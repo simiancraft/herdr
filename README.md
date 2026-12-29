@@ -1,5 +1,9 @@
 # herdr
 
+[![CI](https://github.com/simiancraft/herdr/actions/workflows/ci.yml/badge.svg)](https://github.com/simiancraft/herdr/actions/workflows/ci.yml)
+[![OpenSSF Scorecard](https://api.scorecard.dev/projects/github.com/simiancraft/herdr/badge)](https://scorecard.dev/viewer/?uri=github.com/simiancraft/herdr)
+[![License: MIT](https://img.shields.io/badge/license-MIT-blue.svg)](LICENSE)
+
 Simiancraft's mods and layouts for the [Herdr](https://herdr.dev) desktop app.
 
 ## Pieces
