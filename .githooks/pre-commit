@@ -1,0 +1,3 @@
+#!/bin/sh
+# The same gate CI runs. `bun install` points git at this folder (the `prepare` script).
+exec bun run gate

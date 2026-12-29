@@ -1,0 +1,8 @@
+node_modules/
+
+# Herdr writes these into every mod folder it loads, from the installed version.
+**/mods/*/jsconfig.json
+**/mods/*/herdr.d.ts
+**/mods/*/gpui-kit.d.ts
+
+.DS_Store

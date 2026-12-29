@@ -1,0 +1,14 @@
+{
+  "name": "simiancraft-herdr",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "prepare": "git config core.hooksPath .githooks",
+    "lint": "biome check --error-on-warnings .",
+    "lint:fix": "biome check --write .",
+    "gate": "biome ci --error-on-warnings ."
+  },
+  "devDependencies": {
+    "@biomejs/biome": "2.6.12"
+  }
+}
