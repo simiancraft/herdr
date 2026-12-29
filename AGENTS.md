@@ -24,7 +24,10 @@ ships in place.
   name, one paragraph, and the preview; What you see; How it behaves; Built from; Watch out;
   Done when. Say plainly whether the piece runs programs (`exec`, `hc`), reads files outside
   its own folder, or reaches the network.
-- `preview.png` is a screenshot of the piece in use (`herdr-app shot`).
+- `preview.png` is a screenshot of the piece in use (`herdr-app shot`), taken with nothing private
+  in the window: no real space names, folders, sessions, or machine names.
+- A mod modified from a shipped one keeps Herdr's Apache License 2.0: put the license in the mod's
+  folder, say at the top of each modified file what changed, and list it in `NOTICE.md`.
 
 ## The loop
 
@@ -32,6 +35,7 @@ ships in place.
 2. `bun run sync <piece> --check`: copies the changed files into the home, where Herdr reloads
    them, then runs `herdr-app check` on each mod. A mod is not done until it passes and has
    been tried in the app.
+   `check` does not click or hover, so do both by hand on anything that takes a click.
 3. `herdr-app shot` to see the window; `herdr-app status` for load errors.
 4. `bun run gate` before committing (Biome, `tsc`, `bun test`); the pre-commit hook runs it.
 

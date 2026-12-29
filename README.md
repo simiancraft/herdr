@@ -4,7 +4,11 @@ Simiancraft's mods and layouts for the [Herdr](https://herdr.dev) desktop app.
 
 ## Pieces
 
-None yet.
+| Piece | Kind | What it does |
+|---|---|---|
+| [`sheet-pane-address`](sheet-pane-address/RECIPE.md) | mod | Shows each terminal's `hc` address in its pane header; click it to copy a line that tells another agent which terminal you mean. |
+
+![The sheet-pane-address header, just clicked](sheet-pane-address/preview.png)
 
 ## What a piece looks like
 
@@ -18,6 +22,7 @@ Each top-level folder is one piece, laid out like the Herdr home (`~/.config/her
   layouts/<name>.json   for a layout
   themes/<name>.json    when it brings its own theme
   keys.json             the keys it expects, if any
+  tests/                tests for its plain functions, if any
 ```
 
 ## Installing a piece
@@ -41,4 +46,4 @@ Edit the piece here, then `bun run sync <piece> --check`; Herdr reloads a mod as
 
 ## License
 
-[MIT](LICENSE)
+[MIT](LICENSE), except for mods modified from the ones Herdr ships, which keep Herdr's Apache License 2.0. [NOTICE.md](NOTICE.md) lists them.
