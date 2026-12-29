@@ -4,11 +4,15 @@
   "type": "module",
   "scripts": {
     "prepare": "git config core.hooksPath .githooks",
+    "sync": "bun scripts/sync.ts",
+    "check": "tsc --noEmit -p .",
     "lint": "biome check --error-on-warnings .",
     "lint:fix": "biome check --write .",
-    "gate": "biome ci --error-on-warnings ."
+    "gate": "biome ci --error-on-warnings . && tsc --noEmit -p . && bun test"
   },
   "devDependencies": {
-    "@biomejs/biome": "2.6.12"
+    "@biomejs/biome": "2.6.12",
+    "@types/bun": "^1.5.0",
+    "typescript": "^7.1.2"
   }
 }
