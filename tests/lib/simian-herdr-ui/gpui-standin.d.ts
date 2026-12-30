@@ -1,0 +1,211 @@
+/**
+ * Ambient `gpui-kit` declaration extensions for `tests/lib/simian-herdr-ui/` under root `tsconfig.json`.
+ *
+ * Production files under `src/` are already checked against the full `types/gpui-kit.d.ts` via
+ * `src/tsconfig.json`; this file merges the additional GPUI surface used by `simian-herdr-ui` into
+ * the test-only ambient module without pulling in global runtime identifiers from `types/gpui-kit.d.ts`.
+ */
+
+declare module 'gpui-kit' {
+  export type MouseButton = 'left' | 'right' | 'middle' | 'back' | 'forward';
+  export type PathCoordinate = number | `${number}%`;
+
+  export interface Point {
+    readonly x: number;
+    readonly y: number;
+  }
+
+  export interface Size {
+    readonly width: number;
+    readonly height: number;
+  }
+
+  export interface Modifiers {
+    readonly shift: boolean;
+    readonly control: boolean;
+    readonly alt: boolean;
+    readonly platform: boolean;
+    readonly function: boolean;
+  }
+
+  export interface ClickEvent {
+    readonly modifiers?: Modifiers;
+  }
+
+  export interface KeyEvent {
+    readonly key: string;
+    readonly keystroke: string;
+    readonly key_char?: string;
+    readonly modifiers: Modifiers;
+    readonly is_held?: boolean;
+  }
+
+  export interface MouseMoveEvent {
+    readonly position: Point;
+    readonly local_position: Point;
+    readonly modifiers: Modifiers;
+    readonly pressed_button?: MouseButton;
+  }
+
+  export interface MouseButtonEvent {
+    readonly button: MouseButton;
+    readonly click_count: number;
+    readonly position: Point;
+    readonly local_position?: Point;
+    readonly modifiers: Modifiers;
+  }
+
+  export interface ScrollWheelEvent {
+    readonly delta: Point;
+    readonly delta_lines?: Point;
+    readonly touch_phase: 'started' | 'moved' | 'ended' | 'cancelled';
+    readonly position: Point;
+    readonly local_position?: Point;
+    readonly modifiers: Modifiers;
+  }
+
+  export interface FocusHandle {
+    focus(): void;
+    is_focused(): boolean;
+    release(): boolean;
+  }
+
+  export interface Task {
+    cancel(): void;
+    is_done(): boolean;
+  }
+
+  export interface Context {
+    notify(target?: unknown): void;
+    propagate(): void;
+    focus_handle(): FocusHandle;
+    spawn(body: (cx: AsyncContext) => unknown, opts?: unknown): Task;
+    sleep(ms?: number): Promise<void>;
+  }
+
+  export interface AsyncContext extends Context {}
+
+  export interface BackgroundStop {
+    readonly __backgroundStopBrand?: undefined;
+  }
+
+  export interface Background {
+    opacity(factor: number): Background;
+    color_space(space: 'srgb' | 'oklab'): Background;
+  }
+
+  export namespace Background {
+    function solid(color: Color): Background;
+    function stop(color: Color, percentage: number): BackgroundStop;
+    function linear_gradient(
+      angle: number,
+      from: Color | BackgroundStop,
+      to: Color | BackgroundStop,
+    ): Background;
+    function pattern_slash(color: Color, width: number, interval: number): Background;
+    function checkerboard(color: Color, size: number): Background;
+  }
+
+  export interface PathBuilder {
+    move_to(x: PathCoordinate, y: PathCoordinate): PathBuilder;
+    line_to(x: PathCoordinate, y: PathCoordinate): PathBuilder;
+    arc_to(
+      rx: PathCoordinate,
+      ry: PathCoordinate,
+      xAxisRotation: number,
+      largeArc: boolean,
+      sweep: boolean,
+      x: PathCoordinate,
+      y: PathCoordinate,
+    ): PathBuilder;
+    add_polygon(
+      points: ReadonlyArray<readonly [PathCoordinate, PathCoordinate]>,
+      closed?: boolean,
+    ): PathBuilder;
+  }
+
+  export namespace PathBuilder {
+    function fill(): PathBuilder;
+  }
+
+  export interface NativeElement {
+    inset(px: number): this;
+    w_auto(): this;
+    h_auto(): this;
+    max_h(px: number): this;
+    flex_shrink(value: number): this;
+    m(px: number): this;
+    mx(px: number): this;
+    my(px: number): this;
+    mr(px: number): this;
+    mb(px: number): this;
+    ml(px: number): this;
+    justify_start(): this;
+    justify_end(): this;
+    justify_around(): this;
+    border_dashed(): this;
+    border_x(px: number): this;
+    border_y(px: number): this;
+    rounded_tl(px: number): this;
+    rounded_tr(px: number): this;
+    rounded_br(px: number): this;
+    rounded_bl(px: number): this;
+    shadow_none(): this;
+    shadow_2xs(): this;
+    shadow_xs(): this;
+    shadow_sm(): this;
+    shadow_md(): this;
+    shadow_lg(): this;
+    shadow_xl(): this;
+    shadow_2xl(): this;
+    line_height(px: number | `${number}px` | `${number}rem` | `${number}%`): this;
+    font_weight(weight: number): this;
+    font_family(name: string): this;
+    cursor_default(): this;
+    cursor_not_allowed(): this;
+    active(fn: (style: NativeElement) => NativeElement): this;
+    spring(
+      property: string,
+      options: {
+        readonly stiffness?: number | undefined;
+        readonly damping?: number | undefined;
+        readonly mass?: number | undefined;
+      },
+    ): this;
+    loop(
+      property: string,
+      options: {
+        readonly from: number;
+        readonly to: number;
+        readonly period?: number | undefined;
+        readonly easing?: string | undefined;
+      },
+    ): this;
+    frames(frames: readonly string[], intervalMs?: number): this;
+    tab_index(index: number): this;
+    tab_stop(enabled: boolean): this;
+    track_focus(handle: FocusHandle): this;
+    accessibility_label(label: string): this;
+    aria_level(level: number): this;
+    checked(value: boolean): this;
+    indeterminate(value: boolean): this;
+    selected(value: boolean): this;
+    aria_selected(value: boolean): this;
+    pressed(value: boolean): this;
+    set_position(index: number, count: number): this;
+    on_key_down(fn: (event: KeyEvent, cx: Context) => void): this;
+    on_key_up(fn: (event: KeyEvent, cx: Context) => void): this;
+    on_mouse_down(button: MouseButton, fn: (event: MouseButtonEvent, cx: Context) => void): this;
+    on_mouse_up(button: MouseButton, fn: (event: MouseButtonEvent, cx: Context) => void): this;
+    on_mouse_move(fn: (event: MouseMoveEvent, cx: Context) => void): this;
+    on_hover(fn: (hovered: boolean, cx: Context) => void): this;
+    on_scroll_wheel(fn: (event: ScrollWheelEvent, cx: Context) => void): this;
+  }
+}
+
+interface Window {
+  paint_path(
+    path: import('gpui-kit').Path,
+    background: import('gpui-kit').Background | import('gpui-kit').Color,
+  ): import('gpui-kit').NativeElement;
+}

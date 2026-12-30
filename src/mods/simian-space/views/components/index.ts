@@ -1,0 +1,212 @@
+/**
+ * Chassis for the Components screen (`views/components/`).
+ *
+ * Domain entity: `catalogue`; children: `entries`.
+ * Flat-branches empty catalogue vs hydrated paged catalogue and arranges
+ * resolved zones through `componentsScreenLayout`.
+ */
+
+import { v_flex } from 'gpui-base';
+import { div, type NativeElement } from 'gpui-kit';
+import type { KitHost } from '../../../../lib/simian-herdr-ui/adapter/host.ts';
+import {
+  type KitRenderContext,
+  resolveRenderEnvironment,
+} from '../../../../lib/simian-herdr-ui/adapter/render-part.ts';
+import { KIT_CATALOGUE } from '../../../../lib/simian-herdr-ui/catalogue.ts';
+import type {
+  KitCatalogueEntry,
+  KitComponentCategory,
+} from '../../../../lib/simian-herdr-ui/components/scene-types.ts';
+import {
+  DEFAULT_KITCHEN_SINK_PAGE_SIZE,
+  kitchenSinkBrowserPrimitive,
+  sliceCataloguePage,
+} from '../../../../lib/simian-herdr-ui/kitchen-sink.ts';
+import type { KitDensity, KitSkin } from '../../../../lib/simian-herdr-ui/skins/contract.ts';
+import type { KitTokens } from '../../../../lib/simian-herdr-ui/skins/tokens.ts';
+import { componentsScreenLayout } from './layout.ts';
+import { renderComponentsEntryCard } from './parts/entry-card.ts';
+import { renderComponentsHeader } from './parts/header.ts';
+import {
+  renderComponentsJumpBar,
+  renderComponentsPagination,
+  renderComponentsToolbar,
+} from './parts/navigation.ts';
+
+export interface ComponentsTabProps {
+  readonly host?: KitHost | undefined;
+  readonly skin?: KitSkin | undefined;
+  readonly tokens?: KitTokens | undefined;
+  readonly reducedMotion?: boolean | undefined;
+  readonly density?: KitDensity | undefined;
+  readonly pageSize?: number | undefined;
+  readonly platformLabel?: string | undefined;
+  readonly entries?: readonly KitCatalogueEntry[] | undefined;
+}
+
+/** Chassis entry point for the sixth rail tab (`Components`, key `6`). */
+export function renderComponentsTab(props?: ComponentsTabProps): NativeElement {
+  const entries = props?.entries ?? KIT_CATALOGUE;
+  const baseEnv = resolveRenderEnvironment({
+    tokens: props?.tokens,
+    skin: props?.skin,
+    host: props?.host,
+    density: props?.density,
+    reducedMotion: props?.reducedMotion,
+  });
+
+  if (entries.length === 0) {
+    return renderEmptyComponentsCatalogue(baseEnv.tokens, baseEnv.skin, baseEnv.host, props);
+  }
+
+  return renderHydratedComponentsCatalogue(entries, baseEnv, props);
+}
+
+function renderEmptyComponentsCatalogue(
+  tokens: KitTokens,
+  skin: KitSkin,
+  host: KitHost | undefined,
+  props: ComponentsTabProps | undefined,
+): NativeElement {
+  const activeDensity: KitDensity = props?.density ?? 'regular';
+  return componentsScreenLayout({
+    headerZone: renderComponentsHeader({
+      tokens,
+      skin,
+      host,
+      density: activeDensity,
+      reducedMotion: props?.reducedMotion === true,
+      componentCount: 0,
+      sceneCount: 0,
+      platformLabel: props?.platformLabel,
+    }),
+    controlsZone: null,
+    jumpBarZone: null,
+    paginationZone: null,
+    entriesZone: div()
+      .id('components-empty-state')
+      .w_full()
+      .p(tokens.space.s16)
+      .bg(tokens.colors.surface)
+      .border(tokens.stroke.hairline)
+      .border_color(tokens.colors.border)
+      .rounded(tokens.radius.sm)
+      .text_size(tokens.fontSize.sm)
+      .text_color(tokens.colors.muted)
+      .child('No components registered in the catalogue.'),
+  });
+}
+
+function renderHydratedComponentsCatalogue(
+  entries: readonly KitCatalogueEntry[],
+  baseEnv: ReturnType<typeof resolveRenderEnvironment>,
+  props: ComponentsTabProps | undefined,
+): NativeElement {
+  const browserInstance =
+    baseEnv.host !== undefined
+      ? baseEnv.host.use(kitchenSinkBrowserPrimitive, { id: 'components-screen-browser' })
+      : null;
+  const browserState = browserInstance?.api.getState();
+
+  const activeCategory: KitComponentCategory | 'all' = browserState?.category ?? 'all';
+  const selectedId: string | null = browserState?.selectedId ?? null;
+  const requestedPage: number = browserState?.page ?? 0;
+  const activeDensity: KitDensity = props?.density ?? browserState?.density ?? 'regular';
+  const pageSize = props?.pageSize ?? DEFAULT_KITCHEN_SINK_PAGE_SIZE;
+
+  const ctx: KitRenderContext = {
+    tokens: baseEnv.tokens,
+    skin: baseEnv.skin,
+    host: baseEnv.host,
+    density: activeDensity,
+    reducedMotion: baseEnv.reducedMotion,
+  };
+
+  const { categoryEntries, pageEntries, pageIndex, totalPages } = sliceCataloguePage(
+    entries,
+    activeCategory,
+    selectedId,
+    requestedPage,
+    pageSize,
+  );
+  const totalMatching =
+    selectedId === null
+      ? categoryEntries.length
+      : categoryEntries.filter((entry) => entry.id === selectedId).length;
+  const totalScenes = entries.reduce((sum, entry) => sum + entry.scenes.length, 0);
+
+  const onSelectCategory =
+    browserInstance !== null
+      ? (cat: KitComponentCategory | 'all') => browserInstance.api.setCategory(cat)
+      : undefined;
+  const onSelectComponent =
+    browserInstance !== null
+      ? (id: string | null) => browserInstance.api.setSelectedId(id)
+      : undefined;
+  const onPageChange =
+    browserInstance !== null ? (page: number) => browserInstance.api.setPage(page) : undefined;
+  const onDensityChange =
+    browserInstance !== null
+      ? (density: KitDensity) => browserInstance.api.setDensity(density)
+      : undefined;
+
+  const paginationZone =
+    totalPages > 1
+      ? renderComponentsPagination({
+          ctx,
+          tokens: baseEnv.tokens,
+          pageIndex,
+          totalPages,
+          mountedCount: pageEntries.length,
+          totalMatching,
+          onPageChange,
+        })
+      : null;
+
+  const entriesZone = v_flex()
+    .id('components-entries-list')
+    .w_full()
+    .gap(baseEnv.tokens.space.s12)
+    .children(
+      pageEntries.map((entry) =>
+        renderComponentsEntryCard({
+          ctx,
+          tokens: baseEnv.tokens,
+          skin: baseEnv.skin,
+          entry,
+        }),
+      ),
+    );
+
+  return componentsScreenLayout({
+    headerZone: renderComponentsHeader({
+      tokens: baseEnv.tokens,
+      skin: baseEnv.skin,
+      host: baseEnv.host,
+      density: activeDensity,
+      reducedMotion: baseEnv.reducedMotion,
+      componentCount: entries.length,
+      sceneCount: totalScenes,
+      platformLabel: props?.platformLabel,
+    }),
+    controlsZone: renderComponentsToolbar({
+      ctx,
+      tokens: baseEnv.tokens,
+      entries,
+      activeCategory,
+      activeDensity,
+      onSelectCategory,
+      onDensityChange,
+    }),
+    jumpBarZone: renderComponentsJumpBar({
+      ctx,
+      tokens: baseEnv.tokens,
+      categoryEntries,
+      selectedId,
+      onSelectComponent,
+    }),
+    paginationZone,
+    entriesZone,
+  });
+}

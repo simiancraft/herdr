@@ -47,6 +47,12 @@ const NAV_ITEMS: readonly (RailNavItem & { id: TopTab })[] = [
     label: 'Debug',
     tip: 'Procedural body renderer lab (5)',
   },
+  {
+    id: 'components',
+    icon: ICONS.components,
+    label: 'Components',
+    tip: 'UI component kit catalogue (6)',
+  },
 ];
 
 /**

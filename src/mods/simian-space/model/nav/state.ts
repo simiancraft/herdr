@@ -63,7 +63,8 @@ export type Camera =
   | { tab: 'factories'; factoryId: string | null }
   | { tab: 'agents' }
   | { tab: 'events' }
-  | { tab: 'debug' };
+  | { tab: 'debug' }
+  | { tab: 'components' };
 
 interface NavHistoryEntry {
   camera: Camera;
@@ -399,6 +400,8 @@ export function defaultCameraForTab(tab: TopTab): Camera {
       return { tab: 'events' };
     case 'debug':
       return { tab: 'debug' };
+    case 'components':
+      return { tab: 'components' };
   }
 }
 
@@ -542,6 +545,15 @@ export function cameraFields(camera: Camera): {
     case 'debug':
       return {
         tab: 'debug',
+        scale: 'all',
+        machineId: null,
+        systemId: null,
+        planetId: null,
+        factoryId: null,
+      };
+    case 'components':
+      return {
+        tab: 'components',
         scale: 'all',
         machineId: null,
         systemId: null,
