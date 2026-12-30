@@ -40,7 +40,7 @@ interface NavHistoryEntry {
   camera: Camera;
   scan: ScanMode;
   selection: SelectionTarget;
-  familyEpicNumber: number | null;
+  familyKey: string | null;
   laneFilter: string;
   laneScrollAnchorId: string | null;
   narrowFactoryBranch: FactoryColumn;
@@ -54,7 +54,7 @@ export interface NavState {
   camera: Camera;
   scan: ScanMode;
   selection: SelectionTarget;
-  familyEpicNumber: number | null;
+  familyKey: string | null;
   laneFilter: string;
   laneScrollAnchorId: string | null;
   narrowFactoryBranch: FactoryColumn;
@@ -89,12 +89,12 @@ export type NavAction =
   | { type: 'back-to-station'; factoryId: string; stationId: string; anchorCardId: string }
   | { type: 'select-unclassified'; factoryId: string }
   | { type: 'select-card'; factoryId: string; cardId: string; fromStationId: string | null }
-  | { type: 'jump-to-card'; factoryId: string; cardNumber: number }
+  | { type: 'jump-to-card'; factoryId: string; cardKey: string }
   | { type: 'toggle-phase'; factoryId: string; phaseId: string }
   | { type: 'focus-phase'; factoryId: string; phaseId: string }
   | { type: 'select-factory-branch'; branch: FactoryColumn }
   | { type: 'set-lane-filter'; value: string }
-  | { type: 'toggle-family'; epicNumber: number }
+  | { type: 'toggle-family'; familyKey: string }
   | { type: 'clear-family' }
   | { type: 'open-needs-you' }
   | { type: 'open-factory-decisions' }
@@ -125,7 +125,7 @@ function makeHistoryEntry(
     camera: state.camera,
     scan: state.scan,
     selection: state.selection,
-    familyEpicNumber: state.familyEpicNumber,
+    familyKey: state.familyKey,
     laneFilter: state.laneFilter,
     laneScrollAnchorId:
       laneScrollAnchorOverride !== undefined ? laneScrollAnchorOverride : state.laneScrollAnchorId,
@@ -210,7 +210,7 @@ export function createInitialNavState(opts: {
     camera,
     scan: 'activity',
     selection: { kind: 'none' },
-    familyEpicNumber: null,
+    familyKey: null,
     laneFilter: '',
     laneScrollAnchorId: null,
     narrowFactoryBranch: 'delivery',
@@ -526,7 +526,7 @@ export function navigate(
         camera: prev.camera,
         scan: prev.scan,
         selection: prev.selection,
-        familyEpicNumber: prev.familyEpicNumber,
+        familyKey: prev.familyKey,
         laneFilter: prev.laneFilter,
         laneScrollAnchorId: prev.laneScrollAnchorId,
         narrowFactoryBranch: prev.narrowFactoryBranch,
@@ -810,7 +810,7 @@ export function navigate(
     case 'jump-to-card': {
       const factory = index.factoryById.get(action.factoryId);
       const factoryIndex = index.factoryIndexById.get(action.factoryId);
-      const card = factoryIndex?.cardByNumber.get(action.cardNumber);
+      const card = factoryIndex?.cardByKey.get(action.cardKey.trim().toLowerCase());
       if (factory === undefined || card === undefined) {
         return state;
       }
@@ -879,17 +879,18 @@ export function navigate(
     }
 
     case 'toggle-family': {
+      const normalized = action.familyKey.trim().toLowerCase();
       return {
         ...state,
-        familyEpicNumber: state.familyEpicNumber === action.epicNumber ? null : action.epicNumber,
+        familyKey: state.familyKey === normalized ? null : normalized,
       };
     }
 
     case 'clear-family': {
-      if (state.familyEpicNumber === null) {
+      if (state.familyKey === null) {
         return state;
       }
-      return { ...state, familyEpicNumber: null };
+      return { ...state, familyKey: null };
     }
 
     case 'open-needs-you': {
@@ -966,7 +967,7 @@ export function navigate(
         demoMode: !state.demoMode,
         camera: { tab: 'universe', scale: 'all' },
         selection: { kind: 'none' },
-        familyEpicNumber: null,
+        familyKey: null,
         laneFilter: '',
         laneScrollAnchorId: null,
         narrowFactoryBranch: 'delivery',

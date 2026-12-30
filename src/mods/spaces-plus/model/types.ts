@@ -143,6 +143,7 @@ export interface Body {
   cwd: string | null;
   branch: string | null;
   workstationId: string | null;
+  cardKey: string | null;
   cardNumber: number | null;
   cardTitle: string | null;
   factoryId: string | null;
@@ -188,6 +189,8 @@ export type CardItemType = 'issue' | 'pull-request' | 'draft' | 'redacted';
 export interface Card {
   id: string;
   itemType: CardItemType;
+  /** Repository `owner/name` of this issue or PR, or null for drafts/redacted items. */
+  repository: string | null;
   /** Null for draft or redacted items on a GitHub Project board. */
   number: number | null;
   title: string;
@@ -200,8 +203,10 @@ export interface Card {
   discrepancy: string | null;
   urgent: boolean;
   isParent: boolean;
+  parentRepository: string | null;
   parentNumber: number | null;
-  childNumbers: number[];
+  /** Canonical `owner/repo#n` keys of linked child cards present on this board. */
+  childKeys: string[];
   childrenReported: number | null;
   blockedByNumbers: number[];
   waitReason: string | null;

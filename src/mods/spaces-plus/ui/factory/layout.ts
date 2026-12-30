@@ -49,7 +49,7 @@ export interface FactoryViewProps {
   collapsedPhases: ReadonlySet<string>;
   focusedPhaseId: string | null;
   narrowBranch: FactoryColumn;
-  familyEpicNumber: number | null;
+  familyKey: string | null;
   canvasWidth: number;
   canvasHeight: number;
   nowMs: number;

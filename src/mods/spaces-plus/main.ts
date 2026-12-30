@@ -245,8 +245,8 @@ export default class SpacesPlus extends View {
     onSelectWorkstation: this.guardClick((workstationId: string, cx: Context) =>
       this.dispatch({ type: 'select-workstation', workstationId }, cx),
     ),
-    onJumpToIssue: this.guardClick((factoryId: string, cardNumber: number, cx: Context) =>
-      this.dispatch({ type: 'jump-to-card', factoryId, cardNumber }, cx),
+    onJumpToIssue: this.guardClick((factoryId: string, cardKey: string, cx: Context) =>
+      this.dispatch({ type: 'jump-to-card', factoryId, cardKey }, cx),
     ),
     onToggleExpandedList: this.guardClick((key: string, cx: Context) =>
       this.dispatch({ type: 'toggle-expanded-list', key }, cx),
@@ -348,8 +348,8 @@ export default class SpacesPlus extends View {
         this.dispatch({ type: 'back-to-station', factoryId, stationId, anchorCardId }, cx),
     ),
     onJumpToIssue: this.universeHandlers.onJumpToIssue,
-    onShowFamily: this.guardClick((epicNumber: number, cx: Context) =>
-      this.dispatch({ type: 'toggle-family', epicNumber }, cx),
+    onShowFamily: this.guardClick((familyKey: string, cx: Context) =>
+      this.dispatch({ type: 'toggle-family', familyKey }, cx),
     ),
     onPeekAgent: this.guardClick((body: Body, _cx: Context) => {
       if (!bodyActions(body, this.currentMode(), this.isReplaying()).peek.available) return;
@@ -928,7 +928,7 @@ export default class SpacesPlus extends View {
               collapsedPhases,
               focusedPhaseId: this.nav.focusedPhaseId,
               narrowBranch: this.nav.narrowFactoryBranch,
-              familyEpicNumber: this.nav.familyEpicNumber,
+              familyKey: this.nav.familyKey,
               canvasWidth,
               canvasHeight,
               nowMs: this.nowMs,
@@ -974,7 +974,7 @@ export default class SpacesPlus extends View {
             laneSearchInput: this.laneSearchInput,
             inspectorScrollHandle: this.inspectorScrollHandle,
             laneScrollHandle: this.laneScrollHandle,
-            familyEpicNumber: this.nav.familyEpicNumber,
+            familyKey: this.nav.familyKey,
             handlers: this.inspectorHandlers,
           })
         : null;

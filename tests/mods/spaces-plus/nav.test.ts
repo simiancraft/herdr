@@ -61,6 +61,7 @@ function makeBody(overrides: Partial<Body> & Pick<Body, 'id' | 'address'>): Body
     cwd: '/work/alpha',
     branch: 'main',
     workstationId: null,
+    cardKey: null,
     cardNumber: null,
     cardTitle: null,
     factoryId: null,
@@ -74,6 +75,7 @@ function makeBody(overrides: Partial<Body> & Pick<Body, 'id' | 'address'>): Body
 function makeCard(overrides: Partial<Card> & Pick<Card, 'id' | 'title'>): Card {
   return {
     itemType: overrides.number !== undefined && overrides.number !== null ? 'issue' : 'draft',
+    repository: null,
     number: null,
     kind: 'feature',
     kindSource: 'label',
@@ -82,8 +84,9 @@ function makeCard(overrides: Partial<Card> & Pick<Card, 'id' | 'title'>): Card {
     discrepancy: null,
     urgent: false,
     isParent: false,
+    parentRepository: null,
     parentNumber: null,
-    childNumbers: [],
+    childKeys: [],
     childrenReported: null,
     blockedByNumbers: [],
     waitReason: null,
@@ -345,7 +348,7 @@ describe('createInitialNavState & cameraFields', () => {
     expect(state.camera).toEqual({ tab: 'universe', scale: 'all' });
     expect(state.scan).toBe('activity');
     expect(state.selection).toEqual({ kind: 'none' });
-    expect(state.familyEpicNumber).toBeNull();
+    expect(state.familyKey).toBeNull();
     expect(state.laneFilter).toBe('');
     expect(state.laneScrollAnchorId).toBeNull();
     expect(state.eventFilter).toBe('all');
@@ -498,7 +501,12 @@ describe('history, back, and laneScrollAnchorId', () => {
     let state = createInitialNavState({ demo: true, initialTab: 'factories', initialScale: null });
     state = navigate(state, { type: 'select-scan', scan: 'attention' }, snapshot, index);
     state = navigate(state, { type: 'filter-event-kind', kind: 'exchange' }, snapshot, index);
-    state = navigate(state, { type: 'toggle-family', epicNumber: 99 }, snapshot, index);
+    state = navigate(
+      state,
+      { type: 'toggle-family', familyKey: 'example/repo#99' },
+      snapshot,
+      index,
+    );
     state = navigate(
       state,
       { type: 'select-station', factoryId: 'fac-1', stationId: 'st-human-1' },
@@ -562,7 +570,7 @@ describe('history, back, and laneScrollAnchorId', () => {
     });
     expect(restored.scan).toBe('attention');
     expect(restored.eventFilter).toBe('exchange');
-    expect(restored.familyEpicNumber).toBe(99);
+    expect(restored.familyKey).toBe('example/repo#99');
     expect(restored.laneFilter).toBe('auth');
     expect(restored.laneScrollAnchorId).toBe('card-42');
     expect(restored.collapsedPhasesByFactory).toEqual({
@@ -821,17 +829,17 @@ describe('factory actions: open-factory-decisions, toggle-phase, jump-to-card', 
     expect([...collapsedPhasesFor(s3, fac1 ?? null)]).toEqual([]);
   });
 
-  test('jump-to-card resolves card by number and is a no-op when missing', () => {
+  test('jump-to-card resolves card by repository+number key and is a no-op when missing', () => {
     const { snapshot, index } = makeFixture();
     const s0 = createInitialNavState({ demo: true, initialTab: 'universe', initialScale: null });
 
     expect(
-      navigate(s0, { type: 'jump-to-card', factoryId: 'fac-1', cardNumber: 999 }, snapshot, index),
+      navigate(s0, { type: 'jump-to-card', factoryId: 'fac-1', cardKey: '#999' }, snapshot, index),
     ).toBe(s0);
 
     const jumped = navigate(
       s0,
-      { type: 'jump-to-card', factoryId: 'fac-1', cardNumber: 42 },
+      { type: 'jump-to-card', factoryId: 'fac-1', cardKey: '#42' },
       snapshot,
       index,
     );
@@ -894,7 +902,12 @@ describe('resolveEscape, attention, replay, and toggle-demo', () => {
     state = navigate(state, { type: 'switch-tab', tab: 'factories' }, snapshot, index);
     state = navigate(state, { type: 'set-lane-filter', value: 'bug' }, snapshot, index);
     state = navigate(state, { type: 'filter-event-kind', kind: 'completion' }, snapshot, index);
-    state = navigate(state, { type: 'toggle-family', epicNumber: 12 }, snapshot, index);
+    state = navigate(
+      state,
+      { type: 'toggle-family', familyKey: 'example/repo#12' },
+      snapshot,
+      index,
+    );
     state = navigate(state, { type: 'toggle-replay-event', eventId: 'ev-1' }, snapshot, index);
     state = navigate(state, { type: 'toggle-expanded-list', key: 'system-peers' }, snapshot, index);
     state = navigate(
@@ -909,7 +922,7 @@ describe('resolveEscape, attention, replay, and toggle-demo', () => {
     expect(toggled.demoMode).toBe(true);
     expect(toggled.camera).toEqual({ tab: 'universe', scale: 'all' });
     expect(toggled.selection).toEqual({ kind: 'none' });
-    expect(toggled.familyEpicNumber).toBeNull();
+    expect(toggled.familyKey).toBeNull();
     expect(toggled.laneFilter).toBe('');
     expect(toggled.laneScrollAnchorId).toBeNull();
     expect(toggled.eventFilter).toBe('all');

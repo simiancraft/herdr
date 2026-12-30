@@ -1,6 +1,11 @@
 import { describe, expect, it } from 'bun:test';
 import { buildDemoSnapshot } from '../../../src/mods/spaces-plus/model/demo.ts';
-import { computeFamily } from '../../../src/mods/spaces-plus/model/family.ts';
+import {
+  cardIdentityKey,
+  cardParentKey,
+  cardRefKey,
+  computeFamily,
+} from '../../../src/mods/spaces-plus/model/family.ts';
 import { indexSnapshot, summarizeBodies } from '../../../src/mods/spaces-plus/model/select.ts';
 import type { Card, Factory } from '../../../src/mods/spaces-plus/model/types.ts';
 
@@ -63,7 +68,7 @@ describe('Spaces Plus demo snapshot integrity', () => {
       expect(body.cardTitle, `body ${body.id} missing cardTitle`).not.toBeNull();
       expect(body.factoryId, `body ${body.id} missing factoryId`).not.toBeNull();
 
-      if (body.factoryId === null || body.cardNumber === null) continue;
+      if (body.factoryId === null || body.cardKey === null) continue;
       const targetFactoryIndex = index.factoryIndexById.get(body.factoryId);
       expect(
         targetFactoryIndex,
@@ -71,8 +76,8 @@ describe('Spaces Plus demo snapshot integrity', () => {
       ).toBeDefined();
       if (targetFactoryIndex === undefined) continue;
 
-      const card = targetFactoryIndex.cardByNumber.get(body.cardNumber);
-      expect(card, `body ${body.id} references missing card #${body.cardNumber}`).toBeDefined();
+      const card = targetFactoryIndex.cardByKey.get(body.cardKey);
+      expect(card, `body ${body.id} references missing card ${body.cardKey}`).toBeDefined();
       if (card === undefined) continue;
 
       expect(
@@ -136,7 +141,8 @@ describe('Spaces Plus demo snapshot integrity', () => {
       }
 
       if (event.cardNumber !== null) {
-        const card = factoryIndex.cardByNumber.get(event.cardNumber);
+        const key = cardRefKey(factory.repository, event.cardNumber);
+        const card = key !== null ? factoryIndex.cardByKey.get(key) : undefined;
         expect(
           card,
           `event ${event.id} references missing card #${event.cardNumber}`,
@@ -174,37 +180,39 @@ describe('Spaces Plus demo snapshot integrity', () => {
       if (card.isParent) {
         parents.push(card);
         expect(
-          card.childNumbers.length,
+          card.childKeys.length,
           `card #${card.number} is marked isParent=true but has 0 children`,
         ).toBeGreaterThan(0);
         if (card.childrenReported !== null) {
-          expect(card.childrenReported).toBe(card.childNumbers.length);
+          expect(card.childrenReported).toBe(card.childKeys.length);
         }
-        for (const childNum of card.childNumbers) {
-          const child = factoryIndex.cardByNumber.get(childNum);
+        for (const childKey of card.childKeys) {
+          const child = factoryIndex.cardByKey.get(childKey);
           expect(
             child,
-            `parent #${card.number} references missing child #${childNum}`,
+            `parent #${card.number} references missing child ${childKey}`,
           ).toBeDefined();
           if (child !== undefined) {
-            expect(child.parentNumber).toBe(card.number);
+            expect(cardParentKey(child)).toBe(cardIdentityKey(card));
           }
         }
       } else {
-        expect(card.childNumbers.length).toBe(0);
+        expect(card.childKeys.length).toBe(0);
       }
 
-      if (card.parentNumber !== null) {
-        const parent = factoryIndex.cardByNumber.get(card.parentNumber);
+      const parentKey = cardParentKey(card);
+      if (parentKey !== null) {
+        const parent = factoryIndex.cardByKey.get(parentKey);
         expect(
           parent,
-          `child #${card.number} references missing parent #${card.parentNumber}`,
+          `child #${card.number} references missing parent ${parentKey}`,
         ).toBeDefined();
         if (parent !== undefined) {
           expect(parent.isParent).toBe(true);
-          expect(card.number).not.toBeNull();
-          if (card.number !== null) {
-            expect(parent.childNumbers.includes(card.number)).toBe(true);
+          const selfKey = cardIdentityKey(card);
+          expect(selfKey).not.toBeNull();
+          if (selfKey !== null) {
+            expect(parent.childKeys.includes(selfKey)).toBe(true);
           }
         }
       }
@@ -326,7 +334,7 @@ describe('Spaces Plus demo snapshot integrity', () => {
     expect(doneClosedCards.length).toBe(55);
     expect(parkedClosedDiscrepancies.length).toBe(2);
 
-    const family = computeFamily(factory, 101);
+    const family = computeFamily(factory, `${factory.repository}#101`);
     expect(family.parentStationId).toBe('C5');
     expect(family.childIssueIds.length).toBe(10);
 

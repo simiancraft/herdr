@@ -71,6 +71,9 @@ const PROJECT_V2_SELECTION = `projectV2(number: $n) {
           number
           title
           url
+          repository {
+            nameWithOwner
+          }
           state
           stateReason
           issueType {
@@ -83,6 +86,9 @@ const PROJECT_V2_SELECTION = `projectV2(number: $n) {
           }
           parent {
             number
+            repository {
+              nameWithOwner
+            }
           }
           subIssuesSummary {
             total
@@ -106,6 +112,9 @@ const PROJECT_V2_SELECTION = `projectV2(number: $n) {
           number
           title
           url
+          repository {
+            nameWithOwner
+          }
           state
           labels(first: 15) {
             nodes {

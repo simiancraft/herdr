@@ -142,8 +142,8 @@ export function renderSystemDemoDock(props: SystemDemoDockProps): NativeElement 
                     .cursor_pointer()
                     .hover((s) => s.border_color(t.cyan).bg(t.panelDenseBg))
                     .on_click((_e, cx) => {
-                      if (p.factoryId && p.cardNumber !== null) {
-                        handlers.onJumpToIssue(p.factoryId, p.cardNumber, cx);
+                      if (p.factoryId && p.cardKey !== null) {
+                        handlers.onJumpToIssue(p.factoryId, p.cardKey, cx);
                       }
                     })
                     .child(

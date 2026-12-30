@@ -143,6 +143,7 @@ function makeSampleFactory(): Factory {
       {
         id: 'item-1',
         itemType: 'issue',
+        repository: 'example-org/example-repo',
         number: 101,
         title: 'Add example fixture',
         kind: 'feature',
@@ -152,8 +153,9 @@ function makeSampleFactory(): Factory {
         discrepancy: null,
         urgent: false,
         isParent: false,
+        parentRepository: null,
         parentNumber: null,
-        childNumbers: [],
+        childKeys: [],
         childrenReported: 0,
         blockedByNumbers: [],
         waitReason: null,
@@ -169,6 +171,7 @@ function makeSampleFactory(): Factory {
       {
         id: 'item-draft',
         itemType: 'draft',
+        repository: null,
         number: null,
         title: 'Draft planning card',
         kind: 'unknown',
@@ -178,8 +181,9 @@ function makeSampleFactory(): Factory {
         discrepancy: null,
         urgent: false,
         isParent: false,
+        parentRepository: null,
         parentNumber: null,
-        childNumbers: [],
+        childKeys: [],
         childrenReported: null,
         blockedByNumbers: [],
         waitReason: null,
@@ -374,6 +378,10 @@ describe('fetchBoardPages', () => {
     expect(seenQueries[0]).toContain('ProjectV2SingleSelectField');
     expect(seenQueries[0]).toContain('status: fieldValueByName(name: "Status")');
     expect(seenQueries[0]).toContain('... on Issue');
+    expect(seenQueries[0]).toContain('repository {\n            nameWithOwner');
+    expect(seenQueries[0]).toContain(
+      'parent {\n            number\n            repository {\n              nameWithOwner',
+    );
     expect(seenQueries[0]).toContain('... on PullRequest');
     expect(seenQueries[0]).toContain('... on DraftIssue');
     expect(seenQueries[1]).toContain('user(login: $owner)');
@@ -646,6 +654,24 @@ describe('fetchBoardPages', () => {
       });
     await expect(
       fetchBoardPages(orgTarget, { execFn: missingTotalExec, isChecking: () => false }),
+    ).rejects.toThrow('missing a valid items.totalCount');
+
+    // Negative totalCount must also be rejected
+    const negativeTotalExec: ExecFn = () =>
+      Promise.resolve({
+        code: 0,
+        stdout: JSON.stringify(
+          makePageResponse('org', {
+            hasNextPage: false,
+            endCursor: null,
+            itemIds: [],
+            totalCount: -1,
+          }),
+        ),
+        stderr: '',
+      });
+    await expect(
+      fetchBoardPages(orgTarget, { execFn: negativeTotalExec, isChecking: () => false }),
     ).rejects.toThrow('missing a valid items.totalCount');
   });
 

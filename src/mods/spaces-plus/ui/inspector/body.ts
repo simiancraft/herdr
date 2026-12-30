@@ -323,8 +323,8 @@ export function renderBodyInspector(props: InspectorProps, planet: Body): Native
               .hover((s) => s.bg(t.hoverBg))
               .on_click((_e, cx) => {
                 cx.stop_propagation();
-                if (planet.factoryId && planet.cardNumber !== null) {
-                  handlers.onJumpToIssue(planet.factoryId, planet.cardNumber, cx);
+                if (planet.factoryId && planet.cardKey !== null) {
+                  handlers.onJumpToIssue(planet.factoryId, planet.cardKey, cx);
                 }
               })
               .child(

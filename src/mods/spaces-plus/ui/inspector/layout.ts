@@ -37,8 +37,8 @@ interface InspectorHandlers {
     anchorCardId: string,
     cx: Context,
   ) => void;
-  onJumpToIssue: (factoryId: string, cardNumber: number, cx: Context) => void;
-  onShowFamily: (epicNumber: number, cx: Context) => void;
+  onJumpToIssue: (factoryId: string, cardKey: string, cx: Context) => void;
+  onShowFamily: (familyKey: string, cx: Context) => void;
   onPeekAgent: (body: Body, cx: Context) => void;
   onAssistAgent: (body: Body, cx: Context) => void;
   onFocusAgent: (body: Body, cx: Context) => void;
@@ -65,7 +65,7 @@ export interface InspectorProps {
   laneSearchInput: InputState;
   inspectorScrollHandle?: ScrollHandle | null;
   laneScrollHandle?: VirtualListScrollHandle | null;
-  familyEpicNumber: number | null;
+  familyKey: string | null;
   handlers: InspectorHandlers;
 }
 

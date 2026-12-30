@@ -148,14 +148,15 @@ function parseCard(raw) {
     kindSource = parsedSource;
   }
   const trackerState = parseEnum(raw.trackerState, TRACKER_STATES);
-  const childNumbers = parseNumberArray(raw.childNumbers);
+  const childKeys = parseStringArray(raw.childKeys);
   const blockedByNumbers = parseNumberArray(raw.blockedByNumbers);
-  if (trackerState === null || childNumbers === null || blockedByNumbers === null || !isNullableString(raw.stationId) || !isNullableString(raw.discrepancy) || typeof raw.urgent !== "boolean" || typeof raw.isParent !== "boolean" || !isNullableFiniteNumber(raw.parentNumber) || !isNullableFiniteNumber(raw.childrenReported) || !isNullableString(raw.waitReason) || !isNullableFiniteNumber(raw.placedAtMs) || !isNullableString(raw.seatLabel) || !isNullableString(raw.bodyId) || !isNullableString(raw.worktreePath) || !isNullableFiniteNumber(raw.prNumber) || !isNullableString(raw.prUrl) || !isNullableString(raw.url) || !isNullableString(raw.latestEvidence)) {
+  if (trackerState === null || childKeys === null || blockedByNumbers === null || !isNullableString(raw.repository) || !isNullableString(raw.stationId) || !isNullableString(raw.discrepancy) || typeof raw.urgent !== "boolean" || typeof raw.isParent !== "boolean" || !isNullableString(raw.parentRepository) || !isNullableFiniteNumber(raw.parentNumber) || !isNullableFiniteNumber(raw.childrenReported) || !isNullableString(raw.waitReason) || !isNullableFiniteNumber(raw.placedAtMs) || !isNullableString(raw.seatLabel) || !isNullableString(raw.bodyId) || !isNullableString(raw.worktreePath) || !isNullableFiniteNumber(raw.prNumber) || !isNullableString(raw.prUrl) || !isNullableString(raw.url) || !isNullableString(raw.latestEvidence)) {
     return null;
   }
   return {
     id: raw.id,
     itemType,
+    repository: raw.repository,
     number: raw.number,
     title: raw.title,
     kind,
@@ -165,8 +166,9 @@ function parseCard(raw) {
     discrepancy: raw.discrepancy,
     urgent: raw.urgent,
     isParent: raw.isParent,
+    parentRepository: raw.parentRepository,
     parentNumber: raw.parentNumber,
-    childNumbers,
+    childKeys,
     childrenReported: raw.childrenReported,
     blockedByNumbers,
     waitReason: raw.waitReason,
@@ -516,6 +518,9 @@ var PROJECT_V2_SELECTION = `projectV2(number: $n) {
           number
           title
           url
+          repository {
+            nameWithOwner
+          }
           state
           stateReason
           issueType {
@@ -528,6 +533,9 @@ var PROJECT_V2_SELECTION = `projectV2(number: $n) {
           }
           parent {
             number
+            repository {
+              nameWithOwner
+            }
           }
           subIssuesSummary {
             total
@@ -551,6 +559,9 @@ var PROJECT_V2_SELECTION = `projectV2(number: $n) {
           number
           title
           url
+          repository {
+            nameWithOwner
+          }
           state
           labels(first: 15) {
             nodes {
@@ -1247,6 +1258,7 @@ function createDraftFromTerminal(term, agent, pane) {
     cwd: term.foregroundCwd ?? pane?.cwd ?? term.cwd ?? null,
     branch: pane?.branch ?? null,
     workstationId: null,
+    cardKey: null,
     cardNumber: null,
     cardTitle: null,
     factoryId: null,
@@ -1315,6 +1327,7 @@ function createDraftFromAgentFallback(agent, pane) {
     cwd: pane?.cwd ?? null,
     branch: pane?.branch ?? null,
     workstationId: null,
+    cardKey: null,
     cardNumber: null,
     cardTitle: null,
     factoryId: null,
@@ -2530,6 +2543,121 @@ var BURNDOWN_BLUEPRINT = {
   ]
 };
 
+// src/mods/spaces-plus/model/family.ts
+function cardRefKey(repository, number) {
+  if (number === null) return null;
+  const repo = repository?.trim().toLowerCase() ?? "";
+  return repo.length > 0 ? `${repo}#${number}` : `#${number}`;
+}
+function cardIdentityKey(card) {
+  return cardRefKey(card.repository, card.number);
+}
+function cardParentKey(card) {
+  return cardRefKey(card.parentRepository, card.parentNumber);
+}
+function parseCardRefKey(key) {
+  const trimmed = key.trim();
+  const hash = trimmed.lastIndexOf("#");
+  if (hash < 0) return { repository: null, number: null };
+  const repoPart = trimmed.slice(0, hash).trim();
+  const numPart = Number(trimmed.slice(hash + 1));
+  return {
+    repository: repoPart.length > 0 ? repoPart : null,
+    number: Number.isInteger(numPart) ? numPart : null
+  };
+}
+function formatCardRefLabel(key, currentRepository) {
+  const { repository, number } = parseCardRefKey(key);
+  if (number === null) return key;
+  const current = currentRepository?.trim().toLowerCase() ?? "";
+  if (repository !== null && repository.toLowerCase() !== current) {
+    return `${repository}#${number}`;
+  }
+  return `#${number}`;
+}
+function computeFamily(factory, familyKey) {
+  const normalizedKey = familyKey.trim().toLowerCase();
+  const parsedRef = parseCardRefKey(normalizedKey);
+  const parentCard = factory.cards.find((card) => cardIdentityKey(card) === normalizedKey) ?? null;
+  const parentIssueId = parentCard ? parentCard.id : null;
+  const parentStationId = parentCard ? parentCard.stationId : null;
+  const parentChildKeys = new Set(
+    parentCard ? parentCard.childKeys.map((k) => k.trim().toLowerCase()) : []
+  );
+  const childIssueIds = [];
+  const childIssueIdSet = /* @__PURE__ */ new Set();
+  const childCards = [];
+  for (const card of factory.cards) {
+    const key = cardIdentityKey(card);
+    if (parentCard !== null && card.id === parentCard.id) continue;
+    if (key !== null && key === normalizedKey) continue;
+    const matchesByParentField = cardParentKey(card) === normalizedKey;
+    const matchesByParentList = key !== null && parentChildKeys.has(key);
+    if ((matchesByParentField || matchesByParentList) && !childIssueIdSet.has(card.id)) {
+      childIssueIdSet.add(card.id);
+      childIssueIds.push(card.id);
+      childCards.push(card);
+    }
+  }
+  const blockingSet = /* @__PURE__ */ new Set();
+  if (parentCard !== null) {
+    for (const blocker of parentCard.blockedByNumbers) {
+      blockingSet.add(blocker);
+    }
+  }
+  for (const child of childCards) {
+    for (const blocker of child.blockedByNumbers) {
+      blockingSet.add(blocker);
+    }
+  }
+  const blockingNumbers = [...blockingSet].sort((a, b) => a - b);
+  const byStation = [];
+  for (const station of factory.stations) {
+    let highlighted = 0;
+    for (const cardId of station.cardIds) {
+      if (childIssueIdSet.has(cardId)) {
+        highlighted += 1;
+      }
+    }
+    const containsParent = parentCard !== null && parentStationId === station.id;
+    if (highlighted > 0 || containsParent) {
+      byStation.push({
+        stationId: station.id,
+        stationLabel: station.label,
+        highlighted,
+        total: station.cardIds.length,
+        containsParent
+      });
+    }
+  }
+  let unclassifiedHighlighted = 0;
+  for (const cardId of factory.unclassifiedCardIds) {
+    if (childIssueIdSet.has(cardId)) {
+      unclassifiedHighlighted += 1;
+    }
+  }
+  const unclassifiedContainsParent = parentCard !== null && parentStationId === null && factory.unclassifiedCardIds.includes(parentCard.id);
+  if (unclassifiedHighlighted > 0 || unclassifiedContainsParent) {
+    byStation.push({
+      stationId: null,
+      stationLabel: "Unclassified",
+      highlighted: unclassifiedHighlighted,
+      total: factory.unclassifiedCardIds.length,
+      containsParent: unclassifiedContainsParent
+    });
+  }
+  return {
+    familyKey: normalizedKey,
+    epicNumber: parentCard?.number ?? parsedRef.number,
+    epicRepository: parentCard?.repository ?? parsedRef.repository,
+    parentIssueId,
+    parentStationId,
+    childIssueIds,
+    blockingNumbers,
+    byStation
+  };
+}
+
 // src/mods/spaces-plus/model/select.ts
 var STATUS_PRIORITY = {
   blocked: 0,
@@ -2637,6 +2765,9 @@ function scanEmphasis(scan, body, hasBlockedMoon) {
 }
 function buildCardSearchText(card) {
   const parts = [];
+  if (card.repository !== null) {
+    parts.push(card.repository);
+  }
   if (card.number !== null) {
     parts.push(`#${card.number}`);
   } else if (card.itemType === "draft") {
@@ -2653,12 +2784,13 @@ function indexFactory(factory) {
     stationById.set(station.id, station);
   }
   const cardById = /* @__PURE__ */ new Map();
-  const cardByNumber = /* @__PURE__ */ new Map();
+  const cardByKey = /* @__PURE__ */ new Map();
   const cardSearchText = /* @__PURE__ */ new Map();
   for (const card of factory.cards) {
     cardById.set(card.id, card);
-    if (card.number !== null) {
-      cardByNumber.set(card.number, card);
+    const key = cardIdentityKey(card);
+    if (key !== null && !cardByKey.has(key)) {
+      cardByKey.set(key, card);
     }
     cardSearchText.set(card.id, buildCardSearchText(card));
   }
@@ -2683,7 +2815,7 @@ function indexFactory(factory) {
   return {
     stationById,
     cardById,
-    cardByNumber,
+    cardByKey,
     cardsByStation,
     unclassifiedCards,
     cardSearchText
@@ -2944,6 +3076,7 @@ function demoBody(partial) {
     cwd: null,
     branch: null,
     workstationId: null,
+    cardKey: null,
     cardNumber: null,
     cardTitle: null,
     factoryId: null,
@@ -3246,6 +3379,7 @@ function buildDemoSnapshot(nowMs) {
     [planetForge, landingCard]
   ];
   for (const [body, card] of assignments) {
+    body.cardKey = cardIdentityKey(card);
     body.cardNumber = card.number;
     body.cardTitle = card.title;
     body.factoryId = factory.id;
@@ -3545,18 +3679,22 @@ function buildSynthetic100Factory(nowMs) {
     "title-prefix",
     null
   ];
+  const demoRepo = "example/nebula-factory";
   const epicNumber = nextNum;
   nextNum += 1;
-  const epicChildNumbers = [];
+  const epicChildKeys = [];
   const pushCard = (spec) => {
     const num = spec.explicitNumber ?? nextNum++;
-    if (spec.parentNumber === epicNumber) {
-      epicChildNumbers.push(num);
+    const key = cardRefKey(demoRepo, num);
+    if (spec.parentNumber === epicNumber && key !== null) {
+      epicChildKeys.push(key);
     }
     const prNumber = spec.prNumber ?? null;
+    const parentNumber = spec.parentNumber ?? null;
     const card = {
       id: `iss-${num}`,
       itemType: "issue",
+      repository: demoRepo,
       number: num,
       title: spec.title,
       kind: spec.kind,
@@ -3566,8 +3704,9 @@ function buildSynthetic100Factory(nowMs) {
       discrepancy: spec.discrepancy ?? null,
       urgent: spec.urgent ?? false,
       isParent: spec.isParent ?? false,
-      parentNumber: spec.parentNumber ?? null,
-      childNumbers: [],
+      parentRepository: parentNumber !== null ? demoRepo : null,
+      parentNumber,
+      childKeys: [],
       childrenReported: spec.childrenReported ?? null,
       blockedByNumbers: [],
       waitReason: spec.waitReason ?? null,
@@ -3849,8 +3988,8 @@ function buildSynthetic100Factory(nowMs) {
       trackerState: "closed"
     });
   }
-  epicCard.childNumbers = epicChildNumbers;
-  epicCard.childrenReported = epicChildNumbers.length;
+  epicCard.childKeys = epicChildKeys;
+  epicCard.childrenReported = epicChildKeys.length;
   const byStation = (stationId) => cards.filter((card) => card.stationId === stationId).map((card) => card.id);
   const oldestPlacedAt = (stationId) => {
     let oldest = null;
@@ -4572,8 +4711,7 @@ function deriveFactoryId(boardUrl, boardTitle) {
 function deriveRepository(cards, boardUrl, boardTitle) {
   const repos = /* @__PURE__ */ new Set();
   for (const card of cards) {
-    if (card.url === null) continue;
-    const repo = extractRepoFromUrl(card.url);
+    const repo = card.repository ?? (card.url !== null ? extractRepoFromUrl(card.url) : null);
     if (repo !== null) {
       repos.add(repo);
     }
@@ -4794,12 +4932,14 @@ function buildFactorySnapshot(pages, blueprint, fetchedAtMs, options) {
     const typename = content ? asString(content.__typename) : null;
     const rawItemType = asNonEmptyString(item.type)?.toUpperCase() ?? null;
     let itemType = "redacted";
+    let repository = null;
     let number = null;
     let title = "Not visible to this account";
     let url = null;
     let trackerState = "unknown";
     let issueType = null;
     let labels = [];
+    let parentRepository = null;
     let parentNumber = null;
     let childrenReported = null;
     let blockedByNumbers = [];
@@ -4810,10 +4950,15 @@ function buildFactorySnapshot(pages, blueprint, fetchedAtMs, options) {
       number = asFiniteNumber(content.number);
       title = asNonEmptyString(content.title) ?? (number !== null ? `Issue #${number}` : "Untitled issue");
       url = asNonEmptyString(content.url);
+      repository = (isRecord4(content.repository) ? asNonEmptyString(content.repository.nameWithOwner) : null) ?? (url !== null ? extractRepoFromUrl(url) : null);
       trackerState = parseTrackerState(content.state, false);
       issueType = isRecord4(content.issueType) ? asNonEmptyString(content.issueType.name) : null;
       labels = extractLabelNames(content.labels);
-      parentNumber = isRecord4(content.parent) ? asFiniteNumber(content.parent.number) : null;
+      if (isRecord4(content.parent)) {
+        parentNumber = asFiniteNumber(content.parent.number);
+        const reportedParentRepo = isRecord4(content.parent.repository) ? asNonEmptyString(content.parent.repository.nameWithOwner) : null;
+        parentRepository = parentNumber !== null ? reportedParentRepo ?? repository : null;
+      }
       childrenReported = isRecord4(content.subIssuesSummary) ? asFiniteNumber(content.subIssuesSummary.total) : null;
       blockedByNumbers = extractBlockedByNumbers(content.blockedBy);
       const linkedPr = extractLinkedPr(content.closedByPullRequestsReferences);
@@ -4824,6 +4969,7 @@ function buildFactorySnapshot(pages, blueprint, fetchedAtMs, options) {
       number = asFiniteNumber(content.number);
       title = asNonEmptyString(content.title) ?? (number !== null ? `PR #${number}` : "Untitled pull request");
       url = asNonEmptyString(content.url);
+      repository = (isRecord4(content.repository) ? asNonEmptyString(content.repository.nameWithOwner) : null) ?? (url !== null ? extractRepoFromUrl(url) : null);
       trackerState = parseTrackerState(content.state, true);
       labels = extractLabelNames(content.labels);
     } else if (content !== null && (typename === "DraftIssue" || rawItemType === "DRAFT_ISSUE")) {
@@ -4856,6 +5002,7 @@ function buildFactorySnapshot(pages, blueprint, fetchedAtMs, options) {
     cards.push({
       id: itemId,
       itemType,
+      repository,
       number,
       title,
       kind: kindResult.kind,
@@ -4865,8 +5012,9 @@ function buildFactorySnapshot(pages, blueprint, fetchedAtMs, options) {
       discrepancy,
       urgent,
       isParent: false,
+      parentRepository,
       parentNumber,
-      childNumbers: [],
+      childKeys: [],
       childrenReported,
       blockedByNumbers,
       waitReason: null,
@@ -4883,28 +5031,31 @@ function buildFactorySnapshot(pages, blueprint, fetchedAtMs, options) {
   const childrenByParent = /* @__PURE__ */ new Map();
   const childSetByParent = /* @__PURE__ */ new Map();
   for (const card of cards) {
-    if (card.parentNumber === null || card.number === null) continue;
-    let list = childrenByParent.get(card.parentNumber);
-    let seen = childSetByParent.get(card.parentNumber);
+    const parentKey = cardParentKey(card);
+    const childKey = cardIdentityKey(card);
+    if (parentKey === null || childKey === null || childKey === parentKey) continue;
+    let list = childrenByParent.get(parentKey);
+    let seen = childSetByParent.get(parentKey);
     if (!(list && seen)) {
       list = [];
       seen = /* @__PURE__ */ new Set();
-      childrenByParent.set(card.parentNumber, list);
-      childSetByParent.set(card.parentNumber, seen);
+      childrenByParent.set(parentKey, list);
+      childSetByParent.set(parentKey, seen);
     }
-    if (!seen.has(card.number)) {
-      seen.add(card.number);
-      list.push(card.number);
+    if (!seen.has(childKey)) {
+      seen.add(childKey);
+      list.push(childKey);
     }
   }
   for (const card of cards) {
-    if (card.number !== null) {
-      const linked = childrenByParent.get(card.number);
+    const selfKey = cardIdentityKey(card);
+    if (selfKey !== null) {
+      const linked = childrenByParent.get(selfKey);
       if (linked) {
-        card.childNumbers = [...linked];
+        card.childKeys = [...linked];
       }
     }
-    card.isParent = card.childNumbers.length > 0 || card.childrenReported !== null && card.childrenReported > 0;
+    card.isParent = card.childKeys.length > 0 || card.childrenReported !== null && card.childrenReported > 0;
   }
   const phases = [];
   const coveredPhaseIds = /* @__PURE__ */ new Set();
@@ -5609,7 +5760,7 @@ function makeHistoryEntry(state, laneScrollAnchorOverride) {
     camera: state.camera,
     scan: state.scan,
     selection: state.selection,
-    familyEpicNumber: state.familyEpicNumber,
+    familyKey: state.familyKey,
     laneFilter: state.laneFilter,
     laneScrollAnchorId: laneScrollAnchorOverride !== void 0 ? laneScrollAnchorOverride : state.laneScrollAnchorId,
     narrowFactoryBranch: state.narrowFactoryBranch,
@@ -5673,7 +5824,7 @@ function createInitialNavState(opts) {
     camera,
     scan: "activity",
     selection: { kind: "none" },
-    familyEpicNumber: null,
+    familyKey: null,
     laneFilter: "",
     laneScrollAnchorId: null,
     narrowFactoryBranch: "delivery",
@@ -5895,7 +6046,7 @@ function navigate(state, action, snapshot, index) {
         camera: prev.camera,
         scan: prev.scan,
         selection: prev.selection,
-        familyEpicNumber: prev.familyEpicNumber,
+        familyKey: prev.familyKey,
         laneFilter: prev.laneFilter,
         laneScrollAnchorId: prev.laneScrollAnchorId,
         narrowFactoryBranch: prev.narrowFactoryBranch,
@@ -6125,7 +6276,7 @@ function navigate(state, action, snapshot, index) {
     case "jump-to-card": {
       const factory = index.factoryById.get(action.factoryId);
       const factoryIndex = index.factoryIndexById.get(action.factoryId);
-      const card = factoryIndex?.cardByNumber.get(action.cardNumber);
+      const card = factoryIndex?.cardByKey.get(action.cardKey.trim().toLowerCase());
       if (factory === void 0 || card === void 0) {
         return state;
       }
@@ -6184,16 +6335,17 @@ function navigate(state, action, snapshot, index) {
       return { ...state, laneFilter: action.value };
     }
     case "toggle-family": {
+      const normalized = action.familyKey.trim().toLowerCase();
       return {
         ...state,
-        familyEpicNumber: state.familyEpicNumber === action.epicNumber ? null : action.epicNumber
+        familyKey: state.familyKey === normalized ? null : normalized
       };
     }
     case "clear-family": {
-      if (state.familyEpicNumber === null) {
+      if (state.familyKey === null) {
         return state;
       }
-      return { ...state, familyEpicNumber: null };
+      return { ...state, familyKey: null };
     }
     case "open-needs-you": {
       if (state.selection.kind === "attention") {
@@ -6257,7 +6409,7 @@ function navigate(state, action, snapshot, index) {
         demoMode: !state.demoMode,
         camera: { tab: "universe", scale: "all" },
         selection: { kind: "none" },
-        familyEpicNumber: null,
+        familyKey: null,
         laneFilter: "",
         laneScrollAnchorId: null,
         narrowFactoryBranch: "delivery",
@@ -6705,83 +6857,6 @@ function renderEventsTab(t, index, selection, filterKind, presentation, nowMs, h
 // src/mods/spaces-plus/ui/factory/index.ts
 import { h_flex as h_flex10, v_flex as v_flex8 } from "gpui-base";
 import { div as div9 } from "gpui-kit";
-
-// src/mods/spaces-plus/model/family.ts
-function computeFamily(factory, epicNumber) {
-  const parentCard = factory.cards.find((card) => card.number === epicNumber) ?? null;
-  const parentIssueId = parentCard ? parentCard.id : null;
-  const parentStationId = parentCard ? parentCard.stationId : null;
-  const parentChildNumbers = new Set(parentCard ? parentCard.childNumbers : []);
-  const childIssueIds = [];
-  const childIssueIdSet = /* @__PURE__ */ new Set();
-  const childCards = [];
-  for (const card of factory.cards) {
-    if (parentCard !== null && card.id === parentCard.id) continue;
-    if (card.number === epicNumber) continue;
-    const matchesByParentField = card.parentNumber === epicNumber;
-    const matchesByParentList = card.number !== null && parentChildNumbers.has(card.number);
-    if ((matchesByParentField || matchesByParentList) && !childIssueIdSet.has(card.id)) {
-      childIssueIdSet.add(card.id);
-      childIssueIds.push(card.id);
-      childCards.push(card);
-    }
-  }
-  const blockingSet = /* @__PURE__ */ new Set();
-  if (parentCard !== null) {
-    for (const blocker of parentCard.blockedByNumbers) {
-      blockingSet.add(blocker);
-    }
-  }
-  for (const child of childCards) {
-    for (const blocker of child.blockedByNumbers) {
-      blockingSet.add(blocker);
-    }
-  }
-  const blockingNumbers = [...blockingSet].sort((a, b) => a - b);
-  const byStation = [];
-  for (const station of factory.stations) {
-    let highlighted = 0;
-    for (const cardId of station.cardIds) {
-      if (childIssueIdSet.has(cardId)) {
-        highlighted += 1;
-      }
-    }
-    const containsParent = parentCard !== null && parentStationId === station.id;
-    if (highlighted > 0 || containsParent) {
-      byStation.push({
-        stationId: station.id,
-        stationLabel: station.label,
-        highlighted,
-        total: station.cardIds.length,
-        containsParent
-      });
-    }
-  }
-  let unclassifiedHighlighted = 0;
-  for (const cardId of factory.unclassifiedCardIds) {
-    if (childIssueIdSet.has(cardId)) {
-      unclassifiedHighlighted += 1;
-    }
-  }
-  const unclassifiedContainsParent = parentCard !== null && parentStationId === null && factory.unclassifiedCardIds.includes(parentCard.id);
-  if (unclassifiedHighlighted > 0 || unclassifiedContainsParent) {
-    byStation.push({
-      stationId: null,
-      stationLabel: "Unclassified",
-      highlighted: unclassifiedHighlighted,
-      total: factory.unclassifiedCardIds.length,
-      containsParent: unclassifiedContainsParent
-    });
-  }
-  return {
-    epicNumber,
-    parentIssueId,
-    parentStationId,
-    childIssueIds,
-    blockingNumbers,
-    byStation
-  };
-}
 
 // src/mods/spaces-plus/model/geometry.ts
 var COLUMNS = ["carving", "delivery", "decisions"];
@@ -7500,7 +7575,7 @@ function renderReadyFactory(props2, factory, fetchedAtMs, statusBannerZone) {
     collapsedPhases,
     focusedPhaseId,
     narrowBranch,
-    familyEpicNumber,
+    familyKey,
     canvasWidth,
     nowMs,
     handlers
@@ -7521,7 +7596,7 @@ function renderReadyFactory(props2, factory, fetchedAtMs, statusBannerZone) {
     }
     stationsByPhaseId.set(phase.id, ordered);
   }
-  const family = familyEpicNumber !== null ? computeFamily(factory, familyEpicNumber) : null;
+  const family = familyKey !== null ? computeFamily(factory, familyKey) : null;
   const familyCardIds = family !== null ? /* @__PURE__ */ new Set([
     ...family.parentIssueId !== null ? [family.parentIssueId] : [],
     ...family.childIssueIds
@@ -7608,7 +7683,7 @@ function renderReadyFactory(props2, factory, fetchedAtMs, statusBannerZone) {
   );
   const familyBannerZone = family !== null ? h_flex10().w_full().px(12).py(7).bg(t.familyFill).border(1).border_color(t.familyHighlight).items_center().justify_between().gap(10).child(
     div9().text_size(12.5).font_semibold().text_color(t.familyHighlight).truncate().child(
-      `⑂ Family filter · Parent #${family.epicNumber} (${family.childIssueIds.length} children highlighted; unrelated work dimmed)`
+      `⑂ Family filter · Parent ${formatCardRefLabel(family.familyKey, factory.repository)} (${family.childIssueIds.length} children highlighted; unrelated work dimmed)`
     )
   ).child(
     div9().id("clear-family-filter").flex_none().px(8).py(3).bg(t.panelDenseBg).border(1).border_color(t.familyHighlight).text_size(11.5).text_color(t.text).cursor_pointer().hover((s) => s.bg(t.hoverBg)).on_click((_e, cx) => {
@@ -8100,8 +8175,8 @@ function renderBodyInspector(props2, planet) {
         (el) => el.child(
           h_flex16().id("insp-issue-link").px(8).py(7).justify_between().items_center().bg(t.cardBg).border_l(2).border_color(t.link).cursor_pointer().hover((s) => s.bg(t.hoverBg)).on_click((_e, cx) => {
             cx.stop_propagation();
-            if (planet.factoryId && planet.cardNumber !== null) {
-              handlers.onJumpToIssue(planet.factoryId, planet.cardNumber, cx);
+            if (planet.factoryId && planet.cardKey !== null) {
+              handlers.onJumpToIssue(planet.factoryId, planet.cardKey, cx);
             }
           }).child(
             div15().text_size(12.5).text_color(t.link).truncate().child(
@@ -8199,8 +8274,9 @@ function renderCardInspector(props2, factory, factoryIndex, card, fromStation) {
   const { t, nowMs, handlers } = props2;
   const meta = ISSUE_GLYPH_META[card.kind];
   const station = card.stationId !== null ? factoryIndex.stationById.get(card.stationId) ?? null : null;
-  const parentCard = card.parentNumber !== null ? factoryIndex.cardByNumber.get(card.parentNumber) ?? null : null;
-  const familyTargetNumber = card.isParent ? card.number : card.parentNumber;
+  const parentKey = cardParentKey(card);
+  const parentCard = parentKey !== null ? factoryIndex.cardByKey.get(parentKey) ?? null : null;
+  const familyTargetKey = card.isParent ? cardIdentityKey(card) : parentKey;
   const stationLabel = station ? `${station.code} · ${station.label}` : "Unclassified";
   const kindValue = card.kindSource !== null ? `${meta.glyph} ${meta.label} (${KIND_SOURCE_LABEL[card.kindSource]})` : `${meta.glyph} ${meta.label}`;
   const placedAgo = formatAgeAgo(card.placedAtMs, nowMs);
@@ -8239,11 +8315,11 @@ function renderCardInspector(props2, factory, factoryIndex, card, fromStation) {
       ).child(div16().flex_none().text_size(12).text_color(t.textMuted).child("Open"))
     );
   }
-  if (card.childNumbers.length > 0) {
+  if (card.childKeys.length > 0) {
     body.push(
       hairlineH(t),
-      v_flex15().gap(5).child(sectionEyebrow(t, "Child Cards", `${card.childNumbers.length} linked`)).child(
-        div16().text_size(12.5).text_color(t.textMuted).child(card.childNumbers.map((n) => `#${n}`).join(", "))
+      v_flex15().gap(5).child(sectionEyebrow(t, "Child Cards", `${card.childKeys.length} linked`)).child(
+        div16().text_size(12.5).text_color(t.textMuted).child(card.childKeys.map((k) => formatCardRefLabel(k, card.repository)).join(", "))
       )
     );
   }
@@ -8258,11 +8334,11 @@ function renderCardInspector(props2, factory, factoryIndex, card, fromStation) {
     actionButton(t, {
       id: "iss-show-family",
       label: "Show family",
-      active: familyTargetNumber !== null && props2.familyEpicNumber === familyTargetNumber,
-      disabled: familyTargetNumber === null,
-      tooltip: familyTargetNumber === null ? "Card has no parent or child family on this board" : `Highlight parent #${familyTargetNumber} and its children across stations`,
+      active: familyTargetKey !== null && props2.familyKey === familyTargetKey,
+      disabled: familyTargetKey === null,
+      tooltip: familyTargetKey === null ? "Card has no parent or child family on this board" : `Highlight parent ${formatCardRefLabel(familyTargetKey, card.repository)} and its children across stations`,
       onClick: (cx) => {
-        if (familyTargetNumber !== null) handlers.onShowFamily(familyTargetNumber, cx);
+        if (familyTargetKey !== null) handlers.onShowFamily(familyTargetKey, cx);
       }
     })
   ).child(
@@ -8289,7 +8365,7 @@ function renderCardInspector(props2, factory, factoryIndex, card, fromStation) {
   return inspectorFrame(
     props2,
     formatCardNumber(card.number, card.itemType),
-    `${factory.repository} · ${station?.label ?? "Unclassified"}`,
+    `${card.repository ?? factory.repository} · ${station?.label ?? "Unclassified"}`,
     body,
     footer
   );
@@ -8385,9 +8461,9 @@ import { div as div19 } from "gpui-kit";
 var LANE_ROW_COMPACT_H = 48;
 var LANE_ROW_DETAIL_H = 66;
 function renderStationInspector(props2, factory, factoryIndex, station, allLaneCards, isUnclassified) {
-  const { t, laneFilter, laneSearchInput, familyEpicNumber, nowMs, handlers } = props2;
+  const { t, laneFilter, laneSearchInput, familyKey, nowMs, handlers } = props2;
   const filtered = filterLane(allLaneCards, laneFilter, factoryIndex.cardSearchText);
-  const family = familyEpicNumber !== null ? computeFamily(factory, familyEpicNumber) : null;
+  const family = familyKey !== null ? computeFamily(factory, familyKey) : null;
   const familyIdSet = family !== null ? /* @__PURE__ */ new Set([
     ...family.parentIssueId !== null ? [family.parentIssueId] : [],
     ...family.childIssueIds
@@ -9384,8 +9460,8 @@ function renderSystemDemoDock(props2) {
       assignedPeers.length > 0 ? [
         ...visibleAssignments.map(
           (p) => v_flex24().id(`dock-asgn-${p.id}`).p(8).gap(3).bg(t.panelBg).border(1).border_color(t.hairline).cursor_pointer().hover((s) => s.border_color(t.cyan).bg(t.panelDenseBg)).on_click((_e, cx) => {
-            if (p.factoryId && p.cardNumber !== null) {
-              handlers.onJumpToIssue(p.factoryId, p.cardNumber, cx);
+            if (p.factoryId && p.cardKey !== null) {
+              handlers.onJumpToIssue(p.factoryId, p.cardKey, cx);
             }
           }).child(
             h_flex26().justify_between().text_size(11.5).child(
@@ -9775,7 +9851,7 @@ var SpacesPlus = class extends View {
       (workstationId, cx) => this.dispatch({ type: "select-workstation", workstationId }, cx)
     ),
     onJumpToIssue: this.guardClick(
-      (factoryId, cardNumber, cx) => this.dispatch({ type: "jump-to-card", factoryId, cardNumber }, cx)
+      (factoryId, cardKey, cx) => this.dispatch({ type: "jump-to-card", factoryId, cardKey }, cx)
     ),
     onToggleExpandedList: this.guardClick(
       (key, cx) => this.dispatch({ type: "toggle-expanded-list", key }, cx)
@@ -9865,7 +9941,7 @@ var SpacesPlus = class extends View {
     ),
     onJumpToIssue: this.universeHandlers.onJumpToIssue,
     onShowFamily: this.guardClick(
-      (epicNumber, cx) => this.dispatch({ type: "toggle-family", epicNumber }, cx)
+      (familyKey, cx) => this.dispatch({ type: "toggle-family", familyKey }, cx)
     ),
     onPeekAgent: this.guardClick((body, _cx) => {
       if (!bodyActions(body, this.currentMode(), this.isReplaying()).peek.available) return;
@@ -10348,7 +10424,7 @@ var SpacesPlus = class extends View {
       collapsedPhases,
       focusedPhaseId: this.nav.focusedPhaseId,
       narrowBranch: this.nav.narrowFactoryBranch,
-      familyEpicNumber: this.nav.familyEpicNumber,
+      familyKey: this.nav.familyKey,
       canvasWidth,
       canvasHeight,
       nowMs: this.nowMs,
@@ -10388,7 +10464,7 @@ var SpacesPlus = class extends View {
       laneSearchInput: this.laneSearchInput,
       inspectorScrollHandle: this.inspectorScrollHandle,
       laneScrollHandle: this.laneScrollHandle,
-      familyEpicNumber: this.nav.familyEpicNumber,
+      familyKey: this.nav.familyKey,
       handlers: this.inspectorHandlers
     }) : null;
     return workspaceLayout({

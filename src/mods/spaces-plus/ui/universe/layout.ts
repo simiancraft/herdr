@@ -20,7 +20,7 @@ export interface UniverseViewHandlers {
   onZoomPlanet: (planetId: string, cx: Context) => void;
   onSelectExchange: (exchangeId: string, cx: Context) => void;
   onSelectWorkstation: (workstationId: string, cx: Context) => void;
-  onJumpToIssue: (factoryId: string, issueNumber: number, cx: Context) => void;
+  onJumpToIssue: (factoryId: string, cardKey: string, cx: Context) => void;
   onToggleExpandedList?: (key: string, cx: Context) => void;
 }
 
