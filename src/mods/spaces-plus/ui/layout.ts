@@ -1,5 +1,5 @@
 import { h_flex, v_flex } from 'gpui-base';
-import type { Entity, NativeElement } from 'gpui-kit';
+import type { NativeElement } from 'gpui-kit';
 import { div } from 'gpui-kit';
 import type { UiTokens } from './theme.ts';
 
@@ -56,8 +56,8 @@ interface WorkspaceZones {
   skyZone: NativeElement;
   topBarZone: NativeElement;
   railZone: NativeElement;
-  canvasZone: NativeElement | Entity;
-  inspectorZone: NativeElement | Entity | null;
+  canvasZone: NativeElement;
+  inspectorZone: NativeElement | null;
   bottomBarZone: NativeElement;
 }
 
@@ -99,7 +99,7 @@ export function workspaceLayout(zones: WorkspaceZones): NativeElement {
                           .w(INSPECTOR_W)
                           .bg(t.panelDenseBg)
                           .child(inspectorZone)
-                      : div().w(INSPECTOR_W).h_full().flex_none().child(inspectorZone),
+                      : inspectorZone,
                   )
                 : el,
             ),

@@ -3,7 +3,6 @@ import {
   cameraFields,
   collapsedPhasesFor,
   createInitialNavState,
-  invalidationTargetsFor,
   navigate,
   resolveEscape,
   selectionSubjectKey,
@@ -976,97 +975,5 @@ describe('resolveEscape, attention, replay, and toggle-demo', () => {
       index,
     );
     expect(selectionSubjectKey(differentBody.selection)).not.toBe(keyBefore);
-  });
-
-  test('invalidationTargetsFor routes live changes, clock ticks, lane filter, list toggles, and child clicks accurately', () => {
-    const { snapshot, index } = makeFixture();
-    const initial = createInitialNavState({
-      demo: true,
-      initialTab: 'universe',
-      initialScale: null,
-    });
-
-    // Live data change: root already rendered; retained canvas and inspector must redraw.
-    expect(invalidationTargetsFor({ kind: 'live-data' })).toEqual({
-      root: false,
-      canvas: true,
-      inspector: true,
-    });
-
-    // Clock tick, resize, and escape update all three views.
-    expect(invalidationTargetsFor({ kind: 'clock-tick' })).toEqual({
-      root: true,
-      canvas: true,
-      inspector: true,
-    });
-    expect(invalidationTargetsFor({ kind: 'resize' })).toEqual({
-      root: true,
-      canvas: true,
-      inspector: true,
-    });
-    expect(invalidationTargetsFor({ kind: 'escape' })).toEqual({
-      root: true,
-      canvas: true,
-      inspector: true,
-    });
-
-    // No-op action invalidates nothing.
-    const sameTabAction = { type: 'switch-tab' as const, tab: 'universe' as const };
-    const sameTabNext = navigate(initial, sameTabAction, snapshot, index);
-    expect(
-      invalidationTargetsFor({
-        kind: 'action',
-        prev: initial,
-        next: sameTabNext,
-        action: sameTabAction,
-      }),
-    ).toEqual({ root: false, canvas: false, inspector: false });
-
-    // Clicking a machine inside CanvasHostView MUST invalidate root so inspectorZone mounts immediately.
-    const selectMachineAction = { type: 'select-machine' as const, machineId: 'mach-1' };
-    const selectedMachine = navigate(initial, selectMachineAction, snapshot, index);
-    expect(
-      invalidationTargetsFor({
-        kind: 'action',
-        prev: initial,
-        next: selectedMachine,
-        action: selectMachineAction,
-      }),
-    ).toEqual({ root: true, canvas: true, inspector: true });
-
-    // Lane filter keystrokes rebuild ONLY inspector.
-    const filterAction = { type: 'set-lane-filter' as const, value: '3604' };
-    const filtered = navigate(initial, filterAction, snapshot, index);
-    expect(
-      invalidationTargetsFor({
-        kind: 'action',
-        prev: initial,
-        next: filtered,
-        action: filterAction,
-      }),
-    ).toEqual({ root: false, canvas: false, inspector: true });
-
-    // Inspector-only list toggle rebuilds ONLY inspector; canvas list toggle rebuilds ONLY canvas.
-    const inspToggle = { type: 'toggle-expanded-list' as const, key: 'insp-moons' };
-    const inspExpanded = navigate(initial, inspToggle, snapshot, index);
-    expect(
-      invalidationTargetsFor({
-        kind: 'action',
-        prev: initial,
-        next: inspExpanded,
-        action: inspToggle,
-      }),
-    ).toEqual({ root: false, canvas: false, inspector: true });
-
-    const canvasToggle = { type: 'toggle-expanded-list' as const, key: 'system-peers' };
-    const canvasExpanded = navigate(initial, canvasToggle, snapshot, index);
-    expect(
-      invalidationTargetsFor({
-        kind: 'action',
-        prev: initial,
-        next: canvasExpanded,
-        action: canvasToggle,
-      }),
-    ).toEqual({ root: false, canvas: true, inspector: false });
   });
 });

@@ -1,15 +1,6 @@
-import { InputState, ScrollHandle, VirtualListScrollHandle, v_flex } from 'gpui-base';
-import type {
-  AsyncContext,
-  Context,
-  Entity,
-  FocusHandle,
-  KeyEvent,
-  NativeElement,
-  Task,
-  ViewClass,
-} from 'gpui-kit';
-import { div, image, View } from 'gpui-kit';
+import { InputState, ScrollHandle, VirtualListScrollHandle } from 'gpui-base';
+import type { AsyncContext, Context, FocusHandle, KeyEvent, NativeElement, Task } from 'gpui-kit';
+import { image, View } from 'gpui-kit';
 import {
   assistTerminal,
   closeModOverlay,
@@ -25,12 +16,11 @@ import { ART } from './model/assets.ts';
 import { buildDemoSnapshot } from './model/demo.ts';
 import { findLaneAnchorIndex } from './model/factory.ts';
 import { buildLiveSnapshot } from './model/live.ts';
-import type { InvalidationTargets, NavAction, NavState } from './model/nav.ts';
+import type { NavAction, NavState } from './model/nav.ts';
 import {
   cameraFields,
   collapsedPhasesFor,
   createInitialNavState,
-  invalidationTargetsFor,
   navigate,
   resolveEscape,
   selectionSubjectKey,
@@ -61,62 +51,7 @@ function quantizeSize(px: number): number {
   return Math.max(SIZE_BUCKET_PX, Math.round(px / SIZE_BUCKET_PX) * SIZE_BUCKET_PX);
 }
 
-interface ViewFactoryContext {
-  readonly new: (Class: ViewClass, props?: Record<string, unknown>) => Entity;
-}
-
-/**
- * Invokes GPUI's runtime `cx.new(Class, props)` method.
- * Needed because auto-generated `types/gpui-kit.d.ts` declares `new(...)` unquoted
- * (which TypeScript parses as a construct signature rather than a method named `new`).
- */
-function createRetainedView(
-  cx: AsyncContext,
-  viewClass: ViewClass,
-  props: Record<string, unknown>,
-): Entity {
-  return (cx as unknown as ViewFactoryContext).new(viewClass, props);
-}
-
-interface ChildHost {
-  renderCanvasContent(): NativeElement;
-  renderInspectorContent(): NativeElement;
-}
-
-function extractHost(raw: unknown): ChildHost | null {
-  if (typeof raw !== 'object' || raw === null) return null;
-  const candidate = (raw as { host?: unknown }).host;
-  if (typeof candidate !== 'object' || candidate === null) return null;
-  return candidate as ChildHost;
-}
-
-/** Retained child view owning canvas renders so inspector-only updates skip the canvas. */
-class CanvasHostView extends View {
-  private host: ChildHost | null = null;
-
-  override init(props: unknown): void {
-    this.host = extractHost(props);
-  }
-
-  override render(): NativeElement {
-    return this.host ? this.host.renderCanvasContent() : div().size_full();
-  }
-}
-
-/** Retained child view owning inspector renders so lane-filter keystrokes rebuild ONLY the inspector. */
-class InspectorHostView extends View {
-  private host: ChildHost | null = null;
-
-  override init(props: unknown): void {
-    this.host = extractHost(props);
-  }
-
-  override render(): NativeElement {
-    return this.host ? this.host.renderInspectorContent() : div().size(0);
-  }
-}
-
-export default class SpacesPlus extends View implements ChildHost {
+export default class SpacesPlus extends View {
   private modProps: ParsedModProps = {
     demo: false,
     overlay: null,
@@ -128,14 +63,7 @@ export default class SpacesPlus extends View implements ChildHost {
   private laneSearchInput: InputState | null = null;
   private inspectorScrollHandle: ScrollHandle | null = null;
   private laneScrollHandle: VirtualListScrollHandle | null = null;
-  private canvasEntity: Entity | null = null;
-  private inspectorEntity: Entity | null = null;
   private clockTask: Task | null = null;
-  private notifyTask: Task | null = null;
-  private pendingTargets: InvalidationTargets = { root: false, canvas: false, inspector: false };
-  private hasPendingNotify = false;
-  private wakeNotify: (() => void) | null = null;
-  private closed = false;
   private syncingFilterInput = false;
   private viewportWidth = 1600;
   private viewportHeight = 960;
@@ -240,9 +168,7 @@ export default class SpacesPlus extends View implements ChildHost {
     onTogglePinAgent: (body: Body, cx: Context) => {
       if (!this.canRunLiveActions() || body.pinned === null) return;
       const result = pinTerminal(body);
-      if (result.error === null) {
-        this.applyInvalidation({ root: true, canvas: true, inspector: true }, cx);
-      }
+      if (result.error === null) cx.notify();
     },
     onOpenExternalUrl: (url: string, cx: Context) => {
       if (!this.canRunLiveActions()) return;
@@ -281,8 +207,6 @@ export default class SpacesPlus extends View implements ChildHost {
       this.focusHandle.focus();
     }
 
-    this.canvasEntity = createRetainedView(cx, CanvasHostView, { host: this });
-    this.inspectorEntity = createRetainedView(cx, InspectorHostView, { host: this });
     this.inspectorScrollHandle = ScrollHandle.new();
     this.laneScrollHandle = VirtualListScrollHandle.new();
 
@@ -294,46 +218,15 @@ export default class SpacesPlus extends View implements ChildHost {
     });
 
     if (!isChecking()) {
-      // Owned by root SpacesPlus: `rootAsyncCx.notify()` redraws root SpacesPlus even when
-      // woken from a click inside retained CanvasHostView or InspectorHostView, and wakes
-      // retained children immediately on live-data changes without calling notify() in render().
-      this.notifyTask = cx.spawn(async (rootAsyncCx) => {
-        for (;;) {
-          if (!this.hasPendingNotify) {
-            await new Promise<void>((resolve) => {
-              this.wakeNotify = resolve;
-            });
-          }
-          this.hasPendingNotify = false;
-          if (this.closed) return;
-          const { root, canvas, inspector } = this.pendingTargets;
-          this.pendingTargets = { root: false, canvas: false, inspector: false };
-          if (root) rootAsyncCx.notify();
-          if (canvas && this.canvasEntity !== null) rootAsyncCx.notify(this.canvasEntity);
-          if (inspector && this.inspectorEntity !== null) rootAsyncCx.notify(this.inspectorEntity);
-        }
-      });
-
       this.clockTask = cx.timer.every(15_000, (tickCx) => {
         if (!isWindowVisible()) return;
         this.nowMs = Date.now();
-        this.applyInvalidation(invalidationTargetsFor({ kind: 'clock-tick' }), tickCx);
+        tickCx.notify();
       });
     }
   }
 
   override close(_cx: AsyncContext): void {
-    this.closed = true;
-    this.hasPendingNotify = false;
-    if (this.wakeNotify !== null) {
-      const wake = this.wakeNotify;
-      this.wakeNotify = null;
-      wake();
-    }
-    if (this.notifyTask !== null) {
-      this.notifyTask.cancel();
-      this.notifyTask = null;
-    }
     if (this.clockTask !== null) {
       this.clockTask.cancel();
       this.clockTask = null;
@@ -342,39 +235,6 @@ export default class SpacesPlus extends View implements ChildHost {
     this.inspectorScrollHandle = null;
     this.laneScrollHandle?.release();
     this.laneScrollHandle = null;
-    this.canvasEntity?.release();
-    this.canvasEntity = null;
-    this.inspectorEntity?.release();
-    this.inspectorEntity = null;
-  }
-
-  private scheduleTargets(targets: InvalidationTargets): void {
-    if (!(targets.root || targets.canvas || targets.inspector)) return;
-    this.pendingTargets.root = this.pendingTargets.root || targets.root;
-    this.pendingTargets.canvas = this.pendingTargets.canvas || targets.canvas;
-    this.pendingTargets.inspector = this.pendingTargets.inspector || targets.inspector;
-    this.hasPendingNotify = true;
-    if (this.wakeNotify !== null) {
-      const wake = this.wakeNotify;
-      this.wakeNotify = null;
-      wake();
-    }
-  }
-
-  private applyInvalidation(targets: InvalidationTargets, cx?: Context): void {
-    if (!(targets.root || targets.canvas || targets.inspector)) return;
-    if (cx !== undefined) {
-      if (targets.canvas && this.canvasEntity !== null) cx.notify(this.canvasEntity);
-      if (targets.inspector && this.inspectorEntity !== null) cx.notify(this.inspectorEntity);
-      if (targets.root) {
-        // Notify current context synchronously (covers root-originated events) and wake root's
-        // spawn task so child-originated clicks always invalidate root SpacesPlus too.
-        cx.notify();
-        this.scheduleTargets({ root: true, canvas: false, inspector: false });
-      }
-      return;
-    }
-    this.scheduleTargets(targets);
   }
 
   private currentData(): { snapshot: SpacesPlusSnapshot; index: SnapshotIndex } {
@@ -400,15 +260,9 @@ export default class SpacesPlus extends View implements ChildHost {
     }
     const nextLive = buildLiveSnapshot(input, this.nowMs);
     const nextIndex = indexSnapshot(nextLive);
-    const hadPreviousLive = this.cachedLiveInput !== null;
     this.cachedLiveInput = input;
     this.cachedLiveSnapshot = nextLive;
     this.cachedLiveIndex = nextIndex;
-    // Propagate live Herdr store changes to retained canvas and inspector views on the
-    // next foreground tick without calling host notify() during render().
-    if (hadPreviousLive) {
-      this.applyInvalidation(invalidationTargetsFor({ kind: 'live-data' }));
-    }
     return { snapshot: nextLive, index: nextIndex };
   }
 
@@ -476,9 +330,7 @@ export default class SpacesPlus extends View implements ChildHost {
       this.syncFilterInput(next.laneFilter);
     }
     this.syncLaneScroll(prev, next, index);
-
-    const targets = invalidationTargetsFor({ kind: 'action', prev, next, action });
-    this.applyInvalidation(targets, cx);
+    cx.notify();
   }
 
   private handleKeyDown(event: KeyEvent, cx: Context): void {
@@ -495,7 +347,7 @@ export default class SpacesPlus extends View implements ChildHost {
       const { nextState, shouldCloseOverlay } = resolveEscape(this.nav);
       if (nextState !== this.nav) {
         this.nav = nextState;
-        this.applyInvalidation(invalidationTargetsFor({ kind: 'escape' }), cx);
+        cx.notify();
       } else if (shouldCloseOverlay) {
         closeModOverlay(this.modProps.overlay);
       }
@@ -537,25 +389,51 @@ export default class SpacesPlus extends View implements ChildHost {
     ) {
       this.viewportWidth = nextW;
       this.viewportHeight = nextH;
-      this.applyInvalidation(invalidationTargetsFor({ kind: 'resize' }), cx);
+      cx.notify();
     }
   }
 
-  renderCanvasContent(): NativeElement {
+  override render(): NativeElement {
     const t = uiTokens();
     const { snapshot, index } = this.currentData();
     const cam = cameraFields(this.nav.camera);
     const currentFactory = activeFactory(snapshot, index, cam.factoryId);
     const collapsedPhases = collapsedPhasesFor(this.nav, currentFactory);
     const expandedSet: ReadonlySet<string> = new Set(this.nav.expandedLists);
-    const inspectorOpen = this.nav.selection.kind !== 'none';
-    const { canvasWidth, canvasHeight } = computeCanvasBudget(
-      this.viewportWidth,
-      this.viewportHeight,
-      inspectorOpen,
-    );
 
-    const content: NativeElement =
+    const isReplay = this.nav.replayEventId !== null;
+    const inspectorOpen = this.nav.selection.kind !== 'none';
+    const budget = computeCanvasBudget(this.viewportWidth, this.viewportHeight, inspectorOpen);
+    const { narrowWindow, canvasWidth, canvasHeight } = budget;
+    const sky = computeSkyCover(this.viewportWidth, this.viewportHeight);
+
+    const shellProps = {
+      t,
+      snapshot,
+      index,
+      tab: cam.tab,
+      scale: cam.scale,
+      scan: this.nav.scan,
+      machineId: cam.machineId,
+      systemId: cam.systemId,
+      planetId: cam.planetId,
+      factoryId: currentFactory?.id ?? null,
+      canGoBack: this.nav.history.length > 0,
+      isOverlay: this.modProps.overlay !== null,
+      narrowWindow,
+      inspectorOpen,
+      replayEventId: this.nav.replayEventId,
+      reducedMotion: this.nav.reducedMotion,
+      nowMs: this.nowMs,
+      handlers: this.shellHandlers,
+    };
+
+    const isZoomedPlanet =
+      cam.scale === 'planet' &&
+      this.nav.selection.kind === 'body' &&
+      this.nav.selection.bodyId === cam.planetId;
+
+    const mainCanvas: NativeElement =
       cam.tab === 'universe'
         ? renderUniverseCanvas({
             canvasWidth,
@@ -605,84 +483,26 @@ export default class SpacesPlus extends View implements ChildHost {
                 canvasHeight,
               );
 
-    return v_flex().size_full().min_h(0).child(content);
-  }
-
-  renderInspectorContent(): NativeElement {
-    if (this.laneSearchInput === null) return div().size(0);
-    const t = uiTokens();
-    const { snapshot, index } = this.currentData();
-    const cam = cameraFields(this.nav.camera);
-    const inspectorOpen = this.nav.selection.kind !== 'none';
-    const { canvasHeight } = computeCanvasBudget(
-      this.viewportWidth,
-      this.viewportHeight,
-      inspectorOpen,
-    );
-    const expandedSet: ReadonlySet<string> = new Set(this.nav.expandedLists);
-    const isZoomedPlanet =
-      cam.scale === 'planet' &&
-      this.nav.selection.kind === 'body' &&
-      this.nav.selection.bodyId === cam.planetId;
-
-    const panel = renderInspector({
-      t,
-      snapshot,
-      index,
-      selection: this.nav.selection,
-      isReplay: this.nav.replayEventId !== null,
-      isZoomed: isZoomedPlanet,
-      nowMs: this.nowMs,
-      canvasHeight,
-      expandedLists: expandedSet,
-      laneFilter: this.nav.laneFilter,
-      laneSearchInput: this.laneSearchInput,
-      inspectorScrollHandle: this.inspectorScrollHandle,
-      laneScrollHandle: this.laneScrollHandle,
-      familyEpicNumber: this.nav.familyEpicNumber,
-      handlers: this.inspectorHandlers,
-    });
-    return panel ?? div().size(0);
-  }
-
-  override render(): NativeElement {
-    const t = uiTokens();
-    const { snapshot, index } = this.currentData();
-    const cam = cameraFields(this.nav.camera);
-    const currentFactory = activeFactory(snapshot, index, cam.factoryId);
-    const inspectorOpen = this.nav.selection.kind !== 'none';
-    const { narrowWindow } = computeCanvasBudget(
-      this.viewportWidth,
-      this.viewportHeight,
-      inspectorOpen,
-    );
-    const sky = computeSkyCover(this.viewportWidth, this.viewportHeight);
-
-    const shellProps = {
-      t,
-      snapshot,
-      index,
-      tab: cam.tab,
-      scale: cam.scale,
-      scan: this.nav.scan,
-      machineId: cam.machineId,
-      systemId: cam.systemId,
-      planetId: cam.planetId,
-      factoryId: currentFactory?.id ?? null,
-      canGoBack: this.nav.history.length > 0,
-      isOverlay: this.modProps.overlay !== null,
-      narrowWindow,
-      inspectorOpen,
-      replayEventId: this.nav.replayEventId,
-      reducedMotion: this.nav.reducedMotion,
-      nowMs: this.nowMs,
-      handlers: this.shellHandlers,
-    };
-
-    const canvasZone = this.canvasEntity ?? this.renderCanvasContent();
-    const inspectorZone = inspectorOpen
-      ? (this.inspectorEntity ?? this.renderInspectorContent())
-      : null;
+    const inspector =
+      this.laneSearchInput !== null
+        ? renderInspector({
+            t,
+            snapshot,
+            index,
+            selection: this.nav.selection,
+            isReplay,
+            isZoomed: isZoomedPlanet,
+            nowMs: this.nowMs,
+            canvasHeight,
+            expandedLists: expandedSet,
+            laneFilter: this.nav.laneFilter,
+            laneSearchInput: this.laneSearchInput,
+            inspectorScrollHandle: this.inspectorScrollHandle,
+            laneScrollHandle: this.laneScrollHandle,
+            familyEpicNumber: this.nav.familyEpicNumber,
+            handlers: this.inspectorHandlers,
+          })
+        : null;
 
     return workspaceLayout({
       t,
@@ -690,8 +510,8 @@ export default class SpacesPlus extends View implements ChildHost {
       skyZone: image(ART.sky).absolute().left(sky.left).top(sky.top).w(sky.width).h(sky.height),
       topBarZone: renderTopBar(shellProps),
       railZone: renderLeftRail(shellProps),
-      canvasZone,
-      inspectorZone,
+      canvasZone: mainCanvas,
+      inspectorZone: inspector,
       bottomBarZone: renderBottomBar(shellProps),
     })
       .id('spaces-plus-root')
