@@ -93,10 +93,11 @@ import { renderUniverseCanvas } from './ui/universe/index.ts';
 
 const SIZE_BUCKET_PX = 32;
 const NARROW_WINDOW_W = 960;
+const SHORT_WINDOW_H = 560;
 const DOUBLE_CLICK_MS = 350;
 
 function quantizeSize(px: number): number {
-  return Math.max(SIZE_BUCKET_PX, Math.round(px / SIZE_BUCKET_PX) * SIZE_BUCKET_PX);
+  return Math.max(SIZE_BUCKET_PX, Math.floor(px / SIZE_BUCKET_PX) * SIZE_BUCKET_PX);
 }
 
 export default class SpacesPlus extends View {
@@ -810,8 +811,8 @@ export default class SpacesPlus extends View {
     if (rawW <= 0 || rawH <= 0) return;
     const prevNarrow = this.viewportWidth < NARROW_WINDOW_W;
     const nextNarrow = rawW < NARROW_WINDOW_W;
-    const nextW = nextNarrow !== prevNarrow ? Math.round(rawW) : quantizeSize(rawW);
-    const nextH = quantizeSize(rawH);
+    const nextW = nextNarrow !== prevNarrow ? Math.floor(rawW) : quantizeSize(rawW);
+    const nextH = rawH < SHORT_WINDOW_H ? Math.floor(rawH) : quantizeSize(rawH);
     if (
       nextNarrow !== prevNarrow ||
       nextW !== this.viewportWidth ||
@@ -929,6 +930,7 @@ export default class SpacesPlus extends View {
               narrowBranch: this.nav.narrowFactoryBranch,
               familyEpicNumber: this.nav.familyEpicNumber,
               canvasWidth,
+              canvasHeight,
               nowMs: this.nowMs,
               handlers: this.factoryHandlers,
             })

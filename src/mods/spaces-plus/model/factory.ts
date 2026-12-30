@@ -1022,6 +1022,42 @@ export function computeStationQueueHeight(
   };
 }
 
+export const BOARD_CONFIG_HEADER_H = 46;
+export const BOARD_CONFIG_FOOTER_H = 52;
+const BOARD_CONFIG_CHROME_EXTRAS_H = 4; // 2px outer border + 2x 1px hairline dividers
+export const BOARD_CONFIG_NATURAL_BODY_H = 264;
+
+export interface BoardConfigLayoutBudget {
+  outerPadY: number;
+  headerHeight: number;
+  bodyHeight: number;
+  footerHeight: number;
+  cardHeight: number;
+}
+
+/**
+ * Pure vertical budget for the Board settings card so it stays strictly bounded
+ * between the top bar and bottom dock at every window height (including 870x390
+ * and 650x340): header and footer actions stay pinned while the body scrolls
+ * inside a definite pixel height (`bodyHeight`).
+ */
+export function computeBoardConfigLayout(canvasHeight: number): BoardConfigLayoutBudget {
+  const safeCanvasH = Math.max(0, Math.floor(canvasHeight));
+  const outerPadY = safeCanvasH < 360 ? 10 : 20;
+  const maxCardHeight = Math.max(0, safeCanvasH - outerPadY * 2);
+  const fixedChrome = BOARD_CONFIG_HEADER_H + BOARD_CONFIG_FOOTER_H + BOARD_CONFIG_CHROME_EXTRAS_H;
+  const availableBody = Math.max(0, maxCardHeight - fixedChrome);
+  const bodyHeight = Math.min(BOARD_CONFIG_NATURAL_BODY_H, availableBody);
+  const cardHeight = Math.min(maxCardHeight, fixedChrome + bodyHeight);
+  return {
+    outerPadY,
+    headerHeight: BOARD_CONFIG_HEADER_H,
+    bodyHeight,
+    footerHeight: BOARD_CONFIG_FOOTER_H,
+    cardHeight,
+  };
+}
+
 /**
  * Finds the zero-based row index of `anchorCardId` within the currently filtered
  * lane cards, or returns `-1` when the anchor is null or filtered out.

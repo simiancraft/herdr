@@ -2,9 +2,10 @@ import type { InputState } from 'gpui-base';
 import { h_flex, v_flex } from 'gpui-base';
 import type { Context, NativeElement } from 'gpui-kit';
 import { div } from 'gpui-kit';
-import type { FactoryLoadState } from '../../model/factory.ts';
+import type { BoardConfigLayoutBudget, FactoryLoadState } from '../../model/factory.ts';
 import type { SnapshotIndex } from '../../model/select.ts';
 import type { FactoryColumn, SelectionTarget } from '../../model/types.ts';
+import { hairlineH } from '../parts/chrome.ts';
 import type { UiTokens } from '../theme.ts';
 
 export interface FactoryConfigControls {
@@ -50,6 +51,7 @@ export interface FactoryViewProps {
   narrowBranch: FactoryColumn;
   familyEpicNumber: number | null;
   canvasWidth: number;
+  canvasHeight: number;
   nowMs: number;
   handlers: FactoryViewHandlers;
 }
@@ -95,17 +97,95 @@ export function factoryWorkspaceLayout(zones: FactoryWorkspaceZones): NativeElem
     .child(zones.legendZone);
 }
 
-/** Centered message layout for never-loaded, initial loading, failed, or empty factory states. */
-export function factoryStateCardLayout(t: UiTokens, content: NativeElement): NativeElement {
+interface BoardConfigCardZones {
+  t: UiTokens;
+  budget: BoardConfigLayoutBudget;
+  headerZone: NativeElement;
+  bodyZone: NativeElement;
+  footerZone: NativeElement;
+}
+
+/**
+ * Bounded board-settings card: stays strictly between the top and bottom bars,
+ * pins header and Save/Cancel footer, and scrolls its body inside a definite height.
+ */
+export function boardConfigCardLayout(zones: BoardConfigCardZones): NativeElement {
+  const { t, budget, headerZone, bodyZone, footerZone } = zones;
   return v_flex()
     .size_full()
+    .min_h(0)
     .items_center()
     .justify_center()
-    .p(24)
+    .px(16)
+    .py(budget.outerPadY)
+    .child(
+      v_flex()
+        .id('factory-config-card')
+        .w_full()
+        .max_w(460)
+        .h(budget.cardHeight)
+        .flex_none()
+        .bg(t.panelDenseBg)
+        .border(1)
+        .border_color(t.hairline)
+        .child(
+          h_flex()
+            .w_full()
+            .h(budget.headerHeight)
+            .flex_none()
+            .px(16)
+            .items_center()
+            .child(headerZone),
+        )
+        .child(hairlineH(t))
+        .when(budget.bodyHeight > 0, (el) =>
+          el.child(
+            v_flex()
+              .id('factory-config-body-scroll')
+              .w_full()
+              .h(budget.bodyHeight)
+              .flex_none()
+              .overflow_y_scrollbar()
+              .px(16)
+              .py(12)
+              .child(bodyZone),
+          ),
+        )
+        .child(hairlineH(t))
+        .child(
+          h_flex()
+            .w_full()
+            .h(budget.footerHeight)
+            .flex_none()
+            .px(16)
+            .items_center()
+            .gap(8)
+            .child(footerZone),
+        ),
+    );
+}
+
+/** Centered, height-bounded message layout for loading, failed, or empty factory states. */
+export function factoryStateCardLayout(
+  t: UiTokens,
+  content: NativeElement,
+  canvasHeight: number,
+): NativeElement {
+  const padY = canvasHeight < 360 ? 12 : 24;
+  return v_flex()
+    .w_full()
+    .flex_1()
+    .min_h(0)
+    .overflow_y_scrollbar()
+    .items_center()
+    .when(canvasHeight >= 400, (el) => el.justify_center())
+    .px(16)
+    .py(padY)
     .child(
       h_flex()
         .w_full()
         .max_w(460)
+        .flex_none()
         .bg(t.panelDenseBg)
         .border(1)
         .border_color(t.hairline)

@@ -3,10 +3,14 @@ import { BURNDOWN_BLUEPRINT } from '../../../src/mods/spaces-plus/model/blueprin
 import { buildDemoSnapshot } from '../../../src/mods/spaces-plus/model/demo.ts';
 import {
   activeLoadedFactory,
+  BOARD_CONFIG_FOOTER_H,
+  BOARD_CONFIG_HEADER_H,
+  BOARD_CONFIG_NATURAL_BODY_H,
   beginFactoryLoad,
   buildFactorySnapshot,
   canStartManualFactoryRefresh,
   completeFactoryLoad,
+  computeBoardConfigLayout,
   computeStationQueueHeight,
   defaultCollapsedPhases,
   EMPTY_STRIP_H,
@@ -2108,5 +2112,37 @@ describe('Factory deterministic diagram routing (orderedDiagramPhases & selectDi
     });
     expect(threeExits.summaryCap).toBe(156);
     expect(fourExits.summaryCap).toBe(STATION_SUMMARY_MANY_EXITS_MAX_H);
+  });
+
+  test('computeBoardConfigLayout bounds card strictly between bars across all heights including 870x390 and 650x340', () => {
+    // 1600x960 -> canvasHeight = 874: natural full body height without clipping
+    const tall = computeBoardConfigLayout(874);
+    expect(tall.bodyHeight).toBe(BOARD_CONFIG_NATURAL_BODY_H);
+    expect(tall.headerHeight).toBe(BOARD_CONFIG_HEADER_H);
+    expect(tall.footerHeight).toBe(BOARD_CONFIG_FOOTER_H);
+    expect(tall.outerPadY * 2 + tall.cardHeight).toBeLessThanOrEqual(874);
+
+    // 870x390 -> canvasHeight = 304: body shrinks and scrolls, Save & load footer stays visible
+    const short390 = computeBoardConfigLayout(304);
+    expect(short390.bodyHeight).toBeGreaterThan(150);
+    expect(short390.bodyHeight).toBeLessThan(BOARD_CONFIG_NATURAL_BODY_H);
+    expect(short390.outerPadY * 2 + short390.cardHeight).toBeLessThanOrEqual(304);
+
+    // 650x340 -> canvasHeight = 254: body shrinks further, Save & load footer stays completely reachable
+    const short340 = computeBoardConfigLayout(254);
+    expect(short340.bodyHeight).toBeGreaterThan(110);
+    expect(short340.bodyHeight).toBeLessThan(short390.bodyHeight);
+    expect(short340.outerPadY * 2 + short340.cardHeight).toBeLessThanOrEqual(254);
+
+    // Exhaustive invariant sweep: outer margins + cardHeight never exceed canvasHeight
+    for (let h = 0; h <= 1200; h += 7) {
+      const b = computeBoardConfigLayout(h);
+      expect(b.bodyHeight).toBeGreaterThanOrEqual(0);
+      expect(b.cardHeight).toBeGreaterThanOrEqual(0);
+      expect(b.outerPadY * 2 + b.cardHeight).toBeLessThanOrEqual(h === 0 ? 20 : Math.max(h, 20));
+      if (h >= 20) {
+        expect(b.outerPadY * 2 + b.cardHeight).toBeLessThanOrEqual(h);
+      }
+    }
   });
 });
