@@ -511,7 +511,9 @@ describe('io/factory-loader contract', () => {
     nextSaveResult = { saved: false, reason: 'write-failed', message: 'disk full' };
     h.loader.startRefresh(h.host);
     await h.flush();
-    expect(h.loader.snapshot().cacheNotice).toContain('Could not save local board cache');
+    expect(h.loader.snapshot().cacheNotice).toBe(
+      'Cache save failed. Remove data/spaces-plus/factory-cache.json from your Herdr home to let caching resume. Live refreshes still work.',
+    );
 
     nextSaveResult = { saved: true, bytes: 2048 };
     h.loader.startRefresh(h.host);
