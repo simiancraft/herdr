@@ -5,6 +5,7 @@ import { formatCardRefLabel } from '../../model/family.ts';
 import {
   formatCardFlagTag,
   formatCardNumber,
+  formatCardRowTooltip,
   formatUnclassifiedTrayHeading,
 } from '../../model/format.ts';
 import { sampleWithPriority } from '../../model/select.ts';
@@ -52,7 +53,8 @@ export function renderInlineCardGlyphs(
               )
             : formatCardNumber(card.number, card.itemType);
         const flagTag = formatCardFlagTag(card.flag);
-        const tip = `${refLabel} · ${card.title}${flagTag !== null ? ` (${flagTag})` : ''}`;
+        const baseTip = formatCardRowTooltip(card, refLabel);
+        const tip = `${baseTip}${flagTag !== null ? ` (${flagTag})` : ''}`;
 
         return div()
           .id(`fg-${card.id}`)

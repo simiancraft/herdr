@@ -52,7 +52,15 @@ const { renderCardInspector } = await importMod<{
     fromStation: Station | null,
   ) => RecordedNode;
 }>('ui/inspector/card.ts');
-const { renderUnclassifiedTray } = await importMod<{
+const { renderInlineCardGlyphs, renderUnclassifiedTray } = await importMod<{
+  renderInlineCardGlyphs: (
+    t: Record<string, string>,
+    factoryId: string,
+    stationId: string,
+    shown: readonly Card[],
+    remainder: number,
+    opts: Record<string, unknown>,
+  ) => RecordedNode;
   renderUnclassifiedTray: (
     t: Record<string, string>,
     factory: Factory,
@@ -60,6 +68,16 @@ const { renderUnclassifiedTray } = await importMod<{
     opts: Record<string, unknown>,
   ) => RecordedNode;
 }>('ui/factory/card.ts');
+const { renderStationInspector } = await importMod<{
+  renderStationInspector: (
+    props: Record<string, unknown>,
+    factory: Factory,
+    factoryIndex: FactoryIndex,
+    station: Station | null,
+    allLaneCards: readonly Card[],
+    isUnclassified: boolean,
+  ) => RecordedNode;
+}>('ui/inspector/station.ts');
 const { renderFactoryCanvas } = await importMod<{
   renderFactoryCanvas: (props: Record<string, unknown>) => RecordedNode;
 }>('ui/factory/index.ts');
@@ -954,5 +972,109 @@ describe('Inspector and Factory views call-site pins (Review 9 step 6)', () => {
     expect(wsPathRow).not.toBeNull();
     expect(collectText(wsPathRow as RecordedNode)).toContain('…/organization/service-alpha');
     expect(wsPathRow?.tooltipText).toBe(pathAlpha);
+  });
+
+  test('Polish P4: Factory Decisions / Station Queue rows carry full reference and title tooltips without changing virtual row heights', () => {
+    const c1 = makeCard({
+      id: 'dec-1',
+      number: 101,
+      repository: 'example-org/core',
+      title: 'Decision: retention policy for event bodies #1',
+      flag: 'decision',
+      waitReason: 'Operator policy choice required',
+    });
+    const c2 = makeCard({
+      id: 'dec-2',
+      number: 102,
+      repository: 'example-org/core',
+      title: 'Decision: retention policy for event bodies #2',
+      flag: 'decision',
+      waitReason: 'Operator policy choice required',
+    });
+    const c3 = makeCard({
+      id: 'dec-3',
+      number: 42,
+      repository: 'example-org/api',
+      title: 'Decision: retention policy for event bodies #3',
+      flag: 'decision',
+      waitReason: null,
+    });
+    const cAmbig = makeCard({
+      id: 'dec-4',
+      number: 42,
+      repository: 'example-org/web',
+      title: 'Web mirror of decision #42',
+      flag: 'decision',
+      waitReason: null,
+    });
+    const cRedacted = makeCard({
+      id: 'dec-5',
+      number: null,
+      itemType: 'redacted',
+      repository: null,
+      title: 'Not visible to this account',
+      flag: 'decision',
+      waitReason: null,
+    });
+
+    const cards = [c1, c2, c3, cAmbig, cRedacted];
+    const fac = makeFactory(cards);
+    const st = fac.stations[0];
+    expect(st).toBeDefined();
+    if (!st) return;
+
+    const snap: SpacesPlusSnapshot = {
+      mode: 'demo',
+      capturedAtMs: NOW,
+      machines: [],
+      systems: [],
+      bodies: [],
+      exchanges: [],
+      workstations: [],
+      attentionQueue: [],
+      factories: [fac],
+      events: [],
+    };
+    const props = makeInspectorProps(snap);
+    const fIdx = props.index.factoryIndexById.get(fac.id);
+    expect(fIdx).toBeDefined();
+    if (!fIdx) return;
+
+    const root = renderStationInspector(props, fac, fIdx, st, cards, false);
+
+    // Every station-queue row carries its full reference + full title tooltip (and redacted never duplicates prefix)
+    expect(findById(root, 'lane-row-dec-1')?.tooltipText).toBe(
+      '#101 · Decision: retention policy for event bodies #1',
+    );
+    expect(findById(root, 'lane-row-dec-2')?.tooltipText).toBe(
+      '#102 · Decision: retention policy for event bodies #2',
+    );
+    expect(findById(root, 'lane-row-dec-3')?.tooltipText).toBe(
+      'example-org/api#42 · Decision: retention policy for event bodies #3',
+    );
+    expect(findById(root, 'lane-row-dec-4')?.tooltipText).toBe(
+      'example-org/web#42 · Web mirror of decision #42',
+    );
+    expect(findById(root, 'lane-row-dec-5')?.tooltipText).toBe('Not visible to this account');
+
+    // Virtual row heights stay unchanged (66 for detail rows with waitReason, 48 for compact rows)
+    const vlist = findById(root, 'station-lane-rows');
+    expect(vlist).not.toBeNull();
+    const rowOuterHeights = (vlist?.childNodes ?? []).map((n) => lastCallArg(n, 'h'));
+    expect(rowOuterHeights).toEqual([66, 66, 48, 48, 48]);
+
+    // Inline card glyphs share formatCardRowTooltip (no duplicated redacted prefix)
+    const glyphs = renderInlineCardGlyphs(uiTokens(), fac.id, st.id, [c1, cRedacted], 0, {
+      selectedCardId: null,
+      familyCardIds: null,
+      ambiguousNumbers: fIdx.ambiguousNumbers,
+      onSelectIssue: () => {},
+    });
+    expect(findById(glyphs, 'fg-dec-1')?.tooltipText).toBe(
+      '#101 · Decision: retention policy for event bodies #1 (needs a decision)',
+    );
+    expect(findById(glyphs, 'fg-dec-5')?.tooltipText).toBe(
+      'Not visible to this account (needs a decision)',
+    );
   });
 });

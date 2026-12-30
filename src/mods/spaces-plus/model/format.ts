@@ -294,6 +294,24 @@ export function shouldHideQueueCardPrefix(
   return false;
 }
 
+/**
+ * Formats the hover tooltip for a Factory station-queue or card row: full reference and full
+ * title (`'#42 · Decision: retention policy #1'`, or `'owner/repo#42 · ...'` when qualified).
+ * Avoids repeating a draft/redacted prefix already present at the start of `card.title`.
+ */
+export function formatCardRowTooltip(
+  card: Pick<Card, 'number' | 'itemType' | 'title'>,
+  refLabel: string,
+): string {
+  const title = card.title.trim();
+  const ref = refLabel.trim();
+  if (title.length === 0) return ref;
+  if (ref.length === 0 || shouldHideQueueCardPrefix(card)) {
+    return title;
+  }
+  return `${ref} · ${title}`;
+}
+
 /** Honest label for a derived board-lane mark (never invents a tracker priority like "urgent"). */
 export function formatCardFlagTag(flag: CardFlag | null): string | null {
   switch (flag) {
