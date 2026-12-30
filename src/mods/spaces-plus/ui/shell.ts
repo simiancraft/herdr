@@ -19,9 +19,11 @@ import type {
   TopTab,
   UniverseScale,
 } from '../model/types.ts';
-import { hairlineH, metricPill, sectionEyebrow } from './components.ts';
 import { BOTTOM_BAR_H, RAIL_NARROW_W, RAIL_W, TOP_BAR_H } from './layout.ts';
 import { EVENT_KIND_META, LINE_STATE_META, SCAN_MODES, viewTitleFor } from './meta.ts';
+import { metricPill } from './parts/badge.ts';
+import { toggleChip } from './parts/button.ts';
+import { hairlineH, sectionEyebrow } from './parts/chrome.ts';
 import type { UiTokens } from './theme.ts';
 
 interface ShellHandlers {
@@ -235,41 +237,18 @@ export function renderTopBar(props: ShellProps): NativeElement {
             .children(
               visibleScans
                 .filter((s) => !cycleScans || s.id === activeScan?.id)
-                .map((s) => {
-                  const active = scan === s.id;
-                  const icon = scanIconPath(s.id);
-                  return h_flex()
-                    .id(`scan-${s.id}`)
-                    .h(26)
-                    .px(8)
-                    .gap(5)
-                    .items_center()
-                    .bg(active ? t.cyanFill : t.panelBg)
-                    .border(1)
-                    .border_color(active ? t.cyan : t.hairline)
-                    .text_size(11.5)
-                    .font_medium()
-                    .text_color(active ? t.cyan : t.textMuted)
-                    .cursor_pointer()
-                    .tooltip(cycleScans ? `Next scan · ${nextScan?.label ?? ''}` : s.legend)
-                    .hover((st) =>
-                      active
-                        ? st.bg(t.cyanFill)
-                        : st.bg(t.hoverBg).border_color(t.borderStrong).text_color(t.text),
-                    )
-                    .on_click((_e, cx) =>
+                .map((s) =>
+                  toggleChip(t, {
+                    id: `scan-${s.id}`,
+                    label: cycleScans ? `${s.label} ›` : s.label,
+                    active: scan === s.id,
+                    icon: scanIconPath(s.id),
+                    compact: true,
+                    tooltip: cycleScans ? `Next scan · ${nextScan?.label ?? ''}` : s.legend,
+                    onClick: (cx) =>
                       handlers.onSelectScan(cycleScans && nextScan ? nextScan.id : s.id, cx),
-                    )
-                    .when(icon !== null, (pill) =>
-                      pill.child(
-                        svg(icon ?? ICONS.activity)
-                          .size(14)
-                          .flex_none()
-                          .text_color(active ? t.cyan : t.textMuted),
-                      ),
-                    )
-                    .child(cycleScans ? `${s.label} ›` : s.label);
-                }),
+                  }),
+                ),
             ),
         ),
       )

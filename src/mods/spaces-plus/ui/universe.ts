@@ -23,14 +23,9 @@ import type {
   System,
   UniverseScale,
 } from '../model/types.ts';
-import {
-  contextMeter,
-  hairlineH,
-  metricPill,
-  planetVisual,
-  sectionEyebrow,
-  statusBadge,
-} from './components.ts';
+import { contextMeter, metricPill, statusBadge } from './parts/badge.ts';
+import { hairlineH, sectionEyebrow } from './parts/chrome.ts';
+import { planetVisual } from './parts/planet-visual.ts';
 import type { UiTokens } from './theme.ts';
 
 interface UniverseViewHandlers {

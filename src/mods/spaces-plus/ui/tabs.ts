@@ -11,8 +11,10 @@ import {
 } from '../model/format.ts';
 import type { SnapshotIndex } from '../model/select.ts';
 import type { Body, EventFilter, SelectionTarget } from '../model/types.ts';
-import { contextMeter, hairlineH, sectionEyebrow, statusBadge } from './components.ts';
 import { EVENT_FILTERS, EVENT_KIND_META } from './meta.ts';
+import { contextMeter, statusBadge } from './parts/badge.ts';
+import { toggleChip } from './parts/button.ts';
+import { hairlineH, sectionEyebrow } from './parts/chrome.ts';
 import type { UiTokens } from './theme.ts';
 
 export interface SecondaryTabsHandlers {
@@ -299,27 +301,14 @@ export function renderEventsTab(
         .gap(6)
         .flex_wrap()
         .children(
-          EVENT_FILTERS.map((f) => {
-            const active = filterKind === f.id;
-            return div()
-              .id(`ev-filter-${f.id}`)
-              .px(10)
-              .py(5)
-              .bg(active ? t.cyanFill : t.panelBg)
-              .border(1)
-              .border_color(active ? t.cyan : t.hairline)
-              .text_size(12)
-              .font_medium()
-              .text_color(active ? t.cyan : t.textMuted)
-              .cursor_pointer()
-              .hover((s) =>
-                active
-                  ? s.bg(t.cyanFill)
-                  : s.bg(t.hoverBg).border_color(t.borderStrong).text_color(t.text),
-              )
-              .on_click((_e, cx) => handlers.onFilterEventKind(f.id, cx))
-              .child(f.label);
-          }),
+          EVENT_FILTERS.map((f) =>
+            toggleChip(t, {
+              id: `ev-filter-${f.id}`,
+              label: f.label,
+              active: filterKind === f.id,
+              onClick: (cx) => handlers.onFilterEventKind(f.id, cx),
+            }),
+          ),
         ),
     )
     .child(

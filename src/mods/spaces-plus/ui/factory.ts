@@ -8,7 +8,8 @@ import { formatAgeAgo } from '../model/format.ts';
 import type { FactoryIndex, SnapshotIndex } from '../model/select.ts';
 import { sampleWithPriority } from '../model/select.ts';
 import type { Factory, FactoryColumn, Phase, SelectionTarget, Station } from '../model/types.ts';
-import { hairlineH, issueGlyphChip, sectionEyebrow } from './components.ts';
+import { issueGlyphChip } from './parts/badge.ts';
+import { hairlineH, sectionEyebrow } from './parts/chrome.ts';
 import type { UiTokens } from './theme.ts';
 
 interface FactoryViewHandlers {
