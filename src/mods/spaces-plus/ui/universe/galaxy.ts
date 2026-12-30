@@ -2,7 +2,12 @@ import { h_flex, v_flex } from 'gpui-base';
 import type { Context, NativeElement } from 'gpui-kit';
 import { div, image, svg } from 'gpui-kit';
 import { ART, planetThumbPath } from '../../model/assets.ts';
-import { bodyLabel, formatConnection } from '../../model/format.ts';
+import {
+  bodyLabel,
+  formatConnection,
+  formatCountNoun,
+  formatMachineSummary,
+} from '../../model/format.ts';
 import { sampleBodiesWithCap, sampleWithPriority } from '../../model/select.ts';
 import type { Body, Machine, System } from '../../model/types.ts';
 import { metricPill, statusBadge } from '../parts/badge.ts';
@@ -16,7 +21,7 @@ export function renderUniverseScale(props: UniverseCanvasProps): NativeElement {
   return universeScene(
     t,
     'Universe',
-    `${online} of ${snapshot.machines.length} machines online`,
+    `${online} of ${formatCountNoun(snapshot.machines.length, 'machine', 'machines')} online`,
     snapshot.machines.map((machine, idx) =>
       renderMachineCard(props, machine, index.systemsByMachine.get(machine.id) ?? [], idx),
     ),
@@ -233,11 +238,7 @@ export function renderGalaxyScale(props: UniverseCanvasProps): NativeElement {
   if (remoteHelpers.length > 0) {
     cards.push(renderRemoteHelpersCard(props, remoteHelpers));
   }
-  const subtitle = `${systems.length} ${systems.length === 1 ? 'system' : 'systems'}${
-    remoteHelpers.length > 0
-      ? ` · ${remoteHelpers.length} ${remoteHelpers.length === 1 ? 'helper' : 'helpers'} elsewhere`
-      : ''
-  }`;
+  const subtitle = formatMachineSummary(systems.length, remoteHelpers.length);
   return universeScene(
     t,
     machine.displayName,
@@ -401,9 +402,25 @@ function renderSystemSummaryCard(props: UniverseCanvasProps, sys: System): Nativ
         .child(
           v_flex()
             .gap(7)
-            .child(metricPill(t, '●', String(peers.length), 'planets', t.text))
+            .child(
+              metricPill(
+                t,
+                '●',
+                String(peers.length),
+                peers.length === 1 ? 'planet' : 'planets',
+                t.text,
+              ),
+            )
             .child(metricPill(t, '◈', String(sys.workingCount), 'working', t.working))
-            .child(metricPill(t, '☾', String(sys.moonCount), 'moons', t.textMuted)),
+            .child(
+              metricPill(
+                t,
+                '☾',
+                String(sys.moonCount),
+                sys.moonCount === 1 ? 'moon' : 'moons',
+                t.textMuted,
+              ),
+            ),
         ),
     )
     .child(

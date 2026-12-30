@@ -104,6 +104,8 @@ export default class SpacesPlus extends View {
   };
   private nav: NavState = createInitialNavState(this.modProps);
   private focusHandle: FocusHandle | null = null;
+  private boardSaveFocusHandle: FocusHandle | null = null;
+  private boardCancelFocusHandle: FocusHandle | null = null;
   private laneSearchInput: InputState | null = null;
   private boardUrlInput: InputState | null = null;
   private inspectorScrollHandle: ScrollHandle | null = null;
@@ -254,8 +256,23 @@ export default class SpacesPlus extends View {
       this.dispatch({ type: 'select-station', factoryId, stationId }, cx),
     onSelectUnclassified: (factoryId: string, cx: Context) =>
       this.dispatch({ type: 'select-unclassified', factoryId }, cx),
-    onSelectIssue: (factoryId: string, cardId: string, fromStationId: string | null, cx: Context) =>
-      this.dispatch({ type: 'select-card', factoryId, cardId, fromStationId }, cx),
+    onSelectIssue: (
+      factoryId: string,
+      cardId: string,
+      fromStationId: string | null,
+      cx: Context,
+      sourceScrollIndex?: number | null,
+    ) =>
+      this.dispatch(
+        {
+          type: 'select-card',
+          factoryId,
+          cardId,
+          fromStationId,
+          ...(sourceScrollIndex !== undefined ? { sourceScrollIndex } : {}),
+        },
+        cx,
+      ),
     onTogglePhase: (phaseId: string, cx: Context) => {
       const { snapshot, index } = this.currentData();
       const fac = activeFactory(snapshot, index, cameraFields(this.nav.camera).factoryId);
@@ -333,8 +350,14 @@ export default class SpacesPlus extends View {
     onSelectExchange: this.universeHandlers.onSelectExchange,
     onSelectWorkstation: this.universeHandlers.onSelectWorkstation,
     onSelectIssue: this.guardClick(
-      (factoryId: string, cardId: string, fromStationId: string | null, cx: Context) =>
-        this.factoryHandlers.onSelectIssue(factoryId, cardId, fromStationId, cx),
+      (
+        factoryId: string,
+        cardId: string,
+        fromStationId: string | null,
+        cx: Context,
+        sourceScrollIndex?: number | null,
+      ) =>
+        this.factoryHandlers.onSelectIssue(factoryId, cardId, fromStationId, cx, sourceScrollIndex),
     ),
     onFollowStationExit: this.guardClick((factoryId: string, stationId: string, cx: Context) =>
       this.dispatch({ type: 'follow-station-exit', factoryId, stationId }, cx),
@@ -389,6 +412,8 @@ export default class SpacesPlus extends View {
     this.modProps = readModProps();
     this.nav = createInitialNavState(this.modProps);
     this.focusHandle = cx.focus_handle();
+    this.boardSaveFocusHandle = cx.focus_handle();
+    this.boardCancelFocusHandle = cx.focus_handle();
     if (!isChecking() && this.modProps.overlay !== null) {
       this.focusHandle.focus();
     }
@@ -416,6 +441,9 @@ export default class SpacesPlus extends View {
     });
     this.boardUrlInput.on('submit', (_e, innerCx) => {
       this.saveBoardConfiguration(innerCx);
+    });
+    this.boardUrlInput.on('blur', (_e, innerCx) => {
+      innerCx.notify();
     });
 
     if (!isChecking()) {
@@ -476,6 +504,10 @@ export default class SpacesPlus extends View {
       this.factoryConfigSaveTask.cancel();
       this.factoryConfigSaveTask = null;
     }
+    this.boardSaveFocusHandle?.release();
+    this.boardSaveFocusHandle = null;
+    this.boardCancelFocusHandle?.release();
+    this.boardCancelFocusHandle = null;
     this.inspectorScrollHandle?.release();
     this.inspectorScrollHandle = null;
     this.laneScrollHandle?.release();
@@ -676,10 +708,10 @@ export default class SpacesPlus extends View {
     const nextKey = selectionSubjectKey(next.selection);
     const subjectChanged = prevKey !== nextKey;
 
-    // Reset inspector body scroll ONLY when switching to a different subject;
-    // expanding moons or sub-lists on the same subject preserves exact scroll offset.
+    // Reset inspector body scroll when switching to a different subject, or restore
+    // the clicked item's index when returning via Back from a followed blocker or parent.
     if (subjectChanged && next.selection.kind !== 'none') {
-      this.inspectorScrollHandle?.scroll_to_item(0);
+      this.inspectorScrollHandle?.scroll_to_item(next.inspectorScrollIndex ?? 0);
     }
 
     if (next.selection.kind !== 'station' && next.selection.kind !== 'unclassified') {
@@ -822,8 +854,9 @@ export default class SpacesPlus extends View {
     const expandedSet: ReadonlySet<string> = new Set(this.nav.expandedLists);
 
     const isReplay = this.isReplaying();
+    const hasUnknownStatus = snapshot.bodies.some((body) => body.status === 'unknown');
     const modePresentation = shellModePresentation(snapshot.mode);
-    const eventsPresentation = eventsModePresentation(snapshot.mode);
+    const eventsPresentation = eventsModePresentation(snapshot.mode, { hasUnknownStatus });
     const bodyActionsFor = (body: Body) => bodyActions(body, snapshot.mode, isReplay);
     const attentionAssistFor = (bodyPresent: boolean) =>
       attentionAssistAction(bodyPresent, snapshot.mode, isReplay);
@@ -899,7 +932,10 @@ export default class SpacesPlus extends View {
                 : this.liveFactoryState,
               cacheNotice: this.nav.demoMode ? null : this.factoryCacheNotice,
               boardConfigControls:
-                !this.nav.demoMode && this.boardUrlInput !== null
+                !this.nav.demoMode &&
+                this.boardUrlInput !== null &&
+                this.boardSaveFocusHandle !== null &&
+                this.boardCancelFocusHandle !== null
                   ? ({
                       configuredUrl: this.boardConfig?.url ?? null,
                       configuredMachine: this.boardConfig?.machine ?? null,
@@ -907,6 +943,8 @@ export default class SpacesPlus extends View {
                       canCancel: this.boardConfig !== null,
                       urlDraft: this.boardUrlDraft,
                       urlInput: this.boardUrlInput,
+                      saveFocusHandle: this.boardSaveFocusHandle,
+                      cancelFocusHandle: this.boardCancelFocusHandle,
                       machineDraft: this.boardMachineDraft,
                       availableMachines: snapshot.machines
                         .map((m) => m.machineKey)
@@ -983,6 +1021,7 @@ export default class SpacesPlus extends View {
       onInspectorMouseDown: (e, cx) => this.handleRootMouseDown(e, cx),
     })
       .id('spaces-plus-root')
+      .tab_stop(false)
       .when(this.focusHandle !== null, (el) =>
         this.focusHandle ? el.track_focus(this.focusHandle) : el,
       )

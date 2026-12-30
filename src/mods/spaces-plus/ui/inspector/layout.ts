@@ -29,6 +29,7 @@ interface InspectorHandlers {
     cardId: string,
     fromStationId: string | null,
     cx: Context,
+    sourceScrollIndex?: number | null,
   ) => void;
   onFollowStationExit: (factoryId: string, stationId: string, cx: Context) => void;
   onBackToStation: (
@@ -115,9 +116,11 @@ export function inspectorFrame(
   subtitle: string,
   body: NativeElement[],
   footer?: NativeElement,
+  options?: { bodyGap?: number },
 ): NativeElement {
   const { t } = props;
   const scrollHandle = props.inspectorScrollHandle ?? null;
+  const bodyGap = options?.bodyGap ?? 14;
   return v_flex()
     .w(INSPECTOR_W)
     .h_full()
@@ -136,7 +139,7 @@ export function inspectorFrame(
         .overflow_y_scrollbar()
         .when(scrollHandle !== null, (el) => (scrollHandle ? el.track_scroll(scrollHandle) : el))
         .p(16)
-        .gap(14)
+        .gap(bodyGap)
         .children(body),
     )
     .when(footer !== undefined, (el) =>

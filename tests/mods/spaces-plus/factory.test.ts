@@ -43,6 +43,7 @@ import {
   computeFamily,
   formatCardRefLabel,
   formatFamilyBannerText,
+  isCompactFamilyBanner,
   resolveCardBlockers,
 } from '../../../src/mods/spaces-plus/model/family.ts';
 import { indexSnapshot } from '../../../src/mods/spaces-plus/model/select.ts';
@@ -2915,5 +2916,32 @@ describe('Factory deterministic diagram routing (orderedDiagramPhases & selectDi
     expect(cardOne?.isParent).toBe(true);
     expect(cardNone?.childrenReported).toBeNull();
     expect(cardNone?.isParent).toBe(false);
+  });
+
+  test('formatFamilyBannerText uses short compact copy at 650 px narrow canvas widths and full copy at 870+ px', () => {
+    // 650 px window -> canvasWidth 454 (< 600); 870 px window -> canvasWidth 674 (>= 600)
+    expect(isCompactFamilyBanner(454)).toBe(true);
+    expect(isCompactFamilyBanner(599)).toBe(true);
+    expect(isCompactFamilyBanner(600)).toBe(false);
+    expect(isCompactFamilyBanner(674)).toBe(false);
+
+    const family = { familyKey: 'example/repo-a#7', childIssueIds: ['c1'] };
+    expect(formatFamilyBannerText(family, 'example/repo-b', undefined, true)).toBe(
+      '⑂ Parent example/repo-a#7 · 1 child',
+    );
+    expect(formatFamilyBannerText(family, 'example/repo-a', undefined, true)).toBe(
+      '⑂ Parent #7 · 1 child',
+    );
+    expect(
+      formatFamilyBannerText(
+        { familyKey: 'example/repo-a#7', childIssueIds: ['c1', 'c2'] },
+        'example/repo-a',
+        undefined,
+        true,
+      ),
+    ).toBe('⑂ Parent #7 · 2 children');
+    expect(formatFamilyBannerText(family, 'example/repo-b', undefined, false)).toBe(
+      '⑂ Family filter · Parent example/repo-a#7 (1 child highlighted; unrelated work dimmed)',
+    );
   });
 });

@@ -218,6 +218,18 @@ export function formatCardFlagTag(flag: CardFlag | null): string | null {
 
 export const CARD_AGENT_UNAVAILABLE_TOOLTIP = 'Agent link unavailable in this version';
 
+/** Formats a count with the exact singular or plural noun (for example "1 system", "2 systems"). */
+export function formatCountNoun(count: number, singular: string, plural: string): string {
+  return `${count} ${count === 1 ? singular : plural}`;
+}
+
+/** Formats a machine's system and hosted-helper counts with singular/plural nouns. */
+export function formatMachineSummary(systemCount: number, hostedHelperCount: number): string {
+  const systemsText = formatCountNoun(systemCount, 'system', 'systems');
+  if (hostedHelperCount <= 0) return systemsText;
+  return `${systemsText} · ${formatCountNoun(hostedHelperCount, 'hosted helper', 'hosted helpers')}`;
+}
+
 /** Collapses one or more wholly absent measurement names into one availability line. */
 export function formatUnavailableLine(labels: readonly string[]): string | null {
   return labels.length > 0 ? `Not reported: ${labels.join(', ')}` : null;

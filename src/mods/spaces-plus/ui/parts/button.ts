@@ -1,5 +1,5 @@
 import { h_flex } from 'gpui-base';
-import type { Context, NativeElement } from 'gpui-kit';
+import type { Context, FocusHandle, NativeElement } from 'gpui-kit';
 import { svg } from 'gpui-kit';
 import type { UiTokens } from '../theme.ts';
 
@@ -17,6 +17,9 @@ export function actionButton(
     danger?: boolean;
     disabled?: boolean;
     tooltip?: string;
+    focusHandle?: FocusHandle;
+    tabIndex?: number;
+    onTabBack?: (cx: Context) => void;
     onClick: (cx: Context) => void;
   },
 ): NativeElement {
@@ -24,19 +27,20 @@ export function actionButton(
   const disabled = options.disabled ?? false;
   const active = options.active ?? false;
   const danger = options.danger ?? false;
+  const focused = !disabled && options.focusHandle?.is_focused() === true;
   const borderColor = disabled
     ? t.hairline
-    : active
+    : active || focused
       ? t.cyan
       : danger
         ? t.blocked
         : hasIcon
           ? t.hairline
           : t.borderStrong;
-  const textColor = disabled ? t.textDim : active ? t.cyan : danger ? t.blocked : t.text;
+  const textColor = disabled ? t.textDim : active || focused ? t.cyan : danger ? t.blocked : t.text;
   const bgColor = disabled
     ? t.panelBg
-    : active
+    : active || focused
       ? t.cyanFill
       : danger && hasIcon
         ? t.blockedFill
@@ -57,11 +61,30 @@ export function actionButton(
     .font_medium()
     .text_color(textColor)
     .when(Boolean(options.tooltip), (el) => el.tooltip(options.tooltip ?? ''))
+    .when(options.focusHandle !== undefined, (el) => {
+      const handle = options.focusHandle;
+      if (!handle) return el;
+      return el
+        .track_focus(handle)
+        .tab_index(options.tabIndex ?? 0)
+        .tab_stop(!disabled)
+        .when(!disabled, (interactive) =>
+          interactive.on_key_down((event, cx) => {
+            if (event.key === 'enter' || event.key === 'space') {
+              cx.stop_propagation();
+              options.onClick(cx);
+            } else if (event.key === 'tab' && event.modifiers.shift && options.onTabBack) {
+              cx.stop_propagation();
+              options.onTabBack(cx);
+            }
+          }),
+        );
+    })
     .when(!disabled, (el) =>
       el
         .cursor_pointer()
         .hover((s) =>
-          active
+          active || focused
             ? s.bg(t.cyanFill)
             : danger
               ? s.bg(hasIcon ? t.blockedFill : t.hoverBg).border_color(t.blocked)

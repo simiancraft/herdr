@@ -1,7 +1,12 @@
 import { h_flex, v_flex } from 'gpui-base';
 import type { NativeElement } from 'gpui-kit';
 import { div } from 'gpui-kit';
-import { formatAgeLabel, formatShortAge, formatSoftwareLine } from '../../model/format.ts';
+import {
+  formatAgeLabel,
+  formatCountNoun,
+  formatShortAge,
+  formatSoftwareLine,
+} from '../../model/format.ts';
 import { computeSystemPeerLayout } from '../../model/geometry.ts';
 import { sampleBodiesWithCap, scanEmphasis } from '../../model/select.ts';
 import type { Body, ScanMode } from '../../model/types.ts';
@@ -98,7 +103,7 @@ export function renderSystemScale(props: UniverseCanvasProps): NativeElement {
                 .text_size(12)
                 .text_color(t.textMuted)
                 .child(
-                  `${peers.length} planets · ${gridLayout.columnsPerRow} in first row · ↓ ${wrappedPeers.length} more below (scroll)`,
+                  `${formatCountNoun(peers.length, 'planet', 'planets')} · ${gridLayout.columnsPerRow} in first row · ↓ ${wrappedPeers.length} more below (scroll)`,
                 ),
             )
             .child(

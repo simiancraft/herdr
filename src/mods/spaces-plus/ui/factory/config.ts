@@ -28,6 +28,7 @@ export function renderBoardConfigForm(
     parsed.url === controls.configuredUrl &&
     controls.machineDraft === controls.configuredMachine;
   const saveBlockedByLoad = controls.savingOrLoading && isSameSavedConfig;
+  const saveDisabled = parsed === null || saveBlockedByLoad;
 
   const machineChoices: (string | null)[] = [null];
   const seen = new Set<string>();
@@ -85,6 +86,18 @@ export function renderBoardConfigForm(
             .text_size(12.5)
             .text_color(t.text)
             .on_mouse_down('left', (_e, cx) => cx.stop_propagation())
+            .on_key_down((event, cx) => {
+              if (event.key === 'tab' && !event.modifiers.shift) {
+                cx.stop_propagation();
+                controls.urlInput.blur();
+                if (!saveDisabled) {
+                  controls.saveFocusHandle.focus();
+                } else if (controls.canCancel) {
+                  controls.cancelFocusHandle.focus();
+                }
+                cx.notify();
+              }
+            })
             .child(Input.new(controls.urlInput)),
         )
         .child(
@@ -136,8 +149,14 @@ export function renderBoardConfigForm(
       actionButton(t, {
         id: 'factory-config-save',
         label: saveBlockedByLoad ? 'Loading...' : 'Save & load',
-        active: parsed !== null && !saveBlockedByLoad,
-        disabled: parsed === null || saveBlockedByLoad,
+        active: !saveDisabled,
+        disabled: saveDisabled,
+        focusHandle: controls.saveFocusHandle,
+        tabIndex: 1,
+        onTabBack: (cx) => {
+          controls.urlInput.focus();
+          cx.notify();
+        },
         tooltip:
           parsed === null
             ? 'Enter a valid GitHub org or user project URL first'
@@ -150,6 +169,16 @@ export function renderBoardConfigForm(
         actionButton(t, {
           id: 'factory-config-cancel',
           label: 'Cancel',
+          focusHandle: controls.cancelFocusHandle,
+          tabIndex: 2,
+          onTabBack: (cx) => {
+            if (!saveDisabled) {
+              controls.saveFocusHandle.focus();
+            } else {
+              controls.urlInput.focus();
+            }
+            cx.notify();
+          },
           onClick: (cx) => handlers.onCancelBoardConfig(cx),
         }),
       ),

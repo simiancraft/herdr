@@ -1,7 +1,12 @@
 import { h_flex, v_flex } from 'gpui-base';
 import type { NativeElement } from 'gpui-kit';
 import { div } from 'gpui-kit';
-import { bodyLabel, formatConnection, formatUnavailableLine } from '../../model/format.ts';
+import {
+  bodyLabel,
+  formatConnection,
+  formatMachineSummary,
+  formatUnavailableLine,
+} from '../../model/format.ts';
 import { sampleWithPriority } from '../../model/select.ts';
 import type { Machine } from '../../model/types.ts';
 import { statusBadge } from '../parts/badge.ts';
@@ -166,7 +171,7 @@ export function renderMachineInspector(props: InspectorProps, machine: Machine):
   return inspectorFrame(
     props,
     machine.displayName,
-    `Machine · ${systems.length} ${systems.length === 1 ? 'system' : 'systems'}`,
+    `Machine · ${formatMachineSummary(systems.length, remoteHelpers.length)}`,
     body,
     footer,
   );

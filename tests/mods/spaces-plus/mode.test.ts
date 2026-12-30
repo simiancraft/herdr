@@ -286,6 +286,31 @@ describe('model/mode eventsModePresentation', () => {
     // Count wording uses 'N of M shown' when filtered and 'M reported' when unfiltered
     expect(formatEventsCountLabel(18, 48, true, live)).toBe('18 of 48 shown');
     expect(formatEventsCountLabel(48, 48, false, live)).toBe('48 reported');
+
+    // Conditional Unknown status filter: absent when no agent has status unknown, present when nonzero
+    expect(live.filters.some((f) => f.id === 'unknown')).toBe(false);
+    const liveWithUnknown = eventsModePresentation('live', { hasUnknownStatus: true });
+    expect(liveWithUnknown.filters.map((f) => [f.id, f.label])).toEqual([
+      ['all', 'All'],
+      ['blocked', 'Needs you'],
+      ['working', 'Working'],
+      ['done', 'Finished'],
+      ['idle', 'Idle'],
+      ['error', 'Error'],
+      ['unknown', 'Unknown'],
+    ]);
+    expect(matchesEventFilter({ kind: 'transition' }, 'unknown', 'unknown', liveWithUnknown)).toBe(
+      true,
+    );
+    expect(matchesEventFilter({ kind: 'transition' }, 'working', 'unknown', liveWithUnknown)).toBe(
+      false,
+    );
+    // Demo mode never adds the Unknown live status filter even if hasUnknownStatus is passed
+    expect(
+      eventsModePresentation('demo', { hasUnknownStatus: true }).filters.some(
+        (f) => f.id === 'unknown',
+      ),
+    ).toBe(false);
   });
 
   test('demo presentation uses Demo timeline, Event time, Type field, and demo-labeled Exchanges and Gaps', () => {

@@ -11,7 +11,9 @@ import {
   formatCardPullRequest,
   formatClock,
   formatConnection,
+  formatCountNoun,
   formatLocation,
+  formatMachineSummary,
   formatModel,
   formatPauseBanner,
   formatPresenceNote,
@@ -485,6 +487,24 @@ describe('messageLine', () => {
     expect(messageLine(null, 'No status reported')).toBe('No status reported');
     expect(messageLine('', 'No status reported')).toBe('No status reported');
     expect(messageLine('   \t\n ', 'No message reported')).toBe('No message reported');
+  });
+});
+
+describe('formatCountNoun and formatMachineSummary', () => {
+  test('uses singular nouns for counts of one and hosted helper wording for machine summaries', () => {
+    expect(formatCountNoun(0, 'system', 'systems')).toBe('0 systems');
+    expect(formatCountNoun(1, 'system', 'systems')).toBe('1 system');
+    expect(formatCountNoun(2, 'system', 'systems')).toBe('2 systems');
+    expect(formatCountNoun(1, 'planet', 'planets')).toBe('1 planet');
+    expect(formatCountNoun(3, 'planet', 'planets')).toBe('3 planets');
+    expect(formatCountNoun(1, 'hosted helper', 'hosted helpers')).toBe('1 hosted helper');
+
+    expect(formatMachineSummary(0, 0)).toBe('0 systems');
+    expect(formatMachineSummary(1, 0)).toBe('1 system');
+    expect(formatMachineSummary(2, 0)).toBe('2 systems');
+    expect(formatMachineSummary(0, 1)).toBe('0 systems · 1 hosted helper');
+    expect(formatMachineSummary(1, 1)).toBe('1 system · 1 hosted helper');
+    expect(formatMachineSummary(2, 3)).toBe('2 systems · 3 hosted helpers');
   });
 });
 

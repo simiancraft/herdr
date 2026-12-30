@@ -48,9 +48,12 @@ export function renderCardInspector(
   const placedAgo = formatAgeAgo(card.placedAtMs, nowMs);
 
   const body: NativeElement[] = [];
+  const pushSection = (el: NativeElement): void => {
+    body.push(body.length > 0 ? el.mt(14) : el);
+  };
 
   if (fromStation !== null) {
-    body.push(
+    pushSection(
       h_flex()
         .id('issue-back-lane')
         .px(8)
@@ -72,7 +75,7 @@ export function renderCardInspector(
   }
 
   if (card.discrepancy !== null) {
-    body.push(
+    pushSection(
       v_flex()
         .p(10)
         .gap(4)
@@ -93,7 +96,7 @@ export function renderCardInspector(
   const execFields = summarizeCardExecutionFields(card);
   const prField = formatCardPullRequest(card);
 
-  body.push(
+  pushSection(
     v_flex()
       .gap(7)
       .child(div().text_size(15).font_semibold().text_color(t.text).child(card.title))
@@ -127,8 +130,9 @@ export function renderCardInspector(
             factoryIndex.ambiguousNumbers,
           )
         : formatCardNumber(parentCard.number, parentCard.itemType);
-    body.push(
-      hairlineH(t),
+    pushSection(hairlineH(t));
+    const parentScrollIndex = body.length;
+    pushSection(
       h_flex()
         .id('issue-parent-btn')
         .px(8)
@@ -142,7 +146,7 @@ export function renderCardInspector(
         .hover((s) => s.bg(t.hoverBg))
         .on_click((_e, cx) => {
           cx.stop_propagation();
-          handlers.onSelectIssue(factory.id, parentCard.id, null, cx);
+          handlers.onSelectIssue(factory.id, parentCard.id, null, cx, parentScrollIndex);
         })
         .child(
           div()
@@ -156,8 +160,8 @@ export function renderCardInspector(
   }
 
   if (card.childKeys.length > 0) {
-    body.push(
-      hairlineH(t),
+    pushSection(hairlineH(t));
+    pushSection(
       v_flex()
         .gap(5)
         .child(sectionEyebrow(t, 'Child Cards', `${card.childKeys.length} linked`))
@@ -176,84 +180,87 @@ export function renderCardInspector(
 
   const blockers = resolveCardBlockers(card, factoryIndex.cardByKey, factoryIndex.ambiguousNumbers);
   if (blockers !== null) {
-    body.push(
-      hairlineH(t),
-      v_flex()
-        .gap(5)
-        .child(sectionEyebrow(t, 'Blocked by', blockers.countLabel))
-        .children(
-          blockers.entries.length > 0
-            ? blockers.entries.map((entry, idx) => {
-                if (entry.kind === 'card') {
-                  const fullLabel = `${entry.label} · ${entry.card.title}`;
-                  return h_flex()
-                    .id(`issue-blocker-${idx}`)
-                    .px(8)
-                    .py(7)
-                    .justify_between()
-                    .items_center()
-                    .gap(8)
-                    .bg(t.cardBg)
-                    .border_l(2)
-                    .border_color(t.link)
-                    .cursor_pointer()
-                    .hover((s) => s.bg(t.hoverBg))
-                    .tooltip(fullLabel)
-                    .on_click((_e, cx) => {
-                      cx.stop_propagation();
-                      handlers.onSelectIssue(factory.id, entry.card.id, null, cx);
-                    })
-                    .child(
-                      div().min_w(0).text_size(12.5).text_color(t.link).truncate().child(fullLabel),
-                    )
-                    .child(
-                      h_flex()
-                        .flex_none()
-                        .items_center()
-                        .gap(6)
-                        .when(entry.stateLabel !== null, (s) =>
-                          s.child(
-                            div()
-                              .text_size(11)
-                              .text_color(t.textDim)
-                              .child(entry.stateLabel ?? ''),
-                          ),
-                        )
-                        .child(div().text_size(12).text_color(t.textMuted).child('Inspect')),
-                    );
-                }
-                return h_flex()
-                  .px(8)
-                  .py(6)
-                  .justify_between()
-                  .items_center()
-                  .gap(8)
-                  .bg(t.cardBg)
-                  .child(
-                    div()
-                      .min_w(0)
-                      .text_size(12.5)
-                      .text_color(t.textMuted)
-                      .truncate()
-                      .child(entry.label),
-                  )
-                  .child(
-                    div().flex_none().text_size(11).text_color(t.textDim).child('Not on board'),
-                  );
+    pushSection(hairlineH(t));
+    pushSection(sectionEyebrow(t, 'Blocked by', blockers.countLabel));
+    if (blockers.entries.length > 0) {
+      for (let idx = 0; idx < blockers.entries.length; idx += 1) {
+        const entry = blockers.entries[idx];
+        if (!entry) continue;
+        const rowScrollIndex = body.length;
+        if (entry.kind === 'card') {
+          const fullLabel = `${entry.label} · ${entry.card.title}`;
+          body.push(
+            h_flex()
+              .id(`issue-blocker-${idx}`)
+              .mt(5)
+              .px(8)
+              .py(7)
+              .justify_between()
+              .items_center()
+              .gap(8)
+              .bg(t.cardBg)
+              .border_l(2)
+              .border_color(t.link)
+              .cursor_pointer()
+              .hover((s) => s.bg(t.hoverBg))
+              .tooltip(fullLabel)
+              .on_click((_e, cx) => {
+                cx.stop_propagation();
+                handlers.onSelectIssue(factory.id, entry.card.id, null, cx, rowScrollIndex);
               })
-            : [
+              .child(div().min_w(0).text_size(12.5).text_color(t.link).truncate().child(fullLabel))
+              .child(
+                h_flex()
+                  .flex_none()
+                  .items_center()
+                  .gap(6)
+                  .when(entry.stateLabel !== null, (s) =>
+                    s.child(
+                      div()
+                        .text_size(11)
+                        .text_color(t.textDim)
+                        .child(entry.stateLabel ?? ''),
+                    ),
+                  )
+                  .child(div().text_size(12).text_color(t.textMuted).child('Inspect')),
+              ),
+          );
+        } else {
+          body.push(
+            h_flex()
+              .mt(5)
+              .px(8)
+              .py(6)
+              .justify_between()
+              .items_center()
+              .gap(8)
+              .bg(t.cardBg)
+              .child(
                 div()
-                  .text_size(12)
-                  .text_color(t.textDim)
-                  .child('Blocker references unavailable for this account.'),
-              ],
-        ),
-    );
+                  .min_w(0)
+                  .text_size(12.5)
+                  .text_color(t.textMuted)
+                  .truncate()
+                  .child(entry.label),
+              )
+              .child(div().flex_none().text_size(11).text_color(t.textDim).child('Not on board')),
+          );
+        }
+      }
+    } else {
+      body.push(
+        div()
+          .mt(5)
+          .text_size(12)
+          .text_color(t.textDim)
+          .child('Blocker references unavailable for this account.'),
+      );
+    }
   }
 
   if (card.latestEvidence) {
-    body.push(
-      hairlineH(t),
+    pushSection(hairlineH(t));
+    pushSection(
       v_flex()
         .gap(5)
         .child(sectionEyebrow(t, 'Latest Evidence'))
@@ -310,5 +317,6 @@ export function renderCardInspector(
     `${card.repository ?? factory.repository} · ${station?.label ?? 'Unclassified'}`,
     body,
     footer,
+    { bodyGap: 0 },
   );
 }
