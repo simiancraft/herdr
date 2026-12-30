@@ -449,6 +449,48 @@ export function activeFactory(
 }
 
 /**
+ * Resolves the primary system shortcut for the left rail on Universe overview.
+ * Prefers a space Herdr marks `active: true` (labeled 'Current system'); otherwise falls
+ * back to the highest-priority system with agents, labeled honestly as 'System with agents'.
+ */
+export function resolveColdStartSystem(snapshot: SpacesPlusSnapshot): {
+  heading: 'Current system' | 'System with agents';
+  system: System;
+  machineName: string;
+} | null {
+  const active = snapshot.systems.find((s) => s.active);
+  if (active !== undefined) {
+    return {
+      heading: 'Current system',
+      system: active,
+      machineName: active.machineName,
+    };
+  }
+  let best: System | null = null;
+  for (const sys of snapshot.systems) {
+    const total = sys.planetIds.length + sys.moonCount;
+    if (total === 0) continue;
+    const bestTotal = best !== null ? best.planetIds.length + best.moonCount : -1;
+    if (
+      best === null ||
+      sys.attentionCount > best.attentionCount ||
+      (sys.attentionCount === best.attentionCount && sys.workingCount > best.workingCount) ||
+      (sys.attentionCount === best.attentionCount &&
+        sys.workingCount === best.workingCount &&
+        total > bestTotal)
+    ) {
+      best = sys;
+    }
+  }
+  if (best === null) return null;
+  return {
+    heading: 'System with agents',
+    system: best,
+    machineName: best.machineName,
+  };
+}
+
+/**
  * Resolves any `SelectionTarget` in O(1) through `SnapshotIndex`.
  * Returns `{ kind: 'gone', what }` whenever a referenced id is no longer present.
  */

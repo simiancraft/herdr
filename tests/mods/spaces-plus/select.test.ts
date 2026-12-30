@@ -4,6 +4,7 @@ import {
   contextBand,
   indexSnapshot,
   orderedBodies,
+  resolveColdStartSystem,
   resolveSelection,
   sameLiveInput,
   sampleBodiesWithCap,
@@ -848,6 +849,32 @@ describe('activeFactory', () => {
     const emptyIdx = indexSnapshot(emptySnap);
     expect(activeFactory(emptySnap, emptyIdx, 'fac-1')).toBeNull();
     expect(activeFactory(emptySnap, emptyIdx, null)).toBeNull();
+  });
+});
+
+describe('resolveColdStartSystem', () => {
+  test('prefers the active system with its machine name, falls back honestly to system with agents, or returns null when empty', () => {
+    const snapshot = makeSnapshot();
+    const activePick = resolveColdStartSystem(snapshot);
+    expect(activePick?.heading).toBe('Current system');
+    expect(activePick?.system.id).toBe('sys-alpha');
+    expect(activePick?.machineName).toBe(activePick?.system.machineName);
+
+    // No system marked active -> picks system with attention/working agents labeled honestly
+    const inactiveSystems = snapshot.systems.map((s) => ({ ...s, active: false }));
+    const fallbackPick = resolveColdStartSystem({ ...snapshot, systems: inactiveSystems });
+    expect(fallbackPick?.heading).toBe('System with agents');
+    expect(fallbackPick?.system.id).toBe('sys-alpha');
+
+    // Empty systems (zero agents anywhere) -> returns null
+    const emptySystems = inactiveSystems.map((s) => ({
+      ...s,
+      planetIds: [],
+      moonCount: 0,
+      workingCount: 0,
+      attentionCount: 0,
+    }));
+    expect(resolveColdStartSystem({ ...snapshot, systems: emptySystems })).toBeNull();
   });
 });
 

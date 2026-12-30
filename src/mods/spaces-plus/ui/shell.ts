@@ -12,7 +12,7 @@ import {
 } from '../model/format.ts';
 import type { ShellModePresentation } from '../model/mode.ts';
 import type { SnapshotIndex } from '../model/select.ts';
-import { activeFactory } from '../model/select.ts';
+import { activeFactory, resolveColdStartSystem } from '../model/select.ts';
 import type {
   Factory,
   ScanMode,
@@ -62,6 +62,7 @@ export interface ShellProps {
   isOverlay: boolean;
   narrowWindow: boolean;
   inspectorOpen: boolean;
+  factoryBoardConfigured: boolean;
   replayEventId: string | null;
   reducedMotion: boolean;
   modePresentation: ShellModePresentation;
@@ -92,7 +93,7 @@ const NAV_ITEMS: readonly { id: TopTab; icon: string; label: string; tip: string
     id: 'events',
     icon: ICONS.replay,
     label: 'Events',
-    tip: 'What changed while you were away (4)',
+    tip: 'Latest reported agent states (4)',
   },
 ];
 
@@ -129,6 +130,16 @@ export function renderTopBar(props: ShellProps): NativeElement {
   const nextScan =
     visibleScans[(visibleScans.findIndex((s) => s.id === scan) + 1) % visibleScans.length];
   const viewTitle = viewTitleFor(tab, scale);
+  const narrowUniverseContext =
+    tab === 'universe' && props.narrowWindow
+      ? scale === 'galaxy' && machine !== null
+        ? machine.displayName
+        : scale === 'system' && sys !== null
+          ? `${sys.machineName} / ${sys.name}`
+          : scale === 'planet' && planet !== null
+            ? `${planet.machineName} / ${bodyLabel(planet)}`
+            : null
+      : null;
 
   return (
     h_flex()
@@ -176,7 +187,19 @@ export function renderTopBar(props: ShellProps): NativeElement {
               .tooltip('Back')
               .when(!props.narrowWindow, (el) => el.child('Back')),
           )
-          .child(div().text_size(13).font_semibold().text_color(t.text).child(viewTitle))
+          .child(
+            div().flex_none().text_size(13).font_semibold().text_color(t.text).child(viewTitle),
+          )
+          .when(narrowUniverseContext !== null, (el) =>
+            el.child(
+              div()
+                .min_w(0)
+                .text_size(12)
+                .text_color(t.textMuted)
+                .truncate()
+                .child(narrowUniverseContext ?? ''),
+            ),
+          )
           .when(tab === 'universe' && !props.narrowWindow, (el) =>
             el.child(
               h_flex()
@@ -394,16 +417,49 @@ export function renderLeftRail(props: ShellProps): NativeElement {
         ? `online · ${loadingMachines.length} loading`
         : 'online machines';
 
-  const here = snapshot.systems.find((s) => s.active);
+  const coldStartSystem = resolveColdStartSystem(snapshot);
   const showLowerCards = !(narrowWindow && inspectorOpen);
+  const renderNavButton = (item: (typeof NAV_ITEMS)[number]) => {
+    const active = tab === item.id;
+    return v_flex()
+      .id(`nav-${item.id}`)
+      .flex_1()
+      .min_w(0)
+      .py(narrowWindow ? 5 : 7)
+      .px(2)
+      .items_center()
+      .gap(narrowWindow ? 3 : 4)
+      .when(active, (el) => el.bg(t.cyanFill).border_b(1).border_color(t.cyan))
+      .when(!active, (el) => el.border(1).border_color(t.transparent))
+      .cursor_pointer()
+      .tooltip(item.tip)
+      .hover((s) => (active ? s.bg(t.cyanFill) : s.bg(t.hoverBg)))
+      .on_click((_e, cx) => handlers.onSelectTab(item.id, cx))
+      .child(
+        svg(item.icon)
+          .size(narrowWindow ? 17 : 21)
+          .flex_none()
+          .text_color(active ? t.cyan : t.textMuted),
+      )
+      .child(
+        div()
+          .text_size(narrowWindow ? 10.5 : 10)
+          .font_medium()
+          .text_color(active ? t.cyan : t.textDim)
+          .truncate()
+          .child(item.label),
+      );
+  };
 
   return (
     v_flex()
       .w(narrowWindow ? RAIL_NARROW_W : RAIL_W)
+      .h_full()
       .flex_none()
+      .overflow_y_scrollbar()
       .p(12)
       .gap(0)
-      // Upper-left card: Navigation icon tabs + Global totals
+      // Upper-left card: Navigation tabs (always labeled, 2x2 grid when compact) + Global totals
       .child(
         v_flex()
           .w_full()
@@ -413,39 +469,17 @@ export function renderLeftRail(props: ShellProps): NativeElement {
           .p(12)
           .gap(12)
           .child(
-            h_flex()
-              .w_full()
-              .gap(4)
-              .children(
-                NAV_ITEMS.map((item) => {
-                  const active = tab === item.id;
-                  return v_flex()
-                    .id(`nav-${item.id}`)
-                    .flex_1()
-                    .py(7)
-                    .items_center()
-                    .gap(4)
-                    .when(active, (el) => el.bg(t.cyanFill).border_b(1).border_color(t.cyan))
-                    .when(!active, (el) => el.border(1).border_color(t.transparent))
-                    .cursor_pointer()
-                    .tooltip(item.tip)
-                    .hover((s) => (active ? s.bg(t.cyanFill) : s.bg(t.hoverBg)))
-                    .on_click((_e, cx) => handlers.onSelectTab(item.id, cx))
-                    .child(
-                      svg(item.icon)
-                        .size(21)
-                        .flex_none()
-                        .text_color(active ? t.cyan : t.textMuted),
-                    )
-                    .child(
-                      div()
-                        .text_size(10)
-                        .font_medium()
-                        .text_color(active ? t.cyan : t.textDim)
-                        .child(narrowWindow ? '' : item.label),
-                    );
-                }),
-              ),
+            narrowWindow
+              ? v_flex()
+                  .w_full()
+                  .gap(4)
+                  .child(
+                    h_flex().w_full().gap(4).children(NAV_ITEMS.slice(0, 2).map(renderNavButton)),
+                  )
+                  .child(
+                    h_flex().w_full().gap(4).children(NAV_ITEMS.slice(2, 4).map(renderNavButton)),
+                  )
+              : h_flex().w_full().gap(4).children(NAV_ITEMS.map(renderNavButton)),
           )
           .child(hairlineH(t))
           .child(
@@ -472,29 +506,59 @@ export function renderLeftRail(props: ShellProps): NativeElement {
               ),
           ),
       )
-      .when(tab === 'universe' && scale === 'all' && Boolean(here), (el) =>
+      .when(tab === 'universe' && scale === 'all' && coldStartSystem !== null, (el) =>
         el.child(
           v_flex()
             .id('current-system')
             .p(12)
-            .gap(5)
+            .gap(4)
             .bg(t.panelBg)
             .border(1)
             .border_color(t.hairline)
             .cursor_pointer()
             .hover((s) => s.bg(t.hoverBg).border_color(t.cyan))
             .on_click((_, cx) => {
-              if (here) handlers.onCrumbSystem(here.id, cx);
+              if (coldStartSystem) handlers.onCrumbSystem(coldStartSystem.system.id, cx);
             })
-            .child(sectionEyebrow(t, 'Current system'))
+            .child(sectionEyebrow(t, coldStartSystem?.heading ?? 'Current system'))
             .child(
               div()
                 .text_size(14)
+                .font_medium()
                 .text_color(t.text)
                 .truncate()
-                .child(here?.name ?? ''),
+                .child(coldStartSystem?.system.name ?? ''),
             )
-            .child(div().text_size(12).text_color(t.link).child('Open system  →')),
+            .child(
+              div()
+                .text_size(11.5)
+                .text_color(t.textDim)
+                .truncate()
+                .child(coldStartSystem?.machineName ?? ''),
+            )
+            .child(div().pt(2).text_size(12).text_color(t.link).child('Open system  →')),
+        ),
+      )
+      .when(tab === 'universe' && !props.factoryBoardConfigured && showLowerCards, (el) =>
+        el.child(
+          v_flex()
+            .id('rail-board-setup')
+            .p(12)
+            .gap(4)
+            .bg(t.panelBg)
+            .border(1)
+            .border_color(t.hairline)
+            .cursor_pointer()
+            .hover((s) => s.bg(t.hoverBg).border_color(t.cyan))
+            .on_click((_, cx) => handlers.onSelectTab('factories', cx))
+            .child(sectionEyebrow(t, 'Factory board'))
+            .child(
+              div()
+                .text_size(12)
+                .text_color(t.textMuted)
+                .child('Connect a GitHub Projects v2 board to view stations and cards.'),
+            )
+            .child(div().pt(2).text_size(12).text_color(t.link).child('Set up board  →')),
         ),
       )
       // Contextual lower cards (stacked independently, rail ends with its content)
@@ -707,20 +771,24 @@ function renderFactoryRailCard(
         .child(
           h_flex()
             .justify_between()
-            .child(div().text_color(t.textDim).child('Refreshed'))
+            .gap(6)
+            .child(div().flex_none().text_color(t.textDim).child('Refreshed'))
             .child(
               div()
                 .text_color(t.textDim)
+                .truncate()
                 .child(formatAgeAgo(active.refreshedAtMs, nowMs) ?? 'Unknown'),
             ),
         )
         .child(
           h_flex()
             .justify_between()
-            .child(div().text_color(t.textDim).child('Board changed'))
+            .gap(6)
+            .child(div().flex_none().text_color(t.textDim).child('Changed'))
             .child(
               div()
                 .text_color(t.textDim)
+                .truncate()
                 .child(formatAgeAgo(active.boardUpdatedAtMs, nowMs) ?? 'Unknown'),
             ),
         )
