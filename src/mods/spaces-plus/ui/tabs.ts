@@ -50,7 +50,7 @@ export function renderAgentsTab(
   let pinnedCount = 0;
   let blockedCount = 0;
   for (const p of sorted) {
-    if (p.pinned) pinnedCount += 1;
+    if (p.pinned === true) pinnedCount += 1;
     if (p.status === 'blocked') blockedCount += 1;
   }
 
@@ -89,7 +89,7 @@ export function renderAgentsTab(
               h_flex()
                 .items_center()
                 .gap(6)
-                .when(p.pinned, (el) =>
+                .when(p.pinned === true, (el) =>
                   el.child(svg(ICONS.pin).size(13).flex_none().text_color(t.cyan)),
                 )
                 .child(

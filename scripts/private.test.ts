@@ -1,5 +1,8 @@
 import { describe, expect, test } from 'bun:test';
-import { cleanTerms, scan } from './private.ts';
+import { mkdtempSync, rmSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import { cleanTerms, collectFiles, scan } from './private.ts';
 
 const found = (text: string, terms: string[] = []) => scan(text, terms).map((f) => f.text);
 // Put together here, so that this file does not hold what the check refuses.
@@ -35,5 +38,43 @@ describe('cleanTerms', () => {
     expect(cleanTerms(['Zanzibar', 'zanzibar ', '', '# clients', 'pc', 'laptop', null])).toEqual([
       'zanzibar',
     ]);
+  });
+});
+
+describe('collectFiles', () => {
+  test('collects tracked and untracked non-ignored files, excludes gitignored, skips binary content', () => {
+    const dir = mkdtempSync(join(tmpdir(), 'private-test-'));
+    try {
+      const git = (...args: string[]) => {
+        const result = Bun.spawnSync(['git', ...args], {
+          cwd: dir,
+          stdout: 'ignore',
+          stderr: 'ignore',
+        });
+        expect(result.exitCode).toBe(0);
+      };
+
+      git('init');
+      writeFileSync(join(dir, '.gitignore'), 'ignored.txt\n');
+      writeFileSync(join(dir, 'tracked.txt'), 'tracked content\n');
+      git('add', '.gitignore', 'tracked.txt');
+
+      const privateLine = `cd ${path('', 'home', 'ann', 'code')}\n`;
+      writeFileSync(join(dir, 'untracked.txt'), privateLine);
+      writeFileSync(join(dir, 'ignored.txt'), privateLine);
+      writeFileSync(join(dir, 'binary.bin'), Buffer.from([0, 1, 2]));
+
+      const files = collectFiles(dir);
+      const byPath = new Map(files.map((file) => [file.path, file.text]));
+
+      expect(byPath.get('tracked.txt')).toBe('tracked content\n');
+      expect(byPath.get('untracked.txt')).toBe(privateLine);
+      expect(found(byPath.get('untracked.txt') ?? '')).toEqual([path('', 'home', 'ann')]);
+      expect(byPath.has('ignored.txt')).toBe(false);
+      expect(byPath.has('binary.bin')).toBe(true);
+      expect(byPath.get('binary.bin')).toBe('');
+    } finally {
+      rmSync(dir, { recursive: true, force: true });
+    }
   });
 });

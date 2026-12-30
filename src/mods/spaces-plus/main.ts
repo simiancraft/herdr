@@ -533,7 +533,7 @@ export default class SpacesPlus extends View {
         }
       },
       onTogglePinAgent: (body: Body, cx: Context) => {
-        if (!this.canRunLiveActions()) return;
+        if (!this.canRunLiveActions() || body.pinned === null) return;
         run('terminal.pin', { terminal: body.address, pinned: !body.pinned });
         cx.notify();
       },
