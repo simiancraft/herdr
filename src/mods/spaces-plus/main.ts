@@ -35,13 +35,14 @@ import type {
   SpacesPlusSnapshot,
   TopTab,
 } from './model/types.ts';
+import { renderAgentsTab } from './ui/agents.ts';
+import { renderEventsTab } from './ui/events.ts';
 import { renderFactoryCanvas } from './ui/factory.ts';
 import { renderInspector } from './ui/inspector/index.ts';
 import { computeCanvasBudget, computeSkyCover, workspaceLayout } from './ui/layout.ts';
 import { renderBottomBar, renderLeftRail, renderTopBar } from './ui/shell.ts';
-import { renderAgentsTab, renderEventsTab } from './ui/tabs.ts';
 import { uiTokens } from './ui/theme.ts';
-import { renderUniverseCanvas } from './ui/universe.ts';
+import { renderUniverseCanvas } from './ui/universe/index.ts';
 
 const SIZE_BUCKET_PX = 32;
 const NARROW_WINDOW_W = 960;

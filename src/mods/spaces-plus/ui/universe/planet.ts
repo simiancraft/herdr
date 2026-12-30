@@ -1,0 +1,131 @@
+import { h_flex, v_flex } from 'gpui-base';
+import type { NativeElement } from 'gpui-kit';
+import { div } from 'gpui-kit';
+import {
+  bodyLabel,
+  formatAgeLabel,
+  formatLocation,
+  formatSoftwareLine,
+} from '../../model/format.ts';
+import { statusBadge } from '../parts/badge.ts';
+import { planetVisual } from '../parts/planet-visual.ts';
+import type { UniverseCanvasProps } from './layout.ts';
+
+/** Zoomed Planet / Moon view: enlarged subject continues cleanly across the canvas behind the right inspector. */
+export function renderPlanetScale(props: UniverseCanvasProps): NativeElement {
+  const { t, index, planetId, reducedMotion, nowMs, handlers } = props;
+  const planet = planetId !== null ? index.bodyById.get(planetId) : undefined;
+  if (!planet) {
+    return v_flex()
+      .size_full()
+      .items_center()
+      .justify_center()
+      .child(div().text_size(14).text_color(t.textMuted).child('No planet selected.'));
+  }
+
+  const moons = index.moonsByParent.get(planet.id) ?? [];
+  const blockedMoons = moons.filter((m) => m.status === 'blocked');
+  const parent = planet.parentId !== null ? (index.bodyById.get(planet.parentId) ?? null) : null;
+  const softwareSubtitle = planet.account
+    ? `${formatSoftwareLine(planet)} · ${planet.account}`
+    : formatSoftwareLine(planet);
+
+  return v_flex()
+    .w_full()
+    .flex_1()
+    .min_h(0)
+    .overflow_y_scrollbar()
+    .items_center()
+    .p(24)
+    .gap(18)
+    .child(
+      v_flex()
+        .items_center()
+        .gap(4)
+        .child(div().text_size(22).font_semibold().text_color(t.text).child(bodyLabel(planet)))
+        .child(div().text_size(12.5).text_color(t.textMuted).child(softwareSubtitle))
+        .child(div().text_size(12).text_color(t.textDim).child(formatLocation(planet))),
+    )
+    .child(
+      planetVisual(t, planet, {
+        scale: 'zoom',
+        frameSize: Math.max(
+          220,
+          Math.min(820, (props.canvasWidth ?? 920) * 0.76, (props.canvasHeight ?? 800) - 210),
+        ),
+        selected: true,
+        reducedMotion,
+        moons,
+        blockedMoons,
+        totalMoons: moons.length,
+        onSelectMoon: (moonId, cx) => handlers.onZoomPlanet(moonId, cx),
+      }),
+    )
+    .when(parent !== null, (el) =>
+      el.child(
+        h_flex()
+          .id('jump-parent-planet')
+          .px(10)
+          .py(5)
+          .gap(6)
+          .bg(t.panelBg)
+          .border(1)
+          .border_color(t.borderStrong)
+          .text_size(12)
+          .text_color(t.cyanMuted)
+          .cursor_pointer()
+          .hover((s) => s.border_color(t.cyan).bg(t.cyanFill))
+          .on_click((_e, cx) => {
+            if (parent) handlers.onZoomPlanet(parent.id, cx);
+          })
+          .child(`Parent planet: ${parent?.label ?? ''} (${parent?.address ?? ''}) ->`),
+      ),
+    )
+    .when(moons.length > 0, (el) =>
+      el.child(
+        v_flex()
+          .items_center()
+          .gap(6)
+          .child(
+            div()
+              .text_size(11)
+              .font_semibold()
+              .text_color(t.textMuted)
+              .child(`MOONS (${moons.length})`),
+          )
+          .child(
+            h_flex()
+              .gap(10)
+              .flex_wrap()
+              .justify_center()
+              .children(
+                moons.map((m) =>
+                  h_flex()
+                    .id(`orbit-moon-${m.id}`)
+                    .px(10)
+                    .py(6)
+                    .gap(8)
+                    .items_center()
+                    .bg(t.panelDenseBg)
+                    .border(1)
+                    .border_color(m.status === 'blocked' ? t.blocked : t.hairline)
+                    .cursor_pointer()
+                    .hover((s) => s.border_color(t.cyan))
+                    .on_click((_e, cx) => handlers.onZoomPlanet(m.id, cx))
+                    .child(
+                      div().text_size(12.5).font_semibold().text_color(t.text).child(bodyLabel(m)),
+                    )
+                    .child(
+                      statusBadge(t, m.status, {
+                        compact: true,
+                        ...(m.status === 'blocked' && m.sinceMs !== null
+                          ? { suffix: formatAgeLabel(m.sinceMs, nowMs, m.sinceSource) }
+                          : {}),
+                      }),
+                    ),
+                ),
+              ),
+          ),
+      ),
+    );
+}
