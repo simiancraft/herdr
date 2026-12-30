@@ -1,7 +1,12 @@
 import { h_flex, v_flex } from 'gpui-base';
 import type { Context, NativeElement } from 'gpui-kit';
 import { div } from 'gpui-kit';
-import { formatAgeAgo, formatAgeLabel, formatCardNumber } from '../../model/format.ts';
+import {
+  cleanDisplayMessage,
+  formatAgeAgo,
+  formatAgeLabel,
+  formatCardNumber,
+} from '../../model/format.ts';
 import type { Body, ExchangeItem, SelectionTarget, WorkstationItem } from '../../model/types.ts';
 import { sectionEyebrow } from '../parts/chrome.ts';
 import type { UiTokens } from '../theme.ts';
@@ -93,7 +98,11 @@ export function renderSystemDemoDock(props: SystemDemoDockProps): NativeElement 
                         ),
                     )
                     .child(
-                      div().text_size(12).text_color(t.textMuted).truncate().child(ex.summary),
+                      div()
+                        .text_size(12)
+                        .text_color(t.textMuted)
+                        .truncate()
+                        .child(cleanDisplayMessage(ex.summary)),
                     );
                 }),
                 ...(hiddenExchanges > 0 ||
@@ -306,7 +315,7 @@ export function renderShuttleLink(
       .border(1)
       .border_color(selected || emphasized ? t.cyan : t.hairline)
       .cursor_pointer()
-      .tooltip(`${ex.fromLabel} -> ${ex.toLabel}: ${ex.summary}`)
+      .tooltip(`${ex.fromLabel} -> ${ex.toLabel}: ${cleanDisplayMessage(ex.summary)}`)
       .hover((s) => s.border_color(t.cyan))
       .on_click((_e, cx) => handlers.onSelectExchange(ex.id, cx))
       .child(
@@ -328,7 +337,7 @@ export function renderShuttleLink(
     .border(1)
     .border_color(selected || emphasized ? t.cyan : t.hairline)
     .cursor_pointer()
-    .tooltip(`${ex.fromLabel} -> ${ex.toLabel}: ${ex.summary}`)
+    .tooltip(`${ex.fromLabel} -> ${ex.toLabel}: ${cleanDisplayMessage(ex.summary)}`)
     .hover((s) => s.border_color(t.cyan))
     .on_click((_e, cx) => handlers.onSelectExchange(ex.id, cx))
     .child(

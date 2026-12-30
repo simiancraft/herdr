@@ -4,6 +4,7 @@ import { div, svg } from 'gpui-kit';
 import { ICONS } from '../../model/assets.ts';
 import {
   bodyLabel,
+  cleanDisplayMessage,
   formatAgeAgo,
   formatAgeLabel,
   formatBodyLocationRows,
@@ -45,10 +46,11 @@ export function renderBodyInspector(props: InspectorProps, planet: Body): Native
     recentExchanges.length > 0;
 
   const lastActionAgo = formatAgeAgo(planet.lastActionAtMs, nowMs);
+  const cleanedLastAction = cleanDisplayMessage(planet.lastAction) ?? '';
   const lastActionLabel =
     lastActionAgo !== null
-      ? `Last action (${lastActionAgo}): ${planet.lastAction ?? ''}`
-      : `Last action: ${planet.lastAction ?? ''}`;
+      ? `Last action (${lastActionAgo}): ${cleanedLastAction}`
+      : `Last action: ${cleanedLastAction}`;
 
   const measurements = summarizeBodyMeasurements(planet);
 
@@ -426,7 +428,13 @@ export function renderBodyInspector(props: InspectorProps, planet: Body): Native
                   .text_color(t.textDim)
                   .child(`${ex.fromLabel} -> ${ex.toLabel}${exAgo !== null ? ` · ${exAgo}` : ''}`),
               )
-              .child(div().text_size(12.5).text_color(t.textMuted).truncate().child(ex.summary));
+              .child(
+                div()
+                  .text_size(12.5)
+                  .text_color(t.textMuted)
+                  .truncate()
+                  .child(cleanDisplayMessage(ex.summary)),
+              );
           }),
         ),
     );
@@ -451,7 +459,9 @@ export function renderBodyInspector(props: InspectorProps, planet: Body): Native
                   .child(div().text_color(t.textDim).child(h.source))
                   .child(div().text_color(t.textDim).child(formatClock(h.atMs))),
               )
-              .child(div().text_size(12.5).text_color(t.textMuted).child(h.summary)),
+              .child(
+                div().text_size(12.5).text_color(t.textMuted).child(cleanDisplayMessage(h.summary)),
+              ),
           ),
         ),
     );

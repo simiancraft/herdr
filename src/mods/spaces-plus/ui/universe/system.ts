@@ -2,6 +2,7 @@ import { h_flex, v_flex } from 'gpui-base';
 import type { NativeElement } from 'gpui-kit';
 import { div } from 'gpui-kit';
 import {
+  cleanDisplayMessage,
   formatAgeLabel,
   formatCountNoun,
   formatShortAge,
@@ -534,7 +535,10 @@ function renderPeerColumn(
           .overflow_hidden()
           .text_size(13)
           .text_color(t.text)
-          .child(planet.blockedRequest ?? planet.currentTask ?? planet.lastAction ?? ''),
+          .child(
+            cleanDisplayMessage(planet.blockedRequest ?? planet.currentTask ?? planet.lastAction) ??
+              '',
+          ),
       )
       // Status row + explicit Zoom trigger
       .child(

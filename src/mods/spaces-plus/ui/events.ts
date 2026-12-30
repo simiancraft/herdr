@@ -1,7 +1,7 @@
 import { h_flex, Scrollbar, v_flex, v_virtual_list } from 'gpui-base';
 import type { Color, Context, NativeElement } from 'gpui-kit';
 import { div } from 'gpui-kit';
-import { formatEventRowTime } from '../model/format.ts';
+import { cleanDisplayMessage, formatEventRowTime } from '../model/format.ts';
 import type { EventBadgeTone, EventsModePresentation } from '../model/mode.ts';
 import {
   eventBadgePresentation,
@@ -96,12 +96,14 @@ function renderEventRow(
                 .font_semibold()
                 .text_color(selected ? t.cyan : t.text)
                 .truncate()
-                .child(ev.title),
+                .child(cleanDisplayMessage(ev.title)),
             ),
         )
         .child(div().flex_none().text_size(12).text_color(t.textDim).child(timeText)),
     )
-    .child(div().text_size(13).text_color(t.textMuted).truncate().child(ev.detail));
+    .child(
+      div().text_size(13).text_color(t.textMuted).truncate().child(cleanDisplayMessage(ev.detail)),
+    );
 }
 
 /** Virtualized latest reported states list (or synthetic demo timeline in demo mode). */

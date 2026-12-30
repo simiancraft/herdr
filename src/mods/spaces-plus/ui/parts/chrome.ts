@@ -1,7 +1,7 @@
 import { h_flex } from 'gpui-base';
 import type { NativeElement } from 'gpui-kit';
 import { div } from 'gpui-kit';
-import { messageLine } from '../../model/format.ts';
+import { cleanDisplayMessage, messageLine } from '../../model/format.ts';
 import type { UiTokens } from '../theme.ts';
 
 /** 1px horizontal hairline divider. */
@@ -50,7 +50,7 @@ export function reportedMessage(
   fallback: string,
   options?: { size?: number; mutedTone?: 'muted' | 'dim' },
 ): NativeElement {
-  const known = value !== null && value.trim().length > 0;
+  const known = value !== null && cleanDisplayMessage(value).trim().length > 0;
   const fallbackColor = options?.mutedTone === 'muted' ? t.textMuted : t.textDim;
   return div()
     .text_size(options?.size ?? 14)

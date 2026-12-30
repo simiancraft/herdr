@@ -2,6 +2,7 @@ import { describe, expect, test } from 'bun:test';
 import {
   bodyLabel,
   CARD_AGENT_UNAVAILABLE_TOOLTIP,
+  cleanDisplayMessage,
   describeBodyLocation,
   formatAge,
   formatAgeAgo,
@@ -799,6 +800,73 @@ describe('Review 8 step 6 wording (M3, M4, M5) and Agents compact location', () 
     );
     expect(formatAgentCompactLocation('t1', localLoc)).toBe('t1 · This computer / Alpha');
     expect(localLoc.inline).toBe('This computer / Alpha / t1');
+  });
+});
+
+describe('cleanDisplayMessage and messageLine', () => {
+  test('strips paired bold, paired code, and leading heading/list markers while preserving everything else verbatim', () => {
+    // Exact reported sentence with paired bold
+    expect(
+      cleanDisplayMessage(
+        '**Guard false positives.** When the destructive-command guard inspects a command',
+      ),
+    ).toBe('Guard false positives. When the destructive-command guard inspects a command');
+
+    // Unpaired ** or whitespace-flanked ** stays unchanged
+    expect(cleanDisplayMessage('a ** b')).toBe('a ** b');
+    expect(cleanDisplayMessage('a ** b ** c')).toBe('a ** b ** c');
+    expect(cleanDisplayMessage('**unclosed bold')).toBe('**unclosed bold');
+    expect(cleanDisplayMessage('unopened bold**')).toBe('unopened bold**');
+    expect(cleanDisplayMessage('***triple***')).toBe('***triple***');
+
+    // Intraword bold and math/exponentiation stay unchanged (pins opener and closer guards independently)
+    expect(cleanDisplayMessage('2**3**4')).toBe('2**3**4');
+    expect(cleanDisplayMessage('x**y** z')).toBe('x**y** z');
+    expect(cleanDisplayMessage('x **y**z')).toBe('x **y**z');
+
+    // Paired backtick code spans strip backticks; unpaired/multi-backtick runs stay unchanged
+    expect(cleanDisplayMessage('`bun run gate` passed')).toBe('bun run gate passed');
+    expect(cleanDisplayMessage('**Run `bun run gate`** now')).toBe('Run bun run gate now');
+    expect(cleanDisplayMessage('Use `a **b** c` literally')).toBe('Use a **b** c literally');
+    expect(cleanDisplayMessage('unpaired `backtick')).toBe('unpaired `backtick');
+    expect(cleanDisplayMessage('empty `` pair')).toBe('empty `` pair');
+
+    // Single *x*, _x_, snake_case, and markdown links stay unchanged
+    expect(cleanDisplayMessage('snake_case_name')).toBe('snake_case_name');
+    expect(cleanDisplayMessage('2*3 and *italic* and _under_')).toBe(
+      '2*3 and *italic* and _under_',
+    );
+    expect(cleanDisplayMessage('See [guide](https://example.com/docs)')).toBe(
+      'See [guide](https://example.com/docs)',
+    );
+
+    // Leading heading markers dropped at start only; list markers and leading numbers stay untouched
+    expect(cleanDisplayMessage('# Heading text')).toBe('Heading text');
+    expect(cleanDisplayMessage('## **Guard false positives.**')).toBe('Guard false positives.');
+    expect(cleanDisplayMessage('###### Level six')).toBe('Level six');
+    expect(cleanDisplayMessage('#42 issue')).toBe('#42 issue');
+    expect(cleanDisplayMessage('1. first step')).toBe('1. first step');
+    expect(cleanDisplayMessage('2026. a year')).toBe('2026. a year');
+    expect(cleanDisplayMessage('- item')).toBe('- item');
+    expect(cleanDisplayMessage('* item')).toBe('* item');
+    expect(cleanDisplayMessage('- **Done:** ran `bun run gate`')).toBe('- Done: ran bun run gate');
+
+    // Empty and null unchanged
+    expect(cleanDisplayMessage('')).toBe('');
+    expect(cleanDisplayMessage(null)).toBeNull();
+
+    // messageLine cleans markdown and still falls back when only a heading marker/whitespace remains
+    expect(messageLine('## **Done** with `bun test`', 'No status')).toBe('Done with bun test');
+    expect(messageLine('# ', 'No status')).toBe('No status');
+  });
+
+  test('stays linear on 100,000 repeated unclosed bold openers (under 1s)', () => {
+    const pathological = '**a '.repeat(100_000);
+    const start = performance.now();
+    const cleaned = cleanDisplayMessage(pathological);
+    const elapsedMs = performance.now() - start;
+    expect(cleaned).toBe(pathological);
+    expect(elapsedMs).toBeLessThan(1_000);
   });
 });
 
