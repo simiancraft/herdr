@@ -2895,22 +2895,49 @@ function filterLane(cards, query, searchTextById) {
   }
   return out;
 }
-var STATION_QUEUE_MIN_H = 160;
+var STATION_QUEUE_TARGET_H = 160;
 var STATION_QUEUE_SHORT_FLOOR_H = 64;
 var STATION_HEADER_H = 65;
-var STATION_SUMMARY_WITH_DETAILS_H = 156;
 var STATION_SUMMARY_COMPACT_H = 84;
+var STATION_SUMMARY_FEW_EXITS_H = 156;
+var STATION_SUMMARY_MANY_EXITS_MAX_H = 240;
+var STATION_SUMMARY_MANY_EXITS_THRESHOLD = 4;
+var STATION_SUMMARY_DIVIDER_H = 1;
 var STATION_SEARCH_BAR_H = 77;
 var STATION_QUEUE_PADDING_H = 16;
 function computeStationQueueHeight(input) {
-  const summaryCap = !input.hasStation ? 0 : input.hasSummaryDetails ? STATION_SUMMARY_WITH_DETAILS_H : STATION_SUMMARY_COMPACT_H;
-  const fixedUpperHeight = STATION_HEADER_H + (summaryCap > 0 ? summaryCap + 1 : 0) + STATION_SEARCH_BAR_H + STATION_QUEUE_PADDING_H;
-  const availableHeight = Math.max(STATION_QUEUE_MIN_H, input.canvasHeight - fixedUpperHeight);
-  const clampedContent = Math.max(STATION_QUEUE_SHORT_FLOOR_H, input.totalContentHeight);
+  const safeCanvasH = Math.max(0, Math.floor(input.canvasHeight));
+  const fixedHeight = STATION_HEADER_H + STATION_SEARCH_BAR_H + STATION_QUEUE_PADDING_H;
+  const room = Math.max(0, safeCanvasH - fixedHeight);
+  let desiredSummary = 0;
+  if (input.hasStation) {
+    if (input.exitCount >= STATION_SUMMARY_MANY_EXITS_THRESHOLD) {
+      desiredSummary = STATION_SUMMARY_MANY_EXITS_MAX_H;
+    } else if (input.hasPresenceNote || input.exitCount > 0) {
+      desiredSummary = STATION_SUMMARY_FEW_EXITS_H;
+    } else {
+      desiredSummary = STATION_SUMMARY_COMPACT_H;
+    }
+  }
+  const maxSummaryPreservingTarget = Math.max(
+    0,
+    room - STATION_SUMMARY_DIVIDER_H - STATION_QUEUE_TARGET_H
+  );
+  const summaryCap = desiredSummary > 0 ? Math.min(desiredSummary, maxSummaryPreservingTarget) : 0;
+  const dividerH = summaryCap > 0 ? STATION_SUMMARY_DIVIDER_H : 0;
+  const availableHeight = Math.max(0, room - summaryCap - dividerH);
+  const listHeight = availableHeight === 0 ? 0 : Math.min(
+    availableHeight,
+    Math.max(
+      Math.min(STATION_QUEUE_SHORT_FLOOR_H, availableHeight),
+      input.totalContentHeight
+    )
+  );
   return {
+    fixedHeight,
     summaryCap,
     availableHeight,
-    listHeight: Math.min(availableHeight, clampedContent)
+    listHeight
   };
 }
 function findLaneAnchorIndex(cards, query, anchorCardId, searchTextById) {
@@ -4722,9 +4749,11 @@ function renderStationInspector(props2, factory, factoryIndex, station, allLaneC
     if (station.exits.length > 0) {
       summaryParts.push(
         hairlineH(t),
-        v_flex4().gap(4).child(sectionEyebrow(t, "Legal Exits (Blueprint)")).children(
+        v_flex4().gap(4).child(sectionEyebrow(t, `Legal exits (${station.exits.length})`)).children(
           station.exits.map(
-            (ex) => h_flex6().py(2).justify_between().gap(8).text_size(11.5).child(div5().text_color(t.text).child(`-> ${ex.label}`)).child(div5().text_color(t.textDim).truncate().child(ex.condition))
+            (ex) => h_flex6().py(2).justify_between().gap(8).text_size(11.5).child(div5().flex_none().text_color(t.text).child(`-> ${ex.label}`)).child(
+              div5().min_w(0).text_color(t.textDim).truncate().tooltip(ex.condition).child(ex.condition)
+            )
           )
         )
       );
@@ -4740,7 +4769,8 @@ function renderStationInspector(props2, factory, factoryIndex, station, allLaneC
   const { summaryCap, listHeight: laneListHeight } = computeStationQueueHeight({
     canvasHeight: props2.canvasHeight,
     hasStation: station !== null,
-    hasSummaryDetails: station !== null && (presenceNote !== null || station.exits.length > 0),
+    hasPresenceNote: presenceNote !== null,
+    exitCount: station?.exits.length ?? 0,
     totalContentHeight: totalLaneHeight
   });
   const laneScrollHandle = props2.laneScrollHandle ?? null;
@@ -4752,7 +4782,7 @@ function renderStationInspector(props2, factory, factoryIndex, station, allLaneC
       subtitle
     )
   ).child(hairlineH(t)).when(
-    summaryParts.length > 0,
+    summaryParts.length > 0 && summaryCap > 0,
     (el) => el.child(
       v_flex4().id("station-summary-scroll").w_full().flex_none().h(summaryCap).overflow_y_scrollbar().px(16).py(10).gap(8).children(summaryParts)
     ).child(hairlineH(t))
@@ -4764,7 +4794,7 @@ function renderStationInspector(props2, factory, factoryIndex, station, allLaneC
     )
   ).child(hairlineH(t)).child(
     v_flex4().w_full().flex_1().min_h(0).px(16).py(8).child(
-      filtered.length > 0 ? v_flex4().relative().w_full().h(laneListHeight).child(
+      filtered.length > 0 && laneListHeight > 0 ? v_flex4().relative().w_full().h(laneListHeight).child(
         v_virtual_list(
           "station-lane-rows",
           filtered.length,

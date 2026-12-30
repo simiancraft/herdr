@@ -925,22 +925,27 @@ export function filterLane(
   return out;
 }
 
-export const STATION_QUEUE_MIN_H = 160;
+export const STATION_QUEUE_TARGET_H = 160;
 const STATION_QUEUE_SHORT_FLOOR_H = 64;
 const STATION_HEADER_H = 65;
-const STATION_SUMMARY_WITH_DETAILS_H = 156;
 const STATION_SUMMARY_COMPACT_H = 84;
+const STATION_SUMMARY_FEW_EXITS_H = 156;
+export const STATION_SUMMARY_MANY_EXITS_MAX_H = 240;
+const STATION_SUMMARY_MANY_EXITS_THRESHOLD = 4;
+const STATION_SUMMARY_DIVIDER_H = 1;
 const STATION_SEARCH_BAR_H = 77;
 const STATION_QUEUE_PADDING_H = 16;
 
 interface StationQueueHeightInput {
   canvasHeight: number;
   hasStation: boolean;
-  hasSummaryDetails: boolean;
+  hasPresenceNote: boolean;
+  exitCount: number;
   totalContentHeight: number;
 }
 
 interface StationQueueHeightResult {
+  fixedHeight: number;
   summaryCap: number;
   availableHeight: number;
   listHeight: number;
@@ -948,29 +953,55 @@ interface StationQueueHeightResult {
 
 /**
  * Pure vertical budget for the single-scroll Station Inspector queue.
- * Guarantees the queue viewport is always at least `STATION_QUEUE_MIN_H` (160px)
- * even on very small windows, and fits short lanes down to a 64px floor without
- * exceeding the remaining inspector height (zero outer scroll).
+ * - Fixed chrome: title header (65), search bar (77), queue padding (16) = 158px.
+ * - Summary strip (when `hasStation`): up to 240px for many exits (>= 4), 156px for
+ *   presence note or 1–3 exits, 84px compact; shrinks BEFORE the queue so the queue
+ *   keeps its 160px target (~3 rows) whenever possible (~130px summary at 870x535,
+ *   240px at 1600x960).
+ * - Below the 160px target, the queue takes the actual remaining room (never negative,
+ *   never exceeding `canvasHeight` so the last card is never clipped).
  */
 export function computeStationQueueHeight(
   input: StationQueueHeightInput,
 ): StationQueueHeightResult {
-  const summaryCap = !input.hasStation
-    ? 0
-    : input.hasSummaryDetails
-      ? STATION_SUMMARY_WITH_DETAILS_H
-      : STATION_SUMMARY_COMPACT_H;
-  const fixedUpperHeight =
-    STATION_HEADER_H +
-    (summaryCap > 0 ? summaryCap + 1 : 0) +
-    STATION_SEARCH_BAR_H +
-    STATION_QUEUE_PADDING_H;
-  const availableHeight = Math.max(STATION_QUEUE_MIN_H, input.canvasHeight - fixedUpperHeight);
-  const clampedContent = Math.max(STATION_QUEUE_SHORT_FLOOR_H, input.totalContentHeight);
+  const safeCanvasH = Math.max(0, Math.floor(input.canvasHeight));
+  const fixedHeight = STATION_HEADER_H + STATION_SEARCH_BAR_H + STATION_QUEUE_PADDING_H;
+  const room = Math.max(0, safeCanvasH - fixedHeight);
+
+  let desiredSummary = 0;
+  if (input.hasStation) {
+    if (input.exitCount >= STATION_SUMMARY_MANY_EXITS_THRESHOLD) {
+      desiredSummary = STATION_SUMMARY_MANY_EXITS_MAX_H;
+    } else if (input.hasPresenceNote || input.exitCount > 0) {
+      desiredSummary = STATION_SUMMARY_FEW_EXITS_H;
+    } else {
+      desiredSummary = STATION_SUMMARY_COMPACT_H;
+    }
+  }
+
+  const maxSummaryPreservingTarget = Math.max(
+    0,
+    room - STATION_SUMMARY_DIVIDER_H - STATION_QUEUE_TARGET_H,
+  );
+  const summaryCap = desiredSummary > 0 ? Math.min(desiredSummary, maxSummaryPreservingTarget) : 0;
+  const dividerH = summaryCap > 0 ? STATION_SUMMARY_DIVIDER_H : 0;
+  const availableHeight = Math.max(0, room - summaryCap - dividerH);
+  const listHeight =
+    availableHeight === 0
+      ? 0
+      : Math.min(
+          availableHeight,
+          Math.max(
+            Math.min(STATION_QUEUE_SHORT_FLOOR_H, availableHeight),
+            input.totalContentHeight,
+          ),
+        );
+
   return {
+    fixedHeight,
     summaryCap,
     availableHeight,
-    listHeight: Math.min(availableHeight, clampedContent),
+    listHeight,
   };
 }
 

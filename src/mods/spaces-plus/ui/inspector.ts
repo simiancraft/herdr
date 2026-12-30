@@ -1048,7 +1048,7 @@ function renderStationInspector(
         hairlineH(t),
         v_flex()
           .gap(4)
-          .child(sectionEyebrow(t, 'Legal Exits (Blueprint)'))
+          .child(sectionEyebrow(t, `Legal exits (${station.exits.length})`))
           .children(
             station.exits.map((ex) =>
               h_flex()
@@ -1056,8 +1056,15 @@ function renderStationInspector(
                 .justify_between()
                 .gap(8)
                 .text_size(11.5)
-                .child(div().text_color(t.text).child(`-> ${ex.label}`))
-                .child(div().text_color(t.textDim).truncate().child(ex.condition)),
+                .child(div().flex_none().text_color(t.text).child(`-> ${ex.label}`))
+                .child(
+                  div()
+                    .min_w(0)
+                    .text_color(t.textDim)
+                    .truncate()
+                    .tooltip(ex.condition)
+                    .child(ex.condition),
+                ),
             ),
           ),
       );
@@ -1080,7 +1087,8 @@ function renderStationInspector(
   const { summaryCap, listHeight: laneListHeight } = computeStationQueueHeight({
     canvasHeight: props.canvasHeight,
     hasStation: station !== null,
-    hasSummaryDetails: station !== null && (presenceNote !== null || station.exits.length > 0),
+    hasPresenceNote: presenceNote !== null,
+    exitCount: station?.exits.length ?? 0,
     totalContentHeight: totalLaneHeight,
   });
 
@@ -1107,7 +1115,7 @@ function renderStationInspector(
       ),
     )
     .child(hairlineH(t))
-    .when(summaryParts.length > 0, (el) =>
+    .when(summaryParts.length > 0 && summaryCap > 0, (el) =>
       el
         .child(
           v_flex()
@@ -1156,7 +1164,7 @@ function renderStationInspector(
         .px(16)
         .py(8)
         .child(
-          filtered.length > 0
+          filtered.length > 0 && laneListHeight > 0
             ? v_flex()
                 .relative()
                 .w_full()
