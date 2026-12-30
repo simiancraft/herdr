@@ -3,7 +3,7 @@ import type { NativeElement } from 'gpui-kit';
 import { div } from 'gpui-kit';
 import { formatAgeAgo, formatClock } from '../../model/format/time.ts';
 import type { ExchangeItem } from '../../model/types.ts';
-import { actionButton } from '../../ui/action-button.ts';
+import { button } from '../../ui/button.ts';
 import { labelValue } from '../../ui/label-value.ts';
 import { sectionEyebrow } from '../../ui/section.ts';
 import { separator } from '../../ui/separator.ts';
@@ -44,14 +44,16 @@ export function renderExchangeInspector(props: InspectorProps, ex: ExchangeItem)
     .w_full()
     .gap(SPACE.s6)
     .child(
-      actionButton(t, {
+      button(t, {
+        variant: 'action',
         id: 'ex-goto-from',
         label: 'Sender',
         onClick: (cx) => handlers.onSelectPlanet(ex.fromId, cx),
       }),
     )
     .child(
-      actionButton(t, {
+      button(t, {
+        variant: 'action',
         id: 'ex-goto-to',
         label: 'Recipient',
         onClick: (cx) => handlers.onSelectPlanet(ex.toId, cx),

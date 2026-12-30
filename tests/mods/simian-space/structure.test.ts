@@ -189,6 +189,31 @@ describe('Simian Space architecture boundaries', () => {
     expect(offenders).toEqual([]);
   });
 
+  test('runtime/ imports only gpui-kit, gpui-base, gpui-fps, and files inside runtime/, io/, model/, views/, or ui/', () => {
+    const RUNTIME_EXTERNAL_ALLOWED = new Set(['gpui-kit', 'gpui-base', 'gpui-fps']);
+    const offenders: string[] = [];
+    for (const file of files) {
+      const rel = relative(MOD_ROOT, file);
+      if (!rel.startsWith('runtime/')) continue;
+      const specs = importSpecifiers(readFileSync(file, 'utf8'));
+      for (const spec of specs) {
+        if (spec.startsWith('.')) {
+          const resolvedRel = relative(MOD_ROOT, resolve(dirname(file), spec));
+          const allowed =
+            resolvedRel.startsWith('runtime/') ||
+            resolvedRel.startsWith('io/') ||
+            resolvedRel.startsWith('model/') ||
+            resolvedRel.startsWith('views/') ||
+            resolvedRel.startsWith('ui/');
+          if (!allowed) offenders.push(`${rel} -> ${resolvedRel}`);
+        } else if (!RUNTIME_EXTERNAL_ALLOWED.has(spec)) {
+          offenders.push(`${rel} -> ${spec}`);
+        }
+      }
+    }
+    expect(offenders).toEqual([]);
+  });
+
   test('every file in ui/ (except ui/tokens.ts), bodies/, and marks/ exports strictly one runtime primitive with named exports only', () => {
     const stripComments = (src: string): string =>
       src.replace(/\/\*[\s\S]*?\*\//g, '').replace(/\/\/[^\n]*/g, '');
@@ -315,7 +340,7 @@ describe('Simian Space architecture boundaries', () => {
     expect(offenders).toEqual([]);
   });
 
-  test('no barrel index.ts in ui/, bodies/, marks/, model/, io/, or views/*/parts/ and no console calls in src/mods/simian-space/', () => {
+  test('no barrel index.ts in ui/, bodies/, marks/, model/, io/, runtime/, or views/*/parts/ and no console calls in src/mods/simian-space/', () => {
     const barrelOffenders: string[] = [];
     for (const file of files) {
       const rel = relative(MOD_ROOT, file);

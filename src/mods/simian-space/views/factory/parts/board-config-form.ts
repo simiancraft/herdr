@@ -9,7 +9,7 @@ import type { NativeElement } from 'gpui-kit';
 import { div } from 'gpui-kit';
 import { parseBoardUrl } from '../../../model/board-url.ts';
 import { computeBoardConfigLayout } from '../../../model/factory/layout.ts';
-import { actionButton } from '../../../ui/action-button.ts';
+import { button } from '../../../ui/button.ts';
 import { textInput } from '../../../ui/input.ts';
 import { sectionEyebrow } from '../../../ui/section.ts';
 import { toggleChip } from '../../../ui/toggle.ts';
@@ -177,7 +177,8 @@ function renderConfigFooter(
     .items_center()
     .gap(SPACE.s8)
     .child(
-      actionButton(t, {
+      button(t, {
+        variant: 'action',
         id: 'factory-config-save',
         label: saveBlockedByLoad ? 'Loading...' : 'Save & load',
         active: !saveDisabled,
@@ -190,7 +191,8 @@ function renderConfigFooter(
     )
     .when(controls.canCancel, (el) =>
       el.child(
-        actionButton(t, {
+        button(t, {
+          variant: 'action',
           id: 'factory-config-cancel',
           label: 'Cancel',
           onClick: (cx) => handlers.onCancelBoardConfig(cx),

@@ -1,0 +1,176 @@
+import { afterEach, describe, expect, test } from 'bun:test';
+import { buildDemoSnapshot } from '../../../../src/mods/simian-space/model/demo.ts';
+import type { NavAction, NavState } from '../../../../src/mods/simian-space/model/nav/state.ts';
+import { createInitialNavState } from '../../../../src/mods/simian-space/model/nav/state.ts';
+import { indexSnapshot } from '../../../../src/mods/simian-space/model/select/snapshot-index.ts';
+import {
+  focusMock,
+  importMod,
+  installKitStandin,
+  makeFakeContext,
+  makeFakeInputState,
+  resetHerdrMock,
+} from '../kit-standin.ts';
+
+await installKitStandin();
+
+const { FocusController } = await importMod<{
+  FocusController: new (
+    deps: Record<string, unknown>,
+  ) => {
+    init: (cx: unknown, options: { isOverlay: boolean; initialTab: string }) => void;
+    close: () => void;
+    getRootHandle: () => unknown;
+    focusRoot: () => void;
+    onInputFocus: (kind: 'lane-search' | 'board-url') => void;
+    onInputBlur: (kind: 'lane-search' | 'board-url') => void;
+    onPointerDown: () => boolean;
+    focusedMemberId: () => string | null;
+    syncOwnership: (cx: unknown) => boolean;
+    handleTabAction: (direction: 'next' | 'prev', cx: unknown) => void;
+    handleEscapeAction: (cx: unknown) => void;
+    handleKeyDown: (event: { key: string; is_held?: boolean }, cx: unknown) => void;
+    handleKeyUp: (event: { key: string }) => void;
+  };
+}>('runtime/focus-controller.ts');
+
+const NOW = 1_760_000_000_000;
+
+afterEach(() => {
+  resetHerdrMock();
+});
+
+describe('FocusController', () => {
+  function makeController(overrides: { overlay?: string | null; notice?: string | null } = {}) {
+    const demoSnap = buildDemoSnapshot(NOW);
+    const demoIdx = indexSnapshot(demoSnap);
+    let nav: NavState = createInitialNavState({
+      demo: true,
+      initialTab: 'universe',
+      initialScale: null,
+    });
+    let notice: string | null = overrides.notice ?? null;
+    const dispatched: NavAction[] = [];
+    let resetClicks = 0;
+    const laneSearch = makeFakeInputState();
+    const boardUrl = makeFakeInputState();
+
+    const controller = new FocusController({
+      getNav: () => nav,
+      setNav: (next: NavState) => {
+        nav = next;
+      },
+      getOverlayId: () => overrides.overlay ?? null,
+      getViewport: () => ({ width: 1600, height: 960 }),
+      getActionNotice: () => notice,
+      clearActionNotice: () => {
+        notice = null;
+      },
+      getFactoryLoader: () => ({
+        snapshot: () => ({
+          boardConfig: null,
+          editingConfig: false,
+        }),
+        cancelConfig: () => false,
+      }),
+      currentData: () => ({ snapshot: demoSnap, index: demoIdx }),
+      getInputs: () => ({ laneSearch, boardUrl }),
+      getAgentsScrollHandle: () => null,
+      dispatch: (action: NavAction) => {
+        dispatched.push(action);
+        if (action.type === 'toggle-reduced-motion') {
+          nav = { ...nav, reducedMotion: !nav.reducedMotion };
+        }
+      },
+      onResetClickSuppression: () => {
+        resetClicks += 1;
+      },
+    });
+
+    return {
+      controller,
+      dispatched,
+      laneSearch,
+      getResetClicks: () => resetClicks,
+      getNotice: () => notice,
+    };
+  }
+
+  test('init installs scoped key bindings once and focuses root when mounted as overlay', () => {
+    const { controller } = makeController({ overlay: 'ov-1' });
+    const cx = makeFakeContext();
+    focusMock.focused = false;
+    controller.init(cx, { isOverlay: true, initialTab: 'universe' });
+    expect(focusMock.focused).toBe(true);
+    controller.close();
+  });
+
+  test('tracks root focus gain/loss, hides mark on pointer down, and gates held activation keys until key-up', () => {
+    const { controller, dispatched, getResetClicks } = makeController();
+    let notified = 0;
+    const cx = {
+      ...makeFakeContext(),
+      notify: () => {
+        notified += 1;
+      },
+    };
+
+    focusMock.focused = false;
+    controller.init(cx, { isOverlay: false, initialTab: 'universe' });
+    expect(controller.getRootHandle()).not.toBeNull();
+    expect(controller.focusedMemberId()).toBeNull();
+
+    // Native Tab gain detected by syncOwnership enters keyboard mode
+    focusMock.focused = true;
+    expect(controller.syncOwnership(cx)).toBe(true);
+    expect(controller.focusedMemberId()).toBe('nav-universe');
+    expect(notified).toBeGreaterThan(0);
+
+    // Tabbing cycles forward; holding Space triggers activation once until key-up
+    controller.handleTabAction('next', cx);
+    expect(getResetClicks()).toBe(1);
+    controller.handleKeyDown({ key: 'm', is_held: false }, cx);
+    expect(dispatched.filter((a) => a.type === 'toggle-reduced-motion')).toHaveLength(1);
+
+    // Move to motion toggle or activate current stop with repeated Space key-downs (is_held: false)
+    const countBefore = dispatched.length;
+    controller.handleKeyDown({ key: 'space', is_held: false }, cx);
+    controller.handleKeyDown({ key: 'space', is_held: false }, cx);
+    controller.handleKeyDown({ key: 'space', is_held: false }, cx);
+    const afterHeld = dispatched.length - countBefore;
+    expect(afterHeld).toBeLessThanOrEqual(1);
+
+    // Releasing Space re-arms activation
+    controller.handleKeyUp({ key: 'space' });
+    controller.handleKeyDown({ key: 'space', is_held: false }, cx);
+    expect(dispatched.length - countBefore).toBe(afterHeld * 2);
+
+    // Pointer down hides the visible mark
+    expect(controller.onPointerDown()).toBe(true);
+    expect(controller.focusedMemberId()).toBeNull();
+
+    // Focus loss keeps mark hidden and resets cleanly
+    focusMock.focused = false;
+    controller.syncOwnership(cx);
+    expect(controller.focusedMemberId()).toBeNull();
+
+    controller.close();
+    expect(controller.getRootHandle()).toBeNull();
+  });
+
+  test('Escape blurs focused text input and refocuses root handle', () => {
+    const { controller, laneSearch } = makeController();
+    const cx = makeFakeContext();
+    focusMock.focused = true;
+    controller.init(cx, { isOverlay: false, initialTab: 'universe' });
+
+    controller.onInputFocus('lane-search');
+    focusMock.focused = false;
+    controller.handleEscapeAction(cx);
+    expect(laneSearch.blurCalls).toBe(1);
+    expect(focusMock.focused).toBe(true);
+
+    controller.onInputBlur('lane-search');
+    controller.close();
+  });
+});

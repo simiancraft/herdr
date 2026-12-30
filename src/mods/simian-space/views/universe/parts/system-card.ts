@@ -14,7 +14,7 @@ import { sampleBodiesWithCap } from '../../../model/select/sample.ts';
 import { hasWaitingInSubtree } from '../../../model/select/subtree.ts';
 import type { Body, System } from '../../../model/types.ts';
 import { card } from '../../../ui/card.ts';
-import { metricPill } from '../../../ui/metric-pill.ts';
+import { labelValue } from '../../../ui/label-value.ts';
 import { tailLine } from '../../../ui/text.ts';
 import {
   CONTROL,
@@ -204,7 +204,8 @@ function renderSystemMetricsColumn(
   return v_flex()
     .gap(SPACE.s7)
     .child(
-      metricPill(t, {
+      labelValue(t, {
+        variant: 'metric',
         glyph: '●',
         value: String(peerCount),
         label: peerCount === 1 ? 'planet' : 'planets',
@@ -212,7 +213,8 @@ function renderSystemMetricsColumn(
       }),
     )
     .child(
-      metricPill(t, {
+      labelValue(t, {
+        variant: 'metric',
         glyph: '◈',
         value: workingPill.value,
         label: workingPill.label,
@@ -221,7 +223,8 @@ function renderSystemMetricsColumn(
       }),
     )
     .child(
-      metricPill(t, {
+      labelValue(t, {
+        variant: 'metric',
         glyph: '☾',
         value: String(moonCount),
         label: moonCount === 1 ? 'moon' : 'moons',

@@ -1,5 +1,5 @@
 /**
- * Unit tests for `ui/button.ts` (`button`).
+ * Unit tests for `ui/button.ts` (`button`, covering standard and action variants).
  */
 
 import { describe, expect, test } from 'bun:test';
@@ -31,7 +31,7 @@ const { button } = await importMod<{
 }>('ui/button.ts');
 
 const TONES = ['default', 'accent', 'attention', 'danger', 'quiet'] as const;
-const SIZES = ['xs', 'sm', 'md', 'icon'] as const;
+const SIZES = ['xs', 'sm', 'md', 'toolbar', 'icon'] as const;
 
 function dispatchBubblingClick(ancestorsAndTarget: readonly RecordedNode[]): {
   stopped: boolean;
@@ -50,6 +50,27 @@ function dispatchBubblingClick(ancestorsAndTarget: readonly RecordedNode[]): {
     if (stopped) break;
   }
   return { stopped };
+}
+
+function captureHoverCalls(node: RecordedNode): { method: string; args: unknown[] }[] {
+  const hoverEntry = [...node.calls].reverse().find((c) => c.method === 'hover');
+  if (hoverEntry === undefined || typeof hoverEntry.args[0] !== 'function') return [];
+  const fn = hoverEntry.args[0] as (probe: unknown) => unknown;
+  const calls: { method: string; args: unknown[] }[] = [];
+  const probe: Record<string, unknown> = new Proxy(
+    {},
+    {
+      get(_target, prop) {
+        if (typeof prop === 'symbol') return undefined;
+        return (...args: unknown[]) => {
+          calls.push({ method: prop, args });
+          return probe;
+        };
+      },
+    },
+  );
+  fn(probe);
+  return calls;
 }
 
 describe('ui/button primitive', () => {
@@ -88,6 +109,7 @@ describe('ui/button primitive', () => {
       xs: { textSize: 10.5, py: 1 },
       sm: { textSize: 11.5, h: 26 },
       md: { textSize: 12, h: 30 },
+      toolbar: { textSize: 12, h: 28 },
       icon: { textSize: 12, w: 28, h: 28 },
     };
 
@@ -160,6 +182,70 @@ describe('ui/button primitive', () => {
     expect(lastCallArg(attentionSelected, 'text_color')).toBe(t.blocked);
   });
 
+  test('action variant renders fixed-slot height, hover, active, danger, and slot-specific disabled opacity', () => {
+    const t = uiTokens();
+    const icons = [undefined, 'mods/simian-space/focus.svg'] as const;
+    const flags = [false, true] as const;
+    const tooltips = [undefined, 'Inspect terminal'] as const;
+
+    for (const icon of icons) {
+      for (const active of flags) {
+        for (const danger of flags) {
+          for (const disabled of flags) {
+            for (const tooltip of tooltips) {
+              const node = measureRender(() =>
+                button(t, {
+                  variant: 'action',
+                  id: 'act-test',
+                  label: 'Assist',
+                  icon,
+                  active,
+                  danger,
+                  disabled,
+                  tooltip,
+                  onClick: () => {},
+                }),
+              ).result;
+              expect(node.idName).toBe('act-test');
+              expect(lastCallArg(node, 'h')).toBe(icon !== undefined ? 32 : 30);
+              expect(node.tooltipText).toBe(tooltip ?? null);
+              expect(node.onClick !== null).toBe(!disabled);
+              expect(node.childNodes.some((c) => c.kind === 'svg')).toBe(icon !== undefined);
+              if (!disabled) {
+                expect(captureHoverCalls(node).length).toBeGreaterThan(0);
+              }
+            }
+          }
+        }
+      }
+    }
+
+    const textDisabled = measureRender(() =>
+      button(t, {
+        variant: 'action',
+        id: 'act-text-dis',
+        label: 'Save',
+        disabled: true,
+        onClick: () => {},
+      }),
+    ).result;
+    expect(textDisabled.onClick).toBeNull();
+    expect(lastCallArg(textDisabled, 'opacity')).toBe(OPACITY.disabledText);
+
+    const iconDisabled = measureRender(() =>
+      button(t, {
+        variant: 'action',
+        id: 'act-icon-dis',
+        label: 'Focus',
+        icon: 'mods/simian-space/focus.svg',
+        disabled: true,
+        onClick: () => {},
+      }),
+    ).result;
+    expect(iconDisabled.onClick).toBeNull();
+    expect(lastCallArg(iconDisabled, 'opacity')).toBe(OPACITY.disabledIcon);
+  });
+
   test('disabled omits click handler and pointer cursor and applies disabled styling', () => {
     const t = uiTokens();
     let clicked = 0;
@@ -187,47 +273,52 @@ describe('ui/button primitive', () => {
 
   test('attaches keyboard-focus-mark when focused and adds zero elements when unfocused', () => {
     const t = uiTokens();
-    const unfocused = measureRender(() =>
-      button(t, { id: 'btn-focus', label: 'Open', focused: false, onClick: () => {} }),
-    );
-    const focused = measureRender(() =>
-      button(t, { id: 'btn-focus', label: 'Open', focused: true, onClick: () => {} }),
-    );
+    for (const variant of ['standard', 'action'] as const) {
+      const unfocused = measureRender(() =>
+        button(t, { variant, id: 'btn-focus', label: 'Open', focused: false, onClick: () => {} }),
+      );
+      const focused = measureRender(() =>
+        button(t, { variant, id: 'btn-focus', label: 'Open', focused: true, onClick: () => {} }),
+      );
 
-    expect(findById(unfocused.result, 'keyboard-focus-mark')).toBeNull();
-    expect(unfocused.result.calls.some((c) => c.method === 'aria_active_descendant')).toBe(false);
+      expect(findById(unfocused.result, 'keyboard-focus-mark')).toBeNull();
+      expect(unfocused.result.calls.some((c) => c.method === 'aria_active_descendant')).toBe(false);
 
-    expect(findById(focused.result, 'keyboard-focus-mark')).not.toBeNull();
-    expect(lastCallArg(focused.result, 'role')).toBe('button');
-    expect(focused.result.calls.some((c) => c.method === 'aria_active_descendant')).toBe(true);
-    expect(focused.elements).toBeGreaterThan(unfocused.elements);
+      expect(findById(focused.result, 'keyboard-focus-mark')).not.toBeNull();
+      expect(lastCallArg(focused.result, 'role')).toBe('button');
+      expect(focused.result.calls.some((c) => c.method === 'aria_active_descendant')).toBe(true);
+      expect(focused.elements).toBeGreaterThan(unfocused.elements);
+    }
   });
 
   test('stops click propagation so nested button does not trigger parent onClick', () => {
     const t = uiTokens();
-    let parentClicks = 0;
-    let buttonClicks = 0;
+    for (const variant of ['standard', 'action'] as const) {
+      let parentClicks = 0;
+      let buttonClicks = 0;
 
-    const { result } = measureRender(() => {
-      const childBtn = button(t, {
-        id: 'inner-btn',
-        label: 'Inner',
-        onClick: () => {
-          buttonClicks += 1;
-        },
+      const { result } = measureRender(() => {
+        const childBtn = button(t, {
+          variant,
+          id: `inner-btn-${variant}`,
+          label: 'Inner',
+          onClick: () => {
+            buttonClicks += 1;
+          },
+        });
+        const parentCard = div()
+          .id('outer-card')
+          .on_click(() => {
+            parentClicks += 1;
+          })
+          .child(childBtn) as unknown as RecordedNode;
+        return { parentCard, childBtn };
       });
-      const parentCard = div()
-        .id('outer-card')
-        .on_click(() => {
-          parentClicks += 1;
-        })
-        .child(childBtn) as unknown as RecordedNode;
-      return { parentCard, childBtn };
-    });
 
-    const outcome = dispatchBubblingClick([result.parentCard, result.childBtn]);
-    expect(outcome.stopped).toBe(true);
-    expect(buttonClicks).toBe(1);
-    expect(parentClicks).toBe(0);
+      const outcome = dispatchBubblingClick([result.parentCard, result.childBtn]);
+      expect(outcome.stopped).toBe(true);
+      expect(buttonClicks).toBe(1);
+      expect(parentClicks).toBe(0);
+    }
   });
 });

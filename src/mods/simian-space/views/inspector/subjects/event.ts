@@ -5,7 +5,7 @@ import { formatEventDisplay } from '../../../model/format/event.ts';
 import { formatEventInspectorTime } from '../../../model/format/time.ts';
 import { eventBadgePresentation } from '../../../model/mode.ts';
 import type { TimelineEvent } from '../../../model/types.ts';
-import { actionButton } from '../../../ui/action-button.ts';
+import { button } from '../../../ui/button.ts';
 import { labelValue } from '../../../ui/label-value.ts';
 import { separator } from '../../../ui/separator.ts';
 import { SPACE, TEXT_SIZE } from '../../../ui/tokens.ts';
@@ -48,7 +48,8 @@ export function renderEventInspector(props: InspectorProps, ev: TimelineEvent): 
 
   const footer =
     ev.bodyId !== null
-      ? actionButton(t, {
+      ? button(t, {
+          variant: 'action',
           id: 'ev-goto-agent',
           label: 'Inspect agent',
           onClick: (cx) => {

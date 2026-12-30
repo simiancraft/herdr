@@ -15,7 +15,7 @@ import {
 import { sampleWithPriority } from '../../../model/select/sample.ts';
 import type { Machine, System } from '../../../model/types.ts';
 import { disclosureToggle } from '../../../ui/disclosure.ts';
-import { metricPill } from '../../../ui/metric-pill.ts';
+import { labelValue } from '../../../ui/label-value.ts';
 import { CONTROL, OPACITY, RULE, SPACE, TEXT_SIZE, type UiTokens } from '../../../ui/tokens.ts';
 import type { UniverseCanvasProps, UniverseViewHandlers } from '../types.ts';
 import { drillButton, requestMark } from './action-controls.ts';
@@ -161,7 +161,8 @@ function renderMachineMetricsRow(
     .items_center()
     .gap(SPACE.s10)
     .child(
-      metricPill(t, {
+      labelValue(t, {
+        variant: 'metric',
         glyph: '◎',
         value: String(systemCount),
         label: systemCount === 1 ? 'system' : 'systems',
@@ -169,7 +170,8 @@ function renderMachineMetricsRow(
       }),
     )
     .child(
-      metricPill(t, {
+      labelValue(t, {
+        variant: 'metric',
         glyph: '●',
         value: String(machine.totalAgents),
         label: machine.totalAgents === 1 ? 'agent' : 'agents',
@@ -178,7 +180,8 @@ function renderMachineMetricsRow(
     )
     .when(!unavailable, (el) =>
       el.child(
-        metricPill(t, {
+        labelValue(t, {
+          variant: 'metric',
           glyph: '◈',
           value: String(machine.liveWorkingCount),
           label: 'working',

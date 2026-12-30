@@ -14,12 +14,11 @@ import { activeFactory, resolveColdStartSystem } from '../../model/select/select
 import type { SnapshotIndex } from '../../model/select/snapshot-index.ts';
 import type { Body, Factory, TopTab, UniverseScale } from '../../model/types.ts';
 import { applyKeyboardFocusMark } from '../../ui/focus.ts';
-import { metricPill } from '../../ui/metric-pill.ts';
+import { labelValue } from '../../ui/label-value.ts';
 import { scrollArea } from '../../ui/scroll-area.ts';
 import { sectionEyebrow } from '../../ui/section.ts';
 import { separator } from '../../ui/separator.ts';
-import { tabTrigger } from '../../ui/tab-trigger.ts';
-import { tabsBar } from '../../ui/tabs.ts';
+import { type TabItem, tabs } from '../../ui/tabs.ts';
 import { tailLine } from '../../ui/text.ts';
 import { CONTROL, RULE, SPACE, TEXT_SIZE, toneColor, type UiTokens } from '../../ui/tokens.ts';
 import { RAIL_NARROW_W, RAIL_W } from './layout.ts';
@@ -120,13 +119,13 @@ export function renderLeftRail(props: ShellProps): NativeElement {
   });
 }
 
-function renderNavButton(
+function toNavTabItem(
   props: ShellProps,
   item: (typeof NAV_ITEMS)[number],
   focusedId: string | null,
-): NativeElement {
-  const { t, tab, narrowWindow, handlers } = props;
-  return tabTrigger(t, {
+): TabItem {
+  const { tab, narrowWindow, handlers } = props;
+  return {
     id: `nav-${item.id}`,
     label: item.label,
     icon: item.icon,
@@ -137,7 +136,7 @@ function renderNavButton(
     focused: focusedId === `nav-${item.id}`,
     tooltip: item.tip,
     onSelect: (cx) => handlers.onSelectTab(item.id, cx),
-  });
+  };
 }
 
 function renderFleetSummaryCard(
@@ -163,7 +162,7 @@ function renderFleetSummaryCard(
           : 'online machines';
 
   const navGrid = railNavLayout(railWidth);
-  const navBtn = (item: (typeof NAV_ITEMS)[number]) => renderNavButton(props, item, focusedId);
+  const navItems = NAV_ITEMS.map((item) => toNavTabItem(props, item, focusedId));
 
   return v_flex()
     .w_full()
@@ -173,8 +172,8 @@ function renderFleetSummaryCard(
     .p(cardPad)
     .gap(narrowWindow ? SPACE.s8 : SPACE.s10)
     .child(
-      tabsBar({
-        tabZones: NAV_ITEMS.map(navBtn),
+      tabs(t, {
+        items: navItems,
         gap: SPACE.s4,
         columns: navGrid.columns === 2 ? 2 : 'auto',
         alignCenter: false,
@@ -186,7 +185,8 @@ function renderFleetSummaryCard(
       v_flex()
         .gap(narrowWindow ? SPACE.s4 : SPACE.s6)
         .child(
-          metricPill(t, {
+          labelValue(t, {
+            variant: 'metric',
             glyph: '◎',
             value: String(connectedMachines.length),
             label: machineCountLabel,
@@ -194,7 +194,8 @@ function renderFleetSummaryCard(
           }),
         )
         .child(
-          metricPill(t, {
+          labelValue(t, {
+            variant: 'metric',
             glyph: '◈',
             value: String(workingTotal),
             label: workingTotal === 1 ? 'working agent' : 'working agents',
@@ -204,7 +205,8 @@ function renderFleetSummaryCard(
           }),
         )
         .child(
-          metricPill(t, {
+          labelValue(t, {
+            variant: 'metric',
             glyph: '!',
             value: String(attentionTotal),
             label: attentionTotal === 1 ? 'needs you' : 'need you',

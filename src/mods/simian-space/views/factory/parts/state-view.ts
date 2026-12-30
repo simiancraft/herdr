@@ -8,8 +8,8 @@ import type { NativeElement } from 'gpui-kit';
 import { div } from 'gpui-kit';
 import { formatAgeAgo } from '../../../model/format/time.ts';
 import type { Factory } from '../../../model/types.ts';
-import { actionButton } from '../../../ui/action-button.ts';
 import { alert } from '../../../ui/alert.ts';
+import { button } from '../../../ui/button.ts';
 import type { UiTokens } from '../../../ui/tokens.ts';
 import { RULE, SPACE, TEXT_SIZE } from '../../../ui/tokens.ts';
 import type { FactoryConfigControls, FactoryViewHandlers } from '../layout.ts';
@@ -54,7 +54,8 @@ export function renderInitialLoadingState(
             .w_full()
             .gap(SPACE.s8)
             .child(
-              actionButton(t, {
+              button(t, {
+                variant: 'action',
                 id: 'factory-loading-config',
                 label: 'Board settings',
                 onClick: (cx) => handlers.onOpenBoardConfig(cx),
@@ -87,7 +88,8 @@ export function renderFailedState(
             .w_full()
             .gap(SPACE.s8)
             .child(
-              actionButton(t, {
+              button(t, {
+                variant: 'action',
                 id: 'factory-failed-retry',
                 label: 'Retry',
                 active: true,
@@ -96,7 +98,8 @@ export function renderFailedState(
               }),
             )
             .child(
-              actionButton(t, {
+              button(t, {
+                variant: 'action',
                 id: 'factory-failed-config',
                 label: 'Board settings',
                 onClick: (cx) => handlers.onOpenBoardConfig(cx),
@@ -138,7 +141,8 @@ export function renderEmptyReadyState(
             .w_full()
             .gap(SPACE.s8)
             .child(
-              actionButton(t, {
+              button(t, {
+                variant: 'action',
                 id: 'factory-empty-refresh',
                 label: 'Refresh',
                 active: true,
@@ -147,7 +151,8 @@ export function renderEmptyReadyState(
               }),
             )
             .child(
-              actionButton(t, {
+              button(t, {
+                variant: 'action',
                 id: 'factory-empty-config',
                 label: 'Board settings',
                 onClick: (cx) => handlers.onOpenBoardConfig(cx),

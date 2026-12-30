@@ -11,7 +11,7 @@ import {
 import { sampleBodiesWithCap } from '../../../model/select/sample.ts';
 import { hasWaitingInSubtree } from '../../../model/select/subtree.ts';
 import type { Body, System } from '../../../model/types.ts';
-import { actionButton } from '../../../ui/action-button.ts';
+import { button } from '../../../ui/button.ts';
 import { disclosureToggle } from '../../../ui/disclosure.ts';
 import { emptyState } from '../../../ui/empty.ts';
 import { labelValue } from '../../../ui/label-value.ts';
@@ -32,7 +32,8 @@ export function renderSystemInspector(props: InspectorProps, sys: System): Nativ
     renderSystemPlanetsSection(props, peers),
   ];
 
-  const footer = actionButton(t, {
+  const footer = button(t, {
+    variant: 'action',
     id: 'insp-zoom-sys',
     label: 'Open system',
     onClick: (cx) => handlers.onZoomSystem(sys.id, cx),

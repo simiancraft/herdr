@@ -12,7 +12,7 @@ import { formatAgeLabel } from '../../../model/format/time.ts';
 import { MAX_ATTENTION_ITEMS } from '../../../model/nav/state.ts';
 import { isHostUnavailable } from '../../../model/select/availability.ts';
 import type { AttentionItem } from '../../../model/types.ts';
-import { actionButton } from '../../../ui/action-button.ts';
+import { button } from '../../../ui/button.ts';
 import { card } from '../../../ui/card.ts';
 import { disclosureToggle } from '../../../ui/disclosure.ts';
 import { tailLine } from '../../../ui/text.ts';
@@ -157,14 +157,16 @@ function renderAttentionCardActions(props: InspectorProps, item: AttentionItem):
     .gap(SPACE.s6)
     .pt(SPACE.s2)
     .child(
-      actionButton(t, {
+      button(t, {
+        variant: 'action',
         id: `needs-inspect-${item.id}`,
         label: 'Inspect',
         onClick: (cx) => handlers.onZoomPlanet(item.bodyId, cx),
       }),
     )
     .child(
-      actionButton(t, {
+      button(t, {
+        variant: 'action',
         id: `needs-assist-${item.id}`,
         icon: ICONS.assist,
         label: 'Assist',

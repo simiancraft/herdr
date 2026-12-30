@@ -37,9 +37,6 @@ type OptionsOnlyFn = (options: Record<string, unknown>) => RecordedNode;
 const { accordion } = (await import(
   '../../../../src/mods/simian-space/ui/accordion.ts'
 )) as unknown as { accordion: TokenFn };
-const { actionButton } = (await import(
-  '../../../../src/mods/simian-space/ui/action-button.ts'
-)) as unknown as { actionButton: TokenFn };
 const { alert } = (await import('../../../../src/mods/simian-space/ui/alert.ts')) as unknown as {
   alert: TokenFn;
 };
@@ -83,9 +80,6 @@ const { labelValue } = (await import(
 const { listItem } = (await import(
   '../../../../src/mods/simian-space/ui/list-item.ts'
 )) as unknown as { listItem: TokenFn };
-const { metricPill } = (await import(
-  '../../../../src/mods/simian-space/ui/metric-pill.ts'
-)) as unknown as { metricPill: TokenFn };
 const { panel } = (await import('../../../../src/mods/simian-space/ui/panel.ts')) as unknown as {
   panel: TokenFn;
 };
@@ -115,11 +109,8 @@ const { separator } = (await import(
 const { numericStepper } = (await import(
   '../../../../src/mods/simian-space/ui/stepper.ts'
 )) as unknown as { numericStepper: TokenFn };
-const { tabTrigger } = (await import(
-  '../../../../src/mods/simian-space/ui/tab-trigger.ts'
-)) as unknown as { tabTrigger: TokenFn };
-const { tabsBar } = (await import('../../../../src/mods/simian-space/ui/tabs.ts')) as unknown as {
-  tabsBar: OptionsOnlyFn;
+const { tabs } = (await import('../../../../src/mods/simian-space/ui/tabs.ts')) as unknown as {
+  tabs: TokenFn;
 };
 const { tailLine } = (await import('../../../../src/mods/simian-space/ui/text.ts')) as unknown as {
   tailLine: (
@@ -439,63 +430,6 @@ export const PRIMITIVE_GALLERY: readonly PrimitiveGalleryEntry[] = [
     ],
   },
   {
-    file: 'ui/action-button.ts',
-    tier: 'ui',
-    name: 'actionButton',
-    variants: [
-      {
-        label: 'default',
-        render: (tokens) =>
-          actionButton(tokens, { id: 'gal-act-default', label: 'Inspect', onClick: noop }),
-      },
-      {
-        label: 'with icon',
-        render: (tokens) =>
-          actionButton(tokens, {
-            id: 'gal-act-icon',
-            label: 'Peek',
-            icon: ICONS.peek,
-            tooltip: 'Open terminal preview',
-            onClick: noop,
-          }),
-      },
-      {
-        label: 'active',
-        render: (tokens) =>
-          actionButton(tokens, {
-            id: 'gal-act-active',
-            label: 'Pinned',
-            icon: ICONS.pin,
-            active: true,
-            onClick: noop,
-          }),
-      },
-      {
-        label: 'danger',
-        render: (tokens) =>
-          actionButton(tokens, {
-            id: 'gal-act-danger',
-            label: 'Assist',
-            icon: ICONS.assist,
-            danger: true,
-            tooltip: 'Respond to blocked agent',
-            onClick: noop,
-          }),
-      },
-      {
-        label: 'disabled',
-        render: (tokens) =>
-          actionButton(tokens, {
-            id: 'gal-act-disabled',
-            label: 'Focus',
-            icon: ICONS.focus,
-            disabled: true,
-            onClick: noop,
-          }),
-      },
-    ],
-  },
-  {
     file: 'ui/alert.ts',
     tier: 'ui',
     name: 'alert',
@@ -692,6 +626,31 @@ export const PRIMITIVE_GALLERY: readonly PrimitiveGalleryEntry[] = [
             tone: 'quiet',
             size: 'xs',
             disabled: true,
+            onClick: noop,
+          }),
+      },
+      {
+        label: 'action variant with icon and danger',
+        render: (tokens) =>
+          button(tokens, {
+            variant: 'action',
+            id: 'gal-act-danger',
+            label: 'Assist',
+            icon: ICONS.assist,
+            danger: true,
+            tooltip: 'Respond to blocked agent',
+            onClick: noop,
+          }),
+      },
+      {
+        label: 'action variant active',
+        render: (tokens) =>
+          button(tokens, {
+            variant: 'action',
+            id: 'gal-act-active',
+            label: 'Pinned',
+            icon: ICONS.pin,
+            active: true,
             onClick: noop,
           }),
       },
@@ -951,6 +910,19 @@ export const PRIMITIVE_GALLERY: readonly PrimitiveGalleryEntry[] = [
             valueZone: div().child('Connected'),
           }),
       },
+      {
+        label: 'metric variant with secondary qualifier',
+        render: (tokens) =>
+          labelValue(tokens, {
+            variant: 'metric',
+            id: 'gal-metric-secondary',
+            glyph: '●',
+            value: '18',
+            label: 'completed',
+            accent: tokens.done,
+            secondary: 'last 15m',
+          }),
+      },
     ],
   },
   {
@@ -1002,41 +974,6 @@ export const PRIMITIVE_GALLERY: readonly PrimitiveGalleryEntry[] = [
             metaZone: div().child('0 cards'),
             subtitleZone: div().child('Awaiting handoff'),
             tooltip: 'Station paused',
-          }),
-      },
-    ],
-  },
-  {
-    file: 'ui/metric-pill.ts',
-    tier: 'ui',
-    name: 'metricPill',
-    variants: [
-      {
-        label: 'default neutral',
-        render: (tokens) => metricPill(tokens, { glyph: '◈', value: '12', label: 'working' }),
-      },
-      {
-        label: 'blocked tone with tooltip',
-        render: (tokens) =>
-          metricPill(tokens, {
-            id: 'gal-metric-blocked',
-            glyph: '!',
-            value: '3',
-            label: 'waiting',
-            tone: 'blocked',
-            tooltip: '3 agents waiting on input',
-          }),
-      },
-      {
-        label: 'accented with secondary qualifier',
-        render: (tokens) =>
-          metricPill(tokens, {
-            id: 'gal-metric-secondary',
-            glyph: '●',
-            value: '18',
-            label: 'completed',
-            accent: tokens.done,
-            secondary: 'last 15m',
           }),
       },
     ],
@@ -1264,86 +1201,60 @@ export const PRIMITIVE_GALLERY: readonly PrimitiveGalleryEntry[] = [
     ],
   },
   {
-    file: 'ui/tab-trigger.ts',
-    tier: 'ui',
-    name: 'tabTrigger',
-    variants: [
-      {
-        label: 'horizontal selected',
-        render: (tokens) =>
-          tabTrigger(tokens, {
-            id: 'gal-tab-h-sel',
-            label: 'Delivery',
-            selected: true,
-            size: 'sm',
-            onSelect: noop,
-          }),
-      },
-      {
-        label: 'stacked rail with icon and badge',
-        render: (tokens) =>
-          tabTrigger(tokens, {
-            id: 'gal-tab-stacked',
-            label: 'Universe',
-            icon: ICONS.universe,
-            badgeZone: div().child('2'),
-            selected: false,
-            orientation: 'stacked',
-            focused: true,
-            onSelect: noop,
-          }),
-      },
-      {
-        label: 'disabled neutral',
-        render: (tokens) =>
-          tabTrigger(tokens, {
-            id: 'gal-tab-disabled',
-            label: 'Events',
-            tone: 'neutral',
-            selected: false,
-            disabled: true,
-            onSelect: noop,
-          }),
-      },
-    ],
-  },
-  {
     file: 'ui/tabs.ts',
     tier: 'ui',
-    name: 'tabsBar',
+    name: 'tabs',
     variants: [
       {
         label: 'single row tab bar',
         render: (tokens) =>
-          tabsBar({
+          tabs(tokens, {
             id: 'gal-tabs-row',
-            tabZones: [
-              tabTrigger(tokens, { id: 't1', label: 'Carving', selected: true, onSelect: noop }),
-              tabTrigger(tokens, { id: 't2', label: 'Delivery', selected: false, onSelect: noop }),
+            items: [
+              { id: 't1', label: 'Carving', selected: true, size: 'sm', onSelect: noop },
+              { id: 't2', label: 'Delivery', selected: false, size: 'sm', onSelect: noop },
+              {
+                id: 't3',
+                label: 'Events',
+                tone: 'neutral',
+                selected: false,
+                disabled: true,
+                onSelect: noop,
+              },
             ],
           }),
       },
       {
-        label: 'two-column grid tab bar',
+        label: 'two-column stacked grid with odd trailing item',
         render: (tokens) =>
-          tabsBar({
+          tabs(tokens, {
             id: 'gal-tabs-grid',
             columns: 2,
-            tabZones: [
-              tabTrigger(tokens, {
+            items: [
+              {
                 id: 'g1',
                 label: 'Universe',
+                icon: ICONS.universe,
                 orientation: 'stacked',
                 selected: true,
+                focused: true,
                 onSelect: noop,
-              }),
-              tabTrigger(tokens, {
+              },
+              {
                 id: 'g2',
                 label: 'Factory',
                 orientation: 'stacked',
                 selected: false,
                 onSelect: noop,
-              }),
+              },
+              {
+                id: 'g3',
+                label: 'Debug',
+                orientation: 'stacked',
+                badgeZone: div().child('1'),
+                selected: false,
+                onSelect: noop,
+              },
             ],
           }),
       },

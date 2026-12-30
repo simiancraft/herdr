@@ -1,6 +1,6 @@
 /**
- * Pressable button primitive with independent closed lookup tables for tone,
- * size, layout, selection, disabled state, and keyboard focus.
+ * Pressable button primitive supporting both standard toolbar/inline buttons and
+ * fixed-slot square action buttons via independent closed lookup tables.
  */
 
 import { h_flex } from 'gpui-base';
@@ -11,6 +11,7 @@ import type { UiTokens } from './tokens.ts';
 import { CONTROL, ICON_SIZE, OPACITY, RULE, SPACE, TEXT_SIZE } from './tokens.ts';
 import { withTooltip } from './tooltip.ts';
 
+export type ButtonVariant = 'standard' | 'action';
 export type ButtonTone = 'default' | 'accent' | 'attention' | 'danger' | 'quiet' | 'ghost';
 export type ButtonSize = 'xs' | 'sm' | 'md' | 'toolbar' | 'icon';
 export type ButtonLayout = 'auto' | 'fill';
@@ -18,6 +19,7 @@ export type ButtonAlign = 'center' | 'start';
 
 export interface ButtonOptions {
   id: string;
+  variant?: ButtonVariant;
   label?: string;
   icon?: string;
   trailingZone?: NativeElement | null;
@@ -27,6 +29,8 @@ export interface ButtonOptions {
   align?: ButtonAlign;
   width?: number;
   selected?: boolean;
+  active?: boolean;
+  danger?: boolean;
   disabled?: boolean;
   focused?: boolean;
   tooltip?: string;
@@ -54,6 +58,22 @@ interface ButtonSizeMetrics {
   gap: number;
   textSize: number;
   iconSize: number;
+}
+
+type ActionSlotKind = 'text' | 'icon';
+type ActionVisualState = 'disabled' | 'active' | 'danger' | 'default';
+
+interface ActionSlotMetrics {
+  height: number;
+  px: number;
+  disabledOpacity: number;
+}
+
+interface ActionVisualSpec {
+  bg: (t: UiTokens, slot: ActionSlotKind) => Color;
+  border: (t: UiTokens, slot: ActionSlotKind) => Color;
+  text: (t: UiTokens) => Color;
+  applyHover: (s: NativeElement, t: UiTokens, slot: ActionSlotKind) => NativeElement;
 }
 
 const BUTTON_TONE_TABLE: Readonly<Record<ButtonTone, ButtonToneStyle>> = {
@@ -184,15 +204,121 @@ const BUTTON_LAYOUT_TABLE: Readonly<Record<ButtonLayout, (el: NativeElement) => 
   fill: (el) => el.flex_1(),
 };
 
+const ACTION_SLOT_TABLE: Readonly<Record<ActionSlotKind, ActionSlotMetrics>> = {
+  text: {
+    height: CONTROL.actionButtonH,
+    px: SPACE.s8,
+    disabledOpacity: OPACITY.disabledText,
+  },
+  icon: {
+    height: CONTROL.actionButtonIconH,
+    px: SPACE.s6,
+    disabledOpacity: OPACITY.disabledIcon,
+  },
+};
+
+const ACTION_VISUAL_TABLE: Readonly<Record<ActionVisualState, ActionVisualSpec>> = {
+  disabled: {
+    bg: (t) => t.panelBg,
+    border: (t) => t.hairline,
+    text: (t) => t.textDim,
+    applyHover: (s) => s,
+  },
+  active: {
+    bg: (t) => t.cyanFill,
+    border: (t) => t.cyan,
+    text: (t) => t.cyan,
+    applyHover: (s, t) => s.bg(t.cyanFill),
+  },
+  danger: {
+    bg: (t, slot) => (slot === 'icon' ? t.blockedFill : t.cardBg),
+    border: (t) => t.blocked,
+    text: (t) => t.blocked,
+    applyHover: (s, t, slot) =>
+      s.bg(slot === 'icon' ? t.blockedFill : t.hoverBg).border_color(t.blocked),
+  },
+  default: {
+    bg: (t) => t.cardBg,
+    border: (t, slot) => (slot === 'icon' ? t.hairline : t.borderStrong),
+    text: (t) => t.text,
+    applyHover: (s, t, slot) =>
+      s.bg(t.hoverBg).border_color(slot === 'icon' ? t.borderStrong : t.cyan),
+  },
+};
+
 /**
- * Domain-free button primitive supporting independent tone, size, layout,
- * selection, disabled state, tooltip, and keyboard focus mark axes.
+ * Domain-free button primitive supporting standard buttons and fixed-slot action buttons
+ * via independent tone, size, layout, state, tooltip, and keyboard focus mark axes.
  */
 export function button(t: UiTokens, options: ButtonOptions): NativeElement {
+  if (options.variant === 'action') {
+    return renderActionButton(t, options);
+  }
+  return renderStandardButton(t, options);
+}
+
+function resolveActionVisualState(options: ButtonOptions): ActionVisualState {
+  if (options.disabled === true) return 'disabled';
+  if (options.active === true || options.selected === true) return 'active';
+  if (options.danger === true) return 'danger';
+  return 'default';
+}
+
+function renderActionButton(t: UiTokens, options: ButtonOptions): NativeElement {
+  const slot: ActionSlotKind = options.icon !== undefined ? 'icon' : 'text';
+  const slotMetrics = ACTION_SLOT_TABLE[slot];
+  const state = resolveActionVisualState(options);
+  const visual = ACTION_VISUAL_TABLE[state];
+  const disabled = state === 'disabled';
+
+  const bgColor = visual.bg(t, slot);
+  const borderColor = visual.border(t, slot);
+  const textColor = visual.text(t);
+
+  const el = h_flex()
+    .id(options.id)
+    .flex_1()
+    .h(slotMetrics.height)
+    .px(slotMetrics.px)
+    .gap(SPACE.s5)
+    .items_center()
+    .justify_center()
+    .bg(bgColor)
+    .border(RULE.hairline)
+    .border_color(borderColor)
+    .text_size(TEXT_SIZE.body)
+    .font_medium()
+    .text_color(textColor);
+
+  withTooltip(el, options.tooltip);
+
+  if (!disabled && options.onClick !== undefined) {
+    const onClick = options.onClick;
+    el.cursor_pointer()
+      .hover((s) => visual.applyHover(s, t, slot))
+      .on_click((_e, cx) => {
+        cx.stop_propagation();
+        onClick(cx);
+      });
+  } else if (disabled) {
+    el.opacity(slotMetrics.disabledOpacity);
+  }
+
+  if (options.icon !== undefined) {
+    el.child(svg(options.icon).size(ICON_SIZE.md).flex_none().text_color(textColor));
+  }
+  if (options.label !== undefined && options.label.length > 0) {
+    el.child(options.label);
+  }
+
+  return applyKeyboardFocusMark(el, t, options.focused === true, 'button');
+}
+
+function renderStandardButton(t: UiTokens, options: ButtonOptions): NativeElement {
   const tone = options.tone ?? 'default';
   const size = options.size ?? 'md';
   const layout = options.layout ?? 'auto';
-  const selected = options.selected === true;
+  const selected = options.selected === true || options.active === true;
   const disabled = options.disabled === true;
   const toneSpec = BUTTON_TONE_TABLE[tone];
   const sizeSpec = BUTTON_SIZE_TABLE[size];
@@ -221,29 +347,15 @@ export function button(t: UiTokens, options: ButtonOptions): NativeElement {
   } else if (sizeSpec.width !== null) {
     el.w(sizeSpec.width);
   }
-  if (sizeSpec.height !== null) {
-    el.h(sizeSpec.height);
-  }
-  if (sizeSpec.px > SPACE.s0) {
-    el.px(sizeSpec.px);
-  }
-  if (sizeSpec.py !== null) {
-    el.py(sizeSpec.py);
-  }
-  if (sizeSpec.gap > SPACE.s0) {
-    el.gap(sizeSpec.gap);
-  }
+  if (sizeSpec.height !== null) el.h(sizeSpec.height);
+  if (sizeSpec.px > SPACE.s0) el.px(sizeSpec.px);
+  if (sizeSpec.py !== null) el.py(sizeSpec.py);
+  if (sizeSpec.gap > SPACE.s0) el.gap(sizeSpec.gap);
   el.items_center();
-  if (options.align !== 'start') {
-    el.justify_center();
-  }
-  if (bgColor !== null) {
-    el.bg(bgColor);
-  }
+  if (options.align !== 'start') el.justify_center();
+  if (bgColor !== null) el.bg(bgColor);
   el.border(RULE.hairline).border_color(borderColor).text_size(sizeSpec.textSize);
-  if (toneSpec.medium) {
-    el.font_medium();
-  }
+  if (toneSpec.medium) el.font_medium();
   el.text_color(textColor);
 
   withTooltip(el, options.tooltip);
@@ -256,9 +368,7 @@ export function button(t: UiTokens, options: ButtonOptions): NativeElement {
     el.cursor_pointer()
       .hover((s) => {
         s.bg(hoverBg).border_color(hoverBorder);
-        if (hoverText !== null) {
-          s.text_color(hoverText);
-        }
+        if (hoverText !== null) s.text_color(hoverText);
         return s;
       })
       .on_click((_e, cx) => {

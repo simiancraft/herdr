@@ -19,7 +19,7 @@ import {
 import { sampleWithPriority } from '../../../model/select/sample.ts';
 import { hasWaitingInSubtree } from '../../../model/select/subtree.ts';
 import type { Body, Machine, System } from '../../../model/types.ts';
-import { actionButton } from '../../../ui/action-button.ts';
+import { button } from '../../../ui/button.ts';
 import { disclosureToggle } from '../../../ui/disclosure.ts';
 import { emptyState } from '../../../ui/empty.ts';
 import { labelValue } from '../../../ui/label-value.ts';
@@ -51,7 +51,8 @@ export function renderMachineInspector(props: InspectorProps, machine: Machine):
     body.push(separator(t), renderMachineRemoteHelpersSection(props, remoteHelpers));
   }
 
-  const footer = actionButton(t, {
+  const footer = button(t, {
+    variant: 'action',
     id: 'insp-zoom-machine',
     label: 'View machine',
     onClick: (cx) => handlers.onZoomMachine(machine.id, cx),

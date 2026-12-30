@@ -18,7 +18,7 @@ import { formatReportedRequest } from '../../../model/format/request.ts';
 import { formatAgeAgo, formatAgeLabel, formatClock } from '../../../model/format/time.ts';
 import { isHostUnavailable } from '../../../model/select/availability.ts';
 import type { Body } from '../../../model/types.ts';
-import { actionButton } from '../../../ui/action-button.ts';
+import { button } from '../../../ui/button.ts';
 import { card } from '../../../ui/card.ts';
 import { labelValue } from '../../../ui/label-value.ts';
 import { sectionEyebrow } from '../../../ui/section.ts';
@@ -325,7 +325,8 @@ function renderBodyActionFooter(props: InspectorProps, planet: Body): NativeElem
     .w_full()
     .gap(SPACE.s6)
     .child(
-      actionButton(t, {
+      button(t, {
+        variant: 'action',
         id: 'act-peek',
         icon: ICONS.peek,
         label: 'Peek',
@@ -335,7 +336,8 @@ function renderBodyActionFooter(props: InspectorProps, planet: Body): NativeElem
       }),
     )
     .child(
-      actionButton(t, {
+      button(t, {
+        variant: 'action',
         id: 'act-assist',
         icon: ICONS.assist,
         label: 'Assist',
@@ -346,7 +348,8 @@ function renderBodyActionFooter(props: InspectorProps, planet: Body): NativeElem
       }),
     )
     .child(
-      actionButton(t, {
+      button(t, {
+        variant: 'action',
         id: 'act-focus',
         icon: ICONS.focus,
         label: 'Focus',
@@ -356,7 +359,8 @@ function renderBodyActionFooter(props: InspectorProps, planet: Body): NativeElem
       }),
     )
     .child(
-      actionButton(t, {
+      button(t, {
+        variant: 'action',
         id: 'act-pin',
         icon: ICONS.pin,
         label: actions.pin.label,

@@ -25,7 +25,7 @@ import {
 } from '../../../model/presentation.ts';
 import type { FactoryIndex } from '../../../model/select/snapshot-index.ts';
 import type { Card, Factory, Station } from '../../../model/types.ts';
-import { actionButton } from '../../../ui/action-button.ts';
+import { button } from '../../../ui/button.ts';
 import { card as cardPrimitive } from '../../../ui/card.ts';
 import { emptyState } from '../../../ui/empty.ts';
 import { labelValue } from '../../../ui/label-value.ts';
@@ -371,7 +371,8 @@ function renderCardActions(
     .w_full()
     .gap(SPACE.s6)
     .child(
-      actionButton(t, {
+      button(t, {
+        variant: 'action',
         id: 'iss-show-family',
         label: 'Show family',
         active: familyTargetKey !== null && props.familyKey === familyTargetKey,
@@ -386,7 +387,8 @@ function renderCardActions(
       }),
     )
     .child(
-      actionButton(t, {
+      button(t, {
+        variant: 'action',
         id: 'iss-locate-agent',
         label: 'Locate agent',
         disabled: card.bodyId === null,
@@ -397,7 +399,8 @@ function renderCardActions(
       }),
     )
     .child(
-      actionButton(t, {
+      button(t, {
+        variant: 'action',
         id: 'iss-open-gh',
         label: 'GitHub',
         disabled: !ghAction.available,
