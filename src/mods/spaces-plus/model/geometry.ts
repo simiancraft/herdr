@@ -42,6 +42,43 @@ const EXACT_VIEWPORT_WIDTH_MAX = 1080;
 const EXACT_VIEWPORT_HEIGHT_MAX = 560;
 const RAIL_NAV_MIN_SLOT_W = 60;
 
+export const ASSIST_MAX_WIDTH = 780;
+export const ASSIST_MAX_HEIGHT = 520;
+export const ASSIST_MARGIN_X = 48;
+export const ASSIST_MARGIN_Y = 48;
+export const ASSIST_MIN_WIDTH = 480;
+export const ASSIST_MIN_HEIGHT = 300;
+export const ASSIST_WINDOW_SHARE = 0.9;
+
+/**
+ * Sizes the Assist overlay window per dimension for Herdr's `OverlaySpec`:
+ * - When `viewport - margin` is at least the usable minimum (`480` wide, `300` high),
+ *   returns pixels capped at `780x520` (`min(max, viewport - margin)`).
+ * - Otherwise (narrow pane, short window, or unknown viewport), returns `0.9` (a 90% share
+ *   of the host window) so the overlay never shrinks below usable size or runs off screen.
+ */
+export function computeAssistOverlaySize(
+  viewport: { width: number; height: number } | null | undefined,
+): { width: number; height: number } {
+  if (
+    viewport === null ||
+    viewport === undefined ||
+    !Number.isFinite(viewport.width) ||
+    !Number.isFinite(viewport.height) ||
+    viewport.width <= 0 ||
+    viewport.height <= 0
+  ) {
+    return { width: ASSIST_WINDOW_SHARE, height: ASSIST_WINDOW_SHARE };
+  }
+  const availW = Math.floor(viewport.width) - ASSIST_MARGIN_X;
+  const availH = Math.floor(viewport.height) - ASSIST_MARGIN_Y;
+  const width =
+    availW >= ASSIST_MIN_WIDTH ? Math.min(ASSIST_MAX_WIDTH, availW) : ASSIST_WINDOW_SHARE;
+  const height =
+    availH >= ASSIST_MIN_HEIGHT ? Math.min(ASSIST_MAX_HEIGHT, availH) : ASSIST_WINDOW_SHARE;
+  return { width, height };
+}
+
 /**
  * Chooses 2x2 or 4-across layout for the 4 left-rail nav tabs from `railWidth`.
  * Guarantees every tab slot gets at least 60px of width so labels like 'Universe'

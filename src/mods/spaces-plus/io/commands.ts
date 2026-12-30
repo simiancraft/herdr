@@ -5,6 +5,7 @@
  */
 
 import { agents, closeOverlay, openOverlay, run, terminals } from 'herdr';
+import { computeAssistOverlaySize } from '../model/geometry.ts';
 import { isTerminalLiveInInput, parseRawAgentAddress, parseRawTerminal } from '../model/live.ts';
 import type { Body, RawTerminal } from '../model/types.ts';
 
@@ -121,21 +122,23 @@ export function peekTerminal(
   }
 }
 
-/** Opens a persistent assist window for a running terminal and closes the mod overlay only on success. */
+/** Opens a persistent assist window for a running terminal sized to fit the viewport, closing the mod overlay only on success. */
 export function assistTerminal(
   body: Pick<Body, 'address'>,
   overlayId: string | null,
+  viewport?: { width: number; height: number } | null,
   deps?: CommandDeps,
 ): CommandResult {
   try {
     if (!isTerminalRunning(body.address, deps?.terminals ?? terminals, deps?.agents ?? agents)) {
       return terminalNotRunningResult();
     }
+    const { width, height } = computeAssistOverlaySize(viewport);
     (deps?.openOverlay ?? openOverlay)({
       kind: 'window',
       key: `spaces-plus-assist-${body.address}`,
-      width: 780,
-      height: 520,
+      width,
+      height,
       layout: {
         type: 'column',
         children: [

@@ -413,6 +413,225 @@ function saveCachedFactory(entry, deps) {
 // src/mods/spaces-plus/io/commands.ts
 import { agents, closeOverlay, openOverlay, run, terminals } from "herdr";
 
+// src/mods/spaces-plus/model/geometry.ts
+var COLUMNS = ["carving", "delivery", "decisions"];
+var MARGIN = 18;
+var GAP = 34;
+var FACTORY_DIAGRAM_PAD_X = 40;
+var NARROW_DIAGRAM_BREAKPOINT_W = 760;
+var STATION_LABEL_MIN_BUDGET_W = 220;
+var STATION_GLYPH_SLOT_W = 20;
+var MAX_STATION_GLYPHS = 7;
+var VIEWPORT_BUCKET_PX = 32;
+var EXACT_VIEWPORT_WIDTH_MAX = 1080;
+var EXACT_VIEWPORT_HEIGHT_MAX = 560;
+var RAIL_NAV_MIN_SLOT_W = 60;
+var ASSIST_MAX_WIDTH = 780;
+var ASSIST_MAX_HEIGHT = 520;
+var ASSIST_MARGIN_X = 48;
+var ASSIST_MARGIN_Y = 48;
+var ASSIST_MIN_WIDTH = 480;
+var ASSIST_MIN_HEIGHT = 300;
+var ASSIST_WINDOW_SHARE = 0.9;
+function computeAssistOverlaySize(viewport) {
+  if (viewport === null || viewport === void 0 || !Number.isFinite(viewport.width) || !Number.isFinite(viewport.height) || viewport.width <= 0 || viewport.height <= 0) {
+    return { width: ASSIST_WINDOW_SHARE, height: ASSIST_WINDOW_SHARE };
+  }
+  const availW = Math.floor(viewport.width) - ASSIST_MARGIN_X;
+  const availH = Math.floor(viewport.height) - ASSIST_MARGIN_Y;
+  const width = availW >= ASSIST_MIN_WIDTH ? Math.min(ASSIST_MAX_WIDTH, availW) : ASSIST_WINDOW_SHARE;
+  const height = availH >= ASSIST_MIN_HEIGHT ? Math.min(ASSIST_MAX_HEIGHT, availH) : ASSIST_WINDOW_SHARE;
+  return { width, height };
+}
+function railNavLayout(railWidth) {
+  const inner = Math.max(0, Math.floor(railWidth) - 48);
+  const fourSlot = Math.floor((inner - 12) / 4);
+  if (fourSlot >= RAIL_NAV_MIN_SLOT_W) {
+    return { columns: 4, slotWidth: fourSlot };
+  }
+  return { columns: 2, slotWidth: Math.floor((inner - 4) / 2) };
+}
+function quantizeViewport(rawW, rawH) {
+  const safeW = Math.max(VIEWPORT_BUCKET_PX, Math.floor(rawW));
+  const safeH = Math.max(VIEWPORT_BUCKET_PX, Math.floor(rawH));
+  return {
+    width: safeW < EXACT_VIEWPORT_WIDTH_MAX ? safeW : Math.floor(safeW / VIEWPORT_BUCKET_PX) * VIEWPORT_BUCKET_PX,
+    height: safeH < EXACT_VIEWPORT_HEIGHT_MAX ? safeH : Math.floor(safeH / VIEWPORT_BUCKET_PX) * VIEWPORT_BUCKET_PX
+  };
+}
+var SYSTEM_CARD_CHROME_W = 54;
+var SYSTEM_MIN_FRAME_SIZE = 120;
+var SYSTEM_MAX_FRAME_SIZE = 320;
+var SYSTEM_MIN_CARD_W = SYSTEM_MIN_FRAME_SIZE + SYSTEM_CARD_CHROME_W;
+var SYSTEM_ROW_SAFETY_MARGIN_W = 24;
+var SYSTEM_INLINE_SHUTTLE_MIN_W = 900;
+var SYSTEM_SHUTTLE_SLOT_W = 84;
+function computeSystemPeerLayout(opts) {
+  const peerCount = Math.max(0, Math.floor(opts.peerCount));
+  const shuttleCount = Math.max(0, Math.floor(opts.shuttleCount ?? 0));
+  const narrow = opts.canvasWidth < 740;
+  const padX = narrow ? 16 : 20;
+  const gap = narrow ? 10 : 14;
+  const inlineShuttles = shuttleCount > 0 && opts.canvasWidth >= SYSTEM_INLINE_SHUTTLE_MIN_W;
+  const effectiveShuttles = inlineShuttles ? shuttleCount : 0;
+  const innerWidth = Math.max(
+    SYSTEM_MIN_CARD_W,
+    Math.floor(opts.canvasWidth) - padX * 2 - SYSTEM_ROW_SAFETY_MARGIN_W
+  );
+  if (peerCount === 0) {
+    return {
+      frameSize: 180,
+      cardWidth: 180 + SYSTEM_CARD_CHROME_W,
+      padX,
+      gap,
+      compactCard: false,
+      inlineShuttles: false,
+      columnsPerRow: 1,
+      wrappedCount: 0
+    };
+  }
+  const maxRowTarget = Math.min(4, peerCount);
+  let columnsPerRow = 1;
+  for (let cols = maxRowTarget; cols >= 1; cols -= 1) {
+    const rowShuttles2 = Math.min(effectiveShuttles, Math.max(0, cols - 1));
+    const neededMin = cols * SYSTEM_MIN_CARD_W + Math.max(0, cols - 1) * gap + rowShuttles2 * SYSTEM_SHUTTLE_SLOT_W;
+    if (neededMin <= innerWidth) {
+      columnsPerRow = cols;
+      break;
+    }
+  }
+  const rowShuttles = Math.min(effectiveShuttles, Math.max(0, columnsPerRow - 1));
+  const widthForCards = innerWidth - Math.max(0, columnsPerRow - 1) * gap - rowShuttles * SYSTEM_SHUTTLE_SLOT_W;
+  const maxCardWByWidth = Math.floor(widthForCards / columnsPerRow);
+  const maxFrameByWidth = maxCardWByWidth - SYSTEM_CARD_CHROME_W;
+  const maxFrameByHeight = Math.floor(opts.canvasHeight - 280);
+  const frameSize = Math.max(
+    SYSTEM_MIN_FRAME_SIZE,
+    Math.min(
+      SYSTEM_MAX_FRAME_SIZE,
+      maxFrameByWidth,
+      Math.max(SYSTEM_MIN_FRAME_SIZE, maxFrameByHeight)
+    )
+  );
+  const cardWidth = frameSize + SYSTEM_CARD_CHROME_W;
+  const wrappedCount = Math.max(0, peerCount - columnsPerRow);
+  return {
+    frameSize,
+    cardWidth,
+    padX,
+    gap,
+    compactCard: frameSize < 150,
+    inlineShuttles,
+    columnsPerRow,
+    wrappedCount
+  };
+}
+function computeDiagramWidth(canvasWidth) {
+  return Math.max(300, Math.floor(canvasWidth) - FACTORY_DIAGRAM_PAD_X);
+}
+function isNarrowDiagram(diagramWidth) {
+  return diagramWidth < NARROW_DIAGRAM_BREAKPOINT_W;
+}
+function stationGlyphLimit(boxWidth) {
+  if (boxWidth < STATION_LABEL_MIN_BUDGET_W) {
+    return 0;
+  }
+  const extra = Math.floor((boxWidth - STATION_LABEL_MIN_BUDGET_W) / STATION_GLYPH_SLOT_W);
+  return Math.min(MAX_STATION_GLYPHS, Math.max(0, extra));
+}
+function span(items) {
+  return items.reduce((h, block) => h + block.height, 0) + Math.max(0, items.length - 1) * GAP;
+}
+function layoutFactoryDiagram(blocks, width, edges, requestedBranch) {
+  const branch = requestedBranch ?? (isNarrowDiagram(width) ? "delivery" : void 0);
+  const visible = branch !== void 0 ? [branch] : COLUMNS;
+  const groups = visible.map((column) => blocks.filter((b) => b.column === column));
+  const gutter = Math.round(Math.min(84, Math.max(40, width * 0.055)));
+  const boxWidth = Math.floor(
+    (width - 2 * MARGIN - gutter * (visible.length - 1)) / visible.length
+  );
+  const height = Math.max(0, ...groups.map(span)) + 2 * MARGIN;
+  const boxes = /* @__PURE__ */ new Map();
+  for (const [i, items] of groups.entries()) {
+    const air = height - 2 * MARGIN - span(items);
+    const extra = Math.floor(air / Math.max(1, items.length + 1));
+    let top = MARGIN + Math.min(extra, i === 1 ? 0 : GAP);
+    for (const block of items) {
+      boxes.set(block.id, {
+        ...block,
+        top,
+        left: MARGIN + i * (boxWidth + gutter),
+        width: boxWidth
+      });
+      top += block.height + GAP + extra;
+    }
+  }
+  const routes = [];
+  for (const { from, to } of edges) {
+    if (from === to) continue;
+    const a = boxes.get(from);
+    const b = boxes.get(to);
+    if (a !== void 0 && b !== void 0) {
+      routes.push({ from, to, points: waypoints(a, b, boxes, gutter) });
+    }
+  }
+  return { boxes, routes, width, height };
+}
+function waypoints(a, b, boxes, gutter) {
+  const ax = a.left;
+  const bx = b.left;
+  const ay = a.top + 11;
+  const by = b.top + 22;
+  const w = a.width;
+  if (ax === bx) {
+    const bottom = a.top + a.height;
+    const adjacent = bottom < b.top && ![...boxes.values()].some((o) => o.left === ax && o.top > bottom && o.top < b.top);
+    if (adjacent) {
+      return [
+        [ax + w / 2, bottom],
+        [ax + w / 2, b.top - 3]
+      ];
+    }
+    const sign = a.column === "decisions" ? -1 : 1;
+    const x2 = ax + (sign > 0 ? w : 0);
+    const lane2 = x2 + sign * 12;
+    return [
+      [x2, ay],
+      [lane2, ay],
+      [lane2, by],
+      [x2 + 3 * sign, by]
+    ];
+  }
+  const dir = Math.sign(bx - ax);
+  const x = ax + (dir > 0 ? w : 0);
+  const end = bx + (dir > 0 ? 0 : w);
+  if (Math.abs(bx - ax) > w + gutter) {
+    const startLane = x + dir * gutter / 2;
+    const endLane = end - dir * gutter / 2;
+    return [
+      [x, ay],
+      [startLane, ay],
+      [startLane, 8],
+      [endLane, 8],
+      [endLane, by],
+      [end - 3 * dir, by]
+    ];
+  }
+  const lane = x + dir * gutter * 0.4;
+  if (ay === by) {
+    return [
+      [x, ay],
+      [end - 3 * dir, by]
+    ];
+  }
+  return [
+    [x, ay],
+    [lane, ay],
+    [lane, by],
+    [end - 3 * dir, by]
+  ];
+}
+
 // src/mods/spaces-plus/model/format.ts
 function formatAge(sinceMs, nowMs) {
   if (sinceMs === null) return null;
@@ -1611,16 +1830,17 @@ function peekTerminal(body, overlayId, deps) {
     return { data: null, error: errorMessage(err) };
   }
 }
-function assistTerminal(body, overlayId, deps) {
+function assistTerminal(body, overlayId, viewport, deps) {
   try {
     if (!isTerminalRunning(body.address, deps?.terminals ?? terminals, deps?.agents ?? agents)) {
       return terminalNotRunningResult();
     }
+    const { width, height } = computeAssistOverlaySize(viewport);
     (deps?.openOverlay ?? openOverlay)({
       kind: "window",
       key: `spaces-plus-assist-${body.address}`,
-      width: 780,
-      height: 520,
+      width,
+      height,
       layout: {
         type: "column",
         children: [
@@ -6500,208 +6720,6 @@ function findLaneAnchorIndex(cards, query, anchorCardId, searchTextById) {
   if (anchorCardId === null) return -1;
   const filtered = filterLane(cards, query, searchTextById);
   return filtered.findIndex((card) => card.id === anchorCardId);
-}
-
-// src/mods/spaces-plus/model/geometry.ts
-var COLUMNS = ["carving", "delivery", "decisions"];
-var MARGIN = 18;
-var GAP = 34;
-var FACTORY_DIAGRAM_PAD_X = 40;
-var NARROW_DIAGRAM_BREAKPOINT_W = 760;
-var STATION_LABEL_MIN_BUDGET_W = 220;
-var STATION_GLYPH_SLOT_W = 20;
-var MAX_STATION_GLYPHS = 7;
-var VIEWPORT_BUCKET_PX = 32;
-var EXACT_VIEWPORT_WIDTH_MAX = 1080;
-var EXACT_VIEWPORT_HEIGHT_MAX = 560;
-var RAIL_NAV_MIN_SLOT_W = 60;
-function railNavLayout(railWidth) {
-  const inner = Math.max(0, Math.floor(railWidth) - 48);
-  const fourSlot = Math.floor((inner - 12) / 4);
-  if (fourSlot >= RAIL_NAV_MIN_SLOT_W) {
-    return { columns: 4, slotWidth: fourSlot };
-  }
-  return { columns: 2, slotWidth: Math.floor((inner - 4) / 2) };
-}
-function quantizeViewport(rawW, rawH) {
-  const safeW = Math.max(VIEWPORT_BUCKET_PX, Math.floor(rawW));
-  const safeH = Math.max(VIEWPORT_BUCKET_PX, Math.floor(rawH));
-  return {
-    width: safeW < EXACT_VIEWPORT_WIDTH_MAX ? safeW : Math.floor(safeW / VIEWPORT_BUCKET_PX) * VIEWPORT_BUCKET_PX,
-    height: safeH < EXACT_VIEWPORT_HEIGHT_MAX ? safeH : Math.floor(safeH / VIEWPORT_BUCKET_PX) * VIEWPORT_BUCKET_PX
-  };
-}
-var SYSTEM_CARD_CHROME_W = 54;
-var SYSTEM_MIN_FRAME_SIZE = 120;
-var SYSTEM_MAX_FRAME_SIZE = 320;
-var SYSTEM_MIN_CARD_W = SYSTEM_MIN_FRAME_SIZE + SYSTEM_CARD_CHROME_W;
-var SYSTEM_ROW_SAFETY_MARGIN_W = 24;
-var SYSTEM_INLINE_SHUTTLE_MIN_W = 900;
-var SYSTEM_SHUTTLE_SLOT_W = 84;
-function computeSystemPeerLayout(opts) {
-  const peerCount = Math.max(0, Math.floor(opts.peerCount));
-  const shuttleCount = Math.max(0, Math.floor(opts.shuttleCount ?? 0));
-  const narrow = opts.canvasWidth < 740;
-  const padX = narrow ? 16 : 20;
-  const gap = narrow ? 10 : 14;
-  const inlineShuttles = shuttleCount > 0 && opts.canvasWidth >= SYSTEM_INLINE_SHUTTLE_MIN_W;
-  const effectiveShuttles = inlineShuttles ? shuttleCount : 0;
-  const innerWidth = Math.max(
-    SYSTEM_MIN_CARD_W,
-    Math.floor(opts.canvasWidth) - padX * 2 - SYSTEM_ROW_SAFETY_MARGIN_W
-  );
-  if (peerCount === 0) {
-    return {
-      frameSize: 180,
-      cardWidth: 180 + SYSTEM_CARD_CHROME_W,
-      padX,
-      gap,
-      compactCard: false,
-      inlineShuttles: false,
-      columnsPerRow: 1,
-      wrappedCount: 0
-    };
-  }
-  const maxRowTarget = Math.min(4, peerCount);
-  let columnsPerRow = 1;
-  for (let cols = maxRowTarget; cols >= 1; cols -= 1) {
-    const rowShuttles2 = Math.min(effectiveShuttles, Math.max(0, cols - 1));
-    const neededMin = cols * SYSTEM_MIN_CARD_W + Math.max(0, cols - 1) * gap + rowShuttles2 * SYSTEM_SHUTTLE_SLOT_W;
-    if (neededMin <= innerWidth) {
-      columnsPerRow = cols;
-      break;
-    }
-  }
-  const rowShuttles = Math.min(effectiveShuttles, Math.max(0, columnsPerRow - 1));
-  const widthForCards = innerWidth - Math.max(0, columnsPerRow - 1) * gap - rowShuttles * SYSTEM_SHUTTLE_SLOT_W;
-  const maxCardWByWidth = Math.floor(widthForCards / columnsPerRow);
-  const maxFrameByWidth = maxCardWByWidth - SYSTEM_CARD_CHROME_W;
-  const maxFrameByHeight = Math.floor(opts.canvasHeight - 280);
-  const frameSize = Math.max(
-    SYSTEM_MIN_FRAME_SIZE,
-    Math.min(
-      SYSTEM_MAX_FRAME_SIZE,
-      maxFrameByWidth,
-      Math.max(SYSTEM_MIN_FRAME_SIZE, maxFrameByHeight)
-    )
-  );
-  const cardWidth = frameSize + SYSTEM_CARD_CHROME_W;
-  const wrappedCount = Math.max(0, peerCount - columnsPerRow);
-  return {
-    frameSize,
-    cardWidth,
-    padX,
-    gap,
-    compactCard: frameSize < 150,
-    inlineShuttles,
-    columnsPerRow,
-    wrappedCount
-  };
-}
-function computeDiagramWidth(canvasWidth) {
-  return Math.max(300, Math.floor(canvasWidth) - FACTORY_DIAGRAM_PAD_X);
-}
-function isNarrowDiagram(diagramWidth) {
-  return diagramWidth < NARROW_DIAGRAM_BREAKPOINT_W;
-}
-function stationGlyphLimit(boxWidth) {
-  if (boxWidth < STATION_LABEL_MIN_BUDGET_W) {
-    return 0;
-  }
-  const extra = Math.floor((boxWidth - STATION_LABEL_MIN_BUDGET_W) / STATION_GLYPH_SLOT_W);
-  return Math.min(MAX_STATION_GLYPHS, Math.max(0, extra));
-}
-function span(items) {
-  return items.reduce((h, block) => h + block.height, 0) + Math.max(0, items.length - 1) * GAP;
-}
-function layoutFactoryDiagram(blocks, width, edges, requestedBranch) {
-  const branch = requestedBranch ?? (isNarrowDiagram(width) ? "delivery" : void 0);
-  const visible = branch !== void 0 ? [branch] : COLUMNS;
-  const groups = visible.map((column) => blocks.filter((b) => b.column === column));
-  const gutter = Math.round(Math.min(84, Math.max(40, width * 0.055)));
-  const boxWidth = Math.floor(
-    (width - 2 * MARGIN - gutter * (visible.length - 1)) / visible.length
-  );
-  const height = Math.max(0, ...groups.map(span)) + 2 * MARGIN;
-  const boxes = /* @__PURE__ */ new Map();
-  for (const [i, items] of groups.entries()) {
-    const air = height - 2 * MARGIN - span(items);
-    const extra = Math.floor(air / Math.max(1, items.length + 1));
-    let top = MARGIN + Math.min(extra, i === 1 ? 0 : GAP);
-    for (const block of items) {
-      boxes.set(block.id, {
-        ...block,
-        top,
-        left: MARGIN + i * (boxWidth + gutter),
-        width: boxWidth
-      });
-      top += block.height + GAP + extra;
-    }
-  }
-  const routes = [];
-  for (const { from, to } of edges) {
-    if (from === to) continue;
-    const a = boxes.get(from);
-    const b = boxes.get(to);
-    if (a !== void 0 && b !== void 0) {
-      routes.push({ from, to, points: waypoints(a, b, boxes, gutter) });
-    }
-  }
-  return { boxes, routes, width, height };
-}
-function waypoints(a, b, boxes, gutter) {
-  const ax = a.left;
-  const bx = b.left;
-  const ay = a.top + 11;
-  const by = b.top + 22;
-  const w = a.width;
-  if (ax === bx) {
-    const bottom = a.top + a.height;
-    const adjacent = bottom < b.top && ![...boxes.values()].some((o) => o.left === ax && o.top > bottom && o.top < b.top);
-    if (adjacent) {
-      return [
-        [ax + w / 2, bottom],
-        [ax + w / 2, b.top - 3]
-      ];
-    }
-    const sign = a.column === "decisions" ? -1 : 1;
-    const x2 = ax + (sign > 0 ? w : 0);
-    const lane2 = x2 + sign * 12;
-    return [
-      [x2, ay],
-      [lane2, ay],
-      [lane2, by],
-      [x2 + 3 * sign, by]
-    ];
-  }
-  const dir = Math.sign(bx - ax);
-  const x = ax + (dir > 0 ? w : 0);
-  const end = bx + (dir > 0 ? 0 : w);
-  if (Math.abs(bx - ax) > w + gutter) {
-    const startLane = x + dir * gutter / 2;
-    const endLane = end - dir * gutter / 2;
-    return [
-      [x, ay],
-      [startLane, ay],
-      [startLane, 8],
-      [endLane, 8],
-      [endLane, by],
-      [end - 3 * dir, by]
-    ];
-  }
-  const lane = x + dir * gutter * 0.4;
-  if (ay === by) {
-    return [
-      [x, ay],
-      [end - 3 * dir, by]
-    ];
-  }
-  return [
-    [x, ay],
-    [lane, ay],
-    [lane, by],
-    [end - 3 * dir, by]
-  ];
 }
 
 // src/mods/spaces-plus/model/mode.ts
@@ -11644,7 +11662,14 @@ var SpacesPlus = class extends View {
     }),
     onAssistAgent: this.guardClick((body, cx) => {
       if (!bodyActions(body, this.currentMode(), this.isReplaying()).assist.available) return;
-      this.recordCommandResult("Assist", assistTerminal(body, this.modProps.overlay), cx);
+      this.recordCommandResult(
+        "Assist",
+        assistTerminal(body, this.modProps.overlay, {
+          width: this.viewportWidth,
+          height: this.viewportHeight
+        }),
+        cx
+      );
     }),
     onFocusAgent: this.guardClick((body, cx) => {
       if (!bodyActions(body, this.currentMode(), this.isReplaying()).focus.available) return;
