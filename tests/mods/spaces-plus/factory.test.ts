@@ -36,6 +36,7 @@ import {
   selectDiagramEdges,
   shouldAutoRefreshFactory,
   stationView,
+  summarizeNarrowBranches,
 } from '../../../src/mods/spaces-plus/model/factory.ts';
 import {
   cardIdentityKey,
@@ -2943,5 +2944,108 @@ describe('Factory deterministic diagram routing (orderedDiagramPhases & selectDi
     expect(formatFamilyBannerText(family, 'example/repo-b', undefined, false)).toBe(
       '⑂ Family filter · Parent example/repo-a#7 (1 child highlighted; unrelated work dimmed)',
     );
+  });
+
+  test('summarizeNarrowBranches derives third-branch parts by station role, includes zeroes and singulars, handles board-only other, and always sums to label total', () => {
+    const makeItems = (prefix: string, status: string, count: number) =>
+      Array.from({ length: count }, (_, idx) =>
+        makeGraphqlItem({
+          id: `${prefix}-${idx}`,
+          statusName: status,
+          statusUpdatedAt: '2026-10-10T08:00:00Z',
+          content: makeIssueContent({ number: idx + 1, title: `${prefix} ${idx}` }),
+        }),
+      );
+
+    // 29 decisions (15 H1 + 14 H2), 74 parked (H3), 3 dead letters (Q1/Q2/Q3 -> 1 each) = 106 total
+    const page106 = wrapOrgPage(
+      [
+        '📏 Inbox',
+        '👤 Needs decision',
+        '🙋 Needs human',
+        '⏸️ Parked',
+        '☠️ Appraisal DLQ',
+        '☠️ Carve DLQ',
+        '☠️ Work DLQ',
+      ],
+      [
+        ...makeItems('inbox', '📏 Inbox', 5),
+        ...makeItems('h1', '👤 Needs decision', 15),
+        ...makeItems('h2', '🙋 Needs human', 14),
+        ...makeItems('h3', '⏸️ Parked', 74),
+        ...makeItems('q1', '☠️ Appraisal DLQ', 1),
+        ...makeItems('q2', '☠️ Carve DLQ', 1),
+        ...makeItems('q3', '☠️ Work DLQ', 1),
+      ],
+    );
+    const factory106 = buildFactorySnapshot([page106], BURNDOWN_BLUEPRINT, NOW);
+    const summary106 = summarizeNarrowBranches(factory106);
+
+    expect(summary106.delivery).toEqual({ count: 5, label: 'Delivery (5)' });
+    expect(summary106.carving).toEqual({ count: 0, label: 'Carving (0)' });
+    expect(summary106.decisions).toEqual({
+      decisions: 29,
+      parked: 74,
+      deadLetters: 3,
+      other: 0,
+      total: 106,
+      label: 'Decisions, parked + recovery (106)',
+      tooltip: '29 decisions · 74 parked · 3 dead letters',
+    });
+    expect(
+      summary106.decisions.decisions +
+        summary106.decisions.parked +
+        summary106.decisions.deadLetters +
+        summary106.decisions.other,
+    ).toBe(summary106.decisions.total);
+    expect(summary106.decisions.label).toContain(`(${summary106.decisions.total})`);
+    // Top Decisions count remains separate (29, excluding 74 parked and 3 dead letters)
+    expect(factory106.decisionCount).toBe(29);
+
+    // Singulars + zeroes (1 decision, 0 parked, 1 dead letter)
+    const pageSingular = wrapOrgPage(
+      ['👤 Needs decision', '⏸️ Parked', '☠️ Appraisal DLQ'],
+      [...makeItems('sh1', '👤 Needs decision', 1), ...makeItems('sd1', '☠️ Appraisal DLQ', 1)],
+    );
+    const summarySingular = summarizeNarrowBranches(
+      buildFactorySnapshot([pageSingular], BURNDOWN_BLUEPRINT, NOW),
+    );
+    expect(summarySingular.decisions).toEqual({
+      decisions: 1,
+      parked: 0,
+      deadLetters: 1,
+      other: 0,
+      total: 2,
+      label: 'Decisions, parked + recovery (2)',
+      tooltip: '1 decision · 0 parked · 1 dead letter',
+    });
+
+    // Board-only status lands in phase-board-only on the decisions column -> "+ other"
+    const pageWithOther = wrapOrgPage(
+      ['👤 Needs decision', '⏸️ Parked', '☠️ Appraisal DLQ', '🧪 Custom board status'],
+      [
+        ...makeItems('oh1', '👤 Needs decision', 2),
+        ...makeItems('oh3', '⏸️ Parked', 1),
+        ...makeItems('ob1', '🧪 Custom board status', 4),
+      ],
+    );
+    const summaryWithOther = summarizeNarrowBranches(
+      buildFactorySnapshot([pageWithOther], BURNDOWN_BLUEPRINT, NOW),
+    );
+    expect(summaryWithOther.decisions).toEqual({
+      decisions: 2,
+      parked: 1,
+      deadLetters: 0,
+      other: 4,
+      total: 7,
+      label: 'Decisions, parked, recovery + other (7)',
+      tooltip: '2 decisions · 1 parked · 0 dead letters · 4 other',
+    });
+    expect(
+      summaryWithOther.decisions.decisions +
+        summaryWithOther.decisions.parked +
+        summaryWithOther.decisions.deadLetters +
+        summaryWithOther.decisions.other,
+    ).toBe(summaryWithOther.decisions.total);
   });
 });

@@ -24,6 +24,7 @@ import {
   formatUnavailableLine,
   hasReportedContext,
   messageLine,
+  planetCardPresentation,
   shouldHideQueueCardPrefix,
   summarizeBodyMeasurements,
   summarizeCardExecutionFields,
@@ -505,6 +506,100 @@ describe('formatCountNoun and formatMachineSummary', () => {
     expect(formatMachineSummary(0, 1)).toBe('0 systems · 1 hosted helper');
     expect(formatMachineSummary(1, 1)).toBe('1 system · 1 hosted helper');
     expect(formatMachineSummary(2, 3)).toBe('2 systems · 3 hosted helpers');
+  });
+});
+
+describe('planetCardPresentation', () => {
+  test('shows agent title with software beneath, never repeats software, and keeps Model unknown concise', () => {
+    // Live planet with terminal title and unknown model
+    expect(
+      planetCardPresentation({
+        label: 'release-docs',
+        labelKind: 'title',
+        title: 'release-docs',
+        software: 'claude-code',
+        address: 't1',
+        modelName: null,
+        modelSource: null,
+        modelSizeLabel: null,
+      }),
+    ).toEqual({
+      heading: 'release-docs',
+      subtitle: 'claude-code · t1',
+      modelLine: 'Model unknown',
+    });
+
+    // Named/role planet with reported model
+    expect(
+      planetCardPresentation({
+        label: 'Lead Builder',
+        labelKind: 'role',
+        title: null,
+        software: 'Claude Code',
+        address: 't2',
+        modelName: 'Coder-M',
+        modelSource: 'reported',
+        modelSizeLabel: '32B active',
+      }),
+    ).toEqual({
+      heading: 'Lead Builder',
+      subtitle: 'Claude Code · t2',
+      modelLine: 'Coder-M · 32B active',
+    });
+
+    // Title identical to software does not repeat software in subtitle or modelLine
+    expect(
+      planetCardPresentation({
+        label: 'codex',
+        labelKind: 'title',
+        title: 'codex',
+        software: 'codex',
+        address: 't3',
+        modelName: null,
+        modelSource: null,
+        modelSizeLabel: null,
+      }),
+    ).toEqual({
+      heading: 'codex',
+      subtitle: 't3',
+      modelLine: 'Model unknown',
+    });
+
+    // Address-only fallback with software uses software once as heading
+    expect(
+      planetCardPresentation({
+        label: 't9',
+        labelKind: 'address',
+        title: null,
+        software: 'codex',
+        address: 't9',
+        modelName: 'o3',
+        modelSource: 'foreground-command',
+        modelSizeLabel: null,
+      }),
+    ).toEqual({
+      heading: 'codex',
+      subtitle: 't9',
+      modelLine: 'o3 (process)',
+    });
+
+    // Address-only fallback without title or software
+    expect(
+      planetCardPresentation({
+        label: 't10',
+        labelKind: 'address',
+        title: null,
+        software: null,
+        address: 't10',
+        modelName: null,
+        modelSource: null,
+        modelSizeLabel: null,
+      }),
+    ).toEqual({
+      heading: 't10',
+      subtitle: 'planet',
+      modelLine: 'Model unknown',
+    });
   });
 });
 

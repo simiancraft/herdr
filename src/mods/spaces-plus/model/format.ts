@@ -169,6 +169,61 @@ export function formatSoftwareLine(
   return `${software} · ${formatModel(body)}`;
 }
 
+interface PlanetCardPresentation {
+  readonly heading: string;
+  readonly subtitle: string;
+  readonly modelLine: string;
+}
+
+/**
+ * Formats the heading, software/address subtitle, and model line for a planet card:
+ * - Shows the agent's title (or role/name) as heading when available, with software beneath it.
+ * - Never repeats software in the subtitle or metrics plate.
+ * - Keeps the model row concise ('Model unknown' when unreported) so it never clips on narrow cards.
+ */
+export function planetCardPresentation(
+  planet: Pick<
+    Body,
+    | 'label'
+    | 'labelKind'
+    | 'title'
+    | 'software'
+    | 'address'
+    | 'modelName'
+    | 'modelSource'
+    | 'modelSizeLabel'
+  >,
+): PlanetCardPresentation {
+  const software = planet.software?.trim() ?? '';
+  const title = planet.title?.trim() ?? '';
+  const label = planet.label.trim();
+
+  let heading: string;
+  if (planet.labelKind === 'address') {
+    heading = title.length > 0 ? title : software.length > 0 ? software : label;
+  } else {
+    heading = label.length > 0 ? label : title.length > 0 ? title : software || planet.address;
+  }
+
+  const softwareMatchesHeading =
+    software.length > 0 && software.toLowerCase() === heading.toLowerCase();
+  const addressMatchesHeading = planet.address.toLowerCase() === heading.toLowerCase();
+
+  const subtitleParts: string[] = [];
+  if (software.length > 0 && !softwareMatchesHeading) {
+    subtitleParts.push(software);
+  }
+  if (planet.address.length > 0 && !addressMatchesHeading) {
+    subtitleParts.push(planet.address);
+  }
+  const subtitle = subtitleParts.length > 0 ? subtitleParts.join(' · ') : 'planet';
+
+  const hasModel = (planet.modelName?.trim() ?? '').length > 0;
+  const modelLine = hasModel ? formatModel(planet) : 'Model unknown';
+
+  return { heading, subtitle, modelLine };
+}
+
 /** Formats a board card number (`'#101'`), `'Not visible'` for redacted items, or `'Draft'` for drafts. */
 export function formatCardNumber(num: number | null, itemType?: CardItemType): string {
   if (num !== null) return `#${num}`;

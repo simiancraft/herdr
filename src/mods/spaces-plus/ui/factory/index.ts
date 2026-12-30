@@ -7,6 +7,7 @@ import {
   factoryTotals,
   orderedDiagramPhases,
   selectDiagramEdges,
+  summarizeNarrowBranches,
 } from '../../model/factory.ts';
 import type { FamilySummary } from '../../model/family.ts';
 import {
@@ -634,19 +635,7 @@ function renderReadyFactory(
 
   let branchTabsZone: NativeElement | null = null;
   if (isNarrow) {
-    let deliveryCount = 0;
-    let carvingCount = 0;
-    let decisionsCount = 0;
-    for (const phase of phases) {
-      const phaseStations = stationsByPhaseId.get(phase.id) ?? [];
-      let count = 0;
-      for (const st of phaseStations) {
-        count += st.cardIds.length;
-      }
-      if (phase.column === 'delivery') deliveryCount += count;
-      else if (phase.column === 'carving') carvingCount += count;
-      else decisionsCount += count;
-    }
+    const branchSummary = summarizeNarrowBranches(factory);
 
     branchTabsZone = h_flex()
       .w_full()
@@ -656,7 +645,7 @@ function renderReadyFactory(
       .child(
         toggleChip(t, {
           id: 'branch-tab-delivery',
-          label: `Delivery (${deliveryCount})`,
+          label: branchSummary.delivery.label,
           active: narrowBranch === 'delivery',
           compact: true,
           onClick: (cx) => handlers.onSelectBranch('delivery', cx),
@@ -665,7 +654,7 @@ function renderReadyFactory(
       .child(
         toggleChip(t, {
           id: 'branch-tab-carving',
-          label: `Carving (${carvingCount})`,
+          label: branchSummary.carving.label,
           active: narrowBranch === 'carving',
           compact: true,
           onClick: (cx) => handlers.onSelectBranch('carving', cx),
@@ -674,7 +663,8 @@ function renderReadyFactory(
       .child(
         toggleChip(t, {
           id: 'branch-tab-decisions',
-          label: `Decisions + recovery (${decisionsCount})`,
+          label: branchSummary.decisions.label,
+          tooltip: branchSummary.decisions.tooltip,
           active: narrowBranch === 'decisions',
           compact: true,
           onClick: (cx) => handlers.onSelectBranch('decisions', cx),

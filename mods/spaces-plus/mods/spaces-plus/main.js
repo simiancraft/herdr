@@ -940,6 +940,30 @@ function formatSoftwareLine(body) {
   if (!hasModel) return `${software} · model unknown`;
   return `${software} · ${formatModel(body)}`;
 }
+function planetCardPresentation(planet) {
+  const software = planet.software?.trim() ?? "";
+  const title = planet.title?.trim() ?? "";
+  const label = planet.label.trim();
+  let heading;
+  if (planet.labelKind === "address") {
+    heading = title.length > 0 ? title : software.length > 0 ? software : label;
+  } else {
+    heading = label.length > 0 ? label : title.length > 0 ? title : software || planet.address;
+  }
+  const softwareMatchesHeading = software.length > 0 && software.toLowerCase() === heading.toLowerCase();
+  const addressMatchesHeading = planet.address.toLowerCase() === heading.toLowerCase();
+  const subtitleParts = [];
+  if (software.length > 0 && !softwareMatchesHeading) {
+    subtitleParts.push(software);
+  }
+  if (planet.address.length > 0 && !addressMatchesHeading) {
+    subtitleParts.push(planet.address);
+  }
+  const subtitle = subtitleParts.length > 0 ? subtitleParts.join(" · ") : "planet";
+  const hasModel = (planet.modelName?.trim() ?? "").length > 0;
+  const modelLine = hasModel ? formatModel(planet) : "Model unknown";
+  return { heading, subtitle, modelLine };
+}
 function formatCardNumber(num, itemType) {
   if (num !== null) return `#${num}`;
   return itemType === "redacted" ? "Not visible" : "Draft";
@@ -4139,6 +4163,59 @@ function shouldAutoRefreshFactory(opts) {
 }
 function canStartManualFactoryRefresh(opts) {
   return opts.hasConfig && !opts.demoMode && !opts.isChecking && !opts.inFlight;
+}
+function summarizeNarrowBranches(factory) {
+  const stationById = new Map(factory.stations.map((s) => [s.id, s]));
+  const phases = orderedDiagramPhases(factory);
+  let deliveryCount = 0;
+  let carvingCount = 0;
+  let decisions = 0;
+  let parked = 0;
+  let deadLetters = 0;
+  let other = 0;
+  for (const phase of phases) {
+    for (const stationId of phase.stationIds) {
+      const station = stationById.get(stationId);
+      if (station === void 0) continue;
+      const count = station.cardIds.length;
+      if (phase.column === "delivery") {
+        deliveryCount += count;
+      } else if (phase.column === "carving") {
+        carvingCount += count;
+      } else if (station.role === "decision") {
+        decisions += count;
+      } else if (station.role === "parked") {
+        parked += count;
+      } else if (station.role === "dlq") {
+        deadLetters += count;
+      } else {
+        other += count;
+      }
+    }
+  }
+  const total = decisions + parked + deadLetters + other;
+  const decisionsLabel = other > 0 ? `Decisions, parked, recovery + other (${total})` : `Decisions, parked + recovery (${total})`;
+  const tooltipParts = [
+    `${decisions} ${decisions === 1 ? "decision" : "decisions"}`,
+    `${parked} parked`,
+    `${deadLetters} ${deadLetters === 1 ? "dead letter" : "dead letters"}`
+  ];
+  if (other > 0) {
+    tooltipParts.push(`${other} other`);
+  }
+  return {
+    delivery: { count: deliveryCount, label: `Delivery (${deliveryCount})` },
+    carving: { count: carvingCount, label: `Carving (${carvingCount})` },
+    decisions: {
+      decisions,
+      parked,
+      deadLetters,
+      other,
+      total,
+      label: decisionsLabel,
+      tooltip: tooltipParts.join(" · ")
+    }
+  };
 }
 
 // src/mods/spaces-plus/model/select.ts
@@ -8282,23 +8359,11 @@ function renderReadyFactory(props2, factory, fetchedAtMs, statusBannerZone) {
   ) : null;
   let branchTabsZone = null;
   if (isNarrow) {
-    let deliveryCount = 0;
-    let carvingCount = 0;
-    let decisionsCount = 0;
-    for (const phase of phases) {
-      const phaseStations = stationsByPhaseId.get(phase.id) ?? [];
-      let count = 0;
-      for (const st of phaseStations) {
-        count += st.cardIds.length;
-      }
-      if (phase.column === "delivery") deliveryCount += count;
-      else if (phase.column === "carving") carvingCount += count;
-      else decisionsCount += count;
-    }
+    const branchSummary = summarizeNarrowBranches(factory);
     branchTabsZone = h_flex10().w_full().flex_wrap().items_center().gap(8).child(
       toggleChip(t, {
         id: "branch-tab-delivery",
-        label: `Delivery (${deliveryCount})`,
+        label: branchSummary.delivery.label,
         active: narrowBranch === "delivery",
         compact: true,
         onClick: (cx) => handlers.onSelectBranch("delivery", cx)
@@ -8306,7 +8371,7 @@ function renderReadyFactory(props2, factory, fetchedAtMs, statusBannerZone) {
     ).child(
       toggleChip(t, {
         id: "branch-tab-carving",
-        label: `Carving (${carvingCount})`,
+        label: branchSummary.carving.label,
         active: narrowBranch === "carving",
         compact: true,
         onClick: (cx) => handlers.onSelectBranch("carving", cx)
@@ -8314,7 +8379,8 @@ function renderReadyFactory(props2, factory, fetchedAtMs, statusBannerZone) {
     ).child(
       toggleChip(t, {
         id: "branch-tab-decisions",
-        label: `Decisions + recovery (${decisionsCount})`,
+        label: branchSummary.decisions.label,
+        tooltip: branchSummary.decisions.tooltip,
         active: narrowBranch === "decisions",
         compact: true,
         onClick: (cx) => handlers.onSelectBranch("decisions", cx)
@@ -10580,26 +10646,25 @@ function renderDirectories(t, peers, handlers) {
 function renderPeerColumn(t, planet, opts) {
   const opacity = scanEmphasis(opts.scan, planet, opts.blockedMoons.length > 0);
   const borderColor = opts.selected ? t.cyan : planet.status === "blocked" ? t.blocked : planet.status === "error" ? t.error : t.transparent;
-  const heading = planet.labelKind === "title" && planet.software ? planet.software : planet.label;
-  const modelRow = planet.modelName !== null || planet.software !== null ? formatSoftwareLine(planet) : planet.title ?? "Agent";
+  const cardText = planetCardPresentation(planet);
   const blockedSuffix = planet.status === "blocked" && planet.sinceMs !== null ? opts.compactCard ? formatShortAge(planet.sinceMs, opts.nowMs, planet.sinceSource) ?? formatAgeLabel(planet.sinceMs, opts.nowMs, planet.sinceSource) : formatAgeLabel(planet.sinceMs, opts.nowMs, planet.sinceSource) : null;
   return v_flex26().id(`peer-col-${planet.id}`).w(opts.cardWidth).bg(opts.selected ? t.scrimPlanetSelected : t.scrimSoft).border(1).border_color(borderColor).p(opts.compactCard ? 10 : 12).gap(opts.compactCard ? 7 : 10).items_center().cursor_pointer().opacity(opacity).hover((s) => s.border_color(t.cyan).bg(t.panelDenseBg)).on_click((e, cx) => {
     opts.handlers.onClickPlanet(planet.id, e.click_count, cx);
   }).child(
     v_flex26().w_full().items_center().gap(2).child(
       h_flex28().max_w_full().items_center().gap(5).child(
-        div29().min_w(0).text_size(opts.compactCard ? 16 : 19).text_color(t.text).truncate().child(heading)
+        div29().min_w(0).text_size(opts.compactCard ? 16 : 19).text_color(t.text).truncate().tooltip(cardText.heading).child(cardText.heading)
       ).when(
         planet.pinned === true,
         (el) => el.child(div29().flex_none().text_size(11).text_color(t.cyan).child("★"))
       )
     ).child(
-      div29().text_size(11).text_color(t.textDim).truncate().child(`${planet.address} · ${planet.labelKind === "title" ? "terminal" : "planet"}`)
+      div29().max_w_full().text_size(11.5).text_color(t.textDim).truncate().child(cardText.subtitle)
     )
   ).child(
     v_flex26().w_full().gap(5).px(10).py(6).bg(t.scrimPlate).child(
-      div29().text_size(13).text_color(opts.scan === "ownership" ? t.cyanMuted : t.textMuted).truncate().child(
-        opts.scan === "ownership" ? `${planet.software ?? "Agent"} · ${planet.account ?? "account unknown"}` : modelRow
+      div29().text_size(opts.compactCard ? 12 : 13).text_color(opts.scan === "ownership" ? t.cyanMuted : t.textMuted).truncate().child(
+        opts.scan === "ownership" ? planet.account ?? "account unknown" : cardText.modelLine
       )
     ).child(
       h_flex28().w_full().justify_between().text_size(11).child(
