@@ -726,7 +726,7 @@ export function renderBottomBar(props: ShellProps): NativeElement {
   const { t, index, replayEventId, reducedMotion, nowMs, handlers } = props;
   const replayEvent: TimelineEvent | null =
     replayEventId !== null ? (index.eventById.get(replayEventId) ?? null) : null;
-  const isInspectingEvent = replayEvent !== null;
+  const isInspectingEvent = replayEventId !== null;
   const eventsAsc = index.eventsAsc;
 
   return (
@@ -767,7 +767,9 @@ export function renderBottomBar(props: ShellProps): NativeElement {
               )
               .child(
                 isInspectingEvent
-                  ? `INSPECTING EVENT · ${formatClock(replayEvent.atMs)}`
+                  ? replayEvent !== null
+                    ? `INSPECTING EVENT · ${formatClock(replayEvent.atMs)}`
+                    : 'INSPECTING EVENT'
                   : props.modePresentation.modeBadgeLabel,
               ),
           )

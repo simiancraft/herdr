@@ -1590,7 +1590,7 @@ function buildLiveSnapshot(input, nowMs) {
     id: `live-ev-${b.id}`,
     atMs: b.sinceMs,
     kind: b.status === "blocked" ? "attention" : b.status === "done" ? "completion" : "transition",
-    title: `${b.label} (${b.status})`,
+    title: b.label,
     detail: formatLocation(b),
     bodyId: b.id,
     cardNumber: null,
@@ -6030,8 +6030,14 @@ function collapsedPhasesFor(state, factory) {
 }
 function resolveEscape(state) {
   if (state.replayEventId !== null) {
+    const closingEvent = state.selection.kind === "event";
     return {
-      nextState: { ...state, replayEventId: null },
+      nextState: {
+        ...state,
+        replayEventId: null,
+        selection: closingEvent ? { kind: "none" } : state.selection,
+        expandedLists: closingEvent ? state.expandedLists.filter((key) => !isInspectorExpandedKey(key)) : state.expandedLists
+      },
       shouldCloseOverlay: false
     };
   }
@@ -6463,13 +6469,21 @@ function navigate(state, action, snapshot, index) {
     case "select-event": {
       return {
         ...state,
+        replayEventId: action.eventId,
         selection: { kind: "event", eventId: action.eventId }
       };
     }
     case "toggle-replay-event": {
+      if (state.replayEventId === action.eventId) {
+        return {
+          ...state,
+          replayEventId: null,
+          selection: state.selection.kind === "event" ? { kind: "none" } : state.selection
+        };
+      }
       return {
         ...state,
-        replayEventId: state.replayEventId === action.eventId ? null : action.eventId,
+        replayEventId: action.eventId,
         selection: { kind: "event", eventId: action.eventId }
       };
     }
@@ -6477,7 +6491,11 @@ function navigate(state, action, snapshot, index) {
       if (state.replayEventId === null) {
         return state;
       }
-      return { ...state, replayEventId: null };
+      return {
+        ...state,
+        replayEventId: null,
+        selection: state.selection.kind === "event" ? { kind: "none" } : state.selection
+      };
     }
     case "filter-event-kind": {
       if (state.eventFilter === action.kind) {
@@ -6512,12 +6530,14 @@ function navigate(state, action, snapshot, index) {
     }
     case "close-inspector": {
       const expandedLists = state.expandedLists.filter((key) => !isInspectorExpandedKey(key));
-      if (state.selection.kind === "none" && expandedLists.length === state.expandedLists.length) {
+      const clearingEventInspection = state.selection.kind === "event" && state.replayEventId !== null;
+      if (state.selection.kind === "none" && expandedLists.length === state.expandedLists.length && !clearingEventInspection) {
         return state;
       }
       return {
         ...state,
         selection: { kind: "none" },
+        replayEventId: clearingEventInspection ? null : state.replayEventId,
         expandedLists
       };
     }
@@ -9129,14 +9149,14 @@ function renderFactoryRailCard(t, factories, active, nowMs, handlers) {
 function renderBottomBar(props2) {
   const { t, index, replayEventId, reducedMotion, nowMs, handlers } = props2;
   const replayEvent = replayEventId !== null ? index.eventById.get(replayEventId) ?? null : null;
-  const isInspectingEvent = replayEvent !== null;
+  const isInspectingEvent = replayEventId !== null;
   const eventsAsc = index.eventsAsc;
   return h_flex21().w_full().h(BOTTOM_BAR_H).flex_none().px(14).gap(12).items_center().justify_between().bg(isInspectingEvent ? t.eventInspectionFill : t.panelDenseBg).border_t(1).border_color(isInspectingEvent ? t.eventInspection : t.hairline).child(
     h_flex21().items_center().gap(8).flex_none().child(
       h_flex21().h(26).px(8).gap(5).items_center().bg(isInspectingEvent ? t.eventInspection : t.workingFill).border(1).border_color(isInspectingEvent ? t.eventInspection : t.working).text_size(11.5).font_semibold().text_color(isInspectingEvent ? t.onAccent : t.working).child(
         svg6(isInspectingEvent ? ICONS.replay : ICONS.live).size(14).flex_none().text_color(isInspectingEvent ? t.onAccent : t.working)
       ).child(
-        isInspectingEvent ? `INSPECTING EVENT · ${formatClock(replayEvent.atMs)}` : props2.modePresentation.modeBadgeLabel
+        isInspectingEvent ? replayEvent !== null ? `INSPECTING EVENT · ${formatClock(replayEvent.atMs)}` : "INSPECTING EVENT" : props2.modePresentation.modeBadgeLabel
       )
     ).when(
       isInspectingEvent,

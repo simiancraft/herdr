@@ -365,8 +365,16 @@ export function resolveEscape(state: NavState): {
   shouldCloseOverlay: boolean;
 } {
   if (state.replayEventId !== null) {
+    const closingEvent = state.selection.kind === 'event';
     return {
-      nextState: { ...state, replayEventId: null },
+      nextState: {
+        ...state,
+        replayEventId: null,
+        selection: closingEvent ? { kind: 'none' } : state.selection,
+        expandedLists: closingEvent
+          ? state.expandedLists.filter((key) => !isInspectorExpandedKey(key))
+          : state.expandedLists,
+      },
       shouldCloseOverlay: false,
     };
   }
@@ -935,14 +943,22 @@ export function navigate(
     case 'select-event': {
       return {
         ...state,
+        replayEventId: action.eventId,
         selection: { kind: 'event', eventId: action.eventId },
       };
     }
 
     case 'toggle-replay-event': {
+      if (state.replayEventId === action.eventId) {
+        return {
+          ...state,
+          replayEventId: null,
+          selection: state.selection.kind === 'event' ? { kind: 'none' } : state.selection,
+        };
+      }
       return {
         ...state,
-        replayEventId: state.replayEventId === action.eventId ? null : action.eventId,
+        replayEventId: action.eventId,
         selection: { kind: 'event', eventId: action.eventId },
       };
     }
@@ -951,7 +967,11 @@ export function navigate(
       if (state.replayEventId === null) {
         return state;
       }
-      return { ...state, replayEventId: null };
+      return {
+        ...state,
+        replayEventId: null,
+        selection: state.selection.kind === 'event' ? { kind: 'none' } : state.selection,
+      };
     }
 
     case 'filter-event-kind': {
@@ -993,12 +1013,19 @@ export function navigate(
 
     case 'close-inspector': {
       const expandedLists = state.expandedLists.filter((key) => !isInspectorExpandedKey(key));
-      if (state.selection.kind === 'none' && expandedLists.length === state.expandedLists.length) {
+      const clearingEventInspection =
+        state.selection.kind === 'event' && state.replayEventId !== null;
+      if (
+        state.selection.kind === 'none' &&
+        expandedLists.length === state.expandedLists.length &&
+        !clearingEventInspection
+      ) {
         return state;
       }
       return {
         ...state,
         selection: { kind: 'none' },
+        replayEventId: clearingEventInspection ? null : state.replayEventId,
         expandedLists,
       };
     }

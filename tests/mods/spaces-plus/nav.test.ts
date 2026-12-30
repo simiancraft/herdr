@@ -746,11 +746,20 @@ describe('universe navigation, crumbs, and step-peer', () => {
 
     state = navigate(state, { type: 'select-event', eventId: 'ev-1' }, snapshot, index);
     expect(state.selection).toEqual({ kind: 'event', eventId: 'ev-1' });
+    expect(state.replayEventId).toBe('ev-1');
 
+    // Clicking the active footer pip toggles inspection off cleanly
+    state = navigate(state, { type: 'toggle-replay-event', eventId: 'ev-1' }, snapshot, index);
+    expect(state.replayEventId).toBeNull();
+    expect(state.selection).toEqual({ kind: 'none' });
+
+    // Re-opening from the footer enters the identical inspection state; return-to-live exits cleanly
     state = navigate(state, { type: 'toggle-replay-event', eventId: 'ev-1' }, snapshot, index);
     expect(state.replayEventId).toBe('ev-1');
+    expect(state.selection).toEqual({ kind: 'event', eventId: 'ev-1' });
     state = navigate(state, { type: 'return-to-live' }, snapshot, index);
     expect(state.replayEventId).toBeNull();
+    expect(state.selection).toEqual({ kind: 'none' });
   });
 });
 
@@ -860,15 +869,16 @@ describe('resolveEscape, attention, replay, and toggle-demo', () => {
     const { snapshot, index } = makeFixture();
     let state = createInitialNavState({ demo: true, initialTab: 'events', initialScale: null });
     state = navigate(state, { type: 'toggle-replay-event', eventId: 'ev-1' }, snapshot, index);
+    state = navigate(state, { type: 'select-body', bodyId: 'p1' }, snapshot, index);
     state = navigate(state, { type: 'toggle-expanded-list', key: 'insp-moons' }, snapshot, index);
     expect(state.replayEventId).toBe('ev-1');
-    expect(state.selection).toEqual({ kind: 'event', eventId: 'ev-1' });
+    expect(state.selection).toEqual({ kind: 'body', bodyId: 'p1' });
 
-    // Step 1: exits replay first, preserves selection
+    // Step 1: exits replay first, preserves non-event selection so user stays on the agent in live
     const step1 = resolveEscape(state);
     expect(step1.shouldCloseOverlay).toBe(false);
     expect(step1.nextState.replayEventId).toBeNull();
-    expect(step1.nextState.selection).toEqual({ kind: 'event', eventId: 'ev-1' });
+    expect(step1.nextState.selection).toEqual({ kind: 'body', bodyId: 'p1' });
 
     // Step 2: clears selection and inspector expanded keys
     const step2 = resolveEscape(step1.nextState);
@@ -880,6 +890,55 @@ describe('resolveEscape, attention, replay, and toggle-demo', () => {
     const step3 = resolveEscape(step2.nextState);
     expect(step3.shouldCloseOverlay).toBe(true);
     expect(step3.nextState).toBe(step2.nextState);
+
+    // Directly inspecting an event exits inspection AND closes the event inspector in one Escape
+    const onEvent = navigate(
+      createInitialNavState({ demo: false, initialTab: 'events', initialScale: null }),
+      { type: 'select-event', eventId: 'ev-1' },
+      snapshot,
+      index,
+    );
+    const escFromEvent = resolveEscape(onEvent);
+    expect(escFromEvent.shouldCloseOverlay).toBe(false);
+    expect(escFromEvent.nextState.replayEventId).toBeNull();
+    expect(escFromEvent.nextState.selection).toEqual({ kind: 'none' });
+  });
+
+  test('Audit 4: opening an event from its row and from the footer enter the exact same inspection state with identical exits', () => {
+    const { snapshot, index } = makeFixture();
+    const base = createInitialNavState({ demo: false, initialTab: 'events', initialScale: null });
+
+    const fromRow = navigate(base, { type: 'select-event', eventId: 'ev-1' }, snapshot, index);
+    const fromFooter = navigate(
+      base,
+      { type: 'toggle-replay-event', eventId: 'ev-1' },
+      snapshot,
+      index,
+    );
+    expect(fromRow).toEqual(fromFooter);
+    expect(fromRow.replayEventId).toBe('ev-1');
+    expect(fromRow.selection).toEqual({ kind: 'event', eventId: 'ev-1' });
+
+    // Inspecting the agent from either route stays in inspection mode until Back to live
+    const agentFromRow = navigate(fromRow, { type: 'select-body', bodyId: 'p1' }, snapshot, index);
+    const agentFromFooter = navigate(
+      fromFooter,
+      { type: 'select-body', bodyId: 'p1' },
+      snapshot,
+      index,
+    );
+    expect(agentFromRow).toEqual(agentFromFooter);
+    expect(agentFromRow.replayEventId).toBe('ev-1');
+
+    // Back to live from the agent preserves the agent selection and clears replayEventId
+    const liveAgent = navigate(agentFromRow, { type: 'return-to-live' }, snapshot, index);
+    expect(liveAgent.replayEventId).toBeNull();
+    expect(liveAgent.selection).toEqual({ kind: 'body', bodyId: 'p1' });
+
+    // Closing the event inspector via X also exits event inspection
+    const closedEvent = navigate(fromRow, { type: 'close-inspector' }, snapshot, index);
+    expect(closedEvent.replayEventId).toBeNull();
+    expect(closedEvent.selection).toEqual({ kind: 'none' });
   });
 
   test('open-needs-you toggles attention selection and clears attention expanded key on close', () => {
