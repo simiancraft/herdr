@@ -11,7 +11,7 @@ Find the agent that needs a hand without losing your place in a conversation. Op
 - Each machine counts the agents and helpers it runs. Those mapped to a system on another machine appear under **Hosted here, shown elsewhere**. Their requests for attention appear with that system and its machine.
 - **Needs you** counts blocked planets and moons. Choose **Attention** to dim other activity. If two requests sound alike, check for a folder name under the message. Hover the name to read the full path.
 - **Agents** lists the same planets and moons. **Events** shows each agent’s latest reported state and when it began. In compact Events rows, look beside the state for the short terminal ID. Check the machine on the next line if two IDs match. Hover an event for the full title. The map stays current during inspection.
-- **Factories** maps a GitHub project onto the workflow. Select a station to see its cards, or choose **Exits** on a phase to trace possible routes. **Decisions** counts cards waiting for human decisions or help. Parked cards and blocked terminals have separate counts.
+- **Factories** maps a GitHub project onto the workflow. Select a station to see its cards, or choose **Exits** on a phase to trace possible routes. **Decisions** includes Needs decision and Needs human. Live also includes Panel review when present. Parked cards and blocked terminals have separate counts.
 
 **Unavailable** means Herdr couldn’t load a machine’s layout. Agents on that machine show their last known state and stay out of the live **Working** total. Their requests still count toward **Needs you** and read **Unavailable · Last known**. For a mixed count, hover over **Needs you** in the machine inspector to see how many requests come from unavailable hosts.
 
@@ -27,9 +27,15 @@ Click a planet or moon to inspect it. Choose **Zoom** for a closer view. In a sy
 
 A planet shows its model when known. Check the inspector if the model is missing. **No task reported** means the agent hasn’t supplied task text. A waiting agent with nothing to display reads **No message reported**.
 
+In Demo, exchanges and workstations open in place. An assignment takes you to its card in Factories. Use **Back** to return to the system.
+
 In **Agents**, pinned rows come first. Within each group, requests and errors lead, followed by **Working**, then unseen results, newest first. Results with no reported read status appear alongside unseen results but don’t count toward **unseen** in the header. Hover over the count for the rule. Once you’ve seen a result, it stays labeled **Finished** and sorts with **Idle**.
 
+When the map has focus outside a text field, **1–4** switch views, **M** toggles motion, and `[` and `]` step between peers. Some controls still require a pointer.
+
 Use **Back** or **Backspace** outside a text field. In **Agents** and **Events**, the first Back closes the row inspector and keeps your place. Press it again to return to the previous view. After inspecting a request, Back returns to **Needs you** near the request you opened. If you opened a card from a station, Back returns to its row.
+
+Open the **Unclassified** count above the diagram or the tray below it to find cards without a matching station. Recognized stations use blueprint names. Other statuses keep their board names. A card shows its current placement, without a move history.
 
 On a narrow map, **Delivery** shows active cards first and lists completed cards separately as **Done**. Choose **Show family** on a card to see gold badges on the branches containing the family’s parent or children. **0 family matches** means none of the cards shown belong to that family. You can still open them.
 
@@ -51,7 +57,7 @@ A real card’s **GitHub** button opens the current page, even when you are insp
 
 Use the sidebar to switch spaces or agents while the map stays open. Choose **Focus** in the map to bring an agent’s pane into the active tab view. Hover over a pane header to split right, split down, zoom, or close the pane. Zoom again to restore the split. **Files** and **Changes** open below the terminal.
 
-The active tab and map share the remaining width equally until the map reaches 640 logical pixels. Drag the divider to adjust the split. Below 1,214 logical pixels across, choose **Fold sidebar** at the top of the sidebar or open the temporary map from the command palette. In narrow views the inspector opens over the map.
+The active tab and map share the remaining width equally until the map reaches 640 logical pixels. Drag the divider to adjust the split. Below 1,214 logical pixels across, choose **Fold sidebar** at the top of the sidebar or open the temporary map from the command palette. At 960 px and above, the inspector sits beside the map. In narrower views it covers the right side. Close it to bring back the peer controls.
 
 ```sh
 herdr-app do mod.open '{"name":"spaces-plus"}'
