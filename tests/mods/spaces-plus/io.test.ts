@@ -4,6 +4,7 @@ import type {
   CacheDeps,
   CachedFactory,
 } from '../../../src/mods/spaces-plus/io/cache.ts';
+import type { CommandDeps } from '../../../src/mods/spaces-plus/io/commands.ts';
 import type {
   BoardTarget,
   ExecFn,
@@ -15,10 +16,17 @@ import type { Factory } from '../../../src/mods/spaces-plus/model/types.ts';
 await mock.module('herdr', () => ({
   appHome: () => '/home/me/.config/herdr-app',
   checking: () => false,
+  closeOverlay: () => null,
   exec: async () => ({ code: 1, stdout: '', stderr: 'unexpected default exec call' }),
+  openOverlay: () => 'overlay-default',
   readTextFile: async () => null,
+  run: () => null,
   writeTextFile: async () => null,
 }));
+
+const { assistTerminal, focusTerminal, peekTerminal } = await import(
+  '../../../src/mods/spaces-plus/io/commands.ts'
+);
 
 const { fetchBoardPages, parseBoardUrl } = await import(
   '../../../src/mods/spaces-plus/io/github.ts'
@@ -1178,5 +1186,73 @@ describe('cache', () => {
     expect(formatCacheNotice(failedRes)).toBe(
       'Could not save local board cache; live refreshes still work.',
     );
+  });
+});
+
+describe('io/commands overlay failure ordering', () => {
+  test('peekTerminal, assistTerminal, and focusTerminal run the command first and close the overlay only on success', () => {
+    const events: string[] = [];
+    const okDeps: CommandDeps = {
+      run: (cmd, args) => {
+        events.push(`run:${cmd}:${String((args as { terminal?: string } | undefined)?.terminal)}`);
+        return null;
+      },
+      openOverlay: (opts) => {
+        events.push(`openOverlay:${opts.key ?? ''}`);
+        return 'win-1';
+      },
+      closeOverlay: (id) => {
+        events.push(`closeOverlay:${id}`);
+        return null;
+      },
+    };
+
+    expect(peekTerminal({ address: 't7' }, 'ov-1', okDeps)).toEqual({ data: true, error: null });
+    expect(events).toEqual(['run:terminal.peek:t7', 'closeOverlay:ov-1']);
+
+    events.length = 0;
+    expect(assistTerminal({ address: 't7' }, 'ov-2', okDeps)).toEqual({ data: true, error: null });
+    expect(events).toEqual(['openOverlay:spaces-plus-assist-t7', 'closeOverlay:ov-2']);
+
+    events.length = 0;
+    expect(focusTerminal({ address: 't7', paneId: 'pane-1' }, 'ov-3', okDeps)).toEqual({
+      data: true,
+      error: null,
+    });
+    expect(events).toEqual(['run:agent.focus:t7', 'closeOverlay:ov-3']);
+
+    // Docked mode (overlayId null) never calls closeOverlay
+    events.length = 0;
+    expect(peekTerminal({ address: 't7' }, null, okDeps)).toEqual({ data: true, error: null });
+    expect(events).toEqual(['run:terminal.peek:t7']);
+
+    // Failure path: when run() or openOverlay() throws, closeOverlay is NEVER called so the overlay and selection remain
+    const closedOnFailure: string[] = [];
+    const failDeps: CommandDeps = {
+      run: () => {
+        throw new Error('terminal gone');
+      },
+      openOverlay: () => {
+        throw new Error('overlay refused');
+      },
+      closeOverlay: (id) => {
+        closedOnFailure.push(id);
+        return null;
+      },
+    };
+
+    expect(peekTerminal({ address: 't7' }, 'ov-stay', failDeps)).toEqual({
+      data: null,
+      error: 'terminal gone',
+    });
+    expect(assistTerminal({ address: 't7' }, 'ov-stay', failDeps)).toEqual({
+      data: null,
+      error: 'overlay refused',
+    });
+    expect(focusTerminal({ address: 't7', paneId: 'pane-1' }, 'ov-stay', failDeps)).toEqual({
+      data: null,
+      error: 'terminal gone',
+    });
+    expect(closedOnFailure).toEqual([]);
   });
 });

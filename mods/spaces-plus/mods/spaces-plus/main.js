@@ -404,35 +404,34 @@ function errorMessage(err) {
   if (typeof err === "string" && err.length > 0) return err;
   return String(err);
 }
-function closeIfPresent(overlayId) {
+function closeIfPresent(overlayId, closeFn) {
   if (overlayId !== null && overlayId.length > 0) {
-    closeOverlay(overlayId);
+    closeFn(overlayId);
   }
 }
-function closeModOverlay(overlayId) {
+function closeModOverlay(overlayId, deps) {
   if (overlayId === null || overlayId.length === 0) {
     return { data: false, error: null };
   }
   try {
-    closeOverlay(overlayId);
+    (deps?.closeOverlay ?? closeOverlay)(overlayId);
     return { data: true, error: null };
   } catch (err) {
     return { data: null, error: errorMessage(err) };
   }
 }
-function peekTerminal(body, overlayId) {
+function peekTerminal(body, overlayId, deps) {
   try {
-    closeIfPresent(overlayId);
-    run("terminal.peek", { terminal: body.address });
+    (deps?.run ?? run)("terminal.peek", { terminal: body.address });
+    closeIfPresent(overlayId, deps?.closeOverlay ?? closeOverlay);
     return { data: true, error: null };
   } catch (err) {
     return { data: null, error: errorMessage(err) };
   }
 }
-function assistTerminal(body, overlayId) {
+function assistTerminal(body, overlayId, deps) {
   try {
-    closeIfPresent(overlayId);
-    openOverlay({
+    (deps?.openOverlay ?? openOverlay)({
       kind: "window",
       key: `spaces-plus-assist-${body.address}`,
       width: 780,
@@ -452,30 +451,32 @@ function assistTerminal(body, overlayId) {
         ]
       }
     });
+    closeIfPresent(overlayId, deps?.closeOverlay ?? closeOverlay);
     return { data: true, error: null };
   } catch (err) {
     return { data: null, error: errorMessage(err) };
   }
 }
-function focusTerminal(body, overlayId) {
+function focusTerminal(body, overlayId, deps) {
   try {
-    closeIfPresent(overlayId);
+    const runFn = deps?.run ?? run;
     if (body.paneId !== null) {
-      run("agent.focus", { terminal: body.address });
+      runFn("agent.focus", { terminal: body.address });
     } else {
-      run("terminal.peek", { terminal: body.address });
+      runFn("terminal.peek", { terminal: body.address });
     }
+    closeIfPresent(overlayId, deps?.closeOverlay ?? closeOverlay);
     return { data: true, error: null };
   } catch (err) {
     return { data: null, error: errorMessage(err) };
   }
 }
-function pinTerminal(body) {
+function pinTerminal(body, deps) {
   if (body.pinned === null) {
     return { data: null, error: ERROR_PIN_UNAVAILABLE };
   }
   try {
-    run("terminal.pin", { terminal: body.address, pinned: !body.pinned });
+    (deps?.run ?? run)("terminal.pin", { terminal: body.address, pinned: !body.pinned });
     return { data: true, error: null };
   } catch (err) {
     return { data: null, error: errorMessage(err) };
