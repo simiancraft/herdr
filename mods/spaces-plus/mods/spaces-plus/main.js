@@ -5975,34 +5975,27 @@ function createsCycle(childAddress, candidateParent, bodyMap) {
   }
   return false;
 }
+function resolveSpaceRef(machineKey, ref, spaceById) {
+  if (ref === null || ref.length === 0) return null;
+  if (ref.includes("/")) {
+    return spaceById.get(ref) ?? null;
+  }
+  if (machineKey !== null) {
+    const prefixed = spaceById.get(`${machineKey}/${ref}`);
+    if (prefixed !== void 0 && prefixed.machine === machineKey) {
+      return prefixed;
+    }
+    const unprefixed = spaceById.get(ref);
+    if (unprefixed !== void 0 && unprefixed.machine === machineKey) {
+      return unprefixed;
+    }
+    return null;
+  }
+  const localSpace = spaceById.get(ref);
+  return localSpace !== void 0 && localSpace.machine === null ? localSpace : null;
+}
 function resolveDirectSpaceFields(machineKey, agentSpace, spaceLabel, spaceById) {
-  if (agentSpace !== null && agentSpace.length > 0) {
-    const exact = spaceById.get(agentSpace);
-    if (exact !== void 0) return exact;
-    if (machineKey !== null && !agentSpace.includes("/")) {
-      const prefixed = spaceById.get(`${machineKey}/${agentSpace}`);
-      if (prefixed !== void 0) return prefixed;
-    }
-  }
-  if (spaceLabel !== null && spaceLabel.length > 0) {
-    if (spaceLabel.includes("/")) {
-      const exact = spaceById.get(spaceLabel);
-      if (exact !== void 0) return exact;
-    } else if (machineKey !== null) {
-      const prefixed = spaceById.get(`${machineKey}/${spaceLabel}`);
-      if (prefixed !== void 0) return prefixed;
-      const unprefixed = spaceById.get(spaceLabel);
-      if (unprefixed !== void 0 && unprefixed.machine === machineKey) {
-        return unprefixed;
-      }
-    } else {
-      const localSpace = spaceById.get(spaceLabel);
-      if (localSpace !== void 0 && localSpace.machine === null) {
-        return localSpace;
-      }
-    }
-  }
-  return null;
+  return resolveSpaceRef(machineKey, agentSpace, spaceById) ?? resolveSpaceRef(machineKey, spaceLabel, spaceById);
 }
 function resolveInheritedSpace(address, spaceParentByAddress, directSpaceByAddress) {
   const direct = directSpaceByAddress.get(address) ?? null;
