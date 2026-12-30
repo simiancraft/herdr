@@ -37,6 +37,94 @@ const STATION_LABEL_MIN_BUDGET_W = 220;
 const STATION_GLYPH_SLOT_W = 20;
 const MAX_STATION_GLYPHS = 7;
 
+const SYSTEM_CARD_CHROME_W = 54;
+const SYSTEM_MIN_FRAME_SIZE = 120;
+const SYSTEM_MAX_FRAME_SIZE = 320;
+const SYSTEM_MIN_CARD_W = SYSTEM_MIN_FRAME_SIZE + SYSTEM_CARD_CHROME_W;
+const SYSTEM_SHUTTLE_SLOT_W = 64;
+
+interface SystemPeerLayout {
+  frameSize: number;
+  cardWidth: number;
+  padX: number;
+  gap: number;
+  compactCard: boolean;
+  columnsPerRow: number;
+  wrappedCount: number;
+}
+
+/**
+ * Pure layout budget for the System scale peer grid.
+ * Scales cards smoothly at narrow widths (down to 174px wide / 120px planet frame) so a
+ * 3-planet system fits on one row at 870px, and reports `wrappedCount > 0` whenever peers
+ * wrap onto additional rows so the view always displays an explicit below-the-fold cue.
+ */
+export function computeSystemPeerLayout(opts: {
+  canvasWidth: number;
+  canvasHeight: number;
+  peerCount: number;
+  shuttleCount?: number;
+}): SystemPeerLayout {
+  const peerCount = Math.max(0, Math.floor(opts.peerCount));
+  const shuttleCount = Math.max(0, Math.floor(opts.shuttleCount ?? 0));
+  const narrow = opts.canvasWidth < 740;
+  const padX = narrow ? 16 : 20;
+  const gap = narrow ? 10 : 14;
+  const innerWidth = Math.max(SYSTEM_MIN_CARD_W, Math.floor(opts.canvasWidth) - padX * 2);
+
+  if (peerCount === 0) {
+    return {
+      frameSize: 180,
+      cardWidth: 180 + SYSTEM_CARD_CHROME_W,
+      padX,
+      gap,
+      compactCard: false,
+      columnsPerRow: 1,
+      wrappedCount: 0,
+    };
+  }
+
+  const maxRowTarget = Math.min(4, peerCount);
+  let columnsPerRow = 1;
+  for (let cols = maxRowTarget; cols >= 1; cols -= 1) {
+    const rowShuttles = Math.min(shuttleCount, Math.max(0, cols - 1));
+    const neededMin =
+      cols * SYSTEM_MIN_CARD_W + Math.max(0, cols - 1) * gap + rowShuttles * SYSTEM_SHUTTLE_SLOT_W;
+    if (neededMin <= innerWidth) {
+      columnsPerRow = cols;
+      break;
+    }
+  }
+
+  const rowShuttles = Math.min(shuttleCount, Math.max(0, columnsPerRow - 1));
+  const widthForCards =
+    innerWidth - Math.max(0, columnsPerRow - 1) * gap - rowShuttles * SYSTEM_SHUTTLE_SLOT_W;
+  const maxCardWByWidth = Math.floor(widthForCards / columnsPerRow);
+  const maxFrameByWidth = maxCardWByWidth - SYSTEM_CARD_CHROME_W;
+  const maxFrameByHeight = Math.floor(opts.canvasHeight - 280);
+
+  const frameSize = Math.max(
+    SYSTEM_MIN_FRAME_SIZE,
+    Math.min(
+      SYSTEM_MAX_FRAME_SIZE,
+      maxFrameByWidth,
+      Math.max(SYSTEM_MIN_FRAME_SIZE, maxFrameByHeight),
+    ),
+  );
+  const cardWidth = frameSize + SYSTEM_CARD_CHROME_W;
+  const wrappedCount = Math.max(0, peerCount - columnsPerRow);
+
+  return {
+    frameSize,
+    cardWidth,
+    padX,
+    gap,
+    compactCard: frameSize < 150,
+    columnsPerRow,
+    wrappedCount,
+  };
+}
+
 export function computeDiagramWidth(canvasWidth: number): number {
   return Math.max(300, Math.floor(canvasWidth) - FACTORY_DIAGRAM_PAD_X);
 }

@@ -1,7 +1,8 @@
 import { h_flex, v_flex } from 'gpui-base';
 import type { NativeElement } from 'gpui-kit';
 import { div } from 'gpui-kit';
-import { formatAgeLabel, formatSoftwareLine } from '../../model/format.ts';
+import { formatAgeLabel, formatShortAge, formatSoftwareLine } from '../../model/format.ts';
+import { computeSystemPeerLayout } from '../../model/geometry.ts';
 import { sampleBodiesWithCap, scanEmphasis } from '../../model/select.ts';
 import type { Body, ScanMode } from '../../model/types.ts';
 import { renderShuttleLink, renderSystemDemoDock } from '../demo/dock.ts';
@@ -29,10 +30,6 @@ export function renderSystemScale(props: UniverseCanvasProps): NativeElement {
   const peers = index.peersBySystem.get(sys.id) ?? [];
   const width = props.canvasWidth ?? 1140;
   const height = props.canvasHeight ?? 800;
-  const rowCount = Math.max(1, Math.min(4, peers.length));
-  const frameSize = Math.floor(
-    Math.max(162, Math.min(320, height - 530, (width - 48) / rowCount - 109)),
-  );
   const peerIds = new Set(peers.map((p) => p.id));
   const sysExchanges = snapshot.exchanges.filter((e) => e.systemId === sys.id);
   const sysWorkstations = snapshot.workstations.filter((ws) =>
@@ -47,25 +44,113 @@ export function renderSystemScale(props: UniverseCanvasProps): NativeElement {
     ? { shown: peers, remainder: 0 }
     : sampleBodiesWithCap(peers, MAX_SYSTEM_PEERS, selectedBodyId);
 
+  const shuttleByPeerIdx = new Map<number, (typeof sysExchanges)[number]>();
+  for (let idx = 0; idx < visiblePeers.length - 1; idx += 1) {
+    const peer = visiblePeers[idx];
+    const nextPeer = visiblePeers[idx + 1];
+    if (!(peer && nextPeer)) continue;
+    const shuttleBetween = sysExchanges.find(
+      (ex) =>
+        (ex.fromId === peer.id && ex.toId === nextPeer.id) ||
+        (ex.fromId === nextPeer.id && ex.toId === peer.id),
+    );
+    if (shuttleBetween !== undefined) {
+      shuttleByPeerIdx.set(idx, shuttleBetween);
+    }
+  }
+
+  const gridLayout = computeSystemPeerLayout({
+    canvasWidth: width,
+    canvasHeight: height,
+    peerCount: visiblePeers.length,
+    shuttleCount: shuttleByPeerIdx.size,
+  });
+  const wrappedPeers =
+    gridLayout.wrappedCount > 0 ? visiblePeers.slice(gridLayout.columnsPerRow) : [];
+
   return (
     v_flex()
       .w_full()
       .flex_1()
       .min_h(0)
       .overflow_y_scrollbar()
-      .px(20)
+      .px(gridLayout.padX)
       .py(14)
-      .gap(16)
+      .gap(14)
+      // Explicit cue whenever narrow width wraps planets onto lower rows
+      .when(wrappedPeers.length > 0, (el) =>
+        el.child(
+          h_flex()
+            .id('system-below-fold-cue')
+            .w_full()
+            .flex_none()
+            .flex_wrap()
+            .items_center()
+            .justify_between()
+            .gap(8)
+            .px(10)
+            .py(6)
+            .bg(t.panelDenseBg)
+            .border(1)
+            .border_color(t.hairline)
+            .child(
+              div()
+                .text_size(12)
+                .text_color(t.textMuted)
+                .child(
+                  `${peers.length} planets · ${gridLayout.columnsPerRow} in first row · ↓ ${wrappedPeers.length} more below (scroll)`,
+                ),
+            )
+            .child(
+              h_flex()
+                .flex_wrap()
+                .items_center()
+                .gap(6)
+                .children(
+                  wrappedPeers.slice(0, 3).map((peer) => {
+                    const isSel = selection.kind === 'body' && selection.bodyId === peer.id;
+                    return div()
+                      .id(`system-below-jump-${peer.id}`)
+                      .px(7)
+                      .py(2)
+                      .bg(isSel ? t.cyanFill : t.cardBg)
+                      .border(1)
+                      .border_color(
+                        isSel ? t.cyan : peer.status === 'blocked' ? t.blocked : t.hairline,
+                      )
+                      .text_size(11)
+                      .text_color(isSel ? t.cyan : t.link)
+                      .cursor_pointer()
+                      .hover((s) => s.border_color(t.cyan).bg(t.hoverBg))
+                      .on_click((_e, cx) => {
+                        cx.stop_propagation();
+                        handlers.onSelectPlanet(peer.id, cx);
+                      })
+                      .child(peer.label);
+                  }),
+                )
+                .when(wrappedPeers.length > 3, (more) =>
+                  more.child(
+                    div()
+                      .text_size(11)
+                      .text_color(t.textDim)
+                      .child(`+${wrappedPeers.length - 3}`),
+                  ),
+                ),
+            ),
+        ),
+      )
       // Planet columns + shuttle connectors between active pairs
       .child(
         h_flex()
           .w_full()
-          .items_center()
+          .when(wrappedPeers.length === 0, (el) => el.items_center())
+          .when(wrappedPeers.length > 0, (el) => el.items_start())
           .justify_center()
           .flex_grow(1)
           .flex_shrink(0)
           .flex_wrap()
-          .gap(14)
+          .gap(gridLayout.gap)
           .children(
             visiblePeers.length > 0
               ? [
@@ -73,21 +158,16 @@ export function renderSystemScale(props: UniverseCanvasProps): NativeElement {
                     const moons = index.moonsByParent.get(peer.id) ?? [];
                     const blockedMoons = moons.filter((m) => m.status === 'blocked');
                     const selected = selection.kind === 'body' && selection.bodyId === peer.id;
-                    const nextPeer = visiblePeers[idx + 1];
-                    const shuttleBetween = nextPeer
-                      ? sysExchanges.find(
-                          (ex) =>
-                            (ex.fromId === peer.id && ex.toId === nextPeer.id) ||
-                            (ex.fromId === nextPeer.id && ex.toId === peer.id),
-                        )
-                      : undefined;
+                    const shuttleBetween = shuttleByPeerIdx.get(idx);
 
                     const row = h_flex()
                       .items_center()
                       .gap(10)
                       .child(
                         renderPeerColumn(t, peer, {
-                          frameSize,
+                          frameSize: gridLayout.frameSize,
+                          cardWidth: gridLayout.cardWidth,
+                          compactCard: gridLayout.compactCard,
                           selected,
                           scan,
                           reducedMotion,
@@ -117,7 +197,7 @@ export function renderSystemScale(props: UniverseCanvasProps): NativeElement {
                     ? [
                         v_flex()
                           .id('system-peers-more')
-                          .w(frameSize + 54)
+                          .w(gridLayout.cardWidth)
                           .py(28)
                           .px(16)
                           .gap(6)
@@ -268,6 +348,8 @@ function renderPeerColumn(
     reducedMotion: boolean;
     moons: readonly Body[];
     frameSize: number;
+    cardWidth: number;
+    compactCard: boolean;
     blockedMoons: readonly Body[];
     nowMs: number;
     handlers: UniverseViewHandlers;
@@ -287,16 +369,23 @@ function renderPeerColumn(
     planet.modelName !== null || planet.software !== null
       ? formatSoftwareLine(planet)
       : (planet.title ?? 'Agent');
+  const blockedSuffix =
+    planet.status === 'blocked' && planet.sinceMs !== null
+      ? opts.compactCard
+        ? (formatShortAge(planet.sinceMs, opts.nowMs, planet.sinceSource) ??
+          formatAgeLabel(planet.sinceMs, opts.nowMs, planet.sinceSource))
+        : formatAgeLabel(planet.sinceMs, opts.nowMs, planet.sinceSource)
+      : null;
 
   return (
     v_flex()
       .id(`peer-col-${planet.id}`)
-      .w(opts.frameSize + 54)
+      .w(opts.cardWidth)
       .bg(opts.selected ? t.scrimPlanetSelected : t.scrimSoft)
       .border(1)
       .border_color(borderColor)
-      .p(12)
-      .gap(10)
+      .p(opts.compactCard ? 10 : 12)
+      .gap(opts.compactCard ? 7 : 10)
       .items_center()
       .cursor_pointer()
       .opacity(opacity)
@@ -312,11 +401,19 @@ function renderPeerColumn(
           .gap(2)
           .child(
             h_flex()
+              .max_w_full()
               .items_center()
               .gap(5)
-              .child(div().max_w(196).text_size(19).text_color(t.text).truncate().child(heading))
+              .child(
+                div()
+                  .min_w(0)
+                  .text_size(opts.compactCard ? 16 : 19)
+                  .text_color(t.text)
+                  .truncate()
+                  .child(heading),
+              )
               .when(planet.pinned === true, (el) =>
-                el.child(div().text_size(11).text_color(t.cyan).child('★')),
+                el.child(div().flex_none().text_size(11).text_color(t.cyan).child('★')),
               ),
           )
           .child(
@@ -399,12 +496,11 @@ function renderPeerColumn(
           .w_full()
           .items_center()
           .justify_between()
+          .gap(4)
           .child(
             statusBadge(t, planet.status, {
               compact: true,
-              ...(planet.status === 'blocked' && planet.sinceMs !== null
-                ? { suffix: formatAgeLabel(planet.sinceMs, opts.nowMs, planet.sinceSource) }
-                : {}),
+              ...(blockedSuffix !== null ? { suffix: blockedSuffix } : {}),
             }),
           )
           .child(

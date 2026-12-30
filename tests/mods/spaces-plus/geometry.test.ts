@@ -7,6 +7,7 @@ import type {
 } from '../../../src/mods/spaces-plus/model/geometry.ts';
 import {
   computeDiagramWidth,
+  computeSystemPeerLayout,
   FACTORY_DIAGRAM_PAD_X,
   isNarrowDiagram,
   layoutFactoryDiagram,
@@ -193,5 +194,67 @@ describe('model/geometry layoutFactoryDiagram', () => {
       expect(cap).toBeGreaterThanOrEqual(prev);
       prev = cap;
     }
+  });
+
+  test('Audit 6: computeSystemPeerLayout fits 3 live planets on one row at 870x535 and flags wrappedCount whenever peers wrap below the fold', () => {
+    // 870x535 narrow live (canvas 674x449): all 3 planets fit side-by-side on row 1 (zero hidden)
+    const narrow870 = computeSystemPeerLayout({
+      canvasWidth: 674,
+      canvasHeight: 449,
+      peerCount: 3,
+      shuttleCount: 0,
+    });
+    expect(narrow870.columnsPerRow).toBe(3);
+    expect(narrow870.wrappedCount).toBe(0);
+    expect(3 * narrow870.cardWidth + 2 * narrow870.gap + 2 * narrow870.padX).toBeLessThanOrEqual(
+      674,
+    );
+
+    // 650x535 compact narrow (canvas 454x449): 2 fit on row 1, wrappedCount = 1 triggers explicit cue
+    const narrow650 = computeSystemPeerLayout({
+      canvasWidth: 454,
+      canvasHeight: 449,
+      peerCount: 3,
+      shuttleCount: 0,
+    });
+    expect(narrow650.columnsPerRow).toBe(2);
+    expect(narrow650.wrappedCount).toBe(1);
+    expect(2 * narrow650.cardWidth + narrow650.gap + 2 * narrow650.padX).toBeLessThanOrEqual(454);
+
+    // 870x535 demo with 2 shuttles: 2 fit on row 1, wrappedCount = 1 triggers explicit cue
+    const narrow870Demo = computeSystemPeerLayout({
+      canvasWidth: 674,
+      canvasHeight: 449,
+      peerCount: 3,
+      shuttleCount: 2,
+    });
+    expect(narrow870Demo.columnsPerRow).toBe(2);
+    expect(narrow870Demo.wrappedCount).toBe(1);
+
+    // 1600x960 wide (canvas 1368x874): all 3 planets fit comfortably at full 320px frame
+    const wide1600 = computeSystemPeerLayout({
+      canvasWidth: 1368,
+      canvasHeight: 874,
+      peerCount: 3,
+      shuttleCount: 2,
+    });
+    expect(wide1600.columnsPerRow).toBe(3);
+    expect(wide1600.wrappedCount).toBe(0);
+    expect(wide1600.frameSize).toBe(320);
+
+    // 6 planets on wide: 4 in row 1, 2 wrapped
+    const wide6 = computeSystemPeerLayout({
+      canvasWidth: 1368,
+      canvasHeight: 874,
+      peerCount: 6,
+      shuttleCount: 0,
+    });
+    expect(wide6.columnsPerRow).toBe(4);
+    expect(wide6.wrappedCount).toBe(2);
+
+    // Empty system returns safe defaults
+    const empty = computeSystemPeerLayout({ canvasWidth: 454, canvasHeight: 449, peerCount: 0 });
+    expect(empty.wrappedCount).toBe(0);
+    expect(empty.frameSize).toBeGreaterThanOrEqual(120);
   });
 });

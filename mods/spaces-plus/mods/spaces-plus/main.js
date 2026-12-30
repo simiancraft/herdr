@@ -6986,6 +6986,64 @@ var NARROW_DIAGRAM_BREAKPOINT_W = 760;
 var STATION_LABEL_MIN_BUDGET_W = 220;
 var STATION_GLYPH_SLOT_W = 20;
 var MAX_STATION_GLYPHS = 7;
+var SYSTEM_CARD_CHROME_W = 54;
+var SYSTEM_MIN_FRAME_SIZE = 120;
+var SYSTEM_MAX_FRAME_SIZE = 320;
+var SYSTEM_MIN_CARD_W = SYSTEM_MIN_FRAME_SIZE + SYSTEM_CARD_CHROME_W;
+var SYSTEM_SHUTTLE_SLOT_W = 64;
+function computeSystemPeerLayout(opts) {
+  const peerCount = Math.max(0, Math.floor(opts.peerCount));
+  const shuttleCount = Math.max(0, Math.floor(opts.shuttleCount ?? 0));
+  const narrow = opts.canvasWidth < 740;
+  const padX = narrow ? 16 : 20;
+  const gap = narrow ? 10 : 14;
+  const innerWidth = Math.max(SYSTEM_MIN_CARD_W, Math.floor(opts.canvasWidth) - padX * 2);
+  if (peerCount === 0) {
+    return {
+      frameSize: 180,
+      cardWidth: 180 + SYSTEM_CARD_CHROME_W,
+      padX,
+      gap,
+      compactCard: false,
+      columnsPerRow: 1,
+      wrappedCount: 0
+    };
+  }
+  const maxRowTarget = Math.min(4, peerCount);
+  let columnsPerRow = 1;
+  for (let cols = maxRowTarget; cols >= 1; cols -= 1) {
+    const rowShuttles2 = Math.min(shuttleCount, Math.max(0, cols - 1));
+    const neededMin = cols * SYSTEM_MIN_CARD_W + Math.max(0, cols - 1) * gap + rowShuttles2 * SYSTEM_SHUTTLE_SLOT_W;
+    if (neededMin <= innerWidth) {
+      columnsPerRow = cols;
+      break;
+    }
+  }
+  const rowShuttles = Math.min(shuttleCount, Math.max(0, columnsPerRow - 1));
+  const widthForCards = innerWidth - Math.max(0, columnsPerRow - 1) * gap - rowShuttles * SYSTEM_SHUTTLE_SLOT_W;
+  const maxCardWByWidth = Math.floor(widthForCards / columnsPerRow);
+  const maxFrameByWidth = maxCardWByWidth - SYSTEM_CARD_CHROME_W;
+  const maxFrameByHeight = Math.floor(opts.canvasHeight - 280);
+  const frameSize = Math.max(
+    SYSTEM_MIN_FRAME_SIZE,
+    Math.min(
+      SYSTEM_MAX_FRAME_SIZE,
+      maxFrameByWidth,
+      Math.max(SYSTEM_MIN_FRAME_SIZE, maxFrameByHeight)
+    )
+  );
+  const cardWidth = frameSize + SYSTEM_CARD_CHROME_W;
+  const wrappedCount = Math.max(0, peerCount - columnsPerRow);
+  return {
+    frameSize,
+    cardWidth,
+    padX,
+    gap,
+    compactCard: frameSize < 150,
+    columnsPerRow,
+    wrappedCount
+  };
+}
 function computeDiagramWidth(canvasWidth) {
   return Math.max(300, Math.floor(canvasWidth) - FACTORY_DIAGRAM_PAD_X);
 }
@@ -9751,10 +9809,6 @@ function renderSystemScale(props2) {
   const peers = index.peersBySystem.get(sys.id) ?? [];
   const width = props2.canvasWidth ?? 1140;
   const height = props2.canvasHeight ?? 800;
-  const rowCount = Math.max(1, Math.min(4, peers.length));
-  const frameSize = Math.floor(
-    Math.max(162, Math.min(320, height - 530, (width - 48) / rowCount - 109))
-  );
   const peerIds = new Set(peers.map((p) => p.id));
   const sysExchanges = snapshot.exchanges.filter((e) => e.systemId === sys.id);
   const sysWorkstations = snapshot.workstations.filter(
@@ -9764,20 +9818,64 @@ function renderSystemScale(props2) {
   const selectedBodyId = selection.kind === "body" ? selection.bodyId : null;
   const showAllPeers = props2.expandedLists?.has("system-peers") === true;
   const { shown: visiblePeers, remainder: hiddenPeers } = showAllPeers ? { shown: peers, remainder: 0 } : sampleBodiesWithCap(peers, MAX_SYSTEM_PEERS, selectedBodyId);
-  return v_flex26().w_full().flex_1().min_h(0).overflow_y_scrollbar().px(20).py(14).gap(16).child(
-    h_flex28().w_full().items_center().justify_center().flex_grow(1).flex_shrink(0).flex_wrap().gap(14).children(
+  const shuttleByPeerIdx = /* @__PURE__ */ new Map();
+  for (let idx = 0; idx < visiblePeers.length - 1; idx += 1) {
+    const peer = visiblePeers[idx];
+    const nextPeer = visiblePeers[idx + 1];
+    if (!(peer && nextPeer)) continue;
+    const shuttleBetween = sysExchanges.find(
+      (ex) => ex.fromId === peer.id && ex.toId === nextPeer.id || ex.fromId === nextPeer.id && ex.toId === peer.id
+    );
+    if (shuttleBetween !== void 0) {
+      shuttleByPeerIdx.set(idx, shuttleBetween);
+    }
+  }
+  const gridLayout = computeSystemPeerLayout({
+    canvasWidth: width,
+    canvasHeight: height,
+    peerCount: visiblePeers.length,
+    shuttleCount: shuttleByPeerIdx.size
+  });
+  const wrappedPeers = gridLayout.wrappedCount > 0 ? visiblePeers.slice(gridLayout.columnsPerRow) : [];
+  return v_flex26().w_full().flex_1().min_h(0).overflow_y_scrollbar().px(gridLayout.padX).py(14).gap(14).when(
+    wrappedPeers.length > 0,
+    (el) => el.child(
+      h_flex28().id("system-below-fold-cue").w_full().flex_none().flex_wrap().items_center().justify_between().gap(8).px(10).py(6).bg(t.panelDenseBg).border(1).border_color(t.hairline).child(
+        div29().text_size(12).text_color(t.textMuted).child(
+          `${peers.length} planets · ${gridLayout.columnsPerRow} in first row · ↓ ${wrappedPeers.length} more below (scroll)`
+        )
+      ).child(
+        h_flex28().flex_wrap().items_center().gap(6).children(
+          wrappedPeers.slice(0, 3).map((peer) => {
+            const isSel = selection.kind === "body" && selection.bodyId === peer.id;
+            return div29().id(`system-below-jump-${peer.id}`).px(7).py(2).bg(isSel ? t.cyanFill : t.cardBg).border(1).border_color(
+              isSel ? t.cyan : peer.status === "blocked" ? t.blocked : t.hairline
+            ).text_size(11).text_color(isSel ? t.cyan : t.link).cursor_pointer().hover((s) => s.border_color(t.cyan).bg(t.hoverBg)).on_click((_e, cx) => {
+              cx.stop_propagation();
+              handlers.onSelectPlanet(peer.id, cx);
+            }).child(peer.label);
+          })
+        ).when(
+          wrappedPeers.length > 3,
+          (more) => more.child(
+            div29().text_size(11).text_color(t.textDim).child(`+${wrappedPeers.length - 3}`)
+          )
+        )
+      )
+    )
+  ).child(
+    h_flex28().w_full().when(wrappedPeers.length === 0, (el) => el.items_center()).when(wrappedPeers.length > 0, (el) => el.items_start()).justify_center().flex_grow(1).flex_shrink(0).flex_wrap().gap(gridLayout.gap).children(
       visiblePeers.length > 0 ? [
         ...visiblePeers.map((peer, idx) => {
           const moons = index.moonsByParent.get(peer.id) ?? [];
           const blockedMoons = moons.filter((m) => m.status === "blocked");
           const selected = selection.kind === "body" && selection.bodyId === peer.id;
-          const nextPeer = visiblePeers[idx + 1];
-          const shuttleBetween = nextPeer ? sysExchanges.find(
-            (ex) => ex.fromId === peer.id && ex.toId === nextPeer.id || ex.fromId === nextPeer.id && ex.toId === peer.id
-          ) : void 0;
+          const shuttleBetween = shuttleByPeerIdx.get(idx);
           const row = h_flex28().items_center().gap(10).child(
             renderPeerColumn(t, peer, {
-              frameSize,
+              frameSize: gridLayout.frameSize,
+              cardWidth: gridLayout.cardWidth,
+              compactCard: gridLayout.compactCard,
               selected,
               scan,
               reducedMotion,
@@ -9803,7 +9901,7 @@ function renderSystemScale(props2) {
           return row;
         }),
         ...hiddenPeers > 0 ? [
-          v_flex26().id("system-peers-more").w(frameSize + 54).py(28).px(16).gap(6).items_center().justify_center().bg(t.panelBg).border(1).border_color(t.hairline).cursor_pointer().hover((s) => s.border_color(t.cyan).bg(t.hoverBg)).on_click((_e, cx) => handlers.onToggleExpandedList?.("system-peers", cx)).child(
+          v_flex26().id("system-peers-more").w(gridLayout.cardWidth).py(28).px(16).gap(6).items_center().justify_center().bg(t.panelBg).border(1).border_color(t.hairline).cursor_pointer().hover((s) => s.border_color(t.cyan).bg(t.hoverBg)).on_click((_e, cx) => handlers.onToggleExpandedList?.("system-peers", cx)).child(
             div29().text_size(22).font_semibold().text_color(t.link).child(`+${hiddenPeers}`)
           ).child(
             div29().text_size(12.5).text_color(t.textMuted).child(`Show all ${peers.length} agents`)
@@ -9857,13 +9955,16 @@ function renderPeerColumn(t, planet, opts) {
   const borderColor = opts.selected ? t.cyan : planet.status === "blocked" ? t.blocked : planet.status === "error" ? t.error : t.transparent;
   const heading = planet.labelKind === "title" && planet.software ? planet.software : planet.label;
   const modelRow = planet.modelName !== null || planet.software !== null ? formatSoftwareLine(planet) : planet.title ?? "Agent";
-  return v_flex26().id(`peer-col-${planet.id}`).w(opts.frameSize + 54).bg(opts.selected ? t.scrimPlanetSelected : t.scrimSoft).border(1).border_color(borderColor).p(12).gap(10).items_center().cursor_pointer().opacity(opacity).hover((s) => s.border_color(t.cyan).bg(t.panelDenseBg)).on_click((e, cx) => {
+  const blockedSuffix = planet.status === "blocked" && planet.sinceMs !== null ? opts.compactCard ? formatShortAge(planet.sinceMs, opts.nowMs, planet.sinceSource) ?? formatAgeLabel(planet.sinceMs, opts.nowMs, planet.sinceSource) : formatAgeLabel(planet.sinceMs, opts.nowMs, planet.sinceSource) : null;
+  return v_flex26().id(`peer-col-${planet.id}`).w(opts.cardWidth).bg(opts.selected ? t.scrimPlanetSelected : t.scrimSoft).border(1).border_color(borderColor).p(opts.compactCard ? 10 : 12).gap(opts.compactCard ? 7 : 10).items_center().cursor_pointer().opacity(opacity).hover((s) => s.border_color(t.cyan).bg(t.panelDenseBg)).on_click((e, cx) => {
     opts.handlers.onClickPlanet(planet.id, e.click_count, cx);
   }).child(
     v_flex26().w_full().items_center().gap(2).child(
-      h_flex28().items_center().gap(5).child(div29().max_w(196).text_size(19).text_color(t.text).truncate().child(heading)).when(
+      h_flex28().max_w_full().items_center().gap(5).child(
+        div29().min_w(0).text_size(opts.compactCard ? 16 : 19).text_color(t.text).truncate().child(heading)
+      ).when(
         planet.pinned === true,
-        (el) => el.child(div29().text_size(11).text_color(t.cyan).child("★"))
+        (el) => el.child(div29().flex_none().text_size(11).text_color(t.cyan).child("★"))
       )
     ).child(
       div29().text_size(11).text_color(t.textDim).truncate().child(`${planet.address} · ${planet.labelKind === "title" ? "terminal" : "planet"}`)
@@ -9899,10 +10000,10 @@ function renderPeerColumn(t, planet, opts) {
   ).child(
     div29().w_full().h(44).overflow_hidden().text_size(13).text_color(t.text).child(planet.blockedRequest ?? planet.currentTask ?? planet.lastAction ?? "")
   ).child(
-    h_flex28().w_full().items_center().justify_between().child(
+    h_flex28().w_full().items_center().justify_between().gap(4).child(
       statusBadge(t, planet.status, {
         compact: true,
-        ...planet.status === "blocked" && planet.sinceMs !== null ? { suffix: formatAgeLabel(planet.sinceMs, opts.nowMs, planet.sinceSource) } : {}
+        ...blockedSuffix !== null ? { suffix: blockedSuffix } : {}
       })
     ).child(
       div29().id(`zoom-planet-${planet.id}`).px(6).py(2).border(1).border_color(t.borderStrong).text_size(11).text_color(t.cyanMuted).hover((s) => s.border_color(t.cyan).bg(t.cyanFill)).on_click((_e, cx) => {
