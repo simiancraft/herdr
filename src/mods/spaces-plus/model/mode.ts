@@ -1,4 +1,11 @@
-import type { Body, EventFilter, ScanMode, SpacesPlusSnapshot } from './types.ts';
+import type {
+  AgentStatus,
+  Body,
+  EventFilter,
+  ScanMode,
+  SpacesPlusSnapshot,
+  TimelineEvent,
+} from './types.ts';
 
 type SnapshotMode = SpacesPlusSnapshot['mode'];
 
@@ -25,15 +32,24 @@ interface EventFilterOption {
 }
 
 export interface EventsModePresentation {
+  readonly entryDisplay: 'status' | 'event-type';
   readonly heading: string;
   readonly countUnit: string;
   readonly timePrefix: string;
+  readonly inspectorKindLabel: 'State' | 'Type';
   readonly inspectorTimeLabel: string;
   readonly inspectorSubtitleKind: string;
   readonly filters: readonly EventFilterOption[];
   readonly uncollectedNote: string;
   readonly emptyListText: string;
   readonly footerEmptyText: string;
+}
+
+export type EventBadgeTone = AgentStatus | TimelineEvent['kind'] | 'unknown';
+
+export interface EventBadgePresentation {
+  readonly label: string;
+  readonly tone: EventBadgeTone;
 }
 
 export interface ShellModePresentation {
@@ -156,17 +172,82 @@ export function attentionAssistAction(
   return { available: true, tooltip: 'Open live terminal to answer' };
 }
 
+const AGENT_STATUS_LABELS: Record<AgentStatus, string> = {
+  working: 'Working',
+  idle: 'Idle',
+  done: 'Finished',
+  blocked: 'Needs you',
+  error: 'Error',
+};
+
+const EVENT_KIND_LABELS: Record<TimelineEvent['kind'], string> = {
+  attention: 'NEEDS YOU',
+  completion: 'COMPLETION',
+  exchange: 'EXCHANGE',
+  transition: 'TRANSITION',
+  gap: 'GAP',
+};
+
+export function agentStatusLabel(status: AgentStatus | null): string {
+  return status !== null ? AGENT_STATUS_LABELS[status] : 'Unknown';
+}
+
+export function eventBadgePresentation(
+  ev: Pick<TimelineEvent, 'kind'>,
+  bodyStatus: AgentStatus | null,
+  presentation: EventsModePresentation,
+): EventBadgePresentation {
+  if (presentation.entryDisplay === 'status') {
+    return {
+      label: agentStatusLabel(bodyStatus),
+      tone: bodyStatus ?? 'unknown',
+    };
+  }
+  return {
+    label: EVENT_KIND_LABELS[ev.kind],
+    tone: ev.kind,
+  };
+}
+
+export function matchesEventFilter(
+  ev: Pick<TimelineEvent, 'kind'>,
+  bodyStatus: AgentStatus | null,
+  filter: EventFilter,
+  presentation: EventsModePresentation,
+): boolean {
+  if (filter === 'all' || !presentation.filters.some((f) => f.id === filter)) {
+    return true;
+  }
+  if (presentation.entryDisplay === 'status') {
+    return bodyStatus === filter;
+  }
+  return ev.kind === filter;
+}
+
+export function formatEventsCountLabel(
+  shown: number,
+  total: number,
+  isFiltered: boolean,
+  presentation: EventsModePresentation,
+): string {
+  return isFiltered ? `${shown} of ${total} shown` : `${total} ${presentation.countUnit}`;
+}
+
 const LIVE_EVENTS_PRESENTATION: EventsModePresentation = {
+  entryDisplay: 'status',
   heading: 'Latest reported states',
   countUnit: 'reported',
   timePrefix: 'State since',
+  inspectorKindLabel: 'State',
   inspectorTimeLabel: 'State since',
   inspectorSubtitleKind: 'Reported state',
   filters: [
     { id: 'all', label: 'All' },
-    { id: 'attention', label: 'Needs you' },
-    { id: 'completion', label: 'Completions' },
-    { id: 'transition', label: 'Transitions' },
+    { id: 'blocked', label: 'Needs you' },
+    { id: 'working', label: 'Working' },
+    { id: 'done', label: 'Finished' },
+    { id: 'idle', label: 'Idle' },
+    { id: 'error', label: 'Error' },
   ],
   uncollectedNote:
     'One latest reported state per live agent. Exchanges and Gaps are not collected in live mode.',
@@ -175,10 +256,12 @@ const LIVE_EVENTS_PRESENTATION: EventsModePresentation = {
 };
 
 const DEMO_EVENTS_PRESENTATION: EventsModePresentation = {
-  heading: 'Latest reported states (demo)',
-  countUnit: 'demo entries',
-  timePrefix: 'State since',
-  inspectorTimeLabel: 'State since',
+  entryDisplay: 'event-type',
+  heading: 'Demo timeline',
+  countUnit: 'demo events',
+  timePrefix: 'Event time',
+  inspectorKindLabel: 'Type',
+  inspectorTimeLabel: 'Event time',
   inspectorSubtitleKind: 'Demo event',
   filters: [
     { id: 'all', label: 'All' },
@@ -189,8 +272,8 @@ const DEMO_EVENTS_PRESENTATION: EventsModePresentation = {
     { id: 'gap', label: 'Gaps (demo)' },
   ],
   uncollectedNote: 'Synthetic demo timeline includes sample Exchanges and Gaps.',
-  emptyListText: 'No demo entries matching this filter.',
-  footerEmptyText: 'Demo observation · no entries',
+  emptyListText: 'No demo events matching this filter.',
+  footerEmptyText: 'Demo timeline · no events',
 };
 
 export function eventsModePresentation(mode: SnapshotMode): EventsModePresentation {

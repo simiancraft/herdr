@@ -5363,27 +5363,74 @@ function attentionAssistAction(bodyPresent, mode, isReplay) {
   }
   return { available: true, tooltip: "Open live terminal to answer" };
 }
+var AGENT_STATUS_LABELS = {
+  working: "Working",
+  idle: "Idle",
+  done: "Finished",
+  blocked: "Needs you",
+  error: "Error"
+};
+var EVENT_KIND_LABELS = {
+  attention: "NEEDS YOU",
+  completion: "COMPLETION",
+  exchange: "EXCHANGE",
+  transition: "TRANSITION",
+  gap: "GAP"
+};
+function agentStatusLabel(status) {
+  return status !== null ? AGENT_STATUS_LABELS[status] : "Unknown";
+}
+function eventBadgePresentation(ev, bodyStatus, presentation) {
+  if (presentation.entryDisplay === "status") {
+    return {
+      label: agentStatusLabel(bodyStatus),
+      tone: bodyStatus ?? "unknown"
+    };
+  }
+  return {
+    label: EVENT_KIND_LABELS[ev.kind],
+    tone: ev.kind
+  };
+}
+function matchesEventFilter(ev, bodyStatus, filter, presentation) {
+  if (filter === "all" || !presentation.filters.some((f) => f.id === filter)) {
+    return true;
+  }
+  if (presentation.entryDisplay === "status") {
+    return bodyStatus === filter;
+  }
+  return ev.kind === filter;
+}
+function formatEventsCountLabel(shown, total, isFiltered, presentation) {
+  return isFiltered ? `${shown} of ${total} shown` : `${total} ${presentation.countUnit}`;
+}
 var LIVE_EVENTS_PRESENTATION = {
+  entryDisplay: "status",
   heading: "Latest reported states",
   countUnit: "reported",
   timePrefix: "State since",
+  inspectorKindLabel: "State",
   inspectorTimeLabel: "State since",
   inspectorSubtitleKind: "Reported state",
   filters: [
     { id: "all", label: "All" },
-    { id: "attention", label: "Needs you" },
-    { id: "completion", label: "Completions" },
-    { id: "transition", label: "Transitions" }
+    { id: "blocked", label: "Needs you" },
+    { id: "working", label: "Working" },
+    { id: "done", label: "Finished" },
+    { id: "idle", label: "Idle" },
+    { id: "error", label: "Error" }
   ],
   uncollectedNote: "One latest reported state per live agent. Exchanges and Gaps are not collected in live mode.",
   emptyListText: "No reported states matching this filter.",
   footerEmptyText: "Live observation · no reported states yet"
 };
 var DEMO_EVENTS_PRESENTATION = {
-  heading: "Latest reported states (demo)",
-  countUnit: "demo entries",
-  timePrefix: "State since",
-  inspectorTimeLabel: "State since",
+  entryDisplay: "event-type",
+  heading: "Demo timeline",
+  countUnit: "demo events",
+  timePrefix: "Event time",
+  inspectorKindLabel: "Type",
+  inspectorTimeLabel: "Event time",
   inspectorSubtitleKind: "Demo event",
   filters: [
     { id: "all", label: "All" },
@@ -5394,8 +5441,8 @@ var DEMO_EVENTS_PRESENTATION = {
     { id: "gap", label: "Gaps (demo)" }
   ],
   uncollectedNote: "Synthetic demo timeline includes sample Exchanges and Gaps.",
-  emptyListText: "No demo entries matching this filter.",
-  footerEmptyText: "Demo observation · no entries"
+  emptyListText: "No demo events matching this filter.",
+  footerEmptyText: "Demo timeline · no events"
 };
 function eventsModePresentation(mode) {
   return mode === "demo" ? DEMO_EVENTS_PRESENTATION : LIVE_EVENTS_PRESENTATION;
@@ -6455,16 +6502,35 @@ function toggleChip(t, options) {
 
 // src/mods/spaces-plus/ui/events.ts
 var EVENT_ROW_H = 74;
-function renderEventRow(t, ev, selection, nowMs, timePrefix) {
+function toneColor(t, tone) {
+  switch (tone) {
+    case "working":
+    case "blocked":
+    case "done":
+    case "idle":
+    case "error":
+      return STATUS_META[tone].color(t);
+    case "attention":
+    case "completion":
+    case "exchange":
+    case "transition":
+    case "gap":
+      return EVENT_KIND_META[tone].color(t);
+    case "unknown":
+      return t.textDim;
+  }
+}
+function renderEventRow(t, ev, index, selection, nowMs, presentation) {
   const selected = selection.kind === "event" && selection.eventId === ev.id;
-  const evMeta = EVENT_KIND_META[ev.kind];
-  const badgeColor = evMeta.color(t);
+  const bodyStatus = ev.bodyId !== null ? index.bodyById.get(ev.bodyId)?.status ?? null : null;
+  const badge = eventBadgePresentation(ev, bodyStatus, presentation);
+  const badgeColor = toneColor(t, badge.tone);
   const ago = formatAgeAgo(ev.atMs, nowMs);
-  const timeText = ago !== null ? `${timePrefix} ${formatClock(ev.atMs)} · ${ago}` : `${timePrefix} ${formatClock(ev.atMs)}`;
+  const timeText = ago !== null ? `${presentation.timePrefix} ${formatClock(ev.atMs)} · ${ago}` : `${presentation.timePrefix} ${formatClock(ev.atMs)}`;
   return v_flex3().w_full().h(EVENT_ROW_H).flex_none().justify_center().px(14).gap(5).border_b(1).border_color(t.hairline).when(selected, (el) => el.bg(t.cyanFill).border_l(2).border_color(t.cyan)).when(!selected, (el) => el.border_l(2).border_color(t.transparent)).cursor_pointer().hover((s) => selected ? s.bg(t.cyanFill) : s.bg(t.hoverBg)).child(
     h_flex5().w_full().items_center().justify_between().gap(12).child(
       h_flex5().items_center().gap(8).min_w(0).child(
-        div4().flex_none().px(6).py(1).border(1).border_color(badgeColor).text_size(10.5).font_semibold().text_color(badgeColor).child(evMeta.label)
+        div4().flex_none().px(6).py(1).border(1).border_color(badgeColor).text_size(10.5).font_semibold().text_color(badgeColor).child(badge.label)
       ).child(
         div4().text_size(14).font_semibold().text_color(selected ? t.cyan : t.text).truncate().child(ev.title)
       )
@@ -6474,15 +6540,18 @@ function renderEventRow(t, ev, selection, nowMs, timePrefix) {
 function renderEventsTab(t, index, selection, filterKind, presentation, nowMs, handlers, canvasHeight) {
   const allEvents = index.eventsDesc;
   const effectiveFilter = presentation.filters.some((f) => f.id === filterKind) ? filterKind : "all";
-  const items = effectiveFilter === "all" ? allEvents : allEvents.filter((ev) => ev.kind === effectiveFilter);
+  const items = allEvents.filter((ev) => {
+    const bodyStatus = ev.bodyId !== null ? index.bodyById.get(ev.bodyId)?.status ?? null : null;
+    return matchesEventFilter(ev, bodyStatus, effectiveFilter, presentation);
+  });
+  const countLabel = formatEventsCountLabel(
+    items.length,
+    allEvents.length,
+    effectiveFilter !== "all",
+    presentation
+  );
   const listHeight = Math.max(160, canvasHeight - 178);
-  return v_flex3().w_full().flex_1().min_h(0).px(24).py(20).gap(12).child(
-    sectionEyebrow(
-      t,
-      presentation.heading,
-      `${items.length} of ${allEvents.length} ${presentation.countUnit}`
-    )
-  ).child(
+  return v_flex3().w_full().flex_1().min_h(0).px(24).py(20).gap(12).child(sectionEyebrow(t, presentation.heading, countLabel)).child(
     div4().w_full().min_w(0).whitespace_normal().text_size(12).text_color(t.textDim).child(presentation.uncollectedNote)
   ).child(
     h_flex5().gap(6).flex_wrap().children(
@@ -6503,9 +6572,7 @@ function renderEventsTab(t, index, selection, filterKind, presentation, nowMs, h
           items.length,
           EVENT_ROW_H,
           (idx) => items[idx]?.id ?? String(idx),
-          (range) => items.slice(range.start, range.end).map(
-            (ev) => renderEventRow(t, ev, selection, nowMs, presentation.timePrefix)
-          )
+          (range) => items.slice(range.start, range.end).map((ev) => renderEventRow(t, ev, index, selection, nowMs, presentation))
         ).size_full().on_item_click((eventId, cx) => handlers.onSelectEvent(eventId, cx))
       ).child(Scrollbar2.vertical("events-list").absolute().inset_0()) : div4().p(18).text_size(13.5).text_color(t.textDim).child(presentation.emptyListText)
     )
@@ -8085,11 +8152,13 @@ function renderCardInspector(props2, factory, factoryIndex, card, fromStation) {
 import { v_flex as v_flex16 } from "gpui-base";
 import { div as div17 } from "gpui-kit";
 function renderEventInspector(props2, ev) {
-  const { t, nowMs, handlers, eventsPresentation } = props2;
+  const { t, index, nowMs, handlers, eventsPresentation } = props2;
   const evAgo = formatAgeAgo(ev.atMs, nowMs);
   const obsText = evAgo !== null ? `${formatClock(ev.atMs)} (${evAgo})` : formatClock(ev.atMs);
+  const bodyStatus = ev.bodyId !== null ? index.bodyById.get(ev.bodyId)?.status ?? null : null;
+  const badge = eventBadgePresentation(ev, bodyStatus, eventsPresentation);
   const body = [
-    v_flex16().gap(6).child(kvRow(t, "Type", EVENT_KIND_META[ev.kind].label)).child(kvRow(t, eventsPresentation.inspectorTimeLabel, obsText)),
+    v_flex16().gap(6).child(kvRow(t, eventsPresentation.inspectorKindLabel, badge.label, badge.tone === "unknown")).child(kvRow(t, eventsPresentation.inspectorTimeLabel, obsText)),
     hairlineH(t),
     div17().text_size(14).text_color(t.text).child(ev.detail)
   ];

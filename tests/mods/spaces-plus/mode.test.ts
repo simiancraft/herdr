@@ -1,10 +1,14 @@
 import { describe, expect, test } from 'bun:test';
 import {
   actionTooltip,
+  agentStatusLabel,
   attentionAssistAction,
   bodyActions,
+  eventBadgePresentation,
   eventsModePresentation,
   externalUrlAction,
+  formatEventsCountLabel,
+  matchesEventFilter,
   shellModePresentation,
 } from '../../../src/mods/spaces-plus/model/mode.ts';
 
@@ -222,34 +226,90 @@ describe('model/mode shellModePresentation', () => {
 });
 
 describe('model/mode eventsModePresentation', () => {
-  test('live presentation names Latest reported states, State since, and omits Exchanges and Gaps with explanation', () => {
+  test('live presentation shows Latest reported states, State since, State field, status filters, and no TRANSITION', () => {
     const live = eventsModePresentation('live');
+    expect(live.entryDisplay).toBe('status');
     expect(live.heading).toBe('Latest reported states');
     expect(live.timePrefix).toBe('State since');
+    expect(live.inspectorKindLabel).toBe('State');
     expect(live.inspectorTimeLabel).toBe('State since');
-    expect(live.filters.map((f) => f.id)).toEqual(['all', 'attention', 'completion', 'transition']);
+    expect(live.filters.map((f) => [f.id, f.label])).toEqual([
+      ['all', 'All'],
+      ['blocked', 'Needs you'],
+      ['working', 'Working'],
+      ['done', 'Finished'],
+      ['idle', 'Idle'],
+      ['error', 'Error'],
+    ]);
     expect(live.uncollectedNote).toContain('Exchanges');
     expect(live.uncollectedNote).toContain('Gaps');
     expect(live.uncollectedNote.toLowerCase()).toContain('not collected');
+
+    // Status labels for every agent status plus null -> Unknown
+    expect(agentStatusLabel('working')).toBe('Working');
+    expect(agentStatusLabel('idle')).toBe('Idle');
+    expect(agentStatusLabel('done')).toBe('Finished');
+    expect(agentStatusLabel('blocked')).toBe('Needs you');
+    expect(agentStatusLabel('error')).toBe('Error');
+    expect(agentStatusLabel(null)).toBe('Unknown');
+
+    // Live badge uses current body status, never TRANSITION
+    expect(eventBadgePresentation({ kind: 'transition' }, 'working', live)).toEqual({
+      label: 'Working',
+      tone: 'working',
+    });
+    expect(eventBadgePresentation({ kind: 'transition' }, 'idle', live)).toEqual({
+      label: 'Idle',
+      tone: 'idle',
+    });
+    expect(eventBadgePresentation({ kind: 'transition' }, 'error', live)).toEqual({
+      label: 'Error',
+      tone: 'error',
+    });
+    expect(eventBadgePresentation({ kind: 'transition' }, null, live)).toEqual({
+      label: 'Unknown',
+      tone: 'unknown',
+    });
+
+    // Live filter matches actual body status
+    expect(matchesEventFilter({ kind: 'transition' }, 'working', 'working', live)).toBe(true);
+    expect(matchesEventFilter({ kind: 'transition' }, 'idle', 'working', live)).toBe(false);
+    expect(matchesEventFilter({ kind: 'completion' }, 'done', 'done', live)).toBe(true);
+    expect(matchesEventFilter({ kind: 'attention' }, 'blocked', 'blocked', live)).toBe(true);
+    expect(matchesEventFilter({ kind: 'transition' }, 'working', 'all', live)).toBe(true);
+
+    // Count wording uses 'N of M shown' when filtered and 'M reported' when unfiltered
+    expect(formatEventsCountLabel(18, 48, true, live)).toBe('18 of 48 shown');
+    expect(formatEventsCountLabel(48, 48, false, live)).toBe('48 reported');
   });
 
-  test('demo presentation keeps Exchanges and Gaps explicitly labeled as demo', () => {
+  test('demo presentation uses Demo timeline, Event time, Type field, and demo-labeled Exchanges and Gaps', () => {
     const demo = eventsModePresentation('demo');
-    expect(demo.heading).toContain('Latest reported states');
-    expect(demo.heading.toLowerCase()).toContain('demo');
-    expect(demo.timePrefix).toBe('State since');
-    expect(demo.inspectorTimeLabel).toBe('State since');
-    expect(demo.filters.map((f) => f.id)).toEqual([
-      'all',
-      'attention',
-      'completion',
-      'exchange',
-      'transition',
-      'gap',
+    expect(demo.entryDisplay).toBe('event-type');
+    expect(demo.heading).toBe('Demo timeline');
+    expect(demo.timePrefix).toBe('Event time');
+    expect(demo.inspectorKindLabel).toBe('Type');
+    expect(demo.inspectorTimeLabel).toBe('Event time');
+    expect(demo.filters.map((f) => [f.id, f.label])).toEqual([
+      ['all', 'All'],
+      ['attention', 'Needs you'],
+      ['completion', 'Completions'],
+      ['exchange', 'Exchanges (demo)'],
+      ['transition', 'Transitions'],
+      ['gap', 'Gaps (demo)'],
     ]);
-    const exchangeFilter = demo.filters.find((f) => f.id === 'exchange');
-    const gapFilter = demo.filters.find((f) => f.id === 'gap');
-    expect(exchangeFilter?.label).toBe('Exchanges (demo)');
-    expect(gapFilter?.label).toBe('Gaps (demo)');
+
+    expect(eventBadgePresentation({ kind: 'exchange' }, 'working', demo)).toEqual({
+      label: 'EXCHANGE',
+      tone: 'exchange',
+    });
+    expect(eventBadgePresentation({ kind: 'gap' }, null, demo)).toEqual({
+      label: 'GAP',
+      tone: 'gap',
+    });
+    expect(matchesEventFilter({ kind: 'exchange' }, 'working', 'exchange', demo)).toBe(true);
+    expect(matchesEventFilter({ kind: 'transition' }, 'working', 'exchange', demo)).toBe(false);
+    expect(formatEventsCountLabel(4, 14, true, demo)).toBe('4 of 14 shown');
+    expect(formatEventsCountLabel(14, 14, false, demo)).toBe('14 demo events');
   });
 });
