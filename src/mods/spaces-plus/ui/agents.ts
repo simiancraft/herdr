@@ -4,6 +4,7 @@ import { div, svg } from 'gpui-kit';
 import { ICONS } from '../model/assets.ts';
 import {
   bodyLabel,
+  cleanDisplayMessage,
   describeBodyLocation,
   formatAgeLabel,
   formatAgentCompactLocation,
@@ -29,13 +30,15 @@ interface AgentsTabHandlers {
 function formatAgentNowCell(body: Body): { text: string; muted: boolean } {
   if (body.status === 'blocked') {
     const kindPrefix = body.blockedKind !== null ? `[${body.blockedKind}] ` : '';
-    if (body.blockedRequest !== null) {
-      return { text: `${kindPrefix}${body.blockedRequest}`, muted: false };
+    const cleanedRequest = cleanDisplayMessage(body.blockedRequest)?.trim() ?? '';
+    if (cleanedRequest.length > 0) {
+      return { text: `${kindPrefix}${cleanedRequest}`, muted: false };
     }
     return { text: `${kindPrefix}No message reported`, muted: true };
   }
-  if (body.currentTask !== null) {
-    return { text: body.currentTask, muted: false };
+  const cleanedTask = cleanDisplayMessage(body.currentTask)?.trim() ?? '';
+  if (cleanedTask.length > 0) {
+    return { text: cleanedTask, muted: false };
   }
   if (body.title !== null) {
     return { text: `Title: ${body.title}`, muted: true };

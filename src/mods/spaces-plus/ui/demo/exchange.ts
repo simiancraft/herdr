@@ -1,7 +1,7 @@
 import { h_flex, v_flex } from 'gpui-base';
 import type { NativeElement } from 'gpui-kit';
 import { div } from 'gpui-kit';
-import { formatAgeAgo, formatClock } from '../../model/format.ts';
+import { cleanDisplayMessage, formatAgeAgo, formatClock } from '../../model/format.ts';
 import type { ExchangeItem } from '../../model/types.ts';
 import type { InspectorProps } from '../inspector/layout.ts';
 import { inspectorFrame } from '../inspector/layout.ts';
@@ -23,7 +23,7 @@ export function renderExchangeInspector(props: InspectorProps, ex: ExchangeItem)
     v_flex()
       .gap(6)
       .child(sectionEyebrow(t, 'Summary'))
-      .child(div().text_size(14).text_color(t.text).child(ex.summary)),
+      .child(div().text_size(14).text_color(t.text).child(cleanDisplayMessage(ex.summary))),
     hairlineH(t),
     v_flex()
       .gap(6)

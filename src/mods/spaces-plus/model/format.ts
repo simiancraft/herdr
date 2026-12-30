@@ -633,12 +633,160 @@ export function formatPresenceNote(
   }
 }
 
+function isAsciiAlphaNum(ch: string | undefined): boolean {
+  if (ch === undefined) return false;
+  const code = ch.charCodeAt(0);
+  return (
+    (code >= 48 && code <= 57) || // 0-9
+    (code >= 65 && code <= 90) || // A-Z
+    (code >= 97 && code <= 122) // a-z
+  );
+}
+
+function isInlineSpace(ch: string | undefined): boolean {
+  return ch === ' ' || ch === '\t' || ch === '\n' || ch === '\r';
+}
+
+function stripPairedCodeSpans(text: string): string {
+  let out = '';
+  let i = 0;
+  while (i < text.length) {
+    if (text[i] === '`') {
+      if (text[i + 1] === '`') {
+        while (i < text.length && text[i] === '`') {
+          out += '`';
+          i += 1;
+        }
+        continue;
+      }
+      const close = text.indexOf('`', i + 1);
+      if (close > i + 1 && text[close + 1] !== '`') {
+        out += text.slice(i + 1, close);
+        i = close + 1;
+        continue;
+      }
+      out += '`';
+      i += 1;
+      continue;
+    }
+    out += text[i] ?? '';
+    i += 1;
+  }
+  return out;
+}
+
+function findClosingBold(text: string, openIdx: number): number {
+  let j = openIdx + 2;
+  while (j < text.length - 1) {
+    if (text[j] === '`' && text[j + 1] !== '`') {
+      const codeClose = text.indexOf('`', j + 1);
+      if (codeClose > j + 1 && text[codeClose + 1] !== '`') {
+        j = codeClose + 1;
+        continue;
+      }
+    }
+    if (text[j] === '*' && text[j + 1] === '*') {
+      if (text[j + 2] === '*') {
+        while (j < text.length && text[j] === '*') {
+          j += 1;
+        }
+        continue;
+      }
+      const prev = text[j - 1];
+      const next = text[j + 2];
+      if (j > openIdx + 2 && !isInlineSpace(prev) && prev !== '*' && !isAsciiAlphaNum(next)) {
+        return j;
+      }
+    }
+    j += 1;
+  }
+  return -1;
+}
+
+/**
+ * Cleans lightweight inline markdown from an agent's reported message for plain-text display:
+ * - Drops a leading heading marker (`# ` through `###### `) at the start; list markers are kept as plain text.
+ * - Removes markers of paired `**bold**` (leaving intraword bold and math like `x**y** z`, `x **y**z`, and
+ *   `2**3**4` alone on purpose) and paired `` `code` `` spans.
+ * - Preserves everything else verbatim: unpaired `*` or `` ` ``, single `*x*` / `_x_`, `snake_case`, and links.
+ * - Runs in O(n) linear time even on repeated unclosed openers.
+ * - Leaves `null` and `''` unchanged. The model always retains the raw reported text.
+ */
+export function cleanDisplayMessage(message: string): string;
+export function cleanDisplayMessage(message: null): null;
+export function cleanDisplayMessage(message: string | null): string | null;
+export function cleanDisplayMessage(message: string | null): string | null {
+  if (message === null || message.length === 0) return message;
+  const text = message.replace(/^#{1,6}[ \t]+/, '');
+  const parts: string[] = [];
+  let plainStart = 0;
+  let i = 0;
+  let noMoreBoldClose = false;
+
+  while (i < text.length) {
+    const ch = text[i];
+    if (ch === '`') {
+      if (text[i + 1] === '`') {
+        while (i < text.length && text[i] === '`') {
+          i += 1;
+        }
+        continue;
+      }
+      const close = text.indexOf('`', i + 1);
+      if (close > i + 1 && text[close + 1] !== '`') {
+        if (i > plainStart) parts.push(text.slice(plainStart, i));
+        parts.push(text.slice(i + 1, close));
+        i = close + 1;
+        plainStart = i;
+        continue;
+      }
+      i += 1;
+      continue;
+    }
+    if (ch === '*' && text[i + 1] === '*') {
+      if (text[i + 2] === '*') {
+        while (i < text.length && text[i] === '*') {
+          i += 1;
+        }
+        continue;
+      }
+      if (!noMoreBoldClose) {
+        const prev = i > 0 ? text[i - 1] : undefined;
+        const afterOpen = text[i + 2];
+        if (
+          !isAsciiAlphaNum(prev) &&
+          afterOpen !== undefined &&
+          !isInlineSpace(afterOpen) &&
+          afterOpen !== '*'
+        ) {
+          const close = findClosingBold(text, i);
+          if (close !== -1) {
+            if (i > plainStart) parts.push(text.slice(plainStart, i));
+            parts.push(stripPairedCodeSpans(text.slice(i + 2, close)));
+            i = close + 2;
+            plainStart = i;
+            continue;
+          }
+          noMoreBoldClose = true;
+        }
+      }
+      i += 2;
+      continue;
+    }
+    i += 1;
+  }
+
+  if (plainStart === 0) return text;
+  if (plainStart < text.length) parts.push(text.slice(plainStart));
+  return parts.join('');
+}
+
 /**
  * Unknown-as-value helper for nullable status or blocked messages: returns the
- * trimmed message when non-empty, otherwise `fallback`.
+ * cleaned, trimmed message when non-empty, otherwise `fallback`.
  */
 export function messageLine(message: string | null, fallback: string): string {
   if (message === null) return fallback;
-  const trimmed = message.trim();
+  const trimmed = cleanDisplayMessage(message).trim();
   return trimmed.length > 0 ? trimmed : fallback;
 }
