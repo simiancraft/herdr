@@ -21,6 +21,7 @@ import {
   renderActiveCanvasZone,
   renderActiveInspectorZone,
 } from './runtime/canvas-zones.ts';
+import { ComponentsController } from './runtime/components-controller.ts';
 import { DebugController } from './runtime/debug-controller.ts';
 import { FocusController } from './runtime/focus-controller.ts';
 import { PointerClickTracker } from './runtime/pointer-nav.ts';
@@ -55,6 +56,7 @@ export default class SimianSpace extends View {
   private readonly pointer = new PointerClickTracker();
   private readonly handles = new ViewHandles();
   private readonly debug = new DebugController();
+  private readonly components = new ComponentsController();
   private clockTask: Task | null = null;
   private focusWatchTask: Task | null = null;
   private actionNotice: string | null = null;
@@ -167,6 +169,7 @@ export default class SimianSpace extends View {
     this.focusWatchTask?.cancel();
     this.focusWatchTask = null;
     this.debug.close();
+    this.components.close();
     this.factoryLoader.close();
     this.focus.close();
     this.handles.close();
@@ -289,6 +292,7 @@ export default class SimianSpace extends View {
         handles: this.handles,
         snapshots: this.snapshots,
         debug: this.debug,
+        components: this.components,
         handlers: this.handlers,
       }),
       inspectorZone: renderActiveInspectorZone(frame, {

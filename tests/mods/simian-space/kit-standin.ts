@@ -419,11 +419,49 @@ export async function installKitStandin(): Promise<void> {
         return { dashed: this.dashed };
       };
     }
+    const makeMockBackground = (kind: string, meta: Record<string, unknown>) => {
+      const bgObj = {
+        kind,
+        ...meta,
+        opacity: (factor: number) => {
+          renderCounters.hostCalls += 1;
+          return makeMockBackground(kind, { ...meta, opacity: factor });
+        },
+        color_space: (space: string) => {
+          renderCounters.hostCalls += 1;
+          return makeMockBackground(kind, { ...meta, colorSpace: space });
+        },
+      };
+      return bgObj;
+    };
+    const MockBackground = {
+      solid: (color: string) => {
+        renderCounters.hostCalls += 1;
+        return makeMockBackground('solid', { color });
+      },
+      stop: (color: string, percentage: number) => {
+        renderCounters.hostCalls += 1;
+        return { color, percentage };
+      },
+      linear_gradient: (angle: number, from: unknown, to: unknown) => {
+        renderCounters.hostCalls += 1;
+        return makeMockBackground('linear_gradient', { angle, from, to });
+      },
+      pattern_slash: (color: string, width: number, interval: number) => {
+        renderCounters.hostCalls += 1;
+        return makeMockBackground('pattern_slash', { color, width, interval });
+      },
+      checkerboard: (color: string, size: number) => {
+        renderCounters.hostCalls += 1;
+        return makeMockBackground('checkerboard', { color, size });
+      },
+    };
     return {
       div: mk('div'),
       svg: mk('svg'),
       image: mk('image'),
       PathBuilder: MockPathBuilder,
+      Background: MockBackground,
       View: class {
         init(_p: unknown, _cx: unknown) {}
         close(_cx: unknown) {}

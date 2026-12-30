@@ -155,6 +155,7 @@ describe('pure key map (model/focus/keys.ts)', () => {
       { key: '3', expected: { kind: 'shortcut', target: { kind: 'tab', tab: 'agents' } } },
       { key: '4', expected: { kind: 'shortcut', target: { kind: 'tab', tab: 'events' } } },
       { key: '5', expected: { kind: 'shortcut', target: { kind: 'tab', tab: 'debug' } } },
+      { key: '6', expected: { kind: 'shortcut', target: { kind: 'tab', tab: 'components' } } },
       { key: 'm', expected: { kind: 'shortcut', target: { kind: 'motion' } } },
       { key: '[', expected: { kind: 'shortcut', target: { kind: 'peer-step', delta: -1 } } },
       { key: ']', expected: { kind: 'shortcut', target: { kind: 'peer-step', delta: 1 } } },

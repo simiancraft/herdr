@@ -46,7 +46,8 @@ function parseTopTab(raw: unknown): TopTab | null {
     raw === 'factories' ||
     raw === 'agents' ||
     raw === 'events' ||
-    raw === 'debug'
+    raw === 'debug' ||
+    raw === 'components'
   ) {
     return raw;
   }

@@ -69,7 +69,14 @@ describe('parseModProps', () => {
   });
 
   test('accepts every valid TopTab and UniverseScale', () => {
-    for (const tab of ['universe', 'factories', 'agents', 'events', 'debug'] as const) {
+    for (const tab of [
+      'universe',
+      'factories',
+      'agents',
+      'events',
+      'debug',
+      'components',
+    ] as const) {
       expect(parseModProps({ tab }).initialTab).toBe(tab);
     }
     for (const scale of ['all', 'galaxy', 'system', 'planet'] as const) {

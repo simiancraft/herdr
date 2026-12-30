@@ -85,6 +85,7 @@ const KEY_INTENT_TABLE: ReadonlyMap<string, KeyTableEntry> = new Map<string, Key
   ['3', { kind: 'shortcut', target: { kind: 'tab', tab: 'agents' } }],
   ['4', { kind: 'shortcut', target: { kind: 'tab', tab: 'events' } }],
   ['5', { kind: 'shortcut', target: { kind: 'tab', tab: 'debug' } }],
+  ['6', { kind: 'shortcut', target: { kind: 'tab', tab: 'components' } }],
   ['m', { kind: 'shortcut', target: { kind: 'motion' } }],
   ['[', { kind: 'shortcut', target: { kind: 'peer-step', delta: -1 } }],
   [']', { kind: 'shortcut', target: { kind: 'peer-step', delta: 1 } }],

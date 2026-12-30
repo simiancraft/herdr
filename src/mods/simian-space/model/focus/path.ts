@@ -36,6 +36,7 @@ const NAV_TAB_SPECS: readonly {
   { id: 'agents', hint: 'Priority table across all machines (3)', col: 0, row: 1 },
   { id: 'events', hint: 'Latest reported agent states (4)', col: 1, row: 1 },
   { id: 'debug', hint: 'Procedural body renderer lab (5)', col: 0, row: 2 },
+  { id: 'components', hint: 'UI component kit catalogue (6)', col: 1, row: 2 },
 ];
 
 const SCAN_SPECS: readonly {
