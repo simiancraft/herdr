@@ -681,7 +681,14 @@ function renderFactoryRailCard(
         )
         .child(
           h_flex()
+            .id('rail-factory-decisions')
             .justify_between()
+            .cursor_pointer()
+            .hover((s) => s.bg(t.hoverBg))
+            .on_click((_e, cx) => {
+              cx.stop_propagation();
+              handlers.onOpenFactoryDecisions(cx);
+            })
             .child(div().text_color(t.textDim).child('Decisions'))
             .child(
               div()

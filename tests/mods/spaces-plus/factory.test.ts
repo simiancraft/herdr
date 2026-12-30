@@ -12,6 +12,7 @@ import {
   completeFactoryLoad,
   computeBoardConfigLayout,
   computeStationQueueHeight,
+  decisionStations,
   defaultCollapsedPhases,
   EMPTY_STRIP_H,
   estimatePhaseBlockHeight,
@@ -21,7 +22,6 @@ import {
   failFactoryLoad,
   filterLane,
   findLaneAnchorIndex,
-  firstDecisionStationId,
   orderedDiagramPhases,
   PHASE_BODY_PAD_Y,
   PHASE_HEADER_H,
@@ -1176,7 +1176,7 @@ describe('Factory pure UI-support helpers', () => {
     expect(filterLane(cards, 'missing', searchTextById)).toEqual([]);
   });
 
-  test('factoryTotals, defaultCollapsedPhases, and firstDecisionStationId compute accurate model summaries', () => {
+  test('factoryTotals, defaultCollapsedPhases, and decisionStations compute accurate model summaries', () => {
     const snapshot = buildFactorySnapshot(buildWalkthroughBPages(), BURNDOWN_BLUEPRINT, NOW);
 
     expect(factoryTotals(snapshot)).toEqual({
@@ -1191,23 +1191,31 @@ describe('Factory pure UI-support helpers', () => {
 
     expect(defaultCollapsedPhases(snapshot)).toEqual(new Set(['phase-terminal']));
 
-    // First decision station in Walkthrough B station order is H1
-    expect(firstDecisionStationId(snapshot)).toBe('H1');
+    // decisionStations lists every decision station with its count and strictly excludes H3 Parked
+    const decisions = decisionStations(snapshot);
+    expect(
+      decisions.map((s) => ({ id: s.id, count: s.cardIds.length, presence: s.presence })),
+    ).toEqual([
+      { id: 'H1', count: 3, presence: 'board-and-blueprint' },
+      { id: 'H2', count: 2, presence: 'board-and-blueprint' },
+      { id: 'P1', count: 0, presence: 'blueprint-only' },
+    ]);
+    expect(decisions.some((s) => s.id === 'H3')).toBe(false);
 
-    // Never hardcoded to H1: when a board puts Needs human (H2) before Needs decision (H1), picks H2
+    // Preserves board order when Needs human (H2) appears before Needs decision (H1)
     const reordered = buildFactorySnapshot(
       [wrapOrgPage(['🙋 Parked', '🙋 Needs human', '🙋 Needs decision'], [])],
       BURNDOWN_BLUEPRINT,
       NOW,
     );
-    expect(firstDecisionStationId(reordered)).toBe('H2');
+    expect(decisionStations(reordered).map((s) => s.id)).toEqual(['H2', 'H1', 'P1']);
 
-    // Returns null when no station has role === 'decision'
+    // Returns empty array when no station has role === 'decision'
     const noDecisionFactory: Factory = {
       ...reordered,
       stations: reordered.stations.filter((s) => s.role !== 'decision'),
     };
-    expect(firstDecisionStationId(noDecisionFactory)).toBeNull();
+    expect(decisionStations(noDecisionFactory)).toEqual([]);
   });
 
   test('phaseRoutes aggregates inter-phase exits without duplicates and separates ticket.reconcile', () => {

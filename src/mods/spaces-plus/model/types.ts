@@ -312,6 +312,7 @@ export type SelectionTarget =
   | { kind: 'workstation'; workstationId: string }
   | { kind: 'station'; factoryId: string; stationId: string }
   | { kind: 'unclassified'; factoryId: string }
+  | { kind: 'decisions'; factoryId: string }
   | { kind: 'card'; factoryId: string; cardId: string; fromStationId: string | null }
   | { kind: 'attention' }
   | { kind: 'event'; eventId: string };

@@ -1211,13 +1211,12 @@ export function defaultCollapsedPhases(factory: Factory): Set<string> {
   return collapsed;
 }
 
-export function firstDecisionStationId(factory: Factory): string | null {
-  for (const station of factory.stations) {
-    if (station.role === 'decision') {
-      return station.id;
-    }
-  }
-  return null;
+/**
+ * Returns every decision station (`role === 'decision'`) in board/blueprint order,
+ * strictly excluding Parked (`role === 'parked'`) and non-decision lanes.
+ */
+export function decisionStations(factory: Factory): Station[] {
+  return factory.stations.filter((station) => station.role === 'decision');
 }
 
 interface PhaseRoute {
