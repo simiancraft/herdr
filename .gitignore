@@ -7,5 +7,6 @@ node_modules/
 
 .DS_Store
 
-# Which Herdr windows `bun run sync` reaches: machine names and paths stay out of the repository.
-homes.local.json
+# About whoever is working here, never for the repository: homes.local.json (the windows
+# `bun run sync` reaches) and private.local.txt (names scripts/private.ts refuses).
+*.local.*

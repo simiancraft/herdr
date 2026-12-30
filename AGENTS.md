@@ -2,8 +2,11 @@
 
 Mods and layouts for the Herdr desktop app, one folder per piece, in `mods/`
 and `layouts/`. The repository is public:
-never commit machine names, addresses, accounts, tokens, or personal paths, and ask before
-pushing, since a push publishes.
+never commit machine names, addresses, accounts, tokens, client names, or personal paths, and ask
+before pushing, since a push publishes. `scripts/private.ts` refuses those it can recognize, in
+files and commit messages; list any other name in `private.local.txt`, which git ignores. It does
+not read images, and it sees a pull request's text only if you run it:
+`bun run private --file <path>`. Never pass `--no-verify`.
 
 ## Before writing mod code
 
