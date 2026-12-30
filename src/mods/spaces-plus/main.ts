@@ -37,6 +37,7 @@ import { readModProps } from './io/props.ts';
 import { ART } from './model/assets.ts';
 import { BURNDOWN_BLUEPRINT } from './model/blueprint.data.ts';
 import { buildDemoSnapshot } from './model/demo.ts';
+import type { StationExitStepKind } from './model/factory/layout.ts';
 import type { FactoryLoadState } from './model/factory/load.ts';
 import { buildFactorySnapshot } from './model/factory/snapshot.ts';
 import { findLaneAnchorIndex } from './model/factory/station.ts';
@@ -401,6 +402,15 @@ export default class SpacesPlus extends View {
     onFollowStationExit: this.guardClick((factoryId: string, stationId: string, cx: Context) =>
       this.dispatch({ type: 'follow-station-exit', factoryId, stationId }, cx),
     ),
+    onStepStationExits: (
+      direction: -1 | 1,
+      step: StationExitStepKind,
+      visibleCount: number,
+      totalExits: number,
+      cx: Context,
+    ) => {
+      this.dispatch({ type: 'step-station-exits', direction, step, visibleCount, totalExits }, cx);
+    },
     onBackToStation: this.guardClick(
       (factoryId: string, stationId: string, anchorCardId: string, cx: Context) =>
         this.dispatch({ type: 'back-to-station', factoryId, stationId, anchorCardId }, cx),
@@ -885,6 +895,7 @@ export default class SpacesPlus extends View {
             expandedLists: expandedSet,
             laneFilter: this.nav.laneFilter,
             laneSearchInput: this.laneSearchInput,
+            stationExitStart: this.nav.stationExitStart,
             inspectorScrollHandle: this.inspectorScrollHandle,
             laneScrollHandle: this.laneScrollHandle,
             familyKey: this.nav.familyKey,

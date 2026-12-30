@@ -15,9 +15,205 @@ const STATION_SUMMARY_COMPACT_H = 84;
 const STATION_SUMMARY_FEW_EXITS_H = 156;
 export const STATION_SUMMARY_MANY_EXITS_MAX_H = 240;
 const STATION_SUMMARY_MANY_EXITS_THRESHOLD = 4;
-const STATION_SUMMARY_DIVIDER_H = 1;
+export const STATION_SUMMARY_DIVIDER_H = 1;
 const STATION_SEARCH_BAR_H = 77;
 const STATION_QUEUE_PADDING_H = 16;
+
+export const STATION_SUMMARY_PAD_Y = 8;
+export const STATION_SUMMARY_BLOCK_GAP = 6;
+export const STATION_METRICS_ROW_H = 45;
+export const STATION_UNAVAILABLE_LINE_H = 19;
+export const STATION_UNAVAILABLE_GAP_H = 4;
+export const STATION_PRESENCE_NOTE_PAD_Y = 8;
+export const STATION_PRESENCE_NOTE_TITLE_H = 18;
+export const STATION_PRESENCE_NOTE_GAP_H = 3;
+export const STATION_PRESENCE_NOTE_BODY_LINES = 3;
+export const STATION_PRESENCE_NOTE_BODY_LINE_H = 19;
+export const STATION_PRESENCE_NOTE_BODY_H =
+  STATION_PRESENCE_NOTE_BODY_LINES * STATION_PRESENCE_NOTE_BODY_LINE_H;
+export const STATION_PRESENCE_NOTE_H =
+  STATION_PRESENCE_NOTE_PAD_Y * 2 +
+  STATION_PRESENCE_NOTE_TITLE_H +
+  STATION_PRESENCE_NOTE_GAP_H +
+  STATION_PRESENCE_NOTE_BODY_H;
+export const STATION_EXITS_HEADER_H = 22;
+export const STATION_EXITS_HEADER_GAP_H = 4;
+export const STATION_EXIT_ROW_H = 22;
+export const STATION_EXIT_ROW_GAP_H = 2;
+const STATION_EXIT_ROW_STRIDE_H = STATION_EXIT_ROW_H + STATION_EXIT_ROW_GAP_H;
+
+interface StationSummaryLayoutInput {
+  summaryCap: number;
+  hasPresenceNote: boolean;
+  hasMetricCells: boolean;
+  hasUnavailableLine: boolean;
+  exitCount: number;
+}
+
+type StationSummaryMode = 'none' | 'fit' | 'paged-exits' | 'scroll-all';
+
+interface StationSummaryLayout {
+  readonly mode: StationSummaryMode;
+  /** Number of whole exit rows shown (`exitCount` when `'fit'`, fitted whole rows when `'paged-exits'`, `1` when `'scroll-all'` has exits). */
+  readonly visibleExitRows: number;
+  /** True when exits are paged with range/Prev/Next controls and wheel stepping (`'paged-exits'`, or `'scroll-all'` with `exitCount > 1`). */
+  readonly paged: boolean;
+  /** Exact natural height of all summary blocks computed from the exported constants (`0` when `'none'`). */
+  readonly naturalHeight: number;
+}
+
+/**
+ * Decides how the Station Inspector summary renders within `summaryCap` (P6 / F2 / F3), using the
+ * exact exported block heights that `ui/inspector/station.ts` sets on each element:
+ * - `'none'` when `summaryCap <= 0` or no summary content exists.
+ * - `'fit'` when all blocks (presence note, side-by-side metrics, and every exit row) fit inside
+ *   `summaryCap` (no scroll, no paging, every exit row full and unclipped).
+ * - `'paged-exits'` when exits exceed `summaryCap` but metrics + `Legal exits (N)` heading + at
+ *   least one whole exit row fit (no scroll container for exits: renders an exact integer count
+ *   of whole rows controlled by Previous / Next buttons and single-row wheel steps).
+ * - `'scroll-all'` when non-exit overhead plus one exit row exceeds `summaryCap` (e.g. `summaryCap = 60px`
+ *   at 870x390 or a presence note + metrics overflowing a 156px cap): the whole summary scrolls so
+ *   metrics/note remain reachable above, and when `exitCount > 1` the exits block is still paged
+ *   at 1 whole row (`visibleExitRows: 1, paged: true`) so scrolling never rests on cut exit rows.
+ */
+export function computeStationSummaryLayout(
+  input: StationSummaryLayoutInput,
+): StationSummaryLayout {
+  const cap = Math.max(0, Math.floor(input.summaryCap));
+  const exits = Math.max(0, Math.floor(input.exitCount));
+  const hasTopContent = input.hasPresenceNote || input.hasMetricCells || input.hasUnavailableLine;
+  if (cap === 0 || !(hasTopContent || exits > 0)) {
+    return { mode: 'none', visibleExitRows: 0, paged: false, naturalHeight: 0 };
+  }
+
+  let topBlocks = 0;
+  let topHeight = 0;
+  if (input.hasPresenceNote) {
+    topHeight += STATION_PRESENCE_NOTE_H;
+    topBlocks += 1;
+  }
+  if (input.hasMetricCells) {
+    topHeight += STATION_METRICS_ROW_H;
+    topBlocks += 1;
+    if (input.hasUnavailableLine) {
+      topHeight += STATION_UNAVAILABLE_GAP_H + STATION_UNAVAILABLE_LINE_H;
+    }
+  } else if (input.hasUnavailableLine) {
+    topHeight += STATION_UNAVAILABLE_LINE_H;
+    topBlocks += 1;
+  }
+  if (topBlocks > 1) {
+    topHeight += (topBlocks - 1) * STATION_SUMMARY_BLOCK_GAP;
+  }
+
+  const dividerOverhead =
+    exits > 0 && hasTopContent ? STATION_SUMMARY_DIVIDER_H + STATION_SUMMARY_BLOCK_GAP * 2 : 0;
+  const exitsHeaderOverhead = exits > 0 ? STATION_EXITS_HEADER_H + STATION_EXITS_HEADER_GAP_H : 0;
+  const nonExitOverhead =
+    STATION_SUMMARY_PAD_Y * 2 + topHeight + dividerOverhead + exitsHeaderOverhead;
+  const exitsNeeded = exits > 0 ? exits * STATION_EXIT_ROW_STRIDE_H - STATION_EXIT_ROW_GAP_H : 0;
+  const naturalHeight = nonExitOverhead + exitsNeeded;
+
+  if (naturalHeight <= cap) {
+    return { mode: 'fit', visibleExitRows: exits, paged: false, naturalHeight };
+  }
+
+  const exitsRoom = cap - nonExitOverhead;
+  if (exits > 0 && exitsRoom >= STATION_EXIT_ROW_H) {
+    const fullRows = Math.floor((exitsRoom + STATION_EXIT_ROW_GAP_H) / STATION_EXIT_ROW_STRIDE_H);
+    return { mode: 'paged-exits', visibleExitRows: fullRows, paged: true, naturalHeight };
+  }
+
+  return {
+    mode: 'scroll-all',
+    visibleExitRows: exits > 0 ? 1 : 0,
+    paged: exits > 1,
+    naturalHeight,
+  };
+}
+
+export type StationExitStepKind = 'row' | 'page';
+
+interface StationExitWindow {
+  /** Clamped 0-based start index of the first visible exit row. */
+  readonly start: number;
+  /** Exclusive end index (`start + count`). */
+  readonly end: number;
+  /** Number of rows shown in this window (`end - start`). */
+  readonly count: number;
+  /** Total number of exits on the station. */
+  readonly total: number;
+  /** True when `total > count` (range label and Previous / Next controls shown). */
+  readonly paged: boolean;
+  /** 1-based `'a to b of N'` range label when paged, else `null`. */
+  readonly rangeText: string | null;
+  /** True when Previous can step backward (`start > 0`). */
+  readonly canPrev: boolean;
+  /** True when Next can step forward (`end < total`). */
+  readonly canNext: boolean;
+}
+
+/**
+ * Pure window calculation for paged Station Inspector exits (F2).
+ * Clamps `requestedStart` into `[0, max(0, total - visibleCount)]` when the exit count or
+ * visible row count changes, returns the `[start, end)` slice, `'a to b of N'` range text,
+ * and live state of Previous / Next controls.
+ */
+export function computeStationExitWindow(
+  requestedStart: number,
+  visibleCount: number,
+  total: number,
+): StationExitWindow {
+  const safeTotal = Math.max(0, Math.floor(total));
+  if (safeTotal === 0) {
+    return {
+      start: 0,
+      end: 0,
+      count: 0,
+      total: 0,
+      paged: false,
+      rangeText: null,
+      canPrev: false,
+      canNext: false,
+    };
+  }
+  const safeVisible = Math.min(safeTotal, Math.max(1, Math.floor(visibleCount)));
+  const maxStart = Math.max(0, safeTotal - safeVisible);
+  const start = Math.min(maxStart, Math.max(0, Math.floor(requestedStart)));
+  const end = start + safeVisible;
+  const paged = safeTotal > safeVisible;
+  return {
+    start,
+    end,
+    count: safeVisible,
+    total: safeTotal,
+    paged,
+    rangeText: paged ? `${start + 1} to ${end} of ${safeTotal}` : null,
+    canPrev: paged && start > 0,
+    canNext: paged && end < safeTotal,
+  };
+}
+
+/**
+ * Steps `stationExitStart` backward (`direction: -1`) or forward (`direction: 1`) by either
+ * one row (`kind: 'row'`, wheel) or one page (`kind: 'page'`, `visibleCount` rows for
+ * Previous / Next controls), clamped to `[0, max(0, total - visibleCount)]` so the last page stays full.
+ */
+export function stepStationExitStart(
+  currentStart: number,
+  direction: -1 | 1,
+  kind: StationExitStepKind,
+  visibleCount: number,
+  total: number,
+): number {
+  const safeTotal = Math.max(0, Math.floor(total));
+  if (safeTotal === 0) return 0;
+  const safeVisible = Math.min(safeTotal, Math.max(1, Math.floor(visibleCount)));
+  const maxStart = Math.max(0, safeTotal - safeVisible);
+  const clampedCurrent = Math.min(maxStart, Math.max(0, Math.floor(currentStart)));
+  const stride = kind === 'page' ? safeVisible : 1;
+  return Math.min(maxStart, Math.max(0, clampedCurrent + direction * stride));
+}
 
 interface StationQueueHeightInput {
   canvasHeight: number;

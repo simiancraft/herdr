@@ -184,24 +184,31 @@ export async function installKitStandin(): Promise<void> {
     },
     release: () => true,
   });
-  await mock.module('gpui-kit', () => ({
-    div: mk('div'),
-    svg: mk('svg'),
-    image: mk('image'),
-    PathBuilder: class {
+  if (typeof (globalThis as Record<string, unknown>).window === 'undefined') {
+    (globalThis as Record<string, unknown>).window = { paint_path: mk('paint_path') };
+  }
+  await mock.module('gpui-kit', () => {
+    class MockPathBuilder {
+      static stroke = () => new MockPathBuilder();
       move_to = () => this;
       line_to = () => this;
       stroke = () => this;
       build = () => createNode('path');
-    },
-    View: class {
-      init(_p: unknown, _cx: unknown) {}
-      close(_cx: unknown) {}
-      render(): unknown {
-        return createNode('empty');
-      }
-    },
-  }));
+    }
+    return {
+      div: mk('div'),
+      svg: mk('svg'),
+      image: mk('image'),
+      PathBuilder: MockPathBuilder,
+      View: class {
+        init(_p: unknown, _cx: unknown) {}
+        close(_cx: unknown) {}
+        render(): unknown {
+          return createNode('empty');
+        }
+      },
+    };
+  });
   await mock.module('gpui-base', () => ({
     h_flex: mk('h_flex'),
     v_flex: mk('v_flex'),

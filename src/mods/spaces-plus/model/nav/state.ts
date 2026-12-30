@@ -4,6 +4,7 @@
  * `herdr`, `gpui-kit`, or `gpui-base` dependencies so `bun test` runs cleanly.
  */
 
+import type { StationExitStepKind } from '../factory/layout.ts';
 import { defaultCollapsedPhases } from '../factory/routes.ts';
 import type {
   EventFilter,
@@ -87,6 +88,7 @@ export interface NavState {
   laneFilter: string;
   laneScrollAnchorId: string | null;
   inspectorScrollIndex: number | null;
+  stationExitStart: number;
   narrowFactoryBranch: FactoryColumn;
   focusedPhaseId: string | null;
   eventFilter: EventFilter;
@@ -120,6 +122,13 @@ export type NavAction =
   | { type: 'select-factory'; factoryId: string }
   | { type: 'select-station'; factoryId: string; stationId: string }
   | { type: 'follow-station-exit'; factoryId: string; stationId: string }
+  | {
+      type: 'step-station-exits';
+      direction: -1 | 1;
+      step: StationExitStepKind;
+      visibleCount: number;
+      totalExits: number;
+    }
   | { type: 'back-to-station'; factoryId: string; stationId: string; anchorCardId: string }
   | { type: 'select-unclassified'; factoryId: string }
   | {
@@ -462,6 +471,7 @@ export function createInitialNavState(opts: {
     laneFilter: '',
     laneScrollAnchorId: null,
     inspectorScrollIndex: null,
+    stationExitStart: 0,
     narrowFactoryBranch: 'delivery',
     focusedPhaseId: null,
     eventFilter: 'all',
@@ -634,6 +644,7 @@ export function resolveEscape(state: NavState): {
       nextState: {
         ...state,
         selection: { kind: 'none' },
+        stationExitStart: 0,
         expandedLists: state.expandedLists.filter((key) => !isInspectorExpandedKey(key)),
       },
       shouldCloseOverlay: false,

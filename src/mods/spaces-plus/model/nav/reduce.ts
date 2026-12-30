@@ -4,6 +4,7 @@
  * zero `herdr`, `gpui-kit`, or `gpui-base` dependencies so `bun test` runs cleanly.
  */
 
+import { stepStationExitStart } from '../factory/layout.ts';
 import { defaultCollapsedPhases } from '../factory/routes.ts';
 import type { SnapshotIndex } from '../select.ts';
 import { activeFactory } from '../select.ts';
@@ -32,12 +33,15 @@ export function navigate(
   index: SnapshotIndex,
 ): NavState {
   const next = reduceNav(state, action, snapshot, index);
-  if (next === state || action.type === 'back') return next;
-  if (
-    next.inspectorScrollIndex !== null &&
-    selectionSubjectKey(next.selection) !== selectionSubjectKey(state.selection)
-  ) {
-    return { ...next, inspectorScrollIndex: null };
+  if (next === state) return next;
+  const subjectChanged =
+    selectionSubjectKey(next.selection) !== selectionSubjectKey(state.selection);
+  if (!subjectChanged) return next;
+  if (action.type === 'back') {
+    return next.stationExitStart !== 0 ? { ...next, stationExitStart: 0 } : next;
+  }
+  if (next.inspectorScrollIndex !== null || next.stationExitStart !== 0) {
+    return { ...next, inspectorScrollIndex: null, stationExitStart: 0 };
   }
   return next;
 }
@@ -604,6 +608,22 @@ function reduceNav(
 
     case 'toggle-reduced-motion': {
       return { ...state, reducedMotion: !state.reducedMotion };
+    }
+
+    case 'step-station-exits': {
+      if (state.selection.kind !== 'station') {
+        return state;
+      }
+      const nextStart = stepStationExitStart(
+        state.stationExitStart,
+        action.direction,
+        action.step,
+        action.visibleCount,
+        action.totalExits,
+      );
+      return nextStart === state.stationExitStart
+        ? state
+        : { ...state, stationExitStart: nextStart };
     }
 
     case 'toggle-expanded-list': {

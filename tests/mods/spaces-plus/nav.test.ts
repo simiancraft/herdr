@@ -1944,4 +1944,142 @@ describe('Polish P2 & P3: Needs you scroll anchor and unified list Back rule', (
     const needsBack3 = navigate(needsBack2, { type: 'back' }, snapshot, index);
     expect(needsBack3.camera).toEqual({ tab: 'universe', scale: 'all' });
   });
+
+  test('F2: step-station-exits steps by page (Prev/Next) or row (wheel), clamps at ends, and resets to 0 when station changes or Escape closes it', () => {
+    const { snapshot, index } = makeFixture();
+    let state = createInitialNavState({ demo: true, initialTab: 'factories', initialScale: null });
+
+    // No-op when selection is not a station
+    expect(
+      navigate(
+        state,
+        {
+          type: 'step-station-exits',
+          direction: 1,
+          step: 'page',
+          visibleCount: 6,
+          totalExits: 13,
+        },
+        snapshot,
+        index,
+      ),
+    ).toBe(state);
+
+    state = navigate(
+      state,
+      { type: 'select-station', factoryId: 'fac-1', stationId: 'st-h1' },
+      snapshot,
+      index,
+    );
+    expect(state.stationExitStart).toBe(0);
+
+    // Stepping backward at 0 is a no-op
+    expect(
+      navigate(
+        state,
+        {
+          type: 'step-station-exits',
+          direction: -1,
+          step: 'page',
+          visibleCount: 6,
+          totalExits: 13,
+        },
+        snapshot,
+        index,
+      ),
+    ).toBe(state);
+
+    // Page stepping on 13 exits at 6 rows: 0 -> 6 (7 to 12) -> 7 (8 to 13, full last page)
+    state = navigate(
+      state,
+      { type: 'step-station-exits', direction: 1, step: 'page', visibleCount: 6, totalExits: 13 },
+      snapshot,
+      index,
+    );
+    expect(state.stationExitStart).toBe(6);
+    state = navigate(
+      state,
+      { type: 'step-station-exits', direction: 1, step: 'page', visibleCount: 6, totalExits: 13 },
+      snapshot,
+      index,
+    );
+    expect(state.stationExitStart).toBe(7);
+
+    // Row stepping backward moves by 1 (7 -> 6)
+    state = navigate(
+      state,
+      { type: 'step-station-exits', direction: -1, step: 'row', visibleCount: 6, totalExits: 13 },
+      snapshot,
+      index,
+    );
+    expect(state.stationExitStart).toBe(6);
+
+    // Changing to another station resets stationExitStart to 0
+    const otherStation = navigate(
+      state,
+      { type: 'follow-station-exit', factoryId: 'fac-1', stationId: 'st-work' },
+      snapshot,
+      index,
+    );
+    expect(otherStation.stationExitStart).toBe(0);
+
+    // Inspect a card in st-work (pushes st-work onto history) and return via back-to-station,
+    // then step exits on st-work to 6:
+    const fromCard = navigate(
+      navigate(
+        otherStation,
+        {
+          type: 'select-card',
+          factoryId: 'fac-1',
+          cardId: 'card-1',
+          fromStationId: 'st-work',
+        },
+        snapshot,
+        index,
+      ),
+      {
+        type: 'back-to-station',
+        factoryId: 'fac-1',
+        stationId: 'st-work',
+        anchorCardId: 'card-1',
+      },
+      snapshot,
+      index,
+    );
+    const otherStepped = navigate(
+      fromCard,
+      { type: 'step-station-exits', direction: 1, step: 'page', visibleCount: 6, totalExits: 13 },
+      snapshot,
+      index,
+    );
+    expect(otherStepped.stationExitStart).toBe(6);
+
+    // First Back pops st-work (same subject) -> keeps stationExitStart (6)
+    const backSameSubject = navigate(otherStepped, { type: 'back' }, snapshot, index);
+    expect(backSameSubject.selection).toEqual({
+      kind: 'station',
+      factoryId: 'fac-1',
+      stationId: 'st-work',
+    });
+    expect(backSameSubject.stationExitStart).toBe(6);
+
+    // Second Back pops st-h1 (different subject) with stationExitStart = 6 -> resets to 0
+    const backState = navigate(backSameSubject, { type: 'back' }, snapshot, index);
+    expect(backState.selection).toEqual({
+      kind: 'station',
+      factoryId: 'fac-1',
+      stationId: 'st-h1',
+    });
+    expect(backState.stationExitStart).toBe(0);
+
+    // Escape closing the station resets stationExitStart to 0
+    const stepped = navigate(
+      backState,
+      { type: 'step-station-exits', direction: 1, step: 'row', visibleCount: 1, totalExits: 13 },
+      snapshot,
+      index,
+    );
+    expect(stepped.stationExitStart).toBe(1);
+    expect(resolveEscape(stepped).nextState.stationExitStart).toBe(0);
+  });
 });

@@ -1,4 +1,22 @@
 import { describe, expect, test } from 'bun:test';
+import {
+  STATION_EXIT_ROW_GAP_H,
+  STATION_EXIT_ROW_H,
+  STATION_EXITS_HEADER_GAP_H,
+  STATION_EXITS_HEADER_H,
+  STATION_METRICS_ROW_H,
+  STATION_PRESENCE_NOTE_BODY_H,
+  STATION_PRESENCE_NOTE_BODY_LINE_H,
+  STATION_PRESENCE_NOTE_GAP_H,
+  STATION_PRESENCE_NOTE_H,
+  STATION_PRESENCE_NOTE_PAD_Y,
+  STATION_PRESENCE_NOTE_TITLE_H,
+  STATION_SUMMARY_BLOCK_GAP,
+  STATION_SUMMARY_DIVIDER_H,
+  STATION_SUMMARY_PAD_Y,
+  STATION_UNAVAILABLE_GAP_H,
+  STATION_UNAVAILABLE_LINE_H,
+} from '../../../src/mods/spaces-plus/model/factory/layout.ts';
 import type { FactoryLoadState } from '../../../src/mods/spaces-plus/model/factory/load.ts';
 import { OFFLINE_LAST_KNOWN_LABEL } from '../../../src/mods/spaces-plus/model/format.ts';
 import { buildLiveSnapshot } from '../../../src/mods/spaces-plus/model/live.ts';
@@ -109,6 +127,7 @@ const NOOP_INSPECTOR_HANDLERS = {
   onSelectWorkstation: () => {},
   onSelectIssue: () => {},
   onFollowStationExit: () => {},
+  onStepStationExits: () => {},
   onBackToStation: () => {},
   onJumpToIssue: () => {},
   onShowFamily: () => {},
@@ -1080,5 +1099,401 @@ describe('Inspector and Factory views call-site pins (Review 9 step 6)', () => {
     expect(findById(glyphs, 'fg-dec-5')?.tooltipText).toBe(
       'Not visible to this account (needs a decision)',
     );
+  });
+
+  test('Polish P6, P8 & F2: Station inspector sets single-source block heights, uses whole-row paged exits (1 row & 6 rows; first/middle/last; wheel & buttons) with no exit scroll container, and keeps scroll-all floor at 390', () => {
+    const cards = [makeCard({ id: 'c1', number: 101, title: 'Decision card 1' })];
+    const baseFac = makeFactory(cards);
+    const baseSt = baseFac.stations[0];
+    expect(baseSt).toBeDefined();
+    if (!baseSt) return;
+
+    const makeExits = (n: number) =>
+      Array.from({ length: n }, (_, i) => ({
+        toStationId: baseSt.id,
+        label: `Exit ${i + 1}`,
+        condition: `Condition ${i + 1}`,
+      }));
+
+    const stOneExit: Station = {
+      ...baseSt,
+      exits: makeExits(1),
+      metrics: { arrivals: 4, departures: 1, retries: 0, waitingShare: '100% wait' },
+    };
+    const facOne: Factory = { ...baseFac, stations: [stOneExit] };
+    const snapOne: SpacesPlusSnapshot = {
+      mode: 'demo',
+      capturedAtMs: NOW,
+      machines: [],
+      systems: [],
+      bodies: [],
+      exchanges: [],
+      workstations: [],
+      attentionQueue: [],
+      factories: [facOne],
+      events: [],
+    };
+    const props650 = { ...makeInspectorProps(snapOne), canvasHeight: 449 };
+    const fIdxOne = props650.index.factoryIndexById.get(facOne.id);
+    expect(fIdxOne).toBeDefined();
+    if (!fIdxOne) return;
+
+    // 1. 1-exit station at 650x535 (canvasHeight = 449): no scroll, no paging controls, single-source heights pinned
+    const oneRoot = renderStationInspector(props650, facOne, fIdxOne, stOneExit, cards, false);
+    const summaryFit = findById(oneRoot, 'station-summary-fit');
+    expect(summaryFit).not.toBeNull();
+    expect(lastCallArg(summaryFit as RecordedNode, 'py')).toBe(STATION_SUMMARY_PAD_Y);
+    expect(lastCallArg(summaryFit as RecordedNode, 'gap')).toBe(STATION_SUMMARY_BLOCK_GAP);
+    expect(findById(oneRoot, 'station-summary-scroll')).toBeNull();
+    expect(findById(oneRoot, 'station-exits-range')).toBeNull();
+    expect(findById(oneRoot, 'station-exits-prev')).toBeNull();
+    expect(findById(oneRoot, 'station-exits-next')).toBeNull();
+
+    const summaryDivider = findById(oneRoot, 'station-summary-divider');
+    expect(summaryDivider).not.toBeNull();
+    expect(lastCallArg(summaryDivider as RecordedNode, 'h')).toBe(STATION_SUMMARY_DIVIDER_H);
+
+    const metricsSection = findById(oneRoot, 'station-metrics-section');
+    expect(lastCallArg(metricsSection as RecordedNode, 'gap')).toBe(STATION_UNAVAILABLE_GAP_H);
+    const metricsRow = findById(oneRoot, 'station-metrics-row');
+    expect(metricsRow).not.toBeNull();
+    expect(lastCallArg(metricsRow as RecordedNode, 'h')).toBe(STATION_METRICS_ROW_H);
+    expect(collectText(findById(oneRoot, 'station-metric-flow') as RecordedNode)).toEqual([
+      'Arrivals / exits',
+      '4 / 1',
+    ]);
+    expect(collectText(findById(oneRoot, 'station-metric-retries') as RecordedNode)).toEqual([
+      'Retries',
+      '0',
+    ]);
+    expect(collectText(findById(oneRoot, 'station-metric-wait-share') as RecordedNode)).toEqual([
+      'Wait share',
+      '100% wait',
+    ]);
+    expect(collectText(oneRoot)).not.toContain('Flow (arr / exit)');
+
+    const exitsSection = findById(oneRoot, 'station-exits-section');
+    expect(lastCallArg(exitsSection as RecordedNode, 'gap')).toBe(STATION_EXITS_HEADER_GAP_H);
+    const exitsHeaderOne = findById(oneRoot, 'station-exits-header');
+    expect(lastCallArg(exitsHeaderOne as RecordedNode, 'h')).toBe(STATION_EXITS_HEADER_H);
+    const exitsListOne = findById(oneRoot, 'station-exits-list');
+    expect(lastCallArg(exitsListOne as RecordedNode, 'gap')).toBe(STATION_EXIT_ROW_GAP_H);
+    const exit0 = findById(oneRoot, `exit-link-${stOneExit.id}-0`);
+    expect(exit0).not.toBeNull();
+    expect(lastCallArg(exit0 as RecordedNode, 'h')).toBe(STATION_EXIT_ROW_H);
+
+    // 2. Board-only station with presence note + unavailable line: pin presence note fixed 4-line height + tooltip & unavailable line height
+    const stBoardOnly: Station = {
+      ...baseSt,
+      presence: 'board-only',
+      exits: [],
+      metrics: { arrivals: null, departures: null, retries: null, waitingShare: null },
+    };
+    const facBoardOnly: Factory = { ...baseFac, stations: [stBoardOnly] };
+    const propsBoardOnly = {
+      ...makeInspectorProps({ ...snapOne, factories: [facBoardOnly] }),
+      canvasHeight: 874,
+    };
+    const fIdxBoardOnly = propsBoardOnly.index.factoryIndexById.get(facBoardOnly.id);
+    expect(fIdxBoardOnly).toBeDefined();
+    if (!fIdxBoardOnly) return;
+    const boardOnlyRoot = renderStationInspector(
+      propsBoardOnly,
+      facBoardOnly,
+      fIdxBoardOnly,
+      stBoardOnly,
+      cards,
+      false,
+    );
+    const noteNode = findById(boardOnlyRoot, 'station-presence-note');
+    const noteTitle = findById(boardOnlyRoot, 'station-presence-note-title');
+    const noteDetail = findById(boardOnlyRoot, 'station-presence-note-detail');
+    const unavailNode = findById(boardOnlyRoot, 'station-metrics-unavailable');
+    expect(lastCallArg(noteNode as RecordedNode, 'h')).toBe(STATION_PRESENCE_NOTE_H);
+    expect(lastCallArg(noteNode as RecordedNode, 'py')).toBe(STATION_PRESENCE_NOTE_PAD_Y);
+    expect(lastCallArg(noteNode as RecordedNode, 'gap')).toBe(STATION_PRESENCE_NOTE_GAP_H);
+    expect(noteNode?.tooltipText).toContain('UNMATCHED BY BLUEPRINT');
+    expect(noteNode?.tooltipText).toContain(
+      'This board status has no blueprint match. Its role is unknown, so discrepancy checks are skipped.',
+    );
+    expect(lastCallArg(noteTitle as RecordedNode, 'h')).toBe(STATION_PRESENCE_NOTE_TITLE_H);
+    expect(lastCallArg(noteDetail as RecordedNode, 'h')).toBe(STATION_PRESENCE_NOTE_BODY_H);
+    expect(lastCallArg(noteDetail as RecordedNode, 'line_height')).toBe(
+      `${STATION_PRESENCE_NOTE_BODY_LINE_H}px`,
+    );
+    expect(lastCallArg(unavailNode as RecordedNode, 'h')).toBe(STATION_UNAVAILABLE_LINE_H);
+
+    // 3. 13 exits at 1 row (650x535, canvasHeight = 449): first (0), middle (6), last (12) + wheel & buttons, NO scroll container
+    const stManyExits: Station = { ...stOneExit, exits: makeExits(13) };
+    const facMany: Factory = { ...baseFac, stations: [stManyExits] };
+    const snapMany: SpacesPlusSnapshot = { ...snapOne, factories: [facMany] };
+    const stepCalls: Array<{ direction: number; step: string; visible: number; total: number }> =
+      [];
+    const propsMany650 = {
+      ...makeInspectorProps(snapMany),
+      canvasHeight: 449,
+      handlers: {
+        ...NOOP_INSPECTOR_HANDLERS,
+        onStepStationExits: (
+          direction: -1 | 1,
+          step: 'row' | 'page',
+          visible: number,
+          total: number,
+        ) => {
+          stepCalls.push({ direction, step, visible, total });
+        },
+      },
+    };
+    const fIdxMany = propsMany650.index.factoryIndexById.get(facMany.id);
+    expect(fIdxMany).toBeDefined();
+    if (!fIdxMany) return;
+
+    const fakeCx = { stop_propagation: () => {} };
+    let stopCount = 0;
+    const trackingCx = {
+      stop_propagation: () => {
+        stopCount += 1;
+      },
+    };
+
+    // 1 row - FIRST (start 0): '1 to 1 of 13', Prev dimmed/inert, Next live, wheel down steps +1 & stops propagation
+    const oneRowFirst = renderStationInspector(
+      { ...propsMany650, stationExitStart: 0 },
+      facMany,
+      fIdxMany,
+      stManyExits,
+      cards,
+      false,
+    );
+    const exitsListFirst = findById(oneRowFirst, 'station-exits-list');
+    expect(exitsListFirst).not.toBeNull();
+    expect(exitsListFirst?.calls.some((c) => c.method === 'overflow_y_scrollbar')).toBe(false);
+    expect(exitsListFirst?.childNodes).toHaveLength(1);
+    expect(findById(oneRowFirst, `exit-link-${stManyExits.id}-0`)).not.toBeNull();
+    expect(findById(oneRowFirst, `exit-link-${stManyExits.id}-1`)).toBeNull();
+    expect(collectText(findById(oneRowFirst, 'station-exits-range') as RecordedNode)).toEqual([
+      '1 to 1 of 13',
+    ]);
+    const prevFirst = findById(oneRowFirst, 'station-exits-prev');
+    const nextFirst = findById(oneRowFirst, 'station-exits-next');
+    expect(prevFirst?.onClick).toBeNull();
+    expect(lastCallArg(prevFirst as RecordedNode, 'opacity')).toBe(0.4);
+    expect(nextFirst?.onClick).not.toBeNull();
+    nextFirst?.onClick?.({ click_count: 1 }, fakeCx);
+    expect(stepCalls).toEqual([{ direction: 1, step: 'page', visible: 1, total: 13 }]);
+
+    // Wheel over exits steps one row and stops propagation
+    stepCalls.length = 0;
+    stopCount = 0;
+    exitsListFirst?.scrollWheel?.({ delta: { x: 0, y: -78 } }, trackingCx);
+    exitsListFirst?.scrollWheel?.({ delta: { x: 0, y: 78 } }, trackingCx);
+    exitsListFirst?.scrollWheel?.({ delta: { x: 0, y: 0 } }, trackingCx);
+    expect(stepCalls).toEqual([
+      { direction: 1, step: 'row', visible: 1, total: 13 },
+      { direction: -1, step: 'row', visible: 1, total: 13 },
+    ]);
+    expect(stopCount).toBe(2);
+
+    // 1 row - MIDDLE (start 6): '7 to 7 of 13', both Prev and Next live
+    const oneRowMid = renderStationInspector(
+      { ...propsMany650, stationExitStart: 6 },
+      facMany,
+      fIdxMany,
+      stManyExits,
+      cards,
+      false,
+    );
+    expect(collectText(findById(oneRowMid, 'station-exits-range') as RecordedNode)).toEqual([
+      '7 to 7 of 13',
+    ]);
+    expect(findById(oneRowMid, `exit-link-${stManyExits.id}-6`)).not.toBeNull();
+    expect(findById(oneRowMid, 'station-exits-prev')?.onClick).not.toBeNull();
+    expect(findById(oneRowMid, 'station-exits-next')?.onClick).not.toBeNull();
+    stepCalls.length = 0;
+    findById(oneRowMid, 'station-exits-prev')?.onClick?.({ click_count: 1 }, fakeCx);
+    expect(stepCalls).toEqual([{ direction: -1, step: 'page', visible: 1, total: 13 }]);
+
+    // 1 row - LAST (start 12): '13 to 13 of 13', Prev live, Next dimmed/inert
+    const oneRowLast = renderStationInspector(
+      { ...propsMany650, stationExitStart: 12 },
+      facMany,
+      fIdxMany,
+      stManyExits,
+      cards,
+      false,
+    );
+    expect(collectText(findById(oneRowLast, 'station-exits-range') as RecordedNode)).toEqual([
+      '13 to 13 of 13',
+    ]);
+    expect(findById(oneRowLast, `exit-link-${stManyExits.id}-12`)).not.toBeNull();
+    expect(findById(oneRowLast, 'station-exits-prev')?.onClick).not.toBeNull();
+    const nextLast = findById(oneRowLast, 'station-exits-next');
+    expect(nextLast?.onClick).toBeNull();
+    expect(lastCallArg(nextLast as RecordedNode, 'opacity')).toBe(0.4);
+
+    // 4. 13 exits at 6 rows (Live unavailableLine-only station at canvasHeight = 535 -> summaryCap = 216 -> 6 rows):
+    // first (0 -> '1 to 6 of 13'), middle (6 -> '7 to 12 of 13'), last (7 -> '8 to 13 of 13')
+    const stLiveMany: Station = {
+      ...baseSt,
+      exits: makeExits(13),
+      metrics: { arrivals: null, departures: null, retries: null, waitingShare: null },
+    };
+    const facLiveMany: Factory = { ...baseFac, stations: [stLiveMany] };
+    const propsSixRows = {
+      ...makeInspectorProps({ ...snapOne, factories: [facLiveMany] }),
+      canvasHeight: 535,
+      handlers: propsMany650.handlers,
+    };
+    const fIdxLiveMany = propsSixRows.index.factoryIndexById.get(facLiveMany.id);
+    expect(fIdxLiveMany).toBeDefined();
+    if (!fIdxLiveMany) return;
+
+    const sixFirst = renderStationInspector(
+      { ...propsSixRows, stationExitStart: 0 },
+      facLiveMany,
+      fIdxLiveMany,
+      stLiveMany,
+      cards,
+      false,
+    );
+    expect(findById(sixFirst, 'station-exits-list')?.childNodes).toHaveLength(6);
+    expect(collectText(findById(sixFirst, 'station-exits-range') as RecordedNode)).toEqual([
+      '1 to 6 of 13',
+    ]);
+    expect(findById(sixFirst, `exit-link-${stLiveMany.id}-0`)).not.toBeNull();
+    expect(findById(sixFirst, `exit-link-${stLiveMany.id}-5`)).not.toBeNull();
+    expect(findById(sixFirst, `exit-link-${stLiveMany.id}-6`)).toBeNull();
+    expect(findById(sixFirst, 'station-exits-prev')?.onClick).toBeNull();
+    expect(findById(sixFirst, 'station-exits-next')?.onClick).not.toBeNull();
+
+    // At 6 rows, Next steps by a page ('page', visible 6) while wheel steps by 1 row ('row', visible 6)
+    stepCalls.length = 0;
+    findById(sixFirst, 'station-exits-next')?.onClick?.({ click_count: 1 }, fakeCx);
+    findById(sixFirst, 'station-exits-list')?.scrollWheel?.({ delta: { x: 0, y: -78 } }, fakeCx);
+    expect(stepCalls).toEqual([
+      { direction: 1, step: 'page', visible: 6, total: 13 },
+      { direction: 1, step: 'row', visible: 6, total: 13 },
+    ]);
+
+    const sixMid = renderStationInspector(
+      { ...propsSixRows, stationExitStart: 6 },
+      facLiveMany,
+      fIdxLiveMany,
+      stLiveMany,
+      cards,
+      false,
+    );
+    expect(findById(sixMid, 'station-exits-list')?.childNodes).toHaveLength(6);
+    expect(collectText(findById(sixMid, 'station-exits-range') as RecordedNode)).toEqual([
+      '7 to 12 of 13',
+    ]);
+    expect(findById(sixMid, `exit-link-${stLiveMany.id}-6`)).not.toBeNull();
+    expect(findById(sixMid, `exit-link-${stLiveMany.id}-11`)).not.toBeNull();
+    expect(findById(sixMid, 'station-exits-prev')?.onClick).not.toBeNull();
+    expect(findById(sixMid, 'station-exits-next')?.onClick).not.toBeNull();
+    stepCalls.length = 0;
+    findById(sixMid, 'station-exits-prev')?.onClick?.({ click_count: 1 }, fakeCx);
+    expect(stepCalls).toEqual([{ direction: -1, step: 'page', visible: 6, total: 13 }]);
+
+    const sixLast = renderStationInspector(
+      { ...propsSixRows, stationExitStart: 10 }, // clamped from 10 to 7
+      facLiveMany,
+      fIdxLiveMany,
+      stLiveMany,
+      cards,
+      false,
+    );
+    expect(findById(sixLast, 'station-exits-list')?.childNodes).toHaveLength(6);
+    expect(collectText(findById(sixLast, 'station-exits-range') as RecordedNode)).toEqual([
+      '8 to 13 of 13',
+    ]);
+    expect(findById(sixLast, `exit-link-${stLiveMany.id}-7`)).not.toBeNull();
+    expect(findById(sixLast, `exit-link-${stLiveMany.id}-12`)).not.toBeNull();
+    expect(findById(sixLast, 'station-exits-prev')?.onClick).not.toBeNull();
+    expect(findById(sixLast, 'station-exits-next')?.onClick).toBeNull();
+
+    // 5. F3 scroll-all at 870x390 (canvasHeight = 304, summaryCap = 60):
+    // 5a. 13 exits: whole summary scrolls (so metrics stay reachable), while exits are paged at 1 whole row with range/controls/wheel
+    const short390Many = renderStationInspector(
+      { ...propsMany650, canvasHeight: 304, stationExitStart: 0 },
+      facMany,
+      fIdxMany,
+      stManyExits,
+      cards,
+      false,
+    );
+    const summaryScroll390 = findById(short390Many, 'station-summary-scroll');
+    expect(summaryScroll390).not.toBeNull();
+    expect(lastCallArg(summaryScroll390 as RecordedNode, 'h')).toBe(60);
+    expect(summaryScroll390?.scrollWheel).toBeNull();
+    expect(collectText(findById(short390Many, 'station-exits-range') as RecordedNode)).toEqual([
+      '1 to 1 of 13',
+    ]);
+    const shortExitsList = findById(short390Many, 'station-exits-list');
+    expect(shortExitsList?.childNodes).toHaveLength(1);
+    expect(findById(short390Many, `exit-link-${stManyExits.id}-0`)).not.toBeNull();
+    expect(findById(short390Many, `exit-link-${stManyExits.id}-1`)).toBeNull();
+    expect(findById(short390Many, 'station-exits-prev')?.onClick).toBeNull();
+    expect(findById(short390Many, 'station-exits-next')?.onClick).not.toBeNull();
+    stepCalls.length = 0;
+    stopCount = 0;
+    findById(short390Many, 'station-exits-next')?.onClick?.({ click_count: 1 }, fakeCx);
+    shortExitsList?.scrollWheel?.({ delta: { x: 0, y: -78 } }, trackingCx);
+    expect(stepCalls).toEqual([
+      { direction: 1, step: 'page', visible: 1, total: 13 },
+      { direction: 1, step: 'row', visible: 1, total: 13 },
+    ]);
+    expect(stopCount).toBe(1);
+
+    // 5b. 1 exit at 870x390 (summaryCap = 60): stays unpaged (no range, no Prev/Next, no wheel interceptor)
+    const short390One = renderStationInspector(
+      { ...props650, canvasHeight: 304 },
+      facOne,
+      fIdxOne,
+      stOneExit,
+      cards,
+      false,
+    );
+    expect(lastCallArg(findById(short390One, 'station-summary-scroll') as RecordedNode, 'h')).toBe(
+      60,
+    );
+    expect(findById(short390One, 'station-exits-range')).toBeNull();
+    expect(findById(short390One, 'station-exits-prev')).toBeNull();
+    expect(findById(short390One, 'station-exits-next')).toBeNull();
+    const shortOneList = findById(short390One, 'station-exits-list');
+    expect(shortOneList?.childNodes).toHaveLength(1);
+    expect(shortOneList?.scrollWheel).toBeNull();
+
+    // 5c. Non-390 scroll-all overflow (board-only presence note + 3 metrics + 2 exits at 1600x960, summaryCap = 156):
+    // also pages exits at 1 whole row inside #station-summary-scroll
+    const stNoteTwoExits: Station = {
+      ...stOneExit,
+      presence: 'board-only',
+      exits: makeExits(2),
+    };
+    const facNoteTwo: Factory = { ...baseFac, stations: [stNoteTwoExits] };
+    const propsNoteTwo = {
+      ...makeInspectorProps({ ...snapOne, factories: [facNoteTwo] }),
+      canvasHeight: 874,
+    };
+    const fIdxNoteTwo = propsNoteTwo.index.factoryIndexById.get(facNoteTwo.id);
+    expect(fIdxNoteTwo).toBeDefined();
+    if (!fIdxNoteTwo) return;
+    const noteTwoRoot = renderStationInspector(
+      propsNoteTwo,
+      facNoteTwo,
+      fIdxNoteTwo,
+      stNoteTwoExits,
+      cards,
+      false,
+    );
+    expect(lastCallArg(findById(noteTwoRoot, 'station-summary-scroll') as RecordedNode, 'h')).toBe(
+      156,
+    );
+    expect(collectText(findById(noteTwoRoot, 'station-exits-range') as RecordedNode)).toEqual([
+      '1 to 1 of 2',
+    ]);
+    expect(findById(noteTwoRoot, 'station-exits-list')?.childNodes).toHaveLength(1);
+    expect(findById(noteTwoRoot, 'station-exits-list')?.scrollWheel).not.toBeNull();
   });
 });

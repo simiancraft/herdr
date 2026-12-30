@@ -535,8 +535,10 @@ describe('model/geometry layoutFactoryDiagram', () => {
       height: 0.9,
     });
   });
+});
 
-  test('layoutPlanetMoons keeps 1-6 direct moons clear of the reserved helper pill at 650 and 1600 (card & zoom), leaves wide zoom unchanged, and caps 7-10 only when geometry requires', () => {
+describe('layoutPlanetMoons', () => {
+  test('pins orbital moon and reserved helper-pill constants and proves old fixed angle overlaps at 650', () => {
     expect([
       MOON_BASE_THETA,
       MOON_DIAMETER_CARD,
@@ -567,7 +569,9 @@ describe('model/geometry layoutFactoryDiagram', () => {
     expect(isMoonClearOfPill(oldZoomMoon1, MOON_DIAMETER_ZOOM, computeHelperPillRect(239))).toBe(
       false,
     );
+  });
 
+  test('keeps 1-6 direct moons clear of the reserved pill and each other at 650 and 1600 (card & zoom)', () => {
     // Every 1..6 count at 650x535 (card 140 & 169, zoom 239) and 1600x960 (card 247 & 320, zoom 664)
     // places ALL n moons with >= 4px clearance from the reserved pill and between every pair of moons.
     const scenarios: Array<{ scale: 'card' | 'zoom'; frameSize: number }> = [
@@ -600,7 +604,9 @@ describe('model/geometry layoutFactoryDiagram', () => {
         }
       }
     }
+  });
 
+  test('preserves exact default ring angles for 1-10 moons on wide zoom (1600x960)', () => {
     // Wide zoom (1600x960, frame 664): 1..10 moons keep exact default angles unchanged
     for (let n = 1; n <= 10; n += 1) {
       const wide = layoutPlanetMoons({
@@ -618,7 +624,9 @@ describe('model/geometry layoutFactoryDiagram', () => {
         expect(wide.positions[i]?.top).toBe(Math.round(r * (1 + Math.sin(theta))));
       }
     }
+  });
 
+  test('uses Strategy B: smallest rotation first, then even open-arc distribution', () => {
     // Strategy B: smallest rotation when full circle can clear (zoom 239 n=3), then open arc (zoom 239 n=5)
     expect(
       layoutPlanetMoons({ frameSize: 239, scale: 'zoom', moonCount: 3, hasHelperPill: true }).mode,
@@ -626,7 +634,9 @@ describe('model/geometry layoutFactoryDiagram', () => {
     expect(
       layoutPlanetMoons({ frameSize: 239, scale: 'zoom', moonCount: 5, hasHelperPill: true }).mode,
     ).toBe('arc');
+  });
 
+  test('caps 7-10 moons and tight frames only when geometry requires while keeping pill clearance', () => {
     // 7-10 moons: show all that fit with >= 4px clearance; cap only when geometry requires
     const zoom650Ten = layoutPlanetMoons({
       frameSize: 239,
@@ -648,35 +658,9 @@ describe('model/geometry layoutFactoryDiagram', () => {
     });
     expect(cardMinSix.positions.length).toBe(5);
     expect(cardMinSix.mode).toBe('arc');
+  });
 
-    // selectOrbitalMoons preserves selected first, then blocked/waiting priority, then order, strictly under cap
-    const items = [
-      { id: 'm1', blocked: false },
-      { id: 'm2', blocked: false },
-      { id: 'm3', blocked: true },
-      { id: 'm4', blocked: false },
-      { id: 'm5', blocked: true },
-      { id: 'm6', blocked: false },
-    ];
-    expect(
-      selectOrbitalMoons(
-        items,
-        3,
-        (m) => m.blocked,
-        (m) => m.id === 'm6',
-      ).map((m) => m.id),
-    ).toEqual(['m3', 'm5', 'm6']);
-
-    // Strict geometric cap is never exceeded even when priority items outnumber the cap
-    expect(
-      selectOrbitalMoons(
-        items,
-        2,
-        () => true,
-        (m) => m.id === 'm4',
-      ).map((m) => m.id),
-    ).toEqual(['m1', 'm4']);
-
+  test('breaks rotation-step ties counter-clockwise (-absDelta) deterministically (G3)', () => {
     // Survivor G3: when both -absDelta and +absDelta clear at the same rotation step
     // (card frame 318, n=3 ties at 26.0deg), counter-clockwise (-absDelta) wins deterministically.
     const tieLayout = layoutPlanetMoons({
@@ -689,8 +673,44 @@ describe('model/geometry layoutFactoryDiagram', () => {
     expect(tieLayout.positions[0]?.left).toBe(210);
     expect(tieLayout.positions[0]?.top).toBe(15);
     expect((tieLayout.positions[0]?.theta ?? 0) < MOON_BASE_THETA).toBe(true);
+  });
+});
 
-    // Bounded memoization cache: same normalized key returns identical frozen reference and never exceeds bound
+describe('selectOrbitalMoons', () => {
+  const items = [
+    { id: 'm1', blocked: false },
+    { id: 'm2', blocked: false },
+    { id: 'm3', blocked: true },
+    { id: 'm4', blocked: false },
+    { id: 'm5', blocked: true },
+    { id: 'm6', blocked: false },
+  ];
+
+  test('preserves selected first, then blocked/waiting priority, in original order under cap', () => {
+    expect(
+      selectOrbitalMoons(
+        items,
+        3,
+        (m) => m.blocked,
+        (m) => m.id === 'm6',
+      ).map((m) => m.id),
+    ).toEqual(['m3', 'm5', 'm6']);
+  });
+
+  test('never exceeds the geometric cap even when priority items outnumber it', () => {
+    expect(
+      selectOrbitalMoons(
+        items,
+        2,
+        () => true,
+        (m) => m.id === 'm4',
+      ).map((m) => m.id),
+    ).toEqual(['m1', 'm4']);
+  });
+});
+
+describe('layoutPlanetMoons cache', () => {
+  test('returns identical deeply frozen layout for equivalent normalized keys', () => {
     const first = layoutPlanetMoons({ frameSize: 239.2, scale: 'zoom', moonCount: 5 });
     const second = layoutPlanetMoons({
       frameSize: 239.4,
@@ -703,8 +723,9 @@ describe('model/geometry layoutFactoryDiagram', () => {
     expect(Object.isFrozen(first.positions)).toBe(true);
     expect(Object.isFrozen(first.positions[0])).toBe(true);
     expect(Object.isFrozen(first.pillRect)).toBe(true);
+  });
 
-    // Cache key distinguishes scale (both directions), hasHelperPill (both directions), moonCount, and frameSize
+  test('distinguishes scale, hasHelperPill, moonCount, and frameSize in the cache key', () => {
     const card250 = layoutPlanetMoons({ frameSize: 250, scale: 'card', moonCount: 3 });
     const zoom250 = layoutPlanetMoons({ frameSize: 250, scale: 'zoom', moonCount: 3 });
     expect(card250).not.toBe(zoom250);
@@ -766,7 +787,9 @@ describe('model/geometry layoutFactoryDiagram', () => {
     const frame265 = layoutPlanetMoons({ frameSize: 265, scale: 'zoom', moonCount: 3 });
     expect(countThree).not.toBe(frame265);
     expect(countThree.positions).not.toEqual(frame265.positions);
+  });
 
+  test('evicts oldest entries to stay within MOON_LAYOUT_CACHE_MAX', () => {
     for (let f = 200; f < 200 + MOON_LAYOUT_CACHE_MAX + 50; f += 1) {
       layoutPlanetMoons({ frameSize: f, scale: 'zoom', moonCount: 4, hasHelperPill: true });
     }

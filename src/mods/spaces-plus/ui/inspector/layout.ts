@@ -3,6 +3,7 @@ import { h_flex, v_flex } from 'gpui-base';
 import type { Context, NativeElement } from 'gpui-kit';
 import { div, svg } from 'gpui-kit';
 import { ICONS } from '../../model/assets.ts';
+import type { StationExitStepKind } from '../../model/factory/layout.ts';
 import type {
   ActionAvailability,
   BodyActionSet,
@@ -32,6 +33,13 @@ interface InspectorHandlers {
     sourceScrollIndex?: number | null,
   ) => void;
   onFollowStationExit: (factoryId: string, stationId: string, cx: Context) => void;
+  onStepStationExits: (
+    direction: -1 | 1,
+    step: StationExitStepKind,
+    visibleCount: number,
+    totalExits: number,
+    cx: Context,
+  ) => void;
   onBackToStation: (
     factoryId: string,
     stationId: string,
@@ -64,6 +72,7 @@ export interface InspectorProps {
   expandedLists: ReadonlySet<string>;
   laneFilter: string;
   laneSearchInput: InputState;
+  stationExitStart?: number;
   inspectorScrollHandle?: ScrollHandle | null;
   laneScrollHandle?: VirtualListScrollHandle | null;
   familyKey: string | null;
