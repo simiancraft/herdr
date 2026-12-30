@@ -6,6 +6,7 @@ import {
   bodyLabel,
   describeBodyLocation,
   formatAgeLabel,
+  formatReportedRequest,
   OFFLINE_LAST_KNOWN_LABEL,
 } from '../../model/format.ts';
 import { actionTooltip } from '../../model/mode.ts';
@@ -13,7 +14,6 @@ import { isAttentionItemHostOffline } from '../../model/select.ts';
 import type { AttentionItem } from '../../model/types.ts';
 import { blockedKindBadge } from '../parts/badge.ts';
 import { actionButton } from '../parts/button.ts';
-import { reportedMessage } from '../parts/chrome.ts';
 import type { InspectorProps } from './layout.ts';
 import { inspectorFrame } from './layout.ts';
 
@@ -97,10 +97,13 @@ export function renderAttentionInspector(
               ),
             )
             .child(
-              reportedMessage(t, item.requestSummary, 'No message reported', {
-                size: 13.5,
-                mutedTone: 'muted',
-              }),
+              (() => {
+                const req = formatReportedRequest(item.requestSummary);
+                return div()
+                  .text_size(13.5)
+                  .text_color(req.known ? t.text : t.textMuted)
+                  .child(req.text);
+              })(),
             )
             .when(item.lastExchange !== null, (el) =>
               el.child(

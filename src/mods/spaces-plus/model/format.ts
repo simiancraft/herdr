@@ -19,6 +19,7 @@ import type {
   Station,
   StationPresence,
   System,
+  TimelineEvent,
 } from './types.ts';
 
 /**
@@ -633,142 +634,76 @@ export function formatPresenceNote(
   }
 }
 
-function isAsciiAlphaNum(ch: string | undefined): boolean {
-  if (ch === undefined) return false;
-  const code = ch.charCodeAt(0);
-  return (
-    (code >= 48 && code <= 57) || // 0-9
-    (code >= 65 && code <= 90) || // A-Z
-    (code >= 97 && code <= 122) // a-z
-  );
-}
+const LETTER_OR_DIGIT = /^[\p{L}\p{N}]$/u;
+const BOLD_CLOSE_AFTER = new Set(['.', ',', ';', ':', '!', '?', ')', ']']);
 
-function isInlineSpace(ch: string | undefined): boolean {
+function isWhitespaceChar(ch: string | undefined): boolean {
   return ch === ' ' || ch === '\t' || ch === '\n' || ch === '\r';
 }
 
-function stripPairedCodeSpans(text: string): string {
-  let out = '';
-  let i = 0;
-  while (i < text.length) {
-    if (text[i] === '`') {
-      if (text[i + 1] === '`') {
-        while (i < text.length && text[i] === '`') {
-          out += '`';
-          i += 1;
-        }
-        continue;
-      }
-      const close = text.indexOf('`', i + 1);
-      if (close > i + 1 && text[close + 1] !== '`') {
-        out += text.slice(i + 1, close);
-        i = close + 1;
-        continue;
-      }
-      out += '`';
-      i += 1;
-      continue;
-    }
-    out += text[i] ?? '';
-    i += 1;
-  }
-  return out;
+function isLetterOrDigitAt(text: string, idx: number): boolean {
+  const cp = text.codePointAt(idx);
+  return cp !== undefined && LETTER_OR_DIGIT.test(String.fromCodePoint(cp));
 }
 
-function findClosingBold(text: string, openIdx: number): number {
-  let j = openIdx + 2;
-  while (j < text.length - 1) {
-    if (text[j] === '`' && text[j + 1] !== '`') {
-      const codeClose = text.indexOf('`', j + 1);
-      if (codeClose > j + 1 && text[codeClose + 1] !== '`') {
-        j = codeClose + 1;
-        continue;
-      }
-    }
-    if (text[j] === '*' && text[j + 1] === '*') {
-      if (text[j + 2] === '*') {
-        while (j < text.length && text[j] === '*') {
-          j += 1;
-        }
-        continue;
-      }
-      const prev = text[j - 1];
-      const next = text[j + 2];
-      if (j > openIdx + 2 && !isInlineSpace(prev) && prev !== '*' && !isAsciiAlphaNum(next)) {
-        return j;
-      }
-    }
-    j += 1;
-  }
-  return -1;
+function isValidBoldCloserFollow(ch: string | undefined): boolean {
+  return ch === undefined || isWhitespaceChar(ch) || BOLD_CLOSE_AFTER.has(ch);
 }
 
 /**
- * Cleans lightweight inline markdown from an agent's reported message for plain-text display:
- * - Drops a leading heading marker (`# ` through `###### `) at the start; list markers are kept as plain text.
- * - Removes markers of paired `**bold**` (leaving intraword bold and math like `x**y** z`, `x **y**z`, and
- *   `2**3**4` alone on purpose) and paired `` `code` `` spans.
- * - Preserves everything else verbatim: unpaired `*` or `` ` ``, single `*x*` / `_x_`, `snake_case`, and links.
- * - Runs in O(n) linear time even on repeated unclosed openers.
- * - Leaves `null` and `''` unchanged. The model always retains the raw reported text.
+ * Removes paired `**bold**` markers at word boundaries for compact non-request previews only.
+ * Strictly O(n) linear time and idempotent:
+ * - Opener `**` must be at the start or after whitespace, and followed by a letter or digit.
+ * - Inner text may contain no `*`; its last character may not be whitespace, `/` or `\`.
+ * - Closer `**` must be followed by the end, whitespace, or one of `. , ; : ! ? ) ]`.
+ * - Never strips backticks, headings, globs, quoted strings, or unpaired markers.
  */
-export function cleanDisplayMessage(message: string): string;
-export function cleanDisplayMessage(message: null): null;
-export function cleanDisplayMessage(message: string | null): string | null;
-export function cleanDisplayMessage(message: string | null): string | null {
-  if (message === null || message.length === 0) return message;
-  const text = message.replace(/^#{1,6}[ \t]+/, '');
+export function cleanPreviewBold(text: string): string {
+  if (text.length < 5) return text;
   const parts: string[] = [];
   let plainStart = 0;
   let i = 0;
-  let noMoreBoldClose = false;
 
-  while (i < text.length) {
-    const ch = text[i];
-    if (ch === '`') {
-      if (text[i + 1] === '`') {
-        while (i < text.length && text[i] === '`') {
-          i += 1;
-        }
-        continue;
-      }
-      const close = text.indexOf('`', i + 1);
-      if (close > i + 1 && text[close + 1] !== '`') {
-        if (i > plainStart) parts.push(text.slice(plainStart, i));
-        parts.push(text.slice(i + 1, close));
-        i = close + 1;
-        plainStart = i;
-        continue;
-      }
-      i += 1;
-      continue;
-    }
-    if (ch === '*' && text[i + 1] === '*') {
+  while (i < text.length - 1) {
+    if (text[i] === '*' && text[i + 1] === '*') {
       if (text[i + 2] === '*') {
         while (i < text.length && text[i] === '*') {
           i += 1;
         }
         continue;
       }
-      if (!noMoreBoldClose) {
-        const prev = i > 0 ? text[i - 1] : undefined;
-        const afterOpen = text[i + 2];
-        if (
-          !isAsciiAlphaNum(prev) &&
-          afterOpen !== undefined &&
-          !isInlineSpace(afterOpen) &&
-          afterOpen !== '*'
-        ) {
-          const close = findClosingBold(text, i);
-          if (close !== -1) {
+      const beforeOpen = i > 0 ? text[i - 1] : undefined;
+      if (
+        (beforeOpen === undefined || isWhitespaceChar(beforeOpen)) &&
+        isLetterOrDigitAt(text, i + 2)
+      ) {
+        const k = text.indexOf('*', i + 2);
+        if (k === -1) break;
+        if (text[k + 1] === '*' && text[k + 2] !== '*') {
+          const lastInner = text[k - 1];
+          const afterClose = text[k + 2];
+          if (
+            lastInner !== undefined &&
+            !isWhitespaceChar(lastInner) &&
+            lastInner !== '/' &&
+            lastInner !== '\\' &&
+            isValidBoldCloserFollow(afterClose)
+          ) {
             if (i > plainStart) parts.push(text.slice(plainStart, i));
-            parts.push(stripPairedCodeSpans(text.slice(i + 2, close)));
-            i = close + 2;
+            parts.push(text.slice(i + 2, k));
+            i = k + 2;
             plainStart = i;
             continue;
           }
-          noMoreBoldClose = true;
+          i = k;
+          continue;
         }
+        let runEnd = k;
+        while (runEnd < text.length && text[runEnd] === '*') {
+          runEnd += 1;
+        }
+        i = runEnd;
+        continue;
       }
       i += 2;
       continue;
@@ -782,11 +717,79 @@ export function cleanDisplayMessage(message: string | null): string | null {
 }
 
 /**
- * Unknown-as-value helper for nullable status or blocked messages: returns the
- * cleaned, trimmed message when non-empty, otherwise `fallback`.
+ * Unknown-as-value helper for nullable inspector messages: returns the trimmed
+ * reported text verbatim (never cleaned) when non-empty, otherwise `fallback`.
  */
 export function messageLine(message: string | null, fallback: string): string {
   if (message === null) return fallback;
-  const trimmed = cleanDisplayMessage(message).trim();
+  const trimmed = message.trim();
   return trimmed.length > 0 ? trimmed : fallback;
+}
+
+/**
+ * Formats an agent's blocked request verbatim for every view (Needs you list,
+ * body inspector). Requests are what a person approves and are never cleaned.
+ */
+export function formatReportedRequest(
+  request: string | null,
+  fallback = 'No message reported',
+): { text: string; known: boolean } {
+  if (request !== null) {
+    const trimmed = request.trim();
+    if (trimmed.length > 0) {
+      return { text: trimmed, known: true };
+    }
+  }
+  return { text: fallback, known: false };
+}
+
+/**
+ * Formats the compact task preview on a planet card:
+ * - Blocked requests are shown verbatim (never cleaned).
+ * - Non-request task/action previews clean word-boundary bold markers only.
+ */
+export function formatPlanetCardTask(
+  body: Pick<Body, 'blockedRequest' | 'currentTask' | 'lastAction'>,
+): string {
+  if (body.blockedRequest !== null) {
+    return body.blockedRequest;
+  }
+  const preview = body.currentTask ?? body.lastAction;
+  return preview !== null ? cleanPreviewBold(preview) : '';
+}
+
+/**
+ * Formats the Agents tab "now" cell:
+ * - Blocked requests and terminal titles are shown verbatim (never cleaned).
+ * - Non-request `currentTask` previews clean word-boundary bold markers only.
+ */
+export function formatAgentNowCell(
+  body: Pick<Body, 'status' | 'blockedKind' | 'blockedRequest' | 'currentTask' | 'title'>,
+): { text: string; muted: boolean } {
+  if (body.status === 'blocked') {
+    const kindPrefix = body.blockedKind !== null ? `[${body.blockedKind}] ` : '';
+    const req = formatReportedRequest(body.blockedRequest);
+    return { text: `${kindPrefix}${req.text}`, muted: !req.known };
+  }
+  if (body.currentTask !== null) {
+    const trimmed = body.currentTask.trim();
+    if (trimmed.length > 0) {
+      return { text: cleanPreviewBold(trimmed), muted: false };
+    }
+  }
+  if (body.title !== null) {
+    return { text: `Title: ${body.title}`, muted: true };
+  }
+  return { text: 'No status reported', muted: true };
+}
+
+/**
+ * Returns an event's title and detail verbatim for Events rows, the Event inspector,
+ * and footer pips. Agent names, titles, and location lines are never cleaned.
+ */
+export function formatEventDisplay(ev: Pick<TimelineEvent, 'title' | 'detail'>): {
+  title: string;
+  detail: string;
+} {
+  return { title: ev.title, detail: ev.detail };
 }
