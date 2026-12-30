@@ -501,8 +501,8 @@ export default class SpacesPlus extends View {
       this.factoryLoader.startInit(loaderHost(cx));
 
       this.clockTask = cx.timer.every(15_000, (tickCx) => {
-        if (!isWindowVisible()) return;
         this.nowMs = Date.now();
+        if (!isWindowVisible()) return;
         if (!this.factoryLoader.maybeAutoRefresh(loaderHost(tickCx), this.nowMs)) {
           tickCx.notify();
         }

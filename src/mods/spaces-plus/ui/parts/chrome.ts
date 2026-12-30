@@ -31,11 +31,11 @@ const KV_ROW_GAP = 12;
 const KV_ROW_FONT_PX = 12;
 
 /**
- * Renders a filesystem path (or folder name) preserving its trailing end via GPUI's native
- * `text_ellipsis_start()`, so the kit cuts the leading prefix using real shaped glyph widths
- * on any host font. Callers pass the full, unshortened path.
+ * Renders a single line that keeps its ending visible (filesystem path, `owner/name` repository,
+ * or branch name): the caller hands over the whole text, and GPUI cuts the start using real
+ * shaped glyph widths via `text_ellipsis_start()`.
  */
-export function pathLine(
+export function tailLine(
   t: UiTokens,
   text: string,
   options?: { id?: string; tooltip?: string; size?: number; color?: Color },
@@ -88,14 +88,17 @@ export function kvRow(
   );
 }
 
-/** Aligned key/value metadata row whose value is a filesystem path cut at the start by `pathLine`. */
-export function kvPathRow(
+/**
+ * Aligned key/value metadata row whose value keeps its ending visible via `tailLine`:
+ * the caller hands over the whole text, and the kit cuts the start.
+ */
+export function kvTailRow(
   t: UiTokens,
   label: string,
-  path: string,
+  value: string,
   options?: { id?: string; tooltip?: string },
 ): NativeElement {
-  return kvRowLayout(t, label, pathLine(t, path, { color: t.textMuted }), options);
+  return kvRowLayout(t, label, tailLine(t, value, { color: t.textMuted }), options);
 }
 
 /** Renders a nullable reported message with one consistent unknown/absent treatment. */

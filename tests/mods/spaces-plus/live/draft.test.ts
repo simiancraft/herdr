@@ -182,9 +182,29 @@ describe('live draft assembly and argv model extraction', () => {
     expect(resolveDirectSpaceFields(null, 'bare-vps', null, bothSpaces)).toBeNull();
     expect(resolveDirectSpaceFields(null, null, 'bare-vps', bothSpaces)).toBeNull();
 
-    // Machine-qualified id resolves directly
+    // Machine-qualified id resolves directly, including when a body on one machine references another machine's space (X5)
     expect(resolveDirectSpaceFields('vps', 'vps/1', null, bothSpaces)).toBe(vpsOne);
     expect(resolveDirectSpaceFields('vps', null, 'vps/1', bothSpaces)).toBe(vpsOne);
+    expect(resolveDirectSpaceFields(null, 'vps/1', null, bothSpaces)).toBe(vpsOne);
+    expect(resolveDirectSpaceFields(null, null, 'vps/1', bothSpaces)).toBe(vpsOne);
+
+    // When both agentSpace and spaceLabel resolve to DIFFERENT spaces, agentSpace wins over spaceLabel (X7)
+    expect(resolveDirectSpaceFields('vps', '1', 'bare-vps', bothSpaces)).toBe(vpsOne);
+
+    // Prefixed lookup rejects a malformed space whose id prefix disagrees with its machine field (X3)
+    const malformedPrefixed = makeSpace({
+      id: 'vps/mismatched',
+      name: 'Mismatched',
+      machine: 'other',
+    });
+    expect(
+      resolveDirectSpaceFields(
+        'vps',
+        'mismatched',
+        null,
+        new Map([[malformedPrefixed.id, malformedPrefixed]]),
+      ),
+    ).toBeNull();
 
     // Unmatched bare agentSpace falls through to valid same-machine spaceLabel
     expect(

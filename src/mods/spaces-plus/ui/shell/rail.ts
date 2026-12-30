@@ -16,7 +16,7 @@ import type { Factory, TopTab, UniverseScale } from '../../model/types.ts';
 import { RAIL_NARROW_W, RAIL_W } from '../layout.ts';
 import { LINE_STATE_META } from '../meta.ts';
 import { metricPill } from '../parts/badge.ts';
-import { hairlineH, sectionEyebrow } from '../parts/chrome.ts';
+import { hairlineH, sectionEyebrow, tailLine } from '../parts/chrome.ts';
 import type { UiTokens } from '../theme.ts';
 import type { ShellHandlers, ShellProps } from './types.ts';
 
@@ -399,7 +399,14 @@ function renderFactoryRailCard(
                   .truncate()
                   .child(f.name),
               )
-              .child(div().text_size(11.5).text_color(t.textDim).truncate().child(f.repository));
+              .child(
+                tailLine(t, f.repository, {
+                  id: `rail-fac-repo-${f.id}`,
+                  tooltip: f.repository,
+                  size: 11.5,
+                  color: t.textDim,
+                }),
+              );
           }),
         ),
     )

@@ -24,11 +24,11 @@ import { blockedKindBadge, contextMeter, statusBadge } from '../parts/badge.ts';
 import { actionButton } from '../parts/button.ts';
 import {
   hairlineH,
-  kvPathRow,
   kvRow,
-  pathLine,
+  kvTailRow,
   reportedMessage,
   sectionEyebrow,
+  tailLine,
 } from '../parts/chrome.ts';
 import type { InspectorProps } from './layout.ts';
 import { inspectorFrame, MAX_INSPECTOR_ROWS } from './layout.ts';
@@ -153,7 +153,7 @@ export function renderBodyInspector(props: InspectorProps, planet: Body): Native
             )
             .when(requestDir !== null, (dirEl) =>
               dirEl.child(
-                pathLine(t, requestDir ?? '', {
+                tailLine(t, requestDir ?? '', {
                   id: `body-req-dir-${planet.id}`,
                   tooltip: planet.cwd ?? '',
                   size: BODY_REQUEST_DIR_FONT_PX,
@@ -197,7 +197,7 @@ export function renderBodyInspector(props: InspectorProps, planet: Body): Native
       )
       .when(fullDir !== null, (el) =>
         el.child(
-          kvPathRow(t, 'Directory', fullDir ?? '', {
+          kvTailRow(t, 'Directory', fullDir ?? '', {
             id: `insp-body-dir-${planet.id}`,
             tooltip: planet.cwd ?? '',
           }),
@@ -369,7 +369,7 @@ export function renderBodyInspector(props: InspectorProps, planet: Body): Native
                     )
                     .when(proc.cwd !== null && proc.cwd.length > 0, (cwdEl) =>
                       cwdEl.child(
-                        pathLine(t, proc.cwd ?? '', {
+                        tailLine(t, proc.cwd ?? '', {
                           id: `insp-proc-cwd-${proc.address}`,
                           tooltip: proc.cwd ?? '',
                           size: PROCESS_CWD_FONT_PX,
@@ -427,12 +427,14 @@ export function renderBodyInspector(props: InspectorProps, planet: Body): Native
               .child(div().flex_none().text_size(12).text_color(t.textMuted).child('Open')),
           ),
         )
-        .when(ws !== null, (el) =>
-          el.child(
+        .when(ws !== null, (el) => {
+          const wsTarget = ws?.branch ?? ws?.path ?? '';
+          return el.child(
             h_flex()
               .id('insp-ws-link')
               .px(8)
               .py(7)
+              .gap(8)
               .justify_between()
               .items_center()
               .bg(t.cardBg)
@@ -443,15 +445,38 @@ export function renderBodyInspector(props: InspectorProps, planet: Body): Native
                 if (ws) handlers.onSelectWorkstation(ws.id, cx);
               })
               .child(
-                div()
-                  .text_size(12.5)
-                  .text_color(t.textMuted)
-                  .truncate()
-                  .child(`Worktree · ${ws?.branch ?? ws?.path ?? ''}`),
+                h_flex()
+                  .flex_1()
+                  .min_w(0)
+                  .items_center()
+                  .gap(4)
+                  .child(
+                    div()
+                      .id('insp-ws-link-prefix')
+                      .flex_none()
+                      .text_size(12.5)
+                      .text_color(t.textMuted)
+                      .child('Worktree ·'),
+                  )
+                  .child(
+                    tailLine(t, wsTarget, {
+                      id: 'insp-ws-link-value',
+                      tooltip: wsTarget,
+                      size: 12.5,
+                      color: t.textMuted,
+                    }),
+                  ),
               )
-              .child(div().flex_none().text_size(12).text_color(t.textMuted).child('Details')),
-          ),
-        )
+              .child(
+                div()
+                  .id('insp-ws-link-action')
+                  .flex_none()
+                  .text_size(12)
+                  .text_color(t.textMuted)
+                  .child('Details'),
+              ),
+          );
+        })
         .children(
           recentExchanges.slice(0, 2).map((ex) => {
             const exAgo = formatAgeAgo(ex.atMs, nowMs);

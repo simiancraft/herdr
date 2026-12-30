@@ -4,7 +4,7 @@ import { div } from 'gpui-kit';
 import { formatCardNumber } from '../../model/format/card.ts';
 import { formatAgeAgo, formatAgeLabel } from '../../model/format/time.ts';
 import type { Body, ExchangeItem, SelectionTarget, WorkstationItem } from '../../model/types.ts';
-import { pathLine, sectionEyebrow } from '../parts/chrome.ts';
+import { sectionEyebrow, tailLine } from '../parts/chrome.ts';
 import type { UiTokens } from '../theme.ts';
 import type { UniverseViewHandlers } from '../universe/layout.ts';
 
@@ -216,19 +216,25 @@ export function renderSystemDemoDock(props: SystemDemoDockProps): NativeElement 
                     .hover((s) => s.border_color(t.cyan).bg(t.panelDenseBg))
                     .on_click((_e, cx) => handlers.onSelectWorkstation(ws.id, cx))
                     .child(
-                      h_flex()
-                        .justify_between()
-                        .text_size(11.5)
-                        .child(
-                          div().font_semibold().text_color(t.text).truncate().child(ws.repository),
-                        )
-                        .child(
-                          div()
-                            .text_color(t.cyanMuted)
-                            .child(ws.branch ?? ''),
-                        ),
+                      tailLine(t, ws.repository, {
+                        id: `dock-ws-repo-${ws.id}`,
+                        tooltip: ws.repository,
+                        size: 11.5,
+                        color: t.text,
+                      }).font_semibold(),
                     )
-                    .child(pathLine(t, ws.path, { size: 11.5, color: t.textDim }))
+                    .when(ws.branch !== null && ws.branch.length > 0, (el) =>
+                      el.child(
+                        div()
+                          .id(`dock-ws-branch-${ws.id}`)
+                          .min_w(0)
+                          .text_size(11)
+                          .text_color(t.cyanMuted)
+                          .truncate()
+                          .child(ws.branch ?? ''),
+                      ),
+                    )
+                    .child(tailLine(t, ws.path, { size: 11.5, color: t.textDim }))
                     .when(ws.changedFiles !== null, (el) =>
                       el.child(
                         div()

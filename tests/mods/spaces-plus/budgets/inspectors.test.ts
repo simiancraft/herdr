@@ -160,9 +160,9 @@ const INSPECTOR_BUDGETS: readonly BudgetRow[] = [
   {
     name: 'Card inspector (Demo issue card)',
     scene: 'Demo Factory card with station, repository, worktree, parent/child & evidence metadata',
-    measuredElements: 51,
+    measuredElements: 54,
     ceilingElements: 57,
-    measuredHostCalls: 322,
+    measuredHostCalls: 344,
     ceilingHostCalls: 351,
     virtualViewport: null,
     render: () =>
@@ -176,9 +176,9 @@ const INSPECTOR_BUDGETS: readonly BudgetRow[] = [
   {
     name: 'Card inspector (card with parent link and blocker row)',
     scene: 'Factory card drawing issue-parent-btn and issue-blocker-0 rows',
-    measuredElements: 64,
+    measuredElements: 67,
     ceilingElements: 71,
-    measuredHostCalls: 402,
+    measuredHostCalls: 424,
     ceilingHostCalls: 443,
     virtualViewport: null,
     render: () =>

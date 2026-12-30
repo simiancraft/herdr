@@ -25,6 +25,7 @@ import {
   bodyActions,
   eventsModePresentation,
   externalUrlAction,
+  shellModePresentation,
 } from '../../../src/mods/spaces-plus/model/mode.ts';
 import type { FactoryIndex } from '../../../src/mods/spaces-plus/model/select/snapshot-index.ts';
 import { indexSnapshot } from '../../../src/mods/spaces-plus/model/select/snapshot-index.ts';
@@ -118,6 +119,9 @@ const { renderSystemInspector } = await importMod<{
 const { renderMachineInspector } = await importMod<{
   renderMachineInspector: (props: Record<string, unknown>, machine: Machine) => RecordedNode;
 }>('ui/inspector/machine.ts');
+const { renderLeftRail } = await importMod<{
+  renderLeftRail: (props: Record<string, unknown>) => RecordedNode;
+}>('ui/shell/rail.ts');
 const { renderEventInspector } = await importMod<{
   renderEventInspector: (props: Record<string, unknown>, ev: TimelineEvent) => RecordedNode;
 }>('ui/inspector/event.ts');
@@ -466,12 +470,24 @@ describe('Inspector and Factory views call-site pins (Review 9 step 6)', () => {
     if (!fIdx) return;
 
     const draftRoot = renderCardInspector(props, factory, fIdx, draftCard, null);
-    expect(collectText(draftRoot)).toContain('No repository · Ready');
-    expect(collectText(draftRoot)).not.toContain('Not reported · Ready');
+    const draftRepoNode = findById(draftRoot, 'insp-card-repo-draft-1');
+    expect(draftRepoNode).not.toBeNull();
+    expect(collectText(draftRepoNode as RecordedNode)).toEqual(['No repository']);
+    expect(draftRepoNode?.tooltipText).toBeNull();
+    expect(
+      collectText(findById(draftRoot, 'insp-card-station-sub-draft-1') as RecordedNode),
+    ).toEqual(['Ready']);
+    expect(collectText(draftRoot)).not.toContain('Not reported');
 
     const issueRoot = renderCardInspector(props, factory, fIdx, missingRepoIssue, null);
-    expect(collectText(issueRoot)).toContain('Not reported · Ready');
-    expect(collectText(issueRoot)).not.toContain('No repository · Ready');
+    const issueRepoNode = findById(issueRoot, 'insp-card-repo-issue-1');
+    expect(issueRepoNode).not.toBeNull();
+    expect(collectText(issueRepoNode as RecordedNode)).toEqual(['Not reported']);
+    expect(issueRepoNode?.tooltipText).toBeNull();
+    expect(
+      collectText(findById(issueRoot, 'insp-card-station-sub-issue-1') as RecordedNode),
+    ).toEqual(['Ready']);
+    expect(collectText(issueRoot)).not.toContain('No repository');
   });
 
   test('U13: Unclassified tray heading uses "Unclassified · 1 card with no matching station" and plural form', () => {
@@ -912,8 +928,8 @@ describe('Inspector and Factory views call-site pins (Review 9 step 6)', () => {
     expect(dirLong?.tooltipText).toBe(pathLongSingle);
     expect(collectText(needsRoot)).toContain(rawRequest);
 
-    // 2. Body inspector: final component under verbatim request, Directory passes full path to pathLine with tooltip;
-    // no-path body omits both; long single component passes full folder name to pathLine
+    // 2. Body inspector: final component under verbatim request, Directory passes full path to tailLine with tooltip;
+    // no-path body omits both; long single component passes full folder name to tailLine
     const bodyA = snap.bodies.find((b) => b.address === 't1');
     const bodyNoPath = snap.bodies.find((b) => b.address === 't3');
     const bodyLong = snap.bodies.find((b) => b.address === 't4');
@@ -967,7 +983,7 @@ describe('Inspector and Factory views call-site pins (Review 9 step 6)', () => {
     expect(noPathTexts).toContain('Model');
     expect(noPathTexts).toContain('unknown');
 
-    // 3. System inspector Folder row passes full path to pathLine with full-path tooltip
+    // 3. System inspector Folder row passes full path to tailLine with full-path tooltip
     const sys = snap.systems.find((s) => s.id === 'sys:sp-1');
     expect(sys).toBeDefined();
     if (!sys) return;
@@ -977,7 +993,7 @@ describe('Inspector and Factory views call-site pins (Review 9 step 6)', () => {
     expect(collectText(folderRow as RecordedNode)).toContain(pathAlpha);
     expect(folderRow?.tooltipText).toBe(pathAlpha);
 
-    // 4. Card Worktree and Workstation Path rows pass full path to pathLine with full-path tooltip
+    // 4. Card Worktree and Workstation Path rows pass full path to tailLine with full-path tooltip
     const wtCard = makeCard({ id: 'c-wt', title: 'Worktree card', worktreePath: pathBeta });
     const fac = makeFactory([wtCard]);
     const facProps = makeInspectorProps({ ...snap, factories: [fac] });
@@ -1638,7 +1654,7 @@ describe('Inspector and Factory views call-site pins (Review 9 step 6)', () => {
     expect(findById(singleMissingRoot, 'station-exits-range')).toBeNull();
   });
 
-  test('P10: all ten path sites hand the full unshortened path to pathLine with text_ellipsis_start', () => {
+  test('P10: all ten path sites hand the full unshortened path to tailLine with text_ellipsis_start', () => {
     const findPathLineNode = (root: RecordedNode, expectedText: string): RecordedNode | null => {
       if (
         root.texts.includes(expectedText) &&
@@ -1715,7 +1731,7 @@ describe('Inspector and Factory views call-site pins (Review 9 step 6)', () => {
       onToggleExpandedList: () => {},
     };
 
-    // Sites 1, 2, 3: ui/inspector/body.ts (Directory kvPathRow, request dir, process proc.cwd)
+    // Sites 1, 2, 3: ui/inspector/body.ts (Directory kvTailRow, request dir, process proc.cwd)
     const bodyWithProc: Body = {
       ...body,
       processes: [{ address: 't9', label: 'watcher', cwd: widePath }],
@@ -1733,11 +1749,11 @@ describe('Inspector and Factory views call-site pins (Review 9 step 6)', () => {
       assertStartEllipsisPath(findById(needsRoot, `needs-dir-${firstAtt.id}`), wideFolderName);
     }
 
-    // Site 5: ui/inspector/system.ts (Folder kvPathRow)
+    // Site 5: ui/inspector/system.ts (Folder kvTailRow)
     const sysRoot = renderSystemInspector(props, sys);
     assertStartEllipsisPath(findById(sysRoot, `insp-sys-folder-${sys.id}`), widePath);
 
-    // Site 6: ui/demo/workstation.ts (Path kvPathRow)
+    // Site 6: ui/demo/workstation.ts (Path kvTailRow)
     const ws: WorkstationItem = {
       id: 'ws-p10',
       machineName: 'laptop',
@@ -1753,7 +1769,7 @@ describe('Inspector and Factory views call-site pins (Review 9 step 6)', () => {
     const wsRoot = renderWorkstationInspector(props, ws);
     assertStartEllipsisPath(findById(wsRoot, 'insp-ws-path-ws-p10'), widePath);
 
-    // Site 7: ui/inspector/card.ts (Worktree kvPathRow)
+    // Site 7: ui/inspector/card.ts (Worktree kvTailRow)
     const card = makeCard({ id: 'card-p10', title: 'Check worktree', worktreePath: widePath });
     const fac = makeFactory([card]);
     const facSnap: SpacesPlusSnapshot = { ...snap, factories: [fac] };
@@ -1856,5 +1872,241 @@ describe('Inspector and Factory views call-site pins (Review 9 step 6)', () => {
     const remoteRow = findById(root, `insp-m-remote-${relay.id}`);
     expect(remoteRow).not.toBeNull();
     expect(lastCallArg(remoteRow as RecordedNode, 'border_color')).toBe(t.blocked);
+  });
+
+  test('P11: five repository sites and Related Work worktree value preserve their end via tailLine with full tooltips; card subtitle station stays end-cut and dock repo gets its own line above branch', () => {
+    const findStartEllipsisNode = (
+      root: RecordedNode,
+      expectedText: string,
+    ): RecordedNode | null => {
+      if (
+        root.texts.includes(expectedText) &&
+        root.calls.some((c) => c.method === 'text_ellipsis_start')
+      ) {
+        return root;
+      }
+      for (const child of root.childNodes) {
+        const hit = findStartEllipsisNode(child, expectedText);
+        if (hit !== null) return hit;
+      }
+      return null;
+    };
+    const assertStartEllipsis = (
+      container: RecordedNode | null,
+      expectedText: string,
+      expectedTooltip: string,
+    ): RecordedNode => {
+      expect(container).not.toBeNull();
+      const node = container ? findStartEllipsisNode(container, expectedText) : null;
+      expect(node).not.toBeNull();
+      const methods = new Set(node?.calls.map((c) => c.method) ?? []);
+      expect(methods.has('text_ellipsis_start')).toBe(true);
+      expect(methods.has('overflow_hidden')).toBe(true);
+      expect(methods.has('whitespace_nowrap')).toBe(true);
+      expect(lastCallArg(node as RecordedNode, 'min_w')).toBe(0);
+      expect(
+        container?.tooltipText === expectedTooltip || node?.tooltipText === expectedTooltip,
+      ).toBe(true);
+      return node as RecordedNode;
+    };
+
+    const longRepo = `very-long-organization-${'WM'.repeat(12)}/spaces-plus-tail`;
+    const longBranch = `feat/${'WM'.repeat(18)}-worktree-branch`;
+    const longPath = `R:/projects/${'WM'.repeat(24)}/worktree-end`;
+    const raw: LiveInput = {
+      machines: [{ name: null, layout: 'ready' }],
+      spaces: [
+        makeSpace({
+          id: 'sp-p11',
+          name: 'Alpha',
+          folder: longPath,
+          machine: null,
+          branch: longBranch,
+          active: true,
+        }),
+      ],
+      panes: [],
+      terminals: [
+        makeTerminal({
+          address: 't1',
+          status: 'working',
+          name: 'Lead',
+          title: 'Lead',
+          cwd: longPath,
+          spaceLabel: 'sp-p11',
+          statusMs: NOW - 1_000,
+        }),
+      ],
+      agents: [],
+    };
+    const wsWithBranch: WorkstationItem = {
+      id: 'ws-p11',
+      machineName: 'laptop',
+      repository: longRepo,
+      path: longPath,
+      branch: longBranch,
+      revision: 'abc1234',
+      changedFiles: 2,
+      hasConflicts: false,
+      activeProcesses: [],
+      bodyIds: ['planet:t1'],
+    };
+    const wsPathOnly: WorkstationItem = {
+      ...wsWithBranch,
+      id: 'ws-p11-path',
+      branch: null,
+    };
+    const cardTitle = 'Keep ordinary issue titles end-cut as before';
+    const card = makeCard({
+      id: 'card-p11',
+      repository: longRepo,
+      title: cardTitle,
+      worktreePath: longPath,
+    });
+    const fac: Factory = { ...makeFactory([card]), repository: longRepo };
+    const baseSnap = buildLiveSnapshot(raw, NOW);
+    const snap: SpacesPlusSnapshot = {
+      ...baseSnap,
+      workstations: [wsWithBranch, wsPathOnly],
+      factories: [fac],
+    };
+    const props = makeInspectorProps(snap);
+
+    // 1 & 2: Demo workstation Repository row and inspector title both preserve end with full owner/name tooltip
+    const wsRoot = renderWorkstationInspector(props, wsWithBranch);
+    assertStartEllipsis(findById(wsRoot, 'insp-ws-repo-ws-p11'), longRepo, longRepo);
+    const wsTitleNode = assertStartEllipsis(
+      findById(wsRoot, 'insp-ws-title-ws-p11'),
+      longRepo,
+      longRepo,
+    );
+    expect(wsTitleNode.calls.some((c) => c.method === 'font_semibold')).toBe(true);
+
+    // 3: Demo dock workstation card gives repository its own full-width line directly in the v_flex card,
+    // above the branch row (never competing in a shared h_flex with the branch)
+    const dockRoot = renderSystemDemoDock({
+      t: uiTokens(),
+      sysExchanges: [],
+      assignedPeers: [],
+      sysWorkstations: [wsWithBranch],
+      expandedLists: new Set(),
+      selection: { kind: 'none' },
+      nowMs: NOW,
+      handlers: {
+        onClickMachine: () => {},
+        onZoomMachine: () => {},
+        onClickSystem: () => {},
+        onZoomSystem: () => {},
+        onClickPlanet: () => {},
+        onSelectPlanet: () => {},
+        onZoomPlanet: () => {},
+        onSelectExchange: () => {},
+        onSelectWorkstation: () => {},
+        onJumpToIssue: () => {},
+        onToggleExpandedList: () => {},
+      },
+    });
+    const dockCard = findById(dockRoot, 'dock-ws-ws-p11');
+    expect(dockCard).not.toBeNull();
+    expect(dockCard?.kind).toBe('v_flex');
+    const dockRepoNode = assertStartEllipsis(
+      findById(dockRoot, 'dock-ws-repo-ws-p11'),
+      longRepo,
+      longRepo,
+    );
+    const dockBranchNode = findById(dockRoot, 'dock-ws-branch-ws-p11');
+    expect(dockBranchNode).not.toBeNull();
+    expect(dockCard?.childNodes[0]).toBe(dockRepoNode);
+    expect(dockCard?.childNodes[1]).toBe(dockBranchNode as RecordedNode);
+    expect(dockBranchNode?.calls.some((c) => c.method === 'truncate')).toBe(true);
+
+    // 4: Rail Factory card repository preserves end with full owner/name tooltip
+    const railRoot = renderLeftRail({
+      t: uiTokens(),
+      snapshot: snap,
+      index: props.index,
+      tab: 'factories',
+      scale: 'all',
+      scan: 'activity',
+      machineId: null,
+      systemId: null,
+      planetId: null,
+      factoryId: fac.id,
+      canGoBack: false,
+      isOverlay: false,
+      narrowWindow: false,
+      inspectorOpen: false,
+      factoryBoardConfigured: true,
+      replayEventId: null,
+      reducedMotion: false,
+      modePresentation: shellModePresentation('demo'),
+      nowMs: NOW,
+      handlers: {
+        onSelectTab: () => {},
+        onSelectScan: () => {},
+        onBack: () => {},
+        onCrumbUniverse: () => {},
+        onCrumbMachine: () => {},
+        onCrumbSystem: () => {},
+        onOpenNeedsYou: () => {},
+        onOpenFactoryDecisions: () => {},
+        onToggleDemo: () => {},
+        onCloseOverlay: () => {},
+        onPeerPrev: () => {},
+        onPeerNext: () => {},
+        onSelectFactory: () => {},
+        onSelectReplayEvent: () => {},
+        onReturnToLive: () => {},
+        onToggleReducedMotion: () => {},
+      },
+    });
+    assertStartEllipsis(findById(railRoot, `rail-fac-repo-${fac.id}`), longRepo, longRepo);
+
+    // 5: Card inspector subtitle cuts ONLY repository from start; station keeps flex_shrink(0), max_w, and end-cut truncate
+    const fIdx = props.index.factoryIndexById.get(fac.id);
+    expect(fIdx).toBeDefined();
+    if (fIdx) {
+      const cardRoot = renderCardInspector(props, fac, fIdx, card, fac.stations[0] ?? null);
+      const cardRepoNode = assertStartEllipsis(
+        findById(cardRoot, 'insp-card-repo-card-p11'),
+        longRepo,
+        longRepo,
+      );
+      expect(lastCallArg(cardRepoNode, 'flex_shrink')).toBe(1);
+
+      const stationSub = findById(cardRoot, 'insp-card-station-sub-card-p11');
+      expect(stationSub).not.toBeNull();
+      expect(collectText(stationSub as RecordedNode)).toEqual([fac.stations[0]?.label ?? '']);
+      expect(stationSub?.calls.some((c) => c.method === 'truncate')).toBe(true);
+      expect(stationSub?.calls.some((c) => c.method === 'text_ellipsis_start')).toBe(false);
+      expect(lastCallArg(stationSub as RecordedNode, 'flex_shrink')).toBe(0);
+      expect(lastCallArg(stationSub as RecordedNode, 'max_w')).toBe(160);
+
+      // Ordinary card title stays untouched (no start ellipsis)
+      expect(findStartEllipsisNode(cardRoot, cardTitle)).toBeNull();
+      expect(collectText(cardRoot)).toContain(cardTitle);
+    }
+
+    // 6: Related Work workstation link keeps fixed prefix ('Worktree ·') and action ('Details'),
+    // cutting ONLY the branch or fallback path value from the start
+    const baseBody = snap.bodies[0];
+    expect(baseBody).toBeDefined();
+    if (baseBody) {
+      const bodyWithBranchWs: Body = { ...baseBody, workstationId: wsWithBranch.id };
+      const bodyBranchRoot = renderBodyInspector(props, bodyWithBranchWs);
+      const prefixNode = findById(bodyBranchRoot, 'insp-ws-link-prefix');
+      const actionNode = findById(bodyBranchRoot, 'insp-ws-link-action');
+      expect(prefixNode).not.toBeNull();
+      expect(actionNode).not.toBeNull();
+      expect(collectText(prefixNode as RecordedNode)).toEqual(['Worktree ·']);
+      expect(prefixNode?.calls.some((c) => c.method === 'flex_none')).toBe(true);
+      expect(collectText(actionNode as RecordedNode)).toEqual(['Details']);
+      expect(actionNode?.calls.some((c) => c.method === 'flex_none')).toBe(true);
+      assertStartEllipsis(findById(bodyBranchRoot, 'insp-ws-link-value'), longBranch, longBranch);
+
+      const bodyWithPathWs: Body = { ...baseBody, workstationId: wsPathOnly.id };
+      const bodyPathRoot = renderBodyInspector(props, bodyWithPathWs);
+      assertStartEllipsis(findById(bodyPathRoot, 'insp-ws-link-value'), longPath, longPath);
+    }
   });
 });
