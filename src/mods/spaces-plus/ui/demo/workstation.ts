@@ -3,7 +3,7 @@ import type { NativeElement } from 'gpui-kit';
 import { div } from 'gpui-kit';
 import { bodyLabel } from '../../model/format/agent.ts';
 import { formatPathEnd, pathCharBudget } from '../../model/format/path.ts';
-import { isHostOffline } from '../../model/select.ts';
+import { isHostOffline } from '../../model/select/fleet.ts';
 import type { Body, WorkstationItem } from '../../model/types.ts';
 import type { InspectorProps } from '../inspector/layout.ts';
 import { inspectorFrame } from '../inspector/layout.ts';

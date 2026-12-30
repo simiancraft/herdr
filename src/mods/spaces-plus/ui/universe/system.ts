@@ -17,7 +17,7 @@ import {
   sampleBodiesWithCap,
   scanEmphasis,
   summarizeHelpersBelow,
-} from '../../model/select.ts';
+} from '../../model/select/fleet.ts';
 import type { Body, ScanMode } from '../../model/types.ts';
 import { renderShuttleLink, renderSystemDemoDock } from '../demo/dock.ts';
 import { contextMeter, statusBadge } from '../parts/badge.ts';

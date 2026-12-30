@@ -19,8 +19,8 @@ import {
   resolveEscape,
   selectionSubjectKey,
 } from '../../../src/mods/spaces-plus/model/nav/state.ts';
-import type { SnapshotIndex } from '../../../src/mods/spaces-plus/model/select.ts';
-import { indexSnapshot } from '../../../src/mods/spaces-plus/model/select.ts';
+import type { SnapshotIndex } from '../../../src/mods/spaces-plus/model/select/snapshot-index.ts';
+import { indexSnapshot } from '../../../src/mods/spaces-plus/model/select/snapshot-index.ts';
 import type {
   Body,
   Card,

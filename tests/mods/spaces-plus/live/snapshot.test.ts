@@ -8,9 +8,9 @@ import {
 } from '../../../../src/mods/spaces-plus/model/mode.ts';
 import {
   countLiveWorkingBodies,
-  indexSnapshot,
   summarizeWorkingBodies,
-} from '../../../../src/mods/spaces-plus/model/select.ts';
+} from '../../../../src/mods/spaces-plus/model/select/fleet.ts';
+import { indexSnapshot } from '../../../../src/mods/spaces-plus/model/select/snapshot-index.ts';
 import type {
   LiveInput,
   RawAgent,

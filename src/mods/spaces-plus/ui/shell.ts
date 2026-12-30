@@ -14,8 +14,9 @@ import { formatCountNoun, formatUnavailableLine } from '../model/format/grammar.
 import { formatAgeAgo, formatClock } from '../model/format/time.ts';
 import { railNavLayout } from '../model/geometry.ts';
 import type { ShellModePresentation } from '../model/mode.ts';
-import type { SnapshotIndex } from '../model/select.ts';
-import { activeFactory, countLiveWorkingBodies, resolveColdStartSystem } from '../model/select.ts';
+import { countLiveWorkingBodies } from '../model/select/fleet.ts';
+import { activeFactory, resolveColdStartSystem } from '../model/select/selection.ts';
+import type { SnapshotIndex } from '../model/select/snapshot-index.ts';
 import type {
   Factory,
   ScanMode,

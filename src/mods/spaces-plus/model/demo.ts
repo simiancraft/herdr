@@ -1,5 +1,5 @@
 import { cardIdentityKey, cardRefKey } from './family.ts';
-import { summarizeBodies } from './select.ts';
+import { summarizeBodies } from './select/fleet.ts';
 import type {
   AttentionItem,
   Body,

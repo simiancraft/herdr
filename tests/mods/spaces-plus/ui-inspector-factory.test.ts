@@ -26,7 +26,8 @@ import {
   eventsModePresentation,
   externalUrlAction,
 } from '../../../src/mods/spaces-plus/model/mode.ts';
-import { type FactoryIndex, indexSnapshot } from '../../../src/mods/spaces-plus/model/select.ts';
+import type { FactoryIndex } from '../../../src/mods/spaces-plus/model/select/snapshot-index.ts';
+import { indexSnapshot } from '../../../src/mods/spaces-plus/model/select/snapshot-index.ts';
 import type {
   AttentionItem,
   Body,

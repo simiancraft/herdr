@@ -5,7 +5,8 @@ import {
   eventsModePresentation,
   shellModePresentation,
 } from '../../../src/mods/spaces-plus/model/mode.ts';
-import { indexSnapshot, type SnapshotIndex } from '../../../src/mods/spaces-plus/model/select.ts';
+import type { SnapshotIndex } from '../../../src/mods/spaces-plus/model/select/snapshot-index.ts';
+import { indexSnapshot } from '../../../src/mods/spaces-plus/model/select/snapshot-index.ts';
 import type {
   EventFilter,
   LiveInput,

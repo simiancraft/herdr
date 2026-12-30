@@ -2956,244 +2956,7 @@ function computeFamily(factory, familyKey) {
   };
 }
 
-// src/mods/spaces-plus/model/factory/routes.ts
-function defaultCollapsedPhases(factory) {
-  const collapsed = /* @__PURE__ */ new Set();
-  for (const phase of factory.phases) {
-    if (phase.collapsedByDefault) {
-      collapsed.add(phase.id);
-    }
-  }
-  return collapsed;
-}
-var RIGHT_COLUMN_ORDER = {
-  "phase-human": 0,
-  "phase-panel": 1,
-  "phase-dead-letters": 2
-};
-function orderedDiagramPhases(factory) {
-  const carving = [];
-  const delivery = [];
-  const decisions = [];
-  for (const phase of factory.phases) {
-    if (phase.column === "carving") carving.push(phase);
-    else if (phase.column === "delivery") delivery.push(phase);
-    else decisions.push(phase);
-  }
-  decisions.sort((a, b) => {
-    const rankA = RIGHT_COLUMN_ORDER[a.id] ?? 100;
-    const rankB = RIGHT_COLUMN_ORDER[b.id] ?? 100;
-    return rankA - rankB;
-  });
-  return [...carving, ...delivery, ...decisions];
-}
-function collectInterPhaseStationPairs(stations, stationById) {
-  const seenPairs = /* @__PURE__ */ new Set();
-  const buckets = /* @__PURE__ */ new Map();
-  for (const source of stations) {
-    for (const exit of source.exits) {
-      const target = stationById.get(exit.toStationId);
-      if (target === void 0) continue;
-      if (source.id === target.id) continue;
-      if (source.phaseId === target.phaseId) continue;
-      const pairKey = `${source.id}->${target.id}`;
-      if (seenPairs.has(pairKey)) continue;
-      seenPairs.add(pairKey);
-      const unavailable = source.presence === "blueprint-only" || target.presence === "blueprint-only";
-      const phaseKey = `${source.phaseId}->${target.phaseId}`;
-      const existing = buckets.get(phaseKey);
-      if (existing === void 0) {
-        buckets.set(phaseKey, {
-          from: source.phaseId,
-          to: target.phaseId,
-          stationPairs: 1,
-          allUnavailable: unavailable
-        });
-      } else {
-        existing.stationPairs += 1;
-        existing.allUnavailable = existing.allUnavailable && unavailable;
-      }
-    }
-  }
-  return buckets;
-}
-function selectDiagramEdges(factory, options) {
-  const stationById = /* @__PURE__ */ new Map();
-  for (const station of factory.stations) {
-    stationById.set(station.id, station);
-  }
-  const focusStationId = options?.focusStationId ?? null;
-  if (focusStationId !== null) {
-    const station = stationById.get(focusStationId);
-    if (station === void 0) return [];
-    const buckets2 = collectInterPhaseStationPairs([station], stationById);
-    return [...buckets2.values()].map((b) => ({
-      from: b.from,
-      to: b.to,
-      stationPairs: b.stationPairs,
-      subdued: b.allUnavailable
-    }));
-  }
-  const focusPhaseId = options?.focusPhaseId ?? null;
-  if (focusPhaseId !== null) {
-    const phaseStations = factory.stations.filter((s) => s.phaseId === focusPhaseId);
-    const buckets2 = collectInterPhaseStationPairs(phaseStations, stationById);
-    return [...buckets2.values()].map((b) => ({
-      from: b.from,
-      to: b.to,
-      stationPairs: b.stationPairs,
-      subdued: b.allUnavailable
-    }));
-  }
-  const buckets = collectInterPhaseStationPairs(factory.stations, stationById);
-  const phases = orderedDiagramPhases(factory);
-  const deliveryPhases = phases.filter((p) => p.column === "delivery");
-  const sidePhases = phases.filter((p) => p.column !== "delivery");
-  const edges = [];
-  for (let i = 0; i < deliveryPhases.length - 1; i += 1) {
-    const current = deliveryPhases[i];
-    const next = deliveryPhases[i + 1];
-    if (current === void 0 || next === void 0) continue;
-    const agg = buckets.get(`${current.id}->${next.id}`);
-    if (agg !== void 0) {
-      edges.push({
-        from: agg.from,
-        to: agg.to,
-        stationPairs: agg.stationPairs,
-        subdued: agg.allUnavailable
-      });
-    }
-  }
-  for (const side of sidePhases) {
-    let bestIn = null;
-    let bestOut = null;
-    for (const del of deliveryPhases) {
-      const incoming = buckets.get(`${del.id}->${side.id}`);
-      if (incoming !== void 0 && (bestIn === null || incoming.stationPairs > bestIn.stationPairs)) {
-        bestIn = incoming;
-      }
-      const outgoing = buckets.get(`${side.id}->${del.id}`);
-      if (outgoing !== void 0 && (bestOut === null || outgoing.stationPairs > bestOut.stationPairs)) {
-        bestOut = outgoing;
-      }
-    }
-    if (bestIn !== null) {
-      edges.push({
-        from: bestIn.from,
-        to: bestIn.to,
-        stationPairs: bestIn.stationPairs,
-        subdued: bestIn.allUnavailable
-      });
-    }
-    if (bestOut !== null) {
-      edges.push({
-        from: bestOut.from,
-        to: bestOut.to,
-        stationPairs: bestOut.stationPairs,
-        subdued: bestOut.allUnavailable
-      });
-    }
-  }
-  return edges;
-}
-function resolveStationExitTarget(exit, stationById) {
-  const target = stationById.get(exit.toStationId);
-  if (target === void 0) {
-    return { kind: "routing-step", targetId: exit.toStationId };
-  }
-  if (target.presence === "blueprint-only") {
-    return { kind: "unavailable", station: target };
-  }
-  return { kind: "station", station: target };
-}
-
-// src/mods/spaces-plus/model/factory/totals.ts
-function factoryTotals(factory) {
-  let placedCards = 0;
-  let boardOnlyCards = 0;
-  let decisionCount = 0;
-  for (const station of factory.stations) {
-    const count = station.cardIds.length;
-    placedCards += count;
-    if (station.role === "decision") {
-      decisionCount += count;
-    } else if (station.role === "unknown") {
-      boardOnlyCards += count;
-    }
-  }
-  let discrepancyCount = 0;
-  for (const card of factory.cards) {
-    if (card.discrepancy !== null) {
-      discrepancyCount += 1;
-    }
-  }
-  return {
-    totalCards: factory.cards.length,
-    placedCards,
-    unclassifiedCount: factory.unclassifiedCardIds.length,
-    boardOnlyCards,
-    decisionCount,
-    discrepancyCount
-  };
-}
-function decisionStations(factory) {
-  return factory.stations.filter((station) => station.role === "decision");
-}
-function summarizeNarrowBranches(factory) {
-  const stationById = new Map(factory.stations.map((s) => [s.id, s]));
-  const phases = orderedDiagramPhases(factory);
-  let deliveryCount = 0;
-  let carvingCount = 0;
-  let decisions = 0;
-  let parked = 0;
-  let deadLetters = 0;
-  let other = 0;
-  for (const phase of phases) {
-    for (const stationId of phase.stationIds) {
-      const station = stationById.get(stationId);
-      if (station === void 0) continue;
-      const count = station.cardIds.length;
-      if (phase.column === "delivery") {
-        deliveryCount += count;
-      } else if (phase.column === "carving") {
-        carvingCount += count;
-      } else if (station.role === "decision") {
-        decisions += count;
-      } else if (station.role === "parked") {
-        parked += count;
-      } else if (station.role === "dlq") {
-        deadLetters += count;
-      } else {
-        other += count;
-      }
-    }
-  }
-  const total = decisions + parked + deadLetters + other;
-  const decisionsLabel = other > 0 ? `Decisions, parked, recovery + other (${total})` : `Decisions, parked + recovery (${total})`;
-  const tooltipParts = [
-    `${decisions} ${decisions === 1 ? "decision" : "decisions"}`,
-    `${parked} parked`,
-    `${deadLetters} ${deadLetters === 1 ? "dead letter" : "dead letters"}`
-  ];
-  if (other > 0) {
-    tooltipParts.push(`${other} other`);
-  }
-  return {
-    delivery: { count: deliveryCount, label: `Delivery (${deliveryCount})` },
-    carving: { count: carvingCount, label: `Carving (${carvingCount})` },
-    decisions: {
-      decisions,
-      parked,
-      deadLetters,
-      other,
-      total,
-      label: decisionsLabel,
-      tooltip: tooltipParts.join(" · ")
-    }
-  };
-}
-
-// src/mods/spaces-plus/model/select.ts
+// src/mods/spaces-plus/model/select/fleet.ts
 var STATUS_PRIORITY = {
   blocked: 0,
   error: 1,
@@ -3409,338 +3172,6 @@ function scanEmphasis(scan, body, hasBlockedMoon) {
     case "consumption":
     case "ownership":
       return 1;
-  }
-}
-function buildCardSearchText(card) {
-  const parts = [];
-  if (card.repository !== null) {
-    parts.push(card.repository);
-  }
-  if (card.number !== null) {
-    parts.push(`#${card.number}`);
-  } else if (card.itemType === "draft") {
-    parts.push("draft");
-  }
-  parts.push(card.title);
-  if (card.waitReason !== null) parts.push(card.waitReason);
-  if (card.discrepancy !== null) parts.push(card.discrepancy);
-  return parts.join(" ").toLowerCase();
-}
-function indexFactory(factory) {
-  const stationById = /* @__PURE__ */ new Map();
-  for (const station of factory.stations) {
-    stationById.set(station.id, station);
-  }
-  const cardById = /* @__PURE__ */ new Map();
-  const cardByKey = /* @__PURE__ */ new Map();
-  const cardSearchText = /* @__PURE__ */ new Map();
-  const reposByNumber = /* @__PURE__ */ new Map();
-  for (const card of factory.cards) {
-    cardById.set(card.id, card);
-    const key = cardIdentityKey(card);
-    if (key !== null && !cardByKey.has(key)) {
-      cardByKey.set(key, card);
-    }
-    cardSearchText.set(card.id, buildCardSearchText(card));
-    if (card.number !== null && card.repository !== null) {
-      const repo = card.repository.trim().toLowerCase();
-      if (repo.length > 0) {
-        let repos = reposByNumber.get(card.number);
-        if (repos === void 0) {
-          repos = /* @__PURE__ */ new Set();
-          reposByNumber.set(card.number, repos);
-        }
-        repos.add(repo);
-      }
-    }
-  }
-  const ambiguousNumbers = /* @__PURE__ */ new Set();
-  for (const [num, repos] of reposByNumber) {
-    if (repos.size > 1) {
-      ambiguousNumbers.add(num);
-    }
-  }
-  const cardsByStation = /* @__PURE__ */ new Map();
-  for (const station of factory.stations) {
-    const resolved = [];
-    for (const cardId of station.cardIds) {
-      const card = cardById.get(cardId);
-      if (card !== void 0) {
-        resolved.push(card);
-      }
-    }
-    cardsByStation.set(station.id, resolved);
-  }
-  const unclassifiedCards = [];
-  for (const cardId of factory.unclassifiedCardIds) {
-    const card = cardById.get(cardId);
-    if (card !== void 0) {
-      unclassifiedCards.push(card);
-    }
-  }
-  return {
-    stationById,
-    cardById,
-    cardByKey,
-    cardsByStation,
-    unclassifiedCards,
-    cardSearchText,
-    ambiguousNumbers
-  };
-}
-function indexSnapshot(snapshot) {
-  const machineById = /* @__PURE__ */ new Map();
-  for (const machine of snapshot.machines) {
-    machineById.set(machine.id, machine);
-  }
-  const systemById = /* @__PURE__ */ new Map();
-  const systemsByMachine = /* @__PURE__ */ new Map();
-  for (const system of snapshot.systems) {
-    systemById.set(system.id, system);
-    const group = systemsByMachine.get(system.machineId);
-    if (group !== void 0) {
-      group.push(system);
-    } else {
-      systemsByMachine.set(system.machineId, [system]);
-    }
-  }
-  const bodyById = /* @__PURE__ */ new Map();
-  const moonsByParent = /* @__PURE__ */ new Map();
-  const peersBySystem = /* @__PURE__ */ new Map();
-  const bodiesBySystem = /* @__PURE__ */ new Map();
-  for (const body of snapshot.bodies) {
-    bodyById.set(body.id, body);
-    const sysBodies = bodiesBySystem.get(body.systemId);
-    if (sysBodies !== void 0) {
-      sysBodies.push(body);
-    } else {
-      bodiesBySystem.set(body.systemId, [body]);
-    }
-    if (body.role === "moon" && body.parentId !== null) {
-      const moons = moonsByParent.get(body.parentId);
-      if (moons !== void 0) {
-        moons.push(body);
-      } else {
-        moonsByParent.set(body.parentId, [body]);
-      }
-    } else if (body.role === "planet") {
-      const peers = peersBySystem.get(body.systemId);
-      if (peers !== void 0) {
-        peers.push(body);
-      } else {
-        peersBySystem.set(body.systemId, [body]);
-      }
-    }
-  }
-  const remoteHelpersByMachine = /* @__PURE__ */ new Map();
-  for (const body of snapshot.bodies) {
-    let rootPlanet = body;
-    if (body.role === "moon" && body.parentId !== null) {
-      const visited = /* @__PURE__ */ new Set([body.id]);
-      while (rootPlanet.role === "moon" && rootPlanet.parentId !== null) {
-        if (visited.has(rootPlanet.parentId)) break;
-        visited.add(rootPlanet.parentId);
-        const parent = bodyById.get(rootPlanet.parentId);
-        if (parent === void 0) break;
-        rootPlanet = parent;
-      }
-    }
-    const placedSystem = systemById.get(body.systemId) ?? null;
-    const placedMachineId = placedSystem?.machineId ?? rootPlanet.machineId;
-    if (placedMachineId !== body.machineId) {
-      const entry = { helper: body, planet: rootPlanet, system: placedSystem };
-      const list = remoteHelpersByMachine.get(body.machineId);
-      if (list !== void 0) {
-        list.push(entry);
-      } else {
-        remoteHelpersByMachine.set(body.machineId, [entry]);
-      }
-    }
-  }
-  const factoryById = /* @__PURE__ */ new Map();
-  const factoryIndexById = /* @__PURE__ */ new Map();
-  for (const factory of snapshot.factories) {
-    factoryById.set(factory.id, factory);
-    factoryIndexById.set(factory.id, indexFactory(factory));
-  }
-  const exchangeById = /* @__PURE__ */ new Map();
-  for (const exchange of snapshot.exchanges) {
-    exchangeById.set(exchange.id, exchange);
-  }
-  const workstationById = /* @__PURE__ */ new Map();
-  for (const workstation of snapshot.workstations) {
-    workstationById.set(workstation.id, workstation);
-  }
-  const eventById = /* @__PURE__ */ new Map();
-  for (const event of snapshot.events) {
-    eventById.set(event.id, event);
-  }
-  const sortedBodies = orderedBodies(snapshot.bodies);
-  const eventsDesc = [...snapshot.events].sort((a, b) => {
-    if (a.atMs === null && b.atMs === null) return a.id.localeCompare(b.id);
-    if (a.atMs === null) return 1;
-    if (b.atMs === null) return -1;
-    return b.atMs - a.atMs || a.id.localeCompare(b.id);
-  });
-  const eventsAsc = [...snapshot.events].sort((a, b) => {
-    if (a.atMs === null && b.atMs === null) return a.id.localeCompare(b.id);
-    if (a.atMs === null) return -1;
-    if (b.atMs === null) return 1;
-    return a.atMs - b.atMs || a.id.localeCompare(b.id);
-  });
-  return {
-    machineById,
-    systemById,
-    systemsByMachine,
-    bodyById,
-    moonsByParent,
-    peersBySystem,
-    bodiesBySystem,
-    remoteHelpersByMachine,
-    factoryById,
-    factoryIndexById,
-    exchangeById,
-    workstationById,
-    eventById,
-    orderedBodies: sortedBodies,
-    eventsDesc,
-    eventsAsc
-  };
-}
-function activeFactory(snapshot, index, factoryId) {
-  if (factoryId !== null) {
-    const found = index.factoryById.get(factoryId);
-    if (found !== void 0) return found;
-  }
-  return snapshot.factories[0] ?? null;
-}
-function resolveColdStartSystem(snapshot) {
-  const active = snapshot.systems.find((s) => s.active);
-  if (active !== void 0) {
-    return {
-      heading: "Current system",
-      system: active,
-      machineName: active.machineName
-    };
-  }
-  let best = null;
-  for (const sys of snapshot.systems) {
-    const total = sys.planetIds.length + sys.moonCount;
-    if (total === 0) continue;
-    const bestTotal = best !== null ? best.planetIds.length + best.moonCount : -1;
-    if (best === null || sys.attentionCount > best.attentionCount || sys.attentionCount === best.attentionCount && sys.workingCount > best.workingCount || sys.attentionCount === best.attentionCount && sys.workingCount === best.workingCount && total > bestTotal) {
-      best = sys;
-    }
-  }
-  if (best === null) return null;
-  return {
-    heading: "System with agents",
-    system: best,
-    machineName: best.machineName
-  };
-}
-function resolveSelection(selection, snapshot, index) {
-  switch (selection.kind) {
-    case "none":
-      return { kind: "none" };
-    case "machine": {
-      const machine = index.machineById.get(selection.machineId);
-      return machine !== void 0 ? { kind: "machine", machine } : { kind: "gone", what: "Machine" };
-    }
-    case "system": {
-      const system = index.systemById.get(selection.systemId);
-      return system !== void 0 ? { kind: "system", system } : { kind: "gone", what: "System" };
-    }
-    case "body": {
-      const body = index.bodyById.get(selection.bodyId);
-      return body !== void 0 ? { kind: "body", body } : { kind: "gone", what: "Agent" };
-    }
-    case "exchange": {
-      const exchange = index.exchangeById.get(selection.exchangeId);
-      return exchange !== void 0 ? { kind: "exchange", exchange } : { kind: "gone", what: "Exchange" };
-    }
-    case "workstation": {
-      const workstation = index.workstationById.get(selection.workstationId);
-      return workstation !== void 0 ? { kind: "workstation", workstation } : { kind: "gone", what: "Workstation" };
-    }
-    case "station": {
-      const factory = index.factoryById.get(selection.factoryId);
-      const factoryIndex = index.factoryIndexById.get(selection.factoryId);
-      if (factory === void 0 || factoryIndex === void 0) {
-        return { kind: "gone", what: "Station" };
-      }
-      if (selection.stationId === "UNCLASSIFIED") {
-        return {
-          kind: "station",
-          factory,
-          factoryIndex,
-          station: null,
-          cards: factoryIndex.unclassifiedCards,
-          unclassified: true
-        };
-      }
-      const station = factoryIndex.stationById.get(selection.stationId);
-      if (station === void 0) {
-        return { kind: "gone", what: "Station" };
-      }
-      return {
-        kind: "station",
-        factory,
-        factoryIndex,
-        station,
-        cards: factoryIndex.cardsByStation.get(station.id) ?? [],
-        unclassified: false
-      };
-    }
-    case "unclassified": {
-      const factory = index.factoryById.get(selection.factoryId);
-      const factoryIndex = index.factoryIndexById.get(selection.factoryId);
-      if (factory === void 0 || factoryIndex === void 0) {
-        return { kind: "gone", what: "Factory" };
-      }
-      return {
-        kind: "unclassified",
-        factory,
-        factoryIndex,
-        cards: factoryIndex.unclassifiedCards
-      };
-    }
-    case "decisions": {
-      const factory = index.factoryById.get(selection.factoryId);
-      if (factory === void 0) {
-        return { kind: "gone", what: "Factory" };
-      }
-      return {
-        kind: "decisions",
-        factory,
-        stations: decisionStations(factory)
-      };
-    }
-    case "card": {
-      const factory = index.factoryById.get(selection.factoryId);
-      const factoryIndex = index.factoryIndexById.get(selection.factoryId);
-      if (factory === void 0 || factoryIndex === void 0) {
-        return { kind: "gone", what: "Card" };
-      }
-      const card = factoryIndex.cardById.get(selection.cardId);
-      if (card === void 0) {
-        return { kind: "gone", what: "Card" };
-      }
-      const fromStation = selection.fromStationId !== null ? factoryIndex.stationById.get(selection.fromStationId) ?? null : null;
-      return {
-        kind: "card",
-        factory,
-        factoryIndex,
-        card,
-        fromStation
-      };
-    }
-    case "attention":
-      return { kind: "attention", items: snapshot.attentionQueue };
-    case "event": {
-      const event = index.eventById.get(selection.eventId);
-      return event !== void 0 ? { kind: "event", event } : { kind: "gone", what: "Event" };
-    }
   }
 }
 
@@ -7615,6 +7046,381 @@ function estimatePhaseBlockHeight(stations, cardsByStation, opts) {
   return headerPlusBorder + PHASE_BODY_PAD_Y + fullStations.length * STATION_ROW_H + (emptyStations.length > 0 ? EMPTY_STRIP_H : 0);
 }
 
+// src/mods/spaces-plus/model/factory/routes.ts
+function defaultCollapsedPhases(factory) {
+  const collapsed = /* @__PURE__ */ new Set();
+  for (const phase of factory.phases) {
+    if (phase.collapsedByDefault) {
+      collapsed.add(phase.id);
+    }
+  }
+  return collapsed;
+}
+var RIGHT_COLUMN_ORDER = {
+  "phase-human": 0,
+  "phase-panel": 1,
+  "phase-dead-letters": 2
+};
+function orderedDiagramPhases(factory) {
+  const carving = [];
+  const delivery = [];
+  const decisions = [];
+  for (const phase of factory.phases) {
+    if (phase.column === "carving") carving.push(phase);
+    else if (phase.column === "delivery") delivery.push(phase);
+    else decisions.push(phase);
+  }
+  decisions.sort((a, b) => {
+    const rankA = RIGHT_COLUMN_ORDER[a.id] ?? 100;
+    const rankB = RIGHT_COLUMN_ORDER[b.id] ?? 100;
+    return rankA - rankB;
+  });
+  return [...carving, ...delivery, ...decisions];
+}
+function collectInterPhaseStationPairs(stations, stationById) {
+  const seenPairs = /* @__PURE__ */ new Set();
+  const buckets = /* @__PURE__ */ new Map();
+  for (const source of stations) {
+    for (const exit of source.exits) {
+      const target = stationById.get(exit.toStationId);
+      if (target === void 0) continue;
+      if (source.id === target.id) continue;
+      if (source.phaseId === target.phaseId) continue;
+      const pairKey = `${source.id}->${target.id}`;
+      if (seenPairs.has(pairKey)) continue;
+      seenPairs.add(pairKey);
+      const unavailable = source.presence === "blueprint-only" || target.presence === "blueprint-only";
+      const phaseKey = `${source.phaseId}->${target.phaseId}`;
+      const existing = buckets.get(phaseKey);
+      if (existing === void 0) {
+        buckets.set(phaseKey, {
+          from: source.phaseId,
+          to: target.phaseId,
+          stationPairs: 1,
+          allUnavailable: unavailable
+        });
+      } else {
+        existing.stationPairs += 1;
+        existing.allUnavailable = existing.allUnavailable && unavailable;
+      }
+    }
+  }
+  return buckets;
+}
+function selectDiagramEdges(factory, options) {
+  const stationById = /* @__PURE__ */ new Map();
+  for (const station of factory.stations) {
+    stationById.set(station.id, station);
+  }
+  const focusStationId = options?.focusStationId ?? null;
+  if (focusStationId !== null) {
+    const station = stationById.get(focusStationId);
+    if (station === void 0) return [];
+    const buckets2 = collectInterPhaseStationPairs([station], stationById);
+    return [...buckets2.values()].map((b) => ({
+      from: b.from,
+      to: b.to,
+      stationPairs: b.stationPairs,
+      subdued: b.allUnavailable
+    }));
+  }
+  const focusPhaseId = options?.focusPhaseId ?? null;
+  if (focusPhaseId !== null) {
+    const phaseStations = factory.stations.filter((s) => s.phaseId === focusPhaseId);
+    const buckets2 = collectInterPhaseStationPairs(phaseStations, stationById);
+    return [...buckets2.values()].map((b) => ({
+      from: b.from,
+      to: b.to,
+      stationPairs: b.stationPairs,
+      subdued: b.allUnavailable
+    }));
+  }
+  const buckets = collectInterPhaseStationPairs(factory.stations, stationById);
+  const phases = orderedDiagramPhases(factory);
+  const deliveryPhases = phases.filter((p) => p.column === "delivery");
+  const sidePhases = phases.filter((p) => p.column !== "delivery");
+  const edges = [];
+  for (let i = 0; i < deliveryPhases.length - 1; i += 1) {
+    const current = deliveryPhases[i];
+    const next = deliveryPhases[i + 1];
+    if (current === void 0 || next === void 0) continue;
+    const agg = buckets.get(`${current.id}->${next.id}`);
+    if (agg !== void 0) {
+      edges.push({
+        from: agg.from,
+        to: agg.to,
+        stationPairs: agg.stationPairs,
+        subdued: agg.allUnavailable
+      });
+    }
+  }
+  for (const side of sidePhases) {
+    let bestIn = null;
+    let bestOut = null;
+    for (const del of deliveryPhases) {
+      const incoming = buckets.get(`${del.id}->${side.id}`);
+      if (incoming !== void 0 && (bestIn === null || incoming.stationPairs > bestIn.stationPairs)) {
+        bestIn = incoming;
+      }
+      const outgoing = buckets.get(`${side.id}->${del.id}`);
+      if (outgoing !== void 0 && (bestOut === null || outgoing.stationPairs > bestOut.stationPairs)) {
+        bestOut = outgoing;
+      }
+    }
+    if (bestIn !== null) {
+      edges.push({
+        from: bestIn.from,
+        to: bestIn.to,
+        stationPairs: bestIn.stationPairs,
+        subdued: bestIn.allUnavailable
+      });
+    }
+    if (bestOut !== null) {
+      edges.push({
+        from: bestOut.from,
+        to: bestOut.to,
+        stationPairs: bestOut.stationPairs,
+        subdued: bestOut.allUnavailable
+      });
+    }
+  }
+  return edges;
+}
+function resolveStationExitTarget(exit, stationById) {
+  const target = stationById.get(exit.toStationId);
+  if (target === void 0) {
+    return { kind: "routing-step", targetId: exit.toStationId };
+  }
+  if (target.presence === "blueprint-only") {
+    return { kind: "unavailable", station: target };
+  }
+  return { kind: "station", station: target };
+}
+
+// src/mods/spaces-plus/model/factory/totals.ts
+function factoryTotals(factory) {
+  let placedCards = 0;
+  let boardOnlyCards = 0;
+  let decisionCount = 0;
+  for (const station of factory.stations) {
+    const count = station.cardIds.length;
+    placedCards += count;
+    if (station.role === "decision") {
+      decisionCount += count;
+    } else if (station.role === "unknown") {
+      boardOnlyCards += count;
+    }
+  }
+  let discrepancyCount = 0;
+  for (const card of factory.cards) {
+    if (card.discrepancy !== null) {
+      discrepancyCount += 1;
+    }
+  }
+  return {
+    totalCards: factory.cards.length,
+    placedCards,
+    unclassifiedCount: factory.unclassifiedCardIds.length,
+    boardOnlyCards,
+    decisionCount,
+    discrepancyCount
+  };
+}
+function decisionStations(factory) {
+  return factory.stations.filter((station) => station.role === "decision");
+}
+function summarizeNarrowBranches(factory) {
+  const stationById = new Map(factory.stations.map((s) => [s.id, s]));
+  const phases = orderedDiagramPhases(factory);
+  let deliveryCount = 0;
+  let carvingCount = 0;
+  let decisions = 0;
+  let parked = 0;
+  let deadLetters = 0;
+  let other = 0;
+  for (const phase of phases) {
+    for (const stationId of phase.stationIds) {
+      const station = stationById.get(stationId);
+      if (station === void 0) continue;
+      const count = station.cardIds.length;
+      if (phase.column === "delivery") {
+        deliveryCount += count;
+      } else if (phase.column === "carving") {
+        carvingCount += count;
+      } else if (station.role === "decision") {
+        decisions += count;
+      } else if (station.role === "parked") {
+        parked += count;
+      } else if (station.role === "dlq") {
+        deadLetters += count;
+      } else {
+        other += count;
+      }
+    }
+  }
+  const total = decisions + parked + deadLetters + other;
+  const decisionsLabel = other > 0 ? `Decisions, parked, recovery + other (${total})` : `Decisions, parked + recovery (${total})`;
+  const tooltipParts = [
+    `${decisions} ${decisions === 1 ? "decision" : "decisions"}`,
+    `${parked} parked`,
+    `${deadLetters} ${deadLetters === 1 ? "dead letter" : "dead letters"}`
+  ];
+  if (other > 0) {
+    tooltipParts.push(`${other} other`);
+  }
+  return {
+    delivery: { count: deliveryCount, label: `Delivery (${deliveryCount})` },
+    carving: { count: carvingCount, label: `Carving (${carvingCount})` },
+    decisions: {
+      decisions,
+      parked,
+      deadLetters,
+      other,
+      total,
+      label: decisionsLabel,
+      tooltip: tooltipParts.join(" · ")
+    }
+  };
+}
+
+// src/mods/spaces-plus/model/select/selection.ts
+function activeFactory(snapshot, index, factoryId) {
+  if (factoryId !== null) {
+    const found = index.factoryById.get(factoryId);
+    if (found !== void 0) return found;
+  }
+  return snapshot.factories[0] ?? null;
+}
+function resolveColdStartSystem(snapshot) {
+  const active = snapshot.systems.find((s) => s.active);
+  if (active !== void 0) {
+    return {
+      heading: "Current system",
+      system: active,
+      machineName: active.machineName
+    };
+  }
+  let best = null;
+  for (const sys of snapshot.systems) {
+    const total = sys.planetIds.length + sys.moonCount;
+    if (total === 0) continue;
+    const bestTotal = best !== null ? best.planetIds.length + best.moonCount : -1;
+    if (best === null || sys.attentionCount > best.attentionCount || sys.attentionCount === best.attentionCount && sys.workingCount > best.workingCount || sys.attentionCount === best.attentionCount && sys.workingCount === best.workingCount && total > bestTotal) {
+      best = sys;
+    }
+  }
+  if (best === null) return null;
+  return {
+    heading: "System with agents",
+    system: best,
+    machineName: best.machineName
+  };
+}
+function resolveSelection(selection, snapshot, index) {
+  switch (selection.kind) {
+    case "none":
+      return { kind: "none" };
+    case "machine": {
+      const machine = index.machineById.get(selection.machineId);
+      return machine !== void 0 ? { kind: "machine", machine } : { kind: "gone", what: "Machine" };
+    }
+    case "system": {
+      const system = index.systemById.get(selection.systemId);
+      return system !== void 0 ? { kind: "system", system } : { kind: "gone", what: "System" };
+    }
+    case "body": {
+      const body = index.bodyById.get(selection.bodyId);
+      return body !== void 0 ? { kind: "body", body } : { kind: "gone", what: "Agent" };
+    }
+    case "exchange": {
+      const exchange = index.exchangeById.get(selection.exchangeId);
+      return exchange !== void 0 ? { kind: "exchange", exchange } : { kind: "gone", what: "Exchange" };
+    }
+    case "workstation": {
+      const workstation = index.workstationById.get(selection.workstationId);
+      return workstation !== void 0 ? { kind: "workstation", workstation } : { kind: "gone", what: "Workstation" };
+    }
+    case "station": {
+      const factory = index.factoryById.get(selection.factoryId);
+      const factoryIndex = index.factoryIndexById.get(selection.factoryId);
+      if (factory === void 0 || factoryIndex === void 0) {
+        return { kind: "gone", what: "Station" };
+      }
+      if (selection.stationId === "UNCLASSIFIED") {
+        return {
+          kind: "station",
+          factory,
+          factoryIndex,
+          station: null,
+          cards: factoryIndex.unclassifiedCards,
+          unclassified: true
+        };
+      }
+      const station = factoryIndex.stationById.get(selection.stationId);
+      if (station === void 0) {
+        return { kind: "gone", what: "Station" };
+      }
+      return {
+        kind: "station",
+        factory,
+        factoryIndex,
+        station,
+        cards: factoryIndex.cardsByStation.get(station.id) ?? [],
+        unclassified: false
+      };
+    }
+    case "unclassified": {
+      const factory = index.factoryById.get(selection.factoryId);
+      const factoryIndex = index.factoryIndexById.get(selection.factoryId);
+      if (factory === void 0 || factoryIndex === void 0) {
+        return { kind: "gone", what: "Factory" };
+      }
+      return {
+        kind: "unclassified",
+        factory,
+        factoryIndex,
+        cards: factoryIndex.unclassifiedCards
+      };
+    }
+    case "decisions": {
+      const factory = index.factoryById.get(selection.factoryId);
+      if (factory === void 0) {
+        return { kind: "gone", what: "Factory" };
+      }
+      return {
+        kind: "decisions",
+        factory,
+        stations: decisionStations(factory)
+      };
+    }
+    case "card": {
+      const factory = index.factoryById.get(selection.factoryId);
+      const factoryIndex = index.factoryIndexById.get(selection.factoryId);
+      if (factory === void 0 || factoryIndex === void 0) {
+        return { kind: "gone", what: "Card" };
+      }
+      const card = factoryIndex.cardById.get(selection.cardId);
+      if (card === void 0) {
+        return { kind: "gone", what: "Card" };
+      }
+      const fromStation = selection.fromStationId !== null ? factoryIndex.stationById.get(selection.fromStationId) ?? null : null;
+      return {
+        kind: "card",
+        factory,
+        factoryIndex,
+        card,
+        fromStation
+      };
+    }
+    case "attention":
+      return { kind: "attention", items: snapshot.attentionQueue };
+    case "event": {
+      const event = index.eventById.get(selection.eventId);
+      return event !== void 0 ? { kind: "event", event } : { kind: "gone", what: "Event" };
+    }
+  }
+}
+
 // src/mods/spaces-plus/model/nav/state.ts
 var MAX_HISTORY_ENTRIES = 40;
 var MAX_ATTENTION_ITEMS = 12;
@@ -8488,6 +8294,204 @@ function reduceNav(state, action, snapshot, index) {
       };
     }
   }
+}
+
+// src/mods/spaces-plus/model/select/snapshot-index.ts
+function buildCardSearchText(card) {
+  const parts = [];
+  if (card.repository !== null) {
+    parts.push(card.repository);
+  }
+  if (card.number !== null) {
+    parts.push(`#${card.number}`);
+  } else if (card.itemType === "draft") {
+    parts.push("draft");
+  }
+  parts.push(card.title);
+  if (card.waitReason !== null) parts.push(card.waitReason);
+  if (card.discrepancy !== null) parts.push(card.discrepancy);
+  return parts.join(" ").toLowerCase();
+}
+function indexFactory(factory) {
+  const stationById = /* @__PURE__ */ new Map();
+  for (const station of factory.stations) {
+    stationById.set(station.id, station);
+  }
+  const cardById = /* @__PURE__ */ new Map();
+  const cardByKey = /* @__PURE__ */ new Map();
+  const cardSearchText = /* @__PURE__ */ new Map();
+  const reposByNumber = /* @__PURE__ */ new Map();
+  for (const card of factory.cards) {
+    cardById.set(card.id, card);
+    const key = cardIdentityKey(card);
+    if (key !== null && !cardByKey.has(key)) {
+      cardByKey.set(key, card);
+    }
+    cardSearchText.set(card.id, buildCardSearchText(card));
+    if (card.number !== null && card.repository !== null) {
+      const repo = card.repository.trim().toLowerCase();
+      if (repo.length > 0) {
+        let repos = reposByNumber.get(card.number);
+        if (repos === void 0) {
+          repos = /* @__PURE__ */ new Set();
+          reposByNumber.set(card.number, repos);
+        }
+        repos.add(repo);
+      }
+    }
+  }
+  const ambiguousNumbers = /* @__PURE__ */ new Set();
+  for (const [num, repos] of reposByNumber) {
+    if (repos.size > 1) {
+      ambiguousNumbers.add(num);
+    }
+  }
+  const cardsByStation = /* @__PURE__ */ new Map();
+  for (const station of factory.stations) {
+    const resolved = [];
+    for (const cardId of station.cardIds) {
+      const card = cardById.get(cardId);
+      if (card !== void 0) {
+        resolved.push(card);
+      }
+    }
+    cardsByStation.set(station.id, resolved);
+  }
+  const unclassifiedCards = [];
+  for (const cardId of factory.unclassifiedCardIds) {
+    const card = cardById.get(cardId);
+    if (card !== void 0) {
+      unclassifiedCards.push(card);
+    }
+  }
+  return {
+    stationById,
+    cardById,
+    cardByKey,
+    cardsByStation,
+    unclassifiedCards,
+    cardSearchText,
+    ambiguousNumbers
+  };
+}
+function indexSnapshot(snapshot) {
+  const machineById = /* @__PURE__ */ new Map();
+  for (const machine of snapshot.machines) {
+    machineById.set(machine.id, machine);
+  }
+  const systemById = /* @__PURE__ */ new Map();
+  const systemsByMachine = /* @__PURE__ */ new Map();
+  for (const system of snapshot.systems) {
+    systemById.set(system.id, system);
+    const group = systemsByMachine.get(system.machineId);
+    if (group !== void 0) {
+      group.push(system);
+    } else {
+      systemsByMachine.set(system.machineId, [system]);
+    }
+  }
+  const bodyById = /* @__PURE__ */ new Map();
+  const moonsByParent = /* @__PURE__ */ new Map();
+  const peersBySystem = /* @__PURE__ */ new Map();
+  const bodiesBySystem = /* @__PURE__ */ new Map();
+  for (const body of snapshot.bodies) {
+    bodyById.set(body.id, body);
+    const sysBodies = bodiesBySystem.get(body.systemId);
+    if (sysBodies !== void 0) {
+      sysBodies.push(body);
+    } else {
+      bodiesBySystem.set(body.systemId, [body]);
+    }
+    if (body.role === "moon" && body.parentId !== null) {
+      const moons = moonsByParent.get(body.parentId);
+      if (moons !== void 0) {
+        moons.push(body);
+      } else {
+        moonsByParent.set(body.parentId, [body]);
+      }
+    } else if (body.role === "planet") {
+      const peers = peersBySystem.get(body.systemId);
+      if (peers !== void 0) {
+        peers.push(body);
+      } else {
+        peersBySystem.set(body.systemId, [body]);
+      }
+    }
+  }
+  const remoteHelpersByMachine = /* @__PURE__ */ new Map();
+  for (const body of snapshot.bodies) {
+    let rootPlanet = body;
+    if (body.role === "moon" && body.parentId !== null) {
+      const visited = /* @__PURE__ */ new Set([body.id]);
+      while (rootPlanet.role === "moon" && rootPlanet.parentId !== null) {
+        if (visited.has(rootPlanet.parentId)) break;
+        visited.add(rootPlanet.parentId);
+        const parent = bodyById.get(rootPlanet.parentId);
+        if (parent === void 0) break;
+        rootPlanet = parent;
+      }
+    }
+    const placedSystem = systemById.get(body.systemId) ?? null;
+    const placedMachineId = placedSystem?.machineId ?? rootPlanet.machineId;
+    if (placedMachineId !== body.machineId) {
+      const entry = { helper: body, planet: rootPlanet, system: placedSystem };
+      const list = remoteHelpersByMachine.get(body.machineId);
+      if (list !== void 0) {
+        list.push(entry);
+      } else {
+        remoteHelpersByMachine.set(body.machineId, [entry]);
+      }
+    }
+  }
+  const factoryById = /* @__PURE__ */ new Map();
+  const factoryIndexById = /* @__PURE__ */ new Map();
+  for (const factory of snapshot.factories) {
+    factoryById.set(factory.id, factory);
+    factoryIndexById.set(factory.id, indexFactory(factory));
+  }
+  const exchangeById = /* @__PURE__ */ new Map();
+  for (const exchange of snapshot.exchanges) {
+    exchangeById.set(exchange.id, exchange);
+  }
+  const workstationById = /* @__PURE__ */ new Map();
+  for (const workstation of snapshot.workstations) {
+    workstationById.set(workstation.id, workstation);
+  }
+  const eventById = /* @__PURE__ */ new Map();
+  for (const event of snapshot.events) {
+    eventById.set(event.id, event);
+  }
+  const sortedBodies = orderedBodies(snapshot.bodies);
+  const eventsDesc = [...snapshot.events].sort((a, b) => {
+    if (a.atMs === null && b.atMs === null) return a.id.localeCompare(b.id);
+    if (a.atMs === null) return 1;
+    if (b.atMs === null) return -1;
+    return b.atMs - a.atMs || a.id.localeCompare(b.id);
+  });
+  const eventsAsc = [...snapshot.events].sort((a, b) => {
+    if (a.atMs === null && b.atMs === null) return a.id.localeCompare(b.id);
+    if (a.atMs === null) return -1;
+    if (b.atMs === null) return 1;
+    return a.atMs - b.atMs || a.id.localeCompare(b.id);
+  });
+  return {
+    machineById,
+    systemById,
+    systemsByMachine,
+    bodyById,
+    moonsByParent,
+    peersBySystem,
+    bodiesBySystem,
+    remoteHelpersByMachine,
+    factoryById,
+    factoryIndexById,
+    exchangeById,
+    workstationById,
+    eventById,
+    orderedBodies: sortedBodies,
+    eventsDesc,
+    eventsAsc
+  };
 }
 
 // src/mods/spaces-plus/ui/agents.ts

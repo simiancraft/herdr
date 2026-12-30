@@ -1,6 +1,6 @@
 import type { NativeElement } from 'gpui-kit';
 import { div } from 'gpui-kit';
-import { resolveSelection } from '../../model/select.ts';
+import { resolveSelection } from '../../model/select/selection.ts';
 import { renderExchangeInspector } from '../demo/exchange.ts';
 import { renderWorkstationInspector } from '../demo/workstation.ts';
 import { renderAttentionInspector } from './attention.ts';

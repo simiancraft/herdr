@@ -69,8 +69,9 @@ import {
   resolveEscape,
   selectionSubjectKey,
 } from './model/nav/state.ts';
-import type { SnapshotIndex } from './model/select.ts';
-import { activeFactory, indexSnapshot } from './model/select.ts';
+import { activeFactory } from './model/select/selection.ts';
+import type { SnapshotIndex } from './model/select/snapshot-index.ts';
+import { indexSnapshot } from './model/select/snapshot-index.ts';
 import type {
   Body,
   EventFilter,

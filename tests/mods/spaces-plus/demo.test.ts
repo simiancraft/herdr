@@ -6,7 +6,8 @@ import {
   cardRefKey,
   computeFamily,
 } from '../../../src/mods/spaces-plus/model/family.ts';
-import { indexSnapshot, summarizeBodies } from '../../../src/mods/spaces-plus/model/select.ts';
+import { summarizeBodies } from '../../../src/mods/spaces-plus/model/select/fleet.ts';
+import { indexSnapshot } from '../../../src/mods/spaces-plus/model/select/snapshot-index.ts';
 import type { Card, Factory } from '../../../src/mods/spaces-plus/model/types.ts';
 
 const NOW_MS = Date.UTC(2026, 11, 29, 22, 0, 0);
