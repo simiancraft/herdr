@@ -5975,34 +5975,27 @@ function createsCycle(childAddress, candidateParent, bodyMap) {
   }
   return false;
 }
+function resolveSpaceRef(machineKey, ref, spaceById) {
+  if (ref === null || ref.length === 0) return null;
+  if (ref.includes("/")) {
+    return spaceById.get(ref) ?? null;
+  }
+  if (machineKey !== null) {
+    const prefixed = spaceById.get(`${machineKey}/${ref}`);
+    if (prefixed !== void 0 && prefixed.machine === machineKey) {
+      return prefixed;
+    }
+    const unprefixed = spaceById.get(ref);
+    if (unprefixed !== void 0 && unprefixed.machine === machineKey) {
+      return unprefixed;
+    }
+    return null;
+  }
+  const localSpace = spaceById.get(ref);
+  return localSpace !== void 0 && localSpace.machine === null ? localSpace : null;
+}
 function resolveDirectSpaceFields(machineKey, agentSpace, spaceLabel, spaceById) {
-  if (agentSpace !== null && agentSpace.length > 0) {
-    const exact = spaceById.get(agentSpace);
-    if (exact !== void 0) return exact;
-    if (machineKey !== null && !agentSpace.includes("/")) {
-      const prefixed = spaceById.get(`${machineKey}/${agentSpace}`);
-      if (prefixed !== void 0) return prefixed;
-    }
-  }
-  if (spaceLabel !== null && spaceLabel.length > 0) {
-    if (spaceLabel.includes("/")) {
-      const exact = spaceById.get(spaceLabel);
-      if (exact !== void 0) return exact;
-    } else if (machineKey !== null) {
-      const prefixed = spaceById.get(`${machineKey}/${spaceLabel}`);
-      if (prefixed !== void 0) return prefixed;
-      const unprefixed = spaceById.get(spaceLabel);
-      if (unprefixed !== void 0 && unprefixed.machine === machineKey) {
-        return unprefixed;
-      }
-    } else {
-      const localSpace = spaceById.get(spaceLabel);
-      if (localSpace !== void 0 && localSpace.machine === null) {
-        return localSpace;
-      }
-    }
-  }
-  return null;
+  return resolveSpaceRef(machineKey, agentSpace, spaceById) ?? resolveSpaceRef(machineKey, spaceLabel, spaceById);
 }
 function resolveInheritedSpace(address, spaceParentByAddress, directSpaceByAddress) {
   const direct = directSpaceByAddress.get(address) ?? null;
@@ -10964,7 +10957,10 @@ function renderMachineInspector(props2, machine) {
         remoteHelpers.map(({ helper, planet, system }) => {
           const placedMachineName = system?.machineName ?? planet.machineName;
           const targetSummary = helper.role === "moon" ? `Planet: ${planet.label} (${placedMachineName})` : `System: ${system?.name ?? helper.systemName} (${placedMachineName})`;
-          return v_flex18().id(`insp-m-remote-${helper.id}`).px(8).py(7).gap(4).bg(t.cardBg).when(helper.status === "blocked", (el) => el.border_l(2).border_color(t.blocked)).cursor_pointer().hover((s) => s.bg(t.hoverBg)).on_click((_e, cx) => {
+          return v_flex18().id(`insp-m-remote-${helper.id}`).px(8).py(7).gap(4).bg(t.cardBg).when(
+            hasWaitingInSubtree(helper, index),
+            (el) => el.border_l(2).border_color(t.blocked)
+          ).cursor_pointer().hover((s) => s.bg(t.hoverBg)).on_click((_e, cx) => {
             cx.stop_propagation();
             handlers.onZoomPlanet(planet.id, cx);
           }).child(
@@ -12007,7 +12003,7 @@ function renderRemoteHelpersCard(props2, remoteHelpers) {
       remoteHelpers.map(({ helper, planet, system }) => {
         const placedMachineName = system?.machineName ?? planet.machineName;
         const targetSummary = helper.role === "moon" ? `${planet.label} (${placedMachineName})` : `${system?.name ?? helper.systemName} (${placedMachineName})`;
-        return v_flex23().id(`galaxy-remote-${helper.id}`).px(8).py(6).gap(4).bg(t.panelBg).border_l(2).border_color(helper.status === "blocked" ? t.blocked : t.hairline).cursor_pointer().hover((s) => s.bg(t.hoverBg)).on_click((_e, cx) => {
+        return v_flex23().id(`galaxy-remote-${helper.id}`).px(8).py(6).gap(4).bg(t.panelBg).border_l(2).border_color(hasWaitingInSubtree(helper, props2.index) ? t.blocked : t.hairline).cursor_pointer().hover((s) => s.bg(t.hoverBg)).on_click((_e, cx) => {
           cx.stop_propagation();
           handlers.onZoomPlanet(planet.id, cx);
         }).child(
@@ -12124,7 +12120,7 @@ function planetVisual(t, planet, options) {
   const visible = selectOrbitalMoons(
     satellites,
     moonLayout.positions.length,
-    (moon) => (options.isMoonWaiting ? options.isMoonWaiting(moon) : moon.status === "blocked") || moon.status === "error",
+    (moon) => options.isMoonWaiting(moon) || moon.status === "error",
     (moon) => options.selectedMoonId !== null && options.selectedMoonId === moon.id
   );
   const blocked = options.blockedMoons[0];
@@ -12147,7 +12143,7 @@ function planetVisual(t, planet, options) {
     const pos = moonLayout.positions[index];
     if (!(moon && pos)) continue;
     const diameter = moonLayout.diameter;
-    const moonWaiting = options.isMoonWaiting ? options.isMoonWaiting(moon) : moon.status === "blocked";
+    const moonWaiting = options.isMoonWaiting(moon);
     const ready = moonWaiting || moon.status === "error";
     const satelliteColor = moonWaiting ? t.blocked : STATUS_META[moon.status].color(t);
     group.child(

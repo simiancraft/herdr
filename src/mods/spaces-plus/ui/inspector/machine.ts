@@ -11,6 +11,7 @@ import {
 } from '../../model/format/fleet.ts';
 import { formatUnavailableLine } from '../../model/format/grammar.ts';
 import {
+  hasWaitingInSubtree,
   isHostOffline,
   isSystemAttentionLastKnown,
   sampleWithPriority,
@@ -163,7 +164,9 @@ export function renderMachineInspector(props: InspectorProps, machine: Machine):
               .py(7)
               .gap(4)
               .bg(t.cardBg)
-              .when(helper.status === 'blocked', (el) => el.border_l(2).border_color(t.blocked))
+              .when(hasWaitingInSubtree(helper, index), (el) =>
+                el.border_l(2).border_color(t.blocked),
+              )
               .cursor_pointer()
               .hover((s) => s.bg(t.hoverBg))
               .on_click((_e, cx) => {

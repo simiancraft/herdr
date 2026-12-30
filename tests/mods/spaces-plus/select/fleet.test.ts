@@ -285,6 +285,12 @@ describe('hasWaitingInSubtree and blockedHelpersBelow', () => {
       role: 'planet',
       status: 'blocked',
     });
+    const quietPlanetNoMoons = makeBody({
+      id: 'p-4',
+      address: 't8',
+      role: 'planet',
+      status: 'working',
+    });
 
     const snap = {
       ...makeSnapshot(),
@@ -296,6 +302,7 @@ describe('hasWaitingInSubtree and blockedHelpersBelow', () => {
         quietHelper,
         quietGrandchild,
         blockedPlanetAlone,
+        quietPlanetNoMoons,
       ],
     };
     const idx = indexSnapshot(snap);
@@ -314,9 +321,16 @@ describe('hasWaitingInSubtree and blockedHelpersBelow', () => {
     expect(hasWaitingInSubtree(quietGrandchild, idx)).toBe(false);
     expect(blockedHelpersBelow(quietPlanet.id, idx)).toEqual([]);
 
-    // Blocked planet with no helpers: mark on, no blocked helpers below
+    // Planet with no moons: blocked stays true, non-blocked stays false, subtree counts all zero
     expect(hasWaitingInSubtree(blockedPlanetAlone, idx)).toBe(true);
     expect(blockedHelpersBelow(blockedPlanetAlone.id, idx)).toEqual([]);
+    expect(hasWaitingInSubtree(quietPlanetNoMoons, idx)).toBe(false);
+    expect(blockedHelpersBelow(quietPlanetNoMoons.id, idx)).toEqual([]);
+    expect(summarizeHelpersBelow(quietPlanetNoMoons.id, idx)).toEqual({
+      total: 0,
+      direct: 0,
+      blocked: [],
+    });
 
     // sampleBodiesWithCap protects a working planet past the cap when its grandchild helper is blocked
     const filler = Array.from({ length: 14 }, (_, i) =>
@@ -325,7 +339,7 @@ describe('hasWaitingInSubtree and blockedHelpersBelow', () => {
     const capped = sampleBodiesWithCap([...filler, planet], 12, null, idx);
     expect(capped.shown.some((b) => b.id === 'p-1')).toBe(true);
 
-    // Cycle safety: cyclic moonsByParent terminates cleanly without infinite loop
+    // Cycle safety: cyclic moonsByParent terminates cleanly (both quiet and with a blocked node)
     const cycleA = makeBody({
       id: 'cyc-a',
       address: 'tc-a',
@@ -352,6 +366,20 @@ describe('hasWaitingInSubtree and blockedHelpersBelow', () => {
       total: 1,
       direct: 1,
       blocked: [],
+    });
+
+    const cycleBlockedB = { ...cycleB, status: 'blocked' as const };
+    const blockedCycleIdx = {
+      moonsByParent: new Map<string, readonly Body[]>([
+        ['cyc-a', [cycleBlockedB]],
+        ['cyc-b', [cycleA]],
+      ]),
+    };
+    expect(hasWaitingInSubtree(cycleA, blockedCycleIdx)).toBe(true);
+    expect(summarizeHelpersBelow('cyc-a', blockedCycleIdx)).toEqual({
+      total: 1,
+      direct: 1,
+      blocked: [cycleBlockedB],
     });
   });
 

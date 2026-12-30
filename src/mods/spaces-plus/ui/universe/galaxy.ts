@@ -318,7 +318,7 @@ function renderRemoteHelpersCard(
               .gap(4)
               .bg(t.panelBg)
               .border_l(2)
-              .border_color(helper.status === 'blocked' ? t.blocked : t.hairline)
+              .border_color(hasWaitingInSubtree(helper, props.index) ? t.blocked : t.hairline)
               .cursor_pointer()
               .hover((s) => s.bg(t.hoverBg))
               .on_click((_e, cx) => {

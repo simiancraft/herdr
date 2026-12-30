@@ -1199,4 +1199,69 @@ describe('Universe views call-site pins (Review 9 step 6)', () => {
     expect(ownerRow).not.toBeNull();
     expect(collectText(ownerRow as RecordedNode)).toEqual(['account unknown']);
   });
+
+  test('D1a: three-deep blocked grandchild marks system planet card, moon summary pill, direct moon satellite, and galaxy remote helper row; quiet planet with no moons stays unmarked', () => {
+    const t = uiTokens();
+    const sysInput: LiveInput = {
+      machines: [
+        { name: null, layout: 'ready' },
+        { name: 'ash', layout: 'ready' },
+      ],
+      spaces: [makeSpace({ id: 'sp-1', name: 'Alpha', machine: null, active: true })],
+      agents: [],
+      panes: [],
+      terminals: [
+        makeTerminal({ address: 't1', name: 'Lead', status: 'working', spaceLabel: 'sp-1' }),
+        makeTerminal({ address: 'ash/t2', name: 'RemoteRelay', parent: 't1', status: 'working' }),
+        makeTerminal({
+          address: 'ash/t3',
+          name: 'DeepBlocked',
+          parent: 'ash/t2',
+          status: 'blocked',
+          blockedKind: 'question',
+          statusMessage: 'Proceed?',
+        }),
+        makeTerminal({ address: 't4', name: 'QuietSolo', status: 'working', spaceLabel: 'sp-1' }),
+      ],
+    };
+    const snap = buildLiveSnapshot(sysInput, NOW);
+    const relay = snap.bodies.find((b) => b.address === 'ash/t2');
+    expect(relay).toBeDefined();
+
+    // System map: working planet with blocked grandchild gets t.blocked card border, ! 1 helper pill, and marked relay satellite
+    const sysRoot = renderSystemScale(
+      makeUniverseProps(snap, {
+        scale: 'system',
+        machineId: 'machine:local',
+        systemId: 'sys:sp-1',
+      }),
+    );
+    const leadCol = findById(sysRoot, 'peer-col-planet:t1');
+    expect(leadCol).not.toBeNull();
+    expect(lastCallArg(leadCol as RecordedNode, 'border_color')).toBe(t.blocked);
+
+    const pill = findById(sysRoot, 'moon-request-planet:t1');
+    expect(pill).not.toBeNull();
+    expect(collectText(pill as RecordedNode)).toContain('2 moons');
+    expect(collectText(pill as RecordedNode)).toContain('! 1');
+
+    const relaySat = findById(sysRoot, `satellite-planet:t1-${relay?.id ?? ''}`);
+    expect(relaySat).not.toBeNull();
+    expect(lastCallArg(relaySat as RecordedNode, 'border_color')).toBe(t.blocked);
+    expect(collectText(relaySat as RecordedNode)).toContain('!');
+
+    // Quiet planet with no moons stays unmarked with no helper pill
+    const soloCol = findById(sysRoot, 'peer-col-planet:t4');
+    expect(soloCol).not.toBeNull();
+    expect(lastCallArg(soloCol as RecordedNode, 'border_color')).not.toBe(t.blocked);
+    expect(findById(sysRoot, 'moon-request-planet:t4')).toBeNull();
+
+    // Galaxy remote helper card: working remote helper with blocked child gets t.blocked border via hasWaitingInSubtree
+    const ashGalaxyRoot = renderGalaxyScale(
+      makeUniverseProps(snap, { scale: 'galaxy', machineId: 'machine:ash' }),
+    );
+    const remoteRow = findById(ashGalaxyRoot, `galaxy-remote-${relay?.id ?? ''}`);
+    expect(remoteRow).not.toBeNull();
+    expect(lastCallArg(remoteRow as RecordedNode, 'border_color')).toBe(t.blocked);
+  });
 });

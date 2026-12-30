@@ -149,41 +149,45 @@ export function createsCycle(
   return false;
 }
 
+/**
+ * Resolves a single space reference (`agent.space` or `terminal.spaceLabel`) for a body on
+ * `machineKey`. A machine-qualified reference (`machine/id`) matches by exact id; a bare
+ * reference matches ONLY a space belonging to `machineKey` (never crossing machines).
+ */
+function resolveSpaceRef(
+  machineKey: string | null,
+  ref: string | null,
+  spaceById: ReadonlyMap<string, RawSpace>,
+): RawSpace | null {
+  if (ref === null || ref.length === 0) return null;
+  if (ref.includes('/')) {
+    return spaceById.get(ref) ?? null;
+  }
+  if (machineKey !== null) {
+    const prefixed = spaceById.get(`${machineKey}/${ref}`);
+    if (prefixed !== undefined && prefixed.machine === machineKey) {
+      return prefixed;
+    }
+    const unprefixed = spaceById.get(ref);
+    if (unprefixed !== undefined && unprefixed.machine === machineKey) {
+      return unprefixed;
+    }
+    return null;
+  }
+  const localSpace = spaceById.get(ref);
+  return localSpace !== undefined && localSpace.machine === null ? localSpace : null;
+}
+
 export function resolveDirectSpaceFields(
   machineKey: string | null,
   agentSpace: string | null,
   spaceLabel: string | null,
   spaceById: ReadonlyMap<string, RawSpace>,
 ): RawSpace | null {
-  if (agentSpace !== null && agentSpace.length > 0) {
-    const exact = spaceById.get(agentSpace);
-    if (exact !== undefined) return exact;
-    if (machineKey !== null && !agentSpace.includes('/')) {
-      const prefixed = spaceById.get(`${machineKey}/${agentSpace}`);
-      if (prefixed !== undefined) return prefixed;
-    }
-  }
-
-  if (spaceLabel !== null && spaceLabel.length > 0) {
-    if (spaceLabel.includes('/')) {
-      const exact = spaceById.get(spaceLabel);
-      if (exact !== undefined) return exact;
-    } else if (machineKey !== null) {
-      const prefixed = spaceById.get(`${machineKey}/${spaceLabel}`);
-      if (prefixed !== undefined) return prefixed;
-      const unprefixed = spaceById.get(spaceLabel);
-      if (unprefixed !== undefined && unprefixed.machine === machineKey) {
-        return unprefixed;
-      }
-    } else {
-      const localSpace = spaceById.get(spaceLabel);
-      if (localSpace !== undefined && localSpace.machine === null) {
-        return localSpace;
-      }
-    }
-  }
-
-  return null;
+  return (
+    resolveSpaceRef(machineKey, agentSpace, spaceById) ??
+    resolveSpaceRef(machineKey, spaceLabel, spaceById)
+  );
 }
 
 export function resolveInheritedSpace(

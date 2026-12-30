@@ -1820,4 +1820,41 @@ describe('Inspector and Factory views call-site pins (Review 9 step 6)', () => {
     });
     assertStartEllipsisPath(findById(dockRoot, 'dock-ws-ws-p10'), widePath);
   });
+
+  test('D1a: machine inspector remote helper row marks a working helper when its descendant helper is blocked', () => {
+    const t = uiTokens();
+    const raw: LiveInput = {
+      machines: [
+        { name: null, layout: 'ready' },
+        { name: 'ash', layout: 'ready' },
+      ],
+      spaces: [makeSpace({ id: 'sp-1', name: 'Alpha', machine: null, active: true })],
+      agents: [],
+      panes: [],
+      terminals: [
+        makeTerminal({ address: 't1', name: 'Lead', status: 'working', spaceLabel: 'sp-1' }),
+        makeTerminal({ address: 'ash/t2', name: 'RemoteRelay', parent: 't1', status: 'working' }),
+        makeTerminal({
+          address: 'ash/t3',
+          name: 'DeepBlocked',
+          parent: 'ash/t2',
+          status: 'blocked',
+          blockedKind: 'permission',
+          statusMessage: 'Allow?',
+        }),
+      ],
+    };
+    const snap = buildLiveSnapshot(raw, NOW);
+    const props = makeInspectorProps(snap);
+    const ash = snap.machines.find((m) => m.id === 'machine:ash');
+    const relay = snap.bodies.find((b) => b.address === 'ash/t2');
+    expect(ash).toBeDefined();
+    expect(relay).toBeDefined();
+    if (!(ash && relay)) return;
+
+    const root = renderMachineInspector(props, ash);
+    const remoteRow = findById(root, `insp-m-remote-${relay.id}`);
+    expect(remoteRow).not.toBeNull();
+    expect(lastCallArg(remoteRow as RecordedNode, 'border_color')).toBe(t.blocked);
+  });
 });
