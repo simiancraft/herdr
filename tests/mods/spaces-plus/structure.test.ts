@@ -40,8 +40,18 @@ function listTsFiles(dir: string): string[] {
 
 function importSpecifiers(source: string): string[] {
   const specs: string[] = [];
-  const regex = /(?:import|export)\s+(?:type\s+)?[\s\S]*?\s+from\s+['"]([^'"]+)['"]/g;
-  for (const match of source.matchAll(regex)) {
+  const staticRegex = /(?:import|export)\s+(?:type\s+)?[\s\S]*?\s+from\s+['"]([^'"]+)['"]/g;
+  for (const match of source.matchAll(staticRegex)) {
+    const spec = match[1];
+    if (spec !== undefined) specs.push(spec);
+  }
+  const sideEffectRegex = /\bimport\s+['"]([^'"]+)['"]/g;
+  for (const match of source.matchAll(sideEffectRegex)) {
+    const spec = match[1];
+    if (spec !== undefined) specs.push(spec);
+  }
+  const dynamicRegex = /\bimport\s*\(\s*['"`]([^'"`${}]+)['"`]\s*\)/g;
+  for (const match of source.matchAll(dynamicRegex)) {
     const spec = match[1];
     if (spec !== undefined) specs.push(spec);
   }
@@ -103,6 +113,16 @@ describe('Spaces Plus architecture boundaries', () => {
     }
     expect(uiOffenders).toEqual([]);
     expect(modelOffenders).toEqual([]);
+  });
+
+  test('importSpecifiers catches static, side-effect, and dynamic import() expressions (Review 8 gap 13)', () => {
+    expect(
+      importSpecifiers(`
+        import { foo } from '../io/props.ts';
+        import '../io/cache.ts';
+        const lazy = () => import('../io/github.ts');
+      `),
+    ).toEqual(['../io/props.ts', '../io/cache.ts', '../io/github.ts']);
   });
 
   test('no inline hex color literals outside ui/theme.ts', () => {

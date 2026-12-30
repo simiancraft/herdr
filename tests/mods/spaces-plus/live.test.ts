@@ -1896,4 +1896,33 @@ describe('buildLiveSnapshot', () => {
     expect(betaMach?.systemIds).toEqual([]);
     expect(unassignedSnap.systems.map((s) => s.id)).toEqual(['sys:unassigned:machine:alpha']);
   });
+
+  test('Review 8 step 7 (gap 7): live Events emits every reporting agent past 200 (250 agents, two oldest blocked)', () => {
+    const terminals: RawTerminal[] = Array.from({ length: 250 }, (_, idx) =>
+      makeTerminal({
+        address: `t${idx}`,
+        name: `Agent ${idx}`,
+        status: idx < 2 ? 'blocked' : 'working',
+        blockedKind: idx < 2 ? 'question' : null,
+        statusMessage: idx < 2 ? `Oldest blocked ${idx}` : `Working ${idx}`,
+        spaceLabel: 'sp-a',
+        statusMs: NOW - (250 - idx) * 1_000,
+      }),
+    );
+
+    const snap = buildLiveSnapshot(
+      makeInput({
+        machines: [{ name: null, layout: 'ready' }],
+        spaces: [makeSpace({ id: 'sp-a', name: 'Alpha', machine: null, active: true })],
+        terminals,
+      }),
+      NOW,
+    );
+
+    expect(snap.bodies).toHaveLength(250);
+    expect(snap.events).toHaveLength(250);
+    expect(snap.events.some((e) => e.bodyId === 'planet:t0')).toBe(true);
+    expect(snap.events.some((e) => e.bodyId === 'planet:t1')).toBe(true);
+    expect(snap.events[snap.events.length - 1]?.bodyId).toBe('planet:t0');
+  });
 });

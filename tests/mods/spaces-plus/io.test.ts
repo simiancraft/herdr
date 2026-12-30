@@ -1521,6 +1521,22 @@ describe('io/herdr reader', () => {
           pinned: true,
           focused: true,
         } as never,
+        // Review 8 step 7 (gap 11): unrecognized non-empty status word stays preserved as 'unknown'
+        {
+          address: 't-unknown',
+          pane: ' p2 ',
+          space: ' sp-1 ',
+          space_name: ' Alpha ',
+          tab: ' tab-2 ',
+          status: 'paused',
+          since: 1_760_000_001_000,
+          app: ' custom ',
+          program: { name: 'custom' },
+          title: ' Paused ',
+          pane_name: null,
+          pinned: false,
+          focused: false,
+        } as never,
         // Empty status is skipped (not an agent)
         {
           address: 't-empty',
@@ -1603,6 +1619,21 @@ describe('io/herdr reader', () => {
         paneName: 'Lead',
         pinned: true,
         focused: true,
+      },
+      {
+        address: 't-unknown',
+        pane: 'p2',
+        space: 'sp-1',
+        spaceName: 'Alpha',
+        tab: 'tab-2',
+        status: 'unknown',
+        sinceMs: 1_760_000_001_000,
+        app: 'custom',
+        programName: 'custom',
+        title: 'Paused',
+        paneName: null,
+        pinned: false,
+        focused: false,
       },
     ]);
     expect(input.panes).toEqual([
