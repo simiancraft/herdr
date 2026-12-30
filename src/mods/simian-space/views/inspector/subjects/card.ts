@@ -26,11 +26,13 @@ import {
 import type { FactoryIndex } from '../../../model/select/snapshot-index.ts';
 import type { Card, Factory, Station } from '../../../model/types.ts';
 import { actionButton } from '../../../ui/action-button.ts';
+import { card as cardPrimitive } from '../../../ui/card.ts';
 import { emptyState } from '../../../ui/empty.ts';
-import { sectionEyebrow } from '../../../ui/eyebrow.ts';
 import { labelValue } from '../../../ui/label-value.ts';
+import { listItem } from '../../../ui/list-item.ts';
+import { sectionEyebrow } from '../../../ui/section.ts';
 import { separator } from '../../../ui/separator.ts';
-import { tailLine } from '../../../ui/tail-line.ts';
+import { tailLine } from '../../../ui/text.ts';
 import { ICON_SIZE, RULE, SPACE, TEXT_SIZE } from '../../../ui/tokens.ts';
 import type { InspectorProps } from '../layout.ts';
 import { inspectorFrame } from '../layout.ts';
@@ -116,20 +118,22 @@ function renderCardBackButton(
 
 function renderCardDiscrepancyBanner(props: InspectorProps, discrepancy: string): NativeElement {
   const { t } = props;
-  return v_flex()
-    .p(SPACE.s10)
-    .gap(SPACE.s4)
-    .bg(t.discrepancyFill)
-    .border_l(RULE.accent)
-    .border_color(t.discrepancy)
-    .child(
+  return cardPrimitive(t, {
+    surface: 'tinted',
+    tone: 'discrepancy',
+    accentBar: true,
+    padding: 'tight',
+    gap: 'xs',
+    fullWidth: false,
+    itemZones: [
       div()
         .text_size(TEXT_SIZE.caption)
         .font_semibold()
         .text_color(t.discrepancy)
         .child('◆ BOARD DISCREPANCY'),
-    )
-    .child(div().text_size(TEXT_SIZE.bodyLg).text_color(t.text).child(discrepancy));
+      div().text_size(TEXT_SIZE.bodyLg).text_color(t.text).child(discrepancy),
+    ],
+  });
 }
 
 function renderCardStatusSection(
@@ -209,29 +213,21 @@ function appendCardRelationsSections(
     pushSection(separator(t));
     const parentScrollIndex = body.length;
     pushSection(
-      h_flex()
-        .id('issue-parent-btn')
-        .px(SPACE.s8)
-        .py(SPACE.s8)
-        .justify_between()
-        .items_center()
-        .bg(t.cardBg)
-        .border_l(RULE.accent)
-        .border_color(t.familyHighlight)
-        .cursor_pointer()
-        .hover((s) => s.bg(t.hoverBg))
-        .on_click((_e, cx) => {
-          cx.stop_propagation();
-          handlers.onSelectIssue(factory.id, parentCard.id, null, cx, parentScrollIndex);
-        })
-        .child(
-          div()
-            .text_size(TEXT_SIZE.bodyLg)
-            .text_color(t.familyHighlight)
-            .truncate()
-            .child(`Parent ${parentRefLabel} · ${parentCard.title}`),
-        )
-        .child(div().flex_none().text_size(TEXT_SIZE.body).text_color(t.textMuted).child('Open')),
+      listItem(t, {
+        id: 'issue-parent-btn',
+        kind: 'row',
+        fullWidth: false,
+        tone: 'family',
+        accentBar: true,
+        onClick: (cx) =>
+          handlers.onSelectIssue(factory.id, parentCard.id, null, cx, parentScrollIndex),
+        titleZone: div()
+          .text_size(TEXT_SIZE.bodyLg)
+          .text_color(t.familyHighlight)
+          .truncate()
+          .child(`Parent ${parentRefLabel} · ${parentCard.title}`),
+        metaZone: div().flex_none().text_size(TEXT_SIZE.body).text_color(t.textMuted).child('Open'),
+      }),
     );
   }
 

@@ -12,9 +12,11 @@ import type { FactoryLoadState } from '../../model/factory/load.ts';
 import type { FamilySummary } from '../../model/family.ts';
 import type { SnapshotIndex } from '../../model/select/snapshot-index.ts';
 import type { FactoryColumn, SelectionTarget } from '../../model/types.ts';
+import { panel } from '../../ui/panel.ts';
+import { scrollArea } from '../../ui/scroll-area.ts';
 import { separator } from '../../ui/separator.ts';
 import type { UiTokens } from '../../ui/tokens.ts';
-import { RULE, SPACE } from '../../ui/tokens.ts';
+import { SPACE } from '../../ui/tokens.ts';
 
 const FACTORY_CARD_MAX_W = 460;
 const STATE_CARD_COMPACT_H = 360;
@@ -100,40 +102,26 @@ export interface FactoryStateCardZones {
 
 /** Named-zone layout for the routed factory production flow view. */
 export function factoryWorkspaceLayout(zones: FactoryWorkspaceZones): NativeElement {
-  const root = v_flex()
-    .id('factory-canvas-scroll')
-    .w_full()
-    .flex_1()
-    .min_h(SPACE.s0)
-    .overflow_y_scrollbar()
-    .px(SPACE.s20)
-    .py(SPACE.s16)
-    .gap(SPACE.s12);
-  if (zones.scrollHandle) {
-    root.track_scroll(zones.scrollHandle);
-  }
-  return root
-    .when(zones.pauseBannerZone !== null, (el) =>
-      zones.pauseBannerZone ? el.child(zones.pauseBannerZone) : el,
-    )
-    .when(zones.statusBannerZone !== null, (el) =>
-      zones.statusBannerZone ? el.child(zones.statusBannerZone) : el,
-    )
-    .when(zones.cacheNoticeZone !== null, (el) =>
-      zones.cacheNoticeZone ? el.child(zones.cacheNoticeZone) : el,
-    )
-    .child(zones.headerZone)
-    .when(zones.familyBannerZone !== null, (el) =>
-      zones.familyBannerZone ? el.child(zones.familyBannerZone) : el,
-    )
-    .when(zones.branchTabsZone !== null, (el) =>
-      zones.branchTabsZone ? el.child(zones.branchTabsZone) : el,
-    )
-    .child(zones.diagramZone)
-    .when(zones.unclassifiedZone !== null, (el) =>
-      zones.unclassifiedZone ? el.child(zones.unclassifiedZone) : el,
-    )
-    .child(zones.legendZone);
+  const itemZones = [
+    zones.pauseBannerZone,
+    zones.statusBannerZone,
+    zones.cacheNoticeZone,
+    zones.headerZone,
+    zones.familyBannerZone,
+    zones.branchTabsZone,
+    zones.diagramZone,
+    zones.unclassifiedZone,
+    zones.legendZone,
+  ].filter((zone): zone is NativeElement => zone !== null);
+
+  return scrollArea({
+    id: 'factory-canvas-scroll',
+    fill: true,
+    handle: zones.scrollHandle,
+    padding: { x: SPACE.s20, y: SPACE.s16 },
+    gap: SPACE.s12,
+    itemZones,
+  });
 }
 
 /**
@@ -142,6 +130,40 @@ export function factoryWorkspaceLayout(zones: FactoryWorkspaceZones): NativeElem
  */
 export function boardConfigCardLayout(zones: BoardConfigCardZones): NativeElement {
   const { t, budget, headerZone, bodyZone, footerZone } = zones;
+  const cardItems: NativeElement[] = [
+    h_flex()
+      .w_full()
+      .h(budget.headerHeight)
+      .flex_none()
+      .px(SPACE.s16)
+      .items_center()
+      .child(headerZone),
+    separator(t),
+  ];
+
+  if (budget.bodyHeight > 0) {
+    cardItems.push(
+      scrollArea({
+        id: 'factory-config-body-scroll',
+        height: budget.bodyHeight,
+        padding: { x: SPACE.s16, y: SPACE.s12 },
+        contentZone: bodyZone,
+      }),
+    );
+  }
+
+  cardItems.push(
+    separator(t),
+    h_flex()
+      .w_full()
+      .h(budget.footerHeight)
+      .flex_none()
+      .px(SPACE.s16)
+      .items_center()
+      .gap(SPACE.s8)
+      .child(footerZone),
+  );
+
   return v_flex()
     .size_full()
     .min_h(SPACE.s0)
@@ -150,49 +172,17 @@ export function boardConfigCardLayout(zones: BoardConfigCardZones): NativeElemen
     .px(SPACE.s16)
     .py(budget.outerPadY)
     .child(
-      v_flex()
-        .id('factory-config-card')
-        .w_full()
-        .max_w(FACTORY_CARD_MAX_W)
-        .h(budget.cardHeight)
-        .flex_none()
-        .bg(t.panelDenseBg)
-        .border(RULE.hairline)
-        .border_color(t.hairline)
-        .child(
-          h_flex()
-            .w_full()
-            .h(budget.headerHeight)
-            .flex_none()
-            .px(SPACE.s16)
-            .items_center()
-            .child(headerZone),
-        )
-        .child(separator(t))
-        .when(budget.bodyHeight > 0, (el) =>
-          el.child(
-            v_flex()
-              .id('factory-config-body-scroll')
-              .w_full()
-              .h(budget.bodyHeight)
-              .flex_none()
-              .overflow_y_scrollbar()
-              .px(SPACE.s16)
-              .py(SPACE.s12)
-              .child(bodyZone),
-          ),
-        )
-        .child(separator(t))
-        .child(
-          h_flex()
-            .w_full()
-            .h(budget.footerHeight)
-            .flex_none()
-            .px(SPACE.s16)
-            .items_center()
-            .gap(SPACE.s8)
-            .child(footerZone),
-        ),
+      panel(t, {
+        id: 'factory-config-card',
+        surface: 'dense',
+        tone: 'neutral',
+        padding: 'none',
+        gap: 'none',
+        maxWidth: FACTORY_CARD_MAX_W,
+        height: budget.cardHeight,
+        flexNone: true,
+        itemZones: cardItems,
+      }),
     );
 }
 
@@ -200,24 +190,20 @@ export function boardConfigCardLayout(zones: BoardConfigCardZones): NativeElemen
 export function factoryStateCardLayout(zones: FactoryStateCardZones): NativeElement {
   const { t, contentZone, canvasHeight } = zones;
   const padY = canvasHeight < STATE_CARD_COMPACT_H ? SPACE.s12 : SPACE.s24;
-  return v_flex()
-    .w_full()
-    .flex_1()
-    .min_h(SPACE.s0)
-    .overflow_y_scrollbar()
-    .items_center()
-    .when(canvasHeight >= STATE_CARD_CENTER_H, (el) => el.justify_center())
-    .px(SPACE.s16)
-    .py(padY)
-    .child(
-      h_flex()
-        .w_full()
-        .max_w(FACTORY_CARD_MAX_W)
-        .flex_none()
-        .bg(t.panelDenseBg)
-        .border(RULE.hairline)
-        .border_color(t.hairline)
-        .p(SPACE.s20)
-        .child(div().w_full().min_w(SPACE.s0).child(contentZone)),
-    );
+  return scrollArea({
+    fill: true,
+    align: 'center',
+    justify: canvasHeight >= STATE_CARD_CENTER_H ? 'center' : 'start',
+    padding: { x: SPACE.s16, y: padY },
+    contentZone: panel(t, {
+      direction: 'row',
+      surface: 'dense',
+      tone: 'neutral',
+      padding: 'xl',
+      gap: 'none',
+      maxWidth: FACTORY_CARD_MAX_W,
+      flexNone: true,
+      contentZone: div().w_full().min_w(SPACE.s0).child(contentZone),
+    }),
+  });
 }

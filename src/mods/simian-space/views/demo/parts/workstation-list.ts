@@ -2,7 +2,7 @@ import { v_flex } from 'gpui-base';
 import type { Context, NativeElement } from 'gpui-kit';
 import { div } from 'gpui-kit';
 import type { SelectionTarget, WorkstationItem } from '../../../model/types.ts';
-import { tailLine } from '../../../ui/tail-line.ts';
+import { tailLine } from '../../../ui/text.ts';
 import type { UiTokens } from '../../../ui/tokens.ts';
 import { RULE, SPACE, TEXT_SIZE } from '../../../ui/tokens.ts';
 import { renderDockColumn } from './dock-column.ts';

@@ -11,10 +11,10 @@ import type { FamilySummary } from '../../../model/family.ts';
 import { formatOldestPlacement } from '../../../model/format/station.ts';
 import type { FactoryIndex } from '../../../model/select/snapshot-index.ts';
 import type { Factory, SelectionTarget, Station } from '../../../model/types.ts';
+import { card } from '../../../ui/card.ts';
 import { emptyState } from '../../../ui/empty.ts';
 import type { UiTokens } from '../../../ui/tokens.ts';
 import { RULE, SPACE, TEXT_SIZE } from '../../../ui/tokens.ts';
-import { withTooltip } from '../../../ui/tooltip.ts';
 import type { FactoryViewHandlers } from '../layout.ts';
 import { renderInlineCardGlyphs } from './inline-glyphs.ts';
 
@@ -32,7 +32,7 @@ export interface StationRowProps {
   handlers: FactoryViewHandlers;
 }
 
-/** Renders one full station row inside a phase block body. */
+/** Renders one full station row inside a phase block body using `card`. */
 export function renderStationRow(props: StationRowProps): NativeElement {
   const { t, factory, station, view, selection, family, nowMs, handlers } = props;
   const cards = view?.cards ?? [];
@@ -44,35 +44,24 @@ export function renderStationRow(props: StationRowProps): NativeElement {
     ? formatOldestPlacement(station.oldestPlacedAtMs, cards.length, nowMs)
     : null;
 
-  const rowEl = h_flex()
-    .id(`station-${station.id}`)
-    .w_full()
-    .h(STATION_ROW_H)
-    .flex_none()
-    .px(SPACE.s10)
-    .items_center()
-    .justify_between()
-    .gap(SPACE.s6)
-    .cursor_pointer()
-    .when(isSelected, (row) => row.bg(t.cyanFill).border_l(RULE.accent).border_color(t.cyan))
-    .when(!isSelected && hasFamilyMatch, (row) =>
-      row.border_l(RULE.accent).border_color(t.familyHighlight),
-    )
-    .when(!(isSelected || hasFamilyMatch), (row) =>
-      row.border_l(RULE.accent).border_color(t.transparent),
-    )
-    .hover((s) => (isSelected ? s.bg(t.cyanFill) : s.bg(t.hoverBg)))
-    .on_click((_e, cx) => {
-      cx.stop_propagation();
-      handlers.onSelectStation(factory.id, station.id, cx);
-    })
-    .child(renderStationIdentity(t, station, isSelected, isUnavailable))
-    .child(renderStationMetrics(props, isUnavailable));
-
-  return withTooltip(
-    rowEl,
-    oldestPlacement !== null ? `${station.code} · ${station.label} · ${oldestPlacement}` : null,
-  );
+  return card(t, {
+    id: `station-${station.id}`,
+    layout: 'row',
+    surface: 'transparent',
+    tone: isSelected ? 'cyan' : hasFamilyMatch ? 'family' : 'transparent',
+    accentBar: true,
+    height: STATION_ROW_H,
+    padding: 'compact',
+    gap: 'sm',
+    selected: isSelected,
+    tooltip:
+      oldestPlacement !== null
+        ? `${station.code} · ${station.label} · ${oldestPlacement}`
+        : undefined,
+    headerZone: renderStationIdentity(t, station, isSelected, isUnavailable),
+    contentZone: renderStationMetrics(props, isUnavailable),
+    onClick: (cx) => handlers.onSelectStation(factory.id, station.id, cx),
+  });
 }
 
 /** Renders the compact strip of empty station chips at the bottom of a phase block. */

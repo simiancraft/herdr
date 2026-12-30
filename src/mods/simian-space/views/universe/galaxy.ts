@@ -2,6 +2,7 @@ import type { NativeElement } from 'gpui-kit';
 import { div } from 'gpui-kit';
 import { formatMachineSummary } from '../../model/format/fleet.ts';
 import { formatCountNoun } from '../../model/format/grammar.ts';
+import { emptyState } from '../../ui/empty.ts';
 import { SPACE, TEXT_SIZE, type UiTokens } from '../../ui/tokens.ts';
 import { universeScene } from './layout.ts';
 import { renderMachineCard } from './parts/machine-card.ts';
@@ -59,6 +60,8 @@ function buildUniverseScene(
       .child(title),
     detailZone: div().text_size(TEXT_SIZE.lead).text_color(t.textMuted).child(detail),
     contentZones:
-      cardZones.length > 0 ? cardZones : [div().text_color(t.textMuted).child(emptyText)],
+      cardZones.length > 0
+        ? cardZones
+        : [emptyState(t, { variant: 'inline', tone: 'muted', size: 'md', description: emptyText })],
   });
 }

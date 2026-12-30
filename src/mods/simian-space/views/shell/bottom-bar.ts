@@ -8,6 +8,7 @@ import { formatEventTitle } from '../../model/format/event.ts';
 import { formatClock } from '../../model/format/time.ts';
 import { recentEventsAsc } from '../../model/select/snapshot-index.ts';
 import type { TimelineEvent } from '../../model/types.ts';
+import { alert } from '../../ui/alert.ts';
 import { type DotTone, dot } from '../../ui/dot.ts';
 import { applyKeyboardFocusMark } from '../../ui/focus.ts';
 import { CONTROL, ICON_SIZE, RULE, SPACE, TEXT_SIZE, type UiTokens } from '../../ui/tokens.ts';
@@ -33,50 +34,39 @@ export function renderActionNoticeBar(
   onDismiss: (cx: Context) => void,
   focused = false,
 ): NativeElement {
-  return h_flex()
-    .id('action-notice-bar')
-    .w_full()
-    .flex_none()
-    .px(SPACE.s14)
-    .py(SPACE.s6)
-    .gap(SPACE.s10)
-    .items_center()
-    .justify_between()
-    .bg(t.errorFill)
-    .border_t(RULE.hairline)
-    .border_color(t.error)
-    .child(
+  return alert(t, {
+    id: 'action-notice-bar',
+    tone: 'error',
+    variant: 'strip',
+    contentZone: div()
+      .min_w(SPACE.s0)
+      .flex_1()
+      .whitespace_normal()
+      .text_size(TEXT_SIZE.body)
+      .text_color(t.error)
+      .child(message),
+    actionZone: applyKeyboardFocusMark(
       div()
-        .min_w(SPACE.s0)
-        .flex_1()
-        .whitespace_normal()
-        .text_size(TEXT_SIZE.body)
-        .text_color(t.error)
-        .child(message),
-    )
-    .child(
-      applyKeyboardFocusMark(
-        div()
-          .id('action-notice-dismiss')
-          .flex_none()
-          .px(SPACE.s8)
-          .py(SPACE.s2)
-          .bg(t.panelBg)
-          .border(RULE.hairline)
-          .border_color(t.borderStrong)
-          .text_size(TEXT_SIZE.compact)
-          .text_color(t.text)
-          .cursor_pointer()
-          .hover((s) => s.bg(t.hoverBg).border_color(t.cyan).text_color(t.cyan))
-          .on_click((_e, cx) => {
-            cx.stop_propagation();
-            onDismiss(cx);
-          })
-          .child('Dismiss'),
-        t,
-        focused,
-      ),
-    );
+        .id('action-notice-dismiss')
+        .flex_none()
+        .px(SPACE.s8)
+        .py(SPACE.s2)
+        .bg(t.panelBg)
+        .border(RULE.hairline)
+        .border_color(t.borderStrong)
+        .text_size(TEXT_SIZE.compact)
+        .text_color(t.text)
+        .cursor_pointer()
+        .hover((s) => s.bg(t.hoverBg).border_color(t.cyan).text_color(t.cyan))
+        .on_click((_e, cx) => {
+          cx.stop_propagation();
+          onDismiss(cx);
+        })
+        .child('Dismiss'),
+      t,
+      focused,
+    ),
+  });
 }
 
 /** Bottom observation and event strip kept in one stable place across every view. */

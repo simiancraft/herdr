@@ -6,6 +6,7 @@ import { SPACE } from './tokens.ts';
 export type ScrollAxis = 'y' | 'x';
 export type ScrollBarVisibility = 'visible' | 'hidden';
 export type ScrollAreaAlign = 'stretch' | 'start' | 'center';
+export type ScrollAreaJustify = 'start' | 'center';
 
 export interface ScrollAreaPaddingEdges {
   readonly x?: number | undefined;
@@ -31,10 +32,14 @@ export interface ScrollAreaOptions {
   readonly width?: number | undefined;
   /** Definite pixel height when the scroll container does not flex-fill vertically. */
   readonly height?: number | undefined;
+  /** When true and no definite height is set, applies `h_full()` on the container. */
+  readonly fullHeight?: boolean | undefined;
   /** When true and no definite extent is set along the scroll axis, fills remaining flex space (`flex_1` + `min_h(0)` or `min_w(0)`). */
   readonly fill?: boolean | undefined;
   /** Cross-axis alignment for scrolled items. Defaults to `'stretch'`. */
   readonly align?: ScrollAreaAlign | undefined;
+  /** Main-axis justification for scrolled items. Defaults to `'start'`. */
+  readonly justify?: ScrollAreaJustify | undefined;
   /** Spacing in pixels between direct children inside the scroll container. */
   readonly gap?: number | undefined;
   /** Inner padding in pixels (uniform number or per-edge object). */
@@ -75,6 +80,11 @@ const ALIGN_APPLIER: Record<ScrollAreaAlign, (container: NativeElement) => Nativ
   center: (container) => container.items_center(),
 };
 
+const JUSTIFY_APPLIER: Record<ScrollAreaJustify, (container: NativeElement) => NativeElement> = {
+  start: (container) => container,
+  center: (container) => container.justify_center(),
+};
+
 /**
  * Domain-free scrollable container primitive supporting vertical or horizontal scrolling,
  * visible or hidden built-in scrollbars, optional scroll-handle tracking, and named zones.
@@ -83,6 +93,7 @@ export function scrollArea(options: ScrollAreaOptions): NativeElement {
   const axis: ScrollAxis = options.axis ?? 'y';
   const scrollbar: ScrollBarVisibility = options.scrollbar ?? 'visible';
   const align: ScrollAreaAlign = options.align ?? 'stretch';
+  const justify: ScrollAreaJustify = options.justify ?? 'start';
 
   let container = CONTAINER_FACTORY[axis]();
 
@@ -96,9 +107,11 @@ export function scrollArea(options: ScrollAreaOptions): NativeElement {
     options.width,
     options.height,
     options.fill === true,
+    options.fullHeight === true,
   );
   container = OVERFLOW_APPLIER[axis][scrollbar](container);
   container = ALIGN_APPLIER[align](container);
+  container = JUSTIFY_APPLIER[justify](container);
 
   if (options.handle !== undefined && options.handle !== null) {
     container = container.track_scroll(options.handle);
@@ -129,16 +142,25 @@ function applyDimensions(
   width: number | undefined,
   height: number | undefined,
   fill: boolean,
+  fullHeight: boolean,
 ): NativeElement {
   let next = container;
 
   if (width !== undefined) {
     next = next.w(width);
+    if (fullHeight && height === undefined) {
+      next = next.h_full();
+    }
     if (axis === 'y' || !fill) {
       next = next.flex_none();
     }
-  } else if (axis === 'y') {
-    next = next.w_full();
+  } else {
+    if (axis === 'y') {
+      next = next.w_full();
+    }
+    if (fullHeight && height === undefined) {
+      next = next.h_full();
+    }
   }
 
   if (height !== undefined) {

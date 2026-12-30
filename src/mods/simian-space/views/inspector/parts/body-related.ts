@@ -9,10 +9,11 @@ import { isHostUnavailable } from '../../../model/select/availability.ts';
 import { sampleBodiesWithCap } from '../../../model/select/sample.ts';
 import { hasWaitingInSubtree } from '../../../model/select/subtree.ts';
 import type { Body, ExchangeItem, WorkstationItem } from '../../../model/types.ts';
-import { actionButton } from '../../../ui/action-button.ts';
-import { sectionEyebrow } from '../../../ui/eyebrow.ts';
-import { tailLine } from '../../../ui/tail-line.ts';
-import { RULE, SPACE, TEXT_SIZE } from '../../../ui/tokens.ts';
+import { disclosureToggle } from '../../../ui/disclosure.ts';
+import { listItem } from '../../../ui/list-item.ts';
+import { sectionEyebrow } from '../../../ui/section.ts';
+import { tailLine } from '../../../ui/text.ts';
+import { SPACE, TEXT_SIZE } from '../../../ui/tokens.ts';
 import type { InspectorProps } from '../layout.ts';
 import { MAX_INSPECTOR_ROWS } from '../layout.ts';
 
@@ -57,27 +58,19 @@ export function renderBodyRelatedSection(
 
 function renderParentLink(props: InspectorProps, parent: Body): NativeElement {
   const { t, handlers } = props;
-  return h_flex()
-    .id('insp-parent-link')
-    .px(SPACE.s8)
-    .py(SPACE.s7)
-    .justify_between()
-    .items_center()
-    .bg(t.cardBg)
-    .cursor_pointer()
-    .hover((s) => s.bg(t.hoverBg))
-    .on_click((_e, cx) => {
-      cx.stop_propagation();
-      handlers.onSelectPlanet(parent.id, cx);
-    })
-    .child(
-      div()
-        .text_size(TEXT_SIZE.bodyLg)
-        .text_color(t.text)
-        .truncate()
-        .child(`Parent · ${parent.label}`),
-    )
-    .child(div().flex_none().text_size(TEXT_SIZE.body).text_color(t.textMuted).child('Inspect'));
+  return listItem(t, {
+    id: 'insp-parent-link',
+    kind: 'compact',
+    fullWidth: false,
+    gap: null,
+    onClick: (cx) => handlers.onSelectPlanet(parent.id, cx),
+    titleZone: div()
+      .text_size(TEXT_SIZE.bodyLg)
+      .text_color(t.text)
+      .truncate()
+      .child(`Parent · ${parent.label}`),
+    metaZone: div().flex_none().text_size(TEXT_SIZE.body).text_color(t.textMuted).child('Inspect'),
+  });
 }
 
 function renderDirectMoonsSection(props: InspectorProps, moons: readonly Body[]): NativeElement {
@@ -100,46 +93,38 @@ function renderDirectMoonsSection(props: InspectorProps, moons: readonly Body[])
     )
     .children(
       moonsSample.shown.map((moon) =>
-        h_flex()
-          .id(`insp-moon-${moon.id}`)
-          .px(SPACE.s8)
-          .py(SPACE.s7)
-          .justify_between()
-          .items_center()
-          .bg(t.cardBg)
-          .when(hasWaitingInSubtree(moon, index), (mEl) =>
-            mEl.border_l(RULE.accent).border_color(t.blocked),
-          )
-          .cursor_pointer()
-          .hover((s) => s.bg(t.hoverBg))
-          .on_click((_e, cx) => {
-            cx.stop_propagation();
-            handlers.onSelectPlanet(moon.id, cx);
-          })
-          .child(
-            div()
-              .text_size(TEXT_SIZE.bodyLg)
-              .font_medium()
-              .text_color(t.text)
-              .child(bodyLabel(moon)),
-          )
-          .child(
-            statusBadge(t, moon.status, {
-              compact: true,
-              lastKnown: isHostUnavailable(moon, index),
-            }),
-          ),
+        listItem(t, {
+          id: `insp-moon-${moon.id}`,
+          kind: 'compact',
+          fullWidth: false,
+          gap: null,
+          tone: 'blocked',
+          accentBar: hasWaitingInSubtree(moon, index),
+          onClick: (cx) => handlers.onSelectPlanet(moon.id, cx),
+          titleZone: div()
+            .text_size(TEXT_SIZE.bodyLg)
+            .font_medium()
+            .text_color(t.text)
+            .child(bodyLabel(moon)),
+          metaZone: statusBadge(t, moon.status, {
+            compact: true,
+            lastKnown: isHostUnavailable(moon, index),
+          }),
+        }),
       ),
     )
     .when(moonsSample.remainder > 0 || (showAllMoons && moons.length > MAX_INSPECTOR_ROWS), (el) =>
       el.child(
-        actionButton(t, {
+        disclosureToggle(t, {
           id: 'insp-moons-toggle',
+          variant: 'action',
+          tone: 'primary',
+          expanded: showAllMoons,
           label:
             moonsSample.remainder > 0
               ? `+${moonsSample.remainder} more · Show all ${moons.length} direct moons`
               : `Show top ${MAX_INSPECTOR_ROWS} direct moons`,
-          onClick: (cx) => handlers.onToggleExpandedList('insp-moons', cx),
+          onToggle: (cx) => handlers.onToggleExpandedList('insp-moons', cx),
         }),
       ),
     );
@@ -201,13 +186,16 @@ function renderProcessesSection(props: InspectorProps, planet: Body): NativeElem
       hiddenProcesses > 0 || (showAllProcesses && planet.processes.length > MAX_INSPECTOR_ROWS),
       (el) =>
         el.child(
-          actionButton(t, {
+          disclosureToggle(t, {
             id: 'insp-processes-toggle',
+            variant: 'action',
+            tone: 'primary',
+            expanded: showAllProcesses,
             label:
               hiddenProcesses > 0
                 ? `+${hiddenProcesses} more · Show all ${planet.processes.length}`
                 : `Show top ${MAX_INSPECTOR_ROWS} processes`,
-            onClick: (cx) => handlers.onToggleExpandedList('insp-processes', cx),
+            onToggle: (cx) => handlers.onToggleExpandedList('insp-processes', cx),
           }),
         ),
     );
@@ -215,105 +203,84 @@ function renderProcessesSection(props: InspectorProps, planet: Body): NativeElem
 
 function renderIssueLink(props: InspectorProps, planet: Body): NativeElement {
   const { t, handlers } = props;
-  return h_flex()
-    .id('insp-issue-link')
-    .px(SPACE.s8)
-    .py(SPACE.s7)
-    .justify_between()
-    .items_center()
-    .bg(t.cardBg)
-    .border_l(RULE.accent)
-    .border_color(t.link)
-    .cursor_pointer()
-    .hover((s) => s.bg(t.hoverBg))
-    .on_click((_e, cx) => {
-      cx.stop_propagation();
+  return listItem(t, {
+    id: 'insp-issue-link',
+    kind: 'compact',
+    fullWidth: false,
+    gap: null,
+    tone: 'link',
+    accentBar: true,
+    onClick: (cx) => {
       if (planet.factoryId && planet.cardKey !== null) {
         handlers.onJumpToIssue(planet.factoryId, planet.cardKey, cx);
       }
-    })
-    .child(
-      div()
-        .text_size(TEXT_SIZE.bodyLg)
-        .text_color(t.link)
-        .truncate()
-        .child(`Factory ${formatCardNumber(planet.cardNumber)} · ${planet.cardTitle ?? ''}`),
-    )
-    .child(div().flex_none().text_size(TEXT_SIZE.body).text_color(t.textMuted).child('Open'));
+    },
+    titleZone: div()
+      .text_size(TEXT_SIZE.bodyLg)
+      .text_color(t.link)
+      .truncate()
+      .child(`Factory ${formatCardNumber(planet.cardNumber)} · ${planet.cardTitle ?? ''}`),
+    metaZone: div().flex_none().text_size(TEXT_SIZE.body).text_color(t.textMuted).child('Open'),
+  });
 }
 
 function renderWorkstationLink(props: InspectorProps, workstation: WorkstationItem): NativeElement {
   const { t, handlers } = props;
   const wsTarget = workstation.branch ?? workstation.path;
 
-  return h_flex()
-    .id('insp-ws-link')
-    .px(SPACE.s8)
-    .py(SPACE.s7)
-    .gap(SPACE.s8)
-    .justify_between()
-    .items_center()
-    .bg(t.cardBg)
-    .cursor_pointer()
-    .hover((s) => s.bg(t.hoverBg))
-    .on_click((_e, cx) => {
-      cx.stop_propagation();
-      handlers.onSelectWorkstation(workstation.id, cx);
-    })
-    .child(
-      h_flex()
-        .flex_1()
-        .min_w(SPACE.s0)
-        .items_center()
-        .gap(SPACE.s4)
-        .child(
-          div()
-            .id('insp-ws-link-prefix')
-            .flex_none()
-            .text_size(TEXT_SIZE.bodyLg)
-            .text_color(t.textMuted)
-            .child('Worktree ·'),
-        )
-        .child(
-          tailLine(t, wsTarget, {
-            id: 'insp-ws-link-value',
-            tooltip: wsTarget,
-            size: TEXT_SIZE.bodyLg,
-            color: t.textMuted,
-          }),
-        ),
-    )
-    .child(
-      div()
-        .id('insp-ws-link-action')
-        .flex_none()
-        .text_size(TEXT_SIZE.body)
-        .text_color(t.textMuted)
-        .child('Details'),
-    );
+  return listItem(t, {
+    id: 'insp-ws-link',
+    kind: 'compact',
+    fullWidth: false,
+    onClick: (cx) => handlers.onSelectWorkstation(workstation.id, cx),
+    titleZone: h_flex()
+      .flex_1()
+      .min_w(SPACE.s0)
+      .items_center()
+      .gap(SPACE.s4)
+      .child(
+        div()
+          .id('insp-ws-link-prefix')
+          .flex_none()
+          .text_size(TEXT_SIZE.bodyLg)
+          .text_color(t.textMuted)
+          .child('Worktree ·'),
+      )
+      .child(
+        tailLine(t, wsTarget, {
+          id: 'insp-ws-link-value',
+          tooltip: wsTarget,
+          size: TEXT_SIZE.bodyLg,
+          color: t.textMuted,
+        }),
+      ),
+    metaZone: div()
+      .id('insp-ws-link-action')
+      .flex_none()
+      .text_size(TEXT_SIZE.body)
+      .text_color(t.textMuted)
+      .child('Details'),
+  });
 }
 
 function renderRecentExchangeCard(props: InspectorProps, ex: ExchangeItem): NativeElement {
   const { t, nowMs, handlers } = props;
   const exAgo = formatAgeAgo(ex.atMs, nowMs);
 
-  return v_flex()
-    .id(`insp-ex-${ex.id}`)
-    .px(SPACE.s8)
-    .py(SPACE.s7)
-    .gap(SPACE.s3)
-    .bg(t.cardBg)
-    .cursor_pointer()
-    .hover((s) => s.bg(t.hoverBg))
-    .on_click((_e, cx) => {
-      cx.stop_propagation();
-      handlers.onSelectExchange(ex.id, cx);
-    })
-    .child(
-      div()
-        .text_size(TEXT_SIZE.compact)
-        .text_color(t.textDim)
-        .child(`${ex.fromLabel} -> ${ex.toLabel}${exAgo !== null ? ` · ${exAgo}` : ''}`),
-    )
-    .child(div().text_size(TEXT_SIZE.bodyLg).text_color(t.textMuted).truncate().child(ex.summary));
+  return listItem(t, {
+    id: `insp-ex-${ex.id}`,
+    kind: 'stacked',
+    fullWidth: false,
+    gap: SPACE.s3,
+    onClick: (cx) => handlers.onSelectExchange(ex.id, cx),
+    titleZone: div()
+      .text_size(TEXT_SIZE.compact)
+      .text_color(t.textDim)
+      .child(`${ex.fromLabel} -> ${ex.toLabel}${exAgo !== null ? ` · ${exAgo}` : ''}`),
+    subtitleZone: div()
+      .text_size(TEXT_SIZE.bodyLg)
+      .text_color(t.textMuted)
+      .truncate()
+      .child(ex.summary),
+  });
 }

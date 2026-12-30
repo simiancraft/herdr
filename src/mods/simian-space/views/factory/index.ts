@@ -8,8 +8,9 @@ import { v_flex } from 'gpui-base';
 import type { NativeElement } from 'gpui-kit';
 import { div } from 'gpui-kit';
 import { estimateConfigNoticeHeight } from '../../model/factory/layout.ts';
+import { alert } from '../../ui/alert.ts';
 import type { UiTokens } from '../../ui/tokens.ts';
-import { RULE, SPACE, TEXT_SIZE } from '../../ui/tokens.ts';
+import { SPACE, TEXT_SIZE } from '../../ui/tokens.ts';
 import type { FactoryViewProps } from './layout.ts';
 import { renderBoardConfigForm } from './parts/board-config-form.ts';
 import { renderReadyFactory } from './parts/ready-canvas.ts';
@@ -102,17 +103,16 @@ function dispatchFactoryState(props: FactoryViewProps, canvasHeight: number): Na
 }
 
 function renderConfigNoticeBanner(t: UiTokens, configNotice: string): NativeElement {
-  return div()
-    .id('factory-config-notice')
-    .w_full()
-    .flex_none()
-    .px(SPACE.s16)
-    .py(SPACE.s8)
-    .bg(t.errorFill)
-    .border_b(RULE.hairline)
-    .border_color(t.error)
-    .whitespace_normal()
-    .text_size(TEXT_SIZE.body)
-    .text_color(t.error)
-    .child(configNotice);
+  return alert(t, {
+    id: 'factory-config-notice',
+    tone: 'error',
+    variant: 'strip',
+    contentZone: div()
+      .w_full()
+      .min_w(SPACE.s0)
+      .whitespace_normal()
+      .text_size(TEXT_SIZE.body)
+      .text_color(t.error)
+      .child(configNotice),
+  });
 }

@@ -7,7 +7,7 @@ import type { NativeElement } from 'gpui-kit';
 import { summarizeNarrowBranches } from '../../../model/factory/totals.ts';
 import type { FamilySummary } from '../../../model/family.ts';
 import type { Factory, FactoryColumn } from '../../../model/types.ts';
-import { toggleChip } from '../../../ui/toggle-chip.ts';
+import { toggleChip } from '../../../ui/toggle.ts';
 import type { UiTokens } from '../../../ui/tokens.ts';
 import { SPACE } from '../../../ui/tokens.ts';
 import type { FactoryViewHandlers } from '../layout.ts';

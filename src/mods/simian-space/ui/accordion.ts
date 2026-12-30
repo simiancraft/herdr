@@ -5,9 +5,16 @@ import { applyKeyboardFocusMark } from './focus.ts';
 import type { UiTokens } from './tokens.ts';
 import { OPACITY, RULE, SPACE, TEXT_SIZE } from './tokens.ts';
 
-export type AccordionTone = 'neutral' | 'cyan' | 'decision' | 'family' | 'discrepancy';
+export type AccordionTone = 'neutral' | 'muted' | 'cyan' | 'decision' | 'family' | 'discrepancy';
 export type AccordionSurface = 'dense' | 'panel' | 'card' | 'transparent';
 export type AccordionIndicator = 'chevron' | 'none';
+
+export interface AccordionFrame {
+  readonly left: number;
+  readonly top: number;
+  readonly width: number;
+  readonly height: number;
+}
 
 export interface AccordionOptions {
   id?: string | undefined;
@@ -17,8 +24,11 @@ export interface AccordionOptions {
   surface?: AccordionSurface | undefined;
   indicator?: AccordionIndicator | undefined;
   bordered?: boolean | undefined;
+  frame?: AccordionFrame | undefined;
+  headerHeight?: number | undefined;
   headerZone: NativeElement;
   trailingZone?: NativeElement | null | undefined;
+  trailingZones?: readonly NativeElement[] | undefined;
   contentZone?: NativeElement | null | undefined;
   tooltip?: string | undefined;
   disabled?: boolean | undefined;
@@ -39,9 +49,22 @@ export function accordion(t: UiTokens, options: AccordionOptions): NativeElement
   const focused = options.focused === true;
   const contentZone = options.contentZone ?? null;
   const trailingZone = options.trailingZone ?? null;
+  const trailingZones = options.trailingZones ?? null;
   const showContent = options.expanded && contentZone !== null;
 
-  let root = v_flex().w_full().bg(ACCORDION_SURFACE_BG[surface](t));
+  let root = v_flex();
+  if (options.frame !== undefined) {
+    root = root
+      .absolute()
+      .left(options.frame.left)
+      .top(options.frame.top)
+      .w(options.frame.width)
+      .h(options.frame.height)
+      .overflow_hidden();
+  } else {
+    root = root.w_full();
+  }
+  root = root.bg(ACCORDION_SURFACE_BG[surface](t));
   if (options.id !== undefined) {
     root = root.id(options.id);
   }
@@ -51,29 +74,31 @@ export function accordion(t: UiTokens, options: AccordionOptions): NativeElement
       .border_color(disabled ? t.hairline : ACCORDION_TONE_BORDER[tone](t));
   }
 
-  let header = h_flex()
-    .id(options.headerId)
-    .w_full()
-    .flex_none()
-    .px(SPACE.s10)
-    .py(SPACE.s6)
-    .gap(SPACE.s6)
-    .items_center()
-    .justify_between();
-
-  if (showContent) {
-    header = header.border_b(RULE.hairline).border_color(t.hairline);
+  let header = h_flex().id(options.headerId).w_full();
+  if (options.headerHeight !== undefined) {
+    header = header.h(options.headerHeight).flex_none().px(SPACE.s10);
+  } else {
+    header = header.flex_none().px(SPACE.s10).py(SPACE.s6);
   }
-
-  if (options.tooltip !== undefined && options.tooltip.length > 0) {
-    header = header.tooltip(options.tooltip);
-  }
+  header = header.gap(SPACE.s6).items_center().justify_between();
 
   if (disabled) {
+    if (showContent) {
+      header = header.border_b(RULE.hairline).border_color(t.hairline);
+    }
+    if (options.tooltip !== undefined && options.tooltip.length > 0) {
+      header = header.tooltip(options.tooltip);
+    }
     header = header.disabled(true).opacity(OPACITY.disabledIcon);
   } else {
+    header = header.cursor_pointer();
+    if (options.tooltip !== undefined && options.tooltip.length > 0) {
+      header = header.tooltip(options.tooltip);
+    }
+    if (showContent) {
+      header = header.border_b(RULE.hairline).border_color(t.hairline);
+    }
     header = header
-      .cursor_pointer()
       .hover((s) => s.bg(t.hoverBg))
       .on_click((_event, cx) => {
         cx.stop_propagation();
@@ -81,7 +106,7 @@ export function accordion(t: UiTokens, options: AccordionOptions): NativeElement
       });
   }
 
-  const leading = h_flex().flex_1().min_w(SPACE.s0).items_center().gap(SPACE.s6);
+  const leading = h_flex().items_center().gap(SPACE.s6).min_w(SPACE.s0);
   if (indicator === 'chevron') {
     leading.child(
       div()
@@ -94,7 +119,15 @@ export function accordion(t: UiTokens, options: AccordionOptions): NativeElement
   leading.child(options.headerZone);
   header = header.child(leading);
 
-  if (trailingZone !== null) {
+  if (trailingZones !== null && trailingZones.length > 0) {
+    header = header.child(
+      h_flex()
+        .items_center()
+        .gap(SPACE.s6)
+        .flex_none()
+        .children([...trailingZones]),
+    );
+  } else if (trailingZone !== null) {
     header = header.child(
       h_flex()
         .flex_none()
@@ -119,6 +152,7 @@ type ExpandState = 'expanded' | 'collapsed';
 
 const ACCORDION_TONE_BORDER: Record<AccordionTone, (t: UiTokens) => Color> = {
   neutral: (t) => t.borderStrong,
+  muted: (t) => t.hairline,
   cyan: (t) => t.cyan,
   decision: (t) => t.decision,
   family: (t) => t.familyHighlight,

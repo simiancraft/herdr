@@ -19,11 +19,11 @@ import { formatAgeAgo, formatAgeLabel, formatClock } from '../../../model/format
 import { isHostUnavailable } from '../../../model/select/availability.ts';
 import type { Body } from '../../../model/types.ts';
 import { actionButton } from '../../../ui/action-button.ts';
-import { sectionEyebrow } from '../../../ui/eyebrow.ts';
-import { kvRow } from '../../../ui/key-value-row.ts';
-import { kvTailRow } from '../../../ui/key-value-tail-row.ts';
+import { card } from '../../../ui/card.ts';
+import { labelValue } from '../../../ui/label-value.ts';
+import { sectionEyebrow } from '../../../ui/section.ts';
 import { separator } from '../../../ui/separator.ts';
-import { tailLine } from '../../../ui/tail-line.ts';
+import { tailLine } from '../../../ui/text.ts';
 import type { UiTokens } from '../../../ui/tokens.ts';
 import { CONTROL, ICON_SIZE, RULE, SPACE, TEXT_SIZE } from '../../../ui/tokens.ts';
 import type { InspectorProps } from '../layout.ts';
@@ -141,7 +141,9 @@ function renderStatusSection(props: InspectorProps, planet: Body): NativeElement
         (planet.currentTask !== null && planet.currentTask !== planet.blockedRequest),
       (el) => el.child(reportedMessage(t, planet.currentTask, 'No status message reported')),
     )
-    .when(planet.title !== null, (el) => el.child(kvRow(t, 'Title', planet.title ?? '')))
+    .when(planet.title !== null, (el) =>
+      el.child(labelValue(t, { label: 'Title', value: planet.title ?? '' })),
+    )
     .when(planet.lastAction !== null, (el) =>
       el.child(div().text_size(TEXT_SIZE.body).text_color(t.textMuted).child(lastActionLabel)),
     );
@@ -151,53 +153,56 @@ function renderBlockedRequestCallout(t: UiTokens, planet: Body): NativeElement {
   const requestDir = formatRequestDirectory(planet.cwd);
   const req = formatReportedRequest(planet.blockedRequest);
 
-  return v_flex()
-    .p(SPACE.s10)
-    .gap(SPACE.s6)
-    .bg(t.blockedFill)
-    .border_l(RULE.accent)
-    .border_color(t.blocked)
-    .child(
-      h_flex()
-        .w_full()
-        .items_center()
-        .justify_between()
-        .gap(SPACE.s8)
-        .child(
-          h_flex()
-            .items_center()
-            .gap(SPACE.s6)
-            .child(svg(ICONS.attention).size(ICON_SIZE.md).flex_none().text_color(t.blocked))
-            .child(
-              div()
-                .text_size(TEXT_SIZE.compact)
-                .font_semibold()
-                .text_color(t.blocked)
-                .child('NEEDS YOU'),
-            ),
-        )
-        .when(planet.blockedKind !== null, (badgeEl) =>
-          planet.blockedKind !== null
-            ? badgeEl.child(blockedKindBadge(t, planet.blockedKind))
-            : badgeEl,
-        ),
-    )
-    .child(
-      div()
-        .text_size(TEXT_SIZE.subhead)
-        .text_color(req.known ? t.text : t.textMuted)
-        .child(req.text),
-    )
-    .when(requestDir !== null, (dirEl) =>
-      dirEl.child(
-        tailLine(t, requestDir ?? '', {
-          id: `body-req-dir-${planet.id}`,
-          tooltip: planet.cwd ?? '',
-          size: TEXT_SIZE.compact,
-          color: t.textDim,
-        }),
+  const itemZones: NativeElement[] = [
+    h_flex()
+      .w_full()
+      .items_center()
+      .justify_between()
+      .gap(SPACE.s8)
+      .child(
+        h_flex()
+          .items_center()
+          .gap(SPACE.s6)
+          .child(svg(ICONS.attention).size(ICON_SIZE.md).flex_none().text_color(t.blocked))
+          .child(
+            div()
+              .text_size(TEXT_SIZE.compact)
+              .font_semibold()
+              .text_color(t.blocked)
+              .child('NEEDS YOU'),
+          ),
+      )
+      .when(planet.blockedKind !== null, (badgeEl) =>
+        planet.blockedKind !== null
+          ? badgeEl.child(blockedKindBadge(t, planet.blockedKind))
+          : badgeEl,
       ),
+    div()
+      .text_size(TEXT_SIZE.subhead)
+      .text_color(req.known ? t.text : t.textMuted)
+      .child(req.text),
+  ];
+
+  if (requestDir !== null) {
+    itemZones.push(
+      tailLine(t, requestDir, {
+        id: `body-req-dir-${planet.id}`,
+        tooltip: planet.cwd ?? '',
+        size: TEXT_SIZE.compact,
+        color: t.textDim,
+      }),
     );
+  }
+
+  return card(t, {
+    surface: 'tinted',
+    tone: 'blocked',
+    accentBar: true,
+    padding: 'tight',
+    gap: 'sm',
+    fullWidth: false,
+    itemZones,
+  });
 }
 
 function renderIdentitySection(
@@ -210,28 +215,42 @@ function renderIdentitySection(
 
   return v_flex()
     .gap(SPACE.s6)
-    .child(kvRow(t, 'Software', planet.software ?? 'Unknown', planet.software === null))
-    .child(kvRow(t, 'Model', formatModel(planet), planet.modelName === null))
+    .child(
+      labelValue(t, {
+        label: 'Software',
+        value: planet.software ?? 'Unknown',
+        muted: planet.software === null,
+      }),
+    )
+    .child(
+      labelValue(t, {
+        label: 'Model',
+        value: formatModel(planet),
+        muted: planet.modelName === null,
+      }),
+    )
     .when(measurements.hasAccount, (el) =>
       el.child(
-        kvRow(
-          t,
-          'Account',
-          `${planet.account ?? ''}${planet.accountInferred ? ' (inferred)' : ''}`,
-        ),
+        labelValue(t, {
+          label: 'Account',
+          value: `${planet.account ?? ''}${planet.accountInferred ? ' (inferred)' : ''}`,
+        }),
       ),
     )
     .children(
       formatBodyLocationRows(planet, index.systemById.get(planet.systemId) ?? null).map((row) =>
-        kvRow(t, row.label, row.value),
+        labelValue(t, { label: row.label, value: row.value }),
       ),
     )
     .when(planet.ownSpaceName !== null, (el) =>
-      el.child(kvRow(t, 'Own space', planet.ownSpaceName ?? '')),
+      el.child(labelValue(t, { label: 'Own space', value: planet.ownSpaceName ?? '' })),
     )
     .when(fullDir !== null, (el) =>
       el.child(
-        kvTailRow(t, 'Directory', fullDir ?? '', {
+        labelValue(t, {
+          label: 'Directory',
+          value: fullDir ?? '',
+          truncate: 'start',
           id: `insp-body-dir-${planet.id}`,
           tooltip: planet.cwd ?? '',
         }),
@@ -254,10 +273,10 @@ function renderResourcesSection(
           el.child(contextMeter(t, planet.contextUsed, planet.contextCapacity, false)),
         )
         .when(measurements.hasRate, (el) =>
-          el.child(kvRow(t, 'Token rate', planet.rateLabel ?? '')),
+          el.child(labelValue(t, { label: 'Token rate', value: planet.rateLabel ?? '' })),
         )
         .when(measurements.hasModelSize, (el) =>
-          el.child(kvRow(t, 'Model size', planet.modelSizeLabel ?? '')),
+          el.child(labelValue(t, { label: 'Model size', value: planet.modelSizeLabel ?? '' })),
         )
         .when(measurements.unavailableLine !== null, (el) =>
           el.child(

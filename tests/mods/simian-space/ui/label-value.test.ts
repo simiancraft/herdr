@@ -16,23 +16,6 @@ const { uiTokens } = await importMod<{ uiTokens: () => Record<string, string> }>
 const { labelValue } = await importMod<{
   labelValue: (t: Record<string, string>, options: Record<string, unknown>) => RecordedNode;
 }>('ui/label-value.ts');
-const { kvRow } = await importMod<{
-  kvRow: (
-    t: Record<string, string>,
-    label: string,
-    value: string,
-    muted?: boolean,
-    options?: Record<string, unknown>,
-  ) => RecordedNode;
-}>('ui/key-value-row.ts');
-const { kvTailRow } = await importMod<{
-  kvTailRow: (
-    t: Record<string, string>,
-    label: string,
-    value: string,
-    options?: Record<string, unknown>,
-  ) => RecordedNode;
-}>('ui/key-value-tail-row.ts');
 
 describe('ui/label-value primitive', () => {
   test('supports end truncation, start (tail) truncation, tones, muted, and custom valueZone', () => {
@@ -69,37 +52,5 @@ describe('ui/label-value primitive', () => {
       .child('Badge');
     const zonedRow = labelValue(t, { label: 'State', valueZone: customValue });
     expect(findById(zonedRow, 'custom-val')).not.toBeNull();
-  });
-
-  test('matches key-value-row and key-value-tail-row one-to-one', () => {
-    const t = uiTokens();
-
-    const nextKv = labelValue(t, {
-      label: 'Status',
-      value: 'Connected',
-      muted: false,
-      id: 'kv-1',
-      tooltip: 'Connection detail',
-    });
-    const prevKv = kvRow(t, 'Status', 'Connected', false, {
-      id: 'kv-1',
-      tooltip: 'Connection detail',
-    });
-    expect(nextKv.idName).toBe(prevKv.idName);
-    expect(nextKv.tooltipText).toBe(prevKv.tooltipText);
-    expect(nextKv.calls).toEqual(prevKv.calls);
-    expect(nextKv.childNodes[0]?.calls).toEqual(prevKv.childNodes[0]?.calls);
-    expect(nextKv.childNodes[1]?.calls).toEqual(prevKv.childNodes[1]?.calls);
-
-    const nextTail = labelValue(t, {
-      label: 'Directory',
-      value: '/a/b/c/repo',
-      truncate: 'start',
-      id: 'kv-tail',
-    });
-    const prevTail = kvTailRow(t, 'Directory', '/a/b/c/repo', { id: 'kv-tail' });
-    expect(nextTail.idName).toBe(prevTail.idName);
-    expect(nextTail.calls).toEqual(prevTail.calls);
-    expect(nextTail.childNodes[1]?.calls).toEqual(prevTail.childNodes[1]?.calls);
   });
 });

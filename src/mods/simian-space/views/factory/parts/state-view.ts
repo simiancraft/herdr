@@ -9,6 +9,7 @@ import { div } from 'gpui-kit';
 import { formatAgeAgo } from '../../../model/format/time.ts';
 import type { Factory } from '../../../model/types.ts';
 import { actionButton } from '../../../ui/action-button.ts';
+import { alert } from '../../../ui/alert.ts';
 import type { UiTokens } from '../../../ui/tokens.ts';
 import { RULE, SPACE, TEXT_SIZE } from '../../../ui/tokens.ts';
 import type { FactoryConfigControls, FactoryViewHandlers } from '../layout.ts';
@@ -160,18 +161,15 @@ export function renderEmptyReadyState(
 
 /** Renders the cyan inline banner shown above the previous snapshot during refresh. */
 export function renderRefreshingBanner(t: UiTokens): NativeElement {
-  return h_flex()
-    .w_full()
-    .px(SPACE.s12)
-    .py(SPACE.s6)
-    .bg(t.cyanFill)
-    .border(RULE.hairline)
-    .border_color(t.cyan)
-    .items_center()
-    .justify_between()
-    .child(
-      div().text_size(TEXT_SIZE.body).font_medium().text_color(t.cyan).child('Refreshing board…'),
-    );
+  return alert(t, {
+    tone: 'cyan',
+    variant: 'card',
+    contentZone: div()
+      .text_size(TEXT_SIZE.body)
+      .font_medium()
+      .text_color(t.cyan)
+      .child('Refreshing board…'),
+  });
 }
 
 /** Renders the error banner shown above the last complete snapshot when refresh fails. */
@@ -184,43 +182,26 @@ export function renderStaleBanner(
   handlers: FactoryViewHandlers,
 ): NativeElement {
   const snapshotAge = formatAgeAgo(fetchedAtMs, nowMs) ?? 'Unknown';
-  return v_flex()
-    .w_full()
-    .min_w(SPACE.s0)
-    .px(SPACE.s12)
-    .py(SPACE.s8)
-    .gap(SPACE.s6)
-    .bg(t.errorFill)
-    .border(RULE.hairline)
-    .border_color(t.error)
-    .child(
-      div()
-        .w_full()
-        .min_w(SPACE.s0)
-        .whitespace_normal()
-        .text_size(TEXT_SIZE.body)
-        .font_medium()
-        .text_color(t.error)
-        .tooltip(failure)
-        .child(`Refresh failed: ${failure}`),
-    )
-    .child(
-      h_flex()
-        .w_full()
-        .flex_wrap()
-        .items_center()
-        .justify_between()
-        .gap(SPACE.s8)
-        .child(
-          div()
-            .min_w(SPACE.s0)
-            .whitespace_normal()
-            .text_size(TEXT_SIZE.compact)
-            .text_color(t.textMuted)
-            .child(`Showing last complete snapshot (${snapshotAge})`),
-        )
-        .when(boardConfigControls !== null, (el) => el.child(renderStaleActions(t, handlers))),
-    );
+  return alert(t, {
+    tone: 'error',
+    variant: 'card',
+    titleZone: div()
+      .w_full()
+      .min_w(SPACE.s0)
+      .whitespace_normal()
+      .text_size(TEXT_SIZE.body)
+      .font_medium()
+      .text_color(t.error)
+      .tooltip(failure)
+      .child(`Refresh failed: ${failure}`),
+    contentZone: div()
+      .min_w(SPACE.s0)
+      .whitespace_normal()
+      .text_size(TEXT_SIZE.compact)
+      .text_color(t.textMuted)
+      .child(`Showing last complete snapshot (${snapshotAge})`),
+    actionZone: boardConfigControls !== null ? renderStaleActions(t, handlers) : null,
+  });
 }
 
 function renderStaleActions(t: UiTokens, handlers: FactoryViewHandlers): NativeElement {

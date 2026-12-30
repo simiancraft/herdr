@@ -4,8 +4,8 @@ import { div } from 'gpui-kit';
 import { formatAgeAgo, formatClock } from '../../model/format/time.ts';
 import type { ExchangeItem } from '../../model/types.ts';
 import { actionButton } from '../../ui/action-button.ts';
-import { sectionEyebrow } from '../../ui/eyebrow.ts';
-import { kvRow } from '../../ui/key-value-row.ts';
+import { labelValue } from '../../ui/label-value.ts';
+import { sectionEyebrow } from '../../ui/section.ts';
 import { separator } from '../../ui/separator.ts';
 import { SPACE, TEXT_SIZE } from '../../ui/tokens.ts';
 import type { InspectorProps } from '../inspector/layout.ts';
@@ -20,9 +20,9 @@ export function renderExchangeInspector(props: InspectorProps, ex: ExchangeItem)
   const body: NativeElement[] = [
     v_flex()
       .gap(SPACE.s6)
-      .child(kvRow(t, 'From', ex.fromLabel))
-      .child(kvRow(t, 'To', ex.toLabel))
-      .child(kvRow(t, 'Observed', obsText)),
+      .child(labelValue(t, { label: 'From', value: ex.fromLabel }))
+      .child(labelValue(t, { label: 'To', value: ex.toLabel }))
+      .child(labelValue(t, { label: 'Observed', value: obsText })),
     separator(t),
     v_flex()
       .gap(SPACE.s6)

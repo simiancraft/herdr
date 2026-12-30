@@ -9,6 +9,7 @@ import type { FamilySummary } from '../../model/family.ts';
 import type { EventsModePresentation } from '../../model/mode.ts';
 import type { SnapshotIndex } from '../../model/select/snapshot-index.ts';
 import type { Body, SelectionTarget, SimianSpaceSnapshot } from '../../model/types.ts';
+import { scrollArea } from '../../ui/scroll-area.ts';
 import { separator } from '../../ui/separator.ts';
 import type { UiTokens } from '../../ui/tokens.ts';
 import { CONTROL, ICON_SIZE, SPACE, TEXT_SIZE } from '../../ui/tokens.ts';
@@ -160,16 +161,14 @@ function inspectorShellLayout(zones: InspectorLayoutZones): NativeElement {
     .child(headerZone)
     .child(separator(t))
     .child(
-      v_flex()
-        .id('inspector-body-scroll')
-        .w_full()
-        .flex_1()
-        .min_h(SPACE.s0)
-        .overflow_y_scrollbar()
-        .when(scrollHandle !== null, (el) => (scrollHandle ? el.track_scroll(scrollHandle) : el))
-        .p(INSPECTOR_BODY_PAD)
-        .gap(bodyGap)
-        .children(bodyZones),
+      scrollArea({
+        id: 'inspector-body-scroll',
+        fill: true,
+        handle: scrollHandle,
+        padding: INSPECTOR_BODY_PAD,
+        gap: bodyGap,
+        itemZones: bodyZones,
+      }),
     )
     .when(footerZone !== undefined, (el) =>
       el.child(separator(t)).child(

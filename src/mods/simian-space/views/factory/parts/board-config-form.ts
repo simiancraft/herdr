@@ -4,16 +4,17 @@
  * stay pinned while the body scrolls at short heights.
  */
 
-import { h_flex, Input, v_flex } from 'gpui-base';
+import { h_flex, v_flex } from 'gpui-base';
 import type { NativeElement } from 'gpui-kit';
 import { div } from 'gpui-kit';
 import { parseBoardUrl } from '../../../model/board-url.ts';
 import { computeBoardConfigLayout } from '../../../model/factory/layout.ts';
 import { actionButton } from '../../../ui/action-button.ts';
-import { sectionEyebrow } from '../../../ui/eyebrow.ts';
-import { toggleChip } from '../../../ui/toggle-chip.ts';
+import { textInput } from '../../../ui/input.ts';
+import { sectionEyebrow } from '../../../ui/section.ts';
+import { toggleChip } from '../../../ui/toggle.ts';
 import type { UiTokens } from '../../../ui/tokens.ts';
-import { CONTROL, RULE, SPACE, TEXT_SIZE } from '../../../ui/tokens.ts';
+import { SPACE, TEXT_SIZE } from '../../../ui/tokens.ts';
 import type { FactoryConfigControls, FactoryViewHandlers } from '../layout.ts';
 import { boardConfigCardLayout } from '../layout.ts';
 
@@ -107,20 +108,14 @@ function renderUrlField(
     .gap(SPACE.s6)
     .child(sectionEyebrow(t, 'GitHub Project URL'))
     .child(
-      div()
-        .id('factory-board-url-box')
-        .w_full()
-        .h(CONTROL.inputH)
-        .px(SPACE.s10)
-        .flex()
-        .items_center()
-        .bg(t.cardBg)
-        .border(RULE.hairline)
-        .border_color(hasDraft && parsedUrl === null ? t.error : t.borderStrong)
-        .text_size(TEXT_SIZE.bodyLg)
-        .text_color(t.text)
-        .on_mouse_down('left', (_e, cx) => cx.stop_propagation())
-        .child(Input.new(controls.urlInput)),
+      textInput(t, {
+        id: 'factory-board-url-box',
+        state: controls.urlInput,
+        size: 'md',
+        variant: 'plain',
+        stopMouseDown: true,
+        invalid: hasDraft && parsedUrl === null,
+      }),
     )
     .child(
       div()

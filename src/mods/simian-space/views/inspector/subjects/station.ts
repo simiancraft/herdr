@@ -1,4 +1,4 @@
-import { Input, v_flex } from 'gpui-base';
+import { v_flex } from 'gpui-base';
 import type { NativeElement } from 'gpui-kit';
 import { div } from 'gpui-kit';
 import {
@@ -16,7 +16,8 @@ import {
 } from '../../../model/format/station.ts';
 import type { FactoryIndex } from '../../../model/select/snapshot-index.ts';
 import type { Card, Factory, Station } from '../../../model/types.ts';
-import { sectionEyebrow } from '../../../ui/eyebrow.ts';
+import { textInput } from '../../../ui/input.ts';
+import { sectionEyebrow } from '../../../ui/section.ts';
 import { separator } from '../../../ui/separator.ts';
 import type { UiTokens } from '../../../ui/tokens.ts';
 import { RULE, SPACE, TEXT_SIZE } from '../../../ui/tokens.ts';
@@ -240,18 +241,7 @@ function renderStationQueueSearch(
     .px(SPACE.s16)
     .gap(SPACE.s6)
     .child(sectionEyebrow(t, 'Station Queue', queueSummaryText))
-    .child(
-      div()
-        .w_full()
-        .px(SPACE.s9)
-        .py(SPACE.s6)
-        .bg(t.cardBg)
-        .border(RULE.hairline)
-        .border_color(t.borderStrong)
-        .text_size(TEXT_SIZE.bodyLg)
-        .text_color(t.text)
-        .child(Input.new(laneSearchInput)),
-    );
+    .child(textInput(t, { state: laneSearchInput, size: 'sm', variant: 'plain' }));
 }
 
 function countFamilyMatches(

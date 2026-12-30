@@ -3,13 +3,14 @@
  * Uses lilac discrepancy tokens (`t.discrepancy`) and never attention amber (`t.blocked`).
  */
 
-import { h_flex, v_flex } from 'gpui-base';
+import { h_flex } from 'gpui-base';
 import type { NativeElement } from 'gpui-kit';
 import { div } from 'gpui-kit';
 import { issueGlyphChip } from '../../../marks/issue-chip.ts';
 import { formatUnclassifiedTrayHeading } from '../../../model/format/card.ts';
 import { sampleWithPriority } from '../../../model/select/sample.ts';
 import type { Card, Factory } from '../../../model/types.ts';
+import { card } from '../../../ui/card.ts';
 import type { UiTokens } from '../../../ui/tokens.ts';
 import { CONTROL, RULE, SPACE, TEXT_SIZE } from '../../../ui/tokens.ts';
 import type { FactoryViewHandlers } from '../layout.ts';
@@ -24,7 +25,7 @@ export interface UnclassifiedTrayOptions {
   handlers: FactoryViewHandlers;
 }
 
-/** Renders the clickable unclassified discrepancy tray below the factory diagram. */
+/** Renders the clickable unclassified discrepancy tray below the factory diagram via `card`. */
 export function renderUnclassifiedTray(
   t: UiTokens,
   factory: Factory,
@@ -34,26 +35,23 @@ export function renderUnclassifiedTray(
   const { shown, remainder } = sampleWithPriority(
     unclassifiedCards,
     UNCLASSIFIED_CHIP_LIMIT,
-    (card) => opts.familyCardIds?.has(card.id) ?? false,
-    { isSelected: (card) => opts.selectedCardId !== null && card.id === opts.selectedCardId },
+    (cardItem) => opts.familyCardIds?.has(cardItem.id) ?? false,
+    {
+      isSelected: (cardItem) => opts.selectedCardId !== null && cardItem.id === opts.selectedCardId,
+    },
   );
 
-  return v_flex()
-    .id(`station-unclassified-${factory.id}`)
-    .w_full()
-    .bg(t.panelBg)
-    .border(opts.selected ? RULE.strong : RULE.hairline)
-    .border_color(opts.selected ? t.cyan : t.discrepancy)
-    .p(SPACE.s10)
-    .gap(SPACE.s8)
-    .cursor_pointer()
-    .hover((s) => s.bg(t.panelDenseBg))
-    .on_click((_e, cx) => {
-      cx.stop_propagation();
-      opts.handlers.onSelectUnclassified(factory.id, cx);
-    })
-    .child(renderTrayHeader(t, factory.id, unclassifiedCards.length, opts))
-    .child(renderTrayChips(t, factory.id, shown, remainder, opts));
+  return card(t, {
+    id: `station-unclassified-${factory.id}`,
+    surface: 'tray',
+    tone: 'discrepancy',
+    padding: 'compact',
+    gap: 'compact',
+    selected: opts.selected,
+    headerZone: renderTrayHeader(t, factory.id, unclassifiedCards.length, opts),
+    contentZone: renderTrayChips(t, factory.id, shown, remainder, opts),
+    onClick: (cx) => opts.handlers.onSelectUnclassified(factory.id, cx),
+  });
 }
 
 function renderTrayHeader(
@@ -106,14 +104,14 @@ function renderTrayChips(
     .flex_wrap()
     .gap(SPACE.s6)
     .children(
-      shown.map((card) => {
-        const inFamily = opts.familyCardIds?.has(card.id) ?? false;
-        return issueGlyphChip(t, card, {
+      shown.map((cardItem) => {
+        const inFamily = opts.familyCardIds?.has(cardItem.id) ?? false;
+        return issueGlyphChip(t, cardItem, {
           highlighted: inFamily,
           dimmed: opts.familyCardIds !== null && !inFamily,
-          selected: opts.selectedCardId === card.id,
+          selected: opts.selectedCardId === cardItem.id,
           ambiguousNumbers: opts.ambiguousNumbers,
-          onClick: (cx) => opts.handlers.onSelectIssue(factoryId, card.id, null, cx),
+          onClick: (cx) => opts.handlers.onSelectIssue(factoryId, cardItem.id, null, cx),
         });
       }),
     )

@@ -20,11 +20,13 @@ import { sampleWithPriority } from '../../../model/select/sample.ts';
 import { hasWaitingInSubtree } from '../../../model/select/subtree.ts';
 import type { Body, Machine, System } from '../../../model/types.ts';
 import { actionButton } from '../../../ui/action-button.ts';
+import { disclosureToggle } from '../../../ui/disclosure.ts';
 import { emptyState } from '../../../ui/empty.ts';
-import { sectionEyebrow } from '../../../ui/eyebrow.ts';
 import { labelValue } from '../../../ui/label-value.ts';
+import { listItem } from '../../../ui/list-item.ts';
+import { sectionEyebrow } from '../../../ui/section.ts';
 import { separator } from '../../../ui/separator.ts';
-import { RULE, SPACE, TEXT_SIZE } from '../../../ui/tokens.ts';
+import { SPACE, TEXT_SIZE } from '../../../ui/tokens.ts';
 import type { InspectorProps } from '../layout.ts';
 import { inspectorFrame, MAX_INSPECTOR_ROWS } from '../layout.ts';
 
@@ -128,13 +130,16 @@ function renderMachineSystemsSection(
       systemsSample.remainder > 0 || (showAllSystems && systems.length > MAX_INSPECTOR_ROWS),
       (el) =>
         el.child(
-          actionButton(t, {
+          disclosureToggle(t, {
             id: 'insp-systems-toggle',
+            variant: 'action',
+            tone: 'primary',
+            expanded: showAllSystems,
             label:
               systemsSample.remainder > 0
                 ? `+${systemsSample.remainder} more · Show all ${systems.length} systems`
                 : `Show top ${MAX_INSPECTOR_ROWS} systems`,
-            onClick: (cx) => handlers.onToggleExpandedList('insp-machine-systems', cx),
+            onToggle: (cx) => handlers.onToggleExpandedList('insp-machine-systems', cx),
           }),
         ),
     );
@@ -146,52 +151,44 @@ function renderMachineSystemRow(
   sys: System,
 ): NativeElement {
   const { t, handlers } = props;
-  return h_flex()
-    .id(`insp-m-sys-${sys.id}`)
-    .px(SPACE.s8)
-    .py(SPACE.s8)
-    .justify_between()
-    .items_center()
-    .bg(t.cardBg)
-    .when(sys.attentionCount > 0, (el) => el.border_l(RULE.accent).border_color(t.blocked))
-    .cursor_pointer()
-    .hover((s) => s.bg(t.hoverBg))
-    .on_click((_e, cx) => {
-      cx.stop_propagation();
-      handlers.onZoomSystem(sys.id, cx);
-    })
-    .child(
-      v_flex()
-        .min_w(SPACE.s0)
-        .gap(SPACE.s2)
-        .child(
-          div()
-            .text_size(TEXT_SIZE.lead)
-            .font_semibold()
-            .text_color(t.text)
-            .truncate()
-            .child(sys.name),
-        )
-        .child(
-          div()
-            .text_size(TEXT_SIZE.compact)
-            .text_color(t.textDim)
-            .truncate()
-            .child(
-              formatSystemActivityLine({
-                attentionCount: sys.attentionCount,
-                attentionLastKnown: isSystemAttentionLastKnown(sys),
-                working: {
-                  live: sys.liveWorkingCount,
-                  lastKnown: sys.lastKnownWorkingCount,
-                },
-                bodyCount: sys.planetIds.length + sys.moonCount,
-                machineConnection: machine.connection,
-              }),
-            ),
-        ),
-    )
-    .child(div().flex_none().text_size(TEXT_SIZE.body).text_color(t.textMuted).child('Open'));
+  return listItem(t, {
+    id: `insp-m-sys-${sys.id}`,
+    kind: 'row',
+    fullWidth: false,
+    tone: 'blocked',
+    accentBar: sys.attentionCount > 0,
+    onClick: (cx) => handlers.onZoomSystem(sys.id, cx),
+    titleZone: v_flex()
+      .min_w(SPACE.s0)
+      .gap(SPACE.s2)
+      .child(
+        div()
+          .text_size(TEXT_SIZE.lead)
+          .font_semibold()
+          .text_color(t.text)
+          .truncate()
+          .child(sys.name),
+      )
+      .child(
+        div()
+          .text_size(TEXT_SIZE.compact)
+          .text_color(t.textDim)
+          .truncate()
+          .child(
+            formatSystemActivityLine({
+              attentionCount: sys.attentionCount,
+              attentionLastKnown: isSystemAttentionLastKnown(sys),
+              working: {
+                live: sys.liveWorkingCount,
+                lastKnown: sys.lastKnownWorkingCount,
+              },
+              bodyCount: sys.planetIds.length + sys.moonCount,
+              machineConnection: machine.connection,
+            }),
+          ),
+      ),
+    metaZone: div().flex_none().text_size(TEXT_SIZE.body).text_color(t.textMuted).child('Open'),
+  });
 }
 
 function renderMachineRemoteHelpersSection(
@@ -217,59 +214,48 @@ function renderMachineRemoteHelperRow(
       ? `Planet: ${planet.label} (${placedMachineName})`
       : `System: ${system?.name ?? helper.systemName} (${placedMachineName})`;
 
-  return v_flex()
-    .id(`insp-m-remote-${helper.id}`)
-    .px(SPACE.s8)
-    .py(SPACE.s7)
-    .gap(SPACE.s4)
-    .bg(t.cardBg)
-    .when(hasWaitingInSubtree(helper, index), (el) =>
-      el.border_l(RULE.accent).border_color(t.blocked),
-    )
-    .cursor_pointer()
-    .hover((s) => s.bg(t.hoverBg))
-    .on_click((_e, cx) => {
-      cx.stop_propagation();
-      handlers.onZoomPlanet(planet.id, cx);
-    })
-    .child(
-      h_flex()
-        .w_full()
-        .justify_between()
-        .items_center()
-        .gap(SPACE.s6)
-        .child(
-          div()
-            .min_w(SPACE.s0)
-            .text_size(TEXT_SIZE.bodyLg)
-            .font_semibold()
-            .text_color(t.text)
-            .truncate()
-            .child(bodyLabel(helper)),
-        )
-        .child(
-          statusBadge(t, helper.status, {
-            compact: true,
-            lastKnown: isHostUnavailable(helper, index),
-          }),
-        ),
-    )
-    .child(
-      h_flex()
-        .w_full()
-        .justify_between()
-        .items_center()
-        .gap(SPACE.s6)
-        .child(
-          div()
-            .min_w(SPACE.s0)
-            .text_size(TEXT_SIZE.compact)
-            .text_color(t.textDim)
-            .truncate()
-            .child(targetSummary),
-        )
-        .child(
-          div().flex_none().text_size(TEXT_SIZE.compact).text_color(t.link).child('Open planet'),
-        ),
-    );
+  return listItem(t, {
+    id: `insp-m-remote-${helper.id}`,
+    kind: 'stacked',
+    fullWidth: false,
+    tone: 'blocked',
+    accentBar: hasWaitingInSubtree(helper, index),
+    onClick: (cx) => handlers.onZoomPlanet(planet.id, cx),
+    titleZone: h_flex()
+      .w_full()
+      .justify_between()
+      .items_center()
+      .gap(SPACE.s6)
+      .child(
+        div()
+          .min_w(SPACE.s0)
+          .text_size(TEXT_SIZE.bodyLg)
+          .font_semibold()
+          .text_color(t.text)
+          .truncate()
+          .child(bodyLabel(helper)),
+      )
+      .child(
+        statusBadge(t, helper.status, {
+          compact: true,
+          lastKnown: isHostUnavailable(helper, index),
+        }),
+      ),
+    subtitleZone: h_flex()
+      .w_full()
+      .justify_between()
+      .items_center()
+      .gap(SPACE.s6)
+      .child(
+        div()
+          .min_w(SPACE.s0)
+          .text_size(TEXT_SIZE.compact)
+          .text_color(t.textDim)
+          .truncate()
+          .child(targetSummary),
+      )
+      .child(
+        div().flex_none().text_size(TEXT_SIZE.compact).text_color(t.link).child('Open planet'),
+      ),
+  });
 }

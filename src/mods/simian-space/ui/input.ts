@@ -1,9 +1,9 @@
 /**
  * Styled text input frame wrapping `gpui-base` `Input.new(state)`.
  *
- * Uses closed lookup tables for size and validation tone, supports leading and
- * trailing named zones, stops left mouse-down propagation while enabled, and
- * attaches the keyboard focus mark when focused.
+ * Uses closed lookup tables for size, variant, and validation tone, supports
+ * leading and trailing named zones, stops left mouse-down propagation while
+ * enabled, and attaches the keyboard focus mark when focused.
  */
 
 import type { InputState } from 'gpui-base';
@@ -17,22 +17,26 @@ import { withTooltip } from './tooltip.ts';
 
 export type InputSize = 'sm' | 'md';
 export type InputTone = 'default' | 'valid' | 'invalid';
+export type InputVariant = 'box' | 'plain';
 
 export interface TextInputOptions {
-  id?: string;
+  id?: string | undefined;
   state: InputState;
-  size?: InputSize;
-  tone?: InputTone;
-  invalid?: boolean;
-  leadingZone?: NativeElement | null;
-  trailingZone?: NativeElement | null;
-  disabled?: boolean;
-  focused?: boolean;
-  tooltip?: string;
+  size?: InputSize | undefined;
+  variant?: InputVariant | undefined;
+  tone?: InputTone | undefined;
+  invalid?: boolean | undefined;
+  leadingZone?: NativeElement | null | undefined;
+  trailingZone?: NativeElement | null | undefined;
+  stopMouseDown?: boolean | undefined;
+  disabled?: boolean | undefined;
+  focused?: boolean | undefined;
+  tooltip?: string | undefined;
 }
 
 interface InputSizeSpec {
-  applyFrame: (el: NativeElement) => NativeElement;
+  applyBoxFrame: (el: NativeElement) => NativeElement;
+  applyPlainFrame: (el: NativeElement) => NativeElement;
 }
 
 interface InputToneSpec {
@@ -43,11 +47,13 @@ interface InputToneSpec {
 
 const INPUT_SIZE_TABLE: Readonly<Record<InputSize, InputSizeSpec>> = {
   sm: {
-    applyFrame: (el) => el.px(SPACE.s9).py(SPACE.s6).gap(SPACE.s6).text_size(TEXT_SIZE.bodyLg),
+    applyBoxFrame: (el) => el.px(SPACE.s9).py(SPACE.s6).gap(SPACE.s6).text_size(TEXT_SIZE.bodyLg),
+    applyPlainFrame: (el) => el.px(SPACE.s9).py(SPACE.s6),
   },
   md: {
-    applyFrame: (el) =>
+    applyBoxFrame: (el) =>
       el.h(CONTROL.inputH).px(SPACE.s10).gap(SPACE.s6).text_size(TEXT_SIZE.bodyLg),
+    applyPlainFrame: (el) => el.h(CONTROL.inputH).px(SPACE.s10).flex().items_center(),
   },
 };
 
@@ -79,6 +85,7 @@ function resolveInputTone(options: TextInputOptions): InputTone {
  */
 export function textInput(t: UiTokens, options: TextInputOptions): NativeElement {
   const size = options.size ?? 'md';
+  const variant = options.variant ?? 'box';
   const disabled = options.disabled === true;
   const tone = resolveInputTone(options);
   const sizeSpec = INPUT_SIZE_TABLE[size];
@@ -88,11 +95,36 @@ export function textInput(t: UiTokens, options: TextInputOptions): NativeElement
   const borderColor = disabled ? t.hairline : toneSpec.border(t);
   const textColor = disabled ? t.textDim : toneSpec.text(t);
 
-  const frame = h_flex().w_full().min_w(0).items_center();
+  if (variant === 'plain') {
+    const plain = div();
+    if (options.id !== undefined) {
+      plain.id(options.id);
+    }
+    plain.w_full();
+    sizeSpec.applyPlainFrame(plain);
+    plain
+      .bg(bgColor)
+      .border(RULE.hairline)
+      .border_color(borderColor)
+      .text_size(TEXT_SIZE.bodyLg)
+      .text_color(textColor);
+    if (!disabled && options.stopMouseDown === true) {
+      plain.on_mouse_down('left', (_e, cx) => cx.stop_propagation());
+    }
+    withTooltip(plain, options.tooltip);
+    if (disabled) {
+      plain.opacity(OPACITY.disabledText).child(options.state.value());
+    } else {
+      plain.child(Input.new(options.state));
+    }
+    return applyKeyboardFocusMark(plain, t, options.focused === true, 'text_input');
+  }
+
+  const frame = h_flex().w_full().min_w(SPACE.s0).items_center();
   if (options.id !== undefined) {
     frame.id(options.id);
   }
-  sizeSpec.applyFrame(frame);
+  sizeSpec.applyBoxFrame(frame);
   frame.bg(bgColor).border(RULE.hairline).border_color(borderColor).text_color(textColor);
 
   withTooltip(frame, options.tooltip);
@@ -109,10 +141,10 @@ export function textInput(t: UiTokens, options: TextInputOptions): NativeElement
 
   if (disabled) {
     frame.child(
-      div().flex_1().min_w(0).truncate().text_color(t.textDim).child(options.state.value()),
+      div().flex_1().min_w(SPACE.s0).truncate().text_color(t.textDim).child(options.state.value()),
     );
   } else {
-    frame.child(Input.new(options.state).flex_1().min_w(0));
+    frame.child(Input.new(options.state).flex_1().min_w(SPACE.s0));
   }
 
   if (options.trailingZone !== undefined && options.trailingZone !== null) {

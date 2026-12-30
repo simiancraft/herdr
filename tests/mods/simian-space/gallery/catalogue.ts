@@ -60,15 +60,6 @@ const { dot } = (await import('../../../../src/mods/simian-space/ui/dot.ts')) as
 const { emptyState } = (await import(
   '../../../../src/mods/simian-space/ui/empty.ts'
 )) as unknown as { emptyState: TokenFn };
-const { sectionEyebrow } = (await import(
-  '../../../../src/mods/simian-space/ui/eyebrow.ts'
-)) as unknown as {
-  sectionEyebrow: (
-    tokens: GalleryTokens,
-    title: string,
-    trailingZone?: string | RecordedNode,
-  ) => RecordedNode;
-};
 const { applyKeyboardFocusMark } = (await import(
   '../../../../src/mods/simian-space/ui/focus.ts'
 )) as unknown as {
@@ -79,60 +70,36 @@ const { applyKeyboardFocusMark } = (await import(
     ariaRole?: string,
   ) => E;
 };
-const { frame } = (await import('../../../../src/mods/simian-space/ui/frame.ts')) as unknown as {
-  frame: TokenFn;
-};
 const { textInput } = (await import(
   '../../../../src/mods/simian-space/ui/input.ts'
 )) as unknown as { textInput: TokenFn };
-const { kvRow } = (await import(
-  '../../../../src/mods/simian-space/ui/key-value-row.ts'
-)) as unknown as {
-  kvRow: (
-    tokens: GalleryTokens,
-    label: string,
-    value: string,
-    muted?: boolean,
-    options?: { id?: string; tooltip?: string },
-  ) => RecordedNode;
-};
-const { kvTailRow } = (await import(
-  '../../../../src/mods/simian-space/ui/key-value-tail-row.ts'
-)) as unknown as {
-  kvTailRow: (
-    tokens: GalleryTokens,
-    label: string,
-    value: string,
-    options?: { id?: string; tooltip?: string },
-  ) => RecordedNode;
-};
 const { labelValue } = (await import(
   '../../../../src/mods/simian-space/ui/label-value.ts'
 )) as unknown as { labelValue: TokenFn };
 const { listItem } = (await import(
   '../../../../src/mods/simian-space/ui/list-item.ts'
 )) as unknown as { listItem: TokenFn };
-const { staticList } = (await import(
-  '../../../../src/mods/simian-space/ui/list.ts'
-)) as unknown as { staticList: TokenFn };
 const { metricPill } = (await import(
   '../../../../src/mods/simian-space/ui/metric-pill.ts'
 )) as unknown as { metricPill: TokenFn };
 const { panel } = (await import('../../../../src/mods/simian-space/ui/panel.ts')) as unknown as {
   panel: TokenFn;
 };
-const { interactiveDot } = (await import(
-  '../../../../src/mods/simian-space/ui/pip.ts'
-)) as unknown as { interactiveDot: TokenFn };
 const { segmentedProgress } = (await import(
   '../../../../src/mods/simian-space/ui/progress.ts'
 )) as unknown as { segmentedProgress: TokenFn };
 const { scrollArea } = (await import(
   '../../../../src/mods/simian-space/ui/scroll-area.ts'
 )) as unknown as { scrollArea: OptionsOnlyFn };
-const { section } = (await import(
+const { sectionEyebrow } = (await import(
   '../../../../src/mods/simian-space/ui/section.ts'
-)) as unknown as { section: TokenFn };
+)) as unknown as {
+  sectionEyebrow: (
+    tokens: GalleryTokens,
+    title: string,
+    trailingZone?: string | RecordedNode,
+  ) => RecordedNode;
+};
 const { separator } = (await import(
   '../../../../src/mods/simian-space/ui/separator.ts'
 )) as unknown as {
@@ -141,36 +108,22 @@ const { separator } = (await import(
     options?: { orientation?: 'horizontal' | 'vertical'; tone?: 'hairline' | 'strong' },
   ) => RecordedNode;
 };
-const { split } = (await import('../../../../src/mods/simian-space/ui/split.ts')) as unknown as {
-  split: OptionsOnlyFn;
-};
-const { stack } = (await import('../../../../src/mods/simian-space/ui/stack.ts')) as unknown as {
-  stack: OptionsOnlyFn;
-};
 const { tabTrigger } = (await import(
   '../../../../src/mods/simian-space/ui/tab-trigger.ts'
 )) as unknown as { tabTrigger: TokenFn };
 const { tabsBar } = (await import('../../../../src/mods/simian-space/ui/tabs.ts')) as unknown as {
   tabsBar: OptionsOnlyFn;
 };
-const { tailLine } = (await import(
-  '../../../../src/mods/simian-space/ui/tail-line.ts'
-)) as unknown as {
+const { tailLine } = (await import('../../../../src/mods/simian-space/ui/text.ts')) as unknown as {
   tailLine: (
     tokens: GalleryTokens,
     text: string,
     options?: { id?: string; tooltip?: string; size?: number; color?: string },
   ) => RecordedNode;
 };
-const { textLine } = (await import('../../../../src/mods/simian-space/ui/text.ts')) as unknown as {
-  textLine: TokenFn;
-};
 const { toggleChip } = (await import(
-  '../../../../src/mods/simian-space/ui/toggle-chip.ts'
+  '../../../../src/mods/simian-space/ui/toggle.ts'
 )) as unknown as { toggleChip: TokenFn };
-const { toggle } = (await import('../../../../src/mods/simian-space/ui/toggle.ts')) as unknown as {
-  toggle: TokenFn;
-};
 const { withTooltip } = (await import(
   '../../../../src/mods/simian-space/ui/tooltip.ts'
 )) as unknown as {
@@ -884,25 +837,6 @@ export const PRIMITIVE_GALLERY: readonly PrimitiveGalleryEntry[] = [
     ],
   },
   {
-    file: 'ui/eyebrow.ts',
-    tier: 'ui',
-    name: 'sectionEyebrow',
-    variants: [
-      {
-        label: 'title only',
-        render: (tokens) => sectionEyebrow(tokens, 'Active agents'),
-      },
-      {
-        label: 'with text trailing zone',
-        render: (tokens) => sectionEyebrow(tokens, 'Stations', '14 open'),
-      },
-      {
-        label: 'with element trailing zone',
-        render: (tokens) => sectionEyebrow(tokens, 'Helpers', div().child('3')),
-      },
-    ],
-  },
-  {
     file: 'ui/focus.ts',
     tier: 'ui',
     name: 'applyKeyboardFocusMark',
@@ -921,40 +855,6 @@ export const PRIMITIVE_GALLERY: readonly PrimitiveGalleryEntry[] = [
         label: 'focused list item',
         render: (tokens) =>
           applyKeyboardFocusMark(div().child('Focused list row'), tokens, true, 'list_item'),
-      },
-    ],
-  },
-  {
-    file: 'ui/frame.ts',
-    tier: 'ui',
-    name: 'frame',
-    variants: [
-      {
-        label: 'dense panel with header, body, and footer',
-        render: (tokens) =>
-          frame(tokens, {
-            id: 'gal-frame-full',
-            surface: 'dense',
-            border: 'left',
-            headerZone: div().child('Inspector Header'),
-            bodyZone: div().child('Inspector Body'),
-            footerZone: div().child('Inspector Footer'),
-          }),
-      },
-      {
-        label: 'strong bordered card without dividers',
-        render: (tokens) =>
-          frame(tokens, {
-            id: 'gal-frame-card',
-            surface: 'card',
-            border: 'all',
-            borderTone: 'strong',
-            dividers: false,
-            width: 320,
-            height: 180,
-            headerZone: div().child('Header'),
-            bodyZone: div().child('Bounded content'),
-          }),
       },
     ],
   },
@@ -993,44 +893,6 @@ export const PRIMITIVE_GALLERY: readonly PrimitiveGalleryEntry[] = [
             id: 'gal-input-disabled',
             state: makeFakeInputState({ placeholder: 'Disabled input' }),
             disabled: true,
-          }),
-      },
-    ],
-  },
-  {
-    file: 'ui/key-value-row.ts',
-    tier: 'ui',
-    name: 'kvRow',
-    variants: [
-      {
-        label: 'standard',
-        render: (tokens) => kvRow(tokens, 'Branch', 'main'),
-      },
-      {
-        label: 'muted unknown',
-        render: (tokens) =>
-          kvRow(tokens, 'Model', 'Unknown', true, {
-            id: 'gal-kv-muted',
-            tooltip: 'Model was not reported',
-          }),
-      },
-    ],
-  },
-  {
-    file: 'ui/key-value-tail-row.ts',
-    tier: 'ui',
-    name: 'kvTailRow',
-    variants: [
-      {
-        label: 'directory path',
-        render: (tokens) => kvTailRow(tokens, 'Directory', '/work/example-org/project/packages/ui'),
-      },
-      {
-        label: 'with id and tooltip',
-        render: (tokens) =>
-          kvTailRow(tokens, 'Repository', 'example-org/example-repo', {
-            id: 'gal-kv-tail-repo',
-            tooltip: 'example-org/example-repo',
           }),
       },
     ],
@@ -1124,37 +986,6 @@ export const PRIMITIVE_GALLERY: readonly PrimitiveGalleryEntry[] = [
     ],
   },
   {
-    file: 'ui/list.ts',
-    tier: 'ui',
-    name: 'staticList',
-    variants: [
-      {
-        label: 'items with dividers',
-        render: (tokens) =>
-          staticList(tokens, {
-            id: 'gal-list-dividers',
-            gap: 4,
-            divider: true,
-            ariaRole: 'list',
-            itemZones: [
-              div().child('First row'),
-              div().child('Second row'),
-              div().child('Third row'),
-            ],
-          }),
-      },
-      {
-        label: 'empty with empty zone',
-        render: (tokens) =>
-          staticList(tokens, {
-            id: 'gal-list-empty',
-            itemZones: [],
-            emptyZone: div().child('No matching rows'),
-          }),
-      },
-    ],
-  },
-  {
     file: 'ui/metric-pill.ts',
     tier: 'ui',
     name: 'metricPill',
@@ -1226,46 +1057,6 @@ export const PRIMITIVE_GALLERY: readonly PrimitiveGalleryEntry[] = [
             tone: 'paused',
             dimmed: true,
             contentZone: div().child('Quiet plate'),
-          }),
-      },
-    ],
-  },
-  {
-    file: 'ui/pip.ts',
-    tier: 'ui',
-    name: 'interactiveDot',
-    variants: [
-      {
-        label: 'dot only resting',
-        render: (tokens) =>
-          interactiveDot(tokens, {
-            id: 'gal-pip-dot',
-            tone: 'working',
-            tooltip: 'Transition event',
-            onClick: noop,
-          }),
-      },
-      {
-        label: 'selected with label and focus mark',
-        render: (tokens) =>
-          interactiveDot(tokens, {
-            id: 'gal-pip-selected',
-            tone: 'blocked',
-            label: 'Needs you',
-            selected: true,
-            focused: true,
-            onClick: noop,
-          }),
-      },
-      {
-        label: 'disabled hollow',
-        render: (tokens) =>
-          interactiveDot(tokens, {
-            id: 'gal-pip-disabled',
-            tone: 'idle',
-            hollow: true,
-            disabled: true,
-            onClick: noop,
           }),
       },
     ],
@@ -1348,27 +1139,19 @@ export const PRIMITIVE_GALLERY: readonly PrimitiveGalleryEntry[] = [
   {
     file: 'ui/section.ts',
     tier: 'ui',
-    name: 'section',
+    name: 'sectionEyebrow',
     variants: [
       {
-        label: 'single content zone',
-        render: (tokens) =>
-          section(tokens, {
-            id: 'gal-sec-single',
-            title: 'Environment',
-            trailingZone: '2 keys',
-            contentZone: div().child('Branch: main'),
-          }),
+        label: 'title only',
+        render: (tokens) => sectionEyebrow(tokens, 'Active agents'),
       },
       {
-        label: 'multiple content zones with large gap',
-        render: (tokens) =>
-          section(tokens, {
-            title: 'Helpers',
-            gap: 'lg',
-            trailingZone: div().child('2'),
-            contentZone: [div().child('Helper Alpha'), div().child('Helper Beta')],
-          }),
+        label: 'with text trailing zone',
+        render: (tokens) => sectionEyebrow(tokens, 'Stations', '14 open'),
+      },
+      {
+        label: 'with element trailing zone',
+        render: (tokens) => sectionEyebrow(tokens, 'Helpers', div().child('3')),
       },
     ],
   },
@@ -1388,68 +1171,6 @@ export const PRIMITIVE_GALLERY: readonly PrimitiveGalleryEntry[] = [
       {
         label: 'vertical hairline',
         render: (tokens) => separator(tokens, { orientation: 'vertical', tone: 'hairline' }),
-      },
-    ],
-  },
-  {
-    file: 'ui/split.ts',
-    tier: 'ui',
-    name: 'split',
-    variants: [
-      {
-        label: 'three-zone centered split',
-        render: () =>
-          split({
-            id: 'gal-split-3',
-            gap: 'sm',
-            align: 'center',
-            leadingZone: div().child('Rail'),
-            mainZone: div().child('Canvas'),
-            trailingZone: div().child('Inspector'),
-          }),
-      },
-      {
-        label: 'fill split without trailing zone',
-        render: () =>
-          split({
-            gap: 'md',
-            fill: true,
-            leadingZone: div().child('Nav'),
-            mainZone: div().child('Main surface'),
-          }),
-      },
-    ],
-  },
-  {
-    file: 'ui/stack.ts',
-    tier: 'ui',
-    name: 'stack',
-    variants: [
-      {
-        label: 'spaced stack omitting nulls',
-        render: () =>
-          stack({
-            id: 'gal-stack-spaced',
-            gap: 'sm',
-            padding: 'xs',
-            zones: [
-              div().child('Header'),
-              null,
-              div().child('Body'),
-              undefined,
-              div().child('Footer'),
-            ],
-          }),
-      },
-      {
-        label: 'fill centered stack',
-        render: () =>
-          stack({
-            gap: 'md',
-            align: 'center',
-            fill: true,
-            zones: [div().child('Centered item A'), div().child('Centered item B')],
-          }),
       },
     ],
   },
@@ -1540,7 +1261,7 @@ export const PRIMITIVE_GALLERY: readonly PrimitiveGalleryEntry[] = [
     ],
   },
   {
-    file: 'ui/tail-line.ts',
+    file: 'ui/text.ts',
     tier: 'ui',
     name: 'tailLine',
     variants: [
@@ -1561,48 +1282,7 @@ export const PRIMITIVE_GALLERY: readonly PrimitiveGalleryEntry[] = [
     ],
   },
   {
-    file: 'ui/text.ts',
-    tier: 'ui',
-    name: 'textLine',
-    variants: [
-      {
-        label: 'primary semibold truncated',
-        render: (tokens) =>
-          textLine(tokens, {
-            text: 'Workspace Alpha',
-            tone: 'primary',
-            size: 'lg',
-            weight: 'semibold',
-            wrap: 'truncate',
-          }),
-      },
-      {
-        label: 'link tail-ellipsized with tooltip',
-        render: (tokens) =>
-          textLine(tokens, {
-            id: 'gal-text-tail',
-            text: '/work/example-org/project/packages/core',
-            tone: 'link',
-            size: 'sm',
-            wrap: 'tail',
-            tooltip: '/work/example-org/project/packages/core',
-          }),
-      },
-      {
-        label: 'blocked wrapped copy',
-        render: (tokens) =>
-          textLine(tokens, {
-            text: 'Permission requested before running checks.',
-            tone: 'blocked',
-            size: 'base',
-            weight: 'medium',
-            wrap: 'wrap',
-          }),
-      },
-    ],
-  },
-  {
-    file: 'ui/toggle-chip.ts',
+    file: 'ui/toggle.ts',
     tier: 'ui',
     name: 'toggleChip',
     variants: [
@@ -1657,46 +1337,13 @@ export const PRIMITIVE_GALLERY: readonly PrimitiveGalleryEntry[] = [
             onClick: noop,
           }),
       },
-    ],
-  },
-  {
-    file: 'ui/toggle.ts',
-    tier: 'ui',
-    name: 'toggle',
-    variants: [
-      {
-        label: 'cyan pressed medium',
-        render: (tokens) =>
-          toggle(tokens, {
-            id: 'gal-toggle-cyan',
-            label: 'Activity',
-            pressed: true,
-            tone: 'cyan',
-            size: 'md',
-            icon: ICONS.activity,
-            onClick: noop,
-          }),
-      },
-      {
-        label: 'attention unpressed small with badge zone',
-        render: (tokens) =>
-          toggle(tokens, {
-            id: 'gal-toggle-att',
-            label: 'Needs you',
-            pressed: false,
-            tone: 'attention',
-            size: 'sm',
-            badgeZone: div().child('2'),
-            onClick: noop,
-          }),
-      },
       {
         label: 'neutral disabled',
         render: (tokens) =>
-          toggle(tokens, {
+          toggleChip(tokens, {
             id: 'gal-toggle-dis',
             label: 'Reduced motion',
-            pressed: false,
+            active: false,
             tone: 'neutral',
             disabled: true,
             onClick: noop,

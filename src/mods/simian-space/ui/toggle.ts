@@ -1,11 +1,11 @@
 /**
- * Pressable toggle pill primitive with independent closed tables for size,
- * tone, pressed state, disabled state, and keyboard focus.
+ * Pressable toggle chip primitive with independent closed tables for size,
+ * tone, pressed state, optional counter badge, disabled state, and keyboard focus.
  */
 
 import { h_flex } from 'gpui-base';
 import type { Color, Context, NativeElement } from 'gpui-kit';
-import { svg } from 'gpui-kit';
+import { div, svg } from 'gpui-kit';
 import { applyKeyboardFocusMark } from './focus.ts';
 import type { UiTokens } from './tokens.ts';
 import { CONTROL, ICON_SIZE, OPACITY, RULE, SPACE, TEXT_SIZE } from './tokens.ts';
@@ -14,18 +14,27 @@ import { withTooltip } from './tooltip.ts';
 type ToggleSize = 'sm' | 'md';
 type ToggleTone = 'cyan' | 'attention' | 'neutral';
 
-export interface ToggleOptions {
+interface ToggleChipBadge {
+  id?: string;
+  text: string;
+  color: Color;
+  fill: Color;
+  border: Color;
+}
+
+export interface ToggleChipOptions {
   id: string;
   label: string;
-  pressed: boolean;
+  active: boolean;
   size?: ToggleSize;
   tone?: ToggleTone;
   width?: number;
   disabled?: boolean;
-  focused?: boolean;
   icon?: string | null;
-  badgeZone?: NativeElement | null;
   tooltip?: string;
+  badge?: ToggleChipBadge | null;
+  compact?: boolean;
+  focused?: boolean;
   onClick: (cx: Context) => void;
 }
 
@@ -104,19 +113,18 @@ const TOGGLE_TONE_TABLE: Readonly<Record<ToggleTone, ToggleToneSpec>> = {
 };
 
 /**
- * Pressable toggle pill primitive used for scan modes, filters, reduced motion,
- * and mode switches.
+ * Pressable toggle chip used for scan modes, event filters, branch tabs, and option selectors.
  */
-export function toggle(t: UiTokens, options: ToggleOptions): NativeElement {
-  const size = options.size ?? 'md';
-  const tone = options.tone ?? 'cyan';
+export function toggleChip(t: UiTokens, options: ToggleChipOptions): NativeElement {
+  const size: ToggleSize = options.size ?? (options.compact === true ? 'sm' : 'md');
+  const tone: ToggleTone = options.tone ?? 'cyan';
   const disabled = options.disabled === true;
   const icon = options.icon ?? null;
-  const badgeZone = options.badgeZone ?? null;
+  const badge = options.badge ?? null;
 
   const sizeSpec = TOGGLE_SIZE_TABLE[size];
   const toneSpec = TOGGLE_TONE_TABLE[tone];
-  const stateColors = options.pressed ? toneSpec.pressed : toneSpec.idle;
+  const stateColors = options.active ? toneSpec.pressed : toneSpec.idle;
 
   const bgColor = disabled ? t.panelBg : stateColors.bg(t);
   const borderColor = disabled ? t.hairline : stateColors.border(t);
@@ -156,8 +164,22 @@ export function toggle(t: UiTokens, options: ToggleOptions): NativeElement {
     pill.child(svg(icon).size(sizeSpec.iconSize).flex_none().text_color(textColor));
   }
   pill.child(options.label);
-  if (badgeZone !== null) {
-    pill.child(badgeZone);
+
+  if (badge !== null) {
+    const badgeEl = div()
+      .px(SPACE.s5)
+      .py(SPACE.s1)
+      .bg(badge.fill)
+      .border(RULE.hairline)
+      .border_color(badge.border)
+      .text_size(TEXT_SIZE.tag)
+      .font_semibold()
+      .text_color(badge.color)
+      .child(badge.text);
+    if (badge.id !== undefined) {
+      badgeEl.id(badge.id);
+    }
+    pill.child(badgeEl);
   }
 
   return applyKeyboardFocusMark(pill, t, options.focused === true, 'button');

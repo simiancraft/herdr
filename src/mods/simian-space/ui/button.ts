@@ -11,9 +11,10 @@ import type { UiTokens } from './tokens.ts';
 import { CONTROL, ICON_SIZE, OPACITY, RULE, SPACE, TEXT_SIZE } from './tokens.ts';
 import { withTooltip } from './tooltip.ts';
 
-export type ButtonTone = 'default' | 'accent' | 'attention' | 'danger' | 'quiet';
-export type ButtonSize = 'xs' | 'sm' | 'md' | 'icon';
+export type ButtonTone = 'default' | 'accent' | 'attention' | 'danger' | 'quiet' | 'ghost';
+export type ButtonSize = 'xs' | 'sm' | 'md' | 'toolbar' | 'icon';
 export type ButtonLayout = 'auto' | 'fill';
+export type ButtonAlign = 'center' | 'start';
 
 export interface ButtonOptions {
   id: string;
@@ -23,6 +24,7 @@ export interface ButtonOptions {
   tone?: ButtonTone;
   size?: ButtonSize;
   layout?: ButtonLayout;
+  align?: ButtonAlign;
   width?: number;
   selected?: boolean;
   disabled?: boolean;
@@ -32,7 +34,7 @@ export interface ButtonOptions {
 }
 
 interface ButtonToneStyle {
-  bg: (t: UiTokens) => Color;
+  bg: ((t: UiTokens) => Color) | null;
   border: (t: UiTokens) => Color;
   text: (t: UiTokens) => Color;
   selectedBg: (t: UiTokens) => Color;
@@ -41,6 +43,7 @@ interface ButtonToneStyle {
   hoverBg: (t: UiTokens) => Color;
   hoverBorder: (t: UiTokens) => Color;
   hoverText: (t: UiTokens) => Color | null;
+  medium: boolean;
 }
 
 interface ButtonSizeMetrics {
@@ -64,6 +67,7 @@ const BUTTON_TONE_TABLE: Readonly<Record<ButtonTone, ButtonToneStyle>> = {
     hoverBg: (t) => t.hoverBg,
     hoverBorder: (t) => t.cyan,
     hoverText: () => null,
+    medium: true,
   },
   accent: {
     bg: (t) => t.cyanFill,
@@ -75,6 +79,7 @@ const BUTTON_TONE_TABLE: Readonly<Record<ButtonTone, ButtonToneStyle>> = {
     hoverBg: (t) => t.cyanFill,
     hoverBorder: (t) => t.cyan,
     hoverText: () => null,
+    medium: true,
   },
   attention: {
     bg: (t) => t.blockedFill,
@@ -86,6 +91,7 @@ const BUTTON_TONE_TABLE: Readonly<Record<ButtonTone, ButtonToneStyle>> = {
     hoverBg: (t) => t.blockedFill,
     hoverBorder: (t) => t.blocked,
     hoverText: () => null,
+    medium: true,
   },
   danger: {
     bg: (t) => t.errorFill,
@@ -97,6 +103,7 @@ const BUTTON_TONE_TABLE: Readonly<Record<ButtonTone, ButtonToneStyle>> = {
     hoverBg: (t) => t.errorFill,
     hoverBorder: (t) => t.error,
     hoverText: () => null,
+    medium: true,
   },
   quiet: {
     bg: (t) => t.transparent,
@@ -108,6 +115,19 @@ const BUTTON_TONE_TABLE: Readonly<Record<ButtonTone, ButtonToneStyle>> = {
     hoverBg: (t) => t.hoverBg,
     hoverBorder: (t) => t.borderStrong,
     hoverText: (t) => t.text,
+    medium: true,
+  },
+  ghost: {
+    bg: null,
+    border: (t) => t.hairline,
+    text: (t) => t.text,
+    selectedBg: (t) => t.cyanFill,
+    selectedBorder: (t) => t.cyan,
+    selectedText: (t) => t.cyan,
+    hoverBg: (t) => t.hoverBg,
+    hoverBorder: (t) => t.borderStrong,
+    hoverText: () => null,
+    medium: false,
   },
 };
 
@@ -133,6 +153,15 @@ const BUTTON_SIZE_TABLE: Readonly<Record<ButtonSize, ButtonSizeMetrics>> = {
   md: {
     width: null,
     height: CONTROL.actionButtonH,
+    px: SPACE.s8,
+    py: null,
+    gap: SPACE.s5,
+    textSize: TEXT_SIZE.body,
+    iconSize: ICON_SIZE.md,
+  },
+  toolbar: {
+    width: null,
+    height: CONTROL.buttonH,
     px: SPACE.s8,
     py: null,
     gap: SPACE.s5,
@@ -169,7 +198,15 @@ export function button(t: UiTokens, options: ButtonOptions): NativeElement {
   const sizeSpec = BUTTON_SIZE_TABLE[size];
   const interactive = !disabled && options.onClick !== undefined;
 
-  const bgColor = disabled ? t.panelBg : selected ? toneSpec.selectedBg(t) : toneSpec.bg(t);
+  const bgColor: Color | null = disabled
+    ? toneSpec.bg === null
+      ? null
+      : t.panelBg
+    : selected
+      ? toneSpec.selectedBg(t)
+      : toneSpec.bg !== null
+        ? toneSpec.bg(t)
+        : null;
   const borderColor = disabled
     ? t.hairline
     : selected
@@ -196,14 +233,18 @@ export function button(t: UiTokens, options: ButtonOptions): NativeElement {
   if (sizeSpec.gap > SPACE.s0) {
     el.gap(sizeSpec.gap);
   }
-  el.items_center()
-    .justify_center()
-    .bg(bgColor)
-    .border(RULE.hairline)
-    .border_color(borderColor)
-    .text_size(sizeSpec.textSize)
-    .font_medium()
-    .text_color(textColor);
+  el.items_center();
+  if (options.align !== 'start') {
+    el.justify_center();
+  }
+  if (bgColor !== null) {
+    el.bg(bgColor);
+  }
+  el.border(RULE.hairline).border_color(borderColor).text_size(sizeSpec.textSize);
+  if (toneSpec.medium) {
+    el.font_medium();
+  }
+  el.text_color(textColor);
 
   withTooltip(el, options.tooltip);
 

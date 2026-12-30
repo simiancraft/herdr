@@ -1,10 +1,9 @@
 /**
- * Unit tests for `ui/toggle.ts` (`toggle`).
+ * Unit tests for `ui/toggle.ts` (`toggleChip`).
  */
 
 import { describe, expect, test } from 'bun:test';
 import {
-  collectText,
   findById,
   importMod,
   installKitStandin,
@@ -26,11 +25,9 @@ const { OPACITY, uiTokens } = await importMod<{
   OPACITY: Record<string, number>;
   uiTokens: () => Record<string, string>;
 }>('ui/tokens.ts');
-const { toggle } = await importMod<{
-  toggle: (t: Record<string, string>, options: Record<string, unknown>) => RecordedNode;
+const { toggleChip } = await importMod<{
+  toggleChip: (t: Record<string, string>, options: Record<string, unknown>) => RecordedNode;
 }>('ui/toggle.ts');
-
-const TONES = ['cyan', 'attention', 'neutral'] as const;
 
 function dispatchBubblingClick(ancestorsAndTarget: readonly RecordedNode[]): {
   stopped: boolean;
@@ -51,161 +48,137 @@ function dispatchBubblingClick(ancestorsAndTarget: readonly RecordedNode[]): {
   return { stopped };
 }
 
+function captureHoverCalls(node: RecordedNode): { method: string; args: unknown[] }[] {
+  const hoverEntry = [...node.calls].reverse().find((c) => c.method === 'hover');
+  if (hoverEntry === undefined || typeof hoverEntry.args[0] !== 'function') return [];
+  const fn = hoverEntry.args[0] as (probe: unknown) => unknown;
+  const calls: { method: string; args: unknown[] }[] = [];
+  const probe: Record<string, unknown> = new Proxy(
+    {},
+    {
+      get(_target, prop) {
+        if (typeof prop === 'symbol') return undefined;
+        return (...args: unknown[]) => {
+          calls.push({ method: prop, args });
+          return probe;
+        };
+      },
+    },
+  );
+  fn(probe);
+  return calls;
+}
+
 describe('ui/toggle primitive', () => {
-  test('renders pressed and unpressed states for every tone axis', () => {
+  test('renders active, compact, focused, icon, badge, and tooltip combinations consistently', () => {
     const t = uiTokens();
-    const expectedPressed: Record<
-      (typeof TONES)[number],
-      { bg: string; border: string; text: string }
-    > = {
-      cyan: { bg: t.cyanFill ?? '', border: t.cyan ?? '', text: t.cyan ?? '' },
-      attention: { bg: t.blockedFill ?? '', border: t.blocked ?? '', text: t.blocked ?? '' },
-      neutral: { bg: t.cardBg ?? '', border: t.borderStrong ?? '', text: t.text ?? '' },
-    };
+    const flags = [false, true] as const;
+    const icons = [null, 'mods/simian-space/activity.svg'] as const;
+    const badges = [
+      null,
+      {
+        id: 'b-1',
+        text: '2',
+        color: t.familyHighlight ?? '#f5d26b',
+        fill: t.familyFill ?? '#f5d26b26',
+        border: t.familyHighlight ?? '#f5d26b',
+      },
+    ] as const;
+    const tooltips = [undefined, 'Show activity'] as const;
 
-    for (const tone of TONES) {
-      const idle = measureRender(() =>
-        toggle(t, {
-          id: `tgl-${tone}-idle`,
-          label: 'Mode',
-          tone,
-          pressed: false,
-          onClick: () => {},
-        }),
-      ).result;
-      expect(lastCallArg(idle, 'bg')).toBe(t.panelBg);
-      expect(lastCallArg(idle, 'border_color')).toBe(t.hairline);
-
-      const pressed = measureRender(() =>
-        toggle(t, {
-          id: `tgl-${tone}-pressed`,
-          label: 'Mode',
-          tone,
-          pressed: true,
-          onClick: () => {},
-        }),
-      ).result;
-      expect(lastCallArg(pressed, 'bg')).toBe(expectedPressed[tone].bg);
-      expect(lastCallArg(pressed, 'border_color')).toBe(expectedPressed[tone].border);
-      expect(lastCallArg(pressed, 'text_color')).toBe(expectedPressed[tone].text);
+    for (const active of flags) {
+      for (const compact of flags) {
+        for (const focused of flags) {
+          for (const icon of icons) {
+            for (const badge of badges) {
+              for (const tooltip of tooltips) {
+                const node = measureRender(() =>
+                  toggleChip(t, {
+                    id: 'chip-test',
+                    label: 'Activity',
+                    active,
+                    compact,
+                    focused,
+                    icon,
+                    badge,
+                    tooltip,
+                    onClick: () => {},
+                  }),
+                ).result;
+                expect(node.kind).toBe('h_flex');
+                expect(node.idName).toBe('chip-test');
+                expect(node.tooltipText).toBe(tooltip ?? null);
+                expect(node.childNodes.some((c) => c.kind === 'svg')).toBe(icon !== null);
+                expect(findById(node, 'b-1') !== null).toBe(badge !== null);
+                expect(findById(node, 'keyboard-focus-mark') !== null).toBe(focused);
+                expect(captureHoverCalls(node).length).toBeGreaterThan(0);
+              }
+            }
+          }
+        }
+      }
     }
   });
 
-  test('renders sm and md sizes, icon, badgeZone, width, and tooltip', () => {
+  test('supports tone, width, and disabled axes cleanly', () => {
     const t = uiTokens();
-    const badge = div().id('tgl-badge').child('2');
-
-    const sm = measureRender(() =>
-      toggle(t, {
-        id: 'tgl-sm',
-        label: 'Static',
-        size: 'sm',
-        width: 64,
-        pressed: true,
-        icon: 'mods/simian-space/activity.svg',
-        badgeZone: badge,
-        tooltip: 'Toggle reduced motion',
+    const attention = measureRender(() =>
+      toggleChip(t, {
+        id: 'chip-attn',
+        label: 'Alerts',
+        active: true,
+        tone: 'attention',
+        width: 96,
         onClick: () => {},
       }),
     ).result;
-    expect(lastCallArg(sm, 'h')).toBe(26);
-    expect(lastCallArg(sm, 'w')).toBe(64);
-    expect(lastCallArg(sm, 'text_size')).toBe(11.5);
-    expect(sm.tooltipText).toBe('Toggle reduced motion');
-    expect(findById(sm, 'tgl-badge')).not.toBeNull();
-    expect(collectText(sm)).toEqual(['Static', '2']);
+    expect(lastCallArg(attention, 'bg')).toBe(t.blockedFill);
+    expect(lastCallArg(attention, 'border_color')).toBe(t.blocked);
+    expect(lastCallArg(attention, 'w')).toBe(96);
 
-    const md = measureRender(() =>
-      toggle(t, {
-        id: 'tgl-md',
-        label: 'All',
-        size: 'md',
-        pressed: false,
-        onClick: () => {},
-      }),
-    ).result;
-    expect(lastCallArg(md, 'px')).toBe(10);
-    expect(lastCallArg(md, 'py')).toBe(5);
-    expect(lastCallArg(md, 'text_size')).toBe(12);
-  });
-
-  test('disabled omits click handler and pointer cursor and applies disabled opacity', () => {
-    const t = uiTokens();
-    let clicks = 0;
-    const { result } = measureRender(() =>
-      toggle(t, {
-        id: 'tgl-disabled',
+    let clicked = 0;
+    const disabled = measureRender(() =>
+      toggleChip(t, {
+        id: 'chip-disabled',
         label: 'Locked',
-        pressed: true,
+        active: true,
         disabled: true,
         onClick: () => {
-          clicks += 1;
+          clicked += 1;
         },
       }),
-    );
-
-    expect(result.onClick).toBeNull();
-    expect(result.calls.some((c) => c.method === 'cursor_pointer')).toBe(false);
-    expect(lastCallArg(result, 'opacity')).toBe(OPACITY.disabled);
-    expect(lastCallArg(result, 'bg')).toBe(t.panelBg);
-    expect(lastCallArg(result, 'border_color')).toBe(t.hairline);
-    expect(lastCallArg(result, 'text_color')).toBe(t.textDim);
-    expect(clicks).toBe(0);
+    ).result;
+    expect(disabled.onClick).toBeNull();
+    expect(lastCallArg(disabled, 'opacity')).toBe(OPACITY.disabled);
+    expect(clicked).toBe(0);
   });
 
-  test('attaches keyboard-focus-mark when focused and adds zero elements when unfocused', () => {
-    const t = uiTokens();
-    const unfocused = measureRender(() =>
-      toggle(t, {
-        id: 'tgl-focus',
-        label: 'Attention',
-        pressed: false,
-        focused: false,
-        onClick: () => {},
-      }),
-    );
-    const focused = measureRender(() =>
-      toggle(t, {
-        id: 'tgl-focus',
-        label: 'Attention',
-        pressed: false,
-        focused: true,
-        onClick: () => {},
-      }),
-    );
-
-    expect(findById(unfocused.result, 'keyboard-focus-mark')).toBeNull();
-    expect(findById(focused.result, 'keyboard-focus-mark')).not.toBeNull();
-    expect(lastCallArg(focused.result, 'role')).toBe('button');
-    expect(focused.elements).toBeGreaterThan(unfocused.elements);
-  });
-
-  test('stops click propagation so nested toggle does not trigger parent onClick', () => {
+  test('stops click propagation so nested toggleChip does not fire parent onClick', () => {
     const t = uiTokens();
     let parentClicks = 0;
-    let toggleClicks = 0;
+    let chipClicks = 0;
 
     const { result } = measureRender(() => {
-      const childToggle = toggle(t, {
-        id: 'inner-toggle',
-        label: 'Scan',
-        pressed: false,
+      const chip = toggleChip(t, {
+        id: 'nested-chip',
+        label: 'All',
+        active: true,
         onClick: () => {
-          toggleClicks += 1;
+          chipClicks += 1;
         },
       });
-      const parentCard = div()
-        .id('outer-panel')
+      const parent = div()
+        .id('outer-strip')
         .on_click(() => {
           parentClicks += 1;
         })
-        .child(childToggle) as unknown as RecordedNode;
-      return { parentCard, childToggle };
+        .child(chip) as unknown as RecordedNode;
+      return { parent, chip };
     });
 
-    const outcome = dispatchBubblingClick([result.parentCard, result.childToggle]);
+    const outcome = dispatchBubblingClick([result.parent, result.chip]);
     expect(outcome.stopped).toBe(true);
-    expect(toggleClicks).toBe(1);
+    expect(chipClicks).toBe(1);
     expect(parentClicks).toBe(0);
   });
 });

@@ -5,7 +5,7 @@ import { hasReportedContext } from '../../model/format/agent.ts';
 import type { SnapshotIndex } from '../../model/select/snapshot-index.ts';
 import type { SelectionTarget } from '../../model/types.ts';
 import { emptyState } from '../../ui/empty.ts';
-import { sectionEyebrow } from '../../ui/eyebrow.ts';
+import { sectionEyebrow } from '../../ui/section.ts';
 import { separator } from '../../ui/separator.ts';
 import type { UiTokens } from '../../ui/tokens.ts';
 import { RULE, SPACE } from '../../ui/tokens.ts';

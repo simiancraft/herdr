@@ -1,7 +1,7 @@
 import { h_flex } from 'gpui-base';
 import type { Color, NativeElement } from 'gpui-kit';
 import { div } from 'gpui-kit';
-import { tailLine } from './tail-line.ts';
+import { tailLine } from './text.ts';
 import type { UiTokens } from './tokens.ts';
 import { SPACE, TEXT_SIZE } from './tokens.ts';
 

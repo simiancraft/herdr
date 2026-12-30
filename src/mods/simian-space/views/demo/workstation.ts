@@ -5,11 +5,10 @@ import { statusBadge } from '../../marks/status-badge.ts';
 import { bodyLabel } from '../../model/format/agent.ts';
 import { isHostUnavailable } from '../../model/select/availability.ts';
 import type { Body, WorkstationItem } from '../../model/types.ts';
-import { sectionEyebrow } from '../../ui/eyebrow.ts';
-import { kvRow } from '../../ui/key-value-row.ts';
-import { kvTailRow } from '../../ui/key-value-tail-row.ts';
+import { labelValue } from '../../ui/label-value.ts';
+import { sectionEyebrow } from '../../ui/section.ts';
 import { separator } from '../../ui/separator.ts';
-import { tailLine } from '../../ui/tail-line.ts';
+import { tailLine } from '../../ui/text.ts';
 import { SPACE, TEXT_SIZE } from '../../ui/tokens.ts';
 import type { InspectorProps } from '../inspector/layout.ts';
 import { inspectorFrame } from '../inspector/layout.ts';
@@ -58,30 +57,45 @@ function renderWorkstationMetadata(props: InspectorProps, ws: WorkstationItem): 
 
   return v_flex()
     .gap(SPACE.s6)
-    .child(kvRow(t, 'Machine', ws.machineName))
+    .child(labelValue(t, { label: 'Machine', value: ws.machineName }))
     .child(
-      kvTailRow(t, 'Repository', ws.repository, {
+      labelValue(t, {
+        label: 'Repository',
+        value: ws.repository,
+        truncate: 'start',
         id: `insp-ws-repo-${ws.id}`,
         tooltip: ws.repository,
       }),
     )
     .child(
-      kvTailRow(t, 'Path', ws.path, {
+      labelValue(t, {
+        label: 'Path',
+        value: ws.path,
+        truncate: 'start',
         id: `insp-ws-path-${ws.id}`,
         tooltip: ws.path,
       }),
     )
-    .child(kvRow(t, 'Branch', ws.branch ?? 'detached', ws.branch === null))
-    .child(kvRow(t, 'Revision', ws.revision ?? 'Unknown', ws.revision === null))
     .child(
-      kvRow(
-        t,
-        'Changed files',
-        ws.changedFiles !== null ? String(ws.changedFiles) : 'Unknown',
-        ws.changedFiles === null,
-      ),
+      labelValue(t, { label: 'Branch', value: ws.branch ?? 'detached', muted: ws.branch === null }),
     )
-    .child(kvRow(t, 'Conflicts', conflictsLabel, ws.hasConflicts === null));
+    .child(
+      labelValue(t, {
+        label: 'Revision',
+        value: ws.revision ?? 'Unknown',
+        muted: ws.revision === null,
+      }),
+    )
+    .child(
+      labelValue(t, {
+        label: 'Changed files',
+        value: ws.changedFiles !== null ? String(ws.changedFiles) : 'Unknown',
+        muted: ws.changedFiles === null,
+      }),
+    )
+    .child(
+      labelValue(t, { label: 'Conflicts', value: conflictsLabel, muted: ws.hasConflicts === null }),
+    );
 }
 
 function renderWorkstationProcesses(props: InspectorProps, ws: WorkstationItem): NativeElement {

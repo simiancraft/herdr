@@ -2,8 +2,8 @@ import { h_flex, v_flex } from 'gpui-base';
 import type { NativeElement } from 'gpui-kit';
 import { div } from 'gpui-kit';
 import type { Body } from '../../../model/types.ts';
-import { sectionEyebrow } from '../../../ui/eyebrow.ts';
-import { tailLine } from '../../../ui/tail-line.ts';
+import { sectionEyebrow } from '../../../ui/section.ts';
+import { tailLine } from '../../../ui/text.ts';
 import { RULE, SPACE, TEXT_SIZE, type UiTokens } from '../../../ui/tokens.ts';
 import type { UniverseViewHandlers } from '../types.ts';
 

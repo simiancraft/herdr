@@ -14,7 +14,7 @@ import { withTooltip } from './tooltip.ts';
 export type BreadcrumbSize = 'sm' | 'md';
 
 export interface BreadcrumbItem {
-  id: string;
+  id?: string;
   label: string;
   current?: boolean;
   disabled?: boolean;
@@ -29,6 +29,7 @@ export interface BreadcrumbOptions {
   items: readonly BreadcrumbItem[];
   separator?: string;
   size?: BreadcrumbSize;
+  role?: 'navigation' | null;
   tooltip?: string;
 }
 
@@ -40,7 +41,7 @@ interface BreadcrumbSizeSpec {
 type BreadcrumbItemState = 'current' | 'disabled' | 'link' | 'static';
 
 interface BreadcrumbStateSpec {
-  textColor: (t: UiTokens) => Color;
+  textColor: ((t: UiTokens) => Color) | null;
   medium: boolean;
   interactive: boolean;
   opacity: number | null;
@@ -65,7 +66,7 @@ const BREADCRUMB_STATE_TABLE: Readonly<Record<BreadcrumbItemState, BreadcrumbSta
     opacity: OPACITY.disabled,
   },
   link: {
-    textColor: (t) => t.textMuted,
+    textColor: null,
     medium: false,
     interactive: true,
     opacity: null,
@@ -90,13 +91,18 @@ function renderCrumbItem(t: UiTokens, item: BreadcrumbItem, index: number): Nati
   const spec = BREADCRUMB_STATE_TABLE[state];
   const shrinkable = item.shrinkable ?? index > 0;
 
-  const el = div().id(item.id);
+  const el = div();
+  if (item.id !== undefined) {
+    el.id(item.id);
+  }
   if (shrinkable) {
-    el.min_w(0).truncate();
+    el.min_w(SPACE.s0).truncate();
   } else {
     el.flex_none();
   }
-  el.text_color(spec.textColor(t));
+  if (spec.textColor !== null) {
+    el.text_color(spec.textColor(t));
+  }
   if (spec.medium) {
     el.font_medium();
   }
@@ -130,10 +136,13 @@ export function breadcrumb(t: UiTokens, options: BreadcrumbOptions): NativeEleme
   const sizeSpec = BREADCRUMB_SIZE_TABLE[size];
   const separator = options.separator ?? '/';
 
-  const container = h_flex()
-    .role('navigation')
+  const container = h_flex();
+  if (options.role !== null) {
+    container.role(options.role ?? 'navigation');
+  }
+  container
     .flex_1()
-    .min_w(0)
+    .min_w(SPACE.s0)
     .overflow_hidden()
     .items_center()
     .gap(sizeSpec.gap)

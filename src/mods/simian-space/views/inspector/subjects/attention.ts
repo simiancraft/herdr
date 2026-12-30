@@ -1,4 +1,4 @@
-import { h_flex, v_flex } from 'gpui-base';
+import { h_flex } from 'gpui-base';
 import type { NativeElement } from 'gpui-kit';
 import { div } from 'gpui-kit';
 import { blockedKindBadge } from '../../../marks/request-kind-badge.ts';
@@ -13,8 +13,10 @@ import { MAX_ATTENTION_ITEMS } from '../../../model/nav/state.ts';
 import { isHostUnavailable } from '../../../model/select/availability.ts';
 import type { AttentionItem } from '../../../model/types.ts';
 import { actionButton } from '../../../ui/action-button.ts';
-import { tailLine } from '../../../ui/tail-line.ts';
-import { RULE, SPACE, TEXT_SIZE } from '../../../ui/tokens.ts';
+import { card } from '../../../ui/card.ts';
+import { disclosureToggle } from '../../../ui/disclosure.ts';
+import { tailLine } from '../../../ui/text.ts';
+import { SPACE, TEXT_SIZE } from '../../../ui/tokens.ts';
 import type { InspectorProps } from '../layout.ts';
 import { inspectorFrame } from '../layout.ts';
 
@@ -58,49 +60,57 @@ function renderAttentionCard(props: InspectorProps, item: AttentionItem): Native
   const metaLine = `${loc.placedSystemLabel}${item.parentName ? ` · parent: ${item.parentName}` : ''}${loc.separateHostMachine !== null ? ` · host: ${loc.separateHostMachine}` : ''} · ${item.address}`;
   const req = formatReportedRequest(item.requestSummary);
 
-  return v_flex()
-    .id(`needs-item-${item.id}`)
-    .p(SPACE.s11)
-    .gap(SPACE.s7)
-    .bg(t.cardBg)
-    .border_l(RULE.accent)
-    .border_color(t.blocked)
-    .child(renderAttentionCardHeader(props, item))
-    .child(div().text_size(TEXT_SIZE.compact).text_color(t.textDim).child(metaLine))
-    .when(unavailable, (el) =>
-      el.child(
-        div()
-          .text_size(TEXT_SIZE.compact)
-          .font_medium()
-          .text_color(t.textMuted)
-          .child(UNAVAILABLE_LAST_KNOWN_LABEL),
-      ),
-    )
-    .child(
+  const itemZones: NativeElement[] = [
+    renderAttentionCardHeader(props, item),
+    div().text_size(TEXT_SIZE.compact).text_color(t.textDim).child(metaLine),
+  ];
+
+  if (unavailable) {
+    itemZones.push(
       div()
-        .text_size(TEXT_SIZE.leadLg)
-        .text_color(req.known ? t.text : t.textMuted)
-        .child(req.text),
-    )
-    .when(requestDir !== null, (el) =>
-      el.child(
-        tailLine(t, requestDir ?? '', {
-          id: `needs-dir-${item.id}`,
-          tooltip: planet?.cwd ?? '',
-          size: TEXT_SIZE.compact,
-          color: t.textDim,
-        }),
-      ),
-    )
-    .when(item.lastExchange !== null, (el) =>
-      el.child(
-        div()
-          .text_size(TEXT_SIZE.body)
-          .text_color(t.textMuted)
-          .child(item.lastExchange ?? ''),
-      ),
-    )
-    .child(renderAttentionCardActions(props, item));
+        .text_size(TEXT_SIZE.compact)
+        .font_medium()
+        .text_color(t.textMuted)
+        .child(UNAVAILABLE_LAST_KNOWN_LABEL),
+    );
+  }
+
+  itemZones.push(
+    div()
+      .text_size(TEXT_SIZE.leadLg)
+      .text_color(req.known ? t.text : t.textMuted)
+      .child(req.text),
+  );
+
+  if (requestDir !== null) {
+    itemZones.push(
+      tailLine(t, requestDir, {
+        id: `needs-dir-${item.id}`,
+        tooltip: planet?.cwd ?? '',
+        size: TEXT_SIZE.compact,
+        color: t.textDim,
+      }),
+    );
+  }
+
+  if (item.lastExchange !== null) {
+    itemZones.push(
+      div().text_size(TEXT_SIZE.body).text_color(t.textMuted).child(item.lastExchange),
+    );
+  }
+
+  itemZones.push(renderAttentionCardActions(props, item));
+
+  return card(t, {
+    id: `needs-item-${item.id}`,
+    surface: 'card',
+    tone: 'blocked',
+    accentBar: true,
+    padding: 'inset',
+    gap: 'snug',
+    fullWidth: false,
+    itemZones,
+  });
 }
 
 function renderAttentionCardHeader(props: InspectorProps, item: AttentionItem): NativeElement {
@@ -177,19 +187,25 @@ function renderAttentionPagination(
   const { t, handlers } = props;
   if (hiddenCount > 0) {
     return [
-      actionButton(t, {
+      disclosureToggle(t, {
         id: 'needs-show-all',
+        variant: 'action',
+        tone: 'primary',
+        expanded: false,
         label: `+${hiddenCount} more waiting · Show all`,
-        onClick: (cx) => handlers.onToggleExpandedList('attention', cx),
+        onToggle: (cx) => handlers.onToggleExpandedList('attention', cx),
       }),
     ];
   }
   if (showAllAttention && totalCount > MAX_ATTENTION_ITEMS) {
     return [
-      actionButton(t, {
+      disclosureToggle(t, {
         id: 'needs-show-less',
+        variant: 'action',
+        tone: 'primary',
+        expanded: true,
         label: `Show top ${MAX_ATTENTION_ITEMS} oldest`,
-        onClick: (cx) => handlers.onToggleExpandedList('attention', cx),
+        onToggle: (cx) => handlers.onToggleExpandedList('attention', cx),
       }),
     ];
   }

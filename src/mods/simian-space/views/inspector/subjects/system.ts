@@ -1,4 +1,4 @@
-import { h_flex, v_flex } from 'gpui-base';
+import { v_flex } from 'gpui-base';
 import type { NativeElement } from 'gpui-kit';
 import { div } from 'gpui-kit';
 import { statusBadge } from '../../../marks/status-badge.ts';
@@ -12,11 +12,13 @@ import { sampleBodiesWithCap } from '../../../model/select/sample.ts';
 import { hasWaitingInSubtree } from '../../../model/select/subtree.ts';
 import type { Body, System } from '../../../model/types.ts';
 import { actionButton } from '../../../ui/action-button.ts';
+import { disclosureToggle } from '../../../ui/disclosure.ts';
 import { emptyState } from '../../../ui/empty.ts';
-import { sectionEyebrow } from '../../../ui/eyebrow.ts';
 import { labelValue } from '../../../ui/label-value.ts';
+import { listItem } from '../../../ui/list-item.ts';
+import { sectionEyebrow } from '../../../ui/section.ts';
 import { separator } from '../../../ui/separator.ts';
-import { RULE, SPACE, TEXT_SIZE } from '../../../ui/tokens.ts';
+import { SPACE, TEXT_SIZE } from '../../../ui/tokens.ts';
 import type { InspectorProps } from '../layout.ts';
 import { inspectorFrame, MAX_INSPECTOR_ROWS } from '../layout.ts';
 
@@ -107,13 +109,16 @@ function renderSystemPlanetsSection(props: InspectorProps, peers: readonly Body[
       peersSample.remainder > 0 || (showAllSystemPeers && peers.length > MAX_INSPECTOR_ROWS),
       (el) =>
         el.child(
-          actionButton(t, {
+          disclosureToggle(t, {
             id: 'insp-peers-toggle',
+            variant: 'action',
+            tone: 'primary',
+            expanded: showAllSystemPeers,
             label:
               peersSample.remainder > 0
                 ? `+${peersSample.remainder} more · Show all ${peers.length} planets`
                 : `Show top ${MAX_INSPECTOR_ROWS} planets`,
-            onClick: (cx) => handlers.onToggleExpandedList('insp-system-peers', cx),
+            onToggle: (cx) => handlers.onToggleExpandedList('insp-system-peers', cx),
           }),
         ),
     );
@@ -121,42 +126,30 @@ function renderSystemPlanetsSection(props: InspectorProps, peers: readonly Body[
 
 function renderSystemPlanetRow(props: InspectorProps, planet: Body): NativeElement {
   const { t, index, handlers } = props;
-  return h_flex()
-    .id(`insp-s-peer-${planet.id}`)
-    .px(SPACE.s8)
-    .py(SPACE.s8)
-    .justify_between()
-    .items_center()
-    .bg(t.cardBg)
-    .when(hasWaitingInSubtree(planet, index), (el) =>
-      el.border_l(RULE.accent).border_color(t.blocked),
-    )
-    .cursor_pointer()
-    .hover((s) => s.bg(t.hoverBg))
-    .on_click((_e, cx) => {
-      cx.stop_propagation();
-      handlers.onSelectPlanet(planet.id, cx);
-    })
-    .child(
-      v_flex()
-        .min_w(SPACE.s0)
-        .gap(SPACE.s2)
-        .child(
-          div()
-            .text_size(TEXT_SIZE.lead)
-            .font_semibold()
-            .text_color(t.text)
-            .truncate()
-            .child(planet.label),
-        )
-        .child(
-          div().text_size(TEXT_SIZE.compact).text_color(t.textDim).truncate().child(planet.address),
-        ),
-    )
-    .child(
-      statusBadge(t, planet.status, {
-        compact: true,
-        lastKnown: isHostUnavailable(planet, index),
-      }),
-    );
+  return listItem(t, {
+    id: `insp-s-peer-${planet.id}`,
+    kind: 'row',
+    fullWidth: false,
+    tone: 'blocked',
+    accentBar: hasWaitingInSubtree(planet, index),
+    onClick: (cx) => handlers.onSelectPlanet(planet.id, cx),
+    titleZone: v_flex()
+      .min_w(SPACE.s0)
+      .gap(SPACE.s2)
+      .child(
+        div()
+          .text_size(TEXT_SIZE.lead)
+          .font_semibold()
+          .text_color(t.text)
+          .truncate()
+          .child(planet.label),
+      )
+      .child(
+        div().text_size(TEXT_SIZE.compact).text_color(t.textDim).truncate().child(planet.address),
+      ),
+    metaZone: statusBadge(t, planet.status, {
+      compact: true,
+      lastKnown: isHostUnavailable(planet, index),
+    }),
+  });
 }

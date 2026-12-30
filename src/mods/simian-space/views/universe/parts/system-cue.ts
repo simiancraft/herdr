@@ -5,6 +5,7 @@ import { formatCountNoun } from '../../../model/format/grammar.ts';
 import type { SnapshotIndex } from '../../../model/select/snapshot-index.ts';
 import { hasWaitingInSubtree } from '../../../model/select/subtree.ts';
 import type { Body, ExchangeItem, ScanMode, SelectionTarget } from '../../../model/types.ts';
+import { disclosureToggle } from '../../../ui/disclosure.ts';
 import { RULE, SPACE, TEXT_SIZE, type UiTokens } from '../../../ui/tokens.ts';
 import { renderShuttleLink } from '../../demo/dock.ts';
 import type { UniverseViewHandlers } from '../types.ts';
@@ -126,24 +127,14 @@ export function renderPeerExpansionCards(opts: {
   }
   if (showAllPeers && totalPeers > maxVisiblePeers) {
     return [
-      v_flex()
-        .id('system-peers-fewer')
-        .px(SPACE.s14)
-        .py(SPACE.s10)
-        .items_center()
-        .justify_center()
-        .bg(t.panelBg)
-        .border(RULE.hairline)
-        .border_color(t.hairline)
-        .cursor_pointer()
-        .hover((s) => s.border_color(t.cyan).bg(t.hoverBg))
-        .on_click((_e, cx) => handlers.onToggleExpandedList('system-peers', cx))
-        .child(
-          div()
-            .text_size(TEXT_SIZE.body)
-            .text_color(t.textMuted)
-            .child(`Show top ${maxVisiblePeers}`),
-        ),
+      disclosureToggle(t, {
+        id: 'system-peers-fewer',
+        label: `Show top ${maxVisiblePeers}`,
+        expanded: true,
+        variant: 'button',
+        tone: 'neutral',
+        onToggle: (cx) => handlers.onToggleExpandedList('system-peers', cx),
+      }),
     ];
   }
   return [];

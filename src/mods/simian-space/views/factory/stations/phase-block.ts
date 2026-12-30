@@ -1,9 +1,9 @@
 /**
  * Positioned factory phase block combining the collapsible phase header,
- * active station rows, and compact empty-station strip.
+ * active station rows, and compact empty-station strip via `accordion`.
  */
 
-import { h_flex, v_flex } from 'gpui-base';
+import { v_flex } from 'gpui-base';
 import type { Color, NativeElement } from 'gpui-kit';
 import { div } from 'gpui-kit';
 import { PHASE_HEADER_H, partitionPhaseStations } from '../../../model/factory/layout.ts';
@@ -15,6 +15,8 @@ import type { DiagramBox } from '../../../model/geometry.ts';
 import { stationGlyphLimit } from '../../../model/geometry.ts';
 import type { FactoryIndex } from '../../../model/select/snapshot-index.ts';
 import type { Factory, Phase, SelectionTarget, Station } from '../../../model/types.ts';
+import type { AccordionTone } from '../../../ui/accordion.ts';
+import { accordion } from '../../../ui/accordion.ts';
 import { emptyState } from '../../../ui/empty.ts';
 import type { UiTokens } from '../../../ui/tokens.ts';
 import { RULE, SPACE, TEXT_SIZE } from '../../../ui/tokens.ts';
@@ -46,7 +48,7 @@ interface PhaseSummary {
 }
 
 interface PhaseColors {
-  border: Color;
+  tone: AccordionTone;
   title: Color;
   total: Color;
 }
@@ -93,56 +95,67 @@ export function renderPhaseBlock(props: PhaseBlockProps): NativeElement {
       : null;
   const showBody = !(collapsed || allUnavailable) && stations.length > 0;
 
-  return v_flex()
-    .absolute()
-    .left(box.left)
-    .top(box.top)
-    .w(box.width)
-    .h(box.height)
-    .overflow_hidden()
-    .bg(t.panelDenseBg)
-    .border(RULE.hairline)
-    .border_color(colors.border)
-    .child(
-      renderPhaseHeader(
-        props,
-        colors,
-        summary.phaseTotal,
-        familyBadgeText,
-        deadLetter,
-        allUnavailable,
-        showBody,
-      ),
-    )
-    .when(showBody, (el) =>
-      el.child(
-        v_flex()
-          .w_full()
-          .py(SPACE.s4)
-          .children(
-            fullStations.map((station) =>
-              renderStationRow({
-                t,
-                factory,
-                fIdx,
-                station,
-                view: summary.viewByStationId.get(station.id),
-                selection,
-                selectedCardId,
-                family,
-                familyCardIds,
-                nowMs,
-                handlers,
-              }),
-            ),
-          )
-          .when(emptyStations.length > 0, (body) =>
-            body.child(
-              renderEmptyStationStrip(t, factory.id, emptyStations, handlers.onSelectStation),
-            ),
+  const trailingZones = buildPhaseTrailingZones(
+    props,
+    colors,
+    summary.phaseTotal,
+    familyBadgeText,
+    allUnavailable,
+  );
+  const contentZone = showBody
+    ? v_flex()
+        .w_full()
+        .py(SPACE.s4)
+        .children(
+          fullStations.map((station) =>
+            renderStationRow({
+              t,
+              factory,
+              fIdx,
+              station,
+              view: summary.viewByStationId.get(station.id),
+              selection,
+              selectedCardId,
+              family,
+              familyCardIds,
+              nowMs,
+              handlers,
+            }),
           ),
-      ),
-    );
+        )
+        .when(emptyStations.length > 0, (body) =>
+          body.child(
+            renderEmptyStationStrip(t, factory.id, emptyStations, handlers.onSelectStation),
+          ),
+        )
+    : null;
+
+  return accordion(t, {
+    headerId: `phase-header-${phase.id}`,
+    expanded: showBody,
+    tone: colors.tone,
+    surface: 'dense',
+    indicator: allUnavailable ? 'none' : 'chevron',
+    frame: box,
+    headerHeight: PHASE_HEADER_H,
+    tooltip: deadLetter ? 'Dead letters' : undefined,
+    headerZone: div()
+      .text_size(TEXT_SIZE.compact)
+      .font_semibold()
+      .text_color(colors.title)
+      .truncate()
+      .child(phase.label.toUpperCase()),
+    trailingZones,
+    contentZone,
+    onToggle: (cx) => {
+      const firstStation = stations[0];
+      if (allUnavailable && firstStation !== undefined) {
+        handlers.onSelectStation(factory.id, firstStation.id, cx);
+        return;
+      }
+      handlers.onTogglePhase(phase.id, cx);
+    },
+  });
 }
 
 function isDeadLetterPhase(phaseId: string): boolean {
@@ -199,18 +212,18 @@ function resolvePhaseColors(
   familyActive: boolean,
 ): PhaseColors {
   const hasFamilyInPhase = familyActive && (summary.phaseFamilyTotal > 0 || summary.phaseHasParent);
-  const border: Color =
+  const tone: AccordionTone =
     summary.selectedInPhase || focusedPhase
-      ? t.cyan
+      ? 'cyan'
       : hasFamilyInPhase
-        ? t.familyHighlight
+        ? 'family'
         : allUnavailable
-          ? t.hairline
+          ? 'muted'
           : deadLetter
-            ? t.discrepancy
+            ? 'discrepancy'
             : decisionOrWait
-              ? t.decision
-              : t.borderStrong;
+              ? 'decision'
+              : 'neutral';
 
   const title: Color = allUnavailable
     ? t.textDim
@@ -231,97 +244,49 @@ function resolvePhaseColors(
           ? t.decision
           : t.text;
 
-  return { border, title, total };
+  return { tone, title, total };
 }
 
-function renderPhaseHeader(
+function buildPhaseTrailingZones(
   props: PhaseBlockProps,
   colors: PhaseColors,
   phaseTotal: number,
   familyBadgeText: string | null,
-  deadLetter: boolean,
   allUnavailable: boolean,
-  showBody: boolean,
-): NativeElement {
-  const { t, factory, phase, stations, collapsed, focusedPhase, handlers } = props;
+): NativeElement[] {
+  const { t, phase, focusedPhase, handlers } = props;
+  const zones: NativeElement[] = [];
 
-  return h_flex()
-    .id(`phase-header-${phase.id}`)
-    .w_full()
-    .h(PHASE_HEADER_H)
-    .flex_none()
-    .px(SPACE.s10)
-    .gap(SPACE.s6)
-    .items_center()
-    .justify_between()
-    .cursor_pointer()
-    .when(deadLetter, (el) => el.tooltip('Dead letters'))
-    .when(showBody, (el) => el.border_b(RULE.hairline).border_color(t.hairline))
-    .hover((s) => s.bg(t.hoverBg))
-    .on_click((_e, cx) => {
-      cx.stop_propagation();
-      const firstStation = stations[0];
-      if (allUnavailable && firstStation !== undefined) {
-        handlers.onSelectStation(factory.id, firstStation.id, cx);
-        return;
-      }
-      handlers.onTogglePhase(phase.id, cx);
-    })
-    .child(
-      h_flex()
-        .items_center()
-        .gap(SPACE.s6)
-        .min_w(SPACE.s0)
-        .when(!allUnavailable, (el) =>
-          el.child(
-            div()
-              .flex_none()
-              .text_size(TEXT_SIZE.caption)
-              .text_color(t.textDim)
-              .child(collapsed ? '▸' : '▾'),
-          ),
-        )
-        .child(
-          div()
-            .text_size(TEXT_SIZE.compact)
-            .font_semibold()
-            .text_color(colors.title)
-            .truncate()
-            .child(phase.label.toUpperCase()),
-        ),
-    )
-    .child(
-      h_flex()
-        .items_center()
-        .gap(SPACE.s6)
-        .flex_none()
-        .when(familyBadgeText !== null, (el) =>
-          el.child(
-            div()
-              .px(SPACE.s5)
-              .py(SPACE.s1)
-              .bg(t.familyFill)
-              .border(RULE.hairline)
-              .border_color(t.familyHighlight)
-              .text_size(TEXT_SIZE.tag)
-              .font_semibold()
-              .text_color(t.familyHighlight)
-              .child(familyBadgeText ?? ''),
-          ),
-        )
-        .when(!allUnavailable, (el) =>
-          el.child(renderPhaseFocusButton(t, phase, focusedPhase, handlers.onFocusPhase)),
-        )
-        .child(
-          allUnavailable
-            ? emptyState(t, { variant: 'inline', size: 'sm', tone: 'dim', title: 'Unavailable' })
-            : div()
-                .text_size(TEXT_SIZE.lead)
-                .font_semibold()
-                .text_color(colors.total)
-                .child(String(phaseTotal)),
-        ),
+  if (familyBadgeText !== null) {
+    zones.push(
+      div()
+        .px(SPACE.s5)
+        .py(SPACE.s1)
+        .bg(t.familyFill)
+        .border(RULE.hairline)
+        .border_color(t.familyHighlight)
+        .text_size(TEXT_SIZE.tag)
+        .font_semibold()
+        .text_color(t.familyHighlight)
+        .child(familyBadgeText),
     );
+  }
+
+  if (!allUnavailable) {
+    zones.push(renderPhaseFocusButton(t, phase, focusedPhase, handlers.onFocusPhase));
+  }
+
+  zones.push(
+    allUnavailable
+      ? emptyState(t, { variant: 'inline', size: 'sm', tone: 'dim', title: 'Unavailable' })
+      : div()
+          .text_size(TEXT_SIZE.lead)
+          .font_semibold()
+          .text_color(colors.total)
+          .child(String(phaseTotal)),
+  );
+
+  return zones;
 }
 
 function renderPhaseFocusButton(

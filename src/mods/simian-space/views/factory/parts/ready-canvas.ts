@@ -22,6 +22,7 @@ import {
 } from '../../../model/geometry.ts';
 import type { FactoryIndex } from '../../../model/select/snapshot-index.ts';
 import type { Card, Factory, Phase, Station } from '../../../model/types.ts';
+import { alert } from '../../../ui/alert.ts';
 import type { UiTokens } from '../../../ui/tokens.ts';
 import { RULE, SPACE, TEXT_SIZE } from '../../../ui/tokens.ts';
 import type { FactoryViewProps } from '../layout.ts';
@@ -228,29 +229,19 @@ function buildDiagramZone(input: DiagramBuildInput): NativeElement {
 
 function renderPauseBanner(t: UiTokens, factory: Factory): NativeElement | null {
   if (factory.lineState !== 'paused') return null;
-  return h_flex()
-    .w_full()
-    .px(SPACE.s12)
-    .py(SPACE.s8)
-    .bg(t.pausedFill)
-    .border(RULE.hairline)
-    .border_color(t.paused)
-    .items_center()
-    .justify_between()
-    .gap(SPACE.s10)
-    .child(
-      div()
-        .text_size(TEXT_SIZE.bodyLg)
-        .font_semibold()
-        .text_color(t.paused)
-        .child(formatPauseBanner(factory.pauseReason)),
-    )
-    .child(
-      div()
-        .text_size(TEXT_SIZE.compact)
-        .text_color(t.textMuted)
-        .child('Recorded station placements preserved'),
-    );
+  return alert(t, {
+    tone: 'paused',
+    variant: 'card',
+    titleZone: div()
+      .text_size(TEXT_SIZE.bodyLg)
+      .font_semibold()
+      .text_color(t.paused)
+      .child(formatPauseBanner(factory.pauseReason)),
+    actionZone: div()
+      .text_size(TEXT_SIZE.compact)
+      .text_color(t.textMuted)
+      .child('Recorded station placements preserved'),
+  });
 }
 
 function renderReadyHeader(
@@ -430,60 +421,49 @@ function renderFamilyBanner(
     ? formatFamilyBannerText(family, factory.repository, fIdx?.ambiguousNumbers, true)
     : fullFamilyBannerText;
 
-  return h_flex()
-    .w_full()
-    .px(SPACE.s12)
-    .py(SPACE.s7)
-    .bg(t.familyFill)
-    .border(RULE.hairline)
-    .border_color(t.familyHighlight)
-    .items_center()
-    .justify_between()
-    .gap(SPACE.s10)
-    .child(
-      div()
-        .min_w(SPACE.s0)
-        .text_size(TEXT_SIZE.bodyLg)
-        .font_semibold()
-        .text_color(t.familyHighlight)
-        .truncate()
-        .when(compactFamilyBanner, (el) => el.tooltip(fullFamilyBannerText))
-        .child(familyBannerText),
-    )
-    .child(
-      div()
-        .id('clear-family-filter')
-        .flex_none()
-        .px(SPACE.s8)
-        .py(SPACE.s3)
-        .bg(t.panelDenseBg)
-        .border(RULE.hairline)
-        .border_color(t.familyHighlight)
-        .text_size(TEXT_SIZE.compact)
-        .text_color(t.text)
-        .cursor_pointer()
-        .hover((s) => s.bg(t.hoverBg))
-        .on_click((_e, cx) => {
-          cx.stop_propagation();
-          handlers.onClearFamily(cx);
-        })
-        .child('Clear family'),
-    );
+  return alert(t, {
+    tone: 'family',
+    variant: 'card',
+    titleZone: div()
+      .min_w(SPACE.s0)
+      .text_size(TEXT_SIZE.bodyLg)
+      .font_semibold()
+      .text_color(t.familyHighlight)
+      .truncate()
+      .when(compactFamilyBanner, (el) => el.tooltip(fullFamilyBannerText))
+      .child(familyBannerText),
+    actionZone: div()
+      .id('clear-family-filter')
+      .flex_none()
+      .px(SPACE.s8)
+      .py(SPACE.s3)
+      .bg(t.panelDenseBg)
+      .border(RULE.hairline)
+      .border_color(t.familyHighlight)
+      .text_size(TEXT_SIZE.compact)
+      .text_color(t.text)
+      .cursor_pointer()
+      .hover((s) => s.bg(t.hoverBg))
+      .on_click((_e, cx) => {
+        cx.stop_propagation();
+        handlers.onClearFamily(cx);
+      })
+      .child('Clear family'),
+  });
 }
 
 function renderCacheNotice(t: UiTokens, cacheNoticeText: string | null): NativeElement | null {
   if (cacheNoticeText === null) return null;
-  return div()
-    .id('factory-cache-notice')
-    .w_full()
-    .min_w(SPACE.s0)
-    .px(SPACE.s12)
-    .py(SPACE.s6)
-    .bg(t.pausedFill)
-    .border(RULE.hairline)
-    .border_color(t.paused)
-    .whitespace_normal()
-    .text_size(TEXT_SIZE.body)
-    .text_color(t.textMuted)
-    .child(cacheNoticeText);
+  return alert(t, {
+    id: 'factory-cache-notice',
+    tone: 'paused',
+    variant: 'card',
+    contentZone: div()
+      .w_full()
+      .min_w(SPACE.s0)
+      .whitespace_normal()
+      .text_size(TEXT_SIZE.body)
+      .text_color(t.textMuted)
+      .child(cacheNoticeText),
+  });
 }

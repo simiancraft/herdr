@@ -1,14 +1,15 @@
 import { h_flex, v_flex } from 'gpui-base';
 import type { NativeElement } from 'gpui-kit';
-import { div } from 'gpui-kit';
 import { shouldReservePlanetModelSlot } from '../../model/format/agent.ts';
 import { computeSystemPeerLayout } from '../../model/geometry.ts';
 import { areAllHostsUnavailable, isHostUnavailable } from '../../model/select/availability.ts';
 import { sampleBodiesWithCap } from '../../model/select/sample.ts';
 import { hasWaitingInSubtree, summarizeHelpersBelow } from '../../model/select/subtree.ts';
 import type { Body, ExchangeItem } from '../../model/types.ts';
+import { emptyState } from '../../ui/empty.ts';
+import { scrollArea } from '../../ui/scroll-area.ts';
 import { separator } from '../../ui/separator.ts';
-import { RULE, SPACE, TEXT_SIZE } from '../../ui/tokens.ts';
+import { SPACE } from '../../ui/tokens.ts';
 import { renderShuttleLink, renderSystemDemoDock } from '../demo/dock.ts';
 import { renderDirectories } from './parts/directories-panel.ts';
 import { renderPeerColumn } from './parts/peer-card.ts';
@@ -31,10 +32,12 @@ export function renderSystemScale(props: UniverseCanvasProps): NativeElement {
       .items_center()
       .justify_center()
       .child(
-        div()
-          .text_size(TEXT_SIZE.subhead)
-          .text_color(t.textMuted)
-          .child('Select a system to inspect its agents.'),
+        emptyState(t, {
+          variant: 'inline',
+          tone: 'muted',
+          size: 'md',
+          description: 'Select a system to inspect its agents.',
+        }),
       );
   }
 
@@ -73,69 +76,69 @@ export function renderSystemScale(props: UniverseCanvasProps): NativeElement {
     reserveModelSlot,
   );
 
-  return v_flex()
-    .w_full()
-    .flex_1()
-    .min_h(SPACE.s0)
-    .overflow_y_scrollbar()
-    .px(gridLayout.padX)
-    .py(SPACE.s14)
-    .gap(SPACE.s14)
-    .when(wrappedPeers.length > 0, (el) =>
-      el.child(
-        renderBelowFoldCue({
+  const itemZones: NativeElement[] = [];
+  if (wrappedPeers.length > 0) {
+    itemZones.push(
+      renderBelowFoldCue({
+        t,
+        totalPeers: peers.length,
+        columnsPerRow: gridLayout.columnsPerRow,
+        wrappedPeers,
+        selection,
+        index,
+        handlers,
+      }),
+    );
+  }
+  itemZones.push(
+    h_flex()
+      .w_full()
+      .when(wrappedPeers.length === 0, (el) => el.items_center())
+      .when(wrappedPeers.length > 0, (el) => el.items_start())
+      .justify_center()
+      .flex_grow(1)
+      .flex_shrink(0)
+      .flex_wrap()
+      .gap(gridLayout.gap)
+      .children(peerItems),
+  );
+  if (!gridLayout.inlineShuttles && shuttleByPeerIdx.size > 0) {
+    itemZones.push(
+      renderShuttleStrip({
+        t,
+        exchanges: [...shuttleByPeerIdx.values()],
+        selection,
+        scan,
+        nowMs,
+        handlers,
+      }),
+    );
+  }
+  itemZones.push(separator(t));
+  itemZones.push(
+    props.preferDirectoriesWhenEmpty &&
+      !sysExchanges.length &&
+      !assignedPeers.length &&
+      !sysWorkstations.length
+      ? renderDirectories(t, visiblePeers, handlers)
+      : renderSystemDemoDock({
           t,
-          totalPeers: peers.length,
-          columnsPerRow: gridLayout.columnsPerRow,
-          wrappedPeers,
+          sysExchanges,
+          assignedPeers,
+          sysWorkstations,
+          expandedLists: props.expandedLists,
           selection,
-          index,
-          handlers,
-        }),
-      ),
-    )
-    .child(
-      h_flex()
-        .w_full()
-        .when(wrappedPeers.length === 0, (el) => el.items_center())
-        .when(wrappedPeers.length > 0, (el) => el.items_start())
-        .justify_center()
-        .flex_grow(1)
-        .flex_shrink(0)
-        .flex_wrap()
-        .gap(gridLayout.gap)
-        .children(peerItems),
-    )
-    .when(!gridLayout.inlineShuttles && shuttleByPeerIdx.size > 0, (el) =>
-      el.child(
-        renderShuttleStrip({
-          t,
-          exchanges: [...shuttleByPeerIdx.values()],
-          selection,
-          scan,
           nowMs,
           handlers,
         }),
-      ),
-    )
-    .child(separator(t))
-    .child(
-      props.preferDirectoriesWhenEmpty &&
-        !sysExchanges.length &&
-        !assignedPeers.length &&
-        !sysWorkstations.length
-        ? renderDirectories(t, visiblePeers, handlers)
-        : renderSystemDemoDock({
-            t,
-            sysExchanges,
-            assignedPeers,
-            sysWorkstations,
-            expandedLists: props.expandedLists,
-            selection,
-            nowMs,
-            handlers,
-          }),
-    );
+  );
+
+  return scrollArea({
+    fill: true,
+    padding: { x: gridLayout.padX, y: SPACE.s14 },
+    gap: SPACE.s14,
+    itemZones,
+  });
 }
 
 function indexAdjacentShuttles(
@@ -172,14 +175,12 @@ function buildPeerGridItems(
   const { t, index, selection, scan, reducedMotion, nowMs, handlers } = props;
   if (visiblePeers.length === 0) {
     return [
-      div()
-        .p(SPACE.s20)
-        .bg(t.panelBg)
-        .border(RULE.hairline)
-        .border_color(t.hairline)
-        .text_size(TEXT_SIZE.lead)
-        .text_color(t.textMuted)
-        .child('No active agents in this system.'),
+      emptyState(t, {
+        variant: 'card',
+        tone: 'muted',
+        size: 'md',
+        description: 'No active agents in this system.',
+      }),
     ];
   }
 

@@ -21,6 +21,7 @@ import type {
 } from '../../../model/format/station.ts';
 import type { FactoryIndex } from '../../../model/select/snapshot-index.ts';
 import type { Factory, Station } from '../../../model/types.ts';
+import { scrollArea } from '../../../ui/scroll-area.ts';
 import { separator } from '../../../ui/separator.ts';
 import type { UiTokens } from '../../../ui/tokens.ts';
 import { RULE, SPACE, TEXT_SIZE } from '../../../ui/tokens.ts';
@@ -93,16 +94,13 @@ export function renderStationSummarySection(
   }
 
   if (summaryLayout.mode === 'scroll-all') {
-    return v_flex()
-      .id('station-summary-scroll')
-      .w_full()
-      .flex_none()
-      .h(summaryCap)
-      .overflow_y_scrollbar()
-      .px(SPACE.s16)
-      .py(STATION_SUMMARY_PAD_Y)
-      .gap(STATION_SUMMARY_BLOCK_GAP)
-      .children(summaryParts);
+    return scrollArea({
+      id: 'station-summary-scroll',
+      height: summaryCap,
+      padding: { x: SPACE.s16, y: STATION_SUMMARY_PAD_Y },
+      gap: STATION_SUMMARY_BLOCK_GAP,
+      itemZones: summaryParts,
+    });
   }
 
   return v_flex()

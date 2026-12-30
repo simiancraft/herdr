@@ -153,15 +153,18 @@ export function tabTrigger(t: UiTokens, options: TabTriggerOptions): NativeEleme
       el.border(RULE.hairline).border_color(t.transparent);
     }
 
+    if (!disabled) {
+      el.cursor_pointer();
+    }
     withTooltip(el, options.tooltip);
 
     if (!disabled) {
-      el.cursor_pointer()
-        .hover((s) => (options.selected ? s.bg(toneSpec.selectedBg(t)) : s.bg(t.hoverBg)))
-        .on_click((_e, cx) => {
+      el.hover((s) => (options.selected ? s.bg(toneSpec.selectedBg(t)) : s.bg(t.hoverBg))).on_click(
+        (_e, cx) => {
           cx.stop_propagation();
           options.onSelect(cx);
-        });
+        },
+      );
     } else {
       el.opacity(OPACITY.disabled);
     }

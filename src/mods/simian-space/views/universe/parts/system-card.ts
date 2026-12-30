@@ -13,8 +13,9 @@ import {
 import { sampleBodiesWithCap } from '../../../model/select/sample.ts';
 import { hasWaitingInSubtree } from '../../../model/select/subtree.ts';
 import type { Body, System } from '../../../model/types.ts';
+import { card } from '../../../ui/card.ts';
 import { metricPill } from '../../../ui/metric-pill.ts';
-import { tailLine } from '../../../ui/tail-line.ts';
+import { tailLine } from '../../../ui/text.ts';
 import {
   CONTROL,
   OPACITY,
@@ -243,58 +244,49 @@ function renderRemoteHelperRow(
       ? `${planet.label} (${placedMachineName})`
       : `${system?.name ?? helper.systemName} (${placedMachineName})`;
 
-  return v_flex()
-    .id(`galaxy-remote-${helper.id}`)
-    .px(SPACE.s8)
-    .py(SPACE.s6)
-    .gap(SPACE.s4)
-    .bg(t.panelBg)
-    .border_l(RULE.accent)
-    .border_color(hasWaitingInSubtree(helper, index) ? t.blocked : t.hairline)
-    .cursor_pointer()
-    .hover((s) => s.bg(t.hoverBg))
-    .on_click((_e, cx) => {
-      cx.stop_propagation();
-      onZoomPlanet(planet.id, cx);
-    })
-    .child(
-      h_flex()
-        .w_full()
-        .justify_between()
-        .items_center()
-        .gap(SPACE.s6)
-        .child(
-          div()
-            .min_w(SPACE.s0)
-            .text_size(TEXT_SIZE.bodyLg)
-            .font_semibold()
-            .text_color(t.text)
-            .truncate()
-            .child(bodyLabel(helper)),
-        )
-        .child(
-          statusBadge(t, helper.status, {
-            compact: true,
-            lastKnown: isHostUnavailable(helper, index),
-          }),
-        ),
-    )
-    .child(
-      h_flex()
-        .w_full()
-        .justify_between()
-        .items_center()
-        .gap(SPACE.s6)
-        .child(
-          div()
-            .min_w(SPACE.s0)
-            .text_size(TEXT_SIZE.caption)
-            .text_color(t.textDim)
-            .truncate()
-            .child(targetSummary),
-        )
-        .child(
-          div().flex_none().text_size(TEXT_SIZE.caption).text_color(t.link).child('Open planet'),
-        ),
-    );
+  return card(t, {
+    id: `galaxy-remote-${helper.id}`,
+    surface: 'panel',
+    tone: hasWaitingInSubtree(helper, index) ? 'blocked' : 'neutral',
+    accentBar: true,
+    padding: 'xs',
+    gap: 'xs',
+    onClick: (cx) => onZoomPlanet(planet.id, cx),
+    headerZone: h_flex()
+      .w_full()
+      .justify_between()
+      .items_center()
+      .gap(SPACE.s6)
+      .child(
+        div()
+          .min_w(SPACE.s0)
+          .text_size(TEXT_SIZE.bodyLg)
+          .font_semibold()
+          .text_color(t.text)
+          .truncate()
+          .child(bodyLabel(helper)),
+      )
+      .child(
+        statusBadge(t, helper.status, {
+          compact: true,
+          lastKnown: isHostUnavailable(helper, index),
+        }),
+      ),
+    contentZone: h_flex()
+      .w_full()
+      .justify_between()
+      .items_center()
+      .gap(SPACE.s6)
+      .child(
+        div()
+          .min_w(SPACE.s0)
+          .text_size(TEXT_SIZE.caption)
+          .text_color(t.textDim)
+          .truncate()
+          .child(targetSummary),
+      )
+      .child(
+        div().flex_none().text_size(TEXT_SIZE.caption).text_color(t.link).child('Open planet'),
+      ),
+  });
 }

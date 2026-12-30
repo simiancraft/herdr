@@ -14,6 +14,7 @@ import {
 } from '../../../model/select/availability.ts';
 import { sampleWithPriority } from '../../../model/select/sample.ts';
 import type { Machine, System } from '../../../model/types.ts';
+import { disclosureToggle } from '../../../ui/disclosure.ts';
 import { metricPill } from '../../../ui/metric-pill.ts';
 import { CONTROL, OPACITY, RULE, SPACE, TEXT_SIZE, type UiTokens } from '../../../ui/tokens.ts';
 import type { UniverseCanvasProps, UniverseViewHandlers } from '../types.ts';
@@ -291,17 +292,14 @@ function renderMachineFooter(
     .border_color(t.hairline)
     .child(
       systemCount > PREVIEW_SYSTEM_LIMIT
-        ? div()
-            .id(`machine-more-${machine.id}`)
-            .text_size(TEXT_SIZE.body)
-            .text_color(t.link)
-            .cursor_pointer()
-            .hover((s) => s.text_color(t.cyan))
-            .on_click((_e, cx) => {
-              cx.stop_propagation();
-              zoom(cx);
-            })
-            .child(`+${systemCount - PREVIEW_SYSTEM_LIMIT} more`)
+        ? disclosureToggle(t, {
+            id: `machine-more-${machine.id}`,
+            label: `+${systemCount - PREVIEW_SYSTEM_LIMIT} more`,
+            expanded: false,
+            variant: 'inline',
+            tone: 'link',
+            onToggle: zoom,
+          })
         : div()
             .text_size(TEXT_SIZE.body)
             .text_color(t.textMuted)

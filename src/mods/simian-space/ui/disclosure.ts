@@ -5,8 +5,8 @@ import { applyKeyboardFocusMark } from './focus.ts';
 import type { UiTokens } from './tokens.ts';
 import { CONTROL, OPACITY, RULE, SPACE, TEXT_SIZE } from './tokens.ts';
 
-export type DisclosureVariant = 'button' | 'inline' | 'block';
-export type DisclosureTone = 'link' | 'neutral' | 'cyan';
+export type DisclosureVariant = 'button' | 'inline' | 'block' | 'action';
+export type DisclosureTone = 'link' | 'neutral' | 'cyan' | 'primary';
 
 export interface DisclosureToggleOptions {
   id: string;
@@ -35,9 +35,7 @@ export function disclosureToggle(t: UiTokens, options: DisclosureToggleOptions):
   const variantStyle = DISCLOSURE_VARIANT_META[variant];
   const textColor = disabled ? t.textDim : DISCLOSURE_TONE_COLOR[tone](t);
 
-  let el = variantStyle
-    .applyBase(h_flex().id(options.id).items_center().gap(SPACE.s5), t)
-    .text_color(textColor);
+  let el = variantStyle.applyBase(h_flex().id(options.id), t).text_color(textColor);
 
   if (options.tooltip !== undefined && options.tooltip.length > 0) {
     el = el.tooltip(options.tooltip);
@@ -81,6 +79,7 @@ const DISCLOSURE_TONE_COLOR: Record<DisclosureTone, (t: UiTokens) => Color> = {
   link: (t) => t.link,
   neutral: (t) => t.textMuted,
   cyan: (t) => t.cyan,
+  primary: (t) => t.text,
 };
 
 interface DisclosureVariantStyle {
@@ -101,6 +100,8 @@ const DISCLOSURE_VARIANT_META: Record<DisclosureVariant, DisclosureVariantStyle>
   button: {
     applyBase: (el, t) =>
       el
+        .items_center()
+        .gap(SPACE.s5)
         .px(SPACE.s8)
         .py(SPACE.s5)
         .bg(t.panelBg)
@@ -110,15 +111,33 @@ const DISCLOSURE_VARIANT_META: Record<DisclosureVariant, DisclosureVariantStyle>
     applyHover: (s, t) => s.border_color(t.cyan).bg(t.hoverBg),
   },
   inline: {
-    applyBase: (el) => el.text_size(TEXT_SIZE.body),
+    applyBase: (el) => el.items_center().gap(SPACE.s5).text_size(TEXT_SIZE.body),
     applyHover: (s, t) => s.text_color(t.cyan),
   },
   block: {
     applyBase: (el, t) =>
       el
+        .items_center()
+        .gap(SPACE.s5)
         .w_full()
         .h(CONTROL.actionButtonH)
         .px(SPACE.s8)
+        .justify_center()
+        .bg(t.cardBg)
+        .border(RULE.hairline)
+        .border_color(t.borderStrong)
+        .text_size(TEXT_SIZE.body)
+        .font_medium(),
+    applyHover: (s, t) => s.bg(t.hoverBg).border_color(t.cyan),
+  },
+  action: {
+    applyBase: (el, t) =>
+      el
+        .flex_1()
+        .h(CONTROL.actionButtonH)
+        .px(SPACE.s8)
+        .gap(SPACE.s5)
+        .items_center()
         .justify_center()
         .bg(t.cardBg)
         .border(RULE.hairline)

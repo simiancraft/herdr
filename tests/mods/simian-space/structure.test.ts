@@ -606,6 +606,36 @@ describe('Simian Space architecture boundaries', () => {
     expect(audit.multiFunctionPrimitives).toEqual([]);
   });
 
+  test('every Tier 1 (ui/, except ui/tokens.ts) and Tier 2 (bodies/, marks/) primitive is used in production src/mods/simian-space/', () => {
+    const productionTargets = new Set<string>();
+    for (const file of files) {
+      const rel = relative(MOD_ROOT, file).replace(/\\/g, '/');
+      if (
+        (rel.startsWith('ui/') && rel !== 'ui/tokens.ts') ||
+        rel.startsWith('bodies/') ||
+        rel.startsWith('marks/')
+      ) {
+        productionTargets.add(rel);
+      }
+    }
+
+    const importedInSrc = new Set<string>();
+    for (const file of files) {
+      const callerRel = relative(MOD_ROOT, file).replace(/\\/g, '/');
+      const specs = importSpecifiers(readFileSync(file, 'utf8'));
+      for (const spec of specs) {
+        if (!spec.startsWith('.')) continue;
+        const targetRel = relative(MOD_ROOT, resolve(dirname(file), spec)).replace(/\\/g, '/');
+        if (targetRel !== callerRel && productionTargets.has(targetRel)) {
+          importedInSrc.add(targetRel);
+        }
+      }
+    }
+
+    const unused = [...productionTargets].filter((rel) => !importedInSrc.has(rel)).sort();
+    expect(unused).toEqual([]);
+  });
+
   test('views/ use named tokens only, with zero bare font-size, gap, padding, margin, border, radius, or opacity literals', () => {
     const bareStyleCall =
       /\.(?:text_size|gap|px|py|p|pt|pb|pl|pr|mt|border|border_t|border_b|border_l|border_r|rounded|opacity)\(\s*-?\d/;

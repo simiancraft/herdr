@@ -2,7 +2,7 @@ import { v_flex } from 'gpui-base';
 import type { Context, NativeElement } from 'gpui-kit';
 import { div } from 'gpui-kit';
 import { disclosureToggle } from '../../../ui/disclosure.ts';
-import { sectionEyebrow } from '../../../ui/eyebrow.ts';
+import { sectionEyebrow } from '../../../ui/section.ts';
 import type { UiTokens } from '../../../ui/tokens.ts';
 import { RULE, SPACE, TEXT_SIZE } from '../../../ui/tokens.ts';
 

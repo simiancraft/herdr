@@ -10,8 +10,10 @@ import {
 import { formatAgeLabel } from '../../../model/format/time.ts';
 import { ISSUE_KIND_PRESENTATION } from '../../../model/presentation.ts';
 import type { Card } from '../../../model/types.ts';
+import type { ListItemTone } from '../../../ui/list-item.ts';
+import { listItem } from '../../../ui/list-item.ts';
 import type { UiTokens } from '../../../ui/tokens.ts';
-import { OPACITY, RULE, SPACE, TEXT_SIZE, toneColor } from '../../../ui/tokens.ts';
+import { OPACITY, SPACE, TEXT_SIZE, toneColor } from '../../../ui/tokens.ts';
 
 export interface StationLaneRowInput {
   readonly t: UiTokens;
@@ -35,51 +37,59 @@ export function renderStationLaneRow(input: StationLaneRowInput): NativeElement 
   const rowTooltip = formatCardRowTooltip(card, refLabel);
   const titleLead = buildLaneRowTitleLead(t, card, refLabel, dimMarks);
 
+  const hasFlag = card.flag !== null;
+  const accentTone: ListItemTone = inFamily
+    ? 'family'
+    : hasDiscrepancy
+      ? dimMarks
+        ? 'muted'
+        : 'discrepancy'
+      : hasFlag
+        ? dimMarks
+          ? 'muted'
+          : 'flag'
+        : 'neutral';
+  const showAccentBar = inFamily || hasDiscrepancy || hasFlag;
+
+  const topRow = h_flex()
+    .w_full()
+    .items_center()
+    .justify_between()
+    .gap(SPACE.s6)
+    .child(titleLead)
+    .when(card.placedAtMs !== null, (w) =>
+      w.child(
+        div()
+          .flex_none()
+          .text_size(TEXT_SIZE.caption)
+          .text_color(t.textDim)
+          .child(`Placed ${formatAgeLabel(card.placedAtMs, nowMs)}`),
+      ),
+    );
+  const detailZone =
+    card.waitReason !== null || hasDiscrepancy
+      ? buildLaneRowDetail(t, card, hasDiscrepancy, dimMarks)
+      : null;
+
   return v_flex()
     .w_full()
     .h(rowHeight)
     .flex_none()
     .pb(SPACE.s6)
     .child(
-      v_flex()
-        .id(`lane-row-${card.id}`)
-        .w_full()
-        .flex_1()
-        .justify_center()
-        .px(SPACE.s9)
-        .gap(SPACE.s3)
-        .bg(inFamily ? t.familyFill : t.cardBg)
-        .when(inFamily, (el) => el.border_l(RULE.accent).border_color(t.familyHighlight))
-        .when(!inFamily && hasDiscrepancy, (el) =>
-          el.border_l(RULE.accent).border_color(dimMarks ? t.hairline : t.discrepancy),
-        )
-        .when(!(inFamily || hasDiscrepancy) && card.flag !== null, (el) =>
-          el.border_l(RULE.accent).border_color(dimMarks ? t.hairline : t.cardFlag),
-        )
-        .when(dimMode === 'row', (el) => el.opacity(OPACITY.mutedRow))
-        .cursor_pointer()
-        .tooltip(rowTooltip)
-        .hover((s) => s.bg(t.hoverBg))
-        .child(
-          h_flex()
-            .w_full()
-            .items_center()
-            .justify_between()
-            .gap(SPACE.s6)
-            .child(titleLead)
-            .when(card.placedAtMs !== null, (w) =>
-              w.child(
-                div()
-                  .flex_none()
-                  .text_size(TEXT_SIZE.caption)
-                  .text_color(t.textDim)
-                  .child(`Placed ${formatAgeLabel(card.placedAtMs, nowMs)}`),
-              ),
-            ),
-        )
-        .when(card.waitReason !== null || hasDiscrepancy, (w) =>
-          w.child(buildLaneRowDetail(t, card, hasDiscrepancy, dimMarks)),
-        ),
+      listItem(t, {
+        id: `lane-row-${card.id}`,
+        kind: 'lane',
+        surface: inFamily ? 'tinted' : 'card',
+        tone: accentTone,
+        accentBar: showAccentBar,
+        fillHeight: true,
+        dimmed: dimMode === 'row',
+        interactive: true,
+        tooltip: rowTooltip,
+        titleZone: topRow,
+        subtitleZone: detailZone,
+      }),
     );
 }
 

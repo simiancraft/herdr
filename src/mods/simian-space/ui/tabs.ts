@@ -15,6 +15,8 @@ export interface TabsBarOptions {
   wrap?: boolean;
   columns?: 'auto' | 2;
   fullWidth?: boolean;
+  alignCenter?: boolean;
+  role?: 'tab_list' | null;
   tooltip?: string;
 }
 
@@ -26,36 +28,46 @@ export function tabsBar(options: TabsBarOptions): NativeElement {
   const fullWidth = options.fullWidth !== false;
 
   if (options.columns === 2) {
-    const grid = v_flex().role('tab_list').gap(gap);
+    const grid = v_flex();
+    if (options.role !== null) {
+      grid.role(options.role ?? 'tab_list');
+    }
     if (options.id !== undefined) {
       grid.id(options.id);
     }
     if (fullWidth) {
       grid.w_full();
     }
+    grid.gap(gap);
     withTooltip(grid, options.tooltip);
 
     for (let i = 0; i < options.tabZones.length; i += 2) {
-      const row = h_flex().gap(gap);
+      const row = h_flex();
       if (fullWidth) {
         row.w_full();
       }
-      const first = options.tabZones[i];
-      const second = options.tabZones[i + 1];
-      if (first !== undefined) row.child(first);
-      if (second !== undefined) row.child(second);
+      row.gap(gap);
+      const slice = options.tabZones.slice(i, i + 2);
+      row.children(slice);
       grid.child(row);
     }
     return grid;
   }
 
-  const row = h_flex().role('tab_list').items_center().gap(gap);
+  const row = h_flex();
+  if (options.role !== null) {
+    row.role(options.role ?? 'tab_list');
+  }
   if (options.id !== undefined) {
     row.id(options.id);
   }
   if (fullWidth) {
     row.w_full();
   }
+  if (options.alignCenter !== false) {
+    row.items_center();
+  }
+  row.gap(gap);
   if (options.wrap === true) {
     row.flex_wrap();
   }

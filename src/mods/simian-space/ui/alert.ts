@@ -6,7 +6,7 @@ import type { UiTokens } from './tokens.ts';
 import { ICON_SIZE, OPACITY, RULE, SPACE, TEXT_SIZE } from './tokens.ts';
 
 export type AlertTone =
-  'neutral' | 'cyan' | 'attention' | 'error' | 'decision' | 'inspection' | 'paused';
+  'neutral' | 'cyan' | 'attention' | 'error' | 'decision' | 'family' | 'inspection' | 'paused';
 
 export type AlertVariant = 'card' | 'strip' | 'accent-left';
 
@@ -45,13 +45,19 @@ export function alert(t: UiTokens, options: AlertOptions): NativeElement {
   const actionZone = options.actionZone ?? null;
   const multiLine = titleZone !== null && contentZone !== null;
 
-  let el = h_flex().w_full().justify_between().bg(toneStyle.bg(t));
-
-  el = multiLine ? el.items_start() : el.items_center();
-  el = ALERT_VARIANT_APPLY[variant](el, borderColor);
-
+  let el = h_flex().w_full();
   if (options.id !== undefined) {
     el = el.id(options.id);
+  }
+
+  if (variant === 'strip') {
+    el = el.flex_none().px(SPACE.s14).py(SPACE.s6).gap(SPACE.s10);
+    el = multiLine ? el.items_start() : el.items_center();
+    el = el.justify_between().bg(toneStyle.bg(t)).border_t(RULE.hairline).border_color(borderColor);
+  } else {
+    el = el.justify_between().bg(toneStyle.bg(t));
+    el = multiLine ? el.items_start() : el.items_center();
+    el = ALERT_VARIANT_APPLY[variant](el, borderColor);
   }
 
   if (options.tooltip !== undefined && options.tooltip.length > 0) {
@@ -132,6 +138,11 @@ const ALERT_TONE_META: Record<AlertTone, AlertToneStyle> = {
     border: (t) => t.decision,
     accent: (t) => t.decision,
   },
+  family: {
+    bg: (t) => t.familyFill,
+    border: (t) => t.familyHighlight,
+    accent: (t) => t.familyHighlight,
+  },
   inspection: {
     bg: (t) => t.eventInspectionFill,
     border: (t) => t.eventInspection,
@@ -186,6 +197,8 @@ function buildAlertBody(
   contentZone: NativeElement | null,
 ): NativeElement | null {
   if (titleZone === null && contentZone === null) return null;
+  if (titleZone === null && contentZone !== null) return contentZone;
+  if (titleZone !== null && contentZone === null) return titleZone;
   const body = v_flex().flex_1().min_w(SPACE.s0).gap(SPACE.s4);
   if (titleZone !== null) {
     body.child(titleZone);
@@ -201,9 +214,14 @@ function stopPropagation(_event: unknown, cx: Context): void {
 }
 
 function wrapAlertAction(actionZone: NativeElement, guardBubble: boolean): NativeElement {
-  const wrapper = h_flex().flex_none().items_center().gap(SPACE.s6);
   if (!guardBubble) {
-    return wrapper.child(actionZone);
+    return actionZone;
   }
-  return wrapper.on_mouse_down('left', stopPropagation).on_click(stopPropagation).child(actionZone);
+  return h_flex()
+    .flex_none()
+    .items_center()
+    .gap(SPACE.s6)
+    .on_mouse_down('left', stopPropagation)
+    .on_click(stopPropagation)
+    .child(actionZone);
 }

@@ -7,9 +7,11 @@ import { ICONS } from '../../model/assets.ts';
 import { bodyLabel, formatNarrowPlanetContext } from '../../model/format/agent.ts';
 import { SCAN_MODES, viewTitleFor } from '../../model/presentation.ts';
 import type { Body, Machine, ScanMode, System } from '../../model/types.ts';
+import { type BreadcrumbItem, breadcrumb } from '../../ui/breadcrumb.ts';
+import { button } from '../../ui/button.ts';
 import { applyKeyboardFocusMark } from '../../ui/focus.ts';
-import { toggleChip } from '../../ui/toggle-chip.ts';
-import { CONTROL, ICON_SIZE, OPACITY, RULE, SPACE, TEXT_SIZE } from '../../ui/tokens.ts';
+import { toggleChip } from '../../ui/toggle.ts';
+import { CONTROL, ICON_SIZE, RULE, SPACE, TEXT_SIZE } from '../../ui/tokens.ts';
 import { TOP_BAR_H } from './layout.ts';
 import type { ShellProps } from './types.ts';
 
@@ -101,36 +103,18 @@ function renderLeftCluster(
 
 function renderBackButton(props: ShellProps, focusedId: string | null): NativeElement {
   const { t, canGoBack, narrowWindow, handlers } = props;
-  return applyKeyboardFocusMark(
-    h_flex()
-      .id('top-back')
-      .flex_none()
-      .h(CONTROL.buttonH)
-      .px(SPACE.s8)
-      .gap(SPACE.s5)
-      .items_center()
-      .border(RULE.hairline)
-      .border_color(t.hairline)
-      .text_size(TEXT_SIZE.body)
-      .text_color(canGoBack ? t.text : t.textDim)
-      .when(canGoBack, (el) =>
-        el
-          .cursor_pointer()
-          .hover((s) => s.bg(t.hoverBg).border_color(t.borderStrong))
-          .on_click((_e, cx) => handlers.onBack(cx)),
-      )
-      .when(!canGoBack, (el) => el.opacity(OPACITY.disabled))
-      .child(
-        svg(ICONS.back)
-          .size(ICON_SIZE.md)
-          .flex_none()
-          .text_color(canGoBack ? t.text : t.textDim),
-      )
-      .tooltip('Back')
-      .when(!narrowWindow, (el) => el.child('Back')),
-    t,
-    focusedId === 'top-back',
-  );
+  return button(t, {
+    id: 'top-back',
+    ...(narrowWindow ? {} : { label: 'Back' }),
+    icon: ICONS.back,
+    tone: 'ghost',
+    size: 'toolbar',
+    align: 'start',
+    disabled: !canGoBack,
+    focused: focusedId === 'top-back',
+    tooltip: 'Back',
+    onClick: (cx) => handlers.onBack(cx),
+  });
 }
 
 function renderBreadcrumbTrail(
@@ -141,76 +125,38 @@ function renderBreadcrumbTrail(
   focusedId: string | null,
 ): NativeElement {
   const { t, scale, handlers } = props;
-  return h_flex()
-    .flex_1()
-    .min_w(SPACE.s0)
-    .overflow_hidden()
-    .items_center()
-    .gap(SPACE.s6)
-    .text_size(TEXT_SIZE.body)
-    .text_color(t.textMuted)
-    .child(
-      applyKeyboardFocusMark(
-        div()
-          .id('crumb-universe')
-          .flex_none()
-          .cursor_pointer()
-          .hover((s) => s.text_color(t.text))
-          .on_click((_e, cx) => handlers.onCrumbUniverse(cx))
-          .child('All'),
-        t,
-        focusedId === 'crumb-universe',
-        'link',
-      ),
-    )
-    .when(machine !== null && scale !== 'all', (mEl) =>
-      mEl.child(div().flex_none().text_color(t.textDim).child('/')).child(
-        applyKeyboardFocusMark(
-          div()
-            .id('crumb-machine')
-            .min_w(SPACE.s0)
-            .truncate()
-            .cursor_pointer()
-            .hover((s) => s.text_color(t.text))
-            .on_click((_e, cx) => {
-              if (machine) handlers.onCrumbMachine(machine.id, cx);
-            })
-            .child(machine?.displayName ?? ''),
-          t,
-          focusedId === 'crumb-machine',
-          'link',
-        ),
-      ),
-    )
-    .when(sys !== null && (scale === 'system' || scale === 'planet'), (sEl) =>
-      sEl.child(div().flex_none().text_color(t.textDim).child('/')).child(
-        applyKeyboardFocusMark(
-          div()
-            .id('crumb-system')
-            .min_w(SPACE.s0)
-            .truncate()
-            .cursor_pointer()
-            .hover((s) => s.text_color(t.text))
-            .on_click((_e, cx) => {
-              if (sys) handlers.onCrumbSystem(sys.id, cx);
-            })
-            .child(sys?.name ?? ''),
-          t,
-          focusedId === 'crumb-system',
-          'link',
-        ),
-      ),
-    )
-    .when(planet !== null && scale === 'planet', (pEl) =>
-      pEl.child(div().flex_none().text_color(t.textDim).child('/')).child(
-        div()
-          .min_w(SPACE.s0)
-          .truncate()
-          .text_color(t.text)
-          .font_medium()
-          .child(planet ? bodyLabel(planet) : ''),
-      ),
-    );
+  const items: BreadcrumbItem[] = [
+    {
+      id: 'crumb-universe',
+      label: 'All',
+      shrinkable: false,
+      focused: focusedId === 'crumb-universe',
+      onClick: (cx) => handlers.onCrumbUniverse(cx),
+    },
+  ];
+  if (machine !== null && scale !== 'all') {
+    items.push({
+      id: 'crumb-machine',
+      label: machine.displayName,
+      focused: focusedId === 'crumb-machine',
+      onClick: (cx) => handlers.onCrumbMachine(machine.id, cx),
+    });
+  }
+  if (sys !== null && (scale === 'system' || scale === 'planet')) {
+    items.push({
+      id: 'crumb-system',
+      label: sys.name,
+      focused: focusedId === 'crumb-system',
+      onClick: (cx) => handlers.onCrumbSystem(sys.id, cx),
+    });
+  }
+  if (planet !== null && scale === 'planet') {
+    items.push({
+      label: bodyLabel(planet),
+      current: true,
+    });
+  }
+  return breadcrumb(t, { items, role: null });
 }
 
 function renderScanCluster(props: ShellProps, focusedId: string | null): NativeElement {
@@ -360,21 +306,13 @@ function renderModeToggle(props: ShellProps, focusedId: string | null): NativeEl
 
 function renderCloseOverlayButton(props: ShellProps, focusedId: string | null): NativeElement {
   const { t, handlers } = props;
-  return applyKeyboardFocusMark(
-    h_flex()
-      .id('top-close-overlay')
-      .w(CONTROL.iconButtonSize)
-      .h(CONTROL.iconButtonSize)
-      .items_center()
-      .justify_center()
-      .border(RULE.hairline)
-      .border_color(t.hairline)
-      .cursor_pointer()
-      .tooltip('Close Simian Space overlay (Esc)')
-      .hover((s) => s.bg(t.hoverBg).border_color(t.borderStrong))
-      .on_click((_e, cx) => handlers.onCloseOverlay(cx))
-      .child(svg(ICONS.close).size(ICON_SIZE.md).flex_none().text_color(t.textMuted)),
-    t,
-    focusedId === 'top-close-overlay',
-  );
+  return button(t, {
+    id: 'top-close-overlay',
+    icon: ICONS.close,
+    tone: 'quiet',
+    size: 'icon',
+    focused: focusedId === 'top-close-overlay',
+    tooltip: 'Close Simian Space overlay (Esc)',
+    onClick: (cx) => handlers.onCloseOverlay(cx),
+  });
 }

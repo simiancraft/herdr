@@ -2,7 +2,7 @@
 
 import { h_flex, v_flex } from 'gpui-base';
 import type { NativeElement } from 'gpui-kit';
-import { div, svg } from 'gpui-kit';
+import { div } from 'gpui-kit';
 import { ICONS } from '../../model/assets.ts';
 import { bodyLabel, formatRoleHeading, formatSoftwareLine } from '../../model/format/agent.ts';
 import { WORKING_TOTAL_TOOLTIP } from '../../model/format/fleet.ts';
@@ -13,20 +13,15 @@ import { LINE_STATE_PRESENTATION } from '../../model/presentation.ts';
 import { activeFactory, resolveColdStartSystem } from '../../model/select/selection.ts';
 import type { SnapshotIndex } from '../../model/select/snapshot-index.ts';
 import type { Body, Factory, TopTab, UniverseScale } from '../../model/types.ts';
-import { sectionEyebrow } from '../../ui/eyebrow.ts';
 import { applyKeyboardFocusMark } from '../../ui/focus.ts';
 import { metricPill } from '../../ui/metric-pill.ts';
+import { scrollArea } from '../../ui/scroll-area.ts';
+import { sectionEyebrow } from '../../ui/section.ts';
 import { separator } from '../../ui/separator.ts';
-import { tailLine } from '../../ui/tail-line.ts';
-import {
-  CONTROL,
-  ICON_SIZE,
-  RULE,
-  SPACE,
-  TEXT_SIZE,
-  toneColor,
-  type UiTokens,
-} from '../../ui/tokens.ts';
+import { tabTrigger } from '../../ui/tab-trigger.ts';
+import { tabsBar } from '../../ui/tabs.ts';
+import { tailLine } from '../../ui/text.ts';
+import { CONTROL, RULE, SPACE, TEXT_SIZE, toneColor, type UiTokens } from '../../ui/tokens.ts';
 import { RAIL_NARROW_W, RAIL_W } from './layout.ts';
 import type { ShellHandlers, ShellProps } from './types.ts';
 
@@ -84,47 +79,39 @@ export function renderLeftRail(props: ShellProps): NativeElement {
   const railWidth = narrowWindow ? RAIL_NARROW_W : RAIL_W;
   const cardPad = narrowWindow ? SPACE.s10 : SPACE.s12;
 
-  return v_flex()
-    .w(railWidth)
-    .h_full()
-    .flex_none()
-    .overflow_y_scrollbar()
-    .p(cardPad)
-    .gap(SPACE.s0)
-    .child(renderFleetSummaryCard(props, railWidth, cardPad, focusedId))
-    .when(tab === 'universe' && scale === 'all' && coldStartSystem !== null, (el) =>
-      coldStartSystem !== null
-        ? el.child(renderColdStartCard(t, coldStartSystem, cardPad, focusedId, handlers))
-        : el,
-    )
-    .when(tab === 'universe' && !props.factoryBoardConfigured && showLowerCards, (el) =>
-      el.child(renderBoardSetupCard(t, cardPad, focusedId, handlers)),
-    )
-    .when(showLowerCards && tab === 'universe', (el) =>
-      el.child(
-        renderUniverseRailCard(
-          t,
-          index,
-          scale,
-          planetId,
-          index.hasUnknownStatus,
-          focusedId,
-          handlers,
-        ),
-      ),
-    )
-    .when(showLowerCards && tab === 'factories' && currentFactory !== null, (el) =>
-      el.child(
-        renderFactoryRailCard(
-          t,
-          snapshot.factories,
-          currentFactory as Factory,
-          nowMs,
-          focusedId,
-          handlers,
-        ),
+  const items: NativeElement[] = [renderFleetSummaryCard(props, railWidth, cardPad, focusedId)];
+  if (tab === 'universe' && scale === 'all' && coldStartSystem !== null) {
+    items.push(renderColdStartCard(t, coldStartSystem, cardPad, focusedId, handlers));
+  }
+  if (tab === 'universe' && !props.factoryBoardConfigured && showLowerCards) {
+    items.push(renderBoardSetupCard(t, cardPad, focusedId, handlers));
+  }
+  if (showLowerCards && tab === 'universe') {
+    items.push(
+      renderUniverseRailCard(
+        t,
+        index,
+        scale,
+        planetId,
+        index.hasUnknownStatus,
+        focusedId,
+        handlers,
       ),
     );
+  }
+  if (showLowerCards && tab === 'factories' && currentFactory !== null) {
+    items.push(
+      renderFactoryRailCard(t, snapshot.factories, currentFactory, nowMs, focusedId, handlers),
+    );
+  }
+
+  return scrollArea({
+    width: railWidth,
+    fullHeight: true,
+    padding: cardPad,
+    gap: SPACE.s0,
+    itemZones: items,
+  });
 }
 
 function renderNavButton(
@@ -133,39 +120,18 @@ function renderNavButton(
   focusedId: string | null,
 ): NativeElement {
   const { t, tab, narrowWindow, handlers } = props;
-  const active = tab === item.id;
-
-  return applyKeyboardFocusMark(
-    v_flex()
-      .id(`nav-${item.id}`)
-      .flex_1()
-      .min_w(SPACE.s0)
-      .py(narrowWindow ? SPACE.s4 : SPACE.s6)
-      .px(SPACE.s2)
-      .items_center()
-      .gap(SPACE.s3)
-      .when(active, (el) => el.bg(t.cyanFill).border_b(RULE.hairline).border_color(t.cyan))
-      .when(!active, (el) => el.border(RULE.hairline).border_color(t.transparent))
-      .cursor_pointer()
-      .tooltip(item.tip)
-      .hover((s) => (active ? s.bg(t.cyanFill) : s.bg(t.hoverBg)))
-      .on_click((_e, cx) => handlers.onSelectTab(item.id, cx))
-      .child(
-        svg(item.icon)
-          .size(narrowWindow ? ICON_SIZE.lg : ICON_SIZE.xl)
-          .flex_none()
-          .text_color(active ? t.cyan : t.textMuted),
-      )
-      .child(
-        div()
-          .text_size(TEXT_SIZE.tag)
-          .font_medium()
-          .text_color(active ? t.cyan : t.textDim)
-          .child(item.label),
-      ),
-    t,
-    focusedId === `nav-${item.id}`,
-  );
+  return tabTrigger(t, {
+    id: `nav-${item.id}`,
+    label: item.label,
+    icon: item.icon,
+    selected: tab === item.id,
+    size: narrowWindow ? 'sm' : 'md',
+    orientation: 'stacked',
+    role: 'button',
+    focused: focusedId === `nav-${item.id}`,
+    tooltip: item.tip,
+    onSelect: (cx) => handlers.onSelectTab(item.id, cx),
+  });
 }
 
 function renderFleetSummaryCard(
@@ -201,13 +167,13 @@ function renderFleetSummaryCard(
     .p(cardPad)
     .gap(narrowWindow ? SPACE.s8 : SPACE.s10)
     .child(
-      navGrid.columns === 2
-        ? v_flex()
-            .w_full()
-            .gap(SPACE.s4)
-            .child(h_flex().w_full().gap(SPACE.s4).children(NAV_ITEMS.slice(0, 2).map(navBtn)))
-            .child(h_flex().w_full().gap(SPACE.s4).children(NAV_ITEMS.slice(2, 4).map(navBtn)))
-        : h_flex().w_full().gap(SPACE.s4).children(NAV_ITEMS.map(navBtn)),
+      tabsBar({
+        tabZones: NAV_ITEMS.map(navBtn),
+        gap: SPACE.s4,
+        columns: navGrid.columns === 2 ? 2 : 'auto',
+        alignCenter: false,
+        role: null,
+      }),
     )
     .child(separator(t))
     .child(

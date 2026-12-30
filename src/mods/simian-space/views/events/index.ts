@@ -7,8 +7,8 @@ import { formatEventsCountLabel, matchesEventFilter } from '../../model/mode.ts'
 import type { SnapshotIndex } from '../../model/select/snapshot-index.ts';
 import type { EventFilter, SelectionTarget, TimelineEvent } from '../../model/types.ts';
 import { emptyState } from '../../ui/empty.ts';
-import { sectionEyebrow } from '../../ui/eyebrow.ts';
-import { toggleChip } from '../../ui/toggle-chip.ts';
+import { sectionEyebrow } from '../../ui/section.ts';
+import { toggleChip } from '../../ui/toggle.ts';
 import { SPACE, TEXT_SIZE, type UiTokens } from '../../ui/tokens.ts';
 import { virtualList } from '../../ui/virtual-list.ts';
 import { eventsTabLayout } from './layout.ts';

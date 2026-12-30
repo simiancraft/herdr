@@ -1,9 +1,10 @@
-import { h_flex, v_flex } from 'gpui-base';
+import { h_flex } from 'gpui-base';
 import type { NativeElement } from 'gpui-kit';
 import { div } from 'gpui-kit';
 import { formatAgeAgo } from '../../../model/format/time.ts';
 import type { Factory, Station } from '../../../model/types.ts';
-import { RULE, SPACE, TEXT_SIZE } from '../../../ui/tokens.ts';
+import { card } from '../../../ui/card.ts';
+import { SPACE, TEXT_SIZE } from '../../../ui/tokens.ts';
 import type { InspectorProps } from '../layout.ts';
 import { inspectorFrame } from '../layout.ts';
 
@@ -62,63 +63,59 @@ function renderDecisionStationCard(
         ? `Oldest placed ${oldestAgo}`
         : 'Placement time unknown';
 
-  return v_flex()
-    .id(`decisions-station-${st.id}`)
-    .p(SPACE.s11)
-    .gap(SPACE.s6)
-    .bg(t.cardBg)
-    .border_l(RULE.accent)
-    .border_color(!isUnavailable && count > 0 ? t.decision : t.hairline)
-    .cursor_pointer()
-    .hover((s) => s.bg(t.hoverBg))
-    .on_click((_e, cx) => {
-      cx.stop_propagation();
-      handlers.onFollowStationExit(factory.id, st.id, cx);
-    })
+  const topRow = h_flex()
+    .w_full()
+    .justify_between()
+    .items_center()
+    .gap(SPACE.s8)
     .child(
-      h_flex()
-        .w_full()
-        .justify_between()
-        .items_center()
-        .gap(SPACE.s8)
-        .child(
-          div()
-            .min_w(SPACE.s0)
-            .text_size(TEXT_SIZE.leadLg)
-            .font_semibold()
-            .text_color(isUnavailable ? t.textDim : t.text)
-            .truncate()
-            .child(`${st.code} · ${st.label}`),
-        )
-        .child(
-          div()
-            .flex_none()
-            .text_size(TEXT_SIZE.body)
-            .font_semibold()
-            .text_color(!isUnavailable && count > 0 ? t.decision : t.textDim)
-            .child(countLabel),
-        ),
+      div()
+        .min_w(SPACE.s0)
+        .text_size(TEXT_SIZE.leadLg)
+        .font_semibold()
+        .text_color(isUnavailable ? t.textDim : t.text)
+        .truncate()
+        .child(`${st.code} · ${st.label}`),
     )
     .child(
-      h_flex()
-        .w_full()
-        .justify_between()
-        .items_center()
-        .gap(SPACE.s8)
-        .child(
-          div()
-            .min_w(SPACE.s0)
-            .text_size(TEXT_SIZE.compact)
-            .text_color(t.textDim)
-            .truncate()
-            .child(detailText),
-        )
-        .child(
-          div()
-            .flex_none()
-            .text_size(TEXT_SIZE.compact)
-            .text_color(isUnavailable ? t.textDim : t.link)
-            .child(isUnavailable ? 'Details' : 'Open'),
-        ),
+      div()
+        .flex_none()
+        .text_size(TEXT_SIZE.body)
+        .font_semibold()
+        .text_color(!isUnavailable && count > 0 ? t.decision : t.textDim)
+        .child(countLabel),
     );
+
+  const bottomRow = h_flex()
+    .w_full()
+    .justify_between()
+    .items_center()
+    .gap(SPACE.s8)
+    .child(
+      div()
+        .min_w(SPACE.s0)
+        .text_size(TEXT_SIZE.compact)
+        .text_color(t.textDim)
+        .truncate()
+        .child(detailText),
+    )
+    .child(
+      div()
+        .flex_none()
+        .text_size(TEXT_SIZE.compact)
+        .text_color(isUnavailable ? t.textDim : t.link)
+        .child(isUnavailable ? 'Details' : 'Open'),
+    );
+
+  return card(t, {
+    id: `decisions-station-${st.id}`,
+    surface: 'card',
+    tone: !isUnavailable && count > 0 ? 'decision' : 'neutral',
+    accentBar: true,
+    padding: 'inset',
+    gap: 'sm',
+    fullWidth: false,
+    onClick: (cx) => handlers.onFollowStationExit(factory.id, st.id, cx),
+    itemZones: [topRow, bottomRow],
+  });
 }

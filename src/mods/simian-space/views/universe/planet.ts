@@ -5,6 +5,8 @@ import { planetVisual } from '../../marks/body.ts';
 import { bodyLabel, formatLocation, formatSoftwareLine } from '../../model/format/agent.ts';
 import { areAllHostsUnavailable } from '../../model/select/availability.ts';
 import { hasWaitingInSubtree, summarizeHelpersBelow } from '../../model/select/subtree.ts';
+import { emptyState } from '../../ui/empty.ts';
+import { scrollArea } from '../../ui/scroll-area.ts';
 import { SPACE, TEXT_SIZE } from '../../ui/tokens.ts';
 import { renderDirectMoonsSection, renderParentJumpLink } from './parts/planet-moons.ts';
 import type { UniverseCanvasProps } from './types.ts';
@@ -24,7 +26,12 @@ export function renderPlanetScale(props: UniverseCanvasProps): NativeElement {
       .items_center()
       .justify_center()
       .child(
-        div().text_size(TEXT_SIZE.subhead).text_color(t.textMuted).child('No planet selected.'),
+        emptyState(t, {
+          variant: 'inline',
+          tone: 'muted',
+          size: 'md',
+          description: 'No planet selected.',
+        }),
       );
   }
 
@@ -36,70 +43,69 @@ export function renderPlanetScale(props: UniverseCanvasProps): NativeElement {
     ? `${formatSoftwareLine(planet)} · ${planet.account}`
     : formatSoftwareLine(planet);
 
-  return v_flex()
-    .w_full()
-    .flex_1()
-    .min_h(SPACE.s0)
-    .overflow_y_scrollbar()
-    .items_center()
-    .p(SPACE.s24)
-    .gap(SPACE.s18)
-    .child(
-      v_flex()
-        .items_center()
-        .gap(SPACE.s4)
-        .child(
-          div()
-            .text_size(TEXT_SIZE.displayLg)
-            .font_semibold()
-            .text_color(t.text)
-            .child(bodyLabel(planet)),
-        )
-        .child(div().text_size(TEXT_SIZE.bodyLg).text_color(t.textMuted).child(softwareSubtitle))
-        .child(
-          div()
-            .text_size(TEXT_SIZE.body)
-            .text_color(t.textDim)
-            .child(formatLocation(planet, placedSystem)),
-        ),
-    )
-    .child(
-      planetVisual(t, planet, {
-        scale: 'zoom',
-        frameSize: Math.max(
-          ZOOM_FRAME_MIN_PX,
-          Math.min(
-            ZOOM_FRAME_MAX_PX,
-            props.canvasWidth * ZOOM_FRAME_WIDTH_SHARE,
-            props.canvasHeight - ZOOM_FRAME_CHROME_H_PX,
-          ),
-        ),
-        selected: true,
-        reducedMotion,
-        moons,
-        blockedMoons: helperSubtree.blocked,
-        blockedMoonsLastKnown: areAllHostsUnavailable(helperSubtree.blocked, index),
-        isMoonWaiting: (moon) => hasWaitingInSubtree(moon, index),
-        moonWaitingCount: (moon) => summarizeHelpersBelow(moon.id, index).blocked.length,
-        totalMoons: helperSubtree.total,
-        directMoons: helperSubtree.direct,
-        selectedMoonId: props.selection.kind === 'body' ? props.selection.bodyId : null,
-        onSelectMoon: (moonId, cx) => handlers.onZoomPlanet(moonId, cx),
-      }),
-    )
-    .when(parent !== null, (el) =>
-      parent !== null ? el.child(renderParentJumpLink(t, parent, handlers.onZoomPlanet)) : el,
-    )
-    .when(moons.length > 0, (el) =>
-      el.child(
-        renderDirectMoonsSection({
-          t,
-          moons,
-          selection: props.selection,
-          index,
-          nowMs,
-          onZoomPlanet: handlers.onZoomPlanet,
-        }),
+  const itemZones: NativeElement[] = [
+    v_flex()
+      .items_center()
+      .gap(SPACE.s4)
+      .child(
+        div()
+          .text_size(TEXT_SIZE.displayLg)
+          .font_semibold()
+          .text_color(t.text)
+          .child(bodyLabel(planet)),
+      )
+      .child(div().text_size(TEXT_SIZE.bodyLg).text_color(t.textMuted).child(softwareSubtitle))
+      .child(
+        div()
+          .text_size(TEXT_SIZE.body)
+          .text_color(t.textDim)
+          .child(formatLocation(planet, placedSystem)),
       ),
+    planetVisual(t, planet, {
+      scale: 'zoom',
+      frameSize: Math.max(
+        ZOOM_FRAME_MIN_PX,
+        Math.min(
+          ZOOM_FRAME_MAX_PX,
+          props.canvasWidth * ZOOM_FRAME_WIDTH_SHARE,
+          props.canvasHeight - ZOOM_FRAME_CHROME_H_PX,
+        ),
+      ),
+      selected: true,
+      reducedMotion,
+      moons,
+      blockedMoons: helperSubtree.blocked,
+      blockedMoonsLastKnown: areAllHostsUnavailable(helperSubtree.blocked, index),
+      isMoonWaiting: (moon) => hasWaitingInSubtree(moon, index),
+      moonWaitingCount: (moon) => summarizeHelpersBelow(moon.id, index).blocked.length,
+      totalMoons: helperSubtree.total,
+      directMoons: helperSubtree.direct,
+      selectedMoonId: props.selection.kind === 'body' ? props.selection.bodyId : null,
+      onSelectMoon: (moonId, cx) => handlers.onZoomPlanet(moonId, cx),
+    }),
+  ];
+
+  if (parent !== null) {
+    itemZones.push(renderParentJumpLink(t, parent, handlers.onZoomPlanet));
+  }
+  if (moons.length > 0) {
+    itemZones.push(
+      renderDirectMoonsSection({
+        t,
+        moons,
+        selection: props.selection,
+        index,
+        nowMs,
+        onZoomPlanet: handlers.onZoomPlanet,
+      }),
     );
+  }
+
+  return scrollArea({
+    fill: true,
+    align: 'center',
+    padding: SPACE.s24,
+    gap: SPACE.s18,
+    itemZones,
+  });
 }

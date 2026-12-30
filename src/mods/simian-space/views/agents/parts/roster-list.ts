@@ -1,5 +1,5 @@
 import type { VirtualListScrollHandle } from 'gpui-base';
-import { h_flex, Scrollbar, v_flex, v_virtual_list } from 'gpui-base';
+import { h_flex } from 'gpui-base';
 import type { Context, NativeElement } from 'gpui-kit';
 import { div } from 'gpui-kit';
 import { AGENTS_UNSEEN_TOOLTIP, formatAgentsSummary } from '../../../model/format/fleet.ts';
@@ -9,6 +9,7 @@ import { countAgentsSummary } from '../../../model/select/snapshot-index.ts';
 import type { Body, SelectionTarget } from '../../../model/types.ts';
 import type { UiTokens } from '../../../ui/tokens.ts';
 import { SPACE, TEXT_SIZE } from '../../../ui/tokens.ts';
+import { virtualList } from '../../../ui/virtual-list.ts';
 import type { AgentRowLayout } from './agent-row.ts';
 import { AGENT_COL_WIDTH, AGENT_ROW_HEIGHT, renderAgentRow } from './agent-row.ts';
 
@@ -43,41 +44,28 @@ export function renderAgentsRosterList(props: AgentsRosterListProps): NativeElem
   } = props;
   const rowHeight = AGENT_ROW_HEIGHT[layout];
 
-  const list = v_virtual_list(
-    'agents-list',
-    sorted.length,
-    rowHeight,
-    (idx) => sorted[idx]?.id ?? String(idx),
-    (range) =>
-      sorted.slice(range.start, range.end).map((body) =>
-        renderAgentRow({
-          t,
-          body,
-          placedSystem: index.systemById.get(body.systemId) ?? null,
-          hostUnavailable: isHostUnavailable(body, index),
-          selection,
-          focused: focusedBodyId === body.id,
-          nowMs,
-          layout,
-          showContextCol,
-        }),
-      ),
-  )
-    .size_full()
-    .on_item_click((bodyId, cx) => onClickAgentRow(bodyId, cx));
-
-  if (scrollHandle !== null) {
-    list.track_scroll(scrollHandle);
-  }
-
-  return v_flex()
-    .id('agents-list-viewport')
-    .relative()
-    .w_full()
-    .flex_1()
-    .min_h(SPACE.s0)
-    .child(list)
-    .child(Scrollbar.vertical('agents-list').absolute().inset_0());
+  return virtualList({
+    id: 'agents-list',
+    viewportId: 'agents-list-viewport',
+    items: sorted,
+    itemExtent: rowHeight,
+    fill: true,
+    handle: scrollHandle,
+    getKey: (body) => body.id,
+    onItemClick: onClickAgentRow,
+    renderItem: (body) =>
+      renderAgentRow({
+        t,
+        body,
+        placedSystem: index.systemById.get(body.systemId) ?? null,
+        hostUnavailable: isHostUnavailable(body, index),
+        selection,
+        focused: focusedBodyId === body.id,
+        nowMs,
+        layout,
+        showContextCol,
+      }),
+  });
 }
 
 /** Wide-table column header strip aligned with the row cell widths in `agent-row.ts`. */

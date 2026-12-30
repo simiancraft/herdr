@@ -8,6 +8,7 @@ import { CONTROL, OPACITY, RULE, SPACE, TEXT_SIZE } from './tokens.ts';
 export type BadgeTone =
   | 'neutral'
   | 'muted'
+  | 'dim'
   | 'cyan'
   | 'link'
   | 'working'
@@ -23,7 +24,7 @@ export type BadgeTone =
   | 'family'
   | 'refactor';
 
-export type BadgeVariant = 'subtle' | 'outline' | 'solid' | 'interactive';
+export type BadgeVariant = 'subtle' | 'outline' | 'solid' | 'interactive' | 'chip';
 
 export type BadgeSize = 'xs' | 'sm' | 'md';
 
@@ -37,6 +38,8 @@ export interface BadgeOptions {
   trailingGlyph?: string | undefined;
   trailingTone?: BadgeTone | undefined;
   trailingZone?: NativeElement | undefined;
+  highlighted?: boolean | undefined;
+  borderTone?: 'hairline' | 'tone' | undefined;
   selected?: boolean | undefined;
   dimmed?: boolean | undefined;
   disabled?: boolean | undefined;
@@ -70,7 +73,8 @@ interface VariantPalette {
 
 const BADGE_TONE_PALETTE: Record<BadgeTone, (t: UiTokens) => TonePalette> = {
   neutral: (t) => ({ text: t.text, fill: t.cardBg, border: t.hairline }),
-  muted: (t) => ({ text: t.textDim, fill: t.cardBg, border: t.hairline }),
+  muted: (t) => ({ text: t.textMuted, fill: t.cardBg, border: t.hairline }),
+  dim: (t) => ({ text: t.textDim, fill: t.cardBg, border: t.textDim }),
   cyan: (t) => ({ text: t.cyan, fill: t.cyanFill, border: t.cyan }),
   link: (t) => ({ text: t.link, fill: t.cardBg, border: t.link }),
   working: (t) => ({ text: t.working, fill: t.workingFill, border: t.working }),
@@ -99,6 +103,7 @@ const BADGE_VARIANT_RESOLVER: Record<
   outline: (_t, p) => ({ bg: null, border: p.border, text: p.text, semibold: true }),
   solid: (t, p) => ({ bg: p.text, border: p.border, text: t.onAccent, semibold: true }),
   interactive: (_t, p) => ({ bg: p.fill, border: p.border, text: p.text, semibold: false }),
+  chip: (t, p) => ({ bg: t.cardBg, border: p.border, text: p.text, semibold: false }),
 };
 
 const BADGE_SIZE_SPEC: Record<BadgeSize, SizeSpec> = {
@@ -142,8 +147,41 @@ export function badge(t: UiTokens, options: BadgeOptions): NativeElement {
   const focused = options.focused === true;
 
   const tonePalette = BADGE_TONE_PALETTE[tone](t);
-  const resolved = resolveSurface(t, variant, tonePalette, selected, disabled);
   const sizeSpec = BADGE_SIZE_SPEC[size];
+
+  if (variant === 'chip') {
+    return renderChipBadge(t, tonePalette, options, selected, dimmed, disabled, focused);
+  }
+
+  const resolved = resolveSurface(t, variant, tonePalette, selected, disabled);
+
+  const isSimpleOutlineTag =
+    variant === 'outline' &&
+    !disabled &&
+    !dimmed &&
+    !focused &&
+    options.glyph === undefined &&
+    options.secondaryLabel === undefined &&
+    options.trailingGlyph === undefined &&
+    options.trailingZone === undefined &&
+    options.onClick === undefined;
+
+  if (isSimpleOutlineTag) {
+    let tag = div()
+      .px(sizeSpec.px)
+      .py(sizeSpec.py)
+      .border(RULE.hairline)
+      .border_color(resolved.border)
+      .text_size(sizeSpec.textSize)
+      .font_semibold()
+      .text_color(resolved.text);
+    if (options.id !== undefined) tag = tag.id(options.id);
+    if (options.tooltip !== undefined && options.tooltip.length > 0) {
+      tag = tag.tooltip(options.tooltip);
+    }
+    if (options.label !== undefined) tag = tag.child(options.label);
+    return tag;
+  }
 
   let el = h_flex().flex_none().items_center().gap(sizeSpec.gap);
   if (options.id !== undefined) el = el.id(options.id);
@@ -201,6 +239,79 @@ export function badge(t: UiTokens, options: BadgeOptions): NativeElement {
   if (options.trailingZone !== undefined) {
     el = el.child(options.trailingZone);
   }
+
+  return applyKeyboardFocusMark(el, t, focused, 'button');
+}
+
+function renderChipBadge(
+  t: UiTokens,
+  tonePalette: TonePalette,
+  options: BadgeOptions,
+  selected: boolean,
+  dimmed: boolean,
+  disabled: boolean,
+  focused: boolean,
+): NativeElement {
+  const highlighted = options.highlighted === true;
+  const bg = disabled ? t.panelBg : selected ? t.cyanFill : highlighted ? t.familyFill : t.cardBg;
+  const border = disabled
+    ? t.hairline
+    : selected
+      ? t.cyan
+      : highlighted
+        ? t.familyHighlight
+        : options.borderTone === 'tone'
+          ? tonePalette.border
+          : t.hairline;
+  const color = disabled ? t.textDim : tonePalette.text;
+
+  let el = h_flex();
+  if (options.id !== undefined) el = el.id(options.id);
+  el = el
+    .h(CONTROL.chipH)
+    .px(SPACE.s5)
+    .gap(SPACE.s3)
+    .items_center()
+    .bg(bg)
+    .border(RULE.hairline)
+    .border_color(border)
+    .text_size(TEXT_SIZE.caption)
+    .text_color(color);
+
+  if (disabled) {
+    el = el.opacity(OPACITY.disabledIcon);
+  } else {
+    if (options.onClick !== undefined) {
+      el = el.cursor_pointer();
+    }
+    if (dimmed) {
+      el = el.opacity(OPACITY.dimmedChip);
+    }
+    if (options.onClick !== undefined) {
+      const handleClick = options.onClick;
+      el = el.hover((s) => s.border_color(t.cyan).bg(t.hoverBg));
+      if (options.tooltip !== undefined && options.tooltip.length > 0) {
+        el = el.tooltip(options.tooltip);
+      }
+      el = el.on_click((_e, cx) => {
+        cx.stop_propagation();
+        handleClick(cx);
+      });
+    } else if (options.tooltip !== undefined && options.tooltip.length > 0) {
+      el = el.tooltip(options.tooltip);
+    }
+  }
+
+  if (options.glyph !== undefined) el = el.child(options.glyph);
+  if (options.label !== undefined) el = el.child(options.label);
+  if (options.trailingGlyph !== undefined) {
+    const trailingTone = options.trailingTone ?? options.tone ?? 'neutral';
+    const trailingColor = disabled ? t.textDim : BADGE_TONE_PALETTE[trailingTone](t).text;
+    el = el.child(
+      div().text_size(TEXT_SIZE.micro).text_color(trailingColor).child(options.trailingGlyph),
+    );
+  }
+  if (options.trailingZone !== undefined) el = el.child(options.trailingZone);
 
   return applyKeyboardFocusMark(el, t, focused, 'button');
 }

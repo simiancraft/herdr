@@ -12,53 +12,37 @@ import {
 await installKitStandin();
 
 const { uiTokens } = await importMod<{ uiTokens: () => Record<string, string> }>('ui/tokens.ts');
-const { section } = await importMod<{
-  section: (t: Record<string, string>, options: Record<string, unknown>) => RecordedNode;
+const { sectionEyebrow } = await importMod<{
+  sectionEyebrow: (
+    t: Record<string, string>,
+    title: string,
+    trailingZone?: string | RecordedNode,
+  ) => RecordedNode;
 }>('ui/section.ts');
 
 describe('ui/section primitive', () => {
-  test('renders section with uppercase eyebrow, trailingZone, contentZone, and closed gap scale', () => {
+  test('renders uppercase title with optional string or element trailing zone', () => {
     const t = uiTokens();
-    const trailing = createNode('div');
-    (trailing as unknown as { id: (v: string) => { child: (c: string) => void } })
-      .id('sec-count')
-      .child('4 items');
-    const content = createNode('div');
-    (content as unknown as { id: (v: string) => { child: (c: string) => void } })
-      .id('sec-body')
-      .child('Body row');
 
-    const node = section(t, {
-      id: 'agents-section',
-      title: 'Active work',
-      trailingZone: trailing,
-      contentZone: content,
-      gap: 'lg',
-    });
+    const plain = sectionEyebrow(t, 'Legend');
+    expect(plain.kind).toBe('h_flex');
+    expect(plain.childNodes.length).toBe(1);
+    expect(collectText(plain)).toEqual(['LEGEND']);
 
-    expect(node.idName).toBe('agents-section');
-    expect(lastCallArg(node, 'gap')).toBe(12);
-    expect(collectText(node)).toEqual(['ACTIVE WORK', '4 items', 'Body row']);
-    expect(findById(node, 'sec-count')).not.toBeNull();
-    expect(findById(node, 'sec-body')).not.toBeNull();
-  });
+    const emptyTrailing = sectionEyebrow(t, 'Legend', '');
+    expect(emptyTrailing.childNodes.length).toBe(1);
 
-  test('accepts an array of elements in contentZone and resolves every gap token', () => {
-    const t = uiTokens();
-    const gaps = { none: 0, xs: 4, sm: 6, md: 8, lg: 12 } as const;
+    const withString = sectionEyebrow(t, 'Systems', '3');
+    expect(withString.childNodes.length).toBe(2);
+    expect(collectText(withString)).toEqual(['SYSTEMS', '3']);
+    expect(lastCallArg(withString.childNodes[1] as RecordedNode, 'text_color')).toBe(t.textDim);
 
-    for (const [gapKey, px] of Object.entries(gaps)) {
-      const rowA = createNode('div');
-      (rowA as unknown as { child: (c: string) => void }).child('Row A');
-      const rowB = createNode('div');
-      (rowB as unknown as { child: (c: string) => void }).child('Row B');
-      const node = section(t, {
-        title: 'Group',
-        contentZone: [rowA, rowB],
-        gap: gapKey,
-      });
-      expect(lastCallArg(node, 'gap')).toBe(px);
-      expect(collectText(node)).toEqual(['GROUP', 'Row A', 'Row B']);
-    }
+    const el = createNode('div');
+    (el as unknown as { id: (v: string) => { child: (c: string) => void } })
+      .id('right-slot')
+      .child('Action');
+    const withElement = sectionEyebrow(t, 'Boards', el);
+    expect(withElement.childNodes.length).toBe(2);
+    expect(findById(withElement, 'right-slot')).not.toBeNull();
   });
 });

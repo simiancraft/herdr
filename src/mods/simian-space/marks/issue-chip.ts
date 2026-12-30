@@ -1,11 +1,30 @@
-import { h_flex } from 'gpui-base';
 import type { Context, NativeElement } from 'gpui-kit';
-import { div } from 'gpui-kit';
 import { formatCardRefLabel } from '../model/family.ts';
 import { formatCardFlagTag, formatCardNumber } from '../model/format/card.ts';
 import { factoryCardTone, ISSUE_KIND_PRESENTATION } from '../model/presentation.ts';
 import type { Card } from '../model/types.ts';
-import { toneColor, type UiTokens } from '../ui/tokens.ts';
+import { type BadgeTone, badge } from '../ui/badge.ts';
+import type { UiTokens } from '../ui/tokens.ts';
+
+const CARD_TONE_TO_BADGE: Record<ReturnType<typeof factoryCardTone>, BadgeTone> = {
+  working: 'working',
+  blocked: 'blocked',
+  done: 'done',
+  idle: 'idle',
+  error: 'error',
+  muted: 'muted',
+  dim: 'dim',
+  cyan: 'cyan',
+  link: 'link',
+  decision: 'decision',
+  cardFlag: 'flag',
+  discrepancy: 'discrepancy',
+  paused: 'paused',
+  eventInspection: 'inspection',
+  family: 'family',
+  kindRefactor: 'refactor',
+  contextFull: 'blocked',
+};
 
 /** Card glyph chip for Factory unclassified tray (shape = kind, branch mark = parent, color = discrepancy/flag). */
 export function issueGlyphChip(
@@ -20,17 +39,8 @@ export function issueGlyphChip(
   },
 ): NativeElement {
   const meta = ISSUE_KIND_PRESENTATION[issue.kind];
-  const color = toneColor(t, factoryCardTone(issue, options.highlighted));
-  const bg = options.selected ? t.cyanFill : options.highlighted ? t.familyFill : t.cardBg;
-  const border = options.selected
-    ? t.cyan
-    : options.highlighted
-      ? t.familyHighlight
-      : issue.discrepancy !== null
-        ? t.discrepancy
-        : issue.flag !== null
-          ? t.cardFlag
-          : t.hairline;
+  const tone = CARD_TONE_TO_BADGE[factoryCardTone(issue, options.highlighted)];
+  const borderTone = issue.discrepancy !== null || issue.flag !== null ? 'tone' : 'hairline';
 
   const refLabel =
     issue.number !== null
@@ -43,25 +53,18 @@ export function issueGlyphChip(
   const flagTag = formatCardFlagTag(issue.flag);
   const metaSuffix = `${meta.label}${issue.kindSource !== null ? ` · ${issue.kindSource}` : ''}${flagTag !== null ? ` · ${flagTag}` : ''}`;
 
-  return h_flex()
-    .id(`glyph-${issue.id}`)
-    .h(20)
-    .px(5)
-    .gap(3)
-    .items_center()
-    .bg(bg)
-    .border(1)
-    .border_color(border)
-    .text_size(11)
-    .text_color(color)
-    .cursor_pointer()
-    .when(options.dimmed, (el) => el.opacity(0.28))
-    .hover((s) => s.border_color(t.cyan).bg(t.hoverBg))
-    .tooltip(`${refLabel} ${issue.title} (${metaSuffix})`)
-    .on_click((_e, cx) => {
-      cx.stop_propagation();
-      options.onClick(cx);
-    })
-    .child(meta.glyph)
-    .when(issue.isParent, (el) => el.child(div().text_size(9.5).text_color(t.link).child('⑂')));
+  return badge(t, {
+    id: `glyph-${issue.id}`,
+    tone,
+    variant: 'chip',
+    glyph: meta.glyph,
+    trailingGlyph: issue.isParent ? '⑂' : undefined,
+    trailingTone: 'link',
+    highlighted: options.highlighted,
+    borderTone,
+    selected: options.selected,
+    dimmed: options.dimmed,
+    tooltip: `${refLabel} ${issue.title} (${metaSuffix})`,
+    onClick: options.onClick,
+  });
 }
