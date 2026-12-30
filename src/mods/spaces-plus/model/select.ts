@@ -3,6 +3,7 @@
  * Imports ONLY types from `./types.ts`; zero `herdr` or `gpui-kit` dependencies.
  */
 
+import { decisionStations } from './factory.ts';
 import { cardIdentityKey } from './family.ts';
 import type {
   AgentStatus,
@@ -87,6 +88,11 @@ export type ResolvedSelection =
       factory: Factory;
       factoryIndex: FactoryIndex;
       cards: readonly Card[];
+    }
+  | {
+      kind: 'decisions';
+      factory: Factory;
+      stations: readonly Station[];
     }
   | {
       kind: 'card';
@@ -520,6 +526,17 @@ export function resolveSelection(
         factory,
         factoryIndex,
         cards: factoryIndex.unclassifiedCards,
+      };
+    }
+    case 'decisions': {
+      const factory = index.factoryById.get(selection.factoryId);
+      if (factory === undefined) {
+        return { kind: 'gone', what: 'Factory' };
+      }
+      return {
+        kind: 'decisions',
+        factory,
+        stations: decisionStations(factory),
       };
     }
     case 'card': {

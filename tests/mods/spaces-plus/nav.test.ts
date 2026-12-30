@@ -764,7 +764,7 @@ describe('universe navigation, crumbs, and step-peer', () => {
 });
 
 describe('factory actions: open-factory-decisions, toggle-phase, jump-to-card', () => {
-  test('open-factory-decisions jumps to first decision station and never Parked', () => {
+  test('open-factory-decisions opens the decisions picker for all decision stations, toggles closed on repeat, and Back returns from a chosen station', () => {
     const { snapshot, index } = makeFixture();
     const initial = createInitialNavState({
       demo: true,
@@ -774,14 +774,31 @@ describe('factory actions: open-factory-decisions, toggle-phase, jump-to-card', 
 
     const next = navigate(initial, { type: 'open-factory-decisions' }, snapshot, index);
     expect(next.camera).toEqual({ tab: 'factories', factoryId: 'fac-1' });
-    expect(next.selection).toEqual({
+    expect(next.narrowFactoryBranch).toBe('decisions');
+    expect(next.selection).toEqual({ kind: 'decisions', factoryId: 'fac-1' });
+    expect(selectionSubjectKey(next.selection)).toBe('decisions:fac-1');
+    expect(next.history).toHaveLength(1);
+
+    // Choosing a decision station pushes the decisions picker onto history so Back returns to it
+    const openedStation = navigate(
+      next,
+      { type: 'follow-station-exit', factoryId: 'fac-1', stationId: 'st-human-1' },
+      snapshot,
+      index,
+    );
+    expect(openedStation.selection).toEqual({
       kind: 'station',
       factoryId: 'fac-1',
       stationId: 'st-human-1',
     });
-    expect(next.history).toHaveLength(1);
+    const backToDecisions = navigate(openedStation, { type: 'back' }, snapshot, index);
+    expect(backToDecisions.selection).toEqual({ kind: 'decisions', factoryId: 'fac-1' });
 
-    // Factory with only a parked station selects none (never Parked)
+    // Repeat click on Decisions toggles the picker closed
+    const closed = navigate(backToDecisions, { type: 'open-factory-decisions' }, snapshot, index);
+    expect(closed.selection).toEqual({ kind: 'none' });
+
+    // Factory with only a parked station still opens the decisions picker (which shows 0 decision stations, never Parked)
     const onFac2 = navigate(
       initial,
       { type: 'select-factory', factoryId: 'fac-2' },
@@ -790,7 +807,7 @@ describe('factory actions: open-factory-decisions, toggle-phase, jump-to-card', 
     );
     const fac2Decisions = navigate(onFac2, { type: 'open-factory-decisions' }, snapshot, index);
     expect(fac2Decisions.camera).toEqual({ tab: 'factories', factoryId: 'fac-2' });
-    expect(fac2Decisions.selection).toEqual({ kind: 'none' });
+    expect(fac2Decisions.selection).toEqual({ kind: 'decisions', factoryId: 'fac-2' });
 
     // No factories in snapshot -> no-op
     const emptySnapshot: SpacesPlusSnapshot = { ...snapshot, factories: [] };

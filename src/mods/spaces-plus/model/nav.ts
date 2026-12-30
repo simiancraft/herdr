@@ -4,7 +4,7 @@
  * `herdr`, `gpui-kit`, or `gpui-base` dependencies so `bun test` runs cleanly.
  */
 
-import { defaultCollapsedPhases, firstDecisionStationId } from './factory.ts';
+import { defaultCollapsedPhases } from './factory.ts';
 import type { SnapshotIndex } from './select.ts';
 import { activeFactory } from './select.ts';
 import type {
@@ -291,6 +291,8 @@ export function selectionSubjectKey(selection: SelectionTarget): string {
       return `station:${selection.factoryId}:${selection.stationId}`;
     case 'unclassified':
       return `unclassified:${selection.factoryId}`;
+    case 'decisions':
+      return `decisions:${selection.factoryId}`;
     case 'card':
       return `card:${selection.factoryId}:${selection.cardId}`;
     case 'attention':
@@ -920,20 +922,22 @@ export function navigate(
       if (fac === null) {
         return state;
       }
-      const decisionStationId = firstDecisionStationId(fac);
-      const decisionStation =
-        decisionStationId !== null
-          ? index.factoryIndexById.get(fac.id)?.stationById.get(decisionStationId)
-          : undefined;
+      if (
+        state.camera.tab === 'factories' &&
+        state.selection.kind === 'decisions' &&
+        state.selection.factoryId === fac.id
+      ) {
+        return {
+          ...state,
+          selection: { kind: 'none' },
+        };
+      }
       return {
         ...state,
         camera: { tab: 'factories', factoryId: fac.id },
-        narrowFactoryBranch: decisionStation?.column ?? 'decisions',
+        narrowFactoryBranch: 'decisions',
         focusedPhaseId: null,
-        selection:
-          decisionStationId !== null
-            ? { kind: 'station', factoryId: fac.id, stationId: decisionStationId }
-            : { kind: 'none' },
+        selection: { kind: 'decisions', factoryId: fac.id },
         laneScrollAnchorId: null,
         expandedLists: [],
         history: pushHistory(state),

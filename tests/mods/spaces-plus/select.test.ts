@@ -929,6 +929,13 @@ describe('resolveSelection', () => {
     const att = resolveSelection({ kind: 'attention' }, snapshot, index);
     expect(att.kind === 'attention' && att.items.length).toBe(1);
 
+    const decisions = resolveSelection({ kind: 'decisions', factoryId: 'fac-1' }, snapshot, index);
+    expect(decisions.kind).toBe('decisions');
+    if (decisions.kind === 'decisions') {
+      expect(decisions.factory.id).toBe('fac-1');
+      expect(decisions.stations.every((s) => s.role === 'decision')).toBe(true);
+    }
+
     const ev = resolveSelection({ kind: 'event', eventId: 'ev-old' }, snapshot, index);
     expect(ev.kind === 'event' && ev.event.id).toBe('ev-old');
   });
@@ -958,6 +965,10 @@ describe('resolveSelection', () => {
     ).toEqual({
       kind: 'gone',
       what: 'Workstation',
+    });
+    expect(resolveSelection({ kind: 'decisions', factoryId: 'missing' }, snapshot, index)).toEqual({
+      kind: 'gone',
+      what: 'Factory',
     });
     expect(
       resolveSelection(

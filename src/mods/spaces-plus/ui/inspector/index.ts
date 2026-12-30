@@ -6,6 +6,7 @@ import { renderWorkstationInspector } from '../demo/workstation.ts';
 import { renderAttentionInspector } from './attention.ts';
 import { renderBodyInspector } from './body.ts';
 import { renderCardInspector } from './card.ts';
+import { renderDecisionsInspector } from './decisions.ts';
 import { renderEventInspector } from './event.ts';
 import type { InspectorProps } from './layout.ts';
 import { inspectorFrame } from './layout.ts';
@@ -57,6 +58,8 @@ export function renderInspector(props: InspectorProps): NativeElement | null {
         resolved.cards,
         true,
       );
+    case 'decisions':
+      return renderDecisionsInspector(props, resolved.factory, resolved.stations);
     case 'card':
       return renderCardInspector(
         props,
