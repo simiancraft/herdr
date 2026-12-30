@@ -257,6 +257,10 @@ describe('parseBoardUrl', () => {
       'https://github.com/orgs/bad_owner/projects/42',
       'https://github.com/users/user.bad/projects/42',
       'https://github.com/example-org/example-repo/projects/42',
+      'https://github.com/orgs/org;rm-rf/projects/42',
+      'https://github.com/orgs/org$(id)/projects/42',
+      'https://github.com/orgs/example-org/projects/42|cat',
+      'https://github.com/orgs/example-org/projects/42 && echo hi',
     ];
 
     for (const raw of invalidUrls) {
@@ -305,10 +309,14 @@ describe('fetchBoardPages', () => {
     expect(calls).toHaveLength(2);
     expect(calls[0]?.command).toBe('gh');
     expect(calls[0]?.on).toBeNull();
+    // Verify URL parts reach `gh` strictly as separate argument entries (never through a shell string)
+    expect(calls[0]?.args.slice(0, 2)).toEqual(['api', 'graphql']);
+    expect(calls[0]?.args).toContain('-f');
+    expect(calls[0]?.args).toContain('owner=example-org');
+    expect(calls[0]?.args).toContain('-F');
+    expect(calls[0]?.args).toContain('n=42');
     expect(calls[0]?.args).not.toContain('after=cursor-1');
     expect(calls[1]?.args).toContain('after=cursor-1');
-    expect(calls[0]?.args).toContain('owner=example-org');
-    expect(calls[0]?.args).toContain('n=42');
   });
 
   test('selects organization vs user GraphQL query and forwards machine option', async () => {
@@ -364,11 +372,11 @@ describe('fetchBoardPages', () => {
     expect(called).toBe(false);
   });
 
-  test('maps missing gh CLI failures to a clear message', async () => {
+  test('maps missing gh CLI failures to a clear message naming the machine it ran on', async () => {
     const rejectingExec: ExecFn = () => Promise.reject(new Error('spawn gh ENOENT'));
     await expect(
       fetchBoardPages(orgTarget, { execFn: rejectingExec, isChecking: () => false }),
-    ).rejects.toThrow('GitHub CLI (gh) is not installed on the selected machine.');
+    ).rejects.toThrow('GitHub CLI (gh) is not installed on this machine.');
 
     const exit127Exec: ExecFn = () =>
       Promise.resolve({
@@ -377,11 +385,15 @@ describe('fetchBoardPages', () => {
         stderr: 'bash: gh: command not found',
       });
     await expect(
-      fetchBoardPages(orgTarget, { execFn: exit127Exec, isChecking: () => false }),
-    ).rejects.toThrow('GitHub CLI (gh) is not installed on the selected machine.');
+      fetchBoardPages(orgTarget, {
+        machine: 'laptop',
+        execFn: exit127Exec,
+        isChecking: () => false,
+      }),
+    ).rejects.toThrow('GitHub CLI (gh) is not installed on machine "laptop".');
   });
 
-  test('maps signed-out and auth errors to a clear message', async () => {
+  test('maps signed-out and auth errors to a clear message naming the machine it ran on', async () => {
     const signedOutExec: ExecFn = async () => ({
       code: 1,
       stdout: '',
@@ -390,7 +402,7 @@ describe('fetchBoardPages', () => {
     await expect(
       fetchBoardPages(orgTarget, { execFn: signedOutExec, isChecking: () => false }),
     ).rejects.toThrow(
-      'GitHub CLI (gh) is not signed in. Run "gh auth login" on the selected machine.',
+      'GitHub CLI (gh) is not signed in on this machine. Run "gh auth login" on this machine.',
     );
 
     const badCredsExec: ExecFn = async () => ({
@@ -399,13 +411,17 @@ describe('fetchBoardPages', () => {
       stderr: 'gh: HTTP 401: Bad credentials',
     });
     await expect(
-      fetchBoardPages(orgTarget, { execFn: badCredsExec, isChecking: () => false }),
+      fetchBoardPages(orgTarget, {
+        machine: 'desk',
+        execFn: badCredsExec,
+        isChecking: () => false,
+      }),
     ).rejects.toThrow(
-      'GitHub CLI (gh) is not signed in. Run "gh auth login" on the selected machine.',
+      'GitHub CLI (gh) is not signed in on machine "desk". Run "gh auth login" on machine "desk".',
     );
   });
 
-  test('maps missing read:project scope errors to a clear message', async () => {
+  test('maps missing read:project scope errors to a clear message naming the machine', async () => {
     const scopeExec: ExecFn = async () => ({
       code: 1,
       stdout: JSON.stringify({
@@ -419,9 +435,13 @@ describe('fetchBoardPages', () => {
       stderr: '',
     });
     await expect(
-      fetchBoardPages(orgTarget, { execFn: scopeExec, isChecking: () => false }),
+      fetchBoardPages(orgTarget, {
+        machine: 'laptop',
+        execFn: scopeExec,
+        isChecking: () => false,
+      }),
     ).rejects.toThrow(
-      'GitHub CLI (gh) needs the read:project scope. Run "gh auth refresh -s read:project".',
+      'GitHub CLI (gh) on machine "laptop" needs the read:project scope. Run "gh auth refresh -s read:project" on machine "laptop".',
     );
   });
 

@@ -190,7 +190,13 @@ Keep ordinary Spaces and Agents available. The map adds another route into exist
 
 ## 7 · Factory | Follow the work
 
-**Entry.** Select Factories in global navigation. Choose a repository and operator’s board, or follow an agent’s assignment directly to a selected issue. A factory can span machines and survive a driver restart. An agent can occupy different seats over time. Show the driver and its active run when known, alongside the board’s independent identity.
+**Entry.** Open **Factories** in Live. Paste a GitHub Projects v2 URL for an organization or user, choose **This machine** or a connected machine, and select **Save & load**. A link to a project view identifies the whole board. View filters do not limit the card count. **Board** reopens the settings. An agent with a known assignment can also lead directly to its card.
+
+**Board access.** With a saved board, Spaces Plus runs `gh api graphql` on the selected machine through Herdr. The command uses that machine’s GitHub CLI sign-in and contacts GitHub over the network. It reads project and issue data and never writes to GitHub. The Herdr app home holds the settings in `data/spaces-plus/board-config.json` and the last complete board in `data/spaces-plus/factory-cache.json`. Both files can contain private information. Keep them out of shared examples and screenshots.
+
+**Refresh.** Load a matching cached snapshot on open while requesting a fresh copy. Read on **Save & load**, on **Refresh**, and every five minutes while the window is visible in Live, including when another tab is selected. Demo uses fictional data and starts no reads. On returning to Live, refresh if due. Keep the selected station or card visible while refreshing. Ignore duplicate refresh requests during a read. Replace the board only after all pages arrive. If the first load fails, show **Retry** and **Board settings**. If a refresh fails, keep the previous snapshot and display its age and the error.
+
+**Event inspection.** Disable terminal actions while inspecting an event. A valid GitHub link on a real card opens the current page, which may have changed since the event. Keep fictional Demo links disabled.
 
 **Left rail.** Stack the factory selector, source and last refresh, line state, workforce, and exceptions. The line can be active, paused, finishing, or unknown to this viewer. A pause belongs in a banner above the diagram. It never moves every card into a paused lane.
 

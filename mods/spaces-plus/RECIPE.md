@@ -9,13 +9,13 @@ Find the agent that needs a hand without losing your place in a conversation. Op
 - **Universe** shows each machine as a galaxy. Open a machine to see its systems. Open a system to see its agents. Each planet represents an agent. Each moon represents a helper with its own status. Other child processes appear in the inspector.
 - **Needs you** counts blocked planets and moons. Choose **Attention** to dim other activity, then select a waiting agent to read its request.
 - **Agents** lists the same planets and moons. **Events** lets you inspect reported state changes. The map stays current while you inspect an event.
-- **Factories** in Demo groups cards by station. Live board controls are still in development. Board decisions have their own count, separate from blocked terminals.
+- **Factories** maps a GitHub project onto the workflow. Select a station to see its cards, or choose **Exits** on a phase to trace possible routes. **Decisions** counts cards waiting for human decisions or help. Parked cards and blocked terminals have separate counts.
 
 ## How it behaves
 
 Click a planet or moon to inspect it. Choose **Zoom** for a closer view. Use **Back** to return. In a system, select a working directory to inspect its agent. Hover a shortened path to read it in full.
 
-**Peek** shows the terminal. **Assist** opens it for interaction and leaves the answer to you. **Focus** takes you to its pane when available. **Pin** changes its pinned state. Live actions are disabled while inspecting an event and in **Demo**.
+**Peek** shows the terminal. **Assist** opens it for interaction and leaves the answer to you. **Focus** takes you to its pane when available. **Pin** changes its pinned state. These four terminal actions are disabled while inspecting an event and in **Demo**. A real card’s **GitHub** button opens the current page, even when you are inspecting an older event. Demo links are disabled.
 
 The optional layout starts the conversation at 812 logical pixels. The map takes the remaining width. Drag the divider to adjust the split. In narrow views the inspector opens over the map. Switch layouts at any time to return to your usual workspace.
 
@@ -29,13 +29,21 @@ For the side-by-side layout, use the layout picker or run
 herdr-app do layout.switch '{"name":"spaces-plus"}'
 ```
 
+### Connect a board
+
+1. Open **Factories** in **Live**. Paste the HTTPS URL of a GitHub Projects v2 project owned by an organization or user. A project view URL works too. The mod reads the entire project, including cards hidden by the view’s filters.
+2. Choose **This machine** or another connected machine where GitHub CLI (`gh`) is installed and signed in with permission to read the project. Choose **Save & load**. Use **Board** to change the URL or machine later.
+3. Select **Refresh** for a new read. **Refreshed** shows when the last complete read finished. **Board updated** shows when GitHub recorded a project change.
+
+With a board configured, opening Spaces Plus in Live runs `gh api graphql` through Herdr on the chosen machine. The command uses that machine’s GitHub sign-in and contacts GitHub over the network. **Spaces Plus only reads GitHub. It never writes to the project or its issues.** Live checks for updates every five minutes while the window is visible, even on other tabs. Returning from Demo resumes refreshes when due. Demo starts no board requests.
+
+Settings and the last complete board snapshot are stored in `data/spaces-plus/` under the Herdr app home. Treat `board-config.json` and `factory-cache.json` as private. They can contain the project URL, machine name, card titles, issue relationships, and links.
+
+If the first read fails, use **Retry** or **Board settings**. If a later refresh fails, the previous complete board stays visible with a warning and its age. Check the selected machine’s GitHub access before retrying.
+
 ## Built from
 
 The TypeScript source lives in `src/mods/spaces-plus/`. Herdr supplies machines, spaces, panes, agents, and terminals. The map uses original, procedurally rendered sky, galaxy, star, planet, cloud, and ring images with custom vector icons. Planet surfaces and rings help identify agents. They carry no information about model family, cost, or load.
-
-The map reads Herdr’s stores and uses built-in terminal actions. The map and Demo make no external requests. The repository also includes a GitHub reader for the upcoming live Factory view. When connected, it runs `gh api graphql` through Herdr’s `exec` on the chosen machine. It uses that machine’s GitHub CLI sign-in and reaches GitHub over the network to read the project. The demo does not open external links.
-
-The GitHub reader stores board settings and the last complete snapshot outside the mod folder, under `data/spaces-plus/` in the Herdr app home. Treat `board-config.json` and `factory-cache.json` as private. The cache can contain project names, card titles, and links.
 
 ## Watch out
 
@@ -47,3 +55,5 @@ The GitHub reader stores board settings and the last complete snapshot outside t
 ## Done when
 
 Open a known system and compare its addresses, statuses, and elapsed times with Herdr. Start a helper, have it report a blocked state, and check that it appears as a moon and raises the attention count by one. Select the moon, open Assist, and return to the map. When the helper exits, its moon and alert should clear. Resize the split and check that the inspector actions remain reachable.
+
+For a connected board, compare the total with GitHub. Count each placed card once and add **Unclassified**. Open a populated station, select a card, and use **Back** to return to its row. Refresh with the inspector open and check that the same selection remains visible.

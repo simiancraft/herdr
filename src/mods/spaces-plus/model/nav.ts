@@ -85,6 +85,7 @@ export type NavAction =
   | { type: 'select-workstation'; workstationId: string }
   | { type: 'select-factory'; factoryId: string }
   | { type: 'select-station'; factoryId: string; stationId: string }
+  | { type: 'follow-station-exit'; factoryId: string; stationId: string }
   | { type: 'back-to-station'; factoryId: string; stationId: string; anchorCardId: string }
   | { type: 'select-unclassified'; factoryId: string }
   | { type: 'select-card'; factoryId: string; cardId: string; fromStationId: string | null }
@@ -631,6 +632,33 @@ export function navigate(
         focusedPhaseId: null,
         selection: { kind: 'station', factoryId: action.factoryId, stationId: action.stationId },
         laneScrollAnchorId: sameStation ? state.laneScrollAnchorId : null,
+      };
+    }
+
+    case 'follow-station-exit': {
+      const sameStation =
+        state.selection.kind === 'station' &&
+        state.selection.factoryId === action.factoryId &&
+        state.selection.stationId === action.stationId;
+      if (sameStation) {
+        return state;
+      }
+      const camera: Camera =
+        state.camera.tab === 'factories'
+          ? { tab: 'factories', factoryId: action.factoryId }
+          : state.camera;
+      const targetStation = index.factoryIndexById
+        .get(action.factoryId)
+        ?.stationById.get(action.stationId);
+      return {
+        ...state,
+        camera,
+        narrowFactoryBranch: targetStation?.column ?? state.narrowFactoryBranch,
+        focusedPhaseId: null,
+        selection: { kind: 'station', factoryId: action.factoryId, stationId: action.stationId },
+        laneFilter: '',
+        laneScrollAnchorId: null,
+        history: pushHistory(state),
       };
     }
 

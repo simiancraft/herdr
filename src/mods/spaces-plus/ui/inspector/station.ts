@@ -114,7 +114,7 @@ export function renderStationInspector(
                   .hover((s) => s.bg(t.hoverBg))
                   .on_click((_e, cx) => {
                     cx.stop_propagation();
-                    handlers.onSelectStation(factory.id, target.station.id, cx);
+                    handlers.onFollowStationExit(factory.id, target.station.id, cx);
                   })
                   .child(div().flex_none().text_color(t.link).child(`-> ${ex.label}`))
                   .child(

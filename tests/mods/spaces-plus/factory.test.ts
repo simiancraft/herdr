@@ -2,13 +2,16 @@ import { describe, expect, test } from 'bun:test';
 import { BURNDOWN_BLUEPRINT } from '../../../src/mods/spaces-plus/model/blueprint.data.ts';
 import { buildDemoSnapshot } from '../../../src/mods/spaces-plus/model/demo.ts';
 import {
+  activeLoadedFactory,
   beginFactoryLoad,
   buildFactorySnapshot,
+  canStartManualFactoryRefresh,
   completeFactoryLoad,
   computeStationQueueHeight,
   defaultCollapsedPhases,
   EMPTY_STRIP_H,
   estimatePhaseBlockHeight,
+  FACTORY_REFRESH_INTERVAL_MS,
   type FactoryLoadState,
   factoryTotals,
   failFactoryLoad,
@@ -27,6 +30,7 @@ import {
   STATION_SUMMARY_MANY_EXITS_MAX_H,
   STATION_SUMMARY_MIN_H,
   selectDiagramEdges,
+  shouldAutoRefreshFactory,
   stationView,
 } from '../../../src/mods/spaces-plus/model/factory.ts';
 import { computeFamily } from '../../../src/mods/spaces-plus/model/family.ts';
@@ -1847,5 +1851,87 @@ describe('Factory deterministic diagram routing (orderedDiagramPhases & selectDi
         byId,
       ),
     ).toEqual({ kind: 'routing-step', targetId: 'ticket.reconcile' });
+  });
+
+  test('refresh policy enforces open, 5-minute cadence while visible, never while checking, never overlapping, and activeLoadedFactory extracts only complete snapshots', () => {
+    const base = {
+      hasConfig: true,
+      demoMode: false,
+      isChecking: false,
+      isVisible: true,
+      inFlight: false,
+      lastAttemptAtMs: null as number | null,
+      nowMs: NOW,
+    };
+
+    // Opens cleanly on first check
+    expect(shouldAutoRefreshFactory(base)).toBe(true);
+    // Blocks under 5 minutes
+    expect(
+      shouldAutoRefreshFactory({ ...base, lastAttemptAtMs: NOW - FACTORY_REFRESH_INTERVAL_MS + 1 }),
+    ).toBe(false);
+    // Allows at exactly 5 minutes
+    expect(
+      shouldAutoRefreshFactory({ ...base, lastAttemptAtMs: NOW - FACTORY_REFRESH_INTERVAL_MS }),
+    ).toBe(true);
+    // Blocks when hidden, checking, inFlight, demo, or unconfigured
+    expect(shouldAutoRefreshFactory({ ...base, isVisible: false })).toBe(false);
+    expect(shouldAutoRefreshFactory({ ...base, isChecking: true })).toBe(false);
+    expect(shouldAutoRefreshFactory({ ...base, inFlight: true })).toBe(false);
+    expect(shouldAutoRefreshFactory({ ...base, demoMode: true })).toBe(false);
+    expect(shouldAutoRefreshFactory({ ...base, hasConfig: false })).toBe(false);
+
+    // Manual refresh policy
+    expect(
+      canStartManualFactoryRefresh({
+        hasConfig: true,
+        demoMode: false,
+        isChecking: false,
+        inFlight: false,
+      }),
+    ).toBe(true);
+    expect(
+      canStartManualFactoryRefresh({
+        hasConfig: true,
+        demoMode: false,
+        isChecking: true,
+        inFlight: false,
+      }),
+    ).toBe(false);
+    expect(
+      canStartManualFactoryRefresh({
+        hasConfig: true,
+        demoMode: false,
+        isChecking: false,
+        inFlight: true,
+      }),
+    ).toBe(false);
+    expect(
+      canStartManualFactoryRefresh({
+        hasConfig: false,
+        demoMode: false,
+        isChecking: false,
+        inFlight: false,
+      }),
+    ).toBe(false);
+
+    // activeLoadedFactory
+    const snap = buildFactorySnapshot(buildWalkthroughBPages(), BURNDOWN_BLUEPRINT, NOW);
+    expect(activeLoadedFactory({ kind: 'never-loaded' })).toBeNull();
+    expect(activeLoadedFactory({ kind: 'failed', failure: 'boom' })).toBeNull();
+    expect(activeLoadedFactory({ kind: 'loading', previous: null })).toBeNull();
+    expect(
+      activeLoadedFactory({ kind: 'loading', previous: { factory: snap, fetchedAtMs: NOW } }),
+    ).toBe(snap);
+    expect(
+      activeLoadedFactory({ kind: 'ready', current: { factory: snap, fetchedAtMs: NOW } }),
+    ).toBe(snap);
+    expect(
+      activeLoadedFactory({
+        kind: 'stale',
+        current: { factory: snap, fetchedAtMs: NOW },
+        failure: 'timeout',
+      }),
+    ).toBe(snap);
   });
 });

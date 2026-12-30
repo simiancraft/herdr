@@ -1519,3 +1519,56 @@ export function resolveStationExitTarget(
   }
   return { kind: 'station', station: target };
 }
+
+// ---------------------------------------------------------------------------
+// Live factory refresh policy & active snapshot extraction
+// ---------------------------------------------------------------------------
+
+export const FACTORY_REFRESH_INTERVAL_MS = 5 * 60 * 1000;
+
+/** Extracts the last complete Factory snapshot available in a FactoryLoadState, if any. */
+export function activeLoadedFactory(state: FactoryLoadState): Factory | null {
+  switch (state.kind) {
+    case 'ready':
+    case 'stale':
+      return state.current.factory;
+    case 'loading':
+      return state.previous?.factory ?? null;
+    case 'never-loaded':
+    case 'failed':
+      return null;
+  }
+}
+
+/**
+ * Decides whether a scheduled tick should start a live board refresh:
+ * - Never without config, in demo mode, during herdr-app check, while hidden, or while in flight.
+ * - Immediately on first open (`lastAttemptAtMs === null`), then at most every 5 minutes.
+ */
+export function shouldAutoRefreshFactory(opts: {
+  hasConfig: boolean;
+  demoMode: boolean;
+  isChecking: boolean;
+  isVisible: boolean;
+  inFlight: boolean;
+  lastAttemptAtMs: number | null;
+  nowMs: number;
+}): boolean {
+  if (!opts.hasConfig || opts.demoMode || opts.isChecking || !opts.isVisible || opts.inFlight) {
+    return false;
+  }
+  if (opts.lastAttemptAtMs === null) {
+    return true;
+  }
+  return opts.nowMs - opts.lastAttemptAtMs >= FACTORY_REFRESH_INTERVAL_MS;
+}
+
+/** Decides whether a user-initiated or post-save refresh may start right now. */
+export function canStartManualFactoryRefresh(opts: {
+  hasConfig: boolean;
+  demoMode: boolean;
+  isChecking: boolean;
+  inFlight: boolean;
+}): boolean {
+  return opts.hasConfig && !opts.demoMode && !opts.isChecking && !opts.inFlight;
+}
