@@ -359,6 +359,7 @@ export const MOON_MARK_OVERHANG_PX = 4;
 export const MOON_CLEARANCE_PX = 4;
 export const HELPER_PILL_HEIGHT_PX = 21;
 export const HELPER_PILL_RESERVED_WIDTH_PX = 184;
+export const MOON_LAYOUT_CACHE_MAX = 128;
 const MAX_ORBITAL_MOONS = 10;
 const MOON_BADGE_RADIUS_PX = 7;
 const MOON_BADGE_INSET_PX = 3;
@@ -367,23 +368,41 @@ const ARC_SAMPLES = 720;
 const ROTATION_STEP_RAD = Math.PI / 360;
 
 interface PillRect {
-  left: number;
-  top: number;
-  right: number;
-  bottom: number;
+  readonly left: number;
+  readonly top: number;
+  readonly right: number;
+  readonly bottom: number;
 }
 
 interface OrbitalMoonPosition {
-  left: number;
-  top: number;
-  theta: number;
+  readonly left: number;
+  readonly top: number;
+  readonly theta: number;
 }
 
 interface PlanetMoonLayout {
-  diameter: number;
-  pillRect: PillRect | null;
-  positions: OrbitalMoonPosition[];
-  mode: 'default' | 'rotated' | 'arc';
+  readonly diameter: number;
+  readonly pillRect: PillRect | null;
+  readonly positions: readonly OrbitalMoonPosition[];
+  readonly mode: 'default' | 'rotated' | 'arc';
+}
+
+const moonLayoutCache = new Map<string, PlanetMoonLayout>();
+
+/** Returns the current number of cached orbital moon layouts (for bounded-cache tests). */
+export function planetMoonLayoutCacheSize(): number {
+  return moonLayoutCache.size;
+}
+
+function freezeMoonLayout(layout: PlanetMoonLayout): PlanetMoonLayout {
+  const frozenPill = layout.pillRect !== null ? Object.freeze({ ...layout.pillRect }) : null;
+  const frozenPositions = Object.freeze(layout.positions.map((p) => Object.freeze({ ...p })));
+  return Object.freeze({
+    diameter: layout.diameter,
+    pillRect: frozenPill,
+    positions: frozenPositions,
+    mode: layout.mode,
+  });
 }
 
 /**
@@ -500,9 +519,13 @@ function positionsFit(
  * 1. Keeps the default `-0.66 + i * 2pi / n` full-circle layout whenever nothing overlaps the
  *    reserved helper pill or another moon (wide zoom stays unchanged).
  * 2. Otherwise searches for the smallest full-circle rotation (`|delta| <= pi / n`, preserving
- *    moon order) that clears the reserved pill with >= 4px margin on hit circles and waiting marks.
+ *    moon order, breaking exact step ties counter-clockwise via `-absDelta` first) that clears
+ *    the reserved pill with >= 4px margin on hit circles and waiting marks.
  * 3. If no full-circle rotation works, distributes moons evenly along the longest clear open arc,
  *    capping count only when geometry requires to preserve >= 4px clearance.
+ *
+ * Results are deeply frozen and memoized in a bounded cache keyed by rounded frame size,
+ * scale, clamped moon count, and pill presence.
  */
 export function layoutPlanetMoons(opts: {
   frameSize: number;
@@ -512,12 +535,37 @@ export function layoutPlanetMoons(opts: {
 }): PlanetMoonLayout {
   const diameter = opts.scale === 'zoom' ? MOON_DIAMETER_ZOOM : MOON_DIAMETER_CARD;
   const count = Math.min(MAX_ORBITAL_MOONS, Math.max(0, Math.floor(opts.moonCount)));
+  const frameSize = count === 0 ? 0 : Math.max(diameter, Math.round(opts.frameSize));
+  const hasPill = opts.hasHelperPill !== false;
+  const cacheKey = `${frameSize}:${opts.scale}:${count}:${hasPill ? 1 : 0}`;
+  const cached = moonLayoutCache.get(cacheKey);
+  if (cached !== undefined) {
+    return cached;
+  }
+
+  const computed = computePlanetMoons(frameSize, diameter, count, hasPill);
+  const frozen = freezeMoonLayout(computed);
+  if (moonLayoutCache.size >= MOON_LAYOUT_CACHE_MAX) {
+    const oldestKey = moonLayoutCache.keys().next().value;
+    if (oldestKey !== undefined) {
+      moonLayoutCache.delete(oldestKey);
+    }
+  }
+  moonLayoutCache.set(cacheKey, frozen);
+  return frozen;
+}
+
+function computePlanetMoons(
+  frameSize: number,
+  diameter: number,
+  count: number,
+  hasPill: boolean,
+): PlanetMoonLayout {
   if (count === 0) {
     return { diameter, pillRect: null, positions: [], mode: 'default' };
   }
 
-  const frameSize = Math.max(diameter, Math.round(opts.frameSize));
-  const pillRect = opts.hasHelperPill === false ? null : computeHelperPillRect(frameSize);
+  const pillRect = hasPill ? computeHelperPillRect(frameSize) : null;
 
   // 1. Default (-0.66) then smallest rotation |delta| <= pi / count preserving clockwise order
   const maxDelta = Math.PI / count;

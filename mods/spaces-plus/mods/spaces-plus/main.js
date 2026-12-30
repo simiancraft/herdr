@@ -638,12 +638,24 @@ var MOON_MARK_OVERHANG_PX = 4;
 var MOON_CLEARANCE_PX = 4;
 var HELPER_PILL_HEIGHT_PX = 21;
 var HELPER_PILL_RESERVED_WIDTH_PX = 184;
+var MOON_LAYOUT_CACHE_MAX = 128;
 var MAX_ORBITAL_MOONS = 10;
 var MOON_BADGE_RADIUS_PX = 7;
 var MOON_BADGE_INSET_PX = 3;
 var FULL_CIRCLE = Math.PI * 2;
 var ARC_SAMPLES = 720;
 var ROTATION_STEP_RAD = Math.PI / 360;
+var moonLayoutCache = /* @__PURE__ */ new Map();
+function freezeMoonLayout(layout) {
+  const frozenPill = layout.pillRect !== null ? Object.freeze({ ...layout.pillRect }) : null;
+  const frozenPositions = Object.freeze(layout.positions.map((p) => Object.freeze({ ...p })));
+  return Object.freeze({
+    diameter: layout.diameter,
+    pillRect: frozenPill,
+    positions: frozenPositions,
+    mode: layout.mode
+  });
+}
 function computeHelperPillRect(frameSize) {
   const safeFrame = Math.max(0, Math.round(frameSize));
   const width = Math.min(safeFrame, HELPER_PILL_RESERVED_WIDTH_PX);
@@ -719,11 +731,29 @@ function positionsFit(positions, diameter, pill) {
 function layoutPlanetMoons(opts) {
   const diameter = opts.scale === "zoom" ? MOON_DIAMETER_ZOOM : MOON_DIAMETER_CARD;
   const count = Math.min(MAX_ORBITAL_MOONS, Math.max(0, Math.floor(opts.moonCount)));
+  const frameSize = count === 0 ? 0 : Math.max(diameter, Math.round(opts.frameSize));
+  const hasPill = opts.hasHelperPill !== false;
+  const cacheKey = `${frameSize}:${opts.scale}:${count}:${hasPill ? 1 : 0}`;
+  const cached = moonLayoutCache.get(cacheKey);
+  if (cached !== void 0) {
+    return cached;
+  }
+  const computed = computePlanetMoons(frameSize, diameter, count, hasPill);
+  const frozen = freezeMoonLayout(computed);
+  if (moonLayoutCache.size >= MOON_LAYOUT_CACHE_MAX) {
+    const oldestKey = moonLayoutCache.keys().next().value;
+    if (oldestKey !== void 0) {
+      moonLayoutCache.delete(oldestKey);
+    }
+  }
+  moonLayoutCache.set(cacheKey, frozen);
+  return frozen;
+}
+function computePlanetMoons(frameSize, diameter, count, hasPill) {
   if (count === 0) {
     return { diameter, pillRect: null, positions: [], mode: "default" };
   }
-  const frameSize = Math.max(diameter, Math.round(opts.frameSize));
-  const pillRect = opts.hasHelperPill === false ? null : computeHelperPillRect(frameSize);
+  const pillRect = hasPill ? computeHelperPillRect(frameSize) : null;
   const maxDelta = Math.PI / count;
   const maxSteps = Math.ceil(maxDelta / ROTATION_STEP_RAD);
   for (let step = 0; step <= maxSteps; step += 1) {

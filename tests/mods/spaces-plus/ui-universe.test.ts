@@ -884,5 +884,54 @@ describe('Universe views call-site pins (Review 9 step 6)', () => {
     const pill = findById(zoomRoot, 'moon-request-planet:t1');
     expect(collectText(pill as RecordedNode)).toContain('10 moons');
     expect(collectText(zoomRoot)).toContain('Direct moons (10)');
+
+    // 3. Survivor V2: System card at 650x535 (2 planets -> frameSize = 140, cap = 7) with 10 working
+    // direct moons keeps the selected moon (#10) among the 7 drawn orbital satellites.
+    const cardTenTerminals: RawTerminal[] = [
+      makeTerminal({ address: 't1', name: 'Lead', status: 'working', spaceLabel: 'sp-1' }),
+      makeTerminal({ address: 't2', name: 'Peer2', status: 'working', spaceLabel: 'sp-1' }),
+    ];
+    for (let i = 1; i <= 10; i += 1) {
+      cardTenTerminals.push(
+        makeTerminal({
+          address: `t${i + 2}`,
+          name: `Moon${i}`,
+          parent: 't1',
+          status: 'working',
+        }),
+      );
+    }
+    const cardTenSnap = buildLiveSnapshot(
+      {
+        machines: [{ name: null, layout: 'ready' }],
+        spaces: [makeSpace({ id: 'sp-1', name: 'Alpha', machine: null, active: true })],
+        agents: [],
+        panes: [],
+        terminals: cardTenTerminals,
+      },
+      NOW,
+    );
+    const cardMoon10 = cardTenSnap.bodies.find((b) => b.address === 't12');
+    expect(cardMoon10).toBeDefined();
+
+    const cardTenRoot = renderSystemScale(
+      makeUniverseProps(cardTenSnap, {
+        scale: 'system',
+        machineId: 'machine:local',
+        systemId: 'sys:sp-1',
+        selection: { kind: 'body', bodyId: cardMoon10?.id ?? '' },
+        canvasWidth: 454,
+        canvasHeight: 449,
+      }),
+    );
+    const drawnCardSatIds: string[] = [];
+    for (let i = 1; i <= 10; i += 1) {
+      const m = cardTenSnap.bodies.find((b) => b.address === `t${i + 2}`);
+      if (m && findById(cardTenRoot, `satellite-planet:t1-${m.id}`) !== null) {
+        drawnCardSatIds.push(m.id);
+      }
+    }
+    expect(drawnCardSatIds).toHaveLength(7);
+    expect(drawnCardSatIds).toContain(cardMoon10?.id ?? '');
   });
 });

@@ -29,8 +29,10 @@ import {
   MOON_CLEARANCE_PX,
   MOON_DIAMETER_CARD,
   MOON_DIAMETER_ZOOM,
+  MOON_LAYOUT_CACHE_MAX,
   MOON_MARK_OVERHANG_PX,
   NARROW_DIAGRAM_BREAKPOINT_W,
+  planetMoonLayoutCacheSize,
   quantizeViewport,
   railNavLayout,
   SYSTEM_ROW_SAFETY_MARGIN_W,
@@ -674,5 +676,100 @@ describe('model/geometry layoutFactoryDiagram', () => {
         (m) => m.id === 'm4',
       ).map((m) => m.id),
     ).toEqual(['m1', 'm4']);
+
+    // Survivor G3: when both -absDelta and +absDelta clear at the same rotation step
+    // (card frame 318, n=3 ties at 26.0deg), counter-clockwise (-absDelta) wins deterministically.
+    const tieLayout = layoutPlanetMoons({
+      frameSize: 318,
+      scale: 'card',
+      moonCount: 3,
+      hasHelperPill: true,
+    });
+    expect(tieLayout.mode).toBe('rotated');
+    expect(tieLayout.positions[0]?.left).toBe(210);
+    expect(tieLayout.positions[0]?.top).toBe(15);
+    expect((tieLayout.positions[0]?.theta ?? 0) < MOON_BASE_THETA).toBe(true);
+
+    // Bounded memoization cache: same normalized key returns identical frozen reference and never exceeds bound
+    const first = layoutPlanetMoons({ frameSize: 239.2, scale: 'zoom', moonCount: 5 });
+    const second = layoutPlanetMoons({
+      frameSize: 239.4,
+      scale: 'zoom',
+      moonCount: 5,
+      hasHelperPill: true,
+    });
+    expect(second).toBe(first);
+    expect(Object.isFrozen(first)).toBe(true);
+    expect(Object.isFrozen(first.positions)).toBe(true);
+    expect(Object.isFrozen(first.positions[0])).toBe(true);
+    expect(Object.isFrozen(first.pillRect)).toBe(true);
+
+    // Cache key distinguishes scale (both directions), hasHelperPill (both directions), moonCount, and frameSize
+    const card250 = layoutPlanetMoons({ frameSize: 250, scale: 'card', moonCount: 3 });
+    const zoom250 = layoutPlanetMoons({ frameSize: 250, scale: 'zoom', moonCount: 3 });
+    expect(card250).not.toBe(zoom250);
+    expect(card250.diameter).toBe(26);
+    expect(zoom250.diameter).toBe(46);
+    expect(card250.positions).not.toEqual(zoom250.positions);
+
+    const zoom251 = layoutPlanetMoons({ frameSize: 251, scale: 'zoom', moonCount: 3 });
+    const card251 = layoutPlanetMoons({ frameSize: 251, scale: 'card', moonCount: 3 });
+    expect(zoom251).not.toBe(card251);
+    expect(zoom251.diameter).toBe(46);
+    expect(card251.diameter).toBe(26);
+    expect(zoom251.positions).not.toEqual(card251.positions);
+
+    const withPill140 = layoutPlanetMoons({
+      frameSize: 140,
+      scale: 'card',
+      moonCount: 3,
+      hasHelperPill: true,
+    });
+    const noPill140 = layoutPlanetMoons({
+      frameSize: 140,
+      scale: 'card',
+      moonCount: 3,
+      hasHelperPill: false,
+    });
+    expect(withPill140).not.toBe(noPill140);
+    expect(withPill140.pillRect).not.toBeNull();
+    expect(noPill140.pillRect).toBeNull();
+    expect(withPill140.mode).toBe('rotated');
+    expect(noPill140.mode).toBe('default');
+    expect(withPill140.positions).not.toEqual(noPill140.positions);
+
+    const noPill141 = layoutPlanetMoons({
+      frameSize: 141,
+      scale: 'card',
+      moonCount: 3,
+      hasHelperPill: false,
+    });
+    const withPill141 = layoutPlanetMoons({
+      frameSize: 141,
+      scale: 'card',
+      moonCount: 3,
+      hasHelperPill: true,
+    });
+    expect(noPill141).not.toBe(withPill141);
+    expect(noPill141.pillRect).toBeNull();
+    expect(withPill141.pillRect).not.toBeNull();
+    expect(noPill141.mode).toBe('default');
+    expect(withPill141.mode).toBe('rotated');
+    expect(noPill141.positions).not.toEqual(withPill141.positions);
+
+    const countTwo = layoutPlanetMoons({ frameSize: 260, scale: 'zoom', moonCount: 2 });
+    const countThree = layoutPlanetMoons({ frameSize: 260, scale: 'zoom', moonCount: 3 });
+    expect(countTwo).not.toBe(countThree);
+    expect(countTwo.positions).toHaveLength(2);
+    expect(countThree.positions).toHaveLength(3);
+
+    const frame265 = layoutPlanetMoons({ frameSize: 265, scale: 'zoom', moonCount: 3 });
+    expect(countThree).not.toBe(frame265);
+    expect(countThree.positions).not.toEqual(frame265.positions);
+
+    for (let f = 200; f < 200 + MOON_LAYOUT_CACHE_MAX + 50; f += 1) {
+      layoutPlanetMoons({ frameSize: f, scale: 'zoom', moonCount: 4, hasHelperPill: true });
+    }
+    expect(planetMoonLayoutCacheSize()).toBe(MOON_LAYOUT_CACHE_MAX);
   });
 });
