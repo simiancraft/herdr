@@ -7590,7 +7590,7 @@ function computeStationSummaryLayout(input) {
   const exits = Math.max(0, Math.floor(input.exitCount));
   const hasTopContent = input.hasPresenceNote || input.hasMetricCells || input.hasUnavailableLine;
   if (cap === 0 || !(hasTopContent || exits > 0)) {
-    return { mode: "none", visibleExitRows: 0, naturalHeight: 0 };
+    return { mode: "none", visibleExitRows: 0, paged: false, naturalHeight: 0 };
   }
   let topBlocks = 0;
   let topHeight = 0;
@@ -7617,14 +7617,19 @@ function computeStationSummaryLayout(input) {
   const exitsNeeded = exits > 0 ? exits * STATION_EXIT_ROW_STRIDE_H - STATION_EXIT_ROW_GAP_H : 0;
   const naturalHeight = nonExitOverhead + exitsNeeded;
   if (naturalHeight <= cap) {
-    return { mode: "fit", visibleExitRows: exits, naturalHeight };
+    return { mode: "fit", visibleExitRows: exits, paged: false, naturalHeight };
   }
   const exitsRoom = cap - nonExitOverhead;
   if (exits > 0 && exitsRoom >= STATION_EXIT_ROW_H) {
     const fullRows = Math.floor((exitsRoom + STATION_EXIT_ROW_GAP_H) / STATION_EXIT_ROW_STRIDE_H);
-    return { mode: "paged-exits", visibleExitRows: fullRows, naturalHeight };
+    return { mode: "paged-exits", visibleExitRows: fullRows, paged: true, naturalHeight };
   }
-  return { mode: "scroll-all", visibleExitRows: exits, naturalHeight };
+  return {
+    mode: "scroll-all",
+    visibleExitRows: exits > 0 ? 1 : 0,
+    paged: exits > 1,
+    naturalHeight
+  };
 }
 function computeStationExitWindow(requestedStart, visibleCount, total) {
   const safeTotal = Math.max(0, Math.floor(total));
@@ -10967,6 +10972,7 @@ function renderStationInspector(props2, factory, factoryIndex, station, allLaneC
         summaryLayout.visibleExitRows,
         station.exits.length
       );
+      const showExitPaging = summaryLayout.paged && exitWindow.paged;
       const visibleExits = station.exits.slice(exitWindow.start, exitWindow.end);
       const exitRows = visibleExits.map((ex, offset) => {
         const absIdx = exitWindow.start + offset;
@@ -10993,7 +10999,7 @@ function renderStationInspector(props2, factory, factoryIndex, station, allLaneC
       const exitsHeader = h_flex20().id("station-exits-header").w_full().h(STATION_EXITS_HEADER_H).flex_none().items_center().justify_between().gap(8).child(
         div20().text_size(11).font_semibold().text_color(t.textDim).child(`LEGAL EXITS (${station.exits.length})`)
       ).when(
-        exitWindow.paged,
+        showExitPaging,
         (el) => el.child(
           h_flex20().flex_none().items_center().gap(6).child(
             div20().id("station-exits-range").text_size(11).text_color(t.textDim).child(exitWindow.rangeText ?? "")
@@ -11029,7 +11035,7 @@ function renderStationInspector(props2, factory, factoryIndex, station, allLaneC
         )
       );
       const exitsList = v_flex19().id("station-exits-list").w_full().gap(STATION_EXIT_ROW_GAP_H).when(
-        exitWindow.paged,
+        showExitPaging,
         (el) => el.on_scroll_wheel((event, cx) => {
           const dy = event.delta.y;
           if (dy === 0) return;

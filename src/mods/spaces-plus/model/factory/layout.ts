@@ -54,14 +54,16 @@ type StationSummaryMode = 'none' | 'fit' | 'paged-exits' | 'scroll-all';
 
 interface StationSummaryLayout {
   readonly mode: StationSummaryMode;
-  /** Number of whole exit rows shown (`exitCount` when `'fit'`/`'scroll-all'`, fitted whole rows when `'paged-exits'`). */
+  /** Number of whole exit rows shown (`exitCount` when `'fit'`, fitted whole rows when `'paged-exits'`, `1` when `'scroll-all'` has exits). */
   readonly visibleExitRows: number;
+  /** True when exits are paged with range/Prev/Next controls and wheel stepping (`'paged-exits'`, or `'scroll-all'` with `exitCount > 1`). */
+  readonly paged: boolean;
   /** Exact natural height of all summary blocks computed from the exported constants (`0` when `'none'`). */
   readonly naturalHeight: number;
 }
 
 /**
- * Decides how the Station Inspector summary renders within `summaryCap` (P6 / F2), using the
+ * Decides how the Station Inspector summary renders within `summaryCap` (P6 / F2 / F3), using the
  * exact exported block heights that `ui/inspector/station.ts` sets on each element:
  * - `'none'` when `summaryCap <= 0` or no summary content exists.
  * - `'fit'` when all blocks (presence note, side-by-side metrics, and every exit row) fit inside
@@ -69,8 +71,10 @@ interface StationSummaryLayout {
  * - `'paged-exits'` when exits exceed `summaryCap` but metrics + `Legal exits (N)` heading + at
  *   least one whole exit row fit (no scroll container for exits: renders an exact integer count
  *   of whole rows controlled by Previous / Next buttons and single-row wheel steps).
- * - `'scroll-all'` only on very short viewports (e.g. `summaryCap = 60px`) where even the
- *   non-exit overhead plus one exit row exceeds `summaryCap`.
+ * - `'scroll-all'` when non-exit overhead plus one exit row exceeds `summaryCap` (e.g. `summaryCap = 60px`
+ *   at 870x390 or a presence note + metrics overflowing a 156px cap): the whole summary scrolls so
+ *   metrics/note remain reachable above, and when `exitCount > 1` the exits block is still paged
+ *   at 1 whole row (`visibleExitRows: 1, paged: true`) so scrolling never rests on cut exit rows.
  */
 export function computeStationSummaryLayout(
   input: StationSummaryLayoutInput,
@@ -79,7 +83,7 @@ export function computeStationSummaryLayout(
   const exits = Math.max(0, Math.floor(input.exitCount));
   const hasTopContent = input.hasPresenceNote || input.hasMetricCells || input.hasUnavailableLine;
   if (cap === 0 || !(hasTopContent || exits > 0)) {
-    return { mode: 'none', visibleExitRows: 0, naturalHeight: 0 };
+    return { mode: 'none', visibleExitRows: 0, paged: false, naturalHeight: 0 };
   }
 
   let topBlocks = 0;
@@ -111,16 +115,21 @@ export function computeStationSummaryLayout(
   const naturalHeight = nonExitOverhead + exitsNeeded;
 
   if (naturalHeight <= cap) {
-    return { mode: 'fit', visibleExitRows: exits, naturalHeight };
+    return { mode: 'fit', visibleExitRows: exits, paged: false, naturalHeight };
   }
 
   const exitsRoom = cap - nonExitOverhead;
   if (exits > 0 && exitsRoom >= STATION_EXIT_ROW_H) {
     const fullRows = Math.floor((exitsRoom + STATION_EXIT_ROW_GAP_H) / STATION_EXIT_ROW_STRIDE_H);
-    return { mode: 'paged-exits', visibleExitRows: fullRows, naturalHeight };
+    return { mode: 'paged-exits', visibleExitRows: fullRows, paged: true, naturalHeight };
   }
 
-  return { mode: 'scroll-all', visibleExitRows: exits, naturalHeight };
+  return {
+    mode: 'scroll-all',
+    visibleExitRows: exits > 0 ? 1 : 0,
+    paged: exits > 1,
+    naturalHeight,
+  };
 }
 
 export type StationExitStepKind = 'row' | 'page';
