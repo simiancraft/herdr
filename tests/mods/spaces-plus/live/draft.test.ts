@@ -155,50 +155,52 @@ describe('live draft assembly and argv model extraction', () => {
     expect(bRemoteReal?.labelKind).toBe('title');
   });
 
-  test('D1b: resolveDirectSpaceFields never matches a bare space id across machines for either agentSpace or spaceLabel', () => {
-    const localOne = makeSpace({ id: '1', name: 'Local One', machine: null });
-    const vpsOne = makeSpace({ id: 'vps/1', name: 'VPS One', machine: 'vps' });
-    const vpsUnprefixed = makeSpace({ id: 'bare-vps', name: 'Bare VPS', machine: 'vps' });
-    const otherUnprefixed = makeSpace({ id: 'other-only', name: 'Other Only', machine: 'other' });
-    const bothSpaces = new Map<string, RawSpace>([
-      [localOne.id, localOne],
+  test('D1b & H2: resolveDirectSpaceFields resolves remote bare labels only to M/<ref>, never across machines or to malformed bare-id remote spaces', () => {
+    const localThree = makeSpace({ id: 's3', name: 'Local Three', machine: null });
+    const vpsOne = makeSpace({ id: 'vps/s1', name: 'VPS One', machine: 'vps' });
+    const vpsThree = makeSpace({ id: 'vps/s3', name: 'VPS Three', machine: 'vps' });
+    const otherThree = makeSpace({ id: 'other/s3', name: 'Other Three', machine: 'other' });
+    const malformedBareVps = makeSpace({ id: 'bare-vps', name: 'Bare VPS', machine: 'vps' });
+    const allSpaces = new Map<string, RawSpace>([
+      [localThree.id, localThree],
       [vpsOne.id, vpsOne],
-      [vpsUnprefixed.id, vpsUnprefixed],
-      [otherUnprefixed.id, otherUnprefixed],
+      [vpsThree.id, vpsThree],
+      [otherThree.id, otherThree],
+      [malformedBareVps.id, malformedBareVps],
     ]);
-    const localOnlySpaces = new Map<string, RawSpace>([
-      [localOne.id, localOne],
-      [otherUnprefixed.id, otherUnprefixed],
+    const withoutVpsThree = new Map<string, RawSpace>([
+      [localThree.id, localThree],
+      [otherThree.id, otherThree],
+      [malformedBareVps.id, malformedBareVps],
     ]);
 
-    // Remote machine with bare agentSpace '1' matches vps/1 when present, never local '1'
-    expect(resolveDirectSpaceFields('vps', '1', null, bothSpaces)).toBe(vpsOne);
-    expect(resolveDirectSpaceFields('vps', '1', null, localOnlySpaces)).toBeNull();
+    // Observed remote terminal bare label 's3' resolves to 'vps/s3' when present, never local 's3' or 'other/s3'
+    expect(resolveDirectSpaceFields('vps', null, 's3', allSpaces)).toBe(vpsThree);
+    expect(resolveDirectSpaceFields('vps', null, 's3', withoutVpsThree)).toBeNull();
 
-    // Remote machine with bare spaceLabel '1' matches vps/1 when present, never local '1' (pins L22)
-    expect(resolveDirectSpaceFields('vps', null, '1', bothSpaces)).toBe(vpsOne);
-    expect(resolveDirectSpaceFields('vps', null, '1', localOnlySpaces)).toBeNull();
+    // Bare agentSpace on remote likewise resolves only to 'vps/s3', never local 's3' or 'other/s3'
+    expect(resolveDirectSpaceFields('vps', 's3', null, allSpaces)).toBe(vpsThree);
+    expect(resolveDirectSpaceFields('vps', 's3', null, withoutVpsThree)).toBeNull();
 
-    // Remote machine with unprefixed space id matches ONLY if that space belongs to the same machine
-    expect(resolveDirectSpaceFields('vps', 'bare-vps', null, bothSpaces)).toBe(vpsUnprefixed);
-    expect(resolveDirectSpaceFields('vps', null, 'bare-vps', bothSpaces)).toBe(vpsUnprefixed);
-    expect(resolveDirectSpaceFields('vps', 'other-only', null, bothSpaces)).toBeNull();
-    expect(resolveDirectSpaceFields('vps', null, 'other-only', bothSpaces)).toBeNull();
+    // H2: a remote bare ref NEVER matches a malformed remote space whose own id is bare
+    expect(resolveDirectSpaceFields('vps', 'bare-vps', null, allSpaces)).toBeNull();
+    expect(resolveDirectSpaceFields('vps', null, 'bare-vps', allSpaces)).toBeNull();
 
-    // Local machine with bare id matches ONLY local spaces (machine === null), never remote unprefixed spaces
-    expect(resolveDirectSpaceFields(null, '1', null, bothSpaces)).toBe(localOne);
-    expect(resolveDirectSpaceFields(null, null, '1', bothSpaces)).toBe(localOne);
-    expect(resolveDirectSpaceFields(null, 'bare-vps', null, bothSpaces)).toBeNull();
-    expect(resolveDirectSpaceFields(null, null, 'bare-vps', bothSpaces)).toBeNull();
+    // Local machine with bare id matches ONLY local spaces (machine === null), never remote-owned spaces
+    expect(resolveDirectSpaceFields(null, 's3', null, allSpaces)).toBe(localThree);
+    expect(resolveDirectSpaceFields(null, null, 's3', allSpaces)).toBe(localThree);
+    expect(resolveDirectSpaceFields(null, 'bare-vps', null, allSpaces)).toBeNull();
+    expect(resolveDirectSpaceFields(null, null, 'bare-vps', allSpaces)).toBeNull();
 
-    // Machine-qualified id resolves directly, including when a body on one machine references another machine's space (X5)
-    expect(resolveDirectSpaceFields('vps', 'vps/1', null, bothSpaces)).toBe(vpsOne);
-    expect(resolveDirectSpaceFields('vps', null, 'vps/1', bothSpaces)).toBe(vpsOne);
-    expect(resolveDirectSpaceFields(null, 'vps/1', null, bothSpaces)).toBe(vpsOne);
-    expect(resolveDirectSpaceFields(null, null, 'vps/1', bothSpaces)).toBe(vpsOne);
+    // Observed remote agentSpace ('vps/s3') and any machine-qualified ref resolve directly, including cross-machine (X5)
+    expect(resolveDirectSpaceFields('vps', 'vps/s3', null, allSpaces)).toBe(vpsThree);
+    expect(resolveDirectSpaceFields('vps', null, 'vps/s3', allSpaces)).toBe(vpsThree);
+    expect(resolveDirectSpaceFields(null, 'vps/s3', null, allSpaces)).toBe(vpsThree);
+    expect(resolveDirectSpaceFields(null, null, 'vps/s3', allSpaces)).toBe(vpsThree);
+    expect(resolveDirectSpaceFields('vps', 'other/s3', null, allSpaces)).toBe(otherThree);
 
     // When both agentSpace and spaceLabel resolve to DIFFERENT spaces, agentSpace wins over spaceLabel (X7)
-    expect(resolveDirectSpaceFields('vps', '1', 'bare-vps', bothSpaces)).toBe(vpsOne);
+    expect(resolveDirectSpaceFields('vps', 'vps/s1', 's3', allSpaces)).toBe(vpsOne);
 
     // Prefixed lookup rejects a malformed space whose id prefix disagrees with its machine field (X3)
     const malformedPrefixed = makeSpace({
@@ -215,18 +217,8 @@ describe('live draft assembly and argv model extraction', () => {
       ),
     ).toBeNull();
 
-    // Unmatched bare agentSpace falls through to valid same-machine spaceLabel
-    expect(
-      resolveDirectSpaceFields(
-        'vps',
-        '1',
-        'bare-vps',
-        new Map([
-          [localOne.id, localOne],
-          [vpsUnprefixed.id, vpsUnprefixed],
-        ]),
-      ),
-    ).toBe(vpsUnprefixed);
+    // Unmatched agentSpace falls through to valid same-machine bare spaceLabel
+    expect(resolveDirectSpaceFields('vps', 'vps/missing', 's3', allSpaces)).toBe(vpsThree);
   });
 
   test('E1: machineIdOf, isLocalMachineId, spaceSystemIdOf, and unassignedSystemIdOf prevent name collisions across machines and systems', () => {

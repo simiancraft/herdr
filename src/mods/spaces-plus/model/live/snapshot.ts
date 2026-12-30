@@ -242,10 +242,11 @@ export function buildLiveSnapshot(input: LiveInput, nowMs: number): SpacesPlusSn
         : null;
   }
 
-  // Map every system id (real spaces and per-machine Unassigned systems) to the machine that owns it,
-  // then stamp `placedMachineId` once on every body so downstream indexes and selectors read it directly.
+  // Map every system id (real spaces, first-row-wins via `spaceById`, and per-machine Unassigned
+  // systems) to the machine that owns it, then stamp `placedMachineId` once on every body so
+  // downstream indexes and selectors read it directly.
   const systemMachineIdBySystemId = new Map<string, string>();
-  for (const space of input.spaces) {
+  for (const space of spaceById.values()) {
     systemMachineIdBySystemId.set(spaceSystemIdOf(space.id), machineIdOf(space.machine));
   }
   for (const machineKey of unassignedMachines) {
@@ -311,7 +312,7 @@ export function buildLiveSnapshot(input: LiveInput, nowMs: number): SpacesPlusSn
   // connection state up front so system and machine working/attention counts split live vs last-known.
   const discoveredMachineKeys = new Set<string | null>();
   for (const m of input.machines) discoveredMachineKeys.add(m.name);
-  for (const s of input.spaces) discoveredMachineKeys.add(s.machine);
+  for (const s of spaceById.values()) discoveredMachineKeys.add(s.machine);
   for (const d of bodyMap.values()) discoveredMachineKeys.add(d.machineKey);
 
   const orderedMachineKeys: (string | null)[] = [];
@@ -367,15 +368,17 @@ export function buildLiveSnapshot(input: LiveInput, nowMs: number): SpacesPlusSn
     }
   }
 
-  // Build Systems: real Herdr spaces first, then per-machine Unassigned systems when needed.
-  const systems: System[] = input.spaces.map((space) => {
+  // Build Systems: deduplicated Herdr spaces first (first-row-wins via `spaceById`), then
+  // per-machine Unassigned systems when needed.
+  const systems: System[] = [];
+  for (const space of spaceById.values()) {
     const sysId = spaceSystemIdOf(space.id);
     const machineId = machineIdOf(space.machine);
     const machineName = machineLabelOf(space.machine);
     const counts = systemCounts.get(sysId);
     const folder = space.folder !== null && space.folder.length > 0 ? space.folder : null;
 
-    return {
+    systems.push({
       id: sysId,
       machineId,
       machineName,
@@ -391,8 +394,8 @@ export function buildLiveSnapshot(input: LiveInput, nowMs: number): SpacesPlusSn
       lastKnownWorkingCount: counts?.lastKnownWorkingCount ?? 0,
       attentionCount: counts?.attentionCount ?? 0,
       unavailableAttentionCount: counts?.unavailableAttentionCount ?? 0,
-    };
-  });
+    });
+  }
 
   for (const machineKey of orderedMachineKeys) {
     if (!unassignedMachines.has(machineKey)) continue;

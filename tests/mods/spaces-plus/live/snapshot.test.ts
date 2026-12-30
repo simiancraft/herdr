@@ -1237,9 +1237,9 @@ describe('buildLiveSnapshot', () => {
           makeSpace({ id: 'remote-only', name: 'Remote Only', machine: 'rig' }),
           makeSpace({ id: 'empty-local', name: 'Empty Dock', machine: null }),
         ],
-        agents: [makeAgent({ address: 'rig/t7', space: 'ws-1', status: 'working' })],
+        agents: [makeAgent({ address: 'rig/t7', space: 'rig/ws-1', status: 'working' })],
         terminals: [
-          makeTerminal({ address: 'rig/t7', status: 'working' }),
+          makeTerminal({ address: 'rig/t7', status: 'working', spaceLabel: 'ws-1' }),
           // Duplicate terminal entry for rig/t7 must be ignored (counted once)
           makeTerminal({ address: 'rig/t7', status: 'blocked', name: 'Duplicate' }),
           // Local body carrying a bare label that matches only a remote space must stay Unassigned
@@ -1616,21 +1616,23 @@ describe('buildLiveSnapshot', () => {
     expect(remoteBody?.systemName).toBe('Remote One');
   });
 
-  test('D1b: bare agents().space and spaceLabel never cross machines; missing remote space places body in remote Unassigned without dropping it', () => {
-    // 1. Both local '1' and remote 'vps/1' exist: remote vps/t2 with bare agents().space '1' lands in vps/1
+  test('D1b & H2: observed space forms resolve remote bare labels via M/<ref>, never cross machines, and never match malformed bare-id remote spaces', () => {
+    // 1. Observed forms: remote space id `m/s3`, remote agent space `m/s3`, remote terminal label `s3`, local bare `s3`
     const withRemoteSpace = buildLiveSnapshot(
       makeInput({
         machines: [
           { name: null, layout: 'ready' },
           { name: 'vps', layout: 'ready' },
+          { name: 'other', layout: 'ready' },
         ],
         spaces: [
-          makeSpace({ id: '1', name: 'Local One', machine: null, active: true }),
-          makeSpace({ id: 'vps/1', name: 'Remote One', machine: 'vps', active: false }),
+          makeSpace({ id: 's3', name: 'Local Three', machine: null, active: true }),
+          makeSpace({ id: 'vps/s3', name: 'Remote Three', machine: 'vps', active: false }),
+          makeSpace({ id: 'other/s3', name: 'Other Three', machine: 'other', active: false }),
         ],
         agents: [
-          makeAgent({ address: 'vps/t2', space: '1' }),
-          makeAgent({ address: 'vps/t3', space: '1' }),
+          makeAgent({ address: 'vps/t2', space: 'vps/s3' }),
+          makeAgent({ address: 'vps/t3', space: 'vps/s3' }),
         ],
         terminals: [
           makeTerminal({
@@ -1640,44 +1642,63 @@ describe('buildLiveSnapshot', () => {
             spaceLabel: null,
           }),
           // vps/t3 intentionally omitted from terminals to exercise createDraftFromAgentFallback too
+          makeTerminal({
+            address: 'vps/t4',
+            name: 'Remote Bare Label',
+            status: 'working',
+            spaceLabel: 's3',
+          }),
+          makeTerminal({
+            address: 't1',
+            name: 'Local Bare Label',
+            status: 'working',
+            spaceLabel: 's3',
+          }),
         ],
       }),
       NOW,
     );
     const vpsTermWithSpace = withRemoteSpace.bodies.find((b) => b.address === 'vps/t2');
     const vpsFallbackWithSpace = withRemoteSpace.bodies.find((b) => b.address === 'vps/t3');
-    expect(vpsTermWithSpace?.systemId).toBe('sys:vps/1');
-    expect(vpsTermWithSpace?.systemName).toBe('Remote One');
-    expect(vpsFallbackWithSpace?.systemId).toBe('sys:vps/1');
-    expect(vpsFallbackWithSpace?.systemName).toBe('Remote One');
+    const vpsByBareLabel = withRemoteSpace.bodies.find((b) => b.address === 'vps/t4');
+    const localByBareLabel = withRemoteSpace.bodies.find((b) => b.address === 't1');
+    expect(vpsTermWithSpace?.systemId).toBe('sys:vps/s3');
+    expect(vpsTermWithSpace?.systemName).toBe('Remote Three');
+    expect(vpsFallbackWithSpace?.systemId).toBe('sys:vps/s3');
+    expect(vpsFallbackWithSpace?.systemName).toBe('Remote Three');
+    expect(vpsByBareLabel?.systemId).toBe('sys:vps/s3');
+    expect(vpsByBareLabel?.systemName).toBe('Remote Three');
+    expect(localByBareLabel?.systemId).toBe('sys:s3');
+    expect(localByBareLabel?.systemName).toBe('Local Three');
 
-    // 2. Only local '1' exists (no 'vps/1'): remote vps/t2 (via agents().space '1') and vps/t4 (via spaceLabel '1')
-    // both land in vps's Unassigned system (never local 'sys:1') and remain present and drawn
+    // 2. Collision case without `vps/s3`: local `s3`, `other/s3`, and malformed bare `remote-bare` exist;
+    // remote `vps` bare labels never resolve to local `s3`, `other/s3`, or malformed `remote-bare`
     const localOnly = buildLiveSnapshot(
       makeInput({
         machines: [
           { name: null, layout: 'ready' },
           { name: 'vps', layout: 'ready' },
+          { name: 'other', layout: 'ready' },
         ],
         spaces: [
-          makeSpace({ id: '1', name: 'Local One', machine: null, active: true }),
+          makeSpace({ id: 's3', name: 'Local Three', machine: null, active: true }),
+          makeSpace({ id: 'other/s3', name: 'Other Three', machine: 'other', active: false }),
           makeSpace({ id: 'remote-bare', name: 'Remote Bare', machine: 'vps', active: false }),
         ],
-        agents: [makeAgent({ address: 'vps/t2', space: '1' })],
         terminals: [
           makeTerminal({
-            address: 'vps/t2',
-            name: 'Remote By Agent Space',
+            address: 'vps/t4',
+            name: 'Remote Bare Collision',
             status: 'working',
-            spaceLabel: null,
+            spaceLabel: 's3',
           }),
           makeTerminal({
-            address: 'vps/t4',
-            name: 'Remote By Space Label',
+            address: 'vps/t6',
+            name: 'Remote Malformed Bare Space',
             status: 'working',
-            spaceLabel: '1',
+            spaceLabel: 'remote-bare',
           }),
-          // Local terminal with bare spaceLabel matching an unprefixed remote space must NOT cross to vps
+          // Local terminal with bare spaceLabel matching a malformed remote space must NOT cross to vps
           makeTerminal({
             address: 't5',
             name: 'Local Bare Label',
@@ -1689,20 +1710,71 @@ describe('buildLiveSnapshot', () => {
       NOW,
     );
 
-    const vpsByAgent = localOnly.bodies.find((b) => b.address === 'vps/t2');
     const vpsByLabel = localOnly.bodies.find((b) => b.address === 'vps/t4');
+    const vpsMalformedBare = localOnly.bodies.find((b) => b.address === 'vps/t6');
     const localCross = localOnly.bodies.find((b) => b.address === 't5');
-    expect(vpsByAgent?.systemId).toBe('unassigned:machine:vps');
-    expect(vpsByAgent?.systemName).toBe('Unassigned');
     expect(vpsByLabel?.systemId).toBe('unassigned:machine:vps');
     expect(vpsByLabel?.systemName).toBe('Unassigned');
+    expect(vpsMalformedBare?.systemId).toBe('unassigned:machine:vps');
+    expect(vpsMalformedBare?.systemName).toBe('Unassigned');
     expect(localCross?.systemId).toBe('unassigned:local:');
     expect(localCross?.systemName).toBe('Unassigned');
 
-    const localSys = localOnly.systems.find((s) => s.id === 'sys:1');
+    const localSys = localOnly.systems.find((s) => s.id === 'sys:s3');
     const vpsUnassigned = localOnly.systems.find((s) => s.id === 'unassigned:machine:vps');
     expect(localSys?.planetIds).toEqual([]);
-    expect(vpsUnassigned?.planetIds).toEqual(['planet:vps/t2', 'planet:vps/t4']);
+    expect(vpsUnassigned?.planetIds).toEqual(['planet:vps/t4', 'planet:vps/t6']);
+  });
+
+  test('H2: duplicate space.id rows resolve first-row-wins across spaceById, systemMachineIdBySystemId, and systems', () => {
+    const snap = buildLiveSnapshot(
+      makeInput({
+        machines: [
+          { name: 'alpha', layout: 'ready' },
+          { name: 'beta', layout: 'ready' },
+        ],
+        spaces: [
+          makeSpace({
+            id: 'alpha/s1',
+            name: 'First Space',
+            folder: '/work/first',
+            machine: 'alpha',
+          }),
+          makeSpace({
+            id: 'alpha/s1',
+            name: 'Second Space',
+            folder: '/work/second',
+            machine: 'beta',
+          }),
+        ],
+        agents: [makeAgent({ address: 'alpha/t1', space: 'alpha/s1', status: 'blocked' })],
+        terminals: [makeTerminal({ address: 'alpha/t1', status: 'blocked', spaceLabel: 's1' })],
+      }),
+      NOW,
+    );
+
+    const body = snap.bodies.find((b) => b.address === 'alpha/t1');
+    expect(body?.systemId).toBe('sys:alpha/s1');
+    expect(body?.systemName).toBe('First Space');
+    expect(body?.placedMachineId).toBe('machine:alpha');
+
+    const dupSystems = snap.systems.filter((s) => s.id === 'sys:alpha/s1');
+    expect(dupSystems).toHaveLength(1);
+    expect(dupSystems[0]?.machineId).toBe('machine:alpha');
+    expect(dupSystems[0]?.name).toBe('First Space');
+    expect(dupSystems[0]?.folder).toBe('/work/first');
+    expect(dupSystems[0]?.attentionCount).toBe(1);
+
+    const alphaMach = snap.machines.find((m) => m.id === 'machine:alpha');
+    const betaMach = snap.machines.find((m) => m.id === 'machine:beta');
+    expect(alphaMach?.systemIds).toEqual(['sys:alpha/s1']);
+    expect(alphaMach?.attentionCount).toBe(1);
+    expect(betaMach?.systemIds).toEqual([]);
+    expect(betaMach?.attentionCount).toBe(0);
+
+    const idx = indexSnapshot(snap);
+    expect(idx.systemById.get('sys:alpha/s1')?.machineId).toBe('machine:alpha');
+    expect(idx.systemById.get('sys:alpha/s1')?.name).toBe('First Space');
   });
 
   test('Review 8 step 2 (S1 + gaps 2, 3, 8): Events detail separates cross-machine host, Unassigned parent attributes attention without creating helper Unassigned, and same-space helper keeps ownSpaceName null', () => {

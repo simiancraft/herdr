@@ -969,8 +969,8 @@ function parseRawTerminal(entry) {
   const reportObj = isRecord2(entry.report) ? entry.report : null;
   const foregroundObj = isRecord2(entry.foreground) ? entry.foreground : null;
   const status = parseAgentStatus(entry.status) ?? (reportObj !== null ? parseAgentStatus(reportObj.state) : null);
-  const app = (reportObj !== null ? readTrimmedString(reportObj, "app") : null) ?? readTrimmedString(entry, "agent") ?? readTrimmedString(entry, "app");
-  const statusMessage = reportObj !== null ? readTrimmedString(reportObj, "msg") ?? readTrimmedString(reportObj, "message") : null;
+  const app = reportObj !== null ? readTrimmedString(reportObj, "app") : null;
+  const statusMessage = reportObj !== null ? readTrimmedString(reportObj, "msg") : null;
   const blockedKind = reportObj !== null ? parseBlockedKind(reportObj.kind) : null;
   const statusMs = readFiniteNumber(entry, "status_ms");
   const reportedTitle = reportObj !== null ? readTrimmedString(reportObj, "title") : null;
@@ -3086,14 +3086,7 @@ function resolveSpaceRef(machineKey, ref, spaceById) {
   }
   if (machineKey !== null) {
     const prefixed = spaceById.get(`${machineKey}/${ref}`);
-    if (prefixed !== void 0 && prefixed.machine === machineKey) {
-      return prefixed;
-    }
-    const unprefixed = spaceById.get(ref);
-    if (unprefixed !== void 0 && unprefixed.machine === machineKey) {
-      return unprefixed;
-    }
-    return null;
+    return prefixed !== void 0 && prefixed.machine === machineKey ? prefixed : null;
   }
   const localSpace = spaceById.get(ref);
   return localSpace !== void 0 && localSpace.machine === null ? localSpace : null;
@@ -5766,7 +5759,7 @@ function buildLiveSnapshot(input, nowMs) {
     draft.body.ownSpaceName = ownDirectSpace !== null && spaceSystemIdOf(ownDirectSpace.id) !== rootPlanet.systemId ? ownDirectSpace.name : null;
   }
   const systemMachineIdBySystemId = /* @__PURE__ */ new Map();
-  for (const space of input.spaces) {
+  for (const space of spaceById.values()) {
     systemMachineIdBySystemId.set(spaceSystemIdOf(space.id), machineIdOf(space.machine));
   }
   for (const machineKey of unassignedMachines) {
@@ -5808,7 +5801,7 @@ function buildLiveSnapshot(input, nowMs) {
   };
   const discoveredMachineKeys = /* @__PURE__ */ new Set();
   for (const m of input.machines) discoveredMachineKeys.add(m.name);
-  for (const s of input.spaces) discoveredMachineKeys.add(s.machine);
+  for (const s of spaceById.values()) discoveredMachineKeys.add(s.machine);
   for (const d of bodyMap.values()) discoveredMachineKeys.add(d.machineKey);
   const orderedMachineKeys = [];
   if (discoveredMachineKeys.has(null)) {
@@ -5858,13 +5851,14 @@ function buildLiveSnapshot(input, nowMs) {
       ensureMachineCounts(b.placedMachineId).attentionCount += 1;
     }
   }
-  const systems = input.spaces.map((space) => {
+  const systems = [];
+  for (const space of spaceById.values()) {
     const sysId = spaceSystemIdOf(space.id);
     const machineId = machineIdOf(space.machine);
     const machineName = machineLabelOf(space.machine);
     const counts = systemCounts.get(sysId);
     const folder = space.folder !== null && space.folder.length > 0 ? space.folder : null;
-    return {
+    systems.push({
       id: sysId,
       machineId,
       machineName,
@@ -5880,8 +5874,8 @@ function buildLiveSnapshot(input, nowMs) {
       lastKnownWorkingCount: counts?.lastKnownWorkingCount ?? 0,
       attentionCount: counts?.attentionCount ?? 0,
       unavailableAttentionCount: counts?.unavailableAttentionCount ?? 0
-    };
-  });
+    });
+  }
   for (const machineKey of orderedMachineKeys) {
     if (!unassignedMachines.has(machineKey)) continue;
     const machineId = machineIdOf(machineKey);

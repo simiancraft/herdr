@@ -191,14 +191,14 @@ describe('live record parsers and terminal pre-check', () => {
     expect(p4?.systemId).toBe('sys:sp-1');
   });
 
-  test('parseRawTerminal reads report.state, report.message fallback, and key=value array labels', () => {
+  test('parseRawTerminal reads report.state, report.msg, and key=value array labels', () => {
     const parsed = parseRawTerminal({
       address: 't88',
       state: 'live',
       labels: ['other=1', 'herdr.space=sp-arr', 'herdr.tab=tab-arr'],
       report: {
         state: 'blocked',
-        message: 'Confirm schema migration',
+        msg: 'Confirm schema migration',
         kind: 'question',
         app: 'codex',
       },
@@ -359,24 +359,30 @@ describe('live record parsers and terminal pre-check', () => {
     });
   });
 
-  test('E3 T3 & H1: parseRawTerminal pins template, status/app precedence chains (plain status > report.state; report.app > entry.agent > entry.app), rejects non-string status values, blank cwd, and non-string argv; parseRawAgent pins strict boolean pinned/focused and finite since', () => {
+  test('E3 T3, H1 & H2: parseRawTerminal pins template, status precedence (plain status > report.state), reads app/msg only from report.app/report.msg (ignoring top-level agent/app and report.message), rejects non-string status values, blank cwd, and non-string argv; parseRawAgent pins strict boolean pinned/focused and finite since', () => {
     // 1. parseRawTerminal template, status precedence (plain status string > report.state),
-    // and app precedence (report.app > entry.agent > entry.app)
+    // and report.app / report.msg extraction
     const tAll = parseRawTerminal({
       address: 't1',
       state: 'live',
       template: '  architect  ',
       status: 'working',
-      report: { state: 'blocked', app: 'report-app' },
-      agent: 'entry-agent',
-      app: 'entry-app',
+      report: {
+        state: 'blocked',
+        app: 'report-app',
+        msg: 'Confirm plan',
+        message: 'ignored-legacy-message',
+      },
+      agent: 'ignored-entry-agent',
+      app: 'ignored-entry-app',
       cwd: '',
       foreground: { cwd: '', argv: ['claude', 42, null, '--model', 'opus'] },
       argv: ['sh', undefined, 99, '-c'],
     });
     expect(tAll?.template).toBe('architect');
     expect(tAll?.status).toBe('working'); // plain status string beats report.state
-    expect(tAll?.app).toBe('report-app'); // report.app beats entry.agent and entry.app
+    expect(tAll?.app).toBe('report-app');
+    expect(tAll?.statusMessage).toBe('Confirm plan');
     expect(tAll?.cwd).toBeNull(); // blank cwd -> null
     expect(tAll?.foregroundCwd).toBeNull(); // blank foreground.cwd -> null
     expect(tAll?.argv).toEqual(['sh', '-c']); // non-string argv items dropped
@@ -413,36 +419,46 @@ describe('live record parsers and terminal pre-check', () => {
       expect(parsed?.status).toBeNull();
     }
 
-    // When status is an ignored object but report is present, report.state and report.app win
+    // When status is an ignored object but report is present, report.state, report.app, and report.msg win
     const objStatusWithReport = parseRawTerminal({
       address: 't3',
       state: 'live',
       status: { state: 'done', app: 'ignored-obj-app' },
-      report: { state: 'blocked', app: 'report-app' },
-      agent: 'entry-agent',
-      app: 'entry-app',
+      report: { state: 'blocked', app: 'report-app', msg: 'Waiting on check' },
+      agent: 'ignored-entry-agent',
+      app: 'ignored-entry-app',
     });
     expect(objStatusWithReport?.status).toBe('blocked');
     expect(objStatusWithReport?.app).toBe('report-app');
+    expect(objStatusWithReport?.statusMessage).toBe('Waiting on check');
 
-    // entry.agent beats entry.app when report.app is absent (and ignored status object does not supply app)
-    const tEntryAgent = parseRawTerminal({
+    // H2: unconfirmed keys (top-level `agent`, top-level `app`, and `report.message`) are ignored
+    const tIgnoredAgent = parseRawTerminal({
       address: 't4',
       state: 'live',
       status: 'working',
       agent: 'entry-agent',
-      app: 'entry-app',
     });
-    expect(tEntryAgent?.app).toBe('entry-agent');
+    expect(tIgnoredAgent?.app).toBeNull();
 
-    // entry.app used when report.app and entry.agent are absent
-    const tEntryApp = parseRawTerminal({
+    const tIgnoredApp = parseRawTerminal({
       address: 't5',
       state: 'live',
       status: 'working',
       app: 'entry-app',
     });
-    expect(tEntryApp?.app).toBe('entry-app');
+    expect(tIgnoredApp?.app).toBeNull();
+
+    const tIgnoredReportMessage = parseRawTerminal({
+      address: 't5b',
+      state: 'live',
+      status: 'blocked',
+      report: { state: 'blocked', message: 'Legacy report.message' },
+      agent: 'entry-agent',
+      app: 'entry-app',
+    });
+    expect(tIgnoredReportMessage?.app).toBeNull();
+    expect(tIgnoredReportMessage?.statusMessage).toBeNull();
 
     // 2. parseRawAgent strict boolean pinned/focused (rejects truthy non-booleans) and finite since
     const strictAgent = parseRawAgent({

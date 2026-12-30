@@ -175,15 +175,8 @@ export function parseRawTerminal(entry: unknown): RawTerminal | null {
     parseAgentStatus(entry.status) ??
     (reportObj !== null ? parseAgentStatus(reportObj.state) : null);
 
-  const app =
-    (reportObj !== null ? readTrimmedString(reportObj, 'app') : null) ??
-    readTrimmedString(entry, 'agent') ??
-    readTrimmedString(entry, 'app');
-
-  const statusMessage =
-    reportObj !== null
-      ? (readTrimmedString(reportObj, 'msg') ?? readTrimmedString(reportObj, 'message'))
-      : null;
+  const app = reportObj !== null ? readTrimmedString(reportObj, 'app') : null;
+  const statusMessage = reportObj !== null ? readTrimmedString(reportObj, 'msg') : null;
 
   const blockedKind = reportObj !== null ? parseBlockedKind(reportObj.kind) : null;
   const statusMs = readFiniteNumber(entry, 'status_ms');

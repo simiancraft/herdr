@@ -386,9 +386,9 @@ export interface RawTerminal {
   foregroundCwd: string | null;
   /** Validated agent status word, or null when this terminal reports no agent status. */
   status: AgentStatus | null;
-  /** Agent's reported app identifier (`report.app` / `agent` / `app`), or null. */
+  /** Agent's reported app identifier (`report.app`), or null. */
   app: string | null;
-  /** Agent's reported status message (`report.msg` / `report.message`), or null. */
+  /** Agent's reported status message (`report.msg`), or null. */
   statusMessage: string | null;
   /** Agent's reported blocked kind (`permission` | `question` | `auth`), or null. */
   blockedKind: BlockedKind | null;
