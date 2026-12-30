@@ -36,11 +36,9 @@ export function inspectorHeader(
     .child(v_flex().flex_1().min_w(SPACE.s0).gap(SPACE.s3).child(titleZone).child(subtitleZone))
     .child(
       button(t, {
+        variant: 'bare-icon',
         id: 'inspector-close',
         icon: ICONS.close,
-        tone: 'bare',
-        size: 'icon',
-        layout: 'none',
         tooltip: 'Close inspector (Esc)',
         onClick: (cx) => handlers.onCloseInspector(cx),
       }),

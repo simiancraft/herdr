@@ -50,15 +50,7 @@ export function alert(t: UiTokens, options: AlertOptions): NativeElement {
     el = el.id(options.id);
   }
 
-  if (variant === 'strip') {
-    el = el.flex_none().px(SPACE.s14).py(SPACE.s6).gap(SPACE.s10);
-    el = multiLine ? el.items_start() : el.items_center();
-    el = el.justify_between().bg(toneStyle.bg(t)).border_t(RULE.hairline).border_color(borderColor);
-  } else {
-    el = el.justify_between().bg(toneStyle.bg(t));
-    el = multiLine ? el.items_start() : el.items_center();
-    el = ALERT_VARIANT_APPLY[variant](el, borderColor);
-  }
+  el = ALERT_VARIANT_APPLY[variant](el, toneStyle.bg(t), borderColor, multiLine);
 
   if (options.tooltip !== undefined && options.tooltip.length > 0) {
     el = el.tooltip(options.tooltip);
@@ -157,21 +149,32 @@ const ALERT_TONE_META: Record<AlertTone, AlertToneStyle> = {
 
 const ALERT_VARIANT_APPLY: Record<
   AlertVariant,
-  (el: NativeElement, borderColor: Color) => NativeElement
+  (el: NativeElement, bg: Color, borderColor: Color, multiLine: boolean) => NativeElement
 > = {
-  card: (el, borderColor) =>
-    el.px(SPACE.s12).py(SPACE.s8).gap(SPACE.s10).border(RULE.hairline).border_color(borderColor),
-  strip: (el, borderColor) =>
-    el
-      .flex_none()
-      .px(SPACE.s14)
-      .py(SPACE.s6)
+  card: (el, bg, borderColor, multiLine) =>
+    applyAlertAlign(el.justify_between().bg(bg), multiLine)
+      .px(SPACE.s12)
+      .py(SPACE.s8)
       .gap(SPACE.s10)
+      .border(RULE.hairline)
+      .border_color(borderColor),
+  strip: (el, bg, borderColor, multiLine) =>
+    applyAlertAlign(el.flex_none().px(SPACE.s14).py(SPACE.s6).gap(SPACE.s10), multiLine)
+      .justify_between()
+      .bg(bg)
       .border_t(RULE.hairline)
       .border_color(borderColor),
-  'accent-left': (el, borderColor) =>
-    el.p(SPACE.s10).gap(SPACE.s8).border_l(RULE.accent).border_color(borderColor),
+  'accent-left': (el, bg, borderColor, multiLine) =>
+    applyAlertAlign(el.justify_between().bg(bg), multiLine)
+      .p(SPACE.s10)
+      .gap(SPACE.s8)
+      .border_l(RULE.accent)
+      .border_color(borderColor),
 };
+
+function applyAlertAlign(el: NativeElement, multiLine: boolean): NativeElement {
+  return multiLine ? el.items_start() : el.items_center();
+}
 
 function renderLeadingMark(
   icon: string | undefined,

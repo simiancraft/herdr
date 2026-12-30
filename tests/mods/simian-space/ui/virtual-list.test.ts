@@ -59,7 +59,6 @@ describe('virtualList primitive', () => {
       height: 220,
       handle,
       gap: 4,
-      padding: { x: 12, y: 8 },
       getKey: (item: { id: string }) => item.id,
       renderItem: (item: { id: string; label: string }, index: number) =>
         makeDiv().id(`row-${item.id}`).child(`${index}:${item.label}`),
@@ -69,8 +68,6 @@ describe('virtualList primitive', () => {
     expect(viewport.idName).toBe('items-viewport');
     expect(hasMethod(viewport, 'relative')).toBe(true);
     expect(lastCallArg(viewport, 'h')).toBe(220);
-    expect(lastCallArg(viewport, 'px')).toBe(12);
-    expect(lastCallArg(viewport, 'py')).toBe(8);
 
     const listNode = findById(viewport, 'items-list');
     expect(listNode).not.toBeNull();

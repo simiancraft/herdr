@@ -1,5 +1,5 @@
 /**
- * Single keyboard focus mark for Simian Space.
+ * Single inset keyboard focus mark primitive.
  *
  * - Draws a 2 px warm-white square inset frame with a 1 px dark separator
  *   inside the element's reserved bounds, with zero motion and zero row brightening.
@@ -12,8 +12,6 @@ import type { NativeElement, Role } from 'gpui-kit';
 import { div } from 'gpui-kit';
 import type { UiTokens } from './tokens.ts';
 import { RULE } from './tokens.ts';
-
-const FOCUS_MARK_ID = 'keyboard-focus-mark';
 
 /**
  * Attaches the inset warm-white keyboard focus mark and active-descendant announcement
@@ -40,3 +38,5 @@ export function applyKeyboardFocusMark<E extends NativeElement>(
         .child(div().size_full().border(RULE.focusFrame).border_color(t.focusRing)),
     );
 }
+
+const FOCUS_MARK_ID = 'keyboard-focus-mark';

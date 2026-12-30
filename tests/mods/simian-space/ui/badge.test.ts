@@ -50,7 +50,7 @@ describe('ui/badge primitive', () => {
     }
   });
 
-  test('supports subtle, outline, solid, and interactive variants', () => {
+  test('supports subtle, outline, solid, chip, and soft variants', () => {
     const t = uiTokens();
 
     const subtle = badge(t, { tone: 'success', variant: 'subtle', label: 'Working' });
@@ -68,9 +68,14 @@ describe('ui/badge primitive', () => {
     expect(lastCallArg(solid, 'bg')).toBe(t.eventInspection);
     expect(lastCallArg(solid, 'text_color')).toBe(t.onAccent);
 
-    const interactive = badge(t, { tone: 'link', variant: 'interactive', glyph: '◆' });
-    expect(lastCallArg(interactive, 'h')).toBe(20);
-    expect(interactive.calls.some((c) => c.method === 'font_semibold')).toBe(false);
+    const chip = badge(t, { tone: 'link', variant: 'chip', glyph: '◆' });
+    expect(lastCallArg(chip, 'h')).toBe(20);
+    expect(chip.calls.some((c) => c.method === 'font_semibold')).toBe(false);
+
+    const soft = badge(t, { tone: 'gold', variant: 'soft', size: 'tag', label: 'TAG' });
+    expect(lastCallArg(soft, 'bg')).toBe(t.familyFill);
+    expect(lastCallArg(soft, 'border_color')).toBeUndefined();
+    expect(lastCallArg(soft, 'text_color')).toBe(t.familyHighlight);
   });
 
   test('supports xs, sm, and md sizes independently of tone and variant', () => {
@@ -121,7 +126,7 @@ describe('ui/badge primitive', () => {
     const node = badge(t, {
       id: 'sel-blocked-chip',
       tone: 'warning',
-      variant: 'interactive',
+      variant: 'chip',
       selected: true,
       focused: true,
       glyph: '!',
@@ -149,7 +154,7 @@ describe('ui/badge primitive', () => {
     const node = badge(t, {
       id: 'chip-1',
       tone: 'gold',
-      variant: 'interactive',
+      variant: 'chip',
       dimmed: true,
       glyph: '◆',
       onClick: () => {
@@ -173,7 +178,7 @@ describe('ui/badge primitive', () => {
     const node = badge(t, {
       id: 'chip-disabled',
       tone: 'success',
-      variant: 'interactive',
+      variant: 'chip',
       disabled: true,
       label: 'Paused',
       onClick: () => {

@@ -506,12 +506,12 @@ export const PRIMITIVE_GALLERY: readonly PrimitiveGalleryEntry[] = [
           }),
       },
       {
-        label: 'interactive selected focused',
+        label: 'chip selected focused',
         render: (tokens) =>
           badge(tokens, {
-            id: 'gal-badge-interactive',
+            id: 'gal-badge-chip',
             tone: 'gold',
-            variant: 'interactive',
+            variant: 'chip',
             glyph: '◆',
             label: 'Parent',
             trailingGlyph: '⑂',
@@ -883,7 +883,7 @@ export const PRIMITIVE_GALLERY: readonly PrimitiveGalleryEntry[] = [
             id: 'gal-lv-default',
             label: 'Software',
             value: 'claude',
-            tone: 'primary',
+            tone: 'neutral',
           }),
       },
       {
@@ -1302,19 +1302,17 @@ export const PRIMITIVE_GALLERY: readonly PrimitiveGalleryEntry[] = [
           }),
       },
       {
-        label: 'compact with badge',
+        label: 'small with badge',
         render: (tokens) =>
           toggleChip(tokens, {
             id: 'gal-tchip-compact',
             label: 'Needs you',
             active: false,
-            compact: true,
+            size: 'sm',
             badge: {
               id: 'gal-tchip-badge',
               text: '3',
-              color: tokens.blocked ?? '',
-              fill: tokens.blockedFill ?? '',
-              border: tokens.blocked ?? '',
+              tone: 'warning',
             },
             onClick: noop,
           }),

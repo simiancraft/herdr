@@ -22,15 +22,7 @@ export function renderBranchTabs(
 ): NativeElement {
   const branchSummary = summarizeNarrowBranches(factory, family);
   const branchBadge = (id: string, text: string | null) =>
-    text !== null
-      ? {
-          id,
-          text,
-          color: t.familyHighlight,
-          fill: t.familyFill,
-          border: t.familyHighlight,
-        }
-      : null;
+    text !== null ? { id, text, tone: 'gold' as const } : null;
 
   return h_flex()
     .w_full()
@@ -44,7 +36,7 @@ export function renderBranchTabs(
         tooltip: branchSummary.delivery.tooltip,
         badge: branchBadge('branch-tab-delivery-family', branchSummary.delivery.familyBadge),
         active: narrowBranch === 'delivery',
-        compact: true,
+        size: 'sm',
         onClick: (cx) => onSelectBranch('delivery', cx),
       }),
     )
@@ -54,7 +46,7 @@ export function renderBranchTabs(
         label: branchSummary.carving.label,
         badge: branchBadge('branch-tab-carving-family', branchSummary.carving.familyBadge),
         active: narrowBranch === 'carving',
-        compact: true,
+        size: 'sm',
         onClick: (cx) => onSelectBranch('carving', cx),
       }),
     )
@@ -65,7 +57,7 @@ export function renderBranchTabs(
         tooltip: branchSummary.decisions.tooltip,
         badge: branchBadge('branch-tab-decisions-family', branchSummary.decisions.familyBadge),
         active: narrowBranch === 'decisions',
-        compact: true,
+        size: 'sm',
         onClick: (cx) => onSelectBranch('decisions', cx),
       }),
     );

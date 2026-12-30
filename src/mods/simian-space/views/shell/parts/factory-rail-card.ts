@@ -120,7 +120,7 @@ function renderFactoryMetricsList(
           density: 'plain',
           label: 'Workforce',
           value: `${active.workforceOccupied} / ${active.workforceCapacity} WIP`,
-          tone: 'default',
+          tone: 'neutral',
         }),
       ),
     )
