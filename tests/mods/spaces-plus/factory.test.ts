@@ -13,7 +13,8 @@ import {
   findLaneAnchorIndex,
   firstDecisionStationId,
   phaseRoutes,
-  STATION_QUEUE_MIN_H,
+  STATION_QUEUE_TARGET_H,
+  STATION_SUMMARY_MANY_EXITS_MAX_H,
   stationView,
 } from '../../../src/mods/spaces-plus/model/factory.ts';
 import { computeFamily } from '../../../src/mods/spaces-plus/model/family.ts';
@@ -1247,70 +1248,129 @@ describe('Factory pure UI-support helpers', () => {
     expect(findLaneAnchorIndex(cards, '', null)).toBe(-1);
   });
 
-  test('computeStationQueueHeight budgets tall, short-lane, Unclassified, and very small windows with strict positive minimum', () => {
-    // Tall window + 172-card lane with exits/details: fits strictly inside canvasHeight
-    const tallWithExits = computeStationQueueHeight({
-      canvasHeight: 874,
+  test('computeStationQueueHeight budgets 13 exits at 870x535 and 1600x960, few/compact/Unclassified, and small windows without ever overflowing', () => {
+    // 13 exits at 870x535 (canvasHeight = 535 - 46 - 40 = 449): summary shrinks to ~130px so queue keeps 160px target
+    const narrow13 = computeStationQueueHeight({
+      canvasHeight: 449,
       hasStation: true,
-      hasSummaryDetails: true,
+      hasPresenceNote: false,
+      exitCount: 13,
       totalContentHeight: 8_800,
     });
-    expect(tallWithExits.summaryCap).toBe(156);
-    expect(tallWithExits.availableHeight).toBe(559);
-    expect(tallWithExits.listHeight).toBe(559);
-    // Fixed header (65) + fixed summary (summaryCap + 1 hairline) + search (77) + padding (16) + queue === canvasHeight
-    expect(65 + (tallWithExits.summaryCap + 1) + 77 + 16 + tallWithExits.availableHeight).toBe(874);
+    expect(narrow13.summaryCap).toBe(130);
+    expect(narrow13.availableHeight).toBe(STATION_QUEUE_TARGET_H);
+    expect(narrow13.listHeight).toBe(STATION_QUEUE_TARGET_H);
+    expect(narrow13.fixedHeight + narrow13.summaryCap + 1 + narrow13.listHeight).toBe(449);
 
-    // Tall window + station without exits/details gets more queue room
-    const tallCompact = computeStationQueueHeight({
+    // 13 exits at 1600x960 (canvasHeight = 960 - 46 - 40 = 874): summary gets up to 240px, queue gets 475px
+    const wide13 = computeStationQueueHeight({
       canvasHeight: 874,
       hasStation: true,
-      hasSummaryDetails: false,
+      hasPresenceNote: false,
+      exitCount: 13,
       totalContentHeight: 8_800,
     });
-    expect(tallCompact.summaryCap).toBe(84);
-    expect(tallCompact.availableHeight).toBe(631);
-    expect(tallCompact.listHeight).toBe(631);
-    expect(65 + (tallCompact.summaryCap + 1) + 77 + 16 + tallCompact.availableHeight).toBe(874);
+    expect(wide13.summaryCap).toBe(STATION_SUMMARY_MANY_EXITS_MAX_H);
+    expect(wide13.availableHeight).toBe(475);
+    expect(wide13.listHeight).toBe(475);
+    expect(wide13.fixedHeight + wide13.summaryCap + 1 + wide13.listHeight).toBe(874);
 
-    // Short lane clamps down snugly to content height (with 64px floor)
+    // Few exits (2) at 1600x960: unchanged 156px summary, 559px queue
+    const fewExits = computeStationQueueHeight({
+      canvasHeight: 874,
+      hasStation: true,
+      hasPresenceNote: false,
+      exitCount: 2,
+      totalContentHeight: 8_800,
+    });
+    expect(fewExits.summaryCap).toBe(156);
+    expect(fewExits.availableHeight).toBe(559);
+    expect(fewExits.listHeight).toBe(559);
+
+    // Compact station (no exits, no presence note): 84px summary, 631px queue
+    const compact = computeStationQueueHeight({
+      canvasHeight: 874,
+      hasStation: true,
+      hasPresenceNote: false,
+      exitCount: 0,
+      totalContentHeight: 8_800,
+    });
+    expect(compact.summaryCap).toBe(84);
+    expect(compact.availableHeight).toBe(631);
+    expect(compact.listHeight).toBe(631);
+
+    // Short lane clamps down snugly to content height (with 64px floor when room permits)
     const shortLane = computeStationQueueHeight({
       canvasHeight: 874,
       hasStation: true,
-      hasSummaryDetails: true,
+      hasPresenceNote: false,
+      exitCount: 2,
       totalContentHeight: 144,
     });
     expect(shortLane.listHeight).toBe(144);
     const tinyLane = computeStationQueueHeight({
       canvasHeight: 874,
       hasStation: true,
-      hasSummaryDetails: true,
+      hasPresenceNote: false,
+      exitCount: 2,
       totalContentHeight: 20,
     });
     expect(tinyLane.listHeight).toBe(64);
 
-    // Unclassified has no summary section (summaryCap = 0)
+    // Unclassified has no summary strip (summaryCap = 0, full 716px queue)
     const unclassified = computeStationQueueHeight({
       canvasHeight: 874,
       hasStation: false,
-      hasSummaryDetails: false,
+      hasPresenceNote: false,
+      exitCount: 0,
       totalContentHeight: 2_000,
     });
     expect(unclassified.summaryCap).toBe(0);
     expect(unclassified.availableHeight).toBe(716);
     expect(unclassified.listHeight).toBe(716);
 
-    // Very small / degenerate windows clamp to STATION_QUEUE_MIN_H (160px), never <= 0
-    for (const smallCanvasH of [240, 100, 0, -50]) {
-      const small = computeStationQueueHeight({
-        canvasHeight: smallCanvasH,
-        hasStation: true,
-        hasSummaryDetails: true,
-        totalContentHeight: 8_800,
-      });
-      expect(small.availableHeight).toBe(STATION_QUEUE_MIN_H);
-      expect(small.listHeight).toBe(STATION_QUEUE_MIN_H);
-      expect(small.listHeight).toBeGreaterThan(0);
+    // Very small window where queue gets < 160: summary shrinks to 0 and queue takes exact real room (never overflows!)
+    const tight = computeStationQueueHeight({
+      canvasHeight: 260,
+      hasStation: true,
+      hasPresenceNote: false,
+      exitCount: 13,
+      totalContentHeight: 8_800,
+    });
+    expect(tight.summaryCap).toBe(0);
+    expect(tight.availableHeight).toBe(102);
+    expect(tight.listHeight).toBe(102);
+    expect(tight.fixedHeight + tight.summaryCap + tight.listHeight).toBe(260);
+
+    // Invariant sweep: never negative, and fixed + summary + divider + queue <= canvasHeight whenever canvasHeight >= fixedHeight
+    for (const canvasHeight of [1, 50, 158, 180, 260, 320, 449, 600, 874, 1200]) {
+      for (const hasStation of [false, true]) {
+        for (const exitCount of [0, 2, 13]) {
+          for (const totalContentHeight of [0, 20, 144, 8_800]) {
+            const r = computeStationQueueHeight({
+              canvasHeight,
+              hasStation,
+              hasPresenceNote: false,
+              exitCount,
+              totalContentHeight,
+            });
+            const divider = r.summaryCap > 0 ? 1 : 0;
+            expect(r.summaryCap).toBeGreaterThanOrEqual(0);
+            expect(r.availableHeight).toBeGreaterThanOrEqual(0);
+            expect(r.listHeight).toBeGreaterThanOrEqual(0);
+            expect(r.listHeight).toBeLessThanOrEqual(r.availableHeight);
+            if (canvasHeight >= r.fixedHeight) {
+              expect(r.fixedHeight + r.summaryCap + divider + r.listHeight).toBeLessThanOrEqual(
+                canvasHeight,
+              );
+            } else {
+              expect(r.summaryCap).toBe(0);
+              expect(r.availableHeight).toBe(0);
+              expect(r.listHeight).toBe(0);
+            }
+          }
+        }
+      }
     }
   });
 });

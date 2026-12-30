@@ -1,7 +1,11 @@
 import { h_flex, v_flex } from 'gpui-base';
-import type { NativeElement } from 'gpui-kit';
+import type { Context, NativeElement } from 'gpui-kit';
 import { div } from 'gpui-kit';
 import type { UiTokens } from './theme.ts';
+
+function stopPointer(_event: unknown, cx: Context): void {
+  cx.stop_propagation();
+}
 
 export const RAIL_W = 232;
 export const RAIL_NARROW_W = 196;
@@ -92,12 +96,21 @@ export function workspaceLayout(zones: WorkspaceZones): NativeElement {
                 ? el.child(
                     narrowWindow
                       ? div()
+                          .id('narrow-inspector-overlay')
                           .absolute()
                           .top(0)
                           .bottom(0)
                           .right(0)
                           .w(INSPECTOR_W)
                           .bg(t.panelDenseBg)
+                          .on_mouse_down('left', stopPointer)
+                          .on_mouse_down('right', stopPointer)
+                          .on_mouse_down('middle', stopPointer)
+                          .on_mouse_up('left', stopPointer)
+                          .on_mouse_up('right', stopPointer)
+                          .on_mouse_up('middle', stopPointer)
+                          .on_click(stopPointer)
+                          .on_scroll_wheel(stopPointer)
                           .child(inspectorZone)
                       : inspectorZone,
                   )
