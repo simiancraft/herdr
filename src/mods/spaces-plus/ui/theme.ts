@@ -1,12 +1,12 @@
 import type { Color } from 'gpui-kit';
 import { theme } from 'herdr';
-import type { AgentStatus, IssueKind, ScanMode, SizeBand } from '../model/types.ts';
 
 /**
  * Endless Space 2-inspired visual tokens grounded on a dark stellar canvas.
- * Adapts semantic accents from Herdr's active theme while keeping high legibility
- * over planetary artwork: warm light text, cyan reserved for active selection and
- * active toggles, quiet translucent panels, and 1px hairline rules.
+ * Tokens only — lookup tables and labels live in `ui/meta.ts`, assets in `model/assets.ts`.
+ * Adapts status accents from Herdr's active theme while reserving cyan for active selection,
+ * amber attention strictly for Needs you + blocked agents, and distinct semantic channels
+ * for decisions, urgent cards, discrepancies, pause state, event inspection, and families.
  */
 export interface UiTokens {
   /** Deep space canvas fallback beneath sky.jpg. */
@@ -23,10 +23,26 @@ export interface UiTokens {
   hairline: Color;
   /** Stronger border for focused inputs and active containers. */
   borderStrong: Color;
+  /** Transparent border/fill slot placeholder. */
+  transparent: Color;
+  /** High-contrast dark ink on solid semantic accent pills. */
+  onAccent: Color;
+  /** Subtle vignette over full-bleed sky art. */
+  skyVignette: Color;
+  /** Translucent dark scrims used on stellar canvas cards. */
+  scrimSoft: Color;
+  scrimHover: Color;
+  scrimSelected: Color;
+  scrimCard: Color;
+  scrimCardHover: Color;
+  scrimPlanetSelected: Color;
+  scrimPlate: Color;
   /** Cyan reserved for active selection, active tab, and active toggles. */
   cyan: Color;
   cyanFill: Color;
   cyanMuted: Color;
+  /** Semantic link color for navigable text. */
+  link: Color;
   /** Warm light text hierarchy. */
   text: Color;
   textMuted: Color;
@@ -34,6 +50,7 @@ export interface UiTokens {
   /** Semantic status accents (always paired with shape + text labels). */
   working: Color;
   workingFill: Color;
+  /** Attention accent: reserved ONLY for Needs you and blocked agents. */
   blocked: Color;
   blockedFill: Color;
   done: Color;
@@ -41,9 +58,28 @@ export interface UiTokens {
   idle: Color;
   error: Color;
   errorFill: Color;
+  /** Decision stations and decision counts. */
+  decision: Color;
+  decisionFill: Color;
+  /** Urgent card flag accent. */
+  urgent: Color;
+  urgentFill: Color;
+  /** Board discrepancy diamond accent. */
+  discrepancy: Color;
+  discrepancyFill: Color;
+  /** Paused line and parked station accent. */
+  paused: Color;
+  pausedFill: Color;
+  /** Event inspection bar accent. */
+  eventInspection: Color;
+  eventInspectionFill: Color;
   /** Family highlight gold accents in Factory view. */
   familyHighlight: Color;
   familyFill: Color;
+  /** Refactor card kind hollow ring accent. */
+  kindRefactor: Color;
+  /** High context window usage (>= 85%) accent, distinct from agent attention. */
+  contextFull: Color;
 }
 
 function asHex(value: string | undefined, fallback: Color): Color {
@@ -58,16 +94,33 @@ function withAlpha(hex: Color, alphaHex: string): Color {
   return `${base}${alphaHex}` as Color;
 }
 
+let cachedThemeKey = '';
+let cachedTokens: UiTokens | null = null;
+
 export function uiTokens(): UiTokens {
   const raw = theme();
+  const key = `${raw.working ?? ''}|${raw.blocked ?? ''}|${raw.done ?? ''}|${raw.ansi1 ?? ''}`;
+  if (cachedTokens !== null && key === cachedThemeKey) {
+    return cachedTokens;
+  }
+
   const working = asHex(raw.working, '#4cd49b');
   const blocked = asHex(raw.blocked, '#f2a93b');
   const done = asHex(raw.done, '#69a7ff');
   const error = asHex(raw.ansi1, '#e85c68');
   const cyan: Color = '#38d9f5';
+  const link: Color = '#88e6f7';
+  const decision: Color = '#ffc072';
+  const urgent: Color = '#ff96a8';
+  const discrepancy: Color = '#e5abff';
+  const paused: Color = '#bac5d6';
+  const eventInspection: Color = '#a9befd';
   const familyHighlight: Color = '#f5d26b';
+  const kindRefactor: Color = '#a4d8c0';
+  const contextFull: Color = '#ff9668';
 
-  return {
+  cachedThemeKey = key;
+  cachedTokens = {
     canvasBg: '#060913',
     panelBg: '#0b101ec2',
     panelDenseBg: '#0a1120d8',
@@ -75,9 +128,20 @@ export function uiTokens(): UiTokens {
     hoverBg: '#1b2944cc',
     hairline: '#7191a64a',
     borderStrong: '#435d85b8',
+    transparent: '#00000000',
+    onAccent: '#080b12',
+    skyVignette: '#05081255',
+    scrimSoft: '#03091929',
+    scrimHover: '#07152666',
+    scrimSelected: '#07152677',
+    scrimCard: '#050b1844',
+    scrimCardHover: '#101d3366',
+    scrimPlanetSelected: '#07122160',
+    scrimPlate: '#07102077',
     cyan,
     cyanFill: withAlpha(cyan, '22'),
-    cyanMuted: '#88e6f7',
+    cyanMuted: link,
+    link,
     text: '#efe8d8',
     textMuted: '#d2c9ba',
     textDim: '#a5b1bf',
@@ -90,100 +154,20 @@ export function uiTokens(): UiTokens {
     idle: '#8f98a8',
     error,
     errorFill: withAlpha(error, '28'),
+    decision,
+    decisionFill: withAlpha(decision, '24'),
+    urgent,
+    urgentFill: withAlpha(urgent, '24'),
+    discrepancy,
+    discrepancyFill: withAlpha(discrepancy, '24'),
+    paused,
+    pausedFill: withAlpha(paused, '22'),
+    eventInspection,
+    eventInspectionFill: withAlpha(eventInspection, '24'),
     familyHighlight,
     familyFill: withAlpha(familyHighlight, '26'),
+    kindRefactor,
+    contextFull,
   };
+  return cachedTokens;
 }
-
-export {
-  ART,
-  ICONS,
-  planetArtPath,
-  planetThumbPath,
-  stableHash,
-} from '../model/assets.ts';
-
-export function planetDiameter(band: SizeBand): number {
-  switch (band) {
-    case 'small':
-      return 74;
-    case 'medium':
-      return 92;
-    case 'large':
-      return 112;
-    case 'unknown':
-      return 88;
-  }
-}
-
-export interface StatusMeta {
-  glyph: string;
-  label: string;
-  color: (t: UiTokens) => Color;
-  fill: (t: UiTokens) => Color;
-}
-
-export const STATUS_META: Record<AgentStatus, StatusMeta> = {
-  working: {
-    glyph: '◈',
-    label: 'Working',
-    color: (t) => t.working,
-    fill: (t) => t.workingFill,
-  },
-  blocked: {
-    glyph: '!',
-    label: 'Needs you',
-    color: (t) => t.blocked,
-    fill: (t) => t.blockedFill,
-  },
-  done: {
-    glyph: '●',
-    label: 'Finished',
-    color: (t) => t.done,
-    fill: (t) => t.doneFill,
-  },
-  idle: {
-    glyph: '○',
-    label: 'Idle',
-    color: (t) => t.idle,
-    fill: (t) => t.cardBg,
-  },
-  error: {
-    glyph: '✕',
-    label: 'Error',
-    color: (t) => t.error,
-    fill: (t) => t.errorFill,
-  },
-};
-
-export interface IssueGlyphMeta {
-  glyph: string;
-  label: string;
-  color: (t: UiTokens) => Color;
-}
-
-export const ISSUE_GLYPH_META: Record<IssueKind, IssueGlyphMeta> = {
-  feature: { glyph: '◆', label: 'Feature', color: (t) => t.cyanMuted },
-  fix: { glyph: '●', label: 'Fix', color: (t) => t.working },
-  test: { glyph: '▲', label: 'Test', color: (t) => t.done },
-  refactor: { glyph: '⬡', label: 'Refactor', color: (t) => t.familyHighlight },
-  docs: { glyph: '▤', label: 'Docs', color: (t) => t.textMuted },
-  unknown: { glyph: '○', label: 'unknown', color: (t) => t.textDim },
-};
-
-export const SCAN_MODES: readonly { id: ScanMode; label: string; legend: string }[] = [
-  { id: 'activity', label: 'Activity', legend: 'Live working state, tasks, and atmosphere' },
-  {
-    id: 'attention',
-    label: 'Attention',
-    legend: 'Dims quiet planets; highlights requests and paths',
-  },
-  { id: 'communication', label: 'Communication', legend: 'Emphasizes observed message routes' },
-  {
-    id: 'consumption',
-    label: 'Consumption',
-    legend: 'Compares token rates over the same interval',
-  },
-  { id: 'context', label: 'Context', legend: 'Highlights remaining context window capacity' },
-  { id: 'ownership', label: 'Ownership', legend: 'Highlights accounts, software, and providers' },
-];

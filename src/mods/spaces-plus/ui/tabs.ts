@@ -1,6 +1,7 @@
 import { h_flex, v_flex } from 'gpui-base';
 import type { Context, NativeElement } from 'gpui-kit';
 import { div, svg } from 'gpui-kit';
+import { ICONS } from '../model/assets.ts';
 import {
   bodyLabel,
   formatAgeAgo,
@@ -10,9 +11,11 @@ import {
 } from '../model/format.ts';
 import type { SnapshotIndex } from '../model/select.ts';
 import type { Body, EventFilter, SelectionTarget } from '../model/types.ts';
-import { contextMeter, hairlineH, sectionEyebrow, statusBadge } from './components.ts';
+import { EVENT_FILTERS, EVENT_KIND_META } from './meta.ts';
+import { contextMeter, statusBadge } from './parts/badge.ts';
+import { toggleChip } from './parts/button.ts';
+import { hairlineH, sectionEyebrow } from './parts/chrome.ts';
 import type { UiTokens } from './theme.ts';
-import { ICONS } from './theme.ts';
 
 export interface SecondaryTabsHandlers {
   onSelectPlanet: (bodyId: string, cx: Context) => void;
@@ -70,7 +73,9 @@ export function renderAgentsTab(
         .items_center()
         .when(selected, (el) => el.bg(t.cyanFill).border_l(2).border_color(t.cyan))
         .when(!selected && p.status === 'blocked', (el) => el.border_l(2).border_color(t.blocked))
-        .when(!selected && p.status !== 'blocked', (el) => el.border_l(2).border_color('#00000000'))
+        .when(!selected && p.status !== 'blocked', (el) =>
+          el.border_l(2).border_color(t.transparent),
+        )
         .cursor_pointer()
         .hover((s) => (selected ? s.bg(t.cyanFill) : s.bg(t.hoverBg)))
         .on_click((e, cx) => {
@@ -214,15 +219,6 @@ export function renderEventsTab(
   nowMs: number,
   handlers: SecondaryTabsHandlers,
 ): NativeElement {
-  const filters: readonly { id: EventFilter; label: string }[] = [
-    { id: 'all', label: 'All' },
-    { id: 'attention', label: 'Needs you' },
-    { id: 'completion', label: 'Completions' },
-    { id: 'exchange', label: 'Exchanges' },
-    { id: 'transition', label: 'Transitions' },
-    { id: 'gap', label: 'Gaps' },
-  ];
-
   const allEvents = index.eventsDesc;
   const items = filterKind === 'all' ? allEvents : allEvents.filter((ev) => ev.kind === filterKind);
 
@@ -230,14 +226,8 @@ export function renderEventsTab(
   for (const [idx, ev] of items.entries()) {
     if (idx > 0) eventRows.push(hairlineH(t));
     const selected = selection.kind === 'event' && selection.eventId === ev.id;
-    const badgeColor =
-      ev.kind === 'attention'
-        ? t.blocked
-        : ev.kind === 'completion'
-          ? t.done
-          : ev.kind === 'gap'
-            ? t.error
-            : t.textMuted;
+    const evMeta = EVENT_KIND_META[ev.kind];
+    const badgeColor = evMeta.color(t);
     const ago = formatAgeAgo(ev.atMs, nowMs);
     const timeText = ago !== null ? `${formatClock(ev.atMs)} · ${ago}` : formatClock(ev.atMs);
 
@@ -249,7 +239,7 @@ export function renderEventsTab(
         .py(12)
         .gap(5)
         .when(selected, (el) => el.bg(t.cyanFill).border_l(2).border_color(t.cyan))
-        .when(!selected, (el) => el.border_l(2).border_color('#00000000'))
+        .when(!selected, (el) => el.border_l(2).border_color(t.transparent))
         .cursor_pointer()
         .hover((s) => (selected ? s.bg(t.cyanFill) : s.bg(t.hoverBg)))
         .on_click((_e, cx) => handlers.onSelectEvent(ev.id, cx))
@@ -274,7 +264,7 @@ export function renderEventsTab(
                     .text_size(10.5)
                     .font_semibold()
                     .text_color(badgeColor)
-                    .child(ev.kind.toUpperCase()),
+                    .child(evMeta.label),
                 )
                 .child(
                   div()
@@ -311,27 +301,14 @@ export function renderEventsTab(
         .gap(6)
         .flex_wrap()
         .children(
-          filters.map((f) => {
-            const active = filterKind === f.id;
-            return div()
-              .id(`ev-filter-${f.id}`)
-              .px(10)
-              .py(5)
-              .bg(active ? t.cyanFill : t.panelBg)
-              .border(1)
-              .border_color(active ? t.cyan : t.hairline)
-              .text_size(12)
-              .font_medium()
-              .text_color(active ? t.cyan : t.textMuted)
-              .cursor_pointer()
-              .hover((s) =>
-                active
-                  ? s.bg(t.cyanFill)
-                  : s.bg(t.hoverBg).border_color(t.borderStrong).text_color(t.text),
-              )
-              .on_click((_e, cx) => handlers.onFilterEventKind(f.id, cx))
-              .child(f.label);
-          }),
+          EVENT_FILTERS.map((f) =>
+            toggleChip(t, {
+              id: `ev-filter-${f.id}`,
+              label: f.label,
+              active: filterKind === f.id,
+              onClick: (cx) => handlers.onFilterEventKind(f.id, cx),
+            }),
+          ),
         ),
     )
     .child(

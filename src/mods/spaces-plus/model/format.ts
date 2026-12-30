@@ -158,6 +158,13 @@ export function formatConnection(
   }
 }
 
+/** Formats a factory pause banner without inventing a reason when none is reported. */
+export function formatPauseBanner(reason: string | null): string {
+  if (reason === null) return '⏸ LINE PAUSED';
+  const trimmed = reason.trim();
+  return trimmed.length > 0 ? `⏸ LINE PAUSED · ${trimmed}` : '⏸ LINE PAUSED';
+}
+
 /**
  * Returns an explanatory banner when a factory station exists only on the board
  * or only in the blueprint, or `null` when both agree.

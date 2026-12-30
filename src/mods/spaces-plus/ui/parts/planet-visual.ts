@@ -1,0 +1,160 @@
+import { h_flex } from 'gpui-base';
+import type { Context, NativeElement } from 'gpui-kit';
+import { div, image, svg } from 'gpui-kit';
+import { ART, planetArtPath, planetThumbPath, stableHash } from '../../model/assets.ts';
+import type { Body } from '../../model/types.ts';
+import { planetDiameter, STATUS_META } from '../meta.ts';
+import type { UiTokens } from '../theme.ts';
+
+/** A stable surface, weather, and ring system. Only the orbital markers encode live state. */
+export function planetVisual(
+  t: UiTokens,
+  planet: Body,
+  options: {
+    scale: 'card' | 'zoom';
+    selected: boolean;
+    reducedMotion: boolean;
+    blockedMoons: readonly Body[];
+    moons?: readonly Body[];
+    totalMoons: number;
+    frameSize?: number;
+    onSelectMoon?: (moonId: string, cx: Context) => void;
+  },
+): NativeElement {
+  const zoom = options.scale === 'zoom';
+  const ratio = planetDiameter(planet.sizeBand) / 88;
+  const frame = options.frameSize ?? (zoom ? 520 : 192);
+  const size = Math.round(frame * (zoom ? 0.83 : 0.71) * Math.sqrt(ratio));
+  const seed = stableHash(planet.id);
+  const cloud = (seed >>> 8) % 4;
+  const rings = (seed >>> 11) % 5;
+  const cloudArt = cloud !== 0 ? ART.clouds[cloud - 1] : undefined;
+  const ringArt = rings === 0 ? ART.rings[0] : rings === 4 ? ART.rings[1] : undefined;
+  const alert = planet.status === 'blocked' || planet.status === 'error';
+  const accent = STATUS_META[planet.status].color(t);
+  const track = Math.round(size * 1.13);
+  const satellites = options.moons ?? options.blockedMoons;
+  const visible = satellites.slice(0, zoom ? 10 : 5);
+  const blocked = options.blockedMoons[0];
+  const art = (path: string, width: number) =>
+    image(path)
+      .size(width)
+      .absolute()
+      .top((frame - width) / 2)
+      .left((frame - width) / 2);
+  const group = div()
+    .relative()
+    .size(frame)
+    .flex_none()
+    .child(art(planetArtPath(planet.id), size))
+    .when(cloudArt !== undefined, (el) => (cloudArt ? el.child(art(cloudArt, size)) : el))
+    .when(ringArt !== undefined, (el) => (ringArt ? el.child(art(ringArt, size * 1.8)) : el))
+    .child(
+      svg(ART.orbit)
+        .size(track)
+        .absolute()
+        .left((frame - track) / 2)
+        .top((frame - track) / 2)
+        .text_color(
+          alert || planet.status === 'working' || planet.unreadCompletion === true
+            ? accent
+            : options.selected
+              ? t.cyan
+              : t.textMuted,
+        )
+        .opacity(alert ? 1 : 0.65)
+        .when(!options.reducedMotion && planet.status === 'working', (el) =>
+          el.loop('opacity', { from: 0.45, to: 1, period: 2600 }),
+        ),
+    )
+    .when(alert || planet.unreadCompletion === true, (el) =>
+      el.child(
+        div()
+          .absolute()
+          .top(5)
+          .left(5)
+          .size(alert ? 22 : 9)
+          .rounded(12)
+          .bg(accent)
+          .flex()
+          .items_center()
+          .justify_center()
+          .text_size(14)
+          .font_bold()
+          .text_color(t.canvasBg)
+          .child(alert ? '!' : ''),
+      ),
+    );
+  for (const [index, moon] of visible.entries()) {
+    const theta = -0.66 + (index * 2 * Math.PI) / visible.length;
+    const diameter = zoom ? 46 : 26;
+    const radius = (frame - diameter) / 2;
+    const ready = moon.status === 'blocked' || moon.status === 'error';
+    group.child(
+      div()
+        .id(`satellite-${planet.id}-${moon.id}`)
+        .absolute()
+        .left(Math.round(radius * (1 + Math.cos(theta))))
+        .top(Math.round(radius * (1 + Math.sin(theta))))
+        .size(diameter)
+        .rounded(diameter / 2)
+        .bg(t.canvasBg)
+        .border(ready ? 2 : 1)
+        .border_color(STATUS_META[moon.status].color(t))
+        .cursor_pointer()
+        .hover((s) => s.border_color(t.cyan).bg(t.hoverBg))
+        .tooltip(`${moon.label} · ${STATUS_META[moon.status].label}`)
+        .on_click((_, cx) => {
+          cx.stop_propagation();
+          options.onSelectMoon?.(moon.id, cx);
+        })
+        .child(image(planetThumbPath(moon.id)).size(diameter - (ready ? 4 : 2)))
+        .when(ready, (el) =>
+          el.child(
+            div()
+              .absolute()
+              .right(-4)
+              .top(-4)
+              .size(14)
+              .rounded(7)
+              .bg(STATUS_META[moon.status].color(t))
+              .text_color(t.canvasBg)
+              .flex()
+              .items_center()
+              .justify_center()
+              .text_size(11)
+              .font_bold()
+              .child('!'),
+          ),
+        ),
+    );
+  }
+  if (options.totalMoons) {
+    group.child(
+      h_flex()
+        .absolute()
+        .bottom(0)
+        .right(0)
+        .px(5)
+        .h(21)
+        .bg(t.panelDenseBg)
+        .items_center()
+        .text_size(11)
+        .text_color(blocked ? t.blocked : t.textMuted)
+        .child(`${options.totalMoons} ${options.totalMoons === 1 ? 'moon' : 'moons'}`)
+        .when(Boolean(blocked), (el) =>
+          el
+            .id(`moon-request-${planet.id}`)
+            .gap(4)
+            .child(`! ${options.blockedMoons.length}`)
+            .cursor_pointer()
+            .hover((s) => s.bg(t.hoverBg))
+            .on_click((_, cx) => {
+              cx.stop_propagation();
+              if (blocked) options.onSelectMoon?.(blocked.id, cx);
+            }),
+        ),
+    );
+  }
+  return group;
+}

@@ -2,6 +2,7 @@ import type { InputState } from 'gpui-base';
 import { h_flex, Input, v_flex } from 'gpui-base';
 import type { Context, NativeElement } from 'gpui-kit';
 import { div, svg } from 'gpui-kit';
+import { ICONS } from '../model/assets.ts';
 import { filterLane } from '../model/factory.ts';
 import { computeFamily } from '../model/family.ts';
 import {
@@ -15,13 +16,11 @@ import {
   formatModel,
   formatPresenceNote,
   formatRoleHeading,
-  messageLine,
 } from '../model/format.ts';
 import type { FactoryIndex, SnapshotIndex } from '../model/select.ts';
 import { resolveSelection } from '../model/select.ts';
 import type {
   AttentionItem,
-  BlockedKind,
   Body,
   Card,
   ExchangeItem,
@@ -34,15 +33,17 @@ import type {
   TimelineEvent,
   WorkstationItem,
 } from '../model/types.ts';
+import { INSPECTOR_W } from './layout.ts';
 import {
-  actionButton,
-  contextMeter,
-  hairlineH,
-  sectionEyebrow,
-  statusBadge,
-} from './components.ts';
+  EVENT_KIND_META,
+  ISSUE_GLYPH_META,
+  KIND_SOURCE_LABEL,
+  TRACKER_STATE_LABEL,
+} from './meta.ts';
+import { blockedKindBadge, contextMeter, statusBadge } from './parts/badge.ts';
+import { actionButton } from './parts/button.ts';
+import { hairlineH, kvRow, reportedMessage, sectionEyebrow } from './parts/chrome.ts';
 import type { UiTokens } from './theme.ts';
-import { ICONS, ISSUE_GLYPH_META } from './theme.ts';
 
 interface InspectorHandlers {
   onCloseInspector: (cx: Context) => void;
@@ -148,74 +149,6 @@ export function renderInspector(props: InspectorProps): NativeElement | null {
   }
 }
 
-/** Local fixed-slot icon + label button for inspector footers and actions. */
-function iconActionButton(
-  t: UiTokens,
-  options: {
-    id: string;
-    icon: string;
-    label: string;
-    active?: boolean;
-    danger?: boolean;
-    disabled?: boolean;
-    tooltip?: string;
-    onClick: (cx: Context) => void;
-  },
-): NativeElement {
-  const disabled = options.disabled ?? false;
-  const active = options.active ?? false;
-  const danger = options.danger ?? false;
-  const borderColor = disabled ? t.hairline : active ? t.cyan : danger ? t.blocked : t.hairline;
-  const textColor = disabled ? t.textDim : active ? t.cyan : danger ? t.blocked : t.text;
-  const bgColor = disabled ? t.panelBg : active ? t.cyanFill : danger ? t.blockedFill : t.cardBg;
-
-  return h_flex()
-    .id(options.id)
-    .flex_1()
-    .h(32)
-    .px(6)
-    .gap(5)
-    .items_center()
-    .justify_center()
-    .bg(bgColor)
-    .border(1)
-    .border_color(borderColor)
-    .text_size(12)
-    .font_medium()
-    .text_color(textColor)
-    .when(Boolean(options.tooltip), (el) => el.tooltip(options.tooltip ?? ''))
-    .when(!disabled, (el) =>
-      el
-        .cursor_pointer()
-        .hover((s) =>
-          active
-            ? s.bg(t.cyanFill)
-            : danger
-              ? s.bg(t.blockedFill).border_color(t.blocked)
-              : s.bg(t.hoverBg).border_color(t.borderStrong),
-        )
-        .on_click((_e, cx) => {
-          cx.stop_propagation();
-          options.onClick(cx);
-        }),
-    )
-    .when(disabled, (el) => el.opacity(0.45))
-    .child(svg(options.icon).size(15).flex_none().text_color(textColor))
-    .child(options.label);
-}
-
-function blockedKindBadge(t: UiTokens, kind: BlockedKind): NativeElement {
-  return div()
-    .px(6)
-    .py(1)
-    .border(1)
-    .border_color(t.blocked)
-    .text_size(10.5)
-    .font_semibold()
-    .text_color(t.blocked)
-    .child(kind.toUpperCase());
-}
-
 function inspectorFrame(
   t: UiTokens,
   title: string,
@@ -225,7 +158,7 @@ function inspectorFrame(
   footer?: NativeElement,
 ): NativeElement {
   return v_flex()
-    .w(372)
+    .w(INSPECTOR_W)
     .h_full()
     .flex_none()
     .bg(t.panelDenseBg)
@@ -271,21 +204,6 @@ function inspectorFrame(
           .bg(t.panelBg)
           .child(footer ?? div()),
       ),
-    );
-}
-
-function kvRow(t: UiTokens, label: string, value: string, muted = false): NativeElement {
-  return h_flex()
-    .w_full()
-    .justify_between()
-    .gap(12)
-    .text_size(12)
-    .child(div().flex_none().text_color(t.textDim).child(label))
-    .child(
-      div()
-        .text_color(muted ? t.textDim : t.textMuted)
-        .truncate()
-        .child(value),
     );
 }
 
@@ -409,18 +327,16 @@ function renderPlanetInspector(props: InspectorProps, planet: Body): NativeEleme
                 ),
             )
             .child(
-              div()
-                .text_size(14)
-                .text_color(planet.blockedRequest !== null ? t.text : t.textMuted)
-                .child(messageLine(planet.blockedRequest, 'No message reported')),
+              reportedMessage(t, planet.blockedRequest, 'No message reported', {
+                mutedTone: 'muted',
+              }),
             ),
         ),
       )
-      .child(
-        div()
-          .text_size(14)
-          .text_color(planet.currentTask !== null ? t.text : t.textDim)
-          .child(messageLine(planet.currentTask, 'No status message reported')),
+      .when(
+        planet.status !== 'blocked' ||
+          (planet.currentTask !== null && planet.currentTask !== planet.blockedRequest),
+        (el) => el.child(reportedMessage(t, planet.currentTask, 'No status message reported')),
       )
       .when(planet.title !== null, (el) => el.child(kvRow(t, 'Title', planet.title ?? '')))
       .when(planet.lastAction !== null, (el) =>
@@ -543,7 +459,7 @@ function renderPlanetInspector(props: InspectorProps, planet: Body): NativeEleme
               .items_center()
               .bg(t.cardBg)
               .border_l(2)
-              .border_color(t.familyHighlight)
+              .border_color(t.link)
               .cursor_pointer()
               .hover((s) => s.bg(t.hoverBg))
               .on_click((_e, cx) => {
@@ -554,7 +470,7 @@ function renderPlanetInspector(props: InspectorProps, planet: Body): NativeEleme
               .child(
                 div()
                   .text_size(12.5)
-                  .text_color(t.familyHighlight)
+                  .text_color(t.link)
                   .truncate()
                   .child(
                     `Factory ${formatCardNumber(planet.cardNumber)} · ${planet.cardTitle ?? ''}`,
@@ -641,7 +557,7 @@ function renderPlanetInspector(props: InspectorProps, planet: Body): NativeEleme
     .w_full()
     .gap(6)
     .child(
-      iconActionButton(t, {
+      actionButton(t, {
         id: 'act-peek',
         icon: ICONS.peek,
         label: 'Peek',
@@ -653,7 +569,7 @@ function renderPlanetInspector(props: InspectorProps, planet: Body): NativeEleme
       }),
     )
     .child(
-      iconActionButton(t, {
+      actionButton(t, {
         id: 'act-assist',
         icon: ICONS.assist,
         label: 'Assist',
@@ -668,7 +584,7 @@ function renderPlanetInspector(props: InspectorProps, planet: Body): NativeEleme
       }),
     )
     .child(
-      iconActionButton(t, {
+      actionButton(t, {
         id: 'act-focus',
         icon: ICONS.focus,
         label: 'Focus',
@@ -682,7 +598,7 @@ function renderPlanetInspector(props: InspectorProps, planet: Body): NativeEleme
       }),
     )
     .child(
-      iconActionButton(t, {
+      actionButton(t, {
         id: 'act-pin',
         icon: ICONS.pin,
         label: planet.pinned === true ? 'Unpin' : 'Pin',
@@ -991,14 +907,14 @@ function renderStationInspector(
         v_flex()
           .p(10)
           .gap(4)
-          .bg(station.presence === 'board-only' ? t.blockedFill : t.cardBg)
+          .bg(station.presence === 'board-only' ? t.discrepancyFill : t.cardBg)
           .border_l(2)
-          .border_color(station.presence === 'board-only' ? t.blocked : t.borderStrong)
+          .border_color(station.presence === 'board-only' ? t.discrepancy : t.borderStrong)
           .child(
             div()
               .text_size(11)
               .font_semibold()
-              .text_color(station.presence === 'board-only' ? t.blocked : t.textMuted)
+              .text_color(station.presence === 'board-only' ? t.discrepancy : t.textMuted)
               .child(presenceNote.title),
           )
           .child(div().text_size(12.5).text_color(t.text).child(presenceNote.detail)),
@@ -1105,8 +1021,11 @@ function renderStationInspector(
                 .gap(3)
                 .bg(inFamily ? t.familyFill : t.cardBg)
                 .when(inFamily, (el) => el.border_l(2).border_color(t.familyHighlight))
-                .when(!inFamily && (hasDiscrepancy || card.urgent), (el) =>
-                  el.border_l(2).border_color(t.blocked),
+                .when(!inFamily && hasDiscrepancy, (el) =>
+                  el.border_l(2).border_color(t.discrepancy),
+                )
+                .when(!(inFamily || hasDiscrepancy) && card.urgent, (el) =>
+                  el.border_l(2).border_color(t.urgent),
                 )
                 .when(dimmed, (el) => el.opacity(0.42))
                 .cursor_pointer()
@@ -1150,9 +1069,9 @@ function renderStationInspector(
                   w.child(
                     div()
                       .text_size(11.5)
-                      .text_color(hasDiscrepancy ? t.blocked : t.textDim)
+                      .text_color(hasDiscrepancy ? t.discrepancy : t.textDim)
                       .truncate()
-                      .child(card.waitReason ?? 'Board discrepancy'),
+                      .child(card.waitReason ?? '◆ Board discrepancy'),
                   ),
                 );
             })
@@ -1192,7 +1111,7 @@ function renderIssueInspector(
   const stationLabel = station ? `${station.code} · ${station.label}` : 'Unclassified';
   const kindValue =
     card.kindSource !== null
-      ? `${meta.glyph} ${meta.label} (${card.kindSource})`
+      ? `${meta.glyph} ${meta.label} (${KIND_SOURCE_LABEL[card.kindSource]})`
       : `${meta.glyph} ${meta.label}`;
   const placedAgo = formatAgeAgo(card.placedAtMs, nowMs);
 
@@ -1222,10 +1141,16 @@ function renderIssueInspector(
       v_flex()
         .p(10)
         .gap(4)
-        .bg(t.blockedFill)
+        .bg(t.discrepancyFill)
         .border_l(2)
-        .border_color(t.blocked)
-        .child(div().text_size(11).font_semibold().text_color(t.blocked).child('BOARD DISCREPANCY'))
+        .border_color(t.discrepancy)
+        .child(
+          div()
+            .text_size(11)
+            .font_semibold()
+            .text_color(t.discrepancy)
+            .child('◆ BOARD DISCREPANCY'),
+        )
         .child(div().text_size(12.5).text_color(t.text).child(card.discrepancy)),
     );
   }
@@ -1235,7 +1160,7 @@ function renderIssueInspector(
       .gap(7)
       .child(div().text_size(15).font_semibold().text_color(t.text).child(card.title))
       .child(kvRow(t, 'Station', stationLabel, card.stationId === null))
-      .child(kvRow(t, 'Tracker state', card.trackerState))
+      .child(kvRow(t, 'Tracker state', TRACKER_STATE_LABEL[card.trackerState]))
       .child(kvRow(t, 'Kind', kindValue, card.kind === 'unknown'))
       .child(kvRow(t, 'Placed', placedAgo ?? 'Unknown', placedAgo === null))
       .child(kvRow(t, 'Seat', card.seatLabel ?? 'unassigned', card.seatLabel === null))
@@ -1416,10 +1341,10 @@ function renderNeedsYouInspector(
                 ),
             )
             .child(
-              div()
-                .text_size(13.5)
-                .text_color(item.requestSummary !== null ? t.text : t.textMuted)
-                .child(messageLine(item.requestSummary, 'No message reported')),
+              reportedMessage(t, item.requestSummary, 'No message reported', {
+                size: 13.5,
+                mutedTone: 'muted',
+              }),
             )
             .when(item.lastExchange !== null, (el) =>
               el.child(
@@ -1441,7 +1366,7 @@ function renderNeedsYouInspector(
                   }),
                 )
                 .child(
-                  iconActionButton(t, {
+                  actionButton(t, {
                     id: `needs-assist-${item.id}`,
                     icon: ICONS.assist,
                     label: 'Assist',
@@ -1486,7 +1411,7 @@ function renderEventInspector(props: InspectorProps, ev: TimelineEvent): NativeE
   const body: NativeElement[] = [
     v_flex()
       .gap(6)
-      .child(kvRow(t, 'Type', ev.kind))
+      .child(kvRow(t, 'Type', EVENT_KIND_META[ev.kind].label))
       .child(kvRow(t, 'Observed', obsText)),
     hairlineH(t),
     div().text_size(14).text_color(t.text).child(ev.detail),

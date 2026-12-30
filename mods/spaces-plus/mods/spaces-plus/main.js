@@ -2,8 +2,8 @@
 // https://github.com/simiancraft/herdr
 
 // src/mods/spaces-plus/main.ts
-import { h_flex as h_flex7, InputState, v_flex as v_flex7 } from "gpui-base";
-import { div as div7, image as image3, View } from "gpui-kit";
+import { InputState } from "gpui-base";
+import { image as image3, View } from "gpui-kit";
 import { checking, closeOverlay, window as herdrWindow, openOverlay, props, run } from "herdr";
 
 // src/mods/spaces-plus/io/herdr.ts
@@ -94,6 +94,11 @@ function formatConnection(connection, lastSeenMs, nowMs) {
     case "unknown":
       return "Unknown";
   }
+}
+function formatPauseBanner(reason) {
+  if (reason === null) return "⏸ LINE PAUSED";
+  const trimmed = reason.trim();
+  return trimmed.length > 0 ? `⏸ LINE PAUSED · ${trimmed}` : "⏸ LINE PAUSED";
 }
 function formatPresenceNote(presence) {
   switch (presence) {
@@ -854,6 +859,57 @@ function readHerdrInput() {
     panes: rawPanes,
     terminals: rawTerminals
   };
+}
+
+// src/mods/spaces-plus/model/assets.ts
+var ART = {
+  sky: "mods/spaces-plus/sky.jpg",
+  galaxy: "mods/spaces-plus/galaxy.webp",
+  system: "mods/spaces-plus/system.png",
+  orbit: "mods/spaces-plus/orbit.svg",
+  galaxyVariants: [
+    "mods/spaces-plus/galaxy.webp",
+    "mods/spaces-plus/galaxy-14.webp",
+    "mods/spaces-plus/galaxy-15.webp",
+    "mods/spaces-plus/galaxy-16.webp"
+  ],
+  clouds: [
+    "mods/spaces-plus/clouds-11.webp",
+    "mods/spaces-plus/clouds-12.webp",
+    "mods/spaces-plus/clouds-13.webp"
+  ],
+  rings: ["mods/spaces-plus/rings-9.png", "mods/spaces-plus/rings-10.png"]
+};
+var ICONS = {
+  universe: "mods/spaces-plus/universe.svg",
+  agents: "mods/spaces-plus/agents.svg",
+  factory: "mods/spaces-plus/factory.svg",
+  activity: "mods/spaces-plus/activity.svg",
+  attention: "mods/spaces-plus/attention.svg",
+  back: "mods/spaces-plus/back.svg",
+  close: "mods/spaces-plus/close.svg",
+  pin: "mods/spaces-plus/pin.svg",
+  peek: "mods/spaces-plus/peek.svg",
+  focus: "mods/spaces-plus/focus.svg",
+  assist: "mods/spaces-plus/assist.svg",
+  replay: "mods/spaces-plus/replay.svg",
+  live: "mods/spaces-plus/live.svg"
+};
+var PLANET_COUNT = 6;
+function stableHash(seed) {
+  let hash = 2166136261;
+  for (let i = 0; i < seed.length; i += 1) {
+    hash ^= seed.charCodeAt(i);
+    hash = Math.imul(hash, 16777619);
+  }
+  return hash >>> 0;
+}
+function planetArtPath(seed) {
+  const index = stableHash(seed) % PLANET_COUNT;
+  return `mods/spaces-plus/planet-${index}.webp`;
+}
+function planetThumbPath(seed) {
+  return `mods/spaces-plus/thumb-${stableHash(seed) % PLANET_COUNT}.png`;
 }
 
 // src/mods/spaces-plus/model/select.ts
@@ -2715,8 +2771,8 @@ function firstDecisionStationId(factory) {
 }
 
 // src/mods/spaces-plus/ui/factory.ts
-import { h_flex as h_flex2, v_flex as v_flex2 } from "gpui-base";
-import { div as div2 } from "gpui-kit";
+import { h_flex as h_flex3, v_flex as v_flex2 } from "gpui-base";
+import { div as div3 } from "gpui-kit";
 
 // src/mods/spaces-plus/model/family.ts
 function computeFamily(factory, epicNumber) {
@@ -2795,110 +2851,11 @@ function computeFamily(factory, epicNumber) {
   };
 }
 
-// src/mods/spaces-plus/ui/components.ts
+// src/mods/spaces-plus/ui/parts/badge.ts
 import { h_flex, v_flex } from "gpui-base";
-import { div, image, svg } from "gpui-kit";
+import { div } from "gpui-kit";
 
-// src/mods/spaces-plus/ui/theme.ts
-import { theme } from "herdr";
-
-// src/mods/spaces-plus/model/assets.ts
-var ART = {
-  sky: "mods/spaces-plus/sky.jpg",
-  galaxy: "mods/spaces-plus/galaxy.webp",
-  system: "mods/spaces-plus/system.png",
-  orbit: "mods/spaces-plus/orbit.svg",
-  galaxyVariants: [
-    "mods/spaces-plus/galaxy.webp",
-    "mods/spaces-plus/galaxy-14.webp",
-    "mods/spaces-plus/galaxy-15.webp",
-    "mods/spaces-plus/galaxy-16.webp"
-  ],
-  clouds: [
-    "mods/spaces-plus/clouds-11.webp",
-    "mods/spaces-plus/clouds-12.webp",
-    "mods/spaces-plus/clouds-13.webp"
-  ],
-  rings: ["mods/spaces-plus/rings-9.png", "mods/spaces-plus/rings-10.png"]
-};
-var ICONS = {
-  universe: "mods/spaces-plus/universe.svg",
-  agents: "mods/spaces-plus/agents.svg",
-  factory: "mods/spaces-plus/factory.svg",
-  activity: "mods/spaces-plus/activity.svg",
-  attention: "mods/spaces-plus/attention.svg",
-  back: "mods/spaces-plus/back.svg",
-  close: "mods/spaces-plus/close.svg",
-  pin: "mods/spaces-plus/pin.svg",
-  peek: "mods/spaces-plus/peek.svg",
-  focus: "mods/spaces-plus/focus.svg",
-  assist: "mods/spaces-plus/assist.svg",
-  replay: "mods/spaces-plus/replay.svg",
-  live: "mods/spaces-plus/live.svg"
-};
-var PLANET_COUNT = 6;
-function stableHash(seed) {
-  let hash = 2166136261;
-  for (let i = 0; i < seed.length; i += 1) {
-    hash ^= seed.charCodeAt(i);
-    hash = Math.imul(hash, 16777619);
-  }
-  return hash >>> 0;
-}
-function planetArtPath(seed) {
-  const index = stableHash(seed) % PLANET_COUNT;
-  return `mods/spaces-plus/planet-${index}.webp`;
-}
-function planetThumbPath(seed) {
-  return `mods/spaces-plus/thumb-${stableHash(seed) % PLANET_COUNT}.png`;
-}
-
-// src/mods/spaces-plus/ui/theme.ts
-function asHex(value, fallback) {
-  if (typeof value === "string" && /^#[0-9a-fA-F]{6}([0-9a-fA-F]{2})?$/.test(value)) {
-    return value;
-  }
-  return fallback;
-}
-function withAlpha(hex, alphaHex) {
-  const base = hex.length >= 7 ? hex.slice(0, 7) : hex;
-  return `${base}${alphaHex}`;
-}
-function uiTokens() {
-  const raw = theme();
-  const working = asHex(raw.working, "#4cd49b");
-  const blocked = asHex(raw.blocked, "#f2a93b");
-  const done = asHex(raw.done, "#69a7ff");
-  const error = asHex(raw.ansi1, "#e85c68");
-  const cyan = "#38d9f5";
-  const familyHighlight = "#f5d26b";
-  return {
-    canvasBg: "#060913",
-    panelBg: "#0b101ec2",
-    panelDenseBg: "#0a1120d8",
-    cardBg: "#121b2e99",
-    hoverBg: "#1b2944cc",
-    hairline: "#7191a64a",
-    borderStrong: "#435d85b8",
-    cyan,
-    cyanFill: withAlpha(cyan, "22"),
-    cyanMuted: "#88e6f7",
-    text: "#efe8d8",
-    textMuted: "#d2c9ba",
-    textDim: "#a5b1bf",
-    working,
-    workingFill: withAlpha(working, "24"),
-    blocked,
-    blockedFill: withAlpha(blocked, "28"),
-    done,
-    doneFill: withAlpha(done, "24"),
-    idle: "#8f98a8",
-    error,
-    errorFill: withAlpha(error, "28"),
-    familyHighlight,
-    familyFill: withAlpha(familyHighlight, "26")
-  };
-}
+// src/mods/spaces-plus/ui/meta.ts
 function planetDiameter(band) {
   switch (band) {
     case "small":
@@ -2944,10 +2901,10 @@ var STATUS_META = {
   }
 };
 var ISSUE_GLYPH_META = {
-  feature: { glyph: "◆", label: "Feature", color: (t) => t.cyanMuted },
+  feature: { glyph: "◆", label: "Feature", color: (t) => t.link },
   fix: { glyph: "●", label: "Fix", color: (t) => t.working },
   test: { glyph: "▲", label: "Test", color: (t) => t.done },
-  refactor: { glyph: "⬡", label: "Refactor", color: (t) => t.familyHighlight },
+  refactor: { glyph: "⬡", label: "Refactor", color: (t) => t.kindRefactor },
   docs: { glyph: "▤", label: "Docs", color: (t) => t.textMuted },
   unknown: { glyph: "○", label: "unknown", color: (t) => t.textDim }
 };
@@ -2967,25 +2924,62 @@ var SCAN_MODES = [
   { id: "context", label: "Context", legend: "Highlights remaining context window capacity" },
   { id: "ownership", label: "Ownership", legend: "Highlights accounts, software, and providers" }
 ];
+var EVENT_KIND_META = {
+  attention: { label: "NEEDS YOU", color: (t) => t.blocked },
+  completion: { label: "COMPLETION", color: (t) => t.done },
+  exchange: { label: "EXCHANGE", color: (t) => t.link },
+  transition: { label: "TRANSITION", color: (t) => t.textMuted },
+  gap: { label: "GAP", color: (t) => t.error }
+};
+var EVENT_FILTERS = [
+  { id: "all", label: "All" },
+  { id: "attention", label: "Needs you" },
+  { id: "completion", label: "Completions" },
+  { id: "exchange", label: "Exchanges" },
+  { id: "transition", label: "Transitions" },
+  { id: "gap", label: "Gaps" }
+];
+var LINE_STATE_META = {
+  active: { label: "ACTIVE", color: (t) => t.working },
+  finishing: { label: "FINISHING", color: (t) => t.done },
+  paused: { label: "PAUSED", color: (t) => t.paused },
+  unknown: { label: "UNKNOWN", color: (t) => t.textMuted }
+};
+var TRACKER_STATE_LABEL = {
+  open: "Open",
+  closed: "Closed",
+  unknown: "Unknown"
+};
+var KIND_SOURCE_LABEL = {
+  "issue-type": "issue type",
+  label: "label",
+  "title-prefix": "title prefix"
+};
+var SCALE_TITLE = {
+  all: "UNIVERSE",
+  galaxy: "GALAXY",
+  system: "SYSTEM",
+  planet: "PLANET"
+};
+var TAB_TITLE = {
+  factories: "FACTORY",
+  agents: "AGENTS",
+  events: "EVENTS"
+};
+function viewTitleFor(tab, scale) {
+  return tab === "universe" ? SCALE_TITLE[scale] : TAB_TITLE[tab];
+}
 
-// src/mods/spaces-plus/ui/components.ts
-function hairlineH(t) {
-  return div().w_full().h(1).flex_none().bg(t.hairline);
-}
-function sectionEyebrow(t, title, rightText) {
-  return h_flex().w_full().items_center().justify_between().pb(4).child(div().text_size(11).font_semibold().text_color(t.textMuted).child(title.toUpperCase())).when(
-    Boolean(rightText),
-    (el) => el.child(
-      div().text_size(11).text_color(t.textDim).child(rightText ?? "")
-    )
-  );
-}
+// src/mods/spaces-plus/ui/parts/badge.ts
 function statusBadge(t, status, options) {
   const meta = STATUS_META[status];
   const color = meta.color(t);
   const fill = meta.fill(t);
   const text = options?.suffix ? `${meta.label} · ${options.suffix}` : meta.label;
   return h_flex().flex_none().items_center().gap(5).px(options?.compact ? 5 : 7).py(2).bg(fill).border(1).border_color(color).text_size(11.5).font_semibold().text_color(color).child(meta.glyph).child(text);
+}
+function blockedKindBadge(t, kind) {
+  return div().px(6).py(1).border(1).border_color(t.blocked).text_size(10.5).font_semibold().text_color(t.blocked).child(kind.toUpperCase());
 }
 function metricPill(t, glyph, value, label, accent) {
   return h_flex().items_center().gap(4).text_size(12).child(
@@ -3000,7 +2994,7 @@ function contextMeter(t, used, capacity, compact = false) {
   const ratio = known ? Math.min(1, Math.max(0, used / capacity)) : 0;
   const segments = compact ? 6 : 10;
   const filled = known ? Math.round(ratio * segments) : 0;
-  const barColor = band === "unknown" ? t.textDim : band === "full" ? t.blocked : band === "warm" ? t.cyan : t.working;
+  const barColor = band === "unknown" ? t.textDim : band === "full" ? t.contextFull : band === "warm" ? t.cyan : t.working;
   const label = known ? `${formatTokens(used)} / ${formatTokens(capacity)}` : "unknown";
   const segNodes = [];
   for (let i = 0; i < segments; i += 1) {
@@ -3015,94 +3009,45 @@ function contextMeter(t, used, capacity, compact = false) {
     )
   ).child(h_flex().w_full().gap(2).children(segNodes));
 }
-function actionButton(t, options) {
-  const disabled = options.disabled ?? false;
-  const active = options.active ?? false;
-  const borderColor = disabled ? t.hairline : active ? t.cyan : options.danger ? t.blocked : t.borderStrong;
-  const textColor = disabled ? t.textDim : active ? t.cyan : options.danger ? t.blocked : t.text;
-  const bgColor = disabled ? t.panelBg : active ? t.cyanFill : t.cardBg;
-  return h_flex().id(options.id).flex_1().h(30).px(8).gap(5).items_center().justify_center().bg(bgColor).border(1).border_color(borderColor).text_size(12).font_medium().text_color(textColor).when(Boolean(options.tooltip), (el) => el.tooltip(options.tooltip ?? "")).when(
-    !disabled,
-    (el) => el.cursor_pointer().hover((s) => s.bg(active ? t.cyanFill : t.hoverBg).border_color(t.cyan)).on_click((_e, cx) => {
-      cx.stop_propagation();
-      options.onClick(cx);
-    })
-  ).when(disabled, (el) => el.opacity(0.55)).child(options.label);
-}
-function planetVisual(t, planet, options) {
-  const zoom = options.scale === "zoom";
-  const ratio = planetDiameter(planet.sizeBand) / 88;
-  const frame = options.frameSize ?? (zoom ? 520 : 192);
-  const size = Math.round(frame * (zoom ? 0.83 : 0.71) * Math.sqrt(ratio));
-  const seed = stableHash(planet.id);
-  const cloud = (seed >>> 8) % 4;
-  const rings = (seed >>> 11) % 5;
-  const cloudArt = cloud !== 0 ? ART.clouds[cloud - 1] : void 0;
-  const ringArt = rings === 0 ? ART.rings[0] : rings === 4 ? ART.rings[1] : void 0;
-  const alert = planet.status === "blocked" || planet.status === "error";
-  const accent = STATUS_META[planet.status].color(t);
-  const track = Math.round(size * 1.13);
-  const satellites = options.moons ?? options.blockedMoons;
-  const visible = satellites.slice(0, zoom ? 10 : 5);
-  const blocked = options.blockedMoons[0];
-  const art = (path, width) => image(path).size(width).absolute().top((frame - width) / 2).left((frame - width) / 2);
-  const group = div().relative().size(frame).flex_none().child(art(planetArtPath(planet.id), size)).when(cloudArt !== void 0, (el) => cloudArt ? el.child(art(cloudArt, size)) : el).when(ringArt !== void 0, (el) => ringArt ? el.child(art(ringArt, size * 1.8)) : el).child(
-    svg(ART.orbit).size(track).absolute().left((frame - track) / 2).top((frame - track) / 2).text_color(
-      alert || planet.status === "working" || planet.unreadCompletion === true ? accent : options.selected ? t.cyan : t.textMuted
-    ).opacity(alert ? 1 : 0.65).when(
-      !options.reducedMotion && planet.status === "working",
-      (el) => el.loop("opacity", { from: 0.45, to: 1, period: 2600 })
-    )
-  ).when(
-    alert || planet.unreadCompletion === true,
-    (el) => el.child(
-      div().absolute().top(5).left(5).size(alert ? 22 : 9).rounded(12).bg(accent).flex().items_center().justify_center().text_size(14).font_bold().text_color(t.canvasBg).child(alert ? "!" : "")
-    )
-  );
-  for (const [index, moon] of visible.entries()) {
-    const theta = -0.66 + index * 2 * Math.PI / visible.length;
-    const diameter = zoom ? 46 : 26;
-    const radius = (frame - diameter) / 2;
-    const ready = moon.status === "blocked" || moon.status === "error";
-    group.child(
-      div().id(`satellite-${planet.id}-${moon.id}`).absolute().left(Math.round(radius * (1 + Math.cos(theta)))).top(Math.round(radius * (1 + Math.sin(theta)))).size(diameter).rounded(diameter / 2).bg(t.canvasBg).border(ready ? 2 : 1).border_color(STATUS_META[moon.status].color(t)).cursor_pointer().hover((s) => s.border_color(t.cyan).bg(t.hoverBg)).tooltip(`${moon.label} · ${STATUS_META[moon.status].label}`).on_click((_, cx) => {
-        cx.stop_propagation();
-        options.onSelectMoon?.(moon.id, cx);
-      }).child(image(planetThumbPath(moon.id)).size(diameter - (ready ? 4 : 2))).when(
-        ready,
-        (el) => el.child(
-          div().absolute().right(-4).top(-4).size(14).rounded(7).bg(STATUS_META[moon.status].color(t)).text_color(t.canvasBg).flex().items_center().justify_center().text_size(11).font_bold().child("!")
-        )
-      )
-    );
-  }
-  if (options.totalMoons) {
-    group.child(
-      h_flex().absolute().bottom(0).right(0).px(5).h(21).bg(t.panelDenseBg).items_center().text_size(11).text_color(blocked ? t.blocked : t.textMuted).child(`${options.totalMoons} ${options.totalMoons === 1 ? "moon" : "moons"}`).when(
-        Boolean(blocked),
-        (el) => el.id(`moon-request-${planet.id}`).gap(4).child(`! ${options.blockedMoons.length}`).cursor_pointer().hover((s) => s.bg(t.hoverBg)).on_click((_, cx) => {
-          cx.stop_propagation();
-          if (blocked) options.onSelectMoon?.(blocked.id, cx);
-        })
-      )
-    );
-  }
-  return group;
-}
 function issueGlyphChip(t, issue, options) {
   const meta = ISSUE_GLYPH_META[issue.kind];
   const color = options.selected ? t.cyan : options.highlighted ? t.familyHighlight : meta.color(t);
   const bg = options.selected ? t.cyanFill : options.highlighted ? t.familyFill : t.cardBg;
-  const border = options.selected ? t.cyan : options.highlighted ? t.familyHighlight : issue.urgent ? t.blocked : t.hairline;
+  const border = options.selected ? t.cyan : options.highlighted ? t.familyHighlight : issue.urgent ? t.urgent : t.hairline;
   return h_flex().id(`glyph-${issue.id}`).h(20).px(5).gap(3).items_center().bg(bg).border(1).border_color(border).text_size(11).text_color(color).cursor_pointer().when(options.dimmed, (el) => el.opacity(0.28)).hover((s) => s.border_color(t.cyan).bg(t.hoverBg)).tooltip(
     `${formatCardNumber(issue.number)} ${issue.title} (${meta.label}${issue.kindSource !== null ? ` · ${issue.kindSource}` : ""})`
   ).on_click((_e, cx) => {
     cx.stop_propagation();
     options.onClick(cx);
-  }).child(meta.glyph).when(issue.isParent, (el) => el.child(div().text_size(9.5).text_color(t.cyanMuted).child("⑂"))).when(
+  }).child(meta.glyph).when(issue.isParent, (el) => el.child(div().text_size(9.5).text_color(t.link).child("⑂"))).when(
     issue.urgent,
-    (el) => el.child(div().text_size(10).font_bold().text_color(t.blocked).child("!"))
+    (el) => el.child(div().text_size(10).font_bold().text_color(t.urgent).child("!"))
   );
+}
+
+// src/mods/spaces-plus/ui/parts/chrome.ts
+import { h_flex as h_flex2 } from "gpui-base";
+import { div as div2 } from "gpui-kit";
+function hairlineH(t) {
+  return div2().w_full().h(1).flex_none().bg(t.hairline);
+}
+function sectionEyebrow(t, title, rightText) {
+  return h_flex2().w_full().items_center().justify_between().pb(4).child(div2().text_size(11).font_semibold().text_color(t.textMuted).child(title.toUpperCase())).when(
+    Boolean(rightText),
+    (el) => el.child(
+      div2().text_size(11).text_color(t.textDim).child(rightText ?? "")
+    )
+  );
+}
+function kvRow(t, label, value, muted = false) {
+  return h_flex2().w_full().justify_between().gap(12).text_size(12).child(div2().flex_none().text_color(t.textDim).child(label)).child(
+    div2().text_color(muted ? t.textDim : t.textMuted).truncate().child(value)
+  );
+}
+function reportedMessage(t, value, fallback, options) {
+  const known = value !== null && value.trim().length > 0;
+  const fallbackColor = options?.mutedTone === "muted" ? t.textMuted : t.textDim;
+  return div2().text_size(options?.size ?? 14).text_color(known ? t.text : fallbackColor).child(messageLine(value, fallback));
 }
 
 // src/mods/spaces-plus/ui/factory.ts
@@ -3112,13 +3057,13 @@ function renderFactoryCanvas(props2) {
   if (!factory) {
     return v_flex2().size_full().items_center().justify_center().p(24).child(
       v_flex2().w(440).bg(t.panelDenseBg).border(1).border_color(t.hairline).p(20).gap(10).child(
-        div2().text_size(17).font_semibold().text_color(t.text).child("No factory board configured")
+        div3().text_size(17).font_semibold().text_color(t.text).child("No factory board configured")
       ).child(
-        div2().text_size(13).text_color(t.textMuted).child(
+        div3().text_size(13).text_color(t.textMuted).child(
           "No factory board configured yet for live mode. Milestone 2 adds GitHub board loading."
         )
       ).child(hairlineH(t)).child(
-        div2().text_size(11.5).text_color(t.textDim).child(
+        div3().text_size(11.5).text_color(t.textDim).child(
           "Use the top-bar DEMO toggle or props.demo to preview the synthetic 100-card production line."
         )
       )
@@ -3143,47 +3088,47 @@ function renderFactoryCanvas(props2) {
   return v_flex2().w_full().flex_1().min_h(0).overflow_y_scrollbar().px(18).py(14).gap(12).when(
     factory.lineState === "paused",
     (el) => el.child(
-      h_flex2().w_full().px(12).py(8).bg(t.blockedFill).border(1).border_color(t.blocked).items_center().justify_between().child(
-        div2().text_size(12.5).font_semibold().text_color(t.blocked).child(`! LINE PAUSED · ${factory.pauseReason ?? "Dispatch halted by operator"}`)
+      h_flex3().w_full().px(12).py(8).bg(t.pausedFill).border(1).border_color(t.paused).items_center().justify_between().child(
+        div3().text_size(12.5).font_semibold().text_color(t.paused).child(formatPauseBanner(factory.pauseReason))
       ).child(
-        div2().text_size(11.5).text_color(t.textMuted).child("Recorded station placements preserved")
+        div3().text_size(11.5).text_color(t.textMuted).child("Recorded station placements preserved")
       )
     )
   ).when(
     factory.staleError !== null,
     (el) => el.child(
-      div2().w_full().px(12).py(6).bg(t.errorFill).border(1).border_color(t.error).text_size(12).text_color(t.error).child(
+      div3().w_full().px(12).py(6).bg(t.errorFill).border(1).border_color(t.error).text_size(12).text_color(t.error).child(
         `Partial refresh error (${factory.staleError ?? ""}) · showing last complete snapshot`
       )
     )
   ).child(
-    h_flex2().w_full().px(12).py(8).bg(t.panelBg).border_b(1).border_color(t.hairline).items_center().justify_between().gap(12).child(
-      h_flex2().gap(14).items_center().text_size(12).child(
-        div2().font_semibold().text_color(t.text).child(`${totals.totalCards} cards reconciled`)
+    h_flex3().w_full().px(12).py(8).bg(t.panelBg).border_b(1).border_color(t.hairline).items_center().justify_between().gap(12).child(
+      h_flex3().gap(14).items_center().text_size(12).child(
+        div3().font_semibold().text_color(t.text).child(`${totals.totalCards} cards reconciled`)
       ).child(
-        div2().text_color(t.textMuted).child(`${totals.closedCards} closed (${totals.doneCards} in Done)`)
+        div3().text_color(t.textMuted).child(`${totals.closedCards} closed (${totals.doneCards} in Done)`)
       ).when(
         totals.discrepancyCount > 0,
         (d) => d.child(
-          div2().text_color(t.blocked).font_medium().child(`! ${totals.discrepancyCount} board discrepancies`)
+          div3().text_color(t.discrepancy).font_medium().child(`◆ ${totals.discrepancyCount} board discrepancies`)
         )
       )
     ).child(
-      div2().text_size(11.5).text_color(t.textDim).truncate().child(factory.blueprintMismatchNote ?? factory.blueprintVersion)
+      div3().text_size(11.5).text_color(t.textDim).truncate().child(factory.blueprintMismatchNote ?? factory.blueprintVersion)
     )
   ).when(
     family !== null,
     (el) => el.child(
-      h_flex2().w_full().px(12).py(7).bg(t.familyFill).border(1).border_color(t.familyHighlight).items_center().justify_between().child(
-        div2().text_size(12.5).font_semibold().text_color(t.familyHighlight).truncate().child(
+      h_flex3().w_full().px(12).py(7).bg(t.familyFill).border(1).border_color(t.familyHighlight).items_center().justify_between().child(
+        div3().text_size(12.5).font_semibold().text_color(t.familyHighlight).truncate().child(
           `⑂ Family filter · Parent #${family?.epicNumber ?? ""} (${family?.childIssueIds.length ?? 0} children highlighted; unrelated work dimmed)`
         )
       ).child(
-        div2().id("clear-family-filter").px(8).py(3).bg(t.panelDenseBg).border(1).border_color(t.familyHighlight).text_size(11.5).text_color(t.text).cursor_pointer().hover((s) => s.bg(t.hoverBg)).on_click((_e, cx) => handlers.onClearFamily(cx)).child("Clear family")
+        div3().id("clear-family-filter").px(8).py(3).bg(t.panelDenseBg).border(1).border_color(t.familyHighlight).text_size(11.5).text_color(t.text).cursor_pointer().hover((s) => s.bg(t.hoverBg)).on_click((_e, cx) => handlers.onClearFamily(cx)).child("Clear family")
       )
     )
   ).child(
-    h_flex2().w_full().items_start().gap(16).child(
+    h_flex3().w_full().items_start().gap(16).child(
       renderProductionColumn(
         t,
         factory,
@@ -3232,16 +3177,16 @@ function renderFactoryCanvas(props2) {
   ).when(
     unclassifiedCards.length > 0,
     (el) => el.child(hairlineH(t)).child(
-      v_flex2().w_full().bg(t.panelBg).border(unclassifiedSelected ? 2 : 1).border_color(unclassifiedSelected ? t.cyan : t.blocked).p(10).gap(8).child(
-        h_flex2().w_full().items_center().justify_between().child(
-          div2().text_size(12).font_semibold().text_color(t.blocked).child(
-            `STATION: UNCLASSIFIED · ${unclassifiedCards.length} cards with no status or phase`
+      v_flex2().w_full().bg(t.panelBg).border(unclassifiedSelected ? 2 : 1).border_color(unclassifiedSelected ? t.cyan : t.discrepancy).p(10).gap(8).child(
+        h_flex3().w_full().items_center().justify_between().child(
+          div3().text_size(12).font_semibold().text_color(t.discrepancy).child(
+            `◆ STATION: UNCLASSIFIED · ${unclassifiedCards.length} cards with no status or phase`
           )
         ).child(
-          div2().id("select-unclassified-tray").px(8).py(2).border(1).border_color(unclassifiedSelected ? t.cyan : t.hairline).text_size(11).text_color(unclassifiedSelected ? t.cyan : t.textMuted).cursor_pointer().hover((s) => s.border_color(t.borderStrong).text_color(t.text)).on_click((_e, cx) => handlers.onSelectUnclassified(factory.id, cx)).child("Inspect tray")
+          div3().id("select-unclassified-tray").px(8).py(2).border(1).border_color(unclassifiedSelected ? t.cyan : t.hairline).text_size(11).text_color(unclassifiedSelected ? t.cyan : t.textMuted).cursor_pointer().hover((s) => s.border_color(t.borderStrong).text_color(t.text)).on_click((_e, cx) => handlers.onSelectUnclassified(factory.id, cx)).child("Inspect tray")
         )
       ).child(
-        h_flex2().w_full().flex_wrap().gap(6).children(
+        h_flex3().w_full().flex_wrap().gap(6).children(
           unclassifiedShown.map((card) => {
             const inFamily = familyCardIds?.has(card.id) ?? false;
             return issueGlyphChip(t, card, {
@@ -3254,7 +3199,7 @@ function renderFactoryCanvas(props2) {
         ).when(
           unclassifiedRemainder > 0,
           (rem) => rem.child(
-            div2().px(5).h(20).flex().items_center().bg(t.panelDenseBg).border(1).border_color(t.hairline).text_size(11).text_color(t.textMuted).child(`+${unclassifiedRemainder}`)
+            div3().px(5).h(20).flex().items_center().bg(t.panelDenseBg).border(1).border_color(t.hairline).text_size(11).text_color(t.textMuted).child(`+${unclassifiedRemainder}`)
           )
         )
       )
@@ -3292,11 +3237,11 @@ function renderPhaseBlock(t, factory, fIdx, phase, selection, collapsed, family,
     phaseTotal += st.cardIds.length;
   }
   return v_flex2().w_full().bg(t.panelBg).border_t(1).border_color(t.hairline).px(8).py(7).gap(7).child(
-    h_flex2().id(`phase-toggle-${phase.id}`).w_full().items_center().justify_between().cursor_pointer().hover((s) => s.text_color(t.text)).on_click((_e, cx) => handlers.onTogglePhase(phase.id, cx)).child(
-      h_flex2().items_center().gap(6).child(
-        div2().text_size(11).text_color(t.textDim).child(collapsed ? "▸" : "▾")
-      ).child(div2().text_size(12).font_semibold().text_color(t.textMuted).child(phase.label))
-    ).child(div2().text_size(11.5).font_semibold().text_color(t.text).child(String(phaseTotal)))
+    h_flex3().id(`phase-toggle-${phase.id}`).w_full().items_center().justify_between().cursor_pointer().hover((s) => s.text_color(t.text)).on_click((_e, cx) => handlers.onTogglePhase(phase.id, cx)).child(
+      h_flex3().items_center().gap(6).child(
+        div3().text_size(11).text_color(t.textDim).child(collapsed ? "▸" : "▾")
+      ).child(div3().text_size(12).font_semibold().text_color(t.textMuted).child(phase.label))
+    ).child(div3().text_size(11.5).font_semibold().text_color(t.text).child(String(phaseTotal)))
   ).when(
     !collapsed,
     (el) => el.children(
@@ -3330,44 +3275,44 @@ function renderStationCard(t, factory, fIdx, station, selection, family, familyC
   const boardOnly = station.presence === "board-only";
   const parked = station.role === "parked";
   const familyMatchBadge = family !== null && (view.familyCount > 0 || view.hasParent) ? view.hasParent && view.familyCount > 0 ? `parent + ${view.familyCount}/${view.cards.length}` : view.hasParent ? "parent" : `${view.familyCount} of ${view.cards.length}` : null;
-  const borderColor = selected ? t.cyan : familyMatchBadge !== null ? t.familyHighlight : parked ? t.hairline : station.role === "decision" && !empty ? t.blocked : station.role === "dlq" && !empty ? t.error : t.hairline;
-  const countColor = unavailable || parked ? t.textDim : station.role === "decision" && !empty ? t.blocked : station.role === "dlq" && !empty ? t.error : t.text;
+  const borderColor = selected ? t.cyan : familyMatchBadge !== null ? t.familyHighlight : parked ? t.hairline : station.role === "decision" && !empty ? t.decision : station.role === "dlq" && !empty ? t.error : t.hairline;
+  const countColor = unavailable || parked ? t.textDim : station.role === "decision" && !empty ? t.decision : station.role === "dlq" && !empty ? t.error : t.text;
   const placedAgo = formatAgeAgo(station.oldestPlacedAtMs, nowMs);
   return v_flex2().id(`station-${station.id}`).w_full().p(8).gap(6).bg(unavailable ? t.canvasBg : empty || parked ? t.panelBg : t.cardBg).border(selected ? 2 : 1).border_color(borderColor).when(empty && !unavailable && !selected, (el) => el.opacity(0.62)).when(unavailable, (el) => el.opacity(0.48)).when(
     parked && !empty && !unavailable && !selected && familyMatchBadge === null,
     (el) => el.opacity(0.75)
   ).cursor_pointer().hover((s) => s.border_color(selected ? t.cyan : t.borderStrong).bg(t.hoverBg)).on_click((_e, cx) => handlers.onSelectStation(factory.id, station.id, cx)).child(
-    h_flex2().w_full().items_center().justify_between().gap(6).child(
-      h_flex2().items_center().gap(6).min_w(0).child(div2().text_size(10.5).text_color(t.textDim).child(station.code)).child(
-        div2().text_size(12.5).font_semibold().text_color(unavailable || parked ? t.textDim : t.text).truncate().child(station.label)
+    h_flex3().w_full().items_center().justify_between().gap(6).child(
+      h_flex3().items_center().gap(6).min_w(0).child(div3().text_size(10.5).text_color(t.textDim).child(station.code)).child(
+        div3().text_size(12.5).font_semibold().text_color(unavailable || parked ? t.textDim : t.text).truncate().child(station.label)
       ).when(
         boardOnly,
         (b) => b.child(
-          div2().flex_none().px(4).py(1).border(1).border_color(t.hairline).text_size(10).text_color(t.textMuted).child("board-only")
+          div3().flex_none().px(4).py(1).border(1).border_color(t.hairline).text_size(10).text_color(t.textMuted).child("board-only")
         )
       )
     ).child(
-      h_flex2().items_center().gap(6).flex_none().when(
+      h_flex3().items_center().gap(6).flex_none().when(
         familyMatchBadge !== null,
         (b) => b.child(
-          div2().px(5).py(1).bg(t.familyFill).border(1).border_color(t.familyHighlight).text_size(10.5).font_semibold().text_color(t.familyHighlight).child(familyMatchBadge ?? "")
+          div3().px(5).py(1).bg(t.familyFill).border(1).border_color(t.familyHighlight).text_size(10.5).font_semibold().text_color(t.familyHighlight).child(familyMatchBadge ?? "")
         )
       ).child(
-        div2().text_size(unavailable ? 11 : 13).font_semibold().text_color(countColor).child(unavailable ? "Unavailable" : String(view.cards.length))
+        div3().text_size(unavailable ? 11 : 13).font_semibold().text_color(countColor).child(unavailable ? "Unavailable" : String(view.cards.length))
       )
     )
   ).when(
     unavailable,
     (el) => el.child(
-      div2().text_size(11).text_color(t.textDim).child("Unavailable on this board version")
+      div3().text_size(11).text_color(t.textDim).child("Unavailable on this board version")
     )
   ).when(
     !unavailable && empty,
-    (el) => el.child(div2().text_size(11).text_color(t.textDim).child("Empty"))
+    (el) => el.child(div3().text_size(11).text_color(t.textDim).child("Empty"))
   ).when(
     !(unavailable || empty),
     (el) => el.child(
-      h_flex2().w_full().flex_wrap().gap(4).children(
+      h_flex3().w_full().flex_wrap().gap(4).children(
         view.shown.map((card) => {
           const inFamily = familyCardIds?.has(card.id) ?? false;
           return issueGlyphChip(t, card, {
@@ -3380,26 +3325,111 @@ function renderStationCard(t, factory, fIdx, station, selection, family, familyC
       ).when(
         view.remainder > 0,
         (rem) => rem.child(
-          div2().px(5).h(20).flex().items_center().bg(t.panelDenseBg).border(1).border_color(t.hairline).text_size(11).text_color(t.textMuted).child(`+${view.remainder}`)
+          div3().px(5).h(20).flex().items_center().bg(t.panelDenseBg).border(1).border_color(t.hairline).text_size(11).text_color(t.textMuted).child(`+${view.remainder}`)
         )
       )
     )
   ).when(
     !unavailable && (placedAgo !== null || view.discrepancies > 0),
     (el) => el.child(
-      h_flex2().w_full().justify_between().text_size(10.5).child(
-        div2().text_color(t.textDim).child(placedAgo !== null ? `placed ${placedAgo}` : "")
+      h_flex3().w_full().justify_between().text_size(10.5).child(
+        div3().text_color(t.textDim).child(placedAgo !== null ? `placed ${placedAgo}` : "")
       ).when(
         view.discrepancies > 0,
-        (d) => d.child(div2().text_color(t.blocked).child(`${view.discrepancies} closed in tracker`))
+        (d) => d.child(
+          div3().text_color(t.discrepancy).child(
+            `◆ ${view.discrepancies} ${view.discrepancies === 1 ? "discrepancy" : "discrepancies"}`
+          )
+        )
       )
     )
   );
 }
 
 // src/mods/spaces-plus/ui/inspector.ts
-import { h_flex as h_flex3, Input, v_flex as v_flex3 } from "gpui-base";
-import { div as div3, svg as svg2 } from "gpui-kit";
+import { h_flex as h_flex6, Input, v_flex as v_flex4 } from "gpui-base";
+import { div as div5, svg as svg2 } from "gpui-kit";
+
+// src/mods/spaces-plus/ui/layout.ts
+import { h_flex as h_flex4, v_flex as v_flex3 } from "gpui-base";
+import { div as div4 } from "gpui-kit";
+var RAIL_W = 232;
+var RAIL_NARROW_W = 196;
+var INSPECTOR_W = 372;
+var TOP_BAR_H = 46;
+var BOTTOM_BAR_H = 40;
+var NARROW_BREAKPOINT_W = 960;
+var SKY_ASPECT = 1920 / 1080;
+function computeCanvasBudget(viewportWidth, viewportHeight, inspectorOpen) {
+  const narrowWindow = viewportWidth < NARROW_BREAKPOINT_W;
+  const railWidth = narrowWindow ? RAIL_NARROW_W : RAIL_W;
+  const inspectorWidth = inspectorOpen && !narrowWindow ? INSPECTOR_W : 0;
+  const canvasWidth = Math.max(320, viewportWidth - railWidth - inspectorWidth);
+  const canvasHeight = Math.max(240, viewportHeight - TOP_BAR_H - BOTTOM_BAR_H);
+  return { narrowWindow, railWidth, inspectorWidth, canvasWidth, canvasHeight };
+}
+function computeSkyCover(viewportWidth, viewportHeight) {
+  const width = Math.max(viewportWidth, Math.ceil(viewportHeight * SKY_ASPECT));
+  const height = Math.max(viewportHeight, Math.ceil(viewportWidth / SKY_ASPECT));
+  return {
+    left: Math.round((viewportWidth - width) / 2),
+    top: Math.round((viewportHeight - height) / 2),
+    width,
+    height
+  };
+}
+function workspaceLayout(zones) {
+  const { t, narrowWindow, inspectorZone } = zones;
+  return div4().relative().size_full().overflow_hidden().bg(t.canvasBg).border(1).border_color(t.borderStrong).child(zones.skyZone).child(div4().absolute().inset_0().bg(t.skyVignette)).child(
+    v_flex3().relative().size_full().child(zones.topBarZone).child(
+      h_flex4().w_full().flex_1().min_h(0).items_stretch().relative().child(zones.railZone).child(v_flex3().flex_1().min_w(0).h_full().child(zones.canvasZone)).when(
+        inspectorZone !== null,
+        (el) => inspectorZone ? el.child(
+          narrowWindow ? div4().absolute().top(0).bottom(0).right(0).w(INSPECTOR_W).bg(t.panelDenseBg).child(inspectorZone) : inspectorZone
+        ) : el
+      )
+    ).child(zones.bottomBarZone)
+  );
+}
+
+// src/mods/spaces-plus/ui/parts/button.ts
+import { h_flex as h_flex5 } from "gpui-base";
+import { svg } from "gpui-kit";
+function actionButton(t, options) {
+  const hasIcon = options.icon !== void 0;
+  const disabled = options.disabled ?? false;
+  const active = options.active ?? false;
+  const danger = options.danger ?? false;
+  const borderColor = disabled ? t.hairline : active ? t.cyan : danger ? t.blocked : hasIcon ? t.hairline : t.borderStrong;
+  const textColor = disabled ? t.textDim : active ? t.cyan : danger ? t.blocked : t.text;
+  const bgColor = disabled ? t.panelBg : active ? t.cyanFill : danger && hasIcon ? t.blockedFill : t.cardBg;
+  return h_flex5().id(options.id).flex_1().h(hasIcon ? 32 : 30).px(hasIcon ? 6 : 8).gap(5).items_center().justify_center().bg(bgColor).border(1).border_color(borderColor).text_size(12).font_medium().text_color(textColor).when(Boolean(options.tooltip), (el) => el.tooltip(options.tooltip ?? "")).when(
+    !disabled,
+    (el) => el.cursor_pointer().hover(
+      (s) => active ? s.bg(t.cyanFill) : danger ? s.bg(hasIcon ? t.blockedFill : t.hoverBg).border_color(t.blocked) : s.bg(t.hoverBg).border_color(hasIcon ? t.borderStrong : t.cyan)
+    ).on_click((_e, cx) => {
+      cx.stop_propagation();
+      options.onClick(cx);
+    })
+  ).when(disabled, (el) => el.opacity(hasIcon ? 0.45 : 0.55)).when(
+    hasIcon,
+    (el) => options.icon !== void 0 ? el.child(svg(options.icon).size(15).flex_none().text_color(textColor)) : el
+  ).child(options.label);
+}
+function toggleChip(t, options) {
+  const { active, compact = false } = options;
+  const icon = options.icon ?? null;
+  return h_flex5().id(options.id).when(compact, (el) => el.h(26).px(8).gap(5).text_size(11.5)).when(!compact, (el) => el.px(10).py(5).gap(5).text_size(12)).items_center().bg(active ? t.cyanFill : t.panelBg).border(1).border_color(active ? t.cyan : t.hairline).font_medium().text_color(active ? t.cyan : t.textMuted).cursor_pointer().when(Boolean(options.tooltip), (el) => el.tooltip(options.tooltip ?? "")).hover(
+    (st) => active ? st.bg(t.cyanFill) : st.bg(t.hoverBg).border_color(t.borderStrong).text_color(t.text)
+  ).on_click((_e, cx) => options.onClick(cx)).when(
+    icon !== null,
+    (el) => icon !== null ? el.child(
+      svg(icon).size(14).flex_none().text_color(active ? t.cyan : t.textMuted)
+    ) : el
+  ).child(options.label);
+}
+
+// src/mods/spaces-plus/ui/inspector.ts
 function renderInspector(props2) {
   const { t, selection, snapshot, index, handlers } = props2;
   const resolved = resolveSelection(selection, snapshot, index);
@@ -3413,7 +3443,7 @@ function renderInspector(props2) {
         "No longer present",
         handlers.onCloseInspector,
         [
-          div3().text_size(13.5).text_color(t.textMuted).child(
+          div5().text_size(13.5).text_color(t.textMuted).child(
             `This ${resolved.what.toLowerCase()} is no longer present in the current snapshot.`
           )
         ]
@@ -3460,43 +3490,18 @@ function renderInspector(props2) {
       return renderEventInspector(props2, resolved.event);
   }
 }
-function iconActionButton(t, options) {
-  const disabled = options.disabled ?? false;
-  const active = options.active ?? false;
-  const danger = options.danger ?? false;
-  const borderColor = disabled ? t.hairline : active ? t.cyan : danger ? t.blocked : t.hairline;
-  const textColor = disabled ? t.textDim : active ? t.cyan : danger ? t.blocked : t.text;
-  const bgColor = disabled ? t.panelBg : active ? t.cyanFill : danger ? t.blockedFill : t.cardBg;
-  return h_flex3().id(options.id).flex_1().h(32).px(6).gap(5).items_center().justify_center().bg(bgColor).border(1).border_color(borderColor).text_size(12).font_medium().text_color(textColor).when(Boolean(options.tooltip), (el) => el.tooltip(options.tooltip ?? "")).when(
-    !disabled,
-    (el) => el.cursor_pointer().hover(
-      (s) => active ? s.bg(t.cyanFill) : danger ? s.bg(t.blockedFill).border_color(t.blocked) : s.bg(t.hoverBg).border_color(t.borderStrong)
-    ).on_click((_e, cx) => {
-      cx.stop_propagation();
-      options.onClick(cx);
-    })
-  ).when(disabled, (el) => el.opacity(0.45)).child(svg2(options.icon).size(15).flex_none().text_color(textColor)).child(options.label);
-}
-function blockedKindBadge(t, kind) {
-  return div3().px(6).py(1).border(1).border_color(t.blocked).text_size(10.5).font_semibold().text_color(t.blocked).child(kind.toUpperCase());
-}
 function inspectorFrame(t, title, subtitle, onClose, body, footer) {
-  return v_flex3().w(372).h_full().flex_none().bg(t.panelDenseBg).border_l(1).border_color(t.hairline).child(
-    h_flex3().w_full().px(16).py(13).items_start().justify_between().gap(10).child(
-      v_flex3().flex_1().min_w(0).gap(3).child(div3().text_size(17).font_semibold().text_color(t.text).truncate().child(title)).child(div3().text_size(12).text_color(t.textDim).truncate().child(subtitle))
+  return v_flex4().w(INSPECTOR_W).h_full().flex_none().bg(t.panelDenseBg).border_l(1).border_color(t.hairline).child(
+    h_flex6().w_full().px(16).py(13).items_start().justify_between().gap(10).child(
+      v_flex4().flex_1().min_w(0).gap(3).child(div5().text_size(17).font_semibold().text_color(t.text).truncate().child(title)).child(div5().text_size(12).text_color(t.textDim).truncate().child(subtitle))
     ).child(
-      h_flex3().id("inspector-close").w(28).h(28).items_center().justify_center().cursor_pointer().tooltip("Close inspector (Esc)").hover((s) => s.bg(t.hoverBg)).on_click((_e, cx) => onClose(cx)).child(svg2(ICONS.close).size(15).flex_none().text_color(t.textMuted))
+      h_flex6().id("inspector-close").w(28).h(28).items_center().justify_center().cursor_pointer().tooltip("Close inspector (Esc)").hover((s) => s.bg(t.hoverBg)).on_click((_e, cx) => onClose(cx)).child(svg2(ICONS.close).size(15).flex_none().text_color(t.textMuted))
     )
-  ).child(hairlineH(t)).child(v_flex3().w_full().flex_1().min_h(0).overflow_y_scrollbar().p(16).gap(14).children(body)).when(
+  ).child(hairlineH(t)).child(v_flex4().w_full().flex_1().min_h(0).overflow_y_scrollbar().p(16).gap(14).children(body)).when(
     footer !== void 0,
     (el) => el.child(hairlineH(t)).child(
-      div3().w_full().p(12).bg(t.panelBg).child(footer ?? div3())
+      div5().w_full().p(12).bg(t.panelBg).child(footer ?? div5())
     )
-  );
-}
-function kvRow(t, label, value, muted = false) {
-  return h_flex3().w_full().justify_between().gap(12).text_size(12).child(div3().flex_none().text_color(t.textDim).child(label)).child(
-    div3().text_color(muted ? t.textDim : t.textMuted).truncate().child(value)
   );
 }
 function renderPlanetInspector(props2, planet) {
@@ -3516,19 +3521,19 @@ function renderPlanetInspector(props2, planet) {
   const lastActionLabel = lastActionAgo !== null ? `Last action (${lastActionAgo}): ${planet.lastAction ?? ""}` : `Last action: ${planet.lastAction ?? ""}`;
   const body = [
     // Identity & Status (open flow, no heavy outer card box)
-    v_flex3().gap(8).child(
-      h_flex3().w_full().items_center().justify_between().child(
+    v_flex4().gap(8).child(
+      h_flex6().w_full().items_center().justify_between().child(
         statusBadge(t, planet.status, {
           ...planet.sinceMs !== null ? { suffix: formatAgeLabel(planet.sinceMs, nowMs, planet.sinceSource) } : {}
         })
       ).when(
         !isZoomed,
         (el) => el.child(
-          h_flex3().id("insp-zoom-planet").h(26).px(9).items_center().border(1).border_color(t.hairline).text_size(12).text_color(t.text).cursor_pointer().hover((s) => s.bg(t.hoverBg).border_color(t.borderStrong)).on_click((_e, cx) => handlers.onZoomPlanet(planet.id, cx)).child("Zoom")
+          h_flex6().id("insp-zoom-planet").h(26).px(9).items_center().border(1).border_color(t.hairline).text_size(12).text_color(t.text).cursor_pointer().hover((s) => s.bg(t.hoverBg).border_color(t.borderStrong)).on_click((_e, cx) => handlers.onZoomPlanet(planet.id, cx)).child("Zoom")
         )
       )
     ).child(
-      v_flex3().gap(6).pt(2).child(kvRow(t, "Software", planet.software ?? "Unknown", planet.software === null)).child(kvRow(t, "Model", formatModel(planet), planet.modelName === null)).child(
+      v_flex4().gap(6).pt(2).child(kvRow(t, "Software", planet.software ?? "Unknown", planet.software === null)).child(kvRow(t, "Model", formatModel(planet), planet.modelName === null)).child(
         kvRow(
           t,
           "Account",
@@ -3539,65 +3544,68 @@ function renderPlanetInspector(props2, planet) {
     ),
     hairlineH(t),
     // Now: blocked request callout first when blocked; currentTask distinct from terminal title
-    v_flex3().gap(8).child(sectionEyebrow(t, "Now")).when(
+    v_flex4().gap(8).child(sectionEyebrow(t, "Now")).when(
       planet.status === "blocked",
       (el) => el.child(
-        v_flex3().p(10).gap(6).bg(t.blockedFill).border_l(2).border_color(t.blocked).child(
-          h_flex3().w_full().items_center().justify_between().gap(8).child(
-            h_flex3().items_center().gap(6).child(svg2(ICONS.attention).size(15).flex_none().text_color(t.blocked)).child(
-              div3().text_size(11.5).font_semibold().text_color(t.blocked).child("NEEDS YOU")
+        v_flex4().p(10).gap(6).bg(t.blockedFill).border_l(2).border_color(t.blocked).child(
+          h_flex6().w_full().items_center().justify_between().gap(8).child(
+            h_flex6().items_center().gap(6).child(svg2(ICONS.attention).size(15).flex_none().text_color(t.blocked)).child(
+              div5().text_size(11.5).font_semibold().text_color(t.blocked).child("NEEDS YOU")
             )
           ).when(
             planet.blockedKind !== null,
             (badgeEl) => badgeEl.child(blockedKindBadge(t, planet.blockedKind ?? "question"))
           )
         ).child(
-          div3().text_size(14).text_color(planet.blockedRequest !== null ? t.text : t.textMuted).child(messageLine(planet.blockedRequest, "No message reported"))
+          reportedMessage(t, planet.blockedRequest, "No message reported", {
+            mutedTone: "muted"
+          })
         )
       )
-    ).child(
-      div3().text_size(14).text_color(planet.currentTask !== null ? t.text : t.textDim).child(messageLine(planet.currentTask, "No status message reported"))
+    ).when(
+      planet.status !== "blocked" || planet.currentTask !== null && planet.currentTask !== planet.blockedRequest,
+      (el) => el.child(reportedMessage(t, planet.currentTask, "No status message reported"))
     ).when(planet.title !== null, (el) => el.child(kvRow(t, "Title", planet.title ?? ""))).when(
       planet.lastAction !== null,
-      (el) => el.child(div3().text_size(12).text_color(t.textMuted).child(lastActionLabel))
+      (el) => el.child(div5().text_size(12).text_color(t.textMuted).child(lastActionLabel))
     ),
     hairlineH(t),
     // Resources
-    v_flex3().gap(8).child(sectionEyebrow(t, "Resources")).child(contextMeter(t, planet.contextUsed, planet.contextCapacity, false)).child(kvRow(t, "Token rate", planet.rateLabel ?? "Unknown", planet.rateLabel === null)).child(
+    v_flex4().gap(8).child(sectionEyebrow(t, "Resources")).child(contextMeter(t, planet.contextUsed, planet.contextCapacity, false)).child(kvRow(t, "Token rate", planet.rateLabel ?? "Unknown", planet.rateLabel === null)).child(
       kvRow(t, "Model size", planet.modelSizeLabel ?? "Unknown", planet.modelSizeLabel === null)
     )
   ];
   if (hasRelatedWork) {
     body.push(
       hairlineH(t),
-      v_flex3().gap(8).child(sectionEyebrow(t, "Related Work")).when(
+      v_flex4().gap(8).child(sectionEyebrow(t, "Related Work")).when(
         parent !== null,
         (el) => el.child(
-          h_flex3().id("insp-parent-link").px(8).py(7).justify_between().items_center().bg(t.cardBg).cursor_pointer().hover((s) => s.bg(t.hoverBg)).on_click((_e, cx) => {
+          h_flex6().id("insp-parent-link").px(8).py(7).justify_between().items_center().bg(t.cardBg).cursor_pointer().hover((s) => s.bg(t.hoverBg)).on_click((_e, cx) => {
             if (parent) handlers.onSelectPlanet(parent.id, cx);
           }).child(
-            div3().text_size(12.5).text_color(t.text).truncate().child(`Parent · ${parent?.label ?? ""}`)
-          ).child(div3().flex_none().text_size(12).text_color(t.textMuted).child("Inspect"))
+            div5().text_size(12.5).text_color(t.text).truncate().child(`Parent · ${parent?.label ?? ""}`)
+          ).child(div5().flex_none().text_size(12).text_color(t.textMuted).child("Inspect"))
         )
       ).children(
         moons.map(
-          (m) => h_flex3().id(`insp-moon-${m.id}`).px(8).py(7).justify_between().items_center().bg(t.cardBg).when(m.status === "blocked", (mEl) => mEl.border_l(2).border_color(t.blocked)).cursor_pointer().hover((s) => s.bg(t.hoverBg)).on_click((_e, cx) => handlers.onSelectPlanet(m.id, cx)).child(div3().text_size(12.5).font_medium().text_color(t.text).child(bodyLabel(m))).child(statusBadge(t, m.status, { compact: true }))
+          (m) => h_flex6().id(`insp-moon-${m.id}`).px(8).py(7).justify_between().items_center().bg(t.cardBg).when(m.status === "blocked", (mEl) => mEl.border_l(2).border_color(t.blocked)).cursor_pointer().hover((s) => s.bg(t.hoverBg)).on_click((_e, cx) => handlers.onSelectPlanet(m.id, cx)).child(div5().text_size(12.5).font_medium().text_color(t.text).child(bodyLabel(m))).child(statusBadge(t, m.status, { compact: true }))
         )
       ).when(
         planet.processes.length > 0,
         (el) => el.child(
-          v_flex3().gap(5).pt(2).child(sectionEyebrow(t, "Processes (Non-Agent)", String(planet.processes.length))).children(
+          v_flex4().gap(5).pt(2).child(sectionEyebrow(t, "Processes (Non-Agent)", String(planet.processes.length))).children(
             planet.processes.map(
-              (proc) => v_flex3().px(8).py(6).gap(2).bg(t.cardBg).child(
-                h_flex3().w_full().justify_between().gap(8).child(
-                  div3().text_size(12.5).font_medium().text_color(t.text).truncate().child(proc.label)
+              (proc) => v_flex4().px(8).py(6).gap(2).bg(t.cardBg).child(
+                h_flex6().w_full().justify_between().gap(8).child(
+                  div5().text_size(12.5).font_medium().text_color(t.text).truncate().child(proc.label)
                 ).child(
-                  div3().flex_none().text_size(11.5).text_color(t.textDim).child(proc.address)
+                  div5().flex_none().text_size(11.5).text_color(t.textDim).child(proc.address)
                 )
               ).when(
                 proc.cwd !== null && proc.cwd.length > 0,
                 (cwdEl) => cwdEl.child(
-                  div3().text_size(11.5).text_color(t.textMuted).truncate().child(proc.cwd ?? "")
+                  div5().text_size(11.5).text_color(t.textMuted).truncate().child(proc.cwd ?? "")
                 )
               )
             )
@@ -3606,31 +3614,31 @@ function renderPlanetInspector(props2, planet) {
       ).when(
         planet.cardNumber !== null && planet.factoryId !== null,
         (el) => el.child(
-          h_flex3().id("insp-issue-link").px(8).py(7).justify_between().items_center().bg(t.cardBg).border_l(2).border_color(t.familyHighlight).cursor_pointer().hover((s) => s.bg(t.hoverBg)).on_click((_e, cx) => {
+          h_flex6().id("insp-issue-link").px(8).py(7).justify_between().items_center().bg(t.cardBg).border_l(2).border_color(t.link).cursor_pointer().hover((s) => s.bg(t.hoverBg)).on_click((_e, cx) => {
             if (planet.factoryId && planet.cardNumber !== null) {
               handlers.onJumpToIssue(planet.factoryId, planet.cardNumber, cx);
             }
           }).child(
-            div3().text_size(12.5).text_color(t.familyHighlight).truncate().child(
+            div5().text_size(12.5).text_color(t.link).truncate().child(
               `Factory ${formatCardNumber(planet.cardNumber)} · ${planet.cardTitle ?? ""}`
             )
-          ).child(div3().flex_none().text_size(12).text_color(t.textMuted).child("Open"))
+          ).child(div5().flex_none().text_size(12).text_color(t.textMuted).child("Open"))
         )
       ).when(
         ws !== null,
         (el) => el.child(
-          h_flex3().id("insp-ws-link").px(8).py(7).justify_between().items_center().bg(t.cardBg).cursor_pointer().hover((s) => s.bg(t.hoverBg)).on_click((_e, cx) => {
+          h_flex6().id("insp-ws-link").px(8).py(7).justify_between().items_center().bg(t.cardBg).cursor_pointer().hover((s) => s.bg(t.hoverBg)).on_click((_e, cx) => {
             if (ws) handlers.onSelectWorkstation(ws.id, cx);
           }).child(
-            div3().text_size(12.5).text_color(t.textMuted).truncate().child(`Worktree · ${ws?.branch ?? ws?.path ?? ""}`)
-          ).child(div3().flex_none().text_size(12).text_color(t.textMuted).child("Details"))
+            div5().text_size(12.5).text_color(t.textMuted).truncate().child(`Worktree · ${ws?.branch ?? ws?.path ?? ""}`)
+          ).child(div5().flex_none().text_size(12).text_color(t.textMuted).child("Details"))
         )
       ).children(
         recentExchanges.slice(0, 2).map((ex) => {
           const exAgo = formatAgeAgo(ex.atMs, nowMs);
-          return v_flex3().id(`insp-ex-${ex.id}`).px(8).py(7).gap(3).bg(t.cardBg).cursor_pointer().hover((s) => s.bg(t.hoverBg)).on_click((_e, cx) => handlers.onSelectExchange(ex.id, cx)).child(
-            div3().text_size(11.5).text_color(t.textDim).child(`${ex.fromLabel} -> ${ex.toLabel}${exAgo !== null ? ` · ${exAgo}` : ""}`)
-          ).child(div3().text_size(12.5).text_color(t.textMuted).truncate().child(ex.summary));
+          return v_flex4().id(`insp-ex-${ex.id}`).px(8).py(7).gap(3).bg(t.cardBg).cursor_pointer().hover((s) => s.bg(t.hoverBg)).on_click((_e, cx) => handlers.onSelectExchange(ex.id, cx)).child(
+            div5().text_size(11.5).text_color(t.textDim).child(`${ex.fromLabel} -> ${ex.toLabel}${exAgo !== null ? ` · ${exAgo}` : ""}`)
+          ).child(div5().text_size(12.5).text_color(t.textMuted).truncate().child(ex.summary));
         })
       )
     );
@@ -3638,17 +3646,17 @@ function renderPlanetInspector(props2, planet) {
   if (planet.history.length > 0) {
     body.push(
       hairlineH(t),
-      v_flex3().gap(8).child(sectionEyebrow(t, "History", String(planet.history.length))).children(
+      v_flex4().gap(8).child(sectionEyebrow(t, "History", String(planet.history.length))).children(
         planet.history.map(
-          (h) => v_flex3().gap(2).py(3).child(
-            h_flex3().justify_between().text_size(11).child(div3().text_color(t.textDim).child(h.source)).child(div3().text_color(t.textDim).child(formatClock(h.atMs)))
-          ).child(div3().text_size(12.5).text_color(t.textMuted).child(h.summary))
+          (h) => v_flex4().gap(2).py(3).child(
+            h_flex6().justify_between().text_size(11).child(div5().text_color(t.textDim).child(h.source)).child(div5().text_color(t.textDim).child(formatClock(h.atMs)))
+          ).child(div5().text_size(12.5).text_color(t.textMuted).child(h.summary))
         )
       )
     );
   }
-  const footer = h_flex3().w_full().gap(6).child(
-    iconActionButton(t, {
+  const footer = h_flex6().w_full().gap(6).child(
+    actionButton(t, {
       id: "act-peek",
       icon: ICONS.peek,
       label: "Peek",
@@ -3657,7 +3665,7 @@ function renderPlanetInspector(props2, planet) {
       onClick: (cx) => handlers.onPeekAgent(planet, cx)
     })
   ).child(
-    iconActionButton(t, {
+    actionButton(t, {
       id: "act-assist",
       icon: ICONS.assist,
       label: "Assist",
@@ -3667,7 +3675,7 @@ function renderPlanetInspector(props2, planet) {
       onClick: (cx) => handlers.onAssistAgent(planet, cx)
     })
   ).child(
-    iconActionButton(t, {
+    actionButton(t, {
       id: "act-focus",
       icon: ICONS.focus,
       label: "Focus",
@@ -3676,7 +3684,7 @@ function renderPlanetInspector(props2, planet) {
       onClick: (cx) => handlers.onFocusAgent(planet, cx)
     })
   ).child(
-    iconActionButton(t, {
+    actionButton(t, {
       id: "act-pin",
       icon: ICONS.pin,
       label: planet.pinned === true ? "Unpin" : "Pin",
@@ -3701,17 +3709,17 @@ function renderMachineInspector(props2, machine) {
   const connLabel = formatConnection(machine.connection, machine.lastSeenMs, nowMs);
   const connMuted = machine.connection !== "connected";
   const body = [
-    v_flex3().gap(6).child(kvRow(t, "Connection", connLabel, connMuted)).child(kvRow(t, "Working agents", String(machine.workingCount))).child(kvRow(t, "Needs you", String(machine.attentionCount))).child(kvRow(t, "GPU", machine.gpuUtilization ?? "Unknown", machine.gpuUtilization === null)),
+    v_flex4().gap(6).child(kvRow(t, "Connection", connLabel, connMuted)).child(kvRow(t, "Working agents", String(machine.workingCount))).child(kvRow(t, "Needs you", String(machine.attentionCount))).child(kvRow(t, "GPU", machine.gpuUtilization ?? "Unknown", machine.gpuUtilization === null)),
     hairlineH(t),
-    v_flex3().gap(6).child(sectionEyebrow(t, "Systems on Machine", String(systems.length))).children(
+    v_flex4().gap(6).child(sectionEyebrow(t, "Systems on Machine", String(systems.length))).children(
       systems.map(
-        (sys) => h_flex3().id(`insp-m-sys-${sys.id}`).px(8).py(8).justify_between().items_center().bg(t.cardBg).when(sys.attentionCount > 0, (el) => el.border_l(2).border_color(t.blocked)).cursor_pointer().hover((s) => s.bg(t.hoverBg)).on_click((_e, cx) => handlers.onZoomSystem(sys.id, cx)).child(
-          v_flex3().min_w(0).gap(2).child(
-            div3().text_size(13).font_semibold().text_color(t.text).truncate().child(sys.name)
+        (sys) => h_flex6().id(`insp-m-sys-${sys.id}`).px(8).py(8).justify_between().items_center().bg(t.cardBg).when(sys.attentionCount > 0, (el) => el.border_l(2).border_color(t.blocked)).cursor_pointer().hover((s) => s.bg(t.hoverBg)).on_click((_e, cx) => handlers.onZoomSystem(sys.id, cx)).child(
+          v_flex4().min_w(0).gap(2).child(
+            div5().text_size(13).font_semibold().text_color(t.text).truncate().child(sys.name)
           ).child(
-            div3().text_size(11.5).text_color(t.textDim).truncate().child(sys.recentActivity ?? "Quiet")
+            div5().text_size(11.5).text_color(t.textDim).truncate().child(sys.recentActivity ?? "Quiet")
           )
-        ).child(div3().flex_none().text_size(12).text_color(t.textMuted).child("Open"))
+        ).child(div5().flex_none().text_size(12).text_color(t.textMuted).child("Open"))
       )
     )
   ];
@@ -3733,14 +3741,14 @@ function renderSystemInspector(props2, sys) {
   const { t, index, handlers } = props2;
   const peers = index.peersBySystem.get(sys.id) ?? [];
   const body = [
-    v_flex3().gap(6).child(kvRow(t, "Machine", sys.machineName)).child(kvRow(t, "Folder", sys.folder ?? "Unknown", sys.folder === null)).child(kvRow(t, "Branch", sys.branch ?? "none", sys.branch === null)).child(kvRow(t, "Moons", String(sys.moonCount))),
+    v_flex4().gap(6).child(kvRow(t, "Machine", sys.machineName)).child(kvRow(t, "Folder", sys.folder ?? "Unknown", sys.folder === null)).child(kvRow(t, "Branch", sys.branch ?? "none", sys.branch === null)).child(kvRow(t, "Moons", String(sys.moonCount))),
     hairlineH(t),
-    v_flex3().gap(6).child(sectionEyebrow(t, "Planets", String(peers.length))).children(
+    v_flex4().gap(6).child(sectionEyebrow(t, "Planets", String(peers.length))).children(
       peers.map(
-        (p) => h_flex3().id(`insp-s-peer-${p.id}`).px(8).py(8).justify_between().items_center().bg(t.cardBg).when(p.status === "blocked", (el) => el.border_l(2).border_color(t.blocked)).cursor_pointer().hover((s) => s.bg(t.hoverBg)).on_click((_e, cx) => handlers.onSelectPlanet(p.id, cx)).child(
-          v_flex3().min_w(0).gap(2).child(
-            div3().text_size(13).font_semibold().text_color(t.text).truncate().child(p.label)
-          ).child(div3().text_size(11.5).text_color(t.textDim).truncate().child(p.address))
+        (p) => h_flex6().id(`insp-s-peer-${p.id}`).px(8).py(8).justify_between().items_center().bg(t.cardBg).when(p.status === "blocked", (el) => el.border_l(2).border_color(t.blocked)).cursor_pointer().hover((s) => s.bg(t.hoverBg)).on_click((_e, cx) => handlers.onSelectPlanet(p.id, cx)).child(
+          v_flex4().min_w(0).gap(2).child(
+            div5().text_size(13).font_semibold().text_color(t.text).truncate().child(p.label)
+          ).child(div5().text_size(11.5).text_color(t.textDim).truncate().child(p.address))
         ).child(statusBadge(t, p.status, { compact: true }))
       )
     )
@@ -3764,15 +3772,15 @@ function renderExchangeInspector(props2, ex) {
   const obsAgo = formatAgeAgo(ex.atMs, nowMs);
   const obsText = obsAgo !== null ? `${formatClock(ex.atMs)} (${obsAgo})` : formatClock(ex.atMs);
   const body = [
-    v_flex3().gap(6).child(kvRow(t, "From", ex.fromLabel)).child(kvRow(t, "To", ex.toLabel)).child(kvRow(t, "Observed", obsText)),
+    v_flex4().gap(6).child(kvRow(t, "From", ex.fromLabel)).child(kvRow(t, "To", ex.toLabel)).child(kvRow(t, "Observed", obsText)),
     hairlineH(t),
-    v_flex3().gap(6).child(sectionEyebrow(t, "Summary")).child(div3().text_size(14).text_color(t.text).child(ex.summary)),
+    v_flex4().gap(6).child(sectionEyebrow(t, "Summary")).child(div5().text_size(14).text_color(t.text).child(ex.summary)),
     hairlineH(t),
-    v_flex3().gap(6).child(sectionEyebrow(t, "Payload")).child(
-      div3().text_size(13).text_color(ex.body ? t.textMuted : t.textDim).child(ex.body ?? "Message body not retained under current recording policy.")
+    v_flex4().gap(6).child(sectionEyebrow(t, "Payload")).child(
+      div5().text_size(13).text_color(ex.body ? t.textMuted : t.textDim).child(ex.body ?? "Message body not retained under current recording policy.")
     )
   ];
-  const footer = h_flex3().w_full().gap(6).child(
+  const footer = h_flex6().w_full().gap(6).child(
     actionButton(t, {
       id: "ex-goto-from",
       label: "Sender",
@@ -3803,7 +3811,7 @@ function renderWorkstationInspector(props2, ws) {
   }
   const conflictsLabel = ws.hasConflicts === null ? "Unknown" : ws.hasConflicts ? "Yes" : "None";
   const body = [
-    v_flex3().gap(6).child(kvRow(t, "Machine", ws.machineName)).child(kvRow(t, "Repository", ws.repository)).child(kvRow(t, "Path", ws.path)).child(kvRow(t, "Branch", ws.branch ?? "detached", ws.branch === null)).child(kvRow(t, "Revision", ws.revision ?? "Unknown", ws.revision === null)).child(
+    v_flex4().gap(6).child(kvRow(t, "Machine", ws.machineName)).child(kvRow(t, "Repository", ws.repository)).child(kvRow(t, "Path", ws.path)).child(kvRow(t, "Branch", ws.branch ?? "detached", ws.branch === null)).child(kvRow(t, "Revision", ws.revision ?? "Unknown", ws.revision === null)).child(
       kvRow(
         t,
         "Changed files",
@@ -3812,17 +3820,17 @@ function renderWorkstationInspector(props2, ws) {
       )
     ).child(kvRow(t, "Conflicts", conflictsLabel, ws.hasConflicts === null)),
     hairlineH(t),
-    v_flex3().gap(6).child(sectionEyebrow(t, "Active Processes (Non-Agent)", String(ws.activeProcesses.length))).children(
+    v_flex4().gap(6).child(sectionEyebrow(t, "Active Processes (Non-Agent)", String(ws.activeProcesses.length))).children(
       ws.activeProcesses.length > 0 ? ws.activeProcesses.map(
-        (proc) => div3().px(8).py(6).bg(t.cardBg).text_size(12).text_color(t.textMuted).child(proc)
+        (proc) => div5().px(8).py(6).bg(t.cardBg).text_size(12).text_color(t.textMuted).child(proc)
       ) : [
-        div3().text_size(12).text_color(t.textDim).child("No background build processes observed")
+        div5().text_size(12).text_color(t.textDim).child("No background build processes observed")
       ]
     ),
     hairlineH(t),
-    v_flex3().gap(6).child(sectionEyebrow(t, "Associated Agents", String(associated.length))).children(
+    v_flex4().gap(6).child(sectionEyebrow(t, "Associated Agents", String(associated.length))).children(
       associated.map(
-        (p) => h_flex3().id(`ws-agent-${p.id}`).px(8).py(7).justify_between().items_center().bg(t.cardBg).cursor_pointer().hover((s) => s.bg(t.hoverBg)).on_click((_e, cx) => handlers.onSelectPlanet(p.id, cx)).child(div3().text_size(12.5).font_medium().text_color(t.text).child(bodyLabel(p))).child(statusBadge(t, p.status, { compact: true }))
+        (p) => h_flex6().id(`ws-agent-${p.id}`).px(8).py(7).justify_between().items_center().bg(t.cardBg).cursor_pointer().hover((s) => s.bg(t.hoverBg)).on_click((_e, cx) => handlers.onSelectPlanet(p.id, cx)).child(div5().text_size(12.5).font_medium().text_color(t.text).child(bodyLabel(p))).child(statusBadge(t, p.status, { compact: true }))
       )
     )
   ];
@@ -3847,23 +3855,23 @@ function renderStationInspector(props2, factory, factoryIndex, station, allLaneC
     const presenceNote = formatPresenceNote(station.presence);
     if (presenceNote !== null) {
       body.push(
-        v_flex3().p(10).gap(4).bg(station.presence === "board-only" ? t.blockedFill : t.cardBg).border_l(2).border_color(station.presence === "board-only" ? t.blocked : t.borderStrong).child(
-          div3().text_size(11).font_semibold().text_color(station.presence === "board-only" ? t.blocked : t.textMuted).child(presenceNote.title)
-        ).child(div3().text_size(12.5).text_color(t.text).child(presenceNote.detail))
+        v_flex4().p(10).gap(4).bg(station.presence === "board-only" ? t.discrepancyFill : t.cardBg).border_l(2).border_color(station.presence === "board-only" ? t.discrepancy : t.borderStrong).child(
+          div5().text_size(11).font_semibold().text_color(station.presence === "board-only" ? t.discrepancy : t.textMuted).child(presenceNote.title)
+        ).child(div5().text_size(12.5).text_color(t.text).child(presenceNote.detail))
       );
     }
   }
   body.push(
-    v_flex3().gap(6).child(
+    v_flex4().gap(6).child(
       sectionEyebrow(t, "Station Queue", `${filtered.length} of ${allLaneCards.length} shown`)
     ).child(
-      div3().w_full().px(9).py(6).bg(t.cardBg).border(1).border_color(t.borderStrong).text_size(12.5).text_color(t.text).child(Input.new(laneSearchInput))
+      div5().w_full().px(9).py(6).bg(t.cardBg).border(1).border_color(t.borderStrong).text_size(12.5).text_color(t.text).child(Input.new(laneSearchInput))
     )
   );
   if (station) {
     const flowKnown = station.metrics.arrivals !== null && station.metrics.departures !== null;
     body.push(
-      v_flex3().gap(5).child(
+      v_flex4().gap(5).child(
         kvRow(
           t,
           "Flow (arr / exit)",
@@ -3889,9 +3897,9 @@ function renderStationInspector(props2, factory, factoryIndex, station, allLaneC
     if (station.exits.length > 0) {
       body.push(
         hairlineH(t),
-        v_flex3().gap(5).child(sectionEyebrow(t, "Legal Exits (Blueprint)")).children(
+        v_flex4().gap(5).child(sectionEyebrow(t, "Legal Exits (Blueprint)")).children(
           station.exits.map(
-            (ex) => h_flex3().py(3).justify_between().gap(8).text_size(12).child(div3().text_color(t.text).child(`-> ${ex.label}`)).child(div3().text_color(t.textDim).truncate().child(ex.condition))
+            (ex) => h_flex6().py(3).justify_between().gap(8).text_size(12).child(div5().text_color(t.text).child(`-> ${ex.label}`)).child(div5().text_color(t.textDim).truncate().child(ex.condition))
           )
         )
       );
@@ -3901,35 +3909,38 @@ function renderStationInspector(props2, factory, factoryIndex, station, allLaneC
   const emptyLaneText = station?.presence === "blueprint-only" ? "Unavailable on this board." : "No cards match the filter.";
   body.push(
     hairlineH(t),
-    v_flex3().gap(6).children(
+    v_flex4().gap(6).children(
       filtered.length > 0 ? filtered.map((card) => {
         const meta = ISSUE_GLYPH_META[card.kind];
         const inFamily = familyIdSet?.has(card.id) ?? false;
         const dimmed = familyIdSet !== null && !inFamily;
         const hasDiscrepancy = card.discrepancy !== null;
-        return v_flex3().id(`lane-row-${card.id}`).px(9).py(8).gap(3).bg(inFamily ? t.familyFill : t.cardBg).when(inFamily, (el) => el.border_l(2).border_color(t.familyHighlight)).when(
-          !inFamily && (hasDiscrepancy || card.urgent),
-          (el) => el.border_l(2).border_color(t.blocked)
+        return v_flex4().id(`lane-row-${card.id}`).px(9).py(8).gap(3).bg(inFamily ? t.familyFill : t.cardBg).when(inFamily, (el) => el.border_l(2).border_color(t.familyHighlight)).when(
+          !inFamily && hasDiscrepancy,
+          (el) => el.border_l(2).border_color(t.discrepancy)
+        ).when(
+          !(inFamily || hasDiscrepancy) && card.urgent,
+          (el) => el.border_l(2).border_color(t.urgent)
         ).when(dimmed, (el) => el.opacity(0.42)).cursor_pointer().hover((s) => s.bg(t.hoverBg)).on_click(
           (_e, cx) => handlers.onSelectIssue(factory.id, card.id, fromStationId, cx)
         ).child(
-          h_flex3().w_full().items_center().justify_between().gap(6).child(
-            h_flex3().items_center().gap(6).min_w(0).child(div3().text_size(12).text_color(meta.color(t)).child(meta.glyph)).child(
-              div3().flex_none().text_size(12).font_semibold().text_color(t.textMuted).child(formatCardNumber(card.number))
-            ).child(div3().text_size(13).text_color(t.text).truncate().child(card.title))
+          h_flex6().w_full().items_center().justify_between().gap(6).child(
+            h_flex6().items_center().gap(6).min_w(0).child(div5().text_size(12).text_color(meta.color(t)).child(meta.glyph)).child(
+              div5().flex_none().text_size(12).font_semibold().text_color(t.textMuted).child(formatCardNumber(card.number))
+            ).child(div5().text_size(13).text_color(t.text).truncate().child(card.title))
           ).when(
             card.placedAtMs !== null,
             (w) => w.child(
-              div3().flex_none().text_size(11).text_color(t.textDim).child(`Placed ${formatAgeLabel(card.placedAtMs, nowMs)}`)
+              div5().flex_none().text_size(11).text_color(t.textDim).child(`Placed ${formatAgeLabel(card.placedAtMs, nowMs)}`)
             )
           )
         ).when(
           card.waitReason !== null || hasDiscrepancy,
           (w) => w.child(
-            div3().text_size(11.5).text_color(hasDiscrepancy ? t.blocked : t.textDim).truncate().child(card.waitReason ?? "Board discrepancy")
+            div5().text_size(11.5).text_color(hasDiscrepancy ? t.discrepancy : t.textDim).truncate().child(card.waitReason ?? "◆ Board discrepancy")
           )
         );
-      }) : [div3().text_size(12.5).text_color(t.textDim).child(emptyLaneText)]
+      }) : [div5().text_size(12.5).text_color(t.textDim).child(emptyLaneText)]
     )
   );
   const subtitle = station?.presence === "blueprint-only" ? `${factory.name} · Unavailable on board` : `${factory.name} · ${allLaneCards.length} recorded cards`;
@@ -3948,21 +3959,23 @@ function renderIssueInspector(props2, factory, factoryIndex, card, fromStation) 
   const parentCard = card.parentNumber !== null ? factoryIndex.cardByNumber.get(card.parentNumber) ?? null : null;
   const familyTargetNumber = card.isParent ? card.number : card.parentNumber;
   const stationLabel = station ? `${station.code} · ${station.label}` : "Unclassified";
-  const kindValue = card.kindSource !== null ? `${meta.glyph} ${meta.label} (${card.kindSource})` : `${meta.glyph} ${meta.label}`;
+  const kindValue = card.kindSource !== null ? `${meta.glyph} ${meta.label} (${KIND_SOURCE_LABEL[card.kindSource]})` : `${meta.glyph} ${meta.label}`;
   const placedAgo = formatAgeAgo(card.placedAtMs, nowMs);
   const body = [];
   if (fromStation !== null) {
     body.push(
-      h_flex3().id("issue-back-lane").px(8).py(6).gap(6).items_center().bg(t.cardBg).text_size(12).text_color(t.textMuted).cursor_pointer().hover((s) => s.bg(t.hoverBg).text_color(t.text)).on_click((_e, cx) => handlers.onSelectStation(factory.id, fromStation.id, cx)).child(svg2(ICONS.back).size(15).flex_none().text_color(t.textMuted)).child(`Back to ${fromStation.label} station`)
+      h_flex6().id("issue-back-lane").px(8).py(6).gap(6).items_center().bg(t.cardBg).text_size(12).text_color(t.textMuted).cursor_pointer().hover((s) => s.bg(t.hoverBg).text_color(t.text)).on_click((_e, cx) => handlers.onSelectStation(factory.id, fromStation.id, cx)).child(svg2(ICONS.back).size(15).flex_none().text_color(t.textMuted)).child(`Back to ${fromStation.label} station`)
     );
   }
   if (card.discrepancy !== null) {
     body.push(
-      v_flex3().p(10).gap(4).bg(t.blockedFill).border_l(2).border_color(t.blocked).child(div3().text_size(11).font_semibold().text_color(t.blocked).child("BOARD DISCREPANCY")).child(div3().text_size(12.5).text_color(t.text).child(card.discrepancy))
+      v_flex4().p(10).gap(4).bg(t.discrepancyFill).border_l(2).border_color(t.discrepancy).child(
+        div5().text_size(11).font_semibold().text_color(t.discrepancy).child("◆ BOARD DISCREPANCY")
+      ).child(div5().text_size(12.5).text_color(t.text).child(card.discrepancy))
     );
   }
   body.push(
-    v_flex3().gap(7).child(div3().text_size(15).font_semibold().text_color(t.text).child(card.title)).child(kvRow(t, "Station", stationLabel, card.stationId === null)).child(kvRow(t, "Tracker state", card.trackerState)).child(kvRow(t, "Kind", kindValue, card.kind === "unknown")).child(kvRow(t, "Placed", placedAgo ?? "Unknown", placedAgo === null)).child(kvRow(t, "Seat", card.seatLabel ?? "unassigned", card.seatLabel === null)).child(kvRow(t, "Worktree", card.worktreePath ?? "none", card.worktreePath === null)).child(
+    v_flex4().gap(7).child(div5().text_size(15).font_semibold().text_color(t.text).child(card.title)).child(kvRow(t, "Station", stationLabel, card.stationId === null)).child(kvRow(t, "Tracker state", TRACKER_STATE_LABEL[card.trackerState])).child(kvRow(t, "Kind", kindValue, card.kind === "unknown")).child(kvRow(t, "Placed", placedAgo ?? "Unknown", placedAgo === null)).child(kvRow(t, "Seat", card.seatLabel ?? "unassigned", card.seatLabel === null)).child(kvRow(t, "Worktree", card.worktreePath ?? "none", card.worktreePath === null)).child(
       kvRow(
         t,
         "Pull request",
@@ -3974,26 +3987,26 @@ function renderIssueInspector(props2, factory, factoryIndex, card, fromStation) 
   if (parentCard) {
     body.push(
       hairlineH(t),
-      h_flex3().id("issue-parent-btn").px(8).py(8).justify_between().items_center().bg(t.cardBg).border_l(2).border_color(t.familyHighlight).cursor_pointer().hover((s) => s.bg(t.hoverBg)).on_click((_e, cx) => handlers.onSelectIssue(factory.id, parentCard.id, null, cx)).child(
-        div3().text_size(12.5).text_color(t.familyHighlight).truncate().child(`Parent ${formatCardNumber(parentCard.number)} · ${parentCard.title}`)
-      ).child(div3().flex_none().text_size(12).text_color(t.textMuted).child("Open"))
+      h_flex6().id("issue-parent-btn").px(8).py(8).justify_between().items_center().bg(t.cardBg).border_l(2).border_color(t.familyHighlight).cursor_pointer().hover((s) => s.bg(t.hoverBg)).on_click((_e, cx) => handlers.onSelectIssue(factory.id, parentCard.id, null, cx)).child(
+        div5().text_size(12.5).text_color(t.familyHighlight).truncate().child(`Parent ${formatCardNumber(parentCard.number)} · ${parentCard.title}`)
+      ).child(div5().flex_none().text_size(12).text_color(t.textMuted).child("Open"))
     );
   }
   if (card.childNumbers.length > 0) {
     body.push(
       hairlineH(t),
-      v_flex3().gap(5).child(sectionEyebrow(t, "Child Cards", `${card.childNumbers.length} linked`)).child(
-        div3().text_size(12.5).text_color(t.textMuted).child(card.childNumbers.map((n) => `#${n}`).join(", "))
+      v_flex4().gap(5).child(sectionEyebrow(t, "Child Cards", `${card.childNumbers.length} linked`)).child(
+        div5().text_size(12.5).text_color(t.textMuted).child(card.childNumbers.map((n) => `#${n}`).join(", "))
       )
     );
   }
   if (card.latestEvidence) {
     body.push(
       hairlineH(t),
-      v_flex3().gap(5).child(sectionEyebrow(t, "Latest Evidence")).child(div3().text_size(13).text_color(t.textMuted).child(card.latestEvidence))
+      v_flex4().gap(5).child(sectionEyebrow(t, "Latest Evidence")).child(div5().text_size(13).text_color(t.textMuted).child(card.latestEvidence))
     );
   }
-  const footer = h_flex3().w_full().gap(6).child(
+  const footer = h_flex6().w_full().gap(6).child(
     actionButton(t, {
       id: "iss-show-family",
       label: "Show family",
@@ -4037,42 +4050,45 @@ function renderIssueInspector(props2, factory, factoryIndex, card, fromStation) 
 function renderNeedsYouInspector(props2, items) {
   const { t, snapshot, index, nowMs, isReplay, handlers } = props2;
   const body = [
-    div3().text_size(12.5).text_color(t.textMuted).child(
+    div5().text_size(12.5).text_color(t.textMuted).child(
       "Distinct agents explicitly requesting input, ordered oldest first. Factory decisions are tracked separately."
     ),
     ...items.length > 0 ? items.map((item) => {
       const planet = index.bodyById.get(item.bodyId);
-      return v_flex3().id(`needs-item-${item.id}`).p(11).gap(7).bg(t.cardBg).border_l(2).border_color(t.blocked).child(
-        h_flex3().justify_between().items_center().gap(8).child(
-          h_flex3().items_center().gap(6).min_w(0).child(
-            div3().text_size(14).font_semibold().text_color(t.text).truncate().child(bodyLabel({ label: item.name, role: item.role }))
+      return v_flex4().id(`needs-item-${item.id}`).p(11).gap(7).bg(t.cardBg).border_l(2).border_color(t.blocked).child(
+        h_flex6().justify_between().items_center().gap(8).child(
+          h_flex6().items_center().gap(6).min_w(0).child(
+            div5().text_size(14).font_semibold().text_color(t.text).truncate().child(bodyLabel({ label: item.name, role: item.role }))
           ).when(
             item.blockedKind !== null,
             (badgeEl) => badgeEl.child(blockedKindBadge(t, item.blockedKind ?? "question"))
           )
         ).child(
-          div3().flex_none().text_size(11.5).font_semibold().text_color(t.blocked).child(`waiting ${formatAgeLabel(item.waitingSinceMs, nowMs)}`)
+          div5().flex_none().text_size(11.5).font_semibold().text_color(t.blocked).child(`waiting ${formatAgeLabel(item.waitingSinceMs, nowMs)}`)
         )
       ).child(
-        div3().text_size(11.5).text_color(t.textDim).child(
+        div5().text_size(11.5).text_color(t.textDim).child(
           `${item.machineName} / ${item.systemName}${item.parentName ? ` · parent: ${item.parentName}` : ""} · ${item.address}`
         )
       ).child(
-        div3().text_size(13.5).text_color(item.requestSummary !== null ? t.text : t.textMuted).child(messageLine(item.requestSummary, "No message reported"))
+        reportedMessage(t, item.requestSummary, "No message reported", {
+          size: 13.5,
+          mutedTone: "muted"
+        })
       ).when(
         item.lastExchange !== null,
         (el) => el.child(
-          div3().text_size(12).text_color(t.textMuted).child(item.lastExchange ?? "")
+          div5().text_size(12).text_color(t.textMuted).child(item.lastExchange ?? "")
         )
       ).child(
-        h_flex3().gap(6).pt(2).child(
+        h_flex6().gap(6).pt(2).child(
           actionButton(t, {
             id: `needs-inspect-${item.id}`,
             label: "Inspect",
             onClick: (cx) => handlers.onZoomPlanet(item.bodyId, cx)
           })
         ).child(
-          iconActionButton(t, {
+          actionButton(t, {
             id: `needs-assist-${item.id}`,
             icon: ICONS.assist,
             label: "Assist",
@@ -4086,7 +4102,7 @@ function renderNeedsYouInspector(props2, items) {
         )
       );
     }) : [
-      div3().py(14).text_size(13.5).text_color(t.working).child("All quiet. No agents are waiting on you right now.")
+      div5().py(14).text_size(13.5).text_color(t.working).child("All quiet. No agents are waiting on you right now.")
     ]
   ];
   return inspectorFrame(
@@ -4102,9 +4118,9 @@ function renderEventInspector(props2, ev) {
   const evAgo = formatAgeAgo(ev.atMs, nowMs);
   const obsText = evAgo !== null ? `${formatClock(ev.atMs)} (${evAgo})` : formatClock(ev.atMs);
   const body = [
-    v_flex3().gap(6).child(kvRow(t, "Type", ev.kind)).child(kvRow(t, "Observed", obsText)),
+    v_flex4().gap(6).child(kvRow(t, "Type", EVENT_KIND_META[ev.kind].label)).child(kvRow(t, "Observed", obsText)),
     hairlineH(t),
-    div3().text_size(14).text_color(t.text).child(ev.detail)
+    div5().text_size(14).text_color(t.text).child(ev.detail)
   ];
   const footer = ev.bodyId !== null ? actionButton(t, {
     id: "ev-goto-agent",
@@ -4124,8 +4140,8 @@ function renderEventInspector(props2, ev) {
 }
 
 // src/mods/spaces-plus/ui/shell.ts
-import { h_flex as h_flex4, v_flex as v_flex4 } from "gpui-base";
-import { div as div4, svg as svg3 } from "gpui-kit";
+import { h_flex as h_flex7, v_flex as v_flex5 } from "gpui-base";
+import { div as div6, svg as svg3 } from "gpui-kit";
 var NAV_ITEMS = [
   {
     id: "universe",
@@ -4180,38 +4196,38 @@ function renderTopBar(props2) {
   const activeScan = visibleScans.find((s) => s.id === scan) ?? visibleScans[0];
   const cycleScans = snapshot.mode === "demo" && props2.narrowWindow;
   const nextScan = visibleScans[(visibleScans.findIndex((s) => s.id === scan) + 1) % visibleScans.length];
-  const viewTitle = tab === "universe" ? scale === "all" ? "UNIVERSE" : scale === "galaxy" ? "GALAXY" : scale === "system" ? "SYSTEM" : "PLANET" : tab === "factories" ? "FACTORY" : tab === "agents" ? "AGENTS" : "EVENTS";
-  return h_flex4().w_full().h(46).flex_none().px(14).gap(12).items_center().justify_between().bg(t.panelDenseBg).border_b(1).border_color(t.hairline).child(
-    h_flex4().items_center().gap(10).min_w(0).overflow_hidden().child(
-      h_flex4().id("top-back").h(28).px(8).gap(5).items_center().border(1).border_color(t.hairline).text_size(12).text_color(canGoBack ? t.text : t.textDim).when(
+  const viewTitle = viewTitleFor(tab, scale);
+  return h_flex7().w_full().h(TOP_BAR_H).flex_none().px(14).gap(12).items_center().justify_between().bg(t.panelDenseBg).border_b(1).border_color(t.hairline).child(
+    h_flex7().items_center().gap(10).min_w(0).overflow_hidden().child(
+      h_flex7().id("top-back").h(28).px(8).gap(5).items_center().border(1).border_color(t.hairline).text_size(12).text_color(canGoBack ? t.text : t.textDim).when(
         canGoBack,
         (el) => el.cursor_pointer().hover((s) => s.bg(t.hoverBg).border_color(t.borderStrong)).on_click((_e, cx) => handlers.onBack(cx))
       ).when(!canGoBack, (el) => el.opacity(0.4)).child(
         svg3(ICONS.back).size(15).flex_none().text_color(canGoBack ? t.text : t.textDim)
       ).tooltip("Back").when(!props2.narrowWindow, (el) => el.child("Back"))
-    ).child(div4().text_size(13).font_semibold().text_color(t.text).child(viewTitle)).when(
+    ).child(div6().text_size(13).font_semibold().text_color(t.text).child(viewTitle)).when(
       tab === "universe" && !props2.narrowWindow,
       (el) => el.child(
-        h_flex4().items_center().gap(6).text_size(12).text_color(t.textMuted).child(
-          div4().id("crumb-universe").cursor_pointer().hover((s) => s.text_color(t.text)).on_click((_e, cx) => handlers.onCrumbUniverse(cx)).child("All")
+        h_flex7().items_center().gap(6).text_size(12).text_color(t.textMuted).child(
+          div6().id("crumb-universe").cursor_pointer().hover((s) => s.text_color(t.text)).on_click((_e, cx) => handlers.onCrumbUniverse(cx)).child("All")
         ).when(
           machine !== null && scale !== "all",
-          (mEl) => mEl.child(div4().text_color(t.textDim).child("/")).child(
-            div4().id("crumb-machine").cursor_pointer().hover((s) => s.text_color(t.text)).on_click((_e, cx) => {
+          (mEl) => mEl.child(div6().text_color(t.textDim).child("/")).child(
+            div6().id("crumb-machine").cursor_pointer().hover((s) => s.text_color(t.text)).on_click((_e, cx) => {
               if (machine) handlers.onCrumbMachine(machine.id, cx);
             }).child(machine?.displayName ?? "")
           )
         ).when(
           sys !== null && (scale === "system" || scale === "planet"),
-          (sEl) => sEl.child(div4().text_color(t.textDim).child("/")).child(
-            div4().id("crumb-system").cursor_pointer().hover((s) => s.text_color(t.text)).on_click((_e, cx) => {
+          (sEl) => sEl.child(div6().text_color(t.textDim).child("/")).child(
+            div6().id("crumb-system").cursor_pointer().hover((s) => s.text_color(t.text)).on_click((_e, cx) => {
               if (sys) handlers.onCrumbSystem(sys.id, cx);
             }).child(sys?.name ?? "")
           )
         ).when(
           planet !== null && scale === "planet",
-          (pEl) => pEl.child(div4().text_color(t.textDim).child("/")).child(
-            div4().text_color(t.text).font_medium().child(planet ? bodyLabel(planet) : "")
+          (pEl) => pEl.child(div6().text_color(t.textDim).child("/")).child(
+            div6().text_color(t.text).font_medium().child(planet ? bodyLabel(planet) : "")
           )
         )
       )
@@ -4219,26 +4235,23 @@ function renderTopBar(props2) {
   ).when(
     tab === "universe",
     (el) => el.child(
-      h_flex4().items_center().gap(4).tooltip(activeScan?.legend ?? "").children(
-        visibleScans.filter((s) => !cycleScans || s.id === activeScan?.id).map((s) => {
-          const active = scan === s.id;
-          const icon = scanIconPath(s.id);
-          return h_flex4().id(`scan-${s.id}`).h(26).px(8).gap(5).items_center().bg(active ? t.cyanFill : t.panelBg).border(1).border_color(active ? t.cyan : t.hairline).text_size(11.5).font_medium().text_color(active ? t.cyan : t.textMuted).cursor_pointer().tooltip(cycleScans ? `Next scan · ${nextScan?.label ?? ""}` : s.legend).hover(
-            (st) => active ? st.bg(t.cyanFill) : st.bg(t.hoverBg).border_color(t.borderStrong).text_color(t.text)
-          ).on_click(
-            (_e, cx) => handlers.onSelectScan(cycleScans && nextScan ? nextScan.id : s.id, cx)
-          ).when(
-            icon !== null,
-            (pill) => pill.child(
-              svg3(icon ?? ICONS.activity).size(14).flex_none().text_color(active ? t.cyan : t.textMuted)
-            )
-          ).child(cycleScans ? `${s.label} ›` : s.label);
-        })
+      h_flex7().items_center().gap(4).tooltip(activeScan?.legend ?? "").children(
+        visibleScans.filter((s) => !cycleScans || s.id === activeScan?.id).map(
+          (s) => toggleChip(t, {
+            id: `scan-${s.id}`,
+            label: cycleScans ? `${s.label} ›` : s.label,
+            active: scan === s.id,
+            icon: scanIconPath(s.id),
+            compact: true,
+            tooltip: cycleScans ? `Next scan · ${nextScan?.label ?? ""}` : s.legend,
+            onClick: (cx) => handlers.onSelectScan(cycleScans && nextScan ? nextScan.id : s.id, cx)
+          })
+        )
       )
     )
   ).child(
-    h_flex4().items_center().gap(8).flex_none().child(
-      h_flex4().id("top-needs-you").w(props2.narrowWindow ? 59 : 122).h(28).px(8).gap(6).items_center().justify_center().bg(needsCount > 0 ? t.blockedFill : t.panelBg).border(1).border_color(needsCount > 0 ? t.blocked : t.hairline).text_size(12).font_semibold().text_color(needsCount > 0 ? t.blocked : t.textMuted).cursor_pointer().tooltip("Distinct agents waiting on your input (oldest first)").hover(
+    h_flex7().items_center().gap(8).flex_none().child(
+      h_flex7().id("top-needs-you").w(props2.narrowWindow ? 59 : 122).h(28).px(8).gap(6).items_center().justify_center().bg(needsCount > 0 ? t.blockedFill : t.panelBg).border(1).border_color(needsCount > 0 ? t.blocked : t.hairline).text_size(12).font_semibold().text_color(needsCount > 0 ? t.blocked : t.textMuted).cursor_pointer().tooltip("Distinct agents waiting on your input (oldest first)").hover(
         (s) => s.bg(needsCount > 0 ? t.blockedFill : t.hoverBg).border_color(t.blocked)
       ).on_click((_e, cx) => handlers.onOpenNeedsYou(cx)).child(
         svg3(ICONS.attention).size(15).flex_none().text_color(needsCount > 0 ? t.blocked : t.textMuted)
@@ -4246,18 +4259,18 @@ function renderTopBar(props2) {
     ).when(
       snapshot.factories.length > 0,
       (el) => el.child(
-        h_flex4().id("top-factory-decisions").w(props2.narrowWindow ? 62 : 118).h(28).px(8).gap(5).items_center().justify_center().bg(t.panelBg).border(1).border_color(decisionCount > 0 ? t.borderStrong : t.hairline).text_size(11.5).text_color(decisionCount > 0 ? t.familyHighlight : t.textDim).cursor_pointer().tooltip("Factory issues awaiting decision (kept separate from live agent alerts)").hover((s) => s.bg(t.hoverBg).border_color(t.borderStrong)).on_click((_e, cx) => handlers.onOpenFactoryDecisions(cx)).child(
-          svg3(ICONS.factory).size(14).flex_none().text_color(decisionCount > 0 ? t.familyHighlight : t.textDim)
+        h_flex7().id("top-factory-decisions").w(props2.narrowWindow ? 62 : 118).h(28).px(8).gap(5).items_center().justify_center().bg(decisionCount > 0 ? t.decisionFill : t.panelBg).border(1).border_color(decisionCount > 0 ? t.decision : t.hairline).text_size(11.5).text_color(decisionCount > 0 ? t.decision : t.textDim).cursor_pointer().tooltip("Factory cards awaiting decision (kept separate from live agent alerts)").hover((s) => s.bg(t.hoverBg).border_color(t.decision)).on_click((_e, cx) => handlers.onOpenFactoryDecisions(cx)).child(
+          svg3(ICONS.factory).size(14).flex_none().text_color(decisionCount > 0 ? t.decision : t.textDim)
         ).child(props2.narrowWindow ? String(decisionCount) : `Decisions ${decisionCount}`)
       )
     ).child(
-      h_flex4().id("top-demo-toggle").w(66).h(28).items_center().justify_center().bg(snapshot.mode === "demo" ? t.cyanFill : t.panelBg).border(1).border_color(snapshot.mode === "demo" ? t.cyan : t.hairline).text_size(11.5).font_semibold().text_color(snapshot.mode === "demo" ? t.cyan : t.textMuted).cursor_pointer().tooltip("Switch between live Herdr data and private-free synthetic demo").hover(
+      h_flex7().id("top-demo-toggle").w(66).h(28).items_center().justify_center().bg(snapshot.mode === "demo" ? t.cyanFill : t.panelBg).border(1).border_color(snapshot.mode === "demo" ? t.cyan : t.hairline).text_size(11.5).font_semibold().text_color(snapshot.mode === "demo" ? t.cyan : t.textMuted).cursor_pointer().tooltip("Switch between live Herdr data and private-free synthetic demo").hover(
         (s) => snapshot.mode === "demo" ? s.bg(t.cyanFill) : s.bg(t.hoverBg).border_color(t.borderStrong).text_color(t.text)
       ).on_click((_e, cx) => handlers.onToggleDemo(cx)).child(snapshot.mode === "demo" ? "DEMO" : "LIVE")
     ).when(
       props2.isOverlay,
       (el) => el.child(
-        h_flex4().id("top-close-overlay").w(28).h(28).items_center().justify_center().border(1).border_color(t.hairline).cursor_pointer().tooltip("Close Spaces Plus overlay (Esc)").hover((s) => s.bg(t.hoverBg).border_color(t.borderStrong)).on_click((_e, cx) => handlers.onCloseOverlay(cx)).child(svg3(ICONS.close).size(15).flex_none().text_color(t.textMuted))
+        h_flex7().id("top-close-overlay").w(28).h(28).items_center().justify_center().border(1).border_color(t.hairline).cursor_pointer().tooltip("Close Spaces Plus overlay (Esc)").hover((s) => s.bg(t.hoverBg).border_color(t.borderStrong)).on_click((_e, cx) => handlers.onCloseOverlay(cx)).child(svg3(ICONS.close).size(15).flex_none().text_color(t.textMuted))
       )
     )
   );
@@ -4286,20 +4299,20 @@ function renderLeftRail(props2) {
   const machineCountLabel = unknownMachines.length > 0 ? `online · ${unknownMachines.length} unknown` : loadingMachines.length > 0 ? `online · ${loadingMachines.length} loading` : "online machines";
   const here = snapshot.systems.find((s) => s.active);
   const showLowerCards = !(narrowWindow && inspectorOpen);
-  return v_flex4().w(narrowWindow ? 196 : 232).flex_none().p(12).gap(0).child(
-    v_flex4().w_full().bg(t.panelDenseBg).border(1).border_color(t.hairline).p(12).gap(12).child(
-      h_flex4().w_full().gap(4).children(
+  return v_flex5().w(narrowWindow ? RAIL_NARROW_W : RAIL_W).flex_none().p(12).gap(0).child(
+    v_flex5().w_full().bg(t.panelDenseBg).border(1).border_color(t.hairline).p(12).gap(12).child(
+      h_flex7().w_full().gap(4).children(
         NAV_ITEMS.map((item) => {
           const active = tab === item.id;
-          return v_flex4().id(`nav-${item.id}`).flex_1().py(7).items_center().gap(4).when(active, (el) => el.bg(t.cyanFill).border_b(1).border_color(t.cyan)).when(!active, (el) => el.border(1).border_color("#00000000")).cursor_pointer().tooltip(item.tip).hover((s) => active ? s.bg(t.cyanFill) : s.bg(t.hoverBg)).on_click((_e, cx) => handlers.onSelectTab(item.id, cx)).child(
+          return v_flex5().id(`nav-${item.id}`).flex_1().py(7).items_center().gap(4).when(active, (el) => el.bg(t.cyanFill).border_b(1).border_color(t.cyan)).when(!active, (el) => el.border(1).border_color(t.transparent)).cursor_pointer().tooltip(item.tip).hover((s) => active ? s.bg(t.cyanFill) : s.bg(t.hoverBg)).on_click((_e, cx) => handlers.onSelectTab(item.id, cx)).child(
             svg3(item.icon).size(21).flex_none().text_color(active ? t.cyan : t.textMuted)
           ).child(
-            div4().text_size(10).font_medium().text_color(active ? t.cyan : t.textDim).child(narrowWindow ? "" : item.label)
+            div6().text_size(10).font_medium().text_color(active ? t.cyan : t.textDim).child(narrowWindow ? "" : item.label)
           );
         })
       )
     ).child(hairlineH(t)).child(
-      v_flex4().gap(6).child(
+      v_flex5().gap(6).child(
         metricPill(
           t,
           "◎",
@@ -4320,11 +4333,11 @@ function renderLeftRail(props2) {
   ).when(
     tab === "universe" && scale === "all" && Boolean(here),
     (el) => el.child(
-      v_flex4().id("current-system").p(12).gap(5).bg(t.panelBg).border(1).border_color(t.hairline).cursor_pointer().hover((s) => s.bg(t.hoverBg).border_color(t.cyan)).on_click((_, cx) => {
+      v_flex5().id("current-system").p(12).gap(5).bg(t.panelBg).border(1).border_color(t.hairline).cursor_pointer().hover((s) => s.bg(t.hoverBg).border_color(t.cyan)).on_click((_, cx) => {
         if (here) handlers.onCrumbSystem(here.id, cx);
       }).child(sectionEyebrow(t, "Current system")).child(
-        div4().text_size(14).text_color(t.text).truncate().child(here?.name ?? "")
-      ).child(div4().text_size(12).text_color(t.cyanMuted).child("Open system  →"))
+        div6().text_size(14).text_color(t.text).truncate().child(here?.name ?? "")
+      ).child(div6().text_size(12).text_color(t.link).child("Open system  →"))
     )
   ).when(
     showLowerCards && tab === "universe",
@@ -4339,62 +4352,60 @@ function renderLeftRail(props2) {
 function renderUniverseRailCard(t, index, scale, planetId, handlers) {
   const activePlanet = planetId !== null ? index.bodyById.get(planetId) ?? null : null;
   if (scale === "planet" && activePlanet) {
-    return v_flex4().w_full().bg(t.panelBg).border(1).border_color(t.hairline).p(12).gap(10).child(sectionEyebrow(t, formatRoleHeading(activePlanet.role))).child(
-      v_flex4().gap(3).child(
-        div4().text_size(14).font_semibold().text_color(t.text).truncate().child(bodyLabel(activePlanet))
+    return v_flex5().w_full().bg(t.panelBg).border(1).border_color(t.hairline).p(12).gap(10).child(sectionEyebrow(t, formatRoleHeading(activePlanet.role))).child(
+      v_flex5().gap(3).child(
+        div6().text_size(14).font_semibold().text_color(t.text).truncate().child(bodyLabel(activePlanet))
       ).child(
-        div4().text_size(12).text_color(t.textMuted).truncate().child(formatSoftwareLine(activePlanet))
+        div6().text_size(12).text_color(t.textMuted).truncate().child(formatSoftwareLine(activePlanet))
       )
     ).child(hairlineH(t)).child(
-      h_flex4().w_full().gap(6).child(
-        h_flex4().id("rail-peer-prev").flex_1().h(28).items_center().justify_center().border(1).border_color(t.hairline).text_size(12).text_color(t.text).cursor_pointer().hover((s) => s.bg(t.hoverBg).border_color(t.borderStrong)).on_click((_e, cx) => handlers.onPeerPrev(cx)).child("Prev")
+      h_flex7().w_full().gap(6).child(
+        h_flex7().id("rail-peer-prev").flex_1().h(28).items_center().justify_center().border(1).border_color(t.hairline).text_size(12).text_color(t.text).cursor_pointer().hover((s) => s.bg(t.hoverBg).border_color(t.borderStrong)).on_click((_e, cx) => handlers.onPeerPrev(cx)).child("Prev")
       ).child(
-        h_flex4().id("rail-peer-next").flex_1().h(28).items_center().justify_center().border(1).border_color(t.hairline).text_size(12).text_color(t.text).cursor_pointer().hover((s) => s.bg(t.hoverBg).border_color(t.borderStrong)).on_click((_e, cx) => handlers.onPeerNext(cx)).child("Next")
+        h_flex7().id("rail-peer-next").flex_1().h(28).items_center().justify_center().border(1).border_color(t.hairline).text_size(12).text_color(t.text).cursor_pointer().hover((s) => s.bg(t.hoverBg).border_color(t.borderStrong)).on_click((_e, cx) => handlers.onPeerNext(cx)).child("Next")
       )
     );
   }
-  return v_flex4().w_full().bg(t.panelBg).border(1).border_color(t.hairline).p(12).gap(7).child(sectionEyebrow(t, "Legend & Signals")).child(div4().text_size(12).text_color(t.working).child("◈ Working")).child(div4().text_size(12).text_color(t.blocked).child("! Waiting for you")).child(div4().text_size(12).text_color(t.done).child("● Finished · unseen result")).child(div4().text_size(12).text_color(t.textDim).child("☾ Moon · child agent")).child(hairlineH(t)).child(
-    div4().text_size(11.5).text_color(t.textDim).child("Planet surfaces identify agents. Click to inspect or double-click to zoom.")
+  return v_flex5().w_full().bg(t.panelBg).border(1).border_color(t.hairline).p(12).gap(7).child(sectionEyebrow(t, "Legend & Signals")).child(div6().text_size(12).text_color(t.working).child("◈ Working")).child(div6().text_size(12).text_color(t.blocked).child("! Waiting for you")).child(div6().text_size(12).text_color(t.done).child("● Finished · unseen result")).child(div6().text_size(12).text_color(t.textDim).child("☾ Moon · child agent")).child(hairlineH(t)).child(
+    div6().text_size(11.5).text_color(t.textDim).child("Planet surfaces identify agents. Click to inspect or double-click to zoom.")
   );
 }
 function renderFactoryRailCard(t, factories, active, nowMs, handlers) {
-  return v_flex4().w_full().bg(t.panelBg).border(1).border_color(t.hairline).p(12).gap(10).child(sectionEyebrow(t, "Factory Scope", `${factories.length} board`)).child(
-    v_flex4().gap(4).children(
+  return v_flex5().w_full().bg(t.panelBg).border(1).border_color(t.hairline).p(12).gap(10).child(sectionEyebrow(t, "Factory Scope", `${factories.length} board`)).child(
+    v_flex5().gap(4).children(
       factories.map((f) => {
         const selected = f.id === active.id;
-        return v_flex4().id(`rail-fac-${f.id}`).px(8).py(6).gap(2).when(selected, (el) => el.bg(t.cyanFill).border_l(2).border_color(t.cyan)).when(!selected, (el) => el.border_l(2).border_color("#00000000")).cursor_pointer().hover((s) => selected ? s.bg(t.cyanFill) : s.bg(t.hoverBg)).on_click((_e, cx) => handlers.onSelectFactory(f.id, cx)).child(
-          div4().text_size(12.5).font_semibold().text_color(selected ? t.cyan : t.text).truncate().child(f.name)
-        ).child(div4().text_size(11.5).text_color(t.textDim).truncate().child(f.repository));
+        return v_flex5().id(`rail-fac-${f.id}`).px(8).py(6).gap(2).when(selected, (el) => el.bg(t.cyanFill).border_l(2).border_color(t.cyan)).when(!selected, (el) => el.border_l(2).border_color(t.transparent)).cursor_pointer().hover((s) => selected ? s.bg(t.cyanFill) : s.bg(t.hoverBg)).on_click((_e, cx) => handlers.onSelectFactory(f.id, cx)).child(
+          div6().text_size(12.5).font_semibold().text_color(selected ? t.cyan : t.text).truncate().child(f.name)
+        ).child(div6().text_size(11.5).text_color(t.textDim).truncate().child(f.repository));
       })
     )
   ).child(hairlineH(t)).child(
-    v_flex4().gap(5).text_size(12).child(
-      h_flex4().justify_between().child(div4().text_color(t.textDim).child("Line state")).child(
-        div4().font_semibold().text_color(
-          active.lineState === "active" ? t.working : active.lineState === "paused" ? t.blocked : t.textMuted
-        ).child(active.lineState.toUpperCase())
+    v_flex5().gap(5).text_size(12).child(
+      h_flex7().justify_between().child(div6().text_color(t.textDim).child("Line state")).child(
+        div6().font_semibold().text_color(LINE_STATE_META[active.lineState].color(t)).child(LINE_STATE_META[active.lineState].label)
       )
     ).child(
-      h_flex4().justify_between().child(div4().text_color(t.textDim).child("Workforce")).child(
-        div4().text_color(t.textMuted).child(
+      h_flex7().justify_between().child(div6().text_color(t.textDim).child("Workforce")).child(
+        div6().text_color(t.textMuted).child(
           active.workforceOccupied !== null && active.workforceCapacity !== null ? `${active.workforceOccupied} / ${active.workforceCapacity} WIP` : "unknown"
         )
       )
     ).child(
-      h_flex4().justify_between().child(div4().text_color(t.textDim).child("Decisions")).child(
-        div4().text_color(active.decisionCount > 0 ? t.blocked : t.textDim).child(String(active.decisionCount))
+      h_flex7().justify_between().child(div6().text_color(t.textDim).child("Decisions")).child(
+        div6().text_color(active.decisionCount > 0 ? t.decision : t.textDim).child(String(active.decisionCount))
       )
     ).child(
-      h_flex4().justify_between().child(div4().text_color(t.textDim).child("Refreshed")).child(
-        div4().text_color(t.textDim).child(formatAgeAgo(active.refreshedAtMs, nowMs) ?? "Unknown")
+      h_flex7().justify_between().child(div6().text_color(t.textDim).child("Refreshed")).child(
+        div6().text_color(t.textDim).child(formatAgeAgo(active.refreshedAtMs, nowMs) ?? "Unknown")
       )
     ).child(
-      h_flex4().justify_between().child(div4().text_color(t.textDim).child("Board changed")).child(
-        div4().text_color(t.textDim).child(formatAgeAgo(active.boardUpdatedAtMs, nowMs) ?? "Unknown")
+      h_flex7().justify_between().child(div6().text_color(t.textDim).child("Board changed")).child(
+        div6().text_color(t.textDim).child(formatAgeAgo(active.boardUpdatedAtMs, nowMs) ?? "Unknown")
       )
     )
   ).child(hairlineH(t)).child(
-    v_flex4().gap(3).text_size(11.5).text_color(t.textDim).child("◆ feat · ● fix · ▲ test").child("⬡ refactor · ▤ docs · ⑂ parent")
+    v_flex5().gap(3).text_size(11.5).text_color(t.textDim).child("◆ feat · ● fix · ▲ test").child("⬡ refactor · ▤ docs · ○ unknown · ⑂ parent")
   );
 }
 function renderBottomBar(props2) {
@@ -4402,43 +4413,43 @@ function renderBottomBar(props2) {
   const replayEvent = replayEventId !== null ? index.eventById.get(replayEventId) ?? null : null;
   const isInspectingEvent = replayEvent !== null;
   const eventsAsc = index.eventsAsc;
-  return h_flex4().w_full().h(40).flex_none().px(14).gap(12).items_center().justify_between().bg(isInspectingEvent ? t.blockedFill : t.panelDenseBg).border_t(1).border_color(isInspectingEvent ? t.blocked : t.hairline).child(
-    h_flex4().items_center().gap(8).flex_none().child(
-      h_flex4().h(26).px(8).gap(5).items_center().bg(isInspectingEvent ? t.blocked : t.workingFill).border(1).border_color(isInspectingEvent ? t.blocked : t.working).text_size(11.5).font_semibold().text_color(isInspectingEvent ? "#080b12" : t.working).child(
-        svg3(isInspectingEvent ? ICONS.replay : ICONS.live).size(14).flex_none().text_color(isInspectingEvent ? "#080b12" : t.working)
+  return h_flex7().w_full().h(BOTTOM_BAR_H).flex_none().px(14).gap(12).items_center().justify_between().bg(isInspectingEvent ? t.eventInspectionFill : t.panelDenseBg).border_t(1).border_color(isInspectingEvent ? t.eventInspection : t.hairline).child(
+    h_flex7().items_center().gap(8).flex_none().child(
+      h_flex7().h(26).px(8).gap(5).items_center().bg(isInspectingEvent ? t.eventInspection : t.workingFill).border(1).border_color(isInspectingEvent ? t.eventInspection : t.working).text_size(11.5).font_semibold().text_color(isInspectingEvent ? t.onAccent : t.working).child(
+        svg3(isInspectingEvent ? ICONS.replay : ICONS.live).size(14).flex_none().text_color(isInspectingEvent ? t.onAccent : t.working)
       ).child(
         isInspectingEvent ? `INSPECTING EVENT · ${formatClock(replayEvent.atMs)}` : snapshot.mode === "demo" ? "DEMO" : "LIVE"
       )
     ).when(
       isInspectingEvent,
       (el) => el.child(
-        h_flex4().id("return-to-live").h(26).px(8).gap(5).items_center().bg(t.panelDenseBg).border(1).border_color(t.borderStrong).text_size(11.5).font_medium().text_color(t.text).cursor_pointer().hover((s) => s.bg(t.hoverBg).border_color(t.text)).on_click((_e, cx) => handlers.onReturnToLive(cx)).child(svg3(ICONS.live).size(14).flex_none().text_color(t.working)).child(snapshot.mode === "demo" ? "Back to demo" : "Back to live")
+        h_flex7().id("return-to-live").h(26).px(8).gap(5).items_center().bg(t.panelDenseBg).border(1).border_color(t.borderStrong).text_size(11.5).font_medium().text_color(t.text).cursor_pointer().hover((s) => s.bg(t.hoverBg).border_color(t.text)).on_click((_e, cx) => handlers.onReturnToLive(cx)).child(svg3(ICONS.live).size(14).flex_none().text_color(t.working)).child(snapshot.mode === "demo" ? "Back to demo" : "Back to live")
       )
     )
   ).child(
-    h_flex4().flex_1().min_w(0).items_center().gap(6).overflow_hidden().children(
+    h_flex7().flex_1().min_w(0).items_center().gap(6).overflow_hidden().children(
       eventsAsc.length > 0 ? eventsAsc.slice(-6).map((ev) => {
         const selected = replayEventId === ev.id;
-        const dotColor = ev.kind === "attention" ? t.blocked : ev.kind === "gap" ? t.error : ev.kind === "completion" ? t.done : t.textMuted;
-        return h_flex4().id(`tl-pip-${ev.id}`).h(26).px(8).gap(6).items_center().when(selected, (el) => el.bg(t.cyanFill).border(1).border_color(t.cyan)).when(!selected, (el) => el.border(1).border_color("#00000000")).text_size(11.5).text_color(selected ? t.cyan : t.textMuted).cursor_pointer().tooltip(`${formatClock(ev.atMs)} · ${ev.title}`).hover(
+        const dotColor = EVENT_KIND_META[ev.kind].color(t);
+        return h_flex7().id(`tl-pip-${ev.id}`).h(26).px(8).gap(6).items_center().when(selected, (el) => el.bg(t.cyanFill).border(1).border_color(t.cyan)).when(!selected, (el) => el.border(1).border_color(t.transparent)).text_size(11.5).text_color(selected ? t.cyan : t.textMuted).cursor_pointer().tooltip(`${formatClock(ev.atMs)} · ${ev.title}`).hover(
           (s) => selected ? s.bg(t.cyanFill) : s.bg(t.hoverBg).text_color(t.text)
-        ).on_click((_e, cx) => handlers.onSelectReplayEvent(ev.id, cx)).child(div4().w(6).h(6).rounded(3).flex_none().bg(dotColor)).child(div4().max_w(140).truncate().child(ev.title));
+        ).on_click((_e, cx) => handlers.onSelectReplayEvent(ev.id, cx)).child(div6().w(6).h(6).rounded(3).flex_none().bg(dotColor)).child(div6().max_w(140).truncate().child(ev.title));
       }) : [
-        div4().text_size(11.5).text_color(t.textDim).child("Live observation · no events recorded yet")
+        div6().text_size(11.5).text_color(t.textDim).child("Live observation · no events recorded yet")
       ]
     )
   ).child(
-    h_flex4().items_center().gap(10).flex_none().child(
-      h_flex4().id("toggle-reduced-motion").w(64).h(26).items_center().justify_center().bg(reducedMotion ? t.cyanFill : t.panelBg).border(1).border_color(reducedMotion ? t.cyan : t.hairline).text_size(11.5).text_color(reducedMotion ? t.cyan : t.textDim).cursor_pointer().tooltip("Toggle static alternative to motion (M)").hover(
+    h_flex7().items_center().gap(10).flex_none().child(
+      h_flex7().id("toggle-reduced-motion").w(64).h(26).items_center().justify_center().bg(reducedMotion ? t.cyanFill : t.panelBg).border(1).border_color(reducedMotion ? t.cyan : t.hairline).text_size(11.5).text_color(reducedMotion ? t.cyan : t.textDim).cursor_pointer().tooltip("Toggle static alternative to motion (M)").hover(
         (s) => reducedMotion ? s.bg(t.cyanFill) : s.bg(t.hoverBg).border_color(t.borderStrong).text_color(t.textMuted)
       ).on_click((_e, cx) => handlers.onToggleReducedMotion(cx)).child(reducedMotion ? "Static" : "Motion")
-    ).child(div4().text_size(11.5).text_color(t.textDim).child(formatClock(nowMs)))
+    ).child(div6().text_size(11.5).text_color(t.textDim).child(formatClock(nowMs)))
   );
 }
 
 // src/mods/spaces-plus/ui/tabs.ts
-import { h_flex as h_flex5, v_flex as v_flex5 } from "gpui-base";
-import { div as div5, svg as svg4 } from "gpui-kit";
+import { h_flex as h_flex8, v_flex as v_flex6 } from "gpui-base";
+import { div as div7, svg as svg4 } from "gpui-kit";
 function formatAgentNowCell(body) {
   if (body.status === "blocked") {
     const kindPrefix = body.blockedKind !== null ? `[${body.blockedKind}] ` : "";
@@ -4469,114 +4480,265 @@ function renderAgentsTab(t, index, selection, nowMs, handlers) {
     const selected = selection.kind === "body" && selection.bodyId === p.id;
     const nowCell = formatAgentNowCell(p);
     rowNodes.push(
-      h_flex5().id(`agents-row-${p.id}`).w_full().px(12).py(11).gap(12).items_center().when(selected, (el) => el.bg(t.cyanFill).border_l(2).border_color(t.cyan)).when(!selected && p.status === "blocked", (el) => el.border_l(2).border_color(t.blocked)).when(!selected && p.status !== "blocked", (el) => el.border_l(2).border_color("#00000000")).cursor_pointer().hover((s) => selected ? s.bg(t.cyanFill) : s.bg(t.hoverBg)).on_click((e, cx) => {
+      h_flex8().id(`agents-row-${p.id}`).w_full().px(12).py(11).gap(12).items_center().when(selected, (el) => el.bg(t.cyanFill).border_l(2).border_color(t.cyan)).when(!selected && p.status === "blocked", (el) => el.border_l(2).border_color(t.blocked)).when(
+        !selected && p.status !== "blocked",
+        (el) => el.border_l(2).border_color(t.transparent)
+      ).cursor_pointer().hover((s) => selected ? s.bg(t.cyanFill) : s.bg(t.hoverBg)).on_click((e, cx) => {
         if (e.click_count >= 2) {
           handlers.onZoomPlanet(p.id, cx);
         } else {
           handlers.onSelectPlanet(p.id, cx);
         }
       }).child(
-        v_flex5().w(210).min_w(0).gap(2).child(
-          h_flex5().items_center().gap(6).when(
+        v_flex6().w(210).min_w(0).gap(2).child(
+          h_flex8().items_center().gap(6).when(
             p.pinned === true,
             (el) => el.child(svg4(ICONS.pin).size(13).flex_none().text_color(t.cyan))
           ).child(
-            div5().text_size(13.5).font_semibold().text_color(selected ? t.cyan : t.text).truncate().child(bodyLabel(p))
+            div7().text_size(13.5).font_semibold().text_color(selected ? t.cyan : t.text).truncate().child(bodyLabel(p))
           )
         ).child(
-          div5().text_size(11.5).text_color(t.textDim).truncate().child(`${p.address} · ${formatSoftwareLine(p)}`)
+          div7().text_size(11.5).text_color(t.textDim).truncate().child(`${p.address} · ${formatSoftwareLine(p)}`)
         )
       ).child(
-        v_flex5().w(160).min_w(0).gap(2).child(div5().text_size(12.5).text_color(t.textMuted).truncate().child(p.systemName)).child(div5().text_size(11.5).text_color(t.textDim).truncate().child(p.machineName))
+        v_flex6().w(160).min_w(0).gap(2).child(div7().text_size(12.5).text_color(t.textMuted).truncate().child(p.systemName)).child(div7().text_size(11.5).text_color(t.textDim).truncate().child(p.machineName))
       ).child(
-        div5().w(130).child(
+        div7().w(130).child(
           statusBadge(t, p.status, {
             compact: true,
             ...p.status === "blocked" && p.sinceMs !== null ? { suffix: formatAgeLabel(p.sinceMs, nowMs, p.sinceSource) } : {}
           })
         )
       ).child(
-        div5().w(130).child(contextMeter(t, p.contextUsed, p.contextCapacity, true))
+        div7().w(130).child(contextMeter(t, p.contextUsed, p.contextCapacity, true))
       ).child(
-        div5().flex_1().min_w(0).text_size(13).text_color(
+        div7().flex_1().min_w(0).text_size(13).text_color(
           p.status === "blocked" ? nowCell.muted ? t.textMuted : t.blocked : nowCell.muted ? t.textDim : t.textMuted
         ).truncate().child(nowCell.text)
       )
     );
   }
-  return v_flex5().w_full().flex_1().min_h(0).overflow_y_scrollbar().px(24).py(20).gap(14).child(
+  return v_flex6().w_full().flex_1().min_h(0).overflow_y_scrollbar().px(24).py(20).gap(14).child(
     sectionEyebrow(
       t,
       "Agents Priority Table (All Machines)",
       `${sorted.length} total · ${blockedCount} needs you · ${pinnedCount} pinned`
     )
   ).child(
-    v_flex5().w_full().bg(t.panelDenseBg).border(1).border_color(t.hairline).child(
-      h_flex5().w_full().px(14).py(8).gap(12).text_size(11).font_semibold().text_color(t.textDim).child(div5().w(210).child("AGENT / ADDRESS")).child(div5().w(160).child("LOCATION")).child(div5().w(130).child("STATUS")).child(div5().w(130).child("CONTEXT")).child(div5().flex_1().child("NOW"))
+    v_flex6().w_full().bg(t.panelDenseBg).border(1).border_color(t.hairline).child(
+      h_flex8().w_full().px(14).py(8).gap(12).text_size(11).font_semibold().text_color(t.textDim).child(div7().w(210).child("AGENT / ADDRESS")).child(div7().w(160).child("LOCATION")).child(div7().w(130).child("STATUS")).child(div7().w(130).child("CONTEXT")).child(div7().flex_1().child("NOW"))
     ).child(hairlineH(t)).children(
       rowNodes.length > 0 ? rowNodes : [
-        div5().p(18).text_size(13.5).text_color(t.textMuted).child("No live agents detected.")
+        div7().p(18).text_size(13.5).text_color(t.textMuted).child("No live agents detected.")
       ]
     )
   );
 }
 function renderEventsTab(t, index, selection, filterKind, nowMs, handlers) {
-  const filters = [
-    { id: "all", label: "All" },
-    { id: "attention", label: "Needs you" },
-    { id: "completion", label: "Completions" },
-    { id: "exchange", label: "Exchanges" },
-    { id: "transition", label: "Transitions" },
-    { id: "gap", label: "Gaps" }
-  ];
   const allEvents = index.eventsDesc;
   const items = filterKind === "all" ? allEvents : allEvents.filter((ev) => ev.kind === filterKind);
   const eventRows = [];
   for (const [idx, ev] of items.entries()) {
     if (idx > 0) eventRows.push(hairlineH(t));
     const selected = selection.kind === "event" && selection.eventId === ev.id;
-    const badgeColor = ev.kind === "attention" ? t.blocked : ev.kind === "completion" ? t.done : ev.kind === "gap" ? t.error : t.textMuted;
+    const evMeta = EVENT_KIND_META[ev.kind];
+    const badgeColor = evMeta.color(t);
     const ago = formatAgeAgo(ev.atMs, nowMs);
     const timeText = ago !== null ? `${formatClock(ev.atMs)} · ${ago}` : formatClock(ev.atMs);
     eventRows.push(
-      v_flex5().id(`event-card-${ev.id}`).w_full().px(14).py(12).gap(5).when(selected, (el) => el.bg(t.cyanFill).border_l(2).border_color(t.cyan)).when(!selected, (el) => el.border_l(2).border_color("#00000000")).cursor_pointer().hover((s) => selected ? s.bg(t.cyanFill) : s.bg(t.hoverBg)).on_click((_e, cx) => handlers.onSelectEvent(ev.id, cx)).child(
-        h_flex5().w_full().items_center().justify_between().gap(12).child(
-          h_flex5().items_center().gap(8).min_w(0).child(
-            div5().flex_none().px(6).py(1).border(1).border_color(badgeColor).text_size(10.5).font_semibold().text_color(badgeColor).child(ev.kind.toUpperCase())
+      v_flex6().id(`event-card-${ev.id}`).w_full().px(14).py(12).gap(5).when(selected, (el) => el.bg(t.cyanFill).border_l(2).border_color(t.cyan)).when(!selected, (el) => el.border_l(2).border_color(t.transparent)).cursor_pointer().hover((s) => selected ? s.bg(t.cyanFill) : s.bg(t.hoverBg)).on_click((_e, cx) => handlers.onSelectEvent(ev.id, cx)).child(
+        h_flex8().w_full().items_center().justify_between().gap(12).child(
+          h_flex8().items_center().gap(8).min_w(0).child(
+            div7().flex_none().px(6).py(1).border(1).border_color(badgeColor).text_size(10.5).font_semibold().text_color(badgeColor).child(evMeta.label)
           ).child(
-            div5().text_size(14).font_semibold().text_color(selected ? t.cyan : t.text).truncate().child(ev.title)
+            div7().text_size(14).font_semibold().text_color(selected ? t.cyan : t.text).truncate().child(ev.title)
           )
-        ).child(div5().flex_none().text_size(12).text_color(t.textDim).child(timeText))
-      ).child(div5().text_size(13).text_color(t.textMuted).child(ev.detail))
+        ).child(div7().flex_none().text_size(12).text_color(t.textDim).child(timeText))
+      ).child(div7().text_size(13).text_color(t.textMuted).child(ev.detail))
     );
   }
-  return v_flex5().w_full().flex_1().min_h(0).overflow_y_scrollbar().px(24).py(20).gap(14).child(
+  return v_flex6().w_full().flex_1().min_h(0).overflow_y_scrollbar().px(24).py(20).gap(14).child(
     sectionEyebrow(
       t,
       "Tasks & Events (What Changed While Away)",
       `${items.length} of ${allEvents.length} observed`
     )
   ).child(
-    h_flex5().gap(6).flex_wrap().children(
-      filters.map((f) => {
-        const active = filterKind === f.id;
-        return div5().id(`ev-filter-${f.id}`).px(10).py(5).bg(active ? t.cyanFill : t.panelBg).border(1).border_color(active ? t.cyan : t.hairline).text_size(12).font_medium().text_color(active ? t.cyan : t.textMuted).cursor_pointer().hover(
-          (s) => active ? s.bg(t.cyanFill) : s.bg(t.hoverBg).border_color(t.borderStrong).text_color(t.text)
-        ).on_click((_e, cx) => handlers.onFilterEventKind(f.id, cx)).child(f.label);
-      })
+    h_flex8().gap(6).flex_wrap().children(
+      EVENT_FILTERS.map(
+        (f) => toggleChip(t, {
+          id: `ev-filter-${f.id}`,
+          label: f.label,
+          active: filterKind === f.id,
+          onClick: (cx) => handlers.onFilterEventKind(f.id, cx)
+        })
+      )
     )
   ).child(
-    v_flex5().w_full().bg(t.panelDenseBg).border(1).border_color(t.hairline).children(
+    v_flex6().w_full().bg(t.panelDenseBg).border(1).border_color(t.hairline).children(
       eventRows.length > 0 ? eventRows : [
-        div5().p(18).text_size(13.5).text_color(t.textDim).child("No events matching this filter.")
+        div7().p(18).text_size(13.5).text_color(t.textDim).child("No events matching this filter.")
       ]
     )
   );
 }
 
+// src/mods/spaces-plus/ui/theme.ts
+import { theme } from "herdr";
+function asHex(value, fallback) {
+  if (typeof value === "string" && /^#[0-9a-fA-F]{6}([0-9a-fA-F]{2})?$/.test(value)) {
+    return value;
+  }
+  return fallback;
+}
+function withAlpha(hex, alphaHex) {
+  const base = hex.length >= 7 ? hex.slice(0, 7) : hex;
+  return `${base}${alphaHex}`;
+}
+var cachedThemeKey = "";
+var cachedTokens = null;
+function uiTokens() {
+  const raw = theme();
+  const key = `${raw.working ?? ""}|${raw.blocked ?? ""}|${raw.done ?? ""}|${raw.ansi1 ?? ""}`;
+  if (cachedTokens !== null && key === cachedThemeKey) {
+    return cachedTokens;
+  }
+  const working = asHex(raw.working, "#4cd49b");
+  const blocked = asHex(raw.blocked, "#f2a93b");
+  const done = asHex(raw.done, "#69a7ff");
+  const error = asHex(raw.ansi1, "#e85c68");
+  const cyan = "#38d9f5";
+  const link = "#88e6f7";
+  const decision = "#ffc072";
+  const urgent = "#ff96a8";
+  const discrepancy = "#e5abff";
+  const paused = "#bac5d6";
+  const eventInspection = "#a9befd";
+  const familyHighlight = "#f5d26b";
+  const kindRefactor = "#a4d8c0";
+  const contextFull = "#ff9668";
+  cachedThemeKey = key;
+  cachedTokens = {
+    canvasBg: "#060913",
+    panelBg: "#0b101ec2",
+    panelDenseBg: "#0a1120d8",
+    cardBg: "#121b2e99",
+    hoverBg: "#1b2944cc",
+    hairline: "#7191a64a",
+    borderStrong: "#435d85b8",
+    transparent: "#00000000",
+    onAccent: "#080b12",
+    skyVignette: "#05081255",
+    scrimSoft: "#03091929",
+    scrimHover: "#07152666",
+    scrimSelected: "#07152677",
+    scrimCard: "#050b1844",
+    scrimCardHover: "#101d3366",
+    scrimPlanetSelected: "#07122160",
+    scrimPlate: "#07102077",
+    cyan,
+    cyanFill: withAlpha(cyan, "22"),
+    cyanMuted: link,
+    link,
+    text: "#efe8d8",
+    textMuted: "#d2c9ba",
+    textDim: "#a5b1bf",
+    working,
+    workingFill: withAlpha(working, "24"),
+    blocked,
+    blockedFill: withAlpha(blocked, "28"),
+    done,
+    doneFill: withAlpha(done, "24"),
+    idle: "#8f98a8",
+    error,
+    errorFill: withAlpha(error, "28"),
+    decision,
+    decisionFill: withAlpha(decision, "24"),
+    urgent,
+    urgentFill: withAlpha(urgent, "24"),
+    discrepancy,
+    discrepancyFill: withAlpha(discrepancy, "24"),
+    paused,
+    pausedFill: withAlpha(paused, "22"),
+    eventInspection,
+    eventInspectionFill: withAlpha(eventInspection, "24"),
+    familyHighlight,
+    familyFill: withAlpha(familyHighlight, "26"),
+    kindRefactor,
+    contextFull
+  };
+  return cachedTokens;
+}
+
 // src/mods/spaces-plus/ui/universe.ts
-import { h_flex as h_flex6, v_flex as v_flex6 } from "gpui-base";
-import { div as div6, image as image2, svg as svg5 } from "gpui-kit";
+import { h_flex as h_flex10, v_flex as v_flex7 } from "gpui-base";
+import { div as div9, image as image2, svg as svg6 } from "gpui-kit";
+
+// src/mods/spaces-plus/ui/parts/planet-visual.ts
+import { h_flex as h_flex9 } from "gpui-base";
+import { div as div8, image, svg as svg5 } from "gpui-kit";
+function planetVisual(t, planet, options) {
+  const zoom = options.scale === "zoom";
+  const ratio = planetDiameter(planet.sizeBand) / 88;
+  const frame = options.frameSize ?? (zoom ? 520 : 192);
+  const size = Math.round(frame * (zoom ? 0.83 : 0.71) * Math.sqrt(ratio));
+  const seed = stableHash(planet.id);
+  const cloud = (seed >>> 8) % 4;
+  const rings = (seed >>> 11) % 5;
+  const cloudArt = cloud !== 0 ? ART.clouds[cloud - 1] : void 0;
+  const ringArt = rings === 0 ? ART.rings[0] : rings === 4 ? ART.rings[1] : void 0;
+  const alert = planet.status === "blocked" || planet.status === "error";
+  const accent = STATUS_META[planet.status].color(t);
+  const track = Math.round(size * 1.13);
+  const satellites = options.moons ?? options.blockedMoons;
+  const visible = satellites.slice(0, zoom ? 10 : 5);
+  const blocked = options.blockedMoons[0];
+  const art = (path, width) => image(path).size(width).absolute().top((frame - width) / 2).left((frame - width) / 2);
+  const group = div8().relative().size(frame).flex_none().child(art(planetArtPath(planet.id), size)).when(cloudArt !== void 0, (el) => cloudArt ? el.child(art(cloudArt, size)) : el).when(ringArt !== void 0, (el) => ringArt ? el.child(art(ringArt, size * 1.8)) : el).child(
+    svg5(ART.orbit).size(track).absolute().left((frame - track) / 2).top((frame - track) / 2).text_color(
+      alert || planet.status === "working" || planet.unreadCompletion === true ? accent : options.selected ? t.cyan : t.textMuted
+    ).opacity(alert ? 1 : 0.65).when(
+      !options.reducedMotion && planet.status === "working",
+      (el) => el.loop("opacity", { from: 0.45, to: 1, period: 2600 })
+    )
+  ).when(
+    alert || planet.unreadCompletion === true,
+    (el) => el.child(
+      div8().absolute().top(5).left(5).size(alert ? 22 : 9).rounded(12).bg(accent).flex().items_center().justify_center().text_size(14).font_bold().text_color(t.canvasBg).child(alert ? "!" : "")
+    )
+  );
+  for (const [index, moon] of visible.entries()) {
+    const theta = -0.66 + index * 2 * Math.PI / visible.length;
+    const diameter = zoom ? 46 : 26;
+    const radius = (frame - diameter) / 2;
+    const ready = moon.status === "blocked" || moon.status === "error";
+    group.child(
+      div8().id(`satellite-${planet.id}-${moon.id}`).absolute().left(Math.round(radius * (1 + Math.cos(theta)))).top(Math.round(radius * (1 + Math.sin(theta)))).size(diameter).rounded(diameter / 2).bg(t.canvasBg).border(ready ? 2 : 1).border_color(STATUS_META[moon.status].color(t)).cursor_pointer().hover((s) => s.border_color(t.cyan).bg(t.hoverBg)).tooltip(`${moon.label} · ${STATUS_META[moon.status].label}`).on_click((_, cx) => {
+        cx.stop_propagation();
+        options.onSelectMoon?.(moon.id, cx);
+      }).child(image(planetThumbPath(moon.id)).size(diameter - (ready ? 4 : 2))).when(
+        ready,
+        (el) => el.child(
+          div8().absolute().right(-4).top(-4).size(14).rounded(7).bg(STATUS_META[moon.status].color(t)).text_color(t.canvasBg).flex().items_center().justify_center().text_size(11).font_bold().child("!")
+        )
+      )
+    );
+  }
+  if (options.totalMoons) {
+    group.child(
+      h_flex9().absolute().bottom(0).right(0).px(5).h(21).bg(t.panelDenseBg).items_center().text_size(11).text_color(blocked ? t.blocked : t.textMuted).child(`${options.totalMoons} ${options.totalMoons === 1 ? "moon" : "moons"}`).when(
+        Boolean(blocked),
+        (el) => el.id(`moon-request-${planet.id}`).gap(4).child(`! ${options.blockedMoons.length}`).cursor_pointer().hover((s) => s.bg(t.hoverBg)).on_click((_, cx) => {
+          cx.stop_propagation();
+          if (blocked) options.onSelectMoon?.(blocked.id, cx);
+        })
+      )
+    );
+  }
+  return group;
+}
+
+// src/mods/spaces-plus/ui/universe.ts
 function renderUniverseCanvas(props2) {
   const { scale } = props2;
   switch (scale) {
@@ -4604,20 +4766,20 @@ function renderUniverseScale(props2) {
   );
 }
 function scene(t, title, detail, cards, empty) {
-  return v_flex6().w_full().flex_1().min_h(0).overflow_y_scrollbar().px(20).py(18).gap(12).child(
-    h_flex6().w_full().items_center().justify_between().pb(9).gap(10).border_b(1).border_color(t.hairline).child(div6().flex_1().min_w(0).text_size(20).text_color(t.text).truncate().child(title)).child(div6().text_size(13).text_color(t.textMuted).child(detail))
+  return v_flex7().w_full().flex_1().min_h(0).overflow_y_scrollbar().px(20).py(18).gap(12).child(
+    h_flex10().w_full().items_center().justify_between().pb(9).gap(10).border_b(1).border_color(t.hairline).child(div9().flex_1().min_w(0).text_size(20).text_color(t.text).truncate().child(title)).child(div9().text_size(13).text_color(t.textMuted).child(detail))
   ).child(
-    h_flex6().w_full().flex_wrap().flex_grow(1).flex_shrink(0).justify_center().items_center().gap(16).children(cards.length ? cards : [div6().text_color(t.textMuted).child(empty)])
+    h_flex10().w_full().flex_wrap().flex_grow(1).flex_shrink(0).justify_center().items_center().gap(16).children(cards.length ? cards : [div9().text_color(t.textMuted).child(empty)])
   );
 }
 function requestMark(t, count) {
-  return div6().bg(t.blockedFill).px(7).py(3).text_size(12).text_color(t.blocked).child(`!  ${count} ${count === 1 ? "needs" : "need"} you`);
+  return div9().bg(t.blockedFill).px(7).py(3).text_size(12).text_color(t.blocked).child(`!  ${count} ${count === 1 ? "needs" : "need"} you`);
 }
 function drillButton(t, id, what, action) {
-  return h_flex6().id(id).items_center().justify_center().py(5).px(9).gap(6).cursor_pointer().text_color(t.text).hover((s) => s.bg(t.cyanFill).text_color(t.cyan)).on_click((_, cx) => {
+  return h_flex10().id(id).items_center().justify_center().py(5).px(9).gap(6).cursor_pointer().text_color(t.text).hover((s) => s.bg(t.cyanFill).text_color(t.cyan)).on_click((_, cx) => {
     cx.stop_propagation();
     action(cx);
-  }).child(svg5("mods/spaces-plus/focus.svg").size(16)).child(div6().text_size(13).child(what));
+  }).child(svg6("mods/spaces-plus/focus.svg").size(16)).child(div9().text_size(13).child(what));
 }
 function renderMachineCard(props2, machine, systems, index) {
   const { t, selection, handlers, scan, nowMs } = props2;
@@ -4631,22 +4793,22 @@ function renderMachineCard(props2, machine, systems, index) {
   const columns = Math.min(4, Math.max(1, props2.snapshot.machines.length));
   const available = Math.floor(((props2.canvasWidth ?? 1280) - 42) / columns) - 54;
   const side = available >= 213 ? Math.min(350, available) : 240;
-  return v_flex6().id(`machine-card-${machine.id}`).w(side + 38).flex_none().items_center().p(10).gap(5).bg(active ? "#07152677" : "#00000000").border(1).border_color(active ? t.cyan : "#00000000").when(scan === "attention" && machine.attentionCount === 0, (el) => el.opacity(0.54)).cursor_pointer().hover((s) => s.border_color(t.borderStrong).bg("#07152666")).on_click((event, cx) => {
+  return v_flex7().id(`machine-card-${machine.id}`).w(side + 38).flex_none().items_center().p(10).gap(5).bg(active ? t.scrimSelected : t.transparent).border(1).border_color(active ? t.cyan : t.transparent).when(scan === "attention" && machine.attentionCount === 0, (el) => el.opacity(0.54)).cursor_pointer().hover((s) => s.border_color(t.borderStrong).bg(t.scrimHover)).on_click((event, cx) => {
     if (connected && event.click_count >= 2) zoom(cx);
     else handlers.onSelectMachine(machine.id, cx);
-  }).child(div6().max_w(side).truncate().text_size(21).text_color(t.text).child(machine.displayName)).child(
-    h_flex6().h(24).items_center().gap(10).text_size(12).text_color(t.textMuted).child(caption).when(
+  }).child(div9().max_w(side).truncate().text_size(21).text_color(t.text).child(machine.displayName)).child(
+    h_flex10().h(24).items_center().gap(10).text_size(12).text_color(t.textMuted).child(caption).when(
       connected && machine.attentionCount > 0,
       (el) => el.child(requestMark(t, machine.attentionCount))
     )
   ).child(
-    div6().relative().size(side).flex_none().child(
+    div9().relative().size(side).flex_none().child(
       image2(ART.galaxyVariants[index % ART.galaxyVariants.length] ?? ART.galaxy).size(side).opacity(connected ? 1 : 0.32)
     ).child(
-      svg5(ART.orbit).absolute().inset_0().size(side).text_color(active ? t.cyan : t.textMuted).opacity(active ? 0.77 : 0.36)
+      svg6(ART.orbit).absolute().inset_0().size(side).text_color(active ? t.cyan : t.textMuted).opacity(active ? 0.77 : 0.36)
     )
   ).child(
-    h_flex6().w_full().justify_center().items_center().gap(12).child(
+    h_flex10().w_full().justify_center().items_center().gap(12).child(
       metricPill(
         t,
         "◎",
@@ -4667,10 +4829,10 @@ function renderMachineCard(props2, machine, systems, index) {
       (el) => el.child(metricPill(t, "◈", String(machine.workingCount), "working", t.working))
     )
   ).child(
-    v_flex6().w_full().h(90).gap(1).mt(8).children(highlighted.slice(0, 3).map((sys) => systemRow(t, sys, handlers, connected)))
+    v_flex7().w_full().h(90).gap(1).mt(8).children(highlighted.slice(0, 3).map((sys) => systemRow(t, sys, handlers, connected)))
   ).child(
-    h_flex6().w_full().h(32).justify_between().items_center().border_t(1).border_color(t.hairline).child(
-      div6().text_size(12).text_color(t.textMuted).child(
+    h_flex10().w_full().h(32).justify_between().items_center().border_t(1).border_color(t.hairline).child(
+      div9().text_size(12).text_color(t.textMuted).child(
         systems.length > 3 ? `+${systems.length - 3} more` : machine.gpuUtilization ?? ""
       )
     ).when(
@@ -4680,16 +4842,16 @@ function renderMachineCard(props2, machine, systems, index) {
   );
 }
 function systemRow(t, sys, handlers, connected) {
-  return h_flex6().id(`m-sys-${sys.id}`).w_full().h(29).items_center().gap(7).px(7).bg(t.panelBg).text_size(13).text_color(t.text).when(
+  return h_flex10().id(`m-sys-${sys.id}`).w_full().h(29).items_center().gap(7).px(7).bg(t.panelBg).text_size(13).text_color(t.text).when(
     connected,
     (el) => el.hover((s) => s.bg(t.hoverBg).text_color(t.cyan)).on_click((_, cx) => {
       cx.stop_propagation();
       handlers.onZoomSystem(sys.id, cx);
     })
-  ).child(div6().flex_1().min_w(0).truncate().child(sys.name)).when(
+  ).child(div9().flex_1().min_w(0).truncate().child(sys.name)).when(
     sys.attentionCount > 0 && connected,
-    (el) => el.child(div6().text_color(t.blocked).child(`! ${sys.attentionCount}`))
-  ).child(div6().text_color(t.textMuted).child(String(sys.planetIds.length)));
+    (el) => el.child(div9().text_color(t.blocked).child(`! ${sys.attentionCount}`))
+  ).child(div9().text_color(t.textMuted).child(String(sys.planetIds.length)));
 }
 function renderGalaxyScale(props2) {
   const { index, machineId, t } = props2;
@@ -4714,35 +4876,35 @@ function renderSystemSummaryCard(props2, sys) {
     9,
     (p) => p.status === "blocked" || p.status === "error"
   );
-  return v_flex6().id(`system-card-${sys.id}`).w(264).flex_none().p(10).gap(6).border(1).border_color(selected ? t.cyan : t.hairline).bg(selected ? t.cyanFill : "#050b1844").cursor_pointer().when(scan === "attention" && !sys.attentionCount, (el) => el.opacity(0.48)).hover((s) => s.border_color(t.cyan).bg("#101d3366")).on_click((e, cx) => {
+  return v_flex7().id(`system-card-${sys.id}`).w(264).flex_none().p(10).gap(6).border(1).border_color(selected ? t.cyan : t.hairline).bg(selected ? t.cyanFill : t.scrimCard).cursor_pointer().when(scan === "attention" && !sys.attentionCount, (el) => el.opacity(0.48)).hover((s) => s.border_color(t.cyan).bg(t.scrimCardHover)).on_click((e, cx) => {
     if (e.click_count >= 2) zoom(cx);
     else handlers.onSelectSystem(sys.id, cx);
-  }).child(div6().text_size(17).text_color(t.text).truncate().child(sys.name)).child(
-    div6().text_size(12).text_color(t.textMuted).truncate().child(sys.branch ?? sys.folder ?? sys.machineName)
+  }).child(div9().text_size(17).text_color(t.text).truncate().child(sys.name)).child(
+    div9().text_size(12).text_color(t.textMuted).truncate().child(sys.branch ?? sys.folder ?? sys.machineName)
   ).child(
-    h_flex6().items_center().gap(8).child(
-      div6().relative().size(118).flex_none().child(image2(ART.system).size(118)).child(
-        div6().absolute().top(16).left(16).size(86).rounded(43).border(1).border_color(t.borderStrong)
+    h_flex10().items_center().gap(8).child(
+      div9().relative().size(118).flex_none().child(image2(ART.system).size(118)).child(
+        div9().absolute().top(16).left(16).size(86).rounded(43).border(1).border_color(t.borderStrong)
       ).children(
         orbitSample.map((planet, i) => {
           const angle = i * 2 * Math.PI / orbitSample.length - 0.64;
           const borderColor = planet.status === "blocked" ? t.blocked : planet.status === "error" ? t.error : t.borderStrong;
-          return div6().absolute().left(50 + 43 * Math.cos(angle)).top(50 + 43 * Math.sin(angle)).size(18).rounded(9).border(1).border_color(borderColor).child(image2(planetThumbPath(planet.id)).size(16));
+          return div9().absolute().left(50 + 43 * Math.cos(angle)).top(50 + 43 * Math.sin(angle)).size(18).rounded(9).border(1).border_color(borderColor).child(image2(planetThumbPath(planet.id)).size(16));
         })
       )
     ).child(
-      v_flex6().gap(7).child(metricPill(t, "●", String(peers.length), "planets", t.text)).child(metricPill(t, "◈", String(sys.workingCount), "working", t.working)).child(metricPill(t, "☾", String(sys.moonCount), "moons", t.textMuted))
+      v_flex7().gap(7).child(metricPill(t, "●", String(peers.length), "planets", t.text)).child(metricPill(t, "◈", String(sys.workingCount), "working", t.working)).child(metricPill(t, "☾", String(sys.moonCount), "moons", t.textMuted))
     )
   ).child(
-    h_flex6().items_center().justify_between().w_full().border_t(1).border_color(t.hairline).child(sys.attentionCount ? requestMark(t, sys.attentionCount) : div6()).child(drillButton(t, `zoom-${sys.id}`, "Open system", zoom))
+    h_flex10().items_center().justify_between().w_full().border_t(1).border_color(t.hairline).child(sys.attentionCount ? requestMark(t, sys.attentionCount) : div9()).child(drillButton(t, `zoom-${sys.id}`, "Open system", zoom))
   );
 }
 function renderSystemScale(props2) {
   const { t, snapshot, index, systemId, selection, scan, reducedMotion, nowMs, handlers } = props2;
   const sys = systemId !== null ? index.systemById.get(systemId) : void 0;
   if (!sys) {
-    return v_flex6().size_full().items_center().justify_center().child(
-      div6().text_size(14).text_color(t.textMuted).child("Select a system to inspect its agents.")
+    return v_flex7().size_full().items_center().justify_center().child(
+      div9().text_size(14).text_color(t.textMuted).child("Select a system to inspect its agents.")
     );
   }
   const peers = index.peersBySystem.get(sys.id) ?? [];
@@ -4758,8 +4920,8 @@ function renderSystemScale(props2) {
     (ws) => ws.bodyIds.some((bid) => peerIds.has(bid))
   );
   const assignedPeers = peers.filter((p) => p.cardNumber !== null && p.factoryId !== null);
-  return v_flex6().w_full().flex_1().min_h(0).overflow_y_scrollbar().px(20).py(14).gap(16).child(
-    h_flex6().w_full().items_center().justify_center().flex_grow(1).flex_shrink(0).flex_wrap().gap(14).children(
+  return v_flex7().w_full().flex_1().min_h(0).overflow_y_scrollbar().px(20).py(14).gap(16).child(
+    h_flex10().w_full().items_center().justify_center().flex_grow(1).flex_shrink(0).flex_wrap().gap(14).children(
       peers.length > 0 ? peers.map((peer, idx) => {
         const moons = index.moonsByParent.get(peer.id) ?? [];
         const blockedMoons = moons.filter((m) => m.status === "blocked");
@@ -4768,7 +4930,7 @@ function renderSystemScale(props2) {
         const shuttleBetween = nextPeer ? sysExchanges.find(
           (ex) => ex.fromId === peer.id && ex.toId === nextPeer.id || ex.fromId === nextPeer.id && ex.toId === peer.id
         ) : void 0;
-        return h_flex6().items_center().gap(10).child(
+        return h_flex10().items_center().gap(10).child(
           renderPeerColumn(t, peer, {
             frameSize,
             selected,
@@ -4794,62 +4956,62 @@ function renderSystemScale(props2) {
           )
         );
       }) : [
-        div6().p(20).bg(t.panelBg).border(1).border_color(t.hairline).text_size(13).text_color(t.textMuted).child("No active agents in this working group.")
+        div9().p(20).bg(t.panelBg).border(1).border_color(t.hairline).text_size(13).text_color(t.textMuted).child("No active agents in this working group.")
       ]
     )
   ).child(hairlineH(t)).child(
-    snapshot.mode === "live" && !sysExchanges.length && !assignedPeers.length && !sysWorkstations.length ? renderDirectories(t, peers, handlers) : h_flex6().w_full().items_start().gap(14).child(
-      v_flex6().flex_1().min_w(0).gap(6).child(sectionEyebrow(t, "Recent Exchanges", String(sysExchanges.length))).children(
+    snapshot.mode === "live" && !sysExchanges.length && !assignedPeers.length && !sysWorkstations.length ? renderDirectories(t, peers, handlers) : h_flex10().w_full().items_start().gap(14).child(
+      v_flex7().flex_1().min_w(0).gap(6).child(sectionEyebrow(t, "Recent Exchanges", String(sysExchanges.length))).children(
         sysExchanges.length > 0 ? sysExchanges.slice(0, 3).map((ex) => {
           const sel = selection.kind === "exchange" && selection.exchangeId === ex.id;
-          return v_flex6().id(`dock-ex-${ex.id}`).p(8).gap(3).bg(t.panelBg).border(1).border_color(sel ? t.cyan : t.hairline).cursor_pointer().hover((s) => s.border_color(t.cyan).bg(t.panelDenseBg)).on_click((_e, cx) => handlers.onSelectExchange(ex.id, cx)).child(
-            h_flex6().justify_between().text_size(11.5).child(
-              div6().font_semibold().text_color(t.cyanMuted).truncate().child(`${ex.fromLabel} -> ${ex.toLabel}`)
+          return v_flex7().id(`dock-ex-${ex.id}`).p(8).gap(3).bg(t.panelBg).border(1).border_color(sel ? t.cyan : t.hairline).cursor_pointer().hover((s) => s.border_color(t.cyan).bg(t.panelDenseBg)).on_click((_e, cx) => handlers.onSelectExchange(ex.id, cx)).child(
+            h_flex10().justify_between().text_size(11.5).child(
+              div9().font_semibold().text_color(t.cyanMuted).truncate().child(`${ex.fromLabel} -> ${ex.toLabel}`)
             ).child(
-              div6().text_color(t.textDim).child(formatAgeAgo(ex.atMs, nowMs) ?? "unknown")
+              div9().text_color(t.textDim).child(formatAgeAgo(ex.atMs, nowMs) ?? "unknown")
             )
           ).child(
-            div6().text_size(12).text_color(t.textMuted).truncate().child(ex.summary)
+            div9().text_size(12).text_color(t.textMuted).truncate().child(ex.summary)
           );
         }) : [
-          div6().p(8).bg(t.panelBg).border(1).border_color(t.hairline).text_size(12).text_color(t.textDim).child("No observed exchanges yet")
+          div9().p(8).bg(t.panelBg).border(1).border_color(t.hairline).text_size(12).text_color(t.textDim).child("No observed exchanges yet")
         ]
       )
     ).child(
-      v_flex6().flex_1().min_w(0).gap(6).child(sectionEyebrow(t, "Assignments", String(assignedPeers.length))).children(
+      v_flex7().flex_1().min_w(0).gap(6).child(sectionEyebrow(t, "Assignments", String(assignedPeers.length))).children(
         assignedPeers.length > 0 ? assignedPeers.map(
-          (p) => v_flex6().id(`dock-asgn-${p.id}`).p(8).gap(3).bg(t.panelBg).border(1).border_color(t.hairline).cursor_pointer().hover((s) => s.border_color(t.cyan).bg(t.panelDenseBg)).on_click((_e, cx) => {
+          (p) => v_flex7().id(`dock-asgn-${p.id}`).p(8).gap(3).bg(t.panelBg).border(1).border_color(t.hairline).cursor_pointer().hover((s) => s.border_color(t.cyan).bg(t.panelDenseBg)).on_click((_e, cx) => {
             if (p.factoryId && p.cardNumber !== null) {
               handlers.onJumpToIssue(p.factoryId, p.cardNumber, cx);
             }
           }).child(
-            h_flex6().justify_between().text_size(11.5).child(
-              div6().font_semibold().text_color(t.familyHighlight).child(formatCardNumber(p.cardNumber))
-            ).child(div6().text_color(t.textDim).child(p.label))
+            h_flex10().justify_between().text_size(11.5).child(
+              div9().font_semibold().text_color(t.link).child(formatCardNumber(p.cardNumber))
+            ).child(div9().text_color(t.textDim).child(p.label))
           ).child(
-            div6().text_size(12).text_color(t.textMuted).truncate().child(p.cardTitle ?? "Assigned work order")
+            div9().text_size(12).text_color(t.textMuted).truncate().child(p.cardTitle ?? "Assigned work order")
           )
         ) : [
-          div6().p(8).bg(t.panelBg).border(1).border_color(t.hairline).text_size(12).text_color(t.textDim).child("No linked factory assignments")
+          div9().p(8).bg(t.panelBg).border(1).border_color(t.hairline).text_size(12).text_color(t.textDim).child("No linked factory assignments")
         ]
       )
     ).child(
-      v_flex6().flex_1().min_w(0).gap(6).child(sectionEyebrow(t, "Workstations", String(sysWorkstations.length))).children(
+      v_flex7().flex_1().min_w(0).gap(6).child(sectionEyebrow(t, "Workstations", String(sysWorkstations.length))).children(
         sysWorkstations.length > 0 ? sysWorkstations.map((ws) => {
           const sel = selection.kind === "workstation" && selection.workstationId === ws.id;
-          return v_flex6().id(`dock-ws-${ws.id}`).p(8).gap(3).bg(t.panelBg).border(1).border_color(sel ? t.cyan : t.hairline).cursor_pointer().hover((s) => s.border_color(t.cyan).bg(t.panelDenseBg)).on_click((_e, cx) => handlers.onSelectWorkstation(ws.id, cx)).child(
-            h_flex6().justify_between().text_size(11.5).child(
-              div6().font_semibold().text_color(t.text).truncate().child(ws.repository)
+          return v_flex7().id(`dock-ws-${ws.id}`).p(8).gap(3).bg(t.panelBg).border(1).border_color(sel ? t.cyan : t.hairline).cursor_pointer().hover((s) => s.border_color(t.cyan).bg(t.panelDenseBg)).on_click((_e, cx) => handlers.onSelectWorkstation(ws.id, cx)).child(
+            h_flex10().justify_between().text_size(11.5).child(
+              div9().font_semibold().text_color(t.text).truncate().child(ws.repository)
             ).child(
-              div6().text_color(t.cyanMuted).child(ws.branch ?? "")
+              div9().text_color(t.cyanMuted).child(ws.branch ?? "")
             )
           ).child(
-            div6().text_size(11.5).text_color(t.textDim).truncate().child(
+            div9().text_size(11.5).text_color(t.textDim).truncate().child(
               `${ws.path}${ws.changedFiles !== null ? ` · ${ws.changedFiles} changed` : ""}`
             )
           );
         }) : [
-          div6().p(8).bg(t.panelBg).border(1).border_color(t.hairline).text_size(12).text_color(t.textDim).child("No checkout data reported")
+          div9().p(8).bg(t.panelBg).border(1).border_color(t.hairline).text_size(12).text_color(t.textDim).child("No checkout data reported")
         ]
       )
     )
@@ -4857,19 +5019,19 @@ function renderSystemScale(props2) {
 }
 function renderDirectories(t, peers, handlers) {
   const located = peers.filter((p) => p.cwd || p.branch);
-  return v_flex6().w_full().gap(7).child(sectionEyebrow(t, "Working directories", String(located.length))).when(
+  return v_flex7().w_full().gap(7).child(sectionEyebrow(t, "Working directories", String(located.length))).when(
     !located.length,
-    (el) => el.child(div6().text_size(12).text_color(t.textDim).child("No directory reported"))
+    (el) => el.child(div9().text_size(12).text_color(t.textDim).child("No directory reported"))
   ).child(
-    h_flex6().w_full().flex_wrap().gap(8).children(
+    h_flex10().w_full().flex_wrap().gap(8).children(
       located.map((p) => {
         const path = p.cwd ?? "";
         const parts = path.split(/[\\/]/).filter(Boolean);
         const short = parts.length > 2 ? `…/${parts.slice(-2).join("/")}` : path;
-        return v_flex6().id(`directory-${p.id}`).min_w(0).w(244).flex_grow(1).gap(4).px(10).py(8).bg(t.panelBg).border(1).border_color(t.hairline).cursor_pointer().hover((st) => st.bg(t.hoverBg).border_color(t.cyan)).tooltip([path, p.branch].filter(Boolean).join(" · ")).on_click((_e, cx) => handlers.onSelectPlanet(p.id, cx)).child(
-          div6().text_size(12).text_color(t.cyanMuted).truncate().child([p.address, p.branch].filter(Boolean).join(" · "))
+        return v_flex7().id(`directory-${p.id}`).min_w(0).w(244).flex_grow(1).gap(4).px(10).py(8).bg(t.panelBg).border(1).border_color(t.hairline).cursor_pointer().hover((st) => st.bg(t.hoverBg).border_color(t.cyan)).tooltip([path, p.branch].filter(Boolean).join(" · ")).on_click((_e, cx) => handlers.onSelectPlanet(p.id, cx)).child(
+          div9().text_size(12).text_color(t.cyanMuted).truncate().child([p.address, p.branch].filter(Boolean).join(" · "))
         ).child(
-          div6().text_size(13).text_color(t.text).truncate().child(short || "Directory unavailable")
+          div9().text_size(13).text_color(t.text).truncate().child(short || "Directory unavailable")
         );
       })
     )
@@ -4877,36 +5039,36 @@ function renderDirectories(t, peers, handlers) {
 }
 function renderPeerColumn(t, planet, opts) {
   const opacity = scanEmphasis(opts.scan, planet, opts.blockedMoons.length > 0);
-  const borderColor = opts.selected ? t.cyan : planet.status === "blocked" ? t.blocked : planet.status === "error" ? t.error : "#00000000";
+  const borderColor = opts.selected ? t.cyan : planet.status === "blocked" ? t.blocked : planet.status === "error" ? t.error : t.transparent;
   const heading = planet.labelKind === "title" && planet.software ? planet.software : planet.label;
   const modelRow = planet.modelName !== null || planet.software !== null ? formatSoftwareLine(planet) : planet.title ?? "Agent";
-  return v_flex6().id(`peer-col-${planet.id}`).w(opts.frameSize + 54).bg(opts.selected ? "#07122160" : "#03091929").border(1).border_color(borderColor).p(12).gap(10).items_center().cursor_pointer().opacity(opacity).hover((s) => s.border_color(t.cyan).bg(t.panelDenseBg)).on_click((e, cx) => {
+  return v_flex7().id(`peer-col-${planet.id}`).w(opts.frameSize + 54).bg(opts.selected ? t.scrimPlanetSelected : t.scrimSoft).border(1).border_color(borderColor).p(12).gap(10).items_center().cursor_pointer().opacity(opacity).hover((s) => s.border_color(t.cyan).bg(t.panelDenseBg)).on_click((e, cx) => {
     if (e.click_count >= 2) {
       opts.handlers.onZoomPlanet(planet.id, cx);
     } else {
       opts.handlers.onSelectPlanet(planet.id, cx);
     }
   }).child(
-    v_flex6().w_full().items_center().gap(2).child(
-      h_flex6().items_center().gap(5).child(div6().max_w(196).text_size(19).text_color(t.text).truncate().child(heading)).when(
+    v_flex7().w_full().items_center().gap(2).child(
+      h_flex10().items_center().gap(5).child(div9().max_w(196).text_size(19).text_color(t.text).truncate().child(heading)).when(
         planet.pinned === true,
-        (el) => el.child(div6().text_size(11).text_color(t.cyan).child("★"))
+        (el) => el.child(div9().text_size(11).text_color(t.cyan).child("★"))
       )
     ).child(
-      div6().text_size(11).text_color(t.textDim).truncate().child(`${planet.address} · ${planet.labelKind === "title" ? "terminal" : "planet"}`)
+      div9().text_size(11).text_color(t.textDim).truncate().child(`${planet.address} · ${planet.labelKind === "title" ? "terminal" : "planet"}`)
     )
   ).child(
-    v_flex6().w_full().gap(5).px(10).py(6).bg("#07102077").child(
-      div6().text_size(13).text_color(opts.scan === "ownership" ? t.cyanMuted : t.textMuted).truncate().child(
+    v_flex7().w_full().gap(5).px(10).py(6).bg(t.scrimPlate).child(
+      div9().text_size(13).text_color(opts.scan === "ownership" ? t.cyanMuted : t.textMuted).truncate().child(
         opts.scan === "ownership" ? `${planet.software ?? "Agent"} · ${planet.account ?? "account unknown"}` : modelRow
       )
     ).child(
-      h_flex6().w_full().justify_between().text_size(11).child(
-        div6().text_color(opts.scan === "consumption" ? t.cyan : t.textDim).truncate().child(
+      h_flex10().w_full().justify_between().text_size(11).child(
+        div9().text_color(opts.scan === "consumption" ? t.cyan : t.textDim).truncate().child(
           planet.rateLabel ?? (planet.sinceSource === "terminal" ? "Terminal status" : "In this state")
         )
       ).child(
-        div6().text_color(t.textDim).child(formatAgeLabel(planet.sinceMs, opts.nowMs, planet.sinceSource))
+        div9().text_color(t.textDim).child(formatAgeLabel(planet.sinceMs, opts.nowMs, planet.sinceSource))
       )
     ).when(
       planet.contextCapacity !== null || opts.scan === "context",
@@ -4924,15 +5086,15 @@ function renderPeerColumn(t, planet, opts) {
       onSelectMoon: (moonId, cx) => opts.handlers.onSelectPlanet(moonId, cx)
     })
   ).child(
-    div6().w_full().h(44).overflow_hidden().text_size(13).text_color(t.text).child(planet.blockedRequest ?? planet.currentTask ?? planet.lastAction ?? "")
+    div9().w_full().h(44).overflow_hidden().text_size(13).text_color(t.text).child(planet.blockedRequest ?? planet.currentTask ?? planet.lastAction ?? "")
   ).child(
-    h_flex6().w_full().items_center().justify_between().child(
+    h_flex10().w_full().items_center().justify_between().child(
       statusBadge(t, planet.status, {
         compact: true,
         ...planet.status === "blocked" && planet.sinceMs !== null ? { suffix: formatAgeLabel(planet.sinceMs, opts.nowMs, planet.sinceSource) } : {}
       })
     ).child(
-      div6().id(`zoom-planet-${planet.id}`).px(6).py(2).border(1).border_color(t.borderStrong).text_size(11).text_color(t.cyanMuted).hover((s) => s.border_color(t.cyan).bg(t.cyanFill)).on_click((_e, cx) => {
+      div9().id(`zoom-planet-${planet.id}`).px(6).py(2).border(1).border_color(t.borderStrong).text_size(11).text_color(t.cyanMuted).hover((s) => s.border_color(t.cyan).bg(t.cyanFill)).on_click((_e, cx) => {
         cx.stop_propagation();
         opts.handlers.onZoomPlanet(planet.id, cx);
       }).child("Zoom")
@@ -4940,22 +5102,22 @@ function renderPeerColumn(t, planet, opts) {
   );
 }
 function renderShuttleLink(t, ex, reverse, selected, emphasized, nowMs, handlers) {
-  return v_flex6().id(`shuttle-${ex.id}`).px(6).py(4).items_center().gap(2).bg(selected || emphasized ? t.cyanFill : t.panelBg).border(1).border_color(selected || emphasized ? t.cyan : t.hairline).cursor_pointer().tooltip(`${ex.fromLabel} -> ${ex.toLabel}: ${ex.summary}`).hover((s) => s.border_color(t.cyan)).on_click((_e, cx) => handlers.onSelectExchange(ex.id, cx)).child(
-    div6().text_size(13).text_color(t.cyanMuted).child(reverse ? "◁ · ·" : "· · ▷")
-  ).child(div6().text_size(10).text_color(t.textDim).child(formatAgeLabel(ex.atMs, nowMs)));
+  return v_flex7().id(`shuttle-${ex.id}`).px(6).py(4).items_center().gap(2).bg(selected || emphasized ? t.cyanFill : t.panelBg).border(1).border_color(selected || emphasized ? t.cyan : t.hairline).cursor_pointer().tooltip(`${ex.fromLabel} -> ${ex.toLabel}: ${ex.summary}`).hover((s) => s.border_color(t.cyan)).on_click((_e, cx) => handlers.onSelectExchange(ex.id, cx)).child(
+    div9().text_size(13).text_color(t.cyanMuted).child(reverse ? "◁ · ·" : "· · ▷")
+  ).child(div9().text_size(10).text_color(t.textDim).child(formatAgeLabel(ex.atMs, nowMs)));
 }
 function renderPlanetScale(props2) {
   const { t, index, planetId, reducedMotion, nowMs, handlers } = props2;
   const planet = planetId !== null ? index.bodyById.get(planetId) : void 0;
   if (!planet) {
-    return v_flex6().size_full().items_center().justify_center().child(div6().text_size(14).text_color(t.textMuted).child("No planet selected."));
+    return v_flex7().size_full().items_center().justify_center().child(div9().text_size(14).text_color(t.textMuted).child("No planet selected."));
   }
   const moons = index.moonsByParent.get(planet.id) ?? [];
   const blockedMoons = moons.filter((m) => m.status === "blocked");
   const parent = planet.parentId !== null ? index.bodyById.get(planet.parentId) ?? null : null;
   const softwareSubtitle = planet.account ? `${formatSoftwareLine(planet)} · ${planet.account}` : formatSoftwareLine(planet);
-  return v_flex6().w_full().flex_1().min_h(0).overflow_y_scrollbar().items_center().p(24).gap(18).child(
-    v_flex6().items_center().gap(4).child(div6().text_size(22).font_semibold().text_color(t.text).child(bodyLabel(planet))).child(div6().text_size(12.5).text_color(t.textMuted).child(softwareSubtitle)).child(div6().text_size(12).text_color(t.textDim).child(formatLocation(planet)))
+  return v_flex7().w_full().flex_1().min_h(0).overflow_y_scrollbar().items_center().p(24).gap(18).child(
+    v_flex7().items_center().gap(4).child(div9().text_size(22).font_semibold().text_color(t.text).child(bodyLabel(planet))).child(div9().text_size(12.5).text_color(t.textMuted).child(softwareSubtitle)).child(div9().text_size(12).text_color(t.textDim).child(formatLocation(planet)))
   ).child(
     planetVisual(t, planet, {
       scale: "zoom",
@@ -4973,20 +5135,20 @@ function renderPlanetScale(props2) {
   ).when(
     parent !== null,
     (el) => el.child(
-      h_flex6().id("jump-parent-planet").px(10).py(5).gap(6).bg(t.panelBg).border(1).border_color(t.borderStrong).text_size(12).text_color(t.cyanMuted).cursor_pointer().hover((s) => s.border_color(t.cyan).bg(t.cyanFill)).on_click((_e, cx) => {
+      h_flex10().id("jump-parent-planet").px(10).py(5).gap(6).bg(t.panelBg).border(1).border_color(t.borderStrong).text_size(12).text_color(t.cyanMuted).cursor_pointer().hover((s) => s.border_color(t.cyan).bg(t.cyanFill)).on_click((_e, cx) => {
         if (parent) handlers.onZoomPlanet(parent.id, cx);
       }).child(`Parent planet: ${parent?.label ?? ""} (${parent?.address ?? ""}) ->`)
     )
   ).when(
     moons.length > 0,
     (el) => el.child(
-      v_flex6().items_center().gap(6).child(
-        div6().text_size(11).font_semibold().text_color(t.textMuted).child(`MOONS (${moons.length})`)
+      v_flex7().items_center().gap(6).child(
+        div9().text_size(11).font_semibold().text_color(t.textMuted).child(`MOONS (${moons.length})`)
       ).child(
-        h_flex6().gap(10).flex_wrap().justify_center().children(
+        h_flex10().gap(10).flex_wrap().justify_center().children(
           moons.map(
-            (m) => h_flex6().id(`orbit-moon-${m.id}`).px(10).py(6).gap(8).items_center().bg(t.panelDenseBg).border(1).border_color(m.status === "blocked" ? t.blocked : t.hairline).cursor_pointer().hover((s) => s.border_color(t.cyan)).on_click((_e, cx) => handlers.onZoomPlanet(m.id, cx)).child(
-              div6().text_size(12.5).font_semibold().text_color(t.text).child(bodyLabel(m))
+            (m) => h_flex10().id(`orbit-moon-${m.id}`).px(10).py(6).gap(8).items_center().bg(t.panelDenseBg).border(1).border_color(m.status === "blocked" ? t.blocked : t.hairline).cursor_pointer().hover((s) => s.border_color(t.cyan)).on_click((_e, cx) => handlers.onZoomPlanet(m.id, cx)).child(
+              div9().text_size(12.5).font_semibold().text_color(t.text).child(bodyLabel(m))
             ).child(
               statusBadge(t, m.status, {
                 compact: true,
@@ -5001,7 +5163,6 @@ function renderPlanetScale(props2) {
 }
 
 // src/mods/spaces-plus/main.ts
-var SKY_ASPECT = 1920 / 1080;
 var EMPTY_PHASE_SET = /* @__PURE__ */ new Set();
 function readModProps() {
   const raw = props();
@@ -5228,11 +5389,10 @@ var SpacesPlus = class extends View {
       collapsedPhases = set;
     }
     const isReplay = this.replayEventId !== null;
-    const narrowWindow = this.viewportWidth < 960;
-    const skyW = Math.max(this.viewportWidth, Math.ceil(this.viewportHeight * SKY_ASPECT));
-    const skyH = Math.max(this.viewportHeight, Math.ceil(this.viewportWidth / SKY_ASPECT));
-    const skyLeft = Math.round((this.viewportWidth - skyW) / 2);
-    const skyTop = Math.round((this.viewportHeight - skyH) / 2);
+    const inspectorOpen = this.selection.kind !== "none";
+    const budget = computeCanvasBudget(this.viewportWidth, this.viewportHeight, inspectorOpen);
+    const { narrowWindow, canvasWidth, canvasHeight } = budget;
+    const sky = computeSkyCover(this.viewportWidth, this.viewportHeight);
     const universeHandlers = {
       onSelectMachine: (machineId, cx) => {
         this.machineId = machineId;
@@ -5490,11 +5650,6 @@ var SpacesPlus = class extends View {
       nowMs: this.nowMs,
       handlers: shellHandlers
     };
-    const inspectorOpen = this.selection.kind !== "none";
-    const railWidth = narrowWindow ? 196 : 232;
-    const inspectorWidth = inspectorOpen && !narrowWindow ? 372 : 0;
-    const canvasWidth = Math.max(320, this.viewportWidth - railWidth - inspectorWidth);
-    const canvasHeight = Math.max(240, this.viewportHeight - 46 - 38);
     const isZoomedPlanet = this.scale === "planet" && this.selection.kind === "body" && this.selection.bodyId === this.planetId;
     const mainCanvas = this.tab === "universe" ? renderUniverseCanvas({
       canvasWidth,
@@ -5541,7 +5696,16 @@ var SpacesPlus = class extends View {
       familyEpicNumber: this.familyEpicNumber,
       handlers: inspectorHandlers
     }) : null;
-    return div7().id("spaces-plus-root").relative().size_full().overflow_hidden().bg(t.canvasBg).border(1).border_color(t.borderStrong).when(
+    return workspaceLayout({
+      t,
+      narrowWindow,
+      skyZone: image3(ART.sky).absolute().left(sky.left).top(sky.top).w(sky.width).h(sky.height),
+      topBarZone: renderTopBar(shellProps),
+      railZone: renderLeftRail(shellProps),
+      canvasZone: mainCanvas,
+      inspectorZone: inspector,
+      bottomBarZone: renderBottomBar(shellProps)
+    }).id("spaces-plus-root").when(
       this.focusHandle !== null,
       (el) => this.focusHandle ? el.track_focus(this.focusHandle) : el
     ).on_key_down((e, cx) => this.handleKeyDown(e, index, cx)).on_size_change((size, cx) => {
@@ -5552,16 +5716,7 @@ var SpacesPlus = class extends View {
         this.viewportHeight = nextH;
         cx.notify();
       }
-    }).child(image3(ART.sky).absolute().left(skyLeft).top(skyTop).w(skyW).h(skyH)).child(div7().absolute().inset_0().bg("#05081255")).child(
-      v_flex7().relative().size_full().child(renderTopBar(shellProps)).child(
-        h_flex7().w_full().flex_1().min_h(0).items_stretch().relative().child(renderLeftRail(shellProps)).child(v_flex7().flex_1().min_w(0).h_full().child(mainCanvas)).when(
-          inspector !== null,
-          (el) => inspector ? el.child(
-            narrowWindow ? div7().absolute().top(0).bottom(0).right(0).w(372).bg(t.panelDenseBg).child(inspector) : inspector
-          ) : el
-        )
-      ).child(renderBottomBar(shellProps))
-    );
+    });
   }
 };
 export {

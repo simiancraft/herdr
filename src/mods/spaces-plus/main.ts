@@ -1,8 +1,9 @@
-import { h_flex, InputState, v_flex } from 'gpui-base';
+import { InputState } from 'gpui-base';
 import type { AsyncContext, Context, FocusHandle, KeyEvent, NativeElement } from 'gpui-kit';
-import { div, image, View } from 'gpui-kit';
+import { image, View } from 'gpui-kit';
 import { checking, closeOverlay, window as herdrWindow, openOverlay, props, run } from 'herdr';
 import { readHerdrInput } from './io/herdr.ts';
+import { ART } from './model/assets.ts';
 import { buildDemoSnapshot } from './model/demo.ts';
 import { defaultCollapsedPhases, firstDecisionStationId } from './model/factory.ts';
 import { buildLiveSnapshot } from './model/live.ts';
@@ -21,12 +22,12 @@ import type {
 } from './model/types.ts';
 import { renderFactoryCanvas } from './ui/factory.ts';
 import { renderInspector } from './ui/inspector.ts';
+import { computeCanvasBudget, computeSkyCover, workspaceLayout } from './ui/layout.ts';
 import { renderBottomBar, renderLeftRail, renderTopBar } from './ui/shell.ts';
 import { renderAgentsTab, renderEventsTab } from './ui/tabs.ts';
-import { ART, uiTokens } from './ui/theme.ts';
+import { uiTokens } from './ui/theme.ts';
 import { renderUniverseCanvas } from './ui/universe.ts';
 
-const SKY_ASPECT = 1920 / 1080;
 const EMPTY_PHASE_SET: ReadonlySet<string> = new Set();
 
 interface ParsedProps {
@@ -298,12 +299,10 @@ export default class SpacesPlus extends View {
     }
 
     const isReplay = this.replayEventId !== null;
-    const narrowWindow = this.viewportWidth < 960;
-
-    const skyW = Math.max(this.viewportWidth, Math.ceil(this.viewportHeight * SKY_ASPECT));
-    const skyH = Math.max(this.viewportHeight, Math.ceil(this.viewportWidth / SKY_ASPECT));
-    const skyLeft = Math.round((this.viewportWidth - skyW) / 2);
-    const skyTop = Math.round((this.viewportHeight - skyH) / 2);
+    const inspectorOpen = this.selection.kind !== 'none';
+    const budget = computeCanvasBudget(this.viewportWidth, this.viewportHeight, inspectorOpen);
+    const { narrowWindow, canvasWidth, canvasHeight } = budget;
+    const sky = computeSkyCover(this.viewportWidth, this.viewportHeight);
 
     const universeHandlers = {
       onSelectMachine: (machineId: string, cx: Context) => {
@@ -577,11 +576,6 @@ export default class SpacesPlus extends View {
       handlers: shellHandlers,
     };
 
-    const inspectorOpen = this.selection.kind !== 'none';
-    const railWidth = narrowWindow ? 196 : 232;
-    const inspectorWidth = inspectorOpen && !narrowWindow ? 372 : 0;
-    const canvasWidth = Math.max(320, this.viewportWidth - railWidth - inspectorWidth);
-    const canvasHeight = Math.max(240, this.viewportHeight - 46 - 38);
     const isZoomedPlanet =
       this.scale === 'planet' &&
       this.selection.kind === 'body' &&
@@ -644,70 +638,33 @@ export default class SpacesPlus extends View {
           })
         : null;
 
-    return (
-      div()
-        .id('spaces-plus-root')
-        .relative()
-        .size_full()
-        .overflow_hidden()
-        .bg(t.canvasBg)
-        .border(1)
-        .border_color(t.borderStrong)
-        .when(this.focusHandle !== null, (el) =>
-          this.focusHandle ? el.track_focus(this.focusHandle) : el,
-        )
-        .on_key_down((e, cx) => this.handleKeyDown(e, index, cx))
-        .on_size_change((size, cx) => {
-          const nextW = Math.round(size.width);
-          const nextH = Math.round(size.height);
-          if (
-            nextW > 0 &&
-            nextH > 0 &&
-            (nextW !== this.viewportWidth || nextH !== this.viewportHeight)
-          ) {
-            this.viewportWidth = nextW;
-            this.viewportHeight = nextH;
-            cx.notify();
-          }
-        })
-        // Full-bleed dark stellar sky background scaled to cover with zero letterboxing
-        .child(image(ART.sky).absolute().left(skyLeft).top(skyTop).w(skyW).h(skyH))
-        // Subtle vignette tint to guarantee warm-text legibility
-        .child(div().absolute().inset_0().bg('#05081255'))
-        // Foreground shell: top bar, middle (left rail + canvas + right inspector), bottom timeline
-        .child(
-          v_flex()
-            .relative()
-            .size_full()
-            .child(renderTopBar(shellProps))
-            .child(
-              h_flex()
-                .w_full()
-                .flex_1()
-                .min_h(0)
-                .items_stretch()
-                .relative()
-                .child(renderLeftRail(shellProps))
-                .child(v_flex().flex_1().min_w(0).h_full().child(mainCanvas))
-                .when(inspector !== null, (el) =>
-                  inspector
-                    ? el.child(
-                        narrowWindow
-                          ? div()
-                              .absolute()
-                              .top(0)
-                              .bottom(0)
-                              .right(0)
-                              .w(372)
-                              .bg(t.panelDenseBg)
-                              .child(inspector)
-                          : inspector,
-                      )
-                    : el,
-                ),
-            )
-            .child(renderBottomBar(shellProps)),
-        )
-    );
+    return workspaceLayout({
+      t,
+      narrowWindow,
+      skyZone: image(ART.sky).absolute().left(sky.left).top(sky.top).w(sky.width).h(sky.height),
+      topBarZone: renderTopBar(shellProps),
+      railZone: renderLeftRail(shellProps),
+      canvasZone: mainCanvas,
+      inspectorZone: inspector,
+      bottomBarZone: renderBottomBar(shellProps),
+    })
+      .id('spaces-plus-root')
+      .when(this.focusHandle !== null, (el) =>
+        this.focusHandle ? el.track_focus(this.focusHandle) : el,
+      )
+      .on_key_down((e, cx) => this.handleKeyDown(e, index, cx))
+      .on_size_change((size, cx) => {
+        const nextW = Math.round(size.width);
+        const nextH = Math.round(size.height);
+        if (
+          nextW > 0 &&
+          nextH > 0 &&
+          (nextW !== this.viewportWidth || nextH !== this.viewportHeight)
+        ) {
+          this.viewportWidth = nextW;
+          this.viewportHeight = nextH;
+          cx.notify();
+        }
+      });
   }
 }

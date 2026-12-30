@@ -4,11 +4,12 @@ import { div } from 'gpui-kit';
 import { factoryTotals, stationView } from '../model/factory.ts';
 import type { FamilySummary } from '../model/family.ts';
 import { computeFamily } from '../model/family.ts';
-import { formatAgeAgo } from '../model/format.ts';
+import { formatAgeAgo, formatPauseBanner } from '../model/format.ts';
 import type { FactoryIndex, SnapshotIndex } from '../model/select.ts';
 import { sampleWithPriority } from '../model/select.ts';
 import type { Factory, FactoryColumn, Phase, SelectionTarget, Station } from '../model/types.ts';
-import { hairlineH, issueGlyphChip, sectionEyebrow } from './components.ts';
+import { issueGlyphChip } from './parts/badge.ts';
+import { hairlineH, sectionEyebrow } from './parts/chrome.ts';
 import type { UiTokens } from './theme.ts';
 
 interface FactoryViewHandlers {
@@ -122,17 +123,17 @@ export function renderFactoryCanvas(props: FactoryCanvasProps): NativeElement {
             .w_full()
             .px(12)
             .py(8)
-            .bg(t.blockedFill)
+            .bg(t.pausedFill)
             .border(1)
-            .border_color(t.blocked)
+            .border_color(t.paused)
             .items_center()
             .justify_between()
             .child(
               div()
                 .text_size(12.5)
                 .font_semibold()
-                .text_color(t.blocked)
-                .child(`! LINE PAUSED · ${factory.pauseReason ?? 'Dispatch halted by operator'}`),
+                .text_color(t.paused)
+                .child(formatPauseBanner(factory.pauseReason)),
             )
             .child(
               div()
@@ -190,9 +191,9 @@ export function renderFactoryCanvas(props: FactoryCanvasProps): NativeElement {
               .when(totals.discrepancyCount > 0, (d) =>
                 d.child(
                   div()
-                    .text_color(t.blocked)
+                    .text_color(t.discrepancy)
                     .font_medium()
-                    .child(`! ${totals.discrepancyCount} board discrepancies`),
+                    .child(`◆ ${totals.discrepancyCount} board discrepancies`),
                 ),
               ),
           )
@@ -305,7 +306,7 @@ export function renderFactoryCanvas(props: FactoryCanvasProps): NativeElement {
             .w_full()
             .bg(t.panelBg)
             .border(unclassifiedSelected ? 2 : 1)
-            .border_color(unclassifiedSelected ? t.cyan : t.blocked)
+            .border_color(unclassifiedSelected ? t.cyan : t.discrepancy)
             .p(10)
             .gap(8)
             .child(
@@ -317,9 +318,9 @@ export function renderFactoryCanvas(props: FactoryCanvasProps): NativeElement {
                   div()
                     .text_size(12)
                     .font_semibold()
-                    .text_color(t.blocked)
+                    .text_color(t.discrepancy)
                     .child(
-                      `STATION: UNCLASSIFIED · ${unclassifiedCards.length} cards with no status or phase`,
+                      `◆ STATION: UNCLASSIFIED · ${unclassifiedCards.length} cards with no status or phase`,
                     ),
                 )
                 .child(
@@ -527,7 +528,7 @@ function renderStationCard(
       : parked
         ? t.hairline
         : station.role === 'decision' && !empty
-          ? t.blocked
+          ? t.decision
           : station.role === 'dlq' && !empty
             ? t.error
             : t.hairline;
@@ -536,7 +537,7 @@ function renderStationCard(
     unavailable || parked
       ? t.textDim
       : station.role === 'decision' && !empty
-        ? t.blocked
+        ? t.decision
         : station.role === 'dlq' && !empty
           ? t.error
           : t.text;
@@ -675,7 +676,13 @@ function renderStationCard(
               .child(placedAgo !== null ? `placed ${placedAgo}` : ''),
           )
           .when(view.discrepancies > 0, (d) =>
-            d.child(div().text_color(t.blocked).child(`${view.discrepancies} closed in tracker`)),
+            d.child(
+              div()
+                .text_color(t.discrepancy)
+                .child(
+                  `◆ ${view.discrepancies} ${view.discrepancies === 1 ? 'discrepancy' : 'discrepancies'}`,
+                ),
+            ),
           ),
       ),
     );
