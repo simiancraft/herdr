@@ -2,7 +2,7 @@
 // https://github.com/simiancraft/herdr
 
 // src/mods/spaces-plus/main.ts
-import { InputState, v_flex as v_flex8 } from "gpui-base";
+import { InputState, ScrollHandle, VirtualListScrollHandle, v_flex as v_flex8 } from "gpui-base";
 import { div as div10, image as image3, View } from "gpui-kit";
 
 // src/mods/spaces-plus/io/commands.ts
@@ -2895,6 +2895,11 @@ function filterLane(cards, query, searchTextById) {
   }
   return out;
 }
+function findLaneAnchorIndex(cards, query, anchorCardId, searchTextById) {
+  if (anchorCardId === null) return -1;
+  const filtered = filterLane(cards, query, searchTextById);
+  return filtered.findIndex((card) => card.id === anchorCardId);
+}
 function factoryTotals(factory) {
   let placedCards = 0;
   let doneCards = 0;
@@ -3072,6 +3077,32 @@ function universeCameraFields(camera) {
         planetId: camera.bodyId,
         factoryId: null
       };
+  }
+}
+function selectionSubjectKey(selection) {
+  switch (selection.kind) {
+    case "none":
+      return "none";
+    case "machine":
+      return `machine:${selection.machineId}`;
+    case "system":
+      return `system:${selection.systemId}`;
+    case "body":
+      return `body:${selection.bodyId}`;
+    case "exchange":
+      return `exchange:${selection.exchangeId}`;
+    case "workstation":
+      return `workstation:${selection.workstationId}`;
+    case "station":
+      return `station:${selection.factoryId}:${selection.stationId}`;
+    case "unclassified":
+      return `unclassified:${selection.factoryId}`;
+    case "card":
+      return `card:${selection.factoryId}:${selection.cardId}`;
+    case "attention":
+      return "attention";
+    case "event":
+      return `event:${selection.eventId}`;
   }
 }
 function cameraFields(camera) {
@@ -3335,6 +3366,15 @@ function navigate(state, action, snapshot, index) {
         camera,
         selection: { kind: "station", factoryId: action.factoryId, stationId: action.stationId },
         laneScrollAnchorId: sameStation ? state.laneScrollAnchorId : null
+      };
+    }
+    case "back-to-station": {
+      const camera = state.camera.tab === "factories" ? { tab: "factories", factoryId: action.factoryId } : state.camera;
+      return {
+        ...state,
+        camera,
+        selection: { kind: "station", factoryId: action.factoryId, stationId: action.stationId },
+        laneScrollAnchorId: action.anchorCardId
       };
     }
     case "select-unclassified": {
@@ -4173,23 +4213,17 @@ var MAX_INSPECTOR_ROWS = 16;
 var LANE_ROW_COMPACT_H = 48;
 var LANE_ROW_DETAIL_H = 66;
 function renderInspector(props2) {
-  const { t, selection, snapshot, index, handlers } = props2;
+  const { t, selection, snapshot, index } = props2;
   const resolved = resolveSelection(selection, snapshot, index);
   switch (resolved.kind) {
     case "none":
       return null;
     case "gone":
-      return inspectorFrame(
-        t,
-        `${resolved.what} unavailable`,
-        "No longer present",
-        handlers.onCloseInspector,
-        [
-          div5().text_size(13.5).text_color(t.textMuted).child(
-            `This ${resolved.what.toLowerCase()} is no longer present in the current snapshot.`
-          )
-        ]
-      );
+      return inspectorFrame(props2, `${resolved.what} unavailable`, "No longer present", [
+        div5().text_size(13.5).text_color(t.textMuted).child(
+          `This ${resolved.what.toLowerCase()} is no longer present in the current snapshot.`
+        )
+      ]);
     case "machine":
       return renderMachineInspector(props2, resolved.machine);
     case "system":
@@ -4232,14 +4266,18 @@ function renderInspector(props2) {
       return renderEventInspector(props2, resolved.event);
   }
 }
-function inspectorFrame(t, title, subtitle, onClose, body, footer) {
+function inspectorFrame(props2, title, subtitle, body, footer) {
+  const { t, handlers } = props2;
+  const scrollHandle = props2.inspectorScrollHandle ?? null;
   return v_flex4().w(INSPECTOR_W).h_full().flex_none().bg(t.panelDenseBg).border_l(1).border_color(t.hairline).child(
     h_flex6().w_full().px(16).py(13).items_start().justify_between().gap(10).child(
       v_flex4().flex_1().min_w(0).gap(3).child(div5().text_size(17).font_semibold().text_color(t.text).truncate().child(title)).child(div5().text_size(12).text_color(t.textDim).truncate().child(subtitle))
     ).child(
-      h_flex6().id("inspector-close").w(28).h(28).items_center().justify_center().cursor_pointer().tooltip("Close inspector (Esc)").hover((s) => s.bg(t.hoverBg)).on_click((_e, cx) => onClose(cx)).child(svg2(ICONS.close).size(15).flex_none().text_color(t.textMuted))
+      h_flex6().id("inspector-close").w(28).h(28).items_center().justify_center().cursor_pointer().tooltip("Close inspector (Esc)").hover((s) => s.bg(t.hoverBg)).on_click((_e, cx) => handlers.onCloseInspector(cx)).child(svg2(ICONS.close).size(15).flex_none().text_color(t.textMuted))
     )
-  ).child(hairlineH(t)).child(v_flex4().w_full().flex_1().min_h(0).overflow_y_scrollbar().p(16).gap(14).children(body)).when(
+  ).child(hairlineH(t)).child(
+    v_flex4().id("inspector-body-scroll").w_full().flex_1().min_h(0).overflow_y_scrollbar().when(scrollHandle !== null, (el) => scrollHandle ? el.track_scroll(scrollHandle) : el).p(16).gap(14).children(body)
+  ).when(
     footer !== void 0,
     (el) => el.child(hairlineH(t)).child(
       div5().w_full().p(12).bg(t.panelBg).child(footer ?? div5())
@@ -4461,10 +4499,9 @@ function renderPlanetInspector(props2, planet) {
     })
   );
   return inspectorFrame(
-    t,
+    props2,
     bodyLabel(planet),
     `${formatRoleHeading(planet.role)} · ${planet.address}`,
-    handlers.onCloseInspector,
     body,
     footer
   );
@@ -4509,10 +4546,9 @@ function renderMachineInspector(props2, machine) {
     onClick: (cx) => handlers.onZoomMachine(machine.id, cx)
   });
   return inspectorFrame(
-    t,
+    props2,
     machine.displayName,
     `Machine · ${systems.length} ${systems.length === 1 ? "system" : "systems"}`,
-    handlers.onCloseInspector,
     body,
     footer
   );
@@ -4550,14 +4586,7 @@ function renderSystemInspector(props2, sys) {
     label: "Open system",
     onClick: (cx) => handlers.onZoomSystem(sys.id, cx)
   });
-  return inspectorFrame(
-    t,
-    sys.name,
-    `System · ${sys.machineName}`,
-    handlers.onCloseInspector,
-    body,
-    footer
-  );
+  return inspectorFrame(props2, sys.name, `System · ${sys.machineName}`, body, footer);
 }
 function renderExchangeInspector(props2, ex) {
   const { t, nowMs, handlers } = props2;
@@ -4586,10 +4615,9 @@ function renderExchangeInspector(props2, ex) {
     })
   );
   return inspectorFrame(
-    t,
+    props2,
     "Observed Shuttle",
     `${ex.fromLabel} -> ${ex.toLabel}`,
-    handlers.onCloseInspector,
     body,
     footer
   );
@@ -4626,13 +4654,7 @@ function renderWorkstationInspector(props2, ws) {
       )
     )
   ];
-  return inspectorFrame(
-    t,
-    ws.repository,
-    `Workstation · ${ws.branch ?? "detached"}`,
-    handlers.onCloseInspector,
-    body
-  );
+  return inspectorFrame(props2, ws.repository, `Workstation · ${ws.branch ?? "detached"}`, body);
 }
 function renderStationInspector(props2, factory, factoryIndex, station, allLaneCards, isUnclassified) {
   const { t, laneFilter, laneSearchInput, familyEpicNumber, nowMs, handlers } = props2;
@@ -4706,6 +4728,7 @@ function renderStationInspector(props2, factory, factoryIndex, station, allLaneC
   for (const h of rowHeights) totalLaneHeight += h;
   const maxListHeight = Math.max(220, props2.canvasHeight - 280);
   const laneListHeight = Math.min(maxListHeight, Math.max(64, totalLaneHeight));
+  const laneScrollHandle = props2.laneScrollHandle ?? null;
   body.push(
     hairlineH(t),
     filtered.length > 0 ? v_flex4().relative().w_full().h(laneListHeight).child(
@@ -4723,17 +4746,19 @@ function renderStationInspector(props2, factory, factoryIndex, station, allLaneC
             nowMs
           )
         )
-      ).size_full().on_item_click(
+      ).size_full().when(
+        laneScrollHandle !== null,
+        (el) => laneScrollHandle ? el.track_scroll(laneScrollHandle) : el
+      ).on_item_click(
         (cardId, cx) => handlers.onSelectIssue(factory.id, cardId, fromStationId, cx)
       )
     ).child(Scrollbar.vertical("station-lane-rows").absolute().inset_0()) : div5().text_size(12.5).text_color(t.textDim).child(emptyLaneText)
   );
   const subtitle = station?.presence === "blueprint-only" ? `${factory.name} · Unavailable on board` : `${factory.name} · ${allLaneCards.length} recorded cards`;
   return inspectorFrame(
-    t,
+    props2,
     isUnclassified ? "Station: Unclassified" : `${station?.code ?? ""} · ${station?.label ?? ""}`,
     subtitle,
-    handlers.onCloseInspector,
     body
   );
 }
@@ -4777,7 +4802,7 @@ function renderIssueInspector(props2, factory, factoryIndex, card, fromStation) 
   const body = [];
   if (fromStation !== null) {
     body.push(
-      h_flex6().id("issue-back-lane").px(8).py(6).gap(6).items_center().bg(t.cardBg).text_size(12).text_color(t.textMuted).cursor_pointer().hover((s) => s.bg(t.hoverBg).text_color(t.text)).on_click((_e, cx) => handlers.onSelectStation(factory.id, fromStation.id, cx)).child(svg2(ICONS.back).size(15).flex_none().text_color(t.textMuted)).child(`Back to ${fromStation.label} station`)
+      h_flex6().id("issue-back-lane").px(8).py(6).gap(6).items_center().bg(t.cardBg).text_size(12).text_color(t.textMuted).cursor_pointer().hover((s) => s.bg(t.hoverBg).text_color(t.text)).on_click((_e, cx) => handlers.onBackToStation(factory.id, fromStation.id, card.id, cx)).child(svg2(ICONS.back).size(15).flex_none().text_color(t.textMuted)).child(`Back to ${fromStation.label} station`)
     );
   }
   if (card.discrepancy !== null) {
@@ -4852,10 +4877,9 @@ function renderIssueInspector(props2, factory, factoryIndex, card, fromStation) 
     })
   );
   return inspectorFrame(
-    t,
+    props2,
     formatCardNumber(card.number),
     `${factory.repository} · ${station?.label ?? "Unclassified"}`,
-    handlers.onCloseInspector,
     body,
     footer
   );
@@ -4934,13 +4958,7 @@ function renderNeedsYouInspector(props2, items) {
       })
     ] : []
   ];
-  return inspectorFrame(
-    t,
-    `Needs You (${items.length})`,
-    "Oldest agent requests first",
-    handlers.onCloseInspector,
-    body
-  );
+  return inspectorFrame(props2, `Needs You (${items.length})`, "Oldest agent requests first", body);
 }
 function renderEventInspector(props2, ev) {
   const { t, nowMs, handlers } = props2;
@@ -4958,14 +4976,7 @@ function renderEventInspector(props2, ev) {
       if (ev.bodyId) handlers.onSelectPlanet(ev.bodyId, cx);
     }
   }) : void 0;
-  return inspectorFrame(
-    t,
-    ev.title,
-    `Timeline Event · ${formatClock(ev.atMs)}`,
-    handlers.onCloseInspector,
-    body,
-    footer
-  );
+  return inspectorFrame(props2, ev.title, `Timeline Event · ${formatClock(ev.atMs)}`, body, footer);
 }
 
 // src/mods/spaces-plus/ui/shell.ts
@@ -6113,9 +6124,14 @@ var SpacesPlus = class extends View {
   nav = createInitialNavState(this.modProps);
   focusHandle = null;
   laneSearchInput = null;
+  inspectorScrollHandle = null;
+  laneScrollHandle = null;
   canvasEntity = null;
   inspectorEntity = null;
   clockTask = null;
+  liveWakeTask = null;
+  wakeChildren = null;
+  closed = false;
   syncingFilterInput = false;
   viewportWidth = 1600;
   viewportHeight = 960;
@@ -6180,6 +6196,7 @@ var SpacesPlus = class extends View {
     onSelectWorkstation: this.universeHandlers.onSelectWorkstation,
     onSelectIssue: this.factoryHandlers.onSelectIssue,
     onSelectStation: this.factoryHandlers.onSelectStation,
+    onBackToStation: (factoryId, stationId, anchorCardId, cx) => this.dispatch({ type: "back-to-station", factoryId, stationId, anchorCardId }, cx),
     onJumpToIssue: this.universeHandlers.onJumpToIssue,
     onShowFamily: (epicNumber, cx) => this.dispatch({ type: "toggle-family", epicNumber }, cx),
     onPeekAgent: (body, _cx) => {
@@ -6228,6 +6245,8 @@ var SpacesPlus = class extends View {
     }
     this.canvasEntity = createRetainedView(cx, CanvasHostView, { host: this });
     this.inspectorEntity = createRetainedView(cx, InspectorHostView, { host: this });
+    this.inspectorScrollHandle = ScrollHandle.new();
+    this.laneScrollHandle = VirtualListScrollHandle.new();
     this.laneSearchInput = InputState.new({ placeholder: "Filter cards by #, title, or wait..." });
     this.laneSearchInput.on("change", (_e, innerCx) => {
       if (this.syncingFilterInput) return;
@@ -6235,6 +6254,17 @@ var SpacesPlus = class extends View {
       this.dispatch({ type: "set-lane-filter", value }, innerCx);
     });
     if (!isChecking()) {
+      this.liveWakeTask = cx.spawn(async (asyncCx) => {
+        for (; ; ) {
+          await new Promise((resolve) => {
+            this.wakeChildren = resolve;
+          });
+          this.wakeChildren = null;
+          if (this.closed) return;
+          if (this.canvasEntity !== null) asyncCx.notify(this.canvasEntity);
+          if (this.inspectorEntity !== null) asyncCx.notify(this.inspectorEntity);
+        }
+      });
       this.clockTask = cx.timer.every(15e3, (tickCx) => {
         if (!isWindowVisible()) return;
         this.nowMs = Date.now();
@@ -6243,10 +6273,24 @@ var SpacesPlus = class extends View {
     }
   }
   close(_cx) {
+    this.closed = true;
+    if (this.wakeChildren !== null) {
+      const wake = this.wakeChildren;
+      this.wakeChildren = null;
+      wake();
+    }
+    if (this.liveWakeTask !== null) {
+      this.liveWakeTask.cancel();
+      this.liveWakeTask = null;
+    }
     if (this.clockTask !== null) {
       this.clockTask.cancel();
       this.clockTask = null;
     }
+    this.inspectorScrollHandle?.release();
+    this.inspectorScrollHandle = null;
+    this.laneScrollHandle?.release();
+    this.laneScrollHandle = null;
     this.canvasEntity?.release();
     this.canvasEntity = null;
     this.inspectorEntity?.release();
@@ -6274,9 +6318,15 @@ var SpacesPlus = class extends View {
     }
     const nextLive = buildLiveSnapshot(input, this.nowMs);
     const nextIndex = indexSnapshot(nextLive);
+    const hadPreviousLive = this.cachedLiveInput !== null;
     this.cachedLiveInput = input;
     this.cachedLiveSnapshot = nextLive;
     this.cachedLiveIndex = nextIndex;
+    if (hadPreviousLive && this.wakeChildren !== null) {
+      const wake = this.wakeChildren;
+      this.wakeChildren = null;
+      wake();
+    }
     return { snapshot: nextLive, index: nextIndex };
   }
   canRunLiveActions() {
@@ -6292,15 +6342,45 @@ var SpacesPlus = class extends View {
       this.syncingFilterInput = false;
     }
   }
+  syncLaneScroll(prev, next, index) {
+    const prevKey = selectionSubjectKey(prev.selection);
+    const nextKey = selectionSubjectKey(next.selection);
+    const subjectChanged = prevKey !== nextKey;
+    if (subjectChanged && next.selection.kind !== "none") {
+      this.inspectorScrollHandle?.scroll_to_item(0);
+    }
+    if (next.selection.kind !== "station" && next.selection.kind !== "unclassified") {
+      return;
+    }
+    const fIdx = index.factoryIndexById.get(next.selection.factoryId);
+    if (!fIdx) return;
+    const cards = next.selection.kind === "station" ? fIdx.cardsByStation.get(next.selection.stationId) ?? [] : fIdx.unclassifiedCards;
+    if (next.laneScrollAnchorId !== null) {
+      const anchorIdx = findLaneAnchorIndex(
+        cards,
+        next.laneFilter,
+        next.laneScrollAnchorId,
+        fIdx.cardSearchText
+      );
+      if (anchorIdx >= 0) {
+        this.laneScrollHandle?.scroll_to_item(anchorIdx, "center");
+        return;
+      }
+    }
+    if (subjectChanged) {
+      this.laneScrollHandle?.scroll_to_item(0, "top");
+    }
+  }
   dispatch(action, cx) {
     const { snapshot, index } = this.currentData();
-    const next = navigate(this.nav, action, snapshot, index);
-    if (next === this.nav) return;
-    const prevFilter = this.nav.laneFilter;
+    const prev = this.nav;
+    const next = navigate(prev, action, snapshot, index);
+    if (next === prev) return;
     this.nav = next;
-    if (next.laneFilter !== prevFilter) {
+    if (next.laneFilter !== prev.laneFilter) {
       this.syncFilterInput(next.laneFilter);
     }
+    this.syncLaneScroll(prev, next, index);
     if (action.type === "set-lane-filter" && this.inspectorEntity !== null) {
       cx.notify(this.inspectorEntity);
       return;
@@ -6450,6 +6530,8 @@ var SpacesPlus = class extends View {
       expandedLists: expandedSet,
       laneFilter: this.nav.laneFilter,
       laneSearchInput: this.laneSearchInput,
+      inspectorScrollHandle: this.inspectorScrollHandle,
+      laneScrollHandle: this.laneScrollHandle,
       familyEpicNumber: this.nav.familyEpicNumber,
       handlers: this.inspectorHandlers
     });

@@ -5,6 +5,7 @@ import {
   createInitialNavState,
   navigate,
   resolveEscape,
+  selectionSubjectKey,
 } from '../../../src/mods/spaces-plus/model/nav.ts';
 import type { SnapshotIndex } from '../../../src/mods/spaces-plus/model/select.ts';
 import { indexSnapshot } from '../../../src/mods/spaces-plus/model/select.ts';
@@ -913,5 +914,66 @@ describe('resolveEscape, attention, replay, and toggle-demo', () => {
     expect(toggled.collapsedPhasesByFactory).toEqual({});
     expect(toggled.history).toEqual([]);
     expect(toggled.reducedMotion).toBe(true);
+  });
+
+  test('back-to-station restores station selection with clicked card scroll anchor and preserves filter', () => {
+    const { snapshot, index } = makeFixture();
+    let state = createInitialNavState({ demo: true, initialTab: 'factories', initialScale: null });
+    state = navigate(
+      state,
+      { type: 'select-station', factoryId: 'fac-1', stationId: 'st-inbox' },
+      snapshot,
+      index,
+    );
+    state = navigate(state, { type: 'set-lane-filter', value: 'retry' }, snapshot, index);
+    state = navigate(
+      state,
+      { type: 'select-card', factoryId: 'fac-1', cardId: 'card-172', fromStationId: 'st-inbox' },
+      snapshot,
+      index,
+    );
+    expect(state.selection.kind).toBe('card');
+
+    const returned = navigate(
+      state,
+      {
+        type: 'back-to-station',
+        factoryId: 'fac-1',
+        stationId: 'st-inbox',
+        anchorCardId: 'card-172',
+      },
+      snapshot,
+      index,
+    );
+    expect(returned.selection).toEqual({
+      kind: 'station',
+      factoryId: 'fac-1',
+      stationId: 'st-inbox',
+    });
+    expect(returned.laneScrollAnchorId).toBe('card-172');
+    expect(returned.laneFilter).toBe('retry');
+  });
+
+  test('selectionSubjectKey stays identical when toggling expanded lists on the same subject', () => {
+    const { snapshot, index } = makeFixture();
+    let state = createInitialNavState({ demo: true, initialTab: 'universe', initialScale: null });
+    state = navigate(state, { type: 'select-body', bodyId: 'p1' }, snapshot, index);
+    const keyBefore = selectionSubjectKey(state.selection);
+
+    const expanded = navigate(
+      state,
+      { type: 'toggle-expanded-list', key: 'insp-moons' },
+      snapshot,
+      index,
+    );
+    expect(selectionSubjectKey(expanded.selection)).toBe(keyBefore);
+
+    const differentBody = navigate(
+      expanded,
+      { type: 'select-body', bodyId: 'p2' },
+      snapshot,
+      index,
+    );
+    expect(selectionSubjectKey(differentBody.selection)).not.toBe(keyBefore);
   });
 });

@@ -925,6 +925,21 @@ export function filterLane(
   return out;
 }
 
+/**
+ * Finds the zero-based row index of `anchorCardId` within the currently filtered
+ * lane cards, or returns `-1` when the anchor is null or filtered out.
+ */
+export function findLaneAnchorIndex(
+  cards: readonly Card[],
+  query: string,
+  anchorCardId: string | null,
+  searchTextById?: ReadonlyMap<string, string>,
+): number {
+  if (anchorCardId === null) return -1;
+  const filtered = filterLane(cards, query, searchTextById);
+  return filtered.findIndex((card) => card.id === anchorCardId);
+}
+
 export interface FactoryTotals {
   totalCards: number;
   placedCards: number;

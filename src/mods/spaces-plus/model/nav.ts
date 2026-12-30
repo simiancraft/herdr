@@ -80,6 +80,7 @@ export type NavAction =
   | { type: 'select-workstation'; workstationId: string }
   | { type: 'select-factory'; factoryId: string }
   | { type: 'select-station'; factoryId: string; stationId: string }
+  | { type: 'back-to-station'; factoryId: string; stationId: string; anchorCardId: string }
   | { type: 'select-unclassified'; factoryId: string }
   | { type: 'select-card'; factoryId: string; cardId: string; fromStationId: string | null }
   | { type: 'jump-to-card'; factoryId: string; cardNumber: number }
@@ -260,6 +261,33 @@ function universeCameraFields(camera: Extract<Camera, { tab: 'universe' }>): {
 }
 
 /** Projects the discriminated `Camera` union into flat nullable fields for view renderers. */
+export function selectionSubjectKey(selection: SelectionTarget): string {
+  switch (selection.kind) {
+    case 'none':
+      return 'none';
+    case 'machine':
+      return `machine:${selection.machineId}`;
+    case 'system':
+      return `system:${selection.systemId}`;
+    case 'body':
+      return `body:${selection.bodyId}`;
+    case 'exchange':
+      return `exchange:${selection.exchangeId}`;
+    case 'workstation':
+      return `workstation:${selection.workstationId}`;
+    case 'station':
+      return `station:${selection.factoryId}:${selection.stationId}`;
+    case 'unclassified':
+      return `unclassified:${selection.factoryId}`;
+    case 'card':
+      return `card:${selection.factoryId}:${selection.cardId}`;
+    case 'attention':
+      return 'attention';
+    case 'event':
+      return `event:${selection.eventId}`;
+  }
+}
+
 export function cameraFields(camera: Camera): {
   tab: TopTab;
   scale: UniverseScale;
@@ -576,6 +604,19 @@ export function navigate(
         camera,
         selection: { kind: 'station', factoryId: action.factoryId, stationId: action.stationId },
         laneScrollAnchorId: sameStation ? state.laneScrollAnchorId : null,
+      };
+    }
+
+    case 'back-to-station': {
+      const camera: Camera =
+        state.camera.tab === 'factories'
+          ? { tab: 'factories', factoryId: action.factoryId }
+          : state.camera;
+      return {
+        ...state,
+        camera,
+        selection: { kind: 'station', factoryId: action.factoryId, stationId: action.stationId },
+        laneScrollAnchorId: action.anchorCardId,
       };
     }
 

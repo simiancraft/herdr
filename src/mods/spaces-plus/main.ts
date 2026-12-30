@@ -1,4 +1,4 @@
-import { InputState, v_flex } from 'gpui-base';
+import { InputState, ScrollHandle, VirtualListScrollHandle, v_flex } from 'gpui-base';
 import type {
   AsyncContext,
   Context,
@@ -23,6 +23,7 @@ import type { ParsedModProps } from './io/props.ts';
 import { readModProps } from './io/props.ts';
 import { ART } from './model/assets.ts';
 import { buildDemoSnapshot } from './model/demo.ts';
+import { findLaneAnchorIndex } from './model/factory.ts';
 import { buildLiveSnapshot } from './model/live.ts';
 import type { NavAction, NavState } from './model/nav.ts';
 import {
@@ -31,6 +32,7 @@ import {
   createInitialNavState,
   navigate,
   resolveEscape,
+  selectionSubjectKey,
 } from './model/nav.ts';
 import type { SnapshotIndex } from './model/select.ts';
 import { activeFactory, indexSnapshot, sameLiveInput } from './model/select.ts';
@@ -127,9 +129,14 @@ export default class SpacesPlus extends View implements ChildHost {
   private nav: NavState = createInitialNavState(this.modProps);
   private focusHandle: FocusHandle | null = null;
   private laneSearchInput: InputState | null = null;
+  private inspectorScrollHandle: ScrollHandle | null = null;
+  private laneScrollHandle: VirtualListScrollHandle | null = null;
   private canvasEntity: Entity | null = null;
   private inspectorEntity: Entity | null = null;
   private clockTask: Task | null = null;
+  private liveWakeTask: Task | null = null;
+  private wakeChildren: (() => void) | null = null;
+  private closed = false;
   private syncingFilterInput = false;
   private viewportWidth = 1600;
   private viewportHeight = 960;
@@ -214,6 +221,8 @@ export default class SpacesPlus extends View implements ChildHost {
     onSelectWorkstation: this.universeHandlers.onSelectWorkstation,
     onSelectIssue: this.factoryHandlers.onSelectIssue,
     onSelectStation: this.factoryHandlers.onSelectStation,
+    onBackToStation: (factoryId: string, stationId: string, anchorCardId: string, cx: Context) =>
+      this.dispatch({ type: 'back-to-station', factoryId, stationId, anchorCardId }, cx),
     onJumpToIssue: this.universeHandlers.onJumpToIssue,
     onShowFamily: (epicNumber: number, cx: Context) =>
       this.dispatch({ type: 'toggle-family', epicNumber }, cx),
@@ -273,6 +282,8 @@ export default class SpacesPlus extends View implements ChildHost {
 
     this.canvasEntity = createRetainedView(cx, CanvasHostView, { host: this });
     this.inspectorEntity = createRetainedView(cx, InspectorHostView, { host: this });
+    this.inspectorScrollHandle = ScrollHandle.new();
+    this.laneScrollHandle = VirtualListScrollHandle.new();
 
     this.laneSearchInput = InputState.new({ placeholder: 'Filter cards by #, title, or wait...' });
     this.laneSearchInput.on('change', (_e, innerCx) => {
@@ -282,6 +293,18 @@ export default class SpacesPlus extends View implements ChildHost {
     });
 
     if (!isChecking()) {
+      this.liveWakeTask = cx.spawn(async (asyncCx) => {
+        for (;;) {
+          await new Promise<void>((resolve) => {
+            this.wakeChildren = resolve;
+          });
+          this.wakeChildren = null;
+          if (this.closed) return;
+          if (this.canvasEntity !== null) asyncCx.notify(this.canvasEntity);
+          if (this.inspectorEntity !== null) asyncCx.notify(this.inspectorEntity);
+        }
+      });
+
       this.clockTask = cx.timer.every(15_000, (tickCx) => {
         if (!isWindowVisible()) return;
         this.nowMs = Date.now();
@@ -291,10 +314,24 @@ export default class SpacesPlus extends View implements ChildHost {
   }
 
   override close(_cx: AsyncContext): void {
+    this.closed = true;
+    if (this.wakeChildren !== null) {
+      const wake = this.wakeChildren;
+      this.wakeChildren = null;
+      wake();
+    }
+    if (this.liveWakeTask !== null) {
+      this.liveWakeTask.cancel();
+      this.liveWakeTask = null;
+    }
     if (this.clockTask !== null) {
       this.clockTask.cancel();
       this.clockTask = null;
     }
+    this.inspectorScrollHandle?.release();
+    this.inspectorScrollHandle = null;
+    this.laneScrollHandle?.release();
+    this.laneScrollHandle = null;
     this.canvasEntity?.release();
     this.canvasEntity = null;
     this.inspectorEntity?.release();
@@ -330,9 +367,17 @@ export default class SpacesPlus extends View implements ChildHost {
     }
     const nextLive = buildLiveSnapshot(input, this.nowMs);
     const nextIndex = indexSnapshot(nextLive);
+    const hadPreviousLive = this.cachedLiveInput !== null;
     this.cachedLiveInput = input;
     this.cachedLiveSnapshot = nextLive;
     this.cachedLiveIndex = nextIndex;
+    // Propagate live Herdr store changes to retained canvas and inspector views on the
+    // next foreground tick without calling host notify() during render().
+    if (hadPreviousLive && this.wakeChildren !== null) {
+      const wake = this.wakeChildren;
+      this.wakeChildren = null;
+      wake();
+    }
     return { snapshot: nextLive, index: nextIndex };
   }
 
@@ -351,15 +396,55 @@ export default class SpacesPlus extends View implements ChildHost {
     }
   }
 
+  private syncLaneScroll(prev: NavState, next: NavState, index: SnapshotIndex): void {
+    const prevKey = selectionSubjectKey(prev.selection);
+    const nextKey = selectionSubjectKey(next.selection);
+    const subjectChanged = prevKey !== nextKey;
+
+    // Reset inspector body scroll ONLY when switching to a different subject;
+    // expanding moons or sub-lists on the same subject preserves exact scroll offset.
+    if (subjectChanged && next.selection.kind !== 'none') {
+      this.inspectorScrollHandle?.scroll_to_item(0);
+    }
+
+    if (next.selection.kind !== 'station' && next.selection.kind !== 'unclassified') {
+      return;
+    }
+    const fIdx = index.factoryIndexById.get(next.selection.factoryId);
+    if (!fIdx) return;
+
+    const cards =
+      next.selection.kind === 'station'
+        ? (fIdx.cardsByStation.get(next.selection.stationId) ?? [])
+        : fIdx.unclassifiedCards;
+
+    if (next.laneScrollAnchorId !== null) {
+      const anchorIdx = findLaneAnchorIndex(
+        cards,
+        next.laneFilter,
+        next.laneScrollAnchorId,
+        fIdx.cardSearchText,
+      );
+      if (anchorIdx >= 0) {
+        this.laneScrollHandle?.scroll_to_item(anchorIdx, 'center');
+        return;
+      }
+    }
+    if (subjectChanged) {
+      this.laneScrollHandle?.scroll_to_item(0, 'top');
+    }
+  }
+
   private dispatch(action: NavAction, cx: Context): void {
     const { snapshot, index } = this.currentData();
-    const next = navigate(this.nav, action, snapshot, index);
-    if (next === this.nav) return;
-    const prevFilter = this.nav.laneFilter;
+    const prev = this.nav;
+    const next = navigate(prev, action, snapshot, index);
+    if (next === prev) return;
     this.nav = next;
-    if (next.laneFilter !== prevFilter) {
+    if (next.laneFilter !== prev.laneFilter) {
       this.syncFilterInput(next.laneFilter);
     }
+    this.syncLaneScroll(prev, next, index);
 
     // Scoped invalidation: lane-search keystrokes and inspector-only list toggles rebuild
     // ONLY InspectorHostView; canvas-only list toggles rebuild ONLY CanvasHostView.
@@ -536,6 +621,8 @@ export default class SpacesPlus extends View implements ChildHost {
       expandedLists: expandedSet,
       laneFilter: this.nav.laneFilter,
       laneSearchInput: this.laneSearchInput,
+      inspectorScrollHandle: this.inspectorScrollHandle,
+      laneScrollHandle: this.laneScrollHandle,
       familyEpicNumber: this.nav.familyEpicNumber,
       handlers: this.inspectorHandlers,
     });
