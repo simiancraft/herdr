@@ -309,12 +309,13 @@ interface StationInspectorLayoutResult {
 }
 
 /**
- * Resolves the Station Inspector summary cap, queue height, and summary layout together (F4):
- * when a station's summary falls into `'scroll-all'` with no exit overflow of its own
- * (`exitCount <= 1`) and fits at its natural height while leaving at least
- * `STATION_QUEUE_TWO_DETAIL_ROWS_H` (132px, two full 66px detail rows) for the queue, raises
- * `summaryCap` to `naturalHeight` so the summary renders in `'fit'` mode with zero summary scroll;
- * otherwise keeps the base cap and fallback.
+ * Resolves the Station Inspector summary cap, queue height, and summary layout together (F4 / F5):
+ * when a station with fewer than `STATION_SUMMARY_MANY_EXITS_THRESHOLD` (4) exits does not fit
+ * its base cap (`'scroll-all'` or `'paged-exits'`) and fits at its natural height while leaving
+ * at least `STATION_QUEUE_TWO_DETAIL_ROWS_H` (132px, two full 66px detail rows) for the queue,
+ * raises `summaryCap` to `naturalHeight` so all exits render in `'fit'` mode with zero paging and
+ * zero summary scroll; stations with 4+ exits or below the 132px threshold keep their base cap
+ * and fallback.
  */
 export function resolveStationInspectorLayout(
   input: StationInspectorLayoutInput,
@@ -334,7 +335,10 @@ export function resolveStationInspectorLayout(
     exitCount: input.exitCount,
   });
 
-  if (baseSummary.mode === 'scroll-all' && input.exitCount <= 1) {
+  if (
+    (baseSummary.mode === 'scroll-all' || baseSummary.mode === 'paged-exits') &&
+    input.exitCount < STATION_SUMMARY_MANY_EXITS_THRESHOLD
+  ) {
     const room = Math.floor(input.canvasHeight) - baseQueue.fixedHeight;
     const raisedQueueRoom = room - baseSummary.naturalHeight - STATION_SUMMARY_DIVIDER_H;
     if (raisedQueueRoom >= STATION_QUEUE_TWO_DETAIL_ROWS_H) {

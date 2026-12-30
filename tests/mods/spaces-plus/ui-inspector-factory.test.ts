@@ -1464,8 +1464,9 @@ describe('Inspector and Factory views call-site pins (Review 9 step 6)', () => {
     expect(shortOneList?.childNodes).toHaveLength(1);
     expect(shortOneList?.scrollWheel).toBeNull();
 
-    // 5c. Non-390 scroll-all overflow (board-only presence note + 3 metrics + 2 exits at 1600x960, summaryCap = 156):
-    // also pages exits at 1 whole row inside #station-summary-scroll
+    // 5c. F5: board-only presence note + 3 metrics + 2 exits at 1600x960 (natural 246, 469px left for queue)
+    // raises cap to fit both exits with no range, no Prev/Next controls, and no wheel handler;
+    // at 650x535 (only 44px left < 132) it stays in scroll-all fallback with 1 exit paged
     const stNoteTwoExits: Station = {
       ...stOneExit,
       presence: 'board-only',
@@ -1479,7 +1480,7 @@ describe('Inspector and Factory views call-site pins (Review 9 step 6)', () => {
     const fIdxNoteTwo = propsNoteTwo.index.factoryIndexById.get(facNoteTwo.id);
     expect(fIdxNoteTwo).toBeDefined();
     if (!fIdxNoteTwo) return;
-    const noteTwoRoot = renderStationInspector(
+    const noteTwoFitRoot = renderStationInspector(
       propsNoteTwo,
       facNoteTwo,
       fIdxNoteTwo,
@@ -1487,14 +1488,65 @@ describe('Inspector and Factory views call-site pins (Review 9 step 6)', () => {
       cards,
       false,
     );
-    expect(lastCallArg(findById(noteTwoRoot, 'station-summary-scroll') as RecordedNode, 'h')).toBe(
-      156,
+    expect(findById(noteTwoFitRoot, 'station-summary-fit')).not.toBeNull();
+    expect(findById(noteTwoFitRoot, 'station-summary-scroll')).toBeNull();
+    expect(findById(noteTwoFitRoot, 'station-exits-range')).toBeNull();
+    expect(findById(noteTwoFitRoot, 'station-exits-prev')).toBeNull();
+    expect(findById(noteTwoFitRoot, 'station-exits-next')).toBeNull();
+    const noteTwoFitList = findById(noteTwoFitRoot, 'station-exits-list');
+    expect(noteTwoFitList?.childNodes).toHaveLength(2);
+    expect(noteTwoFitList?.scrollWheel).toBeNull();
+    expect(findById(noteTwoFitRoot, `exit-link-${stNoteTwoExits.id}-0`)).not.toBeNull();
+    expect(findById(noteTwoFitRoot, `exit-link-${stNoteTwoExits.id}-1`)).not.toBeNull();
+
+    const noteTwoShortRoot = renderStationInspector(
+      { ...propsNoteTwo, canvasHeight: 449 },
+      facNoteTwo,
+      fIdxNoteTwo,
+      stNoteTwoExits,
+      cards,
+      false,
     );
-    expect(collectText(findById(noteTwoRoot, 'station-exits-range') as RecordedNode)).toEqual([
+    expect(
+      lastCallArg(findById(noteTwoShortRoot, 'station-summary-scroll') as RecordedNode, 'h'),
+    ).toBe(130);
+    expect(collectText(findById(noteTwoShortRoot, 'station-exits-range') as RecordedNode)).toEqual([
       '1 to 1 of 2',
     ]);
-    expect(findById(noteTwoRoot, 'station-exits-list')?.childNodes).toHaveLength(1);
-    expect(findById(noteTwoRoot, 'station-exits-list')?.scrollWheel).not.toBeNull();
+    expect(findById(noteTwoShortRoot, 'station-exits-list')?.childNodes).toHaveLength(1);
+    expect(findById(noteTwoShortRoot, 'station-exits-list')?.scrollWheel).not.toBeNull();
+
+    // 5d. F5: 4 exits (at many-exits threshold) with tall note + metrics at 1600x960 stays paged (1 of 4, controls + wheel present)
+    const stNoteFourExits: Station = {
+      ...stOneExit,
+      presence: 'board-only',
+      exits: makeExits(4),
+    };
+    const facNoteFour: Factory = { ...baseFac, stations: [stNoteFourExits] };
+    const propsNoteFour = {
+      ...makeInspectorProps({ ...snapOne, factories: [facNoteFour] }),
+      canvasHeight: 874,
+    };
+    const fIdxNoteFour = propsNoteFour.index.factoryIndexById.get(facNoteFour.id);
+    expect(fIdxNoteFour).toBeDefined();
+    if (!fIdxNoteFour) return;
+    const noteFourRoot = renderStationInspector(
+      propsNoteFour,
+      facNoteFour,
+      fIdxNoteFour,
+      stNoteFourExits,
+      cards,
+      false,
+    );
+    expect(findById(noteFourRoot, 'station-summary-fit')).not.toBeNull();
+    expect(findById(noteFourRoot, 'station-summary-scroll')).toBeNull();
+    expect(collectText(findById(noteFourRoot, 'station-exits-range') as RecordedNode)).toEqual([
+      '1 to 1 of 4',
+    ]);
+    expect(findById(noteFourRoot, 'station-exits-prev')).not.toBeNull();
+    expect(findById(noteFourRoot, 'station-exits-next')?.onClick).not.toBeNull();
+    expect(findById(noteFourRoot, 'station-exits-list')?.childNodes).toHaveLength(1);
+    expect(findById(noteFourRoot, 'station-exits-list')?.scrollWheel).not.toBeNull();
 
     // 6. F3 cap-raise draw pins: tall note + metrics (161), tall note + partial metrics + missing line (184),
     // and 650x535 single exit + partial metrics + missing line (145) all render in fit mode with no summary scroll

@@ -2726,7 +2726,10 @@ describe('Factory deterministic diagram routing (orderedDiagramPhases & selectDi
       naturalHeight: 410,
     });
 
-    // 5b. Multi-exit scroll-all overflows (2 exits or 13 exits with tall note at 1600) MUST NOT raise cap
+    // 5b. F5: 2 or 3 exits with tall note + metrics at 1600x960 raise cap to fit all exits (no paging/scroll);
+    // 2 exits at 650x535 (base mode paged-exits, natural 146, queue room 144 >= 132) also raises to fit;
+    // exact 132/131 boundary for 2 exits; 2 exits in short 870x390 keeps scroll-all + 1 paged exit;
+    // 4+ exits NEVER raise cap (keep paging / fallback unchanged)
     const tallNoteTwoExits = resolveStationInspectorLayout({
       canvasHeight: 874,
       hasStation: true,
@@ -2736,11 +2739,115 @@ describe('Factory deterministic diagram routing (orderedDiagramPhases & selectDi
       exitCount: 2,
       totalContentHeight: 1000,
     });
-    expect(tallNoteTwoExits.summaryCap).toBe(156);
+    expect(tallNoteTwoExits.summaryCap).toBe(246);
+    expect(tallNoteTwoExits.availableHeight).toBe(469);
     expect(tallNoteTwoExits.summaryLayout).toEqual({
+      mode: 'fit',
+      visibleExitRows: 2,
+      naturalHeight: 246,
+    });
+
+    const tallNoteThreeExits = resolveStationInspectorLayout({
+      canvasHeight: 874,
+      hasStation: true,
+      hasPresenceNote: true,
+      hasMetricCells: true,
+      hasUnavailableLine: false,
+      exitCount: 3,
+      totalContentHeight: 1000,
+    });
+    expect(tallNoteThreeExits.summaryCap).toBe(270);
+    expect(tallNoteThreeExits.availableHeight).toBe(445);
+    expect(tallNoteThreeExits.summaryLayout).toEqual({
+      mode: 'fit',
+      visibleExitRows: 3,
+      naturalHeight: 270,
+    });
+
+    const twoExitsPagedToFit = resolveStationInspectorLayout({
+      canvasHeight: 449,
+      hasStation: true,
+      hasPresenceNote: false,
+      hasMetricCells: true,
+      hasUnavailableLine: false,
+      exitCount: 2,
+      totalContentHeight: 1000,
+    });
+    expect(twoExitsPagedToFit.summaryCap).toBe(146);
+    expect(twoExitsPagedToFit.availableHeight).toBe(144);
+    expect(twoExitsPagedToFit.summaryLayout).toEqual({
+      mode: 'fit',
+      visibleExitRows: 2,
+      naturalHeight: 146,
+    });
+
+    // Exact 132 / 131 boundary for a 2-exit station (naturalHeight = 146: canvasHeight 437 -> 132 raises; 436 -> 131 does not)
+    const twoExitsBoundary132 = resolveStationInspectorLayout({
+      canvasHeight: 437,
+      hasStation: true,
+      hasPresenceNote: false,
+      hasMetricCells: true,
+      hasUnavailableLine: false,
+      exitCount: 2,
+      totalContentHeight: 1000,
+    });
+    expect(twoExitsBoundary132.summaryCap).toBe(146);
+    expect(twoExitsBoundary132.availableHeight).toBe(132);
+    expect(twoExitsBoundary132.summaryLayout).toEqual({
+      mode: 'fit',
+      visibleExitRows: 2,
+      naturalHeight: 146,
+    });
+
+    const twoExitsBoundary131 = resolveStationInspectorLayout({
+      canvasHeight: 436,
+      hasStation: true,
+      hasPresenceNote: false,
+      hasMetricCells: true,
+      hasUnavailableLine: false,
+      exitCount: 2,
+      totalContentHeight: 1000,
+    });
+    expect(twoExitsBoundary131.summaryCap).toBe(117);
+    expect(twoExitsBoundary131.availableHeight).toBe(160);
+    expect(twoExitsBoundary131.summaryLayout).toEqual({
       mode: 'scroll-all',
       visibleExitRows: 1,
-      naturalHeight: 246,
+      naturalHeight: 146,
+    });
+
+    // 2-exit station in short 870x390 window stays scroll-all with 1 exit paged
+    const twoExitsShort390 = resolveStationInspectorLayout({
+      canvasHeight: 304,
+      hasStation: true,
+      hasPresenceNote: false,
+      hasMetricCells: true,
+      hasUnavailableLine: false,
+      exitCount: 2,
+      totalContentHeight: 1000,
+    });
+    expect(twoExitsShort390.summaryCap).toBe(60);
+    expect(twoExitsShort390.summaryLayout).toEqual({
+      mode: 'scroll-all',
+      visibleExitRows: 1,
+      naturalHeight: 146,
+    });
+
+    // 4 exits (at STATION_SUMMARY_MANY_EXITS_THRESHOLD): keeps paging, cap unchanged even with 421px queue room
+    const tallNoteFourExits = resolveStationInspectorLayout({
+      canvasHeight: 874,
+      hasStation: true,
+      hasPresenceNote: true,
+      hasMetricCells: true,
+      hasUnavailableLine: false,
+      exitCount: 4,
+      totalContentHeight: 1000,
+    });
+    expect(tallNoteFourExits.summaryCap).toBe(240);
+    expect(tallNoteFourExits.summaryLayout).toEqual({
+      mode: 'paged-exits',
+      visibleExitRows: 1,
+      naturalHeight: 294,
     });
 
     const thirteenNoteWide = resolveStationInspectorLayout({

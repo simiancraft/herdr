@@ -7722,7 +7722,7 @@ function resolveStationInspectorLayout(input) {
     hasUnavailableLine: input.hasUnavailableLine,
     exitCount: input.exitCount
   });
-  if (baseSummary.mode === "scroll-all" && input.exitCount <= 1) {
+  if ((baseSummary.mode === "scroll-all" || baseSummary.mode === "paged-exits") && input.exitCount < STATION_SUMMARY_MANY_EXITS_THRESHOLD) {
     const room = Math.floor(input.canvasHeight) - baseQueue.fixedHeight;
     const raisedQueueRoom = room - baseSummary.naturalHeight - STATION_SUMMARY_DIVIDER_H;
     if (raisedQueueRoom >= STATION_QUEUE_TWO_DETAIL_ROWS_H) {

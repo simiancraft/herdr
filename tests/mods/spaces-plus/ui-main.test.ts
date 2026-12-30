@@ -468,8 +468,9 @@ describe('SpacesPlus main.ts call-site pins (Review 9 step 6)', () => {
     view.init({}, cx);
     try {
       let root = view.render();
-      // Size viewport to 650x535 so Factory canvasHeight = 449 (summaryCap = 130 -> 1 visible exit row on 2-exit A1/B1)
-      root.onSizeChange?.({ width: 650, height: 535 }, cx);
+      // Size viewport to 650x500 so Factory canvasHeight = 414 (room = 256 -> below 132px raise threshold
+      // for 2-exit A1/B1 needing 146px -> scroll-all with 1 visible paged exit row)
+      root.onSizeChange?.({ width: 650, height: 500 }, cx);
       root = view.render();
 
       // Select Inbox (A1, 2 exits)
