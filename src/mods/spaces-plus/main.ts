@@ -23,6 +23,7 @@ import {
   assistTerminal,
   closeModOverlay,
   focusTerminal,
+  formatCommandErrorNotice,
   openExternalUrl,
   peekTerminal,
   pinTerminal,
@@ -533,11 +534,12 @@ export default class SpacesPlus extends View {
 
   private recordCommandResult(
     actionLabel: string,
-    result: { error: string | null },
+    result: { error: string | null; standalone?: boolean },
     cx: Context,
   ): void {
-    if (result.error !== null) {
-      this.actionNotice = `${actionLabel} failed: ${result.error}`;
+    const notice = formatCommandErrorNotice(actionLabel, result);
+    if (notice !== null) {
+      this.actionNotice = notice;
       cx.notify();
     } else if (this.actionNotice !== null) {
       this.actionNotice = null;

@@ -2,6 +2,7 @@ import { describe, expect, test } from 'bun:test';
 import {
   buildLiveSnapshot,
   extractModelFromArgv,
+  isTerminalLiveInInput,
   parseRawTerminal,
 } from '../../../src/mods/spaces-plus/model/live.ts';
 import {
@@ -1895,5 +1896,75 @@ describe('buildLiveSnapshot', () => {
     expect(betaMach?.totalAgents).toBe(1);
     expect(betaMach?.systemIds).toEqual([]);
     expect(unassignedSnap.systems.map((s) => s.id)).toEqual(['sys:unassigned:machine:alpha']);
+  });
+
+  test('Review 8 step 7 (gap 7): live Events emits every reporting agent past 200 (250 agents, two oldest blocked)', () => {
+    const terminals: RawTerminal[] = Array.from({ length: 250 }, (_, idx) =>
+      makeTerminal({
+        address: `t${idx}`,
+        name: `Agent ${idx}`,
+        status: idx < 2 ? 'blocked' : 'working',
+        blockedKind: idx < 2 ? 'question' : null,
+        statusMessage: idx < 2 ? `Oldest blocked ${idx}` : `Working ${idx}`,
+        spaceLabel: 'sp-a',
+        statusMs: NOW - (250 - idx) * 1_000,
+      }),
+    );
+
+    const snap = buildLiveSnapshot(
+      makeInput({
+        machines: [{ name: null, layout: 'ready' }],
+        spaces: [makeSpace({ id: 'sp-a', name: 'Alpha', machine: null, active: true })],
+        terminals,
+      }),
+      NOW,
+    );
+
+    expect(snap.bodies).toHaveLength(250);
+    expect(snap.events).toHaveLength(250);
+    expect(snap.events.some((e) => e.bodyId === 'planet:t0')).toBe(true);
+    expect(snap.events.some((e) => e.bodyId === 'planet:t1')).toBe(true);
+    expect(snap.events[snap.events.length - 1]?.bodyId).toBe('planet:t0');
+  });
+
+  test('Review 8 step 8: isTerminalLiveInInput agrees with buildLiveSnapshot across live, finished-with-agent, fallback-agent, and absent addresses', () => {
+    const input = makeInput({
+      machines: [{ name: null, layout: 'ready' }],
+      spaces: [makeSpace({ id: 'sp-a', name: 'Alpha', machine: null, active: true })],
+      terminals: [
+        makeTerminal({
+          address: 't-live',
+          state: 'live',
+          status: 'working',
+          spaceLabel: 'sp-a',
+        }),
+        makeTerminal({
+          address: 't-finished',
+          state: 'finished',
+          status: 'working',
+          spaceLabel: 'sp-a',
+        }),
+        makeTerminal({
+          address: 't-unknown-state',
+          state: 'unknown',
+          status: 'working',
+          spaceLabel: 'sp-a',
+        }),
+      ],
+      agents: [
+        makeAgent({ address: 't-live', space: 'sp-a', status: 'working' }),
+        makeAgent({ address: 't-finished', space: 'sp-a', status: 'working' }),
+        makeAgent({ address: 't-unknown-state', space: 'sp-a', status: 'working' }),
+        makeAgent({ address: 't-fallback', space: 'sp-a', status: 'working' }),
+      ],
+    });
+    const snap = buildLiveSnapshot(input, NOW);
+    const bodyAddresses = new Set(snap.bodies.map((b) => b.address));
+
+    for (const addr of ['t-live', 't-finished', 't-unknown-state', 't-fallback', 't-absent']) {
+      expect(isTerminalLiveInInput(addr, input.terminals, input.agents)).toBe(
+        bodyAddresses.has(addr),
+      );
+    }
   });
 });

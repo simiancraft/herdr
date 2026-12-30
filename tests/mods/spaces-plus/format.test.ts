@@ -6,12 +6,14 @@ import {
   formatAge,
   formatAgeAgo,
   formatAgeLabel,
+  formatAgentCompactLocation,
   formatAttentionBadge,
   formatBodyLocationRows,
   formatCardFlagTag,
   formatCardHeaderTitle,
   formatCardNumber,
   formatCardPullRequest,
+  formatCardRepository,
   formatClock,
   formatConnection,
   formatCountNoun,
@@ -22,6 +24,7 @@ import {
   formatMachineSummary,
   formatModel,
   formatNarrowPlanetContext,
+  formatNeedsYouCount,
   formatPauseBanner,
   formatPresenceNote,
   formatRoleHeading,
@@ -29,6 +32,7 @@ import {
   formatSoftwareLine,
   formatTokens,
   formatUnavailableLine,
+  formatUnclassifiedTrayHeading,
   hasReportedContext,
   messageLine,
   OFFLINE_LAST_KNOWN_LABEL,
@@ -64,6 +68,10 @@ describe('formatAge', () => {
     expect(formatAge(NOW - 1 * HOUR, NOW)).toBe('1h 0m');
     expect(formatAge(NOW - (23 * HOUR + 59 * MIN), NOW)).toBe('23h 59m');
     expect(formatAge(NOW - 1 * DAY, NOW)).toBe('1d');
+    // Review 8 step 7 (gap 10): floor days, never round 36h or 47h up to 2d
+    expect(formatAge(NOW - 36 * HOUR, NOW)).toBe('1d');
+    expect(formatAge(NOW - 47 * HOUR, NOW)).toBe('1d');
+    expect(formatAge(NOW - 48 * HOUR, NOW)).toBe('2d');
     expect(formatAge(NOW - 4 * DAY, NOW)).toBe('4d');
   });
 });
@@ -441,6 +449,7 @@ describe('formatCardNumber and formatLocation', () => {
   test('formats machine / system / address location', () => {
     expect(
       formatLocation({
+        machineId: 'machine:orion',
         machineName: 'Orion-Host',
         systemName: 'Nebula',
         address: 't4',
@@ -729,6 +738,67 @@ describe('Review 8 step 5 helper subtree tooltip, attention badges, and working 
     expect(formatAttentionBadge(4, true)).toBe('! 4 · Last known');
     expect(OFFLINE_LAST_KNOWN_LABEL).toBe('Offline · Last known');
     expect(WORKING_TOTAL_TOOLTIP).toBe('Agents reporting Working, excluding offline machines');
+  });
+});
+
+describe('Review 8 step 6 wording (M3, M4, M5) and Agents compact location', () => {
+  test('formats Unclassified tray heading, card repository for drafts vs non-drafts, and agreeing needs-you count', () => {
+    // M3: Unclassified tray heading
+    expect(formatUnclassifiedTrayHeading(1)).toBe('Unclassified · 1 card with no matching station');
+    expect(formatUnclassifiedTrayHeading(5)).toBe(
+      'Unclassified · 5 cards with no matching station',
+    );
+
+    // M4: Draft has no repository; missing non-draft is Not reported
+    expect(formatCardRepository({ itemType: 'draft', repository: null })).toBe('No repository');
+    expect(formatCardRepository({ itemType: 'draft', repository: '   ' })).toBe('No repository');
+    expect(formatCardRepository({ itemType: 'issue', repository: null })).toBe('Not reported');
+    expect(formatCardRepository({ itemType: 'pull-request', repository: null })).toBe(
+      'Not reported',
+    );
+    expect(formatCardRepository({ itemType: 'redacted', repository: null })).toBe('Not reported');
+    expect(formatCardRepository({ itemType: 'issue', repository: 'acme/app' })).toBe('acme/app');
+
+    // M5: Agreeing needs-you count
+    expect(formatNeedsYouCount(0)).toBe('0 need you');
+    expect(formatNeedsYouCount(1)).toBe('1 needs you');
+    expect(formatNeedsYouCount(2)).toBe('2 need you');
+  });
+
+  test('formats Agents compact location with host first for cross-host rows and address first for local rows', () => {
+    const crossLoc = describeBodyLocation(
+      {
+        machineId: 'machine:ash',
+        machineName: 'Ash',
+        systemName: 'Group 0',
+        address: 'Ash/t3',
+      },
+      {
+        machineId: 'machine:local',
+        machineName: 'This computer',
+        name: 'Group 0',
+      },
+    );
+    expect(formatAgentCompactLocation('Ash/t3', crossLoc)).toBe(
+      'Host Ash · This computer / Group 0',
+    );
+    expect(crossLoc.inline).toBe('This computer / Group 0 · host: Ash · Ash/t3');
+
+    const localLoc = describeBodyLocation(
+      {
+        machineId: 'machine:local',
+        machineName: 'This computer',
+        systemName: 'Alpha',
+        address: 't1',
+      },
+      {
+        machineId: 'machine:local',
+        machineName: 'This computer',
+        name: 'Alpha',
+      },
+    );
+    expect(formatAgentCompactLocation('t1', localLoc)).toBe('t1 · This computer / Alpha');
+    expect(localLoc.inline).toBe('This computer / Alpha / t1');
   });
 });
 

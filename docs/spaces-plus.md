@@ -123,6 +123,8 @@ In the Factory, the glyph shape identifies the card kind. Its color can also fla
 
 At the widest scale, each machine has a name, connection indicator, working count, and attention count. Inside a galaxy, systems have stable positions. Summarize each with its name, active agents, subordinate count, and recent activity. Keep quiet systems visible. Selecting a machine reveals its systems in place. Zooming into one reveals individual agents.
 
+A disconnected machine’s counts are last known and stay out of live totals such as **Working**. **Needs you** includes every machine. Keep the request count visible beside the connection state, even while loading or when the connection is unknown. Mark a request **Offline · Last known** when its host machine is offline. Mark an offline machine’s badge **Last known** only when every request it counts comes from an offline host.
+
 Raise **Needs you** once per blocked planet or moon globally, in its placed system, and on that system’s machine. A blocked moon leaves its parent’s own status intact. If the moon runs on a different machine, its host lists the request without adding it to the host’s attention count.
 
 ### System | Read a team
@@ -175,7 +177,7 @@ Show the terminal address and software. A model name marked **(launch)** comes f
 
 **Walkthrough A.** Open **Needs you**, select the waiting moon, and check its parent and terminal address. Choose **Assist** to open that terminal. The operator answers there. Clear the warning when the agent reports a new state.
 
-Peek is temporary. Focus takes the operator to an existing pane. An agent without a pane can still be a planet. If an action fails, keep the selection and show a dismissible notice above the bottom bar. Close a temporary map only after Peek, Assist, or Focus succeeds.
+Peek is temporary. Focus takes the operator to an existing pane. An agent without a pane can still be a planet. Before Peek, Assist, Focus, or Pin, check the live terminal list once. If the target has stopped, run no command. Keep the map and selection in place and show **“This terminal is no longer running.”** above the bottom bar with **Dismiss**. If Herdr refuses a command after the check, its own notification reports the error. The temporary map may already have closed.
 
 ## 5 · Events | Read the latest report
 

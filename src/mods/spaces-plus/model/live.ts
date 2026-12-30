@@ -80,6 +80,49 @@ function parseTerminalState(value: unknown): 'live' | 'finished' | 'unknown' {
   return 'unknown';
 }
 
+function isLiveTerminalState(state: RawTerminal['state']): boolean {
+  return state === 'live';
+}
+
+/**
+ * Extracts a valid agent address from an untyped `agents()` entry, rejecting rows whose
+ * explicitly reported status parses to `null` (matching `readHerdrInput`).
+ */
+export function parseRawAgentAddress(entry: unknown): string | null {
+  if (!isRecord(entry)) return null;
+  const address = readTrimmedString(entry, 'address');
+  if (address === null) return null;
+  if ('status' in entry && entry.status !== undefined && parseAgentStatus(entry.status) === null) {
+    return null;
+  }
+  return address;
+}
+
+/**
+ * Single source of truth for whether `address` is still running under the same rule as
+ * `buildLiveSnapshot`:
+ * - If `terminals` lists `address`: running iff its first entry is `'live'`.
+ * - If `terminals` does not list `address`: running iff `agents` still lists `address`
+ *   (the defensive fallback path).
+ */
+export function isTerminalLiveInInput(
+  address: string,
+  rawTerminals: readonly Pick<RawTerminal, 'address' | 'state'>[],
+  rawAgents: readonly Pick<RawAgent, 'address'>[],
+): boolean {
+  for (const term of rawTerminals) {
+    if (term.address === address) {
+      return isLiveTerminalState(term.state);
+    }
+  }
+  for (const agent of rawAgents) {
+    if (agent.address === address) {
+      return true;
+    }
+  }
+  return false;
+}
+
 function parseStringArray(value: unknown): string[] {
   if (!Array.isArray(value)) return [];
   const args: string[] = [];
@@ -630,7 +673,7 @@ export function buildLiveSnapshot(input: LiveInput, nowMs: number): SpacesPlusSn
   for (const term of input.terminals) {
     if (seenTerminalAddresses.has(term.address)) continue;
     seenTerminalAddresses.add(term.address);
-    if (term.state !== 'live') continue;
+    if (!isLiveTerminalState(term.state)) continue;
 
     if (term.status === null) {
       statuslessLiveTerminals.push(term);

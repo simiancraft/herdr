@@ -313,6 +313,27 @@ export const WORKING_TOTAL_TOOLTIP = 'Agents reporting Working, excluding offlin
 
 export const OFFLINE_LAST_KNOWN_LABEL = 'Offline · Last known';
 
+/** Formats an attention count with agreeing verb (`'1 needs you'`, `'0 need you'`, `'3 need you'`). */
+export function formatNeedsYouCount(count: number): string {
+  return `${count} ${count === 1 ? 'needs' : 'need'} you`;
+}
+
+/** Formats the Factory unclassified tray heading honestly (`'Unclassified · 1 card with no matching station'`). */
+export function formatUnclassifiedTrayHeading(count: number): string {
+  return `Unclassified · ${formatCountNoun(count, 'card', 'cards')} with no matching station`;
+}
+
+/** Formats a card's repository: drafts have no repository, missing non-drafts are not reported. */
+export function formatCardRepository(card: Pick<Card, 'itemType' | 'repository'>): string {
+  if (card.repository !== null && card.repository.trim().length > 0) {
+    return card.repository;
+  }
+  if (card.itemType === 'draft') {
+    return 'No repository';
+  }
+  return 'Not reported';
+}
+
 /**
  * Formats the planet/moon helper pill tooltip from total descendants, direct children,
  * and blocked descendants (e.g. `'2 moons total · 1 direct · 1 needs you'`).
@@ -320,7 +341,7 @@ export const OFFLINE_LAST_KNOWN_LABEL = 'Offline · Last known';
 export function formatHelperSubtreeTooltip(total: number, direct: number, blocked: number): string {
   const parts = [`${formatCountNoun(total, 'moon', 'moons')} total`, `${direct} direct`];
   if (blocked > 0) {
-    parts.push(`${blocked} ${blocked === 1 ? 'needs' : 'need'} you`);
+    parts.push(formatNeedsYouCount(blocked));
   }
   return parts.join(' · ');
 }
@@ -333,7 +354,7 @@ export function formatAttentionBadge(count: number, offline = false): string | n
   if (offline) {
     return `! ${count} · Last known`;
   }
-  return `! ${count} ${count === 1 ? 'needs' : 'need'} you`;
+  return `! ${formatNeedsYouCount(count)}`;
 }
 
 /** Formats a count with the exact singular or plural noun (for example "1 system", "2 systems"). */
@@ -376,15 +397,12 @@ interface BodyLocationSummary {
  * - Surfaces the host machine separately ONLY when it differs from the placed system's machine.
  */
 export function describeBodyLocation(
-  body: Pick<Body, 'machineName' | 'systemName' | 'address'> & { machineId?: string },
+  body: Pick<Body, 'machineId' | 'machineName' | 'systemName' | 'address'>,
   placedSystem: Pick<System, 'machineId' | 'machineName' | 'name'> | null,
 ): BodyLocationSummary {
   const placedMachineName = placedSystem?.machineName ?? body.machineName;
   const placedSystemName = placedSystem?.name ?? body.systemName;
-  const differs =
-    placedSystem !== null &&
-    body.machineId !== undefined &&
-    placedSystem.machineId !== body.machineId;
+  const differs = placedSystem !== null && placedSystem.machineId !== body.machineId;
   const placedSystemLabel = `${placedMachineName} / ${placedSystemName}`;
   const separateHostMachine = differs ? body.machineName : null;
   const inline =
@@ -398,6 +416,22 @@ export function describeBodyLocation(
     separateHostMachine,
     inline,
   };
+}
+
+/**
+ * Formats the compact Agents tab subtitle:
+ * - Cross-host bodies lead with `Host <host> · <placedSystemLabel>` so narrow widths never clip the host
+ *   (the full address remains in the row's `loc.inline` tooltip).
+ * - Local/same-machine bodies keep `<address> · <placedSystemLabel>`.
+ */
+export function formatAgentCompactLocation(
+  address: string,
+  loc: Pick<BodyLocationSummary, 'placedSystemLabel' | 'separateHostMachine'>,
+): string {
+  if (loc.separateHostMachine !== null) {
+    return `Host ${loc.separateHostMachine} · ${loc.placedSystemLabel}`;
+  }
+  return `${address} · ${loc.placedSystemLabel}`;
 }
 
 /**
@@ -539,7 +573,7 @@ export function formatCardPullRequest(card: Pick<Card, 'itemType' | 'prNumber'>)
 
 /** Formats a single-line body location using the placed system's owning machine and separating any differing host. */
 export function formatLocation(
-  body: Pick<Body, 'machineName' | 'systemName' | 'address'> & { machineId?: string },
+  body: Pick<Body, 'machineId' | 'machineName' | 'systemName' | 'address'>,
   placedSystem?: Pick<System, 'machineId' | 'machineName' | 'name'> | null,
 ): string {
   return describeBodyLocation(body, placedSystem ?? null).inline;

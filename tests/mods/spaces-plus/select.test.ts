@@ -1632,6 +1632,18 @@ describe('hasWaitingInSubtree and blockedHelpersBelow', () => {
       attentionCount: 1,
       totalAgents: 3,
     };
+    const loadingMachine: Machine = {
+      id: 'm-loading',
+      machineKey: 'loading',
+      displayName: 'Loading',
+      connection: 'loading',
+      lastSeenMs: null,
+      gpuUtilization: null,
+      systemIds: ['sys-loading'],
+      workingCount: 1,
+      attentionCount: 1,
+      totalAgents: 1,
+    };
     const unknownMachine: Machine = {
       id: 'm-unknown',
       machineKey: 'unknown',
@@ -1644,7 +1656,7 @@ describe('hasWaitingInSubtree and blockedHelpersBelow', () => {
       attentionCount: 1,
       totalAgents: 1,
     };
-    const machines: Machine[] = [onlineMachine, offlineMachine, unknownMachine];
+    const machines: Machine[] = [onlineMachine, offlineMachine, loadingMachine, unknownMachine];
     const sysOnline: System = {
       id: 'sys-online',
       machineId: 'm-online',
@@ -1677,6 +1689,22 @@ describe('hasWaitingInSubtree and blockedHelpersBelow', () => {
       attentionCount: 1,
       recentActivity: null,
     };
+    const sysLoading: System = {
+      id: 'sys-loading',
+      machineId: 'm-loading',
+      machineName: 'Loading',
+      name: 'LoadingSys',
+      named: true,
+      unassigned: false,
+      folder: null,
+      branch: null,
+      active: false,
+      planetIds: [],
+      moonCount: 0,
+      workingCount: 0,
+      attentionCount: 1,
+      recentActivity: null,
+    };
     const sysUnknown: System = {
       id: 'sys-unknown',
       machineId: 'm-unknown',
@@ -1693,7 +1721,7 @@ describe('hasWaitingInSubtree and blockedHelpersBelow', () => {
       attentionCount: 1,
       recentActivity: null,
     };
-    const systems: System[] = [sysOnline, sysOffline, sysUnknown];
+    const systems: System[] = [sysOnline, sysOffline, sysLoading, sysUnknown];
     const idx = indexSnapshot({ ...makeSnapshot(), machines, systems });
 
     // Case 1: Host offline, placed on online machine -> item is Last known; online machine stays plain
@@ -1732,5 +1760,21 @@ describe('hasWaitingInSubtree and blockedHelpersBelow', () => {
     const hostOnlineOnUnknown = { machineId: 'm-online', systemId: 'sys-unknown' };
     expect(isAttentionItemHostOffline(hostOnlineOnUnknown, idx)).toBe(false);
     expect(isMachineAttentionLastKnown(unknownMachine, [hostOnlineOnUnknown], idx)).toBe(false);
+
+    // Step 5 survivor pin: host in 'loading' or 'unknown' is NOT offline / NOT Last known
+    const hostLoading = { machineId: 'm-loading', systemId: 'sys-loading' };
+    const hostUnknown = { machineId: 'm-unknown', systemId: 'sys-unknown' };
+    const hostLoadingOnOffline = { machineId: 'm-loading', systemId: 'sys-offline' };
+    const hostUnknownOnOffline = { machineId: 'm-unknown', systemId: 'sys-offline' };
+    expect(isAttentionItemHostOffline(hostLoading, idx)).toBe(false);
+    expect(isAttentionItemHostOffline(hostUnknown, idx)).toBe(false);
+    expect(isAttentionItemHostOffline(hostLoadingOnOffline, idx)).toBe(false);
+    expect(isAttentionItemHostOffline(hostUnknownOnOffline, idx)).toBe(false);
+    expect(isMachineAttentionLastKnown(loadingMachine, [hostLoading], idx)).toBe(false);
+    expect(isMachineAttentionLastKnown(unknownMachine, [hostUnknown], idx)).toBe(false);
+    expect(isMachineAttentionLastKnown(offlineMachine, [hostLoadingOnOffline], idx)).toBe(false);
+    expect(isMachineAttentionLastKnown(offlineMachine, [hostUnknownOnOffline], idx)).toBe(false);
+    expect(isSystemAttentionLastKnown(sysOffline, [hostLoadingOnOffline], idx)).toBe(false);
+    expect(isSystemAttentionLastKnown(sysOffline, [hostUnknownOnOffline], idx)).toBe(false);
   });
 });

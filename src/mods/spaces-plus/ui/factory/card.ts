@@ -2,7 +2,11 @@ import { h_flex, v_flex } from 'gpui-base';
 import type { NativeElement } from 'gpui-kit';
 import { div } from 'gpui-kit';
 import { formatCardRefLabel } from '../../model/family.ts';
-import { formatCardFlagTag, formatCardNumber, formatCountNoun } from '../../model/format.ts';
+import {
+  formatCardFlagTag,
+  formatCardNumber,
+  formatUnclassifiedTrayHeading,
+} from '../../model/format.ts';
 import { sampleWithPriority } from '../../model/select.ts';
 import type { Card, Factory } from '../../model/types.ts';
 import { factoryCardColor, ISSUE_GLYPH_META } from '../meta.ts';
@@ -79,7 +83,7 @@ export function renderInlineCardGlyphs(
 }
 
 /**
- * Unclassified tray for board items carrying no recorded Status field.
+ * Unclassified tray for board items that do not match any station on this board.
  * Uses lilac discrepancy tokens (`t.discrepancy`) and never attention amber (`t.blocked`).
  */
 export function renderUnclassifiedTray(
@@ -100,8 +104,6 @@ export function renderUnclassifiedTray(
     (card) => opts.familyCardIds?.has(card.id) ?? false,
     { isSelected: (card) => opts.selectedCardId !== null && card.id === opts.selectedCardId },
   );
-
-  const countLabel = formatCountNoun(unclassifiedCards.length, 'card', 'cards');
 
   return v_flex()
     .id(`station-unclassified-${factory.id}`)
@@ -128,7 +130,7 @@ export function renderUnclassifiedTray(
             .text_size(12)
             .font_semibold()
             .text_color(t.discrepancy)
-            .child(`◆ STATION: UNCLASSIFIED · ${countLabel} with no status`),
+            .child(formatUnclassifiedTrayHeading(unclassifiedCards.length)),
         )
         .child(
           div()

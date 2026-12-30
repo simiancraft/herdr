@@ -23,7 +23,11 @@ In the Factory, hover a card symbol to see why it is marked. Rose means the card
 
 Click a planet or moon to inspect it. Choose **Zoom** for a closer view. Use **Back** to return. In a system, select a working directory to inspect its agent. Hover a shortened path to read it in full.
 
-**Peek** shows the terminal. **Assist** opens it for interaction and leaves the answer to you. **Focus** takes you to its pane when available. **Pin** changes its pinned state. These four terminal actions are disabled while inspecting an event and in **Demo**. A real card’s **GitHub** button opens the current page, even when you are inspecting the latest reported state. Demo links are disabled.
+**Peek** shows the terminal. **Assist** opens it for interaction and leaves the answer to you. **Focus** takes you to its pane when available. **Pin** changes its pinned state. These four terminal actions are disabled while inspecting an event and in **Demo**.
+
+If the terminal has stopped, Spaces Plus keeps your selection and shows **“This terminal is no longer running.”** No command runs. If Herdr refuses a command after this check, look for Herdr’s own notification, even if the temporary map has closed.
+
+A real card’s **GitHub** button opens the current page, even when you are inspecting the latest reported state. Demo links are disabled.
 
 The optional layout starts the conversation at 812 logical pixels. The map takes the remaining width. Drag the divider to adjust the split. In narrow views the inspector opens over the map. Switch layouts at any time to return to your usual workspace.
 

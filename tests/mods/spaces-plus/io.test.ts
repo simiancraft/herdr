@@ -35,7 +35,9 @@ await mock.module('herdr', () => ({
 const {
   assistTerminal,
   closeModOverlay,
+  ERROR_TERMINAL_NOT_RUNNING,
   focusTerminal,
+  formatCommandErrorNotice,
   openExternalUrl,
   peekTerminal,
   pinTerminal,
@@ -1313,7 +1315,9 @@ describe('cache', () => {
 describe('io/commands overlay failure ordering', () => {
   test('peekTerminal, assistTerminal, and focusTerminal run the command first and close the overlay only on success', () => {
     const events: string[] = [];
+    const liveT7 = () => [{ address: 't7', state: 'live' }];
     const okDeps: CommandDeps = {
+      terminals: liveT7,
       run: (cmd, args) => {
         events.push(`run:${cmd}:${String((args as { terminal?: string } | undefined)?.terminal)}`);
         return null;
@@ -1350,6 +1354,7 @@ describe('io/commands overlay failure ordering', () => {
     // Failure path: when run() or openOverlay() throws, closeOverlay is NEVER called so the overlay and selection remain
     const closedOnFailure: string[] = [];
     const failDeps: CommandDeps = {
+      terminals: liveT7,
       run: () => {
         throw new Error('terminal gone');
       },
@@ -1377,9 +1382,171 @@ describe('io/commands overlay failure ordering', () => {
     expect(closedOnFailure).toEqual([]);
   });
 
+  test('Review 8 step 8 (M1): live-terminal pre-check mirrors buildLiveSnapshot (terminals() live, fallback agents()-only, finished beats agents(), absent from both)', () => {
+    const calls: string[] = [];
+    let terminalReads = 0;
+    let agentReads = 0;
+    const makeCheckedDeps = (
+      terminalEntries: readonly unknown[],
+      agentEntries: readonly unknown[] = [],
+    ): CommandDeps => ({
+      terminals: () => {
+        terminalReads += 1;
+        return terminalEntries;
+      },
+      agents: () => {
+        agentReads += 1;
+        return agentEntries;
+      },
+      run: (cmd, args) => {
+        calls.push(`run:${cmd}:${JSON.stringify(args)}`);
+        return null;
+      },
+      openOverlay: (opts) => {
+        calls.push(`openOverlay:${opts.key ?? ''}`);
+        return 'win-x';
+      },
+      closeOverlay: (id) => {
+        calls.push(`closeOverlay:${id}`);
+        return null;
+      },
+    });
+
+    // Absent from BOTH terminals() and agents(): refused with zero command/close calls
+    const missingDeps = makeCheckedDeps(
+      [{ address: 'other/t1', state: 'live' }],
+      [{ address: 'other/t1', status: 'working' }],
+    );
+    const expectedMissing = {
+      data: null,
+      error: 'This terminal is no longer running.',
+      standalone: true,
+    };
+    expect(ERROR_TERMINAL_NOT_RUNNING).toBe('This terminal is no longer running.');
+
+    const peekMissing = peekTerminal({ address: 't7' }, 'ov-1', missingDeps);
+    const assistMissing = assistTerminal({ address: 't7' }, 'ov-2', missingDeps);
+    const focusPaneMissing = focusTerminal({ address: 't7', paneId: 'p1' }, 'ov-3', missingDeps);
+    const focusPanelessMissing = focusTerminal(
+      { address: 't7', paneId: null },
+      'ov-4',
+      missingDeps,
+    );
+    const pinMissing = pinTerminal({ address: 't7', pinned: false }, missingDeps);
+
+    expect(peekMissing).toEqual(expectedMissing);
+    expect(assistMissing).toEqual(expectedMissing);
+    expect(focusPaneMissing).toEqual(expectedMissing);
+    expect(focusPanelessMissing).toEqual(expectedMissing);
+    expect(pinMissing).toEqual(expectedMissing);
+    expect(calls).toEqual([]);
+    expect(terminalReads).toBe(5);
+    expect(agentReads).toBe(5);
+
+    // Standalone notice renders without an action prefix; non-standalone errors keep the action prefix
+    expect(formatCommandErrorNotice('Peek', peekMissing)).toBe(
+      'This terminal is no longer running.',
+    );
+    expect(formatCommandErrorNotice('Assist', assistMissing)).toBe(
+      'This terminal is no longer running.',
+    );
+    expect(formatCommandErrorNotice('Focus', focusPaneMissing)).toBe(
+      'This terminal is no longer running.',
+    );
+    expect(formatCommandErrorNotice('Pin', pinMissing)).toBe('This terminal is no longer running.');
+    expect(formatCommandErrorNotice('Peek', { error: 'host error' })).toBe(
+      'Peek failed: host error',
+    );
+    expect(formatCommandErrorNotice('Peek', { error: null })).toBeNull();
+
+    // Listed as finished in terminals() EVEN THOUGH agents() still has it: refused (never revives)
+    terminalReads = 0;
+    agentReads = 0;
+    const finishedDeps = makeCheckedDeps(
+      [{ address: 'vps/t7', state: 'finished' }],
+      [{ address: 'vps/t7', status: 'working' }],
+    );
+    expect(peekTerminal({ address: 'vps/t7' }, 'ov-5', finishedDeps)).toEqual(expectedMissing);
+    expect(assistTerminal({ address: 'vps/t7' }, 'ov-6', finishedDeps)).toEqual(expectedMissing);
+    expect(focusTerminal({ address: 'vps/t7', paneId: 'p1' }, 'ov-7', finishedDeps)).toEqual(
+      expectedMissing,
+    );
+    expect(pinTerminal({ address: 'vps/t7', pinned: true }, finishedDeps)).toEqual(expectedMissing);
+    expect(calls).toEqual([]);
+    expect(terminalReads).toBe(4);
+    expect(agentReads).toBe(0);
+
+    // Fallback body present in agents() only (absent from terminals()): command runs normally
+    terminalReads = 0;
+    agentReads = 0;
+    const fallbackDeps = makeCheckedDeps([], [{ address: 't-fb', status: 'working' }]);
+    expect(peekTerminal({ address: 't-fb' }, 'ov-fb-1', fallbackDeps)).toEqual({
+      data: true,
+      error: null,
+    });
+    expect(assistTerminal({ address: 't-fb' }, 'ov-fb-2', fallbackDeps)).toEqual({
+      data: true,
+      error: null,
+    });
+    expect(focusTerminal({ address: 't-fb', paneId: 'p1' }, 'ov-fb-3', fallbackDeps)).toEqual({
+      data: true,
+      error: null,
+    });
+    expect(pinTerminal({ address: 't-fb', pinned: false }, fallbackDeps)).toEqual({
+      data: true,
+      error: null,
+    });
+    expect(terminalReads).toBe(4);
+    expect(agentReads).toBe(4);
+    expect(calls).toEqual([
+      'run:terminal.peek:{"terminal":"t-fb"}',
+      'closeOverlay:ov-fb-1',
+      'openOverlay:spaces-plus-assist-t-fb',
+      'closeOverlay:ov-fb-2',
+      'run:agent.focus:{"terminal":"t-fb"}',
+      'closeOverlay:ov-fb-3',
+      'run:terminal.pin:{"terminal":"t-fb","pinned":true}',
+    ]);
+
+    // Present live target in terminals(): reads terminals once per call, skips agents(), proceeds normally
+    calls.length = 0;
+    terminalReads = 0;
+    agentReads = 0;
+    const presentDeps = makeCheckedDeps([{ address: 'vps/t7', state: 'live' }], []);
+    expect(peekTerminal({ address: 'vps/t7' }, 'ov-8', presentDeps)).toEqual({
+      data: true,
+      error: null,
+    });
+    expect(assistTerminal({ address: 'vps/t7' }, 'ov-9', presentDeps)).toEqual({
+      data: true,
+      error: null,
+    });
+    expect(focusTerminal({ address: 'vps/t7', paneId: 'p1' }, 'ov-10', presentDeps)).toEqual({
+      data: true,
+      error: null,
+    });
+    expect(pinTerminal({ address: 'vps/t7', pinned: false }, presentDeps)).toEqual({
+      data: true,
+      error: null,
+    });
+    expect(terminalReads).toBe(4);
+    expect(agentReads).toBe(0);
+    expect(calls).toEqual([
+      'run:terminal.peek:{"terminal":"vps/t7"}',
+      'closeOverlay:ov-8',
+      'openOverlay:spaces-plus-assist-vps/t7',
+      'closeOverlay:ov-9',
+      'run:agent.focus:{"terminal":"vps/t7"}',
+      'closeOverlay:ov-10',
+      'run:terminal.pin:{"terminal":"vps/t7","pinned":true}',
+    ]);
+  });
+
   test('CM1-CM3: closeModOverlay, focusTerminal paneless fallback, pinTerminal, and openExternalUrl enforce guards and report errors', () => {
     const calls: string[] = [];
+    const liveT9 = () => [{ address: 't9', state: 'live' }];
     const deps: CommandDeps = {
+      terminals: liveT9,
       run: (cmd, args) => {
         calls.push(`${cmd}:${JSON.stringify(args)}`);
         return null;
@@ -1433,6 +1600,7 @@ describe('io/commands overlay failure ordering', () => {
       pinTerminal(
         { address: 't9', pinned: false },
         {
+          terminals: liveT9,
           run: () => {
             throw new Error('pin denied');
           },
@@ -1521,6 +1689,22 @@ describe('io/herdr reader', () => {
           pinned: true,
           focused: true,
         } as never,
+        // Review 8 step 7 (gap 11): unrecognized non-empty status word stays preserved as 'unknown'
+        {
+          address: 't-unknown',
+          pane: ' p2 ',
+          space: ' sp-1 ',
+          space_name: ' Alpha ',
+          tab: ' tab-2 ',
+          status: 'paused',
+          since: 1_760_000_001_000,
+          app: ' custom ',
+          program: { name: 'custom' },
+          title: ' Paused ',
+          pane_name: null,
+          pinned: false,
+          focused: false,
+        } as never,
         // Empty status is skipped (not an agent)
         {
           address: 't-empty',
@@ -1603,6 +1787,21 @@ describe('io/herdr reader', () => {
         paneName: 'Lead',
         pinned: true,
         focused: true,
+      },
+      {
+        address: 't-unknown',
+        pane: 'p2',
+        space: 'sp-1',
+        spaceName: 'Alpha',
+        tab: 'tab-2',
+        status: 'unknown',
+        sinceMs: 1_760_000_001_000,
+        app: 'custom',
+        programName: 'custom',
+        title: 'Paused',
+        paneName: null,
+        pinned: false,
+        focused: false,
       },
     ]);
     expect(input.panes).toEqual([
