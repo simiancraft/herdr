@@ -346,8 +346,13 @@ async function writeCompactJsonFile(path, payload, deps) {
   }
   const read = deps?.readTextFile ?? readTextFile;
   const write = deps?.writeTextFile ?? writeTextFile;
+  let expected = null;
   try {
-    const expected = await read(path);
+    expected = await read(path);
+  } catch {
+    expected = null;
+  }
+  try {
     await write(path, serialized, expected);
     return { saved: true, bytes };
   } catch (error) {
@@ -374,11 +379,14 @@ async function saveBoardConfig(config, deps) {
     throw new Error(result.message);
   }
 }
-async function loadCachedFactory(url, deps) {
+async function loadCachedFactory(url, machine, deps) {
   const path = resolveDataFile(FACTORY_CACHE_FILE, deps);
   const parsed = await readJsonFile(path, deps);
   const entry = parseCachedFactory(parsed);
-  if (entry === null || entry.url !== url.trim()) return null;
+  const normalizedMachine = machine !== null && machine.trim().length > 0 ? machine.trim() : null;
+  if (entry === null || entry.url !== url.trim() || entry.machine !== normalizedMachine) {
+    return null;
+  }
   return entry;
 }
 function saveCachedFactory(entry, deps) {
@@ -617,6 +625,7 @@ var FactoryLoader = class {
   lastAttemptAtMs = null;
   refreshGeneration = 0;
   configSaveGeneration = 0;
+  initGeneration = 0;
   initTask = null;
   refreshTask = null;
   configSaveTask = null;
@@ -638,20 +647,34 @@ var FactoryLoader = class {
   }
   startInit(host) {
     if (this.deps.isChecking()) return;
+    const initGen = ++this.initGeneration;
+    const saveGenAtStart = this.configSaveGeneration;
     this.initTask = host.spawn(async (asyncHost) => {
-      const config = await this.deps.loadConfig();
-      if (config === null) return;
-      this.boardConfig = config;
-      this.urlDraft = config.url;
-      this.machineDraft = config.machine;
-      this.deps.onSyncUrlDraft?.(config.url);
-      const cached = await this.deps.loadCache(config.url);
-      if (cached !== null) {
-        this.loadState = completeFactoryLoad(cached.factory, cached.fetchedAtMs);
-        asyncHost.notify();
-      }
-      if (!this.deps.isDemoMode()) {
-        this.startRefresh(asyncHost);
+      try {
+        const config = await this.deps.loadConfig();
+        if (initGen !== this.initGeneration || saveGenAtStart !== this.configSaveGeneration) {
+          return;
+        }
+        if (config === null) return;
+        this.boardConfig = config;
+        this.urlDraft = config.url;
+        this.machineDraft = config.machine;
+        this.deps.onSyncUrlDraft?.(config.url);
+        const cached = await this.deps.loadCache(config.url, config.machine);
+        if (initGen !== this.initGeneration || saveGenAtStart !== this.configSaveGeneration) {
+          return;
+        }
+        if (cached !== null) {
+          this.loadState = completeFactoryLoad(cached.factory, cached.fetchedAtMs);
+          asyncHost.notify();
+        }
+        if (!this.deps.isDemoMode()) {
+          this.startRefresh(asyncHost);
+        }
+      } finally {
+        if (initGen === this.initGeneration) {
+          this.initTask = null;
+        }
       }
     });
   }
@@ -761,6 +784,11 @@ var FactoryLoader = class {
     this.urlDraft = nextConfig.url;
     this.deps.onSyncUrlDraft?.(nextConfig.url);
     this.editingConfig = false;
+    if (this.initTask !== null) {
+      this.initTask.cancel();
+      this.initTask = null;
+    }
+    this.initGeneration += 1;
     if (this.configSaveTask !== null) {
       this.configSaveTask.cancel();
       this.configSaveTask = null;
@@ -795,9 +823,9 @@ var FactoryLoader = class {
         }
         if (saveGen !== this.configSaveGeneration) return;
         if (urlChanged) {
-          const cached = await this.deps.loadCache(nextConfig.url);
+          const cached = await this.deps.loadCache(nextConfig.url, nextConfig.machine);
           if (saveGen !== this.configSaveGeneration) return;
-          if (cached !== null && this.boardConfig?.url === nextConfig.url) {
+          if (cached !== null && this.boardConfig?.url === nextConfig.url && this.boardConfig?.machine === nextConfig.machine) {
             this.loadState = completeFactoryLoad(cached.factory, cached.fetchedAtMs);
             asyncHost.notify();
           }
@@ -814,6 +842,7 @@ var FactoryLoader = class {
   close() {
     this.refreshGeneration += 1;
     this.configSaveGeneration += 1;
+    this.initGeneration += 1;
     this.refreshInFlight = false;
     if (this.initTask !== null) {
       this.initTask.cancel();
@@ -11066,7 +11095,7 @@ var SpacesPlus = class extends View {
     fetchPages: (target, options) => fetchBoardPages(target, options),
     loadConfig: () => loadBoardConfig(),
     saveConfig: (config) => saveBoardConfig(config),
-    loadCache: (url) => loadCachedFactory(url),
+    loadCache: (url, machine) => loadCachedFactory(url, machine),
     saveCache: (entry) => saveCachedFactory(entry),
     formatCacheNotice,
     buildSnapshot: (pages, fetchedAtMs) => buildFactorySnapshot(pages, BURNDOWN_BLUEPRINT, fetchedAtMs),

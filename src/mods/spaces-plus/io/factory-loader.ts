@@ -32,7 +32,7 @@ export interface FactoryLoaderDeps {
   fetchPages: (target: BoardTarget, options: { machine: string | null }) => Promise<unknown[]>;
   loadConfig: () => Promise<BoardConfig | null>;
   saveConfig: (config: BoardConfig) => Promise<void>;
-  loadCache: (url: string) => Promise<CachedFactory | null>;
+  loadCache: (url: string, machine: string | null) => Promise<CachedFactory | null>;
   saveCache: (entry: CachedFactory) => Promise<SaveCacheResult>;
   formatCacheNotice: (result: SaveCacheResult) => string | null;
   buildSnapshot: (pages: readonly unknown[], fetchedAtMs: number) => Factory;
@@ -69,6 +69,7 @@ export class FactoryLoader {
   private lastAttemptAtMs: number | null = null;
   private refreshGeneration = 0;
   private configSaveGeneration = 0;
+  private initGeneration = 0;
   private initTask: CancellableTask | null = null;
   private refreshTask: CancellableTask | null = null;
   private configSaveTask: CancellableTask | null = null;
@@ -94,21 +95,35 @@ export class FactoryLoader {
   startInit(host: FactoryLoaderHost): void {
     if (this.deps.isChecking()) return;
 
+    const initGen = ++this.initGeneration;
+    const saveGenAtStart = this.configSaveGeneration;
     this.initTask = host.spawn(async (asyncHost) => {
-      const config = await this.deps.loadConfig();
-      if (config === null) return;
-      this.boardConfig = config;
-      this.urlDraft = config.url;
-      this.machineDraft = config.machine;
-      this.deps.onSyncUrlDraft?.(config.url);
+      try {
+        const config = await this.deps.loadConfig();
+        if (initGen !== this.initGeneration || saveGenAtStart !== this.configSaveGeneration) {
+          return;
+        }
+        if (config === null) return;
+        this.boardConfig = config;
+        this.urlDraft = config.url;
+        this.machineDraft = config.machine;
+        this.deps.onSyncUrlDraft?.(config.url);
 
-      const cached = await this.deps.loadCache(config.url);
-      if (cached !== null) {
-        this.loadState = completeFactoryLoad(cached.factory, cached.fetchedAtMs);
-        asyncHost.notify();
-      }
-      if (!this.deps.isDemoMode()) {
-        this.startRefresh(asyncHost);
+        const cached = await this.deps.loadCache(config.url, config.machine);
+        if (initGen !== this.initGeneration || saveGenAtStart !== this.configSaveGeneration) {
+          return;
+        }
+        if (cached !== null) {
+          this.loadState = completeFactoryLoad(cached.factory, cached.fetchedAtMs);
+          asyncHost.notify();
+        }
+        if (!this.deps.isDemoMode()) {
+          this.startRefresh(asyncHost);
+        }
+      } finally {
+        if (initGen === this.initGeneration) {
+          this.initTask = null;
+        }
       }
     });
   }
@@ -236,6 +251,11 @@ export class FactoryLoader {
     this.deps.onSyncUrlDraft?.(nextConfig.url);
     this.editingConfig = false;
 
+    if (this.initTask !== null) {
+      this.initTask.cancel();
+      this.initTask = null;
+    }
+    this.initGeneration += 1;
     if (this.configSaveTask !== null) {
       this.configSaveTask.cancel();
       this.configSaveTask = null;
@@ -272,9 +292,13 @@ export class FactoryLoader {
         }
         if (saveGen !== this.configSaveGeneration) return;
         if (urlChanged) {
-          const cached = await this.deps.loadCache(nextConfig.url);
+          const cached = await this.deps.loadCache(nextConfig.url, nextConfig.machine);
           if (saveGen !== this.configSaveGeneration) return;
-          if (cached !== null && this.boardConfig?.url === nextConfig.url) {
+          if (
+            cached !== null &&
+            this.boardConfig?.url === nextConfig.url &&
+            this.boardConfig?.machine === nextConfig.machine
+          ) {
             this.loadState = completeFactoryLoad(cached.factory, cached.fetchedAtMs);
             asyncHost.notify();
           }
@@ -292,6 +316,7 @@ export class FactoryLoader {
   close(): void {
     this.refreshGeneration += 1;
     this.configSaveGeneration += 1;
+    this.initGeneration += 1;
     this.refreshInFlight = false;
     if (this.initTask !== null) {
       this.initTask.cancel();

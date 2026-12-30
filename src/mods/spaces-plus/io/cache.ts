@@ -495,8 +495,14 @@ async function writeCompactJsonFile(
 
   const read = deps?.readTextFile ?? readTextFile;
   const write = deps?.writeTextFile ?? writeTextFile;
+  let expected: string | null = null;
   try {
-    const expected = await read(path);
+    expected = await read(path);
+  } catch {
+    // An unreadable or oversized prior file counts as no cache; attempt a fresh write.
+    expected = null;
+  }
+  try {
     await write(path, serialized, expected);
     return { saved: true, bytes };
   } catch (error) {
@@ -528,15 +534,22 @@ export async function saveBoardConfig(config: BoardConfig, deps?: CacheDeps): Pr
   }
 }
 
-/** Loads the cached Factory for `url`, or returns null on missing/corrupt/version-mismatched data. */
+/**
+ * Loads the cached Factory for `url` and `machine`, or returns null on missing,
+ * unreadable, corrupt, version-mismatched, or URL/machine-mismatched data.
+ */
 export async function loadCachedFactory(
   url: string,
+  machine: string | null,
   deps?: CacheDeps,
 ): Promise<CachedFactory | null> {
   const path = resolveDataFile(FACTORY_CACHE_FILE, deps);
   const parsed = await readJsonFile(path, deps);
   const entry = parseCachedFactory(parsed);
-  if (entry === null || entry.url !== url.trim()) return null;
+  const normalizedMachine = machine !== null && machine.trim().length > 0 ? machine.trim() : null;
+  if (entry === null || entry.url !== url.trim() || entry.machine !== normalizedMachine) {
+    return null;
+  }
   return entry;
 }
 
