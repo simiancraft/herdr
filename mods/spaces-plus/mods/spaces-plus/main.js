@@ -83,17 +83,34 @@ var STATION_ROLES = /* @__PURE__ */ new Set([
   "unknown"
 ]);
 var LINE_STATES = /* @__PURE__ */ new Set(["active", "paused", "finishing", "unknown"]);
+var MAX_VALID_EPOCH_MS = 864e13;
+function hasControlChar(value) {
+  for (let i = 0; i < value.length; i += 1) {
+    const code = value.charCodeAt(i);
+    if (code <= 31 || code === 127) return true;
+  }
+  return false;
+}
 function isRecord(value) {
   return typeof value === "object" && value !== null && !Array.isArray(value);
 }
-function isFiniteNumber(value) {
-  return typeof value === "number" && Number.isFinite(value);
+function isValidEpochMs(value) {
+  return typeof value === "number" && Number.isFinite(value) && value >= 0 && value <= MAX_VALID_EPOCH_MS;
+}
+function isNullableValidEpochMs(value) {
+  return value === null || isValidEpochMs(value);
+}
+function isNonNegativeSafeInt(value) {
+  return typeof value === "number" && Number.isSafeInteger(value) && value >= 0;
+}
+function isNullableNonNegativeSafeInt(value) {
+  return value === null || isNonNegativeSafeInt(value);
+}
+function isNullablePositiveSafeInt(value) {
+  return value === null || typeof value === "number" && Number.isSafeInteger(value) && value > 0;
 }
 function isNullableString(value) {
   return value === null || typeof value === "string";
-}
-function isNullableFiniteNumber(value) {
-  return value === null || isFiniteNumber(value);
 }
 function parseStringArray(value) {
   if (!Array.isArray(value)) return null;
@@ -145,7 +162,7 @@ function parseStationExits(raw) {
 }
 function parseStationMetrics(raw) {
   if (!isRecord(raw)) return null;
-  if (!(isNullableFiniteNumber(raw.arrivals) && isNullableFiniteNumber(raw.departures) && isNullableFiniteNumber(raw.retries) && isNullableString(raw.waitingShare))) {
+  if (!(isNullableNonNegativeSafeInt(raw.arrivals) && isNullableNonNegativeSafeInt(raw.departures) && isNullableNonNegativeSafeInt(raw.retries) && isNullableString(raw.waitingShare))) {
     return null;
   }
   return {
@@ -166,7 +183,7 @@ function parseStation(raw) {
   const cardIds = parseStringArray(raw.cardIds);
   const exits = parseStationExits(raw.exits);
   const metrics = parseStationMetrics(raw.metrics);
-  if (column === null || presence === null || role === null || cardIds === null || exits === null || metrics === null || !isNullableFiniteNumber(raw.oldestPlacedAtMs)) {
+  if (column === null || presence === null || role === null || cardIds === null || exits === null || metrics === null || !isNullableValidEpochMs(raw.oldestPlacedAtMs)) {
     return null;
   }
   return {
@@ -186,7 +203,7 @@ function parseStation(raw) {
 function parseCard(raw) {
   if (!isRecord(raw)) return null;
   if (typeof raw.id !== "string" || typeof raw.title !== "string") return null;
-  if (!isNullableFiniteNumber(raw.number)) return null;
+  if (!isNullablePositiveSafeInt(raw.number)) return null;
   const itemType = parseEnum(raw.itemType, CARD_ITEM_TYPES);
   if (itemType === null) return null;
   const kind = parseEnum(raw.kind, ISSUE_KINDS);
@@ -212,10 +229,10 @@ function parseCard(raw) {
   let blockedByTotal;
   if (raw.blockedByTotal === null) {
     blockedByTotal = null;
-  } else if (typeof raw.blockedByTotal === "number" && Number.isInteger(raw.blockedByTotal) && raw.blockedByTotal >= 0) {
+  } else if (isNonNegativeSafeInt(raw.blockedByTotal)) {
     blockedByTotal = raw.blockedByTotal;
   }
-  if (trackerState === null || childKeys === null || blockedByKeys === null || blockedByTotal === void 0 || !isNullableString(raw.repository) || !isNullableString(raw.stationId) || !isNullableString(raw.discrepancy) || flag === void 0 || typeof raw.isParent !== "boolean" || !isNullableString(raw.parentRepository) || !isNullableFiniteNumber(raw.parentNumber) || !isNullableFiniteNumber(raw.childrenReported) || !isNullableString(raw.waitReason) || !isNullableFiniteNumber(raw.placedAtMs) || !isNullableString(raw.seatLabel) || !isNullableString(raw.bodyId) || !isNullableString(raw.worktreePath) || !isNullableFiniteNumber(raw.prNumber) || !isNullableString(raw.prUrl) || !isNullableString(raw.url) || !isNullableString(raw.latestEvidence)) {
+  if (trackerState === null || childKeys === null || blockedByKeys === null || blockedByTotal === void 0 || !isNullableString(raw.repository) || !isNullableString(raw.stationId) || !isNullableString(raw.discrepancy) || flag === void 0 || typeof raw.isParent !== "boolean" || !isNullableString(raw.parentRepository) || !isNullablePositiveSafeInt(raw.parentNumber) || !isNullableNonNegativeSafeInt(raw.childrenReported) || !isNullableString(raw.waitReason) || !isNullableValidEpochMs(raw.placedAtMs) || !isNullableString(raw.seatLabel) || !isNullableString(raw.bodyId) || !isNullableString(raw.worktreePath) || !isNullablePositiveSafeInt(raw.prNumber) || !isNullableString(raw.prUrl) || !isNullableString(raw.url) || !isNullableString(raw.latestEvidence)) {
     return null;
   }
   return {
@@ -250,7 +267,7 @@ function parseCard(raw) {
 }
 function parseFactory(raw) {
   if (!isRecord(raw)) return null;
-  if (typeof raw.id !== "string" || typeof raw.name !== "string" || typeof raw.repository !== "string" || typeof raw.boardLabel !== "string" || typeof raw.blueprintVersion !== "string" || !isNullableString(raw.blueprintMismatchNote) || typeof raw.sourceLabel !== "string" || !isFiniteNumber(raw.refreshedAtMs) || !isNullableFiniteNumber(raw.boardUpdatedAtMs) || !isNullableString(raw.staleError) || !isNullableString(raw.pauseReason) || !isNullableString(raw.driverLabel) || !isNullableFiniteNumber(raw.workforceOccupied) || !isNullableFiniteNumber(raw.workforceCapacity) || !isFiniteNumber(raw.decisionCount) || !isFiniteNumber(raw.discrepancyCount)) {
+  if (typeof raw.id !== "string" || typeof raw.name !== "string" || typeof raw.repository !== "string" || typeof raw.boardLabel !== "string" || typeof raw.blueprintVersion !== "string" || !isNullableString(raw.blueprintMismatchNote) || typeof raw.sourceLabel !== "string" || !isValidEpochMs(raw.refreshedAtMs) || !isNullableValidEpochMs(raw.boardUpdatedAtMs) || !isNullableString(raw.staleError) || !isNullableString(raw.pauseReason) || !isNullableString(raw.driverLabel) || !isNullableNonNegativeSafeInt(raw.workforceOccupied) || !isNullableNonNegativeSafeInt(raw.workforceCapacity) || !isNonNegativeSafeInt(raw.decisionCount) || !isNonNegativeSafeInt(raw.discrepancyCount)) {
     return null;
   }
   const lineState = parseEnum(raw.lineState, LINE_STATES);
@@ -304,27 +321,31 @@ function parseFactory(raw) {
 function parseBoardConfig(raw) {
   if (!isRecord(raw)) return null;
   if (raw.version !== void 0 && raw.version !== BOARD_CONFIG_VERSION) return null;
-  if (typeof raw.url !== "string" || raw.url.trim().length === 0) return null;
+  if (typeof raw.url !== "string") return null;
+  const url = raw.url.trim();
+  if (url.length === 0 || hasControlChar(url)) return null;
   if (!isNullableString(raw.machine)) return null;
   const machine = raw.machine === null ? null : raw.machine.trim();
-  if (machine !== null && machine.length === 0) return null;
+  if (machine !== null && (machine.length === 0 || hasControlChar(machine))) return null;
   return {
-    url: raw.url.trim(),
+    url,
     machine
   };
 }
 function parseCachedFactory(raw) {
   if (!isRecord(raw)) return null;
   if (raw.version !== FACTORY_CACHE_VERSION) return null;
-  if (typeof raw.url !== "string" || raw.url.trim().length === 0) return null;
+  if (typeof raw.url !== "string") return null;
+  const url = raw.url.trim();
+  if (url.length === 0 || hasControlChar(url)) return null;
   if (!isNullableString(raw.machine)) return null;
-  if (!isFiniteNumber(raw.fetchedAtMs)) return null;
+  if (!isValidEpochMs(raw.fetchedAtMs)) return null;
   const factory = parseFactory(raw.factory);
   if (factory === null) return null;
   const machine = raw.machine === null ? null : raw.machine.trim();
-  if (machine !== null && machine.length === 0) return null;
+  if (machine !== null && (machine.length === 0 || hasControlChar(machine))) return null;
   return {
-    url: raw.url.trim(),
+    url,
     machine,
     fetchedAtMs: raw.fetchedAtMs,
     factory
@@ -854,12 +875,13 @@ function selectOrbitalMoons(moons, maxCount, isPriority, isSelected) {
 }
 
 // src/mods/spaces-plus/model/live/parse.ts
+var MAX_VALID_EPOCH_MS2 = 864e13;
 function isRecord2(value) {
   return typeof value === "object" && value !== null && !Array.isArray(value);
 }
-function readNonEmptyString(record, key) {
+function readNonBlankString(record, key) {
   const value = record[key];
-  return typeof value === "string" && value.length > 0 ? value : null;
+  return typeof value === "string" && value.trim().length > 0 ? value : null;
 }
 function readTrimmedString(record, key) {
   const value = record[key];
@@ -867,9 +889,9 @@ function readTrimmedString(record, key) {
   const trimmed = value.trim();
   return trimmed.length > 0 ? trimmed : null;
 }
-function readFiniteNumber(record, key) {
+function readEpochMs(record, key) {
   const value = record[key];
-  return typeof value === "number" && Number.isFinite(value) ? value : null;
+  return typeof value === "number" && Number.isFinite(value) && value >= 0 && value <= MAX_VALID_EPOCH_MS2 ? value : null;
 }
 function parseAgentStatus(value) {
   if (typeof value !== "string") return null;
@@ -897,6 +919,63 @@ function parseTerminalState(value) {
 function isLiveTerminalState(state) {
   return state === "live";
 }
+function parseRawMachine(entry) {
+  if (!isRecord2(entry)) return null;
+  const rawLayout = entry.layout;
+  if (rawLayout !== "loading" && rawLayout !== "ready" && rawLayout !== "unavailable") {
+    return null;
+  }
+  const rawName = entry.name;
+  let name;
+  if (rawName === null || rawName === void 0) {
+    name = null;
+  } else if (typeof rawName === "string") {
+    const trimmed = rawName.trim();
+    name = trimmed.length > 0 ? trimmed : null;
+  } else {
+    return null;
+  }
+  return { name, layout: rawLayout };
+}
+function parseRawSpace(entry) {
+  if (!isRecord2(entry)) return null;
+  const id = readTrimmedString(entry, "id");
+  if (id === null) return null;
+  const rawMachine = entry.machine;
+  let machine;
+  if (rawMachine === null || rawMachine === void 0) {
+    machine = null;
+  } else if (typeof rawMachine === "string") {
+    const trimmed = rawMachine.trim();
+    machine = trimmed.length > 0 ? trimmed : null;
+  } else {
+    return null;
+  }
+  return {
+    id,
+    name: readTrimmedString(entry, "name") ?? id,
+    named: entry.named === true,
+    folder: readNonBlankString(entry, "folder"),
+    machine,
+    branch: readTrimmedString(entry, "branch"),
+    active: entry.active === true
+  };
+}
+function parseRawPane(entry) {
+  if (!isRecord2(entry)) return null;
+  const pane = readTrimmedString(entry, "pane");
+  if (pane === null) return null;
+  return {
+    pane,
+    terminal: readTrimmedString(entry, "terminal"),
+    tab: readTrimmedString(entry, "tab") ?? "",
+    title: readTrimmedString(entry, "title"),
+    name: readTrimmedString(entry, "name"),
+    cwd: readNonBlankString(entry, "cwd"),
+    branch: readTrimmedString(entry, "branch"),
+    focused: entry.focused === true
+  };
+}
 function parseRawAgent(entry) {
   if (!isRecord2(entry)) return null;
   const address = readTrimmedString(entry, "address");
@@ -909,7 +988,7 @@ function parseRawAgent(entry) {
     space: readTrimmedString(entry, "space"),
     tab: readTrimmedString(entry, "tab"),
     status,
-    sinceMs: readFiniteNumber(entry, "since"),
+    sinceMs: readEpochMs(entry, "since"),
     app: readTrimmedString(entry, "app"),
     programName: extractProgramName(entry.program),
     title: readTrimmedString(entry, "title"),
@@ -972,12 +1051,12 @@ function parseRawTerminal(entry) {
   const app = reportObj !== null ? readTrimmedString(reportObj, "app") : null;
   const statusMessage = reportObj !== null ? readTrimmedString(reportObj, "msg") : null;
   const blockedKind = reportObj !== null ? parseBlockedKind(reportObj.kind) : null;
-  const statusMs = readFiniteNumber(entry, "status_ms");
+  const statusMs = readEpochMs(entry, "status_ms");
   const reportedTitle = reportObj !== null ? readTrimmedString(reportObj, "title") : null;
   const argv = parseStringArray2(entry.argv);
   const foregroundArgv = foregroundObj !== null ? parseStringArray2(foregroundObj.argv) : [];
-  const cwd = readNonEmptyString(entry, "cwd");
-  const foregroundCwd = foregroundObj !== null ? readNonEmptyString(foregroundObj, "cwd") : null;
+  const cwd = readNonBlankString(entry, "cwd");
+  const foregroundCwd = foregroundObj !== null ? readNonBlankString(foregroundObj, "cwd") : null;
   return {
     address,
     state: parseTerminalState(entry.state),
@@ -1001,13 +1080,16 @@ function parseRawTerminal(entry) {
 
 // src/mods/spaces-plus/io/herdr.ts
 import { agents, checking as checking2, window as herdrWindow, machines, panes, spaces, terminals } from "herdr";
-function trimToNull(value) {
-  if (typeof value !== "string") return null;
-  const trimmed = value.trim();
-  return trimmed.length > 0 ? trimmed : null;
-}
-function nonEmptyToNull(value) {
-  return typeof value === "string" && value.length > 0 ? value : null;
+function collectParsed(rawStore, parse) {
+  if (!Array.isArray(rawStore)) return [];
+  const out = [];
+  for (const entry of rawStore) {
+    const parsed = parse(entry);
+    if (parsed !== null) {
+      out.push(parsed);
+    }
+  }
+  return out;
 }
 function isChecking(deps) {
   return (deps?.checking ?? checking2)();
@@ -1039,51 +1121,12 @@ function readHerdrInput(deps) {
   const readAgents = deps?.agents ?? agents;
   const readPanes = deps?.panes ?? panes;
   const readTerminals = deps?.terminals ?? terminals;
-  const rawMachines = readMachines().map((m) => ({
-    name: trimToNull(m.name),
-    layout: m.layout
-  }));
-  const rawSpaces = readSpaces().map((s) => ({
-    id: s.id,
-    name: s.name,
-    named: s.named,
-    folder: nonEmptyToNull(s.folder),
-    machine: trimToNull(s.machine),
-    branch: trimToNull(s.branch),
-    active: s.active
-  }));
-  const rawAgents = [];
-  const agentEntries = readAgents();
-  for (const entry of agentEntries) {
-    const parsed = parseRawAgent(entry);
-    if (parsed !== null) {
-      rawAgents.push(parsed);
-    }
-  }
-  const rawPanes = readPanes().map((p) => ({
-    pane: p.pane,
-    terminal: trimToNull(p.terminal),
-    tab: p.tab,
-    title: trimToNull(p.title),
-    name: trimToNull(p.name),
-    cwd: nonEmptyToNull(p.cwd),
-    branch: trimToNull(p.branch),
-    focused: p.focused
-  }));
-  const rawTerminals = [];
-  const terminalEntries = readTerminals();
-  for (const entry of terminalEntries) {
-    const parsed = parseRawTerminal(entry);
-    if (parsed !== null) {
-      rawTerminals.push(parsed);
-    }
-  }
   return {
-    machines: rawMachines,
-    spaces: rawSpaces,
-    agents: rawAgents,
-    panes: rawPanes,
-    terminals: rawTerminals
+    machines: collectParsed(readMachines(), parseRawMachine),
+    spaces: collectParsed(readSpaces(), parseRawSpace),
+    agents: collectParsed(readAgents(), parseRawAgent),
+    panes: collectParsed(readPanes(), parseRawPane),
+    terminals: collectParsed(readTerminals(), parseRawTerminal)
   };
 }
 
@@ -4849,21 +4892,25 @@ function asNonEmptyString(value) {
   const trimmed = value.trim();
   return trimmed.length > 0 ? trimmed : null;
 }
-function asFiniteNumber(value) {
-  return typeof value === "number" && Number.isFinite(value) ? value : null;
+var MAX_VALID_EPOCH_MS3 = 864e13;
+function asPositiveSafeInt(value) {
+  return typeof value === "number" && Number.isSafeInteger(value) && value > 0 ? value : null;
+}
+function asNonNegativeSafeInt(value) {
+  return typeof value === "number" && Number.isSafeInteger(value) && value >= 0 ? value : null;
 }
 function asArray(value) {
   return Array.isArray(value) ? value : [];
 }
 function parseTimestampMs(value) {
-  if (typeof value === "number" && Number.isFinite(value)) {
-    return value;
+  if (typeof value === "number") {
+    return Number.isFinite(value) && value >= 0 && value <= MAX_VALID_EPOCH_MS3 ? value : null;
   }
   if (typeof value === "string") {
     const trimmed = value.trim();
     if (trimmed.length === 0) return null;
     const parsed = Date.parse(trimmed);
-    return Number.isFinite(parsed) ? parsed : null;
+    return Number.isFinite(parsed) && parsed >= 0 && parsed <= MAX_VALID_EPOCH_MS3 ? parsed : null;
   }
   return null;
 }
@@ -4914,7 +4961,7 @@ function extractBlockedBy(blockedByField) {
   const keys = [];
   for (const node of asArray(blockedByField.nodes)) {
     if (!isRecord4(node)) continue;
-    const num = asFiniteNumber(node.number);
+    const num = asPositiveSafeInt(node.number);
     const repo = isRecord4(node.repository) ? asNonEmptyString(node.repository.nameWithOwner) : null;
     if (num === null || repo === null) continue;
     const key = cardRefKey(repo, num);
@@ -4923,8 +4970,7 @@ function extractBlockedBy(blockedByField) {
       keys.push(key);
     }
   }
-  const rawTotal = blockedByField.totalCount;
-  const total = typeof rawTotal === "number" && Number.isInteger(rawTotal) && rawTotal >= 0 ? rawTotal : null;
+  const total = asNonNegativeSafeInt(blockedByField.totalCount);
   return { keys, total };
 }
 function extractLinkedPr(prRefsField) {
@@ -4933,7 +4979,7 @@ function extractLinkedPr(prRefsField) {
   }
   for (const node of asArray(prRefsField.nodes)) {
     if (!isRecord4(node)) continue;
-    const num = asFiniteNumber(node.number);
+    const num = asPositiveSafeInt(node.number);
     if (num !== null) {
       return { prNumber: num, prUrl: asNonEmptyString(node.url) };
     }
@@ -4945,7 +4991,7 @@ function extractRepoFromUrl(url) {
   return match?.[1] ?? null;
 }
 function parseBoardPages(pages) {
-  if (pages.length === 0) {
+  if (!Array.isArray(pages) || pages.length === 0) {
     throw new Error("Incomplete board read: no pages received.");
   }
   let boardTitle = "GitHub Project";
@@ -4997,8 +5043,8 @@ function parseBoardPages(pages) {
     if (!isRecord4(projectV2.items)) {
       throw new Error(`Incomplete board read: page ${pageIdx + 1} is missing items.`);
     }
-    const pageTotal = projectV2.items.totalCount;
-    if (typeof pageTotal !== "number" || !Number.isInteger(pageTotal) || pageTotal < 0) {
+    const pageTotal = asNonNegativeSafeInt(projectV2.items.totalCount);
+    if (pageTotal === null) {
       throw new Error(
         `Incomplete board read: page ${pageIdx + 1} is missing a valid items.totalCount.`
       );
@@ -5059,7 +5105,7 @@ function parseBoardItem(item, fallbackIndex) {
   let prUrl = null;
   if (content !== null && typename === "Issue") {
     itemType = "issue";
-    number = asFiniteNumber(content.number);
+    number = asPositiveSafeInt(content.number);
     title = asNonEmptyString(content.title) ?? (number !== null ? `Issue #${number}` : "Untitled issue");
     url = asNonEmptyString(content.url);
     repository = (isRecord4(content.repository) ? asNonEmptyString(content.repository.nameWithOwner) : null) ?? (url !== null ? extractRepoFromUrl(url) : null);
@@ -5067,14 +5113,14 @@ function parseBoardItem(item, fallbackIndex) {
     issueType = isRecord4(content.issueType) ? asNonEmptyString(content.issueType.name) : null;
     labels = extractLabelNames(content.labels);
     if (isRecord4(content.parent)) {
-      const reportedParentNum = asFiniteNumber(content.parent.number);
+      const reportedParentNum = asPositiveSafeInt(content.parent.number);
       const reportedParentRepo = isRecord4(content.parent.repository) ? asNonEmptyString(content.parent.repository.nameWithOwner) : null;
       if (reportedParentNum !== null && reportedParentRepo !== null) {
         parentNumber = reportedParentNum;
         parentRepository = reportedParentRepo;
       }
     }
-    childrenReported = isRecord4(content.subIssuesSummary) ? asFiniteNumber(content.subIssuesSummary.total) : null;
+    childrenReported = isRecord4(content.subIssuesSummary) ? asNonNegativeSafeInt(content.subIssuesSummary.total) : null;
     const blockedBy = extractBlockedBy(content.blockedBy);
     blockedByKeys = blockedBy.keys;
     blockedByTotal = blockedBy.total;
@@ -5083,7 +5129,7 @@ function parseBoardItem(item, fallbackIndex) {
     prUrl = linkedPr.prUrl;
   } else if (content !== null && typename === "PullRequest") {
     itemType = "pull-request";
-    number = asFiniteNumber(content.number);
+    number = asPositiveSafeInt(content.number);
     title = asNonEmptyString(content.title) ?? (number !== null ? `PR #${number}` : "Untitled pull request");
     url = asNonEmptyString(content.url);
     repository = (isRecord4(content.repository) ? asNonEmptyString(content.repository.nameWithOwner) : null) ?? (url !== null ? extractRepoFromUrl(url) : null);
@@ -5116,6 +5162,249 @@ function parseBoardItem(item, fallbackIndex) {
     prNumber,
     prUrl
   };
+}
+
+// src/mods/spaces-plus/model/factory/routes.ts
+var VALID_STATION_ROLES = /* @__PURE__ */ new Set([
+  "work",
+  "decision",
+  "parked",
+  "dlq",
+  "done",
+  "unknown"
+]);
+function isBlueprintRecord(value) {
+  return typeof value === "object" && value !== null && !Array.isArray(value);
+}
+function readBlueprintString(value) {
+  if (typeof value !== "string") return null;
+  const trimmed = value.trim();
+  return trimmed.length > 0 ? trimmed : null;
+}
+function parseBlueprintRole(value) {
+  return typeof value === "string" && VALID_STATION_ROLES.has(value) ? value : "unknown";
+}
+function sanitizeBlueprintEdges(raw) {
+  if (!Array.isArray(raw)) return [];
+  const out = [];
+  for (const entry of raw) {
+    if (!isBlueprintRecord(entry)) continue;
+    const from = readBlueprintString(entry.from);
+    const to = readBlueprintString(entry.to);
+    const event = readBlueprintString(entry.event);
+    if (from === null || to === null || event === null) continue;
+    const guard = readBlueprintString(entry.guard);
+    out.push({ from, to, event, guard });
+  }
+  return out;
+}
+function sanitizeBlueprint(raw) {
+  if (!isBlueprintRecord(raw)) {
+    return {
+      source: { machine: "", lanes: "" },
+      phases: [],
+      lanes: [],
+      edges: [],
+      globalEdges: []
+    };
+  }
+  const rawSource = isBlueprintRecord(raw.source) ? raw.source : null;
+  const source = {
+    machine: rawSource !== null && typeof rawSource.machine === "string" ? rawSource.machine : "",
+    lanes: rawSource !== null && typeof rawSource.lanes === "string" ? rawSource.lanes : ""
+  };
+  const phases = [];
+  const seenPhaseKeys = /* @__PURE__ */ new Set();
+  if (Array.isArray(raw.phases)) {
+    for (const entry of raw.phases) {
+      if (!isBlueprintRecord(entry)) continue;
+      const key = readBlueprintString(entry.key);
+      if (key === null || seenPhaseKeys.has(key)) continue;
+      seenPhaseKeys.add(key);
+      phases.push({
+        key,
+        label: readBlueprintString(entry.label) ?? key,
+        emoji: typeof entry.emoji === "string" ? entry.emoji : "",
+        color: typeof entry.color === "string" ? entry.color : ""
+      });
+    }
+  }
+  const lanes = [];
+  const seenLaneKeys = /* @__PURE__ */ new Set();
+  if (Array.isArray(raw.lanes)) {
+    for (const entry of raw.lanes) {
+      if (!isBlueprintRecord(entry)) continue;
+      const key = readBlueprintString(entry.key);
+      const phase = readBlueprintString(entry.phase);
+      const name = readBlueprintString(entry.name);
+      if (key === null || phase === null || name === null || seenLaneKeys.has(key)) continue;
+      seenLaneKeys.add(key);
+      lanes.push({
+        key,
+        phase,
+        name,
+        label: readBlueprintString(entry.label) ?? name,
+        state: typeof entry.state === "string" ? entry.state : "",
+        role: parseBlueprintRole(entry.role)
+      });
+    }
+  }
+  return {
+    source,
+    phases,
+    lanes,
+    edges: sanitizeBlueprintEdges(raw.edges),
+    globalEdges: sanitizeBlueprintEdges(raw.globalEdges)
+  };
+}
+function defaultCollapsedPhases(factory) {
+  const collapsed = /* @__PURE__ */ new Set();
+  for (const phase of factory.phases) {
+    if (phase.collapsedByDefault) {
+      collapsed.add(phase.id);
+    }
+  }
+  return collapsed;
+}
+var RIGHT_COLUMN_ORDER = /* @__PURE__ */ new Map([
+  ["phase-human", 0],
+  ["phase-panel", 1],
+  ["phase-dead-letters", 2]
+]);
+function orderedDiagramPhases(factory) {
+  const carving = [];
+  const delivery = [];
+  const decisions = [];
+  for (const phase of factory.phases) {
+    if (phase.column === "carving") carving.push(phase);
+    else if (phase.column === "delivery") delivery.push(phase);
+    else decisions.push(phase);
+  }
+  decisions.sort((a, b) => {
+    const rankA = RIGHT_COLUMN_ORDER.get(a.id) ?? 100;
+    const rankB = RIGHT_COLUMN_ORDER.get(b.id) ?? 100;
+    return rankA - rankB;
+  });
+  return [...carving, ...delivery, ...decisions];
+}
+function collectInterPhaseStationPairs(stations, stationById) {
+  const seenPairs = /* @__PURE__ */ new Set();
+  const buckets = /* @__PURE__ */ new Map();
+  for (const source of stations) {
+    for (const exit of source.exits) {
+      const target = stationById.get(exit.toStationId);
+      if (target === void 0) continue;
+      if (source.id === target.id) continue;
+      if (source.phaseId === target.phaseId) continue;
+      const pairKey = `${source.id}->${target.id}`;
+      if (seenPairs.has(pairKey)) continue;
+      seenPairs.add(pairKey);
+      const unavailable = source.presence === "blueprint-only" || target.presence === "blueprint-only";
+      const phaseKey = `${source.phaseId}->${target.phaseId}`;
+      const existing = buckets.get(phaseKey);
+      if (existing === void 0) {
+        buckets.set(phaseKey, {
+          from: source.phaseId,
+          to: target.phaseId,
+          stationPairs: 1,
+          allUnavailable: unavailable
+        });
+      } else {
+        existing.stationPairs += 1;
+        existing.allUnavailable = existing.allUnavailable && unavailable;
+      }
+    }
+  }
+  return buckets;
+}
+function selectDiagramEdges(factory, options) {
+  const stationById = /* @__PURE__ */ new Map();
+  for (const station of factory.stations) {
+    stationById.set(station.id, station);
+  }
+  const focusStationId = options?.focusStationId ?? null;
+  if (focusStationId !== null) {
+    const station = stationById.get(focusStationId);
+    if (station === void 0) return [];
+    const buckets2 = collectInterPhaseStationPairs([station], stationById);
+    return [...buckets2.values()].map((b) => ({
+      from: b.from,
+      to: b.to,
+      stationPairs: b.stationPairs,
+      subdued: b.allUnavailable
+    }));
+  }
+  const focusPhaseId = options?.focusPhaseId ?? null;
+  if (focusPhaseId !== null) {
+    const phaseStations = factory.stations.filter((s) => s.phaseId === focusPhaseId);
+    const buckets2 = collectInterPhaseStationPairs(phaseStations, stationById);
+    return [...buckets2.values()].map((b) => ({
+      from: b.from,
+      to: b.to,
+      stationPairs: b.stationPairs,
+      subdued: b.allUnavailable
+    }));
+  }
+  const buckets = collectInterPhaseStationPairs(factory.stations, stationById);
+  const phases = orderedDiagramPhases(factory);
+  const deliveryPhases = phases.filter((p) => p.column === "delivery");
+  const sidePhases = phases.filter((p) => p.column !== "delivery");
+  const edges = [];
+  for (let i = 0; i < deliveryPhases.length - 1; i += 1) {
+    const current = deliveryPhases[i];
+    const next = deliveryPhases[i + 1];
+    if (current === void 0 || next === void 0) continue;
+    const agg = buckets.get(`${current.id}->${next.id}`);
+    if (agg !== void 0) {
+      edges.push({
+        from: agg.from,
+        to: agg.to,
+        stationPairs: agg.stationPairs,
+        subdued: agg.allUnavailable
+      });
+    }
+  }
+  for (const side of sidePhases) {
+    let bestIn = null;
+    let bestOut = null;
+    for (const del of deliveryPhases) {
+      const incoming = buckets.get(`${del.id}->${side.id}`);
+      if (incoming !== void 0 && (bestIn === null || incoming.stationPairs > bestIn.stationPairs)) {
+        bestIn = incoming;
+      }
+      const outgoing = buckets.get(`${side.id}->${del.id}`);
+      if (outgoing !== void 0 && (bestOut === null || outgoing.stationPairs > bestOut.stationPairs)) {
+        bestOut = outgoing;
+      }
+    }
+    if (bestIn !== null) {
+      edges.push({
+        from: bestIn.from,
+        to: bestIn.to,
+        stationPairs: bestIn.stationPairs,
+        subdued: bestIn.allUnavailable
+      });
+    }
+    if (bestOut !== null) {
+      edges.push({
+        from: bestOut.from,
+        to: bestOut.to,
+        stationPairs: bestOut.stationPairs,
+        subdued: bestOut.allUnavailable
+      });
+    }
+  }
+  return edges;
+}
+function resolveStationExitTarget(exit, stationById) {
+  const target = stationById.get(exit.toStationId);
+  if (target === void 0) {
+    return { kind: "routing-step", targetId: exit.toStationId };
+  }
+  if (target.presence === "blueprint-only") {
+    return { kind: "unavailable", station: target };
+  }
+  return { kind: "station", station: target };
 }
 
 // src/mods/spaces-plus/model/factory/snapshot.ts
@@ -5235,7 +5524,8 @@ function formatBlueprintVersion(blueprint) {
   const lanes = blueprint.source.lanes.slice(0, 8);
   return `burndown (${machine}/${lanes})`;
 }
-function buildFactorySnapshot(pages, blueprint, fetchedAtMs, options) {
+function buildFactorySnapshot(pages, rawBlueprint, fetchedAtMs, options) {
+  const blueprint = sanitizeBlueprint(rawBlueprint);
   const { boardTitle, boardUrl, boardUpdatedAtMs, boardStatusOptions, rawItems } = parseBoardPages(pages);
   const laneIndex = indexBlueprintLanes(blueprint.lanes);
   const matchedLaneKeys = /* @__PURE__ */ new Set();
@@ -6486,157 +6776,6 @@ function estimatePhaseBlockHeight(stations, cardsByStation, opts) {
     return headerPlusBorder;
   }
   return headerPlusBorder + PHASE_BODY_PAD_Y + fullStations.length * STATION_ROW_H + (emptyStations.length > 0 ? EMPTY_STRIP_H : 0);
-}
-
-// src/mods/spaces-plus/model/factory/routes.ts
-function defaultCollapsedPhases(factory) {
-  const collapsed = /* @__PURE__ */ new Set();
-  for (const phase of factory.phases) {
-    if (phase.collapsedByDefault) {
-      collapsed.add(phase.id);
-    }
-  }
-  return collapsed;
-}
-var RIGHT_COLUMN_ORDER = /* @__PURE__ */ new Map([
-  ["phase-human", 0],
-  ["phase-panel", 1],
-  ["phase-dead-letters", 2]
-]);
-function orderedDiagramPhases(factory) {
-  const carving = [];
-  const delivery = [];
-  const decisions = [];
-  for (const phase of factory.phases) {
-    if (phase.column === "carving") carving.push(phase);
-    else if (phase.column === "delivery") delivery.push(phase);
-    else decisions.push(phase);
-  }
-  decisions.sort((a, b) => {
-    const rankA = RIGHT_COLUMN_ORDER.get(a.id) ?? 100;
-    const rankB = RIGHT_COLUMN_ORDER.get(b.id) ?? 100;
-    return rankA - rankB;
-  });
-  return [...carving, ...delivery, ...decisions];
-}
-function collectInterPhaseStationPairs(stations, stationById) {
-  const seenPairs = /* @__PURE__ */ new Set();
-  const buckets = /* @__PURE__ */ new Map();
-  for (const source of stations) {
-    for (const exit of source.exits) {
-      const target = stationById.get(exit.toStationId);
-      if (target === void 0) continue;
-      if (source.id === target.id) continue;
-      if (source.phaseId === target.phaseId) continue;
-      const pairKey = `${source.id}->${target.id}`;
-      if (seenPairs.has(pairKey)) continue;
-      seenPairs.add(pairKey);
-      const unavailable = source.presence === "blueprint-only" || target.presence === "blueprint-only";
-      const phaseKey = `${source.phaseId}->${target.phaseId}`;
-      const existing = buckets.get(phaseKey);
-      if (existing === void 0) {
-        buckets.set(phaseKey, {
-          from: source.phaseId,
-          to: target.phaseId,
-          stationPairs: 1,
-          allUnavailable: unavailable
-        });
-      } else {
-        existing.stationPairs += 1;
-        existing.allUnavailable = existing.allUnavailable && unavailable;
-      }
-    }
-  }
-  return buckets;
-}
-function selectDiagramEdges(factory, options) {
-  const stationById = /* @__PURE__ */ new Map();
-  for (const station of factory.stations) {
-    stationById.set(station.id, station);
-  }
-  const focusStationId = options?.focusStationId ?? null;
-  if (focusStationId !== null) {
-    const station = stationById.get(focusStationId);
-    if (station === void 0) return [];
-    const buckets2 = collectInterPhaseStationPairs([station], stationById);
-    return [...buckets2.values()].map((b) => ({
-      from: b.from,
-      to: b.to,
-      stationPairs: b.stationPairs,
-      subdued: b.allUnavailable
-    }));
-  }
-  const focusPhaseId = options?.focusPhaseId ?? null;
-  if (focusPhaseId !== null) {
-    const phaseStations = factory.stations.filter((s) => s.phaseId === focusPhaseId);
-    const buckets2 = collectInterPhaseStationPairs(phaseStations, stationById);
-    return [...buckets2.values()].map((b) => ({
-      from: b.from,
-      to: b.to,
-      stationPairs: b.stationPairs,
-      subdued: b.allUnavailable
-    }));
-  }
-  const buckets = collectInterPhaseStationPairs(factory.stations, stationById);
-  const phases = orderedDiagramPhases(factory);
-  const deliveryPhases = phases.filter((p) => p.column === "delivery");
-  const sidePhases = phases.filter((p) => p.column !== "delivery");
-  const edges = [];
-  for (let i = 0; i < deliveryPhases.length - 1; i += 1) {
-    const current = deliveryPhases[i];
-    const next = deliveryPhases[i + 1];
-    if (current === void 0 || next === void 0) continue;
-    const agg = buckets.get(`${current.id}->${next.id}`);
-    if (agg !== void 0) {
-      edges.push({
-        from: agg.from,
-        to: agg.to,
-        stationPairs: agg.stationPairs,
-        subdued: agg.allUnavailable
-      });
-    }
-  }
-  for (const side of sidePhases) {
-    let bestIn = null;
-    let bestOut = null;
-    for (const del of deliveryPhases) {
-      const incoming = buckets.get(`${del.id}->${side.id}`);
-      if (incoming !== void 0 && (bestIn === null || incoming.stationPairs > bestIn.stationPairs)) {
-        bestIn = incoming;
-      }
-      const outgoing = buckets.get(`${side.id}->${del.id}`);
-      if (outgoing !== void 0 && (bestOut === null || outgoing.stationPairs > bestOut.stationPairs)) {
-        bestOut = outgoing;
-      }
-    }
-    if (bestIn !== null) {
-      edges.push({
-        from: bestIn.from,
-        to: bestIn.to,
-        stationPairs: bestIn.stationPairs,
-        subdued: bestIn.allUnavailable
-      });
-    }
-    if (bestOut !== null) {
-      edges.push({
-        from: bestOut.from,
-        to: bestOut.to,
-        stationPairs: bestOut.stationPairs,
-        subdued: bestOut.allUnavailable
-      });
-    }
-  }
-  return edges;
-}
-function resolveStationExitTarget(exit, stationById) {
-  const target = stationById.get(exit.toStationId);
-  if (target === void 0) {
-    return { kind: "routing-step", targetId: exit.toStationId };
-  }
-  if (target.presence === "blueprint-only") {
-    return { kind: "unavailable", station: target };
-  }
-  return { kind: "station", station: target };
 }
 
 // src/mods/spaces-plus/model/factory/totals.ts
@@ -8090,8 +8229,12 @@ function formatUnavailableLine(labels) {
 }
 
 // src/mods/spaces-plus/model/format/time.ts
+var MAX_VALID_EPOCH_MS4 = 864e13;
+function isValidEpochMs2(value) {
+  return typeof value === "number" && Number.isFinite(value) && value >= 0 && value <= MAX_VALID_EPOCH_MS4;
+}
 function formatAge(sinceMs, nowMs) {
-  if (sinceMs === null) return null;
+  if (sinceMs === null || !isValidEpochMs2(sinceMs) || !isValidEpochMs2(nowMs)) return null;
   const diffSec = Math.max(0, Math.floor((nowMs - sinceMs) / 1e3));
   if (diffSec < 60) return `${diffSec}s`;
   const mins = Math.floor(diffSec / 60);
@@ -8108,7 +8251,7 @@ function formatAgeLabel(sinceMs, nowMs, source) {
   return age;
 }
 function formatShortAge(sinceMs, nowMs, source) {
-  if (sinceMs === null) return null;
+  if (sinceMs === null || !isValidEpochMs2(sinceMs) || !isValidEpochMs2(nowMs)) return null;
   const diffSec = Math.max(0, Math.floor((nowMs - sinceMs) / 1e3));
   let unit;
   if (diffSec < 60) {
@@ -8133,18 +8276,20 @@ function formatAgeAgo(sinceMs, nowMs) {
   return age === null ? null : `${age} ago`;
 }
 function formatClock(atMs) {
+  if (!isValidEpochMs2(atMs)) return "--:--";
   const d = new Date(atMs);
+  if (Number.isNaN(d.getTime())) return "--:--";
   const hh = String(d.getHours()).padStart(2, "0");
   const mm = String(d.getMinutes()).padStart(2, "0");
   return `${hh}:${mm}`;
 }
 function formatEventRowTime(atMs, nowMs, prefix) {
-  if (atMs === null) return `${prefix}: not reported`;
+  if (atMs === null || !isValidEpochMs2(atMs)) return `${prefix}: not reported`;
   const ago = formatAgeAgo(atMs, nowMs);
   return ago !== null ? `${prefix} ${formatClock(atMs)} · ${ago}` : `${prefix} ${formatClock(atMs)}`;
 }
 function formatEventInspectorTime(atMs, nowMs, subtitleKind) {
-  if (atMs === null) {
+  if (atMs === null || !isValidEpochMs2(atMs)) {
     return {
       value: "Not reported",
       muted: true,

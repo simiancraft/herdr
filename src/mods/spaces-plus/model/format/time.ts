@@ -3,13 +3,27 @@
  * Imports zero `herdr` or `gpui-kit` dependencies so every helper runs under `bun test`.
  */
 
+/** ECMA-262 maximum valid `Date` timestamp in milliseconds (`±8.64e15`). */
+const MAX_VALID_EPOCH_MS = 8_640_000_000_000_000;
+
+/**
+ * Returns true when `value` is a finite non-negative epoch timestamp representable by `Date`.
+ * Rejects `NaN`, `Infinity`, negative timestamps (before 1970), and astronomical values like `1e21`
+ * that make `new Date(value)` return `Invalid Date` (`NaN:NaN`).
+ */
+function isValidEpochMs(value: unknown): value is number {
+  return (
+    typeof value === 'number' && Number.isFinite(value) && value >= 0 && value <= MAX_VALID_EPOCH_MS
+  );
+}
+
 /**
  * Formats an elapsed duration from `sinceMs` to `nowMs`, or returns `null` when
- * `sinceMs` is unavailable so callers can never concatenate `"unknown ago"`.
- * Negative deltas (clock skew) are clamped to `'0s'`.
+ * `sinceMs` is unavailable or not a valid epoch timestamp so callers can never concatenate
+ * `"unknown ago"` or render invalid dates. Negative deltas (clock skew) are clamped to `'0s'`.
  */
 export function formatAge(sinceMs: number | null, nowMs: number): string | null {
-  if (sinceMs === null) return null;
+  if (sinceMs === null || !isValidEpochMs(sinceMs) || !isValidEpochMs(nowMs)) return null;
   const diffSec = Math.max(0, Math.floor((nowMs - sinceMs) / 1000));
   if (diffSec < 60) return `${diffSec}s`;
   const mins = Math.floor(diffSec / 60);
@@ -46,7 +60,7 @@ export function formatShortAge(
   nowMs: number,
   source?: 'agent' | 'terminal' | null,
 ): string | null {
-  if (sinceMs === null) return null;
+  if (sinceMs === null || !isValidEpochMs(sinceMs) || !isValidEpochMs(nowMs)) return null;
   const diffSec = Math.max(0, Math.floor((nowMs - sinceMs) / 1000));
   let unit: string;
   if (diffSec < 60) {
@@ -69,7 +83,7 @@ export function formatShortAge(
 
 /**
  * Formats a relative past duration (`'<age> ago'`), or returns `null` when
- * `sinceMs === null` so callers never render `'unknown ago'`.
+ * `sinceMs` is null/invalid so callers never render `'unknown ago'`.
  */
 export function formatAgeAgo(sinceMs: number | null, nowMs: number): string | null {
   const age = formatAge(sinceMs, nowMs);
@@ -78,31 +92,34 @@ export function formatAgeAgo(sinceMs: number | null, nowMs: number): string | nu
 
 /**
  * Formats a 24-hour local clock reading (`HH:MM`) without seconds so periodic
- * refreshes never show stale seconds.
+ * refreshes never show stale seconds. Returns `'--:--'` for invalid timestamps
+ * instead of `'NaN:NaN'`.
  */
 export function formatClock(atMs: number): string {
+  if (!isValidEpochMs(atMs)) return '--:--';
   const d = new Date(atMs);
+  if (Number.isNaN(d.getTime())) return '--:--';
   const hh = String(d.getHours()).padStart(2, '0');
   const mm = String(d.getMinutes()).padStart(2, '0');
   return `${hh}:${mm}`;
 }
 
-/** Formats an Events row timestamp, showing "Time not reported" when `atMs` is absent. */
+/** Formats an Events row timestamp, showing "Time not reported" when `atMs` is absent or invalid. */
 export function formatEventRowTime(atMs: number | null, nowMs: number, prefix: string): string {
-  if (atMs === null) return `${prefix}: not reported`;
+  if (atMs === null || !isValidEpochMs(atMs)) return `${prefix}: not reported`;
   const ago = formatAgeAgo(atMs, nowMs);
   return ago !== null
     ? `${prefix} ${formatClock(atMs)} · ${ago}`
     : `${prefix} ${formatClock(atMs)}`;
 }
 
-/** Formats the Event inspector time field and subtitle honestly when `atMs` is null. */
+/** Formats the Event inspector time field and subtitle honestly when `atMs` is null or invalid. */
 export function formatEventInspectorTime(
   atMs: number | null,
   nowMs: number,
   subtitleKind: string,
 ): { value: string; muted: boolean; subtitle: string } {
-  if (atMs === null) {
+  if (atMs === null || !isValidEpochMs(atMs)) {
     return {
       value: 'Not reported',
       muted: true,
