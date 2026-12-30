@@ -22,13 +22,13 @@ export interface UniverseViewHandlers {
   onSelectExchange: (exchangeId: string, cx: Context) => void;
   onSelectWorkstation: (workstationId: string, cx: Context) => void;
   onJumpToIssue: (factoryId: string, cardKey: string, cx: Context) => void;
-  onToggleExpandedList?: (key: string, cx: Context) => void;
+  onToggleExpandedList: (key: string, cx: Context) => void;
 }
 
 export interface UniverseCanvasProps {
-  canvasWidth?: number;
-  canvasHeight?: number;
-  expandedLists?: ReadonlySet<string>;
+  canvasWidth: number;
+  canvasHeight: number;
+  expandedLists: ReadonlySet<string>;
   t: UiTokens;
   snapshot: SpacesPlusSnapshot;
   index: SnapshotIndex;

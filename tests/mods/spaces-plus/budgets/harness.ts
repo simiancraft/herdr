@@ -123,28 +123,28 @@ export const { renderFactoryCanvas } = await importMod<{
   renderFactoryCanvas: (props: Record<string, unknown>) => RecordedNode;
 }>('ui/factory/index.ts');
 export const { renderAgentsTab } = await importMod<{
-  renderAgentsTab: (
-    t: Record<string, string>,
-    index: SnapshotIndex,
-    selection: SelectionTarget,
-    nowMs: number,
-    handlers: Record<string, () => void>,
-    canvasWidth: number,
-    canvasHeight: number,
-  ) => RecordedNode;
+  renderAgentsTab: (props: {
+    t: Record<string, string>;
+    index: SnapshotIndex;
+    selection: SelectionTarget;
+    nowMs: number;
+    handlers: Record<string, () => void>;
+    canvasWidth: number;
+    canvasHeight: number;
+  }) => RecordedNode;
 }>('ui/agents.ts');
 export const { renderEventsTab } = await importMod<{
-  renderEventsTab: (
-    t: Record<string, string>,
-    index: SnapshotIndex,
-    selection: SelectionTarget,
-    eventFilter: EventFilter,
-    presentation: ReturnType<typeof eventsModePresentation>,
-    nowMs: number,
-    handlers: Record<string, () => void>,
-    canvasWidth: number,
-    canvasHeight: number,
-  ) => RecordedNode;
+  renderEventsTab: (props: {
+    t: Record<string, string>;
+    index: SnapshotIndex;
+    selection: SelectionTarget;
+    filterKind: EventFilter;
+    presentation: ReturnType<typeof eventsModePresentation>;
+    nowMs: number;
+    handlers: Record<string, () => void>;
+    canvasWidth: number;
+    canvasHeight: number;
+  }) => RecordedNode;
 }>('ui/events.ts');
 const { renderInspector } = await importMod<{
   renderInspector: (props: Record<string, unknown>) => RecordedNode | null;

@@ -1166,7 +1166,7 @@ describe('buildLiveSnapshot', () => {
     expect(
       formatEventDisplay(
         snap.events[0] as (typeof snap.events)[number],
-        index.bodyById.get('planet:t060'),
+        index.bodyById.get('planet:t060') ?? null,
         index.systemById.get('sys:sp-1'),
       ).detail,
     ).toBe('This computer / Harbor / t060');
@@ -1830,7 +1830,7 @@ describe('buildLiveSnapshot', () => {
     const betaDetail = betaEv
       ? formatEventDisplay(
           betaEv,
-          idxLoc.bodyById.get('planet:beta/t2'),
+          idxLoc.bodyById.get('planet:beta/t2') ?? null,
           idxLoc.systemById.get(betaEv.systemId ?? ''),
         ).detail
       : '';
@@ -1842,7 +1842,7 @@ describe('buildLiveSnapshot', () => {
     const alphaDetail = alphaEv
       ? formatEventDisplay(
           alphaEv,
-          idxLoc.bodyById.get('planet:alpha/t1'),
+          idxLoc.bodyById.get('planet:alpha/t1') ?? null,
           idxLoc.systemById.get(alphaEv.systemId ?? ''),
         ).detail
       : '';

@@ -239,19 +239,25 @@ describe('Review 9 step 1: cleanPreviewBold and view-text selectors (requests, i
 
     // MF2: Event title and detail come back verbatim (never cleaned)
     expect(
-      formatEventDisplay({
-        title: 'Fix `auth` in src/**/a.ts and src/**/b.ts **Lead**',
-        detail: 'This computer / `api` **v2** / t1',
-      }),
+      formatEventDisplay(
+        {
+          title: 'Fix `auth` in src/**/a.ts and src/**/b.ts **Lead**',
+          detail: 'This computer / `api` **v2** / t1',
+        },
+        null,
+      ),
     ).toEqual({
       title: 'Fix `auth` in src/**/a.ts and src/**/b.ts **Lead**',
       detail: 'This computer / `api` **v2** / t1',
     });
     expect(
-      formatEventDisplay({
-        title: '# 2 reviewer',
-        detail: 'This computer / Alpha / t2',
-      }),
+      formatEventDisplay(
+        {
+          title: '# 2 reviewer',
+          detail: 'This computer / Alpha / t2',
+        },
+        null,
+      ),
     ).toEqual({
       title: '# 2 reviewer',
       detail: 'This computer / Alpha / t2',

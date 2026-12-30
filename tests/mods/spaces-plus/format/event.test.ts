@@ -3,6 +3,7 @@ import {
   EVENTS_COMPACT_BREAKPOINT_W,
   formatEventDisplay,
   formatEventRowHeader,
+  formatEventTitle,
   formatShortTerminalId,
 } from '../../../../src/mods/spaces-plus/model/format/event.ts';
 
@@ -51,31 +52,32 @@ describe('Polish P5: formatShortTerminalId and formatEventRowHeader', () => {
       title: sharedEv.title,
       titleTooltip: sharedEv.title,
     });
-    expect(formatEventRowHeader({ title: 't6', detail: 'loc' }, 't6', true)).toEqual({
+    expect(formatEventRowHeader({ title: 't6' }, 't6', true)).toEqual({
       shortTerminalId: null,
       title: 't6',
       titleTooltip: 't6',
     });
-    expect(formatEventRowHeader({ title: 'ash/t3', detail: 'loc' }, 'ash/t3', true)).toEqual({
+    expect(formatEventRowHeader({ title: 'ash/t3' }, 'ash/t3', true)).toEqual({
       shortTerminalId: null,
       title: 'ash/t3',
       titleTooltip: 'ash/t3',
     });
     // Remote address whose title is already the bare short id (case-insensitive) omits duplicate chip
-    expect(formatEventRowHeader({ title: 't3', detail: 'loc' }, 'ash/t3', true)).toEqual({
+    expect(formatEventRowHeader({ title: 't3' }, 'ash/t3', true)).toEqual({
       shortTerminalId: null,
       title: 't3',
       titleTooltip: 't3',
     });
-    expect(formatEventRowHeader({ title: 'T3', detail: 'loc' }, 'ash/t3', true)).toEqual({
+    expect(formatEventRowHeader({ title: 'T3' }, 'ash/t3', true)).toEqual({
       shortTerminalId: null,
       title: 'T3',
       titleTooltip: 'T3',
     });
   });
 
-  test('G2: formatEventDisplay keeps explicit detail verbatim and formats linked body location when detail is null', () => {
-    expect(formatEventDisplay({ title: 'Demo ev', detail: 'Explicit note' })).toEqual({
+  test('G2 & H4: formatEventTitle returns title verbatim; formatEventDisplay requires body, keeps explicit detail verbatim, and formats linked body location when detail is null', () => {
+    expect(formatEventTitle({ title: 'Demo ev · **bold**' })).toBe('Demo ev · **bold**');
+    expect(formatEventDisplay({ title: 'Demo ev', detail: 'Explicit note' }, null)).toEqual({
       title: 'Demo ev',
       detail: 'Explicit note',
     });

@@ -1,4 +1,5 @@
 import { describe, expect, test } from 'bun:test';
+import { buildDemoSnapshot } from '../../../src/mods/spaces-plus/model/demo.ts';
 import {
   areMoonsClearOfEachOther,
   computeHelperPillRect,
@@ -104,6 +105,7 @@ function makeUniverseProps(
     nowMs: NOW,
     canvasWidth: 1280,
     canvasHeight: 720,
+    expandedLists: new Set<string>(),
     handlers: NOOP_HANDLERS,
     ...overrides,
   };
@@ -1438,5 +1440,42 @@ describe('Universe views call-site pins (Review 9 step 6)', () => {
     expect(threeLevelPill).not.toBeNull();
     threeLevelPill?.onClick?.({ click_count: 1 }, { stop_propagation: () => {} });
     expect(selectedFromThreeLevel).toEqual(['planet:t-a2']);
+  });
+
+  test('H4 (S5): renderSystemScale renders strip shuttle links when narrow and inline shuttle links when wide', () => {
+    const demoSnap = buildDemoSnapshot(NOW);
+    const sys0 = demoSnap.systems[0];
+    expect(sys0).toBeDefined();
+    if (!sys0) return;
+
+    // Narrow canvas disables inlineShuttles -> renders #system-shuttle-strip with labeled strip variant
+    const narrowRoot = renderSystemScale(
+      makeUniverseProps(demoSnap, {
+        scale: 'system',
+        machineId: sys0.machineId,
+        systemId: sys0.id,
+        canvasWidth: 650,
+        canvasHeight: 535,
+      }),
+    );
+    const strip = findById(narrowRoot, 'system-shuttle-strip');
+    expect(strip).not.toBeNull();
+    const stripTexts = collectText(strip as RecordedNode);
+    expect(stripTexts.some((s) => s.includes('->') || s.includes('<-'))).toBe(true);
+    expect(stripTexts.some((s) => s.includes('· · ▷') || s.includes('◁ · ·'))).toBe(false);
+
+    // Wide canvas enables inlineShuttles -> no strip, renders inline arrow variant beside peer columns
+    const wideRoot = renderSystemScale(
+      makeUniverseProps(demoSnap, {
+        scale: 'system',
+        machineId: sys0.machineId,
+        systemId: sys0.id,
+        canvasWidth: 1400,
+        canvasHeight: 860,
+      }),
+    );
+    expect(findById(wideRoot, 'system-shuttle-strip')).toBeNull();
+    const wideTexts = collectText(wideRoot);
+    expect(wideTexts.some((s) => s.includes('· · ▷') || s.includes('◁ · ·'))).toBe(true);
   });
 });

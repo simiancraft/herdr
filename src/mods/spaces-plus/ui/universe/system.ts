@@ -43,8 +43,8 @@ export function renderSystemScale(props: UniverseCanvasProps): NativeElement {
   }
 
   const peers = index.peersBySystem.get(sys.id) ?? [];
-  const width = props.canvasWidth ?? 1140;
-  const height = props.canvasHeight ?? 800;
+  const width = props.canvasWidth;
+  const height = props.canvasHeight;
   const peerIds = new Set(peers.map((p) => p.id));
   const sysExchanges = snapshot.exchanges.filter((e) => e.systemId === sys.id);
   const sysWorkstations = snapshot.workstations.filter((ws) =>
@@ -53,7 +53,7 @@ export function renderSystemScale(props: UniverseCanvasProps): NativeElement {
   const assignedPeers = peers.filter((p) => p.cardNumber !== null && p.factoryId !== null);
 
   const selectedBodyId = selection.kind === 'body' ? selection.bodyId : null;
-  const showAllPeers = props.expandedLists?.has('system-peers') === true;
+  const showAllPeers = props.expandedLists.has('system-peers');
 
   const { shown: visiblePeers, remainder: hiddenPeers } = showAllPeers
     ? { shown: peers, remainder: 0 }
@@ -204,16 +204,18 @@ export function renderSystemScale(props: UniverseCanvasProps): NativeElement {
                         .gap(10)
                         .child(card)
                         .child(
-                          renderShuttleLink(
+                          renderShuttleLink({
                             t,
-                            shuttleBetween,
-                            shuttleBetween.toId === peer.id,
-                            selection.kind === 'exchange' &&
+                            exchange: shuttleBetween,
+                            direction: shuttleBetween.toId === peer.id ? 'reverse' : 'forward',
+                            selected:
+                              selection.kind === 'exchange' &&
                               selection.exchangeId === shuttleBetween.id,
-                            scan === 'communication',
+                            emphasized: scan === 'communication',
                             nowMs,
                             handlers,
-                          ),
+                            variant: 'inline',
+                          }),
                         );
                     }
                     return card;
@@ -233,7 +235,7 @@ export function renderSystemScale(props: UniverseCanvasProps): NativeElement {
                           .border_color(t.hairline)
                           .cursor_pointer()
                           .hover((s) => s.border_color(t.cyan).bg(t.hoverBg))
-                          .on_click((_e, cx) => handlers.onToggleExpandedList?.('system-peers', cx))
+                          .on_click((_e, cx) => handlers.onToggleExpandedList('system-peers', cx))
                           .child(
                             div()
                               .text_size(22)
@@ -261,9 +263,7 @@ export function renderSystemScale(props: UniverseCanvasProps): NativeElement {
                             .border_color(t.hairline)
                             .cursor_pointer()
                             .hover((s) => s.border_color(t.cyan).bg(t.hoverBg))
-                            .on_click((_e, cx) =>
-                              handlers.onToggleExpandedList?.('system-peers', cx),
-                            )
+                            .on_click((_e, cx) => handlers.onToggleExpandedList('system-peers', cx))
                             .child(
                               div()
                                 .text_size(12)
@@ -299,16 +299,16 @@ export function renderSystemScale(props: UniverseCanvasProps): NativeElement {
             .children(
               [...shuttleByPeerIdx.entries()].map(([peerIdx, ex]) => {
                 const peer = visiblePeers[peerIdx];
-                return renderShuttleLink(
+                return renderShuttleLink({
                   t,
-                  ex,
-                  peer !== undefined && ex.toId === peer.id,
-                  selection.kind === 'exchange' && selection.exchangeId === ex.id,
-                  scan === 'communication',
+                  exchange: ex,
+                  direction: peer !== undefined && ex.toId === peer.id ? 'reverse' : 'forward',
+                  selected: selection.kind === 'exchange' && selection.exchangeId === ex.id,
+                  emphasized: scan === 'communication',
                   nowMs,
                   handlers,
-                  true,
-                );
+                  variant: 'strip',
+                });
               }),
             ),
         ),

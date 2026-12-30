@@ -1,4 +1,5 @@
 import { afterEach, describe, expect, test } from 'bun:test';
+import { indexSnapshot } from '../../../src/mods/spaces-plus/model/select/snapshot-index.ts';
 import {
   collectText,
   findById,
@@ -867,7 +868,7 @@ describe('SpacesPlus main.ts call-site pins (Review 9 step 6)', () => {
     }
   });
 
-  test('H3: main caches active FamilySummary once per (factory, familyKey) and shares it across board and station inspector', () => {
+  test('H3 & H4: main caches active FamilySummary once per (factory, familyKey), shares it across board and station inspector, and invalidates when factory is replaced under the same key', () => {
     herdrMock.props = () => ({ demo: true, tab: 'factories' });
     const cx = makeFakeContext();
     const view = new SpacesPlus();
@@ -875,8 +876,21 @@ describe('SpacesPlus main.ts call-site pins (Review 9 step 6)', () => {
       cachedFamily: {
         factory: unknown;
         familyKey: string;
-        summary: { familyKey: string; childIssueIdSet: ReadonlySet<string> };
+        summary: {
+          familyKey: string;
+          childIssueIds: string[];
+          childIssueIdSet: ReadonlySet<string>;
+        };
       } | null;
+      cachedDemoSnapshot: {
+        factories: Array<{
+          id: string;
+          repository: string;
+          cards: Record<string, unknown>[];
+          stations: { id: string; cardIds: string[] }[];
+        }>;
+      } | null;
+      cachedDemoIndex: unknown;
       nav: { familyKey: string | null };
     };
 
@@ -885,38 +899,103 @@ describe('SpacesPlus main.ts call-site pins (Review 9 step 6)', () => {
       let root = view.render();
       expect(internal.cachedFamily).toBeNull();
 
-      // Open the Inbox station (A1) and then a card in that station, then toggle its family filter on
+      // Open the Inbox station (A1) so both board and station inspector render simultaneously
       const firstStationBtn = findById(root, 'station-A1');
       expect(firstStationBtn).not.toBeNull();
       firstStationBtn?.onClick?.({ click_count: 1 }, cx);
       root = view.render();
 
-      // Activate Demo epic #101 family filter via dispatch and render both board + station inspector
-      const demoFactory = (
-        view as unknown as {
-          cachedDemoSnapshot: { factories: Array<{ id: string; repository: string }> } | null;
-        }
-      ).cachedDemoSnapshot?.factories[0];
+      // Measure baseline factory.cards reads with no family active, then activate Demo epic #101:
+      // first render computes computeFamily ONCE (+2 reads shared by board + station inspector),
+      // second render with the same (factory, familyKey) computes ZERO times (baseline reads only).
+      const demoSnap = internal.cachedDemoSnapshot;
+      const demoFactory = demoSnap?.factories[0];
       expect(demoFactory).toBeDefined();
+      const origCards = demoFactory?.cards ?? [];
+      let cardsReads = 0;
+      if (demoFactory) {
+        Object.defineProperty(demoFactory, 'cards', {
+          configurable: true,
+          get() {
+            cardsReads += 1;
+            return origCards;
+          },
+        });
+      }
+
+      cardsReads = 0;
+      view.render();
+      const baselineReads = cardsReads;
+
       const famKey = `${demoFactory?.repository ?? ''}#101`.toLowerCase();
       internal.nav.familyKey = famKey;
 
+      cardsReads = 0;
       root = view.render();
       const firstCached = internal.cachedFamily;
       expect(firstCached).not.toBeNull();
       expect(firstCached?.familyKey).toBe(famKey);
-      expect(firstCached?.summary.childIssueIdSet.size).toBeGreaterThan(0);
-      expect(collectText(root).some((s) => s.includes('#101'))).toBe(true);
+      expect(firstCached?.summary.childIssueIds.length).toBe(10);
+      expect(collectText(root).some((s) => s.includes('10 children'))).toBe(true);
+      // computeFamily reads factory.cards twice (parent lookup + child scan) once across board + inspector
+      expect(cardsReads).toBe(baselineReads + 2);
 
-      // Re-rendering with the same (factory, familyKey) reuses the exact same cached FamilySummary
+      // Second render with the SAME factory and SAME familyKey reuses cached FamilySummary (zero computeFamily reads)
+      cardsReads = 0;
       view.render();
       expect(internal.cachedFamily).toBe(firstCached);
       expect(internal.cachedFamily?.summary).toBe(firstCached?.summary);
+      expect(cardsReads).toBe(baselineReads);
+      if (demoFactory) {
+        Object.defineProperty(demoFactory, 'cards', {
+          configurable: true,
+          writable: true,
+          value: origCards,
+        });
+      }
+
+      // H4: replacing the factory with a NEW object adding one child under the SAME familyKey
+      // invalidates the cache and draws the updated family (11 children, not stale 10 children)
+      if (demoSnap && demoFactory) {
+        const templateChild = demoFactory.cards.find(
+          (c) => c.parentNumber === 101 && c.stationId === 'A1',
+        );
+        expect(templateChild).toBeDefined();
+        const extraChild = {
+          ...templateChild,
+          id: 'card-extra-h4',
+          number: 9991,
+          title: 'Extra H4 family child',
+        };
+        const refreshedFactory = {
+          ...demoFactory,
+          cards: [...demoFactory.cards, extraChild],
+          stations: demoFactory.stations.map((st) =>
+            st.id === 'A1' ? { ...st, cardIds: [...st.cardIds, 'card-extra-h4'] } : st,
+          ),
+        };
+        const refreshedSnap = {
+          ...demoSnap,
+          factories: [refreshedFactory, ...demoSnap.factories.slice(1)],
+        };
+        internal.cachedDemoSnapshot = refreshedSnap;
+        internal.cachedDemoIndex = indexSnapshot(refreshedSnap as never);
+
+        const refreshedRoot = view.render();
+        expect(internal.cachedFamily).not.toBe(firstCached);
+        expect(internal.cachedFamily?.factory).toBe(refreshedFactory);
+        expect(internal.cachedFamily?.familyKey).toBe(famKey);
+        expect(internal.cachedFamily?.summary.childIssueIds.length).toBe(11);
+        const refreshedTexts = collectText(refreshedRoot);
+        expect(refreshedTexts.some((s) => s.includes('11 children'))).toBe(true);
+        expect(refreshedTexts.some((s) => s.includes('10 children'))).toBe(false);
+      }
 
       // Changing familyKey recomputes; clearing familyKey clears cachedFamily
+      const beforeKeyChange = internal.cachedFamily;
       internal.nav.familyKey = `${demoFactory?.repository ?? ''}#999999`.toLowerCase();
       view.render();
-      expect(internal.cachedFamily).not.toBe(firstCached);
+      expect(internal.cachedFamily).not.toBe(beforeKeyChange);
       expect(internal.cachedFamily?.familyKey).toBe(
         `${demoFactory?.repository ?? ''}#999999`.toLowerCase(),
       );
