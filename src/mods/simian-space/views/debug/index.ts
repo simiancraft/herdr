@@ -28,6 +28,7 @@ export interface DebugTabProps {
   readonly stressSurfacePaths: readonly string[];
   readonly loading: boolean;
   readonly error: string | null;
+  readonly encoderSummary: string;
   readonly surfaceGenCount: number;
   readonly reducedMotion: boolean;
   readonly fpsMonitorZone: NativeElement | null;
@@ -43,6 +44,7 @@ export function renderDebugTab(props: DebugTabProps): NativeElement {
     stressSurfacePaths,
     loading,
     error,
+    encoderSummary,
     surfaceGenCount,
     reducedMotion,
     fpsMonitorZone,
@@ -82,25 +84,28 @@ export function renderDebugTab(props: DebugTabProps): NativeElement {
     t,
     state,
     loading,
+    encoderSummary,
     surfaceGenCount,
     onDispatch,
   });
 
   const contentZone =
     state.section === 'bodies'
-      ? renderDebugShowcase({ t, spec, bundle })
+      ? renderDebugShowcase({ t, spec, bundle, error })
       : state.section === 'motion'
         ? renderDebugOrbitStage({
             t,
             spec,
             moonCount: state.moonCount,
             bundle,
+            error,
             reducedMotion,
           })
         : renderDebugStress({
             t,
             state,
             bundle,
+            error,
             stressSurfacePaths,
             reducedMotion,
             onDispatch,

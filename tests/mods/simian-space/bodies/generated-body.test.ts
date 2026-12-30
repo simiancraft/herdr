@@ -11,7 +11,13 @@ import {
   type GeneratedBodyPixelPaths,
   type GeneratedBodySpec,
 } from '../../../../src/mods/simian-space/model/body/spec.ts';
-import { importMod, installKitStandin, type RecordedNode, resetHerdrMock } from '../kit-standin.ts';
+import {
+  collectText,
+  importMod,
+  installKitStandin,
+  type RecordedNode,
+  resetHerdrMock,
+} from '../kit-standin.ts';
 
 function findAll(root: RecordedNode, predicate: (node: RecordedNode) => boolean): RecordedNode[] {
   const out: RecordedNode[] = [];
@@ -33,6 +39,7 @@ const { generatedBody } = await importMod<{
     spec: GeneratedBodySpec,
     options: {
       pixels: GeneratedBodyPixelPaths | null;
+      failureReason?: string | null;
       animateClouds?: boolean;
       pulseGlow?: boolean;
       id?: string;
@@ -119,5 +126,34 @@ describe('bodies/generated-body primitive and gallery variants', () => {
       expect(findAll(planet, (n) => n.kind === 'image').length).toBeGreaterThanOrEqual(2);
       expect(findAll(moon, (n) => n.kind === 'image').length).toBeGreaterThanOrEqual(2);
     }
+  });
+
+  test('renders a designed failure state instead of a blank disc when generation fails', () => {
+    const largeFail = generatedBody(
+      t,
+      { ...DEFAULT_GENERATED_BODY_SPEC, size: 96 },
+      {
+        pixels: null,
+        failureReason: 'PNG verification failed: empty zlib stream',
+        id: 'body-fail',
+      },
+    );
+    expect(largeFail.idName).toBe('body-fail');
+    expect(largeFail.tooltipText).toBe('PNG verification failed: empty zlib stream');
+    expect(findAll(largeFail, (n) => n.kind === 'image')).toEqual([]);
+    expect(findAll(largeFail, (n) => n.kind === 'paint_path').length).toBe(1);
+    expect(collectText(largeFail)).toContain('×');
+    expect(collectText(largeFail)).toContain('Render failed');
+
+    const smallFail = generatedBody(
+      t,
+      { ...DEFAULT_GENERATED_BODY_SPEC, size: 16 },
+      { pixels: null, failureReason: 'Disk write failed' },
+    );
+    expect(smallFail.tooltipText).toBe('Disk write failed');
+    expect(findAll(smallFail, (n) => n.kind === 'image')).toEqual([]);
+    expect(findAll(smallFail, (n) => n.kind === 'paint_path')).toEqual([]);
+    expect(collectText(smallFail)).toContain('×');
+    expect(collectText(smallFail)).not.toContain('Render failed');
   });
 });

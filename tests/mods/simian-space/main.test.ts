@@ -1077,6 +1077,9 @@ describe('SimianSpace main.ts integration behavior', () => {
       root = view.render();
 
       expect(collectText(root)).toContain('Body Renderer Debug');
+      const encoderLine = findById(root, 'debug-encoder-status');
+      expect(encoderLine).not.toBeNull();
+      expect(collectText(encoderLine as RecordedNode).join(' ')).toContain('PNG encoder:');
       expect(findById(root, 'debug-sec-bodies')).not.toBeNull();
       expect(findById(root, 'debug-sec-motion')).not.toBeNull();
       expect(findById(root, 'debug-sec-stress')).not.toBeNull();

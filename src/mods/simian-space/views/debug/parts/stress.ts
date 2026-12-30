@@ -26,6 +26,7 @@ export interface DebugStressProps {
   readonly t: UiTokens;
   readonly state: DebugScreenState;
   readonly bundle: GeneratedBodyBundle | null;
+  readonly error: string | null;
   readonly stressSurfacePaths: readonly string[];
   readonly reducedMotion: boolean;
   readonly onDispatch: (action: DebugAction, cx: Context) => void;
@@ -41,7 +42,7 @@ function formatKb(bytes: number): string {
 
 /** Renders the real-host timings table and the 1 / 20 / 200 computed-pixel stress grid. */
 export function renderDebugStress(props: DebugStressProps): NativeElement {
-  const { t, state, bundle, stressSurfacePaths, reducedMotion, onDispatch } = props;
+  const { t, state, bundle, error, stressSurfacePaths, reducedMotion, onDispatch } = props;
   const itemSize: GeneratedBodySizePx = state.stressCount === 1 ? 96 : 32;
   const items: NativeElement[] = [];
 
@@ -69,6 +70,7 @@ export function renderDebugStress(props: DebugStressProps): NativeElement {
     items.push(
       generatedBody(t, itemSpec, {
         pixels,
+        failureReason: error,
       }),
     );
   }

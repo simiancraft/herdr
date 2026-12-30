@@ -9,9 +9,12 @@
 // biome-ignore lint/style/useNodejsImportProtocol: Herdr provides bare 'fs/promises' rather than 'node:fs/promises'.
 import { mkdir, writeFile } from 'fs/promises';
 import { appHome, checking } from 'herdr';
+// biome-ignore lint/style/useNodejsImportProtocol: Herdr provides bare 'path' rather than 'node:path'.
+import { join } from 'path';
 import { generatePixelBodyPngsAsync, renderSphereSurfaceRgba } from '../model/body/pixels.ts';
-import { encodeRgbaPng } from '../model/body/png.ts';
+import { encodeRgbaPng, verifyPngBytes } from '../model/body/png.ts';
 import {
+  BODY_PNG_ENCODER_VERSION,
   cloudCacheKey,
   GENERATED_BODY_SIZES,
   GENERATED_MOON_PROFILES,
@@ -28,7 +31,7 @@ import {
 const DATA_REL_DIR = 'data/simian-space/bodies';
 
 function absDataDir(): string {
-  return `${appHome().replace(/[\\/]+$/, '')}/${DATA_REL_DIR}`;
+  return join(appHome(), 'data', 'simian-space', 'bodies');
 }
 
 function relPath(fileName: string): string {
@@ -78,9 +81,22 @@ export class GeneratedBodyAssetStore {
     const rel = relPath(fileName);
     if (this.written.has(fileName)) return rel;
     const dir = await this.ensureDir();
-    await writeFile(`${dir}/${fileName}`, data);
+    await writeFile(join(dir, fileName), data);
     this.written.add(fileName);
     return rel;
+  }
+
+  private async writeVerifiedPng(
+    fileName: string,
+    data: Uint8Array,
+    width: number,
+    height: number,
+  ): Promise<string> {
+    const check = verifyPngBytes(data, width, height);
+    if (!check.ok) {
+      throw new Error(`PNG verification failed for ${fileName}: ${check.reason ?? 'invalid PNG'}`);
+    }
+    return await this.writeOnce(fileName, data);
   }
 
   private async ensureOrbitSpinSvg(): Promise<string> {
@@ -114,14 +130,26 @@ export class GeneratedBodyAssetStore {
 
       const px = await generatePixelBodyPngsAsync(spec, size, yieldFn);
       const tW0 = nowPerfMs();
-      const surface = await this.writeOnce(`surf-${surfKey}.png`, px.surfacePng);
-      const cumulus = await this.writeOnce(`cum-${cKey}.png`, px.cumulusPng);
-      const overcast = await this.writeOnce(`over-${cKey}.png`, px.overcastPng);
+      const surface = await this.writeVerifiedPng(`surf-${surfKey}.png`, px.surfacePng, size, size);
+      const cumulus = await this.writeVerifiedPng(`cum-${cKey}.png`, px.cumulusPng, size, size);
+      const overcast = await this.writeVerifiedPng(`over-${cKey}.png`, px.overcastPng, size, size);
       const ringBack =
-        px.ringBackPng !== null ? await this.writeOnce(`rb-${surfKey}.png`, px.ringBackPng) : null;
+        px.ringBackPng !== null
+          ? await this.writeVerifiedPng(
+              `rb-${surfKey}.png`,
+              px.ringBackPng,
+              px.ringWidth,
+              px.ringHeight,
+            )
+          : null;
       const ringFront =
         px.ringFrontPng !== null
-          ? await this.writeOnce(`rf-${surfKey}.png`, px.ringFrontPng)
+          ? await this.writeVerifiedPng(
+              `rf-${surfKey}.png`,
+              px.ringFrontPng,
+              px.ringWidth,
+              px.ringHeight,
+            )
           : null;
       const writeMs = nowPerfMs() - tW0;
 
@@ -164,9 +192,24 @@ export class GeneratedBodyAssetStore {
       const mSurfKey = surfaceCacheKey(moonSpec, mSize);
       const mCloudKey = cloudCacheKey(moonSpec.seed, mSize);
       const mPx = await generatePixelBodyPngsAsync(moonSpec, mSize, yieldFn);
-      const surface = await this.writeOnce(`surf-${mSurfKey}.png`, mPx.surfacePng);
-      const cumulus = await this.writeOnce(`cum-${mCloudKey}.png`, mPx.cumulusPng);
-      const overcast = await this.writeOnce(`over-${mCloudKey}.png`, mPx.overcastPng);
+      const surface = await this.writeVerifiedPng(
+        `surf-${mSurfKey}.png`,
+        mPx.surfacePng,
+        mSize,
+        mSize,
+      );
+      const cumulus = await this.writeVerifiedPng(
+        `cum-${mCloudKey}.png`,
+        mPx.cumulusPng,
+        mSize,
+        mSize,
+      );
+      const overcast = await this.writeVerifiedPng(
+        `over-${mCloudKey}.png`,
+        mPx.overcastPng,
+        mSize,
+        mSize,
+      );
 
       moons.push({
         id: profile.id,
@@ -199,10 +242,10 @@ export class GeneratedBodyAssetStore {
     size: number,
   ): Promise<string | null> {
     if (checking()) return null;
-    const key = `stress-${spec.biome}-s${spec.seed >>> 0}-${size}.png`;
+    const key = `stress-${spec.biome}-s${spec.seed >>> 0}-${size}-${BODY_PNG_ENCODER_VERSION}.png`;
     if (this.written.has(key)) return relPath(key);
     const rgba = renderSphereSurfaceRgba(spec, size);
     const png = encodeRgbaPng(size, size, rgba);
-    return await this.writeOnce(key, png);
+    return await this.writeVerifiedPng(key, png, size, size);
   }
 }
