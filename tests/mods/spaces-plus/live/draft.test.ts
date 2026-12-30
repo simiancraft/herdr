@@ -1,15 +1,20 @@
 import { describe, expect, test } from 'bun:test';
 import {
+  createDraftFromAgentFallback,
+  createDraftFromTerminal,
   extractModelFromArgv,
   isLocalMachineId,
   machineIdOf,
   resolveDirectSpaceFields,
+  resolveParentAddress,
   spaceSystemIdOf,
   unassignedSystemIdOf,
 } from '../../../../src/mods/spaces-plus/model/live/draft.ts';
 import { buildLiveSnapshot } from '../../../../src/mods/spaces-plus/model/live/snapshot.ts';
 import type {
   LiveInput,
+  RawAgent,
+  RawPane,
   RawSpace,
   RawTerminal,
 } from '../../../../src/mods/spaces-plus/model/types.ts';
@@ -248,5 +253,164 @@ describe('live draft assembly and argv model extraction', () => {
     expect(spaceSystemIdOf('unassigned:machine:local')).not.toBe(
       unassignedSystemIdOf(machineIdOf('local')),
     );
+  });
+
+  test('E3 T2: createDraftFromAgentFallback preserves unreadCompletion, sinceSource, cwd, branch, pane title, and pane name', () => {
+    const baseAgent: RawAgent = {
+      address: 't1',
+      pane: 'p-agent',
+      space: 'sp-1',
+      spaceName: 'Alpha',
+      tab: 'tab-1',
+      status: 'done',
+      sinceMs: NOW - 30_000,
+      app: 'claude',
+      programName: 'claude-cli',
+      title: null,
+      paneName: null,
+      pinned: true,
+      focused: false,
+    };
+    const pane: RawPane = {
+      pane: 'p-pane',
+      tab: 'tab-1',
+      terminal: 't1',
+      title: 'Pane Fallback Title',
+      name: 'Pane Fallback Name',
+      cwd: '/work/fallback-dir',
+      branch: 'feat/fallback-branch',
+      focused: true,
+    };
+
+    const doneDraft = createDraftFromAgentFallback(baseAgent, pane);
+    expect(doneDraft.body.unreadCompletion).toBe(true);
+    expect(doneDraft.body.sinceSource).toBe('agent');
+    expect(doneDraft.body.cwd).toBe('/work/fallback-dir');
+    expect(doneDraft.body.branch).toBe('feat/fallback-branch');
+    expect(doneDraft.body.title).toBe('Pane Fallback Title');
+    expect(doneDraft.body.label).toBe('Pane Fallback Name');
+    expect(doneDraft.body.labelKind).toBe('name');
+    expect(doneDraft.body.paneId).toBe('p-agent');
+
+    // When agent provides title & paneName, they beat pane's title & name; working sets unreadCompletion false; null sinceMs sets sinceSource null
+    const workingDraft = createDraftFromAgentFallback(
+      {
+        ...baseAgent,
+        status: 'working',
+        sinceMs: null,
+        title: 'Agent Explicit Title',
+        paneName: 'Agent Explicit Name',
+        pane: null,
+      },
+      pane,
+    );
+    expect(workingDraft.body.unreadCompletion).toBe(false);
+    expect(workingDraft.body.sinceSource).toBeNull();
+    expect(workingDraft.body.title).toBe('Agent Explicit Title');
+    expect(workingDraft.body.label).toBe('Agent Explicit Name');
+    expect(workingDraft.body.paneId).toBe('p-pane');
+  });
+
+  test('E3 T3 & T4.7: createDraftFromTerminal pins live branch and every precedence chain (label, title, software, paneId, focused, cwd), and resolveParentAddress rejects both self-parent forms', () => {
+    const baseAgent: RawAgent = {
+      address: 't1',
+      pane: 'agent-pane',
+      space: 'sp-1',
+      spaceName: 'Alpha',
+      tab: 'agent-tab',
+      status: 'working',
+      sinceMs: NOW - 10_000,
+      app: 'agent-app',
+      programName: 'agent-prog',
+      title: 'Agent Title',
+      paneName: 'Agent Pane Name',
+      pinned: false,
+      focused: false,
+    };
+    const basePane: RawPane = {
+      pane: 'pane-id-from-pane',
+      tab: 'tab-1',
+      terminal: 't1',
+      title: 'Pane Title',
+      name: 'Pane Name',
+      cwd: '/work/pane-cwd',
+      branch: 'feat/live-branch',
+      focused: true,
+    };
+    const fullTerm = makeTerminal({
+      address: 't1',
+      name: 'HC Term Name',
+      template: 'reviewer-template',
+      title: 'Term Title',
+      app: 'term-app',
+      programName: 'term-prog',
+      cwd: '/work/term-cwd',
+      foregroundCwd: '/work/fg-cwd',
+    });
+
+    // Full precedence: paneName > pane.name > hcName > template > title > address; term.title > agent.title > pane.title;
+    // term.app > agent.app > term.programName > agent.programName; agent.pane > pane.pane; agent.focused > pane.focused;
+    // foregroundCwd > pane.cwd > term.cwd; live body branch from pane.branch.
+    const d1 = createDraftFromTerminal(fullTerm, baseAgent, basePane);
+    expect(d1.body.branch).toBe('feat/live-branch');
+    expect(d1.body.label).toBe('Agent Pane Name');
+    expect(d1.body.labelKind).toBe('name');
+    expect(d1.body.title).toBe('Term Title');
+    expect(d1.body.software).toBe('term-app');
+    expect(d1.body.paneId).toBe('agent-pane');
+    expect(d1.body.focused).toBe(false); // agent.focused (false) beats pane.focused (true)
+    expect(d1.body.cwd).toBe('/work/fg-cwd');
+
+    // Step 2 in every chain: pane.name > hcName; agent.title > pane.title; agent.app > term.programName; pane.pane; pane.cwd
+    const d2 = createDraftFromTerminal(
+      { ...fullTerm, title: null, app: null, foregroundCwd: null },
+      { ...baseAgent, paneName: null, pane: null },
+      basePane,
+    );
+    expect(d2.body.label).toBe('Pane Name');
+    expect(d2.body.title).toBe('Agent Title');
+    expect(d2.body.software).toBe('agent-app');
+    expect(d2.body.paneId).toBe('pane-id-from-pane');
+    expect(d2.body.cwd).toBe('/work/pane-cwd');
+
+    // Step 3 in every chain: hcName > template; pane.title; term.programName > agent.programName; pane.focused when no agent; term.cwd
+    const d3 = createDraftFromTerminal(
+      { ...fullTerm, title: null, app: null, foregroundCwd: null },
+      { ...baseAgent, paneName: null, title: null, app: null },
+      { ...basePane, name: null, cwd: null },
+    );
+    expect(d3.body.label).toBe('HC Term Name');
+    expect(d3.body.labelKind).toBe('name');
+    expect(d3.body.title).toBe('Pane Title');
+    expect(d3.body.software).toBe('term-prog');
+    expect(d3.body.cwd).toBe('/work/term-cwd');
+
+    // Step 4: template > title (when explicit names absent); agent.programName when term.programName absent; pane.focused when agent undefined
+    const d4 = createDraftFromTerminal(
+      { ...fullTerm, name: null, app: null, programName: null },
+      { ...baseAgent, paneName: null, app: null },
+      { ...basePane, name: null },
+    );
+    expect(d4.body.label).toBe('reviewer-template');
+    expect(d4.body.labelKind).toBe('role');
+    expect(d4.body.software).toBe('agent-prog');
+
+    const dNoAgent = createDraftFromTerminal(
+      { ...fullTerm, name: null, template: null },
+      undefined,
+      { ...basePane, name: null },
+    );
+    expect(dNoAgent.body.label).toBe('Term Title');
+    expect(dNoAgent.body.labelKind).toBe('title');
+    expect(dNoAgent.body.focused).toBe(true); // falls back to pane.focused
+
+    // T4.7: resolveParentAddress rejects BOTH direct self-parent and remote-qualified self-parent
+    const candidates = new Map<string, true>([
+      ['t1', true],
+      ['vps/t1', true],
+    ]);
+    expect(resolveParentAddress('t1', 't1', candidates)).toBeNull();
+    expect(resolveParentAddress('vps/t1', 'vps/t1', candidates)).toBeNull();
+    expect(resolveParentAddress('vps/t1', 't1', new Map([['vps/t1', true]]))).toBeNull();
   });
 });

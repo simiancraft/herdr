@@ -92,6 +92,76 @@ describe('resolveColdStartSystem', () => {
     }));
     expect(resolveColdStartSystem({ ...snapshot, systems: emptySystems })).toBeNull();
   });
+
+  test('E3 T4.8: resolveColdStartSystem picks the first active system when multiple are active, and breaks inactive ties by workingCount then total bodies', () => {
+    const base = makeSnapshot();
+    const first = base.systems[0];
+    const second = base.systems[1];
+    if (!(first && second)) throw new Error('expected baseline systems');
+
+    // Multiple active systems: first active wins (not last active)
+    const twoActive = resolveColdStartSystem({
+      ...base,
+      systems: [
+        { ...first, id: 'sys-first-active', active: true },
+        { ...second, id: 'sys-second-active', active: true },
+      ],
+    });
+    expect(twoActive?.heading).toBe('Current system');
+    expect(twoActive?.system.id).toBe('sys-first-active');
+
+    // Equal attentionCount -> higher workingCount wins (both orders tested)
+    const lowWork = {
+      ...first,
+      id: 'sys-low-work',
+      active: false,
+      attentionCount: 1,
+      workingCount: 1,
+      planetIds: ['p1', 'p2', 'p3'],
+      moonCount: 2,
+    };
+    const highWork = {
+      ...second,
+      id: 'sys-high-work',
+      active: false,
+      attentionCount: 1,
+      workingCount: 3,
+      planetIds: ['p4'],
+      moonCount: 0,
+    };
+    expect(resolveColdStartSystem({ ...base, systems: [lowWork, highWork] })?.system.id).toBe(
+      'sys-high-work',
+    );
+    expect(resolveColdStartSystem({ ...base, systems: [highWork, lowWork] })?.system.id).toBe(
+      'sys-high-work',
+    );
+
+    // Equal attentionCount and workingCount -> higher total bodies (planetIds.length + moonCount) wins
+    const fewerBodies = {
+      ...first,
+      id: 'sys-fewer',
+      active: false,
+      attentionCount: 1,
+      workingCount: 2,
+      planetIds: ['p1'],
+      moonCount: 0,
+    };
+    const moreBodies = {
+      ...second,
+      id: 'sys-more',
+      active: false,
+      attentionCount: 1,
+      workingCount: 2,
+      planetIds: ['p2'],
+      moonCount: 2,
+    };
+    expect(resolveColdStartSystem({ ...base, systems: [fewerBodies, moreBodies] })?.system.id).toBe(
+      'sys-more',
+    );
+    expect(resolveColdStartSystem({ ...base, systems: [moreBodies, fewerBodies] })?.system.id).toBe(
+      'sys-more',
+    );
+  });
 });
 
 describe('resolveSelection', () => {

@@ -669,4 +669,130 @@ describe('SpacesPlus main.ts call-site pins (Review 9 step 6)', () => {
       view.close(initCx);
     }
   });
+
+  test('E3 T1: main.ts caches live & demo snapshots, invalidates when factory loads while terminals are quiet, cancels clockTask on close, and blocks double-click zoom on offline machines', async () => {
+    const flush = () => new Promise<void>((resolve) => setTimeout(resolve, 0));
+    let clockCancelCount = 0;
+    let resolveBoardExec: ((res: { code: number; stdout: string; stderr: string }) => void) | null =
+      null;
+
+    seedLiveLead('live');
+    herdrMock.machines = () => [
+      { name: null, layout: 'ready' },
+      { name: 'ash', layout: 'unavailable' },
+    ];
+    herdrMock.readTextFile = (path: string) =>
+      Promise.resolve(
+        path.includes('board-config.json')
+          ? JSON.stringify({
+              url: 'https://github.com/orgs/example/projects/1',
+              machine: null,
+            })
+          : null,
+      );
+    herdrMock.exec = () =>
+      new Promise<{ code: number; stdout: string; stderr: string }>((resolve) => {
+        resolveBoardExec = resolve;
+      });
+
+    const baseCx = makeFakeContext();
+    const initCx = {
+      ...baseCx,
+      timer: {
+        every: () => ({
+          cancel: () => {
+            clockCancelCount += 1;
+          },
+        }),
+      },
+    };
+
+    const view = new SpacesPlus();
+    const internal = view as unknown as {
+      cachedLiveSnapshot: unknown;
+      cachedLiveIndex: unknown;
+      cachedDemoSnapshot: unknown;
+      cachedDemoIndex: unknown;
+    };
+
+    try {
+      view.init({}, initCx);
+      await flush();
+
+      // 1. Live snapshot cache hit: two consecutive renders with identical inputs reuse the exact same snapshot & index objects
+      const firstRoot = view.render();
+      const snap1 = internal.cachedLiveSnapshot;
+      const idx1 = internal.cachedLiveIndex;
+      expect(snap1).not.toBeNull();
+      expect(idx1).not.toBeNull();
+
+      view.render();
+      expect(internal.cachedLiveSnapshot).toBe(snap1);
+      expect(internal.cachedLiveIndex).toBe(idx1);
+
+      // 2. Double-clicking an OFFLINE machine card does NOT zoom into Galaxy, while double-clicking a connected one DOES
+      const ashCard = findById(firstRoot, 'machine-card-machine:ash');
+      expect(ashCard).not.toBeNull();
+      ashCard?.onClick?.({ click_count: 2 }, baseCx);
+      const afterOfflineDbl = view.render();
+      expect(findById(afterOfflineDbl, 'machine-card-machine:ash')).not.toBeNull();
+
+      const localCard = findById(afterOfflineDbl, 'machine-card-local:');
+      expect(localCard).not.toBeNull();
+      localCard?.onClick?.({ click_count: 2 }, baseCx);
+      const afterOnlineDbl = view.render();
+      expect(findById(afterOnlineDbl, 'machine-card-local:')).toBeNull();
+
+      // 3. Factory finishes loading while herdr terminals stay completely quiet: cachedLiveFactory invalidates cache and board renders
+      findById(afterOnlineDbl, 'nav-factories')?.onClick?.({ click_count: 1 }, baseCx);
+      const beforeLoadRoot = view.render();
+      const snapBeforeBoard = internal.cachedLiveSnapshot;
+      expect(collectText(beforeLoadRoot)).not.toContain('Loaded Live Board');
+
+      const boardPage = {
+        data: {
+          organization: {
+            projectV2: {
+              title: 'Loaded Live Board',
+              url: 'https://github.com/orgs/example/projects/1',
+              updatedAt: '2026-10-10T10:00:00Z',
+              fields: { nodes: [{ name: 'Status', options: [{ id: 'A1', name: 'Inbox' }] }] },
+              items: {
+                totalCount: 0,
+                pageInfo: { hasNextPage: false, endCursor: null },
+                nodes: [],
+              },
+            },
+          },
+        },
+      };
+      (
+        resolveBoardExec as ((r: { code: number; stdout: string; stderr: string }) => void) | null
+      )?.({
+        code: 0,
+        stdout: JSON.stringify(boardPage),
+        stderr: '',
+      });
+      await flush();
+
+      const afterLoadRoot = view.render();
+      expect(internal.cachedLiveSnapshot).not.toBe(snapBeforeBoard);
+      expect(collectText(afterLoadRoot)).toContain('Loaded Live Board');
+
+      // 4. Demo snapshot cache hit: two consecutive renders in demo mode reuse the exact same cachedDemoSnapshot & cachedDemoIndex
+      findById(afterLoadRoot, 'top-demo-toggle')?.onClick?.({ click_count: 1 }, baseCx);
+      view.render();
+      const demoSnap1 = internal.cachedDemoSnapshot;
+      const demoIdx1 = internal.cachedDemoIndex;
+      expect(demoSnap1).not.toBeNull();
+      expect(demoIdx1).not.toBeNull();
+      view.render();
+      expect(internal.cachedDemoSnapshot).toBe(demoSnap1);
+      expect(internal.cachedDemoIndex).toBe(demoIdx1);
+    } finally {
+      // 5. close() cancels the 15s clockTask so timers do not outlive the view
+      view.close(initCx);
+    }
+    expect(clockCancelCount).toBe(1);
+  });
 });
