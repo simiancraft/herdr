@@ -89,6 +89,7 @@ function makeCard(overrides: Partial<Card> & Pick<Card, 'id' | 'title'>): Card {
     childKeys: [],
     childrenReported: null,
     blockedByKeys: [],
+    blockedByTotal: null,
     waitReason: null,
     placedAtMs: 2_000,
     seatLabel: null,
@@ -1233,5 +1234,45 @@ describe('resolveEscape, attention, replay, and toggle-demo', () => {
       ),
     ).toBeNull();
     expect(matchSamePositionDoubleClick(first.nextState, { x: 1412, y: 453 }, 999, 350)).toBeNull();
+  });
+
+  test('jumping from a blocked card to a blocker card pushes history so Back returns to the blocked card', () => {
+    const { snapshot, index } = makeFixture();
+    let state = createInitialNavState({ demo: false, initialTab: 'factories', initialScale: null });
+    state = navigate(
+      state,
+      { type: 'select-card', factoryId: 'fac-1', cardId: 'card-1', fromStationId: 'st-h1' },
+      snapshot,
+      index,
+    );
+    expect(state.selection).toEqual({
+      kind: 'card',
+      factoryId: 'fac-1',
+      cardId: 'card-1',
+      fromStationId: 'st-h1',
+    });
+
+    // Follow blocker link to card-2
+    state = navigate(
+      state,
+      { type: 'select-card', factoryId: 'fac-1', cardId: 'card-2', fromStationId: null },
+      snapshot,
+      index,
+    );
+    expect(state.selection).toEqual({
+      kind: 'card',
+      factoryId: 'fac-1',
+      cardId: 'card-2',
+      fromStationId: null,
+    });
+
+    // Back returns to the blocked card (card-1) with its original station context
+    state = navigate(state, { type: 'back' }, snapshot, index);
+    expect(state.selection).toEqual({
+      kind: 'card',
+      factoryId: 'fac-1',
+      cardId: 'card-1',
+      fromStationId: 'st-h1',
+    });
   });
 });

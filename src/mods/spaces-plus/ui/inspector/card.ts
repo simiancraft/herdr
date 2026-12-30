@@ -2,7 +2,12 @@ import { h_flex, v_flex } from 'gpui-base';
 import type { NativeElement } from 'gpui-kit';
 import { div, svg } from 'gpui-kit';
 import { ICONS } from '../../model/assets.ts';
-import { cardIdentityKey, cardParentKey, formatCardRefLabel } from '../../model/family.ts';
+import {
+  cardIdentityKey,
+  cardParentKey,
+  formatCardRefLabel,
+  resolveCardBlockers,
+} from '../../model/family.ts';
 import {
   CARD_AGENT_UNAVAILABLE_TOOLTIP,
   formatAgeAgo,
@@ -156,6 +161,83 @@ export function renderCardInspector(
                 .map((k) => formatCardRefLabel(k, card.repository, factoryIndex.ambiguousNumbers))
                 .join(', '),
             ),
+        ),
+    );
+  }
+
+  const blockers = resolveCardBlockers(card, factoryIndex.cardByKey, factoryIndex.ambiguousNumbers);
+  if (blockers !== null) {
+    body.push(
+      hairlineH(t),
+      v_flex()
+        .gap(5)
+        .child(sectionEyebrow(t, 'Blocked by', blockers.countLabel))
+        .children(
+          blockers.entries.length > 0
+            ? blockers.entries.map((entry, idx) => {
+                if (entry.kind === 'card') {
+                  const fullLabel = `${entry.label} · ${entry.card.title}`;
+                  return h_flex()
+                    .id(`issue-blocker-${idx}`)
+                    .px(8)
+                    .py(7)
+                    .justify_between()
+                    .items_center()
+                    .gap(8)
+                    .bg(t.cardBg)
+                    .border_l(2)
+                    .border_color(t.link)
+                    .cursor_pointer()
+                    .hover((s) => s.bg(t.hoverBg))
+                    .tooltip(fullLabel)
+                    .on_click((_e, cx) => {
+                      cx.stop_propagation();
+                      handlers.onSelectIssue(factory.id, entry.card.id, null, cx);
+                    })
+                    .child(
+                      div().min_w(0).text_size(12.5).text_color(t.link).truncate().child(fullLabel),
+                    )
+                    .child(
+                      h_flex()
+                        .flex_none()
+                        .items_center()
+                        .gap(6)
+                        .when(entry.stateLabel !== null, (s) =>
+                          s.child(
+                            div()
+                              .text_size(11)
+                              .text_color(t.textDim)
+                              .child(entry.stateLabel ?? ''),
+                          ),
+                        )
+                        .child(div().text_size(12).text_color(t.textMuted).child('Inspect')),
+                    );
+                }
+                return h_flex()
+                  .px(8)
+                  .py(6)
+                  .justify_between()
+                  .items_center()
+                  .gap(8)
+                  .bg(t.cardBg)
+                  .child(
+                    div()
+                      .min_w(0)
+                      .text_size(12.5)
+                      .text_color(t.textMuted)
+                      .truncate()
+                      .child(entry.label),
+                  )
+                  .child(
+                    div().flex_none().text_size(11).text_color(t.textDim).child('Not on board'),
+                  );
+              })
+            : [
+                div()
+                  .text_size(12)
+                  .text_color(t.textDim)
+                  .child('Blocker references unavailable for this account.'),
+              ],
         ),
     );
   }

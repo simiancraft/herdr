@@ -273,8 +273,11 @@ function extractLabelNames(labelsField: unknown): string[] {
   return names;
 }
 
-function extractBlockedByKeys(blockedByField: unknown): string[] {
-  if (!isRecord(blockedByField)) return [];
+function extractBlockedBy(blockedByField: unknown): {
+  keys: string[];
+  total: number | null;
+} {
+  if (!isRecord(blockedByField)) return { keys: [], total: null };
   const seen = new Set<string>();
   const keys: string[] = [];
   for (const node of asArray(blockedByField.nodes)) {
@@ -288,7 +291,10 @@ function extractBlockedByKeys(blockedByField: unknown): string[] {
       keys.push(key);
     }
   }
-  return keys;
+  const rawTotal = blockedByField.totalCount;
+  const total =
+    typeof rawTotal === 'number' && Number.isInteger(rawTotal) && rawTotal >= 0 ? rawTotal : null;
+  return { keys, total };
 }
 
 function extractLinkedPr(prRefsField: unknown): { prNumber: number | null; prUrl: string | null } {
@@ -609,6 +615,7 @@ export function buildFactorySnapshot(
     let parentNumber: number | null = null;
     let childrenReported: number | null = null;
     let blockedByKeys: string[] = [];
+    let blockedByTotal: number | null = null;
     let prNumber: number | null = null;
     let prUrl: string | null = null;
 
@@ -640,7 +647,9 @@ export function buildFactorySnapshot(
       childrenReported = isRecord(content.subIssuesSummary)
         ? asFiniteNumber(content.subIssuesSummary.total)
         : null;
-      blockedByKeys = extractBlockedByKeys(content.blockedBy);
+      const blockedBy = extractBlockedBy(content.blockedBy);
+      blockedByKeys = blockedBy.keys;
+      blockedByTotal = blockedBy.total;
       const linkedPr = extractLinkedPr(content.closedByPullRequestsReferences);
       prNumber = linkedPr.prNumber;
       prUrl = linkedPr.prUrl;
@@ -715,6 +724,7 @@ export function buildFactorySnapshot(
       childKeys: [],
       childrenReported,
       blockedByKeys,
+      blockedByTotal,
       waitReason: null,
       placedAtMs,
       seatLabel: null,

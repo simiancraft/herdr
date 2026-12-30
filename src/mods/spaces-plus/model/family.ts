@@ -74,6 +74,101 @@ export function formatFamilyBannerText(
   return `⑂ Family filter · Parent ${ref} (${count} ${childWord} highlighted; unrelated work dimmed)`;
 }
 
+type ResolvedBlocker =
+  | {
+      kind: 'card';
+      key: string;
+      label: string;
+      card: Card;
+      stateLabel: 'Open' | 'Closed' | null;
+    }
+  | {
+      kind: 'off-board';
+      key: string;
+      label: string;
+    };
+
+interface CardBlockersSummary {
+  entries: ResolvedBlocker[];
+  /** Right-hand count/completeness label, e.g. `'showing 10 of 14'`, `'2'`, or `'2 shown'`. */
+  countLabel: string;
+  /** True when the reported connection total exceeds the loaded entries. */
+  truncated: boolean;
+  totalReported: number | null;
+}
+
+/**
+ * Resolves a card's reported `blockedByKeys` into board links and off-board text references.
+ * - Qualifies every reference through `formatCardRefLabel` (cross-repo or ambiguous numbers).
+ * - Links blockers present on this board and surfaces tracker state only when reported.
+ * - Renders off-board references as plain text without claiming they are still open.
+ * - Surfaces `'showing M of N'` when `blockedByTotal` exceeds loaded entries, and `'M shown'`
+ *   when `blockedByTotal` is unknown so completeness is never implied.
+ */
+export function resolveCardBlockers(
+  card: Pick<Card, 'repository' | 'blockedByKeys' | 'blockedByTotal'>,
+  cardByKey: ReadonlyMap<string, Card>,
+  ambiguousNumbers?: ReadonlySet<number>,
+): CardBlockersSummary | null {
+  const shownCount = card.blockedByKeys.length;
+  const totalReported =
+    card.blockedByTotal !== null &&
+    Number.isInteger(card.blockedByTotal) &&
+    card.blockedByTotal >= 0
+      ? card.blockedByTotal
+      : null;
+
+  if (shownCount === 0 && (totalReported === null || totalReported === 0)) {
+    return null;
+  }
+
+  const entries: ResolvedBlocker[] = card.blockedByKeys.map((key) => {
+    const normalized = key.trim().toLowerCase();
+    const blockerCard = cardByKey.get(normalized) ?? null;
+    if (blockerCard !== null) {
+      const displayKey =
+        blockerCard.number !== null && blockerCard.repository !== null
+          ? `${blockerCard.repository}#${blockerCard.number}`
+          : key;
+      const stateLabel =
+        blockerCard.trackerState === 'open'
+          ? 'Open'
+          : blockerCard.trackerState === 'closed'
+            ? 'Closed'
+            : null;
+      return {
+        kind: 'card',
+        key: normalized,
+        label: formatCardRefLabel(displayKey, card.repository, ambiguousNumbers),
+        card: blockerCard,
+        stateLabel,
+      };
+    }
+    return {
+      kind: 'off-board',
+      key: normalized,
+      label: formatCardRefLabel(key, card.repository, ambiguousNumbers),
+    };
+  });
+
+  const truncated = totalReported !== null && totalReported > shownCount;
+  let countLabel: string;
+  if (truncated) {
+    countLabel = `showing ${shownCount} of ${totalReported}`;
+  } else if (totalReported !== null && totalReported === shownCount) {
+    countLabel = String(totalReported);
+  } else {
+    countLabel = `${shownCount} shown`;
+  }
+
+  return {
+    entries,
+    countLabel,
+    truncated,
+    totalReported,
+  };
+}
+
 interface FamilyStationBreakdown {
   stationId: string | null;
   stationLabel: string;

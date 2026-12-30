@@ -208,8 +208,10 @@ export interface Card {
   /** Canonical `owner/repo#n` keys of linked child cards present on this board. */
   childKeys: string[];
   childrenReported: number | null;
-  /** Canonical `owner/repo#n` keys of blocking issues reported by GitHub. */
+  /** Canonical `owner/repo#n` keys of blocking issues reported by GitHub (up to first 10). */
   blockedByKeys: string[];
+  /** Total blocker count reported by GitHub's `blockedBy.totalCount`, or null when not reported. */
+  blockedByTotal: number | null;
   waitReason: string | null;
   /** Status field updatedAt timestamp (displayed as "placed", not "waiting since"). */
   placedAtMs: number | null;

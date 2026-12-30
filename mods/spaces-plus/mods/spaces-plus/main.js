@@ -141,7 +141,13 @@ function parseCard(raw) {
   const trackerState = parseEnum(raw.trackerState, TRACKER_STATES);
   const childKeys = parseStringArray(raw.childKeys);
   const blockedByKeys = parseStringArray(raw.blockedByKeys);
-  if (trackerState === null || childKeys === null || blockedByKeys === null || !isNullableString(raw.repository) || !isNullableString(raw.stationId) || !isNullableString(raw.discrepancy) || typeof raw.urgent !== "boolean" || typeof raw.isParent !== "boolean" || !isNullableString(raw.parentRepository) || !isNullableFiniteNumber(raw.parentNumber) || !isNullableFiniteNumber(raw.childrenReported) || !isNullableString(raw.waitReason) || !isNullableFiniteNumber(raw.placedAtMs) || !isNullableString(raw.seatLabel) || !isNullableString(raw.bodyId) || !isNullableString(raw.worktreePath) || !isNullableFiniteNumber(raw.prNumber) || !isNullableString(raw.prUrl) || !isNullableString(raw.url) || !isNullableString(raw.latestEvidence)) {
+  let blockedByTotal;
+  if (raw.blockedByTotal === null) {
+    blockedByTotal = null;
+  } else if (typeof raw.blockedByTotal === "number" && Number.isInteger(raw.blockedByTotal) && raw.blockedByTotal >= 0) {
+    blockedByTotal = raw.blockedByTotal;
+  }
+  if (trackerState === null || childKeys === null || blockedByKeys === null || blockedByTotal === void 0 || !isNullableString(raw.repository) || !isNullableString(raw.stationId) || !isNullableString(raw.discrepancy) || typeof raw.urgent !== "boolean" || typeof raw.isParent !== "boolean" || !isNullableString(raw.parentRepository) || !isNullableFiniteNumber(raw.parentNumber) || !isNullableFiniteNumber(raw.childrenReported) || !isNullableString(raw.waitReason) || !isNullableFiniteNumber(raw.placedAtMs) || !isNullableString(raw.seatLabel) || !isNullableString(raw.bodyId) || !isNullableString(raw.worktreePath) || !isNullableFiniteNumber(raw.prNumber) || !isNullableString(raw.prUrl) || !isNullableString(raw.url) || !isNullableString(raw.latestEvidence)) {
     return null;
   }
   return {
@@ -162,6 +168,7 @@ function parseCard(raw) {
     childKeys,
     childrenReported: raw.childrenReported,
     blockedByKeys,
+    blockedByTotal,
     waitReason: raw.waitReason,
     placedAtMs: raw.placedAtMs,
     seatLabel: raw.seatLabel,
@@ -533,6 +540,7 @@ var PROJECT_V2_SELECTION = `projectV2(number: $n) {
             completed
           }
           blockedBy(first: 10) {
+            totalCount
             nodes {
               number
               state
@@ -2575,6 +2583,48 @@ function formatFamilyBannerText(family, currentRepository, ambiguousNumbers) {
   const ref = formatCardRefLabel(family.familyKey, currentRepository, ambiguousNumbers);
   return `⑂ Family filter · Parent ${ref} (${count} ${childWord} highlighted; unrelated work dimmed)`;
 }
+function resolveCardBlockers(card, cardByKey, ambiguousNumbers) {
+  const shownCount = card.blockedByKeys.length;
+  const totalReported = card.blockedByTotal !== null && Number.isInteger(card.blockedByTotal) && card.blockedByTotal >= 0 ? card.blockedByTotal : null;
+  if (shownCount === 0 && (totalReported === null || totalReported === 0)) {
+    return null;
+  }
+  const entries = card.blockedByKeys.map((key) => {
+    const normalized = key.trim().toLowerCase();
+    const blockerCard = cardByKey.get(normalized) ?? null;
+    if (blockerCard !== null) {
+      const displayKey = blockerCard.number !== null && blockerCard.repository !== null ? `${blockerCard.repository}#${blockerCard.number}` : key;
+      const stateLabel = blockerCard.trackerState === "open" ? "Open" : blockerCard.trackerState === "closed" ? "Closed" : null;
+      return {
+        kind: "card",
+        key: normalized,
+        label: formatCardRefLabel(displayKey, card.repository, ambiguousNumbers),
+        card: blockerCard,
+        stateLabel
+      };
+    }
+    return {
+      kind: "off-board",
+      key: normalized,
+      label: formatCardRefLabel(key, card.repository, ambiguousNumbers)
+    };
+  });
+  const truncated = totalReported !== null && totalReported > shownCount;
+  let countLabel;
+  if (truncated) {
+    countLabel = `showing ${shownCount} of ${totalReported}`;
+  } else if (totalReported !== null && totalReported === shownCount) {
+    countLabel = String(totalReported);
+  } else {
+    countLabel = `${shownCount} shown`;
+  }
+  return {
+    entries,
+    countLabel,
+    truncated,
+    totalReported
+  };
+}
 function computeFamily(factory, familyKey) {
   const normalizedKey = familyKey.trim().toLowerCase();
   const parsedRef = parseCardRefKey(normalizedKey);
@@ -3728,6 +3778,7 @@ function buildSynthetic100Factory(nowMs) {
       childKeys: [],
       childrenReported: spec.childrenReported ?? null,
       blockedByKeys: [],
+      blockedByTotal: null,
       waitReason: spec.waitReason ?? null,
       placedAtMs: spec.placedMins !== void 0 && spec.placedMins !== null ? mins(spec.placedMins) : null,
       seatLabel: null,
@@ -4682,8 +4733,8 @@ function extractLabelNames(labelsField) {
   }
   return names;
 }
-function extractBlockedByKeys(blockedByField) {
-  if (!isRecord4(blockedByField)) return [];
+function extractBlockedBy(blockedByField) {
+  if (!isRecord4(blockedByField)) return { keys: [], total: null };
   const seen = /* @__PURE__ */ new Set();
   const keys = [];
   for (const node of asArray(blockedByField.nodes)) {
@@ -4697,7 +4748,9 @@ function extractBlockedByKeys(blockedByField) {
       keys.push(key);
     }
   }
-  return keys;
+  const rawTotal = blockedByField.totalCount;
+  const total = typeof rawTotal === "number" && Number.isInteger(rawTotal) && rawTotal >= 0 ? rawTotal : null;
+  return { keys, total };
 }
 function extractLinkedPr(prRefsField) {
   if (!isRecord4(prRefsField)) {
@@ -4965,6 +5018,7 @@ function buildFactorySnapshot(pages, blueprint, fetchedAtMs, options) {
     let parentNumber = null;
     let childrenReported = null;
     let blockedByKeys = [];
+    let blockedByTotal = null;
     let prNumber = null;
     let prUrl = null;
     if (content !== null && typename === "Issue") {
@@ -4985,7 +5039,9 @@ function buildFactorySnapshot(pages, blueprint, fetchedAtMs, options) {
         }
       }
       childrenReported = isRecord4(content.subIssuesSummary) ? asFiniteNumber(content.subIssuesSummary.total) : null;
-      blockedByKeys = extractBlockedByKeys(content.blockedBy);
+      const blockedBy = extractBlockedBy(content.blockedBy);
+      blockedByKeys = blockedBy.keys;
+      blockedByTotal = blockedBy.total;
       const linkedPr = extractLinkedPr(content.closedByPullRequestsReferences);
       prNumber = linkedPr.prNumber;
       prUrl = linkedPr.prUrl;
@@ -5042,6 +5098,7 @@ function buildFactorySnapshot(pages, blueprint, fetchedAtMs, options) {
       childKeys: [],
       childrenReported,
       blockedByKeys,
+      blockedByTotal,
       waitReason: null,
       placedAtMs,
       seatLabel: null,
@@ -8361,6 +8418,39 @@ function renderCardInspector(props2, factory, factoryIndex, card, fromStation) {
         div16().text_size(12.5).text_color(t.textMuted).child(
           card.childKeys.map((k) => formatCardRefLabel(k, card.repository, factoryIndex.ambiguousNumbers)).join(", ")
         )
+      )
+    );
+  }
+  const blockers = resolveCardBlockers(card, factoryIndex.cardByKey, factoryIndex.ambiguousNumbers);
+  if (blockers !== null) {
+    body.push(
+      hairlineH(t),
+      v_flex15().gap(5).child(sectionEyebrow(t, "Blocked by", blockers.countLabel)).children(
+        blockers.entries.length > 0 ? blockers.entries.map((entry, idx) => {
+          if (entry.kind === "card") {
+            const fullLabel = `${entry.label} · ${entry.card.title}`;
+            return h_flex17().id(`issue-blocker-${idx}`).px(8).py(7).justify_between().items_center().gap(8).bg(t.cardBg).border_l(2).border_color(t.link).cursor_pointer().hover((s) => s.bg(t.hoverBg)).tooltip(fullLabel).on_click((_e, cx) => {
+              cx.stop_propagation();
+              handlers.onSelectIssue(factory.id, entry.card.id, null, cx);
+            }).child(
+              div16().min_w(0).text_size(12.5).text_color(t.link).truncate().child(fullLabel)
+            ).child(
+              h_flex17().flex_none().items_center().gap(6).when(
+                entry.stateLabel !== null,
+                (s) => s.child(
+                  div16().text_size(11).text_color(t.textDim).child(entry.stateLabel ?? "")
+                )
+              ).child(div16().text_size(12).text_color(t.textMuted).child("Inspect"))
+            );
+          }
+          return h_flex17().px(8).py(6).justify_between().items_center().gap(8).bg(t.cardBg).child(
+            div16().min_w(0).text_size(12.5).text_color(t.textMuted).truncate().child(entry.label)
+          ).child(
+            div16().flex_none().text_size(11).text_color(t.textDim).child("Not on board")
+          );
+        }) : [
+          div16().text_size(12).text_color(t.textDim).child("Blocker references unavailable for this account.")
+        ]
       )
     );
   }
