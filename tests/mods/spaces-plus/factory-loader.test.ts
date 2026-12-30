@@ -627,7 +627,7 @@ describe('io/factory-loader contract', () => {
     await h2.flush();
   });
 
-  test('saving a new board URL clears the old board immediately before async save or fetch completes', async () => {
+  test('S2: saving a new board URL or changing the machine clears the old board immediately and never shows another machine snapshot on failure', async () => {
     const saveGate = deferred<void>();
     const fetchB = deferred<unknown[]>();
     let fetchCount = 0;
@@ -649,22 +649,59 @@ describe('io/factory-loader contract', () => {
     expect(h.loader.snapshot().activeFactory?.name).toBe('Old Board A');
     expect(h.loader.snapshot().activeFactory?.cards).toHaveLength(4);
 
-    // Changing only the machine keeps the existing board visible while reloading
+    // S2 + gap 5: changing ONLY the machine resets loadState immediately, checks cache with the new
+    // machine name (never null), and if the new machine's fetch fails enters `failed` (never `stale`
+    // showing the previous machine's account snapshot).
     const sameUrlSave = deferred<void>();
+    const machineCacheLookups: [string, string | null][] = [];
     const hMachine = createHarness({
-      loadConfig: () => Promise.resolve({ url: BOARD_A_URL, machine: null }),
+      loadConfig: () => Promise.resolve({ url: BOARD_A_URL, machine: 'alpha' }),
       saveConfig: () => sameUrlSave.promise,
-      fetchPages: () => Promise.resolve([makeBoardPage('Old Board A', 4)]),
+      loadCache: (url, machine) => {
+        machineCacheLookups.push([url, machine]);
+        return Promise.resolve(null);
+      },
+      fetchPages: (_target, opts) =>
+        opts.machine === 'alpha'
+          ? Promise.resolve([makeBoardPage('Seen by alpha account', 4)])
+          : Promise.reject(new Error('GitHub CLI (gh) is not signed in on machine "beta".')),
     });
     hMachine.loader.startInit(hMachine.host);
     await hMachine.flush();
+    expect(hMachine.loader.snapshot().activeFactory?.name).toBe('Seen by alpha account');
+
     hMachine.loader.openConfig();
-    hMachine.loader.setMachineDraft('desk');
+    hMachine.loader.setMachineDraft('beta');
     expect(hMachine.loader.saveConfig(hMachine.host)).toBe(true);
-    expect(hMachine.loader.snapshot().loadState.kind).toBe('ready');
-    expect(hMachine.loader.snapshot().activeFactory?.cards).toHaveLength(4);
+    // Synchronously cleared before save or fetch resolves
+    expect(hMachine.loader.snapshot().loadState).toEqual({ kind: 'never-loaded' });
+    expect(hMachine.loader.snapshot().activeFactory).toBeNull();
+    expect(hMachine.loader.snapshot().cacheNotice).toBeNull();
+
     sameUrlSave.resolve();
     await hMachine.flush();
+    // Gap 5: saveConfig queried cache with the new machine ('beta'), not null
+    expect(machineCacheLookups).toEqual([
+      [BOARD_A_URL, 'alpha'],
+      [BOARD_A_URL, 'beta'],
+    ]);
+    // Failed fetch on beta enters failed (no alpha board left behind as stale)
+    expect(hMachine.loader.snapshot().boardConfig).toEqual({ url: BOARD_A_URL, machine: 'beta' });
+    expect(hMachine.loader.snapshot().loadState.kind).toBe('failed');
+    expect(hMachine.loader.snapshot().activeFactory).toBeNull();
+
+    // Saving the exact same URL and machine keeps the current board visible while refreshing
+    const hSame = createHarness({
+      loadConfig: () => Promise.resolve({ url: BOARD_A_URL, machine: 'alpha' }),
+      fetchPages: () => Promise.resolve([makeBoardPage('Same Board A', 3)]),
+    });
+    hSame.loader.startInit(hSame.host);
+    await hSame.flush();
+    hSame.loader.openConfig();
+    expect(hSame.loader.saveConfig(hSame.host)).toBe(true);
+    expect(hSame.loader.snapshot().loadState.kind).toBe('ready');
+    expect(hSame.loader.snapshot().activeFactory?.name).toBe('Same Board A');
+    await hSame.flush();
 
     // Changing to a NEW URL wipes the old board's cards immediately (synchronously)
     h.loader.openConfig();
@@ -1069,8 +1106,12 @@ describe('io/factory-loader contract', () => {
     expect(initCacheCalls).toBe(0);
     expect(fetchedUrls1).toEqual([BOARD_B_URL]);
 
-    // 3. saveConfig during pending loadCache() in startInit is never overwritten when old cache resolves late
+    // 3. Gap 1: saveConfig during pending loadCache() in startInit is never overwritten when old cache resolves late
+    // Use a rejected/pending Board B fetch so stale Cached A cannot be masked by a fast Board B re-fetch.
     const initCacheGate = deferred<CachedFactory | null>();
+    const fetchBGate = deferred<unknown[]>();
+    let enteredInitLoadCache = false;
+    const saveCacheLookups: [string, string | null][] = [];
     const staleCachedA: CachedFactory = {
       url: BOARD_A_URL,
       machine: null,
@@ -1083,10 +1124,17 @@ describe('io/factory-loader contract', () => {
     };
     const runner2 = makeNoOpCancelRunner();
     const loader2 = new FactoryLoader({
-      fetchPages: () => Promise.resolve([makeBoardPage('Fresh B', 1)]),
+      fetchPages: () => fetchBGate.promise,
       loadConfig: () => Promise.resolve({ url: BOARD_A_URL, machine: null }),
       saveConfig: () => Promise.resolve(),
-      loadCache: (url) => (url === BOARD_A_URL ? initCacheGate.promise : Promise.resolve(null)),
+      loadCache: (url, machine) => {
+        if (url === BOARD_A_URL) {
+          enteredInitLoadCache = true;
+          return initCacheGate.promise;
+        }
+        saveCacheLookups.push([url, machine]);
+        return Promise.resolve(null);
+      },
       saveCache: () => Promise.resolve({ saved: true, bytes: 128 }),
       formatCacheNotice,
       buildSnapshot: (pages, fetchedAtMs) =>
@@ -1098,25 +1146,38 @@ describe('io/factory-loader contract', () => {
     });
 
     loader2.startInit(runner2.host);
-    // Let loadConfig resolve so startInit parks at loadCache(BOARD_A_URL)
-    await Promise.resolve();
-    await Promise.resolve();
-
-    // User saves Board B while startInit is awaiting loadCache()
-    loader2.openConfig();
-    loader2.setUrlDraft(BOARD_B_URL);
-    expect(loader2.saveConfig(runner2.host)).toBe(true);
-    // Let saveConfig + Board B's fetch settle via microtasks (without awaiting initCacheGate yet)
-    for (let i = 0; i < 8; i += 1) {
+    // Let loadConfig resolve so startInit is parked specifically at loadCache(BOARD_A_URL)
+    for (let i = 0; i < 4; i += 1) {
       await Promise.resolve();
     }
-    expect(loader2.snapshot().activeFactory?.name).toBe('Fresh B');
+    expect(enteredInitLoadCache).toBe(true);
 
-    // Now the stale loadCache() resolves with Stale Cached A -> MUST NOT overwrite Fresh B
+    // User saves Board B on machine 'desk' while startInit is awaiting loadCache()
+    loader2.openConfig();
+    loader2.setUrlDraft(BOARD_B_URL);
+    loader2.setMachineDraft('desk');
+    expect(loader2.saveConfig(runner2.host)).toBe(true);
+    for (let i = 0; i < 6; i += 1) {
+      await Promise.resolve();
+    }
+    // Gap 5: saveConfig forwarded machine 'desk' to loadCache on URL change
+    expect(saveCacheLookups).toEqual([[BOARD_B_URL, 'desk']]);
+    expect(loader2.snapshot().loadState.kind).toBe('loading');
+    expect(loader2.snapshot().activeFactory).toBeNull();
+
+    // Now the stale loadCache() from startInit resolves while Board B's fetch is still pending:
+    // MUST NOT populate Stale Cached A into loadState
     initCacheGate.resolve(staleCachedA);
-    await runner2.flush();
+    for (let i = 0; i < 6; i += 1) {
+      await Promise.resolve();
+    }
+    expect(loader2.snapshot().boardConfig).toEqual({ url: BOARD_B_URL, machine: 'desk' });
+    expect(loader2.snapshot().loadState.kind).toBe('loading');
+    expect(loader2.snapshot().activeFactory).toBeNull();
 
-    expect(loader2.snapshot().boardConfig).toEqual({ url: BOARD_B_URL, machine: null });
+    // Cleanly finish Board B fetch
+    fetchBGate.resolve([makeBoardPage('Fresh B', 1)]);
+    await runner2.flush();
     expect(loader2.snapshot().activeFactory?.name).toBe('Fresh B');
   });
 });

@@ -245,6 +245,7 @@ export class FactoryLoader {
     };
     const urlChanged = this.boardConfig?.url !== nextConfig.url;
     const machineChanged = this.boardConfig?.machine !== nextConfig.machine;
+    const targetChanged = urlChanged || machineChanged;
 
     this.boardConfig = nextConfig;
     this.urlDraft = nextConfig.url;
@@ -260,19 +261,17 @@ export class FactoryLoader {
       this.configSaveTask.cancel();
       this.configSaveTask = null;
     }
-    if (urlChanged || machineChanged) {
+    if (targetChanged) {
       if (this.refreshTask !== null) {
         this.refreshTask.cancel();
         this.refreshTask = null;
       }
       this.refreshInFlight = false;
       this.refreshGeneration += 1;
-    }
-    this.configNotice = null;
-    if (urlChanged) {
       this.loadState = { kind: 'never-loaded' };
       this.cacheNotice = null;
     }
+    this.configNotice = null;
     const saveGen = ++this.configSaveGeneration;
     host.notify();
 
@@ -291,7 +290,7 @@ export class FactoryLoader {
           }
         }
         if (saveGen !== this.configSaveGeneration) return;
-        if (urlChanged) {
+        if (targetChanged) {
           const cached = await this.deps.loadCache(nextConfig.url, nextConfig.machine);
           if (saveGen !== this.configSaveGeneration) return;
           if (
