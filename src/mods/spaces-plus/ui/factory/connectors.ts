@@ -59,7 +59,7 @@ export function renderDiagramConnectors(
   for (const route of routes) {
     const edge = edgeByKey.get(`${route.from}->${route.to}`);
     const color = routeColor(t, route, edge, phaseById, focused);
-    const isDashedRework = focused && edge?.rework === true;
+    const isDashedRework = edge?.rework === true;
     const map = isDashedRework ? dashedByColor : solidByColor;
     const bucket = map.get(color);
     if (bucket !== undefined) {

@@ -8547,7 +8547,7 @@ function formatSoftwareLine(body) {
   const hasModel = (body.modelName?.trim() ?? "").length > 0;
   if (software.length === 0 && !hasModel) return "Unknown";
   if (software.length === 0) return `Unknown · ${formatModel(body)}`;
-  if (!hasModel) return `${software} · model Unknown`;
+  if (!hasModel) return `${software} · Unknown model`;
   return `${software} · ${formatModel(body)}`;
 }
 function planetCardPresentation(planet) {
@@ -9988,7 +9988,7 @@ function renderDiagramConnectors(t, routes, edgeByKey, phaseById, focused) {
   for (const route of routes) {
     const edge = edgeByKey.get(`${route.from}->${route.to}`);
     const color = routeColor(t, route, edge, phaseById, focused);
-    const isDashedRework = focused && edge?.rework === true;
+    const isDashedRework = edge?.rework === true;
     const map = isDashedRework ? dashedByColor : solidByColor;
     const bucket = map.get(color);
     if (bucket !== void 0) {

@@ -96,7 +96,10 @@ export function measureRender<T>(
     contentHeight: scrollMock.contentHeight,
     viewportHeight: scrollMock.viewportHeight,
     inspectorScrollToCalls: [...scrollMock.inspectorScrollToCalls],
+    laneScrollToCalls: [...scrollMock.laneScrollToCalls],
   };
+  const prevFocusMock = { ...focusMock };
+  const prevCreatedInputs = [...inputMock.created];
   const prevViewport = virtualListViewport;
   if (options && 'virtualViewport' in options) {
     virtualListViewport = options.virtualViewport ?? null;
@@ -124,6 +127,13 @@ export function measureRender<T>(
       scrollMock.inspectorScrollToCalls.length,
       ...prevScrollMock.inspectorScrollToCalls,
     );
+    scrollMock.laneScrollToCalls.splice(
+      0,
+      scrollMock.laneScrollToCalls.length,
+      ...prevScrollMock.laneScrollToCalls,
+    );
+    Object.assign(focusMock, prevFocusMock);
+    inputMock.created.splice(0, inputMock.created.length, ...prevCreatedInputs);
     virtualListViewport = prevViewport;
   }
 }
@@ -235,6 +245,26 @@ export const scrollMock = {
   contentHeight: 0,
   viewportHeight: 0,
   inspectorScrollToCalls: [] as number[],
+  laneScrollToCalls: [] as Array<{ index: number; strategy: unknown }>,
+};
+export const focusMock = {
+  focused: true,
+  focusCalls: 0,
+  blurCalls: 0,
+};
+export interface FakeInputState {
+  placeholder: string;
+  blurCalls: number;
+  focusCalls: number;
+  value: () => string;
+  set_value: (next: string) => void;
+  on: (event: string, fn: Handler) => void;
+  emit: (event: string, payload?: unknown, cx?: unknown) => void;
+  focus: () => void;
+  blur: () => void;
+}
+export const inputMock = {
+  created: [] as FakeInputState[],
 };
 export const resetHerdrMock = (): void => {
   Object.assign(herdrMock, defaultHerdrMock());
@@ -242,19 +272,43 @@ export const resetHerdrMock = (): void => {
   scrollMock.contentHeight = 0;
   scrollMock.viewportHeight = 0;
   scrollMock.inspectorScrollToCalls.length = 0;
+  scrollMock.laneScrollToCalls.length = 0;
+  focusMock.focused = true;
+  focusMock.focusCalls = 0;
+  focusMock.blurCalls = 0;
+  inputMock.created.length = 0;
 };
 
-export function makeFakeInputState() {
+export function makeFakeInputState(options?: { placeholder?: string }): FakeInputState {
   let current = '';
-  return {
+  const listeners = new Map<string, Handler[]>();
+  const state: FakeInputState = {
+    placeholder: options?.placeholder ?? '',
+    blurCalls: 0,
+    focusCalls: 0,
     value: () => current,
     set_value: (next: string) => {
       current = next;
     },
-    on: () => {},
-    focus: () => {},
-    blur: () => {},
+    on: (event: string, fn: Handler) => {
+      const list = listeners.get(event) ?? [];
+      list.push(fn);
+      listeners.set(event, list);
+    },
+    emit: (event: string, payload: unknown = {}, cx: unknown = makeFakeContext()) => {
+      for (const fn of listeners.get(event) ?? []) {
+        fn(payload, cx);
+      }
+    },
+    focus: () => {
+      state.focusCalls += 1;
+    },
+    blur: () => {
+      state.blurCalls += 1;
+    },
   };
+  inputMock.created.push(state);
+  return state;
 }
 
 export async function installKitStandin(): Promise<void> {
@@ -264,7 +318,9 @@ export async function installKitStandin(): Promise<void> {
     offset: () => ({ x: 0, y: 0 }),
     content_size: () => ({ width: 0, height: 0 }),
     viewport_size: () => ({ width: 0, height: 0 }),
-    scroll_to_item: () => {},
+    scroll_to_item: (index: number, strategy?: unknown) => {
+      scrollMock.laneScrollToCalls.push({ index, strategy });
+    },
     scroll_to_bottom: () => {},
     release: () => true,
   });
@@ -408,7 +464,17 @@ export function makeFakeContext() {
   const cx = {
     notify: () => {},
     stop_propagation: () => {},
-    focus_handle: () => ({ focus: () => {}, blur: () => {}, is_focused: () => true }),
+    focus_handle: () => ({
+      focus: () => {
+        focusMock.focused = true;
+        focusMock.focusCalls += 1;
+      },
+      blur: () => {
+        focusMock.focused = false;
+        focusMock.blurCalls += 1;
+      },
+      is_focused: () => focusMock.focused,
+    }),
     spawn: (run: (asyncCx: unknown) => Promise<void>) => {
       run(cx).catch(() => {});
       return { cancel: () => {} };

@@ -118,7 +118,7 @@ describe('formatModel and formatSoftwareLine', () => {
         modelSource: null,
         modelSizeLabel: null,
       }),
-    ).toBe('Claude Code · model Unknown');
+    ).toBe('Claude Code · Unknown model');
 
     expect(
       formatSoftwareLine({

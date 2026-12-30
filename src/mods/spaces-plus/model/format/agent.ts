@@ -79,7 +79,7 @@ export function formatSoftwareLine(
   const hasModel = (body.modelName?.trim() ?? '').length > 0;
   if (software.length === 0 && !hasModel) return 'Unknown';
   if (software.length === 0) return `Unknown · ${formatModel(body)}`;
-  if (!hasModel) return `${software} · model Unknown`;
+  if (!hasModel) return `${software} · Unknown model`;
   return `${software} · ${formatModel(body)}`;
 }
 
