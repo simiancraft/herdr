@@ -1374,6 +1374,22 @@ function formatCardFlagTag(flag) {
   }
 }
 var CARD_AGENT_UNAVAILABLE_TOOLTIP = "Agent link unavailable in this version";
+var WORKING_TOTAL_TOOLTIP = "Agents reporting Working, excluding offline machines";
+var OFFLINE_LAST_KNOWN_LABEL = "Offline · Last known";
+function formatHelperSubtreeTooltip(total, direct, blocked) {
+  const parts = [`${formatCountNoun(total, "moon", "moons")} total`, `${direct} direct`];
+  if (blocked > 0) {
+    parts.push(`${blocked} ${blocked === 1 ? "needs" : "need"} you`);
+  }
+  return parts.join(" · ");
+}
+function formatAttentionBadge(count, offline = false) {
+  if (count <= 0) return null;
+  if (offline) {
+    return `! ${count} · Last known`;
+  }
+  return `! ${count} ${count === 1 ? "needs" : "need"} you`;
+}
 function formatCountNoun(count, singular, plural) {
   return `${count} ${count === 1 ? singular : plural}`;
 }
@@ -3688,10 +3704,23 @@ function sampleWithPriority(items, limit, isPriority, options) {
     remainder: items.length - shown.length
   };
 }
-function blockedHelpersBelow(bodyId, index) {
-  const result = [];
+function summarizeHelpersBelow(bodyId, index) {
+  const directChildren = index.moonsByParent.get(bodyId) ?? [];
+  let direct = 0;
+  let total = 0;
+  const blocked = [];
   const visited = /* @__PURE__ */ new Set([bodyId]);
-  const queue = [bodyId];
+  const queue = [];
+  for (const child of directChildren) {
+    if (visited.has(child.id)) continue;
+    visited.add(child.id);
+    direct += 1;
+    total += 1;
+    if (child.status === "blocked") {
+      blocked.push(child);
+    }
+    queue.push(child.id);
+  }
   for (let i = 0; i < queue.length; i += 1) {
     const currentId = queue[i];
     if (currentId === void 0) continue;
@@ -3700,13 +3729,53 @@ function blockedHelpersBelow(bodyId, index) {
     for (const child of children) {
       if (visited.has(child.id)) continue;
       visited.add(child.id);
+      total += 1;
       if (child.status === "blocked") {
-        result.push(child);
+        blocked.push(child);
       }
       queue.push(child.id);
     }
   }
-  return result;
+  return { total, direct, blocked };
+}
+function blockedHelpersBelow(bodyId, index) {
+  return [...summarizeHelpersBelow(bodyId, index).blocked];
+}
+function countWorkingAgents(machines2) {
+  let total = 0;
+  for (const machine of machines2) {
+    if (machine.connection === "offline") continue;
+    total += machine.workingCount;
+  }
+  return total;
+}
+function isAttentionItemHostOffline(item, index) {
+  return index.machineById.get(item.machineId)?.connection === "offline";
+}
+function isMachineAttentionLastKnown(machine, attentionQueue, index) {
+  if (machine.connection !== "offline" || machine.attentionCount <= 0) {
+    return false;
+  }
+  for (const item of attentionQueue) {
+    const placedMachineId = index.systemById.get(item.systemId)?.machineId ?? item.machineId;
+    if (placedMachineId !== machine.id) continue;
+    if (!isAttentionItemHostOffline(item, index)) {
+      return false;
+    }
+  }
+  return true;
+}
+function isSystemAttentionLastKnown(system, attentionQueue, index) {
+  if (system.attentionCount <= 0 || index.machineById.get(system.machineId)?.connection !== "offline") {
+    return false;
+  }
+  for (const item of attentionQueue) {
+    if (item.systemId !== system.id) continue;
+    if (!isAttentionItemHostOffline(item, index)) {
+      return false;
+    }
+  }
+  return true;
 }
 function hasWaitingInSubtree(body, index) {
   if (body.status === "blocked") return true;
@@ -7620,8 +7689,8 @@ function statusBadge(t, status, options) {
 function blockedKindBadge(t, kind) {
   return div().px(6).py(1).border(1).border_color(t.blocked).text_size(10.5).font_semibold().text_color(t.blocked).child(kind.toUpperCase());
 }
-function metricPill(t, glyph, value, label, accent) {
-  return h_flex().items_center().gap(4).text_size(12).child(
+function metricPill(t, glyph, value, label, accent, options) {
+  return h_flex().when(Boolean(options?.id), (el) => el.id(options?.id ?? "")).when(Boolean(options?.tooltip), (el) => el.tooltip(options?.tooltip ?? "")).items_center().gap(4).text_size(12).child(
     div().text_color(accent ?? t.textDim).child(glyph)
   ).child(
     div().font_semibold().text_color(accent ?? t.text).child(value)
@@ -9082,6 +9151,7 @@ function renderAttentionInspector(props2, items) {
     ...visibleItems.length > 0 ? visibleItems.map((item) => {
       const planet = index.bodyById.get(item.bodyId);
       const assist = props2.attentionAssistFor(planet !== void 0);
+      const offline = isAttentionItemHostOffline(item, index);
       return v_flex13().id(`needs-item-${item.id}`).p(11).gap(7).bg(t.cardBg).border_l(2).border_color(t.blocked).child(
         h_flex15().justify_between().items_center().gap(8).child(
           h_flex15().items_center().gap(6).min_w(0).child(
@@ -9099,6 +9169,11 @@ function renderAttentionInspector(props2, items) {
           const metaLine = `${loc.placedSystemLabel}${item.parentName ? ` · parent: ${item.parentName}` : ""}${loc.separateHostMachine !== null ? ` · host: ${loc.separateHostMachine}` : ""} · ${item.address}`;
           return div14().text_size(11.5).text_color(t.textDim).child(metaLine);
         })()
+      ).when(
+        offline,
+        (el) => el.child(
+          div14().text_size(11.5).font_medium().text_color(t.textMuted).child(OFFLINE_LAST_KNOWN_LABEL)
+        )
       ).child(
         reportedMessage(t, item.requestSummary, "No message reported", {
           size: 13.5,
@@ -9269,21 +9344,33 @@ function renderBodyInspector(props2, planet) {
             div15().text_size(12.5).text_color(t.text).truncate().child(`Parent · ${parent?.label ?? ""}`)
           ).child(div15().flex_none().text_size(12).text_color(t.textMuted).child("Inspect"))
         )
-      ).children(
-        moonsSample.shown.map(
-          (m) => h_flex16().id(`insp-moon-${m.id}`).px(8).py(7).justify_between().items_center().bg(t.cardBg).when(hasWaitingInSubtree(m, index), (mEl) => mEl.border_l(2).border_color(t.blocked)).cursor_pointer().hover((s) => s.bg(t.hoverBg)).on_click((_e, cx) => {
-            cx.stop_propagation();
-            handlers.onSelectPlanet(m.id, cx);
-          }).child(div15().text_size(12.5).font_medium().text_color(t.text).child(bodyLabel(m))).child(statusBadge(t, m.status, { compact: true }))
-        )
       ).when(
-        moonsSample.remainder > 0 || showAllMoons && moons.length > MAX_INSPECTOR_ROWS,
+        moons.length > 0,
         (el) => el.child(
-          actionButton(t, {
-            id: "insp-moons-toggle",
-            label: moonsSample.remainder > 0 ? `+${moonsSample.remainder} more · Show all ${moons.length} moons` : `Show top ${MAX_INSPECTOR_ROWS} moons`,
-            onClick: (cx) => handlers.onToggleExpandedList("insp-moons", cx)
-          })
+          v_flex14().gap(5).pt(2).child(
+            div15().text_size(11).font_semibold().text_color(t.textMuted).child(`Direct moons (${moons.length})`)
+          ).children(
+            moonsSample.shown.map(
+              (m) => h_flex16().id(`insp-moon-${m.id}`).px(8).py(7).justify_between().items_center().bg(t.cardBg).when(
+                hasWaitingInSubtree(m, index),
+                (mEl) => mEl.border_l(2).border_color(t.blocked)
+              ).cursor_pointer().hover((s) => s.bg(t.hoverBg)).on_click((_e, cx) => {
+                cx.stop_propagation();
+                handlers.onSelectPlanet(m.id, cx);
+              }).child(
+                div15().text_size(12.5).font_medium().text_color(t.text).child(bodyLabel(m))
+              ).child(statusBadge(t, m.status, { compact: true }))
+            )
+          ).when(
+            moonsSample.remainder > 0 || showAllMoons && moons.length > MAX_INSPECTOR_ROWS,
+            (moreEl) => moreEl.child(
+              actionButton(t, {
+                id: "insp-moons-toggle",
+                label: moonsSample.remainder > 0 ? `+${moonsSample.remainder} more · Show all ${moons.length} direct moons` : `Show top ${MAX_INSPECTOR_ROWS} direct moons`,
+                onClick: (cx) => handlers.onToggleExpandedList("insp-moons", cx)
+              })
+            )
+          )
         )
       ).when(
         planet.processes.length > 0,
@@ -10179,8 +10266,7 @@ function renderLeftRail(props2) {
   const connectedMachines = snapshot.machines.filter((m) => m.connection === "connected");
   const unknownMachines = snapshot.machines.filter((m) => m.connection === "unknown");
   const loadingMachines = snapshot.machines.filter((m) => m.connection === "loading");
-  const liveMachines = snapshot.machines.filter((m) => m.connection !== "offline");
-  const workingTotal = liveMachines.reduce((sum, m) => sum + m.workingCount, 0);
+  const workingTotal = countWorkingAgents(snapshot.machines);
   const attentionTotal = snapshot.attentionQueue.length;
   const currentFactory = activeFactory(snapshot, index, factoryId);
   const hasUnknownStatus = snapshot.bodies.some((body) => body.status === "unknown");
@@ -10220,7 +10306,11 @@ function renderLeftRail(props2) {
           "◈",
           String(workingTotal),
           workingTotal === 1 ? "working agent" : "working agents",
-          t.working
+          t.working,
+          {
+            id: "rail-working-total",
+            tooltip: WORKING_TOTAL_TOOLTIP
+          }
         )
       ).child(
         metricPill(
@@ -10492,8 +10582,9 @@ function universeScene(t, title, detail, cards, empty) {
     h_flex23().w_full().flex_wrap().flex_grow(1).flex_shrink(0).justify_center().items_center().gap(16).children(cards.length ? cards : [div24().text_color(t.textMuted).child(empty)])
   );
 }
-function requestMark(t, count) {
-  return div24().bg(t.blockedFill).px(7).py(3).text_size(12).text_color(t.blocked).child(`!  ${count} ${count === 1 ? "needs" : "need"} you`);
+function requestMark(t, count, offline = false) {
+  const label = formatAttentionBadge(count, offline);
+  return div24().bg(t.blockedFill).px(7).py(3).text_size(12).text_color(t.blocked).child(label ?? "");
 }
 function drillButton(t, id, what, action) {
   return h_flex23().id(id).items_center().justify_center().py(5).px(9).gap(6).cursor_pointer().text_color(t.text).hover((s) => s.bg(t.cyanFill).text_color(t.cyan)).on_click((_, cx) => {
@@ -10520,7 +10611,12 @@ function renderMachineCard(props2, machine, systems, index) {
   const { t, selection, handlers, scan, nowMs } = props2;
   const remoteHelpers = props2.index.remoteHelpersByMachine.get(machine.id) ?? [];
   const active = selection.kind === "machine" && selection.machineId === machine.id;
-  const connected = machine.connection === "connected";
+  const offline = machine.connection === "offline";
+  const attentionLastKnown = isMachineAttentionLastKnown(
+    machine,
+    props2.snapshot.attentionQueue,
+    props2.index
+  );
   const zoom = (cx) => handlers.onZoomMachine(machine.id, cx);
   const caption = formatConnection(machine.connection, machine.lastSeenMs, nowMs);
   const previewSystems = sampleWithPriority(
@@ -10534,13 +10630,13 @@ function renderMachineCard(props2, machine, systems, index) {
   return v_flex23().id(`machine-card-${machine.id}`).w(side + 38).flex_none().items_center().p(10).gap(5).bg(active ? t.scrimSelected : t.transparent).border(1).border_color(active ? t.cyan : t.transparent).when(scan === "attention" && machine.attentionCount === 0, (el) => el.opacity(0.54)).cursor_pointer().hover((s) => s.border_color(t.borderStrong).bg(t.scrimHover)).on_click((event, cx) => {
     handlers.onClickMachine(machine.id, event.click_count, cx);
   }).child(div25().max_w(side).truncate().text_size(21).text_color(t.text).child(machine.displayName)).child(
-    h_flex24().h(24).items_center().gap(10).text_size(12).text_color(t.textMuted).child(caption).when(
-      connected && machine.attentionCount > 0,
-      (el) => el.child(requestMark(t, machine.attentionCount))
+    h_flex24().w_full().min_h(24).flex_wrap().justify_center().items_center().gap(6).text_size(12).text_color(t.textMuted).child(caption).when(
+      machine.attentionCount > 0,
+      (el) => el.child(requestMark(t, machine.attentionCount, attentionLastKnown))
     )
   ).child(
     div25().relative().size(side).flex_none().child(
-      image(ART.galaxyVariants[index % ART.galaxyVariants.length] ?? ART.galaxy).size(side).opacity(connected ? 1 : 0.32)
+      image(ART.galaxyVariants[index % ART.galaxyVariants.length] ?? ART.galaxy).size(side).opacity(offline ? 0.32 : 1)
     ).child(
       svg8(ART.orbit).absolute().inset_0().size(side).text_color(active ? t.cyan : t.textMuted).opacity(active ? 0.77 : 0.36)
     )
@@ -10562,44 +10658,33 @@ function renderMachineCard(props2, machine, systems, index) {
         t.text
       )
     ).when(
-      connected,
+      !offline,
       (el) => el.child(metricPill(t, "◈", String(machine.workingCount), "working", t.working))
     )
   ).child(
     v_flex23().w_full().h(90).gap(1).mt(8).children(
-      previewSystems.length > 0 ? previewSystems.map((sys) => systemRow(t, sys, handlers, connected)) : remoteHelpers.length > 0 ? [
-        h_flex24().id(`m-remote-${machine.id}`).w_full().h(29).items_center().gap(7).px(7).bg(t.panelBg).text_size(12.5).text_color(t.textMuted).when(
-          connected,
-          (el) => el.hover((s) => s.bg(t.hoverBg).text_color(t.cyan)).on_click((_, cx) => {
-            cx.stop_propagation();
-            zoom(cx);
-          })
-        ).child(div25().flex_1().min_w(0).truncate().child("Hosted here, shown elsewhere")).child(div25().text_color(t.textMuted).child(String(remoteHelpers.length)))
+      previewSystems.length > 0 ? previewSystems.map((sys) => systemRow(t, sys, handlers)) : remoteHelpers.length > 0 ? [
+        h_flex24().id(`m-remote-${machine.id}`).w_full().h(29).items_center().gap(7).px(7).bg(t.panelBg).text_size(12.5).text_color(t.textMuted).cursor_pointer().hover((s) => s.bg(t.hoverBg).text_color(t.cyan)).on_click((_, cx) => {
+          cx.stop_propagation();
+          zoom(cx);
+        }).child(div25().flex_1().min_w(0).truncate().child("Hosted here, shown elsewhere")).child(div25().text_color(t.textMuted).child(String(remoteHelpers.length)))
       ] : []
     )
   ).child(
     h_flex24().w_full().h(32).justify_between().items_center().border_t(1).border_color(t.hairline).child(
-      systems.length > 3 && connected ? div25().id(`machine-more-${machine.id}`).text_size(12).text_color(t.link).cursor_pointer().hover((s) => s.text_color(t.cyan)).on_click((_e, cx) => {
+      systems.length > 3 ? div25().id(`machine-more-${machine.id}`).text_size(12).text_color(t.link).cursor_pointer().hover((s) => s.text_color(t.cyan)).on_click((_e, cx) => {
         cx.stop_propagation();
         zoom(cx);
-      }).child(`+${systems.length - 3} more`) : div25().text_size(12).text_color(t.textMuted).child(
-        systems.length > 3 ? `+${systems.length - 3} more` : machine.gpuUtilization ?? ""
-      )
-    ).when(
-      connected,
-      (el) => el.child(drillButton(t, `zoom-${machine.id}`, "View machine", zoom))
-    )
+      }).child(`+${systems.length - 3} more`) : div25().text_size(12).text_color(t.textMuted).child(machine.gpuUtilization ?? "")
+    ).child(drillButton(t, `zoom-${machine.id}`, "View machine", zoom))
   );
 }
-function systemRow(t, sys, handlers, connected) {
-  return h_flex24().id(`m-sys-${sys.id}`).w_full().h(29).items_center().gap(7).px(7).bg(t.panelBg).text_size(13).text_color(t.text).when(
-    connected,
-    (el) => el.hover((s) => s.bg(t.hoverBg).text_color(t.cyan)).on_click((_, cx) => {
-      cx.stop_propagation();
-      handlers.onZoomSystem(sys.id, cx);
-    })
-  ).child(div25().flex_1().min_w(0).truncate().child(sys.name)).when(
-    sys.attentionCount > 0 && connected,
+function systemRow(t, sys, handlers) {
+  return h_flex24().id(`m-sys-${sys.id}`).w_full().h(29).items_center().gap(7).px(7).bg(t.panelBg).text_size(13).text_color(t.text).cursor_pointer().hover((s) => s.bg(t.hoverBg).text_color(t.cyan)).on_click((_, cx) => {
+    cx.stop_propagation();
+    handlers.onZoomSystem(sys.id, cx);
+  }).child(div25().flex_1().min_w(0).truncate().child(sys.name)).when(
+    sys.attentionCount > 0,
     (el) => el.child(div25().text_color(t.blocked).child(`! ${sys.attentionCount}`))
   ).child(div25().text_color(t.textMuted).child(String(sys.planetIds.length)));
 }
@@ -10650,8 +10735,9 @@ function renderRemoteHelpersCard(props2, remoteHelpers) {
   );
 }
 function renderSystemSummaryCard(props2, sys) {
-  const { selection, handlers, t, scan, index } = props2;
+  const { selection, handlers, t, scan, index, snapshot } = props2;
   const selected = selection.kind === "system" && selection.systemId === sys.id;
+  const systemAttentionLastKnown = isSystemAttentionLastKnown(sys, snapshot.attentionQueue, index);
   const zoom = (cx) => handlers.onZoomSystem(sys.id, cx);
   const peers = index.peersBySystem.get(sys.id) ?? [];
   const selectedBodyId = selection.kind === "body" ? selection.bodyId : null;
@@ -10691,7 +10777,9 @@ function renderSystemSummaryCard(props2, sys) {
       )
     )
   ).child(
-    h_flex24().items_center().justify_between().w_full().border_t(1).border_color(t.hairline).child(sys.attentionCount ? requestMark(t, sys.attentionCount) : div25()).child(drillButton(t, `zoom-${sys.id}`, "Open system", zoom))
+    h_flex24().items_center().justify_between().w_full().border_t(1).border_color(t.hairline).child(
+      sys.attentionCount ? requestMark(t, sys.attentionCount, systemAttentionLastKnown) : div25()
+    ).child(drillButton(t, `zoom-${sys.id}`, "Open system", zoom))
   );
 }
 
@@ -10751,11 +10839,17 @@ function planetVisual(t, planet, options) {
       )
     );
   }
-  if (options.totalMoons) {
+  if (options.totalMoons > 0) {
+    const directCount = options.directMoons ?? options.moons?.length ?? options.totalMoons;
+    const pillTip = formatHelperSubtreeTooltip(
+      options.totalMoons,
+      directCount,
+      options.blockedMoons.length
+    );
     group.child(
-      h_flex25().absolute().bottom(0).right(0).px(5).h(21).bg(t.panelDenseBg).items_center().text_size(11).text_color(blocked ? t.blocked : t.textMuted).child(`${options.totalMoons} ${options.totalMoons === 1 ? "moon" : "moons"}`).when(
+      h_flex25().id(`moon-request-${planet.id}`).absolute().bottom(0).right(0).px(5).h(21).bg(t.panelDenseBg).items_center().gap(4).text_size(11).text_color(blocked ? t.blocked : t.textMuted).tooltip(pillTip).child(formatCountNoun(options.totalMoons, "moon", "moons")).when(
         Boolean(blocked),
-        (el) => el.id(`moon-request-${planet.id}`).gap(4).child(`! ${options.blockedMoons.length}`).cursor_pointer().hover((s) => s.bg(t.hoverBg)).on_click((_, cx) => {
+        (el) => el.child(`! ${options.blockedMoons.length}`).cursor_pointer().hover((s) => s.bg(t.hoverBg)).on_click((_, cx) => {
           cx.stop_propagation();
           if (blocked) options.onSelectMoon?.(blocked.id, cx);
         })
@@ -10773,7 +10867,7 @@ function renderPlanetScale(props2) {
     return v_flex24().size_full().items_center().justify_center().child(div27().text_size(14).text_color(t.textMuted).child("No planet selected."));
   }
   const moons = index.moonsByParent.get(planet.id) ?? [];
-  const blockedMoons = blockedHelpersBelow(planet.id, index);
+  const helperSubtree = summarizeHelpersBelow(planet.id, index);
   const parent = planet.parentId !== null ? index.bodyById.get(planet.parentId) ?? null : null;
   const placedSystem = index.systemById.get(planet.systemId) ?? null;
   const softwareSubtitle = planet.account ? `${formatSoftwareLine(planet)} · ${planet.account}` : formatSoftwareLine(planet);
@@ -10791,9 +10885,10 @@ function renderPlanetScale(props2) {
       selected: true,
       reducedMotion,
       moons,
-      blockedMoons,
+      blockedMoons: helperSubtree.blocked,
       isMoonWaiting: (moon) => hasWaitingInSubtree(moon, index),
-      totalMoons: moons.length,
+      totalMoons: helperSubtree.total,
+      directMoons: helperSubtree.direct,
       onSelectMoon: (moonId, cx) => handlers.onZoomPlanet(moonId, cx)
     })
   ).when(
@@ -10807,7 +10902,7 @@ function renderPlanetScale(props2) {
     moons.length > 0,
     (el) => el.child(
       v_flex24().items_center().gap(6).child(
-        div27().text_size(11).font_semibold().text_color(t.textMuted).child(`MOONS (${moons.length})`)
+        div27().text_size(11).font_semibold().text_color(t.textMuted).child(`Direct moons (${moons.length})`)
       ).child(
         h_flex26().gap(10).flex_wrap().justify_center().children(
           moons.map(
@@ -11027,7 +11122,7 @@ function renderSystemScale(props2) {
       visiblePeers.length > 0 ? [
         ...visiblePeers.map((peer, idx) => {
           const moons = index.moonsByParent.get(peer.id) ?? [];
-          const blockedMoons = blockedHelpersBelow(peer.id, index);
+          const helperSubtree = summarizeHelpersBelow(peer.id, index);
           const hasWaiting = hasWaitingInSubtree(peer, index);
           const selected = selection.kind === "body" && selection.bodyId === peer.id;
           const shuttleBetween = shuttleByPeerIdx.get(idx);
@@ -11039,7 +11134,9 @@ function renderSystemScale(props2) {
             scan,
             reducedMotion,
             moons,
-            blockedMoons,
+            totalMoons: helperSubtree.total,
+            directMoons: helperSubtree.direct,
+            blockedMoons: helperSubtree.blocked,
             hasWaiting,
             isMoonWaiting: (moon) => hasWaitingInSubtree(moon, index),
             nowMs,
@@ -11173,7 +11270,8 @@ function renderPeerColumn(t, planet, opts) {
       moons: opts.moons,
       blockedMoons: opts.blockedMoons,
       isMoonWaiting: opts.isMoonWaiting,
-      totalMoons: opts.moons.length,
+      totalMoons: opts.totalMoons,
+      directMoons: opts.directMoons,
       onSelectMoon: (moonId, cx) => opts.handlers.onSelectPlanet(moonId, cx)
     })
   ).child(

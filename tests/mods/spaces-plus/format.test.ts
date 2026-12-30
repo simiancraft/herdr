@@ -6,6 +6,7 @@ import {
   formatAge,
   formatAgeAgo,
   formatAgeLabel,
+  formatAttentionBadge,
   formatBodyLocationRows,
   formatCardFlagTag,
   formatCardHeaderTitle,
@@ -16,6 +17,7 @@ import {
   formatCountNoun,
   formatEventInspectorTime,
   formatEventRowTime,
+  formatHelperSubtreeTooltip,
   formatLocation,
   formatMachineSummary,
   formatModel,
@@ -29,11 +31,13 @@ import {
   formatUnavailableLine,
   hasReportedContext,
   messageLine,
+  OFFLINE_LAST_KNOWN_LABEL,
   planetCardPresentation,
   shouldHideQueueCardPrefix,
   summarizeBodyMeasurements,
   summarizeCardExecutionFields,
   summarizeStationMetrics,
+  WORKING_TOTAL_TOOLTIP,
 } from '../../../src/mods/spaces-plus/model/format.ts';
 
 const NOW = Date.UTC(2026, 4, 10, 12, 0, 0);
@@ -705,6 +709,26 @@ describe('planetCardPresentation', () => {
       subtitle: 'planet',
       modelLine: 'Model unknown',
     });
+  });
+});
+
+describe('Review 8 step 5 helper subtree tooltip, attention badges, and working tooltip', () => {
+  test('formats planet/moon subtree tooltip with total, direct, and needs-you counts', () => {
+    expect(formatHelperSubtreeTooltip(2, 1, 1)).toBe('2 moons total · 1 direct · 1 needs you');
+    expect(formatHelperSubtreeTooltip(3, 1, 2)).toBe('3 moons total · 1 direct · 2 need you');
+    expect(formatHelperSubtreeTooltip(2, 1, 0)).toBe('2 moons total · 1 direct');
+    expect(formatHelperSubtreeTooltip(1, 1, 0)).toBe('1 moon total · 1 direct');
+  });
+
+  test('formats attention badge for online and offline machines and keeps exact offline/working copy', () => {
+    expect(formatAttentionBadge(0, false)).toBeNull();
+    expect(formatAttentionBadge(0, true)).toBeNull();
+    expect(formatAttentionBadge(1, false)).toBe('! 1 needs you');
+    expect(formatAttentionBadge(3, false)).toBe('! 3 need you');
+    expect(formatAttentionBadge(1, true)).toBe('! 1 · Last known');
+    expect(formatAttentionBadge(4, true)).toBe('! 4 · Last known');
+    expect(OFFLINE_LAST_KNOWN_LABEL).toBe('Offline · Last known');
+    expect(WORKING_TOTAL_TOOLTIP).toBe('Agents reporting Working, excluding offline machines');
   });
 });
 

@@ -2,6 +2,7 @@ import { h_flex } from 'gpui-base';
 import type { Context, NativeElement } from 'gpui-kit';
 import { div, image, svg } from 'gpui-kit';
 import { ART, planetArtPath, planetThumbPath, stableHash } from '../../model/assets.ts';
+import { formatCountNoun, formatHelperSubtreeTooltip } from '../../model/format.ts';
 import type { Body } from '../../model/types.ts';
 import { planetDiameter, STATUS_META } from '../meta.ts';
 import type { UiTokens } from '../theme.ts';
@@ -18,6 +19,7 @@ export function planetVisual(
     isMoonWaiting?: (moon: Body) => boolean;
     moons?: readonly Body[];
     totalMoons: number;
+    directMoons?: number;
     frameSize?: number;
     onSelectMoon?: (moonId: string, cx: Context) => void;
   },
@@ -134,9 +136,16 @@ export function planetVisual(
         ),
     );
   }
-  if (options.totalMoons) {
+  if (options.totalMoons > 0) {
+    const directCount = options.directMoons ?? options.moons?.length ?? options.totalMoons;
+    const pillTip = formatHelperSubtreeTooltip(
+      options.totalMoons,
+      directCount,
+      options.blockedMoons.length,
+    );
     group.child(
       h_flex()
+        .id(`moon-request-${planet.id}`)
         .absolute()
         .bottom(0)
         .right(0)
@@ -144,13 +153,13 @@ export function planetVisual(
         .h(21)
         .bg(t.panelDenseBg)
         .items_center()
+        .gap(4)
         .text_size(11)
         .text_color(blocked ? t.blocked : t.textMuted)
-        .child(`${options.totalMoons} ${options.totalMoons === 1 ? 'moon' : 'moons'}`)
+        .tooltip(pillTip)
+        .child(formatCountNoun(options.totalMoons, 'moon', 'moons'))
         .when(Boolean(blocked), (el) =>
           el
-            .id(`moon-request-${planet.id}`)
-            .gap(4)
             .child(`! ${options.blockedMoons.length}`)
             .cursor_pointer()
             .hover((s) => s.bg(t.hoverBg))

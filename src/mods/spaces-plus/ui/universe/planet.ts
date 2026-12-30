@@ -7,7 +7,7 @@ import {
   formatLocation,
   formatSoftwareLine,
 } from '../../model/format.ts';
-import { blockedHelpersBelow, hasWaitingInSubtree } from '../../model/select.ts';
+import { hasWaitingInSubtree, summarizeHelpersBelow } from '../../model/select.ts';
 import { statusBadge } from '../parts/badge.ts';
 import { planetVisual } from '../parts/planet-visual.ts';
 import type { UniverseCanvasProps } from './layout.ts';
@@ -25,7 +25,7 @@ export function renderPlanetScale(props: UniverseCanvasProps): NativeElement {
   }
 
   const moons = index.moonsByParent.get(planet.id) ?? [];
-  const blockedMoons = blockedHelpersBelow(planet.id, index);
+  const helperSubtree = summarizeHelpersBelow(planet.id, index);
   const parent = planet.parentId !== null ? (index.bodyById.get(planet.parentId) ?? null) : null;
   const placedSystem = index.systemById.get(planet.systemId) ?? null;
   const softwareSubtitle = planet.account
@@ -60,9 +60,10 @@ export function renderPlanetScale(props: UniverseCanvasProps): NativeElement {
         selected: true,
         reducedMotion,
         moons,
-        blockedMoons,
+        blockedMoons: helperSubtree.blocked,
         isMoonWaiting: (moon) => hasWaitingInSubtree(moon, index),
-        totalMoons: moons.length,
+        totalMoons: helperSubtree.total,
+        directMoons: helperSubtree.direct,
         onSelectMoon: (moonId, cx) => handlers.onZoomPlanet(moonId, cx),
       }),
     )
@@ -96,7 +97,7 @@ export function renderPlanetScale(props: UniverseCanvasProps): NativeElement {
               .text_size(11)
               .font_semibold()
               .text_color(t.textMuted)
-              .child(`MOONS (${moons.length})`),
+              .child(`Direct moons (${moons.length})`),
           )
           .child(
             h_flex()

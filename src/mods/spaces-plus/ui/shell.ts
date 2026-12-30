@@ -11,11 +11,12 @@ import {
   formatRoleHeading,
   formatSoftwareLine,
   formatUnavailableLine,
+  WORKING_TOTAL_TOOLTIP,
 } from '../model/format.ts';
 import { railNavLayout } from '../model/geometry.ts';
 import type { ShellModePresentation } from '../model/mode.ts';
 import type { SnapshotIndex } from '../model/select.ts';
-import { activeFactory, resolveColdStartSystem } from '../model/select.ts';
+import { activeFactory, countWorkingAgents, resolveColdStartSystem } from '../model/select.ts';
 import type {
   Factory,
   ScanMode,
@@ -408,8 +409,7 @@ export function renderLeftRail(props: ShellProps): NativeElement {
   const unknownMachines = snapshot.machines.filter((m) => m.connection === 'unknown');
   const loadingMachines = snapshot.machines.filter((m) => m.connection === 'loading');
   // Exclude offline machines from live totals; treat connected/loading/unknown honestly
-  const liveMachines = snapshot.machines.filter((m) => m.connection !== 'offline');
-  const workingTotal = liveMachines.reduce((sum, m) => sum + m.workingCount, 0);
+  const workingTotal = countWorkingAgents(snapshot.machines);
   const attentionTotal = snapshot.attentionQueue.length;
   const currentFactory: Factory | null = activeFactory(snapshot, index, factoryId);
 
@@ -509,6 +509,10 @@ export function renderLeftRail(props: ShellProps): NativeElement {
                   String(workingTotal),
                   workingTotal === 1 ? 'working agent' : 'working agents',
                   t.working,
+                  {
+                    id: 'rail-working-total',
+                    tooltip: WORKING_TOTAL_TOOLTIP,
+                  },
                 ),
               )
               .child(

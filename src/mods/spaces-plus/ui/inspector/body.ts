@@ -235,39 +235,57 @@ export function renderBodyInspector(props: InspectorProps, planet: Body): Native
               .child(div().flex_none().text_size(12).text_color(t.textMuted).child('Inspect')),
           ),
         )
-        .children(
-          moonsSample.shown.map((m) =>
-            h_flex()
-              .id(`insp-moon-${m.id}`)
-              .px(8)
-              .py(7)
-              .justify_between()
-              .items_center()
-              .bg(t.cardBg)
-              .when(hasWaitingInSubtree(m, index), (mEl) => mEl.border_l(2).border_color(t.blocked))
-              .cursor_pointer()
-              .hover((s) => s.bg(t.hoverBg))
-              .on_click((_e, cx) => {
-                cx.stop_propagation();
-                handlers.onSelectPlanet(m.id, cx);
-              })
-              .child(div().text_size(12.5).font_medium().text_color(t.text).child(bodyLabel(m)))
-              .child(statusBadge(t, m.status, { compact: true })),
+        .when(moons.length > 0, (el) =>
+          el.child(
+            v_flex()
+              .gap(5)
+              .pt(2)
+              .child(
+                div()
+                  .text_size(11)
+                  .font_semibold()
+                  .text_color(t.textMuted)
+                  .child(`Direct moons (${moons.length})`),
+              )
+              .children(
+                moonsSample.shown.map((m) =>
+                  h_flex()
+                    .id(`insp-moon-${m.id}`)
+                    .px(8)
+                    .py(7)
+                    .justify_between()
+                    .items_center()
+                    .bg(t.cardBg)
+                    .when(hasWaitingInSubtree(m, index), (mEl) =>
+                      mEl.border_l(2).border_color(t.blocked),
+                    )
+                    .cursor_pointer()
+                    .hover((s) => s.bg(t.hoverBg))
+                    .on_click((_e, cx) => {
+                      cx.stop_propagation();
+                      handlers.onSelectPlanet(m.id, cx);
+                    })
+                    .child(
+                      div().text_size(12.5).font_medium().text_color(t.text).child(bodyLabel(m)),
+                    )
+                    .child(statusBadge(t, m.status, { compact: true })),
+                ),
+              )
+              .when(
+                moonsSample.remainder > 0 || (showAllMoons && moons.length > MAX_INSPECTOR_ROWS),
+                (moreEl) =>
+                  moreEl.child(
+                    actionButton(t, {
+                      id: 'insp-moons-toggle',
+                      label:
+                        moonsSample.remainder > 0
+                          ? `+${moonsSample.remainder} more · Show all ${moons.length} direct moons`
+                          : `Show top ${MAX_INSPECTOR_ROWS} direct moons`,
+                      onClick: (cx) => handlers.onToggleExpandedList('insp-moons', cx),
+                    }),
+                  ),
+              ),
           ),
-        )
-        .when(
-          moonsSample.remainder > 0 || (showAllMoons && moons.length > MAX_INSPECTOR_ROWS),
-          (el) =>
-            el.child(
-              actionButton(t, {
-                id: 'insp-moons-toggle',
-                label:
-                  moonsSample.remainder > 0
-                    ? `+${moonsSample.remainder} more · Show all ${moons.length} moons`
-                    : `Show top ${MAX_INSPECTOR_ROWS} moons`,
-                onClick: (cx) => handlers.onToggleExpandedList('insp-moons', cx),
-              }),
-            ),
         )
         .when(planet.processes.length > 0, (el) =>
           el.child(

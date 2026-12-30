@@ -9,10 +9,10 @@ import {
 } from '../../model/format.ts';
 import { computeSystemPeerLayout } from '../../model/geometry.ts';
 import {
-  blockedHelpersBelow,
   hasWaitingInSubtree,
   sampleBodiesWithCap,
   scanEmphasis,
+  summarizeHelpersBelow,
 } from '../../model/select.ts';
 import type { Body, ScanMode } from '../../model/types.ts';
 import { renderShuttleLink, renderSystemDemoDock } from '../demo/dock.ts';
@@ -166,7 +166,7 @@ export function renderSystemScale(props: UniverseCanvasProps): NativeElement {
               ? [
                   ...visiblePeers.map((peer, idx) => {
                     const moons = index.moonsByParent.get(peer.id) ?? [];
-                    const blockedMoons = blockedHelpersBelow(peer.id, index);
+                    const helperSubtree = summarizeHelpersBelow(peer.id, index);
                     const hasWaiting = hasWaitingInSubtree(peer, index);
                     const selected = selection.kind === 'body' && selection.bodyId === peer.id;
                     const shuttleBetween = shuttleByPeerIdx.get(idx);
@@ -178,7 +178,9 @@ export function renderSystemScale(props: UniverseCanvasProps): NativeElement {
                       scan,
                       reducedMotion,
                       moons,
-                      blockedMoons,
+                      totalMoons: helperSubtree.total,
+                      directMoons: helperSubtree.direct,
+                      blockedMoons: helperSubtree.blocked,
                       hasWaiting,
                       isMoonWaiting: (moon) => hasWaitingInSubtree(moon, index),
                       nowMs,
@@ -387,6 +389,8 @@ function renderPeerColumn(
     scan: ScanMode;
     reducedMotion: boolean;
     moons: readonly Body[];
+    totalMoons: number;
+    directMoons: number;
     frameSize: number;
     cardWidth: number;
     compactCard: boolean;
@@ -517,7 +521,8 @@ function renderPeerColumn(
           moons: opts.moons,
           blockedMoons: opts.blockedMoons,
           isMoonWaiting: opts.isMoonWaiting,
-          totalMoons: opts.moons.length,
+          totalMoons: opts.totalMoons,
+          directMoons: opts.directMoons,
           onSelectMoon: (moonId, cx) => opts.handlers.onSelectPlanet(moonId, cx),
         }),
       )
