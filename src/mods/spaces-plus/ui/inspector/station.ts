@@ -210,7 +210,6 @@ export function renderStationInspector(
         summaryLayout.visibleExitRows,
         station.exits.length,
       );
-      const showExitPaging = summaryLayout.paged && exitWindow.paged;
       const visibleExits = station.exits.slice(exitWindow.start, exitWindow.end);
       const exitRows = visibleExits.map((ex, offset) => {
         const absIdx = exitWindow.start + offset;
@@ -306,7 +305,7 @@ export function renderStationInspector(
             .text_color(t.textDim)
             .child(`LEGAL EXITS (${station.exits.length})`),
         )
-        .when(showExitPaging, (el) =>
+        .when(exitWindow.paged, (el) =>
           el.child(
             h_flex()
               .flex_none()
@@ -384,7 +383,7 @@ export function renderStationInspector(
         .id('station-exits-list')
         .w_full()
         .gap(STATION_EXIT_ROW_GAP_H)
-        .when(showExitPaging, (el) =>
+        .when(exitWindow.paged, (el) =>
           el.on_scroll_wheel((event, cx) => {
             const dy = event.delta.y;
             if (dy === 0) return;

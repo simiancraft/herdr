@@ -2230,7 +2230,7 @@ describe('Factory deterministic diagram routing (orderedDiagramPhases & selectDi
         hasUnavailableLine: false,
         exitCount: 1,
       }),
-    ).toEqual({ mode: 'none', visibleExitRows: 0, paged: false, naturalHeight: 0 });
+    ).toEqual({ mode: 'none', visibleExitRows: 0, naturalHeight: 0 });
     expect(
       computeStationSummaryLayout({
         summaryCap: 130,
@@ -2239,7 +2239,7 @@ describe('Factory deterministic diagram routing (orderedDiagramPhases & selectDi
         hasUnavailableLine: false,
         exitCount: 0,
       }),
-    ).toEqual({ mode: 'none', visibleExitRows: 0, paged: false, naturalHeight: 0 });
+    ).toEqual({ mode: 'none', visibleExitRows: 0, naturalHeight: 0 });
 
     // 2. Five exact measured natural-height totals: 122 (1 exit), 146 (2 exits), 242 (6 exits),
     // 161 (long note + metrics), 184 (long note + metrics + missing line) with +/- 1px boundaries
@@ -2251,7 +2251,7 @@ describe('Factory deterministic diagram routing (orderedDiagramPhases & selectDi
         hasUnavailableLine: false,
         exitCount: 1,
       }),
-    ).toEqual({ mode: 'fit', visibleExitRows: 1, paged: false, naturalHeight: 122 });
+    ).toEqual({ mode: 'fit', visibleExitRows: 1, naturalHeight: 122 });
     expect(
       computeStationSummaryLayout({
         summaryCap: 122,
@@ -2260,7 +2260,7 @@ describe('Factory deterministic diagram routing (orderedDiagramPhases & selectDi
         hasUnavailableLine: false,
         exitCount: 1,
       }),
-    ).toEqual({ mode: 'fit', visibleExitRows: 1, paged: false, naturalHeight: 122 });
+    ).toEqual({ mode: 'fit', visibleExitRows: 1, naturalHeight: 122 });
     expect(
       computeStationSummaryLayout({
         summaryCap: 121,
@@ -2269,7 +2269,7 @@ describe('Factory deterministic diagram routing (orderedDiagramPhases & selectDi
         hasUnavailableLine: false,
         exitCount: 1,
       }),
-    ).toEqual({ mode: 'scroll-all', visibleExitRows: 1, paged: false, naturalHeight: 122 });
+    ).toEqual({ mode: 'scroll-all', visibleExitRows: 1, naturalHeight: 122 });
 
     expect(
       computeStationSummaryLayout({
@@ -2279,7 +2279,7 @@ describe('Factory deterministic diagram routing (orderedDiagramPhases & selectDi
         hasUnavailableLine: false,
         exitCount: 2,
       }),
-    ).toEqual({ mode: 'fit', visibleExitRows: 2, paged: false, naturalHeight: 146 });
+    ).toEqual({ mode: 'fit', visibleExitRows: 2, naturalHeight: 146 });
     expect(
       computeStationSummaryLayout({
         summaryCap: 145,
@@ -2288,7 +2288,7 @@ describe('Factory deterministic diagram routing (orderedDiagramPhases & selectDi
         hasUnavailableLine: false,
         exitCount: 2,
       }),
-    ).toEqual({ mode: 'paged-exits', visibleExitRows: 1, paged: true, naturalHeight: 146 });
+    ).toEqual({ mode: 'paged-exits', visibleExitRows: 1, naturalHeight: 146 });
 
     expect(
       computeStationSummaryLayout({
@@ -2298,7 +2298,7 @@ describe('Factory deterministic diagram routing (orderedDiagramPhases & selectDi
         hasUnavailableLine: false,
         exitCount: 6,
       }),
-    ).toEqual({ mode: 'fit', visibleExitRows: 6, paged: false, naturalHeight: 242 });
+    ).toEqual({ mode: 'fit', visibleExitRows: 6, naturalHeight: 242 });
     expect(
       computeStationSummaryLayout({
         summaryCap: 241,
@@ -2307,7 +2307,7 @@ describe('Factory deterministic diagram routing (orderedDiagramPhases & selectDi
         hasUnavailableLine: false,
         exitCount: 6,
       }),
-    ).toEqual({ mode: 'paged-exits', visibleExitRows: 5, paged: true, naturalHeight: 242 });
+    ).toEqual({ mode: 'paged-exits', visibleExitRows: 5, naturalHeight: 242 });
 
     expect(
       computeStationSummaryLayout({
@@ -2317,7 +2317,7 @@ describe('Factory deterministic diagram routing (orderedDiagramPhases & selectDi
         hasUnavailableLine: false,
         exitCount: 0,
       }),
-    ).toEqual({ mode: 'fit', visibleExitRows: 0, paged: false, naturalHeight: 161 });
+    ).toEqual({ mode: 'fit', visibleExitRows: 0, naturalHeight: 161 });
     expect(
       computeStationSummaryLayout({
         summaryCap: 160,
@@ -2326,7 +2326,7 @@ describe('Factory deterministic diagram routing (orderedDiagramPhases & selectDi
         hasUnavailableLine: false,
         exitCount: 0,
       }),
-    ).toEqual({ mode: 'scroll-all', visibleExitRows: 0, paged: false, naturalHeight: 161 });
+    ).toEqual({ mode: 'scroll-all', visibleExitRows: 0, naturalHeight: 161 });
 
     expect(
       computeStationSummaryLayout({
@@ -2336,7 +2336,7 @@ describe('Factory deterministic diagram routing (orderedDiagramPhases & selectDi
         hasUnavailableLine: true,
         exitCount: 0,
       }),
-    ).toEqual({ mode: 'fit', visibleExitRows: 0, paged: false, naturalHeight: 184 });
+    ).toEqual({ mode: 'fit', visibleExitRows: 0, naturalHeight: 184 });
     expect(
       computeStationSummaryLayout({
         summaryCap: 183,
@@ -2345,7 +2345,7 @@ describe('Factory deterministic diagram routing (orderedDiagramPhases & selectDi
         hasUnavailableLine: true,
         exitCount: 0,
       }),
-    ).toEqual({ mode: 'scroll-all', visibleExitRows: 0, paged: false, naturalHeight: 184 });
+    ).toEqual({ mode: 'scroll-all', visibleExitRows: 0, naturalHeight: 184 });
 
     // 3. 13 exits: 650x535 (cap 130 -> 1 row), 1600x960 Demo 3 metrics (cap 240 -> 5 rows), Live unavailableLine (cap 216 -> 6 rows)
     expect(
@@ -2356,7 +2356,7 @@ describe('Factory deterministic diagram routing (orderedDiagramPhases & selectDi
         hasUnavailableLine: false,
         exitCount: 13,
       }),
-    ).toEqual({ mode: 'paged-exits', visibleExitRows: 1, paged: true, naturalHeight: 410 });
+    ).toEqual({ mode: 'paged-exits', visibleExitRows: 1, naturalHeight: 410 });
     expect(
       computeStationSummaryLayout({
         summaryCap: 240,
@@ -2365,7 +2365,7 @@ describe('Factory deterministic diagram routing (orderedDiagramPhases & selectDi
         hasUnavailableLine: false,
         exitCount: 13,
       }),
-    ).toEqual({ mode: 'paged-exits', visibleExitRows: 5, paged: true, naturalHeight: 410 });
+    ).toEqual({ mode: 'paged-exits', visibleExitRows: 5, naturalHeight: 410 });
     expect(
       computeStationSummaryLayout({
         summaryCap: 216,
@@ -2374,11 +2374,12 @@ describe('Factory deterministic diagram routing (orderedDiagramPhases & selectDi
         hasUnavailableLine: true,
         exitCount: 13,
       }),
-    ).toEqual({ mode: 'paged-exits', visibleExitRows: 6, paged: true, naturalHeight: 384 });
+    ).toEqual({ mode: 'paged-exits', visibleExitRows: 6, naturalHeight: 384 });
 
-    // 4. F3 scroll-all rule: whole summary scrolls, and when exits > 1 exits are paged at 1 whole row
-    // (both at 870x390 cap 60 with 13 exits and any scroll-all overflow with multiple exits, e.g. note + metrics + 2 exits at cap 156);
-    // single exit in scroll-all stays unpaged (visibleExitRows 1, paged false)
+    // 4. F3 scroll-all rule: whole summary scrolls, and when exits > 1 visibleExitRows is capped to 1
+    // so computeStationExitWindow pages exits 1 whole row at a time (both at 870x390 cap 60 with 13 exits
+    // and any scroll-all overflow with multiple exits, e.g. note + metrics + 2 exits at cap 156);
+    // single exit in scroll-all keeps visibleExitRows 1 (unpaged in computeStationExitWindow)
     expect(
       computeStationSummaryLayout({
         summaryCap: 60,
@@ -2387,7 +2388,7 @@ describe('Factory deterministic diagram routing (orderedDiagramPhases & selectDi
         hasUnavailableLine: false,
         exitCount: 13,
       }),
-    ).toEqual({ mode: 'scroll-all', visibleExitRows: 1, paged: true, naturalHeight: 410 });
+    ).toEqual({ mode: 'scroll-all', visibleExitRows: 1, naturalHeight: 410 });
     expect(
       computeStationSummaryLayout({
         summaryCap: 60,
@@ -2396,7 +2397,7 @@ describe('Factory deterministic diagram routing (orderedDiagramPhases & selectDi
         hasUnavailableLine: false,
         exitCount: 1,
       }),
-    ).toEqual({ mode: 'scroll-all', visibleExitRows: 1, paged: false, naturalHeight: 122 });
+    ).toEqual({ mode: 'scroll-all', visibleExitRows: 1, naturalHeight: 122 });
     expect(
       computeStationSummaryLayout({
         summaryCap: 156,
@@ -2405,7 +2406,7 @@ describe('Factory deterministic diagram routing (orderedDiagramPhases & selectDi
         hasUnavailableLine: false,
         exitCount: 2,
       }),
-    ).toEqual({ mode: 'scroll-all', visibleExitRows: 1, paged: true, naturalHeight: 246 });
+    ).toEqual({ mode: 'scroll-all', visibleExitRows: 1, naturalHeight: 246 });
 
     // 5. Presence note (94) + unavailable line (19) + 1 exit: 16 + (94 + 6 + 19) + 13 + 26 + 22 = 196
     expect(
@@ -2416,7 +2417,7 @@ describe('Factory deterministic diagram routing (orderedDiagramPhases & selectDi
         hasUnavailableLine: true,
         exitCount: 1,
       }),
-    ).toEqual({ mode: 'fit', visibleExitRows: 1, paged: false, naturalHeight: 196 });
+    ).toEqual({ mode: 'fit', visibleExitRows: 1, naturalHeight: 196 });
     expect(
       computeStationSummaryLayout({
         summaryCap: 195,
@@ -2425,7 +2426,7 @@ describe('Factory deterministic diagram routing (orderedDiagramPhases & selectDi
         hasUnavailableLine: true,
         exitCount: 1,
       }),
-    ).toEqual({ mode: 'scroll-all', visibleExitRows: 1, paged: false, naturalHeight: 196 });
+    ).toEqual({ mode: 'scroll-all', visibleExitRows: 1, naturalHeight: 196 });
 
     // 6. Partial metrics (45 + 4 + 19 = 68) + 1 exit: 16 + 68 + 13 + 26 + 22 = 145
     expect(
@@ -2436,7 +2437,7 @@ describe('Factory deterministic diagram routing (orderedDiagramPhases & selectDi
         hasUnavailableLine: true,
         exitCount: 1,
       }),
-    ).toEqual({ mode: 'fit', visibleExitRows: 1, paged: false, naturalHeight: 145 });
+    ).toEqual({ mode: 'fit', visibleExitRows: 1, naturalHeight: 145 });
     expect(
       computeStationSummaryLayout({
         summaryCap: 144,
@@ -2445,7 +2446,7 @@ describe('Factory deterministic diagram routing (orderedDiagramPhases & selectDi
         hasUnavailableLine: true,
         exitCount: 1,
       }),
-    ).toEqual({ mode: 'scroll-all', visibleExitRows: 1, paged: false, naturalHeight: 145 });
+    ).toEqual({ mode: 'scroll-all', visibleExitRows: 1, naturalHeight: 145 });
 
     // 7. Exits only (no top content -> no divider): 16 + 26 + 22 = 64
     expect(
@@ -2456,7 +2457,7 @@ describe('Factory deterministic diagram routing (orderedDiagramPhases & selectDi
         hasUnavailableLine: false,
         exitCount: 1,
       }),
-    ).toEqual({ mode: 'fit', visibleExitRows: 1, paged: false, naturalHeight: 64 });
+    ).toEqual({ mode: 'fit', visibleExitRows: 1, naturalHeight: 64 });
     expect(
       computeStationSummaryLayout({
         summaryCap: 63,
@@ -2465,7 +2466,7 @@ describe('Factory deterministic diagram routing (orderedDiagramPhases & selectDi
         hasUnavailableLine: false,
         exitCount: 1,
       }),
-    ).toEqual({ mode: 'scroll-all', visibleExitRows: 1, paged: false, naturalHeight: 64 });
+    ).toEqual({ mode: 'scroll-all', visibleExitRows: 1, naturalHeight: 64 });
 
     // 8. Pure exit window & stepping (F2): 13 exits at 1 row and 6 rows (first, middle, last, clamped)
     expect(computeStationExitWindow(0, 1, 13)).toEqual({
@@ -2587,7 +2588,7 @@ describe('Factory deterministic diagram routing (orderedDiagramPhases & selectDi
     expect(dlqPhase?.label).toBe('Recovery');
   });
 
-  test('F3 cap-raise rule: resolveStationInspectorLayout raises cap to naturalHeight for non-exit-overflow summaries when >= 132px (2 detail rows) remains for queue, and never grows cap for paged exits', () => {
+  test('F4 cap-raise rule: resolveStationInspectorLayout raises cap to naturalHeight for non-exit-overflow summaries when >= 132px (2 detail rows) remains for queue, and never grows cap for paged exits', () => {
     expect(STATION_QUEUE_DETAIL_ROW_H).toBe(66);
     expect(STATION_QUEUE_TWO_DETAIL_ROWS_H).toBe(132);
 
@@ -2607,7 +2608,6 @@ describe('Factory deterministic diagram routing (orderedDiagramPhases & selectDi
     expect(tallNote.summaryLayout).toEqual({
       mode: 'fit',
       visibleExitRows: 0,
-      paged: false,
       naturalHeight: 161,
     });
 
@@ -2626,7 +2626,6 @@ describe('Factory deterministic diagram routing (orderedDiagramPhases & selectDi
     expect(tallNoteMissing.summaryLayout).toEqual({
       mode: 'fit',
       visibleExitRows: 0,
-      paged: false,
       naturalHeight: 184,
     });
 
@@ -2647,7 +2646,6 @@ describe('Factory deterministic diagram routing (orderedDiagramPhases & selectDi
     expect(narrowSingleMissing.summaryLayout).toEqual({
       mode: 'fit',
       visibleExitRows: 1,
-      paged: false,
       naturalHeight: 145,
     });
     // Short lane content inside raised cap still honors STATION_QUEUE_SHORT_FLOOR_H (64)
@@ -2691,12 +2689,27 @@ describe('Factory deterministic diagram routing (orderedDiagramPhases & selectDi
     expect(belowBoundary131.summaryLayout).toEqual({
       mode: 'scroll-all',
       visibleExitRows: 1,
-      paged: false,
       naturalHeight: 145,
     });
 
-    // 5. Never raises cap for exit-overflow summaries:
-    // 5a. 13-exit station at 1600x960 stays at 240 cap, paged-exits (5 rows)
+    // 5. Never raises cap to show more exits:
+    // 5a. 13-exit station at 650 (canvasHeight 449) and 1600 (canvasHeight 874) stay unchanged: 1 row / 130 and 5 rows / 240
+    const thirteenNarrow = resolveStationInspectorLayout({
+      canvasHeight: 449,
+      hasStation: true,
+      hasPresenceNote: false,
+      hasMetricCells: true,
+      hasUnavailableLine: false,
+      exitCount: 13,
+      totalContentHeight: 1000,
+    });
+    expect(thirteenNarrow.summaryCap).toBe(130);
+    expect(thirteenNarrow.summaryLayout).toEqual({
+      mode: 'paged-exits',
+      visibleExitRows: 1,
+      naturalHeight: 410,
+    });
+
     const thirteenWide = resolveStationInspectorLayout({
       canvasHeight: 874,
       hasStation: true,
@@ -2710,12 +2723,26 @@ describe('Factory deterministic diagram routing (orderedDiagramPhases & selectDi
     expect(thirteenWide.summaryLayout).toEqual({
       mode: 'paged-exits',
       visibleExitRows: 5,
-      paged: true,
       naturalHeight: 410,
     });
 
-    // 5b. 13-exit station with tall note + partial metrics + missing line at 1600x960 (natural 533,
-    // leaves 182 >= 132, base mode scroll-all with paged = true) MUST NOT grow cap to 533
+    // 5b. Multi-exit scroll-all overflows (2 exits or 13 exits with tall note at 1600) MUST NOT raise cap
+    const tallNoteTwoExits = resolveStationInspectorLayout({
+      canvasHeight: 874,
+      hasStation: true,
+      hasPresenceNote: true,
+      hasMetricCells: true,
+      hasUnavailableLine: false,
+      exitCount: 2,
+      totalContentHeight: 1000,
+    });
+    expect(tallNoteTwoExits.summaryCap).toBe(156);
+    expect(tallNoteTwoExits.summaryLayout).toEqual({
+      mode: 'scroll-all',
+      visibleExitRows: 1,
+      naturalHeight: 246,
+    });
+
     const thirteenNoteWide = resolveStationInspectorLayout({
       canvasHeight: 874,
       hasStation: true,
@@ -2729,7 +2756,6 @@ describe('Factory deterministic diagram routing (orderedDiagramPhases & selectDi
     expect(thirteenNoteWide.summaryLayout).toEqual({
       mode: 'scroll-all',
       visibleExitRows: 1,
-      paged: true,
       naturalHeight: 533,
     });
 
@@ -2747,7 +2773,6 @@ describe('Factory deterministic diagram routing (orderedDiagramPhases & selectDi
     expect(sixWide.summaryLayout).toEqual({
       mode: 'paged-exits',
       visibleExitRows: 5,
-      paged: true,
       naturalHeight: 242,
     });
 

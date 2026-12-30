@@ -58,8 +58,6 @@ interface StationSummaryLayout {
   readonly mode: StationSummaryMode;
   /** Number of whole exit rows shown (`exitCount` when `'fit'`, fitted whole rows when `'paged-exits'`, `1` when `'scroll-all'` has exits). */
   readonly visibleExitRows: number;
-  /** True when exits are paged with range/Prev/Next controls and wheel stepping (`'paged-exits'`, or `'scroll-all'` with `exitCount > 1`). */
-  readonly paged: boolean;
   /** Exact natural height of all summary blocks computed from the exported constants (`0` when `'none'`). */
   readonly naturalHeight: number;
 }
@@ -75,8 +73,8 @@ interface StationSummaryLayout {
  *   of whole rows controlled by Previous / Next buttons and single-row wheel steps).
  * - `'scroll-all'` when non-exit overhead plus one exit row exceeds `summaryCap` (e.g. `summaryCap = 60px`
  *   at 870x390 or a presence note + metrics overflowing a 156px cap): the whole summary scrolls so
- *   metrics/note remain reachable above, and when `exitCount > 1` the exits block is still paged
- *   at 1 whole row (`visibleExitRows: 1, paged: true`) so scrolling never rests on cut exit rows.
+ *   metrics/note remain reachable above, and when `exitCount > 1` it caps `visibleExitRows` to `1`
+ *   so `computeStationExitWindow` pages exits one whole row at a time (`exitWindow.paged === true`).
  */
 export function computeStationSummaryLayout(
   input: StationSummaryLayoutInput,
@@ -85,7 +83,7 @@ export function computeStationSummaryLayout(
   const exits = Math.max(0, Math.floor(input.exitCount));
   const hasTopContent = input.hasPresenceNote || input.hasMetricCells || input.hasUnavailableLine;
   if (cap === 0 || !(hasTopContent || exits > 0)) {
-    return { mode: 'none', visibleExitRows: 0, paged: false, naturalHeight: 0 };
+    return { mode: 'none', visibleExitRows: 0, naturalHeight: 0 };
   }
 
   let topBlocks = 0;
@@ -117,19 +115,18 @@ export function computeStationSummaryLayout(
   const naturalHeight = nonExitOverhead + exitsNeeded;
 
   if (naturalHeight <= cap) {
-    return { mode: 'fit', visibleExitRows: exits, paged: false, naturalHeight };
+    return { mode: 'fit', visibleExitRows: exits, naturalHeight };
   }
 
   const exitsRoom = cap - nonExitOverhead;
   if (exits > 0 && exitsRoom >= STATION_EXIT_ROW_H) {
     const fullRows = Math.floor((exitsRoom + STATION_EXIT_ROW_GAP_H) / STATION_EXIT_ROW_STRIDE_H);
-    return { mode: 'paged-exits', visibleExitRows: fullRows, paged: true, naturalHeight };
+    return { mode: 'paged-exits', visibleExitRows: fullRows, naturalHeight };
   }
 
   return {
     mode: 'scroll-all',
     visibleExitRows: exits > 0 ? 1 : 0,
-    paged: exits > 1,
     naturalHeight,
   };
 }
@@ -312,11 +309,12 @@ interface StationInspectorLayoutResult {
 }
 
 /**
- * Resolves the Station Inspector summary cap, queue height, and summary layout together (F3):
- * when a station's summary falls into `'scroll-all'` with no exit overflow of its own (`!paged`)
- * and fits at its natural height while leaving at least `STATION_QUEUE_TWO_DETAIL_ROWS_H` (132px,
- * two full 66px detail rows) for the queue, raises `summaryCap` to `naturalHeight` so the summary
- * renders in `'fit'` mode with zero summary scroll; otherwise keeps the base cap and fallback.
+ * Resolves the Station Inspector summary cap, queue height, and summary layout together (F4):
+ * when a station's summary falls into `'scroll-all'` with no exit overflow of its own
+ * (`exitCount <= 1`) and fits at its natural height while leaving at least
+ * `STATION_QUEUE_TWO_DETAIL_ROWS_H` (132px, two full 66px detail rows) for the queue, raises
+ * `summaryCap` to `naturalHeight` so the summary renders in `'fit'` mode with zero summary scroll;
+ * otherwise keeps the base cap and fallback.
  */
 export function resolveStationInspectorLayout(
   input: StationInspectorLayoutInput,
@@ -336,7 +334,7 @@ export function resolveStationInspectorLayout(
     exitCount: input.exitCount,
   });
 
-  if (baseSummary.mode === 'scroll-all' && !baseSummary.paged) {
+  if (baseSummary.mode === 'scroll-all' && input.exitCount <= 1) {
     const room = Math.floor(input.canvasHeight) - baseQueue.fixedHeight;
     const raisedQueueRoom = room - baseSummary.naturalHeight - STATION_SUMMARY_DIVIDER_H;
     if (raisedQueueRoom >= STATION_QUEUE_TWO_DETAIL_ROWS_H) {
