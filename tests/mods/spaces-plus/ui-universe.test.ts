@@ -111,7 +111,7 @@ function makeUniverseProps(
 }
 
 describe('Universe views call-site pins (Review 9 step 6)', () => {
-  test('U1: machine attention badge renders in every connection state (connected, offline, loading, unknown)', () => {
+  test('U1: machine attention badge renders in every connection state (connected, unavailable, loading, unknown)', () => {
     const input: LiveInput = {
       machines: [
         { name: null, layout: 'ready' },
@@ -176,7 +176,7 @@ describe('Universe views call-site pins (Review 9 step 6)', () => {
     }
   });
 
-  test('U2: machine attention badge renders "! 1 · Last known" when all counted requests are offline-hosted', () => {
+  test('U2: machine attention badge renders "! 1 · Last known" when all counted requests are unavailable-hosted', () => {
     const input: LiveInput = {
       machines: [
         { name: null, layout: 'ready' },
@@ -189,7 +189,7 @@ describe('Universe views call-site pins (Review 9 step 6)', () => {
         makeTerminal({ address: 't1', name: 'Lead', status: 'working', spaceLabel: 'sp-local' }),
         makeTerminal({
           address: 'ash/t2',
-          name: 'OfflineMoon',
+          name: 'UnavailableMoon',
           parent: 't1',
           status: 'blocked',
           blockedKind: 'permission',
@@ -205,7 +205,7 @@ describe('Universe views call-site pins (Review 9 step 6)', () => {
     expect(collectText(localCard as RecordedNode)).not.toContain('! 1 needs you');
   });
 
-  test('U3: system card attention badge renders "! 1 · Last known" when all counted requests are offline-hosted', () => {
+  test('U3: system card attention badge renders "! 1 · Last known" when all counted requests are unavailable-hosted', () => {
     const input: LiveInput = {
       machines: [
         { name: null, layout: 'ready' },
@@ -218,7 +218,7 @@ describe('Universe views call-site pins (Review 9 step 6)', () => {
         makeTerminal({ address: 't1', name: 'Lead', status: 'working', spaceLabel: 'sp-local' }),
         makeTerminal({
           address: 'ash/t2',
-          name: 'OfflineMoon',
+          name: 'UnavailableMoon',
           parent: 't1',
           status: 'blocked',
           blockedKind: 'permission',
@@ -377,7 +377,7 @@ describe('Universe views call-site pins (Review 9 step 6)', () => {
     expect(collectText(directMoonSatellite as RecordedNode)).toContain('!');
   });
 
-  test('X1: system planet card helper pill marks offline-only blocked helpers as Last known', () => {
+  test('X1: system planet card helper pill marks unavailable-only blocked helpers as Last known', () => {
     const input: LiveInput = {
       machines: [
         { name: null, layout: 'ready' },
@@ -390,7 +390,7 @@ describe('Universe views call-site pins (Review 9 step 6)', () => {
         makeTerminal({ address: 't1', name: 'Lead', status: 'working', spaceLabel: 'sp-1' }),
         makeTerminal({
           address: 'ash/t2',
-          name: 'OfflineMoon',
+          name: 'UnavailableMoon',
           parent: 't1',
           status: 'blocked',
           blockedKind: 'permission',
@@ -412,7 +412,7 @@ describe('Universe views call-site pins (Review 9 step 6)', () => {
     expect(pill?.tooltipText).toBe('1 moon total · 1 direct · 1 needs you · Last known');
   });
 
-  test('X2: zoomed planet view helper pill marks offline-only blocked helpers as Last known', () => {
+  test('X2: zoomed planet view helper pill marks unavailable-only blocked helpers as Last known', () => {
     const input: LiveInput = {
       machines: [
         { name: null, layout: 'ready' },
@@ -425,7 +425,7 @@ describe('Universe views call-site pins (Review 9 step 6)', () => {
         makeTerminal({ address: 't1', name: 'Lead', status: 'working', spaceLabel: 'sp-1' }),
         makeTerminal({
           address: 'ash/t2',
-          name: 'OfflineMoon',
+          name: 'UnavailableMoon',
           parent: 't1',
           status: 'blocked',
           blockedKind: 'permission',
@@ -448,7 +448,7 @@ describe('Universe views call-site pins (Review 9 step 6)', () => {
     expect(pill?.tooltipText).toBe('1 moon total · 1 direct · 1 needs you · Last known');
   });
 
-  test('X3: galaxy system card working pill renders Last known secondary line for offline-only workers and excludes offline from mixed live count', () => {
+  test('X3: galaxy system card working pill renders Last known secondary line for unavailable-only workers and excludes unavailable from mixed live count', () => {
     const input: LiveInput = {
       machines: [
         { name: null, layout: 'ready' },
@@ -469,7 +469,7 @@ describe('Universe views call-site pins (Review 9 step 6)', () => {
         }),
         makeTerminal({
           address: 'ash/t2',
-          name: 'OfflineHelper',
+          name: 'UnavailableHelper',
           parent: 't1',
           status: 'working',
         }),
@@ -505,7 +505,7 @@ describe('Universe views call-site pins (Review 9 step 6)', () => {
     expect(localTexts).not.toContain('Last known');
   });
 
-  test('X6 & X12: zoomed planet direct moon badges show Last known for offline host and deep waiting marks for blocked grandchildren', () => {
+  test('X6 & X12: zoomed planet direct moon badges show Last known for unavailable host and deep waiting marks for blocked grandchildren', () => {
     const input: LiveInput = {
       machines: [
         { name: null, layout: 'ready' },
@@ -516,7 +516,12 @@ describe('Universe views call-site pins (Review 9 step 6)', () => {
       panes: [],
       terminals: [
         makeTerminal({ address: 't1', name: 'Lead', status: 'working', spaceLabel: 'sp-1' }),
-        makeTerminal({ address: 'ash/t2', name: 'OfflineRelay', parent: 't1', status: 'working' }),
+        makeTerminal({
+          address: 'ash/t2',
+          name: 'UnavailableRelay',
+          parent: 't1',
+          status: 'working',
+        }),
         makeTerminal({
           address: 't3',
           name: 'BlockedScout',
@@ -551,7 +556,7 @@ describe('Universe views call-site pins (Review 9 step 6)', () => {
     expect(collectText(satellite as RecordedNode)).toContain('!');
   });
 
-  test('X7: Universe machine card miniature systemRow renders "! 1 · Last known" for offline-only requests', () => {
+  test('X7: Universe machine card miniature systemRow renders "! 1 · Last known" for unavailable-only requests', () => {
     const input: LiveInput = {
       machines: [
         { name: null, layout: 'ready' },
@@ -564,7 +569,7 @@ describe('Universe views call-site pins (Review 9 step 6)', () => {
         makeTerminal({ address: 't1', name: 'Lead', status: 'working', spaceLabel: 'sp-local' }),
         makeTerminal({
           address: 'ash/t2',
-          name: 'OfflineMoon',
+          name: 'UnavailableMoon',
           parent: 't1',
           status: 'blocked',
           blockedKind: 'permission',
@@ -580,7 +585,7 @@ describe('Universe views call-site pins (Review 9 step 6)', () => {
     expect(collectText(miniRow as RecordedNode)).not.toContain('! 1');
   });
 
-  test('X8: galaxy remote helpers card marks offline-hosted helper status badge as Last known', () => {
+  test('X8: galaxy remote helpers card marks unavailable-hosted helper status badge as Last known', () => {
     const input: LiveInput = {
       machines: [
         { name: null, layout: 'ready' },
@@ -591,7 +596,12 @@ describe('Universe views call-site pins (Review 9 step 6)', () => {
       panes: [],
       terminals: [
         makeTerminal({ address: 't1', name: 'Lead', status: 'working', spaceLabel: 'sp-local' }),
-        makeTerminal({ address: 'ash/t2', name: 'OfflineHelper', parent: 't1', status: 'working' }),
+        makeTerminal({
+          address: 'ash/t2',
+          name: 'UnavailableHelper',
+          parent: 't1',
+          status: 'working',
+        }),
       ],
     };
     const snap = buildLiveSnapshot(input, NOW);
@@ -605,7 +615,7 @@ describe('Universe views call-site pins (Review 9 step 6)', () => {
     expect(collectText(row as RecordedNode)).toContain('Last known');
   });
 
-  test('X9 & X10: system planet card shows Last known for offline host, cleans non-request bold preview, and keeps blocked requests verbatim', () => {
+  test('X9 & X10: system planet card shows Last known for unavailable host, cleans non-request bold preview, and keeps blocked requests verbatim', () => {
     const rawRequest = '**Approve** write to src/**/a.ts and src/**/b.ts?';
     const input: LiveInput = {
       machines: [
@@ -636,7 +646,7 @@ describe('Universe views call-site pins (Review 9 step 6)', () => {
         }),
         makeTerminal({
           address: 'ash/t3',
-          name: 'OfflineWorker',
+          name: 'UnavailableWorker',
           status: 'working',
           statusMessage: 'Building package',
           spaceLabel: 'sp-ash',

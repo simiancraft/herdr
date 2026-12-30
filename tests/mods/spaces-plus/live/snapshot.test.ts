@@ -1797,23 +1797,23 @@ describe('buildLiveSnapshot', () => {
     expect(snap.events[snap.events.length - 1]?.bodyId).toBe('planet:t0');
   });
 
-  test('Review 9 step 2b: system Working pill and recentActivity reflect live vs last-known working and offline requests consistently', () => {
-    // 1. Offline beta/s9 with 2 bodies hosted on beta, both working -> '2 working · Last known' on pill AND activity line; rail total = 0
-    const offlineSnap = buildLiveSnapshot(
+  test('Review 9 step 2b: system Working pill and recentActivity reflect live vs last-known working and unavailable requests consistently', () => {
+    // 1. Unavailable beta/s9 with 2 bodies hosted on beta, both working -> '2 working · Last known' on pill AND activity line; rail total = 0
+    const unavailableSnap = buildLiveSnapshot(
       makeInput({
         machines: [{ name: 'beta', layout: 'unavailable' }],
         spaces: [makeSpace({ id: 'beta/s9', name: 'S9', machine: 'beta', active: true })],
         terminals: [
           makeTerminal({
             address: 'beta/t1',
-            name: 'Offline Lead',
+            name: 'Unavailable Lead',
             status: 'working',
             spaceLabel: 's9',
             statusMs: NOW - 5_000,
           }),
           makeTerminal({
             address: 'beta/t2',
-            name: 'Offline Peer',
+            name: 'Unavailable Peer',
             status: 'working',
             spaceLabel: 's9',
             statusMs: NOW - 3_000,
@@ -1822,17 +1822,20 @@ describe('buildLiveSnapshot', () => {
       }),
       NOW,
     );
-    const offlineIdx = indexSnapshot(offlineSnap);
-    const offlineS9 = offlineSnap.systems.find((s) => s.id === 'sys:beta/s9');
+    const unavailableIdx = indexSnapshot(unavailableSnap);
+    const unavailableS9 = unavailableSnap.systems.find((s) => s.id === 'sys:beta/s9');
     expect(
       formatSystemWorkingPill(
-        summarizeWorkingBodies(offlineIdx.bodiesBySystem.get('sys:beta/s9') ?? [], offlineIdx),
+        summarizeWorkingBodies(
+          unavailableIdx.bodiesBySystem.get('sys:beta/s9') ?? [],
+          unavailableIdx,
+        ),
       ).text,
     ).toBe('2 working · Last known');
-    expect(offlineS9?.recentActivity).toBe('2 working · Last known');
-    expect(countLiveWorkingBodies(offlineSnap.bodies, offlineIdx)).toBe(0);
+    expect(unavailableS9?.recentActivity).toBe('2 working · Last known');
+    expect(countLiveWorkingBodies(unavailableSnap.bodies, unavailableIdx)).toBe(0);
 
-    // 2. Mixed: connected beta/s9 with 1 live working planet + 1 offline-hosted working helper -> '1 working' on pill AND activity line
+    // 2. Mixed: connected beta/s9 with 1 live working planet + 1 unavailable-hosted working helper -> '1 working' on pill AND activity line
     const mixedSnap = buildLiveSnapshot(
       makeInput({
         machines: [
@@ -1850,7 +1853,7 @@ describe('buildLiveSnapshot', () => {
           }),
           makeTerminal({
             address: 'alpha/t2',
-            name: 'Offline Helper',
+            name: 'Unavailable Helper',
             parent: 'beta/t1',
             status: 'working',
             statusMs: NOW - 2_000,
@@ -1871,8 +1874,8 @@ describe('buildLiveSnapshot', () => {
     expect(countLiveWorkingBodies(mixedSnap.bodies, mixedIdx)).toBe(1);
     expect(mixedSnap.machines.find((m) => m.id === 'machine:alpha')?.workingCount).toBe(1);
 
-    // 3. System whose only request is offline-hosted -> '1 needing input · Last known'
-    const offlineReqSnap = buildLiveSnapshot(
+    // 3. System whose only request is unavailable-hosted -> '1 needing input · Last known'
+    const unavailableReqSnap = buildLiveSnapshot(
       makeInput({
         machines: [
           { name: 'beta', layout: 'ready' },
@@ -1889,7 +1892,7 @@ describe('buildLiveSnapshot', () => {
           }),
           makeTerminal({
             address: 'alpha/t2',
-            name: 'Offline Blocked Helper',
+            name: 'Unavailable Blocked Helper',
             parent: 'beta/t1',
             status: 'blocked',
             blockedKind: 'question',
@@ -1900,12 +1903,12 @@ describe('buildLiveSnapshot', () => {
       }),
       NOW,
     );
-    expect(offlineReqSnap.systems.find((s) => s.id === 'sys:beta/s9')?.recentActivity).toBe(
+    expect(unavailableReqSnap.systems.find((s) => s.id === 'sys:beta/s9')?.recentActivity).toBe(
       '1 needing input · Last known',
     );
 
-    // 4. All-idle offline system -> pill '0 working', activity line 'quiet'
-    const idleOfflineSnap = buildLiveSnapshot(
+    // 4. All-idle unavailable system -> pill '0 working', activity line 'quiet'
+    const idleUnavailableSnap = buildLiveSnapshot(
       makeInput({
         machines: [{ name: 'beta', layout: 'unavailable' }],
         spaces: [makeSpace({ id: 'beta/s9', name: 'S9', machine: 'beta', active: true })],
@@ -1921,16 +1924,16 @@ describe('buildLiveSnapshot', () => {
       }),
       NOW,
     );
-    const idleOfflineIdx = indexSnapshot(idleOfflineSnap);
+    const idleUnavailableIdx = indexSnapshot(idleUnavailableSnap);
     expect(
       formatSystemWorkingPill(
         summarizeWorkingBodies(
-          idleOfflineIdx.bodiesBySystem.get('sys:beta/s9') ?? [],
-          idleOfflineIdx,
+          idleUnavailableIdx.bodiesBySystem.get('sys:beta/s9') ?? [],
+          idleUnavailableIdx,
         ),
       ).text,
     ).toBe('0 working');
-    expect(idleOfflineSnap.systems.find((s) => s.id === 'sys:beta/s9')?.recentActivity).toBe(
+    expect(idleUnavailableSnap.systems.find((s) => s.id === 'sys:beta/s9')?.recentActivity).toBe(
       'quiet',
     );
   });

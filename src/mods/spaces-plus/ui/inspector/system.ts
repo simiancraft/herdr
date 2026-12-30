@@ -4,7 +4,7 @@ import { div } from 'gpui-kit';
 import { formatUnavailableLine } from '../../model/format/grammar.ts';
 import {
   hasWaitingInSubtree,
-  isHostOffline,
+  isHostUnavailable,
   sampleBodiesWithCap,
 } from '../../model/select/fleet.ts';
 import type { System } from '../../model/types.ts';
@@ -86,7 +86,7 @@ export function renderSystemInspector(props: InspectorProps, sys: System): Nativ
             .child(
               statusBadge(t, p.status, {
                 compact: true,
-                lastKnown: isHostOffline(p, index),
+                lastKnown: isHostUnavailable(p, index),
               }),
             ),
         ),

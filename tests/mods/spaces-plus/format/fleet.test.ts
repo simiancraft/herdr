@@ -47,7 +47,7 @@ describe('formatMachineSummary', () => {
 });
 
 describe('Review 8 step 5 attention badges and working tooltip', () => {
-  test('formats attention badge for online and offline machines and keeps exact offline/working copy', () => {
+  test('formats attention badge for online and unavailable machines and keeps exact unavailable/working copy', () => {
     expect(formatAttentionBadge(0, false)).toBeNull();
     expect(formatAttentionBadge(0, true)).toBeNull();
     expect(formatAttentionBadge(1, false)).toBe('! 1 needs you');
@@ -73,24 +73,24 @@ describe('Review 8 step 5 attention badges and working tooltip', () => {
     expect(
       formatMachineNeedsYouRow(1, {
         counted: 1,
-        offlineHostCount: 1,
-        allOffline: true,
+        unavailableHostCount: 1,
+        allUnavailable: true,
         mixed: false,
       }),
     ).toEqual({ value: '1 · Last known', tooltip: null });
     expect(
       formatMachineNeedsYouRow(3, {
         counted: 3,
-        offlineHostCount: 1,
-        allOffline: false,
+        unavailableHostCount: 1,
+        allUnavailable: false,
         mixed: true,
       }),
     ).toEqual({ value: '3', tooltip: '1 of 3 requests from unavailable hosts' });
     expect(
       formatMachineNeedsYouRow(0, {
         counted: 0,
-        offlineHostCount: 0,
-        allOffline: false,
+        unavailableHostCount: 0,
+        allUnavailable: false,
         mixed: false,
       }),
     ).toEqual({ value: '0', tooltip: null });

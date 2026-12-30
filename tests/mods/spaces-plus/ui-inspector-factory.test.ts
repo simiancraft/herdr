@@ -326,26 +326,26 @@ describe('Inspector and Factory views call-site pins (Review 9 step 6)', () => {
         }),
         makeTerminal({
           address: 'ash/t2',
-          name: 'OfflineHelper',
+          name: 'UnavailableHelper',
           parent: 't1',
           status: 'blocked',
           blockedKind: 'permission',
-          statusMessage: 'Offline confirm?',
+          statusMessage: 'Unavailable confirm?',
         }),
       ],
     };
     const snap = buildLiveSnapshot(input, NOW);
     const root = renderAttentionInspector(makeInspectorProps(snap), snap.attentionQueue);
 
-    const offlineItem = snap.attentionQueue.find((a) => a.address === 'ash/t2');
+    const unavailableItem = snap.attentionQueue.find((a) => a.address === 'ash/t2');
     const localItem = snap.attentionQueue.find((a) => a.address === 't1');
-    expect(offlineItem).toBeDefined();
+    expect(unavailableItem).toBeDefined();
     expect(localItem).toBeDefined();
-    const offlineCard = findById(root, `needs-item-${offlineItem?.id ?? ''}`);
+    const unavailableCard = findById(root, `needs-item-${unavailableItem?.id ?? ''}`);
     const localCard = findById(root, `needs-item-${localItem?.id ?? ''}`);
-    expect(offlineCard).not.toBeNull();
+    expect(unavailableCard).not.toBeNull();
     expect(localCard).not.toBeNull();
-    expect(collectText(offlineCard as RecordedNode)).toContain(UNAVAILABLE_LAST_KNOWN_LABEL);
+    expect(collectText(unavailableCard as RecordedNode)).toContain(UNAVAILABLE_LAST_KNOWN_LABEL);
     expect(collectText(localCard as RecordedNode)).not.toContain(UNAVAILABLE_LAST_KNOWN_LABEL);
   });
 
@@ -546,7 +546,7 @@ describe('Inspector and Factory views call-site pins (Review 9 step 6)', () => {
     );
   });
 
-  test('X4, X17 & X19: Body inspector marks offline planet and direct moon as Last known, keeps blockedRequest verbatim with null fallback, and highlights deep waiting moons', () => {
+  test('X4, X17 & X19: Body inspector marks unavailable planet and direct moon as Last known, keeps blockedRequest verbatim with null fallback, and highlights deep waiting moons', () => {
     const rawRequest = '**Approve** write to src/**/a.ts and src/**/b.ts?';
     const input: LiveInput = {
       machines: [
@@ -559,7 +559,7 @@ describe('Inspector and Factory views call-site pins (Review 9 step 6)', () => {
       terminals: [
         makeTerminal({
           address: 'ash/t1',
-          name: 'OfflineLead',
+          name: 'UnavailableLead',
           status: 'blocked',
           blockedKind: 'permission',
           statusMessage: rawRequest,
@@ -567,7 +567,7 @@ describe('Inspector and Factory views call-site pins (Review 9 step 6)', () => {
         }),
         makeTerminal({
           address: 'ash/t2',
-          name: 'OfflineRelay',
+          name: 'UnavailableRelay',
           parent: 'ash/t1',
           status: 'working',
         }),
@@ -592,7 +592,7 @@ describe('Inspector and Factory views call-site pins (Review 9 step 6)', () => {
     expect(deep).toBeDefined();
     if (!(lead && relay && deep)) return;
 
-    // X4: offline host badge -> 'Needs you · Last known'; X17: verbatim request; X19: direct moon Last known + deep waiting border
+    // X4: unavailable host badge -> 'Needs you · Last known'; X17: verbatim request; X19: direct moon Last known + deep waiting border
     const leadRoot = renderBodyInspector(props, lead);
     const leadTexts = collectText(leadRoot);
     expect(leadTexts.some((txt) => txt.includes('Needs you · Last known'))).toBe(true);
@@ -608,7 +608,7 @@ describe('Inspector and Factory views call-site pins (Review 9 step 6)', () => {
     expect(collectText(deepRoot)).toContain('No message reported');
   });
 
-  test('X5 & X5b: System inspector marks offline-hosted planet as Last known and highlights planets with blocked grandchildren', () => {
+  test('X5 & X5b: System inspector marks unavailable-hosted planet as Last known and highlights planets with blocked grandchildren', () => {
     const input: LiveInput = {
       machines: [
         { name: null, layout: 'ready' },
@@ -620,7 +620,7 @@ describe('Inspector and Factory views call-site pins (Review 9 step 6)', () => {
       terminals: [
         makeTerminal({
           address: 'ash/t1',
-          name: 'OfflineLead',
+          name: 'UnavailableLead',
           status: 'working',
           spaceLabel: 'sp-ash',
         }),
@@ -712,7 +712,7 @@ describe('Inspector and Factory views call-site pins (Review 9 step 6)', () => {
     expect(texts).toContain('No message reported');
   });
 
-  test('X20, X21, X22 & X23: Machine inspector renders offline Working/Needs you values, mixed tooltip, system activity fallback, and remote helper Last known', () => {
+  test('X20, X21, X22 & X23: Machine inspector renders unavailable Working/Needs you values, mixed tooltip, system activity fallback, and remote helper Last known', () => {
     const input: LiveInput = {
       machines: [
         { name: null, layout: 'ready' },
@@ -726,7 +726,7 @@ describe('Inspector and Factory views call-site pins (Review 9 step 6)', () => {
       agents: [],
       panes: [],
       terminals: [
-        // Local system has 1 live blocked + 1 offline-hosted blocked helper -> mixed Needs you (1 of 2)
+        // Local system has 1 live blocked + 1 unavailable-hosted blocked helper -> mixed Needs you (1 of 2)
         makeTerminal({
           address: 't1',
           name: 'LocalBlocked',
@@ -743,7 +743,7 @@ describe('Inspector and Factory views call-site pins (Review 9 step 6)', () => {
           blockedKind: 'permission',
           statusMessage: 'Remote?',
         }),
-        // Ash own system sp-ash has 2 offline working bodies
+        // Ash own system sp-ash has 2 unavailable working bodies
         makeTerminal({
           address: 'ash/t3',
           name: 'AshW1',
@@ -756,7 +756,7 @@ describe('Inspector and Factory views call-site pins (Review 9 step 6)', () => {
           status: 'working',
           spaceLabel: 'sp-ash',
         }),
-        // Ash own system sp-req has 1 offline blocked body
+        // Ash own system sp-req has 1 unavailable blocked body
         makeTerminal({
           address: 'ash/t5',
           name: 'AshBlocked',
@@ -780,11 +780,11 @@ describe('Inspector and Factory views call-site pins (Review 9 step 6)', () => {
     expect(ashMachine).toBeDefined();
     if (!(localMachine && ashMachine)) return;
 
-    // X20, X21 (all-offline), X22 (activity fallback), X23 (remote helper Last known) on offline ash machine
+    // X20, X21 (all-unavailable), X22 (activity fallback), X23 (remote helper Last known) on unavailable ash machine
     const ashRoot = renderMachineInspector(props, ashMachine);
     const ashTexts = collectText(ashRoot);
-    expect(ashTexts).toContain('2 · Last known'); // Working agents on offline machine
-    expect(ashTexts).toContain('1 · Last known'); // Needs you (all-offline)
+    expect(ashTexts).toContain('2 · Last known'); // Working agents on unavailable machine
+    expect(ashTexts).toContain('1 · Last known'); // Needs you (all-unavailable)
 
     const ashWorkSys = findById(ashRoot, 'insp-m-sys-sys:ash/sp-ash');
     const ashReqSys = findById(ashRoot, 'insp-m-sys-sys:ash/sp-req');
@@ -799,7 +799,7 @@ describe('Inspector and Factory views call-site pins (Review 9 step 6)', () => {
     expect(remoteRow).not.toBeNull();
     expect(collectText(remoteRow as RecordedNode)).toContain('Last known');
 
-    // X21 (mixed): online local machine has 1 live + 1 offline request -> plain '2' with mixed tooltip
+    // X21 (mixed): online local machine has 1 live + 1 unavailable request -> plain '2' with mixed tooltip
     const localRoot = renderMachineInspector(props, localMachine);
     const needsRow = findById(localRoot, 'insp-machine-needs-local:');
     expect(needsRow).not.toBeNull();
@@ -807,12 +807,12 @@ describe('Inspector and Factory views call-site pins (Review 9 step 6)', () => {
     expect(collectText(needsRow as RecordedNode)).not.toContain('2 · Last known');
     expect(needsRow?.tooltipText).toBe('1 of 2 requests from unavailable hosts');
 
-    // X20 zero-working on offline machine still carries '0 · Last known'
+    // X20 zero-working on unavailable machine still carries '0 · Last known'
     const zeroAshRoot = renderMachineInspector(props, { ...ashMachine, workingCount: 0 });
     expect(collectText(zeroAshRoot)).toContain('0 · Last known');
   });
 
-  test('X24: Workstation inspector marks offline-hosted associated agent badge as Last known', () => {
+  test('X24: Workstation inspector marks unavailable-hosted associated agent badge as Last known', () => {
     const input: LiveInput = {
       machines: [{ name: 'ash', layout: 'unavailable' }],
       spaces: [makeSpace({ id: 'ash/sp-ash', name: 'AshSys', machine: 'ash' })],
@@ -821,7 +821,7 @@ describe('Inspector and Factory views call-site pins (Review 9 step 6)', () => {
       terminals: [
         makeTerminal({
           address: 'ash/t1',
-          name: 'OfflineWorker',
+          name: 'UnavailableWorker',
           status: 'working',
           spaceLabel: 'sp-ash',
         }),

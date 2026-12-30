@@ -192,7 +192,7 @@ describe('Shell and Agents views call-site pins (Review 9 step 6)', () => {
     expect(twoText).not.toContain('2 needs you');
   });
 
-  test('U7: left rail Working total excludes offline-hosted working agents and carries its tooltip', () => {
+  test('U7: left rail Working total excludes unavailable-hosted working agents and carries its tooltip', () => {
     const input: LiveInput = {
       machines: [
         { name: null, layout: 'ready' },
@@ -213,13 +213,13 @@ describe('Shell and Agents views call-site pins (Review 9 step 6)', () => {
         }),
         makeTerminal({
           address: 'ash/t2',
-          name: 'OfflineOwnWorker',
+          name: 'UnavailableOwnWorker',
           status: 'working',
           spaceLabel: 'sp-2',
         }),
         makeTerminal({
           address: 'ash/t3',
-          name: 'OfflineHostedHelper',
+          name: 'UnavailableHostedHelper',
           parent: 't1',
           status: 'working',
         }),
@@ -348,7 +348,7 @@ describe('Shell and Agents views call-site pins (Review 9 step 6)', () => {
     expect(texts).toContain(`[permission] ${rawRequest}`);
   });
 
-  test('X13: Agents tab row marks offline-hosted agent status badge as Last known', () => {
+  test('X13: Agents tab row marks unavailable-hosted agent status badge as Last known', () => {
     const input: LiveInput = {
       machines: [
         { name: null, layout: 'ready' },
@@ -360,7 +360,7 @@ describe('Shell and Agents views call-site pins (Review 9 step 6)', () => {
       terminals: [
         makeTerminal({
           address: 'ash/t1',
-          name: 'OfflineWorker',
+          name: 'UnavailableWorker',
           status: 'working',
           spaceLabel: 'sp-ash',
         }),

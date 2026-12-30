@@ -247,4 +247,20 @@ describe('Spaces Plus architecture boundaries', () => {
     }
     expect(offenders).toEqual([]);
   });
+
+  test('one word for unavailable machines across src/mods/spaces-plus/ and tests/mods/spaces-plus/ (G1)', () => {
+    const legacyWord = new RegExp(['off', 'line'].join(''), 'i');
+    const offenders: string[] = [];
+    for (const root of ['src/mods/spaces-plus', 'tests/mods/spaces-plus']) {
+      for (const file of listTextFiles(join(REPO_ROOT, root))) {
+        const lines = readFileSync(file, 'utf8').split('\n');
+        for (let i = 0; i < lines.length; i += 1) {
+          if (legacyWord.test(lines[i] ?? '')) {
+            offenders.push(`${relative(REPO_ROOT, file)}:${i + 1}`);
+          }
+        }
+      }
+    }
+    expect(offenders).toEqual([]);
+  });
 });

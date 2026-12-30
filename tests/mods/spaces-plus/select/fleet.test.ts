@@ -1,12 +1,11 @@
 import { describe, expect, test } from 'bun:test';
 import {
-  areAllHostsOffline,
+  areAllHostsUnavailable,
   blockedHelpersBelow,
   contextBand,
   countLiveWorkingBodies,
   hasWaitingInSubtree,
-  isAttentionItemHostOffline,
-  isHostOffline,
+  isHostUnavailable,
   isMachineAttentionLastKnown,
   isSystemAttentionLastKnown,
   sampleBodiesWithCap,
@@ -14,7 +13,7 @@ import {
   scanEmphasis,
   summarizeBodies,
   summarizeHelpersBelow,
-  summarizeMachineAttentionOffline,
+  summarizeMachineAttentionUnavailable,
 } from '../../../../src/mods/spaces-plus/model/select/fleet.ts';
 import { indexSnapshot } from '../../../../src/mods/spaces-plus/model/select/snapshot-index.ts';
 import type {
@@ -499,7 +498,7 @@ describe('hasWaitingInSubtree and blockedHelpersBelow', () => {
     expect(summedMoons).toBe(sysAlpha.moonCount);
   });
 
-  test('Review 9 step 2 (S1 + M3): countLiveWorkingBodies excludes offline-hosted bodies in both rail and system pills, and Last known follows host everywhere regardless of badge machine state', () => {
+  test('Review 9 step 2 (S1 + M3): countLiveWorkingBodies excludes unavailable-hosted bodies in both rail and system pills, and Last known follows host everywhere regardless of badge machine state', () => {
     const onlineMachine: Machine = {
       id: 'm-online',
       machineKey: null,
@@ -512,14 +511,14 @@ describe('hasWaitingInSubtree and blockedHelpersBelow', () => {
       attentionCount: 1,
       totalAgents: 1,
     };
-    const offlineMachine: Machine = {
-      id: 'm-offline',
-      machineKey: 'offline',
-      displayName: 'Offline',
+    const unavailableMachine: Machine = {
+      id: 'm-unavailable',
+      machineKey: 'unavailable',
+      displayName: 'Unavailable',
       connection: 'unavailable',
       lastSeenMs: 500,
       gpuUtilization: null,
-      systemIds: ['sys-offline', 'sys-offline-b'],
+      systemIds: ['sys-unavailable', 'sys-unavailable-b'],
       workingCount: 2,
       attentionCount: 1,
       totalAgents: 3,
@@ -548,7 +547,7 @@ describe('hasWaitingInSubtree and blockedHelpersBelow', () => {
       attentionCount: 1,
       totalAgents: 1,
     };
-    const machines: Machine[] = [onlineMachine, offlineMachine, loadingMachine, unknownMachine];
+    const machines: Machine[] = [onlineMachine, unavailableMachine, loadingMachine, unknownMachine];
     const sysOnline: System = {
       id: 'sys-online',
       machineId: 'm-online',
@@ -565,11 +564,11 @@ describe('hasWaitingInSubtree and blockedHelpersBelow', () => {
       attentionCount: 1,
       recentActivity: null,
     };
-    const sysOffline: System = {
-      id: 'sys-offline',
-      machineId: 'm-offline',
-      machineName: 'Offline',
-      name: 'OfflineSys',
+    const sysUnavailable: System = {
+      id: 'sys-unavailable',
+      machineId: 'm-unavailable',
+      machineName: 'Unavailable',
+      name: 'UnavailableSys',
       named: true,
       unassigned: false,
       folder: null,
@@ -581,11 +580,11 @@ describe('hasWaitingInSubtree and blockedHelpersBelow', () => {
       attentionCount: 1,
       recentActivity: null,
     };
-    const sysOfflineB: System = {
-      id: 'sys-offline-b',
-      machineId: 'm-offline',
-      machineName: 'Offline',
-      name: 'OfflineSysB',
+    const sysUnavailableB: System = {
+      id: 'sys-unavailable-b',
+      machineId: 'm-unavailable',
+      machineName: 'Unavailable',
+      name: 'UnavailableSysB',
       named: true,
       unassigned: false,
       folder: null,
@@ -629,9 +628,9 @@ describe('hasWaitingInSubtree and blockedHelpersBelow', () => {
       attentionCount: 1,
       recentActivity: null,
     };
-    const systems: System[] = [sysOnline, sysOffline, sysOfflineB, sysLoading, sysUnknown];
+    const systems: System[] = [sysOnline, sysUnavailable, sysUnavailableB, sysLoading, sysUnknown];
 
-    // Working bodies: connected planet + offline-hosted helper placed in sys-online, plus loading + unknown
+    // Working bodies: connected planet + unavailable-hosted helper placed in sys-online, plus loading + unknown
     const bodies: Body[] = [
       makeBody({
         id: 'b-online-work',
@@ -641,9 +640,9 @@ describe('hasWaitingInSubtree and blockedHelpersBelow', () => {
         status: 'working',
       }),
       makeBody({
-        id: 'b-offline-helper',
-        address: 'offline/t2',
-        machineId: 'm-offline',
+        id: 'b-unavailable-helper',
+        address: 'unavailable/t2',
+        machineId: 'm-unavailable',
         systemId: 'sys-online',
         role: 'moon',
         parentId: 'b-online-work',
@@ -666,100 +665,116 @@ describe('hasWaitingInSubtree and blockedHelpersBelow', () => {
     ];
     const idx = indexSnapshot({ ...makeSnapshot(), machines, systems, bodies });
 
-    // Shared countLiveWorkingBodies excludes offline-hosted bodies in BOTH rail total and system pill
+    // Shared countLiveWorkingBodies excludes unavailable-hosted bodies in BOTH rail total and system pill
     expect(countLiveWorkingBodies(bodies, idx)).toBe(3);
     expect(countLiveWorkingBodies(idx.bodiesBySystem.get('sys-online') ?? [], idx)).toBe(1);
-    expect(isHostOffline({ machineId: 'm-online' }, idx)).toBe(false);
-    expect(isHostOffline({ machineId: 'm-offline' }, idx)).toBe(true);
+    expect(isHostUnavailable({ machineId: 'm-online' }, idx)).toBe(false);
+    expect(isHostUnavailable({ machineId: 'm-unavailable' }, idx)).toBe(true);
 
-    // Step 2d: areAllHostsOffline for planet helper pill (all offline -> true; mixed or empty -> false)
-    expect(areAllHostsOffline([], idx)).toBe(false);
-    expect(areAllHostsOffline([{ machineId: 'm-offline' }], idx)).toBe(true);
-    expect(areAllHostsOffline([{ machineId: 'm-offline' }, { machineId: 'm-online' }], idx)).toBe(
-      false,
-    );
-    expect(areAllHostsOffline([{ machineId: 'm-loading' }], idx)).toBe(false);
-    expect(areAllHostsOffline([{ machineId: 'm-unknown' }], idx)).toBe(false);
+    // Step 2d: areAllHostsUnavailable for planet helper pill (all unavailable -> true; mixed or empty -> false)
+    expect(areAllHostsUnavailable([], idx)).toBe(false);
+    expect(areAllHostsUnavailable([{ machineId: 'm-unavailable' }], idx)).toBe(true);
+    expect(
+      areAllHostsUnavailable([{ machineId: 'm-unavailable' }, { machineId: 'm-online' }], idx),
+    ).toBe(false);
+    expect(areAllHostsUnavailable([{ machineId: 'm-loading' }], idx)).toBe(false);
+    expect(areAllHostsUnavailable([{ machineId: 'm-unknown' }], idx)).toBe(false);
 
-    // S1 mirror case: Host offline, placed on CONNECTED machine/system -> Last known on item, machine, AND system!
-    const hostOfflineOnOnline = { machineId: 'm-offline', systemId: 'sys-online' };
-    expect(isAttentionItemHostOffline(hostOfflineOnOnline, idx)).toBe(true);
-    expect(isMachineAttentionLastKnown(onlineMachine, [hostOfflineOnOnline], idx)).toBe(true);
-    expect(isSystemAttentionLastKnown(sysOnline, [hostOfflineOnOnline], idx)).toBe(true);
-    expect(summarizeMachineAttentionOffline(onlineMachine, [hostOfflineOnOnline], idx)).toEqual({
+    // S1 mirror case: Host unavailable, placed on CONNECTED machine/system -> Last known on item, machine, AND system!
+    const hostUnavailableOnOnline = { machineId: 'm-unavailable', systemId: 'sys-online' };
+    expect(isHostUnavailable(hostUnavailableOnOnline, idx)).toBe(true);
+    expect(isMachineAttentionLastKnown(onlineMachine, [hostUnavailableOnOnline], idx)).toBe(true);
+    expect(isSystemAttentionLastKnown(sysOnline, [hostUnavailableOnOnline], idx)).toBe(true);
+    expect(
+      summarizeMachineAttentionUnavailable(onlineMachine, [hostUnavailableOnOnline], idx),
+    ).toEqual({
       counted: 1,
-      offlineHostCount: 1,
-      allOffline: true,
+      unavailableHostCount: 1,
+      allUnavailable: true,
       mixed: false,
     });
 
-    // Case 2: Host connected, placed system on offline machine -> LIVE on item, plain on offline machine + system
-    const hostOnlineOnOffline = { machineId: 'm-online', systemId: 'sys-offline' };
-    expect(isAttentionItemHostOffline(hostOnlineOnOffline, idx)).toBe(false);
-    expect(isMachineAttentionLastKnown(offlineMachine, [hostOnlineOnOffline], idx)).toBe(false);
-    expect(isSystemAttentionLastKnown(sysOffline, [hostOnlineOnOffline], idx)).toBe(false);
+    // Case 2: Host connected, placed system on unavailable machine -> LIVE on item, plain on unavailable machine + system
+    const hostOnlineOnUnavailable = { machineId: 'm-online', systemId: 'sys-unavailable' };
+    expect(isHostUnavailable(hostOnlineOnUnavailable, idx)).toBe(false);
+    expect(isMachineAttentionLastKnown(unavailableMachine, [hostOnlineOnUnavailable], idx)).toBe(
+      false,
+    );
+    expect(isSystemAttentionLastKnown(sysUnavailable, [hostOnlineOnUnavailable], idx)).toBe(false);
 
-    // Case 3: Both host and placed system offline -> Last known on item, machine, and system
-    const bothOffline = { machineId: 'm-offline', systemId: 'sys-offline' };
-    expect(isAttentionItemHostOffline(bothOffline, idx)).toBe(true);
-    expect(isMachineAttentionLastKnown(offlineMachine, [bothOffline], idx)).toBe(true);
-    expect(isSystemAttentionLastKnown(sysOffline, [bothOffline], idx)).toBe(true);
+    // Case 3: Both host and placed system unavailable -> Last known on item, machine, and system
+    const bothUnavailable = { machineId: 'm-unavailable', systemId: 'sys-unavailable' };
+    expect(isHostUnavailable(bothUnavailable, idx)).toBe(true);
+    expect(isMachineAttentionLastKnown(unavailableMachine, [bothUnavailable], idx)).toBe(true);
+    expect(isSystemAttentionLastKnown(sysUnavailable, [bothUnavailable], idx)).toBe(true);
 
-    // Mixed (1 offline host + 2 live hosts): badge stays plain, summary reports mixed 1 of 3
+    // Mixed (1 unavailable host + 2 live hosts): badge stays plain, summary reports mixed 1 of 3
     const mixedQueue = [
-      bothOffline,
-      hostOnlineOnOffline,
-      { machineId: 'm-loading', systemId: 'sys-offline' },
+      bothUnavailable,
+      hostOnlineOnUnavailable,
+      { machineId: 'm-loading', systemId: 'sys-unavailable' },
     ];
     expect(
-      summarizeMachineAttentionOffline({ ...offlineMachine, attentionCount: 3 }, mixedQueue, idx),
+      summarizeMachineAttentionUnavailable(
+        { ...unavailableMachine, attentionCount: 3 },
+        mixedQueue,
+        idx,
+      ),
     ).toEqual({
       counted: 3,
-      offlineHostCount: 1,
-      allOffline: false,
+      unavailableHostCount: 1,
+      allUnavailable: false,
       mixed: true,
     });
     expect(
-      isMachineAttentionLastKnown({ ...offlineMachine, attentionCount: 3 }, mixedQueue, idx),
+      isMachineAttentionLastKnown({ ...unavailableMachine, attentionCount: 3 }, mixedQueue, idx),
     ).toBe(false);
-    expect(isSystemAttentionLastKnown({ ...sysOffline, attentionCount: 3 }, mixedQueue, idx)).toBe(
-      false,
-    );
-
-    // Offline machine with zero attentionCount is never Last known
     expect(
-      summarizeMachineAttentionOffline({ ...offlineMachine, attentionCount: 0 }, [], idx),
+      isSystemAttentionLastKnown({ ...sysUnavailable, attentionCount: 3 }, mixedQueue, idx),
+    ).toBe(false);
+
+    // Unavailable machine with zero attentionCount is never Last known
+    expect(
+      summarizeMachineAttentionUnavailable({ ...unavailableMachine, attentionCount: 0 }, [], idx),
     ).toEqual({
       counted: 0,
-      offlineHostCount: 0,
-      allOffline: false,
+      unavailableHostCount: 0,
+      allUnavailable: false,
       mixed: false,
     });
 
-    // Review 9 gap 5: a live-hosted request in sys-offline-b must NOT flip sys-offline's Last known off
-    const liveInOtherSys = { machineId: 'm-online', systemId: 'sys-offline-b' };
-    expect(isSystemAttentionLastKnown(sysOffline, [bothOffline, liveInOtherSys], idx)).toBe(true);
-    expect(isSystemAttentionLastKnown(sysOfflineB, [bothOffline, liveInOtherSys], idx)).toBe(false);
+    // Review 9 gap 5: a live-hosted request in sys-unavailable-b must NOT flip sys-unavailable's Last known off
+    const liveInOtherSys = { machineId: 'm-online', systemId: 'sys-unavailable-b' };
+    expect(isSystemAttentionLastKnown(sysUnavailable, [bothUnavailable, liveInOtherSys], idx)).toBe(
+      true,
+    );
+    expect(
+      isSystemAttentionLastKnown(sysUnavailableB, [bothUnavailable, liveInOtherSys], idx),
+    ).toBe(false);
 
     // Host online, placed system on unknown machine -> live on item and plain on unknown machine
     const hostOnlineOnUnknown = { machineId: 'm-online', systemId: 'sys-unknown' };
-    expect(isAttentionItemHostOffline(hostOnlineOnUnknown, idx)).toBe(false);
+    expect(isHostUnavailable(hostOnlineOnUnknown, idx)).toBe(false);
     expect(isMachineAttentionLastKnown(unknownMachine, [hostOnlineOnUnknown], idx)).toBe(false);
 
-    // Loading and unknown hosts are NOT offline / NOT Last known
+    // Loading and unknown hosts are NOT unavailable / NOT Last known
     const hostLoading = { machineId: 'm-loading', systemId: 'sys-loading' };
     const hostUnknown = { machineId: 'm-unknown', systemId: 'sys-unknown' };
-    const hostLoadingOnOffline = { machineId: 'm-loading', systemId: 'sys-offline' };
-    const hostUnknownOnOffline = { machineId: 'm-unknown', systemId: 'sys-offline' };
-    expect(isAttentionItemHostOffline(hostLoading, idx)).toBe(false);
-    expect(isAttentionItemHostOffline(hostUnknown, idx)).toBe(false);
-    expect(isAttentionItemHostOffline(hostLoadingOnOffline, idx)).toBe(false);
-    expect(isAttentionItemHostOffline(hostUnknownOnOffline, idx)).toBe(false);
+    const hostLoadingOnUnavailable = { machineId: 'm-loading', systemId: 'sys-unavailable' };
+    const hostUnknownOnUnavailable = { machineId: 'm-unknown', systemId: 'sys-unavailable' };
+    expect(isHostUnavailable(hostLoading, idx)).toBe(false);
+    expect(isHostUnavailable(hostUnknown, idx)).toBe(false);
+    expect(isHostUnavailable(hostLoadingOnUnavailable, idx)).toBe(false);
+    expect(isHostUnavailable(hostUnknownOnUnavailable, idx)).toBe(false);
     expect(isMachineAttentionLastKnown(loadingMachine, [hostLoading], idx)).toBe(false);
     expect(isMachineAttentionLastKnown(unknownMachine, [hostUnknown], idx)).toBe(false);
-    expect(isMachineAttentionLastKnown(offlineMachine, [hostLoadingOnOffline], idx)).toBe(false);
-    expect(isMachineAttentionLastKnown(offlineMachine, [hostUnknownOnOffline], idx)).toBe(false);
-    expect(isSystemAttentionLastKnown(sysOffline, [hostLoadingOnOffline], idx)).toBe(false);
-    expect(isSystemAttentionLastKnown(sysOffline, [hostUnknownOnOffline], idx)).toBe(false);
+    expect(isMachineAttentionLastKnown(unavailableMachine, [hostLoadingOnUnavailable], idx)).toBe(
+      false,
+    );
+    expect(isMachineAttentionLastKnown(unavailableMachine, [hostUnknownOnUnavailable], idx)).toBe(
+      false,
+    );
+    expect(isSystemAttentionLastKnown(sysUnavailable, [hostLoadingOnUnavailable], idx)).toBe(false);
+    expect(isSystemAttentionLastKnown(sysUnavailable, [hostUnknownOnUnavailable], idx)).toBe(false);
   });
 });

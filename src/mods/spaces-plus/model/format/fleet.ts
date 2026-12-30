@@ -19,15 +19,15 @@ export function formatNeedsYouCount(count: number): string {
 
 /**
  * Formats a machine/system attention badge (or compact miniature system row badge),
- * marking counts entirely from offline hosts as `'! N · Last known'`.
+ * marking counts entirely from unavailable hosts as `'! N · Last known'`.
  */
 export function formatAttentionBadge(
   count: number,
-  offline = false,
+  unavailable = false,
   options?: { compact?: boolean },
 ): string | null {
   if (count <= 0) return null;
-  if (offline) {
+  if (unavailable) {
     return `! ${count} · Last known`;
   }
   return options?.compact === true ? `! ${count}` : `! ${formatNeedsYouCount(count)}`;
@@ -35,7 +35,7 @@ export function formatAttentionBadge(
 
 /**
  * Formats the machine inspector's `'Working agents'` value: always `'N · Last known'`
- * (including zero) on an offline machine since every body counted there is hosted on it.
+ * (including zero) on an unavailable machine since every body counted there is hosted on it.
  */
 export function formatMachineWorkingValue(
   workingCount: number,
@@ -52,7 +52,7 @@ interface SystemWorkingPillText {
 }
 
 /**
- * Formats a system's Working pill text from live (non-offline host) and last-known (offline host) counts:
+ * Formats a system's Working pill text from live (non-unavailable host) and last-known (unavailable host) counts:
  * - `live > 0` -> `'N working'` (live only, `secondary: null`)
  * - `live === 0 && lastKnown > 0` -> `'N working'` + `secondary: 'Last known'` (two lines on cards;
  *   one-line `text: 'N working · Last known'` for the machine inspector activity line)
@@ -80,7 +80,7 @@ export function formatSystemWorkingPill(counts: {
 
 /**
  * Formats a system's activity summary line using the same host-based rule as the system card:
- * 1. Requests first: `'N needing input'`, with `' · Last known'` when every counted request is offline-hosted.
+ * 1. Requests first: `'N needing input'`, with `' · Last known'` when every counted request is hosted on an unavailable machine.
  * 2. Otherwise working via `formatSystemWorkingPill`.
  * 3. Otherwise `'quiet'` when bodies exist, or `'no agents'`.
  */
@@ -106,26 +106,26 @@ export function formatSystemActivityLine(opts: {
 
 /**
  * Formats the machine inspector's `'Needs you'` row to match the machine badge rule:
- * - Nonzero count entirely from offline hosts -> `'N · Last known'`.
- * - Mixed offline + live hosts -> plain `'N'` with tooltip `'K of N requests from offline hosts'`.
+ * - Nonzero count entirely from unavailable hosts -> `'N · Last known'`.
+ * - Mixed unavailable + live hosts -> plain `'N'` with tooltip `'K of N requests from unavailable hosts'`.
  * - Zero or all live -> plain `'N'`, no tooltip.
  */
 export function formatMachineNeedsYouRow(
   attentionCount: number,
   summary: {
     readonly counted: number;
-    readonly offlineHostCount: number;
-    readonly allOffline: boolean;
+    readonly unavailableHostCount: number;
+    readonly allUnavailable: boolean;
     readonly mixed: boolean;
   },
 ): { value: string; tooltip: string | null } {
-  if (summary.allOffline && attentionCount > 0) {
+  if (summary.allUnavailable && attentionCount > 0) {
     return { value: `${attentionCount} · Last known`, tooltip: null };
   }
   if (summary.mixed) {
     return {
       value: String(attentionCount),
-      tooltip: `${summary.offlineHostCount} of ${summary.counted} requests from unavailable hosts`,
+      tooltip: `${summary.unavailableHostCount} of ${summary.counted} requests from unavailable hosts`,
     };
   }
   return { value: String(attentionCount), tooltip: null };

@@ -12,7 +12,7 @@ import {
 import { formatCountNoun } from '../../model/format/grammar.ts';
 import {
   hasWaitingInSubtree,
-  isHostOffline,
+  isHostUnavailable,
   isMachineAttentionLastKnown,
   isSystemAttentionLastKnown,
   sampleBodiesWithCap,
@@ -343,7 +343,7 @@ function renderRemoteHelpersCard(
                   .child(
                     statusBadge(t, helper.status, {
                       compact: true,
-                      lastKnown: isHostOffline(helper, props.index),
+                      lastKnown: isHostUnavailable(helper, props.index),
                     }),
                   ),
               )
