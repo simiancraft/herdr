@@ -860,11 +860,21 @@ describe('resolveColdStartSystem', () => {
     expect(activePick?.system.id).toBe('sys-alpha');
     expect(activePick?.machineName).toBe(activePick?.system.machineName);
 
-    // No system marked active -> picks system with attention/working agents labeled honestly
+    // No system marked active -> picks system with highest attention/working count labeled honestly
     const inactiveSystems = snapshot.systems.map((s) => ({ ...s, active: false }));
     const fallbackPick = resolveColdStartSystem({ ...snapshot, systems: inactiveSystems });
     expect(fallbackPick?.heading).toBe('System with agents');
     expect(fallbackPick?.system.id).toBe('sys-alpha');
+    expect(fallbackPick?.machineName).toBe(fallbackPick?.system.machineName);
+
+    // When a secondary inactive system has higher attentionCount, picks that system with its machine name
+    const elevatedBeta = inactiveSystems.map((s) =>
+      s.id === 'sys-beta' ? { ...s, attentionCount: 5 } : s,
+    );
+    const betaPick = resolveColdStartSystem({ ...snapshot, systems: elevatedBeta });
+    expect(betaPick?.heading).toBe('System with agents');
+    expect(betaPick?.system.id).toBe('sys-beta');
+    expect(betaPick?.machineName).toBe(betaPick?.system.machineName);
 
     // Empty systems (zero agents anywhere) -> returns null
     const emptySystems = inactiveSystems.map((s) => ({

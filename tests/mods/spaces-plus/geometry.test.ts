@@ -13,6 +13,7 @@ import {
   layoutFactoryDiagram,
   NARROW_DIAGRAM_BREAKPOINT_W,
   quantizeViewport,
+  railNavLayout,
   SYSTEM_ROW_SAFETY_MARGIN_W,
   SYSTEM_SHUTTLE_SLOT_W,
   stationGlyphLimit,
@@ -297,5 +298,19 @@ describe('model/geometry layoutFactoryDiagram', () => {
     const empty = computeSystemPeerLayout({ canvasWidth: 454, canvasHeight: 449, peerCount: 0 });
     expect(empty.wrappedCount).toBe(0);
     expect(empty.frameSize).toBeGreaterThanOrEqual(120);
+  });
+
+  test('Audit 8b: railNavLayout guarantees >= 60px per tab slot at both compact (196px) and wide (232px) rails so labels never truncate', () => {
+    const compact = railNavLayout(196);
+    expect(compact.columns).toBe(2);
+    expect(compact.slotWidth).toBeGreaterThanOrEqual(60);
+
+    const wide = railNavLayout(232);
+    expect(wide.columns).toBe(2);
+    expect(wide.slotWidth).toBeGreaterThanOrEqual(60);
+
+    const extraWide = railNavLayout(320);
+    expect(extraWide.columns).toBe(4);
+    expect(extraWide.slotWidth).toBeGreaterThanOrEqual(60);
   });
 });

@@ -10,6 +10,7 @@ import {
   formatSoftwareLine,
   formatUnavailableLine,
 } from '../model/format.ts';
+import { railNavLayout } from '../model/geometry.ts';
 import type { ShellModePresentation } from '../model/mode.ts';
 import type { SnapshotIndex } from '../model/select.ts';
 import { activeFactory, resolveColdStartSystem } from '../model/select.ts';
@@ -419,16 +420,19 @@ export function renderLeftRail(props: ShellProps): NativeElement {
 
   const coldStartSystem = resolveColdStartSystem(snapshot);
   const showLowerCards = !(narrowWindow && inspectorOpen);
+  const railWidth = narrowWindow ? RAIL_NARROW_W : RAIL_W;
+  const navGrid = railNavLayout(railWidth);
+  const cardPad = narrowWindow ? 10 : 12;
   const renderNavButton = (item: (typeof NAV_ITEMS)[number]) => {
     const active = tab === item.id;
     return v_flex()
       .id(`nav-${item.id}`)
       .flex_1()
       .min_w(0)
-      .py(narrowWindow ? 5 : 7)
+      .py(narrowWindow ? 4 : 6)
       .px(2)
       .items_center()
-      .gap(narrowWindow ? 3 : 4)
+      .gap(3)
       .when(active, (el) => el.bg(t.cyanFill).border_b(1).border_color(t.cyan))
       .when(!active, (el) => el.border(1).border_color(t.transparent))
       .cursor_pointer()
@@ -437,39 +441,38 @@ export function renderLeftRail(props: ShellProps): NativeElement {
       .on_click((_e, cx) => handlers.onSelectTab(item.id, cx))
       .child(
         svg(item.icon)
-          .size(narrowWindow ? 17 : 21)
+          .size(narrowWindow ? 16 : 18)
           .flex_none()
           .text_color(active ? t.cyan : t.textMuted),
       )
       .child(
         div()
-          .text_size(narrowWindow ? 10.5 : 10)
+          .text_size(10.5)
           .font_medium()
           .text_color(active ? t.cyan : t.textDim)
-          .truncate()
           .child(item.label),
       );
   };
 
   return (
     v_flex()
-      .w(narrowWindow ? RAIL_NARROW_W : RAIL_W)
+      .w(railWidth)
       .h_full()
       .flex_none()
       .overflow_y_scrollbar()
-      .p(12)
+      .p(narrowWindow ? 10 : 12)
       .gap(0)
-      // Upper-left card: Navigation tabs (always labeled, 2x2 grid when compact) + Global totals
+      // Upper-left card: Navigation tabs (always labeled, never clipped) + Global totals
       .child(
         v_flex()
           .w_full()
           .bg(t.panelDenseBg)
           .border(1)
           .border_color(t.hairline)
-          .p(12)
-          .gap(12)
+          .p(cardPad)
+          .gap(narrowWindow ? 8 : 10)
           .child(
-            narrowWindow
+            navGrid.columns === 2
               ? v_flex()
                   .w_full()
                   .gap(4)
@@ -484,7 +487,7 @@ export function renderLeftRail(props: ShellProps): NativeElement {
           .child(hairlineH(t))
           .child(
             v_flex()
-              .gap(6)
+              .gap(narrowWindow ? 4 : 6)
               .child(
                 metricPill(
                   t,
@@ -510,8 +513,8 @@ export function renderLeftRail(props: ShellProps): NativeElement {
         el.child(
           v_flex()
             .id('current-system')
-            .p(12)
-            .gap(4)
+            .p(cardPad)
+            .gap(3)
             .bg(t.panelBg)
             .border(1)
             .border_color(t.hairline)
@@ -523,7 +526,7 @@ export function renderLeftRail(props: ShellProps): NativeElement {
             .child(sectionEyebrow(t, coldStartSystem?.heading ?? 'Current system'))
             .child(
               div()
-                .text_size(14)
+                .text_size(13.5)
                 .font_medium()
                 .text_color(t.text)
                 .truncate()
@@ -536,15 +539,15 @@ export function renderLeftRail(props: ShellProps): NativeElement {
                 .truncate()
                 .child(coldStartSystem?.machineName ?? ''),
             )
-            .child(div().pt(2).text_size(12).text_color(t.link).child('Open system  →')),
+            .child(div().pt(1).text_size(12).text_color(t.link).child('Open system  →')),
         ),
       )
       .when(tab === 'universe' && !props.factoryBoardConfigured && showLowerCards, (el) =>
         el.child(
           v_flex()
             .id('rail-board-setup')
-            .p(12)
-            .gap(4)
+            .p(cardPad)
+            .gap(3)
             .bg(t.panelBg)
             .border(1)
             .border_color(t.hairline)
@@ -552,13 +555,14 @@ export function renderLeftRail(props: ShellProps): NativeElement {
             .hover((s) => s.bg(t.hoverBg).border_color(t.cyan))
             .on_click((_, cx) => handlers.onSelectTab('factories', cx))
             .child(sectionEyebrow(t, 'Factory board'))
+            .child(div().text_size(12.5).font_medium().text_color(t.link).child('Set up board  →'))
             .child(
               div()
-                .text_size(12)
-                .text_color(t.textMuted)
-                .child('Connect a GitHub Projects v2 board to view stations and cards.'),
-            )
-            .child(div().pt(2).text_size(12).text_color(t.link).child('Set up board  →')),
+                .text_size(11)
+                .text_color(t.textDim)
+                .truncate()
+                .child('Connect a GitHub Projects v2 board'),
+            ),
         ),
       )
       // Contextual lower cards (stacked independently, rail ends with its content)

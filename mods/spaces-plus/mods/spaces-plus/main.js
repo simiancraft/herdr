@@ -5768,6 +5768,15 @@ var MAX_STATION_GLYPHS = 7;
 var VIEWPORT_BUCKET_PX = 32;
 var EXACT_VIEWPORT_WIDTH_MAX = 1080;
 var EXACT_VIEWPORT_HEIGHT_MAX = 560;
+var RAIL_NAV_MIN_SLOT_W = 60;
+function railNavLayout(railWidth) {
+  const inner = Math.max(0, Math.floor(railWidth) - 48);
+  const fourSlot = Math.floor((inner - 12) / 4);
+  if (fourSlot >= RAIL_NAV_MIN_SLOT_W) {
+    return { columns: 4, slotWidth: fourSlot };
+  }
+  return { columns: 2, slotWidth: Math.floor((inner - 4) / 2) };
+}
 function quantizeViewport(rawW, rawH) {
   const safeW = Math.max(VIEWPORT_BUCKET_PX, Math.floor(rawW));
   const safeH = Math.max(VIEWPORT_BUCKET_PX, Math.floor(rawH));
@@ -9343,23 +9352,26 @@ function renderLeftRail(props2) {
   const machineCountLabel = unknownMachines.length > 0 ? `online · ${unknownMachines.length} unknown` : loadingMachines.length > 0 ? `online · ${loadingMachines.length} loading` : "online machines";
   const coldStartSystem = resolveColdStartSystem(snapshot);
   const showLowerCards = !(narrowWindow && inspectorOpen);
+  const railWidth = narrowWindow ? RAIL_NARROW_W : RAIL_W;
+  const navGrid = railNavLayout(railWidth);
+  const cardPad = narrowWindow ? 10 : 12;
   const renderNavButton = (item) => {
     const active = tab === item.id;
-    return v_flex21().id(`nav-${item.id}`).flex_1().min_w(0).py(narrowWindow ? 5 : 7).px(2).items_center().gap(narrowWindow ? 3 : 4).when(active, (el) => el.bg(t.cyanFill).border_b(1).border_color(t.cyan)).when(!active, (el) => el.border(1).border_color(t.transparent)).cursor_pointer().tooltip(item.tip).hover((s) => active ? s.bg(t.cyanFill) : s.bg(t.hoverBg)).on_click((_e, cx) => handlers.onSelectTab(item.id, cx)).child(
-      svg6(item.icon).size(narrowWindow ? 17 : 21).flex_none().text_color(active ? t.cyan : t.textMuted)
+    return v_flex21().id(`nav-${item.id}`).flex_1().min_w(0).py(narrowWindow ? 4 : 6).px(2).items_center().gap(3).when(active, (el) => el.bg(t.cyanFill).border_b(1).border_color(t.cyan)).when(!active, (el) => el.border(1).border_color(t.transparent)).cursor_pointer().tooltip(item.tip).hover((s) => active ? s.bg(t.cyanFill) : s.bg(t.hoverBg)).on_click((_e, cx) => handlers.onSelectTab(item.id, cx)).child(
+      svg6(item.icon).size(narrowWindow ? 16 : 18).flex_none().text_color(active ? t.cyan : t.textMuted)
     ).child(
-      div23().text_size(narrowWindow ? 10.5 : 10).font_medium().text_color(active ? t.cyan : t.textDim).truncate().child(item.label)
+      div23().text_size(10.5).font_medium().text_color(active ? t.cyan : t.textDim).child(item.label)
     );
   };
-  return v_flex21().w(narrowWindow ? RAIL_NARROW_W : RAIL_W).h_full().flex_none().overflow_y_scrollbar().p(12).gap(0).child(
-    v_flex21().w_full().bg(t.panelDenseBg).border(1).border_color(t.hairline).p(12).gap(12).child(
-      narrowWindow ? v_flex21().w_full().gap(4).child(
+  return v_flex21().w(railWidth).h_full().flex_none().overflow_y_scrollbar().p(narrowWindow ? 10 : 12).gap(0).child(
+    v_flex21().w_full().bg(t.panelDenseBg).border(1).border_color(t.hairline).p(cardPad).gap(narrowWindow ? 8 : 10).child(
+      navGrid.columns === 2 ? v_flex21().w_full().gap(4).child(
         h_flex22().w_full().gap(4).children(NAV_ITEMS.slice(0, 2).map(renderNavButton))
       ).child(
         h_flex22().w_full().gap(4).children(NAV_ITEMS.slice(2, 4).map(renderNavButton))
       ) : h_flex22().w_full().gap(4).children(NAV_ITEMS.map(renderNavButton))
     ).child(hairlineH(t)).child(
-      v_flex21().gap(6).child(
+      v_flex21().gap(narrowWindow ? 4 : 6).child(
         metricPill(
           t,
           "◎",
@@ -9380,20 +9392,20 @@ function renderLeftRail(props2) {
   ).when(
     tab === "universe" && scale === "all" && coldStartSystem !== null,
     (el) => el.child(
-      v_flex21().id("current-system").p(12).gap(4).bg(t.panelBg).border(1).border_color(t.hairline).cursor_pointer().hover((s) => s.bg(t.hoverBg).border_color(t.cyan)).on_click((_, cx) => {
+      v_flex21().id("current-system").p(cardPad).gap(3).bg(t.panelBg).border(1).border_color(t.hairline).cursor_pointer().hover((s) => s.bg(t.hoverBg).border_color(t.cyan)).on_click((_, cx) => {
         if (coldStartSystem) handlers.onCrumbSystem(coldStartSystem.system.id, cx);
       }).child(sectionEyebrow(t, coldStartSystem?.heading ?? "Current system")).child(
-        div23().text_size(14).font_medium().text_color(t.text).truncate().child(coldStartSystem?.system.name ?? "")
+        div23().text_size(13.5).font_medium().text_color(t.text).truncate().child(coldStartSystem?.system.name ?? "")
       ).child(
         div23().text_size(11.5).text_color(t.textDim).truncate().child(coldStartSystem?.machineName ?? "")
-      ).child(div23().pt(2).text_size(12).text_color(t.link).child("Open system  →"))
+      ).child(div23().pt(1).text_size(12).text_color(t.link).child("Open system  →"))
     )
   ).when(
     tab === "universe" && !props2.factoryBoardConfigured && showLowerCards,
     (el) => el.child(
-      v_flex21().id("rail-board-setup").p(12).gap(4).bg(t.panelBg).border(1).border_color(t.hairline).cursor_pointer().hover((s) => s.bg(t.hoverBg).border_color(t.cyan)).on_click((_, cx) => handlers.onSelectTab("factories", cx)).child(sectionEyebrow(t, "Factory board")).child(
-        div23().text_size(12).text_color(t.textMuted).child("Connect a GitHub Projects v2 board to view stations and cards.")
-      ).child(div23().pt(2).text_size(12).text_color(t.link).child("Set up board  →"))
+      v_flex21().id("rail-board-setup").p(cardPad).gap(3).bg(t.panelBg).border(1).border_color(t.hairline).cursor_pointer().hover((s) => s.bg(t.hoverBg).border_color(t.cyan)).on_click((_, cx) => handlers.onSelectTab("factories", cx)).child(sectionEyebrow(t, "Factory board")).child(div23().text_size(12.5).font_medium().text_color(t.link).child("Set up board  →")).child(
+        div23().text_size(11).text_color(t.textDim).truncate().child("Connect a GitHub Projects v2 board")
+      )
     )
   ).when(
     showLowerCards && tab === "universe",
