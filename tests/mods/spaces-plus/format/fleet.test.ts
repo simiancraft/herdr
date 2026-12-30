@@ -239,6 +239,7 @@ describe('Review 8 step 5 attention badges and working tooltip', () => {
         attentionLastKnown: false,
         working: { live: 0, lastKnown: 2 },
         bodyCount: 2,
+        machineConnection: 'unavailable',
       }),
     ).toBe('2 working · Last known');
     expect(
@@ -247,6 +248,7 @@ describe('Review 8 step 5 attention badges and working tooltip', () => {
         attentionLastKnown: false,
         working: { live: 1, lastKnown: 1 },
         bodyCount: 2,
+        machineConnection: 'connected',
       }),
     ).toBe('1 working');
     expect(
@@ -255,6 +257,7 @@ describe('Review 8 step 5 attention badges and working tooltip', () => {
         attentionLastKnown: true,
         working: { live: 0, lastKnown: 1 },
         bodyCount: 2,
+        machineConnection: 'unavailable',
       }),
     ).toBe('1 needing input · Last known');
     expect(
@@ -263,6 +266,7 @@ describe('Review 8 step 5 attention badges and working tooltip', () => {
         attentionLastKnown: false,
         working: { live: 1, lastKnown: 0 },
         bodyCount: 3,
+        machineConnection: 'connected',
       }),
     ).toBe('2 needing input');
     expect(
@@ -271,16 +275,46 @@ describe('Review 8 step 5 attention badges and working tooltip', () => {
         attentionLastKnown: false,
         working: { live: 0, lastKnown: 0 },
         bodyCount: 2,
+        machineConnection: 'unavailable',
       }),
     ).toBe('quiet');
+    // E7: zero bodies reads 'no agents reported' ONLY on an unavailable machine; all other states keep 'no agents'
     expect(
       formatSystemActivityLine({
         attentionCount: 0,
         attentionLastKnown: false,
         working: { live: 0, lastKnown: 0 },
         bodyCount: 0,
+        machineConnection: 'connected',
       }),
     ).toBe('no agents');
+    expect(
+      formatSystemActivityLine({
+        attentionCount: 0,
+        attentionLastKnown: false,
+        working: { live: 0, lastKnown: 0 },
+        bodyCount: 0,
+        machineConnection: 'loading',
+      }),
+    ).toBe('no agents');
+    expect(
+      formatSystemActivityLine({
+        attentionCount: 0,
+        attentionLastKnown: false,
+        working: { live: 0, lastKnown: 0 },
+        bodyCount: 0,
+        machineConnection: 'unknown',
+      }),
+    ).toBe('no agents');
+    expect(
+      formatSystemActivityLine({
+        attentionCount: 0,
+        attentionLastKnown: false,
+        working: { live: 0, lastKnown: 0 },
+        bodyCount: 0,
+        machineConnection: 'unavailable',
+      }),
+    ).toBe('no agents reported');
   });
 });
 

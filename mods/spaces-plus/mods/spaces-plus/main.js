@@ -8249,7 +8249,7 @@ function formatSystemActivityLine(opts) {
   if (opts.bodyCount > 0) {
     return "quiet";
   }
-  return "no agents";
+  return opts.machineConnection === "unavailable" ? "no agents reported" : "no agents";
 }
 function formatMachineNeedsYouRow(attentionCount, summary) {
   if (summary.allUnavailable && attentionCount > 0) {
@@ -11011,7 +11011,8 @@ function renderMachineInspector(props2, machine) {
                   live: sys.liveWorkingCount,
                   lastKnown: sys.lastKnownWorkingCount
                 },
-                bodyCount: sys.planetIds.length + sys.moonCount
+                bodyCount: sys.planetIds.length + sys.moonCount,
+                machineConnection: machine.connection
               })
             )
           )

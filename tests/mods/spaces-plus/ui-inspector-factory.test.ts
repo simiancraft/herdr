@@ -871,6 +871,28 @@ describe('Inspector and Factory views call-site pins (Review 9 step 6)', () => {
     expect(collectText(moonsRow as RecordedNode)).toContain('quiet');
     expect(collectText(moonsRow as RecordedNode)).not.toContain('no agents');
     expect(collectText(emptyRow as RecordedNode)).toContain('no agents');
+
+    // E7: empty system on an unavailable machine reads 'no agents reported' (without repeating timestamp), while connected keeps 'no agents'
+    const emptyUnavailableSys: System = {
+      ...emptySys,
+      id: 'sys-empty-ash',
+      machineId: 'machine:ash',
+      machineName: 'ash',
+      name: 'EmptyAsh',
+    };
+    const e7Snap: SpacesPlusSnapshot = {
+      ...snap,
+      systems: [...snap.systems, emptyUnavailableSys],
+    };
+    const e7AshRoot = renderMachineInspector(makeInspectorProps(e7Snap), {
+      ...ashMachine,
+      lastSeenMs: NOW - 42 * 60_000,
+    });
+    const emptyAshRow = findById(e7AshRoot, 'insp-m-sys-sys-empty-ash');
+    expect(emptyAshRow).not.toBeNull();
+    expect(collectText(emptyAshRow as RecordedNode)).toContain('no agents reported');
+    expect(collectText(emptyAshRow as RecordedNode)).not.toContain('42m ago');
+    expect(collectText(e7AshRoot)).toContain('Unavailable · 42m ago');
   });
 
   test('X24: Workstation inspector marks unavailable-hosted associated agent badge as Last known', () => {
