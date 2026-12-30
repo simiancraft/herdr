@@ -1,6 +1,53 @@
 import { describe, expect, test } from 'bun:test';
-import { indexSnapshot } from '../../../../src/mods/spaces-plus/model/select/snapshot-index.ts';
-import { makeSnapshot } from './fixtures.ts';
+import {
+  indexSnapshot,
+  orderedBodies,
+} from '../../../../src/mods/spaces-plus/model/select/snapshot-index.ts';
+import type { Body } from '../../../../src/mods/spaces-plus/model/types.ts';
+import { makeBody, makeSnapshot } from './fixtures.ts';
+
+describe('orderedBodies', () => {
+  test('orders pinned first, then status priority, then oldest sinceMs, then address', () => {
+    const input: Body[] = [
+      makeBody({ id: 'idle-b', address: 't9', status: 'idle', sinceMs: 100 }),
+      makeBody({ id: 'work-null', address: 't8', status: 'working', sinceMs: null }),
+      makeBody({ id: 'work-new', address: 't7', status: 'working', sinceMs: 500 }),
+      makeBody({ id: 'work-old-b', address: 't6', status: 'working', sinceMs: 200 }),
+      makeBody({ id: 'work-old-a', address: 't2', status: 'working', sinceMs: 200 }),
+      makeBody({ id: 'done-1', address: 't5', status: 'done', sinceMs: 900 }),
+      makeBody({ id: 'err-1', address: 't4', status: 'error', sinceMs: 800 }),
+      makeBody({ id: 'blk-new', address: 't3', status: 'blocked', sinceMs: 400 }),
+      makeBody({ id: 'blk-old', address: 't1', status: 'blocked', sinceMs: 150 }),
+      makeBody({ id: 'pin-idle', address: 't10', status: 'idle', pinned: true, sinceMs: 999 }),
+      makeBody({ id: 'pin-blk', address: 't11', status: 'blocked', pinned: true, sinceMs: 999 }),
+      makeBody({
+        id: 'null-pin-blk',
+        address: 't0',
+        status: 'blocked',
+        pinned: null,
+        sinceMs: 100,
+      }),
+    ];
+
+    const result = orderedBodies(input);
+    expect(result.map((b) => b.id)).toEqual([
+      'pin-blk',
+      'pin-idle',
+      'null-pin-blk',
+      'blk-old',
+      'blk-new',
+      'err-1',
+      'done-1',
+      'work-old-a',
+      'work-old-b',
+      'work-new',
+      'work-null',
+      'idle-b',
+    ]);
+    // Input array is not mutated.
+    expect(input[0]?.id).toBe('idle-b');
+  });
+});
 
 describe('indexSnapshot', () => {
   test('builds O(1) maps, groupings, pre-resolved station cards, search text, and sorted lists', () => {

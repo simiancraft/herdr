@@ -50,7 +50,48 @@ function appendChild(node: RecordedNode, value: unknown): void {
   if (typeof value === 'object') node.childNodes.push(value as RecordedNode);
 }
 
+export interface VirtualListViewport {
+  height: number;
+  overscan?: number;
+}
+
+export interface RenderMeasurement<T> {
+  result: T;
+  elements: number;
+  hostCalls: number;
+}
+
+const renderCounters = {
+  elements: 0,
+  hostCalls: 0,
+};
+
+let virtualListViewport: VirtualListViewport | null = null;
+
+export function measureRender<T>(
+  fn: () => T,
+  options?: { virtualViewport?: VirtualListViewport | null },
+): RenderMeasurement<T> {
+  const prevViewport = virtualListViewport;
+  if (options && 'virtualViewport' in options) {
+    virtualListViewport = options.virtualViewport ?? null;
+  }
+  renderCounters.elements = 0;
+  renderCounters.hostCalls = 0;
+  try {
+    const result = fn();
+    return {
+      result,
+      elements: renderCounters.elements,
+      hostCalls: renderCounters.hostCalls,
+    };
+  } finally {
+    virtualListViewport = prevViewport;
+  }
+}
+
 export function createNode(kind: string): RecordedNode & Record<string, unknown> {
+  renderCounters.elements += 1;
   const node: RecordedNode = {
     kind,
     idName: null,
@@ -106,9 +147,16 @@ export function createNode(kind: string): RecordedNode & Record<string, unknown>
     get(target, prop) {
       if (typeof prop === 'symbol') return Reflect.get(target, prop);
       if (prop === 'then') return undefined;
-      if (prop in handlers) return handlers[prop];
+      if (prop in handlers) {
+        const fn = handlers[prop];
+        return (...args: unknown[]) => {
+          renderCounters.hostCalls += 1;
+          return fn?.(...args);
+        };
+      }
       if (prop in target) return target[prop];
       return (...args: unknown[]) => {
+        renderCounters.hostCalls += 1;
         node.calls.push({ method: prop, args });
         return proxy;
       };
@@ -185,15 +233,35 @@ export async function installKitStandin(): Promise<void> {
     release: () => true,
   });
   if (typeof (globalThis as Record<string, unknown>).window === 'undefined') {
-    (globalThis as Record<string, unknown>).window = { paint_path: mk('paint_path') };
+    (globalThis as Record<string, unknown>).window = {
+      paint_path: (..._args: unknown[]) => {
+        renderCounters.hostCalls += 1;
+        return createNode('paint_path');
+      },
+    };
   }
   await mock.module('gpui-kit', () => {
     class MockPathBuilder {
-      static stroke = () => new MockPathBuilder();
-      move_to = () => this;
-      line_to = () => this;
-      stroke = () => this;
-      build = () => createNode('path');
+      static stroke = () => {
+        renderCounters.hostCalls += 1;
+        return new MockPathBuilder();
+      };
+      move_to = () => {
+        renderCounters.hostCalls += 1;
+        return this;
+      };
+      line_to = () => {
+        renderCounters.hostCalls += 1;
+        return this;
+      };
+      stroke = () => {
+        renderCounters.hostCalls += 1;
+        return this;
+      };
+      build = () => {
+        renderCounters.hostCalls += 1;
+        return {};
+      };
     }
     return {
       div: mk('div'),
@@ -217,14 +285,32 @@ export async function installKitStandin(): Promise<void> {
     v_virtual_list: (
       id: string,
       count: number,
-      _h: number,
-      _k: (i: number) => string,
-      renderRange: (range: { start: number; end: number }) => unknown[],
+      itemSizes: number | readonly number[],
+      getKey: (i: number) => string,
+      renderRange: (range: { start: number; end: number }, cx?: unknown) => unknown[],
     ) => {
+      renderCounters.hostCalls += 1;
       const node = createNode('v_virtual_list');
       node.idName = id;
-      const end = Math.min(Math.max(0, count), 50);
-      if (end > 0) appendChild(node, renderRange({ start: 0, end }));
+      const safeCount = Math.max(0, count);
+      let end: number;
+      if (virtualListViewport !== null) {
+        const overscan = virtualListViewport.overscan ?? 2;
+        let acc = 0;
+        let visible = 0;
+        while (visible < safeCount && acc < virtualListViewport.height) {
+          const sz = typeof itemSizes === 'number' ? itemSizes : (itemSizes[visible] ?? 52);
+          acc += Math.max(1, sz);
+          visible += 1;
+        }
+        end = Math.min(safeCount, visible + overscan);
+      } else {
+        end = Math.min(safeCount, 50);
+      }
+      if (end > 0) {
+        for (let i = 0; i < end; i += 1) getKey(i);
+        appendChild(node, renderRange({ start: 0, end }, makeFakeContext()));
+      }
       return node;
     },
     InputState: { new: makeFakeInputState },

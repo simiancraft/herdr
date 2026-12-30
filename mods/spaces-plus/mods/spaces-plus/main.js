@@ -2957,14 +2957,6 @@ function computeFamily(factory, familyKey) {
 }
 
 // src/mods/spaces-plus/model/select/fleet.ts
-var STATUS_PRIORITY = {
-  blocked: 0,
-  error: 1,
-  done: 2,
-  working: 3,
-  idle: 4,
-  unknown: 5
-};
 function summarizeBodies(bodies) {
   let working = 0;
   let attention = 0;
@@ -2980,20 +2972,6 @@ function summarizeBodies(bodies) {
     attention,
     moons
   };
-}
-function orderedBodies(bodies) {
-  return [...bodies].sort((a, b) => {
-    const aPinned = a.pinned === true;
-    const bPinned = b.pinned === true;
-    if (aPinned !== bPinned) return aPinned ? -1 : 1;
-    const pa = STATUS_PRIORITY[a.status];
-    const pb = STATUS_PRIORITY[b.status];
-    if (pa !== pb) return pa - pb;
-    const sa = a.sinceMs ?? Number.MAX_SAFE_INTEGER;
-    const sb = b.sinceMs ?? Number.MAX_SAFE_INTEGER;
-    if (sa !== sb) return sa - sb;
-    return a.address.localeCompare(b.address);
-  });
 }
 function sampleWithPriority(items, limit, isPriority, options) {
   const cap = Math.max(0, Math.floor(limit));
@@ -8297,6 +8275,28 @@ function reduceNav(state, action, snapshot, index) {
 }
 
 // src/mods/spaces-plus/model/select/snapshot-index.ts
+var STATUS_PRIORITY = {
+  blocked: 0,
+  error: 1,
+  done: 2,
+  working: 3,
+  idle: 4,
+  unknown: 5
+};
+function orderedBodies(bodies) {
+  return [...bodies].sort((a, b) => {
+    const aPinned = a.pinned === true;
+    const bPinned = b.pinned === true;
+    if (aPinned !== bPinned) return aPinned ? -1 : 1;
+    const pa = STATUS_PRIORITY[a.status];
+    const pb = STATUS_PRIORITY[b.status];
+    if (pa !== pb) return pa - pb;
+    const sa = a.sinceMs ?? Number.MAX_SAFE_INTEGER;
+    const sb = b.sinceMs ?? Number.MAX_SAFE_INTEGER;
+    if (sa !== sb) return sa - sb;
+    return a.address.localeCompare(b.address);
+  });
+}
 function buildCardSearchText(card) {
   const parts = [];
   if (card.repository !== null) {
