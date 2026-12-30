@@ -897,6 +897,8 @@ describe('cache', () => {
     expect(writes[0]?.expected).toBeNull();
 
     expect(await loadCachedFactory(boardUrl, 'desk', deps)).toEqual(entry);
+    // Gap 9: trims surrounding whitespace on machine name when matching cache
+    expect(await loadCachedFactory(boardUrl, '  desk  ', deps)).toEqual(entry);
     // Rejects URL mismatch
     expect(
       await loadCachedFactory('https://github.com/orgs/example-org/projects/99', 'desk', deps),
@@ -932,10 +934,11 @@ describe('cache', () => {
     await saveCachedFactory(unknownEntry, deps);
     expect(await loadCachedFactory(boardUrl, 'desk', deps)).toEqual(unknownEntry);
 
-    // Local (machine: null) entry matches null and rejects named machines
+    // Local (machine: null) entry matches null and blank whitespace, and rejects named machines
     const localEntry: CachedFactory = { ...entry, machine: null };
     await saveCachedFactory(localEntry, deps);
     expect(await loadCachedFactory(boardUrl, null, deps)).toEqual(localEntry);
+    expect(await loadCachedFactory(boardUrl, '   ', deps)).toEqual(localEntry);
     expect(await loadCachedFactory(boardUrl, 'desk', deps)).toBeNull();
 
     const corrupt = makeMemoryCache({ [FACTORY_CACHE_PATH]: '{broken' });

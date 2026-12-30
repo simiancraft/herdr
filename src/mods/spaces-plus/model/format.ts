@@ -329,6 +329,50 @@ export function formatNarrowPlanetContext(
   return `${placedSystem?.name ?? body.systemName} / ${bodyLabel(body)}`;
 }
 
+interface BodyLocationSummary {
+  /** Owning machine name of the system the body is placed in. */
+  readonly placedMachineName: string;
+  /** Name of the system the body is placed in. */
+  readonly placedSystemName: string;
+  /** Placed system paired with its owning machine (`<placedMachine> / <system>`). */
+  readonly placedSystemLabel: string;
+  /** Host machine name ONLY when it differs from the placed system's machine, else null. */
+  readonly separateHostMachine: string | null;
+  /** Single-line location pairing placed system with its machine, listing host separately only when different. */
+  readonly inline: string;
+}
+
+/**
+ * Single source of truth for a body's location across every view (Events, zoomed planet header,
+ * Needs you list, Agents tab, and Body inspector):
+ * - Always pairs the placed system with THAT system's owning machine.
+ * - Surfaces the host machine separately ONLY when it differs from the placed system's machine.
+ */
+export function describeBodyLocation(
+  body: Pick<Body, 'machineName' | 'systemName' | 'address'> & { machineId?: string },
+  placedSystem: Pick<System, 'machineId' | 'machineName' | 'name'> | null,
+): BodyLocationSummary {
+  const placedMachineName = placedSystem?.machineName ?? body.machineName;
+  const placedSystemName = placedSystem?.name ?? body.systemName;
+  const differs =
+    placedSystem !== null &&
+    body.machineId !== undefined &&
+    placedSystem.machineId !== body.machineId;
+  const placedSystemLabel = `${placedMachineName} / ${placedSystemName}`;
+  const separateHostMachine = differs ? body.machineName : null;
+  const inline =
+    separateHostMachine !== null
+      ? `${placedSystemLabel} · host: ${separateHostMachine} · ${body.address}`
+      : `${placedSystemLabel} / ${body.address}`;
+  return {
+    placedMachineName,
+    placedSystemName,
+    placedSystemLabel,
+    separateHostMachine,
+    inline,
+  };
+}
+
 /**
  * Formats body location rows for the inspector, separating Host machine and Placed system
  * whenever the body runs on a different machine than the system it is placed in.
@@ -337,13 +381,14 @@ export function formatBodyLocationRows(
   body: Pick<Body, 'machineId' | 'machineName' | 'systemName' | 'address'>,
   placedSystem: Pick<System, 'machineId' | 'machineName' | 'name'> | null,
 ): readonly { readonly label: string; readonly value: string }[] {
-  if (placedSystem !== null && placedSystem.machineId !== body.machineId) {
+  const loc = describeBodyLocation(body, placedSystem);
+  if (loc.separateHostMachine !== null) {
     return [
-      { label: 'Host machine', value: `${body.machineName} · ${body.address}` },
-      { label: 'Placed system', value: `${placedSystem.machineName} / ${placedSystem.name}` },
+      { label: 'Host machine', value: `${loc.separateHostMachine} · ${body.address}` },
+      { label: 'Placed system', value: loc.placedSystemLabel },
     ];
   }
-  return [{ label: 'Location', value: formatLocation(body) }];
+  return [{ label: 'Location', value: loc.inline }];
 }
 
 /** Collapses one or more wholly absent measurement names into one availability line. */
@@ -465,9 +510,12 @@ export function formatCardPullRequest(card: Pick<Card, 'itemType' | 'prNumber'>)
   return { text: 'Not applicable', muted: true };
 }
 
-/** Formats a machine / system / terminal address location line. */
-export function formatLocation(body: Pick<Body, 'machineName' | 'systemName' | 'address'>): string {
-  return `${body.machineName} / ${body.systemName} / ${body.address}`;
+/** Formats a single-line body location using the placed system's owning machine and separating any differing host. */
+export function formatLocation(
+  body: Pick<Body, 'machineName' | 'systemName' | 'address'> & { machineId?: string },
+  placedSystem?: Pick<System, 'machineId' | 'machineName' | 'name'> | null,
+): string {
+  return describeBodyLocation(body, placedSystem ?? null).inline;
 }
 
 /**

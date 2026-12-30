@@ -2,6 +2,7 @@ import { describe, expect, test } from 'bun:test';
 import {
   bodyLabel,
   CARD_AGENT_UNAVAILABLE_TOOLTIP,
+  describeBodyLocation,
   formatAge,
   formatAgeAgo,
   formatAgeLabel,
@@ -551,8 +552,45 @@ describe('formatCountNoun, formatMachineSummary, narrow planet context, and body
 
     // Same-machine placement keeps compact single Location row
     expect(formatBodyLocationRows(remotePlanet, vpsSystem)).toEqual([
-      { label: 'Location', value: 'vps / Alpha / vps/t8' },
+      { label: 'Location', value: 'vps / Remote Space / vps/t8' },
     ]);
+
+    // S1: describeBodyLocation & formatLocation always pair placed system with its owning machine
+    // and surface host separately only when it differs (never "beta / S")
+    const crossHelper = {
+      machineId: 'machine:beta',
+      machineName: 'beta',
+      systemName: 'S',
+      address: 'beta/t2',
+    };
+    const alphaSystem = {
+      machineId: 'machine:alpha',
+      machineName: 'alpha',
+      name: 'S',
+    };
+    expect(describeBodyLocation(crossHelper, alphaSystem)).toEqual({
+      placedMachineName: 'alpha',
+      placedSystemName: 'S',
+      placedSystemLabel: 'alpha / S',
+      separateHostMachine: 'beta',
+      inline: 'alpha / S · host: beta · beta/t2',
+    });
+    expect(formatLocation(crossHelper, alphaSystem)).toBe('alpha / S · host: beta · beta/t2');
+
+    const localBody = {
+      machineId: 'machine:alpha',
+      machineName: 'alpha',
+      systemName: 'S',
+      address: 'alpha/t1',
+    };
+    expect(describeBodyLocation(localBody, alphaSystem)).toEqual({
+      placedMachineName: 'alpha',
+      placedSystemName: 'S',
+      placedSystemLabel: 'alpha / S',
+      separateHostMachine: null,
+      inline: 'alpha / S / alpha/t1',
+    });
+    expect(formatLocation(localBody, alphaSystem)).toBe('alpha / S / alpha/t1');
   });
 });
 

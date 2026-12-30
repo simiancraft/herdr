@@ -2,7 +2,7 @@ import { h_flex, v_flex } from 'gpui-base';
 import type { NativeElement } from 'gpui-kit';
 import { div } from 'gpui-kit';
 import { ICONS } from '../../model/assets.ts';
-import { bodyLabel, formatAgeLabel } from '../../model/format.ts';
+import { bodyLabel, describeBodyLocation, formatAgeLabel } from '../../model/format.ts';
 import { actionTooltip } from '../../model/mode.ts';
 import type { AttentionItem } from '../../model/types.ts';
 import { blockedKindBadge } from '../parts/badge.ts';
@@ -74,12 +74,11 @@ export function renderAttentionInspector(
                 ),
             )
             .child(
-              div()
-                .text_size(11.5)
-                .text_color(t.textDim)
-                .child(
-                  `${item.machineName} / ${item.systemName}${item.parentName ? ` · parent: ${item.parentName}` : ''} · ${item.address}`,
-                ),
+              (() => {
+                const loc = describeBodyLocation(item, index.systemById.get(item.systemId) ?? null);
+                const metaLine = `${loc.placedSystemLabel}${item.parentName ? ` · parent: ${item.parentName}` : ''}${loc.separateHostMachine !== null ? ` · host: ${loc.separateHostMachine}` : ''} · ${item.address}`;
+                return div().text_size(11.5).text_color(t.textDim).child(metaLine);
+              })(),
             )
             .child(
               reportedMessage(t, item.requestSummary, 'No message reported', {

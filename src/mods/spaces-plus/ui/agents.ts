@@ -4,13 +4,14 @@ import { div, svg } from 'gpui-kit';
 import { ICONS } from '../model/assets.ts';
 import {
   bodyLabel,
+  describeBodyLocation,
   formatAgeLabel,
   formatShortAge,
   formatSoftwareLine,
   hasReportedContext,
 } from '../model/format.ts';
 import type { SnapshotIndex } from '../model/select.ts';
-import type { Body, SelectionTarget } from '../model/types.ts';
+import type { Body, SelectionTarget, System } from '../model/types.ts';
 import { contextMeter, statusBadge } from './parts/badge.ts';
 import { hairlineH, sectionEyebrow } from './parts/chrome.ts';
 import type { UiTokens } from './theme.ts';
@@ -43,6 +44,7 @@ function formatAgentNowCell(body: Body): { text: string; muted: boolean } {
 function renderAgentRow(
   t: UiTokens,
   p: Body,
+  placedSystem: System | null,
   selection: SelectionTarget,
   nowMs: number,
   compact: boolean,
@@ -51,6 +53,7 @@ function renderAgentRow(
 ): NativeElement {
   const selected = selection.kind === 'body' && selection.bodyId === p.id;
   const nowCell = formatAgentNowCell(p);
+  const loc = describeBodyLocation(p, placedSystem);
 
   const row = h_flex()
     .w_full()
@@ -93,7 +96,7 @@ function renderAgentRow(
         .text_size(11.5)
         .text_color(t.textDim)
         .truncate()
-        .child(`${p.address} · ${compact ? p.systemName : formatSoftwareLine(p)}`),
+        .child(`${p.address} · ${compact ? loc.placedSystemLabel : formatSoftwareLine(p)}`),
     );
 
   const shortAge = p.status === 'blocked' ? formatShortAge(p.sinceMs, nowMs, p.sinceSource) : null;
@@ -147,8 +150,18 @@ function renderAgentRow(
         .w(160)
         .min_w(0)
         .gap(2)
-        .child(div().text_size(12.5).text_color(t.textMuted).truncate().child(p.systemName))
-        .child(div().text_size(11.5).text_color(t.textDim).truncate().child(p.machineName)),
+        .child(div().text_size(12.5).text_color(t.textMuted).truncate().child(loc.placedSystemName))
+        .child(
+          div()
+            .text_size(11.5)
+            .text_color(t.textDim)
+            .truncate()
+            .child(
+              loc.separateHostMachine !== null
+                ? `${loc.placedMachineName} · host: ${loc.separateHostMachine}`
+                : loc.placedMachineName,
+            ),
+        ),
     )
     .child(badge)
     .when(showContextCol, (el) =>
@@ -239,6 +252,7 @@ export function renderAgentsTab(
                           renderAgentRow(
                             t,
                             p,
+                            index.systemById.get(p.systemId) ?? null,
                             selection,
                             nowMs,
                             compact,
