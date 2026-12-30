@@ -2,8 +2,12 @@
 /**
  * Sync into every Herdr window this computer publishes to, here or on other machines.
  *
- *   bun run sync [<piece> ...] [--check] [--dry-run]    # every home
- *   bun run sync <piece> --to laptop                    # only that one; can be repeated
+ *   bun run sync [<piece> ...] [--check] [--dry-run] [--prune]    # every home
+ *   bun run sync <piece> --to laptop [--prune]                    # only that one; can be repeated
+ *
+ * By default nothing is deleted in any home; `--prune` removes stale files inside each piece's
+ * own mod folder (`mods/<piece>`) that the built piece no longer has, and `--prune --dry-run`
+ * lists what would be removed without touching the home.
  *
  * A window loads mods from the home on the machine it runs on, whatever terminals it shows. The
  * homes are listed in `homes.local.json`, which git ignores; without it there is one, this
