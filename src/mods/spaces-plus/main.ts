@@ -1,5 +1,13 @@
 import { InputState, ScrollHandle, VirtualListScrollHandle } from 'gpui-base';
-import type { AsyncContext, Context, FocusHandle, KeyEvent, NativeElement, Task } from 'gpui-kit';
+import type {
+  AsyncContext,
+  Context,
+  FocusHandle,
+  KeyEvent,
+  MouseButtonEvent,
+  NativeElement,
+  Task,
+} from 'gpui-kit';
 import { image, View } from 'gpui-kit';
 import type { BoardConfig } from './io/cache.ts';
 import {
@@ -39,16 +47,26 @@ import { buildLiveSnapshot } from './model/live.ts';
 import {
   attentionAssistAction,
   bodyActions,
+  eventsModePresentation,
   externalUrlAction,
   shellModePresentation,
 } from './model/mode.ts';
-import type { NavAction, NavState } from './model/nav.ts';
+import type {
+  NavAction,
+  NavState,
+  PointerPoint,
+  RepeatClickKind,
+  RepeatClickState,
+} from './model/nav.ts';
 import {
   cameraFields,
   collapsedPhasesFor,
   createInitialNavState,
+  matchSamePositionDoubleClick,
   navigate,
   resolveEscape,
+  resolveRepeatClick,
+  SAME_POSITION_CLICK_RADIUS_PX,
   selectionSubjectKey,
 } from './model/nav.ts';
 import type { SnapshotIndex } from './model/select.ts';
@@ -118,28 +136,120 @@ export default class SpacesPlus extends View {
   private cachedLiveIndex: SnapshotIndex | null = null;
   private cachedDemoSnapshot: SpacesPlusSnapshot | null = null;
   private cachedDemoIndex: SnapshotIndex | null = null;
-  private lastAgentClick: { id: string; atMs: number } | null = null;
+  private lastEntityClick: RepeatClickState | null = null;
+  private lastPointerDown: PointerPoint | null = null;
+  private suppressNextClick = false;
+
+  private guardClick<Args extends unknown[]>(fn: (...args: Args) => void): (...args: Args) => void {
+    return (...args: Args) => {
+      if (this.suppressNextClick) return;
+      fn(...args);
+    };
+  }
+
+  private zoomCapturedEntity(kind: RepeatClickKind, targetId: string, cx: Context): void {
+    if (kind === 'machine') {
+      const { index } = this.currentData();
+      const machine = index.machineById.get(targetId);
+      if (machine?.connection === 'connected') {
+        this.dispatch({ type: 'zoom-machine', machineId: targetId }, cx);
+      } else {
+        this.dispatch({ type: 'select-machine', machineId: targetId }, cx);
+      }
+      return;
+    }
+    if (kind === 'system') {
+      this.dispatch({ type: 'zoom-system', systemId: targetId }, cx);
+      return;
+    }
+    this.dispatch({ type: 'zoom-body', bodyId: targetId }, cx);
+  }
+
+  private handleRootMouseDown(event: MouseButtonEvent, cx: Context): void {
+    const pos: PointerPoint = { x: event.position.x, y: event.position.y };
+    this.lastPointerDown = pos;
+    this.suppressNextClick = false;
+
+    const matched = matchSamePositionDoubleClick(
+      this.lastEntityClick,
+      pos,
+      Date.now(),
+      DOUBLE_CLICK_MS,
+      SAME_POSITION_CLICK_RADIUS_PX,
+    );
+    if (matched !== null) {
+      this.lastEntityClick = null;
+      this.suppressNextClick = true;
+      cx.stop_propagation();
+      this.zoomCapturedEntity(matched.kind, matched.targetId, cx);
+    }
+  }
+
+  private handleEntityClick(
+    kind: RepeatClickKind,
+    clickedId: string,
+    clickCount: number,
+    cx: Context,
+  ): void {
+    if (this.suppressNextClick) return;
+    const outcome = resolveRepeatClick(
+      this.lastEntityClick,
+      kind,
+      clickedId,
+      clickCount,
+      Date.now(),
+      DOUBLE_CLICK_MS,
+      this.lastPointerDown,
+    );
+    this.lastEntityClick = outcome.nextState;
+
+    if (outcome.shouldZoom) {
+      this.zoomCapturedEntity(kind, outcome.targetId, cx);
+      return;
+    }
+
+    if (kind === 'machine') {
+      this.dispatch({ type: 'select-machine', machineId: outcome.targetId }, cx);
+      return;
+    }
+    if (kind === 'system') {
+      this.dispatch({ type: 'select-system', systemId: outcome.targetId }, cx);
+      return;
+    }
+    this.dispatch({ type: 'select-body', bodyId: outcome.targetId }, cx);
+  }
 
   private readonly universeHandlers = {
-    onSelectMachine: (machineId: string, cx: Context) =>
-      this.dispatch({ type: 'select-machine', machineId }, cx),
-    onZoomMachine: (machineId: string, cx: Context) =>
+    onClickMachine: (machineId: string, clickCount: number, cx: Context) =>
+      this.handleEntityClick('machine', machineId, clickCount, cx),
+    onZoomMachine: this.guardClick((machineId: string, cx: Context) =>
       this.dispatch({ type: 'zoom-machine', machineId }, cx),
-    onSelectSystem: (systemId: string, cx: Context) =>
-      this.dispatch({ type: 'select-system', systemId }, cx),
-    onZoomSystem: (systemId: string, cx: Context) =>
+    ),
+    onClickSystem: (systemId: string, clickCount: number, cx: Context) =>
+      this.handleEntityClick('system', systemId, clickCount, cx),
+    onZoomSystem: this.guardClick((systemId: string, cx: Context) =>
       this.dispatch({ type: 'zoom-system', systemId }, cx),
-    onSelectPlanet: (bodyId: string, cx: Context) =>
+    ),
+    onClickPlanet: (bodyId: string, clickCount: number, cx: Context) =>
+      this.handleEntityClick('body', bodyId, clickCount, cx),
+    onSelectPlanet: this.guardClick((bodyId: string, cx: Context) =>
       this.dispatch({ type: 'select-body', bodyId }, cx),
-    onZoomPlanet: (bodyId: string, cx: Context) => this.dispatch({ type: 'zoom-body', bodyId }, cx),
-    onSelectExchange: (exchangeId: string, cx: Context) =>
+    ),
+    onZoomPlanet: this.guardClick((bodyId: string, cx: Context) =>
+      this.dispatch({ type: 'zoom-body', bodyId }, cx),
+    ),
+    onSelectExchange: this.guardClick((exchangeId: string, cx: Context) =>
       this.dispatch({ type: 'select-exchange', exchangeId }, cx),
-    onSelectWorkstation: (workstationId: string, cx: Context) =>
+    ),
+    onSelectWorkstation: this.guardClick((workstationId: string, cx: Context) =>
       this.dispatch({ type: 'select-workstation', workstationId }, cx),
-    onJumpToIssue: (factoryId: string, cardNumber: number, cx: Context) =>
+    ),
+    onJumpToIssue: this.guardClick((factoryId: string, cardNumber: number, cx: Context) =>
       this.dispatch({ type: 'jump-to-card', factoryId, cardNumber }, cx),
-    onToggleExpandedList: (key: string, cx: Context) =>
+    ),
+    onToggleExpandedList: this.guardClick((key: string, cx: Context) =>
       this.dispatch({ type: 'toggle-expanded-list', key }, cx),
+    ),
   };
 
   private readonly factoryHandlers = {
@@ -216,62 +326,61 @@ export default class SpacesPlus extends View {
   };
 
   private readonly inspectorHandlers = {
-    onCloseInspector: (cx: Context) => this.dispatch({ type: 'close-inspector' }, cx),
+    onCloseInspector: this.guardClick((cx: Context) =>
+      this.dispatch({ type: 'close-inspector' }, cx),
+    ),
     onZoomMachine: this.universeHandlers.onZoomMachine,
     onZoomSystem: this.universeHandlers.onZoomSystem,
     onZoomPlanet: this.universeHandlers.onZoomPlanet,
     onSelectPlanet: this.universeHandlers.onSelectPlanet,
     onSelectExchange: this.universeHandlers.onSelectExchange,
     onSelectWorkstation: this.universeHandlers.onSelectWorkstation,
-    onSelectIssue: this.factoryHandlers.onSelectIssue,
-    onFollowStationExit: (factoryId: string, stationId: string, cx: Context) =>
+    onSelectIssue: this.guardClick(
+      (factoryId: string, cardId: string, fromStationId: string | null, cx: Context) =>
+        this.factoryHandlers.onSelectIssue(factoryId, cardId, fromStationId, cx),
+    ),
+    onFollowStationExit: this.guardClick((factoryId: string, stationId: string, cx: Context) =>
       this.dispatch({ type: 'follow-station-exit', factoryId, stationId }, cx),
-    onBackToStation: (factoryId: string, stationId: string, anchorCardId: string, cx: Context) =>
-      this.dispatch({ type: 'back-to-station', factoryId, stationId, anchorCardId }, cx),
+    ),
+    onBackToStation: this.guardClick(
+      (factoryId: string, stationId: string, anchorCardId: string, cx: Context) =>
+        this.dispatch({ type: 'back-to-station', factoryId, stationId, anchorCardId }, cx),
+    ),
     onJumpToIssue: this.universeHandlers.onJumpToIssue,
-    onShowFamily: (epicNumber: number, cx: Context) =>
+    onShowFamily: this.guardClick((epicNumber: number, cx: Context) =>
       this.dispatch({ type: 'toggle-family', epicNumber }, cx),
-    onPeekAgent: (body: Body, _cx: Context) => {
+    ),
+    onPeekAgent: this.guardClick((body: Body, _cx: Context) => {
       if (!bodyActions(body, this.currentMode(), this.isReplaying()).peek.available) return;
       peekTerminal(body, this.modProps.overlay);
-    },
-    onAssistAgent: (body: Body, _cx: Context) => {
+    }),
+    onAssistAgent: this.guardClick((body: Body, _cx: Context) => {
       if (!bodyActions(body, this.currentMode(), this.isReplaying()).assist.available) return;
       assistTerminal(body, this.modProps.overlay);
-    },
-    onFocusAgent: (body: Body, _cx: Context) => {
+    }),
+    onFocusAgent: this.guardClick((body: Body, _cx: Context) => {
       if (!bodyActions(body, this.currentMode(), this.isReplaying()).focus.available) return;
       focusTerminal(body, this.modProps.overlay);
-    },
-    onTogglePinAgent: (body: Body, cx: Context) => {
+    }),
+    onTogglePinAgent: this.guardClick((body: Body, cx: Context) => {
       if (!bodyActions(body, this.currentMode(), this.isReplaying()).pin.availability.available) {
         return;
       }
       const result = pinTerminal(body);
       if (result.error === null) cx.notify();
-    },
-    onOpenExternalUrl: (url: string, cx: Context) => {
+    }),
+    onOpenExternalUrl: this.guardClick((url: string, cx: Context) => {
       if (!externalUrlAction(url, this.currentMode(), this.isReplaying()).available) return;
       openExternalUrl(url, cx);
-    },
-    onToggleExpandedList: (key: string, cx: Context) =>
+    }),
+    onToggleExpandedList: this.guardClick((key: string, cx: Context) =>
       this.dispatch({ type: 'toggle-expanded-list', key }, cx),
+    ),
   };
 
   private readonly secondaryHandlers = {
     onClickAgentRow: (bodyId: string, cx: Context) => {
-      const now = Date.now();
-      if (
-        this.lastAgentClick !== null &&
-        this.lastAgentClick.id === bodyId &&
-        now - this.lastAgentClick.atMs <= DOUBLE_CLICK_MS
-      ) {
-        this.lastAgentClick = null;
-        this.dispatch({ type: 'zoom-body', bodyId }, cx);
-      } else {
-        this.lastAgentClick = { id: bodyId, atMs: now };
-        this.dispatch({ type: 'select-body', bodyId }, cx);
-      }
+      this.handleEntityClick('body', bodyId, 1, cx);
     },
     onSelectEvent: (eventId: string, cx: Context) =>
       this.dispatch({ type: 'select-event', eventId }, cx),
@@ -609,6 +718,17 @@ export default class SpacesPlus extends View {
     const prev = this.nav;
     const next = navigate(prev, action, snapshot, index);
     if (next === prev) return;
+    if (
+      action.type === 'switch-tab' ||
+      action.type === 'back' ||
+      action.type === 'close-inspector' ||
+      action.type === 'zoom-machine' ||
+      action.type === 'zoom-system' ||
+      action.type === 'zoom-body' ||
+      action.type === 'toggle-demo'
+    ) {
+      this.lastEntityClick = null;
+    }
     this.nav = next;
     if (next.laneFilter !== prev.laneFilter) {
       this.syncFilterInput(next.laneFilter);
@@ -634,6 +754,7 @@ export default class SpacesPlus extends View {
   }
 
   private handleKeyDown(event: KeyEvent, cx: Context): void {
+    this.suppressNextClick = false;
     if (!this.focusHandle?.is_focused()) {
       if (event.key === 'escape') {
         this.laneSearchInput?.blur();
@@ -712,6 +833,7 @@ export default class SpacesPlus extends View {
 
     const isReplay = this.isReplaying();
     const modePresentation = shellModePresentation(snapshot.mode);
+    const eventsPresentation = eventsModePresentation(snapshot.mode);
     const bodyActionsFor = (body: Body) => bodyActions(body, snapshot.mode, isReplay);
     const attentionAssistFor = (bodyPresent: boolean) =>
       attentionAssistAction(bodyPresent, snapshot.mode, isReplay);
@@ -825,6 +947,7 @@ export default class SpacesPlus extends View {
                 index,
                 this.nav.selection,
                 this.nav.eventFilter,
+                eventsPresentation,
                 this.nowMs,
                 this.secondaryHandlers,
                 canvasHeight,
@@ -840,6 +963,7 @@ export default class SpacesPlus extends View {
             bodyActionsFor,
             attentionAssistFor,
             externalUrlActionFor,
+            eventsPresentation,
             isZoomed: isZoomedPlanet,
             nowMs: this.nowMs,
             canvasHeight,
@@ -862,11 +986,13 @@ export default class SpacesPlus extends View {
       canvasZone: mainCanvas,
       inspectorZone: inspector,
       bottomBarZone: renderBottomBar(shellProps),
+      onInspectorMouseDown: (e, cx) => this.handleRootMouseDown(e, cx),
     })
       .id('spaces-plus-root')
       .when(this.focusHandle !== null, (el) =>
         this.focusHandle ? el.track_focus(this.focusHandle) : el,
       )
+      .on_mouse_down('left', (e, cx) => this.handleRootMouseDown(e, cx))
       .on_key_down((e, cx) => this.handleKeyDown(e, cx))
       .on_size_change((size, cx) => this.handleResize(size.width, size.height, cx));
   }

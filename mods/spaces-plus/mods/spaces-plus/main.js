@@ -2513,25 +2513,26 @@ function sampleWithPriority(items, limit, isPriority, options) {
   if (cap === 0 || items.length === 0) {
     return { shown: [], remainder: items.length };
   }
-  const selected = [];
-  const priority = [];
-  const regular = [];
-  for (const item of items) {
-    if (options?.isSelected?.(item) === true) {
-      selected.push(item);
-    } else if (isPriority(item)) {
-      priority.push(item);
+  const keptIndices = /* @__PURE__ */ new Set();
+  const regularIndices = [];
+  for (let i = 0; i < items.length; i += 1) {
+    const item = items[i];
+    if (item === void 0) continue;
+    if (options?.isSelected?.(item) === true || isPriority(item)) {
+      keptIndices.add(i);
     } else {
-      regular.push(item);
+      regularIndices.push(i);
     }
   }
-  if (options?.comparePriority && priority.length > 1) {
-    priority.sort(options.comparePriority);
+  for (const idx of regularIndices) {
+    if (keptIndices.size >= cap) break;
+    keptIndices.add(idx);
   }
-  const shown = [...selected, ...priority];
-  for (const item of regular) {
-    if (shown.length >= cap) break;
-    shown.push(item);
+  const shown = [];
+  for (let i = 0; i < items.length; i += 1) {
+    if (!keptIndices.has(i)) continue;
+    const item = items[i];
+    if (item !== void 0) shown.push(item);
   }
   return {
     shown,
@@ -2544,8 +2545,7 @@ function sampleBodiesWithCap(bodies, limit, selectedBodyId) {
     limit,
     (body) => body.status === "blocked" || body.status === "error",
     {
-      isSelected: (body) => selectedBodyId !== null && body.id === selectedBodyId,
-      comparePriority: (a, b) => (a.sinceMs ?? Number.MAX_SAFE_INTEGER) - (b.sinceMs ?? Number.MAX_SAFE_INTEGER)
+      isSelected: (body) => selectedBodyId !== null && body.id === selectedBodyId
     }
   );
 }
@@ -5363,13 +5363,99 @@ function attentionAssistAction(bodyPresent, mode, isReplay) {
   }
   return { available: true, tooltip: "Open live terminal to answer" };
 }
+var AGENT_STATUS_LABELS = {
+  working: "Working",
+  idle: "Idle",
+  done: "Finished",
+  blocked: "Needs you",
+  error: "Error"
+};
+var EVENT_KIND_LABELS = {
+  attention: "NEEDS YOU",
+  completion: "COMPLETION",
+  exchange: "EXCHANGE",
+  transition: "TRANSITION",
+  gap: "GAP"
+};
+function agentStatusLabel(status) {
+  return status !== null ? AGENT_STATUS_LABELS[status] : "Unknown";
+}
+function eventBadgePresentation(ev, bodyStatus, presentation) {
+  if (presentation.entryDisplay === "status") {
+    return {
+      label: agentStatusLabel(bodyStatus),
+      tone: bodyStatus ?? "unknown"
+    };
+  }
+  return {
+    label: EVENT_KIND_LABELS[ev.kind],
+    tone: ev.kind
+  };
+}
+function matchesEventFilter(ev, bodyStatus, filter, presentation) {
+  if (filter === "all" || !presentation.filters.some((f) => f.id === filter)) {
+    return true;
+  }
+  if (presentation.entryDisplay === "status") {
+    return bodyStatus === filter;
+  }
+  return ev.kind === filter;
+}
+function formatEventsCountLabel(shown, total, isFiltered, presentation) {
+  return isFiltered ? `${shown} of ${total} shown` : `${total} ${presentation.countUnit}`;
+}
+var LIVE_EVENTS_PRESENTATION = {
+  entryDisplay: "status",
+  heading: "Latest reported states",
+  countUnit: "reported",
+  timePrefix: "State since",
+  inspectorKindLabel: "State",
+  inspectorTimeLabel: "State since",
+  inspectorSubtitleKind: "Reported state",
+  filters: [
+    { id: "all", label: "All" },
+    { id: "blocked", label: "Needs you" },
+    { id: "working", label: "Working" },
+    { id: "done", label: "Finished" },
+    { id: "idle", label: "Idle" },
+    { id: "error", label: "Error" }
+  ],
+  uncollectedNote: "One latest reported state per live agent. Exchanges and Gaps are not collected in live mode.",
+  emptyListText: "No reported states matching this filter.",
+  footerEmptyText: "Live observation · no reported states yet"
+};
+var DEMO_EVENTS_PRESENTATION = {
+  entryDisplay: "event-type",
+  heading: "Demo timeline",
+  countUnit: "demo events",
+  timePrefix: "Event time",
+  inspectorKindLabel: "Type",
+  inspectorTimeLabel: "Event time",
+  inspectorSubtitleKind: "Demo event",
+  filters: [
+    { id: "all", label: "All" },
+    { id: "attention", label: "Needs you" },
+    { id: "completion", label: "Completions" },
+    { id: "exchange", label: "Exchanges (demo)" },
+    { id: "transition", label: "Transitions" },
+    { id: "gap", label: "Gaps (demo)" }
+  ],
+  uncollectedNote: "Synthetic demo timeline includes sample Exchanges and Gaps.",
+  emptyListText: "No demo events matching this filter.",
+  footerEmptyText: "Demo timeline · no events"
+};
+function eventsModePresentation(mode) {
+  return mode === "demo" ? DEMO_EVENTS_PRESENTATION : LIVE_EVENTS_PRESENTATION;
+}
 var LIVE_SHELL_PRESENTATION = {
   modeBadgeLabel: "LIVE",
   modeToggleActive: false,
   returnFromEventLabel: "Back to live",
   allowedScanIds: LIVE_SCAN_IDS,
   cycleScansOnNarrow: false,
-  preferDirectoriesWhenEmpty: true
+  preferDirectoriesWhenEmpty: true,
+  footerEmptyText: LIVE_EVENTS_PRESENTATION.footerEmptyText,
+  footerTimePrefix: LIVE_EVENTS_PRESENTATION.timePrefix
 };
 var DEMO_SHELL_PRESENTATION = {
   modeBadgeLabel: "DEMO",
@@ -5377,7 +5463,9 @@ var DEMO_SHELL_PRESENTATION = {
   returnFromEventLabel: "Back to demo",
   allowedScanIds: DEMO_SCAN_IDS,
   cycleScansOnNarrow: true,
-  preferDirectoriesWhenEmpty: false
+  preferDirectoriesWhenEmpty: false,
+  footerEmptyText: DEMO_EVENTS_PRESENTATION.footerEmptyText,
+  footerTimePrefix: DEMO_EVENTS_PRESENTATION.timePrefix
 };
 function shellModePresentation(mode) {
   return mode === "demo" ? DEMO_SHELL_PRESENTATION : LIVE_SHELL_PRESENTATION;
@@ -5611,6 +5699,44 @@ function resolveEscape(state) {
     nextState: state,
     shouldCloseOverlay: true
   };
+}
+var SAME_POSITION_CLICK_RADIUS_PX = 8;
+function resolveRepeatClick(prev, kind, clickedId, clickCount, nowMs, windowMs, position = null) {
+  const withinWindow = prev !== null && prev.kind === kind && nowMs - prev.atMs >= 0 && nowMs - prev.atMs <= windowMs;
+  if (clickCount >= 2) {
+    return {
+      targetId: withinWindow ? prev.id : clickedId,
+      shouldZoom: true,
+      nextState: null
+    };
+  }
+  if (withinWindow && prev.id === clickedId) {
+    return {
+      targetId: prev.id,
+      shouldZoom: true,
+      nextState: null
+    };
+  }
+  return {
+    targetId: clickedId,
+    shouldZoom: false,
+    nextState: { kind, id: clickedId, atMs: nowMs, position }
+  };
+}
+function matchSamePositionDoubleClick(prev, position, nowMs, windowMs, radiusPx = SAME_POSITION_CLICK_RADIUS_PX) {
+  if (prev === null || prev.position === null) {
+    return null;
+  }
+  const elapsed = nowMs - prev.atMs;
+  if (elapsed < 0 || elapsed > windowMs) {
+    return null;
+  }
+  const dx = position.x - prev.position.x;
+  const dy = position.y - prev.position.y;
+  if (dx * dx + dy * dy > radiusPx * radiusPx) {
+    return null;
+  }
+  return { kind: prev.kind, targetId: prev.id };
 }
 function navigate(state, action, snapshot, index) {
   switch (action.type) {
@@ -6125,14 +6251,6 @@ var EVENT_KIND_META = {
   transition: { label: "TRANSITION", color: (t) => t.textMuted },
   gap: { label: "GAP", color: (t) => t.error }
 };
-var EVENT_FILTERS = [
-  { id: "all", label: "All" },
-  { id: "attention", label: "Needs you" },
-  { id: "completion", label: "Completions" },
-  { id: "exchange", label: "Exchanges" },
-  { id: "transition", label: "Transitions" },
-  { id: "gap", label: "Gaps" }
-];
 var LINE_STATE_META = {
   active: { label: "ACTIVE", color: (t) => t.working },
   finishing: { label: "FINISHING", color: (t) => t.done },
@@ -6384,39 +6502,64 @@ function toggleChip(t, options) {
 
 // src/mods/spaces-plus/ui/events.ts
 var EVENT_ROW_H = 74;
-function renderEventRow(t, ev, selection, nowMs) {
+function toneColor(t, tone) {
+  switch (tone) {
+    case "working":
+    case "blocked":
+    case "done":
+    case "idle":
+    case "error":
+      return STATUS_META[tone].color(t);
+    case "attention":
+    case "completion":
+    case "exchange":
+    case "transition":
+    case "gap":
+      return EVENT_KIND_META[tone].color(t);
+    case "unknown":
+      return t.textDim;
+  }
+}
+function renderEventRow(t, ev, index, selection, nowMs, presentation) {
   const selected = selection.kind === "event" && selection.eventId === ev.id;
-  const evMeta = EVENT_KIND_META[ev.kind];
-  const badgeColor = evMeta.color(t);
+  const bodyStatus = ev.bodyId !== null ? index.bodyById.get(ev.bodyId)?.status ?? null : null;
+  const badge = eventBadgePresentation(ev, bodyStatus, presentation);
+  const badgeColor = toneColor(t, badge.tone);
   const ago = formatAgeAgo(ev.atMs, nowMs);
-  const timeText = ago !== null ? `${formatClock(ev.atMs)} · ${ago}` : formatClock(ev.atMs);
+  const timeText = ago !== null ? `${presentation.timePrefix} ${formatClock(ev.atMs)} · ${ago}` : `${presentation.timePrefix} ${formatClock(ev.atMs)}`;
   return v_flex3().w_full().h(EVENT_ROW_H).flex_none().justify_center().px(14).gap(5).border_b(1).border_color(t.hairline).when(selected, (el) => el.bg(t.cyanFill).border_l(2).border_color(t.cyan)).when(!selected, (el) => el.border_l(2).border_color(t.transparent)).cursor_pointer().hover((s) => selected ? s.bg(t.cyanFill) : s.bg(t.hoverBg)).child(
     h_flex5().w_full().items_center().justify_between().gap(12).child(
       h_flex5().items_center().gap(8).min_w(0).child(
-        div4().flex_none().px(6).py(1).border(1).border_color(badgeColor).text_size(10.5).font_semibold().text_color(badgeColor).child(evMeta.label)
+        div4().flex_none().px(6).py(1).border(1).border_color(badgeColor).text_size(10.5).font_semibold().text_color(badgeColor).child(badge.label)
       ).child(
         div4().text_size(14).font_semibold().text_color(selected ? t.cyan : t.text).truncate().child(ev.title)
       )
     ).child(div4().flex_none().text_size(12).text_color(t.textDim).child(timeText))
   ).child(div4().text_size(13).text_color(t.textMuted).truncate().child(ev.detail));
 }
-function renderEventsTab(t, index, selection, filterKind, nowMs, handlers, canvasHeight) {
+function renderEventsTab(t, index, selection, filterKind, presentation, nowMs, handlers, canvasHeight) {
   const allEvents = index.eventsDesc;
-  const items = filterKind === "all" ? allEvents : allEvents.filter((ev) => ev.kind === filterKind);
-  const listHeight = Math.max(200, canvasHeight - 144);
-  return v_flex3().w_full().flex_1().min_h(0).px(24).py(20).gap(14).child(
-    sectionEyebrow(
-      t,
-      "Tasks & Events (What Changed While Away)",
-      `${items.length} of ${allEvents.length} observed`
-    )
+  const effectiveFilter = presentation.filters.some((f) => f.id === filterKind) ? filterKind : "all";
+  const items = allEvents.filter((ev) => {
+    const bodyStatus = ev.bodyId !== null ? index.bodyById.get(ev.bodyId)?.status ?? null : null;
+    return matchesEventFilter(ev, bodyStatus, effectiveFilter, presentation);
+  });
+  const countLabel = formatEventsCountLabel(
+    items.length,
+    allEvents.length,
+    effectiveFilter !== "all",
+    presentation
+  );
+  const listHeight = Math.max(160, canvasHeight - 178);
+  return v_flex3().w_full().flex_1().min_h(0).px(24).py(20).gap(12).child(sectionEyebrow(t, presentation.heading, countLabel)).child(
+    div4().w_full().min_w(0).whitespace_normal().text_size(12).text_color(t.textDim).child(presentation.uncollectedNote)
   ).child(
     h_flex5().gap(6).flex_wrap().children(
-      EVENT_FILTERS.map(
+      presentation.filters.map(
         (f) => toggleChip(t, {
           id: `ev-filter-${f.id}`,
           label: f.label,
-          active: filterKind === f.id,
+          active: effectiveFilter === f.id,
           onClick: (cx) => handlers.onFilterEventKind(f.id, cx)
         })
       )
@@ -6429,9 +6572,9 @@ function renderEventsTab(t, index, selection, filterKind, nowMs, handlers, canva
           items.length,
           EVENT_ROW_H,
           (idx) => items[idx]?.id ?? String(idx),
-          (range) => items.slice(range.start, range.end).map((ev) => renderEventRow(t, ev, selection, nowMs))
+          (range) => items.slice(range.start, range.end).map((ev) => renderEventRow(t, ev, index, selection, nowMs, presentation))
         ).size_full().on_item_click((eventId, cx) => handlers.onSelectEvent(eventId, cx))
-      ).child(Scrollbar2.vertical("events-list").absolute().inset_0()) : div4().p(18).text_size(13.5).text_color(t.textDim).child("No events matching this filter.")
+      ).child(Scrollbar2.vertical("events-list").absolute().inset_0()) : div4().p(18).text_size(13.5).text_color(t.textDim).child(presentation.emptyListText)
     )
   );
 }
@@ -7469,7 +7612,10 @@ function workspaceLayout(zones) {
       h_flex11().w_full().flex_1().min_h(0).items_stretch().relative().child(zones.railZone).child(v_flex9().flex_1().min_w(0).h_full().child(zones.canvasZone)).when(
         inspectorZone !== null,
         (el) => inspectorZone ? el.child(
-          narrowWindow ? div10().id("narrow-inspector-overlay").absolute().top(0).bottom(0).right(0).w(INSPECTOR_W).bg(t.panelDenseBg).on_mouse_down("left", stopPointer).on_mouse_down("right", stopPointer).on_mouse_down("middle", stopPointer).on_mouse_up("left", stopPointer).on_mouse_up("right", stopPointer).on_mouse_up("middle", stopPointer).on_click(stopPointer).on_scroll_wheel(stopPointer).child(inspectorZone) : inspectorZone
+          narrowWindow ? div10().id("narrow-inspector-overlay").absolute().top(0).bottom(0).right(0).w(INSPECTOR_W).bg(t.panelDenseBg).on_mouse_down("left", (e, cx) => {
+            zones.onInspectorMouseDown?.(e, cx);
+            cx.stop_propagation();
+          }).on_mouse_down("right", stopPointer).on_mouse_down("middle", stopPointer).on_mouse_up("left", stopPointer).on_mouse_up("right", stopPointer).on_mouse_up("middle", stopPointer).on_click(stopPointer).on_scroll_wheel(stopPointer).child(inspectorZone) : inspectorZone
         ) : el
       )
     ).child(zones.bottomBarZone)
@@ -8006,11 +8152,13 @@ function renderCardInspector(props2, factory, factoryIndex, card, fromStation) {
 import { v_flex as v_flex16 } from "gpui-base";
 import { div as div17 } from "gpui-kit";
 function renderEventInspector(props2, ev) {
-  const { t, nowMs, handlers } = props2;
+  const { t, index, nowMs, handlers, eventsPresentation } = props2;
   const evAgo = formatAgeAgo(ev.atMs, nowMs);
   const obsText = evAgo !== null ? `${formatClock(ev.atMs)} (${evAgo})` : formatClock(ev.atMs);
+  const bodyStatus = ev.bodyId !== null ? index.bodyById.get(ev.bodyId)?.status ?? null : null;
+  const badge = eventBadgePresentation(ev, bodyStatus, eventsPresentation);
   const body = [
-    v_flex16().gap(6).child(kvRow(t, "Type", EVENT_KIND_META[ev.kind].label)).child(kvRow(t, "Observed", obsText)),
+    v_flex16().gap(6).child(kvRow(t, eventsPresentation.inspectorKindLabel, badge.label, badge.tone === "unknown")).child(kvRow(t, eventsPresentation.inspectorTimeLabel, obsText)),
     hairlineH(t),
     div17().text_size(14).text_color(t.text).child(ev.detail)
   ];
@@ -8021,7 +8169,13 @@ function renderEventInspector(props2, ev) {
       if (ev.bodyId) handlers.onSelectPlanet(ev.bodyId, cx);
     }
   }) : void 0;
-  return inspectorFrame(props2, ev.title, `Timeline Event · ${formatClock(ev.atMs)}`, body, footer);
+  return inspectorFrame(
+    props2,
+    ev.title,
+    `${eventsPresentation.inspectorSubtitleKind} · ${formatClock(ev.atMs)}`,
+    body,
+    footer
+  );
 }
 
 // src/mods/spaces-plus/ui/inspector/machine.ts
@@ -8635,11 +8789,13 @@ function renderBottomBar(props2) {
       eventsAsc.length > 0 ? eventsAsc.slice(-6).map((ev) => {
         const selected = replayEventId === ev.id;
         const dotColor = EVENT_KIND_META[ev.kind].color(t);
-        return h_flex21().id(`tl-pip-${ev.id}`).h(26).px(8).gap(6).items_center().when(selected, (el) => el.bg(t.cyanFill).border(1).border_color(t.cyan)).when(!selected, (el) => el.border(1).border_color(t.transparent)).text_size(11.5).text_color(selected ? t.cyan : t.textMuted).cursor_pointer().tooltip(`${formatClock(ev.atMs)} · ${ev.title}`).hover(
+        return h_flex21().id(`tl-pip-${ev.id}`).h(26).px(8).gap(6).items_center().when(selected, (el) => el.bg(t.cyanFill).border(1).border_color(t.cyan)).when(!selected, (el) => el.border(1).border_color(t.transparent)).text_size(11.5).text_color(selected ? t.cyan : t.textMuted).cursor_pointer().tooltip(
+          `${props2.modePresentation.footerTimePrefix} ${formatClock(ev.atMs)} · ${ev.title}`
+        ).hover(
           (s) => selected ? s.bg(t.cyanFill) : s.bg(t.hoverBg).text_color(t.text)
         ).on_click((_e, cx) => handlers.onSelectReplayEvent(ev.id, cx)).child(div22().w(6).h(6).rounded(3).flex_none().bg(dotColor)).child(div22().max_w(140).truncate().child(ev.title));
       }) : [
-        div22().text_size(11.5).text_color(t.textDim).child("Live observation · no events recorded yet")
+        div22().text_size(11.5).text_color(t.textDim).child(props2.modePresentation.footerEmptyText)
       ]
     )
   ).child(
@@ -8782,15 +8938,16 @@ function renderMachineCard(props2, machine, systems, index) {
   const connected = machine.connection === "connected";
   const zoom = (cx) => handlers.onZoomMachine(machine.id, cx);
   const caption = formatConnection(machine.connection, machine.lastSeenMs, nowMs);
-  const highlighted = [...systems].sort(
-    (a, b) => b.attentionCount - a.attentionCount || Number(b.active) - Number(a.active) || b.workingCount - a.workingCount
-  );
+  const previewSystems = sampleWithPriority(
+    systems,
+    3,
+    (sys) => sys.attentionCount > 0 || sys.active
+  ).shown.slice(0, 3);
   const columns = Math.min(4, Math.max(1, props2.snapshot.machines.length));
   const available = Math.floor(((props2.canvasWidth ?? 1280) - 42) / columns) - 54;
-  const side = available >= 213 ? Math.min(350, available) : 240;
+  const side = available >= 176 ? Math.min(350, available) : 240;
   return v_flex22().id(`machine-card-${machine.id}`).w(side + 38).flex_none().items_center().p(10).gap(5).bg(active ? t.scrimSelected : t.transparent).border(1).border_color(active ? t.cyan : t.transparent).when(scan === "attention" && machine.attentionCount === 0, (el) => el.opacity(0.54)).cursor_pointer().hover((s) => s.border_color(t.borderStrong).bg(t.scrimHover)).on_click((event, cx) => {
-    if (connected && event.click_count >= 2) zoom(cx);
-    else handlers.onSelectMachine(machine.id, cx);
+    handlers.onClickMachine(machine.id, event.click_count, cx);
   }).child(div24().max_w(side).truncate().text_size(21).text_color(t.text).child(machine.displayName)).child(
     h_flex23().h(24).items_center().gap(10).text_size(12).text_color(t.textMuted).child(caption).when(
       connected && machine.attentionCount > 0,
@@ -8803,7 +8960,7 @@ function renderMachineCard(props2, machine, systems, index) {
       svg8(ART.orbit).absolute().inset_0().size(side).text_color(active ? t.cyan : t.textMuted).opacity(active ? 0.77 : 0.36)
     )
   ).child(
-    h_flex23().w_full().justify_center().items_center().gap(12).child(
+    h_flex23().w_full().flex_wrap().justify_center().items_center().gap(10).child(
       metricPill(
         t,
         "◎",
@@ -8824,7 +8981,7 @@ function renderMachineCard(props2, machine, systems, index) {
       (el) => el.child(metricPill(t, "◈", String(machine.workingCount), "working", t.working))
     )
   ).child(
-    v_flex22().w_full().h(90).gap(1).mt(8).children(highlighted.slice(0, 3).map((sys) => systemRow(t, sys, handlers, connected)))
+    v_flex22().w_full().h(90).gap(1).mt(8).children(previewSystems.map((sys) => systemRow(t, sys, handlers, connected)))
   ).child(
     h_flex23().w_full().h(32).justify_between().items_center().border_t(1).border_color(t.hairline).child(
       systems.length > 3 && connected ? div24().id(`machine-more-${machine.id}`).text_size(12).text_color(t.link).cursor_pointer().hover((s) => s.text_color(t.cyan)).on_click((_e, cx) => {
@@ -8872,8 +9029,7 @@ function renderSystemSummaryCard(props2, sys) {
   const selectedBodyId = selection.kind === "body" ? selection.bodyId : null;
   const { shown: orbitSample } = sampleBodiesWithCap(peers, 9, selectedBodyId);
   return v_flex22().id(`system-card-${sys.id}`).w(264).flex_none().p(10).gap(6).border(1).border_color(selected ? t.cyan : t.hairline).bg(selected ? t.cyanFill : t.scrimCard).cursor_pointer().when(scan === "attention" && !sys.attentionCount, (el) => el.opacity(0.48)).hover((s) => s.border_color(t.cyan).bg(t.scrimCardHover)).on_click((e, cx) => {
-    if (e.click_count >= 2) zoom(cx);
-    else handlers.onSelectSystem(sys.id, cx);
+    handlers.onClickSystem(sys.id, e.click_count, cx);
   }).child(div24().text_size(17).text_color(t.text).truncate().child(sys.name)).child(
     div24().text_size(12).text_color(t.textMuted).truncate().child(sys.branch ?? sys.folder ?? sys.machineName)
   ).child(
@@ -9264,11 +9420,7 @@ function renderPeerColumn(t, planet, opts) {
   const heading = planet.labelKind === "title" && planet.software ? planet.software : planet.label;
   const modelRow = planet.modelName !== null || planet.software !== null ? formatSoftwareLine(planet) : planet.title ?? "Agent";
   return v_flex25().id(`peer-col-${planet.id}`).w(opts.frameSize + 54).bg(opts.selected ? t.scrimPlanetSelected : t.scrimSoft).border(1).border_color(borderColor).p(12).gap(10).items_center().cursor_pointer().opacity(opacity).hover((s) => s.border_color(t.cyan).bg(t.panelDenseBg)).on_click((e, cx) => {
-    if (e.click_count >= 2) {
-      opts.handlers.onZoomPlanet(planet.id, cx);
-    } else {
-      opts.handlers.onSelectPlanet(planet.id, cx);
-    }
+    opts.handlers.onClickPlanet(planet.id, e.click_count, cx);
   }).child(
     v_flex25().w_full().items_center().gap(2).child(
       h_flex27().items_center().gap(5).child(div28().max_w(196).text_size(19).text_color(t.text).truncate().child(heading)).when(
@@ -9382,18 +9534,104 @@ var SpacesPlus = class extends View {
   cachedLiveIndex = null;
   cachedDemoSnapshot = null;
   cachedDemoIndex = null;
-  lastAgentClick = null;
+  lastEntityClick = null;
+  lastPointerDown = null;
+  suppressNextClick = false;
+  guardClick(fn) {
+    return (...args) => {
+      if (this.suppressNextClick) return;
+      fn(...args);
+    };
+  }
+  zoomCapturedEntity(kind, targetId, cx) {
+    if (kind === "machine") {
+      const { index } = this.currentData();
+      const machine = index.machineById.get(targetId);
+      if (machine?.connection === "connected") {
+        this.dispatch({ type: "zoom-machine", machineId: targetId }, cx);
+      } else {
+        this.dispatch({ type: "select-machine", machineId: targetId }, cx);
+      }
+      return;
+    }
+    if (kind === "system") {
+      this.dispatch({ type: "zoom-system", systemId: targetId }, cx);
+      return;
+    }
+    this.dispatch({ type: "zoom-body", bodyId: targetId }, cx);
+  }
+  handleRootMouseDown(event, cx) {
+    const pos = { x: event.position.x, y: event.position.y };
+    this.lastPointerDown = pos;
+    this.suppressNextClick = false;
+    const matched = matchSamePositionDoubleClick(
+      this.lastEntityClick,
+      pos,
+      Date.now(),
+      DOUBLE_CLICK_MS,
+      SAME_POSITION_CLICK_RADIUS_PX
+    );
+    if (matched !== null) {
+      this.lastEntityClick = null;
+      this.suppressNextClick = true;
+      cx.stop_propagation();
+      this.zoomCapturedEntity(matched.kind, matched.targetId, cx);
+    }
+  }
+  handleEntityClick(kind, clickedId, clickCount, cx) {
+    if (this.suppressNextClick) return;
+    const outcome = resolveRepeatClick(
+      this.lastEntityClick,
+      kind,
+      clickedId,
+      clickCount,
+      Date.now(),
+      DOUBLE_CLICK_MS,
+      this.lastPointerDown
+    );
+    this.lastEntityClick = outcome.nextState;
+    if (outcome.shouldZoom) {
+      this.zoomCapturedEntity(kind, outcome.targetId, cx);
+      return;
+    }
+    if (kind === "machine") {
+      this.dispatch({ type: "select-machine", machineId: outcome.targetId }, cx);
+      return;
+    }
+    if (kind === "system") {
+      this.dispatch({ type: "select-system", systemId: outcome.targetId }, cx);
+      return;
+    }
+    this.dispatch({ type: "select-body", bodyId: outcome.targetId }, cx);
+  }
   universeHandlers = {
-    onSelectMachine: (machineId, cx) => this.dispatch({ type: "select-machine", machineId }, cx),
-    onZoomMachine: (machineId, cx) => this.dispatch({ type: "zoom-machine", machineId }, cx),
-    onSelectSystem: (systemId, cx) => this.dispatch({ type: "select-system", systemId }, cx),
-    onZoomSystem: (systemId, cx) => this.dispatch({ type: "zoom-system", systemId }, cx),
-    onSelectPlanet: (bodyId, cx) => this.dispatch({ type: "select-body", bodyId }, cx),
-    onZoomPlanet: (bodyId, cx) => this.dispatch({ type: "zoom-body", bodyId }, cx),
-    onSelectExchange: (exchangeId, cx) => this.dispatch({ type: "select-exchange", exchangeId }, cx),
-    onSelectWorkstation: (workstationId, cx) => this.dispatch({ type: "select-workstation", workstationId }, cx),
-    onJumpToIssue: (factoryId, cardNumber, cx) => this.dispatch({ type: "jump-to-card", factoryId, cardNumber }, cx),
-    onToggleExpandedList: (key, cx) => this.dispatch({ type: "toggle-expanded-list", key }, cx)
+    onClickMachine: (machineId, clickCount, cx) => this.handleEntityClick("machine", machineId, clickCount, cx),
+    onZoomMachine: this.guardClick(
+      (machineId, cx) => this.dispatch({ type: "zoom-machine", machineId }, cx)
+    ),
+    onClickSystem: (systemId, clickCount, cx) => this.handleEntityClick("system", systemId, clickCount, cx),
+    onZoomSystem: this.guardClick(
+      (systemId, cx) => this.dispatch({ type: "zoom-system", systemId }, cx)
+    ),
+    onClickPlanet: (bodyId, clickCount, cx) => this.handleEntityClick("body", bodyId, clickCount, cx),
+    onSelectPlanet: this.guardClick(
+      (bodyId, cx) => this.dispatch({ type: "select-body", bodyId }, cx)
+    ),
+    onZoomPlanet: this.guardClick(
+      (bodyId, cx) => this.dispatch({ type: "zoom-body", bodyId }, cx)
+    ),
+    onSelectExchange: this.guardClick(
+      (exchangeId, cx) => this.dispatch({ type: "select-exchange", exchangeId }, cx)
+    ),
+    onSelectWorkstation: this.guardClick(
+      (workstationId, cx) => this.dispatch({ type: "select-workstation", workstationId }, cx)
+    ),
+    onJumpToIssue: this.guardClick(
+      (factoryId, cardNumber, cx) => this.dispatch({ type: "jump-to-card", factoryId, cardNumber }, cx)
+    ),
+    onToggleExpandedList: this.guardClick(
+      (key, cx) => this.dispatch({ type: "toggle-expanded-list", key }, cx)
+    )
   };
   factoryHandlers = {
     onSelectStation: (factoryId, stationId, cx) => this.dispatch({ type: "select-station", factoryId, stationId }, cx),
@@ -9459,53 +9697,58 @@ var SpacesPlus = class extends View {
     onToggleReducedMotion: (cx) => this.dispatch({ type: "toggle-reduced-motion" }, cx)
   };
   inspectorHandlers = {
-    onCloseInspector: (cx) => this.dispatch({ type: "close-inspector" }, cx),
+    onCloseInspector: this.guardClick(
+      (cx) => this.dispatch({ type: "close-inspector" }, cx)
+    ),
     onZoomMachine: this.universeHandlers.onZoomMachine,
     onZoomSystem: this.universeHandlers.onZoomSystem,
     onZoomPlanet: this.universeHandlers.onZoomPlanet,
     onSelectPlanet: this.universeHandlers.onSelectPlanet,
     onSelectExchange: this.universeHandlers.onSelectExchange,
     onSelectWorkstation: this.universeHandlers.onSelectWorkstation,
-    onSelectIssue: this.factoryHandlers.onSelectIssue,
-    onFollowStationExit: (factoryId, stationId, cx) => this.dispatch({ type: "follow-station-exit", factoryId, stationId }, cx),
-    onBackToStation: (factoryId, stationId, anchorCardId, cx) => this.dispatch({ type: "back-to-station", factoryId, stationId, anchorCardId }, cx),
+    onSelectIssue: this.guardClick(
+      (factoryId, cardId, fromStationId, cx) => this.factoryHandlers.onSelectIssue(factoryId, cardId, fromStationId, cx)
+    ),
+    onFollowStationExit: this.guardClick(
+      (factoryId, stationId, cx) => this.dispatch({ type: "follow-station-exit", factoryId, stationId }, cx)
+    ),
+    onBackToStation: this.guardClick(
+      (factoryId, stationId, anchorCardId, cx) => this.dispatch({ type: "back-to-station", factoryId, stationId, anchorCardId }, cx)
+    ),
     onJumpToIssue: this.universeHandlers.onJumpToIssue,
-    onShowFamily: (epicNumber, cx) => this.dispatch({ type: "toggle-family", epicNumber }, cx),
-    onPeekAgent: (body, _cx) => {
+    onShowFamily: this.guardClick(
+      (epicNumber, cx) => this.dispatch({ type: "toggle-family", epicNumber }, cx)
+    ),
+    onPeekAgent: this.guardClick((body, _cx) => {
       if (!bodyActions(body, this.currentMode(), this.isReplaying()).peek.available) return;
       peekTerminal(body, this.modProps.overlay);
-    },
-    onAssistAgent: (body, _cx) => {
+    }),
+    onAssistAgent: this.guardClick((body, _cx) => {
       if (!bodyActions(body, this.currentMode(), this.isReplaying()).assist.available) return;
       assistTerminal(body, this.modProps.overlay);
-    },
-    onFocusAgent: (body, _cx) => {
+    }),
+    onFocusAgent: this.guardClick((body, _cx) => {
       if (!bodyActions(body, this.currentMode(), this.isReplaying()).focus.available) return;
       focusTerminal(body, this.modProps.overlay);
-    },
-    onTogglePinAgent: (body, cx) => {
+    }),
+    onTogglePinAgent: this.guardClick((body, cx) => {
       if (!bodyActions(body, this.currentMode(), this.isReplaying()).pin.availability.available) {
         return;
       }
       const result = pinTerminal(body);
       if (result.error === null) cx.notify();
-    },
-    onOpenExternalUrl: (url, cx) => {
+    }),
+    onOpenExternalUrl: this.guardClick((url, cx) => {
       if (!externalUrlAction(url, this.currentMode(), this.isReplaying()).available) return;
       openExternalUrl(url, cx);
-    },
-    onToggleExpandedList: (key, cx) => this.dispatch({ type: "toggle-expanded-list", key }, cx)
+    }),
+    onToggleExpandedList: this.guardClick(
+      (key, cx) => this.dispatch({ type: "toggle-expanded-list", key }, cx)
+    )
   };
   secondaryHandlers = {
     onClickAgentRow: (bodyId, cx) => {
-      const now = Date.now();
-      if (this.lastAgentClick !== null && this.lastAgentClick.id === bodyId && now - this.lastAgentClick.atMs <= DOUBLE_CLICK_MS) {
-        this.lastAgentClick = null;
-        this.dispatch({ type: "zoom-body", bodyId }, cx);
-      } else {
-        this.lastAgentClick = { id: bodyId, atMs: now };
-        this.dispatch({ type: "select-body", bodyId }, cx);
-      }
+      this.handleEntityClick("body", bodyId, 1, cx);
     },
     onSelectEvent: (eventId, cx) => this.dispatch({ type: "select-event", eventId }, cx),
     onFilterEventKind: (kind, cx) => this.dispatch({ type: "filter-event-kind", kind }, cx)
@@ -9793,6 +10036,9 @@ var SpacesPlus = class extends View {
     const prev = this.nav;
     const next = navigate(prev, action, snapshot, index);
     if (next === prev) return;
+    if (action.type === "switch-tab" || action.type === "back" || action.type === "close-inspector" || action.type === "zoom-machine" || action.type === "zoom-system" || action.type === "zoom-body" || action.type === "toggle-demo") {
+      this.lastEntityClick = null;
+    }
     this.nav = next;
     if (next.laneFilter !== prev.laneFilter) {
       this.syncFilterInput(next.laneFilter);
@@ -9813,6 +10059,7 @@ var SpacesPlus = class extends View {
     cx.notify();
   }
   handleKeyDown(event, cx) {
+    this.suppressNextClick = false;
     if (!this.focusHandle?.is_focused()) {
       if (event.key === "escape") {
         this.laneSearchInput?.blur();
@@ -9881,6 +10128,7 @@ var SpacesPlus = class extends View {
     const expandedSet = new Set(this.nav.expandedLists);
     const isReplay = this.isReplaying();
     const modePresentation = shellModePresentation(snapshot.mode);
+    const eventsPresentation = eventsModePresentation(snapshot.mode);
     const bodyActionsFor = (body) => bodyActions(body, snapshot.mode, isReplay);
     const attentionAssistFor = (bodyPresent) => attentionAssistAction(bodyPresent, snapshot.mode, isReplay);
     const externalUrlActionFor = (url) => externalUrlAction(url, snapshot.mode, isReplay);
@@ -9969,6 +10217,7 @@ var SpacesPlus = class extends View {
       index,
       this.nav.selection,
       this.nav.eventFilter,
+      eventsPresentation,
       this.nowMs,
       this.secondaryHandlers,
       canvasHeight
@@ -9981,6 +10230,7 @@ var SpacesPlus = class extends View {
       bodyActionsFor,
       attentionAssistFor,
       externalUrlActionFor,
+      eventsPresentation,
       isZoomed: isZoomedPlanet,
       nowMs: this.nowMs,
       canvasHeight,
@@ -10000,11 +10250,12 @@ var SpacesPlus = class extends View {
       railZone: renderLeftRail(shellProps),
       canvasZone: mainCanvas,
       inspectorZone: inspector,
-      bottomBarZone: renderBottomBar(shellProps)
+      bottomBarZone: renderBottomBar(shellProps),
+      onInspectorMouseDown: (e, cx) => this.handleRootMouseDown(e, cx)
     }).id("spaces-plus-root").when(
       this.focusHandle !== null,
       (el) => this.focusHandle ? el.track_focus(this.focusHandle) : el
-    ).on_key_down((e, cx) => this.handleKeyDown(e, cx)).on_size_change((size, cx) => this.handleResize(size.width, size.height, cx));
+    ).on_mouse_down("left", (e, cx) => this.handleRootMouseDown(e, cx)).on_key_down((e, cx) => this.handleKeyDown(e, cx)).on_size_change((size, cx) => this.handleResize(size.width, size.height, cx));
   }
 };
 export {

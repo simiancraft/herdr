@@ -277,7 +277,7 @@ export interface TimelineEvent {
   systemId: string | null;
 }
 
-export type EventFilter = TimelineEvent['kind'] | 'all';
+export type EventFilter = TimelineEvent['kind'] | AgentStatus | 'all';
 
 export interface SpacesPlusSnapshot {
   mode: 'demo' | 'live';

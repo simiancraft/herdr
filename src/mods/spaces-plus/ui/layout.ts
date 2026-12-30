@@ -1,5 +1,5 @@
 import { h_flex, v_flex } from 'gpui-base';
-import type { Context, NativeElement } from 'gpui-kit';
+import type { Context, MouseButtonEvent, NativeElement } from 'gpui-kit';
 import { div } from 'gpui-kit';
 import type { UiTokens } from './theme.ts';
 
@@ -63,6 +63,7 @@ interface WorkspaceZones {
   canvasZone: NativeElement;
   inspectorZone: NativeElement | null;
   bottomBarZone: NativeElement;
+  onInspectorMouseDown?: (event: MouseButtonEvent, cx: Context) => void;
 }
 
 /** Named-zone shell layout: sky backdrop, top bar, rail + canvas + inspector row, bottom bar. */
@@ -103,7 +104,10 @@ export function workspaceLayout(zones: WorkspaceZones): NativeElement {
                           .right(0)
                           .w(INSPECTOR_W)
                           .bg(t.panelDenseBg)
-                          .on_mouse_down('left', stopPointer)
+                          .on_mouse_down('left', (e, cx) => {
+                            zones.onInspectorMouseDown?.(e, cx);
+                            cx.stop_propagation();
+                          })
                           .on_mouse_down('right', stopPointer)
                           .on_mouse_down('middle', stopPointer)
                           .on_mouse_up('left', stopPointer)

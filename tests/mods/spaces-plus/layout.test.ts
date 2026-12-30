@@ -124,6 +124,7 @@ interface LayoutModule {
     canvasZone: MockElement;
     inspectorZone: MockElement | null;
     bottomBarZone: MockElement;
+    onInspectorMouseDown?: (event: unknown, cx: FakeContext) => void;
   }) => MockElement;
 }
 
@@ -160,8 +161,9 @@ function makeZone(id: string): MockElement {
 }
 
 describe('ui/layout narrow inspector overlay occlusion', () => {
-  test('narrow inspector wraps inspectorZone in an absolute pointer-blocking overlay', () => {
+  test('narrow inspector wraps inspectorZone in an absolute pointer-blocking overlay and notifies onInspectorMouseDown before stopping propagation', () => {
     const inspector = makeZone('test-inspector');
+    const order: string[] = [];
     const root = workspaceLayout({
       t: FAKE_TOKENS,
       narrowWindow: true,
@@ -171,6 +173,9 @@ describe('ui/layout narrow inspector overlay occlusion', () => {
       canvasZone: makeZone('canvas'),
       inspectorZone: inspector,
       bottomBarZone: makeZone('bottom'),
+      onInspectorMouseDown: () => {
+        order.push('capture');
+      },
     });
 
     const overlay = findById(root, 'narrow-inspector-overlay');
@@ -181,6 +186,7 @@ describe('ui/layout narrow inspector overlay occlusion', () => {
     let stopped = 0;
     const fakeCx: FakeContext = {
       stop_propagation: () => {
+        order.push('stop');
         stopped += 1;
       },
     };
@@ -193,6 +199,8 @@ describe('ui/layout narrow inspector overlay occlusion', () => {
       down?.({}, fakeCx);
       up?.({}, fakeCx);
     }
+
+    expect(order.slice(0, 2)).toEqual(['capture', 'stop']);
 
     expect(overlay?.click).not.toBeNull();
     overlay?.click?.({}, fakeCx);

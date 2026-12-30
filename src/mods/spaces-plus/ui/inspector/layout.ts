@@ -3,7 +3,11 @@ import { h_flex, v_flex } from 'gpui-base';
 import type { Context, NativeElement } from 'gpui-kit';
 import { div, svg } from 'gpui-kit';
 import { ICONS } from '../../model/assets.ts';
-import type { ActionAvailability, BodyActionSet } from '../../model/mode.ts';
+import type {
+  ActionAvailability,
+  BodyActionSet,
+  EventsModePresentation,
+} from '../../model/mode.ts';
 import type { SnapshotIndex } from '../../model/select.ts';
 import type { Body, SelectionTarget, SpacesPlusSnapshot } from '../../model/types.ts';
 import { INSPECTOR_W } from '../layout.ts';
@@ -51,6 +55,7 @@ export interface InspectorProps {
   bodyActionsFor: (body: Body) => BodyActionSet;
   attentionAssistFor: (bodyPresent: boolean) => ActionAvailability;
   externalUrlActionFor: (url: string | null) => ActionAvailability;
+  eventsPresentation: EventsModePresentation;
   /** When true on a planet inspector, hides the redundant Zoom button. */
   isZoomed?: boolean;
   nowMs: number;

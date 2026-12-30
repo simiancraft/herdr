@@ -11,10 +11,11 @@ import type {
 import type { UiTokens } from '../theme.ts';
 
 export interface UniverseViewHandlers {
-  onSelectMachine: (machineId: string, cx: Context) => void;
+  onClickMachine: (machineId: string, clickCount: number, cx: Context) => void;
   onZoomMachine: (machineId: string, cx: Context) => void;
-  onSelectSystem: (systemId: string, cx: Context) => void;
+  onClickSystem: (systemId: string, clickCount: number, cx: Context) => void;
   onZoomSystem: (systemId: string, cx: Context) => void;
+  onClickPlanet: (planetId: string, clickCount: number, cx: Context) => void;
   onSelectPlanet: (planetId: string, cx: Context) => void;
   onZoomPlanet: (planetId: string, cx: Context) => void;
   onSelectExchange: (exchangeId: string, cx: Context) => void;
