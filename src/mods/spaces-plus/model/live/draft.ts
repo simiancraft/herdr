@@ -5,6 +5,7 @@
  */
 
 import type {
+  AgentStatus,
   Body,
   ConnectionState,
   RawAgent,
@@ -256,10 +257,25 @@ export function createDraftFromTerminal(
   agent: RawAgent | undefined,
   pane: RawPane | undefined,
 ): BodyDraft {
-  const status = term.status;
-  if (status === null) {
+  const termStatus = term.status;
+  if (termStatus === null) {
     throw new Error('Expected terminal with non-null agent status');
   }
+
+  // Reconcile status, seen-completion state, and state age across `terminals()` and `agents()`:
+  // - Terminal idle + agents() done: the host turns `done` into `idle` once looked at, so
+  //   `agents()` saying `done` is an unseen completion and is shown as Finished (`done`), never Idle.
+  // - Terminal done + agents() idle: Finished with a seen completion (`unreadCompletion: false`).
+  // - Age (`sinceMs`): use `agents().since` (falling back to `term.statusMs`) when `agents()`
+  //   agrees with the displayed status or the pair is done/idle (both carry completion time).
+  //   For any other disagreement between stores, keep `terminals()` status with age Unknown
+  //   (`sinceMs: null`, `sinceSource: null`) rather than borrowing another state's timestamp.
+  const status: AgentStatus =
+    termStatus === 'idle' && agent?.status === 'done' ? 'done' : termStatus;
+  const agentMatchesDisplayedStatus =
+    agent === undefined ||
+    agent.status === status ||
+    (status === 'done' && agent.status === 'idle');
 
   const machineKey = machineKeyFromAddress(term.address);
   const machineId = machineIdOf(machineKey);
@@ -282,8 +298,8 @@ export function createDraftFromTerminal(
       : foregroundModel !== null
         ? 'foreground-command'
         : null;
-  const agentSince = agent?.sinceMs ?? null;
-  const termSince = term.statusMs;
+  const agentSince = agentMatchesDisplayedStatus ? (agent?.sinceMs ?? null) : null;
+  const termSince = agentMatchesDisplayedStatus ? term.statusMs : null;
   const sinceMs = agentSince ?? termSince;
   const sinceSource: 'agent' | 'terminal' | null =
     agentSince !== null ? 'agent' : termSince !== null ? 'terminal' : null;
@@ -293,7 +309,15 @@ export function createDraftFromTerminal(
       ? term.statusMessage.trim()
       : null;
   const unreadCompletion: boolean | null =
-    status !== 'done' ? false : agent === undefined ? null : agent.status === 'done';
+    status !== 'done'
+      ? false
+      : agent === undefined
+        ? null
+        : agent.status === 'done'
+          ? true
+          : agent.status === 'idle'
+            ? false
+            : null;
 
   const body: Body = {
     id: `planet:${term.address}`,

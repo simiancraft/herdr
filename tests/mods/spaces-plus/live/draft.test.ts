@@ -413,4 +413,154 @@ describe('live draft assembly and argv model extraction', () => {
     expect(resolveParentAddress('vps/t1', 'vps/t1', candidates)).toBeNull();
     expect(resolveParentAddress('vps/t1', 't1', new Map([['vps/t1', true]]))).toBeNull();
   });
+
+  test('E5: reconciles done/idle across terminals() and agents(), and reports age Unknown on other disagreements', () => {
+    const agentSince = NOW - 30_000;
+    const termSince = NOW - 120_000;
+
+    const mkAgent = (address: string, status: RawAgent['status']): RawAgent => ({
+      address,
+      pane: `p-${address}`,
+      space: 'sp-1',
+      spaceName: 'Alpha',
+      tab: 'tab-1',
+      status,
+      sinceMs: agentSince,
+      app: 'claude',
+      programName: 'claude',
+      title: null,
+      paneName: address,
+      pinned: false,
+      focused: false,
+    });
+
+    // All four done/idle combinations use agent.sinceMs (completion time) and preserve unseen completions
+    const doneDone = createDraftFromTerminal(
+      makeTerminal({ address: 't-dd', status: 'done', statusMs: termSince }),
+      mkAgent('t-dd', 'done'),
+      undefined,
+    ).body;
+    expect(doneDone.status).toBe('done');
+    expect(doneDone.unreadCompletion).toBe(true);
+    expect(doneDone.sinceMs).toBe(agentSince);
+    expect(doneDone.sinceSource).toBe('agent');
+
+    const doneIdle = createDraftFromTerminal(
+      makeTerminal({ address: 't-di', status: 'done', statusMs: termSince }),
+      mkAgent('t-di', 'idle'),
+      undefined,
+    ).body;
+    expect(doneIdle.status).toBe('done');
+    expect(doneIdle.unreadCompletion).toBe(false);
+    expect(doneIdle.sinceMs).toBe(agentSince);
+    expect(doneIdle.sinceSource).toBe('agent');
+
+    // Terminal idle + agents() done: must be Finished with UNSEEN completion, never Idle
+    const idleDone = createDraftFromTerminal(
+      makeTerminal({ address: 't-id', status: 'idle', statusMs: termSince }),
+      mkAgent('t-id', 'done'),
+      undefined,
+    ).body;
+    expect(idleDone.status).toBe('done');
+    expect(idleDone.unreadCompletion).toBe(true);
+    expect(idleDone.sinceMs).toBe(agentSince);
+    expect(idleDone.sinceSource).toBe('agent');
+
+    const idleIdle = createDraftFromTerminal(
+      makeTerminal({ address: 't-ii', status: 'idle', statusMs: termSince }),
+      mkAgent('t-ii', 'idle'),
+      undefined,
+    ).body;
+    expect(idleIdle.status).toBe('idle');
+    expect(idleIdle.unreadCompletion).toBe(false);
+    expect(idleIdle.sinceMs).toBe(agentSince);
+    expect(idleIdle.sinceSource).toBe('agent');
+
+    // Non-(done/idle) disagreements: status from terminals(), age Unknown (sinceMs null, sinceSource null)
+    const workBlocked = createDraftFromTerminal(
+      makeTerminal({ address: 't-wb', status: 'working', statusMs: termSince }),
+      mkAgent('t-wb', 'blocked'),
+      undefined,
+    ).body;
+    expect(workBlocked.status).toBe('working');
+    expect(workBlocked.unreadCompletion).toBe(false);
+    expect(workBlocked.sinceMs).toBeNull();
+    expect(workBlocked.sinceSource).toBeNull();
+
+    const blockedWork = createDraftFromTerminal(
+      makeTerminal({
+        address: 't-bw',
+        status: 'blocked',
+        blockedKind: 'permission',
+        statusMessage: 'Approve?',
+        statusMs: termSince,
+      }),
+      mkAgent('t-bw', 'working'),
+      undefined,
+    ).body;
+    expect(blockedWork.status).toBe('blocked');
+    expect(blockedWork.blockedKind).toBe('permission');
+    expect(blockedWork.blockedRequest).toBe('Approve?');
+    expect(blockedWork.sinceMs).toBeNull();
+    expect(blockedWork.sinceSource).toBeNull();
+
+    const workDone = createDraftFromTerminal(
+      makeTerminal({ address: 't-wd', status: 'working', statusMs: termSince }),
+      mkAgent('t-wd', 'done'),
+      undefined,
+    ).body;
+    expect(workDone.status).toBe('working');
+    expect(workDone.unreadCompletion).toBe(false);
+    expect(workDone.sinceMs).toBeNull();
+    expect(workDone.sinceSource).toBeNull();
+
+    const workIdle = createDraftFromTerminal(
+      makeTerminal({ address: 't-wi', status: 'working', statusMs: termSince }),
+      mkAgent('t-wi', 'idle'),
+      undefined,
+    ).body;
+    expect(workIdle.status).toBe('working');
+    expect(workIdle.sinceMs).toBeNull();
+    expect(workIdle.sinceSource).toBeNull();
+
+    const doneWork = createDraftFromTerminal(
+      makeTerminal({ address: 't-dw', status: 'done', statusMs: termSince }),
+      mkAgent('t-dw', 'working'),
+      undefined,
+    ).body;
+    expect(doneWork.status).toBe('done');
+    expect(doneWork.unreadCompletion).toBeNull();
+    expect(doneWork.sinceMs).toBeNull();
+    expect(doneWork.sinceSource).toBeNull();
+
+    // End-to-end buildLiveSnapshot: terminal idle + agents() done produces completion event & unseen done body
+    const snap = buildLiveSnapshot(
+      makeInput({
+        machines: [{ name: null, layout: 'ready' }],
+        spaces: [makeSpace({ id: 'sp-1', name: 'Alpha', active: true })],
+        terminals: [
+          makeTerminal({
+            address: 't-id',
+            status: 'idle',
+            statusMs: termSince,
+            spaceLabel: 'sp-1',
+          }),
+          makeTerminal({
+            address: 't-wb',
+            status: 'working',
+            statusMs: termSince,
+            spaceLabel: 'sp-1',
+          }),
+        ],
+        agents: [mkAgent('t-id', 'done'), mkAgent('t-wb', 'blocked')],
+      }),
+      NOW,
+    );
+    const idEv = snap.events.find((e) => e.bodyId === 'planet:t-id');
+    const wbEv = snap.events.find((e) => e.bodyId === 'planet:t-wb');
+    expect(idEv?.kind).toBe('completion');
+    expect(idEv?.atMs).toBe(agentSince);
+    expect(wbEv?.kind).toBe('transition');
+    expect(wbEv?.atMs).toBeNull();
+  });
 });

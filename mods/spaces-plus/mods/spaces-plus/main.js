@@ -6032,10 +6032,12 @@ function connectionStateOf(rawMachine) {
   }
 }
 function createDraftFromTerminal(term, agent, pane) {
-  const status = term.status;
-  if (status === null) {
+  const termStatus = term.status;
+  if (termStatus === null) {
     throw new Error("Expected terminal with non-null agent status");
   }
+  const status = termStatus === "idle" && agent?.status === "done" ? "done" : termStatus;
+  const agentMatchesDisplayedStatus = agent === void 0 || agent.status === status || status === "done" && agent.status === "idle";
   const machineKey = machineKeyFromAddress(term.address);
   const machineId = machineIdOf(machineKey);
   const machineName = machineLabelOf(machineKey);
@@ -6052,13 +6054,13 @@ function createDraftFromTerminal(term, agent, pane) {
   const foregroundModel = launchModel === null ? extractModelFromArgv(term.foregroundArgv) : null;
   const modelName = launchModel ?? foregroundModel;
   const modelSource = launchModel !== null ? "launch-command" : foregroundModel !== null ? "foreground-command" : null;
-  const agentSince = agent?.sinceMs ?? null;
-  const termSince = term.statusMs;
+  const agentSince = agentMatchesDisplayedStatus ? agent?.sinceMs ?? null : null;
+  const termSince = agentMatchesDisplayedStatus ? term.statusMs : null;
   const sinceMs = agentSince ?? termSince;
   const sinceSource = agentSince !== null ? "agent" : termSince !== null ? "terminal" : null;
   const isBlocked = status === "blocked";
   const statusMsg = term.statusMessage !== null && term.statusMessage.trim().length > 0 ? term.statusMessage.trim() : null;
-  const unreadCompletion = status !== "done" ? false : agent === void 0 ? null : agent.status === "done";
+  const unreadCompletion = status !== "done" ? false : agent === void 0 ? null : agent.status === "done" ? true : agent.status === "idle" ? false : null;
   const body = {
     id: `planet:${term.address}`,
     address: term.address,
@@ -13118,6 +13120,7 @@ var SpacesPlus = class extends View {
     if (this.cachedLiveInput !== null && this.cachedLiveSnapshot !== null && this.cachedLiveIndex !== null && this.cachedLiveFactory === liveFactory && sameLiveInput(this.cachedLiveInput, input)) {
       return { snapshot: this.cachedLiveSnapshot, index: this.cachedLiveIndex };
     }
+    this.nowMs = Date.now();
     const baseLive = buildLiveSnapshot(input, this.nowMs);
     const nextLive = liveFactory !== null ? { ...baseLive, factories: [liveFactory] } : baseLive;
     const nextIndex = indexSnapshot(nextLive);
