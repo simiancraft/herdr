@@ -9,7 +9,6 @@ import type {
   Task,
 } from 'gpui-kit';
 import { image, View } from 'gpui-kit';
-import type { BoardConfig } from './io/cache.ts';
 import {
   formatCacheNotice,
   loadBoardConfig,
@@ -25,23 +24,16 @@ import {
   peekTerminal,
   pinTerminal,
 } from './io/commands.ts';
+import type { FactoryLoaderHost } from './io/factory-loader.ts';
+import { FactoryLoader } from './io/factory-loader.ts';
 import { fetchBoardPages } from './io/github.ts';
 import { isChecking, isWindowVisible, readHerdrInput } from './io/herdr.ts';
 import type { ParsedModProps } from './io/props.ts';
 import { readModProps } from './io/props.ts';
 import { ART } from './model/assets.ts';
 import { BURNDOWN_BLUEPRINT } from './model/blueprint.data.ts';
-import { parseBoardUrl } from './model/board-url.ts';
 import { buildDemoSnapshot } from './model/demo.ts';
 import type { FactoryLoadState } from './model/factory/load.ts';
-import {
-  activeLoadedFactory,
-  beginFactoryLoad,
-  canStartManualFactoryRefresh,
-  completeFactoryLoad,
-  failFactoryLoad,
-  shouldAutoRefreshFactory,
-} from './model/factory/load.ts';
 import { buildFactorySnapshot } from './model/factory/snapshot.ts';
 import { findLaneAnchorIndex } from './model/factory/station.ts';
 import { quantizeViewport } from './model/geometry.ts';
@@ -92,6 +84,13 @@ import { renderUniverseCanvas } from './ui/universe/index.ts';
 
 const DOUBLE_CLICK_MS = 350;
 
+function loaderHost(cx: Context | AsyncContext): FactoryLoaderHost {
+  return {
+    spawn: (run) => cx.spawn((asyncCx) => run(loaderHost(asyncCx))),
+    notify: () => cx.notify(),
+  };
+}
+
 export default class SpacesPlus extends View {
   private modProps: ParsedModProps = {
     demo: false,
@@ -106,21 +105,26 @@ export default class SpacesPlus extends View {
   private inspectorScrollHandle: ScrollHandle | null = null;
   private laneScrollHandle: VirtualListScrollHandle | null = null;
   private clockTask: Task | null = null;
-  private factoryInitTask: Task | null = null;
-  private factoryRefreshTask: Task | null = null;
-  private factoryConfigSaveTask: Task | null = null;
   private syncingFilterInput = false;
   private syncingBoardUrlInput = false;
-  private boardConfig: BoardConfig | null = null;
-  private liveFactoryState: FactoryLoadState = { kind: 'never-loaded' };
-  private factoryCacheNotice: string | null = null;
-  private editingBoardConfig = false;
-  private boardUrlDraft = '';
-  private boardMachineDraft: string | null = null;
-  private factoryRefreshInFlight = false;
-  private lastFactoryAttemptAtMs: number | null = null;
-  private factoryRefreshGeneration = 0;
-  private factoryConfigSaveGeneration = 0;
+  private readonly factoryLoader = new FactoryLoader({
+    fetchPages: (target, options) => fetchBoardPages(target, options),
+    loadConfig: () => loadBoardConfig(),
+    saveConfig: (config) => saveBoardConfig(config),
+    loadCache: (url) => loadCachedFactory(url),
+    saveCache: (entry) => saveCachedFactory(entry),
+    formatCacheNotice,
+    buildSnapshot: (pages, fetchedAtMs) =>
+      buildFactorySnapshot(pages, BURNDOWN_BLUEPRINT, fetchedAtMs),
+    now: () => Date.now(),
+    isChecking: () => isChecking(),
+    isVisible: () => isWindowVisible(),
+    isDemoMode: () => this.nav.demoMode,
+    onSyncUrlDraft: (url) => this.syncBoardUrlInput(url),
+    onSnapshotFetchedAt: (fetchedAtMs) => {
+      this.nowMs = fetchedAtMs;
+    },
+  });
   private viewportWidth = 1600;
   private viewportHeight = 960;
   private nowMs = Date.now();
@@ -283,26 +287,19 @@ export default class SpacesPlus extends View {
     onSelectBranch: (branch: FactoryColumn, cx: Context) =>
       this.dispatch({ type: 'select-factory-branch', branch }, cx),
     onClearFamily: (cx: Context) => this.dispatch({ type: 'clear-family' }, cx),
-    onRefreshBoard: (cx: Context) => this.startFactoryRefresh(cx),
+    onRefreshBoard: (cx: Context) => this.factoryLoader.startRefresh(loaderHost(cx)),
     onOpenBoardConfig: (cx: Context) => {
-      this.editingBoardConfig = true;
-      this.boardUrlDraft = this.boardConfig?.url ?? this.boardUrlDraft;
-      this.boardMachineDraft = this.boardConfig?.machine ?? null;
-      this.syncBoardUrlInput(this.boardUrlDraft);
+      this.factoryLoader.openConfig();
       cx.notify();
     },
     onSelectConfigMachine: (machine: string | null, cx: Context) => {
-      if (this.boardMachineDraft === machine) return;
-      this.boardMachineDraft = machine;
-      cx.notify();
+      if (this.factoryLoader.setMachineDraft(machine)) {
+        cx.notify();
+      }
     },
     onSaveBoardConfig: (cx: Context) => this.saveBoardConfiguration(cx),
     onCancelBoardConfig: (cx: Context) => {
-      if (this.boardConfig === null) return;
-      this.editingBoardConfig = false;
-      this.boardUrlDraft = this.boardConfig.url;
-      this.boardMachineDraft = this.boardConfig.machine;
-      this.syncBoardUrlInput(this.boardConfig.url);
+      if (!this.factoryLoader.cancelConfig()) return;
       this.boardUrlInput?.blur();
       this.focusHandle?.focus();
       cx.notify();
@@ -427,8 +424,7 @@ export default class SpacesPlus extends View {
     this.boardUrlInput.on('change', (_e, innerCx) => {
       if (this.syncingBoardUrlInput) return;
       const value = this.boardUrlInput?.value() ?? '';
-      if (value !== this.boardUrlDraft) {
-        this.boardUrlDraft = value;
+      if (this.factoryLoader.setUrlDraft(value)) {
         innerCx.notify();
       }
     });
@@ -437,40 +433,12 @@ export default class SpacesPlus extends View {
     });
 
     if (!isChecking()) {
-      this.factoryInitTask = cx.spawn(async (asyncCx) => {
-        const config = await loadBoardConfig();
-        if (config === null) return;
-        this.boardConfig = config;
-        this.boardUrlDraft = config.url;
-        this.boardMachineDraft = config.machine;
-        this.syncBoardUrlInput(config.url);
-
-        const cached = await loadCachedFactory(config.url);
-        if (cached !== null) {
-          this.liveFactoryState = completeFactoryLoad(cached.factory, cached.fetchedAtMs);
-          asyncCx.notify();
-        }
-        if (!this.nav.demoMode) {
-          this.startFactoryRefresh(asyncCx);
-        }
-      });
+      this.factoryLoader.startInit(loaderHost(cx));
 
       this.clockTask = cx.timer.every(15_000, (tickCx) => {
         if (!isWindowVisible()) return;
         this.nowMs = Date.now();
-        if (
-          shouldAutoRefreshFactory({
-            hasConfig: this.boardConfig !== null,
-            demoMode: this.nav.demoMode,
-            isChecking: isChecking(),
-            isVisible: isWindowVisible(),
-            inFlight: this.factoryRefreshInFlight,
-            lastAttemptAtMs: this.lastFactoryAttemptAtMs,
-            nowMs: this.nowMs,
-          })
-        ) {
-          this.startFactoryRefresh(tickCx);
-        } else {
+        if (!this.factoryLoader.maybeAutoRefresh(loaderHost(tickCx), this.nowMs)) {
           tickCx.notify();
         }
       });
@@ -482,18 +450,7 @@ export default class SpacesPlus extends View {
       this.clockTask.cancel();
       this.clockTask = null;
     }
-    if (this.factoryInitTask !== null) {
-      this.factoryInitTask.cancel();
-      this.factoryInitTask = null;
-    }
-    if (this.factoryRefreshTask !== null) {
-      this.factoryRefreshTask.cancel();
-      this.factoryRefreshTask = null;
-    }
-    if (this.factoryConfigSaveTask !== null) {
-      this.factoryConfigSaveTask.cancel();
-      this.factoryConfigSaveTask = null;
-    }
+    this.factoryLoader.close();
     this.inspectorScrollHandle?.release();
     this.inspectorScrollHandle = null;
     this.laneScrollHandle?.release();
@@ -513,127 +470,10 @@ export default class SpacesPlus extends View {
     }
   }
 
-  private startFactoryRefresh(cx: Context): void {
-    const config = this.boardConfig;
-    if (
-      config === null ||
-      !canStartManualFactoryRefresh({
-        hasConfig: true,
-        demoMode: this.nav.demoMode,
-        isChecking: isChecking(),
-        inFlight: this.factoryRefreshInFlight,
-      })
-    ) {
-      return;
-    }
-
-    const target = parseBoardUrl(config.url);
-    if (target === null) {
-      this.liveFactoryState = failFactoryLoad(
-        this.liveFactoryState,
-        'Saved board URL is not a valid GitHub org or user project URL.',
-      );
-      cx.notify();
-      return;
-    }
-
-    this.factoryRefreshInFlight = true;
-    this.lastFactoryAttemptAtMs = Date.now();
-    this.liveFactoryState = beginFactoryLoad(this.liveFactoryState);
-    const generation = ++this.factoryRefreshGeneration;
-    cx.notify();
-
-    this.factoryRefreshTask = cx.spawn(async (asyncCx) => {
-      try {
-        const pages = await fetchBoardPages(target, { machine: config.machine });
-        if (generation !== this.factoryRefreshGeneration) return;
-        const fetchedAtMs = Date.now();
-        const factory = buildFactorySnapshot(pages, BURNDOWN_BLUEPRINT, fetchedAtMs);
-        this.liveFactoryState = completeFactoryLoad(factory, fetchedAtMs);
-        this.nowMs = fetchedAtMs;
-        const saveResult = await saveCachedFactory({
-          url: target.url,
-          machine: config.machine,
-          fetchedAtMs,
-          factory,
-        });
-        if (generation === this.factoryRefreshGeneration) {
-          this.factoryCacheNotice = formatCacheNotice(saveResult);
-        }
-      } catch (error) {
-        if (generation !== this.factoryRefreshGeneration) return;
-        const message = error instanceof Error ? error.message : String(error);
-        this.liveFactoryState = failFactoryLoad(this.liveFactoryState, message);
-      } finally {
-        if (generation === this.factoryRefreshGeneration) {
-          this.factoryRefreshInFlight = false;
-          this.factoryRefreshTask = null;
-          asyncCx.notify();
-        }
-      }
-    });
-  }
-
   private saveBoardConfiguration(cx: Context): void {
-    const parsed = parseBoardUrl(this.boardUrlDraft);
-    if (parsed === null || isChecking()) return;
-
-    const nextConfig: BoardConfig = {
-      url: parsed.url,
-      machine: this.boardMachineDraft,
-    };
-    const urlChanged = this.boardConfig?.url !== nextConfig.url;
-    const machineChanged = this.boardConfig?.machine !== nextConfig.machine;
-
-    this.boardConfig = nextConfig;
-    this.boardUrlDraft = nextConfig.url;
-    this.syncBoardUrlInput(nextConfig.url);
-    this.editingBoardConfig = false;
+    if (!this.factoryLoader.saveConfig(loaderHost(cx))) return;
     this.boardUrlInput?.blur();
     this.focusHandle?.focus();
-
-    if (this.factoryConfigSaveTask !== null) {
-      this.factoryConfigSaveTask.cancel();
-      this.factoryConfigSaveTask = null;
-    }
-    if (urlChanged || machineChanged) {
-      if (this.factoryRefreshTask !== null) {
-        this.factoryRefreshTask.cancel();
-        this.factoryRefreshTask = null;
-      }
-      this.factoryRefreshInFlight = false;
-      this.factoryRefreshGeneration += 1;
-    }
-    if (urlChanged) {
-      this.liveFactoryState = { kind: 'never-loaded' };
-      this.factoryCacheNotice = null;
-    }
-    const saveGen = ++this.factoryConfigSaveGeneration;
-    cx.notify();
-
-    this.factoryConfigSaveTask = cx.spawn(async (asyncCx) => {
-      try {
-        try {
-          await saveBoardConfig(nextConfig);
-        } catch {
-          // Proceed with loading even if persistence fails.
-        }
-        if (saveGen !== this.factoryConfigSaveGeneration) return;
-        if (urlChanged) {
-          const cached = await loadCachedFactory(nextConfig.url);
-          if (saveGen !== this.factoryConfigSaveGeneration) return;
-          if (cached !== null && this.boardConfig?.url === nextConfig.url) {
-            this.liveFactoryState = completeFactoryLoad(cached.factory, cached.fetchedAtMs);
-            asyncCx.notify();
-          }
-        }
-        this.startFactoryRefresh(asyncCx);
-      } finally {
-        if (saveGen === this.factoryConfigSaveGeneration) {
-          this.factoryConfigSaveTask = null;
-        }
-      }
-    });
   }
 
   private currentData(): { snapshot: SpacesPlusSnapshot; index: SnapshotIndex } {
@@ -649,7 +489,7 @@ export default class SpacesPlus extends View {
     }
 
     const input = readHerdrInput();
-    const liveFactory = activeLoadedFactory(this.liveFactoryState);
+    const liveFactory = this.factoryLoader.snapshot().activeFactory;
     if (
       this.cachedLiveInput !== null &&
       this.cachedLiveSnapshot !== null &&
@@ -752,17 +592,8 @@ export default class SpacesPlus extends View {
     if (
       action.type === 'toggle-demo' &&
       !next.demoMode &&
-      shouldAutoRefreshFactory({
-        hasConfig: this.boardConfig !== null,
-        demoMode: next.demoMode,
-        isChecking: isChecking(),
-        isVisible: isWindowVisible(),
-        inFlight: this.factoryRefreshInFlight,
-        lastAttemptAtMs: this.lastFactoryAttemptAtMs,
-        nowMs: Date.now(),
-      })
+      this.factoryLoader.maybeAutoRefresh(loaderHost(cx), Date.now())
     ) {
-      this.startFactoryRefresh(cx);
       return;
     }
     cx.notify();
@@ -781,11 +612,7 @@ export default class SpacesPlus extends View {
     }
 
     if (event.key === 'escape') {
-      if (this.editingBoardConfig && this.boardConfig !== null) {
-        this.editingBoardConfig = false;
-        this.boardUrlDraft = this.boardConfig.url;
-        this.boardMachineDraft = this.boardConfig.machine;
-        this.syncBoardUrlInput(this.boardConfig.url);
+      if (this.factoryLoader.snapshot().editingConfig && this.factoryLoader.cancelConfig()) {
         cx.notify();
         return;
       }
@@ -833,6 +660,7 @@ export default class SpacesPlus extends View {
 
   override render(): NativeElement {
     const t = uiTokens();
+    const loader = this.factoryLoader.snapshot();
     const { snapshot, index } = this.currentData();
     const cam = cameraFields(this.nav.camera);
     const currentFactory = activeFactory(snapshot, index, cam.factoryId);
@@ -869,7 +697,7 @@ export default class SpacesPlus extends View {
       narrowWindow,
       inspectorOpen,
       factoryBoardConfigured:
-        this.nav.demoMode || this.boardConfig !== null || currentFactory !== null,
+        this.nav.demoMode || loader.boardConfig !== null || currentFactory !== null,
       replayEventId: this.nav.replayEventId,
       reducedMotion: this.nav.reducedMotion,
       modePresentation,
@@ -915,23 +743,22 @@ export default class SpacesPlus extends View {
                       },
                     } satisfies FactoryLoadState)
                   : { kind: 'never-loaded' }
-                : this.liveFactoryState,
-              cacheNotice: this.nav.demoMode ? null : this.factoryCacheNotice,
+                : loader.loadState,
+              cacheNotice: this.nav.demoMode ? null : loader.cacheNotice,
               boardConfigControls:
                 !this.nav.demoMode && this.boardUrlInput !== null
                   ? ({
-                      configuredUrl: this.boardConfig?.url ?? null,
-                      configuredMachine: this.boardConfig?.machine ?? null,
-                      editing: this.editingBoardConfig,
-                      canCancel: this.boardConfig !== null,
-                      urlDraft: this.boardUrlDraft,
+                      configuredUrl: loader.boardConfig?.url ?? null,
+                      configuredMachine: loader.boardConfig?.machine ?? null,
+                      editing: loader.editingConfig,
+                      canCancel: loader.boardConfig !== null,
+                      urlDraft: loader.urlDraft,
                       urlInput: this.boardUrlInput,
-                      machineDraft: this.boardMachineDraft,
+                      machineDraft: loader.machineDraft,
                       availableMachines: snapshot.machines
                         .map((m) => m.machineKey)
                         .filter((k): k is string => k !== null && k.length > 0),
-                      savingOrLoading:
-                        this.factoryRefreshInFlight || this.liveFactoryState.kind === 'loading',
+                      savingOrLoading: loader.savingOrLoading,
                     } satisfies FactoryConfigControls)
                   : null,
               index,

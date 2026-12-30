@@ -1,0 +1,617 @@
+import { describe, expect, mock, test } from 'bun:test';
+import type {
+  BoardConfig,
+  CachedFactory,
+  SaveCacheResult,
+} from '../../../src/mods/spaces-plus/io/cache.ts';
+import type {
+  FactoryLoaderDeps,
+  FactoryLoaderHost,
+} from '../../../src/mods/spaces-plus/io/factory-loader.ts';
+import { FactoryLoader } from '../../../src/mods/spaces-plus/io/factory-loader.ts';
+import { BURNDOWN_BLUEPRINT } from '../../../src/mods/spaces-plus/model/blueprint.data.ts';
+import type { BoardTarget } from '../../../src/mods/spaces-plus/model/board-url.ts';
+import { FACTORY_REFRESH_INTERVAL_MS } from '../../../src/mods/spaces-plus/model/factory/load.ts';
+import { buildFactorySnapshot } from '../../../src/mods/spaces-plus/model/factory/snapshot.ts';
+import type { Factory } from '../../../src/mods/spaces-plus/model/types.ts';
+
+// Mock Herdr's runtime-only `'herdr'` module before dynamically importing cache.ts for formatCacheNotice.
+await mock.module('herdr', () => ({
+  appHome: () => '/home/me/.config/herdr-app',
+  checking: () => false,
+  exec: async () => ({ code: 1, stdout: '', stderr: 'unexpected default exec call' }),
+  readTextFile: async () => null,
+  writeTextFile: async () => null,
+}));
+
+const { formatCacheNotice } = await import('../../../src/mods/spaces-plus/io/cache.ts');
+
+interface Deferred<T> {
+  promise: Promise<T>;
+  resolve: (value: T) => void;
+  reject: (reason?: unknown) => void;
+}
+
+function deferred<T>(): Deferred<T> {
+  let resolve!: (value: T) => void;
+  let reject!: (reason?: unknown) => void;
+  const promise = new Promise<T>((res, rej) => {
+    resolve = res;
+    reject = rej;
+  });
+  return { promise, resolve, reject };
+}
+
+function makeBoardPage(title: string, cardCount: number, totalCount = cardCount): unknown {
+  const nodes = Array.from({ length: cardCount }, (_, idx) => ({
+    id: `item-${title}-${idx + 1}`,
+    status: { name: '📏 Inbox', updatedAt: '2026-10-10T08:00:00Z' },
+    content: {
+      __typename: 'Issue',
+      number: idx + 1,
+      title: `feat: ${title} card ${idx + 1}`,
+      url: `https://github.com/example-org/demo-repo/issues/${idx + 1}`,
+      repository: { nameWithOwner: 'example-org/demo-repo' },
+      state: 'OPEN',
+    },
+  }));
+  return {
+    data: {
+      organization: {
+        projectV2: {
+          title,
+          url: 'https://github.com/orgs/example-org/projects/6',
+          updatedAt: '2026-10-10T09:00:00Z',
+          fields: {
+            nodes: [{ name: 'Status', options: [{ name: '📏 Inbox' }] }],
+          },
+          items: {
+            totalCount,
+            pageInfo: { hasNextPage: false, endCursor: null },
+            nodes,
+          },
+        },
+      },
+    },
+  };
+}
+
+function makeFactory(title: string, cardCount: number, fetchedAtMs: number): Factory {
+  return buildFactorySnapshot([makeBoardPage(title, cardCount)], BURNDOWN_BLUEPRINT, fetchedAtMs);
+}
+
+interface TestHarness {
+  loader: FactoryLoader;
+  host: FactoryLoaderHost;
+  flush: () => Promise<void>;
+  notifyCount: () => number;
+  cancelCount: () => number;
+  syncedUrls: string[];
+  fetchedTimestamps: number[];
+  setNow: (ms: number) => void;
+  setChecking: (value: boolean) => void;
+  setVisible: (value: boolean) => void;
+  setDemoMode: (value: boolean) => void;
+}
+
+function createHarness(overrides: Partial<FactoryLoaderDeps> = {}): TestHarness {
+  let nowMs = 1_000_000;
+  let checking = false;
+  let visible = true;
+  let demoMode = false;
+  let notifies = 0;
+  let cancels = 0;
+  const pending: Promise<void>[] = [];
+  const syncedUrls: string[] = [];
+  const fetchedTimestamps: number[] = [];
+
+  const host: FactoryLoaderHost = {
+    spawn: (run) => {
+      const p = run(host);
+      pending.push(p);
+      return {
+        cancel: () => {
+          cancels += 1;
+        },
+      };
+    },
+    notify: () => {
+      notifies += 1;
+    },
+  };
+
+  const deps: FactoryLoaderDeps = {
+    fetchPages: async () => [makeBoardPage('Board A', 2)],
+    loadConfig: async () => null,
+    saveConfig: async () => {},
+    loadCache: async () => null,
+    saveCache: async () => ({ saved: true, bytes: 512 }),
+    formatCacheNotice,
+    buildSnapshot: (pages, fetchedAtMs) =>
+      buildFactorySnapshot(pages, BURNDOWN_BLUEPRINT, fetchedAtMs),
+    now: () => nowMs,
+    isChecking: () => checking,
+    isVisible: () => visible,
+    isDemoMode: () => demoMode,
+    onSyncUrlDraft: (url) => {
+      syncedUrls.push(url);
+    },
+    onSnapshotFetchedAt: (ts) => {
+      fetchedTimestamps.push(ts);
+    },
+    ...overrides,
+  };
+
+  const loader = new FactoryLoader(deps);
+
+  const flush = async (): Promise<void> => {
+    for (let i = 0; i < 6; i += 1) {
+      await Promise.resolve();
+      const batch = pending.splice(0, pending.length);
+      if (batch.length > 0) {
+        await Promise.all(batch);
+      }
+    }
+  };
+
+  return {
+    loader,
+    host,
+    flush,
+    notifyCount: () => notifies,
+    cancelCount: () => cancels,
+    syncedUrls,
+    fetchedTimestamps,
+    setNow: (ms) => {
+      nowMs = ms;
+    },
+    setChecking: (v) => {
+      checking = v;
+    },
+    setVisible: (v) => {
+      visible = v;
+    },
+    setDemoMode: (v) => {
+      demoMode = v;
+    },
+  };
+}
+
+const BOARD_A_URL = 'https://github.com/orgs/example-org/projects/6';
+const BOARD_B_URL = 'https://github.com/orgs/example-org/projects/7';
+
+describe('io/factory-loader contract', () => {
+  test('cached reopen shows cached cards immediately then refreshes in the background', async () => {
+    const cachedFactory = makeFactory('Cached Board', 3, 900_000);
+    const fetchGate = deferred<unknown[]>();
+    const savedCaches: CachedFactory[] = [];
+
+    const h = createHarness({
+      loadConfig: async () => ({ url: BOARD_A_URL, machine: 'desk' }),
+      loadCache: async (url) =>
+        url === BOARD_A_URL
+          ? { url, machine: 'desk', fetchedAtMs: 900_000, factory: cachedFactory }
+          : null,
+      fetchPages: () => fetchGate.promise,
+      saveCache: (entry) => {
+        savedCaches.push(entry);
+        return Promise.resolve({ saved: true, bytes: 1024 });
+      },
+    });
+
+    h.loader.startInit(h.host);
+    // Let config + cache load run while gh fetch is still pending
+    await Promise.resolve();
+    await Promise.resolve();
+    await Promise.resolve();
+    await Promise.resolve();
+
+    const mid = h.loader.snapshot();
+    expect(mid.boardConfig).toEqual({ url: BOARD_A_URL, machine: 'desk' });
+    expect(mid.loadState.kind).toBe('loading');
+    if (mid.loadState.kind === 'loading') {
+      expect(mid.loadState.previous?.factory.name).toBe('Cached Board');
+      expect(mid.loadState.previous?.factory.cards).toHaveLength(3);
+      expect(mid.loadState.previous?.fetchedAtMs).toBe(900_000);
+    }
+    expect(mid.activeFactory?.cards).toHaveLength(3);
+    expect(h.syncedUrls).toEqual([BOARD_A_URL]);
+
+    // Now the live fetch completes with fresh cards
+    h.setNow(1_050_000);
+    fetchGate.resolve([makeBoardPage('Fresh Board', 5)]);
+    await h.flush();
+
+    const done = h.loader.snapshot();
+    expect(done.loadState.kind).toBe('ready');
+    if (done.loadState.kind === 'ready') {
+      expect(done.loadState.current.factory.name).toBe('Fresh Board');
+      expect(done.loadState.current.factory.cards).toHaveLength(5);
+      expect(done.loadState.current.fetchedAtMs).toBe(1_050_000);
+    }
+    expect(savedCaches).toHaveLength(1);
+    expect(savedCaches[0]?.machine).toBe('desk');
+    expect(savedCaches[0]?.fetchedAtMs).toBe(1_050_000);
+    expect(h.fetchedTimestamps).toEqual([1_050_000]);
+  });
+
+  test('refresh is strictly single-flight across manual and auto refresh calls', async () => {
+    let fetchCalls = 0;
+    let gate = deferred<unknown[]>();
+
+    const h = createHarness({
+      loadConfig: async () => ({ url: BOARD_A_URL, machine: null }),
+      fetchPages: () => {
+        fetchCalls += 1;
+        return gate.promise;
+      },
+    });
+
+    h.loader.startInit(h.host);
+    await Promise.resolve();
+    await Promise.resolve();
+    await Promise.resolve();
+    expect(fetchCalls).toBe(1);
+    expect(h.loader.snapshot().savingOrLoading).toBe(true);
+
+    // Second manual refresh and auto refresh during in-flight must not start another gh read
+    h.loader.startRefresh(h.host);
+    h.setNow(1_000_000 + FACTORY_REFRESH_INTERVAL_MS + 1_000);
+    expect(h.loader.maybeAutoRefresh(h.host, 1_000_000 + FACTORY_REFRESH_INTERVAL_MS + 1_000)).toBe(
+      false,
+    );
+    expect(fetchCalls).toBe(1);
+
+    // Complete first read -> next manual refresh runs normally
+    gate.resolve([makeBoardPage('First', 2)]);
+    await h.flush();
+    expect(h.loader.snapshot().savingOrLoading).toBe(false);
+
+    gate = deferred<unknown[]>();
+    h.loader.startRefresh(h.host);
+    expect(fetchCalls).toBe(2);
+    gate.resolve([makeBoardPage('Second', 4)]);
+    await h.flush();
+    expect(h.loader.snapshot().activeFactory?.cards).toHaveLength(4);
+  });
+
+  test('result or error from an older generation never overwrites a newer save/refresh', async () => {
+    const fetchA = deferred<unknown[]>();
+    const fetchB = deferred<unknown[]>();
+    const requestedUrls: string[] = [];
+
+    const h = createHarness({
+      loadConfig: async () => ({ url: BOARD_A_URL, machine: null }),
+      fetchPages: (target: BoardTarget) => {
+        requestedUrls.push(target.url);
+        return target.url === BOARD_A_URL ? fetchA.promise : fetchB.promise;
+      },
+    });
+
+    h.loader.startInit(h.host);
+    await Promise.resolve();
+    await Promise.resolve();
+    await Promise.resolve();
+    expect(requestedUrls).toEqual([BOARD_A_URL]);
+
+    // Switch to Board B while Board A's read is still in flight
+    h.loader.openConfig();
+    h.loader.setUrlDraft(BOARD_B_URL);
+    expect(h.loader.saveConfig(h.host)).toBe(true);
+    await Promise.resolve();
+    await Promise.resolve();
+    await Promise.resolve();
+    expect(requestedUrls).toEqual([BOARD_A_URL, BOARD_B_URL]);
+
+    // Newer generation B completes first
+    h.setNow(2_000_000);
+    fetchB.resolve([makeBoardPage('Board B', 6)]);
+    await Promise.resolve();
+    await Promise.resolve();
+    await Promise.resolve();
+    await Promise.resolve();
+
+    expect(h.loader.snapshot().loadState.kind).toBe('ready');
+    expect(h.loader.snapshot().activeFactory?.name).toBe('Board B');
+    expect(h.loader.snapshot().activeFactory?.cards).toHaveLength(6);
+
+    // Stale generation A resolves late -> MUST be ignored completely
+    h.setNow(2_100_000);
+    fetchA.resolve([makeBoardPage('Stale Board A', 1)]);
+    await h.flush();
+
+    expect(h.loader.snapshot().loadState.kind).toBe('ready');
+    expect(h.loader.snapshot().activeFactory?.name).toBe('Board B');
+    expect(h.loader.snapshot().activeFactory?.cards).toHaveLength(6);
+    expect(h.loader.snapshot().savingOrLoading).toBe(false);
+
+    // Older generation rejecting late also never overwrites a newer ready state with stale
+    const fetch1 = deferred<unknown[]>();
+    const fetch2 = deferred<unknown[]>();
+    let n = 0;
+    const hErr = createHarness({
+      loadConfig: async () => ({ url: BOARD_A_URL, machine: null }),
+      fetchPages: () => {
+        n += 1;
+        return n === 1 ? fetch1.promise : fetch2.promise;
+      },
+    });
+    hErr.loader.startInit(hErr.host);
+    await Promise.resolve();
+    await Promise.resolve();
+    await Promise.resolve();
+    hErr.loader.openConfig();
+    hErr.loader.setMachineDraft('desk');
+    expect(hErr.loader.saveConfig(hErr.host)).toBe(true);
+    await Promise.resolve();
+    await Promise.resolve();
+    await Promise.resolve();
+    fetch2.resolve([makeBoardPage('Board B Desk', 4)]);
+    await Promise.resolve();
+    await Promise.resolve();
+    await Promise.resolve();
+    await Promise.resolve();
+    fetch1.reject(new Error('late error from superseded generation'));
+    await hErr.flush();
+    expect(hErr.loader.snapshot().loadState.kind).toBe('ready');
+    expect(hErr.loader.snapshot().activeFactory?.name).toBe('Board B Desk');
+  });
+
+  test('failed refresh after a good load becomes stale preserving the last complete board (including M2 incomplete reads)', async () => {
+    let attempt = 0;
+    const h = createHarness({
+      loadConfig: async () => ({ url: BOARD_A_URL, machine: null }),
+      fetchPages: () => {
+        attempt += 1;
+        if (attempt === 1) return Promise.resolve([makeBoardPage('Good Board', 4)]);
+        if (attempt === 2) return Promise.reject(new Error('gh auth required on desk'));
+        // Attempt 3: M2 incomplete board read (totalCount 10 but only 2 nodes returned)
+        return Promise.resolve([makeBoardPage('Short Board', 2, 10)]);
+      },
+    });
+
+    h.setNow(1_000_000);
+    h.loader.startInit(h.host);
+    await h.flush();
+
+    expect(h.loader.snapshot().loadState.kind).toBe('ready');
+    expect(h.loader.snapshot().activeFactory?.cards).toHaveLength(4);
+
+    // Attempt 2: gh failure -> stale with previous complete board preserved
+    h.setNow(1_500_000);
+    h.loader.startRefresh(h.host);
+    await h.flush();
+
+    const stale1 = h.loader.snapshot().loadState;
+    expect(stale1.kind).toBe('stale');
+    if (stale1.kind === 'stale') {
+      expect(stale1.current.factory.name).toBe('Good Board');
+      expect(stale1.current.factory.cards).toHaveLength(4);
+      expect(stale1.current.fetchedAtMs).toBe(1_000_000);
+      expect(stale1.failure).toContain('gh auth required on desk');
+    }
+
+    // Attempt 3: M2 incomplete read -> still stale with previous complete board preserved, never ready
+    h.setNow(1_600_000);
+    h.loader.startRefresh(h.host);
+    await h.flush();
+
+    const stale2 = h.loader.snapshot().loadState;
+    expect(stale2.kind).toBe('stale');
+    if (stale2.kind === 'stale') {
+      expect(stale2.current.factory.name).toBe('Good Board');
+      expect(stale2.current.factory.cards).toHaveLength(4);
+      expect(stale2.failure).toContain('Incomplete board read');
+    }
+  });
+
+  test('failed first load with no prior board enters failed state (never empty ready)', async () => {
+    const h = createHarness({
+      loadConfig: async () => ({ url: BOARD_A_URL, machine: null }),
+      fetchPages: () => Promise.reject(new Error('gh not installed on this machine')),
+    });
+
+    h.loader.startInit(h.host);
+    await h.flush();
+
+    expect(h.loader.snapshot().loadState).toEqual({
+      kind: 'failed',
+      failure: 'gh not installed on this machine',
+    });
+    expect(h.loader.snapshot().activeFactory).toBeNull();
+  });
+
+  test('save persists normalized URL and machine then loads cache and refreshes; invalid URL is refused', async () => {
+    const savedConfigs: BoardConfig[] = [];
+    const fetchCalls: Array<{ url: string; machine: string | null }> = [];
+
+    const h = createHarness({
+      saveConfig: (cfg) => {
+        savedConfigs.push(cfg);
+        return Promise.resolve();
+      },
+      fetchPages: (target, opts) => {
+        fetchCalls.push({ url: target.url, machine: opts.machine });
+        return Promise.resolve([makeBoardPage('Saved Board', 3)]);
+      },
+    });
+
+    // Invalid URL is refused
+    h.loader.setUrlDraft('https://example.com/not-a-board');
+    expect(h.loader.saveConfig(h.host)).toBe(false);
+    expect(savedConfigs).toEqual([]);
+
+    // Valid URL with view suffix normalizes to canonical project URL and runs on chosen machine
+    h.loader.openConfig();
+    h.loader.setUrlDraft(`${BOARD_A_URL}/views/1`);
+    h.loader.setMachineDraft('laptop');
+    expect(h.loader.saveConfig(h.host)).toBe(true);
+    expect(h.loader.snapshot().editingConfig).toBe(false);
+    expect(h.loader.snapshot().boardConfig).toEqual({ url: BOARD_A_URL, machine: 'laptop' });
+
+    await h.flush();
+    expect(savedConfigs).toEqual([{ url: BOARD_A_URL, machine: 'laptop' }]);
+    expect(fetchCalls).toEqual([{ url: BOARD_A_URL, machine: 'laptop' }]);
+    expect(h.loader.snapshot().loadState.kind).toBe('ready');
+    expect(h.loader.snapshot().activeFactory?.cards).toHaveLength(3);
+  });
+
+  test('cancel restores the saved URL and machine and leaves editing mode', async () => {
+    const h = createHarness({
+      loadConfig: async () => ({ url: BOARD_A_URL, machine: 'desk' }),
+    });
+
+    // Before any board is configured, cancel is a no-op returning false
+    expect(h.loader.cancelConfig()).toBe(false);
+
+    h.loader.startInit(h.host);
+    await h.flush();
+
+    h.loader.openConfig();
+    expect(h.loader.snapshot().editingConfig).toBe(true);
+    expect(h.loader.setUrlDraft(BOARD_B_URL)).toBe(true);
+    expect(h.loader.setMachineDraft('laptop')).toBe(true);
+    expect(h.loader.snapshot().urlDraft).toBe(BOARD_B_URL);
+    expect(h.loader.snapshot().machineDraft).toBe('laptop');
+
+    expect(h.loader.cancelConfig()).toBe(true);
+    expect(h.loader.snapshot().editingConfig).toBe(false);
+    expect(h.loader.snapshot().urlDraft).toBe(BOARD_A_URL);
+    expect(h.loader.snapshot().machineDraft).toBe('desk');
+    expect(h.syncedUrls[h.syncedUrls.length - 1]).toBe(BOARD_A_URL);
+  });
+
+  test('surfaces cache notice for too-large and write-failed results and clears it on success', async () => {
+    let nextSaveResult: SaveCacheResult = {
+      saved: false,
+      reason: 'too-large',
+      bytes: 1_500_000,
+      maxBytes: 1_048_576,
+    };
+
+    const h = createHarness({
+      loadConfig: async () => ({ url: BOARD_A_URL, machine: null }),
+      saveCache: async () => nextSaveResult,
+    });
+
+    h.loader.startInit(h.host);
+    await h.flush();
+    expect(h.loader.snapshot().cacheNotice).toContain('too large to cache');
+
+    nextSaveResult = { saved: false, reason: 'write-failed', message: 'disk full' };
+    h.loader.startRefresh(h.host);
+    await h.flush();
+    expect(h.loader.snapshot().cacheNotice).toContain('Could not save local board cache');
+
+    nextSaveResult = { saved: true, bytes: 2048 };
+    h.loader.startRefresh(h.host);
+    await h.flush();
+    expect(h.loader.snapshot().cacheNotice).toBeNull();
+
+    // Switching URL clears any prior cache notice and loads cached board for the new URL before refreshing
+    nextSaveResult = {
+      saved: false,
+      reason: 'too-large',
+      bytes: 1_500_000,
+      maxBytes: 1_048_576,
+    };
+    h.loader.startRefresh(h.host);
+    await h.flush();
+    expect(h.loader.snapshot().cacheNotice).toContain('too large to cache');
+
+    const boardBCache = makeFactory('Cached B', 7, 950_000);
+    const gateB = deferred<unknown[]>();
+    const hSwitch = createHarness({
+      loadConfig: async () => ({ url: BOARD_A_URL, machine: null }),
+      loadCache: async (url) =>
+        url === BOARD_B_URL
+          ? { url, machine: null, fetchedAtMs: 950_000, factory: boardBCache }
+          : null,
+      fetchPages: async (target) =>
+        target.url === BOARD_B_URL ? gateB.promise : [makeBoardPage('Board A', 2)],
+      saveCache: async () => ({
+        saved: false,
+        reason: 'too-large',
+        bytes: 1_500_000,
+        maxBytes: 1_048_576,
+      }),
+    });
+    hSwitch.loader.startInit(hSwitch.host);
+    await hSwitch.flush();
+    expect(hSwitch.loader.snapshot().cacheNotice).toContain('too large to cache');
+
+    hSwitch.loader.openConfig();
+    hSwitch.loader.setUrlDraft(BOARD_B_URL);
+    expect(hSwitch.loader.saveConfig(hSwitch.host)).toBe(true);
+    expect(hSwitch.loader.snapshot().cacheNotice).toBeNull();
+    await Promise.resolve();
+    await Promise.resolve();
+    await Promise.resolve();
+    await Promise.resolve();
+    expect(hSwitch.loader.snapshot().loadState.kind).toBe('loading');
+    expect(hSwitch.loader.snapshot().activeFactory?.name).toBe('Cached B');
+    expect(hSwitch.loader.snapshot().activeFactory?.cards).toHaveLength(7);
+
+    gateB.resolve([makeBoardPage('Fresh B', 8)]);
+    await hSwitch.flush();
+    expect(hSwitch.loader.snapshot().activeFactory?.name).toBe('Fresh B');
+  });
+
+  test('respects checking, demo mode, visibility, and 5-minute auto-refresh cadence and cancels tasks on close', async () => {
+    let fetchCalls = 0;
+    const h = createHarness({
+      loadConfig: async () => ({ url: BOARD_A_URL, machine: null }),
+      fetchPages: () => {
+        fetchCalls += 1;
+        return Promise.resolve([makeBoardPage('Board', 1)]);
+      },
+    });
+
+    // While checking, init does not run
+    h.setChecking(true);
+    h.loader.startInit(h.host);
+    await h.flush();
+    expect(fetchCalls).toBe(0);
+
+    // Demo mode loads config/cache on init without starting live gh refresh
+    h.setChecking(false);
+    h.setDemoMode(true);
+    h.loader.startInit(h.host);
+    await h.flush();
+    expect(h.loader.snapshot().boardConfig?.url).toBe(BOARD_A_URL);
+    expect(fetchCalls).toBe(0);
+
+    // Leaving demo mode allows auto-refresh immediately
+    h.setDemoMode(false);
+    h.setNow(1_000_000);
+    expect(h.loader.maybeAutoRefresh(h.host, 1_000_000)).toBe(true);
+    await h.flush();
+    expect(fetchCalls).toBe(1);
+
+    // Before 5 minutes -> skipped; when hidden -> skipped; at 5 minutes while visible -> refreshes
+    expect(h.loader.maybeAutoRefresh(h.host, 1_000_000 + FACTORY_REFRESH_INTERVAL_MS - 1)).toBe(
+      false,
+    );
+    h.setVisible(false);
+    expect(h.loader.maybeAutoRefresh(h.host, 1_000_000 + FACTORY_REFRESH_INTERVAL_MS)).toBe(false);
+    h.setVisible(true);
+    expect(h.loader.maybeAutoRefresh(h.host, 1_000_000 + FACTORY_REFRESH_INTERVAL_MS)).toBe(true);
+    await h.flush();
+    expect(fetchCalls).toBe(2);
+
+    // Active refresh task is cancelled cleanly on close()
+    const hold = deferred<unknown[]>();
+    const h2 = createHarness({
+      loadConfig: async () => ({ url: BOARD_A_URL, machine: null }),
+      fetchPages: async () => hold.promise,
+    });
+    h2.loader.startInit(h2.host);
+    await Promise.resolve();
+    await Promise.resolve();
+    await Promise.resolve();
+    h2.loader.close();
+    expect(h2.cancelCount()).toBeGreaterThanOrEqual(1);
+    hold.resolve([makeBoardPage('Ignored', 1)]);
+    await h2.flush();
+  });
+});
