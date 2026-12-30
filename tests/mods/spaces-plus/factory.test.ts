@@ -4,6 +4,7 @@ import {
   beginFactoryLoad,
   buildFactorySnapshot,
   completeFactoryLoad,
+  computeStationQueueHeight,
   defaultCollapsedPhases,
   type FactoryLoadState,
   factoryTotals,
@@ -12,6 +13,7 @@ import {
   findLaneAnchorIndex,
   firstDecisionStationId,
   phaseRoutes,
+  STATION_QUEUE_MIN_H,
   stationView,
 } from '../../../src/mods/spaces-plus/model/factory.ts';
 import { computeFamily } from '../../../src/mods/spaces-plus/model/family.ts';
@@ -1243,5 +1245,72 @@ describe('Factory pure UI-support helpers', () => {
     expect(findLaneAnchorIndex(cards, '5354', 'card-172')).toBe(0);
     expect(findLaneAnchorIndex(cards, 'nonexistent', 'card-172')).toBe(-1);
     expect(findLaneAnchorIndex(cards, '', null)).toBe(-1);
+  });
+
+  test('computeStationQueueHeight budgets tall, short-lane, Unclassified, and very small windows with strict positive minimum', () => {
+    // Tall window + 172-card lane with exits/details: fits strictly inside canvasHeight
+    const tallWithExits = computeStationQueueHeight({
+      canvasHeight: 874,
+      hasStation: true,
+      hasSummaryDetails: true,
+      totalContentHeight: 8_800,
+    });
+    expect(tallWithExits.summaryCap).toBe(156);
+    expect(tallWithExits.availableHeight).toBe(559);
+    expect(tallWithExits.listHeight).toBe(559);
+    // Fixed header (65) + fixed summary (summaryCap + 1 hairline) + search (77) + padding (16) + queue === canvasHeight
+    expect(65 + (tallWithExits.summaryCap + 1) + 77 + 16 + tallWithExits.availableHeight).toBe(874);
+
+    // Tall window + station without exits/details gets more queue room
+    const tallCompact = computeStationQueueHeight({
+      canvasHeight: 874,
+      hasStation: true,
+      hasSummaryDetails: false,
+      totalContentHeight: 8_800,
+    });
+    expect(tallCompact.summaryCap).toBe(84);
+    expect(tallCompact.availableHeight).toBe(631);
+    expect(tallCompact.listHeight).toBe(631);
+    expect(65 + (tallCompact.summaryCap + 1) + 77 + 16 + tallCompact.availableHeight).toBe(874);
+
+    // Short lane clamps down snugly to content height (with 64px floor)
+    const shortLane = computeStationQueueHeight({
+      canvasHeight: 874,
+      hasStation: true,
+      hasSummaryDetails: true,
+      totalContentHeight: 144,
+    });
+    expect(shortLane.listHeight).toBe(144);
+    const tinyLane = computeStationQueueHeight({
+      canvasHeight: 874,
+      hasStation: true,
+      hasSummaryDetails: true,
+      totalContentHeight: 20,
+    });
+    expect(tinyLane.listHeight).toBe(64);
+
+    // Unclassified has no summary section (summaryCap = 0)
+    const unclassified = computeStationQueueHeight({
+      canvasHeight: 874,
+      hasStation: false,
+      hasSummaryDetails: false,
+      totalContentHeight: 2_000,
+    });
+    expect(unclassified.summaryCap).toBe(0);
+    expect(unclassified.availableHeight).toBe(716);
+    expect(unclassified.listHeight).toBe(716);
+
+    // Very small / degenerate windows clamp to STATION_QUEUE_MIN_H (160px), never <= 0
+    for (const smallCanvasH of [240, 100, 0, -50]) {
+      const small = computeStationQueueHeight({
+        canvasHeight: smallCanvasH,
+        hasStation: true,
+        hasSummaryDetails: true,
+        totalContentHeight: 8_800,
+      });
+      expect(small.availableHeight).toBe(STATION_QUEUE_MIN_H);
+      expect(small.listHeight).toBe(STATION_QUEUE_MIN_H);
+      expect(small.listHeight).toBeGreaterThan(0);
+    }
   });
 });

@@ -3,7 +3,7 @@ import { h_flex, Input, Scrollbar, v_flex, v_virtual_list } from 'gpui-base';
 import type { Context, NativeElement } from 'gpui-kit';
 import { div, svg } from 'gpui-kit';
 import { ICONS } from '../model/assets.ts';
-import { filterLane } from '../model/factory.ts';
+import { computeStationQueueHeight, filterLane } from '../model/factory.ts';
 import { computeFamily } from '../model/family.ts';
 import {
   bodyLabel,
@@ -159,6 +159,39 @@ export function renderInspector(props: InspectorProps): NativeElement | null {
   }
 }
 
+function inspectorHeader(props: InspectorProps, title: string, subtitle: string): NativeElement {
+  const { t, handlers } = props;
+  return h_flex()
+    .w_full()
+    .h(64)
+    .flex_none()
+    .px(16)
+    .items_center()
+    .justify_between()
+    .gap(10)
+    .child(
+      v_flex()
+        .flex_1()
+        .min_w(0)
+        .gap(3)
+        .child(div().text_size(17).font_semibold().text_color(t.text).truncate().child(title))
+        .child(div().text_size(12).text_color(t.textDim).truncate().child(subtitle)),
+    )
+    .child(
+      h_flex()
+        .id('inspector-close')
+        .w(28)
+        .h(28)
+        .items_center()
+        .justify_center()
+        .cursor_pointer()
+        .tooltip('Close inspector (Esc)')
+        .hover((s) => s.bg(t.hoverBg))
+        .on_click((_e, cx) => handlers.onCloseInspector(cx))
+        .child(svg(ICONS.close).size(15).flex_none().text_color(t.textMuted)),
+    );
+}
+
 function inspectorFrame(
   props: InspectorProps,
   title: string,
@@ -166,7 +199,7 @@ function inspectorFrame(
   body: NativeElement[],
   footer?: NativeElement,
 ): NativeElement {
-  const { t, handlers } = props;
+  const { t } = props;
   const scrollHandle = props.inspectorScrollHandle ?? null;
   return v_flex()
     .w(INSPECTOR_W)
@@ -175,36 +208,7 @@ function inspectorFrame(
     .bg(t.panelDenseBg)
     .border_l(1)
     .border_color(t.hairline)
-    .child(
-      h_flex()
-        .w_full()
-        .px(16)
-        .py(13)
-        .items_start()
-        .justify_between()
-        .gap(10)
-        .child(
-          v_flex()
-            .flex_1()
-            .min_w(0)
-            .gap(3)
-            .child(div().text_size(17).font_semibold().text_color(t.text).truncate().child(title))
-            .child(div().text_size(12).text_color(t.textDim).truncate().child(subtitle)),
-        )
-        .child(
-          h_flex()
-            .id('inspector-close')
-            .w(28)
-            .h(28)
-            .items_center()
-            .justify_center()
-            .cursor_pointer()
-            .tooltip('Close inspector (Esc)')
-            .hover((s) => s.bg(t.hoverBg))
-            .on_click((_e, cx) => handlers.onCloseInspector(cx))
-            .child(svg(ICONS.close).size(15).flex_none().text_color(t.textMuted)),
-        ),
-    )
+    .child(inspectorHeader(props, title, subtitle))
     .child(hairlineH(t))
     .child(
       v_flex()
@@ -986,15 +990,15 @@ function renderStationInspector(
         ])
       : null;
 
-  const body: NativeElement[] = [];
+  const presenceNote = station ? formatPresenceNote(station.presence) : null;
+  const summaryParts: NativeElement[] = [];
 
   if (station) {
-    const presenceNote = formatPresenceNote(station.presence);
     if (presenceNote !== null) {
-      body.push(
+      summaryParts.push(
         v_flex()
-          .p(10)
-          .gap(4)
+          .p(8)
+          .gap(3)
           .bg(station.presence === 'board-only' ? t.discrepancyFill : t.cardBg)
           .border_l(2)
           .border_color(station.presence === 'board-only' ? t.discrepancy : t.borderStrong)
@@ -1005,38 +1009,14 @@ function renderStationInspector(
               .text_color(station.presence === 'board-only' ? t.discrepancy : t.textMuted)
               .child(presenceNote.title),
           )
-          .child(div().text_size(12.5).text_color(t.text).child(presenceNote.detail)),
+          .child(div().text_size(12).text_color(t.text).child(presenceNote.detail)),
       );
     }
-  }
 
-  // Searchable input for full lane list
-  body.push(
-    v_flex()
-      .gap(6)
-      .child(
-        sectionEyebrow(t, 'Station Queue', `${filtered.length} of ${allLaneCards.length} shown`),
-      )
-      .child(
-        div()
-          .w_full()
-          .px(9)
-          .py(6)
-          .bg(t.cardBg)
-          .border(1)
-          .border_color(t.borderStrong)
-          .text_size(12.5)
-          .text_color(t.text)
-          .child(Input.new(laneSearchInput)),
-      ),
-  );
-
-  // Station bottleneck metrics & legal exits
-  if (station) {
     const flowKnown = station.metrics.arrivals !== null && station.metrics.departures !== null;
-    body.push(
+    summaryParts.push(
       v_flex()
-        .gap(5)
+        .gap(4)
         .child(
           kvRow(
             t,
@@ -1064,18 +1044,18 @@ function renderStationInspector(
     );
 
     if (station.exits.length > 0) {
-      body.push(
+      summaryParts.push(
         hairlineH(t),
         v_flex()
-          .gap(5)
+          .gap(4)
           .child(sectionEyebrow(t, 'Legal Exits (Blueprint)'))
           .children(
             station.exits.map((ex) =>
               h_flex()
-                .py(3)
+                .py(2)
                 .justify_between()
                 .gap(8)
-                .text_size(12)
+                .text_size(11.5)
                 .child(div().text_color(t.text).child(`-> ${ex.label}`))
                 .child(div().text_color(t.textDim).truncate().child(ex.condition)),
             ),
@@ -1084,7 +1064,7 @@ function renderStationInspector(
     }
   }
 
-  // Virtualized lane list rows (handles 172+ card stations smoothly with definite height)
+  // Station queue is the ONLY primary scrolling region (no outer inspector scroll to lose on Back).
   const fromStationId = station?.id ?? null;
   const emptyLaneText =
     station?.presence === 'blueprint-only'
@@ -1096,60 +1076,122 @@ function renderStationInspector(
   );
   let totalLaneHeight = 0;
   for (const h of rowHeights) totalLaneHeight += h;
-  const maxListHeight = Math.max(220, props.canvasHeight - 280);
-  const laneListHeight = Math.min(maxListHeight, Math.max(64, totalLaneHeight));
+
+  const { summaryCap, listHeight: laneListHeight } = computeStationQueueHeight({
+    canvasHeight: props.canvasHeight,
+    hasStation: station !== null,
+    hasSummaryDetails: station !== null && (presenceNote !== null || station.exits.length > 0),
+    totalContentHeight: totalLaneHeight,
+  });
 
   const laneScrollHandle = props.laneScrollHandle ?? null;
-
-  body.push(
-    hairlineH(t),
-    filtered.length > 0
-      ? v_flex()
-          .relative()
-          .w_full()
-          .h(laneListHeight)
-          .child(
-            v_virtual_list(
-              'station-lane-rows',
-              filtered.length,
-              rowHeights,
-              (idx) => filtered[idx]?.id ?? String(idx),
-              (range) =>
-                filtered
-                  .slice(range.start, range.end)
-                  .map((card, offset) =>
-                    renderLaneRow(
-                      t,
-                      card,
-                      rowHeights[range.start + offset] ?? LANE_ROW_COMPACT_H,
-                      familyIdSet,
-                      nowMs,
-                    ),
-                  ),
-            )
-              .size_full()
-              .when(laneScrollHandle !== null, (el) =>
-                laneScrollHandle ? el.track_scroll(laneScrollHandle) : el,
-              )
-              .on_item_click((cardId, cx) =>
-                handlers.onSelectIssue(factory.id, cardId, fromStationId, cx),
-              ),
-          )
-          .child(Scrollbar.vertical('station-lane-rows').absolute().inset_0())
-      : div().text_size(12.5).text_color(t.textDim).child(emptyLaneText),
-  );
-
   const subtitle =
     station?.presence === 'blueprint-only'
       ? `${factory.name} · Unavailable on board`
       : `${factory.name} · ${allLaneCards.length} recorded cards`;
 
-  return inspectorFrame(
-    props,
-    isUnclassified ? 'Station: Unclassified' : `${station?.code ?? ''} · ${station?.label ?? ''}`,
-    subtitle,
-    body,
-  );
+  return v_flex()
+    .w(INSPECTOR_W)
+    .h_full()
+    .flex_none()
+    .bg(t.panelDenseBg)
+    .border_l(1)
+    .border_color(t.hairline)
+    .child(
+      inspectorHeader(
+        props,
+        isUnclassified
+          ? 'Station: Unclassified'
+          : `${station?.code ?? ''} · ${station?.label ?? ''}`,
+        subtitle,
+      ),
+    )
+    .child(hairlineH(t))
+    .when(summaryParts.length > 0, (el) =>
+      el
+        .child(
+          v_flex()
+            .id('station-summary-scroll')
+            .w_full()
+            .flex_none()
+            .h(summaryCap)
+            .overflow_y_scrollbar()
+            .px(16)
+            .py(10)
+            .gap(8)
+            .children(summaryParts),
+        )
+        .child(hairlineH(t)),
+    )
+    .child(
+      v_flex()
+        .w_full()
+        .h(76)
+        .flex_none()
+        .justify_center()
+        .px(16)
+        .gap(6)
+        .child(
+          sectionEyebrow(t, 'Station Queue', `${filtered.length} of ${allLaneCards.length} shown`),
+        )
+        .child(
+          div()
+            .w_full()
+            .px(9)
+            .py(6)
+            .bg(t.cardBg)
+            .border(1)
+            .border_color(t.borderStrong)
+            .text_size(12.5)
+            .text_color(t.text)
+            .child(Input.new(laneSearchInput)),
+        ),
+    )
+    .child(hairlineH(t))
+    .child(
+      v_flex()
+        .w_full()
+        .flex_1()
+        .min_h(0)
+        .px(16)
+        .py(8)
+        .child(
+          filtered.length > 0
+            ? v_flex()
+                .relative()
+                .w_full()
+                .h(laneListHeight)
+                .child(
+                  v_virtual_list(
+                    'station-lane-rows',
+                    filtered.length,
+                    rowHeights,
+                    (idx) => filtered[idx]?.id ?? String(idx),
+                    (range) =>
+                      filtered
+                        .slice(range.start, range.end)
+                        .map((card, offset) =>
+                          renderLaneRow(
+                            t,
+                            card,
+                            rowHeights[range.start + offset] ?? LANE_ROW_COMPACT_H,
+                            familyIdSet,
+                            nowMs,
+                          ),
+                        ),
+                  )
+                    .size_full()
+                    .when(laneScrollHandle !== null, (el) =>
+                      laneScrollHandle ? el.track_scroll(laneScrollHandle) : el,
+                    )
+                    .on_item_click((cardId, cx) =>
+                      handlers.onSelectIssue(factory.id, cardId, fromStationId, cx),
+                    ),
+                )
+                .child(Scrollbar.vertical('station-lane-rows').absolute().inset_0())
+            : div().text_size(12.5).text_color(t.textDim).child(emptyLaneText),
+        ),
+    );
 }
 
 function renderLaneRow(
