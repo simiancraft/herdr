@@ -1,7 +1,7 @@
 import { h_flex, v_flex } from 'gpui-base';
 import type { NativeElement } from 'gpui-kit';
 import { div } from 'gpui-kit';
-import { formatConnection } from '../../model/format.ts';
+import { formatConnection, formatUnavailableLine } from '../../model/format.ts';
 import { sampleWithPriority } from '../../model/select.ts';
 import type { Machine } from '../../model/types.ts';
 import { actionButton } from '../parts/button.ts';
@@ -23,13 +23,25 @@ export function renderMachineInspector(props: InspectorProps, machine: Machine):
         isSelected: (sys) => selectedSystemId !== null && sys.id === selectedSystemId,
       });
 
+  const gpuAbsentLine = machine.gpuUtilization === null ? formatUnavailableLine(['GPU']) : null;
+
   const body: NativeElement[] = [
     v_flex()
       .gap(6)
       .child(kvRow(t, 'Connection', connLabel, connMuted))
       .child(kvRow(t, 'Working agents', String(machine.workingCount)))
       .child(kvRow(t, 'Needs you', String(machine.attentionCount)))
-      .child(kvRow(t, 'GPU', machine.gpuUtilization ?? 'Unknown', machine.gpuUtilization === null)),
+      .when(machine.gpuUtilization !== null, (el) =>
+        el.child(kvRow(t, 'GPU', machine.gpuUtilization ?? '')),
+      )
+      .when(gpuAbsentLine !== null, (el) =>
+        el.child(
+          div()
+            .text_size(11.5)
+            .text_color(t.textDim)
+            .child(gpuAbsentLine ?? ''),
+        ),
+      ),
     hairlineH(t),
     v_flex()
       .gap(6)

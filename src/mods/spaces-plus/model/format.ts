@@ -10,7 +10,14 @@
  * `session`, or `subagent`) in user-visible strings.
  */
 
-import type { Body, Card, CardItemType, ConnectionState, StationPresence } from './types.ts';
+import type {
+  Body,
+  Card,
+  CardItemType,
+  ConnectionState,
+  Station,
+  StationPresence,
+} from './types.ts';
 
 /**
  * Formats an elapsed duration from `sinceMs` to `nowMs`, or returns `null` when
@@ -162,18 +169,129 @@ export function formatCardNumber(num: number | null, itemType?: CardItemType): s
   return itemType === 'redacted' ? 'Not visible' : 'Draft';
 }
 
-export const CARD_AGENT_UNAVAILABLE_TOOLTIP = 'Agent link unavailable in this version';
-
-/** Formats a card's seat value without inventing "unassigned" when not reported. */
-export function formatCardSeat(seatLabel: string | null): { text: string; muted: boolean } {
-  return seatLabel !== null ? { text: seatLabel, muted: false } : { text: 'Unknown', muted: true };
+/** Formats the card inspector header title, distinguishing pull requests (`'PR #42'`). */
+export function formatCardHeaderTitle(num: number | null, itemType?: CardItemType): string {
+  if (num !== null) {
+    return itemType === 'pull-request' ? `PR #${num}` : `#${num}`;
+  }
+  return itemType === 'redacted' ? 'Not visible' : 'Draft';
 }
 
-/** Formats a card's worktree value without inventing "none" when not reported. */
-export function formatCardWorktree(worktreePath: string | null): { text: string; muted: boolean } {
-  return worktreePath !== null
-    ? { text: worktreePath, muted: false }
-    : { text: 'Unknown', muted: true };
+/**
+ * Returns true when a numberless card's title already begins with its fallback prefix
+ * (for example `'Not visible to this account'` or `'Draft item'`), avoiding duplicated
+ * queue rows like `'Not visible Not visible to this account'` or `'Draft Draft item'`.
+ */
+export function shouldHideQueueCardPrefix(
+  card: Pick<Card, 'number' | 'itemType' | 'title'>,
+): boolean {
+  if (card.number !== null) return false;
+  const lower = card.title.trim().toLowerCase();
+  if (card.itemType === 'redacted') {
+    return lower.startsWith('not visible');
+  }
+  if (card.itemType === 'draft') {
+    return lower.startsWith('draft');
+  }
+  return false;
+}
+
+export const CARD_AGENT_UNAVAILABLE_TOOLTIP = 'Agent link unavailable in this version';
+
+/** Collapses one or more wholly absent measurement names into one availability line. */
+export function formatUnavailableLine(labels: readonly string[]): string | null {
+  return labels.length > 0 ? `Not reported: ${labels.join(', ')}` : null;
+}
+
+function isReportedContext(used: number | null, capacity: number | null): boolean {
+  return (
+    used !== null &&
+    capacity !== null &&
+    Number.isFinite(used) &&
+    Number.isFinite(capacity) &&
+    capacity > 0 &&
+    used >= 0
+  );
+}
+
+/** Returns true if at least one body reports context usage; false hides the CONTEXT table column. */
+export function hasReportedContext(
+  bodies: readonly Pick<Body, 'contextUsed' | 'contextCapacity'>[],
+): boolean {
+  return bodies.some((body) => isReportedContext(body.contextUsed, body.contextCapacity));
+}
+
+/** Separates reported body resource/account fields from wholly absent measurements. */
+export function summarizeBodyMeasurements(
+  body: Pick<Body, 'account' | 'contextUsed' | 'contextCapacity' | 'rateLabel' | 'modelSizeLabel'>,
+): {
+  hasAccount: boolean;
+  hasContext: boolean;
+  hasRate: boolean;
+  hasModelSize: boolean;
+  hasAnyResource: boolean;
+  unavailableLine: string | null;
+} {
+  const hasAccount = body.account !== null && body.account.trim().length > 0;
+  const hasContext = isReportedContext(body.contextUsed, body.contextCapacity);
+  const hasRate = body.rateLabel !== null && body.rateLabel.trim().length > 0;
+  const hasModelSize = body.modelSizeLabel !== null && body.modelSizeLabel.trim().length > 0;
+  const absent: string[] = [];
+  if (!hasAccount) absent.push('account');
+  if (!hasContext) absent.push('context');
+  if (!hasRate) absent.push('token rate');
+  if (!hasModelSize) absent.push('model size');
+  return {
+    hasAccount,
+    hasContext,
+    hasRate,
+    hasModelSize,
+    hasAnyResource: hasContext || hasRate || hasModelSize,
+    unavailableLine: formatUnavailableLine(absent),
+  };
+}
+
+/** Separates reported station metrics from wholly absent measurements. */
+export function summarizeStationMetrics(metrics: Station['metrics']): {
+  hasFlow: boolean;
+  hasRetries: boolean;
+  hasWaitShare: boolean;
+  hasAny: boolean;
+  unavailableLine: string | null;
+} {
+  const hasFlow = metrics.arrivals !== null && metrics.departures !== null;
+  const hasRetries = metrics.retries !== null;
+  const hasWaitShare = metrics.waitingShare !== null && metrics.waitingShare.trim().length > 0;
+  const absent: string[] = [];
+  if (!hasFlow) absent.push('flow');
+  if (!hasRetries) absent.push('retries');
+  if (!hasWaitShare) absent.push('wait share');
+  return {
+    hasFlow,
+    hasRetries,
+    hasWaitShare,
+    hasAny: hasFlow || hasRetries || hasWaitShare,
+    unavailableLine: formatUnavailableLine(absent),
+  };
+}
+
+/** Separates reported card seat/worktree fields from absent ones without inventing "unassigned" or "none". */
+export function summarizeCardExecutionFields(card: Pick<Card, 'seatLabel' | 'worktreePath'>): {
+  seat: string | null;
+  worktree: string | null;
+  unavailableLine: string | null;
+} {
+  const seat = card.seatLabel !== null && card.seatLabel.trim().length > 0 ? card.seatLabel : null;
+  const worktree =
+    card.worktreePath !== null && card.worktreePath.trim().length > 0 ? card.worktreePath : null;
+  const absent: string[] = [];
+  if (seat === null) absent.push('seat');
+  if (worktree === null) absent.push('worktree');
+  return {
+    seat,
+    worktree,
+    unavailableLine: formatUnavailableLine(absent),
+  };
 }
 
 /**

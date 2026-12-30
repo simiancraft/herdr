@@ -876,12 +876,79 @@ function formatCardNumber(num, itemType) {
   if (num !== null) return `#${num}`;
   return itemType === "redacted" ? "Not visible" : "Draft";
 }
-var CARD_AGENT_UNAVAILABLE_TOOLTIP = "Agent link unavailable in this version";
-function formatCardSeat(seatLabel) {
-  return seatLabel !== null ? { text: seatLabel, muted: false } : { text: "Unknown", muted: true };
+function formatCardHeaderTitle(num, itemType) {
+  if (num !== null) {
+    return itemType === "pull-request" ? `PR #${num}` : `#${num}`;
+  }
+  return itemType === "redacted" ? "Not visible" : "Draft";
 }
-function formatCardWorktree(worktreePath) {
-  return worktreePath !== null ? { text: worktreePath, muted: false } : { text: "Unknown", muted: true };
+function shouldHideQueueCardPrefix(card) {
+  if (card.number !== null) return false;
+  const lower = card.title.trim().toLowerCase();
+  if (card.itemType === "redacted") {
+    return lower.startsWith("not visible");
+  }
+  if (card.itemType === "draft") {
+    return lower.startsWith("draft");
+  }
+  return false;
+}
+var CARD_AGENT_UNAVAILABLE_TOOLTIP = "Agent link unavailable in this version";
+function formatUnavailableLine(labels) {
+  return labels.length > 0 ? `Not reported: ${labels.join(", ")}` : null;
+}
+function isReportedContext(used, capacity) {
+  return used !== null && capacity !== null && Number.isFinite(used) && Number.isFinite(capacity) && capacity > 0 && used >= 0;
+}
+function hasReportedContext(bodies) {
+  return bodies.some((body) => isReportedContext(body.contextUsed, body.contextCapacity));
+}
+function summarizeBodyMeasurements(body) {
+  const hasAccount = body.account !== null && body.account.trim().length > 0;
+  const hasContext = isReportedContext(body.contextUsed, body.contextCapacity);
+  const hasRate = body.rateLabel !== null && body.rateLabel.trim().length > 0;
+  const hasModelSize = body.modelSizeLabel !== null && body.modelSizeLabel.trim().length > 0;
+  const absent = [];
+  if (!hasAccount) absent.push("account");
+  if (!hasContext) absent.push("context");
+  if (!hasRate) absent.push("token rate");
+  if (!hasModelSize) absent.push("model size");
+  return {
+    hasAccount,
+    hasContext,
+    hasRate,
+    hasModelSize,
+    hasAnyResource: hasContext || hasRate || hasModelSize,
+    unavailableLine: formatUnavailableLine(absent)
+  };
+}
+function summarizeStationMetrics(metrics) {
+  const hasFlow = metrics.arrivals !== null && metrics.departures !== null;
+  const hasRetries = metrics.retries !== null;
+  const hasWaitShare = metrics.waitingShare !== null && metrics.waitingShare.trim().length > 0;
+  const absent = [];
+  if (!hasFlow) absent.push("flow");
+  if (!hasRetries) absent.push("retries");
+  if (!hasWaitShare) absent.push("wait share");
+  return {
+    hasFlow,
+    hasRetries,
+    hasWaitShare,
+    hasAny: hasFlow || hasRetries || hasWaitShare,
+    unavailableLine: formatUnavailableLine(absent)
+  };
+}
+function summarizeCardExecutionFields(card) {
+  const seat = card.seatLabel !== null && card.seatLabel.trim().length > 0 ? card.seatLabel : null;
+  const worktree = card.worktreePath !== null && card.worktreePath.trim().length > 0 ? card.worktreePath : null;
+  const absent = [];
+  if (seat === null) absent.push("seat");
+  if (worktree === null) absent.push("worktree");
+  return {
+    seat,
+    worktree,
+    unavailableLine: formatUnavailableLine(absent)
+  };
 }
 function formatCardPullRequest(card) {
   if (card.prNumber !== null) {
@@ -6776,7 +6843,7 @@ function formatAgentNowCell(body) {
   }
   return { text: "No status reported", muted: true };
 }
-function renderAgentRow(t, p, selection, nowMs, compact, rowHeight) {
+function renderAgentRow(t, p, selection, nowMs, compact, showContextCol, rowHeight) {
   const selected = selection.kind === "body" && selection.bodyId === p.id;
   const nowCell = formatAgentNowCell(p);
   const row = h_flex3().w_full().h(rowHeight).flex_none().px(12).gap(12).items_center().border_b(1).border_color(t.hairline).when(selected, (el) => el.bg(t.cyanFill).border_l(2).border_color(t.cyan)).when(!selected && p.status === "blocked", (el) => el.border_l(2).border_color(t.blocked)).when(!selected && p.status !== "blocked", (el) => el.border_l(2).border_color(t.transparent)).cursor_pointer().hover((s) => selected ? s.bg(t.cyanFill) : s.bg(t.hoverBg));
@@ -6809,14 +6876,18 @@ function renderAgentRow(t, p, selection, nowMs, compact, rowHeight) {
   }
   return row.child(name).child(
     v_flex2().w(160).min_w(0).gap(2).child(div3().text_size(12.5).text_color(t.textMuted).truncate().child(p.systemName)).child(div3().text_size(11.5).text_color(t.textDim).truncate().child(p.machineName))
-  ).child(badge).child(
-    div3().w(130).child(contextMeter(t, p.contextUsed, p.contextCapacity, true))
+  ).child(badge).when(
+    showContextCol,
+    (el) => el.child(
+      div3().w(130).child(contextMeter(t, p.contextUsed, p.contextCapacity, true))
+    )
   ).child(now);
 }
 function renderAgentsTab(t, index, selection, nowMs, handlers, canvasWidth, canvasHeight) {
   const compact = canvasWidth < AGENTS_COMPACT_BREAKPOINT_W;
   const rowHeight = compact ? AGENT_ROW_COMPACT_H : AGENT_ROW_WIDE_H;
   const sorted = index.orderedBodies;
+  const showContextCol = hasReportedContext(sorted);
   let pinnedCount = 0;
   let blockedCount = 0;
   for (const p of sorted) {
@@ -6824,17 +6895,12 @@ function renderAgentsTab(t, index, selection, nowMs, handlers, canvasWidth, canv
     if (p.status === "blocked") blockedCount += 1;
   }
   const listHeight = Math.max(200, canvasHeight - (compact ? 96 : 132));
-  return v_flex2().w_full().flex_1().min_h(0).px(24).py(20).gap(14).child(
-    sectionEyebrow(
-      t,
-      "Agents",
-      `${sorted.length} total · ${blockedCount} needs you · ${pinnedCount} pinned`
-    )
-  ).child(
+  const summaryRight = `${sorted.length} total · ${blockedCount} needs you · ${pinnedCount} pinned${!showContextCol && sorted.length > 0 ? " · Context not reported" : ""}`;
+  return v_flex2().w_full().flex_1().min_h(0).px(24).py(20).gap(14).child(sectionEyebrow(t, "Agents", summaryRight)).child(
     v_flex2().w_full().bg(t.panelDenseBg).border(1).border_color(t.hairline).when(
       !compact,
       (el) => el.child(
-        h_flex3().w_full().px(14).py(8).gap(12).text_size(11).font_semibold().text_color(t.textDim).child(div3().w(210).child("AGENT / ADDRESS")).child(div3().w(160).child("LOCATION")).child(div3().w(140).child("STATUS")).child(div3().w(130).child("CONTEXT")).child(div3().flex_1().child("NOW"))
+        h_flex3().w_full().px(14).py(8).gap(12).text_size(11).font_semibold().text_color(t.textDim).child(div3().w(210).child("AGENT / ADDRESS")).child(div3().w(160).child("LOCATION")).child(div3().w(140).child("STATUS")).when(showContextCol, (hdr) => hdr.child(div3().w(130).child("CONTEXT"))).child(div3().flex_1().child("NOW"))
       ).child(hairlineH(t))
     ).child(
       sorted.length > 0 ? v_flex2().relative().w_full().h(listHeight).child(
@@ -6843,7 +6909,17 @@ function renderAgentsTab(t, index, selection, nowMs, handlers, canvasWidth, canv
           sorted.length,
           rowHeight,
           (idx) => sorted[idx]?.id ?? String(idx),
-          (range) => sorted.slice(range.start, range.end).map((p) => renderAgentRow(t, p, selection, nowMs, compact, rowHeight))
+          (range) => sorted.slice(range.start, range.end).map(
+            (p) => renderAgentRow(
+              t,
+              p,
+              selection,
+              nowMs,
+              compact,
+              showContextCol,
+              rowHeight
+            )
+          )
         ).size_full().on_item_click((bodyId, cx) => handlers.onClickAgentRow(bodyId, cx))
       ).child(Scrollbar.vertical("agents-list").absolute().inset_0()) : div3().p(18).text_size(13.5).text_color(t.textMuted).child("No live agents detected.")
     )
@@ -8230,8 +8306,9 @@ function renderBodyInspector(props2, planet) {
   const hasRelatedWork = parent !== null || moons.length > 0 || planet.processes.length > 0 || planet.cardNumber !== null && planet.factoryId !== null || ws !== null || recentExchanges.length > 0;
   const lastActionAgo = formatAgeAgo(planet.lastActionAtMs, nowMs);
   const lastActionLabel = lastActionAgo !== null ? `Last action (${lastActionAgo}): ${planet.lastAction ?? ""}` : `Last action: ${planet.lastAction ?? ""}`;
+  const measurements = summarizeBodyMeasurements(planet);
   const body = [
-    // Identity & Status (open flow, no heavy outer card box)
+    // Status & Now first so live status and current task stay immediately prominent
     v_flex14().gap(8).child(
       h_flex16().w_full().items_center().justify_between().child(
         statusBadge(t, planet.status, {
@@ -8246,19 +8323,7 @@ function renderBodyInspector(props2, planet) {
           }).child("Zoom")
         )
       )
-    ).child(
-      v_flex14().gap(6).pt(2).child(kvRow(t, "Software", planet.software ?? "Unknown", planet.software === null)).child(kvRow(t, "Model", formatModel(planet), planet.modelName === null)).child(
-        kvRow(
-          t,
-          "Account",
-          planet.account ? `${planet.account}${planet.accountInferred ? " (inferred)" : ""}` : "Unknown",
-          planet.account === null
-        )
-      ).child(kvRow(t, "Location", formatLocation(planet))).when(planet.cwd !== null, (el) => el.child(kvRow(t, "Directory", planet.cwd ?? "")))
-    ),
-    hairlineH(t),
-    // Now: blocked request callout first when blocked; currentTask distinct from terminal title
-    v_flex14().gap(8).child(sectionEyebrow(t, "Now")).when(
+    ).when(
       planet.status === "blocked",
       (el) => el.child(
         v_flex14().p(10).gap(6).bg(t.blockedFill).border_l(2).border_color(t.blocked).child(
@@ -8284,11 +8349,40 @@ function renderBodyInspector(props2, planet) {
       (el) => el.child(div15().text_size(12).text_color(t.textMuted).child(lastActionLabel))
     ),
     hairlineH(t),
-    // Resources
-    v_flex14().gap(8).child(sectionEyebrow(t, "Resources")).child(contextMeter(t, planet.contextUsed, planet.contextCapacity, false)).child(kvRow(t, "Token rate", planet.rateLabel ?? "Unknown", planet.rateLabel === null)).child(
-      kvRow(t, "Model size", planet.modelSizeLabel ?? "Unknown", planet.modelSizeLabel === null)
-    )
+    // Identity & Location (only reported fields take dedicated rows)
+    v_flex14().gap(6).child(kvRow(t, "Software", planet.software ?? "Unknown", planet.software === null)).child(kvRow(t, "Model", formatModel(planet), planet.modelName === null)).when(
+      measurements.hasAccount,
+      (el) => el.child(
+        kvRow(
+          t,
+          "Account",
+          `${planet.account ?? ""}${planet.accountInferred ? " (inferred)" : ""}`
+        )
+      )
+    ).child(kvRow(t, "Location", formatLocation(planet))).when(planet.cwd !== null, (el) => el.child(kvRow(t, "Directory", planet.cwd ?? "")))
   ];
+  if (measurements.hasAnyResource) {
+    body.push(
+      hairlineH(t),
+      v_flex14().gap(8).child(sectionEyebrow(t, "Resources")).when(
+        measurements.hasContext,
+        (el) => el.child(contextMeter(t, planet.contextUsed, planet.contextCapacity, false))
+      ).when(
+        measurements.hasRate,
+        (el) => el.child(kvRow(t, "Token rate", planet.rateLabel ?? ""))
+      ).when(
+        measurements.hasModelSize,
+        (el) => el.child(kvRow(t, "Model size", planet.modelSizeLabel ?? ""))
+      ).when(
+        measurements.unavailableLine !== null,
+        (el) => el.child(
+          div15().text_size(11.5).text_color(t.textDim).child(measurements.unavailableLine ?? "")
+        )
+      )
+    );
+  } else if (measurements.unavailableLine !== null) {
+    body.push(div15().text_size(11.5).text_color(t.textDim).child(measurements.unavailableLine));
+  }
   const showAllMoons = props2.expandedLists.has("insp-moons");
   const showAllProcesses = props2.expandedLists.has("insp-processes");
   const selectedBodyId = props2.selection.kind === "body" ? props2.selection.bodyId : null;
@@ -8479,11 +8573,18 @@ function renderCardInspector(props2, factory, factoryIndex, card, fromStation) {
       ).child(div16().text_size(12.5).text_color(t.text).child(card.discrepancy))
     );
   }
-  const seatField = formatCardSeat(card.seatLabel);
-  const worktreeField = formatCardWorktree(card.worktreePath);
+  const execFields = summarizeCardExecutionFields(card);
   const prField = formatCardPullRequest(card);
   body.push(
-    v_flex15().gap(7).child(div16().text_size(15).font_semibold().text_color(t.text).child(card.title)).child(kvRow(t, "Station", stationLabel, card.stationId === null)).child(kvRow(t, "Tracker state", TRACKER_STATE_LABEL[card.trackerState])).child(kvRow(t, "Kind", kindValue, card.kind === "unknown")).child(kvRow(t, "Placed", placedAgo ?? "Unknown", placedAgo === null)).child(kvRow(t, "Seat", seatField.text, seatField.muted)).child(kvRow(t, "Worktree", worktreeField.text, worktreeField.muted)).child(kvRow(t, "Pull request", prField.text, prField.muted))
+    v_flex15().gap(7).child(div16().text_size(15).font_semibold().text_color(t.text).child(card.title)).child(kvRow(t, "Station", stationLabel, card.stationId === null)).child(kvRow(t, "Tracker state", TRACKER_STATE_LABEL[card.trackerState])).child(kvRow(t, "Kind", kindValue, card.kind === "unknown")).child(kvRow(t, "Placed", placedAgo ?? "Unknown", placedAgo === null)).child(kvRow(t, "Pull request", prField.text, prField.muted)).when(execFields.seat !== null, (el) => el.child(kvRow(t, "Seat", execFields.seat ?? ""))).when(
+      execFields.worktree !== null,
+      (el) => el.child(kvRow(t, "Worktree", execFields.worktree ?? ""))
+    ).when(
+      execFields.unavailableLine !== null,
+      (el) => el.child(
+        div16().text_size(11.5).text_color(t.textDim).child(execFields.unavailableLine ?? "")
+      )
+    )
   );
   if (parentCard) {
     const parentRefLabel = parentCard.number !== null ? formatCardRefLabel(
@@ -8585,7 +8686,7 @@ function renderCardInspector(props2, factory, factoryIndex, card, fromStation) {
   );
   return inspectorFrame(
     props2,
-    formatCardNumber(card.number, card.itemType),
+    formatCardHeaderTitle(card.number, card.itemType),
     `${card.repository ?? factory.repository} · ${station?.label ?? "Unclassified"}`,
     body,
     footer
@@ -8619,7 +8720,9 @@ function renderDecisionsInspector(props2, factory, stations) {
       ).child(
         h_flex18().w_full().justify_between().items_center().gap(8).child(
           div17().min_w(0).text_size(11.5).text_color(t.textDim).truncate().child(detailText)
-        ).child(div17().flex_none().text_size(11.5).text_color(t.link).child("Open"))
+        ).child(
+          div17().flex_none().text_size(11.5).text_color(isUnavailable ? t.textDim : t.link).child(isUnavailable ? "Details" : "Open")
+        )
       );
     }) : [
       div17().py(14).text_size(13).text_color(t.textDim).child("No decision stations are defined on this board.")
@@ -8676,8 +8779,17 @@ function renderMachineInspector(props2, machine) {
   const systemsSample = showAllSystems ? { shown: systems, remainder: 0 } : sampleWithPriority(systems, MAX_INSPECTOR_ROWS, (sys) => sys.attentionCount > 0, {
     isSelected: (sys) => selectedSystemId !== null && sys.id === selectedSystemId
   });
+  const gpuAbsentLine = machine.gpuUtilization === null ? formatUnavailableLine(["GPU"]) : null;
   const body = [
-    v_flex18().gap(6).child(kvRow(t, "Connection", connLabel, connMuted)).child(kvRow(t, "Working agents", String(machine.workingCount))).child(kvRow(t, "Needs you", String(machine.attentionCount))).child(kvRow(t, "GPU", machine.gpuUtilization ?? "Unknown", machine.gpuUtilization === null)),
+    v_flex18().gap(6).child(kvRow(t, "Connection", connLabel, connMuted)).child(kvRow(t, "Working agents", String(machine.workingCount))).child(kvRow(t, "Needs you", String(machine.attentionCount))).when(
+      machine.gpuUtilization !== null,
+      (el) => el.child(kvRow(t, "GPU", machine.gpuUtilization ?? ""))
+    ).when(
+      gpuAbsentLine !== null,
+      (el) => el.child(
+        div19().text_size(11.5).text_color(t.textDim).child(gpuAbsentLine ?? "")
+      )
+    ),
     hairlineH(t),
     v_flex18().gap(6).child(sectionEyebrow(t, "Systems on Machine", String(systems.length))).children(
       systemsSample.shown.map(
@@ -8740,31 +8852,36 @@ function renderStationInspector(props2, factory, factoryIndex, station, allLaneC
         ).child(div20().text_size(12).text_color(t.text).child(presenceNote.detail))
       );
     }
-    const flowKnown = station.metrics.arrivals !== null && station.metrics.departures !== null;
-    summaryParts.push(
-      v_flex19().gap(4).child(
-        kvRow(
-          t,
-          "Flow (arr / exit)",
-          flowKnown ? `${station.metrics.arrivals} / ${station.metrics.departures}` : "Unknown",
-          !flowKnown
+    const metricsSummary = summarizeStationMetrics(station.metrics);
+    if (metricsSummary.hasAny) {
+      summaryParts.push(
+        v_flex19().gap(4).when(
+          metricsSummary.hasFlow,
+          (el) => el.child(
+            kvRow(
+              t,
+              "Flow (arr / exit)",
+              `${station.metrics.arrivals} / ${station.metrics.departures}`
+            )
+          )
+        ).when(
+          metricsSummary.hasRetries,
+          (el) => el.child(kvRow(t, "Retries", String(station.metrics.retries)))
+        ).when(
+          metricsSummary.hasWaitShare,
+          (el) => el.child(kvRow(t, "Wait share", station.metrics.waitingShare ?? ""))
+        ).when(
+          metricsSummary.unavailableLine !== null,
+          (el) => el.child(
+            div20().text_size(11.5).text_color(t.textDim).child(metricsSummary.unavailableLine ?? "")
+          )
         )
-      ).child(
-        kvRow(
-          t,
-          "Retries",
-          station.metrics.retries !== null ? String(station.metrics.retries) : "Unknown",
-          station.metrics.retries === null
-        )
-      ).child(
-        kvRow(
-          t,
-          "Wait share",
-          station.metrics.waitingShare ?? "Unknown",
-          station.metrics.waitingShare === null
-        )
-      )
-    );
+      );
+    } else if (metricsSummary.unavailableLine !== null) {
+      summaryParts.push(
+        div20().text_size(11.5).text_color(t.textDim).child(metricsSummary.unavailableLine)
+      );
+    }
     if (station.exits.length > 0) {
       summaryParts.push(
         hairlineH(t),
@@ -8861,6 +8978,7 @@ function renderLaneRow(t, card, rowHeight, familyIdSet, ambiguousNumbers, nowMs)
   const inFamily = familyIdSet?.has(card.id) ?? false;
   const dimmed = familyIdSet !== null && !inFamily;
   const hasDiscrepancy = card.discrepancy !== null;
+  const hidePrefix = shouldHideQueueCardPrefix(card);
   const refLabel = card.number !== null ? formatCardRefLabel(
     card.repository !== null ? `${card.repository}#${card.number}` : `#${card.number}`,
     card.repository,
@@ -8872,8 +8990,11 @@ function renderLaneRow(t, card, rowHeight, familyIdSet, ambiguousNumbers, nowMs)
       (el) => el.border_l(2).border_color(t.urgent)
     ).when(dimmed, (el) => el.opacity(0.42)).cursor_pointer().hover((s) => s.bg(t.hoverBg)).child(
       h_flex20().w_full().items_center().justify_between().gap(6).child(
-        h_flex20().items_center().gap(6).min_w(0).child(div20().text_size(12).text_color(meta.color(t)).child(meta.glyph)).child(
-          div20().flex_none().text_size(12).font_semibold().text_color(t.textMuted).child(refLabel)
+        h_flex20().items_center().gap(6).min_w(0).child(div20().text_size(12).text_color(meta.color(t)).child(meta.glyph)).when(
+          !hidePrefix,
+          (el) => el.child(
+            div20().flex_none().text_size(12).font_semibold().text_color(t.textMuted).child(refLabel)
+          )
         ).child(div20().text_size(13).text_color(t.text).truncate().child(card.title))
       ).when(
         card.placedAtMs !== null,
@@ -8899,8 +9020,17 @@ function renderSystemInspector(props2, sys) {
   const showAllSystemPeers = props2.expandedLists.has("insp-system-peers");
   const selectedBodyId = props2.selection.kind === "body" ? props2.selection.bodyId : null;
   const peersSample = showAllSystemPeers ? { shown: peers, remainder: 0 } : sampleBodiesWithCap(peers, MAX_INSPECTOR_ROWS, selectedBodyId);
+  const absentMeta = [];
+  if (sys.folder === null) absentMeta.push("folder");
+  if (sys.branch === null) absentMeta.push("branch");
+  const unavailableLine = formatUnavailableLine(absentMeta);
   const body = [
-    v_flex20().gap(6).child(kvRow(t, "Machine", sys.machineName)).child(kvRow(t, "Folder", sys.folder ?? "Unknown", sys.folder === null)).child(kvRow(t, "Branch", sys.branch ?? "none", sys.branch === null)).child(kvRow(t, "Moons", String(sys.moonCount))),
+    v_flex20().gap(6).child(kvRow(t, "Machine", sys.machineName)).when(sys.folder !== null, (el) => el.child(kvRow(t, "Folder", sys.folder ?? ""))).when(sys.branch !== null, (el) => el.child(kvRow(t, "Branch", sys.branch ?? ""))).child(kvRow(t, "Moons", String(sys.moonCount))).when(
+      unavailableLine !== null,
+      (el) => el.child(
+        div21().text_size(11.5).text_color(t.textDim).child(unavailableLine ?? "")
+      )
+    ),
     hairlineH(t),
     v_flex20().gap(6).child(sectionEyebrow(t, "Planets", String(peers.length))).children(
       peersSample.shown.map(
@@ -9222,6 +9352,12 @@ function renderUniverseRailCard(t, index, scale, planetId, handlers) {
   );
 }
 function renderFactoryRailCard(t, factories, active, nowMs, handlers) {
+  const hasLineState = active.lineState !== "unknown";
+  const hasWorkforce = active.workforceOccupied !== null && active.workforceCapacity !== null;
+  const railAbsent = [];
+  if (!hasLineState) railAbsent.push("line state");
+  if (!hasWorkforce) railAbsent.push("workforce");
+  const railUnavailable = formatUnavailableLine(railAbsent);
   return v_flex21().w_full().bg(t.panelBg).border(1).border_color(t.hairline).p(12).gap(10).child(sectionEyebrow(t, "Factory Scope", `${factories.length} board`)).child(
     v_flex21().gap(4).children(
       factories.map((f) => {
@@ -9232,14 +9368,18 @@ function renderFactoryRailCard(t, factories, active, nowMs, handlers) {
       })
     )
   ).child(hairlineH(t)).child(
-    v_flex21().gap(5).text_size(12).child(
-      h_flex22().justify_between().child(div23().text_color(t.textDim).child("Line state")).child(
-        div23().font_semibold().text_color(LINE_STATE_META[active.lineState].color(t)).child(LINE_STATE_META[active.lineState].label)
+    v_flex21().gap(5).text_size(12).when(
+      hasLineState,
+      (el) => el.child(
+        h_flex22().justify_between().child(div23().text_color(t.textDim).child("Line state")).child(
+          div23().font_semibold().text_color(LINE_STATE_META[active.lineState].color(t)).child(LINE_STATE_META[active.lineState].label)
+        )
       )
-    ).child(
-      h_flex22().justify_between().child(div23().text_color(t.textDim).child("Workforce")).child(
-        div23().text_color(t.textMuted).child(
-          active.workforceOccupied !== null && active.workforceCapacity !== null ? `${active.workforceOccupied} / ${active.workforceCapacity} WIP` : "unknown"
+    ).when(
+      hasWorkforce,
+      (el) => el.child(
+        h_flex22().justify_between().child(div23().text_color(t.textDim).child("Workforce")).child(
+          div23().text_color(t.textMuted).child(`${active.workforceOccupied} / ${active.workforceCapacity} WIP`)
         )
       )
     ).child(
@@ -9256,6 +9396,11 @@ function renderFactoryRailCard(t, factories, active, nowMs, handlers) {
     ).child(
       h_flex22().justify_between().child(div23().text_color(t.textDim).child("Board changed")).child(
         div23().text_color(t.textDim).child(formatAgeAgo(active.boardUpdatedAtMs, nowMs) ?? "Unknown")
+      )
+    ).when(
+      railUnavailable !== null,
+      (el) => el.child(
+        div23().pt(2).text_size(11).text_color(t.textDim).child(railUnavailable ?? "")
       )
     )
   ).child(hairlineH(t)).child(

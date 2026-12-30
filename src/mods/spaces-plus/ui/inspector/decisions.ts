@@ -84,7 +84,13 @@ export function renderDecisionsInspector(
                 .child(
                   div().min_w(0).text_size(11.5).text_color(t.textDim).truncate().child(detailText),
                 )
-                .child(div().flex_none().text_size(11.5).text_color(t.link).child('Open')),
+                .child(
+                  div()
+                    .flex_none()
+                    .text_size(11.5)
+                    .text_color(isUnavailable ? t.textDim : t.link)
+                    .child(isUnavailable ? 'Details' : 'Open'),
+                ),
             );
         })
       : [
