@@ -2078,4 +2078,112 @@ describe('buildLiveSnapshot', () => {
       ),
     ).toEqual({ kind: 'gone', what: 'Machine' });
   });
+
+  test('E2 (F3): an agent listed by agents() is never dropped for an unrecognized or missing terminal state; without an agents() row, unrecognized/missing states stay dropped while trimmed " live" stays live', () => {
+    const rawStates: ReadonlyArray<{ label: string; state: unknown; trimmedIsLive: boolean }> = [
+      { label: 'starting', state: 'starting', trimmedIsLive: false },
+      { label: 'running', state: 'running', trimmedIsLive: false },
+      { label: 'Live', state: 'Live', trimmedIsLive: false },
+      { label: ' live', state: ' live', trimmedIsLive: true },
+      { label: 'missing', state: undefined, trimmedIsLive: false },
+    ];
+
+    for (const c of rawStates) {
+      const parsedTerm = parseRawTerminal({
+        address: 't1',
+        ...(c.state !== undefined ? { state: c.state } : {}),
+        name: 'Blocked Agent',
+        status: 'blocked',
+        report: {
+          app: 'claude',
+          state: 'blocked',
+          kind: 'permission',
+          msg: 'Allow running migrations?',
+        },
+        labels: { 'herdr.space': 'sp-1' },
+      });
+      expect(parsedTerm, `parsed terminal for ${c.label}`).not.toBeNull();
+      if (parsedTerm === null) continue;
+      expect(parsedTerm.state).toBe(c.trimmedIsLive ? 'live' : 'unknown');
+
+      // 1. With an agents() row: ALWAYS 1 body, 1 attention item with request preserved, counted once
+      const withAgent = buildLiveSnapshot(
+        makeInput({
+          machines: [{ name: null, layout: 'ready' }],
+          spaces: [makeSpace({ id: 'sp-1', name: 'Alpha', machine: null, active: true })],
+          terminals: [parsedTerm],
+          agents: [
+            makeAgent({
+              address: 't1',
+              space: 'sp-1',
+              status: 'blocked',
+              sinceMs: NOW - 10_000,
+              app: 'claude',
+            }),
+          ],
+        }),
+        NOW,
+      );
+      expect(withAgent.bodies, `bodies with agent for ${c.label}`).toHaveLength(1);
+      expect(withAgent.bodies[0]?.address).toBe('t1');
+      expect(withAgent.bodies[0]?.status).toBe('blocked');
+      expect(withAgent.bodies[0]?.blockedRequest).toBe('Allow running migrations?');
+      expect(withAgent.bodies[0]?.blockedKind).toBe('permission');
+      expect(withAgent.attentionQueue, `attention with agent for ${c.label}`).toHaveLength(1);
+      expect(withAgent.attentionQueue[0]?.requestSummary).toBe('Allow running migrations?');
+      expect(withAgent.machines.find((m) => isLocalMachineId(m.id))?.totalAgents).toBe(1);
+      expect(withAgent.machines.find((m) => isLocalMachineId(m.id))?.attentionCount).toBe(1);
+
+      // 2. Without an agents() row: trimmed ' live' is live (1 body); the four unknown states stay dropped (0 bodies)
+      const withoutAgent = buildLiveSnapshot(
+        makeInput({
+          machines: [{ name: null, layout: 'ready' }],
+          spaces: [makeSpace({ id: 'sp-1', name: 'Alpha', machine: null, active: true })],
+          terminals: [parsedTerm],
+          agents: [],
+        }),
+        NOW,
+      );
+      if (c.trimmedIsLive) {
+        expect(withoutAgent.bodies, `bodies without agent for ${c.label}`).toHaveLength(1);
+        expect(withoutAgent.attentionQueue, `attention without agent for ${c.label}`).toHaveLength(
+          1,
+        );
+      } else {
+        expect(withoutAgent.bodies, `bodies without agent for ${c.label}`).toHaveLength(0);
+        expect(withoutAgent.attentionQueue, `attention without agent for ${c.label}`).toHaveLength(
+          0,
+        );
+        expect(withoutAgent.machines.find((m) => isLocalMachineId(m.id))?.totalAgents).toBe(0);
+      }
+    }
+
+    // 3. Unknown terminal state with status: null still falls back to agents() row so the agent is not dropped,
+    // while finished terminal (even with whitespace ' finished ') still blocks the agents() fallback.
+    const unknownStatusless = parseRawTerminal({ address: 't-u', state: 'starting' });
+    const trimmedFinished = parseRawTerminal({
+      address: 't-f',
+      state: ' finished ',
+      status: 'blocked',
+      report: { state: 'blocked', msg: 'Old request' },
+    });
+    expect(unknownStatusless).not.toBeNull();
+    expect(trimmedFinished).not.toBeNull();
+    if (unknownStatusless && trimmedFinished) {
+      const snap = buildLiveSnapshot(
+        makeInput({
+          machines: [{ name: null, layout: 'ready' }],
+          spaces: [makeSpace({ id: 'sp-1', name: 'Alpha', machine: null, active: true })],
+          terminals: [unknownStatusless, trimmedFinished],
+          agents: [
+            makeAgent({ address: 't-u', space: 'sp-1', status: 'blocked', sinceMs: NOW - 5_000 }),
+            makeAgent({ address: 't-f', space: 'sp-1', status: 'blocked', sinceMs: NOW - 5_000 }),
+          ],
+        }),
+        NOW,
+      );
+      expect(snap.bodies.map((b) => b.address)).toEqual(['t-u']);
+      expect(snap.attentionQueue.map((a) => a.address)).toEqual(['t-u']);
+    }
+  });
 });
