@@ -1,0 +1,465 @@
+/**
+ * Order K1c window-check defect tests (W1, W2, W3, W4):
+ * - W1: Focus hint strip is a non-absolute flex sibling in the outer workspace column,
+ *   the Agents table card and list viewport use `flex_1().min_h(0)` (never a hardcoded `.h(...)`
+ *   that paints under a 1-line or 2-line hint), and End reveals the last row.
+ * - W2: Real host auto-repeat shape (14 key-downs ALL with `is_held: false`, then one `on_key_up`)
+ *   triggers exactly one activation per press, blocks activation across focus moves while held,
+ *   re-enables after key-up, and clears on focus loss and on close.
+ * - W3: Native Tab focus gain (`is_focused()` false -> true) immediately enters keyboard mode
+ *   and draws the mark without a second Tab; focus loss (`true -> false`) hides the mark and hint
+ *   while retaining the active ID for return; mouse click does not show the keyboard mark.
+ * - W4: Context-scoped `simian-space:escape` action runs the entire Escape ladder (blur input,
+ *   dismiss hint, cancel board settings, nav escape, close overlay, docked no-op) in overlays too.
+ */
+
+import { afterEach, describe, expect, test } from 'bun:test';
+import {
+  ACTION_ESCAPE,
+  ACTION_FOCUS_NEXT,
+  ACTION_FOCUS_PREV,
+} from '../../../src/mods/simian-space/model/focus/keys.ts';
+import {
+  collectText,
+  findById,
+  focusMock,
+  herdrMock,
+  importMod,
+  inputMock,
+  installKitStandin,
+  makeFakeContext,
+  type RecordedNode,
+  resetHerdrMock,
+  scrollMock,
+} from './kit-standin.ts';
+
+await installKitStandin();
+
+interface SimianSpaceInstance {
+  init(props: unknown, cx: unknown): void;
+  close(cx: unknown): void;
+  render(): RecordedNode;
+}
+
+const { default: SimianSpace } = await importMod<{ default: new () => SimianSpaceInstance }>(
+  'main.ts',
+);
+
+const NOW = 1_760_000_000_000;
+
+function findNodes(root: RecordedNode, pred: (n: RecordedNode) => boolean): RecordedNode[] {
+  const out: RecordedNode[] = [];
+  if (pred(root)) out.push(root);
+  for (const child of root.childNodes) {
+    out.push(...findNodes(child, pred));
+  }
+  return out;
+}
+
+function findParent(root: RecordedNode, targetId: string): RecordedNode | null {
+  for (const child of root.childNodes) {
+    if (child.idName === targetId) return root;
+    const deeper = findParent(child, targetId);
+    if (deeper !== null) return deeper;
+  }
+  return null;
+}
+
+function seedLiveFleet(count: number): void {
+  herdrMock.machines = () => [{ name: null, layout: 'ready' }];
+  herdrMock.spaces = () => [
+    {
+      id: 'sp-1',
+      name: 'Alpha Workspace With Long Name',
+      named: true,
+      folder: '/work/alpha',
+      machine: null,
+      branch: 'main',
+      active: true,
+    },
+  ];
+  herdrMock.panes = () => [];
+  herdrMock.agents = () => [];
+  herdrMock.terminals = () =>
+    Array.from({ length: count }, (_, i) => ({
+      address: `t${i + 1}`,
+      state: 'live',
+      status: i === 0 ? 'blocked' : 'working',
+      name: `Agent t${i + 1} with a long descriptive label`,
+      title: `Long status line for agent t${i + 1} that wraps onto two lines at 650px width`,
+      cwd: '/work/alpha',
+      labels: { 'herdr.space': 'sp-1' },
+      status_ms: NOW - (count - i) * 10_000,
+    }));
+}
+
+function makeWatcherContext() {
+  const base = makeFakeContext();
+  let notifyCalls = 0;
+  let focusTick: ((cx: unknown) => void) | null = null;
+  const cx = {
+    ...base,
+    notify: () => {
+      notifyCalls += 1;
+    },
+    timer: {
+      every: (ms: number, fn: (innerCx: unknown) => void) => {
+        if (ms < 1_000) {
+          focusTick = fn;
+        }
+        return { cancel: () => {} };
+      },
+    },
+  };
+  return {
+    cx,
+    getNotifyCalls: () => notifyCalls,
+    resetNotifyCalls: () => {
+      notifyCalls = 0;
+    },
+    fireFocusWatch: () => {
+      focusTick?.(cx);
+    },
+  };
+}
+
+describe('Order K1c: window-check defects (W1, W2, W3, W4)', () => {
+  afterEach(() => {
+    resetHerdrMock();
+  });
+
+  test('W1: hint strip is a non-absolute flex sibling in the outer column, Agents list uses flex_1().min_h(0) with no fixed pixel height, and End reveals the last row', () => {
+    seedLiveFleet(8);
+    herdrMock.props = () => ({ overlay: 'ov-w1', tab: 'agents' });
+    const cx = makeFakeContext();
+    const view = new SimianSpace();
+    view.init({}, cx);
+    try {
+      let root = view.render();
+      root.onSizeChange?.({ width: 650, height: 535 }, cx);
+      root = view.render();
+
+      const tabNext = root.onActions.get(ACTION_FOCUS_NEXT);
+      // Tab into canvas:agents-roster
+      let guard = 0;
+      while (guard < 10) {
+        tabNext?.({ action: ACTION_FOCUS_NEXT }, cx);
+        root = view.render();
+        const focusedRow = findNodes(
+          root,
+          (n) =>
+            n.calls.some((c) => c.method === 'role' && c.args[0] === 'row') &&
+            n.calls.some((c) => c.method === 'aria_active_descendant'),
+        );
+        if (focusedRow.length === 1) break;
+        guard += 1;
+      }
+      expect(guard).toBeLessThan(10);
+
+      // Press End -> reveals last row (index 7) and renders its long two-line hint
+      scrollMock.laneScrollToCalls.length = 0;
+      root.onKeyDown?.({ key: 'end' }, cx);
+      root = view.render();
+      expect(scrollMock.laneScrollToCalls.some((c) => c.index === 7)).toBe(true);
+
+      const hintNode = findById(root, 'keyboard-focus-hint');
+      expect(hintNode).not.toBeNull();
+      expect(hintNode?.isAbsolute).toBe(false);
+      expect(collectText(hintNode as RecordedNode).join(' ')).toContain('Agent t8');
+
+      // Hint strip is a sibling of the middle workspace row inside the outer column (not inside the list)
+      const outerColumn = findParent(root, 'keyboard-focus-hint');
+      expect(outerColumn).not.toBeNull();
+      const hintIndex =
+        outerColumn?.childNodes.findIndex((c) => c.idName === 'keyboard-focus-hint') ?? -1;
+      expect(hintIndex).toBeGreaterThan(1);
+      // The workspace row sits BEFORE the hint strip and carries flex_1() + min_h(0)
+      const workspaceRow = outerColumn?.childNodes[1];
+      expect(workspaceRow?.calls.some((c) => c.method === 'flex_1')).toBe(true);
+      expect(workspaceRow?.calls.some((c) => c.method === 'min_h' && c.args[0] === 0)).toBe(true);
+
+      // Agents table card and list viewport flex to remaining height instead of a hardcoded .h(...)
+      const tableCard = findById(root, 'agents-table-card');
+      const listViewport = findById(root, 'agents-list-viewport');
+      expect(tableCard).not.toBeNull();
+      expect(listViewport).not.toBeNull();
+      expect(tableCard?.calls.some((c) => c.method === 'flex_1')).toBe(true);
+      expect(tableCard?.calls.some((c) => c.method === 'min_h' && c.args[0] === 0)).toBe(true);
+      expect(listViewport?.calls.some((c) => c.method === 'flex_1')).toBe(true);
+      expect(listViewport?.calls.some((c) => c.method === 'min_h' && c.args[0] === 0)).toBe(true);
+      expect(listViewport?.calls.some((c) => c.method === 'h')).toBe(false);
+    } finally {
+      view.close(cx);
+    }
+  });
+
+  test('W2: 14 key-downs with is_held=false then key-up activate once, stay blocked across focus moves while held, re-enable after key-up, and clear on focus loss', () => {
+    seedLiveFleet(3);
+    herdrMock.props = () => ({ overlay: 'ov-w2', tab: 'universe' });
+    const { cx, fireFocusWatch } = makeWatcherContext();
+    const view = new SimianSpace();
+    view.init({}, cx);
+    try {
+      let root = view.render();
+      const tabPrev = root.onActions.get(ACTION_FOCUS_PREV);
+      // Shift+Tab from first tab wraps to Motion toggle in overlay
+      tabPrev?.({ action: ACTION_FOCUS_PREV }, cx);
+      root = view.render();
+      expect(collectText(findById(root, 'toggle-reduced-motion') as RecordedNode)).toEqual([
+        'Motion',
+      ]);
+
+      // Real host auto-repeat shape for Space: 14 key-downs ALL with is_held: false -> toggles ONCE
+      for (let i = 0; i < 14; i += 1) {
+        root.onKeyDown?.({ key: 'space', is_held: false }, cx);
+        root = view.render();
+      }
+      expect(collectText(findById(root, 'toggle-reduced-motion') as RecordedNode)).toEqual([
+        'Static',
+      ]);
+
+      // Moving focus to another control while Space is still held must NOT activate the new control
+      const tabNext = root.onActions.get(ACTION_FOCUS_NEXT);
+      tabNext?.({ action: ACTION_FOCUS_NEXT }, cx); // shell:tabs -> nav-universe
+      root = view.render();
+      root.onKeyDown?.({ key: 'right', is_held: false }, cx); // nav-factories
+      root = view.render();
+      root.onKeyDown?.({ key: 'space', is_held: false }, cx); // STILL held!
+      root = view.render();
+      // Still on Universe, did NOT switch to Factories!
+      expect(findById(root, 'machine-card-local:')).not.toBeNull();
+
+      // Releasing Space re-enables activation on next deliberate press
+      root.onKeyUp?.({ key: 'space' }, cx);
+      root.onKeyDown?.({ key: 'space', is_held: false }, cx);
+      root = view.render();
+      expect(findById(root, 'machine-card-local:')).toBeNull(); // switched to Factories!
+
+      // Same real repeat shape for Return ('enter'): 14 downs with is_held: false -> toggles Motion ONCE
+      root.onKeyUp?.({ key: 'space' }, cx);
+      tabPrev?.({ action: ACTION_FOCUS_PREV }, cx); // shell:motion
+      root = view.render();
+      for (let i = 0; i < 14; i += 1) {
+        root.onKeyDown?.({ key: 'enter', is_held: false }, cx);
+        root = view.render();
+      }
+      expect(collectText(findById(root, 'toggle-reduced-motion') as RecordedNode)).toEqual([
+        'Motion',
+      ]);
+
+      // Focus loss clears the held-key gate even if key-up was never delivered while unfocused
+      focusMock.focused = false;
+      fireFocusWatch();
+      root = view.render();
+      focusMock.focused = true;
+      fireFocusWatch();
+      root = view.render();
+      // Returning focus kept shell:motion active; a fresh Enter press works immediately
+      root.onKeyDown?.({ key: 'enter', is_held: false }, cx);
+      root = view.render();
+      expect(collectText(findById(root, 'toggle-reduced-motion') as RecordedNode)).toEqual([
+        'Static',
+      ]);
+    } finally {
+      view.close(cx);
+    }
+  });
+
+  test('W3: docked map enters keyboard on native focus gain without a second Tab, hides mark and hint on focus loss while retaining ID, restores on return, and ignores mouse focus', () => {
+    seedLiveFleet(3);
+    focusMock.focused = false;
+    herdrMock.props = () => ({ tab: 'agents' });
+    const { cx, fireFocusWatch } = makeWatcherContext();
+    const view = new SimianSpace();
+    view.init({}, cx);
+    try {
+      // Mounted docked & unfocused: zero marks, zero hints
+      let root = view.render();
+      expect(findNodes(root, (n) => n.idName === 'keyboard-focus-mark')).toHaveLength(0);
+      expect(findById(root, 'keyboard-focus-hint')).toBeNull();
+
+      // Native Tab moves focus onto the docked map's root handle -> mark appears WITHOUT a second Tab
+      focusMock.focused = true;
+      fireFocusWatch();
+      root = view.render();
+      expect(findNodes(root, (n) => n.idName === 'keyboard-focus-mark')).toHaveLength(1);
+      expect(
+        findById(findById(root, 'nav-agents') as RecordedNode, 'keyboard-focus-mark'),
+      ).not.toBeNull();
+
+      // Tab into roster and move down to row 2 ('planet:t2')
+      const tabNext = root.onActions.get(ACTION_FOCUS_NEXT);
+      let guard = 0;
+      while (guard < 10) {
+        tabNext?.({ action: ACTION_FOCUS_NEXT }, cx);
+        root = view.render();
+        if (
+          findNodes(
+            root,
+            (n) =>
+              n.calls.some((c) => c.method === 'role' && c.args[0] === 'row') &&
+              n.calls.some((c) => c.method === 'aria_active_descendant'),
+          ).length === 1
+        ) {
+          break;
+        }
+        guard += 1;
+      }
+      root.onKeyDown?.({ key: 'down', is_held: false }, cx);
+      root = view.render();
+      expect(
+        collectText(findById(root, 'keyboard-focus-hint') as RecordedNode).join(' '),
+      ).toContain('Agent t2');
+
+      // Focus moves to an external shell/terminal -> mark AND hint vanish immediately
+      focusMock.focused = false;
+      fireFocusWatch();
+      root = view.render();
+      expect(findNodes(root, (n) => n.idName === 'keyboard-focus-mark')).toHaveLength(0);
+      expect(findById(root, 'keyboard-focus-hint')).toBeNull();
+
+      // Native Tab returns to the docked map -> retained row 'Agent t2' is restored immediately
+      focusMock.focused = true;
+      fireFocusWatch();
+      root = view.render();
+      expect(findNodes(root, (n) => n.idName === 'keyboard-focus-mark')).toHaveLength(1);
+      expect(
+        collectText(findById(root, 'keyboard-focus-hint') as RecordedNode).join(' '),
+      ).toContain('Agent t2');
+
+      // Focus leaves again, then user clicks inside map with mouse -> focus gained via pointer does NOT show keyboard mark
+      focusMock.focused = false;
+      fireFocusWatch();
+      root = view.render();
+      root.mouseDown.get('left')?.({ position: { x: 20, y: 20 } }, cx);
+      focusMock.focused = true;
+      fireFocusWatch();
+      root = view.render();
+      expect(findNodes(root, (n) => n.idName === 'keyboard-focus-mark')).toHaveLength(0);
+    } finally {
+      view.close(cx);
+    }
+  });
+
+  test('W4: scoped simian-space:escape action runs every rung of the Escape ladder in an overlay without prematurely closing the dialog', () => {
+    seedLiveFleet(2);
+    let closeCalls = 0;
+    herdrMock.closeOverlay = () => {
+      closeCalls += 1;
+      return null;
+    };
+    herdrMock.props = () => ({ overlay: 'ov-w4', tab: 'universe' });
+    const cx = makeFakeContext();
+    const view = new SimianSpace();
+    view.init({}, cx);
+    try {
+      let root = view.render();
+      const escAction = root.onActions.get(ACTION_ESCAPE);
+      expect(escAction).toBeDefined();
+
+      // Open Needs you inspector so nav-escape rung is armed, and focus the search input for rung 1
+      findById(root, 'top-needs-you')?.onClick?.({ click_count: 1 }, cx);
+      root = view.render();
+      expect(findById(root, 'inspector-close')).not.toBeNull();
+
+      // Bring back keyboard focus on top-needs-you so a hint is visible too
+      const tabNext = root.onActions.get(ACTION_FOCUS_NEXT);
+      tabNext?.({ action: ACTION_FOCUS_NEXT }, cx);
+      root = view.render();
+      expect(findById(root, 'keyboard-focus-hint')).not.toBeNull();
+
+      // Rung 1 (text input focused): blurs input, leaves hint, inspector, and overlay open
+      const searchInput = inputMock.created.find((i) => i.placeholder.includes('Filter'));
+      expect(searchInput).toBeDefined();
+      searchInput?.emit('focus', {}, cx);
+      escAction?.({ action: ACTION_ESCAPE }, cx);
+      searchInput?.emit('blur', {}, cx);
+      root = view.render();
+      expect(searchInput?.blurCalls).toBe(1);
+      expect(findById(root, 'keyboard-focus-hint')).not.toBeNull();
+      expect(findById(root, 'inspector-close')).not.toBeNull();
+      expect(closeCalls).toBe(0);
+
+      // Rung 2 (visible focus hint): dismisses hint only; inspector and overlay stay open
+      escAction?.({ action: ACTION_ESCAPE }, cx);
+      root = view.render();
+      expect(findById(root, 'keyboard-focus-hint')).toBeNull();
+      expect(findById(root, 'inspector-close')).not.toBeNull();
+      expect(closeCalls).toBe(0);
+
+      // Rung 4 (nav escape): closes inspector; overlay stays open
+      escAction?.({ action: ACTION_ESCAPE }, cx);
+      root = view.render();
+      expect(findById(root, 'inspector-close')).toBeNull();
+      expect(closeCalls).toBe(0);
+
+      // Rung 5 (overlay close): nothing above open -> closes overlay
+      escAction?.({ action: ACTION_ESCAPE }, cx);
+      expect(closeCalls).toBe(1);
+    } finally {
+      view.close(cx);
+    }
+  });
+
+  test('W4 rung 3 & rung 6: scoped Escape cancels board settings editing in overlay, and is a no-op when docked at top level', async () => {
+    let closeCalls = 0;
+    herdrMock.closeOverlay = () => {
+      closeCalls += 1;
+      return null;
+    };
+    herdrMock.readTextFile = (path: string) =>
+      Promise.resolve(
+        path.endsWith('board-config.json')
+          ? JSON.stringify({ url: 'https://github.com/orgs/example/projects/1', machine: null })
+          : null,
+      );
+    herdrMock.props = () => ({ overlay: 'ov-cfg', tab: 'factories' });
+    const cx = makeFakeContext();
+    const view = new SimianSpace();
+    view.init({}, cx);
+    try {
+      await new Promise<void>((resolve) => setTimeout(resolve, 0));
+      let root = view.render();
+      const escAction = root.onActions.get(ACTION_ESCAPE);
+
+      // Dismiss initial tab hint first (rung 2)
+      escAction?.({ action: ACTION_ESCAPE }, cx);
+      root = view.render();
+      expect(findById(root, 'keyboard-focus-hint')).toBeNull();
+
+      // Open board settings form
+      const openConfigBtn =
+        findById(root, 'factory-failed-config') ?? findById(root, 'factory-loading-config');
+      expect(openConfigBtn).not.toBeNull();
+      openConfigBtn?.onClick?.({ click_count: 1 }, cx);
+      root = view.render();
+      expect(findById(root, 'factory-config-cancel')).not.toBeNull();
+
+      // Rung 3: Escape action cancels board settings without closing overlay
+      escAction?.({ action: ACTION_ESCAPE }, cx);
+      root = view.render();
+      expect(findById(root, 'factory-config-cancel')).toBeNull();
+      expect(closeCalls).toBe(0);
+    } finally {
+      view.close(cx);
+    }
+
+    // Rung 6: docked at top level -> Escape action does NOT call closeOverlay
+    resetHerdrMock();
+    let dockedCloseCalls = 0;
+    herdrMock.closeOverlay = () => {
+      dockedCloseCalls += 1;
+      return null;
+    };
+    herdrMock.props = () => ({});
+    const docked = new SimianSpace();
+    docked.init({}, cx);
+    try {
+      const root = docked.render();
+      root.onActions.get(ACTION_ESCAPE)?.({ action: ACTION_ESCAPE }, cx);
+      expect(dockedCloseCalls).toBe(0);
+    } finally {
+      docked.close(cx);
+    }
+  });
+});

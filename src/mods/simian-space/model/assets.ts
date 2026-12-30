@@ -1,0 +1,62 @@
+/**
+ * Pure registry of Simian Space artwork and SVG icon paths under `mods/simian-space/`.
+ * Zero `herdr` or `gpui-kit` imports so `bun test` can verify every file exists on disk.
+ */
+
+export const ART = {
+  sky: 'mods/simian-space/sky.jpg',
+  galaxy: 'mods/simian-space/galaxy.webp',
+  system: 'mods/simian-space/system.png',
+  orbit: 'mods/simian-space/orbit.svg',
+  orbitDashed: 'mods/simian-space/orbit-dashed.svg',
+  galaxyVariants: [
+    'mods/simian-space/galaxy.webp',
+    'mods/simian-space/galaxy-14.webp',
+    'mods/simian-space/galaxy-15.webp',
+    'mods/simian-space/galaxy-16.webp',
+  ] as const,
+  clouds: [
+    'mods/simian-space/clouds-11.webp',
+    'mods/simian-space/clouds-12.webp',
+    'mods/simian-space/clouds-13.webp',
+  ] as const,
+  rings: ['mods/simian-space/rings-9.png', 'mods/simian-space/rings-10.png'] as const,
+} as const;
+
+/** 24px monochrome stroke SVG mask icons rendered via `svg(ICONS.<name>)`. */
+export const ICONS = {
+  universe: 'mods/simian-space/universe.svg',
+  agents: 'mods/simian-space/agents.svg',
+  factory: 'mods/simian-space/factory.svg',
+  activity: 'mods/simian-space/activity.svg',
+  attention: 'mods/simian-space/attention.svg',
+  back: 'mods/simian-space/back.svg',
+  close: 'mods/simian-space/close.svg',
+  pin: 'mods/simian-space/pin.svg',
+  peek: 'mods/simian-space/peek.svg',
+  focus: 'mods/simian-space/focus.svg',
+  assist: 'mods/simian-space/assist.svg',
+  replay: 'mods/simian-space/replay.svg',
+  live: 'mods/simian-space/live.svg',
+} as const;
+
+const PLANET_COUNT = 6;
+
+/** Deterministic FNV-1a hash so each body keeps the same planet artwork across redraws. */
+export function stableHash(seed: string): number {
+  let hash = 2166136261;
+  for (let i = 0; i < seed.length; i += 1) {
+    hash ^= seed.charCodeAt(i);
+    hash = Math.imul(hash, 16777619);
+  }
+  return hash >>> 0;
+}
+
+export function planetArtPath(seed: string): string {
+  const index = stableHash(seed) % PLANET_COUNT;
+  return `mods/simian-space/planet-${index}.webp`;
+}
+
+export function planetThumbPath(seed: string): string {
+  return `mods/simian-space/thumb-${stableHash(seed) % PLANET_COUNT}.png`;
+}

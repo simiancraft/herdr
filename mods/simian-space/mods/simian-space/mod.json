@@ -1,0 +1,19 @@
+{
+  "place": "none",
+  "title": "Simian Space",
+  "focusable": true,
+  "overlay": {
+    "kind": "dialog",
+    "width": 0.94,
+    "height": 0.92,
+    "frame": "none"
+  },
+  "palette": [
+    {
+      "title": "Simian Space",
+      "command": "mod.open",
+      "args": { "name": "simian-space" },
+      "words": "universe galaxy system planet agents factory burndown"
+    }
+  ]
+}

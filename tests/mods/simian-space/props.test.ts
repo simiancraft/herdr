@@ -1,0 +1,99 @@
+import { describe, expect, mock, test } from 'bun:test';
+import type { ParsedModProps } from '../../../src/mods/simian-space/io/props.ts';
+
+// Mock Herdr's runtime-only `'herdr'` module before dynamically importing IO modules.
+// Includes all exports mocked by io.test.ts so test file execution order never breaks either suite.
+await mock.module('herdr', () => ({
+  agents: () => [],
+  appHome: () => '/home/me/.config/herdr-app',
+  checking: () => false,
+  closeOverlay: () => null,
+  exec: async () => ({ code: 1, stdout: '', stderr: 'unexpected default exec call' }),
+  machines: () => [],
+  openOverlay: () => 'overlay-id',
+  panes: () => [],
+  props: () => ({}),
+  readTextFile: async () => null,
+  run: () => null,
+  spaces: () => [],
+  terminals: () => [],
+  theme: () => ({}),
+  window: () => ({ visible: true }),
+  writeTextFile: async () => null,
+}));
+
+const { parseModProps } = await import('../../../src/mods/simian-space/io/props.ts');
+
+const EMPTY: ParsedModProps = {
+  demo: false,
+  overlay: null,
+  initialTab: null,
+  initialScale: null,
+};
+
+describe('parseModProps', () => {
+  test('returns defaults for null, undefined, primitives, and arrays', () => {
+    expect(parseModProps(null)).toEqual(EMPTY);
+    expect(parseModProps(undefined)).toEqual(EMPTY);
+    expect(parseModProps('demo')).toEqual(EMPTY);
+    expect(parseModProps(42)).toEqual(EMPTY);
+    expect(parseModProps(true)).toEqual(EMPTY);
+    expect(parseModProps(['universe'])).toEqual(EMPTY);
+  });
+
+  test('parses valid demo, overlay, tab, and scale values', () => {
+    expect(
+      parseModProps({
+        demo: true,
+        overlay: 'ov-123',
+        tab: 'factories',
+        scale: 'system',
+      }),
+    ).toEqual({
+      demo: true,
+      overlay: 'ov-123',
+      initialTab: 'factories',
+      initialScale: 'system',
+    });
+  });
+
+  test('maps scale alias "universe" to "all"', () => {
+    expect(parseModProps({ scale: 'universe' })).toEqual({
+      ...EMPTY,
+      initialScale: 'all',
+    });
+    expect(parseModProps({ scale: 'all' })).toEqual({
+      ...EMPTY,
+      initialScale: 'all',
+    });
+  });
+
+  test('accepts every valid TopTab and UniverseScale', () => {
+    for (const tab of ['universe', 'factories', 'agents', 'events'] as const) {
+      expect(parseModProps({ tab }).initialTab).toBe(tab);
+    }
+    for (const scale of ['all', 'galaxy', 'system', 'planet'] as const) {
+      expect(parseModProps({ scale }).initialScale).toBe(scale);
+    }
+  });
+
+  test('rejects invalid demo, overlay, tab, and scale values', () => {
+    expect(
+      parseModProps({
+        demo: 'true',
+        overlay: '',
+        tab: 'unknown',
+        scale: 'moon',
+      }),
+    ).toEqual(EMPTY);
+
+    expect(
+      parseModProps({
+        demo: 1,
+        overlay: '   ',
+        tab: 123,
+        scale: null,
+      }),
+    ).toEqual(EMPTY);
+  });
+});

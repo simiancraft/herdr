@@ -1,0 +1,1065 @@
+import { afterEach, describe, expect, test } from 'bun:test';
+import { indexSnapshot } from '../../../src/mods/simian-space/model/select/snapshot-index.ts';
+import {
+  collectText,
+  findById,
+  herdrMock,
+  importMod,
+  installKitStandin,
+  lastCallArg,
+  makeFakeContext,
+  type RecordedNode,
+  resetHerdrMock,
+  scrollMock,
+} from './kit-standin.ts';
+
+await installKitStandin();
+
+interface SimianSpaceInstance {
+  init(props: unknown, cx: unknown): void;
+  close(cx: unknown): void;
+  render(): RecordedNode;
+}
+
+const { default: SimianSpace } = await importMod<{ default: new () => SimianSpaceInstance }>(
+  'main.ts',
+);
+const { ERROR_TERMINAL_NOT_RUNNING } = await importMod<{ ERROR_TERMINAL_NOT_RUNNING: string }>(
+  'io/commands.ts',
+);
+
+const NOW = 1_760_000_000_000;
+
+function seedLiveLead(terminalState: 'live' | 'finished' = 'live'): void {
+  herdrMock.props = () => ({ overlay: 'ov-test' });
+  herdrMock.machines = () => [{ name: null, layout: 'ready' }];
+  herdrMock.spaces = () => [
+    {
+      id: 'sp-1',
+      name: 'Alpha',
+      named: true,
+      folder: '/work/alpha',
+      machine: null,
+      branch: 'main',
+      active: true,
+    },
+  ];
+  herdrMock.panes = () => [
+    {
+      pane: 'p1',
+      terminal: 't1',
+      tab: 'tab-1',
+      title: 'Lead',
+      name: 'Lead',
+      cwd: '/work/alpha',
+      branch: 'main',
+      focused: true,
+    },
+  ];
+  herdrMock.terminals = () => [
+    {
+      address: 't1',
+      state: terminalState,
+      status: 'working',
+      name: 'Lead',
+      title: 'Lead',
+      cwd: '/work/alpha',
+      labels: { 'herdr.space': 'sp-1' },
+      status_ms: NOW - 5_000,
+    },
+  ];
+  herdrMock.agents = () => [
+    {
+      address: 't1',
+      pane: 'p1',
+      space: 'sp-1',
+      space_name: 'Alpha',
+      tab: 'tab-1',
+      status: 'working',
+      since: NOW - 5_000,
+      app: 'claude',
+      program: { name: 'claude' },
+      title: 'Lead',
+      pane_name: 'Lead',
+      pinned: false,
+      focused: true,
+    },
+  ];
+}
+
+function mountAndSelectLead() {
+  const cx = makeFakeContext();
+  const view = new SimianSpace();
+  view.init({}, cx);
+
+  let root = view.render();
+  const agentsNav = findById(root, 'nav-agents');
+  expect(agentsNav?.onClick).not.toBeNull();
+  agentsNav?.onClick?.({ click_count: 1 }, cx);
+
+  root = view.render();
+  const agentsList = findById(root, 'agents-list');
+  expect(agentsList?.onItemClick).not.toBeNull();
+  agentsList?.onItemClick?.('planet:t1', cx);
+
+  root = view.render();
+  return { view, cx, root };
+}
+
+describe('SimianSpace main.ts call-site pins (Review 9 step 6)', () => {
+  afterEach(() => {
+    resetHerdrMock();
+  });
+
+  test('U9: Assist uses 0.9 window share before first on_size_change and measured viewport size after', () => {
+    seedLiveLead('live');
+    const openedSpecs: Array<{ width?: number; height?: number }> = [];
+    herdrMock.openOverlay = (spec) => {
+      openedSpecs.push(spec as { width?: number; height?: number });
+      return 'assist-ov';
+    };
+
+    const { view, cx, root } = mountAndSelectLead();
+    try {
+      const assistBtn = findById(root, 'act-assist');
+      expect(assistBtn?.onClick).not.toBeNull();
+
+      // Before first on_size_change: Assist gets null viewport -> 0.9 x 0.9 share (NOT 1600x960 guess)
+      assistBtn?.onClick?.({ click_count: 1 }, cx);
+      expect(openedSpecs).toHaveLength(1);
+      expect(openedSpecs[0]?.width).toBe(0.9);
+      expect(openedSpecs[0]?.height).toBe(0.9);
+
+      // Fire on_size_change for a 650x535 viewport -> Assist gets 602x487 pixels
+      expect(root.onSizeChange).not.toBeNull();
+      root.onSizeChange?.({ width: 650, height: 535 }, cx);
+
+      const afterResizeRoot = view.render();
+      const assistBtnAfter = findById(afterResizeRoot, 'act-assist');
+      assistBtnAfter?.onClick?.({ click_count: 1 }, cx);
+      expect(openedSpecs).toHaveLength(2);
+      expect(openedSpecs[1]?.width).toBe(602);
+      expect(openedSpecs[1]?.height).toBe(487);
+    } finally {
+      view.close(cx);
+    }
+  });
+
+  test('U10: standalone pre-check notice renders without action prefix while ordinary host errors keep action prefix', () => {
+    seedLiveLead('live');
+    const { view, cx, root } = mountAndSelectLead();
+    try {
+      const peekBtn = findById(root, 'act-peek');
+      expect(peekBtn?.onClick).not.toBeNull();
+
+      // Terminal finishes right before clicking Peek -> standalone sentence, NO "Peek failed:" prefix
+      herdrMock.terminals = () => [
+        { address: 't1', state: 'finished', status: 'working', name: 'Lead' },
+      ];
+      peekBtn?.onClick?.({ click_count: 1 }, cx);
+
+      const afterPrecheck = view.render();
+      const precheckBar = findById(afterPrecheck, 'action-notice-bar');
+      expect(precheckBar).not.toBeNull();
+      const precheckTexts = collectText(precheckBar as RecordedNode);
+      expect(precheckTexts).toContain(ERROR_TERMINAL_NOT_RUNNING);
+      expect(precheckTexts.join(' ')).not.toContain('Peek failed:');
+
+      // Ordinary host throw on a live terminal keeps the "Peek failed:" prefix
+      seedLiveLead('live');
+      herdrMock.run = () => {
+        throw new Error('host boom');
+      };
+      const liveRoot = view.render();
+      const peekBtnLive = findById(liveRoot, 'act-peek');
+      expect(peekBtnLive?.onClick).not.toBeNull();
+      peekBtnLive?.onClick?.({ click_count: 1 }, cx);
+
+      const afterHostErr = view.render();
+      const errBar = findById(afterHostErr, 'action-notice-bar');
+      expect(errBar).not.toBeNull();
+      expect(collectText(errBar as RecordedNode)).toContain('Peek failed: host boom');
+    } finally {
+      view.close(cx);
+    }
+  });
+
+  test('U20: Pin records and renders the standalone pre-check notice when the terminal is no longer running', () => {
+    seedLiveLead('live');
+    const { view, cx, root } = mountAndSelectLead();
+    try {
+      const pinBtn = findById(root, 'act-pin');
+      expect(pinBtn?.onClick).not.toBeNull();
+
+      herdrMock.terminals = () => [
+        { address: 't1', state: 'finished', status: 'working', name: 'Lead' },
+      ];
+      pinBtn?.onClick?.({ click_count: 1 }, cx);
+
+      const afterPin = view.render();
+      const noticeBar = findById(afterPin, 'action-notice-bar');
+      expect(noticeBar).not.toBeNull();
+      expect(collectText(noticeBar as RecordedNode)).toContain(ERROR_TERMINAL_NOT_RUNNING);
+    } finally {
+      view.close(cx);
+    }
+  });
+
+  test('P3 draw test: Back button closes Agents and Events row inspectors first, keeping the list mounted, before returning to Universe', () => {
+    seedLiveLead('live');
+    const cx = makeFakeContext();
+    const view = new SimianSpace();
+    view.init({}, cx);
+    try {
+      // 1. Agents tab: Universe -> Agents -> select row -> #top-back closes inspector keeping #agents-list -> #top-back returns to Universe
+      let root = view.render();
+      findById(root, 'nav-agents')?.onClick?.({ click_count: 1 }, cx);
+      root = view.render();
+      findById(root, 'agents-list')?.onItemClick?.('planet:t1', cx);
+      root = view.render();
+      expect(findById(root, 'act-peek')).not.toBeNull();
+
+      findById(root, 'top-back')?.onClick?.({ click_count: 1 }, cx);
+      root = view.render();
+      expect(findById(root, 'act-peek')).toBeNull();
+      expect(findById(root, 'agents-list')).not.toBeNull();
+
+      findById(root, 'top-back')?.onClick?.({ click_count: 1 }, cx);
+      root = view.render();
+      expect(findById(root, 'agents-list')).toBeNull();
+      expect(findById(root, 'machine-card-local:')).not.toBeNull();
+
+      // 2. Events tab: Universe -> Events -> select event row -> #top-back closes event inspector keeping #events-list -> #top-back returns to Universe
+      findById(root, 'nav-events')?.onClick?.({ click_count: 1 }, cx);
+      root = view.render();
+      // P5: wide Events omits compact #ev-term; narrow 650x535 passes canvasWidth < 900 and shows it
+      expect(findById(root, 'ev-term-live-ev-planet:t1')).toBeNull();
+      root.onSizeChange?.({ width: 650, height: 535 }, cx);
+      root = view.render();
+      expect(findById(root, 'ev-term-live-ev-planet:t1')).not.toBeNull();
+      root.onSizeChange?.({ width: 1280, height: 720 }, cx);
+      root = view.render();
+      findById(root, 'events-list')?.onItemClick?.('live-ev-planet:t1', cx);
+      root = view.render();
+      expect(findById(root, 'ev-goto-agent')).not.toBeNull();
+
+      findById(root, 'top-back')?.onClick?.({ click_count: 1 }, cx);
+      root = view.render();
+      expect(findById(root, 'ev-goto-agent')).toBeNull();
+      expect(findById(root, 'events-list')).not.toBeNull();
+      expect(findById(root, 'return-to-live')).toBeNull();
+
+      findById(root, 'top-back')?.onClick?.({ click_count: 1 }, cx);
+      root = view.render();
+      expect(findById(root, 'events-list')).toBeNull();
+      expect(findById(root, 'machine-card-local:')).not.toBeNull();
+    } finally {
+      view.close(cx);
+    }
+  });
+
+  test('P2 & P3 draw test: Back from an inspected Needs you request restores scroll to the anchored address (including new arrival and cleared fallbacks), then closes Needs you', () => {
+    const makeBlockedTerminals = (specs: Array<{ addr: string; ageSec: number }>) =>
+      specs.map(({ addr, ageSec }) => ({
+        address: addr,
+        state: 'live',
+        status: 'blocked',
+        name: `Req ${addr}`,
+        title: `Req ${addr}`,
+        cwd: '/work/alpha',
+        labels: { 'herdr.space': 'sp-1' },
+        report: {
+          state: 'blocked',
+          kind: 'question',
+          msg: `Approve ${addr}?`,
+          status_ms: NOW - ageSec * 1_000,
+        },
+        status_ms: NOW - ageSec * 1_000,
+      }));
+
+    herdrMock.props = () => ({ overlay: 'ov-test' });
+    herdrMock.machines = () => [{ name: null, layout: 'ready' }];
+    herdrMock.spaces = () => [
+      {
+        id: 'sp-1',
+        name: 'Alpha',
+        named: true,
+        folder: '/work/alpha',
+        machine: null,
+        branch: 'main',
+        active: true,
+      },
+    ];
+    herdrMock.panes = () => [];
+    herdrMock.agents = () => [];
+    herdrMock.terminals = () =>
+      makeBlockedTerminals([
+        { addr: 't1', ageSec: 400 },
+        { addr: 't2', ageSec: 300 },
+        { addr: 't3', ageSec: 200 },
+        { addr: 't4', ageSec: 100 },
+      ]);
+
+    const cx = makeFakeContext();
+    const view = new SimianSpace();
+    view.init({}, cx);
+    try {
+      // Switch to Agents, then open Needs you
+      let root = view.render();
+      findById(root, 'nav-agents')?.onClick?.({ click_count: 1 }, cx);
+      root = view.render();
+      findById(root, 'top-needs-you')?.onClick?.({ click_count: 1 }, cx);
+      root = view.render();
+      expect(findById(root, 'needs-inspect-att:planet:t3')).not.toBeNull();
+
+      // Simulate scrolled Needs you where t2 is first visible (intro 74 + 1 card 160 = 234px)
+      scrollMock.offsetY = 234;
+      scrollMock.contentHeight = 74 + 4 * 160;
+      scrollMock.viewportHeight = 370;
+      scrollMock.inspectorScrollToCalls.length = 0;
+
+      // Inspect t3 while t2 is anchored as first visible
+      findById(root, 'needs-inspect-att:planet:t3')?.onClick?.({ click_count: 1 }, cx);
+      root = view.render();
+      expect(findById(root, 'act-peek')).not.toBeNull();
+
+      // Case 1: A new oldest request t0 arrives while inspecting -> t2 shifts from index 1 to index 2,
+      // and with saved visibleSpan 1 (t2..t3 visible), A2 reveals t3 (index 3 -> direct child index 4)
+      herdrMock.terminals = () =>
+        makeBlockedTerminals([
+          { addr: 't0', ageSec: 500 },
+          { addr: 't1', ageSec: 400 },
+          { addr: 't2', ageSec: 300 },
+          { addr: 't3', ageSec: 200 },
+          { addr: 't4', ageSec: 100 },
+        ]);
+      scrollMock.inspectorScrollToCalls.length = 0;
+
+      // First Back returns to Needs you scrolled to reveal t3 (index 3 -> direct child index 4)
+      findById(root, 'top-back')?.onClick?.({ click_count: 1 }, cx);
+      root = view.render();
+      expect(findById(root, 'needs-inspect-att:planet:t2')).not.toBeNull();
+      expect(scrollMock.inspectorScrollToCalls).toEqual([4]);
+
+      // Case 2: Inspect t3 with t2 anchored (span 1: t2..t3), then t2 clears -> anchor resolves to t3 (index 2),
+      // + span 1 reveals t4 (index 3 -> direct child index 4)
+      scrollMock.offsetY = 394; // intro 74 + 2 cards 320 -> t2 at index 2 of 5-item queue
+      scrollMock.contentHeight = 74 + 5 * 160;
+      findById(root, 'needs-inspect-att:planet:t3')?.onClick?.({ click_count: 1 }, cx);
+      root = view.render();
+      herdrMock.terminals = () =>
+        makeBlockedTerminals([
+          { addr: 't0', ageSec: 500 },
+          { addr: 't1', ageSec: 400 },
+          { addr: 't3', ageSec: 200 },
+          { addr: 't4', ageSec: 100 },
+        ]);
+      scrollMock.inspectorScrollToCalls.length = 0;
+      findById(root, 'top-back')?.onClick?.({ click_count: 1 }, cx);
+      root = view.render();
+      expect(scrollMock.inspectorScrollToCalls).toEqual([4]);
+
+      // Case 3 (A2 Codex 1600 measured case): 12 requests, offset 1169, content 1976, viewport 807,
+      // inspect 10th -> Back reveals child 12 (request 12, last child), NOT 8
+      herdrMock.terminals = () =>
+        makeBlockedTerminals(
+          Array.from({ length: 12 }, (_, i) => ({
+            addr: `r${String(i + 1).padStart(2, '0')}`,
+            ageSec: 1200 - i * 50,
+          })),
+        );
+      root = view.render();
+      scrollMock.offsetY = 1169;
+      scrollMock.contentHeight = 1976;
+      scrollMock.viewportHeight = 807;
+      findById(root, 'needs-inspect-att:planet:r10')?.onClick?.({ click_count: 1 }, cx);
+      root = view.render();
+      scrollMock.inspectorScrollToCalls.length = 0;
+      findById(root, 'top-back')?.onClick?.({ click_count: 1 }, cx);
+      root = view.render();
+      expect(scrollMock.inspectorScrollToCalls).toEqual([12]);
+
+      // Case 4 (A2 Codex expanded-20 at-end case): expand 20 requests, inspect 18th at end ->
+      // Back stays expanded and reveals child 21 (Show top 12 button at the very end)
+      herdrMock.terminals = () =>
+        makeBlockedTerminals(
+          Array.from({ length: 20 }, (_, i) => ({
+            addr: `e${String(i + 1).padStart(2, '0')}`,
+            ageSec: 2000 - i * 50,
+          })),
+        );
+      root = view.render();
+      findById(root, 'needs-show-all')?.onClick?.({ click_count: 1 }, cx);
+      root = view.render();
+      expect(findById(root, 'needs-show-less')).not.toBeNull();
+      scrollMock.offsetY = 2507;
+      scrollMock.contentHeight = 3314;
+      scrollMock.viewportHeight = 807;
+      findById(root, 'needs-inspect-att:planet:e18')?.onClick?.({ click_count: 1 }, cx);
+      root = view.render();
+      scrollMock.inspectorScrollToCalls.length = 0;
+      findById(root, 'top-back')?.onClick?.({ click_count: 1 }, cx);
+      root = view.render();
+      expect(findById(root, 'needs-show-less')).not.toBeNull();
+      expect(scrollMock.inspectorScrollToCalls).toEqual([21]);
+
+      // Second Back closes Needs you inspector, staying on Agents tab (P3)
+      findById(root, 'top-back')?.onClick?.({ click_count: 1 }, cx);
+      root = view.render();
+      expect(findById(root, 'needs-inspect-att:planet:t3')).toBeNull();
+      expect(findById(root, 'agents-list')).not.toBeNull();
+
+      // Third Back returns from Agents to Universe
+      findById(root, 'top-back')?.onClick?.({ click_count: 1 }, cx);
+      root = view.render();
+      expect(findById(root, 'agents-list')).toBeNull();
+      expect(findById(root, 'machine-card-local:')).not.toBeNull();
+    } finally {
+      view.close(cx);
+    }
+  });
+
+  test('N8 & N9: with an empty history on Agents tab, Back button and Backspace activate while a row inspector is open and close it', () => {
+    seedLiveLead('live');
+    herdrMock.props = () => ({ overlay: 'ov-test', tab: 'agents' });
+    const cx = makeFakeContext();
+    const view = new SimianSpace();
+    view.init({}, cx);
+    try {
+      // Nothing selected + empty history -> Back button is disabled (no onClick, dimmed opacity 0.4)
+      let root = view.render();
+      const backDisabled = findById(root, 'top-back');
+      expect(backDisabled).not.toBeNull();
+      expect(backDisabled?.onClick).toBeNull();
+      expect(lastCallArg(backDisabled as RecordedNode, 'opacity')).toBe(0.4);
+
+      // Select row in Agents (history is still empty) -> Back button becomes enabled (N8)
+      findById(root, 'agents-list')?.onItemClick?.('planet:t1', cx);
+      root = view.render();
+      expect(findById(root, 'act-peek')).not.toBeNull();
+      const backEnabled = findById(root, 'top-back');
+      expect(backEnabled?.onClick).not.toBeNull();
+      expect(lastCallArg(backEnabled as RecordedNode, 'opacity')).toBeUndefined();
+
+      // Clicking enabled Back button closes row inspector and disables Back again
+      backEnabled?.onClick?.({ click_count: 1 }, cx);
+      root = view.render();
+      expect(findById(root, 'act-peek')).toBeNull();
+      expect(findById(root, 'agents-list')).not.toBeNull();
+      expect(findById(root, 'top-back')?.onClick).toBeNull();
+
+      // Re-open row inspector with empty history -> Backspace closes it (N9)
+      findById(root, 'agents-list')?.onItemClick?.('planet:t1', cx);
+      root = view.render();
+      expect(findById(root, 'act-peek')).not.toBeNull();
+      expect(root.onKeyDown).not.toBeNull();
+      root.onKeyDown?.({ key: 'backspace' }, cx);
+      root = view.render();
+      expect(findById(root, 'act-peek')).toBeNull();
+      expect(findById(root, 'agents-list')).not.toBeNull();
+    } finally {
+      view.close(cx);
+    }
+  });
+
+  test('F2 main.ts wiring: paged Station Inspector exits step via Next/Prev and wheel, and reset when changing station', () => {
+    herdrMock.props = () => ({ overlay: 'ov-test', tab: 'factories', demo: true });
+    const cx = makeFakeContext();
+    const view = new SimianSpace();
+    view.init({}, cx);
+    try {
+      let root = view.render();
+      // Size viewport to 650x500 so Factory canvasHeight = 414 (room = 256 -> below 132px raise threshold
+      // for 2-exit A1/B1 needing 146px -> scroll-all with 1 visible paged exit row)
+      root.onSizeChange?.({ width: 650, height: 500 }, cx);
+      root = view.render();
+
+      // Select Inbox (A1, 2 exits)
+      const stationA1 = findById(root, 'station-A1');
+      expect(stationA1).not.toBeNull();
+      expect(stationA1?.onClick).not.toBeNull();
+      stationA1?.onClick?.({ click_count: 1 }, cx);
+      root = view.render();
+
+      const range1 = findById(root, 'station-exits-range');
+      expect(range1).not.toBeNull();
+      expect(collectText(range1 as RecordedNode)).toEqual(['1 to 1 of 2']);
+      expect(findById(root, 'exit-link-A1-0')).not.toBeNull();
+      expect(findById(root, 'exit-link-A1-1')).toBeNull();
+
+      // Click Next -> advances stationExitStart to 1 ('2 to 2 of 2')
+      findById(root, 'station-exits-next')?.onClick?.({ click_count: 1 }, cx);
+      root = view.render();
+      expect(collectText(findById(root, 'station-exits-range') as RecordedNode)).toEqual([
+        '2 to 2 of 2',
+      ]);
+      expect(findById(root, 'exit-link-A1-1')).not.toBeNull();
+      expect(findById(root, 'exit-link-A1-0')).toBeNull();
+
+      // Wheel up over #station-exits-list steps back to 0 ('1 to 1 of 2')
+      findById(root, 'station-exits-list')?.scrollWheel?.({ delta: { x: 0, y: 78 } }, cx);
+      root = view.render();
+      expect(collectText(findById(root, 'station-exits-range') as RecordedNode)).toEqual([
+        '1 to 1 of 2',
+      ]);
+
+      // Step forward again, then switch to Ready (B1) -> stationExitStart resets to 0
+      findById(root, 'station-exits-next')?.onClick?.({ click_count: 1 }, cx);
+      root = view.render();
+      expect(collectText(findById(root, 'station-exits-range') as RecordedNode)).toEqual([
+        '2 to 2 of 2',
+      ]);
+
+      const stationB1 = findById(root, 'station-B1');
+      expect(stationB1).not.toBeNull();
+      stationB1?.onClick?.({ click_count: 1 }, cx);
+      root = view.render();
+      expect(collectText(findById(root, 'station-exits-range') as RecordedNode)).toEqual([
+        '1 to 1 of 2',
+      ]);
+      expect(findById(root, 'exit-link-B1-0')).not.toBeNull();
+    } finally {
+      view.close(cx);
+    }
+  });
+
+  test('Q1b: Assist sizes from globalThis.window.viewport_size() when available even in a narrow 400px pane or before first resize', () => {
+    seedLiveLead('live');
+    const openedSpecs: Array<{ width?: number; height?: number }> = [];
+    herdrMock.openOverlay = (spec) => {
+      openedSpecs.push(spec as { width?: number; height?: number });
+      return 'assist-ov';
+    };
+    const g = globalThis as unknown as { window?: Record<string, unknown> };
+    const prevWindow = g.window;
+    g.window = {
+      ...(prevWindow ?? {}),
+      viewport_size: () => ({ width: 1600, height: 960 }),
+    };
+
+    const { view, cx, root } = mountAndSelectLead();
+    try {
+      // Before first on_size_change: window.viewport_size() yields 780x520 (not 0.9x0.9)
+      findById(root, 'act-assist')?.onClick?.({ click_count: 1 }, cx);
+      expect(openedSpecs).toHaveLength(1);
+      expect(openedSpecs[0]?.width).toBe(780);
+      expect(openedSpecs[0]?.height).toBe(520);
+
+      // Narrow 400x900 pane inside 1600x960 window: still 780x520 (not 0.9 share = 1440px!)
+      root.onSizeChange?.({ width: 400, height: 900 }, cx);
+      const afterResizeRoot = view.render();
+      findById(afterResizeRoot, 'act-assist')?.onClick?.({ click_count: 1 }, cx);
+      expect(openedSpecs).toHaveLength(2);
+      expect(openedSpecs[1]?.width).toBe(780);
+      expect(openedSpecs[1]?.height).toBe(520);
+    } finally {
+      g.window = prevWindow;
+      view.close(cx);
+    }
+  });
+
+  test('D1c: hidden clock ticks advance nowMs without redrawing or starting board auto-refresh, and ages stay current on return', async () => {
+    const origDateNow = Date.now;
+    let fakeNow = NOW;
+    Date.now = () => fakeNow;
+
+    const captured: {
+      tickFn: ((tickCx: unknown) => void) | null;
+      intervalMs: number | null;
+    } = { tickFn: null, intervalMs: null };
+    let execCalls = 0;
+    let notifyCount = 0;
+
+    seedLiveLead('live');
+    herdrMock.readTextFile = (path: string) =>
+      Promise.resolve(
+        path.includes('board-config.json')
+          ? JSON.stringify({
+              url: 'https://github.com/orgs/example/projects/1',
+              machine: null,
+            })
+          : null,
+      );
+    herdrMock.exec = () => {
+      execCalls += 1;
+      return Promise.resolve({ code: 1, stdout: '', stderr: 'unavailable' });
+    };
+    herdrMock.window = () => ({ visible: true });
+
+    const baseCx = makeFakeContext();
+    const tickCx = {
+      ...baseCx,
+      notify: () => {
+        notifyCount += 1;
+      },
+    };
+    const initCx = {
+      ...baseCx,
+      timer: {
+        every: (ms: number, fn: (c: unknown) => void) => {
+          if (ms === 15_000) {
+            captured.intervalMs = ms;
+            captured.tickFn = fn;
+          }
+          return { cancel: () => {} };
+        },
+      },
+    };
+
+    const flush = () => new Promise<void>((resolve) => setTimeout(resolve, 0));
+    const view = new SimianSpace();
+    try {
+      view.init({}, initCx);
+      // Let startInit load board config and complete its initial refresh attempt
+      await flush();
+
+      expect(captured.intervalMs).toBe(15_000);
+      expect(captured.tickFn).not.toBeNull();
+      const execAfterInit = execCalls;
+      expect(execAfterInit).toBeGreaterThanOrEqual(1);
+
+      // Zoom into active system sp-1 where Lead planet's age ('5s') is drawn
+      let root = view.render();
+      findById(root, 'm-sys-sys:sp-1')?.onClick?.({ click_count: 2 }, baseCx);
+      root = view.render();
+      const leadCol = findById(root, 'peer-col-planet:t1');
+      expect(leadCol).not.toBeNull();
+      const initialLeadTexts = collectText(leadCol as RecordedNode);
+      expect(initialLeadTexts).toContain('5s');
+
+      // Hide window for 2 minutes (8 ticks): nowMs advances, NO redraw, NO board refresh
+      herdrMock.window = () => ({ visible: false });
+      notifyCount = 0;
+      for (let i = 0; i < 8; i += 1) {
+        fakeNow += 15_000;
+        captured.tickFn?.(tickCx);
+      }
+      expect(notifyCount).toBe(0);
+      expect(execCalls).toBe(execAfterInit);
+
+      // Window unhides and renders BEFORE the next 15s tick: age reflects hidden stretch ('2m', not '5s')
+      herdrMock.window = () => ({ visible: true });
+      fakeNow += 5_000; // 5s past the last hidden tick (within one tick)
+      const afterReturnRoot = view.render();
+      const returnedLeadTexts = collectText(
+        findById(afterReturnRoot, 'peer-col-planet:t1') as RecordedNode,
+      );
+      expect(returnedLeadTexts).toContain('2m');
+      expect(returnedLeadTexts).not.toContain('5s');
+
+      // First tick while visible again requests a redraw (still under 5-minute board auto-refresh interval)
+      fakeNow += 10_000;
+      captured.tickFn?.(tickCx);
+      expect(notifyCount).toBe(1);
+      expect(execCalls).toBe(execAfterInit);
+
+      // Hide again past the 5-minute auto-refresh interval: hidden ticks still start NO board refresh or redraw
+      herdrMock.window = () => ({ visible: false });
+      notifyCount = 0;
+      fakeNow += 6 * 60_000;
+      captured.tickFn?.(tickCx);
+      expect(notifyCount).toBe(0);
+      expect(execCalls).toBe(execAfterInit);
+
+      // Become visible again: next tick starts the overdue board auto-refresh
+      herdrMock.window = () => ({ visible: true });
+      fakeNow += 15_000;
+      captured.tickFn?.(tickCx);
+      await flush();
+      expect(execCalls).toBe(execAfterInit + 1);
+    } finally {
+      Date.now = origDateNow;
+      view.close(initCx);
+    }
+  });
+
+  test('E3 T1: main.ts caches live & demo snapshots, invalidates when factory loads while terminals are quiet, cancels clockTask on close, and blocks double-click zoom on unavailable machines', async () => {
+    const flush = () => new Promise<void>((resolve) => setTimeout(resolve, 0));
+    let clockCancelCount = 0;
+    let resolveBoardExec: ((res: { code: number; stdout: string; stderr: string }) => void) | null =
+      null;
+
+    seedLiveLead('live');
+    herdrMock.machines = () => [
+      { name: null, layout: 'ready' },
+      { name: 'ash', layout: 'unavailable' },
+    ];
+    herdrMock.readTextFile = (path: string) =>
+      Promise.resolve(
+        path.includes('board-config.json')
+          ? JSON.stringify({
+              url: 'https://github.com/orgs/example/projects/1',
+              machine: null,
+            })
+          : null,
+      );
+    herdrMock.exec = () =>
+      new Promise<{ code: number; stdout: string; stderr: string }>((resolve) => {
+        resolveBoardExec = resolve;
+      });
+
+    const baseCx = makeFakeContext();
+    const initCx = {
+      ...baseCx,
+      timer: {
+        every: () => ({
+          cancel: () => {
+            clockCancelCount += 1;
+          },
+        }),
+      },
+    };
+
+    const view = new SimianSpace();
+    const internal = view as unknown as {
+      cachedLiveSnapshot: unknown;
+      cachedLiveIndex: unknown;
+      cachedDemoSnapshot: unknown;
+      cachedDemoIndex: unknown;
+    };
+
+    try {
+      view.init({}, initCx);
+      await flush();
+
+      // 1. Live snapshot cache hit: two consecutive renders with identical inputs reuse the exact same snapshot & index objects
+      const firstRoot = view.render();
+      const snap1 = internal.cachedLiveSnapshot;
+      const idx1 = internal.cachedLiveIndex;
+      expect(snap1).not.toBeNull();
+      expect(idx1).not.toBeNull();
+
+      view.render();
+      expect(internal.cachedLiveSnapshot).toBe(snap1);
+      expect(internal.cachedLiveIndex).toBe(idx1);
+
+      // 2. Double-clicking an UNAVAILABLE machine card does NOT zoom into Galaxy, while double-clicking a connected one DOES
+      const ashCard = findById(firstRoot, 'machine-card-machine:ash');
+      expect(ashCard).not.toBeNull();
+      ashCard?.onClick?.({ click_count: 2 }, baseCx);
+      const afterUnavailableDbl = view.render();
+      expect(findById(afterUnavailableDbl, 'machine-card-machine:ash')).not.toBeNull();
+
+      const localCard = findById(afterUnavailableDbl, 'machine-card-local:');
+      expect(localCard).not.toBeNull();
+      localCard?.onClick?.({ click_count: 2 }, baseCx);
+      const afterOnlineDbl = view.render();
+      expect(findById(afterOnlineDbl, 'machine-card-local:')).toBeNull();
+
+      // 3. Factory finishes loading while herdr terminals stay completely quiet: cachedLiveFactory invalidates cache and board renders
+      findById(afterOnlineDbl, 'nav-factories')?.onClick?.({ click_count: 1 }, baseCx);
+      const beforeLoadRoot = view.render();
+      const snapBeforeBoard = internal.cachedLiveSnapshot;
+      expect(collectText(beforeLoadRoot)).not.toContain('Loaded Live Board');
+
+      const boardPage = {
+        data: {
+          organization: {
+            projectV2: {
+              title: 'Loaded Live Board',
+              url: 'https://github.com/orgs/example/projects/1',
+              updatedAt: '2026-10-10T10:00:00Z',
+              fields: { nodes: [{ name: 'Status', options: [{ id: 'A1', name: 'Inbox' }] }] },
+              items: {
+                totalCount: 0,
+                pageInfo: { hasNextPage: false, endCursor: null },
+                nodes: [],
+              },
+            },
+          },
+        },
+      };
+      (
+        resolveBoardExec as ((r: { code: number; stdout: string; stderr: string }) => void) | null
+      )?.({
+        code: 0,
+        stdout: JSON.stringify(boardPage),
+        stderr: '',
+      });
+      await flush();
+
+      const afterLoadRoot = view.render();
+      expect(internal.cachedLiveSnapshot).not.toBe(snapBeforeBoard);
+      expect(collectText(afterLoadRoot)).toContain('Loaded Live Board');
+
+      // 4. Demo snapshot cache hit: two consecutive renders in demo mode reuse the exact same cachedDemoSnapshot & cachedDemoIndex
+      findById(afterLoadRoot, 'top-demo-toggle')?.onClick?.({ click_count: 1 }, baseCx);
+      view.render();
+      const demoSnap1 = internal.cachedDemoSnapshot;
+      const demoIdx1 = internal.cachedDemoIndex;
+      expect(demoSnap1).not.toBeNull();
+      expect(demoIdx1).not.toBeNull();
+      view.render();
+      expect(internal.cachedDemoSnapshot).toBe(demoSnap1);
+      expect(internal.cachedDemoIndex).toBe(demoIdx1);
+    } finally {
+      // 5. close() cancels both the 15s clockTask and the 100ms focusWatchTask so no timers outlive the view
+      view.close(initCx);
+    }
+    expect(clockCancelCount).toBe(2);
+  });
+
+  test('E5 (F7): store-driven live rebuild between 15s ticks refreshes nowMs so new states show their real non-zero age immediately', () => {
+    const origDateNow = Date.now;
+    let fakeNow = NOW;
+    Date.now = () => fakeNow;
+
+    seedLiveLead('live');
+    const cx = makeFakeContext();
+    const view = new SimianSpace();
+    const internal = view as unknown as {
+      cachedLiveSnapshot: { capturedAtMs: number } | null;
+    };
+
+    try {
+      view.init({}, cx);
+      // Zoom into active system sp-1 where Lead planet's age ('5s') is drawn
+      let root = view.render();
+      findById(root, 'm-sys-sys:sp-1')?.onClick?.({ click_count: 2 }, cx);
+      root = view.render();
+      expect(collectText(findById(root, 'peer-col-planet:t1') as RecordedNode)).toContain('5s');
+      expect(internal.cachedLiveSnapshot?.capturedAtMs).toBe(NOW);
+
+      // Advance wall clock by 10s WITHOUT firing the 15s tick, then change store state (since = NOW + 3s -> 7s old)
+      fakeNow = NOW + 10_000;
+      herdrMock.terminals = () => [
+        {
+          address: 't1',
+          state: 'live',
+          status: 'blocked',
+          name: 'Lead',
+          title: 'Lead',
+          cwd: '/work/alpha',
+          labels: { 'herdr.space': 'sp-1' },
+          report: { app: 'claude', state: 'blocked', kind: 'permission', msg: 'Approve?' },
+          status_ms: NOW + 3_000,
+        },
+      ];
+      herdrMock.agents = () => [
+        {
+          address: 't1',
+          pane: 'p1',
+          space: 'sp-1',
+          space_name: 'Alpha',
+          tab: 'tab-1',
+          status: 'blocked',
+          since: NOW + 3_000,
+          app: 'claude',
+          program: { name: 'claude' },
+          title: 'Lead',
+          pane_name: 'Lead',
+          pinned: false,
+          focused: true,
+        },
+      ];
+
+      // Rebuild triggered by the store change takes Date.now() -> age reads '7s', NOT '0s'
+      const rebuiltRoot = view.render();
+      const leadTexts = collectText(findById(rebuiltRoot, 'peer-col-planet:t1') as RecordedNode);
+      expect(leadTexts).toContain('7s');
+      expect(leadTexts).not.toContain('0s');
+      expect(internal.cachedLiveSnapshot?.capturedAtMs).toBe(NOW + 10_000);
+
+      // Quiet render with unchanged stores keeps cached snapshot and does not churn capturedAtMs
+      fakeNow = NOW + 14_000;
+      view.render();
+      expect(internal.cachedLiveSnapshot?.capturedAtMs).toBe(NOW + 10_000);
+    } finally {
+      Date.now = origDateNow;
+      view.close(cx);
+    }
+  });
+
+  test('H3 & H4: main caches active FamilySummary once per (factory, familyKey), shares it across board and station inspector, and invalidates when factory is replaced under the same key', () => {
+    herdrMock.props = () => ({ demo: true, tab: 'factories' });
+    const cx = makeFakeContext();
+    const view = new SimianSpace();
+    const internal = view as unknown as {
+      cachedFamily: {
+        factory: unknown;
+        familyKey: string;
+        summary: {
+          familyKey: string;
+          childIssueIds: string[];
+          childIssueIdSet: ReadonlySet<string>;
+        };
+      } | null;
+      cachedDemoSnapshot: {
+        factories: Array<{
+          id: string;
+          repository: string;
+          cards: Record<string, unknown>[];
+          stations: { id: string; cardIds: string[] }[];
+        }>;
+      } | null;
+      cachedDemoIndex: unknown;
+      nav: { familyKey: string | null };
+    };
+
+    try {
+      view.init({}, cx);
+      let root = view.render();
+      expect(internal.cachedFamily).toBeNull();
+
+      // Open the Inbox station (A1) so both board and station inspector render simultaneously
+      const firstStationBtn = findById(root, 'station-A1');
+      expect(firstStationBtn).not.toBeNull();
+      firstStationBtn?.onClick?.({ click_count: 1 }, cx);
+      root = view.render();
+
+      // Measure baseline factory.cards reads with no family active, then activate Demo epic #101:
+      // first render computes computeFamily ONCE (+2 reads shared by board + station inspector),
+      // second render with the same (factory, familyKey) computes ZERO times (baseline reads only).
+      const demoSnap = internal.cachedDemoSnapshot;
+      const demoFactory = demoSnap?.factories[0];
+      expect(demoFactory).toBeDefined();
+      const origCards = demoFactory?.cards ?? [];
+      let cardsReads = 0;
+      if (demoFactory) {
+        Object.defineProperty(demoFactory, 'cards', {
+          configurable: true,
+          get() {
+            cardsReads += 1;
+            return origCards;
+          },
+        });
+      }
+
+      cardsReads = 0;
+      view.render();
+      const baselineReads = cardsReads;
+
+      const famKey = `${demoFactory?.repository ?? ''}#101`.toLowerCase();
+      internal.nav.familyKey = famKey;
+
+      cardsReads = 0;
+      root = view.render();
+      const firstCached = internal.cachedFamily;
+      expect(firstCached).not.toBeNull();
+      expect(firstCached?.familyKey).toBe(famKey);
+      expect(firstCached?.summary.childIssueIds.length).toBe(10);
+      expect(collectText(root).some((s) => s.includes('10 children'))).toBe(true);
+      // computeFamily reads factory.cards twice (parent lookup + child scan) once across board + inspector
+      expect(cardsReads).toBe(baselineReads + 2);
+
+      // Second render with the SAME factory and SAME familyKey reuses cached FamilySummary (zero computeFamily reads)
+      cardsReads = 0;
+      view.render();
+      expect(internal.cachedFamily).toBe(firstCached);
+      expect(internal.cachedFamily?.summary).toBe(firstCached?.summary);
+      expect(cardsReads).toBe(baselineReads);
+      if (demoFactory) {
+        Object.defineProperty(demoFactory, 'cards', {
+          configurable: true,
+          writable: true,
+          value: origCards,
+        });
+      }
+
+      // H4: replacing the factory with a NEW object adding one child under the SAME familyKey
+      // invalidates the cache and draws the updated family (11 children, not stale 10 children)
+      if (demoSnap && demoFactory) {
+        const templateChild = demoFactory.cards.find(
+          (c) => c.parentNumber === 101 && c.stationId === 'A1',
+        );
+        expect(templateChild).toBeDefined();
+        const extraChild = {
+          ...templateChild,
+          id: 'card-extra-h4',
+          number: 9991,
+          title: 'Extra H4 family child',
+        };
+        const refreshedFactory = {
+          ...demoFactory,
+          cards: [...demoFactory.cards, extraChild],
+          stations: demoFactory.stations.map((st) =>
+            st.id === 'A1' ? { ...st, cardIds: [...st.cardIds, 'card-extra-h4'] } : st,
+          ),
+        };
+        const refreshedSnap = {
+          ...demoSnap,
+          factories: [refreshedFactory, ...demoSnap.factories.slice(1)],
+        };
+        internal.cachedDemoSnapshot = refreshedSnap;
+        internal.cachedDemoIndex = indexSnapshot(refreshedSnap as never);
+
+        const refreshedRoot = view.render();
+        expect(internal.cachedFamily).not.toBe(firstCached);
+        expect(internal.cachedFamily?.factory).toBe(refreshedFactory);
+        expect(internal.cachedFamily?.familyKey).toBe(famKey);
+        expect(internal.cachedFamily?.summary.childIssueIds.length).toBe(11);
+        const refreshedTexts = collectText(refreshedRoot);
+        expect(refreshedTexts.some((s) => s.includes('11 children'))).toBe(true);
+        expect(refreshedTexts.some((s) => s.includes('10 children'))).toBe(false);
+      }
+
+      // Changing familyKey recomputes; clearing familyKey clears cachedFamily
+      const beforeKeyChange = internal.cachedFamily;
+      internal.nav.familyKey = `${demoFactory?.repository ?? ''}#999999`.toLowerCase();
+      view.render();
+      expect(internal.cachedFamily).not.toBe(beforeKeyChange);
+      expect(internal.cachedFamily?.familyKey).toBe(
+        `${demoFactory?.repository ?? ''}#999999`.toLowerCase(),
+      );
+
+      internal.nav.familyKey = null;
+      view.render();
+      expect(internal.cachedFamily).toBeNull();
+    } finally {
+      view.close(cx);
+    }
+  });
+
+  test('H15: narrow (650px) Factory canvas keeps its persistent scroll handle when clicking Exits on Review, and resets scroll only when switching branches', () => {
+    herdrMock.props = () => ({ demo: true });
+    const cx = makeFakeContext();
+    const view = new SimianSpace();
+    view.init({}, cx);
+    let trackedHandle: { scrollToCalls: number[]; released: boolean } | undefined;
+    try {
+      let root = view.render();
+      root.onSizeChange?.({ width: 650, height: 535 }, cx);
+      root = view.render();
+
+      findById(root, 'nav-factories')?.onClick?.({ click_count: 1 }, cx);
+      root = view.render();
+
+      // Factory scroll container must carry a stable id and track a persistent ScrollHandle
+      const scrollBefore = findById(root, 'factory-canvas-scroll');
+      expect(scrollBefore).not.toBeNull();
+      trackedHandle = lastCallArg(scrollBefore as RecordedNode, 'track_scroll') as
+        | { scrollToCalls: number[]; released: boolean }
+        | undefined;
+      expect(trackedHandle).toBeDefined();
+      expect(trackedHandle?.scrollToCalls).toEqual([]);
+
+      // Click Exits on Review at 650px -> scroll handle stays attached to the exact same instance and is NOT reset to top
+      const reviewExitsBtn = findById(root, 'phase-focus-phase-review');
+      expect(reviewExitsBtn).not.toBeNull();
+      reviewExitsBtn?.onClick?.({ click_count: 1 }, cx);
+      root = view.render();
+
+      const scrollAfterFocus = findById(root, 'factory-canvas-scroll');
+      expect(scrollAfterFocus).not.toBeNull();
+      expect(lastCallArg(scrollAfterFocus as RecordedNode, 'track_scroll')).toBe(trackedHandle);
+      expect(trackedHandle?.scrollToCalls).toEqual([]);
+      expect(collectText(root)).toContain('Exits from Review phase');
+
+      // Clicking Exits on Review again (unfocus) keeps the same scroll handle with no reset
+      findById(root, 'phase-focus-phase-review')?.onClick?.({ click_count: 1 }, cx);
+      root = view.render();
+      expect(
+        lastCallArg(findById(root, 'factory-canvas-scroll') as RecordedNode, 'track_scroll'),
+      ).toBe(trackedHandle);
+      expect(trackedHandle?.scrollToCalls).toEqual([]);
+
+      // Switching narrow branch (Delivery -> Decisions) resets factory canvas scroll to top child 0
+      findById(root, 'branch-tab-decisions')?.onClick?.({ click_count: 1 }, cx);
+      root = view.render();
+      expect(trackedHandle?.scrollToCalls).toEqual([0]);
+    } finally {
+      view.close(cx);
+    }
+    expect(trackedHandle?.released).toBe(true);
+  });
+});

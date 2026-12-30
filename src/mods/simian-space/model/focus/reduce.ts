@@ -1,0 +1,528 @@
+/**
+ * Pure keyboard focus reducer for Simian Space.
+ * Handles Tab / Shift+Tab, 1D/2D arrow traversal, Home / End, PageUp / PageDown,
+ * guarded activation, Escape-hint dismissal, pointer adoption, and survivor reconciliation.
+ *
+ * Uses `ReadonlyMap` everywhere (never `Record<string, ...>` indexed by outside IDs).
+ * Imports ONLY from `./types.ts` and `../types.ts`.
+ */
+
+import type { TopTab } from '../types.ts';
+import type {
+  FocusAction,
+  FocusEffect,
+  FocusMember,
+  FocusMemberId,
+  FocusPath,
+  FocusReduceResult,
+  FocusState,
+  FocusStop,
+  FocusStopId,
+} from './types.ts';
+
+export function createInitialFocusState(options: {
+  readonly isOverlay: boolean;
+  readonly initialTab: TopTab;
+}): FocusState {
+  if (!options.isOverlay) {
+    return {
+      visible: false,
+      activeStopId: null,
+      activeMemberId: null,
+      rememberedByStop: new Map(),
+      lastOrderByStop: new Map(),
+      invokerStack: [],
+      hintDismissedFor: null,
+    };
+  }
+  const initialId = `nav-${options.initialTab}`;
+  const remembered = new Map<FocusStopId, FocusMemberId>([['shell:tabs', initialId]]);
+  return {
+    visible: true,
+    activeStopId: 'shell:tabs',
+    activeMemberId: initialId,
+    rememberedByStop: remembered,
+    lastOrderByStop: new Map(),
+    invokerStack: [],
+    hintDismissedFor: null,
+  };
+}
+
+function findStop(path: FocusPath, stopId: FocusStopId | null): FocusStop | null {
+  if (stopId === null) return null;
+  for (const stop of path.stops) {
+    if (stop.id === stopId) return stop;
+  }
+  return null;
+}
+
+function findStopIndex(path: FocusPath, stopId: FocusStopId | null): number {
+  if (stopId === null) return -1;
+  return path.stops.findIndex((s) => s.id === stopId);
+}
+
+function findMember(stop: FocusStop, memberId: FocusMemberId | null): FocusMember | null {
+  if (memberId === null) return null;
+  for (const m of stop.members) {
+    if (m.id === memberId) return m;
+  }
+  return null;
+}
+
+/** Resolves the currently active member from `state` and `path`, or null if absent. */
+function resolveActiveFocusMember(
+  state: FocusState,
+  path: FocusPath,
+): { readonly stop: FocusStop; readonly member: FocusMember } | null {
+  const stop = findStop(path, state.activeStopId);
+  if (stop === null) return null;
+  const member = findMember(stop, state.activeMemberId);
+  if (member === null) return null;
+  return { stop, member };
+}
+
+/** Returns the focus hint string to display above the footer, or null if hidden/dismissed/empty. */
+export function resolveVisibleFocusHint(state: FocusState, path: FocusPath): string | null {
+  if (!state.visible) return null;
+  const active = resolveActiveFocusMember(state, path);
+  if (active === null) return null;
+  if (active.member.hint === null || active.member.hint.length === 0) return null;
+  if (state.hintDismissedFor === active.member.id) return null;
+  return active.member.hint;
+}
+
+function pickSurvivor(
+  members: readonly FocusMember[],
+  missingId: FocusMemberId,
+  previousOrder: readonly FocusMemberId[] | undefined,
+): FocusMember | null {
+  if (members.length === 0) return null;
+  if (previousOrder === undefined || previousOrder.length === 0) {
+    return members[0] ?? null;
+  }
+  const presentById = new Map<FocusMemberId, FocusMember>(members.map((m) => [m.id, m]));
+  const prevIdx = previousOrder.indexOf(missingId);
+  if (prevIdx >= 0) {
+    // Next survivor after missingId in previous order
+    for (let i = prevIdx + 1; i < previousOrder.length; i += 1) {
+      const candidateId = previousOrder[i];
+      if (candidateId !== undefined) {
+        const hit = presentById.get(candidateId);
+        if (hit !== undefined) return hit;
+      }
+    }
+    // Previous survivor before missingId in previous order
+    for (let i = prevIdx - 1; i >= 0; i -= 1) {
+      const candidateId = previousOrder[i];
+      if (candidateId !== undefined) {
+        const hit = presentById.get(candidateId);
+        if (hit !== undefined) return hit;
+      }
+    }
+  }
+  return members[0] ?? null;
+}
+
+function resolveMemberForStop(state: FocusState, stop: FocusStop): FocusMember | null {
+  if (stop.members.length === 0) return null;
+  const rememberedId = state.rememberedByStop.get(stop.id) ?? null;
+  if (rememberedId !== null) {
+    const exact = findMember(stop, rememberedId);
+    if (exact !== null) return exact;
+    return pickSurvivor(stop.members, rememberedId, state.lastOrderByStop.get(stop.id));
+  }
+  return stop.members[0] ?? null;
+}
+
+function withSnapshotOrders(state: FocusState, path: FocusPath): FocusState {
+  let changed = false;
+  const nextOrders = new Map(state.lastOrderByStop);
+  for (const stop of path.stops) {
+    const ids = stop.members.map((m) => m.id);
+    const prev = nextOrders.get(stop.id);
+    if (prev === undefined || prev.length !== ids.length || prev.some((v, idx) => v !== ids[idx])) {
+      nextOrders.set(stop.id, ids);
+      changed = true;
+    }
+  }
+  return changed ? { ...state, lastOrderByStop: nextOrders } : state;
+}
+
+function focusOn(
+  state: FocusState,
+  stop: FocusStop,
+  member: FocusMember,
+  path: FocusPath,
+  options: { readonly visible: boolean; readonly reveal?: boolean },
+): FocusReduceResult {
+  const nextRemembered = new Map(state.rememberedByStop);
+  nextRemembered.set(stop.id, member.id);
+  const nextOrders = new Map(state.lastOrderByStop);
+  nextOrders.set(
+    stop.id,
+    stop.members.map((m) => m.id),
+  );
+  const moved = state.activeStopId !== stop.id || state.activeMemberId !== member.id;
+  const nextState = withSnapshotOrders(
+    {
+      ...state,
+      visible: options.visible,
+      activeStopId: stop.id,
+      activeMemberId: member.id,
+      rememberedByStop: nextRemembered,
+      lastOrderByStop: nextOrders,
+      hintDismissedFor: moved ? null : state.hintDismissedFor,
+    },
+    path,
+  );
+  const effect: FocusEffect =
+    options.reveal === true && member.scrollIndex !== undefined
+      ? { kind: 'reveal', stopId: stop.id, scrollIndex: member.scrollIndex }
+      : { kind: 'none' };
+  return { state: nextState, effect };
+}
+
+function moveGrid(
+  members: readonly FocusMember[],
+  currentIdx: number,
+  direction: 'up' | 'down' | 'left' | 'right',
+): number {
+  const current = members[currentIdx];
+  if (!current?.grid) return currentIdx;
+  const { col, row } = current.grid;
+
+  let bestIdx = -1;
+  let bestPrimary = Number.POSITIVE_INFINITY;
+  let bestSecondary = Number.POSITIVE_INFINITY;
+
+  for (let i = 0; i < members.length; i += 1) {
+    if (i === currentIdx) continue;
+    const candidate = members[i]?.grid;
+    if (!candidate) continue;
+
+    let primary: number;
+    let secondary: number;
+    if (direction === 'up') {
+      if (candidate.row >= row) continue;
+      primary = row - candidate.row;
+      secondary = Math.abs(candidate.col - col);
+    } else if (direction === 'down') {
+      if (candidate.row <= row) continue;
+      primary = candidate.row - row;
+      secondary = Math.abs(candidate.col - col);
+    } else if (direction === 'left') {
+      if (candidate.col >= col) continue;
+      primary = col - candidate.col;
+      secondary = Math.abs(candidate.row - row);
+    } else {
+      if (candidate.col <= col) continue;
+      primary = candidate.col - col;
+      secondary = Math.abs(candidate.row - row);
+    }
+
+    // Nearest in target row/column; tie-break in reading order (earlier array index wins)
+    if (primary < bestPrimary || (primary === bestPrimary && secondary < bestSecondary)) {
+      bestPrimary = primary;
+      bestSecondary = secondary;
+      bestIdx = i;
+    }
+  }
+
+  return bestIdx >= 0 ? bestIdx : currentIdx;
+}
+
+/**
+ * Reconciles `state` against a freshly built `path` after a refresh, filter change, or navigation.
+ * Preserves exact active member ID when still present; otherwise picks next survivor -> previous
+ * survivor -> first valid stop. Never mutates `visible`.
+ */
+export function reconcileFocus(state: FocusState, path: FocusPath): FocusState {
+  if (path.stops.length === 0) {
+    if (state.activeStopId === null && state.activeMemberId === null) return state;
+    return {
+      ...state,
+      activeStopId: null,
+      activeMemberId: null,
+      hintDismissedFor: null,
+    };
+  }
+
+  if (state.activeStopId === null) {
+    return withSnapshotOrders(state, path);
+  }
+
+  const currentStop = findStop(path, state.activeStopId);
+  if (currentStop !== null && currentStop.members.length > 0) {
+    if (state.activeMemberId !== null && findMember(currentStop, state.activeMemberId) !== null) {
+      return withSnapshotOrders(state, path);
+    }
+    const survivor =
+      state.activeMemberId !== null
+        ? pickSurvivor(
+            currentStop.members,
+            state.activeMemberId,
+            state.lastOrderByStop.get(currentStop.id),
+          )
+        : (currentStop.members[0] ?? null);
+    if (survivor !== null) {
+      return focusOn(state, currentStop, survivor, path, { visible: state.visible }).state;
+    }
+  }
+
+  // Active stop disappeared: fall back to first non-empty stop in path
+  const fallbackStop = path.stops.find((s) => s.members.length > 0) ?? null;
+  if (fallbackStop === null) return state;
+  const fallbackMember = resolveMemberForStop(state, fallbackStop);
+  if (fallbackMember === null) return state;
+  return focusOn(state, fallbackStop, fallbackMember, path, { visible: state.visible }).state;
+}
+
+function enterKeyboardState(
+  rawState: FocusState,
+  defaultTab: TopTab | undefined,
+  path: FocusPath,
+  nonEmptyStops: readonly FocusStop[],
+): FocusReduceResult {
+  if (nonEmptyStops.length === 0) return { state: rawState, effect: { kind: 'none' } };
+  // Restore last visible target if still present in path
+  const active = resolveActiveFocusMember(rawState, path);
+  if (active !== null) {
+    return focusOn(rawState, active.stop, active.member, path, {
+      visible: true,
+      reveal: true,
+    });
+  }
+  // Otherwise start on the active view tab when present
+  if (defaultTab !== undefined) {
+    const tabsStop = findStop(path, 'shell:tabs');
+    const tabMember = tabsStop ? findMember(tabsStop, `nav-${defaultTab}`) : null;
+    if (tabsStop !== null && tabMember !== null) {
+      return focusOn(rawState, tabsStop, tabMember, path, { visible: true });
+    }
+  }
+  const firstStop = nonEmptyStops[0];
+  const firstMember = firstStop ? resolveMemberForStop(rawState, firstStop) : null;
+  if (firstStop && firstMember) {
+    return focusOn(rawState, firstStop, firstMember, path, { visible: true, reveal: true });
+  }
+  return { state: rawState, effect: { kind: 'none' } };
+}
+
+export function reduceFocus(
+  rawState: FocusState,
+  action: FocusAction,
+  path: FocusPath,
+): FocusReduceResult {
+  const nonEmptyStops = path.stops.filter((s) => s.members.length > 0);
+
+  switch (action.type) {
+    case 'hide-mark':
+      return {
+        state: rawState.visible
+          ? { ...rawState, visible: false, hintDismissedFor: null }
+          : rawState,
+        effect: { kind: 'none' },
+      };
+
+    case 'pointer-adopt': {
+      const stop = findStop(path, action.stopId);
+      if (stop === null) {
+        return {
+          state: { ...rawState, visible: false, hintDismissedFor: null },
+          effect: { kind: 'none' },
+        };
+      }
+      const member = findMember(stop, action.memberId);
+      if (member === null) {
+        return {
+          state: { ...rawState, visible: false, hintDismissedFor: null },
+          effect: { kind: 'none' },
+        };
+      }
+      return focusOn(rawState, stop, member, path, { visible: false });
+    }
+
+    case 'sync-tab': {
+      const tabsStop = findStop(path, 'shell:tabs');
+      if (tabsStop === null) return { state: rawState, effect: { kind: 'none' } };
+      const tabMember = findMember(tabsStop, `nav-${action.tab}`);
+      if (tabMember === null) return { state: rawState, effect: { kind: 'none' } };
+      const nextRemembered = new Map(rawState.rememberedByStop);
+      nextRemembered.set('shell:tabs', tabMember.id);
+      if (rawState.activeStopId === 'shell:tabs') {
+        return focusOn(
+          { ...rawState, rememberedByStop: nextRemembered },
+          tabsStop,
+          tabMember,
+          path,
+          {
+            visible: rawState.visible,
+          },
+        );
+      }
+      return {
+        state: withSnapshotOrders({ ...rawState, rememberedByStop: nextRemembered }, path),
+        effect: { kind: 'none' },
+      };
+    }
+
+    case 'reconcile':
+      return { state: reconcileFocus(rawState, path), effect: { kind: 'none' } };
+
+    case 'enter-keyboard':
+      return enterKeyboardState(rawState, action.defaultTab, path, nonEmptyStops);
+
+    case 'tab-next':
+    case 'tab-prev': {
+      if (nonEmptyStops.length === 0) return { state: rawState, effect: { kind: 'none' } };
+      if (rawState.activeStopId === null && action.defaultTab !== undefined) {
+        return enterKeyboardState(rawState, action.defaultTab, path, nonEmptyStops);
+      }
+      const state = reconcileFocus(rawState, path);
+      const currentIdx = findStopIndex(path, state.activeStopId);
+      const step = action.type === 'tab-next' ? 1 : -1;
+
+      if (currentIdx < 0) {
+        const entryStop =
+          action.type === 'tab-next' ? nonEmptyStops[0] : nonEmptyStops[nonEmptyStops.length - 1];
+        const entryMember = entryStop ? resolveMemberForStop(state, entryStop) : null;
+        if (entryStop && entryMember) {
+          return focusOn(state, entryStop, entryMember, path, { visible: true, reveal: true });
+        }
+        return { state, effect: { kind: 'none' } };
+      }
+
+      const currentNonEmptyIdx = nonEmptyStops.findIndex((s) => s.id === state.activeStopId);
+      const nextIdx = currentNonEmptyIdx + step;
+
+      if (nextIdx < 0 || nextIdx >= nonEmptyStops.length) {
+        if (!path.wrapAtEnds) {
+          return {
+            state: { ...state, visible: false, hintDismissedFor: null },
+            effect: { kind: 'leave-host', direction: action.type === 'tab-next' ? 'next' : 'prev' },
+          };
+        }
+        const wrappedIdx = nextIdx < 0 ? nonEmptyStops.length - 1 : 0;
+        const wrappedStop = nonEmptyStops[wrappedIdx];
+        const wrappedMember = wrappedStop ? resolveMemberForStop(state, wrappedStop) : null;
+        if (wrappedStop && wrappedMember) {
+          return focusOn(state, wrappedStop, wrappedMember, path, { visible: true, reveal: true });
+        }
+        return { state, effect: { kind: 'none' } };
+      }
+
+      const nextStop = nonEmptyStops[nextIdx];
+      const nextMember = nextStop ? resolveMemberForStop(state, nextStop) : null;
+      if (nextStop && nextMember) {
+        return focusOn(state, nextStop, nextMember, path, { visible: true, reveal: true });
+      }
+      return { state, effect: { kind: 'none' } };
+    }
+
+    case 'arrow': {
+      const entered =
+        rawState.activeStopId === null
+          ? enterKeyboardState(rawState, action.defaultTab, path, nonEmptyStops).state
+          : rawState;
+      const state = reconcileFocus(entered, path);
+      const active = resolveActiveFocusMember(state, path);
+      if (active === null) return { state, effect: { kind: 'none' } };
+      const { stop, member } = active;
+      const idx = stop.members.findIndex((m) => m.id === member.id);
+      if (idx < 0) return { state, effect: { kind: 'none' } };
+
+      let nextIdx = idx;
+      if (stop.orientation === 'horizontal') {
+        if (action.direction === 'left') nextIdx = Math.max(0, idx - 1);
+        else if (action.direction === 'right') nextIdx = Math.min(stop.members.length - 1, idx + 1);
+      } else if (stop.orientation === 'vertical') {
+        if (action.direction === 'up') nextIdx = Math.max(0, idx - 1);
+        else if (action.direction === 'down') nextIdx = Math.min(stop.members.length - 1, idx + 1);
+      } else if (stop.orientation === 'grid') {
+        nextIdx = moveGrid(stop.members, idx, action.direction);
+      }
+
+      const targetMember = stop.members[nextIdx];
+      if (!targetMember) return { state, effect: { kind: 'none' } };
+      return focusOn(state, stop, targetMember, path, {
+        visible: true,
+        reveal: nextIdx !== idx || !rawState.visible,
+      });
+    }
+
+    case 'home':
+    case 'end': {
+      const entered =
+        rawState.activeStopId === null
+          ? enterKeyboardState(rawState, action.defaultTab, path, nonEmptyStops).state
+          : rawState;
+      const state = reconcileFocus(entered, path);
+      const active = resolveActiveFocusMember(state, path);
+      if (active === null || active.stop.members.length === 0) {
+        return { state, effect: { kind: 'none' } };
+      }
+      const targetMember =
+        action.type === 'home'
+          ? active.stop.members[0]
+          : active.stop.members[active.stop.members.length - 1];
+      if (!targetMember) return { state, effect: { kind: 'none' } };
+      return focusOn(state, active.stop, targetMember, path, { visible: true, reveal: true });
+    }
+
+    case 'page': {
+      const entered =
+        rawState.activeStopId === null
+          ? enterKeyboardState(rawState, action.defaultTab, path, nonEmptyStops).state
+          : rawState;
+      const state = reconcileFocus(entered, path);
+      const active = resolveActiveFocusMember(state, path);
+      if (active === null || active.stop.members.length === 0) {
+        return { state, effect: { kind: 'none' } };
+      }
+      const idx = active.stop.members.findIndex((m) => m.id === active.member.id);
+      if (idx < 0) return { state, effect: { kind: 'none' } };
+      const delta = Math.max(1, active.stop.pageSize ?? 8);
+      const nextIdx =
+        action.direction === 'up'
+          ? Math.max(0, idx - delta)
+          : Math.min(active.stop.members.length - 1, idx + delta);
+      const targetMember = active.stop.members[nextIdx];
+      if (!targetMember) return { state, effect: { kind: 'none' } };
+      return focusOn(state, active.stop, targetMember, path, { visible: true, reveal: true });
+    }
+
+    case 'activate': {
+      // Never repeat activation on a held key
+      if (action.isHeld) {
+        return { state: rawState, effect: { kind: 'none' } };
+      }
+      // Look up against the LIVE path WITHOUT falling back to a survivor:
+      // a disappeared target must NEVER transfer an in-flight activation to the next row.
+      const live = resolveActiveFocusMember(rawState, path);
+      if (live === null) {
+        return { state: reconcileFocus(rawState, path), effect: { kind: 'none' } };
+      }
+      if (live.member.disabled === true) {
+        return {
+          state: rawState.visible ? rawState : { ...rawState, visible: true },
+          effect: { kind: 'none' },
+        };
+      }
+      return {
+        state: rawState.visible ? rawState : { ...rawState, visible: true },
+        effect: { kind: 'activate', target: live.member.target },
+      };
+    }
+
+    case 'escape-hint': {
+      const hint = resolveVisibleFocusHint(rawState, path);
+      if (hint === null || rawState.activeMemberId === null) {
+        return { state: rawState, effect: { kind: 'none' } };
+      }
+      return {
+        state: { ...rawState, hintDismissedFor: rawState.activeMemberId },
+        effect: { kind: 'none' },
+      };
+    }
+  }
+}

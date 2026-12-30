@@ -1,0 +1,198 @@
+{
+  "title": "Simian Space",
+  "preview": "layouts/simian-space.svg",
+  "id": "root",
+  "type": "row",
+  "gap": 3,
+  "resizable": true,
+  "divider": {
+    "width": 1,
+    "color": "border",
+    "hover": "accent",
+    "active": "accent"
+  },
+  "children": [
+    {
+      "id": "sidebar",
+      "type": "column",
+      "size": {
+        "px": 268
+      },
+      "min": 44,
+      "max": 480,
+      "resizable": false,
+      "children": [
+        {
+          "id": "sidebar-top",
+          "type": "block",
+          "size": {
+            "px": 46
+          },
+          "window_drag": true,
+          "content": {
+            "mod": "sheet-side",
+            "props": {
+              "part": "top"
+            }
+          }
+        },
+        {
+          "id": "sidebar-lists",
+          "type": "column",
+          "divider": {
+            "width": 1,
+            "color": "border",
+            "hover": "accent",
+            "active": "accent"
+          },
+          "children": [
+            {
+              "id": "spaces",
+              "type": "block",
+              "size": {
+                "weight": 1
+              },
+              "min": 90,
+              "content": {
+                "mod": "sheet-side",
+                "props": {
+                  "part": "spaces"
+                }
+              }
+            },
+            {
+              "id": "agents",
+              "type": "block",
+              "size": {
+                "weight": 1
+              },
+              "min": 90,
+              "content": {
+                "mod": "sheet-side",
+                "props": {
+                  "part": "agents"
+                }
+              }
+            }
+          ]
+        },
+        {
+          "id": "sidebar-footer",
+          "type": "block",
+          "size": {
+            "px": 32
+          },
+          "content": {
+            "mod": "sheet-side",
+            "props": {
+              "part": "foot"
+            }
+          }
+        }
+      ]
+    },
+    {
+      "id": "map",
+      "type": "block",
+      "size": {
+        "weight": 1
+      },
+      "min": 640,
+      "content": {
+        "mod": "simian-space"
+      }
+    },
+    {
+      "id": "conversation",
+      "type": "column",
+      "size": {
+        "weight": 1
+      },
+      "min": 300,
+      "resizable": false,
+      "children": [
+        {
+          "id": "tabs",
+          "type": "block",
+          "size": {
+            "px": 46
+          },
+          "window_drag": true,
+          "content": {
+            "mod": "sheet-tabs"
+          }
+        },
+        {
+          "id": "main",
+          "type": "block",
+          "background": "border",
+          "content": {
+            "tab": "active",
+            "pane": {
+              "gap": 1,
+              "background": "background",
+              "border": {
+                "width": 1,
+                "color": "background"
+              },
+              "focus": {
+                "width": 1,
+                "color": "accent"
+              },
+              "focus_lone": false,
+              "veil": 0.15,
+              "lone": true,
+              "header": {
+                "content": {
+                  "mod": "sheet-pane"
+                },
+                "program_background": true,
+                "height": 32
+              }
+            }
+          }
+        }
+      ]
+    },
+    {
+      "id": "panel",
+      "type": "column",
+      "hidden": true,
+      "size": {
+        "px": 368
+      },
+      "min": 280,
+      "max": 900,
+      "children": [
+        {
+          "id": "panel-body",
+          "type": "stack",
+          "active": "files",
+          "children": [
+            {
+              "id": "files",
+              "type": "block",
+              "content": {
+                "mod": "files",
+                "props": {
+                  "bare": true
+                }
+              }
+            },
+            {
+              "id": "changes",
+              "type": "block",
+              "content": {
+                "mod": "changes",
+                "props": {
+                  "bare": true
+                }
+              }
+            }
+          ]
+        }
+      ],
+      "padding": [1, 0]
+    }
+  ]
+}
