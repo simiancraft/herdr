@@ -353,33 +353,10 @@ describe('views/debug screen', () => {
     expect(dashedPaths.length).toBeGreaterThanOrEqual(2);
   });
 
-  test('renderDebugTab Onion section renders cross-fading nested spheres, static idle mode, stress grid, and build timings', () => {
+  test('renderDebugTab Live sphere section renders turning sphere, flat diffuse map, telemetry, and controls', () => {
     const t = uiTokens();
     const bundle = makeBundle();
     const baseState = createInitialDebugState();
-    const onionBundle = {
-      key: 'onion_verdant_s42_96_n8_v2',
-      size: 96 as const,
-      frameCount: 8 as const,
-      surfaceFrames: Array.from({ length: 8 }, (_, i) => `data/simian-space/bodies/osurf-${i}.png`),
-      decalFrames: Array.from({ length: 8 }, (_, i) => `data/simian-space/bodies/odecal-${i}.png`),
-      cumulusFrames: Array.from({ length: 8 }, (_, i) => `data/simian-space/bodies/ocum-${i}.png`),
-      overcastFrames: Array.from(
-        { length: 8 },
-        (_, i) => `data/simian-space/bodies/oover-${i}.png`,
-      ),
-      measurement: {
-        key: 'onion_verdant_s42_96_n8_v2',
-        size: 96 as const,
-        frameCount: 8 as const,
-        surfaceMs: 420,
-        decalMs: 45,
-        cloudMs: 260,
-        writeMs: 12,
-        totalMs: 737,
-        totalBytes: 215_000,
-      },
-    };
     const actions: DebugAction[] = [];
 
     const turningRoot = measureRender(() =>
@@ -387,22 +364,31 @@ describe('views/debug screen', () => {
         t,
         state: {
           ...baseState,
-          section: 'onion',
-          onionSize: 96,
-          onionFrameCount: 8,
-          onionTickRateHz: 4,
-          onionMotion: 'all',
-          onionStressCount: 20,
-          onionTick: 3,
-          moonCount: 3,
+          section: 'live-sphere',
+          liveSphereSize: 256,
+          liveSphereFps: 30,
+          liveMapResolution: '256x128',
+          liveSpherePlaying: true,
+          liveSphereAngleRad: 1.0,
         },
         bundle,
         stressSurfacePaths: [],
-        onionBundle,
-        onionStressBundle: onionBundle,
-        onionMeasurements: [onionBundle.measurement],
-        onionLoading: false,
-        onionProgress: null,
+        liveCurrFramePath: 'data/simian-space/live/f-256-2.pam',
+        livePrevFramePath: 'data/simian-space/live/f-256-1.pam',
+        liveFlatMapPath: 'data/simian-space/live/map-verdant_s42_256x128-v1.pam',
+        liveTelemetry: {
+          scriptMs: 2.4,
+          writeMs: 0.22,
+          achievedFps: 29.8,
+          bytesPerSec: 7_800_000,
+          activePixels: 28212,
+          frameBytes: 262213,
+          mapBuildMs: 14.2,
+          mapBytes: 131140,
+          mapVersion: 1,
+          framesRendered: 42,
+        },
+        liveMapBuilding: false,
         loading: false,
         error: null,
         encoderSummary: 'PNG encoder: host deflate',
@@ -413,25 +399,23 @@ describe('views/debug screen', () => {
       }),
     ).result;
 
-    expect(findById(turningRoot, 'debug-onion-stage')).not.toBeNull();
-    expect(findById(turningRoot, 'onion-surf-a')).not.toBeNull();
-    expect(findById(turningRoot, 'onion-surf-b')).not.toBeNull();
-    expect(findById(turningRoot, 'onion-decal-a')).not.toBeNull();
-    expect(findById(turningRoot, 'onion-cum-a')).not.toBeNull();
-    const stressGrid = findById(turningRoot, 'debug-onion-stress-grid') as RecordedNode;
-    expect(stressGrid).not.toBeNull();
-    expect(stressGrid.childNodes.length).toBe(20);
-    expect(collectText(turningRoot).join(' ')).toContain('96 px × 8f');
+    expect(findById(turningRoot, 'live-sphere-stage-plate')).not.toBeNull();
+    expect(findById(turningRoot, 'live-sphere-frame-box')).not.toBeNull();
+    expect(findById(turningRoot, 'live-flat-map-plate')).not.toBeNull();
+    const text = collectText(turningRoot).join(' ');
+    expect(text).toContain('Live Textured Sphere');
+    expect(text).toContain('Flat Equirectangular Diffuse Map');
+    expect(text).toContain('29.8 / 30 fps');
 
-    findById(turningRoot, 'debug-onion-frames-24')?.onClick?.({}, FAKE_CX);
-    findById(turningRoot, 'debug-onion-rate-12')?.onClick?.({}, FAKE_CX);
-    findById(turningRoot, 'debug-onion-motion-stopped')?.onClick?.({}, FAKE_CX);
-    findById(turningRoot, 'debug-onion-layer-decal')?.onClick?.({}, FAKE_CX);
+    findById(turningRoot, 'live-fps-60')?.onClick?.({}, FAKE_CX);
+    findById(turningRoot, 'live-size-96')?.onClick?.({}, FAKE_CX);
+    findById(turningRoot, 'live-map-res-512x256')?.onClick?.({}, FAKE_CX);
+    findById(turningRoot, 'live-toggle-play')?.onClick?.({}, FAKE_CX);
     expect(actions.map((a) => a.type)).toEqual([
-      'set-onion-frames',
-      'set-onion-rate',
-      'set-onion-motion',
-      'toggle-onion-layer',
+      'set-live-fps',
+      'set-live-size',
+      'set-live-map-res',
+      'toggle-live-play',
     ]);
 
     const stoppedRoot = measureRender(() =>
@@ -439,19 +423,15 @@ describe('views/debug screen', () => {
         t,
         state: {
           ...baseState,
-          section: 'onion',
-          onionSize: 96,
-          onionFrameCount: 8,
-          onionMotion: 'stopped',
-          onionStressCount: 1,
+          section: 'live-sphere',
+          liveSpherePlaying: false,
         },
         bundle,
         stressSurfacePaths: [],
-        onionBundle,
-        onionStressBundle: null,
-        onionMeasurements: [],
-        onionLoading: false,
-        onionProgress: null,
+        liveCurrFramePath: 'data/simian-space/live/f-256-2.pam',
+        livePrevFramePath: null,
+        liveFlatMapPath: 'data/simian-space/live/map-verdant_s42_256x128-v1.pam',
+        liveMapBuilding: false,
         loading: false,
         error: null,
         encoderSummary: 'PNG encoder: host deflate',
@@ -461,8 +441,6 @@ describe('views/debug screen', () => {
         onDispatch: () => {},
       }),
     ).result;
-    expect(findById(stoppedRoot, 'onion-surf-static')).not.toBeNull();
-    expect(findById(stoppedRoot, 'onion-surf-a')).toBeNull();
-    expect(collectText(stoppedRoot).join(' ')).toContain('timer cancelled, 0 ticks/s');
+    expect(collectText(stoppedRoot).join(' ')).toContain('Idle · 0.0 fps (no timer)');
   });
 });
