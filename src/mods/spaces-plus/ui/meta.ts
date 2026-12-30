@@ -2,7 +2,6 @@ import type { Color } from 'gpui-kit';
 import type {
   AgentStatus,
   Card,
-  EventFilter,
   Factory,
   IssueKind,
   ScanMode,
@@ -110,15 +109,6 @@ export const EVENT_KIND_META: Record<TimelineEvent['kind'], EventKindMeta> = {
   transition: { label: 'TRANSITION', color: (t) => t.textMuted },
   gap: { label: 'GAP', color: (t) => t.error },
 };
-
-export const EVENT_FILTERS: readonly { id: EventFilter; label: string }[] = [
-  { id: 'all', label: 'All' },
-  { id: 'attention', label: 'Needs you' },
-  { id: 'completion', label: 'Completions' },
-  { id: 'exchange', label: 'Exchanges' },
-  { id: 'transition', label: 'Transitions' },
-  { id: 'gap', label: 'Gaps' },
-];
 
 interface LineStateMeta {
   label: string;

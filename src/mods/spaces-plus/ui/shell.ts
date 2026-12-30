@@ -817,7 +817,9 @@ export function renderBottomBar(props: ShellProps): NativeElement {
                     .text_size(11.5)
                     .text_color(selected ? t.cyan : t.textMuted)
                     .cursor_pointer()
-                    .tooltip(`${formatClock(ev.atMs)} · ${ev.title}`)
+                    .tooltip(
+                      `${props.modePresentation.footerTimePrefix} ${formatClock(ev.atMs)} · ${ev.title}`,
+                    )
                     .hover((s) =>
                       selected ? s.bg(t.cyanFill) : s.bg(t.hoverBg).text_color(t.text),
                     )
@@ -829,7 +831,7 @@ export function renderBottomBar(props: ShellProps): NativeElement {
                   div()
                     .text_size(11.5)
                     .text_color(t.textDim)
-                    .child('Live observation · no events recorded yet'),
+                    .child(props.modePresentation.footerEmptyText),
                 ],
           ),
       )

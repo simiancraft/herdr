@@ -39,6 +39,7 @@ import { buildLiveSnapshot } from './model/live.ts';
 import {
   attentionAssistAction,
   bodyActions,
+  eventsModePresentation,
   externalUrlAction,
   shellModePresentation,
 } from './model/mode.ts';
@@ -762,6 +763,7 @@ export default class SpacesPlus extends View {
 
     const isReplay = this.isReplaying();
     const modePresentation = shellModePresentation(snapshot.mode);
+    const eventsPresentation = eventsModePresentation(snapshot.mode);
     const bodyActionsFor = (body: Body) => bodyActions(body, snapshot.mode, isReplay);
     const attentionAssistFor = (bodyPresent: boolean) =>
       attentionAssistAction(bodyPresent, snapshot.mode, isReplay);
@@ -875,6 +877,7 @@ export default class SpacesPlus extends View {
                 index,
                 this.nav.selection,
                 this.nav.eventFilter,
+                eventsPresentation,
                 this.nowMs,
                 this.secondaryHandlers,
                 canvasHeight,
@@ -890,6 +893,7 @@ export default class SpacesPlus extends View {
             bodyActionsFor,
             attentionAssistFor,
             externalUrlActionFor,
+            eventsPresentation,
             isZoomed: isZoomedPlanet,
             nowMs: this.nowMs,
             canvasHeight,

@@ -10,7 +10,7 @@ import type { InspectorProps } from './layout.ts';
 import { inspectorFrame } from './layout.ts';
 
 export function renderEventInspector(props: InspectorProps, ev: TimelineEvent): NativeElement {
-  const { t, nowMs, handlers } = props;
+  const { t, nowMs, handlers, eventsPresentation } = props;
   const evAgo = formatAgeAgo(ev.atMs, nowMs);
   const obsText = evAgo !== null ? `${formatClock(ev.atMs)} (${evAgo})` : formatClock(ev.atMs);
 
@@ -18,7 +18,7 @@ export function renderEventInspector(props: InspectorProps, ev: TimelineEvent): 
     v_flex()
       .gap(6)
       .child(kvRow(t, 'Type', EVENT_KIND_META[ev.kind].label))
-      .child(kvRow(t, 'Observed', obsText)),
+      .child(kvRow(t, eventsPresentation.inspectorTimeLabel, obsText)),
     hairlineH(t),
     div().text_size(14).text_color(t.text).child(ev.detail),
   ];
@@ -34,5 +34,11 @@ export function renderEventInspector(props: InspectorProps, ev: TimelineEvent): 
         })
       : undefined;
 
-  return inspectorFrame(props, ev.title, `Timeline Event · ${formatClock(ev.atMs)}`, body, footer);
+  return inspectorFrame(
+    props,
+    ev.title,
+    `${eventsPresentation.inspectorSubtitleKind} · ${formatClock(ev.atMs)}`,
+    body,
+    footer,
+  );
 }

@@ -1,4 +1,4 @@
-import type { Body, ScanMode, SpacesPlusSnapshot } from './types.ts';
+import type { Body, EventFilter, ScanMode, SpacesPlusSnapshot } from './types.ts';
 
 type SnapshotMode = SpacesPlusSnapshot['mode'];
 
@@ -19,6 +19,23 @@ export interface BodyActionSet {
   readonly pin: PinActionState;
 }
 
+interface EventFilterOption {
+  readonly id: EventFilter;
+  readonly label: string;
+}
+
+export interface EventsModePresentation {
+  readonly heading: string;
+  readonly countUnit: string;
+  readonly timePrefix: string;
+  readonly inspectorTimeLabel: string;
+  readonly inspectorSubtitleKind: string;
+  readonly filters: readonly EventFilterOption[];
+  readonly uncollectedNote: string;
+  readonly emptyListText: string;
+  readonly footerEmptyText: string;
+}
+
 export interface ShellModePresentation {
   readonly modeBadgeLabel: 'LIVE' | 'DEMO';
   readonly modeToggleActive: boolean;
@@ -26,6 +43,8 @@ export interface ShellModePresentation {
   readonly allowedScanIds: ReadonlySet<ScanMode>;
   readonly cycleScansOnNarrow: boolean;
   readonly preferDirectoriesWhenEmpty: boolean;
+  readonly footerEmptyText: string;
+  readonly footerTimePrefix: string;
 }
 
 const LIVE_SCAN_IDS: ReadonlySet<ScanMode> = new Set<ScanMode>(['activity', 'attention']);
@@ -137,6 +156,47 @@ export function attentionAssistAction(
   return { available: true, tooltip: 'Open live terminal to answer' };
 }
 
+const LIVE_EVENTS_PRESENTATION: EventsModePresentation = {
+  heading: 'Latest reported states',
+  countUnit: 'reported',
+  timePrefix: 'State since',
+  inspectorTimeLabel: 'State since',
+  inspectorSubtitleKind: 'Reported state',
+  filters: [
+    { id: 'all', label: 'All' },
+    { id: 'attention', label: 'Needs you' },
+    { id: 'completion', label: 'Completions' },
+    { id: 'transition', label: 'Transitions' },
+  ],
+  uncollectedNote:
+    'One latest reported state per live agent. Exchanges and Gaps are not collected in live mode.',
+  emptyListText: 'No reported states matching this filter.',
+  footerEmptyText: 'Live observation · no reported states yet',
+};
+
+const DEMO_EVENTS_PRESENTATION: EventsModePresentation = {
+  heading: 'Latest reported states (demo)',
+  countUnit: 'demo entries',
+  timePrefix: 'State since',
+  inspectorTimeLabel: 'State since',
+  inspectorSubtitleKind: 'Demo event',
+  filters: [
+    { id: 'all', label: 'All' },
+    { id: 'attention', label: 'Needs you' },
+    { id: 'completion', label: 'Completions' },
+    { id: 'exchange', label: 'Exchanges (demo)' },
+    { id: 'transition', label: 'Transitions' },
+    { id: 'gap', label: 'Gaps (demo)' },
+  ],
+  uncollectedNote: 'Synthetic demo timeline includes sample Exchanges and Gaps.',
+  emptyListText: 'No demo entries matching this filter.',
+  footerEmptyText: 'Demo observation · no entries',
+};
+
+export function eventsModePresentation(mode: SnapshotMode): EventsModePresentation {
+  return mode === 'demo' ? DEMO_EVENTS_PRESENTATION : LIVE_EVENTS_PRESENTATION;
+}
+
 const LIVE_SHELL_PRESENTATION: ShellModePresentation = {
   modeBadgeLabel: 'LIVE',
   modeToggleActive: false,
@@ -144,6 +204,8 @@ const LIVE_SHELL_PRESENTATION: ShellModePresentation = {
   allowedScanIds: LIVE_SCAN_IDS,
   cycleScansOnNarrow: false,
   preferDirectoriesWhenEmpty: true,
+  footerEmptyText: LIVE_EVENTS_PRESENTATION.footerEmptyText,
+  footerTimePrefix: LIVE_EVENTS_PRESENTATION.timePrefix,
 };
 
 const DEMO_SHELL_PRESENTATION: ShellModePresentation = {
@@ -153,6 +215,8 @@ const DEMO_SHELL_PRESENTATION: ShellModePresentation = {
   allowedScanIds: DEMO_SCAN_IDS,
   cycleScansOnNarrow: true,
   preferDirectoriesWhenEmpty: false,
+  footerEmptyText: DEMO_EVENTS_PRESENTATION.footerEmptyText,
+  footerTimePrefix: DEMO_EVENTS_PRESENTATION.timePrefix,
 };
 
 export function shellModePresentation(mode: SnapshotMode): ShellModePresentation {

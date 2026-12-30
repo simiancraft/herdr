@@ -5363,13 +5363,52 @@ function attentionAssistAction(bodyPresent, mode, isReplay) {
   }
   return { available: true, tooltip: "Open live terminal to answer" };
 }
+var LIVE_EVENTS_PRESENTATION = {
+  heading: "Latest reported states",
+  countUnit: "reported",
+  timePrefix: "State since",
+  inspectorTimeLabel: "State since",
+  inspectorSubtitleKind: "Reported state",
+  filters: [
+    { id: "all", label: "All" },
+    { id: "attention", label: "Needs you" },
+    { id: "completion", label: "Completions" },
+    { id: "transition", label: "Transitions" }
+  ],
+  uncollectedNote: "One latest reported state per live agent. Exchanges and Gaps are not collected in live mode.",
+  emptyListText: "No reported states matching this filter.",
+  footerEmptyText: "Live observation · no reported states yet"
+};
+var DEMO_EVENTS_PRESENTATION = {
+  heading: "Latest reported states (demo)",
+  countUnit: "demo entries",
+  timePrefix: "State since",
+  inspectorTimeLabel: "State since",
+  inspectorSubtitleKind: "Demo event",
+  filters: [
+    { id: "all", label: "All" },
+    { id: "attention", label: "Needs you" },
+    { id: "completion", label: "Completions" },
+    { id: "exchange", label: "Exchanges (demo)" },
+    { id: "transition", label: "Transitions" },
+    { id: "gap", label: "Gaps (demo)" }
+  ],
+  uncollectedNote: "Synthetic demo timeline includes sample Exchanges and Gaps.",
+  emptyListText: "No demo entries matching this filter.",
+  footerEmptyText: "Demo observation · no entries"
+};
+function eventsModePresentation(mode) {
+  return mode === "demo" ? DEMO_EVENTS_PRESENTATION : LIVE_EVENTS_PRESENTATION;
+}
 var LIVE_SHELL_PRESENTATION = {
   modeBadgeLabel: "LIVE",
   modeToggleActive: false,
   returnFromEventLabel: "Back to live",
   allowedScanIds: LIVE_SCAN_IDS,
   cycleScansOnNarrow: false,
-  preferDirectoriesWhenEmpty: true
+  preferDirectoriesWhenEmpty: true,
+  footerEmptyText: LIVE_EVENTS_PRESENTATION.footerEmptyText,
+  footerTimePrefix: LIVE_EVENTS_PRESENTATION.timePrefix
 };
 var DEMO_SHELL_PRESENTATION = {
   modeBadgeLabel: "DEMO",
@@ -5377,7 +5416,9 @@ var DEMO_SHELL_PRESENTATION = {
   returnFromEventLabel: "Back to demo",
   allowedScanIds: DEMO_SCAN_IDS,
   cycleScansOnNarrow: true,
-  preferDirectoriesWhenEmpty: false
+  preferDirectoriesWhenEmpty: false,
+  footerEmptyText: DEMO_EVENTS_PRESENTATION.footerEmptyText,
+  footerTimePrefix: DEMO_EVENTS_PRESENTATION.timePrefix
 };
 function shellModePresentation(mode) {
   return mode === "demo" ? DEMO_SHELL_PRESENTATION : LIVE_SHELL_PRESENTATION;
@@ -6147,14 +6188,6 @@ var EVENT_KIND_META = {
   transition: { label: "TRANSITION", color: (t) => t.textMuted },
   gap: { label: "GAP", color: (t) => t.error }
 };
-var EVENT_FILTERS = [
-  { id: "all", label: "All" },
-  { id: "attention", label: "Needs you" },
-  { id: "completion", label: "Completions" },
-  { id: "exchange", label: "Exchanges" },
-  { id: "transition", label: "Transitions" },
-  { id: "gap", label: "Gaps" }
-];
 var LINE_STATE_META = {
   active: { label: "ACTIVE", color: (t) => t.working },
   finishing: { label: "FINISHING", color: (t) => t.done },
@@ -6406,12 +6439,12 @@ function toggleChip(t, options) {
 
 // src/mods/spaces-plus/ui/events.ts
 var EVENT_ROW_H = 74;
-function renderEventRow(t, ev, selection, nowMs) {
+function renderEventRow(t, ev, selection, nowMs, timePrefix) {
   const selected = selection.kind === "event" && selection.eventId === ev.id;
   const evMeta = EVENT_KIND_META[ev.kind];
   const badgeColor = evMeta.color(t);
   const ago = formatAgeAgo(ev.atMs, nowMs);
-  const timeText = ago !== null ? `${formatClock(ev.atMs)} · ${ago}` : formatClock(ev.atMs);
+  const timeText = ago !== null ? `${timePrefix} ${formatClock(ev.atMs)} · ${ago}` : `${timePrefix} ${formatClock(ev.atMs)}`;
   return v_flex3().w_full().h(EVENT_ROW_H).flex_none().justify_center().px(14).gap(5).border_b(1).border_color(t.hairline).when(selected, (el) => el.bg(t.cyanFill).border_l(2).border_color(t.cyan)).when(!selected, (el) => el.border_l(2).border_color(t.transparent)).cursor_pointer().hover((s) => selected ? s.bg(t.cyanFill) : s.bg(t.hoverBg)).child(
     h_flex5().w_full().items_center().justify_between().gap(12).child(
       h_flex5().items_center().gap(8).min_w(0).child(
@@ -6422,23 +6455,26 @@ function renderEventRow(t, ev, selection, nowMs) {
     ).child(div4().flex_none().text_size(12).text_color(t.textDim).child(timeText))
   ).child(div4().text_size(13).text_color(t.textMuted).truncate().child(ev.detail));
 }
-function renderEventsTab(t, index, selection, filterKind, nowMs, handlers, canvasHeight) {
+function renderEventsTab(t, index, selection, filterKind, presentation, nowMs, handlers, canvasHeight) {
   const allEvents = index.eventsDesc;
-  const items = filterKind === "all" ? allEvents : allEvents.filter((ev) => ev.kind === filterKind);
-  const listHeight = Math.max(200, canvasHeight - 144);
-  return v_flex3().w_full().flex_1().min_h(0).px(24).py(20).gap(14).child(
+  const effectiveFilter = presentation.filters.some((f) => f.id === filterKind) ? filterKind : "all";
+  const items = effectiveFilter === "all" ? allEvents : allEvents.filter((ev) => ev.kind === effectiveFilter);
+  const listHeight = Math.max(160, canvasHeight - 178);
+  return v_flex3().w_full().flex_1().min_h(0).px(24).py(20).gap(12).child(
     sectionEyebrow(
       t,
-      "Tasks & Events (What Changed While Away)",
-      `${items.length} of ${allEvents.length} observed`
+      presentation.heading,
+      `${items.length} of ${allEvents.length} ${presentation.countUnit}`
     )
   ).child(
+    div4().w_full().min_w(0).whitespace_normal().text_size(12).text_color(t.textDim).child(presentation.uncollectedNote)
+  ).child(
     h_flex5().gap(6).flex_wrap().children(
-      EVENT_FILTERS.map(
+      presentation.filters.map(
         (f) => toggleChip(t, {
           id: `ev-filter-${f.id}`,
           label: f.label,
-          active: filterKind === f.id,
+          active: effectiveFilter === f.id,
           onClick: (cx) => handlers.onFilterEventKind(f.id, cx)
         })
       )
@@ -6451,9 +6487,11 @@ function renderEventsTab(t, index, selection, filterKind, nowMs, handlers, canva
           items.length,
           EVENT_ROW_H,
           (idx) => items[idx]?.id ?? String(idx),
-          (range) => items.slice(range.start, range.end).map((ev) => renderEventRow(t, ev, selection, nowMs))
+          (range) => items.slice(range.start, range.end).map(
+            (ev) => renderEventRow(t, ev, selection, nowMs, presentation.timePrefix)
+          )
         ).size_full().on_item_click((eventId, cx) => handlers.onSelectEvent(eventId, cx))
-      ).child(Scrollbar2.vertical("events-list").absolute().inset_0()) : div4().p(18).text_size(13.5).text_color(t.textDim).child("No events matching this filter.")
+      ).child(Scrollbar2.vertical("events-list").absolute().inset_0()) : div4().p(18).text_size(13.5).text_color(t.textDim).child(presentation.emptyListText)
     )
   );
 }
@@ -8028,11 +8066,11 @@ function renderCardInspector(props2, factory, factoryIndex, card, fromStation) {
 import { v_flex as v_flex16 } from "gpui-base";
 import { div as div17 } from "gpui-kit";
 function renderEventInspector(props2, ev) {
-  const { t, nowMs, handlers } = props2;
+  const { t, nowMs, handlers, eventsPresentation } = props2;
   const evAgo = formatAgeAgo(ev.atMs, nowMs);
   const obsText = evAgo !== null ? `${formatClock(ev.atMs)} (${evAgo})` : formatClock(ev.atMs);
   const body = [
-    v_flex16().gap(6).child(kvRow(t, "Type", EVENT_KIND_META[ev.kind].label)).child(kvRow(t, "Observed", obsText)),
+    v_flex16().gap(6).child(kvRow(t, "Type", EVENT_KIND_META[ev.kind].label)).child(kvRow(t, eventsPresentation.inspectorTimeLabel, obsText)),
     hairlineH(t),
     div17().text_size(14).text_color(t.text).child(ev.detail)
   ];
@@ -8043,7 +8081,13 @@ function renderEventInspector(props2, ev) {
       if (ev.bodyId) handlers.onSelectPlanet(ev.bodyId, cx);
     }
   }) : void 0;
-  return inspectorFrame(props2, ev.title, `Timeline Event · ${formatClock(ev.atMs)}`, body, footer);
+  return inspectorFrame(
+    props2,
+    ev.title,
+    `${eventsPresentation.inspectorSubtitleKind} · ${formatClock(ev.atMs)}`,
+    body,
+    footer
+  );
 }
 
 // src/mods/spaces-plus/ui/inspector/machine.ts
@@ -8657,11 +8701,13 @@ function renderBottomBar(props2) {
       eventsAsc.length > 0 ? eventsAsc.slice(-6).map((ev) => {
         const selected = replayEventId === ev.id;
         const dotColor = EVENT_KIND_META[ev.kind].color(t);
-        return h_flex21().id(`tl-pip-${ev.id}`).h(26).px(8).gap(6).items_center().when(selected, (el) => el.bg(t.cyanFill).border(1).border_color(t.cyan)).when(!selected, (el) => el.border(1).border_color(t.transparent)).text_size(11.5).text_color(selected ? t.cyan : t.textMuted).cursor_pointer().tooltip(`${formatClock(ev.atMs)} · ${ev.title}`).hover(
+        return h_flex21().id(`tl-pip-${ev.id}`).h(26).px(8).gap(6).items_center().when(selected, (el) => el.bg(t.cyanFill).border(1).border_color(t.cyan)).when(!selected, (el) => el.border(1).border_color(t.transparent)).text_size(11.5).text_color(selected ? t.cyan : t.textMuted).cursor_pointer().tooltip(
+          `${props2.modePresentation.footerTimePrefix} ${formatClock(ev.atMs)} · ${ev.title}`
+        ).hover(
           (s) => selected ? s.bg(t.cyanFill) : s.bg(t.hoverBg).text_color(t.text)
         ).on_click((_e, cx) => handlers.onSelectReplayEvent(ev.id, cx)).child(div22().w(6).h(6).rounded(3).flex_none().bg(dotColor)).child(div22().max_w(140).truncate().child(ev.title));
       }) : [
-        div22().text_size(11.5).text_color(t.textDim).child("Live observation · no events recorded yet")
+        div22().text_size(11.5).text_color(t.textDim).child(props2.modePresentation.footerEmptyText)
       ]
     )
   ).child(
@@ -9930,6 +9976,7 @@ var SpacesPlus = class extends View {
     const expandedSet = new Set(this.nav.expandedLists);
     const isReplay = this.isReplaying();
     const modePresentation = shellModePresentation(snapshot.mode);
+    const eventsPresentation = eventsModePresentation(snapshot.mode);
     const bodyActionsFor = (body) => bodyActions(body, snapshot.mode, isReplay);
     const attentionAssistFor = (bodyPresent) => attentionAssistAction(bodyPresent, snapshot.mode, isReplay);
     const externalUrlActionFor = (url) => externalUrlAction(url, snapshot.mode, isReplay);
@@ -10018,6 +10065,7 @@ var SpacesPlus = class extends View {
       index,
       this.nav.selection,
       this.nav.eventFilter,
+      eventsPresentation,
       this.nowMs,
       this.secondaryHandlers,
       canvasHeight
@@ -10030,6 +10078,7 @@ var SpacesPlus = class extends View {
       bodyActionsFor,
       attentionAssistFor,
       externalUrlActionFor,
+      eventsPresentation,
       isZoomed: isZoomedPlanet,
       nowMs: this.nowMs,
       canvasHeight,

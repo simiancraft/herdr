@@ -3,6 +3,7 @@ import {
   actionTooltip,
   attentionAssistAction,
   bodyActions,
+  eventsModePresentation,
   externalUrlAction,
   shellModePresentation,
 } from '../../../src/mods/spaces-plus/model/mode.ts';
@@ -217,5 +218,38 @@ describe('model/mode shellModePresentation', () => {
     ]);
     expect(demo.cycleScansOnNarrow).toBe(true);
     expect(demo.preferDirectoriesWhenEmpty).toBe(false);
+  });
+});
+
+describe('model/mode eventsModePresentation', () => {
+  test('live presentation names Latest reported states, State since, and omits Exchanges and Gaps with explanation', () => {
+    const live = eventsModePresentation('live');
+    expect(live.heading).toBe('Latest reported states');
+    expect(live.timePrefix).toBe('State since');
+    expect(live.inspectorTimeLabel).toBe('State since');
+    expect(live.filters.map((f) => f.id)).toEqual(['all', 'attention', 'completion', 'transition']);
+    expect(live.uncollectedNote).toContain('Exchanges');
+    expect(live.uncollectedNote).toContain('Gaps');
+    expect(live.uncollectedNote.toLowerCase()).toContain('not collected');
+  });
+
+  test('demo presentation keeps Exchanges and Gaps explicitly labeled as demo', () => {
+    const demo = eventsModePresentation('demo');
+    expect(demo.heading).toContain('Latest reported states');
+    expect(demo.heading.toLowerCase()).toContain('demo');
+    expect(demo.timePrefix).toBe('State since');
+    expect(demo.inspectorTimeLabel).toBe('State since');
+    expect(demo.filters.map((f) => f.id)).toEqual([
+      'all',
+      'attention',
+      'completion',
+      'exchange',
+      'transition',
+      'gap',
+    ]);
+    const exchangeFilter = demo.filters.find((f) => f.id === 'exchange');
+    const gapFilter = demo.filters.find((f) => f.id === 'gap');
+    expect(exchangeFilter?.label).toBe('Exchanges (demo)');
+    expect(gapFilter?.label).toBe('Gaps (demo)');
   });
 });
