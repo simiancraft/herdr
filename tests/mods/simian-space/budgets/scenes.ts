@@ -1,5 +1,5 @@
 /**
- * Canonical definitions of all 33 render-budget scenes, shared between the per-domain
+ * Canonical definitions of all 37 render-budget scenes, shared between the per-domain
  * budget ledger tests and the golden tree-hash suite (`goldens.test.ts`) so both
  * always measure the exact same scenes.
  */
@@ -33,6 +33,7 @@ import {
   missingMetrics,
   noop,
   remoteHelperFleet,
+  renderAboutModal,
   renderActionNoticeBar,
   renderAgentsTab,
   renderBottomBar,
@@ -88,9 +89,9 @@ export const UNIVERSE_BUDGETS: readonly BudgetRow[] = [
     name: 'Live narrow Universe workspace (870x535)',
     scene:
       '4 machines, 12 systems, 48 agents (36 planets + 12 moons), full shell + Universe canvas',
-    measuredElements: 250,
+    measuredElements: 252,
     ceilingElements: 271,
-    measuredHostCalls: 1567,
+    measuredHostCalls: 1584,
     ceilingHostCalls: 1726,
     virtualViewport: null,
     render: () => renderLiveWorkspace('all', null),
@@ -98,9 +99,9 @@ export const UNIVERSE_BUDGETS: readonly BudgetRow[] = [
   {
     name: 'Live narrow Galaxy workspace (870x535)',
     scene: 'Local machine zoomed to system cards (system-card-*), full shell + Galaxy canvas',
-    measuredElements: 194,
+    measuredElements: 196,
     ceilingElements: 209,
-    measuredHostCalls: 1130,
+    measuredHostCalls: 1147,
     ceilingHostCalls: 1241,
     virtualViewport: null,
     render: () => renderLiveWorkspace('galaxy', null),
@@ -108,9 +109,9 @@ export const UNIVERSE_BUDGETS: readonly BudgetRow[] = [
   {
     name: 'Live narrow System workspace (870x535)',
     scene: '4 machines, 12 systems, 48 agents, full shell + System canvas on Space 0',
-    measuredElements: 178,
+    measuredElements: 180,
     ceilingElements: 189,
-    measuredHostCalls: 1225,
+    measuredHostCalls: 1242,
     ceilingHostCalls: 1344,
     virtualViewport: null,
     render: () => renderLiveWorkspace('system', liveFleet.snapshot.systems[0]?.id ?? null),
@@ -118,9 +119,9 @@ export const UNIVERSE_BUDGETS: readonly BudgetRow[] = [
   {
     name: 'System workspace under Context scan (870x535)',
     scene: 'Space 0 planets reporting contextUsed/contextCapacity under Context scan',
-    measuredElements: 208,
+    measuredElements: 210,
     ceilingElements: 222,
-    measuredHostCalls: 1357,
+    measuredHostCalls: 1374,
     ceilingHostCalls: 1484,
     virtualViewport: null,
     render: () =>
@@ -133,9 +134,9 @@ export const UNIVERSE_BUDGETS: readonly BudgetRow[] = [
   {
     name: 'Zoomed Planet workspace (870x535)',
     scene: 'Space 0 first planet zoomed with orbiting moons + planet-scale left rail card',
-    measuredElements: 134,
+    measuredElements: 136,
     ceilingElements: 136,
-    measuredHostCalls: 947,
+    measuredHostCalls: 964,
     ceilingHostCalls: 1011,
     virtualViewport: null,
     render: () =>
@@ -146,9 +147,9 @@ export const UNIVERSE_BUDGETS: readonly BudgetRow[] = [
   {
     name: 'Zoomed Moon workspace (870x535, jump to parent)',
     scene: 'Space 0 helper moon zoomed drawing the jump-parent-planet control',
-    measuredElements: 108,
+    measuredElements: 110,
     ceilingElements: 114,
-    measuredHostCalls: 748,
+    measuredHostCalls: 765,
     ceilingHostCalls: 818,
     virtualViewport: null,
     render: () =>
@@ -307,9 +308,9 @@ export const FACTORY_AND_SHELL_BUDGETS: readonly BudgetRow[] = [
   {
     name: 'Shell bottom bar while viewing history (return to live)',
     scene: 'Bottom bar inspecting a timeline event drawing the return-to-live button',
-    measuredElements: 28,
+    measuredElements: 30,
     ceilingElements: 31,
-    measuredHostCalls: 233,
+    measuredHostCalls: 250,
     ceilingHostCalls: 257,
     virtualViewport: null,
     render: () =>
@@ -334,6 +335,78 @@ export const FACTORY_AND_SHELL_BUDGETS: readonly BudgetRow[] = [
         modePresentation: shellModePresentation('live'),
         nowMs: LIST_NOW_MS,
         handlers: SHELL_HANDLERS,
+      }),
+  },
+  {
+    name: 'Shell bottom bar with About button (live)',
+    scene:
+      'Bottom bar in live mode drawing events strip, Motion toggle, clock, and About info button',
+    measuredElements: 28,
+    ceilingElements: 31,
+    measuredHostCalls: 229,
+    ceilingHostCalls: 252,
+    virtualViewport: null,
+    render: () =>
+      renderBottomBar({
+        t,
+        snapshot: scaledLists.snapshot,
+        index: scaledLists.index,
+        tab: 'universe',
+        scale: 'all',
+        scan: 'activity',
+        machineId: null,
+        systemId: null,
+        planetId: null,
+        factoryId: null,
+        canGoBack: false,
+        isOverlay: false,
+        narrowWindow: false,
+        inspectorOpen: false,
+        factoryBoardConfigured: false,
+        replayEventId: null,
+        reducedMotion: false,
+        aboutOpen: false,
+        modePresentation: shellModePresentation('live'),
+        nowMs: LIST_NOW_MS,
+        handlers: SHELL_HANDLERS,
+      }),
+  },
+  {
+    name: 'About modal open (650x535)',
+    scene: 'About Simian Space modal open over a 650x535 narrow viewport with Close focused',
+    measuredElements: 42,
+    ceilingElements: 47,
+    measuredHostCalls: 276,
+    ceilingHostCalls: 304,
+    virtualViewport: null,
+    render: () =>
+      renderAboutModal({
+        t,
+        viewportWidth: 650,
+        viewportHeight: 535,
+        focusedMemberId: 'about-close',
+        openError: null,
+        onClose: noop,
+        onOpenLink: noop,
+      }),
+  },
+  {
+    name: 'About modal open (1280x800)',
+    scene: 'About Simian Space modal open over a 1280x800 wide viewport with Close focused',
+    measuredElements: 42,
+    ceilingElements: 47,
+    measuredHostCalls: 276,
+    ceilingHostCalls: 304,
+    virtualViewport: null,
+    render: () =>
+      renderAboutModal({
+        t,
+        viewportWidth: 1280,
+        viewportHeight: 800,
+        focusedMemberId: 'about-close',
+        openError: null,
+        onClose: noop,
+        onOpenLink: noop,
       }),
   },
   {

@@ -15,6 +15,7 @@ import {
   pinTerminal,
 } from './io/commands.ts';
 import type { FactoryLoader, FactoryLoaderHost } from './io/factory-loader.ts';
+import { ABOUT_TRIGGER_ID } from './model/about.ts';
 import { bodyActions, externalUrlAction } from './model/actions.ts';
 import type { StationExitStepKind } from './model/factory/layout.ts';
 import type { FocusMemberId, FocusStopId, FocusTarget } from './model/focus/types.ts';
@@ -71,6 +72,7 @@ export interface SurfaceHandlerHost {
   readonly loaderHost: (cx: Context) => FactoryLoaderHost;
   readonly saveBoardConfiguration: (cx: Context) => void;
   readonly cancelBoardConfiguration: (cx: Context) => void;
+  readonly closeAboutForBlockingSurface?: () => void;
 }
 
 export function createSurfaceHandlers(host: SurfaceHandlerHost) {
@@ -160,6 +162,7 @@ function buildFactoryHandlers(host: SurfaceHandlerHost) {
     onClearFamily: (cx: Context) => host.dispatch({ type: 'clear-family' }, cx),
     onRefreshBoard: (cx: Context) => host.getFactoryLoader().startRefresh(host.loaderHost(cx)),
     onOpenBoardConfig: (cx: Context) => {
+      host.closeAboutForBlockingSurface?.();
       host.getFactoryLoader().openConfig();
       cx.notify();
     },
@@ -254,6 +257,11 @@ function buildShellHandlers(host: SurfaceHandlerHost) {
       host.activateFocusTarget({ kind: 'motion' }, 'pointer', cx, {
         stopId: 'shell:motion',
         memberId: 'toggle-reduced-motion',
+      }),
+    onOpenAbout: (cx: Context) =>
+      host.activateFocusTarget({ kind: 'open-about' }, 'pointer', cx, {
+        stopId: 'shell:about',
+        memberId: ABOUT_TRIGGER_ID,
       }),
   };
 }

@@ -52,6 +52,9 @@ const { button } = (await import('../../../../src/mods/simian-space/ui/button.ts
 const { card } = (await import('../../../../src/mods/simian-space/ui/card.ts')) as unknown as {
   card: TokenFn;
 };
+const { dialog } = (await import('../../../../src/mods/simian-space/ui/dialog.ts')) as unknown as {
+  dialog: TokenFn;
+};
 const { disclosureToggle } = (await import(
   '../../../../src/mods/simian-space/ui/disclosure.ts'
 )) as unknown as { disclosureToggle: TokenFn };
@@ -695,6 +698,43 @@ export const PRIMITIVE_GALLERY: readonly PrimitiveGalleryEntry[] = [
             disabled: true,
             contentZone: div().child('Unavailable host'),
             tooltip: 'Host unreachable',
+          }),
+      },
+    ],
+  },
+  {
+    file: 'ui/dialog.ts',
+    tier: 'ui',
+    name: 'dialog',
+    variants: [
+      {
+        label: 'resting modal plate',
+        render: (tokens) =>
+          dialog(tokens, {
+            id: 'gal-dialog-rest',
+            title: 'Dialog title',
+            closeId: 'gal-dialog-close',
+            closeIcon: ICONS.close,
+            closeLabel: 'Close dialog',
+            width: 360,
+            bodyZone: div().child('Dialog body content'),
+            onClose: noop,
+          }),
+      },
+      {
+        label: 'focused close and bounded body scroll',
+        render: (tokens) =>
+          dialog(tokens, {
+            id: 'gal-dialog-focused',
+            title: 'Scrollable dialog',
+            closeId: 'gal-dialog-focused-close',
+            closeIcon: ICONS.close,
+            closeLabel: 'Close dialog',
+            closeFocused: true,
+            width: 320,
+            maxBodyHeight: 180,
+            bodyZone: div().child('Compact scrollable content'),
+            onClose: noop,
           }),
       },
     ],

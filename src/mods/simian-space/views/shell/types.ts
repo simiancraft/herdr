@@ -23,6 +23,7 @@ export interface ShellHandlers {
   onSelectReplayEvent: (eventId: string, cx: Context) => void;
   onReturnToLive: (cx: Context) => void;
   onToggleReducedMotion: (cx: Context) => void;
+  onOpenAbout: (cx: Context) => void;
 }
 
 export interface ShellProps {
@@ -43,6 +44,7 @@ export interface ShellProps {
   factoryBoardConfigured: boolean;
   replayEventId: string | null;
   reducedMotion: boolean;
+  aboutOpen?: boolean;
   modePresentation: ShellModePresentation;
   focusedMemberId?: string | null;
   nowMs: number;

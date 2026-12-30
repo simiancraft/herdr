@@ -21,6 +21,12 @@ export interface UiTokens {
   cardBg: Color;
   /** Hover highlight on interactive rows and controls. */
   hoverBg: Color;
+  /** Active press fill on interactive rows and controls. */
+  pressBg: Color;
+  /** Modal backdrop veil over the viewport (#060D1980). */
+  dialogVeil: Color;
+  /** Modal square plate surface (#0A1626EB). */
+  dialogPlate: Color;
   /** Hairline 1px divider and resting square border. */
   hairline: Color;
   /** Stronger border for focused inputs and active containers. */
@@ -231,14 +237,26 @@ export const CONTROL = {
   actionButtonH: 30,
   /** 32 px: icon-and-label action button and card footer row height. */
   actionButtonIconH: 32,
+  /** 32 px: dialog header close hit target and balanced title spacer. */
+  dialogCloseSize: 32,
   /** 34 px: single-line text input container height. */
   inputH: 34,
+  /** 36 px: dialog link row height and signature emblem column width. */
+  dialogRowH: 36,
+  /** 36 px: signature brand emblem square size. */
+  dialogLogoSize: 36,
   /** 40 px: bottom status and timeline bar height. */
   bottomBarH: 40,
+  /** 40 px: dialog title strip height. */
+  dialogTitleH: 40,
   /** 46 px: top navigation bar height. */
   topBarH: 46,
   /** 64 px: panel header bar height. */
   headerH: 64,
+  /** 64 px: dialog signature link row minimum height. */
+  dialogSignatureMinH: 64,
+  /** 360 px: standard dialog plate maximum width including edges. */
+  dialogMaxW: 360,
 } as const;
 
 /** Named SVG icon dimensions (in px), strictly ordered from smallest to largest. */
@@ -327,6 +345,9 @@ export function uiTokens(): UiTokens {
     panelDenseBg: '#0a1120d8',
     cardBg: '#121b2e99',
     hoverBg: '#1b2944cc',
+    pressBg: '#15223ce6',
+    dialogVeil: '#060d1980',
+    dialogPlate: '#0a1626eb',
     hairline: '#7191a64a',
     borderStrong: '#435d85b8',
     transparent: '#00000000',

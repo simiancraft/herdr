@@ -386,13 +386,18 @@ describe('focus reducer (model/focus/reduce.ts)', () => {
       for (const stop of p.stops) {
         for (const member of stop.members) {
           const navAction = focusTargetToNavAction(member.target);
-          if (member.target.kind === 'close-overlay' || member.target.kind === 'notice-dismiss') {
+          if (
+            member.target.kind === 'close-overlay' ||
+            member.target.kind === 'notice-dismiss' ||
+            member.target.kind === 'open-about'
+          ) {
             expect(navAction).toBeNull();
           } else {
             expect(navAction).not.toBeNull();
           }
         }
       }
+      expect(p.stops[p.stops.length - 1]?.id).toBe('shell:about');
     }
 
     // Agents tab includes exactly one canvas stop: canvas:agents-roster matching orderedBodies
@@ -416,5 +421,17 @@ describe('focus reducer (model/focus/reduce.ts)', () => {
       factoryBoardConfigured: false,
     });
     expect(emptyAgentsPath.stops.some((s) => s.id === 'canvas:agents-roster')).toBe(false);
+
+    // About modal open builds a self-contained 5-stop wrapping path
+    const aboutPath = buildFocusPath({ ...base, tab: 'universe', aboutOpen: true });
+    expect(aboutPath.scope).toBe('about-modal');
+    expect(aboutPath.wrapAtEnds).toBe(true);
+    expect(aboutPath.stops.map((s) => s.id)).toEqual([
+      'about:close',
+      'about:home',
+      'about:github',
+      'about:x',
+      'about:kofi',
+    ]);
   });
 });

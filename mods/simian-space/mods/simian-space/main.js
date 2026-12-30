@@ -925,6 +925,124 @@ function precheckFailureResult(reason) {
   };
 }
 
+// src/mods/simian-space/model/assets.ts
+var ART = {
+  sky: "mods/simian-space/sky.jpg",
+  galaxy: "mods/simian-space/galaxy.webp",
+  system: "mods/simian-space/system.png",
+  orbit: "mods/simian-space/orbit.svg",
+  orbitDashed: "mods/simian-space/orbit-dashed.svg",
+  galaxyVariants: [
+    "mods/simian-space/galaxy.webp",
+    "mods/simian-space/galaxy-14.webp",
+    "mods/simian-space/galaxy-15.webp",
+    "mods/simian-space/galaxy-16.webp"
+  ],
+  clouds: [
+    "mods/simian-space/clouds-11.webp",
+    "mods/simian-space/clouds-12.webp",
+    "mods/simian-space/clouds-13.webp"
+  ],
+  rings: ["mods/simian-space/rings-9.png", "mods/simian-space/rings-10.png"]
+};
+var ICONS = {
+  universe: "mods/simian-space/universe.svg",
+  agents: "mods/simian-space/agents.svg",
+  factory: "mods/simian-space/factory.svg",
+  activity: "mods/simian-space/activity.svg",
+  attention: "mods/simian-space/attention.svg",
+  back: "mods/simian-space/back.svg",
+  close: "mods/simian-space/close.svg",
+  pin: "mods/simian-space/pin.svg",
+  peek: "mods/simian-space/peek.svg",
+  focus: "mods/simian-space/focus.svg",
+  assist: "mods/simian-space/assist.svg",
+  replay: "mods/simian-space/replay.svg",
+  live: "mods/simian-space/live.svg",
+  info: "mods/simian-space/info.svg",
+  brandSimiancraft: "mods/simian-space/brand-simiancraft.svg",
+  brandGithub: "mods/simian-space/brand-github.svg",
+  brandX: "mods/simian-space/brand-x.svg",
+  brandKofi: "mods/simian-space/brand-kofi.svg"
+};
+var PLANET_COUNT = 6;
+function stableHash(seed) {
+  let hash = 2166136261;
+  for (let i = 0; i < seed.length; i += 1) {
+    hash ^= seed.charCodeAt(i);
+    hash = Math.imul(hash, 16777619);
+  }
+  return hash >>> 0;
+}
+function planetArtPath(seed) {
+  const index = stableHash(seed) % PLANET_COUNT;
+  return `mods/simian-space/planet-${index}.webp`;
+}
+function planetThumbPath(seed) {
+  return `mods/simian-space/thumb-${stableHash(seed) % PLANET_COUNT}.png`;
+}
+
+// src/mods/simian-space/model/about.ts
+var ABOUT_TRIGGER_ID = "footer-about";
+var ABOUT_DIALOG_ID = "about-dialog";
+var ABOUT_CLOSE_ID = "about-close";
+var ABOUT_TITLE = "About Simian Space";
+var ABOUT_CLOSE_LABEL = "Close About";
+var ABOUT_BYLINE_PREFIX = "Crafted with care by ";
+var ABOUT_BYLINE_BRAND = "Simiancraft";
+var ABOUT_LINKS = [
+  {
+    id: "about-home",
+    kind: "signature",
+    label: `${ABOUT_BYLINE_PREFIX}${ABOUT_BYLINE_BRAND}`,
+    detail: "simiancraft.com",
+    url: "https://simiancraft.com",
+    icon: ICONS.brandSimiancraft
+  },
+  {
+    id: "about-github",
+    kind: "row",
+    label: "GitHub",
+    detail: "simiancraft/herdr",
+    url: "https://github.com/simiancraft/herdr",
+    icon: ICONS.brandGithub
+  },
+  {
+    id: "about-x",
+    kind: "row",
+    label: "X",
+    detail: "@5imian",
+    url: "https://x.com/5imian",
+    icon: ICONS.brandX
+  },
+  {
+    id: "about-kofi",
+    kind: "row",
+    label: "Tip on Ko-fi",
+    detail: null,
+    url: "https://ko-fi.com/the_simian0604",
+    icon: ICONS.brandKofi
+  }
+];
+var ABOUT_LINK_BY_ID = new Map(
+  ABOUT_LINKS.map((link) => [link.id, link])
+);
+function aboutLinkById(id) {
+  const link = ABOUT_LINK_BY_ID.get(id);
+  if (link !== void 0) return link;
+  return ABOUT_LINKS[0];
+}
+function findAboutLinkByMemberId(memberId) {
+  if (memberId === null) return null;
+  for (const link of ABOUT_LINKS) {
+    if (link.id === memberId) return link;
+  }
+  return null;
+}
+function canOpenAbout(state) {
+  return !state.editingBoardConfig && state.hasBlockingModal !== true;
+}
+
 // src/mods/simian-space/model/actions.ts
 var DEMO_UNAVAILABLE_REASON = "Unavailable in synthetic demo mode";
 function actionTooltip(state) {
@@ -2140,6 +2258,7 @@ function buildFactoryHandlers(host) {
     onClearFamily: (cx) => host.dispatch({ type: "clear-family" }, cx),
     onRefreshBoard: (cx) => host.getFactoryLoader().startRefresh(host.loaderHost(cx)),
     onOpenBoardConfig: (cx) => {
+      host.closeAboutForBlockingSurface?.();
       host.getFactoryLoader().openConfig();
       cx.notify();
     },
@@ -2217,6 +2336,10 @@ function buildShellHandlers(host) {
     onToggleReducedMotion: (cx) => host.activateFocusTarget({ kind: "motion" }, "pointer", cx, {
       stopId: "shell:motion",
       memberId: "toggle-reduced-motion"
+    }),
+    onOpenAbout: (cx) => host.activateFocusTarget({ kind: "open-about" }, "pointer", cx, {
+      stopId: "shell:about",
+      memberId: ABOUT_TRIGGER_ID
     })
   };
 }
@@ -2404,6 +2527,21 @@ function keyToIntent(key, isHeld, context) {
   if (context.textFieldFocused) {
     return entry.kind === "escape" ? { kind: "escape-ladder" } : { kind: "none" };
   }
+  if (context.modalOpen === true) {
+    if (entry.kind === "escape") return { kind: "escape-ladder" };
+    if (entry.kind === "activate") {
+      const token = key === "enter" ? "enter" : "space";
+      if (isHeld || context.heldActivationKeys?.has(token) === true) {
+        return { kind: "consume" };
+      }
+      return {
+        kind: "focus-action",
+        action: { type: "activate", isHeld: false },
+        activationKey: token
+      };
+    }
+    return { kind: "consume" };
+  }
   switch (entry.kind) {
     case "escape":
       return { kind: "escape-ladder" };
@@ -2445,6 +2583,9 @@ function keyToIntent(key, isHeld, context) {
   }
 }
 function resolveEscapeLadder(input) {
+  if (input.aboutOpen === true) {
+    return { kind: "close-about" };
+  }
   if (input.textFieldFocused) {
     return { kind: "blur-input" };
   }
@@ -3480,14 +3621,26 @@ var CONTROL = {
   actionButtonH: 30,
   /** 32 px: icon-and-label action button and card footer row height. */
   actionButtonIconH: 32,
+  /** 32 px: dialog header close hit target and balanced title spacer. */
+  dialogCloseSize: 32,
   /** 34 px: single-line text input container height. */
   inputH: 34,
+  /** 36 px: dialog link row height and signature emblem column width. */
+  dialogRowH: 36,
+  /** 36 px: signature brand emblem square size. */
+  dialogLogoSize: 36,
   /** 40 px: bottom status and timeline bar height. */
   bottomBarH: 40,
+  /** 40 px: dialog title strip height. */
+  dialogTitleH: 40,
   /** 46 px: top navigation bar height. */
   topBarH: 46,
   /** 64 px: panel header bar height. */
-  headerH: 64
+  headerH: 64,
+  /** 64 px: dialog signature link row minimum height. */
+  dialogSignatureMinH: 64,
+  /** 360 px: standard dialog plate maximum width including edges. */
+  dialogMaxW: 360
 };
 var ICON_SIZE = {
   /** 13 px: inline marker icons inside dense list rows. */
@@ -3568,6 +3721,9 @@ function uiTokens() {
     panelDenseBg: "#0a1120d8",
     cardBg: "#121b2e99",
     hoverBg: "#1b2944cc",
+    pressBg: "#15223ce6",
+    dialogVeil: "#060d1980",
+    dialogPlate: "#0a1626eb",
     hairline: "#7191a64a",
     borderStrong: "#435d85b8",
     transparent: "#00000000",
@@ -5186,58 +5342,6 @@ function statusBadge(t, status, options) {
     secondaryLabel: text.secondary ?? void 0,
     tooltip: options?.tooltip
   });
-}
-
-// src/mods/simian-space/model/assets.ts
-var ART = {
-  sky: "mods/simian-space/sky.jpg",
-  galaxy: "mods/simian-space/galaxy.webp",
-  system: "mods/simian-space/system.png",
-  orbit: "mods/simian-space/orbit.svg",
-  orbitDashed: "mods/simian-space/orbit-dashed.svg",
-  galaxyVariants: [
-    "mods/simian-space/galaxy.webp",
-    "mods/simian-space/galaxy-14.webp",
-    "mods/simian-space/galaxy-15.webp",
-    "mods/simian-space/galaxy-16.webp"
-  ],
-  clouds: [
-    "mods/simian-space/clouds-11.webp",
-    "mods/simian-space/clouds-12.webp",
-    "mods/simian-space/clouds-13.webp"
-  ],
-  rings: ["mods/simian-space/rings-9.png", "mods/simian-space/rings-10.png"]
-};
-var ICONS = {
-  universe: "mods/simian-space/universe.svg",
-  agents: "mods/simian-space/agents.svg",
-  factory: "mods/simian-space/factory.svg",
-  activity: "mods/simian-space/activity.svg",
-  attention: "mods/simian-space/attention.svg",
-  back: "mods/simian-space/back.svg",
-  close: "mods/simian-space/close.svg",
-  pin: "mods/simian-space/pin.svg",
-  peek: "mods/simian-space/peek.svg",
-  focus: "mods/simian-space/focus.svg",
-  assist: "mods/simian-space/assist.svg",
-  replay: "mods/simian-space/replay.svg",
-  live: "mods/simian-space/live.svg"
-};
-var PLANET_COUNT = 6;
-function stableHash(seed) {
-  let hash = 2166136261;
-  for (let i = 0; i < seed.length; i += 1) {
-    hash ^= seed.charCodeAt(i);
-    hash = Math.imul(hash, 16777619);
-  }
-  return hash >>> 0;
-}
-function planetArtPath(seed) {
-  const index = stableHash(seed) % PLANET_COUNT;
-  return `mods/simian-space/planet-${index}.webp`;
-}
-function planetThumbPath(seed) {
-  return `mods/simian-space/thumb-${stableHash(seed) % PLANET_COUNT}.png`;
 }
 
 // src/mods/simian-space/ui/list-item.ts
@@ -11057,7 +11161,11 @@ function workspaceLayout(zones) {
     outerStack.child(zones.focusHintZone);
   }
   outerStack.child(zones.bottomBarZone);
-  return div48().relative().size_full().overflow_hidden().bg(t.canvasBg).border(RULE.hairline).border_color(t.borderStrong).child(zones.skyZone).child(div48().absolute().inset_0().bg(t.skyVignette)).child(outerStack);
+  const root = div48().relative().size_full().overflow_hidden().bg(t.canvasBg).border(RULE.hairline).border_color(t.borderStrong).child(zones.skyZone).child(div48().absolute().inset_0().bg(t.skyVignette)).child(outerStack);
+  if (zones.modalZone) {
+    root.child(zones.modalZone);
+  }
+  return root;
 }
 function stopPointer(_event, cx) {
   cx.stop_propagation();
@@ -12803,6 +12911,7 @@ function buildShellProps(frame, options) {
     factoryBoardConfigured: frame.nav.demoMode || frame.loader.boardConfig !== null || frame.currentFactory !== null,
     replayEventId: frame.nav.replayEventId,
     reducedMotion: frame.nav.reducedMotion,
+    aboutOpen: options.aboutOpen,
     modePresentation: frame.modePresentation,
     focusedMemberId: options.focusedMemberId,
     nowMs: frame.nowMs,
@@ -16871,10 +16980,20 @@ function focusTargetToNavAction(target) {
       return { type: "toggle-reduced-motion" };
     case "close-overlay":
     case "notice-dismiss":
+    case "open-about":
+    case "about-close":
+    case "about-open-link":
       return null;
   }
 }
 function buildFocusPath(input) {
+  if (input.aboutOpen === true) {
+    return {
+      scope: "about-modal",
+      wrapAtEnds: true,
+      stops: buildAboutModalStops(input.aboutLaunchAvailable !== false)
+    };
+  }
   const stops = [];
   appendTopBarStops(stops, input);
   appendBackAndScanStops(stops, input);
@@ -16886,6 +17005,42 @@ function buildFocusPath(input) {
     wrapAtEnds: input.isOverlay,
     stops
   };
+}
+var ABOUT_STOP_BY_TARGET = {
+  "about-home": "about:home",
+  "about-github": "about:github",
+  "about-x": "about:x",
+  "about-kofi": "about:kofi"
+};
+function buildAboutModalStops(launchAvailable) {
+  const stops = [
+    {
+      id: "about:close",
+      orientation: "single",
+      members: [
+        {
+          id: ABOUT_CLOSE_ID,
+          target: { kind: "about-close" },
+          hint: ABOUT_CLOSE_LABEL
+        }
+      ]
+    }
+  ];
+  for (const link of ABOUT_LINKS) {
+    stops.push({
+      id: ABOUT_STOP_BY_TARGET[link.id],
+      orientation: "single",
+      members: [
+        {
+          id: link.id,
+          target: { kind: "about-open-link", targetId: link.id },
+          ...launchAvailable ? {} : { disabled: true },
+          hint: link.url
+        }
+      ]
+    });
+  }
+  return stops;
 }
 function appendTopBarStops(stops, input) {
   const navGrid = railNavLayout(input.railWidth);
@@ -17137,6 +17292,17 @@ function appendFooterStops(stops, input) {
       }
     ]
   });
+  stops.push({
+    id: "shell:about",
+    orientation: "single",
+    members: [
+      {
+        id: ABOUT_TRIGGER_ID,
+        target: { kind: "open-about" },
+        hint: ABOUT_TITLE
+      }
+    ]
+  });
 }
 
 // src/mods/simian-space/model/focus/reduce.ts
@@ -17217,6 +17383,10 @@ function reduceFocus(rawState, action, path) {
       return reducePointerAdopt(rawState, action, path);
     case "sync-tab":
       return reduceSyncTab(rawState, action, path);
+    case "enter-modal":
+      return reduceEnterModal(rawState, action, path);
+    case "exit-modal":
+      return reduceExitModal(rawState, action, path);
     case "reconcile":
       return { state: reconcileFocus(rawState, path), effect: { kind: "none" } };
     case "enter-keyboard":
@@ -17268,6 +17438,46 @@ function reduceSyncTab(rawState, action, path) {
   }
   return {
     state: withSnapshotOrders({ ...rawState, rememberedByStop: nextRemembered }, path),
+    effect: { kind: "none" }
+  };
+}
+function reduceEnterModal(rawState, action, path) {
+  const nextStack = [...rawState.invokerStack, action.invoker];
+  const stop = findStop(path, action.initialStopId);
+  const member = stop !== null ? findMember(stop, action.initialMemberId) : null;
+  if (stop !== null && member !== null) {
+    return focusOn({ ...rawState, invokerStack: nextStack }, stop, member, path, {
+      visible: action.visible
+    });
+  }
+  return {
+    state: withSnapshotOrders(
+      {
+        ...rawState,
+        invokerStack: nextStack,
+        visible: action.visible,
+        activeStopId: action.initialStopId,
+        activeMemberId: action.initialMemberId,
+        hintDismissedFor: null
+      },
+      path
+    ),
+    effect: { kind: "none" }
+  };
+}
+function reduceExitModal(rawState, action, path) {
+  const invoker = rawState.invokerStack[rawState.invokerStack.length - 1] ?? null;
+  const nextStack = rawState.invokerStack.slice(0, -1);
+  const baseState = { ...rawState, invokerStack: nextStack };
+  if (invoker !== null) {
+    const stop = findStop(path, invoker.stopId);
+    const member = stop !== null ? findMember(stop, invoker.memberId) : null;
+    if (stop !== null && member !== null) {
+      return focusOn(baseState, stop, member, path, { visible: action.visible });
+    }
+  }
+  return {
+    state: reconcileFocus({ ...baseState, visible: action.visible, hintDismissedFor: null }, path),
     effect: { kind: "none" }
   };
 }
@@ -17561,6 +17771,8 @@ var FocusController = class {
   focusedInput = null;
   lastRootFocused = false;
   pointerFocused = false;
+  aboutOpen = false;
+  aboutError = null;
   heldActivationKeys = /* @__PURE__ */ new Set();
   constructor(deps) {
     this.deps = deps;
@@ -17571,6 +17783,8 @@ var FocusController = class {
     this.modalFocusHandle = cx.focus_handle();
     this.heldActivationKeys.clear();
     this.pointerFocused = false;
+    this.aboutOpen = false;
+    this.aboutError = null;
     if (!isChecking()) {
       ensureScopedKeyBindings(cx);
       if (options.isOverlay) {
@@ -17583,6 +17797,8 @@ var FocusController = class {
     this.heldActivationKeys.clear();
     this.lastRootFocused = false;
     this.pointerFocused = false;
+    this.aboutOpen = false;
+    this.aboutError = null;
     this.focusHandle?.release();
     this.focusHandle = null;
     this.modalFocusHandle?.release();
@@ -17619,10 +17835,81 @@ var FocusController = class {
   focusedMemberId() {
     return this.state.visible ? this.state.activeMemberId : null;
   }
+  isAboutOpen() {
+    return this.aboutOpen;
+  }
+  getAboutError() {
+    return this.aboutError;
+  }
+  closeAboutSilently() {
+    if (!this.aboutOpen) return;
+    this.aboutOpen = false;
+    this.aboutError = null;
+    this.state = reduceFocus(
+      this.state,
+      { type: "exit-modal", visible: false },
+      this.buildPath()
+    ).state;
+  }
+  openAbout(cx) {
+    if (this.aboutOpen) return;
+    const nav = this.deps.getNav();
+    const cam = cameraFields(nav.camera);
+    const loader = this.deps.getFactoryLoader().snapshot();
+    const editingBoardConfig = !nav.demoMode && (loader.editingConfig || cam.tab === "factories" && loader.loadState?.kind === "never-loaded");
+    if (!canOpenAbout({ editingBoardConfig })) return;
+    this.aboutOpen = true;
+    this.aboutError = null;
+    this.heldActivationKeys.clear();
+    this.focusHandle?.focus();
+    this.lastRootFocused = this.ownsKeyboardFocus();
+    this.pointerFocused = false;
+    this.state = reduceFocus(
+      this.state,
+      {
+        type: "enter-modal",
+        invoker: { stopId: "shell:about", memberId: ABOUT_TRIGGER_ID },
+        initialStopId: "about:close",
+        initialMemberId: ABOUT_CLOSE_ID,
+        visible: true
+      },
+      this.buildPath()
+    ).state;
+    cx.notify();
+  }
+  closeAbout(source, cx) {
+    if (!this.aboutOpen) return;
+    this.aboutOpen = false;
+    this.aboutError = null;
+    this.heldActivationKeys.clear();
+    this.state = reduceFocus(
+      this.state,
+      { type: "exit-modal", visible: source === "keyboard" },
+      this.buildPath()
+    ).state;
+    cx.notify();
+  }
+  openAboutLink(targetId, source, cx) {
+    const link = aboutLinkById(targetId);
+    if (source === "pointer") {
+      const stopId = ABOUT_TARGET_STOP[targetId];
+      this.adoptPointer(stopId, link.id);
+    }
+    const opener = this.deps.openUrl ?? openExternalUrl;
+    try {
+      const result = opener(link.url, cx);
+      this.aboutError = result.error !== null ? { url: link.url, message: result.error } : null;
+    } catch (err) {
+      const message = err instanceof Error && err.message.length > 0 ? err.message : String(err);
+      this.aboutError = { url: link.url, message };
+    }
+    cx.notify();
+  }
   focusedAgentId() {
     return this.state.visible && this.state.activeStopId === "canvas:agents-roster" ? this.state.activeMemberId : null;
   }
   resolveHint(focusPath) {
+    if (this.aboutOpen) return null;
     return resolveVisibleFocusHint(this.state, focusPath);
   }
   buildPath(precomputed) {
@@ -17659,7 +17946,8 @@ var FocusController = class {
       modePresentation,
       railWidth: budget.railWidth,
       canvasWidth: budget.canvasWidth,
-      canvasHeight: budget.canvasHeight
+      canvasHeight: budget.canvasHeight,
+      aboutOpen: this.aboutOpen
     });
   }
   /**
@@ -17696,6 +17984,18 @@ var FocusController = class {
         this.state = reconcileFocus(this.state, this.buildPath());
         cx.notify();
       }
+      return;
+    }
+    if (target.kind === "open-about") {
+      this.openAbout(cx);
+      return;
+    }
+    if (target.kind === "about-close") {
+      this.closeAbout(source, cx);
+      return;
+    }
+    if (target.kind === "about-open-link") {
+      this.openAboutLink(target.targetId, source, cx);
       return;
     }
     const navAction = focusTargetToNavAction(target);
@@ -17752,6 +18052,7 @@ var FocusController = class {
       textFieldFocused,
       canGoBack: canNavigateBack(nav),
       activeTab: cameraFields(nav.camera).tab,
+      modalOpen: this.aboutOpen,
       heldActivationKeys: this.heldActivationKeys
     });
     switch (intent.kind) {
@@ -17860,6 +18161,7 @@ var FocusController = class {
     const path = textFieldFocused ? null : this.buildPath();
     const loader = this.deps.getFactoryLoader().snapshot();
     const step = resolveEscapeLadder({
+      aboutOpen: this.aboutOpen,
       textFieldFocused,
       hasVisibleHint: path !== null && resolveVisibleFocusHint(this.state, path) !== null,
       canCancelBoardConfig: loader.editingConfig && loader.boardConfig !== null,
@@ -17868,6 +18170,10 @@ var FocusController = class {
     });
     switch (step.kind) {
       case "none":
+        return;
+      case "close-about":
+        this.closeAbout("keyboard", cx);
+        cx.stop_propagation();
         return;
       case "blur-input": {
         const inputs = this.deps.getInputs();
@@ -17909,6 +18215,12 @@ var FocusController = class {
 function hostWindowBridge() {
   return globalThis.window;
 }
+var ABOUT_TARGET_STOP = {
+  "about-home": "about:home",
+  "about-github": "about:github",
+  "about-x": "about:x",
+  "about-kofi": "about:kofi"
+};
 function ensureScopedKeyBindings(cx) {
   if (moduleKeysBound) return;
   const win = hostWindowBridge();
@@ -23106,7 +23418,7 @@ import { image as image7 } from "gpui-kit";
 
 // src/mods/simian-space/views/shell/bottom-bar.ts
 import { h_flex as h_flex61 } from "gpui-base";
-import { div as div77 } from "gpui-kit";
+import { div as div77, svg as svg12 } from "gpui-kit";
 var MOTION_TOGGLE_W = 64;
 var EVENT_PIP_MAX_W = 140;
 var FOOTER_EVENT_LIMIT = 6;
@@ -23203,8 +23515,18 @@ function renderTimelinePip(props2, ev, focusedId) {
   });
 }
 function renderFooterControls(props2, focusedId) {
-  const { t, reducedMotion, nowMs, handlers } = props2;
-  return h_flex61().items_center().gap(SPACE.s10).flex_none().child(
+  const { t, reducedMotion, aboutOpen, nowMs, handlers } = props2;
+  const infoOpen = aboutOpen === true;
+  const aboutBtn = applyKeyboardFocusMark(
+    h_flex61().id(ABOUT_TRIGGER_ID).w(CONTROL.iconButtonSize).h(CONTROL.iconButtonSize).flex_none().items_center().justify_center().text_color(infoOpen ? t.cyan : t.textDim).cursor_pointer().tooltip(ABOUT_TITLE).hover((s) => s.bg(t.hoverBg).text_color(infoOpen ? t.cyan : t.text)).active((s) => s.bg(t.pressBg)).on_click((_e, cx) => {
+      cx.stop_propagation();
+      handlers.onOpenAbout(cx);
+    }).child(svg12(ICONS.info).size(ICON_SIZE.sm).flex_none()),
+    t,
+    focusedId === ABOUT_TRIGGER_ID,
+    "button"
+  );
+  return h_flex61().items_center().gap(SPACE.s6).flex_none().child(
     toggleChip(t, {
       id: "toggle-reduced-motion",
       label: reducedMotion ? "Static" : "Motion",
@@ -23216,7 +23538,9 @@ function renderFooterControls(props2, focusedId) {
       tooltip: "Toggle static alternative to motion (M)",
       onClick: (cx) => handlers.onToggleReducedMotion(cx)
     })
-  ).child(div77().text_size(TEXT_SIZE.compact).text_color(t.textDim).child(formatClock(nowMs)));
+  ).child(
+    div77().pl(SPACE.s4).text_size(TEXT_SIZE.compact).text_color(t.textDim).child(formatClock(nowMs))
+  ).child(aboutBtn);
 }
 
 // src/mods/simian-space/views/shell/parts/focus-hint-bar.ts
@@ -23889,13 +24213,156 @@ function renderWorkspaceShell(props2) {
     actionNoticeZone,
     focusHintZone,
     bottomBarZone: renderBottomBar(shellProps),
+    modalZone: props2.modalZone ?? null,
     onInspectorMouseDown: props2.onInspectorMouseDown
   });
+}
+
+// src/mods/simian-space/views/shell/parts/about-modal.ts
+import { h_flex as h_flex67, v_flex as v_flex53 } from "gpui-base";
+import { div as div84, svg as svg14 } from "gpui-kit";
+
+// src/mods/simian-space/ui/dialog.ts
+import { h_flex as h_flex66, v_flex as v_flex52 } from "gpui-base";
+import { div as div83, svg as svg13 } from "gpui-kit";
+function dialog(t, options) {
+  const closeButton = renderDialogCloseButton(t, options);
+  const titleStrip = h_flex66().w_full().h(CONTROL.dialogTitleH).flex_none().px(SPACE.s4).items_center().justify_between().border_b(RULE.hairline).border_color(t.hairline).child(div83().w(CONTROL.dialogCloseSize).h(CONTROL.dialogCloseSize).flex_none()).child(
+    div83().flex_1().min_w(SPACE.s0).flex().items_center().justify_center().text_size(TEXT_SIZE.title).font_semibold().text_color(t.text).truncate().child(options.title)
+  ).child(closeButton);
+  const bodyContainer = v_flex52().w_full().min_h(SPACE.s0);
+  if (options.maxBodyHeight !== void 0) {
+    bodyContainer.max_h(options.maxBodyHeight).overflow_y_scrollbar();
+  }
+  bodyContainer.child(options.bodyZone);
+  const plate = v_flex52().id(options.id).role("dialog").w(options.width).bg(t.dialogPlate).border(RULE.hairline).border_color(t.hairline).overflow_hidden().on_mouse_down("left", stopPointer2).on_mouse_down("right", stopPointer2).on_mouse_down("middle", stopPointer2).on_mouse_up("left", stopPointer2).on_mouse_up("right", stopPointer2).on_mouse_up("middle", stopPointer2).on_click(stopPointer2).on_scroll_wheel(stopPointer2).child(titleStrip).child(bodyContainer);
+  return div83().id(`${options.id}-backdrop`).absolute().inset_0().bg(t.dialogVeil).flex().items_center().justify_center().p(SPACE.s16).on_mouse_down("left", stopPointer2).on_mouse_down("right", stopPointer2).on_mouse_down("middle", stopPointer2).on_mouse_up("left", stopPointer2).on_mouse_up("right", stopPointer2).on_mouse_up("middle", stopPointer2).on_scroll_wheel(stopPointer2).on_click((_event, cx) => {
+    cx.stop_propagation();
+    options.onClose(cx);
+  }).child(plate);
+}
+function renderDialogCloseButton(t, options) {
+  const el = h_flex66().id(options.closeId).w(CONTROL.dialogCloseSize).h(CONTROL.dialogCloseSize).flex_none().items_center().justify_center().text_color(t.textMuted).cursor_pointer().tooltip(options.closeLabel).hover((s) => s.bg(t.hoverBg).text_color(t.text)).active((s) => s.bg(t.pressBg)).on_mouse_down("left", stopPointer2).on_click((_event, cx) => {
+    cx.stop_propagation();
+    options.onClose(cx);
+  }).child(svg13(options.closeIcon).size(ICON_SIZE.sm).flex_none());
+  return applyKeyboardFocusMark(el, t, options.closeFocused === true, "button");
+}
+function stopPointer2(_event, cx) {
+  cx.stop_propagation();
+}
+
+// src/mods/simian-space/views/shell/parts/about-modal.ts
+var MIN_DIALOG_W = 240;
+var MIN_BODY_H = 120;
+var SHOW_DETAIL_MIN_W = 300;
+var EXTERNAL_ARROW = "↗";
+function renderAboutModal(props2) {
+  const { t, viewportWidth, viewportHeight, focusedMemberId, openError } = props2;
+  const launchAvailable = props2.launchAvailable !== false;
+  const width = Math.min(CONTROL.dialogMaxW, Math.max(MIN_DIALOG_W, viewportWidth - SPACE.s16 * 2));
+  const maxBodyHeight = Math.max(
+    MIN_BODY_H,
+    viewportHeight - CONTROL.dialogTitleH - SPACE.s16 * 2 - RULE.hairline * 2
+  );
+  const showRowDetail = width >= SHOW_DETAIL_MIN_W;
+  const signatureLink = ABOUT_LINKS[0];
+  const secondaryLinks = ABOUT_LINKS.slice(1);
+  const focusedLink = findAboutLinkByMemberId(focusedMemberId);
+  const bodyZone = v_flex53().w_full().p(SPACE.s12).gap(SPACE.s4).child(renderSignatureRow(props2, signatureLink, launchAvailable)).child(div84().w_full().py(SPACE.s4).child(separator(t))).child(
+    v_flex53().w_full().children(
+      secondaryLinks.map((link) => renderLinkRow(props2, link, launchAvailable, showRowDetail))
+    )
+  );
+  if (focusedLink !== null) {
+    bodyZone.child(
+      div84().id("about-focus-destination").w_full().pt(SPACE.s6).px(SPACE.s8).text_size(TEXT_SIZE.caption).text_color(t.textMuted).truncate().child(focusedLink.url)
+    );
+  }
+  if (openError !== null) {
+    bodyZone.child(
+      div84().w_full().pt(SPACE.s6).child(
+        alert(t, {
+          id: "about-open-error",
+          tone: "danger",
+          variant: "strip",
+          contentZone: v_flex53().flex_1().min_w(SPACE.s0).gap(SPACE.s2).child(
+            div84().whitespace_normal().text_size(TEXT_SIZE.compact).text_color(t.error).child(openError.message)
+          ).child(
+            div84().whitespace_normal().text_size(TEXT_SIZE.caption).text_color(t.textMuted).child(openError.url)
+          )
+        })
+      )
+    );
+  }
+  return dialog(t, {
+    id: ABOUT_DIALOG_ID,
+    title: ABOUT_TITLE,
+    closeId: ABOUT_CLOSE_ID,
+    closeIcon: ICONS.close,
+    closeLabel: ABOUT_CLOSE_LABEL,
+    closeFocused: focusedMemberId === ABOUT_CLOSE_ID,
+    width,
+    maxBodyHeight,
+    bodyZone,
+    onClose: props2.onClose
+  });
+}
+function renderSignatureRow(props2, link, launchAvailable) {
+  const { t, focusedMemberId } = props2;
+  const siteText = launchAvailable ? link.detail ?? link.url : link.url;
+  const bylineZone = h_flex67().flex_wrap().items_baseline().text_size(TEXT_SIZE.lead).child(div84().text_color(t.textMuted).child(ABOUT_BYLINE_PREFIX)).child(div84().text_color(t.text).font_medium().child(ABOUT_BYLINE_BRAND));
+  const siteLine = h_flex67().w_full().items_center().justify_between().gap(SPACE.s8).child(
+    div84().flex_1().min_w(SPACE.s0).text_size(TEXT_SIZE.body).text_color(t.textMuted).truncate().child(siteText)
+  );
+  if (launchAvailable) {
+    siteLine.child(div84().flex_none().text_size(TEXT_SIZE.body).child(EXTERNAL_ARROW));
+  }
+  const row = h_flex67().id(link.id).w_full().min_h(CONTROL.dialogSignatureMinH).px(SPACE.s8).py(SPACE.s8).gap(SPACE.s10).items_center().text_color(t.textMuted).child(
+    h_flex67().w(CONTROL.dialogLogoSize).h(CONTROL.dialogLogoSize).flex_none().items_center().justify_center().child(svg14(link.icon).size(CONTROL.dialogLogoSize).flex_none().text_color(t.text))
+  ).child(v_flex53().flex_1().min_w(SPACE.s0).gap(SPACE.s4).child(bylineZone).child(siteLine));
+  attachLinkBehavior(row, t, link, launchAvailable, props2.onOpenLink);
+  return applyKeyboardFocusMark(row, t, focusedMemberId === link.id, "link");
+}
+function renderLinkRow(props2, link, launchAvailable, showRowDetail) {
+  const { t, focusedMemberId } = props2;
+  const detailText = launchAvailable ? showRowDetail ? link.detail : null : link.url;
+  const row = h_flex67().id(link.id).w_full().h(CONTROL.dialogRowH).px(SPACE.s8).gap(SPACE.s10).items_center().text_color(t.textMuted).child(
+    h_flex67().w(CONTROL.dialogLogoSize).flex_none().items_center().justify_center().child(svg14(link.icon).size(ICON_SIZE.xl).flex_none().text_color(t.textMuted))
+  ).child(div84().flex_none().text_size(TEXT_SIZE.lead).text_color(t.text).child(link.label));
+  if (detailText !== null) {
+    row.child(
+      div84().flex_1().min_w(SPACE.s0).flex().justify_end().text_size(TEXT_SIZE.body).text_color(t.textMuted).truncate().child(detailText)
+    );
+  } else {
+    row.child(div84().flex_1().min_w(SPACE.s0));
+  }
+  if (launchAvailable) {
+    row.child(div84().flex_none().text_size(TEXT_SIZE.body).child(EXTERNAL_ARROW));
+  }
+  attachLinkBehavior(row, t, link, launchAvailable, props2.onOpenLink);
+  return applyKeyboardFocusMark(row, t, focusedMemberId === link.id, "link");
+}
+function attachLinkBehavior(row, t, link, launchAvailable, onOpenLink) {
+  row.tooltip(link.url);
+  if (!launchAvailable) return;
+  row.cursor_pointer().hover((s) => s.bg(t.hoverBg).text_color(t.cyan).underline()).active((s) => s.bg(t.pressBg)).on_mouse_down("left", stopPointer3).on_click((_event, cx) => {
+    cx.stop_propagation();
+    onOpenLink(link.id, cx);
+  });
+}
+function stopPointer3(_event, cx) {
+  cx.stop_propagation();
 }
 
 // src/mods/simian-space/main.ts
 var FOCUS_WATCH_INTERVAL_MS = 100;
 var SimianSpace = class extends View {
+  injectedOpenUrl;
+  constructor(options) {
+    super();
+    this.injectedOpenUrl = options?.openUrl;
+  }
   modProps = {
     demo: false,
     overlay: null,
@@ -23939,7 +24406,8 @@ var SimianSpace = class extends View {
     }),
     getAgentsScrollHandle: () => this.handles.agentsScroll,
     dispatch: (action, cx) => this.dispatch(action, cx),
-    onResetClickSuppression: () => this.pointer.resetSuppression()
+    onResetClickSuppression: () => this.pointer.resetSuppression(),
+    openUrl: (url, cx) => this.injectedOpenUrl !== void 0 ? this.injectedOpenUrl(url, cx) : openExternalUrl(url, cx)
   });
   handlers = createSurfaceHandlers({
     guardClick: (fn) => this.pointer.guardClick(fn),
@@ -23969,7 +24437,8 @@ var SimianSpace = class extends View {
     getFactoryLoader: () => this.factoryLoader,
     loaderHost: (cx) => loaderHost(cx),
     saveBoardConfiguration: (cx) => this.saveBoardConfiguration(cx),
-    cancelBoardConfiguration: (cx) => this.cancelBoardConfiguration(cx)
+    cancelBoardConfiguration: (cx) => this.cancelBoardConfiguration(cx),
+    closeAboutForBlockingSurface: () => this.focus.closeAboutSilently()
   });
   init(_props, cx) {
     this.modProps = readModProps();
@@ -24084,10 +24553,22 @@ var SimianSpace = class extends View {
     const focusPath = this.focus.buildPath(frame);
     this.focus.syncForRender(focusPath, cameraFields(this.nav.camera).tab);
     const rootHandle = this.focus.getRootHandle();
+    const aboutOpen = this.focus.isAboutOpen();
+    const focusedMemberId = this.focus.focusedMemberId();
+    const modalZone = aboutOpen ? renderAboutModal({
+      t: frame.t,
+      viewportWidth: this.viewportWidth,
+      viewportHeight: this.viewportHeight,
+      focusedMemberId,
+      openError: this.focus.getAboutError(),
+      onClose: (cx) => this.focus.closeAbout("pointer", cx),
+      onOpenLink: (targetId, cx) => this.focus.openAboutLink(targetId, "pointer", cx)
+    }) : null;
     return renderWorkspaceShell({
       shellProps: buildShellProps(frame, {
         isOverlay: this.modProps.overlay !== null,
-        focusedMemberId: this.focus.focusedMemberId(),
+        aboutOpen,
+        focusedMemberId,
         handlers: this.handlers.shell
       }),
       viewportWidth: this.viewportWidth,
@@ -24110,6 +24591,7 @@ var SimianSpace = class extends View {
         memberId: "action-notice-dismiss"
       }),
       focusHintText: this.focus.resolveHint(focusPath),
+      modalZone,
       onInspectorMouseDown: (e, cx) => this.onRootMouseDown(e, cx)
     }).id("simian-space-root").key_context(FOCUS_KEY_CONTEXT).tab_index(0).when(rootHandle !== null, (el) => rootHandle ? el.track_focus(rootHandle) : el).on_action(ACTION_FOCUS_NEXT, (_e, cx) => this.focus.handleTabAction("next", cx)).on_action(ACTION_FOCUS_PREV, (_e, cx) => this.focus.handleTabAction("prev", cx)).on_action(ACTION_ESCAPE, (_e, cx) => this.focus.handleEscapeAction(cx)).on_mouse_down("left", (e, cx) => this.onRootMouseDown(e, cx)).on_key_down((e, cx) => this.focus.handleKeyDown(e, cx)).on_key_up((e) => this.focus.handleKeyUp(e)).on_size_change((size, cx) => this.handleResize(size.width, size.height, cx));
   }

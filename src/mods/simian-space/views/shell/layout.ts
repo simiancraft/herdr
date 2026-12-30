@@ -63,6 +63,7 @@ interface WorkspaceZones {
   actionNoticeZone: NativeElement | null;
   focusHintZone?: NativeElement | null;
   bottomBarZone: NativeElement;
+  modalZone?: NativeElement | null;
   onInspectorMouseDown?: (event: MouseButtonEvent, cx: Context) => void;
 }
 
@@ -118,7 +119,7 @@ export function workspaceLayout(zones: WorkspaceZones): NativeElement {
     outerStack.child(zones.focusHintZone);
   }
   outerStack.child(zones.bottomBarZone);
-  return div()
+  const root = div()
     .relative()
     .size_full()
     .overflow_hidden()
@@ -128,6 +129,10 @@ export function workspaceLayout(zones: WorkspaceZones): NativeElement {
     .child(zones.skyZone)
     .child(div().absolute().inset_0().bg(t.skyVignette))
     .child(outerStack);
+  if (zones.modalZone) {
+    root.child(zones.modalZone);
+  }
+  return root;
 }
 
 function stopPointer(_event: unknown, cx: Context): void {

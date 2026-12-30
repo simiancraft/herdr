@@ -2,7 +2,8 @@
 
 import { h_flex } from 'gpui-base';
 import type { Context, NativeElement } from 'gpui-kit';
-import { div } from 'gpui-kit';
+import { div, svg } from 'gpui-kit';
+import { ABOUT_TITLE, ABOUT_TRIGGER_ID } from '../../model/about.ts';
 import { ICONS } from '../../model/assets.ts';
 import { formatEventTitle } from '../../model/format/event.ts';
 import { formatClock } from '../../model/format/time.ts';
@@ -13,8 +14,9 @@ import { badge } from '../../ui/badge.ts';
 import { button } from '../../ui/button.ts';
 import { type DotTone, dot } from '../../ui/dot.ts';
 import { emptyState } from '../../ui/empty.ts';
+import { applyKeyboardFocusMark } from '../../ui/focus.ts';
 import { toggleChip } from '../../ui/toggle.ts';
-import { RULE, SPACE, TEXT_SIZE, type UiTokens } from '../../ui/tokens.ts';
+import { CONTROL, ICON_SIZE, RULE, SPACE, TEXT_SIZE, type UiTokens } from '../../ui/tokens.ts';
 import { BOTTOM_BAR_H } from './layout.ts';
 import type { ShellProps } from './types.ts';
 
@@ -181,11 +183,35 @@ function renderTimelinePip(
 }
 
 function renderFooterControls(props: ShellProps, focusedId: string | null): NativeElement {
-  const { t, reducedMotion, nowMs, handlers } = props;
+  const { t, reducedMotion, aboutOpen, nowMs, handlers } = props;
+  const infoOpen = aboutOpen === true;
+
+  const aboutBtn = applyKeyboardFocusMark(
+    h_flex()
+      .id(ABOUT_TRIGGER_ID)
+      .w(CONTROL.iconButtonSize)
+      .h(CONTROL.iconButtonSize)
+      .flex_none()
+      .items_center()
+      .justify_center()
+      .text_color(infoOpen ? t.cyan : t.textDim)
+      .cursor_pointer()
+      .tooltip(ABOUT_TITLE)
+      .hover((s) => s.bg(t.hoverBg).text_color(infoOpen ? t.cyan : t.text))
+      .active((s) => s.bg(t.pressBg))
+      .on_click((_e, cx) => {
+        cx.stop_propagation();
+        handlers.onOpenAbout(cx);
+      })
+      .child(svg(ICONS.info).size(ICON_SIZE.sm).flex_none()),
+    t,
+    focusedId === ABOUT_TRIGGER_ID,
+    'button',
+  );
 
   return h_flex()
     .items_center()
-    .gap(SPACE.s10)
+    .gap(SPACE.s6)
     .flex_none()
     .child(
       toggleChip(t, {
@@ -200,5 +226,12 @@ function renderFooterControls(props: ShellProps, focusedId: string | null): Nati
         onClick: (cx) => handlers.onToggleReducedMotion(cx),
       }),
     )
-    .child(div().text_size(TEXT_SIZE.compact).text_color(t.textDim).child(formatClock(nowMs)));
+    .child(
+      div()
+        .pl(SPACE.s4)
+        .text_size(TEXT_SIZE.compact)
+        .text_color(t.textDim)
+        .child(formatClock(nowMs)),
+    )
+    .child(aboutBtn);
 }

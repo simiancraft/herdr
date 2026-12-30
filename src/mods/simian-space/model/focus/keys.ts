@@ -35,6 +35,7 @@ export interface KeyIntentContext {
   readonly textFieldFocused: boolean;
   readonly canGoBack: boolean;
   readonly activeTab: TopTab;
+  readonly modalOpen?: boolean;
   readonly heldActivationKeys?: ReadonlySet<ActivationKeyToken>;
 }
 
@@ -105,6 +106,22 @@ export function keyToIntent(key: string, isHeld: boolean, context: KeyIntentCont
     return entry.kind === 'escape' ? { kind: 'escape-ladder' } : { kind: 'none' };
   }
 
+  if (context.modalOpen === true) {
+    if (entry.kind === 'escape') return { kind: 'escape-ladder' };
+    if (entry.kind === 'activate') {
+      const token: ActivationKeyToken = key === 'enter' ? 'enter' : 'space';
+      if (isHeld || context.heldActivationKeys?.has(token) === true) {
+        return { kind: 'consume' };
+      }
+      return {
+        kind: 'focus-action',
+        action: { type: 'activate', isHeld: false },
+        activationKey: token,
+      };
+    }
+    return { kind: 'consume' };
+  }
+
   switch (entry.kind) {
     case 'escape':
       return { kind: 'escape-ladder' };
@@ -147,6 +164,7 @@ export function keyToIntent(key: string, isHeld: boolean, context: KeyIntentCont
 }
 
 interface EscapeLadderInput {
+  readonly aboutOpen?: boolean;
   readonly textFieldFocused: boolean;
   readonly hasVisibleHint: boolean;
   readonly canCancelBoardConfig: boolean;
@@ -155,6 +173,7 @@ interface EscapeLadderInput {
 }
 
 type EscapeLadderStep =
+  | { readonly kind: 'close-about' }
   | { readonly kind: 'blur-input' }
   | { readonly kind: 'dismiss-hint' }
   | { readonly kind: 'cancel-board-config' }
@@ -164,14 +183,18 @@ type EscapeLadderStep =
 
 /**
  * Resolves Escape through the single ordered Simian Space ladder:
- * 1. Blur a focused text input back to the view root
- * 2. Dismiss a visible keyboard focus hint
- * 3. Cancel board settings editing (when a prior config exists to restore)
- * 4. Navigation escape (replay / inspector / focused phase)
- * 5. Close temporary overlay (when mounted as an overlay)
- * 6. No-op
+ * 1. Dismiss the About modal (never touches underlying selection, scroll, or camera)
+ * 2. Blur a focused text input back to the view root
+ * 3. Dismiss a visible keyboard focus hint
+ * 4. Cancel board settings editing (when a prior config exists to restore)
+ * 5. Navigation escape (replay / inspector / focused phase)
+ * 6. Close temporary overlay (when mounted as an overlay)
+ * 7. No-op
  */
 export function resolveEscapeLadder(input: EscapeLadderInput): EscapeLadderStep {
+  if (input.aboutOpen === true) {
+    return { kind: 'close-about' };
+  }
   if (input.textFieldFocused) {
     return { kind: 'blur-input' };
   }

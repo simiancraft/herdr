@@ -5,6 +5,14 @@
  * Imports ONLY from `model/` (zero `io/` or `ui/` imports).
  */
 
+import {
+  ABOUT_CLOSE_ID,
+  ABOUT_CLOSE_LABEL,
+  ABOUT_LINKS,
+  ABOUT_TITLE,
+  ABOUT_TRIGGER_ID,
+  type AboutTargetId,
+} from '../about.ts';
 import { formatEventTitle } from '../format/event.ts';
 import { formatClock } from '../format/time.ts';
 import { railNavLayout } from '../geometry.ts';
@@ -64,6 +72,8 @@ interface BuildFocusPathInput {
   readonly railWidth: number;
   readonly canvasWidth: number;
   readonly canvasHeight: number;
+  readonly aboutOpen?: boolean;
+  readonly aboutLaunchAvailable?: boolean;
 }
 
 /**
@@ -105,6 +115,9 @@ export function focusTargetToNavAction(target: FocusTarget): NavAction | null {
       return { type: 'toggle-reduced-motion' };
     case 'close-overlay':
     case 'notice-dismiss':
+    case 'open-about':
+    case 'about-close':
+    case 'about-open-link':
       return null;
   }
 }
@@ -124,6 +137,14 @@ export function focusTargetToNavAction(target: FocusTarget): NavAction | null {
  * 11. Footer: Return to live (when inspecting event), event pips group, Motion toggle
  */
 export function buildFocusPath(input: BuildFocusPathInput): FocusPath {
+  if (input.aboutOpen === true) {
+    return {
+      scope: 'about-modal',
+      wrapAtEnds: true,
+      stops: buildAboutModalStops(input.aboutLaunchAvailable !== false),
+    };
+  }
+
   const stops: FocusStop[] = [];
   appendTopBarStops(stops, input);
   appendBackAndScanStops(stops, input);
@@ -136,6 +157,46 @@ export function buildFocusPath(input: BuildFocusPathInput): FocusPath {
     wrapAtEnds: input.isOverlay,
     stops,
   };
+}
+
+const ABOUT_STOP_BY_TARGET: Readonly<
+  Record<AboutTargetId, 'about:home' | 'about:github' | 'about:x' | 'about:kofi'>
+> = {
+  'about-home': 'about:home',
+  'about-github': 'about:github',
+  'about-x': 'about:x',
+  'about-kofi': 'about:kofi',
+};
+
+function buildAboutModalStops(launchAvailable: boolean): FocusStop[] {
+  const stops: FocusStop[] = [
+    {
+      id: 'about:close',
+      orientation: 'single',
+      members: [
+        {
+          id: ABOUT_CLOSE_ID,
+          target: { kind: 'about-close' },
+          hint: ABOUT_CLOSE_LABEL,
+        },
+      ],
+    },
+  ];
+  for (const link of ABOUT_LINKS) {
+    stops.push({
+      id: ABOUT_STOP_BY_TARGET[link.id],
+      orientation: 'single',
+      members: [
+        {
+          id: link.id,
+          target: { kind: 'about-open-link', targetId: link.id },
+          ...(launchAvailable ? {} : { disabled: true }),
+          hint: link.url,
+        },
+      ],
+    });
+  }
+  return stops;
 }
 
 function appendTopBarStops(stops: FocusStop[], input: BuildFocusPathInput): void {
@@ -407,6 +468,18 @@ function appendFooterStops(stops: FocusStop[], input: BuildFocusPathInput): void
         id: 'toggle-reduced-motion',
         target: { kind: 'motion' },
         hint: 'Toggle static alternative to motion (M)',
+      },
+    ],
+  });
+
+  stops.push({
+    id: 'shell:about',
+    orientation: 'single',
+    members: [
+      {
+        id: ABOUT_TRIGGER_ID,
+        target: { kind: 'open-about' },
+        hint: ABOUT_TITLE,
       },
     ],
   });

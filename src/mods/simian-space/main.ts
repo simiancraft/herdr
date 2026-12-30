@@ -1,7 +1,7 @@
 import type { AsyncContext, Context, MouseButtonEvent, NativeElement, Task } from 'gpui-kit';
 import { View } from 'gpui-kit';
 import { createSurfaceHandlers } from './handlers.ts';
-import { formatCommandErrorNotice } from './io/commands.ts';
+import { formatCommandErrorNotice, openExternalUrl } from './io/commands.ts';
 import { isChecking, isWindowVisible } from './io/herdr.ts';
 import type { ParsedModProps } from './io/props.ts';
 import { readModProps } from './io/props.ts';
@@ -27,10 +27,23 @@ import { PointerClickTracker } from './runtime/pointer-nav.ts';
 import { createSimianFactoryLoader, loaderHost, SnapshotStore } from './runtime/snapshot-store.ts';
 import { ViewHandles } from './runtime/view-handles.ts';
 import { renderWorkspaceShell } from './views/shell/index.ts';
+import { renderAboutModal } from './views/shell/parts/about-modal.ts';
 
 const FOCUS_WATCH_INTERVAL_MS = 100;
 
+interface SimianSpaceOptions {
+  readonly openUrl?: (url: string, cx: Context) => { readonly error: string | null };
+}
+
 export default class SimianSpace extends View {
+  private readonly injectedOpenUrl:
+    | ((url: string, cx: Context) => { readonly error: string | null })
+    | undefined;
+
+  constructor(options?: SimianSpaceOptions) {
+    super();
+    this.injectedOpenUrl = options?.openUrl;
+  }
   private modProps: ParsedModProps = {
     demo: false,
     overlay: null,
@@ -77,6 +90,8 @@ export default class SimianSpace extends View {
     getAgentsScrollHandle: () => this.handles.agentsScroll,
     dispatch: (action, cx) => this.dispatch(action, cx),
     onResetClickSuppression: () => this.pointer.resetSuppression(),
+    openUrl: (url, cx) =>
+      this.injectedOpenUrl !== undefined ? this.injectedOpenUrl(url, cx) : openExternalUrl(url, cx),
   });
 
   private readonly handlers = createSurfaceHandlers({
@@ -110,6 +125,7 @@ export default class SimianSpace extends View {
     loaderHost: (cx) => loaderHost(cx),
     saveBoardConfiguration: (cx) => this.saveBoardConfiguration(cx),
     cancelBoardConfiguration: (cx) => this.cancelBoardConfiguration(cx),
+    closeAboutForBlockingSurface: () => this.focus.closeAboutSilently(),
   });
 
   override init(_props: unknown, cx: AsyncContext): void {
@@ -245,10 +261,25 @@ export default class SimianSpace extends View {
     this.focus.syncForRender(focusPath, cameraFields(this.nav.camera).tab);
     const rootHandle = this.focus.getRootHandle();
 
+    const aboutOpen = this.focus.isAboutOpen();
+    const focusedMemberId = this.focus.focusedMemberId();
+    const modalZone = aboutOpen
+      ? renderAboutModal({
+          t: frame.t,
+          viewportWidth: this.viewportWidth,
+          viewportHeight: this.viewportHeight,
+          focusedMemberId,
+          openError: this.focus.getAboutError(),
+          onClose: (cx) => this.focus.closeAbout('pointer', cx),
+          onOpenLink: (targetId, cx) => this.focus.openAboutLink(targetId, 'pointer', cx),
+        })
+      : null;
+
     return renderWorkspaceShell({
       shellProps: buildShellProps(frame, {
         isOverlay: this.modProps.overlay !== null,
-        focusedMemberId: this.focus.focusedMemberId(),
+        aboutOpen,
+        focusedMemberId,
         handlers: this.handlers.shell,
       }),
       viewportWidth: this.viewportWidth,
@@ -272,6 +303,7 @@ export default class SimianSpace extends View {
           memberId: 'action-notice-dismiss',
         }),
       focusHintText: this.focus.resolveHint(focusPath),
+      modalZone,
       onInspectorMouseDown: (e, cx) => this.onRootMouseDown(e, cx),
     })
       .id('simian-space-root')

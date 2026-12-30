@@ -20,6 +20,7 @@ interface WorkspaceShellProps {
   actionNotice: string | null;
   onDismissActionNotice: (cx: Context) => void;
   focusHintText: string | null;
+  modalZone?: NativeElement | null;
   onInspectorMouseDown: (event: MouseButtonEvent, cx: Context) => void;
 }
 
@@ -57,6 +58,7 @@ export function renderWorkspaceShell(props: WorkspaceShellProps): NativeElement 
     actionNoticeZone,
     focusHintZone,
     bottomBarZone: renderBottomBar(shellProps),
+    modalZone: props.modalZone ?? null,
     onInspectorMouseDown: props.onInspectorMouseDown,
   });
 }
