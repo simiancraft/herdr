@@ -300,6 +300,7 @@ function makeInspectorProps(snapshot: SpacesPlusSnapshot) {
     inspectorScrollHandle: null,
     laneScrollHandle: null,
     familyKey: null,
+    family: null,
     handlers: NOOP_INSPECTOR_HANDLERS,
   };
 }
@@ -422,7 +423,7 @@ describe('Inspector and Factory views call-site pins (Review 9 step 6)', () => {
         collapsedPhases: new Set(),
         focusedPhaseId: null,
         narrowBranch: 'delivery',
-        familyKey: null,
+        family: null,
         canvasWidth: 650,
         canvasHeight: 535,
         nowMs: NOW,

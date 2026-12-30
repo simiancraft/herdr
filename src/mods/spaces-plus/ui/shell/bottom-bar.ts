@@ -6,6 +6,7 @@ import { div, svg } from 'gpui-kit';
 import { ICONS } from '../../model/assets.ts';
 import { formatEventDisplay } from '../../model/format/event.ts';
 import { formatClock } from '../../model/format/time.ts';
+import { recentEventsAsc } from '../../model/select/snapshot-index.ts';
 import type { TimelineEvent } from '../../model/types.ts';
 import { BOTTOM_BAR_H } from '../layout.ts';
 import { EVENT_KIND_META } from '../meta.ts';
@@ -60,7 +61,7 @@ export function renderBottomBar(props: ShellProps): NativeElement {
   const replayEvent: TimelineEvent | null =
     replayEventId !== null ? (index.eventById.get(replayEventId) ?? null) : null;
   const isInspectingEvent = replayEventId !== null;
-  const eventsAsc = index.eventsAsc;
+  const footerEvents = recentEventsAsc(index.eventsDesc, 6);
 
   return (
     h_flex()
@@ -137,8 +138,8 @@ export function renderBottomBar(props: ShellProps): NativeElement {
           .gap(6)
           .overflow_hidden()
           .children(
-            eventsAsc.length > 0
-              ? eventsAsc.slice(-6).map((ev) => {
+            footerEvents.length > 0
+              ? footerEvents.map((ev) => {
                   const selected = replayEventId === ev.id;
                   const dotColor = EVENT_KIND_META[ev.kind].color(t);
                   const eventText = formatEventDisplay(ev);

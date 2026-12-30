@@ -8,12 +8,7 @@ import {
 import type { DiagramEdge } from '../../model/factory/routes.ts';
 import { orderedDiagramPhases, selectDiagramEdges } from '../../model/factory/routes.ts';
 import { factoryTotals, summarizeNarrowBranches } from '../../model/factory/totals.ts';
-import type { FamilySummary } from '../../model/family.ts';
-import {
-  computeFamily,
-  formatFamilyBannerText,
-  isCompactFamilyBanner,
-} from '../../model/family.ts';
+import { formatFamilyBannerText, isCompactFamilyBanner } from '../../model/family.ts';
 import { formatCountNoun } from '../../model/format/grammar.ts';
 import { formatPauseBanner } from '../../model/format/station.ts';
 import { formatAgeAgo } from '../../model/format/time.ts';
@@ -385,7 +380,7 @@ function renderReadyFactory(
     collapsedPhases,
     focusedPhaseId,
     narrowBranch,
-    familyKey,
+    family,
     canvasWidth,
     nowMs,
     handlers,
@@ -411,15 +406,8 @@ function renderReadyFactory(
     stationsByPhaseId.set(phase.id, ordered);
   }
 
-  const family: FamilySummary | null =
-    familyKey !== null ? computeFamily(factory, familyKey) : null;
   const familyCardIds: ReadonlySet<string> | null =
-    family !== null
-      ? new Set<string>([
-          ...(family.parentIssueId !== null ? [family.parentIssueId] : []),
-          ...family.childIssueIds,
-        ])
-      : null;
+    family !== null ? family.memberIssueIdSet : null;
 
   const unclassifiedCards: readonly Card[] = fIdx?.unclassifiedCards ?? [];
 

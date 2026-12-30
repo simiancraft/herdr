@@ -49,7 +49,7 @@ export function stationView(
 
   const family = options.family ?? null;
   const parentIssueId = family?.parentIssueId ?? null;
-  const familyChildIds = family !== null ? new Set<string>(family.childIssueIds) : null;
+  const familyChildIds = family !== null ? family.childIssueIdSet : null;
 
   let familyCount = 0;
   let hasParent = false;

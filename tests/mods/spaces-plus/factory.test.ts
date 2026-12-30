@@ -697,9 +697,15 @@ describe('buildFactorySnapshot: Walkthrough B & Architecture Rules', () => {
     expect(family.parentIssueId).toBe(epic?.id ?? null);
     expect(family.parentStationId).toBe('C5');
     expect(family.childIssueIds).toHaveLength(10);
-    // Parent is NEVER inside childIssueIds
+    expect([...family.childIssueIdSet]).toEqual(family.childIssueIds);
+    expect(family.memberIssueIdSet.size).toBe(11);
+    expect(family.parentIssueId !== null && family.memberIssueIdSet.has(family.parentIssueId)).toBe(
+      true,
+    );
+    // Parent is NEVER inside childIssueIds or childIssueIdSet
     if (family.parentIssueId !== null) {
       expect(family.childIssueIds).not.toContain(family.parentIssueId);
+      expect(family.childIssueIdSet.has(family.parentIssueId)).toBe(false);
     }
 
     // Exact station breakdown
@@ -2162,9 +2168,8 @@ describe('Factory deterministic diagram routing (orderedDiagramPhases & selectDi
       parentIssueId: null,
       parentStationId: a2.id,
       childIssueIds: ['c-4'],
-      childrenTotal: 1,
-      childrenDone: 0,
-      childrenFound: 1,
+      childIssueIdSet: new Set(['c-4']),
+      memberIssueIdSet: new Set(['c-4']),
       blockingKeys: [],
       byStation: [],
     };
@@ -2176,6 +2181,28 @@ describe('Factory deterministic diagram routing (orderedDiagramPhases & selectDi
     });
     expect(view.shown.map((c) => c.id)).toEqual(['c-4', 'c-1']);
     expect(view.familyCount).toBe(1);
+
+    // H3: stationView and partitionPhaseStations read family.childIssueIdSet directly without rebuilding a Set
+    const setOnlyFamily = {
+      ...family,
+      parentStationId: null,
+      childIssueIds: [],
+      childIssueIdSet: new Set(['c-4']),
+    };
+    const setOnlyView = stationView({ ...snap, cards, stations: [stationWith4] }, stationWith4, {
+      limit: 2,
+      family: setOnlyFamily,
+    });
+    expect(setOnlyView.shown.map((c) => c.id)).toEqual(['c-4', 'c-1']);
+    expect(setOnlyView.familyCount).toBe(1);
+    const setOnlyStation = { ...a2, presence: 'board-and-blueprint' as const, cardIds: ['c-4'] };
+    const setOnlyPart = partitionPhaseStations(
+      [setOnlyStation],
+      new Map([[setOnlyStation.id, []]]),
+      { kind: 'none' },
+      setOnlyFamily,
+    );
+    expect(setOnlyPart.fullStations.map((s) => s.id)).toEqual([a2.id]);
 
     // Empty station A2 is promoted to fullStations when family.parentStationId matches it
     const emptyA2 = { ...a2, presence: 'board-and-blueprint' as const, cardIds: [] };

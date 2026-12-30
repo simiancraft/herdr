@@ -1335,4 +1335,108 @@ describe('Universe views call-site pins (Review 9 step 6)', () => {
     expect(unavailableTexts).toContain('Unavailable');
     expect(unavailableTexts).not.toContain('working');
   });
+
+  test('H3: planet visual features the nearest-level blocked helper first (BFS order [B, A1] and three-level [L2A2, L2B1, L3A1a])', () => {
+    // 1. Two-level case: P -> [A (working), B (blocked)], A -> [A1 (blocked)] -> featured helper is B, not A1
+    const twoLevelSnap = buildLiveSnapshot(
+      {
+        machines: [{ name: null, layout: 'ready' }],
+        spaces: [makeSpace({ id: 'sp-1', name: 'Alpha', active: true })],
+        agents: [],
+        panes: [],
+        terminals: [
+          makeTerminal({ address: 't-p', name: 'P', status: 'working', spaceLabel: 'sp-1' }),
+          makeTerminal({ address: 't-a', name: 'A', parent: 't-p', status: 'working' }),
+          makeTerminal({
+            address: 't-b',
+            name: 'B',
+            parent: 't-p',
+            status: 'blocked',
+            blockedKind: 'question',
+            statusMessage: 'Direct confirm?',
+          }),
+          makeTerminal({
+            address: 't-a1',
+            name: 'A1',
+            parent: 't-a',
+            status: 'blocked',
+            blockedKind: 'permission',
+            statusMessage: 'Nested confirm?',
+          }),
+        ],
+      },
+      NOW,
+    );
+    const selectedFromTwoLevel: string[] = [];
+    const twoLevelRoot = renderSystemScale(
+      makeUniverseProps(twoLevelSnap, {
+        scale: 'system',
+        machineId: 'local:',
+        systemId: 'sys:sp-1',
+        handlers: {
+          ...NOOP_HANDLERS,
+          onSelectPlanet: (bodyId: string) => selectedFromTwoLevel.push(bodyId),
+        },
+      }),
+    );
+    const twoLevelPill = findById(twoLevelRoot, 'moon-request-planet:t-p');
+    expect(twoLevelPill).not.toBeNull();
+    twoLevelPill?.onClick?.({ click_count: 1 }, { stop_propagation: () => {} });
+    expect(selectedFromTwoLevel).toEqual(['planet:t-b']);
+
+    // 2. Three-level case: P -> [A, B], A -> [A1 (working), A2 (blocked)], A1 -> [A1a (blocked)], B -> [B1 (blocked)]
+    // Featured helper is level-2 A2, NOT deeper level-3 A1a
+    const threeLevelSnap = buildLiveSnapshot(
+      {
+        machines: [{ name: null, layout: 'ready' }],
+        spaces: [makeSpace({ id: 'sp-1', name: 'Alpha', active: true })],
+        agents: [],
+        panes: [],
+        terminals: [
+          makeTerminal({ address: 't-p', name: 'P', status: 'working', spaceLabel: 'sp-1' }),
+          makeTerminal({ address: 't-a', name: 'A', parent: 't-p', status: 'working' }),
+          makeTerminal({ address: 't-b', name: 'B', parent: 't-p', status: 'working' }),
+          makeTerminal({ address: 't-a1', name: 'A1', parent: 't-a', status: 'working' }),
+          makeTerminal({
+            address: 't-a1a',
+            name: 'A1a',
+            parent: 't-a1',
+            status: 'blocked',
+            blockedKind: 'permission',
+          }),
+          makeTerminal({
+            address: 't-a2',
+            name: 'A2',
+            parent: 't-a',
+            status: 'blocked',
+            blockedKind: 'question',
+          }),
+          makeTerminal({
+            address: 't-b1',
+            name: 'B1',
+            parent: 't-b',
+            status: 'blocked',
+            blockedKind: 'question',
+          }),
+        ],
+      },
+      NOW,
+    );
+    const selectedFromThreeLevel: string[] = [];
+    const threeLevelRoot = renderSystemScale(
+      makeUniverseProps(threeLevelSnap, {
+        scale: 'system',
+        machineId: 'local:',
+        systemId: 'sys:sp-1',
+        handlers: {
+          ...NOOP_HANDLERS,
+          onSelectPlanet: (bodyId: string) => selectedFromThreeLevel.push(bodyId),
+        },
+      }),
+    );
+    const threeLevelPill = findById(threeLevelRoot, 'moon-request-planet:t-p');
+    expect(threeLevelPill).not.toBeNull();
+    threeLevelPill?.onClick?.({ click_count: 1 }, { stop_propagation: () => {} });
+    expect(selectedFromThreeLevel).toEqual(['planet:t-a2']);
+  });
 });

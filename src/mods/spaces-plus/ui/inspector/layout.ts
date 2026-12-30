@@ -4,6 +4,7 @@ import type { Context, NativeElement } from 'gpui-kit';
 import { div, svg } from 'gpui-kit';
 import { ICONS } from '../../model/assets.ts';
 import type { StationExitStepKind } from '../../model/factory/layout.ts';
+import type { FamilySummary } from '../../model/family.ts';
 import type {
   ActionAvailability,
   BodyActionSet,
@@ -76,6 +77,7 @@ export interface InspectorProps {
   inspectorScrollHandle?: ScrollHandle | null;
   laneScrollHandle?: VirtualListScrollHandle | null;
   familyKey: string | null;
+  family: FamilySummary | null;
   handlers: InspectorHandlers;
 }
 

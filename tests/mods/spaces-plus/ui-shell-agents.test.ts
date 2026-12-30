@@ -770,4 +770,100 @@ describe('Shell and Agents views call-site pins (Review 9 step 6)', () => {
     ]);
     expect(findById(zeroRoot, 'agents-summary-unseen')?.tooltipText).toBe(AGENTS_UNSEEN_TOOLTIP);
   });
+
+  test('H3: left rail reads index.hasUnknownStatus and runs resolveColdStartSystem only when tab=universe and scale=all', () => {
+    const snap = buildLiveSnapshot(
+      {
+        machines: [{ name: null, layout: 'ready' }],
+        spaces: [makeSpace({ id: 'sp-1', name: 'Alpha', active: true })],
+        panes: [],
+        agents: [],
+        terminals: [
+          makeTerminal({
+            address: 't1',
+            name: 'Worker',
+            status: 'working',
+            spaceLabel: 'sp-1',
+          }),
+        ],
+      },
+      NOW,
+    );
+    const idx = indexSnapshot(snap);
+    expect(idx.hasUnknownStatus).toBe(false);
+
+    // 1. Throwing proxy on snapshot.systems proves resolveColdStartSystem is skipped whenever the card is not drawn
+    const systemsGuardSnap = new Proxy(snap, {
+      get(target, prop, receiver) {
+        if (prop === 'systems') {
+          throw new Error(
+            'resolveColdStartSystem must not read snapshot.systems when card is not drawn',
+          );
+        }
+        return Reflect.get(target, prop, receiver);
+      },
+    });
+    const baseProps = {
+      t: uiTokens(),
+      snapshot: snap,
+      index: idx,
+      tab: 'universe' as const,
+      scale: 'all' as const,
+      scan: 'activity' as const,
+      machineId: null,
+      systemId: null,
+      planetId: null,
+      factoryId: null,
+      canGoBack: false,
+      isOverlay: false,
+      narrowWindow: false,
+      inspectorOpen: false,
+      factoryBoardConfigured: false,
+      replayEventId: null,
+      reducedMotion: true,
+      modePresentation: shellModePresentation('live'),
+      nowMs: NOW,
+      handlers: NOOP_SHELL_HANDLERS,
+    };
+    for (const combo of [
+      { tab: 'universe' as const, scale: 'galaxy' as const },
+      { tab: 'universe' as const, scale: 'system' as const },
+      { tab: 'factories' as const, scale: 'all' as const },
+      { tab: 'agents' as const, scale: 'all' as const },
+      { tab: 'events' as const, scale: 'all' as const },
+    ]) {
+      const root = renderLeftRail({
+        ...baseProps,
+        snapshot: systemsGuardSnap,
+        tab: combo.tab,
+        scale: combo.scale,
+      });
+      expect(findById(root, 'current-system')).toBeNull();
+    }
+
+    // When tab=universe and scale=all, the cold-start card IS drawn
+    const allRoot = renderLeftRail({
+      ...baseProps,
+      tab: 'universe',
+      scale: 'all',
+    });
+    expect(findById(allRoot, 'current-system')).not.toBeNull();
+
+    // 2. Rail legend reads index.hasUnknownStatus instead of rescanning snapshot.bodies
+    const noUnknownRoot = renderLeftRail({
+      ...baseProps,
+      index: { ...idx, hasUnknownStatus: false },
+      tab: 'universe',
+      scale: 'system',
+    });
+    expect(collectText(noUnknownRoot)).not.toContain('? Unknown status');
+
+    const withUnknownRoot = renderLeftRail({
+      ...baseProps,
+      index: { ...idx, hasUnknownStatus: true },
+      tab: 'universe',
+      scale: 'system',
+    });
+    expect(collectText(withUnknownRoot)).toContain('? Unknown status');
+  });
 });
