@@ -38,6 +38,11 @@ export const ICONS = {
   assist: 'mods/simian-space/assist.svg',
   replay: 'mods/simian-space/replay.svg',
   live: 'mods/simian-space/live.svg',
+  info: 'mods/simian-space/info.svg',
+  brandSimiancraft: 'mods/simian-space/brand-simiancraft.svg',
+  brandGithub: 'mods/simian-space/brand-github.svg',
+  brandX: 'mods/simian-space/brand-x.svg',
+  brandKofi: 'mods/simian-space/brand-kofi.svg',
 } as const;
 
 const PLANET_COUNT = 6;

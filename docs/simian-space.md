@@ -73,7 +73,7 @@ Keep the tab and pane for navigation within a system. A layout stack only arrang
 - **Top center.** A small view title and scan selector. A breadcrumb names the selected machine, system, and agent as space permits.
 - **Upper right.** A persistent count of distinct agents needing help. Opening it lists the actual requests, oldest first. A separate count covers factory decisions so a ticket never silently becomes an agent alert.
 - **Inspector.** A single click selects and opens the inspector. Choose **Zoom** or double-click to change scale. **Back** restores the previous view, selection, and filters. Outside text fields, **Backspace** does the same. On narrow windows, the inspector covers the right side of the map.
-- **Bottom.** Time controls stay in one place. When the selected task needs a dock, use separate columns of small cards above the timeline.
+- **Bottom.** Time controls stay in one place, followed by a quiet **About Simian Space** info button at the lower right. Opening About centers a modal over the viewport with the Simiancraft byline and external links (`simiancraft.com`, GitHub, X, and Ko-fi) that open web addresses in the person's browser only when clicked or activated, keeping focus contained and restoring selection, scroll, and camera on dismissal. When the selected task needs a dock, use separate columns of small cards above the timeline.
 
 ### Returning to a list
 

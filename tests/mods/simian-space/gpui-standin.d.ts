@@ -37,6 +37,7 @@ declare module 'gpui-kit' {
     min_w(px: number): this;
     min_h(px: number): this;
     max_w(px: number): this;
+    max_h(px: number): this;
     size(px: number): this;
     size_full(): this;
     flex(): this;
@@ -48,6 +49,7 @@ declare module 'gpui-kit' {
     items_start(): this;
     items_center(): this;
     items_end(): this;
+    items_baseline(): this;
     items_stretch(): this;
     justify_between(): this;
     justify_center(): this;
@@ -75,6 +77,7 @@ declare module 'gpui-kit' {
     font_medium(): this;
     font_semibold(): this;
     font_bold(): this;
+    underline(): this;
     truncate(): this;
     text_ellipsis_start(): this;
     overflow_hidden(): this;
@@ -88,6 +91,7 @@ declare module 'gpui-kit' {
     disabled(value: boolean): this;
     tooltip(text: string): this;
     hover(fn: (style: NativeElement) => NativeElement): this;
+    active(fn: (style: NativeElement) => NativeElement): this;
     when(condition: boolean, fn: (el: this) => this): this;
     loop(
       property: string,
@@ -107,6 +111,8 @@ declare module 'gpui-kit' {
     on_click(fn: (event: ClickEvent, cx: Context) => void): this;
     on_item_click(fn: (key: string, cx: Context) => void): this;
     on_mouse_down(button: string, fn: (event: unknown, cx: Context) => void): this;
+    on_mouse_up(button: string, fn: (event: unknown, cx: Context) => void): this;
+    on_scroll_wheel(fn: (event: unknown, cx: Context) => void): this;
     child(content: NativeElement | string | number | null | undefined): this;
     children(items: readonly (NativeElement | string | number | null | undefined)[]): this;
   }

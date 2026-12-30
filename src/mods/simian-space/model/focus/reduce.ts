@@ -123,6 +123,10 @@ export function reduceFocus(
       return reducePointerAdopt(rawState, action, path);
     case 'sync-tab':
       return reduceSyncTab(rawState, action, path);
+    case 'enter-modal':
+      return reduceEnterModal(rawState, action, path);
+    case 'exit-modal':
+      return reduceExitModal(rawState, action, path);
     case 'reconcile':
       return { state: reconcileFocus(rawState, path), effect: { kind: 'none' } };
     case 'enter-keyboard':
@@ -188,6 +192,56 @@ function reduceSyncTab(
   }
   return {
     state: withSnapshotOrders({ ...rawState, rememberedByStop: nextRemembered }, path),
+    effect: { kind: 'none' },
+  };
+}
+
+function reduceEnterModal(
+  rawState: FocusState,
+  action: Extract<FocusAction, { type: 'enter-modal' }>,
+  path: FocusPath,
+): FocusReduceResult {
+  const nextStack = [...rawState.invokerStack, action.invoker];
+  const stop = findStop(path, action.initialStopId);
+  const member = stop !== null ? findMember(stop, action.initialMemberId) : null;
+  if (stop !== null && member !== null) {
+    return focusOn({ ...rawState, invokerStack: nextStack }, stop, member, path, {
+      visible: action.visible,
+    });
+  }
+  return {
+    state: withSnapshotOrders(
+      {
+        ...rawState,
+        invokerStack: nextStack,
+        visible: action.visible,
+        activeStopId: action.initialStopId,
+        activeMemberId: action.initialMemberId,
+        hintDismissedFor: null,
+      },
+      path,
+    ),
+    effect: { kind: 'none' },
+  };
+}
+
+function reduceExitModal(
+  rawState: FocusState,
+  action: Extract<FocusAction, { type: 'exit-modal' }>,
+  path: FocusPath,
+): FocusReduceResult {
+  const invoker = rawState.invokerStack[rawState.invokerStack.length - 1] ?? null;
+  const nextStack = rawState.invokerStack.slice(0, -1);
+  const baseState: FocusState = { ...rawState, invokerStack: nextStack };
+  if (invoker !== null) {
+    const stop = findStop(path, invoker.stopId);
+    const member = stop !== null ? findMember(stop, invoker.memberId) : null;
+    if (stop !== null && member !== null) {
+      return focusOn(baseState, stop, member, path, { visible: action.visible });
+    }
+  }
+  return {
+    state: reconcileFocus({ ...baseState, visible: action.visible, hintDismissedFor: null }, path),
     effect: { kind: 'none' },
   };
 }

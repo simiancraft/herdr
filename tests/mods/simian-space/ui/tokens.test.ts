@@ -37,6 +37,9 @@ const EXPECTED_DEFAULT_COLORS: Record<string, string> = {
   panelDenseBg: '#0a1120d8',
   cardBg: '#121b2e99',
   hoverBg: '#1b2944cc',
+  pressBg: '#15223ce6',
+  dialogVeil: '#060d1980',
+  dialogPlate: '#0a1626eb',
   hairline: '#7191a64a',
   borderStrong: '#435d85b8',
   transparent: '#00000000',
@@ -112,7 +115,7 @@ describe('uiTokens color tokens, caching, and fallbacks', () => {
     resetHerdrMock();
   });
 
-  test('preserves all 49 default color tokens bit-for-bit', () => {
+  test('preserves all 52 default color tokens bit-for-bit', () => {
     herdrMock.theme = () => ({});
     expect(uiTokens()).toEqual(EXPECTED_DEFAULT_COLORS);
   });
@@ -121,7 +124,7 @@ describe('uiTokens color tokens, caching, and fallbacks', () => {
     herdrMock.theme = () => ({});
     const tokens = uiTokens();
     const entries = Object.entries(tokens);
-    expect(entries).toHaveLength(49);
+    expect(entries).toHaveLength(52);
     for (const [name, value] of entries) {
       expect(typeof value, `${name} should be a string`).toBe('string');
       expect(HEX_COLOR_PATTERN.test(value), `${name}=${value} should be valid hex`).toBe(true);
@@ -275,10 +278,16 @@ describe('RULE, RADIUS, CONTROL, ICON_SIZE, and OPACITY metrics', () => {
       rowCompactH: 29,
       actionButtonH: 30,
       actionButtonIconH: 32,
+      dialogCloseSize: 32,
       inputH: 34,
+      dialogRowH: 36,
+      dialogLogoSize: 36,
       bottomBarH: 40,
+      dialogTitleH: 40,
       topBarH: 46,
       headerH: 64,
+      dialogSignatureMinH: 64,
+      dialogMaxW: 360,
     });
   });
 

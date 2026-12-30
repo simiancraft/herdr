@@ -86,6 +86,7 @@ export function buildShellProps(
   frame: FrameContext,
   options: {
     isOverlay: boolean;
+    aboutOpen: boolean;
     focusedMemberId: string | null;
     handlers: ActiveZoneHandlers['shell'];
   },
@@ -111,6 +112,7 @@ export function buildShellProps(
       frame.nav.demoMode || frame.loader.boardConfig !== null || frame.currentFactory !== null,
     replayEventId: frame.nav.replayEventId,
     reducedMotion: frame.nav.reducedMotion,
+    aboutOpen: options.aboutOpen,
     modePresentation: frame.modePresentation,
     focusedMemberId: options.focusedMemberId,
     nowMs: frame.nowMs,

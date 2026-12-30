@@ -3,9 +3,10 @@
  * Imports ONLY canonical model types from `../types.ts` (zero `io/` or `ui/` imports).
  */
 
+import type { AboutTargetId } from '../about.ts';
 import type { ScanMode, TopTab } from '../types.ts';
 
-type FocusScope = 'shell' | 'narrow-inspector' | 'board-settings';
+type FocusScope = 'shell' | 'narrow-inspector' | 'board-settings' | 'about-modal';
 
 type FocusOrientation = 'single' | 'horizontal' | 'vertical' | 'grid' | 'input';
 
@@ -22,7 +23,13 @@ export type FocusStopId =
   | 'shell:notice'
   | 'shell:return-to-live'
   | 'shell:footer-events'
-  | 'shell:motion';
+  | 'shell:motion'
+  | 'shell:about'
+  | 'about:close'
+  | 'about:home'
+  | 'about:github'
+  | 'about:x'
+  | 'about:kofi';
 
 /** Stable element/entity identifier (never a positional array index). */
 export type FocusMemberId = string;
@@ -44,7 +51,10 @@ export type FocusTarget =
   | { readonly kind: 'notice-dismiss' }
   | { readonly kind: 'return-to-live' }
   | { readonly kind: 'replay-event'; readonly eventId: string }
-  | { readonly kind: 'motion' };
+  | { readonly kind: 'motion' }
+  | { readonly kind: 'open-about' }
+  | { readonly kind: 'about-close' }
+  | { readonly kind: 'about-open-link'; readonly targetId: AboutTargetId };
 
 export interface FocusMember {
   /** Exact DOM/recorded element id in the rendered tree (or virtual-list item key for Agents rows). */
@@ -115,6 +125,14 @@ export type FocusAction =
     }
   | { readonly type: 'hide-mark' }
   | { readonly type: 'sync-tab'; readonly tab: TopTab }
+  | {
+      readonly type: 'enter-modal';
+      readonly invoker: { readonly stopId: FocusStopId; readonly memberId: FocusMemberId };
+      readonly initialStopId: FocusStopId;
+      readonly initialMemberId: FocusMemberId;
+      readonly visible: boolean;
+    }
+  | { readonly type: 'exit-modal'; readonly visible: boolean }
   | { readonly type: 'reconcile' };
 
 export type FocusEffect =

@@ -79,6 +79,8 @@ herdr-app do layout.switch '{"name":"simian-space"}'
 
 With a board configured, opening Simian Space in Live runs `gh api graphql` through Herdr on the chosen machine. The command uses that machine’s GitHub sign-in and contacts GitHub over the network. **Simian Space only reads GitHub. It never writes to the project or its issues.** Live checks for updates every five minutes while the window is visible, even on other tabs. Returning from Demo resumes refreshes when due. Demo starts no board requests.
 
+The lower-right info button opens **About Simian Space**, with links to Simiancraft (`https://simiancraft.com`), GitHub (`https://github.com/simiancraft/herdr`), X (`https://x.com/5imian`), and Ko-fi (`https://ko-fi.com/the_simian0604`). Those links open their web addresses in your default browser only when you click or activate them; they never make background network requests.
+
 Simian Space stores settings and caches the last complete board snapshot when it fits. It reads the board fresh if the cache format, board address, machine, or blueprint version changes. Both files live in `data/simian-space/` under the Herdr app home. Treat `board-config.json` and `factory-cache.json` as private. They can contain the project URL, machine name, card titles, issue relationships, and links.
 
 If the first read fails, use **Retry** or **Board settings**. If a later refresh fails, the previous complete board stays visible with a warning and its age. Check the selected machine’s GitHub access before retrying.

@@ -202,8 +202,9 @@ describe('keyboard focus layout, repeat-key gating, focus transitions, and scope
     try {
       let root = view.render();
       const tabPrev = root.onActions.get(ACTION_FOCUS_PREV);
-      // Shift+Tab from first tab wraps to Motion toggle in overlay
-      tabPrev?.({ action: ACTION_FOCUS_PREV }, cx);
+      // Shift+Tab from first tab wraps to About (last footer stop), then Motion toggle
+      tabPrev?.({ action: ACTION_FOCUS_PREV }, cx); // shell:about
+      tabPrev?.({ action: ACTION_FOCUS_PREV }, cx); // shell:motion
       root = view.render();
       expect(collectText(findById(root, 'toggle-reduced-motion') as RecordedNode)).toEqual([
         'Motion',
@@ -220,6 +221,7 @@ describe('keyboard focus layout, repeat-key gating, focus transitions, and scope
 
       // Moving focus to another control while Space is still held must NOT activate the new control
       const tabNext = root.onActions.get(ACTION_FOCUS_NEXT);
+      tabNext?.({ action: ACTION_FOCUS_NEXT }, cx); // shell:about
       tabNext?.({ action: ACTION_FOCUS_NEXT }, cx); // shell:tabs -> nav-universe
       root = view.render();
       root.onKeyDown?.({ key: 'right', is_held: false }, cx); // nav-factories
@@ -237,6 +239,7 @@ describe('keyboard focus layout, repeat-key gating, focus transitions, and scope
 
       // Same real repeat shape for Return ('enter'): 14 downs with is_held: false -> toggles Motion ONCE
       root.onKeyUp?.({ key: 'space' }, cx);
+      tabPrev?.({ action: ACTION_FOCUS_PREV }, cx); // shell:about
       tabPrev?.({ action: ACTION_FOCUS_PREV }, cx); // shell:motion
       root = view.render();
       for (let i = 0; i < 14; i += 1) {

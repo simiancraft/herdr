@@ -131,27 +131,27 @@ function hashRecordedTree(root: unknown): string {
 const GOLDEN_HASHES: ReadonlyMap<string, string> = new Map<string, string>([
   [
     'Live narrow Universe workspace (870x535)',
-    '0b831c09ce30c83ce9c161c9995c2f5303704188d2b20d502ecdfcc622d1f284',
+    'fbae68a15d7f3fa120fdabfa74f36f359537df4958a87b3d709998f44cf2a57d',
   ],
   [
     'Live narrow Galaxy workspace (870x535)',
-    'b38d471f570860a39759efcae21e6d0a71ea75a044b27cf3e8f8a37182ac38ac',
+    '23b694c773dd97108b712b7cdec97abd9c9a28ad440c2730fc380544f0265224',
   ],
   [
     'Live narrow System workspace (870x535)',
-    '1cfb7fc742d440bdc5738736e0c1ef143c4c303950c9625a282f1bafb11b4e66',
+    '347c52852b35929334187cbd901689a9d2d0f75e4fe8cad0833d792be63ea122',
   ],
   [
     'System workspace under Context scan (870x535)',
-    'd386f3f62998edb8409a8a42d9549ab6503dec240dd42f4919b6f5b06665c8e5',
+    '46589a6a75710d4b250dcc484919ce475d82aed37146a338913fe1ab8e65d5db',
   ],
   [
     'Zoomed Planet workspace (870x535)',
-    'bef9684822b65024182c2e28817d77f7e859bfc873262e96c3601535ea292e8b',
+    '186199ee74a7d4d396a475522cf60ef5fd287a9694c8f0beef003998b9fa8026',
   ],
   [
     'Zoomed Moon workspace (870x535, jump to parent)',
-    '50775bb91129c846b1753c007fc95c74bb9a0d6a9bc1125abd0a6a64494c9400',
+    'bd1af498e1a7350c2fea3279dd8814f28ad3e4e33f4e729ce67190a527b0fa3a',
   ],
   [
     'Demo dock open (System dock + Exchange & Workstation inspectors)',
@@ -172,7 +172,19 @@ const GOLDEN_HASHES: ReadonlyMap<string, string> = new Map<string, string>([
   ['Shell action notice bar', 'fca32579f2d1c788e652d005a8347ba8e58af841faebc1b3e01c9077b35395c1'],
   [
     'Shell bottom bar while viewing history (return to live)',
-    '5437f1a94e970f122ac2ac70ba25923513c8382777f0cafa1a37d32792cfbc8c',
+    '7b1d48ad6062c6361e3c69e94d69fc1f19009a66d6609d173745141b0c4ca7e9',
+  ],
+  [
+    'Shell bottom bar with About button (live)',
+    'a476989989a78b98f1b531c14c43145d52f61f999fe3b0a4cc0d322eb45b0b8a',
+  ],
+  [
+    'About modal open (650x535)',
+    'd1840253535a2eba80bae368103cc55c3fd26f637ec96266e626a8b68d58cbda',
+  ],
+  [
+    'About modal open (1280x800)',
+    '3ae2dcbdca76c713b49c204a735633ab3a65b46efb3eff152d9a446e02f856b6',
   ],
   [
     'Left rail Factory card (wide)',
@@ -264,7 +276,7 @@ const GOLDEN_HASHES: ReadonlyMap<string, string> = new Map<string, string>([
   ],
 ]);
 
-describe('golden element-tree hashes (all 34 budget scenes)', () => {
+describe('golden element-tree hashes (all 37 budget scenes)', () => {
   test('every budget scene has a recorded golden hash', () => {
     expect(GOLDEN_HASHES.size).toBe(ALL_BUDGET_SCENES.length);
   });
