@@ -850,6 +850,17 @@ describe('io/factory-loader contract', () => {
     expect(h.loader.snapshot().loadState.kind).toBe('ready');
     expect(h.loader.snapshot().activeFactory?.name).toBe('Cached Demo Skip');
     expect(h.loader.snapshot().savingOrLoading).toBe(false);
+
+    // Direct startRefresh (Refresh button path) while in demo mode also makes no fetch and changes no state
+    const stateBeforeRefresh = h.loader.snapshot().loadState;
+    const notifiesBeforeRefresh = h.notifyCount();
+    h.loader.startRefresh(h.host);
+    await h.flush();
+
+    expect(fetchCalls).toBe(0);
+    expect(h.loader.snapshot().loadState).toEqual(stateBeforeRefresh);
+    expect(h.loader.snapshot().savingOrLoading).toBe(false);
+    expect(h.notifyCount()).toBe(notifiesBeforeRefresh);
   });
 
   test('after close(), late refresh resolution, rejection, or saveConfig completion changes nothing and notifies nobody', async () => {
