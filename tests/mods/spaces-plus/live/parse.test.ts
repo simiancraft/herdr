@@ -257,11 +257,28 @@ describe('live record parsers and terminal pre-check', () => {
     expect(classifyTerminalInInput('t-fallback', input.terminals, input.agents)).toBe('live');
     expect(classifyTerminalInInput('t-absent', input.terminals, input.agents)).toBe('not-listed');
 
-    for (const addr of ['t-live', 't-finished', 't-unknown-state', 't-fallback', 't-absent']) {
-      expect(classifyTerminalInInput(addr, input.terminals, input.agents) === 'live').toBe(
-        bodyAddresses.has(addr),
-      );
-    }
+    // E2: an agent listed in agents() with an unrecognized terminal state stays visible on the map,
+    // while classifyTerminalInInput still refuses actions with 'unrecognized-state'.
+    expect(bodyAddresses.has('t-live')).toBe(true);
+    expect(bodyAddresses.has('t-finished')).toBe(false);
+    expect(bodyAddresses.has('t-unknown-state')).toBe(true);
+    expect(bodyAddresses.has('t-fallback')).toBe(true);
+    expect(bodyAddresses.has('t-absent')).toBe(false);
+
+    // E2: parseRawTerminal trims state words (' live' -> 'live', ' finished ' -> 'finished'),
+    // while case-mismatched or unfamiliar words parse to 'unknown'.
+    expect(
+      parseRawTerminal({ address: 't-trim-live', state: ' live', status: 'blocked' })?.state,
+    ).toBe('live');
+    expect(
+      parseRawTerminal({ address: 't-trim-fin', state: ' finished ', status: 'working' })?.state,
+    ).toBe('finished');
+    expect(parseRawTerminal({ address: 't-case', state: 'Live', status: 'blocked' })?.state).toBe(
+      'unknown',
+    );
+    expect(
+      parseRawTerminal({ address: 't-start', state: 'starting', status: 'blocked' })?.state,
+    ).toBe('unknown');
 
     // Review 9 step 4 (gap 3): duplicate terminals() entries follow first-entry-wins, matching buildLiveSnapshot
     const dupLiveFirst = makeInput({

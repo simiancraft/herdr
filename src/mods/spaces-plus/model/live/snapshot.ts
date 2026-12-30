@@ -70,7 +70,13 @@ export function buildLiveSnapshot(input: LiveInput, nowMs: number): SpacesPlusSn
     }
   }
 
-  // Pass 1: Build all bodies from live terminals reporting a valid agent status.
+  // Pass 1: Build all bodies from terminals.
+  // - Only `state === 'finished'` removes a terminal (blocking `agents()` fallback per S10).
+  // - `state === 'live'` builds a body when `term.status !== null`, or attaches as a statusless
+  //   live process terminal when `term.status === null` (blocking `agents()` fallback per S10).
+  // - `state === 'unknown'` (missing or unrecognized state word): kept when `agents()` still lists
+  //   the address (preferring the less-lossy terminal row when `term.status !== null`, else the
+  //   `agents()` fallback); dropped when `agents()` does not list it (preserving S4).
   const seenTerminalAddresses = new Set<string>();
   const bodyMap = new Map<string, BodyDraft>();
   const statuslessLiveTerminals: RawTerminal[] = [];
@@ -78,16 +84,28 @@ export function buildLiveSnapshot(input: LiveInput, nowMs: number): SpacesPlusSn
   for (const term of input.terminals) {
     if (seenTerminalAddresses.has(term.address)) continue;
     seenTerminalAddresses.add(term.address);
-    if (!isLiveTerminalState(term.state)) continue;
 
-    if (term.status === null) {
-      statuslessLiveTerminals.push(term);
-      continue;
-    }
+    if (term.state === 'finished') continue;
 
     const agent = agentByAddress.get(term.address);
     const pane = paneByTerminal.get(term.address);
-    bodyMap.set(term.address, createDraftFromTerminal(term, agent, pane));
+
+    if (isLiveTerminalState(term.state)) {
+      if (term.status === null) {
+        statuslessLiveTerminals.push(term);
+        continue;
+      }
+      bodyMap.set(term.address, createDraftFromTerminal(term, agent, pane));
+      continue;
+    }
+
+    if (agent === undefined) continue;
+    bodyMap.set(
+      term.address,
+      term.status !== null
+        ? createDraftFromTerminal(term, agent, pane)
+        : createDraftFromAgentFallback(agent, pane),
+    );
   }
 
   // Defensive fallback: include any agent from `input.agents` missing from `input.terminals`.

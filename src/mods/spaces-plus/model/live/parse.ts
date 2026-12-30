@@ -56,8 +56,10 @@ function parseBlockedKind(value: unknown): BlockedKind | null {
 }
 
 function parseTerminalState(value: unknown): 'live' | 'finished' | 'unknown' {
-  if (value === 'live' || value === 'finished') {
-    return value;
+  if (typeof value !== 'string') return 'unknown';
+  const trimmed = value.trim();
+  if (trimmed === 'live' || trimmed === 'finished') {
+    return trimmed;
   }
   return 'unknown';
 }

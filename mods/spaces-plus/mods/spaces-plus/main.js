@@ -887,8 +887,10 @@ function parseBlockedKind(value) {
   return null;
 }
 function parseTerminalState(value) {
-  if (value === "live" || value === "finished") {
-    return value;
+  if (typeof value !== "string") return "unknown";
+  const trimmed = value.trim();
+  if (trimmed === "live" || trimmed === "finished") {
+    return trimmed;
   }
   return "unknown";
 }
@@ -6217,14 +6219,22 @@ function buildLiveSnapshot(input, nowMs) {
   for (const term of input.terminals) {
     if (seenTerminalAddresses.has(term.address)) continue;
     seenTerminalAddresses.add(term.address);
-    if (!isLiveTerminalState(term.state)) continue;
-    if (term.status === null) {
-      statuslessLiveTerminals.push(term);
-      continue;
-    }
+    if (term.state === "finished") continue;
     const agent = agentByAddress.get(term.address);
     const pane = paneByTerminal.get(term.address);
-    bodyMap.set(term.address, createDraftFromTerminal(term, agent, pane));
+    if (isLiveTerminalState(term.state)) {
+      if (term.status === null) {
+        statuslessLiveTerminals.push(term);
+        continue;
+      }
+      bodyMap.set(term.address, createDraftFromTerminal(term, agent, pane));
+      continue;
+    }
+    if (agent === void 0) continue;
+    bodyMap.set(
+      term.address,
+      term.status !== null ? createDraftFromTerminal(term, agent, pane) : createDraftFromAgentFallback(agent, pane)
+    );
   }
   for (const agent of input.agents) {
     if (seenTerminalAddresses.has(agent.address) || bodyMap.has(agent.address)) continue;
