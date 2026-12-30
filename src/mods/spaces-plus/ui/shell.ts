@@ -17,7 +17,7 @@ import {
 import { railNavLayout } from '../model/geometry.ts';
 import type { ShellModePresentation } from '../model/mode.ts';
 import type { SnapshotIndex } from '../model/select.ts';
-import { activeFactory, countWorkingAgents, resolveColdStartSystem } from '../model/select.ts';
+import { activeFactory, countLiveWorkingBodies, resolveColdStartSystem } from '../model/select.ts';
 import type {
   Factory,
   ScanMode,
@@ -409,8 +409,8 @@ export function renderLeftRail(props: ShellProps): NativeElement {
   const connectedMachines = snapshot.machines.filter((m) => m.connection === 'connected');
   const unknownMachines = snapshot.machines.filter((m) => m.connection === 'unknown');
   const loadingMachines = snapshot.machines.filter((m) => m.connection === 'loading');
-  // Exclude offline machines from live totals; treat connected/loading/unknown honestly
-  const workingTotal = countWorkingAgents(snapshot.machines);
+  // Exclude offline-hosted bodies from live working totals; shared with system cards
+  const workingTotal = countLiveWorkingBodies(snapshot.bodies, index);
   const attentionTotal = snapshot.attentionQueue.length;
   const currentFactory: Factory | null = activeFactory(snapshot, index, factoryId);
 

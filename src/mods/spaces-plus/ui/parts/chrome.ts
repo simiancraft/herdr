@@ -28,8 +28,16 @@ export function sectionEyebrow(t: UiTokens, title: string, rightText?: string): 
 }
 
 /** Aligned key/value metadata row; renders dim text when `muted` (e.g., unknown values). */
-export function kvRow(t: UiTokens, label: string, value: string, muted = false): NativeElement {
+export function kvRow(
+  t: UiTokens,
+  label: string,
+  value: string,
+  muted = false,
+  options?: { id?: string; tooltip?: string },
+): NativeElement {
   return h_flex()
+    .when(Boolean(options?.id), (el) => el.id(options?.id ?? ''))
+    .when(Boolean(options?.tooltip), (el) => el.tooltip(options?.tooltip ?? ''))
     .w_full()
     .justify_between()
     .gap(12)

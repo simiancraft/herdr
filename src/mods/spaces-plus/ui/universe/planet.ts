@@ -7,7 +7,7 @@ import {
   formatLocation,
   formatSoftwareLine,
 } from '../../model/format.ts';
-import { hasWaitingInSubtree, summarizeHelpersBelow } from '../../model/select.ts';
+import { hasWaitingInSubtree, isHostOffline, summarizeHelpersBelow } from '../../model/select.ts';
 import { statusBadge } from '../parts/badge.ts';
 import { planetVisual } from '../parts/planet-visual.ts';
 import type { UniverseCanvasProps } from './layout.ts';
@@ -124,6 +124,7 @@ export function renderPlanetScale(props: UniverseCanvasProps): NativeElement {
                     .child(
                       statusBadge(t, m.status, {
                         compact: true,
+                        lastKnown: isHostOffline(m, index),
                         ...(m.status === 'blocked' && m.sinceMs !== null
                           ? { suffix: formatAgeLabel(m.sinceMs, nowMs, m.sinceSource) }
                           : {}),

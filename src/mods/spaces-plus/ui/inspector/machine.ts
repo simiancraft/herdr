@@ -4,10 +4,16 @@ import { div } from 'gpui-kit';
 import {
   bodyLabel,
   formatConnection,
+  formatMachineNeedsYouRow,
   formatMachineSummary,
+  formatMachineWorkingValue,
   formatUnavailableLine,
 } from '../../model/format.ts';
-import { sampleWithPriority } from '../../model/select.ts';
+import {
+  isHostOffline,
+  sampleWithPriority,
+  summarizeMachineAttentionOffline,
+} from '../../model/select.ts';
 import type { Machine } from '../../model/types.ts';
 import { statusBadge } from '../parts/badge.ts';
 import { actionButton } from '../parts/button.ts';
@@ -16,11 +22,18 @@ import type { InspectorProps } from './layout.ts';
 import { inspectorFrame, MAX_INSPECTOR_ROWS } from './layout.ts';
 
 export function renderMachineInspector(props: InspectorProps, machine: Machine): NativeElement {
-  const { t, index, nowMs, handlers } = props;
+  const { t, snapshot, index, nowMs, handlers } = props;
   const systems = index.systemsByMachine.get(machine.id) ?? [];
   const remoteHelpers = index.remoteHelpersByMachine.get(machine.id) ?? [];
   const connLabel = formatConnection(machine.connection, machine.lastSeenMs, nowMs);
   const connMuted = machine.connection !== 'connected';
+  const workingValue = formatMachineWorkingValue(machine.workingCount, machine.connection);
+  const attentionSummary = summarizeMachineAttentionOffline(
+    machine,
+    snapshot.attentionQueue,
+    index,
+  );
+  const needsYouRow = formatMachineNeedsYouRow(machine.attentionCount, attentionSummary);
 
   const showAllSystems = props.expandedLists.has('insp-machine-systems');
   const selectedSystemId = props.selection.kind === 'system' ? props.selection.systemId : null;
@@ -36,8 +49,18 @@ export function renderMachineInspector(props: InspectorProps, machine: Machine):
     v_flex()
       .gap(6)
       .child(kvRow(t, 'Connection', connLabel, connMuted))
-      .child(kvRow(t, 'Working agents', String(machine.workingCount)))
-      .child(kvRow(t, 'Needs you', String(machine.attentionCount)))
+      .child(kvRow(t, 'Working agents', workingValue))
+      .child(
+        kvRow(
+          t,
+          'Needs you',
+          needsYouRow.value,
+          false,
+          needsYouRow.tooltip !== null
+            ? { id: `insp-machine-needs-${machine.id}`, tooltip: needsYouRow.tooltip }
+            : undefined,
+        ),
+      )
       .when(machine.gpuUtilization !== null, (el) =>
         el.child(kvRow(t, 'GPU', machine.gpuUtilization ?? '')),
       )
@@ -144,7 +167,12 @@ export function renderMachineInspector(props: InspectorProps, machine: Machine):
                       .truncate()
                       .child(bodyLabel(helper)),
                   )
-                  .child(statusBadge(t, helper.status, { compact: true })),
+                  .child(
+                    statusBadge(t, helper.status, {
+                      compact: true,
+                      lastKnown: isHostOffline(helper, index),
+                    }),
+                  ),
               )
               .child(
                 h_flex()

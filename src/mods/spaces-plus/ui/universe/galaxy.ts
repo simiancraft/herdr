@@ -9,7 +9,9 @@ import {
   formatMachineSummary,
 } from '../../model/format.ts';
 import {
+  countLiveWorkingBodies,
   hasWaitingInSubtree,
+  isHostOffline,
   isMachineAttentionLastKnown,
   isSystemAttentionLastKnown,
   sampleBodiesWithCap,
@@ -309,7 +311,12 @@ function renderRemoteHelpersCard(
                       .truncate()
                       .child(bodyLabel(helper)),
                   )
-                  .child(statusBadge(t, helper.status, { compact: true })),
+                  .child(
+                    statusBadge(t, helper.status, {
+                      compact: true,
+                      lastKnown: isHostOffline(helper, props.index),
+                    }),
+                  ),
               )
               .child(
                 h_flex()
@@ -336,6 +343,7 @@ function renderSystemSummaryCard(props: UniverseCanvasProps, sys: System): Nativ
   const { selection, handlers, t, scan, index, snapshot } = props;
   const selected = selection.kind === 'system' && selection.systemId === sys.id;
   const systemAttentionLastKnown = isSystemAttentionLastKnown(sys, snapshot.attentionQueue, index);
+  const liveWorkingCount = countLiveWorkingBodies(index.bodiesBySystem.get(sys.id) ?? [], index);
   const zoom = (cx: Context) => handlers.onZoomSystem(sys.id, cx);
   const peers = index.peersBySystem.get(sys.id) ?? [];
   const selectedBodyId = selection.kind === 'body' ? selection.bodyId : null;
@@ -415,7 +423,7 @@ function renderSystemSummaryCard(props: UniverseCanvasProps, sys: System): Nativ
                 t.text,
               ),
             )
-            .child(metricPill(t, '◈', String(sys.workingCount), 'working', t.working))
+            .child(metricPill(t, '◈', String(liveWorkingCount), 'working', t.working))
             .child(
               metricPill(
                 t,

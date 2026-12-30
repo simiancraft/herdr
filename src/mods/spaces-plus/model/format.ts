@@ -358,6 +358,74 @@ export function formatAttentionBadge(count: number, offline = false): string | n
   return `! ${formatNeedsYouCount(count)}`;
 }
 
+/**
+ * Formats the machine inspector's `'Working agents'` value: always `'N · Last known'`
+ * (including zero) on an offline machine since every body counted there is hosted on it.
+ */
+export function formatMachineWorkingValue(
+  workingCount: number,
+  connection: ConnectionState,
+): string {
+  return connection === 'offline' ? `${workingCount} · Last known` : String(workingCount);
+}
+
+/**
+ * Formats the machine inspector's `'Needs you'` row to match the machine badge rule:
+ * - Nonzero count entirely from offline hosts -> `'N · Last known'`.
+ * - Mixed offline + live hosts -> plain `'N'` with tooltip `'K of N requests from offline hosts'`.
+ * - Zero or all live -> plain `'N'`, no tooltip.
+ */
+export function formatMachineNeedsYouRow(
+  attentionCount: number,
+  summary: {
+    readonly counted: number;
+    readonly offlineHostCount: number;
+    readonly allOffline: boolean;
+    readonly mixed: boolean;
+  },
+): { value: string; tooltip: string | null } {
+  if (summary.allOffline && attentionCount > 0) {
+    return { value: `${attentionCount} · Last known`, tooltip: null };
+  }
+  if (summary.mixed) {
+    return {
+      value: String(attentionCount),
+      tooltip: `${summary.offlineHostCount} of ${summary.counted} requests from offline hosts`,
+    };
+  }
+  return { value: String(attentionCount), tooltip: null };
+}
+
+/**
+ * Formats a body's status badge text, adding `'Last known'` when its host machine is offline
+ * (on a second line in compact badges, always before any optional age suffix).
+ */
+export function formatBodyStatusBadgeText(
+  statusLabel: string,
+  options?: { compact?: boolean; lastKnown?: boolean; suffix?: string },
+): { primary: string; secondary: string | null } {
+  const lastKnown = options?.lastKnown === true;
+  const suffix = options?.suffix;
+  if (!lastKnown) {
+    return {
+      primary: suffix ? `${statusLabel} · ${suffix}` : statusLabel,
+      secondary: null,
+    };
+  }
+  if (options?.compact === true) {
+    return {
+      primary: statusLabel,
+      secondary: suffix ? `Last known · ${suffix}` : 'Last known',
+    };
+  }
+  const parts = [statusLabel, 'Last known'];
+  if (suffix) parts.push(suffix);
+  return {
+    primary: parts.join(' · '),
+    secondary: null,
+  };
+}
+
 /** Formats a count with the exact singular or plural noun (for example "1 system", "2 systems"). */
 export function formatCountNoun(count: number, singular: string, plural: string): string {
   return `${count} ${count === 1 ? singular : plural}`;

@@ -11,6 +11,7 @@ import {
   formatAgentNowCell,
   formatAttentionBadge,
   formatBodyLocationRows,
+  formatBodyStatusBadgeText,
   formatCardFlagTag,
   formatCardHeaderTitle,
   formatCardNumber,
@@ -24,7 +25,9 @@ import {
   formatEventRowTime,
   formatHelperSubtreeTooltip,
   formatLocation,
+  formatMachineNeedsYouRow,
   formatMachineSummary,
+  formatMachineWorkingValue,
   formatModel,
   formatNarrowPlanetContext,
   formatNeedsYouCount,
@@ -743,6 +746,64 @@ describe('Review 8 step 5 helper subtree tooltip, attention badges, and working 
     expect(formatAttentionBadge(4, true)).toBe('! 4 · Last known');
     expect(OFFLINE_LAST_KNOWN_LABEL).toBe('Offline · Last known');
     expect(WORKING_TOTAL_TOOLTIP).toBe('Agents reporting Working, excluding offline machines');
+  });
+
+  test('Review 9 step 2: formats offline machine Working/Needs-you rows and offline-host body status badges', () => {
+    // Machine inspector Working agents: always 'N · Last known' on offline machines (including 0)
+    expect(formatMachineWorkingValue(2, 'offline')).toBe('2 · Last known');
+    expect(formatMachineWorkingValue(0, 'offline')).toBe('0 · Last known');
+    expect(formatMachineWorkingValue(2, 'connected')).toBe('2');
+    expect(formatMachineWorkingValue(0, 'unknown')).toBe('0');
+
+    // Machine inspector Needs you: Last known only when nonzero & all offline; mixed gets exact tooltip
+    expect(
+      formatMachineNeedsYouRow(1, {
+        counted: 1,
+        offlineHostCount: 1,
+        allOffline: true,
+        mixed: false,
+      }),
+    ).toEqual({ value: '1 · Last known', tooltip: null });
+    expect(
+      formatMachineNeedsYouRow(3, {
+        counted: 3,
+        offlineHostCount: 1,
+        allOffline: false,
+        mixed: true,
+      }),
+    ).toEqual({ value: '3', tooltip: '1 of 3 requests from offline hosts' });
+    expect(
+      formatMachineNeedsYouRow(0, {
+        counted: 0,
+        offlineHostCount: 0,
+        allOffline: false,
+        mixed: false,
+      }),
+    ).toEqual({ value: '0', tooltip: null });
+
+    // Body status badge: 'Working · Last known' / 'Needs you · Last known', second line when compact, before age
+    expect(formatBodyStatusBadgeText('Working', { lastKnown: true })).toEqual({
+      primary: 'Working · Last known',
+      secondary: null,
+    });
+    expect(formatBodyStatusBadgeText('Needs you', { lastKnown: true, suffix: '5m' })).toEqual({
+      primary: 'Needs you · Last known · 5m',
+      secondary: null,
+    });
+    expect(formatBodyStatusBadgeText('Working', { compact: true, lastKnown: true })).toEqual({
+      primary: 'Working',
+      secondary: 'Last known',
+    });
+    expect(
+      formatBodyStatusBadgeText('Needs you', { compact: true, lastKnown: true, suffix: '5m' }),
+    ).toEqual({
+      primary: 'Needs you',
+      secondary: 'Last known · 5m',
+    });
+    expect(formatBodyStatusBadgeText('Needs you', { compact: true, suffix: '5m' })).toEqual({
+      primary: 'Needs you · 5m',
+      secondary: null,
+    });
   });
 });
 

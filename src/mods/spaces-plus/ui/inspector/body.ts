@@ -15,7 +15,7 @@ import {
   summarizeBodyMeasurements,
 } from '../../model/format.ts';
 import { actionTooltip } from '../../model/mode.ts';
-import { hasWaitingInSubtree, sampleBodiesWithCap } from '../../model/select.ts';
+import { hasWaitingInSubtree, isHostOffline, sampleBodiesWithCap } from '../../model/select.ts';
 import type { Body } from '../../model/types.ts';
 import { blockedKindBadge, contextMeter, statusBadge } from '../parts/badge.ts';
 import { actionButton } from '../parts/button.ts';
@@ -64,6 +64,7 @@ export function renderBodyInspector(props: InspectorProps, planet: Body): Native
           .justify_between()
           .child(
             statusBadge(t, planet.status, {
+              lastKnown: isHostOffline(planet, index),
               ...(planet.sinceMs !== null
                 ? { suffix: formatAgeLabel(planet.sinceMs, nowMs, planet.sinceSource) }
                 : {}),
@@ -273,7 +274,12 @@ export function renderBodyInspector(props: InspectorProps, planet: Body): Native
                     .child(
                       div().text_size(12.5).font_medium().text_color(t.text).child(bodyLabel(m)),
                     )
-                    .child(statusBadge(t, m.status, { compact: true })),
+                    .child(
+                      statusBadge(t, m.status, {
+                        compact: true,
+                        lastKnown: isHostOffline(m, index),
+                      }),
+                    ),
                 ),
               )
               .when(

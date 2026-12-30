@@ -833,6 +833,43 @@ function formatAttentionBadge(count, offline = false) {
   }
   return `! ${formatNeedsYouCount(count)}`;
 }
+function formatMachineWorkingValue(workingCount, connection) {
+  return connection === "offline" ? `${workingCount} · Last known` : String(workingCount);
+}
+function formatMachineNeedsYouRow(attentionCount, summary) {
+  if (summary.allOffline && attentionCount > 0) {
+    return { value: `${attentionCount} · Last known`, tooltip: null };
+  }
+  if (summary.mixed) {
+    return {
+      value: String(attentionCount),
+      tooltip: `${summary.offlineHostCount} of ${summary.counted} requests from offline hosts`
+    };
+  }
+  return { value: String(attentionCount), tooltip: null };
+}
+function formatBodyStatusBadgeText(statusLabel, options) {
+  const lastKnown = options?.lastKnown === true;
+  const suffix = options?.suffix;
+  if (!lastKnown) {
+    return {
+      primary: suffix ? `${statusLabel} · ${suffix}` : statusLabel,
+      secondary: null
+    };
+  }
+  if (options?.compact === true) {
+    return {
+      primary: statusLabel,
+      secondary: suffix ? `Last known · ${suffix}` : "Last known"
+    };
+  }
+  const parts = [statusLabel, "Last known"];
+  if (suffix) parts.push(suffix);
+  return {
+    primary: parts.join(" · "),
+    secondary: null
+  };
+}
 function formatCountNoun(count, singular, plural) {
   return `${count} ${count === 1 ? singular : plural}`;
 }
@@ -4145,41 +4182,71 @@ function summarizeHelpersBelow(bodyId, index) {
 function blockedHelpersBelow(bodyId, index) {
   return [...summarizeHelpersBelow(bodyId, index).blocked];
 }
-function countWorkingAgents(machines2) {
+function isHostOffline(item, index) {
+  return index.machineById.get(item.machineId)?.connection === "offline";
+}
+function countLiveWorkingBodies(bodies, index) {
   let total = 0;
-  for (const machine of machines2) {
-    if (machine.connection === "offline") continue;
-    total += machine.workingCount;
+  for (const body of bodies) {
+    if (body.status !== "working") continue;
+    if (isHostOffline(body, index)) continue;
+    total += 1;
   }
   return total;
 }
 function isAttentionItemHostOffline(item, index) {
-  return index.machineById.get(item.machineId)?.connection === "offline";
+  return isHostOffline(item, index);
 }
-function isMachineAttentionLastKnown(machine, attentionQueue, index) {
-  if (machine.connection !== "offline" || machine.attentionCount <= 0) {
-    return false;
+function summarizeMachineAttentionOffline(machine, attentionQueue, index) {
+  if (machine.attentionCount <= 0) {
+    return { counted: 0, offlineHostCount: 0, allOffline: false, mixed: false };
   }
+  let counted = 0;
+  let offlineHostCount = 0;
   for (const item of attentionQueue) {
     const placedMachineId = index.systemById.get(item.systemId)?.machineId ?? item.machineId;
     if (placedMachineId !== machine.id) continue;
-    if (!isAttentionItemHostOffline(item, index)) {
-      return false;
+    counted += 1;
+    if (isHostOffline(item, index)) {
+      offlineHostCount += 1;
     }
   }
-  return true;
+  if (counted === 0) {
+    const fallbackOffline = machine.connection === "offline";
+    return {
+      counted: 0,
+      offlineHostCount: fallbackOffline ? machine.attentionCount : 0,
+      allOffline: fallbackOffline,
+      mixed: false
+    };
+  }
+  return {
+    counted,
+    offlineHostCount,
+    allOffline: offlineHostCount === counted,
+    mixed: offlineHostCount > 0 && offlineHostCount < counted
+  };
+}
+function isMachineAttentionLastKnown(machine, attentionQueue, index) {
+  return summarizeMachineAttentionOffline(machine, attentionQueue, index).allOffline;
 }
 function isSystemAttentionLastKnown(system, attentionQueue, index) {
-  if (system.attentionCount <= 0 || index.machineById.get(system.machineId)?.connection !== "offline") {
+  if (system.attentionCount <= 0) {
     return false;
   }
+  let counted = 0;
+  let offlineHostCount = 0;
   for (const item of attentionQueue) {
     if (item.systemId !== system.id) continue;
-    if (!isAttentionItemHostOffline(item, index)) {
-      return false;
+    counted += 1;
+    if (isHostOffline(item, index)) {
+      offlineHostCount += 1;
     }
   }
-  return true;
+  if (counted === 0) {
+    return index.machineById.get(system.machineId)?.connection === "offline";
+  }
+  return offlineHostCount === counted;
 }
 function hasWaitingInSubtree(body, index) {
   if (body.status === "blocked") return true;
@@ -4317,8 +4384,15 @@ function indexSnapshot(snapshot) {
   const bodyById = /* @__PURE__ */ new Map();
   const moonsByParent = /* @__PURE__ */ new Map();
   const peersBySystem = /* @__PURE__ */ new Map();
+  const bodiesBySystem = /* @__PURE__ */ new Map();
   for (const body of snapshot.bodies) {
     bodyById.set(body.id, body);
+    const sysBodies = bodiesBySystem.get(body.systemId);
+    if (sysBodies !== void 0) {
+      sysBodies.push(body);
+    } else {
+      bodiesBySystem.set(body.systemId, [body]);
+    }
     if (body.role === "moon" && body.parentId !== null) {
       const moons = moonsByParent.get(body.parentId);
       if (moons !== void 0) {
@@ -4398,6 +4472,7 @@ function indexSnapshot(snapshot) {
     bodyById,
     moonsByParent,
     peersBySystem,
+    bodiesBySystem,
     remoteHelpersByMachine,
     factoryById,
     factoryIndexById,
@@ -7885,8 +7960,10 @@ function statusBadge(t, status, options) {
   const meta = STATUS_META[status];
   const color = meta.color(t);
   const fill = meta.fill(t);
-  const text = options?.suffix ? `${meta.label} · ${options.suffix}` : meta.label;
-  return h_flex().flex_none().items_center().gap(5).px(options?.compact ? 5 : 7).py(2).bg(fill).border(1).border_color(color).text_size(11.5).font_semibold().text_color(color).when(Boolean(options?.tooltip), (el) => el.tooltip(options?.tooltip ?? "")).child(meta.glyph).child(text);
+  const text = formatBodyStatusBadgeText(meta.label, options);
+  return h_flex().flex_none().items_center().gap(5).px(options?.compact ? 5 : 7).py(2).bg(fill).border(1).border_color(color).text_size(11.5).font_semibold().text_color(color).when(Boolean(options?.tooltip), (el) => el.tooltip(options?.tooltip ?? "")).child(meta.glyph).child(
+    text.secondary !== null ? v_flex().gap(1).child(div().child(text.primary)).child(div().text_size(9.5).font_medium().text_color(t.textMuted).child(text.secondary)) : text.primary
+  );
 }
 function blockedKindBadge(t, kind) {
   return div().px(6).py(1).border(1).border_color(t.blocked).text_size(10.5).font_semibold().text_color(t.blocked).child(kind.toUpperCase());
@@ -7951,8 +8028,8 @@ function sectionEyebrow(t, title, rightText) {
     )
   );
 }
-function kvRow(t, label, value, muted = false) {
-  return h_flex2().w_full().justify_between().gap(12).text_size(12).child(div2().flex_none().text_color(t.textDim).child(label)).child(
+function kvRow(t, label, value, muted = false, options) {
+  return h_flex2().when(Boolean(options?.id), (el) => el.id(options?.id ?? "")).when(Boolean(options?.tooltip), (el) => el.tooltip(options?.tooltip ?? "")).w_full().justify_between().gap(12).text_size(12).child(div2().flex_none().text_color(t.textDim).child(label)).child(
     div2().text_color(muted ? t.textDim : t.textMuted).truncate().child(value)
   );
 }
@@ -7966,7 +8043,7 @@ function reportedMessage(t, value, fallback, options) {
 var AGENTS_COMPACT_BREAKPOINT_W = 900;
 var AGENT_ROW_COMPACT_H = 92;
 var AGENT_ROW_WIDE_H = 66;
-function renderAgentRow(t, p, placedSystem, selection, nowMs, compact, showContextCol, rowHeight) {
+function renderAgentRow(t, p, placedSystem, hostOffline, selection, nowMs, compact, showContextCol, rowHeight) {
   const selected = selection.kind === "body" && selection.bodyId === p.id;
   const nowCell = formatAgentNowCell(p);
   const loc = describeBodyLocation(p, placedSystem);
@@ -7988,6 +8065,7 @@ function renderAgentRow(t, p, placedSystem, selection, nowMs, compact, showConte
   const badge = div3().flex_none().w(140).overflow_hidden().child(
     statusBadge(t, p.status, {
       compact: true,
+      lastKnown: hostOffline,
       ...shortAge !== null ? { suffix: shortAge } : {},
       ...fullAge !== null ? { tooltip: `Needs you · ${fullAge}` } : {}
     })
@@ -8044,6 +8122,7 @@ function renderAgentsTab(t, index, selection, nowMs, handlers, canvasWidth, canv
               t,
               p,
               index.systemById.get(p.systemId) ?? null,
+              isHostOffline(p, index),
               selection,
               nowMs,
               compact,
@@ -9316,7 +9395,12 @@ function renderWorkstationInspector(props2, ws) {
         (p) => h_flex14().id(`ws-agent-${p.id}`).px(8).py(7).justify_between().items_center().bg(t.cardBg).cursor_pointer().hover((s) => s.bg(t.hoverBg)).on_click((_e, cx) => {
           cx.stop_propagation();
           handlers.onSelectPlanet(p.id, cx);
-        }).child(div13().text_size(12.5).font_medium().text_color(t.text).child(bodyLabel(p))).child(statusBadge(t, p.status, { compact: true }))
+        }).child(div13().text_size(12.5).font_medium().text_color(t.text).child(bodyLabel(p))).child(
+          statusBadge(t, p.status, {
+            compact: true,
+            lastKnown: isHostOffline(p, index)
+          })
+        )
       )
     )
   ];
@@ -9435,6 +9519,7 @@ function renderBodyInspector(props2, planet) {
     v_flex14().gap(8).child(
       h_flex16().w_full().items_center().justify_between().child(
         statusBadge(t, planet.status, {
+          lastKnown: isHostOffline(planet, index),
           ...planet.sinceMs !== null ? { suffix: formatAgeLabel(planet.sinceMs, nowMs, planet.sinceSource) } : {}
         })
       ).when(
@@ -9548,7 +9633,12 @@ function renderBodyInspector(props2, planet) {
                 handlers.onSelectPlanet(m.id, cx);
               }).child(
                 div15().text_size(12.5).font_medium().text_color(t.text).child(bodyLabel(m))
-              ).child(statusBadge(t, m.status, { compact: true }))
+              ).child(
+                statusBadge(t, m.status, {
+                  compact: true,
+                  lastKnown: isHostOffline(m, index)
+                })
+              )
             )
           ).when(
             moonsSample.remainder > 0 || showAllMoons && moons.length > MAX_INSPECTOR_ROWS,
@@ -9921,11 +10011,18 @@ function renderEventInspector(props2, ev) {
 import { h_flex as h_flex19, v_flex as v_flex18 } from "gpui-base";
 import { div as div19 } from "gpui-kit";
 function renderMachineInspector(props2, machine) {
-  const { t, index, nowMs, handlers } = props2;
+  const { t, snapshot, index, nowMs, handlers } = props2;
   const systems = index.systemsByMachine.get(machine.id) ?? [];
   const remoteHelpers = index.remoteHelpersByMachine.get(machine.id) ?? [];
   const connLabel = formatConnection(machine.connection, machine.lastSeenMs, nowMs);
   const connMuted = machine.connection !== "connected";
+  const workingValue = formatMachineWorkingValue(machine.workingCount, machine.connection);
+  const attentionSummary = summarizeMachineAttentionOffline(
+    machine,
+    snapshot.attentionQueue,
+    index
+  );
+  const needsYouRow = formatMachineNeedsYouRow(machine.attentionCount, attentionSummary);
   const showAllSystems = props2.expandedLists.has("insp-machine-systems");
   const selectedSystemId = props2.selection.kind === "system" ? props2.selection.systemId : null;
   const systemsSample = showAllSystems ? { shown: systems, remainder: 0 } : sampleWithPriority(systems, MAX_INSPECTOR_ROWS, (sys) => sys.attentionCount > 0, {
@@ -9933,7 +10030,15 @@ function renderMachineInspector(props2, machine) {
   });
   const gpuAbsentLine = machine.gpuUtilization === null ? formatUnavailableLine(["GPU"]) : null;
   const body = [
-    v_flex18().gap(6).child(kvRow(t, "Connection", connLabel, connMuted)).child(kvRow(t, "Working agents", String(machine.workingCount))).child(kvRow(t, "Needs you", String(machine.attentionCount))).when(
+    v_flex18().gap(6).child(kvRow(t, "Connection", connLabel, connMuted)).child(kvRow(t, "Working agents", workingValue)).child(
+      kvRow(
+        t,
+        "Needs you",
+        needsYouRow.value,
+        false,
+        needsYouRow.tooltip !== null ? { id: `insp-machine-needs-${machine.id}`, tooltip: needsYouRow.tooltip } : void 0
+      )
+    ).when(
       machine.gpuUtilization !== null,
       (el) => el.child(kvRow(t, "GPU", machine.gpuUtilization ?? ""))
     ).when(
@@ -9980,7 +10085,12 @@ function renderMachineInspector(props2, machine) {
           }).child(
             h_flex19().w_full().justify_between().items_center().gap(6).child(
               div19().min_w(0).text_size(12.5).font_semibold().text_color(t.text).truncate().child(bodyLabel(helper))
-            ).child(statusBadge(t, helper.status, { compact: true }))
+            ).child(
+              statusBadge(t, helper.status, {
+                compact: true,
+                lastKnown: isHostOffline(helper, index)
+              })
+            )
           ).child(
             h_flex19().w_full().justify_between().items_center().gap(6).child(
               div19().min_w(0).text_size(11.5).text_color(t.textDim).truncate().child(targetSummary)
@@ -10216,7 +10326,12 @@ function renderSystemInspector(props2, sys) {
           v_flex20().min_w(0).gap(2).child(
             div21().text_size(13).font_semibold().text_color(t.text).truncate().child(p.label)
           ).child(div21().text_size(11.5).text_color(t.textDim).truncate().child(p.address))
-        ).child(statusBadge(t, p.status, { compact: true }))
+        ).child(
+          statusBadge(t, p.status, {
+            compact: true,
+            lastKnown: isHostOffline(p, index)
+          })
+        )
       )
     ).when(
       peersSample.remainder > 0 || showAllSystemPeers && peers.length > MAX_INSPECTOR_ROWS,
@@ -10456,7 +10571,7 @@ function renderLeftRail(props2) {
   const connectedMachines = snapshot.machines.filter((m) => m.connection === "connected");
   const unknownMachines = snapshot.machines.filter((m) => m.connection === "unknown");
   const loadingMachines = snapshot.machines.filter((m) => m.connection === "loading");
-  const workingTotal = countWorkingAgents(snapshot.machines);
+  const workingTotal = countLiveWorkingBodies(snapshot.bodies, index);
   const attentionTotal = snapshot.attentionQueue.length;
   const currentFactory = activeFactory(snapshot, index, factoryId);
   const hasUnknownStatus = snapshot.bodies.some((body) => body.status === "unknown");
@@ -10915,7 +11030,12 @@ function renderRemoteHelpersCard(props2, remoteHelpers) {
         }).child(
           h_flex24().w_full().justify_between().items_center().gap(6).child(
             div25().min_w(0).text_size(12.5).font_semibold().text_color(t.text).truncate().child(bodyLabel(helper))
-          ).child(statusBadge(t, helper.status, { compact: true }))
+          ).child(
+            statusBadge(t, helper.status, {
+              compact: true,
+              lastKnown: isHostOffline(helper, props2.index)
+            })
+          )
         ).child(
           h_flex24().w_full().justify_between().items_center().gap(6).child(
             div25().min_w(0).text_size(11).text_color(t.textDim).truncate().child(targetSummary)
@@ -10929,6 +11049,7 @@ function renderSystemSummaryCard(props2, sys) {
   const { selection, handlers, t, scan, index, snapshot } = props2;
   const selected = selection.kind === "system" && selection.systemId === sys.id;
   const systemAttentionLastKnown = isSystemAttentionLastKnown(sys, snapshot.attentionQueue, index);
+  const liveWorkingCount = countLiveWorkingBodies(index.bodiesBySystem.get(sys.id) ?? [], index);
   const zoom = (cx) => handlers.onZoomSystem(sys.id, cx);
   const peers = index.peersBySystem.get(sys.id) ?? [];
   const selectedBodyId = selection.kind === "body" ? selection.bodyId : null;
@@ -10957,7 +11078,7 @@ function renderSystemSummaryCard(props2, sys) {
           peers.length === 1 ? "planet" : "planets",
           t.text
         )
-      ).child(metricPill(t, "◈", String(sys.workingCount), "working", t.working)).child(
+      ).child(metricPill(t, "◈", String(liveWorkingCount), "working", t.working)).child(
         metricPill(
           t,
           "☾",
@@ -11102,6 +11223,7 @@ function renderPlanetScale(props2) {
             ).child(
               statusBadge(t, m.status, {
                 compact: true,
+                lastKnown: isHostOffline(m, index),
                 ...m.status === "blocked" && m.sinceMs !== null ? { suffix: formatAgeLabel(m.sinceMs, nowMs, m.sinceSource) } : {}
               })
             )
@@ -11329,6 +11451,7 @@ function renderSystemScale(props2) {
             directMoons: helperSubtree.direct,
             blockedMoons: helperSubtree.blocked,
             hasWaiting,
+            hostOffline: isHostOffline(peer, index),
             isMoonWaiting: (moon) => hasWaitingInSubtree(moon, index),
             nowMs,
             handlers
@@ -11471,6 +11594,7 @@ function renderPeerColumn(t, planet, opts) {
     h_flex28().w_full().items_center().justify_between().gap(4).child(
       statusBadge(t, planet.status, {
         compact: true,
+        lastKnown: opts.hostOffline,
         ...blockedSuffix !== null ? { suffix: blockedSuffix } : {}
       })
     ).child(

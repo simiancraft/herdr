@@ -2,7 +2,12 @@ import { h_flex, v_flex } from 'gpui-base';
 import type { Color, Context, NativeElement } from 'gpui-kit';
 import { div } from 'gpui-kit';
 import { formatCardRefLabel } from '../../model/family.ts';
-import { formatCardFlagTag, formatCardNumber, formatTokens } from '../../model/format.ts';
+import {
+  formatBodyStatusBadgeText,
+  formatCardFlagTag,
+  formatCardNumber,
+  formatTokens,
+} from '../../model/format.ts';
 import { contextBand } from '../../model/select.ts';
 import type { AgentStatus, BlockedKind, Card } from '../../model/types.ts';
 import { ISSUE_GLYPH_META, STATUS_META } from '../meta.ts';
@@ -12,12 +17,12 @@ import type { UiTokens } from '../theme.ts';
 export function statusBadge(
   t: UiTokens,
   status: AgentStatus,
-  options?: { compact?: boolean; suffix?: string; tooltip?: string },
+  options?: { compact?: boolean; suffix?: string; tooltip?: string; lastKnown?: boolean },
 ): NativeElement {
   const meta = STATUS_META[status];
   const color = meta.color(t);
   const fill = meta.fill(t);
-  const text = options?.suffix ? `${meta.label} · ${options.suffix}` : meta.label;
+  const text = formatBodyStatusBadgeText(meta.label, options);
   return h_flex()
     .flex_none()
     .items_center()
@@ -32,7 +37,14 @@ export function statusBadge(
     .text_color(color)
     .when(Boolean(options?.tooltip), (el) => el.tooltip(options?.tooltip ?? ''))
     .child(meta.glyph)
-    .child(text);
+    .child(
+      text.secondary !== null
+        ? v_flex()
+            .gap(1)
+            .child(div().child(text.primary))
+            .child(div().text_size(9.5).font_medium().text_color(t.textMuted).child(text.secondary))
+        : text.primary,
+    );
 }
 
 /** Blocked request kind tag (permission / question / auth). */
