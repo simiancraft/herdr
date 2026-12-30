@@ -24,9 +24,57 @@ import type { UiTokens } from '../ui/tokens.ts';
 
 export interface GeneratedBodyOptions {
   readonly pixels: GeneratedBodyPixelPaths | null;
+  readonly failureReason?: string | null;
   readonly animateClouds?: boolean;
   readonly pulseGlow?: boolean;
   readonly id?: string;
+}
+
+function buildFailureBody(t: UiTokens, slot: number, reason: string, id?: string): NativeElement {
+  const paint = globalThis.window.paint_path.bind(globalThis.window);
+  const cx = slot * 0.5;
+  const cy = slot * 0.5;
+  const r = Math.max(4, slot * SPHERE_RADIUS_FRAC);
+  const layers: NativeElement[] = [];
+
+  if (slot >= 32) {
+    const dash = Math.max(2, Math.round(r * 0.18));
+    const ring = PathBuilder.stroke(Math.max(1.2, r * 0.055))
+      .dash_array([dash, dash * 0.8])
+      .move_to(cx - r, cy)
+      .arc_to(r, r, 0, true, true, cx + r, cy)
+      .arc_to(r, r, 0, true, true, cx - r, cy)
+      .close()
+      .build();
+    layers.push(paint(ring, t.error).absolute().inset_0().opacity(0.9));
+  }
+
+  const glyphSize = slot >= 96 ? 18 : slot >= 32 ? 12 : 10;
+  const centerBox = div()
+    .absolute()
+    .inset_0()
+    .flex()
+    .flex_col()
+    .items_center()
+    .justify_center()
+    .gap(2)
+    .child(div().text_size(glyphSize).font_semibold().text_color(t.error).child('×'))
+    .when(slot >= 96, (el) =>
+      el.child(div().text_size(10).font_medium().text_color(t.error).child('Render failed')),
+    );
+  layers.push(centerBox);
+
+  return div()
+    .when(id !== undefined, (el) => el.id(id ?? ''))
+    .relative()
+    .w(slot)
+    .h(slot)
+    .rounded_full()
+    .bg(t.errorFill)
+    .border(1)
+    .border_color(t.error)
+    .tooltip(reason)
+    .children(layers);
 }
 
 function buildNotReportedOverlays(
@@ -74,6 +122,10 @@ export function generatedBody(
   options: GeneratedBodyOptions,
 ): NativeElement {
   const slot = spec.size;
+  const failure = options.failureReason ?? null;
+  if (failure !== null && failure.length > 0) {
+    return buildFailureBody(t, slot, failure, options.id);
+  }
   const px = options.pixels;
   if (px === null) {
     return div()

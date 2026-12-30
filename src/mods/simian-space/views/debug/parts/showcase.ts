@@ -27,18 +27,21 @@ export interface DebugShowcaseProps {
   readonly t: UiTokens;
   readonly spec: GeneratedBodySpec;
   readonly bundle: GeneratedBodyBundle | null;
+  readonly error: string | null;
 }
 
 /** Renders the 4-size computed-pixel strip and the 5-card "Not reported" showcase row. */
 export function renderDebugShowcase(props: DebugShowcaseProps): NativeElement {
-  const { t, spec, bundle } = props;
+  const { t, spec, bundle, error } = props;
 
   const sizeCards = [...GENERATED_BODY_SIZES].reverse().map((size) => {
     const timing = bundle?.timings.find((entry) => entry.size === size) ?? null;
     const costText =
-      timing !== null
-        ? `surf ${formatMs(timing.surfaceMs)} · cld ${formatMs(timing.cloudMs)} · ${formatKb(timing.totalBytes)}`
-        : 'generating...';
+      error !== null
+        ? 'failed'
+        : timing !== null
+          ? `surf ${formatMs(timing.surfaceMs)} · cld ${formatMs(timing.cloudMs)} · ${formatKb(timing.totalBytes)}`
+          : 'generating...';
 
     return v_flex()
       .id(`debug-size-${size}`)
@@ -72,6 +75,7 @@ export function renderDebugShowcase(props: DebugShowcaseProps): NativeElement {
               { ...spec, size },
               {
                 pixels: bundle?.pixels[size] ?? null,
+                failureReason: error,
                 animateClouds: true,
               },
             ),
@@ -178,6 +182,7 @@ export function renderDebugShowcase(props: DebugShowcaseProps): NativeElement {
                       .child(
                         generatedBody(t, item.spec, {
                           pixels: bundle?.pixels[96] ?? null,
+                          failureReason: error,
                         }),
                       ),
                   )

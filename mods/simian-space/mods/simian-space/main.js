@@ -2321,6 +2321,7 @@ function createSurfaceHandlers(host) {
 // src/mods/simian-space/io/body-assets.ts
 import { mkdir, writeFile } from "fs/promises";
 import { appHome, checking as checking2 } from "herdr";
+import { join } from "path";
 
 // src/mods/simian-space/model/body/noise.ts
 var PERM = new Uint8Array(512);
@@ -2482,8 +2483,19 @@ function mixRgb(a, b, t) {
 }
 
 // src/mods/simian-space/model/body/png.ts
-import { deflateSync } from "zlib";
+import { Buffer } from "buffer";
+import { deflateSync, inflateSync } from "zlib";
 var PNG_SIGNATURE = new Uint8Array([137, 80, 78, 71, 13, 10, 26, 10]);
+var MAX_STORED_BLOCK_LEN = 65535;
+var ADLER_MOD = 65521;
+var ADLER_NMAX = 5552;
+var SELF_TEST_VECTOR = (() => {
+  const bytes = new Uint8Array(64);
+  for (let i = 0; i < bytes.length; i += 1) {
+    bytes[i] = i * 37 + 13 & 255;
+  }
+  return bytes;
+})();
 var CRC_TABLE = (() => {
   const table = new Uint32Array(256);
   for (let n = 0; n < 256; n += 1) {
@@ -2504,6 +2516,267 @@ function crc32(bytes) {
   }
   return (c ^ 4294967295) >>> 0;
 }
+function adler32(bytes) {
+  let s1 = 1;
+  let s2 = 0;
+  let i = 0;
+  const len = bytes.length;
+  while (i < len) {
+    const end = Math.min(i + ADLER_NMAX, len);
+    while (i < end) {
+      s1 += bytes[i] ?? 0;
+      s2 += s1;
+      i += 1;
+    }
+    s1 %= ADLER_MOD;
+    s2 %= ADLER_MOD;
+  }
+  return (s2 << 16 | s1) >>> 0;
+}
+function encodeZlibStored(raw) {
+  const blockCount = Math.max(1, Math.ceil(raw.length / MAX_STORED_BLOCK_LEN));
+  const out = new Uint8Array(2 + blockCount * 5 + raw.length + 4);
+  out[0] = 120;
+  out[1] = 1;
+  let outPos = 2;
+  let inPos = 0;
+  for (let b = 0; b < blockCount; b += 1) {
+    const remaining = raw.length - inPos;
+    const len = Math.min(MAX_STORED_BLOCK_LEN, remaining);
+    const isFinal = b === blockCount - 1 ? 1 : 0;
+    const nlen = ~len & 65535;
+    out[outPos] = isFinal;
+    out[outPos + 1] = len & 255;
+    out[outPos + 2] = len >>> 8 & 255;
+    out[outPos + 3] = nlen & 255;
+    out[outPos + 4] = nlen >>> 8 & 255;
+    outPos += 5;
+    if (len > 0) {
+      out.set(raw.subarray(inPos, inPos + len), outPos);
+      outPos += len;
+      inPos += len;
+    }
+  }
+  const checksum = adler32(raw);
+  out[outPos] = checksum >>> 24 & 255;
+  out[outPos + 1] = checksum >>> 16 & 255;
+  out[outPos + 2] = checksum >>> 8 & 255;
+  out[outPos + 3] = checksum & 255;
+  return out;
+}
+function asUint8Array(value) {
+  if (value instanceof Uint8Array) {
+    return new Uint8Array(value.buffer, value.byteOffset, value.byteLength);
+  }
+  if (ArrayBuffer.isView(value)) {
+    return new Uint8Array(value.buffer, value.byteOffset, value.byteLength);
+  }
+  return null;
+}
+function bytesEqual(a, b) {
+  if (a.length !== b.length) return false;
+  for (let i = 0; i < a.length; i += 1) {
+    if (a[i] !== b[i]) return false;
+  }
+  return true;
+}
+function isEmptyZlibStream(bytes) {
+  if (bytes.length !== 8) return false;
+  const trailer = readUint32BE(bytes, 4);
+  return trailer === 1 && (bytes[2] === 3 || bytes[2] === 1);
+}
+function readUint32BE(bytes, offset) {
+  return ((bytes[offset] ?? 0) << 24 | (bytes[offset + 1] ?? 0) << 16 | (bytes[offset + 2] ?? 0) << 8 | (bytes[offset + 3] ?? 0)) >>> 0;
+}
+function verifyZlibHeaderAndAdler(compressed, expectedAdler, rawLength) {
+  if (compressed.length < 6) return "stream too short";
+  const cmf = compressed[0] ?? 0;
+  const flg = compressed[1] ?? 0;
+  if ((cmf & 15) !== 8) return "invalid zlib method";
+  if ((cmf * 256 + flg) % 31 !== 0) return "bad zlib header check";
+  if (rawLength > 0 && isEmptyZlibStream(compressed)) return "empty zlib stream";
+  const actualAdler = readUint32BE(compressed, compressed.length - 4);
+  if (actualAdler !== expectedAdler) return "adler32 mismatch";
+  return null;
+}
+function defaultToBuffer(data) {
+  try {
+    if (typeof Buffer?.from === "function") {
+      return Buffer.from(data);
+    }
+  } catch {
+    return null;
+  }
+  return null;
+}
+function defaultCompressorDeps() {
+  return {
+    deflate: typeof deflateSync === "function" ? (data) => deflateSync(data) : null,
+    inflate: typeof inflateSync === "function" ? (data) => inflateSync(data) : null,
+    toBuffer: defaultToBuffer
+  };
+}
+function tryInflateMatch(compressed, expected, inflate, toBuffer, preferBuffer) {
+  if (inflate === null) return "unavailable";
+  const attempts = [];
+  if (preferBuffer && toBuffer !== null) {
+    const buf = toBuffer(compressed);
+    if (buf !== null) attempts.push(buf);
+  }
+  attempts.push(compressed);
+  if (!preferBuffer && toBuffer !== null) {
+    const buf = toBuffer(compressed);
+    if (buf !== null) attempts.push(buf);
+  }
+  let ranAny = false;
+  for (const input of attempts) {
+    try {
+      ranAny = true;
+      const out = asUint8Array(inflate(input));
+      if (out !== null && bytesEqual(out, expected)) {
+        return "ok";
+      }
+    } catch {
+    }
+  }
+  return ranAny ? "mismatch" : "unavailable";
+}
+function probeHostForm(form, raw, expectedAdler, deflate, inflate, toBuffer, hostInflateReliable) {
+  if (deflate === null) {
+    return {
+      form,
+      bytesIn: raw.length,
+      bytesOut: null,
+      verified: false,
+      detail: "deflate unavailable"
+    };
+  }
+  let input = raw;
+  if (form === "Buffer") {
+    const converted = toBuffer !== null ? toBuffer(raw) : null;
+    if (converted === null) {
+      return {
+        form,
+        bytesIn: raw.length,
+        bytesOut: null,
+        verified: false,
+        detail: "Buffer unavailable"
+      };
+    }
+    input = converted;
+  }
+  let out = null;
+  try {
+    out = asUint8Array(deflate(input));
+  } catch (err) {
+    return {
+      form,
+      bytesIn: raw.length,
+      bytesOut: null,
+      verified: false,
+      detail: `threw: ${String(err).slice(0, 48)}`
+    };
+  }
+  if (out === null) {
+    return {
+      form,
+      bytesIn: raw.length,
+      bytesOut: null,
+      verified: false,
+      detail: "non-binary return"
+    };
+  }
+  const headerErr = verifyZlibHeaderAndAdler(out, expectedAdler, raw.length);
+  if (headerErr !== null) {
+    return {
+      form,
+      bytesIn: raw.length,
+      bytesOut: out.length,
+      verified: false,
+      detail: headerErr
+    };
+  }
+  if (hostInflateReliable) {
+    const inflated = tryInflateMatch(out, raw, inflate, toBuffer, form === "Buffer");
+    if (inflated !== "ok") {
+      return {
+        form,
+        bytesIn: raw.length,
+        bytesOut: out.length,
+        verified: false,
+        detail: "inflate mismatch"
+      };
+    }
+  }
+  return {
+    form,
+    bytesIn: raw.length,
+    bytesOut: out.length,
+    verified: true,
+    detail: hostInflateReliable ? "ok" : "ok (adler32)"
+  };
+}
+function probePngEncoder(overrides) {
+  const defaults = defaultCompressorDeps();
+  const deflate = overrides?.deflate !== void 0 ? overrides.deflate : defaults.deflate;
+  const inflate = overrides?.inflate !== void 0 ? overrides.inflate : defaults.inflate;
+  const toBuffer = overrides?.toBuffer !== void 0 ? overrides.toBuffer : defaults.toBuffer;
+  const expectedAdler = adler32(SELF_TEST_VECTOR);
+  const storedOut = encodeZlibStored(SELF_TEST_VECTOR);
+  const storedHeaderErr = verifyZlibHeaderAndAdler(
+    storedOut,
+    expectedAdler,
+    SELF_TEST_VECTOR.length
+  );
+  const storedInflate = tryInflateMatch(storedOut, SELF_TEST_VECTOR, inflate, toBuffer, false);
+  const hostInflateReliable = storedInflate === "ok";
+  const uint8Probe = probeHostForm(
+    "Uint8Array",
+    SELF_TEST_VECTOR,
+    expectedAdler,
+    deflate,
+    inflate,
+    toBuffer,
+    hostInflateReliable
+  );
+  const bufferProbe = probeHostForm(
+    "Buffer",
+    SELF_TEST_VECTOR,
+    expectedAdler,
+    deflate,
+    inflate,
+    toBuffer,
+    hostInflateReliable
+  );
+  const storedProbe = {
+    form: "stored",
+    bytesIn: SELF_TEST_VECTOR.length,
+    bytesOut: storedOut.length,
+    verified: storedHeaderErr === null,
+    detail: storedHeaderErr ?? (hostInflateReliable ? "ok" : "ok (no host inflate)")
+  };
+  const mode = uint8Probe.verified ? "host deflate" : bufferProbe.verified ? "host deflate via Buffer" : "stored";
+  return {
+    mode,
+    probes: [uint8Probe, bufferProbe, storedProbe],
+    fallbackCount: 0
+  };
+}
+var cachedDiagnostics = null;
+function getPngEncoderDiagnostics() {
+  if (cachedDiagnostics === null) {
+    cachedDiagnostics = probePngEncoder();
+  }
+  return cachedDiagnostics;
+}
+function formatPngEncoderSummary(diag) {
+  const parts = diag.probes.map((p) => {
+    const out = p.bytesOut === null ? "err" : `${p.bytesOut}B`;
+    return `${p.form} ${p.bytesIn}B->${out} (${p.detail})`;
+  });
+  const fallbackNote = diag.fallbackCount > 0 ? ` · runtime fallbacks: ${diag.fallbackCount}` : "";
+  return `PNG encoder: ${diag.mode} · self-test ${parts.join(", ")}${fallbackNote}`;
+}
 function makeChunk(type, data) {
   const chunk = new Uint8Array(12 + data.length);
   const view = new DataView(chunk.buffer);
@@ -2516,20 +2789,119 @@ function makeChunk(type, data) {
   view.setUint32(8 + data.length, crc, false);
   return chunk;
 }
-function encodeRgbaPng(width, height, rgba) {
+function compressVerified(raw, diag, deps, recordRuntimeFallback) {
+  const expectedAdler = adler32(raw);
+  if (diag.mode === "host deflate" && deps.deflate !== null) {
+    try {
+      const out = asUint8Array(deps.deflate(raw));
+      if (out !== null && verifyZlibHeaderAndAdler(out, expectedAdler, raw.length) === null) {
+        return out;
+      }
+    } catch {
+    }
+    recordRuntimeFallback();
+  }
+  if ((diag.mode === "host deflate via Buffer" || diag.mode === "host deflate") && deps.deflate !== null && deps.toBuffer !== null) {
+    try {
+      const buf = deps.toBuffer(raw);
+      if (buf !== null) {
+        const out = asUint8Array(deps.deflate(buf));
+        if (out !== null && verifyZlibHeaderAndAdler(out, expectedAdler, raw.length) === null) {
+          return out;
+        }
+      }
+    } catch {
+    }
+    if (diag.mode === "host deflate via Buffer") {
+      recordRuntimeFallback();
+    }
+  }
+  return encodeZlibStored(raw);
+}
+function verifyPngBytes(png, expectedWidth, expectedHeight) {
+  if (png.length < 57) {
+    return { ok: false, reason: `PNG too small (${png.length} bytes)` };
+  }
+  for (let i = 0; i < PNG_SIGNATURE.length; i += 1) {
+    if (png[i] !== PNG_SIGNATURE[i]) {
+      return { ok: false, reason: "invalid PNG signature" };
+    }
+  }
+  let offset = 8;
+  let sawIhdr = false;
+  let idatBytes = 0;
+  let firstIdatChunk = null;
+  let sawIend = false;
+  while (offset + 12 <= png.length) {
+    const length = readUint32BE(png, offset);
+    const end = offset + 12 + length;
+    if (end > png.length) {
+      return { ok: false, reason: "truncated PNG chunk" };
+    }
+    const type = String.fromCharCode(
+      png[offset + 4] ?? 0,
+      png[offset + 5] ?? 0,
+      png[offset + 6] ?? 0,
+      png[offset + 7] ?? 0
+    );
+    const data = png.subarray(offset + 8, offset + 8 + length);
+    if (type === "IHDR") {
+      if (length !== 13) return { ok: false, reason: "invalid IHDR length" };
+      const w = readUint32BE(data, 0);
+      const h = readUint32BE(data, 4);
+      if (w !== expectedWidth || h !== expectedHeight) {
+        return {
+          ok: false,
+          reason: `IHDR ${w}x${h} does not match ${expectedWidth}x${expectedHeight}`
+        };
+      }
+      sawIhdr = true;
+    } else if (type === "IDAT") {
+      idatBytes += length;
+      if (firstIdatChunk === null) firstIdatChunk = data;
+    } else if (type === "IEND") {
+      sawIend = true;
+      break;
+    }
+    offset = end;
+  }
+  if (!sawIhdr) return { ok: false, reason: "missing IHDR" };
+  if (!sawIend) return { ok: false, reason: "missing IEND" };
+  if (idatBytes <= 8 && firstIdatChunk !== null && isEmptyZlibStream(firstIdatChunk)) {
+    return { ok: false, reason: "IDAT contains empty zlib stream" };
+  }
+  if (idatBytes < 10) {
+    return { ok: false, reason: `IDAT payload too small (${idatBytes} bytes)` };
+  }
+  return { ok: true, reason: null };
+}
+function encodeRgbaPng(width, height, rgba, overrides) {
   if (width <= 0 || height <= 0 || rgba.length !== width * height * 4) {
     throw new Error(`Invalid RGBA buffer for ${width}x${height} PNG (got ${rgba.length} bytes)`);
   }
+  const defaults = defaultCompressorDeps();
+  const deps = {
+    deflate: overrides?.deflate !== void 0 ? overrides.deflate : defaults.deflate,
+    inflate: overrides?.inflate !== void 0 ? overrides.inflate : defaults.inflate,
+    toBuffer: overrides?.toBuffer !== void 0 ? overrides.toBuffer : defaults.toBuffer
+  };
+  const diag = overrides !== void 0 ? probePngEncoder(overrides) : getPngEncoderDiagnostics();
   const stride = width * 4;
   const raw = new Uint8Array((stride + 1) * height);
+  const useSubFilter = diag.mode !== "stored";
   for (let y = 0; y < height; y += 1) {
     const dstRow = y * (stride + 1);
     const srcRow = y * stride;
-    raw[dstRow] = 1;
-    for (let i = 0; i < stride; i += 1) {
-      const cur = rgba[srcRow + i] ?? 0;
-      const left = i >= 4 ? rgba[srcRow + i - 4] ?? 0 : 0;
-      raw[dstRow + 1 + i] = cur - left & 255;
+    if (useSubFilter) {
+      raw[dstRow] = 1;
+      for (let i = 0; i < stride; i += 1) {
+        const cur = rgba[srcRow + i] ?? 0;
+        const left = i >= 4 ? rgba[srcRow + i - 4] ?? 0 : 0;
+        raw[dstRow + 1 + i] = cur - left & 255;
+      }
+    } else {
+      raw[dstRow] = 0;
+      raw.set(rgba.subarray(srcRow, srcRow + stride), dstRow + 1);
     }
   }
   const ihdr = new Uint8Array(13);
@@ -2541,8 +2913,15 @@ function encodeRgbaPng(width, height, rgba) {
   ihdr[10] = 0;
   ihdr[11] = 0;
   ihdr[12] = 0;
-  const compressed = deflateSync(raw);
-  const idatBytes = new Uint8Array(compressed.buffer, compressed.byteOffset, compressed.byteLength);
+  const idatBytes = compressVerified(raw, diag, deps, () => {
+    if (overrides === void 0 && cachedDiagnostics !== null) {
+      cachedDiagnostics = {
+        ...cachedDiagnostics,
+        mode: "stored",
+        fallbackCount: cachedDiagnostics.fallbackCount + 1
+      };
+    }
+  });
   const ihdrChunk = makeChunk("IHDR", ihdr);
   const idatChunk = makeChunk("IDAT", idatBytes);
   const iendChunk = makeChunk("IEND", new Uint8Array(0));
@@ -2553,6 +2932,10 @@ function encodeRgbaPng(width, height, rgba) {
   for (const part of [PNG_SIGNATURE, ihdrChunk, idatChunk, iendChunk]) {
     out.set(part, offset);
     offset += part.length;
+  }
+  const check = verifyPngBytes(out, width, height);
+  if (!check.ok) {
+    throw new Error(`Encoded PNG failed verification: ${check.reason ?? "unknown error"}`);
   }
   return out;
 }
@@ -2579,6 +2962,7 @@ var GENERATED_SEED_PRESETS = [42, 7, 137, 901];
 var GENERATED_MOON_COUNTS = [0, 1, 3, 6];
 var SPHERE_RADIUS_FRAC = 0.37;
 var RING_WIDTH_FRAC = 1;
+var BODY_PNG_ENCODER_VERSION = "v2";
 var DEFAULT_GENERATED_BODY_SPEC = {
   seed: 42,
   size: 256,
@@ -2662,11 +3046,11 @@ function cloudOpacities(contextShare) {
 function surfaceCacheKey(spec, size, extra = "") {
   const s = Math.trunc(spec.seed) >>> 0;
   const r = spec.rings ? "r1" : "r0";
-  return `${spec.biome}_s${s}_${size}_${r}${extra ? `_${extra}` : ""}`;
+  return `${spec.biome}_s${s}_${size}_${r}_${BODY_PNG_ENCODER_VERSION}${extra ? `_${extra}` : ""}`;
 }
 function cloudCacheKey(seed, size) {
   const s = Math.trunc(seed) >>> 0;
-  return `clouds_s${s}_${size}`;
+  return `clouds_s${s}_${size}_${BODY_PNG_ENCODER_VERSION}`;
 }
 function formatModelSize(modelSize) {
   if (modelSize === null) return "Not reported";
@@ -3080,7 +3464,7 @@ async function generatePixelBodyPngsAsync(spec, size, yieldFn, lonOffsetRad = 0)
 // src/mods/simian-space/io/body-assets.ts
 var DATA_REL_DIR = "data/simian-space/bodies";
 function absDataDir() {
-  return `${appHome().replace(/[\\/]+$/, "")}/${DATA_REL_DIR}`;
+  return join(appHome(), "data", "simian-space", "bodies");
 }
 function relPath(fileName) {
   return `${DATA_REL_DIR}/${fileName}`;
@@ -3123,9 +3507,16 @@ var GeneratedBodyAssetStore = class {
     const rel = relPath(fileName);
     if (this.written.has(fileName)) return rel;
     const dir = await this.ensureDir();
-    await writeFile(`${dir}/${fileName}`, data);
+    await writeFile(join(dir, fileName), data);
     this.written.add(fileName);
     return rel;
+  }
+  async writeVerifiedPng(fileName, data, width, height) {
+    const check = verifyPngBytes(data, width, height);
+    if (!check.ok) {
+      throw new Error(`PNG verification failed for ${fileName}: ${check.reason ?? "invalid PNG"}`);
+    }
+    return await this.writeOnce(fileName, data);
   }
   async ensureOrbitSpinSvg() {
     if (this.orbitSvgPath !== null) return this.orbitSvgPath;
@@ -3151,11 +3542,21 @@ var GeneratedBodyAssetStore = class {
       const cKey = cloudCacheKey(spec.seed, size);
       const px = await generatePixelBodyPngsAsync(spec, size, yieldFn);
       const tW0 = nowPerfMs();
-      const surface = await this.writeOnce(`surf-${surfKey}.png`, px.surfacePng);
-      const cumulus = await this.writeOnce(`cum-${cKey}.png`, px.cumulusPng);
-      const overcast = await this.writeOnce(`over-${cKey}.png`, px.overcastPng);
-      const ringBack = px.ringBackPng !== null ? await this.writeOnce(`rb-${surfKey}.png`, px.ringBackPng) : null;
-      const ringFront = px.ringFrontPng !== null ? await this.writeOnce(`rf-${surfKey}.png`, px.ringFrontPng) : null;
+      const surface = await this.writeVerifiedPng(`surf-${surfKey}.png`, px.surfacePng, size, size);
+      const cumulus = await this.writeVerifiedPng(`cum-${cKey}.png`, px.cumulusPng, size, size);
+      const overcast = await this.writeVerifiedPng(`over-${cKey}.png`, px.overcastPng, size, size);
+      const ringBack = px.ringBackPng !== null ? await this.writeVerifiedPng(
+        `rb-${surfKey}.png`,
+        px.ringBackPng,
+        px.ringWidth,
+        px.ringHeight
+      ) : null;
+      const ringFront = px.ringFrontPng !== null ? await this.writeVerifiedPng(
+        `rf-${surfKey}.png`,
+        px.ringFrontPng,
+        px.ringWidth,
+        px.ringHeight
+      ) : null;
       const writeMs = nowPerfMs() - tW0;
       pixels[size] = {
         surface,
@@ -3188,9 +3589,24 @@ var GeneratedBodyAssetStore = class {
       const mSurfKey = surfaceCacheKey(moonSpec, mSize);
       const mCloudKey = cloudCacheKey(moonSpec.seed, mSize);
       const mPx = await generatePixelBodyPngsAsync(moonSpec, mSize, yieldFn);
-      const surface = await this.writeOnce(`surf-${mSurfKey}.png`, mPx.surfacePng);
-      const cumulus = await this.writeOnce(`cum-${mCloudKey}.png`, mPx.cumulusPng);
-      const overcast = await this.writeOnce(`over-${mCloudKey}.png`, mPx.overcastPng);
+      const surface = await this.writeVerifiedPng(
+        `surf-${mSurfKey}.png`,
+        mPx.surfacePng,
+        mSize,
+        mSize
+      );
+      const cumulus = await this.writeVerifiedPng(
+        `cum-${mCloudKey}.png`,
+        mPx.cumulusPng,
+        mSize,
+        mSize
+      );
+      const overcast = await this.writeVerifiedPng(
+        `over-${mCloudKey}.png`,
+        mPx.overcastPng,
+        mSize,
+        mSize
+      );
       moons.push({
         id: profile.id,
         pixels: {
@@ -3217,11 +3633,11 @@ var GeneratedBodyAssetStore = class {
   /** Ensures a compact 32px surface PNG exists for stress-testing varied seeds and biomes. */
   async ensureStressSurface(spec, size) {
     if (checking2()) return null;
-    const key = `stress-${spec.biome}-s${spec.seed >>> 0}-${size}.png`;
+    const key = `stress-${spec.biome}-s${spec.seed >>> 0}-${size}-${BODY_PNG_ENCODER_VERSION}.png`;
     if (this.written.has(key)) return relPath(key);
     const rgba = renderSphereSurfaceRgba(spec, size);
     const png = encodeRgbaPng(size, size, rgba);
-    return await this.writeOnce(key, png);
+    return await this.writeVerifiedPng(key, png, size, size);
   }
 };
 
@@ -11571,7 +11987,7 @@ function controlRow(t, title, items) {
   return h_flex6().items_center().gap(6).flex_wrap().child(div8().w(78).text_size(11).font_medium().text_color(t.textMuted).child(title)).children(items);
 }
 function renderDebugControls(props2) {
-  const { t, state, loading, surfaceGenCount, onDispatch } = props2;
+  const { t, state, loading, encoderSummary, surfaceGenCount, onDispatch } = props2;
   const { spec } = state;
   const chip = (id, label, active, action, tip) => toggleChip(t, {
     id,
@@ -11619,6 +12035,8 @@ function renderDebugControls(props2) {
         loading ? "Generating PNGs..." : `Ready · surface builds: ${surfaceGenCount} · live cloud/rate edits (0 regen): ${state.liveUpdatesWithoutRegen}`
       )
     )
+  ).child(
+    div8().id("debug-encoder-status").text_size(10.5).text_color(t.textMuted).child(encoderSummary)
   ).child(
     controlRow(t, "Seed", [
       chip("debug-seed-dec", "-1", false, { type: "step-seed", delta: -1 }),
@@ -11683,6 +12101,25 @@ import { div as div10, PathBuilder as PathBuilder2, svg as svg3 } from "gpui-kit
 
 // src/mods/simian-space/bodies/generated-body.ts
 import { div as div9, image, PathBuilder } from "gpui-kit";
+function buildFailureBody(t, slot, reason, id) {
+  const paint = globalThis.window.paint_path.bind(globalThis.window);
+  const cx = slot * 0.5;
+  const cy = slot * 0.5;
+  const r = Math.max(4, slot * SPHERE_RADIUS_FRAC);
+  const layers = [];
+  if (slot >= 32) {
+    const dash = Math.max(2, Math.round(r * 0.18));
+    const ring = PathBuilder.stroke(Math.max(1.2, r * 0.055)).dash_array([dash, dash * 0.8]).move_to(cx - r, cy).arc_to(r, r, 0, true, true, cx + r, cy).arc_to(r, r, 0, true, true, cx - r, cy).close().build();
+    layers.push(paint(ring, t.error).absolute().inset_0().opacity(0.9));
+  }
+  const glyphSize = slot >= 96 ? 18 : slot >= 32 ? 12 : 10;
+  const centerBox = div9().absolute().inset_0().flex().flex_col().items_center().justify_center().gap(2).child(div9().text_size(glyphSize).font_semibold().text_color(t.error).child("×")).when(
+    slot >= 96,
+    (el) => el.child(div9().text_size(10).font_medium().text_color(t.error).child("Render failed"))
+  );
+  layers.push(centerBox);
+  return div9().when(id !== void 0, (el) => el.id(id ?? "")).relative().w(slot).h(slot).rounded_full().bg(t.errorFill).border(1).border_color(t.error).tooltip(reason).children(layers);
+}
 function buildNotReportedOverlays(t, slot, diameter, spec) {
   const overlays = [];
   const paint = globalThis.window.paint_path.bind(globalThis.window);
@@ -11704,6 +12141,10 @@ function buildNotReportedOverlays(t, slot, diameter, spec) {
 }
 function generatedBody(t, spec, options) {
   const slot = spec.size;
+  const failure = options.failureReason ?? null;
+  if (failure !== null && failure.length > 0) {
+    return buildFailureBody(t, slot, failure, options.id);
+  }
   const px = options.pixels;
   if (px === null) {
     return div9().when(options.id !== void 0, (el) => el.id(options.id ?? "")).w(slot).h(slot).rounded_full().bg(t.cardBg).border(1).border_color(t.hairline);
@@ -11778,7 +12219,7 @@ function buildRateLegendCard(t, title, subtitle, kind, orbitSpinSvg, reducedMoti
   return v_flex6().gap(3).p(8).bg(t.panelBg).border(1).border_color(kind === "not-reported" ? t.blocked : t.hairline).child(div10().text_size(11).font_semibold().text_color(t.text).child(title)).child(stage).child(div10().text_size(10).text_color(t.textDim).child(subtitle));
 }
 function renderDebugOrbitStage(props2) {
-  const { t, spec, moonCount, bundle, reducedMotion } = props2;
+  const { t, spec, moonCount, bundle, error, reducedMotion } = props2;
   const stageW = 360;
   const stageH = 224;
   const cx = stageW * 0.5;
@@ -11817,7 +12258,8 @@ function renderDebugOrbitStage(props2) {
     const my = Math.round(cy + Math.sin(theta) * ry - profile.slotSize * 0.5);
     const moonEl = div10().absolute().left(mx).top(my).w(profile.slotSize).h(profile.slotSize).child(
       generatedBody(t, moonSpec, {
-        pixels: moonAsset?.pixels ?? bundle?.pixels[32] ?? null
+        pixels: moonAsset?.pixels ?? bundle?.pixels[32] ?? null,
+        failureReason: error
       })
     ).when(
       rateNotReported,
@@ -11852,6 +12294,7 @@ function renderDebugOrbitStage(props2) {
       { ...spec, size: planetSlot, role: "planet" },
       {
         pixels: bundle?.pixels[96] ?? null,
+        failureReason: error,
         animateClouds: true,
         pulseGlow: !reducedMotion
       }
@@ -11906,10 +12349,10 @@ function formatKb(bytes) {
   return `${(bytes / 1024).toFixed(1)} KB`;
 }
 function renderDebugShowcase(props2) {
-  const { t, spec, bundle } = props2;
+  const { t, spec, bundle, error } = props2;
   const sizeCards = [...GENERATED_BODY_SIZES].reverse().map((size) => {
     const timing = bundle?.timings.find((entry) => entry.size === size) ?? null;
-    const costText = timing !== null ? `surf ${formatMs(timing.surfaceMs)} · cld ${formatMs(timing.cloudMs)} · ${formatKb(timing.totalBytes)}` : "generating...";
+    const costText = error !== null ? "failed" : timing !== null ? `surf ${formatMs(timing.surfaceMs)} · cld ${formatMs(timing.cloudMs)} · ${formatKb(timing.totalBytes)}` : "generating...";
     return v_flex7().id(`debug-size-${size}`).items_center().gap(6).p(10).bg(t.panelBg).border(1).border_color(t.hairline).child(
       h_flex8().w_full().justify_between().gap(8).child(div11().text_size(12).font_semibold().text_color(t.text).child(`${size} px`)).child(div11().text_size(10.5).text_color(t.textDim).child(costText))
     ).child(
@@ -11919,6 +12362,7 @@ function renderDebugShowcase(props2) {
           { ...spec, size },
           {
             pixels: bundle?.pixels[size] ?? null,
+            failureReason: error,
             animateClouds: true
           }
         )
@@ -11978,7 +12422,8 @@ function renderDebugShowcase(props2) {
           (item) => v_flex7().id(item.id).items_center().gap(5).p(8).min_w(162).bg(t.panelBg).border(1).border_color(t.hairline).child(div11().text_size(11.5).font_semibold().text_color(t.text).child(item.title)).child(
             div11().flex().items_center().justify_center().w(112).h(104).bg(t.canvasBg).border(1).border_color(t.hairline).child(
               generatedBody(t, item.spec, {
-                pixels: bundle?.pixels[96] ?? null
+                pixels: bundle?.pixels[96] ?? null,
+                failureReason: error
               })
             )
           ).child(div11().text_size(10.5).text_color(t.textDim).child(item.detail))
@@ -11998,7 +12443,7 @@ function formatKb2(bytes) {
   return `${(bytes / 1024).toFixed(1)} KB`;
 }
 function renderDebugStress(props2) {
-  const { t, state, bundle, stressSurfacePaths, reducedMotion, onDispatch } = props2;
+  const { t, state, bundle, error, stressSurfacePaths, reducedMotion, onDispatch } = props2;
   const itemSize = state.stressCount === 1 ? 96 : 32;
   const items = [];
   for (let i = 0; i < state.stressCount; i += 1) {
@@ -12018,7 +12463,8 @@ function renderDebugStress(props2) {
     } : basePixels;
     items.push(
       generatedBody(t, itemSpec, {
-        pixels
+        pixels,
+        failureReason: error
       })
     );
   }
@@ -12088,6 +12534,7 @@ function renderDebugTab(props2) {
     stressSurfacePaths,
     loading,
     error,
+    encoderSummary,
     surfaceGenCount,
     reducedMotion,
     fpsMonitorZone,
@@ -12104,19 +12551,22 @@ function renderDebugTab(props2) {
     t,
     state,
     loading,
+    encoderSummary,
     surfaceGenCount,
     onDispatch
   });
-  const contentZone = state.section === "bodies" ? renderDebugShowcase({ t, spec, bundle }) : state.section === "motion" ? renderDebugOrbitStage({
+  const contentZone = state.section === "bodies" ? renderDebugShowcase({ t, spec, bundle, error }) : state.section === "motion" ? renderDebugOrbitStage({
     t,
     spec,
     moonCount: state.moonCount,
     bundle,
+    error,
     reducedMotion
   }) : renderDebugStress({
     t,
     state,
     bundle,
+    error,
     stressSurfacePaths,
     reducedMotion,
     onDispatch
@@ -17437,6 +17887,7 @@ var SimianSpace = class extends View {
       stressSurfacePaths: this.debugStressPaths,
       loading: this.debugLoading,
       error: this.debugError,
+      encoderSummary: formatPngEncoderSummary(getPngEncoderDiagnostics()),
       surfaceGenCount: this.debugSurfaceGenCount,
       reducedMotion: this.nav.reducedMotion,
       fpsMonitorZone: this.debugState.showFps ? fps_monitor() : null,

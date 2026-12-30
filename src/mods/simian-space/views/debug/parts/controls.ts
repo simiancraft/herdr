@@ -25,6 +25,7 @@ export interface DebugControlsProps {
   readonly t: UiTokens;
   readonly state: DebugScreenState;
   readonly loading: boolean;
+  readonly encoderSummary: string;
   readonly surfaceGenCount: number;
   readonly onDispatch: (action: DebugAction, cx: Context) => void;
 }
@@ -40,7 +41,7 @@ function controlRow(t: UiTokens, title: string, items: NativeElement[]): NativeE
 
 /** Renders the Debug screen section switcher and live body specification controls. */
 export function renderDebugControls(props: DebugControlsProps): NativeElement {
-  const { t, state, loading, surfaceGenCount, onDispatch } = props;
+  const { t, state, loading, encoderSummary, surfaceGenCount, onDispatch } = props;
   const { spec } = state;
 
   const chip = (id: string, label: string, active: boolean, action: DebugAction, tip?: string) =>
@@ -111,6 +112,13 @@ export function renderDebugControls(props: DebugControlsProps): NativeElement {
                 : `Ready · surface builds: ${surfaceGenCount} · live cloud/rate edits (0 regen): ${state.liveUpdatesWithoutRegen}`,
             ),
         ),
+    )
+    .child(
+      div()
+        .id('debug-encoder-status')
+        .text_size(10.5)
+        .text_color(t.textMuted)
+        .child(encoderSummary),
     )
     .child(
       controlRow(t, 'Seed', [

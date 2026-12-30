@@ -26,6 +26,7 @@ export interface DebugOrbitProps {
   readonly spec: GeneratedBodySpec;
   readonly moonCount: number;
   readonly bundle: GeneratedBodyBundle | null;
+  readonly error: string | null;
   readonly reducedMotion: boolean;
 }
 
@@ -160,7 +161,7 @@ function buildRateLegendCard(
 
 /** Renders the orbital ring stage, per-moon badges, and labelled token-rate comparison cards. */
 export function renderDebugOrbitStage(props: DebugOrbitProps): NativeElement {
-  const { t, spec, moonCount, bundle, reducedMotion } = props;
+  const { t, spec, moonCount, bundle, error, reducedMotion } = props;
   const stageW = 360;
   const stageH = 224;
   const cx = stageW * 0.5;
@@ -217,6 +218,7 @@ export function renderDebugOrbitStage(props: DebugOrbitProps): NativeElement {
       .child(
         generatedBody(t, moonSpec, {
           pixels: moonAsset?.pixels ?? bundle?.pixels[32] ?? null,
+          failureReason: error,
         }),
       )
       .when(rateNotReported, (el) =>
@@ -292,6 +294,7 @@ export function renderDebugOrbitStage(props: DebugOrbitProps): NativeElement {
         { ...spec, size: planetSlot, role: 'planet' },
         {
           pixels: bundle?.pixels[96] ?? null,
+          failureReason: error,
           animateClouds: true,
           pulseGlow: !reducedMotion,
         },

@@ -39,6 +39,7 @@ import {
   needsSurfaceRegen,
   reduceDebugState,
 } from './model/body/debug-state.ts';
+import { formatPngEncoderSummary, getPngEncoderDiagnostics } from './model/body/png.ts';
 import { GENERATED_BIOMES, type GeneratedBodyBundle } from './model/body/spec.ts';
 import { buildDemoSnapshot } from './model/demo.ts';
 import type { FactoryLoadState } from './model/factory/load.ts';
@@ -1228,6 +1229,7 @@ export default class SimianSpace extends View {
                   stressSurfacePaths: this.debugStressPaths,
                   loading: this.debugLoading,
                   error: this.debugError,
+                  encoderSummary: formatPngEncoderSummary(getPngEncoderDiagnostics()),
                   surfaceGenCount: this.debugSurfaceGenCount,
                   reducedMotion: this.nav.reducedMotion,
                   fpsMonitorZone: this.debugState.showFps ? fps_monitor() : null,
