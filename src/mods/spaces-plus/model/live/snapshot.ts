@@ -258,7 +258,7 @@ export function buildLiveSnapshot(input: LiveInput, nowMs: number): SpacesPlusSn
     workingCount: number;
     lastKnownWorkingCount: number;
     attentionCount: number;
-    offlineAttentionCount: number;
+    unavailableAttentionCount: number;
     totalCount: number;
   }
   interface MachineCounts {
@@ -277,7 +277,7 @@ export function buildLiveSnapshot(input: LiveInput, nowMs: number): SpacesPlusSn
         workingCount: 0,
         lastKnownWorkingCount: 0,
         attentionCount: 0,
-        offlineAttentionCount: 0,
+        unavailableAttentionCount: 0,
         totalCount: 0,
       };
       systemCounts.set(systemId, sc);
@@ -294,7 +294,7 @@ export function buildLiveSnapshot(input: LiveInput, nowMs: number): SpacesPlusSn
   };
 
   // Collect all machines (local first, then remaining in discovery order) and resolve their
-  // connection state up front so system live-working counts and recentActivity exclude offline hosts.
+  // connection state up front so system live-working counts and recentActivity exclude unavailable hosts.
   const discoveredMachineKeys = new Set<string | null>();
   for (const m of input.machines) discoveredMachineKeys.add(m.name);
   for (const s of input.spaces) discoveredMachineKeys.add(s.machine);
@@ -326,9 +326,9 @@ export function buildLiveSnapshot(input: LiveInput, nowMs: number): SpacesPlusSn
     } else {
       sc.moonCount += 1;
     }
-    const hostOffline = connectionByMachineId.get(b.machineId) === 'unavailable';
+    const hostUnavailable = connectionByMachineId.get(b.machineId) === 'unavailable';
     if (b.status === 'working') {
-      if (hostOffline) {
+      if (hostUnavailable) {
         sc.lastKnownWorkingCount += 1;
       } else {
         sc.workingCount += 1;
@@ -341,8 +341,8 @@ export function buildLiveSnapshot(input: LiveInput, nowMs: number): SpacesPlusSn
 
     if (b.status === 'blocked') {
       sc.attentionCount += 1;
-      if (hostOffline) {
-        sc.offlineAttentionCount += 1;
+      if (hostUnavailable) {
+        sc.unavailableAttentionCount += 1;
       }
       const placedMachineId = systemMachineIdBySystemId.get(b.systemId) ?? b.machineId;
       ensureMachineCounts(placedMachineId).attentionCount += 1;
@@ -360,7 +360,7 @@ export function buildLiveSnapshot(input: LiveInput, nowMs: number): SpacesPlusSn
     const workingCount = counts?.workingCount ?? 0;
     const lastKnownWorkingCount = counts?.lastKnownWorkingCount ?? 0;
     const attentionCount = counts?.attentionCount ?? 0;
-    const offlineAttentionCount = counts?.offlineAttentionCount ?? 0;
+    const unavailableAttentionCount = counts?.unavailableAttentionCount ?? 0;
     const totalCount = counts?.totalCount ?? 0;
     const folder = space.folder !== null && space.folder.length > 0 ? space.folder : null;
 
@@ -380,7 +380,7 @@ export function buildLiveSnapshot(input: LiveInput, nowMs: number): SpacesPlusSn
       attentionCount,
       recentActivity: formatSystemActivityLine({
         attentionCount,
-        attentionLastKnown: attentionCount > 0 && offlineAttentionCount === attentionCount,
+        attentionLastKnown: attentionCount > 0 && unavailableAttentionCount === attentionCount,
         working: { live: workingCount, lastKnown: lastKnownWorkingCount },
         bodyCount: totalCount,
       }),
@@ -398,7 +398,7 @@ export function buildLiveSnapshot(input: LiveInput, nowMs: number): SpacesPlusSn
     const workingCount = counts?.workingCount ?? 0;
     const lastKnownWorkingCount = counts?.lastKnownWorkingCount ?? 0;
     const attentionCount = counts?.attentionCount ?? 0;
-    const offlineAttentionCount = counts?.offlineAttentionCount ?? 0;
+    const unavailableAttentionCount = counts?.unavailableAttentionCount ?? 0;
     const totalCount = counts?.totalCount ?? 0;
 
     systems.push({
@@ -417,7 +417,7 @@ export function buildLiveSnapshot(input: LiveInput, nowMs: number): SpacesPlusSn
       attentionCount,
       recentActivity: formatSystemActivityLine({
         attentionCount,
-        attentionLastKnown: attentionCount > 0 && offlineAttentionCount === attentionCount,
+        attentionLastKnown: attentionCount > 0 && unavailableAttentionCount === attentionCount,
         working: { live: workingCount, lastKnown: lastKnownWorkingCount },
         bodyCount: totalCount,
       }),

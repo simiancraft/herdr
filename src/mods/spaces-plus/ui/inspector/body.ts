@@ -16,7 +16,7 @@ import { formatAgeAgo, formatAgeLabel, formatClock } from '../../model/format/ti
 import { actionTooltip } from '../../model/mode.ts';
 import {
   hasWaitingInSubtree,
-  isHostOffline,
+  isHostUnavailable,
   sampleBodiesWithCap,
 } from '../../model/select/fleet.ts';
 import type { Body } from '../../model/types.ts';
@@ -82,7 +82,7 @@ export function renderBodyInspector(props: InspectorProps, planet: Body): Native
           .justify_between()
           .child(
             statusBadge(t, planet.status, {
-              lastKnown: isHostOffline(planet, index),
+              lastKnown: isHostUnavailable(planet, index),
               ...(planet.sinceMs !== null
                 ? { suffix: formatAgeLabel(planet.sinceMs, nowMs, planet.sinceSource) }
                 : {}),
@@ -312,7 +312,7 @@ export function renderBodyInspector(props: InspectorProps, planet: Body): Native
                     .child(
                       statusBadge(t, m.status, {
                         compact: true,
-                        lastKnown: isHostOffline(m, index),
+                        lastKnown: isHostUnavailable(m, index),
                       }),
                     ),
                 ),

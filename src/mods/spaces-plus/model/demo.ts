@@ -79,7 +79,7 @@ interface SyntheticFactoryResult {
 
 /**
  * Private-free synthetic dataset for `props.demo` and preview screenshots.
- * Exercises Walkthrough A (blocked moon, hot/full/stuck distinction, offline machine)
+ * Exercises Walkthrough A (blocked moon, hot/full/stuck distinction, unavailable machine)
  * and Walkthrough B (100-card synthetic factory with 10-child epic family and reconciliation).
  */
 export function buildDemoSnapshot(nowMs: number): SpacesPlusSnapshot {

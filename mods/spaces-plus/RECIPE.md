@@ -27,7 +27,7 @@ Click a planet or moon to inspect it. Choose **Zoom** for a closer view. In a sy
 
 A planet shows its model when known. Check the inspector if the model is missing. **No task reported** means the agent hasn’t supplied task text. A waiting agent with nothing to display reads **No message reported**.
 
-In **Agents**, pinned rows come first. Within each group, unseen results and results with no reported read status appear above **Working**. Once you’ve seen a result, it stays labeled **Finished** and sorts with **Idle**.
+In **Agents**, pinned rows come first. Within each group, requests and errors lead, followed by **Working**, then unseen results, newest first. Results with no reported read status appear alongside unseen results but don’t count toward **unseen** in the header. Hover over the count for the rule. Once you’ve seen a result, it stays labeled **Finished** and sorts with **Idle**.
 
 Use **Back** or **Backspace** outside a text field. In **Agents** and **Events**, the first Back closes the row inspector and keeps your place. Press it again to return to the previous view. After inspecting a request, Back returns to **Needs you** near the request you opened. If you opened a card from a station, Back returns to its row.
 

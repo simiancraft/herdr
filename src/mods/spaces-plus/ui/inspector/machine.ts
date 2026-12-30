@@ -12,10 +12,10 @@ import {
 import { formatUnavailableLine } from '../../model/format/grammar.ts';
 import {
   hasWaitingInSubtree,
-  isHostOffline,
+  isHostUnavailable,
   isSystemAttentionLastKnown,
   sampleWithPriority,
-  summarizeMachineAttentionOffline,
+  summarizeMachineAttentionUnavailable,
   summarizeWorkingBodies,
 } from '../../model/select/fleet.ts';
 import type { Machine } from '../../model/types.ts';
@@ -32,7 +32,7 @@ export function renderMachineInspector(props: InspectorProps, machine: Machine):
   const connLabel = formatConnection(machine.connection, machine.lastSeenMs, nowMs);
   const connMuted = machine.connection !== 'connected';
   const workingValue = formatMachineWorkingValue(machine.workingCount, machine.connection);
-  const attentionSummary = summarizeMachineAttentionOffline(
+  const attentionSummary = summarizeMachineAttentionUnavailable(
     machine,
     snapshot.attentionQueue,
     index,
@@ -191,7 +191,7 @@ export function renderMachineInspector(props: InspectorProps, machine: Machine):
                   .child(
                     statusBadge(t, helper.status, {
                       compact: true,
-                      lastKnown: isHostOffline(helper, index),
+                      lastKnown: isHostUnavailable(helper, index),
                     }),
                   ),
               )

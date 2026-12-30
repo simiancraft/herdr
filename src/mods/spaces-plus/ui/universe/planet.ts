@@ -4,9 +4,9 @@ import { div } from 'gpui-kit';
 import { bodyLabel, formatLocation, formatSoftwareLine } from '../../model/format/agent.ts';
 import { formatAgeLabel } from '../../model/format/time.ts';
 import {
-  areAllHostsOffline,
+  areAllHostsUnavailable,
   hasWaitingInSubtree,
-  isHostOffline,
+  isHostUnavailable,
   summarizeHelpersBelow,
 } from '../../model/select/fleet.ts';
 import { statusBadge } from '../parts/badge.ts';
@@ -62,7 +62,7 @@ export function renderPlanetScale(props: UniverseCanvasProps): NativeElement {
         reducedMotion,
         moons,
         blockedMoons: helperSubtree.blocked,
-        blockedMoonsLastKnown: areAllHostsOffline(helperSubtree.blocked, index),
+        blockedMoonsLastKnown: areAllHostsUnavailable(helperSubtree.blocked, index),
         isMoonWaiting: (moon) => hasWaitingInSubtree(moon, index),
         totalMoons: helperSubtree.total,
         directMoons: helperSubtree.direct,
@@ -127,7 +127,7 @@ export function renderPlanetScale(props: UniverseCanvasProps): NativeElement {
                     .child(
                       statusBadge(t, m.status, {
                         compact: true,
-                        lastKnown: isHostOffline(m, index),
+                        lastKnown: isHostUnavailable(m, index),
                         ...(m.status === 'blocked' && m.sinceMs !== null
                           ? { suffix: formatAgeLabel(m.sinceMs, nowMs, m.sinceSource) }
                           : {}),

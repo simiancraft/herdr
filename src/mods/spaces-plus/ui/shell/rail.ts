@@ -69,7 +69,7 @@ export function renderLeftRail(props: ShellProps): NativeElement {
   const connectedMachines = snapshot.machines.filter((m) => m.connection === 'connected');
   const unknownMachines = snapshot.machines.filter((m) => m.connection === 'unknown');
   const loadingMachines = snapshot.machines.filter((m) => m.connection === 'loading');
-  // Exclude offline-hosted bodies from live working totals; shared with system cards
+  // Exclude unavailable-hosted bodies from live working totals; shared with system cards
   const workingTotal = countLiveWorkingBodies(snapshot.bodies, index);
   const attentionTotal = snapshot.attentionQueue.length;
   const currentFactory: Factory | null = activeFactory(snapshot, index, factoryId);

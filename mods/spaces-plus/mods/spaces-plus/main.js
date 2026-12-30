@@ -3005,6 +3005,17 @@ function summarizeBodies(bodies) {
     moons
   };
 }
+function countAgentsSummary(bodies) {
+  let blocked = 0;
+  let unseen = 0;
+  let pinned = 0;
+  for (const body of bodies) {
+    if (body.status === "blocked") blocked += 1;
+    if (body.status === "done" && body.unreadCompletion === true) unseen += 1;
+    if (body.pinned === true) pinned += 1;
+  }
+  return { total: bodies.length, blocked, unseen, pinned };
+}
 function sampleWithPriority(items, limit, isPriority, options) {
   const cap = Math.max(0, Math.floor(limit));
   if (cap === 0 || items.length === 0) {
@@ -3073,13 +3084,13 @@ function summarizeHelpersBelow(bodyId, index) {
 function blockedHelpersBelow(bodyId, index) {
   return [...summarizeHelpersBelow(bodyId, index).blocked];
 }
-function isHostOffline(item, index) {
+function isHostUnavailable(item, index) {
   return index.machineById.get(item.machineId)?.connection === "unavailable";
 }
-function areAllHostsOffline(items, index) {
+function areAllHostsUnavailable(items, index) {
   if (items.length === 0) return false;
   for (const item of items) {
-    if (!isHostOffline(item, index)) return false;
+    if (!isHostUnavailable(item, index)) return false;
   }
   return true;
 }
@@ -3088,7 +3099,7 @@ function summarizeWorkingBodies(bodies, index) {
   let lastKnown = 0;
   for (const body of bodies) {
     if (body.status !== "working") continue;
-    if (isHostOffline(body, index)) {
+    if (isHostUnavailable(body, index)) {
       lastKnown += 1;
     } else {
       live += 1;
@@ -3099,50 +3110,47 @@ function summarizeWorkingBodies(bodies, index) {
 function countLiveWorkingBodies(bodies, index) {
   return summarizeWorkingBodies(bodies, index).live;
 }
-function isAttentionItemHostOffline(item, index) {
-  return isHostOffline(item, index);
-}
-function summarizeMachineAttentionOffline(machine, attentionQueue, index) {
+function summarizeMachineAttentionUnavailable(machine, attentionQueue, index) {
   if (machine.attentionCount <= 0) {
-    return { counted: 0, offlineHostCount: 0, allOffline: false, mixed: false };
+    return { counted: 0, unavailableHostCount: 0, allUnavailable: false, mixed: false };
   }
   let counted = 0;
-  let offlineHostCount = 0;
+  let unavailableHostCount = 0;
   for (const item of attentionQueue) {
     const placedMachineId = index.systemById.get(item.systemId)?.machineId ?? item.machineId;
     if (placedMachineId !== machine.id) continue;
     counted += 1;
-    if (isHostOffline(item, index)) {
-      offlineHostCount += 1;
+    if (isHostUnavailable(item, index)) {
+      unavailableHostCount += 1;
     }
   }
   if (counted === 0) {
-    return { counted: 0, offlineHostCount: 0, allOffline: false, mixed: false };
+    return { counted: 0, unavailableHostCount: 0, allUnavailable: false, mixed: false };
   }
   return {
     counted,
-    offlineHostCount,
-    allOffline: offlineHostCount === counted,
-    mixed: offlineHostCount > 0 && offlineHostCount < counted
+    unavailableHostCount,
+    allUnavailable: unavailableHostCount === counted,
+    mixed: unavailableHostCount > 0 && unavailableHostCount < counted
   };
 }
 function isMachineAttentionLastKnown(machine, attentionQueue, index) {
-  return summarizeMachineAttentionOffline(machine, attentionQueue, index).allOffline;
+  return summarizeMachineAttentionUnavailable(machine, attentionQueue, index).allUnavailable;
 }
 function isSystemAttentionLastKnown(system, attentionQueue, index) {
   if (system.attentionCount <= 0) {
     return false;
   }
   let counted = 0;
-  let offlineHostCount = 0;
+  let unavailableHostCount = 0;
   for (const item of attentionQueue) {
     if (item.systemId !== system.id) continue;
     counted += 1;
-    if (isHostOffline(item, index)) {
-      offlineHostCount += 1;
+    if (isHostUnavailable(item, index)) {
+      unavailableHostCount += 1;
     }
   }
-  return counted > 0 && offlineHostCount === counted;
+  return counted > 0 && unavailableHostCount === counted;
 }
 function hasWaitingInSubtree(body, index) {
   if (body.status === "blocked") return true;
@@ -5539,12 +5547,21 @@ function formatEventInspectorTime(atMs, nowMs, subtitleKind) {
 // src/mods/spaces-plus/model/format/fleet.ts
 var WORKING_TOTAL_TOOLTIP = "Agents reporting Working, excluding unavailable machines";
 var UNAVAILABLE_LAST_KNOWN_LABEL = "Unavailable · Last known";
+var AGENTS_UNSEEN_TOOLTIP = "Finished results you haven't viewed. Excludes results with no reported read status.";
 function formatNeedsYouCount(count) {
   return `${count} ${count === 1 ? "needs" : "need"} you`;
 }
-function formatAttentionBadge(count, offline = false, options) {
+function formatAgentsSummary(opts) {
+  const showContextNote = !(opts.compact || opts.showContextCol) && opts.total > 0;
+  return {
+    leading: `${opts.total} total · ${formatNeedsYouCount(opts.blocked)}`,
+    unseen: `${opts.unseen} unseen`,
+    trailing: `${opts.pinned} pinned${showContextNote ? " · Context not reported" : ""}`
+  };
+}
+function formatAttentionBadge(count, unavailable = false, options) {
   if (count <= 0) return null;
-  if (offline) {
+  if (unavailable) {
     return `! ${count} · Last known`;
   }
   return options?.compact === true ? `! ${count}` : `! ${formatNeedsYouCount(count)}`;
@@ -5581,13 +5598,13 @@ function formatSystemActivityLine(opts) {
   return "no agents";
 }
 function formatMachineNeedsYouRow(attentionCount, summary) {
-  if (summary.allOffline && attentionCount > 0) {
+  if (summary.allUnavailable && attentionCount > 0) {
     return { value: `${attentionCount} · Last known`, tooltip: null };
   }
   if (summary.mixed) {
     return {
       value: String(attentionCount),
-      tooltip: `${summary.offlineHostCount} of ${summary.counted} requests from unavailable hosts`
+      tooltip: `${summary.unavailableHostCount} of ${summary.counted} requests from unavailable hosts`
     };
   }
   return { value: String(attentionCount), tooltip: null };
@@ -6362,7 +6379,7 @@ function buildLiveSnapshot(input, nowMs) {
         workingCount: 0,
         lastKnownWorkingCount: 0,
         attentionCount: 0,
-        offlineAttentionCount: 0,
+        unavailableAttentionCount: 0,
         totalCount: 0
       };
       systemCounts.set(systemId, sc);
@@ -6405,9 +6422,9 @@ function buildLiveSnapshot(input, nowMs) {
     } else {
       sc.moonCount += 1;
     }
-    const hostOffline = connectionByMachineId.get(b.machineId) === "unavailable";
+    const hostUnavailable = connectionByMachineId.get(b.machineId) === "unavailable";
     if (b.status === "working") {
-      if (hostOffline) {
+      if (hostUnavailable) {
         sc.lastKnownWorkingCount += 1;
       } else {
         sc.workingCount += 1;
@@ -6418,8 +6435,8 @@ function buildLiveSnapshot(input, nowMs) {
     if (b.status === "working") ownMachine.workingCount += 1;
     if (b.status === "blocked") {
       sc.attentionCount += 1;
-      if (hostOffline) {
-        sc.offlineAttentionCount += 1;
+      if (hostUnavailable) {
+        sc.unavailableAttentionCount += 1;
       }
       const placedMachineId = systemMachineIdBySystemId.get(b.systemId) ?? b.machineId;
       ensureMachineCounts(placedMachineId).attentionCount += 1;
@@ -6435,7 +6452,7 @@ function buildLiveSnapshot(input, nowMs) {
     const workingCount = counts?.workingCount ?? 0;
     const lastKnownWorkingCount = counts?.lastKnownWorkingCount ?? 0;
     const attentionCount = counts?.attentionCount ?? 0;
-    const offlineAttentionCount = counts?.offlineAttentionCount ?? 0;
+    const unavailableAttentionCount = counts?.unavailableAttentionCount ?? 0;
     const totalCount = counts?.totalCount ?? 0;
     const folder = space.folder !== null && space.folder.length > 0 ? space.folder : null;
     return {
@@ -6454,7 +6471,7 @@ function buildLiveSnapshot(input, nowMs) {
       attentionCount,
       recentActivity: formatSystemActivityLine({
         attentionCount,
-        attentionLastKnown: attentionCount > 0 && offlineAttentionCount === attentionCount,
+        attentionLastKnown: attentionCount > 0 && unavailableAttentionCount === attentionCount,
         working: { live: workingCount, lastKnown: lastKnownWorkingCount },
         bodyCount: totalCount
       })
@@ -6471,7 +6488,7 @@ function buildLiveSnapshot(input, nowMs) {
     const workingCount = counts?.workingCount ?? 0;
     const lastKnownWorkingCount = counts?.lastKnownWorkingCount ?? 0;
     const attentionCount = counts?.attentionCount ?? 0;
-    const offlineAttentionCount = counts?.offlineAttentionCount ?? 0;
+    const unavailableAttentionCount = counts?.unavailableAttentionCount ?? 0;
     const totalCount = counts?.totalCount ?? 0;
     systems.push({
       id: sysId,
@@ -6489,7 +6506,7 @@ function buildLiveSnapshot(input, nowMs) {
       attentionCount,
       recentActivity: formatSystemActivityLine({
         attentionCount,
-        attentionLastKnown: attentionCount > 0 && offlineAttentionCount === attentionCount,
+        attentionLastKnown: attentionCount > 0 && unavailableAttentionCount === attentionCount,
         working: { live: workingCount, lastKnown: lastKnownWorkingCount },
         bodyCount: totalCount
       })
@@ -8324,8 +8341,8 @@ function reduceNav(state, action, snapshot, index) {
 var STATUS_PRIORITY = {
   blocked: 0,
   error: 1,
-  done: 2,
-  working: 3,
+  working: 2,
+  done: 3,
   idle: 4,
   unknown: 5
 };
@@ -8343,9 +8360,12 @@ function orderedBodies(bodies) {
     const pa = bodyStatusRank(a);
     const pb = bodyStatusRank(b);
     if (pa !== pb) return pa - pb;
-    const sa = a.sinceMs ?? Number.MAX_SAFE_INTEGER;
-    const sb = b.sinceMs ?? Number.MAX_SAFE_INTEGER;
-    if (sa !== sb) return sa - sb;
+    if (a.sinceMs === null && b.sinceMs === null) return a.address.localeCompare(b.address);
+    if (a.sinceMs === null) return 1;
+    if (b.sinceMs === null) return -1;
+    if (a.sinceMs !== b.sinceMs) {
+      return pa === STATUS_PRIORITY.done ? b.sinceMs - a.sinceMs : a.sinceMs - b.sinceMs;
+    }
     return a.address.localeCompare(b.address);
   });
 }
@@ -8836,11 +8856,11 @@ import { div as div2 } from "gpui-kit";
 function hairlineH(t) {
   return div2().w_full().h(1).flex_none().bg(t.hairline);
 }
-function sectionEyebrow(t, title, rightText) {
+function sectionEyebrow(t, title, rightContent) {
   return h_flex2().w_full().items_center().justify_between().pb(4).child(div2().text_size(11).font_semibold().text_color(t.textMuted).child(title.toUpperCase())).when(
-    Boolean(rightText),
-    (el) => el.child(
-      div2().text_size(11).text_color(t.textDim).child(rightText ?? "")
+    rightContent !== void 0 && rightContent !== "",
+    (el) => rightContent === void 0 || rightContent === "" ? el : el.child(
+      typeof rightContent === "string" ? div2().text_size(11).text_color(t.textDim).child(rightContent) : rightContent
     )
   );
 }
@@ -8877,7 +8897,7 @@ function reportedMessage(t, value, fallback, options) {
 var AGENTS_COMPACT_BREAKPOINT_W = 900;
 var AGENT_ROW_COMPACT_H = 92;
 var AGENT_ROW_WIDE_H = 66;
-function renderAgentRow(t, p, placedSystem, hostOffline, selection, nowMs, compact, showContextCol, rowHeight) {
+function renderAgentRow(t, p, placedSystem, hostUnavailable, selection, nowMs, compact, showContextCol, rowHeight) {
   const selected = selection.kind === "body" && selection.bodyId === p.id;
   const nowCell = formatAgentNowCell(p);
   const loc = describeBodyLocation(p, placedSystem);
@@ -8899,7 +8919,7 @@ function renderAgentRow(t, p, placedSystem, hostOffline, selection, nowMs, compa
   const badge = div3().flex_none().w(140).overflow_hidden().child(
     statusBadge(t, p.status, {
       compact: true,
-      lastKnown: hostOffline,
+      lastKnown: hostUnavailable,
       ...shortAge !== null ? { suffix: shortAge } : {},
       ...fullAge !== null ? { tooltip: `Needs you · ${fullAge}` } : {}
     })
@@ -8930,14 +8950,16 @@ function renderAgentsTab(t, index, selection, nowMs, handlers, canvasWidth, canv
   const rowHeight = compact ? AGENT_ROW_COMPACT_H : AGENT_ROW_WIDE_H;
   const sorted = index.orderedBodies;
   const showContextCol = hasReportedContext(sorted);
-  let pinnedCount = 0;
-  let blockedCount = 0;
-  for (const p of sorted) {
-    if (p.pinned === true) pinnedCount += 1;
-    if (p.status === "blocked") blockedCount += 1;
-  }
+  const counts = countAgentsSummary(sorted);
   const listHeight = Math.max(200, canvasHeight - (compact ? 96 : 132));
-  const summaryRight = `${sorted.length} total · ${formatNeedsYouCount(blockedCount)} · ${pinnedCount} pinned${!showContextCol && sorted.length > 0 ? " · Context not reported" : ""}`;
+  const summaryParts = formatAgentsSummary({
+    ...counts,
+    showContextCol,
+    compact
+  });
+  const summaryRight = h_flex3().id("agents-summary").items_center().gap(4).text_size(11).text_color(t.textDim).child(div3().child(summaryParts.leading)).child(div3().child("·")).child(
+    div3().id("agents-summary-unseen").tooltip(AGENTS_UNSEEN_TOOLTIP).child(summaryParts.unseen)
+  ).child(div3().child("·")).child(div3().child(summaryParts.trailing));
   return v_flex2().w_full().flex_1().min_h(0).px(24).py(20).gap(14).child(sectionEyebrow(t, "Agents", summaryRight)).child(
     v_flex2().w_full().bg(t.panelDenseBg).border(1).border_color(t.hairline).when(
       !compact,
@@ -8956,7 +8978,7 @@ function renderAgentsTab(t, index, selection, nowMs, handlers, canvasWidth, canv
               t,
               p,
               index.systemById.get(p.systemId) ?? null,
-              isHostOffline(p, index),
+              isHostUnavailable(p, index),
               selection,
               nowMs,
               compact,
@@ -10231,7 +10253,7 @@ function renderWorkstationInspector(props2, ws) {
         }).child(div13().text_size(12.5).font_medium().text_color(t.text).child(bodyLabel(p))).child(
           statusBadge(t, p.status, {
             compact: true,
-            lastKnown: isHostOffline(p, index)
+            lastKnown: isHostUnavailable(p, index)
           })
         )
       )
@@ -10285,7 +10307,7 @@ function renderAttentionInspector(props2, items) {
     ...visibleItems.length > 0 ? visibleItems.map((item) => {
       const planet = index.bodyById.get(item.bodyId);
       const assist = props2.attentionAssistFor(planet !== void 0);
-      const offline = isAttentionItemHostOffline(item, index);
+      const unavailable = isHostUnavailable(item, index);
       const requestDir = formatRequestDirectory(planet?.cwd ?? null);
       return v_flex13().id(`needs-item-${item.id}`).p(ATTENTION_CARD_PAD).gap(7).bg(t.cardBg).border_l(ATTENTION_CARD_BORDER_L).border_color(t.blocked).child(
         h_flex15().justify_between().items_center().gap(8).child(
@@ -10305,7 +10327,7 @@ function renderAttentionInspector(props2, items) {
           return div14().text_size(11.5).text_color(t.textDim).child(metaLine);
         })()
       ).when(
-        offline,
+        unavailable,
         (el) => el.child(
           div14().text_size(11.5).font_medium().text_color(t.textMuted).child(UNAVAILABLE_LAST_KNOWN_LABEL)
         )
@@ -10399,7 +10421,7 @@ function renderBodyInspector(props2, planet) {
     v_flex14().gap(8).child(
       h_flex16().w_full().items_center().justify_between().child(
         statusBadge(t, planet.status, {
-          lastKnown: isHostOffline(planet, index),
+          lastKnown: isHostUnavailable(planet, index),
           ...planet.sinceMs !== null ? { suffix: formatAgeLabel(planet.sinceMs, nowMs, planet.sinceSource) } : {}
         })
       ).when(
@@ -10534,7 +10556,7 @@ function renderBodyInspector(props2, planet) {
               ).child(
                 statusBadge(t, m.status, {
                   compact: true,
-                  lastKnown: isHostOffline(m, index)
+                  lastKnown: isHostUnavailable(m, index)
                 })
               )
             )
@@ -10947,7 +10969,7 @@ function renderMachineInspector(props2, machine) {
   const connLabel = formatConnection(machine.connection, machine.lastSeenMs, nowMs);
   const connMuted = machine.connection !== "connected";
   const workingValue = formatMachineWorkingValue(machine.workingCount, machine.connection);
-  const attentionSummary = summarizeMachineAttentionOffline(
+  const attentionSummary = summarizeMachineAttentionUnavailable(
     machine,
     snapshot.attentionQueue,
     index
@@ -11035,7 +11057,7 @@ function renderMachineInspector(props2, machine) {
             ).child(
               statusBadge(t, helper.status, {
                 compact: true,
-                lastKnown: isHostOffline(helper, index)
+                lastKnown: isHostUnavailable(helper, index)
               })
             )
           ).child(
@@ -11350,7 +11372,7 @@ function renderSystemInspector(props2, sys) {
         ).child(
           statusBadge(t, p.status, {
             compact: true,
-            lastKnown: isHostOffline(p, index)
+            lastKnown: isHostUnavailable(p, index)
           })
         )
       )
@@ -11924,8 +11946,8 @@ function universeScene(t, title, detail, cards, empty) {
     h_flex25().w_full().flex_wrap().flex_grow(1).flex_shrink(0).justify_center().items_center().gap(16).children(cards.length ? cards : [div26().text_color(t.textMuted).child(empty)])
   );
 }
-function requestMark(t, count, offline = false) {
-  const label = formatAttentionBadge(count, offline);
+function requestMark(t, count, unavailable = false) {
+  const label = formatAttentionBadge(count, unavailable);
   return div26().bg(t.blockedFill).px(7).py(3).text_size(12).text_color(t.blocked).child(label ?? "");
 }
 function drillButton(t, id, what, action) {
@@ -12085,7 +12107,7 @@ function renderRemoteHelpersCard(props2, remoteHelpers) {
           ).child(
             statusBadge(t, helper.status, {
               compact: true,
-              lastKnown: isHostOffline(helper, props2.index)
+              lastKnown: isHostUnavailable(helper, props2.index)
             })
           )
         ).child(
@@ -12283,7 +12305,7 @@ function renderPlanetScale(props2) {
       reducedMotion,
       moons,
       blockedMoons: helperSubtree.blocked,
-      blockedMoonsLastKnown: areAllHostsOffline(helperSubtree.blocked, index),
+      blockedMoonsLastKnown: areAllHostsUnavailable(helperSubtree.blocked, index),
       isMoonWaiting: (moon) => hasWaitingInSubtree(moon, index),
       totalMoons: helperSubtree.total,
       directMoons: helperSubtree.direct,
@@ -12310,7 +12332,7 @@ function renderPlanetScale(props2) {
             ).child(
               statusBadge(t, m.status, {
                 compact: true,
-                lastKnown: isHostOffline(m, index),
+                lastKnown: isHostUnavailable(m, index),
                 ...m.status === "blocked" && m.sinceMs !== null ? { suffix: formatAgeLabel(m.sinceMs, nowMs, m.sinceSource) } : {}
               })
             )
@@ -12550,9 +12572,9 @@ function renderSystemScale(props2) {
             totalMoons: helperSubtree.total,
             directMoons: helperSubtree.direct,
             blockedMoons: helperSubtree.blocked,
-            blockedMoonsLastKnown: areAllHostsOffline(helperSubtree.blocked, index),
+            blockedMoonsLastKnown: areAllHostsUnavailable(helperSubtree.blocked, index),
             hasWaiting,
-            hostOffline: isHostOffline(peer, index),
+            hostUnavailable: isHostUnavailable(peer, index),
             isMoonWaiting: (moon) => hasWaitingInSubtree(moon, index),
             nowMs,
             handlers
@@ -12698,7 +12720,7 @@ function renderPeerColumn(t, planet, opts) {
     h_flex30().w_full().items_center().justify_between().gap(4).child(
       statusBadge(t, planet.status, {
         compact: true,
-        lastKnown: opts.hostOffline,
+        lastKnown: opts.hostUnavailable,
         ...blockedSuffix !== null ? { suffix: blockedSuffix } : {}
       })
     ).child(

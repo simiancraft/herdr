@@ -9,7 +9,7 @@ import { formatReportedRequest } from '../../model/format/request.ts';
 import { formatAgeLabel } from '../../model/format/time.ts';
 import { actionTooltip } from '../../model/mode.ts';
 import { MAX_ATTENTION_ITEMS } from '../../model/nav/state.ts';
-import { isAttentionItemHostOffline } from '../../model/select/fleet.ts';
+import { isHostUnavailable } from '../../model/select/fleet.ts';
 import type { AttentionItem } from '../../model/types.ts';
 import { blockedKindBadge } from '../parts/badge.ts';
 import { actionButton } from '../parts/button.ts';
@@ -41,7 +41,7 @@ export function renderAttentionInspector(
       ? visibleItems.map((item) => {
           const planet = index.bodyById.get(item.bodyId);
           const assist = props.attentionAssistFor(planet !== undefined);
-          const offline = isAttentionItemHostOffline(item, index);
+          const unavailable = isHostUnavailable(item, index);
           const requestDir = formatRequestDirectory(planet?.cwd ?? null);
           return v_flex()
             .id(`needs-item-${item.id}`)
@@ -90,7 +90,7 @@ export function renderAttentionInspector(
                 return div().text_size(11.5).text_color(t.textDim).child(metaLine);
               })(),
             )
-            .when(offline, (el) =>
+            .when(unavailable, (el) =>
               el.child(
                 div()
                   .text_size(11.5)

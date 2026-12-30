@@ -84,8 +84,8 @@ export function universeScene(
     );
 }
 
-export function requestMark(t: UiTokens, count: number, offline = false): NativeElement {
-  const label = formatAttentionBadge(count, offline);
+export function requestMark(t: UiTokens, count: number, unavailable = false): NativeElement {
+  const label = formatAttentionBadge(count, unavailable);
   return div()
     .bg(t.blockedFill)
     .px(7)

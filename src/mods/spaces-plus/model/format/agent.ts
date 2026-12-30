@@ -155,7 +155,7 @@ export function shouldReservePlanetModelSlot(
 /**
  * Formats the planet/moon helper pill tooltip from total descendants, direct children,
  * and blocked descendants (e.g. `'2 moons total · 1 direct · 1 needs you'`, with
- * `' · Last known'` when every blocked descendant is hosted on an offline machine).
+ * `' · Last known'` when every blocked descendant is hosted on an unavailable machine).
  */
 export function formatHelperSubtreeTooltip(
   total: number,
@@ -175,7 +175,7 @@ export function formatHelperSubtreeTooltip(
 }
 
 /**
- * Formats a body's status badge text, adding `'Last known'` when its host machine is offline
+ * Formats a body's status badge text, adding `'Last known'` when its host machine is unavailable
  * (on a second line in compact badges, always before any optional age suffix).
  */
 export function formatBodyStatusBadgeText(

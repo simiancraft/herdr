@@ -1,5 +1,8 @@
 import { describe, expect, test } from 'bun:test';
-import { WORKING_TOTAL_TOOLTIP } from '../../../src/mods/spaces-plus/model/format/fleet.ts';
+import {
+  AGENTS_UNSEEN_TOOLTIP,
+  WORKING_TOTAL_TOOLTIP,
+} from '../../../src/mods/spaces-plus/model/format/fleet.ts';
 import { buildLiveSnapshot } from '../../../src/mods/spaces-plus/model/live/snapshot.ts';
 import {
   eventsModePresentation,
@@ -192,7 +195,7 @@ describe('Shell and Agents views call-site pins (Review 9 step 6)', () => {
     expect(twoText).not.toContain('2 needs you');
   });
 
-  test('U7: left rail Working total excludes offline-hosted working agents and carries its tooltip', () => {
+  test('U7: left rail Working total excludes unavailable-hosted working agents and carries its tooltip', () => {
     const input: LiveInput = {
       machines: [
         { name: null, layout: 'ready' },
@@ -213,13 +216,13 @@ describe('Shell and Agents views call-site pins (Review 9 step 6)', () => {
         }),
         makeTerminal({
           address: 'ash/t2',
-          name: 'OfflineOwnWorker',
+          name: 'UnavailableOwnWorker',
           status: 'working',
           spaceLabel: 'sp-2',
         }),
         makeTerminal({
           address: 'ash/t3',
-          name: 'OfflineHostedHelper',
+          name: 'UnavailableHostedHelper',
           parent: 't1',
           status: 'working',
         }),
@@ -348,7 +351,7 @@ describe('Shell and Agents views call-site pins (Review 9 step 6)', () => {
     expect(texts).toContain(`[permission] ${rawRequest}`);
   });
 
-  test('X13: Agents tab row marks offline-hosted agent status badge as Last known', () => {
+  test('X13: Agents tab row marks unavailable-hosted agent status badge as Last known', () => {
     const input: LiveInput = {
       machines: [
         { name: null, layout: 'ready' },
@@ -360,7 +363,7 @@ describe('Shell and Agents views call-site pins (Review 9 step 6)', () => {
       terminals: [
         makeTerminal({
           address: 'ash/t1',
-          name: 'OfflineWorker',
+          name: 'UnavailableWorker',
           status: 'working',
           spaceLabel: 'sp-ash',
         }),
@@ -572,5 +575,202 @@ describe('Shell and Agents views call-site pins (Review 9 step 6)', () => {
     expect(findById(wideRoot, 'ev-term-live-ev-planet:t6qd')).toBeNull();
     expect(findById(wideRoot, 'ev-term-live-ev-planet:ash/t3')).toBeNull();
     expect(findById(wideRoot, 'ev-row-live-ev-planet:t6qd')?.tooltipText).toBe(sharedTitle);
+  });
+
+  test('E6: Agents tab draws N unseen with tooltip between needs-you and pinned (wide keeps Context note, compact omits it, zero prints 0 unseen) and orders working above unseen completions newest-first', () => {
+    const input: LiveInput = {
+      machines: [{ name: null, layout: 'ready' }],
+      spaces: [makeSpace({ id: 'sp-1', name: 'Alpha', active: true })],
+      panes: [],
+      agents: [
+        {
+          address: 't-blk',
+          pane: 'p1',
+          space: 'sp-1',
+          spaceName: 'Alpha',
+          tab: 'tab-1',
+          status: 'blocked',
+          sinceMs: NOW - 10_000,
+          app: 'claude',
+          programName: 'claude',
+          title: null,
+          paneName: 'BlockedOne',
+          pinned: false,
+          focused: false,
+        },
+        {
+          address: 't-unseen-old',
+          pane: 'p2',
+          space: 'sp-1',
+          spaceName: 'Alpha',
+          tab: 'tab-1',
+          status: 'done',
+          sinceMs: NOW - 500_000,
+          app: 'claude',
+          programName: 'claude',
+          title: null,
+          paneName: 'UnseenOld',
+          pinned: false,
+          focused: false,
+        },
+        {
+          address: 't-unseen-new',
+          pane: 'p3',
+          space: 'sp-1',
+          spaceName: 'Alpha',
+          tab: 'tab-1',
+          status: 'done',
+          sinceMs: NOW - 20_000,
+          app: 'claude',
+          programName: 'claude',
+          title: null,
+          paneName: 'UnseenNew',
+          pinned: true,
+          focused: false,
+        },
+        {
+          address: 't-work',
+          pane: 'p4',
+          space: 'sp-1',
+          spaceName: 'Alpha',
+          tab: 'tab-1',
+          status: 'working',
+          sinceMs: NOW - 5_000,
+          app: 'claude',
+          programName: 'claude',
+          title: null,
+          paneName: 'ActiveWorker',
+          pinned: false,
+          focused: false,
+        },
+      ],
+      terminals: [
+        makeTerminal({
+          address: 't-blk',
+          name: 'BlockedOne',
+          status: 'blocked',
+          blockedKind: 'question',
+          statusMessage: 'Approve?',
+          spaceLabel: 'sp-1',
+        }),
+        makeTerminal({
+          address: 't-unseen-old',
+          name: 'UnseenOld',
+          status: 'done',
+          spaceLabel: 'sp-1',
+        }),
+        makeTerminal({
+          address: 't-unseen-new',
+          name: 'UnseenNew',
+          status: 'done',
+          spaceLabel: 'sp-1',
+        }),
+        // Paneless done: unreadCompletion is null -> sorts in unseen/unreported tier, NOT counted in N unseen
+        makeTerminal({
+          address: 't-unreported',
+          name: 'UnreportedDone',
+          status: 'done',
+          statusMs: NOW - 100_000,
+          spaceLabel: 'sp-1',
+        }),
+        makeTerminal({
+          address: 't-work',
+          name: 'ActiveWorker',
+          status: 'working',
+          spaceLabel: 'sp-1',
+        }),
+      ],
+    };
+
+    const snap = buildLiveSnapshot(input, NOW);
+    const idx = indexSnapshot(snap);
+
+    // Wide render: 5 total · 1 needs you · 2 unseen · 1 pinned · Context not reported
+    const wideRoot = renderAgentsTab(
+      uiTokens(),
+      idx,
+      { kind: 'none' },
+      NOW,
+      NOOP_AGENT_HANDLERS,
+      1280,
+      720,
+    );
+    const wideSummary = findById(wideRoot, 'agents-summary');
+    const wideUnseen = findById(wideRoot, 'agents-summary-unseen');
+    expect(wideSummary).not.toBeNull();
+    expect(wideUnseen).not.toBeNull();
+    expect(collectText(wideSummary as RecordedNode)).toEqual([
+      '5 total · 1 needs you',
+      '·',
+      '2 unseen',
+      '·',
+      '1 pinned · Context not reported',
+    ]);
+    expect(wideUnseen?.tooltipText).toBe(AGENTS_UNSEEN_TOOLTIP);
+
+    // Verify rendered list row order: pinned UnseenNew -> BlockedOne -> ActiveWorker -> UnreportedDone (newer) -> UnseenOld
+    const listText = collectText(findById(wideRoot, 'agents-list') as RecordedNode);
+    expect(listText.indexOf('UnseenNew')).toBeLessThan(listText.indexOf('BlockedOne'));
+    expect(listText.indexOf('BlockedOne')).toBeLessThan(listText.indexOf('ActiveWorker'));
+    expect(listText.indexOf('ActiveWorker')).toBeLessThan(listText.indexOf('UnreportedDone'));
+    expect(listText.indexOf('UnreportedDone')).toBeLessThan(listText.indexOf('UnseenOld'));
+    expect(listText).toContain('Finished');
+
+    // Compact render: keeps '2 unseen' with tooltip, omits 'Context not reported'
+    const compactRoot = renderAgentsTab(
+      uiTokens(),
+      idx,
+      { kind: 'none' },
+      NOW,
+      NOOP_AGENT_HANDLERS,
+      760,
+      720,
+    );
+    const compactSummary = findById(compactRoot, 'agents-summary');
+    const compactUnseen = findById(compactRoot, 'agents-summary-unseen');
+    expect(collectText(compactSummary as RecordedNode)).toEqual([
+      '5 total · 1 needs you',
+      '·',
+      '2 unseen',
+      '·',
+      '1 pinned',
+    ]);
+    expect(compactUnseen?.tooltipText).toBe(AGENTS_UNSEEN_TOOLTIP);
+
+    // Zero unseen: still prints '0 unseen' with tooltip
+    const zeroSnap = buildLiveSnapshot(
+      {
+        machines: [{ name: null, layout: 'ready' }],
+        spaces: [makeSpace({ id: 'sp-1', name: 'Alpha', active: true })],
+        panes: [],
+        agents: [],
+        terminals: [
+          makeTerminal({
+            address: 't-only',
+            name: 'SoloWorker',
+            status: 'working',
+            spaceLabel: 'sp-1',
+          }),
+        ],
+      },
+      NOW,
+    );
+    const zeroRoot = renderAgentsTab(
+      uiTokens(),
+      indexSnapshot(zeroSnap),
+      { kind: 'none' },
+      NOW,
+      NOOP_AGENT_HANDLERS,
+      1280,
+      720,
+    );
+    expect(collectText(findById(zeroRoot, 'agents-summary') as RecordedNode)).toEqual([
+      '1 total · 0 need you',
+      '·',
+      '0 unseen',
+      '·',
+      '0 pinned · Context not reported',
+    ]);
+    expect(findById(zeroRoot, 'agents-summary-unseen')?.tooltipText).toBe(AGENTS_UNSEEN_TOOLTIP);
   });
 });

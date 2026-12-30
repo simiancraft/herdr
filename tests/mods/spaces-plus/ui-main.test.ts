@@ -581,7 +581,7 @@ describe('SpacesPlus main.ts call-site pins (Review 9 step 6)', () => {
       );
     herdrMock.exec = () => {
       execCalls += 1;
-      return Promise.resolve({ code: 1, stdout: '', stderr: 'offline' });
+      return Promise.resolve({ code: 1, stdout: '', stderr: 'unavailable' });
     };
     herdrMock.window = () => ({ visible: true });
 
@@ -670,7 +670,7 @@ describe('SpacesPlus main.ts call-site pins (Review 9 step 6)', () => {
     }
   });
 
-  test('E3 T1: main.ts caches live & demo snapshots, invalidates when factory loads while terminals are quiet, cancels clockTask on close, and blocks double-click zoom on offline machines', async () => {
+  test('E3 T1: main.ts caches live & demo snapshots, invalidates when factory loads while terminals are quiet, cancels clockTask on close, and blocks double-click zoom on unavailable machines', async () => {
     const flush = () => new Promise<void>((resolve) => setTimeout(resolve, 0));
     let clockCancelCount = 0;
     let resolveBoardExec: ((res: { code: number; stdout: string; stderr: string }) => void) | null =
@@ -730,14 +730,14 @@ describe('SpacesPlus main.ts call-site pins (Review 9 step 6)', () => {
       expect(internal.cachedLiveSnapshot).toBe(snap1);
       expect(internal.cachedLiveIndex).toBe(idx1);
 
-      // 2. Double-clicking an OFFLINE machine card does NOT zoom into Galaxy, while double-clicking a connected one DOES
+      // 2. Double-clicking an UNAVAILABLE machine card does NOT zoom into Galaxy, while double-clicking a connected one DOES
       const ashCard = findById(firstRoot, 'machine-card-machine:ash');
       expect(ashCard).not.toBeNull();
       ashCard?.onClick?.({ click_count: 2 }, baseCx);
-      const afterOfflineDbl = view.render();
-      expect(findById(afterOfflineDbl, 'machine-card-machine:ash')).not.toBeNull();
+      const afterUnavailableDbl = view.render();
+      expect(findById(afterUnavailableDbl, 'machine-card-machine:ash')).not.toBeNull();
 
-      const localCard = findById(afterOfflineDbl, 'machine-card-local:');
+      const localCard = findById(afterUnavailableDbl, 'machine-card-local:');
       expect(localCard).not.toBeNull();
       localCard?.onClick?.({ click_count: 2 }, baseCx);
       const afterOnlineDbl = view.render();

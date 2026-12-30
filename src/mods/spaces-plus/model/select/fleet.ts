@@ -1,6 +1,6 @@
 /**
  * Pure fleet and agent queries, bounded sampling,
- * offline-host checks, and scan emphasis for Spaces Plus.
+ * unavailable-host checks, and scan emphasis for Spaces Plus.
  * Imports ONLY types from `../types.ts` and `./snapshot-index.ts` (zero `herdr` or `gpui-kit` deps).
  */
 
@@ -32,6 +32,32 @@ export function summarizeBodies(bodies: readonly Body[]): BodySummary {
     attention,
     moons,
   };
+}
+
+export interface AgentsSummaryCounts {
+  readonly total: number;
+  readonly blocked: number;
+  readonly unseen: number;
+  readonly pinned: number;
+}
+
+/**
+ * Counts the Agents tab summary totals in a single pass over the list.
+ * `unseen` counts ONLY bodies with `status === 'done'` and `unreadCompletion === true`
+ * (pinned included), excluding completions with unreported read state (`null`) or seen (`false`).
+ */
+export function countAgentsSummary(
+  bodies: readonly Pick<Body, 'status' | 'unreadCompletion' | 'pinned'>[],
+): AgentsSummaryCounts {
+  let blocked = 0;
+  let unseen = 0;
+  let pinned = 0;
+  for (const body of bodies) {
+    if (body.status === 'blocked') blocked += 1;
+    if (body.status === 'done' && body.unreadCompletion === true) unseen += 1;
+    if (body.pinned === true) pinned += 1;
+  }
+  return { total: bodies.length, blocked, unseen, pinned };
 }
 
 interface SamplePriorityOptions<T> {
@@ -149,9 +175,9 @@ export function blockedHelpersBelow(
 
 /**
  * Returns true if and only if the body's or attention item's HOST machine (`machineId`,
- * where its state report originates) is offline.
+ * where its state report originates) is unavailable.
  */
-export function isHostOffline(
+export function isHostUnavailable(
   item: { readonly machineId: string },
   index: Pick<SnapshotIndex, 'machineById'>,
 ): boolean {
@@ -159,29 +185,29 @@ export function isHostOffline(
 }
 
 /**
- * Returns true when `items` is non-empty and EVERY item's HOST machine is offline.
+ * Returns true when `items` is non-empty and EVERY item's HOST machine is unavailable.
  * Shared by the planet/moon helper pill so its `'! N · Last known'` rule matches badges.
  */
-export function areAllHostsOffline(
+export function areAllHostsUnavailable(
   items: readonly { readonly machineId: string }[],
   index: Pick<SnapshotIndex, 'machineById'>,
 ): boolean {
   if (items.length === 0) return false;
   for (const item of items) {
-    if (!isHostOffline(item, index)) return false;
+    if (!isHostUnavailable(item, index)) return false;
   }
   return true;
 }
 
 interface WorkingBodyCounts {
-  /** Working bodies whose HOST machine is not offline. */
+  /** Working bodies whose HOST machine is not unavailable. */
   readonly live: number;
-  /** Working bodies whose HOST machine is offline (last known). */
+  /** Working bodies whose HOST machine is unavailable (last known). */
   readonly lastKnown: number;
 }
 
 /**
- * Counts working bodies split into live (host not offline) and last-known (host offline).
+ * Counts working bodies split into live (host not unavailable) and last-known (host unavailable).
  * Single source of truth shared by the rail Working total and every system's Working pill.
  */
 export function summarizeWorkingBodies(
@@ -192,7 +218,7 @@ export function summarizeWorkingBodies(
   let lastKnown = 0;
   for (const body of bodies) {
     if (body.status !== 'working') continue;
-    if (isHostOffline(body, index)) {
+    if (isHostUnavailable(body, index)) {
       lastKnown += 1;
     } else {
       live += 1;
@@ -202,7 +228,7 @@ export function summarizeWorkingBodies(
 }
 
 /**
- * Counts working bodies whose HOST machine is not offline (rail Working total).
+ * Counts working bodies whose HOST machine is not unavailable (rail Working total).
  */
 export function countLiveWorkingBodies(
   bodies: readonly Pick<Body, 'status' | 'machineId'>[],
@@ -211,63 +237,52 @@ export function countLiveWorkingBodies(
   return summarizeWorkingBodies(bodies, index).live;
 }
 
-/**
- * Returns true if and only if an attention item's HOST machine (`item.machineId`,
- * where its state report originates) is offline.
- */
-export function isAttentionItemHostOffline(
-  item: Pick<AttentionItem, 'machineId'>,
-  index: Pick<SnapshotIndex, 'machineById'>,
-): boolean {
-  return isHostOffline(item, index);
-}
-
-export interface AttentionOfflineSummary {
+export interface AttentionUnavailableSummary {
   readonly counted: number;
-  readonly offlineHostCount: number;
-  readonly allOffline: boolean;
+  readonly unavailableHostCount: number;
+  readonly allUnavailable: boolean;
   readonly mixed: boolean;
 }
 
 /**
- * Summarizes how many attention requests attributed to `machine` come from offline hosts.
- * - `allOffline` is true when `machine.attentionCount > 0` and EVERY counted request is
- *   hosted on an offline machine, regardless of `machine.connection`.
- * - `mixed` is true when some (but not all) counted requests come from offline hosts.
+ * Summarizes how many attention requests attributed to `machine` come from unavailable hosts.
+ * - `allUnavailable` is true when `machine.attentionCount > 0` and EVERY counted request is
+ *   hosted on an unavailable machine, regardless of `machine.connection`.
+ * - `mixed` is true when some (but not all) counted requests come from unavailable hosts.
  */
-export function summarizeMachineAttentionOffline(
+export function summarizeMachineAttentionUnavailable(
   machine: Pick<Machine, 'id' | 'connection' | 'attentionCount'>,
   attentionQueue: readonly Pick<AttentionItem, 'machineId' | 'systemId'>[],
   index: Pick<SnapshotIndex, 'machineById' | 'systemById'>,
-): AttentionOfflineSummary {
+): AttentionUnavailableSummary {
   if (machine.attentionCount <= 0) {
-    return { counted: 0, offlineHostCount: 0, allOffline: false, mixed: false };
+    return { counted: 0, unavailableHostCount: 0, allUnavailable: false, mixed: false };
   }
   let counted = 0;
-  let offlineHostCount = 0;
+  let unavailableHostCount = 0;
   for (const item of attentionQueue) {
     const placedMachineId = index.systemById.get(item.systemId)?.machineId ?? item.machineId;
     if (placedMachineId !== machine.id) continue;
     counted += 1;
-    if (isHostOffline(item, index)) {
-      offlineHostCount += 1;
+    if (isHostUnavailable(item, index)) {
+      unavailableHostCount += 1;
     }
   }
   if (counted === 0) {
-    return { counted: 0, offlineHostCount: 0, allOffline: false, mixed: false };
+    return { counted: 0, unavailableHostCount: 0, allUnavailable: false, mixed: false };
   }
   return {
     counted,
-    offlineHostCount,
-    allOffline: offlineHostCount === counted,
-    mixed: offlineHostCount > 0 && offlineHostCount < counted,
+    unavailableHostCount,
+    allUnavailable: unavailableHostCount === counted,
+    mixed: unavailableHostCount > 0 && unavailableHostCount < counted,
   };
 }
 
 /**
  * Decides whether a machine's attention badge should read `'! N · Last known'`
  * rather than plain `'! N needs/need you'`: true when the machine counts at least one
- * request and every counted request is hosted on an offline machine, regardless of the
+ * request and every counted request is hosted on an unavailable machine, regardless of the
  * machine's own connection state.
  */
 export function isMachineAttentionLastKnown(
@@ -275,13 +290,13 @@ export function isMachineAttentionLastKnown(
   attentionQueue: readonly Pick<AttentionItem, 'machineId' | 'systemId'>[],
   index: Pick<SnapshotIndex, 'machineById' | 'systemById'>,
 ): boolean {
-  return summarizeMachineAttentionOffline(machine, attentionQueue, index).allOffline;
+  return summarizeMachineAttentionUnavailable(machine, attentionQueue, index).allUnavailable;
 }
 
 /**
  * Decides whether a system card's attention badge should read `'! N · Last known'`:
  * true when the system counts at least one request and every counted request in that
- * system is hosted on an offline machine, regardless of the system's machine's state.
+ * system is hosted on an unavailable machine, regardless of the system's machine's state.
  */
 export function isSystemAttentionLastKnown(
   system: Pick<System, 'id' | 'attentionCount'>,
@@ -292,15 +307,15 @@ export function isSystemAttentionLastKnown(
     return false;
   }
   let counted = 0;
-  let offlineHostCount = 0;
+  let unavailableHostCount = 0;
   for (const item of attentionQueue) {
     if (item.systemId !== system.id) continue;
     counted += 1;
-    if (isHostOffline(item, index)) {
-      offlineHostCount += 1;
+    if (isHostUnavailable(item, index)) {
+      unavailableHostCount += 1;
     }
   }
-  return counted > 0 && offlineHostCount === counted;
+  return counted > 0 && unavailableHostCount === counted;
 }
 
 /**

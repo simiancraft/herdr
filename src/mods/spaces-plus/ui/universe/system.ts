@@ -10,9 +10,9 @@ import { formatCountNoun } from '../../model/format/grammar.ts';
 import { formatAgeLabel, formatShortAge } from '../../model/format/time.ts';
 import { computeSystemPeerLayout } from '../../model/geometry.ts';
 import {
-  areAllHostsOffline,
+  areAllHostsUnavailable,
   hasWaitingInSubtree,
-  isHostOffline,
+  isHostUnavailable,
   sampleBodiesWithCap,
   scanEmphasis,
   summarizeHelpersBelow,
@@ -190,9 +190,9 @@ export function renderSystemScale(props: UniverseCanvasProps): NativeElement {
                       totalMoons: helperSubtree.total,
                       directMoons: helperSubtree.direct,
                       blockedMoons: helperSubtree.blocked,
-                      blockedMoonsLastKnown: areAllHostsOffline(helperSubtree.blocked, index),
+                      blockedMoonsLastKnown: areAllHostsUnavailable(helperSubtree.blocked, index),
                       hasWaiting,
-                      hostOffline: isHostOffline(peer, index),
+                      hostUnavailable: isHostUnavailable(peer, index),
                       isMoonWaiting: (moon) => hasWaitingInSubtree(moon, index),
                       nowMs,
                       handlers,
@@ -410,7 +410,7 @@ function renderPeerColumn(
     blockedMoons: readonly Body[];
     blockedMoonsLastKnown: boolean;
     hasWaiting: boolean;
-    hostOffline: boolean;
+    hostUnavailable: boolean;
     isMoonWaiting: (moon: Body) => boolean;
     nowMs: number;
     handlers: UniverseViewHandlers;
@@ -578,7 +578,7 @@ function renderPeerColumn(
           .child(
             statusBadge(t, planet.status, {
               compact: true,
-              lastKnown: opts.hostOffline,
+              lastKnown: opts.hostUnavailable,
               ...(blockedSuffix !== null ? { suffix: blockedSuffix } : {}),
             }),
           )
