@@ -172,12 +172,14 @@ export function renderSystemScale(props: UniverseCanvasProps): NativeElement {
                     const helperSubtree = summarizeHelpersBelow(peer.id, index);
                     const hasWaiting = hasWaitingInSubtree(peer, index);
                     const selected = selection.kind === 'body' && selection.bodyId === peer.id;
+                    const selectedMoonId = selection.kind === 'body' ? selection.bodyId : null;
                     const shuttleBetween = shuttleByPeerIdx.get(idx);
                     const card = renderPeerColumn(t, peer, {
                       frameSize: gridLayout.frameSize,
                       cardWidth: gridLayout.cardWidth,
                       compactCard: gridLayout.compactCard,
                       selected,
+                      selectedMoonId,
                       scan,
                       reducedMotion,
                       moons,
@@ -391,6 +393,7 @@ function renderPeerColumn(
   planet: Body,
   opts: {
     selected: boolean;
+    selectedMoonId: string | null;
     scan: ScanMode;
     reducedMotion: boolean;
     moons: readonly Body[];
@@ -531,6 +534,7 @@ function renderPeerColumn(
           isMoonWaiting: opts.isMoonWaiting,
           totalMoons: opts.totalMoons,
           directMoons: opts.directMoons,
+          selectedMoonId: opts.selectedMoonId,
           onSelectMoon: (moonId, cx) => opts.handlers.onSelectPlanet(moonId, cx),
         }),
       )

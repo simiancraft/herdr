@@ -70,6 +70,7 @@ export function renderPlanetScale(props: UniverseCanvasProps): NativeElement {
         isMoonWaiting: (moon) => hasWaitingInSubtree(moon, index),
         totalMoons: helperSubtree.total,
         directMoons: helperSubtree.direct,
+        selectedMoonId: props.selection.kind === 'body' ? props.selection.bodyId : null,
         onSelectMoon: (moonId, cx) => handlers.onZoomPlanet(moonId, cx),
       }),
     )

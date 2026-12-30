@@ -13,17 +13,29 @@ import {
   ASSIST_MIN_HEIGHT,
   ASSIST_MIN_WIDTH,
   ASSIST_WINDOW_SHARE,
+  areMoonsClearOfEachOther,
   computeAssistOverlaySize,
   computeDiagramWidth,
+  computeHelperPillRect,
   computeSystemPeerLayout,
   FACTORY_DIAGRAM_PAD_X,
+  HELPER_PILL_HEIGHT_PX,
+  HELPER_PILL_RESERVED_WIDTH_PX,
+  isMoonClearOfPill,
   isNarrowDiagram,
   layoutFactoryDiagram,
+  layoutPlanetMoons,
+  MOON_BASE_THETA,
+  MOON_CLEARANCE_PX,
+  MOON_DIAMETER_CARD,
+  MOON_DIAMETER_ZOOM,
+  MOON_MARK_OVERHANG_PX,
   NARROW_DIAGRAM_BREAKPOINT_W,
   quantizeViewport,
   railNavLayout,
   SYSTEM_ROW_SAFETY_MARGIN_W,
   SYSTEM_SHUTTLE_SLOT_W,
+  selectOrbitalMoons,
   stationGlyphLimit,
 } from '../../../src/mods/spaces-plus/model/geometry.ts';
 
@@ -520,5 +532,147 @@ describe('model/geometry layoutFactoryDiagram', () => {
       width: 0.9,
       height: 0.9,
     });
+  });
+
+  test('layoutPlanetMoons keeps 1-6 direct moons clear of the reserved helper pill at 650 and 1600 (card & zoom), leaves wide zoom unchanged, and caps 7-10 only when geometry requires', () => {
+    expect([
+      MOON_BASE_THETA,
+      MOON_DIAMETER_CARD,
+      MOON_DIAMETER_ZOOM,
+      MOON_MARK_OVERHANG_PX,
+      MOON_CLEARANCE_PX,
+      HELPER_PILL_HEIGHT_PX,
+      HELPER_PILL_RESERVED_WIDTH_PX,
+    ]).toEqual([-0.66, 26, 46, 4, 4, 21, 184]);
+
+    // Proof that today's old fixed placement (-0.66 + 2pi/3) overlaps the helper pill at 650
+    // on both system card (frameSize = 140) and zoomed planet (frameSize = 239):
+    const oldBottomTheta = MOON_BASE_THETA + (2 * Math.PI) / 3;
+    const oldCardR = (140 - MOON_DIAMETER_CARD) / 2;
+    const oldCardMoon1 = {
+      left: Math.round(oldCardR * (1 + Math.cos(oldBottomTheta))),
+      top: Math.round(oldCardR * (1 + Math.sin(oldBottomTheta))),
+    };
+    expect(isMoonClearOfPill(oldCardMoon1, MOON_DIAMETER_CARD, computeHelperPillRect(140))).toBe(
+      false,
+    );
+
+    const oldZoomR = (239 - MOON_DIAMETER_ZOOM) / 2;
+    const oldZoomMoon1 = {
+      left: Math.round(oldZoomR * (1 + Math.cos(oldBottomTheta))),
+      top: Math.round(oldZoomR * (1 + Math.sin(oldBottomTheta))),
+    };
+    expect(isMoonClearOfPill(oldZoomMoon1, MOON_DIAMETER_ZOOM, computeHelperPillRect(239))).toBe(
+      false,
+    );
+
+    // Every 1..6 count at 650x535 (card 140 & 169, zoom 239) and 1600x960 (card 247 & 320, zoom 664)
+    // places ALL n moons with >= 4px clearance from the reserved pill and between every pair of moons.
+    const scenarios: Array<{ scale: 'card' | 'zoom'; frameSize: number }> = [
+      { scale: 'card', frameSize: 140 },
+      { scale: 'card', frameSize: 169 },
+      { scale: 'card', frameSize: 247 },
+      { scale: 'card', frameSize: 320 },
+      { scale: 'zoom', frameSize: 239 },
+      { scale: 'zoom', frameSize: 664 },
+    ];
+    for (const s of scenarios) {
+      const pill = computeHelperPillRect(s.frameSize);
+      for (let n = 1; n <= 6; n += 1) {
+        const layout = layoutPlanetMoons({
+          frameSize: s.frameSize,
+          scale: s.scale,
+          moonCount: n,
+          hasHelperPill: true,
+        });
+        expect(layout.positions).toHaveLength(n);
+        for (const p of layout.positions) {
+          expect(isMoonClearOfPill(p, layout.diameter, pill)).toBe(true);
+        }
+        for (let i = 0; i < layout.positions.length; i += 1) {
+          for (let j = i + 1; j < layout.positions.length; j += 1) {
+            const a = layout.positions[i];
+            const b = layout.positions[j];
+            expect(a && b ? areMoonsClearOfEachOther(a, b, layout.diameter) : false).toBe(true);
+          }
+        }
+      }
+    }
+
+    // Wide zoom (1600x960, frame 664): 1..10 moons keep exact default angles unchanged
+    for (let n = 1; n <= 10; n += 1) {
+      const wide = layoutPlanetMoons({
+        frameSize: 664,
+        scale: 'zoom',
+        moonCount: n,
+        hasHelperPill: true,
+      });
+      expect(wide.mode).toBe('default');
+      expect(wide.positions).toHaveLength(n);
+      const r = (664 - MOON_DIAMETER_ZOOM) / 2;
+      for (let i = 0; i < n; i += 1) {
+        const theta = MOON_BASE_THETA + (i * 2 * Math.PI) / n;
+        expect(wide.positions[i]?.left).toBe(Math.round(r * (1 + Math.cos(theta))));
+        expect(wide.positions[i]?.top).toBe(Math.round(r * (1 + Math.sin(theta))));
+      }
+    }
+
+    // Strategy B: smallest rotation when full circle can clear (zoom 239 n=3), then open arc (zoom 239 n=5)
+    expect(
+      layoutPlanetMoons({ frameSize: 239, scale: 'zoom', moonCount: 3, hasHelperPill: true }).mode,
+    ).toBe('rotated');
+    expect(
+      layoutPlanetMoons({ frameSize: 239, scale: 'zoom', moonCount: 5, hasHelperPill: true }).mode,
+    ).toBe('arc');
+
+    // 7-10 moons: show all that fit with >= 4px clearance; cap only when geometry requires
+    const zoom650Ten = layoutPlanetMoons({
+      frameSize: 239,
+      scale: 'zoom',
+      moonCount: 10,
+      hasHelperPill: true,
+    });
+    expect(zoom650Ten.positions.length).toBe(8);
+    expect(zoom650Ten.mode).toBe('arc');
+    for (const p of zoom650Ten.positions) {
+      expect(isMoonClearOfPill(p, zoom650Ten.diameter, computeHelperPillRect(239))).toBe(true);
+    }
+
+    const cardMinSix = layoutPlanetMoons({
+      frameSize: 120,
+      scale: 'card',
+      moonCount: 6,
+      hasHelperPill: true,
+    });
+    expect(cardMinSix.positions.length).toBe(5);
+    expect(cardMinSix.mode).toBe('arc');
+
+    // selectOrbitalMoons preserves selected first, then blocked/waiting priority, then order, strictly under cap
+    const items = [
+      { id: 'm1', blocked: false },
+      { id: 'm2', blocked: false },
+      { id: 'm3', blocked: true },
+      { id: 'm4', blocked: false },
+      { id: 'm5', blocked: true },
+      { id: 'm6', blocked: false },
+    ];
+    expect(
+      selectOrbitalMoons(
+        items,
+        3,
+        (m) => m.blocked,
+        (m) => m.id === 'm6',
+      ).map((m) => m.id),
+    ).toEqual(['m3', 'm5', 'm6']);
+
+    // Strict geometric cap is never exceeded even when priority items outnumber the cap
+    expect(
+      selectOrbitalMoons(
+        items,
+        2,
+        () => true,
+        (m) => m.id === 'm4',
+      ).map((m) => m.id),
+    ).toEqual(['m1', 'm4']);
   });
 });

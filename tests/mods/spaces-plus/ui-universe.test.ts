@@ -1,4 +1,11 @@
 import { describe, expect, test } from 'bun:test';
+import {
+  areMoonsClearOfEachOther,
+  computeHelperPillRect,
+  isMoonClearOfPill,
+  MOON_DIAMETER_CARD,
+  MOON_DIAMETER_ZOOM,
+} from '../../../src/mods/spaces-plus/model/geometry.ts';
 import { buildLiveSnapshot } from '../../../src/mods/spaces-plus/model/live.ts';
 import { indexSnapshot } from '../../../src/mods/spaces-plus/model/select.ts';
 import type {
@@ -763,5 +770,119 @@ describe('Universe views call-site pins (Review 9 step 6)', () => {
     const jumpChip = findById(narrowSysRoot, 'system-below-jump-planet:t4');
     expect(jumpChip).not.toBeNull();
     expect(lastCallArg(jumpChip as RecordedNode, 'border_color')).toBe(t.blocked);
+  });
+
+  test('drawn orbital moons clear the helper pill at 650 on both system cards and zoom, and priority-cap 10 moons while keeping full counts and Direct moons list', () => {
+    // 1. System card at 650x535 (canvasWidth = 454, canvasHeight = 449, 2 planets -> frameSize = 140) with 3 direct moons
+    const sysInput: LiveInput = {
+      machines: [{ name: null, layout: 'ready' }],
+      spaces: [makeSpace({ id: 'sp-1', name: 'Alpha', machine: null, active: true })],
+      agents: [],
+      panes: [],
+      terminals: [
+        makeTerminal({ address: 't1', name: 'Lead', status: 'working', spaceLabel: 'sp-1' }),
+        makeTerminal({ address: 't2', name: 'Peer2', status: 'working', spaceLabel: 'sp-1' }),
+        makeTerminal({ address: 't3', name: 'Moon1', parent: 't1', status: 'working' }),
+        makeTerminal({
+          address: 't4',
+          name: 'Moon2',
+          parent: 't1',
+          status: 'blocked',
+          blockedKind: 'question',
+          statusMessage: 'Confirm?',
+        }),
+        makeTerminal({ address: 't5', name: 'Moon3', parent: 't1', status: 'working' }),
+      ],
+    };
+    const sysSnap = buildLiveSnapshot(sysInput, NOW);
+    const sysRoot = renderSystemScale(
+      makeUniverseProps(sysSnap, {
+        scale: 'system',
+        machineId: 'machine:local',
+        systemId: 'sys:sp-1',
+        canvasWidth: 454,
+        canvasHeight: 449,
+      }),
+    );
+    const cardPill = computeHelperPillRect(140);
+    const cardCoords = ['t3', 't4', 't5'].map((addr) => {
+      const m = sysSnap.bodies.find((b) => b.address === addr);
+      const sat = findById(sysRoot, `satellite-planet:t1-${m?.id ?? ''}`);
+      expect(sat).not.toBeNull();
+      const left = lastCallArg(sat as RecordedNode, 'left') as number;
+      const top = lastCallArg(sat as RecordedNode, 'top') as number;
+      expect(isMoonClearOfPill({ left, top }, MOON_DIAMETER_CARD, cardPill)).toBe(true);
+      return { left, top };
+    });
+    for (let i = 0; i < cardCoords.length; i += 1) {
+      for (let j = i + 1; j < cardCoords.length; j += 1) {
+        const a = cardCoords[i];
+        const b = cardCoords[j];
+        expect(a && b ? areMoonsClearOfEachOther(a, b, MOON_DIAMETER_CARD) : false).toBe(true);
+      }
+    }
+
+    // 2. Zoomed planet at 650x535 (frameSize = 239) with 10 direct moons:
+    // caps orbital satellites to 8, preserves blocked (#9) and selected (#10), keeps full pill and Direct moons (10)
+    const tenTerminals: RawTerminal[] = [
+      makeTerminal({ address: 't1', name: 'Lead', status: 'working', spaceLabel: 'sp-1' }),
+    ];
+    for (let i = 1; i <= 10; i += 1) {
+      tenTerminals.push(
+        makeTerminal({
+          address: `t${i + 1}`,
+          name: `Moon${i}`,
+          parent: 't1',
+          status: i === 9 ? 'blocked' : 'working',
+          blockedKind: i === 9 ? 'question' : null,
+          statusMessage: i === 9 ? 'Wait?' : null,
+        }),
+      );
+    }
+    const tenSnap = buildLiveSnapshot(
+      {
+        machines: [{ name: null, layout: 'ready' }],
+        spaces: [makeSpace({ id: 'sp-1', name: 'Alpha', machine: null, active: true })],
+        agents: [],
+        panes: [],
+        terminals: tenTerminals,
+      },
+      NOW,
+    );
+    const moon9 = tenSnap.bodies.find((b) => b.address === 't10');
+    const moon10 = tenSnap.bodies.find((b) => b.address === 't11');
+    expect(moon9).toBeDefined();
+    expect(moon10).toBeDefined();
+
+    const zoomRoot = renderPlanetScale(
+      makeUniverseProps(tenSnap, {
+        scale: 'planet',
+        machineId: 'machine:local',
+        systemId: 'sys:sp-1',
+        planetId: 'planet:t1',
+        selection: { kind: 'body', bodyId: moon10?.id ?? '' },
+        canvasWidth: 454,
+        canvasHeight: 449,
+      }),
+    );
+    const zoomPill = computeHelperPillRect(239);
+    const drawnSats: Array<{ id: string; left: number; top: number }> = [];
+    for (let i = 1; i <= 10; i += 1) {
+      const m = tenSnap.bodies.find((b) => b.address === `t${i + 1}`);
+      const sat = findById(zoomRoot, `satellite-planet:t1-${m?.id ?? ''}`);
+      if (sat !== null) {
+        const left = lastCallArg(sat, 'left') as number;
+        const top = lastCallArg(sat, 'top') as number;
+        expect(isMoonClearOfPill({ left, top }, MOON_DIAMETER_ZOOM, zoomPill)).toBe(true);
+        drawnSats.push({ id: m?.id ?? '', left, top });
+      }
+    }
+    expect(drawnSats).toHaveLength(8);
+    expect(drawnSats.some((s) => s.id === moon9?.id)).toBe(true);
+    expect(drawnSats.some((s) => s.id === moon10?.id)).toBe(true);
+
+    const pill = findById(zoomRoot, 'moon-request-planet:t1');
+    expect(collectText(pill as RecordedNode)).toContain('10 moons');
+    expect(collectText(zoomRoot)).toContain('Direct moons (10)');
   });
 });

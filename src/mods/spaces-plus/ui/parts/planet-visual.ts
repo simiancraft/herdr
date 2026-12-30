@@ -7,6 +7,11 @@ import {
   formatCountNoun,
   formatHelperSubtreeTooltip,
 } from '../../model/format.ts';
+import {
+  HELPER_PILL_HEIGHT_PX,
+  layoutPlanetMoons,
+  selectOrbitalMoons,
+} from '../../model/geometry.ts';
 import type { Body } from '../../model/types.ts';
 import { planetDiameter, STATUS_META } from '../meta.ts';
 import type { UiTokens } from '../theme.ts';
@@ -25,6 +30,7 @@ export function planetVisual(
     moons?: readonly Body[];
     totalMoons: number;
     directMoons?: number;
+    selectedMoonId?: string | null;
     frameSize?: number;
     onSelectMoon?: (moonId: string, cx: Context) => void;
   },
@@ -42,7 +48,20 @@ export function planetVisual(
   const accent = STATUS_META[planet.status].color(t);
   const track = Math.round(size * 1.13);
   const satellites = options.moons ?? options.blockedMoons;
-  const visible = satellites.slice(0, zoom ? 10 : 5);
+  const moonLayout = layoutPlanetMoons({
+    frameSize: frame,
+    scale: options.scale,
+    moonCount: satellites.length,
+    hasHelperPill: options.totalMoons > 0,
+  });
+  const visible = selectOrbitalMoons(
+    satellites,
+    moonLayout.positions.length,
+    (moon) =>
+      (options.isMoonWaiting ? options.isMoonWaiting(moon) : moon.status === 'blocked') ||
+      moon.status === 'error',
+    (moon) => options.selectedMoonId !== null && options.selectedMoonId === moon.id,
+  );
   const blocked = options.blockedMoons[0];
   const art = (path: string, width: number) =>
     image(path)
@@ -93,10 +112,11 @@ export function planetVisual(
           .child(alert ? '!' : ''),
       ),
     );
-  for (const [index, moon] of visible.entries()) {
-    const theta = -0.66 + (index * 2 * Math.PI) / visible.length;
-    const diameter = zoom ? 46 : 26;
-    const radius = (frame - diameter) / 2;
+  for (let index = 0; index < visible.length; index += 1) {
+    const moon = visible[index];
+    const pos = moonLayout.positions[index];
+    if (!(moon && pos)) continue;
+    const diameter = moonLayout.diameter;
     const moonWaiting = options.isMoonWaiting
       ? options.isMoonWaiting(moon)
       : moon.status === 'blocked';
@@ -106,8 +126,8 @@ export function planetVisual(
       div()
         .id(`satellite-${planet.id}-${moon.id}`)
         .absolute()
-        .left(Math.round(radius * (1 + Math.cos(theta))))
-        .top(Math.round(radius * (1 + Math.sin(theta))))
+        .left(pos.left)
+        .top(pos.top)
         .size(diameter)
         .rounded(diameter / 2)
         .bg(t.canvasBg)
@@ -160,7 +180,7 @@ export function planetVisual(
         .bottom(0)
         .right(0)
         .px(5)
-        .h(21)
+        .h(HELPER_PILL_HEIGHT_PX)
         .bg(t.panelDenseBg)
         .items_center()
         .gap(4)
