@@ -83,7 +83,9 @@ Remember the first visible request by terminal address. If it clears, use the ne
 
 ### Beside the terminal
 
-The optional split gives the focused terminal an initial width of 812 logical pixels. Keep that width steady as the window grows so the map gets the extra room. Let the operator drag the divider. Font and zoom determine the actual column count.
+The optional layout keeps Herdr’s main sidebar on the left, the focused terminal in the middle, and the map on the right. Use the sidebar’s Spaces and Agents lists to navigate without leaving the map. Choose **Fold sidebar** at the top to keep a narrow navigation rail.
+
+Start the sidebar at 268 logical pixels. Split the remaining width equally between the terminal and map until the map reaches its 640 px minimum. Below that point the terminal narrows to as little as 300 px. With two 3 px gaps, the three columns need at least 1,214 px across with the sidebar expanded. Fold the sidebar for more room or drag the divider to adjust the split. Font and zoom determine the terminal’s column count.
 
 At 640 logical pixels of map width, preserve Back, the current view, the scan control, both alert counts, and the mode switch. Shorten the breadcrumb first. Open the inspector over the right side without squeezing the remaining planets into a sliver. Keep the subject, close control, and action footer visible while the evidence scrolls.
 
