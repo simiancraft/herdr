@@ -8,6 +8,8 @@ import type { Card, SelectionTarget, Station } from '../types.ts';
 
 export const STATION_QUEUE_TARGET_H = 160;
 export const STATION_QUEUE_ONE_ROW_H = 48;
+export const STATION_QUEUE_DETAIL_ROW_H = 66;
+export const STATION_QUEUE_TWO_DETAIL_ROWS_H = STATION_QUEUE_DETAIL_ROW_H * 2;
 const STATION_QUEUE_SHORT_FLOOR_H = 64;
 const STATION_HEADER_H = 65;
 export const STATION_SUMMARY_MIN_H = 60;
@@ -56,8 +58,6 @@ interface StationSummaryLayout {
   readonly mode: StationSummaryMode;
   /** Number of whole exit rows shown (`exitCount` when `'fit'`, fitted whole rows when `'paged-exits'`, `1` when `'scroll-all'` has exits). */
   readonly visibleExitRows: number;
-  /** True when exits are paged with range/Prev/Next controls and wheel stepping (`'paged-exits'`, or `'scroll-all'` with `exitCount > 1`). */
-  readonly paged: boolean;
   /** Exact natural height of all summary blocks computed from the exported constants (`0` when `'none'`). */
   readonly naturalHeight: number;
 }
@@ -73,8 +73,8 @@ interface StationSummaryLayout {
  *   of whole rows controlled by Previous / Next buttons and single-row wheel steps).
  * - `'scroll-all'` when non-exit overhead plus one exit row exceeds `summaryCap` (e.g. `summaryCap = 60px`
  *   at 870x390 or a presence note + metrics overflowing a 156px cap): the whole summary scrolls so
- *   metrics/note remain reachable above, and when `exitCount > 1` the exits block is still paged
- *   at 1 whole row (`visibleExitRows: 1, paged: true`) so scrolling never rests on cut exit rows.
+ *   metrics/note remain reachable above, and when `exitCount > 1` it caps `visibleExitRows` to `1`
+ *   so `computeStationExitWindow` pages exits one whole row at a time (`exitWindow.paged === true`).
  */
 export function computeStationSummaryLayout(
   input: StationSummaryLayoutInput,
@@ -83,7 +83,7 @@ export function computeStationSummaryLayout(
   const exits = Math.max(0, Math.floor(input.exitCount));
   const hasTopContent = input.hasPresenceNote || input.hasMetricCells || input.hasUnavailableLine;
   if (cap === 0 || !(hasTopContent || exits > 0)) {
-    return { mode: 'none', visibleExitRows: 0, paged: false, naturalHeight: 0 };
+    return { mode: 'none', visibleExitRows: 0, naturalHeight: 0 };
   }
 
   let topBlocks = 0;
@@ -115,19 +115,18 @@ export function computeStationSummaryLayout(
   const naturalHeight = nonExitOverhead + exitsNeeded;
 
   if (naturalHeight <= cap) {
-    return { mode: 'fit', visibleExitRows: exits, paged: false, naturalHeight };
+    return { mode: 'fit', visibleExitRows: exits, naturalHeight };
   }
 
   const exitsRoom = cap - nonExitOverhead;
   if (exits > 0 && exitsRoom >= STATION_EXIT_ROW_H) {
     const fullRows = Math.floor((exitsRoom + STATION_EXIT_ROW_GAP_H) / STATION_EXIT_ROW_STRIDE_H);
-    return { mode: 'paged-exits', visibleExitRows: fullRows, paged: true, naturalHeight };
+    return { mode: 'paged-exits', visibleExitRows: fullRows, naturalHeight };
   }
 
   return {
     mode: 'scroll-all',
     visibleExitRows: exits > 0 ? 1 : 0,
-    paged: exits > 1,
     naturalHeight,
   };
 }
@@ -288,6 +287,85 @@ export function computeStationQueueHeight(
     summaryCap,
     availableHeight,
     listHeight,
+  };
+}
+
+interface StationInspectorLayoutInput {
+  canvasHeight: number;
+  hasStation: boolean;
+  hasPresenceNote: boolean;
+  hasMetricCells: boolean;
+  hasUnavailableLine: boolean;
+  exitCount: number;
+  totalContentHeight: number;
+}
+
+interface StationInspectorLayoutResult {
+  readonly fixedHeight: number;
+  readonly summaryCap: number;
+  readonly availableHeight: number;
+  readonly listHeight: number;
+  readonly summaryLayout: StationSummaryLayout;
+}
+
+/**
+ * Resolves the Station Inspector summary cap, queue height, and summary layout together (F4 / F5):
+ * when a station with fewer than `STATION_SUMMARY_MANY_EXITS_THRESHOLD` (4) exits does not fit
+ * its base cap (`'scroll-all'` or `'paged-exits'`) and fits at its natural height while leaving
+ * at least `STATION_QUEUE_TWO_DETAIL_ROWS_H` (132px, two full 66px detail rows) for the queue,
+ * raises `summaryCap` to `naturalHeight` so all exits render in `'fit'` mode with zero paging and
+ * zero summary scroll; stations with 4+ exits or below the 132px threshold keep their base cap
+ * and fallback.
+ */
+export function resolveStationInspectorLayout(
+  input: StationInspectorLayoutInput,
+): StationInspectorLayoutResult {
+  const baseQueue = computeStationQueueHeight({
+    canvasHeight: input.canvasHeight,
+    hasStation: input.hasStation,
+    hasPresenceNote: input.hasPresenceNote,
+    exitCount: input.exitCount,
+    totalContentHeight: input.totalContentHeight,
+  });
+  const baseSummary = computeStationSummaryLayout({
+    summaryCap: baseQueue.summaryCap,
+    hasPresenceNote: input.hasPresenceNote,
+    hasMetricCells: input.hasMetricCells,
+    hasUnavailableLine: input.hasUnavailableLine,
+    exitCount: input.exitCount,
+  });
+
+  if (
+    (baseSummary.mode === 'scroll-all' || baseSummary.mode === 'paged-exits') &&
+    input.exitCount < STATION_SUMMARY_MANY_EXITS_THRESHOLD
+  ) {
+    const room = Math.floor(input.canvasHeight) - baseQueue.fixedHeight;
+    const raisedQueueRoom = room - baseSummary.naturalHeight - STATION_SUMMARY_DIVIDER_H;
+    if (raisedQueueRoom >= STATION_QUEUE_TWO_DETAIL_ROWS_H) {
+      const raisedCap = baseSummary.naturalHeight;
+      const listHeight = Math.min(
+        raisedQueueRoom,
+        Math.max(STATION_QUEUE_SHORT_FLOOR_H, input.totalContentHeight),
+      );
+      return {
+        fixedHeight: baseQueue.fixedHeight,
+        summaryCap: raisedCap,
+        availableHeight: raisedQueueRoom,
+        listHeight,
+        summaryLayout: computeStationSummaryLayout({
+          summaryCap: raisedCap,
+          hasPresenceNote: input.hasPresenceNote,
+          hasMetricCells: input.hasMetricCells,
+          hasUnavailableLine: input.hasUnavailableLine,
+          exitCount: input.exitCount,
+        }),
+      };
+    }
+  }
+
+  return {
+    ...baseQueue,
+    summaryLayout: baseSummary,
   };
 }
 

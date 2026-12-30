@@ -7558,6 +7558,8 @@ function matchSamePositionDoubleClick(prev, position, nowMs, windowMs, radiusPx 
 // src/mods/spaces-plus/model/factory/layout.ts
 var STATION_QUEUE_TARGET_H = 160;
 var STATION_QUEUE_ONE_ROW_H = 48;
+var STATION_QUEUE_DETAIL_ROW_H = 66;
+var STATION_QUEUE_TWO_DETAIL_ROWS_H = STATION_QUEUE_DETAIL_ROW_H * 2;
 var STATION_QUEUE_SHORT_FLOOR_H = 64;
 var STATION_HEADER_H = 65;
 var STATION_SUMMARY_MIN_H = 60;
@@ -7590,7 +7592,7 @@ function computeStationSummaryLayout(input) {
   const exits = Math.max(0, Math.floor(input.exitCount));
   const hasTopContent = input.hasPresenceNote || input.hasMetricCells || input.hasUnavailableLine;
   if (cap === 0 || !(hasTopContent || exits > 0)) {
-    return { mode: "none", visibleExitRows: 0, paged: false, naturalHeight: 0 };
+    return { mode: "none", visibleExitRows: 0, naturalHeight: 0 };
   }
   let topBlocks = 0;
   let topHeight = 0;
@@ -7617,17 +7619,16 @@ function computeStationSummaryLayout(input) {
   const exitsNeeded = exits > 0 ? exits * STATION_EXIT_ROW_STRIDE_H - STATION_EXIT_ROW_GAP_H : 0;
   const naturalHeight = nonExitOverhead + exitsNeeded;
   if (naturalHeight <= cap) {
-    return { mode: "fit", visibleExitRows: exits, paged: false, naturalHeight };
+    return { mode: "fit", visibleExitRows: exits, naturalHeight };
   }
   const exitsRoom = cap - nonExitOverhead;
   if (exits > 0 && exitsRoom >= STATION_EXIT_ROW_H) {
     const fullRows = Math.floor((exitsRoom + STATION_EXIT_ROW_GAP_H) / STATION_EXIT_ROW_STRIDE_H);
-    return { mode: "paged-exits", visibleExitRows: fullRows, paged: true, naturalHeight };
+    return { mode: "paged-exits", visibleExitRows: fullRows, naturalHeight };
   }
   return {
     mode: "scroll-all",
     visibleExitRows: exits > 0 ? 1 : 0,
-    paged: exits > 1,
     naturalHeight
   };
 }
@@ -7704,6 +7705,50 @@ function computeStationQueueHeight(input) {
     summaryCap,
     availableHeight,
     listHeight
+  };
+}
+function resolveStationInspectorLayout(input) {
+  const baseQueue = computeStationQueueHeight({
+    canvasHeight: input.canvasHeight,
+    hasStation: input.hasStation,
+    hasPresenceNote: input.hasPresenceNote,
+    exitCount: input.exitCount,
+    totalContentHeight: input.totalContentHeight
+  });
+  const baseSummary = computeStationSummaryLayout({
+    summaryCap: baseQueue.summaryCap,
+    hasPresenceNote: input.hasPresenceNote,
+    hasMetricCells: input.hasMetricCells,
+    hasUnavailableLine: input.hasUnavailableLine,
+    exitCount: input.exitCount
+  });
+  if ((baseSummary.mode === "scroll-all" || baseSummary.mode === "paged-exits") && input.exitCount < STATION_SUMMARY_MANY_EXITS_THRESHOLD) {
+    const room = Math.floor(input.canvasHeight) - baseQueue.fixedHeight;
+    const raisedQueueRoom = room - baseSummary.naturalHeight - STATION_SUMMARY_DIVIDER_H;
+    if (raisedQueueRoom >= STATION_QUEUE_TWO_DETAIL_ROWS_H) {
+      const raisedCap = baseSummary.naturalHeight;
+      const listHeight = Math.min(
+        raisedQueueRoom,
+        Math.max(STATION_QUEUE_SHORT_FLOOR_H, input.totalContentHeight)
+      );
+      return {
+        fixedHeight: baseQueue.fixedHeight,
+        summaryCap: raisedCap,
+        availableHeight: raisedQueueRoom,
+        listHeight,
+        summaryLayout: computeStationSummaryLayout({
+          summaryCap: raisedCap,
+          hasPresenceNote: input.hasPresenceNote,
+          hasMetricCells: input.hasMetricCells,
+          hasUnavailableLine: input.hasUnavailableLine,
+          exitCount: input.exitCount
+        })
+      };
+    }
+  }
+  return {
+    ...baseQueue,
+    summaryLayout: baseSummary
   };
 }
 var BOARD_CONFIG_HEADER_H = 46;
@@ -10899,8 +10944,8 @@ function renderMachineInspector(props2, machine) {
 // src/mods/spaces-plus/ui/inspector/station.ts
 import { h_flex as h_flex20, Input as Input2, Scrollbar as Scrollbar3, v_flex as v_flex19, v_virtual_list as v_virtual_list3 } from "gpui-base";
 import { div as div20 } from "gpui-kit";
-var LANE_ROW_COMPACT_H = 48;
-var LANE_ROW_DETAIL_H = 66;
+var LANE_ROW_COMPACT_H = STATION_QUEUE_ONE_ROW_H;
+var LANE_ROW_DETAIL_H = STATION_QUEUE_DETAIL_ROW_H;
 function renderStationInspector(props2, factory, factoryIndex, station, allLaneCards, isUnclassified) {
   const { t, laneFilter, laneSearchInput, familyKey, nowMs, handlers } = props2;
   const filtered = filterLane(allLaneCards, laneFilter, factoryIndex.cardSearchText);
@@ -10919,19 +10964,18 @@ function renderStationInspector(props2, factory, factoryIndex, station, allLaneC
   );
   let totalLaneHeight = 0;
   for (const h of rowHeights) totalLaneHeight += h;
-  const { summaryCap, listHeight: laneListHeight } = computeStationQueueHeight({
+  const {
+    summaryCap,
+    listHeight: laneListHeight,
+    summaryLayout
+  } = resolveStationInspectorLayout({
     canvasHeight: props2.canvasHeight,
     hasStation: station !== null,
     hasPresenceNote: presenceNote !== null,
+    hasMetricCells: metricCells.length > 0,
+    hasUnavailableLine: metricsSummary !== null && metricsSummary.unavailableLine !== null,
     exitCount: station?.exits.length ?? 0,
     totalContentHeight: totalLaneHeight
-  });
-  const summaryLayout = computeStationSummaryLayout({
-    summaryCap,
-    hasPresenceNote: presenceNote !== null,
-    hasMetricCells: metricCells.length > 0,
-    hasUnavailableLine: metricsSummary?.unavailableLine !== null && metricsSummary !== null,
-    exitCount: station?.exits.length ?? 0
   });
   const summaryParts = [];
   if (station && summaryLayout.mode !== "none") {
@@ -10972,7 +11016,6 @@ function renderStationInspector(props2, factory, factoryIndex, station, allLaneC
         summaryLayout.visibleExitRows,
         station.exits.length
       );
-      const showExitPaging = summaryLayout.paged && exitWindow.paged;
       const visibleExits = station.exits.slice(exitWindow.start, exitWindow.end);
       const exitRows = visibleExits.map((ex, offset) => {
         const absIdx = exitWindow.start + offset;
@@ -10999,7 +11042,7 @@ function renderStationInspector(props2, factory, factoryIndex, station, allLaneC
       const exitsHeader = h_flex20().id("station-exits-header").w_full().h(STATION_EXITS_HEADER_H).flex_none().items_center().justify_between().gap(8).child(
         div20().text_size(11).font_semibold().text_color(t.textDim).child(`LEGAL EXITS (${station.exits.length})`)
       ).when(
-        showExitPaging,
+        exitWindow.paged,
         (el) => el.child(
           h_flex20().flex_none().items_center().gap(6).child(
             div20().id("station-exits-range").text_size(11).text_color(t.textDim).child(exitWindow.rangeText ?? "")
@@ -11035,7 +11078,7 @@ function renderStationInspector(props2, factory, factoryIndex, station, allLaneC
         )
       );
       const exitsList = v_flex19().id("station-exits-list").w_full().gap(STATION_EXIT_ROW_GAP_H).when(
-        showExitPaging,
+        exitWindow.paged,
         (el) => el.on_scroll_wheel((event, cx) => {
           const dy = event.delta.y;
           if (dy === 0) return;
