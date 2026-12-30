@@ -1,7 +1,12 @@
 import { h_flex, v_flex } from 'gpui-base';
 import type { NativeElement } from 'gpui-kit';
 import { div } from 'gpui-kit';
-import { formatAgeLabel, formatShortAge, formatSoftwareLine } from '../../model/format.ts';
+import {
+  formatAgeLabel,
+  formatCountNoun,
+  formatShortAge,
+  planetCardPresentation,
+} from '../../model/format.ts';
 import { computeSystemPeerLayout } from '../../model/geometry.ts';
 import { sampleBodiesWithCap, scanEmphasis } from '../../model/select.ts';
 import type { Body, ScanMode } from '../../model/types.ts';
@@ -98,7 +103,7 @@ export function renderSystemScale(props: UniverseCanvasProps): NativeElement {
                 .text_size(12)
                 .text_color(t.textMuted)
                 .child(
-                  `${peers.length} planets · ${gridLayout.columnsPerRow} in first row · ↓ ${wrappedPeers.length} more below (scroll)`,
+                  `${formatCountNoun(peers.length, 'planet', 'planets')} · ${gridLayout.columnsPerRow} in first row · ↓ ${wrappedPeers.length} more below (scroll)`,
                 ),
             )
             .child(
@@ -391,11 +396,7 @@ function renderPeerColumn(
         ? t.error
         : t.transparent;
 
-  const heading = planet.labelKind === 'title' && planet.software ? planet.software : planet.label;
-  const modelRow =
-    planet.modelName !== null || planet.software !== null
-      ? formatSoftwareLine(planet)
-      : (planet.title ?? 'Agent');
+  const cardText = planetCardPresentation(planet);
   const blockedSuffix =
     planet.status === 'blocked' && planet.sinceMs !== null
       ? opts.compactCard
@@ -420,7 +421,7 @@ function renderPeerColumn(
       .on_click((e, cx) => {
         opts.handlers.onClickPlanet(planet.id, e.click_count, cx);
       })
-      // Centered role/title + terminal address
+      // Centered title/role + software and terminal address
       .child(
         v_flex()
           .w_full()
@@ -437,7 +438,8 @@ function renderPeerColumn(
                   .text_size(opts.compactCard ? 16 : 19)
                   .text_color(t.text)
                   .truncate()
-                  .child(heading),
+                  .tooltip(cardText.heading)
+                  .child(cardText.heading),
               )
               .when(planet.pinned === true, (el) =>
                 el.child(div().flex_none().text_size(11).text_color(t.cyan).child('★')),
@@ -445,13 +447,14 @@ function renderPeerColumn(
           )
           .child(
             div()
-              .text_size(11)
+              .max_w_full()
+              .text_size(11.5)
               .text_color(t.textDim)
               .truncate()
-              .child(`${planet.address} · ${planet.labelKind === 'title' ? 'terminal' : 'planet'}`),
+              .child(cardText.subtitle),
           ),
       )
-      // Aligned compact metrics strip
+      // Aligned compact metrics strip (model/ownership only; software is shown beneath heading)
       .child(
         v_flex()
           .w_full()
@@ -461,13 +464,13 @@ function renderPeerColumn(
           .bg(t.scrimPlate)
           .child(
             div()
-              .text_size(13)
+              .text_size(opts.compactCard ? 12 : 13)
               .text_color(opts.scan === 'ownership' ? t.cyanMuted : t.textMuted)
               .truncate()
               .child(
                 opts.scan === 'ownership'
-                  ? `${planet.software ?? 'Agent'} · ${planet.account ?? 'account unknown'}`
-                  : modelRow,
+                  ? (planet.account ?? 'account unknown')
+                  : cardText.modelLine,
               ),
           )
           .child(

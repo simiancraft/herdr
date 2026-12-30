@@ -277,8 +277,19 @@ const DEMO_EVENTS_PRESENTATION: EventsModePresentation = {
   footerEmptyText: 'Demo timeline · no events',
 };
 
-export function eventsModePresentation(mode: SnapshotMode): EventsModePresentation {
-  return mode === 'demo' ? DEMO_EVENTS_PRESENTATION : LIVE_EVENTS_PRESENTATION;
+const LIVE_EVENTS_PRESENTATION_WITH_UNKNOWN: EventsModePresentation = {
+  ...LIVE_EVENTS_PRESENTATION,
+  filters: [...LIVE_EVENTS_PRESENTATION.filters, { id: 'unknown', label: 'Unknown' }],
+};
+
+export function eventsModePresentation(
+  mode: SnapshotMode,
+  opts?: { hasUnknownStatus?: boolean },
+): EventsModePresentation {
+  if (mode === 'demo') return DEMO_EVENTS_PRESENTATION;
+  return opts?.hasUnknownStatus === true
+    ? LIVE_EVENTS_PRESENTATION_WITH_UNKNOWN
+    : LIVE_EVENTS_PRESENTATION;
 }
 
 const LIVE_SHELL_PRESENTATION: ShellModePresentation = {

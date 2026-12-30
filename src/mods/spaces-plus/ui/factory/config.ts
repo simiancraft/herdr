@@ -28,6 +28,7 @@ export function renderBoardConfigForm(
     parsed.url === controls.configuredUrl &&
     controls.machineDraft === controls.configuredMachine;
   const saveBlockedByLoad = controls.savingOrLoading && isSameSavedConfig;
+  const saveDisabled = parsed === null || saveBlockedByLoad;
 
   const machineChoices: (string | null)[] = [null];
   const seen = new Set<string>();
@@ -98,7 +99,7 @@ export function renderBoardConfigForm(
               !hasDraft
                 ? 'Accepts https://github.com/orgs/<login>/projects/<n> or https://github.com/users/<login>/projects/<n>.'
                 : parsed !== null
-                  ? `Ready: ${parsed.url}`
+                  ? `Ready: ${parsed.url} · Press Enter to save & load`
                   : 'Enter a valid GitHub org or user project URL (orgs/<login>/projects/<n> or users/<login>/projects/<n>).',
             ),
         ),
@@ -136,8 +137,8 @@ export function renderBoardConfigForm(
       actionButton(t, {
         id: 'factory-config-save',
         label: saveBlockedByLoad ? 'Loading...' : 'Save & load',
-        active: parsed !== null && !saveBlockedByLoad,
-        disabled: parsed === null || saveBlockedByLoad,
+        active: !saveDisabled,
+        disabled: saveDisabled,
         tooltip:
           parsed === null
             ? 'Enter a valid GitHub org or user project URL first'

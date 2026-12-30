@@ -19,7 +19,7 @@ In the Factory, hover a card symbol to see why it is marked. Rose means the card
 
 Click a planet or moon to inspect it. Choose **Zoom** for a closer view. Use **Back** to return. In a system, select a working directory to inspect its agent. Hover a shortened path to read it in full.
 
-**Peek** shows the terminal. **Assist** opens it for interaction and leaves the answer to you. **Focus** takes you to its pane when available. **Pin** changes its pinned state. These four terminal actions are disabled while inspecting an event and in **Demo**. A real card’s **GitHub** button opens the current page, even when you are inspecting an older event. Demo links are disabled.
+**Peek** shows the terminal. **Assist** opens it for interaction and leaves the answer to you. **Focus** takes you to its pane when available. **Pin** changes its pinned state. These four terminal actions are disabled while inspecting an event and in **Demo**. A real card’s **GitHub** button opens the current page, even when you are inspecting the latest reported state. Demo links are disabled.
 
 The optional layout starts the conversation at 812 logical pixels. The map takes the remaining width. Drag the divider to adjust the split. In narrow views the inspector opens over the map. Switch layouts at any time to return to your usual workspace.
 
@@ -54,7 +54,7 @@ The TypeScript source lives in `src/mods/spaces-plus/`. Herdr supplies machines,
 - **Demo** uses fictional data throughout. The preview uses a limited fixture. Only the demo offers Communication, Consumption, Context, and Ownership scans. Herdr does not currently supply message history, token rates, context usage, or account ownership. Live mode leaves unavailable measurements unknown. A terminal title can identify an agent even when the agent has supplied no activity message.
 - Herdr can show a helper as a moon only when it has its own reported terminal and a known parent. Helpers running entirely inside another program are invisible to the map.
 - Live keeps one current state per reporting agent. Only Demo has a scripted timeline with exchanges and gaps.
-- Live screens can include private names, directories, tasks, and terminal output. Use Demo for public screenshots.
+- Live screens can include private names, directories, tasks, and terminal output. Use Demo for public screenshots. Before sharing any screenshot, check the whole frame, even in Demo. Herdr notices and other panes can appear over the mod and reveal real session names.
 
 ## Done when
 

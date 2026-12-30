@@ -43,6 +43,7 @@ interface NavHistoryEntry {
   familyKey: string | null;
   laneFilter: string;
   laneScrollAnchorId: string | null;
+  inspectorScrollIndex: number | null;
   narrowFactoryBranch: FactoryColumn;
   focusedPhaseId: string | null;
   eventFilter: EventFilter;
@@ -57,6 +58,7 @@ export interface NavState {
   familyKey: string | null;
   laneFilter: string;
   laneScrollAnchorId: string | null;
+  inspectorScrollIndex: number | null;
   narrowFactoryBranch: FactoryColumn;
   focusedPhaseId: string | null;
   eventFilter: EventFilter;
@@ -88,7 +90,13 @@ export type NavAction =
   | { type: 'follow-station-exit'; factoryId: string; stationId: string }
   | { type: 'back-to-station'; factoryId: string; stationId: string; anchorCardId: string }
   | { type: 'select-unclassified'; factoryId: string }
-  | { type: 'select-card'; factoryId: string; cardId: string; fromStationId: string | null }
+  | {
+      type: 'select-card';
+      factoryId: string;
+      cardId: string;
+      fromStationId: string | null;
+      sourceScrollIndex?: number | null;
+    }
   | { type: 'jump-to-card'; factoryId: string; cardKey: string }
   | { type: 'toggle-phase'; factoryId: string; phaseId: string }
   | { type: 'focus-phase'; factoryId: string; phaseId: string }
@@ -120,6 +128,7 @@ function cloneCollapsedPhases(
 function makeHistoryEntry(
   state: NavState,
   laneScrollAnchorOverride?: string | null,
+  inspectorScrollIndexOverride?: number | null,
 ): NavHistoryEntry {
   return {
     camera: state.camera,
@@ -129,6 +138,10 @@ function makeHistoryEntry(
     laneFilter: state.laneFilter,
     laneScrollAnchorId:
       laneScrollAnchorOverride !== undefined ? laneScrollAnchorOverride : state.laneScrollAnchorId,
+    inspectorScrollIndex:
+      inspectorScrollIndexOverride !== undefined
+        ? inspectorScrollIndexOverride
+        : state.inspectorScrollIndex,
     narrowFactoryBranch: state.narrowFactoryBranch,
     focusedPhaseId: state.focusedPhaseId,
     eventFilter: state.eventFilter,
@@ -136,8 +149,15 @@ function makeHistoryEntry(
   };
 }
 
-function pushHistory(state: NavState, laneScrollAnchorOverride?: string | null): NavHistoryEntry[] {
-  const next = [...state.history, makeHistoryEntry(state, laneScrollAnchorOverride)];
+function pushHistory(
+  state: NavState,
+  laneScrollAnchorOverride?: string | null,
+  inspectorScrollIndexOverride?: number | null,
+): NavHistoryEntry[] {
+  const next = [
+    ...state.history,
+    makeHistoryEntry(state, laneScrollAnchorOverride, inspectorScrollIndexOverride),
+  ];
   if (next.length > MAX_HISTORY_ENTRIES) {
     return next.slice(next.length - MAX_HISTORY_ENTRIES);
   }
@@ -213,6 +233,7 @@ export function createInitialNavState(opts: {
     familyKey: null,
     laneFilter: '',
     laneScrollAnchorId: null,
+    inspectorScrollIndex: null,
     narrowFactoryBranch: 'delivery',
     focusedPhaseId: null,
     eventFilter: 'all',
@@ -501,6 +522,23 @@ export function navigate(
   snapshot: SpacesPlusSnapshot,
   index: SnapshotIndex,
 ): NavState {
+  const next = reduceNav(state, action, snapshot, index);
+  if (next === state || action.type === 'back') return next;
+  if (
+    next.inspectorScrollIndex !== null &&
+    selectionSubjectKey(next.selection) !== selectionSubjectKey(state.selection)
+  ) {
+    return { ...next, inspectorScrollIndex: null };
+  }
+  return next;
+}
+
+function reduceNav(
+  state: NavState,
+  action: NavAction,
+  snapshot: SpacesPlusSnapshot,
+  index: SnapshotIndex,
+): NavState {
   switch (action.type) {
     case 'switch-tab': {
       if (state.camera.tab === action.tab) {
@@ -510,6 +548,7 @@ export function navigate(
         ...state,
         camera: defaultCameraForTab(action.tab),
         selection: { kind: 'none' },
+        inspectorScrollIndex: null,
         focusedPhaseId: null,
         expandedLists: [],
         history: pushHistory(state),
@@ -539,6 +578,7 @@ export function navigate(
         familyKey: prev.familyKey,
         laneFilter: prev.laneFilter,
         laneScrollAnchorId: prev.laneScrollAnchorId,
+        inspectorScrollIndex: prev.inspectorScrollIndex,
         narrowFactoryBranch: prev.narrowFactoryBranch,
         focusedPhaseId: prev.focusedPhaseId,
         eventFilter: prev.eventFilter,
@@ -807,13 +847,14 @@ export function navigate(
         ...state,
         camera,
         focusedPhaseId: null,
+        inspectorScrollIndex: null,
         selection: {
           kind: 'card',
           factoryId: action.factoryId,
           cardId: action.cardId,
           fromStationId: action.fromStationId,
         },
-        history: pushHistory(state, action.cardId),
+        history: pushHistory(state, action.cardId, action.sourceScrollIndex ?? null),
       };
     }
 
@@ -827,6 +868,7 @@ export function navigate(
       return {
         ...state,
         camera: { tab: 'factories', factoryId: factory.id },
+        inspectorScrollIndex: null,
         selection: {
           kind: 'card',
           factoryId: factory.id,
@@ -994,6 +1036,7 @@ export function navigate(
         familyKey: null,
         laneFilter: '',
         laneScrollAnchorId: null,
+        inspectorScrollIndex: null,
         narrowFactoryBranch: 'delivery',
         focusedPhaseId: null,
         eventFilter: 'all',
@@ -1029,6 +1072,7 @@ export function navigate(
       return {
         ...state,
         selection: { kind: 'none' },
+        inspectorScrollIndex: null,
         replayEventId: clearingEventInspection ? null : state.replayEventId,
         expandedLists,
       };

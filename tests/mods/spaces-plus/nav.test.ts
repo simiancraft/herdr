@@ -1312,7 +1312,7 @@ describe('resolveEscape, attention, replay, and toggle-demo', () => {
     expect(matchSamePositionDoubleClick(first.nextState, { x: 1412, y: 453 }, 999, 350)).toBeNull();
   });
 
-  test('jumping from a blocked card to a blocker card pushes history so Back returns to the blocked card', () => {
+  test('jumping from a blocked card to a blocker card pushes history and restores source scroll index on Back', () => {
     const { snapshot, index } = makeFixture();
     let state = createInitialNavState({ demo: false, initialTab: 'factories', initialScale: null });
     state = navigate(
@@ -1327,11 +1327,18 @@ describe('resolveEscape, attention, replay, and toggle-demo', () => {
       cardId: 'card-1',
       fromStationId: 'st-h1',
     });
+    expect(state.inspectorScrollIndex).toBeNull();
 
-    // Follow blocker link to card-2
+    // Follow blocker link at direct-child index 7 -> target card opens at top (scroll index null)
     state = navigate(
       state,
-      { type: 'select-card', factoryId: 'fac-1', cardId: 'card-2', fromStationId: null },
+      {
+        type: 'select-card',
+        factoryId: 'fac-1',
+        cardId: 'card-2',
+        fromStationId: null,
+        sourceScrollIndex: 7,
+      },
       snapshot,
       index,
     );
@@ -1341,8 +1348,34 @@ describe('resolveEscape, attention, replay, and toggle-demo', () => {
       cardId: 'card-2',
       fromStationId: null,
     });
+    expect(state.inspectorScrollIndex).toBeNull();
 
-    // Back returns to the blocked card (card-1) with its original station context
+    // Follow nested blocker link at index 5 on card-2 -> card-3 opens at top
+    state = navigate(
+      state,
+      {
+        type: 'select-card',
+        factoryId: 'fac-1',
+        cardId: 'card-3',
+        fromStationId: null,
+        sourceScrollIndex: 5,
+      },
+      snapshot,
+      index,
+    );
+    expect(state.inspectorScrollIndex).toBeNull();
+
+    // First Back restores card-2 at scroll index 5
+    state = navigate(state, { type: 'back' }, snapshot, index);
+    expect(state.selection).toEqual({
+      kind: 'card',
+      factoryId: 'fac-1',
+      cardId: 'card-2',
+      fromStationId: null,
+    });
+    expect(state.inspectorScrollIndex).toBe(5);
+
+    // Second Back restores card-1 with original station context and scroll index 7
     state = navigate(state, { type: 'back' }, snapshot, index);
     expect(state.selection).toEqual({
       kind: 'card',
@@ -1350,5 +1383,15 @@ describe('resolveEscape, attention, replay, and toggle-demo', () => {
       cardId: 'card-1',
       fromStationId: 'st-h1',
     });
+    expect(state.inspectorScrollIndex).toBe(7);
+
+    // Switching to another subject via a non-back action clears inspectorScrollIndex
+    const switched = navigate(
+      state,
+      { type: 'select-station', factoryId: 'fac-1', stationId: 'st-h1' },
+      snapshot,
+      index,
+    );
+    expect(switched.inspectorScrollIndex).toBeNull();
   });
 });

@@ -254,8 +254,23 @@ export default class SpacesPlus extends View {
       this.dispatch({ type: 'select-station', factoryId, stationId }, cx),
     onSelectUnclassified: (factoryId: string, cx: Context) =>
       this.dispatch({ type: 'select-unclassified', factoryId }, cx),
-    onSelectIssue: (factoryId: string, cardId: string, fromStationId: string | null, cx: Context) =>
-      this.dispatch({ type: 'select-card', factoryId, cardId, fromStationId }, cx),
+    onSelectIssue: (
+      factoryId: string,
+      cardId: string,
+      fromStationId: string | null,
+      cx: Context,
+      sourceScrollIndex?: number | null,
+    ) =>
+      this.dispatch(
+        {
+          type: 'select-card',
+          factoryId,
+          cardId,
+          fromStationId,
+          ...(sourceScrollIndex !== undefined ? { sourceScrollIndex } : {}),
+        },
+        cx,
+      ),
     onTogglePhase: (phaseId: string, cx: Context) => {
       const { snapshot, index } = this.currentData();
       const fac = activeFactory(snapshot, index, cameraFields(this.nav.camera).factoryId);
@@ -333,8 +348,14 @@ export default class SpacesPlus extends View {
     onSelectExchange: this.universeHandlers.onSelectExchange,
     onSelectWorkstation: this.universeHandlers.onSelectWorkstation,
     onSelectIssue: this.guardClick(
-      (factoryId: string, cardId: string, fromStationId: string | null, cx: Context) =>
-        this.factoryHandlers.onSelectIssue(factoryId, cardId, fromStationId, cx),
+      (
+        factoryId: string,
+        cardId: string,
+        fromStationId: string | null,
+        cx: Context,
+        sourceScrollIndex?: number | null,
+      ) =>
+        this.factoryHandlers.onSelectIssue(factoryId, cardId, fromStationId, cx, sourceScrollIndex),
     ),
     onFollowStationExit: this.guardClick((factoryId: string, stationId: string, cx: Context) =>
       this.dispatch({ type: 'follow-station-exit', factoryId, stationId }, cx),
@@ -676,10 +697,10 @@ export default class SpacesPlus extends View {
     const nextKey = selectionSubjectKey(next.selection);
     const subjectChanged = prevKey !== nextKey;
 
-    // Reset inspector body scroll ONLY when switching to a different subject;
-    // expanding moons or sub-lists on the same subject preserves exact scroll offset.
+    // Reset inspector body scroll when switching to a different subject, or restore
+    // the clicked item's index when returning via Back from a followed blocker or parent.
     if (subjectChanged && next.selection.kind !== 'none') {
-      this.inspectorScrollHandle?.scroll_to_item(0);
+      this.inspectorScrollHandle?.scroll_to_item(next.inspectorScrollIndex ?? 0);
     }
 
     if (next.selection.kind !== 'station' && next.selection.kind !== 'unclassified') {
@@ -822,8 +843,9 @@ export default class SpacesPlus extends View {
     const expandedSet: ReadonlySet<string> = new Set(this.nav.expandedLists);
 
     const isReplay = this.isReplaying();
+    const hasUnknownStatus = snapshot.bodies.some((body) => body.status === 'unknown');
     const modePresentation = shellModePresentation(snapshot.mode);
-    const eventsPresentation = eventsModePresentation(snapshot.mode);
+    const eventsPresentation = eventsModePresentation(snapshot.mode, { hasUnknownStatus });
     const bodyActionsFor = (body: Body) => bodyActions(body, snapshot.mode, isReplay);
     const attentionAssistFor = (bodyPresent: boolean) =>
       attentionAssistAction(bodyPresent, snapshot.mode, isReplay);

@@ -1,8 +1,8 @@
 import { describe, expect, test } from 'bun:test';
-import { mkdtempSync, rmSync, writeFileSync } from 'node:fs';
+import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
-import { join } from 'node:path';
-import { cleanTerms, collectFiles, scan } from './private.ts';
+import { join, resolve } from 'node:path';
+import { cleanTerms, collectFiles, scan, scanTarget } from './private.ts';
 
 const found = (text: string, terms: string[] = []) => scan(text, terms).map((f) => f.text);
 // Put together here, so that this file does not hold what the check refuses.
@@ -73,6 +73,76 @@ describe('collectFiles', () => {
       expect(byPath.has('ignored.txt')).toBe(false);
       expect(byPath.has('binary.bin')).toBe(true);
       expect(byPath.get('binary.bin')).toBe('');
+    } finally {
+      rmSync(dir, { recursive: true, force: true });
+    }
+  });
+});
+
+describe('scanTarget and --file in linked worktrees', () => {
+  test('skips local filesystem path for external --file targets while still scanning message text and repo paths', () => {
+    const worktreeMsgPath = path(
+      '',
+      'home',
+      'ann',
+      'zanzibar',
+      'repo',
+      '.git',
+      'worktrees',
+      'wt',
+      'MERGE_MSG',
+    );
+
+    // Clean merge message at an external linked-worktree path produces no findings
+    expect(
+      scanTarget(
+        { path: worktreeMsgPath, text: "Merge branch 'main' into feat/example\n", scanPath: false },
+        ['zanzibar'],
+      ),
+    ).toEqual([]);
+
+    // Private content inside the merge message is still caught with exact line numbers
+    expect(
+      scanTarget(
+        {
+          path: worktreeMsgPath,
+          text: `Merge branch 'main'\n\nfrom ${path('', 'home', 'ann', 'code')} on zanzibar\n`,
+          scanPath: false,
+        },
+        ['zanzibar'],
+      ),
+    ).toEqual([
+      { line: 3, what: "a person's home folder", text: path('', 'home', 'ann') },
+      { line: 3, what: 'a name from this setup', text: 'zanzibar' },
+    ]);
+
+    // Repository files still scan their committed path as well as their content
+    expect(
+      scanTarget({ path: 'docs/zanzibar-notes.md', text: 'clean content\n', scanPath: true }, [
+        'zanzibar',
+      ]),
+    ).toEqual([{ line: 1, what: 'a name from this setup', text: 'zanzibar' }]);
+  });
+
+  test('CLI --file accepts a clean linked-worktree MERGE_MSG under a home path and rejects a private message', () => {
+    const dir = mkdtempSync(join(tmpdir(), 'private-wt-'));
+    try {
+      const msgDir = join(dir, 'home', 'ann', 'repo', '.git', 'worktrees', 'wt');
+      mkdirSync(msgDir, { recursive: true });
+      const msgFile = join(msgDir, 'MERGE_MSG');
+      const script = resolve(import.meta.dir, 'private.ts');
+
+      writeFileSync(msgFile, "Merge branch 'main' into feat/example\n");
+      const cleanRun = Bun.spawnSync(['bun', script, '--file', msgFile], {
+        env: { ...process.env, CI: '1' },
+      });
+      expect(cleanRun.exitCode).toBe(0);
+
+      writeFileSync(msgFile, `Merge note with ${path('', 'home', 'ann', 'secret')}\n`);
+      const dirtyRun = Bun.spawnSync(['bun', script, '--file', msgFile], {
+        env: { ...process.env, CI: '1' },
+      });
+      expect(dirtyRun.exitCode).toBe(1);
     } finally {
       rmSync(dir, { recursive: true, force: true });
     }

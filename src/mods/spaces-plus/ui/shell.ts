@@ -411,12 +411,15 @@ export function renderLeftRail(props: ShellProps): NativeElement {
   const attentionTotal = snapshot.attentionQueue.length;
   const currentFactory: Factory | null = activeFactory(snapshot, index, factoryId);
 
+  const hasUnknownStatus = snapshot.bodies.some((body) => body.status === 'unknown');
   const machineCountLabel =
     unknownMachines.length > 0
       ? `online · ${unknownMachines.length} unknown`
       : loadingMachines.length > 0
         ? `online · ${loadingMachines.length} loading`
-        : 'online machines';
+        : connectedMachines.length === 1
+          ? 'online machine'
+          : 'online machines';
 
   const coldStartSystem = resolveColdStartSystem(snapshot);
   const showLowerCards = !(narrowWindow && inspectorOpen);
@@ -497,7 +500,15 @@ export function renderLeftRail(props: ShellProps): NativeElement {
                   connectedMachines.length > 0 ? t.text : t.textMuted,
                 ),
               )
-              .child(metricPill(t, '◈', String(workingTotal), 'working agents', t.working))
+              .child(
+                metricPill(
+                  t,
+                  '◈',
+                  String(workingTotal),
+                  workingTotal === 1 ? 'working agent' : 'working agents',
+                  t.working,
+                ),
+              )
               .child(
                 metricPill(
                   t,
@@ -557,17 +568,13 @@ export function renderLeftRail(props: ShellProps): NativeElement {
             .child(sectionEyebrow(t, 'Factory board'))
             .child(div().text_size(12.5).font_medium().text_color(t.link).child('Set up board  →'))
             .child(
-              div()
-                .text_size(11)
-                .text_color(t.textDim)
-                .truncate()
-                .child('Connect a GitHub Projects v2 board'),
+              div().text_size(11).text_color(t.textDim).truncate().child('Connect GitHub Projects'),
             ),
         ),
       )
       // Contextual lower cards (stacked independently, rail ends with its content)
       .when(showLowerCards && tab === 'universe', (el) =>
-        el.child(renderUniverseRailCard(t, index, scale, planetId, handlers)),
+        el.child(renderUniverseRailCard(t, index, scale, planetId, hasUnknownStatus, handlers)),
       )
       .when(showLowerCards && tab === 'factories' && currentFactory !== null, (el) =>
         el.child(
@@ -582,6 +589,7 @@ function renderUniverseRailCard(
   index: SnapshotIndex,
   scale: UniverseScale,
   planetId: string | null,
+  hasUnknownStatus: boolean,
   handlers: ShellHandlers,
 ): NativeElement {
   const activePlanet = planetId !== null ? (index.bodyById.get(planetId) ?? null) : null;
@@ -665,6 +673,9 @@ function renderUniverseRailCard(
     .child(div().text_size(12).text_color(t.working).child('◈ Working'))
     .child(div().text_size(12).text_color(t.blocked).child('! Waiting for you'))
     .child(div().text_size(12).text_color(t.done).child('● Finished · unseen result'))
+    .when(hasUnknownStatus, (el) =>
+      el.child(div().text_size(12).text_color(t.textDim).child('? Unknown status')),
+    )
     .child(div().text_size(12).text_color(t.textDim).child('☾ Moon · child agent'))
     .child(hairlineH(t))
     .child(

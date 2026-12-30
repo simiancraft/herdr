@@ -62,15 +62,26 @@ export function formatCardRefLabel(
   return `#${number}`;
 }
 
+/** Canvas widths below this threshold use the compact family banner so nothing clips at 650 px. */
+const COMPACT_FAMILY_BANNER_MAX_W = 600;
+
+export function isCompactFamilyBanner(canvasWidth: number): boolean {
+  return canvasWidth < COMPACT_FAMILY_BANNER_MAX_W;
+}
+
 /** Formats the family filter banner with singular/plural child count and qualified parent ref. */
 export function formatFamilyBannerText(
   family: Pick<FamilySummary, 'familyKey' | 'childIssueIds'>,
   currentRepository: string | null,
   ambiguousNumbers?: ReadonlySet<number>,
+  compact = false,
 ): string {
   const count = family.childIssueIds.length;
   const childWord = count === 1 ? 'child' : 'children';
   const ref = formatCardRefLabel(family.familyKey, currentRepository, ambiguousNumbers);
+  if (compact) {
+    return `⑂ Parent ${ref} · ${count} ${childWord}`;
+  }
   return `⑂ Family filter · Parent ${ref} (${count} ${childWord} highlighted; unrelated work dimmed)`;
 }
 

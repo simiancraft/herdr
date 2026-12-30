@@ -46,6 +46,13 @@ const PATTERNS: { what: string; pattern: RegExp }[] = [
 
 export type Finding = { line: number; what: string; text: string };
 
+export interface ScanTarget {
+  path: string;
+  text: string;
+  /** True for repository paths that will be committed; false for external `--file` paths like `MERGE_MSG`. */
+  scanPath: boolean;
+}
+
 /** Drop what is too short or too common to search for, and what the examples use. */
 export function cleanTerms(terms: (string | null | undefined)[]): string[] {
   const kept = terms
@@ -67,6 +74,10 @@ export function scan(text: string, terms: string[]): Finding[] {
         .map((term) => ({ line, what: 'a name from this setup', text: term })),
     ];
   });
+}
+
+export function scanTarget(target: ScanTarget, terms: string[]): Finding[] {
+  return [...(target.scanPath ? scan(target.path, terms) : []), ...scan(target.text, terms)];
 }
 
 function run(command: string[], cwd?: string): string | null {
@@ -142,12 +153,14 @@ if (import.meta.main) {
   const file = at === -1 ? null : process.argv[at + 1];
   if (at !== -1 && !file) throw new Error('--file needs a path');
   const terms = process.env.CI ? [] : localTerms(root);
-  const texts = file ? [{ path: file, text: readFileSync(file, 'utf8') }] : collectFiles(root);
+  const targets: ScanTarget[] = file
+    ? [{ path: file, text: readFileSync(file, 'utf8'), scanPath: false }]
+    : collectFiles(root).map((entry) => ({ ...entry, scanPath: true }));
 
   let count = 0;
-  for (const { path, text } of texts) {
-    for (const finding of [...scan(path, terms), ...scan(text, terms)]) {
-      console.error(`${path}:${finding.line}  ${finding.what}: ${finding.text}`);
+  for (const target of targets) {
+    for (const finding of scanTarget(target, terms)) {
+      console.error(`${target.path}:${finding.line}  ${finding.what}: ${finding.text}`);
       count++;
     }
   }
@@ -157,5 +170,5 @@ if (import.meta.main) {
     );
     process.exit(1);
   }
-  console.log(`nothing private (${texts.length} texts, ${terms.length} local names)`);
+  console.log(`nothing private (${targets.length} texts, ${terms.length} local names)`);
 }
