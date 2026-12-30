@@ -5653,7 +5653,8 @@ function resolveEscape(state) {
     shouldCloseOverlay: true
   };
 }
-function resolveRepeatClick(prev, kind, clickedId, clickCount, nowMs, windowMs) {
+var SAME_POSITION_CLICK_RADIUS_PX = 8;
+function resolveRepeatClick(prev, kind, clickedId, clickCount, nowMs, windowMs, position = null) {
   const withinWindow = prev !== null && prev.kind === kind && nowMs - prev.atMs >= 0 && nowMs - prev.atMs <= windowMs;
   if (clickCount >= 2) {
     return {
@@ -5672,8 +5673,23 @@ function resolveRepeatClick(prev, kind, clickedId, clickCount, nowMs, windowMs) 
   return {
     targetId: clickedId,
     shouldZoom: false,
-    nextState: { kind, id: clickedId, atMs: nowMs }
+    nextState: { kind, id: clickedId, atMs: nowMs, position }
   };
+}
+function matchSamePositionDoubleClick(prev, position, nowMs, windowMs, radiusPx = SAME_POSITION_CLICK_RADIUS_PX) {
+  if (prev === null || prev.position === null) {
+    return null;
+  }
+  const elapsed = nowMs - prev.atMs;
+  if (elapsed < 0 || elapsed > windowMs) {
+    return null;
+  }
+  const dx = position.x - prev.position.x;
+  const dy = position.y - prev.position.y;
+  if (dx * dx + dy * dy > radiusPx * radiusPx) {
+    return null;
+  }
+  return { kind: prev.kind, targetId: prev.id };
 }
 function navigate(state, action, snapshot, index) {
   switch (action.type) {
@@ -7529,7 +7545,10 @@ function workspaceLayout(zones) {
       h_flex11().w_full().flex_1().min_h(0).items_stretch().relative().child(zones.railZone).child(v_flex9().flex_1().min_w(0).h_full().child(zones.canvasZone)).when(
         inspectorZone !== null,
         (el) => inspectorZone ? el.child(
-          narrowWindow ? div10().id("narrow-inspector-overlay").absolute().top(0).bottom(0).right(0).w(INSPECTOR_W).bg(t.panelDenseBg).on_mouse_down("left", stopPointer).on_mouse_down("right", stopPointer).on_mouse_down("middle", stopPointer).on_mouse_up("left", stopPointer).on_mouse_up("right", stopPointer).on_mouse_up("middle", stopPointer).on_click(stopPointer).on_scroll_wheel(stopPointer).child(inspectorZone) : inspectorZone
+          narrowWindow ? div10().id("narrow-inspector-overlay").absolute().top(0).bottom(0).right(0).w(INSPECTOR_W).bg(t.panelDenseBg).on_mouse_down("left", (e, cx) => {
+            zones.onInspectorMouseDown?.(e, cx);
+            cx.stop_propagation();
+          }).on_mouse_down("right", stopPointer).on_mouse_down("middle", stopPointer).on_mouse_up("left", stopPointer).on_mouse_up("right", stopPointer).on_mouse_up("middle", stopPointer).on_click(stopPointer).on_scroll_wheel(stopPointer).child(inspectorZone) : inspectorZone
         ) : el
       )
     ).child(zones.bottomBarZone)
@@ -9447,52 +9466,103 @@ var SpacesPlus = class extends View {
   cachedDemoSnapshot = null;
   cachedDemoIndex = null;
   lastEntityClick = null;
+  lastPointerDown = null;
+  suppressNextClick = false;
+  guardClick(fn) {
+    return (...args) => {
+      if (this.suppressNextClick) return;
+      fn(...args);
+    };
+  }
+  zoomCapturedEntity(kind, targetId, cx) {
+    if (kind === "machine") {
+      const { index } = this.currentData();
+      const machine = index.machineById.get(targetId);
+      if (machine?.connection === "connected") {
+        this.dispatch({ type: "zoom-machine", machineId: targetId }, cx);
+      } else {
+        this.dispatch({ type: "select-machine", machineId: targetId }, cx);
+      }
+      return;
+    }
+    if (kind === "system") {
+      this.dispatch({ type: "zoom-system", systemId: targetId }, cx);
+      return;
+    }
+    this.dispatch({ type: "zoom-body", bodyId: targetId }, cx);
+  }
+  handleRootMouseDown(event, cx) {
+    const pos = { x: event.position.x, y: event.position.y };
+    this.lastPointerDown = pos;
+    this.suppressNextClick = false;
+    const matched = matchSamePositionDoubleClick(
+      this.lastEntityClick,
+      pos,
+      Date.now(),
+      DOUBLE_CLICK_MS,
+      SAME_POSITION_CLICK_RADIUS_PX
+    );
+    if (matched !== null) {
+      this.lastEntityClick = null;
+      this.suppressNextClick = true;
+      cx.stop_propagation();
+      this.zoomCapturedEntity(matched.kind, matched.targetId, cx);
+    }
+  }
   handleEntityClick(kind, clickedId, clickCount, cx) {
+    if (this.suppressNextClick) return;
     const outcome = resolveRepeatClick(
       this.lastEntityClick,
       kind,
       clickedId,
       clickCount,
       Date.now(),
-      DOUBLE_CLICK_MS
+      DOUBLE_CLICK_MS,
+      this.lastPointerDown
     );
     this.lastEntityClick = outcome.nextState;
+    if (outcome.shouldZoom) {
+      this.zoomCapturedEntity(kind, outcome.targetId, cx);
+      return;
+    }
     if (kind === "machine") {
-      if (outcome.shouldZoom) {
-        const { index } = this.currentData();
-        const machine = index.machineById.get(outcome.targetId);
-        if (machine?.connection === "connected") {
-          this.dispatch({ type: "zoom-machine", machineId: outcome.targetId }, cx);
-          return;
-        }
-      }
       this.dispatch({ type: "select-machine", machineId: outcome.targetId }, cx);
       return;
     }
     if (kind === "system") {
-      this.dispatch(
-        outcome.shouldZoom ? { type: "zoom-system", systemId: outcome.targetId } : { type: "select-system", systemId: outcome.targetId },
-        cx
-      );
+      this.dispatch({ type: "select-system", systemId: outcome.targetId }, cx);
       return;
     }
-    this.dispatch(
-      outcome.shouldZoom ? { type: "zoom-body", bodyId: outcome.targetId } : { type: "select-body", bodyId: outcome.targetId },
-      cx
-    );
+    this.dispatch({ type: "select-body", bodyId: outcome.targetId }, cx);
   }
   universeHandlers = {
     onClickMachine: (machineId, clickCount, cx) => this.handleEntityClick("machine", machineId, clickCount, cx),
-    onZoomMachine: (machineId, cx) => this.dispatch({ type: "zoom-machine", machineId }, cx),
+    onZoomMachine: this.guardClick(
+      (machineId, cx) => this.dispatch({ type: "zoom-machine", machineId }, cx)
+    ),
     onClickSystem: (systemId, clickCount, cx) => this.handleEntityClick("system", systemId, clickCount, cx),
-    onZoomSystem: (systemId, cx) => this.dispatch({ type: "zoom-system", systemId }, cx),
+    onZoomSystem: this.guardClick(
+      (systemId, cx) => this.dispatch({ type: "zoom-system", systemId }, cx)
+    ),
     onClickPlanet: (bodyId, clickCount, cx) => this.handleEntityClick("body", bodyId, clickCount, cx),
-    onSelectPlanet: (bodyId, cx) => this.dispatch({ type: "select-body", bodyId }, cx),
-    onZoomPlanet: (bodyId, cx) => this.dispatch({ type: "zoom-body", bodyId }, cx),
-    onSelectExchange: (exchangeId, cx) => this.dispatch({ type: "select-exchange", exchangeId }, cx),
-    onSelectWorkstation: (workstationId, cx) => this.dispatch({ type: "select-workstation", workstationId }, cx),
-    onJumpToIssue: (factoryId, cardNumber, cx) => this.dispatch({ type: "jump-to-card", factoryId, cardNumber }, cx),
-    onToggleExpandedList: (key, cx) => this.dispatch({ type: "toggle-expanded-list", key }, cx)
+    onSelectPlanet: this.guardClick(
+      (bodyId, cx) => this.dispatch({ type: "select-body", bodyId }, cx)
+    ),
+    onZoomPlanet: this.guardClick(
+      (bodyId, cx) => this.dispatch({ type: "zoom-body", bodyId }, cx)
+    ),
+    onSelectExchange: this.guardClick(
+      (exchangeId, cx) => this.dispatch({ type: "select-exchange", exchangeId }, cx)
+    ),
+    onSelectWorkstation: this.guardClick(
+      (workstationId, cx) => this.dispatch({ type: "select-workstation", workstationId }, cx)
+    ),
+    onJumpToIssue: this.guardClick(
+      (factoryId, cardNumber, cx) => this.dispatch({ type: "jump-to-card", factoryId, cardNumber }, cx)
+    ),
+    onToggleExpandedList: this.guardClick(
+      (key, cx) => this.dispatch({ type: "toggle-expanded-list", key }, cx)
+    )
   };
   factoryHandlers = {
     onSelectStation: (factoryId, stationId, cx) => this.dispatch({ type: "select-station", factoryId, stationId }, cx),
@@ -9558,42 +9628,54 @@ var SpacesPlus = class extends View {
     onToggleReducedMotion: (cx) => this.dispatch({ type: "toggle-reduced-motion" }, cx)
   };
   inspectorHandlers = {
-    onCloseInspector: (cx) => this.dispatch({ type: "close-inspector" }, cx),
+    onCloseInspector: this.guardClick(
+      (cx) => this.dispatch({ type: "close-inspector" }, cx)
+    ),
     onZoomMachine: this.universeHandlers.onZoomMachine,
     onZoomSystem: this.universeHandlers.onZoomSystem,
     onZoomPlanet: this.universeHandlers.onZoomPlanet,
     onSelectPlanet: this.universeHandlers.onSelectPlanet,
     onSelectExchange: this.universeHandlers.onSelectExchange,
     onSelectWorkstation: this.universeHandlers.onSelectWorkstation,
-    onSelectIssue: this.factoryHandlers.onSelectIssue,
-    onFollowStationExit: (factoryId, stationId, cx) => this.dispatch({ type: "follow-station-exit", factoryId, stationId }, cx),
-    onBackToStation: (factoryId, stationId, anchorCardId, cx) => this.dispatch({ type: "back-to-station", factoryId, stationId, anchorCardId }, cx),
+    onSelectIssue: this.guardClick(
+      (factoryId, cardId, fromStationId, cx) => this.factoryHandlers.onSelectIssue(factoryId, cardId, fromStationId, cx)
+    ),
+    onFollowStationExit: this.guardClick(
+      (factoryId, stationId, cx) => this.dispatch({ type: "follow-station-exit", factoryId, stationId }, cx)
+    ),
+    onBackToStation: this.guardClick(
+      (factoryId, stationId, anchorCardId, cx) => this.dispatch({ type: "back-to-station", factoryId, stationId, anchorCardId }, cx)
+    ),
     onJumpToIssue: this.universeHandlers.onJumpToIssue,
-    onShowFamily: (epicNumber, cx) => this.dispatch({ type: "toggle-family", epicNumber }, cx),
-    onPeekAgent: (body, _cx) => {
+    onShowFamily: this.guardClick(
+      (epicNumber, cx) => this.dispatch({ type: "toggle-family", epicNumber }, cx)
+    ),
+    onPeekAgent: this.guardClick((body, _cx) => {
       if (!bodyActions(body, this.currentMode(), this.isReplaying()).peek.available) return;
       peekTerminal(body, this.modProps.overlay);
-    },
-    onAssistAgent: (body, _cx) => {
+    }),
+    onAssistAgent: this.guardClick((body, _cx) => {
       if (!bodyActions(body, this.currentMode(), this.isReplaying()).assist.available) return;
       assistTerminal(body, this.modProps.overlay);
-    },
-    onFocusAgent: (body, _cx) => {
+    }),
+    onFocusAgent: this.guardClick((body, _cx) => {
       if (!bodyActions(body, this.currentMode(), this.isReplaying()).focus.available) return;
       focusTerminal(body, this.modProps.overlay);
-    },
-    onTogglePinAgent: (body, cx) => {
+    }),
+    onTogglePinAgent: this.guardClick((body, cx) => {
       if (!bodyActions(body, this.currentMode(), this.isReplaying()).pin.availability.available) {
         return;
       }
       const result = pinTerminal(body);
       if (result.error === null) cx.notify();
-    },
-    onOpenExternalUrl: (url, cx) => {
+    }),
+    onOpenExternalUrl: this.guardClick((url, cx) => {
       if (!externalUrlAction(url, this.currentMode(), this.isReplaying()).available) return;
       openExternalUrl(url, cx);
-    },
-    onToggleExpandedList: (key, cx) => this.dispatch({ type: "toggle-expanded-list", key }, cx)
+    }),
+    onToggleExpandedList: this.guardClick(
+      (key, cx) => this.dispatch({ type: "toggle-expanded-list", key }, cx)
+    )
   };
   secondaryHandlers = {
     onClickAgentRow: (bodyId, cx) => {
@@ -9908,6 +9990,7 @@ var SpacesPlus = class extends View {
     cx.notify();
   }
   handleKeyDown(event, cx) {
+    this.suppressNextClick = false;
     if (!this.focusHandle?.is_focused()) {
       if (event.key === "escape") {
         this.laneSearchInput?.blur();
@@ -10098,11 +10181,12 @@ var SpacesPlus = class extends View {
       railZone: renderLeftRail(shellProps),
       canvasZone: mainCanvas,
       inspectorZone: inspector,
-      bottomBarZone: renderBottomBar(shellProps)
+      bottomBarZone: renderBottomBar(shellProps),
+      onInspectorMouseDown: (e, cx) => this.handleRootMouseDown(e, cx)
     }).id("spaces-plus-root").when(
       this.focusHandle !== null,
       (el) => this.focusHandle ? el.track_focus(this.focusHandle) : el
-    ).on_key_down((e, cx) => this.handleKeyDown(e, cx)).on_size_change((size, cx) => this.handleResize(size.width, size.height, cx));
+    ).on_mouse_down("left", (e, cx) => this.handleRootMouseDown(e, cx)).on_key_down((e, cx) => this.handleKeyDown(e, cx)).on_size_change((size, cx) => this.handleResize(size.width, size.height, cx));
   }
 };
 export {

@@ -3,9 +3,11 @@ import {
   cameraFields,
   collapsedPhasesFor,
   createInitialNavState,
+  matchSamePositionDoubleClick,
   navigate,
   resolveEscape,
   resolveRepeatClick,
+  SAME_POSITION_CLICK_RADIUS_PX,
   selectionSubjectKey,
 } from '../../../src/mods/spaces-plus/model/nav.ts';
 import type { SnapshotIndex } from '../../../src/mods/spaces-plus/model/select.ts';
@@ -1116,11 +1118,11 @@ describe('resolveEscape, attention, replay, and toggle-demo', () => {
 
   test('resolveRepeatClick targets the first click id on double click even when layout shifted to a neighbor', () => {
     // First click on planet-2 selects it and records click state
-    const first = resolveRepeatClick(null, 'body', 'planet-2', 1, 1_000, 350);
+    const first = resolveRepeatClick(null, 'body', 'planet-2', 1, 1_000, 350, { x: 1301, y: 455 });
     expect(first).toEqual({
       targetId: 'planet-2',
       shouldZoom: false,
-      nextState: { kind: 'body', id: 'planet-2', atMs: 1_000 },
+      nextState: { kind: 'body', id: 'planet-2', atMs: 1_000, position: { x: 1301, y: 455 } },
     });
 
     // Inspector opened and resized the canvas so click 2 (click_count=2) landed on planet-1:
@@ -1145,7 +1147,7 @@ describe('resolveEscape, attention, replay, and toggle-demo', () => {
     expect(clickOther).toEqual({
       targetId: 'planet-3',
       shouldZoom: false,
-      nextState: { kind: 'body', id: 'planet-3', atMs: 1_200 },
+      nextState: { kind: 'body', id: 'planet-3', atMs: 1_200, position: null },
     });
 
     // After the double-click window expires, click_count=2 targets the newly clicked id
@@ -1163,5 +1165,59 @@ describe('resolveEscape, attention, replay, and toggle-demo', () => {
       shouldZoom: true,
       nextState: null,
     });
+  });
+
+  test('matchSamePositionDoubleClick captures second press under newly opened inspector within radius and window', () => {
+    const first = resolveRepeatClick(null, 'machine', 'mach-4', 1, 1_000, 350, { x: 1412, y: 453 });
+
+    // Exact same position within 350ms matches the first click's target
+    expect(matchSamePositionDoubleClick(first.nextState, { x: 1412, y: 453 }, 1_150, 350)).toEqual({
+      kind: 'machine',
+      targetId: 'mach-4',
+    });
+
+    // Small hand jitter inside SAME_POSITION_CLICK_RADIUS_PX (distance ~7.81 <= 8) still matches
+    expect(
+      matchSamePositionDoubleClick(
+        first.nextState,
+        { x: 1412 + 5, y: 453 - 6 },
+        1_350,
+        350,
+        SAME_POSITION_CLICK_RADIUS_PX,
+      ),
+    ).toEqual({
+      kind: 'machine',
+      targetId: 'mach-4',
+    });
+
+    // Pointer moved outside radius (e.g. intentionally clicking an inspector button) does NOT match
+    expect(
+      matchSamePositionDoubleClick(
+        first.nextState,
+        { x: 1412 + SAME_POSITION_CLICK_RADIUS_PX + 1, y: 453 },
+        1_150,
+        350,
+      ),
+    ).toBeNull();
+    expect(
+      matchSamePositionDoubleClick(first.nextState, { x: 1412 + 6, y: 453 + 6 }, 1_150, 350),
+    ).toBeNull();
+
+    // Past the double-click window does NOT match (clicking under the cursor later hits inspector normally)
+    expect(
+      matchSamePositionDoubleClick(first.nextState, { x: 1412, y: 453 }, 1_351, 350),
+    ).toBeNull();
+
+    // Missing prior state, missing position, or negative elapsed returns null
+    expect(matchSamePositionDoubleClick(null, { x: 1412, y: 453 }, 1_150, 350)).toBeNull();
+    expect(
+      matchSamePositionDoubleClick(
+        { kind: 'machine', id: 'mach-4', atMs: 1_000, position: null },
+        { x: 1412, y: 453 },
+        1_150,
+        350,
+      ),
+    ).toBeNull();
+    expect(matchSamePositionDoubleClick(first.nextState, { x: 1412, y: 453 }, 999, 350)).toBeNull();
   });
 });
