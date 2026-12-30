@@ -251,6 +251,7 @@ describe('model/mode eventsModePresentation', () => {
     expect(agentStatusLabel('done')).toBe('Finished');
     expect(agentStatusLabel('blocked')).toBe('Needs you');
     expect(agentStatusLabel('error')).toBe('Error');
+    expect(agentStatusLabel('unknown')).toBe('Unknown');
     expect(agentStatusLabel(null)).toBe('Unknown');
 
     // Live badge uses current body status, never TRANSITION
@@ -265,6 +266,10 @@ describe('model/mode eventsModePresentation', () => {
     expect(eventBadgePresentation({ kind: 'transition' }, 'error', live)).toEqual({
       label: 'Error',
       tone: 'error',
+    });
+    expect(eventBadgePresentation({ kind: 'transition' }, 'unknown', live)).toEqual({
+      label: 'Unknown',
+      tone: 'unknown',
     });
     expect(eventBadgePresentation({ kind: 'transition' }, null, live)).toEqual({
       label: 'Unknown',

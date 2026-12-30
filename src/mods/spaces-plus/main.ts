@@ -847,6 +847,8 @@ export default class SpacesPlus extends View {
       isOverlay: this.modProps.overlay !== null,
       narrowWindow,
       inspectorOpen,
+      factoryBoardConfigured:
+        this.nav.demoMode || this.boardConfig !== null || currentFactory !== null,
       replayEventId: this.nav.replayEventId,
       reducedMotion: this.nav.reducedMotion,
       modePresentation,

@@ -45,7 +45,7 @@ export interface EventsModePresentation {
   readonly footerEmptyText: string;
 }
 
-export type EventBadgeTone = AgentStatus | TimelineEvent['kind'] | 'unknown';
+export type EventBadgeTone = AgentStatus | TimelineEvent['kind'];
 
 export interface EventBadgePresentation {
   readonly label: string;
@@ -178,6 +178,7 @@ const AGENT_STATUS_LABELS: Record<AgentStatus, string> = {
   done: 'Finished',
   blocked: 'Needs you',
   error: 'Error',
+  unknown: 'Unknown',
 };
 
 const EVENT_KIND_LABELS: Record<TimelineEvent['kind'], string> = {

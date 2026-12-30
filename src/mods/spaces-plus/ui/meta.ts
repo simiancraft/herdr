@@ -63,6 +63,12 @@ export const STATUS_META: Record<AgentStatus, StatusMeta> = {
     color: (t) => t.error,
     fill: (t) => t.errorFill,
   },
+  unknown: {
+    glyph: '?',
+    label: 'Unknown',
+    color: (t) => t.textDim,
+    fill: (t) => t.cardBg,
+  },
 };
 
 interface IssueGlyphMeta {

@@ -40,6 +40,21 @@ const MAX_STATION_GLYPHS = 7;
 const VIEWPORT_BUCKET_PX = 32;
 const EXACT_VIEWPORT_WIDTH_MAX = 1080;
 const EXACT_VIEWPORT_HEIGHT_MAX = 560;
+const RAIL_NAV_MIN_SLOT_W = 60;
+
+/**
+ * Chooses 2x2 or 4-across layout for the 4 left-rail nav tabs from `railWidth`.
+ * Guarantees every tab slot gets at least 60px of width so labels like 'Universe'
+ * and 'Factories' are never truncated at either compact (196px) or wide (232px) rails.
+ */
+export function railNavLayout(railWidth: number): { columns: 2 | 4; slotWidth: number } {
+  const inner = Math.max(0, Math.floor(railWidth) - 48);
+  const fourSlot = Math.floor((inner - 12) / 4);
+  if (fourSlot >= RAIL_NAV_MIN_SLOT_W) {
+    return { columns: 4, slotWidth: fourSlot };
+  }
+  return { columns: 2, slotWidth: Math.floor((inner - 4) / 2) };
+}
 
 /**
  * Pure, path-independent viewport size quantizer.

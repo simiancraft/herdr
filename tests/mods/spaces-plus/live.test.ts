@@ -970,20 +970,32 @@ describe('buildLiveSnapshot', () => {
     expect(p4?.tabId).toBe('tb-2');
   });
 
-  test('parseRawTerminal returns status null for unrecognized or absent status and state unknown when state is missing; none produce live bodies', () => {
+  test('S4: unrecognized status words map to status unknown and stay on the map with helpers attached; absent status or missing state produce no body', () => {
     const unrecognizedWord = parseRawTerminal({
       address: 't-paused',
       state: 'live',
       status: 'paused',
+      labels: { 'herdr.space': 'sp-1' },
     });
     const unrecognizedObj = parseRawTerminal({
       address: 't-paused-obj',
       state: 'live',
-      status: { state: 'paused' },
+      status: { state: 'queued' },
+    });
+    const helperOfUnknown = parseRawTerminal({
+      address: 't-helper',
+      state: 'live',
+      parent: 't-paused',
+      status: 'working',
     });
     const missingStatus = parseRawTerminal({
       address: 't-nostatus',
       state: 'live',
+    });
+    const blankStatus = parseRawTerminal({
+      address: 't-blankstatus',
+      state: 'live',
+      status: '   ',
     });
     const missingState = parseRawTerminal({
       address: 't-nostate',
@@ -991,18 +1003,21 @@ describe('buildLiveSnapshot', () => {
       report: { app: 'codex', state: 'working' },
     });
 
-    expect(unrecognizedWord).not.toBeNull();
-    expect(unrecognizedWord?.status).toBeNull();
-    expect(unrecognizedObj).not.toBeNull();
-    expect(unrecognizedObj?.status).toBeNull();
-    expect(missingStatus).not.toBeNull();
+    expect(unrecognizedWord?.status).toBe('unknown');
+    expect(unrecognizedObj?.status).toBe('unknown');
+    expect(helperOfUnknown?.status).toBe('working');
     expect(missingStatus?.status).toBeNull();
-    expect(missingState).not.toBeNull();
+    expect(blankStatus?.status).toBeNull();
     expect(missingState?.state).toBe('unknown');
 
-    const terminals = [unrecognizedWord, unrecognizedObj, missingStatus, missingState].filter(
-      (item): item is RawTerminal => item !== null,
-    );
+    const terminals = [
+      unrecognizedWord,
+      unrecognizedObj,
+      helperOfUnknown,
+      missingStatus,
+      blankStatus,
+      missingState,
+    ].filter((item): item is RawTerminal => item !== null);
     const snap = buildLiveSnapshot(
       makeInput({
         machines: [{ name: null, layout: 'ready' }],
@@ -1012,7 +1027,22 @@ describe('buildLiveSnapshot', () => {
       NOW,
     );
 
-    expect(snap.bodies).toEqual([]);
+    expect(snap.bodies.map((b) => [b.address, b.status, b.role]).sort()).toEqual([
+      ['t-helper', 'working', 'moon'],
+      ['t-paused', 'unknown', 'planet'],
+      ['t-paused-obj', 'unknown', 'planet'],
+    ]);
+
+    const pausedPlanet = snap.bodies.find((b) => b.address === 't-paused');
+    const helperMoon = snap.bodies.find((b) => b.address === 't-helper');
+    expect(pausedPlanet?.systemId).toBe('sys:sp-1');
+    expect(pausedPlanet?.moonIds).toEqual(['planet:t-helper']);
+    expect(helperMoon?.parentId).toBe('planet:t-paused');
+    expect(helperMoon?.systemId).toBe('sys:sp-1');
+    // Unknown-status body is counted in totalAgents but never in workingCount or attentionCount
+    expect(snap.machines[0]?.totalAgents).toBe(3);
+    expect(snap.machines[0]?.workingCount).toBe(1);
+    expect(snap.machines[0]?.attentionCount).toBe(0);
   });
 
   test('machine and system workingCount count working bodies only, excluding idle, done, blocked, and error', () => {
@@ -1373,5 +1403,59 @@ describe('buildLiveSnapshot', () => {
     const unassignedLocal = snap.systems.find((s) => s.id === 'sys:unassigned:machine:local');
     expect(emptySys?.recentActivity).toBe('no agents');
     expect(unassignedLocal?.recentActivity).toBe('quiet');
+  });
+
+  test('S5: body without its own space inherits space from a live statusless parent terminal (and multi-hop statusless chain), never from a finished terminal', () => {
+    const snap = buildLiveSnapshot(
+      makeInput({
+        machines: [
+          { name: null, layout: 'ready' },
+          { name: 'rig', layout: 'ready' },
+        ],
+        spaces: [
+          makeSpace({ id: 'sp-a', name: 'Alpha', machine: null }),
+          makeSpace({ id: 'rig/sp-r', name: 'Rig Space', machine: 'rig' }),
+        ],
+        terminals: [
+          // Live statusless shell in sp-a -> child agent t2 inherits sp-a as a planet
+          makeTerminal({ address: 't1', state: 'live', status: null, spaceLabel: 'sp-a' }),
+          makeTerminal({ address: 't2', state: 'live', status: 'working', parent: 't1' }),
+          // Multi-hop: t4 (agent) -> t3 (statusless, no space) -> t1 (statusless in sp-a)
+          makeTerminal({ address: 't3', state: 'live', status: null, parent: 't1' }),
+          makeTerminal({ address: 't4', state: 'live', status: 'done', parent: 't3' }),
+          // Remote bare parent: rig/t6 (agent) -> rig/t5 (statusless in rig/sp-r)
+          makeTerminal({ address: 'rig/t5', state: 'live', status: null, spaceLabel: 'sp-r' }),
+          makeTerminal({ address: 'rig/t6', state: 'live', status: 'working', parent: 't5' }),
+          // Finished statusless parent must NOT lend its space
+          makeTerminal({ address: 't-done', state: 'finished', status: null, spaceLabel: 'sp-a' }),
+          makeTerminal({ address: 't7', state: 'live', status: 'working', parent: 't-done' }),
+          // Cycle between two statusless terminals terminates cleanly -> Unassigned
+          makeTerminal({ address: 't-cyc1', state: 'live', status: null, parent: 't-cyc2' }),
+          makeTerminal({ address: 't-cyc2', state: 'live', status: null, parent: 't-cyc1' }),
+          makeTerminal({ address: 't8', state: 'live', status: 'idle', parent: 't-cyc1' }),
+        ],
+      }),
+      NOW,
+    );
+
+    const b2 = snap.bodies.find((b) => b.address === 't2');
+    const b4 = snap.bodies.find((b) => b.address === 't4');
+    const b6 = snap.bodies.find((b) => b.address === 'rig/t6');
+    const b7 = snap.bodies.find((b) => b.address === 't7');
+    const b8 = snap.bodies.find((b) => b.address === 't8');
+
+    expect(b2?.role).toBe('planet');
+    expect(b2?.parentId).toBeNull();
+    expect(b2?.systemId).toBe('sys:sp-a');
+    expect(b2?.systemName).toBe('Alpha');
+
+    expect(b4?.role).toBe('planet');
+    expect(b4?.systemId).toBe('sys:sp-a');
+
+    expect(b6?.role).toBe('planet');
+    expect(b6?.systemId).toBe('sys:rig/sp-r');
+
+    expect(b7?.systemId).toBe('sys:unassigned:machine:local');
+    expect(b8?.systemId).toBe('sys:unassigned:machine:local');
   });
 });

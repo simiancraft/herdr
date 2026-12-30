@@ -11,7 +11,7 @@ export type UniverseScale = 'all' | 'galaxy' | 'system' | 'planet';
 export type ScanMode =
   'activity' | 'attention' | 'communication' | 'consumption' | 'context' | 'ownership';
 
-export type AgentStatus = 'working' | 'blocked' | 'done' | 'idle' | 'error';
+export type AgentStatus = 'working' | 'blocked' | 'done' | 'idle' | 'error' | 'unknown';
 
 export type ConnectionState = 'connected' | 'offline' | 'loading' | 'unknown';
 
