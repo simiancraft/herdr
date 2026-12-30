@@ -34,6 +34,32 @@ export function summarizeBodies(bodies: readonly Body[]): BodySummary {
   };
 }
 
+export interface AgentsSummaryCounts {
+  readonly total: number;
+  readonly blocked: number;
+  readonly unseen: number;
+  readonly pinned: number;
+}
+
+/**
+ * Counts the Agents tab summary totals in a single pass over the list.
+ * `unseen` counts ONLY bodies with `status === 'done'` and `unreadCompletion === true`
+ * (pinned included), excluding completions with unreported read state (`null`) or seen (`false`).
+ */
+export function countAgentsSummary(
+  bodies: readonly Pick<Body, 'status' | 'unreadCompletion' | 'pinned'>[],
+): AgentsSummaryCounts {
+  let blocked = 0;
+  let unseen = 0;
+  let pinned = 0;
+  for (const body of bodies) {
+    if (body.status === 'blocked') blocked += 1;
+    if (body.status === 'done' && body.unreadCompletion === true) unseen += 1;
+    if (body.pinned === true) pinned += 1;
+  }
+  return { total: bodies.length, blocked, unseen, pinned };
+}
+
 interface SamplePriorityOptions<T> {
   /** Selected item(s): guaranteed membership under a cap without changing display order. */
   isSelected?: (item: T) => boolean;

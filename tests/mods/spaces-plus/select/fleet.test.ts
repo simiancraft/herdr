@@ -3,6 +3,7 @@ import {
   areAllHostsUnavailable,
   blockedHelpersBelow,
   contextBand,
+  countAgentsSummary,
   countLiveWorkingBodies,
   hasWaitingInSubtree,
   isHostUnavailable,
@@ -50,6 +51,64 @@ describe('summarizeBodies', () => {
       working: 0,
       attention: 0,
       moons: 0,
+    });
+  });
+});
+
+describe('countAgentsSummary (E6)', () => {
+  test('counts total, blocked, unseen (only done with unreadCompletion === true, pinned included), and pinned in one pass', () => {
+    const bodies: Body[] = [
+      makeBody({ id: 'blk-1', address: 't1', status: 'blocked', pinned: false }),
+      makeBody({
+        id: 'pin-unseen',
+        address: 't2',
+        status: 'done',
+        unreadCompletion: true,
+        pinned: true,
+      }),
+      makeBody({
+        id: 'unseen-2',
+        address: 't3',
+        status: 'done',
+        unreadCompletion: true,
+        pinned: false,
+      }),
+      makeBody({
+        id: 'unreported',
+        address: 't4',
+        status: 'done',
+        unreadCompletion: null,
+        pinned: false,
+      }),
+      makeBody({
+        id: 'seen',
+        address: 't5',
+        status: 'done',
+        unreadCompletion: false,
+        pinned: false,
+      }),
+      makeBody({
+        id: 'working-stray-flag',
+        address: 't6',
+        status: 'working',
+        unreadCompletion: true,
+        pinned: false,
+      }),
+      makeBody({ id: 'pin-idle', address: 't7', status: 'idle', pinned: true }),
+    ];
+
+    expect(countAgentsSummary(bodies)).toEqual({
+      total: 7,
+      blocked: 1,
+      unseen: 2,
+      pinned: 2,
+    });
+
+    expect(countAgentsSummary([])).toEqual({
+      total: 0,
+      blocked: 0,
+      unseen: 0,
+      pinned: 0,
     });
   });
 });

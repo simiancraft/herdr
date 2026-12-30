@@ -10,9 +10,9 @@ import {
   formatSoftwareLine,
   hasReportedContext,
 } from '../model/format/agent.ts';
-import { formatNeedsYouCount } from '../model/format/fleet.ts';
+import { AGENTS_UNSEEN_TOOLTIP, formatAgentsSummary } from '../model/format/fleet.ts';
 import { formatAgeLabel, formatShortAge } from '../model/format/time.ts';
-import { isHostUnavailable } from '../model/select/fleet.ts';
+import { countAgentsSummary, isHostUnavailable } from '../model/select/fleet.ts';
 import type { SnapshotIndex } from '../model/select/snapshot-index.ts';
 import type { Body, SelectionTarget, System } from '../model/types.ts';
 import { contextMeter, statusBadge } from './parts/badge.ts';
@@ -169,7 +169,7 @@ function renderAgentRow(
     .child(now);
 }
 
-/** Virtualized Agents priority table (pinned first, then blocked > error > done > working > idle). */
+/** Virtualized Agents priority table (pinned first, then blocked > error > working > unseen/unreported done > seen done/idle > unknown). */
 export function renderAgentsTab(
   t: UiTokens,
   index: SnapshotIndex,
@@ -183,17 +183,27 @@ export function renderAgentsTab(
   const rowHeight = compact ? AGENT_ROW_COMPACT_H : AGENT_ROW_WIDE_H;
   const sorted = index.orderedBodies;
   const showContextCol = hasReportedContext(sorted);
-  let pinnedCount = 0;
-  let blockedCount = 0;
-  for (const p of sorted) {
-    if (p.pinned === true) pinnedCount += 1;
-    if (p.status === 'blocked') blockedCount += 1;
-  }
+  const counts = countAgentsSummary(sorted);
 
   const listHeight = Math.max(200, canvasHeight - (compact ? 96 : 132));
-  const summaryRight = `${sorted.length} total · ${formatNeedsYouCount(blockedCount)} · ${pinnedCount} pinned${
-    !showContextCol && sorted.length > 0 ? ' · Context not reported' : ''
-  }`;
+  const summaryParts = formatAgentsSummary({
+    ...counts,
+    showContextCol,
+    compact,
+  });
+  const summaryRight = h_flex()
+    .id('agents-summary')
+    .items_center()
+    .gap(4)
+    .text_size(11)
+    .text_color(t.textDim)
+    .child(div().child(summaryParts.leading))
+    .child(div().child('·'))
+    .child(
+      div().id('agents-summary-unseen').tooltip(AGENTS_UNSEEN_TOOLTIP).child(summaryParts.unseen),
+    )
+    .child(div().child('·'))
+    .child(div().child(summaryParts.trailing));
 
   return v_flex()
     .w_full()

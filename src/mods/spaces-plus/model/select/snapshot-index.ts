@@ -21,15 +21,15 @@ import type {
 const STATUS_PRIORITY: Record<AgentStatus, number> = {
   blocked: 0,
   error: 1,
-  done: 2,
-  working: 3,
+  working: 2,
+  done: 3,
   idle: 4,
   unknown: 5,
 };
 
 /**
  * Ordering rank for a body's status:
- * `blocked (0) > error (1) > unseen/unreported done (2) > working (3) > seen done / idle (4) > unknown (5)`.
+ * `blocked (0) > error (1) > working (2) > unseen/unreported done (3) > seen done / idle (4) > unknown (5)`.
  */
 export function bodyStatusRank(body: Pick<Body, 'status' | 'unreadCompletion'>): number {
   if (body.status === 'done' && body.unreadCompletion === false) {
@@ -40,8 +40,9 @@ export function bodyStatusRank(body: Pick<Body, 'status' | 'unreadCompletion'>):
 
 /**
  * Priority order for bodies:
- * pinned first, then `blocked > error > unseen/unreported done > working > seen done / idle > unknown`,
- * then oldest `sinceMs` first (nulls last), then `address` tiebreaker.
+ * pinned first, then `blocked > error > working > unseen/unreported done > seen done / idle > unknown`.
+ * Within the unseen/unreported `done` tier, newest `sinceMs` comes first (missing time last);
+ * every other tier sorts oldest `sinceMs` first (missing time last); ties break by `address`.
  */
 export function orderedBodies(bodies: readonly Body[]): Body[] {
   return [...bodies].sort((a, b) => {
@@ -51,9 +52,12 @@ export function orderedBodies(bodies: readonly Body[]): Body[] {
     const pa = bodyStatusRank(a);
     const pb = bodyStatusRank(b);
     if (pa !== pb) return pa - pb;
-    const sa = a.sinceMs ?? Number.MAX_SAFE_INTEGER;
-    const sb = b.sinceMs ?? Number.MAX_SAFE_INTEGER;
-    if (sa !== sb) return sa - sb;
+    if (a.sinceMs === null && b.sinceMs === null) return a.address.localeCompare(b.address);
+    if (a.sinceMs === null) return 1;
+    if (b.sinceMs === null) return -1;
+    if (a.sinceMs !== b.sinceMs) {
+      return pa === STATUS_PRIORITY.done ? b.sinceMs - a.sinceMs : a.sinceMs - b.sinceMs;
+    }
     return a.address.localeCompare(b.address);
   });
 }

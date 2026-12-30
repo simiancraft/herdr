@@ -12,9 +12,40 @@ export const WORKING_TOTAL_TOOLTIP = 'Agents reporting Working, excluding unavai
 
 export const UNAVAILABLE_LAST_KNOWN_LABEL = 'Unavailable · Last known';
 
+export const AGENTS_UNSEEN_TOOLTIP =
+  "Finished results you haven't viewed. Excludes results with no reported read status.";
+
 /** Formats an attention count with agreeing verb (`'1 needs you'`, `'0 need you'`, `'3 need you'`). */
 export function formatNeedsYouCount(count: number): string {
   return `${count} ${count === 1 ? 'needs' : 'need'} you`;
+}
+
+export interface AgentsSummaryText {
+  readonly leading: string;
+  readonly unseen: string;
+  readonly trailing: string;
+}
+
+/**
+ * Formats the Agents header summary segments so `'N unseen'` carries its own tooltip:
+ * - Wide: `'48 total · 2 need you'` | `'21 unseen'` | `'0 pinned · Context not reported'` (or `'0 pinned'`)
+ * - Compact: omits `' · Context not reported'` so the counts fit narrow canvases.
+ * - Always prints `'0 unseen'` at zero.
+ */
+export function formatAgentsSummary(opts: {
+  readonly total: number;
+  readonly blocked: number;
+  readonly unseen: number;
+  readonly pinned: number;
+  readonly showContextCol: boolean;
+  readonly compact: boolean;
+}): AgentsSummaryText {
+  const showContextNote = !(opts.compact || opts.showContextCol) && opts.total > 0;
+  return {
+    leading: `${opts.total} total · ${formatNeedsYouCount(opts.blocked)}`,
+    unseen: `${opts.unseen} unseen`,
+    trailing: `${opts.pinned} pinned${showContextNote ? ' · Context not reported' : ''}`,
+  };
 }
 
 /**

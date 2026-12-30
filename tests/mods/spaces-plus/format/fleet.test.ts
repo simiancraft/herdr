@@ -7,6 +7,8 @@ import {
 } from '../../../../src/mods/spaces-plus/model/format/agent.ts';
 import { formatCardNumber } from '../../../../src/mods/spaces-plus/model/format/card.ts';
 import {
+  AGENTS_UNSEEN_TOOLTIP,
+  formatAgentsSummary,
   formatAttentionBadge,
   formatConnection,
   formatMachineNeedsYouRow,
@@ -60,6 +62,74 @@ describe('Review 8 step 5 attention badges and working tooltip', () => {
     expect(formatAttentionBadge(1, true, { compact: true })).toBe('! 1 · Last known');
     expect(UNAVAILABLE_LAST_KNOWN_LABEL).toBe('Unavailable · Last known');
     expect(WORKING_TOTAL_TOOLTIP).toBe('Agents reporting Working, excluding unavailable machines');
+    expect(AGENTS_UNSEEN_TOOLTIP).toBe(
+      "Finished results you haven't viewed. Excludes results with no reported read status.",
+    );
+  });
+
+  test('E6: formatAgentsSummary formats wide and compact Agents summary lines with N unseen and zero-unseen', () => {
+    expect(
+      formatAgentsSummary({
+        total: 48,
+        blocked: 2,
+        unseen: 21,
+        pinned: 0,
+        showContextCol: false,
+        compact: false,
+      }),
+    ).toEqual({
+      leading: '48 total · 2 need you',
+      unseen: '21 unseen',
+      trailing: '0 pinned · Context not reported',
+    });
+
+    // Compact omits 'Context not reported' first while keeping 'N unseen'
+    expect(
+      formatAgentsSummary({
+        total: 48,
+        blocked: 2,
+        unseen: 21,
+        pinned: 0,
+        showContextCol: false,
+        compact: true,
+      }),
+    ).toEqual({
+      leading: '48 total · 2 need you',
+      unseen: '21 unseen',
+      trailing: '0 pinned',
+    });
+
+    // Prints '0 unseen' at zero and singular '1 needs you'
+    expect(
+      formatAgentsSummary({
+        total: 5,
+        blocked: 1,
+        unseen: 0,
+        pinned: 1,
+        showContextCol: true,
+        compact: false,
+      }),
+    ).toEqual({
+      leading: '5 total · 1 needs you',
+      unseen: '0 unseen',
+      trailing: '1 pinned',
+    });
+
+    // Empty list omits 'Context not reported'
+    expect(
+      formatAgentsSummary({
+        total: 0,
+        blocked: 0,
+        unseen: 0,
+        pinned: 0,
+        showContextCol: false,
+        compact: false,
+      }),
+    ).toEqual({
+      leading: '0 total · 0 need you',
+      unseen: '0 unseen',
+      trailing: '0 pinned',
+    });
   });
 
   test('Review 9 step 2: formats unavailable machine Working/Needs-you rows and unavailable-host body status badges', () => {

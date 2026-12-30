@@ -10,20 +10,25 @@ export function hairlineH(t: UiTokens): NativeElement {
 }
 
 /** Uppercase section eyebrow used above square cards (Endless Space 2 external headings). */
-export function sectionEyebrow(t: UiTokens, title: string, rightText?: string): NativeElement {
+export function sectionEyebrow(
+  t: UiTokens,
+  title: string,
+  rightContent?: string | NativeElement,
+): NativeElement {
   return h_flex()
     .w_full()
     .items_center()
     .justify_between()
     .pb(4)
     .child(div().text_size(11).font_semibold().text_color(t.textMuted).child(title.toUpperCase()))
-    .when(Boolean(rightText), (el) =>
-      el.child(
-        div()
-          .text_size(11)
-          .text_color(t.textDim)
-          .child(rightText ?? ''),
-      ),
+    .when(rightContent !== undefined && rightContent !== '', (el) =>
+      rightContent === undefined || rightContent === ''
+        ? el
+        : el.child(
+            typeof rightContent === 'string'
+              ? div().text_size(11).text_color(t.textDim).child(rightContent)
+              : rightContent,
+          ),
     );
 }
 

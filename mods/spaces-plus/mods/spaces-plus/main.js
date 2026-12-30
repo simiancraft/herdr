@@ -3005,6 +3005,17 @@ function summarizeBodies(bodies) {
     moons
   };
 }
+function countAgentsSummary(bodies) {
+  let blocked = 0;
+  let unseen = 0;
+  let pinned = 0;
+  for (const body of bodies) {
+    if (body.status === "blocked") blocked += 1;
+    if (body.status === "done" && body.unreadCompletion === true) unseen += 1;
+    if (body.pinned === true) pinned += 1;
+  }
+  return { total: bodies.length, blocked, unseen, pinned };
+}
 function sampleWithPriority(items, limit, isPriority, options) {
   const cap = Math.max(0, Math.floor(limit));
   if (cap === 0 || items.length === 0) {
@@ -5536,8 +5547,17 @@ function formatEventInspectorTime(atMs, nowMs, subtitleKind) {
 // src/mods/spaces-plus/model/format/fleet.ts
 var WORKING_TOTAL_TOOLTIP = "Agents reporting Working, excluding unavailable machines";
 var UNAVAILABLE_LAST_KNOWN_LABEL = "Unavailable · Last known";
+var AGENTS_UNSEEN_TOOLTIP = "Finished results you haven't viewed. Excludes results with no reported read status.";
 function formatNeedsYouCount(count) {
   return `${count} ${count === 1 ? "needs" : "need"} you`;
+}
+function formatAgentsSummary(opts) {
+  const showContextNote = !(opts.compact || opts.showContextCol) && opts.total > 0;
+  return {
+    leading: `${opts.total} total · ${formatNeedsYouCount(opts.blocked)}`,
+    unseen: `${opts.unseen} unseen`,
+    trailing: `${opts.pinned} pinned${showContextNote ? " · Context not reported" : ""}`
+  };
 }
 function formatAttentionBadge(count, unavailable = false, options) {
   if (count <= 0) return null;
@@ -8321,8 +8341,8 @@ function reduceNav(state, action, snapshot, index) {
 var STATUS_PRIORITY = {
   blocked: 0,
   error: 1,
-  done: 2,
-  working: 3,
+  working: 2,
+  done: 3,
   idle: 4,
   unknown: 5
 };
@@ -8340,9 +8360,12 @@ function orderedBodies(bodies) {
     const pa = bodyStatusRank(a);
     const pb = bodyStatusRank(b);
     if (pa !== pb) return pa - pb;
-    const sa = a.sinceMs ?? Number.MAX_SAFE_INTEGER;
-    const sb = b.sinceMs ?? Number.MAX_SAFE_INTEGER;
-    if (sa !== sb) return sa - sb;
+    if (a.sinceMs === null && b.sinceMs === null) return a.address.localeCompare(b.address);
+    if (a.sinceMs === null) return 1;
+    if (b.sinceMs === null) return -1;
+    if (a.sinceMs !== b.sinceMs) {
+      return pa === STATUS_PRIORITY.done ? b.sinceMs - a.sinceMs : a.sinceMs - b.sinceMs;
+    }
     return a.address.localeCompare(b.address);
   });
 }
@@ -8833,11 +8856,11 @@ import { div as div2 } from "gpui-kit";
 function hairlineH(t) {
   return div2().w_full().h(1).flex_none().bg(t.hairline);
 }
-function sectionEyebrow(t, title, rightText) {
+function sectionEyebrow(t, title, rightContent) {
   return h_flex2().w_full().items_center().justify_between().pb(4).child(div2().text_size(11).font_semibold().text_color(t.textMuted).child(title.toUpperCase())).when(
-    Boolean(rightText),
-    (el) => el.child(
-      div2().text_size(11).text_color(t.textDim).child(rightText ?? "")
+    rightContent !== void 0 && rightContent !== "",
+    (el) => rightContent === void 0 || rightContent === "" ? el : el.child(
+      typeof rightContent === "string" ? div2().text_size(11).text_color(t.textDim).child(rightContent) : rightContent
     )
   );
 }
@@ -8927,14 +8950,16 @@ function renderAgentsTab(t, index, selection, nowMs, handlers, canvasWidth, canv
   const rowHeight = compact ? AGENT_ROW_COMPACT_H : AGENT_ROW_WIDE_H;
   const sorted = index.orderedBodies;
   const showContextCol = hasReportedContext(sorted);
-  let pinnedCount = 0;
-  let blockedCount = 0;
-  for (const p of sorted) {
-    if (p.pinned === true) pinnedCount += 1;
-    if (p.status === "blocked") blockedCount += 1;
-  }
+  const counts = countAgentsSummary(sorted);
   const listHeight = Math.max(200, canvasHeight - (compact ? 96 : 132));
-  const summaryRight = `${sorted.length} total · ${formatNeedsYouCount(blockedCount)} · ${pinnedCount} pinned${!showContextCol && sorted.length > 0 ? " · Context not reported" : ""}`;
+  const summaryParts = formatAgentsSummary({
+    ...counts,
+    showContextCol,
+    compact
+  });
+  const summaryRight = h_flex3().id("agents-summary").items_center().gap(4).text_size(11).text_color(t.textDim).child(div3().child(summaryParts.leading)).child(div3().child("·")).child(
+    div3().id("agents-summary-unseen").tooltip(AGENTS_UNSEEN_TOOLTIP).child(summaryParts.unseen)
+  ).child(div3().child("·")).child(div3().child(summaryParts.trailing));
   return v_flex2().w_full().flex_1().min_h(0).px(24).py(20).gap(14).child(sectionEyebrow(t, "Agents", summaryRight)).child(
     v_flex2().w_full().bg(t.panelDenseBg).border(1).border_color(t.hairline).when(
       !compact,
