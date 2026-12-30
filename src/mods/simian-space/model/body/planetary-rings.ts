@@ -4,9 +4,9 @@
  */
 
 import { smoothstep } from './noise.ts';
+import { clampByte, LIGHT_X, LIGHT_Y } from './onion.ts';
 import { GENERATED_BIOME_PALETTES, mixRgb } from './palettes.ts';
 import { type GeneratedBodySpec, RING_WIDTH_FRAC, SPHERE_RADIUS_FRAC } from './spec.ts';
-import { clampByte, LIGHT_X, LIGHT_Y } from './sphere-surface.ts';
 
 /**
  * Renders separate back-half and front-half tilted planetary ring RGBA buffers

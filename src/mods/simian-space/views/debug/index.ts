@@ -13,11 +13,14 @@ import {
   formatModelSize,
   formatTokenRate,
   type GeneratedBodyBundle,
+  type OnionBuildMeasurement,
+  type OnionFrameSetBundle,
 } from '../../model/body/spec.ts';
 import { alert } from '../../ui/alert.ts';
 import { SPACE, TEXT_SIZE, type UiTokens } from '../../ui/tokens.ts';
 import { debugScreenLayout, FPS_HUD_CLEARANCE_PX } from './layout.ts';
 import { renderDebugControls } from './parts/controls.ts';
+import { renderDebugOnion } from './parts/onion-stage.ts';
 import { renderDebugOrbitStage } from './parts/orbit-stage.ts';
 import { renderDebugShowcase } from './parts/showcase.ts';
 import { renderDebugStress } from './parts/stress.ts';
@@ -27,6 +30,11 @@ export interface DebugTabProps {
   readonly state: DebugScreenState;
   readonly bundle: GeneratedBodyBundle | null;
   readonly stressSurfacePaths: readonly string[];
+  readonly onionBundle?: OnionFrameSetBundle | null;
+  readonly onionStressBundle?: OnionFrameSetBundle | null;
+  readonly onionMeasurements?: readonly OnionBuildMeasurement[];
+  readonly onionLoading?: boolean;
+  readonly onionProgress?: string | null;
   readonly loading: boolean;
   readonly error: string | null;
   readonly encoderSummary: string;
@@ -122,6 +130,21 @@ function renderDebugSection(props: DebugTabProps): NativeElement {
       bundle,
       error,
       reducedMotion,
+    });
+  }
+  if (state.section === 'onion') {
+    return renderDebugOnion({
+      t,
+      state,
+      bundle,
+      onionBundle: props.onionBundle ?? null,
+      onionStressBundle: props.onionStressBundle ?? null,
+      onionMeasurements: props.onionMeasurements ?? [],
+      onionLoading: props.onionLoading ?? false,
+      onionProgress: props.onionProgress ?? null,
+      error,
+      reducedMotion,
+      onDispatch,
     });
   }
   return renderDebugStress({

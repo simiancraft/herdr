@@ -1,5 +1,5 @@
 /**
- * Golden full-tree hashes for every render-budget scene (all 33 scenes).
+ * Golden full-tree hashes for every render-budget scene (all 34 scenes).
  *
  * Captures a deterministic SHA-256 digest of the complete recorded element tree for each
  * scene (every node, text, tooltip, id, handler registration, builder call + argument,
@@ -244,15 +244,19 @@ const GOLDEN_HASHES: ReadonlyMap<string, string> = new Map<string, string>([
   ],
   [
     'Debug screen: Bodies & Not Reported (1280px)',
-    '2d51a7b669a6cc4865a9b113acb5bc203b76e8df6445e3065535f5ddff88977c',
+    '5cbe9209c3d710c01c91fa3c8cfc8ad6fd39fcab6bb6b9108bb3dd56525e29f0',
   ],
   [
     'Debug screen: Motion & Orbits (6 moons, 1280px)',
-    '5b3af13c9f8ea195934477ccd1251653ea0061d1df622a8679b6b96af27856be',
+    '85405a3613fb5d6131ce48962840319a86609e0c230ba6b29992ccf277d813c0',
   ],
   [
     'Debug screen: Stress 20 bodies (1280px)',
-    '0f8c3ab69fedc5e042150d6a815235fc11d96732f6aa76d5a04e0b5d940e015a',
+    '8c3987ee76db44b3c0446e3f05c27b5776118ceab28ac14ab9d34bbb2046c806',
+  ],
+  [
+    'Debug screen: Onion (16 frames, 3 moons, 1280px)',
+    '93e7db90cea9a26282edb0dea39b784fe99659ef7ccc1ad828465bef4ea3410b',
   ],
   [
     'Gallery: generatedBody variants',
@@ -260,7 +264,7 @@ const GOLDEN_HASHES: ReadonlyMap<string, string> = new Map<string, string>([
   ],
 ]);
 
-describe('golden element-tree hashes (all 33 budget scenes)', () => {
+describe('golden element-tree hashes (all 34 budget scenes)', () => {
   test('every budget scene has a recorded golden hash', () => {
     expect(GOLDEN_HASHES.size).toBe(ALL_BUDGET_SCENES.length);
   });
