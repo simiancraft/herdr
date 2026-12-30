@@ -8,6 +8,7 @@ import {
   formatClock,
   formatRoleHeading,
   formatSoftwareLine,
+  formatUnavailableLine,
 } from '../model/format.ts';
 import type { ShellModePresentation } from '../model/mode.ts';
 import type { SnapshotIndex } from '../model/select.ts';
@@ -613,6 +614,13 @@ function renderFactoryRailCard(
   nowMs: number,
   handlers: ShellHandlers,
 ): NativeElement {
+  const hasLineState = active.lineState !== 'unknown';
+  const hasWorkforce = active.workforceOccupied !== null && active.workforceCapacity !== null;
+  const railAbsent: string[] = [];
+  if (!hasLineState) railAbsent.push('line state');
+  if (!hasWorkforce) railAbsent.push('workforce');
+  const railUnavailable = formatUnavailableLine(railAbsent);
+
   return v_flex()
     .w_full()
     .bg(t.panelBg)
@@ -654,30 +662,30 @@ function renderFactoryRailCard(
       v_flex()
         .gap(5)
         .text_size(12)
-        .child(
-          h_flex()
-            .justify_between()
-            .child(div().text_color(t.textDim).child('Line state'))
-            .child(
-              div()
-                .font_semibold()
-                .text_color(LINE_STATE_META[active.lineState].color(t))
-                .child(LINE_STATE_META[active.lineState].label),
-            ),
+        .when(hasLineState, (el) =>
+          el.child(
+            h_flex()
+              .justify_between()
+              .child(div().text_color(t.textDim).child('Line state'))
+              .child(
+                div()
+                  .font_semibold()
+                  .text_color(LINE_STATE_META[active.lineState].color(t))
+                  .child(LINE_STATE_META[active.lineState].label),
+              ),
+          ),
         )
-        .child(
-          h_flex()
-            .justify_between()
-            .child(div().text_color(t.textDim).child('Workforce'))
-            .child(
-              div()
-                .text_color(t.textMuted)
-                .child(
-                  active.workforceOccupied !== null && active.workforceCapacity !== null
-                    ? `${active.workforceOccupied} / ${active.workforceCapacity} WIP`
-                    : 'unknown',
-                ),
-            ),
+        .when(hasWorkforce, (el) =>
+          el.child(
+            h_flex()
+              .justify_between()
+              .child(div().text_color(t.textDim).child('Workforce'))
+              .child(
+                div()
+                  .text_color(t.textMuted)
+                  .child(`${active.workforceOccupied} / ${active.workforceCapacity} WIP`),
+              ),
+          ),
         )
         .child(
           h_flex()
@@ -715,6 +723,15 @@ function renderFactoryRailCard(
                 .text_color(t.textDim)
                 .child(formatAgeAgo(active.boardUpdatedAtMs, nowMs) ?? 'Unknown'),
             ),
+        )
+        .when(railUnavailable !== null, (el) =>
+          el.child(
+            div()
+              .pt(2)
+              .text_size(11)
+              .text_color(t.textDim)
+              .child(railUnavailable ?? ''),
+          ),
         ),
     )
     .child(hairlineH(t))

@@ -5,10 +5,9 @@ import {
   formatAge,
   formatAgeAgo,
   formatAgeLabel,
+  formatCardHeaderTitle,
   formatCardNumber,
   formatCardPullRequest,
-  formatCardSeat,
-  formatCardWorktree,
   formatClock,
   formatConnection,
   formatLocation,
@@ -19,7 +18,13 @@ import {
   formatShortAge,
   formatSoftwareLine,
   formatTokens,
+  formatUnavailableLine,
+  hasReportedContext,
   messageLine,
+  shouldHideQueueCardPrefix,
+  summarizeBodyMeasurements,
+  summarizeCardExecutionFields,
+  summarizeStationMetrics,
 } from '../../../src/mods/spaces-plus/model/format.ts';
 
 const NOW = Date.UTC(2026, 4, 10, 12, 0, 0);
@@ -234,11 +239,50 @@ describe('formatCardNumber and formatLocation', () => {
   });
 
   test('card inspector field formatters never invent unassigned, none, or No live agent assigned', () => {
-    expect(formatCardSeat(null)).toEqual({ text: 'Unknown', muted: true });
-    expect(formatCardSeat('worker-2')).toEqual({ text: 'worker-2', muted: false });
+    expect(summarizeCardExecutionFields({ seatLabel: null, worktreePath: null })).toEqual({
+      seat: null,
+      worktree: null,
+      unavailableLine: 'Not reported: seat, worktree',
+    });
+    expect(summarizeCardExecutionFields({ seatLabel: 'worker-2', worktreePath: null })).toEqual({
+      seat: 'worker-2',
+      worktree: null,
+      unavailableLine: 'Not reported: worktree',
+    });
+    expect(
+      summarizeCardExecutionFields({ seatLabel: 'worker-2', worktreePath: '/work/repo' }),
+    ).toEqual({
+      seat: 'worker-2',
+      worktree: '/work/repo',
+      unavailableLine: null,
+    });
 
-    expect(formatCardWorktree(null)).toEqual({ text: 'Unknown', muted: true });
-    expect(formatCardWorktree('/work/repo')).toEqual({ text: '/work/repo', muted: false });
+    expect(formatCardHeaderTitle(42, 'issue')).toBe('#42');
+    expect(formatCardHeaderTitle(42, 'pull-request')).toBe('PR #42');
+    expect(formatCardHeaderTitle(null, 'draft')).toBe('Draft');
+    expect(formatCardHeaderTitle(null, 'redacted')).toBe('Not visible');
+
+    // Queue prefix deduplication for fallback titles
+    expect(
+      shouldHideQueueCardPrefix({
+        number: null,
+        itemType: 'redacted',
+        title: 'Not visible to this account',
+      }),
+    ).toBe(true);
+    expect(
+      shouldHideQueueCardPrefix({ number: null, itemType: 'draft', title: 'Draft item' }),
+    ).toBe(true);
+    expect(
+      shouldHideQueueCardPrefix({
+        number: null,
+        itemType: 'draft',
+        title: 'docs: release checklist',
+      }),
+    ).toBe(false);
+    expect(
+      shouldHideQueueCardPrefix({ number: 12, itemType: 'issue', title: 'Draft PR cleanup' }),
+    ).toBe(false);
 
     expect(formatCardPullRequest({ itemType: 'issue', prNumber: 77 })).toEqual({
       text: '#77',
@@ -262,6 +306,94 @@ describe('formatCardNumber and formatLocation', () => {
     });
 
     expect(CARD_AGENT_UNAVAILABLE_TOOLTIP.toLowerCase()).not.toContain('assigned');
+  });
+
+  test('Audit 7: collapses wholly absent measurements into one availability line and hides all-absent context column', () => {
+    expect(formatUnavailableLine([])).toBeNull();
+    expect(formatUnavailableLine(['GPU'])).toBe('Not reported: GPU');
+    expect(formatUnavailableLine(['folder', 'branch'])).toBe('Not reported: folder, branch');
+
+    // Agents table CONTEXT column visibility
+    expect(hasReportedContext([])).toBe(false);
+    expect(
+      hasReportedContext([
+        { contextUsed: null, contextCapacity: null },
+        { contextUsed: 100, contextCapacity: 0 },
+        { contextUsed: -5, contextCapacity: 200 },
+      ]),
+    ).toBe(false);
+    expect(
+      hasReportedContext([
+        { contextUsed: null, contextCapacity: null },
+        { contextUsed: 40_000, contextCapacity: 200_000 },
+      ]),
+    ).toBe(true);
+
+    // Body measurements: wholly absent collapses into one line; partial keeps reported only
+    expect(
+      summarizeBodyMeasurements({
+        account: null,
+        contextUsed: null,
+        contextCapacity: null,
+        rateLabel: null,
+        modelSizeLabel: null,
+      }),
+    ).toEqual({
+      hasAccount: false,
+      hasContext: false,
+      hasRate: false,
+      hasModelSize: false,
+      hasAnyResource: false,
+      unavailableLine: 'Not reported: account, context, token rate, model size',
+    });
+
+    expect(
+      summarizeBodyMeasurements({
+        account: 'acct@example.com',
+        contextUsed: 100_000,
+        contextCapacity: 200_000,
+        rateLabel: '42 tok/s',
+        modelSizeLabel: '200k ctx',
+      }),
+    ).toEqual({
+      hasAccount: true,
+      hasContext: true,
+      hasRate: true,
+      hasModelSize: true,
+      hasAnyResource: true,
+      unavailableLine: null,
+    });
+
+    // Station metrics: wholly absent collapses into one line; full demo keeps all rows
+    expect(
+      summarizeStationMetrics({
+        arrivals: null,
+        departures: null,
+        retries: null,
+        waitingShare: null,
+      }),
+    ).toEqual({
+      hasFlow: false,
+      hasRetries: false,
+      hasWaitShare: false,
+      hasAny: false,
+      unavailableLine: 'Not reported: flow, retries, wait share',
+    });
+
+    expect(
+      summarizeStationMetrics({
+        arrivals: 14,
+        departures: 12,
+        retries: 1,
+        waitingShare: '18%',
+      }),
+    ).toEqual({
+      hasFlow: true,
+      hasRetries: true,
+      hasWaitShare: true,
+      hasAny: true,
+      unavailableLine: null,
+    });
   });
 
   test('formats machine / system / address location', () => {

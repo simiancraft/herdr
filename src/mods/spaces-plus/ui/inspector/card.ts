@@ -11,10 +11,10 @@ import {
 import {
   CARD_AGENT_UNAVAILABLE_TOOLTIP,
   formatAgeAgo,
+  formatCardHeaderTitle,
   formatCardNumber,
   formatCardPullRequest,
-  formatCardSeat,
-  formatCardWorktree,
+  summarizeCardExecutionFields,
 } from '../../model/format.ts';
 import { actionTooltip } from '../../model/mode.ts';
 import type { FactoryIndex } from '../../model/select.ts';
@@ -90,8 +90,7 @@ export function renderCardInspector(
     );
   }
 
-  const seatField = formatCardSeat(card.seatLabel);
-  const worktreeField = formatCardWorktree(card.worktreePath);
+  const execFields = summarizeCardExecutionFields(card);
   const prField = formatCardPullRequest(card);
 
   body.push(
@@ -102,9 +101,19 @@ export function renderCardInspector(
       .child(kvRow(t, 'Tracker state', TRACKER_STATE_LABEL[card.trackerState]))
       .child(kvRow(t, 'Kind', kindValue, card.kind === 'unknown'))
       .child(kvRow(t, 'Placed', placedAgo ?? 'Unknown', placedAgo === null))
-      .child(kvRow(t, 'Seat', seatField.text, seatField.muted))
-      .child(kvRow(t, 'Worktree', worktreeField.text, worktreeField.muted))
-      .child(kvRow(t, 'Pull request', prField.text, prField.muted)),
+      .child(kvRow(t, 'Pull request', prField.text, prField.muted))
+      .when(execFields.seat !== null, (el) => el.child(kvRow(t, 'Seat', execFields.seat ?? '')))
+      .when(execFields.worktree !== null, (el) =>
+        el.child(kvRow(t, 'Worktree', execFields.worktree ?? '')),
+      )
+      .when(execFields.unavailableLine !== null, (el) =>
+        el.child(
+          div()
+            .text_size(11.5)
+            .text_color(t.textDim)
+            .child(execFields.unavailableLine ?? ''),
+        ),
+      ),
   );
 
   if (parentCard) {
@@ -297,7 +306,7 @@ export function renderCardInspector(
 
   return inspectorFrame(
     props,
-    formatCardNumber(card.number, card.itemType),
+    formatCardHeaderTitle(card.number, card.itemType),
     `${card.repository ?? factory.repository} · ${station?.label ?? 'Unclassified'}`,
     body,
     footer,

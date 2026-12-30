@@ -11,6 +11,7 @@ import {
   formatLocation,
   formatModel,
   formatRoleHeading,
+  summarizeBodyMeasurements,
 } from '../../model/format.ts';
 import { actionTooltip } from '../../model/mode.ts';
 import { sampleBodiesWithCap } from '../../model/select.ts';
@@ -49,8 +50,10 @@ export function renderBodyInspector(props: InspectorProps, planet: Body): Native
       ? `Last action (${lastActionAgo}): ${planet.lastAction ?? ''}`
       : `Last action: ${planet.lastAction ?? ''}`;
 
+  const measurements = summarizeBodyMeasurements(planet);
+
   const body: NativeElement[] = [
-    // Identity & Status (open flow, no heavy outer card box)
+    // Status & Now first so live status and current task stay immediately prominent
     v_flex()
       .gap(8)
       .child(
@@ -86,30 +89,6 @@ export function renderBodyInspector(props: InspectorProps, planet: Body): Native
             ),
           ),
       )
-      .child(
-        v_flex()
-          .gap(6)
-          .pt(2)
-          .child(kvRow(t, 'Software', planet.software ?? 'Unknown', planet.software === null))
-          .child(kvRow(t, 'Model', formatModel(planet), planet.modelName === null))
-          .child(
-            kvRow(
-              t,
-              'Account',
-              planet.account
-                ? `${planet.account}${planet.accountInferred ? ' (inferred)' : ''}`
-                : 'Unknown',
-              planet.account === null,
-            ),
-          )
-          .child(kvRow(t, 'Location', formatLocation(planet)))
-          .when(planet.cwd !== null, (el) => el.child(kvRow(t, 'Directory', planet.cwd ?? ''))),
-      ),
-    hairlineH(t),
-    // Now: blocked request callout first when blocked; currentTask distinct from terminal title
-    v_flex()
-      .gap(8)
-      .child(sectionEyebrow(t, 'Now'))
       .when(planet.status === 'blocked', (el) =>
         el.child(
           v_flex()
@@ -158,16 +137,51 @@ export function renderBodyInspector(props: InspectorProps, planet: Body): Native
         el.child(div().text_size(12).text_color(t.textMuted).child(lastActionLabel)),
       ),
     hairlineH(t),
-    // Resources
+    // Identity & Location (only reported fields take dedicated rows)
     v_flex()
-      .gap(8)
-      .child(sectionEyebrow(t, 'Resources'))
-      .child(contextMeter(t, planet.contextUsed, planet.contextCapacity, false))
-      .child(kvRow(t, 'Token rate', planet.rateLabel ?? 'Unknown', planet.rateLabel === null))
-      .child(
-        kvRow(t, 'Model size', planet.modelSizeLabel ?? 'Unknown', planet.modelSizeLabel === null),
-      ),
+      .gap(6)
+      .child(kvRow(t, 'Software', planet.software ?? 'Unknown', planet.software === null))
+      .child(kvRow(t, 'Model', formatModel(planet), planet.modelName === null))
+      .when(measurements.hasAccount, (el) =>
+        el.child(
+          kvRow(
+            t,
+            'Account',
+            `${planet.account ?? ''}${planet.accountInferred ? ' (inferred)' : ''}`,
+          ),
+        ),
+      )
+      .child(kvRow(t, 'Location', formatLocation(planet)))
+      .when(planet.cwd !== null, (el) => el.child(kvRow(t, 'Directory', planet.cwd ?? ''))),
   ];
+
+  if (measurements.hasAnyResource) {
+    body.push(
+      hairlineH(t),
+      v_flex()
+        .gap(8)
+        .child(sectionEyebrow(t, 'Resources'))
+        .when(measurements.hasContext, (el) =>
+          el.child(contextMeter(t, planet.contextUsed, planet.contextCapacity, false)),
+        )
+        .when(measurements.hasRate, (el) =>
+          el.child(kvRow(t, 'Token rate', planet.rateLabel ?? '')),
+        )
+        .when(measurements.hasModelSize, (el) =>
+          el.child(kvRow(t, 'Model size', planet.modelSizeLabel ?? '')),
+        )
+        .when(measurements.unavailableLine !== null, (el) =>
+          el.child(
+            div()
+              .text_size(11.5)
+              .text_color(t.textDim)
+              .child(measurements.unavailableLine ?? ''),
+          ),
+        ),
+    );
+  } else if (measurements.unavailableLine !== null) {
+    body.push(div().text_size(11.5).text_color(t.textDim).child(measurements.unavailableLine));
+  }
 
   const showAllMoons = props.expandedLists.has('insp-moons');
   const showAllProcesses = props.expandedLists.has('insp-processes');

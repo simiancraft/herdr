@@ -293,7 +293,31 @@ export function renderShuttleLink(
   emphasized: boolean,
   nowMs: number,
   handlers: UniverseViewHandlers,
+  compactStrip = false,
 ): NativeElement {
+  if (compactStrip) {
+    return h_flex()
+      .id(`shuttle-${ex.id}`)
+      .px(8)
+      .py(3)
+      .items_center()
+      .gap(6)
+      .bg(selected || emphasized ? t.cyanFill : t.panelBg)
+      .border(1)
+      .border_color(selected || emphasized ? t.cyan : t.hairline)
+      .cursor_pointer()
+      .tooltip(`${ex.fromLabel} -> ${ex.toLabel}: ${ex.summary}`)
+      .hover((s) => s.border_color(t.cyan))
+      .on_click((_e, cx) => handlers.onSelectExchange(ex.id, cx))
+      .child(
+        div()
+          .text_size(11)
+          .text_color(t.cyanMuted)
+          .child(`${ex.fromLabel} ${reverse ? '<-' : '->'} ${ex.toLabel}`),
+      )
+      .child(div().text_size(10.5).text_color(t.textDim).child(formatAgeLabel(ex.atMs, nowMs)));
+  }
+
   return v_flex()
     .id(`shuttle-${ex.id}`)
     .px(6)

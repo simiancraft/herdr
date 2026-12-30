@@ -1,6 +1,7 @@
 import { h_flex, v_flex } from 'gpui-base';
 import type { NativeElement } from 'gpui-kit';
 import { div } from 'gpui-kit';
+import { formatUnavailableLine } from '../../model/format.ts';
 import { sampleBodiesWithCap } from '../../model/select.ts';
 import type { System } from '../../model/types.ts';
 import { statusBadge } from '../parts/badge.ts';
@@ -19,13 +20,26 @@ export function renderSystemInspector(props: InspectorProps, sys: System): Nativ
     ? { shown: peers, remainder: 0 }
     : sampleBodiesWithCap(peers, MAX_INSPECTOR_ROWS, selectedBodyId);
 
+  const absentMeta: string[] = [];
+  if (sys.folder === null) absentMeta.push('folder');
+  if (sys.branch === null) absentMeta.push('branch');
+  const unavailableLine = formatUnavailableLine(absentMeta);
+
   const body: NativeElement[] = [
     v_flex()
       .gap(6)
       .child(kvRow(t, 'Machine', sys.machineName))
-      .child(kvRow(t, 'Folder', sys.folder ?? 'Unknown', sys.folder === null))
-      .child(kvRow(t, 'Branch', sys.branch ?? 'none', sys.branch === null))
-      .child(kvRow(t, 'Moons', String(sys.moonCount))),
+      .when(sys.folder !== null, (el) => el.child(kvRow(t, 'Folder', sys.folder ?? '')))
+      .when(sys.branch !== null, (el) => el.child(kvRow(t, 'Branch', sys.branch ?? '')))
+      .child(kvRow(t, 'Moons', String(sys.moonCount)))
+      .when(unavailableLine !== null, (el) =>
+        el.child(
+          div()
+            .text_size(11.5)
+            .text_color(t.textDim)
+            .child(unavailableLine ?? ''),
+        ),
+      ),
     hairlineH(t),
     v_flex()
       .gap(6)

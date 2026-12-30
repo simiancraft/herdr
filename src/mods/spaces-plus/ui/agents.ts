@@ -2,7 +2,13 @@ import { h_flex, Scrollbar, v_flex, v_virtual_list } from 'gpui-base';
 import type { Context, NativeElement } from 'gpui-kit';
 import { div, svg } from 'gpui-kit';
 import { ICONS } from '../model/assets.ts';
-import { bodyLabel, formatAgeLabel, formatShortAge, formatSoftwareLine } from '../model/format.ts';
+import {
+  bodyLabel,
+  formatAgeLabel,
+  formatShortAge,
+  formatSoftwareLine,
+  hasReportedContext,
+} from '../model/format.ts';
 import type { SnapshotIndex } from '../model/select.ts';
 import type { Body, SelectionTarget } from '../model/types.ts';
 import { contextMeter, statusBadge } from './parts/badge.ts';
@@ -40,6 +46,7 @@ function renderAgentRow(
   selection: SelectionTarget,
   nowMs: number,
   compact: boolean,
+  showContextCol: boolean,
   rowHeight: number,
 ): NativeElement {
   const selected = selection.kind === 'body' && selection.bodyId === p.id;
@@ -144,10 +151,12 @@ function renderAgentRow(
         .child(div().text_size(11.5).text_color(t.textDim).truncate().child(p.machineName)),
     )
     .child(badge)
-    .child(
-      div()
-        .w(130)
-        .child(contextMeter(t, p.contextUsed, p.contextCapacity, true)),
+    .when(showContextCol, (el) =>
+      el.child(
+        div()
+          .w(130)
+          .child(contextMeter(t, p.contextUsed, p.contextCapacity, true)),
+      ),
     )
     .child(now);
 }
@@ -165,6 +174,7 @@ export function renderAgentsTab(
   const compact = canvasWidth < AGENTS_COMPACT_BREAKPOINT_W;
   const rowHeight = compact ? AGENT_ROW_COMPACT_H : AGENT_ROW_WIDE_H;
   const sorted = index.orderedBodies;
+  const showContextCol = hasReportedContext(sorted);
   let pinnedCount = 0;
   let blockedCount = 0;
   for (const p of sorted) {
@@ -173,6 +183,9 @@ export function renderAgentsTab(
   }
 
   const listHeight = Math.max(200, canvasHeight - (compact ? 96 : 132));
+  const summaryRight = `${sorted.length} total · ${blockedCount} needs you · ${pinnedCount} pinned${
+    !showContextCol && sorted.length > 0 ? ' · Context not reported' : ''
+  }`;
 
   return v_flex()
     .w_full()
@@ -181,13 +194,7 @@ export function renderAgentsTab(
     .px(24)
     .py(20)
     .gap(14)
-    .child(
-      sectionEyebrow(
-        t,
-        'Agents',
-        `${sorted.length} total · ${blockedCount} needs you · ${pinnedCount} pinned`,
-      ),
-    )
+    .child(sectionEyebrow(t, 'Agents', summaryRight))
     .child(
       v_flex()
         .w_full()
@@ -208,7 +215,7 @@ export function renderAgentsTab(
                 .child(div().w(210).child('AGENT / ADDRESS'))
                 .child(div().w(160).child('LOCATION'))
                 .child(div().w(140).child('STATUS'))
-                .child(div().w(130).child('CONTEXT'))
+                .when(showContextCol, (hdr) => hdr.child(div().w(130).child('CONTEXT')))
                 .child(div().flex_1().child('NOW')),
             )
             .child(hairlineH(t)),
@@ -228,7 +235,17 @@ export function renderAgentsTab(
                     (range) =>
                       sorted
                         .slice(range.start, range.end)
-                        .map((p) => renderAgentRow(t, p, selection, nowMs, compact, rowHeight)),
+                        .map((p) =>
+                          renderAgentRow(
+                            t,
+                            p,
+                            selection,
+                            nowMs,
+                            compact,
+                            showContextCol,
+                            rowHeight,
+                          ),
+                        ),
                   )
                     .size_full()
                     .on_item_click((bodyId, cx) => handlers.onClickAgentRow(bodyId, cx)),

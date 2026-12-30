@@ -7,7 +7,13 @@ import {
   resolveStationExitTarget,
 } from '../../model/factory.ts';
 import { computeFamily, formatCardRefLabel } from '../../model/family.ts';
-import { formatAgeLabel, formatCardNumber, formatPresenceNote } from '../../model/format.ts';
+import {
+  formatAgeLabel,
+  formatCardNumber,
+  formatPresenceNote,
+  shouldHideQueueCardPrefix,
+  summarizeStationMetrics,
+} from '../../model/format.ts';
 import type { FactoryIndex } from '../../model/select.ts';
 import type { Card, Factory, Station } from '../../model/types.ts';
 import { INSPECTOR_W } from '../layout.ts';
@@ -63,35 +69,40 @@ export function renderStationInspector(
       );
     }
 
-    const flowKnown = station.metrics.arrivals !== null && station.metrics.departures !== null;
-    summaryParts.push(
-      v_flex()
-        .gap(4)
-        .child(
-          kvRow(
-            t,
-            'Flow (arr / exit)',
-            flowKnown ? `${station.metrics.arrivals} / ${station.metrics.departures}` : 'Unknown',
-            !flowKnown,
+    const metricsSummary = summarizeStationMetrics(station.metrics);
+    if (metricsSummary.hasAny) {
+      summaryParts.push(
+        v_flex()
+          .gap(4)
+          .when(metricsSummary.hasFlow, (el) =>
+            el.child(
+              kvRow(
+                t,
+                'Flow (arr / exit)',
+                `${station.metrics.arrivals} / ${station.metrics.departures}`,
+              ),
+            ),
+          )
+          .when(metricsSummary.hasRetries, (el) =>
+            el.child(kvRow(t, 'Retries', String(station.metrics.retries))),
+          )
+          .when(metricsSummary.hasWaitShare, (el) =>
+            el.child(kvRow(t, 'Wait share', station.metrics.waitingShare ?? '')),
+          )
+          .when(metricsSummary.unavailableLine !== null, (el) =>
+            el.child(
+              div()
+                .text_size(11.5)
+                .text_color(t.textDim)
+                .child(metricsSummary.unavailableLine ?? ''),
+            ),
           ),
-        )
-        .child(
-          kvRow(
-            t,
-            'Retries',
-            station.metrics.retries !== null ? String(station.metrics.retries) : 'Unknown',
-            station.metrics.retries === null,
-          ),
-        )
-        .child(
-          kvRow(
-            t,
-            'Wait share',
-            station.metrics.waitingShare ?? 'Unknown',
-            station.metrics.waitingShare === null,
-          ),
-        ),
-    );
+      );
+    } else if (metricsSummary.unavailableLine !== null) {
+      summaryParts.push(
+        div().text_size(11.5).text_color(t.textDim).child(metricsSummary.unavailableLine),
+      );
+    }
 
     if (station.exits.length > 0) {
       summaryParts.push(
@@ -316,6 +327,7 @@ function renderLaneRow(
   const inFamily = familyIdSet?.has(card.id) ?? false;
   const dimmed = familyIdSet !== null && !inFamily;
   const hasDiscrepancy = card.discrepancy !== null;
+  const hidePrefix = shouldHideQueueCardPrefix(card);
   const refLabel =
     card.number !== null
       ? formatCardRefLabel(
@@ -358,13 +370,15 @@ function renderLaneRow(
                 .gap(6)
                 .min_w(0)
                 .child(div().text_size(12).text_color(meta.color(t)).child(meta.glyph))
-                .child(
-                  div()
-                    .flex_none()
-                    .text_size(12)
-                    .font_semibold()
-                    .text_color(t.textMuted)
-                    .child(refLabel),
+                .when(!hidePrefix, (el) =>
+                  el.child(
+                    div()
+                      .flex_none()
+                      .text_size(12)
+                      .font_semibold()
+                      .text_color(t.textMuted)
+                      .child(refLabel),
+                  ),
                 )
                 .child(div().text_size(13).text_color(t.text).truncate().child(card.title)),
             )
