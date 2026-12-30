@@ -3,6 +3,7 @@ import type { NativeElement } from 'gpui-kit';
 import { div, svg } from 'gpui-kit';
 import { ICONS } from '../../model/assets.ts';
 import { formatAgeAgo, formatCardNumber } from '../../model/format.ts';
+import { actionTooltip } from '../../model/mode.ts';
 import type { FactoryIndex } from '../../model/select.ts';
 import type { Card, Factory, Station } from '../../model/types.ts';
 import { ISSUE_GLYPH_META, KIND_SOURCE_LABEL, TRACKER_STATE_LABEL } from '../meta.ts';
@@ -150,6 +151,8 @@ export function renderCardInspector(
     );
   }
 
+  const ghAction = props.externalUrlActionFor(card.url);
+
   const footer = h_flex()
     .w_full()
     .gap(6)
@@ -184,8 +187,8 @@ export function renderCardInspector(
       actionButton(t, {
         id: 'iss-open-gh',
         label: 'GitHub',
-        disabled: card.url === null,
-        tooltip: card.url ?? 'No URL recorded',
+        disabled: !ghAction.available,
+        tooltip: actionTooltip(ghAction),
         onClick: (cx) => {
           if (card.url) handlers.onOpenExternalUrl(card.url, cx);
         },

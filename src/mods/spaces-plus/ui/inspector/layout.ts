@@ -50,6 +50,7 @@ export interface InspectorProps {
   selection: SelectionTarget;
   bodyActionsFor: (body: Body) => BodyActionSet;
   attentionAssistFor: (bodyPresent: boolean) => ActionAvailability;
+  externalUrlActionFor: (url: string | null) => ActionAvailability;
   /** When true on a planet inspector, hides the redundant Zoom button. */
   isZoomed?: boolean;
   nowMs: number;
