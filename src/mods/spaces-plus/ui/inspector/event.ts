@@ -1,7 +1,7 @@
 import { v_flex } from 'gpui-base';
 import type { NativeElement } from 'gpui-kit';
 import { div } from 'gpui-kit';
-import { formatAgeAgo, formatClock } from '../../model/format.ts';
+import { formatEventInspectorTime } from '../../model/format.ts';
 import { eventBadgePresentation } from '../../model/mode.ts';
 import type { TimelineEvent } from '../../model/types.ts';
 import { actionButton } from '../parts/button.ts';
@@ -11,8 +11,11 @@ import { inspectorFrame } from './layout.ts';
 
 export function renderEventInspector(props: InspectorProps, ev: TimelineEvent): NativeElement {
   const { t, index, nowMs, handlers, eventsPresentation } = props;
-  const evAgo = formatAgeAgo(ev.atMs, nowMs);
-  const obsText = evAgo !== null ? `${formatClock(ev.atMs)} (${evAgo})` : formatClock(ev.atMs);
+  const timeInfo = formatEventInspectorTime(
+    ev.atMs,
+    nowMs,
+    eventsPresentation.inspectorSubtitleKind,
+  );
   const bodyStatus = ev.bodyId !== null ? (index.bodyById.get(ev.bodyId)?.status ?? null) : null;
   const badge = eventBadgePresentation(ev, bodyStatus, eventsPresentation);
 
@@ -20,7 +23,7 @@ export function renderEventInspector(props: InspectorProps, ev: TimelineEvent): 
     v_flex()
       .gap(6)
       .child(kvRow(t, eventsPresentation.inspectorKindLabel, badge.label, badge.tone === 'unknown'))
-      .child(kvRow(t, eventsPresentation.inspectorTimeLabel, obsText)),
+      .child(kvRow(t, eventsPresentation.inspectorTimeLabel, timeInfo.value, timeInfo.muted)),
     hairlineH(t),
     div().text_size(14).text_color(t.text).child(ev.detail),
   ];
@@ -36,11 +39,5 @@ export function renderEventInspector(props: InspectorProps, ev: TimelineEvent): 
         })
       : undefined;
 
-  return inspectorFrame(
-    props,
-    ev.title,
-    `${eventsPresentation.inspectorSubtitleKind} · ${formatClock(ev.atMs)}`,
-    body,
-    footer,
-  );
+  return inspectorFrame(props, ev.title, timeInfo.subtitle, body, footer);
 }

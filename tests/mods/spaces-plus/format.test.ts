@@ -12,6 +12,8 @@ import {
   formatClock,
   formatConnection,
   formatCountNoun,
+  formatEventInspectorTime,
+  formatEventRowTime,
   formatLocation,
   formatMachineSummary,
   formatModel,
@@ -506,6 +508,26 @@ describe('formatCountNoun and formatMachineSummary', () => {
     expect(formatMachineSummary(0, 1)).toBe('0 systems · 1 hosted helper');
     expect(formatMachineSummary(1, 1)).toBe('1 system · 1 hosted helper');
     expect(formatMachineSummary(2, 3)).toBe('2 systems · 3 hosted helpers');
+  });
+});
+
+describe('formatEventRowTime and formatEventInspectorTime', () => {
+  test('formats unreported event timestamps honestly without crashing or inventing a clock', () => {
+    expect(formatEventRowTime(null, NOW, 'State since')).toBe('State since: not reported');
+    expect(formatEventRowTime(NOW - 5 * MIN, NOW, 'State since')).toBe(
+      `State since ${formatClock(NOW - 5 * MIN)} · 5m ago`,
+    );
+
+    expect(formatEventInspectorTime(null, NOW, 'Reported state')).toEqual({
+      value: 'Not reported',
+      muted: true,
+      subtitle: 'Reported state · Time not reported',
+    });
+    expect(formatEventInspectorTime(NOW - 5 * MIN, NOW, 'Reported state')).toEqual({
+      value: `${formatClock(NOW - 5 * MIN)} (5m ago)`,
+      muted: false,
+      subtitle: `Reported state · ${formatClock(NOW - 5 * MIN)}`,
+    });
   });
 });
 

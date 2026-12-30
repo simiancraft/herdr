@@ -282,7 +282,7 @@ export interface Factory {
 
 export interface TimelineEvent {
   id: string;
-  atMs: number;
+  atMs: number | null;
   kind: 'attention' | 'completion' | 'exchange' | 'transition' | 'gap';
   title: string;
   detail: string;

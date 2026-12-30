@@ -874,7 +874,7 @@ export function renderBottomBar(props: ShellProps): NativeElement {
               )
               .child(
                 isInspectingEvent
-                  ? replayEvent !== null
+                  ? replayEvent !== null && replayEvent.atMs !== null
                     ? `INSPECTING EVENT · ${formatClock(replayEvent.atMs)}`
                     : 'INSPECTING EVENT'
                   : props.modePresentation.modeBadgeLabel,
@@ -927,7 +927,9 @@ export function renderBottomBar(props: ShellProps): NativeElement {
                     .text_color(selected ? t.cyan : t.textMuted)
                     .cursor_pointer()
                     .tooltip(
-                      `${props.modePresentation.footerTimePrefix} ${formatClock(ev.atMs)} · ${ev.title}`,
+                      ev.atMs !== null
+                        ? `${props.modePresentation.footerTimePrefix} ${formatClock(ev.atMs)} · ${ev.title}`
+                        : `${props.modePresentation.footerTimePrefix}: not reported · ${ev.title}`,
                     )
                     .hover((s) =>
                       selected ? s.bg(t.cyanFill) : s.bg(t.hoverBg).text_color(t.text),

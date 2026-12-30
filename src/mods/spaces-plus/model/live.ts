@@ -207,7 +207,6 @@ interface BodyDraft {
 }
 
 const BARE_TERMINAL_ID_RE = /^t\d[0-9a-z]*$/i;
-const MAX_LIVE_EVENTS = 50;
 
 function machineKeyFromAddress(address: string): string | null {
   const slash = address.indexOf('/');
@@ -947,14 +946,16 @@ export function buildLiveSnapshot(input: LiveInput, nowMs: number): SpacesPlusSn
       };
     });
 
-  // Build TimelineEvents: strictly from reported `sinceMs` timestamps (newest first, capped at MAX_LIVE_EVENTS).
-  const events: TimelineEvent[] = allBodies
-    .filter((b): b is Body & { sinceMs: number } => b.sinceMs !== null)
+  // Build TimelineEvents: one entry per reporting live agent (no cap), newest first with
+  // unreported timestamps (`sinceMs === null`) sorted last.
+  const events: TimelineEvent[] = [...allBodies]
     .sort((a, b) => {
+      if (a.sinceMs === null && b.sinceMs === null) return a.address.localeCompare(b.address);
+      if (a.sinceMs === null) return 1;
+      if (b.sinceMs === null) return -1;
       if (b.sinceMs !== a.sinceMs) return b.sinceMs - a.sinceMs;
       return a.address.localeCompare(b.address);
     })
-    .slice(0, MAX_LIVE_EVENTS)
     .map((b) => ({
       id: `live-ev-${b.id}`,
       atMs: b.sinceMs,
