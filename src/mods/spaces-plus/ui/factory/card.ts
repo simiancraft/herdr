@@ -9,8 +9,6 @@ import { issueGlyphChip } from '../parts/badge.ts';
 import type { UiTokens } from '../theme.ts';
 import type { FactoryViewHandlers } from './layout.ts';
 
-export const MAX_GLYPHS_PER_STATION = 7;
-
 const UNCLASSIFIED_CHIP_LIMIT = 16;
 
 /**

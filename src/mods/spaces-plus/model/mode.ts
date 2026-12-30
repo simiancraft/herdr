@@ -114,7 +114,7 @@ export function externalUrlAction(
   if (isReplay) {
     return {
       available: true,
-      tooltip: `Opens current GitHub page (${url}) — board may have moved on since this event`,
+      tooltip: `Opens current GitHub page (${url}); board may have moved on since this event`,
     };
   }
   return { available: true, tooltip: url };

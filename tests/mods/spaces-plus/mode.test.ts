@@ -117,7 +117,7 @@ describe('model/mode externalUrlAction', () => {
     expect(externalUrlAction(url, 'live', false)).toEqual({ available: true, tooltip: url });
     expect(externalUrlAction(url, 'live', true)).toEqual({
       available: true,
-      tooltip: `Opens current GitHub page (${url}) — board may have moved on since this event`,
+      tooltip: `Opens current GitHub page (${url}); board may have moved on since this event`,
     });
   });
 

@@ -2,7 +2,27 @@ import { describe, expect, test } from 'bun:test';
 import { readdirSync, readFileSync, statSync } from 'node:fs';
 import { join, relative } from 'node:path';
 
-const MOD_ROOT = join(import.meta.dir, '../../../src/mods/spaces-plus');
+const REPO_ROOT = join(import.meta.dir, '../../..');
+const MOD_ROOT = join(REPO_ROOT, 'src/mods/spaces-plus');
+const PROSE_SCAN_EXTS = new Set(['.ts', '.tsx', '.js', '.mjs', '.md', '.json']);
+
+function listTextFiles(dir: string): string[] {
+  const results: string[] = [];
+  for (const entry of readdirSync(dir)) {
+    const full = join(dir, entry);
+    const stat = statSync(full);
+    if (stat.isDirectory()) {
+      results.push(...listTextFiles(full));
+    } else {
+      const dot = entry.lastIndexOf('.');
+      const ext = dot >= 0 ? entry.slice(dot) : '';
+      if (PROSE_SCAN_EXTS.has(ext)) {
+        results.push(full);
+      }
+    }
+  }
+  return results.sort();
+}
 
 function listTsFiles(dir: string): string[] {
   const results: string[] = [];
@@ -103,6 +123,21 @@ describe('Spaces Plus architecture boundaries', () => {
         const line = lines[i] ?? '';
         if (modeCheck.test(line)) {
           offenders.push(`${rel}:${i + 1}`);
+        }
+      }
+    }
+    expect(offenders).toEqual([]);
+  });
+
+  test('no em dashes (U+2014) in any text file under src/, tests/, or docs/', () => {
+    const offenders: string[] = [];
+    for (const root of ['src', 'tests', 'docs']) {
+      for (const file of listTextFiles(join(REPO_ROOT, root))) {
+        const lines = readFileSync(file, 'utf8').split('\n');
+        for (let i = 0; i < lines.length; i += 1) {
+          if ((lines[i] ?? '').includes('\u2014')) {
+            offenders.push(`${relative(REPO_ROOT, file)}:${i + 1}`);
+          }
         }
       }
     }

@@ -2,77 +2,21 @@ import { h_flex, v_flex } from 'gpui-base';
 import type { Color, NativeElement } from 'gpui-kit';
 import { div } from 'gpui-kit';
 import type { StationViewResult } from '../../model/factory.ts';
-import { stationView } from '../../model/factory.ts';
+import {
+  EMPTY_STRIP_H,
+  PHASE_HEADER_H,
+  partitionPhaseStations,
+  STATION_ROW_H,
+  stationView,
+} from '../../model/factory.ts';
 import type { FamilySummary } from '../../model/family.ts';
 import type { DiagramBox } from '../../model/geometry.ts';
+import { stationGlyphLimit } from '../../model/geometry.ts';
 import type { FactoryIndex } from '../../model/select.ts';
 import type { Factory, Phase, SelectionTarget, Station } from '../../model/types.ts';
 import type { UiTokens } from '../theme.ts';
-import { MAX_GLYPHS_PER_STATION, renderInlineCardGlyphs } from './card.ts';
+import { renderInlineCardGlyphs } from './card.ts';
 import type { FactoryViewHandlers } from './layout.ts';
-
-const PHASE_HEADER_H = 34;
-const STATION_ROW_H = 32;
-const EMPTY_STRIP_H = 26;
-const PHASE_BODY_PAD_Y = 8;
-
-interface PartitionedPhaseStations {
-  allUnavailable: boolean;
-  fullStations: Station[];
-  emptyStations: Station[];
-}
-
-function partitionPhaseStations(
-  stations: readonly Station[],
-  fIdx: FactoryIndex | undefined,
-  selection: SelectionTarget,
-  family: FamilySummary | null,
-): PartitionedPhaseStations {
-  const allUnavailable =
-    stations.length > 0 && stations.every((s) => s.presence === 'blueprint-only');
-  if (allUnavailable) {
-    return { allUnavailable: true, fullStations: [], emptyStations: [] };
-  }
-
-  const selectedCardId = selection.kind === 'card' ? selection.cardId : null;
-  const familyChildIds = family !== null ? new Set<string>(family.childIssueIds) : null;
-  const parentIssueId = family?.parentIssueId ?? null;
-  const parentStationId = family?.parentStationId ?? null;
-
-  const fullStations: Station[] = [];
-  const emptyStations: Station[] = [];
-
-  for (const s of stations) {
-    const cards = fIdx !== undefined ? (fIdx.cardsByStation.get(s.id) ?? []) : null;
-    const cardCount = cards !== null ? cards.length : s.cardIds.length;
-    const selected = selection.kind === 'station' && selection.stationId === s.id;
-    const containsSelectedCard =
-      selectedCardId !== null &&
-      (cards !== null
-        ? cards.some((c) => c.id === selectedCardId)
-        : s.cardIds.includes(selectedCardId));
-    const hasFamilyMatch =
-      family !== null &&
-      ((parentStationId !== null && parentStationId === s.id) ||
-        (parentIssueId !== null && s.cardIds.includes(parentIssueId)) ||
-        (familyChildIds !== null && s.cardIds.some((id) => familyChildIds.has(id))));
-
-    if (
-      cardCount > 0 ||
-      selected ||
-      containsSelectedCard ||
-      hasFamilyMatch ||
-      s.presence === 'board-only' ||
-      s.presence === 'blueprint-only'
-    ) {
-      fullStations.push(s);
-    } else {
-      emptyStations.push(s);
-    }
-  }
-
-  return { allUnavailable: false, fullStations, emptyStations };
-}
 
 function isDeadLetterPhase(phaseId: string): boolean {
   return phaseId === 'phase-dead-letters' || phaseId === 'phase-dlq';
@@ -94,41 +38,6 @@ function stationCountColor(t: UiTokens, station: Station): Color {
     case 'done':
       return t.text;
   }
-}
-
-/**
- * Computes the exact rendered pixel height of a phase block so `layoutFactoryDiagram`
- * never overlaps or clips expanded, collapsed, or unavailable phase blocks.
- */
-export function estimatePhaseBlockHeight(
-  _phase: Phase,
-  stations: readonly Station[],
-  fIdx: FactoryIndex | undefined,
-  opts: {
-    collapsed: boolean;
-    selection: SelectionTarget;
-    family: FamilySummary | null;
-  },
-): number {
-  const headerPlusBorder = PHASE_HEADER_H + 2;
-  if (opts.collapsed || stations.length === 0) {
-    return headerPlusBorder;
-  }
-  const { allUnavailable, fullStations, emptyStations } = partitionPhaseStations(
-    stations,
-    fIdx,
-    opts.selection,
-    opts.family,
-  );
-  if (allUnavailable) {
-    return headerPlusBorder;
-  }
-  return (
-    headerPlusBorder +
-    PHASE_BODY_PAD_Y +
-    fullStations.length * STATION_ROW_H +
-    (emptyStations.length > 0 ? EMPTY_STRIP_H : 0)
-  );
 }
 
 interface PhaseBlockProps {
@@ -163,11 +72,12 @@ export function renderPhaseBlock(props: PhaseBlockProps): NativeElement {
 
   const { allUnavailable, fullStations, emptyStations } = partitionPhaseStations(
     stations,
-    fIdx,
+    fIdx?.cardsByStation,
     selection,
     family,
   );
   const selectedCardId = selection.kind === 'card' ? selection.cardId : null;
+  const glyphLimit = stationGlyphLimit(box.width);
 
   let selectedInPhase = false;
   let phaseTotal = 0;
@@ -179,7 +89,7 @@ export function renderPhaseBlock(props: PhaseBlockProps): NativeElement {
     const view = stationView(factory, st, {
       family,
       selectedCardId,
-      limit: MAX_GLYPHS_PER_STATION,
+      limit: glyphLimit,
       ...(fIdx !== undefined ? { cardsByStation: fIdx.cardsByStation } : {}),
     });
     viewByStationId.set(st.id, view);
@@ -410,12 +320,14 @@ export function renderPhaseBlock(props: PhaseBlockProps): NativeElement {
                     )
                     .when(!isUnavailable && cards.length > 0, (right) =>
                       right
-                        .child(
-                          renderInlineCardGlyphs(t, factory.id, st.id, shown, remainder, {
-                            selectedCardId,
-                            familyCardIds,
-                            onSelectIssue: handlers.onSelectIssue,
-                          }),
+                        .when(shown.length > 0, (g) =>
+                          g.child(
+                            renderInlineCardGlyphs(t, factory.id, st.id, shown, remainder, {
+                              selectedCardId,
+                              familyCardIds,
+                              onSelectIssue: handlers.onSelectIssue,
+                            }),
+                          ),
                         )
                         .when(discrepancies > 0, (d) =>
                           d.child(

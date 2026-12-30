@@ -3,7 +3,7 @@ import { theme } from 'herdr';
 
 /**
  * Endless Space 2-inspired visual tokens grounded on a dark stellar canvas.
- * Tokens only — lookup tables and labels live in `ui/meta.ts`, assets in `model/assets.ts`.
+ * Tokens only; lookup tables and labels live in `ui/meta.ts`, assets in `model/assets.ts`.
  * Adapts status accents from Herdr's active theme while reserving cyan for active selection,
  * amber attention strictly for Needs you + blocked agents, and distinct semantic channels
  * for decisions, urgent cards, discrepancies, pause state, event inspection, and families.

@@ -31,7 +31,32 @@ export interface DiagramLayout {
 const COLUMNS: readonly FactoryColumn[] = ['carving', 'delivery', 'decisions'];
 const MARGIN = 18;
 const GAP = 34;
+export const FACTORY_DIAGRAM_PAD_X = 40;
 export const NARROW_DIAGRAM_BREAKPOINT_W = 760;
+const STATION_LABEL_MIN_BUDGET_W = 220;
+const STATION_GLYPH_SLOT_W = 20;
+const MAX_STATION_GLYPHS = 7;
+
+export function computeDiagramWidth(canvasWidth: number): number {
+  return Math.max(300, Math.floor(canvasWidth) - FACTORY_DIAGRAM_PAD_X);
+}
+
+export function isNarrowDiagram(diagramWidth: number): boolean {
+  return diagramWidth < NARROW_DIAGRAM_BREAKPOINT_W;
+}
+
+/**
+ * Dynamic inline glyph cap for a station row inside a phase box of width `boxWidth`.
+ * Reserves enough horizontal budget for the station code, readable label, and card count
+ * before adding inline glyphs (0 at narrow 3-column widths like 1056px, up to 7 on wide canvases).
+ */
+export function stationGlyphLimit(boxWidth: number): number {
+  if (boxWidth < STATION_LABEL_MIN_BUDGET_W) {
+    return 0;
+  }
+  const extra = Math.floor((boxWidth - STATION_LABEL_MIN_BUDGET_W) / STATION_GLYPH_SLOT_W);
+  return Math.min(MAX_STATION_GLYPHS, Math.max(0, extra));
+}
 
 function span(items: readonly DiagramBlock[]): number {
   return items.reduce((h, block) => h + block.height, 0) + Math.max(0, items.length - 1) * GAP;
@@ -48,7 +73,7 @@ export function layoutFactoryDiagram(
   edges: readonly Pick<DiagramRoute, 'from' | 'to'>[],
   requestedBranch?: FactoryColumn,
 ): DiagramLayout {
-  const branch = requestedBranch ?? (width < NARROW_DIAGRAM_BREAKPOINT_W ? 'delivery' : undefined);
+  const branch = requestedBranch ?? (isNarrowDiagram(width) ? 'delivery' : undefined);
   const visible = branch !== undefined ? [branch] : COLUMNS;
   const groups = visible.map((column) => blocks.filter((b) => b.column === column));
   const gutter = Math.round(Math.min(84, Math.max(40, width * 0.055)));

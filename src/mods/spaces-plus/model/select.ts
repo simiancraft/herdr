@@ -1,6 +1,6 @@
 /**
  * Pure selectors, O(1) snapshot indexes, priority sampling, and live-input equality for Spaces Plus.
- * Imports ONLY types from `./types.ts` — zero `herdr` or `gpui-kit` dependencies.
+ * Imports ONLY types from `./types.ts`; zero `herdr` or `gpui-kit` dependencies.
  */
 
 import type {
@@ -142,7 +142,7 @@ export function orderedBodies(bodies: readonly Body[]): Body[] {
 }
 
 interface SamplePriorityOptions<T> {
-  /** Selected item(s) — placed first and NEVER dropped by the cap. */
+  /** Selected item(s): placed first and NEVER dropped by the cap. */
   isSelected?: (item: T) => boolean;
   /** Optional sort order applied within the non-selected priority bucket (e.g., oldest first). */
   comparePriority?: (a: T, b: T) => number;

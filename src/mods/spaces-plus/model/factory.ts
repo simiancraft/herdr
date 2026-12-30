@@ -7,7 +7,15 @@
 import type { Blueprint, BlueprintLane } from './blueprint.data.ts';
 import type { FamilySummary } from './family.ts';
 import { classifyIssueKind } from './kind.ts';
-import type { Card, Factory, FactoryColumn, Phase, Station, StationPresence } from './types.ts';
+import type {
+  Card,
+  Factory,
+  FactoryColumn,
+  Phase,
+  SelectionTarget,
+  Station,
+  StationPresence,
+} from './types.ts';
 
 interface LoadedFactory {
   factory: Factory;
@@ -1384,4 +1392,105 @@ export function selectDiagramEdges(
   }
 
   return edges;
+}
+
+// ---------------------------------------------------------------------------
+// Pure phase block partitioning & height budget (shared by geometry and UI)
+// ---------------------------------------------------------------------------
+
+export const PHASE_HEADER_H = 34;
+export const STATION_ROW_H = 32;
+export const EMPTY_STRIP_H = 26;
+export const PHASE_BODY_PAD_Y = 8;
+
+interface PartitionedPhaseStations {
+  allUnavailable: boolean;
+  fullStations: Station[];
+  emptyStations: Station[];
+}
+
+export function partitionPhaseStations(
+  stations: readonly Station[],
+  cardsByStation: ReadonlyMap<string, readonly Card[]> | undefined,
+  selection: SelectionTarget,
+  family: FamilySummary | null,
+): PartitionedPhaseStations {
+  const allUnavailable =
+    stations.length > 0 && stations.every((s) => s.presence === 'blueprint-only');
+  if (allUnavailable) {
+    return { allUnavailable: true, fullStations: [], emptyStations: [] };
+  }
+
+  const selectedCardId = selection.kind === 'card' ? selection.cardId : null;
+  const familyChildIds = family !== null ? new Set<string>(family.childIssueIds) : null;
+  const parentIssueId = family?.parentIssueId ?? null;
+  const parentStationId = family?.parentStationId ?? null;
+
+  const fullStations: Station[] = [];
+  const emptyStations: Station[] = [];
+
+  for (const s of stations) {
+    const cards = cardsByStation !== undefined ? (cardsByStation.get(s.id) ?? []) : null;
+    const cardCount = cards !== null ? cards.length : s.cardIds.length;
+    const selected = selection.kind === 'station' && selection.stationId === s.id;
+    const containsSelectedCard =
+      selectedCardId !== null &&
+      (cards !== null
+        ? cards.some((c) => c.id === selectedCardId)
+        : s.cardIds.includes(selectedCardId));
+    const hasFamilyMatch =
+      family !== null &&
+      ((parentStationId !== null && parentStationId === s.id) ||
+        (parentIssueId !== null && s.cardIds.includes(parentIssueId)) ||
+        (familyChildIds !== null && s.cardIds.some((id) => familyChildIds.has(id))));
+
+    if (
+      cardCount > 0 ||
+      selected ||
+      containsSelectedCard ||
+      hasFamilyMatch ||
+      s.presence === 'board-only' ||
+      s.presence === 'blueprint-only'
+    ) {
+      fullStations.push(s);
+    } else {
+      emptyStations.push(s);
+    }
+  }
+
+  return { allUnavailable: false, fullStations, emptyStations };
+}
+
+/**
+ * Computes the exact rendered pixel height of a phase block so `layoutFactoryDiagram`
+ * matches what `ui/factory/station.ts` draws and never overlaps or clips a block.
+ */
+export function estimatePhaseBlockHeight(
+  stations: readonly Station[],
+  cardsByStation: ReadonlyMap<string, readonly Card[]> | undefined,
+  opts: {
+    collapsed: boolean;
+    selection: SelectionTarget;
+    family: FamilySummary | null;
+  },
+): number {
+  const headerPlusBorder = PHASE_HEADER_H + 2;
+  if (opts.collapsed || stations.length === 0) {
+    return headerPlusBorder;
+  }
+  const { allUnavailable, fullStations, emptyStations } = partitionPhaseStations(
+    stations,
+    cardsByStation,
+    opts.selection,
+    opts.family,
+  );
+  if (allUnavailable) {
+    return headerPlusBorder;
+  }
+  return (
+    headerPlusBorder +
+    PHASE_BODY_PAD_Y +
+    fullStations.length * STATION_ROW_H +
+    (emptyStations.length > 0 ? EMPTY_STRIP_H : 0)
+  );
 }

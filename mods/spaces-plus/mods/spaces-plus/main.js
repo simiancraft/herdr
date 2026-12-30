@@ -3128,6 +3128,51 @@ function selectDiagramEdges(factory, options) {
   }
   return edges;
 }
+var PHASE_HEADER_H = 34;
+var STATION_ROW_H = 32;
+var EMPTY_STRIP_H = 26;
+var PHASE_BODY_PAD_Y = 8;
+function partitionPhaseStations(stations, cardsByStation, selection, family) {
+  const allUnavailable = stations.length > 0 && stations.every((s) => s.presence === "blueprint-only");
+  if (allUnavailable) {
+    return { allUnavailable: true, fullStations: [], emptyStations: [] };
+  }
+  const selectedCardId = selection.kind === "card" ? selection.cardId : null;
+  const familyChildIds = family !== null ? new Set(family.childIssueIds) : null;
+  const parentIssueId = family?.parentIssueId ?? null;
+  const parentStationId = family?.parentStationId ?? null;
+  const fullStations = [];
+  const emptyStations = [];
+  for (const s of stations) {
+    const cards = cardsByStation !== void 0 ? cardsByStation.get(s.id) ?? [] : null;
+    const cardCount = cards !== null ? cards.length : s.cardIds.length;
+    const selected = selection.kind === "station" && selection.stationId === s.id;
+    const containsSelectedCard = selectedCardId !== null && (cards !== null ? cards.some((c) => c.id === selectedCardId) : s.cardIds.includes(selectedCardId));
+    const hasFamilyMatch = family !== null && (parentStationId !== null && parentStationId === s.id || parentIssueId !== null && s.cardIds.includes(parentIssueId) || familyChildIds !== null && s.cardIds.some((id) => familyChildIds.has(id)));
+    if (cardCount > 0 || selected || containsSelectedCard || hasFamilyMatch || s.presence === "board-only" || s.presence === "blueprint-only") {
+      fullStations.push(s);
+    } else {
+      emptyStations.push(s);
+    }
+  }
+  return { allUnavailable: false, fullStations, emptyStations };
+}
+function estimatePhaseBlockHeight(stations, cardsByStation, opts) {
+  const headerPlusBorder = PHASE_HEADER_H + 2;
+  if (opts.collapsed || stations.length === 0) {
+    return headerPlusBorder;
+  }
+  const { allUnavailable, fullStations, emptyStations } = partitionPhaseStations(
+    stations,
+    cardsByStation,
+    opts.selection,
+    opts.family
+  );
+  if (allUnavailable) {
+    return headerPlusBorder;
+  }
+  return headerPlusBorder + PHASE_BODY_PAD_Y + fullStations.length * STATION_ROW_H + (emptyStations.length > 0 ? EMPTY_STRIP_H : 0);
+}
 
 // src/mods/spaces-plus/model/mode.ts
 var LIVE_SCAN_IDS = /* @__PURE__ */ new Set(["activity", "attention"]);
@@ -3177,7 +3222,7 @@ function externalUrlAction(url, mode, isReplay) {
   if (isReplay) {
     return {
       available: true,
-      tooltip: `Opens current GitHub page (${url}) — board may have moved on since this event`
+      tooltip: `Opens current GitHub page (${url}); board may have moved on since this event`
     };
   }
   return { available: true, tooltip: url };
@@ -4306,12 +4351,29 @@ function computeFamily(factory, epicNumber) {
 var COLUMNS = ["carving", "delivery", "decisions"];
 var MARGIN = 18;
 var GAP = 34;
+var FACTORY_DIAGRAM_PAD_X = 40;
 var NARROW_DIAGRAM_BREAKPOINT_W = 760;
+var STATION_LABEL_MIN_BUDGET_W = 220;
+var STATION_GLYPH_SLOT_W = 20;
+var MAX_STATION_GLYPHS = 7;
+function computeDiagramWidth(canvasWidth) {
+  return Math.max(300, Math.floor(canvasWidth) - FACTORY_DIAGRAM_PAD_X);
+}
+function isNarrowDiagram(diagramWidth) {
+  return diagramWidth < NARROW_DIAGRAM_BREAKPOINT_W;
+}
+function stationGlyphLimit(boxWidth) {
+  if (boxWidth < STATION_LABEL_MIN_BUDGET_W) {
+    return 0;
+  }
+  const extra = Math.floor((boxWidth - STATION_LABEL_MIN_BUDGET_W) / STATION_GLYPH_SLOT_W);
+  return Math.min(MAX_STATION_GLYPHS, Math.max(0, extra));
+}
 function span(items) {
   return items.reduce((h, block) => h + block.height, 0) + Math.max(0, items.length - 1) * GAP;
 }
 function layoutFactoryDiagram(blocks, width, edges, requestedBranch) {
-  const branch = requestedBranch ?? (width < NARROW_DIAGRAM_BREAKPOINT_W ? "delivery" : void 0);
+  const branch = requestedBranch ?? (isNarrowDiagram(width) ? "delivery" : void 0);
   const visible = branch !== void 0 ? [branch] : COLUMNS;
   const groups = visible.map((column) => blocks.filter((b) => b.column === column));
   const gutter = Math.round(Math.min(84, Math.max(40, width * 0.055)));
@@ -4403,7 +4465,6 @@ function waypoints(a, b, boxes, gutter) {
 // src/mods/spaces-plus/ui/factory/card.ts
 import { h_flex as h_flex6, v_flex as v_flex4 } from "gpui-base";
 import { div as div5 } from "gpui-kit";
-var MAX_GLYPHS_PER_STATION = 7;
 var UNCLASSIFIED_CHIP_LIMIT = 16;
 function renderInlineCardGlyphs(t, factoryId, stationId, shown, remainder, opts) {
   return h_flex6().items_center().gap(2).children(
@@ -4558,35 +4619,6 @@ function factoryStateCardLayout(t, content) {
 // src/mods/spaces-plus/ui/factory/station.ts
 import { h_flex as h_flex8, v_flex as v_flex6 } from "gpui-base";
 import { div as div7 } from "gpui-kit";
-var PHASE_HEADER_H = 34;
-var STATION_ROW_H = 32;
-var EMPTY_STRIP_H = 26;
-var PHASE_BODY_PAD_Y = 8;
-function partitionPhaseStations(stations, fIdx, selection, family) {
-  const allUnavailable = stations.length > 0 && stations.every((s) => s.presence === "blueprint-only");
-  if (allUnavailable) {
-    return { allUnavailable: true, fullStations: [], emptyStations: [] };
-  }
-  const selectedCardId = selection.kind === "card" ? selection.cardId : null;
-  const familyChildIds = family !== null ? new Set(family.childIssueIds) : null;
-  const parentIssueId = family?.parentIssueId ?? null;
-  const parentStationId = family?.parentStationId ?? null;
-  const fullStations = [];
-  const emptyStations = [];
-  for (const s of stations) {
-    const cards = fIdx !== void 0 ? fIdx.cardsByStation.get(s.id) ?? [] : null;
-    const cardCount = cards !== null ? cards.length : s.cardIds.length;
-    const selected = selection.kind === "station" && selection.stationId === s.id;
-    const containsSelectedCard = selectedCardId !== null && (cards !== null ? cards.some((c) => c.id === selectedCardId) : s.cardIds.includes(selectedCardId));
-    const hasFamilyMatch = family !== null && (parentStationId !== null && parentStationId === s.id || parentIssueId !== null && s.cardIds.includes(parentIssueId) || familyChildIds !== null && s.cardIds.some((id) => familyChildIds.has(id)));
-    if (cardCount > 0 || selected || containsSelectedCard || hasFamilyMatch || s.presence === "board-only" || s.presence === "blueprint-only") {
-      fullStations.push(s);
-    } else {
-      emptyStations.push(s);
-    }
-  }
-  return { allUnavailable: false, fullStations, emptyStations };
-}
 function isDeadLetterPhase(phaseId) {
   return phaseId === "phase-dead-letters" || phaseId === "phase-dlq";
 }
@@ -4606,22 +4638,6 @@ function stationCountColor(t, station) {
       return t.text;
   }
 }
-function estimatePhaseBlockHeight(_phase, stations, fIdx, opts) {
-  const headerPlusBorder = PHASE_HEADER_H + 2;
-  if (opts.collapsed || stations.length === 0) {
-    return headerPlusBorder;
-  }
-  const { allUnavailable, fullStations, emptyStations } = partitionPhaseStations(
-    stations,
-    fIdx,
-    opts.selection,
-    opts.family
-  );
-  if (allUnavailable) {
-    return headerPlusBorder;
-  }
-  return headerPlusBorder + PHASE_BODY_PAD_Y + fullStations.length * STATION_ROW_H + (emptyStations.length > 0 ? EMPTY_STRIP_H : 0);
-}
 function renderPhaseBlock(props2) {
   const {
     t,
@@ -4638,11 +4654,12 @@ function renderPhaseBlock(props2) {
   } = props2;
   const { allUnavailable, fullStations, emptyStations } = partitionPhaseStations(
     stations,
-    fIdx,
+    fIdx?.cardsByStation,
     selection,
     family
   );
   const selectedCardId = selection.kind === "card" ? selection.cardId : null;
+  const glyphLimit = stationGlyphLimit(box.width);
   let selectedInPhase = false;
   let phaseTotal = 0;
   let phaseFamilyTotal = 0;
@@ -4652,7 +4669,7 @@ function renderPhaseBlock(props2) {
     const view = stationView(factory, st, {
       family,
       selectedCardId,
-      limit: MAX_GLYPHS_PER_STATION,
+      limit: glyphLimit,
       ...fIdx !== void 0 ? { cardsByStation: fIdx.cardsByStation } : {}
     });
     viewByStationId.set(st.id, view);
@@ -4743,12 +4760,15 @@ function renderPhaseBlock(props2) {
               (right) => right.child(div7().text_size(11).text_color(t.textDim).child("Empty"))
             ).when(
               !isUnavailable && cards.length > 0,
-              (right) => right.child(
-                renderInlineCardGlyphs(t, factory.id, st.id, shown, remainder, {
-                  selectedCardId,
-                  familyCardIds,
-                  onSelectIssue: handlers.onSelectIssue
-                })
+              (right) => right.when(
+                shown.length > 0,
+                (g) => g.child(
+                  renderInlineCardGlyphs(t, factory.id, st.id, shown, remainder, {
+                    selectedCardId,
+                    familyCardIds,
+                    onSelectIssue: handlers.onSelectIssue
+                  })
+                )
               ).when(
                 discrepancies > 0,
                 (d) => d.child(
@@ -4897,15 +4917,15 @@ function renderReadyFactory(props2, factory, fetchedAtMs, statusBannerZone) {
     return {
       id: phase.id,
       column: phase.column,
-      height: estimatePhaseBlockHeight(phase, stations, fIdx, {
+      height: estimatePhaseBlockHeight(stations, fIdx?.cardsByStation, {
         collapsed: collapsedPhases.has(phase.id),
         selection,
         family
       })
     };
   });
-  const isNarrow = canvasWidth < NARROW_DIAGRAM_BREAKPOINT_W;
-  const diagramWidth = Math.max(300, canvasWidth - 40);
+  const diagramWidth = computeDiagramWidth(canvasWidth);
+  const isNarrow = isNarrowDiagram(diagramWidth);
   const diagram = layoutFactoryDiagram(
     blocks,
     diagramWidth,

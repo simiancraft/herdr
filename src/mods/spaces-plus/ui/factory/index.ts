@@ -2,12 +2,21 @@ import { h_flex, v_flex } from 'gpui-base';
 import type { NativeElement } from 'gpui-kit';
 import { div } from 'gpui-kit';
 import type { DiagramEdge } from '../../model/factory.ts';
-import { factoryTotals, orderedDiagramPhases, selectDiagramEdges } from '../../model/factory.ts';
+import {
+  estimatePhaseBlockHeight,
+  factoryTotals,
+  orderedDiagramPhases,
+  selectDiagramEdges,
+} from '../../model/factory.ts';
 import type { FamilySummary } from '../../model/family.ts';
 import { computeFamily } from '../../model/family.ts';
 import { formatAgeAgo, formatPauseBanner } from '../../model/format.ts';
 import type { DiagramBlock } from '../../model/geometry.ts';
-import { layoutFactoryDiagram, NARROW_DIAGRAM_BREAKPOINT_W } from '../../model/geometry.ts';
+import {
+  computeDiagramWidth,
+  isNarrowDiagram,
+  layoutFactoryDiagram,
+} from '../../model/geometry.ts';
 import type { Card, Factory, Phase, Station } from '../../model/types.ts';
 import { toggleChip } from '../parts/button.ts';
 import { hairlineH } from '../parts/chrome.ts';
@@ -16,7 +25,7 @@ import { renderUnclassifiedTray } from './card.ts';
 import { renderDiagramConnectors } from './connectors.ts';
 import type { FactoryViewProps } from './layout.ts';
 import { factoryStateCardLayout, factoryWorkspaceLayout } from './layout.ts';
-import { estimatePhaseBlockHeight, renderPhaseBlock } from './station.ts';
+import { renderPhaseBlock } from './station.ts';
 
 const LEGEND_TEXT =
   '◆ feature · ● fix · ▲ test · ⬡ refactor · ▤ docs · ○ unknown · ⑂ parent · ! urgent · ◆ discrepancy';
@@ -210,7 +219,7 @@ function renderReadyFactory(
     return {
       id: phase.id,
       column: phase.column,
-      height: estimatePhaseBlockHeight(phase, stations, fIdx, {
+      height: estimatePhaseBlockHeight(stations, fIdx?.cardsByStation, {
         collapsed: collapsedPhases.has(phase.id),
         selection,
         family,
@@ -218,8 +227,8 @@ function renderReadyFactory(
     };
   });
 
-  const isNarrow = canvasWidth < NARROW_DIAGRAM_BREAKPOINT_W;
-  const diagramWidth = Math.max(300, canvasWidth - 40);
+  const diagramWidth = computeDiagramWidth(canvasWidth);
+  const isNarrow = isNarrowDiagram(diagramWidth);
   const diagram = layoutFactoryDiagram(
     blocks,
     diagramWidth,

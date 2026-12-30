@@ -1,6 +1,6 @@
 /**
  * Pure navigation state machine for Spaces Plus.
- * Imports ONLY from `./types.ts`, `./select.ts`, and `./factory.ts` — zero
+ * Imports ONLY from `./types.ts`, `./select.ts`, and `./factory.ts`; zero
  * `herdr`, `gpui-kit`, or `gpui-base` dependencies so `bun test` runs cleanly.
  */
 

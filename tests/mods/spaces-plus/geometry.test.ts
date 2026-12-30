@@ -6,8 +6,12 @@ import type {
   DiagramRoute,
 } from '../../../src/mods/spaces-plus/model/geometry.ts';
 import {
+  computeDiagramWidth,
+  FACTORY_DIAGRAM_PAD_X,
+  isNarrowDiagram,
   layoutFactoryDiagram,
   NARROW_DIAGRAM_BREAKPOINT_W,
+  stationGlyphLimit,
 } from '../../../src/mods/spaces-plus/model/geometry.ts';
 
 function blocksFor(seed: number): DiagramBlock[] {
@@ -129,5 +133,65 @@ describe('model/geometry layoutFactoryDiagram', () => {
     expect(empty.boxes.size).toBe(0);
     expect(empty.routes).toEqual([]);
     expect(empty.height).toBe(36);
+  });
+
+  test('every phase is reachable (either drawn or behind a branch tab) at every canvasWidth from 300 to 1700', () => {
+    const blocks = blocksFor(1);
+    const allIds = blocks.map((b) => b.id).sort();
+    const branches = ['delivery', 'carving', 'decisions'] as const;
+
+    for (let canvasWidth = 300; canvasWidth <= 1700; canvasWidth += 1) {
+      const diagramWidth = computeDiagramWidth(canvasWidth);
+      const narrow = isNarrowDiagram(diagramWidth);
+
+      if (!narrow) {
+        // Wide mode: NO branch tabs, so ALL phases across all 3 columns must be drawn
+        const layout = layoutFactoryDiagram(blocks, diagramWidth, []);
+        expect([...layout.boxes.keys()].sort()).toEqual(allIds);
+      } else {
+        // Narrow mode: branch tabs are shown and their union covers EVERY phase
+        const reachable = new Set<string>();
+        for (const branch of branches) {
+          const layout = layoutFactoryDiagram(blocks, diagramWidth, [], branch);
+          for (const id of layout.boxes.keys()) {
+            reachable.add(id);
+          }
+        }
+        expect([...reachable].sort()).toEqual(allIds);
+      }
+    }
+
+    // Explicitly check the former 40px dead zone (window 991..1024 -> canvas 759..792 -> diagram 719..752)
+    for (const windowW of [991, 992, 1010, 1024]) {
+      const canvasW = windowW - 232;
+      const diagramW = computeDiagramWidth(canvasW);
+      expect(diagramW).toBe(canvasW - FACTORY_DIAGRAM_PAD_X);
+      expect(isNarrowDiagram(diagramW)).toBe(true);
+    }
+  });
+
+  test('stationGlyphLimit scales monotonically with box width and protects station labels at narrow 3-column widths', () => {
+    // At 1056px window (canvas 824 -> diagram 784 -> 3 columns -> boxWidth ~220px),
+    // glyphs step back to 0 so labels like "A1 Inbox" stay readable without crowding.
+    const layout1056 = layoutFactoryDiagram(blocksFor(0), computeDiagramWidth(1056 - 232), []);
+    const box1056 = layout1056.boxes.get('0');
+    expect(box1056).toBeDefined();
+    expect(stationGlyphLimit(box1056?.width ?? 0)).toBe(0);
+
+    // At 1600px wide (canvas 1368 -> diagram 1328 -> 3 columns -> boxWidth ~382px), full 7 glyphs fit.
+    const layout1600 = layoutFactoryDiagram(blocksFor(0), computeDiagramWidth(1600 - 232), []);
+    const box1600 = layout1600.boxes.get('0');
+    expect(box1600).toBeDefined();
+    expect(stationGlyphLimit(box1600?.width ?? 0)).toBe(7);
+
+    // Monotonicity and bounds across all box widths
+    let prev = 0;
+    for (let w = 100; w <= 600; w += 5) {
+      const cap = stationGlyphLimit(w);
+      expect(cap).toBeGreaterThanOrEqual(0);
+      expect(cap).toBeLessThanOrEqual(7);
+      expect(cap).toBeGreaterThanOrEqual(prev);
+      prev = cap;
+    }
   });
 });
