@@ -181,7 +181,13 @@ Show the terminal address and software. A model name marked **(launch)** comes f
 
 **Walkthrough A.** Open **Needs you**, select the waiting moon, and check its parent and terminal address. Choose **Assist** to open that terminal. The operator answers there. Clear the warning when the agent reports a new state.
 
-Peek is temporary. Focus takes the operator to an existing pane. An agent without a pane can still be a planet. Before Peek, Assist, Focus, or Pin, check the live terminal list once. If the target has stopped, run no command. Keep the map and selection in place and show **“This terminal is no longer running.”** above the bottom bar with **Dismiss**. If Herdr refuses a command after the check, its own notification reports the error. The temporary map may already have closed.
+Peek is temporary. Focus takes the operator to an existing pane. An agent without a pane can still be a planet. Before Peek, Assist, Focus, or Pin, check the terminal list. If the address is absent, check the agent list. If the check fails, run no command. Keep the map, overlay, and selection in place. Show the applicable notice above the bottom bar with **Dismiss**.
+
+- **“This terminal is no longer running.”** Herdr lists the terminal as finished.
+- **“Terminal state unrecognized. Nothing ran.”** Herdr lists the terminal but supplies no state or a state this version doesn’t recognize.
+- **“Herdr no longer lists this terminal.”** The address appears in neither list. The terminal may still be running.
+
+If Herdr refuses a command after the check, its own notification reports the error. The temporary map may already have closed.
 
 ## 5 · Events | Read the latest report
 
