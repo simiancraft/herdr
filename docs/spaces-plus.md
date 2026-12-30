@@ -18,7 +18,7 @@ All workspace and issue examples are fictional. The factory view uses the public
 
 ### On-screen glossary
 
-Use the same noun in the map, inspector, filters, empty states, and actions. The Universe view starts at **All**. A typical path reads **All / Machine / System / Planet**. Use actual names after All. The **Agents** view and totals include both planets and moons. Name the selected role in the inspector. When the role is unknown, use **Selection**.
+Use the same noun in the map, inspector, filters, empty states, and actions. The Universe view starts at **All**. A typical path reads **All / Machine / System / Planet**. Use actual names after All. The **Agents** view and totals include both planets and moons. The inspector names the selected planet or moon.
 
 | Label | Meaning | What persists |
 | --- | --- | --- |
@@ -34,7 +34,7 @@ Use the same noun in the map, inspector, filters, empty states, and actions. The
 | Card | One project item, including an issue, draft, or pull request | Its identity across retries, worktrees, and handoffs |
 | Workstation | A checkout or worktree used for an assignment | Machine, repository, path, branch, and revision |
 
-Preserve titles and status names from GitHub. **Station** gives the card’s recorded location. **Placed** dates its entry there. Use **Needs you** for an agent requesting input and **Inspecting event** for a single observation.
+Keep GitHub card titles. Match cards to the exact board status, then display the blueprint name for a recognized station. A board-only station keeps its GitHub name. **Station** gives the card’s recorded location. **Placed** dates its entry there. Use **Needs you** for an agent requesting input and **Inspecting event** for a single observation.
 
 | Label | Use it when |
 | --- | --- |
@@ -72,7 +72,7 @@ Keep the tab and pane for navigation within a system. A layout stack only arrang
 - **Upper left.** Icon tabs with text tooltips and a cyan active icon. Keep global totals in place. Below them, stack independent cards appropriate to the view. The rail ends with its content.
 - **Top center.** A small view title and scan selector. A breadcrumb names the selected machine, system, and agent as space permits.
 - **Upper right.** A persistent count of distinct agents needing help. Opening it lists the actual requests, oldest first. A separate count covers factory decisions so a ticket never silently becomes an agent alert.
-- **Inspector.** A single click selects and opens a translucent overlay. Choose **Zoom** or double-click to change scale. **Back** restores the previous view, selection, and filters. Outside text fields, **Backspace** does the same. On narrow windows, the inspector covers the right side of the map.
+- **Inspector.** A single click selects and opens the inspector. Choose **Zoom** or double-click to change scale. **Back** restores the previous view, selection, and filters. Outside text fields, **Backspace** does the same. On narrow windows, the inspector covers the right side of the map.
 - **Bottom.** Time controls stay in one place. When the selected task needs a dock, use separate columns of small cards above the timeline.
 
 ### Returning to a list
@@ -104,13 +104,15 @@ From [Endless Space 2](https://interfaceingame.com/games/endless-space-2/), carr
 | Discovery and quest dialogs | A focused decision has a title, evidence, and a stable footer of explicit actions. |
 | Economy Scan | Keep spatial landmarks fixed while changing which information gets emphasis. |
 
-Use square corners and hairline rules. Reserve circles for controls, progress, and relationships. Let the scene show through quiet areas. Increase opacity behind dense text and terminal output. Use warm light text on dark surfaces, cyan for selection, and small semantic accents. Adapt contrast to the active theme. Start at 14 px for reading text, 12 px for compact values, and 20 px for section headings at normal zoom.
+Use square corners and hairline rules. Reserve circles for controls, progress, and relationships. Let the scene show through quiet areas. Increase opacity behind dense text and terminal output. Use warm light text on dark surfaces, cyan for selection, and small semantic accents. The map uses a dark palette with status accents from Herdr’s theme. Start at 14 px for reading text, 12 px for compact values, and 20 px for section headings at normal zoom.
 
-Keep selection separate from alerts. A selected blocked agent retains both signals. Give every color a shape or label equivalent. Provide keyboard traversal, visible focus, and a static alternative to motion. Never move a live control under the pointer when a count, title, or queue changes.
+Use the status label to distinguish an error from a request. Selection and alert colors can share a rim on a small moon. Switch motion off for a static view. Check the target again after a refresh, since a new count or breadcrumb can shift the top controls.
+
+With the map focused outside a text field, use **1–4** for Universe, Factories, Agents, and Events, **M** for motion, and `[` and `]` to step between peers. Use the pointer to select cards and controls. Tab does not yet traverse the whole map.
 
 ### Color and shape
 
-A selected blocked moon keeps its alert badge and cyan outline. Selecting a flagged card keeps its status color visible inside the cyan outline. A gold highlight shows family membership independently.
+Cyan identifies the selection. Gold marks family membership. In the Unclassified tray, selection can replace the glyph color. Read the card details to check its status.
 
 In the Factory, the glyph shape identifies the card kind. Its color can also flag a condition derived from the board. A discrepancy takes precedence over the station role. Otherwise a decision station marks its cards as needing a decision, and a dead-letter queue marks its cards as dead letters. Hover the glyph to read the reason. These marks do not indicate GitHub priority or change where a card is counted.
 
@@ -131,11 +133,11 @@ In the Factory, the glyph shape identifies the card kind. Its color can also fla
 
 ### Universe and Machine | Find the exception
 
-At the widest scale, each machine has a name, connection indicator, working count, and attention count. Inside a galaxy, systems have stable positions. Summarize each with its name, active agents, subordinate count, and recent activity. Keep quiet systems visible. Selecting a machine reveals its systems in place. Zooming into one reveals individual agents.
+At the widest scale, each machine has a name, connection indicator, working count, and attention count. Inside a galaxy, systems have stable positions. Summarize each with its name, active agents, subordinate count, and recent activity. Keep quiet systems visible. Select a machine to inspect its systems. Zoom into a system to see individual agents.
 
 Show **Unavailable** when Herdr cannot supply a machine’s layout. Mark the status of each agent it hosts **Last known**. Exclude those agents from live **Working** counts in the rail and the system, even when the system’s own machine is connected. The rail tooltip reads “Agents reporting Working, excluding unavailable machines”. In an unavailable machine’s inspector, mark **Working agents** as **Last known**, even at zero. For an empty system on that machine, show **no agents reported**. Keep any last-seen time on the **Connection** row alone. On other machines, an empty system reads **no agents**.
 
-**Needs you** includes every machine. Keep request counts visible while loading or when the connection is unknown. Mark each request from an unavailable host **Unavailable · Last known**. A machine or system badge and the inspector’s **Needs you** row read **Last known** only when they count at least one request and every request comes from an unavailable host. For a mixed count, leave the number plain and explain the split on hover, for example “1 of 2 requests from unavailable hosts”.
+**Needs you** includes every machine. Keep request counts visible while loading or when the connection is unknown. Mark each request from an unavailable host **Unavailable · Last known**. Machine and system badges and the machine inspector’s **Needs you** row read **Last known** only when they count at least one request and every request comes from an unavailable host. For a mixed count, hover over the machine inspector’s **Needs you** row to see the split, for example “1 of 2 requests from unavailable hosts”.
 
 Raise **Needs you** once per blocked planet or moon globally, in its placed system, and on that system’s machine. A blocked moon leaves its parent’s own status intact. If the moon runs on a different machine, its host lists the request without adding it to the host’s attention count.
 
@@ -157,17 +159,17 @@ In Demo, three planets share a system. Live cards lead with the agent’s title,
     [Recent exchanges]              [Assignments]            [Workstations]
 ```
 
-Keep each planet in place when its state changes. In Live, select a working directory to inspect its agent. Give Herdr the full path. If the rendered text exceeds the row width, show one leading ellipsis and keep the ending. In **Needs you** and the agent inspector, apply the same rule to the final folder name below a request. Omit that line when no directory is reported. Use the full path for the tooltip in both cases. A very long tooltip can run past the window edge. In Demo, select an exchange, assignment, or workstation in the dock without moving the team.
+Keep each planet in place when its state changes. In Live, select a working directory to inspect its agent. Give Herdr the full path. If the rendered text exceeds the row width, show one leading ellipsis and keep the ending. In **Needs you** and the agent inspector, apply the same rule to the final folder name below a request. Omit that line when no directory is reported. Use the full path for the tooltip in both cases. A very long tooltip can run past the window edge. In Demo, inspect an exchange or workstation without leaving the system. An assignment opens its card in Factories. Back returns to the system.
 
 | Signal | Encoding | Guard against misreading |
 | --- | --- | --- |
 | Identity | Stable surface pattern and rings | Read software and model from the labels. Surface art identifies the agent. |
-| Model size | Reported parameter label in Demo | Keep undisclosed sizes unknown. |
+| Model size | Parameter label in Demo | Read the label. Planet diameter alone cannot establish an undisclosed size. |
 | Recent intensity | Labeled rate in Demo | Compare like units over the same interval. |
 | Context | Segmented meter and used / capacity in Demo | Leave missing measurements unfilled. |
-| Subordinates | Moons, then a grouped count when crowded | Preserve an individual marker for any blocked moon |
+| Subordinates | Moons, then a grouped count when crowded | Open Needs you for the complete request list. |
 | Needs help | Warning badge and waiting time | A long-running task alone never earns this marker |
-| Error / unseen completion | Broken red outline / small completion dot | Reading a result clears its unread state while retaining the completion event |
+| Error / unseen completion | Error status and alert badge / small completion dot | A seen result can still read Finished. |
 
 **Hot, full, and stuck are independent.** Test a busy small local model, a quiet frontier model with nearly full context, and an idle-looking agent explicitly waiting for input. All three should be distinguishable with animation disabled. A long wait alone cannot establish a stall.
 
@@ -177,14 +179,14 @@ Live starts with **Activity**. **Attention** dims other work. Demo also offers C
 
 ## 4 · Planet and Moon | Inspect and assist
 
-Zooming in lets the selected body fill the canvas. Keep the identifying surface and orientation recognizable. The left rail holds identity, previous and next controls, and compact totals. The inspector overlaps the right edge of the planet. Give the first lines to **what it is doing, what changed, and what it needs**.
+Zooming in lets the selected body fill the canvas. Keep the identifying surface and orientation recognizable. At 960 px and above, the inspector sits beside the map. Below 960 px, it covers the right side and hides the lower rail cards. Close it to see identity and peer controls again, or use the bracket keys. Give the first lines to **what it is doing, what changed, and what it needs**.
 
 Show the terminal address and software. A model name marked **(launch)** comes from the launch command. **(process)** identifies a name read from the running process.
 
 - **Now.** Current state, elapsed time, and the agent’s own message when available. Put the actual request first when blocked.
 - **Resources.** Group missing measurements under **Not reported**. Demo illustrates context, token rates, model size, and account.
 - **Related work.** Show the parent, moons, and other child processes. Demo adds assignments, worktrees, and exchanges.
-- **History.** Keep scripted history in Demo. Live shows the latest report.
+- **Latest report.** Read the current message and last action near the top. Only Demo adds a **History** section.
 - **Footer.** Peek, Assist, Focus, and Pin. Keep actions in fixed slots. Explain unavailable actions. When the pin state is missing, disable **Pin** and show “Pin state not reported by Herdr.”
 
 **Planet cards.** Show a model line only when known. If any drawn planet has one, reserve its height across the system and center the age on plates without a model. Otherwise shorten every plate. Keep **Unknown** in the inspector for a missing model. The **Ownership** scan uses the account line instead.
@@ -238,9 +240,9 @@ Hide the context column when no agent reports it. In that case, append **Context
 
 **Event inspection.** Disable terminal actions while inspecting an event. A valid GitHub link on a real card opens the current page, which may have changed since the event. Keep fictional Demo links disabled.
 
-**Left rail.** Stack the factory selector, source and last refresh, line state, workforce, and exceptions. The line can be active, paused, finishing, or unknown to this viewer. A pause belongs in a banner above the diagram. It never moves every card into a paused lane.
+**Left rail.** Show the board, repository, decision count, and read and update times. Group missing line state and workforce under **Not reported**. Look above the diagram for discrepancies and unclassified cards. A pause banner leaves the cards in their stations.
 
-**Canvas.** Read production from top to bottom. Put the main delivery path in the center, carving and dependencies on one side, and human decisions and recovery on the other. Reserve separate return paths for rework. Keep the production line still as counts change. At fit-to-window scale, group phases and retain branches, totals, and every exception. Expand a phase in place to expose individual stations.
+**Canvas.** Read production from top to bottom. Put the main delivery path in the center, carving and dependencies on one side, and human decisions and recovery on the other. Use **Exits** on Review to see possible returns to Work. At fit-to-window scale, group phases and retain branches, totals, and every exception. Expand a phase in place to expose individual stations.
 
 When three columns no longer fit, use **Delivery**, **Carving**, and **Decisions, parked + recovery**. Show the active count first on **Delivery** and list **Done** separately when nonzero. Include other statuses in the last branch when present. Give the breakdown on hover. Following an exit switches branches when needed.
 
@@ -248,7 +250,7 @@ When three columns no longer fit, use **Delivery**, **Carving**, and **Decisions
 
 An unmatched board status gets a neutral **board-only** station with an unknown role. Count its cards in the station and in the header’s board-only total. Explain the count on hover. Skip discrepancy checks there, even if the status is called Done.
 
-Keep **Unclassified** above the diagram for cards with no matching station. Include cards with no status and cards whose recorded status matches no board option. A card of unknown kind stays in its station. **Decisions** counts Needs decision and Needs human. Parked stays separate.
+When cards lack a matching station, open the **Unclassified** count above the diagram or use the tray below it. Include cards with no status and cards whose recorded status matches no board option. A card of unknown kind stays in its station. **Decisions** counts Needs decision and Needs human. Live also counts Panel review when present. Demo treats panel review as work. Parked stays separate.
 
 ### Which arrows appear
 
@@ -284,11 +286,11 @@ flowchart TD
     F3 --> F5[Merging] --> T1[Merged] --> T3[Verified on the floor]
 ```
 
-**Keep the full machine legible.** Show relevant exits when a station is selected, with the condition on each edge. Distinguish legal routes from actual moves recorded in history. Give waits, exhausted retries, panel review, and human handoffs their own named stations. Empty stations keep a faint outline. Highlight the route back from review to proof or revision. A draft is a possible state rather than a mandatory stop on every successful path.
+**Keep the full machine legible.** Select a station to see its routes. Read the conditions in the inspector. They describe possible moves. The board does not supply a transition history. Give waits, exhausted retries, panel review, and human handoffs their own named stations. Empty stations keep a faint outline. A draft is a possible state rather than a mandatory stop on every successful path.
 
 ### Station inspector
 
-Keep the station name, count, and queue filter visible. Put **Arrivals / exits**, **Retries**, and **Wait share** side by side when available. Group missing metrics on one line. Give the board or blueprint note a heading and up to three lines of text, with the full note on hover. Use **Recovery** for the phase that handles dead letters.
+Keep the station name, count, and queue filter visible. Put **Arrivals / exits**, **Retries**, and **Wait share** side by side when available. Group missing metrics on one line. Give the board or blueprint note a heading and up to three lines of text, with the full note on hover. Look for **Dead letters** in Live and **Recovery** in Demo.
 
 Show the summary at its natural height when it fits. For up to three exits, let the summary grow if the queue retains at least 132 px, enough for two detailed rows. For four or more, cap the summary at 240 px or less as space permits. When destinations overflow, show only whole rows. Put the visible range, **Prev**, and **Next** beside **Legal exits**. Keep the last page full and dim controls at the ends.
 
@@ -296,10 +298,10 @@ The wheel over an exit moves the paged list one row. In a very short window, scr
 
 ### From one glyph to GitHub
 
-1. **Station.** Heading, exact count, packed card glyphs, and oldest known placement. A timestamp on the status field records its last update. Rewriting the same value can reset that time. Small queues show one glyph per issue. Large queues use a bounded sample and an explicit remainder, for example 7 visible and +33. A collapsed phase counts each issue once.
-2. **Glyph.** Shape gives the kind and color flags a workflow condition. Use ◆ for features, ● for fixes, ▲ for tests, ⬡ for refactors, ▤ for docs, and ○ for unknown kinds. Add a branch mark for a parent.
+1. **Station.** Read the name, total, and card glyphs. The Decisions list shows the oldest known placement for each decision station when available. A timestamp on the status field records its last update. Rewriting the same value can reset that time. Small queues show one glyph per issue. Large queues use a bounded sample and an explicit remainder, for example 7 visible and +33. A collapsed phase counts each issue once.
+2. **Glyph.** Shape gives the kind and color flags a workflow condition. Use ◆ for features, ● for fixes, ▲ for tests, ⬡ for refactors, ▤ for docs, and ○ for unknown kinds. Look for the parent mark in the Unclassified tray.
 3. **Select a station.** Open a translucent, searchable list of cards. Each row shows a kind icon, a title, and any known reference and wait reason. Hover anywhere on the row or its diagram glyph for the same reference and full title. Show the draft or redacted label only once and reveal no hidden details. Show the filtered and total counts. Preserve the complete list even when the diagram samples it.
-4. **Select an issue.** Show recorded lane, tracker state, dependency and parent links, responsible seats, worktree, PR, latest evidence, and history as available. Use **Show family** to trace children and **GitHub** to open the live item. Keep **Locate agent** disabled without an assignment link. Back restores the station and row. While the search field owns focus, typing a number must never change views.
+4. **Select an issue.** Read the recorded station, tracker state, links, and any available assignment or pull request details. The inspector shows the current snapshot only. Use **Show family** to trace children and **GitHub** to open the live item. Keep **Locate agent** disabled without an assignment link. Back restores the station and row. While the search field owns focus, typing a number must never change views.
 5. **Show family.** Highlight related glyphs across stations. On narrow layouts, give each matching branch a gold badge. Count the parent separately from its children. Keep station totals visible. In a mixed queue, dim unrelated rows. When no visible card matches, say **0 family matches**, dim only the marks, and keep titles readable. Blocking dependencies stay separate from family links.
 
 ### Walkthrough B · A synthetic factory
