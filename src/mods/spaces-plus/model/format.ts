@@ -145,7 +145,12 @@ export function formatModel(
   if (modelName.length === 0) return 'unknown';
   const size = body.modelSizeLabel?.trim() ?? '';
   const sizePart = size.length > 0 ? ` · ${size}` : '';
-  const sourcePart = body.modelSource === 'launch-command' ? ' (launch)' : '';
+  const sourcePart =
+    body.modelSource === 'launch-command'
+      ? ' (launch)'
+      : body.modelSource === 'foreground-command'
+        ? ' (process)'
+        : '';
   return `${modelName}${sizePart}${sourcePart}`;
 }
 

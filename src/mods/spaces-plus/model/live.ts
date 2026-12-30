@@ -440,7 +440,11 @@ function createDraftFromTerminal(
   const foregroundModel = launchModel === null ? extractModelFromArgv(term.foregroundArgv) : null;
   const modelName = launchModel ?? foregroundModel;
   const modelSource =
-    launchModel !== null ? 'launch-command' : foregroundModel !== null ? 'reported' : null;
+    launchModel !== null
+      ? 'launch-command'
+      : foregroundModel !== null
+        ? 'foreground-command'
+        : null;
   const agentSince = agent?.sinceMs ?? null;
   const termSince = term.statusMs;
   const sinceMs = agentSince ?? termSince;
@@ -735,7 +739,24 @@ export function buildLiveSnapshot(input: LiveInput, nowMs: number): SpacesPlusSn
   const allBodies: Body[] = Array.from(bodyMap.values(), (d) => d.body);
   const bodyById = new Map<string, Body>(allBodies.map((b) => [b.id, b]));
 
+  const rootPlanetOf = (body: Body): Body => {
+    let current = body;
+    const visited = new Set<string>([body.id]);
+    while (current.role === 'moon' && current.parentId !== null) {
+      if (visited.has(current.parentId)) break;
+      visited.add(current.parentId);
+      const parent = bodyById.get(current.parentId);
+      if (parent === undefined) break;
+      current = parent;
+    }
+    return current;
+  };
+
   // Aggregate per-system and per-machine body counts in one single pass over allBodies.
+  // S6 contract rule:
+  // - Every body is counted once in `totalAgents` (and `workingCount`) at the machine in its address.
+  // - Attention for a blocked helper is attributed where its root planet lives (that system and
+  //   that machine), keeping per-machine, per-system, and global attention totals exact.
   interface SystemCounts {
     planetIds: string[];
     moonCount: number;
@@ -750,12 +771,25 @@ export function buildLiveSnapshot(input: LiveInput, nowMs: number): SpacesPlusSn
   }
   const systemCounts = new Map<string, SystemCounts>();
   const machineCounts = new Map<string, MachineCounts>();
-  for (const b of allBodies) {
-    let sc = systemCounts.get(b.systemId);
+  const ensureSystemCounts = (systemId: string): SystemCounts => {
+    let sc = systemCounts.get(systemId);
     if (sc === undefined) {
       sc = { planetIds: [], moonCount: 0, workingCount: 0, attentionCount: 0, totalCount: 0 };
-      systemCounts.set(b.systemId, sc);
+      systemCounts.set(systemId, sc);
     }
+    return sc;
+  };
+  const ensureMachineCounts = (machineId: string): MachineCounts => {
+    let mc = machineCounts.get(machineId);
+    if (mc === undefined) {
+      mc = { workingCount: 0, attentionCount: 0, totalAgents: 0 };
+      machineCounts.set(machineId, mc);
+    }
+    return mc;
+  };
+
+  for (const b of allBodies) {
+    const sc = ensureSystemCounts(b.systemId);
     sc.totalCount += 1;
     if (b.role === 'planet') {
       sc.planetIds.push(b.id);
@@ -763,16 +797,16 @@ export function buildLiveSnapshot(input: LiveInput, nowMs: number): SpacesPlusSn
       sc.moonCount += 1;
     }
     if (b.status === 'working') sc.workingCount += 1;
-    if (b.status === 'blocked') sc.attentionCount += 1;
 
-    let mc = machineCounts.get(b.machineId);
-    if (mc === undefined) {
-      mc = { workingCount: 0, attentionCount: 0, totalAgents: 0 };
-      machineCounts.set(b.machineId, mc);
+    const ownMachine = ensureMachineCounts(b.machineId);
+    ownMachine.totalAgents += 1;
+    if (b.status === 'working') ownMachine.workingCount += 1;
+
+    if (b.status === 'blocked') {
+      const planet = rootPlanetOf(b);
+      ensureSystemCounts(planet.systemId).attentionCount += 1;
+      ensureMachineCounts(planet.machineId).attentionCount += 1;
     }
-    mc.totalAgents += 1;
-    if (b.status === 'working') mc.workingCount += 1;
-    if (b.status === 'blocked') mc.attentionCount += 1;
   }
 
   // Collect all machines (local first, then remaining in discovery order).

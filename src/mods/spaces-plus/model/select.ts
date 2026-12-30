@@ -51,6 +51,11 @@ export interface FactoryIndex {
   ambiguousNumbers: ReadonlySet<number>;
 }
 
+interface RemoteHelperEntry {
+  helper: Body;
+  planet: Body;
+}
+
 export interface SnapshotIndex {
   machineById: ReadonlyMap<string, Machine>;
   systemById: ReadonlyMap<string, System>;
@@ -58,6 +63,8 @@ export interface SnapshotIndex {
   bodyById: ReadonlyMap<string, Body>;
   moonsByParent: ReadonlyMap<string, readonly Body[]>;
   peersBySystem: ReadonlyMap<string, readonly Body[]>;
+  /** Helpers running on a machine whose root planet lives on a different machine. */
+  remoteHelpersByMachine: ReadonlyMap<string, readonly RemoteHelperEntry[]>;
   factoryById: ReadonlyMap<string, Factory>;
   factoryIndexById: ReadonlyMap<string, FactoryIndex>;
   exchangeById: ReadonlyMap<string, ExchangeItem>;
@@ -388,6 +395,28 @@ export function indexSnapshot(snapshot: SpacesPlusSnapshot): SnapshotIndex {
     }
   }
 
+  const remoteHelpersByMachine = new Map<string, RemoteHelperEntry[]>();
+  for (const body of snapshot.bodies) {
+    if (body.role !== 'moon' || body.parentId === null) continue;
+    let current: Body = body;
+    const visited = new Set<string>([body.id]);
+    while (current.role === 'moon' && current.parentId !== null) {
+      if (visited.has(current.parentId)) break;
+      visited.add(current.parentId);
+      const parent = bodyById.get(current.parentId);
+      if (parent === undefined) break;
+      current = parent;
+    }
+    if (current.machineId !== body.machineId) {
+      const list = remoteHelpersByMachine.get(body.machineId);
+      if (list !== undefined) {
+        list.push({ helper: body, planet: current });
+      } else {
+        remoteHelpersByMachine.set(body.machineId, [{ helper: body, planet: current }]);
+      }
+    }
+  }
+
   const factoryById = new Map<string, Factory>();
   const factoryIndexById = new Map<string, FactoryIndex>();
   for (const factory of snapshot.factories) {
@@ -425,6 +454,7 @@ export function indexSnapshot(snapshot: SpacesPlusSnapshot): SnapshotIndex {
     bodyById,
     moonsByParent,
     peersBySystem,
+    remoteHelpersByMachine,
     factoryById,
     factoryIndexById,
     exchangeById,

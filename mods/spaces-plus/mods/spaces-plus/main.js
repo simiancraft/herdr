@@ -861,7 +861,7 @@ function formatModel(body) {
   if (modelName.length === 0) return "unknown";
   const size = body.modelSizeLabel?.trim() ?? "";
   const sizePart = size.length > 0 ? ` · ${size}` : "";
-  const sourcePart = body.modelSource === "launch-command" ? " (launch)" : "";
+  const sourcePart = body.modelSource === "launch-command" ? " (launch)" : body.modelSource === "foreground-command" ? " (process)" : "";
   return `${modelName}${sizePart}${sourcePart}`;
 }
 function formatSoftwareLine(body) {
@@ -1281,7 +1281,7 @@ function createDraftFromTerminal(term, agent, pane) {
   const launchModel = extractModelFromArgv(term.argv);
   const foregroundModel = launchModel === null ? extractModelFromArgv(term.foregroundArgv) : null;
   const modelName = launchModel ?? foregroundModel;
-  const modelSource = launchModel !== null ? "launch-command" : foregroundModel !== null ? "reported" : null;
+  const modelSource = launchModel !== null ? "launch-command" : foregroundModel !== null ? "foreground-command" : null;
   const agentSince = agent?.sinceMs ?? null;
   const termSince = term.statusMs;
   const sinceMs = agentSince ?? termSince;
@@ -1537,14 +1537,38 @@ function buildLiveSnapshot(input, nowMs) {
   }
   const allBodies = Array.from(bodyMap.values(), (d) => d.body);
   const bodyById = new Map(allBodies.map((b) => [b.id, b]));
+  const rootPlanetOf = (body) => {
+    let current = body;
+    const visited = /* @__PURE__ */ new Set([body.id]);
+    while (current.role === "moon" && current.parentId !== null) {
+      if (visited.has(current.parentId)) break;
+      visited.add(current.parentId);
+      const parent = bodyById.get(current.parentId);
+      if (parent === void 0) break;
+      current = parent;
+    }
+    return current;
+  };
   const systemCounts = /* @__PURE__ */ new Map();
   const machineCounts = /* @__PURE__ */ new Map();
-  for (const b of allBodies) {
-    let sc = systemCounts.get(b.systemId);
+  const ensureSystemCounts = (systemId) => {
+    let sc = systemCounts.get(systemId);
     if (sc === void 0) {
       sc = { planetIds: [], moonCount: 0, workingCount: 0, attentionCount: 0, totalCount: 0 };
-      systemCounts.set(b.systemId, sc);
+      systemCounts.set(systemId, sc);
     }
+    return sc;
+  };
+  const ensureMachineCounts = (machineId) => {
+    let mc = machineCounts.get(machineId);
+    if (mc === void 0) {
+      mc = { workingCount: 0, attentionCount: 0, totalAgents: 0 };
+      machineCounts.set(machineId, mc);
+    }
+    return mc;
+  };
+  for (const b of allBodies) {
+    const sc = ensureSystemCounts(b.systemId);
     sc.totalCount += 1;
     if (b.role === "planet") {
       sc.planetIds.push(b.id);
@@ -1552,15 +1576,14 @@ function buildLiveSnapshot(input, nowMs) {
       sc.moonCount += 1;
     }
     if (b.status === "working") sc.workingCount += 1;
-    if (b.status === "blocked") sc.attentionCount += 1;
-    let mc = machineCounts.get(b.machineId);
-    if (mc === void 0) {
-      mc = { workingCount: 0, attentionCount: 0, totalAgents: 0 };
-      machineCounts.set(b.machineId, mc);
+    const ownMachine = ensureMachineCounts(b.machineId);
+    ownMachine.totalAgents += 1;
+    if (b.status === "working") ownMachine.workingCount += 1;
+    if (b.status === "blocked") {
+      const planet = rootPlanetOf(b);
+      ensureSystemCounts(planet.systemId).attentionCount += 1;
+      ensureMachineCounts(planet.machineId).attentionCount += 1;
     }
-    mc.totalAgents += 1;
-    if (b.status === "working") mc.workingCount += 1;
-    if (b.status === "blocked") mc.attentionCount += 1;
   }
   const discoveredMachineKeys = /* @__PURE__ */ new Set();
   for (const m of input.machines) discoveredMachineKeys.add(m.name);
@@ -4243,6 +4266,27 @@ function indexSnapshot(snapshot) {
       }
     }
   }
+  const remoteHelpersByMachine = /* @__PURE__ */ new Map();
+  for (const body of snapshot.bodies) {
+    if (body.role !== "moon" || body.parentId === null) continue;
+    let current = body;
+    const visited = /* @__PURE__ */ new Set([body.id]);
+    while (current.role === "moon" && current.parentId !== null) {
+      if (visited.has(current.parentId)) break;
+      visited.add(current.parentId);
+      const parent = bodyById.get(current.parentId);
+      if (parent === void 0) break;
+      current = parent;
+    }
+    if (current.machineId !== body.machineId) {
+      const list = remoteHelpersByMachine.get(body.machineId);
+      if (list !== void 0) {
+        list.push({ helper: body, planet: current });
+      } else {
+        remoteHelpersByMachine.set(body.machineId, [{ helper: body, planet: current }]);
+      }
+    }
+  }
   const factoryById = /* @__PURE__ */ new Map();
   const factoryIndexById = /* @__PURE__ */ new Map();
   for (const factory of snapshot.factories) {
@@ -4275,6 +4319,7 @@ function indexSnapshot(snapshot) {
     bodyById,
     moonsByParent,
     peersBySystem,
+    remoteHelpersByMachine,
     factoryById,
     factoryIndexById,
     exchangeById,
@@ -8865,6 +8910,7 @@ import { div as div19 } from "gpui-kit";
 function renderMachineInspector(props2, machine) {
   const { t, index, nowMs, handlers } = props2;
   const systems = index.systemsByMachine.get(machine.id) ?? [];
+  const remoteHelpers = index.remoteHelpersByMachine.get(machine.id) ?? [];
   const connLabel = formatConnection(machine.connection, machine.lastSeenMs, nowMs);
   const connMuted = machine.connection !== "connected";
   const showAllSystems = props2.expandedLists.has("insp-machine-systems");
@@ -8908,6 +8954,27 @@ function renderMachineInspector(props2, machine) {
       )
     )
   ];
+  if (remoteHelpers.length > 0) {
+    body.push(
+      hairlineH(t),
+      v_flex18().gap(6).child(sectionEyebrow(t, "Helpers of agents elsewhere", String(remoteHelpers.length))).children(
+        remoteHelpers.map(
+          ({ helper, planet }) => v_flex18().id(`insp-m-remote-${helper.id}`).px(8).py(7).gap(4).bg(t.cardBg).when(helper.status === "blocked", (el) => el.border_l(2).border_color(t.blocked)).cursor_pointer().hover((s) => s.bg(t.hoverBg)).on_click((_e, cx) => {
+            cx.stop_propagation();
+            handlers.onZoomPlanet(planet.id, cx);
+          }).child(
+            h_flex19().w_full().justify_between().items_center().gap(6).child(
+              div19().min_w(0).text_size(12.5).font_semibold().text_color(t.text).truncate().child(bodyLabel(helper))
+            ).child(statusBadge(t, helper.status, { compact: true }))
+          ).child(
+            h_flex19().w_full().justify_between().items_center().gap(6).child(
+              div19().min_w(0).text_size(11.5).text_color(t.textDim).truncate().child(`Planet: ${planet.label} (${planet.machineName})`)
+            ).child(div19().flex_none().text_size(11.5).text_color(t.link).child("Open planet"))
+          )
+        )
+      )
+    );
+  }
   const footer = actionButton(t, {
     id: "insp-zoom-machine",
     label: "View machine",
@@ -9691,6 +9758,7 @@ function renderUniverseScale(props2) {
 }
 function renderMachineCard(props2, machine, systems, index) {
   const { t, selection, handlers, scan, nowMs } = props2;
+  const remoteHelpers = props2.index.remoteHelpersByMachine.get(machine.id) ?? [];
   const active = selection.kind === "machine" && selection.machineId === machine.id;
   const connected = machine.connection === "connected";
   const zoom = (cx) => handlers.onZoomMachine(machine.id, cx);
@@ -9738,7 +9806,17 @@ function renderMachineCard(props2, machine, systems, index) {
       (el) => el.child(metricPill(t, "◈", String(machine.workingCount), "working", t.working))
     )
   ).child(
-    v_flex23().w_full().h(90).gap(1).mt(8).children(previewSystems.map((sys) => systemRow(t, sys, handlers, connected)))
+    v_flex23().w_full().h(90).gap(1).mt(8).children(
+      previewSystems.length > 0 ? previewSystems.map((sys) => systemRow(t, sys, handlers, connected)) : remoteHelpers.length > 0 ? [
+        h_flex24().id(`m-remote-${machine.id}`).w_full().h(29).items_center().gap(7).px(7).bg(t.panelBg).text_size(12.5).text_color(t.textMuted).when(
+          connected,
+          (el) => el.hover((s) => s.bg(t.hoverBg).text_color(t.cyan)).on_click((_, cx) => {
+            cx.stop_propagation();
+            zoom(cx);
+          })
+        ).child(div25().flex_1().min_w(0).truncate().child("Helpers of agents elsewhere")).child(div25().text_color(t.textMuted).child(String(remoteHelpers.length)))
+      ] : []
+    )
   ).child(
     h_flex24().w_full().h(32).justify_between().items_center().border_t(1).border_color(t.hairline).child(
       systems.length > 3 && connected ? div25().id(`machine-more-${machine.id}`).text_size(12).text_color(t.link).cursor_pointer().hover((s) => s.text_color(t.cyan)).on_click((_e, cx) => {
@@ -9770,12 +9848,43 @@ function renderGalaxyScale(props2) {
   const machine = machineId !== null ? index.machineById.get(machineId) : void 0;
   if (!machine) return universeScene(t, "Machine", "", [], "Select a machine in Universe.");
   const systems = index.systemsByMachine.get(machine.id) ?? [];
+  const remoteHelpers = index.remoteHelpersByMachine.get(machine.id) ?? [];
+  const cards = systems.map((sys) => renderSystemSummaryCard(props2, sys));
+  if (remoteHelpers.length > 0) {
+    cards.push(renderRemoteHelpersCard(props2, remoteHelpers));
+  }
+  const subtitle = `${systems.length} ${systems.length === 1 ? "system" : "systems"}${remoteHelpers.length > 0 ? ` · ${remoteHelpers.length} ${remoteHelpers.length === 1 ? "helper" : "helpers"} elsewhere` : ""}`;
   return universeScene(
     t,
     machine.displayName,
-    `${systems.length} ${systems.length === 1 ? "system" : "systems"}`,
-    systems.map((sys) => renderSystemSummaryCard(props2, sys)),
+    subtitle,
+    cards,
     "No systems reported on this machine."
+  );
+}
+function renderRemoteHelpersCard(props2, remoteHelpers) {
+  const { t, handlers } = props2;
+  return v_flex23().id("galaxy-remote-helpers").w(264).flex_none().p(10).gap(8).border(1).border_color(t.hairline).bg(t.scrimCard).child(
+    div25().text_size(15).font_semibold().text_color(t.text).child("Helpers of agents elsewhere")
+  ).child(
+    div25().text_size(11.5).text_color(t.textDim).child("Counted on this machine; attention is attributed to their planet.")
+  ).child(
+    v_flex23().gap(5).children(
+      remoteHelpers.map(
+        ({ helper, planet }) => v_flex23().id(`galaxy-remote-${helper.id}`).px(8).py(6).gap(4).bg(t.panelBg).border_l(2).border_color(helper.status === "blocked" ? t.blocked : t.hairline).cursor_pointer().hover((s) => s.bg(t.hoverBg)).on_click((_e, cx) => {
+          cx.stop_propagation();
+          handlers.onZoomPlanet(planet.id, cx);
+        }).child(
+          h_flex24().w_full().justify_between().items_center().gap(6).child(
+            div25().min_w(0).text_size(12.5).font_semibold().text_color(t.text).truncate().child(bodyLabel(helper))
+          ).child(statusBadge(t, helper.status, { compact: true }))
+        ).child(
+          h_flex24().w_full().justify_between().items_center().gap(6).child(
+            div25().min_w(0).text_size(11).text_color(t.textDim).truncate().child(`${planet.label} (${planet.machineName})`)
+          ).child(div25().flex_none().text_size(11).text_color(t.link).child("Open planet"))
+        )
+      )
+    )
   );
 }
 function renderSystemSummaryCard(props2, sys) {

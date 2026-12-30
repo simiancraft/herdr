@@ -1,9 +1,10 @@
 import { h_flex, v_flex } from 'gpui-base';
 import type { NativeElement } from 'gpui-kit';
 import { div } from 'gpui-kit';
-import { formatConnection, formatUnavailableLine } from '../../model/format.ts';
+import { bodyLabel, formatConnection, formatUnavailableLine } from '../../model/format.ts';
 import { sampleWithPriority } from '../../model/select.ts';
 import type { Machine } from '../../model/types.ts';
+import { statusBadge } from '../parts/badge.ts';
 import { actionButton } from '../parts/button.ts';
 import { hairlineH, kvRow, sectionEyebrow } from '../parts/chrome.ts';
 import type { InspectorProps } from './layout.ts';
@@ -12,6 +13,7 @@ import { inspectorFrame, MAX_INSPECTOR_ROWS } from './layout.ts';
 export function renderMachineInspector(props: InspectorProps, machine: Machine): NativeElement {
   const { t, index, nowMs, handlers } = props;
   const systems = index.systemsByMachine.get(machine.id) ?? [];
+  const remoteHelpers = index.remoteHelpersByMachine.get(machine.id) ?? [];
   const connLabel = formatConnection(machine.connection, machine.lastSeenMs, nowMs);
   const connMuted = machine.connection !== 'connected';
 
@@ -95,6 +97,65 @@ export function renderMachineInspector(props: InspectorProps, machine: Machine):
           ),
       ),
   ];
+
+  if (remoteHelpers.length > 0) {
+    body.push(
+      hairlineH(t),
+      v_flex()
+        .gap(6)
+        .child(sectionEyebrow(t, 'Helpers of agents elsewhere', String(remoteHelpers.length)))
+        .children(
+          remoteHelpers.map(({ helper, planet }) =>
+            v_flex()
+              .id(`insp-m-remote-${helper.id}`)
+              .px(8)
+              .py(7)
+              .gap(4)
+              .bg(t.cardBg)
+              .when(helper.status === 'blocked', (el) => el.border_l(2).border_color(t.blocked))
+              .cursor_pointer()
+              .hover((s) => s.bg(t.hoverBg))
+              .on_click((_e, cx) => {
+                cx.stop_propagation();
+                handlers.onZoomPlanet(planet.id, cx);
+              })
+              .child(
+                h_flex()
+                  .w_full()
+                  .justify_between()
+                  .items_center()
+                  .gap(6)
+                  .child(
+                    div()
+                      .min_w(0)
+                      .text_size(12.5)
+                      .font_semibold()
+                      .text_color(t.text)
+                      .truncate()
+                      .child(bodyLabel(helper)),
+                  )
+                  .child(statusBadge(t, helper.status, { compact: true })),
+              )
+              .child(
+                h_flex()
+                  .w_full()
+                  .justify_between()
+                  .items_center()
+                  .gap(6)
+                  .child(
+                    div()
+                      .min_w(0)
+                      .text_size(11.5)
+                      .text_color(t.textDim)
+                      .truncate()
+                      .child(`Planet: ${planet.label} (${planet.machineName})`),
+                  )
+                  .child(div().flex_none().text_size(11.5).text_color(t.link).child('Open planet')),
+              ),
+          ),
+        ),
+    );
+  }
 
   const footer = actionButton(t, {
     id: 'insp-zoom-machine',

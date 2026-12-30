@@ -33,7 +33,7 @@ type LineState = 'active' | 'paused' | 'finishing' | 'unknown';
 
 export type SizeBand = 'small' | 'medium' | 'large' | 'unknown';
 
-type ModelSource = 'reported' | 'launch-command' | 'label' | 'derived';
+type ModelSource = 'reported' | 'launch-command' | 'foreground-command' | 'label' | 'derived';
 
 /** A non-agent child terminal (build, test runner, monitor) shown as a row under its parent. */
 interface ProcessRow {
