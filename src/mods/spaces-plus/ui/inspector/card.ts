@@ -14,6 +14,7 @@ import {
   formatCardHeaderTitle,
   formatCardNumber,
   formatCardPullRequest,
+  formatCardRepository,
   summarizeCardExecutionFields,
 } from '../../model/format.ts';
 import { actionTooltip } from '../../model/mode.ts';
@@ -314,7 +315,7 @@ export function renderCardInspector(
   return inspectorFrame(
     props,
     formatCardHeaderTitle(card.number, card.itemType),
-    `${card.repository ?? 'Not reported'} · ${station?.label ?? 'Unclassified'}`,
+    `${formatCardRepository(card)} · ${station?.label ?? 'Unclassified'}`,
     body,
     footer,
     { bodyGap: 0 },

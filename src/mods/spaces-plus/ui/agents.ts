@@ -6,6 +6,8 @@ import {
   bodyLabel,
   describeBodyLocation,
   formatAgeLabel,
+  formatAgentCompactLocation,
+  formatNeedsYouCount,
   formatShortAge,
   formatSoftwareLine,
   hasReportedContext,
@@ -93,10 +95,15 @@ function renderAgentRow(
     )
     .child(
       div()
+        .when(compact, (el) => el.id(`agent-loc-compact-${p.id}`).tooltip(loc.inline))
         .text_size(11.5)
         .text_color(t.textDim)
         .truncate()
-        .child(`${p.address} · ${compact ? loc.placedSystemLabel : formatSoftwareLine(p)}`),
+        .child(
+          compact
+            ? formatAgentCompactLocation(p.address, loc)
+            : `${p.address} · ${formatSoftwareLine(p)}`,
+        ),
     );
 
   const shortAge = p.status === 'blocked' ? formatShortAge(p.sinceMs, nowMs, p.sinceSource) : null;
@@ -147,9 +154,11 @@ function renderAgentRow(
     .child(name)
     .child(
       v_flex()
+        .id(`agent-loc-wide-${p.id}`)
         .w(160)
         .min_w(0)
         .gap(2)
+        .tooltip(loc.inline)
         .child(div().text_size(12.5).text_color(t.textMuted).truncate().child(loc.placedSystemName))
         .child(
           div()
@@ -196,7 +205,7 @@ export function renderAgentsTab(
   }
 
   const listHeight = Math.max(200, canvasHeight - (compact ? 96 : 132));
-  const summaryRight = `${sorted.length} total · ${blockedCount} needs you · ${pinnedCount} pinned${
+  const summaryRight = `${sorted.length} total · ${formatNeedsYouCount(blockedCount)} · ${pinnedCount} pinned${
     !showContextCol && sorted.length > 0 ? ' · Context not reported' : ''
   }`;
 

@@ -1376,10 +1376,25 @@ function formatCardFlagTag(flag) {
 var CARD_AGENT_UNAVAILABLE_TOOLTIP = "Agent link unavailable in this version";
 var WORKING_TOTAL_TOOLTIP = "Agents reporting Working, excluding offline machines";
 var OFFLINE_LAST_KNOWN_LABEL = "Offline · Last known";
+function formatNeedsYouCount(count) {
+  return `${count} ${count === 1 ? "needs" : "need"} you`;
+}
+function formatUnclassifiedTrayHeading(count) {
+  return `Unclassified · ${formatCountNoun(count, "card", "cards")} with no matching station`;
+}
+function formatCardRepository(card) {
+  if (card.repository !== null && card.repository.trim().length > 0) {
+    return card.repository;
+  }
+  if (card.itemType === "draft") {
+    return "No repository";
+  }
+  return "Not reported";
+}
 function formatHelperSubtreeTooltip(total, direct, blocked) {
   const parts = [`${formatCountNoun(total, "moon", "moons")} total`, `${direct} direct`];
   if (blocked > 0) {
-    parts.push(`${blocked} ${blocked === 1 ? "needs" : "need"} you`);
+    parts.push(formatNeedsYouCount(blocked));
   }
   return parts.join(" · ");
 }
@@ -1388,7 +1403,7 @@ function formatAttentionBadge(count, offline = false) {
   if (offline) {
     return `! ${count} · Last known`;
   }
-  return `! ${count} ${count === 1 ? "needs" : "need"} you`;
+  return `! ${formatNeedsYouCount(count)}`;
 }
 function formatCountNoun(count, singular, plural) {
   return `${count} ${count === 1 ? singular : plural}`;
@@ -1404,7 +1419,7 @@ function formatNarrowPlanetContext(body, placedSystem) {
 function describeBodyLocation(body, placedSystem) {
   const placedMachineName = placedSystem?.machineName ?? body.machineName;
   const placedSystemName = placedSystem?.name ?? body.systemName;
-  const differs = placedSystem !== null && body.machineId !== void 0 && placedSystem.machineId !== body.machineId;
+  const differs = placedSystem !== null && placedSystem.machineId !== body.machineId;
   const placedSystemLabel = `${placedMachineName} / ${placedSystemName}`;
   const separateHostMachine = differs ? body.machineName : null;
   const inline = separateHostMachine !== null ? `${placedSystemLabel} · host: ${separateHostMachine} · ${body.address}` : `${placedSystemLabel} / ${body.address}`;
@@ -1415,6 +1430,12 @@ function describeBodyLocation(body, placedSystem) {
     separateHostMachine,
     inline
   };
+}
+function formatAgentCompactLocation(address, loc) {
+  if (loc.separateHostMachine !== null) {
+    return `${address} · ${loc.placedSystemLabel} · host: ${loc.separateHostMachine}`;
+  }
+  return `${address} · ${loc.placedSystemLabel}`;
 }
 function formatBodyLocationRows(body, placedSystem) {
   const loc = describeBodyLocation(body, placedSystem);
@@ -7793,7 +7814,9 @@ function renderAgentRow(t, p, placedSystem, selection, nowMs, compact, showConte
       div3().text_size(13.5).font_semibold().text_color(selected ? t.cyan : t.text).truncate().child(bodyLabel(p))
     )
   ).child(
-    div3().text_size(11.5).text_color(t.textDim).truncate().child(`${p.address} · ${compact ? loc.placedSystemLabel : formatSoftwareLine(p)}`)
+    div3().when(compact, (el) => el.id(`agent-loc-compact-${p.id}`).tooltip(loc.inline)).text_size(11.5).text_color(t.textDim).truncate().child(
+      compact ? formatAgentCompactLocation(p.address, loc) : `${p.address} · ${formatSoftwareLine(p)}`
+    )
   );
   const shortAge = p.status === "blocked" ? formatShortAge(p.sinceMs, nowMs, p.sinceSource) : null;
   const fullAge = p.status === "blocked" && p.sinceMs !== null ? formatAgeLabel(p.sinceMs, nowMs, p.sinceSource) : null;
@@ -7813,7 +7836,7 @@ function renderAgentRow(t, p, placedSystem, selection, nowMs, compact, showConte
     );
   }
   return row.child(name).child(
-    v_flex2().w(160).min_w(0).gap(2).child(div3().text_size(12.5).text_color(t.textMuted).truncate().child(loc.placedSystemName)).child(
+    v_flex2().id(`agent-loc-wide-${p.id}`).w(160).min_w(0).gap(2).tooltip(loc.inline).child(div3().text_size(12.5).text_color(t.textMuted).truncate().child(loc.placedSystemName)).child(
       div3().text_size(11.5).text_color(t.textDim).truncate().child(
         loc.separateHostMachine !== null ? `${loc.placedMachineName} · host: ${loc.separateHostMachine}` : loc.placedMachineName
       )
@@ -7837,7 +7860,7 @@ function renderAgentsTab(t, index, selection, nowMs, handlers, canvasWidth, canv
     if (p.status === "blocked") blockedCount += 1;
   }
   const listHeight = Math.max(200, canvasHeight - (compact ? 96 : 132));
-  const summaryRight = `${sorted.length} total · ${blockedCount} needs you · ${pinnedCount} pinned${!showContextCol && sorted.length > 0 ? " · Context not reported" : ""}`;
+  const summaryRight = `${sorted.length} total · ${formatNeedsYouCount(blockedCount)} · ${pinnedCount} pinned${!showContextCol && sorted.length > 0 ? " · Context not reported" : ""}`;
   return v_flex2().w_full().flex_1().min_h(0).px(24).py(20).gap(14).child(sectionEyebrow(t, "Agents", summaryRight)).child(
     v_flex2().w_full().bg(t.panelDenseBg).border(1).border_color(t.hairline).when(
       !compact,
@@ -8154,13 +8177,12 @@ function renderUnclassifiedTray(t, factory, unclassifiedCards, opts) {
     (card) => opts.familyCardIds?.has(card.id) ?? false,
     { isSelected: (card) => opts.selectedCardId !== null && card.id === opts.selectedCardId }
   );
-  const countLabel = formatCountNoun(unclassifiedCards.length, "card", "cards");
   return v_flex4().id(`station-unclassified-${factory.id}`).w_full().bg(t.panelBg).border(opts.selected ? 2 : 1).border_color(opts.selected ? t.cyan : t.discrepancy).p(10).gap(8).cursor_pointer().hover((s) => s.bg(t.panelDenseBg)).on_click((_e, cx) => {
     cx.stop_propagation();
     opts.handlers.onSelectUnclassified(factory.id, cx);
   }).child(
     h_flex6().w_full().items_center().justify_between().gap(8).child(
-      div5().text_size(12).font_semibold().text_color(t.discrepancy).child(`◆ STATION: UNCLASSIFIED · ${countLabel} with no status`)
+      div5().text_size(12).font_semibold().text_color(t.discrepancy).child(formatUnclassifiedTrayHeading(unclassifiedCards.length))
     ).child(
       div5().id(`inspect-unclassified-${factory.id}`).flex_none().px(8).py(2).border(1).border_color(opts.selected ? t.cyan : t.hairline).text_size(11).text_color(opts.selected ? t.cyan : t.textMuted).cursor_pointer().hover((s) => s.border_color(t.borderStrong).text_color(t.text)).on_click((_e, cx) => {
         cx.stop_propagation();
@@ -9650,7 +9672,7 @@ function renderCardInspector(props2, factory, factoryIndex, card, fromStation) {
   return inspectorFrame(
     props2,
     formatCardHeaderTitle(card.number, card.itemType),
-    `${card.repository ?? "Not reported"} · ${station?.label ?? "Unclassified"}`,
+    `${formatCardRepository(card)} · ${station?.label ?? "Unclassified"}`,
     body,
     footer,
     { bodyGap: 0 }
