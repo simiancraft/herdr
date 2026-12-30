@@ -256,19 +256,19 @@ const GOLDEN_HASHES: ReadonlyMap<string, string> = new Map<string, string>([
   ],
   [
     'Debug screen: Bodies & Not Reported (1280px)',
-    '5cbe9209c3d710c01c91fa3c8cfc8ad6fd39fcab6bb6b9108bb3dd56525e29f0',
+    '07972bec6487cfb36473d7db690a868b2a13813b9a1caf42d60f04c79f4dec3c',
   ],
   [
     'Debug screen: Motion & Orbits (6 moons, 1280px)',
-    '85405a3613fb5d6131ce48962840319a86609e0c230ba6b29992ccf277d813c0',
+    'e929e99a11db3307d3bd6e9ee663e34522a174f0f5e9274b8b81e59f0f665590',
   ],
   [
     'Debug screen: Stress 20 bodies (1280px)',
-    '8c3987ee76db44b3c0446e3f05c27b5776118ceab28ac14ab9d34bbb2046c806',
+    'c3ce6d26d82ea2c87ca92c2a681bb7bcc1ab6718bbd76bd2e16cc6c6c0faa781',
   ],
   [
-    'Debug screen: Onion (16 frames, 3 moons, 1280px)',
-    '93e7db90cea9a26282edb0dea39b784fe99659ef7ccc1ad828465bef4ea3410b',
+    'Debug screen: Live sphere (256 px, 1280px)',
+    'd5f14a50decf573ff30c43968b21a36971a72152576f1b9a2765b0eaa3561389',
   ],
   [
     'Gallery: generatedBody variants',

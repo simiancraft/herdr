@@ -6,47 +6,84 @@ import {
   createInitialDebugState,
   type DebugAction,
   type DebugScreenState,
-  needsOnionRegen,
-  needsOnionTimerSync,
+  needsLiveMapRegen,
+  needsLiveTimerSync,
   needsSurfaceRegen,
   reduceDebugState,
 } from '../model/body/debug-state.ts';
 import {
+  buildSurfaceDiffuseMapAsync,
+  createLiveSurfaceLayer,
+  createPamFrameBuffer,
+  LIVE_SURFACE_TILT_X,
+  LIVE_SURFACE_TILT_Z,
+  type PamFrameBuffer,
+  primeLiveFrameHalo,
+  renderLiveSphereSurfaceFrame,
+} from '../model/body/live-sphere.ts';
+import type { EquirectangularDiffuseMap } from '../model/body/onion.ts';
+import { GENERATED_BIOME_PALETTES } from '../model/body/palettes.ts';
+import {
   GENERATED_BIOMES,
   type GeneratedBodyBundle,
-  type OnionBuildMeasurement,
-  type OnionFrameSetBundle,
-  onionFrameSetKey,
+  type LiveSphereSizePx,
+  nowPerfMs,
 } from '../model/body/spec.ts';
 import { formatPngEncoderSummary, getPngEncoderDiagnostics } from '../model/body/zlib-codec.ts';
 import type { UiTokens } from '../ui/tokens.ts';
 import { renderDebugTab } from '../views/debug/index.ts';
+import type { LiveSphereTelemetry } from '../views/debug/parts/live-sphere-stage.ts';
 
 const STRESS_SURFACE_COUNT = 10;
 const STRESS_SURFACE_SEED_BASE = 100;
 const STRESS_SURFACE_SEED_STEP = 37;
 const STRESS_SURFACE_SIZE_PX = 32;
+const LIVE_SPIN_RAD_PER_SEC = 0.52;
+
+const EMPTY_LIVE_TELEMETRY: LiveSphereTelemetry = {
+  scriptMs: 0,
+  writeMs: 0,
+  achievedFps: 0,
+  bytesPerSec: 0,
+  activePixels: 0,
+  frameBytes: 0,
+  mapBuildMs: 0,
+  mapBytes: 0,
+  mapVersion: 1,
+  framesRendered: 0,
+};
 
 /**
  * Owns Debug screen state, sequence-guarded async procedural body asset generation,
- * Onion rotation frame-set builds, and the Onion playback timer (cancelled whenever idle).
+ * and the Live sphere equirectangular diffuse-map renderer + idle-free repaint timer.
  */
 export class DebugController {
   private state: DebugScreenState = createInitialDebugState();
   private readonly bodyAssetStore = new GeneratedBodyAssetStore();
   private bundle: GeneratedBodyBundle | null = null;
   private stressPaths: readonly string[] = [];
-  private onionBundle: OnionFrameSetBundle | null = null;
-  private onionStressBundle: OnionFrameSetBundle | null = null;
-  private readonly onionMeasurementMap = new Map<string, OnionBuildMeasurement>();
   private loading = false;
-  private onionLoading = false;
-  private onionProgress: string | null = null;
   private error: string | null = null;
   private surfaceGenCount = 0;
   private requestSeq = 0;
-  private onionRequestSeq = 0;
-  private onionTickTask: Task | null = null;
+
+  private liveMap: EquirectangularDiffuseMap | null = null;
+  private liveMapKey: string | null = null;
+  private liveMapBuilding = false;
+  private liveMapRequestSeq = 0;
+  private liveFlatMapPath: string | null = null;
+  private liveCurrFramePath: string | null = null;
+  private livePrevFramePath: string | null = null;
+  private liveFrameBuf: PamFrameBuffer | null = null;
+  private liveFrameBufTag: string | null = null;
+  private liveFrameInFlight = false;
+  private liveTickTask: Task | null = null;
+  private liveLastTickMs = 0;
+  private liveWindowStartMs = 0;
+  private liveWindowFrames = 0;
+  private liveWindowBytes = 0;
+  private liveTelemetry: LiveSphereTelemetry = EMPTY_LIVE_TELEMETRY;
+
   private activeOnScreen = false;
   private reducedMotion = false;
 
@@ -55,9 +92,9 @@ export class DebugController {
     if (this.bundle === null && !this.loading) {
       this.triggerRegen(cx);
     }
-    if (this.state.section === 'onion') {
-      this.ensureOnionReady(cx);
-      this.syncOnionTimer(cx);
+    if (this.state.section === 'live-sphere') {
+      this.ensureLiveMapReady(cx);
+      this.syncLiveTimer(cx);
     }
   }
 
@@ -67,15 +104,16 @@ export class DebugController {
     if (isDebugTab) {
       this.ensureReady(cx);
     } else {
-      this.stopOnionTimer();
+      this.stopLiveTimer();
     }
   }
 
   close(): void {
     this.activeOnScreen = false;
     this.requestSeq += 1;
-    this.onionRequestSeq += 1;
-    this.stopOnionTimer();
+    this.liveMapRequestSeq += 1;
+    this.stopLiveTimer();
+    this.bodyAssetStore.cleanupLiveFrames();
   }
 
   triggerRegen(cx: Context | AsyncContext): void {
@@ -122,16 +160,15 @@ export class DebugController {
     if (needsSurfaceRegen(action) || (this.bundle === null && !this.loading)) {
       this.triggerRegen(cx);
     }
-    if (
-      this.state.section === 'onion' &&
-      (needsOnionRegen(action) ||
-        action.type === 'set-onion-stress-count' ||
-        (this.onionBundle === null && !this.onionLoading))
-    ) {
-      this.ensureOnionReady(cx);
+    if (this.state.section === 'live-sphere') {
+      if (needsLiveMapRegen(action) || (this.liveMap === null && !this.liveMapBuilding)) {
+        this.ensureLiveMapReady(cx);
+      } else if (action.type === 'set-live-size') {
+        this.renderSingleLiveFrame(cx);
+      }
     }
-    if (needsOnionTimerSync(action)) {
-      this.syncOnionTimer(cx);
+    if (needsLiveTimerSync(action)) {
+      this.syncLiveTimer(cx);
     }
     cx.notify();
   }
@@ -143,11 +180,11 @@ export class DebugController {
       state: this.state,
       bundle: this.bundle,
       stressSurfacePaths: this.stressPaths,
-      onionBundle: this.onionBundle,
-      onionStressBundle: this.onionStressBundle,
-      onionMeasurements: [...this.onionMeasurementMap.values()],
-      onionLoading: this.onionLoading,
-      onionProgress: this.onionProgress,
+      liveCurrFramePath: this.liveCurrFramePath,
+      livePrevFramePath: this.livePrevFramePath,
+      liveFlatMapPath: this.liveFlatMapPath,
+      liveTelemetry: this.liveTelemetry,
+      liveMapBuilding: this.liveMapBuilding,
       loading: this.loading,
       error: this.error,
       encoderSummary: formatPngEncoderSummary(getPngEncoderDiagnostics()),
@@ -158,107 +195,179 @@ export class DebugController {
     });
   }
 
-  private ensureOnionReady(cx: Context | AsyncContext): void {
-    if (isChecking()) return;
+  private currentLiveMapKey(): string {
     const { seed, biome } = this.state.spec;
-    const targetSize = this.state.onionSize;
-    const targetFrames = this.state.onionFrameCount;
-    const wantStress32 = this.state.onionStressCount > 1 && targetSize !== 32;
-    const wantKey = onionFrameSetKey({ seed, biome }, targetSize, targetFrames);
-    const stressKey = onionFrameSetKey({ seed, biome }, 32, targetFrames);
+    return `${biome}_s${seed >>> 0}_${this.state.liveMapResolution}`;
+  }
 
-    const heroCurrent = this.onionBundle?.key === wantKey;
-    const stressCurrent = !wantStress32 || this.onionStressBundle?.key === stressKey;
-    if (heroCurrent && stressCurrent) return;
+  private ensureLiveMapReady(cx: Context | AsyncContext): void {
+    if (isChecking()) return;
+    const key = this.currentLiveMapKey();
+    if (this.liveMap !== null && this.liveMapKey === key && this.liveFlatMapPath !== null) {
+      if (this.liveCurrFramePath === null) {
+        this.renderSingleLiveFrame(cx);
+      }
+      return;
+    }
 
-    const seq = ++this.onionRequestSeq;
-    this.onionLoading = true;
-    this.onionProgress = `Building ${targetFrames} frames @ ${targetSize} px (0/${targetFrames})...`;
+    const seq = ++this.liveMapRequestSeq;
+    const { seed, biome } = this.state.spec;
+    const res = this.state.liveMapResolution;
+    this.liveMapBuilding = true;
     cx.spawn(async (asyncCx) => {
       try {
-        const yieldTurn = () => asyncCx.sleep(1);
-        const isCancelled = () => seq !== this.onionRequestSeq;
+        const t0 = nowPerfMs();
+        const map = await buildSurfaceDiffuseMapAsync({ seed, biome }, res, () => asyncCx.sleep(1));
+        if (seq !== this.liveMapRequestSeq) return;
+        const mapBuildMs = nowPerfMs() - t0;
+        const preview = await this.bodyAssetStore.writeLiveDiffuseMapPreview(key, map);
+        if (seq !== this.liveMapRequestSeq) return;
 
-        if (!heroCurrent) {
-          const hero = await this.bodyAssetStore.prepareOnionFrameSet(
-            { seed, biome },
-            targetSize,
-            targetFrames,
-            yieldTurn,
-            (done, total) => {
-              if (isCancelled()) return;
-              this.onionProgress = `Building ${total} frames @ ${targetSize} px (${done}/${total})...`;
-              if (done === total || done % 2 === 0) asyncCx.notify();
-            },
-            isCancelled,
-          );
-          if (isCancelled()) return;
-          if (hero !== null) {
-            this.onionBundle = hero;
-            this.onionMeasurementMap.set(`${hero.size}x${hero.frameCount}`, hero.measurement);
-            if (hero.size === 32) this.onionStressBundle = hero;
-          }
-        }
-
-        if (wantStress32 && !stressCurrent) {
-          this.onionProgress = `Building ${targetFrames} stress frames @ 32 px...`;
-          asyncCx.notify();
-          const stress32 = await this.bodyAssetStore.prepareOnionFrameSet(
-            { seed, biome },
-            32,
-            targetFrames,
-            yieldTurn,
-            undefined,
-            isCancelled,
-          );
-          if (isCancelled()) return;
-          if (stress32 !== null) {
-            this.onionStressBundle = stress32;
-            this.onionMeasurementMap.set(
-              `${stress32.size}x${stress32.frameCount}`,
-              stress32.measurement,
-            );
-          }
-        }
-
-        if (isCancelled()) return;
-        this.onionLoading = false;
-        this.onionProgress = null;
+        this.liveMap = map;
+        this.liveMapKey = key;
+        this.liveFlatMapPath = preview?.path ?? null;
+        this.liveMapBuilding = false;
+        this.liveTelemetry = {
+          ...this.liveTelemetry,
+          mapBuildMs,
+          mapBytes: preview?.bytes ?? 0,
+          mapVersion: map.version,
+        };
+        await this.renderAndWriteLiveFrame();
         asyncCx.notify();
       } catch (err) {
-        if (seq !== this.onionRequestSeq) return;
-        this.onionLoading = false;
-        this.onionProgress = null;
-        this.error = `Onion frame-set build failed: ${String(err)}`;
+        if (seq !== this.liveMapRequestSeq) return;
+        this.liveMapBuilding = false;
+        this.error = `Live diffuse map build failed: ${String(err)}`;
         asyncCx.notify();
       }
     });
   }
 
-  private stopOnionTimer(): void {
-    this.onionTickTask?.cancel();
-    this.onionTickTask = null;
+  private ensureLiveFrameBuffer(size: LiveSphereSizePx): PamFrameBuffer {
+    const biome = this.state.spec.biome;
+    const tag = `${size}_${biome}`;
+    if (this.liveFrameBuf === null || this.liveFrameBuf.width !== size) {
+      this.liveFrameBuf = createPamFrameBuffer(size, size);
+      this.liveFrameBufTag = null;
+    }
+    if (this.liveFrameBufTag !== tag) {
+      primeLiveFrameHalo(this.liveFrameBuf, size, GENERATED_BIOME_PALETTES[biome].rim);
+      this.liveFrameBufTag = tag;
+    }
+    return this.liveFrameBuf;
   }
 
-  private syncOnionTimer(cx: Context | AsyncContext): void {
-    this.stopOnionTimer();
+  private renderSingleLiveFrame(cx: Context | AsyncContext): void {
+    if (isChecking() || this.liveMap === null || this.liveFrameInFlight) return;
+    cx.spawn(async (asyncCx) => {
+      await this.renderAndWriteLiveFrame();
+      asyncCx.notify();
+    });
+  }
+
+  private async renderAndWriteLiveFrame(): Promise<void> {
+    if (this.liveMap === null || this.liveFrameInFlight) return;
+    this.liveFrameInFlight = true;
+    try {
+      const size = this.state.liveSphereSize;
+      const buf = this.ensureLiveFrameBuffer(size);
+      const layer = createLiveSurfaceLayer(
+        this.liveMap,
+        this.state.spec.biome,
+        this.state.liveSphereAngleRad,
+      );
+      const stats = renderLiveSphereSurfaceFrame(
+        layer,
+        size,
+        buf,
+        LIVE_SURFACE_TILT_X,
+        LIVE_SURFACE_TILT_Z,
+      );
+      const written = await this.bodyAssetStore.writeLiveFrame(buf.bytes, `${size}`);
+      if (written !== null) {
+        this.livePrevFramePath = this.liveCurrFramePath;
+        this.liveCurrFramePath = written.path;
+
+        const now = nowPerfMs();
+        if (this.liveWindowStartMs === 0) {
+          this.liveWindowStartMs = now;
+        }
+        this.liveWindowFrames += 1;
+        this.liveWindowBytes += written.bytes;
+        const elapsedMs = now - this.liveWindowStartMs;
+        let achievedFps = this.liveTelemetry.achievedFps;
+        let bytesPerSec = this.liveTelemetry.bytesPerSec;
+        if (elapsedMs >= 450) {
+          achievedFps = (this.liveWindowFrames * 1000) / elapsedMs;
+          bytesPerSec = (this.liveWindowBytes * 1000) / elapsedMs;
+          this.liveWindowStartMs = now;
+          this.liveWindowFrames = 0;
+          this.liveWindowBytes = 0;
+        } else if (achievedFps === 0 && elapsedMs > 0) {
+          achievedFps = Math.min(
+            this.state.liveSphereFps,
+            (this.liveWindowFrames * 1000) / elapsedMs,
+          );
+          bytesPerSec = (this.liveWindowBytes * 1000) / elapsedMs;
+        }
+
+        this.liveTelemetry = {
+          ...this.liveTelemetry,
+          scriptMs: stats.scriptMs,
+          writeMs: written.writeMs,
+          achievedFps,
+          bytesPerSec,
+          activePixels: stats.activePixels,
+          frameBytes: written.bytes,
+          framesRendered: this.liveTelemetry.framesRendered + 1,
+        };
+      }
+    } finally {
+      this.liveFrameInFlight = false;
+    }
+  }
+
+  private stopLiveTimer(): void {
+    this.liveTickTask?.cancel();
+    this.liveTickTask = null;
+    this.liveLastTickMs = 0;
+    this.liveWindowStartMs = 0;
+    this.liveWindowFrames = 0;
+    this.liveWindowBytes = 0;
+  }
+
+  private syncLiveTimer(cx: Context | AsyncContext): void {
+    this.stopLiveTimer();
     const shouldRun =
       this.activeOnScreen &&
-      this.state.section === 'onion' &&
-      this.state.onionMotion !== 'stopped' &&
+      this.state.section === 'live-sphere' &&
+      this.state.liveSpherePlaying &&
       !this.reducedMotion &&
       !isChecking();
     if (!shouldRun) return;
 
-    const intervalMs = Math.max(40, Math.round(1000 / this.state.onionTickRateHz));
-    this.onionTickTask = cx.timer.every(intervalMs, (tickCx) => {
+    const intervalMs = Math.max(16, Math.round(1000 / this.state.liveSphereFps));
+    this.liveLastTickMs = nowPerfMs();
+    this.liveWindowStartMs = this.liveLastTickMs;
+    this.liveTickTask = cx.timer.every(intervalMs, (tickCx) => {
       if (!isWindowVisible()) return;
-      if (this.state.section !== 'onion' || this.state.onionMotion === 'stopped') {
-        this.stopOnionTimer();
+      if (this.state.section !== 'live-sphere' || !this.state.liveSpherePlaying) {
+        this.stopLiveTimer();
         return;
       }
-      this.state = reduceDebugState(this.state, { type: 'onion-tick' });
-      tickCx.notify();
+      if (this.liveMap === null || this.liveFrameInFlight) return;
+      const now = nowPerfMs();
+      const dtSec = Math.max(0.004, Math.min(0.2, (now - this.liveLastTickMs) / 1000));
+      this.liveLastTickMs = now;
+      this.state = reduceDebugState(this.state, {
+        type: 'live-tick',
+        deltaRad: dtSec * LIVE_SPIN_RAD_PER_SEC,
+      });
+      tickCx.spawn(async (asyncCx) => {
+        await this.renderAndWriteLiveFrame();
+        asyncCx.notify();
+      });
     });
   }
 }

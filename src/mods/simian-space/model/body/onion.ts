@@ -71,6 +71,24 @@ interface SpherePointsContent {
   readonly items: readonly SpherePointItem[];
 }
 
+export interface EquirectangularDiffuseMap {
+  readonly width: number;
+  readonly height: number;
+  /** Mutable row-major equirectangular RGBA bitmap (`width * height * 4`). */
+  readonly rgba: Uint8Array;
+  /** Optional per-texel specular reflectivity (`0..255`, `width * height`) for surface maps. */
+  readonly specMask?: Uint8Array;
+  /** Monotonic edit counter incremented whenever texels are modified in place. */
+  version: number;
+}
+
+interface SphereDiffuseMapContent {
+  readonly kind: 'diffuse-map';
+  readonly shading: 'surface' | 'cloud' | 'decal';
+  readonly map: EquirectangularDiffuseMap;
+  readonly rimColor?: readonly [number, number, number];
+}
+
 export interface OnionSphereLayer {
   readonly id: string;
   /** Layer radius relative to the base planet sphere (`1.0` = planet surface). */
@@ -78,7 +96,7 @@ export interface OnionSphereLayer {
   readonly rotation: SphereRotation;
   /** Layer opacity in [0, 1]. */
   readonly opacity: number;
-  readonly content: SphereMapContent | SpherePointsContent;
+  readonly content: SphereMapContent | SpherePointsContent | SphereDiffuseMapContent;
 }
 
 export interface OnionBodyModel {
@@ -86,7 +104,7 @@ export interface OnionBodyModel {
   readonly layers: readonly OnionSphereLayer[];
 }
 
-export interface ProjectedSpherePoint {
+interface ProjectedSpherePoint {
   readonly id: string;
   /** Screen X coordinate relative to the stage origin. */
   readonly x: number;
@@ -183,6 +201,14 @@ export function projectOnionLayer(
       points: projectPointsLayer(layer, layer.content, options),
     };
   }
+  if (layer.content.kind === 'diffuse-map') {
+    return {
+      kind: 'pixels',
+      width: options.size,
+      height: options.size,
+      rgba: new Uint8Array(options.size * options.size * 4),
+    };
+  }
   const rgba = new Uint8Array(options.size * options.size * 4);
   renderMapLayerRows(rgba, layer, layer.content, options, 0, options.size);
   return {
@@ -206,6 +232,14 @@ export async function projectOnionLayerAsync(
     return {
       kind: 'points',
       points: projectPointsLayer(layer, layer.content, options),
+    };
+  }
+  if (layer.content.kind === 'diffuse-map') {
+    return {
+      kind: 'pixels',
+      width: options.size,
+      height: options.size,
+      rgba: new Uint8Array(options.size * options.size * 4),
     };
   }
   const size = options.size;

@@ -119,11 +119,11 @@ function renderSectionRow(props: DebugControlsProps, chip: ChipBuilder): NativeE
     )
     .child(
       chip(
-        'debug-sec-onion',
-        '4. Onion',
-        state.section === 'onion',
-        { type: 'set-section', section: 'onion' },
-        'Nested rotating spheres (surface, decal, clouds, and depth-sorted moon shell)',
+        'debug-sec-live-sphere',
+        '5. Live sphere',
+        state.section === 'live-sphere',
+        { type: 'set-section', section: 'live-sphere' },
+        'Live textured sphere drawn each frame from a mutable equirectangular diffuse map',
       ),
     )
     .child(

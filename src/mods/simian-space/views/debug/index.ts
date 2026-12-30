@@ -13,28 +13,39 @@ import {
   formatModelSize,
   formatTokenRate,
   type GeneratedBodyBundle,
-  type OnionBuildMeasurement,
-  type OnionFrameSetBundle,
 } from '../../model/body/spec.ts';
 import { alert } from '../../ui/alert.ts';
 import { SPACE, TEXT_SIZE, type UiTokens } from '../../ui/tokens.ts';
 import { debugScreenLayout, FPS_HUD_CLEARANCE_PX } from './layout.ts';
 import { renderDebugControls } from './parts/controls.ts';
-import { renderDebugOnion } from './parts/onion-stage.ts';
+import { type LiveSphereTelemetry, renderDebugLiveSphere } from './parts/live-sphere-stage.ts';
 import { renderDebugOrbitStage } from './parts/orbit-stage.ts';
 import { renderDebugShowcase } from './parts/showcase.ts';
 import { renderDebugStress } from './parts/stress.ts';
+
+const DEFAULT_LIVE_TELEMETRY: LiveSphereTelemetry = {
+  scriptMs: 0,
+  writeMs: 0,
+  achievedFps: 0,
+  bytesPerSec: 0,
+  activePixels: 0,
+  frameBytes: 0,
+  mapBuildMs: 0,
+  mapBytes: 0,
+  mapVersion: 1,
+  framesRendered: 0,
+};
 
 export interface DebugTabProps {
   readonly t: UiTokens;
   readonly state: DebugScreenState;
   readonly bundle: GeneratedBodyBundle | null;
   readonly stressSurfacePaths: readonly string[];
-  readonly onionBundle?: OnionFrameSetBundle | null;
-  readonly onionStressBundle?: OnionFrameSetBundle | null;
-  readonly onionMeasurements?: readonly OnionBuildMeasurement[];
-  readonly onionLoading?: boolean;
-  readonly onionProgress?: string | null;
+  readonly liveCurrFramePath?: string | null;
+  readonly livePrevFramePath?: string | null;
+  readonly liveFlatMapPath?: string | null;
+  readonly liveTelemetry?: LiveSphereTelemetry;
+  readonly liveMapBuilding?: boolean;
   readonly loading: boolean;
   readonly error: string | null;
   readonly encoderSummary: string;
@@ -44,7 +55,7 @@ export interface DebugTabProps {
   readonly onDispatch: (action: DebugAction, cx: Context) => void;
 }
 
-/** Renders the Debug screen: computed-pixel bodies, moons on orbit, and stress benchmark. */
+/** Renders the Debug screen: computed-pixel bodies, moons on orbit, stress, and live sphere. */
 export function renderDebugTab(props: DebugTabProps): NativeElement {
   const { t, state, loading, error, encoderSummary, surfaceGenCount, fpsMonitorZone, onDispatch } =
     props;
@@ -132,17 +143,15 @@ function renderDebugSection(props: DebugTabProps): NativeElement {
       reducedMotion,
     });
   }
-  if (state.section === 'onion') {
-    return renderDebugOnion({
+  if (state.section === 'live-sphere') {
+    return renderDebugLiveSphere({
       t,
       state,
-      bundle,
-      onionBundle: props.onionBundle ?? null,
-      onionStressBundle: props.onionStressBundle ?? null,
-      onionMeasurements: props.onionMeasurements ?? [],
-      onionLoading: props.onionLoading ?? false,
-      onionProgress: props.onionProgress ?? null,
-      error,
+      currFramePath: props.liveCurrFramePath ?? null,
+      prevFramePath: props.livePrevFramePath ?? null,
+      flatMapPath: props.liveFlatMapPath ?? null,
+      telemetry: props.liveTelemetry ?? DEFAULT_LIVE_TELEMETRY,
+      mapBuilding: props.liveMapBuilding ?? false,
       reducedMotion,
       onDispatch,
     });

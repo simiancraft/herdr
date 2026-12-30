@@ -1,8 +1,8 @@
 import { describe, expect, test } from 'bun:test';
 import {
   createInitialDebugState,
-  needsOnionRegen,
-  needsOnionTimerSync,
+  needsLiveMapRegen,
+  needsLiveTimerSync,
   needsSurfaceRegen,
   reduceDebugState,
 } from '../../../../../src/mods/simian-space/model/body/debug-state.ts';
@@ -45,33 +45,30 @@ describe('debug screen state reducer', () => {
     expect(state.showFps).toBe(true);
   });
 
-  test('onion controls update frame count, size, tick rate, motion mode, layer toggles, and timer triggers', () => {
-    expect(needsOnionRegen({ type: 'set-onion-frames', frameCount: 24 })).toBe(true);
-    expect(needsOnionRegen({ type: 'set-onion-size', size: 256 })).toBe(true);
-    expect(needsOnionRegen({ type: 'set-section', section: 'onion' })).toBe(true);
-    expect(needsOnionRegen({ type: 'set-onion-rate', tickRateHz: 12 })).toBe(false);
-    expect(needsOnionTimerSync({ type: 'set-onion-rate', tickRateHz: 8 })).toBe(true);
-    expect(needsOnionTimerSync({ type: 'set-onion-motion', mode: 'stopped' })).toBe(true);
+  test('live sphere controls update fps, drawn size, map resolution, playback, and rotation angle', () => {
+    expect(needsLiveMapRegen({ type: 'set-live-map-res', resolution: '512x256' })).toBe(true);
+    expect(needsLiveMapRegen({ type: 'set-section', section: 'live-sphere' })).toBe(true);
+    expect(needsLiveMapRegen({ type: 'set-live-size', size: 96 })).toBe(false);
+    expect(needsLiveMapRegen({ type: 'set-live-fps', fps: 60 })).toBe(false);
+    expect(needsLiveTimerSync({ type: 'set-live-fps', fps: 60 })).toBe(true);
+    expect(needsLiveTimerSync({ type: 'toggle-live-play' })).toBe(true);
 
     let state = createInitialDebugState();
-    state = reduceDebugState(state, { type: 'set-section', section: 'onion' });
-    expect(state.section).toBe('onion');
+    state = reduceDebugState(state, { type: 'set-section', section: 'live-sphere' });
+    expect(state.section).toBe('live-sphere');
     expect(state.showFps).toBe(true);
 
-    state = reduceDebugState(state, { type: 'set-onion-frames', frameCount: 48 });
-    state = reduceDebugState(state, { type: 'set-onion-size', size: 32 });
-    state = reduceDebugState(state, { type: 'set-onion-rate', tickRateHz: 12 });
-    state = reduceDebugState(state, { type: 'set-onion-motion', mode: 'moons-only' });
-    state = reduceDebugState(state, { type: 'set-onion-stress-count', count: 200 });
-    state = reduceDebugState(state, { type: 'toggle-onion-layer', layer: 'decal' });
-    state = reduceDebugState(state, { type: 'onion-tick' });
+    state = reduceDebugState(state, { type: 'set-live-size', size: 96 });
+    state = reduceDebugState(state, { type: 'set-live-fps', fps: 60 });
+    state = reduceDebugState(state, { type: 'set-live-map-res', resolution: '512x256' });
+    state = reduceDebugState(state, { type: 'toggle-live-play' });
+    const startAngle = state.liveSphereAngleRad;
+    state = reduceDebugState(state, { type: 'live-tick', deltaRad: 0.5 });
 
-    expect(state.onionFrameCount).toBe(48);
-    expect(state.onionSize).toBe(32);
-    expect(state.onionTickRateHz).toBe(12);
-    expect(state.onionMotion).toBe('moons-only');
-    expect(state.onionStressCount).toBe(200);
-    expect(state.onionShowDecal).toBe(false);
-    expect(state.onionTick).toBe(1);
+    expect(state.liveSphereSize).toBe(96);
+    expect(state.liveSphereFps).toBe(60);
+    expect(state.liveMapResolution).toBe('512x256');
+    expect(state.liveSpherePlaying).toBe(false);
+    expect(state.liveSphereAngleRad).toBeCloseTo(startAngle + 0.5, 6);
   });
 });
