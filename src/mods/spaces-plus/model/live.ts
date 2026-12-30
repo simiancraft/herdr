@@ -295,12 +295,12 @@ export function extractModelFromArgv(argv: readonly string[]): string | null {
 function resolveParentAddress(
   childAddress: string,
   rawParent: string | null,
-  bodyMap: ReadonlyMap<string, BodyDraft>,
+  candidates: ReadonlyMap<string, unknown>,
 ): string | null {
   if (rawParent === null || rawParent.length === 0) return null;
   if (rawParent === childAddress) return null;
 
-  if (bodyMap.has(rawParent)) {
+  if (candidates.has(rawParent)) {
     return rawParent;
   }
 
@@ -308,7 +308,7 @@ function resolveParentAddress(
     const childMachine = machineKeyFromAddress(childAddress);
     if (childMachine !== null) {
       const qualified = `${childMachine}/${rawParent}`;
-      if (qualified !== childAddress && bodyMap.has(qualified)) {
+      if (qualified !== childAddress && candidates.has(qualified)) {
         return qualified;
       }
     }
@@ -333,12 +333,12 @@ function createsCycle(
   return false;
 }
 
-function resolveDirectSpace(
-  draft: BodyDraft,
+function resolveDirectSpaceFields(
+  machineKey: string | null,
+  agentSpace: string | null,
+  spaceLabel: string | null,
   spaceById: ReadonlyMap<string, RawSpace>,
 ): RawSpace | null {
-  const { machineKey, agentSpace, spaceLabel } = draft;
-
   if (agentSpace !== null && agentSpace.length > 0) {
     const exact = spaceById.get(agentSpace);
     if (exact !== undefined) return exact;
@@ -371,22 +371,21 @@ function resolveDirectSpace(
 }
 
 function resolveInheritedSpace(
-  draft: BodyDraft,
-  bodyMap: ReadonlyMap<string, BodyDraft>,
+  address: string,
+  spaceParentByAddress: ReadonlyMap<string, string | null>,
   directSpaceByAddress: ReadonlyMap<string, RawSpace | null>,
 ): RawSpace | null {
-  const direct = directSpaceByAddress.get(draft.body.address) ?? null;
+  const direct = directSpaceByAddress.get(address) ?? null;
   if (direct !== null) return direct;
 
-  const visited = new Set<string>([draft.body.address]);
-  let parentAddr = draft.parentAddress;
+  const visited = new Set<string>([address]);
+  let parentAddr = spaceParentByAddress.get(address) ?? null;
   while (parentAddr !== null) {
     if (visited.has(parentAddr)) break;
     visited.add(parentAddr);
     const ancestorSpace = directSpaceByAddress.get(parentAddr) ?? null;
     if (ancestorSpace !== null) return ancestorSpace;
-    const ancestor = bodyMap.get(parentAddr);
-    parentAddr = ancestor?.parentAddress ?? null;
+    parentAddr = spaceParentByAddress.get(parentAddr) ?? null;
   }
 
   return null;
@@ -679,15 +678,50 @@ export function buildLiveSnapshot(input: LiveInput, nowMs: number): SpacesPlusSn
     });
   }
 
-  // Pass 4: Resolve space/system for every body (direct space, else inherit ancestor, else Unassigned).
+  // Pass 4: Resolve space/system for every body (direct space, else inherit from live ancestor
+  // including statusless live parent terminals per Rule 4, else Unassigned).
+  const statuslessByAddress = new Map<string, RawTerminal>();
+  for (const term of statuslessLiveTerminals) {
+    statuslessByAddress.set(term.address, term);
+  }
+
   const directSpaceByAddress = new Map<string, RawSpace | null>();
+  const spaceParentByAddress = new Map<string, string | null>();
   for (const draft of bodyMap.values()) {
-    directSpaceByAddress.set(draft.body.address, resolveDirectSpace(draft, spaceById));
+    directSpaceByAddress.set(
+      draft.body.address,
+      resolveDirectSpaceFields(draft.machineKey, draft.agentSpace, draft.spaceLabel, spaceById),
+    );
+    spaceParentByAddress.set(
+      draft.body.address,
+      draft.parentAddress ??
+        resolveParentAddress(draft.body.address, draft.rawParent, statuslessByAddress),
+    );
+  }
+  for (const term of statuslessLiveTerminals) {
+    directSpaceByAddress.set(
+      term.address,
+      resolveDirectSpaceFields(
+        machineKeyFromAddress(term.address),
+        null,
+        term.spaceLabel,
+        spaceById,
+      ),
+    );
+    spaceParentByAddress.set(
+      term.address,
+      resolveParentAddress(term.address, term.parent, bodyMap) ??
+        resolveParentAddress(term.address, term.parent, statuslessByAddress),
+    );
   }
 
   const unassignedMachines = new Set<string | null>();
   for (const draft of bodyMap.values()) {
-    const resolvedSpace = resolveInheritedSpace(draft, bodyMap, directSpaceByAddress);
+    const resolvedSpace = resolveInheritedSpace(
+      draft.body.address,
+      spaceParentByAddress,
+      directSpaceByAddress,
+    );
     if (resolvedSpace !== null) {
       draft.body.systemId = `sys:${resolvedSpace.id}`;
       draft.body.systemName = resolvedSpace.name;

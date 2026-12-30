@@ -1404,4 +1404,58 @@ describe('buildLiveSnapshot', () => {
     expect(emptySys?.recentActivity).toBe('no agents');
     expect(unassignedLocal?.recentActivity).toBe('quiet');
   });
+
+  test('S5: body without its own space inherits space from a live statusless parent terminal (and multi-hop statusless chain), never from a finished terminal', () => {
+    const snap = buildLiveSnapshot(
+      makeInput({
+        machines: [
+          { name: null, layout: 'ready' },
+          { name: 'rig', layout: 'ready' },
+        ],
+        spaces: [
+          makeSpace({ id: 'sp-a', name: 'Alpha', machine: null }),
+          makeSpace({ id: 'rig/sp-r', name: 'Rig Space', machine: 'rig' }),
+        ],
+        terminals: [
+          // Live statusless shell in sp-a -> child agent t2 inherits sp-a as a planet
+          makeTerminal({ address: 't1', state: 'live', status: null, spaceLabel: 'sp-a' }),
+          makeTerminal({ address: 't2', state: 'live', status: 'working', parent: 't1' }),
+          // Multi-hop: t4 (agent) -> t3 (statusless, no space) -> t1 (statusless in sp-a)
+          makeTerminal({ address: 't3', state: 'live', status: null, parent: 't1' }),
+          makeTerminal({ address: 't4', state: 'live', status: 'done', parent: 't3' }),
+          // Remote bare parent: rig/t6 (agent) -> rig/t5 (statusless in rig/sp-r)
+          makeTerminal({ address: 'rig/t5', state: 'live', status: null, spaceLabel: 'sp-r' }),
+          makeTerminal({ address: 'rig/t6', state: 'live', status: 'working', parent: 't5' }),
+          // Finished statusless parent must NOT lend its space
+          makeTerminal({ address: 't-done', state: 'finished', status: null, spaceLabel: 'sp-a' }),
+          makeTerminal({ address: 't7', state: 'live', status: 'working', parent: 't-done' }),
+          // Cycle between two statusless terminals terminates cleanly -> Unassigned
+          makeTerminal({ address: 't-cyc1', state: 'live', status: null, parent: 't-cyc2' }),
+          makeTerminal({ address: 't-cyc2', state: 'live', status: null, parent: 't-cyc1' }),
+          makeTerminal({ address: 't8', state: 'live', status: 'idle', parent: 't-cyc1' }),
+        ],
+      }),
+      NOW,
+    );
+
+    const b2 = snap.bodies.find((b) => b.address === 't2');
+    const b4 = snap.bodies.find((b) => b.address === 't4');
+    const b6 = snap.bodies.find((b) => b.address === 'rig/t6');
+    const b7 = snap.bodies.find((b) => b.address === 't7');
+    const b8 = snap.bodies.find((b) => b.address === 't8');
+
+    expect(b2?.role).toBe('planet');
+    expect(b2?.parentId).toBeNull();
+    expect(b2?.systemId).toBe('sys:sp-a');
+    expect(b2?.systemName).toBe('Alpha');
+
+    expect(b4?.role).toBe('planet');
+    expect(b4?.systemId).toBe('sys:sp-a');
+
+    expect(b6?.role).toBe('planet');
+    expect(b6?.systemId).toBe('sys:rig/sp-r');
+
+    expect(b7?.systemId).toBe('sys:unassigned:machine:local');
+    expect(b8?.systemId).toBe('sys:unassigned:machine:local');
+  });
 });
