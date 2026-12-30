@@ -5,6 +5,7 @@
  */
 
 import { appHome, checking, readTextFile, writeTextFile } from 'herdr';
+import { isValidEpochMs } from '../model/time.ts';
 import type {
   Card,
   CardFlag,
@@ -141,8 +142,6 @@ const STATION_ROLES = new Set<StationRole>([
 ]);
 const LINE_STATES = new Set<Factory['lineState']>(['active', 'paused', 'finishing', 'unknown']);
 
-const MAX_VALID_EPOCH_MS = 8_640_000_000_000_000;
-
 function hasControlChar(value: string): boolean {
   for (let i = 0; i < value.length; i += 1) {
     const code = value.charCodeAt(i);
@@ -153,12 +152,6 @@ function hasControlChar(value: string): boolean {
 
 function isRecord(value: unknown): value is Record<string, unknown> {
   return typeof value === 'object' && value !== null && !Array.isArray(value);
-}
-
-function isValidEpochMs(value: unknown): value is number {
-  return (
-    typeof value === 'number' && Number.isFinite(value) && value >= 0 && value <= MAX_VALID_EPOCH_MS
-  );
 }
 
 function isNullableValidEpochMs(value: unknown): value is number | null {

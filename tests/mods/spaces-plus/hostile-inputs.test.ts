@@ -17,6 +17,7 @@ import {
   formatClock,
   formatEventRowTime,
 } from '../../../src/mods/spaces-plus/model/format/time.ts';
+import { parseRawMachine } from '../../../src/mods/spaces-plus/model/live/parse.ts';
 import { buildLiveSnapshot } from '../../../src/mods/spaces-plus/model/live/snapshot.ts';
 import { indexSnapshot } from '../../../src/mods/spaces-plus/model/select/snapshot-index.ts';
 import type {
@@ -732,14 +733,27 @@ describe('H10 hostile inputs across all external entry points', () => {
         check: (snap) => expect(snap.machines).toHaveLength(3),
       },
       {
-        name: 'wrong primitive types drop bogus name or layout (never forge local)',
+        name: 'wrong primitive types drop bogus name or non-string/blank layout (never forge local)',
         rows: [
           { name: 123, layout: 'ready' },
           { name: ['arr'], layout: 'ready' },
-          { name: 'box', layout: 'bogus-layout' },
           { name: 'box2', layout: 999 },
+          { name: 'box3', layout: '   ' },
         ],
         check: (snap) => expect(snap.machines).toHaveLength(0),
+      },
+      {
+        name: 'unrecognized layout word (connecting) with no spaces stays listed as unknown connection (H9b)',
+        rows: [{ name: 'box', layout: 'connecting' }],
+        check: (snap) => {
+          expect(parseRawMachine({ name: 'box', layout: 'connecting' })).toEqual({
+            name: 'box',
+            layout: 'unknown',
+          });
+          expect(snap.machines).toHaveLength(1);
+          expect(snap.machines[0]?.id).toBe('machine:box');
+          expect(snap.machines[0]?.connection).toBe('unknown');
+        },
       },
       {
         name: 'duplicate machine names keep first row',

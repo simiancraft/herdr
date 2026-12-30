@@ -209,6 +209,16 @@ describe('H9: formatExitCondition', () => {
         'KNIFE_VERDICT (verdictIndivisible or verdictSmallEnough or verdictNothingLeft)',
       ),
     ).toBe('Knife verdict · indivisible or small enough or nothing left');
+    // H9b: proposal/bypass close guards never claim an unconfirmed closure already happened
+    expect(formatExitCondition('APPRAISED (verdictIsClose and closesUnconfirmed)')).toBe(
+      'Appraised · close verdict and no confirmation required',
+    );
+    expect(formatExitCondition('DISPUTED (closeByAppraiser and firstDisputedClose)')).toBe(
+      'Disputed · appraiser proposed closure and first disputed close',
+    );
+    expect(
+      formatExitCondition('AGENT_FAILED (closeByWorker and attemptsUnderCap and noOpenPr)'),
+    ).toBe('Agent failed · worker proposed closure, attempts under cap, no open PR');
   });
 
   test('never invents wording: unknown codes and already-human strings stay verbatim', () => {

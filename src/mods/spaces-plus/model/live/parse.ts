@@ -3,6 +3,7 @@
  * Imports ONLY canonical types from `../types.ts` (zero `herdr` or `gpui-kit` dependencies).
  */
 
+import { isValidEpochMs } from '../time.ts';
 import type {
   AgentStatus,
   BlockedKind,
@@ -12,8 +13,6 @@ import type {
   RawSpace,
   RawTerminal,
 } from '../types.ts';
-
-const MAX_VALID_EPOCH_MS = 8_640_000_000_000_000;
 
 function isRecord(value: unknown): value is Record<string, unknown> {
   return typeof value === 'object' && value !== null && !Array.isArray(value);
@@ -33,12 +32,7 @@ function readTrimmedString(record: Record<string, unknown>, key: string): string
 
 function readEpochMs(record: Record<string, unknown>, key: string): number | null {
   const value = record[key];
-  return typeof value === 'number' &&
-    Number.isFinite(value) &&
-    value >= 0 &&
-    value <= MAX_VALID_EPOCH_MS
-    ? value
-    : null;
+  return isValidEpochMs(value) ? value : null;
 }
 
 /**
@@ -85,15 +79,19 @@ export function isLiveTerminalState(state: RawTerminal['state']): boolean {
 
 /**
  * Pure `unknown`-checked parser for one machine row from Herdr's `machines()`.
- * Rejects non-objects, invalid layout words, and non-string/non-null names so bogus types
- * can never forge `null` (this computer). Whitespace-only strings normalize to `null` (local).
+ * Rejects non-objects, non-string/blank layouts, and non-string/non-null names so bogus types
+ * can never forge `null` (this computer). Unrecognized non-empty layout words (e.g. `'connecting'`)
+ * are preserved as `'unknown'` so the machine stays listed with connection `unknown`.
+ * Whitespace-only name strings normalize to `null` (local).
  */
 export function parseRawMachine(entry: unknown): RawMachine | null {
   if (!isRecord(entry)) return null;
-  const rawLayout = entry.layout;
-  if (rawLayout !== 'loading' && rawLayout !== 'ready' && rawLayout !== 'unavailable') {
-    return null;
-  }
+  const rawLayout = readTrimmedString(entry, 'layout');
+  if (rawLayout === null) return null;
+  const layout: RawMachine['layout'] =
+    rawLayout === 'loading' || rawLayout === 'ready' || rawLayout === 'unavailable'
+      ? rawLayout
+      : 'unknown';
   const rawName = entry.name;
   let name: string | null;
   if (rawName === null || rawName === undefined) {
@@ -104,7 +102,7 @@ export function parseRawMachine(entry: unknown): RawMachine | null {
   } else {
     return null;
   }
-  return { name, layout: rawLayout };
+  return { name, layout };
 }
 
 /**

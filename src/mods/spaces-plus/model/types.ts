@@ -334,7 +334,7 @@ export type SelectionTarget =
 /** Pure, `unknown`-validated input gathered by `io/herdr.ts` and consumed by `model/live/snapshot.ts`. */
 export interface RawMachine {
   name: string | null;
-  layout: 'loading' | 'ready' | 'unavailable';
+  layout: 'loading' | 'ready' | 'unavailable' | 'unknown';
 }
 
 export interface RawSpace {

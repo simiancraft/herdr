@@ -4,6 +4,7 @@
  */
 
 import { cardRefKey } from '../family.ts';
+import { isValidEpochMs } from '../time.ts';
 import type { CardItemType } from '../types.ts';
 
 // ---------------------------------------------------------------------------
@@ -24,8 +25,6 @@ function asNonEmptyString(value: unknown): string | null {
   return trimmed.length > 0 ? trimmed : null;
 }
 
-const MAX_VALID_EPOCH_MS = 8_640_000_000_000_000;
-
 function asPositiveSafeInt(value: unknown): number | null {
   return typeof value === 'number' && Number.isSafeInteger(value) && value > 0 ? value : null;
 }
@@ -40,13 +39,13 @@ function asArray(value: unknown): readonly unknown[] {
 
 function parseTimestampMs(value: unknown): number | null {
   if (typeof value === 'number') {
-    return Number.isFinite(value) && value >= 0 && value <= MAX_VALID_EPOCH_MS ? value : null;
+    return isValidEpochMs(value) ? value : null;
   }
   if (typeof value === 'string') {
     const trimmed = value.trim();
     if (trimmed.length === 0) return null;
     const parsed = Date.parse(trimmed);
-    return Number.isFinite(parsed) && parsed >= 0 && parsed <= MAX_VALID_EPOCH_MS ? parsed : null;
+    return isValidEpochMs(parsed) ? parsed : null;
   }
   return null;
 }

@@ -7,6 +7,14 @@ import { image as image3, View } from "gpui-kit";
 
 // src/mods/spaces-plus/io/cache.ts
 import { appHome, checking, readTextFile, writeTextFile } from "herdr";
+
+// src/mods/spaces-plus/model/time.ts
+var MAX_VALID_EPOCH_MS = 864e13;
+function isValidEpochMs(value) {
+  return typeof value === "number" && Number.isFinite(value) && value >= 0 && value <= MAX_VALID_EPOCH_MS;
+}
+
+// src/mods/spaces-plus/io/cache.ts
 var DATA_SUBDIR = "data/spaces-plus";
 var BOARD_CONFIG_FILE = "board-config.json";
 var FACTORY_CACHE_FILE = "factory-cache.json";
@@ -83,7 +91,6 @@ var STATION_ROLES = /* @__PURE__ */ new Set([
   "unknown"
 ]);
 var LINE_STATES = /* @__PURE__ */ new Set(["active", "paused", "finishing", "unknown"]);
-var MAX_VALID_EPOCH_MS = 864e13;
 function hasControlChar(value) {
   for (let i = 0; i < value.length; i += 1) {
     const code = value.charCodeAt(i);
@@ -93,9 +100,6 @@ function hasControlChar(value) {
 }
 function isRecord(value) {
   return typeof value === "object" && value !== null && !Array.isArray(value);
-}
-function isValidEpochMs(value) {
-  return typeof value === "number" && Number.isFinite(value) && value >= 0 && value <= MAX_VALID_EPOCH_MS;
 }
 function isNullableValidEpochMs(value) {
   return value === null || isValidEpochMs(value);
@@ -875,7 +879,6 @@ function selectOrbitalMoons(moons, maxCount, isPriority, isSelected) {
 }
 
 // src/mods/spaces-plus/model/live/parse.ts
-var MAX_VALID_EPOCH_MS2 = 864e13;
 function isRecord2(value) {
   return typeof value === "object" && value !== null && !Array.isArray(value);
 }
@@ -891,7 +894,7 @@ function readTrimmedString(record, key) {
 }
 function readEpochMs(record, key) {
   const value = record[key];
-  return typeof value === "number" && Number.isFinite(value) && value >= 0 && value <= MAX_VALID_EPOCH_MS2 ? value : null;
+  return isValidEpochMs(value) ? value : null;
 }
 function parseAgentStatus(value) {
   if (typeof value !== "string") return null;
@@ -921,10 +924,9 @@ function isLiveTerminalState(state) {
 }
 function parseRawMachine(entry) {
   if (!isRecord2(entry)) return null;
-  const rawLayout = entry.layout;
-  if (rawLayout !== "loading" && rawLayout !== "ready" && rawLayout !== "unavailable") {
-    return null;
-  }
+  const rawLayout = readTrimmedString(entry, "layout");
+  if (rawLayout === null) return null;
+  const layout = rawLayout === "loading" || rawLayout === "ready" || rawLayout === "unavailable" ? rawLayout : "unknown";
   const rawName = entry.name;
   let name;
   if (rawName === null || rawName === void 0) {
@@ -935,7 +937,7 @@ function parseRawMachine(entry) {
   } else {
     return null;
   }
-  return { name, layout: rawLayout };
+  return { name, layout };
 }
 function parseRawSpace(entry) {
   if (!isRecord2(entry)) return null;
@@ -3235,6 +3237,8 @@ function connectionStateOf(rawMachine) {
       return "loading";
     case "unavailable":
       return "unavailable";
+    case "unknown":
+      return "unknown";
   }
 }
 function makeBody(base) {
@@ -4892,7 +4896,6 @@ function asNonEmptyString(value) {
   const trimmed = value.trim();
   return trimmed.length > 0 ? trimmed : null;
 }
-var MAX_VALID_EPOCH_MS3 = 864e13;
 function asPositiveSafeInt(value) {
   return typeof value === "number" && Number.isSafeInteger(value) && value > 0 ? value : null;
 }
@@ -4904,13 +4907,13 @@ function asArray(value) {
 }
 function parseTimestampMs(value) {
   if (typeof value === "number") {
-    return Number.isFinite(value) && value >= 0 && value <= MAX_VALID_EPOCH_MS3 ? value : null;
+    return isValidEpochMs(value) ? value : null;
   }
   if (typeof value === "string") {
     const trimmed = value.trim();
     if (trimmed.length === 0) return null;
     const parsed = Date.parse(trimmed);
-    return Number.isFinite(parsed) && parsed >= 0 && parsed <= MAX_VALID_EPOCH_MS3 ? parsed : null;
+    return isValidEpochMs(parsed) ? parsed : null;
   }
   return null;
 }
@@ -8229,12 +8232,8 @@ function formatUnavailableLine(labels) {
 }
 
 // src/mods/spaces-plus/model/format/time.ts
-var MAX_VALID_EPOCH_MS4 = 864e13;
-function isValidEpochMs2(value) {
-  return typeof value === "number" && Number.isFinite(value) && value >= 0 && value <= MAX_VALID_EPOCH_MS4;
-}
 function formatAge(sinceMs, nowMs) {
-  if (sinceMs === null || !isValidEpochMs2(sinceMs) || !isValidEpochMs2(nowMs)) return null;
+  if (sinceMs === null || !isValidEpochMs(sinceMs) || !isValidEpochMs(nowMs)) return null;
   const diffSec = Math.max(0, Math.floor((nowMs - sinceMs) / 1e3));
   if (diffSec < 60) return `${diffSec}s`;
   const mins = Math.floor(diffSec / 60);
@@ -8251,7 +8250,7 @@ function formatAgeLabel(sinceMs, nowMs, source) {
   return age;
 }
 function formatShortAge(sinceMs, nowMs, source) {
-  if (sinceMs === null || !isValidEpochMs2(sinceMs) || !isValidEpochMs2(nowMs)) return null;
+  if (sinceMs === null || !isValidEpochMs(sinceMs) || !isValidEpochMs(nowMs)) return null;
   const diffSec = Math.max(0, Math.floor((nowMs - sinceMs) / 1e3));
   let unit;
   if (diffSec < 60) {
@@ -8276,7 +8275,7 @@ function formatAgeAgo(sinceMs, nowMs) {
   return age === null ? null : `${age} ago`;
 }
 function formatClock(atMs) {
-  if (!isValidEpochMs2(atMs)) return "--:--";
+  if (!isValidEpochMs(atMs)) return "--:--";
   const d = new Date(atMs);
   if (Number.isNaN(d.getTime())) return "--:--";
   const hh = String(d.getHours()).padStart(2, "0");
@@ -8284,12 +8283,12 @@ function formatClock(atMs) {
   return `${hh}:${mm}`;
 }
 function formatEventRowTime(atMs, nowMs, prefix) {
-  if (atMs === null || !isValidEpochMs2(atMs)) return `${prefix}: not reported`;
+  if (atMs === null || !isValidEpochMs(atMs)) return `${prefix}: not reported`;
   const ago = formatAgeAgo(atMs, nowMs);
   return ago !== null ? `${prefix} ${formatClock(atMs)} · ${ago}` : `${prefix} ${formatClock(atMs)}`;
 }
 function formatEventInspectorTime(atMs, nowMs, subtitleKind) {
-  if (atMs === null || !isValidEpochMs2(atMs)) {
+  if (atMs === null || !isValidEpochMs(atMs)) {
     return {
       value: "Not reported",
       muted: true,
@@ -9519,9 +9518,9 @@ var KNOWN_EXIT_GUARDS = /* @__PURE__ */ new Map([
   ["carvesUnderCap", "carves under cap"],
   ["checksGreen", "checks green"],
   ["childlessRecord", "childless record"],
-  ["closeByAppraiser", "closed by appraiser"],
-  ["closeByWorker", "closed by worker"],
-  ["closesUnconfirmed", "closes unconfirmed"],
+  ["closeByAppraiser", "appraiser proposed closure"],
+  ["closeByWorker", "worker proposed closure"],
+  ["closesUnconfirmed", "no confirmation required"],
   ["deadClaim", "dead claim"],
   ["decisionDesignObjection", "design objection"],
   ["decisionGatherMore", "gather more evidence"],

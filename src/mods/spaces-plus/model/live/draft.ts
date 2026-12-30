@@ -256,6 +256,8 @@ export function connectionStateOf(rawMachine: RawMachine | undefined): Connectio
       return 'loading';
     case 'unavailable':
       return 'unavailable';
+    case 'unknown':
+      return 'unknown';
   }
 }
 
