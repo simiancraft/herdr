@@ -3,6 +3,7 @@ import {
   actionTooltip,
   attentionAssistAction,
   bodyActions,
+  externalUrlAction,
   shellModePresentation,
 } from '../../../src/mods/spaces-plus/model/mode.ts';
 
@@ -51,54 +52,85 @@ describe('model/mode bodyActions', () => {
     });
   });
 
-  test('live mode during event inspection disables Assist and Pin with replay reasons', () => {
-    const actions = bodyActions({ paneId: 'pane-1', pinned: false }, 'live', true);
-    expect(actions.peek.available).toBe(true);
-    expect(actions.focus.available).toBe(true);
-    expect(actions.assist).toEqual({
+  test('live mode during event inspection (replay) disables all four actions with return-to-live reasons', () => {
+    const paneBacked = bodyActions({ paneId: 'pane-1', pinned: false }, 'live', true);
+    expect(paneBacked.peek).toEqual({
+      available: false,
+      reason: 'Return to Live before peeking at a terminal',
+    });
+    expect(paneBacked.assist).toEqual({
       available: false,
       reason: 'Return to Live before assisting a terminal',
     });
-    expect(actions.pin.availability).toEqual({
+    expect(paneBacked.focus).toEqual({
+      available: false,
+      reason: 'Return to Live before focusing an agent',
+    });
+    expect(paneBacked.pin.availability).toEqual({
+      available: false,
+      reason: 'Return to Live before pinning an agent',
+    });
+
+    const paneless = bodyActions({ paneId: null, pinned: null }, 'live', true);
+    expect(paneless.peek).toEqual({
+      available: false,
+      reason: 'Return to Live before peeking at a terminal',
+    });
+    expect(paneless.assist).toEqual({
+      available: false,
+      reason: 'Return to Live before assisting a terminal',
+    });
+    expect(paneless.focus).toEqual({
+      available: false,
+      reason: 'Return to Live before focusing an agent',
+    });
+    expect(paneless.pin.availability).toEqual({
       available: false,
       reason: 'Return to Live before pinning an agent',
     });
   });
 
-  test('demo mode disables all four actions with demo reason (replay takes precedence on Assist)', () => {
-    const demoNormal = bodyActions({ paneId: 'pane-1', pinned: true }, 'demo', false);
-    expect(demoNormal.peek).toEqual({
-      available: false,
-      reason: 'Unavailable in synthetic demo mode',
-    });
-    expect(demoNormal.assist).toEqual({
-      available: false,
-      reason: 'Unavailable in synthetic demo mode',
-    });
-    expect(demoNormal.focus).toEqual({
-      available: false,
-      reason: 'Unavailable in synthetic demo mode',
-    });
-    expect(demoNormal.pin).toEqual({
-      label: 'Unpin',
-      active: true,
-      availability: { available: false, reason: 'Unavailable in synthetic demo mode' },
-    });
-
-    const demoReplay = bodyActions({ paneId: 'pane-1', pinned: false }, 'demo', true);
-    expect(demoReplay.assist).toEqual({
-      available: false,
-      reason: 'Return to Live before assisting a terminal',
-    });
-    expect(demoReplay.pin.availability).toEqual({
-      available: false,
-      reason: 'Unavailable in synthetic demo mode',
-    });
+  test('demo mode and demo replay disable all four actions with demo reason taking precedence over replay', () => {
+    const demoReason = 'Unavailable in synthetic demo mode';
+    for (const isReplay of [false, true]) {
+      const actions = bodyActions({ paneId: 'pane-1', pinned: true }, 'demo', isReplay);
+      expect(actions.peek).toEqual({ available: false, reason: demoReason });
+      expect(actions.assist).toEqual({ available: false, reason: demoReason });
+      expect(actions.focus).toEqual({ available: false, reason: demoReason });
+      expect(actions.pin).toEqual({
+        label: 'Unpin',
+        active: true,
+        availability: { available: false, reason: demoReason },
+      });
+    }
   });
 
   test('actionTooltip returns tooltip when available and reason when unavailable', () => {
     expect(actionTooltip({ available: true, tooltip: 'Go' })).toBe('Go');
     expect(actionTooltip({ available: false, reason: 'Blocked' })).toBe('Blocked');
+  });
+});
+
+describe('model/mode externalUrlAction', () => {
+  test('resolves live, live replay, demo, demo replay, and missing URL states', () => {
+    const url = 'https://github.com/example/repo/issues/12';
+    expect(externalUrlAction(url, 'live', false)).toEqual({ available: true, tooltip: url });
+    expect(externalUrlAction(null, 'live', false)).toEqual({
+      available: false,
+      reason: 'No URL recorded',
+    });
+    expect(externalUrlAction(url, 'live', true)).toEqual({
+      available: false,
+      reason: 'Return to Live before opening external links',
+    });
+    expect(externalUrlAction(url, 'demo', false)).toEqual({
+      available: false,
+      reason: 'Unavailable in synthetic demo mode',
+    });
+    expect(externalUrlAction(url, 'demo', true)).toEqual({
+      available: false,
+      reason: 'Unavailable in synthetic demo mode',
+    });
   });
 });
 

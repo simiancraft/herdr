@@ -3015,9 +3015,9 @@ function actionTooltip(state) {
 }
 function bodyActions(body, mode, isReplay) {
   const isDemo = mode === "demo";
-  const peek = isDemo ? { available: false, reason: DEMO_UNAVAILABLE_REASON } : { available: true, tooltip: "Temporarily peek at this live terminal" };
-  const assist = isReplay ? { available: false, reason: "Return to Live before assisting a terminal" } : isDemo ? { available: false, reason: DEMO_UNAVAILABLE_REASON } : { available: true, tooltip: "Open live terminal window over scene to respond" };
-  const focus = isDemo ? { available: false, reason: DEMO_UNAVAILABLE_REASON } : body.paneId === null ? { available: false, reason: "Moon has no pane; use Peek or Assist" } : { available: true, tooltip: "Focus this agent in its workspace" };
+  const peek = isDemo ? { available: false, reason: DEMO_UNAVAILABLE_REASON } : isReplay ? { available: false, reason: "Return to Live before peeking at a terminal" } : { available: true, tooltip: "Temporarily peek at this live terminal" };
+  const assist = isDemo ? { available: false, reason: DEMO_UNAVAILABLE_REASON } : isReplay ? { available: false, reason: "Return to Live before assisting a terminal" } : { available: true, tooltip: "Open live terminal window over scene to respond" };
+  const focus = isDemo ? { available: false, reason: DEMO_UNAVAILABLE_REASON } : isReplay ? { available: false, reason: "Return to Live before focusing an agent" } : body.paneId === null ? { available: false, reason: "Moon has no pane; use Peek or Assist" } : { available: true, tooltip: "Focus this agent in its workspace" };
   const pinAvailability = isDemo ? { available: false, reason: DEMO_UNAVAILABLE_REASON } : isReplay ? { available: false, reason: "Return to Live before pinning an agent" } : body.pinned === null ? { available: false, reason: "Pin is unavailable for agents without a pane" } : { available: true, tooltip: "Pin agent to top of agent lists" };
   return {
     peek,
@@ -3029,6 +3029,18 @@ function bodyActions(body, mode, isReplay) {
       availability: pinAvailability
     }
   };
+}
+function externalUrlAction(url, mode, isReplay) {
+  if (mode === "demo") {
+    return { available: false, reason: DEMO_UNAVAILABLE_REASON };
+  }
+  if (isReplay) {
+    return { available: false, reason: "Return to Live before opening external links" };
+  }
+  if (url === null) {
+    return { available: false, reason: "No URL recorded" };
+  }
+  return { available: true, tooltip: url };
 }
 function attentionAssistAction(bodyPresent, mode, isReplay) {
   if (mode === "demo") {
@@ -4971,6 +4983,7 @@ function renderCardInspector(props2, factory, factoryIndex, card, fromStation) {
       v_flex11().gap(5).child(sectionEyebrow(t, "Latest Evidence")).child(div12().text_size(13).text_color(t.textMuted).child(card.latestEvidence))
     );
   }
+  const ghAction = props2.externalUrlActionFor(card.url);
   const footer = h_flex13().w_full().gap(6).child(
     actionButton(t, {
       id: "iss-show-family",
@@ -4996,8 +5009,8 @@ function renderCardInspector(props2, factory, factoryIndex, card, fromStation) {
     actionButton(t, {
       id: "iss-open-gh",
       label: "GitHub",
-      disabled: card.url === null,
-      tooltip: card.url ?? "No URL recorded",
+      disabled: !ghAction.available,
+      tooltip: actionTooltip(ghAction),
       onClick: (cx) => {
         if (card.url) handlers.onOpenExternalUrl(card.url, cx);
       }
@@ -6420,24 +6433,26 @@ var SpacesPlus = class extends View {
     onJumpToIssue: this.universeHandlers.onJumpToIssue,
     onShowFamily: (epicNumber, cx) => this.dispatch({ type: "toggle-family", epicNumber }, cx),
     onPeekAgent: (body, _cx) => {
-      if (!this.canRunLiveActions()) return;
+      if (!bodyActions(body, this.currentMode(), this.isReplaying()).peek.available) return;
       peekTerminal(body, this.modProps.overlay);
     },
     onAssistAgent: (body, _cx) => {
-      if (!this.canRunLiveActions()) return;
+      if (!bodyActions(body, this.currentMode(), this.isReplaying()).assist.available) return;
       assistTerminal(body, this.modProps.overlay);
     },
     onFocusAgent: (body, _cx) => {
-      if (!this.canRunLiveActions()) return;
+      if (!bodyActions(body, this.currentMode(), this.isReplaying()).focus.available) return;
       focusTerminal(body, this.modProps.overlay);
     },
     onTogglePinAgent: (body, cx) => {
-      if (!this.canRunLiveActions() || body.pinned === null) return;
+      if (!bodyActions(body, this.currentMode(), this.isReplaying()).pin.availability.available) {
+        return;
+      }
       const result = pinTerminal(body);
       if (result.error === null) cx.notify();
     },
     onOpenExternalUrl: (url, cx) => {
-      if (!this.canRunLiveActions()) return;
+      if (!externalUrlAction(url, this.currentMode(), this.isReplaying()).available) return;
       openExternalUrl(url, cx);
     },
     onToggleExpandedList: (key, cx) => this.dispatch({ type: "toggle-expanded-list", key }, cx)
@@ -6511,8 +6526,11 @@ var SpacesPlus = class extends View {
     this.cachedLiveIndex = nextIndex;
     return { snapshot: nextLive, index: nextIndex };
   }
-  canRunLiveActions() {
-    return !this.nav.demoMode && this.nav.replayEventId === null;
+  currentMode() {
+    return this.nav.demoMode ? "demo" : "live";
+  }
+  isReplaying() {
+    return this.nav.replayEventId !== null;
   }
   syncFilterInput(nextFilter) {
     if (this.laneSearchInput === null) return;
@@ -6623,10 +6641,11 @@ var SpacesPlus = class extends View {
     const currentFactory = activeFactory(snapshot, index, cam.factoryId);
     const collapsedPhases = collapsedPhasesFor(this.nav, currentFactory);
     const expandedSet = new Set(this.nav.expandedLists);
-    const isReplay = this.nav.replayEventId !== null;
+    const isReplay = this.isReplaying();
     const modePresentation = shellModePresentation(snapshot.mode);
     const bodyActionsFor = (body) => bodyActions(body, snapshot.mode, isReplay);
     const attentionAssistFor = (bodyPresent) => attentionAssistAction(bodyPresent, snapshot.mode, isReplay);
+    const externalUrlActionFor = (url) => externalUrlAction(url, snapshot.mode, isReplay);
     const inspectorOpen = this.nav.selection.kind !== "none";
     const budget = computeCanvasBudget(this.viewportWidth, this.viewportHeight, inspectorOpen);
     const { narrowWindow, canvasWidth, canvasHeight } = budget;
@@ -6703,6 +6722,7 @@ var SpacesPlus = class extends View {
       selection: this.nav.selection,
       bodyActionsFor,
       attentionAssistFor,
+      externalUrlActionFor,
       isZoomed: isZoomedPlanet,
       nowMs: this.nowMs,
       canvasHeight,

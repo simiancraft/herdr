@@ -53,19 +53,23 @@ export function bodyActions(
 
   const peek: ActionAvailability = isDemo
     ? { available: false, reason: DEMO_UNAVAILABLE_REASON }
-    : { available: true, tooltip: 'Temporarily peek at this live terminal' };
+    : isReplay
+      ? { available: false, reason: 'Return to Live before peeking at a terminal' }
+      : { available: true, tooltip: 'Temporarily peek at this live terminal' };
 
-  const assist: ActionAvailability = isReplay
-    ? { available: false, reason: 'Return to Live before assisting a terminal' }
-    : isDemo
-      ? { available: false, reason: DEMO_UNAVAILABLE_REASON }
+  const assist: ActionAvailability = isDemo
+    ? { available: false, reason: DEMO_UNAVAILABLE_REASON }
+    : isReplay
+      ? { available: false, reason: 'Return to Live before assisting a terminal' }
       : { available: true, tooltip: 'Open live terminal window over scene to respond' };
 
   const focus: ActionAvailability = isDemo
     ? { available: false, reason: DEMO_UNAVAILABLE_REASON }
-    : body.paneId === null
-      ? { available: false, reason: 'Moon has no pane; use Peek or Assist' }
-      : { available: true, tooltip: 'Focus this agent in its workspace' };
+    : isReplay
+      ? { available: false, reason: 'Return to Live before focusing an agent' }
+      : body.paneId === null
+        ? { available: false, reason: 'Moon has no pane; use Peek or Assist' }
+        : { available: true, tooltip: 'Focus this agent in its workspace' };
 
   const pinAvailability: ActionAvailability = isDemo
     ? { available: false, reason: DEMO_UNAVAILABLE_REASON }
@@ -85,6 +89,23 @@ export function bodyActions(
       availability: pinAvailability,
     },
   };
+}
+
+export function externalUrlAction(
+  url: string | null,
+  mode: SnapshotMode,
+  isReplay: boolean,
+): ActionAvailability {
+  if (mode === 'demo') {
+    return { available: false, reason: DEMO_UNAVAILABLE_REASON };
+  }
+  if (isReplay) {
+    return { available: false, reason: 'Return to Live before opening external links' };
+  }
+  if (url === null) {
+    return { available: false, reason: 'No URL recorded' };
+  }
+  return { available: true, tooltip: url };
 }
 
 export function attentionAssistAction(
