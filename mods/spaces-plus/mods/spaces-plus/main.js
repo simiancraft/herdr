@@ -2,9 +2,8 @@
 // https://github.com/simiancraft/herdr
 
 // src/mods/spaces-plus/main.ts
-import { InputState } from "gpui-base";
-import { image as image3, View } from "gpui-kit";
-import { checking, window as herdrWindow } from "herdr";
+import { InputState, v_flex as v_flex8 } from "gpui-base";
+import { div as div10, image as image3, View } from "gpui-kit";
 
 // src/mods/spaces-plus/io/commands.ts
 import { closeOverlay, openOverlay, run } from "herdr";
@@ -106,7 +105,7 @@ function openExternalUrl(url, cx) {
 }
 
 // src/mods/spaces-plus/io/herdr.ts
-import { agents, machines, panes, spaces, terminals } from "herdr";
+import { agents, checking, window as herdrWindow, machines, panes, spaces, terminals } from "herdr";
 
 // src/mods/spaces-plus/model/format.ts
 function formatAge(sinceMs, nowMs) {
@@ -919,6 +918,12 @@ function trimToNull(value) {
 }
 function nonEmptyToNull(value) {
   return typeof value === "string" && value.length > 0 ? value : null;
+}
+function isChecking() {
+  return checking();
+}
+function isWindowVisible() {
+  return herdrWindow()?.visible !== false;
 }
 function readHerdrInput() {
   const rawMachines = machines().map((m) => ({
@@ -4118,7 +4123,7 @@ function workspaceLayout(zones) {
       h_flex4().w_full().flex_1().min_h(0).items_stretch().relative().child(zones.railZone).child(v_flex3().flex_1().min_w(0).h_full().child(zones.canvasZone)).when(
         inspectorZone !== null,
         (el) => inspectorZone ? el.child(
-          narrowWindow ? div4().absolute().top(0).bottom(0).right(0).w(INSPECTOR_W).bg(t.panelDenseBg).child(inspectorZone) : inspectorZone
+          narrowWindow ? div4().absolute().top(0).bottom(0).right(0).w(INSPECTOR_W).bg(t.panelDenseBg).child(inspectorZone) : div4().w(INSPECTOR_W).h_full().flex_none().child(inspectorZone)
         ) : el
       )
     ).child(zones.bottomBarZone)
@@ -6068,6 +6073,36 @@ var DOUBLE_CLICK_MS = 350;
 function quantizeSize(px) {
   return Math.max(SIZE_BUCKET_PX, Math.round(px / SIZE_BUCKET_PX) * SIZE_BUCKET_PX);
 }
+function isInspectorOnlyListKey(key) {
+  return key === "attention" || key.startsWith("insp-");
+}
+function createRetainedView(cx, viewClass, props2) {
+  return cx.new(viewClass, props2);
+}
+function extractHost(raw) {
+  if (typeof raw !== "object" || raw === null) return null;
+  const candidate = raw.host;
+  if (typeof candidate !== "object" || candidate === null) return null;
+  return candidate;
+}
+var CanvasHostView = class extends View {
+  host = null;
+  init(props2) {
+    this.host = extractHost(props2);
+  }
+  render() {
+    return this.host ? this.host.renderCanvasContent() : div10().size_full();
+  }
+};
+var InspectorHostView = class extends View {
+  host = null;
+  init(props2) {
+    this.host = extractHost(props2);
+  }
+  render() {
+    return this.host ? this.host.renderInspectorContent() : div10().size(0);
+  }
+};
 var SpacesPlus = class extends View {
   modProps = {
     demo: false,
@@ -6078,6 +6113,8 @@ var SpacesPlus = class extends View {
   nav = createInitialNavState(this.modProps);
   focusHandle = null;
   laneSearchInput = null;
+  canvasEntity = null;
+  inspectorEntity = null;
   clockTask = null;
   syncingFilterInput = false;
   viewportWidth = 1600;
@@ -6160,7 +6197,7 @@ var SpacesPlus = class extends View {
     onTogglePinAgent: (body, cx) => {
       if (!this.canRunLiveActions() || body.pinned === null) return;
       const result = pinTerminal(body);
-      if (result.error === null) cx.notify();
+      if (result.error === null) this.notifyAll(cx);
     },
     onOpenExternalUrl: (url, cx) => {
       if (!this.canRunLiveActions()) return;
@@ -6186,20 +6223,22 @@ var SpacesPlus = class extends View {
     this.modProps = readModProps();
     this.nav = createInitialNavState(this.modProps);
     this.focusHandle = cx.focus_handle();
-    if (!checking() && this.modProps.overlay !== null) {
+    if (!isChecking() && this.modProps.overlay !== null) {
       this.focusHandle.focus();
     }
+    this.canvasEntity = createRetainedView(cx, CanvasHostView, { host: this });
+    this.inspectorEntity = createRetainedView(cx, InspectorHostView, { host: this });
     this.laneSearchInput = InputState.new({ placeholder: "Filter cards by #, title, or wait..." });
     this.laneSearchInput.on("change", (_e, innerCx) => {
       if (this.syncingFilterInput) return;
       const value = this.laneSearchInput?.value() ?? "";
       this.dispatch({ type: "set-lane-filter", value }, innerCx);
     });
-    if (!checking()) {
+    if (!isChecking()) {
       this.clockTask = cx.timer.every(15e3, (tickCx) => {
-        if (herdrWindow()?.visible === false) return;
+        if (!isWindowVisible()) return;
         this.nowMs = Date.now();
-        tickCx.notify();
+        this.notifyAll(tickCx);
       });
     }
   }
@@ -6208,6 +6247,15 @@ var SpacesPlus = class extends View {
       this.clockTask.cancel();
       this.clockTask = null;
     }
+    this.canvasEntity?.release();
+    this.canvasEntity = null;
+    this.inspectorEntity?.release();
+    this.inspectorEntity = null;
+  }
+  notifyAll(cx) {
+    cx.notify();
+    if (this.canvasEntity !== null) cx.notify(this.canvasEntity);
+    if (this.inspectorEntity !== null) cx.notify(this.inspectorEntity);
   }
   currentData() {
     if (this.nav.demoMode) {
@@ -6253,7 +6301,21 @@ var SpacesPlus = class extends View {
     if (next.laneFilter !== prevFilter) {
       this.syncFilterInput(next.laneFilter);
     }
-    cx.notify();
+    if (action.type === "set-lane-filter" && this.inspectorEntity !== null) {
+      cx.notify(this.inspectorEntity);
+      return;
+    }
+    if (action.type === "toggle-expanded-list") {
+      if (isInspectorOnlyListKey(action.key) && this.inspectorEntity !== null) {
+        cx.notify(this.inspectorEntity);
+        return;
+      }
+      if (!isInspectorOnlyListKey(action.key) && this.canvasEntity !== null) {
+        cx.notify(this.canvasEntity);
+        return;
+      }
+    }
+    this.notifyAll(cx);
   }
   handleKeyDown(event, cx) {
     if (!this.focusHandle?.is_focused()) {
@@ -6268,7 +6330,7 @@ var SpacesPlus = class extends View {
       const { nextState, shouldCloseOverlay } = resolveEscape(this.nav);
       if (nextState !== this.nav) {
         this.nav = nextState;
-        cx.notify();
+        this.notifyAll(cx);
       } else if (shouldCloseOverlay) {
         closeModOverlay(this.modProps.overlay);
       }
@@ -6303,43 +6365,23 @@ var SpacesPlus = class extends View {
     if (nextNarrow !== prevNarrow || nextW !== this.viewportWidth || nextH !== this.viewportHeight) {
       this.viewportWidth = nextW;
       this.viewportHeight = nextH;
-      cx.notify();
+      this.notifyAll(cx);
     }
   }
-  render() {
+  renderCanvasContent() {
     const t = uiTokens();
     const { snapshot, index } = this.currentData();
     const cam = cameraFields(this.nav.camera);
     const currentFactory = activeFactory(snapshot, index, cam.factoryId);
     const collapsedPhases = collapsedPhasesFor(this.nav, currentFactory);
     const expandedSet = new Set(this.nav.expandedLists);
-    const isReplay = this.nav.replayEventId !== null;
     const inspectorOpen = this.nav.selection.kind !== "none";
-    const budget = computeCanvasBudget(this.viewportWidth, this.viewportHeight, inspectorOpen);
-    const { narrowWindow, canvasWidth, canvasHeight } = budget;
-    const sky = computeSkyCover(this.viewportWidth, this.viewportHeight);
-    const shellProps = {
-      t,
-      snapshot,
-      index,
-      tab: cam.tab,
-      scale: cam.scale,
-      scan: this.nav.scan,
-      machineId: cam.machineId,
-      systemId: cam.systemId,
-      planetId: cam.planetId,
-      factoryId: currentFactory?.id ?? null,
-      canGoBack: this.nav.history.length > 0,
-      isOverlay: this.modProps.overlay !== null,
-      narrowWindow,
-      inspectorOpen,
-      replayEventId: this.nav.replayEventId,
-      reducedMotion: this.nav.reducedMotion,
-      nowMs: this.nowMs,
-      handlers: this.shellHandlers
-    };
-    const isZoomedPlanet = cam.scale === "planet" && this.nav.selection.kind === "body" && this.nav.selection.bodyId === cam.planetId;
-    const mainCanvas = cam.tab === "universe" ? renderUniverseCanvas({
+    const { canvasWidth, canvasHeight } = computeCanvasBudget(
+      this.viewportWidth,
+      this.viewportHeight,
+      inspectorOpen
+    );
+    const content = cam.tab === "universe" ? renderUniverseCanvas({
       canvasWidth,
       canvasHeight,
       expandedLists: expandedSet,
@@ -6381,12 +6423,27 @@ var SpacesPlus = class extends View {
       this.secondaryHandlers,
       canvasHeight
     );
-    const inspector = this.laneSearchInput !== null ? renderInspector({
+    return v_flex8().size_full().min_h(0).child(content);
+  }
+  renderInspectorContent() {
+    if (this.laneSearchInput === null) return div10().size(0);
+    const t = uiTokens();
+    const { snapshot, index } = this.currentData();
+    const cam = cameraFields(this.nav.camera);
+    const inspectorOpen = this.nav.selection.kind !== "none";
+    const { canvasHeight } = computeCanvasBudget(
+      this.viewportWidth,
+      this.viewportHeight,
+      inspectorOpen
+    );
+    const expandedSet = new Set(this.nav.expandedLists);
+    const isZoomedPlanet = cam.scale === "planet" && this.nav.selection.kind === "body" && this.nav.selection.bodyId === cam.planetId;
+    const panel = renderInspector({
       t,
       snapshot,
       index,
       selection: this.nav.selection,
-      isReplay,
+      isReplay: this.nav.replayEventId !== null,
       isZoomed: isZoomedPlanet,
       nowMs: this.nowMs,
       canvasHeight,
@@ -6395,15 +6452,51 @@ var SpacesPlus = class extends View {
       laneSearchInput: this.laneSearchInput,
       familyEpicNumber: this.nav.familyEpicNumber,
       handlers: this.inspectorHandlers
-    }) : null;
+    });
+    return panel ?? div10().size(0);
+  }
+  render() {
+    const t = uiTokens();
+    const { snapshot, index } = this.currentData();
+    const cam = cameraFields(this.nav.camera);
+    const currentFactory = activeFactory(snapshot, index, cam.factoryId);
+    const inspectorOpen = this.nav.selection.kind !== "none";
+    const { narrowWindow } = computeCanvasBudget(
+      this.viewportWidth,
+      this.viewportHeight,
+      inspectorOpen
+    );
+    const sky = computeSkyCover(this.viewportWidth, this.viewportHeight);
+    const shellProps = {
+      t,
+      snapshot,
+      index,
+      tab: cam.tab,
+      scale: cam.scale,
+      scan: this.nav.scan,
+      machineId: cam.machineId,
+      systemId: cam.systemId,
+      planetId: cam.planetId,
+      factoryId: currentFactory?.id ?? null,
+      canGoBack: this.nav.history.length > 0,
+      isOverlay: this.modProps.overlay !== null,
+      narrowWindow,
+      inspectorOpen,
+      replayEventId: this.nav.replayEventId,
+      reducedMotion: this.nav.reducedMotion,
+      nowMs: this.nowMs,
+      handlers: this.shellHandlers
+    };
+    const canvasZone = this.canvasEntity ?? this.renderCanvasContent();
+    const inspectorZone = inspectorOpen ? this.inspectorEntity ?? this.renderInspectorContent() : null;
     return workspaceLayout({
       t,
       narrowWindow,
       skyZone: image3(ART.sky).absolute().left(sky.left).top(sky.top).w(sky.width).h(sky.height),
       topBarZone: renderTopBar(shellProps),
       railZone: renderLeftRail(shellProps),
-      canvasZone: mainCanvas,
-      inspectorZone: inspector,
+      canvasZone,
+      inspectorZone,
       bottomBarZone: renderBottomBar(shellProps)
     }).id("spaces-plus-root").when(
       this.focusHandle !== null,

@@ -1,7 +1,15 @@
-import { InputState } from 'gpui-base';
-import type { AsyncContext, Context, FocusHandle, KeyEvent, NativeElement, Task } from 'gpui-kit';
-import { image, View } from 'gpui-kit';
-import { checking, window as herdrWindow } from 'herdr';
+import { InputState, v_flex } from 'gpui-base';
+import type {
+  AsyncContext,
+  Context,
+  Entity,
+  FocusHandle,
+  KeyEvent,
+  NativeElement,
+  Task,
+  ViewClass,
+} from 'gpui-kit';
+import { div, image, View } from 'gpui-kit';
 import {
   assistTerminal,
   closeModOverlay,
@@ -10,7 +18,7 @@ import {
   peekTerminal,
   pinTerminal,
 } from './io/commands.ts';
-import { readHerdrInput } from './io/herdr.ts';
+import { isChecking, isWindowVisible, readHerdrInput } from './io/herdr.ts';
 import type { ParsedModProps } from './io/props.ts';
 import { readModProps } from './io/props.ts';
 import { ART } from './model/assets.ts';
@@ -50,7 +58,66 @@ function quantizeSize(px: number): number {
   return Math.max(SIZE_BUCKET_PX, Math.round(px / SIZE_BUCKET_PX) * SIZE_BUCKET_PX);
 }
 
-export default class SpacesPlus extends View {
+function isInspectorOnlyListKey(key: string): boolean {
+  return key === 'attention' || key.startsWith('insp-');
+}
+
+interface ViewFactoryContext {
+  readonly new: (Class: ViewClass, props?: Record<string, unknown>) => Entity;
+}
+
+/**
+ * Invokes GPUI's runtime `cx.new(Class, props)` method.
+ * Needed because auto-generated `types/gpui-kit.d.ts` declares `new(...)` unquoted
+ * (which TypeScript parses as a construct signature rather than a method named `new`).
+ */
+function createRetainedView(
+  cx: AsyncContext,
+  viewClass: ViewClass,
+  props: Record<string, unknown>,
+): Entity {
+  return (cx as unknown as ViewFactoryContext).new(viewClass, props);
+}
+
+interface ChildHost {
+  renderCanvasContent(): NativeElement;
+  renderInspectorContent(): NativeElement;
+}
+
+function extractHost(raw: unknown): ChildHost | null {
+  if (typeof raw !== 'object' || raw === null) return null;
+  const candidate = (raw as { host?: unknown }).host;
+  if (typeof candidate !== 'object' || candidate === null) return null;
+  return candidate as ChildHost;
+}
+
+/** Retained child view owning canvas renders so inspector-only updates skip the canvas. */
+class CanvasHostView extends View {
+  private host: ChildHost | null = null;
+
+  override init(props: unknown): void {
+    this.host = extractHost(props);
+  }
+
+  override render(): NativeElement {
+    return this.host ? this.host.renderCanvasContent() : div().size_full();
+  }
+}
+
+/** Retained child view owning inspector renders so lane-filter keystrokes rebuild ONLY the inspector. */
+class InspectorHostView extends View {
+  private host: ChildHost | null = null;
+
+  override init(props: unknown): void {
+    this.host = extractHost(props);
+  }
+
+  override render(): NativeElement {
+    return this.host ? this.host.renderInspectorContent() : div().size(0);
+  }
+}
+
+export default class SpacesPlus extends View implements ChildHost {
   private modProps: ParsedModProps = {
     demo: false,
     overlay: null,
@@ -60,6 +127,8 @@ export default class SpacesPlus extends View {
   private nav: NavState = createInitialNavState(this.modProps);
   private focusHandle: FocusHandle | null = null;
   private laneSearchInput: InputState | null = null;
+  private canvasEntity: Entity | null = null;
+  private inspectorEntity: Entity | null = null;
   private clockTask: Task | null = null;
   private syncingFilterInput = false;
   private viewportWidth = 1600;
@@ -163,7 +232,7 @@ export default class SpacesPlus extends View {
     onTogglePinAgent: (body: Body, cx: Context) => {
       if (!this.canRunLiveActions() || body.pinned === null) return;
       const result = pinTerminal(body);
-      if (result.error === null) cx.notify();
+      if (result.error === null) this.notifyAll(cx);
     },
     onOpenExternalUrl: (url: string, cx: Context) => {
       if (!this.canRunLiveActions()) return;
@@ -198,9 +267,12 @@ export default class SpacesPlus extends View {
     this.modProps = readModProps();
     this.nav = createInitialNavState(this.modProps);
     this.focusHandle = cx.focus_handle();
-    if (!checking() && this.modProps.overlay !== null) {
+    if (!isChecking() && this.modProps.overlay !== null) {
       this.focusHandle.focus();
     }
+
+    this.canvasEntity = createRetainedView(cx, CanvasHostView, { host: this });
+    this.inspectorEntity = createRetainedView(cx, InspectorHostView, { host: this });
 
     this.laneSearchInput = InputState.new({ placeholder: 'Filter cards by #, title, or wait...' });
     this.laneSearchInput.on('change', (_e, innerCx) => {
@@ -209,11 +281,11 @@ export default class SpacesPlus extends View {
       this.dispatch({ type: 'set-lane-filter', value }, innerCx);
     });
 
-    if (!checking()) {
+    if (!isChecking()) {
       this.clockTask = cx.timer.every(15_000, (tickCx) => {
-        if (herdrWindow()?.visible === false) return;
+        if (!isWindowVisible()) return;
         this.nowMs = Date.now();
-        tickCx.notify();
+        this.notifyAll(tickCx);
       });
     }
   }
@@ -223,6 +295,16 @@ export default class SpacesPlus extends View {
       this.clockTask.cancel();
       this.clockTask = null;
     }
+    this.canvasEntity?.release();
+    this.canvasEntity = null;
+    this.inspectorEntity?.release();
+    this.inspectorEntity = null;
+  }
+
+  private notifyAll(cx: Context): void {
+    cx.notify();
+    if (this.canvasEntity !== null) cx.notify(this.canvasEntity);
+    if (this.inspectorEntity !== null) cx.notify(this.inspectorEntity);
   }
 
   private currentData(): { snapshot: SpacesPlusSnapshot; index: SnapshotIndex } {
@@ -278,7 +360,24 @@ export default class SpacesPlus extends View {
     if (next.laneFilter !== prevFilter) {
       this.syncFilterInput(next.laneFilter);
     }
-    cx.notify();
+
+    // Scoped invalidation: lane-search keystrokes and inspector-only list toggles rebuild
+    // ONLY InspectorHostView; canvas-only list toggles rebuild ONLY CanvasHostView.
+    if (action.type === 'set-lane-filter' && this.inspectorEntity !== null) {
+      cx.notify(this.inspectorEntity);
+      return;
+    }
+    if (action.type === 'toggle-expanded-list') {
+      if (isInspectorOnlyListKey(action.key) && this.inspectorEntity !== null) {
+        cx.notify(this.inspectorEntity);
+        return;
+      }
+      if (!isInspectorOnlyListKey(action.key) && this.canvasEntity !== null) {
+        cx.notify(this.canvasEntity);
+        return;
+      }
+    }
+    this.notifyAll(cx);
   }
 
   private handleKeyDown(event: KeyEvent, cx: Context): void {
@@ -295,7 +394,7 @@ export default class SpacesPlus extends View {
       const { nextState, shouldCloseOverlay } = resolveEscape(this.nav);
       if (nextState !== this.nav) {
         this.nav = nextState;
-        cx.notify();
+        this.notifyAll(cx);
       } else if (shouldCloseOverlay) {
         closeModOverlay(this.modProps.overlay);
       }
@@ -337,51 +436,25 @@ export default class SpacesPlus extends View {
     ) {
       this.viewportWidth = nextW;
       this.viewportHeight = nextH;
-      cx.notify();
+      this.notifyAll(cx);
     }
   }
 
-  override render(): NativeElement {
+  renderCanvasContent(): NativeElement {
     const t = uiTokens();
     const { snapshot, index } = this.currentData();
     const cam = cameraFields(this.nav.camera);
     const currentFactory = activeFactory(snapshot, index, cam.factoryId);
     const collapsedPhases = collapsedPhasesFor(this.nav, currentFactory);
     const expandedSet: ReadonlySet<string> = new Set(this.nav.expandedLists);
-
-    const isReplay = this.nav.replayEventId !== null;
     const inspectorOpen = this.nav.selection.kind !== 'none';
-    const budget = computeCanvasBudget(this.viewportWidth, this.viewportHeight, inspectorOpen);
-    const { narrowWindow, canvasWidth, canvasHeight } = budget;
-    const sky = computeSkyCover(this.viewportWidth, this.viewportHeight);
-
-    const shellProps = {
-      t,
-      snapshot,
-      index,
-      tab: cam.tab,
-      scale: cam.scale,
-      scan: this.nav.scan,
-      machineId: cam.machineId,
-      systemId: cam.systemId,
-      planetId: cam.planetId,
-      factoryId: currentFactory?.id ?? null,
-      canGoBack: this.nav.history.length > 0,
-      isOverlay: this.modProps.overlay !== null,
-      narrowWindow,
+    const { canvasWidth, canvasHeight } = computeCanvasBudget(
+      this.viewportWidth,
+      this.viewportHeight,
       inspectorOpen,
-      replayEventId: this.nav.replayEventId,
-      reducedMotion: this.nav.reducedMotion,
-      nowMs: this.nowMs,
-      handlers: this.shellHandlers,
-    };
+    );
 
-    const isZoomedPlanet =
-      cam.scale === 'planet' &&
-      this.nav.selection.kind === 'body' &&
-      this.nav.selection.bodyId === cam.planetId;
-
-    const mainCanvas: NativeElement =
+    const content: NativeElement =
       cam.tab === 'universe'
         ? renderUniverseCanvas({
             canvasWidth,
@@ -431,24 +504,82 @@ export default class SpacesPlus extends View {
                 canvasHeight,
               );
 
-    const inspector =
-      this.laneSearchInput !== null
-        ? renderInspector({
-            t,
-            snapshot,
-            index,
-            selection: this.nav.selection,
-            isReplay,
-            isZoomed: isZoomedPlanet,
-            nowMs: this.nowMs,
-            canvasHeight,
-            expandedLists: expandedSet,
-            laneFilter: this.nav.laneFilter,
-            laneSearchInput: this.laneSearchInput,
-            familyEpicNumber: this.nav.familyEpicNumber,
-            handlers: this.inspectorHandlers,
-          })
-        : null;
+    return v_flex().size_full().min_h(0).child(content);
+  }
+
+  renderInspectorContent(): NativeElement {
+    if (this.laneSearchInput === null) return div().size(0);
+    const t = uiTokens();
+    const { snapshot, index } = this.currentData();
+    const cam = cameraFields(this.nav.camera);
+    const inspectorOpen = this.nav.selection.kind !== 'none';
+    const { canvasHeight } = computeCanvasBudget(
+      this.viewportWidth,
+      this.viewportHeight,
+      inspectorOpen,
+    );
+    const expandedSet: ReadonlySet<string> = new Set(this.nav.expandedLists);
+    const isZoomedPlanet =
+      cam.scale === 'planet' &&
+      this.nav.selection.kind === 'body' &&
+      this.nav.selection.bodyId === cam.planetId;
+
+    const panel = renderInspector({
+      t,
+      snapshot,
+      index,
+      selection: this.nav.selection,
+      isReplay: this.nav.replayEventId !== null,
+      isZoomed: isZoomedPlanet,
+      nowMs: this.nowMs,
+      canvasHeight,
+      expandedLists: expandedSet,
+      laneFilter: this.nav.laneFilter,
+      laneSearchInput: this.laneSearchInput,
+      familyEpicNumber: this.nav.familyEpicNumber,
+      handlers: this.inspectorHandlers,
+    });
+    return panel ?? div().size(0);
+  }
+
+  override render(): NativeElement {
+    const t = uiTokens();
+    const { snapshot, index } = this.currentData();
+    const cam = cameraFields(this.nav.camera);
+    const currentFactory = activeFactory(snapshot, index, cam.factoryId);
+    const inspectorOpen = this.nav.selection.kind !== 'none';
+    const { narrowWindow } = computeCanvasBudget(
+      this.viewportWidth,
+      this.viewportHeight,
+      inspectorOpen,
+    );
+    const sky = computeSkyCover(this.viewportWidth, this.viewportHeight);
+
+    const shellProps = {
+      t,
+      snapshot,
+      index,
+      tab: cam.tab,
+      scale: cam.scale,
+      scan: this.nav.scan,
+      machineId: cam.machineId,
+      systemId: cam.systemId,
+      planetId: cam.planetId,
+      factoryId: currentFactory?.id ?? null,
+      canGoBack: this.nav.history.length > 0,
+      isOverlay: this.modProps.overlay !== null,
+      narrowWindow,
+      inspectorOpen,
+      replayEventId: this.nav.replayEventId,
+      reducedMotion: this.nav.reducedMotion,
+      nowMs: this.nowMs,
+      handlers: this.shellHandlers,
+    };
+
+    const canvasZone = this.canvasEntity ?? this.renderCanvasContent();
+    const inspectorZone = inspectorOpen
+      ? (this.inspectorEntity ?? this.renderInspectorContent())
+      : null;
 
     return workspaceLayout({
       t,
@@ -456,8 +587,8 @@ export default class SpacesPlus extends View {
       skyZone: image(ART.sky).absolute().left(sky.left).top(sky.top).w(sky.width).h(sky.height),
       topBarZone: renderTopBar(shellProps),
       railZone: renderLeftRail(shellProps),
-      canvasZone: mainCanvas,
-      inspectorZone: inspector,
+      canvasZone,
+      inspectorZone,
       bottomBarZone: renderBottomBar(shellProps),
     })
       .id('spaces-plus-root')
