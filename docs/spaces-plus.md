@@ -153,7 +153,7 @@ In Demo, three planets share a system. Live cards lead with the agent’s title,
     [Recent exchanges]              [Assignments]            [Workstations]
 ```
 
-Keep each planet in place when its state changes. In Live, select a working directory to inspect its agent. Shorten paths from the left and reveal the full path on hover. In **Needs you** and the agent inspector, put the final folder name below a request when a directory is reported. Otherwise omit the line. In Demo, select an exchange, assignment, or workstation in the dock without moving the team.
+Keep each planet in place when its state changes. In Live, select a working directory to inspect its agent. Give Herdr the full path. If the rendered text exceeds the row width, show one leading ellipsis and keep the ending. In **Needs you** and the agent inspector, apply the same rule to the final folder name below a request. Omit that line when no directory is reported. Use the full path for the tooltip in both cases. A very long tooltip can run past the window edge. In Demo, select an exchange, assignment, or workstation in the dock without moving the team.
 
 | Signal | Encoding | Guard against misreading |
 | --- | --- | --- |
@@ -185,11 +185,13 @@ Show the terminal address and software. A model name marked **(launch)** comes f
 
 **Planet cards.** Show a model line only when known. If any drawn planet has one, reserve its height across the system and center the age on plates without a model. Otherwise shorten every plate. Keep **Unknown** in the inspector for a missing model. The **Ownership** scan uses the account line instead.
 
-**Task previews.** Use the first nonblank request, current task, or last action. If all three are blank, show a quiet **No task reported**. For a waiting agent use **No message reported**, matching **Agents**. Only the planet card’s task line and the **Now** cell in **Agents** remove paired bold markers at word boundaries. Keep backticks, file patterns, and other punctuation intact. The inspector shows the message as reported. Show requests verbatim everywhere, including in previews.
+**Task previews.** Use the first nonblank request, current task, or last action. If all three are blank, show a quiet **No task reported**. For a waiting agent use **No message reported**, matching **Agents**. Only the planet card’s task line and the **Now** cell in **Agents** remove paired bold markers at word boundaries. For example, `[**ready**]` becomes `[ready]`, `(**done**)` becomes `(done)`, and `**file**-based` becomes `file-based`. Leave `well-**known**` unchanged. Keep backticks, file patterns, and other punctuation intact. The inspector shows the message as reported. Show requests verbatim everywhere, including in previews.
 
 **Walkthrough A.** Open **Needs you**, select the waiting moon, and check its parent and terminal address. Choose **Assist** to open that terminal. The operator answers there. Clear the warning when the agent reports a new state.
 
-**Assist size.** Size the terminal from the Spaces Plus view. Subtract 48 px from each dimension and cap the result at 780 px wide and 520 px high. If the remaining width is below 480 px, use 90% of the Herdr window’s width instead. Apply the same rule independently to height below 300 px. Before the first size measurement, use 90% of the window in both dimensions. This keeps the terminal usable in a small pane, but in a wide window it can span neighboring panes and exceed 780 px.
+**Assist size.** Use the whole Herdr window, even when Spaces Plus occupies a narrow pane. Round each dimension down to whole pixels and subtract 48 px. Cap the width at 780 px and the height at 520 px. For example, a 650 × 535 px window gives a 602 × 487 px overlay. If the subtraction leaves 1 px or less in either dimension, use 90% of that window dimension.
+
+Only fall back to the pane size when the window size is unavailable. Apply the same subtraction and caps to the pane. If less than 480 px of width or 300 px of height remains, use 90% of the corresponding window dimension. If neither size is available, request 90% of the window in both dimensions.
 
 Peek is temporary. Focus takes the operator to an existing pane. An agent without a pane can still be a planet. Before Peek, Assist, Focus, or Pin, check the terminal list. If the address is absent, check the agent list. If the check fails, run no command. Keep the map, overlay, and selection in place. Show the applicable notice above the bottom bar with **Dismiss**.
 
