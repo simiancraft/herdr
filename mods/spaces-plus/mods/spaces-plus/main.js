@@ -7457,29 +7457,13 @@ function actionButton(t, options) {
   const disabled = options.disabled ?? false;
   const active = options.active ?? false;
   const danger = options.danger ?? false;
-  const focused = !disabled && options.focusHandle?.is_focused() === true;
-  const borderColor = disabled ? t.hairline : active || focused ? t.cyan : danger ? t.blocked : hasIcon ? t.hairline : t.borderStrong;
-  const textColor = disabled ? t.textDim : active || focused ? t.cyan : danger ? t.blocked : t.text;
-  const bgColor = disabled ? t.panelBg : active || focused ? t.cyanFill : danger && hasIcon ? t.blockedFill : t.cardBg;
-  return h_flex4().id(options.id).flex_1().h(hasIcon ? 32 : 30).px(hasIcon ? 6 : 8).gap(5).items_center().justify_center().bg(bgColor).border(1).border_color(borderColor).text_size(12).font_medium().text_color(textColor).when(Boolean(options.tooltip), (el) => el.tooltip(options.tooltip ?? "")).when(options.focusHandle !== void 0, (el) => {
-    const handle = options.focusHandle;
-    if (!handle) return el;
-    return el.track_focus(handle).tab_index(options.tabIndex ?? 0).tab_stop(!disabled).when(
-      !disabled,
-      (interactive) => interactive.on_key_down((event, cx) => {
-        if (event.key === "enter" || event.key === "space") {
-          cx.stop_propagation();
-          options.onClick(cx);
-        } else if (event.key === "tab" && event.modifiers.shift && options.onTabBack) {
-          cx.stop_propagation();
-          options.onTabBack(cx);
-        }
-      })
-    );
-  }).when(
+  const borderColor = disabled ? t.hairline : active ? t.cyan : danger ? t.blocked : hasIcon ? t.hairline : t.borderStrong;
+  const textColor = disabled ? t.textDim : active ? t.cyan : danger ? t.blocked : t.text;
+  const bgColor = disabled ? t.panelBg : active ? t.cyanFill : danger && hasIcon ? t.blockedFill : t.cardBg;
+  return h_flex4().id(options.id).flex_1().h(hasIcon ? 32 : 30).px(hasIcon ? 6 : 8).gap(5).items_center().justify_center().bg(bgColor).border(1).border_color(borderColor).text_size(12).font_medium().text_color(textColor).when(Boolean(options.tooltip), (el) => el.tooltip(options.tooltip ?? "")).when(
     !disabled,
     (el) => el.cursor_pointer().hover(
-      (s) => active || focused ? s.bg(t.cyanFill) : danger ? s.bg(hasIcon ? t.blockedFill : t.hoverBg).border_color(t.blocked) : s.bg(t.hoverBg).border_color(hasIcon ? t.borderStrong : t.cyan)
+      (s) => active ? s.bg(t.cyanFill) : danger ? s.bg(hasIcon ? t.blockedFill : t.hoverBg).border_color(t.blocked) : s.bg(t.hoverBg).border_color(hasIcon ? t.borderStrong : t.cyan)
     ).on_click((_e, cx) => {
       cx.stop_propagation();
       options.onClick(cx);
@@ -7739,21 +7723,10 @@ function renderBoardConfigForm(t, controls, handlers, canvasHeight) {
     )
   ).child(
     v_flex6().w_full().min_w(0).gap(6).child(sectionEyebrow(t, "GitHub Project URL")).child(
-      div7().id("factory-board-url-box").w_full().h(34).px(10).flex().items_center().bg(t.cardBg).border(1).border_color(hasDraft && parsed === null ? t.error : t.borderStrong).text_size(12.5).text_color(t.text).on_mouse_down("left", (_e, cx) => cx.stop_propagation()).on_key_down((event, cx) => {
-        if (event.key === "tab" && !event.modifiers.shift) {
-          cx.stop_propagation();
-          controls.urlInput.blur();
-          if (!saveDisabled) {
-            controls.saveFocusHandle.focus();
-          } else if (controls.canCancel) {
-            controls.cancelFocusHandle.focus();
-          }
-          cx.notify();
-        }
-      }).child(Input.new(controls.urlInput))
+      div7().id("factory-board-url-box").w_full().h(34).px(10).flex().items_center().bg(t.cardBg).border(1).border_color(hasDraft && parsed === null ? t.error : t.borderStrong).text_size(12.5).text_color(t.text).on_mouse_down("left", (_e, cx) => cx.stop_propagation()).child(Input.new(controls.urlInput))
     ).child(
       div7().w_full().min_w(0).whitespace_normal().text_size(11.5).text_color(hasDraft ? parsed !== null ? t.working : t.error : t.textDim).child(
-        !hasDraft ? "Accepts https://github.com/orgs/<login>/projects/<n> or https://github.com/users/<login>/projects/<n>." : parsed !== null ? `Ready: ${parsed.url}` : "Enter a valid GitHub org or user project URL (orgs/<login>/projects/<n> or users/<login>/projects/<n>)."
+        !hasDraft ? "Accepts https://github.com/orgs/<login>/projects/<n> or https://github.com/users/<login>/projects/<n>." : parsed !== null ? `Ready: ${parsed.url} · Press Enter to save & load` : "Enter a valid GitHub org or user project URL (orgs/<login>/projects/<n> or users/<login>/projects/<n>)."
       )
     )
   ).child(
@@ -7777,12 +7750,6 @@ function renderBoardConfigForm(t, controls, handlers, canvasHeight) {
       label: saveBlockedByLoad ? "Loading..." : "Save & load",
       active: !saveDisabled,
       disabled: saveDisabled,
-      focusHandle: controls.saveFocusHandle,
-      tabIndex: 1,
-      onTabBack: (cx) => {
-        controls.urlInput.focus();
-        cx.notify();
-      },
       tooltip: parsed === null ? "Enter a valid GitHub org or user project URL first" : `Save board and run gh on ${controls.machineDraft ?? "this machine"}`,
       onClick: (cx) => handlers.onSaveBoardConfig(cx)
     })
@@ -7792,16 +7759,6 @@ function renderBoardConfigForm(t, controls, handlers, canvasHeight) {
       actionButton(t, {
         id: "factory-config-cancel",
         label: "Cancel",
-        focusHandle: controls.cancelFocusHandle,
-        tabIndex: 2,
-        onTabBack: (cx) => {
-          if (!saveDisabled) {
-            controls.saveFocusHandle.focus();
-          } else {
-            controls.urlInput.focus();
-          }
-          cx.notify();
-        },
         onClick: (cx) => handlers.onCancelBoardConfig(cx)
       })
     )
@@ -10732,8 +10689,6 @@ var SpacesPlus = class extends View {
   };
   nav = createInitialNavState(this.modProps);
   focusHandle = null;
-  boardSaveFocusHandle = null;
-  boardCancelFocusHandle = null;
   laneSearchInput = null;
   boardUrlInput = null;
   inspectorScrollHandle = null;
@@ -10995,8 +10950,6 @@ var SpacesPlus = class extends View {
     this.modProps = readModProps();
     this.nav = createInitialNavState(this.modProps);
     this.focusHandle = cx.focus_handle();
-    this.boardSaveFocusHandle = cx.focus_handle();
-    this.boardCancelFocusHandle = cx.focus_handle();
     if (!isChecking() && this.modProps.overlay !== null) {
       this.focusHandle.focus();
     }
@@ -11021,9 +10974,6 @@ var SpacesPlus = class extends View {
     });
     this.boardUrlInput.on("submit", (_e, innerCx) => {
       this.saveBoardConfiguration(innerCx);
-    });
-    this.boardUrlInput.on("blur", (_e, innerCx) => {
-      innerCx.notify();
     });
     if (!isChecking()) {
       this.factoryInitTask = cx.spawn(async (asyncCx) => {
@@ -11078,10 +11028,6 @@ var SpacesPlus = class extends View {
       this.factoryConfigSaveTask.cancel();
       this.factoryConfigSaveTask = null;
     }
-    this.boardSaveFocusHandle?.release();
-    this.boardSaveFocusHandle = null;
-    this.boardCancelFocusHandle?.release();
-    this.boardCancelFocusHandle = null;
     this.inspectorScrollHandle?.release();
     this.inspectorScrollHandle = null;
     this.laneScrollHandle?.release();
@@ -11432,15 +11378,13 @@ var SpacesPlus = class extends View {
         }
       } : { kind: "never-loaded" } : this.liveFactoryState,
       cacheNotice: this.nav.demoMode ? null : this.factoryCacheNotice,
-      boardConfigControls: !this.nav.demoMode && this.boardUrlInput !== null && this.boardSaveFocusHandle !== null && this.boardCancelFocusHandle !== null ? {
+      boardConfigControls: !this.nav.demoMode && this.boardUrlInput !== null ? {
         configuredUrl: this.boardConfig?.url ?? null,
         configuredMachine: this.boardConfig?.machine ?? null,
         editing: this.editingBoardConfig,
         canCancel: this.boardConfig !== null,
         urlDraft: this.boardUrlDraft,
         urlInput: this.boardUrlInput,
-        saveFocusHandle: this.boardSaveFocusHandle,
-        cancelFocusHandle: this.boardCancelFocusHandle,
         machineDraft: this.boardMachineDraft,
         availableMachines: snapshot.machines.map((m) => m.machineKey).filter((k) => k !== null && k.length > 0),
         savingOrLoading: this.factoryRefreshInFlight || this.liveFactoryState.kind === "loading"
@@ -11503,7 +11447,7 @@ var SpacesPlus = class extends View {
       inspectorZone: inspector,
       bottomBarZone: renderBottomBar(shellProps),
       onInspectorMouseDown: (e, cx) => this.handleRootMouseDown(e, cx)
-    }).id("spaces-plus-root").tab_stop(false).when(
+    }).id("spaces-plus-root").when(
       this.focusHandle !== null,
       (el) => this.focusHandle ? el.track_focus(this.focusHandle) : el
     ).on_mouse_down("left", (e, cx) => this.handleRootMouseDown(e, cx)).on_key_down((e, cx) => this.handleKeyDown(e, cx)).on_size_change((size, cx) => this.handleResize(size.width, size.height, cx));

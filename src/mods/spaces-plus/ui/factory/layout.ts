@@ -1,6 +1,6 @@
 import type { InputState } from 'gpui-base';
 import { h_flex, v_flex } from 'gpui-base';
-import type { Context, FocusHandle, NativeElement } from 'gpui-kit';
+import type { Context, NativeElement } from 'gpui-kit';
 import { div } from 'gpui-kit';
 import type { BoardConfigLayoutBudget, FactoryLoadState } from '../../model/factory.ts';
 import type { SnapshotIndex } from '../../model/select.ts';
@@ -15,8 +15,6 @@ export interface FactoryConfigControls {
   canCancel: boolean;
   urlDraft: string;
   urlInput: InputState;
-  saveFocusHandle: FocusHandle;
-  cancelFocusHandle: FocusHandle;
   machineDraft: string | null;
   availableMachines: readonly string[];
   savingOrLoading: boolean;

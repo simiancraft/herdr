@@ -104,8 +104,6 @@ export default class SpacesPlus extends View {
   };
   private nav: NavState = createInitialNavState(this.modProps);
   private focusHandle: FocusHandle | null = null;
-  private boardSaveFocusHandle: FocusHandle | null = null;
-  private boardCancelFocusHandle: FocusHandle | null = null;
   private laneSearchInput: InputState | null = null;
   private boardUrlInput: InputState | null = null;
   private inspectorScrollHandle: ScrollHandle | null = null;
@@ -412,8 +410,6 @@ export default class SpacesPlus extends View {
     this.modProps = readModProps();
     this.nav = createInitialNavState(this.modProps);
     this.focusHandle = cx.focus_handle();
-    this.boardSaveFocusHandle = cx.focus_handle();
-    this.boardCancelFocusHandle = cx.focus_handle();
     if (!isChecking() && this.modProps.overlay !== null) {
       this.focusHandle.focus();
     }
@@ -441,9 +437,6 @@ export default class SpacesPlus extends View {
     });
     this.boardUrlInput.on('submit', (_e, innerCx) => {
       this.saveBoardConfiguration(innerCx);
-    });
-    this.boardUrlInput.on('blur', (_e, innerCx) => {
-      innerCx.notify();
     });
 
     if (!isChecking()) {
@@ -504,10 +497,6 @@ export default class SpacesPlus extends View {
       this.factoryConfigSaveTask.cancel();
       this.factoryConfigSaveTask = null;
     }
-    this.boardSaveFocusHandle?.release();
-    this.boardSaveFocusHandle = null;
-    this.boardCancelFocusHandle?.release();
-    this.boardCancelFocusHandle = null;
     this.inspectorScrollHandle?.release();
     this.inspectorScrollHandle = null;
     this.laneScrollHandle?.release();
@@ -932,10 +921,7 @@ export default class SpacesPlus extends View {
                 : this.liveFactoryState,
               cacheNotice: this.nav.demoMode ? null : this.factoryCacheNotice,
               boardConfigControls:
-                !this.nav.demoMode &&
-                this.boardUrlInput !== null &&
-                this.boardSaveFocusHandle !== null &&
-                this.boardCancelFocusHandle !== null
+                !this.nav.demoMode && this.boardUrlInput !== null
                   ? ({
                       configuredUrl: this.boardConfig?.url ?? null,
                       configuredMachine: this.boardConfig?.machine ?? null,
@@ -943,8 +929,6 @@ export default class SpacesPlus extends View {
                       canCancel: this.boardConfig !== null,
                       urlDraft: this.boardUrlDraft,
                       urlInput: this.boardUrlInput,
-                      saveFocusHandle: this.boardSaveFocusHandle,
-                      cancelFocusHandle: this.boardCancelFocusHandle,
                       machineDraft: this.boardMachineDraft,
                       availableMachines: snapshot.machines
                         .map((m) => m.machineKey)
@@ -1021,7 +1005,6 @@ export default class SpacesPlus extends View {
       onInspectorMouseDown: (e, cx) => this.handleRootMouseDown(e, cx),
     })
       .id('spaces-plus-root')
-      .tab_stop(false)
       .when(this.focusHandle !== null, (el) =>
         this.focusHandle ? el.track_focus(this.focusHandle) : el,
       )
