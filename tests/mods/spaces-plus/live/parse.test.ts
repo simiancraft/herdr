@@ -365,4 +365,88 @@ describe('live record parsers and terminal pre-check', () => {
       focused: false,
     });
   });
+
+  test('E3 T3: parseRawTerminal pins template, status/app precedence chains, blank cwd, and non-string argv filtering; parseRawAgent pins strict boolean pinned/focused and finite since', () => {
+    // 1. parseRawTerminal template, status precedence (status string > statusObj.state > report.state),
+    // and app precedence (report.app > statusObj.app > entry.agent > entry.app)
+    const tAll = parseRawTerminal({
+      address: 't1',
+      state: 'live',
+      template: '  architect  ',
+      status: 'working',
+      report: { state: 'blocked', app: 'report-app' },
+      agent: 'entry-agent',
+      app: 'entry-app',
+      cwd: '',
+      foreground: { cwd: '', argv: ['claude', 42, null, '--model', 'opus'] },
+      argv: ['sh', undefined, 99, '-c'],
+    });
+    expect(tAll?.template).toBe('architect');
+    expect(tAll?.status).toBe('working'); // status string beats report.state
+    expect(tAll?.app).toBe('report-app'); // report.app beats entry.agent and entry.app
+    expect(tAll?.cwd).toBeNull(); // blank cwd -> null
+    expect(tAll?.foregroundCwd).toBeNull(); // blank foreground.cwd -> null
+    expect(tAll?.argv).toEqual(['sh', '-c']); // non-string argv items dropped
+    expect(tAll?.foregroundArgv).toEqual(['claude', '--model', 'opus']);
+
+    // status object state beats report.state; report.app beats statusObj.app
+    const tStatusObj = parseRawTerminal({
+      address: 't2',
+      state: 'live',
+      status: { state: 'done', app: 'status-obj-app' },
+      report: { state: 'blocked', app: 'report-app' },
+      agent: 'entry-agent',
+      app: 'entry-app',
+    });
+    expect(tStatusObj?.status).toBe('done');
+    expect(tStatusObj?.app).toBe('report-app');
+
+    // statusObj.app beats entry.agent and entry.app when report.app is absent
+    const tStatusObjApp = parseRawTerminal({
+      address: 't3',
+      state: 'live',
+      status: { state: 'working', app: 'status-obj-app' },
+      agent: 'entry-agent',
+      app: 'entry-app',
+    });
+    expect(tStatusObjApp?.app).toBe('status-obj-app');
+
+    // entry.agent beats entry.app when report.app and statusObj.app are absent
+    const tEntryAgent = parseRawTerminal({
+      address: 't4',
+      state: 'live',
+      status: 'working',
+      agent: 'entry-agent',
+      app: 'entry-app',
+    });
+    expect(tEntryAgent?.app).toBe('entry-agent');
+
+    // entry.app used when report.app, statusObj.app, and entry.agent are absent
+    const tEntryApp = parseRawTerminal({
+      address: 't5',
+      state: 'live',
+      status: 'working',
+      app: 'entry-app',
+    });
+    expect(tEntryApp?.app).toBe('entry-app');
+
+    // 2. parseRawAgent strict boolean pinned/focused (rejects truthy non-booleans) and finite since
+    const strictAgent = parseRawAgent({
+      address: 't6',
+      status: 'working',
+      pinned: 'yes',
+      focused: 1,
+      since: Number.NaN,
+    });
+    expect(strictAgent?.pinned).toBe(false);
+    expect(strictAgent?.focused).toBe(false);
+    expect(strictAgent?.sinceMs).toBeNull();
+
+    const infSinceAgent = parseRawAgent({
+      address: 't7',
+      status: 'working',
+      since: Number.POSITIVE_INFINITY,
+    });
+    expect(infSinceAgent?.sinceMs).toBeNull();
+  });
 });

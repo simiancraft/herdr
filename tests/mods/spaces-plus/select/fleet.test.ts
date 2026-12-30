@@ -339,7 +339,7 @@ describe('hasWaitingInSubtree and blockedHelpersBelow', () => {
     const capped = sampleBodiesWithCap([...filler, planet], 12, null, idx);
     expect(capped.shown.some((b) => b.id === 'p-1')).toBe(true);
 
-    // Cycle safety: cyclic moonsByParent terminates cleanly (both quiet and with a blocked node)
+    // Cycle safety (E3 T4.10): bounded lookup map fails immediately instead of hanging if visited guard is removed
     const cycleA = makeBody({
       id: 'cyc-a',
       address: 'tc-a',
@@ -354,8 +354,30 @@ describe('hasWaitingInSubtree and blockedHelpersBelow', () => {
       parentId: 'cyc-a',
       status: 'working',
     });
+    const makeBoundedMoonsMap = (
+      entries: readonly [string, readonly Body[]][],
+      maxGets = 20,
+    ): ReadonlyMap<string, readonly Body[]> => {
+      const inner = new Map<string, readonly Body[]>(entries);
+      let gets = 0;
+      return new Proxy(inner, {
+        get(target, prop, receiver) {
+          if (prop === 'get') {
+            return (key: string) => {
+              gets += 1;
+              if (gets > maxGets) {
+                throw new Error(`Cycle walk exceeded step bound (${maxGets})`);
+              }
+              return target.get(key);
+            };
+          }
+          const value = Reflect.get(target, prop, receiver);
+          return typeof value === 'function' ? value.bind(target) : value;
+        },
+      });
+    };
     const cycleIdx = {
-      moonsByParent: new Map<string, readonly Body[]>([
+      moonsByParent: makeBoundedMoonsMap([
         ['cyc-a', [cycleB]],
         ['cyc-b', [cycleA]],
       ]),
@@ -370,7 +392,7 @@ describe('hasWaitingInSubtree and blockedHelpersBelow', () => {
 
     const cycleBlockedB = { ...cycleB, status: 'blocked' as const };
     const blockedCycleIdx = {
-      moonsByParent: new Map<string, readonly Body[]>([
+      moonsByParent: makeBoundedMoonsMap([
         ['cyc-a', [cycleBlockedB]],
         ['cyc-b', [cycleA]],
       ]),

@@ -46,6 +46,13 @@ describe('orderedBodies', () => {
     ]);
     // Input array is not mutated.
     expect(input[0]?.id).toBe('idle-b');
+
+    // E3 T4.9: idle ranks above unknown
+    const idleVsUnknown = orderedBodies([
+      makeBody({ id: 'unk-1', address: 't1', status: 'unknown', sinceMs: 50 }),
+      makeBody({ id: 'idle-1', address: 't2', status: 'idle', sinceMs: 500 }),
+    ]);
+    expect(idleVsUnknown.map((b) => b.id)).toEqual(['idle-1', 'unk-1']);
   });
 });
 

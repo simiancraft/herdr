@@ -2186,4 +2186,177 @@ describe('buildLiveSnapshot', () => {
       expect(snap.attentionQueue.map((a) => a.address)).toEqual(['t-u']);
     }
   });
+
+  test('E3 T3.5 & T4: pins process cwd precedence, first-wins duplicate rows, space-only machines, local-first machine order, Unassigned active=false, live event systemId, and deterministic address tie-breaks', () => {
+    // 1. T3.5: Process row cwd precedence: foregroundCwd > pane.cwd > term.cwd
+    const procSnap = buildLiveSnapshot(
+      makeInput({
+        machines: [{ name: null, layout: 'ready' }],
+        spaces: [makeSpace({ id: 'sp-1', name: 'Alpha', machine: null, active: true })],
+        panes: [
+          makePane({ pane: 'p-1', tab: 'tb-1', terminal: 't2', cwd: '/work/pane-2' }),
+          makePane({ pane: 'p-2', tab: 'tb-1', terminal: 't3', cwd: '/work/pane-3' }),
+        ],
+        terminals: [
+          makeTerminal({ address: 't1', name: 'Lead', status: 'working', spaceLabel: 'sp-1' }),
+          makeTerminal({
+            address: 't2',
+            parent: 't1',
+            status: null,
+            cwd: '/work/term-2',
+            foregroundCwd: '/work/fg-2',
+          }),
+          makeTerminal({
+            address: 't3',
+            parent: 't1',
+            status: null,
+            cwd: '/work/term-3',
+            foregroundCwd: null,
+          }),
+          makeTerminal({
+            address: 't4',
+            parent: 't1',
+            status: null,
+            cwd: '/work/term-4',
+            foregroundCwd: null,
+          }),
+        ],
+      }),
+      NOW,
+    );
+    const procs = procSnap.bodies.find((b) => b.address === 't1')?.processes ?? [];
+    expect(procs.map((p) => [p.address, p.cwd])).toEqual([
+      ['t2', '/work/fg-2'],
+      ['t3', '/work/pane-3'],
+      ['t4', '/work/term-4'],
+    ]);
+
+    // 2. T4.1: First-wins (NOT last-wins) on duplicate panes, agents, spaces, and machines
+    const dupSnap = buildLiveSnapshot(
+      makeInput({
+        machines: [
+          { name: 'vps', layout: 'ready' },
+          { name: 'vps', layout: 'unavailable' },
+          { name: null, layout: 'ready' },
+          { name: null, layout: 'unavailable' },
+        ],
+        spaces: [
+          makeSpace({ id: 'sp-dup', name: 'First Space', folder: '/work/first', machine: null }),
+          makeSpace({ id: 'sp-dup', name: 'Second Space', folder: '/work/second', machine: null }),
+          // T4.2: machine 'solo' appears ONLY in spaces(), absent from machines() and terminals()
+          makeSpace({ id: 'solo/sp-solo', name: 'Solo Space', machine: 'solo' }),
+        ],
+        panes: [
+          makePane({
+            pane: 'p-first',
+            tab: 'tb-1',
+            terminal: 't1',
+            cwd: '/work/first-pane',
+            branch: 'branch-first',
+          }),
+          makePane({
+            pane: 'p-second',
+            tab: 'tb-2',
+            terminal: 't1',
+            cwd: '/work/second-pane',
+            branch: 'branch-second',
+          }),
+        ],
+        agents: [
+          makeAgent({
+            address: 't1',
+            space: 'sp-dup',
+            paneName: 'First Agent Name',
+            sinceMs: NOW - 10_000,
+          }),
+          makeAgent({
+            address: 't1',
+            space: 'other',
+            paneName: 'Second Agent Name',
+            sinceMs: NOW - 1_000,
+          }),
+        ],
+        terminals: [
+          makeTerminal({ address: 't1', status: 'working', spaceLabel: null }),
+          makeTerminal({ address: 't-unassigned', status: 'working', spaceLabel: null }),
+        ],
+      }),
+      NOW,
+    );
+
+    // T4.3: local machine listed FIRST even though 'vps' appeared before null in input.machines
+    expect(isLocalMachineId(dupSnap.machines[0]?.id ?? '')).toBe(true);
+    // T4.1: first-wins machine layout
+    expect(dupSnap.machines.find((m) => m.id === 'local:')?.connection).toBe('connected');
+    expect(dupSnap.machines.find((m) => m.id === 'machine:vps')?.connection).toBe('connected');
+    // T4.2: space-only machine 'solo' is included in snap.machines with its system
+    const soloMach = dupSnap.machines.find((m) => m.id === 'machine:solo');
+    expect(soloMach).toBeDefined();
+    expect(soloMach?.connection).toBe('unknown');
+    expect(soloMach?.systemIds).toEqual(['sys:solo/sp-solo']);
+
+    // T4.1: first-wins space, pane, and agent
+    const dupBody = dupSnap.bodies.find((b) => b.address === 't1');
+    expect(dupBody?.label).toBe('First Agent Name');
+    expect(dupBody?.sinceMs).toBe(NOW - 10_000);
+    expect(dupBody?.cwd).toBe('/work/first-pane');
+    expect(dupBody?.branch).toBe('branch-first');
+    expect(dupBody?.systemName).toBe('First Space');
+
+    // T4.4: Unassigned system is NEVER active: true
+    const unassignedSys = dupSnap.systems.find((s) => s.id === 'unassigned:local:');
+    expect(unassignedSys).toBeDefined();
+    expect(unassignedSys?.active).toBe(false);
+
+    // T4.5: live events carry non-null systemId matching the body's system
+    const t1Event = dupSnap.events.find((e) => e.bodyId === 'planet:t1');
+    expect(t1Event?.systemId).toBe('sys:sp-dup');
+
+    // 3. T4.6: attentionQueue and live events break equal-time AND both-null ties by address ascending
+    const tieSnap = buildLiveSnapshot(
+      makeInput({
+        machines: [{ name: null, layout: 'ready' }],
+        spaces: [makeSpace({ id: 'sp-1', name: 'Alpha', machine: null, active: true })],
+        terminals: [
+          makeTerminal({
+            address: 't-z',
+            status: 'blocked',
+            statusMs: NOW - 5_000,
+            spaceLabel: 'sp-1',
+          }),
+          makeTerminal({
+            address: 't-a',
+            status: 'blocked',
+            statusMs: NOW - 5_000,
+            spaceLabel: 'sp-1',
+          }),
+          makeTerminal({
+            address: 't-null-z',
+            status: 'blocked',
+            statusMs: null,
+            spaceLabel: 'sp-1',
+          }),
+          makeTerminal({
+            address: 't-null-a',
+            status: 'blocked',
+            statusMs: null,
+            spaceLabel: 'sp-1',
+          }),
+        ],
+      }),
+      NOW,
+    );
+    expect(tieSnap.attentionQueue.map((a) => a.address)).toEqual([
+      't-a',
+      't-z',
+      't-null-a',
+      't-null-z',
+    ]);
+    expect(tieSnap.events.map((e) => e.bodyId)).toEqual([
+      'planet:t-a',
+      'planet:t-z',
+      'planet:t-null-a',
+      'planet:t-null-z',
+    ]);
+  });
 });
