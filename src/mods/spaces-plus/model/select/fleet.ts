@@ -1,10 +1,10 @@
 /**
- * Pure fleet and agent queries, priority ordering, bounded sampling,
+ * Pure fleet and agent queries, bounded sampling,
  * offline-host checks, and scan emphasis for Spaces Plus.
  * Imports ONLY types from `../types.ts` and `./snapshot-index.ts` (zero `herdr` or `gpui-kit` deps).
  */
 
-import type { AgentStatus, AttentionItem, Body, Machine, ScanMode, System } from '../types.ts';
+import type { AttentionItem, Body, Machine, ScanMode, System } from '../types.ts';
 import type { SnapshotIndex } from './snapshot-index.ts';
 
 export interface BodySummary {
@@ -15,15 +15,6 @@ export interface BodySummary {
 }
 
 export type ContextBand = 'ok' | 'warm' | 'full' | 'unknown';
-
-const STATUS_PRIORITY: Record<AgentStatus, number> = {
-  blocked: 0,
-  error: 1,
-  done: 2,
-  working: 3,
-  idle: 4,
-  unknown: 5,
-};
 
 /** Single-pass counter shared by live and demo builders. */
 export function summarizeBodies(bodies: readonly Body[]): BodySummary {
@@ -41,26 +32,6 @@ export function summarizeBodies(bodies: readonly Body[]): BodySummary {
     attention,
     moons,
   };
-}
-
-/**
- * Priority order for bodies:
- * pinned first, then `blocked > error > done > working > idle`,
- * then oldest `sinceMs` first (nulls last), then `address` tiebreaker.
- */
-export function orderedBodies(bodies: readonly Body[]): Body[] {
-  return [...bodies].sort((a, b) => {
-    const aPinned = a.pinned === true;
-    const bPinned = b.pinned === true;
-    if (aPinned !== bPinned) return aPinned ? -1 : 1;
-    const pa = STATUS_PRIORITY[a.status];
-    const pb = STATUS_PRIORITY[b.status];
-    if (pa !== pb) return pa - pb;
-    const sa = a.sinceMs ?? Number.MAX_SAFE_INTEGER;
-    const sb = b.sinceMs ?? Number.MAX_SAFE_INTEGER;
-    if (sa !== sb) return sa - sb;
-    return a.address.localeCompare(b.address);
-  });
 }
 
 interface SamplePriorityOptions<T> {

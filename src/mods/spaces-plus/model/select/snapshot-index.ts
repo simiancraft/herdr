@@ -1,10 +1,11 @@
 /**
  * Pure O(1) lookup indexes, groupings, and sorted projections over a `SpacesPlusSnapshot`.
- * Imports ONLY `../family.ts`, `../types.ts`, and `./fleet.ts` (zero `herdr` or `gpui-kit` deps).
+ * Imports ONLY `../family.ts` and `../types.ts` (zero `herdr` or `gpui-kit` deps).
  */
 
 import { cardIdentityKey } from '../family.ts';
 import type {
+  AgentStatus,
   Body,
   Card,
   ExchangeItem,
@@ -16,7 +17,35 @@ import type {
   TimelineEvent,
   WorkstationItem,
 } from '../types.ts';
-import { orderedBodies } from './fleet.ts';
+
+const STATUS_PRIORITY: Record<AgentStatus, number> = {
+  blocked: 0,
+  error: 1,
+  done: 2,
+  working: 3,
+  idle: 4,
+  unknown: 5,
+};
+
+/**
+ * Priority order for bodies:
+ * pinned first, then `blocked > error > done > working > idle`,
+ * then oldest `sinceMs` first (nulls last), then `address` tiebreaker.
+ */
+export function orderedBodies(bodies: readonly Body[]): Body[] {
+  return [...bodies].sort((a, b) => {
+    const aPinned = a.pinned === true;
+    const bPinned = b.pinned === true;
+    if (aPinned !== bPinned) return aPinned ? -1 : 1;
+    const pa = STATUS_PRIORITY[a.status];
+    const pb = STATUS_PRIORITY[b.status];
+    if (pa !== pb) return pa - pb;
+    const sa = a.sinceMs ?? Number.MAX_SAFE_INTEGER;
+    const sb = b.sinceMs ?? Number.MAX_SAFE_INTEGER;
+    if (sa !== sb) return sa - sb;
+    return a.address.localeCompare(b.address);
+  });
+}
 
 export interface FactoryIndex {
   stationById: ReadonlyMap<string, Station>;
