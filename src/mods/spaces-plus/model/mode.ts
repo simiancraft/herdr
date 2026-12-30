@@ -91,6 +91,12 @@ export function bodyActions(
   };
 }
 
+const GITHUB_HTTPS_URL = /^https:\/\/github\.com\/[^\s/?#][^\s]*$/i;
+
+function isValidGithubHttpsUrl(raw: string): boolean {
+  return GITHUB_HTTPS_URL.test(raw);
+}
+
 export function externalUrlAction(
   url: string | null,
   mode: SnapshotMode,
@@ -99,11 +105,17 @@ export function externalUrlAction(
   if (mode === 'demo') {
     return { available: false, reason: DEMO_UNAVAILABLE_REASON };
   }
-  if (isReplay) {
-    return { available: false, reason: 'Return to Live before opening external links' };
-  }
   if (url === null) {
     return { available: false, reason: 'No URL recorded' };
+  }
+  if (!isValidGithubHttpsUrl(url)) {
+    return { available: false, reason: 'Invalid GitHub URL' };
+  }
+  if (isReplay) {
+    return {
+      available: true,
+      tooltip: `Opens current GitHub page (${url}) — board may have moved on since this event`,
+    };
   }
   return { available: true, tooltip: url };
 }
