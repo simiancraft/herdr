@@ -12,6 +12,8 @@ Find the agent that needs a hand without losing your place in a conversation. Op
 - **Agents** lists the same planets and moons. **Events** shows each agent’s latest reported state and when it began. The map stays current during inspection.
 - **Factories** maps a GitHub project onto the workflow. Select a station to see its cards, or choose **Exits** on a phase to trace possible routes. **Decisions** counts cards waiting for human decisions or help. Parked cards and blocked terminals have separate counts.
 
+The **Factories** view is built for boards whose statuses match the lanes in the [burndown blueprint](https://github.com/simiancraft/simiancraft-skills/tree/HEAD/skills/burn-down-github-issues). Each unmatched status appears as a **board-only station**. Spaces Plus skips discrepancy checks there because it cannot infer what that status means.
+
 In the Factory, hover a card symbol to see why it is marked. Rose means the card needs a decision or is in a dead-letter queue. Lilac means its tracker state conflicts with its station. These colors describe the workflow and do not indicate GitHub priority.
 
 ![Demo factory with 100 cards, branching routes, five decisions, and two unclassified cards](factory.png)
@@ -57,6 +59,7 @@ The TypeScript source lives in `src/mods/spaces-plus/`. Herdr supplies machines,
 - Herdr can show a helper as a moon only when it has its own reported terminal and a known parent. Helpers running entirely inside another program are invisible to the map.
 - If Herdr sends a status this version doesn’t recognize, the agent stays on the map as **Unknown**.
 - **(launch)** means Spaces Plus read the model name from the launch command. **(process)** means it came from the running process’s command line. Herdr doesn’t report the model directly.
+- For each card, Spaces Plus reads the first 10 blockers, the first 15 labels, and the first 3 linked pull requests. **Blocked by** lists up to 10 blockers and shows the exact total GitHub reports.
 - If a board snapshot exceeds 1 MiB, Spaces Plus shows a notice and skips caching that snapshot. Each time you open the mod in Live, it reads the board again from GitHub.
 - Live keeps one current state per reporting agent. Only Demo has a scripted timeline with exchanges and gaps.
 - Live screens can include private names, directories, tasks, and terminal output. Use Demo for public screenshots. Before sharing any screenshot, check the whole frame, even in Demo. Herdr notices and other panes can appear over the mod and reveal real session names.
