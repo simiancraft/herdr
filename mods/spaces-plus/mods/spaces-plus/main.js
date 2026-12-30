@@ -819,10 +819,12 @@ function formatCardRepository(card) {
   }
   return "Not reported";
 }
-function formatHelperSubtreeTooltip(total, direct, blocked) {
+function formatHelperSubtreeTooltip(total, direct, blocked, blockedLastKnown = false) {
   const parts = [`${formatCountNoun(total, "moon", "moons")} total`, `${direct} direct`];
   if (blocked > 0) {
-    parts.push(formatNeedsYouCount(blocked));
+    parts.push(
+      blockedLastKnown ? `${formatNeedsYouCount(blocked)} · Last known` : formatNeedsYouCount(blocked)
+    );
   }
   return parts.join(" · ");
 }
@@ -4240,6 +4242,13 @@ function blockedHelpersBelow(bodyId, index) {
 }
 function isHostOffline(item, index) {
   return index.machineById.get(item.machineId)?.connection === "offline";
+}
+function areAllHostsOffline(items, index) {
+  if (items.length === 0) return false;
+  for (const item of items) {
+    if (!isHostOffline(item, index)) return false;
+  }
+  return true;
 }
 function summarizeWorkingBodies(bodies, index) {
   let live = 0;
@@ -11235,15 +11244,20 @@ function planetVisual(t, planet, options) {
   }
   if (options.totalMoons > 0) {
     const directCount = options.directMoons ?? options.moons?.length ?? options.totalMoons;
+    const blockedLastKnown = options.blockedMoonsLastKnown === true;
     const pillTip = formatHelperSubtreeTooltip(
       options.totalMoons,
       directCount,
-      options.blockedMoons.length
+      options.blockedMoons.length,
+      blockedLastKnown
     );
+    const blockedBadge = formatAttentionBadge(options.blockedMoons.length, blockedLastKnown, {
+      compact: true
+    });
     group.child(
       h_flex25().id(`moon-request-${planet.id}`).absolute().bottom(0).right(0).px(5).h(21).bg(t.panelDenseBg).items_center().gap(4).text_size(11).text_color(blocked ? t.blocked : t.textMuted).tooltip(pillTip).child(formatCountNoun(options.totalMoons, "moon", "moons")).when(
-        Boolean(blocked),
-        (el) => el.child(`! ${options.blockedMoons.length}`).cursor_pointer().hover((s) => s.bg(t.hoverBg)).on_click((_, cx) => {
+        Boolean(blocked) && blockedBadge !== null,
+        (el) => el.child(blockedBadge ?? "").cursor_pointer().hover((s) => s.bg(t.hoverBg)).on_click((_, cx) => {
           cx.stop_propagation();
           if (blocked) options.onSelectMoon?.(blocked.id, cx);
         })
@@ -11280,6 +11294,7 @@ function renderPlanetScale(props2) {
       reducedMotion,
       moons,
       blockedMoons: helperSubtree.blocked,
+      blockedMoonsLastKnown: areAllHostsOffline(helperSubtree.blocked, index),
       isMoonWaiting: (moon) => hasWaitingInSubtree(moon, index),
       totalMoons: helperSubtree.total,
       directMoons: helperSubtree.direct,
@@ -11532,6 +11547,7 @@ function renderSystemScale(props2) {
             totalMoons: helperSubtree.total,
             directMoons: helperSubtree.direct,
             blockedMoons: helperSubtree.blocked,
+            blockedMoonsLastKnown: areAllHostsOffline(helperSubtree.blocked, index),
             hasWaiting,
             hostOffline: isHostOffline(peer, index),
             isMoonWaiting: (moon) => hasWaitingInSubtree(moon, index),
@@ -11665,6 +11681,7 @@ function renderPeerColumn(t, planet, opts) {
       reducedMotion: opts.reducedMotion,
       moons: opts.moons,
       blockedMoons: opts.blockedMoons,
+      blockedMoonsLastKnown: opts.blockedMoonsLastKnown,
       isMoonWaiting: opts.isMoonWaiting,
       totalMoons: opts.totalMoons,
       directMoons: opts.directMoons,

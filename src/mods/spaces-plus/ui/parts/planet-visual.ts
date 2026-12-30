@@ -2,7 +2,11 @@ import { h_flex } from 'gpui-base';
 import type { Context, NativeElement } from 'gpui-kit';
 import { div, image, svg } from 'gpui-kit';
 import { ART, planetArtPath, planetThumbPath, stableHash } from '../../model/assets.ts';
-import { formatCountNoun, formatHelperSubtreeTooltip } from '../../model/format.ts';
+import {
+  formatAttentionBadge,
+  formatCountNoun,
+  formatHelperSubtreeTooltip,
+} from '../../model/format.ts';
 import type { Body } from '../../model/types.ts';
 import { planetDiameter, STATUS_META } from '../meta.ts';
 import type { UiTokens } from '../theme.ts';
@@ -16,6 +20,7 @@ export function planetVisual(
     selected: boolean;
     reducedMotion: boolean;
     blockedMoons: readonly Body[];
+    blockedMoonsLastKnown?: boolean;
     isMoonWaiting?: (moon: Body) => boolean;
     moons?: readonly Body[];
     totalMoons: number;
@@ -138,11 +143,16 @@ export function planetVisual(
   }
   if (options.totalMoons > 0) {
     const directCount = options.directMoons ?? options.moons?.length ?? options.totalMoons;
+    const blockedLastKnown = options.blockedMoonsLastKnown === true;
     const pillTip = formatHelperSubtreeTooltip(
       options.totalMoons,
       directCount,
       options.blockedMoons.length,
+      blockedLastKnown,
     );
+    const blockedBadge = formatAttentionBadge(options.blockedMoons.length, blockedLastKnown, {
+      compact: true,
+    });
     group.child(
       h_flex()
         .id(`moon-request-${planet.id}`)
@@ -158,9 +168,9 @@ export function planetVisual(
         .text_color(blocked ? t.blocked : t.textMuted)
         .tooltip(pillTip)
         .child(formatCountNoun(options.totalMoons, 'moon', 'moons'))
-        .when(Boolean(blocked), (el) =>
+        .when(Boolean(blocked) && blockedBadge !== null, (el) =>
           el
-            .child(`! ${options.blockedMoons.length}`)
+            .child(blockedBadge ?? '')
             .cursor_pointer()
             .hover((s) => s.bg(t.hoverBg))
             .on_click((_, cx) => {

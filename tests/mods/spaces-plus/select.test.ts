@@ -1,6 +1,7 @@
 import { describe, expect, test } from 'bun:test';
 import {
   activeFactory,
+  areAllHostsOffline,
   blockedHelpersBelow,
   contextBand,
   countLiveWorkingBodies,
@@ -1772,6 +1773,15 @@ describe('hasWaitingInSubtree and blockedHelpersBelow', () => {
     expect(countLiveWorkingBodies(idx.bodiesBySystem.get('sys-online') ?? [], idx)).toBe(1);
     expect(isHostOffline({ machineId: 'm-online' }, idx)).toBe(false);
     expect(isHostOffline({ machineId: 'm-offline' }, idx)).toBe(true);
+
+    // Step 2d: areAllHostsOffline for planet helper pill (all offline -> true; mixed or empty -> false)
+    expect(areAllHostsOffline([], idx)).toBe(false);
+    expect(areAllHostsOffline([{ machineId: 'm-offline' }], idx)).toBe(true);
+    expect(areAllHostsOffline([{ machineId: 'm-offline' }, { machineId: 'm-online' }], idx)).toBe(
+      false,
+    );
+    expect(areAllHostsOffline([{ machineId: 'm-loading' }], idx)).toBe(false);
+    expect(areAllHostsOffline([{ machineId: 'm-unknown' }], idx)).toBe(false);
 
     // S1 mirror case: Host offline, placed on CONNECTED machine/system -> Last known on item, machine, AND system!
     const hostOfflineOnOnline = { machineId: 'm-offline', systemId: 'sys-online' };

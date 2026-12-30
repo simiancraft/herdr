@@ -286,6 +286,21 @@ export function isHostOffline(
   return index.machineById.get(item.machineId)?.connection === 'offline';
 }
 
+/**
+ * Returns true when `items` is non-empty and EVERY item's HOST machine is offline.
+ * Shared by the planet/moon helper pill so its `'! N · Last known'` rule matches badges.
+ */
+export function areAllHostsOffline(
+  items: readonly { readonly machineId: string }[],
+  index: Pick<SnapshotIndex, 'machineById'>,
+): boolean {
+  if (items.length === 0) return false;
+  for (const item of items) {
+    if (!isHostOffline(item, index)) return false;
+  }
+  return true;
+}
+
 interface WorkingBodyCounts {
   /** Working bodies whose HOST machine is not offline. */
   readonly live: number;

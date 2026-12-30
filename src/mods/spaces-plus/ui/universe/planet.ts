@@ -7,7 +7,12 @@ import {
   formatLocation,
   formatSoftwareLine,
 } from '../../model/format.ts';
-import { hasWaitingInSubtree, isHostOffline, summarizeHelpersBelow } from '../../model/select.ts';
+import {
+  areAllHostsOffline,
+  hasWaitingInSubtree,
+  isHostOffline,
+  summarizeHelpersBelow,
+} from '../../model/select.ts';
 import { statusBadge } from '../parts/badge.ts';
 import { planetVisual } from '../parts/planet-visual.ts';
 import type { UniverseCanvasProps } from './layout.ts';
@@ -61,6 +66,7 @@ export function renderPlanetScale(props: UniverseCanvasProps): NativeElement {
         reducedMotion,
         moons,
         blockedMoons: helperSubtree.blocked,
+        blockedMoonsLastKnown: areAllHostsOffline(helperSubtree.blocked, index),
         isMoonWaiting: (moon) => hasWaitingInSubtree(moon, index),
         totalMoons: helperSubtree.total,
         directMoons: helperSubtree.direct,

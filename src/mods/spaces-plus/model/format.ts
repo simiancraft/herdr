@@ -337,12 +337,22 @@ export function formatCardRepository(card: Pick<Card, 'itemType' | 'repository'>
 
 /**
  * Formats the planet/moon helper pill tooltip from total descendants, direct children,
- * and blocked descendants (e.g. `'2 moons total · 1 direct · 1 needs you'`).
+ * and blocked descendants (e.g. `'2 moons total · 1 direct · 1 needs you'`, with
+ * `' · Last known'` when every blocked descendant is hosted on an offline machine).
  */
-export function formatHelperSubtreeTooltip(total: number, direct: number, blocked: number): string {
+export function formatHelperSubtreeTooltip(
+  total: number,
+  direct: number,
+  blocked: number,
+  blockedLastKnown = false,
+): string {
   const parts = [`${formatCountNoun(total, 'moon', 'moons')} total`, `${direct} direct`];
   if (blocked > 0) {
-    parts.push(formatNeedsYouCount(blocked));
+    parts.push(
+      blockedLastKnown
+        ? `${formatNeedsYouCount(blocked)} · Last known`
+        : formatNeedsYouCount(blocked),
+    );
   }
   return parts.join(' · ');
 }

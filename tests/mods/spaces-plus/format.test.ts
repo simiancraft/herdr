@@ -734,7 +734,15 @@ describe('planetCardPresentation', () => {
 describe('Review 8 step 5 helper subtree tooltip, attention badges, and working tooltip', () => {
   test('formats planet/moon subtree tooltip with total, direct, and needs-you counts', () => {
     expect(formatHelperSubtreeTooltip(2, 1, 1)).toBe('2 moons total · 1 direct · 1 needs you');
-    expect(formatHelperSubtreeTooltip(3, 1, 2)).toBe('3 moons total · 1 direct · 2 need you');
+    expect(formatHelperSubtreeTooltip(2, 1, 1, true)).toBe(
+      '2 moons total · 1 direct · 1 needs you · Last known',
+    );
+    expect(formatHelperSubtreeTooltip(3, 1, 2, false)).toBe(
+      '3 moons total · 1 direct · 2 need you',
+    );
+    expect(formatHelperSubtreeTooltip(3, 1, 2, true)).toBe(
+      '3 moons total · 1 direct · 2 need you · Last known',
+    );
     expect(formatHelperSubtreeTooltip(2, 1, 0)).toBe('2 moons total · 1 direct');
     expect(formatHelperSubtreeTooltip(1, 1, 0)).toBe('1 moon total · 1 direct');
   });

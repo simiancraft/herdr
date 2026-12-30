@@ -10,6 +10,7 @@ import {
 } from '../../model/format.ts';
 import { computeSystemPeerLayout } from '../../model/geometry.ts';
 import {
+  areAllHostsOffline,
   hasWaitingInSubtree,
   isHostOffline,
   sampleBodiesWithCap,
@@ -183,6 +184,7 @@ export function renderSystemScale(props: UniverseCanvasProps): NativeElement {
                       totalMoons: helperSubtree.total,
                       directMoons: helperSubtree.direct,
                       blockedMoons: helperSubtree.blocked,
+                      blockedMoonsLastKnown: areAllHostsOffline(helperSubtree.blocked, index),
                       hasWaiting,
                       hostOffline: isHostOffline(peer, index),
                       isMoonWaiting: (moon) => hasWaitingInSubtree(moon, index),
@@ -398,6 +400,7 @@ function renderPeerColumn(
     cardWidth: number;
     compactCard: boolean;
     blockedMoons: readonly Body[];
+    blockedMoonsLastKnown: boolean;
     hasWaiting: boolean;
     hostOffline: boolean;
     isMoonWaiting: (moon: Body) => boolean;
@@ -524,6 +527,7 @@ function renderPeerColumn(
           reducedMotion: opts.reducedMotion,
           moons: opts.moons,
           blockedMoons: opts.blockedMoons,
+          blockedMoonsLastKnown: opts.blockedMoonsLastKnown,
           isMoonWaiting: opts.isMoonWaiting,
           totalMoons: opts.totalMoons,
           directMoons: opts.directMoons,
