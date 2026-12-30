@@ -53,24 +53,21 @@ import {
   externalUrlAction,
   shellModePresentation,
 } from './model/mode.ts';
-import type {
-  NavAction,
-  NavState,
-  PointerPoint,
-  RepeatClickKind,
-  RepeatClickState,
-} from './model/nav.ts';
+import type { PointerPoint, RepeatClickKind, RepeatClickState } from './model/nav/click.ts';
+import {
+  matchSamePositionDoubleClick,
+  resolveRepeatClick,
+  SAME_POSITION_CLICK_RADIUS_PX,
+} from './model/nav/click.ts';
+import { navigate } from './model/nav/reduce.ts';
+import type { NavAction, NavState } from './model/nav/state.ts';
 import {
   cameraFields,
   collapsedPhasesFor,
   createInitialNavState,
-  matchSamePositionDoubleClick,
-  navigate,
   resolveEscape,
-  resolveRepeatClick,
-  SAME_POSITION_CLICK_RADIUS_PX,
   selectionSubjectKey,
-} from './model/nav.ts';
+} from './model/nav/state.ts';
 import type { SnapshotIndex } from './model/select.ts';
 import { activeFactory, indexSnapshot, sameLiveInput } from './model/select.ts';
 import type {

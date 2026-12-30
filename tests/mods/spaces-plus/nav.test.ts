@@ -1,15 +1,17 @@
 import { describe, expect, test } from 'bun:test';
 import {
+  matchSamePositionDoubleClick,
+  resolveRepeatClick,
+  SAME_POSITION_CLICK_RADIUS_PX,
+} from '../../../src/mods/spaces-plus/model/nav/click.ts';
+import { navigate } from '../../../src/mods/spaces-plus/model/nav/reduce.ts';
+import {
   cameraFields,
   collapsedPhasesFor,
   createInitialNavState,
-  matchSamePositionDoubleClick,
-  navigate,
   resolveEscape,
-  resolveRepeatClick,
-  SAME_POSITION_CLICK_RADIUS_PX,
   selectionSubjectKey,
-} from '../../../src/mods/spaces-plus/model/nav.ts';
+} from '../../../src/mods/spaces-plus/model/nav/state.ts';
 import type { SnapshotIndex } from '../../../src/mods/spaces-plus/model/select.ts';
 import { indexSnapshot } from '../../../src/mods/spaces-plus/model/select.ts';
 import type {

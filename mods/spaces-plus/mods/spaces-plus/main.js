@@ -5157,7 +5157,7 @@ function classifyIssueKind(input) {
   return { kind: first.kind, kindSource: first.source, conflict: false };
 }
 
-// src/mods/spaces-plus/model/factory/snapshot.ts
+// src/mods/spaces-plus/model/factory/parse.ts
 function isRecord4(value) {
   return typeof value === "object" && value !== null && !Array.isArray(value);
 }
@@ -5206,80 +5206,6 @@ function extractProjectV2(page) {
 }
 function normalizeStatusKey(raw) {
   return raw.trim().replace(/\s+/g, " ").toLowerCase();
-}
-function stripLeadingEmoji(raw) {
-  return raw.replace(/^[^\p{L}\p{N}]+/u, "").trim().replace(/\s+/g, " ").toLowerCase();
-}
-function slugify(raw) {
-  const slug = raw.trim().toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/^-+|-+$/g, "");
-  return slug.length > 0 ? slug : "status";
-}
-function phaseToColumn(phaseKey) {
-  switch (phaseKey) {
-    case "carving":
-    case "waits":
-      return "carving";
-    case "panel":
-    case "human":
-    case "dead-letters":
-    case "board-only":
-      return "decisions";
-    case "appraisal":
-    case "ready":
-    case "work":
-    case "review":
-    case "landing":
-    case "terminal":
-      return "delivery";
-    default:
-      return "delivery";
-  }
-}
-function indexBlueprintLanes(lanes) {
-  const byKey = /* @__PURE__ */ new Map();
-  const byLabel = /* @__PURE__ */ new Map();
-  const byName = /* @__PURE__ */ new Map();
-  const byStripped = /* @__PURE__ */ new Map();
-  for (const lane of lanes) {
-    byKey.set(lane.key, lane);
-    const labelKey = normalizeStatusKey(lane.label);
-    if (labelKey.length > 0 && !byLabel.has(labelKey)) {
-      byLabel.set(labelKey, lane);
-    }
-    const nameKey = normalizeStatusKey(lane.name);
-    if (nameKey.length > 0 && !byName.has(nameKey)) {
-      byName.set(nameKey, lane);
-    }
-    const strippedName = stripLeadingEmoji(lane.name);
-    if (strippedName.length > 0 && !byStripped.has(strippedName)) {
-      byStripped.set(strippedName, lane);
-    }
-    const strippedLabel = stripLeadingEmoji(lane.label);
-    if (strippedLabel.length > 0 && !byStripped.has(strippedLabel)) {
-      byStripped.set(strippedLabel, lane);
-    }
-  }
-  return { byKey, byLabel, byName, byStripped };
-}
-function matchBlueprintLane(optionName, index, matchedKeys) {
-  const normalized = normalizeStatusKey(optionName);
-  if (normalized.length === 0) return null;
-  const byLabel = index.byLabel.get(normalized);
-  if (byLabel && !matchedKeys.has(byLabel.key)) {
-    return byLabel;
-  }
-  const byName = index.byName.get(normalized);
-  if (byName && !matchedKeys.has(byName.key)) {
-    return byName;
-  }
-  const stripped = stripLeadingEmoji(optionName);
-  if (stripped.length > 0) {
-    const byStripped = index.byStripped.get(stripped);
-    if (byStripped && !matchedKeys.has(byStripped.key)) {
-      return byStripped;
-    }
-  }
-  return null;
 }
 function parseTrackerState(raw, isPullRequest) {
   const str = asNonEmptyString(raw);
@@ -5338,44 +5264,7 @@ function extractRepoFromUrl(url) {
   const match = /^https?:\/\/[^/]+\/([^/]+\/[^/]+)\/(?:issues|pull)\/\d+/i.exec(url);
   return match?.[1] ?? null;
 }
-function extractBoardOwner(url) {
-  const match = /^https?:\/\/[^/]+\/(?:orgs|users)\/([^/]+)\/projects\/(\d+)/i.exec(url);
-  if (match?.[1] && match[2]) {
-    return `${match[1]}/projects/${match[2]}`;
-  }
-  return null;
-}
-function deriveFactoryId(boardUrl, boardTitle) {
-  const ownerProj = extractBoardOwner(boardUrl);
-  if (ownerProj !== null) {
-    return `factory:${ownerProj}`;
-  }
-  return `factory:${slugify(boardTitle)}`;
-}
-function deriveRepository(cards, boardUrl, boardTitle) {
-  const repos = /* @__PURE__ */ new Set();
-  for (const card of cards) {
-    const repo = card.repository ?? (card.url !== null ? extractRepoFromUrl(card.url) : null);
-    if (repo !== null) {
-      repos.add(repo);
-    }
-  }
-  if (repos.size === 1) {
-    const [only] = repos;
-    if (only) return only;
-  }
-  const ownerMatch = /^https?:\/\/[^/]+\/(?:orgs|users)\/([^/]+)\/projects\/\d+/i.exec(boardUrl);
-  if (ownerMatch?.[1]) {
-    return repos.size > 1 ? `${ownerMatch[1]} (${repos.size} repos)` : ownerMatch[1];
-  }
-  return boardTitle;
-}
-function formatBlueprintVersion(blueprint) {
-  const machine = blueprint.source.machine.slice(0, 8);
-  const lanes = blueprint.source.lanes.slice(0, 8);
-  return `burndown (${machine}/${lanes})`;
-}
-function buildFactorySnapshot(pages, blueprint, fetchedAtMs, options) {
+function parseBoardPages(pages) {
   if (pages.length === 0) {
     throw new Error("Incomplete board read: no pages received.");
   }
@@ -5458,6 +5347,212 @@ function buildFactorySnapshot(pages, blueprint, fetchedAtMs, options) {
       `Incomplete board read: received ${rawItems.length} cards, expected totalCount ${String(lastTotalCount)}.`
     );
   }
+  return {
+    boardTitle,
+    boardUrl,
+    boardUpdatedAtMs,
+    boardStatusOptions,
+    rawItems
+  };
+}
+function parseBoardItem(item, fallbackIndex) {
+  const itemId = asNonEmptyString(item.id) ?? `item-${fallbackIndex + 1}`;
+  const statusObj = isRecord4(item.status) ? item.status : isRecord4(item.fieldValueByName) ? item.fieldValueByName : null;
+  const statusName = statusObj ? asNonEmptyString(statusObj.name) : null;
+  const placedAtMs = statusObj ? parseTimestampMs(statusObj.updatedAt) : null;
+  const content = isRecord4(item.content) ? item.content : null;
+  const typename = content ? asString(content.__typename) : null;
+  const rawItemType = asNonEmptyString(item.type)?.toUpperCase() ?? null;
+  let itemType = "redacted";
+  let repository = null;
+  let number = null;
+  let title = "Not visible to this account";
+  let url = null;
+  let trackerState = "unknown";
+  let issueType = null;
+  let labels = [];
+  let parentRepository = null;
+  let parentNumber = null;
+  let childrenReported = null;
+  let blockedByKeys = [];
+  let blockedByTotal = null;
+  let prNumber = null;
+  let prUrl = null;
+  if (content !== null && typename === "Issue") {
+    itemType = "issue";
+    number = asFiniteNumber(content.number);
+    title = asNonEmptyString(content.title) ?? (number !== null ? `Issue #${number}` : "Untitled issue");
+    url = asNonEmptyString(content.url);
+    repository = (isRecord4(content.repository) ? asNonEmptyString(content.repository.nameWithOwner) : null) ?? (url !== null ? extractRepoFromUrl(url) : null);
+    trackerState = parseTrackerState(content.state, false);
+    issueType = isRecord4(content.issueType) ? asNonEmptyString(content.issueType.name) : null;
+    labels = extractLabelNames(content.labels);
+    if (isRecord4(content.parent)) {
+      const reportedParentNum = asFiniteNumber(content.parent.number);
+      const reportedParentRepo = isRecord4(content.parent.repository) ? asNonEmptyString(content.parent.repository.nameWithOwner) : null;
+      if (reportedParentNum !== null && reportedParentRepo !== null) {
+        parentNumber = reportedParentNum;
+        parentRepository = reportedParentRepo;
+      }
+    }
+    childrenReported = isRecord4(content.subIssuesSummary) ? asFiniteNumber(content.subIssuesSummary.total) : null;
+    const blockedBy = extractBlockedBy(content.blockedBy);
+    blockedByKeys = blockedBy.keys;
+    blockedByTotal = blockedBy.total;
+    const linkedPr = extractLinkedPr(content.closedByPullRequestsReferences);
+    prNumber = linkedPr.prNumber;
+    prUrl = linkedPr.prUrl;
+  } else if (content !== null && typename === "PullRequest") {
+    itemType = "pull-request";
+    number = asFiniteNumber(content.number);
+    title = asNonEmptyString(content.title) ?? (number !== null ? `PR #${number}` : "Untitled pull request");
+    url = asNonEmptyString(content.url);
+    repository = (isRecord4(content.repository) ? asNonEmptyString(content.repository.nameWithOwner) : null) ?? (url !== null ? extractRepoFromUrl(url) : null);
+    trackerState = parseTrackerState(content.state, true);
+    labels = extractLabelNames(content.labels);
+  } else if (content !== null && (typename === "DraftIssue" || rawItemType === "DRAFT_ISSUE")) {
+    itemType = "draft";
+    title = asNonEmptyString(content.title) ?? "Draft item";
+  } else {
+    itemType = "redacted";
+    title = "Not visible to this account";
+  }
+  return {
+    itemId,
+    statusName,
+    placedAtMs,
+    itemType,
+    repository,
+    number,
+    title,
+    url,
+    trackerState,
+    issueType,
+    labels,
+    parentRepository,
+    parentNumber,
+    childrenReported,
+    blockedByKeys,
+    blockedByTotal,
+    prNumber,
+    prUrl
+  };
+}
+
+// src/mods/spaces-plus/model/factory/snapshot.ts
+function stripLeadingEmoji(raw) {
+  return raw.replace(/^[^\p{L}\p{N}]+/u, "").trim().replace(/\s+/g, " ").toLowerCase();
+}
+function slugify(raw) {
+  const slug = raw.trim().toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/^-+|-+$/g, "");
+  return slug.length > 0 ? slug : "status";
+}
+function phaseToColumn(phaseKey) {
+  switch (phaseKey) {
+    case "carving":
+    case "waits":
+      return "carving";
+    case "panel":
+    case "human":
+    case "dead-letters":
+    case "board-only":
+      return "decisions";
+    case "appraisal":
+    case "ready":
+    case "work":
+    case "review":
+    case "landing":
+    case "terminal":
+      return "delivery";
+    default:
+      return "delivery";
+  }
+}
+function indexBlueprintLanes(lanes) {
+  const byKey = /* @__PURE__ */ new Map();
+  const byLabel = /* @__PURE__ */ new Map();
+  const byName = /* @__PURE__ */ new Map();
+  const byStripped = /* @__PURE__ */ new Map();
+  for (const lane of lanes) {
+    byKey.set(lane.key, lane);
+    const labelKey = normalizeStatusKey(lane.label);
+    if (labelKey.length > 0 && !byLabel.has(labelKey)) {
+      byLabel.set(labelKey, lane);
+    }
+    const nameKey = normalizeStatusKey(lane.name);
+    if (nameKey.length > 0 && !byName.has(nameKey)) {
+      byName.set(nameKey, lane);
+    }
+    const strippedName = stripLeadingEmoji(lane.name);
+    if (strippedName.length > 0 && !byStripped.has(strippedName)) {
+      byStripped.set(strippedName, lane);
+    }
+    const strippedLabel = stripLeadingEmoji(lane.label);
+    if (strippedLabel.length > 0 && !byStripped.has(strippedLabel)) {
+      byStripped.set(strippedLabel, lane);
+    }
+  }
+  return { byKey, byLabel, byName, byStripped };
+}
+function matchBlueprintLane(optionName, index, matchedKeys) {
+  const normalized = normalizeStatusKey(optionName);
+  if (normalized.length === 0) return null;
+  const byLabel = index.byLabel.get(normalized);
+  if (byLabel && !matchedKeys.has(byLabel.key)) {
+    return byLabel;
+  }
+  const byName = index.byName.get(normalized);
+  if (byName && !matchedKeys.has(byName.key)) {
+    return byName;
+  }
+  const stripped = stripLeadingEmoji(optionName);
+  if (stripped.length > 0) {
+    const byStripped = index.byStripped.get(stripped);
+    if (byStripped && !matchedKeys.has(byStripped.key)) {
+      return byStripped;
+    }
+  }
+  return null;
+}
+function extractBoardOwner(url) {
+  const match = /^https?:\/\/[^/]+\/(?:orgs|users)\/([^/]+)\/projects\/(\d+)/i.exec(url);
+  if (match?.[1] && match[2]) {
+    return `${match[1]}/projects/${match[2]}`;
+  }
+  return null;
+}
+function deriveFactoryId(boardUrl, boardTitle) {
+  const ownerProj = extractBoardOwner(boardUrl);
+  if (ownerProj !== null) {
+    return `factory:${ownerProj}`;
+  }
+  return `factory:${slugify(boardTitle)}`;
+}
+function deriveRepository(cards, boardUrl, boardTitle) {
+  const repos = /* @__PURE__ */ new Set();
+  for (const card of cards) {
+    const repo = card.repository ?? (card.url !== null ? extractRepoFromUrl(card.url) : null);
+    if (repo !== null) {
+      repos.add(repo);
+    }
+  }
+  if (repos.size === 1) {
+    const [only] = repos;
+    if (only) return only;
+  }
+  const ownerMatch = /^https?:\/\/[^/]+\/(?:orgs|users)\/([^/]+)\/projects\/\d+/i.exec(boardUrl);
+  if (ownerMatch?.[1]) {
+    return repos.size > 1 ? `${ownerMatch[1]} (${repos.size} repos)` : ownerMatch[1];
+  }
+  return boardTitle;
+}
+function formatBlueprintVersion(blueprint) {
+  const machine = blueprint.source.machine.slice(0, 8);
+  const lanes = blueprint.source.lanes.slice(0, 8);
+  return `burndown (${machine}/${lanes})`;
+}
+function buildFactorySnapshot(pages, blueprint, fetchedAtMs, options) {
+  const { boardTitle, boardUrl, boardUpdatedAtMs, boardStatusOptions, rawItems } = parseBoardPages(pages);
   const laneIndex = indexBlueprintLanes(blueprint.lanes);
   const matchedLaneKeys = /* @__PURE__ */ new Set();
   const usedStationIds = /* @__PURE__ */ new Set();
@@ -5555,127 +5650,71 @@ function buildFactorySnapshot(pages, blueprint, fetchedAtMs, options) {
   for (let idx = 0; idx < rawItems.length; idx += 1) {
     const item = rawItems[idx];
     if (!item) continue;
-    const itemId = asNonEmptyString(item.id) ?? `item-${idx + 1}`;
-    const statusObj = isRecord4(item.status) ? item.status : isRecord4(item.fieldValueByName) ? item.fieldValueByName : null;
-    const statusName = statusObj ? asNonEmptyString(statusObj.name) : null;
-    const placedAtMs = statusObj ? parseTimestampMs(statusObj.updatedAt) : null;
+    const parsed = parseBoardItem(item, idx);
     let stationId = null;
-    if (statusName !== null) {
-      const normalized = normalizeStatusKey(statusName);
+    if (parsed.statusName !== null) {
+      const normalized = normalizeStatusKey(parsed.statusName);
       const exactMatch = boardStationLookup.get(normalized);
       if (exactMatch !== void 0) {
         stationId = exactMatch;
       } else {
-        const stripped = stripLeadingEmoji(statusName);
+        const stripped = stripLeadingEmoji(parsed.statusName);
         if (stripped.length > 0) {
           stationId = boardStationStrippedLookup.get(stripped) ?? null;
         }
       }
     }
-    const content = isRecord4(item.content) ? item.content : null;
-    const typename = content ? asString(content.__typename) : null;
-    const rawItemType = asNonEmptyString(item.type)?.toUpperCase() ?? null;
-    let itemType = "redacted";
-    let repository = null;
-    let number = null;
-    let title = "Not visible to this account";
-    let url = null;
-    let trackerState = "unknown";
-    let issueType = null;
-    let labels = [];
-    let parentRepository = null;
-    let parentNumber = null;
-    let childrenReported = null;
-    let blockedByKeys = [];
-    let blockedByTotal = null;
-    let prNumber = null;
-    let prUrl = null;
-    if (content !== null && typename === "Issue") {
-      itemType = "issue";
-      number = asFiniteNumber(content.number);
-      title = asNonEmptyString(content.title) ?? (number !== null ? `Issue #${number}` : "Untitled issue");
-      url = asNonEmptyString(content.url);
-      repository = (isRecord4(content.repository) ? asNonEmptyString(content.repository.nameWithOwner) : null) ?? (url !== null ? extractRepoFromUrl(url) : null);
-      trackerState = parseTrackerState(content.state, false);
-      issueType = isRecord4(content.issueType) ? asNonEmptyString(content.issueType.name) : null;
-      labels = extractLabelNames(content.labels);
-      if (isRecord4(content.parent)) {
-        const reportedParentNum = asFiniteNumber(content.parent.number);
-        const reportedParentRepo = isRecord4(content.parent.repository) ? asNonEmptyString(content.parent.repository.nameWithOwner) : null;
-        if (reportedParentNum !== null && reportedParentRepo !== null) {
-          parentNumber = reportedParentNum;
-          parentRepository = reportedParentRepo;
-        }
-      }
-      childrenReported = isRecord4(content.subIssuesSummary) ? asFiniteNumber(content.subIssuesSummary.total) : null;
-      const blockedBy = extractBlockedBy(content.blockedBy);
-      blockedByKeys = blockedBy.keys;
-      blockedByTotal = blockedBy.total;
-      const linkedPr = extractLinkedPr(content.closedByPullRequestsReferences);
-      prNumber = linkedPr.prNumber;
-      prUrl = linkedPr.prUrl;
-    } else if (content !== null && typename === "PullRequest") {
-      itemType = "pull-request";
-      number = asFiniteNumber(content.number);
-      title = asNonEmptyString(content.title) ?? (number !== null ? `PR #${number}` : "Untitled pull request");
-      url = asNonEmptyString(content.url);
-      repository = (isRecord4(content.repository) ? asNonEmptyString(content.repository.nameWithOwner) : null) ?? (url !== null ? extractRepoFromUrl(url) : null);
-      trackerState = parseTrackerState(content.state, true);
-      labels = extractLabelNames(content.labels);
-    } else if (content !== null && (typename === "DraftIssue" || rawItemType === "DRAFT_ISSUE")) {
-      itemType = "draft";
-      title = asNonEmptyString(content.title) ?? "Draft item";
-    } else {
-      itemType = "redacted";
-      title = "Not visible to this account";
-    }
-    const kindResult = classifyIssueKind({ issueType, labels, title });
+    const kindResult = classifyIssueKind({
+      issueType: parsed.issueType,
+      labels: parsed.labels,
+      title: parsed.title
+    });
     const targetStation = stationId !== null ? stationById.get(stationId) : void 0;
     let discrepancy = null;
     if (targetStation !== void 0) {
-      targetStation.cardIds.push(itemId);
-      if (placedAtMs !== null) {
-        if (targetStation.oldestPlacedAtMs === null || placedAtMs < targetStation.oldestPlacedAtMs) {
-          targetStation.oldestPlacedAtMs = placedAtMs;
+      targetStation.cardIds.push(parsed.itemId);
+      if (parsed.placedAtMs !== null) {
+        if (targetStation.oldestPlacedAtMs === null || parsed.placedAtMs < targetStation.oldestPlacedAtMs) {
+          targetStation.oldestPlacedAtMs = parsed.placedAtMs;
         }
       }
-      if (trackerState === "closed" && targetStation.role !== "done") {
+      if (parsed.trackerState === "closed" && targetStation.role !== "done") {
         discrepancy = "Closed in tracker while recorded outside Done";
-      } else if (trackerState === "open" && targetStation.role === "done") {
+      } else if (parsed.trackerState === "open" && targetStation.role === "done") {
         discrepancy = "Open in tracker while recorded in Done";
       }
     } else {
       stationId = null;
-      unclassifiedCardIds.push(itemId);
+      unclassifiedCardIds.push(parsed.itemId);
     }
     const flag = discrepancy !== null ? "discrepancy" : targetStation?.role === "decision" ? "decision" : targetStation?.role === "dlq" ? "dead-letter" : null;
     cards.push({
-      id: itemId,
-      itemType,
-      repository,
-      number,
-      title,
+      id: parsed.itemId,
+      itemType: parsed.itemType,
+      repository: parsed.repository,
+      number: parsed.number,
+      title: parsed.title,
       kind: kindResult.kind,
       kindSource: kindResult.kindSource,
       stationId,
-      trackerState,
+      trackerState: parsed.trackerState,
       discrepancy,
       flag,
       isParent: false,
-      parentRepository,
-      parentNumber,
+      parentRepository: parsed.parentRepository,
+      parentNumber: parsed.parentNumber,
       childKeys: [],
-      childrenReported,
-      blockedByKeys,
-      blockedByTotal,
+      childrenReported: parsed.childrenReported,
+      blockedByKeys: parsed.blockedByKeys,
+      blockedByTotal: parsed.blockedByTotal,
       waitReason: null,
-      placedAtMs,
+      placedAtMs: parsed.placedAtMs,
       seatLabel: null,
       bodyId: null,
       worktreePath: null,
-      prNumber,
-      prUrl,
-      url,
+      prNumber: parsed.prNumber,
+      prUrl: parsed.prUrl,
+      url: parsed.url,
       latestEvidence: null
     });
   }
@@ -6278,7 +6317,47 @@ function shellModePresentation(mode) {
   return mode === "demo" ? DEMO_SHELL_PRESENTATION : LIVE_SHELL_PRESENTATION;
 }
 
-// src/mods/spaces-plus/model/nav.ts
+// src/mods/spaces-plus/model/nav/click.ts
+var SAME_POSITION_CLICK_RADIUS_PX = 8;
+function resolveRepeatClick(prev, kind, clickedId, clickCount, nowMs, windowMs, position = null) {
+  const withinWindow = prev !== null && prev.kind === kind && nowMs - prev.atMs >= 0 && nowMs - prev.atMs <= windowMs;
+  if (clickCount >= 2) {
+    return {
+      targetId: withinWindow ? prev.id : clickedId,
+      shouldZoom: true,
+      nextState: null
+    };
+  }
+  if (withinWindow && prev.id === clickedId) {
+    return {
+      targetId: prev.id,
+      shouldZoom: true,
+      nextState: null
+    };
+  }
+  return {
+    targetId: clickedId,
+    shouldZoom: false,
+    nextState: { kind, id: clickedId, atMs: nowMs, position }
+  };
+}
+function matchSamePositionDoubleClick(prev, position, nowMs, windowMs, radiusPx = SAME_POSITION_CLICK_RADIUS_PX) {
+  if (prev === null || prev.position === null) {
+    return null;
+  }
+  const elapsed = nowMs - prev.atMs;
+  if (elapsed < 0 || elapsed > windowMs) {
+    return null;
+  }
+  const dx = position.x - prev.position.x;
+  const dy = position.y - prev.position.y;
+  if (dx * dx + dy * dy > radiusPx * radiusPx) {
+    return null;
+  }
+  return { kind: prev.kind, targetId: prev.id };
+}
+
+// src/mods/spaces-plus/model/nav/state.ts
 var MAX_HISTORY_ENTRIES = 40;
 var EMPTY_PHASE_SET = /* @__PURE__ */ new Set();
 function cloneCollapsedPhases(byFactory) {
@@ -6520,44 +6599,8 @@ function resolveEscape(state) {
     shouldCloseOverlay: true
   };
 }
-var SAME_POSITION_CLICK_RADIUS_PX = 8;
-function resolveRepeatClick(prev, kind, clickedId, clickCount, nowMs, windowMs, position = null) {
-  const withinWindow = prev !== null && prev.kind === kind && nowMs - prev.atMs >= 0 && nowMs - prev.atMs <= windowMs;
-  if (clickCount >= 2) {
-    return {
-      targetId: withinWindow ? prev.id : clickedId,
-      shouldZoom: true,
-      nextState: null
-    };
-  }
-  if (withinWindow && prev.id === clickedId) {
-    return {
-      targetId: prev.id,
-      shouldZoom: true,
-      nextState: null
-    };
-  }
-  return {
-    targetId: clickedId,
-    shouldZoom: false,
-    nextState: { kind, id: clickedId, atMs: nowMs, position }
-  };
-}
-function matchSamePositionDoubleClick(prev, position, nowMs, windowMs, radiusPx = SAME_POSITION_CLICK_RADIUS_PX) {
-  if (prev === null || prev.position === null) {
-    return null;
-  }
-  const elapsed = nowMs - prev.atMs;
-  if (elapsed < 0 || elapsed > windowMs) {
-    return null;
-  }
-  const dx = position.x - prev.position.x;
-  const dy = position.y - prev.position.y;
-  if (dx * dx + dy * dy > radiusPx * radiusPx) {
-    return null;
-  }
-  return { kind: prev.kind, targetId: prev.id };
-}
+
+// src/mods/spaces-plus/model/nav/reduce.ts
 function navigate(state, action, snapshot, index) {
   const next = reduceNav(state, action, snapshot, index);
   if (next === state || action.type === "back") return next;
