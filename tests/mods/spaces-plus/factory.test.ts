@@ -43,6 +43,7 @@ import {
   computeFamily,
   formatCardRefLabel,
   formatFamilyBannerText,
+  resolveCardBlockers,
 } from '../../../src/mods/spaces-plus/model/family.ts';
 import { indexSnapshot } from '../../../src/mods/spaces-plus/model/select.ts';
 import type { Card, Factory } from '../../../src/mods/spaces-plus/model/types.ts';
@@ -1276,6 +1277,7 @@ describe('Factory pure UI-support helpers', () => {
       childKeys: [],
       childrenReported: null,
       blockedByKeys: [],
+      blockedByTotal: null,
       waitReason: null,
       urgent: false,
       discrepancy: null,
@@ -2098,6 +2100,7 @@ describe('Factory deterministic diagram routing (orderedDiagramPhases & selectDi
       childKeys: [],
       childrenReported: null,
       blockedByKeys: [],
+      blockedByTotal: null,
       waitReason: null,
       placedAtMs: NOW,
       seatLabel: null,
@@ -2576,5 +2579,229 @@ describe('Factory deterministic diagram routing (orderedDiagramPhases & selectDi
     const famA = computeFamily(factory, `${repoA}#7`);
     expect(famA.childIssueIds).toEqual(['item-a10']);
     expect(famA.blockingKeys).toEqual([`${repoA}#10`, `${repoB}#10`]);
+  });
+
+  test('Blocked by: parses blockedBy.totalCount, links on-board blockers with reported state only, renders off-board plain text, qualifies refs, and reports showing 10 of N when truncated', () => {
+    const repoA = `${BASE_ORG}/repo-a`;
+    const repoB = `${BASE_ORG}/repo-b`;
+    const page = {
+      data: {
+        organization: {
+          projectV2: {
+            title: 'Blocked By Resolution Board',
+            url: BOARD_URL,
+            updatedAt: '2026-12-29T12:00:00Z',
+            fields: {
+              nodes: [
+                {
+                  name: 'Status',
+                  options: [
+                    { id: 'o1', name: '📏 Inbox', color: 'BLUE' },
+                    { id: 'o2', name: '✅ Done', color: 'GREEN' },
+                  ],
+                },
+              ],
+            },
+            items: {
+              totalCount: 5,
+              nodes: [
+                {
+                  id: 'item-blocked',
+                  status: { name: '📏 Inbox', updatedAt: '2026-12-29T10:00:00Z' },
+                  content: {
+                    __typename: 'Issue',
+                    number: 20,
+                    title: 'Card blocked by mix of board and off-board issues',
+                    url: `https://github.com/${repoA}/issues/20`,
+                    repository: { nameWithOwner: repoA },
+                    state: 'OPEN',
+                    blockedBy: {
+                      totalCount: 14,
+                      nodes: [
+                        { number: 10, state: 'OPEN', repository: { nameWithOwner: repoA } },
+                        { number: 10, state: 'CLOSED', repository: { nameWithOwner: repoB } },
+                        { number: 15, state: 'CLOSED', repository: { nameWithOwner: repoA } },
+                        { number: 99, state: 'OPEN', repository: { nameWithOwner: repoB } },
+                      ],
+                    },
+                  },
+                },
+                {
+                  id: 'item-a10',
+                  status: { name: '📏 Inbox', updatedAt: '2026-12-29T09:00:00Z' },
+                  content: {
+                    __typename: 'Issue',
+                    number: 10,
+                    title: 'Open blocker in Repo A',
+                    url: `https://github.com/${repoA}/issues/10`,
+                    repository: { nameWithOwner: repoA },
+                    state: 'OPEN',
+                  },
+                },
+                {
+                  id: 'item-b10',
+                  status: { name: '✅ Done', updatedAt: '2026-12-29T09:05:00Z' },
+                  content: {
+                    __typename: 'Issue',
+                    number: 10,
+                    title: 'Closed blocker in Repo B',
+                    url: `https://github.com/${repoB}/issues/10`,
+                    repository: { nameWithOwner: repoB },
+                    state: 'CLOSED',
+                  },
+                },
+                {
+                  id: 'item-a15',
+                  status: { name: '✅ Done', updatedAt: '2026-12-29T09:10:00Z' },
+                  content: {
+                    __typename: 'Issue',
+                    number: 15,
+                    title: 'Unique closed blocker in Repo A',
+                    url: `https://github.com/${repoA}/issues/15`,
+                    repository: { nameWithOwner: repoA },
+                    state: 'CLOSED',
+                  },
+                },
+                {
+                  id: 'item-clean',
+                  status: { name: '📏 Inbox', updatedAt: '2026-12-29T09:15:00Z' },
+                  content: {
+                    __typename: 'Issue',
+                    number: 21,
+                    title: 'Card with zero blockers',
+                    url: `https://github.com/${repoA}/issues/21`,
+                    repository: { nameWithOwner: repoA },
+                    state: 'OPEN',
+                    blockedBy: { totalCount: 0, nodes: [] },
+                  },
+                },
+              ],
+            },
+          },
+        },
+      },
+    };
+
+    const factory = buildFactorySnapshot([page], BURNDOWN_BLUEPRINT, NOW);
+    const index = indexSnapshot({
+      mode: 'live',
+      capturedAtMs: NOW,
+      machines: [],
+      systems: [],
+      bodies: [],
+      exchanges: [],
+      workstations: [],
+      attentionQueue: [],
+      factories: [factory],
+      events: [],
+    });
+    const fi = index.factoryIndexById.get(factory.id);
+    expect(fi).toBeDefined();
+    if (!fi) return;
+
+    const blockedCard = factory.cards.find((c) => c.id === 'item-blocked');
+    const cleanCard = factory.cards.find((c) => c.id === 'item-clean');
+    expect(blockedCard?.blockedByTotal).toBe(14);
+    expect(cleanCard?.blockedByTotal).toBe(0);
+    if (!(blockedCard && cleanCard)) return;
+
+    // Zero blockers returns null (no section rendered)
+    expect(resolveCardBlockers(cleanCard, fi.cardByKey, fi.ambiguousNumbers)).toBeNull();
+
+    // Mixed on-board (qualified when ambiguous, compact when unique) + off-board + truncated count
+    const summary = resolveCardBlockers(blockedCard, fi.cardByKey, fi.ambiguousNumbers);
+    expect(summary).not.toBeNull();
+    expect(summary?.truncated).toBe(true);
+    expect(summary?.countLabel).toBe('showing 4 of 14');
+    expect(summary?.entries).toEqual([
+      {
+        kind: 'card',
+        key: `${repoA}#10`,
+        label: `${repoA}#10`,
+        card: fi.cardById.get('item-a10') as Card,
+        stateLabel: 'Open',
+      },
+      {
+        kind: 'card',
+        key: `${repoB}#10`,
+        label: `${repoB}#10`,
+        card: fi.cardById.get('item-b10') as Card,
+        stateLabel: 'Closed',
+      },
+      {
+        kind: 'card',
+        key: `${repoA}#15`,
+        label: '#15',
+        card: fi.cardById.get('item-a15') as Card,
+        stateLabel: 'Closed',
+      },
+      {
+        kind: 'off-board',
+        key: `${repoB}#99`,
+        label: `${repoB}#99`,
+      },
+    ]);
+
+    // Exact 10-of-14 truncation message matches 'showing 10 of 14'
+    const tenKeys = Array.from({ length: 10 }, (_, i) => `${repoA}#${300 + i}`);
+    const truncatedTen = resolveCardBlockers(
+      { repository: repoA, blockedByKeys: tenKeys, blockedByTotal: 14 },
+      fi.cardByKey,
+      new Set(),
+    );
+    expect(truncatedTen?.countLabel).toBe('showing 10 of 14');
+    expect(truncatedTen?.truncated).toBe(true);
+
+    // Exact match total === shown reports count without 'showing'
+    const exactMatch = resolveCardBlockers(
+      { repository: repoA, blockedByKeys: [`${repoA}#15`], blockedByTotal: 1 },
+      fi.cardByKey,
+      new Set(),
+    );
+    expect(exactMatch?.countLabel).toBe('1');
+    expect(exactMatch?.truncated).toBe(false);
+
+    // Unknown totalCount never implies completeness
+    const unknownTotal = resolveCardBlockers(
+      { repository: repoA, blockedByKeys: [`${repoA}#15`], blockedByTotal: null },
+      fi.cardByKey,
+      new Set(),
+    );
+    expect(unknownTotal?.countLabel).toBe('1 shown');
+    expect(unknownTotal?.truncated).toBe(false);
+
+    // On-board blocker with unknown trackerState emits stateLabel: null (never claims open)
+    const unknownStateCard: Card = {
+      ...(fi.cardById.get('item-a15') as Card),
+      id: 'item-a16',
+      number: 16,
+      trackerState: 'unknown',
+    };
+    const unknownMap = new Map(fi.cardByKey);
+    unknownMap.set(`${repoA}#16`, unknownStateCard);
+    const unknownStateBlocker = resolveCardBlockers(
+      { repository: repoA, blockedByKeys: [`${repoA}#16`], blockedByTotal: 1 },
+      unknownMap,
+      new Set(),
+    );
+    expect(unknownStateBlocker?.entries).toEqual([
+      {
+        kind: 'card',
+        key: `${repoA}#16`,
+        label: '#16',
+        card: unknownStateCard,
+        stateLabel: null,
+      },
+    ]);
+
+    // Reported totalCount > 0 with 0 visible keys still renders honestly
+    const hiddenOnly = resolveCardBlockers(
+      { repository: repoA, blockedByKeys: [], blockedByTotal: 3 },
+      fi.cardByKey,
+      new Set(),
+    );
+    expect(hiddenOnly?.countLabel).toBe('showing 0 of 3');
+    expect(hiddenOnly?.entries).toEqual([]);
+    expect(hiddenOnly?.truncated).toBe(true);
   });
 });

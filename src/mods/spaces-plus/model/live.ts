@@ -883,7 +883,7 @@ export function buildLiveSnapshot(input: LiveInput, nowMs: number): SpacesPlusSn
       atMs: b.sinceMs,
       kind:
         b.status === 'blocked' ? 'attention' : b.status === 'done' ? 'completion' : 'transition',
-      title: `${b.label} (${b.status})`,
+      title: b.label,
       detail: formatLocation(b),
       bodyId: b.id,
       cardNumber: null,

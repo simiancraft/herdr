@@ -95,6 +95,7 @@ const PROJECT_V2_SELECTION = `projectV2(number: $n) {
             completed
           }
           blockedBy(first: 10) {
+            totalCount
             nodes {
               number
               state

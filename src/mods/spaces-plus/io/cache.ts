@@ -211,11 +211,22 @@ function parseCard(raw: unknown): Card | null {
   const trackerState = parseEnum(raw.trackerState, TRACKER_STATES);
   const childKeys = parseStringArray(raw.childKeys);
   const blockedByKeys = parseStringArray(raw.blockedByKeys);
+  let blockedByTotal: number | null | undefined;
+  if (raw.blockedByTotal === null) {
+    blockedByTotal = null;
+  } else if (
+    typeof raw.blockedByTotal === 'number' &&
+    Number.isInteger(raw.blockedByTotal) &&
+    raw.blockedByTotal >= 0
+  ) {
+    blockedByTotal = raw.blockedByTotal;
+  }
 
   if (
     trackerState === null ||
     childKeys === null ||
     blockedByKeys === null ||
+    blockedByTotal === undefined ||
     !isNullableString(raw.repository) ||
     !isNullableString(raw.stationId) ||
     !isNullableString(raw.discrepancy) ||
@@ -255,6 +266,7 @@ function parseCard(raw: unknown): Card | null {
     childKeys,
     childrenReported: raw.childrenReported,
     blockedByKeys,
+    blockedByTotal,
     waitReason: raw.waitReason,
     placedAtMs: raw.placedAtMs,
     seatLabel: raw.seatLabel,

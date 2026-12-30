@@ -1255,6 +1255,9 @@ describe('buildLiveSnapshot', () => {
     expect(snap.events[0]?.kind).toBe('attention');
     expect(snap.events[1]?.kind).toBe('completion');
     expect(snap.events[2]?.kind).toBe('transition');
+    expect(snap.events[0]?.title).not.toContain('(blocked)');
+    expect(snap.events[1]?.title).not.toContain('(done)');
+    expect(snap.events[2]?.title).not.toContain('(working)');
   });
 
   test('caps live timeline events at 50 newest entries and formats detail with formatLocation', () => {

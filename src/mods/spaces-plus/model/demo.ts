@@ -775,6 +775,7 @@ function buildSynthetic100Factory(nowMs: number): SyntheticFactoryResult {
       childKeys: [],
       childrenReported: spec.childrenReported ?? null,
       blockedByKeys: [],
+      blockedByTotal: null,
       waitReason: spec.waitReason ?? null,
       placedAtMs:
         spec.placedMins !== undefined && spec.placedMins !== null ? mins(spec.placedMins) : null,
