@@ -813,6 +813,7 @@ export function renderInspectorScene(
     laneSearchInput: makeFakeInputState(),
     stationExitStart: 0,
     familyKey: null,
+    family: null,
     handlers: INSPECTOR_HANDLERS,
   });
 }

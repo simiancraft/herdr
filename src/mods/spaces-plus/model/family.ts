@@ -198,6 +198,10 @@ export interface FamilySummary {
   parentIssueId: string | null;
   parentStationId: string | null;
   childIssueIds: string[];
+  /** O(1) lookup for `childIssueIds` (excludes parent), built once inside `computeFamily`. */
+  childIssueIdSet: ReadonlySet<string>;
+  /** O(1) lookup for all family members (parent + children), built once inside `computeFamily`. */
+  memberIssueIdSet: ReadonlySet<string>;
   /** Distinct blocking dependency `owner/repo#n` keys referenced by the family (kept separate from parentage). */
   blockingKeys: string[];
   byStation: FamilyStationBreakdown[];
@@ -290,6 +294,11 @@ export function computeFamily(factory: Factory, familyKey: string): FamilySummar
     });
   }
 
+  const memberIssueIdSet = new Set<string>(childIssueIdSet);
+  if (parentIssueId !== null) {
+    memberIssueIdSet.add(parentIssueId);
+  }
+
   return {
     familyKey: normalizedKey,
     epicNumber: parentCard?.number ?? parsedRef.number,
@@ -297,6 +306,8 @@ export function computeFamily(factory: Factory, familyKey: string): FamilySummar
     parentIssueId,
     parentStationId,
     childIssueIds,
+    childIssueIdSet,
+    memberIssueIdSet,
     blockingKeys,
     byStation,
   };

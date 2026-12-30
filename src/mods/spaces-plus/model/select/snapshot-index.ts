@@ -82,12 +82,107 @@ interface RemoteHelperEntry {
   system: System | null;
 }
 
+export interface HelperSubtreeSummary {
+  /** Every descendant helper below the body at any depth, counted once (cycle-safe). */
+  readonly total: number;
+  /** Immediate child helpers (`moonsByParent.get(bodyId)`), counted once. */
+  readonly direct: number;
+  /** Every blocked descendant helper below the body at any depth. */
+  readonly blocked: readonly Body[];
+}
+
+const EMPTY_BLOCKED: readonly Body[] = [];
+
+export const EMPTY_HELPER_SUMMARY: HelperSubtreeSummary = {
+  total: 0,
+  direct: 0,
+  blocked: EMPTY_BLOCKED,
+};
+
+function summarizeHelpersBfs(
+  rootId: string,
+  moonsByParent: ReadonlyMap<string, readonly Body[]>,
+): HelperSubtreeSummary {
+  const directChildren = moonsByParent.get(rootId);
+  if (directChildren === undefined || directChildren.length === 0) {
+    return EMPTY_HELPER_SUMMARY;
+  }
+  let direct = 0;
+  let total = 0;
+  const blocked: Body[] = [];
+  const visited = new Set<string>([rootId]);
+  const queue: string[] = [];
+
+  for (const child of directChildren) {
+    if (visited.has(child.id)) continue;
+    visited.add(child.id);
+    direct += 1;
+    total += 1;
+    if (child.status === 'blocked') {
+      blocked.push(child);
+    }
+    queue.push(child.id);
+  }
+
+  for (let i = 0; i < queue.length; i += 1) {
+    const currentId = queue[i];
+    if (currentId === undefined) continue;
+    const children = moonsByParent.get(currentId);
+    if (children === undefined) continue;
+    for (const child of children) {
+      if (visited.has(child.id)) continue;
+      visited.add(child.id);
+      total += 1;
+      if (child.status === 'blocked') {
+        blocked.push(child);
+      }
+      queue.push(child.id);
+    }
+  }
+
+  return { total, direct, blocked: blocked.length > 0 ? blocked : EMPTY_BLOCKED };
+}
+
+/**
+ * Computes `HelperSubtreeSummary` for every parent body once per snapshot via breadth-first
+ * traversal (nearest level first in `blocked`, cycle-safe and duplicate-safe).
+ */
+export function buildHelperSummaries(
+  moonsByParent: ReadonlyMap<string, readonly Body[]>,
+): Map<string, HelperSubtreeSummary> {
+  const summaries = new Map<string, HelperSubtreeSummary>();
+  for (const parentId of moonsByParent.keys()) {
+    summaries.set(parentId, summarizeHelpersBfs(parentId, moonsByParent));
+  }
+  return summaries;
+}
+
+/**
+ * Derives the footer strip's latest `limit` events in oldest-to-newest display order
+ * directly from `eventsDesc` (avoiding a second full-snapshot sort).
+ * Timed events are preferred over null-timestamp events (which sit on the left).
+ */
+export function recentEventsAsc(eventsDesc: readonly TimelineEvent[], limit = 6): TimelineEvent[] {
+  const cap = Math.max(0, Math.floor(limit));
+  if (cap === 0 || eventsDesc.length === 0) return [];
+  return eventsDesc.slice(0, cap).sort((a, b) => {
+    if (a.atMs === null && b.atMs === null) return a.id.localeCompare(b.id);
+    if (a.atMs === null) return -1;
+    if (b.atMs === null) return 1;
+    return a.atMs - b.atMs || a.id.localeCompare(b.id);
+  });
+}
+
 export interface SnapshotIndex {
   machineById: ReadonlyMap<string, Machine>;
   systemById: ReadonlyMap<string, System>;
   systemsByMachine: ReadonlyMap<string, readonly System[]>;
   bodyById: ReadonlyMap<string, Body>;
   moonsByParent: ReadonlyMap<string, readonly Body[]>;
+  /** Precomputed descendant helper summary per parent body id (one pass per snapshot). */
+  helperSummaryByBody: ReadonlyMap<string, HelperSubtreeSummary>;
+  /** True when at least one body in the snapshot reports `status === 'unknown'`. */
+  hasUnknownStatus: boolean;
   peersBySystem: ReadonlyMap<string, readonly Body[]>;
   /** Bodies (planets or helpers) running on a machine whose placed system belongs to another machine. */
   remoteHelpersByMachine: ReadonlyMap<string, readonly RemoteHelperEntry[]>;
@@ -98,7 +193,6 @@ export interface SnapshotIndex {
   eventById: ReadonlyMap<string, TimelineEvent>;
   orderedBodies: readonly Body[];
   eventsDesc: readonly TimelineEvent[];
-  eventsAsc: readonly TimelineEvent[];
 }
 
 function buildCardSearchText(card: Card): string {
@@ -206,7 +300,11 @@ export function indexSnapshot(snapshot: SpacesPlusSnapshot): SnapshotIndex {
   const bodyById = new Map<string, Body>();
   const moonsByParent = new Map<string, Body[]>();
   const peersBySystem = new Map<string, Body[]>();
+  let hasUnknownStatus = false;
   for (const body of snapshot.bodies) {
+    if (body.status === 'unknown') {
+      hasUnknownStatus = true;
+    }
     bodyById.set(body.id, body);
     if (body.role === 'moon' && body.parentId !== null) {
       const moons = moonsByParent.get(body.parentId);
@@ -224,6 +322,7 @@ export function indexSnapshot(snapshot: SpacesPlusSnapshot): SnapshotIndex {
       }
     }
   }
+  const helperSummaryByBody = buildHelperSummaries(moonsByParent);
 
   const remoteHelpersByMachine = new Map<string, RemoteHelperEntry[]>();
   for (const body of snapshot.bodies) {
@@ -269,12 +368,6 @@ export function indexSnapshot(snapshot: SpacesPlusSnapshot): SnapshotIndex {
     if (b.atMs === null) return -1;
     return b.atMs - a.atMs || a.id.localeCompare(b.id);
   });
-  const eventsAsc = [...snapshot.events].sort((a, b) => {
-    if (a.atMs === null && b.atMs === null) return a.id.localeCompare(b.id);
-    if (a.atMs === null) return -1;
-    if (b.atMs === null) return 1;
-    return a.atMs - b.atMs || a.id.localeCompare(b.id);
-  });
 
   return {
     machineById,
@@ -282,6 +375,8 @@ export function indexSnapshot(snapshot: SpacesPlusSnapshot): SnapshotIndex {
     systemsByMachine,
     bodyById,
     moonsByParent,
+    helperSummaryByBody,
+    hasUnknownStatus,
     peersBySystem,
     remoteHelpersByMachine,
     factoryById,
@@ -291,6 +386,5 @@ export function indexSnapshot(snapshot: SpacesPlusSnapshot): SnapshotIndex {
     eventById,
     orderedBodies: sortedBodies,
     eventsDesc,
-    eventsAsc,
   };
 }

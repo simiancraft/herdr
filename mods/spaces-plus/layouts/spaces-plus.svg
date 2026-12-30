@@ -1,5 +1,5 @@
 <svg xmlns="http://www.w3.org/2000/svg" width="360" height="216" viewBox="0 0 360 216">
-  <title>Herdr sidebar, focused terminal, and Spaces Plus map</title>
+  <title>Herdr sidebar, active tab with pane controls, and Spaces Plus map</title>
   <path fill="#101521" d="M0 0h360v216H0z"/>
   <path fill="#192434" d="M6 7h45v202H6z"/>
   <path fill="#25455b" d="M9 13h31v8H9zM8 48h41v13H8zM9 196h39v9H9z"/>
@@ -8,8 +8,14 @@
   <path fill="#52daee" d="M43 13h4v8h-4zM8 48h2v13H8zM12 53h4v4h-4zM19 53h25v3H19zM12 125h4v4h-4zM12 151h4v4h-4zM12 199h16v3H12z"/>
   <path fill="#deb376" d="M12 138h4v4h-4z"/>
   <path fill="#708ca1" d="M12 40h4v4h-4zM12 66h4v4h-4zM12 79h4v4h-4zM12 164h4v4h-4zM12 177h4v4h-4z"/>
-  <path stroke="#95b4c7" stroke-width="3" d="M63 19h83M63 28h121M63 37h61M63 74h123M63 83h63M63 92h81M63 127h74M63 136h104M63 145h118M63 154h80"/>
-  <path stroke="#52daee" stroke-width="3" d="M63 52h21M63 106h21M63 190h11"/>
+  <path fill="#192434" d="M59 7h139v16H59z"/>
+  <path fill="#25455b" d="M62 10h47v13H62z"/>
+  <path stroke="#52daee" stroke-width="2" d="M67 16h30M62 22h47M154 16h6m-3-3v6"/>
+  <path stroke="#95b4c7" stroke-width="2" d="M115 16h26M169 16h9M182 16h12M64 32h49"/>
+  <path fill="none" stroke="#b3c6dc" d="M149 29h7v6h-7zM152.5 29v6M161 29h7v6h-7zM161 32h7M174 35l6-6m-4 0h4v4M187 29l6 6m-6 0l6-6"/>
+  <path stroke="#41536a" d="M59 40h139"/>
+  <path stroke="#95b4c7" stroke-width="3" d="M63 52h83M63 61h121M63 70h61M63 96h123M63 105h63M63 114h81M63 143h74M63 152h104M63 161h118M63 170h80"/>
+  <path stroke="#52daee" stroke-width="3" d="M63 82h21M63 128h21M63 190h11"/>
   <g transform="translate(30 0) scale(0.915 1)">
   <path fill="#10243c" d="M192 7h162v202H192z"/>
   <path fill="#182f49" d="M192 7h162v19H192zM192 193h162v16H192zM192 27h36v165H192z"/>

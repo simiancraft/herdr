@@ -866,4 +866,66 @@ describe('SpacesPlus main.ts call-site pins (Review 9 step 6)', () => {
       view.close(cx);
     }
   });
+
+  test('H3: main caches active FamilySummary once per (factory, familyKey) and shares it across board and station inspector', () => {
+    herdrMock.props = () => ({ demo: true, tab: 'factories' });
+    const cx = makeFakeContext();
+    const view = new SpacesPlus();
+    const internal = view as unknown as {
+      cachedFamily: {
+        factory: unknown;
+        familyKey: string;
+        summary: { familyKey: string; childIssueIdSet: ReadonlySet<string> };
+      } | null;
+      nav: { familyKey: string | null };
+    };
+
+    try {
+      view.init({}, cx);
+      let root = view.render();
+      expect(internal.cachedFamily).toBeNull();
+
+      // Open the Inbox station (A1) and then a card in that station, then toggle its family filter on
+      const firstStationBtn = findById(root, 'station-A1');
+      expect(firstStationBtn).not.toBeNull();
+      firstStationBtn?.onClick?.({ click_count: 1 }, cx);
+      root = view.render();
+
+      // Activate Demo epic #101 family filter via dispatch and render both board + station inspector
+      const demoFactory = (
+        view as unknown as {
+          cachedDemoSnapshot: { factories: Array<{ id: string; repository: string }> } | null;
+        }
+      ).cachedDemoSnapshot?.factories[0];
+      expect(demoFactory).toBeDefined();
+      const famKey = `${demoFactory?.repository ?? ''}#101`.toLowerCase();
+      internal.nav.familyKey = famKey;
+
+      root = view.render();
+      const firstCached = internal.cachedFamily;
+      expect(firstCached).not.toBeNull();
+      expect(firstCached?.familyKey).toBe(famKey);
+      expect(firstCached?.summary.childIssueIdSet.size).toBeGreaterThan(0);
+      expect(collectText(root).some((s) => s.includes('#101'))).toBe(true);
+
+      // Re-rendering with the same (factory, familyKey) reuses the exact same cached FamilySummary
+      view.render();
+      expect(internal.cachedFamily).toBe(firstCached);
+      expect(internal.cachedFamily?.summary).toBe(firstCached?.summary);
+
+      // Changing familyKey recomputes; clearing familyKey clears cachedFamily
+      internal.nav.familyKey = `${demoFactory?.repository ?? ''}#999999`.toLowerCase();
+      view.render();
+      expect(internal.cachedFamily).not.toBe(firstCached);
+      expect(internal.cachedFamily?.familyKey).toBe(
+        `${demoFactory?.repository ?? ''}#999999`.toLowerCase(),
+      );
+
+      internal.nav.familyKey = null;
+      view.render();
+      expect(internal.cachedFamily).toBeNull();
+    } finally {
+      view.close(cx);
+    }
+  });
 });

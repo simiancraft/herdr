@@ -5,7 +5,8 @@
  */
 
 import type { AttentionItem, Body, Machine, ScanMode, System } from '../types.ts';
-import type { SnapshotIndex } from './snapshot-index.ts';
+import type { HelperSubtreeSummary, SnapshotIndex } from './snapshot-index.ts';
+import { EMPTY_HELPER_SUMMARY } from './snapshot-index.ts';
 
 export type ContextBand = 'ok' | 'warm' | 'full' | 'unknown';
 
@@ -83,58 +84,15 @@ export function sampleWithPriority<T>(
   };
 }
 
-export interface HelperSubtreeSummary {
-  /** Every descendant helper below the body at any depth, counted once (cycle-safe). */
-  readonly total: number;
-  /** Immediate child helpers (`moonsByParent.get(bodyId)`). */
-  readonly direct: number;
-  /** Every blocked descendant helper below the body at any depth, in BFS order. */
-  readonly blocked: readonly Body[];
-}
-
 /**
- * Counts every descendant helper below `bodyId` at any depth once (cycle-safe),
- * separating the immediate direct count and collecting blocked descendants in BFS order.
+ * Returns the precomputed descendant helper summary for `bodyId` from `SnapshotIndex` in O(1)
+ * without walking the subtree.
  */
 export function summarizeHelpersBelow(
   bodyId: string,
-  index: Pick<SnapshotIndex, 'moonsByParent'>,
+  index: Pick<SnapshotIndex, 'helperSummaryByBody'>,
 ): HelperSubtreeSummary {
-  const directChildren = index.moonsByParent.get(bodyId) ?? [];
-  let direct = 0;
-  let total = 0;
-  const blocked: Body[] = [];
-  const visited = new Set<string>([bodyId]);
-  const queue: string[] = [];
-
-  for (const child of directChildren) {
-    if (visited.has(child.id)) continue;
-    visited.add(child.id);
-    direct += 1;
-    total += 1;
-    if (child.status === 'blocked') {
-      blocked.push(child);
-    }
-    queue.push(child.id);
-  }
-
-  for (let i = 0; i < queue.length; i += 1) {
-    const currentId = queue[i];
-    if (currentId === undefined) continue;
-    const children = index.moonsByParent.get(currentId);
-    if (children === undefined) continue;
-    for (const child of children) {
-      if (visited.has(child.id)) continue;
-      visited.add(child.id);
-      total += 1;
-      if (child.status === 'blocked') {
-        blocked.push(child);
-      }
-      queue.push(child.id);
-    }
-  }
-
-  return { total, direct, blocked };
+  return index.helperSummaryByBody.get(bodyId) ?? EMPTY_HELPER_SUMMARY;
 }
 
 /**
@@ -231,14 +189,15 @@ export function isSystemAttentionLastKnown(
 
 /**
  * Returns true when `body` itself or ANY helper below it at any depth is blocked.
- * Single source of truth for a planet's or helper's waiting mark across all views.
+ * Reads `index.helperSummaryByBody` in O(1) without walking the subtree.
  */
 export function hasWaitingInSubtree(
   body: Pick<Body, 'id' | 'status'>,
-  index: Pick<SnapshotIndex, 'moonsByParent'>,
+  index: Pick<SnapshotIndex, 'helperSummaryByBody'>,
 ): boolean {
   if (body.status === 'blocked') return true;
-  return summarizeHelpersBelow(body.id, index).blocked.length > 0;
+  const summary = index.helperSummaryByBody.get(body.id);
+  return summary !== undefined && summary.blocked.length > 0;
 }
 
 /**
@@ -251,7 +210,7 @@ export function sampleBodiesWithCap(
   bodies: readonly Body[],
   limit: number,
   selectedBodyId: string | null,
-  index?: Pick<SnapshotIndex, 'moonsByParent'>,
+  index?: Pick<SnapshotIndex, 'helperSummaryByBody'>,
 ): { shown: Body[]; remainder: number } {
   return sampleWithPriority(
     bodies,

@@ -280,4 +280,26 @@ describe('Spaces Plus architecture boundaries', () => {
     }
     expect(offenders).toEqual([]);
   });
+
+  test('views compute neither family nor helper subtrees, and factory helpers reuse childIssueIdSet (H3)', () => {
+    const uiOffenders: string[] = [];
+    const setRebuildOffenders: string[] = [];
+    for (const file of files) {
+      const rel = relative(MOD_ROOT, file);
+      const src = readFileSync(file, 'utf8');
+      if (rel.startsWith('ui/')) {
+        if (/\bcomputeFamily\b|\bbuildHelperSummaries\b/.test(src)) {
+          uiOffenders.push(rel);
+        }
+      }
+      if (
+        rel.startsWith('model/factory/') &&
+        /new Set(?:<[^>]+>)?\(\s*family\.childIssueIds/.test(src)
+      ) {
+        setRebuildOffenders.push(rel);
+      }
+    }
+    expect(uiOffenders).toEqual([]);
+    expect(setRebuildOffenders).toEqual([]);
+  });
 });

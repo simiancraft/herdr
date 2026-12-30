@@ -4,6 +4,7 @@ import type { Context, NativeElement } from 'gpui-kit';
 import { div } from 'gpui-kit';
 import type { BoardConfigLayoutBudget } from '../../model/factory/layout.ts';
 import type { FactoryLoadState } from '../../model/factory/load.ts';
+import type { FamilySummary } from '../../model/family.ts';
 import type { SnapshotIndex } from '../../model/select/snapshot-index.ts';
 import type { FactoryColumn, SelectionTarget } from '../../model/types.ts';
 import { hairlineH } from '../parts/chrome.ts';
@@ -52,7 +53,7 @@ export interface FactoryViewProps {
   collapsedPhases: ReadonlySet<string>;
   focusedPhaseId: string | null;
   narrowBranch: FactoryColumn;
-  familyKey: string | null;
+  family: FamilySummary | null;
   canvasWidth: number;
   canvasHeight: number;
   nowMs: number;

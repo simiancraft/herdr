@@ -444,7 +444,7 @@ export function partitionPhaseStations(
   }
 
   const selectedCardId = selection.kind === 'card' ? selection.cardId : null;
-  const familyChildIds = family !== null ? new Set<string>(family.childIssueIds) : null;
+  const familyChildIds = family !== null ? family.childIssueIdSet : null;
   const parentIssueId = family?.parentIssueId ?? null;
   const parentStationId = family?.parentStationId ?? null;
 

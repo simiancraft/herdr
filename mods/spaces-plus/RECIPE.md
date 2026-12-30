@@ -1,6 +1,6 @@
 # Spaces Plus
 
-Find the agent that needs a hand without losing your place in a conversation. Open **Spaces Plus** in the command palette for a temporary map, or choose the Spaces Plus layout to keep Herdr’s sidebar and your focused terminal beside it.
+Find the agent that needs a hand without losing your place in a conversation. Open **Spaces Plus** in the command palette for a temporary map, or choose the Spaces Plus layout to keep Herdr’s sidebar and active tab beside it.
 
 ![Demo system with three agents and a selected helper waiting for a decision](preview.png)
 
@@ -47,7 +47,9 @@ If Herdr refuses a command after this check, look for Herdr’s own notification
 
 A real card’s **GitHub** button opens the current page, even when you are inspecting the latest reported state. Demo links are disabled.
 
-Use the sidebar to switch spaces or agents while the map stays open. The terminal and map share the remaining width equally until the map reaches 640 logical pixels. Drag the divider to adjust the split. Below 1,214 logical pixels across, choose **Fold sidebar** at the top of the sidebar or open the temporary map from the command palette. In narrow views the inspector opens over the map.
+Use the sidebar to switch spaces or agents while the map stays open. Choose **Focus** in the map to bring an agent’s pane into the active tab view. Hover over a pane header to split right, split down, zoom, or close the pane. Zoom again to restore the split. **Files** and **Changes** open below the terminal.
+
+The active tab and map share the remaining width equally until the map reaches 640 logical pixels. Drag the divider to adjust the split. Below 1,214 logical pixels across, choose **Fold sidebar** at the top of the sidebar or open the temporary map from the command palette. In narrow views the inspector opens over the map.
 
 ```sh
 herdr-app do mod.open '{"name":"spaces-plus"}'

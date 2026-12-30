@@ -25,7 +25,7 @@ import {
 } from '../../model/factory/layout.ts';
 import { resolveStationExitTarget } from '../../model/factory/routes.ts';
 import { filterLane } from '../../model/factory/station.ts';
-import { computeFamily, formatCardRefLabel } from '../../model/family.ts';
+import { formatCardRefLabel } from '../../model/family.ts';
 import {
   formatCardNumber,
   formatCardRowTooltip,
@@ -58,17 +58,10 @@ export function renderStationInspector(
   allLaneCards: readonly Card[],
   isUnclassified: boolean,
 ): NativeElement {
-  const { t, laneFilter, laneSearchInput, familyKey, nowMs, handlers } = props;
+  const { t, laneFilter, laneSearchInput, family, nowMs, handlers } = props;
 
   const filtered = filterLane(allLaneCards, laneFilter, factoryIndex.cardSearchText);
-  const family = familyKey !== null ? computeFamily(factory, familyKey) : null;
-  const familyIdSet =
-    family !== null
-      ? new Set<string>([
-          ...(family.parentIssueId !== null ? [family.parentIssueId] : []),
-          ...family.childIssueIds,
-        ])
-      : null;
+  const familyIdSet = family !== null ? family.memberIssueIdSet : null;
 
   const presenceNote = station ? formatPresenceNote(station.presence) : null;
   const metricsSummary = station ? summarizeStationMetrics(station.metrics) : null;

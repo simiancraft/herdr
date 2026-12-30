@@ -13,7 +13,10 @@ import {
   summarizeHelpersBelow,
   summarizeMachineAttentionUnavailable,
 } from '../../../../src/mods/spaces-plus/model/select/fleet.ts';
-import { indexSnapshot } from '../../../../src/mods/spaces-plus/model/select/snapshot-index.ts';
+import {
+  buildHelperSummaries,
+  indexSnapshot,
+} from '../../../../src/mods/spaces-plus/model/select/snapshot-index.ts';
 import type {
   Body,
   Machine,
@@ -385,7 +388,7 @@ describe('hasWaitingInSubtree and summarizeHelpersBelow', () => {
       const inner = new Map<string, readonly Body[]>(entries);
       let gets = 0;
       return new Proxy(inner, {
-        get(target, prop, receiver) {
+        get(target, prop) {
           if (prop === 'get') {
             return (key: string) => {
               gets += 1;
@@ -395,16 +398,18 @@ describe('hasWaitingInSubtree and summarizeHelpersBelow', () => {
               return target.get(key);
             };
           }
-          const value = Reflect.get(target, prop, receiver);
+          const value = Reflect.get(target, prop, target);
           return typeof value === 'function' ? value.bind(target) : value;
         },
       });
     };
     const cycleIdx = {
-      moonsByParent: makeBoundedMoonsMap([
-        ['cyc-a', [cycleB]],
-        ['cyc-b', [cycleA]],
-      ]),
+      helperSummaryByBody: buildHelperSummaries(
+        makeBoundedMoonsMap([
+          ['cyc-a', [cycleB]],
+          ['cyc-b', [cycleA]],
+        ]),
+      ),
     };
     expect(hasWaitingInSubtree(cycleA, cycleIdx)).toBe(false);
     expect(summarizeHelpersBelow('cyc-a', cycleIdx)).toEqual({
@@ -415,10 +420,12 @@ describe('hasWaitingInSubtree and summarizeHelpersBelow', () => {
 
     const cycleBlockedB = { ...cycleB, status: 'blocked' as const };
     const blockedCycleIdx = {
-      moonsByParent: makeBoundedMoonsMap([
-        ['cyc-a', [cycleBlockedB]],
-        ['cyc-b', [cycleA]],
-      ]),
+      helperSummaryByBody: buildHelperSummaries(
+        makeBoundedMoonsMap([
+          ['cyc-a', [cycleBlockedB]],
+          ['cyc-b', [cycleA]],
+        ]),
+      ),
     };
     expect(hasWaitingInSubtree(cycleA, blockedCycleIdx)).toBe(true);
     expect(summarizeHelpersBelow('cyc-a', blockedCycleIdx)).toEqual({
@@ -427,7 +434,7 @@ describe('hasWaitingInSubtree and summarizeHelpersBelow', () => {
       blocked: [cycleBlockedB],
     });
 
-    // Owed E3 pin (first-loop visited guard in summarizeHelpersBelow):
+    // Owed E3 pin (self-loop and duplicate direct moon guard in buildHelperSummaries):
     // a body listed among its own direct moons, or a direct moon listed twice under one parent,
     // is counted at most once in direct, total, and blocked.
     const selfParent = makeBody({
@@ -444,7 +451,9 @@ describe('hasWaitingInSubtree and summarizeHelpersBelow', () => {
       status: 'blocked',
     });
     const directGuardIdx = {
-      moonsByParent: makeBoundedMoonsMap([['p-self', [selfParent, dupDirectMoon, dupDirectMoon]]]),
+      helperSummaryByBody: buildHelperSummaries(
+        makeBoundedMoonsMap([['p-self', [selfParent, dupDirectMoon, dupDirectMoon]]]),
+      ),
     };
     expect(summarizeHelpersBelow('p-self', directGuardIdx)).toEqual({
       total: 1,

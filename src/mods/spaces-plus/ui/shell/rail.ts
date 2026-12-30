@@ -73,7 +73,7 @@ export function renderLeftRail(props: ShellProps): NativeElement {
   const attentionTotal = snapshot.attentionQueue.length;
   const currentFactory: Factory | null = activeFactory(snapshot, index, factoryId);
 
-  const hasUnknownStatus = snapshot.bodies.some((body) => body.status === 'unknown');
+  const { hasUnknownStatus } = index;
   const machineCountLabel =
     unknownMachines.length > 0
       ? `online · ${unknownMachines.length} unknown`
@@ -83,7 +83,8 @@ export function renderLeftRail(props: ShellProps): NativeElement {
           ? 'online machine'
           : 'online machines';
 
-  const coldStartSystem = resolveColdStartSystem(snapshot);
+  const coldStartSystem =
+    tab === 'universe' && scale === 'all' ? resolveColdStartSystem(snapshot) : null;
   const showLowerCards = !(narrowWindow && inspectorOpen);
   const railWidth = narrowWindow ? RAIL_NARROW_W : RAIL_W;
   const navGrid = railNavLayout(railWidth);

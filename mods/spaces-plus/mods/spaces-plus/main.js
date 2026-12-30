@@ -2972,6 +2972,10 @@ function computeFamily(factory, familyKey) {
       containsParent: unclassifiedContainsParent
     });
   }
+  const memberIssueIdSet = new Set(childIssueIdSet);
+  if (parentIssueId !== null) {
+    memberIssueIdSet.add(parentIssueId);
+  }
   return {
     familyKey: normalizedKey,
     epicNumber: parentCard?.number ?? parsedRef.number,
@@ -2979,6 +2983,8 @@ function computeFamily(factory, familyKey) {
     parentIssueId,
     parentStationId,
     childIssueIds,
+    childIssueIdSet,
+    memberIssueIdSet,
     blockingKeys,
     byStation
   };
@@ -5469,7 +5475,7 @@ function stationView(factory, station, options) {
   }
   const family = options.family ?? null;
   const parentIssueId = family?.parentIssueId ?? null;
-  const familyChildIds = family !== null ? new Set(family.childIssueIds) : null;
+  const familyChildIds = family !== null ? family.childIssueIdSet : null;
   let familyCount = 0;
   let hasParent = false;
   let discrepancies = 0;
@@ -6440,7 +6446,7 @@ function partitionPhaseStations(stations, cardsByStation, selection, family) {
     return { allUnavailable: true, fullStations: [], emptyStations: [] };
   }
   const selectedCardId = selection.kind === "card" ? selection.cardId : null;
-  const familyChildIds = family !== null ? new Set(family.childIssueIds) : null;
+  const familyChildIds = family !== null ? family.childIssueIdSet : null;
   const parentIssueId = family?.parentIssueId ?? null;
   const parentStationId = family?.parentStationId ?? null;
   const fullStations = [];
@@ -7758,6 +7764,66 @@ function orderedBodies(bodies) {
     return a.address.localeCompare(b.address);
   });
 }
+var EMPTY_BLOCKED = [];
+var EMPTY_HELPER_SUMMARY = {
+  total: 0,
+  direct: 0,
+  blocked: EMPTY_BLOCKED
+};
+function summarizeHelpersBfs(rootId, moonsByParent) {
+  const directChildren = moonsByParent.get(rootId);
+  if (directChildren === void 0 || directChildren.length === 0) {
+    return EMPTY_HELPER_SUMMARY;
+  }
+  let direct = 0;
+  let total = 0;
+  const blocked = [];
+  const visited = /* @__PURE__ */ new Set([rootId]);
+  const queue = [];
+  for (const child of directChildren) {
+    if (visited.has(child.id)) continue;
+    visited.add(child.id);
+    direct += 1;
+    total += 1;
+    if (child.status === "blocked") {
+      blocked.push(child);
+    }
+    queue.push(child.id);
+  }
+  for (let i = 0; i < queue.length; i += 1) {
+    const currentId = queue[i];
+    if (currentId === void 0) continue;
+    const children = moonsByParent.get(currentId);
+    if (children === void 0) continue;
+    for (const child of children) {
+      if (visited.has(child.id)) continue;
+      visited.add(child.id);
+      total += 1;
+      if (child.status === "blocked") {
+        blocked.push(child);
+      }
+      queue.push(child.id);
+    }
+  }
+  return { total, direct, blocked: blocked.length > 0 ? blocked : EMPTY_BLOCKED };
+}
+function buildHelperSummaries(moonsByParent) {
+  const summaries = /* @__PURE__ */ new Map();
+  for (const parentId of moonsByParent.keys()) {
+    summaries.set(parentId, summarizeHelpersBfs(parentId, moonsByParent));
+  }
+  return summaries;
+}
+function recentEventsAsc(eventsDesc, limit = 6) {
+  const cap = Math.max(0, Math.floor(limit));
+  if (cap === 0 || eventsDesc.length === 0) return [];
+  return eventsDesc.slice(0, cap).sort((a, b) => {
+    if (a.atMs === null && b.atMs === null) return a.id.localeCompare(b.id);
+    if (a.atMs === null) return -1;
+    if (b.atMs === null) return 1;
+    return a.atMs - b.atMs || a.id.localeCompare(b.id);
+  });
+}
 function buildCardSearchText(card) {
   const parts = [];
   if (card.repository !== null) {
@@ -7854,7 +7920,11 @@ function indexSnapshot(snapshot) {
   const bodyById = /* @__PURE__ */ new Map();
   const moonsByParent = /* @__PURE__ */ new Map();
   const peersBySystem = /* @__PURE__ */ new Map();
+  let hasUnknownStatus = false;
   for (const body of snapshot.bodies) {
+    if (body.status === "unknown") {
+      hasUnknownStatus = true;
+    }
     bodyById.set(body.id, body);
     if (body.role === "moon" && body.parentId !== null) {
       const moons = moonsByParent.get(body.parentId);
@@ -7872,6 +7942,7 @@ function indexSnapshot(snapshot) {
       }
     }
   }
+  const helperSummaryByBody = buildHelperSummaries(moonsByParent);
   const remoteHelpersByMachine = /* @__PURE__ */ new Map();
   for (const body of snapshot.bodies) {
     if (body.placedMachineId !== body.machineId) {
@@ -7911,18 +7982,14 @@ function indexSnapshot(snapshot) {
     if (b.atMs === null) return -1;
     return b.atMs - a.atMs || a.id.localeCompare(b.id);
   });
-  const eventsAsc = [...snapshot.events].sort((a, b) => {
-    if (a.atMs === null && b.atMs === null) return a.id.localeCompare(b.id);
-    if (a.atMs === null) return -1;
-    if (b.atMs === null) return 1;
-    return a.atMs - b.atMs || a.id.localeCompare(b.id);
-  });
   return {
     machineById,
     systemById,
     systemsByMachine,
     bodyById,
     moonsByParent,
+    helperSummaryByBody,
+    hasUnknownStatus,
     peersBySystem,
     remoteHelpersByMachine,
     factoryById,
@@ -7931,8 +7998,7 @@ function indexSnapshot(snapshot) {
     workstationById,
     eventById,
     orderedBodies: sortedBodies,
-    eventsDesc,
-    eventsAsc
+    eventsDesc
   };
 }
 
@@ -8425,38 +8491,7 @@ function sampleWithPriority(items, limit, isPriority, options) {
   };
 }
 function summarizeHelpersBelow(bodyId, index) {
-  const directChildren = index.moonsByParent.get(bodyId) ?? [];
-  let direct = 0;
-  let total = 0;
-  const blocked = [];
-  const visited = /* @__PURE__ */ new Set([bodyId]);
-  const queue = [];
-  for (const child of directChildren) {
-    if (visited.has(child.id)) continue;
-    visited.add(child.id);
-    direct += 1;
-    total += 1;
-    if (child.status === "blocked") {
-      blocked.push(child);
-    }
-    queue.push(child.id);
-  }
-  for (let i = 0; i < queue.length; i += 1) {
-    const currentId = queue[i];
-    if (currentId === void 0) continue;
-    const children = index.moonsByParent.get(currentId);
-    if (children === void 0) continue;
-    for (const child of children) {
-      if (visited.has(child.id)) continue;
-      visited.add(child.id);
-      total += 1;
-      if (child.status === "blocked") {
-        blocked.push(child);
-      }
-      queue.push(child.id);
-    }
-  }
-  return { total, direct, blocked };
+  return index.helperSummaryByBody.get(bodyId) ?? EMPTY_HELPER_SUMMARY;
 }
 function isHostUnavailable(item, index) {
   return index.machineById.get(item.machineId)?.connection === "unavailable";
@@ -8499,7 +8534,8 @@ function isSystemAttentionLastKnown(system) {
 }
 function hasWaitingInSubtree(body, index) {
   if (body.status === "blocked") return true;
-  return summarizeHelpersBelow(body.id, index).blocked.length > 0;
+  const summary = index.helperSummaryByBody.get(body.id);
+  return summary !== void 0 && summary.blocked.length > 0;
 }
 function sampleBodiesWithCap(bodies, limit, selectedBodyId, index) {
   return sampleWithPriority(
@@ -9832,7 +9868,7 @@ function renderReadyFactory(props2, factory, fetchedAtMs, statusBannerZone) {
     collapsedPhases,
     focusedPhaseId,
     narrowBranch,
-    familyKey,
+    family,
     canvasWidth,
     nowMs,
     handlers
@@ -9853,11 +9889,7 @@ function renderReadyFactory(props2, factory, fetchedAtMs, statusBannerZone) {
     }
     stationsByPhaseId.set(phase.id, ordered);
   }
-  const family = familyKey !== null ? computeFamily(factory, familyKey) : null;
-  const familyCardIds = family !== null ? /* @__PURE__ */ new Set([
-    ...family.parentIssueId !== null ? [family.parentIssueId] : [],
-    ...family.childIssueIds
-  ]) : null;
+  const familyCardIds = family !== null ? family.memberIssueIdSet : null;
   const unclassifiedCards = fIdx?.unclassifiedCards ?? [];
   const focusStationId = selection.kind === "station" ? selection.stationId : selection.kind === "card" ? selection.fromStationId : null;
   const focusStation = focusStationId !== null ? stationById.get(focusStationId) ?? null : null;
@@ -11058,13 +11090,9 @@ import { div as div20 } from "gpui-kit";
 var LANE_ROW_COMPACT_H = STATION_QUEUE_ONE_ROW_H;
 var LANE_ROW_DETAIL_H = STATION_QUEUE_DETAIL_ROW_H;
 function renderStationInspector(props2, factory, factoryIndex, station, allLaneCards, isUnclassified) {
-  const { t, laneFilter, laneSearchInput, familyKey, nowMs, handlers } = props2;
+  const { t, laneFilter, laneSearchInput, family, nowMs, handlers } = props2;
   const filtered = filterLane(allLaneCards, laneFilter, factoryIndex.cardSearchText);
-  const family = familyKey !== null ? computeFamily(factory, familyKey) : null;
-  const familyIdSet = family !== null ? /* @__PURE__ */ new Set([
-    ...family.parentIssueId !== null ? [family.parentIssueId] : [],
-    ...family.childIssueIds
-  ]) : null;
+  const familyIdSet = family !== null ? family.memberIssueIdSet : null;
   const presenceNote = station ? formatPresenceNote(station.presence) : null;
   const metricsSummary = station ? summarizeStationMetrics(station.metrics) : null;
   const metricCells = station ? formatStationMetricCells(station.metrics) : [];
@@ -11439,7 +11467,7 @@ function renderBottomBar(props2) {
   const { t, index, replayEventId, reducedMotion, nowMs, handlers } = props2;
   const replayEvent = replayEventId !== null ? index.eventById.get(replayEventId) ?? null : null;
   const isInspectingEvent = replayEventId !== null;
-  const eventsAsc = index.eventsAsc;
+  const footerEvents = recentEventsAsc(index.eventsDesc, 6);
   return h_flex22().w_full().h(BOTTOM_BAR_H).flex_none().px(14).gap(12).items_center().justify_between().bg(isInspectingEvent ? t.eventInspectionFill : t.panelDenseBg).border_t(1).border_color(isInspectingEvent ? t.eventInspection : t.hairline).child(
     h_flex22().items_center().gap(8).flex_none().child(
       h_flex22().h(26).px(8).gap(5).items_center().bg(isInspectingEvent ? t.eventInspection : t.workingFill).border(1).border_color(isInspectingEvent ? t.eventInspection : t.working).text_size(11.5).font_semibold().text_color(isInspectingEvent ? t.onAccent : t.working).child(
@@ -11455,7 +11483,7 @@ function renderBottomBar(props2) {
     )
   ).child(
     h_flex22().flex_1().min_w(0).items_center().gap(6).overflow_hidden().children(
-      eventsAsc.length > 0 ? eventsAsc.slice(-6).map((ev) => {
+      footerEvents.length > 0 ? footerEvents.map((ev) => {
         const selected = replayEventId === ev.id;
         const dotColor = EVENT_KIND_META[ev.kind].color(t);
         const eventText = formatEventDisplay(ev);
@@ -11526,9 +11554,9 @@ function renderLeftRail(props2) {
   const workingTotal = snapshot.machines.reduce((sum, m) => sum + m.liveWorkingCount, 0);
   const attentionTotal = snapshot.attentionQueue.length;
   const currentFactory = activeFactory(snapshot, index, factoryId);
-  const hasUnknownStatus = snapshot.bodies.some((body) => body.status === "unknown");
+  const { hasUnknownStatus } = index;
   const machineCountLabel = unknownMachines.length > 0 ? `online · ${unknownMachines.length} unknown` : loadingMachines.length > 0 ? `online · ${loadingMachines.length} loading` : connectedMachines.length === 1 ? "online machine" : "online machines";
-  const coldStartSystem = resolveColdStartSystem(snapshot);
+  const coldStartSystem = tab === "universe" && scale === "all" ? resolveColdStartSystem(snapshot) : null;
   const showLowerCards = !(narrowWindow && inspectorOpen);
   const railWidth = narrowWindow ? RAIL_NARROW_W : RAIL_W;
   const navGrid = railNavLayout(railWidth);
@@ -12767,6 +12795,7 @@ var SpacesPlus = class extends View {
   cachedLiveIndex = null;
   cachedDemoSnapshot = null;
   cachedDemoIndex = null;
+  cachedFamily = null;
   lastEntityClick = null;
   lastPointerDown = null;
   suppressNextClick = false;
@@ -13246,6 +13275,19 @@ var SpacesPlus = class extends View {
       cx.notify();
     }
   }
+  resolveFamily(factory, familyKey) {
+    if (familyKey === null) {
+      this.cachedFamily = null;
+      return null;
+    }
+    if (factory === null) return null;
+    if (this.cachedFamily !== null && this.cachedFamily.factory === factory && this.cachedFamily.familyKey === familyKey) {
+      return this.cachedFamily.summary;
+    }
+    const summary = computeFamily(factory, familyKey);
+    this.cachedFamily = { factory, familyKey, summary };
+    return summary;
+  }
   render() {
     const t = uiTokens();
     const loader = this.factoryLoader.snapshot();
@@ -13255,7 +13297,7 @@ var SpacesPlus = class extends View {
     const collapsedPhases = collapsedPhasesFor(this.nav, currentFactory);
     const expandedSet = new Set(this.nav.expandedLists);
     const isReplay = this.isReplaying();
-    const hasUnknownStatus = snapshot.bodies.some((body) => body.status === "unknown");
+    const { hasUnknownStatus } = index;
     const modePresentation = shellModePresentation(snapshot.mode);
     const eventsPresentation = eventsModePresentation(snapshot.mode, { hasUnknownStatus });
     const bodyActionsFor = (body) => bodyActions(body, snapshot.mode, isReplay);
@@ -13288,6 +13330,17 @@ var SpacesPlus = class extends View {
       handlers: this.shellHandlers
     };
     const isZoomedPlanet = cam.scale === "planet" && this.nav.selection.kind === "body" && this.nav.selection.bodyId === cam.planetId;
+    const factoryLoadState = this.nav.demoMode ? currentFactory !== null ? {
+      kind: "ready",
+      current: {
+        factory: currentFactory,
+        fetchedAtMs: currentFactory.refreshedAtMs
+      }
+    } : { kind: "never-loaded" } : loader.loadState;
+    const boardFactory = factoryLoadState.kind === "ready" || factoryLoadState.kind === "stale" ? factoryLoadState.current.factory : factoryLoadState.kind === "loading" ? factoryLoadState.previous?.factory ?? null : null;
+    const boardFamily = cam.tab === "factories" ? this.resolveFamily(boardFactory, this.nav.familyKey) : null;
+    const inspectorFactory = this.nav.selection.kind === "station" || this.nav.selection.kind === "unclassified" ? index.factoryById.get(this.nav.selection.factoryId) ?? null : null;
+    const inspectorFamily = this.resolveFamily(inspectorFactory, this.nav.familyKey);
     const mainCanvas = cam.tab === "universe" ? renderUniverseCanvas({
       canvasWidth,
       canvasHeight,
@@ -13307,13 +13360,7 @@ var SpacesPlus = class extends View {
       handlers: this.universeHandlers
     }) : cam.tab === "factories" ? renderFactoryCanvas({
       t,
-      loadState: this.nav.demoMode ? currentFactory !== null ? {
-        kind: "ready",
-        current: {
-          factory: currentFactory,
-          fetchedAtMs: currentFactory.refreshedAtMs
-        }
-      } : { kind: "never-loaded" } : loader.loadState,
+      loadState: factoryLoadState,
       configNotice: this.nav.demoMode ? null : loader.configNotice,
       cacheNotice: this.nav.demoMode ? null : loader.cacheNotice,
       boardConfigControls: !this.nav.demoMode && this.boardUrlInput !== null ? {
@@ -13332,7 +13379,7 @@ var SpacesPlus = class extends View {
       collapsedPhases,
       focusedPhaseId: this.nav.focusedPhaseId,
       narrowBranch: this.nav.narrowFactoryBranch,
-      familyKey: this.nav.familyKey,
+      family: boardFamily,
       canvasWidth,
       canvasHeight,
       nowMs: this.nowMs,
@@ -13375,6 +13422,7 @@ var SpacesPlus = class extends View {
       inspectorScrollHandle: this.inspectorScrollHandle,
       laneScrollHandle: this.laneScrollHandle,
       familyKey: this.nav.familyKey,
+      family: inspectorFamily,
       handlers: this.inspectorHandlers
     }) : null;
     return workspaceLayout({

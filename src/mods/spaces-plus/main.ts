@@ -41,6 +41,8 @@ import type { StationExitStepKind } from './model/factory/layout.ts';
 import type { FactoryLoadState } from './model/factory/load.ts';
 import { buildFactorySnapshot } from './model/factory/snapshot.ts';
 import { findLaneAnchorIndex } from './model/factory/station.ts';
+import type { FamilySummary } from './model/family.ts';
+import { computeFamily } from './model/family.ts';
 import { quantizeViewport } from './model/geometry.ts';
 import { sameLiveInput } from './model/live/equal.ts';
 import { buildLiveSnapshot } from './model/live/snapshot.ts';
@@ -151,6 +153,11 @@ export default class SpacesPlus extends View {
   private cachedLiveIndex: SnapshotIndex | null = null;
   private cachedDemoSnapshot: SpacesPlusSnapshot | null = null;
   private cachedDemoIndex: SnapshotIndex | null = null;
+  private cachedFamily: {
+    factory: Factory;
+    familyKey: string;
+    summary: FamilySummary;
+  } | null = null;
   private lastEntityClick: RepeatClickState | null = null;
   private lastPointerDown: PointerPoint | null = null;
   private suppressNextClick = false;
@@ -741,6 +748,24 @@ export default class SpacesPlus extends View {
     }
   }
 
+  private resolveFamily(factory: Factory | null, familyKey: string | null): FamilySummary | null {
+    if (familyKey === null) {
+      this.cachedFamily = null;
+      return null;
+    }
+    if (factory === null) return null;
+    if (
+      this.cachedFamily !== null &&
+      this.cachedFamily.factory === factory &&
+      this.cachedFamily.familyKey === familyKey
+    ) {
+      return this.cachedFamily.summary;
+    }
+    const summary = computeFamily(factory, familyKey);
+    this.cachedFamily = { factory, familyKey, summary };
+    return summary;
+  }
+
   override render(): NativeElement {
     const t = uiTokens();
     const loader = this.factoryLoader.snapshot();
@@ -751,7 +776,7 @@ export default class SpacesPlus extends View {
     const expandedSet: ReadonlySet<string> = new Set(this.nav.expandedLists);
 
     const isReplay = this.isReplaying();
-    const hasUnknownStatus = snapshot.bodies.some((body) => body.status === 'unknown');
+    const { hasUnknownStatus } = index;
     const modePresentation = shellModePresentation(snapshot.mode);
     const eventsPresentation = eventsModePresentation(snapshot.mode, { hasUnknownStatus });
     const bodyActionsFor = (body: Body) => bodyActions(body, snapshot.mode, isReplay);
@@ -793,6 +818,33 @@ export default class SpacesPlus extends View {
       this.nav.selection.kind === 'body' &&
       this.nav.selection.bodyId === cam.planetId;
 
+    const factoryLoadState: FactoryLoadState = this.nav.demoMode
+      ? currentFactory !== null
+        ? {
+            kind: 'ready',
+            current: {
+              factory: currentFactory,
+              fetchedAtMs: currentFactory.refreshedAtMs,
+            },
+          }
+        : { kind: 'never-loaded' }
+      : loader.loadState;
+
+    const boardFactory: Factory | null =
+      factoryLoadState.kind === 'ready' || factoryLoadState.kind === 'stale'
+        ? factoryLoadState.current.factory
+        : factoryLoadState.kind === 'loading'
+          ? (factoryLoadState.previous?.factory ?? null)
+          : null;
+    const boardFamily =
+      cam.tab === 'factories' ? this.resolveFamily(boardFactory, this.nav.familyKey) : null;
+
+    const inspectorFactory: Factory | null =
+      this.nav.selection.kind === 'station' || this.nav.selection.kind === 'unclassified'
+        ? (index.factoryById.get(this.nav.selection.factoryId) ?? null)
+        : null;
+    const inspectorFamily = this.resolveFamily(inspectorFactory, this.nav.familyKey);
+
     const mainCanvas: NativeElement =
       cam.tab === 'universe'
         ? renderUniverseCanvas({
@@ -816,17 +868,7 @@ export default class SpacesPlus extends View {
         : cam.tab === 'factories'
           ? renderFactoryCanvas({
               t,
-              loadState: this.nav.demoMode
-                ? currentFactory !== null
-                  ? ({
-                      kind: 'ready',
-                      current: {
-                        factory: currentFactory,
-                        fetchedAtMs: currentFactory.refreshedAtMs,
-                      },
-                    } satisfies FactoryLoadState)
-                  : { kind: 'never-loaded' }
-                : loader.loadState,
+              loadState: factoryLoadState,
               configNotice: this.nav.demoMode ? null : loader.configNotice,
               cacheNotice: this.nav.demoMode ? null : loader.cacheNotice,
               boardConfigControls:
@@ -850,7 +892,7 @@ export default class SpacesPlus extends View {
               collapsedPhases,
               focusedPhaseId: this.nav.focusedPhaseId,
               narrowBranch: this.nav.narrowFactoryBranch,
-              familyKey: this.nav.familyKey,
+              family: boardFamily,
               canvasWidth,
               canvasHeight,
               nowMs: this.nowMs,
@@ -899,6 +941,7 @@ export default class SpacesPlus extends View {
             inspectorScrollHandle: this.inspectorScrollHandle,
             laneScrollHandle: this.laneScrollHandle,
             familyKey: this.nav.familyKey,
+            family: inspectorFamily,
             handlers: this.inspectorHandlers,
           })
         : null;

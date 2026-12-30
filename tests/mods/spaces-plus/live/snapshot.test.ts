@@ -16,7 +16,10 @@ import {
 } from '../../../../src/mods/spaces-plus/model/mode.ts';
 import { isSystemAttentionLastKnown } from '../../../../src/mods/spaces-plus/model/select/fleet.ts';
 import { resolveSelection } from '../../../../src/mods/spaces-plus/model/select/selection.ts';
-import { indexSnapshot } from '../../../../src/mods/spaces-plus/model/select/snapshot-index.ts';
+import {
+  indexSnapshot,
+  recentEventsAsc,
+} from '../../../../src/mods/spaces-plus/model/select/snapshot-index.ts';
 import type {
   LiveInput,
   RawAgent,
@@ -1221,8 +1224,12 @@ describe('buildLiveSnapshot', () => {
       ['planet:t3', null],
     ]);
     expect(index.eventsDesc.map((e) => e.bodyId)).toEqual(['planet:t2', 'planet:t1', 'planet:t3']);
-    // eventsAsc places null timestamps before timed events so footer .slice(-6) prefers timed ones
-    expect(index.eventsAsc.map((e) => e.bodyId)).toEqual(['planet:t1', 'planet:t3', 'planet:t2']);
+    // recentEventsAsc places null timestamps before timed events so the footer prefers timed ones
+    expect(recentEventsAsc(index.eventsDesc, 6).map((e) => e.bodyId)).toEqual([
+      'planet:t1',
+      'planet:t3',
+      'planet:t2',
+    ]);
   });
 
   test('direct space resolution prefixes remote agent.space and blocks local bodies from matching remote spaces', () => {
