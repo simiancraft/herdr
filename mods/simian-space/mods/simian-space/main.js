@@ -3879,7 +3879,6 @@ function buildFactorySnapshot(pages, rawBlueprint, fetchedAtMs, options) {
 
 // src/mods/simian-space/io/cache.ts
 var DATA_SUBDIR = "data/simian-space";
-var LEGACY_DATA_SUBDIR = "data/spaces-plus";
 var BOARD_CONFIG_FILE = "board-config.json";
 var FACTORY_CACHE_FILE = "factory-cache.json";
 var BOARD_CONFIG_VERSION = 1;
@@ -4219,10 +4218,10 @@ function parseCachedFactory(raw) {
     factory
   };
 }
-function resolveDataFile(fileName, deps, subdir = DATA_SUBDIR) {
+function resolveDataFile(fileName, deps) {
   const homeDir = (deps?.appHome ?? appHome)();
   const normalizedHome = homeDir.replace(/[\\/]+$/, "");
-  return `${normalizedHome}/${subdir}/${fileName}`;
+  return `${normalizedHome}/${DATA_SUBDIR}/${fileName}`;
 }
 async function readJsonFileDetailed(path, deps) {
   const read = deps?.readTextFile ?? readTextFile;
@@ -4230,13 +4229,13 @@ async function readJsonFileDetailed(path, deps) {
   try {
     text = await read(path);
   } catch {
-    return { exists: true, parsed: null, unreadable: true };
+    return { parsed: null, unreadable: true };
   }
-  if (text === null) return { exists: false, parsed: null, unreadable: false };
+  if (text === null) return { parsed: null, unreadable: false };
   try {
-    return { exists: true, parsed: JSON.parse(text), unreadable: false };
+    return { parsed: JSON.parse(text), unreadable: false };
   } catch {
-    return { exists: true, parsed: null, unreadable: false };
+    return { parsed: null, unreadable: false };
   }
 }
 async function readJsonFile(path, deps) {
@@ -4274,20 +4273,8 @@ async function writeCompactJsonFile(path, payload, deps) {
 }
 async function loadBoardConfigDetailed(deps) {
   const path = resolveDataFile(BOARD_CONFIG_FILE, deps);
-  const current = await readJsonFileDetailed(path, deps);
-  if (current.exists) {
-    return { config: parseBoardConfig(current.parsed), unreadable: current.unreadable };
-  }
-  const legacyPath = resolveDataFile(BOARD_CONFIG_FILE, deps, LEGACY_DATA_SUBDIR);
-  const legacy = await readJsonFileDetailed(legacyPath, deps);
-  if (legacy.unreadable) {
-    return { config: null, unreadable: true };
-  }
-  const migrated = parseBoardConfig(legacy.parsed);
-  if (migrated !== null) {
-    await saveBoardConfig(migrated, deps);
-  }
-  return { config: migrated, unreadable: false };
+  const { parsed, unreadable } = await readJsonFileDetailed(path, deps);
+  return { config: parseBoardConfig(parsed), unreadable };
 }
 async function loadBoardConfig(deps) {
   return (await loadBoardConfigDetailed(deps)).config;
