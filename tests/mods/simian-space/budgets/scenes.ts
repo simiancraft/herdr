@@ -366,7 +366,7 @@ export const INSPECTOR_BUDGETS: readonly BudgetRow[] = [
       '172 synthetic cards in one station lane (40 discrepancies), virtualized 760px + 2 overscan',
     measuredElements: 166,
     ceilingElements: 183,
-    measuredHostCalls: 1050,
+    measuredHostCalls: 1049,
     ceilingHostCalls: 1153,
     virtualViewport: LIST_VIEWPORT,
     render: () =>
@@ -381,7 +381,7 @@ export const INSPECTOR_BUDGETS: readonly BudgetRow[] = [
     scene: '172 synthetic cards in station with partial metrics so Not reported line renders',
     measuredElements: 161,
     ceilingElements: 178,
-    measuredHostCalls: 1018,
+    measuredHostCalls: 1017,
     ceilingHostCalls: 1118,
     virtualViewport: LIST_VIEWPORT,
     render: () =>

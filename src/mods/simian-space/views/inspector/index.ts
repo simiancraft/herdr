@@ -1,18 +1,18 @@
 import type { NativeElement } from 'gpui-kit';
-import { div } from 'gpui-kit';
 import { resolveSelection } from '../../model/select/selection.ts';
+import { emptyState } from '../../ui/empty.ts';
 import { renderExchangeInspector } from '../demo/exchange.ts';
 import { renderWorkstationInspector } from '../demo/workstation.ts';
-import { renderAttentionInspector } from './attention.ts';
-import { renderBodyInspector } from './body.ts';
-import { renderCardInspector } from './card.ts';
-import { renderDecisionsInspector } from './decisions.ts';
-import { renderEventInspector } from './event.ts';
 import type { InspectorProps } from './layout.ts';
 import { inspectorFrame } from './layout.ts';
-import { renderMachineInspector } from './machine.ts';
-import { renderStationInspector } from './station.ts';
-import { renderSystemInspector } from './system.ts';
+import { renderAttentionInspector } from './subjects/attention.ts';
+import { renderBodyInspector } from './subjects/body.ts';
+import { renderCardInspector } from './subjects/card.ts';
+import { renderDecisionsInspector } from './subjects/decisions.ts';
+import { renderEventInspector } from './subjects/event.ts';
+import { renderMachineInspector } from './subjects/machine.ts';
+import { renderStationInspector } from './subjects/station.ts';
+import { renderSystemInspector } from './subjects/system.ts';
 
 export function renderInspector(props: InspectorProps): NativeElement | null {
   const { t, selection, snapshot, index } = props;
@@ -23,12 +23,12 @@ export function renderInspector(props: InspectorProps): NativeElement | null {
       return null;
     case 'gone':
       return inspectorFrame(props, `${resolved.what} unavailable`, 'No longer present', [
-        div()
-          .text_size(13.5)
-          .text_color(t.textMuted)
-          .child(
-            `This ${resolved.what.toLowerCase()} is no longer present in the current snapshot.`,
-          ),
+        emptyState(t, {
+          variant: 'inline',
+          tone: 'muted',
+          size: 'md',
+          description: `This ${resolved.what.toLowerCase()} is no longer present in the current snapshot.`,
+        }),
       ]);
     case 'machine':
       return renderMachineInspector(props, resolved.machine);

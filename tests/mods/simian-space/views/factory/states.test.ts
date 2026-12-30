@@ -1,6 +1,6 @@
 /**
  * Behavioral UI tests for Factory load states and board settings form
- * (`ui/factory/index.ts`, `ui/factory/config.ts`, `main.ts` Enter submit):
+ * (`views/factory/index.ts`, `views/factory/parts/board-config-form.ts`, `main.ts` Enter submit):
  * - Failed first load (`Retry`, `Board settings`)
  * - Stale banner with age and failure text, keeping last complete snapshot visible
  * - `"Board is empty"` ready state distinct from failed first load
@@ -83,7 +83,7 @@ function makeBoardControls(overrides: Record<string, unknown> = {}): Record<stri
   };
 }
 
-describe('Factory load states and board settings form (H14 group 2)', () => {
+describe('Factory load states and board settings form', () => {
   const demoSnap = buildDemoSnapshot(NOW);
   const demoIdx = indexSnapshot(demoSnap);
   const demoFac = demoSnap.factories[0] as Factory;

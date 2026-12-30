@@ -1,3 +1,8 @@
+/**
+ * Named-zone layouts and shared view contracts for the Factory screen.
+ * Layout functions arrange pre-built zones and geometry numbers only, with zero domain values.
+ */
+
 import type { InputState, ScrollHandle } from 'gpui-base';
 import { h_flex, v_flex } from 'gpui-base';
 import type { Context, NativeElement } from 'gpui-kit';
@@ -9,6 +14,11 @@ import type { SnapshotIndex } from '../../model/select/snapshot-index.ts';
 import type { FactoryColumn, SelectionTarget } from '../../model/types.ts';
 import { separator } from '../../ui/separator.ts';
 import type { UiTokens } from '../../ui/tokens.ts';
+import { RULE, SPACE } from '../../ui/tokens.ts';
+
+const FACTORY_CARD_MAX_W = 460;
+const STATE_CARD_COMPACT_H = 360;
+const STATE_CARD_CENTER_H = 400;
 
 export interface FactoryConfigControls {
   configuredUrl: string | null;
@@ -61,7 +71,7 @@ export interface FactoryViewProps {
   handlers: FactoryViewHandlers;
 }
 
-interface FactoryWorkspaceZones {
+export interface FactoryWorkspaceZones {
   scrollHandle?: ScrollHandle | null | undefined;
   pauseBannerZone: NativeElement | null;
   statusBannerZone: NativeElement | null;
@@ -74,17 +84,31 @@ interface FactoryWorkspaceZones {
   legendZone: NativeElement;
 }
 
+export interface BoardConfigCardZones {
+  t: UiTokens;
+  budget: BoardConfigLayoutBudget;
+  headerZone: NativeElement;
+  bodyZone: NativeElement;
+  footerZone: NativeElement;
+}
+
+export interface FactoryStateCardZones {
+  t: UiTokens;
+  contentZone: NativeElement;
+  canvasHeight: number;
+}
+
 /** Named-zone layout for the routed factory production flow view. */
 export function factoryWorkspaceLayout(zones: FactoryWorkspaceZones): NativeElement {
   const root = v_flex()
     .id('factory-canvas-scroll')
     .w_full()
     .flex_1()
-    .min_h(0)
+    .min_h(SPACE.s0)
     .overflow_y_scrollbar()
-    .px(20)
-    .py(16)
-    .gap(12);
+    .px(SPACE.s20)
+    .py(SPACE.s16)
+    .gap(SPACE.s12);
   if (zones.scrollHandle) {
     root.track_scroll(zones.scrollHandle);
   }
@@ -112,14 +136,6 @@ export function factoryWorkspaceLayout(zones: FactoryWorkspaceZones): NativeElem
     .child(zones.legendZone);
 }
 
-interface BoardConfigCardZones {
-  t: UiTokens;
-  budget: BoardConfigLayoutBudget;
-  headerZone: NativeElement;
-  bodyZone: NativeElement;
-  footerZone: NativeElement;
-}
-
 /**
  * Bounded board-settings card: stays strictly between the top and bottom bars,
  * pins header and Save/Cancel footer, and scrolls its body inside a definite height.
@@ -128,27 +144,27 @@ export function boardConfigCardLayout(zones: BoardConfigCardZones): NativeElemen
   const { t, budget, headerZone, bodyZone, footerZone } = zones;
   return v_flex()
     .size_full()
-    .min_h(0)
+    .min_h(SPACE.s0)
     .items_center()
     .justify_center()
-    .px(16)
+    .px(SPACE.s16)
     .py(budget.outerPadY)
     .child(
       v_flex()
         .id('factory-config-card')
         .w_full()
-        .max_w(460)
+        .max_w(FACTORY_CARD_MAX_W)
         .h(budget.cardHeight)
         .flex_none()
         .bg(t.panelDenseBg)
-        .border(1)
+        .border(RULE.hairline)
         .border_color(t.hairline)
         .child(
           h_flex()
             .w_full()
             .h(budget.headerHeight)
             .flex_none()
-            .px(16)
+            .px(SPACE.s16)
             .items_center()
             .child(headerZone),
         )
@@ -161,8 +177,8 @@ export function boardConfigCardLayout(zones: BoardConfigCardZones): NativeElemen
               .h(budget.bodyHeight)
               .flex_none()
               .overflow_y_scrollbar()
-              .px(16)
-              .py(12)
+              .px(SPACE.s16)
+              .py(SPACE.s12)
               .child(bodyZone),
           ),
         )
@@ -172,39 +188,36 @@ export function boardConfigCardLayout(zones: BoardConfigCardZones): NativeElemen
             .w_full()
             .h(budget.footerHeight)
             .flex_none()
-            .px(16)
+            .px(SPACE.s16)
             .items_center()
-            .gap(8)
+            .gap(SPACE.s8)
             .child(footerZone),
         ),
     );
 }
 
 /** Centered, height-bounded message layout for loading, failed, or empty factory states. */
-export function factoryStateCardLayout(
-  t: UiTokens,
-  content: NativeElement,
-  canvasHeight: number,
-): NativeElement {
-  const padY = canvasHeight < 360 ? 12 : 24;
+export function factoryStateCardLayout(zones: FactoryStateCardZones): NativeElement {
+  const { t, contentZone, canvasHeight } = zones;
+  const padY = canvasHeight < STATE_CARD_COMPACT_H ? SPACE.s12 : SPACE.s24;
   return v_flex()
     .w_full()
     .flex_1()
-    .min_h(0)
+    .min_h(SPACE.s0)
     .overflow_y_scrollbar()
     .items_center()
-    .when(canvasHeight >= 400, (el) => el.justify_center())
-    .px(16)
+    .when(canvasHeight >= STATE_CARD_CENTER_H, (el) => el.justify_center())
+    .px(SPACE.s16)
     .py(padY)
     .child(
       h_flex()
         .w_full()
-        .max_w(460)
+        .max_w(FACTORY_CARD_MAX_W)
         .flex_none()
         .bg(t.panelDenseBg)
-        .border(1)
+        .border(RULE.hairline)
         .border_color(t.hairline)
-        .p(20)
-        .child(div().w_full().min_w(0).child(content)),
+        .p(SPACE.s20)
+        .child(div().w_full().min_w(SPACE.s0).child(contentZone)),
     );
 }

@@ -1,0 +1,350 @@
+import { h_flex, v_flex } from 'gpui-base';
+import type { NativeElement } from 'gpui-kit';
+import { div, svg } from 'gpui-kit';
+import { contextMeter } from '../../../marks/context-meter.ts';
+import { blockedKindBadge } from '../../../marks/request-kind-badge.ts';
+import { statusBadge } from '../../../marks/status-badge.ts';
+import { actionTooltip } from '../../../model/actions.ts';
+import { ICONS } from '../../../model/assets.ts';
+import {
+  bodyLabel,
+  formatBodyLocationRows,
+  formatModel,
+  formatRoleHeading,
+  summarizeBodyMeasurements,
+} from '../../../model/format/agent.ts';
+import { formatRequestDirectory } from '../../../model/format/path.ts';
+import { formatReportedRequest } from '../../../model/format/request.ts';
+import { formatAgeAgo, formatAgeLabel, formatClock } from '../../../model/format/time.ts';
+import { isHostUnavailable } from '../../../model/select/availability.ts';
+import type { Body } from '../../../model/types.ts';
+import { actionButton } from '../../../ui/action-button.ts';
+import { sectionEyebrow } from '../../../ui/eyebrow.ts';
+import { kvRow } from '../../../ui/key-value-row.ts';
+import { kvTailRow } from '../../../ui/key-value-tail-row.ts';
+import { separator } from '../../../ui/separator.ts';
+import { tailLine } from '../../../ui/tail-line.ts';
+import type { UiTokens } from '../../../ui/tokens.ts';
+import { CONTROL, ICON_SIZE, RULE, SPACE, TEXT_SIZE } from '../../../ui/tokens.ts';
+import type { InspectorProps } from '../layout.ts';
+import { inspectorFrame } from '../layout.ts';
+import { renderBodyRelatedSection } from '../parts/body-related.ts';
+import { reportedMessage } from '../parts/reported-message.ts';
+
+type BodyMeasurements = ReturnType<typeof summarizeBodyMeasurements>;
+
+/** Inspector view for a single planet or moon body, composed from focused section builders. */
+export function renderBodyInspector(props: InspectorProps, planet: Body): NativeElement {
+  const { t, snapshot, index } = props;
+  const moons = index.moonsByParent.get(planet.id) ?? [];
+  const parent = planet.parentId !== null ? (index.bodyById.get(planet.parentId) ?? null) : null;
+  const workstation =
+    planet.workstationId !== null
+      ? (index.workstationById.get(planet.workstationId) ?? null)
+      : null;
+  const recentExchanges = snapshot.exchanges.filter(
+    (ex) => ex.fromId === planet.id || ex.toId === planet.id,
+  );
+  const measurements = summarizeBodyMeasurements(planet);
+  const hasRelatedWork =
+    parent !== null ||
+    moons.length > 0 ||
+    planet.processes.length > 0 ||
+    (planet.cardNumber !== null && planet.factoryId !== null) ||
+    workstation !== null ||
+    recentExchanges.length > 0;
+
+  const body: NativeElement[] = [
+    renderStatusSection(props, planet),
+    separator(t),
+    renderIdentitySection(props, planet, measurements),
+  ];
+
+  const resourcesSection = renderResourcesSection(t, planet, measurements);
+  if (resourcesSection !== null) {
+    body.push(...resourcesSection);
+  }
+
+  if (hasRelatedWork) {
+    body.push(
+      separator(t),
+      renderBodyRelatedSection(props, planet, {
+        parent,
+        moons,
+        workstation,
+        recentExchanges,
+      }),
+    );
+  }
+
+  if (planet.history.length > 0) {
+    body.push(separator(t), renderHistorySection(t, planet));
+  }
+
+  return inspectorFrame(
+    props,
+    bodyLabel(planet),
+    `${formatRoleHeading(planet.role)} · ${planet.address}`,
+    body,
+    renderBodyActionFooter(props, planet),
+  );
+}
+
+function renderStatusSection(props: InspectorProps, planet: Body): NativeElement {
+  const { t, index, nowMs, handlers } = props;
+  const isZoomed = props.isZoomed ?? false;
+  const lastActionAgo = formatAgeAgo(planet.lastActionAtMs, nowMs);
+  const lastActionLabel =
+    lastActionAgo !== null
+      ? `Last action (${lastActionAgo}): ${planet.lastAction ?? ''}`
+      : `Last action: ${planet.lastAction ?? ''}`;
+
+  return v_flex()
+    .gap(SPACE.s8)
+    .child(
+      h_flex()
+        .w_full()
+        .items_center()
+        .justify_between()
+        .child(
+          statusBadge(t, planet.status, {
+            lastKnown: isHostUnavailable(planet, index),
+            ...(planet.sinceMs !== null
+              ? { suffix: formatAgeLabel(planet.sinceMs, nowMs, planet.sinceSource) }
+              : {}),
+          }),
+        )
+        .when(!isZoomed, (el) =>
+          el.child(
+            h_flex()
+              .id('insp-zoom-planet')
+              .h(CONTROL.buttonSmH)
+              .px(SPACE.s9)
+              .items_center()
+              .border(RULE.hairline)
+              .border_color(t.hairline)
+              .text_size(TEXT_SIZE.body)
+              .text_color(t.text)
+              .cursor_pointer()
+              .hover((s) => s.bg(t.hoverBg).border_color(t.borderStrong))
+              .on_click((_e, cx) => {
+                cx.stop_propagation();
+                handlers.onZoomPlanet(planet.id, cx);
+              })
+              .child('Zoom'),
+          ),
+        ),
+    )
+    .when(planet.status === 'blocked', (el) => el.child(renderBlockedRequestCallout(t, planet)))
+    .when(
+      planet.status !== 'blocked' ||
+        (planet.currentTask !== null && planet.currentTask !== planet.blockedRequest),
+      (el) => el.child(reportedMessage(t, planet.currentTask, 'No status message reported')),
+    )
+    .when(planet.title !== null, (el) => el.child(kvRow(t, 'Title', planet.title ?? '')))
+    .when(planet.lastAction !== null, (el) =>
+      el.child(div().text_size(TEXT_SIZE.body).text_color(t.textMuted).child(lastActionLabel)),
+    );
+}
+
+function renderBlockedRequestCallout(t: UiTokens, planet: Body): NativeElement {
+  const requestDir = formatRequestDirectory(planet.cwd);
+  const req = formatReportedRequest(planet.blockedRequest);
+
+  return v_flex()
+    .p(SPACE.s10)
+    .gap(SPACE.s6)
+    .bg(t.blockedFill)
+    .border_l(RULE.accent)
+    .border_color(t.blocked)
+    .child(
+      h_flex()
+        .w_full()
+        .items_center()
+        .justify_between()
+        .gap(SPACE.s8)
+        .child(
+          h_flex()
+            .items_center()
+            .gap(SPACE.s6)
+            .child(svg(ICONS.attention).size(ICON_SIZE.md).flex_none().text_color(t.blocked))
+            .child(
+              div()
+                .text_size(TEXT_SIZE.compact)
+                .font_semibold()
+                .text_color(t.blocked)
+                .child('NEEDS YOU'),
+            ),
+        )
+        .when(planet.blockedKind !== null, (badgeEl) =>
+          planet.blockedKind !== null
+            ? badgeEl.child(blockedKindBadge(t, planet.blockedKind))
+            : badgeEl,
+        ),
+    )
+    .child(
+      div()
+        .text_size(TEXT_SIZE.subhead)
+        .text_color(req.known ? t.text : t.textMuted)
+        .child(req.text),
+    )
+    .when(requestDir !== null, (dirEl) =>
+      dirEl.child(
+        tailLine(t, requestDir ?? '', {
+          id: `body-req-dir-${planet.id}`,
+          tooltip: planet.cwd ?? '',
+          size: TEXT_SIZE.compact,
+          color: t.textDim,
+        }),
+      ),
+    );
+}
+
+function renderIdentitySection(
+  props: InspectorProps,
+  planet: Body,
+  measurements: BodyMeasurements,
+): NativeElement {
+  const { t, index } = props;
+  const fullDir = planet.cwd !== null && planet.cwd.trim().length > 0 ? planet.cwd.trim() : null;
+
+  return v_flex()
+    .gap(SPACE.s6)
+    .child(kvRow(t, 'Software', planet.software ?? 'Unknown', planet.software === null))
+    .child(kvRow(t, 'Model', formatModel(planet), planet.modelName === null))
+    .when(measurements.hasAccount, (el) =>
+      el.child(
+        kvRow(
+          t,
+          'Account',
+          `${planet.account ?? ''}${planet.accountInferred ? ' (inferred)' : ''}`,
+        ),
+      ),
+    )
+    .children(
+      formatBodyLocationRows(planet, index.systemById.get(planet.systemId) ?? null).map((row) =>
+        kvRow(t, row.label, row.value),
+      ),
+    )
+    .when(planet.ownSpaceName !== null, (el) =>
+      el.child(kvRow(t, 'Own space', planet.ownSpaceName ?? '')),
+    )
+    .when(fullDir !== null, (el) =>
+      el.child(
+        kvTailRow(t, 'Directory', fullDir ?? '', {
+          id: `insp-body-dir-${planet.id}`,
+          tooltip: planet.cwd ?? '',
+        }),
+      ),
+    );
+}
+
+function renderResourcesSection(
+  t: UiTokens,
+  planet: Body,
+  measurements: BodyMeasurements,
+): NativeElement[] | null {
+  if (measurements.hasAnyResource) {
+    return [
+      separator(t),
+      v_flex()
+        .gap(SPACE.s8)
+        .child(sectionEyebrow(t, 'Resources'))
+        .when(measurements.hasContext, (el) =>
+          el.child(contextMeter(t, planet.contextUsed, planet.contextCapacity, false)),
+        )
+        .when(measurements.hasRate, (el) =>
+          el.child(kvRow(t, 'Token rate', planet.rateLabel ?? '')),
+        )
+        .when(measurements.hasModelSize, (el) =>
+          el.child(kvRow(t, 'Model size', planet.modelSizeLabel ?? '')),
+        )
+        .when(measurements.unavailableLine !== null, (el) =>
+          el.child(
+            div()
+              .text_size(TEXT_SIZE.compact)
+              .text_color(t.textDim)
+              .child(measurements.unavailableLine ?? ''),
+          ),
+        ),
+    ];
+  }
+  if (measurements.unavailableLine !== null) {
+    return [
+      div().text_size(TEXT_SIZE.compact).text_color(t.textDim).child(measurements.unavailableLine),
+    ];
+  }
+  return null;
+}
+
+function renderHistorySection(t: UiTokens, planet: Body): NativeElement {
+  return v_flex()
+    .gap(SPACE.s8)
+    .child(sectionEyebrow(t, 'History', String(planet.history.length)))
+    .children(
+      planet.history.map((entry) =>
+        v_flex()
+          .gap(SPACE.s2)
+          .py(SPACE.s3)
+          .child(
+            h_flex()
+              .justify_between()
+              .text_size(TEXT_SIZE.caption)
+              .child(div().text_color(t.textDim).child(entry.source))
+              .child(div().text_color(t.textDim).child(formatClock(entry.atMs))),
+          )
+          .child(div().text_size(TEXT_SIZE.bodyLg).text_color(t.textMuted).child(entry.summary)),
+      ),
+    );
+}
+
+function renderBodyActionFooter(props: InspectorProps, planet: Body): NativeElement {
+  const { t, handlers } = props;
+  const actions = props.bodyActionsFor(planet);
+
+  return h_flex()
+    .w_full()
+    .gap(SPACE.s6)
+    .child(
+      actionButton(t, {
+        id: 'act-peek',
+        icon: ICONS.peek,
+        label: 'Peek',
+        disabled: !actions.peek.available,
+        tooltip: actionTooltip(actions.peek),
+        onClick: (cx) => handlers.onPeekAgent(planet, cx),
+      }),
+    )
+    .child(
+      actionButton(t, {
+        id: 'act-assist',
+        icon: ICONS.assist,
+        label: 'Assist',
+        danger: planet.status === 'blocked',
+        disabled: !actions.assist.available,
+        tooltip: actionTooltip(actions.assist),
+        onClick: (cx) => handlers.onAssistAgent(planet, cx),
+      }),
+    )
+    .child(
+      actionButton(t, {
+        id: 'act-focus',
+        icon: ICONS.focus,
+        label: 'Focus',
+        disabled: !actions.focus.available,
+        tooltip: actionTooltip(actions.focus),
+        onClick: (cx) => handlers.onFocusAgent(planet, cx),
+      }),
+    )
+    .child(
+      actionButton(t, {
+        id: 'act-pin',
+        icon: ICONS.pin,
+        label: actions.pin.label,
+        active: actions.pin.active,
+        disabled: !actions.pin.availability.available,
+        tooltip: actionTooltip(actions.pin.availability),
+        onClick: (cx) => handlers.onTogglePinAgent(planet, cx),
+      }),
+    );
+}

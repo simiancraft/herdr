@@ -1,0 +1,197 @@
+import { h_flex, v_flex } from 'gpui-base';
+import type { NativeElement } from 'gpui-kit';
+import { div } from 'gpui-kit';
+import { blockedKindBadge } from '../../../marks/request-kind-badge.ts';
+import { actionTooltip } from '../../../model/actions.ts';
+import { ICONS } from '../../../model/assets.ts';
+import { bodyLabel, describeBodyLocation } from '../../../model/format/agent.ts';
+import { UNAVAILABLE_LAST_KNOWN_LABEL } from '../../../model/format/fleet.ts';
+import { formatRequestDirectory } from '../../../model/format/path.ts';
+import { formatReportedRequest } from '../../../model/format/request.ts';
+import { formatAgeLabel } from '../../../model/format/time.ts';
+import { MAX_ATTENTION_ITEMS } from '../../../model/nav/state.ts';
+import { isHostUnavailable } from '../../../model/select/availability.ts';
+import type { AttentionItem } from '../../../model/types.ts';
+import { actionButton } from '../../../ui/action-button.ts';
+import { tailLine } from '../../../ui/tail-line.ts';
+import { RULE, SPACE, TEXT_SIZE } from '../../../ui/tokens.ts';
+import type { InspectorProps } from '../layout.ts';
+import { inspectorFrame } from '../layout.ts';
+
+export function renderAttentionInspector(
+  props: InspectorProps,
+  items: readonly AttentionItem[],
+): NativeElement {
+  const { t, expandedLists } = props;
+  const showAllAttention = expandedLists.has('attention');
+  const visibleItems = showAllAttention ? items : items.slice(0, MAX_ATTENTION_ITEMS);
+  const hiddenCount = items.length - visibleItems.length;
+
+  const body: NativeElement[] = [
+    div()
+      .text_size(TEXT_SIZE.bodyLg)
+      .text_color(t.textMuted)
+      .child(
+        'Distinct agents explicitly requesting input, ordered oldest first. Factory decisions are tracked separately.',
+      ),
+    ...(visibleItems.length > 0
+      ? visibleItems.map((item) => renderAttentionCard(props, item))
+      : [
+          div()
+            .py(SPACE.s14)
+            .text_size(TEXT_SIZE.leadLg)
+            .text_color(t.working)
+            .child('All quiet. No agents are waiting on you right now.'),
+        ]),
+    ...renderAttentionPagination(props, items.length, hiddenCount, showAllAttention),
+  ];
+
+  return inspectorFrame(props, `Needs you (${items.length})`, 'Oldest agent requests first', body);
+}
+
+function renderAttentionCard(props: InspectorProps, item: AttentionItem): NativeElement {
+  const { t, index } = props;
+  const planet = index.bodyById.get(item.bodyId);
+  const unavailable = isHostUnavailable(item, index);
+  const requestDir = formatRequestDirectory(planet?.cwd ?? null);
+  const loc = describeBodyLocation(item, index.systemById.get(item.systemId) ?? null);
+  const metaLine = `${loc.placedSystemLabel}${item.parentName ? ` · parent: ${item.parentName}` : ''}${loc.separateHostMachine !== null ? ` · host: ${loc.separateHostMachine}` : ''} · ${item.address}`;
+  const req = formatReportedRequest(item.requestSummary);
+
+  return v_flex()
+    .id(`needs-item-${item.id}`)
+    .p(SPACE.s11)
+    .gap(SPACE.s7)
+    .bg(t.cardBg)
+    .border_l(RULE.accent)
+    .border_color(t.blocked)
+    .child(renderAttentionCardHeader(props, item))
+    .child(div().text_size(TEXT_SIZE.compact).text_color(t.textDim).child(metaLine))
+    .when(unavailable, (el) =>
+      el.child(
+        div()
+          .text_size(TEXT_SIZE.compact)
+          .font_medium()
+          .text_color(t.textMuted)
+          .child(UNAVAILABLE_LAST_KNOWN_LABEL),
+      ),
+    )
+    .child(
+      div()
+        .text_size(TEXT_SIZE.leadLg)
+        .text_color(req.known ? t.text : t.textMuted)
+        .child(req.text),
+    )
+    .when(requestDir !== null, (el) =>
+      el.child(
+        tailLine(t, requestDir ?? '', {
+          id: `needs-dir-${item.id}`,
+          tooltip: planet?.cwd ?? '',
+          size: TEXT_SIZE.compact,
+          color: t.textDim,
+        }),
+      ),
+    )
+    .when(item.lastExchange !== null, (el) =>
+      el.child(
+        div()
+          .text_size(TEXT_SIZE.body)
+          .text_color(t.textMuted)
+          .child(item.lastExchange ?? ''),
+      ),
+    )
+    .child(renderAttentionCardActions(props, item));
+}
+
+function renderAttentionCardHeader(props: InspectorProps, item: AttentionItem): NativeElement {
+  const { t, nowMs } = props;
+  return h_flex()
+    .justify_between()
+    .items_center()
+    .gap(SPACE.s8)
+    .child(
+      h_flex()
+        .items_center()
+        .gap(SPACE.s6)
+        .min_w(SPACE.s0)
+        .child(
+          div()
+            .text_size(TEXT_SIZE.subhead)
+            .font_semibold()
+            .text_color(t.text)
+            .truncate()
+            .child(bodyLabel({ label: item.name, role: item.role })),
+        )
+        .when(item.blockedKind !== null, (badgeEl) =>
+          item.blockedKind !== null
+            ? badgeEl.child(blockedKindBadge(t, item.blockedKind))
+            : badgeEl,
+        ),
+    )
+    .child(
+      div()
+        .flex_none()
+        .text_size(TEXT_SIZE.compact)
+        .font_semibold()
+        .text_color(t.blocked)
+        .child(`waiting ${formatAgeLabel(item.waitingSinceMs, nowMs)}`),
+    );
+}
+
+function renderAttentionCardActions(props: InspectorProps, item: AttentionItem): NativeElement {
+  const { t, index, handlers } = props;
+  const planet = index.bodyById.get(item.bodyId);
+  const assist = props.attentionAssistFor(planet !== undefined);
+
+  return h_flex()
+    .gap(SPACE.s6)
+    .pt(SPACE.s2)
+    .child(
+      actionButton(t, {
+        id: `needs-inspect-${item.id}`,
+        label: 'Inspect',
+        onClick: (cx) => handlers.onZoomPlanet(item.bodyId, cx),
+      }),
+    )
+    .child(
+      actionButton(t, {
+        id: `needs-assist-${item.id}`,
+        icon: ICONS.assist,
+        label: 'Assist',
+        danger: true,
+        disabled: !assist.available,
+        tooltip: actionTooltip(assist),
+        onClick: (cx) => {
+          if (planet) handlers.onAssistAgent(planet, cx);
+        },
+      }),
+    );
+}
+
+function renderAttentionPagination(
+  props: InspectorProps,
+  totalCount: number,
+  hiddenCount: number,
+  showAllAttention: boolean,
+): NativeElement[] {
+  const { t, handlers } = props;
+  if (hiddenCount > 0) {
+    return [
+      actionButton(t, {
+        id: 'needs-show-all',
+        label: `+${hiddenCount} more waiting · Show all`,
+        onClick: (cx) => handlers.onToggleExpandedList('attention', cx),
+      }),
+    ];
+  }
+  if (showAllAttention && totalCount > MAX_ATTENTION_ITEMS) {
+    return [
+      actionButton(t, {
+        id: 'needs-show-less',
+        label: `Show top ${MAX_ATTENTION_ITEMS} oldest`,
+        onClick: (cx) => handlers.onToggleExpandedList('attention', cx),
+      }),
+    ];
+  }
+  return [];
+}

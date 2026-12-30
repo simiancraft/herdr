@@ -1,15 +1,16 @@
 import { v_flex } from 'gpui-base';
 import type { NativeElement } from 'gpui-kit';
 import { div } from 'gpui-kit';
-import { formatEventDisplay } from '../../model/format/event.ts';
-import { formatEventInspectorTime } from '../../model/format/time.ts';
-import { eventBadgePresentation } from '../../model/mode.ts';
-import type { TimelineEvent } from '../../model/types.ts';
-import { actionButton } from '../../ui/action-button.ts';
-import { kvRow } from '../../ui/key-value-row.ts';
-import { separator } from '../../ui/separator.ts';
-import type { InspectorProps } from './layout.ts';
-import { inspectorFrame } from './layout.ts';
+import { formatEventDisplay } from '../../../model/format/event.ts';
+import { formatEventInspectorTime } from '../../../model/format/time.ts';
+import { eventBadgePresentation } from '../../../model/mode.ts';
+import type { TimelineEvent } from '../../../model/types.ts';
+import { actionButton } from '../../../ui/action-button.ts';
+import { labelValue } from '../../../ui/label-value.ts';
+import { separator } from '../../../ui/separator.ts';
+import { SPACE, TEXT_SIZE } from '../../../ui/tokens.ts';
+import type { InspectorProps } from '../layout.ts';
+import { inspectorFrame } from '../layout.ts';
 
 export function renderEventInspector(props: InspectorProps, ev: TimelineEvent): NativeElement {
   const { t, index, nowMs, handlers, eventsPresentation } = props;
@@ -26,11 +27,23 @@ export function renderEventInspector(props: InspectorProps, ev: TimelineEvent): 
 
   const body: NativeElement[] = [
     v_flex()
-      .gap(6)
-      .child(kvRow(t, eventsPresentation.inspectorKindLabel, badge.label, badge.tone === 'unknown'))
-      .child(kvRow(t, eventsPresentation.inspectorTimeLabel, timeInfo.value, timeInfo.muted)),
+      .gap(SPACE.s6)
+      .child(
+        labelValue(t, {
+          label: eventsPresentation.inspectorKindLabel,
+          value: badge.label,
+          muted: badge.tone === 'unknown',
+        }),
+      )
+      .child(
+        labelValue(t, {
+          label: eventsPresentation.inspectorTimeLabel,
+          value: timeInfo.value,
+          muted: timeInfo.muted,
+        }),
+      ),
     separator(t),
-    div().text_size(14).text_color(t.text).child(eventText.detail),
+    div().text_size(TEXT_SIZE.subhead).text_color(t.text).child(eventText.detail),
   ];
 
   const footer =
