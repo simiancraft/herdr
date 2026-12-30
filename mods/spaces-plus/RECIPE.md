@@ -29,7 +29,7 @@ For the side-by-side layout, use the layout picker or run
 herdr-app do layout.switch '{"name":"spaces-plus"}'
 ```
 
-## Connect a board
+### Connect a board
 
 1. Open **Factories** in **Live**. Paste the HTTPS URL of a GitHub Projects v2 project owned by an organization or user. A project view URL works too. The mod reads the entire project, including cards hidden by the view’s filters.
 2. Choose **This machine** or another connected machine where GitHub CLI (`gh`) is installed and signed in with permission to read the project. Choose **Save & load**. Use **Board** to change the URL or machine later.
