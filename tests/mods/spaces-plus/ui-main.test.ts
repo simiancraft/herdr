@@ -460,4 +460,64 @@ describe('SpacesPlus main.ts call-site pins (Review 9 step 6)', () => {
       view.close(cx);
     }
   });
+
+  test('F2 main.ts wiring: paged Station Inspector exits step via Next/Prev and wheel, and reset when changing station', () => {
+    herdrMock.props = () => ({ overlay: 'ov-test', tab: 'factories', demo: true });
+    const cx = makeFakeContext();
+    const view = new SpacesPlus();
+    view.init({}, cx);
+    try {
+      let root = view.render();
+      // Size viewport to 650x535 so Factory canvasHeight = 449 (summaryCap = 130 -> 1 visible exit row on 2-exit A1/B1)
+      root.onSizeChange?.({ width: 650, height: 535 }, cx);
+      root = view.render();
+
+      // Select Inbox (A1, 2 exits)
+      const stationA1 = findById(root, 'station-A1');
+      expect(stationA1).not.toBeNull();
+      expect(stationA1?.onClick).not.toBeNull();
+      stationA1?.onClick?.({ click_count: 1 }, cx);
+      root = view.render();
+
+      const range1 = findById(root, 'station-exits-range');
+      expect(range1).not.toBeNull();
+      expect(collectText(range1 as RecordedNode)).toEqual(['1 to 1 of 2']);
+      expect(findById(root, 'exit-link-A1-0')).not.toBeNull();
+      expect(findById(root, 'exit-link-A1-1')).toBeNull();
+
+      // Click Next -> advances stationExitStart to 1 ('2 to 2 of 2')
+      findById(root, 'station-exits-next')?.onClick?.({ click_count: 1 }, cx);
+      root = view.render();
+      expect(collectText(findById(root, 'station-exits-range') as RecordedNode)).toEqual([
+        '2 to 2 of 2',
+      ]);
+      expect(findById(root, 'exit-link-A1-1')).not.toBeNull();
+      expect(findById(root, 'exit-link-A1-0')).toBeNull();
+
+      // Wheel up over #station-exits-list steps back to 0 ('1 to 1 of 2')
+      findById(root, 'station-exits-list')?.scrollWheel?.({ delta: { x: 0, y: 78 } }, cx);
+      root = view.render();
+      expect(collectText(findById(root, 'station-exits-range') as RecordedNode)).toEqual([
+        '1 to 1 of 2',
+      ]);
+
+      // Step forward again, then switch to Ready (B1) -> stationExitStart resets to 0
+      findById(root, 'station-exits-next')?.onClick?.({ click_count: 1 }, cx);
+      root = view.render();
+      expect(collectText(findById(root, 'station-exits-range') as RecordedNode)).toEqual([
+        '2 to 2 of 2',
+      ]);
+
+      const stationB1 = findById(root, 'station-B1');
+      expect(stationB1).not.toBeNull();
+      stationB1?.onClick?.({ click_count: 1 }, cx);
+      root = view.render();
+      expect(collectText(findById(root, 'station-exits-range') as RecordedNode)).toEqual([
+        '1 to 1 of 2',
+      ]);
+      expect(findById(root, 'exit-link-B1-0')).not.toBeNull();
+    } finally {
+      view.close(cx);
+    }
+  });
 });

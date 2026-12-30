@@ -2,10 +2,25 @@ import { h_flex, Input, Scrollbar, v_flex, v_virtual_list } from 'gpui-base';
 import type { NativeElement } from 'gpui-kit';
 import { div } from 'gpui-kit';
 import {
+  computeStationExitWindow,
   computeStationQueueHeight,
   computeStationSummaryLayout,
   STATION_EXIT_ROW_GAP_H,
   STATION_EXIT_ROW_H,
+  STATION_EXITS_HEADER_GAP_H,
+  STATION_EXITS_HEADER_H,
+  STATION_METRICS_ROW_H,
+  STATION_PRESENCE_NOTE_BODY_H,
+  STATION_PRESENCE_NOTE_BODY_LINE_H,
+  STATION_PRESENCE_NOTE_GAP_H,
+  STATION_PRESENCE_NOTE_H,
+  STATION_PRESENCE_NOTE_PAD_Y,
+  STATION_PRESENCE_NOTE_TITLE_H,
+  STATION_SUMMARY_BLOCK_GAP,
+  STATION_SUMMARY_DIVIDER_H,
+  STATION_SUMMARY_PAD_Y,
+  STATION_UNAVAILABLE_GAP_H,
+  STATION_UNAVAILABLE_LINE_H,
 } from '../../model/factory/layout.ts';
 import { resolveStationExitTarget } from '../../model/factory/routes.ts';
 import { filterLane } from '../../model/factory/station.ts';
@@ -90,26 +105,55 @@ export function renderStationInspector(
     if (presenceNote !== null) {
       summaryParts.push(
         v_flex()
-          .p(8)
-          .gap(3)
+          .id('station-presence-note')
+          .w_full()
+          .h(STATION_PRESENCE_NOTE_H)
+          .flex_none()
+          .overflow_hidden()
+          .px(8)
+          .py(STATION_PRESENCE_NOTE_PAD_Y)
+          .gap(STATION_PRESENCE_NOTE_GAP_H)
           .bg(t.cardBg)
           .border_l(2)
           .border_color(t.borderStrong)
+          .tooltip(`${presenceNote.title}: ${presenceNote.detail}`)
           .child(
-            div().text_size(11).font_semibold().text_color(t.textMuted).child(presenceNote.title),
+            div()
+              .id('station-presence-note-title')
+              .h(STATION_PRESENCE_NOTE_TITLE_H)
+              .flex_none()
+              .text_size(11)
+              .font_semibold()
+              .text_color(t.textMuted)
+              .truncate()
+              .child(presenceNote.title),
           )
-          .child(div().text_size(12).text_color(t.text).child(presenceNote.detail)),
+          .child(
+            div()
+              .id('station-presence-note-detail')
+              .w_full()
+              .h(STATION_PRESENCE_NOTE_BODY_H)
+              .flex_none()
+              .overflow_hidden()
+              .text_size(12)
+              .line_height(`${STATION_PRESENCE_NOTE_BODY_LINE_H}px`)
+              .text_color(t.text)
+              .child(presenceNote.detail),
+          ),
       );
     }
 
     if (metricCells.length > 0) {
       summaryParts.push(
         v_flex()
-          .gap(4)
+          .id('station-metrics-section')
+          .gap(STATION_UNAVAILABLE_GAP_H)
           .child(
             h_flex()
               .id('station-metrics-row')
               .w_full()
+              .h(STATION_METRICS_ROW_H)
+              .flex_none()
               .gap(6)
               .children(
                 metricCells.map((cell) =>
@@ -117,6 +161,8 @@ export function renderStationInspector(
                     .id(`station-metric-${cell.id}`)
                     .flex_1()
                     .min_w(0)
+                    .h_full()
+                    .justify_center()
                     .px(6)
                     .py(4)
                     .gap(1)
@@ -136,24 +182,42 @@ export function renderStationInspector(
           .when(metricsSummary?.unavailableLine !== null, (el) =>
             el.child(
               div()
+                .id('station-metrics-unavailable')
+                .h(STATION_UNAVAILABLE_LINE_H)
+                .flex_none()
                 .text_size(11.5)
                 .text_color(t.textDim)
+                .truncate()
                 .child(metricsSummary?.unavailableLine ?? ''),
             ),
           ),
       );
     } else if (metricsSummary !== null && metricsSummary.unavailableLine !== null) {
       summaryParts.push(
-        div().text_size(11.5).text_color(t.textDim).child(metricsSummary.unavailableLine),
+        div()
+          .id('station-metrics-unavailable')
+          .h(STATION_UNAVAILABLE_LINE_H)
+          .flex_none()
+          .text_size(11.5)
+          .text_color(t.textDim)
+          .truncate()
+          .child(metricsSummary.unavailableLine),
       );
     }
 
     if (station.exits.length > 0) {
-      const exitRows = station.exits.map((ex, idx) => {
+      const exitWindow = computeStationExitWindow(
+        props.stationExitStart ?? 0,
+        summaryLayout.visibleExitRows,
+        station.exits.length,
+      );
+      const visibleExits = station.exits.slice(exitWindow.start, exitWindow.end);
+      const exitRows = visibleExits.map((ex, offset) => {
+        const absIdx = exitWindow.start + offset;
         const target = resolveStationExitTarget(ex, factoryIndex.stationById);
         if (target.kind === 'station') {
           return h_flex()
-            .id(`exit-link-${station.id}-${idx}`)
+            .id(`exit-link-${station.id}-${absIdx}`)
             .w_full()
             .h(STATION_EXIT_ROW_H)
             .flex_none()
@@ -180,6 +244,7 @@ export function renderStationInspector(
         }
         if (target.kind === 'unavailable') {
           return h_flex()
+            .id(`exit-link-${station.id}-${absIdx}`)
             .w_full()
             .h(STATION_EXIT_ROW_H)
             .flex_none()
@@ -206,6 +271,7 @@ export function renderStationInspector(
             );
         }
         return h_flex()
+          .id(`exit-link-${station.id}-${absIdx}`)
           .w_full()
           .h(STATION_EXIT_ROW_H)
           .flex_none()
@@ -225,25 +291,130 @@ export function renderStationInspector(
           );
       });
 
-      const exitsList =
-        summaryLayout.mode === 'scroll-exits'
-          ? v_flex()
-              .id('station-exits-scroll')
-              .w_full()
-              .h(summaryLayout.exitsScrollHeight)
+      const exitsHeader = h_flex()
+        .id('station-exits-header')
+        .w_full()
+        .h(STATION_EXITS_HEADER_H)
+        .flex_none()
+        .items_center()
+        .justify_between()
+        .gap(8)
+        .child(
+          div()
+            .text_size(11)
+            .font_semibold()
+            .text_color(t.textDim)
+            .child(`LEGAL EXITS (${station.exits.length})`),
+        )
+        .when(exitWindow.paged, (el) =>
+          el.child(
+            h_flex()
               .flex_none()
-              .overflow_y_scrollbar()
-              .gap(STATION_EXIT_ROW_GAP_H)
-              .children(exitRows)
-          : v_flex().w_full().gap(STATION_EXIT_ROW_GAP_H).children(exitRows);
+              .items_center()
+              .gap(6)
+              .child(
+                div()
+                  .id('station-exits-range')
+                  .text_size(11)
+                  .text_color(t.textDim)
+                  .child(exitWindow.rangeText ?? ''),
+              )
+              .child(
+                div()
+                  .id('station-exits-prev')
+                  .px(5)
+                  .py(1)
+                  .bg(t.cardBg)
+                  .border(1)
+                  .border_color(exitWindow.canPrev ? t.borderStrong : t.hairline)
+                  .text_size(10.5)
+                  .text_color(exitWindow.canPrev ? t.textMuted : t.textDim)
+                  .tooltip('Previous exits')
+                  .when(exitWindow.canPrev, (btn) =>
+                    btn
+                      .cursor_pointer()
+                      .hover((s) => s.bg(t.hoverBg).border_color(t.cyan).text_color(t.text))
+                      .on_click((_e, cx) => {
+                        cx.stop_propagation();
+                        handlers.onStepStationExits(
+                          -1,
+                          'page',
+                          exitWindow.count,
+                          exitWindow.total,
+                          cx,
+                        );
+                      }),
+                  )
+                  .when(!exitWindow.canPrev, (btn) => btn.opacity(0.4))
+                  .child('Prev'),
+              )
+              .child(
+                div()
+                  .id('station-exits-next')
+                  .px(5)
+                  .py(1)
+                  .bg(t.cardBg)
+                  .border(1)
+                  .border_color(exitWindow.canNext ? t.borderStrong : t.hairline)
+                  .text_size(10.5)
+                  .text_color(exitWindow.canNext ? t.textMuted : t.textDim)
+                  .tooltip('Next exits')
+                  .when(exitWindow.canNext, (btn) =>
+                    btn
+                      .cursor_pointer()
+                      .hover((s) => s.bg(t.hoverBg).border_color(t.cyan).text_color(t.text))
+                      .on_click((_e, cx) => {
+                        cx.stop_propagation();
+                        handlers.onStepStationExits(
+                          1,
+                          'page',
+                          exitWindow.count,
+                          exitWindow.total,
+                          cx,
+                        );
+                      }),
+                  )
+                  .when(!exitWindow.canNext, (btn) => btn.opacity(0.4))
+                  .child('Next'),
+              ),
+          ),
+        );
+
+      const exitsList = v_flex()
+        .id('station-exits-list')
+        .w_full()
+        .gap(STATION_EXIT_ROW_GAP_H)
+        .when(exitWindow.paged, (el) =>
+          el.on_scroll_wheel((event, cx) => {
+            const dy = event.delta.y;
+            if (dy === 0) return;
+            cx.stop_propagation();
+            handlers.onStepStationExits(
+              dy < 0 ? 1 : -1,
+              'row',
+              exitWindow.count,
+              exitWindow.total,
+              cx,
+            );
+          }),
+        )
+        .children(exitRows);
 
       if (summaryParts.length > 0) {
-        summaryParts.push(hairlineH(t));
+        summaryParts.push(
+          div()
+            .id('station-summary-divider')
+            .w_full()
+            .h(STATION_SUMMARY_DIVIDER_H)
+            .flex_none()
+            .bg(t.hairline),
+        );
       }
       summaryParts.push(
         v_flex()
-          .gap(4)
-          .child(sectionEyebrow(t, `Legal exits (${station.exits.length})`))
+          .id('station-exits-section')
+          .gap(STATION_EXITS_HEADER_GAP_H)
+          .child(exitsHeader)
           .child(exitsList),
       );
     }
@@ -283,16 +454,16 @@ export function renderStationInspector(
                 .h(summaryCap)
                 .overflow_y_scrollbar()
                 .px(16)
-                .py(8)
-                .gap(6)
+                .py(STATION_SUMMARY_PAD_Y)
+                .gap(STATION_SUMMARY_BLOCK_GAP)
                 .children(summaryParts)
             : v_flex()
                 .id('station-summary-fit')
                 .w_full()
                 .flex_none()
                 .px(16)
-                .py(8)
-                .gap(6)
+                .py(STATION_SUMMARY_PAD_Y)
+                .gap(STATION_SUMMARY_BLOCK_GAP)
                 .children(summaryParts),
         )
         .child(hairlineH(t)),

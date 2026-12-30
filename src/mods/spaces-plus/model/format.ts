@@ -842,7 +842,7 @@ export function formatPresenceNote(
       return {
         title: 'UNMATCHED BY BLUEPRINT',
         detail:
-          'This station exists on the board but is not defined in the current blueprint. Its role is unknown, so no discrepancy checks are applied.',
+          'This board status has no blueprint match. Its role is unknown, so discrepancy checks are skipped.',
       };
     case 'blueprint-only':
       return {

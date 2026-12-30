@@ -1288,7 +1288,7 @@ function formatPresenceNote(presence) {
     case "board-only":
       return {
         title: "UNMATCHED BY BLUEPRINT",
-        detail: "This station exists on the board but is not defined in the current blueprint. Its role is unknown, so no discrepancy checks are applied."
+        detail: "This board status has no blueprint match. Its role is unknown, so discrepancy checks are skipped."
       };
     case "blueprint-only":
       return {
@@ -7555,6 +7555,227 @@ function matchSamePositionDoubleClick(prev, position, nowMs, windowMs, radiusPx 
   return { kind: prev.kind, targetId: prev.id };
 }
 
+// src/mods/spaces-plus/model/factory/layout.ts
+var STATION_QUEUE_TARGET_H = 160;
+var STATION_QUEUE_ONE_ROW_H = 48;
+var STATION_QUEUE_SHORT_FLOOR_H = 64;
+var STATION_HEADER_H = 65;
+var STATION_SUMMARY_MIN_H = 60;
+var STATION_SUMMARY_COMPACT_H = 84;
+var STATION_SUMMARY_FEW_EXITS_H = 156;
+var STATION_SUMMARY_MANY_EXITS_MAX_H = 240;
+var STATION_SUMMARY_MANY_EXITS_THRESHOLD = 4;
+var STATION_SUMMARY_DIVIDER_H = 1;
+var STATION_SEARCH_BAR_H = 77;
+var STATION_QUEUE_PADDING_H = 16;
+var STATION_SUMMARY_PAD_Y = 8;
+var STATION_SUMMARY_BLOCK_GAP = 6;
+var STATION_METRICS_ROW_H = 45;
+var STATION_UNAVAILABLE_LINE_H = 19;
+var STATION_UNAVAILABLE_GAP_H = 4;
+var STATION_PRESENCE_NOTE_PAD_Y = 8;
+var STATION_PRESENCE_NOTE_TITLE_H = 18;
+var STATION_PRESENCE_NOTE_GAP_H = 3;
+var STATION_PRESENCE_NOTE_BODY_LINES = 3;
+var STATION_PRESENCE_NOTE_BODY_LINE_H = 19;
+var STATION_PRESENCE_NOTE_BODY_H = STATION_PRESENCE_NOTE_BODY_LINES * STATION_PRESENCE_NOTE_BODY_LINE_H;
+var STATION_PRESENCE_NOTE_H = STATION_PRESENCE_NOTE_PAD_Y * 2 + STATION_PRESENCE_NOTE_TITLE_H + STATION_PRESENCE_NOTE_GAP_H + STATION_PRESENCE_NOTE_BODY_H;
+var STATION_EXITS_HEADER_H = 22;
+var STATION_EXITS_HEADER_GAP_H = 4;
+var STATION_EXIT_ROW_H = 22;
+var STATION_EXIT_ROW_GAP_H = 2;
+var STATION_EXIT_ROW_STRIDE_H = STATION_EXIT_ROW_H + STATION_EXIT_ROW_GAP_H;
+function computeStationSummaryLayout(input) {
+  const cap = Math.max(0, Math.floor(input.summaryCap));
+  const exits = Math.max(0, Math.floor(input.exitCount));
+  const hasTopContent = input.hasPresenceNote || input.hasMetricCells || input.hasUnavailableLine;
+  if (cap === 0 || !(hasTopContent || exits > 0)) {
+    return { mode: "none", visibleExitRows: 0, naturalHeight: 0 };
+  }
+  let topBlocks = 0;
+  let topHeight = 0;
+  if (input.hasPresenceNote) {
+    topHeight += STATION_PRESENCE_NOTE_H;
+    topBlocks += 1;
+  }
+  if (input.hasMetricCells) {
+    topHeight += STATION_METRICS_ROW_H;
+    topBlocks += 1;
+    if (input.hasUnavailableLine) {
+      topHeight += STATION_UNAVAILABLE_GAP_H + STATION_UNAVAILABLE_LINE_H;
+    }
+  } else if (input.hasUnavailableLine) {
+    topHeight += STATION_UNAVAILABLE_LINE_H;
+    topBlocks += 1;
+  }
+  if (topBlocks > 1) {
+    topHeight += (topBlocks - 1) * STATION_SUMMARY_BLOCK_GAP;
+  }
+  const dividerOverhead = exits > 0 && hasTopContent ? STATION_SUMMARY_DIVIDER_H + STATION_SUMMARY_BLOCK_GAP * 2 : 0;
+  const exitsHeaderOverhead = exits > 0 ? STATION_EXITS_HEADER_H + STATION_EXITS_HEADER_GAP_H : 0;
+  const nonExitOverhead = STATION_SUMMARY_PAD_Y * 2 + topHeight + dividerOverhead + exitsHeaderOverhead;
+  const exitsNeeded = exits > 0 ? exits * STATION_EXIT_ROW_STRIDE_H - STATION_EXIT_ROW_GAP_H : 0;
+  const naturalHeight = nonExitOverhead + exitsNeeded;
+  if (naturalHeight <= cap) {
+    return { mode: "fit", visibleExitRows: exits, naturalHeight };
+  }
+  const exitsRoom = cap - nonExitOverhead;
+  if (exits > 0 && exitsRoom >= STATION_EXIT_ROW_H) {
+    const fullRows = Math.floor((exitsRoom + STATION_EXIT_ROW_GAP_H) / STATION_EXIT_ROW_STRIDE_H);
+    return { mode: "paged-exits", visibleExitRows: fullRows, naturalHeight };
+  }
+  return { mode: "scroll-all", visibleExitRows: exits, naturalHeight };
+}
+function computeStationExitWindow(requestedStart, visibleCount, total) {
+  const safeTotal = Math.max(0, Math.floor(total));
+  if (safeTotal === 0) {
+    return {
+      start: 0,
+      end: 0,
+      count: 0,
+      total: 0,
+      paged: false,
+      rangeText: null,
+      canPrev: false,
+      canNext: false
+    };
+  }
+  const safeVisible = Math.min(safeTotal, Math.max(1, Math.floor(visibleCount)));
+  const maxStart = Math.max(0, safeTotal - safeVisible);
+  const start = Math.min(maxStart, Math.max(0, Math.floor(requestedStart)));
+  const end = start + safeVisible;
+  const paged = safeTotal > safeVisible;
+  return {
+    start,
+    end,
+    count: safeVisible,
+    total: safeTotal,
+    paged,
+    rangeText: paged ? `${start + 1} to ${end} of ${safeTotal}` : null,
+    canPrev: paged && start > 0,
+    canNext: paged && end < safeTotal
+  };
+}
+function stepStationExitStart(currentStart, direction, kind, visibleCount, total) {
+  const safeTotal = Math.max(0, Math.floor(total));
+  if (safeTotal === 0) return 0;
+  const safeVisible = Math.min(safeTotal, Math.max(1, Math.floor(visibleCount)));
+  const maxStart = Math.max(0, safeTotal - safeVisible);
+  const clampedCurrent = Math.min(maxStart, Math.max(0, Math.floor(currentStart)));
+  const stride = kind === "page" ? safeVisible : 1;
+  return Math.min(maxStart, Math.max(0, clampedCurrent + direction * stride));
+}
+function computeStationQueueHeight(input) {
+  const safeCanvasH = Math.max(0, Math.floor(input.canvasHeight));
+  const fixedHeight = STATION_HEADER_H + STATION_SEARCH_BAR_H + STATION_QUEUE_PADDING_H;
+  const room = Math.max(0, safeCanvasH - fixedHeight);
+  let desiredSummary = 0;
+  if (input.hasStation) {
+    if (input.exitCount >= STATION_SUMMARY_MANY_EXITS_THRESHOLD) {
+      desiredSummary = STATION_SUMMARY_MANY_EXITS_MAX_H;
+    } else if (input.hasPresenceNote || input.exitCount > 0) {
+      desiredSummary = STATION_SUMMARY_FEW_EXITS_H;
+    } else {
+      desiredSummary = STATION_SUMMARY_COMPACT_H;
+    }
+  }
+  const minSummaryRoom = STATION_SUMMARY_MIN_H + STATION_SUMMARY_DIVIDER_H + STATION_QUEUE_ONE_ROW_H;
+  const maxSummaryPreservingTarget = Math.max(
+    0,
+    room - STATION_SUMMARY_DIVIDER_H - STATION_QUEUE_TARGET_H
+  );
+  const summaryCap = desiredSummary > 0 && room >= minSummaryRoom ? Math.min(desiredSummary, Math.max(STATION_SUMMARY_MIN_H, maxSummaryPreservingTarget)) : 0;
+  const dividerH = summaryCap > 0 ? STATION_SUMMARY_DIVIDER_H : 0;
+  const availableHeight = Math.max(0, room - summaryCap - dividerH);
+  const listHeight = availableHeight === 0 ? 0 : Math.min(
+    availableHeight,
+    Math.max(
+      Math.min(STATION_QUEUE_SHORT_FLOOR_H, availableHeight),
+      input.totalContentHeight
+    )
+  );
+  return {
+    fixedHeight,
+    summaryCap,
+    availableHeight,
+    listHeight
+  };
+}
+var BOARD_CONFIG_HEADER_H = 46;
+var BOARD_CONFIG_FOOTER_H = 52;
+var BOARD_CONFIG_CHROME_EXTRAS_H = 4;
+var BOARD_CONFIG_NATURAL_BODY_H = 264;
+function estimateConfigNoticeHeight(notice, canvasWidth) {
+  if (notice === null) return 0;
+  const trimmed = notice.trim();
+  if (trimmed.length === 0) return 0;
+  const usableWidth = Math.max(180, Math.floor(canvasWidth) - 32);
+  const charsPerLine = Math.max(24, Math.floor(usableWidth / 7));
+  const lines = Math.max(1, Math.ceil(trimmed.length / charsPerLine));
+  return 16 + lines * 18 + 5;
+}
+function computeBoardConfigLayout(canvasHeight) {
+  const safeCanvasH = Math.max(0, Math.floor(canvasHeight));
+  const outerPadY = safeCanvasH < 360 ? 10 : 20;
+  const maxCardHeight = Math.max(0, safeCanvasH - outerPadY * 2);
+  const fixedChrome = BOARD_CONFIG_HEADER_H + BOARD_CONFIG_FOOTER_H + BOARD_CONFIG_CHROME_EXTRAS_H;
+  const availableBody = Math.max(0, maxCardHeight - fixedChrome);
+  const bodyHeight = Math.min(BOARD_CONFIG_NATURAL_BODY_H, availableBody);
+  const cardHeight = Math.min(maxCardHeight, fixedChrome + bodyHeight);
+  return {
+    outerPadY,
+    headerHeight: BOARD_CONFIG_HEADER_H,
+    bodyHeight,
+    footerHeight: BOARD_CONFIG_FOOTER_H,
+    cardHeight
+  };
+}
+var PHASE_HEADER_H = 34;
+var STATION_ROW_H = 32;
+var EMPTY_STRIP_H = 26;
+var PHASE_BODY_PAD_Y = 8;
+function partitionPhaseStations(stations, cardsByStation, selection, family) {
+  const allUnavailable = stations.length > 0 && stations.every((s) => s.presence === "blueprint-only");
+  if (allUnavailable) {
+    return { allUnavailable: true, fullStations: [], emptyStations: [] };
+  }
+  const selectedCardId = selection.kind === "card" ? selection.cardId : null;
+  const familyChildIds = family !== null ? new Set(family.childIssueIds) : null;
+  const parentIssueId = family?.parentIssueId ?? null;
+  const parentStationId = family?.parentStationId ?? null;
+  const fullStations = [];
+  const emptyStations = [];
+  for (const s of stations) {
+    const cards = cardsByStation !== void 0 ? cardsByStation.get(s.id) ?? [] : null;
+    const cardCount = cards !== null ? cards.length : s.cardIds.length;
+    const selected = selection.kind === "station" && selection.stationId === s.id;
+    const containsSelectedCard = selectedCardId !== null && (cards !== null ? cards.some((c) => c.id === selectedCardId) : s.cardIds.includes(selectedCardId));
+    const hasFamilyMatch = family !== null && (parentStationId !== null && parentStationId === s.id || parentIssueId !== null && s.cardIds.includes(parentIssueId) || familyChildIds !== null && s.cardIds.some((id) => familyChildIds.has(id)));
+    if (cardCount > 0 || selected || containsSelectedCard || hasFamilyMatch || s.presence === "board-only" || s.presence === "blueprint-only") {
+      fullStations.push(s);
+    } else {
+      emptyStations.push(s);
+    }
+  }
+  return { allUnavailable: false, fullStations, emptyStations };
+}
+function estimatePhaseBlockHeight(stations, cardsByStation, opts) {
+  const headerPlusBorder = PHASE_HEADER_H + 2;
+  if (opts.collapsed || stations.length === 0) {
+    return headerPlusBorder;
+  }
+  const { allUnavailable, fullStations, emptyStations } = partitionPhaseStations(
+    stations,
+    cardsByStation,
+    opts.selection,
+    opts.family
+  );
+  if (allUnavailable) {
+    return headerPlusBorder;
+  }
+  return headerPlusBorder + PHASE_BODY_PAD_Y + fullStations.length * STATION_ROW_H + (emptyStations.length > 0 ? EMPTY_STRIP_H : 0);
+}
+
 // src/mods/spaces-plus/model/nav/state.ts
 var MAX_HISTORY_ENTRIES = 40;
 var MAX_ATTENTION_ITEMS = 12;
@@ -7758,6 +7979,7 @@ function createInitialNavState(opts) {
     laneFilter: "",
     laneScrollAnchorId: null,
     inspectorScrollIndex: null,
+    stationExitStart: 0,
     narrowFactoryBranch: "delivery",
     focusedPhaseId: null,
     eventFilter: "all",
@@ -7897,6 +8119,7 @@ function resolveEscape(state) {
       nextState: {
         ...state,
         selection: { kind: "none" },
+        stationExitStart: 0,
         expandedLists: state.expandedLists.filter((key) => !isInspectorExpandedKey(key))
       },
       shouldCloseOverlay: false
@@ -7917,9 +8140,14 @@ function resolveEscape(state) {
 // src/mods/spaces-plus/model/nav/reduce.ts
 function navigate(state, action, snapshot, index) {
   const next = reduceNav(state, action, snapshot, index);
-  if (next === state || action.type === "back") return next;
-  if (next.inspectorScrollIndex !== null && selectionSubjectKey(next.selection) !== selectionSubjectKey(state.selection)) {
-    return { ...next, inspectorScrollIndex: null };
+  if (next === state) return next;
+  const subjectChanged = selectionSubjectKey(next.selection) !== selectionSubjectKey(state.selection);
+  if (!subjectChanged) return next;
+  if (action.type === "back") {
+    return next.stationExitStart !== 0 ? { ...next, stationExitStart: 0 } : next;
+  }
+  if (next.inspectorScrollIndex !== null || next.stationExitStart !== 0) {
+    return { ...next, inspectorScrollIndex: null, stationExitStart: 0 };
   }
   return next;
 }
@@ -8388,6 +8616,19 @@ function reduceNav(state, action, snapshot, index) {
     }
     case "toggle-reduced-motion": {
       return { ...state, reducedMotion: !state.reducedMotion };
+    }
+    case "step-station-exits": {
+      if (state.selection.kind !== "station") {
+        return state;
+      }
+      const nextStart = stepStationExitStart(
+        state.stationExitStart,
+        action.direction,
+        action.step,
+        action.visibleCount,
+        action.totalExits
+      );
+      return nextStart === state.stationExitStart ? state : { ...state, stationExitStart: nextStart };
     }
     case "toggle-expanded-list": {
       const expandedLists = state.expandedLists.includes(action.key) ? state.expandedLists.filter((key) => key !== action.key) : [...state.expandedLists, action.key];
@@ -8868,184 +9109,6 @@ function renderEventsTab(t, index, selection, filterKind, presentation, nowMs, h
 // src/mods/spaces-plus/ui/factory/index.ts
 import { h_flex as h_flex10, v_flex as v_flex8 } from "gpui-base";
 import { div as div9 } from "gpui-kit";
-
-// src/mods/spaces-plus/model/factory/layout.ts
-var STATION_QUEUE_TARGET_H = 160;
-var STATION_QUEUE_ONE_ROW_H = 48;
-var STATION_QUEUE_SHORT_FLOOR_H = 64;
-var STATION_HEADER_H = 65;
-var STATION_SUMMARY_MIN_H = 60;
-var STATION_SUMMARY_COMPACT_H = 84;
-var STATION_SUMMARY_FEW_EXITS_H = 156;
-var STATION_SUMMARY_MANY_EXITS_MAX_H = 240;
-var STATION_SUMMARY_MANY_EXITS_THRESHOLD = 4;
-var STATION_SUMMARY_DIVIDER_H = 1;
-var STATION_SEARCH_BAR_H = 77;
-var STATION_QUEUE_PADDING_H = 16;
-var STATION_EXIT_ROW_H = 22;
-var STATION_EXIT_ROW_GAP_H = 2;
-var STATION_EXIT_ROW_STRIDE_H = STATION_EXIT_ROW_H + STATION_EXIT_ROW_GAP_H;
-var STATION_SUMMARY_PAD_Y = 16;
-var STATION_SUMMARY_BLOCK_GAP = 6;
-var STATION_PRESENCE_NOTE_H = 72;
-var STATION_METRICS_ROW_H = 42;
-var STATION_UNAVAILABLE_LINE_H = 18;
-var STATION_EXITS_HEADER_H = 20;
-function computeStationSummaryLayout(input) {
-  const cap = Math.max(0, Math.floor(input.summaryCap));
-  const exits = Math.max(0, Math.floor(input.exitCount));
-  const hasTopContent = input.hasPresenceNote || input.hasMetricCells || input.hasUnavailableLine;
-  if (cap === 0 || !(hasTopContent || exits > 0)) {
-    return { mode: "none", exitsScrollHeight: 0, visibleExitRows: 0 };
-  }
-  let topBlocks = 0;
-  let topHeight = 0;
-  if (input.hasPresenceNote) {
-    topHeight += STATION_PRESENCE_NOTE_H;
-    topBlocks += 1;
-  }
-  if (input.hasMetricCells) {
-    topHeight += STATION_METRICS_ROW_H;
-    topBlocks += 1;
-    if (input.hasUnavailableLine) {
-      topHeight += STATION_UNAVAILABLE_LINE_H;
-    }
-  } else if (input.hasUnavailableLine) {
-    topHeight += STATION_UNAVAILABLE_LINE_H;
-    topBlocks += 1;
-  }
-  if (topBlocks > 1) {
-    topHeight += (topBlocks - 1) * STATION_SUMMARY_BLOCK_GAP;
-  }
-  const dividerOverhead = exits > 0 && hasTopContent ? STATION_SUMMARY_DIVIDER_H + STATION_SUMMARY_BLOCK_GAP * 2 : 0;
-  const exitsHeaderOverhead = exits > 0 ? STATION_EXITS_HEADER_H : 0;
-  const nonExitOverhead = STATION_SUMMARY_PAD_Y + topHeight + dividerOverhead + exitsHeaderOverhead;
-  const exitsNeeded = exits > 0 ? exits * STATION_EXIT_ROW_STRIDE_H - STATION_EXIT_ROW_GAP_H : 0;
-  const naturalHeight = nonExitOverhead + exitsNeeded;
-  if (naturalHeight <= cap) {
-    return { mode: "fit", exitsScrollHeight: 0, visibleExitRows: exits };
-  }
-  const exitsRoom = cap - nonExitOverhead;
-  if (exits > 0 && exitsRoom >= STATION_EXIT_ROW_H) {
-    const fullRows = Math.floor((exitsRoom + STATION_EXIT_ROW_GAP_H) / STATION_EXIT_ROW_STRIDE_H);
-    return {
-      mode: "scroll-exits",
-      exitsScrollHeight: fullRows * STATION_EXIT_ROW_STRIDE_H - STATION_EXIT_ROW_GAP_H,
-      visibleExitRows: fullRows
-    };
-  }
-  return { mode: "scroll-all", exitsScrollHeight: 0, visibleExitRows: 0 };
-}
-function computeStationQueueHeight(input) {
-  const safeCanvasH = Math.max(0, Math.floor(input.canvasHeight));
-  const fixedHeight = STATION_HEADER_H + STATION_SEARCH_BAR_H + STATION_QUEUE_PADDING_H;
-  const room = Math.max(0, safeCanvasH - fixedHeight);
-  let desiredSummary = 0;
-  if (input.hasStation) {
-    if (input.exitCount >= STATION_SUMMARY_MANY_EXITS_THRESHOLD) {
-      desiredSummary = STATION_SUMMARY_MANY_EXITS_MAX_H;
-    } else if (input.hasPresenceNote || input.exitCount > 0) {
-      desiredSummary = STATION_SUMMARY_FEW_EXITS_H;
-    } else {
-      desiredSummary = STATION_SUMMARY_COMPACT_H;
-    }
-  }
-  const minSummaryRoom = STATION_SUMMARY_MIN_H + STATION_SUMMARY_DIVIDER_H + STATION_QUEUE_ONE_ROW_H;
-  const maxSummaryPreservingTarget = Math.max(
-    0,
-    room - STATION_SUMMARY_DIVIDER_H - STATION_QUEUE_TARGET_H
-  );
-  const summaryCap = desiredSummary > 0 && room >= minSummaryRoom ? Math.min(desiredSummary, Math.max(STATION_SUMMARY_MIN_H, maxSummaryPreservingTarget)) : 0;
-  const dividerH = summaryCap > 0 ? STATION_SUMMARY_DIVIDER_H : 0;
-  const availableHeight = Math.max(0, room - summaryCap - dividerH);
-  const listHeight = availableHeight === 0 ? 0 : Math.min(
-    availableHeight,
-    Math.max(
-      Math.min(STATION_QUEUE_SHORT_FLOOR_H, availableHeight),
-      input.totalContentHeight
-    )
-  );
-  return {
-    fixedHeight,
-    summaryCap,
-    availableHeight,
-    listHeight
-  };
-}
-var BOARD_CONFIG_HEADER_H = 46;
-var BOARD_CONFIG_FOOTER_H = 52;
-var BOARD_CONFIG_CHROME_EXTRAS_H = 4;
-var BOARD_CONFIG_NATURAL_BODY_H = 264;
-function estimateConfigNoticeHeight(notice, canvasWidth) {
-  if (notice === null) return 0;
-  const trimmed = notice.trim();
-  if (trimmed.length === 0) return 0;
-  const usableWidth = Math.max(180, Math.floor(canvasWidth) - 32);
-  const charsPerLine = Math.max(24, Math.floor(usableWidth / 7));
-  const lines = Math.max(1, Math.ceil(trimmed.length / charsPerLine));
-  return 16 + lines * 18 + 5;
-}
-function computeBoardConfigLayout(canvasHeight) {
-  const safeCanvasH = Math.max(0, Math.floor(canvasHeight));
-  const outerPadY = safeCanvasH < 360 ? 10 : 20;
-  const maxCardHeight = Math.max(0, safeCanvasH - outerPadY * 2);
-  const fixedChrome = BOARD_CONFIG_HEADER_H + BOARD_CONFIG_FOOTER_H + BOARD_CONFIG_CHROME_EXTRAS_H;
-  const availableBody = Math.max(0, maxCardHeight - fixedChrome);
-  const bodyHeight = Math.min(BOARD_CONFIG_NATURAL_BODY_H, availableBody);
-  const cardHeight = Math.min(maxCardHeight, fixedChrome + bodyHeight);
-  return {
-    outerPadY,
-    headerHeight: BOARD_CONFIG_HEADER_H,
-    bodyHeight,
-    footerHeight: BOARD_CONFIG_FOOTER_H,
-    cardHeight
-  };
-}
-var PHASE_HEADER_H = 34;
-var STATION_ROW_H = 32;
-var EMPTY_STRIP_H = 26;
-var PHASE_BODY_PAD_Y = 8;
-function partitionPhaseStations(stations, cardsByStation, selection, family) {
-  const allUnavailable = stations.length > 0 && stations.every((s) => s.presence === "blueprint-only");
-  if (allUnavailable) {
-    return { allUnavailable: true, fullStations: [], emptyStations: [] };
-  }
-  const selectedCardId = selection.kind === "card" ? selection.cardId : null;
-  const familyChildIds = family !== null ? new Set(family.childIssueIds) : null;
-  const parentIssueId = family?.parentIssueId ?? null;
-  const parentStationId = family?.parentStationId ?? null;
-  const fullStations = [];
-  const emptyStations = [];
-  for (const s of stations) {
-    const cards = cardsByStation !== void 0 ? cardsByStation.get(s.id) ?? [] : null;
-    const cardCount = cards !== null ? cards.length : s.cardIds.length;
-    const selected = selection.kind === "station" && selection.stationId === s.id;
-    const containsSelectedCard = selectedCardId !== null && (cards !== null ? cards.some((c) => c.id === selectedCardId) : s.cardIds.includes(selectedCardId));
-    const hasFamilyMatch = family !== null && (parentStationId !== null && parentStationId === s.id || parentIssueId !== null && s.cardIds.includes(parentIssueId) || familyChildIds !== null && s.cardIds.some((id) => familyChildIds.has(id)));
-    if (cardCount > 0 || selected || containsSelectedCard || hasFamilyMatch || s.presence === "board-only" || s.presence === "blueprint-only") {
-      fullStations.push(s);
-    } else {
-      emptyStations.push(s);
-    }
-  }
-  return { allUnavailable: false, fullStations, emptyStations };
-}
-function estimatePhaseBlockHeight(stations, cardsByStation, opts) {
-  const headerPlusBorder = PHASE_HEADER_H + 2;
-  if (opts.collapsed || stations.length === 0) {
-    return headerPlusBorder;
-  }
-  const { allUnavailable, fullStations, emptyStations } = partitionPhaseStations(
-    stations,
-    cardsByStation,
-    opts.selection,
-    opts.family
-  );
-  if (allUnavailable) {
-    return headerPlusBorder;
-  }
-  return headerPlusBorder + PHASE_BODY_PAD_Y + fullStations.length * STATION_ROW_H + (emptyStations.length > 0 ? EMPTY_STRIP_H : 0);
-}
 
 // src/mods/spaces-plus/ui/factory/card.ts
 import { h_flex as h_flex6, v_flex as v_flex4 } from "gpui-base";
@@ -10869,17 +10932,19 @@ function renderStationInspector(props2, factory, factoryIndex, station, allLaneC
   if (station && summaryLayout.mode !== "none") {
     if (presenceNote !== null) {
       summaryParts.push(
-        v_flex19().p(8).gap(3).bg(t.cardBg).border_l(2).border_color(t.borderStrong).child(
-          div20().text_size(11).font_semibold().text_color(t.textMuted).child(presenceNote.title)
-        ).child(div20().text_size(12).text_color(t.text).child(presenceNote.detail))
+        v_flex19().id("station-presence-note").w_full().h(STATION_PRESENCE_NOTE_H).flex_none().overflow_hidden().px(8).py(STATION_PRESENCE_NOTE_PAD_Y).gap(STATION_PRESENCE_NOTE_GAP_H).bg(t.cardBg).border_l(2).border_color(t.borderStrong).tooltip(`${presenceNote.title}: ${presenceNote.detail}`).child(
+          div20().id("station-presence-note-title").h(STATION_PRESENCE_NOTE_TITLE_H).flex_none().text_size(11).font_semibold().text_color(t.textMuted).truncate().child(presenceNote.title)
+        ).child(
+          div20().id("station-presence-note-detail").w_full().h(STATION_PRESENCE_NOTE_BODY_H).flex_none().overflow_hidden().text_size(12).line_height(`${STATION_PRESENCE_NOTE_BODY_LINE_H}px`).text_color(t.text).child(presenceNote.detail)
+        )
       );
     }
     if (metricCells.length > 0) {
       summaryParts.push(
-        v_flex19().gap(4).child(
-          h_flex20().id("station-metrics-row").w_full().gap(6).children(
+        v_flex19().id("station-metrics-section").gap(STATION_UNAVAILABLE_GAP_H).child(
+          h_flex20().id("station-metrics-row").w_full().h(STATION_METRICS_ROW_H).flex_none().gap(6).children(
             metricCells.map(
-              (cell) => v_flex19().id(`station-metric-${cell.id}`).flex_1().min_w(0).px(6).py(4).gap(1).bg(t.cardBg).child(div20().text_size(10.5).text_color(t.textDim).truncate().child(cell.label)).child(
+              (cell) => v_flex19().id(`station-metric-${cell.id}`).flex_1().min_w(0).h_full().justify_center().px(6).py(4).gap(1).bg(t.cardBg).child(div20().text_size(10.5).text_color(t.textDim).truncate().child(cell.label)).child(
                 div20().text_size(12).font_medium().text_color(t.textMuted).truncate().child(cell.value)
               )
             )
@@ -10887,20 +10952,27 @@ function renderStationInspector(props2, factory, factoryIndex, station, allLaneC
         ).when(
           metricsSummary?.unavailableLine !== null,
           (el) => el.child(
-            div20().text_size(11.5).text_color(t.textDim).child(metricsSummary?.unavailableLine ?? "")
+            div20().id("station-metrics-unavailable").h(STATION_UNAVAILABLE_LINE_H).flex_none().text_size(11.5).text_color(t.textDim).truncate().child(metricsSummary?.unavailableLine ?? "")
           )
         )
       );
     } else if (metricsSummary !== null && metricsSummary.unavailableLine !== null) {
       summaryParts.push(
-        div20().text_size(11.5).text_color(t.textDim).child(metricsSummary.unavailableLine)
+        div20().id("station-metrics-unavailable").h(STATION_UNAVAILABLE_LINE_H).flex_none().text_size(11.5).text_color(t.textDim).truncate().child(metricsSummary.unavailableLine)
       );
     }
     if (station.exits.length > 0) {
-      const exitRows = station.exits.map((ex, idx) => {
+      const exitWindow = computeStationExitWindow(
+        props2.stationExitStart ?? 0,
+        summaryLayout.visibleExitRows,
+        station.exits.length
+      );
+      const visibleExits = station.exits.slice(exitWindow.start, exitWindow.end);
+      const exitRows = visibleExits.map((ex, offset) => {
+        const absIdx = exitWindow.start + offset;
         const target = resolveStationExitTarget(ex, factoryIndex.stationById);
         if (target.kind === "station") {
-          return h_flex20().id(`exit-link-${station.id}-${idx}`).w_full().h(STATION_EXIT_ROW_H).flex_none().px(4).items_center().justify_between().gap(8).text_size(11.5).cursor_pointer().hover((s) => s.bg(t.hoverBg)).on_click((_e, cx) => {
+          return h_flex20().id(`exit-link-${station.id}-${absIdx}`).w_full().h(STATION_EXIT_ROW_H).flex_none().px(4).items_center().justify_between().gap(8).text_size(11.5).cursor_pointer().hover((s) => s.bg(t.hoverBg)).on_click((_e, cx) => {
             cx.stop_propagation();
             handlers.onFollowStationExit(factory.id, target.station.id, cx);
           }).child(div20().flex_none().text_color(t.link).child(`-> ${ex.label}`)).child(
@@ -10908,22 +10980,76 @@ function renderStationInspector(props2, factory, factoryIndex, station, allLaneC
           );
         }
         if (target.kind === "unavailable") {
-          return h_flex20().w_full().h(STATION_EXIT_ROW_H).flex_none().px(4).items_center().justify_between().gap(8).text_size(11.5).child(
+          return h_flex20().id(`exit-link-${station.id}-${absIdx}`).w_full().h(STATION_EXIT_ROW_H).flex_none().px(4).items_center().justify_between().gap(8).text_size(11.5).child(
             h_flex20().flex_none().items_center().gap(5).child(div20().text_color(t.textDim).child(`-> ${ex.label}`)).child(div20().text_size(10).text_color(t.textDim).child("(Unavailable)"))
           ).child(
             div20().min_w(0).text_color(t.textDim).truncate().tooltip(ex.condition).child(ex.condition)
           );
         }
-        return h_flex20().w_full().h(STATION_EXIT_ROW_H).flex_none().px(4).items_center().justify_between().gap(8).text_size(11.5).child(div20().flex_none().text_color(t.textMuted).child(`-> ${ex.label}`)).child(
+        return h_flex20().id(`exit-link-${station.id}-${absIdx}`).w_full().h(STATION_EXIT_ROW_H).flex_none().px(4).items_center().justify_between().gap(8).text_size(11.5).child(div20().flex_none().text_color(t.textMuted).child(`-> ${ex.label}`)).child(
           div20().min_w(0).text_color(t.textDim).truncate().tooltip(ex.condition).child(ex.condition)
         );
       });
-      const exitsList = summaryLayout.mode === "scroll-exits" ? v_flex19().id("station-exits-scroll").w_full().h(summaryLayout.exitsScrollHeight).flex_none().overflow_y_scrollbar().gap(STATION_EXIT_ROW_GAP_H).children(exitRows) : v_flex19().w_full().gap(STATION_EXIT_ROW_GAP_H).children(exitRows);
+      const exitsHeader = h_flex20().id("station-exits-header").w_full().h(STATION_EXITS_HEADER_H).flex_none().items_center().justify_between().gap(8).child(
+        div20().text_size(11).font_semibold().text_color(t.textDim).child(`LEGAL EXITS (${station.exits.length})`)
+      ).when(
+        exitWindow.paged,
+        (el) => el.child(
+          h_flex20().flex_none().items_center().gap(6).child(
+            div20().id("station-exits-range").text_size(11).text_color(t.textDim).child(exitWindow.rangeText ?? "")
+          ).child(
+            div20().id("station-exits-prev").px(5).py(1).bg(t.cardBg).border(1).border_color(exitWindow.canPrev ? t.borderStrong : t.hairline).text_size(10.5).text_color(exitWindow.canPrev ? t.textMuted : t.textDim).tooltip("Previous exits").when(
+              exitWindow.canPrev,
+              (btn) => btn.cursor_pointer().hover((s) => s.bg(t.hoverBg).border_color(t.cyan).text_color(t.text)).on_click((_e, cx) => {
+                cx.stop_propagation();
+                handlers.onStepStationExits(
+                  -1,
+                  "page",
+                  exitWindow.count,
+                  exitWindow.total,
+                  cx
+                );
+              })
+            ).when(!exitWindow.canPrev, (btn) => btn.opacity(0.4)).child("Prev")
+          ).child(
+            div20().id("station-exits-next").px(5).py(1).bg(t.cardBg).border(1).border_color(exitWindow.canNext ? t.borderStrong : t.hairline).text_size(10.5).text_color(exitWindow.canNext ? t.textMuted : t.textDim).tooltip("Next exits").when(
+              exitWindow.canNext,
+              (btn) => btn.cursor_pointer().hover((s) => s.bg(t.hoverBg).border_color(t.cyan).text_color(t.text)).on_click((_e, cx) => {
+                cx.stop_propagation();
+                handlers.onStepStationExits(
+                  1,
+                  "page",
+                  exitWindow.count,
+                  exitWindow.total,
+                  cx
+                );
+              })
+            ).when(!exitWindow.canNext, (btn) => btn.opacity(0.4)).child("Next")
+          )
+        )
+      );
+      const exitsList = v_flex19().id("station-exits-list").w_full().gap(STATION_EXIT_ROW_GAP_H).when(
+        exitWindow.paged,
+        (el) => el.on_scroll_wheel((event, cx) => {
+          const dy = event.delta.y;
+          if (dy === 0) return;
+          cx.stop_propagation();
+          handlers.onStepStationExits(
+            dy < 0 ? 1 : -1,
+            "row",
+            exitWindow.count,
+            exitWindow.total,
+            cx
+          );
+        })
+      ).children(exitRows);
       if (summaryParts.length > 0) {
-        summaryParts.push(hairlineH(t));
+        summaryParts.push(
+          div20().id("station-summary-divider").w_full().h(STATION_SUMMARY_DIVIDER_H).flex_none().bg(t.hairline)
+        );
       }
       summaryParts.push(
-        v_flex19().gap(4).child(sectionEyebrow(t, `Legal exits (${station.exits.length})`)).child(exitsList)
+        v_flex19().id("station-exits-section").gap(STATION_EXITS_HEADER_GAP_H).child(exitsHeader).child(exitsList)
       );
     }
   }
@@ -10938,7 +11064,7 @@ function renderStationInspector(props2, factory, factoryIndex, station, allLaneC
   ).child(hairlineH(t)).when(
     summaryParts.length > 0 && summaryLayout.mode !== "none",
     (el) => el.child(
-      summaryLayout.mode === "scroll-all" ? v_flex19().id("station-summary-scroll").w_full().flex_none().h(summaryCap).overflow_y_scrollbar().px(16).py(8).gap(6).children(summaryParts) : v_flex19().id("station-summary-fit").w_full().flex_none().px(16).py(8).gap(6).children(summaryParts)
+      summaryLayout.mode === "scroll-all" ? v_flex19().id("station-summary-scroll").w_full().flex_none().h(summaryCap).overflow_y_scrollbar().px(16).py(STATION_SUMMARY_PAD_Y).gap(STATION_SUMMARY_BLOCK_GAP).children(summaryParts) : v_flex19().id("station-summary-fit").w_full().flex_none().px(16).py(STATION_SUMMARY_PAD_Y).gap(STATION_SUMMARY_BLOCK_GAP).children(summaryParts)
     ).child(hairlineH(t))
   ).child(
     v_flex19().w_full().h(76).flex_none().justify_center().px(16).gap(6).child(
@@ -12671,6 +12797,9 @@ var SpacesPlus = class extends View {
     onFollowStationExit: this.guardClick(
       (factoryId, stationId, cx) => this.dispatch({ type: "follow-station-exit", factoryId, stationId }, cx)
     ),
+    onStepStationExits: (direction, step, visibleCount, totalExits, cx) => {
+      this.dispatch({ type: "step-station-exits", direction, step, visibleCount, totalExits }, cx);
+    },
     onBackToStation: this.guardClick(
       (factoryId, stationId, anchorCardId, cx) => this.dispatch({ type: "back-to-station", factoryId, stationId, anchorCardId }, cx)
     ),
@@ -13067,6 +13196,7 @@ var SpacesPlus = class extends View {
       expandedLists: expandedSet,
       laneFilter: this.nav.laneFilter,
       laneSearchInput: this.laneSearchInput,
+      stationExitStart: this.nav.stationExitStart,
       inspectorScrollHandle: this.inspectorScrollHandle,
       laneScrollHandle: this.laneScrollHandle,
       familyKey: this.nav.familyKey,

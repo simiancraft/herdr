@@ -6,6 +6,7 @@ import {
   BOARD_CONFIG_HEADER_H,
   BOARD_CONFIG_NATURAL_BODY_H,
   computeBoardConfigLayout,
+  computeStationExitWindow,
   computeStationQueueHeight,
   computeStationSummaryLayout,
   EMPTY_STRIP_H,
@@ -14,11 +15,21 @@ import {
   PHASE_BODY_PAD_Y,
   PHASE_HEADER_H,
   partitionPhaseStations,
+  STATION_EXIT_ROW_H,
+  STATION_EXITS_HEADER_H,
+  STATION_METRICS_ROW_H,
+  STATION_PRESENCE_NOTE_BODY_H,
+  STATION_PRESENCE_NOTE_BODY_LINE_H,
+  STATION_PRESENCE_NOTE_BODY_LINES,
+  STATION_PRESENCE_NOTE_H,
+  STATION_PRESENCE_NOTE_TITLE_H,
   STATION_QUEUE_ONE_ROW_H,
   STATION_QUEUE_TARGET_H,
   STATION_ROW_H,
   STATION_SUMMARY_MANY_EXITS_MAX_H,
   STATION_SUMMARY_MIN_H,
+  STATION_UNAVAILABLE_LINE_H,
+  stepStationExitStart,
 } from '../../../src/mods/spaces-plus/model/factory/layout.ts';
 import {
   activeLoadedFactory,
@@ -2193,7 +2204,20 @@ describe('Factory deterministic diagram routing (orderedDiagramPhases & selectDi
     expect(fourExits.summaryCap).toBe(STATION_SUMMARY_MANY_EXITS_MAX_H);
   });
 
-  test('Polish P6 & P8: computeStationSummaryLayout avoids nested scroll when summary fits, snaps overflow exit list to full rows, and demo recovery phase reads "Recovery"', () => {
+  test('Polish P6, P8 & F2: computeStationSummaryLayout uses exact measured block heights, pages overflowing exits into whole rows, and demo recovery phase reads "Recovery"', () => {
+    // Pin single-source exported block heights matching real-window measurements
+    expect([
+      STATION_METRICS_ROW_H,
+      STATION_UNAVAILABLE_LINE_H,
+      STATION_PRESENCE_NOTE_TITLE_H,
+      STATION_PRESENCE_NOTE_BODY_LINES,
+      STATION_PRESENCE_NOTE_BODY_LINE_H,
+      STATION_PRESENCE_NOTE_BODY_H,
+      STATION_PRESENCE_NOTE_H,
+      STATION_EXITS_HEADER_H,
+      STATION_EXIT_ROW_H,
+    ]).toEqual([45, 19, 18, 3, 19, 57, 94, 22, 22]);
+
     // 1. None when cap is 0 or no summary content exists
     expect(
       computeStationSummaryLayout({
@@ -2203,7 +2227,7 @@ describe('Factory deterministic diagram routing (orderedDiagramPhases & selectDi
         hasUnavailableLine: false,
         exitCount: 1,
       }),
-    ).toEqual({ mode: 'none', exitsScrollHeight: 0, visibleExitRows: 0 });
+    ).toEqual({ mode: 'none', visibleExitRows: 0, naturalHeight: 0 });
     expect(
       computeStationSummaryLayout({
         summaryCap: 130,
@@ -2212,9 +2236,10 @@ describe('Factory deterministic diagram routing (orderedDiagramPhases & selectDi
         hasUnavailableLine: false,
         exitCount: 0,
       }),
-    ).toEqual({ mode: 'none', exitsScrollHeight: 0, visibleExitRows: 0 });
+    ).toEqual({ mode: 'none', visibleExitRows: 0, naturalHeight: 0 });
 
-    // 2. Demo H1 at 650x535 (summaryCap = 130, 3 metrics side-by-side, 1 exit): fits with zero scroll (113 <= 130)
+    // 2. Five exact measured natural-height totals: 122 (1 exit), 146 (2 exits), 242 (6 exits),
+    // 161 (long note + metrics), 184 (long note + metrics + missing line) with +/- 1px boundaries
     expect(
       computeStationSummaryLayout({
         summaryCap: 130,
@@ -2223,29 +2248,103 @@ describe('Factory deterministic diagram routing (orderedDiagramPhases & selectDi
         hasUnavailableLine: false,
         exitCount: 1,
       }),
-    ).toEqual({ mode: 'fit', exitsScrollHeight: 0, visibleExitRows: 1 });
-
-    // Exact fit boundary for 2 exits with 3 metrics (91 overhead + 46 exits = 137): 137 fits, 136 scrolls 1 full row (22px)
+    ).toEqual({ mode: 'fit', visibleExitRows: 1, naturalHeight: 122 });
     expect(
       computeStationSummaryLayout({
-        summaryCap: 137,
+        summaryCap: 122,
+        hasPresenceNote: false,
+        hasMetricCells: true,
+        hasUnavailableLine: false,
+        exitCount: 1,
+      }),
+    ).toEqual({ mode: 'fit', visibleExitRows: 1, naturalHeight: 122 });
+    expect(
+      computeStationSummaryLayout({
+        summaryCap: 121,
+        hasPresenceNote: false,
+        hasMetricCells: true,
+        hasUnavailableLine: false,
+        exitCount: 1,
+      }),
+    ).toEqual({ mode: 'scroll-all', visibleExitRows: 1, naturalHeight: 122 });
+
+    expect(
+      computeStationSummaryLayout({
+        summaryCap: 146,
         hasPresenceNote: false,
         hasMetricCells: true,
         hasUnavailableLine: false,
         exitCount: 2,
       }),
-    ).toEqual({ mode: 'fit', exitsScrollHeight: 0, visibleExitRows: 2 });
+    ).toEqual({ mode: 'fit', visibleExitRows: 2, naturalHeight: 146 });
     expect(
       computeStationSummaryLayout({
-        summaryCap: 136,
+        summaryCap: 145,
         hasPresenceNote: false,
         hasMetricCells: true,
         hasUnavailableLine: false,
         exitCount: 2,
       }),
-    ).toEqual({ mode: 'scroll-exits', exitsScrollHeight: 22, visibleExitRows: 1 });
+    ).toEqual({ mode: 'paged-exits', visibleExitRows: 1, naturalHeight: 146 });
 
-    // 3. 13 exits at 650x535 (cap 130 -> 1 full exit row 22px) and 1600x960 (cap 240 -> 6 full exit rows 142px)
+    expect(
+      computeStationSummaryLayout({
+        summaryCap: 242,
+        hasPresenceNote: false,
+        hasMetricCells: true,
+        hasUnavailableLine: false,
+        exitCount: 6,
+      }),
+    ).toEqual({ mode: 'fit', visibleExitRows: 6, naturalHeight: 242 });
+    expect(
+      computeStationSummaryLayout({
+        summaryCap: 241,
+        hasPresenceNote: false,
+        hasMetricCells: true,
+        hasUnavailableLine: false,
+        exitCount: 6,
+      }),
+    ).toEqual({ mode: 'paged-exits', visibleExitRows: 5, naturalHeight: 242 });
+
+    expect(
+      computeStationSummaryLayout({
+        summaryCap: 161,
+        hasPresenceNote: true,
+        hasMetricCells: true,
+        hasUnavailableLine: false,
+        exitCount: 0,
+      }),
+    ).toEqual({ mode: 'fit', visibleExitRows: 0, naturalHeight: 161 });
+    expect(
+      computeStationSummaryLayout({
+        summaryCap: 160,
+        hasPresenceNote: true,
+        hasMetricCells: true,
+        hasUnavailableLine: false,
+        exitCount: 0,
+      }),
+    ).toEqual({ mode: 'scroll-all', visibleExitRows: 0, naturalHeight: 161 });
+
+    expect(
+      computeStationSummaryLayout({
+        summaryCap: 184,
+        hasPresenceNote: true,
+        hasMetricCells: true,
+        hasUnavailableLine: true,
+        exitCount: 0,
+      }),
+    ).toEqual({ mode: 'fit', visibleExitRows: 0, naturalHeight: 184 });
+    expect(
+      computeStationSummaryLayout({
+        summaryCap: 183,
+        hasPresenceNote: true,
+        hasMetricCells: true,
+        hasUnavailableLine: true,
+        exitCount: 0,
+      }),
+    ).toEqual({ mode: 'scroll-all', visibleExitRows: 0, naturalHeight: 184 });
+
+    // 3. 13 exits: 650x535 (cap 130 -> 1 row), 1600x960 Demo 3 metrics (cap 240 -> 5 rows), Live unavailableLine (cap 216 -> 6 rows)
     expect(
       computeStationSummaryLayout({
         summaryCap: 130,
@@ -2254,7 +2353,7 @@ describe('Factory deterministic diagram routing (orderedDiagramPhases & selectDi
         hasUnavailableLine: false,
         exitCount: 13,
       }),
-    ).toEqual({ mode: 'scroll-exits', exitsScrollHeight: 22, visibleExitRows: 1 });
+    ).toEqual({ mode: 'paged-exits', visibleExitRows: 1, naturalHeight: 410 });
     expect(
       computeStationSummaryLayout({
         summaryCap: 240,
@@ -2263,9 +2362,18 @@ describe('Factory deterministic diagram routing (orderedDiagramPhases & selectDi
         hasUnavailableLine: false,
         exitCount: 13,
       }),
-    ).toEqual({ mode: 'scroll-exits', exitsScrollHeight: 142, visibleExitRows: 6 });
+    ).toEqual({ mode: 'paged-exits', visibleExitRows: 5, naturalHeight: 410 });
+    expect(
+      computeStationSummaryLayout({
+        summaryCap: 216,
+        hasPresenceNote: false,
+        hasMetricCells: false,
+        hasUnavailableLine: true,
+        exitCount: 13,
+      }),
+    ).toEqual({ mode: 'paged-exits', visibleExitRows: 6, naturalHeight: 384 });
 
-    // 4. Short 870x390 window (cap 60 < 91 + 22) falls back to scroll-all so metrics + exits remain reachable
+    // 4. Short 870x390 window (cap 60 < 100 + 22) falls back to scroll-all so metrics + exits remain reachable
     expect(
       computeStationSummaryLayout({
         summaryCap: 60,
@@ -2274,67 +2382,181 @@ describe('Factory deterministic diagram routing (orderedDiagramPhases & selectDi
         hasUnavailableLine: false,
         exitCount: 13,
       }),
-    ).toEqual({ mode: 'scroll-all', exitsScrollHeight: 0, visibleExitRows: 0 });
+    ).toEqual({ mode: 'scroll-all', visibleExitRows: 13, naturalHeight: 410 });
 
-    // 5. Presence note + unavailable line + 1 exit: overhead 16 + (72 + 6 + 18) + 13 + 20 = 145; + 22 = 167 -> fits at 167, scroll-all at 166
+    // 5. Presence note (94) + unavailable line (19) + 1 exit: 16 + (94 + 6 + 19) + 13 + 26 + 22 = 196
     expect(
       computeStationSummaryLayout({
-        summaryCap: 167,
+        summaryCap: 196,
         hasPresenceNote: true,
         hasMetricCells: false,
         hasUnavailableLine: true,
         exitCount: 1,
       }),
-    ).toEqual({ mode: 'fit', exitsScrollHeight: 0, visibleExitRows: 1 });
+    ).toEqual({ mode: 'fit', visibleExitRows: 1, naturalHeight: 196 });
     expect(
       computeStationSummaryLayout({
-        summaryCap: 166,
+        summaryCap: 195,
         hasPresenceNote: true,
         hasMetricCells: false,
         hasUnavailableLine: true,
         exitCount: 1,
       }),
-    ).toEqual({ mode: 'scroll-all', exitsScrollHeight: 0, visibleExitRows: 0 });
+    ).toEqual({ mode: 'scroll-all', visibleExitRows: 1, naturalHeight: 196 });
 
-    // 6. Partial metrics (hasMetricCells + hasUnavailableLine) + 1 exit: overhead 16 + 42 + 18 + 13 + 20 = 109; + 22 = 131
+    // 6. Partial metrics (45 + 4 + 19 = 68) + 1 exit: 16 + 68 + 13 + 26 + 22 = 145
     expect(
       computeStationSummaryLayout({
-        summaryCap: 131,
+        summaryCap: 145,
         hasPresenceNote: false,
         hasMetricCells: true,
         hasUnavailableLine: true,
         exitCount: 1,
       }),
-    ).toEqual({ mode: 'fit', exitsScrollHeight: 0, visibleExitRows: 1 });
+    ).toEqual({ mode: 'fit', visibleExitRows: 1, naturalHeight: 145 });
     expect(
       computeStationSummaryLayout({
-        summaryCap: 130,
+        summaryCap: 144,
         hasPresenceNote: false,
         hasMetricCells: true,
         hasUnavailableLine: true,
         exitCount: 1,
       }),
-    ).toEqual({ mode: 'scroll-all', exitsScrollHeight: 0, visibleExitRows: 0 });
+    ).toEqual({ mode: 'scroll-all', visibleExitRows: 1, naturalHeight: 145 });
 
-    // 7. Exits only (no top content -> no divider): overhead 16 + 20 = 36; + 22 = 58
+    // 7. Exits only (no top content -> no divider): 16 + 26 + 22 = 64
     expect(
       computeStationSummaryLayout({
-        summaryCap: 58,
+        summaryCap: 64,
         hasPresenceNote: false,
         hasMetricCells: false,
         hasUnavailableLine: false,
         exitCount: 1,
       }),
-    ).toEqual({ mode: 'fit', exitsScrollHeight: 0, visibleExitRows: 1 });
+    ).toEqual({ mode: 'fit', visibleExitRows: 1, naturalHeight: 64 });
     expect(
       computeStationSummaryLayout({
-        summaryCap: 57,
+        summaryCap: 63,
         hasPresenceNote: false,
         hasMetricCells: false,
         hasUnavailableLine: false,
         exitCount: 1,
       }),
-    ).toEqual({ mode: 'scroll-all', exitsScrollHeight: 0, visibleExitRows: 0 });
+    ).toEqual({ mode: 'scroll-all', visibleExitRows: 1, naturalHeight: 64 });
+
+    // 8. Pure exit window & stepping (F2): 13 exits at 1 row and 6 rows (first, middle, last, clamped)
+    expect(computeStationExitWindow(0, 1, 13)).toEqual({
+      start: 0,
+      end: 1,
+      count: 1,
+      total: 13,
+      paged: true,
+      rangeText: '1 to 1 of 13',
+      canPrev: false,
+      canNext: true,
+    });
+    expect(computeStationExitWindow(6, 1, 13)).toEqual({
+      start: 6,
+      end: 7,
+      count: 1,
+      total: 13,
+      paged: true,
+      rangeText: '7 to 7 of 13',
+      canPrev: true,
+      canNext: true,
+    });
+    expect(computeStationExitWindow(12, 1, 13)).toEqual({
+      start: 12,
+      end: 13,
+      count: 1,
+      total: 13,
+      paged: true,
+      rangeText: '13 to 13 of 13',
+      canPrev: true,
+      canNext: false,
+    });
+    expect(computeStationExitWindow(0, 6, 13)).toEqual({
+      start: 0,
+      end: 6,
+      count: 6,
+      total: 13,
+      paged: true,
+      rangeText: '1 to 6 of 13',
+      canPrev: false,
+      canNext: true,
+    });
+    expect(computeStationExitWindow(3, 6, 13)).toEqual({
+      start: 3,
+      end: 9,
+      count: 6,
+      total: 13,
+      paged: true,
+      rangeText: '4 to 9 of 13',
+      canPrev: true,
+      canNext: true,
+    });
+    expect(computeStationExitWindow(7, 6, 13)).toEqual({
+      start: 7,
+      end: 13,
+      count: 6,
+      total: 13,
+      paged: true,
+      rangeText: '8 to 13 of 13',
+      canPrev: true,
+      canNext: false,
+    });
+    // Out-of-bounds clamp (e.g. widened from 1 row at start 10 to 6 rows -> clamps to 7; negative clamps to 0)
+    expect(computeStationExitWindow(10, 6, 13)).toEqual({
+      start: 7,
+      end: 13,
+      count: 6,
+      total: 13,
+      paged: true,
+      rangeText: '8 to 13 of 13',
+      canPrev: true,
+      canNext: false,
+    });
+    expect(computeStationExitWindow(-5, 6, 13).start).toBe(0);
+    // Unpaged and empty cases
+    expect(computeStationExitWindow(0, 2, 2)).toEqual({
+      start: 0,
+      end: 2,
+      count: 2,
+      total: 2,
+      paged: false,
+      rangeText: null,
+      canPrev: false,
+      canNext: false,
+    });
+    expect(computeStationExitWindow(0, 1, 0)).toEqual({
+      start: 0,
+      end: 0,
+      count: 0,
+      total: 0,
+      paged: false,
+      rangeText: null,
+      canPrev: false,
+      canNext: false,
+    });
+    // Page stepping (Prev/Next): 13 exits at 6 rows steps 0 -> 6 -> 7 (1 to 6, 7 to 12, 8 to 13) and back 7 -> 1 -> 0
+    expect(stepStationExitStart(0, 1, 'page', 6, 13)).toBe(6);
+    expect(computeStationExitWindow(6, 6, 13).rangeText).toBe('7 to 12 of 13');
+    expect(stepStationExitStart(6, 1, 'page', 6, 13)).toBe(7);
+    expect(computeStationExitWindow(7, 6, 13).rangeText).toBe('8 to 13 of 13');
+    expect(stepStationExitStart(7, 1, 'page', 6, 13)).toBe(7);
+    expect(stepStationExitStart(7, -1, 'page', 6, 13)).toBe(1);
+    expect(stepStationExitStart(1, -1, 'page', 6, 13)).toBe(0);
+    expect(stepStationExitStart(0, -1, 'page', 6, 13)).toBe(0);
+    // Page stepping at 1 row = 1 row
+    expect(stepStationExitStart(0, 1, 'page', 1, 13)).toBe(1);
+    expect(stepStationExitStart(12, 1, 'page', 1, 13)).toBe(12);
+    expect(stepStationExitStart(12, -1, 'page', 1, 13)).toBe(11);
+    // Single-row stepping (wheel) with boundary clamping
+    expect(stepStationExitStart(0, -1, 'row', 6, 13)).toBe(0);
+    expect(stepStationExitStart(0, 1, 'row', 6, 13)).toBe(1);
+    expect(stepStationExitStart(1, 1, 'row', 6, 13)).toBe(2);
+    expect(stepStationExitStart(10, -1, 'row', 6, 13)).toBe(6); // clamped from 10 -> 7 before stepping -1 -> 6
+    expect(stepStationExitStart(0, 1, 'row', 1, 0)).toBe(0);
 
     // P8: Demo recovery phase is labeled 'Recovery' (not 'Recovery (DLQ)')
     const demo = buildDemoSnapshot(1_760_000_000_000);
