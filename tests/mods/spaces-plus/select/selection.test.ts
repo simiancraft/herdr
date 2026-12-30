@@ -48,15 +48,17 @@ describe('resolveColdStartSystem', () => {
     expect(betaPick?.system.id).toBe('sys-beta');
     expect(betaPick?.machineName).toBe(betaPick?.system.machineName);
 
-    // S6 + SF2: indexSnapshot lists both cross-machine moons AND cross-machine planets placed in another machine's system
+    // S6 + SF2 + G3: indexSnapshot lists cross-machine moons, planets, and missing-system bodies using builder-stamped placedMachineId & rootPlanetId
     const remoteMoon = makeBody({
       id: 'body-remote-moon',
       address: 'desk/t9',
       machineId: 'mach-desk',
       machineName: 'desk',
+      placedMachineId: 'mach-local',
       systemId: 'sys-alpha',
       role: 'moon',
       parentId: 'body-p1',
+      rootPlanetId: 'body-p1',
       status: 'blocked',
       sinceMs: 6_000,
     });
@@ -65,20 +67,36 @@ describe('resolveColdStartSystem', () => {
       address: 'desk/t10',
       machineId: 'mach-desk',
       machineName: 'desk',
+      placedMachineId: 'mach-local',
       systemId: 'sys-alpha',
       role: 'planet',
       parentId: null,
+      rootPlanetId: 'body-remote-planet',
       status: 'blocked',
       sinceMs: 5_000,
     });
+    const remoteMoonMissingSys = makeBody({
+      id: 'body-remote-missing-sys',
+      address: 'desk/t11',
+      machineId: 'mach-desk',
+      machineName: 'desk',
+      placedMachineId: 'mach-local',
+      systemId: 'sys-missing',
+      role: 'moon',
+      parentId: 'body-m1',
+      rootPlanetId: 'body-p1',
+      status: 'working',
+      sinceMs: 4_000,
+    });
     const withRemoteBodies = indexSnapshot({
       ...snapshot,
-      bodies: [...snapshot.bodies, remoteMoon, remotePlanetInLocalSys],
+      bodies: [...snapshot.bodies, remoteMoon, remotePlanetInLocalSys, remoteMoonMissingSys],
     });
     const deskRemote = withRemoteBodies.remoteHelpersByMachine.get('mach-desk') ?? [];
     expect(deskRemote.map((e) => [e.helper.id, e.planet.id, e.system?.id ?? null])).toEqual([
       ['body-remote-moon', 'body-p1', 'sys-alpha'],
       ['body-remote-planet', 'body-remote-planet', 'sys-alpha'],
+      ['body-remote-missing-sys', 'body-p1', null],
     ]);
     expect(withRemoteBodies.remoteHelpersByMachine.get('mach-local')).toBeUndefined();
 

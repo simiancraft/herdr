@@ -227,20 +227,9 @@ export function indexSnapshot(snapshot: SpacesPlusSnapshot): SnapshotIndex {
 
   const remoteHelpersByMachine = new Map<string, RemoteHelperEntry[]>();
   for (const body of snapshot.bodies) {
-    let rootPlanet: Body = body;
-    if (body.role === 'moon' && body.parentId !== null) {
-      const visited = new Set<string>([body.id]);
-      while (rootPlanet.role === 'moon' && rootPlanet.parentId !== null) {
-        if (visited.has(rootPlanet.parentId)) break;
-        visited.add(rootPlanet.parentId);
-        const parent = bodyById.get(rootPlanet.parentId);
-        if (parent === undefined) break;
-        rootPlanet = parent;
-      }
-    }
-    const placedSystem = systemById.get(body.systemId) ?? null;
-    const placedMachineId = placedSystem?.machineId ?? rootPlanet.machineId;
-    if (placedMachineId !== body.machineId) {
+    if (body.placedMachineId !== body.machineId) {
+      const placedSystem = systemById.get(body.systemId) ?? null;
+      const rootPlanet = bodyById.get(body.rootPlanetId) ?? body;
       const entry: RemoteHelperEntry = { helper: body, planet: rootPlanet, system: placedSystem };
       const list = remoteHelpersByMachine.get(body.machineId);
       if (list !== undefined) {

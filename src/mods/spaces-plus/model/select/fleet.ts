@@ -214,8 +214,8 @@ export interface AttentionUnavailableSummary {
  */
 export function summarizeMachineAttentionUnavailable(
   machine: Pick<Machine, 'id' | 'connection' | 'attentionCount'>,
-  attentionQueue: readonly Pick<AttentionItem, 'machineId' | 'systemId'>[],
-  index: Pick<SnapshotIndex, 'machineById' | 'systemById'>,
+  attentionQueue: readonly Pick<AttentionItem, 'machineId' | 'placedMachineId'>[],
+  index: Pick<SnapshotIndex, 'machineById'>,
 ): AttentionUnavailableSummary {
   if (machine.attentionCount <= 0) {
     return { counted: 0, unavailableHostCount: 0, allUnavailable: false, mixed: false };
@@ -223,8 +223,7 @@ export function summarizeMachineAttentionUnavailable(
   let counted = 0;
   let unavailableHostCount = 0;
   for (const item of attentionQueue) {
-    const placedMachineId = index.systemById.get(item.systemId)?.machineId ?? item.machineId;
-    if (placedMachineId !== machine.id) continue;
+    if (item.placedMachineId !== machine.id) continue;
     counted += 1;
     if (isHostUnavailable(item, index)) {
       unavailableHostCount += 1;
@@ -249,8 +248,8 @@ export function summarizeMachineAttentionUnavailable(
  */
 export function isMachineAttentionLastKnown(
   machine: Pick<Machine, 'id' | 'connection' | 'attentionCount'>,
-  attentionQueue: readonly Pick<AttentionItem, 'machineId' | 'systemId'>[],
-  index: Pick<SnapshotIndex, 'machineById' | 'systemById'>,
+  attentionQueue: readonly Pick<AttentionItem, 'machineId' | 'placedMachineId'>[],
+  index: Pick<SnapshotIndex, 'machineById'>,
 ): boolean {
   return summarizeMachineAttentionUnavailable(machine, attentionQueue, index).allUnavailable;
 }

@@ -1271,6 +1271,7 @@ describe('buildLiveSnapshot', () => {
           attentionLastKnown: isSystemAttentionLastKnown(emptySys),
           working: { live: emptySys.liveWorkingCount, lastKnown: emptySys.lastKnownWorkingCount },
           bodyCount: emptySys.planetIds.length + emptySys.moonCount,
+          machineConnection: 'connected',
         }),
       ).toBe('no agents');
       expect(
@@ -1282,6 +1283,7 @@ describe('buildLiveSnapshot', () => {
             lastKnown: unassignedLocal.lastKnownWorkingCount,
           },
           bodyCount: unassignedLocal.planetIds.length + unassignedLocal.moonCount,
+          machineConnection: 'connected',
         }),
       ).toBe('quiet');
     }
@@ -1887,6 +1889,7 @@ describe('buildLiveSnapshot', () => {
               lastKnown: unavailableS9.lastKnownWorkingCount,
             },
             bodyCount: unavailableS9.planetIds.length + unavailableS9.moonCount,
+            machineConnection: 'unavailable',
           })
         : null,
     ).toBe('2 working · Last known');
@@ -1938,6 +1941,7 @@ describe('buildLiveSnapshot', () => {
             attentionLastKnown: isSystemAttentionLastKnown(mixedS9),
             working: { live: mixedS9.liveWorkingCount, lastKnown: mixedS9.lastKnownWorkingCount },
             bodyCount: mixedS9.planetIds.length + mixedS9.moonCount,
+            machineConnection: 'connected',
           })
         : null,
     ).toBe('1 working');
@@ -1984,6 +1988,7 @@ describe('buildLiveSnapshot', () => {
             attentionLastKnown: isSystemAttentionLastKnown(reqS9),
             working: { live: reqS9.liveWorkingCount, lastKnown: reqS9.lastKnownWorkingCount },
             bodyCount: reqS9.planetIds.length + reqS9.moonCount,
+            machineConnection: 'connected',
           })
         : null,
     ).toBe('1 needing input · Last known');
@@ -2019,6 +2024,7 @@ describe('buildLiveSnapshot', () => {
             attentionLastKnown: isSystemAttentionLastKnown(idleS9),
             working: { live: idleS9.liveWorkingCount, lastKnown: idleS9.lastKnownWorkingCount },
             bodyCount: idleS9.planetIds.length + idleS9.moonCount,
+            machineConnection: 'unavailable',
           })
         : null,
     ).toBe('quiet');

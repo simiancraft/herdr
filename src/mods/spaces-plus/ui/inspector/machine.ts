@@ -116,6 +116,7 @@ export function renderMachineInspector(props: InspectorProps, machine: Machine):
                           lastKnown: sys.lastKnownWorkingCount,
                         },
                         bodyCount: sys.planetIds.length + sys.moonCount,
+                        machineConnection: machine.connection,
                       }),
                     ),
                 ),
