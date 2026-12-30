@@ -93,14 +93,97 @@
     },
     {
       "id": "conversation",
-      "type": "block",
+      "type": "column",
       "size": {
         "weight": 1
       },
       "min": 300,
-      "content": {
-        "agent": "focused"
-      }
+      "resizable": false,
+      "children": [
+        {
+          "id": "tabs",
+          "type": "block",
+          "size": {
+            "px": 46
+          },
+          "window_drag": true,
+          "content": {
+            "mod": "sheet-tabs"
+          }
+        },
+        {
+          "id": "main",
+          "type": "block",
+          "background": "border",
+          "content": {
+            "tab": "active",
+            "pane": {
+              "gap": 1,
+              "background": "background",
+              "border": {
+                "width": 1,
+                "color": "background"
+              },
+              "focus": {
+                "width": 1,
+                "color": "accent"
+              },
+              "focus_lone": false,
+              "veil": 0.15,
+              "lone": true,
+              "header": {
+                "content": {
+                  "mod": "sheet-pane"
+                },
+                "program_background": true,
+                "height": 32
+              }
+            }
+          },
+          "size": {
+            "weight": 2
+          }
+        },
+        {
+          "id": "panel",
+          "type": "column",
+          "hidden": true,
+          "size": {
+            "weight": 1
+          },
+          "min": 120,
+          "children": [
+            {
+              "id": "panel-body",
+              "type": "stack",
+              "active": "files",
+              "children": [
+                {
+                  "id": "files",
+                  "type": "block",
+                  "content": {
+                    "mod": "files",
+                    "props": {
+                      "bare": true
+                    }
+                  }
+                },
+                {
+                  "id": "changes",
+                  "type": "block",
+                  "content": {
+                    "mod": "changes",
+                    "props": {
+                      "bare": true
+                    }
+                  }
+                }
+              ]
+            }
+          ],
+          "padding": [1, 0]
+        }
+      ]
     },
     {
       "id": "map",

@@ -83,7 +83,9 @@ Remember the first visible request by terminal address. If it clears, use the ne
 
 ### Beside the terminal
 
-The optional layout keeps Herdr’s main sidebar on the left, the focused terminal in the middle, and the map on the right. Use the sidebar’s Spaces and Agents lists to navigate without leaving the map. Choose **Fold sidebar** at the top to keep a narrow navigation rail.
+The optional layout keeps Herdr’s main sidebar on the left, the active tab in the middle, and the map on the right. Use the sidebar’s Spaces and Agents lists to navigate without leaving the map. Choose **Fold sidebar** at the top to keep a narrow navigation rail.
+
+Keep Herdr’s 46 px tab strip above the active tab and its 32 px header on each pane. Hover over a header to reveal split right, split down, zoom, and close. **Focus** opens the agent’s tab and focuses its pane. Keep the other panes visible unless the operator zooms in. **Files** and **Changes** share a panel below the tab so opening either preserves the map’s width.
 
 Start the sidebar at 268 logical pixels. Split the remaining width equally between the terminal and map until the map reaches its 640 px minimum. Below that point the terminal narrows to as little as 300 px. With two 3 px gaps, the three columns need at least 1,214 px across with the sidebar expanded. Fold the sidebar for more room or drag the divider to adjust the split. Font and zoom determine the terminal’s column count.
 
