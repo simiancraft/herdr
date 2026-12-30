@@ -4,6 +4,15 @@
  * always measure the exact same scenes.
  */
 
+import { createInitialDebugState } from '../../../../src/mods/simian-space/model/body/debug-state.ts';
+import {
+  DEFAULT_GENERATED_BODY_SPEC,
+  GENERATED_BODY_SIZES,
+  GENERATED_MOON_PROFILES,
+  type GeneratedBodyBundle,
+  type GeneratedBodyPixelPaths,
+  type GeneratedBodySizePx,
+} from '../../../../src/mods/simian-space/model/body/spec.ts';
 import { defaultCollapsedPhases } from '../../../../src/mods/simian-space/model/factory/routes.ts';
 import { shellModePresentation } from '../../../../src/mods/simian-space/model/mode.ts';
 import { makeFakeInputState } from '../kit-standin.ts';
@@ -13,6 +22,7 @@ import {
   evPres,
   FACTORY_HANDLERS,
   FACTORY_NOW_MS,
+  generatedBody,
   LIST_HANDLERS,
   LIST_NOW_MS,
   LIST_VIEWPORT,
@@ -26,6 +36,7 @@ import {
   renderActionNoticeBar,
   renderAgentsTab,
   renderBottomBar,
+  renderDebugTab,
   renderEventsTab,
   renderFactoryCanvas,
   renderInspectorScene,
@@ -77,9 +88,9 @@ export const UNIVERSE_BUDGETS: readonly BudgetRow[] = [
     name: 'Live narrow Universe workspace (870x535)',
     scene:
       '4 machines, 12 systems, 48 agents (36 planets + 12 moons), full shell + Universe canvas',
-    measuredElements: 247,
+    measuredElements: 250,
     ceilingElements: 271,
-    measuredHostCalls: 1549,
+    measuredHostCalls: 1572,
     ceilingHostCalls: 1726,
     virtualViewport: null,
     render: () => renderLiveWorkspace('all', null),
@@ -87,9 +98,9 @@ export const UNIVERSE_BUDGETS: readonly BudgetRow[] = [
   {
     name: 'Live narrow Galaxy workspace (870x535)',
     scene: 'Local machine zoomed to system cards (system-card-*), full shell + Galaxy canvas',
-    measuredElements: 191,
+    measuredElements: 194,
     ceilingElements: 209,
-    measuredHostCalls: 1112,
+    measuredHostCalls: 1135,
     ceilingHostCalls: 1241,
     virtualViewport: null,
     render: () => renderLiveWorkspace('galaxy', null),
@@ -97,9 +108,9 @@ export const UNIVERSE_BUDGETS: readonly BudgetRow[] = [
   {
     name: 'Live narrow System workspace (870x535)',
     scene: '4 machines, 12 systems, 48 agents, full shell + System canvas on Space 0',
-    measuredElements: 175,
+    measuredElements: 178,
     ceilingElements: 189,
-    measuredHostCalls: 1207,
+    measuredHostCalls: 1230,
     ceilingHostCalls: 1344,
     virtualViewport: null,
     render: () => renderLiveWorkspace('system', liveFleet.snapshot.systems[0]?.id ?? null),
@@ -107,9 +118,9 @@ export const UNIVERSE_BUDGETS: readonly BudgetRow[] = [
   {
     name: 'System workspace under Context scan (870x535)',
     scene: 'Space 0 planets reporting contextUsed/contextCapacity under Context scan',
-    measuredElements: 205,
+    measuredElements: 208,
     ceilingElements: 222,
-    measuredHostCalls: 1339,
+    measuredHostCalls: 1362,
     ceilingHostCalls: 1484,
     virtualViewport: null,
     render: () =>
@@ -122,9 +133,9 @@ export const UNIVERSE_BUDGETS: readonly BudgetRow[] = [
   {
     name: 'Zoomed Planet workspace (870x535)',
     scene: 'Space 0 first planet zoomed with orbiting moons + planet-scale left rail card',
-    measuredElements: 131,
+    measuredElements: 134,
     ceilingElements: 136,
-    measuredHostCalls: 924,
+    measuredHostCalls: 947,
     ceilingHostCalls: 1011,
     virtualViewport: null,
     render: () =>
@@ -135,9 +146,9 @@ export const UNIVERSE_BUDGETS: readonly BudgetRow[] = [
   {
     name: 'Zoomed Moon workspace (870x535, jump to parent)',
     scene: 'Space 0 helper moon zoomed drawing the jump-parent-planet control',
-    measuredElements: 105,
+    measuredElements: 108,
     ceilingElements: 114,
-    measuredHostCalls: 725,
+    measuredHostCalls: 748,
     ceilingHostCalls: 818,
     virtualViewport: null,
     render: () =>
@@ -328,9 +339,9 @@ export const FACTORY_AND_SHELL_BUDGETS: readonly BudgetRow[] = [
   {
     name: 'Left rail Factory card (wide)',
     scene: 'Left navigation rail on Factories tab showing multi-board Factory Scope card',
-    measuredElements: 58,
+    measuredElements: 61,
     ceilingElements: 64,
-    measuredHostCalls: 299,
+    measuredHostCalls: 322,
     ceilingHostCalls: 337,
     virtualViewport: null,
     render: () =>
@@ -618,9 +629,171 @@ export const LIST_BUDGETS: readonly BudgetRow[] = [
   },
 ];
 
+const debugPixelSet = (size: GeneratedBodySizePx): GeneratedBodyPixelPaths => ({
+  surface: `data/simian-space/bodies/surf-verdant_s42_${size}_r1.png`,
+  cumulus: `data/simian-space/bodies/cum-clouds_s42_${size}.png`,
+  overcast: `data/simian-space/bodies/over-clouds_s42_${size}.png`,
+  ringBack: `data/simian-space/bodies/rb-verdant_s42_${size}_r1.png`,
+  ringFront: `data/simian-space/bodies/rf-verdant_s42_${size}_r1.png`,
+  ringWidth: size,
+  ringHeight: size,
+});
+
+const debugBundleFixture: GeneratedBodyBundle = {
+  specKey: 'verdant_s42_0_r1',
+  pixels: {
+    16: debugPixelSet(16),
+    32: debugPixelSet(32),
+    96: debugPixelSet(96),
+    256: debugPixelSet(256),
+  },
+  moons: GENERATED_MOON_PROFILES.map((profile) => ({
+    id: profile.id,
+    pixels: debugPixelSet(32),
+  })),
+  timings: GENERATED_BODY_SIZES.map((size) => ({
+    size,
+    surfaceMs: size * 1.2,
+    cloudMs: size * 0.8,
+    ringMs: size * 0.2,
+    writeMs: 0.4,
+    totalBytes: size * 400,
+  })),
+  orbitSpinSvg: 'data/simian-space/bodies/orbit-spin.svg',
+};
+
+const debugBaseState = createInitialDebugState();
+
+export const DEBUG_BUDGETS: readonly BudgetRow[] = [
+  {
+    name: 'Debug screen: Bodies & Not Reported (1280px)',
+    scene:
+      'Debug screen controls, computed-pixel bodies at 16/32/96/256px, and 5-card Not reported row',
+    measuredElements: 159,
+    ceilingElements: 175,
+    measuredHostCalls: 1240,
+    ceilingHostCalls: 1523,
+    virtualViewport: null,
+    render: () =>
+      renderDebugTab({
+        t,
+        state: {
+          ...debugBaseState,
+          spec: { ...DEFAULT_GENERATED_BODY_SPEC, rings: true, contextShare: 0.45 },
+          section: 'bodies',
+        },
+        bundle: debugBundleFixture,
+        stressSurfacePaths: [],
+        loading: false,
+        error: null,
+        surfaceGenCount: 1,
+        reducedMotion: false,
+        fpsMonitorZone: null,
+        onDispatch: noop,
+      }),
+  },
+  {
+    name: 'Debug screen: Motion & Orbits (6 moons, 1280px)',
+    scene:
+      'Debug screen with occluded orbital ring, 6 distinct generated moons, and 3-way token-rate legend',
+    measuredElements: 134,
+    ceilingElements: 148,
+    measuredHostCalls: 1155,
+    ceilingHostCalls: 1429,
+    virtualViewport: null,
+    render: () =>
+      renderDebugTab({
+        t,
+        state: {
+          ...debugBaseState,
+          spec: { ...DEFAULT_GENERATED_BODY_SPEC, rings: true, contextShare: 0.35, tokenRate: 80 },
+          section: 'motion',
+          moonCount: 6,
+        },
+        bundle: debugBundleFixture,
+        stressSurfacePaths: [],
+        loading: false,
+        error: null,
+        surfaceGenCount: 1,
+        reducedMotion: false,
+        fpsMonitorZone: null,
+        onDispatch: noop,
+      }),
+  },
+  {
+    name: 'Debug screen: Stress 20 bodies (1280px)',
+    scene: 'Debug screen stress benchmark with 20 computed-pixel bodies and timings table',
+    measuredElements: 168,
+    ceilingElements: 185,
+    measuredHostCalls: 1241,
+    ceilingHostCalls: 1542,
+    virtualViewport: null,
+    render: () =>
+      renderDebugTab({
+        t,
+        state: {
+          ...debugBaseState,
+          section: 'stress',
+          stressCount: 20,
+          showFps: false,
+        },
+        bundle: debugBundleFixture,
+        stressSurfacePaths: [debugPixelSet(32).surface],
+        loading: false,
+        error: null,
+        surfaceGenCount: 1,
+        reducedMotion: false,
+        fpsMonitorZone: null,
+        onDispatch: noop,
+      }),
+  },
+  {
+    name: 'Gallery: generatedBody variants',
+    scene:
+      'Tier-2 generatedBody gallery: placeholder, 16/32/96/256px, rings, clear/full/not-reported context, not-reported model, and moon role',
+    measuredElements: 18,
+    ceilingElements: 20,
+    measuredHostCalls: 109,
+    ceilingHostCalls: 120,
+    virtualViewport: null,
+    render: () =>
+      v_flex()
+        .child(generatedBody(t, { ...DEFAULT_GENERATED_BODY_SPEC, size: 96 }, { pixels: null }))
+        .child(
+          generatedBody(
+            t,
+            { ...DEFAULT_GENERATED_BODY_SPEC, size: 16, contextShare: 0 },
+            { pixels: debugPixelSet(16) },
+          ),
+        )
+        .child(
+          generatedBody(
+            t,
+            { ...DEFAULT_GENERATED_BODY_SPEC, size: 32, role: 'moon', contextShare: 0.55 },
+            { pixels: debugPixelSet(32) },
+          ),
+        )
+        .child(
+          generatedBody(
+            t,
+            { ...DEFAULT_GENERATED_BODY_SPEC, size: 96, rings: true, contextShare: 1 },
+            { pixels: debugPixelSet(96), animateClouds: true, pulseGlow: true },
+          ),
+        )
+        .child(
+          generatedBody(
+            t,
+            { ...DEFAULT_GENERATED_BODY_SPEC, size: 256, contextShare: null, modelSize: null },
+            { pixels: debugPixelSet(256) },
+          ),
+        ),
+  },
+];
+
 export const ALL_BUDGET_SCENES: readonly BudgetRow[] = [
   ...UNIVERSE_BUDGETS,
   ...FACTORY_AND_SHELL_BUDGETS,
   ...INSPECTOR_BUDGETS,
   ...LIST_BUDGETS,
+  ...DEBUG_BUDGETS,
 ];

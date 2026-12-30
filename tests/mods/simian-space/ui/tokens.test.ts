@@ -179,17 +179,19 @@ describe('uiTokens color tokens, caching, and fallbacks', () => {
 });
 
 describe('TEXT_SIZE typography scale', () => {
-  test('is strictly monotonic and preserves all 17 exact pixel sizes without rounding', () => {
+  test('is strictly monotonic and preserves all 19 exact pixel sizes without rounding', () => {
     const values = Object.values(TEXT_SIZE);
-    expect(values).toHaveLength(17);
+    expect(values).toHaveLength(19);
     expectStrictlyIncreasing(values);
     expect(values).toEqual([
-      9.5, 10, 10.5, 11, 11.5, 12, 12.5, 13, 13.5, 14, 15, 16, 17, 19, 20, 21, 22,
+      8.5, 9, 9.5, 10, 10.5, 11, 11.5, 12, 12.5, 13, 13.5, 14, 15, 16, 17, 19, 20, 21, 22,
     ]);
   });
 
   test('maps semantic typography roles to their exact pixel values', () => {
     expect(TEXT_SIZE).toEqual({
+      nano: 8.5,
+      tiny: 9,
       micro: 9.5,
       mini: 10,
       tag: 10.5,
@@ -227,10 +229,11 @@ describe('SPACE spacing scale', () => {
 });
 
 describe('RULE, RADIUS, CONTROL, ICON_SIZE, and OPACITY metrics', () => {
-  test('RULE defines exact hairline, separator, accent, focus-frame, and strong stroke widths', () => {
+  test('RULE defines exact hairline, separator, medium, accent, focus-frame, and strong stroke widths', () => {
     expect(RULE).toEqual({
       hairline: 1,
       focusSep: 1,
+      medium: 1.5,
       accent: 2,
       focusFrame: 2,
       strong: 2,
@@ -311,7 +314,10 @@ describe('RULE, RADIUS, CONTROL, ICON_SIZE, and OPACITY metrics', () => {
       disabledText: 0.55,
       emphasisUnknown: 0.55,
       ringSubtle: 0.65,
+      caliperCue: 0.7,
       ringActive: 0.77,
+      ringFront: 0.85,
+      ringLegendFront: 0.9,
       full: 1,
     });
   });

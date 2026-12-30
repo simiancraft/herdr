@@ -1,5 +1,5 @@
 /**
- * Golden full-tree hashes for every render-budget scene (all 29 scenes).
+ * Golden full-tree hashes for every render-budget scene (all 33 scenes).
  *
  * Captures a deterministic SHA-256 digest of the complete recorded element tree for each
  * scene (every node, text, tooltip, id, handler registration, builder call + argument,
@@ -132,27 +132,27 @@ function hashRecordedTree(root: unknown): string {
 const GOLDEN_HASHES: ReadonlyMap<string, string> = new Map<string, string>([
   [
     'Live narrow Universe workspace (870x535)',
-    '0da862f0d4b9260e55d37fdf7e173c1890a092420009fcda0a0cc1ae646039df',
+    '0b831c09ce30c83ce9c161c9995c2f5303704188d2b20d502ecdfcc622d1f284',
   ],
   [
     'Live narrow Galaxy workspace (870x535)',
-    'c212d84b771533f9018030776648940b75623bdf7b812d69d68215c88c26cc58',
+    'b38d471f570860a39759efcae21e6d0a71ea75a044b27cf3e8f8a37182ac38ac',
   ],
   [
     'Live narrow System workspace (870x535)',
-    '785e50b210367866e4d8780de6d723e1cdf8568d77cf4fc52ebb3a4957395641',
+    '1cfb7fc742d440bdc5738736e0c1ef143c4c303950c9625a282f1bafb11b4e66',
   ],
   [
     'System workspace under Context scan (870x535)',
-    'c34a686b4903bf9e3c9dcd9dc3c64571cd577c021cf0f3a2ee0d326b0dc9c908',
+    'd386f3f62998edb8409a8a42d9549ab6503dec240dd42f4919b6f5b06665c8e5',
   ],
   [
     'Zoomed Planet workspace (870x535)',
-    '5d9530d58539e929770e3d0693fcfc9f35c0b32d6f36424d3a2184e683336687',
+    'bef9684822b65024182c2e28817d77f7e859bfc873262e96c3601535ea292e8b',
   ],
   [
     'Zoomed Moon workspace (870x535, jump to parent)',
-    '5f02e1581ac8cf117c36f7b01bf8454b079d96d9c91dee9a2f9a3df4fc41ee93',
+    '50775bb91129c846b1753c007fc95c74bb9a0d6a9bc1125abd0a6a64494c9400',
   ],
   [
     'Demo dock open (System dock + Exchange & Workstation inspectors)',
@@ -177,7 +177,7 @@ const GOLDEN_HASHES: ReadonlyMap<string, string> = new Map<string, string>([
   ],
   [
     'Left rail Factory card (wide)',
-    '94dccb0b80b24a2a33f38804163074dd0ee6519bfdee06fcde7b5c829c4375b3',
+    'bb2b4cc9b6016fccef50968551c557d9dd1c0c8c3ce69a255204c46c69f765f5',
   ],
   [
     'Station inspector lane (172 cards)',
@@ -243,9 +243,25 @@ const GOLDEN_HASHES: ReadonlyMap<string, string> = new Map<string, string>([
     'Events tab compact (650px, 50 rows)',
     '5fef7845d181013719863ac7dafe989d312ec36627457325a12ea15f567e9e18',
   ],
+  [
+    'Debug screen: Bodies & Not Reported (1280px)',
+    '33aba8c68ae802af14c7c3575b8492ed4d304f3c4a42fcc7a76272a14312e25c',
+  ],
+  [
+    'Debug screen: Motion & Orbits (6 moons, 1280px)',
+    '97b52a7e639def13a3623c187ac45528e08bd0907a2ffbb776443c2efeb171ce',
+  ],
+  [
+    'Debug screen: Stress 20 bodies (1280px)',
+    '8bf75154f25aaa5abd69d0da9f8e466020cb79f7defdc869731dce709f7aa561',
+  ],
+  [
+    'Gallery: generatedBody variants',
+    '9ca19beaeecb144b83a4f43d49e82c7cfd171fa6718494aeb6a7d04331673ad3',
+  ],
 ]);
 
-describe('golden element-tree hashes (all 29 budget scenes)', () => {
+describe('golden element-tree hashes (all 33 budget scenes)', () => {
   test('every budget scene has a recorded golden hash', () => {
     expect(GOLDEN_HASHES.size).toBe(ALL_BUDGET_SCENES.length);
   });

@@ -42,12 +42,19 @@ export function tabsBar(options: TabsBarOptions): NativeElement {
     withTooltip(grid, options.tooltip);
 
     for (let i = 0; i < options.tabZones.length; i += 2) {
+      const slice = options.tabZones.slice(i, i + 2);
+      if (slice.length === 1) {
+        const lone = slice[0];
+        if (lone !== undefined) {
+          grid.child(lone);
+        }
+        continue;
+      }
       const row = h_flex();
       if (fullWidth) {
         row.w_full();
       }
       row.gap(gap);
-      const slice = options.tabZones.slice(i, i + 2);
       row.children(slice);
       grid.child(row);
     }

@@ -161,6 +161,7 @@ const TAB_TITLE: Record<Exclude<TopTab, 'universe'>, string> = {
   factories: 'FACTORY',
   agents: 'AGENTS',
   events: 'EVENTS',
+  debug: 'DEBUG',
 };
 
 export function viewTitleFor(tab: TopTab, scale: UniverseScale): string {

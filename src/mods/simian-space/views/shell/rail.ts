@@ -50,6 +50,12 @@ const NAV_ITEMS: readonly { id: TopTab; icon: string; label: string; tip: string
     label: 'Events',
     tip: 'Latest reported agent states (4)',
   },
+  {
+    id: 'debug',
+    icon: ICONS.activity,
+    label: 'Debug',
+    tip: 'Procedural body renderer lab (5)',
+  },
 ];
 
 /**

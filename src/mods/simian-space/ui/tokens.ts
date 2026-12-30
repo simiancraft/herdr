@@ -92,6 +92,10 @@ export interface UiTokens {
  * Preserves every existing font size without rounding.
  */
 export const TEXT_SIZE = {
+  /** 8.5 px: micro-badge symbols on compact orbital moon indicators. */
+  nano: 8.5,
+  /** 9 px: compact legend indicator glyphs. */
+  tiny: 9,
   /** 9.5 px: micro marks and secondary badge qualifiers. */
   micro: 9.5,
   /** 10 px: mini annotations and tertiary qualifiers. */
@@ -160,6 +164,8 @@ export const RULE = {
   hairline: 1,
   /** 1 px dark separator outside the keyboard focus ring. */
   focusSep: 1,
+  /** 1.5 px intermediate ring border for not-reported telemetry indicators. */
+  medium: 1.5,
   /** 2 px left accent bar on rows, cards, and callouts. */
   accent: 2,
   /** 2 px inset warm-white keyboard focus frame. */
@@ -275,8 +281,14 @@ export const OPACITY = {
   emphasisUnknown: 0.55,
   /** 0.65: subtle resting ring track. */
   ringSubtle: 0.65,
+  /** 0.7: dashed caliper not-reported telemetry cue. */
+  caliperCue: 0.7,
   /** 0.77: active ring track. */
   ringActive: 0.77,
+  /** 0.85: foreground orbital arc and equatorial not-reported band. */
+  ringFront: 0.85,
+  /** 0.9: foreground orbital arc in legend previews. */
+  ringLegendFront: 0.9,
   /** 1: full opacity. */
   full: 1,
 } as const;

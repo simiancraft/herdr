@@ -108,7 +108,7 @@ const { renderTopBar } = await importMod<{
 export const { renderLeftRail } = await importMod<{
   renderLeftRail: (props: Record<string, unknown>) => RecordedNode;
 }>('views/shell/rail.ts');
-const { renderActionNoticeBar, renderBottomBar } = await importMod<{
+export const { renderActionNoticeBar, renderBottomBar } = await importMod<{
   renderActionNoticeBar: (
     t: Record<string, string>,
     message: string,
@@ -116,8 +116,16 @@ const { renderActionNoticeBar, renderBottomBar } = await importMod<{
   ) => RecordedNode;
   renderBottomBar: (props: Record<string, unknown>) => RecordedNode;
 }>('views/shell/bottom-bar.ts');
-
-export { renderActionNoticeBar, renderBottomBar };
+export const { renderDebugTab } = await importMod<{
+  renderDebugTab: (props: Record<string, unknown>) => RecordedNode;
+}>('views/debug/index.ts');
+export const { generatedBody } = await importMod<{
+  generatedBody: (
+    t: Record<string, string>,
+    spec: Record<string, unknown>,
+    options: Record<string, unknown>,
+  ) => RecordedNode;
+}>('bodies/generated-body.ts');
 export const { renderUniverseCanvas } = await importMod<{
   renderUniverseCanvas: (props: Record<string, unknown>) => RecordedNode;
 }>('views/universe/index.ts');

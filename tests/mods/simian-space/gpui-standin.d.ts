@@ -65,6 +65,7 @@ declare module 'gpui-kit' {
     border_l(px: number): this;
     border_color(color: Color): this;
     rounded(px: number): this;
+    rounded_full(): this;
     opacity(value: number): this;
     text_size(px: number): this;
     text_color(color: Color): this;
@@ -87,8 +88,18 @@ declare module 'gpui-kit' {
     when(condition: boolean, fn: (el: this) => this): this;
     loop(
       property: string,
-      options: { readonly from: number; readonly to: number; readonly period: number },
+      options: {
+        readonly from: number;
+        readonly to: number;
+        readonly period: number;
+        readonly easing?: string;
+      },
     ): this;
+    transition(
+      property: string,
+      options: { readonly duration: number; readonly easing?: string },
+    ): this;
+    spin(periodMs: number): this;
     track_scroll(handle: unknown): this;
     on_click(fn: (event: ClickEvent, cx: Context) => void): this;
     on_item_click(fn: (key: string, cx: Context) => void): this;
@@ -97,9 +108,37 @@ declare module 'gpui-kit' {
     children(items: readonly (NativeElement | string | number | null | undefined)[]): this;
   }
 
+  export interface Path {
+    readonly __pathBrand?: undefined;
+  }
+
+  export class PathBuilder {
+    static stroke(width: number): PathBuilder;
+    dash_array(values: readonly number[]): this;
+    move_to(x: number, y: number): this;
+    arc_to(
+      rx: number,
+      ry: number,
+      xAxisRotation: number,
+      largeArc: boolean,
+      sweep: boolean,
+      x: number,
+      y: number,
+    ): this;
+    close(): this;
+    build(): Path;
+  }
+
   export function div(): NativeElement;
   export function svg(path: string): NativeElement;
   export function image(path: string): NativeElement;
+}
+
+interface Window {
+  paint_path(
+    path: import('gpui-kit').Path,
+    color: import('gpui-kit').Color,
+  ): import('gpui-kit').NativeElement;
 }
 
 declare module 'gpui-base' {

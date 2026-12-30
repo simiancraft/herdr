@@ -1,4 +1,5 @@
 import { InputState, ScrollHandle, VirtualListScrollHandle } from 'gpui-base';
+import { fps_monitor } from 'gpui-fps';
 import type {
   AsyncContext,
   Context,
@@ -10,6 +11,7 @@ import type {
 } from 'gpui-kit';
 import { View } from 'gpui-kit';
 import { createSurfaceHandlers } from './handlers.ts';
+import { GeneratedBodyAssetStore } from './io/body-assets.ts';
 import {
   formatCacheNotice,
   formatConfigSaveNotice,
@@ -29,6 +31,14 @@ import type { ParsedModProps } from './io/props.ts';
 import { readModProps } from './io/props.ts';
 import { attentionAssistAction, bodyActions, externalUrlAction } from './model/actions.ts';
 import { BURNDOWN_BLUEPRINT } from './model/blueprint.data.ts';
+import {
+  createInitialDebugState,
+  type DebugAction,
+  type DebugScreenState,
+  needsSurfaceRegen,
+  reduceDebugState,
+} from './model/body/debug-state.ts';
+import { GENERATED_BIOMES, type GeneratedBodyBundle } from './model/body/spec.ts';
 import { buildDemoSnapshot } from './model/demo.ts';
 import type { FactoryLoadState } from './model/factory/load.ts';
 import { buildFactorySnapshot } from './model/factory/snapshot.ts';
@@ -87,6 +97,7 @@ import { indexSnapshot } from './model/select/snapshot-index.ts';
 import type { Body, Factory, LiveInput, SimianSpaceSnapshot, TopTab } from './model/types.ts';
 import { type UiTokens, uiTokens } from './ui/tokens.ts';
 import { renderAgentsTab } from './views/agents/index.ts';
+import { renderDebugTab } from './views/debug/index.ts';
 import { renderEventsTab } from './views/events/index.ts';
 import { renderFactoryCanvas } from './views/factory/index.ts';
 import type { FactoryConfigControls } from './views/factory/layout.ts';
@@ -207,6 +218,60 @@ export default class SimianSpace extends View {
   private lastEntityClick: RepeatClickState | null = null;
   private lastPointerDown: PointerPoint | null = null;
   private suppressNextClick = false;
+  private debugState: DebugScreenState = createInitialDebugState();
+  private readonly bodyAssetStore = new GeneratedBodyAssetStore();
+  private debugBundle: GeneratedBodyBundle | null = null;
+  private debugStressPaths: readonly string[] = [];
+  private debugLoading = false;
+  private debugError: string | null = null;
+  private debugSurfaceGenCount = 0;
+  private debugRequestSeq = 0;
+
+  private triggerDebugRegen(cx: Context | AsyncContext): void {
+    if (isChecking()) return;
+    const seq = ++this.debugRequestSeq;
+    const { seed, biome, rings } = this.debugState.spec;
+    this.debugLoading = true;
+    this.debugError = null;
+    cx.spawn(async (asyncCx) => {
+      try {
+        const yieldTurn = () => asyncCx.sleep(1);
+        const bundle = await this.bodyAssetStore.prepareForSpec({ seed, biome, rings }, yieldTurn);
+        if (seq !== this.debugRequestSeq) return;
+        this.debugBundle = bundle;
+        this.debugSurfaceGenCount += 1;
+        this.debugLoading = false;
+
+        if (this.debugStressPaths.length === 0) {
+          const paths: string[] = [];
+          for (let i = 0; i < 10; i += 1) {
+            await yieldTurn();
+            const b = GENERATED_BIOMES[i % GENERATED_BIOMES.length] ?? 'verdant';
+            const path = await this.bodyAssetStore.ensureStressSurface(
+              { seed: 100 + i * 37, biome: b },
+              32,
+            );
+            if (path !== null) paths.push(path);
+          }
+          this.debugStressPaths = paths;
+        }
+        asyncCx.notify();
+      } catch (err) {
+        if (seq !== this.debugRequestSeq) return;
+        this.debugLoading = false;
+        this.debugError = `Body asset generation failed: ${String(err)}`;
+        asyncCx.notify();
+      }
+    });
+  }
+
+  private handleDebugAction(action: DebugAction, cx: Context): void {
+    this.debugState = reduceDebugState(this.debugState, action);
+    if (needsSurfaceRegen(action) || (this.debugBundle === null && !this.debugLoading)) {
+      this.triggerDebugRegen(cx);
+    }
+    cx.notify();
+  }
 
   private guardClick<Args extends unknown[]>(fn: (...args: Args) => void): (...args: Args) => void {
     return (...args: Args) => {
@@ -390,6 +455,9 @@ export default class SimianSpace extends View {
 
     if (!isChecking()) {
       this.factoryLoader.startInit(loaderHost(cx));
+      if (cameraFields(this.nav.camera).tab === 'debug') {
+        this.triggerDebugRegen(cx);
+      }
 
       this.clockTask = cx.timer.every(15_000, (tickCx) => {
         this.nowMs = Date.now();
@@ -607,6 +675,13 @@ export default class SimianSpace extends View {
       this.syncFilterInput(next.laneFilter);
     }
     this.syncLaneScroll(prev, next, snapshot, index);
+    if (
+      cameraFields(next.camera).tab === 'debug' &&
+      this.debugBundle === null &&
+      !this.debugLoading
+    ) {
+      this.triggerDebugRegen(cx);
+    }
     if (
       action.type === 'toggle-demo' &&
       !next.demoMode &&
@@ -1074,6 +1149,21 @@ export default class SimianSpace extends View {
         handlers: this.handlers.secondary,
         canvasWidth,
         canvasHeight,
+      });
+    }
+
+    if (cam.tab === 'debug') {
+      return renderDebugTab({
+        t,
+        state: this.debugState,
+        bundle: this.debugBundle,
+        stressSurfacePaths: this.debugStressPaths,
+        loading: this.debugLoading,
+        error: this.debugError,
+        surfaceGenCount: this.debugSurfaceGenCount,
+        reducedMotion: this.nav.reducedMotion,
+        fpsMonitorZone: this.debugState.showFps ? fps_monitor() : null,
+        onDispatch: (action, actionCx) => this.handleDebugAction(action, actionCx),
       });
     }
 
