@@ -1,7 +1,11 @@
 import { describe, expect, test } from 'bun:test';
 import {
   extractModelFromArgv,
+  isLocalMachineId,
+  machineIdOf,
   resolveDirectSpaceFields,
+  spaceSystemIdOf,
+  unassignedSystemIdOf,
 } from '../../../../src/mods/spaces-plus/model/live/draft.ts';
 import { buildLiveSnapshot } from '../../../../src/mods/spaces-plus/model/live/snapshot.ts';
 import type {
@@ -218,5 +222,31 @@ describe('live draft assembly and argv model extraction', () => {
         ]),
       ),
     ).toBe(vpsUnprefixed);
+  });
+
+  test('E1: machineIdOf, isLocalMachineId, spaceSystemIdOf, and unassignedSystemIdOf prevent name collisions across machines and systems', () => {
+    const localId = machineIdOf(null);
+    expect(localId).toBe('local:');
+    expect(isLocalMachineId(localId)).toBe(true);
+
+    const trickyNames = ['local', 'local:', 'local/x', '', 'rack:01', 'machine:local'];
+    const allMachineIds = [localId, ...trickyNames.map((name) => machineIdOf(name))];
+    // Every key produces a unique id and none of the named machines match isLocalMachineId
+    expect(new Set(allMachineIds).size).toBe(allMachineIds.length);
+    for (const name of trickyNames) {
+      const id = machineIdOf(name);
+      expect(id).toBe(`machine:${name}`);
+      expect(isLocalMachineId(id)).toBe(false);
+    }
+
+    // Disjoint prefixes keep real space systems and unassigned buckets unforgeable
+    expect(spaceSystemIdOf('sp-1')).toBe('sys:sp-1');
+    expect(unassignedSystemIdOf(localId)).toBe('unassigned:local:');
+    expect(unassignedSystemIdOf(machineIdOf('local'))).toBe('unassigned:machine:local');
+    expect(spaceSystemIdOf('unassigned:local:')).toBe('sys:unassigned:local:');
+    expect(spaceSystemIdOf('unassigned:local:')).not.toBe(unassignedSystemIdOf(localId));
+    expect(spaceSystemIdOf('unassigned:machine:local')).not.toBe(
+      unassignedSystemIdOf(machineIdOf('local')),
+    );
   });
 });

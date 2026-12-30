@@ -774,7 +774,7 @@ describe('Inspector and Factory views call-site pins (Review 9 step 6)', () => {
       systems: baseSnap.systems.map((s) => ({ ...s, recentActivity: null })),
     };
     const props = makeInspectorProps(snap);
-    const localMachine = snap.machines.find((m) => m.id === 'machine:local');
+    const localMachine = snap.machines.find((m) => m.id === 'local:');
     const ashMachine = snap.machines.find((m) => m.id === 'machine:ash');
     expect(localMachine).toBeDefined();
     expect(ashMachine).toBeDefined();
@@ -801,7 +801,7 @@ describe('Inspector and Factory views call-site pins (Review 9 step 6)', () => {
 
     // X21 (mixed): online local machine has 1 live + 1 offline request -> plain '2' with mixed tooltip
     const localRoot = renderMachineInspector(props, localMachine);
-    const needsRow = findById(localRoot, 'insp-machine-needs-machine:local');
+    const needsRow = findById(localRoot, 'insp-machine-needs-local:');
     expect(needsRow).not.toBeNull();
     expect(collectText(needsRow as RecordedNode)).toContain('2');
     expect(collectText(needsRow as RecordedNode)).not.toContain('2 · Last known');

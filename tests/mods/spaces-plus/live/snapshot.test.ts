@@ -1,5 +1,9 @@
 import { describe, expect, test } from 'bun:test';
 import { formatSystemWorkingPill } from '../../../../src/mods/spaces-plus/model/format/fleet.ts';
+import {
+  isLocalMachineId,
+  machineIdOf,
+} from '../../../../src/mods/spaces-plus/model/live/draft.ts';
 import { parseRawTerminal } from '../../../../src/mods/spaces-plus/model/live/parse.ts';
 import { buildLiveSnapshot } from '../../../../src/mods/spaces-plus/model/live/snapshot.ts';
 import {
@@ -10,6 +14,7 @@ import {
   countLiveWorkingBodies,
   summarizeWorkingBodies,
 } from '../../../../src/mods/spaces-plus/model/select/fleet.ts';
+import { resolveSelection } from '../../../../src/mods/spaces-plus/model/select/selection.ts';
 import { indexSnapshot } from '../../../../src/mods/spaces-plus/model/select/snapshot-index.ts';
 import type {
   LiveInput,
@@ -134,7 +139,7 @@ describe('buildLiveSnapshot', () => {
 
     const snap = buildLiveSnapshot(makeInput({ machines, spaces, terminals }), NOW);
 
-    const localMachine = snap.machines.find((m) => m.id === 'machine:local');
+    const localMachine = snap.machines.find((m) => m.id === 'local:');
     const vpsMachine = snap.machines.find((m) => m.id === 'machine:vps');
     const betaSys = snap.systems.find((s) => s.id === 'sys:vps/sp-beta');
     expect(localMachine?.totalAgents).toBe(2);
@@ -152,7 +157,7 @@ describe('buildLiveSnapshot', () => {
     const helper = snap.bodies.find((b) => b.address === 't2');
     expect(helper?.role).toBe('moon');
     expect(helper?.parentId).toBe('planet:vps/t10');
-    expect(helper?.machineId).toBe('machine:local');
+    expect(helper?.machineId).toBe('local:');
     expect(helper?.systemId).toBe('sys:vps/sp-beta');
   });
 
@@ -184,7 +189,7 @@ describe('buildLiveSnapshot', () => {
     const parent = snap.bodies.find((b) => b.address === 't1');
     const moon = snap.bodies.find((b) => b.address === 't2');
     const sys = snap.systems.find((s) => s.id === 'sys:sp-1');
-    const local = snap.machines.find((m) => m.id === 'machine:local');
+    const local = snap.machines.find((m) => m.id === 'local:');
 
     expect(parent?.status).toBe('working');
     expect(parent?.currentTask).toBe('Implementing parser');
@@ -345,21 +350,21 @@ describe('buildLiveSnapshot', () => {
     expect(vpsOrphan?.role).toBe('planet');
     expect(vpsOrphan?.parentId).toBeNull();
     expect(vpsOrphan?.machineId).toBe('machine:vps');
-    expect(vpsOrphan?.systemId).toBe('sys:unassigned:machine:vps');
+    expect(vpsOrphan?.systemId).toBe('unassigned:machine:vps');
 
     // Counting: vps/t9 is counted once on vps, NOT on local
-    const localMachine = snap.machines.find((m) => m.id === 'machine:local');
+    const localMachine = snap.machines.find((m) => m.id === 'local:');
     const vpsMachine = snap.machines.find((m) => m.id === 'machine:vps');
     expect(localMachine?.totalAgents).toBe(1);
     expect(vpsMachine?.totalAgents).toBe(4);
 
-    const vpsUnassigned = snap.systems.find((s) => s.id === 'sys:unassigned:machine:vps');
+    const vpsUnassigned = snap.systems.find((s) => s.id === 'unassigned:machine:vps');
     expect(vpsUnassigned?.unassigned).toBe(true);
     expect(vpsUnassigned?.named).toBe(false);
     expect(vpsUnassigned?.planetIds).toEqual(['planet:vps/t11']);
 
     // Local machine has no unassigned bodies -> no synthetic Unassigned system.
-    expect(snap.systems.find((s) => s.id === 'sys:unassigned:machine:local')).toBeUndefined();
+    expect(snap.systems.find((s) => s.id === 'unassigned:local:')).toBeUndefined();
   });
 
   test('grandchild moon (child-of-child) resolves regardless of terminal array ordering and prevents cycles', () => {
@@ -427,20 +432,20 @@ describe('buildLiveSnapshot', () => {
     expect(bg).toBeDefined();
     expect(bg?.paneId).toBeNull();
     expect(bg?.role).toBe('planet');
-    expect(bg?.systemId).toBe('sys:unassigned:machine:local');
+    expect(bg?.systemId).toBe('unassigned:local:');
     expect(bg?.systemName).toBe('Unassigned');
     expect(bg?.software).toBe('codex');
 
-    const unassigned = snap.systems.find((s) => s.id === 'sys:unassigned:machine:local');
+    const unassigned = snap.systems.find((s) => s.id === 'unassigned:local:');
     expect(unassigned?.unassigned).toBe(true);
     expect(unassigned?.named).toBe(false);
     expect(unassigned?.workingCount).toBe(1);
     expect(unassigned?.planetIds).toEqual(['planet:t42']);
 
-    const local = snap.machines.find((m) => m.id === 'machine:local');
+    const local = snap.machines.find((m) => m.id === 'local:');
     expect(local?.totalAgents).toBe(1);
     expect(local?.workingCount).toBe(1);
-    expect(local?.systemIds).toContain('sys:unassigned:machine:local');
+    expect(local?.systemIds).toContain('unassigned:local:');
   });
 
   test('body whose herdr.space is missing from spaces() goes to its machine Unassigned group and never vanishes', () => {
@@ -460,10 +465,10 @@ describe('buildLiveSnapshot', () => {
     const snap = buildLiveSnapshot(input, NOW);
     const drifter = snap.bodies.find((b) => b.address === 'laptop/t7');
     expect(drifter).toBeDefined();
-    expect(drifter?.systemId).toBe('sys:unassigned:machine:laptop');
+    expect(drifter?.systemId).toBe('unassigned:machine:laptop');
     expect(drifter?.systemName).toBe('Unassigned');
 
-    const unassigned = snap.systems.find((s) => s.id === 'sys:unassigned:machine:laptop');
+    const unassigned = snap.systems.find((s) => s.id === 'unassigned:machine:laptop');
     expect(unassigned?.unassigned).toBe(true);
     expect(unassigned?.planetIds).toEqual(['planet:laptop/t7']);
   });
@@ -610,7 +615,7 @@ describe('buildLiveSnapshot', () => {
     });
 
     const snap = buildLiveSnapshot(input, NOW);
-    const local = snap.machines.find((m) => m.id === 'machine:local');
+    const local = snap.machines.find((m) => m.id === 'local:');
     const desk = snap.machines.find((m) => m.id === 'machine:desk');
     const vps = snap.machines.find((m) => m.id === 'machine:vps');
     const orbiter = snap.machines.find((m) => m.id === 'machine:orbiter');
@@ -899,7 +904,7 @@ describe('buildLiveSnapshot', () => {
     );
 
     const sys = snap.systems.find((s) => s.id === 'sys:sp-1');
-    const local = snap.machines.find((m) => m.id === 'machine:local');
+    const local = snap.machines.find((m) => m.id === 'local:');
 
     expect(sys?.workingCount).toBe(1);
     expect(sys?.attentionCount).toBe(1);
@@ -1245,10 +1250,10 @@ describe('buildLiveSnapshot', () => {
     const localBody = snap.bodies.find((b) => b.address === 't1');
     expect(remoteBody?.systemId).toBe('sys:rig/ws-1');
     expect(remoteBody?.status).toBe('working');
-    expect(localBody?.systemId).toBe('sys:unassigned:machine:local');
+    expect(localBody?.systemId).toBe('unassigned:local:');
 
     const emptySys = snap.systems.find((s) => s.id === 'sys:empty-local');
-    const unassignedLocal = snap.systems.find((s) => s.id === 'sys:unassigned:machine:local');
+    const unassignedLocal = snap.systems.find((s) => s.id === 'unassigned:local:');
     expect(emptySys?.recentActivity).toBe('no agents');
     expect(unassignedLocal?.recentActivity).toBe('quiet');
   });
@@ -1303,8 +1308,8 @@ describe('buildLiveSnapshot', () => {
     expect(b6?.role).toBe('planet');
     expect(b6?.systemId).toBe('sys:rig/sp-r');
 
-    expect(b7?.systemId).toBe('sys:unassigned:machine:local');
-    expect(b8?.systemId).toBe('sys:unassigned:machine:local');
+    expect(b7?.systemId).toBe('unassigned:local:');
+    expect(b8?.systemId).toBe('unassigned:local:');
   });
 
   test('S6: remote blocked helper is counted once at its own machine while attention is attributed to its planet system and machine', () => {
@@ -1346,7 +1351,7 @@ describe('buildLiveSnapshot', () => {
       NOW,
     );
 
-    const localMachine = snap.machines.find((m) => m.id === 'machine:local');
+    const localMachine = snap.machines.find((m) => m.id === 'local:');
     const vpsMachine = snap.machines.find((m) => m.id === 'machine:vps');
     const alphaSys = snap.systems.find((s) => s.id === 'sys:sp-alpha');
 
@@ -1434,7 +1439,7 @@ describe('buildLiveSnapshot', () => {
     );
     const index = indexSnapshot(snap);
 
-    const localMachine = snap.machines.find((m) => m.id === 'machine:local');
+    const localMachine = snap.machines.find((m) => m.id === 'local:');
     const vpsMachine = snap.machines.find((m) => m.id === 'machine:vps');
     const alphaSys = snap.systems.find((s) => s.id === 'sys:sp-a');
     const remotePlanet = snap.bodies.find((b) => b.address === 'vps/t8');
@@ -1468,7 +1473,7 @@ describe('buildLiveSnapshot', () => {
     expect(vpsHosted.map((e) => [e.helper.id, e.planet.id, e.system?.id ?? null])).toEqual([
       ['planet:vps/t8', 'planet:vps/t8', 'sys:sp-a'],
     ]);
-    expect(index.remoteHelpersByMachine.get('machine:local')).toBeUndefined();
+    expect(index.remoteHelpersByMachine.get('local:')).toBeUndefined();
   });
 
   test('SF3 (Amendment 4): helper with its own space belongs to its root planet system for all counts and preserves ownSpaceName for inspector', () => {
@@ -1660,15 +1665,15 @@ describe('buildLiveSnapshot', () => {
     const vpsByAgent = localOnly.bodies.find((b) => b.address === 'vps/t2');
     const vpsByLabel = localOnly.bodies.find((b) => b.address === 'vps/t4');
     const localCross = localOnly.bodies.find((b) => b.address === 't5');
-    expect(vpsByAgent?.systemId).toBe('sys:unassigned:machine:vps');
+    expect(vpsByAgent?.systemId).toBe('unassigned:machine:vps');
     expect(vpsByAgent?.systemName).toBe('Unassigned');
-    expect(vpsByLabel?.systemId).toBe('sys:unassigned:machine:vps');
+    expect(vpsByLabel?.systemId).toBe('unassigned:machine:vps');
     expect(vpsByLabel?.systemName).toBe('Unassigned');
-    expect(localCross?.systemId).toBe('sys:unassigned:machine:local');
+    expect(localCross?.systemId).toBe('unassigned:local:');
     expect(localCross?.systemName).toBe('Unassigned');
 
     const localSys = localOnly.systems.find((s) => s.id === 'sys:1');
-    const vpsUnassigned = localOnly.systems.find((s) => s.id === 'sys:unassigned:machine:vps');
+    const vpsUnassigned = localOnly.systems.find((s) => s.id === 'unassigned:machine:vps');
     expect(localSys?.planetIds).toEqual([]);
     expect(vpsUnassigned?.planetIds).toEqual(['planet:vps/t2', 'planet:vps/t4']);
   });
@@ -1760,7 +1765,7 @@ describe('buildLiveSnapshot', () => {
     expect(betaMach?.attentionCount).toBe(0);
     expect(betaMach?.totalAgents).toBe(1);
     expect(betaMach?.systemIds).toEqual([]);
-    expect(unassignedSnap.systems.map((s) => s.id)).toEqual(['sys:unassigned:machine:alpha']);
+    expect(unassignedSnap.systems.map((s) => s.id)).toEqual(['unassigned:machine:alpha']);
   });
 
   test('Review 8 step 7 (gap 7): live Events emits every reporting agent past 200 (250 agents, two oldest blocked)', () => {
@@ -1928,5 +1933,149 @@ describe('buildLiveSnapshot', () => {
     expect(idleOfflineSnap.systems.find((s) => s.id === 'sys:beta/s9')?.recentActivity).toBe(
       'quiet',
     );
+  });
+
+  test('E1 (F1): a remote machine named "local" stays distinct from this computer, tricky machine names and colliding space ids never collide, and stale old ids drop cleanly', () => {
+    // 1. Review 10 F1 probe: null row ready + remote row named 'local' unavailable,
+    // 1 local working agent + 2 agents on remote machine named 'local' (1 working, 1 blocked)
+    const snap = buildLiveSnapshot(
+      makeInput({
+        machines: [
+          { name: null, layout: 'ready' },
+          { name: 'local', layout: 'unavailable' },
+        ],
+        spaces: [
+          makeSpace({ id: 'sp-home', name: 'Home', machine: null, active: true }),
+          makeSpace({ id: 'local/sp-remote', name: 'Remote Local', machine: 'local' }),
+        ],
+        terminals: [
+          makeTerminal({
+            address: 't1',
+            name: 'Local Worker',
+            status: 'working',
+            spaceLabel: 'sp-home',
+            statusMs: NOW - 3_000,
+          }),
+          makeTerminal({
+            address: 'local/t2',
+            name: 'Named Local Worker',
+            status: 'working',
+            spaceLabel: 'sp-remote',
+            statusMs: NOW - 4_000,
+          }),
+          makeTerminal({
+            address: 'local/t3',
+            name: 'Named Local Blocked',
+            status: 'blocked',
+            blockedKind: 'question',
+            statusMessage: 'Proceed?',
+            spaceLabel: 'sp-remote',
+            statusMs: NOW - 5_000,
+          }),
+        ],
+      }),
+      NOW,
+    );
+
+    const idx = indexSnapshot(snap);
+    expect(snap.machines).toHaveLength(2);
+    expect(idx.machineById.size).toBe(2);
+
+    const thisComputer = snap.machines.find((m) => isLocalMachineId(m.id));
+    const namedLocal = snap.machines.find((m) => m.id === machineIdOf('local'));
+    expect(thisComputer).toBeDefined();
+    expect(namedLocal).toBeDefined();
+    expect(thisComputer?.id).toBe('local:');
+    expect(namedLocal?.id).toBe('machine:local');
+    expect(thisComputer?.id).not.toBe(namedLocal?.id);
+
+    expect(thisComputer?.connection).toBe('connected');
+    expect(thisComputer?.totalAgents).toBe(1);
+    expect(thisComputer?.workingCount).toBe(1);
+    expect(thisComputer?.attentionCount).toBe(0);
+    expect(thisComputer?.systemIds).toEqual(['sys:sp-home']);
+
+    expect(namedLocal?.connection).toBe('offline');
+    expect(namedLocal?.totalAgents).toBe(2);
+    expect(namedLocal?.workingCount).toBe(1);
+    expect(namedLocal?.attentionCount).toBe(1);
+    expect(namedLocal?.systemIds).toEqual(['sys:local/sp-remote']);
+
+    // Local system stays live ('1 working'), remote 'local' system shows Last known
+    expect(snap.systems.find((s) => s.id === 'sys:sp-home')?.recentActivity).toBe('1 working');
+    expect(snap.systems.find((s) => s.id === 'sys:local/sp-remote')?.recentActivity).toBe(
+      '1 needing input · Last known',
+    );
+
+    // 2. Tricky machine names ('local/x', '', 'rack:01') and a space id named 'unassigned:local:'
+    // alongside an unassigned local body never collide with each other or with this computer
+    const trickySnap = buildLiveSnapshot(
+      makeInput({
+        machines: [
+          { name: null, layout: 'ready' },
+          { name: 'local/x', layout: 'ready' },
+          { name: '', layout: 'loading' },
+          { name: 'rack:01', layout: 'unavailable' },
+        ],
+        spaces: [
+          makeSpace({ id: 'unassigned:local:', name: 'Tricky Space', machine: null, active: true }),
+        ],
+        terminals: [
+          makeTerminal({
+            address: 't1',
+            name: 'In Tricky Space',
+            status: 'working',
+            spaceLabel: 'unassigned:local:',
+          }),
+          makeTerminal({
+            address: 't2',
+            name: 'Actually Unassigned',
+            status: 'working',
+            spaceLabel: null,
+          }),
+          makeTerminal({
+            address: 'rack:01/t3',
+            name: 'Colon Machine',
+            status: 'working',
+            spaceLabel: null,
+          }),
+        ],
+      }),
+      NOW,
+    );
+    const trickyIdx = indexSnapshot(trickySnap);
+    expect(trickySnap.machines.map((m) => m.id)).toEqual([
+      'local:',
+      'machine:local/x',
+      'machine:',
+      'machine:rack:01',
+    ]);
+    expect(trickyIdx.machineById.size).toBe(4);
+    expect(trickySnap.systems.map((s) => s.id)).toEqual([
+      'sys:unassigned:local:',
+      'unassigned:local:',
+      'unassigned:machine:rack:01',
+    ]);
+    expect(trickyIdx.systemById.size).toBe(3);
+    expect(trickySnap.bodies.find((b) => b.address === 't1')?.systemId).toBe(
+      'sys:unassigned:local:',
+    );
+    expect(trickySnap.bodies.find((b) => b.address === 't2')?.systemId).toBe('unassigned:local:');
+    expect(trickySnap.bodies.find((b) => b.address === 'rack:01/t3')?.systemId).toBe(
+      'unassigned:machine:rack:01',
+    );
+
+    // 3. A stale selection holding the pre-E1 'machine:local' id drops cleanly when only this computer exists
+    const localOnlySnap = buildLiveSnapshot(
+      makeInput({ machines: [{ name: null, layout: 'ready' }] }),
+      NOW,
+    );
+    expect(
+      resolveSelection(
+        { kind: 'machine', machineId: 'machine:local' },
+        localOnlySnap,
+        indexSnapshot(localOnlySnap),
+      ),
+    ).toEqual({ kind: 'gone', what: 'Machine' });
   });
 });

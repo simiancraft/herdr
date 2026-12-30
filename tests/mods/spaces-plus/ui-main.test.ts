@@ -226,7 +226,7 @@ describe('SpacesPlus main.ts call-site pins (Review 9 step 6)', () => {
       findById(root, 'top-back')?.onClick?.({ click_count: 1 }, cx);
       root = view.render();
       expect(findById(root, 'agents-list')).toBeNull();
-      expect(findById(root, 'machine-card-machine:local')).not.toBeNull();
+      expect(findById(root, 'machine-card-local:')).not.toBeNull();
 
       // 2. Events tab: Universe -> Events -> select event row -> #top-back closes event inspector keeping #events-list -> #top-back returns to Universe
       findById(root, 'nav-events')?.onClick?.({ click_count: 1 }, cx);
@@ -251,7 +251,7 @@ describe('SpacesPlus main.ts call-site pins (Review 9 step 6)', () => {
       findById(root, 'top-back')?.onClick?.({ click_count: 1 }, cx);
       root = view.render();
       expect(findById(root, 'events-list')).toBeNull();
-      expect(findById(root, 'machine-card-machine:local')).not.toBeNull();
+      expect(findById(root, 'machine-card-local:')).not.toBeNull();
     } finally {
       view.close(cx);
     }
@@ -412,7 +412,7 @@ describe('SpacesPlus main.ts call-site pins (Review 9 step 6)', () => {
       findById(root, 'top-back')?.onClick?.({ click_count: 1 }, cx);
       root = view.render();
       expect(findById(root, 'agents-list')).toBeNull();
-      expect(findById(root, 'machine-card-machine:local')).not.toBeNull();
+      expect(findById(root, 'machine-card-local:')).not.toBeNull();
     } finally {
       view.close(cx);
     }

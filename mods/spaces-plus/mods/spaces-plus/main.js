@@ -5889,18 +5889,25 @@ function formatAgentNowCell(body) {
 
 // src/mods/spaces-plus/model/live/draft.ts
 var BARE_TERMINAL_ID_RE = /^t\d[0-9a-z]*$/i;
+var LOCAL_MACHINE_ID = "local:";
+var REMOTE_MACHINE_ID_PREFIX = "machine:";
+var SPACE_SYSTEM_ID_PREFIX = "sys:";
+var UNASSIGNED_SYSTEM_ID_PREFIX = "unassigned:";
 function machineKeyFromAddress(address) {
   const slash = address.indexOf("/");
   return slash > 0 ? address.slice(0, slash) : null;
 }
 function machineIdOf(machineKey) {
-  return machineKey === null ? "machine:local" : `machine:${machineKey}`;
+  return machineKey === null ? LOCAL_MACHINE_ID : `${REMOTE_MACHINE_ID_PREFIX}${machineKey}`;
 }
 function machineLabelOf(machineKey) {
   return machineKey === null ? "This computer" : machineKey;
 }
+function spaceSystemIdOf(spaceId) {
+  return `${SPACE_SYSTEM_ID_PREFIX}${spaceId}`;
+}
 function unassignedSystemIdOf(machineId) {
-  return `sys:unassigned:${machineId}`;
+  return `${UNASSIGNED_SYSTEM_ID_PREFIX}${machineId}`;
 }
 function cleanTerminalTitle(title, address) {
   if (title === null) return null;
@@ -6307,7 +6314,7 @@ function buildLiveSnapshot(input, nowMs) {
       directSpaceByAddress
     );
     if (resolvedSpace !== null) {
-      draft.body.systemId = `sys:${resolvedSpace.id}`;
+      draft.body.systemId = spaceSystemIdOf(resolvedSpace.id);
       draft.body.systemName = resolvedSpace.name;
     } else {
       draft.body.systemId = unassignedSystemIdOf(draft.body.machineId);
@@ -6322,11 +6329,11 @@ function buildLiveSnapshot(input, nowMs) {
     draft.body.systemId = rootPlanet.systemId;
     draft.body.systemName = rootPlanet.systemName;
     const ownDirectSpace = directSpaceByAddress.get(draft.body.address) ?? null;
-    draft.body.ownSpaceName = ownDirectSpace !== null && `sys:${ownDirectSpace.id}` !== rootPlanet.systemId ? ownDirectSpace.name : null;
+    draft.body.ownSpaceName = ownDirectSpace !== null && spaceSystemIdOf(ownDirectSpace.id) !== rootPlanet.systemId ? ownDirectSpace.name : null;
   }
   const systemMachineIdBySystemId = /* @__PURE__ */ new Map();
   for (const space of input.spaces) {
-    systemMachineIdBySystemId.set(`sys:${space.id}`, machineIdOf(space.machine));
+    systemMachineIdBySystemId.set(spaceSystemIdOf(space.id), machineIdOf(space.machine));
   }
   for (const machineKey of unassignedMachines) {
     const mid = machineIdOf(machineKey);
@@ -6407,7 +6414,7 @@ function buildLiveSnapshot(input, nowMs) {
     }
   }
   const systems = input.spaces.map((space) => {
-    const sysId = `sys:${space.id}`;
+    const sysId = spaceSystemIdOf(space.id);
     const machineId = machineIdOf(space.machine);
     const machineName = machineLabelOf(space.machine);
     const counts = systemCounts.get(sysId);

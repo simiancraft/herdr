@@ -215,6 +215,24 @@ describe('Spaces Plus architecture boundaries', () => {
     expect(offenders).toEqual([]);
   });
 
+  test('machine and system id literals live only in model/live/draft.ts (E1)', () => {
+    const idLiteral =
+      /['"`](?:local:|machine:local|machine:(?!\$\{selection\.machineId\})|sys:|unassigned:)/;
+    const offenders: string[] = [];
+    for (const file of files) {
+      const rel = relative(MOD_ROOT, file);
+      if (rel === 'model/live/draft.ts') continue;
+      const lines = readFileSync(file, 'utf8').split('\n');
+      for (let i = 0; i < lines.length; i += 1) {
+        const line = lines[i] ?? '';
+        if (idLiteral.test(line)) {
+          offenders.push(`${rel}:${i + 1}`);
+        }
+      }
+    }
+    expect(offenders).toEqual([]);
+  });
+
   test('no em dashes (U+2014) in any text file under src/, tests/, or docs/', () => {
     const offenders: string[] = [];
     for (const root of ['src', 'tests', 'docs']) {
