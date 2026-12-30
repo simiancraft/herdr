@@ -159,39 +159,38 @@ export function renderSystemScale(props: UniverseCanvasProps): NativeElement {
                     const blockedMoons = moons.filter((m) => m.status === 'blocked');
                     const selected = selection.kind === 'body' && selection.bodyId === peer.id;
                     const shuttleBetween = shuttleByPeerIdx.get(idx);
+                    const card = renderPeerColumn(t, peer, {
+                      frameSize: gridLayout.frameSize,
+                      cardWidth: gridLayout.cardWidth,
+                      compactCard: gridLayout.compactCard,
+                      selected,
+                      scan,
+                      reducedMotion,
+                      moons,
+                      blockedMoons,
+                      nowMs,
+                      handlers,
+                    });
 
-                    const row = h_flex()
-                      .items_center()
-                      .gap(10)
-                      .child(
-                        renderPeerColumn(t, peer, {
-                          frameSize: gridLayout.frameSize,
-                          cardWidth: gridLayout.cardWidth,
-                          compactCard: gridLayout.compactCard,
-                          selected,
-                          scan,
-                          reducedMotion,
-                          moons,
-                          blockedMoons,
-                          nowMs,
-                          handlers,
-                        }),
-                      );
-                    if (shuttleBetween) {
-                      return row.child(
-                        renderShuttleLink(
-                          t,
-                          shuttleBetween,
-                          shuttleBetween.toId === peer.id,
-                          selection.kind === 'exchange' &&
-                            selection.exchangeId === shuttleBetween.id,
-                          scan === 'communication',
-                          nowMs,
-                          handlers,
-                        ),
-                      );
+                    if (gridLayout.inlineShuttles && shuttleBetween) {
+                      return h_flex()
+                        .items_center()
+                        .gap(10)
+                        .child(card)
+                        .child(
+                          renderShuttleLink(
+                            t,
+                            shuttleBetween,
+                            shuttleBetween.toId === peer.id,
+                            selection.kind === 'exchange' &&
+                              selection.exchangeId === shuttleBetween.id,
+                            scan === 'communication',
+                            nowMs,
+                            handlers,
+                          ),
+                        );
                     }
-                    return row;
+                    return card;
                   }),
                   ...(hiddenPeers > 0
                     ? [
@@ -259,6 +258,34 @@ export function renderSystemScale(props: UniverseCanvasProps): NativeElement {
                     .child('No active agents in this working group.'),
                 ],
           ),
+      )
+      // Compact shuttle strip on narrow widths so shuttles never crowd planets off row 1
+      .when(!gridLayout.inlineShuttles && shuttleByPeerIdx.size > 0, (el) =>
+        el.child(
+          h_flex()
+            .id('system-shuttle-strip')
+            .w_full()
+            .flex_none()
+            .flex_wrap()
+            .items_center()
+            .justify_center()
+            .gap(8)
+            .children(
+              [...shuttleByPeerIdx.entries()].map(([peerIdx, ex]) => {
+                const peer = visiblePeers[peerIdx];
+                return renderShuttleLink(
+                  t,
+                  ex,
+                  peer !== undefined && ex.toId === peer.id,
+                  selection.kind === 'exchange' && selection.exchangeId === ex.id,
+                  scan === 'communication',
+                  nowMs,
+                  handlers,
+                  true,
+                );
+              }),
+            ),
+        ),
       )
       // Prefer reported directories when cross-system links are unavailable.
       .child(hairlineH(t))

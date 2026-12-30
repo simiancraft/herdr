@@ -5727,6 +5727,199 @@ function buildSynthetic100Factory(nowMs) {
   };
 }
 
+// src/mods/spaces-plus/model/geometry.ts
+var COLUMNS = ["carving", "delivery", "decisions"];
+var MARGIN = 18;
+var GAP = 34;
+var FACTORY_DIAGRAM_PAD_X = 40;
+var NARROW_DIAGRAM_BREAKPOINT_W = 760;
+var STATION_LABEL_MIN_BUDGET_W = 220;
+var STATION_GLYPH_SLOT_W = 20;
+var MAX_STATION_GLYPHS = 7;
+var VIEWPORT_BUCKET_PX = 32;
+var EXACT_VIEWPORT_WIDTH_MAX = 1080;
+var EXACT_VIEWPORT_HEIGHT_MAX = 560;
+function quantizeViewport(rawW, rawH) {
+  const safeW = Math.max(VIEWPORT_BUCKET_PX, Math.floor(rawW));
+  const safeH = Math.max(VIEWPORT_BUCKET_PX, Math.floor(rawH));
+  return {
+    width: safeW < EXACT_VIEWPORT_WIDTH_MAX ? safeW : Math.floor(safeW / VIEWPORT_BUCKET_PX) * VIEWPORT_BUCKET_PX,
+    height: safeH < EXACT_VIEWPORT_HEIGHT_MAX ? safeH : Math.floor(safeH / VIEWPORT_BUCKET_PX) * VIEWPORT_BUCKET_PX
+  };
+}
+var SYSTEM_CARD_CHROME_W = 54;
+var SYSTEM_MIN_FRAME_SIZE = 120;
+var SYSTEM_MAX_FRAME_SIZE = 320;
+var SYSTEM_MIN_CARD_W = SYSTEM_MIN_FRAME_SIZE + SYSTEM_CARD_CHROME_W;
+var SYSTEM_ROW_SAFETY_MARGIN_W = 24;
+var SYSTEM_INLINE_SHUTTLE_MIN_W = 900;
+var SYSTEM_SHUTTLE_SLOT_W = 84;
+function computeSystemPeerLayout(opts) {
+  const peerCount = Math.max(0, Math.floor(opts.peerCount));
+  const shuttleCount = Math.max(0, Math.floor(opts.shuttleCount ?? 0));
+  const narrow = opts.canvasWidth < 740;
+  const padX = narrow ? 16 : 20;
+  const gap = narrow ? 10 : 14;
+  const inlineShuttles = shuttleCount > 0 && opts.canvasWidth >= SYSTEM_INLINE_SHUTTLE_MIN_W;
+  const effectiveShuttles = inlineShuttles ? shuttleCount : 0;
+  const innerWidth = Math.max(
+    SYSTEM_MIN_CARD_W,
+    Math.floor(opts.canvasWidth) - padX * 2 - SYSTEM_ROW_SAFETY_MARGIN_W
+  );
+  if (peerCount === 0) {
+    return {
+      frameSize: 180,
+      cardWidth: 180 + SYSTEM_CARD_CHROME_W,
+      padX,
+      gap,
+      compactCard: false,
+      inlineShuttles: false,
+      columnsPerRow: 1,
+      wrappedCount: 0
+    };
+  }
+  const maxRowTarget = Math.min(4, peerCount);
+  let columnsPerRow = 1;
+  for (let cols = maxRowTarget; cols >= 1; cols -= 1) {
+    const rowShuttles2 = Math.min(effectiveShuttles, Math.max(0, cols - 1));
+    const neededMin = cols * SYSTEM_MIN_CARD_W + Math.max(0, cols - 1) * gap + rowShuttles2 * SYSTEM_SHUTTLE_SLOT_W;
+    if (neededMin <= innerWidth) {
+      columnsPerRow = cols;
+      break;
+    }
+  }
+  const rowShuttles = Math.min(effectiveShuttles, Math.max(0, columnsPerRow - 1));
+  const widthForCards = innerWidth - Math.max(0, columnsPerRow - 1) * gap - rowShuttles * SYSTEM_SHUTTLE_SLOT_W;
+  const maxCardWByWidth = Math.floor(widthForCards / columnsPerRow);
+  const maxFrameByWidth = maxCardWByWidth - SYSTEM_CARD_CHROME_W;
+  const maxFrameByHeight = Math.floor(opts.canvasHeight - 280);
+  const frameSize = Math.max(
+    SYSTEM_MIN_FRAME_SIZE,
+    Math.min(
+      SYSTEM_MAX_FRAME_SIZE,
+      maxFrameByWidth,
+      Math.max(SYSTEM_MIN_FRAME_SIZE, maxFrameByHeight)
+    )
+  );
+  const cardWidth = frameSize + SYSTEM_CARD_CHROME_W;
+  const wrappedCount = Math.max(0, peerCount - columnsPerRow);
+  return {
+    frameSize,
+    cardWidth,
+    padX,
+    gap,
+    compactCard: frameSize < 150,
+    inlineShuttles,
+    columnsPerRow,
+    wrappedCount
+  };
+}
+function computeDiagramWidth(canvasWidth) {
+  return Math.max(300, Math.floor(canvasWidth) - FACTORY_DIAGRAM_PAD_X);
+}
+function isNarrowDiagram(diagramWidth) {
+  return diagramWidth < NARROW_DIAGRAM_BREAKPOINT_W;
+}
+function stationGlyphLimit(boxWidth) {
+  if (boxWidth < STATION_LABEL_MIN_BUDGET_W) {
+    return 0;
+  }
+  const extra = Math.floor((boxWidth - STATION_LABEL_MIN_BUDGET_W) / STATION_GLYPH_SLOT_W);
+  return Math.min(MAX_STATION_GLYPHS, Math.max(0, extra));
+}
+function span(items) {
+  return items.reduce((h, block) => h + block.height, 0) + Math.max(0, items.length - 1) * GAP;
+}
+function layoutFactoryDiagram(blocks, width, edges, requestedBranch) {
+  const branch = requestedBranch ?? (isNarrowDiagram(width) ? "delivery" : void 0);
+  const visible = branch !== void 0 ? [branch] : COLUMNS;
+  const groups = visible.map((column) => blocks.filter((b) => b.column === column));
+  const gutter = Math.round(Math.min(84, Math.max(40, width * 0.055)));
+  const boxWidth = Math.floor(
+    (width - 2 * MARGIN - gutter * (visible.length - 1)) / visible.length
+  );
+  const height = Math.max(0, ...groups.map(span)) + 2 * MARGIN;
+  const boxes = /* @__PURE__ */ new Map();
+  for (const [i, items] of groups.entries()) {
+    const air = height - 2 * MARGIN - span(items);
+    const extra = Math.floor(air / Math.max(1, items.length + 1));
+    let top = MARGIN + Math.min(extra, i === 1 ? 0 : GAP);
+    for (const block of items) {
+      boxes.set(block.id, {
+        ...block,
+        top,
+        left: MARGIN + i * (boxWidth + gutter),
+        width: boxWidth
+      });
+      top += block.height + GAP + extra;
+    }
+  }
+  const routes = [];
+  for (const { from, to } of edges) {
+    if (from === to) continue;
+    const a = boxes.get(from);
+    const b = boxes.get(to);
+    if (a !== void 0 && b !== void 0) {
+      routes.push({ from, to, points: waypoints(a, b, boxes, gutter) });
+    }
+  }
+  return { boxes, routes, width, height };
+}
+function waypoints(a, b, boxes, gutter) {
+  const ax = a.left;
+  const bx = b.left;
+  const ay = a.top + 11;
+  const by = b.top + 22;
+  const w = a.width;
+  if (ax === bx) {
+    const bottom = a.top + a.height;
+    const adjacent = bottom < b.top && ![...boxes.values()].some((o) => o.left === ax && o.top > bottom && o.top < b.top);
+    if (adjacent) {
+      return [
+        [ax + w / 2, bottom],
+        [ax + w / 2, b.top - 3]
+      ];
+    }
+    const sign = a.column === "decisions" ? -1 : 1;
+    const x2 = ax + (sign > 0 ? w : 0);
+    const lane2 = x2 + sign * 12;
+    return [
+      [x2, ay],
+      [lane2, ay],
+      [lane2, by],
+      [x2 + 3 * sign, by]
+    ];
+  }
+  const dir = Math.sign(bx - ax);
+  const x = ax + (dir > 0 ? w : 0);
+  const end = bx + (dir > 0 ? 0 : w);
+  if (Math.abs(bx - ax) > w + gutter) {
+    const startLane = x + dir * gutter / 2;
+    const endLane = end - dir * gutter / 2;
+    return [
+      [x, ay],
+      [startLane, ay],
+      [startLane, 8],
+      [endLane, 8],
+      [endLane, by],
+      [end - 3 * dir, by]
+    ];
+  }
+  const lane = x + dir * gutter * 0.4;
+  if (ay === by) {
+    return [
+      [x, ay],
+      [end - 3 * dir, by]
+    ];
+  }
+  return [
+    [x, ay],
+    [lane, ay],
+    [lane, by],
+    [end - 3 * dir, by]
+  ];
+}
+
 // src/mods/spaces-plus/model/mode.ts
 var LIVE_SCAN_IDS = /* @__PURE__ */ new Set(["activity", "attention"]);
 var DEMO_SCAN_IDS = /* @__PURE__ */ new Set([
@@ -7052,179 +7245,6 @@ function renderEventsTab(t, index, selection, filterKind, presentation, nowMs, h
 // src/mods/spaces-plus/ui/factory/index.ts
 import { h_flex as h_flex10, v_flex as v_flex8 } from "gpui-base";
 import { div as div9 } from "gpui-kit";
-
-// src/mods/spaces-plus/model/geometry.ts
-var COLUMNS = ["carving", "delivery", "decisions"];
-var MARGIN = 18;
-var GAP = 34;
-var FACTORY_DIAGRAM_PAD_X = 40;
-var NARROW_DIAGRAM_BREAKPOINT_W = 760;
-var STATION_LABEL_MIN_BUDGET_W = 220;
-var STATION_GLYPH_SLOT_W = 20;
-var MAX_STATION_GLYPHS = 7;
-var SYSTEM_CARD_CHROME_W = 54;
-var SYSTEM_MIN_FRAME_SIZE = 120;
-var SYSTEM_MAX_FRAME_SIZE = 320;
-var SYSTEM_MIN_CARD_W = SYSTEM_MIN_FRAME_SIZE + SYSTEM_CARD_CHROME_W;
-var SYSTEM_SHUTTLE_SLOT_W = 64;
-function computeSystemPeerLayout(opts) {
-  const peerCount = Math.max(0, Math.floor(opts.peerCount));
-  const shuttleCount = Math.max(0, Math.floor(opts.shuttleCount ?? 0));
-  const narrow = opts.canvasWidth < 740;
-  const padX = narrow ? 16 : 20;
-  const gap = narrow ? 10 : 14;
-  const innerWidth = Math.max(SYSTEM_MIN_CARD_W, Math.floor(opts.canvasWidth) - padX * 2);
-  if (peerCount === 0) {
-    return {
-      frameSize: 180,
-      cardWidth: 180 + SYSTEM_CARD_CHROME_W,
-      padX,
-      gap,
-      compactCard: false,
-      columnsPerRow: 1,
-      wrappedCount: 0
-    };
-  }
-  const maxRowTarget = Math.min(4, peerCount);
-  let columnsPerRow = 1;
-  for (let cols = maxRowTarget; cols >= 1; cols -= 1) {
-    const rowShuttles2 = Math.min(shuttleCount, Math.max(0, cols - 1));
-    const neededMin = cols * SYSTEM_MIN_CARD_W + Math.max(0, cols - 1) * gap + rowShuttles2 * SYSTEM_SHUTTLE_SLOT_W;
-    if (neededMin <= innerWidth) {
-      columnsPerRow = cols;
-      break;
-    }
-  }
-  const rowShuttles = Math.min(shuttleCount, Math.max(0, columnsPerRow - 1));
-  const widthForCards = innerWidth - Math.max(0, columnsPerRow - 1) * gap - rowShuttles * SYSTEM_SHUTTLE_SLOT_W;
-  const maxCardWByWidth = Math.floor(widthForCards / columnsPerRow);
-  const maxFrameByWidth = maxCardWByWidth - SYSTEM_CARD_CHROME_W;
-  const maxFrameByHeight = Math.floor(opts.canvasHeight - 280);
-  const frameSize = Math.max(
-    SYSTEM_MIN_FRAME_SIZE,
-    Math.min(
-      SYSTEM_MAX_FRAME_SIZE,
-      maxFrameByWidth,
-      Math.max(SYSTEM_MIN_FRAME_SIZE, maxFrameByHeight)
-    )
-  );
-  const cardWidth = frameSize + SYSTEM_CARD_CHROME_W;
-  const wrappedCount = Math.max(0, peerCount - columnsPerRow);
-  return {
-    frameSize,
-    cardWidth,
-    padX,
-    gap,
-    compactCard: frameSize < 150,
-    columnsPerRow,
-    wrappedCount
-  };
-}
-function computeDiagramWidth(canvasWidth) {
-  return Math.max(300, Math.floor(canvasWidth) - FACTORY_DIAGRAM_PAD_X);
-}
-function isNarrowDiagram(diagramWidth) {
-  return diagramWidth < NARROW_DIAGRAM_BREAKPOINT_W;
-}
-function stationGlyphLimit(boxWidth) {
-  if (boxWidth < STATION_LABEL_MIN_BUDGET_W) {
-    return 0;
-  }
-  const extra = Math.floor((boxWidth - STATION_LABEL_MIN_BUDGET_W) / STATION_GLYPH_SLOT_W);
-  return Math.min(MAX_STATION_GLYPHS, Math.max(0, extra));
-}
-function span(items) {
-  return items.reduce((h, block) => h + block.height, 0) + Math.max(0, items.length - 1) * GAP;
-}
-function layoutFactoryDiagram(blocks, width, edges, requestedBranch) {
-  const branch = requestedBranch ?? (isNarrowDiagram(width) ? "delivery" : void 0);
-  const visible = branch !== void 0 ? [branch] : COLUMNS;
-  const groups = visible.map((column) => blocks.filter((b) => b.column === column));
-  const gutter = Math.round(Math.min(84, Math.max(40, width * 0.055)));
-  const boxWidth = Math.floor(
-    (width - 2 * MARGIN - gutter * (visible.length - 1)) / visible.length
-  );
-  const height = Math.max(0, ...groups.map(span)) + 2 * MARGIN;
-  const boxes = /* @__PURE__ */ new Map();
-  for (const [i, items] of groups.entries()) {
-    const air = height - 2 * MARGIN - span(items);
-    const extra = Math.floor(air / Math.max(1, items.length + 1));
-    let top = MARGIN + Math.min(extra, i === 1 ? 0 : GAP);
-    for (const block of items) {
-      boxes.set(block.id, {
-        ...block,
-        top,
-        left: MARGIN + i * (boxWidth + gutter),
-        width: boxWidth
-      });
-      top += block.height + GAP + extra;
-    }
-  }
-  const routes = [];
-  for (const { from, to } of edges) {
-    if (from === to) continue;
-    const a = boxes.get(from);
-    const b = boxes.get(to);
-    if (a !== void 0 && b !== void 0) {
-      routes.push({ from, to, points: waypoints(a, b, boxes, gutter) });
-    }
-  }
-  return { boxes, routes, width, height };
-}
-function waypoints(a, b, boxes, gutter) {
-  const ax = a.left;
-  const bx = b.left;
-  const ay = a.top + 11;
-  const by = b.top + 22;
-  const w = a.width;
-  if (ax === bx) {
-    const bottom = a.top + a.height;
-    const adjacent = bottom < b.top && ![...boxes.values()].some((o) => o.left === ax && o.top > bottom && o.top < b.top);
-    if (adjacent) {
-      return [
-        [ax + w / 2, bottom],
-        [ax + w / 2, b.top - 3]
-      ];
-    }
-    const sign = a.column === "decisions" ? -1 : 1;
-    const x2 = ax + (sign > 0 ? w : 0);
-    const lane2 = x2 + sign * 12;
-    return [
-      [x2, ay],
-      [lane2, ay],
-      [lane2, by],
-      [x2 + 3 * sign, by]
-    ];
-  }
-  const dir = Math.sign(bx - ax);
-  const x = ax + (dir > 0 ? w : 0);
-  const end = bx + (dir > 0 ? 0 : w);
-  if (Math.abs(bx - ax) > w + gutter) {
-    const startLane = x + dir * gutter / 2;
-    const endLane = end - dir * gutter / 2;
-    return [
-      [x, ay],
-      [startLane, ay],
-      [startLane, 8],
-      [endLane, 8],
-      [endLane, by],
-      [end - 3 * dir, by]
-    ];
-  }
-  const lane = x + dir * gutter * 0.4;
-  if (ay === by) {
-    return [
-      [x, ay],
-      [end - 3 * dir, by]
-    ];
-  }
-  return [
-    [x, ay],
-    [lane, ay],
-    [lane, by],
-    [end - 3 * dir, by]
-  ];
-}
 
 // src/mods/spaces-plus/ui/factory/card.ts
 import { h_flex as h_flex6, v_flex as v_flex4 } from "gpui-base";
@@ -9935,7 +9955,12 @@ function renderSystemDemoDock(props2) {
 function dockExpandButton(t, id, label, onClick) {
   return div28().id(id).px(8).py(5).bg(t.panelBg).border(1).border_color(t.hairline).text_size(11.5).text_color(t.link).cursor_pointer().hover((s) => s.border_color(t.cyan).bg(t.hoverBg)).on_click((_e, cx) => onClick(cx)).child(label);
 }
-function renderShuttleLink(t, ex, reverse, selected, emphasized, nowMs, handlers) {
+function renderShuttleLink(t, ex, reverse, selected, emphasized, nowMs, handlers, compactStrip = false) {
+  if (compactStrip) {
+    return h_flex27().id(`shuttle-${ex.id}`).px(8).py(3).items_center().gap(6).bg(selected || emphasized ? t.cyanFill : t.panelBg).border(1).border_color(selected || emphasized ? t.cyan : t.hairline).cursor_pointer().tooltip(`${ex.fromLabel} -> ${ex.toLabel}: ${ex.summary}`).hover((s) => s.border_color(t.cyan)).on_click((_e, cx) => handlers.onSelectExchange(ex.id, cx)).child(
+      div28().text_size(11).text_color(t.cyanMuted).child(`${ex.fromLabel} ${reverse ? "<-" : "->"} ${ex.toLabel}`)
+    ).child(div28().text_size(10.5).text_color(t.textDim).child(formatAgeLabel(ex.atMs, nowMs)));
+  }
   return v_flex25().id(`shuttle-${ex.id}`).px(6).py(4).items_center().gap(2).bg(selected || emphasized ? t.cyanFill : t.panelBg).border(1).border_color(selected || emphasized ? t.cyan : t.hairline).cursor_pointer().tooltip(`${ex.fromLabel} -> ${ex.toLabel}: ${ex.summary}`).hover((s) => s.border_color(t.cyan)).on_click((_e, cx) => handlers.onSelectExchange(ex.id, cx)).child(
     div28().text_size(13).text_color(t.cyanMuted).child(reverse ? "◁ · ·" : "· · ▷")
   ).child(div28().text_size(10).text_color(t.textDim).child(formatAgeLabel(ex.atMs, nowMs)));
@@ -10016,22 +10041,20 @@ function renderSystemScale(props2) {
           const blockedMoons = moons.filter((m) => m.status === "blocked");
           const selected = selection.kind === "body" && selection.bodyId === peer.id;
           const shuttleBetween = shuttleByPeerIdx.get(idx);
-          const row = h_flex28().items_center().gap(10).child(
-            renderPeerColumn(t, peer, {
-              frameSize: gridLayout.frameSize,
-              cardWidth: gridLayout.cardWidth,
-              compactCard: gridLayout.compactCard,
-              selected,
-              scan,
-              reducedMotion,
-              moons,
-              blockedMoons,
-              nowMs,
-              handlers
-            })
-          );
-          if (shuttleBetween) {
-            return row.child(
+          const card = renderPeerColumn(t, peer, {
+            frameSize: gridLayout.frameSize,
+            cardWidth: gridLayout.cardWidth,
+            compactCard: gridLayout.compactCard,
+            selected,
+            scan,
+            reducedMotion,
+            moons,
+            blockedMoons,
+            nowMs,
+            handlers
+          });
+          if (gridLayout.inlineShuttles && shuttleBetween) {
+            return h_flex28().items_center().gap(10).child(card).child(
               renderShuttleLink(
                 t,
                 shuttleBetween,
@@ -10043,7 +10066,7 @@ function renderSystemScale(props2) {
               )
             );
           }
-          return row;
+          return card;
         }),
         ...hiddenPeers > 0 ? [
           v_flex26().id("system-peers-more").w(gridLayout.cardWidth).py(28).px(16).gap(6).items_center().justify_center().bg(t.panelBg).border(1).border_color(t.hairline).cursor_pointer().hover((s) => s.border_color(t.cyan).bg(t.hoverBg)).on_click((_e, cx) => handlers.onToggleExpandedList?.("system-peers", cx)).child(
@@ -10061,6 +10084,25 @@ function renderSystemScale(props2) {
       ] : [
         div29().p(20).bg(t.panelBg).border(1).border_color(t.hairline).text_size(13).text_color(t.textMuted).child("No active agents in this working group.")
       ]
+    )
+  ).when(
+    !gridLayout.inlineShuttles && shuttleByPeerIdx.size > 0,
+    (el) => el.child(
+      h_flex28().id("system-shuttle-strip").w_full().flex_none().flex_wrap().items_center().justify_center().gap(8).children(
+        [...shuttleByPeerIdx.entries()].map(([peerIdx, ex]) => {
+          const peer = visiblePeers[peerIdx];
+          return renderShuttleLink(
+            t,
+            ex,
+            peer !== void 0 && ex.toId === peer.id,
+            selection.kind === "exchange" && selection.exchangeId === ex.id,
+            scan === "communication",
+            nowMs,
+            handlers,
+            true
+          );
+        })
+      )
     )
   ).child(hairlineH(t)).child(
     props2.preferDirectoriesWhenEmpty && !sysExchanges.length && !assignedPeers.length && !sysWorkstations.length ? renderDirectories(t, visiblePeers, handlers) : renderSystemDemoDock({
@@ -10175,13 +10217,7 @@ function renderUniverseCanvas(props2) {
 }
 
 // src/mods/spaces-plus/main.ts
-var SIZE_BUCKET_PX = 32;
-var NARROW_WINDOW_W = 960;
-var SHORT_WINDOW_H = 560;
 var DOUBLE_CLICK_MS = 350;
-function quantizeSize(px) {
-  return Math.max(SIZE_BUCKET_PX, Math.floor(px / SIZE_BUCKET_PX) * SIZE_BUCKET_PX);
-}
 var SpacesPlus = class extends View {
   modProps = {
     demo: false,
@@ -10794,11 +10830,8 @@ var SpacesPlus = class extends View {
   }
   handleResize(rawW, rawH, cx) {
     if (rawW <= 0 || rawH <= 0) return;
-    const prevNarrow = this.viewportWidth < NARROW_WINDOW_W;
-    const nextNarrow = rawW < NARROW_WINDOW_W;
-    const nextW = nextNarrow !== prevNarrow ? Math.floor(rawW) : quantizeSize(rawW);
-    const nextH = rawH < SHORT_WINDOW_H ? Math.floor(rawH) : quantizeSize(rawH);
-    if (nextNarrow !== prevNarrow || nextW !== this.viewportWidth || nextH !== this.viewportHeight) {
+    const { width: nextW, height: nextH } = quantizeViewport(rawW, rawH);
+    if (nextW !== this.viewportWidth || nextH !== this.viewportHeight) {
       this.viewportWidth = nextW;
       this.viewportHeight = nextH;
       cx.notify();

@@ -43,6 +43,7 @@ import {
   findLaneAnchorIndex,
   shouldAutoRefreshFactory,
 } from './model/factory.ts';
+import { quantizeViewport } from './model/geometry.ts';
 import { buildLiveSnapshot } from './model/live.ts';
 import {
   attentionAssistAction,
@@ -91,14 +92,7 @@ import { renderBottomBar, renderLeftRail, renderTopBar } from './ui/shell.ts';
 import { uiTokens } from './ui/theme.ts';
 import { renderUniverseCanvas } from './ui/universe/index.ts';
 
-const SIZE_BUCKET_PX = 32;
-const NARROW_WINDOW_W = 960;
-const SHORT_WINDOW_H = 560;
 const DOUBLE_CLICK_MS = 350;
-
-function quantizeSize(px: number): number {
-  return Math.max(SIZE_BUCKET_PX, Math.floor(px / SIZE_BUCKET_PX) * SIZE_BUCKET_PX);
-}
 
 export default class SpacesPlus extends View {
   private modProps: ParsedModProps = {
@@ -809,15 +803,8 @@ export default class SpacesPlus extends View {
 
   private handleResize(rawW: number, rawH: number, cx: Context): void {
     if (rawW <= 0 || rawH <= 0) return;
-    const prevNarrow = this.viewportWidth < NARROW_WINDOW_W;
-    const nextNarrow = rawW < NARROW_WINDOW_W;
-    const nextW = nextNarrow !== prevNarrow ? Math.floor(rawW) : quantizeSize(rawW);
-    const nextH = rawH < SHORT_WINDOW_H ? Math.floor(rawH) : quantizeSize(rawH);
-    if (
-      nextNarrow !== prevNarrow ||
-      nextW !== this.viewportWidth ||
-      nextH !== this.viewportHeight
-    ) {
+    const { width: nextW, height: nextH } = quantizeViewport(rawW, rawH);
+    if (nextW !== this.viewportWidth || nextH !== this.viewportHeight) {
       this.viewportWidth = nextW;
       this.viewportHeight = nextH;
       cx.notify();
