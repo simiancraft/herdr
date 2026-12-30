@@ -1,6 +1,6 @@
 #!/usr/bin/env bun
 /**
- * Generate `src/mods/spaces-plus/model/blueprint.data.ts` from the public MIT
+ * Generate `src/mods/simian-space/model/blueprint.data.ts` from the public MIT
  * `simiancraft/simiancraft-skills` `burn-down-github-issues` skill.
  *
  *   bun scripts/blueprint.ts <path to burn-down-github-issues skill>
@@ -11,7 +11,7 @@ import { createHash } from 'node:crypto';
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { dirname, join, resolve } from 'node:path';
 import { pathToFileURL } from 'node:url';
-import type { StationRole } from '../src/mods/spaces-plus/model/types.ts';
+import type { StationRole } from '../src/mods/simian-space/model/types.ts';
 
 /**
  * Explicit station role table keyed by every blueprint lane's exact `state` path.
@@ -453,7 +453,7 @@ if (import.meta.main) {
   }
 
   const root = resolve(import.meta.dir, '..');
-  const outPath = join(root, 'src', 'mods', 'spaces-plus', 'model', 'blueprint.data.ts');
+  const outPath = join(root, 'src', 'mods', 'simian-space', 'model', 'blueprint.data.ts');
   const skillDir = resolve(skillArg);
 
   const blueprint = await extractBlueprint(skillDir);

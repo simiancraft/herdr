@@ -1,0 +1,105 @@
+# Simian Space
+
+Find the agent that needs a hand without losing your place in a conversation. Open **Simian Space** in the command palette for a temporary map, or choose the Simian Space layout to keep Herdr’s sidebar and active tab beside it.
+
+![Demo system with three agents and a selected helper waiting for a decision](preview.png)
+
+## What you see
+
+- **Universe** shows each machine as a galaxy. Open a machine to see its systems. Open a system to see its agents. Each planet represents an agent. Each moon represents a helper with its own status. Selecting a moon adds a cyan rim outside its status ring. **×** marks a failure. Larger error orbits are dashed. A separate **!** count includes requests below a failed moon. Hover over the moon or read its chip for the number waiting. Other child processes appear in the inspector.
+- A helper appears in its parent agent’s system. If it has a different space, the inspector shows **Own space**.
+- Each machine counts the agents and helpers it runs. Those mapped to a system on another machine appear under **Hosted here, shown elsewhere**. Their requests for attention appear with that system and its machine.
+- **Needs you** counts blocked planets and moons. Choose **Attention** to dim other activity. If two requests sound alike, check for a folder name under the message. Hover the name to read the full path.
+- **Agents** lists the same planets and moons. **Events** shows each agent’s latest reported state and when it began. In compact Events rows, look beside the state for the short terminal ID. Check the machine on the next line if two IDs match. Hover an event for the full title. The map stays current during inspection.
+- **Factories** maps a GitHub project onto the workflow. Select a station to see its cards, or choose **Exits** on a phase to trace possible routes. **Decisions** includes Needs decision and Needs human. Panel review is work in both Live and Demo. On narrow maps, the last branch names Panel when it has cards. Parked cards and blocked terminals have separate counts.
+
+**Unavailable** means Herdr couldn’t load a machine’s layout. Agents on that machine show their last known state and stay out of the live **Working** total. Their requests still count toward **Needs you** and read **Unavailable · Last known**. For a mixed count, hover over the request count on a machine or system, or in either inspector, to see how many requests come from unavailable hosts.
+
+The **Factories** view is built for boards whose statuses match the lanes in the [burndown blueprint](https://github.com/simiancraft/simiancraft-skills/tree/HEAD/skills/burn-down-github-issues). Each unmatched status appears as a **board-only station**. Simian Space skips discrepancy checks there because it cannot infer what that status means.
+
+Hover a card symbol or a station queue row for the card reference and full title. The symbol’s tooltip also explains any workflow flag. Rose means the card needs a decision or is in a dead-letter queue. Lilac means its tracker state conflicts with its station. These colors describe the workflow and do not indicate GitHub priority.
+
+![Demo factory with 100 cards, branching routes, five decisions, and two unclassified cards](factory.png)
+
+## How it behaves
+
+Click a planet or moon to inspect it. Choose **Zoom** for a closer view. In a system, select a working directory to inspect its agent. A leading ellipsis means the path was shortened to fit. Hover for the full path. If the tooltip runs off the edge, widen the window.
+
+A planet shows its model when known. Check the inspector if the model is missing. **No task reported** means the agent hasn’t supplied task text. A waiting agent with nothing to display reads **No message reported**.
+
+In Demo, exchanges and workstations open in place. An assignment takes you to its card in Factories. Use **Back** to return to the system.
+
+In **Agents**, pinned rows come first. Within each group, requests and errors lead, followed by **Working**, then unseen results, newest first. Results with no reported read status appear alongside unseen results but don’t count toward **unseen** in the header. Hover over the count for the rule. Once you’ve seen a result, it stays labeled **Finished** and sorts with **Idle**.
+
+When the map has focus outside a text field, **1–4** switch views, **M** toggles motion, and `[` and `]` step between peers. The scan controls stay in place as the breadcrumb changes. The empty space beside **Needs you** is reserved for **Decisions** when a board loads. Some controls still require a pointer.
+
+Use **Back** or **Backspace** outside a text field. In **Agents** and **Events**, the first Back closes the row inspector and keeps your place. Press it again to return to the previous view. After inspecting a request, Back returns to **Needs you** near the request you opened. If you opened a card from a station, Back returns to its row.
+
+Open the **Unclassified** count above the diagram or the tray below it to find cards without a matching station. Recognized stations use blueprint names. Other statuses keep their board names. Look for ⑂ beside a card’s kind to identify a parent. Selecting a card keeps its flag color visible. The card shows its current placement, without a move history.
+
+On a narrow map, **Delivery** shows active cards first and lists completed cards separately as **Done**. Choose **Show family** on a card to see gold badges on the branches containing the family’s parent or children. **0 family matches** means none of the cards shown belong to that family. You can still open them.
+
+Read the oldest known placement beside the station’s card count or hover over the station. Hover over the inspector subtitle for the board name. **Recovery** holds dead letters. Choose **Exits** on Review to see possible returns to Work as dashed cyan arrows. In a station, **Legal exits** lists possible next steps and marks returns to Work as **Rework**. Hover over a condition for the full wording and the exact blueprint expression. Select a linked destination to inspect that station. When only some exits fit, use **Prev** and **Next** to page through them or roll the wheel over an exit to move one row. The card queue scrolls separately. Opening exits keeps your place in the diagram. Switching branches starts at the top. In a short window, scroll the summary to reach the exits.
+
+**Peek** shows the terminal. **Assist** opens it for interaction and leaves the answer to you. **Focus** takes you to its pane when available. **Pin** changes its pinned state. When Herdr doesn’t report the pin state, **Pin** is disabled and **Focus** may still be available. These four terminal actions are disabled while inspecting an event and in **Demo**.
+
+**Assist** opens over the Herdr window and can span neighboring panes. Its width and height are each 48 px smaller than the window, up to 780 × 520 px. Simian Space uses the pane size as a fallback only when it can’t read the window size.
+
+Before acting, Simian Space checks whether Herdr still lists the terminal as running. If the check fails, no command runs. Your selection stays open. Choose **Dismiss** to clear the notice.
+
+- **“This terminal is no longer running.”** Herdr lists the terminal as finished.
+- **“Terminal state unrecognized. Nothing ran.”** Herdr lists the terminal but supplies no state or a state this version doesn’t recognize.
+- **“Herdr no longer lists this terminal.”** The address appears in neither the terminal list nor the agent list. The terminal may still be running.
+
+If Herdr refuses a command after this check, look for Herdr’s own notification, even if the temporary map has closed.
+
+A real card’s **GitHub** button opens the current page, even when you are inspecting the latest reported state. Demo links are disabled.
+
+Use the sidebar to switch spaces or agents while the map stays open. Choose **Focus** in the map to bring an agent’s pane into the active tab view. Hover over a pane header to split right, split down, zoom, or close the pane. Zoom again to restore the split. **Files** and **Changes** open below the terminal.
+
+The active tab and map share the remaining width equally until the map reaches 640 logical pixels. Drag the divider to adjust the split. Below 1,214 logical pixels across, choose **Fold sidebar** at the top of the sidebar or open the temporary map from the command palette. At 960 px and above, the inspector sits beside the map. In narrower views it covers the right side. Close it to bring back the peer controls.
+
+```sh
+herdr-app do mod.open '{"name":"simian-space"}'
+```
+
+For the three-column layout, use the layout picker or run
+
+```sh
+herdr-app do layout.switch '{"name":"simian-space"}'
+```
+
+### Connect a board
+
+1. Open **Factories** in **Live**. Paste the HTTPS URL of a GitHub Projects v2 project owned by an organization or user. A project view URL works too. The mod reads the entire project, including cards hidden by the view’s filters.
+2. Choose **This machine** or another connected machine where GitHub CLI (`gh`) is installed and signed in with permission to read the project. Choose **Save & load** or press **Enter** in the address box.
+3. Use **Board** to change the URL or machine later. To cancel edits from the address box, press **Escape** twice. The first press leaves the field and the second discards your changes.
+4. Hover over the board name to see the source. Select **Refresh** for a new read. **Refreshed** shows when the last complete read finished. **Board updated** shows when GitHub recorded a project change.
+
+With a board configured, opening Simian Space in Live runs `gh api graphql` through Herdr on the chosen machine. The command uses that machine’s GitHub sign-in and contacts GitHub over the network. **Simian Space only reads GitHub. It never writes to the project or its issues.** Live checks for updates every five minutes while the window is visible, even on other tabs. Returning from Demo resumes refreshes when due. Demo starts no board requests.
+
+Simian Space stores settings and caches the last complete board snapshot when it fits. It reads the board fresh if the cache format, board address, machine, or blueprint version changes. Both files live in `data/simian-space/` under the Herdr app home. Treat `board-config.json` and `factory-cache.json` as private. They can contain the project URL, machine name, card titles, issue relationships, and links.
+
+If the first read fails, use **Retry** or **Board settings**. If a later refresh fails, the previous complete board stays visible with a warning and its age. Check the selected machine’s GitHub access before retrying.
+
+## Built from
+
+The TypeScript source lives in `src/mods/simian-space/`. Herdr supplies machines, spaces, panes, agents, and terminals. The map uses original, procedurally rendered sky, galaxy, star, planet, cloud, and ring images with custom vector icons. Planet surfaces and rings help identify agents. They carry no information about model family, cost, or load.
+
+## Watch out
+
+- **Demo** uses fictional data throughout. The preview shows a Demo system with only the information available in Live. Only Demo offers Communication, Consumption, Context, and Ownership scans. Herdr does not currently supply message history, token rates, context usage, or account ownership. Live mode leaves unavailable measurements unknown. A terminal title can identify an agent even when the agent has supplied no activity message.
+- Herdr can show a helper as a moon only when it has its own reported terminal and a known parent. Helpers running entirely inside another program are invisible to the map.
+- If Herdr sends a status this version doesn’t recognize, the agent stays on the map as **Unknown**.
+- **(launch)** means Simian Space read the model name from the launch command. **(process)** means it came from the running process’s command line. Herdr doesn’t report the model directly.
+- For each card, Simian Space reads the first 10 blockers, the first 15 labels, and the first 3 linked pull requests. **Blocked by** lists up to 10 blockers and shows the exact total GitHub reports.
+- If a board snapshot exceeds 1 MiB, Simian Space shows a notice and skips caching that snapshot. Each time you open the mod in Live, it reads the board again from GitHub.
+- Live refreshes still work if the cache fails to save. Remove `data/simian-space/factory-cache.json` from your Herdr home only if the notice names that file. That means Simian Space couldn’t read or replace it.
+- Live keeps one current state per reporting agent. Only Demo has a scripted timeline with exchanges and gaps.
+- Live screens can include private names, directories, tasks, and terminal output. Use Demo for public screenshots. Before sharing any screenshot, check the whole frame, even in Demo. Herdr notices and other panes can appear over the mod and reveal real session names.
+
+## Done when
+
+Open a known system and compare its addresses, statuses, and elapsed times with Herdr. Start a helper, have it report a blocked state, and check that it appears as a moon and raises the attention count by one. Select the moon, open Assist, and return to the map. When the helper exits, its moon and alert should clear. Resize the split and check that the inspector actions remain reachable.
+
+For a connected board, compare the total with GitHub. Count each placed card once and add **Unclassified**. Open a populated station, select a card, and use **Back** to return to its row. Refresh with the inspector open and check that the same selection remains visible.
