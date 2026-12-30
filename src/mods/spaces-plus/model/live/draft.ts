@@ -181,7 +181,8 @@ export function createsCycle(
 /**
  * Resolves a single space reference (`agent.space` or `terminal.spaceLabel`) for a body on
  * `machineKey`. A machine-qualified reference (`machine/id`) matches by exact id; a bare
- * reference matches ONLY a space belonging to `machineKey` (never crossing machines).
+ * reference on remote machine `M` resolves only to `M/<ref>` (owned by `M`), and a bare
+ * reference on this computer resolves only to a local space (`machine === null`).
  */
 function resolveSpaceRef(
   machineKey: string | null,
@@ -194,14 +195,7 @@ function resolveSpaceRef(
   }
   if (machineKey !== null) {
     const prefixed = spaceById.get(`${machineKey}/${ref}`);
-    if (prefixed !== undefined && prefixed.machine === machineKey) {
-      return prefixed;
-    }
-    const unprefixed = spaceById.get(ref);
-    if (unprefixed !== undefined && unprefixed.machine === machineKey) {
-      return unprefixed;
-    }
-    return null;
+    return prefixed !== undefined && prefixed.machine === machineKey ? prefixed : null;
   }
   const localSpace = spaceById.get(ref);
   return localSpace !== undefined && localSpace.machine === null ? localSpace : null;

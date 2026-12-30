@@ -266,15 +266,18 @@ function buildLiveFleetFixture(): { snapshot: SpacesPlusSnapshot; index: Snapsho
     { name: 'node-c', layout: 'ready' },
     { name: 'node-d', layout: 'ready' },
   ];
-  const spaces: LiveInput['spaces'] = Array.from({ length: 12 }, (_, i) => ({
-    id: `sp-${i}`,
-    name: `Space ${i}`,
-    named: true,
-    folder: `/work/sp-${i}`,
-    machine: machines[i % 4]?.name ?? null,
-    branch: 'main',
-    active: i === 0,
-  }));
+  const spaces: LiveInput['spaces'] = Array.from({ length: 12 }, (_, i) => {
+    const machine = machines[i % 4]?.name ?? null;
+    return {
+      id: machine !== null ? `${machine}/sp-${i}` : `sp-${i}`,
+      name: `Space ${i}`,
+      named: true,
+      folder: `/work/sp-${i}`,
+      machine,
+      branch: 'main',
+      active: i === 0,
+    };
+  });
   const terminals: LiveInput['terminals'] = Array.from({ length: 48 }, (_, i) => {
     const machine = machines[i % 4]?.name ?? null;
     const address = machine ? `${machine}/t${i}` : `t${i}`;
@@ -295,25 +298,28 @@ function buildLiveFleetFixture(): { snapshot: SpacesPlusSnapshot; index: Snapsho
       blockedKind: i % 15 === 0 ? 'permission' : null,
       statusMs: LIVE_NOW_MS - i * 1_000,
       programName: 'claude',
-      spaceLabel: `Space ${i % 12}`,
+      spaceLabel: `sp-${i % 12}`,
       argv: ['claude'],
       foregroundArgv: ['claude'],
     };
   });
-  const agents: LiveInput['agents'] = terminals.map((term, i) => ({
-    address: term.address,
-    pane: `p-${i}`,
-    space: `sp-${i % 12}`,
-    tab: `tab-${i}`,
-    status: term.status === 'done' || term.status === null ? 'idle' : term.status,
-    sinceMs: LIVE_NOW_MS - i * 1_000,
-    app: 'claude',
-    programName: 'claude',
-    title: term.title,
-    paneName: term.name,
-    pinned: i === 0,
-    focused: i === 0,
-  }));
+  const agents: LiveInput['agents'] = terminals.map((term, i) => {
+    const machine = machines[i % 4]?.name ?? null;
+    return {
+      address: term.address,
+      pane: `p-${i}`,
+      space: machine !== null ? `${machine}/sp-${i % 12}` : `sp-${i % 12}`,
+      tab: `tab-${i}`,
+      status: term.status === 'done' || term.status === null ? 'idle' : term.status,
+      sinceMs: LIVE_NOW_MS - i * 1_000,
+      app: 'claude',
+      programName: 'claude',
+      title: term.title,
+      paneName: term.name,
+      pinned: i === 0,
+      focused: i === 0,
+    };
+  });
   const snapshot = buildLiveSnapshot(
     { machines, spaces, agents, panes: [], terminals },
     LIVE_NOW_MS,

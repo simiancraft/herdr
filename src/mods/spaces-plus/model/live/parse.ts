@@ -159,49 +159,28 @@ function extractProgramName(program: unknown): string | null {
 }
 
 /**
- * Pure `unknown`-checked parser for one terminal record from Herdr's `terminals()` or `hc ls/get --json`.
- * Handles both shapes:
- * - `terminals()` shape: `status` is a string word, `report` holds `{ app, state, msg, kind, title }`, and `status_ms` is top-level
- * - `hc` JSON shape: `status` is an object `{ app, state, msg, kind, title }` and `status_ms` is top-level.
+ * Pure `unknown`-checked parser for one terminal record from Herdr's `terminals()`.
+ * Matches the declared shape: `status` is a plain status word (or null), `report` holds
+ * `{ app, state, msg, kind, title }`, and `status_ms` is top-level.
  */
 export function parseRawTerminal(entry: unknown): RawTerminal | null {
   if (!isRecord(entry)) return null;
   const address = readTrimmedString(entry, 'address');
   if (address === null) return null;
 
-  const statusField = entry.status;
-  const statusObj = isRecord(statusField) ? statusField : null;
   const reportObj = isRecord(entry.report) ? entry.report : null;
   const foregroundObj = isRecord(entry.foreground) ? entry.foreground : null;
 
   const status =
-    parseAgentStatus(statusField) ??
-    (statusObj !== null ? parseAgentStatus(statusObj.state) : null) ??
+    parseAgentStatus(entry.status) ??
     (reportObj !== null ? parseAgentStatus(reportObj.state) : null);
 
-  const app =
-    (reportObj !== null ? readTrimmedString(reportObj, 'app') : null) ??
-    (statusObj !== null ? readTrimmedString(statusObj, 'app') : null) ??
-    readTrimmedString(entry, 'agent') ??
-    readTrimmedString(entry, 'app');
+  const app = reportObj !== null ? readTrimmedString(reportObj, 'app') : null;
+  const statusMessage = reportObj !== null ? readTrimmedString(reportObj, 'msg') : null;
 
-  const statusMessage =
-    (reportObj !== null
-      ? (readTrimmedString(reportObj, 'msg') ?? readTrimmedString(reportObj, 'message'))
-      : null) ??
-    (statusObj !== null
-      ? (readTrimmedString(statusObj, 'msg') ?? readTrimmedString(statusObj, 'message'))
-      : null);
-
-  const blockedKind =
-    (reportObj !== null ? parseBlockedKind(reportObj.kind) : null) ??
-    (statusObj !== null ? parseBlockedKind(statusObj.kind) : null);
-
+  const blockedKind = reportObj !== null ? parseBlockedKind(reportObj.kind) : null;
   const statusMs = readFiniteNumber(entry, 'status_ms');
-
-  const reportedTitle =
-    (reportObj !== null ? readTrimmedString(reportObj, 'title') : null) ??
-    (statusObj !== null ? readTrimmedString(statusObj, 'title') : null);
+  const reportedTitle = reportObj !== null ? readTrimmedString(reportObj, 'title') : null;
 
   const argv = parseStringArray(entry.argv);
   const foregroundArgv = foregroundObj !== null ? parseStringArray(foregroundObj.argv) : [];
