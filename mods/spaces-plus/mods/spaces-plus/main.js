@@ -2895,6 +2895,24 @@ function filterLane(cards, query, searchTextById) {
   }
   return out;
 }
+var STATION_QUEUE_MIN_H = 160;
+var STATION_QUEUE_SHORT_FLOOR_H = 64;
+var STATION_HEADER_H = 65;
+var STATION_SUMMARY_WITH_DETAILS_H = 156;
+var STATION_SUMMARY_COMPACT_H = 84;
+var STATION_SEARCH_BAR_H = 77;
+var STATION_QUEUE_PADDING_H = 16;
+function computeStationQueueHeight(input) {
+  const summaryCap = !input.hasStation ? 0 : input.hasSummaryDetails ? STATION_SUMMARY_WITH_DETAILS_H : STATION_SUMMARY_COMPACT_H;
+  const fixedUpperHeight = STATION_HEADER_H + (summaryCap > 0 ? summaryCap + 1 : 0) + STATION_SEARCH_BAR_H + STATION_QUEUE_PADDING_H;
+  const availableHeight = Math.max(STATION_QUEUE_MIN_H, input.canvasHeight - fixedUpperHeight);
+  const clampedContent = Math.max(STATION_QUEUE_SHORT_FLOOR_H, input.totalContentHeight);
+  return {
+    summaryCap,
+    availableHeight,
+    listHeight: Math.min(availableHeight, clampedContent)
+  };
+}
 function findLaneAnchorIndex(cards, query, anchorCardId, searchTextById) {
   if (anchorCardId === null) return -1;
   const filtered = filterLane(cards, query, searchTextById);
@@ -4719,10 +4737,12 @@ function renderStationInspector(props2, factory, factoryIndex, station, allLaneC
   );
   let totalLaneHeight = 0;
   for (const h of rowHeights) totalLaneHeight += h;
-  const summaryCap = station === null ? 0 : presenceNote !== null || station.exits.length > 0 ? 156 : 84;
-  const fixedUpperHeight = 65 + (summaryCap > 0 ? summaryCap + 1 : 0) + 77 + 16;
-  const availableQueueHeight = Math.max(160, props2.canvasHeight - fixedUpperHeight);
-  const laneListHeight = Math.min(availableQueueHeight, Math.max(64, totalLaneHeight));
+  const { summaryCap, listHeight: laneListHeight } = computeStationQueueHeight({
+    canvasHeight: props2.canvasHeight,
+    hasStation: station !== null,
+    hasSummaryDetails: station !== null && (presenceNote !== null || station.exits.length > 0),
+    totalContentHeight: totalLaneHeight
+  });
   const laneScrollHandle = props2.laneScrollHandle ?? null;
   const subtitle = station?.presence === "blueprint-only" ? `${factory.name} · Unavailable on board` : `${factory.name} · ${allLaneCards.length} recorded cards`;
   return v_flex4().w(INSPECTOR_W).h_full().flex_none().bg(t.panelDenseBg).border_l(1).border_color(t.hairline).child(

@@ -925,6 +925,55 @@ export function filterLane(
   return out;
 }
 
+export const STATION_QUEUE_MIN_H = 160;
+const STATION_QUEUE_SHORT_FLOOR_H = 64;
+const STATION_HEADER_H = 65;
+const STATION_SUMMARY_WITH_DETAILS_H = 156;
+const STATION_SUMMARY_COMPACT_H = 84;
+const STATION_SEARCH_BAR_H = 77;
+const STATION_QUEUE_PADDING_H = 16;
+
+interface StationQueueHeightInput {
+  canvasHeight: number;
+  hasStation: boolean;
+  hasSummaryDetails: boolean;
+  totalContentHeight: number;
+}
+
+interface StationQueueHeightResult {
+  summaryCap: number;
+  availableHeight: number;
+  listHeight: number;
+}
+
+/**
+ * Pure vertical budget for the single-scroll Station Inspector queue.
+ * Guarantees the queue viewport is always at least `STATION_QUEUE_MIN_H` (160px)
+ * even on very small windows, and fits short lanes down to a 64px floor without
+ * exceeding the remaining inspector height (zero outer scroll).
+ */
+export function computeStationQueueHeight(
+  input: StationQueueHeightInput,
+): StationQueueHeightResult {
+  const summaryCap = !input.hasStation
+    ? 0
+    : input.hasSummaryDetails
+      ? STATION_SUMMARY_WITH_DETAILS_H
+      : STATION_SUMMARY_COMPACT_H;
+  const fixedUpperHeight =
+    STATION_HEADER_H +
+    (summaryCap > 0 ? summaryCap + 1 : 0) +
+    STATION_SEARCH_BAR_H +
+    STATION_QUEUE_PADDING_H;
+  const availableHeight = Math.max(STATION_QUEUE_MIN_H, input.canvasHeight - fixedUpperHeight);
+  const clampedContent = Math.max(STATION_QUEUE_SHORT_FLOOR_H, input.totalContentHeight);
+  return {
+    summaryCap,
+    availableHeight,
+    listHeight: Math.min(availableHeight, clampedContent),
+  };
+}
+
 /**
  * Finds the zero-based row index of `anchorCardId` within the currently filtered
  * lane cards, or returns `-1` when the anchor is null or filtered out.

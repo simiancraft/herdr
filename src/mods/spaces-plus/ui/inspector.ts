@@ -3,7 +3,7 @@ import { h_flex, Input, Scrollbar, v_flex, v_virtual_list } from 'gpui-base';
 import type { Context, NativeElement } from 'gpui-kit';
 import { div, svg } from 'gpui-kit';
 import { ICONS } from '../model/assets.ts';
-import { filterLane } from '../model/factory.ts';
+import { computeStationQueueHeight, filterLane } from '../model/factory.ts';
 import { computeFamily } from '../model/family.ts';
 import {
   bodyLabel,
@@ -1077,11 +1077,12 @@ function renderStationInspector(
   let totalLaneHeight = 0;
   for (const h of rowHeights) totalLaneHeight += h;
 
-  const summaryCap =
-    station === null ? 0 : presenceNote !== null || station.exits.length > 0 ? 156 : 84;
-  const fixedUpperHeight = 65 + (summaryCap > 0 ? summaryCap + 1 : 0) + 77 + 16;
-  const availableQueueHeight = Math.max(160, props.canvasHeight - fixedUpperHeight);
-  const laneListHeight = Math.min(availableQueueHeight, Math.max(64, totalLaneHeight));
+  const { summaryCap, listHeight: laneListHeight } = computeStationQueueHeight({
+    canvasHeight: props.canvasHeight,
+    hasStation: station !== null,
+    hasSummaryDetails: station !== null && (presenceNote !== null || station.exits.length > 0),
+    totalContentHeight: totalLaneHeight,
+  });
 
   const laneScrollHandle = props.laneScrollHandle ?? null;
   const subtitle =
