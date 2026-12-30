@@ -10,17 +10,7 @@ export type LabelValueVariant = 'row' | 'metric';
 export type LabelValueDensity = 'default' | 'compact' | 'plain';
 
 export type LabelValueTone =
-  | 'default'
-  | 'neutral'
-  | 'muted'
-  | 'primary'
-  | 'cyan'
-  | 'link'
-  | 'success'
-  | 'warning'
-  | 'info'
-  | 'danger'
-  | 'amber';
+  'neutral' | 'muted' | 'cyan' | 'link' | 'success' | 'warning' | 'info' | 'danger' | 'amber';
 
 export type LabelValueTruncate = 'end' | 'start';
 
@@ -43,11 +33,20 @@ export interface LabelValueOptions {
   onClick?: ((cx: Context) => void) | undefined;
 }
 
+/**
+ * Aligned label/value primitive supporting key-value metadata rows (`variant: 'row'`)
+ * and compact glyph-value-label metric readouts (`variant: 'metric'`).
+ */
+export function labelValue(t: UiTokens, options: LabelValueOptions): NativeElement {
+  if (options.variant === 'metric') {
+    return renderMetricReadout(t, options);
+  }
+  return renderMetadataRow(t, options);
+}
+
 const LABEL_VALUE_TONE_COLOR: Record<LabelValueTone, (t: UiTokens) => Color> = {
-  default: (t) => t.textMuted,
-  neutral: (t) => t.text,
+  neutral: (t) => t.textMuted,
   muted: (t) => t.textDim,
-  primary: (t) => t.text,
   cyan: (t) => t.cyan,
   link: (t) => t.link,
   success: (t) => t.working,
@@ -59,10 +58,8 @@ const LABEL_VALUE_TONE_COLOR: Record<LabelValueTone, (t: UiTokens) => Color> = {
 
 const METRIC_TONE_COLORS: Record<LabelValueTone, (t: UiTokens) => { glyph: Color; value: Color }> =
   {
-    default: (t) => ({ glyph: t.textDim, value: t.text }),
     neutral: (t) => ({ glyph: t.textDim, value: t.text }),
     muted: (t) => ({ glyph: t.textDim, value: t.textDim }),
-    primary: (t) => ({ glyph: t.text, value: t.text }),
     cyan: (t) => ({ glyph: t.cyan, value: t.cyan }),
     link: (t) => ({ glyph: t.link, value: t.link }),
     success: (t) => ({ glyph: t.working, value: t.working }),
@@ -80,20 +77,9 @@ const BUILD_VALUE_TEXT: Record<
   start: (t, value, color) => tailLine(t, value, { color }),
 };
 
-/**
- * Aligned label/value primitive supporting key-value metadata rows (`variant: 'row'`)
- * and compact glyph-value-label metric readouts (`variant: 'metric'`).
- */
-export function labelValue(t: UiTokens, options: LabelValueOptions): NativeElement {
-  if (options.variant === 'metric') {
-    return renderMetricReadout(t, options);
-  }
-  return renderMetadataRow(t, options);
-}
-
 function renderMetadataRow(t: UiTokens, options: LabelValueOptions): NativeElement {
   const density: LabelValueDensity = options.density ?? 'default';
-  const tone: LabelValueTone = options.tone ?? (options.muted === true ? 'muted' : 'default');
+  const tone: LabelValueTone = options.tone ?? (options.muted === true ? 'muted' : 'neutral');
   const valueColor = options.accent ?? LABEL_VALUE_TONE_COLOR[tone](t);
 
   if (density !== 'default') {

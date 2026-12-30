@@ -1,7 +1,6 @@
 import type { VirtualListScrollHandle } from 'gpui-base';
 import { Scrollbar, v_flex, v_virtual_list } from 'gpui-base';
 import type { Context, NativeElement } from 'gpui-kit';
-import type { ScrollAreaPadding } from './scroll-area.ts';
 import { SPACE } from './tokens.ts';
 
 export type VirtualListScrollbar = 'visible' | 'hidden';
@@ -37,8 +36,6 @@ export interface VirtualListBaseOptions<T> {
   readonly handle?: VirtualListScrollHandle | null | undefined;
   /** Optional spacing in pixels applied to the virtual list element. */
   readonly gap?: number | undefined;
-  /** Optional padding in pixels applied to the viewport container. */
-  readonly padding?: ScrollAreaPadding | undefined;
   /** Stable key extractor per item; returned keys are reported by `onItemClick`. Defaults to `String(index)`. */
   readonly getKey?: ((item: T, index: number) => string) | undefined;
   /** Row click callback invoked with the clicked item's key; propagation is stopped automatically. */
@@ -50,14 +47,6 @@ export interface VirtualListBaseOptions<T> {
 }
 
 export type VirtualListOptions<T> = VirtualListBaseOptions<T> & VirtualListSizing;
-
-const SCROLLBAR_OVERLAY: Record<
-  VirtualListScrollbar,
-  (viewport: NativeElement, barId: string) => NativeElement
-> = {
-  visible: (viewport, barId) => viewport.child(Scrollbar.vertical(barId).absolute().inset_0()),
-  hidden: (viewport) => viewport,
-};
 
 /**
  * Domain-free virtualized vertical list pairing `v_virtual_list`, optional
@@ -126,16 +115,20 @@ export function virtualList<T>(options: VirtualListOptions<T>): NativeElement {
     viewport = viewport.flex_1().min_h(SPACE.s0);
   }
 
-  if (options.padding !== undefined) {
-    viewport = applyViewportPadding(viewport, options.padding);
-  }
-
   viewport = viewport.child(list);
 
   const scrollbarMode: VirtualListScrollbar = options.scrollbar ?? 'visible';
   const scrollbarId = options.scrollbarId ?? options.id;
   return SCROLLBAR_OVERLAY[scrollbarMode](viewport, scrollbarId);
 }
+
+const SCROLLBAR_OVERLAY: Record<
+  VirtualListScrollbar,
+  (viewport: NativeElement, barId: string) => NativeElement
+> = {
+  visible: (viewport, barId) => viewport.child(Scrollbar.vertical(barId).absolute().inset_0()),
+  hidden: (viewport) => viewport,
+};
 
 function normalizeItemSizes(sizes: readonly number[], count: number): number[] {
   const out: number[] = [];
@@ -144,18 +137,4 @@ function normalizeItemSizes(sizes: readonly number[], count: number): number[] {
     out.push(sizes[idx] ?? fallback);
   }
   return out;
-}
-
-function applyViewportPadding(container: NativeElement, padding: ScrollAreaPadding): NativeElement {
-  if (typeof padding === 'number') {
-    return container.p(padding);
-  }
-  let next = container;
-  if (padding.x !== undefined) next = next.px(padding.x);
-  if (padding.y !== undefined) next = next.py(padding.y);
-  if (padding.top !== undefined) next = next.pt(padding.top);
-  if (padding.right !== undefined) next = next.pr(padding.right);
-  if (padding.bottom !== undefined) next = next.pb(padding.bottom);
-  if (padding.left !== undefined) next = next.pl(padding.left);
-  return next;
 }

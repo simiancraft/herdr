@@ -10,7 +10,6 @@ export type CardSurface =
   | 'dense'
   | 'card'
   | 'scrim'
-  | 'plate'
   | 'tinted'
   | 'tray'
   | 'subtle'
@@ -29,31 +28,26 @@ export type CardTone =
   | 'cyan'
   | 'success'
   | 'warning'
-  | 'info'
   | 'danger'
   | 'amber'
   | 'gold'
   | 'violet'
-  | 'rose'
   | 'slate';
 
 export type CardPadding =
-  | 'none'
   | 'xs'
   | 'sm'
   | 'compact'
-  | 'tight'
   | 'inset'
   | 'md'
-  | 'lg'
   | 'tile'
   | 'pill'
   | 'callout'
   | 'tall'
   | 'chip'
   | 'badge';
-export type CardGap =
-  'none' | 'xxs' | 'tiny' | 'xs' | 'tight' | 'sm' | 'snug' | 'compact' | 'md' | 'lg';
+
+export type CardGap = 'xxs' | 'tiny' | 'xs' | 'tight' | 'sm' | 'snug' | 'compact' | 'md';
 export type CardAlign = 'stretch' | 'center';
 export type CardJustify = 'start' | 'center';
 
@@ -103,315 +97,117 @@ export interface CardOptions {
  */
 export function card(t: UiTokens, options: CardOptions): NativeElement {
   const layout: CardLayout = options.layout ?? 'stack';
-  const surface: CardSurface = options.surface ?? 'panel';
+  const surfaceSpec = CARD_SURFACE_META[options.surface ?? 'panel'];
   const tone: CardTone = options.tone ?? 'neutral';
-  const padding: CardPadding = options.padding ?? 'md';
-  const gap: CardGap = options.gap ?? 'sm';
-  const fullWidth = options.fullWidth !== false;
-  const accentBar = options.accentBar === true;
+  const tonePalette = CARD_TONE_META[tone](t);
   const selected = options.selected === true;
-  const dimmed = options.dimmed === true;
   const disabled = options.disabled === true;
-  const focused = options.focused === true;
-  const interactive = options.onClick !== undefined && !disabled;
+  const onClick = !disabled ? (options.onClick ?? null) : null;
+  const ctx: CardCtx = {
+    t,
+    options,
+    layout,
+    pad: CARD_PADDING_SPEC[options.padding ?? 'md'],
+    gapPx: CARD_GAP_PX[options.gap ?? 'sm'],
+    tone: tonePalette,
+    bg: surfaceSpec.bg(t, tonePalette, selected),
+    border: disabled
+      ? t.hairline
+      : (surfaceSpec.border?.(t, tonePalette, selected) ??
+        (selected && tone === 'neutral' ? t.cyan : tonePalette.border)),
+    borderWidth: surfaceSpec.borderWidth?.(selected) ?? RULE.hairline,
+    accentBar: options.accentBar === true,
+    selected,
+    opacity:
+      options.opacity ??
+      CARD_OPACITY_STATE[disabled ? 'disabled' : options.dimmed === true ? 'dimmed' : 'normal'],
+    onClick,
+  };
 
-  const surfaceStyle = CARD_SURFACE_META[surface];
-  const toneStyle = CARD_TONE_META[tone];
-  const bgColor = selected ? surfaceStyle.selectedBg(t) : surfaceStyle.bg(t, toneStyle);
-  const borderColor = resolveBorderColor(t, surfaceStyle, toneStyle, tone, selected, disabled);
-  const borderWidth = selected ? surfaceStyle.selectedBorderWidth : RULE.hairline;
-  const opacity =
-    options.opacity !== undefined
-      ? options.opacity
-      : CARD_OPACITY_STATE[resolveOpacityKey(disabled, dimmed)];
-  const opacityAfterCursor = surfaceStyle.opacityAfterCursor === true;
-
-  const paddingSpec = CARD_PADDING_SPEC[padding];
-  const gapPx = CARD_GAP_PX[gap];
-
-  let el =
-    layout === 'row'
-      ? buildRowShell(
-          options,
-          fullWidth,
-          paddingSpec.px,
-          gapPx,
-          bgColor,
-          accentBar,
-          borderColor,
-          interactive,
-        )
-      : layout === 'inline'
-        ? buildInlineShell(
-            options,
-            surfaceStyle,
-            paddingSpec,
-            gapPx,
-            bgColor,
-            accentBar,
-            borderColor,
-          )
-        : buildStackShell(
-            options,
-            surfaceStyle,
-            fullWidth,
-            paddingSpec,
-            gapPx,
-            bgColor,
-            accentBar,
-            borderWidth,
-            borderColor,
-          );
-
-  if (options.tooltip !== undefined && options.tooltip.length > 0) {
-    el = el.tooltip(options.tooltip);
-  }
-
-  if (disabled) {
-    el = el.disabled(true);
-  }
-
-  if (!opacityAfterCursor) {
-    el = applyCardOpacity(el, opacity, options.fade);
-  }
-
-  if (interactive && options.onClick !== undefined) {
-    const onClick = options.onClick;
-    if (layout !== 'row') {
-      el = el.cursor_pointer();
-    }
-    if (opacityAfterCursor) {
-      el = applyCardOpacity(el, opacity, options.fade);
-    }
-    el = applyCardHover(el, t, surfaceStyle, toneStyle, tone, selected, accentBar).on_click(
-      (event, cx) => {
-        cx.stop_propagation();
-        onClick(cx, event);
-      },
-    );
-  } else if (opacityAfterCursor) {
-    el = applyCardOpacity(el, opacity, options.fade);
-  }
-
-  el = mountCardZones(el, options, interactive);
+  let el = buildShell(surfaceSpec, ctx);
+  if (options.tooltip !== undefined && options.tooltip.length > 0) el = el.tooltip(options.tooltip);
+  if (disabled) el = el.disabled(true);
+  el = mountCardZones(surfaceSpec.applyInteract(el, ctx), options, onClick !== null);
 
   const ariaRole: Role = options.role ?? (options.onClick !== undefined ? 'button' : 'region');
-  return applyKeyboardFocusMark(el, t, focused, ariaRole);
+  return applyKeyboardFocusMark(el, t, options.focused === true, ariaRole);
 }
 
-type CardShellOrder =
-  'default' | 'tray' | 'pad-align-gap' | 'pad-gap-border-bg' | 'bg-border-pad-gap-align';
-
-interface CardSurfaceStyle {
-  bg: (t: UiTokens, tone: CardToneStyle) => Color | null;
-  selectedBg: (t: UiTokens) => Color | null;
-  hoverBg: (t: UiTokens) => Color | null;
-  selectedHoverBg: (t: UiTokens) => Color | null;
-  hoverBorder: boolean;
-  hoverBorderColor?: (t: UiTokens) => Color;
-  hoverBorderFirst?: boolean;
-  selectedBorderWidth: number;
-  selectedOverridesTone: boolean;
-  shellOrder?: CardShellOrder;
-  opacityAfterCursor?: boolean;
+interface CardTonePalette {
+  readonly border: Color;
+  readonly hoverBorder: Color;
+  readonly fill: Color;
 }
 
 interface CardPaddingSpec {
   readonly px: number;
-  readonly py: number;
-  readonly uniform: boolean;
-  readonly order?: 'xy' | 'yx';
-  readonly afterGap?: boolean;
+  readonly apply: (el: NativeElement) => NativeElement;
+  readonly applyStack?: (el: NativeElement, gap: number) => NativeElement;
 }
 
-interface CardToneStyle {
-  border: (t: UiTokens) => Color;
-  hoverBorder: (t: UiTokens) => Color;
-  fill: (t: UiTokens) => Color;
+interface CardCtx {
+  readonly t: UiTokens;
+  readonly options: CardOptions;
+  readonly layout: CardLayout;
+  readonly pad: CardPaddingSpec;
+  readonly gapPx: number;
+  readonly tone: CardTonePalette;
+  readonly bg: Color | null;
+  readonly border: Color;
+  readonly borderWidth: number;
+  readonly accentBar: boolean;
+  readonly selected: boolean;
+  readonly opacity: number | null;
+  readonly onClick: ((cx: Context, event: ClickEvent) => void) | null;
 }
 
-type CardBorderKind = 'all' | 'accent-left';
+type CardApplier = (el: NativeElement, ctx: CardCtx) => NativeElement;
+
+interface CardSurfaceSpec {
+  readonly bg: (t: UiTokens, p: CardTonePalette, sel: boolean) => Color | null;
+  readonly border?: (t: UiTokens, p: CardTonePalette, sel: boolean) => Color;
+  readonly borderWidth?: (sel: boolean) => number;
+  readonly applyStack?: CardApplier;
+  readonly applyInline?: CardApplier;
+  readonly applyInteract: CardApplier;
+}
+
 type CardOpacityKey = 'normal' | 'dimmed' | 'disabled';
 
-const CARD_SURFACE_META: Record<CardSurface, CardSurfaceStyle> = {
-  panel: {
-    bg: (t) => t.panelBg,
-    selectedBg: (t) => t.cyanFill,
-    hoverBg: (t) => t.hoverBg,
-    selectedHoverBg: (t) => t.cyanFill,
-    hoverBorder: true,
-    selectedBorderWidth: RULE.hairline,
-    selectedOverridesTone: false,
-  },
-  dense: {
-    bg: (t) => t.panelDenseBg,
-    selectedBg: (t) => t.cyanFill,
-    hoverBg: (t) => t.hoverBg,
-    selectedHoverBg: (t) => t.cyanFill,
-    hoverBorder: true,
-    selectedBorderWidth: RULE.hairline,
-    selectedOverridesTone: false,
-  },
-  card: {
-    bg: (t) => t.cardBg,
-    selectedBg: (t) => t.cyanFill,
-    hoverBg: (t) => t.hoverBg,
-    selectedHoverBg: (t) => t.cyanFill,
-    hoverBorder: true,
-    selectedBorderWidth: RULE.hairline,
-    selectedOverridesTone: false,
-  },
-  scrim: {
-    bg: (t) => t.scrimCard,
-    selectedBg: (t) => t.cyanFill,
-    hoverBg: (t) => t.scrimCardHover,
-    selectedHoverBg: (t) => t.scrimCardHover,
-    hoverBorder: true,
-    hoverBorderFirst: true,
-    selectedBorderWidth: RULE.hairline,
-    selectedOverridesTone: false,
-    shellOrder: 'pad-gap-border-bg',
-    opacityAfterCursor: true,
-  },
-  plate: {
-    bg: (t) => t.scrimPlate,
-    selectedBg: (t) => t.cyanFill,
-    hoverBg: (t) => t.hoverBg,
-    selectedHoverBg: (t) => t.cyanFill,
-    hoverBorder: true,
-    selectedBorderWidth: RULE.hairline,
-    selectedOverridesTone: false,
-  },
-  tinted: {
-    bg: (t, tone) => tone.fill(t),
-    selectedBg: (t) => t.cyanFill,
-    hoverBg: (t) => t.hoverBg,
-    selectedHoverBg: (t) => t.cyanFill,
-    hoverBorder: true,
-    selectedBorderWidth: RULE.hairline,
-    selectedOverridesTone: false,
-  },
-  tray: {
-    bg: (t) => t.panelBg,
-    selectedBg: (t) => t.panelBg,
-    hoverBg: (t) => t.panelDenseBg,
-    selectedHoverBg: (t) => t.panelDenseBg,
-    hoverBorder: false,
-    selectedBorderWidth: RULE.strong,
-    selectedOverridesTone: true,
-    shellOrder: 'tray',
-  },
-  subtle: {
-    bg: (t) => t.panelBg,
-    selectedBg: (t) => t.panelBg,
-    hoverBg: (t) => t.panelDenseBg,
-    selectedHoverBg: (t) => t.panelDenseBg,
-    hoverBorder: true,
-    hoverBorderFirst: true,
-    selectedBorderWidth: RULE.hairline,
-    selectedOverridesTone: false,
-  },
-  transparent: {
-    bg: () => null,
-    selectedBg: (t) => t.cyanFill,
-    hoverBg: (t) => t.hoverBg,
-    selectedHoverBg: (t) => t.cyanFill,
-    hoverBorder: false,
-    selectedBorderWidth: RULE.hairline,
-    selectedOverridesTone: false,
-  },
-  outline: {
-    bg: (t) => t.panelBg,
-    selectedBg: (t) => t.cyanFill,
-    hoverBg: () => null,
-    selectedHoverBg: () => null,
-    hoverBorder: true,
-    selectedBorderWidth: RULE.hairline,
-    selectedOverridesTone: false,
-    shellOrder: 'pad-align-gap',
-  },
-  ghost: {
-    bg: (t) => t.transparent,
-    selectedBg: (t) => t.scrimSelected,
-    hoverBg: (t) => t.scrimHover,
-    selectedHoverBg: (t) => t.scrimHover,
-    hoverBorder: true,
-    hoverBorderColor: (t) => t.borderStrong,
-    hoverBorderFirst: true,
-    selectedBorderWidth: RULE.hairline,
-    selectedOverridesTone: true,
-  },
-  soft: {
-    bg: (t) => t.scrimSoft,
-    selectedBg: (t) => t.scrimPlanetSelected,
-    hoverBg: (t) => t.panelDenseBg,
-    selectedHoverBg: (t) => t.panelDenseBg,
-    hoverBorder: true,
-    hoverBorderColor: (t) => t.cyan,
-    hoverBorderFirst: true,
-    selectedBorderWidth: RULE.hairline,
-    selectedOverridesTone: true,
-    shellOrder: 'bg-border-pad-gap-align',
-    opacityAfterCursor: true,
-  },
-};
-
-const CARD_TONE_META: Record<CardTone, CardToneStyle> = {
-  neutral: { border: (t) => t.hairline, hoverBorder: (t) => t.cyan, fill: (t) => t.cardBg },
-  strong: {
-    border: (t) => t.borderStrong,
-    hoverBorder: (t) => t.borderStrong,
-    fill: (t) => t.cardBg,
-  },
-  muted: { border: (t) => t.hairline, hoverBorder: (t) => t.cyan, fill: (t) => t.cardBg },
-  transparent: {
-    border: (t) => t.transparent,
-    hoverBorder: (t) => t.cyan,
-    fill: (t) => t.transparent,
-  },
-  cyan: { border: (t) => t.cyan, hoverBorder: (t) => t.cyan, fill: (t) => t.cyanFill },
-  success: { border: (t) => t.working, hoverBorder: (t) => t.working, fill: (t) => t.workingFill },
-  warning: { border: (t) => t.blocked, hoverBorder: (t) => t.blocked, fill: (t) => t.blockedFill },
-  info: { border: (t) => t.done, hoverBorder: (t) => t.done, fill: (t) => t.doneFill },
-  danger: { border: (t) => t.error, hoverBorder: (t) => t.error, fill: (t) => t.errorFill },
-  amber: {
-    border: (t) => t.decision,
-    hoverBorder: (t) => t.decision,
-    fill: (t) => t.decisionFill,
-  },
-  gold: {
-    border: (t) => t.familyHighlight,
-    hoverBorder: (t) => t.familyHighlight,
-    fill: (t) => t.familyFill,
-  },
-  violet: {
-    border: (t) => t.discrepancy,
-    hoverBorder: (t) => t.discrepancy,
-    fill: (t) => t.discrepancyFill,
-  },
-  rose: { border: (t) => t.cardFlag, hoverBorder: (t) => t.cardFlag, fill: (t) => t.cardFlagFill },
-  slate: { border: (t) => t.paused, hoverBorder: (t) => t.paused, fill: (t) => t.pausedFill },
+const CARD_TONE_META: Record<CardTone, (t: UiTokens) => CardTonePalette> = {
+  neutral: (t) => ({ border: t.hairline, hoverBorder: t.cyan, fill: t.cardBg }),
+  strong: (t) => ({ border: t.borderStrong, hoverBorder: t.borderStrong, fill: t.cardBg }),
+  muted: (t) => ({ border: t.hairline, hoverBorder: t.cyan, fill: t.cardBg }),
+  transparent: (t) => ({ border: t.transparent, hoverBorder: t.cyan, fill: t.transparent }),
+  cyan: (t) => ({ border: t.cyan, hoverBorder: t.cyan, fill: t.cyanFill }),
+  success: (t) => ({ border: t.working, hoverBorder: t.working, fill: t.workingFill }),
+  warning: (t) => ({ border: t.blocked, hoverBorder: t.blocked, fill: t.blockedFill }),
+  danger: (t) => ({ border: t.error, hoverBorder: t.error, fill: t.errorFill }),
+  amber: (t) => ({ border: t.decision, hoverBorder: t.decision, fill: t.decisionFill }),
+  gold: (t) => ({ border: t.familyHighlight, hoverBorder: t.familyHighlight, fill: t.familyFill }),
+  violet: (t) => ({ border: t.discrepancy, hoverBorder: t.discrepancy, fill: t.discrepancyFill }),
+  slate: (t) => ({ border: t.paused, hoverBorder: t.paused, fill: t.pausedFill }),
 };
 
 const CARD_PADDING_SPEC: Record<CardPadding, CardPaddingSpec> = {
-  none: { px: SPACE.s0, py: SPACE.s0, uniform: true },
-  xs: { px: SPACE.s6, py: SPACE.s6, uniform: true },
-  sm: { px: SPACE.s8, py: SPACE.s8, uniform: true },
-  compact: { px: SPACE.s10, py: SPACE.s10, uniform: true },
-  tight: { px: SPACE.s10, py: SPACE.s10, uniform: true },
-  inset: { px: SPACE.s11, py: SPACE.s11, uniform: true },
-  md: { px: SPACE.s12, py: SPACE.s12, uniform: true },
-  lg: { px: SPACE.s16, py: SPACE.s16, uniform: true },
-  tile: { px: SPACE.s10, py: SPACE.s8, uniform: false, order: 'xy', afterGap: true },
-  pill: { px: SPACE.s10, py: SPACE.s6, uniform: false, order: 'xy' },
-  callout: { px: SPACE.s8, py: SPACE.s8, uniform: false, order: 'xy' },
-  tall: { px: SPACE.s16, py: SPACE.s28, uniform: false, order: 'yx' },
-  chip: { px: SPACE.s8, py: SPACE.s3, uniform: false, order: 'xy' },
-  badge: { px: SPACE.s6, py: SPACE.s4, uniform: false, order: 'xy' },
+  xs: { px: SPACE.s6, apply: (el) => el.p(SPACE.s6) },
+  sm: { px: SPACE.s8, apply: (el) => el.p(SPACE.s8) },
+  compact: { px: SPACE.s10, apply: (el) => el.p(SPACE.s10) },
+  inset: { px: SPACE.s11, apply: (el) => el.p(SPACE.s11) },
+  md: { px: SPACE.s12, apply: (el) => el.p(SPACE.s12) },
+  tile: {
+    px: SPACE.s10,
+    apply: (el) => el.px(SPACE.s10).py(SPACE.s8),
+    applyStack: (el, gap) => el.gap(gap).px(SPACE.s10).py(SPACE.s8),
+  },
+  pill: { px: SPACE.s10, apply: (el) => el.px(SPACE.s10).py(SPACE.s6) },
+  callout: { px: SPACE.s8, apply: (el) => el.px(SPACE.s8).py(SPACE.s8) },
+  tall: { px: SPACE.s16, apply: (el) => el.py(SPACE.s28).px(SPACE.s16) },
+  chip: { px: SPACE.s8, apply: (el) => el.px(SPACE.s8).py(SPACE.s3) },
+  badge: { px: SPACE.s6, apply: (el) => el.px(SPACE.s6).py(SPACE.s4) },
 };
 
 const CARD_GAP_PX: Record<CardGap, number> = {
-  none: SPACE.s0,
   xxs: SPACE.s2,
   tiny: SPACE.s3,
   xs: SPACE.s4,
@@ -420,15 +216,61 @@ const CARD_GAP_PX: Record<CardGap, number> = {
   snug: SPACE.s7,
   compact: SPACE.s8,
   md: SPACE.s10,
-  lg: SPACE.s14,
 };
 
-const CARD_BORDER_STYLE: Record<
-  CardBorderKind,
-  (el: NativeElement, width: number, color: Color) => NativeElement
-> = {
-  all: (el, width, color) => el.border(width).border_color(color),
-  'accent-left': (el, _width, color) => el.border_l(RULE.accent).border_color(color),
+const CARD_SURFACE_META: Record<CardSurface, CardSurfaceSpec> = {
+  panel: stdSurface((t) => t.panelBg),
+  dense: stdSurface((t) => t.panelDenseBg),
+  card: stdSurface((t) => t.cardBg),
+  tinted: stdSurface((_t, p) => p.fill),
+  scrim: {
+    bg: (t, _p, sel) => (sel ? t.cyanFill : t.scrimCard),
+    applyStack: (el, c) =>
+      applyBg(applyBorder(c.pad.apply(applyAlign(el, c.options)).gap(c.gapPx), c), c.bg),
+    applyInteract: interactAfter((s, c) => hoverBB(s, c, c.tone.hoverBorder, c.t.scrimCardHover)),
+  },
+  tray: {
+    bg: (t) => t.panelBg,
+    border: selBorder,
+    borderWidth: (sel) => (sel ? RULE.strong : RULE.hairline),
+    applyStack: (el, c) => c.pad.apply(applyPaint(applyAlign(el, c.options), c)).gap(c.gapPx),
+    applyInteract: interactFirst((s, c) => s.bg(c.t.panelDenseBg)),
+  },
+  subtle: {
+    bg: (t) => t.panelBg,
+    applyInteract: interactFirst((s, c) => hoverBB(s, c, c.tone.hoverBorder, c.t.panelDenseBg)),
+  },
+  transparent: {
+    bg: (t, _p, sel) => (sel ? t.cyanFill : null),
+    applyInteract: interactFirst((s, c) => s.bg(c.selected ? c.t.cyanFill : c.t.hoverBg)),
+  },
+  outline: {
+    bg: (t, _p, sel) => (sel ? t.cyanFill : t.panelBg),
+    applyStack: (el, c) => {
+      const base = c.pad.apply(el);
+      return applyPaint(
+        (c.options.align === 'center' ? base.items_center() : base).gap(c.gapPx),
+        c,
+      );
+    },
+    applyInline: (el, c) =>
+      applyPaint(c.pad.apply(el).items_center().gap(c.gapPx), c, RULE.hairline),
+    applyInteract: interactFirst((s, c) => (c.accentBar ? s : s.border_color(c.tone.hoverBorder))),
+  },
+  ghost: {
+    bg: (t, _p, sel) => (sel ? t.scrimSelected : t.transparent),
+    border: selBorder,
+    applyInteract: interactFirst((s, c) => hoverBB(s, c, c.t.borderStrong, c.t.scrimHover)),
+  },
+  soft: {
+    bg: (t, _p, sel) => (sel ? t.scrimPlanetSelected : t.scrimSoft),
+    border: selBorder,
+    applyStack: (el, c) => {
+      const body = c.pad.apply(applyPaint(el, c)).gap(c.gapPx);
+      return c.options.align === 'center' ? body.items_center() : body;
+    },
+    applyInteract: interactAfter((s, c) => hoverBB(s, c, c.t.cyan, c.t.panelDenseBg)),
+  },
 };
 
 const CARD_OPACITY_STATE: Record<CardOpacityKey, number | null> = {
@@ -437,325 +279,136 @@ const CARD_OPACITY_STATE: Record<CardOpacityKey, number | null> = {
   disabled: OPACITY.disabledIcon,
 };
 
-function buildStackShell(
-  options: CardOptions,
-  surfaceStyle: CardSurfaceStyle,
-  fullWidth: boolean,
-  paddingSpec: CardPaddingSpec,
-  gapPx: number,
-  bgColor: Color | null,
-  accentBar: boolean,
-  borderWidth: number,
-  borderColor: Color,
-): NativeElement {
-  let el = v_flex();
-  if (options.id !== undefined) {
-    el = el.id(options.id);
-  }
-  if (fullWidth) {
-    el = el.w_full();
-  }
-  if (options.fixedHeight !== undefined) {
-    el = el.h(options.fixedHeight).flex_none();
-  }
-  if (options.overflowHidden === true) {
-    el = el.overflow_hidden();
-  }
-  if (options.minWidth !== undefined) {
-    el = el.min_w(options.minWidth);
-  }
-  if (options.width !== undefined) {
-    el = el.w(options.width);
-  }
-  if (options.flexNone === true) {
-    el = el.flex_none();
-  }
-  if (options.grow === true) {
-    el = el.flex_grow(1);
-  }
-  const order = surfaceStyle.shellOrder ?? 'default';
-  if (order === 'default' || order === 'tray' || order === 'pad-gap-border-bg') {
-    if (options.align === 'center') {
-      el = el.items_center();
-    }
-    if (options.justify === 'center') {
-      el = el.justify_center();
-    }
-  }
-  const borderKind: CardBorderKind = accentBar ? 'accent-left' : 'all';
-  if (order === 'tray' || order === 'bg-border-pad-gap-align') {
-    if (bgColor !== null) {
-      el = el.bg(bgColor);
-    }
-    el = CARD_BORDER_STYLE[borderKind](el, borderWidth, borderColor);
-    el = applyCardPadding(el, paddingSpec);
-    if (gapPx > SPACE.s0) {
-      el = el.gap(gapPx);
-    }
-    if (order === 'bg-border-pad-gap-align' && options.align === 'center') {
-      el = el.items_center();
-    }
-    return el;
-  }
-  if (order === 'pad-align-gap') {
-    el = applyCardPadding(el, paddingSpec);
-    if (options.align === 'center') {
-      el = el.items_center();
-    }
-    if (gapPx > SPACE.s0) {
-      el = el.gap(gapPx);
-    }
-    if (bgColor !== null) {
-      el = el.bg(bgColor);
-    }
-    return CARD_BORDER_STYLE[borderKind](el, borderWidth, borderColor);
-  }
-  if (order === 'pad-gap-border-bg') {
-    el = applyCardPadding(el, paddingSpec);
-    if (gapPx > SPACE.s0) {
-      el = el.gap(gapPx);
-    }
-    el = CARD_BORDER_STYLE[borderKind](el, borderWidth, borderColor);
-    if (bgColor !== null) {
-      el = el.bg(bgColor);
-    }
-    return el;
-  }
-  if (paddingSpec.afterGap === true) {
-    if (gapPx > SPACE.s0) {
-      el = el.gap(gapPx);
-    }
-    el = applyCardPadding(el, paddingSpec);
-  } else {
-    el = applyCardPadding(el, paddingSpec);
-    if (gapPx > SPACE.s0) {
-      el = el.gap(gapPx);
-    }
-  }
-  if (bgColor !== null) {
-    el = el.bg(bgColor);
-  }
-  return CARD_BORDER_STYLE[borderKind](el, borderWidth, borderColor);
+function selBorder(t: UiTokens, p: CardTonePalette, sel: boolean): Color {
+  return sel ? t.cyan : p.border;
 }
 
-function buildInlineShell(
-  options: CardOptions,
-  surfaceStyle: CardSurfaceStyle,
-  paddingSpec: CardPaddingSpec,
-  gapPx: number,
-  bgColor: Color | null,
-  accentBar: boolean,
-  borderColor: Color,
-): NativeElement {
-  let el = h_flex();
-  if (options.id !== undefined) {
-    el = el.id(options.id);
-  }
-  el = applyCardPadding(el, paddingSpec);
-  if (surfaceStyle.shellOrder === 'pad-align-gap') {
-    el = el.items_center();
-    if (gapPx > SPACE.s0) {
-      el = el.gap(gapPx);
-    }
-  } else {
-    if (gapPx > SPACE.s0) {
-      el = el.gap(gapPx);
-    }
-    el = el.items_center();
-  }
-  if (bgColor !== null) {
-    el = el.bg(bgColor);
-  }
-  return CARD_BORDER_STYLE[accentBar ? 'accent-left' : 'all'](el, RULE.hairline, borderColor);
+function stdSurface(bg: (t: UiTokens, p: CardTonePalette) => Color): CardSurfaceSpec {
+  return {
+    bg: (t, p, sel) => (sel ? t.cyanFill : bg(t, p)),
+    applyInteract: interactFirst((s, c) => {
+      const next = s.bg(c.selected ? c.t.cyanFill : c.t.hoverBg);
+      return c.accentBar ? next : next.border_color(c.tone.hoverBorder);
+    }),
+  };
 }
 
-function applyCardOpacity<E extends NativeElement>(
-  el: E,
-  opacity: number | null,
-  fade: CardFade | undefined,
-): E {
-  if (fade !== undefined) {
-    return el.when(fade.active, (node) => node.opacity(fade.opacity));
-  }
-  return opacity !== null ? el.opacity(opacity) : el;
+function hoverBB(s: NativeElement, c: CardCtx, border: Color, bg: Color): NativeElement {
+  return (c.accentBar ? s : s.border_color(border)).bg(bg);
 }
 
-function applyCardHover<E extends NativeElement>(
-  el: E,
-  t: UiTokens,
-  surfaceStyle: CardSurfaceStyle,
-  toneStyle: CardToneStyle,
-  tone: CardTone,
-  selected: boolean,
-  accentBar: boolean,
-): E {
-  const hoverBg = selected ? surfaceStyle.selectedHoverBg(t) : surfaceStyle.hoverBg(t);
-  const hoverBorder =
-    surfaceStyle.hoverBorderColor !== undefined
-      ? surfaceStyle.hoverBorderColor(t)
-      : selected && tone === 'neutral'
-        ? t.cyan
-        : toneStyle.hoverBorder(t);
-  const showHoverBorder = !accentBar && surfaceStyle.hoverBorder;
-  return el.hover((s) => {
-    if (hoverBg === null) {
-      return showHoverBorder ? s.border_color(hoverBorder) : s;
-    }
-    if (!showHoverBorder) {
-      return s.bg(hoverBg);
-    }
-    return surfaceStyle.hoverBorderFirst === true
-      ? s.border_color(hoverBorder).bg(hoverBg)
-      : s.bg(hoverBg).border_color(hoverBorder);
-  });
+function applyBg(el: NativeElement, bg: Color | null): NativeElement {
+  return bg !== null ? el.bg(bg) : el;
 }
 
-function applyCardPadding<E extends NativeElement>(el: E, spec: CardPaddingSpec): E {
-  if (spec.uniform) {
-    return spec.px > SPACE.s0 ? el.p(spec.px) : el;
-  }
-  let next = el;
-  if (spec.order === 'yx') {
-    if (spec.py > SPACE.s0) next = next.py(spec.py);
-    if (spec.px > SPACE.s0) next = next.px(spec.px);
-    return next;
-  }
-  if (spec.px > SPACE.s0) next = next.px(spec.px);
-  if (spec.py > SPACE.s0) next = next.py(spec.py);
-  return next;
+function applyBorder(el: NativeElement, c: CardCtx, width = c.borderWidth): NativeElement {
+  return c.accentBar
+    ? el.border_l(RULE.accent).border_color(c.border)
+    : el.border(width).border_color(c.border);
 }
 
-function buildRowShell(
-  options: CardOptions,
-  fullWidth: boolean,
-  paddingPx: number,
-  gapPx: number,
-  bgColor: Color | null,
-  accentBar: boolean,
-  borderColor: Color,
-  interactive: boolean,
-): NativeElement {
-  let el = h_flex();
-  if (options.id !== undefined) {
-    el = el.id(options.id);
-  }
-  if (fullWidth) {
-    el = el.w_full();
-  }
-  if (options.fixedHeight !== undefined) {
-    el = el.h(options.fixedHeight).flex_none();
-  }
-  if (options.overflowHidden === true) {
-    el = el.overflow_hidden();
-  }
-  if (options.minWidth !== undefined) {
-    el = el.min_w(options.minWidth);
-  }
-  if (options.align === 'center') {
-    el = el.items_center();
-  }
-  if (options.height !== undefined) {
-    el = el.h(options.height).flex_none();
-  }
-  if (paddingPx > SPACE.s0) {
-    el = el.px(paddingPx);
-  }
-  el = el.items_center().justify_between();
-  if (gapPx > SPACE.s0) {
-    el = el.gap(gapPx);
-  }
-  if (interactive) {
-    el = el.cursor_pointer();
-  }
-  if (bgColor !== null) {
-    el = el.bg(bgColor);
-  }
-  return CARD_BORDER_STYLE[accentBar ? 'accent-left' : 'all'](el, RULE.hairline, borderColor);
+function applyPaint(el: NativeElement, c: CardCtx, width = c.borderWidth): NativeElement {
+  return applyBorder(applyBg(el, c.bg), c, width);
 }
 
-function mountCardZones(
-  el: NativeElement,
-  options: CardOptions,
-  interactive: boolean,
-): NativeElement {
-  const headerZone = options.headerZone ?? null;
-  const contentZone = options.contentZone ?? null;
-  const footerZone = options.footerZone ?? null;
-  const actionZone = options.actionZone ?? null;
-  const guardedAction = actionZone !== null ? wrapActionZone(actionZone, interactive) : null;
+function applyAlign(el: NativeElement, opts: CardOptions): NativeElement {
+  const next = opts.align === 'center' ? el.items_center() : el;
+  return opts.justify === 'center' ? next.justify_center() : next;
+}
+
+function applyOpacity(el: NativeElement, c: CardCtx): NativeElement {
+  const fade = c.options.fade;
+  if (fade !== undefined) return el.when(fade.active, (node) => node.opacity(fade.opacity));
+  return c.opacity !== null ? el.opacity(c.opacity) : el;
+}
+
+function bindHoverClick(el: NativeElement, c: CardCtx, applyHover: CardApplier): NativeElement {
+  const onClick = c.onClick;
+  if (onClick === null) return el;
+  return el
+    .hover((s) => applyHover(s, c))
+    .on_click((e, cx) => {
+      cx.stop_propagation();
+      onClick(cx, e);
+    });
+}
+
+function interactFirst(applyHover: CardApplier): CardApplier {
+  return (el, c) => {
+    const base = applyOpacity(el, c);
+    const ready = c.onClick !== null && c.layout !== 'row' ? base.cursor_pointer() : base;
+    return bindHoverClick(ready, c, applyHover);
+  };
+}
+
+function interactAfter(applyHover: CardApplier): CardApplier {
+  return (el, c) => {
+    const base = c.onClick !== null && c.layout !== 'row' ? el.cursor_pointer() : el;
+    return bindHoverClick(applyOpacity(base, c), c, applyHover);
+  };
+}
+
+function buildShell(spec: CardSurfaceSpec, c: CardCtx): NativeElement {
+  const opts = c.options;
+  if (c.layout === 'inline') {
+    const inlineEl = opts.id !== undefined ? h_flex().id(opts.id) : h_flex();
+    return spec.applyInline
+      ? spec.applyInline(inlineEl, c)
+      : applyPaint(c.pad.apply(inlineEl).gap(c.gapPx).items_center(), c, RULE.hairline);
+  }
+  let el = c.layout === 'row' ? h_flex() : v_flex();
+  if (opts.id !== undefined) el = el.id(opts.id);
+  if (opts.fullWidth !== false) el = el.w_full();
+  if (opts.fixedHeight !== undefined) el = el.h(opts.fixedHeight).flex_none();
+  if (opts.overflowHidden === true) el = el.overflow_hidden();
+  if (opts.minWidth !== undefined) el = el.min_w(opts.minWidth);
+  if (c.layout === 'row') {
+    if (opts.align === 'center') el = el.items_center();
+    if (opts.height !== undefined) el = el.h(opts.height).flex_none();
+    el = el.px(c.pad.px).items_center().justify_between().gap(c.gapPx);
+    if (c.onClick !== null) el = el.cursor_pointer();
+    return applyPaint(el, c, RULE.hairline);
+  }
+  if (opts.width !== undefined) el = el.w(opts.width);
+  if (opts.flexNone === true) el = el.flex_none();
+  if (opts.grow === true) el = el.flex_grow(1);
+  if (spec.applyStack !== undefined) return spec.applyStack(el, c);
+  const base = applyAlign(el, opts);
+  const spaced = c.pad.applyStack
+    ? c.pad.applyStack(base, c.gapPx)
+    : c.pad.apply(base).gap(c.gapPx);
+  return applyPaint(spaced, c);
+}
+
+function mountCardZones(el: NativeElement, opts: CardOptions, interactive: boolean): NativeElement {
+  const header = opts.headerZone ?? null;
+  const content = opts.contentZone ?? null;
+  const footer = opts.footerZone ?? null;
+  const rawAction = opts.actionZone ?? null;
+  const action = rawAction !== null ? wrapActionZone(rawAction, interactive) : null;
 
   let next = el;
-  if (headerZone !== null && guardedAction !== null) {
-    next = next.child(
-      h_flex()
-        .w_full()
-        .items_center()
-        .justify_between()
-        .gap(SPACE.s8)
-        .child(div().min_w(SPACE.s0).flex_1().child(headerZone))
-        .child(guardedAction),
-    );
-  } else if (headerZone !== null) {
-    next = next.child(headerZone);
+  if (header !== null) next = next.child(action !== null ? pairWithAction(header, action) : header);
+  if (content !== null) next = next.child(content);
+  if (opts.itemZones !== undefined) {
+    for (const zone of opts.itemZones) next = next.child(zone);
   }
-
-  if (contentZone !== null) {
-    next = next.child(contentZone);
-  }
-
-  if (options.itemZones !== undefined) {
-    for (const zone of options.itemZones) {
-      next = next.child(zone);
-    }
-  }
-
-  if (footerZone !== null && headerZone === null && guardedAction !== null) {
-    next = next.child(
-      h_flex()
-        .w_full()
-        .items_center()
-        .justify_between()
-        .gap(SPACE.s8)
-        .child(div().min_w(SPACE.s0).flex_1().child(footerZone))
-        .child(guardedAction),
-    );
-  } else if (footerZone !== null) {
-    next = next.child(footerZone);
-  } else if (headerZone === null && guardedAction !== null) {
-    next = next.child(guardedAction);
+  if (footer !== null) {
+    next = next.child(header === null && action !== null ? pairWithAction(footer, action) : footer);
+  } else if (header === null && action !== null) {
+    next = next.child(action);
   }
   return next;
 }
 
-function resolveOpacityKey(disabled: boolean, dimmed: boolean): CardOpacityKey {
-  if (disabled) return 'disabled';
-  if (dimmed) return 'dimmed';
-  return 'normal';
-}
-
-function resolveBorderColor(
-  t: UiTokens,
-  surfaceStyle: CardSurfaceStyle,
-  toneStyle: CardToneStyle,
-  tone: CardTone,
-  selected: boolean,
-  disabled: boolean,
-): Color {
-  if (disabled) return t.hairline;
-  if (selected && surfaceStyle.selectedOverridesTone) return t.cyan;
-  if (tone !== 'neutral') return toneStyle.border(t);
-  if (selected) return t.cyan;
-  return toneStyle.border(t);
-}
-
-function stopPropagation(_event: unknown, cx: Context): void {
-  cx.stop_propagation();
+function pairWithAction(zone: NativeElement, action: NativeElement): NativeElement {
+  const row = h_flex().w_full().items_center().justify_between().gap(SPACE.s8);
+  return row.child(div().min_w(SPACE.s0).flex_1().child(zone)).child(action);
 }
 
 function wrapActionZone(actionZone: NativeElement, guardBubble: boolean): NativeElement {
   const wrapper = h_flex().flex_none().items_center().gap(SPACE.s6);
-  if (!guardBubble) {
-    return wrapper.child(actionZone);
-  }
-  return wrapper.on_mouse_down('left', stopPropagation).on_click(stopPropagation).child(actionZone);
+  if (!guardBubble) return wrapper.child(actionZone);
+  const stop = (_event: unknown, cx: Context): void => cx.stop_propagation();
+  return wrapper.on_mouse_down('left', stop).on_click(stop).child(actionZone);
 }

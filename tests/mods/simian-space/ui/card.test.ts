@@ -93,7 +93,7 @@ describe('card primitive', () => {
       ['dense', t.panelDenseBg],
       ['card', t.cardBg],
       ['scrim', t.scrimCard],
-      ['plate', t.scrimPlate],
+      ['soft', t.scrimSoft],
     ];
     for (const [surface, expectedBg] of cases) {
       const node = card(t, { surface, contentZone: makeZone('c', surface) });
@@ -105,15 +105,16 @@ describe('card primitive', () => {
     const t = uiTokens();
     const cases: [string, string | undefined][] = [
       ['neutral', t.hairline],
+      ['strong', t.borderStrong],
+      ['muted', t.hairline],
+      ['transparent', t.transparent],
       ['cyan', t.cyan],
       ['success', t.working],
       ['warning', t.blocked],
-      ['info', t.done],
       ['danger', t.error],
       ['amber', t.decision],
       ['gold', t.familyHighlight],
       ['violet', t.discrepancy],
-      ['rose', t.cardFlag],
       ['slate', t.paused],
     ];
     for (const [tone, expectedBorder] of cases) {
@@ -138,27 +139,30 @@ describe('card primitive', () => {
 
   test('resolves padding and gap scale tables', () => {
     const t = uiTokens();
-    const padCases: [string, number | undefined][] = [
-      ['none', undefined],
+    const padCases: [string, number][] = [
       ['xs', 6],
       ['sm', 8],
+      ['compact', 10],
+      ['inset', 11],
       ['md', 12],
-      ['lg', 16],
     ];
     for (const [padding, expectedPx] of padCases) {
-      const node = card(t, { padding, gap: 'none' });
+      const node = card(t, { padding, gap: 'xxs' });
       expect(lastCallArg(node, 'p')).toBe(expectedPx);
     }
 
-    const gapCases: [string, number | undefined][] = [
-      ['none', undefined],
+    const gapCases: [string, number][] = [
+      ['xxs', 2],
+      ['tiny', 3],
       ['xs', 4],
+      ['tight', 5],
       ['sm', 6],
+      ['snug', 7],
+      ['compact', 8],
       ['md', 10],
-      ['lg', 14],
     ];
     for (const [gap, expectedPx] of gapCases) {
-      const node = card(t, { padding: 'none', gap });
+      const node = card(t, { padding: 'xs', gap });
       expect(lastCallArg(node, 'gap')).toBe(expectedPx);
     }
   });
