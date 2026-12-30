@@ -748,9 +748,9 @@ const RENDER_BUDGETS: readonly BudgetRow[] = [
   {
     name: 'Events tab wide (1280px, 50 rows)',
     scene: '50 synthetic events at 1280px width, virtualized 760px + 2 overscan',
-    measuredElements: 120,
+    measuredElements: 107,
     ceilingElements: 132,
-    measuredHostCalls: 877,
+    measuredHostCalls: 838,
     ceilingHostCalls: 965,
     virtualViewport: LIST_VIEWPORT,
     render: () =>
@@ -769,9 +769,9 @@ const RENDER_BUDGETS: readonly BudgetRow[] = [
   {
     name: 'Events tab compact (650px, 50 rows)',
     scene: '50 synthetic events at compact 650px width, virtualized 760px + 2 overscan',
-    measuredElements: 133,
+    measuredElements: 120,
     ceilingElements: 147,
-    measuredHostCalls: 968,
+    measuredHostCalls: 929,
     ceilingHostCalls: 1065,
     virtualViewport: LIST_VIEWPORT,
     render: () =>
