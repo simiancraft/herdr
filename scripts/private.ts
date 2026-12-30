@@ -2,7 +2,7 @@
 /**
  * Refuse to commit anything about the setup of whoever is committing. The repository is public.
  *
- *   bun scripts/private.ts               # everything staged or tracked, as git has it
+ *   bun scripts/private.ts               # everything tracked, staged, or untracked and not gitignored
  *   bun scripts/private.ts --file <path> # a text outside git: a commit message, a pull request
  *
  * Two kinds of thing are looked for, in any letter case:
@@ -17,7 +17,7 @@
  * It reads text only. Look at a screenshot before committing it.
  */
 
-import { existsSync, readFileSync } from 'node:fs';
+import { existsSync, readFileSync, statSync } from 'node:fs';
 import { homedir, hostname } from 'node:os';
 import { join, resolve } from 'node:path';
 import { parseHomes } from './homes.ts';
@@ -106,14 +106,34 @@ function localTerms(root: string): string[] {
 function indexed(root: string): { path: string; text: string }[] {
   const names = run(['git', 'ls-files', '-z'], root);
   if (names === null) throw new Error('git ls-files failed');
-  return names
-    .split('\0')
-    .filter(Boolean)
-    .flatMap((path) => {
-      const text = run(['git', 'show', `:${path}`], root);
-      if (text === null) throw new Error(`git show :${path} failed`);
-      return text.includes('\0') ? [{ path, text: '' }] : [{ path, text }];
-    });
+  return [...new Set(names.split('\0').filter(Boolean))].flatMap((path) => {
+    const text = run(['git', 'show', `:${path}`], root);
+    if (text === null) throw new Error(`git show :${path} failed`);
+    return text.includes('\0') ? [{ path, text: '' }] : [{ path, text }];
+  });
+}
+
+/** Untracked, non-ignored files on disk so private info is caught even before `git add`. */
+function untracked(root: string): { path: string; text: string }[] {
+  const names = run(['git', 'ls-files', '-z', '--others', '--exclude-standard'], root);
+  if (names === null) throw new Error('git ls-files --others failed');
+  return [...new Set(names.split('\0').filter(Boolean))].flatMap((path) => {
+    try {
+      const full = join(root, path);
+      if (!statSync(full).isFile()) return [];
+      const buf = readFileSync(full);
+      return buf.includes(0) ? [{ path, text: '' }] : [{ path, text: buf.toString('utf8') }];
+    } catch {
+      return [];
+    }
+  });
+}
+
+/** Every tracked/staged file (from git index) plus untracked, non-ignored files (from disk). */
+export function collectFiles(root: string): { path: string; text: string }[] {
+  const tracked = indexed(root);
+  const seen = new Set(tracked.map((file) => file.path));
+  return [...tracked, ...untracked(root).filter((file) => !seen.has(file.path))];
 }
 
 if (import.meta.main) {
@@ -122,7 +142,7 @@ if (import.meta.main) {
   const file = at === -1 ? null : process.argv[at + 1];
   if (at !== -1 && !file) throw new Error('--file needs a path');
   const terms = process.env.CI ? [] : localTerms(root);
-  const texts = file ? [{ path: file, text: readFileSync(file, 'utf8') }] : indexed(root);
+  const texts = file ? [{ path: file, text: readFileSync(file, 'utf8') }] : collectFiles(root);
 
   let count = 0;
   for (const { path, text } of texts) {
