@@ -192,7 +192,7 @@ function renderBlockedRequestCallout(t: UiTokens, planet: Body): NativeElement {
     surface: 'tinted',
     tone: 'warning',
     accentBar: true,
-    padding: 'tight',
+    padding: 'compact',
     gap: 'sm',
     fullWidth: false,
     itemZones,

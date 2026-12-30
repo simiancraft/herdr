@@ -181,7 +181,7 @@ function renderScanCluster(props: ShellProps, focusedId: string | null): NativeE
             label: cycleScans ? `${s.label} ›` : s.label,
             active: scan === s.id,
             icon: scanIconPath(s.id),
-            compact: true,
+            size: 'sm',
             focused: focusedId === `scan-${s.id}`,
             tooltip: cycleScans ? `Next scan · ${nextScan?.label ?? ''}` : s.legend,
             onClick: (cx) => handlers.onSelectScan(cycleScans && nextScan ? nextScan.id : s.id, cx),

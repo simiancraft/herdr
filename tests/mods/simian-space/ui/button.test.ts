@@ -1,5 +1,5 @@
 /**
- * Unit tests for `ui/button.ts` (`button`, covering standard and action variants).
+ * Unit tests for `ui/button.ts` (`button`, covering all discriminated variants).
  */
 
 import { describe, expect, test } from 'bun:test';
@@ -343,5 +343,291 @@ describe('ui/button primitive', () => {
         expect(rendered.hostCalls).toBe(bare.hostCalls);
       }
     }
+  });
+
+  test('bare-icon variant renders 28x28 icon button without root text styles and honors disabled and hover', () => {
+    const t = uiTokens();
+    let clicks = 0;
+    const active = measureRender(() =>
+      button(t, {
+        variant: 'bare-icon',
+        id: 'inspector-close',
+        icon: 'mods/simian-space/close.svg',
+        tooltip: 'Close inspector (Esc)',
+        onClick: () => {
+          clicks += 1;
+        },
+      }),
+    ).result;
+
+    expect(active.idName).toBe('inspector-close');
+    expect(lastCallArg(active, 'w')).toBe(28);
+    expect(lastCallArg(active, 'h')).toBe(28);
+    expect(active.calls.some((c) => c.method === 'text_size')).toBe(false);
+    expect(active.calls.some((c) => c.method === 'text_color')).toBe(false);
+    expect(active.tooltipText).toBe('Close inspector (Esc)');
+    expect(captureHoverCalls(active)).toEqual([{ method: 'bg', args: [t.hoverBg] }]);
+    const iconSvg = active.childNodes.find((c) => c.kind === 'svg');
+    expect(iconSvg).toBeDefined();
+    if (iconSvg) expect(lastCallArg(iconSvg, 'text_color')).toBe(t.textMuted);
+
+    const outcome = dispatchBubblingClick([active]);
+    expect(outcome.stopped).toBe(true);
+    expect(clicks).toBe(1);
+
+    const disabled = measureRender(() =>
+      button(t, {
+        variant: 'bare-icon',
+        id: 'inspector-close-dis',
+        icon: 'mods/simian-space/close.svg',
+        disabled: true,
+        onClick: () => {
+          clicks += 1;
+        },
+      }),
+    ).result;
+    expect(disabled.onClick).toBeNull();
+    expect(lastCallArg(disabled, 'opacity')).toBe(OPACITY.disabled);
+    const disSvg = disabled.childNodes.find((c) => c.kind === 'svg');
+    if (disSvg) expect(lastCallArg(disSvg, 'text_color')).toBe(t.textDim);
+  });
+
+  test('standard variant covers ghost-clear, muted disabled bg, pill inline div, and success iconTone', () => {
+    const t = uiTokens();
+    const pipSelected = measureRender(() =>
+      button(t, {
+        id: 'tl-pip-1',
+        tone: 'ghost-clear',
+        size: 'pip',
+        selected: true,
+        label: 'Event',
+        onClick: () => {},
+      }),
+    ).result;
+    expect(lastCallArg(pipSelected, 'bg')).toBe(t.cyanFill);
+    expect(lastCallArg(pipSelected, 'border_color')).toBe(t.cyan);
+    expect(captureHoverCalls(pipSelected)).toEqual([{ method: 'bg', args: [t.cyanFill] }]);
+
+    const mutedDisabled = measureRender(() =>
+      button(t, {
+        id: 'exit-prev',
+        tone: 'muted',
+        size: 'xs',
+        label: 'Prev',
+        disabled: true,
+        onClick: () => {},
+      }),
+    ).result;
+    expect(lastCallArg(mutedDisabled, 'bg')).toBe(t.cardBg);
+    expect(lastCallArg(mutedDisabled, 'text_color')).toBe(t.textDim);
+
+    const pill = measureRender(() =>
+      button(t, {
+        id: 'notice-dismiss',
+        tone: 'surface',
+        size: 'pill',
+        label: 'Dismiss',
+        onClick: () => {},
+      }),
+    ).result;
+    expect(pill.kind).toBe('div');
+
+    const liveReturn = measureRender(() =>
+      button(t, {
+        id: 'return-live',
+        tone: 'dense',
+        size: 'sm',
+        icon: 'mods/simian-space/live.svg',
+        iconTone: 'success',
+        label: 'Live',
+        onClick: () => {},
+      }),
+    ).result;
+    const liveSvg = liveReturn.childNodes.find((c) => c.kind === 'svg');
+    expect(liveSvg).toBeDefined();
+    if (liveSvg) expect(lastCallArg(liveSvg, 'text_color')).toBe(t.working);
+  });
+
+  test('compact variant renders every closed tone and size and honors stopMouseDown', () => {
+    const t = uiTokens();
+    const compactTones = [
+      'default',
+      'danger',
+      'gold',
+      'quiet',
+      'ghost',
+      'muted',
+      'panel-dim',
+    ] as const;
+    for (const tone of compactTones) {
+      const node = measureRender(() =>
+        button(t, {
+          variant: 'compact',
+          id: `cmp-${tone}`,
+          label: tone,
+          tone,
+          size: 'sm',
+          onClick: () => {},
+        }),
+      ).result;
+      expect(node.kind).toBe('div');
+      expect(captureHoverCalls(node).length).toBeGreaterThan(0);
+    }
+
+    const panelSelected = measureRender(() =>
+      button(t, {
+        variant: 'compact',
+        id: 'phase-exits',
+        label: 'Exits',
+        tone: 'panel-dim',
+        size: 'mini',
+        layout: 'intrinsic',
+        selected: true,
+        stopMouseDown: true,
+        onClick: () => {},
+      }),
+    ).result;
+    expect(lastCallArg(panelSelected, 'bg')).toBe(t.cyanFill);
+    expect(lastCallArg(panelSelected, 'border_color')).toBe(t.cyan);
+    expect(panelSelected.mouseDown.has('left')).toBe(true);
+    let stopped = false;
+    panelSelected.mouseDown.get('left')?.(
+      {},
+      {
+        stop_propagation: () => {
+          stopped = true;
+        },
+      },
+    );
+    expect(stopped).toBe(true);
+
+    const dangerSelected = measureRender(() =>
+      button(t, {
+        variant: 'compact',
+        id: 'retry-sel',
+        label: 'Retry',
+        tone: 'danger',
+        size: 'md',
+        selected: true,
+        onClick: () => {},
+      }),
+    ).result;
+    expect(lastCallArg(dangerSelected, 'border_color')).toBe(t.error);
+    expect(lastCallArg(dangerSelected, 'text_color')).toBe(t.text);
+
+    const compactDisabled = measureRender(() =>
+      button(t, {
+        variant: 'compact',
+        id: 'refresh-dis',
+        label: 'Refreshing...',
+        tone: 'quiet',
+        disabled: true,
+        onClick: () => {},
+      }),
+    ).result;
+    expect(compactDisabled.onClick).toBeNull();
+    expect(compactDisabled.calls.some((c) => c.method === 'opacity')).toBe(false);
+    expect(lastCallArg(compactDisabled, 'text_color')).toBe(t.textDim);
+  });
+
+  test('inline, chip, and link variants render closed palettes, sizes, hover, and disabled states', () => {
+    const t = uiTokens();
+    const inlineNode = measureRender(() =>
+      button(t, {
+        variant: 'inline',
+        id: 'inline-focus',
+        icon: 'mods/simian-space/focus.svg',
+        label: 'Focus agent',
+        onClick: () => {},
+      }),
+    ).result;
+    expect(inlineNode.kind).toBe('h_flex');
+    expect(collectText(inlineNode)).toEqual(['Focus agent']);
+    expect(captureHoverCalls(inlineNode)).toEqual([
+      { method: 'bg', args: [t.cyanFill] },
+      { method: 'text_color', args: [t.cyan] },
+    ]);
+
+    for (const tone of ['default', 'attention', 'quiet', 'ghost', 'dense'] as const) {
+      const chip = measureRender(() =>
+        button(t, {
+          variant: 'chip',
+          id: `chip-${tone}`,
+          label: tone,
+          tone,
+          size: 'sm',
+          onClick: () => {},
+        }),
+      ).result;
+      expect(chip.kind).toBe('div');
+      expect(lastCallArg(chip, 'border_color')).toBeDefined();
+    }
+
+    const xsChip = measureRender(() =>
+      button(t, {
+        variant: 'chip',
+        id: 'chip-xs',
+        label: 'Zoom',
+        tone: 'ghost',
+        size: 'xs',
+        onClick: () => {},
+      }),
+    ).result;
+    expect(xsChip.calls.some((c) => c.method === 'cursor_pointer')).toBe(false);
+
+    const pillChip = measureRender(() =>
+      button(t, {
+        variant: 'chip',
+        id: 'chip-pill',
+        label: '+4',
+        tone: 'dense',
+        size: 'pill',
+        onClick: () => {},
+      }),
+    ).result;
+    expect(lastCallArg(pillChip, 'h')).toBe(20);
+    expect(pillChip.calls.some((c) => c.method === 'flex')).toBe(true);
+
+    const mdChip = measureRender(() =>
+      button(t, {
+        variant: 'chip',
+        id: 'chip-md',
+        label: 'Parent',
+        tone: 'quiet',
+        size: 'md',
+        onClick: () => {},
+      }),
+    ).result;
+    expect(mdChip.kind).toBe('h_flex');
+
+    for (const tone of ['default', 'violet', 'muted'] as const) {
+      const link = measureRender(() =>
+        button(t, {
+          variant: 'link',
+          id: `link-${tone}`,
+          label: 'Jump',
+          tone,
+          size: 'md',
+          onClick: () => {},
+        }),
+      ).result;
+      expect(link.kind).toBe('div');
+      expect(captureHoverCalls(link)).toEqual([{ method: 'text_color', args: [t.text] }]);
+    }
+
+    const linkDis = measureRender(() =>
+      button(t, {
+        variant: 'link',
+        id: 'link-dis',
+        label: 'Jump',
+        tone: 'violet',
+        size: 'xs',
+        disabled: true,
+        onClick: () => {},
+      }),
+    ).result;
+    expect(linkDis.onClick).toBeNull();
+    expect(lastCallArg(linkDis, 'opacity')).toBe(OPACITY.disabled);
+    expect(lastCallArg(linkDis, 'text_color')).toBe(t.textDim);
   });
 });

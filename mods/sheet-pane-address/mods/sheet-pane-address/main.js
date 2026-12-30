@@ -57,52 +57,42 @@ var textOrNull = (value) => typeof value === "string" && value !== "" ? value : 
  * clicking it copies a line that tells another agent which terminal this is, and the hover buttons
  * open to its left, so it never moves under the pointer. Rewritten in TypeScript.
  */
-var palette = () => theme();
-var programOf = (p) => p.program;
-function hcNameOf(terminal) {
-  const name = terminals().find((x) => x.address === terminal)?.name;
-  return typeof name === "string" && name !== "" ? name : null;
-}
-function icon(program, size, color) {
-  if (!program?.icon) return null;
-  return program.tint ? svg(program.icon).size(size).flex_none().text_color(color) : image(program.icon).w(size).h(size).flex_none();
-}
-function folder(cwd) {
-  if (!cwd) return "";
-  const h = home();
-  return cwd === h ? "~" : cwd.startsWith(`${h}/`) ? `~${cwd.slice(h.length)}` : cwd;
-}
-function programInk(base, background) {
-  const channelAt = (i) => Number.parseInt(background.slice(i, i + 2), 16);
-  const rgb = [channelAt(1), channelAt(3), channelAt(5)];
-  const linear = (channel) => {
-    const srgb = channel / 255;
-    return srgb <= 0.04045 ? srgb / 12.92 : ((srgb + 0.055) / 1.055) ** 2.4;
-  };
-  const light = 0.2126 * linear(rgb[0]) + 0.7152 * linear(rgb[1]) + 0.0722 * linear(rgb[2]);
-  const black = (light + 0.05) / 0.05;
-  const white = 1.05 / (light + 0.05);
-  const ink = black >= white ? 0 : 255;
-  const mix = (weight) => `#${rgb.map(
-    (channel) => Math.round(channel + (ink - channel) * weight).toString(16).padStart(2, "0")
-  ).join("")}`;
-  const foreground = mix(1);
-  return {
-    ...base,
-    foreground,
-    muted: foreground,
-    dim: mix(0.78),
-    hover: mix(0.12),
-    accent: foreground,
-    working: foreground,
-    blocked: foreground,
-    done: foreground
-  };
-}
 var Pane = class extends View {
   hovered = false;
   /** Shown until the pointer leaves the header. */
   copied = false;
+  render() {
+    const mine = props()?.pane;
+    const all = panes();
+    const p = all.find((x) => x.pane === mine);
+    if (!p) return div();
+    const { pane, terminal } = p;
+    const program = programOf(p);
+    const base = palette();
+    const background = p.program_background;
+    const t = background ? programInk(base, background) : base;
+    const title = p.title && p.title !== terminal && !/^t\d+$/.test(p.title) ? p.title : null;
+    const name = p.name || (program?.agent || program?.shell) && program.name || title || program?.name || "terminal";
+    const pic = icon(program, 14, p.focused ? t.foreground : t.dim);
+    const statusEl = this.statusMark(t, p.status);
+    const hcName = terminal ? hcNameOf(terminal) : null;
+    return h_flex().id(`pane-head-${pane}`).size_full().px(14).gap(8).items_center().when(!background, (el) => el.bg(t.background)).text_size(12.5).on_hover((hovered, cx) => {
+      this.hovered = hovered;
+      if (!hovered) this.copied = false;
+      cx.notify();
+    }).on_click(() => run("pane.focus", { pane })).children(
+      pic ? [
+        div().flex_none().opacity(p.focused || background ? 1 : 0.6).child(pic)
+      ] : []
+    ).child(
+      div().flex_none().truncate().max_w(260).font_medium().text_color(p.focused ? t.foreground : t.muted).child(name)
+    ).when(
+      p.zoomed,
+      (el) => el.child(this.zoomPill(t, pane, all.filter((o) => o.tab === p.tab).length))
+    ).child(
+      div().flex_1().truncate().text_color(t.dim).child(p.branch ? `${folder(p.cwd)} · ${p.branch}` : folder(p.cwd))
+    ).children(statusEl ? [statusEl] : []).when(this.hovered, (el) => el.children(this.hoverButtons(t, pane, p.zoomed))).children(terminal ? [this.address(t, p, terminal, hcName, title)] : []);
+  }
   button(t, id, art, command, args) {
     return div().id(id).p(3).rounded(4).text_color(t.dim).hover((s) => s.bg(t.hover).text_color(t.foreground)).on_click((_e, cx) => {
       cx.stop_propagation();
@@ -153,39 +143,49 @@ var Pane = class extends View {
       this.button(t, `ph-x-${pane}`, "close", "pane.close", { pane })
     ];
   }
-  render() {
-    const mine = props()?.pane;
-    const all = panes();
-    const p = all.find((x) => x.pane === mine);
-    if (!p) return div();
-    const { pane, terminal } = p;
-    const program = programOf(p);
-    const base = palette();
-    const background = p.program_background;
-    const t = background ? programInk(base, background) : base;
-    const title = p.title && p.title !== terminal && !/^t\d+$/.test(p.title) ? p.title : null;
-    const name = p.name || (program?.agent || program?.shell) && program.name || title || program?.name || "terminal";
-    const pic = icon(program, 14, p.focused ? t.foreground : t.dim);
-    const statusEl = this.statusMark(t, p.status);
-    const hcName = terminal ? hcNameOf(terminal) : null;
-    return h_flex().id(`pane-head-${pane}`).size_full().px(14).gap(8).items_center().when(!background, (el) => el.bg(t.background)).text_size(12.5).on_hover((hovered, cx) => {
-      this.hovered = hovered;
-      if (!hovered) this.copied = false;
-      cx.notify();
-    }).on_click(() => run("pane.focus", { pane })).children(
-      pic ? [
-        div().flex_none().opacity(p.focused || background ? 1 : 0.6).child(pic)
-      ] : []
-    ).child(
-      div().flex_none().truncate().max_w(260).font_medium().text_color(p.focused ? t.foreground : t.muted).child(name)
-    ).when(
-      p.zoomed,
-      (el) => el.child(this.zoomPill(t, pane, all.filter((o) => o.tab === p.tab).length))
-    ).child(
-      div().flex_1().truncate().text_color(t.dim).child(p.branch ? `${folder(p.cwd)} · ${p.branch}` : folder(p.cwd))
-    ).children(statusEl ? [statusEl] : []).when(this.hovered, (el) => el.children(this.hoverButtons(t, pane, p.zoomed))).children(terminal ? [this.address(t, p, terminal, hcName, title)] : []);
-  }
 };
+var palette = () => theme();
+var programOf = (p) => p.program;
+function hcNameOf(terminal) {
+  const name = terminals().find((x) => x.address === terminal)?.name;
+  return typeof name === "string" && name !== "" ? name : null;
+}
+function icon(program, size, color) {
+  if (!program?.icon) return null;
+  return program.tint ? svg(program.icon).size(size).flex_none().text_color(color) : image(program.icon).w(size).h(size).flex_none();
+}
+function folder(cwd) {
+  if (!cwd) return "";
+  const h = home();
+  return cwd === h ? "~" : cwd.startsWith(`${h}/`) ? `~${cwd.slice(h.length)}` : cwd;
+}
+function programInk(base, background) {
+  const channelAt = (i) => Number.parseInt(background.slice(i, i + 2), 16);
+  const rgb = [channelAt(1), channelAt(3), channelAt(5)];
+  const linear = (channel) => {
+    const srgb = channel / 255;
+    return srgb <= 0.04045 ? srgb / 12.92 : ((srgb + 0.055) / 1.055) ** 2.4;
+  };
+  const light = 0.2126 * linear(rgb[0]) + 0.7152 * linear(rgb[1]) + 0.0722 * linear(rgb[2]);
+  const black = (light + 0.05) / 0.05;
+  const white = 1.05 / (light + 0.05);
+  const ink = black >= white ? 0 : 255;
+  const mix = (weight) => `#${rgb.map(
+    (channel) => Math.round(channel + (ink - channel) * weight).toString(16).padStart(2, "0")
+  ).join("")}`;
+  const foreground = mix(1);
+  return {
+    ...base,
+    foreground,
+    muted: foreground,
+    dim: mix(0.78),
+    hover: mix(0.12),
+    accent: foreground,
+    working: foreground,
+    blocked: foreground,
+    done: foreground
+  };
+}
 export {
   Pane as default
 };

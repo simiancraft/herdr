@@ -115,7 +115,7 @@ function renderCardDiscrepancyBanner(props: InspectorProps, discrepancy: string)
     surface: 'tinted',
     tone: 'violet',
     accentBar: true,
-    padding: 'tight',
+    padding: 'compact',
     gap: 'xs',
     fullWidth: false,
     itemZones: [

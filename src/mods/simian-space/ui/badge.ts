@@ -1,3 +1,12 @@
+/**
+ * Domain-free status badge, category tag, and Tier-2 entity reference chip primitive.
+ *
+ * Tier-1 interactive boundary:
+ * - `button`: stateless pressable actions and navigation jumps.
+ * - `toggleChip`: boolean pressed toggles.
+ * - `badge`: status and category tags, plus Tier-2 entity reference chips.
+ */
+
 import { h_flex, v_flex } from 'gpui-base';
 import type { Color, Context, NativeElement } from 'gpui-kit';
 import { div, svg } from 'gpui-kit';
@@ -24,7 +33,7 @@ export type BadgeTone =
   | 'gold'
   | 'mint';
 
-export type BadgeVariant = 'subtle' | 'outline' | 'solid' | 'interactive' | 'chip' | 'soft';
+export type BadgeVariant = 'subtle' | 'outline' | 'solid' | 'chip' | 'soft';
 
 export type BadgeSize = 'micro' | 'micro-pill' | 'tag' | 'xs' | 'sm' | 'md' | 'lg' | 'bar';
 
@@ -51,31 +60,7 @@ export interface BadgeOptions {
   onClick?: ((cx: Context) => void) | undefined;
 }
 
-interface TonePalette {
-  text: Color;
-  fill: Color;
-  border: Color;
-}
-
-interface SizeSpec {
-  height: number | null;
-  px: number;
-  py: number | null;
-  gap: number;
-  textSize: number;
-  secondaryTextSize: number;
-  trailingTextSize: number;
-}
-
-interface VariantPalette {
-  bg: Color | null;
-  border: Color | null;
-  text: Color;
-  semibold: boolean;
-}
-
 /**
- * Domain-free badge and interactive chip primitive.
  * Resolves tone, variant, size, selection, disabled, dimmed, and focus as independent axes.
  */
 export function badge(t: UiTokens, options: BadgeOptions): NativeElement {
@@ -86,59 +71,35 @@ export function badge(t: UiTokens, options: BadgeOptions): NativeElement {
   const dimmed = options.dimmed === true;
   const disabled = options.disabled === true;
   const focused = options.focused === true;
-
   const tonePalette = BADGE_TONE_PALETTE[tone](t);
-  const sizeSpec = BADGE_SIZE_SPEC[size];
+  const spec = BADGE_SIZE_SPEC[size];
 
   if (variant === 'chip') {
-    return renderChipBadge(t, tonePalette, options, selected, dimmed, disabled, focused);
+    return renderChipBadge(t, tonePalette, options);
   }
 
   const resolved = resolveSurface(t, variant, tonePalette, selected, disabled);
-
-  const isFlatTag =
-    sizeSpec.height === null &&
-    !(disabled || dimmed || focused) &&
-    options.icon === undefined &&
-    options.glyph === undefined &&
-    options.secondaryLabel === undefined &&
-    options.trailingGlyph === undefined &&
-    options.trailingZone === undefined &&
-    options.onClick === undefined;
-
-  if (
-    isFlatTag &&
-    (variant === 'outline' ||
-      variant === 'soft' ||
-      (variant === 'subtle' && (size === 'micro' || size === 'micro-pill' || size === 'tag')))
-  ) {
-    return renderFlatTag(t, variant, tonePalette, resolved, sizeSpec, options);
+  if (isFlatTag(variant, size, spec, options)) {
+    return renderFlatTag(t, variant, tonePalette, resolved, spec, options);
   }
 
   let el = h_flex();
-  if (sizeSpec.height !== null) {
+  if (spec.h !== null) {
     if (options.id !== undefined) el = el.id(options.id);
-    el = el.h(sizeSpec.height).px(sizeSpec.px).gap(sizeSpec.gap).items_center();
+    el = el.h(spec.h).px(spec.px).gap(spec.gap).items_center();
   } else {
-    el = el.flex_none().items_center().gap(sizeSpec.gap);
+    el = el.flex_none().items_center().gap(spec.gap);
     if (options.id !== undefined) el = el.id(options.id);
-    if (variant === 'interactive') {
-      el = el.h(CONTROL.chipH).px(sizeSpec.px);
-    } else {
-      el = el.px(sizeSpec.px);
-      if (sizeSpec.py !== null) el = el.py(sizeSpec.py);
-    }
+    el = el.px(spec.px);
+    if (spec.py !== null) el = el.py(spec.py);
   }
 
   if (resolved.bg !== null) el = el.bg(resolved.bg);
   if (resolved.border !== null) el = el.border(RULE.hairline).border_color(resolved.border);
-  el = el.text_size(sizeSpec.textSize);
+  el = el.text_size(spec.text);
   if (resolved.semibold) el = el.font_semibold();
   el = el.text_color(resolved.text);
-
-  if (options.tooltip !== undefined && options.tooltip.length > 0) {
-    el = el.tooltip(options.tooltip);
-  }
+  if (options.tooltip !== undefined && options.tooltip.length > 0) el = el.tooltip(options.tooltip);
 
   if (disabled) {
     el = el.opacity(OPACITY.disabledIcon);
@@ -158,159 +119,118 @@ export function badge(t: UiTokens, options: BadgeOptions): NativeElement {
     }
   }
 
-  if (options.icon !== undefined) {
-    el = el.child(svg(options.icon).size(ICON_SIZE.sm).flex_none().text_color(resolved.text));
-  }
-  if (options.glyph !== undefined) el = el.child(options.glyph);
-
-  if (options.label !== undefined) {
-    el = el.child(buildBadgeLabel(t, options.label, options.secondaryLabel, sizeSpec));
-  }
-
-  if (options.trailingGlyph !== undefined) {
-    const trailingTone = options.trailingTone ?? tone;
-    const trailingColor = disabled ? t.textDim : BADGE_TONE_PALETTE[trailingTone](t).text;
-    el = el.child(
-      div()
-        .text_size(sizeSpec.trailingTextSize)
-        .text_color(trailingColor)
-        .child(options.trailingGlyph),
-    );
-  }
-
-  if (options.trailingZone !== undefined) {
-    el = el.child(options.trailingZone);
-  }
-
+  el = appendBadgeContent(el, t, options, resolved.text, tone, true);
   return applyKeyboardFocusMark(el, t, focused, 'button');
 }
 
+interface TonePalette {
+  text: Color;
+  fill: Color;
+  border: Color;
+}
+
+interface SizeSpec {
+  h: number | null;
+  px: number;
+  py: number | null;
+  gap: number;
+  text: number;
+}
+
+interface VariantPalette {
+  bg: Color | null;
+  border: Color | null;
+  text: Color;
+  semibold: boolean;
+}
+
+const toneEntry = (text: Color, fill: Color, border: Color = text): TonePalette => ({
+  text,
+  fill,
+  border,
+});
+
 const BADGE_TONE_PALETTE: Record<BadgeTone, (t: UiTokens) => TonePalette> = {
-  neutral: (t) => ({ text: t.text, fill: t.cardBg, border: t.hairline }),
-  muted: (t) => ({ text: t.textMuted, fill: t.cardBg, border: t.hairline }),
-  dim: (t) => ({ text: t.textDim, fill: t.cardBg, border: t.textDim }),
-  cyan: (t) => ({ text: t.cyan, fill: t.cyanFill, border: t.cyan }),
-  link: (t) => ({ text: t.link, fill: t.cardBg, border: t.link }),
-  success: (t) => ({ text: t.working, fill: t.workingFill, border: t.working }),
-  warning: (t) => ({ text: t.blocked, fill: t.blockedFill, border: t.blocked }),
-  info: (t) => ({ text: t.done, fill: t.doneFill, border: t.done }),
-  idle: (t) => ({ text: t.idle, fill: t.cardBg, border: t.idle }),
-  danger: (t) => ({ text: t.error, fill: t.errorFill, border: t.error }),
-  amber: (t) => ({ text: t.decision, fill: t.decisionFill, border: t.decision }),
-  rose: (t) => ({ text: t.cardFlag, fill: t.cardFlagFill, border: t.cardFlag }),
-  violet: (t) => ({ text: t.discrepancy, fill: t.discrepancyFill, border: t.discrepancy }),
-  slate: (t) => ({ text: t.paused, fill: t.pausedFill, border: t.paused }),
-  indigo: (t) => ({
-    text: t.eventInspection,
-    fill: t.eventInspectionFill,
-    border: t.eventInspection,
-  }),
-  gold: (t) => ({ text: t.familyHighlight, fill: t.familyFill, border: t.familyHighlight }),
-  mint: (t) => ({ text: t.kindRefactor, fill: t.cardBg, border: t.kindRefactor }),
+  neutral: (t) => toneEntry(t.text, t.cardBg, t.hairline),
+  muted: (t) => toneEntry(t.textMuted, t.cardBg, t.hairline),
+  dim: (t) => toneEntry(t.textDim, t.cardBg),
+  cyan: (t) => toneEntry(t.cyan, t.cyanFill),
+  link: (t) => toneEntry(t.link, t.cardBg),
+  success: (t) => toneEntry(t.working, t.workingFill),
+  warning: (t) => toneEntry(t.blocked, t.blockedFill),
+  info: (t) => toneEntry(t.done, t.doneFill),
+  idle: (t) => toneEntry(t.idle, t.cardBg),
+  danger: (t) => toneEntry(t.error, t.errorFill),
+  amber: (t) => toneEntry(t.decision, t.decisionFill),
+  rose: (t) => toneEntry(t.cardFlag, t.cardFlagFill),
+  violet: (t) => toneEntry(t.discrepancy, t.discrepancyFill),
+  slate: (t) => toneEntry(t.paused, t.pausedFill),
+  indigo: (t) => toneEntry(t.eventInspection, t.eventInspectionFill),
+  gold: (t) => toneEntry(t.familyHighlight, t.familyFill),
+  mint: (t) => toneEntry(t.kindRefactor, t.cardBg),
 };
 
 const BADGE_VARIANT_RESOLVER: Record<
-  BadgeVariant,
-  (t: UiTokens, palette: TonePalette) => VariantPalette
+  Exclude<BadgeVariant, 'chip'>,
+  (t: UiTokens, p: TonePalette) => VariantPalette
 > = {
   subtle: (_t, p) => ({ bg: p.fill, border: p.border, text: p.text, semibold: true }),
   outline: (_t, p) => ({ bg: null, border: p.border, text: p.text, semibold: true }),
   solid: (t, p) => ({ bg: p.text, border: p.border, text: t.onAccent, semibold: true }),
-  interactive: (_t, p) => ({ bg: p.fill, border: p.border, text: p.text, semibold: false }),
-  chip: (t, p) => ({ bg: t.cardBg, border: p.border, text: p.text, semibold: false }),
   soft: (_t, p) => ({ bg: p.fill, border: null, text: p.text, semibold: false }),
 };
 
 const BADGE_SIZE_SPEC: Record<BadgeSize, SizeSpec> = {
-  micro: {
-    height: null,
-    px: SPACE.s4,
-    py: null,
-    gap: SPACE.s3,
-    textSize: TEXT_SIZE.micro,
-    secondaryTextSize: TEXT_SIZE.micro,
-    trailingTextSize: TEXT_SIZE.micro,
-  },
-  'micro-pill': {
-    height: null,
-    px: SPACE.s4,
-    py: SPACE.s1,
-    gap: SPACE.s3,
-    textSize: TEXT_SIZE.micro,
-    secondaryTextSize: TEXT_SIZE.micro,
-    trailingTextSize: TEXT_SIZE.micro,
-  },
-  tag: {
-    height: null,
-    px: SPACE.s5,
-    py: SPACE.s1,
-    gap: SPACE.s3,
-    textSize: TEXT_SIZE.tag,
-    secondaryTextSize: TEXT_SIZE.micro,
-    trailingTextSize: TEXT_SIZE.micro,
-  },
-  xs: {
-    height: null,
-    px: SPACE.s6,
-    py: SPACE.s1,
-    gap: SPACE.s3,
-    textSize: TEXT_SIZE.tag,
-    secondaryTextSize: TEXT_SIZE.micro,
-    trailingTextSize: TEXT_SIZE.micro,
-  },
-  sm: {
-    height: null,
-    px: SPACE.s5,
-    py: SPACE.s2,
-    gap: SPACE.s5,
-    textSize: TEXT_SIZE.compact,
-    secondaryTextSize: TEXT_SIZE.micro,
-    trailingTextSize: TEXT_SIZE.micro,
-  },
-  md: {
-    height: null,
-    px: SPACE.s7,
-    py: SPACE.s2,
-    gap: SPACE.s5,
-    textSize: TEXT_SIZE.compact,
-    secondaryTextSize: TEXT_SIZE.micro,
-    trailingTextSize: TEXT_SIZE.micro,
-  },
-  lg: {
-    height: null,
-    px: SPACE.s7,
-    py: SPACE.s3,
-    gap: SPACE.s5,
-    textSize: TEXT_SIZE.body,
-    secondaryTextSize: TEXT_SIZE.micro,
-    trailingTextSize: TEXT_SIZE.micro,
-  },
-  bar: {
-    height: CONTROL.buttonSmH,
-    px: SPACE.s8,
-    py: null,
-    gap: SPACE.s5,
-    textSize: TEXT_SIZE.compact,
-    secondaryTextSize: TEXT_SIZE.micro,
-    trailingTextSize: TEXT_SIZE.micro,
-  },
+  micro: { h: null, px: SPACE.s4, py: null, gap: SPACE.s3, text: TEXT_SIZE.micro },
+  'micro-pill': { h: null, px: SPACE.s4, py: SPACE.s1, gap: SPACE.s3, text: TEXT_SIZE.micro },
+  tag: { h: null, px: SPACE.s5, py: SPACE.s1, gap: SPACE.s3, text: TEXT_SIZE.tag },
+  xs: { h: null, px: SPACE.s6, py: SPACE.s1, gap: SPACE.s3, text: TEXT_SIZE.tag },
+  sm: { h: null, px: SPACE.s5, py: SPACE.s2, gap: SPACE.s5, text: TEXT_SIZE.compact },
+  md: { h: null, px: SPACE.s7, py: SPACE.s2, gap: SPACE.s5, text: TEXT_SIZE.compact },
+  lg: { h: null, px: SPACE.s7, py: SPACE.s3, gap: SPACE.s5, text: TEXT_SIZE.body },
+  bar: { h: CONTROL.buttonSmH, px: SPACE.s8, py: null, gap: SPACE.s5, text: TEXT_SIZE.compact },
 };
+
+const FLAT_SUBTLE_SIZES: ReadonlySet<BadgeSize> = new Set(['micro', 'micro-pill', 'tag']);
+
+function isFlatTag(
+  variant: Exclude<BadgeVariant, 'chip'>,
+  size: BadgeSize,
+  spec: SizeSpec,
+  opt: BadgeOptions,
+): variant is 'outline' | 'soft' | 'subtle' {
+  const plain =
+    spec.h === null &&
+    !(opt.disabled === true || opt.dimmed === true || opt.focused === true) &&
+    (opt.icon ??
+      opt.glyph ??
+      opt.secondaryLabel ??
+      opt.trailingGlyph ??
+      opt.trailingZone ??
+      opt.onClick) === undefined;
+  return (
+    plain &&
+    (variant === 'outline' ||
+      variant === 'soft' ||
+      (variant === 'subtle' && FLAT_SUBTLE_SIZES.has(size)))
+  );
+}
 
 function renderFlatTag(
   t: UiTokens,
   variant: 'outline' | 'soft' | 'subtle',
   tonePalette: TonePalette,
   resolved: VariantPalette,
-  sizeSpec: SizeSpec,
+  spec: SizeSpec,
   options: BadgeOptions,
 ): NativeElement {
   let tag = div();
   if (options.flexNone === true) tag = tag.flex_none();
 
   if (variant === 'soft') {
-    tag = tag.bg(resolved.bg ?? tonePalette.fill).px(sizeSpec.px);
-    if (sizeSpec.py !== null) tag = tag.py(sizeSpec.py);
-    tag = tag.text_size(sizeSpec.textSize).text_color(resolved.text);
+    tag = tag.bg(resolved.bg ?? tonePalette.fill).px(spec.px);
+    if (spec.py !== null) tag = tag.py(spec.py);
+    tag = tag.text_size(spec.text).text_color(resolved.text);
   } else {
     const borderColor =
       options.borderTone === 'strong'
@@ -318,21 +238,20 @@ function renderFlatTag(
         : options.borderTone === 'tone'
           ? tonePalette.text
           : (resolved.border ?? tonePalette.border);
-    tag = tag.px(sizeSpec.px);
-    if (sizeSpec.py !== null) tag = tag.py(sizeSpec.py);
+    tag = tag.px(spec.px);
+    if (spec.py !== null) tag = tag.py(spec.py);
     if (resolved.bg !== null) tag = tag.bg(resolved.bg);
     tag = tag
       .border(RULE.hairline)
       .border_color(borderColor)
-      .text_size(sizeSpec.textSize)
+      .text_size(spec.text)
       .font_semibold()
       .text_color(resolved.text);
   }
 
   if (options.id !== undefined) tag = tag.id(options.id);
-  if (options.tooltip !== undefined && options.tooltip.length > 0) {
+  if (options.tooltip !== undefined && options.tooltip.length > 0)
     tag = tag.tooltip(options.tooltip);
-  }
   if (options.label !== undefined) tag = tag.child(options.label);
   return tag;
 }
@@ -341,11 +260,10 @@ function renderChipBadge(
   t: UiTokens,
   tonePalette: TonePalette,
   options: BadgeOptions,
-  selected: boolean,
-  dimmed: boolean,
-  disabled: boolean,
-  focused: boolean,
 ): NativeElement {
+  const selected = options.selected === true;
+  const dimmed = options.dimmed === true;
+  const disabled = options.disabled === true;
   const highlighted = options.highlighted === true;
   const bg = disabled ? t.panelBg : selected ? t.cyanFill : highlighted ? t.familyFill : t.cardBg;
   const border = disabled
@@ -372,55 +290,73 @@ function renderChipBadge(
     .text_size(TEXT_SIZE.caption)
     .text_color(color);
 
+  const tip = options.tooltip !== undefined && options.tooltip.length > 0 ? options.tooltip : null;
   if (disabled) {
     el = el.opacity(OPACITY.disabledIcon);
   } else {
-    if (options.onClick !== undefined) {
-      el = el.cursor_pointer();
-    }
-    if (dimmed) {
-      el = el.opacity(OPACITY.dimmedChip);
-    }
-    if (options.onClick !== undefined) {
-      const handleClick = options.onClick;
-      el = el.hover((s) => s.border_color(t.cyan).bg(t.hoverBg));
-      if (options.tooltip !== undefined && options.tooltip.length > 0) {
-        el = el.tooltip(options.tooltip);
-      }
+    const handleClick = options.onClick;
+    if (handleClick !== undefined) el = el.cursor_pointer();
+    if (dimmed) el = el.opacity(OPACITY.dimmedChip);
+    if (handleClick !== undefined) el = el.hover((s) => s.border_color(t.cyan).bg(t.hoverBg));
+    if (tip !== null) el = el.tooltip(tip);
+    if (handleClick !== undefined) {
       el = el.on_click((_e, cx) => {
         cx.stop_propagation();
         handleClick(cx);
       });
-    } else if (options.tooltip !== undefined && options.tooltip.length > 0) {
-      el = el.tooltip(options.tooltip);
     }
   }
 
+  el = appendBadgeContent(el, t, options, color, options.tone ?? 'neutral', false);
+  return applyKeyboardFocusMark(el, t, options.focused === true, 'button');
+}
+
+function appendBadgeContent(
+  el: NativeElement,
+  t: UiTokens,
+  options: BadgeOptions,
+  textColor: Color,
+  fallbackTone: BadgeTone,
+  allowSecondary: boolean,
+): NativeElement {
+  let next = el;
   if (options.icon !== undefined) {
-    el = el.child(svg(options.icon).size(ICON_SIZE.sm).flex_none().text_color(color));
+    next = next.child(svg(options.icon).size(ICON_SIZE.sm).flex_none().text_color(textColor));
   }
-  if (options.glyph !== undefined) el = el.child(options.glyph);
-  if (options.label !== undefined) el = el.child(options.label);
+  if (options.glyph !== undefined) next = next.child(options.glyph);
+  if (options.label !== undefined) {
+    const sec = allowSecondary ? options.secondaryLabel : undefined;
+    next = next.child(
+      sec === undefined
+        ? options.label
+        : v_flex()
+            .gap(SPACE.s1)
+            .child(div().child(options.label))
+            .child(
+              div().text_size(TEXT_SIZE.micro).font_medium().text_color(t.textMuted).child(sec),
+            ),
+    );
+  }
   if (options.trailingGlyph !== undefined) {
-    const trailingTone = options.trailingTone ?? options.tone ?? 'neutral';
-    const trailingColor = disabled ? t.textDim : BADGE_TONE_PALETTE[trailingTone](t).text;
-    el = el.child(
+    const trailingTone = options.trailingTone ?? fallbackTone;
+    const trailingColor =
+      options.disabled === true ? t.textDim : BADGE_TONE_PALETTE[trailingTone](t).text;
+    next = next.child(
       div().text_size(TEXT_SIZE.micro).text_color(trailingColor).child(options.trailingGlyph),
     );
   }
-  if (options.trailingZone !== undefined) el = el.child(options.trailingZone);
-
-  return applyKeyboardFocusMark(el, t, focused, 'button');
+  if (options.trailingZone !== undefined) next = next.child(options.trailingZone);
+  return next;
 }
 
 function resolveSurface(
   t: UiTokens,
-  variant: BadgeVariant,
-  palette: TonePalette,
+  variant: Exclude<BadgeVariant, 'chip'>,
+  p: TonePalette,
   selected: boolean,
   disabled: boolean,
 ): VariantPalette {
-  const base = BADGE_VARIANT_RESOLVER[variant](t, palette);
+  const base = BADGE_VARIANT_RESOLVER[variant](t, p);
   if (disabled) {
     return {
       bg: variant === 'outline' ? null : t.panelBg,
@@ -429,32 +365,12 @@ function resolveSurface(
       semibold: base.semibold,
     };
   }
-  if (selected) {
-    return {
-      bg: t.cyanFill,
-      border: t.cyan,
-      text: variant === 'solid' ? palette.text : base.text,
-      semibold: base.semibold,
-    };
-  }
-  return base;
-}
-
-function buildBadgeLabel(
-  t: UiTokens,
-  label: string,
-  secondaryLabel: string | undefined,
-  sizeSpec: SizeSpec,
-): string | NativeElement {
-  if (secondaryLabel === undefined) return label;
-  return v_flex()
-    .gap(SPACE.s1)
-    .child(div().child(label))
-    .child(
-      div()
-        .text_size(sizeSpec.secondaryTextSize)
-        .font_medium()
-        .text_color(t.textMuted)
-        .child(secondaryLabel),
-    );
+  return selected
+    ? {
+        bg: t.cyanFill,
+        border: t.cyan,
+        text: variant === 'solid' ? p.text : base.text,
+        semibold: base.semibold,
+      }
+    : base;
 }

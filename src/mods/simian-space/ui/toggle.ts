@@ -5,7 +5,8 @@
 
 import { h_flex } from 'gpui-base';
 import type { Color, Context, NativeElement } from 'gpui-kit';
-import { div, svg } from 'gpui-kit';
+import { svg } from 'gpui-kit';
+import { type BadgeTone, badge } from './badge.ts';
 import { applyKeyboardFocusMark } from './focus.ts';
 import type { UiTokens } from './tokens.ts';
 import { CONTROL, ICON_SIZE, OPACITY, RULE, SPACE, TEXT_SIZE } from './tokens.ts';
@@ -16,9 +17,7 @@ type ToggleTone = 'cyan' | 'cyan-dim' | 'attention' | 'warning' | 'amber' | 'neu
 interface ToggleChipBadge {
   id?: string;
   text: string;
-  color: Color;
-  fill: Color;
-  border: Color;
+  tone?: BadgeTone;
 }
 
 export interface ToggleChipOptions {
@@ -32,9 +31,72 @@ export interface ToggleChipOptions {
   icon?: string | null;
   tooltip?: string;
   badge?: ToggleChipBadge | null;
+  /** Backwards-compatible alias for `size: 'sm'`. */
   compact?: boolean;
   focused?: boolean;
   onClick: (cx: Context) => void;
+}
+
+/**
+ * Pressable boolean toggle chip for mode switches, filter chips, and option selectors.
+ */
+export function toggleChip(t: UiTokens, options: ToggleChipOptions): NativeElement {
+  const size: ToggleSize = options.size ?? (options.compact === true ? 'sm' : 'md');
+  const tone: ToggleTone = options.tone ?? 'cyan';
+  const disabled = options.disabled === true;
+  const icon = options.icon ?? null;
+  const chipBadge = options.badge ?? null;
+
+  const sizeSpec = TOGGLE_SIZE_TABLE[size];
+  const toneSpec = TOGGLE_TONE_TABLE[tone];
+  const stateColors = options.active ? toneSpec.pressed : toneSpec.idle;
+
+  const bgColor = disabled ? t.panelBg : stateColors.bg(t);
+  const borderColor = disabled ? t.hairline : stateColors.border(t);
+  const textColor = disabled ? t.textDim : stateColors.text(t);
+
+  const pill = h_flex().id(options.id);
+  sizeSpec.applyBox(pill, options.width);
+  pill.bg(bgColor).border(RULE.hairline).border_color(borderColor);
+  sizeSpec.applyTypography(pill).text_color(textColor);
+
+  if (!disabled) {
+    pill.cursor_pointer();
+  }
+
+  if (options.tooltip !== undefined && options.tooltip.trim().length > 0) {
+    pill.tooltip(options.tooltip);
+  }
+
+  if (!disabled) {
+    pill
+      .hover((st) => stateColors.applyHover(st, t))
+      .on_click((_e, cx) => {
+        cx.stop_propagation();
+        options.onClick(cx);
+      });
+  } else {
+    pill.opacity(OPACITY.disabled);
+  }
+
+  if (icon !== null) {
+    pill.child(svg(icon).size(sizeSpec.iconSize).flex_none().text_color(textColor));
+  }
+  pill.child(options.label);
+
+  if (chipBadge !== null) {
+    pill.child(
+      badge(t, {
+        ...(chipBadge.id !== undefined ? { id: chipBadge.id } : {}),
+        variant: 'subtle',
+        size: 'tag',
+        tone: chipBadge.tone ?? 'gold',
+        label: chipBadge.text,
+      }),
+    );
+  }
+
+  return applyKeyboardFocusMark(pill, t, options.focused === true, 'button');
 }
 
 interface ToggleStateColors {
@@ -194,70 +256,3 @@ const TOGGLE_TONE_TABLE: Readonly<Record<ToggleTone, ToggleToneSpec>> = {
     },
   },
 };
-
-/**
- * Pressable toggle chip used for scan modes, event filters, branch tabs, and option selectors.
- */
-export function toggleChip(t: UiTokens, options: ToggleChipOptions): NativeElement {
-  const size: ToggleSize = options.size ?? (options.compact === true ? 'sm' : 'md');
-  const tone: ToggleTone = options.tone ?? 'cyan';
-  const disabled = options.disabled === true;
-  const icon = options.icon ?? null;
-  const badge = options.badge ?? null;
-
-  const sizeSpec = TOGGLE_SIZE_TABLE[size];
-  const toneSpec = TOGGLE_TONE_TABLE[tone];
-  const stateColors = options.active ? toneSpec.pressed : toneSpec.idle;
-
-  const bgColor = disabled ? t.panelBg : stateColors.bg(t);
-  const borderColor = disabled ? t.hairline : stateColors.border(t);
-  const textColor = disabled ? t.textDim : stateColors.text(t);
-
-  const pill = h_flex().id(options.id);
-  sizeSpec.applyBox(pill, options.width);
-  pill.bg(bgColor).border(RULE.hairline).border_color(borderColor);
-  sizeSpec.applyTypography(pill).text_color(textColor);
-
-  if (!disabled) {
-    pill.cursor_pointer();
-  }
-
-  if (options.tooltip !== undefined && options.tooltip.trim().length > 0) {
-    pill.tooltip(options.tooltip);
-  }
-
-  if (!disabled) {
-    pill
-      .hover((st) => stateColors.applyHover(st, t))
-      .on_click((_e, cx) => {
-        cx.stop_propagation();
-        options.onClick(cx);
-      });
-  } else {
-    pill.opacity(OPACITY.disabled);
-  }
-
-  if (icon !== null) {
-    pill.child(svg(icon).size(sizeSpec.iconSize).flex_none().text_color(textColor));
-  }
-  pill.child(options.label);
-
-  if (badge !== null) {
-    const badgeEl = div()
-      .px(SPACE.s5)
-      .py(SPACE.s1)
-      .bg(badge.fill)
-      .border(RULE.hairline)
-      .border_color(badge.border)
-      .text_size(TEXT_SIZE.tag)
-      .font_semibold()
-      .text_color(badge.color)
-      .child(badge.text);
-    if (badge.id !== undefined) {
-      badgeEl.id(badge.id);
-    }
-    pill.child(badgeEl);
-  }
-
-  return applyKeyboardFocusMark(pill, t, options.focused === true, 'button');
-}

@@ -70,24 +70,23 @@ function captureHoverCalls(node: RecordedNode): { method: string; args: unknown[
 }
 
 describe('ui/toggle primitive', () => {
-  test('renders active, compact, focused, icon, badge, and tooltip combinations consistently', () => {
+  test('renders active, size, focused, icon, badge, and tooltip combinations consistently', () => {
     const t = uiTokens();
     const flags = [false, true] as const;
+    const sizes = ['md', 'sm'] as const;
     const icons = [null, 'mods/simian-space/activity.svg'] as const;
     const badges = [
       null,
       {
         id: 'b-1',
         text: '2',
-        color: t.familyHighlight ?? '#f5d26b',
-        fill: t.familyFill ?? '#f5d26b26',
-        border: t.familyHighlight ?? '#f5d26b',
+        tone: 'gold',
       },
     ] as const;
     const tooltips = [undefined, 'Show activity'] as const;
 
     for (const active of flags) {
-      for (const compact of flags) {
+      for (const size of sizes) {
         for (const focused of flags) {
           for (const icon of icons) {
             for (const badge of badges) {
@@ -97,7 +96,7 @@ describe('ui/toggle primitive', () => {
                     id: 'chip-test',
                     label: 'Activity',
                     active,
-                    compact,
+                    size,
                     focused,
                     icon,
                     badge,
@@ -109,7 +108,13 @@ describe('ui/toggle primitive', () => {
                 expect(node.idName).toBe('chip-test');
                 expect(node.tooltipText).toBe(tooltip ?? null);
                 expect(node.childNodes.some((c) => c.kind === 'svg')).toBe(icon !== null);
-                expect(findById(node, 'b-1') !== null).toBe(badge !== null);
+                const badgeNode = findById(node, 'b-1');
+                expect(badgeNode !== null).toBe(badge !== null);
+                if (badgeNode !== null) {
+                  expect(lastCallArg(badgeNode, 'bg')).toBe(t.familyFill);
+                  expect(lastCallArg(badgeNode, 'border_color')).toBe(t.familyHighlight);
+                  expect(lastCallArg(badgeNode, 'text_color')).toBe(t.familyHighlight);
+                }
                 expect(findById(node, 'keyboard-focus-mark') !== null).toBe(focused);
                 expect(captureHoverCalls(node).length).toBeGreaterThan(0);
               }

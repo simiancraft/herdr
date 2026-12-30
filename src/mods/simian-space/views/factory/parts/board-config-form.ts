@@ -156,7 +156,7 @@ function renderMachineSelector(
               id: `factory-cfg-machine-${machine ?? 'local'}`,
               label: machine ?? 'This machine',
               active: controls.machineDraft === machine,
-              compact: true,
+              size: 'sm',
               onClick: (cx) => handlers.onSelectConfigMachine(machine, cx),
             }),
           ),
