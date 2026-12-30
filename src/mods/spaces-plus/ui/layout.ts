@@ -10,6 +10,9 @@ function stopPointer(_event: unknown, cx: Context): void {
 export const RAIL_W = 232;
 export const RAIL_NARROW_W = 196;
 export const INSPECTOR_W = 372;
+export const INSPECTOR_BORDER_L = 1;
+export const INSPECTOR_BODY_PAD = 16;
+export const INSPECTOR_CONTENT_W = INSPECTOR_W - INSPECTOR_BORDER_L - INSPECTOR_BODY_PAD * 2;
 export const TOP_BAR_H = 46;
 export const BOTTOM_BAR_H = 40;
 const NARROW_BREAKPOINT_W = 960;

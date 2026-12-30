@@ -74,14 +74,17 @@ describe('Polish P1: formatPathBasename, pathCharBudget, and formatPathEnd', () 
   });
 
   test('formatRequestDirectory extracts final component and keeps its end when a single component exceeds row budget', () => {
-    expect(formatRequestDirectory('/home/me/workspace/organization/service-alpha/')).toBe(
+    expect(formatRequestDirectory('/home/me/workspace/organization/service-alpha/', 39)).toBe(
       'service-alpha',
     );
     const longSingle = '/work/review-project-shared-infrastructure-2026-maintenance-branch-042';
-    const shortened = formatRequestDirectory(longSingle);
-    expect(shortened).toBe('…ructure-2026-maintenance-branch-042');
-    expect(shortened?.length).toBe(36);
-    expect(formatRequestDirectory(null)).toBeNull();
-    expect(formatRequestDirectory('   ')).toBeNull();
+    const shortened36 = formatRequestDirectory(longSingle, 36);
+    expect(shortened36).toBe('…ructure-2026-maintenance-branch-042');
+    expect(shortened36?.length).toBe(36);
+    const shortened39 = formatRequestDirectory(longSingle, 39);
+    expect(shortened39).toBe('…astructure-2026-maintenance-branch-042');
+    expect(shortened39?.length).toBe(39);
+    expect(formatRequestDirectory(null, 39)).toBeNull();
+    expect(formatRequestDirectory('   ', 39)).toBeNull();
   });
 });

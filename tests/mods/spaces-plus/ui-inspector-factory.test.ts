@@ -19,6 +19,7 @@ import {
 } from '../../../src/mods/spaces-plus/model/factory/layout.ts';
 import type { FactoryLoadState } from '../../../src/mods/spaces-plus/model/factory/load.ts';
 import { OFFLINE_LAST_KNOWN_LABEL } from '../../../src/mods/spaces-plus/model/format/fleet.ts';
+import { pathCharBudget } from '../../../src/mods/spaces-plus/model/format/path.ts';
 import { buildLiveSnapshot } from '../../../src/mods/spaces-plus/model/live/snapshot.ts';
 import {
   attentionAssistAction,
@@ -103,6 +104,14 @@ const { renderFactoryCanvas } = await importMod<{
 const { renderBodyInspector } = await importMod<{
   renderBodyInspector: (props: Record<string, unknown>, planet: Body) => RecordedNode;
 }>('ui/inspector/body.ts');
+const { INSPECTOR_CONTENT_W } = await importMod<{ INSPECTOR_CONTENT_W: number }>('ui/layout.ts');
+const { KV_ROW_FONT_PX, kvValueWidthPx } = await importMod<{
+  KV_ROW_FONT_PX: number;
+  kvValueWidthPx: (containerWidthPx: number, label: string) => number;
+}>('ui/parts/chrome.ts');
+const { renderGalaxyScale } = await importMod<{
+  renderGalaxyScale: (props: Record<string, unknown>) => RecordedNode;
+}>('ui/universe/galaxy.ts');
 const { renderSystemInspector } = await importMod<{
   renderSystemInspector: (props: Record<string, unknown>, sys: System) => RecordedNode;
 }>('ui/inspector/system.ts');
@@ -897,7 +906,9 @@ describe('Inspector and Factory views call-site pins (Review 9 step 6)', () => {
     expect(dirA?.tooltipText).toBe(pathAlpha);
     expect(collectText(dirB as RecordedNode)).toEqual(['service-beta']);
     expect(dirB?.tooltipText).toBe(pathBeta);
-    expect(collectText(dirLong as RecordedNode)).toEqual(['…ructure-2026-maintenance-branch-042']);
+    expect(collectText(dirLong as RecordedNode)).toEqual([
+      '…astructure-2026-maintenance-branch-042',
+    ]);
     expect(dirLong?.tooltipText).toBe(pathLongSingle);
     expect(collectText(needsRoot)).toContain(rawRequest);
 
@@ -915,7 +926,7 @@ describe('Inspector and Factory views call-site pins (Review 9 step 6)', () => {
     const bodyLongReqDir = findById(bodyLongRoot, `body-req-dir-${bodyLong.id}`);
     expect(bodyLongReqDir).not.toBeNull();
     expect(collectText(bodyLongReqDir as RecordedNode)).toEqual([
-      '…ructure-2026-maintenance-branch-042',
+      '…astructure-2026-maintenance-branch-042',
     ]);
     expect(bodyLongReqDir?.tooltipText).toBe(pathLongSingle);
 
@@ -1625,5 +1636,222 @@ describe('Inspector and Factory views call-site pins (Review 9 step 6)', () => {
     expect(findById(singleMissingRoot, 'station-summary-fit')).not.toBeNull();
     expect(findById(singleMissingRoot, 'station-summary-scroll')).toBeNull();
     expect(findById(singleMissingRoot, 'station-exits-range')).toBeNull();
+  });
+
+  test('P9: every pathCharBudget site derives its pixel width from layout constants', () => {
+    expect(INSPECTOR_CONTENT_W).toBe(339);
+
+    // Key-value rows derive value column width via kvValueWidthPx beside kvRow
+    expect(kvValueWidthPx(INSPECTOR_CONTENT_W, 'Directory')).toBe(251);
+    expect(pathCharBudget(kvValueWidthPx(INSPECTOR_CONTENT_W, 'Directory'), KV_ROW_FONT_PX)).toBe(
+      29,
+    );
+    expect(kvValueWidthPx(INSPECTOR_CONTENT_W, 'Worktree')).toBe(259);
+    expect(pathCharBudget(kvValueWidthPx(INSPECTOR_CONTENT_W, 'Worktree'), KV_ROW_FONT_PX)).toBe(
+      30,
+    );
+    expect(kvValueWidthPx(INSPECTOR_CONTENT_W, 'Folder')).toBe(276);
+    expect(pathCharBudget(kvValueWidthPx(INSPECTOR_CONTENT_W, 'Folder'), KV_ROW_FONT_PX)).toBe(32);
+    expect(kvValueWidthPx(INSPECTOR_CONTENT_W, 'Path')).toBe(293);
+    expect(pathCharBudget(kvValueWidthPx(INSPECTOR_CONTENT_W, 'Path'), KV_ROW_FONT_PX)).toBe(34);
+    // Changing the container width flows directly through kvValueWidthPx
+    expect(kvValueWidthPx(400, 'Directory')).toBe(312);
+    expect(kvValueWidthPx(40, 'Directory')).toBe(0);
+
+    // Draw-pin every site with a 64-char single segment so rendered string lengths pin the exact derived budgets
+    const longPath = '/work/review-project-shared-infrastructure-2026-maintenance-branch-042';
+    const raw: LiveInput = {
+      machines: [{ name: null, layout: 'ready' }],
+      spaces: [
+        makeSpace({
+          id: 'sp-p9',
+          name: 'Alpha',
+          folder: longPath,
+          machine: null,
+          branch: null,
+          active: true,
+        }),
+      ],
+      panes: [],
+      terminals: [
+        makeTerminal({
+          address: 't1',
+          status: 'blocked',
+          statusMessage: 'Approve step?',
+          blockedKind: 'permission',
+          name: 'Lead',
+          title: 'Lead',
+          cwd: longPath,
+          spaceLabel: 'sp-p9',
+          statusMs: NOW - 1_000,
+        }),
+      ],
+      agents: [],
+    };
+    const snap = buildLiveSnapshot(raw, NOW);
+    const props = makeInspectorProps(snap);
+    const body = snap.bodies[0];
+    const sys = snap.systems[0];
+    expect(body).toBeDefined();
+    expect(sys).toBeDefined();
+    if (!(body && sys)) return;
+
+    // 1. ui/inspector/body.ts: Directory (251px -> 29ch), request dir (317px -> 39ch), proc.cwd (323px -> 40ch)
+    const bodyWithProc: Body = {
+      ...body,
+      processes: [{ address: 't9', label: 'watcher', cwd: longPath }],
+    };
+    const bodyRoot = renderBodyInspector(props, bodyWithProc);
+    expect(
+      collectText(findById(bodyRoot, `insp-body-dir-${body.id}`) as RecordedNode)[1]?.length,
+    ).toBe(29);
+    expect(
+      collectText(findById(bodyRoot, `body-req-dir-${body.id}`) as RecordedNode)[0]?.length,
+    ).toBe(39);
+    expect(collectText(findById(bodyRoot, 'insp-proc-cwd-t9') as RecordedNode)[0]?.length).toBe(40);
+
+    // 2. ui/inspector/attention.ts: Needs you request dir (315px -> 39ch)
+    const needsRoot = renderAttentionInspector(props, snap.attentionQueue);
+    const firstAtt = snap.attentionQueue[0];
+    expect(firstAtt).toBeDefined();
+    if (firstAtt) {
+      expect(
+        collectText(findById(needsRoot, `needs-dir-${firstAtt.id}`) as RecordedNode)[0]?.length,
+      ).toBe(39);
+    }
+
+    // 3. ui/inspector/system.ts: Folder (276px -> 32ch)
+    const sysRoot = renderSystemInspector(props, sys);
+    expect(
+      collectText(findById(sysRoot, `insp-sys-folder-${sys.id}`) as RecordedNode)[1]?.length,
+    ).toBe(32);
+
+    // 4. ui/demo/workstation.ts: Path (293px -> 34ch)
+    const ws: WorkstationItem = {
+      id: 'ws-p9',
+      machineName: 'laptop',
+      repository: 'example/repo',
+      path: longPath,
+      branch: 'main',
+      revision: 'abc1234',
+      changedFiles: 0,
+      hasConflicts: false,
+      activeProcesses: [],
+      bodyIds: [],
+    };
+    const wsRoot = renderWorkstationInspector(props, ws);
+    expect(collectText(findById(wsRoot, 'insp-ws-path-ws-p9') as RecordedNode)[1]?.length).toBe(34);
+
+    // 5. ui/inspector/card.ts: Worktree (259px -> 30ch)
+    const card: Card = {
+      id: 'card-p9',
+      itemType: 'issue',
+      repository: 'example/repo',
+      number: 99,
+      title: 'Check worktree budget',
+      kind: 'feature',
+      kindSource: 'label',
+      stationId: 'S1',
+      trackerState: 'open',
+      discrepancy: null,
+      flag: null,
+      isParent: false,
+      parentRepository: null,
+      parentNumber: null,
+      childKeys: [],
+      childrenReported: null,
+      blockedByKeys: [],
+      blockedByTotal: null,
+      waitReason: null,
+      placedAtMs: NOW - 1_000,
+      seatLabel: null,
+      bodyId: null,
+      worktreePath: longPath,
+      prNumber: null,
+      prUrl: null,
+      url: null,
+      latestEvidence: null,
+    };
+    const st: Station = {
+      id: 'S1',
+      code: 'S1',
+      label: 'Carve',
+      phaseId: 'P1',
+      column: 'carving',
+      presence: 'board-and-blueprint',
+      role: 'work',
+      cardIds: ['card-p9'],
+      oldestPlacedAtMs: NOW - 1_000,
+      exits: [],
+      metrics: { arrivals: null, departures: null, retries: null, waitingShare: null },
+    };
+    const fac: Factory = {
+      id: 'fac-p9',
+      name: 'Line',
+      repository: 'example/repo',
+      boardLabel: 'Board',
+      blueprintVersion: 'v1',
+      blueprintMismatchNote: null,
+      sourceLabel: 'Fixture',
+      refreshedAtMs: NOW,
+      boardUpdatedAtMs: null,
+      staleError: null,
+      lineState: 'active',
+      pauseReason: null,
+      driverLabel: null,
+      workforceOccupied: null,
+      workforceCapacity: null,
+      phases: [],
+      stations: [st],
+      cards: [card],
+      unclassifiedCardIds: [],
+      decisionCount: 0,
+      discrepancyCount: 0,
+    };
+    const facSnap: SpacesPlusSnapshot = { ...snap, factories: [fac] };
+    const facProps = makeInspectorProps(facSnap);
+    const fIdx = facProps.index.factoryIndexById.get(fac.id);
+    expect(fIdx).toBeDefined();
+    if (fIdx) {
+      const cardRoot = renderCardInspector(facProps, fac, fIdx, card, st);
+      expect(
+        collectText(findById(cardRoot, 'insp-card-worktree-card-p9') as RecordedNode)[1]?.length,
+      ).toBe(30);
+    }
+
+    // 6. ui/universe/galaxy.ts: System card subline (242px -> 28ch)
+    const galaxyRoot = renderGalaxyScale({
+      t: uiTokens(),
+      snapshot: snap,
+      index: props.index,
+      scale: 'galaxy',
+      scan: 'activity',
+      machineId: snap.machines[0]?.id ?? null,
+      systemId: null,
+      planetId: null,
+      selection: { kind: 'none' },
+      reducedMotion: false,
+      preferDirectoriesWhenEmpty: true,
+      expandedLists: new Set(),
+      canvasWidth: 870,
+      canvasHeight: 535,
+      nowMs: NOW,
+      handlers: {
+        onClickMachine: () => {},
+        onZoomMachine: () => {},
+        onClickSystem: () => {},
+        onZoomSystem: () => {},
+        onClickPlanet: () => {},
+        onSelectPlanet: () => {},
+        onZoomPlanet: () => {},
+        onSelectExchange: () => {},
+        onSelectWorkstation: () => {},
+        onJumpToIssue: () => {},
+        onToggleExpandedList: () => {},
+      },
+    });
+    expect(
+      collectText(findById(galaxyRoot, `sys-folder-sub-${sys.id}`) as RecordedNode)[0]?.length,
+    ).toBe(28);
   });
 });

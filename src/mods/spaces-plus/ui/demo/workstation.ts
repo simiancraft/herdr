@@ -7,8 +7,15 @@ import { isHostOffline } from '../../model/select/fleet.ts';
 import type { Body, WorkstationItem } from '../../model/types.ts';
 import type { InspectorProps } from '../inspector/layout.ts';
 import { inspectorFrame } from '../inspector/layout.ts';
+import { INSPECTOR_CONTENT_W } from '../layout.ts';
 import { statusBadge } from '../parts/badge.ts';
-import { hairlineH, kvRow, sectionEyebrow } from '../parts/chrome.ts';
+import {
+  hairlineH,
+  KV_ROW_FONT_PX,
+  kvRow,
+  kvValueWidthPx,
+  sectionEyebrow,
+} from '../parts/chrome.ts';
 
 export function renderWorkstationInspector(
   props: InspectorProps,
@@ -28,10 +35,19 @@ export function renderWorkstationInspector(
       .child(kvRow(t, 'Machine', ws.machineName))
       .child(kvRow(t, 'Repository', ws.repository))
       .child(
-        kvRow(t, 'Path', formatPathEnd(ws.path, pathCharBudget(284, 12)) ?? ws.path, false, {
-          id: `insp-ws-path-${ws.id}`,
-          tooltip: ws.path,
-        }),
+        kvRow(
+          t,
+          'Path',
+          formatPathEnd(
+            ws.path,
+            pathCharBudget(kvValueWidthPx(INSPECTOR_CONTENT_W, 'Path'), KV_ROW_FONT_PX),
+          ) ?? ws.path,
+          false,
+          {
+            id: `insp-ws-path-${ws.id}`,
+            tooltip: ws.path,
+          },
+        ),
       )
       .child(kvRow(t, 'Branch', ws.branch ?? 'detached', ws.branch === null))
       .child(kvRow(t, 'Revision', ws.revision ?? 'Unknown', ws.revision === null))

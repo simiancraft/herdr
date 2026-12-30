@@ -11,7 +11,7 @@ import type {
 } from '../../model/mode.ts';
 import type { SnapshotIndex } from '../../model/select/snapshot-index.ts';
 import type { Body, SelectionTarget, SpacesPlusSnapshot } from '../../model/types.ts';
-import { INSPECTOR_W } from '../layout.ts';
+import { INSPECTOR_BODY_PAD, INSPECTOR_BORDER_L, INSPECTOR_W } from '../layout.ts';
 import { hairlineH } from '../parts/chrome.ts';
 import type { UiTokens } from '../theme.ts';
 
@@ -135,7 +135,7 @@ export function inspectorFrame(
     .h_full()
     .flex_none()
     .bg(t.panelDenseBg)
-    .border_l(1)
+    .border_l(INSPECTOR_BORDER_L)
     .border_color(t.hairline)
     .child(inspectorHeader(props, title, subtitle))
     .child(hairlineH(t))
@@ -147,7 +147,7 @@ export function inspectorFrame(
         .min_h(0)
         .overflow_y_scrollbar()
         .when(scrollHandle !== null, (el) => (scrollHandle ? el.track_scroll(scrollHandle) : el))
-        .p(16)
+        .p(INSPECTOR_BODY_PAD)
         .gap(bodyGap)
         .children(body),
     )

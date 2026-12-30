@@ -21,9 +21,16 @@ import { formatAgeAgo } from '../../model/format/time.ts';
 import { actionTooltip } from '../../model/mode.ts';
 import type { FactoryIndex } from '../../model/select/snapshot-index.ts';
 import type { Card, Factory, Station } from '../../model/types.ts';
+import { INSPECTOR_CONTENT_W } from '../layout.ts';
 import { ISSUE_GLYPH_META, KIND_SOURCE_LABEL, TRACKER_STATE_LABEL } from '../meta.ts';
 import { actionButton } from '../parts/button.ts';
-import { hairlineH, kvRow, sectionEyebrow } from '../parts/chrome.ts';
+import {
+  hairlineH,
+  KV_ROW_FONT_PX,
+  kvRow,
+  kvValueWidthPx,
+  sectionEyebrow,
+} from '../parts/chrome.ts';
 import type { InspectorProps } from './layout.ts';
 import { inspectorFrame } from './layout.ts';
 
@@ -113,7 +120,10 @@ export function renderCardInspector(
           kvRow(
             t,
             'Worktree',
-            formatPathEnd(execFields.worktree, pathCharBudget(251, 12)) ??
+            formatPathEnd(
+              execFields.worktree,
+              pathCharBudget(kvValueWidthPx(INSPECTOR_CONTENT_W, 'Worktree'), KV_ROW_FONT_PX),
+            ) ??
               execFields.worktree ??
               '',
             false,

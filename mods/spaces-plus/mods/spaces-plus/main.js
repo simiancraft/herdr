@@ -8792,8 +8792,14 @@ function sectionEyebrow(t, title, rightText) {
     )
   );
 }
+var KV_ROW_GAP = 12;
+var KV_ROW_FONT_PX = 12;
+function kvValueWidthPx(containerWidthPx, label) {
+  const labelPx = Math.ceil(label.length * KV_ROW_FONT_PX * 0.7);
+  return Math.max(0, containerWidthPx - KV_ROW_GAP - labelPx);
+}
 function kvRow(t, label, value, muted = false, options) {
-  return h_flex2().when(Boolean(options?.id), (el) => el.id(options?.id ?? "")).when(Boolean(options?.tooltip), (el) => el.tooltip(options?.tooltip ?? "")).w_full().justify_between().gap(12).text_size(12).child(div2().flex_none().text_color(t.textDim).child(label)).child(
+  return h_flex2().when(Boolean(options?.id), (el) => el.id(options?.id ?? "")).when(Boolean(options?.tooltip), (el) => el.tooltip(options?.tooltip ?? "")).w_full().justify_between().gap(KV_ROW_GAP).text_size(KV_ROW_FONT_PX).child(div2().flex_none().text_color(t.textDim).child(label)).child(
     div2().text_color(muted ? t.textDim : t.textMuted).truncate().child(value)
   );
 }
@@ -10003,6 +10009,9 @@ function stopPointer(_event, cx) {
 var RAIL_W = 232;
 var RAIL_NARROW_W = 196;
 var INSPECTOR_W = 372;
+var INSPECTOR_BORDER_L = 1;
+var INSPECTOR_BODY_PAD = 16;
+var INSPECTOR_CONTENT_W = INSPECTOR_W - INSPECTOR_BORDER_L - INSPECTOR_BODY_PAD * 2;
 var TOP_BAR_H = 46;
 var BOTTOM_BAR_H = 40;
 var NARROW_BREAKPOINT_W = 960;
@@ -10062,8 +10071,8 @@ function inspectorFrame(props2, title, subtitle, body, footer, options) {
   const { t } = props2;
   const scrollHandle = props2.inspectorScrollHandle ?? null;
   const bodyGap = options?.bodyGap ?? 14;
-  return v_flex10().w(INSPECTOR_W).h_full().flex_none().bg(t.panelDenseBg).border_l(1).border_color(t.hairline).child(inspectorHeader(props2, title, subtitle)).child(hairlineH(t)).child(
-    v_flex10().id("inspector-body-scroll").w_full().flex_1().min_h(0).overflow_y_scrollbar().when(scrollHandle !== null, (el) => scrollHandle ? el.track_scroll(scrollHandle) : el).p(16).gap(bodyGap).children(body)
+  return v_flex10().w(INSPECTOR_W).h_full().flex_none().bg(t.panelDenseBg).border_l(INSPECTOR_BORDER_L).border_color(t.hairline).child(inspectorHeader(props2, title, subtitle)).child(hairlineH(t)).child(
+    v_flex10().id("inspector-body-scroll").w_full().flex_1().min_h(0).overflow_y_scrollbar().when(scrollHandle !== null, (el) => scrollHandle ? el.track_scroll(scrollHandle) : el).p(INSPECTOR_BODY_PAD).gap(bodyGap).children(body)
   ).when(
     footer !== void 0,
     (el) => el.child(hairlineH(t)).child(
@@ -10158,7 +10167,7 @@ function formatPathEnd(path, maxChars = 32) {
   }
   return `${prefix}${kept.join(sep)}`;
 }
-function formatRequestDirectory(path, maxChars = pathCharBudget(296, 11.5)) {
+function formatRequestDirectory(path, maxChars) {
   const base = formatPathBasename(path);
   if (base === null) return null;
   return formatPathEnd(base, maxChars);
@@ -10175,10 +10184,19 @@ function renderWorkstationInspector(props2, ws) {
   const conflictsLabel = ws.hasConflicts === null ? "Unknown" : ws.hasConflicts ? "Yes" : "None";
   const body = [
     v_flex12().gap(6).child(kvRow(t, "Machine", ws.machineName)).child(kvRow(t, "Repository", ws.repository)).child(
-      kvRow(t, "Path", formatPathEnd(ws.path, pathCharBudget(284, 12)) ?? ws.path, false, {
-        id: `insp-ws-path-${ws.id}`,
-        tooltip: ws.path
-      })
+      kvRow(
+        t,
+        "Path",
+        formatPathEnd(
+          ws.path,
+          pathCharBudget(kvValueWidthPx(INSPECTOR_CONTENT_W, "Path"), KV_ROW_FONT_PX)
+        ) ?? ws.path,
+        false,
+        {
+          id: `insp-ws-path-${ws.id}`,
+          tooltip: ws.path
+        }
+      )
     ).child(kvRow(t, "Branch", ws.branch ?? "detached", ws.branch === null)).child(kvRow(t, "Revision", ws.revision ?? "Unknown", ws.revision === null)).child(
       kvRow(
         t,
@@ -10216,6 +10234,10 @@ function renderWorkstationInspector(props2, ws) {
 // src/mods/spaces-plus/ui/inspector/attention.ts
 import { h_flex as h_flex15, v_flex as v_flex13 } from "gpui-base";
 import { div as div14 } from "gpui-kit";
+var ATTENTION_CARD_PAD = 11;
+var ATTENTION_CARD_BORDER_L = 2;
+var ATTENTION_DIR_FONT_PX = 11.5;
+var ATTENTION_REQUEST_DIR_W = INSPECTOR_CONTENT_W - ATTENTION_CARD_PAD * 2 - ATTENTION_CARD_BORDER_L;
 function renderAttentionInspector(props2, items) {
   const { t, index, nowMs, expandedLists, handlers } = props2;
   const showAllAttention = expandedLists.has("attention");
@@ -10229,8 +10251,11 @@ function renderAttentionInspector(props2, items) {
       const planet = index.bodyById.get(item.bodyId);
       const assist = props2.attentionAssistFor(planet !== void 0);
       const offline = isAttentionItemHostOffline(item, index);
-      const requestDir = formatRequestDirectory(planet?.cwd ?? null);
-      return v_flex13().id(`needs-item-${item.id}`).p(11).gap(7).bg(t.cardBg).border_l(2).border_color(t.blocked).child(
+      const requestDir = formatRequestDirectory(
+        planet?.cwd ?? null,
+        pathCharBudget(ATTENTION_REQUEST_DIR_W, ATTENTION_DIR_FONT_PX)
+      );
+      return v_flex13().id(`needs-item-${item.id}`).p(ATTENTION_CARD_PAD).gap(7).bg(t.cardBg).border_l(ATTENTION_CARD_BORDER_L).border_color(t.blocked).child(
         h_flex15().justify_between().items_center().gap(8).child(
           h_flex15().items_center().gap(6).min_w(0).child(
             div14().text_size(14).font_semibold().text_color(t.text).truncate().child(bodyLabel({ label: item.name, role: item.role }))
@@ -10260,7 +10285,7 @@ function renderAttentionInspector(props2, items) {
       ).when(
         requestDir !== null,
         (el) => el.child(
-          div14().id(`needs-dir-${item.id}`).text_size(11.5).text_color(t.textDim).truncate().tooltip(planet?.cwd ?? "").child(requestDir ?? "")
+          div14().id(`needs-dir-${item.id}`).text_size(ATTENTION_DIR_FONT_PX).text_color(t.textDim).truncate().tooltip(planet?.cwd ?? "").child(requestDir ?? "")
         )
       ).when(
         item.lastExchange !== null,
@@ -10311,6 +10336,13 @@ function renderAttentionInspector(props2, items) {
 // src/mods/spaces-plus/ui/inspector/body.ts
 import { h_flex as h_flex16, v_flex as v_flex14 } from "gpui-base";
 import { div as div15, svg as svg4 } from "gpui-kit";
+var BODY_REQUEST_CARD_PAD = 10;
+var BODY_REQUEST_CARD_BORDER_L = 2;
+var BODY_REQUEST_DIR_FONT_PX = 11.5;
+var BODY_REQUEST_DIR_W = INSPECTOR_CONTENT_W - BODY_REQUEST_CARD_PAD * 2 - BODY_REQUEST_CARD_BORDER_L;
+var PROCESS_CARD_PAD_X = 8;
+var PROCESS_CWD_FONT_PX = 11.5;
+var PROCESS_CWD_W = INSPECTOR_CONTENT_W - PROCESS_CARD_PAD_X * 2;
 function renderBodyInspector(props2, planet) {
   const { t, snapshot, index, nowMs, handlers } = props2;
   const isZoomed = props2.isZoomed ?? false;
@@ -10325,8 +10357,14 @@ function renderBodyInspector(props2, planet) {
   const lastActionAgo = formatAgeAgo(planet.lastActionAtMs, nowMs);
   const lastActionLabel = lastActionAgo !== null ? `Last action (${lastActionAgo}): ${planet.lastAction ?? ""}` : `Last action: ${planet.lastAction ?? ""}`;
   const measurements = summarizeBodyMeasurements(planet);
-  const requestDir = formatRequestDirectory(planet.cwd);
-  const shortDir = formatPathEnd(planet.cwd, pathCharBudget(251, 12));
+  const requestDir = formatRequestDirectory(
+    planet.cwd,
+    pathCharBudget(BODY_REQUEST_DIR_W, BODY_REQUEST_DIR_FONT_PX)
+  );
+  const shortDir = formatPathEnd(
+    planet.cwd,
+    pathCharBudget(kvValueWidthPx(INSPECTOR_CONTENT_W, "Directory"), KV_ROW_FONT_PX)
+  );
   const body = [
     // Status & Now first so live status and current task stay immediately prominent
     v_flex14().gap(8).child(
@@ -10347,7 +10385,7 @@ function renderBodyInspector(props2, planet) {
     ).when(
       planet.status === "blocked",
       (el) => el.child(
-        v_flex14().p(10).gap(6).bg(t.blockedFill).border_l(2).border_color(t.blocked).child(
+        v_flex14().p(BODY_REQUEST_CARD_PAD).gap(6).bg(t.blockedFill).border_l(BODY_REQUEST_CARD_BORDER_L).border_color(t.blocked).child(
           h_flex16().w_full().items_center().justify_between().gap(8).child(
             h_flex16().items_center().gap(6).child(svg4(ICONS.attention).size(15).flex_none().text_color(t.blocked)).child(
               div15().text_size(11.5).font_semibold().text_color(t.blocked).child("NEEDS YOU")
@@ -10364,7 +10402,7 @@ function renderBodyInspector(props2, planet) {
         ).when(
           requestDir !== null,
           (dirEl) => dirEl.child(
-            div15().id(`body-req-dir-${planet.id}`).text_size(11.5).text_color(t.textDim).truncate().tooltip(planet.cwd ?? "").child(requestDir ?? "")
+            div15().id(`body-req-dir-${planet.id}`).text_size(BODY_REQUEST_DIR_FONT_PX).text_color(t.textDim).truncate().tooltip(planet.cwd ?? "").child(requestDir ?? "")
           )
         )
       )
@@ -10482,7 +10520,7 @@ function renderBodyInspector(props2, planet) {
         (el) => el.child(
           v_flex14().gap(5).pt(2).child(sectionEyebrow(t, "Processes (Non-Agent)", String(planet.processes.length))).children(
             visibleProcesses.map(
-              (proc) => v_flex14().px(8).py(6).gap(2).bg(t.cardBg).child(
+              (proc) => v_flex14().px(PROCESS_CARD_PAD_X).py(6).gap(2).bg(t.cardBg).child(
                 h_flex16().w_full().justify_between().gap(8).child(
                   div15().text_size(12.5).font_medium().text_color(t.text).truncate().child(proc.label)
                 ).child(
@@ -10491,8 +10529,11 @@ function renderBodyInspector(props2, planet) {
               ).when(
                 proc.cwd !== null && proc.cwd.length > 0,
                 (cwdEl) => cwdEl.child(
-                  div15().id(`insp-proc-cwd-${proc.address}`).text_size(11.5).text_color(t.textMuted).truncate().tooltip(proc.cwd ?? "").child(
-                    formatPathEnd(proc.cwd, pathCharBudget(309, 11.5)) ?? proc.cwd ?? ""
+                  div15().id(`insp-proc-cwd-${proc.address}`).text_size(PROCESS_CWD_FONT_PX).text_color(t.textMuted).truncate().tooltip(proc.cwd ?? "").child(
+                    formatPathEnd(
+                      proc.cwd,
+                      pathCharBudget(PROCESS_CWD_W, PROCESS_CWD_FONT_PX)
+                    ) ?? proc.cwd ?? ""
                   )
                 )
               )
@@ -10646,7 +10687,10 @@ function renderCardInspector(props2, factory, factoryIndex, card, fromStation) {
         kvRow(
           t,
           "Worktree",
-          formatPathEnd(execFields.worktree, pathCharBudget(251, 12)) ?? execFields.worktree ?? "",
+          formatPathEnd(
+            execFields.worktree,
+            pathCharBudget(kvValueWidthPx(INSPECTOR_CONTENT_W, "Worktree"), KV_ROW_FONT_PX)
+          ) ?? execFields.worktree ?? "",
           false,
           {
             id: `insp-card-worktree-${card.id}`,
@@ -11230,7 +11274,10 @@ function renderSystemInspector(props2, sys) {
   const unavailableLine = formatUnavailableLine(absentMeta);
   const body = [
     v_flex20().gap(6).child(kvRow(t, "Machine", sys.machineName)).when(sys.folder !== null, (el) => {
-      const shortFolder = formatPathEnd(sys.folder, pathCharBudget(271, 12));
+      const shortFolder = formatPathEnd(
+        sys.folder,
+        pathCharBudget(kvValueWidthPx(INSPECTOR_CONTENT_W, "Folder"), KV_ROW_FONT_PX)
+      );
       return shortFolder !== null ? el.child(
         kvRow(t, "Folder", shortFolder, false, {
           id: `insp-sys-folder-${sys.id}`,
@@ -11835,6 +11882,11 @@ function drillButton(t, id, what, action) {
 }
 
 // src/mods/spaces-plus/ui/universe/galaxy.ts
+var SYSTEM_CARD_W = 264;
+var SYSTEM_CARD_PAD = 10;
+var SYSTEM_CARD_BORDER = 1;
+var SYSTEM_CARD_SUBLINE_FONT_PX = 12;
+var SYSTEM_CARD_CONTENT_W = SYSTEM_CARD_W - SYSTEM_CARD_PAD * 2 - SYSTEM_CARD_BORDER * 2;
 function renderUniverseScale(props2) {
   const { t, snapshot, index } = props2;
   const online = snapshot.machines.filter((m) => m.connection === "connected").length;
@@ -12003,17 +12055,17 @@ function renderSystemSummaryCard(props2, sys) {
   const peers = index.peersBySystem.get(sys.id) ?? [];
   const selectedBodyId = selection.kind === "body" ? selection.bodyId : null;
   const { shown: orbitSample } = sampleBodiesWithCap(peers, 9, selectedBodyId, index);
-  return v_flex23().id(`system-card-${sys.id}`).w(264).flex_none().p(10).gap(6).border(1).border_color(selected ? t.cyan : t.hairline).bg(selected ? t.cyanFill : t.scrimCard).cursor_pointer().when(scan === "attention" && !sys.attentionCount, (el) => el.opacity(0.48)).hover((s) => s.border_color(t.cyan).bg(t.scrimCardHover)).on_click((e, cx) => {
+  return v_flex23().id(`system-card-${sys.id}`).w(SYSTEM_CARD_W).flex_none().p(SYSTEM_CARD_PAD).gap(6).border(SYSTEM_CARD_BORDER).border_color(selected ? t.cyan : t.hairline).bg(selected ? t.cyanFill : t.scrimCard).cursor_pointer().when(scan === "attention" && !sys.attentionCount, (el) => el.opacity(0.48)).hover((s) => s.border_color(t.cyan).bg(t.scrimCardHover)).on_click((e, cx) => {
     handlers.onClickSystem(sys.id, e.click_count, cx);
   }).child(div27().text_size(17).text_color(t.text).truncate().child(sys.name)).child(
     (() => {
-      const folderBudget = pathCharBudget(242, 12);
+      const folderBudget = pathCharBudget(SYSTEM_CARD_CONTENT_W, SYSTEM_CARD_SUBLINE_FONT_PX);
       const subline = sys.branch ?? (sys.folder !== null ? formatPathEnd(sys.folder, folderBudget) ?? sys.folder : sys.machineName);
       const folderTooltip = sys.branch === null && sys.folder !== null ? sys.folder : null;
       return div27().when(
         folderTooltip !== null,
         (el) => el.id(`sys-folder-sub-${sys.id}`).tooltip(folderTooltip ?? "")
-      ).text_size(12).text_color(t.textMuted).truncate().child(subline);
+      ).text_size(SYSTEM_CARD_SUBLINE_FONT_PX).text_color(t.textMuted).truncate().child(subline);
     })()
   ).child(
     h_flex26().items_center().gap(8).child(

@@ -20,11 +20,28 @@ import {
   sampleBodiesWithCap,
 } from '../../model/select/fleet.ts';
 import type { Body } from '../../model/types.ts';
+import { INSPECTOR_CONTENT_W } from '../layout.ts';
 import { blockedKindBadge, contextMeter, statusBadge } from '../parts/badge.ts';
 import { actionButton } from '../parts/button.ts';
-import { hairlineH, kvRow, reportedMessage, sectionEyebrow } from '../parts/chrome.ts';
+import {
+  hairlineH,
+  KV_ROW_FONT_PX,
+  kvRow,
+  kvValueWidthPx,
+  reportedMessage,
+  sectionEyebrow,
+} from '../parts/chrome.ts';
 import type { InspectorProps } from './layout.ts';
 import { inspectorFrame, MAX_INSPECTOR_ROWS } from './layout.ts';
+
+const BODY_REQUEST_CARD_PAD = 10;
+const BODY_REQUEST_CARD_BORDER_L = 2;
+const BODY_REQUEST_DIR_FONT_PX = 11.5;
+const BODY_REQUEST_DIR_W =
+  INSPECTOR_CONTENT_W - BODY_REQUEST_CARD_PAD * 2 - BODY_REQUEST_CARD_BORDER_L;
+const PROCESS_CARD_PAD_X = 8;
+const PROCESS_CWD_FONT_PX = 11.5;
+const PROCESS_CWD_W = INSPECTOR_CONTENT_W - PROCESS_CARD_PAD_X * 2;
 
 export function renderBodyInspector(props: InspectorProps, planet: Body): NativeElement {
   const { t, snapshot, index, nowMs, handlers } = props;
@@ -55,8 +72,14 @@ export function renderBodyInspector(props: InspectorProps, planet: Body): Native
       : `Last action: ${planet.lastAction ?? ''}`;
 
   const measurements = summarizeBodyMeasurements(planet);
-  const requestDir = formatRequestDirectory(planet.cwd);
-  const shortDir = formatPathEnd(planet.cwd, pathCharBudget(251, 12));
+  const requestDir = formatRequestDirectory(
+    planet.cwd,
+    pathCharBudget(BODY_REQUEST_DIR_W, BODY_REQUEST_DIR_FONT_PX),
+  );
+  const shortDir = formatPathEnd(
+    planet.cwd,
+    pathCharBudget(kvValueWidthPx(INSPECTOR_CONTENT_W, 'Directory'), KV_ROW_FONT_PX),
+  );
 
   const body: NativeElement[] = [
     // Status & Now first so live status and current task stay immediately prominent
@@ -99,10 +122,10 @@ export function renderBodyInspector(props: InspectorProps, planet: Body): Native
       .when(planet.status === 'blocked', (el) =>
         el.child(
           v_flex()
-            .p(10)
+            .p(BODY_REQUEST_CARD_PAD)
             .gap(6)
             .bg(t.blockedFill)
-            .border_l(2)
+            .border_l(BODY_REQUEST_CARD_BORDER_L)
             .border_color(t.blocked)
             .child(
               h_flex()
@@ -142,7 +165,7 @@ export function renderBodyInspector(props: InspectorProps, planet: Body): Native
               dirEl.child(
                 div()
                   .id(`body-req-dir-${planet.id}`)
-                  .text_size(11.5)
+                  .text_size(BODY_REQUEST_DIR_FONT_PX)
                   .text_color(t.textDim)
                   .truncate()
                   .tooltip(planet.cwd ?? '')
@@ -330,7 +353,7 @@ export function renderBodyInspector(props: InspectorProps, planet: Body): Native
               .children(
                 visibleProcesses.map((proc) =>
                   v_flex()
-                    .px(8)
+                    .px(PROCESS_CARD_PAD_X)
                     .py(6)
                     .gap(2)
                     .bg(t.cardBg)
@@ -359,12 +382,17 @@ export function renderBodyInspector(props: InspectorProps, planet: Body): Native
                       cwdEl.child(
                         div()
                           .id(`insp-proc-cwd-${proc.address}`)
-                          .text_size(11.5)
+                          .text_size(PROCESS_CWD_FONT_PX)
                           .text_color(t.textMuted)
                           .truncate()
                           .tooltip(proc.cwd ?? '')
                           .child(
-                            formatPathEnd(proc.cwd, pathCharBudget(309, 11.5)) ?? proc.cwd ?? '',
+                            formatPathEnd(
+                              proc.cwd,
+                              pathCharBudget(PROCESS_CWD_W, PROCESS_CWD_FONT_PX),
+                            ) ??
+                              proc.cwd ??
+                              '',
                           ),
                       ),
                     ),
