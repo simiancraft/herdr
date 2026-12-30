@@ -4,13 +4,11 @@
  */
 
 import { checking, type ExecResult, exec } from 'herdr';
+import type { BoardTarget } from '../model/board-url.ts';
+import { parseBoardUrl } from '../model/board-url.ts';
 
-export interface BoardTarget {
-  ownerType: 'org' | 'user';
-  owner: string;
-  number: number;
-  url: string;
-}
+export type { BoardTarget };
+export { parseBoardUrl };
 
 export type ExecFn = (
   command: string,
@@ -30,15 +28,11 @@ const DEFAULT_MAX_PAGES = 25;
 const DEFAULT_TIMEOUT_MS = 60_000;
 
 const ERROR_CHECKING = 'Skipped GitHub board fetch during herdr-app check';
-const ERROR_GH_MISSING = 'GitHub CLI (gh) is not installed on the selected machine.';
-const ERROR_GH_SIGNED_OUT =
-  'GitHub CLI (gh) is not signed in. Run "gh auth login" on the selected machine.';
-const ERROR_GH_SCOPE =
-  'GitHub CLI (gh) needs the read:project scope. Run "gh auth refresh -s read:project".';
 
-const GITHUB_HTTPS_PREFIX = /^https:\/\/github\.com\/(.*)$/i;
-const GITHUB_LOGIN_PATTERN = /^[A-Za-z0-9-]+$/;
-const POSITIVE_INT_PATTERN = /^[1-9]\d*$/;
+function formatHostLabel(machine: string | null): string {
+  const trimmed = machine?.trim() ?? '';
+  return trimmed.length > 0 ? `machine "${trimmed}"` : 'this machine';
+}
 
 const PROJECT_V2_SELECTION = `projectV2(number: $n) {
   title
@@ -143,103 +137,33 @@ function isRecord(value: unknown): value is Record<string, unknown> {
   return typeof value === 'object' && value !== null && !Array.isArray(value);
 }
 
-function stripQueryAndFragment(pathWithSuffix: string): string {
-  const queryIndex = pathWithSuffix.indexOf('?');
-  const hashIndex = pathWithSuffix.indexOf('#');
-  let end = pathWithSuffix.length;
-  if (queryIndex !== -1 && queryIndex < end) end = queryIndex;
-  if (hashIndex !== -1 && hashIndex < end) end = hashIndex;
-  return pathWithSuffix.slice(0, end);
-}
-
-/**
- * Parses and normalizes a GitHub Projects v2 URL for an org or user board.
- * Returns null for non-GitHub hosts, non-HTTPS schemes, or malformed paths.
- */
-export function parseBoardUrl(rawUrl: string): BoardTarget | null {
-  const trimmed = rawUrl.trim();
-  if (trimmed.length === 0 || /\s/.test(trimmed)) return null;
-
-  const prefixMatch = GITHUB_HTTPS_PREFIX.exec(trimmed);
-  if (prefixMatch === null) return null;
-
-  const rest = prefixMatch[1];
-  if (rest === undefined) return null;
-
-  const pathWithoutSuffix = stripQueryAndFragment(rest);
-  const path = pathWithoutSuffix.endsWith('/') ? pathWithoutSuffix.slice(0, -1) : pathWithoutSuffix;
-  if (path.length === 0) return null;
-
-  const segments = path.split('/');
-  if (segments.length !== 4 && segments.length !== 6) return null;
-
-  const scope = segments[0];
-  const owner = segments[1];
-  const projectsLiteral = segments[2];
-  const numberSegment = segments[3];
-
-  if (
-    scope === undefined ||
-    owner === undefined ||
-    projectsLiteral === undefined ||
-    numberSegment === undefined
-  ) {
-    return null;
-  }
-
-  let ownerType: 'org' | 'user';
-  if (scope === 'orgs') {
-    ownerType = 'org';
-  } else if (scope === 'users') {
-    ownerType = 'user';
-  } else {
-    return null;
-  }
-
-  if (projectsLiteral !== 'projects') return null;
-  if (!GITHUB_LOGIN_PATTERN.test(owner)) return null;
-  if (!POSITIVE_INT_PATTERN.test(numberSegment)) return null;
-
-  if (segments.length === 6) {
-    const viewsLiteral = segments[4];
-    const viewNumber = segments[5];
-    if (viewsLiteral !== 'views' || viewNumber === undefined) return null;
-    if (!POSITIVE_INT_PATTERN.test(viewNumber)) return null;
-  }
-
-  const parsedNumber = Number.parseInt(numberSegment, 10);
-  if (!Number.isSafeInteger(parsedNumber) || parsedNumber <= 0) return null;
-
-  return {
-    ownerType,
-    owner,
-    number: parsedNumber,
-    url: `https://github.com/${scope}/${owner}/projects/${parsedNumber}`,
-  };
-}
-
-function classifyCliFailure(text: string, exitCode?: number): Error | null {
+function classifyCliFailure(text: string, machine: string | null, exitCode?: number): Error | null {
+  const host = formatHostLabel(machine);
   if (/read:project|INSUFFICIENT_SCOPES/i.test(text)) {
-    return new Error(ERROR_GH_SCOPE);
+    return new Error(
+      `GitHub CLI (gh) on ${host} needs the read:project scope. Run "gh auth refresh -s read:project" on ${host}.`,
+    );
   }
   if (/not logged into|\b401\b|authentication|bad credentials|gh auth login/i.test(text)) {
-    return new Error(ERROR_GH_SIGNED_OUT);
+    return new Error(
+      `GitHub CLI (gh) is not signed in on ${host}. Run "gh auth login" on ${host}.`,
+    );
   }
   if (
     exitCode === 127 ||
     /enoent|command not found/i.test(text) ||
     (/\bnot found\b/i.test(text) && !/\b404\b|projectv2|could not resolve/i.test(text))
   ) {
-    return new Error(ERROR_GH_MISSING);
+    return new Error(`GitHub CLI (gh) is not installed on ${host}.`);
   }
   return null;
 }
 
-function mapExecRejection(error: unknown): Error {
+function mapExecRejection(error: unknown, machine: string | null): Error {
   const message = error instanceof Error ? error.message : String(error);
-  const classified = classifyCliFailure(message);
+  const classified = classifyCliFailure(message, machine);
   if (classified !== null) return classified;
-  return new Error(`Failed to execute GitHub CLI (gh): ${message}`);
+  return new Error(`Failed to execute GitHub CLI (gh) on ${formatHostLabel(machine)}: ${message}`);
 }
 
 function tryParseJson(text: string): { ok: true; value: unknown } | { ok: false } {
@@ -250,7 +174,7 @@ function tryParseJson(text: string): { ok: true; value: unknown } | { ok: false 
   }
 }
 
-function extractGraphqlErrors(payload: unknown): Error | null {
+function extractGraphqlErrors(payload: unknown, machine: string | null): Error | null {
   if (!isRecord(payload)) return null;
   const errors = payload.errors;
   if (!Array.isArray(errors) || errors.length === 0) return null;
@@ -269,7 +193,7 @@ function extractGraphqlErrors(payload: unknown): Error | null {
   }
 
   const combined = [...types, ...messages].join(' ');
-  const classified = classifyCliFailure(combined);
+  const classified = classifyCliFailure(combined, machine);
   if (classified !== null) return classified;
 
   const firstMessage = messages[0] ?? 'Unknown GraphQL error';
@@ -281,8 +205,12 @@ interface PageCursor {
   endCursor: string | null;
 }
 
-function validateBoardPage(payload: unknown, target: BoardTarget): PageCursor {
-  const graphqlError = extractGraphqlErrors(payload);
+function validateBoardPage(
+  payload: unknown,
+  target: BoardTarget,
+  machine: string | null,
+): PageCursor {
+  const graphqlError = extractGraphqlErrors(payload, machine);
   if (graphqlError !== null) throw graphqlError;
 
   if (!isRecord(payload)) {
@@ -373,32 +301,32 @@ export async function fetchBoardPages(
     try {
       result = await execFn('gh', args, { on: machine, timeout });
     } catch (error) {
-      throw mapExecRejection(error);
+      throw mapExecRejection(error, machine);
     }
 
     const parsedJson = result.stdout.trim().length > 0 ? tryParseJson(result.stdout) : null;
 
     if (result.code !== 0) {
       if (parsedJson?.ok) {
-        const graphqlError = extractGraphqlErrors(parsedJson.value);
+        const graphqlError = extractGraphqlErrors(parsedJson.value, machine);
         if (graphqlError !== null) throw graphqlError;
       }
 
       const combinedOutput = [result.stderr.trim(), result.stdout.trim()]
         .filter((part) => part.length > 0)
         .join('\n');
-      const classified = classifyCliFailure(combinedOutput, result.code);
+      const classified = classifyCliFailure(combinedOutput, machine, result.code);
       if (classified !== null) throw classified;
 
       const detail = combinedOutput.length > 0 ? combinedOutput : `exit code ${result.code}`;
-      throw new Error(`GitHub CLI (gh) failed: ${detail}`);
+      throw new Error(`GitHub CLI (gh) failed on ${formatHostLabel(machine)}: ${detail}`);
     }
 
     if (parsedJson === null || !parsedJson.ok) {
-      throw new Error('GitHub CLI (gh) returned invalid JSON.');
+      throw new Error(`GitHub CLI (gh) on ${formatHostLabel(machine)} returned invalid JSON.`);
     }
 
-    const cursor = validateBoardPage(parsedJson.value, target);
+    const cursor = validateBoardPage(parsedJson.value, target, machine);
     pages.push(parsedJson.value);
 
     if (!cursor.hasNextPage) {

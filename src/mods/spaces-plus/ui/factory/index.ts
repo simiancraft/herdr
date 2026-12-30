@@ -18,10 +18,11 @@ import {
   layoutFactoryDiagram,
 } from '../../model/geometry.ts';
 import type { Card, Factory, Phase, Station } from '../../model/types.ts';
-import { toggleChip } from '../parts/button.ts';
+import { actionButton, toggleChip } from '../parts/button.ts';
 import { hairlineH } from '../parts/chrome.ts';
 import type { UiTokens } from '../theme.ts';
 import { renderUnclassifiedTray } from './card.ts';
+import { renderBoardConfigForm } from './config.ts';
 import { renderDiagramConnectors } from './connectors.ts';
 import type { FactoryViewProps } from './layout.ts';
 import { factoryStateCardLayout, factoryWorkspaceLayout } from './layout.ts';
@@ -31,17 +32,23 @@ const LEGEND_TEXT =
   '◆ feature · ● fix · ▲ test · ⬡ refactor · ▤ docs · ○ unknown · ⑂ parent · ! urgent · ◆ discrepancy';
 
 export function renderFactoryCanvas(props: FactoryViewProps): NativeElement {
-  const { t, loadState, nowMs } = props;
+  const { t, loadState, boardConfigControls, nowMs, handlers } = props;
+
+  if (boardConfigControls?.editing) {
+    return factoryStateCardLayout(t, renderBoardConfigForm(t, boardConfigControls, handlers));
+  }
 
   switch (loadState.kind) {
     case 'never-loaded':
       return factoryStateCardLayout(
         t,
-        renderStateMessage(
-          t,
-          'No factory board configured',
-          'No factory board is set for this workspace.',
-        ),
+        boardConfigControls !== null
+          ? renderBoardConfigForm(t, boardConfigControls, handlers)
+          : renderStateMessage(
+              t,
+              'No factory board configured',
+              'No factory board is set for this workspace.',
+            ),
       );
 
     case 'loading': {
@@ -65,18 +72,65 @@ export function renderFactoryCanvas(props: FactoryViewProps): NativeElement {
       }
       return factoryStateCardLayout(
         t,
-        renderStateMessage(
-          t,
-          'Loading factory board…',
-          'Fetching GitHub Projects v2 board columns and items.',
-        ),
+        v_flex()
+          .w_full()
+          .min_w(0)
+          .gap(12)
+          .child(
+            renderStateMessage(
+              t,
+              'Loading factory board...',
+              'Fetching GitHub Projects v2 board columns and items.',
+            ),
+          )
+          .when(boardConfigControls !== null, (el) =>
+            el.child(
+              h_flex()
+                .w_full()
+                .gap(8)
+                .child(
+                  actionButton(t, {
+                    id: 'factory-loading-config',
+                    label: 'Board settings',
+                    onClick: (cx) => handlers.onOpenBoardConfig(cx),
+                  }),
+                ),
+            ),
+          ),
       );
     }
 
     case 'failed':
       return factoryStateCardLayout(
         t,
-        renderStateMessage(t, 'Could not load factory board', loadState.failure, 'error'),
+        v_flex()
+          .w_full()
+          .min_w(0)
+          .gap(12)
+          .child(renderStateMessage(t, 'Could not load factory board', loadState.failure, 'error'))
+          .when(boardConfigControls !== null, (el) =>
+            el.child(
+              h_flex()
+                .w_full()
+                .gap(8)
+                .child(
+                  actionButton(t, {
+                    id: 'factory-failed-retry',
+                    label: 'Retry',
+                    active: true,
+                    disabled: boardConfigControls?.savingOrLoading === true,
+                    onClick: (cx) => handlers.onRefreshBoard(cx),
+                  }),
+                )
+                .child(
+                  actionButton(t, {
+                    id: 'factory-failed-config',
+                    label: 'Board settings',
+                    onClick: (cx) => handlers.onOpenBoardConfig(cx),
+                  }),
+                ),
+            ),
+          ),
       );
 
     case 'stale': {
@@ -86,7 +140,7 @@ export function renderFactoryCanvas(props: FactoryViewProps): NativeElement {
         .min_w(0)
         .px(12)
         .py(8)
-        .gap(4)
+        .gap(6)
         .bg(t.errorFill)
         .border(1)
         .border_color(t.error)
@@ -102,13 +156,64 @@ export function renderFactoryCanvas(props: FactoryViewProps): NativeElement {
             .child(`Refresh failed: ${loadState.failure}`),
         )
         .child(
-          div()
+          h_flex()
             .w_full()
-            .min_w(0)
-            .whitespace_normal()
-            .text_size(11.5)
-            .text_color(t.textMuted)
-            .child(`Showing last complete snapshot (${snapshotAge})`),
+            .flex_wrap()
+            .items_center()
+            .justify_between()
+            .gap(8)
+            .child(
+              div()
+                .min_w(0)
+                .whitespace_normal()
+                .text_size(11.5)
+                .text_color(t.textMuted)
+                .child(`Showing last complete snapshot (${snapshotAge})`),
+            )
+            .when(boardConfigControls !== null, (el) =>
+              el.child(
+                h_flex()
+                  .gap(6)
+                  .flex_none()
+                  .child(
+                    div()
+                      .id('factory-stale-retry')
+                      .px(8)
+                      .py(3)
+                      .bg(t.panelDenseBg)
+                      .border(1)
+                      .border_color(t.error)
+                      .text_size(11.5)
+                      .font_medium()
+                      .text_color(t.text)
+                      .cursor_pointer()
+                      .hover((s) => s.bg(t.hoverBg))
+                      .on_click((_e, cx) => {
+                        cx.stop_propagation();
+                        handlers.onRefreshBoard(cx);
+                      })
+                      .child('Retry'),
+                  )
+                  .child(
+                    div()
+                      .id('factory-stale-config')
+                      .px(8)
+                      .py(3)
+                      .bg(t.panelDenseBg)
+                      .border(1)
+                      .border_color(t.hairline)
+                      .text_size(11.5)
+                      .text_color(t.textMuted)
+                      .cursor_pointer()
+                      .hover((s) => s.bg(t.hoverBg).text_color(t.text))
+                      .on_click((_e, cx) => {
+                        cx.stop_propagation();
+                        handlers.onOpenBoardConfig(cx);
+                      })
+                      .child('Board settings'),
+                  ),
+              ),
+            ),
         );
       return renderReadyFactory(
         props,
@@ -124,11 +229,40 @@ export function renderFactoryCanvas(props: FactoryViewProps): NativeElement {
         const refreshedAgo = formatAgeAgo(fetchedAtMs, nowMs) ?? 'Unknown';
         return factoryStateCardLayout(
           t,
-          renderStateMessage(
-            t,
-            'Board is empty',
-            `${factory.name} · Refreshed ${refreshedAgo}. No statuses or items were returned by the board.`,
-          ),
+          v_flex()
+            .w_full()
+            .min_w(0)
+            .gap(12)
+            .child(
+              renderStateMessage(
+                t,
+                'Board is empty',
+                `${factory.name} · Refreshed ${refreshedAgo}. No statuses or items were returned by the board.`,
+              ),
+            )
+            .when(boardConfigControls !== null, (el) =>
+              el.child(
+                h_flex()
+                  .w_full()
+                  .gap(8)
+                  .child(
+                    actionButton(t, {
+                      id: 'factory-empty-refresh',
+                      label: 'Refresh',
+                      active: true,
+                      disabled: boardConfigControls?.savingOrLoading === true,
+                      onClick: (cx) => handlers.onRefreshBoard(cx),
+                    }),
+                  )
+                  .child(
+                    actionButton(t, {
+                      id: 'factory-empty-config',
+                      label: 'Board settings',
+                      onClick: (cx) => handlers.onOpenBoardConfig(cx),
+                    }),
+                  ),
+              ),
+            ),
         );
       }
       return renderReadyFactory(props, factory, fetchedAtMs, null);
@@ -144,6 +278,7 @@ function renderStateMessage(
 ): NativeElement {
   return v_flex()
     .w_full()
+    .min_w(0)
     .gap(8)
     .child(
       div()
@@ -152,7 +287,15 @@ function renderStateMessage(
         .text_color(tone === 'error' ? t.error : t.text)
         .child(title),
     )
-    .child(div().text_size(13).text_color(t.textMuted).child(detail));
+    .child(
+      div()
+        .w_full()
+        .min_w(0)
+        .whitespace_normal()
+        .text_size(13)
+        .text_color(t.textMuted)
+        .child(detail),
+    );
 }
 
 function renderReadyFactory(
@@ -331,16 +474,67 @@ function renderReadyFactory(
         ),
     )
     .child(
-      div()
-        .text_size(11.5)
-        .text_color(focusStation !== null || activeFocusedPhase !== null ? t.cyanMuted : t.textDim)
+      h_flex()
+        .flex_wrap()
+        .items_center()
+        .gap(8)
         .child(
-          focusStation !== null
-            ? `Exits from ${focusStation.code} · ${focusStation.label}`
-            : activeFocusedPhase !== null
-              ? `Exits from ${activeFocusedPhase.label} phase`
-              : 'Selected routes · Inspect a station for all exits',
-        ),
+          div()
+            .text_size(11.5)
+            .text_color(
+              focusStation !== null || activeFocusedPhase !== null ? t.cyanMuted : t.textDim,
+            )
+            .child(
+              focusStation !== null
+                ? `Exits from ${focusStation.code} · ${focusStation.label}`
+                : activeFocusedPhase !== null
+                  ? `Exits from ${activeFocusedPhase.label} phase`
+                  : 'Selected routes · Inspect a station for all exits',
+            ),
+        )
+        .when(props.boardConfigControls !== null, (el) => {
+          const loading = props.boardConfigControls?.savingOrLoading === true;
+          return el
+            .child(
+              div()
+                .id('factory-header-refresh')
+                .px(8)
+                .py(3)
+                .bg(t.panelBg)
+                .border(1)
+                .border_color(t.hairline)
+                .text_size(11)
+                .text_color(loading ? t.textDim : t.textMuted)
+                .when(!loading, (btn) =>
+                  btn
+                    .cursor_pointer()
+                    .hover((s) => s.border_color(t.borderStrong).bg(t.hoverBg).text_color(t.text))
+                    .on_click((_e, cx) => {
+                      cx.stop_propagation();
+                      handlers.onRefreshBoard(cx);
+                    }),
+                )
+                .child(loading ? 'Refreshing...' : 'Refresh'),
+            )
+            .child(
+              div()
+                .id('factory-header-config')
+                .px(8)
+                .py(3)
+                .bg(t.panelBg)
+                .border(1)
+                .border_color(t.hairline)
+                .text_size(11)
+                .text_color(t.textMuted)
+                .cursor_pointer()
+                .hover((s) => s.border_color(t.borderStrong).bg(t.hoverBg).text_color(t.text))
+                .on_click((_e, cx) => {
+                  cx.stop_propagation();
+                  handlers.onOpenBoardConfig(cx);
+                })
+                .child('Board'),
+            );
+        }),
     );
 
   const familyBannerZone: NativeElement | null =

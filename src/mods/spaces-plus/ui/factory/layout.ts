@@ -1,3 +1,4 @@
+import type { InputState } from 'gpui-base';
 import { h_flex, v_flex } from 'gpui-base';
 import type { Context, NativeElement } from 'gpui-kit';
 import { div } from 'gpui-kit';
@@ -5,6 +6,18 @@ import type { FactoryLoadState } from '../../model/factory.ts';
 import type { SnapshotIndex } from '../../model/select.ts';
 import type { FactoryColumn, SelectionTarget } from '../../model/types.ts';
 import type { UiTokens } from '../theme.ts';
+
+export interface FactoryConfigControls {
+  configuredUrl: string | null;
+  configuredMachine: string | null;
+  editing: boolean;
+  canCancel: boolean;
+  urlDraft: string;
+  urlInput: InputState;
+  machineDraft: string | null;
+  availableMachines: readonly string[];
+  savingOrLoading: boolean;
+}
 
 export interface FactoryViewHandlers {
   onSelectStation: (factoryId: string, stationId: string, cx: Context) => void;
@@ -19,11 +32,17 @@ export interface FactoryViewHandlers {
   onFocusPhase: (phaseId: string, cx: Context) => void;
   onSelectBranch: (branch: FactoryColumn, cx: Context) => void;
   onClearFamily: (cx: Context) => void;
+  onRefreshBoard: (cx: Context) => void;
+  onOpenBoardConfig: (cx: Context) => void;
+  onSelectConfigMachine: (machine: string | null, cx: Context) => void;
+  onSaveBoardConfig: (cx: Context) => void;
+  onCancelBoardConfig: (cx: Context) => void;
 }
 
 export interface FactoryViewProps {
   t: UiTokens;
   loadState: FactoryLoadState;
+  boardConfigControls: FactoryConfigControls | null;
   index: SnapshotIndex;
   selection: SelectionTarget;
   collapsedPhases: ReadonlySet<string>;
