@@ -4,7 +4,106 @@
 // src/mods/spaces-plus/main.ts
 import { InputState } from "gpui-base";
 import { image as image3, View } from "gpui-kit";
-import { checking, closeOverlay, window as herdrWindow, openOverlay, props, run } from "herdr";
+import { checking, window as herdrWindow } from "herdr";
+
+// src/mods/spaces-plus/io/commands.ts
+import { closeOverlay, openOverlay, run } from "herdr";
+var HTTP_URL_PREFIX = /^https?:\/\//i;
+var ERROR_PIN_UNAVAILABLE = "Pinned state unavailable for this terminal";
+var ERROR_INVALID_URL = "URL must start with http:// or https://";
+function errorMessage(err) {
+  if (err instanceof Error && err.message.length > 0) return err.message;
+  if (typeof err === "string" && err.length > 0) return err;
+  return String(err);
+}
+function closeIfPresent(overlayId) {
+  if (overlayId !== null && overlayId.length > 0) {
+    closeOverlay(overlayId);
+  }
+}
+function closeModOverlay(overlayId) {
+  if (overlayId === null || overlayId.length === 0) {
+    return { data: false, error: null };
+  }
+  try {
+    closeOverlay(overlayId);
+    return { data: true, error: null };
+  } catch (err) {
+    return { data: null, error: errorMessage(err) };
+  }
+}
+function peekTerminal(body, overlayId) {
+  try {
+    closeIfPresent(overlayId);
+    run("terminal.peek", { terminal: body.address });
+    return { data: true, error: null };
+  } catch (err) {
+    return { data: null, error: errorMessage(err) };
+  }
+}
+function assistTerminal(body, overlayId) {
+  try {
+    closeIfPresent(overlayId);
+    openOverlay({
+      kind: "window",
+      key: `spaces-plus-assist-${body.address}`,
+      width: 780,
+      height: 520,
+      layout: {
+        type: "column",
+        children: [
+          {
+            type: "block",
+            size: { px: 32 },
+            content: { mod: "peek", props: { terminal: body.address } }
+          },
+          {
+            type: "block",
+            content: { terminal: body.address }
+          }
+        ]
+      }
+    });
+    return { data: true, error: null };
+  } catch (err) {
+    return { data: null, error: errorMessage(err) };
+  }
+}
+function focusTerminal(body, overlayId) {
+  try {
+    closeIfPresent(overlayId);
+    if (body.paneId !== null) {
+      run("agent.focus", { terminal: body.address });
+    } else {
+      run("terminal.peek", { terminal: body.address });
+    }
+    return { data: true, error: null };
+  } catch (err) {
+    return { data: null, error: errorMessage(err) };
+  }
+}
+function pinTerminal(body) {
+  if (body.pinned === null) {
+    return { data: null, error: ERROR_PIN_UNAVAILABLE };
+  }
+  try {
+    run("terminal.pin", { terminal: body.address, pinned: !body.pinned });
+    return { data: true, error: null };
+  } catch (err) {
+    return { data: null, error: errorMessage(err) };
+  }
+}
+function openExternalUrl(url, cx) {
+  if (!HTTP_URL_PREFIX.test(url)) {
+    return { data: null, error: ERROR_INVALID_URL };
+  }
+  try {
+    cx.open_url(url);
+    return { data: true, error: null };
+  } catch (err) {
+    return { data: null, error: errorMessage(err) };
+  }
+}
 
 // src/mods/spaces-plus/io/herdr.ts
 import { agents, machines, panes, spaces, terminals } from "herdr";
@@ -880,6 +979,44 @@ function readHerdrInput() {
     panes: rawPanes,
     terminals: rawTerminals
   };
+}
+
+// src/mods/spaces-plus/io/props.ts
+import * as herdr from "herdr";
+var DEFAULT_MOD_PROPS = {
+  demo: false,
+  overlay: null,
+  initialTab: null,
+  initialScale: null
+};
+function parseTopTab(raw) {
+  if (raw === "universe" || raw === "factories" || raw === "agents" || raw === "events") {
+    return raw;
+  }
+  return null;
+}
+function parseUniverseScale(raw) {
+  if (raw === "all" || raw === "universe") {
+    return "all";
+  }
+  if (raw === "galaxy" || raw === "system" || raw === "planet") {
+    return raw;
+  }
+  return null;
+}
+function parseModProps(raw) {
+  if (typeof raw !== "object" || raw === null || Array.isArray(raw)) {
+    return { ...DEFAULT_MOD_PROPS };
+  }
+  const rec = raw;
+  const demo = rec.demo === true;
+  const overlay = typeof rec.overlay === "string" && rec.overlay.trim().length > 0 ? rec.overlay : null;
+  const initialTab = parseTopTab(rec.tab);
+  const initialScale = parseUniverseScale(rec.scale);
+  return { demo, overlay, initialTab, initialScale };
+}
+function readModProps() {
+  return parseModProps(herdr.props());
 }
 
 // src/mods/spaces-plus/model/assets.ts
@@ -2802,6 +2939,567 @@ function firstDecisionStationId(factory) {
     }
   }
   return null;
+}
+
+// src/mods/spaces-plus/model/nav.ts
+var MAX_HISTORY_ENTRIES = 40;
+var EMPTY_PHASE_SET = /* @__PURE__ */ new Set();
+function cloneCollapsedPhases(byFactory) {
+  const copy = {};
+  for (const [factoryId, phaseIds] of Object.entries(byFactory)) {
+    copy[factoryId] = [...phaseIds];
+  }
+  return copy;
+}
+function makeHistoryEntry(state, laneScrollAnchorOverride) {
+  return {
+    camera: state.camera,
+    scan: state.scan,
+    selection: state.selection,
+    familyEpicNumber: state.familyEpicNumber,
+    laneFilter: state.laneFilter,
+    laneScrollAnchorId: laneScrollAnchorOverride !== void 0 ? laneScrollAnchorOverride : state.laneScrollAnchorId,
+    eventFilter: state.eventFilter,
+    collapsedPhasesByFactory: cloneCollapsedPhases(state.collapsedPhasesByFactory)
+  };
+}
+function pushHistory(state, laneScrollAnchorOverride) {
+  const next = [...state.history, makeHistoryEntry(state, laneScrollAnchorOverride)];
+  if (next.length > MAX_HISTORY_ENTRIES) {
+    return next.slice(next.length - MAX_HISTORY_ENTRIES);
+  }
+  return next;
+}
+function defaultCameraForTab(tab) {
+  switch (tab) {
+    case "universe":
+      return { tab: "universe", scale: "all" };
+    case "factories":
+      return { tab: "factories", factoryId: null };
+    case "agents":
+      return { tab: "agents" };
+    case "events":
+      return { tab: "events" };
+  }
+}
+function currentMachineId(camera) {
+  if (camera.tab !== "universe") return null;
+  switch (camera.scale) {
+    case "all":
+      return null;
+    case "galaxy":
+    case "system":
+    case "planet":
+      return camera.machineId;
+  }
+}
+function currentSystemId(camera) {
+  if (camera.tab !== "universe") return null;
+  switch (camera.scale) {
+    case "all":
+    case "galaxy":
+      return null;
+    case "system":
+    case "planet":
+      return camera.systemId;
+  }
+}
+function currentFactoryId(camera) {
+  return camera.tab === "factories" ? camera.factoryId : null;
+}
+function isInspectorExpandedKey(key) {
+  return key.startsWith("insp-") || key === "attention";
+}
+function createInitialNavState(opts) {
+  const tab = opts.initialTab ?? "universe";
+  const camera = tab === "universe" && opts.initialScale !== null ? { tab: "universe", scale: "all" } : defaultCameraForTab(tab);
+  return {
+    demoMode: opts.demo,
+    camera,
+    scan: "activity",
+    selection: { kind: "none" },
+    familyEpicNumber: null,
+    laneFilter: "",
+    laneScrollAnchorId: null,
+    eventFilter: "all",
+    replayEventId: null,
+    reducedMotion: false,
+    expandedLists: [],
+    collapsedPhasesByFactory: {},
+    history: []
+  };
+}
+function universeCameraFields(camera) {
+  switch (camera.scale) {
+    case "all":
+      return {
+        tab: "universe",
+        scale: "all",
+        machineId: null,
+        systemId: null,
+        planetId: null,
+        factoryId: null
+      };
+    case "galaxy":
+      return {
+        tab: "universe",
+        scale: "galaxy",
+        machineId: camera.machineId,
+        systemId: null,
+        planetId: null,
+        factoryId: null
+      };
+    case "system":
+      return {
+        tab: "universe",
+        scale: "system",
+        machineId: camera.machineId,
+        systemId: camera.systemId,
+        planetId: null,
+        factoryId: null
+      };
+    case "planet":
+      return {
+        tab: "universe",
+        scale: "planet",
+        machineId: camera.machineId,
+        systemId: camera.systemId,
+        planetId: camera.bodyId,
+        factoryId: null
+      };
+  }
+}
+function cameraFields(camera) {
+  switch (camera.tab) {
+    case "universe":
+      return universeCameraFields(camera);
+    case "factories":
+      return {
+        tab: "factories",
+        scale: "all",
+        machineId: null,
+        systemId: null,
+        planetId: null,
+        factoryId: camera.factoryId
+      };
+    case "agents":
+      return {
+        tab: "agents",
+        scale: "all",
+        machineId: null,
+        systemId: null,
+        planetId: null,
+        factoryId: null
+      };
+    case "events":
+      return {
+        tab: "events",
+        scale: "all",
+        machineId: null,
+        systemId: null,
+        planetId: null,
+        factoryId: null
+      };
+  }
+}
+function collapsedPhasesFor(state, factory) {
+  if (factory === null) {
+    return EMPTY_PHASE_SET;
+  }
+  const recorded = state.collapsedPhasesByFactory[factory.id];
+  if (recorded !== void 0) {
+    return new Set(recorded);
+  }
+  return defaultCollapsedPhases(factory);
+}
+function resolveEscape(state) {
+  if (state.replayEventId !== null) {
+    return {
+      nextState: { ...state, replayEventId: null },
+      shouldCloseOverlay: false
+    };
+  }
+  if (state.selection.kind !== "none") {
+    return {
+      nextState: {
+        ...state,
+        selection: { kind: "none" },
+        expandedLists: state.expandedLists.filter((key) => !isInspectorExpandedKey(key))
+      },
+      shouldCloseOverlay: false
+    };
+  }
+  return {
+    nextState: state,
+    shouldCloseOverlay: true
+  };
+}
+function navigate(state, action, snapshot, index) {
+  switch (action.type) {
+    case "switch-tab": {
+      if (state.camera.tab === action.tab) {
+        return state;
+      }
+      return {
+        ...state,
+        camera: defaultCameraForTab(action.tab),
+        selection: { kind: "none" },
+        expandedLists: [],
+        history: pushHistory(state)
+      };
+    }
+    case "select-scan": {
+      if (state.scan === action.scan) {
+        return state;
+      }
+      return { ...state, scan: action.scan };
+    }
+    case "back": {
+      if (state.history.length === 0) {
+        return state;
+      }
+      const prev = state.history[state.history.length - 1];
+      if (prev === void 0) {
+        return state;
+      }
+      return {
+        ...state,
+        camera: prev.camera,
+        scan: prev.scan,
+        selection: prev.selection,
+        familyEpicNumber: prev.familyEpicNumber,
+        laneFilter: prev.laneFilter,
+        laneScrollAnchorId: prev.laneScrollAnchorId,
+        eventFilter: prev.eventFilter,
+        collapsedPhasesByFactory: cloneCollapsedPhases(prev.collapsedPhasesByFactory),
+        expandedLists: [],
+        history: state.history.slice(0, -1)
+      };
+    }
+    case "crumb-universe": {
+      return {
+        ...state,
+        camera: { tab: "universe", scale: "all" },
+        selection: { kind: "none" },
+        expandedLists: [],
+        history: pushHistory(state)
+      };
+    }
+    case "crumb-machine": {
+      return {
+        ...state,
+        camera: { tab: "universe", scale: "galaxy", machineId: action.machineId },
+        selection: { kind: "none" },
+        expandedLists: [],
+        history: pushHistory(state)
+      };
+    }
+    case "crumb-system": {
+      return {
+        ...state,
+        camera: {
+          tab: "universe",
+          scale: "system",
+          machineId: index.systemById.get(action.systemId)?.machineId ?? null,
+          systemId: action.systemId
+        },
+        selection: { kind: "none" },
+        expandedLists: [],
+        history: pushHistory(state)
+      };
+    }
+    case "select-machine": {
+      return {
+        ...state,
+        selection: { kind: "machine", machineId: action.machineId }
+      };
+    }
+    case "zoom-machine": {
+      return {
+        ...state,
+        camera: { tab: "universe", scale: "galaxy", machineId: action.machineId },
+        selection: { kind: "none" },
+        expandedLists: [],
+        history: pushHistory(state)
+      };
+    }
+    case "select-system": {
+      return {
+        ...state,
+        selection: { kind: "system", systemId: action.systemId }
+      };
+    }
+    case "zoom-system": {
+      const machineId = index.systemById.get(action.systemId)?.machineId ?? currentMachineId(state.camera);
+      return {
+        ...state,
+        camera: {
+          tab: "universe",
+          scale: "system",
+          machineId,
+          systemId: action.systemId
+        },
+        selection: { kind: "none" },
+        expandedLists: [],
+        history: pushHistory(state)
+      };
+    }
+    case "select-body": {
+      return {
+        ...state,
+        selection: { kind: "body", bodyId: action.bodyId }
+      };
+    }
+    case "zoom-body": {
+      const body = index.bodyById.get(action.bodyId);
+      const machineId = body?.machineId ?? currentMachineId(state.camera);
+      const systemId = body?.systemId ?? currentSystemId(state.camera);
+      return {
+        ...state,
+        camera: {
+          tab: "universe",
+          scale: "planet",
+          machineId,
+          systemId,
+          bodyId: action.bodyId
+        },
+        selection: { kind: "body", bodyId: action.bodyId },
+        expandedLists: [],
+        history: pushHistory(state)
+      };
+    }
+    case "step-peer": {
+      if (state.camera.tab !== "universe" || state.camera.scale !== "planet") {
+        return state;
+      }
+      const current = index.bodyById.get(state.camera.bodyId);
+      if (current === void 0) {
+        return state;
+      }
+      const peers = current.role === "planet" ? index.peersBySystem.get(current.systemId) ?? [] : current.parentId !== null ? index.moonsByParent.get(current.parentId) ?? [] : [];
+      if (peers.length <= 1) {
+        return state;
+      }
+      const idx = peers.findIndex((peer) => peer.id === current.id);
+      if (idx < 0) {
+        return state;
+      }
+      const nextIdx = (idx + action.delta + peers.length) % peers.length;
+      const next = peers[nextIdx];
+      if (next === void 0) {
+        return state;
+      }
+      return {
+        ...state,
+        camera: {
+          tab: "universe",
+          scale: "planet",
+          machineId: next.machineId,
+          systemId: next.systemId,
+          bodyId: next.id
+        },
+        selection: { kind: "body", bodyId: next.id }
+      };
+    }
+    case "select-exchange": {
+      return {
+        ...state,
+        selection: { kind: "exchange", exchangeId: action.exchangeId }
+      };
+    }
+    case "select-workstation": {
+      return {
+        ...state,
+        selection: { kind: "workstation", workstationId: action.workstationId }
+      };
+    }
+    case "select-factory": {
+      const sameFactory = state.camera.tab === "factories" && state.camera.factoryId === action.factoryId;
+      return {
+        ...state,
+        camera: { tab: "factories", factoryId: action.factoryId },
+        selection: { kind: "none" },
+        laneScrollAnchorId: sameFactory ? state.laneScrollAnchorId : null
+      };
+    }
+    case "select-station": {
+      const sameStation = state.selection.kind === "station" && state.selection.factoryId === action.factoryId && state.selection.stationId === action.stationId;
+      const camera = state.camera.tab === "factories" ? { tab: "factories", factoryId: action.factoryId } : state.camera;
+      return {
+        ...state,
+        camera,
+        selection: { kind: "station", factoryId: action.factoryId, stationId: action.stationId },
+        laneScrollAnchorId: sameStation ? state.laneScrollAnchorId : null
+      };
+    }
+    case "select-unclassified": {
+      const sameUnclassified = state.selection.kind === "unclassified" && state.selection.factoryId === action.factoryId;
+      const camera = state.camera.tab === "factories" ? { tab: "factories", factoryId: action.factoryId } : state.camera;
+      return {
+        ...state,
+        camera,
+        selection: { kind: "unclassified", factoryId: action.factoryId },
+        laneScrollAnchorId: sameUnclassified ? state.laneScrollAnchorId : null
+      };
+    }
+    case "select-card": {
+      const camera = state.camera.tab === "factories" && state.camera.factoryId === action.factoryId ? state.camera : { tab: "factories", factoryId: action.factoryId };
+      return {
+        ...state,
+        camera,
+        selection: {
+          kind: "card",
+          factoryId: action.factoryId,
+          cardId: action.cardId,
+          fromStationId: action.fromStationId
+        },
+        history: pushHistory(state, action.cardId)
+      };
+    }
+    case "jump-to-card": {
+      const factory = index.factoryById.get(action.factoryId);
+      const factoryIndex = index.factoryIndexById.get(action.factoryId);
+      const card = factoryIndex?.cardByNumber.get(action.cardNumber);
+      if (factory === void 0 || card === void 0) {
+        return state;
+      }
+      return {
+        ...state,
+        camera: { tab: "factories", factoryId: factory.id },
+        selection: {
+          kind: "card",
+          factoryId: factory.id,
+          cardId: card.id,
+          fromStationId: null
+        },
+        expandedLists: [],
+        history: pushHistory(state)
+      };
+    }
+    case "toggle-phase": {
+      const existing = state.collapsedPhasesByFactory[action.factoryId];
+      let currentPhases;
+      if (existing !== void 0) {
+        currentPhases = existing;
+      } else {
+        const factory = index.factoryById.get(action.factoryId);
+        currentPhases = factory !== void 0 ? [...defaultCollapsedPhases(factory)] : [];
+      }
+      const nextPhases = currentPhases.includes(action.phaseId) ? currentPhases.filter((id) => id !== action.phaseId) : [...currentPhases, action.phaseId];
+      return {
+        ...state,
+        collapsedPhasesByFactory: {
+          ...state.collapsedPhasesByFactory,
+          [action.factoryId]: nextPhases
+        }
+      };
+    }
+    case "set-lane-filter": {
+      if (state.laneFilter === action.value) {
+        return state;
+      }
+      return { ...state, laneFilter: action.value };
+    }
+    case "toggle-family": {
+      return {
+        ...state,
+        familyEpicNumber: state.familyEpicNumber === action.epicNumber ? null : action.epicNumber
+      };
+    }
+    case "clear-family": {
+      if (state.familyEpicNumber === null) {
+        return state;
+      }
+      return { ...state, familyEpicNumber: null };
+    }
+    case "open-needs-you": {
+      if (state.selection.kind === "attention") {
+        return {
+          ...state,
+          selection: { kind: "none" },
+          expandedLists: state.expandedLists.filter((key) => key !== "attention")
+        };
+      }
+      return {
+        ...state,
+        selection: { kind: "attention" }
+      };
+    }
+    case "open-factory-decisions": {
+      const fac = activeFactory(snapshot, index, currentFactoryId(state.camera));
+      if (fac === null) {
+        return state;
+      }
+      const decisionStationId = firstDecisionStationId(fac);
+      return {
+        ...state,
+        camera: { tab: "factories", factoryId: fac.id },
+        selection: decisionStationId !== null ? { kind: "station", factoryId: fac.id, stationId: decisionStationId } : { kind: "none" },
+        laneScrollAnchorId: null,
+        expandedLists: [],
+        history: pushHistory(state)
+      };
+    }
+    case "select-event": {
+      return {
+        ...state,
+        selection: { kind: "event", eventId: action.eventId }
+      };
+    }
+    case "toggle-replay-event": {
+      return {
+        ...state,
+        replayEventId: state.replayEventId === action.eventId ? null : action.eventId,
+        selection: { kind: "event", eventId: action.eventId }
+      };
+    }
+    case "return-to-live": {
+      if (state.replayEventId === null) {
+        return state;
+      }
+      return { ...state, replayEventId: null };
+    }
+    case "filter-event-kind": {
+      if (state.eventFilter === action.kind) {
+        return state;
+      }
+      return { ...state, eventFilter: action.kind };
+    }
+    case "toggle-demo": {
+      return {
+        ...state,
+        demoMode: !state.demoMode,
+        camera: { tab: "universe", scale: "all" },
+        selection: { kind: "none" },
+        familyEpicNumber: null,
+        laneFilter: "",
+        laneScrollAnchorId: null,
+        eventFilter: "all",
+        replayEventId: null,
+        expandedLists: [],
+        collapsedPhasesByFactory: {},
+        history: []
+      };
+    }
+    case "toggle-reduced-motion": {
+      return { ...state, reducedMotion: !state.reducedMotion };
+    }
+    case "toggle-expanded-list": {
+      const expandedLists = state.expandedLists.includes(action.key) ? state.expandedLists.filter((key) => key !== action.key) : [...state.expandedLists, action.key];
+      return { ...state, expandedLists };
+    }
+    case "close-inspector": {
+      const expandedLists = state.expandedLists.filter((key) => !isInspectorExpandedKey(key));
+      if (state.selection.kind === "none" && expandedLists.length === state.expandedLists.length) {
+        return state;
+      }
+      return {
+        ...state,
+        selection: { kind: "none" },
+        expandedLists
+      };
+    }
+  }
 }
 
 // src/mods/spaces-plus/ui/factory.ts
@@ -5364,40 +6062,24 @@ function renderPlanetScale(props2) {
 }
 
 // src/mods/spaces-plus/main.ts
-var EMPTY_PHASE_SET = /* @__PURE__ */ new Set();
-function readModProps() {
-  const raw = props();
-  if (typeof raw !== "object" || raw === null) {
-    return { demo: false, overlay: null, initialTab: null, initialScale: null };
-  }
-  const rec = raw;
-  const demo = rec.demo === true;
-  const overlay = typeof rec.overlay === "string" && rec.overlay.length > 0 ? rec.overlay : null;
-  const tabRaw = rec.tab;
-  const initialTab = tabRaw === "universe" || tabRaw === "factories" || tabRaw === "agents" || tabRaw === "events" ? tabRaw : null;
-  const scaleRaw = rec.scale;
-  const initialScale = scaleRaw === "all" || scaleRaw === "universe" ? "all" : scaleRaw === "galaxy" || scaleRaw === "system" || scaleRaw === "planet" ? scaleRaw : null;
-  return { demo, overlay, initialTab, initialScale };
+var SIZE_BUCKET_PX = 32;
+var NARROW_WINDOW_W = 960;
+var DOUBLE_CLICK_MS = 350;
+function quantizeSize(px) {
+  return Math.max(SIZE_BUCKET_PX, Math.round(px / SIZE_BUCKET_PX) * SIZE_BUCKET_PX);
 }
 var SpacesPlus = class extends View {
+  modProps = {
+    demo: false,
+    overlay: null,
+    initialTab: null,
+    initialScale: null
+  };
+  nav = createInitialNavState(this.modProps);
   focusHandle = null;
   laneSearchInput = null;
-  laneFilter = "";
-  demoMode = false;
-  tab = "universe";
-  scale = "all";
-  scan = "activity";
-  machineId = null;
-  systemId = null;
-  planetId = null;
-  factoryId = null;
-  selection = { kind: "none" };
-  familyEpicNumber = null;
-  eventFilter = "all";
-  replayEventId = null;
-  reducedMotion = false;
-  collapsedPhasesByFactory = /* @__PURE__ */ new Map();
-  history = [];
+  clockTask = null;
+  syncingFilterInput = false;
   viewportWidth = 1600;
   viewportHeight = 960;
   nowMs = Date.now();
@@ -5407,35 +6089,128 @@ var SpacesPlus = class extends View {
   cachedDemoSnapshot = null;
   cachedDemoIndex = null;
   lastAgentClick = null;
-  expandedLists = /* @__PURE__ */ new Set();
+  universeHandlers = {
+    onSelectMachine: (machineId, cx) => this.dispatch({ type: "select-machine", machineId }, cx),
+    onZoomMachine: (machineId, cx) => this.dispatch({ type: "zoom-machine", machineId }, cx),
+    onSelectSystem: (systemId, cx) => this.dispatch({ type: "select-system", systemId }, cx),
+    onZoomSystem: (systemId, cx) => this.dispatch({ type: "zoom-system", systemId }, cx),
+    onSelectPlanet: (bodyId, cx) => this.dispatch({ type: "select-body", bodyId }, cx),
+    onZoomPlanet: (bodyId, cx) => this.dispatch({ type: "zoom-body", bodyId }, cx),
+    onSelectExchange: (exchangeId, cx) => this.dispatch({ type: "select-exchange", exchangeId }, cx),
+    onSelectWorkstation: (workstationId, cx) => this.dispatch({ type: "select-workstation", workstationId }, cx),
+    onJumpToIssue: (factoryId, cardNumber, cx) => this.dispatch({ type: "jump-to-card", factoryId, cardNumber }, cx),
+    onToggleExpandedList: (key, cx) => this.dispatch({ type: "toggle-expanded-list", key }, cx)
+  };
+  factoryHandlers = {
+    onSelectStation: (factoryId, stationId, cx) => this.dispatch({ type: "select-station", factoryId, stationId }, cx),
+    onSelectUnclassified: (factoryId, cx) => this.dispatch({ type: "select-unclassified", factoryId }, cx),
+    onSelectIssue: (factoryId, cardId, fromStationId, cx) => this.dispatch({ type: "select-card", factoryId, cardId, fromStationId }, cx),
+    onTogglePhase: (phaseId, cx) => {
+      const { snapshot, index } = this.currentData();
+      const fac = activeFactory(snapshot, index, cameraFields(this.nav.camera).factoryId);
+      if (fac === null) return;
+      this.dispatch({ type: "toggle-phase", factoryId: fac.id, phaseId }, cx);
+    },
+    onClearFamily: (cx) => this.dispatch({ type: "clear-family" }, cx)
+  };
+  shellHandlers = {
+    onSelectTab: (tab, cx) => this.dispatch({ type: "switch-tab", tab }, cx),
+    onSelectScan: (scan, cx) => this.dispatch({ type: "select-scan", scan }, cx),
+    onBack: (cx) => this.dispatch({ type: "back" }, cx),
+    onCrumbUniverse: (cx) => this.dispatch({ type: "crumb-universe" }, cx),
+    onCrumbMachine: (machineId, cx) => this.dispatch({ type: "crumb-machine", machineId }, cx),
+    onCrumbSystem: (systemId, cx) => this.dispatch({ type: "crumb-system", systemId }, cx),
+    onOpenNeedsYou: (cx) => this.dispatch({ type: "open-needs-you" }, cx),
+    onOpenFactoryDecisions: (cx) => this.dispatch({ type: "open-factory-decisions" }, cx),
+    onToggleDemo: (cx) => this.dispatch({ type: "toggle-demo" }, cx),
+    onCloseOverlay: (_cx) => {
+      closeModOverlay(this.modProps.overlay);
+    },
+    onPeerPrev: (cx) => this.dispatch({ type: "step-peer", delta: -1 }, cx),
+    onPeerNext: (cx) => this.dispatch({ type: "step-peer", delta: 1 }, cx),
+    onSelectFactory: (factoryId, cx) => this.dispatch({ type: "select-factory", factoryId }, cx),
+    onSelectReplayEvent: (eventId, cx) => this.dispatch({ type: "toggle-replay-event", eventId }, cx),
+    onReturnToLive: (cx) => this.dispatch({ type: "return-to-live" }, cx),
+    onToggleReducedMotion: (cx) => this.dispatch({ type: "toggle-reduced-motion" }, cx)
+  };
+  inspectorHandlers = {
+    onCloseInspector: (cx) => this.dispatch({ type: "close-inspector" }, cx),
+    onZoomMachine: this.universeHandlers.onZoomMachine,
+    onZoomSystem: this.universeHandlers.onZoomSystem,
+    onZoomPlanet: this.universeHandlers.onZoomPlanet,
+    onSelectPlanet: this.universeHandlers.onSelectPlanet,
+    onSelectExchange: this.universeHandlers.onSelectExchange,
+    onSelectWorkstation: this.universeHandlers.onSelectWorkstation,
+    onSelectIssue: this.factoryHandlers.onSelectIssue,
+    onSelectStation: this.factoryHandlers.onSelectStation,
+    onJumpToIssue: this.universeHandlers.onJumpToIssue,
+    onShowFamily: (epicNumber, cx) => this.dispatch({ type: "toggle-family", epicNumber }, cx),
+    onPeekAgent: (body, _cx) => {
+      if (!this.canRunLiveActions()) return;
+      peekTerminal(body, this.modProps.overlay);
+    },
+    onAssistAgent: (body, _cx) => {
+      if (!this.canRunLiveActions()) return;
+      assistTerminal(body, this.modProps.overlay);
+    },
+    onFocusAgent: (body, _cx) => {
+      if (!this.canRunLiveActions()) return;
+      focusTerminal(body, this.modProps.overlay);
+    },
+    onTogglePinAgent: (body, cx) => {
+      if (!this.canRunLiveActions() || body.pinned === null) return;
+      const result = pinTerminal(body);
+      if (result.error === null) cx.notify();
+    },
+    onOpenExternalUrl: (url, cx) => {
+      if (!this.canRunLiveActions()) return;
+      openExternalUrl(url, cx);
+    },
+    onToggleExpandedList: (key, cx) => this.dispatch({ type: "toggle-expanded-list", key }, cx)
+  };
+  secondaryHandlers = {
+    onClickAgentRow: (bodyId, cx) => {
+      const now = Date.now();
+      if (this.lastAgentClick !== null && this.lastAgentClick.id === bodyId && now - this.lastAgentClick.atMs <= DOUBLE_CLICK_MS) {
+        this.lastAgentClick = null;
+        this.dispatch({ type: "zoom-body", bodyId }, cx);
+      } else {
+        this.lastAgentClick = { id: bodyId, atMs: now };
+        this.dispatch({ type: "select-body", bodyId }, cx);
+      }
+    },
+    onSelectEvent: (eventId, cx) => this.dispatch({ type: "select-event", eventId }, cx),
+    onFilterEventKind: (kind, cx) => this.dispatch({ type: "filter-event-kind", kind }, cx)
+  };
   init(_props, cx) {
-    const parsed = readModProps();
-    this.demoMode = parsed.demo;
-    if (parsed.initialTab) {
-      this.tab = parsed.initialTab;
-    }
-    if (parsed.initialScale) {
-      this.scale = parsed.initialScale;
-    }
+    this.modProps = readModProps();
+    this.nav = createInitialNavState(this.modProps);
     this.focusHandle = cx.focus_handle();
-    if (!checking() && parsed.overlay !== null) {
+    if (!checking() && this.modProps.overlay !== null) {
       this.focusHandle.focus();
     }
     this.laneSearchInput = InputState.new({ placeholder: "Filter cards by #, title, or wait..." });
     this.laneSearchInput.on("change", (_e, innerCx) => {
-      this.laneFilter = this.laneSearchInput?.value() ?? "";
-      innerCx.notify();
+      if (this.syncingFilterInput) return;
+      const value = this.laneSearchInput?.value() ?? "";
+      this.dispatch({ type: "set-lane-filter", value }, innerCx);
     });
     if (!checking()) {
-      cx.timer.every(15e3, (tickCx) => {
+      this.clockTask = cx.timer.every(15e3, (tickCx) => {
         if (herdrWindow()?.visible === false) return;
         this.nowMs = Date.now();
         tickCx.notify();
       });
     }
   }
+  close(_cx) {
+    if (this.clockTask !== null) {
+      this.clockTask.cancel();
+      this.clockTask = null;
+    }
+  }
   currentData() {
-    if (this.demoMode) {
+    if (this.nav.demoMode) {
       if (this.cachedDemoSnapshot !== null && this.cachedDemoIndex !== null) {
         return { snapshot: this.cachedDemoSnapshot, index: this.cachedDemoIndex };
       }
@@ -5457,67 +6232,30 @@ var SpacesPlus = class extends View {
     return { snapshot: nextLive, index: nextIndex };
   }
   canRunLiveActions() {
-    return !this.demoMode && this.replayEventId === null;
+    return !this.nav.demoMode && this.nav.replayEventId === null;
   }
-  toggleExpandedList(key, cx) {
-    if (this.expandedLists.has(key)) {
-      this.expandedLists.delete(key);
-    } else {
-      this.expandedLists.add(key);
+  syncFilterInput(nextFilter) {
+    if (this.laneSearchInput === null) return;
+    if (this.laneSearchInput.value() === nextFilter) return;
+    this.syncingFilterInput = true;
+    try {
+      this.laneSearchInput.set_value(nextFilter);
+    } finally {
+      this.syncingFilterInput = false;
+    }
+  }
+  dispatch(action, cx) {
+    const { snapshot, index } = this.currentData();
+    const next = navigate(this.nav, action, snapshot, index);
+    if (next === this.nav) return;
+    const prevFilter = this.nav.laneFilter;
+    this.nav = next;
+    if (next.laneFilter !== prevFilter) {
+      this.syncFilterInput(next.laneFilter);
     }
     cx.notify();
   }
-  switchTab(nextTab, cx) {
-    if (this.tab === nextTab) return;
-    this.pushHistory();
-    this.tab = nextTab;
-    this.selection = { kind: "none" };
-    this.expandedLists.clear();
-    cx.notify();
-  }
-  pushHistory() {
-    this.history.push({
-      tab: this.tab,
-      scale: this.scale,
-      machineId: this.machineId,
-      systemId: this.systemId,
-      planetId: this.planetId,
-      factoryId: this.factoryId,
-      selection: this.selection,
-      familyEpicNumber: this.familyEpicNumber
-    });
-    if (this.history.length > 40) {
-      this.history.shift();
-    }
-  }
-  popHistory(cx) {
-    const prev = this.history.pop();
-    if (!prev) return;
-    this.tab = prev.tab;
-    this.scale = prev.scale;
-    this.machineId = prev.machineId;
-    this.systemId = prev.systemId;
-    this.planetId = prev.planetId;
-    this.factoryId = prev.factoryId;
-    this.selection = prev.selection;
-    this.familyEpicNumber = prev.familyEpicNumber;
-    cx.notify();
-  }
-  stepPeer(delta, index, cx) {
-    const current = this.planetId !== null ? index.bodyById.get(this.planetId) : void 0;
-    if (!current) return;
-    const peers = current.role === "planet" ? index.peersBySystem.get(current.systemId) ?? [] : current.parentId !== null ? index.moonsByParent.get(current.parentId) ?? [] : [];
-    if (peers.length <= 1) return;
-    const idx = peers.findIndex((p) => p.id === current.id);
-    if (idx < 0) return;
-    const nextIdx = (idx + delta + peers.length) % peers.length;
-    const next = peers[nextIdx];
-    if (!next) return;
-    this.planetId = next.id;
-    this.selection = { kind: "body", bodyId: next.id };
-    cx.notify();
-  }
-  handleKeyDown(event, index, cx) {
+  handleKeyDown(event, cx) {
     if (!this.focusHandle?.is_focused()) {
       if (event.key === "escape") {
         this.laneSearchInput?.blur();
@@ -5527,410 +6265,136 @@ var SpacesPlus = class extends View {
       return;
     }
     if (event.key === "escape") {
-      if (this.replayEventId !== null) {
-        this.replayEventId = null;
+      const { nextState, shouldCloseOverlay } = resolveEscape(this.nav);
+      if (nextState !== this.nav) {
+        this.nav = nextState;
         cx.notify();
-        return;
-      }
-      if (this.selection.kind !== "none") {
-        this.selection = { kind: "none" };
-        cx.notify();
-        return;
-      }
-      const overlayId = readModProps().overlay;
-      if (overlayId) {
-        closeOverlay(overlayId);
+      } else if (shouldCloseOverlay) {
+        closeModOverlay(this.modProps.overlay);
       }
       return;
     }
-    if (event.key === "backspace" && this.history.length > 0) {
-      this.popHistory(cx);
+    if (event.key === "backspace" && this.nav.history.length > 0) {
+      this.dispatch({ type: "back" }, cx);
       return;
     }
     if (event.key === "1") {
-      this.switchTab("universe", cx);
+      this.dispatch({ type: "switch-tab", tab: "universe" }, cx);
     } else if (event.key === "2") {
-      this.switchTab("factories", cx);
+      this.dispatch({ type: "switch-tab", tab: "factories" }, cx);
     } else if (event.key === "3") {
-      this.switchTab("agents", cx);
+      this.dispatch({ type: "switch-tab", tab: "agents" }, cx);
     } else if (event.key === "4") {
-      this.switchTab("events", cx);
+      this.dispatch({ type: "switch-tab", tab: "events" }, cx);
     } else if (event.key === "m") {
-      this.reducedMotion = !this.reducedMotion;
-      cx.notify();
-    } else if (event.key === "[" && this.scale === "planet") {
-      this.stepPeer(-1, index, cx);
-    } else if (event.key === "]" && this.scale === "planet") {
-      this.stepPeer(1, index, cx);
+      this.dispatch({ type: "toggle-reduced-motion" }, cx);
+    } else if (event.key === "[") {
+      this.dispatch({ type: "step-peer", delta: -1 }, cx);
+    } else if (event.key === "]") {
+      this.dispatch({ type: "step-peer", delta: 1 }, cx);
     }
   }
-  openAssistWindow(body) {
-    openOverlay({
-      kind: "window",
-      key: `spaces-plus-assist-${body.address}`,
-      width: 780,
-      height: 520,
-      layout: {
-        type: "column",
-        children: [
-          {
-            type: "block",
-            size: { px: 32 },
-            content: { mod: "peek", props: { terminal: body.address } }
-          },
-          {
-            type: "block",
-            content: { terminal: body.address }
-          }
-        ]
-      }
-    });
+  handleResize(rawW, rawH, cx) {
+    if (rawW <= 0 || rawH <= 0) return;
+    const prevNarrow = this.viewportWidth < NARROW_WINDOW_W;
+    const nextNarrow = rawW < NARROW_WINDOW_W;
+    const nextW = nextNarrow !== prevNarrow ? Math.round(rawW) : quantizeSize(rawW);
+    const nextH = quantizeSize(rawH);
+    if (nextNarrow !== prevNarrow || nextW !== this.viewportWidth || nextH !== this.viewportHeight) {
+      this.viewportWidth = nextW;
+      this.viewportHeight = nextH;
+      cx.notify();
+    }
   }
   render() {
     const t = uiTokens();
-    const parsed = readModProps();
     const { snapshot, index } = this.currentData();
-    const currentFactory = activeFactory(snapshot, index, this.factoryId);
-    let collapsedPhases = EMPTY_PHASE_SET;
-    if (currentFactory !== null) {
-      let set = this.collapsedPhasesByFactory.get(currentFactory.id);
-      if (set === void 0) {
-        set = defaultCollapsedPhases(currentFactory);
-        this.collapsedPhasesByFactory.set(currentFactory.id, set);
-      }
-      collapsedPhases = set;
-    }
-    const isReplay = this.replayEventId !== null;
-    const inspectorOpen = this.selection.kind !== "none";
+    const cam = cameraFields(this.nav.camera);
+    const currentFactory = activeFactory(snapshot, index, cam.factoryId);
+    const collapsedPhases = collapsedPhasesFor(this.nav, currentFactory);
+    const expandedSet = new Set(this.nav.expandedLists);
+    const isReplay = this.nav.replayEventId !== null;
+    const inspectorOpen = this.nav.selection.kind !== "none";
     const budget = computeCanvasBudget(this.viewportWidth, this.viewportHeight, inspectorOpen);
     const { narrowWindow, canvasWidth, canvasHeight } = budget;
     const sky = computeSkyCover(this.viewportWidth, this.viewportHeight);
-    const universeHandlers = {
-      onSelectMachine: (machineId, cx) => {
-        this.machineId = machineId;
-        this.selection = { kind: "machine", machineId };
-        cx.notify();
-      },
-      onZoomMachine: (machineId, cx) => {
-        this.pushHistory();
-        this.tab = "universe";
-        this.machineId = machineId;
-        this.scale = "galaxy";
-        this.selection = { kind: "none" };
-        cx.notify();
-      },
-      onSelectSystem: (systemId, cx) => {
-        this.systemId = systemId;
-        this.selection = { kind: "system", systemId };
-        cx.notify();
-      },
-      onZoomSystem: (systemId, cx) => {
-        const sys = index.systemById.get(systemId);
-        this.pushHistory();
-        this.tab = "universe";
-        this.machineId = sys?.machineId ?? this.machineId;
-        this.systemId = systemId;
-        this.scale = "system";
-        this.selection = { kind: "none" };
-        this.expandedLists.clear();
-        cx.notify();
-      },
-      onSelectPlanet: (bodyId, cx) => {
-        this.selection = { kind: "body", bodyId };
-        cx.notify();
-      },
-      onZoomPlanet: (bodyId, cx) => {
-        const p = index.bodyById.get(bodyId);
-        this.pushHistory();
-        this.tab = "universe";
-        if (p) {
-          this.machineId = p.machineId;
-          this.systemId = p.systemId;
-        }
-        this.planetId = bodyId;
-        this.scale = "planet";
-        this.selection = { kind: "body", bodyId };
-        cx.notify();
-      },
-      onSelectExchange: (exchangeId, cx) => {
-        this.selection = { kind: "exchange", exchangeId };
-        cx.notify();
-      },
-      onSelectWorkstation: (workstationId, cx) => {
-        this.selection = { kind: "workstation", workstationId };
-        cx.notify();
-      },
-      onJumpToIssue: (factoryId, cardNumber, cx) => {
-        const fac = index.factoryById.get(factoryId);
-        const fIdx = index.factoryIndexById.get(factoryId);
-        const card = fIdx?.cardByNumber.get(cardNumber);
-        if (!(fac && card)) return;
-        this.pushHistory();
-        this.tab = "factories";
-        this.factoryId = fac.id;
-        this.selection = { kind: "card", factoryId: fac.id, cardId: card.id, fromStationId: null };
-        cx.notify();
-      },
-      onToggleExpandedList: (key, cx) => this.toggleExpandedList(key, cx)
-    };
-    const factoryHandlers = {
-      onSelectStation: (factoryId, stationId, cx) => {
-        this.factoryId = factoryId;
-        this.selection = { kind: "station", factoryId, stationId };
-        cx.notify();
-      },
-      onSelectUnclassified: (factoryId, cx) => {
-        this.factoryId = factoryId;
-        this.selection = { kind: "unclassified", factoryId };
-        cx.notify();
-      },
-      onSelectIssue: (factoryId, cardId, fromStationId, cx) => {
-        this.pushHistory();
-        this.factoryId = factoryId;
-        this.selection = { kind: "card", factoryId, cardId, fromStationId };
-        cx.notify();
-      },
-      onTogglePhase: (phaseId, cx) => {
-        if (currentFactory === null) return;
-        let set = this.collapsedPhasesByFactory.get(currentFactory.id);
-        if (set === void 0) {
-          set = defaultCollapsedPhases(currentFactory);
-          this.collapsedPhasesByFactory.set(currentFactory.id, set);
-        }
-        if (set.has(phaseId)) {
-          set.delete(phaseId);
-        } else {
-          set.add(phaseId);
-        }
-        cx.notify();
-      },
-      onClearFamily: (cx) => {
-        this.familyEpicNumber = null;
-        cx.notify();
-      }
-    };
-    const shellHandlers = {
-      onSelectTab: (tab, cx) => this.switchTab(tab, cx),
-      onSelectScan: (scan, cx) => {
-        this.scan = scan;
-        cx.notify();
-      },
-      onBack: (cx) => this.popHistory(cx),
-      onCrumbUniverse: (cx) => {
-        this.pushHistory();
-        this.scale = "all";
-        this.selection = { kind: "none" };
-        cx.notify();
-      },
-      onCrumbMachine: (machineId, cx) => {
-        this.pushHistory();
-        this.machineId = machineId;
-        this.scale = "galaxy";
-        this.selection = { kind: "none" };
-        cx.notify();
-      },
-      onCrumbSystem: (systemId, cx) => {
-        this.pushHistory();
-        this.machineId = index.systemById.get(systemId)?.machineId ?? null;
-        this.systemId = systemId;
-        this.scale = "system";
-        this.selection = { kind: "none" };
-        cx.notify();
-      },
-      onOpenNeedsYou: (cx) => {
-        this.selection = this.selection.kind === "attention" ? { kind: "none" } : { kind: "attention" };
-        cx.notify();
-      },
-      onOpenFactoryDecisions: (cx) => {
-        const fac = currentFactory;
-        if (!fac) return;
-        const decisionStationId = firstDecisionStationId(fac);
-        this.pushHistory();
-        this.tab = "factories";
-        this.factoryId = fac.id;
-        this.selection = decisionStationId !== null ? { kind: "station", factoryId: fac.id, stationId: decisionStationId } : { kind: "none" };
-        cx.notify();
-      },
-      onToggleDemo: (cx) => {
-        this.demoMode = !this.demoMode;
-        this.scale = "all";
-        this.selection = { kind: "none" };
-        this.familyEpicNumber = null;
-        this.replayEventId = null;
-        this.expandedLists.clear();
-        this.history = [];
-        this.collapsedPhasesByFactory.clear();
-        cx.notify();
-      },
-      onCloseOverlay: (_cx) => {
-        if (parsed.overlay) closeOverlay(parsed.overlay);
-      },
-      onPeerPrev: (cx) => this.stepPeer(-1, index, cx),
-      onPeerNext: (cx) => this.stepPeer(1, index, cx),
-      onSelectFactory: (factoryId, cx) => {
-        this.factoryId = factoryId;
-        this.selection = { kind: "none" };
-        cx.notify();
-      },
-      onSelectReplayEvent: (eventId, cx) => {
-        this.replayEventId = this.replayEventId === eventId ? null : eventId;
-        this.selection = { kind: "event", eventId };
-        cx.notify();
-      },
-      onReturnToLive: (cx) => {
-        this.replayEventId = null;
-        cx.notify();
-      },
-      onToggleReducedMotion: (cx) => {
-        this.reducedMotion = !this.reducedMotion;
-        cx.notify();
-      }
-    };
-    const inspectorHandlers = {
-      onCloseInspector: (cx) => {
-        this.selection = { kind: "none" };
-        cx.notify();
-      },
-      onZoomMachine: universeHandlers.onZoomMachine,
-      onZoomSystem: universeHandlers.onZoomSystem,
-      onZoomPlanet: universeHandlers.onZoomPlanet,
-      onSelectPlanet: universeHandlers.onSelectPlanet,
-      onSelectExchange: universeHandlers.onSelectExchange,
-      onSelectWorkstation: universeHandlers.onSelectWorkstation,
-      onSelectIssue: factoryHandlers.onSelectIssue,
-      onSelectStation: factoryHandlers.onSelectStation,
-      onJumpToIssue: universeHandlers.onJumpToIssue,
-      onShowFamily: (epicNumber, cx) => {
-        this.familyEpicNumber = this.familyEpicNumber === epicNumber ? null : epicNumber;
-        cx.notify();
-      },
-      onPeekAgent: (body, _cx) => {
-        if (!this.canRunLiveActions()) return;
-        if (parsed.overlay) closeOverlay(parsed.overlay);
-        run("terminal.peek", { terminal: body.address });
-      },
-      onAssistAgent: (body, _cx) => {
-        if (!this.canRunLiveActions()) return;
-        if (parsed.overlay) closeOverlay(parsed.overlay);
-        this.openAssistWindow(body);
-      },
-      onFocusAgent: (body, _cx) => {
-        if (!this.canRunLiveActions()) return;
-        if (parsed.overlay) closeOverlay(parsed.overlay);
-        if (body.paneId) {
-          run("agent.focus", { terminal: body.address });
-        } else {
-          run("terminal.peek", { terminal: body.address });
-        }
-      },
-      onTogglePinAgent: (body, cx) => {
-        if (!this.canRunLiveActions() || body.pinned === null) return;
-        run("terminal.pin", { terminal: body.address, pinned: !body.pinned });
-        cx.notify();
-      },
-      onOpenExternalUrl: (url, cx) => {
-        if (!this.canRunLiveActions()) return;
-        cx.open_url(url);
-      },
-      onToggleExpandedList: (key, cx) => this.toggleExpandedList(key, cx)
-    };
-    const secondaryHandlers = {
-      onClickAgentRow: (bodyId, cx) => {
-        const now = Date.now();
-        if (this.lastAgentClick !== null && this.lastAgentClick.id === bodyId && now - this.lastAgentClick.atMs <= 350) {
-          this.lastAgentClick = null;
-          universeHandlers.onZoomPlanet(bodyId, cx);
-        } else {
-          this.lastAgentClick = { id: bodyId, atMs: now };
-          universeHandlers.onSelectPlanet(bodyId, cx);
-        }
-      },
-      onSelectEvent: (eventId, cx) => {
-        this.selection = { kind: "event", eventId };
-        cx.notify();
-      },
-      onFilterEventKind: (kind, cx) => {
-        this.eventFilter = kind;
-        cx.notify();
-      }
-    };
     const shellProps = {
       t,
       snapshot,
       index,
-      tab: this.tab,
-      scale: this.scale,
-      scan: this.scan,
-      machineId: this.machineId,
-      systemId: this.systemId,
-      planetId: this.planetId,
+      tab: cam.tab,
+      scale: cam.scale,
+      scan: this.nav.scan,
+      machineId: cam.machineId,
+      systemId: cam.systemId,
+      planetId: cam.planetId,
       factoryId: currentFactory?.id ?? null,
-      canGoBack: this.history.length > 0,
-      isOverlay: parsed.overlay !== null,
+      canGoBack: this.nav.history.length > 0,
+      isOverlay: this.modProps.overlay !== null,
       narrowWindow,
-      inspectorOpen: this.selection.kind !== "none",
-      replayEventId: this.replayEventId,
-      reducedMotion: this.reducedMotion,
+      inspectorOpen,
+      replayEventId: this.nav.replayEventId,
+      reducedMotion: this.nav.reducedMotion,
       nowMs: this.nowMs,
-      handlers: shellHandlers
+      handlers: this.shellHandlers
     };
-    const isZoomedPlanet = this.scale === "planet" && this.selection.kind === "body" && this.selection.bodyId === this.planetId;
-    const mainCanvas = this.tab === "universe" ? renderUniverseCanvas({
+    const isZoomedPlanet = cam.scale === "planet" && this.nav.selection.kind === "body" && this.nav.selection.bodyId === cam.planetId;
+    const mainCanvas = cam.tab === "universe" ? renderUniverseCanvas({
       canvasWidth,
       canvasHeight,
-      expandedLists: this.expandedLists,
+      expandedLists: expandedSet,
       t,
       snapshot,
       index,
-      scale: this.scale,
-      scan: this.scan,
-      machineId: this.machineId,
-      systemId: this.systemId,
-      planetId: this.planetId,
-      selection: this.selection,
-      reducedMotion: this.reducedMotion,
+      scale: cam.scale,
+      scan: this.nav.scan,
+      machineId: cam.machineId,
+      systemId: cam.systemId,
+      planetId: cam.planetId,
+      selection: this.nav.selection,
+      reducedMotion: this.nav.reducedMotion,
       nowMs: this.nowMs,
-      handlers: universeHandlers
-    }) : this.tab === "factories" ? renderFactoryCanvas({
+      handlers: this.universeHandlers
+    }) : cam.tab === "factories" ? renderFactoryCanvas({
       t,
       factory: currentFactory,
       index,
-      selection: this.selection,
+      selection: this.nav.selection,
       collapsedPhases,
-      familyEpicNumber: this.familyEpicNumber,
+      familyEpicNumber: this.nav.familyEpicNumber,
       nowMs: this.nowMs,
-      handlers: factoryHandlers
-    }) : this.tab === "agents" ? renderAgentsTab(
+      handlers: this.factoryHandlers
+    }) : cam.tab === "agents" ? renderAgentsTab(
       t,
       index,
-      this.selection,
+      this.nav.selection,
       this.nowMs,
-      secondaryHandlers,
+      this.secondaryHandlers,
       canvasWidth,
       canvasHeight
     ) : renderEventsTab(
       t,
       index,
-      this.selection,
-      this.eventFilter,
+      this.nav.selection,
+      this.nav.eventFilter,
       this.nowMs,
-      secondaryHandlers,
+      this.secondaryHandlers,
       canvasHeight
     );
     const inspector = this.laneSearchInput !== null ? renderInspector({
       t,
       snapshot,
       index,
-      selection: this.selection,
+      selection: this.nav.selection,
       isReplay,
       isZoomed: isZoomedPlanet,
       nowMs: this.nowMs,
       canvasHeight,
-      expandedLists: this.expandedLists,
-      laneFilter: this.laneFilter,
+      expandedLists: expandedSet,
+      laneFilter: this.nav.laneFilter,
       laneSearchInput: this.laneSearchInput,
-      familyEpicNumber: this.familyEpicNumber,
-      handlers: inspectorHandlers
+      familyEpicNumber: this.nav.familyEpicNumber,
+      handlers: this.inspectorHandlers
     }) : null;
     return workspaceLayout({
       t,
@@ -5944,15 +6408,7 @@ var SpacesPlus = class extends View {
     }).id("spaces-plus-root").when(
       this.focusHandle !== null,
       (el) => this.focusHandle ? el.track_focus(this.focusHandle) : el
-    ).on_key_down((e, cx) => this.handleKeyDown(e, index, cx)).on_size_change((size, cx) => {
-      const nextW = Math.round(size.width);
-      const nextH = Math.round(size.height);
-      if (nextW > 0 && nextH > 0 && (nextW !== this.viewportWidth || nextH !== this.viewportHeight)) {
-        this.viewportWidth = nextW;
-        this.viewportHeight = nextH;
-        cx.notify();
-      }
-    });
+    ).on_key_down((e, cx) => this.handleKeyDown(e, cx)).on_size_change((size, cx) => this.handleResize(size.width, size.height, cx));
   }
 };
 export {

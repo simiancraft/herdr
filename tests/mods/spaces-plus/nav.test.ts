@@ -1,0 +1,917 @@
+import { describe, expect, test } from 'bun:test';
+import {
+  cameraFields,
+  collapsedPhasesFor,
+  createInitialNavState,
+  navigate,
+  resolveEscape,
+} from '../../../src/mods/spaces-plus/model/nav.ts';
+import type { SnapshotIndex } from '../../../src/mods/spaces-plus/model/select.ts';
+import { indexSnapshot } from '../../../src/mods/spaces-plus/model/select.ts';
+import type {
+  Body,
+  Card,
+  Factory,
+  Machine,
+  Phase,
+  SpacesPlusSnapshot,
+  Station,
+  System,
+} from '../../../src/mods/spaces-plus/model/types.ts';
+
+function makeBody(overrides: Partial<Body> & Pick<Body, 'id' | 'address'>): Body {
+  return {
+    machineId: 'mach-1',
+    machineName: 'laptop',
+    systemId: 'sys-1',
+    systemName: 'Alpha',
+    paneId: 'p1',
+    tabId: 'tab-1',
+    role: 'planet',
+    parentId: null,
+    label: overrides.id,
+    labelKind: 'name',
+    title: null,
+    software: 'runner',
+    modelName: null,
+    modelSource: null,
+    modelSizeLabel: null,
+    sizeBand: 'unknown',
+    account: null,
+    accountInferred: false,
+    status: 'working',
+    sinceMs: 1_000,
+    sinceSource: 'agent',
+    pinned: false,
+    focused: false,
+    unreadCompletion: false,
+    currentTask: null,
+    lastAction: null,
+    lastActionAtMs: null,
+    blockedKind: null,
+    blockedRequest: null,
+    rateLabel: null,
+    intensity: null,
+    contextUsed: null,
+    contextCapacity: null,
+    cwd: '/work/alpha',
+    branch: 'main',
+    workstationId: null,
+    cardNumber: null,
+    cardTitle: null,
+    factoryId: null,
+    moonIds: [],
+    processes: [],
+    history: [],
+    ...overrides,
+  };
+}
+
+function makeCard(overrides: Partial<Card> & Pick<Card, 'id' | 'title'>): Card {
+  return {
+    number: null,
+    kind: 'feature',
+    kindSource: 'label',
+    stationId: null,
+    trackerState: 'open',
+    discrepancy: null,
+    urgent: false,
+    isParent: false,
+    parentNumber: null,
+    childNumbers: [],
+    childrenReported: null,
+    blockedByNumbers: [],
+    waitReason: null,
+    placedAtMs: 2_000,
+    seatLabel: null,
+    bodyId: null,
+    worktreePath: null,
+    prNumber: null,
+    prUrl: null,
+    url: null,
+    latestEvidence: null,
+    ...overrides,
+  };
+}
+
+function makeStation(
+  overrides: Partial<Station> & Pick<Station, 'id' | 'code' | 'label'>,
+): Station {
+  return {
+    phaseId: 'phase-work',
+    column: 'delivery',
+    presence: 'board-and-blueprint',
+    role: 'work',
+    cardIds: [],
+    oldestPlacedAtMs: null,
+    exits: [],
+    metrics: {
+      arrivals: null,
+      departures: null,
+      retries: null,
+      waitingShare: null,
+    },
+    ...overrides,
+  };
+}
+
+function makeFixture(): { snapshot: SpacesPlusSnapshot; index: SnapshotIndex } {
+  const machines: Machine[] = [
+    {
+      id: 'mach-1',
+      machineKey: null,
+      displayName: 'laptop',
+      connection: 'connected',
+      lastSeenMs: 10_000,
+      systemIds: ['sys-1'],
+      workingCount: 3,
+      attentionCount: 0,
+      totalAgents: 5,
+      gpuUtilization: null,
+    },
+    {
+      id: 'mach-2',
+      machineKey: 'rig',
+      displayName: 'rig',
+      connection: 'connected',
+      lastSeenMs: 10_000,
+      systemIds: ['sys-2'],
+      workingCount: 1,
+      attentionCount: 0,
+      totalAgents: 1,
+      gpuUtilization: null,
+    },
+  ];
+
+  const systems: System[] = [
+    {
+      id: 'sys-1',
+      machineId: 'mach-1',
+      machineName: 'laptop',
+      name: 'Alpha',
+      named: true,
+      unassigned: false,
+      folder: '/work/alpha',
+      branch: 'main',
+      active: true,
+      planetIds: ['p1', 'p2', 'p3'],
+      moonCount: 2,
+      workingCount: 3,
+      attentionCount: 0,
+      recentActivity: null,
+    },
+    {
+      id: 'sys-2',
+      machineId: 'mach-2',
+      machineName: 'rig',
+      name: 'Beta',
+      named: true,
+      unassigned: false,
+      folder: '/work/beta',
+      branch: 'main',
+      active: false,
+      planetIds: ['p4'],
+      moonCount: 0,
+      workingCount: 1,
+      attentionCount: 0,
+      recentActivity: null,
+    },
+  ];
+
+  const bodies: Body[] = [
+    makeBody({ id: 'p1', address: 't1', systemId: 'sys-1', moonIds: ['m1', 'm2'] }),
+    makeBody({ id: 'p2', address: 't2', systemId: 'sys-1' }),
+    makeBody({ id: 'p3', address: 't3', systemId: 'sys-1' }),
+    makeBody({ id: 'm1', address: 't1-m1', systemId: 'sys-1', role: 'moon', parentId: 'p1' }),
+    makeBody({ id: 'm2', address: 't1-m2', systemId: 'sys-1', role: 'moon', parentId: 'p1' }),
+    makeBody({
+      id: 'p4',
+      address: 'rig/t4',
+      machineId: 'mach-2',
+      machineName: 'rig',
+      systemId: 'sys-2',
+      systemName: 'Beta',
+    }),
+  ];
+
+  const phases: Phase[] = [
+    {
+      id: 'phase-carving',
+      label: 'Carving',
+      column: 'carving',
+      stationIds: ['st-parked'],
+      collapsedByDefault: false,
+    },
+    {
+      id: 'phase-human',
+      label: 'Human Decisions',
+      column: 'decisions',
+      stationIds: ['st-human-1', 'st-human-2'],
+      collapsedByDefault: false,
+    },
+    {
+      id: 'phase-terminal',
+      label: 'Terminal',
+      column: 'delivery',
+      stationIds: ['st-done'],
+      collapsedByDefault: true,
+    },
+  ];
+
+  const stations: Station[] = [
+    makeStation({
+      id: 'st-parked',
+      code: 'P',
+      label: 'Parked',
+      phaseId: 'phase-carving',
+      column: 'carving',
+      role: 'parked',
+      cardIds: ['card-10'],
+    }),
+    makeStation({
+      id: 'st-human-1',
+      code: 'H1',
+      label: 'Human Review',
+      phaseId: 'phase-human',
+      column: 'decisions',
+      role: 'decision',
+      cardIds: ['card-42', 'card-43'],
+    }),
+    makeStation({
+      id: 'st-human-2',
+      code: 'H2',
+      label: 'Human Merge',
+      phaseId: 'phase-human',
+      column: 'decisions',
+      role: 'decision',
+      cardIds: [],
+    }),
+    makeStation({
+      id: 'st-done',
+      code: 'D',
+      label: 'Done',
+      phaseId: 'phase-terminal',
+      column: 'delivery',
+      role: 'done',
+      cardIds: [],
+    }),
+  ];
+
+  const cards: Card[] = [
+    makeCard({ id: 'card-10', number: 10, title: 'Parked spec', stationId: 'st-parked' }),
+    makeCard({ id: 'card-42', number: 42, title: 'Auth flow', stationId: 'st-human-1' }),
+    makeCard({ id: 'card-43', number: 43, title: 'Retry policy', stationId: 'st-human-1' }),
+  ];
+
+  const factory1: Factory = {
+    id: 'fac-1',
+    name: 'Core Factory',
+    repository: 'org/core',
+    boardLabel: 'Core Board',
+    blueprintVersion: 'v1',
+    blueprintMismatchNote: null,
+    sourceLabel: 'GitHub',
+    refreshedAtMs: 10_000,
+    boardUpdatedAtMs: 9_000,
+    staleError: null,
+    lineState: 'active',
+    pauseReason: null,
+    driverLabel: null,
+    workforceOccupied: 2,
+    workforceCapacity: 4,
+    phases,
+    stations,
+    cards,
+    unclassifiedCardIds: [],
+    decisionCount: 2,
+    discrepancyCount: 0,
+  };
+
+  const factory2: Factory = {
+    ...factory1,
+    id: 'fac-2',
+    name: 'No Decisions Factory',
+    stations: [
+      makeStation({
+        id: 'st-only-parked',
+        code: 'P',
+        label: 'Parked',
+        phaseId: 'phase-carving',
+        column: 'carving',
+        role: 'parked',
+        cardIds: [],
+      }),
+    ],
+    cards: [],
+    decisionCount: 0,
+  };
+
+  const snapshot: SpacesPlusSnapshot = {
+    mode: 'demo',
+    capturedAtMs: 10_000,
+    machines,
+    systems,
+    bodies,
+    exchanges: [],
+    workstations: [],
+    attentionQueue: [],
+    factories: [factory1, factory2],
+    events: [
+      {
+        id: 'ev-1',
+        atMs: 9_000,
+        kind: 'attention',
+        title: 'Blocked',
+        detail: 'Needs approval',
+        bodyId: 'p1',
+        cardNumber: 42,
+        systemId: 'sys-1',
+      },
+    ],
+  };
+
+  return { snapshot, index: indexSnapshot(snapshot) };
+}
+
+describe('createInitialNavState & cameraFields', () => {
+  test('defaults to universe all scale with clean state', () => {
+    const state = createInitialNavState({ demo: false, initialTab: null, initialScale: null });
+    expect(state.demoMode).toBe(false);
+    expect(state.camera).toEqual({ tab: 'universe', scale: 'all' });
+    expect(state.scan).toBe('activity');
+    expect(state.selection).toEqual({ kind: 'none' });
+    expect(state.familyEpicNumber).toBeNull();
+    expect(state.laneFilter).toBe('');
+    expect(state.laneScrollAnchorId).toBeNull();
+    expect(state.eventFilter).toBe('all');
+    expect(state.replayEventId).toBeNull();
+    expect(state.reducedMotion).toBe(false);
+    expect(state.expandedLists).toEqual([]);
+    expect(state.collapsedPhasesByFactory).toEqual({});
+    expect(state.history).toEqual([]);
+  });
+
+  test('respects demo flag and initialTab props; keeps universe camera safe when initialScale has no id', () => {
+    const factories = createInitialNavState({
+      demo: true,
+      initialTab: 'factories',
+      initialScale: null,
+    });
+    expect(factories.demoMode).toBe(true);
+    expect(factories.camera).toEqual({ tab: 'factories', factoryId: null });
+    expect(cameraFields(factories.camera)).toEqual({
+      tab: 'factories',
+      scale: 'all',
+      machineId: null,
+      systemId: null,
+      planetId: null,
+      factoryId: null,
+    });
+
+    const agents = createInitialNavState({ demo: false, initialTab: 'agents', initialScale: null });
+    expect(agents.camera).toEqual({ tab: 'agents' });
+
+    const events = createInitialNavState({ demo: false, initialTab: 'events', initialScale: null });
+    expect(events.camera).toEqual({ tab: 'events' });
+
+    const withScale = createInitialNavState({
+      demo: false,
+      initialTab: 'universe',
+      initialScale: 'galaxy',
+    });
+    expect(withScale.camera).toEqual({ tab: 'universe', scale: 'all' });
+  });
+
+  test('cameraFields projects all universe camera scales accurately', () => {
+    expect(cameraFields({ tab: 'universe', scale: 'all' })).toEqual({
+      tab: 'universe',
+      scale: 'all',
+      machineId: null,
+      systemId: null,
+      planetId: null,
+      factoryId: null,
+    });
+    expect(cameraFields({ tab: 'universe', scale: 'galaxy', machineId: 'mach-1' })).toEqual({
+      tab: 'universe',
+      scale: 'galaxy',
+      machineId: 'mach-1',
+      systemId: null,
+      planetId: null,
+      factoryId: null,
+    });
+    expect(
+      cameraFields({ tab: 'universe', scale: 'system', machineId: 'mach-1', systemId: 'sys-1' }),
+    ).toEqual({
+      tab: 'universe',
+      scale: 'system',
+      machineId: 'mach-1',
+      systemId: 'sys-1',
+      planetId: null,
+      factoryId: null,
+    });
+    expect(
+      cameraFields({
+        tab: 'universe',
+        scale: 'planet',
+        machineId: 'mach-1',
+        systemId: 'sys-1',
+        bodyId: 'p1',
+      }),
+    ).toEqual({
+      tab: 'universe',
+      scale: 'planet',
+      machineId: 'mach-1',
+      systemId: 'sys-1',
+      planetId: 'p1',
+      factoryId: null,
+    });
+  });
+});
+
+describe('switch-tab & expandedLists', () => {
+  test('clears stale selection and expandedLists on tab switch, and is a no-op on same tab', () => {
+    const { snapshot, index } = makeFixture();
+    let state = createInitialNavState({ demo: true, initialTab: 'universe', initialScale: null });
+    state = navigate(state, { type: 'select-body', bodyId: 'p1' }, snapshot, index);
+    state = navigate(state, { type: 'toggle-expanded-list', key: 'system-peers' }, snapshot, index);
+    state = navigate(state, { type: 'toggle-expanded-list', key: 'insp-moons' }, snapshot, index);
+
+    expect(state.expandedLists).toEqual(['system-peers', 'insp-moons']);
+
+    // Same tab is a referential no-op
+    const same = navigate(state, { type: 'switch-tab', tab: 'universe' }, snapshot, index);
+    expect(same).toBe(state);
+
+    // Switching tab pushes history and clears selection + expandedLists
+    const switched = navigate(state, { type: 'switch-tab', tab: 'factories' }, snapshot, index);
+    expect(switched.camera).toEqual({ tab: 'factories', factoryId: null });
+    expect(switched.selection).toEqual({ kind: 'none' });
+    expect(switched.expandedLists).toEqual([]);
+    expect(switched.history).toHaveLength(1);
+  });
+
+  test('toggle-expanded-list adds and removes keys immutably', () => {
+    const { snapshot, index } = makeFixture();
+    const s0 = createInitialNavState({ demo: false, initialTab: null, initialScale: null });
+    const s1 = navigate(
+      s0,
+      { type: 'toggle-expanded-list', key: 'dock-exchanges' },
+      snapshot,
+      index,
+    );
+    const s2 = navigate(s1, { type: 'toggle-expanded-list', key: 'insp-moons' }, snapshot, index);
+    const s3 = navigate(
+      s2,
+      { type: 'toggle-expanded-list', key: 'dock-exchanges' },
+      snapshot,
+      index,
+    );
+
+    expect(s0.expandedLists).toEqual([]);
+    expect(s1.expandedLists).toEqual(['dock-exchanges']);
+    expect(s2.expandedLists).toEqual(['dock-exchanges', 'insp-moons']);
+    expect(s3.expandedLists).toEqual(['insp-moons']);
+  });
+
+  test('close-inspector clears inspector keys while preserving canvas expanded lists', () => {
+    const { snapshot, index } = makeFixture();
+    let state = createInitialNavState({ demo: false, initialTab: null, initialScale: null });
+    state = navigate(state, { type: 'select-body', bodyId: 'p1' }, snapshot, index);
+    state = navigate(state, { type: 'toggle-expanded-list', key: 'system-peers' }, snapshot, index);
+    state = navigate(state, { type: 'toggle-expanded-list', key: 'insp-moons' }, snapshot, index);
+    state = navigate(state, { type: 'toggle-expanded-list', key: 'attention' }, snapshot, index);
+
+    const closed = navigate(state, { type: 'close-inspector' }, snapshot, index);
+    expect(closed.selection).toEqual({ kind: 'none' });
+    expect(closed.expandedLists).toEqual(['system-peers']);
+  });
+});
+
+describe('history, back, and laneScrollAnchorId', () => {
+  test('back restores full state including filters, scan, family, anchor, and collapsed phases', () => {
+    const { snapshot, index } = makeFixture();
+    let state = createInitialNavState({ demo: true, initialTab: 'factories', initialScale: null });
+    state = navigate(state, { type: 'select-scan', scan: 'attention' }, snapshot, index);
+    state = navigate(state, { type: 'filter-event-kind', kind: 'exchange' }, snapshot, index);
+    state = navigate(state, { type: 'toggle-family', epicNumber: 99 }, snapshot, index);
+    state = navigate(
+      state,
+      { type: 'select-station', factoryId: 'fac-1', stationId: 'st-human-1' },
+      snapshot,
+      index,
+    );
+    state = navigate(state, { type: 'set-lane-filter', value: 'auth' }, snapshot, index);
+    // Toggle phase-carving collapsed (initializes from defaultCollapsedPhases -> includes phase-terminal too)
+    state = navigate(
+      state,
+      { type: 'toggle-phase', factoryId: 'fac-1', phaseId: 'phase-carving' },
+      snapshot,
+      index,
+    );
+
+    const beforeDrill = state;
+    expect(beforeDrill.collapsedPhasesByFactory['fac-1']).toEqual([
+      'phase-terminal',
+      'phase-carving',
+    ]);
+
+    // Drill into card-42
+    state = navigate(
+      state,
+      {
+        type: 'select-card',
+        factoryId: 'fac-1',
+        cardId: 'card-42',
+        fromStationId: 'st-human-1',
+      },
+      snapshot,
+      index,
+    );
+    expect(state.selection).toEqual({
+      kind: 'card',
+      factoryId: 'fac-1',
+      cardId: 'card-42',
+      fromStationId: 'st-human-1',
+    });
+
+    // Mutate everything after drill-down
+    state = navigate(state, { type: 'set-lane-filter', value: 'something-else' }, snapshot, index);
+    state = navigate(state, { type: 'select-scan', scan: 'context' }, snapshot, index);
+    state = navigate(state, { type: 'filter-event-kind', kind: 'gap' }, snapshot, index);
+    state = navigate(state, { type: 'clear-family' }, snapshot, index);
+    state = navigate(
+      state,
+      { type: 'toggle-phase', factoryId: 'fac-1', phaseId: 'phase-human' },
+      snapshot,
+      index,
+    );
+    state = navigate(state, { type: 'toggle-expanded-list', key: 'insp-moons' }, snapshot, index);
+
+    // Back restores exact snapshot before drill-down, with laneScrollAnchorId set to card-42
+    const restored = navigate(state, { type: 'back' }, snapshot, index);
+    expect(restored.camera).toEqual({ tab: 'factories', factoryId: 'fac-1' });
+    expect(restored.selection).toEqual({
+      kind: 'station',
+      factoryId: 'fac-1',
+      stationId: 'st-human-1',
+    });
+    expect(restored.scan).toBe('attention');
+    expect(restored.eventFilter).toBe('exchange');
+    expect(restored.familyEpicNumber).toBe(99);
+    expect(restored.laneFilter).toBe('auth');
+    expect(restored.laneScrollAnchorId).toBe('card-42');
+    expect(restored.collapsedPhasesByFactory).toEqual({
+      'fac-1': ['phase-terminal', 'phase-carving'],
+    });
+    expect(restored.expandedLists).toEqual([]);
+    expect(restored.history).toEqual([]);
+
+    // Switching to another station resets laneScrollAnchorId
+    const otherStation = navigate(
+      restored,
+      { type: 'select-station', factoryId: 'fac-1', stationId: 'st-human-2' },
+      snapshot,
+      index,
+    );
+    expect(otherStation.laneScrollAnchorId).toBeNull();
+  });
+
+  test('caps history at 40 entries, dropping oldest on overflow', () => {
+    const { snapshot, index } = makeFixture();
+    let state = createInitialNavState({ demo: true, initialTab: 'universe', initialScale: null });
+
+    for (let i = 1; i <= 45; i += 1) {
+      state = navigate(state, { type: 'zoom-machine', machineId: `mach-${i}` }, snapshot, index);
+    }
+
+    expect(state.history).toHaveLength(40);
+    // Entry 0 was initial universe(all), entries 1..5 were mach-1..mach-5; all 5 oldest dropped,
+    // so oldest remaining history entry should be mach-5 (pushed when zooming to mach-6).
+    expect(state.history[0]?.camera).toEqual({
+      tab: 'universe',
+      scale: 'galaxy',
+      machineId: 'mach-5',
+    });
+    expect(state.history[39]?.camera).toEqual({
+      tab: 'universe',
+      scale: 'galaxy',
+      machineId: 'mach-44',
+    });
+    expect(state.camera).toEqual({ tab: 'universe', scale: 'galaxy', machineId: 'mach-45' });
+  });
+
+  test('back on empty history is a no-op', () => {
+    const { snapshot, index } = makeFixture();
+    const state = createInitialNavState({ demo: false, initialTab: null, initialScale: null });
+    expect(navigate(state, { type: 'back' }, snapshot, index)).toBe(state);
+  });
+});
+
+describe('universe navigation, crumbs, and step-peer', () => {
+  test('crumb-system resolves machineId from index.systemById', () => {
+    const { snapshot, index } = makeFixture();
+    const initial = createInitialNavState({ demo: true, initialTab: 'events', initialScale: null });
+
+    const sys2 = navigate(initial, { type: 'crumb-system', systemId: 'sys-2' }, snapshot, index);
+    expect(sys2.camera).toEqual({
+      tab: 'universe',
+      scale: 'system',
+      machineId: 'mach-2',
+      systemId: 'sys-2',
+    });
+    expect(sys2.selection).toEqual({ kind: 'none' });
+    expect(sys2.history).toHaveLength(1);
+
+    const unknownSys = navigate(
+      initial,
+      { type: 'crumb-system', systemId: 'sys-missing' },
+      snapshot,
+      index,
+    );
+    expect(unknownSys.camera).toEqual({
+      tab: 'universe',
+      scale: 'system',
+      machineId: null,
+      systemId: 'sys-missing',
+    });
+  });
+
+  test('step-peer wraps through planets in system and sibling moons under parent without pushing history', () => {
+    const { snapshot, index } = makeFixture();
+    let state = createInitialNavState({ demo: true, initialTab: 'universe', initialScale: null });
+
+    // No-op when not at planet scale
+    expect(navigate(state, { type: 'step-peer', delta: 1 }, snapshot, index)).toBe(state);
+
+    // Zoom into planet p1 (peers in sys-1: p1, p2, p3)
+    state = navigate(state, { type: 'zoom-body', bodyId: 'p1' }, snapshot, index);
+    expect(state.camera).toEqual({
+      tab: 'universe',
+      scale: 'planet',
+      machineId: 'mach-1',
+      systemId: 'sys-1',
+      bodyId: 'p1',
+    });
+    const historyLen = state.history.length;
+
+    // Wrap backwards p1 -> p3
+    state = navigate(state, { type: 'step-peer', delta: -1 }, snapshot, index);
+    expect(state.camera).toMatchObject({ scale: 'planet', bodyId: 'p3' });
+    expect(state.selection).toEqual({ kind: 'body', bodyId: 'p3' });
+    expect(state.history).toHaveLength(historyLen);
+
+    // Wrap forwards p3 -> p1 -> p2
+    state = navigate(state, { type: 'step-peer', delta: 1 }, snapshot, index);
+    expect(state.camera).toMatchObject({ scale: 'planet', bodyId: 'p1' });
+    state = navigate(state, { type: 'step-peer', delta: 1 }, snapshot, index);
+    expect(state.camera).toMatchObject({ scale: 'planet', bodyId: 'p2' });
+    expect(state.history).toHaveLength(historyLen);
+
+    // Zoom into moon m1 (sibling moons under p1: m1, m2)
+    state = navigate(state, { type: 'zoom-body', bodyId: 'm1' }, snapshot, index);
+    const moonHistoryLen = state.history.length;
+
+    state = navigate(state, { type: 'step-peer', delta: 1 }, snapshot, index);
+    expect(state.camera).toMatchObject({ scale: 'planet', bodyId: 'm2' });
+    expect(state.selection).toEqual({ kind: 'body', bodyId: 'm2' });
+
+    state = navigate(state, { type: 'step-peer', delta: 1 }, snapshot, index);
+    expect(state.camera).toMatchObject({ scale: 'planet', bodyId: 'm1' });
+    expect(state.history).toHaveLength(moonHistoryLen);
+
+    // Solo planet in sys-2 is a no-op
+    state = navigate(state, { type: 'zoom-body', bodyId: 'p4' }, snapshot, index);
+    const solo = navigate(state, { type: 'step-peer', delta: 1 }, snapshot, index);
+    expect(solo).toBe(state);
+  });
+
+  test('zoom-system, crumbs, and entity selection actions update camera and selection', () => {
+    const { snapshot, index } = makeFixture();
+    let state = createInitialNavState({ demo: true, initialTab: 'universe', initialScale: null });
+
+    state = navigate(state, { type: 'select-machine', machineId: 'mach-1' }, snapshot, index);
+    expect(state.selection).toEqual({ kind: 'machine', machineId: 'mach-1' });
+
+    state = navigate(state, { type: 'crumb-machine', machineId: 'mach-1' }, snapshot, index);
+    expect(state.camera).toEqual({ tab: 'universe', scale: 'galaxy', machineId: 'mach-1' });
+    expect(state.selection).toEqual({ kind: 'none' });
+
+    state = navigate(state, { type: 'select-system', systemId: 'sys-1' }, snapshot, index);
+    expect(state.selection).toEqual({ kind: 'system', systemId: 'sys-1' });
+
+    // zoom-system with unknown system falls back to current machineId
+    state = navigate(state, { type: 'zoom-system', systemId: 'sys-unindexed' }, snapshot, index);
+    expect(state.camera).toEqual({
+      tab: 'universe',
+      scale: 'system',
+      machineId: 'mach-1',
+      systemId: 'sys-unindexed',
+    });
+
+    // zoom-system with indexed system resolves its own machineId
+    state = navigate(state, { type: 'zoom-system', systemId: 'sys-2' }, snapshot, index);
+    expect(state.camera).toEqual({
+      tab: 'universe',
+      scale: 'system',
+      machineId: 'mach-2',
+      systemId: 'sys-2',
+    });
+
+    state = navigate(state, { type: 'select-exchange', exchangeId: 'ex-1' }, snapshot, index);
+    expect(state.selection).toEqual({ kind: 'exchange', exchangeId: 'ex-1' });
+
+    state = navigate(state, { type: 'select-workstation', workstationId: 'ws-1' }, snapshot, index);
+    expect(state.selection).toEqual({ kind: 'workstation', workstationId: 'ws-1' });
+
+    state = navigate(state, { type: 'crumb-universe' }, snapshot, index);
+    expect(state.camera).toEqual({ tab: 'universe', scale: 'all' });
+    expect(state.selection).toEqual({ kind: 'none' });
+
+    state = navigate(state, { type: 'select-unclassified', factoryId: 'fac-1' }, snapshot, index);
+    expect(state.selection).toEqual({ kind: 'unclassified', factoryId: 'fac-1' });
+
+    state = navigate(state, { type: 'select-event', eventId: 'ev-1' }, snapshot, index);
+    expect(state.selection).toEqual({ kind: 'event', eventId: 'ev-1' });
+
+    state = navigate(state, { type: 'toggle-replay-event', eventId: 'ev-1' }, snapshot, index);
+    expect(state.replayEventId).toBe('ev-1');
+    state = navigate(state, { type: 'return-to-live' }, snapshot, index);
+    expect(state.replayEventId).toBeNull();
+  });
+});
+
+describe('factory actions: open-factory-decisions, toggle-phase, jump-to-card', () => {
+  test('open-factory-decisions jumps to first decision station and never Parked', () => {
+    const { snapshot, index } = makeFixture();
+    const initial = createInitialNavState({
+      demo: true,
+      initialTab: 'universe',
+      initialScale: null,
+    });
+
+    const next = navigate(initial, { type: 'open-factory-decisions' }, snapshot, index);
+    expect(next.camera).toEqual({ tab: 'factories', factoryId: 'fac-1' });
+    expect(next.selection).toEqual({
+      kind: 'station',
+      factoryId: 'fac-1',
+      stationId: 'st-human-1',
+    });
+    expect(next.history).toHaveLength(1);
+
+    // Factory with only a parked station selects none (never Parked)
+    const onFac2 = navigate(
+      initial,
+      { type: 'select-factory', factoryId: 'fac-2' },
+      snapshot,
+      index,
+    );
+    const fac2Decisions = navigate(onFac2, { type: 'open-factory-decisions' }, snapshot, index);
+    expect(fac2Decisions.camera).toEqual({ tab: 'factories', factoryId: 'fac-2' });
+    expect(fac2Decisions.selection).toEqual({ kind: 'none' });
+
+    // No factories in snapshot -> no-op
+    const emptySnapshot: SpacesPlusSnapshot = { ...snapshot, factories: [] };
+    const emptyIndex = indexSnapshot(emptySnapshot);
+    expect(navigate(initial, { type: 'open-factory-decisions' }, emptySnapshot, emptyIndex)).toBe(
+      initial,
+    );
+  });
+
+  test('toggle-phase initializes from defaultCollapsedPhases and toggles immutably', () => {
+    const { snapshot, index } = makeFixture();
+    const fac1 = snapshot.factories[0];
+    expect(fac1).toBeDefined();
+
+    const s0 = createInitialNavState({ demo: true, initialTab: 'factories', initialScale: null });
+    expect([...collapsedPhasesFor(s0, fac1 ?? null)]).toEqual(['phase-terminal']);
+    expect([...collapsedPhasesFor(s0, null)]).toEqual([]);
+
+    // Toggling non-default phase adds it alongside default-collapsed phase-terminal
+    const s1 = navigate(
+      s0,
+      { type: 'toggle-phase', factoryId: 'fac-1', phaseId: 'phase-carving' },
+      snapshot,
+      index,
+    );
+    expect(s0.collapsedPhasesByFactory).toEqual({});
+    expect([...collapsedPhasesFor(s1, fac1 ?? null)]).toEqual(['phase-terminal', 'phase-carving']);
+
+    // Toggling phase-terminal expands it without mutating s1
+    const s2 = navigate(
+      s1,
+      { type: 'toggle-phase', factoryId: 'fac-1', phaseId: 'phase-terminal' },
+      snapshot,
+      index,
+    );
+    expect(s1.collapsedPhasesByFactory['fac-1']).toEqual(['phase-terminal', 'phase-carving']);
+    expect(s2.collapsedPhasesByFactory['fac-1']).toEqual(['phase-carving']);
+
+    // Toggling the last remaining collapsed phase yields an explicit empty set (not default!)
+    const s3 = navigate(
+      s2,
+      { type: 'toggle-phase', factoryId: 'fac-1', phaseId: 'phase-carving' },
+      snapshot,
+      index,
+    );
+    expect([...collapsedPhasesFor(s3, fac1 ?? null)]).toEqual([]);
+  });
+
+  test('jump-to-card resolves card by number and is a no-op when missing', () => {
+    const { snapshot, index } = makeFixture();
+    const s0 = createInitialNavState({ demo: true, initialTab: 'universe', initialScale: null });
+
+    expect(
+      navigate(s0, { type: 'jump-to-card', factoryId: 'fac-1', cardNumber: 999 }, snapshot, index),
+    ).toBe(s0);
+
+    const jumped = navigate(
+      s0,
+      { type: 'jump-to-card', factoryId: 'fac-1', cardNumber: 42 },
+      snapshot,
+      index,
+    );
+    expect(jumped.camera).toEqual({ tab: 'factories', factoryId: 'fac-1' });
+    expect(jumped.selection).toEqual({
+      kind: 'card',
+      factoryId: 'fac-1',
+      cardId: 'card-42',
+      fromStationId: null,
+    });
+    expect(jumped.history).toHaveLength(1);
+  });
+});
+
+describe('resolveEscape, attention, replay, and toggle-demo', () => {
+  test('resolveEscape follows priority order: replay -> selection -> overlay close', () => {
+    const { snapshot, index } = makeFixture();
+    let state = createInitialNavState({ demo: true, initialTab: 'events', initialScale: null });
+    state = navigate(state, { type: 'toggle-replay-event', eventId: 'ev-1' }, snapshot, index);
+    state = navigate(state, { type: 'toggle-expanded-list', key: 'insp-moons' }, snapshot, index);
+    expect(state.replayEventId).toBe('ev-1');
+    expect(state.selection).toEqual({ kind: 'event', eventId: 'ev-1' });
+
+    // Step 1: exits replay first, preserves selection
+    const step1 = resolveEscape(state);
+    expect(step1.shouldCloseOverlay).toBe(false);
+    expect(step1.nextState.replayEventId).toBeNull();
+    expect(step1.nextState.selection).toEqual({ kind: 'event', eventId: 'ev-1' });
+
+    // Step 2: clears selection and inspector expanded keys
+    const step2 = resolveEscape(step1.nextState);
+    expect(step2.shouldCloseOverlay).toBe(false);
+    expect(step2.nextState.selection).toEqual({ kind: 'none' });
+    expect(step2.nextState.expandedLists).toEqual([]);
+
+    // Step 3: signals overlay close without changing state
+    const step3 = resolveEscape(step2.nextState);
+    expect(step3.shouldCloseOverlay).toBe(true);
+    expect(step3.nextState).toBe(step2.nextState);
+  });
+
+  test('open-needs-you toggles attention selection and clears attention expanded key on close', () => {
+    const { snapshot, index } = makeFixture();
+    let state = createInitialNavState({ demo: false, initialTab: null, initialScale: null });
+    state = navigate(state, { type: 'open-needs-you' }, snapshot, index);
+    expect(state.selection).toEqual({ kind: 'attention' });
+
+    state = navigate(state, { type: 'toggle-expanded-list', key: 'attention' }, snapshot, index);
+    state = navigate(state, { type: 'toggle-expanded-list', key: 'system-peers' }, snapshot, index);
+
+    state = navigate(state, { type: 'open-needs-you' }, snapshot, index);
+    expect(state.selection).toEqual({ kind: 'none' });
+    expect(state.expandedLists).toEqual(['system-peers']);
+  });
+
+  test('toggle-demo flips demoMode and resets history, filters, expandedLists, camera, and collapsed phases', () => {
+    const { snapshot, index } = makeFixture();
+    let state = createInitialNavState({ demo: false, initialTab: 'universe', initialScale: null });
+    state = navigate(state, { type: 'zoom-machine', machineId: 'mach-1' }, snapshot, index);
+    state = navigate(state, { type: 'switch-tab', tab: 'factories' }, snapshot, index);
+    state = navigate(state, { type: 'set-lane-filter', value: 'bug' }, snapshot, index);
+    state = navigate(state, { type: 'filter-event-kind', kind: 'completion' }, snapshot, index);
+    state = navigate(state, { type: 'toggle-family', epicNumber: 12 }, snapshot, index);
+    state = navigate(state, { type: 'toggle-replay-event', eventId: 'ev-1' }, snapshot, index);
+    state = navigate(state, { type: 'toggle-expanded-list', key: 'system-peers' }, snapshot, index);
+    state = navigate(
+      state,
+      { type: 'toggle-phase', factoryId: 'fac-1', phaseId: 'phase-carving' },
+      snapshot,
+      index,
+    );
+    state = navigate(state, { type: 'toggle-reduced-motion' }, snapshot, index);
+
+    const toggled = navigate(state, { type: 'toggle-demo' }, snapshot, index);
+    expect(toggled.demoMode).toBe(true);
+    expect(toggled.camera).toEqual({ tab: 'universe', scale: 'all' });
+    expect(toggled.selection).toEqual({ kind: 'none' });
+    expect(toggled.familyEpicNumber).toBeNull();
+    expect(toggled.laneFilter).toBe('');
+    expect(toggled.laneScrollAnchorId).toBeNull();
+    expect(toggled.eventFilter).toBe('all');
+    expect(toggled.replayEventId).toBeNull();
+    expect(toggled.expandedLists).toEqual([]);
+    expect(toggled.collapsedPhasesByFactory).toEqual({});
+    expect(toggled.history).toEqual([]);
+    expect(toggled.reducedMotion).toBe(true);
+  });
+});

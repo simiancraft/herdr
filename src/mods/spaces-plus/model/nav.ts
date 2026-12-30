@@ -1,0 +1,780 @@
+/**
+ * Pure navigation state machine for Spaces Plus.
+ * Imports ONLY from `./types.ts`, `./select.ts`, and `./factory.ts` — zero
+ * `herdr`, `gpui-kit`, or `gpui-base` dependencies so `bun test` runs cleanly.
+ */
+
+import { defaultCollapsedPhases, firstDecisionStationId } from './factory.ts';
+import type { SnapshotIndex } from './select.ts';
+import { activeFactory } from './select.ts';
+import type {
+  EventFilter,
+  Factory,
+  ScanMode,
+  SelectionTarget,
+  SpacesPlusSnapshot,
+  TopTab,
+  UniverseScale,
+} from './types.ts';
+
+const MAX_HISTORY_ENTRIES = 40;
+const EMPTY_PHASE_SET: ReadonlySet<string> = new Set();
+
+export type Camera =
+  | { tab: 'universe'; scale: 'all' }
+  | { tab: 'universe'; scale: 'galaxy'; machineId: string }
+  | { tab: 'universe'; scale: 'system'; machineId: string | null; systemId: string }
+  | {
+      tab: 'universe';
+      scale: 'planet';
+      machineId: string | null;
+      systemId: string | null;
+      bodyId: string;
+    }
+  | { tab: 'factories'; factoryId: string | null }
+  | { tab: 'agents' }
+  | { tab: 'events' };
+
+interface NavHistoryEntry {
+  camera: Camera;
+  scan: ScanMode;
+  selection: SelectionTarget;
+  familyEpicNumber: number | null;
+  laneFilter: string;
+  laneScrollAnchorId: string | null;
+  eventFilter: EventFilter;
+  collapsedPhasesByFactory: Record<string, string[]>;
+}
+
+export interface NavState {
+  demoMode: boolean;
+  camera: Camera;
+  scan: ScanMode;
+  selection: SelectionTarget;
+  familyEpicNumber: number | null;
+  laneFilter: string;
+  laneScrollAnchorId: string | null;
+  eventFilter: EventFilter;
+  replayEventId: string | null;
+  reducedMotion: boolean;
+  expandedLists: string[];
+  collapsedPhasesByFactory: Record<string, string[]>;
+  history: NavHistoryEntry[];
+}
+
+export type NavAction =
+  | { type: 'switch-tab'; tab: TopTab }
+  | { type: 'select-scan'; scan: ScanMode }
+  | { type: 'back' }
+  | { type: 'crumb-universe' }
+  | { type: 'crumb-machine'; machineId: string }
+  | { type: 'crumb-system'; systemId: string }
+  | { type: 'select-machine'; machineId: string }
+  | { type: 'zoom-machine'; machineId: string }
+  | { type: 'select-system'; systemId: string }
+  | { type: 'zoom-system'; systemId: string }
+  | { type: 'select-body'; bodyId: string }
+  | { type: 'zoom-body'; bodyId: string }
+  | { type: 'step-peer'; delta: -1 | 1 }
+  | { type: 'select-exchange'; exchangeId: string }
+  | { type: 'select-workstation'; workstationId: string }
+  | { type: 'select-factory'; factoryId: string }
+  | { type: 'select-station'; factoryId: string; stationId: string }
+  | { type: 'select-unclassified'; factoryId: string }
+  | { type: 'select-card'; factoryId: string; cardId: string; fromStationId: string | null }
+  | { type: 'jump-to-card'; factoryId: string; cardNumber: number }
+  | { type: 'toggle-phase'; factoryId: string; phaseId: string }
+  | { type: 'set-lane-filter'; value: string }
+  | { type: 'toggle-family'; epicNumber: number }
+  | { type: 'clear-family' }
+  | { type: 'open-needs-you' }
+  | { type: 'open-factory-decisions' }
+  | { type: 'select-event'; eventId: string }
+  | { type: 'toggle-replay-event'; eventId: string }
+  | { type: 'return-to-live' }
+  | { type: 'filter-event-kind'; kind: EventFilter }
+  | { type: 'toggle-demo' }
+  | { type: 'toggle-reduced-motion' }
+  | { type: 'toggle-expanded-list'; key: string }
+  | { type: 'close-inspector' };
+
+function cloneCollapsedPhases(
+  byFactory: Readonly<Record<string, readonly string[]>>,
+): Record<string, string[]> {
+  const copy: Record<string, string[]> = {};
+  for (const [factoryId, phaseIds] of Object.entries(byFactory)) {
+    copy[factoryId] = [...phaseIds];
+  }
+  return copy;
+}
+
+function makeHistoryEntry(
+  state: NavState,
+  laneScrollAnchorOverride?: string | null,
+): NavHistoryEntry {
+  return {
+    camera: state.camera,
+    scan: state.scan,
+    selection: state.selection,
+    familyEpicNumber: state.familyEpicNumber,
+    laneFilter: state.laneFilter,
+    laneScrollAnchorId:
+      laneScrollAnchorOverride !== undefined ? laneScrollAnchorOverride : state.laneScrollAnchorId,
+    eventFilter: state.eventFilter,
+    collapsedPhasesByFactory: cloneCollapsedPhases(state.collapsedPhasesByFactory),
+  };
+}
+
+function pushHistory(state: NavState, laneScrollAnchorOverride?: string | null): NavHistoryEntry[] {
+  const next = [...state.history, makeHistoryEntry(state, laneScrollAnchorOverride)];
+  if (next.length > MAX_HISTORY_ENTRIES) {
+    return next.slice(next.length - MAX_HISTORY_ENTRIES);
+  }
+  return next;
+}
+
+function defaultCameraForTab(tab: TopTab): Camera {
+  switch (tab) {
+    case 'universe':
+      return { tab: 'universe', scale: 'all' };
+    case 'factories':
+      return { tab: 'factories', factoryId: null };
+    case 'agents':
+      return { tab: 'agents' };
+    case 'events':
+      return { tab: 'events' };
+  }
+}
+
+function currentMachineId(camera: Camera): string | null {
+  if (camera.tab !== 'universe') return null;
+  switch (camera.scale) {
+    case 'all':
+      return null;
+    case 'galaxy':
+    case 'system':
+    case 'planet':
+      return camera.machineId;
+  }
+}
+
+function currentSystemId(camera: Camera): string | null {
+  if (camera.tab !== 'universe') return null;
+  switch (camera.scale) {
+    case 'all':
+    case 'galaxy':
+      return null;
+    case 'system':
+    case 'planet':
+      return camera.systemId;
+  }
+}
+
+function currentFactoryId(camera: Camera): string | null {
+  return camera.tab === 'factories' ? camera.factoryId : null;
+}
+
+function isInspectorExpandedKey(key: string): boolean {
+  return key.startsWith('insp-') || key === 'attention';
+}
+
+/**
+ * Builds the initial navigation state from parsed launch props.
+ * Zoomed universe scales (`galaxy`, `system`, `planet`) require a target id that does not exist
+ * before a snapshot is loaded, so universe cameras always initialize safely at `scale: 'all'`.
+ */
+export function createInitialNavState(opts: {
+  demo: boolean;
+  initialTab: TopTab | null;
+  initialScale: UniverseScale | null;
+}): NavState {
+  const tab: TopTab = opts.initialTab ?? 'universe';
+  const camera =
+    tab === 'universe' && opts.initialScale !== null
+      ? { tab: 'universe' as const, scale: 'all' as const }
+      : defaultCameraForTab(tab);
+
+  return {
+    demoMode: opts.demo,
+    camera,
+    scan: 'activity',
+    selection: { kind: 'none' },
+    familyEpicNumber: null,
+    laneFilter: '',
+    laneScrollAnchorId: null,
+    eventFilter: 'all',
+    replayEventId: null,
+    reducedMotion: false,
+    expandedLists: [],
+    collapsedPhasesByFactory: {},
+    history: [],
+  };
+}
+
+function universeCameraFields(camera: Extract<Camera, { tab: 'universe' }>): {
+  tab: TopTab;
+  scale: UniverseScale;
+  machineId: string | null;
+  systemId: string | null;
+  planetId: string | null;
+  factoryId: string | null;
+} {
+  switch (camera.scale) {
+    case 'all':
+      return {
+        tab: 'universe',
+        scale: 'all',
+        machineId: null,
+        systemId: null,
+        planetId: null,
+        factoryId: null,
+      };
+    case 'galaxy':
+      return {
+        tab: 'universe',
+        scale: 'galaxy',
+        machineId: camera.machineId,
+        systemId: null,
+        planetId: null,
+        factoryId: null,
+      };
+    case 'system':
+      return {
+        tab: 'universe',
+        scale: 'system',
+        machineId: camera.machineId,
+        systemId: camera.systemId,
+        planetId: null,
+        factoryId: null,
+      };
+    case 'planet':
+      return {
+        tab: 'universe',
+        scale: 'planet',
+        machineId: camera.machineId,
+        systemId: camera.systemId,
+        planetId: camera.bodyId,
+        factoryId: null,
+      };
+  }
+}
+
+/** Projects the discriminated `Camera` union into flat nullable fields for view renderers. */
+export function cameraFields(camera: Camera): {
+  tab: TopTab;
+  scale: UniverseScale;
+  machineId: string | null;
+  systemId: string | null;
+  planetId: string | null;
+  factoryId: string | null;
+} {
+  switch (camera.tab) {
+    case 'universe':
+      return universeCameraFields(camera);
+    case 'factories':
+      return {
+        tab: 'factories',
+        scale: 'all',
+        machineId: null,
+        systemId: null,
+        planetId: null,
+        factoryId: camera.factoryId,
+      };
+    case 'agents':
+      return {
+        tab: 'agents',
+        scale: 'all',
+        machineId: null,
+        systemId: null,
+        planetId: null,
+        factoryId: null,
+      };
+    case 'events':
+      return {
+        tab: 'events',
+        scale: 'all',
+        machineId: null,
+        systemId: null,
+        planetId: null,
+        factoryId: null,
+      };
+  }
+}
+
+/** Resolves the effective collapsed phase set for `factory`, falling back to blueprint defaults. */
+export function collapsedPhasesFor(state: NavState, factory: Factory | null): ReadonlySet<string> {
+  if (factory === null) {
+    return EMPTY_PHASE_SET;
+  }
+  const recorded = state.collapsedPhasesByFactory[factory.id];
+  if (recorded !== undefined) {
+    return new Set(recorded);
+  }
+  return defaultCollapsedPhases(factory);
+}
+
+/**
+ * Resolves an Escape key press in strict priority order:
+ * 1. Exit replay mode if active.
+ * 2. Close the current inspector selection if open.
+ * 3. Signal that the host overlay should close.
+ */
+export function resolveEscape(state: NavState): {
+  nextState: NavState;
+  shouldCloseOverlay: boolean;
+} {
+  if (state.replayEventId !== null) {
+    return {
+      nextState: { ...state, replayEventId: null },
+      shouldCloseOverlay: false,
+    };
+  }
+  if (state.selection.kind !== 'none') {
+    return {
+      nextState: {
+        ...state,
+        selection: { kind: 'none' },
+        expandedLists: state.expandedLists.filter((key) => !isInspectorExpandedKey(key)),
+      },
+      shouldCloseOverlay: false,
+    };
+  }
+  return {
+    nextState: state,
+    shouldCloseOverlay: true,
+  };
+}
+
+/** Pure state transition function for all Spaces Plus navigation and view controls. */
+export function navigate(
+  state: NavState,
+  action: NavAction,
+  snapshot: SpacesPlusSnapshot,
+  index: SnapshotIndex,
+): NavState {
+  switch (action.type) {
+    case 'switch-tab': {
+      if (state.camera.tab === action.tab) {
+        return state;
+      }
+      return {
+        ...state,
+        camera: defaultCameraForTab(action.tab),
+        selection: { kind: 'none' },
+        expandedLists: [],
+        history: pushHistory(state),
+      };
+    }
+
+    case 'select-scan': {
+      if (state.scan === action.scan) {
+        return state;
+      }
+      return { ...state, scan: action.scan };
+    }
+
+    case 'back': {
+      if (state.history.length === 0) {
+        return state;
+      }
+      const prev = state.history[state.history.length - 1];
+      if (prev === undefined) {
+        return state;
+      }
+      return {
+        ...state,
+        camera: prev.camera,
+        scan: prev.scan,
+        selection: prev.selection,
+        familyEpicNumber: prev.familyEpicNumber,
+        laneFilter: prev.laneFilter,
+        laneScrollAnchorId: prev.laneScrollAnchorId,
+        eventFilter: prev.eventFilter,
+        collapsedPhasesByFactory: cloneCollapsedPhases(prev.collapsedPhasesByFactory),
+        expandedLists: [],
+        history: state.history.slice(0, -1),
+      };
+    }
+
+    case 'crumb-universe': {
+      return {
+        ...state,
+        camera: { tab: 'universe', scale: 'all' },
+        selection: { kind: 'none' },
+        expandedLists: [],
+        history: pushHistory(state),
+      };
+    }
+
+    case 'crumb-machine': {
+      return {
+        ...state,
+        camera: { tab: 'universe', scale: 'galaxy', machineId: action.machineId },
+        selection: { kind: 'none' },
+        expandedLists: [],
+        history: pushHistory(state),
+      };
+    }
+
+    case 'crumb-system': {
+      return {
+        ...state,
+        camera: {
+          tab: 'universe',
+          scale: 'system',
+          machineId: index.systemById.get(action.systemId)?.machineId ?? null,
+          systemId: action.systemId,
+        },
+        selection: { kind: 'none' },
+        expandedLists: [],
+        history: pushHistory(state),
+      };
+    }
+
+    case 'select-machine': {
+      return {
+        ...state,
+        selection: { kind: 'machine', machineId: action.machineId },
+      };
+    }
+
+    case 'zoom-machine': {
+      return {
+        ...state,
+        camera: { tab: 'universe', scale: 'galaxy', machineId: action.machineId },
+        selection: { kind: 'none' },
+        expandedLists: [],
+        history: pushHistory(state),
+      };
+    }
+
+    case 'select-system': {
+      return {
+        ...state,
+        selection: { kind: 'system', systemId: action.systemId },
+      };
+    }
+
+    case 'zoom-system': {
+      const machineId =
+        index.systemById.get(action.systemId)?.machineId ?? currentMachineId(state.camera);
+      return {
+        ...state,
+        camera: {
+          tab: 'universe',
+          scale: 'system',
+          machineId,
+          systemId: action.systemId,
+        },
+        selection: { kind: 'none' },
+        expandedLists: [],
+        history: pushHistory(state),
+      };
+    }
+
+    case 'select-body': {
+      return {
+        ...state,
+        selection: { kind: 'body', bodyId: action.bodyId },
+      };
+    }
+
+    case 'zoom-body': {
+      const body = index.bodyById.get(action.bodyId);
+      const machineId = body?.machineId ?? currentMachineId(state.camera);
+      const systemId = body?.systemId ?? currentSystemId(state.camera);
+      return {
+        ...state,
+        camera: {
+          tab: 'universe',
+          scale: 'planet',
+          machineId,
+          systemId,
+          bodyId: action.bodyId,
+        },
+        selection: { kind: 'body', bodyId: action.bodyId },
+        expandedLists: [],
+        history: pushHistory(state),
+      };
+    }
+
+    case 'step-peer': {
+      if (state.camera.tab !== 'universe' || state.camera.scale !== 'planet') {
+        return state;
+      }
+      const current = index.bodyById.get(state.camera.bodyId);
+      if (current === undefined) {
+        return state;
+      }
+      const peers =
+        current.role === 'planet'
+          ? (index.peersBySystem.get(current.systemId) ?? [])
+          : current.parentId !== null
+            ? (index.moonsByParent.get(current.parentId) ?? [])
+            : [];
+      if (peers.length <= 1) {
+        return state;
+      }
+      const idx = peers.findIndex((peer) => peer.id === current.id);
+      if (idx < 0) {
+        return state;
+      }
+      const nextIdx = (idx + action.delta + peers.length) % peers.length;
+      const next = peers[nextIdx];
+      if (next === undefined) {
+        return state;
+      }
+      return {
+        ...state,
+        camera: {
+          tab: 'universe',
+          scale: 'planet',
+          machineId: next.machineId,
+          systemId: next.systemId,
+          bodyId: next.id,
+        },
+        selection: { kind: 'body', bodyId: next.id },
+      };
+    }
+
+    case 'select-exchange': {
+      return {
+        ...state,
+        selection: { kind: 'exchange', exchangeId: action.exchangeId },
+      };
+    }
+
+    case 'select-workstation': {
+      return {
+        ...state,
+        selection: { kind: 'workstation', workstationId: action.workstationId },
+      };
+    }
+
+    case 'select-factory': {
+      const sameFactory =
+        state.camera.tab === 'factories' && state.camera.factoryId === action.factoryId;
+      return {
+        ...state,
+        camera: { tab: 'factories', factoryId: action.factoryId },
+        selection: { kind: 'none' },
+        laneScrollAnchorId: sameFactory ? state.laneScrollAnchorId : null,
+      };
+    }
+
+    case 'select-station': {
+      const sameStation =
+        state.selection.kind === 'station' &&
+        state.selection.factoryId === action.factoryId &&
+        state.selection.stationId === action.stationId;
+      const camera: Camera =
+        state.camera.tab === 'factories'
+          ? { tab: 'factories', factoryId: action.factoryId }
+          : state.camera;
+      return {
+        ...state,
+        camera,
+        selection: { kind: 'station', factoryId: action.factoryId, stationId: action.stationId },
+        laneScrollAnchorId: sameStation ? state.laneScrollAnchorId : null,
+      };
+    }
+
+    case 'select-unclassified': {
+      const sameUnclassified =
+        state.selection.kind === 'unclassified' && state.selection.factoryId === action.factoryId;
+      const camera: Camera =
+        state.camera.tab === 'factories'
+          ? { tab: 'factories', factoryId: action.factoryId }
+          : state.camera;
+      return {
+        ...state,
+        camera,
+        selection: { kind: 'unclassified', factoryId: action.factoryId },
+        laneScrollAnchorId: sameUnclassified ? state.laneScrollAnchorId : null,
+      };
+    }
+
+    case 'select-card': {
+      const camera: Camera =
+        state.camera.tab === 'factories' && state.camera.factoryId === action.factoryId
+          ? state.camera
+          : { tab: 'factories', factoryId: action.factoryId };
+      return {
+        ...state,
+        camera,
+        selection: {
+          kind: 'card',
+          factoryId: action.factoryId,
+          cardId: action.cardId,
+          fromStationId: action.fromStationId,
+        },
+        history: pushHistory(state, action.cardId),
+      };
+    }
+
+    case 'jump-to-card': {
+      const factory = index.factoryById.get(action.factoryId);
+      const factoryIndex = index.factoryIndexById.get(action.factoryId);
+      const card = factoryIndex?.cardByNumber.get(action.cardNumber);
+      if (factory === undefined || card === undefined) {
+        return state;
+      }
+      return {
+        ...state,
+        camera: { tab: 'factories', factoryId: factory.id },
+        selection: {
+          kind: 'card',
+          factoryId: factory.id,
+          cardId: card.id,
+          fromStationId: null,
+        },
+        expandedLists: [],
+        history: pushHistory(state),
+      };
+    }
+
+    case 'toggle-phase': {
+      const existing = state.collapsedPhasesByFactory[action.factoryId];
+      let currentPhases: string[];
+      if (existing !== undefined) {
+        currentPhases = existing;
+      } else {
+        const factory = index.factoryById.get(action.factoryId);
+        currentPhases = factory !== undefined ? [...defaultCollapsedPhases(factory)] : [];
+      }
+      const nextPhases = currentPhases.includes(action.phaseId)
+        ? currentPhases.filter((id) => id !== action.phaseId)
+        : [...currentPhases, action.phaseId];
+      return {
+        ...state,
+        collapsedPhasesByFactory: {
+          ...state.collapsedPhasesByFactory,
+          [action.factoryId]: nextPhases,
+        },
+      };
+    }
+
+    case 'set-lane-filter': {
+      if (state.laneFilter === action.value) {
+        return state;
+      }
+      return { ...state, laneFilter: action.value };
+    }
+
+    case 'toggle-family': {
+      return {
+        ...state,
+        familyEpicNumber: state.familyEpicNumber === action.epicNumber ? null : action.epicNumber,
+      };
+    }
+
+    case 'clear-family': {
+      if (state.familyEpicNumber === null) {
+        return state;
+      }
+      return { ...state, familyEpicNumber: null };
+    }
+
+    case 'open-needs-you': {
+      if (state.selection.kind === 'attention') {
+        return {
+          ...state,
+          selection: { kind: 'none' },
+          expandedLists: state.expandedLists.filter((key) => key !== 'attention'),
+        };
+      }
+      return {
+        ...state,
+        selection: { kind: 'attention' },
+      };
+    }
+
+    case 'open-factory-decisions': {
+      const fac = activeFactory(snapshot, index, currentFactoryId(state.camera));
+      if (fac === null) {
+        return state;
+      }
+      const decisionStationId = firstDecisionStationId(fac);
+      return {
+        ...state,
+        camera: { tab: 'factories', factoryId: fac.id },
+        selection:
+          decisionStationId !== null
+            ? { kind: 'station', factoryId: fac.id, stationId: decisionStationId }
+            : { kind: 'none' },
+        laneScrollAnchorId: null,
+        expandedLists: [],
+        history: pushHistory(state),
+      };
+    }
+
+    case 'select-event': {
+      return {
+        ...state,
+        selection: { kind: 'event', eventId: action.eventId },
+      };
+    }
+
+    case 'toggle-replay-event': {
+      return {
+        ...state,
+        replayEventId: state.replayEventId === action.eventId ? null : action.eventId,
+        selection: { kind: 'event', eventId: action.eventId },
+      };
+    }
+
+    case 'return-to-live': {
+      if (state.replayEventId === null) {
+        return state;
+      }
+      return { ...state, replayEventId: null };
+    }
+
+    case 'filter-event-kind': {
+      if (state.eventFilter === action.kind) {
+        return state;
+      }
+      return { ...state, eventFilter: action.kind };
+    }
+
+    case 'toggle-demo': {
+      return {
+        ...state,
+        demoMode: !state.demoMode,
+        camera: { tab: 'universe', scale: 'all' },
+        selection: { kind: 'none' },
+        familyEpicNumber: null,
+        laneFilter: '',
+        laneScrollAnchorId: null,
+        eventFilter: 'all',
+        replayEventId: null,
+        expandedLists: [],
+        collapsedPhasesByFactory: {},
+        history: [],
+      };
+    }
+
+    case 'toggle-reduced-motion': {
+      return { ...state, reducedMotion: !state.reducedMotion };
+    }
+
+    case 'toggle-expanded-list': {
+      const expandedLists = state.expandedLists.includes(action.key)
+        ? state.expandedLists.filter((key) => key !== action.key)
+        : [...state.expandedLists, action.key];
+      return { ...state, expandedLists };
+    }
+
+    case 'close-inspector': {
+      const expandedLists = state.expandedLists.filter((key) => !isInspectorExpandedKey(key));
+      if (state.selection.kind === 'none' && expandedLists.length === state.expandedLists.length) {
+        return state;
+      }
+      return {
+        ...state,
+        selection: { kind: 'none' },
+        expandedLists,
+      };
+    }
+  }
+}

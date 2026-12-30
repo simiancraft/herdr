@@ -1,24 +1,38 @@
 import { InputState } from 'gpui-base';
-import type { AsyncContext, Context, FocusHandle, KeyEvent, NativeElement } from 'gpui-kit';
+import type { AsyncContext, Context, FocusHandle, KeyEvent, NativeElement, Task } from 'gpui-kit';
 import { image, View } from 'gpui-kit';
-import { checking, closeOverlay, window as herdrWindow, openOverlay, props, run } from 'herdr';
+import { checking, window as herdrWindow } from 'herdr';
+import {
+  assistTerminal,
+  closeModOverlay,
+  focusTerminal,
+  openExternalUrl,
+  peekTerminal,
+  pinTerminal,
+} from './io/commands.ts';
 import { readHerdrInput } from './io/herdr.ts';
+import type { ParsedModProps } from './io/props.ts';
+import { readModProps } from './io/props.ts';
 import { ART } from './model/assets.ts';
 import { buildDemoSnapshot } from './model/demo.ts';
-import { defaultCollapsedPhases, firstDecisionStationId } from './model/factory.ts';
 import { buildLiveSnapshot } from './model/live.ts';
+import type { NavAction, NavState } from './model/nav.ts';
+import {
+  cameraFields,
+  collapsedPhasesFor,
+  createInitialNavState,
+  navigate,
+  resolveEscape,
+} from './model/nav.ts';
 import type { SnapshotIndex } from './model/select.ts';
 import { activeFactory, indexSnapshot, sameLiveInput } from './model/select.ts';
 import type {
   Body,
   EventFilter,
   LiveInput,
-  NavSnapshot,
   ScanMode,
-  SelectionTarget,
   SpacesPlusSnapshot,
   TopTab,
-  UniverseScale,
 } from './model/types.ts';
 import { renderFactoryCanvas } from './ui/factory.ts';
 import { renderInspector } from './ui/inspector.ts';
@@ -28,57 +42,26 @@ import { renderAgentsTab, renderEventsTab } from './ui/tabs.ts';
 import { uiTokens } from './ui/theme.ts';
 import { renderUniverseCanvas } from './ui/universe.ts';
 
-const EMPTY_PHASE_SET: ReadonlySet<string> = new Set();
+const SIZE_BUCKET_PX = 32;
+const NARROW_WINDOW_W = 960;
+const DOUBLE_CLICK_MS = 350;
 
-interface ParsedProps {
-  demo: boolean;
-  overlay: string | null;
-  initialTab: TopTab | null;
-  initialScale: UniverseScale | null;
-}
-
-function readModProps(): ParsedProps {
-  const raw: unknown = props();
-  if (typeof raw !== 'object' || raw === null) {
-    return { demo: false, overlay: null, initialTab: null, initialScale: null };
-  }
-  const rec = raw as Record<string, unknown>;
-  const demo = rec.demo === true;
-  const overlay = typeof rec.overlay === 'string' && rec.overlay.length > 0 ? rec.overlay : null;
-  const tabRaw = rec.tab;
-  const initialTab: TopTab | null =
-    tabRaw === 'universe' || tabRaw === 'factories' || tabRaw === 'agents' || tabRaw === 'events'
-      ? tabRaw
-      : null;
-  const scaleRaw = rec.scale;
-  const initialScale: UniverseScale | null =
-    scaleRaw === 'all' || scaleRaw === 'universe'
-      ? 'all'
-      : scaleRaw === 'galaxy' || scaleRaw === 'system' || scaleRaw === 'planet'
-        ? scaleRaw
-        : null;
-  return { demo, overlay, initialTab, initialScale };
+function quantizeSize(px: number): number {
+  return Math.max(SIZE_BUCKET_PX, Math.round(px / SIZE_BUCKET_PX) * SIZE_BUCKET_PX);
 }
 
 export default class SpacesPlus extends View {
+  private modProps: ParsedModProps = {
+    demo: false,
+    overlay: null,
+    initialTab: null,
+    initialScale: null,
+  };
+  private nav: NavState = createInitialNavState(this.modProps);
   private focusHandle: FocusHandle | null = null;
   private laneSearchInput: InputState | null = null;
-  private laneFilter = '';
-  private demoMode = false;
-  private tab: TopTab = 'universe';
-  private scale: UniverseScale = 'all';
-  private scan: ScanMode = 'activity';
-  private machineId: string | null = null;
-  private systemId: string | null = null;
-  private planetId: string | null = null;
-  private factoryId: string | null = null;
-  private selection: SelectionTarget = { kind: 'none' };
-  private familyEpicNumber: number | null = null;
-  private eventFilter: EventFilter = 'all';
-  private replayEventId: string | null = null;
-  private reducedMotion = false;
-  private collapsedPhasesByFactory = new Map<string, Set<string>>();
-  private history: NavSnapshot[] = [];
+  private clockTask: Task | null = null;
+  private syncingFilterInput = false;
   private viewportWidth = 1600;
   private viewportHeight = 960;
   private nowMs = Date.now();
@@ -88,30 +71,146 @@ export default class SpacesPlus extends View {
   private cachedDemoSnapshot: SpacesPlusSnapshot | null = null;
   private cachedDemoIndex: SnapshotIndex | null = null;
   private lastAgentClick: { id: string; atMs: number } | null = null;
-  private expandedLists = new Set<string>();
+
+  private readonly universeHandlers = {
+    onSelectMachine: (machineId: string, cx: Context) =>
+      this.dispatch({ type: 'select-machine', machineId }, cx),
+    onZoomMachine: (machineId: string, cx: Context) =>
+      this.dispatch({ type: 'zoom-machine', machineId }, cx),
+    onSelectSystem: (systemId: string, cx: Context) =>
+      this.dispatch({ type: 'select-system', systemId }, cx),
+    onZoomSystem: (systemId: string, cx: Context) =>
+      this.dispatch({ type: 'zoom-system', systemId }, cx),
+    onSelectPlanet: (bodyId: string, cx: Context) =>
+      this.dispatch({ type: 'select-body', bodyId }, cx),
+    onZoomPlanet: (bodyId: string, cx: Context) => this.dispatch({ type: 'zoom-body', bodyId }, cx),
+    onSelectExchange: (exchangeId: string, cx: Context) =>
+      this.dispatch({ type: 'select-exchange', exchangeId }, cx),
+    onSelectWorkstation: (workstationId: string, cx: Context) =>
+      this.dispatch({ type: 'select-workstation', workstationId }, cx),
+    onJumpToIssue: (factoryId: string, cardNumber: number, cx: Context) =>
+      this.dispatch({ type: 'jump-to-card', factoryId, cardNumber }, cx),
+    onToggleExpandedList: (key: string, cx: Context) =>
+      this.dispatch({ type: 'toggle-expanded-list', key }, cx),
+  };
+
+  private readonly factoryHandlers = {
+    onSelectStation: (factoryId: string, stationId: string, cx: Context) =>
+      this.dispatch({ type: 'select-station', factoryId, stationId }, cx),
+    onSelectUnclassified: (factoryId: string, cx: Context) =>
+      this.dispatch({ type: 'select-unclassified', factoryId }, cx),
+    onSelectIssue: (factoryId: string, cardId: string, fromStationId: string | null, cx: Context) =>
+      this.dispatch({ type: 'select-card', factoryId, cardId, fromStationId }, cx),
+    onTogglePhase: (phaseId: string, cx: Context) => {
+      const { snapshot, index } = this.currentData();
+      const fac = activeFactory(snapshot, index, cameraFields(this.nav.camera).factoryId);
+      if (fac === null) return;
+      this.dispatch({ type: 'toggle-phase', factoryId: fac.id, phaseId }, cx);
+    },
+    onClearFamily: (cx: Context) => this.dispatch({ type: 'clear-family' }, cx),
+  };
+
+  private readonly shellHandlers = {
+    onSelectTab: (tab: TopTab, cx: Context) => this.dispatch({ type: 'switch-tab', tab }, cx),
+    onSelectScan: (scan: ScanMode, cx: Context) => this.dispatch({ type: 'select-scan', scan }, cx),
+    onBack: (cx: Context) => this.dispatch({ type: 'back' }, cx),
+    onCrumbUniverse: (cx: Context) => this.dispatch({ type: 'crumb-universe' }, cx),
+    onCrumbMachine: (machineId: string, cx: Context) =>
+      this.dispatch({ type: 'crumb-machine', machineId }, cx),
+    onCrumbSystem: (systemId: string, cx: Context) =>
+      this.dispatch({ type: 'crumb-system', systemId }, cx),
+    onOpenNeedsYou: (cx: Context) => this.dispatch({ type: 'open-needs-you' }, cx),
+    onOpenFactoryDecisions: (cx: Context) => this.dispatch({ type: 'open-factory-decisions' }, cx),
+    onToggleDemo: (cx: Context) => this.dispatch({ type: 'toggle-demo' }, cx),
+    onCloseOverlay: (_cx: Context) => {
+      closeModOverlay(this.modProps.overlay);
+    },
+    onPeerPrev: (cx: Context) => this.dispatch({ type: 'step-peer', delta: -1 }, cx),
+    onPeerNext: (cx: Context) => this.dispatch({ type: 'step-peer', delta: 1 }, cx),
+    onSelectFactory: (factoryId: string, cx: Context) =>
+      this.dispatch({ type: 'select-factory', factoryId }, cx),
+    onSelectReplayEvent: (eventId: string, cx: Context) =>
+      this.dispatch({ type: 'toggle-replay-event', eventId }, cx),
+    onReturnToLive: (cx: Context) => this.dispatch({ type: 'return-to-live' }, cx),
+    onToggleReducedMotion: (cx: Context) => this.dispatch({ type: 'toggle-reduced-motion' }, cx),
+  };
+
+  private readonly inspectorHandlers = {
+    onCloseInspector: (cx: Context) => this.dispatch({ type: 'close-inspector' }, cx),
+    onZoomMachine: this.universeHandlers.onZoomMachine,
+    onZoomSystem: this.universeHandlers.onZoomSystem,
+    onZoomPlanet: this.universeHandlers.onZoomPlanet,
+    onSelectPlanet: this.universeHandlers.onSelectPlanet,
+    onSelectExchange: this.universeHandlers.onSelectExchange,
+    onSelectWorkstation: this.universeHandlers.onSelectWorkstation,
+    onSelectIssue: this.factoryHandlers.onSelectIssue,
+    onSelectStation: this.factoryHandlers.onSelectStation,
+    onJumpToIssue: this.universeHandlers.onJumpToIssue,
+    onShowFamily: (epicNumber: number, cx: Context) =>
+      this.dispatch({ type: 'toggle-family', epicNumber }, cx),
+    onPeekAgent: (body: Body, _cx: Context) => {
+      if (!this.canRunLiveActions()) return;
+      peekTerminal(body, this.modProps.overlay);
+    },
+    onAssistAgent: (body: Body, _cx: Context) => {
+      if (!this.canRunLiveActions()) return;
+      assistTerminal(body, this.modProps.overlay);
+    },
+    onFocusAgent: (body: Body, _cx: Context) => {
+      if (!this.canRunLiveActions()) return;
+      focusTerminal(body, this.modProps.overlay);
+    },
+    onTogglePinAgent: (body: Body, cx: Context) => {
+      if (!this.canRunLiveActions() || body.pinned === null) return;
+      const result = pinTerminal(body);
+      if (result.error === null) cx.notify();
+    },
+    onOpenExternalUrl: (url: string, cx: Context) => {
+      if (!this.canRunLiveActions()) return;
+      openExternalUrl(url, cx);
+    },
+    onToggleExpandedList: (key: string, cx: Context) =>
+      this.dispatch({ type: 'toggle-expanded-list', key }, cx),
+  };
+
+  private readonly secondaryHandlers = {
+    onClickAgentRow: (bodyId: string, cx: Context) => {
+      const now = Date.now();
+      if (
+        this.lastAgentClick !== null &&
+        this.lastAgentClick.id === bodyId &&
+        now - this.lastAgentClick.atMs <= DOUBLE_CLICK_MS
+      ) {
+        this.lastAgentClick = null;
+        this.dispatch({ type: 'zoom-body', bodyId }, cx);
+      } else {
+        this.lastAgentClick = { id: bodyId, atMs: now };
+        this.dispatch({ type: 'select-body', bodyId }, cx);
+      }
+    },
+    onSelectEvent: (eventId: string, cx: Context) =>
+      this.dispatch({ type: 'select-event', eventId }, cx),
+    onFilterEventKind: (kind: EventFilter, cx: Context) =>
+      this.dispatch({ type: 'filter-event-kind', kind }, cx),
+  };
 
   override init(_props: unknown, cx: AsyncContext): void {
-    const parsed = readModProps();
-    this.demoMode = parsed.demo;
-    if (parsed.initialTab) {
-      this.tab = parsed.initialTab;
-    }
-    if (parsed.initialScale) {
-      this.scale = parsed.initialScale;
-    }
+    this.modProps = readModProps();
+    this.nav = createInitialNavState(this.modProps);
     this.focusHandle = cx.focus_handle();
-    if (!checking() && parsed.overlay !== null) {
+    if (!checking() && this.modProps.overlay !== null) {
       this.focusHandle.focus();
     }
 
     this.laneSearchInput = InputState.new({ placeholder: 'Filter cards by #, title, or wait...' });
     this.laneSearchInput.on('change', (_e, innerCx) => {
-      this.laneFilter = this.laneSearchInput?.value() ?? '';
-      innerCx.notify();
+      if (this.syncingFilterInput) return;
+      const value = this.laneSearchInput?.value() ?? '';
+      this.dispatch({ type: 'set-lane-filter', value }, innerCx);
     });
 
     if (!checking()) {
-      cx.timer.every(15_000, (tickCx) => {
+      this.clockTask = cx.timer.every(15_000, (tickCx) => {
         if (herdrWindow()?.visible === false) return;
         this.nowMs = Date.now();
         tickCx.notify();
@@ -119,8 +218,15 @@ export default class SpacesPlus extends View {
     }
   }
 
+  override close(_cx: AsyncContext): void {
+    if (this.clockTask !== null) {
+      this.clockTask.cancel();
+      this.clockTask = null;
+    }
+  }
+
   private currentData(): { snapshot: SpacesPlusSnapshot; index: SnapshotIndex } {
-    if (this.demoMode) {
+    if (this.nav.demoMode) {
       if (this.cachedDemoSnapshot !== null && this.cachedDemoIndex !== null) {
         return { snapshot: this.cachedDemoSnapshot, index: this.cachedDemoIndex };
       }
@@ -149,78 +255,33 @@ export default class SpacesPlus extends View {
   }
 
   private canRunLiveActions(): boolean {
-    return !this.demoMode && this.replayEventId === null;
+    return !this.nav.demoMode && this.nav.replayEventId === null;
   }
 
-  private toggleExpandedList(key: string, cx: Context): void {
-    if (this.expandedLists.has(key)) {
-      this.expandedLists.delete(key);
-    } else {
-      this.expandedLists.add(key);
+  private syncFilterInput(nextFilter: string): void {
+    if (this.laneSearchInput === null) return;
+    if (this.laneSearchInput.value() === nextFilter) return;
+    this.syncingFilterInput = true;
+    try {
+      this.laneSearchInput.set_value(nextFilter);
+    } finally {
+      this.syncingFilterInput = false;
+    }
+  }
+
+  private dispatch(action: NavAction, cx: Context): void {
+    const { snapshot, index } = this.currentData();
+    const next = navigate(this.nav, action, snapshot, index);
+    if (next === this.nav) return;
+    const prevFilter = this.nav.laneFilter;
+    this.nav = next;
+    if (next.laneFilter !== prevFilter) {
+      this.syncFilterInput(next.laneFilter);
     }
     cx.notify();
   }
 
-  private switchTab(nextTab: TopTab, cx: Context): void {
-    if (this.tab === nextTab) return;
-    this.pushHistory();
-    this.tab = nextTab;
-    this.selection = { kind: 'none' };
-    this.expandedLists.clear();
-    cx.notify();
-  }
-
-  private pushHistory(): void {
-    this.history.push({
-      tab: this.tab,
-      scale: this.scale,
-      machineId: this.machineId,
-      systemId: this.systemId,
-      planetId: this.planetId,
-      factoryId: this.factoryId,
-      selection: this.selection,
-      familyEpicNumber: this.familyEpicNumber,
-    });
-    if (this.history.length > 40) {
-      this.history.shift();
-    }
-  }
-
-  private popHistory(cx: Context): void {
-    const prev = this.history.pop();
-    if (!prev) return;
-    this.tab = prev.tab;
-    this.scale = prev.scale;
-    this.machineId = prev.machineId;
-    this.systemId = prev.systemId;
-    this.planetId = prev.planetId;
-    this.factoryId = prev.factoryId;
-    this.selection = prev.selection;
-    this.familyEpicNumber = prev.familyEpicNumber;
-    cx.notify();
-  }
-
-  private stepPeer(delta: number, index: SnapshotIndex, cx: Context): void {
-    const current = this.planetId !== null ? index.bodyById.get(this.planetId) : undefined;
-    if (!current) return;
-    const peers =
-      current.role === 'planet'
-        ? (index.peersBySystem.get(current.systemId) ?? [])
-        : current.parentId !== null
-          ? (index.moonsByParent.get(current.parentId) ?? [])
-          : [];
-    if (peers.length <= 1) return;
-    const idx = peers.findIndex((p) => p.id === current.id);
-    if (idx < 0) return;
-    const nextIdx = (idx + delta + peers.length) % peers.length;
-    const next = peers[nextIdx];
-    if (!next) return;
-    this.planetId = next.id;
-    this.selection = { kind: 'body', bodyId: next.id };
-    cx.notify();
-  }
-
-  private handleKeyDown(event: KeyEvent, index: SnapshotIndex, cx: Context): void {
+  private handleKeyDown(event: KeyEvent, cx: Context): void {
     if (!this.focusHandle?.is_focused()) {
       if (event.key === 'escape') {
         this.laneSearchInput?.blur();
@@ -231,431 +292,142 @@ export default class SpacesPlus extends View {
     }
 
     if (event.key === 'escape') {
-      if (this.replayEventId !== null) {
-        this.replayEventId = null;
+      const { nextState, shouldCloseOverlay } = resolveEscape(this.nav);
+      if (nextState !== this.nav) {
+        this.nav = nextState;
         cx.notify();
-        return;
-      }
-      if (this.selection.kind !== 'none') {
-        this.selection = { kind: 'none' };
-        cx.notify();
-        return;
-      }
-      const overlayId = readModProps().overlay;
-      if (overlayId) {
-        closeOverlay(overlayId);
+      } else if (shouldCloseOverlay) {
+        closeModOverlay(this.modProps.overlay);
       }
       return;
     }
 
-    if (event.key === 'backspace' && this.history.length > 0) {
-      this.popHistory(cx);
+    if (event.key === 'backspace' && this.nav.history.length > 0) {
+      this.dispatch({ type: 'back' }, cx);
       return;
     }
 
     if (event.key === '1') {
-      this.switchTab('universe', cx);
+      this.dispatch({ type: 'switch-tab', tab: 'universe' }, cx);
     } else if (event.key === '2') {
-      this.switchTab('factories', cx);
+      this.dispatch({ type: 'switch-tab', tab: 'factories' }, cx);
     } else if (event.key === '3') {
-      this.switchTab('agents', cx);
+      this.dispatch({ type: 'switch-tab', tab: 'agents' }, cx);
     } else if (event.key === '4') {
-      this.switchTab('events', cx);
+      this.dispatch({ type: 'switch-tab', tab: 'events' }, cx);
     } else if (event.key === 'm') {
-      this.reducedMotion = !this.reducedMotion;
-      cx.notify();
-    } else if (event.key === '[' && this.scale === 'planet') {
-      this.stepPeer(-1, index, cx);
-    } else if (event.key === ']' && this.scale === 'planet') {
-      this.stepPeer(1, index, cx);
+      this.dispatch({ type: 'toggle-reduced-motion' }, cx);
+    } else if (event.key === '[') {
+      this.dispatch({ type: 'step-peer', delta: -1 }, cx);
+    } else if (event.key === ']') {
+      this.dispatch({ type: 'step-peer', delta: 1 }, cx);
     }
   }
 
-  private openAssistWindow(body: Body): void {
-    openOverlay({
-      kind: 'window',
-      key: `spaces-plus-assist-${body.address}`,
-      width: 780,
-      height: 520,
-      layout: {
-        type: 'column',
-        children: [
-          {
-            type: 'block',
-            size: { px: 32 },
-            content: { mod: 'peek', props: { terminal: body.address } },
-          },
-          {
-            type: 'block',
-            content: { terminal: body.address },
-          },
-        ],
-      },
-    });
+  private handleResize(rawW: number, rawH: number, cx: Context): void {
+    if (rawW <= 0 || rawH <= 0) return;
+    const prevNarrow = this.viewportWidth < NARROW_WINDOW_W;
+    const nextNarrow = rawW < NARROW_WINDOW_W;
+    const nextW = nextNarrow !== prevNarrow ? Math.round(rawW) : quantizeSize(rawW);
+    const nextH = quantizeSize(rawH);
+    if (
+      nextNarrow !== prevNarrow ||
+      nextW !== this.viewportWidth ||
+      nextH !== this.viewportHeight
+    ) {
+      this.viewportWidth = nextW;
+      this.viewportHeight = nextH;
+      cx.notify();
+    }
   }
 
   override render(): NativeElement {
     const t = uiTokens();
-    const parsed = readModProps();
     const { snapshot, index } = this.currentData();
+    const cam = cameraFields(this.nav.camera);
+    const currentFactory = activeFactory(snapshot, index, cam.factoryId);
+    const collapsedPhases = collapsedPhasesFor(this.nav, currentFactory);
+    const expandedSet: ReadonlySet<string> = new Set(this.nav.expandedLists);
 
-    const currentFactory = activeFactory(snapshot, index, this.factoryId);
-    let collapsedPhases: ReadonlySet<string> = EMPTY_PHASE_SET;
-    if (currentFactory !== null) {
-      let set = this.collapsedPhasesByFactory.get(currentFactory.id);
-      if (set === undefined) {
-        set = defaultCollapsedPhases(currentFactory);
-        this.collapsedPhasesByFactory.set(currentFactory.id, set);
-      }
-      collapsedPhases = set;
-    }
-
-    const isReplay = this.replayEventId !== null;
-    const inspectorOpen = this.selection.kind !== 'none';
+    const isReplay = this.nav.replayEventId !== null;
+    const inspectorOpen = this.nav.selection.kind !== 'none';
     const budget = computeCanvasBudget(this.viewportWidth, this.viewportHeight, inspectorOpen);
     const { narrowWindow, canvasWidth, canvasHeight } = budget;
     const sky = computeSkyCover(this.viewportWidth, this.viewportHeight);
-
-    const universeHandlers = {
-      onSelectMachine: (machineId: string, cx: Context) => {
-        this.machineId = machineId;
-        this.selection = { kind: 'machine', machineId };
-        cx.notify();
-      },
-      onZoomMachine: (machineId: string, cx: Context) => {
-        this.pushHistory();
-        this.tab = 'universe';
-        this.machineId = machineId;
-        this.scale = 'galaxy';
-        this.selection = { kind: 'none' };
-        cx.notify();
-      },
-      onSelectSystem: (systemId: string, cx: Context) => {
-        this.systemId = systemId;
-        this.selection = { kind: 'system', systemId };
-        cx.notify();
-      },
-      onZoomSystem: (systemId: string, cx: Context) => {
-        const sys = index.systemById.get(systemId);
-        this.pushHistory();
-        this.tab = 'universe';
-        this.machineId = sys?.machineId ?? this.machineId;
-        this.systemId = systemId;
-        this.scale = 'system';
-        this.selection = { kind: 'none' };
-        this.expandedLists.clear();
-        cx.notify();
-      },
-      onSelectPlanet: (bodyId: string, cx: Context) => {
-        this.selection = { kind: 'body', bodyId };
-        cx.notify();
-      },
-      onZoomPlanet: (bodyId: string, cx: Context) => {
-        const p = index.bodyById.get(bodyId);
-        this.pushHistory();
-        this.tab = 'universe';
-        if (p) {
-          this.machineId = p.machineId;
-          this.systemId = p.systemId;
-        }
-        this.planetId = bodyId;
-        this.scale = 'planet';
-        this.selection = { kind: 'body', bodyId };
-        cx.notify();
-      },
-      onSelectExchange: (exchangeId: string, cx: Context) => {
-        this.selection = { kind: 'exchange', exchangeId };
-        cx.notify();
-      },
-      onSelectWorkstation: (workstationId: string, cx: Context) => {
-        this.selection = { kind: 'workstation', workstationId };
-        cx.notify();
-      },
-      onJumpToIssue: (factoryId: string, cardNumber: number, cx: Context) => {
-        const fac = index.factoryById.get(factoryId);
-        const fIdx = index.factoryIndexById.get(factoryId);
-        const card = fIdx?.cardByNumber.get(cardNumber);
-        if (!(fac && card)) return;
-        this.pushHistory();
-        this.tab = 'factories';
-        this.factoryId = fac.id;
-        this.selection = { kind: 'card', factoryId: fac.id, cardId: card.id, fromStationId: null };
-        cx.notify();
-      },
-      onToggleExpandedList: (key: string, cx: Context) => this.toggleExpandedList(key, cx),
-    };
-
-    const factoryHandlers = {
-      onSelectStation: (factoryId: string, stationId: string, cx: Context) => {
-        this.factoryId = factoryId;
-        this.selection = { kind: 'station', factoryId, stationId };
-        cx.notify();
-      },
-      onSelectUnclassified: (factoryId: string, cx: Context) => {
-        this.factoryId = factoryId;
-        this.selection = { kind: 'unclassified', factoryId };
-        cx.notify();
-      },
-      onSelectIssue: (
-        factoryId: string,
-        cardId: string,
-        fromStationId: string | null,
-        cx: Context,
-      ) => {
-        this.pushHistory();
-        this.factoryId = factoryId;
-        this.selection = { kind: 'card', factoryId, cardId, fromStationId };
-        cx.notify();
-      },
-      onTogglePhase: (phaseId: string, cx: Context) => {
-        if (currentFactory === null) return;
-        let set = this.collapsedPhasesByFactory.get(currentFactory.id);
-        if (set === undefined) {
-          set = defaultCollapsedPhases(currentFactory);
-          this.collapsedPhasesByFactory.set(currentFactory.id, set);
-        }
-        if (set.has(phaseId)) {
-          set.delete(phaseId);
-        } else {
-          set.add(phaseId);
-        }
-        cx.notify();
-      },
-      onClearFamily: (cx: Context) => {
-        this.familyEpicNumber = null;
-        cx.notify();
-      },
-    };
-
-    const shellHandlers = {
-      onSelectTab: (tab: TopTab, cx: Context) => this.switchTab(tab, cx),
-      onSelectScan: (scan: ScanMode, cx: Context) => {
-        this.scan = scan;
-        cx.notify();
-      },
-      onBack: (cx: Context) => this.popHistory(cx),
-      onCrumbUniverse: (cx: Context) => {
-        this.pushHistory();
-        this.scale = 'all';
-        this.selection = { kind: 'none' };
-        cx.notify();
-      },
-      onCrumbMachine: (machineId: string, cx: Context) => {
-        this.pushHistory();
-        this.machineId = machineId;
-        this.scale = 'galaxy';
-        this.selection = { kind: 'none' };
-        cx.notify();
-      },
-      onCrumbSystem: (systemId: string, cx: Context) => {
-        this.pushHistory();
-        this.machineId = index.systemById.get(systemId)?.machineId ?? null;
-        this.systemId = systemId;
-        this.scale = 'system';
-        this.selection = { kind: 'none' };
-        cx.notify();
-      },
-      onOpenNeedsYou: (cx: Context) => {
-        this.selection =
-          this.selection.kind === 'attention' ? { kind: 'none' } : { kind: 'attention' };
-        cx.notify();
-      },
-      onOpenFactoryDecisions: (cx: Context) => {
-        const fac = currentFactory;
-        if (!fac) return;
-        const decisionStationId = firstDecisionStationId(fac);
-        this.pushHistory();
-        this.tab = 'factories';
-        this.factoryId = fac.id;
-        this.selection =
-          decisionStationId !== null
-            ? { kind: 'station', factoryId: fac.id, stationId: decisionStationId }
-            : { kind: 'none' };
-        cx.notify();
-      },
-      onToggleDemo: (cx: Context) => {
-        this.demoMode = !this.demoMode;
-        this.scale = 'all';
-        this.selection = { kind: 'none' };
-        this.familyEpicNumber = null;
-        this.replayEventId = null;
-        this.expandedLists.clear();
-        this.history = [];
-        this.collapsedPhasesByFactory.clear();
-        cx.notify();
-      },
-      onCloseOverlay: (_cx: Context) => {
-        if (parsed.overlay) closeOverlay(parsed.overlay);
-      },
-      onPeerPrev: (cx: Context) => this.stepPeer(-1, index, cx),
-      onPeerNext: (cx: Context) => this.stepPeer(1, index, cx),
-      onSelectFactory: (factoryId: string, cx: Context) => {
-        this.factoryId = factoryId;
-        this.selection = { kind: 'none' };
-        cx.notify();
-      },
-      onSelectReplayEvent: (eventId: string, cx: Context) => {
-        this.replayEventId = this.replayEventId === eventId ? null : eventId;
-        this.selection = { kind: 'event', eventId };
-        cx.notify();
-      },
-      onReturnToLive: (cx: Context) => {
-        this.replayEventId = null;
-        cx.notify();
-      },
-      onToggleReducedMotion: (cx: Context) => {
-        this.reducedMotion = !this.reducedMotion;
-        cx.notify();
-      },
-    };
-
-    const inspectorHandlers = {
-      onCloseInspector: (cx: Context) => {
-        this.selection = { kind: 'none' };
-        cx.notify();
-      },
-      onZoomMachine: universeHandlers.onZoomMachine,
-      onZoomSystem: universeHandlers.onZoomSystem,
-      onZoomPlanet: universeHandlers.onZoomPlanet,
-      onSelectPlanet: universeHandlers.onSelectPlanet,
-      onSelectExchange: universeHandlers.onSelectExchange,
-      onSelectWorkstation: universeHandlers.onSelectWorkstation,
-      onSelectIssue: factoryHandlers.onSelectIssue,
-      onSelectStation: factoryHandlers.onSelectStation,
-      onJumpToIssue: universeHandlers.onJumpToIssue,
-      onShowFamily: (epicNumber: number, cx: Context) => {
-        this.familyEpicNumber = this.familyEpicNumber === epicNumber ? null : epicNumber;
-        cx.notify();
-      },
-      onPeekAgent: (body: Body, _cx: Context) => {
-        if (!this.canRunLiveActions()) return;
-        if (parsed.overlay) closeOverlay(parsed.overlay);
-        run('terminal.peek', { terminal: body.address });
-      },
-      onAssistAgent: (body: Body, _cx: Context) => {
-        if (!this.canRunLiveActions()) return;
-        if (parsed.overlay) closeOverlay(parsed.overlay);
-        this.openAssistWindow(body);
-      },
-      onFocusAgent: (body: Body, _cx: Context) => {
-        if (!this.canRunLiveActions()) return;
-        if (parsed.overlay) closeOverlay(parsed.overlay);
-        if (body.paneId) {
-          run('agent.focus', { terminal: body.address });
-        } else {
-          run('terminal.peek', { terminal: body.address });
-        }
-      },
-      onTogglePinAgent: (body: Body, cx: Context) => {
-        if (!this.canRunLiveActions() || body.pinned === null) return;
-        run('terminal.pin', { terminal: body.address, pinned: !body.pinned });
-        cx.notify();
-      },
-      onOpenExternalUrl: (url: string, cx: Context) => {
-        if (!this.canRunLiveActions()) return;
-        cx.open_url(url);
-      },
-      onToggleExpandedList: (key: string, cx: Context) => this.toggleExpandedList(key, cx),
-    };
-
-    const secondaryHandlers = {
-      onClickAgentRow: (bodyId: string, cx: Context) => {
-        const now = Date.now();
-        if (
-          this.lastAgentClick !== null &&
-          this.lastAgentClick.id === bodyId &&
-          now - this.lastAgentClick.atMs <= 350
-        ) {
-          this.lastAgentClick = null;
-          universeHandlers.onZoomPlanet(bodyId, cx);
-        } else {
-          this.lastAgentClick = { id: bodyId, atMs: now };
-          universeHandlers.onSelectPlanet(bodyId, cx);
-        }
-      },
-      onSelectEvent: (eventId: string, cx: Context) => {
-        this.selection = { kind: 'event', eventId };
-        cx.notify();
-      },
-      onFilterEventKind: (kind: EventFilter, cx: Context) => {
-        this.eventFilter = kind;
-        cx.notify();
-      },
-    };
 
     const shellProps = {
       t,
       snapshot,
       index,
-      tab: this.tab,
-      scale: this.scale,
-      scan: this.scan,
-      machineId: this.machineId,
-      systemId: this.systemId,
-      planetId: this.planetId,
+      tab: cam.tab,
+      scale: cam.scale,
+      scan: this.nav.scan,
+      machineId: cam.machineId,
+      systemId: cam.systemId,
+      planetId: cam.planetId,
       factoryId: currentFactory?.id ?? null,
-      canGoBack: this.history.length > 0,
-      isOverlay: parsed.overlay !== null,
+      canGoBack: this.nav.history.length > 0,
+      isOverlay: this.modProps.overlay !== null,
       narrowWindow,
-      inspectorOpen: this.selection.kind !== 'none',
-      replayEventId: this.replayEventId,
-      reducedMotion: this.reducedMotion,
+      inspectorOpen,
+      replayEventId: this.nav.replayEventId,
+      reducedMotion: this.nav.reducedMotion,
       nowMs: this.nowMs,
-      handlers: shellHandlers,
+      handlers: this.shellHandlers,
     };
 
     const isZoomedPlanet =
-      this.scale === 'planet' &&
-      this.selection.kind === 'body' &&
-      this.selection.bodyId === this.planetId;
+      cam.scale === 'planet' &&
+      this.nav.selection.kind === 'body' &&
+      this.nav.selection.bodyId === cam.planetId;
 
     const mainCanvas: NativeElement =
-      this.tab === 'universe'
+      cam.tab === 'universe'
         ? renderUniverseCanvas({
             canvasWidth,
             canvasHeight,
-            expandedLists: this.expandedLists,
+            expandedLists: expandedSet,
             t,
             snapshot,
             index,
-            scale: this.scale,
-            scan: this.scan,
-            machineId: this.machineId,
-            systemId: this.systemId,
-            planetId: this.planetId,
-            selection: this.selection,
-            reducedMotion: this.reducedMotion,
+            scale: cam.scale,
+            scan: this.nav.scan,
+            machineId: cam.machineId,
+            systemId: cam.systemId,
+            planetId: cam.planetId,
+            selection: this.nav.selection,
+            reducedMotion: this.nav.reducedMotion,
             nowMs: this.nowMs,
-            handlers: universeHandlers,
+            handlers: this.universeHandlers,
           })
-        : this.tab === 'factories'
+        : cam.tab === 'factories'
           ? renderFactoryCanvas({
               t,
               factory: currentFactory,
               index,
-              selection: this.selection,
+              selection: this.nav.selection,
               collapsedPhases,
-              familyEpicNumber: this.familyEpicNumber,
+              familyEpicNumber: this.nav.familyEpicNumber,
               nowMs: this.nowMs,
-              handlers: factoryHandlers,
+              handlers: this.factoryHandlers,
             })
-          : this.tab === 'agents'
+          : cam.tab === 'agents'
             ? renderAgentsTab(
                 t,
                 index,
-                this.selection,
+                this.nav.selection,
                 this.nowMs,
-                secondaryHandlers,
+                this.secondaryHandlers,
                 canvasWidth,
                 canvasHeight,
               )
             : renderEventsTab(
                 t,
                 index,
-                this.selection,
-                this.eventFilter,
+                this.nav.selection,
+                this.nav.eventFilter,
                 this.nowMs,
-                secondaryHandlers,
+                this.secondaryHandlers,
                 canvasHeight,
               );
 
@@ -665,16 +437,16 @@ export default class SpacesPlus extends View {
             t,
             snapshot,
             index,
-            selection: this.selection,
+            selection: this.nav.selection,
             isReplay,
             isZoomed: isZoomedPlanet,
             nowMs: this.nowMs,
             canvasHeight,
-            expandedLists: this.expandedLists,
-            laneFilter: this.laneFilter,
+            expandedLists: expandedSet,
+            laneFilter: this.nav.laneFilter,
             laneSearchInput: this.laneSearchInput,
-            familyEpicNumber: this.familyEpicNumber,
-            handlers: inspectorHandlers,
+            familyEpicNumber: this.nav.familyEpicNumber,
+            handlers: this.inspectorHandlers,
           })
         : null;
 
@@ -692,19 +464,7 @@ export default class SpacesPlus extends View {
       .when(this.focusHandle !== null, (el) =>
         this.focusHandle ? el.track_focus(this.focusHandle) : el,
       )
-      .on_key_down((e, cx) => this.handleKeyDown(e, index, cx))
-      .on_size_change((size, cx) => {
-        const nextW = Math.round(size.width);
-        const nextH = Math.round(size.height);
-        if (
-          nextW > 0 &&
-          nextH > 0 &&
-          (nextW !== this.viewportWidth || nextH !== this.viewportHeight)
-        ) {
-          this.viewportWidth = nextW;
-          this.viewportHeight = nextH;
-          cx.notify();
-        }
-      });
+      .on_key_down((e, cx) => this.handleKeyDown(e, cx))
+      .on_size_change((size, cx) => this.handleResize(size.width, size.height, cx));
   }
 }
