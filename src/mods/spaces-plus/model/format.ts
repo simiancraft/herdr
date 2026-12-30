@@ -16,6 +16,7 @@ import type {
   CardFlag,
   CardItemType,
   ConnectionState,
+  ScanMode,
   Station,
   StationPresence,
   System,
@@ -256,6 +257,21 @@ export function planetCardPresentation(
   const modelLine = hasModel ? formatModel(planet) : null;
 
   return { heading, subtitle, modelLine };
+}
+
+/**
+ * True when planet cards drawn in the same system should reserve the model/ownership line height
+ * so sibling cards in a row stay aligned (D2):
+ * - Always true under `'ownership'` scan (every card renders its account line).
+ * - Otherwise true iff at least one drawn peer in the system has a known model label.
+ * - False when no drawn peer has a known model (keeps the compact all-unknown plate).
+ */
+export function shouldReservePlanetModelSlot(
+  peers: readonly Pick<Body, 'modelName'>[],
+  scan: ScanMode,
+): boolean {
+  if (scan === 'ownership') return true;
+  return peers.some((p) => (p.modelName?.trim() ?? '').length > 0);
 }
 
 /** Formats a board card number (`'#101'`), `'Not visible'` for redacted items, `'Draft'` for drafts, or `'Unnumbered'` otherwise. */
@@ -967,13 +983,21 @@ export function formatRequestDirectory(
   return formatPathEnd(base, maxChars);
 }
 
+export const NO_MESSAGE_REPORTED = 'No message reported';
+export const NO_TASK_REPORTED = 'No task reported';
+
+/** True when a body is explicitly waiting on a person (shared by Agents row and planet card). */
+export function isWaitingOnPerson(body: Pick<Body, 'status'>): boolean {
+  return body.status === 'blocked';
+}
+
 /**
  * Formats an agent's blocked request verbatim for every view (Needs you list,
  * body inspector). Requests are what a person approves and are never cleaned.
  */
 export function formatReportedRequest(
   request: string | null,
-  fallback = 'No message reported',
+  fallback = NO_MESSAGE_REPORTED,
 ): { text: string; known: boolean } {
   if (request !== null) {
     const trimmed = request.trim();
@@ -990,15 +1014,19 @@ interface PlanetCardTaskPreview {
 }
 
 /**
- * Formats the compact task preview on a planet card (P7):
+ * Formats the compact task preview on a planet card (P7 / D2):
  * - Blocked requests are shown verbatim (never cleaned, `quiet: false`).
  * - Non-request task/action previews clean word-boundary bold markers only (`quiet: false`).
- * - When no task text is reported (null or blank), returns `{ text: 'No task reported', quiet: true }`.
+ * - When request, task, and last action are all null or blank:
+ *   - Waiting on a person (`isWaitingOnPerson`): `{ text: 'No message reported', quiet: true }`
+ *     (shared with Agents row via `formatReportedRequest`).
+ *   - Otherwise: `{ text: 'No task reported', quiet: true }`.
  */
 export function formatPlanetCardTask(
-  body: Pick<Body, 'blockedRequest' | 'currentTask' | 'lastAction'>,
+  body: Pick<Body, 'status' | 'blockedRequest' | 'currentTask' | 'lastAction'>,
 ): PlanetCardTaskPreview {
-  if (body.blockedRequest !== null && body.blockedRequest.trim().length > 0) {
+  const req = formatReportedRequest(body.blockedRequest);
+  if (req.known && body.blockedRequest !== null) {
     return { text: body.blockedRequest, quiet: false };
   }
   if (body.currentTask !== null && body.currentTask.trim().length > 0) {
@@ -1007,7 +1035,10 @@ export function formatPlanetCardTask(
   if (body.lastAction !== null && body.lastAction.trim().length > 0) {
     return { text: cleanPreviewBold(body.lastAction), quiet: false };
   }
-  return { text: 'No task reported', quiet: true };
+  if (isWaitingOnPerson(body)) {
+    return { text: req.text, quiet: true };
+  }
+  return { text: NO_TASK_REPORTED, quiet: true };
 }
 
 /**
@@ -1018,7 +1049,7 @@ export function formatPlanetCardTask(
 export function formatAgentNowCell(
   body: Pick<Body, 'status' | 'blockedKind' | 'blockedRequest' | 'currentTask' | 'title'>,
 ): { text: string; muted: boolean } {
-  if (body.status === 'blocked') {
+  if (isWaitingOnPerson(body)) {
     const kindPrefix = body.blockedKind !== null ? `[${body.blockedKind}] ` : '';
     const req = formatReportedRequest(body.blockedRequest);
     return { text: `${kindPrefix}${req.text}`, muted: !req.known };

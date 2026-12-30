@@ -51,11 +51,15 @@ import {
   formatUnavailableLine,
   formatUnclassifiedTrayHeading,
   hasReportedContext,
+  isWaitingOnPerson,
   messageLine,
+  NO_MESSAGE_REPORTED,
+  NO_TASK_REPORTED,
   OFFLINE_LAST_KNOWN_LABEL,
   pathCharBudget,
   planetCardPresentation,
   shouldHideQueueCardPrefix,
+  shouldReservePlanetModelSlot,
   summarizeBodyMeasurements,
   summarizeCardExecutionFields,
   summarizeStationMetrics,
@@ -870,6 +874,25 @@ describe('planetCardPresentation', () => {
       modelLine: null,
     });
   });
+
+  test('D2: shouldReservePlanetModelSlot reserves model line height across mixed systems and ownership scan, compact when all unknown', () => {
+    const known = { modelName: 'Coder-M' };
+    const unknown = { modelName: null };
+    const blank = { modelName: '   ' };
+
+    // All-unknown system stays compact under non-ownership scans
+    expect(shouldReservePlanetModelSlot([unknown, blank], 'activity')).toBe(false);
+    expect(shouldReservePlanetModelSlot([], 'activity')).toBe(false);
+    expect(shouldReservePlanetModelSlot([unknown], 'attention')).toBe(false);
+
+    // Mixed system (any drawn peer has a known model) reserves height on every card
+    expect(shouldReservePlanetModelSlot([unknown, known], 'activity')).toBe(true);
+    expect(shouldReservePlanetModelSlot([known, known], 'consumption')).toBe(true);
+
+    // Ownership scan always shows account line on every card
+    expect(shouldReservePlanetModelSlot([unknown, blank], 'ownership')).toBe(true);
+    expect(shouldReservePlanetModelSlot([], 'ownership')).toBe(true);
+  });
 });
 
 describe('Review 8 step 5 helper subtree tooltip, attention badges, and working tooltip', () => {
@@ -1174,10 +1197,20 @@ describe('Review 9 step 1: cleanPreviewBold and view-text selectors (requests, i
       '**Guard false positives.** When',
     );
 
-    // Planet card task (P7): blockedRequest verbatim; non-request currentTask/lastAction cleans bold only;
-    // empty/blank task slot returns quiet 'No task reported'
+    // Planet card task (P7 / D2): blockedRequest verbatim; non-request currentTask/lastAction cleans bold only;
+    // blank waiting planet uses shared 'No message reported' (quiet); non-waiting uses 'No task reported' (quiet)
+    expect(NO_MESSAGE_REPORTED).toBe('No message reported');
+    expect(NO_TASK_REPORTED).toBe('No task reported');
+    expect(isWaitingOnPerson({ status: 'blocked' })).toBe(true);
+    expect(isWaitingOnPerson({ status: 'working' })).toBe(false);
+    expect(isWaitingOnPerson({ status: 'idle' })).toBe(false);
+    expect(isWaitingOnPerson({ status: 'done' })).toBe(false);
+    expect(isWaitingOnPerson({ status: 'error' })).toBe(false);
+    expect(isWaitingOnPerson({ status: 'unknown' })).toBe(false);
+
     expect(
       formatPlanetCardTask({
+        status: 'blocked',
         blockedRequest: rawRequest,
         currentTask: '**Ignored while blocked**',
         lastAction: null,
@@ -1185,6 +1218,7 @@ describe('Review 9 step 1: cleanPreviewBold and view-text selectors (requests, i
     ).toEqual({ text: rawRequest, quiet: false });
     expect(
       formatPlanetCardTask({
+        status: 'working',
         blockedRequest: null,
         currentTask: '**Guard false positives.** Run `bun run gate` on src/**/*.ts',
         lastAction: null,
@@ -1195,6 +1229,7 @@ describe('Review 9 step 1: cleanPreviewBold and view-text selectors (requests, i
     });
     expect(
       formatPlanetCardTask({
+        status: 'working',
         blockedRequest: null,
         currentTask: null,
         lastAction: '**Finished** check',
@@ -1202,17 +1237,54 @@ describe('Review 9 step 1: cleanPreviewBold and view-text selectors (requests, i
     ).toEqual({ text: 'Finished check', quiet: false });
     expect(
       formatPlanetCardTask({
+        status: 'working',
         blockedRequest: null,
         currentTask: '   ',
         lastAction: '**Fallback** action',
       }),
     ).toEqual({ text: 'Fallback action', quiet: false });
     expect(
-      formatPlanetCardTask({ blockedRequest: null, currentTask: null, lastAction: null }),
+      formatPlanetCardTask({
+        status: 'working',
+        blockedRequest: null,
+        currentTask: null,
+        lastAction: null,
+      }),
     ).toEqual({ text: 'No task reported', quiet: true });
     expect(
-      formatPlanetCardTask({ blockedRequest: '  ', currentTask: '', lastAction: ' \t ' }),
+      formatPlanetCardTask({
+        status: 'idle',
+        blockedRequest: '  ',
+        currentTask: '',
+        lastAction: ' \t ',
+      }),
     ).toEqual({ text: 'No task reported', quiet: true });
+    // D2: Waiting on a person with request, task, and lastAction all blank reads 'No message reported' (quiet)
+    expect(
+      formatPlanetCardTask({
+        status: 'blocked',
+        blockedRequest: null,
+        currentTask: null,
+        lastAction: null,
+      }),
+    ).toEqual({ text: 'No message reported', quiet: true });
+    expect(
+      formatPlanetCardTask({
+        status: 'blocked',
+        blockedRequest: '  ',
+        currentTask: '',
+        lastAction: ' ',
+      }),
+    ).toEqual({ text: 'No message reported', quiet: true });
+    // Blocked planet with blank request but non-blank currentTask still shows the reported task
+    expect(
+      formatPlanetCardTask({
+        status: 'blocked',
+        blockedRequest: null,
+        currentTask: 'Waiting on **review**',
+        lastAction: null,
+      }),
+    ).toEqual({ text: 'Waiting on review', quiet: false });
 
     // Agents "now" cell: blockedRequest and title verbatim; non-request currentTask cleans bold only
     expect(

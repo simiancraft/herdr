@@ -974,6 +974,10 @@ function planetCardPresentation(planet) {
   const modelLine = hasModel ? formatModel(planet) : null;
   return { heading, subtitle, modelLine };
 }
+function shouldReservePlanetModelSlot(peers, scan) {
+  if (scan === "ownership") return true;
+  return peers.some((p) => (p.modelName?.trim() ?? "").length > 0);
+}
 function formatCardNumber(num, itemType) {
   if (num !== null) return `#${num}`;
   if (itemType === "redacted") return "Not visible";
@@ -1380,7 +1384,12 @@ function formatRequestDirectory(path, maxChars = pathCharBudget(296, 11.5)) {
   if (base === null) return null;
   return formatPathEnd(base, maxChars);
 }
-function formatReportedRequest(request, fallback = "No message reported") {
+var NO_MESSAGE_REPORTED = "No message reported";
+var NO_TASK_REPORTED = "No task reported";
+function isWaitingOnPerson(body) {
+  return body.status === "blocked";
+}
+function formatReportedRequest(request, fallback = NO_MESSAGE_REPORTED) {
   if (request !== null) {
     const trimmed = request.trim();
     if (trimmed.length > 0) {
@@ -1390,7 +1399,8 @@ function formatReportedRequest(request, fallback = "No message reported") {
   return { text: fallback, known: false };
 }
 function formatPlanetCardTask(body) {
-  if (body.blockedRequest !== null && body.blockedRequest.trim().length > 0) {
+  const req = formatReportedRequest(body.blockedRequest);
+  if (req.known && body.blockedRequest !== null) {
     return { text: body.blockedRequest, quiet: false };
   }
   if (body.currentTask !== null && body.currentTask.trim().length > 0) {
@@ -1399,10 +1409,13 @@ function formatPlanetCardTask(body) {
   if (body.lastAction !== null && body.lastAction.trim().length > 0) {
     return { text: cleanPreviewBold(body.lastAction), quiet: false };
   }
-  return { text: "No task reported", quiet: true };
+  if (isWaitingOnPerson(body)) {
+    return { text: req.text, quiet: true };
+  }
+  return { text: NO_TASK_REPORTED, quiet: true };
 }
 function formatAgentNowCell(body) {
-  if (body.status === "blocked") {
+  if (isWaitingOnPerson(body)) {
     const kindPrefix = body.blockedKind !== null ? `[${body.blockedKind}] ` : "";
     const req = formatReportedRequest(body.blockedRequest);
     return { text: `${kindPrefix}${req.text}`, muted: !req.known };
@@ -12045,6 +12058,8 @@ function renderShuttleLink(t, ex, reverse, selected, emphasized, nowMs, handlers
 
 // src/mods/spaces-plus/ui/universe/system.ts
 var MAX_SYSTEM_PEERS = 12;
+var PLATE_HEADER_COMPACT_H = 42;
+var PLATE_HEADER_WIDE_H = 44;
 function renderSystemScale(props2) {
   const { t, snapshot, index, systemId, selection, scan, reducedMotion, nowMs, handlers } = props2;
   const sys = systemId !== null ? index.systemById.get(systemId) : void 0;
@@ -12084,6 +12099,7 @@ function renderSystemScale(props2) {
     shuttleCount: shuttleByPeerIdx.size
   });
   const wrappedPeers = gridLayout.wrappedCount > 0 ? visiblePeers.slice(gridLayout.columnsPerRow) : [];
+  const reserveModelSlot = shouldReservePlanetModelSlot(visiblePeers, scan);
   return v_flex26().w_full().flex_1().min_h(0).overflow_y_scrollbar().px(gridLayout.padX).py(14).gap(14).when(
     wrappedPeers.length > 0,
     (el) => el.child(
@@ -12124,6 +12140,7 @@ function renderSystemScale(props2) {
             frameSize: gridLayout.frameSize,
             cardWidth: gridLayout.cardWidth,
             compactCard: gridLayout.compactCard,
+            reserveModelSlot,
             selected,
             selectedMoonId,
             scan,
@@ -12247,20 +12264,16 @@ function renderPeerColumn(t, planet, opts) {
   ).child(
     (() => {
       const topPlateLine = opts.scan === "ownership" ? planet.account ?? "account unknown" : cardText.modelLine;
-      return v_flex26().w_full().gap(5).px(10).py(6).bg(t.scrimPlate).when(
-        topPlateLine !== null,
-        (el) => el.child(
-          div29().id(`planet-model-${planet.id}`).text_size(opts.compactCard ? 12 : 13).text_color(opts.scan === "ownership" ? t.cyanMuted : t.textMuted).truncate().child(topPlateLine ?? "")
+      const ageRow = h_flex28().w_full().justify_between().text_size(11).child(
+        div29().text_color(opts.scan === "consumption" ? t.cyan : t.textDim).truncate().child(
+          planet.rateLabel ?? (planet.sinceSource === "terminal" ? "Terminal status" : "In this state")
         )
       ).child(
-        h_flex28().w_full().justify_between().text_size(11).child(
-          div29().text_color(opts.scan === "consumption" ? t.cyan : t.textDim).truncate().child(
-            planet.rateLabel ?? (planet.sinceSource === "terminal" ? "Terminal status" : "In this state")
-          )
-        ).child(
-          div29().text_color(t.textDim).child(formatAgeLabel(planet.sinceMs, opts.nowMs, planet.sinceSource))
-        )
-      ).when(
+        div29().text_color(t.textDim).child(formatAgeLabel(planet.sinceMs, opts.nowMs, planet.sinceSource))
+      );
+      const modelRow = topPlateLine !== null ? div29().id(`planet-model-${planet.id}`).text_size(opts.compactCard ? 12 : 13).text_color(opts.scan === "ownership" ? t.cyanMuted : t.textMuted).truncate().child(topPlateLine) : null;
+      const headerBlock = opts.reserveModelSlot ? v_flex26().id(`planet-plate-header-${planet.id}`).w_full().h(opts.compactCard ? PLATE_HEADER_COMPACT_H : PLATE_HEADER_WIDE_H).justify_center().gap(5).when(modelRow !== null, (el) => modelRow !== null ? el.child(modelRow) : el).child(ageRow) : ageRow;
+      return v_flex26().w_full().gap(5).px(10).py(6).bg(t.scrimPlate).child(headerBlock).when(
         planet.contextCapacity !== null || opts.scan === "context",
         (el) => el.child(contextMeter(t, planet.contextUsed, planet.contextCapacity, true))
       );
