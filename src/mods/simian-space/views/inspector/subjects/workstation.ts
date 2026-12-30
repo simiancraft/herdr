@@ -1,4 +1,4 @@
-import { h_flex, v_flex } from 'gpui-base';
+import { v_flex } from 'gpui-base';
 import type { NativeElement } from 'gpui-kit';
 import { div } from 'gpui-kit';
 import { statusBadge } from '../../../marks/status-badge.ts';
@@ -6,6 +6,7 @@ import { bodyLabel } from '../../../model/format/agent.ts';
 import { isHostUnavailable } from '../../../model/select/availability.ts';
 import type { Body, WorkstationItem } from '../../../model/types.ts';
 import { labelValue } from '../../../ui/label-value.ts';
+import { listItem } from '../../../ui/list-item.ts';
 import { sectionEyebrow } from '../../../ui/section.ts';
 import { separator } from '../../../ui/separator.ts';
 import { tailLine } from '../../../ui/text.ts';
@@ -133,32 +134,22 @@ function renderWorkstationAgents(
     .child(sectionEyebrow(t, 'Associated Agents', String(associated.length)))
     .children(
       associated.map((peer) =>
-        h_flex()
-          .id(`ws-agent-${peer.id}`)
-          .px(SPACE.s8)
-          .py(SPACE.s7)
-          .justify_between()
-          .items_center()
-          .bg(t.cardBg)
-          .cursor_pointer()
-          .hover((s) => s.bg(t.hoverBg))
-          .on_click((_e, cx) => {
-            cx.stop_propagation();
-            handlers.onSelectPlanet(peer.id, cx);
-          })
-          .child(
-            div()
-              .text_size(TEXT_SIZE.bodyLg)
-              .font_medium()
-              .text_color(t.text)
-              .child(bodyLabel(peer)),
-          )
-          .child(
-            statusBadge(t, peer.status, {
-              compact: true,
-              lastKnown: isHostUnavailable(peer, index),
-            }),
-          ),
+        listItem(t, {
+          id: `ws-agent-${peer.id}`,
+          kind: 'compact',
+          fullWidth: false,
+          gap: null,
+          onClick: (cx) => handlers.onSelectPlanet(peer.id, cx),
+          titleZone: div()
+            .text_size(TEXT_SIZE.bodyLg)
+            .font_medium()
+            .text_color(t.text)
+            .child(bodyLabel(peer)),
+          metaZone: statusBadge(t, peer.status, {
+            compact: true,
+            lastKnown: isHostUnavailable(peer, index),
+          }),
+        }),
       ),
     );
 }

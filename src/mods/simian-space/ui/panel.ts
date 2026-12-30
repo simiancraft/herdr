@@ -6,8 +6,8 @@ import { RULE, SPACE } from './tokens.ts';
 export type PanelSurface = 'panel' | 'dense' | 'card' | 'scrim' | 'plate';
 export type PanelDirection = 'column' | 'row';
 export type PanelTone = 'neutral' | 'strong' | 'accent';
-export type PanelPadding = 'none' | 'xs' | 'sm' | 'md' | 'lg' | 'xl';
-export type PanelGap = 'none' | 'xs' | 'sm' | 'compact' | 'md' | 'lg';
+export type PanelPadding = 'none' | 'xs' | 'sm' | 'compact' | 'md' | 'lg' | 'xl';
+export type PanelGap = 'none' | 'xs' | 'sm' | 'snug' | 'compact' | 'md' | 'lg';
 
 export interface PanelOptions {
   id?: string | undefined;
@@ -16,6 +16,7 @@ export interface PanelOptions {
   tone?: PanelTone | undefined;
   maxWidth?: number | undefined;
   height?: number | undefined;
+  fill?: boolean | undefined;
   flexNone?: boolean | undefined;
   padding?: PanelPadding | undefined;
   paddingRight?: number | undefined;
@@ -41,6 +42,7 @@ export function panel(t: UiTokens, options: PanelOptions): NativeElement {
   let el = (options.direction ?? 'column') === 'row' ? h_flex() : v_flex();
   if (options.id !== undefined) el = el.id(options.id);
   el = el.w_full();
+  if (options.fill === true) el = el.flex_1().min_h(SPACE.s0).overflow_hidden();
   if (options.maxWidth !== undefined) el = el.max_w(options.maxWidth);
   if (options.height !== undefined) el = el.h(options.height);
   if (options.flexNone === true) el = el.flex_none();
@@ -81,6 +83,7 @@ const PANEL_PADDING_PX: Record<PanelPadding, number> = {
   none: SPACE.s0,
   xs: SPACE.s6,
   sm: SPACE.s8,
+  compact: SPACE.s10,
   md: SPACE.s12,
   lg: SPACE.s16,
   xl: SPACE.s20,
@@ -90,6 +93,7 @@ const PANEL_GAP_PX: Record<PanelGap, number> = {
   none: SPACE.s0,
   xs: SPACE.s4,
   sm: SPACE.s6,
+  snug: SPACE.s7,
   compact: SPACE.s8,
   md: SPACE.s10,
   lg: SPACE.s14,

@@ -8,6 +8,8 @@ import { isHostUnavailable } from '../../../model/select/availability.ts';
 import type { SnapshotIndex } from '../../../model/select/snapshot-index.ts';
 import { hasWaitingInSubtree, summarizeHelpersBelow } from '../../../model/select/subtree.ts';
 import type { Body, SelectionTarget } from '../../../model/types.ts';
+import { button } from '../../../ui/button.ts';
+import { type CardTone, card } from '../../../ui/card.ts';
 import { RULE, SPACE, TEXT_SIZE, type UiTokens } from '../../../ui/tokens.ts';
 
 /** Renders the parent-planet jump chip shown when zoomed into a moon. */
@@ -16,22 +18,14 @@ export function renderParentJumpLink(
   parent: Body,
   onZoomPlanet: (planetId: string, cx: Context) => void,
 ): NativeElement {
-  return h_flex()
-    .id('jump-parent-planet')
-    .px(SPACE.s10)
-    .py(SPACE.s5)
-    .gap(SPACE.s6)
-    .bg(t.panelBg)
-    .border(RULE.hairline)
-    .border_color(t.borderStrong)
-    .text_size(TEXT_SIZE.body)
-    .text_color(t.cyanMuted)
-    .cursor_pointer()
-    .hover((s) => s.border_color(t.cyan).bg(t.cyanFill))
-    .on_click((_e, cx) => {
-      onZoomPlanet(parent.id, cx);
-    })
-    .child(`Parent planet: ${parent.label} (${parent.address}) ->`);
+  return button(t, {
+    variant: 'chip',
+    id: 'jump-parent-planet',
+    label: `Parent planet: ${parent.label} (${parent.address}) ->`,
+    tone: 'quiet',
+    size: 'md',
+    onClick: (cx) => onZoomPlanet(parent.id, cx),
+  });
 }
 
 /** Renders the direct moons list below the enlarged Planet body. */
@@ -75,14 +69,14 @@ function renderDirectMoonChip(
 ): NativeElement {
   const moonSelected = selection.kind === 'body' && selection.bodyId === moon.id;
   const waitingBelow = summarizeHelpersBelow(moon.id, index).blocked.length;
-  const statusBorder =
+  const statusTone: CardTone =
     moon.status === 'error'
-      ? t.error
+      ? 'danger'
       : hasWaitingInSubtree(moon, index)
-        ? t.blocked
+        ? 'warning'
         : moon.status === 'working'
-          ? t.working
-          : t.hairline;
+          ? 'success'
+          : 'muted';
   const badgeSuffix =
     moon.status === 'blocked' && moon.sinceMs !== null
       ? formatAgeLabel(moon.sinceMs, nowMs, moon.sinceSource)
@@ -99,27 +93,26 @@ function renderDirectMoonChip(
     .hover((s) => s.border_color(t.cyan))
     .on_click((_e, cx) => onZoomPlanet(moon.id, cx))
     .child(
-      h_flex()
-        .px(SPACE.s10)
-        .py(SPACE.s6)
-        .gap(SPACE.s8)
-        .items_center()
-        .bg(moonSelected ? t.cyanFill : t.panelDenseBg)
-        .border(RULE.hairline)
-        .border_color(statusBorder)
-        .child(
+      card(t, {
+        layout: 'inline',
+        surface: 'dense',
+        tone: statusTone,
+        fullWidth: false,
+        padding: 'pill',
+        gap: 'compact',
+        selected: moonSelected,
+        itemZones: [
           div()
             .text_size(TEXT_SIZE.bodyLg)
             .font_semibold()
             .text_color(t.text)
             .child(bodyLabel(moon)),
-        )
-        .child(
           statusBadge(t, moon.status, {
             compact: true,
             lastKnown: isHostUnavailable(moon, index),
             ...(badgeSuffix !== undefined ? { suffix: badgeSuffix } : {}),
           }),
-        ),
+        ],
+      }),
     );
 }

@@ -104,21 +104,6 @@ export function renderEmptyStationStrip(
     );
 }
 
-function stationCountColor(t: UiTokens, station: Station): Color {
-  switch (station.role) {
-    case 'decision':
-      return t.decision;
-    case 'dlq':
-      return t.error;
-    case 'parked':
-      return t.textDim;
-    case 'work':
-    case 'done':
-    case 'unknown':
-      return t.text;
-  }
-}
-
 function renderStationIdentity(
   t: UiTokens,
   station: Station,
@@ -206,4 +191,19 @@ function renderStationMetrics(props: StationRowProps, isUnavailable: boolean): N
             .child(String(cards.length)),
         ),
     );
+}
+
+function stationCountColor(t: UiTokens, station: Station): Color {
+  switch (station.role) {
+    case 'decision':
+      return t.decision;
+    case 'dlq':
+      return t.error;
+    case 'parked':
+      return t.textDim;
+    case 'work':
+    case 'done':
+    case 'unknown':
+      return t.text;
+  }
 }

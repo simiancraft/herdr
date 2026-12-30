@@ -10,6 +10,7 @@ import { issueGlyphChip } from '../../../marks/issue-chip.ts';
 import { formatUnclassifiedTrayHeading } from '../../../model/format/card.ts';
 import { sampleWithPriority } from '../../../model/select/sample.ts';
 import type { Card, Factory } from '../../../model/types.ts';
+import { button } from '../../../ui/button.ts';
 import { card } from '../../../ui/card.ts';
 import type { UiTokens } from '../../../ui/tokens.ts';
 import { CONTROL, RULE, SPACE, TEXT_SIZE } from '../../../ui/tokens.ts';
@@ -73,22 +74,15 @@ function renderTrayHeader(
         .child(formatUnclassifiedTrayHeading(count)),
     )
     .child(
-      div()
-        .id(`inspect-unclassified-${factoryId}`)
-        .flex_none()
-        .px(SPACE.s8)
-        .py(SPACE.s2)
-        .border(RULE.hairline)
-        .border_color(opts.selected ? t.cyan : t.hairline)
-        .text_size(TEXT_SIZE.caption)
-        .text_color(opts.selected ? t.cyan : t.textMuted)
-        .cursor_pointer()
-        .hover((s) => s.border_color(t.borderStrong).text_color(t.text))
-        .on_click((_e, cx) => {
-          cx.stop_propagation();
-          opts.handlers.onSelectUnclassified(factoryId, cx);
-        })
-        .child('Inspect tray'),
+      button(t, {
+        variant: 'compact',
+        id: `inspect-unclassified-${factoryId}`,
+        label: 'Inspect tray',
+        tone: 'ghost',
+        size: 'xs',
+        selected: opts.selected,
+        onClick: (cx) => opts.handlers.onSelectUnclassified(factoryId, cx),
+      }),
     );
 }
 

@@ -11,7 +11,7 @@ import type { Factory } from '../../../model/types.ts';
 import { alert } from '../../../ui/alert.ts';
 import { button } from '../../../ui/button.ts';
 import type { UiTokens } from '../../../ui/tokens.ts';
-import { RULE, SPACE, TEXT_SIZE } from '../../../ui/tokens.ts';
+import { SPACE, TEXT_SIZE } from '../../../ui/tokens.ts';
 import { factoryStateCardLayout } from '../layout.ts';
 import type { FactoryConfigControls, FactoryViewHandlers } from '../types.ts';
 
@@ -214,41 +214,24 @@ function renderStaleActions(t: UiTokens, handlers: FactoryViewHandlers): NativeE
     .gap(SPACE.s6)
     .flex_none()
     .child(
-      div()
-        .id('factory-stale-retry')
-        .px(SPACE.s8)
-        .py(SPACE.s3)
-        .bg(t.panelDenseBg)
-        .border(RULE.hairline)
-        .border_color(t.error)
-        .text_size(TEXT_SIZE.compact)
-        .font_medium()
-        .text_color(t.text)
-        .cursor_pointer()
-        .hover((s) => s.bg(t.hoverBg))
-        .on_click((_e, cx) => {
-          cx.stop_propagation();
-          handlers.onRefreshBoard(cx);
-        })
-        .child('Retry'),
+      button(t, {
+        variant: 'compact',
+        id: 'factory-stale-retry',
+        label: 'Retry',
+        tone: 'danger',
+        size: 'md',
+        onClick: (cx) => handlers.onRefreshBoard(cx),
+      }),
     )
     .child(
-      div()
-        .id('factory-stale-config')
-        .px(SPACE.s8)
-        .py(SPACE.s3)
-        .bg(t.panelDenseBg)
-        .border(RULE.hairline)
-        .border_color(t.hairline)
-        .text_size(TEXT_SIZE.compact)
-        .text_color(t.textMuted)
-        .cursor_pointer()
-        .hover((s) => s.bg(t.hoverBg).text_color(t.text))
-        .on_click((_e, cx) => {
-          cx.stop_propagation();
-          handlers.onOpenBoardConfig(cx);
-        })
-        .child('Board settings'),
+      button(t, {
+        variant: 'compact',
+        id: 'factory-stale-config',
+        label: 'Board settings',
+        tone: 'default',
+        size: 'md',
+        onClick: (cx) => handlers.onOpenBoardConfig(cx),
+      }),
     );
 }
 

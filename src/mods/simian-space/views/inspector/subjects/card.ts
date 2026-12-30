@@ -1,6 +1,6 @@
 import { h_flex, v_flex } from 'gpui-base';
 import type { NativeElement } from 'gpui-kit';
-import { div, svg } from 'gpui-kit';
+import { div } from 'gpui-kit';
 import { actionTooltip } from '../../../model/actions.ts';
 import { ICONS } from '../../../model/assets.ts';
 import {
@@ -33,7 +33,7 @@ import { listItem } from '../../../ui/list-item.ts';
 import { sectionEyebrow } from '../../../ui/section.ts';
 import { separator } from '../../../ui/separator.ts';
 import { tailLine } from '../../../ui/text.ts';
-import { ICON_SIZE, RULE, SPACE, TEXT_SIZE } from '../../../ui/tokens.ts';
+import { RULE, SPACE, TEXT_SIZE } from '../../../ui/tokens.ts';
 import { inspectorFrame } from '../parts/inspector-header.ts';
 import type { InspectorProps } from '../types.ts';
 
@@ -97,23 +97,16 @@ function renderCardBackButton(
   fromStation: Station,
 ): NativeElement {
   const { t, handlers } = props;
-  return h_flex()
-    .id('issue-back-lane')
-    .px(SPACE.s8)
-    .py(SPACE.s6)
-    .gap(SPACE.s6)
-    .items_center()
-    .bg(t.cardBg)
-    .text_size(TEXT_SIZE.body)
-    .text_color(t.textMuted)
-    .cursor_pointer()
-    .hover((s) => s.bg(t.hoverBg).text_color(t.text))
-    .on_click((_e, cx) => {
-      cx.stop_propagation();
-      handlers.onBackToStation(factory.id, fromStation.id, card.id, cx);
-    })
-    .child(svg(ICONS.back).size(ICON_SIZE.md).flex_none().text_color(t.textMuted))
-    .child(`Back to ${fromStation.label} station`);
+  return button(t, {
+    id: 'issue-back-lane',
+    icon: ICONS.back,
+    label: `Back to ${fromStation.label} station`,
+    tone: 'subtle',
+    size: 'banner',
+    layout: 'none',
+    align: 'start',
+    onClick: (cx) => handlers.onBackToStation(factory.id, fromStation.id, card.id, cx),
+  });
 }
 
 function renderCardDiscrepancyBanner(props: InspectorProps, discrepancy: string): NativeElement {

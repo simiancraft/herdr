@@ -4,7 +4,8 @@ import { applyKeyboardFocusMark } from './focus.ts';
 import type { UiTokens } from './tokens.ts';
 import { OPACITY, RULE, SPACE } from './tokens.ts';
 
-export type ListItemKind = 'compact' | 'row' | 'default' | 'stacked' | 'lane' | 'card';
+export type ListItemKind =
+  'compact' | 'row' | 'default' | 'stacked' | 'compact-stacked' | 'lane' | 'card' | 'cells';
 
 export type ListItemTone =
   | 'neutral'
@@ -28,7 +29,7 @@ export type ListItemAccentBar = boolean | 'reserve';
 export interface ListItemOptions {
   /** Stable element id for selection, tooltips, and focus targeting. */
   readonly id?: string | undefined;
-  /** Row layout density: `'compact'`, `'row'`, `'default'`, `'stacked'`, `'lane'`, or `'card'`. Defaults to `'default'`. */
+  /** Row layout density: `'compact'`, `'row'`, `'default'`, `'stacked'`, `'compact-stacked'`, `'lane'`, `'card'`, or `'cells'`. Defaults to `'default'`. */
   readonly kind?: ListItemKind | undefined;
   /** Semantic accent tone used for the left accent bar and tinted surface. Defaults to `'neutral'`. */
   readonly tone?: ListItemTone | undefined;
@@ -42,6 +43,8 @@ export interface ListItemOptions {
   readonly fullWidth?: boolean | undefined;
   /** Expands vertically with `flex_1().justify_center()` inside a fixed-height outer slot. */
   readonly fillHeight?: boolean | undefined;
+  /** Overrides the kind's default horizontal padding. */
+  readonly paddingX?: number | undefined;
   /** Overrides the kind's default gap (`null` omits `.gap()`). */
   readonly gap?: number | null | undefined;
   /** Marks the row as actively selected with cyan fill and accent while preserving explicit non-neutral alert bars. */
@@ -64,6 +67,8 @@ export interface ListItemOptions {
   readonly onClick?: ((cx: Context) => void) | undefined;
   /** Leading glyph, icon, code tag, or status badge positioned before the title. */
   readonly leadingZone?: NativeElement | null | undefined;
+  /** Additional sibling cell elements mounted directly on `'cells'` rows after `titleZone`. */
+  readonly cellZones?: readonly NativeElement[] | undefined;
   /** Primary title element for the row. */
   readonly titleZone: NativeElement;
   /** Secondary line or body copy; sits inline in `'compact'`, under the title in `'default'`, and below metadata in `'card'`. */
@@ -83,6 +88,7 @@ interface KindLayoutSpec {
   readonly gap: number;
   readonly headerGap: number;
   readonly contentGap: number;
+  readonly justifyBetween?: boolean | undefined;
 }
 
 interface TonePalette {
@@ -93,89 +99,10 @@ interface TonePalette {
 type OpacityState = 'normal' | 'dimmed' | 'disabled';
 type AccentMode = 'none' | 'reserve' | 'active';
 
-const KIND_SPEC: Record<ListItemKind, KindLayoutSpec> = {
-  compact: {
-    layout: 'row',
-    padX: SPACE.s8,
-    padY: SPACE.s7,
-    gap: SPACE.s8,
-    headerGap: SPACE.s6,
-    contentGap: SPACE.s0,
-  },
-  row: {
-    layout: 'row',
-    padX: SPACE.s8,
-    padY: SPACE.s8,
-    gap: SPACE.s0,
-    headerGap: SPACE.s6,
-    contentGap: SPACE.s2,
-  },
-  default: {
-    layout: 'row',
-    padX: SPACE.s10,
-    padY: SPACE.s8,
-    gap: SPACE.s10,
-    headerGap: SPACE.s6,
-    contentGap: SPACE.s2,
-  },
-  stacked: {
-    layout: 'column',
-    padX: SPACE.s8,
-    padY: SPACE.s7,
-    gap: SPACE.s4,
-    headerGap: SPACE.s6,
-    contentGap: SPACE.s2,
-  },
-  lane: {
-    layout: 'column',
-    padX: SPACE.s9,
-    padY: SPACE.s0,
-    gap: SPACE.s3,
-    headerGap: SPACE.s6,
-    contentGap: SPACE.s2,
-  },
-  card: {
-    layout: 'column',
-    padX: SPACE.s11,
-    padY: SPACE.s11,
-    gap: SPACE.s6,
-    headerGap: SPACE.s8,
-    contentGap: SPACE.s3,
-  },
-};
-
-const TONE_PALETTE: Record<ListItemTone, (t: UiTokens) => TonePalette> = {
-  neutral: (t) => ({ accent: t.borderStrong, fill: t.cardBg }),
-  muted: (t) => ({ accent: t.hairline, fill: t.cardBg }),
-  cyan: (t) => ({ accent: t.cyan, fill: t.cyanFill }),
-  link: (t) => ({ accent: t.link, fill: t.cardBg }),
-  success: (t) => ({ accent: t.working, fill: t.workingFill }),
-  warning: (t) => ({ accent: t.blocked, fill: t.blockedFill }),
-  info: (t) => ({ accent: t.done, fill: t.doneFill }),
-  danger: (t) => ({ accent: t.error, fill: t.errorFill }),
-  amber: (t) => ({ accent: t.decision, fill: t.decisionFill }),
-  gold: (t) => ({ accent: t.familyHighlight, fill: t.familyFill }),
-  violet: (t) => ({ accent: t.discrepancy, fill: t.discrepancyFill }),
-  rose: (t) => ({ accent: t.cardFlag, fill: t.cardFlagFill }),
-  slate: (t) => ({ accent: t.paused, fill: t.pausedFill }),
-};
-
-const SURFACE_BG: Record<ListItemSurface, (t: UiTokens, palette: TonePalette) => Color | null> = {
-  card: (t) => t.cardBg,
-  plain: () => null,
-  tinted: (_t, palette) => palette.fill,
-};
-
-const OPACITY_BY_STATE: Record<OpacityState, number | null> = {
-  normal: null,
-  dimmed: OPACITY.mutedRow,
-  disabled: OPACITY.disabledIcon,
-};
-
 /**
  * Domain-free list item primitive supporting compact single-line rows, default two-line
- * metadata rows, stacked rows, and card rows. Independent visual axes compose via closed
- * tables, and click isolation guarantees actions inside `trailingZone` or `actionZone`
+ * metadata rows, stacked rows, multi-cell rows, and card rows. Independent visual axes compose
+ * via closed tables, and click isolation guarantees actions inside `trailingZone` or `actionZone`
  * never activate the surrounding row.
  */
 export function listItem(t: UiTokens, options: ListItemOptions): NativeElement {
@@ -215,7 +142,7 @@ export function listItem(t: UiTokens, options: ListItemOptions): NativeElement {
     root = root.flex_1().justify_center();
   }
 
-  root = root.px(spec.padX);
+  root = root.px(options.paddingX ?? spec.padX);
 
   if (options.height === undefined && !fillHeight && spec.padY > SPACE.s0) {
     root = root.py(spec.padY);
@@ -227,7 +154,8 @@ export function listItem(t: UiTokens, options: ListItemOptions): NativeElement {
   }
 
   if (spec.layout === 'row') {
-    root = root.justify_between().items_center();
+    root =
+      spec.justifyBetween === false ? root.items_center() : root.justify_between().items_center();
   }
 
   const restingBg = selected ? t.cyanFill : SURFACE_BG[surface](t, palette);
@@ -272,6 +200,102 @@ export function listItem(t: UiTokens, options: ListItemOptions): NativeElement {
 
   return applyKeyboardFocusMark(root, t, focused, ariaRole);
 }
+
+const KIND_SPEC: Record<ListItemKind, KindLayoutSpec> = {
+  compact: {
+    layout: 'row',
+    padX: SPACE.s8,
+    padY: SPACE.s7,
+    gap: SPACE.s8,
+    headerGap: SPACE.s6,
+    contentGap: SPACE.s0,
+  },
+  row: {
+    layout: 'row',
+    padX: SPACE.s8,
+    padY: SPACE.s8,
+    gap: SPACE.s0,
+    headerGap: SPACE.s6,
+    contentGap: SPACE.s2,
+  },
+  default: {
+    layout: 'row',
+    padX: SPACE.s10,
+    padY: SPACE.s8,
+    gap: SPACE.s10,
+    headerGap: SPACE.s6,
+    contentGap: SPACE.s2,
+  },
+  stacked: {
+    layout: 'column',
+    padX: SPACE.s8,
+    padY: SPACE.s7,
+    gap: SPACE.s4,
+    headerGap: SPACE.s6,
+    contentGap: SPACE.s2,
+  },
+  'compact-stacked': {
+    layout: 'column',
+    padX: SPACE.s8,
+    padY: SPACE.s6,
+    gap: SPACE.s2,
+    headerGap: SPACE.s6,
+    contentGap: SPACE.s2,
+  },
+  lane: {
+    layout: 'column',
+    padX: SPACE.s9,
+    padY: SPACE.s0,
+    gap: SPACE.s3,
+    headerGap: SPACE.s6,
+    contentGap: SPACE.s2,
+  },
+  card: {
+    layout: 'column',
+    padX: SPACE.s11,
+    padY: SPACE.s11,
+    gap: SPACE.s6,
+    headerGap: SPACE.s8,
+    contentGap: SPACE.s3,
+  },
+  cells: {
+    layout: 'row',
+    padX: SPACE.s12,
+    padY: SPACE.s0,
+    gap: SPACE.s12,
+    headerGap: SPACE.s6,
+    contentGap: SPACE.s0,
+    justifyBetween: false,
+  },
+};
+
+const TONE_PALETTE: Record<ListItemTone, (t: UiTokens) => TonePalette> = {
+  neutral: (t) => ({ accent: t.borderStrong, fill: t.cardBg }),
+  muted: (t) => ({ accent: t.hairline, fill: t.cardBg }),
+  cyan: (t) => ({ accent: t.cyan, fill: t.cyanFill }),
+  link: (t) => ({ accent: t.link, fill: t.cardBg }),
+  success: (t) => ({ accent: t.working, fill: t.workingFill }),
+  warning: (t) => ({ accent: t.blocked, fill: t.blockedFill }),
+  info: (t) => ({ accent: t.done, fill: t.doneFill }),
+  danger: (t) => ({ accent: t.error, fill: t.errorFill }),
+  amber: (t) => ({ accent: t.decision, fill: t.decisionFill }),
+  gold: (t) => ({ accent: t.familyHighlight, fill: t.familyFill }),
+  violet: (t) => ({ accent: t.discrepancy, fill: t.discrepancyFill }),
+  rose: (t) => ({ accent: t.cardFlag, fill: t.cardFlagFill }),
+  slate: (t) => ({ accent: t.paused, fill: t.pausedFill }),
+};
+
+const SURFACE_BG: Record<ListItemSurface, (t: UiTokens, palette: TonePalette) => Color | null> = {
+  card: (t) => t.cardBg,
+  plain: () => null,
+  tinted: (_t, palette) => palette.fill,
+};
+
+const OPACITY_BY_STATE: Record<OpacityState, number | null> = {
+  normal: null,
+  dimmed: OPACITY.mutedRow,
+  disabled: OPACITY.disabledIcon,
+};
 
 function resolveAccentBarColor(
   t: UiTokens,
@@ -380,6 +404,7 @@ const ZONE_MOUNTER: Record<ListItemKind, ZoneMounter> = {
     return appendRowTrailing(root.child(leftCluster), spec, options, isolateInnerClicks);
   },
   stacked: mountDirectColumn,
+  'compact-stacked': mountDirectColumn,
   lane: mountDirectColumn,
   card: (root, spec, options, isolateInnerClicks) => {
     const leading = options.leadingZone ?? null;
@@ -419,6 +444,15 @@ const ZONE_MOUNTER: Record<ListItemKind, ZoneMounter> = {
         });
       }
       next = next.child(actionRow);
+    }
+    return next;
+  },
+  cells: (root, _spec, options) => {
+    let next = root.child(options.titleZone);
+    if (options.cellZones !== undefined) {
+      for (const cell of options.cellZones) {
+        next = next.child(cell);
+      }
     }
     return next;
   },

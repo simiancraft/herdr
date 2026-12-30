@@ -2,9 +2,11 @@ import { h_flex, v_flex } from 'gpui-base';
 import type { NativeElement } from 'gpui-kit';
 import { div } from 'gpui-kit';
 import type { Body } from '../../../model/types.ts';
+import { card } from '../../../ui/card.ts';
+import { emptyState } from '../../../ui/empty.ts';
 import { sectionEyebrow } from '../../../ui/section.ts';
 import { tailLine } from '../../../ui/text.ts';
-import { RULE, SPACE, TEXT_SIZE, type UiTokens } from '../../../ui/tokens.ts';
+import { SPACE, TEXT_SIZE, type UiTokens } from '../../../ui/tokens.ts';
 import type { UniverseViewHandlers } from '../types.ts';
 
 const DIRECTORY_TILE_W_PX = 244;
@@ -22,7 +24,12 @@ export function renderDirectories(
     .child(sectionEyebrow(t, 'Working directories', String(located.length)))
     .when(!located.length, (el) =>
       el.child(
-        div().text_size(TEXT_SIZE.body).text_color(t.textDim).child('No directory reported'),
+        emptyState(t, {
+          variant: 'inline',
+          tone: 'dim',
+          size: 'body',
+          description: 'No directory reported',
+        }),
       ),
     )
     .child(
@@ -30,41 +37,39 @@ export function renderDirectories(
         .w_full()
         .flex_wrap()
         .gap(SPACE.s8)
-        .children(
-          located.map((p) => {
-            const trimmedPath = p.cwd?.trim() ?? '';
-            return v_flex()
-              .id(`directory-${p.id}`)
-              .min_w(SPACE.s0)
-              .w(DIRECTORY_TILE_W_PX)
-              .flex_grow(1)
-              .gap(SPACE.s4)
-              .px(SPACE.s10)
-              .py(SPACE.s8)
-              .bg(t.panelBg)
-              .border(RULE.hairline)
-              .border_color(t.hairline)
-              .cursor_pointer()
-              .hover((st) => st.bg(t.hoverBg).border_color(t.cyan))
-              .tooltip([p.cwd ?? '', p.branch].filter(Boolean).join(' · '))
-              .on_click((_e, cx) => handlers.onSelectPlanet(p.id, cx))
-              .child(
-                div()
-                  .text_size(TEXT_SIZE.body)
-                  .text_color(t.cyanMuted)
-                  .truncate()
-                  .child([p.address, p.branch].filter(Boolean).join(' · ')),
-              )
-              .child(
-                trimmedPath.length > 0
-                  ? tailLine(t, trimmedPath, { size: TEXT_SIZE.lead, color: t.text })
-                  : div()
-                      .text_size(TEXT_SIZE.lead)
-                      .text_color(t.text)
-                      .truncate()
-                      .child('Directory unavailable'),
-              );
-          }),
-        ),
+        .children(located.map((peer) => renderDirectoryTile(t, peer, handlers))),
     );
+}
+
+function renderDirectoryTile(
+  t: UiTokens,
+  peer: Body,
+  handlers: UniverseViewHandlers,
+): NativeElement {
+  const trimmedPath = peer.cwd?.trim() ?? '';
+  return card(t, {
+    id: `directory-${peer.id}`,
+    surface: 'panel',
+    fullWidth: false,
+    minWidth: SPACE.s0,
+    width: DIRECTORY_TILE_W_PX,
+    grow: true,
+    padding: 'tile',
+    gap: 'xs',
+    tooltip: [peer.cwd ?? '', peer.branch].filter(Boolean).join(' · '),
+    onClick: (cx) => handlers.onSelectPlanet(peer.id, cx),
+    headerZone: div()
+      .text_size(TEXT_SIZE.body)
+      .text_color(t.cyanMuted)
+      .truncate()
+      .child([peer.address, peer.branch].filter(Boolean).join(' · ')),
+    contentZone:
+      trimmedPath.length > 0
+        ? tailLine(t, trimmedPath, { size: TEXT_SIZE.lead, color: t.text })
+        : div()
+            .text_size(TEXT_SIZE.lead)
+            .text_color(t.text)
+            .truncate()
+            .child('Directory unavailable'),
+  });
 }

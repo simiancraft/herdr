@@ -15,6 +15,7 @@ import type { AttentionItem } from '../../../model/types.ts';
 import { button } from '../../../ui/button.ts';
 import { card } from '../../../ui/card.ts';
 import { disclosureToggle } from '../../../ui/disclosure.ts';
+import { emptyState } from '../../../ui/empty.ts';
 import { tailLine } from '../../../ui/text.ts';
 import { SPACE, TEXT_SIZE } from '../../../ui/tokens.ts';
 import { inspectorFrame } from '../parts/inspector-header.ts';
@@ -39,11 +40,12 @@ export function renderAttentionInspector(
     ...(visibleItems.length > 0
       ? visibleItems.map((item) => renderAttentionCard(props, item))
       : [
-          div()
-            .py(SPACE.s14)
-            .text_size(TEXT_SIZE.leadLg)
-            .text_color(t.working)
-            .child('All quiet. No agents are waiting on you right now.'),
+          emptyState(t, {
+            variant: 'inline',
+            tone: 'success',
+            size: 'md',
+            description: 'All quiet. No agents are waiting on you right now.',
+          }).py(SPACE.s14),
         ]),
     ...renderAttentionPagination(props, items.length, hiddenCount, showAllAttention),
   ];

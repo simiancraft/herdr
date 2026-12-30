@@ -36,21 +36,6 @@ export function renderFactoryLegendBar(t: UiTokens, factory: Factory): NativeEle
     );
 }
 
-function renderLegendSwatch(color: Color, label: string): NativeElement {
-  return h_flex()
-    .items_center()
-    .gap(SPACE.s4)
-    .child(
-      div()
-        .w(CONTROL.swatchSize)
-        .h(CONTROL.swatchSize)
-        .rounded(RADIUS.swatch)
-        .flex_none()
-        .bg(color),
-    )
-    .child(div().text_size(TEXT_SIZE.caption).text_color(color).child(label));
-}
-
 function renderFactoryLegend(t: UiTokens): NativeElement {
   return h_flex()
     .flex_wrap()
@@ -85,4 +70,19 @@ function renderFactoryLegend(t: UiTokens): NativeElement {
     )
     .child(renderLegendSwatch(t.cardFlag, 'decision or dead letter'))
     .child(renderLegendSwatch(t.discrepancy, 'discrepancy'));
+}
+
+function renderLegendSwatch(color: Color, label: string): NativeElement {
+  return h_flex()
+    .items_center()
+    .gap(SPACE.s4)
+    .child(
+      div()
+        .w(CONTROL.swatchSize)
+        .h(CONTROL.swatchSize)
+        .rounded(RADIUS.swatch)
+        .flex_none()
+        .bg(color),
+    )
+    .child(div().text_size(TEXT_SIZE.caption).text_color(color).child(label));
 }

@@ -20,12 +20,13 @@ import { isHostUnavailable } from '../../../model/select/availability.ts';
 import type { Body } from '../../../model/types.ts';
 import { button } from '../../../ui/button.ts';
 import { card } from '../../../ui/card.ts';
+import { emptyState } from '../../../ui/empty.ts';
 import { labelValue } from '../../../ui/label-value.ts';
 import { sectionEyebrow } from '../../../ui/section.ts';
 import { separator } from '../../../ui/separator.ts';
 import { tailLine } from '../../../ui/text.ts';
 import type { UiTokens } from '../../../ui/tokens.ts';
-import { CONTROL, ICON_SIZE, RULE, SPACE, TEXT_SIZE } from '../../../ui/tokens.ts';
+import { ICON_SIZE, SPACE, TEXT_SIZE } from '../../../ui/tokens.ts';
 import { renderBodyRelatedSection } from '../parts/body-related.ts';
 import { inspectorFrame } from '../parts/inspector-header.ts';
 import { reportedMessage } from '../parts/reported-message.ts';
@@ -116,22 +117,15 @@ function renderStatusSection(props: InspectorProps, planet: Body): NativeElement
         )
         .when(!isZoomed, (el) =>
           el.child(
-            h_flex()
-              .id('insp-zoom-planet')
-              .h(CONTROL.buttonSmH)
-              .px(SPACE.s9)
-              .items_center()
-              .border(RULE.hairline)
-              .border_color(t.hairline)
-              .text_size(TEXT_SIZE.body)
-              .text_color(t.text)
-              .cursor_pointer()
-              .hover((s) => s.bg(t.hoverBg).border_color(t.borderStrong))
-              .on_click((_e, cx) => {
-                cx.stop_propagation();
-                handlers.onZoomPlanet(planet.id, cx);
-              })
-              .child('Zoom'),
+            button(t, {
+              id: 'insp-zoom-planet',
+              label: 'Zoom',
+              tone: 'ghost',
+              size: 'compact',
+              layout: 'none',
+              align: 'start',
+              onClick: (cx) => handlers.onZoomPlanet(planet.id, cx),
+            }),
           ),
         ),
     )
@@ -280,17 +274,24 @@ function renderResourcesSection(
         )
         .when(measurements.unavailableLine !== null, (el) =>
           el.child(
-            div()
-              .text_size(TEXT_SIZE.compact)
-              .text_color(t.textDim)
-              .child(measurements.unavailableLine ?? ''),
+            emptyState(t, {
+              variant: 'inline',
+              tone: 'dim',
+              size: 'sm',
+              description: measurements.unavailableLine ?? '',
+            }),
           ),
         ),
     ];
   }
   if (measurements.unavailableLine !== null) {
     return [
-      div().text_size(TEXT_SIZE.compact).text_color(t.textDim).child(measurements.unavailableLine),
+      emptyState(t, {
+        variant: 'inline',
+        tone: 'dim',
+        size: 'sm',
+        description: measurements.unavailableLine,
+      }),
     ];
   }
   return null;

@@ -244,15 +244,15 @@ const GOLDEN_HASHES: ReadonlyMap<string, string> = new Map<string, string>([
   ],
   [
     'Debug screen: Bodies & Not Reported (1280px)',
-    '95f7804920f50a044ca372254298c90e9c5014fc0df15717d297bb81075a4f48',
+    '2d51a7b669a6cc4865a9b113acb5bc203b76e8df6445e3065535f5ddff88977c',
   ],
   [
     'Debug screen: Motion & Orbits (6 moons, 1280px)',
-    'b51e08a1e02bfd2edac71d1ff071bf40f5de97d939f4d0b1d9fd45a1d39d2336',
+    '5b3af13c9f8ea195934477ccd1251653ea0061d1df622a8679b6b96af27856be',
   ],
   [
     'Debug screen: Stress 20 bodies (1280px)',
-    'b82ed7511728641972e0d14e2a4c6eac05827c91fe4ec5693d4f9da54c0adf2e',
+    '0f8c3ab69fedc5e042150d6a815235fc11d96732f6aa76d5a04e0b5d940e015a',
   ],
   [
     'Gallery: generatedBody variants',

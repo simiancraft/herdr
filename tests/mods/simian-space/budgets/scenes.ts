@@ -1,5 +1,5 @@
 /**
- * Canonical definitions of all 29 render-budget scenes, shared between the per-domain
+ * Canonical definitions of all 33 render-budget scenes, shared between the per-domain
  * budget ledger tests and the golden tree-hash suite (`goldens.test.ts`) so both
  * always measure the exact same scenes.
  */
@@ -90,7 +90,7 @@ export const UNIVERSE_BUDGETS: readonly BudgetRow[] = [
       '4 machines, 12 systems, 48 agents (36 planets + 12 moons), full shell + Universe canvas',
     measuredElements: 250,
     ceilingElements: 271,
-    measuredHostCalls: 1572,
+    measuredHostCalls: 1567,
     ceilingHostCalls: 1726,
     virtualViewport: null,
     render: () => renderLiveWorkspace('all', null),
@@ -100,7 +100,7 @@ export const UNIVERSE_BUDGETS: readonly BudgetRow[] = [
     scene: 'Local machine zoomed to system cards (system-card-*), full shell + Galaxy canvas',
     measuredElements: 194,
     ceilingElements: 209,
-    measuredHostCalls: 1135,
+    measuredHostCalls: 1130,
     ceilingHostCalls: 1241,
     virtualViewport: null,
     render: () => renderLiveWorkspace('galaxy', null),
@@ -110,7 +110,7 @@ export const UNIVERSE_BUDGETS: readonly BudgetRow[] = [
     scene: '4 machines, 12 systems, 48 agents, full shell + System canvas on Space 0',
     measuredElements: 178,
     ceilingElements: 189,
-    measuredHostCalls: 1230,
+    measuredHostCalls: 1225,
     ceilingHostCalls: 1344,
     virtualViewport: null,
     render: () => renderLiveWorkspace('system', liveFleet.snapshot.systems[0]?.id ?? null),
@@ -120,7 +120,7 @@ export const UNIVERSE_BUDGETS: readonly BudgetRow[] = [
     scene: 'Space 0 planets reporting contextUsed/contextCapacity under Context scan',
     measuredElements: 208,
     ceilingElements: 222,
-    measuredHostCalls: 1362,
+    measuredHostCalls: 1357,
     ceilingHostCalls: 1484,
     virtualViewport: null,
     render: () =>
@@ -341,7 +341,7 @@ export const FACTORY_AND_SHELL_BUDGETS: readonly BudgetRow[] = [
     scene: 'Left navigation rail on Factories tab showing multi-board Factory Scope card',
     measuredElements: 61,
     ceilingElements: 64,
-    measuredHostCalls: 322,
+    measuredHostCalls: 318,
     ceilingHostCalls: 337,
     virtualViewport: null,
     render: () =>
@@ -552,7 +552,7 @@ export const LIST_BUDGETS: readonly BudgetRow[] = [
     scene: '48 synthetic bodies (30 blocked, 18 working, 3 pinned), virtualized 760px + 2 overscan',
     measuredElements: 345,
     ceilingElements: 374,
-    measuredHostCalls: 2003,
+    measuredHostCalls: 1944,
     ceilingHostCalls: 2197,
     virtualViewport: LIST_VIEWPORT,
     render: () =>
@@ -571,7 +571,7 @@ export const LIST_BUDGETS: readonly BudgetRow[] = [
     scene: '48 synthetic bodies at compact 760px width, virtualized 760px + 2 overscan',
     measuredElements: 126,
     ceilingElements: 134,
-    measuredHostCalls: 862,
+    measuredHostCalls: 828,
     ceilingHostCalls: 939,
     virtualViewport: LIST_VIEWPORT,
     render: () =>
@@ -590,7 +590,7 @@ export const LIST_BUDGETS: readonly BudgetRow[] = [
     scene: '50 synthetic events at 1280px width, virtualized 760px + 2 overscan',
     measuredElements: 107,
     ceilingElements: 132,
-    measuredHostCalls: 814,
+    measuredHostCalls: 788,
     ceilingHostCalls: 965,
     virtualViewport: LIST_VIEWPORT,
     render: () =>
@@ -611,7 +611,7 @@ export const LIST_BUDGETS: readonly BudgetRow[] = [
     scene: '50 synthetic events at compact 650px width, virtualized 760px + 2 overscan',
     measuredElements: 120,
     ceilingElements: 147,
-    measuredHostCalls: 905,
+    measuredHostCalls: 879,
     ceilingHostCalls: 1065,
     virtualViewport: LIST_VIEWPORT,
     render: () =>
@@ -669,9 +669,9 @@ export const DEBUG_BUDGETS: readonly BudgetRow[] = [
     name: 'Debug screen: Bodies & Not Reported (1280px)',
     scene:
       'Debug screen controls, computed-pixel bodies at 16/32/96/256px, and 5-card Not reported row',
-    measuredElements: 161,
+    measuredElements: 162,
     ceilingElements: 175,
-    measuredHostCalls: 1248,
+    measuredHostCalls: 1252,
     ceilingHostCalls: 1523,
     virtualViewport: null,
     render: () =>
@@ -698,9 +698,9 @@ export const DEBUG_BUDGETS: readonly BudgetRow[] = [
     name: 'Debug screen: Motion & Orbits (6 moons, 1280px)',
     scene:
       'Debug screen with occluded orbital ring, 6 distinct generated moons, and 3-way token-rate legend',
-    measuredElements: 136,
+    measuredElements: 137,
     ceilingElements: 148,
-    measuredHostCalls: 1185,
+    measuredHostCalls: 1189,
     ceilingHostCalls: 1429,
     virtualViewport: null,
     render: () =>
@@ -727,9 +727,9 @@ export const DEBUG_BUDGETS: readonly BudgetRow[] = [
   {
     name: 'Debug screen: Stress 20 bodies (1280px)',
     scene: 'Debug screen stress benchmark with 20 computed-pixel bodies and timings table',
-    measuredElements: 170,
+    measuredElements: 171,
     ceilingElements: 185,
-    measuredHostCalls: 1250,
+    measuredHostCalls: 1254,
     ceilingHostCalls: 1542,
     virtualViewport: null,
     render: () =>

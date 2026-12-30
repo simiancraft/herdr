@@ -193,6 +193,7 @@ const { issueGlyphChip } = (await import(
     tokens: GalleryTokens,
     issue: Card,
     options: {
+      variant?: 'chip' | 'inline';
       highlighted: boolean;
       dimmed: boolean;
       selected: boolean;
@@ -1808,6 +1809,17 @@ export const PRIMITIVE_GALLERY: readonly PrimitiveGalleryEntry[] = [
           issueGlyphChip(tokens, sampleFlaggedCard, {
             highlighted: false,
             dimmed: true,
+            selected: false,
+            onClick: noop,
+          }),
+      },
+      {
+        label: 'inline station glyph',
+        render: (tokens) =>
+          issueGlyphChip(tokens, sampleParentCard, {
+            variant: 'inline',
+            highlighted: false,
+            dimmed: false,
             selected: false,
             onClick: noop,
           }),

@@ -1,10 +1,12 @@
-import { h_flex, v_flex } from 'gpui-base';
+import { h_flex } from 'gpui-base';
 import type { NativeElement } from 'gpui-kit';
 import { div } from 'gpui-kit';
 import { formatCountNoun } from '../../../model/format/grammar.ts';
 import type { SnapshotIndex } from '../../../model/select/snapshot-index.ts';
 import { hasWaitingInSubtree } from '../../../model/select/subtree.ts';
 import type { Body, ExchangeItem, ScanMode, SelectionTarget } from '../../../model/types.ts';
+import { button } from '../../../ui/button.ts';
+import { card } from '../../../ui/card.ts';
 import { disclosureToggle } from '../../../ui/disclosure.ts';
 import { RULE, SPACE, TEXT_SIZE, type UiTokens } from '../../../ui/tokens.ts';
 import { renderShuttleLink } from '../dock/shuttle.ts';
@@ -52,24 +54,15 @@ export function renderBelowFoldCue(opts: {
         .children(
           wrappedPeers.slice(0, BELOW_FOLD_JUMP_CAP).map((peer) => {
             const isSel = selection.kind === 'body' && selection.bodyId === peer.id;
-            return div()
-              .id(`system-below-jump-${peer.id}`)
-              .px(SPACE.s7)
-              .py(SPACE.s2)
-              .bg(isSel ? t.cyanFill : t.cardBg)
-              .border(RULE.hairline)
-              .border_color(
-                isSel ? t.cyan : hasWaitingInSubtree(peer, index) ? t.blocked : t.hairline,
-              )
-              .text_size(TEXT_SIZE.caption)
-              .text_color(isSel ? t.cyan : t.link)
-              .cursor_pointer()
-              .hover((s) => s.border_color(t.cyan).bg(t.hoverBg))
-              .on_click((_e, cx) => {
-                cx.stop_propagation();
-                handlers.onSelectPlanet(peer.id, cx);
-              })
-              .child(peer.label);
+            return button(t, {
+              variant: 'chip',
+              id: `system-below-jump-${peer.id}`,
+              label: peer.label,
+              tone: hasWaitingInSubtree(peer, index) ? 'attention' : 'default',
+              size: 'sm',
+              selected: isSel,
+              onClick: (cx) => handlers.onSelectPlanet(peer.id, cx),
+            });
           }),
         )
         .when(wrappedPeers.length > BELOW_FOLD_JUMP_CAP, (more) =>
@@ -96,33 +89,26 @@ export function renderPeerExpansionCards(opts: {
   const { t, hiddenPeers, showAllPeers, totalPeers, maxVisiblePeers, cardWidth, handlers } = opts;
   if (hiddenPeers > 0) {
     return [
-      v_flex()
-        .id('system-peers-more')
-        .w(cardWidth)
-        .py(SPACE.s28)
-        .px(SPACE.s16)
-        .gap(SPACE.s6)
-        .items_center()
-        .justify_center()
-        .bg(t.panelBg)
-        .border(RULE.hairline)
-        .border_color(t.hairline)
-        .cursor_pointer()
-        .hover((s) => s.border_color(t.cyan).bg(t.hoverBg))
-        .on_click((_e, cx) => handlers.onToggleExpandedList('system-peers', cx))
-        .child(
-          div()
-            .text_size(TEXT_SIZE.displayLg)
-            .font_semibold()
-            .text_color(t.link)
-            .child(`+${hiddenPeers}`),
-        )
-        .child(
-          div()
-            .text_size(TEXT_SIZE.bodyLg)
-            .text_color(t.textMuted)
-            .child(`Show all ${totalPeers} agents`),
-        ),
+      card(t, {
+        id: 'system-peers-more',
+        surface: 'panel',
+        fullWidth: false,
+        width: cardWidth,
+        padding: 'tall',
+        gap: 'sm',
+        align: 'center',
+        justify: 'center',
+        onClick: (cx) => handlers.onToggleExpandedList('system-peers', cx),
+        headerZone: div()
+          .text_size(TEXT_SIZE.displayLg)
+          .font_semibold()
+          .text_color(t.link)
+          .child(`+${hiddenPeers}`),
+        contentZone: div()
+          .text_size(TEXT_SIZE.bodyLg)
+          .text_color(t.textMuted)
+          .child(`Show all ${totalPeers} agents`),
+      }),
     ];
   }
   if (showAllPeers && totalPeers > maxVisiblePeers) {

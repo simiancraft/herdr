@@ -17,6 +17,7 @@ const { issueGlyphChip } = await importMod<{
     t: Record<string, string>,
     issue: Card,
     options: {
+      variant?: 'chip' | 'inline';
       highlighted: boolean;
       dimmed: boolean;
       selected: boolean;
@@ -155,5 +156,83 @@ describe('marks/issue-chip', () => {
       onClick: () => {},
     });
     expect(chip.tooltipText).toStartWith('example/api#42 ');
+  });
+
+  test('inline variant renders compact station glyph slot, row tooltip, precedence, dimming, parent mark, and click stop', () => {
+    const t = uiTokens();
+    let clicked = 0;
+
+    const plain = issueGlyphChip(t, makeCard({ id: 'inline-plain', kind: 'feature' }), {
+      variant: 'inline',
+      highlighted: false,
+      dimmed: false,
+      selected: false,
+      onClick: () => {
+        clicked += 1;
+      },
+    });
+    expect(plain.idName).toBe('fg-inline-plain');
+    expect(collectText(plain)).toEqual(['◆']);
+    expect(lastCallArg(plain, 'w')).toBe(16);
+    expect(lastCallArg(plain, 'h')).toBe(18);
+    expect(lastCallArg(plain, 'text_color')).toBe(t.link);
+    expect(lastCallArg(plain, 'bg')).toBeUndefined();
+    expect(lastCallArg(plain, 'border_color')).toBeUndefined();
+    expect(lastCallArg(plain, 'opacity')).toBeUndefined();
+    expect(plain.tooltipText).toBe('#42 · Add keyboard focus path');
+
+    const cx = makeFakeContext();
+    let stopped = false;
+    cx.stop_propagation = () => {
+      stopped = true;
+    };
+    plain.onClick?.({ click_count: 1 }, cx);
+    expect(stopped).toBe(true);
+    expect(clicked).toBe(1);
+
+    const parentSelected = issueGlyphChip(
+      t,
+      makeCard({
+        id: 'inline-parent',
+        repository: 'example/api',
+        number: 42,
+        isParent: true,
+        flag: 'decision',
+      }),
+      {
+        variant: 'inline',
+        highlighted: false,
+        dimmed: true,
+        selected: true,
+        ambiguousNumbers: new Set([42]),
+        onClick: () => {},
+      },
+    );
+    expect(parentSelected.idName).toBe('fg-inline-parent');
+    expect(collectText(parentSelected)).toEqual(['◆', '⑂']);
+    expect(lastCallArg(parentSelected, 'w')).toBe(26);
+    expect(lastCallArg(parentSelected, 'text_color')).toBe(t.cardFlag);
+    expect(lastCallArg(parentSelected, 'bg')).toBe(t.cyanFill);
+    expect(lastCallArg(parentSelected, 'border_color')).toBe(t.cyan);
+    expect(lastCallArg(parentSelected, 'opacity')).toBe(0.32);
+    expect(parentSelected.tooltipText).toBe(
+      'example/api#42 · Add keyboard focus path (needs a decision)',
+    );
+
+    const highlightedSelected = issueGlyphChip(
+      t,
+      makeCard({ id: 'inline-fam', kind: 'fix', number: null, itemType: 'draft' }),
+      {
+        variant: 'inline',
+        highlighted: true,
+        dimmed: false,
+        selected: true,
+        onClick: () => {},
+      },
+    );
+    expect(lastCallArg(highlightedSelected, 'text_color')).toBe(t.familyHighlight);
+    expect(lastCallArg(highlightedSelected, 'bg')).toBe(t.familyFill);
+    expect(lastCallArg(highlightedSelected, 'border_color')).toBe(t.cyan);
+    expect(highlightedSelected.tooltipText).toBe('Draft · Add keyboard focus path');
   });
 });

@@ -2,10 +2,11 @@
 
 import { h_flex, v_flex } from 'gpui-base';
 import type { NativeElement } from 'gpui-kit';
-import { div, svg } from 'gpui-kit';
+import { div } from 'gpui-kit';
 import { ICONS } from '../../../model/assets.ts';
 import { INSPECTOR_BODY_PAD, INSPECTOR_BORDER_L, INSPECTOR_W } from '../../../model/geometry.ts';
-import { CONTROL, ICON_SIZE, SPACE, TEXT_SIZE } from '../../../ui/tokens.ts';
+import { button } from '../../../ui/button.ts';
+import { CONTROL, SPACE, TEXT_SIZE } from '../../../ui/tokens.ts';
 import { inspectorShellLayout } from '../layout.ts';
 import type { InspectorProps } from '../types.ts';
 
@@ -34,20 +35,15 @@ export function inspectorHeader(
     .gap(SPACE.s10)
     .child(v_flex().flex_1().min_w(SPACE.s0).gap(SPACE.s3).child(titleZone).child(subtitleZone))
     .child(
-      h_flex()
-        .id('inspector-close')
-        .w(CONTROL.iconButtonSize)
-        .h(CONTROL.iconButtonSize)
-        .items_center()
-        .justify_center()
-        .cursor_pointer()
-        .tooltip('Close inspector (Esc)')
-        .hover((s) => s.bg(t.hoverBg))
-        .on_click((_e, cx) => {
-          cx.stop_propagation();
-          handlers.onCloseInspector(cx);
-        })
-        .child(svg(ICONS.close).size(ICON_SIZE.md).flex_none().text_color(t.textMuted)),
+      button(t, {
+        id: 'inspector-close',
+        icon: ICONS.close,
+        tone: 'bare',
+        size: 'icon',
+        layout: 'none',
+        tooltip: 'Close inspector (Esc)',
+        onClick: (cx) => handlers.onCloseInspector(cx),
+      }),
     );
 }
 

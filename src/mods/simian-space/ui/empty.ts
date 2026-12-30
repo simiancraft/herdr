@@ -4,11 +4,11 @@ import { div } from 'gpui-kit';
 import type { UiTokens } from './tokens.ts';
 import { RULE, SPACE, TEXT_SIZE } from './tokens.ts';
 
-export type EmptyVariant = 'card' | 'panel' | 'inline';
+export type EmptyVariant = 'card' | 'box' | 'panel' | 'inline';
 
 export type EmptyTone = 'primary' | 'muted' | 'dim' | 'success' | 'danger';
 
-export type EmptySize = 'xs' | 'sm' | 'md';
+export type EmptySize = 'xs' | 'sm' | 'body' | 'md';
 
 export interface EmptyStateOptions {
   variant?: EmptyVariant | undefined;
@@ -54,6 +54,11 @@ const EMPTY_SIZE_SPEC: Record<EmptySize, EmptySizeSpec> = {
     titleSize: TEXT_SIZE.leadLg,
     descriptionSize: TEXT_SIZE.compact,
   },
+  body: {
+    inlineTextSize: TEXT_SIZE.body,
+    titleSize: TEXT_SIZE.subhead,
+    descriptionSize: TEXT_SIZE.body,
+  },
   md: {
     inlineTextSize: TEXT_SIZE.leadLg,
     titleSize: TEXT_SIZE.title,
@@ -63,6 +68,7 @@ const EMPTY_SIZE_SPEC: Record<EmptySize, EmptySizeSpec> = {
 
 const EMPTY_VARIANT_SPEC: Record<EmptyVariant, EmptyVariantSpec> = {
   card: { bordered: true, padding: SPACE.s20, gap: SPACE.s12, useCardTitleSize: true },
+  box: { bordered: true, padding: SPACE.s8, gap: SPACE.s4, useCardTitleSize: false },
   panel: { bordered: false, padding: SPACE.s18, gap: SPACE.s8, useCardTitleSize: false },
   inline: { bordered: false, padding: null, gap: SPACE.s4, useCardTitleSize: false },
 };
@@ -82,7 +88,16 @@ export function emptyState(t: UiTokens, options: EmptyStateOptions): NativeEleme
 
   const singleLineText = resolveSingleInlineText(variant, options);
   if (singleLineText !== null) {
-    let line = div().text_size(sizeSpec.inlineTextSize).text_color(toneColor);
+    let line =
+      variant === 'box'
+        ? div()
+            .p(SPACE.s8)
+            .bg(t.panelBg)
+            .border(RULE.hairline)
+            .border_color(t.hairline)
+            .text_size(sizeSpec.inlineTextSize)
+            .text_color(toneColor)
+        : div().text_size(sizeSpec.inlineTextSize).text_color(toneColor);
     if (options.id !== undefined) line = line.id(options.id);
     if (options.tooltip !== undefined && options.tooltip.length > 0) {
       line = line.tooltip(options.tooltip);
@@ -140,7 +155,7 @@ export function emptyState(t: UiTokens, options: EmptyStateOptions): NativeEleme
 }
 
 function resolveSingleInlineText(variant: EmptyVariant, options: EmptyStateOptions): string | null {
-  if (variant !== 'inline') return null;
+  if (variant !== 'inline' && variant !== 'box') return null;
   if (options.eyebrow !== undefined || options.actionZone !== undefined) return null;
   const hasTitle = options.title !== undefined && options.title.length > 0;
   const hasDesc = options.description !== undefined && options.description.length > 0;

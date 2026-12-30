@@ -163,6 +163,7 @@ describe('views/debug screen', () => {
     expect(errorAlert).not.toBeNull();
     expect(collectText(errorAlert as RecordedNode)).toContain('PNG generation failed');
     expect(findById(bodiesRoot, 'debug-size-256')).not.toBeNull();
+    expect(findById(bodiesRoot, 'debug-section-tabs')).not.toBeNull();
     expect(findById(bodiesRoot, 'debug-seed-stepper')).not.toBeNull();
 
     findById(bodiesRoot, 'debug-seed-dec')?.onClick?.({}, FAKE_CX);
@@ -235,6 +236,23 @@ describe('views/debug screen', () => {
       { type: 'set-stress-count', count: 200 },
       { type: 'toggle-stress-pulse' },
     ]);
+
+    const pendingStressRoot = measureRender(() =>
+      renderDebugTab({
+        t,
+        state: { ...baseState, section: 'stress', stressCount: 1, stressPulse: false },
+        bundle: null,
+        stressSurfacePaths: [],
+        loading: true,
+        error: null,
+        encoderSummary: 'PNG encoder: stored',
+        surfaceGenCount: 0,
+        reducedMotion: false,
+        fpsMonitorZone: null,
+        onDispatch: () => {},
+      }),
+    ).result;
+    expect(collectText(pendingStressRoot)).toContain('Measuring real-host timings...');
   });
 
   test('renderDebugShowcase renders all four size cards and all five not-reported cards', () => {

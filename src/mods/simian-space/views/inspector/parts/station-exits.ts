@@ -12,8 +12,10 @@ import { isReviewReworkExit, resolveStationExitTarget } from '../../../model/fac
 import { formatExitCondition, formatExitConditionTooltip } from '../../../model/format/station.ts';
 import type { FactoryIndex } from '../../../model/select/snapshot-index.ts';
 import type { Factory, Station } from '../../../model/types.ts';
+import { badge } from '../../../ui/badge.ts';
+import { button } from '../../../ui/button.ts';
 import type { UiTokens } from '../../../ui/tokens.ts';
-import { OPACITY, RULE, SPACE, TEXT_SIZE } from '../../../ui/tokens.ts';
+import { SPACE, TEXT_SIZE } from '../../../ui/tokens.ts';
 import type { InspectorProps } from '../types.ts';
 
 type StationExit = Station['exits'][number];
@@ -137,27 +139,17 @@ function renderExitPageButton(
   },
 ): NativeElement {
   const { id, label, tooltip, enabled, direction, exitWindow, handlers } = options;
-  return div()
-    .id(id)
-    .px(SPACE.s5)
-    .py(SPACE.s1)
-    .bg(t.cardBg)
-    .border(RULE.hairline)
-    .border_color(enabled ? t.borderStrong : t.hairline)
-    .text_size(TEXT_SIZE.tag)
-    .text_color(enabled ? t.textMuted : t.textDim)
-    .tooltip(tooltip)
-    .when(enabled, (btn) =>
-      btn
-        .cursor_pointer()
-        .hover((s) => s.bg(t.hoverBg).border_color(t.cyan).text_color(t.text))
-        .on_click((_e, cx) => {
-          cx.stop_propagation();
-          handlers.onStepStationExits(direction, 'page', exitWindow.count, exitWindow.total, cx);
-        }),
-    )
-    .when(!enabled, (btn) => btn.opacity(OPACITY.disabled))
-    .child(label);
+  return button(t, {
+    id,
+    label,
+    tone: 'muted',
+    size: 'xs',
+    layout: 'none',
+    disabled: !enabled,
+    tooltip,
+    onClick: (cx) =>
+      handlers.onStepStationExits(direction, 'page', exitWindow.count, exitWindow.total, cx),
+  });
 }
 
 function renderExitRow(
@@ -234,13 +226,10 @@ function renderExitRow(
 }
 
 function renderReworkBadge(t: UiTokens): NativeElement {
-  return div()
-    .px(SPACE.s4)
-    .bg(t.cyanFill)
-    .border(RULE.hairline)
-    .border_color(t.cyan)
-    .text_size(TEXT_SIZE.micro)
-    .font_semibold()
-    .text_color(t.cyan)
-    .child('Rework');
+  return badge(t, {
+    tone: 'cyan',
+    variant: 'subtle',
+    size: 'micro',
+    label: 'Rework',
+  });
 }

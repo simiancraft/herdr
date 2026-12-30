@@ -1,10 +1,10 @@
 import { v_flex } from 'gpui-base';
 import type { Context, NativeElement } from 'gpui-kit';
-import { div } from 'gpui-kit';
 import { disclosureToggle } from '../../../../ui/disclosure.ts';
+import { emptyState } from '../../../../ui/empty.ts';
 import { sectionEyebrow } from '../../../../ui/section.ts';
 import type { UiTokens } from '../../../../ui/tokens.ts';
-import { RULE, SPACE, TEXT_SIZE } from '../../../../ui/tokens.ts';
+import { SPACE } from '../../../../ui/tokens.ts';
 
 interface DockColumnOptions {
   title: string;
@@ -46,7 +46,14 @@ export function renderDockColumn(t: UiTokens, options: DockColumnOptions): Nativ
               ]
             : []),
         ]
-      : [renderDockEmptyCard(t, options.emptyText)];
+      : [
+          emptyState(t, {
+            variant: 'box',
+            tone: 'dim',
+            size: 'body',
+            description: options.emptyText,
+          }),
+        ];
 
   return v_flex()
     .flex_1()
@@ -54,15 +61,4 @@ export function renderDockColumn(t: UiTokens, options: DockColumnOptions): Nativ
     .gap(SPACE.s6)
     .child(sectionEyebrow(t, options.title, String(options.totalCount)))
     .children(bodyNodes);
-}
-
-function renderDockEmptyCard(t: UiTokens, message: string): NativeElement {
-  return div()
-    .p(SPACE.s8)
-    .bg(t.panelBg)
-    .border(RULE.hairline)
-    .border_color(t.hairline)
-    .text_size(TEXT_SIZE.body)
-    .text_color(t.textDim)
-    .child(message);
 }

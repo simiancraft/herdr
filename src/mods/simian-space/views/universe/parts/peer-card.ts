@@ -9,6 +9,7 @@ import { formatAgeLabel, formatShortAge } from '../../../model/format/time.ts';
 import type { ScanEmphasisLevel } from '../../../model/select/scan.ts';
 import { scanEmphasis } from '../../../model/select/scan.ts';
 import type { Body, ScanMode } from '../../../model/types.ts';
+import { button } from '../../../ui/button.ts';
 import { OPACITY, RULE, SPACE, TEXT_SIZE, type UiTokens } from '../../../ui/tokens.ts';
 import type { UniverseViewHandlers } from '../types.ts';
 
@@ -235,19 +236,13 @@ function renderPeerFooter(
       }),
     )
     .child(
-      div()
-        .id(`zoom-planet-${planet.id}`)
-        .px(SPACE.s6)
-        .py(SPACE.s2)
-        .border(RULE.hairline)
-        .border_color(t.borderStrong)
-        .text_size(TEXT_SIZE.caption)
-        .text_color(t.cyanMuted)
-        .hover((s) => s.border_color(t.cyan).bg(t.cyanFill))
-        .on_click((_e, cx) => {
-          cx.stop_propagation();
-          handlers.onZoomPlanet(planet.id, cx);
-        })
-        .child('Zoom'),
+      button(t, {
+        variant: 'chip',
+        id: `zoom-planet-${planet.id}`,
+        label: 'Zoom',
+        tone: 'ghost',
+        size: 'xs',
+        onClick: (cx) => handlers.onZoomPlanet(planet.id, cx),
+      }),
     );
 }
