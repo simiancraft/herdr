@@ -44,7 +44,13 @@ export type SaveCacheResult =
   | { saved: true; bytes: number }
   | { saved: false; reason: 'checking' }
   | { saved: false; reason: 'too-large'; bytes: number; maxBytes: number }
+  | { saved: false; reason: 'unreadable-prior'; message: string }
   | { saved: false; reason: 'write-failed'; message: string };
+
+export interface LoadedBoardConfig {
+  readonly config: BoardConfig | null;
+  readonly unreadable: boolean;
+}
 
 const DATA_SUBDIR = 'data/spaces-plus';
 const BOARD_CONFIG_FILE = 'board-config.json';
@@ -92,7 +98,26 @@ export function formatCacheNotice(result: SaveCacheResult): string | null {
   if (result.reason === 'too-large') {
     return `Board too large to cache locally (${formatMiB(result.bytes)} exceeds ${formatMiB(result.maxBytes)} limit); live refreshes still work.`;
   }
-  return `Cache save failed. Remove ${DATA_SUBDIR}/${FACTORY_CACHE_FILE} from your Herdr home to let caching resume. Live refreshes still work.`;
+  if (result.reason === 'unreadable-prior') {
+    return `Cache save failed. Remove ${DATA_SUBDIR}/${FACTORY_CACHE_FILE} from your Herdr home to let caching resume. Live refreshes still work.`;
+  }
+  return 'Could not save the board cache this time. Live refreshes still work.';
+}
+
+/** Notice shown when an existing board-config.json file could not be read on startup. */
+export function formatUnreadableConfigNotice(): string {
+  return `Cannot read ${DATA_SUBDIR}/${BOARD_CONFIG_FILE} in your Herdr home. Move it aside, then save your settings again.`;
+}
+
+/** Formats an honest on-screen notice when saving board settings fails, split by cause. */
+export function formatConfigSaveNotice(result: SaveCacheResult): string | null {
+  if (result.saved || result.reason === 'checking') {
+    return null;
+  }
+  if (result.reason === 'unreadable-prior') {
+    return `Settings apply only to this session. Move ${DATA_SUBDIR}/${BOARD_CONFIG_FILE} aside in your Herdr home, then save again.`;
+  }
+  return 'Could not save board settings this time. Changes apply only to this session.';
 }
 
 const CARD_ITEM_TYPES = new Set<CardItemType>(['issue', 'pull-request', 'draft', 'redacted']);
@@ -462,20 +487,27 @@ function resolveDataFile(fileName: string, deps?: CacheDeps): string {
   return `${normalizedHome}/${DATA_SUBDIR}/${fileName}`;
 }
 
-async function readJsonFile(path: string, deps?: CacheDeps): Promise<unknown> {
+async function readJsonFileDetailed(
+  path: string,
+  deps?: CacheDeps,
+): Promise<{ parsed: unknown; unreadable: boolean }> {
   const read = deps?.readTextFile ?? readTextFile;
   let text: string | null;
   try {
     text = await read(path);
   } catch {
-    return null;
+    return { parsed: null, unreadable: true };
   }
-  if (text === null) return null;
+  if (text === null) return { parsed: null, unreadable: false };
   try {
-    return JSON.parse(text) as unknown;
+    return { parsed: JSON.parse(text) as unknown, unreadable: false };
   } catch {
-    return null;
+    return { parsed: null, unreadable: false };
   }
+}
+
+async function readJsonFile(path: string, deps?: CacheDeps): Promise<unknown> {
+  return (await readJsonFileDetailed(path, deps)).parsed;
 }
 
 async function writeCompactJsonFile(
@@ -496,42 +528,45 @@ async function writeCompactJsonFile(
   const read = deps?.readTextFile ?? readTextFile;
   const write = deps?.writeTextFile ?? writeTextFile;
   let expected: string | null = null;
+  let priorUnreadable = false;
   try {
     expected = await read(path);
   } catch {
-    // An unreadable or oversized prior file counts as no cache; attempt a fresh write.
+    // The prior file could not be read (for example > 1 MiB or invalid UTF-8).
+    // Attempt writeTextFile with expected=null; on a compare-and-swap host with an
+    // existing file the write is refused, and we report 'unreadable-prior' so the UI
+    // names the exact file for the user to remove or move aside.
+    priorUnreadable = true;
     expected = null;
   }
   try {
     await write(path, serialized, expected);
     return { saved: true, bytes };
   } catch (error) {
-    return {
-      saved: false,
-      reason: 'write-failed',
-      message: error instanceof Error ? error.message : String(error),
-    };
+    const message = error instanceof Error ? error.message : String(error);
+    if (priorUnreadable) {
+      return { saved: false, reason: 'unreadable-prior', message };
+    }
+    return { saved: false, reason: 'write-failed', message };
   }
+}
+
+/** Loads the saved board configuration and reports whether an existing file could not be read. */
+export async function loadBoardConfigDetailed(deps?: CacheDeps): Promise<LoadedBoardConfig> {
+  const path = resolveDataFile(BOARD_CONFIG_FILE, deps);
+  const { parsed, unreadable } = await readJsonFileDetailed(path, deps);
+  return { config: parseBoardConfig(parsed), unreadable };
 }
 
 /** Loads the saved board configuration from Herdr's app home, or returns null if absent/invalid. */
 export async function loadBoardConfig(deps?: CacheDeps): Promise<BoardConfig | null> {
-  const path = resolveDataFile(BOARD_CONFIG_FILE, deps);
-  const parsed = await readJsonFile(path, deps);
-  return parseBoardConfig(parsed);
+  return (await loadBoardConfigDetailed(deps)).config;
 }
 
-/** Persists the board configuration under Herdr's app home. No-op during `herdr-app check`. */
-export async function saveBoardConfig(config: BoardConfig, deps?: CacheDeps): Promise<void> {
+/** Persists the board configuration under Herdr's app home, reporting write outcome by cause. No-op during `herdr-app check`. */
+export function saveBoardConfig(config: BoardConfig, deps?: CacheDeps): Promise<SaveCacheResult> {
   const path = resolveDataFile(BOARD_CONFIG_FILE, deps);
-  const result = await writeCompactJsonFile(
-    path,
-    { version: BOARD_CONFIG_VERSION, ...config },
-    deps,
-  );
-  if (!result.saved && result.reason === 'write-failed') {
-    throw new Error(result.message);
-  }
+  return writeCompactJsonFile(path, { version: BOARD_CONFIG_VERSION, ...config }, deps);
 }
 
 /**

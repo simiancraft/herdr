@@ -11,7 +11,10 @@ import type {
 import { image, View } from 'gpui-kit';
 import {
   formatCacheNotice,
+  formatConfigSaveNotice,
+  formatUnreadableConfigNotice,
   loadBoardConfig,
+  loadBoardConfigDetailed,
   loadCachedFactory,
   saveBoardConfig,
   saveCachedFactory,
@@ -116,10 +119,13 @@ export default class SpacesPlus extends View {
   private readonly factoryLoader = new FactoryLoader({
     fetchPages: (target, options) => fetchBoardPages(target, options),
     loadConfig: () => loadBoardConfig(),
+    loadConfigDetailed: () => loadBoardConfigDetailed(),
     saveConfig: (config) => saveBoardConfig(config),
     loadCache: (url, machine) => loadCachedFactory(url, machine),
     saveCache: (entry) => saveCachedFactory(entry),
     formatCacheNotice,
+    formatConfigSaveNotice,
+    formatUnreadableConfigNotice,
     buildSnapshot: (pages, fetchedAtMs) =>
       buildFactorySnapshot(pages, BURNDOWN_BLUEPRINT, fetchedAtMs),
     now: () => Date.now(),
@@ -770,11 +776,8 @@ export default class SpacesPlus extends View {
                     } satisfies FactoryLoadState)
                   : { kind: 'never-loaded' }
                 : loader.loadState,
-              cacheNotice: this.nav.demoMode
-                ? null
-                : [loader.configNotice, loader.cacheNotice]
-                    .filter((note): note is string => note !== null)
-                    .join(' ') || null,
+              configNotice: this.nav.demoMode ? null : loader.configNotice,
+              cacheNotice: this.nav.demoMode ? null : loader.cacheNotice,
               boardConfigControls:
                 !this.nav.demoMode && this.boardUrlInput !== null
                   ? ({

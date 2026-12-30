@@ -34,7 +34,9 @@ await mock.module('herdr', () => ({
   writeTextFile: async () => null,
 }));
 
-const { formatCacheNotice } = await import('../../../src/mods/spaces-plus/io/cache.ts');
+const { formatCacheNotice, formatConfigSaveNotice, formatUnreadableConfigNotice } = await import(
+  '../../../src/mods/spaces-plus/io/cache.ts'
+);
 
 interface Deferred<T> {
   promise: Promise<T>;
@@ -137,6 +139,8 @@ function createHarness(overrides: Partial<FactoryLoaderDeps> = {}): TestHarness 
     loadCache: async () => null,
     saveCache: async () => ({ saved: true, bytes: 512 }),
     formatCacheNotice,
+    formatConfigSaveNotice,
+    formatUnreadableConfigNotice,
     buildSnapshot: (pages, fetchedAtMs) =>
       buildFactorySnapshot(pages, BURNDOWN_BLUEPRINT, fetchedAtMs),
     now: () => nowMs,
@@ -508,7 +512,14 @@ describe('io/factory-loader contract', () => {
     await h.flush();
     expect(h.loader.snapshot().cacheNotice).toContain('too large to cache');
 
-    nextSaveResult = { saved: false, reason: 'write-failed', message: 'disk full' };
+    nextSaveResult = { saved: false, reason: 'write-failed', message: 'CAS conflict' };
+    h.loader.startRefresh(h.host);
+    await h.flush();
+    expect(h.loader.snapshot().cacheNotice).toBe(
+      'Could not save the board cache this time. Live refreshes still work.',
+    );
+
+    nextSaveResult = { saved: false, reason: 'unreadable-prior', message: 'stale snapshot' };
     h.loader.startRefresh(h.host);
     await h.flush();
     expect(h.loader.snapshot().cacheNotice).toBe(
@@ -989,11 +1000,19 @@ describe('io/factory-loader contract', () => {
     expect(h3.notifyCount()).toBe(notifiesAfterClose3);
   });
 
-  test('failed saveConfig surfaces configNotice while still loading the board, and clears on a subsequent successful save', async () => {
-    let shouldFailSave = true;
+  test('S3 + S4: configNotice splits ordinary vs unreadable-prior failures, stays visible across failed or ready fetches, and clears only on successful save', async () => {
+    let nextConfigSave: SaveCacheResult = {
+      saved: false,
+      reason: 'write-failed',
+      message: 'CAS conflict',
+    };
+    let shouldFailFetch = true;
     const h = createHarness({
-      saveConfig: () =>
-        shouldFailSave ? Promise.reject(new Error('disk full')) : Promise.resolve(),
+      saveConfig: () => Promise.resolve(nextConfigSave),
+      fetchPages: () =>
+        shouldFailFetch
+          ? Promise.reject(new Error('network down'))
+          : Promise.resolve([makeBoardPage('Board A', 2)]),
     });
 
     h.loader.openConfig();
@@ -1001,21 +1020,49 @@ describe('io/factory-loader contract', () => {
     expect(h.loader.saveConfig(h.host)).toBe(true);
     await h.flush();
 
-    // Board loaded and cache succeeded, yet configNotice stays visible so the user knows settings were not persisted
+    // Even when first fetch fails (failed state), ordinary settings error stays visible with no file remedy
+    expect(h.loader.snapshot().loadState.kind).toBe('failed');
+    expect(h.loader.snapshot().configNotice).toBe(
+      'Could not save board settings this time. Changes apply only to this session.',
+    );
+
+    // Fetching successfully on Retry does NOT clear configNotice
+    shouldFailFetch = false;
+    h.loader.startRefresh(h.host);
+    await h.flush();
     expect(h.loader.snapshot().loadState.kind).toBe('ready');
     expect(h.loader.snapshot().cacheNotice).toBeNull();
     expect(h.loader.snapshot().configNotice).toBe(
-      'Could not save board settings; this board is loaded for this session only.',
+      'Could not save board settings this time. Changes apply only to this session.',
     );
 
-    // Subsequent successful save clears configNotice
-    shouldFailSave = false;
+    // Unreadable-prior failure on replacement save names board-config.json to move aside
+    nextConfigSave = { saved: false, reason: 'unreadable-prior', message: 'stale snapshot' };
     h.loader.openConfig();
     h.loader.setMachineDraft('vps');
     expect(h.loader.saveConfig(h.host)).toBe(true);
     await h.flush();
+    expect(h.loader.snapshot().configNotice).toBe(
+      'Settings apply only to this session. Move data/spaces-plus/board-config.json aside in your Herdr home, then save again.',
+    );
 
+    // Subsequent successful save clears configNotice
+    nextConfigSave = { saved: true, bytes: 96 };
+    h.loader.openConfig();
+    expect(h.loader.saveConfig(h.host)).toBe(true);
+    await h.flush();
     expect(h.loader.snapshot().configNotice).toBeNull();
+
+    // Unreadable prior board-config.json on startInit surfaces startup notice immediately
+    const hUnreadableInit = createHarness({
+      loadConfigDetailed: () => Promise.resolve({ config: null, unreadable: true }),
+    });
+    hUnreadableInit.loader.startInit(hUnreadableInit.host);
+    await hUnreadableInit.flush();
+    expect(hUnreadableInit.loader.snapshot().loadState).toEqual({ kind: 'never-loaded' });
+    expect(hUnreadableInit.loader.snapshot().configNotice).toBe(
+      'Cannot read data/spaces-plus/board-config.json in your Herdr home. Move it aside, then save your settings again.',
+    );
 
     // Rejected saveConfig from an older generation (after close) does not set configNotice
     const lateReject = deferred<void>();

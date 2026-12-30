@@ -44,6 +44,7 @@ export interface FactoryViewHandlers {
 export interface FactoryViewProps {
   t: UiTokens;
   loadState: FactoryLoadState;
+  configNotice?: string | null | undefined;
   cacheNotice?: string | null | undefined;
   boardConfigControls: FactoryConfigControls | null;
   index: SnapshotIndex;

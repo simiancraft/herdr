@@ -46,7 +46,22 @@ function formatCacheNotice(result) {
   if (result.reason === "too-large") {
     return `Board too large to cache locally (${formatMiB(result.bytes)} exceeds ${formatMiB(result.maxBytes)} limit); live refreshes still work.`;
   }
-  return `Cache save failed. Remove ${DATA_SUBDIR}/${FACTORY_CACHE_FILE} from your Herdr home to let caching resume. Live refreshes still work.`;
+  if (result.reason === "unreadable-prior") {
+    return `Cache save failed. Remove ${DATA_SUBDIR}/${FACTORY_CACHE_FILE} from your Herdr home to let caching resume. Live refreshes still work.`;
+  }
+  return "Could not save the board cache this time. Live refreshes still work.";
+}
+function formatUnreadableConfigNotice() {
+  return `Cannot read ${DATA_SUBDIR}/${BOARD_CONFIG_FILE} in your Herdr home. Move it aside, then save your settings again.`;
+}
+function formatConfigSaveNotice(result) {
+  if (result.saved || result.reason === "checking") {
+    return null;
+  }
+  if (result.reason === "unreadable-prior") {
+    return `Settings apply only to this session. Move ${DATA_SUBDIR}/${BOARD_CONFIG_FILE} aside in your Herdr home, then save again.`;
+  }
+  return "Could not save board settings this time. Changes apply only to this session.";
 }
 var CARD_ITEM_TYPES = /* @__PURE__ */ new Set(["issue", "pull-request", "draft", "redacted"]);
 var CARD_FLAGS = /* @__PURE__ */ new Set(["discrepancy", "decision", "dead-letter"]);
@@ -320,20 +335,23 @@ function resolveDataFile(fileName, deps) {
   const normalizedHome = homeDir.replace(/[\\/]+$/, "");
   return `${normalizedHome}/${DATA_SUBDIR}/${fileName}`;
 }
-async function readJsonFile(path, deps) {
+async function readJsonFileDetailed(path, deps) {
   const read = deps?.readTextFile ?? readTextFile;
   let text;
   try {
     text = await read(path);
   } catch {
-    return null;
+    return { parsed: null, unreadable: true };
   }
-  if (text === null) return null;
+  if (text === null) return { parsed: null, unreadable: false };
   try {
-    return JSON.parse(text);
+    return { parsed: JSON.parse(text), unreadable: false };
   } catch {
-    return null;
+    return { parsed: null, unreadable: false };
   }
+}
+async function readJsonFile(path, deps) {
+  return (await readJsonFileDetailed(path, deps)).parsed;
 }
 async function writeCompactJsonFile(path, payload, deps) {
   const isChecking2 = deps?.checking ?? checking;
@@ -347,37 +365,35 @@ async function writeCompactJsonFile(path, payload, deps) {
   const read = deps?.readTextFile ?? readTextFile;
   const write = deps?.writeTextFile ?? writeTextFile;
   let expected = null;
+  let priorUnreadable = false;
   try {
     expected = await read(path);
   } catch {
+    priorUnreadable = true;
     expected = null;
   }
   try {
     await write(path, serialized, expected);
     return { saved: true, bytes };
   } catch (error) {
-    return {
-      saved: false,
-      reason: "write-failed",
-      message: error instanceof Error ? error.message : String(error)
-    };
+    const message = error instanceof Error ? error.message : String(error);
+    if (priorUnreadable) {
+      return { saved: false, reason: "unreadable-prior", message };
+    }
+    return { saved: false, reason: "write-failed", message };
   }
+}
+async function loadBoardConfigDetailed(deps) {
+  const path = resolveDataFile(BOARD_CONFIG_FILE, deps);
+  const { parsed, unreadable } = await readJsonFileDetailed(path, deps);
+  return { config: parseBoardConfig(parsed), unreadable };
 }
 async function loadBoardConfig(deps) {
-  const path = resolveDataFile(BOARD_CONFIG_FILE, deps);
-  const parsed = await readJsonFile(path, deps);
-  return parseBoardConfig(parsed);
+  return (await loadBoardConfigDetailed(deps)).config;
 }
-async function saveBoardConfig(config, deps) {
+function saveBoardConfig(config, deps) {
   const path = resolveDataFile(BOARD_CONFIG_FILE, deps);
-  const result = await writeCompactJsonFile(
-    path,
-    { version: BOARD_CONFIG_VERSION, ...config },
-    deps
-  );
-  if (!result.saved && result.reason === "write-failed") {
-    throw new Error(result.message);
-  }
+  return writeCompactJsonFile(path, { version: BOARD_CONFIG_VERSION, ...config }, deps);
 }
 async function loadCachedFactory(url, machine, deps) {
   const path = resolveDataFile(FACTORY_CACHE_FILE, deps);
@@ -652,10 +668,15 @@ var FactoryLoader = class {
     const saveGenAtStart = this.configSaveGeneration;
     this.initTask = host.spawn(async (asyncHost) => {
       try {
-        const config = await this.deps.loadConfig();
+        const loaded = this.deps.loadConfigDetailed ? await this.deps.loadConfigDetailed() : { config: await this.deps.loadConfig(), unreadable: false };
         if (initGen !== this.initGeneration || saveGenAtStart !== this.configSaveGeneration) {
           return;
         }
+        if (loaded.unreadable) {
+          this.configNotice = this.deps.formatUnreadableConfigNotice?.() ?? "Cannot read data/spaces-plus/board-config.json in your Herdr home. Move it aside, then save your settings again.";
+          asyncHost.notify();
+        }
+        const config = loaded.config;
         if (config === null) return;
         this.boardConfig = config;
         this.urlDraft = config.url;
@@ -805,19 +826,28 @@ var FactoryLoader = class {
       this.loadState = { kind: "never-loaded" };
       this.cacheNotice = null;
     }
-    this.configNotice = null;
     const saveGen = ++this.configSaveGeneration;
     host.notify();
     this.configSaveTask = host.spawn(async (asyncHost) => {
       try {
         try {
-          await this.deps.saveConfig(nextConfig);
+          const saveResult = await this.deps.saveConfig(nextConfig);
           if (saveGen === this.configSaveGeneration) {
-            this.configNotice = null;
+            if (saveResult !== void 0) {
+              this.configNotice = this.deps.formatConfigSaveNotice?.(saveResult) ?? (saveResult.saved || saveResult.reason === "checking" ? null : saveResult.reason === "unreadable-prior" ? "Settings apply only to this session. Move data/spaces-plus/board-config.json aside in your Herdr home, then save again." : "Could not save board settings this time. Changes apply only to this session.");
+            } else {
+              this.configNotice = null;
+            }
+            asyncHost.notify();
           }
-        } catch {
+        } catch (error) {
           if (saveGen === this.configSaveGeneration) {
-            this.configNotice = "Could not save board settings; this board is loaded for this session only.";
+            const fallbackResult = {
+              saved: false,
+              reason: "write-failed",
+              message: error instanceof Error ? error.message : String(error)
+            };
+            this.configNotice = this.deps.formatConfigSaveNotice?.(fallbackResult) ?? "Could not save board settings this time. Changes apply only to this session.";
             asyncHost.notify();
           }
         }
@@ -5841,11 +5871,16 @@ function phaseToColumn(phaseKey) {
 }
 function indexBlueprintLanes(lanes) {
   const byKey = /* @__PURE__ */ new Map();
+  const byExactLabel = /* @__PURE__ */ new Map();
   const byLabel = /* @__PURE__ */ new Map();
   const byName = /* @__PURE__ */ new Map();
   const byStripped = /* @__PURE__ */ new Map();
   for (const lane of lanes) {
     byKey.set(lane.key, lane);
+    const exactLabel = lane.label.trim();
+    if (exactLabel.length > 0 && !byExactLabel.has(exactLabel)) {
+      byExactLabel.set(exactLabel, lane);
+    }
     const labelKey = normalizeStatusKey(lane.label);
     if (labelKey.length > 0 && !byLabel.has(labelKey)) {
       byLabel.set(labelKey, lane);
@@ -5863,7 +5898,7 @@ function indexBlueprintLanes(lanes) {
       byStripped.set(strippedLabel, lane);
     }
   }
-  return { byKey, byLabel, byName, byStripped };
+  return { byKey, byExactLabel, byLabel, byName, byStripped };
 }
 function matchBlueprintLane(optionName, index, matchedKeys) {
   const normalized = normalizeStatusKey(optionName);
@@ -5932,11 +5967,32 @@ function buildFactorySnapshot(pages, blueprint, fetchedAtMs, options) {
   const boardStationByExactStatus = /* @__PURE__ */ new Map();
   const boardOnlyLabels = [];
   const blueprintOnlyLabels = [];
-  for (const optionName of boardStatusOptions) {
+  const laneByOptionIndex = /* @__PURE__ */ new Map();
+  for (let i = 0; i < boardStatusOptions.length; i += 1) {
+    const optionName = boardStatusOptions[i];
+    if (optionName === void 0) continue;
+    const exactLane = laneIndex.byExactLabel.get(optionName);
+    if (exactLane !== void 0 && !matchedLaneKeys.has(exactLane.key)) {
+      matchedLaneKeys.add(exactLane.key);
+      laneByOptionIndex.set(i, exactLane);
+    }
+  }
+  for (let i = 0; i < boardStatusOptions.length; i += 1) {
+    if (laneByOptionIndex.has(i)) continue;
+    const optionName = boardStatusOptions[i];
+    if (optionName === void 0) continue;
     const matchedLane = matchBlueprintLane(optionName, laneIndex, matchedLaneKeys);
-    let station;
     if (matchedLane !== null) {
       matchedLaneKeys.add(matchedLane.key);
+      laneByOptionIndex.set(i, matchedLane);
+    }
+  }
+  for (let i = 0; i < boardStatusOptions.length; i += 1) {
+    const optionName = boardStatusOptions[i];
+    if (optionName === void 0) continue;
+    const matchedLane = laneByOptionIndex.get(i) ?? null;
+    let station;
+    if (matchedLane !== null) {
       usedStationIds.add(matchedLane.key);
       const exits = blueprint.edges.filter((edge) => edge.from === matchedLane.key).map((edge) => ({
         toStationId: edge.to,
@@ -7922,6 +7978,15 @@ var BOARD_CONFIG_HEADER_H = 46;
 var BOARD_CONFIG_FOOTER_H = 52;
 var BOARD_CONFIG_CHROME_EXTRAS_H = 4;
 var BOARD_CONFIG_NATURAL_BODY_H = 264;
+function estimateConfigNoticeHeight(notice, canvasWidth) {
+  if (notice === null) return 0;
+  const trimmed = notice.trim();
+  if (trimmed.length === 0) return 0;
+  const usableWidth = Math.max(180, Math.floor(canvasWidth) - 32);
+  const charsPerLine = Math.max(24, Math.floor(usableWidth / 7));
+  const lines = Math.max(1, Math.ceil(trimmed.length / charsPerLine));
+  return 16 + lines * 18 + 5;
+}
 function computeBoardConfigLayout(canvasHeight) {
   const safeCanvasH = Math.max(0, Math.floor(canvasHeight));
   const outerPadY = safeCanvasH < 360 ? 10 : 20;
@@ -8451,7 +8516,20 @@ function renderFactoryLegend(t) {
   ).child(renderLegendSwatch(t.cardFlag, "decision or dead letter")).child(renderLegendSwatch(t.discrepancy, "discrepancy"));
 }
 function renderFactoryCanvas(props2) {
-  const { t, loadState, boardConfigControls, canvasHeight, nowMs, handlers } = props2;
+  const configNotice = props2.configNotice ?? null;
+  const noticeHeight = estimateConfigNoticeHeight(configNotice, props2.canvasWidth);
+  const effectiveCanvasHeight = Math.max(0, props2.canvasHeight - noticeHeight);
+  const stateBody = renderFactoryStateBody(props2, effectiveCanvasHeight);
+  if (configNotice === null || configNotice.trim().length === 0) {
+    return stateBody;
+  }
+  const { t } = props2;
+  return v_flex8().size_full().min_h(0).child(
+    div9().id("factory-config-notice").w_full().flex_none().px(16).py(8).bg(t.errorFill).border_b(1).border_color(t.error).whitespace_normal().text_size(12).text_color(t.error).child(configNotice)
+  ).child(v_flex8().w_full().flex_1().min_h(0).child(stateBody));
+}
+function renderFactoryStateBody(props2, canvasHeight) {
+  const { t, loadState, boardConfigControls, nowMs, handlers } = props2;
   if (boardConfigControls?.editing) {
     return renderBoardConfigForm(t, boardConfigControls, handlers, canvasHeight);
   }
@@ -11158,10 +11236,13 @@ var SpacesPlus = class extends View {
   factoryLoader = new FactoryLoader({
     fetchPages: (target, options) => fetchBoardPages(target, options),
     loadConfig: () => loadBoardConfig(),
+    loadConfigDetailed: () => loadBoardConfigDetailed(),
     saveConfig: (config) => saveBoardConfig(config),
     loadCache: (url, machine) => loadCachedFactory(url, machine),
     saveCache: (entry) => saveCachedFactory(entry),
     formatCacheNotice,
+    formatConfigSaveNotice,
+    formatUnreadableConfigNotice,
     buildSnapshot: (pages, fetchedAtMs) => buildFactorySnapshot(pages, BURNDOWN_BLUEPRINT, fetchedAtMs),
     now: () => Date.now(),
     isChecking: () => isChecking(),
@@ -11694,7 +11775,8 @@ var SpacesPlus = class extends View {
           fetchedAtMs: currentFactory.refreshedAtMs
         }
       } : { kind: "never-loaded" } : loader.loadState,
-      cacheNotice: this.nav.demoMode ? null : [loader.configNotice, loader.cacheNotice].filter((note) => note !== null).join(" ") || null,
+      configNotice: this.nav.demoMode ? null : loader.configNotice,
+      cacheNotice: this.nav.demoMode ? null : loader.cacheNotice,
       boardConfigControls: !this.nav.demoMode && this.boardUrlInput !== null ? {
         configuredUrl: loader.boardConfig?.url ?? null,
         configuredMachine: loader.boardConfig?.machine ?? null,
