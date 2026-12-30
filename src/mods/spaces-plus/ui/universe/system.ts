@@ -7,7 +7,6 @@ import {
   shouldReservePlanetModelSlot,
 } from '../../model/format/agent.ts';
 import { formatCountNoun } from '../../model/format/grammar.ts';
-import { formatPathEnd, pathCharBudget } from '../../model/format/path.ts';
 import { formatAgeLabel, formatShortAge } from '../../model/format/time.ts';
 import { computeSystemPeerLayout } from '../../model/geometry.ts';
 import {
@@ -21,7 +20,7 @@ import {
 import type { Body, ScanMode } from '../../model/types.ts';
 import { renderShuttleLink, renderSystemDemoDock } from '../demo/dock.ts';
 import { contextMeter, statusBadge } from '../parts/badge.ts';
-import { hairlineH, sectionEyebrow } from '../parts/chrome.ts';
+import { hairlineH, pathLine, sectionEyebrow } from '../parts/chrome.ts';
 import { planetVisual } from '../parts/planet-visual.ts';
 import type { UiTokens } from '../theme.ts';
 import type { UniverseCanvasProps, UniverseViewHandlers } from './layout.ts';
@@ -321,13 +320,12 @@ export function renderSystemScale(props: UniverseCanvasProps): NativeElement {
           !sysExchanges.length &&
           !assignedPeers.length &&
           !sysWorkstations.length
-          ? renderDirectories(t, visiblePeers, Math.max(0, width - gridLayout.padX * 2), handlers)
+          ? renderDirectories(t, visiblePeers, handlers)
           : renderSystemDemoDock({
               t,
               sysExchanges,
               assignedPeers,
               sysWorkstations,
-              dockWidth: Math.max(0, width - gridLayout.padX * 2),
               expandedLists: props.expandedLists,
               selection,
               nowMs,
@@ -340,13 +338,9 @@ export function renderSystemScale(props: UniverseCanvasProps): NativeElement {
 function renderDirectories(
   t: UiTokens,
   peers: readonly Body[],
-  innerWidth: number,
   handlers: UniverseViewHandlers,
 ): NativeElement {
   const located = peers.filter((p) => p.cwd || p.branch);
-  const maxCols = Math.max(1, Math.floor((innerWidth + 8) / (244 + 8)));
-  const cardPx = Math.floor((innerWidth - (maxCols - 1) * 8) / maxCols);
-  const dirPathBudget = pathCharBudget(cardPx - 22, 13);
   return v_flex()
     .w_full()
     .gap(7)
@@ -361,8 +355,7 @@ function renderDirectories(
         .gap(8)
         .children(
           located.map((p) => {
-            const path = p.cwd ?? '';
-            const short = formatPathEnd(p.cwd, dirPathBudget) ?? '';
+            const trimmedPath = p.cwd?.trim() ?? '';
             return v_flex()
               .id(`directory-${p.id}`)
               .min_w(0)
@@ -376,7 +369,7 @@ function renderDirectories(
               .border_color(t.hairline)
               .cursor_pointer()
               .hover((st) => st.bg(t.hoverBg).border_color(t.cyan))
-              .tooltip([path, p.branch].filter(Boolean).join(' · '))
+              .tooltip([p.cwd ?? '', p.branch].filter(Boolean).join(' · '))
               .on_click((_e, cx) => handlers.onSelectPlanet(p.id, cx))
               .child(
                 div()
@@ -386,11 +379,13 @@ function renderDirectories(
                   .child([p.address, p.branch].filter(Boolean).join(' · ')),
               )
               .child(
-                div()
-                  .text_size(13)
-                  .text_color(t.text)
-                  .truncate()
-                  .child(short || 'Directory unavailable'),
+                trimmedPath.length > 0
+                  ? pathLine(t, trimmedPath, { size: 13, color: t.text })
+                  : div()
+                      .text_size(13)
+                      .text_color(t.text)
+                      .truncate()
+                      .child('Directory unavailable'),
               );
           }),
         ),

@@ -199,16 +199,15 @@ describe('Spaces Plus architecture boundaries', () => {
     expect(offenders).toEqual([]);
   });
 
-  test('no pathCharBudget call under ui/ or model/ passes a numeric literal as its first argument (P9)', () => {
-    const literalWidth = /\bpathCharBudget\s*\(\s*(?:\d|\.\d)/;
+  test('no file under src/mods/spaces-plus/ shortens a path in script (no formatPathEnd or pathCharBudget; P10)', () => {
+    const scriptPathShortener = /\b(?:formatPathEnd|pathCharBudget)\s*\(/;
     const offenders: string[] = [];
     for (const file of files) {
       const rel = relative(MOD_ROOT, file);
-      if (!(rel.startsWith('ui/') || rel.startsWith('model/'))) continue;
       const lines = readFileSync(file, 'utf8').split('\n');
       for (let i = 0; i < lines.length; i += 1) {
         const line = lines[i] ?? '';
-        if (literalWidth.test(line)) {
+        if (scriptPathShortener.test(line)) {
           offenders.push(`${rel}:${i + 1}`);
         }
       }

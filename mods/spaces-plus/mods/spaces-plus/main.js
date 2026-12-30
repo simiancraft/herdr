@@ -8828,14 +8828,26 @@ function sectionEyebrow(t, title, rightText) {
 }
 var KV_ROW_GAP = 12;
 var KV_ROW_FONT_PX = 12;
-function kvValueWidthPx(containerWidthPx, label) {
-  const labelPx = Math.ceil(label.length * KV_ROW_FONT_PX * 0.7);
-  return Math.max(0, containerWidthPx - KV_ROW_GAP - labelPx);
+function pathLine(t, text, options) {
+  let el = div2().min_w(0).overflow_hidden().whitespace_nowrap().text_ellipsis_start().text_color(options?.color ?? t.textMuted);
+  if (options?.id) el = el.id(options.id);
+  if (options?.tooltip) el = el.tooltip(options.tooltip);
+  if (options?.size !== void 0) el = el.text_size(options.size);
+  return el.child(text);
+}
+function kvRowLayout(t, label, valueEl, options) {
+  return h_flex2().when(Boolean(options?.id), (el) => el.id(options?.id ?? "")).when(Boolean(options?.tooltip), (el) => el.tooltip(options?.tooltip ?? "")).w_full().justify_between().gap(KV_ROW_GAP).text_size(KV_ROW_FONT_PX).child(div2().flex_none().text_color(t.textDim).child(label)).child(valueEl);
 }
 function kvRow(t, label, value, muted = false, options) {
-  return h_flex2().when(Boolean(options?.id), (el) => el.id(options?.id ?? "")).when(Boolean(options?.tooltip), (el) => el.tooltip(options?.tooltip ?? "")).w_full().justify_between().gap(KV_ROW_GAP).text_size(KV_ROW_FONT_PX).child(div2().flex_none().text_color(t.textDim).child(label)).child(
-    div2().text_color(muted ? t.textDim : t.textMuted).truncate().child(value)
+  return kvRowLayout(
+    t,
+    label,
+    div2().text_color(muted ? t.textDim : t.textMuted).truncate().child(value),
+    options
   );
+}
+function kvPathRow(t, label, path, options) {
+  return kvRowLayout(t, label, pathLine(t, path, { color: t.textMuted }), options);
 }
 function reportedMessage(t, value, fallback, options) {
   const known = value !== null && value.trim().length > 0;
@@ -10045,7 +10057,6 @@ var RAIL_NARROW_W = 196;
 var INSPECTOR_W = 372;
 var INSPECTOR_BORDER_L = 1;
 var INSPECTOR_BODY_PAD = 16;
-var INSPECTOR_CONTENT_W = INSPECTOR_W - INSPECTOR_BORDER_L - INSPECTOR_BODY_PAD * 2;
 var TOP_BAR_H = 46;
 var BOTTOM_BAR_H = 40;
 var NARROW_BREAKPOINT_W = 960;
@@ -10154,60 +10165,6 @@ function renderExchangeInspector(props2, ex) {
 // src/mods/spaces-plus/ui/demo/workstation.ts
 import { h_flex as h_flex14, v_flex as v_flex12 } from "gpui-base";
 import { div as div13 } from "gpui-kit";
-
-// src/mods/spaces-plus/model/format/path.ts
-function formatPathBasename(path) {
-  if (path === null || path === void 0) return null;
-  const trimmed = path.trim();
-  if (trimmed.length === 0) return null;
-  const segments = trimmed.split(/[\\/]+/).filter((part) => part.length > 0);
-  if (segments.length === 0) {
-    return trimmed[0] === "\\" ? "\\" : "/";
-  }
-  return segments[segments.length - 1] ?? null;
-}
-function pathCharBudget(availablePx, fontSizePx = 12) {
-  if (!(Number.isFinite(availablePx) && Number.isFinite(fontSizePx)) || fontSizePx <= 0) {
-    return 12;
-  }
-  const safeCharPx = fontSizePx * 0.7;
-  return Math.max(8, Math.floor(Math.max(0, availablePx) / safeCharPx));
-}
-function formatPathEnd(path, maxChars = 32) {
-  if (path === null || path === void 0) return null;
-  const trimmed = path.trim();
-  if (trimmed.length === 0) return null;
-  const limit = Math.max(4, Math.floor(maxChars));
-  if (trimmed.length <= limit) return trimmed;
-  const sep = trimmed.includes("\\") && !trimmed.includes("/") ? "\\" : "/";
-  const segments = trimmed.split(/[\\/]+/).filter((part) => part.length > 0);
-  if (segments.length === 0) {
-    return trimmed.slice(-limit);
-  }
-  const last = segments[segments.length - 1] ?? "";
-  const prefix = `…${sep}`;
-  if (prefix.length + last.length > limit) {
-    return `…${last.slice(-(limit - 1))}`;
-  }
-  const kept = [last];
-  let currentLen = prefix.length + last.length;
-  for (let i = segments.length - 2; i >= 0; i -= 1) {
-    const seg = segments[i];
-    if (seg === void 0) continue;
-    const nextLen = currentLen + 1 + seg.length;
-    if (nextLen > limit) break;
-    kept.unshift(seg);
-    currentLen = nextLen;
-  }
-  return `${prefix}${kept.join(sep)}`;
-}
-function formatRequestDirectory(path, maxChars) {
-  const base = formatPathBasename(path);
-  if (base === null) return null;
-  return formatPathEnd(base, maxChars);
-}
-
-// src/mods/spaces-plus/ui/demo/workstation.ts
 function renderWorkstationInspector(props2, ws) {
   const { t, index, handlers } = props2;
   const associated = [];
@@ -10218,19 +10175,10 @@ function renderWorkstationInspector(props2, ws) {
   const conflictsLabel = ws.hasConflicts === null ? "Unknown" : ws.hasConflicts ? "Yes" : "None";
   const body = [
     v_flex12().gap(6).child(kvRow(t, "Machine", ws.machineName)).child(kvRow(t, "Repository", ws.repository)).child(
-      kvRow(
-        t,
-        "Path",
-        formatPathEnd(
-          ws.path,
-          pathCharBudget(kvValueWidthPx(INSPECTOR_CONTENT_W, "Path"), KV_ROW_FONT_PX)
-        ) ?? ws.path,
-        false,
-        {
-          id: `insp-ws-path-${ws.id}`,
-          tooltip: ws.path
-        }
-      )
+      kvPathRow(t, "Path", ws.path, {
+        id: `insp-ws-path-${ws.id}`,
+        tooltip: ws.path
+      })
     ).child(kvRow(t, "Branch", ws.branch ?? "detached", ws.branch === null)).child(kvRow(t, "Revision", ws.revision ?? "Unknown", ws.revision === null)).child(
       kvRow(
         t,
@@ -10268,10 +10216,26 @@ function renderWorkstationInspector(props2, ws) {
 // src/mods/spaces-plus/ui/inspector/attention.ts
 import { h_flex as h_flex15, v_flex as v_flex13 } from "gpui-base";
 import { div as div14 } from "gpui-kit";
+
+// src/mods/spaces-plus/model/format/path.ts
+function formatPathBasename(path) {
+  if (path === null || path === void 0) return null;
+  const trimmed = path.trim();
+  if (trimmed.length === 0) return null;
+  const segments = trimmed.split(/[\\/]+/).filter((part) => part.length > 0);
+  if (segments.length === 0) {
+    return trimmed[0] === "\\" ? "\\" : "/";
+  }
+  return segments[segments.length - 1] ?? null;
+}
+function formatRequestDirectory(path) {
+  return formatPathBasename(path);
+}
+
+// src/mods/spaces-plus/ui/inspector/attention.ts
 var ATTENTION_CARD_PAD = 11;
 var ATTENTION_CARD_BORDER_L = 2;
 var ATTENTION_DIR_FONT_PX = 11.5;
-var ATTENTION_REQUEST_DIR_W = INSPECTOR_CONTENT_W - ATTENTION_CARD_PAD * 2 - ATTENTION_CARD_BORDER_L;
 function renderAttentionInspector(props2, items) {
   const { t, index, nowMs, expandedLists, handlers } = props2;
   const showAllAttention = expandedLists.has("attention");
@@ -10285,10 +10249,7 @@ function renderAttentionInspector(props2, items) {
       const planet = index.bodyById.get(item.bodyId);
       const assist = props2.attentionAssistFor(planet !== void 0);
       const offline = isAttentionItemHostOffline(item, index);
-      const requestDir = formatRequestDirectory(
-        planet?.cwd ?? null,
-        pathCharBudget(ATTENTION_REQUEST_DIR_W, ATTENTION_DIR_FONT_PX)
-      );
+      const requestDir = formatRequestDirectory(planet?.cwd ?? null);
       return v_flex13().id(`needs-item-${item.id}`).p(ATTENTION_CARD_PAD).gap(7).bg(t.cardBg).border_l(ATTENTION_CARD_BORDER_L).border_color(t.blocked).child(
         h_flex15().justify_between().items_center().gap(8).child(
           h_flex15().items_center().gap(6).min_w(0).child(
@@ -10319,7 +10280,12 @@ function renderAttentionInspector(props2, items) {
       ).when(
         requestDir !== null,
         (el) => el.child(
-          div14().id(`needs-dir-${item.id}`).text_size(ATTENTION_DIR_FONT_PX).text_color(t.textDim).truncate().tooltip(planet?.cwd ?? "").child(requestDir ?? "")
+          pathLine(t, requestDir ?? "", {
+            id: `needs-dir-${item.id}`,
+            tooltip: planet?.cwd ?? "",
+            size: ATTENTION_DIR_FONT_PX,
+            color: t.textDim
+          })
         )
       ).when(
         item.lastExchange !== null,
@@ -10373,10 +10339,8 @@ import { div as div15, svg as svg4 } from "gpui-kit";
 var BODY_REQUEST_CARD_PAD = 10;
 var BODY_REQUEST_CARD_BORDER_L = 2;
 var BODY_REQUEST_DIR_FONT_PX = 11.5;
-var BODY_REQUEST_DIR_W = INSPECTOR_CONTENT_W - BODY_REQUEST_CARD_PAD * 2 - BODY_REQUEST_CARD_BORDER_L;
 var PROCESS_CARD_PAD_X = 8;
 var PROCESS_CWD_FONT_PX = 11.5;
-var PROCESS_CWD_W = INSPECTOR_CONTENT_W - PROCESS_CARD_PAD_X * 2;
 function renderBodyInspector(props2, planet) {
   const { t, snapshot, index, nowMs, handlers } = props2;
   const isZoomed = props2.isZoomed ?? false;
@@ -10391,14 +10355,8 @@ function renderBodyInspector(props2, planet) {
   const lastActionAgo = formatAgeAgo(planet.lastActionAtMs, nowMs);
   const lastActionLabel = lastActionAgo !== null ? `Last action (${lastActionAgo}): ${planet.lastAction ?? ""}` : `Last action: ${planet.lastAction ?? ""}`;
   const measurements = summarizeBodyMeasurements(planet);
-  const requestDir = formatRequestDirectory(
-    planet.cwd,
-    pathCharBudget(BODY_REQUEST_DIR_W, BODY_REQUEST_DIR_FONT_PX)
-  );
-  const shortDir = formatPathEnd(
-    planet.cwd,
-    pathCharBudget(kvValueWidthPx(INSPECTOR_CONTENT_W, "Directory"), KV_ROW_FONT_PX)
-  );
+  const requestDir = formatRequestDirectory(planet.cwd);
+  const fullDir = planet.cwd !== null && planet.cwd.trim().length > 0 ? planet.cwd.trim() : null;
   const body = [
     // Status & Now first so live status and current task stay immediately prominent
     v_flex14().gap(8).child(
@@ -10436,7 +10394,12 @@ function renderBodyInspector(props2, planet) {
         ).when(
           requestDir !== null,
           (dirEl) => dirEl.child(
-            div15().id(`body-req-dir-${planet.id}`).text_size(BODY_REQUEST_DIR_FONT_PX).text_color(t.textDim).truncate().tooltip(planet.cwd ?? "").child(requestDir ?? "")
+            pathLine(t, requestDir ?? "", {
+              id: `body-req-dir-${planet.id}`,
+              tooltip: planet.cwd ?? "",
+              size: BODY_REQUEST_DIR_FONT_PX,
+              color: t.textDim
+            })
           )
         )
       )
@@ -10466,9 +10429,9 @@ function renderBodyInspector(props2, planet) {
       planet.ownSpaceName !== null,
       (el) => el.child(kvRow(t, "Own space", planet.ownSpaceName ?? ""))
     ).when(
-      shortDir !== null,
+      fullDir !== null,
       (el) => el.child(
-        kvRow(t, "Directory", shortDir ?? "", false, {
+        kvPathRow(t, "Directory", fullDir ?? "", {
           id: `insp-body-dir-${planet.id}`,
           tooltip: planet.cwd ?? ""
         })
@@ -10563,12 +10526,12 @@ function renderBodyInspector(props2, planet) {
               ).when(
                 proc.cwd !== null && proc.cwd.length > 0,
                 (cwdEl) => cwdEl.child(
-                  div15().id(`insp-proc-cwd-${proc.address}`).text_size(PROCESS_CWD_FONT_PX).text_color(t.textMuted).truncate().tooltip(proc.cwd ?? "").child(
-                    formatPathEnd(
-                      proc.cwd,
-                      pathCharBudget(PROCESS_CWD_W, PROCESS_CWD_FONT_PX)
-                    ) ?? proc.cwd ?? ""
-                  )
+                  pathLine(t, proc.cwd ?? "", {
+                    id: `insp-proc-cwd-${proc.address}`,
+                    tooltip: proc.cwd ?? "",
+                    size: PROCESS_CWD_FONT_PX,
+                    color: t.textMuted
+                  })
                 )
               )
             )
@@ -10718,19 +10681,10 @@ function renderCardInspector(props2, factory, factoryIndex, card, fromStation) {
     v_flex15().gap(7).child(div16().text_size(15).font_semibold().text_color(t.text).child(card.title)).child(kvRow(t, "Station", stationLabel, card.stationId === null)).child(kvRow(t, "Tracker state", TRACKER_STATE_LABEL[card.trackerState])).child(kvRow(t, "Kind", kindValue, card.kind === "unknown")).child(kvRow(t, "Placed", placedAgo ?? "Unknown", placedAgo === null)).child(kvRow(t, "Pull request", prField.text, prField.muted)).when(execFields.seat !== null, (el) => el.child(kvRow(t, "Seat", execFields.seat ?? ""))).when(
       execFields.worktree !== null,
       (el) => el.child(
-        kvRow(
-          t,
-          "Worktree",
-          formatPathEnd(
-            execFields.worktree,
-            pathCharBudget(kvValueWidthPx(INSPECTOR_CONTENT_W, "Worktree"), KV_ROW_FONT_PX)
-          ) ?? execFields.worktree ?? "",
-          false,
-          {
-            id: `insp-card-worktree-${card.id}`,
-            tooltip: execFields.worktree ?? ""
-          }
-        )
+        kvPathRow(t, "Worktree", execFields.worktree ?? "", {
+          id: `insp-card-worktree-${card.id}`,
+          tooltip: execFields.worktree ?? ""
+        })
       )
     ).when(
       execFields.unavailableLine !== null,
@@ -11308,12 +11262,9 @@ function renderSystemInspector(props2, sys) {
   const unavailableLine = formatUnavailableLine(absentMeta);
   const body = [
     v_flex20().gap(6).child(kvRow(t, "Machine", sys.machineName)).when(sys.folder !== null, (el) => {
-      const shortFolder = formatPathEnd(
-        sys.folder,
-        pathCharBudget(kvValueWidthPx(INSPECTOR_CONTENT_W, "Folder"), KV_ROW_FONT_PX)
-      );
-      return shortFolder !== null ? el.child(
-        kvRow(t, "Folder", shortFolder, false, {
+      const trimmedFolder = sys.folder?.trim() ?? "";
+      return trimmedFolder.length > 0 ? el.child(
+        kvPathRow(t, "Folder", trimmedFolder, {
           id: `insp-sys-folder-${sys.id}`,
           tooltip: sys.folder ?? ""
         })
@@ -11920,7 +11871,6 @@ var SYSTEM_CARD_W = 264;
 var SYSTEM_CARD_PAD = 10;
 var SYSTEM_CARD_BORDER = 1;
 var SYSTEM_CARD_SUBLINE_FONT_PX = 12;
-var SYSTEM_CARD_CONTENT_W = SYSTEM_CARD_W - SYSTEM_CARD_PAD * 2 - SYSTEM_CARD_BORDER * 2;
 function renderUniverseScale(props2) {
   const { t, snapshot, index } = props2;
   const online = snapshot.machines.filter((m) => m.connection === "connected").length;
@@ -12093,13 +12043,15 @@ function renderSystemSummaryCard(props2, sys) {
     handlers.onClickSystem(sys.id, e.click_count, cx);
   }).child(div27().text_size(17).text_color(t.text).truncate().child(sys.name)).child(
     (() => {
-      const folderBudget = pathCharBudget(SYSTEM_CARD_CONTENT_W, SYSTEM_CARD_SUBLINE_FONT_PX);
-      const subline = sys.branch ?? (sys.folder !== null ? formatPathEnd(sys.folder, folderBudget) ?? sys.folder : sys.machineName);
-      const folderTooltip = sys.branch === null && sys.folder !== null ? sys.folder : null;
-      return div27().when(
-        folderTooltip !== null,
-        (el) => el.id(`sys-folder-sub-${sys.id}`).tooltip(folderTooltip ?? "")
-      ).text_size(SYSTEM_CARD_SUBLINE_FONT_PX).text_color(t.textMuted).truncate().child(subline);
+      if (sys.branch === null && sys.folder !== null && sys.folder.trim().length > 0) {
+        return pathLine(t, sys.folder.trim(), {
+          id: `sys-folder-sub-${sys.id}`,
+          tooltip: sys.folder,
+          size: SYSTEM_CARD_SUBLINE_FONT_PX,
+          color: t.textMuted
+        });
+      }
+      return div27().text_size(SYSTEM_CARD_SUBLINE_FONT_PX).text_color(t.textMuted).truncate().child(sys.branch ?? sys.machineName);
     })()
   ).child(
     h_flex26().items_center().gap(8).child(
@@ -12315,13 +12267,11 @@ function renderSystemDemoDock(props2) {
     sysExchanges,
     assignedPeers,
     sysWorkstations,
-    dockWidth = 1100,
     expandedLists,
     selection,
     nowMs,
     handlers
   } = props2;
-  const workstationPathBudget = pathCharBudget(Math.floor((dockWidth - 28) / 3) - 18, 11.5);
   const showAllExchanges = expandedLists?.has("dock-exchanges") === true;
   const showAllAssignments = expandedLists?.has("dock-assignments") === true;
   const showAllWorkstations = expandedLists?.has("dock-workstations") === true;
@@ -12397,9 +12347,7 @@ function renderSystemDemoDock(props2) {
             ).child(
               div30().text_color(t.cyanMuted).child(ws.branch ?? "")
             )
-          ).child(
-            div30().text_size(11.5).text_color(t.textDim).truncate().child(formatPathEnd(ws.path, workstationPathBudget) ?? ws.path)
-          ).when(
+          ).child(pathLine(t, ws.path, { size: 11.5, color: t.textDim })).when(
             ws.changedFiles !== null,
             (el) => el.child(
               div30().text_size(11).text_color(t.textDim).child(`${ws.changedFiles} changed`)
@@ -12586,12 +12534,11 @@ function renderSystemScale(props2) {
       )
     )
   ).child(hairlineH(t)).child(
-    props2.preferDirectoriesWhenEmpty && !sysExchanges.length && !assignedPeers.length && !sysWorkstations.length ? renderDirectories(t, visiblePeers, Math.max(0, width - gridLayout.padX * 2), handlers) : renderSystemDemoDock({
+    props2.preferDirectoriesWhenEmpty && !sysExchanges.length && !assignedPeers.length && !sysWorkstations.length ? renderDirectories(t, visiblePeers, handlers) : renderSystemDemoDock({
       t,
       sysExchanges,
       assignedPeers,
       sysWorkstations,
-      dockWidth: Math.max(0, width - gridLayout.padX * 2),
       expandedLists: props2.expandedLists,
       selection,
       nowMs,
@@ -12599,23 +12546,19 @@ function renderSystemScale(props2) {
     })
   );
 }
-function renderDirectories(t, peers, innerWidth, handlers) {
+function renderDirectories(t, peers, handlers) {
   const located = peers.filter((p) => p.cwd || p.branch);
-  const maxCols = Math.max(1, Math.floor((innerWidth + 8) / (244 + 8)));
-  const cardPx = Math.floor((innerWidth - (maxCols - 1) * 8) / maxCols);
-  const dirPathBudget = pathCharBudget(cardPx - 22, 13);
   return v_flex26().w_full().gap(7).child(sectionEyebrow(t, "Working directories", String(located.length))).when(
     !located.length,
     (el) => el.child(div31().text_size(12).text_color(t.textDim).child("No directory reported"))
   ).child(
     h_flex30().w_full().flex_wrap().gap(8).children(
       located.map((p) => {
-        const path = p.cwd ?? "";
-        const short = formatPathEnd(p.cwd, dirPathBudget) ?? "";
-        return v_flex26().id(`directory-${p.id}`).min_w(0).w(244).flex_grow(1).gap(4).px(10).py(8).bg(t.panelBg).border(1).border_color(t.hairline).cursor_pointer().hover((st) => st.bg(t.hoverBg).border_color(t.cyan)).tooltip([path, p.branch].filter(Boolean).join(" · ")).on_click((_e, cx) => handlers.onSelectPlanet(p.id, cx)).child(
+        const trimmedPath = p.cwd?.trim() ?? "";
+        return v_flex26().id(`directory-${p.id}`).min_w(0).w(244).flex_grow(1).gap(4).px(10).py(8).bg(t.panelBg).border(1).border_color(t.hairline).cursor_pointer().hover((st) => st.bg(t.hoverBg).border_color(t.cyan)).tooltip([p.cwd ?? "", p.branch].filter(Boolean).join(" · ")).on_click((_e, cx) => handlers.onSelectPlanet(p.id, cx)).child(
           div31().text_size(12).text_color(t.cyanMuted).truncate().child([p.address, p.branch].filter(Boolean).join(" · "))
         ).child(
-          div31().text_size(13).text_color(t.text).truncate().child(short || "Directory unavailable")
+          trimmedPath.length > 0 ? pathLine(t, trimmedPath, { size: 13, color: t.text }) : div31().text_size(13).text_color(t.text).truncate().child("Directory unavailable")
         );
       })
     )

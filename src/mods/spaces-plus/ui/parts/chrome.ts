@@ -1,5 +1,5 @@
 import { h_flex } from 'gpui-base';
-import type { NativeElement } from 'gpui-kit';
+import type { Color, NativeElement } from 'gpui-kit';
 import { div } from 'gpui-kit';
 import { messageLine } from '../../model/format/request.ts';
 import type { UiTokens } from '../theme.ts';
@@ -28,23 +28,34 @@ export function sectionEyebrow(t: UiTokens, title: string, rightText?: string): 
 }
 
 const KV_ROW_GAP = 12;
-export const KV_ROW_FONT_PX = 12;
+const KV_ROW_FONT_PX = 12;
 
 /**
- * Available horizontal pixel width for the value column of a `kvRow` inside `containerWidthPx`,
- * subtracting the row's gap and a conservative estimate of the label's natural width (`0.7 * fontSize`).
+ * Renders a filesystem path (or folder name) preserving its trailing end via GPUI's native
+ * `text_ellipsis_start()`, so the kit cuts the leading prefix using real shaped glyph widths
+ * on any host font. Callers pass the full, unshortened path.
  */
-export function kvValueWidthPx(containerWidthPx: number, label: string): number {
-  const labelPx = Math.ceil(label.length * KV_ROW_FONT_PX * 0.7);
-  return Math.max(0, containerWidthPx - KV_ROW_GAP - labelPx);
+export function pathLine(
+  t: UiTokens,
+  text: string,
+  options?: { id?: string; tooltip?: string; size?: number; color?: Color },
+): NativeElement {
+  let el = div()
+    .min_w(0)
+    .overflow_hidden()
+    .whitespace_nowrap()
+    .text_ellipsis_start()
+    .text_color(options?.color ?? t.textMuted);
+  if (options?.id) el = el.id(options.id);
+  if (options?.tooltip) el = el.tooltip(options.tooltip);
+  if (options?.size !== undefined) el = el.text_size(options.size);
+  return el.child(text);
 }
 
-/** Aligned key/value metadata row; renders dim text when `muted` (e.g., unknown values). */
-export function kvRow(
+function kvRowLayout(
   t: UiTokens,
   label: string,
-  value: string,
-  muted = false,
+  valueEl: NativeElement,
   options?: { id?: string; tooltip?: string },
 ): NativeElement {
   return h_flex()
@@ -55,12 +66,36 @@ export function kvRow(
     .gap(KV_ROW_GAP)
     .text_size(KV_ROW_FONT_PX)
     .child(div().flex_none().text_color(t.textDim).child(label))
-    .child(
-      div()
-        .text_color(muted ? t.textDim : t.textMuted)
-        .truncate()
-        .child(value),
-    );
+    .child(valueEl);
+}
+
+/** Aligned key/value metadata row; renders dim text when `muted` (e.g., unknown values). */
+export function kvRow(
+  t: UiTokens,
+  label: string,
+  value: string,
+  muted = false,
+  options?: { id?: string; tooltip?: string },
+): NativeElement {
+  return kvRowLayout(
+    t,
+    label,
+    div()
+      .text_color(muted ? t.textDim : t.textMuted)
+      .truncate()
+      .child(value),
+    options,
+  );
+}
+
+/** Aligned key/value metadata row whose value is a filesystem path cut at the start by `pathLine`. */
+export function kvPathRow(
+  t: UiTokens,
+  label: string,
+  path: string,
+  options?: { id?: string; tooltip?: string },
+): NativeElement {
+  return kvRowLayout(t, label, pathLine(t, path, { color: t.textMuted }), options);
 }
 
 /** Renders a nullable reported message with one consistent unknown/absent treatment. */

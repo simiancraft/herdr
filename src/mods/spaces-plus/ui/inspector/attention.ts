@@ -4,24 +4,22 @@ import { div } from 'gpui-kit';
 import { ICONS } from '../../model/assets.ts';
 import { bodyLabel, describeBodyLocation } from '../../model/format/agent.ts';
 import { OFFLINE_LAST_KNOWN_LABEL } from '../../model/format/fleet.ts';
-import { formatRequestDirectory, pathCharBudget } from '../../model/format/path.ts';
+import { formatRequestDirectory } from '../../model/format/path.ts';
 import { formatReportedRequest } from '../../model/format/request.ts';
 import { formatAgeLabel } from '../../model/format/time.ts';
 import { actionTooltip } from '../../model/mode.ts';
 import { MAX_ATTENTION_ITEMS } from '../../model/nav/state.ts';
 import { isAttentionItemHostOffline } from '../../model/select/fleet.ts';
 import type { AttentionItem } from '../../model/types.ts';
-import { INSPECTOR_CONTENT_W } from '../layout.ts';
 import { blockedKindBadge } from '../parts/badge.ts';
 import { actionButton } from '../parts/button.ts';
+import { pathLine } from '../parts/chrome.ts';
 import type { InspectorProps } from './layout.ts';
 import { inspectorFrame } from './layout.ts';
 
 const ATTENTION_CARD_PAD = 11;
 const ATTENTION_CARD_BORDER_L = 2;
 const ATTENTION_DIR_FONT_PX = 11.5;
-const ATTENTION_REQUEST_DIR_W =
-  INSPECTOR_CONTENT_W - ATTENTION_CARD_PAD * 2 - ATTENTION_CARD_BORDER_L;
 
 export function renderAttentionInspector(
   props: InspectorProps,
@@ -44,10 +42,7 @@ export function renderAttentionInspector(
           const planet = index.bodyById.get(item.bodyId);
           const assist = props.attentionAssistFor(planet !== undefined);
           const offline = isAttentionItemHostOffline(item, index);
-          const requestDir = formatRequestDirectory(
-            planet?.cwd ?? null,
-            pathCharBudget(ATTENTION_REQUEST_DIR_W, ATTENTION_DIR_FONT_PX),
-          );
+          const requestDir = formatRequestDirectory(planet?.cwd ?? null);
           return v_flex()
             .id(`needs-item-${item.id}`)
             .p(ATTENTION_CARD_PAD)
@@ -115,13 +110,12 @@ export function renderAttentionInspector(
             )
             .when(requestDir !== null, (el) =>
               el.child(
-                div()
-                  .id(`needs-dir-${item.id}`)
-                  .text_size(ATTENTION_DIR_FONT_PX)
-                  .text_color(t.textDim)
-                  .truncate()
-                  .tooltip(planet?.cwd ?? '')
-                  .child(requestDir ?? ''),
+                pathLine(t, requestDir ?? '', {
+                  id: `needs-dir-${item.id}`,
+                  tooltip: planet?.cwd ?? '',
+                  size: ATTENTION_DIR_FONT_PX,
+                  color: t.textDim,
+                }),
               ),
             )
             .when(item.lastExchange !== null, (el) =>

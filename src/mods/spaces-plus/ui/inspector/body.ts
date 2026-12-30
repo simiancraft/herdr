@@ -10,7 +10,7 @@ import {
   summarizeBodyMeasurements,
 } from '../../model/format/agent.ts';
 import { formatCardNumber } from '../../model/format/card.ts';
-import { formatPathEnd, formatRequestDirectory, pathCharBudget } from '../../model/format/path.ts';
+import { formatRequestDirectory } from '../../model/format/path.ts';
 import { formatReportedRequest } from '../../model/format/request.ts';
 import { formatAgeAgo, formatAgeLabel, formatClock } from '../../model/format/time.ts';
 import { actionTooltip } from '../../model/mode.ts';
@@ -20,14 +20,13 @@ import {
   sampleBodiesWithCap,
 } from '../../model/select/fleet.ts';
 import type { Body } from '../../model/types.ts';
-import { INSPECTOR_CONTENT_W } from '../layout.ts';
 import { blockedKindBadge, contextMeter, statusBadge } from '../parts/badge.ts';
 import { actionButton } from '../parts/button.ts';
 import {
   hairlineH,
-  KV_ROW_FONT_PX,
+  kvPathRow,
   kvRow,
-  kvValueWidthPx,
+  pathLine,
   reportedMessage,
   sectionEyebrow,
 } from '../parts/chrome.ts';
@@ -37,11 +36,8 @@ import { inspectorFrame, MAX_INSPECTOR_ROWS } from './layout.ts';
 const BODY_REQUEST_CARD_PAD = 10;
 const BODY_REQUEST_CARD_BORDER_L = 2;
 const BODY_REQUEST_DIR_FONT_PX = 11.5;
-const BODY_REQUEST_DIR_W =
-  INSPECTOR_CONTENT_W - BODY_REQUEST_CARD_PAD * 2 - BODY_REQUEST_CARD_BORDER_L;
 const PROCESS_CARD_PAD_X = 8;
 const PROCESS_CWD_FONT_PX = 11.5;
-const PROCESS_CWD_W = INSPECTOR_CONTENT_W - PROCESS_CARD_PAD_X * 2;
 
 export function renderBodyInspector(props: InspectorProps, planet: Body): NativeElement {
   const { t, snapshot, index, nowMs, handlers } = props;
@@ -72,14 +68,8 @@ export function renderBodyInspector(props: InspectorProps, planet: Body): Native
       : `Last action: ${planet.lastAction ?? ''}`;
 
   const measurements = summarizeBodyMeasurements(planet);
-  const requestDir = formatRequestDirectory(
-    planet.cwd,
-    pathCharBudget(BODY_REQUEST_DIR_W, BODY_REQUEST_DIR_FONT_PX),
-  );
-  const shortDir = formatPathEnd(
-    planet.cwd,
-    pathCharBudget(kvValueWidthPx(INSPECTOR_CONTENT_W, 'Directory'), KV_ROW_FONT_PX),
-  );
+  const requestDir = formatRequestDirectory(planet.cwd);
+  const fullDir = planet.cwd !== null && planet.cwd.trim().length > 0 ? planet.cwd.trim() : null;
 
   const body: NativeElement[] = [
     // Status & Now first so live status and current task stay immediately prominent
@@ -163,13 +153,12 @@ export function renderBodyInspector(props: InspectorProps, planet: Body): Native
             )
             .when(requestDir !== null, (dirEl) =>
               dirEl.child(
-                div()
-                  .id(`body-req-dir-${planet.id}`)
-                  .text_size(BODY_REQUEST_DIR_FONT_PX)
-                  .text_color(t.textDim)
-                  .truncate()
-                  .tooltip(planet.cwd ?? '')
-                  .child(requestDir ?? ''),
+                pathLine(t, requestDir ?? '', {
+                  id: `body-req-dir-${planet.id}`,
+                  tooltip: planet.cwd ?? '',
+                  size: BODY_REQUEST_DIR_FONT_PX,
+                  color: t.textDim,
+                }),
               ),
             ),
         ),
@@ -206,9 +195,9 @@ export function renderBodyInspector(props: InspectorProps, planet: Body): Native
       .when(planet.ownSpaceName !== null, (el) =>
         el.child(kvRow(t, 'Own space', planet.ownSpaceName ?? '')),
       )
-      .when(shortDir !== null, (el) =>
+      .when(fullDir !== null, (el) =>
         el.child(
-          kvRow(t, 'Directory', shortDir ?? '', false, {
+          kvPathRow(t, 'Directory', fullDir ?? '', {
             id: `insp-body-dir-${planet.id}`,
             tooltip: planet.cwd ?? '',
           }),
@@ -380,20 +369,12 @@ export function renderBodyInspector(props: InspectorProps, planet: Body): Native
                     )
                     .when(proc.cwd !== null && proc.cwd.length > 0, (cwdEl) =>
                       cwdEl.child(
-                        div()
-                          .id(`insp-proc-cwd-${proc.address}`)
-                          .text_size(PROCESS_CWD_FONT_PX)
-                          .text_color(t.textMuted)
-                          .truncate()
-                          .tooltip(proc.cwd ?? '')
-                          .child(
-                            formatPathEnd(
-                              proc.cwd,
-                              pathCharBudget(PROCESS_CWD_W, PROCESS_CWD_FONT_PX),
-                            ) ??
-                              proc.cwd ??
-                              '',
-                          ),
+                        pathLine(t, proc.cwd ?? '', {
+                          id: `insp-proc-cwd-${proc.address}`,
+                          tooltip: proc.cwd ?? '',
+                          size: PROCESS_CWD_FONT_PX,
+                          color: t.textMuted,
+                        }),
                       ),
                     ),
                 ),

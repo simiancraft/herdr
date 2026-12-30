@@ -2,10 +2,9 @@ import { h_flex, v_flex } from 'gpui-base';
 import type { Context, NativeElement } from 'gpui-kit';
 import { div } from 'gpui-kit';
 import { formatCardNumber } from '../../model/format/card.ts';
-import { formatPathEnd, pathCharBudget } from '../../model/format/path.ts';
 import { formatAgeAgo, formatAgeLabel } from '../../model/format/time.ts';
 import type { Body, ExchangeItem, SelectionTarget, WorkstationItem } from '../../model/types.ts';
-import { sectionEyebrow } from '../parts/chrome.ts';
+import { pathLine, sectionEyebrow } from '../parts/chrome.ts';
 import type { UiTokens } from '../theme.ts';
 import type { UniverseViewHandlers } from '../universe/layout.ts';
 
@@ -17,7 +16,6 @@ interface SystemDemoDockProps {
   sysExchanges: readonly ExchangeItem[];
   assignedPeers: readonly Body[];
   sysWorkstations: readonly WorkstationItem[];
-  dockWidth?: number;
   expandedLists?: ReadonlySet<string> | undefined;
   selection: SelectionTarget;
   nowMs: number;
@@ -30,14 +28,11 @@ export function renderSystemDemoDock(props: SystemDemoDockProps): NativeElement 
     sysExchanges,
     assignedPeers,
     sysWorkstations,
-    dockWidth = 1100,
     expandedLists,
     selection,
     nowMs,
     handlers,
   } = props;
-  // Three equal `.flex_1()` columns separated by two 14px gaps, minus card p(8) + border(1) = 18px
-  const workstationPathBudget = pathCharBudget(Math.floor((dockWidth - 28) / 3) - 18, 11.5);
 
   const showAllExchanges = expandedLists?.has('dock-exchanges') === true;
   const showAllAssignments = expandedLists?.has('dock-assignments') === true;
@@ -233,13 +228,7 @@ export function renderSystemDemoDock(props: SystemDemoDockProps): NativeElement 
                             .child(ws.branch ?? ''),
                         ),
                     )
-                    .child(
-                      div()
-                        .text_size(11.5)
-                        .text_color(t.textDim)
-                        .truncate()
-                        .child(formatPathEnd(ws.path, workstationPathBudget) ?? ws.path),
-                    )
+                    .child(pathLine(t, ws.path, { size: 11.5, color: t.textDim }))
                     .when(ws.changedFiles !== null, (el) =>
                       el.child(
                         div()

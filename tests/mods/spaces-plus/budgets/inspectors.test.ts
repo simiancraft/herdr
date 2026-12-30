@@ -62,7 +62,7 @@ const INSPECTOR_BUDGETS: readonly BudgetRow[] = [
     scene: '30 blocked synthetic agents in Needs you inspector (default top 12 shown + Show all)',
     measuredElements: 167,
     ceilingElements: 184,
-    measuredHostCalls: 1331,
+    measuredHostCalls: 1367,
     ceilingHostCalls: 1465,
     virtualViewport: null,
     render: () => renderInspectorScene(scaledLists, { kind: 'attention' }),
@@ -72,7 +72,7 @@ const INSPECTOR_BUDGETS: readonly BudgetRow[] = [
     scene: 'Live fleet Space 0 root planet with 3 helper moons, request, cwd, and actions',
     measuredElements: 65,
     ceilingElements: 72,
-    measuredHostCalls: 472,
+    measuredHostCalls: 478,
     ceilingHostCalls: 520,
     virtualViewport: null,
     render: () =>
@@ -102,7 +102,7 @@ const INSPECTOR_BUDGETS: readonly BudgetRow[] = [
     scene: 'Live fleet Space 0 listing its folder, branch, and 3 planets with helper counts',
     measuredElements: 45,
     ceilingElements: 50,
-    measuredHostCalls: 297,
+    measuredHostCalls: 300,
     ceilingHostCalls: 327,
     virtualViewport: null,
     render: () =>
@@ -117,7 +117,7 @@ const INSPECTOR_BUDGETS: readonly BudgetRow[] = [
     scene: 'Demo Factory card with station, repository, worktree, parent/child & evidence metadata',
     measuredElements: 51,
     ceilingElements: 57,
-    measuredHostCalls: 319,
+    measuredHostCalls: 322,
     ceilingHostCalls: 351,
     virtualViewport: null,
     render: () =>
