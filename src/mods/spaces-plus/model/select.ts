@@ -209,19 +209,64 @@ export function sampleWithPriority<T>(
 }
 
 /**
+ * Collects every blocked descendant helper (moon, grandchild moon, etc.) below `bodyId`
+ * at any depth, cycle-safe, in breadth-first order.
+ */
+export function blockedHelpersBelow(
+  bodyId: string,
+  index: Pick<SnapshotIndex, 'moonsByParent'>,
+): Body[] {
+  const result: Body[] = [];
+  const visited = new Set<string>([bodyId]);
+  const queue: string[] = [bodyId];
+  for (let i = 0; i < queue.length; i += 1) {
+    const currentId = queue[i];
+    if (currentId === undefined) continue;
+    const children = index.moonsByParent.get(currentId);
+    if (children === undefined) continue;
+    for (const child of children) {
+      if (visited.has(child.id)) continue;
+      visited.add(child.id);
+      if (child.status === 'blocked') {
+        result.push(child);
+      }
+      queue.push(child.id);
+    }
+  }
+  return result;
+}
+
+/**
+ * Returns true when `body` itself or ANY helper below it at any depth is blocked.
+ * Single source of truth for a planet's or helper's waiting mark across all views.
+ */
+export function hasWaitingInSubtree(
+  body: Pick<Body, 'id' | 'status'>,
+  index: Pick<SnapshotIndex, 'moonsByParent'>,
+): boolean {
+  if (body.status === 'blocked') return true;
+  return blockedHelpersBelow(body.id, index).length > 0;
+}
+
+/**
  * Priority-preserving body cap: membership always includes the selected body plus
- * all blocked and error bodies (growing past `limit` if needed), while keeping the
- * stable input display order so clicking or status updates never shuffle peers/moons.
+ * all blocked (including bodies with a blocked descendant helper when `index` is supplied)
+ * and error bodies (growing past `limit` if needed), while keeping the stable input display
+ * order so clicking or status updates never shuffle peers/moons.
  */
 export function sampleBodiesWithCap(
   bodies: readonly Body[],
   limit: number,
   selectedBodyId: string | null,
+  index?: Pick<SnapshotIndex, 'moonsByParent'>,
 ): { shown: Body[]; remainder: number } {
   return sampleWithPriority(
     bodies,
     limit,
-    (body) => body.status === 'blocked' || body.status === 'error',
+    (body) =>
+      body.status === 'blocked' ||
+      body.status === 'error' ||
+      (index !== undefined && hasWaitingInSubtree(body, index)),
     {
       isSelected: (body) => selectedBodyId !== null && body.id === selectedBodyId,
     },

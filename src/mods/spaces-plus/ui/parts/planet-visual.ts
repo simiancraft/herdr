@@ -15,6 +15,7 @@ export function planetVisual(
     selected: boolean;
     reducedMotion: boolean;
     blockedMoons: readonly Body[];
+    isMoonWaiting?: (moon: Body) => boolean;
     moons?: readonly Body[];
     totalMoons: number;
     frameSize?: number;
@@ -89,7 +90,11 @@ export function planetVisual(
     const theta = -0.66 + (index * 2 * Math.PI) / visible.length;
     const diameter = zoom ? 46 : 26;
     const radius = (frame - diameter) / 2;
-    const ready = moon.status === 'blocked' || moon.status === 'error';
+    const moonWaiting = options.isMoonWaiting
+      ? options.isMoonWaiting(moon)
+      : moon.status === 'blocked';
+    const ready = moonWaiting || moon.status === 'error';
+    const satelliteColor = moonWaiting ? t.blocked : STATUS_META[moon.status].color(t);
     group.child(
       div()
         .id(`satellite-${planet.id}-${moon.id}`)
@@ -100,7 +105,7 @@ export function planetVisual(
         .rounded(diameter / 2)
         .bg(t.canvasBg)
         .border(ready ? 2 : 1)
-        .border_color(STATUS_META[moon.status].color(t))
+        .border_color(satelliteColor)
         .cursor_pointer()
         .hover((s) => s.border_color(t.cyan).bg(t.hoverBg))
         .tooltip(`${moon.label} · ${STATUS_META[moon.status].label}`)
@@ -117,7 +122,7 @@ export function planetVisual(
               .top(-4)
               .size(14)
               .rounded(7)
-              .bg(STATUS_META[moon.status].color(t))
+              .bg(satelliteColor)
               .text_color(t.canvasBg)
               .flex()
               .items_center()

@@ -7,6 +7,7 @@ import {
   formatLocation,
   formatSoftwareLine,
 } from '../../model/format.ts';
+import { blockedHelpersBelow, hasWaitingInSubtree } from '../../model/select.ts';
 import { statusBadge } from '../parts/badge.ts';
 import { planetVisual } from '../parts/planet-visual.ts';
 import type { UniverseCanvasProps } from './layout.ts';
@@ -24,7 +25,7 @@ export function renderPlanetScale(props: UniverseCanvasProps): NativeElement {
   }
 
   const moons = index.moonsByParent.get(planet.id) ?? [];
-  const blockedMoons = moons.filter((m) => m.status === 'blocked');
+  const blockedMoons = blockedHelpersBelow(planet.id, index);
   const parent = planet.parentId !== null ? (index.bodyById.get(planet.parentId) ?? null) : null;
   const softwareSubtitle = planet.account
     ? `${formatSoftwareLine(planet)} · ${planet.account}`
@@ -57,6 +58,7 @@ export function renderPlanetScale(props: UniverseCanvasProps): NativeElement {
         reducedMotion,
         moons,
         blockedMoons,
+        isMoonWaiting: (moon) => hasWaitingInSubtree(moon, index),
         totalMoons: moons.length,
         onSelectMoon: (moonId, cx) => handlers.onZoomPlanet(moonId, cx),
       }),
@@ -108,7 +110,7 @@ export function renderPlanetScale(props: UniverseCanvasProps): NativeElement {
                     .items_center()
                     .bg(t.panelDenseBg)
                     .border(1)
-                    .border_color(m.status === 'blocked' ? t.blocked : t.hairline)
+                    .border_color(hasWaitingInSubtree(m, index) ? t.blocked : t.hairline)
                     .cursor_pointer()
                     .hover((s) => s.border_color(t.cyan))
                     .on_click((_e, cx) => handlers.onZoomPlanet(m.id, cx))
