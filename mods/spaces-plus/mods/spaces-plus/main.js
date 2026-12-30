@@ -478,9 +478,6 @@ function openExternalUrl(url, cx) {
   }
 }
 
-// src/mods/spaces-plus/io/github.ts
-import { checking as checking2, exec } from "herdr";
-
 // src/mods/spaces-plus/model/board-url.ts
 var GITHUB_HTTPS_PREFIX = /^https:\/\/github\.com\/(.*)$/i;
 var GITHUB_LOGIN_PATTERN = /^[A-Za-z0-9-]+$/;
@@ -539,7 +536,285 @@ function parseBoardUrl(rawUrl) {
   };
 }
 
+// src/mods/spaces-plus/model/factory/load.ts
+function beginFactoryLoad(state) {
+  switch (state.kind) {
+    case "never-loaded":
+    case "failed":
+      return { kind: "loading", previous: null };
+    case "loading":
+      return { kind: "loading", previous: state.previous };
+    case "ready":
+    case "stale":
+      return { kind: "loading", previous: state.current };
+  }
+}
+function completeFactoryLoad(factory, fetchedAtMs) {
+  return {
+    kind: "ready",
+    current: { factory, fetchedAtMs }
+  };
+}
+function failFactoryLoad(state, failure) {
+  switch (state.kind) {
+    case "ready":
+    case "stale":
+      return { kind: "stale", current: state.current, failure };
+    case "loading":
+      if (state.previous !== null) {
+        return { kind: "stale", current: state.previous, failure };
+      }
+      return { kind: "failed", failure };
+    case "never-loaded":
+    case "failed":
+      return { kind: "failed", failure };
+  }
+}
+var FACTORY_REFRESH_INTERVAL_MS = 5 * 60 * 1e3;
+function activeLoadedFactory(state) {
+  switch (state.kind) {
+    case "ready":
+    case "stale":
+      return state.current.factory;
+    case "loading":
+      return state.previous?.factory ?? null;
+    case "never-loaded":
+    case "failed":
+      return null;
+  }
+}
+function shouldAutoRefreshFactory(opts) {
+  if (!opts.hasConfig || opts.demoMode || opts.isChecking || !opts.isVisible || opts.inFlight) {
+    return false;
+  }
+  if (opts.lastAttemptAtMs === null) {
+    return true;
+  }
+  return opts.nowMs - opts.lastAttemptAtMs >= FACTORY_REFRESH_INTERVAL_MS;
+}
+function canStartManualFactoryRefresh(opts) {
+  return opts.hasConfig && !opts.demoMode && !opts.isChecking && !opts.inFlight;
+}
+
+// src/mods/spaces-plus/io/factory-loader.ts
+var FactoryLoader = class {
+  deps;
+  boardConfig = null;
+  loadState = { kind: "never-loaded" };
+  cacheNotice = null;
+  editingConfig = false;
+  urlDraft = "";
+  machineDraft = null;
+  refreshInFlight = false;
+  lastAttemptAtMs = null;
+  refreshGeneration = 0;
+  configSaveGeneration = 0;
+  initTask = null;
+  refreshTask = null;
+  configSaveTask = null;
+  constructor(deps) {
+    this.deps = deps;
+  }
+  snapshot() {
+    return {
+      boardConfig: this.boardConfig,
+      loadState: this.loadState,
+      activeFactory: activeLoadedFactory(this.loadState),
+      cacheNotice: this.cacheNotice,
+      editingConfig: this.editingConfig,
+      urlDraft: this.urlDraft,
+      machineDraft: this.machineDraft,
+      savingOrLoading: this.refreshInFlight || this.loadState.kind === "loading"
+    };
+  }
+  startInit(host) {
+    if (this.deps.isChecking()) return;
+    this.initTask = host.spawn(async (asyncHost) => {
+      const config = await this.deps.loadConfig();
+      if (config === null) return;
+      this.boardConfig = config;
+      this.urlDraft = config.url;
+      this.machineDraft = config.machine;
+      this.deps.onSyncUrlDraft?.(config.url);
+      const cached = await this.deps.loadCache(config.url);
+      if (cached !== null) {
+        this.loadState = completeFactoryLoad(cached.factory, cached.fetchedAtMs);
+        asyncHost.notify();
+      }
+      if (!this.deps.isDemoMode()) {
+        this.startRefresh(asyncHost);
+      }
+    });
+  }
+  startRefresh(host) {
+    const config = this.boardConfig;
+    if (config === null || !canStartManualFactoryRefresh({
+      hasConfig: true,
+      demoMode: this.deps.isDemoMode(),
+      isChecking: this.deps.isChecking(),
+      inFlight: this.refreshInFlight
+    })) {
+      return;
+    }
+    const target = parseBoardUrl(config.url);
+    if (target === null) {
+      this.loadState = failFactoryLoad(
+        this.loadState,
+        "Saved board URL is not a valid GitHub org or user project URL."
+      );
+      host.notify();
+      return;
+    }
+    this.refreshInFlight = true;
+    this.lastAttemptAtMs = this.deps.now();
+    this.loadState = beginFactoryLoad(this.loadState);
+    const generation = ++this.refreshGeneration;
+    host.notify();
+    this.refreshTask = host.spawn(async (asyncHost) => {
+      try {
+        const pages = await this.deps.fetchPages(target, { machine: config.machine });
+        if (generation !== this.refreshGeneration) return;
+        const fetchedAtMs = this.deps.now();
+        const factory = this.deps.buildSnapshot(pages, fetchedAtMs);
+        this.loadState = completeFactoryLoad(factory, fetchedAtMs);
+        this.deps.onSnapshotFetchedAt?.(fetchedAtMs);
+        const saveResult = await this.deps.saveCache({
+          url: target.url,
+          machine: config.machine,
+          fetchedAtMs,
+          factory
+        });
+        if (generation === this.refreshGeneration) {
+          this.cacheNotice = this.deps.formatCacheNotice(saveResult);
+        }
+      } catch (error) {
+        if (generation !== this.refreshGeneration) return;
+        const message = error instanceof Error ? error.message : String(error);
+        this.loadState = failFactoryLoad(this.loadState, message);
+      } finally {
+        if (generation === this.refreshGeneration) {
+          this.refreshInFlight = false;
+          this.refreshTask = null;
+          asyncHost.notify();
+        }
+      }
+    });
+  }
+  maybeAutoRefresh(host, nowMs) {
+    if (!shouldAutoRefreshFactory({
+      hasConfig: this.boardConfig !== null,
+      demoMode: this.deps.isDemoMode(),
+      isChecking: this.deps.isChecking(),
+      isVisible: this.deps.isVisible(),
+      inFlight: this.refreshInFlight,
+      lastAttemptAtMs: this.lastAttemptAtMs,
+      nowMs
+    })) {
+      return false;
+    }
+    this.startRefresh(host);
+    return true;
+  }
+  openConfig() {
+    this.editingConfig = true;
+    this.urlDraft = this.boardConfig?.url ?? this.urlDraft;
+    this.machineDraft = this.boardConfig?.machine ?? null;
+    this.deps.onSyncUrlDraft?.(this.urlDraft);
+  }
+  setUrlDraft(nextUrl) {
+    if (nextUrl === this.urlDraft) return false;
+    this.urlDraft = nextUrl;
+    return true;
+  }
+  setMachineDraft(machine) {
+    if (machine === this.machineDraft) return false;
+    this.machineDraft = machine;
+    return true;
+  }
+  cancelConfig() {
+    if (this.boardConfig === null) return false;
+    this.editingConfig = false;
+    this.urlDraft = this.boardConfig.url;
+    this.machineDraft = this.boardConfig.machine;
+    this.deps.onSyncUrlDraft?.(this.boardConfig.url);
+    return true;
+  }
+  saveConfig(host) {
+    const parsed = parseBoardUrl(this.urlDraft);
+    if (parsed === null || this.deps.isChecking()) return false;
+    const nextConfig = {
+      url: parsed.url,
+      machine: this.machineDraft
+    };
+    const urlChanged = this.boardConfig?.url !== nextConfig.url;
+    const machineChanged = this.boardConfig?.machine !== nextConfig.machine;
+    this.boardConfig = nextConfig;
+    this.urlDraft = nextConfig.url;
+    this.deps.onSyncUrlDraft?.(nextConfig.url);
+    this.editingConfig = false;
+    if (this.configSaveTask !== null) {
+      this.configSaveTask.cancel();
+      this.configSaveTask = null;
+    }
+    if (urlChanged || machineChanged) {
+      if (this.refreshTask !== null) {
+        this.refreshTask.cancel();
+        this.refreshTask = null;
+      }
+      this.refreshInFlight = false;
+      this.refreshGeneration += 1;
+    }
+    if (urlChanged) {
+      this.loadState = { kind: "never-loaded" };
+      this.cacheNotice = null;
+    }
+    const saveGen = ++this.configSaveGeneration;
+    host.notify();
+    this.configSaveTask = host.spawn(async (asyncHost) => {
+      try {
+        try {
+          await this.deps.saveConfig(nextConfig);
+        } catch {
+        }
+        if (saveGen !== this.configSaveGeneration) return;
+        if (urlChanged) {
+          const cached = await this.deps.loadCache(nextConfig.url);
+          if (saveGen !== this.configSaveGeneration) return;
+          if (cached !== null && this.boardConfig?.url === nextConfig.url) {
+            this.loadState = completeFactoryLoad(cached.factory, cached.fetchedAtMs);
+            asyncHost.notify();
+          }
+        }
+        this.startRefresh(asyncHost);
+      } finally {
+        if (saveGen === this.configSaveGeneration) {
+          this.configSaveTask = null;
+        }
+      }
+    });
+    return true;
+  }
+  close() {
+    this.refreshGeneration += 1;
+    this.configSaveGeneration += 1;
+    this.refreshInFlight = false;
+    if (this.initTask !== null) {
+      this.initTask.cancel();
+      this.initTask = null;
+    }
+    if (this.refreshTask !== null) {
+      this.refreshTask.cancel();
+      this.refreshTask = null;
+    }
+    if (this.configSaveTask !== null) {
+      this.configSaveTask.cancel();
+      this.configSaveTask = null;
+    }
+  }
+};
+
 // src/mods/spaces-plus/io/github.ts
+import { checking as checking2, exec } from "herdr";
 var DEFAULT_MAX_PAGES = 25;
 var DEFAULT_TIMEOUT_MS = 6e4;
 var ERROR_CHECKING = "Skipped GitHub board fetch during herdr-app check";
@@ -4973,66 +5248,6 @@ function buildSynthetic100Factory(nowMs) {
     reviewerCard,
     landingCard
   };
-}
-
-// src/mods/spaces-plus/model/factory/load.ts
-function beginFactoryLoad(state) {
-  switch (state.kind) {
-    case "never-loaded":
-    case "failed":
-      return { kind: "loading", previous: null };
-    case "loading":
-      return { kind: "loading", previous: state.previous };
-    case "ready":
-    case "stale":
-      return { kind: "loading", previous: state.current };
-  }
-}
-function completeFactoryLoad(factory, fetchedAtMs) {
-  return {
-    kind: "ready",
-    current: { factory, fetchedAtMs }
-  };
-}
-function failFactoryLoad(state, failure) {
-  switch (state.kind) {
-    case "ready":
-    case "stale":
-      return { kind: "stale", current: state.current, failure };
-    case "loading":
-      if (state.previous !== null) {
-        return { kind: "stale", current: state.previous, failure };
-      }
-      return { kind: "failed", failure };
-    case "never-loaded":
-    case "failed":
-      return { kind: "failed", failure };
-  }
-}
-var FACTORY_REFRESH_INTERVAL_MS = 5 * 60 * 1e3;
-function activeLoadedFactory(state) {
-  switch (state.kind) {
-    case "ready":
-    case "stale":
-      return state.current.factory;
-    case "loading":
-      return state.previous?.factory ?? null;
-    case "never-loaded":
-    case "failed":
-      return null;
-  }
-}
-function shouldAutoRefreshFactory(opts) {
-  if (!opts.hasConfig || opts.demoMode || opts.isChecking || !opts.isVisible || opts.inFlight) {
-    return false;
-  }
-  if (opts.lastAttemptAtMs === null) {
-    return true;
-  }
-  return opts.nowMs - opts.lastAttemptAtMs >= FACTORY_REFRESH_INTERVAL_MS;
-}
-function canStartManualFactoryRefresh(opts) {
-  return opts.hasConfig && !opts.demoMode && !opts.isChecking && !opts.inFlight;
 }
 
 // src/mods/spaces-plus/model/kind.ts
@@ -10733,6 +10948,12 @@ function renderUniverseCanvas(props2) {
 
 // src/mods/spaces-plus/main.ts
 var DOUBLE_CLICK_MS = 350;
+function loaderHost(cx) {
+  return {
+    spawn: (run2) => cx.spawn((asyncCx) => run2(loaderHost(asyncCx))),
+    notify: () => cx.notify()
+  };
+}
 var SpacesPlus = class extends View {
   modProps = {
     demo: false,
@@ -10747,21 +10968,25 @@ var SpacesPlus = class extends View {
   inspectorScrollHandle = null;
   laneScrollHandle = null;
   clockTask = null;
-  factoryInitTask = null;
-  factoryRefreshTask = null;
-  factoryConfigSaveTask = null;
   syncingFilterInput = false;
   syncingBoardUrlInput = false;
-  boardConfig = null;
-  liveFactoryState = { kind: "never-loaded" };
-  factoryCacheNotice = null;
-  editingBoardConfig = false;
-  boardUrlDraft = "";
-  boardMachineDraft = null;
-  factoryRefreshInFlight = false;
-  lastFactoryAttemptAtMs = null;
-  factoryRefreshGeneration = 0;
-  factoryConfigSaveGeneration = 0;
+  factoryLoader = new FactoryLoader({
+    fetchPages: (target, options) => fetchBoardPages(target, options),
+    loadConfig: () => loadBoardConfig(),
+    saveConfig: (config) => saveBoardConfig(config),
+    loadCache: (url) => loadCachedFactory(url),
+    saveCache: (entry) => saveCachedFactory(entry),
+    formatCacheNotice,
+    buildSnapshot: (pages, fetchedAtMs) => buildFactorySnapshot(pages, BURNDOWN_BLUEPRINT, fetchedAtMs),
+    now: () => Date.now(),
+    isChecking: () => isChecking(),
+    isVisible: () => isWindowVisible(),
+    isDemoMode: () => this.nav.demoMode,
+    onSyncUrlDraft: (url) => this.syncBoardUrlInput(url),
+    onSnapshotFetchedAt: (fetchedAtMs) => {
+      this.nowMs = fetchedAtMs;
+    }
+  });
   viewportWidth = 1600;
   viewportHeight = 960;
   nowMs = Date.now();
@@ -10897,26 +11122,19 @@ var SpacesPlus = class extends View {
     },
     onSelectBranch: (branch, cx) => this.dispatch({ type: "select-factory-branch", branch }, cx),
     onClearFamily: (cx) => this.dispatch({ type: "clear-family" }, cx),
-    onRefreshBoard: (cx) => this.startFactoryRefresh(cx),
+    onRefreshBoard: (cx) => this.factoryLoader.startRefresh(loaderHost(cx)),
     onOpenBoardConfig: (cx) => {
-      this.editingBoardConfig = true;
-      this.boardUrlDraft = this.boardConfig?.url ?? this.boardUrlDraft;
-      this.boardMachineDraft = this.boardConfig?.machine ?? null;
-      this.syncBoardUrlInput(this.boardUrlDraft);
+      this.factoryLoader.openConfig();
       cx.notify();
     },
     onSelectConfigMachine: (machine, cx) => {
-      if (this.boardMachineDraft === machine) return;
-      this.boardMachineDraft = machine;
-      cx.notify();
+      if (this.factoryLoader.setMachineDraft(machine)) {
+        cx.notify();
+      }
     },
     onSaveBoardConfig: (cx) => this.saveBoardConfiguration(cx),
     onCancelBoardConfig: (cx) => {
-      if (this.boardConfig === null) return;
-      this.editingBoardConfig = false;
-      this.boardUrlDraft = this.boardConfig.url;
-      this.boardMachineDraft = this.boardConfig.machine;
-      this.syncBoardUrlInput(this.boardConfig.url);
+      if (!this.factoryLoader.cancelConfig()) return;
       this.boardUrlInput?.blur();
       this.focusHandle?.focus();
       cx.notify();
@@ -11020,8 +11238,7 @@ var SpacesPlus = class extends View {
     this.boardUrlInput.on("change", (_e, innerCx) => {
       if (this.syncingBoardUrlInput) return;
       const value = this.boardUrlInput?.value() ?? "";
-      if (value !== this.boardUrlDraft) {
-        this.boardUrlDraft = value;
+      if (this.factoryLoader.setUrlDraft(value)) {
         innerCx.notify();
       }
     });
@@ -11029,36 +11246,11 @@ var SpacesPlus = class extends View {
       this.saveBoardConfiguration(innerCx);
     });
     if (!isChecking()) {
-      this.factoryInitTask = cx.spawn(async (asyncCx) => {
-        const config = await loadBoardConfig();
-        if (config === null) return;
-        this.boardConfig = config;
-        this.boardUrlDraft = config.url;
-        this.boardMachineDraft = config.machine;
-        this.syncBoardUrlInput(config.url);
-        const cached = await loadCachedFactory(config.url);
-        if (cached !== null) {
-          this.liveFactoryState = completeFactoryLoad(cached.factory, cached.fetchedAtMs);
-          asyncCx.notify();
-        }
-        if (!this.nav.demoMode) {
-          this.startFactoryRefresh(asyncCx);
-        }
-      });
+      this.factoryLoader.startInit(loaderHost(cx));
       this.clockTask = cx.timer.every(15e3, (tickCx) => {
         if (!isWindowVisible()) return;
         this.nowMs = Date.now();
-        if (shouldAutoRefreshFactory({
-          hasConfig: this.boardConfig !== null,
-          demoMode: this.nav.demoMode,
-          isChecking: isChecking(),
-          isVisible: isWindowVisible(),
-          inFlight: this.factoryRefreshInFlight,
-          lastAttemptAtMs: this.lastFactoryAttemptAtMs,
-          nowMs: this.nowMs
-        })) {
-          this.startFactoryRefresh(tickCx);
-        } else {
+        if (!this.factoryLoader.maybeAutoRefresh(loaderHost(tickCx), this.nowMs)) {
           tickCx.notify();
         }
       });
@@ -11069,18 +11261,7 @@ var SpacesPlus = class extends View {
       this.clockTask.cancel();
       this.clockTask = null;
     }
-    if (this.factoryInitTask !== null) {
-      this.factoryInitTask.cancel();
-      this.factoryInitTask = null;
-    }
-    if (this.factoryRefreshTask !== null) {
-      this.factoryRefreshTask.cancel();
-      this.factoryRefreshTask = null;
-    }
-    if (this.factoryConfigSaveTask !== null) {
-      this.factoryConfigSaveTask.cancel();
-      this.factoryConfigSaveTask = null;
-    }
+    this.factoryLoader.close();
     this.inspectorScrollHandle?.release();
     this.inspectorScrollHandle = null;
     this.laneScrollHandle?.release();
@@ -11098,115 +11279,10 @@ var SpacesPlus = class extends View {
       this.syncingBoardUrlInput = false;
     }
   }
-  startFactoryRefresh(cx) {
-    const config = this.boardConfig;
-    if (config === null || !canStartManualFactoryRefresh({
-      hasConfig: true,
-      demoMode: this.nav.demoMode,
-      isChecking: isChecking(),
-      inFlight: this.factoryRefreshInFlight
-    })) {
-      return;
-    }
-    const target = parseBoardUrl(config.url);
-    if (target === null) {
-      this.liveFactoryState = failFactoryLoad(
-        this.liveFactoryState,
-        "Saved board URL is not a valid GitHub org or user project URL."
-      );
-      cx.notify();
-      return;
-    }
-    this.factoryRefreshInFlight = true;
-    this.lastFactoryAttemptAtMs = Date.now();
-    this.liveFactoryState = beginFactoryLoad(this.liveFactoryState);
-    const generation = ++this.factoryRefreshGeneration;
-    cx.notify();
-    this.factoryRefreshTask = cx.spawn(async (asyncCx) => {
-      try {
-        const pages = await fetchBoardPages(target, { machine: config.machine });
-        if (generation !== this.factoryRefreshGeneration) return;
-        const fetchedAtMs = Date.now();
-        const factory = buildFactorySnapshot(pages, BURNDOWN_BLUEPRINT, fetchedAtMs);
-        this.liveFactoryState = completeFactoryLoad(factory, fetchedAtMs);
-        this.nowMs = fetchedAtMs;
-        const saveResult = await saveCachedFactory({
-          url: target.url,
-          machine: config.machine,
-          fetchedAtMs,
-          factory
-        });
-        if (generation === this.factoryRefreshGeneration) {
-          this.factoryCacheNotice = formatCacheNotice(saveResult);
-        }
-      } catch (error) {
-        if (generation !== this.factoryRefreshGeneration) return;
-        const message = error instanceof Error ? error.message : String(error);
-        this.liveFactoryState = failFactoryLoad(this.liveFactoryState, message);
-      } finally {
-        if (generation === this.factoryRefreshGeneration) {
-          this.factoryRefreshInFlight = false;
-          this.factoryRefreshTask = null;
-          asyncCx.notify();
-        }
-      }
-    });
-  }
   saveBoardConfiguration(cx) {
-    const parsed = parseBoardUrl(this.boardUrlDraft);
-    if (parsed === null || isChecking()) return;
-    const nextConfig = {
-      url: parsed.url,
-      machine: this.boardMachineDraft
-    };
-    const urlChanged = this.boardConfig?.url !== nextConfig.url;
-    const machineChanged = this.boardConfig?.machine !== nextConfig.machine;
-    this.boardConfig = nextConfig;
-    this.boardUrlDraft = nextConfig.url;
-    this.syncBoardUrlInput(nextConfig.url);
-    this.editingBoardConfig = false;
+    if (!this.factoryLoader.saveConfig(loaderHost(cx))) return;
     this.boardUrlInput?.blur();
     this.focusHandle?.focus();
-    if (this.factoryConfigSaveTask !== null) {
-      this.factoryConfigSaveTask.cancel();
-      this.factoryConfigSaveTask = null;
-    }
-    if (urlChanged || machineChanged) {
-      if (this.factoryRefreshTask !== null) {
-        this.factoryRefreshTask.cancel();
-        this.factoryRefreshTask = null;
-      }
-      this.factoryRefreshInFlight = false;
-      this.factoryRefreshGeneration += 1;
-    }
-    if (urlChanged) {
-      this.liveFactoryState = { kind: "never-loaded" };
-      this.factoryCacheNotice = null;
-    }
-    const saveGen = ++this.factoryConfigSaveGeneration;
-    cx.notify();
-    this.factoryConfigSaveTask = cx.spawn(async (asyncCx) => {
-      try {
-        try {
-          await saveBoardConfig(nextConfig);
-        } catch {
-        }
-        if (saveGen !== this.factoryConfigSaveGeneration) return;
-        if (urlChanged) {
-          const cached = await loadCachedFactory(nextConfig.url);
-          if (saveGen !== this.factoryConfigSaveGeneration) return;
-          if (cached !== null && this.boardConfig?.url === nextConfig.url) {
-            this.liveFactoryState = completeFactoryLoad(cached.factory, cached.fetchedAtMs);
-            asyncCx.notify();
-          }
-        }
-        this.startFactoryRefresh(asyncCx);
-      } finally {
-        if (saveGen === this.factoryConfigSaveGeneration) {
-          this.factoryConfigSaveTask = null;
-        }
-      }
-    });
   }
   currentData() {
     if (this.nav.demoMode) {
@@ -11220,7 +11296,7 @@ var SpacesPlus = class extends View {
       return { snapshot: nextDemo, index: nextIndex2 };
     }
     const input = readHerdrInput();
-    const liveFactory = activeLoadedFactory(this.liveFactoryState);
+    const liveFactory = this.factoryLoader.snapshot().activeFactory;
     if (this.cachedLiveInput !== null && this.cachedLiveSnapshot !== null && this.cachedLiveIndex !== null && this.cachedLiveFactory === liveFactory && sameLiveInput(this.cachedLiveInput, input)) {
       return { snapshot: this.cachedLiveSnapshot, index: this.cachedLiveIndex };
     }
@@ -11291,16 +11367,7 @@ var SpacesPlus = class extends View {
       this.syncFilterInput(next.laneFilter);
     }
     this.syncLaneScroll(prev, next, index);
-    if (action.type === "toggle-demo" && !next.demoMode && shouldAutoRefreshFactory({
-      hasConfig: this.boardConfig !== null,
-      demoMode: next.demoMode,
-      isChecking: isChecking(),
-      isVisible: isWindowVisible(),
-      inFlight: this.factoryRefreshInFlight,
-      lastAttemptAtMs: this.lastFactoryAttemptAtMs,
-      nowMs: Date.now()
-    })) {
-      this.startFactoryRefresh(cx);
+    if (action.type === "toggle-demo" && !next.demoMode && this.factoryLoader.maybeAutoRefresh(loaderHost(cx), Date.now())) {
       return;
     }
     cx.notify();
@@ -11317,11 +11384,7 @@ var SpacesPlus = class extends View {
       return;
     }
     if (event.key === "escape") {
-      if (this.editingBoardConfig && this.boardConfig !== null) {
-        this.editingBoardConfig = false;
-        this.boardUrlDraft = this.boardConfig.url;
-        this.boardMachineDraft = this.boardConfig.machine;
-        this.syncBoardUrlInput(this.boardConfig.url);
+      if (this.factoryLoader.snapshot().editingConfig && this.factoryLoader.cancelConfig()) {
         cx.notify();
         return;
       }
@@ -11365,6 +11428,7 @@ var SpacesPlus = class extends View {
   }
   render() {
     const t = uiTokens();
+    const loader = this.factoryLoader.snapshot();
     const { snapshot, index } = this.currentData();
     const cam = cameraFields(this.nav.camera);
     const currentFactory = activeFactory(snapshot, index, cam.factoryId);
@@ -11396,7 +11460,7 @@ var SpacesPlus = class extends View {
       isOverlay: this.modProps.overlay !== null,
       narrowWindow,
       inspectorOpen,
-      factoryBoardConfigured: this.nav.demoMode || this.boardConfig !== null || currentFactory !== null,
+      factoryBoardConfigured: this.nav.demoMode || loader.boardConfig !== null || currentFactory !== null,
       replayEventId: this.nav.replayEventId,
       reducedMotion: this.nav.reducedMotion,
       modePresentation,
@@ -11429,18 +11493,18 @@ var SpacesPlus = class extends View {
           factory: currentFactory,
           fetchedAtMs: currentFactory.refreshedAtMs
         }
-      } : { kind: "never-loaded" } : this.liveFactoryState,
-      cacheNotice: this.nav.demoMode ? null : this.factoryCacheNotice,
+      } : { kind: "never-loaded" } : loader.loadState,
+      cacheNotice: this.nav.demoMode ? null : loader.cacheNotice,
       boardConfigControls: !this.nav.demoMode && this.boardUrlInput !== null ? {
-        configuredUrl: this.boardConfig?.url ?? null,
-        configuredMachine: this.boardConfig?.machine ?? null,
-        editing: this.editingBoardConfig,
-        canCancel: this.boardConfig !== null,
-        urlDraft: this.boardUrlDraft,
+        configuredUrl: loader.boardConfig?.url ?? null,
+        configuredMachine: loader.boardConfig?.machine ?? null,
+        editing: loader.editingConfig,
+        canCancel: loader.boardConfig !== null,
+        urlDraft: loader.urlDraft,
         urlInput: this.boardUrlInput,
-        machineDraft: this.boardMachineDraft,
+        machineDraft: loader.machineDraft,
         availableMachines: snapshot.machines.map((m) => m.machineKey).filter((k) => k !== null && k.length > 0),
-        savingOrLoading: this.factoryRefreshInFlight || this.liveFactoryState.kind === "loading"
+        savingOrLoading: loader.savingOrLoading
       } : null,
       index,
       selection: this.nav.selection,
