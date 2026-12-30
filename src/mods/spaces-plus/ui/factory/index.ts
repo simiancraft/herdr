@@ -1,0 +1,509 @@
+import { h_flex, v_flex } from 'gpui-base';
+import type { NativeElement } from 'gpui-kit';
+import { div } from 'gpui-kit';
+import type { DiagramEdge } from '../../model/factory.ts';
+import {
+  estimatePhaseBlockHeight,
+  factoryTotals,
+  orderedDiagramPhases,
+  selectDiagramEdges,
+} from '../../model/factory.ts';
+import type { FamilySummary } from '../../model/family.ts';
+import { computeFamily } from '../../model/family.ts';
+import { formatAgeAgo, formatPauseBanner } from '../../model/format.ts';
+import type { DiagramBlock } from '../../model/geometry.ts';
+import {
+  computeDiagramWidth,
+  isNarrowDiagram,
+  layoutFactoryDiagram,
+} from '../../model/geometry.ts';
+import type { Card, Factory, Phase, Station } from '../../model/types.ts';
+import { toggleChip } from '../parts/button.ts';
+import { hairlineH } from '../parts/chrome.ts';
+import type { UiTokens } from '../theme.ts';
+import { renderUnclassifiedTray } from './card.ts';
+import { renderDiagramConnectors } from './connectors.ts';
+import type { FactoryViewProps } from './layout.ts';
+import { factoryStateCardLayout, factoryWorkspaceLayout } from './layout.ts';
+import { renderPhaseBlock } from './station.ts';
+
+const LEGEND_TEXT =
+  '◆ feature · ● fix · ▲ test · ⬡ refactor · ▤ docs · ○ unknown · ⑂ parent · ! urgent · ◆ discrepancy';
+
+export function renderFactoryCanvas(props: FactoryViewProps): NativeElement {
+  const { t, loadState, nowMs } = props;
+
+  switch (loadState.kind) {
+    case 'never-loaded':
+      return factoryStateCardLayout(
+        t,
+        renderStateMessage(
+          t,
+          'No factory board configured',
+          'Configure a GitHub Projects v2 board URL and machine in Milestone 2 live board wiring to load live production flow.',
+        ),
+      );
+
+    case 'loading': {
+      if (loadState.previous !== null) {
+        const statusBanner = h_flex()
+          .w_full()
+          .px(12)
+          .py(6)
+          .bg(t.cyanFill)
+          .border(1)
+          .border_color(t.cyan)
+          .items_center()
+          .justify_between()
+          .child(div().text_size(12).font_medium().text_color(t.cyan).child('Refreshing board…'));
+        return renderReadyFactory(
+          props,
+          loadState.previous.factory,
+          loadState.previous.fetchedAtMs,
+          statusBanner,
+        );
+      }
+      return factoryStateCardLayout(
+        t,
+        renderStateMessage(
+          t,
+          'Loading factory board…',
+          'Fetching GitHub Projects v2 board columns and items.',
+        ),
+      );
+    }
+
+    case 'failed':
+      return factoryStateCardLayout(
+        t,
+        renderStateMessage(t, 'Could not load factory board', loadState.failure, 'error'),
+      );
+
+    case 'stale': {
+      const snapshotAge = formatAgeAgo(loadState.current.fetchedAtMs, nowMs) ?? 'Unknown';
+      const staleBanner = h_flex()
+        .w_full()
+        .flex_wrap()
+        .px(12)
+        .py(6)
+        .gap(8)
+        .bg(t.errorFill)
+        .border(1)
+        .border_color(t.error)
+        .items_center()
+        .justify_between()
+        .child(
+          div()
+            .text_size(12)
+            .font_medium()
+            .text_color(t.error)
+            .child(`Refresh failed: ${loadState.failure}`),
+        )
+        .child(
+          div()
+            .text_size(11.5)
+            .text_color(t.textMuted)
+            .child(`Showing last complete snapshot (${snapshotAge})`),
+        );
+      return renderReadyFactory(
+        props,
+        loadState.current.factory,
+        loadState.current.fetchedAtMs,
+        staleBanner,
+      );
+    }
+
+    case 'ready': {
+      const { factory, fetchedAtMs } = loadState.current;
+      if (factory.stations.length === 0 && factory.cards.length === 0) {
+        const refreshedAgo = formatAgeAgo(fetchedAtMs, nowMs) ?? 'Unknown';
+        return factoryStateCardLayout(
+          t,
+          renderStateMessage(
+            t,
+            'Board is empty',
+            `${factory.name} · Refreshed ${refreshedAgo}. No statuses or items were returned by the board.`,
+          ),
+        );
+      }
+      return renderReadyFactory(props, factory, fetchedAtMs, null);
+    }
+  }
+}
+
+function renderStateMessage(
+  t: UiTokens,
+  title: string,
+  detail: string,
+  tone: 'neutral' | 'error' = 'neutral',
+): NativeElement {
+  return v_flex()
+    .w_full()
+    .gap(8)
+    .child(
+      div()
+        .text_size(17)
+        .font_semibold()
+        .text_color(tone === 'error' ? t.error : t.text)
+        .child(title),
+    )
+    .child(div().text_size(13).text_color(t.textMuted).child(detail));
+}
+
+function renderReadyFactory(
+  props: FactoryViewProps,
+  factory: Factory,
+  fetchedAtMs: number,
+  statusBannerZone: NativeElement | null,
+): NativeElement {
+  const {
+    t,
+    index,
+    selection,
+    collapsedPhases,
+    narrowBranch,
+    familyEpicNumber,
+    canvasWidth,
+    nowMs,
+    handlers,
+  } = props;
+
+  const fIdx = index.factoryIndexById.get(factory.id);
+  const totals = factoryTotals(factory);
+  const phases = orderedDiagramPhases(factory);
+  const phaseById = new Map<string, Phase>(phases.map((phase) => [phase.id, phase]));
+
+  const stationById: ReadonlyMap<string, Station> =
+    fIdx?.stationById ?? new Map<string, Station>(factory.stations.map((st) => [st.id, st]));
+
+  const stationsByPhaseId = new Map<string, readonly Station[]>();
+  for (const phase of phases) {
+    const ordered: Station[] = [];
+    for (const stationId of phase.stationIds) {
+      const station = stationById.get(stationId);
+      if (station !== undefined) {
+        ordered.push(station);
+      }
+    }
+    stationsByPhaseId.set(phase.id, ordered);
+  }
+
+  const family: FamilySummary | null =
+    familyEpicNumber !== null ? computeFamily(factory, familyEpicNumber) : null;
+  const familyCardIds: ReadonlySet<string> | null =
+    family !== null
+      ? new Set<string>([
+          ...(family.parentIssueId !== null ? [family.parentIssueId] : []),
+          ...family.childIssueIds,
+        ])
+      : null;
+
+  const unclassifiedCards: readonly Card[] = fIdx?.unclassifiedCards ?? [];
+
+  const focusStationId =
+    selection.kind === 'station'
+      ? selection.stationId
+      : selection.kind === 'card'
+        ? selection.fromStationId
+        : null;
+  const focusStation = focusStationId !== null ? (stationById.get(focusStationId) ?? null) : null;
+
+  const edges = selectDiagramEdges(
+    factory,
+    focusStationId !== null ? { focusStationId } : undefined,
+  );
+  const edgeByKey = new Map<string, DiagramEdge>(edges.map((e) => [`${e.from}->${e.to}`, e]));
+
+  const blocks: DiagramBlock[] = phases.map((phase) => {
+    const stations = stationsByPhaseId.get(phase.id) ?? [];
+    return {
+      id: phase.id,
+      column: phase.column,
+      height: estimatePhaseBlockHeight(stations, fIdx?.cardsByStation, {
+        collapsed: collapsedPhases.has(phase.id),
+        selection,
+        family,
+      }),
+    };
+  });
+
+  const diagramWidth = computeDiagramWidth(canvasWidth);
+  const isNarrow = isNarrowDiagram(diagramWidth);
+  const diagram = layoutFactoryDiagram(
+    blocks,
+    diagramWidth,
+    edges,
+    isNarrow ? narrowBranch : undefined,
+  );
+
+  const pauseBannerZone: NativeElement | null =
+    factory.lineState === 'paused'
+      ? h_flex()
+          .w_full()
+          .px(12)
+          .py(8)
+          .bg(t.pausedFill)
+          .border(1)
+          .border_color(t.paused)
+          .items_center()
+          .justify_between()
+          .gap(10)
+          .child(
+            div()
+              .text_size(12.5)
+              .font_semibold()
+              .text_color(t.paused)
+              .child(formatPauseBanner(factory.pauseReason)),
+          )
+          .child(
+            div()
+              .text_size(11.5)
+              .text_color(t.textMuted)
+              .child('Recorded station placements preserved'),
+          )
+      : null;
+
+  const refreshedAge = formatAgeAgo(fetchedAtMs, nowMs) ?? 'Unknown';
+  const boardUpdatedAge = formatAgeAgo(factory.boardUpdatedAtMs, nowMs) ?? 'Unknown';
+
+  const headerZone = h_flex()
+    .w_full()
+    .flex_wrap()
+    .items_center()
+    .justify_between()
+    .gap(10)
+    .pb(4)
+    .child(
+      h_flex()
+        .flex_wrap()
+        .items_center()
+        .gap(12)
+        .child(div().text_size(17).font_semibold().text_color(t.text).child('Production flow'))
+        .child(
+          div()
+            .text_size(12)
+            .font_medium()
+            .text_color(t.cyanMuted)
+            .child(`${totals.totalCards} cards`),
+        )
+        .when(totals.discrepancyCount > 0, (el) =>
+          el.child(
+            div()
+              .text_size(12)
+              .font_medium()
+              .text_color(t.discrepancy)
+              .child(`${totals.discrepancyCount} discrepancies`),
+          ),
+        )
+        .when(totals.unclassifiedCount > 0, (el) =>
+          el.child(
+            div()
+              .id('top-unclassified-jump')
+              .text_size(12)
+              .font_medium()
+              .text_color(t.decision)
+              .cursor_pointer()
+              .hover((s) => s.text_color(t.text))
+              .on_click((_e, cx) => {
+                cx.stop_propagation();
+                handlers.onSelectUnclassified(factory.id, cx);
+              })
+              .child(`${totals.unclassifiedCount} unclassified`),
+          ),
+        )
+        .child(div().text_size(11.5).text_color(t.textDim).child(`Refreshed ${refreshedAge}`))
+        .child(
+          div().text_size(11.5).text_color(t.textDim).child(`Board updated ${boardUpdatedAge}`),
+        ),
+    )
+    .child(
+      div()
+        .text_size(11.5)
+        .text_color(focusStation !== null ? t.cyanMuted : t.textDim)
+        .child(
+          focusStation !== null
+            ? `Exits from ${focusStation.code} · ${focusStation.label}`
+            : 'Selected routes · Inspect a station for all exits',
+        ),
+    );
+
+  const familyBannerZone: NativeElement | null =
+    family !== null
+      ? h_flex()
+          .w_full()
+          .px(12)
+          .py(7)
+          .bg(t.familyFill)
+          .border(1)
+          .border_color(t.familyHighlight)
+          .items_center()
+          .justify_between()
+          .gap(10)
+          .child(
+            div()
+              .text_size(12.5)
+              .font_semibold()
+              .text_color(t.familyHighlight)
+              .truncate()
+              .child(
+                `⑂ Family filter · Parent #${family.epicNumber} (${family.childIssueIds.length} children highlighted; unrelated work dimmed)`,
+              ),
+          )
+          .child(
+            div()
+              .id('clear-family-filter')
+              .flex_none()
+              .px(8)
+              .py(3)
+              .bg(t.panelDenseBg)
+              .border(1)
+              .border_color(t.familyHighlight)
+              .text_size(11.5)
+              .text_color(t.text)
+              .cursor_pointer()
+              .hover((s) => s.bg(t.hoverBg))
+              .on_click((_e, cx) => {
+                cx.stop_propagation();
+                handlers.onClearFamily(cx);
+              })
+              .child('Clear family'),
+          )
+      : null;
+
+  let branchTabsZone: NativeElement | null = null;
+  if (isNarrow) {
+    let deliveryCount = 0;
+    let carvingCount = 0;
+    let decisionsCount = 0;
+    for (const phase of phases) {
+      const phaseStations = stationsByPhaseId.get(phase.id) ?? [];
+      let count = 0;
+      for (const st of phaseStations) {
+        count += st.cardIds.length;
+      }
+      if (phase.column === 'delivery') deliveryCount += count;
+      else if (phase.column === 'carving') carvingCount += count;
+      else decisionsCount += count;
+    }
+
+    branchTabsZone = h_flex()
+      .w_full()
+      .flex_wrap()
+      .items_center()
+      .gap(8)
+      .child(
+        toggleChip(t, {
+          id: 'branch-tab-delivery',
+          label: `Delivery (${deliveryCount})`,
+          active: narrowBranch === 'delivery',
+          compact: true,
+          onClick: (cx) => handlers.onSelectBranch('delivery', cx),
+        }),
+      )
+      .child(
+        toggleChip(t, {
+          id: 'branch-tab-carving',
+          label: `Carving (${carvingCount})`,
+          active: narrowBranch === 'carving',
+          compact: true,
+          onClick: (cx) => handlers.onSelectBranch('carving', cx),
+        }),
+      )
+      .child(
+        toggleChip(t, {
+          id: 'branch-tab-decisions',
+          label: `Decisions + recovery (${decisionsCount})`,
+          active: narrowBranch === 'decisions',
+          compact: true,
+          onClick: (cx) => handlers.onSelectBranch('decisions', cx),
+        }),
+      );
+  }
+
+  const connectorLayers = renderDiagramConnectors(
+    t,
+    diagram.routes,
+    edgeByKey,
+    phaseById,
+    focusStationId !== null,
+  );
+
+  const visiblePhaseBlocks: NativeElement[] = [];
+  for (const phase of phases) {
+    const box = diagram.boxes.get(phase.id);
+    if (box === undefined) continue;
+    const stations = stationsByPhaseId.get(phase.id) ?? [];
+    visiblePhaseBlocks.push(
+      renderPhaseBlock({
+        t,
+        factory,
+        fIdx,
+        phase,
+        stations,
+        box,
+        collapsed: collapsedPhases.has(phase.id),
+        selection,
+        family,
+        familyCardIds,
+        handlers,
+      }),
+    );
+  }
+
+  const diagramZone = div()
+    .relative()
+    .w(diagram.width)
+    .h(diagram.height)
+    .flex_none()
+    .children([...connectorLayers, ...visiblePhaseBlocks]);
+
+  const selectedCardId = selection.kind === 'card' ? selection.cardId : null;
+  const unclassifiedSelected =
+    (selection.kind === 'unclassified' && selection.factoryId === factory.id) ||
+    (selection.kind === 'station' &&
+      selection.factoryId === factory.id &&
+      selection.stationId === 'UNCLASSIFIED');
+
+  const unclassifiedZone =
+    unclassifiedCards.length > 0
+      ? renderUnclassifiedTray(t, factory, unclassifiedCards, {
+          selected: unclassifiedSelected,
+          selectedCardId,
+          familyCardIds,
+          handlers,
+        })
+      : null;
+
+  const legendZone = v_flex()
+    .w_full()
+    .gap(8)
+    .pt(4)
+    .child(hairlineH(t))
+    .child(
+      h_flex()
+        .w_full()
+        .flex_wrap()
+        .items_center()
+        .justify_between()
+        .gap(10)
+        .child(div().text_size(11).text_color(t.textDim).child(LEGEND_TEXT))
+        .child(
+          div()
+            .text_size(11)
+            .text_color(factory.blueprintMismatchNote !== null ? t.decision : t.textDim)
+            .truncate()
+            .child(factory.blueprintMismatchNote ?? factory.blueprintVersion),
+        ),
+    );
+
+  return factoryWorkspaceLayout({
+    pauseBannerZone,
+    statusBannerZone,
+    headerZone,
+    familyBannerZone,
+    branchTabsZone,
+    diagramZone,
+    unclassifiedZone,
+    legendZone,
+  });
+}

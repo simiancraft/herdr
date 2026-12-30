@@ -7,6 +7,8 @@ import {
   completeFactoryLoad,
   computeStationQueueHeight,
   defaultCollapsedPhases,
+  EMPTY_STRIP_H,
+  estimatePhaseBlockHeight,
   type FactoryLoadState,
   factoryTotals,
   failFactoryLoad,
@@ -14,9 +16,13 @@ import {
   findLaneAnchorIndex,
   firstDecisionStationId,
   orderedDiagramPhases,
+  PHASE_BODY_PAD_Y,
+  PHASE_HEADER_H,
+  partitionPhaseStations,
   phaseRoutes,
   STATION_QUEUE_ONE_ROW_H,
   STATION_QUEUE_TARGET_H,
+  STATION_ROW_H,
   STATION_SUMMARY_MANY_EXITS_MAX_H,
   STATION_SUMMARY_MIN_H,
   selectDiagramEdges,
@@ -419,7 +425,7 @@ function stationCount(snapshot: Factory, stationId: string): number {
   return station ? station.cardIds.length : -1;
 }
 
-describe('buildFactorySnapshot — Walkthrough B & Architecture Rules', () => {
+describe('buildFactorySnapshot: Walkthrough B & Architecture Rules', () => {
   test('Rule 1: reconciles all 100 cards across 2 pages (98 placed + 2 unclassified) with exact lane counts', () => {
     const pages = buildWalkthroughBPages();
     const snapshot = buildFactorySnapshot(pages, BURNDOWN_BLUEPRINT, NOW);
@@ -1616,6 +1622,47 @@ describe('Factory deterministic diagram routing (orderedDiagramPhases & selectDi
     ]);
   });
 
+  test('Rule 4 (delivery-to-delivery subdued): consecutive delivery route is subdued when all pairs hit blueprint-only, not subdued when any pair is available', () => {
+    const phases: Factory['phases'] = [
+      {
+        id: 'd1',
+        label: 'D1',
+        column: 'delivery',
+        stationIds: ['a1', 'a2'],
+        collapsedByDefault: false,
+      },
+      {
+        id: 'd2',
+        label: 'D2',
+        column: 'delivery',
+        stationIds: ['b1', 'b2'],
+        collapsedByDefault: false,
+      },
+    ];
+
+    // All target stations in d2 are blueprint-only (Unavailable) -> delivery connector must be subdued
+    const allUnavailable = makeSyntheticFactory(phases, [
+      makeStation('a1', 'd1', 'delivery', [{ toStationId: 'b1', label: 'B1', condition: 'NEXT' }]),
+      makeStation('a2', 'd1', 'delivery', [{ toStationId: 'b2', label: 'B2', condition: 'NEXT' }]),
+      makeStation('b1', 'd2', 'delivery', [], 'blueprint-only'),
+      makeStation('b2', 'd2', 'delivery', [], 'blueprint-only'),
+    ]);
+    expect(selectDiagramEdges(allUnavailable)).toEqual([
+      { from: 'd1', to: 'd2', stationPairs: 2, subdued: true },
+    ]);
+
+    // A single available (board-and-blueprint) station pair alongside a blueprint-only pair makes it not subdued
+    const mixed = makeSyntheticFactory(phases, [
+      makeStation('a1', 'd1', 'delivery', [{ toStationId: 'b1', label: 'B1', condition: 'NEXT' }]),
+      makeStation('a2', 'd1', 'delivery', [{ toStationId: 'b2', label: 'B2', condition: 'NEXT' }]),
+      makeStation('b1', 'd2', 'delivery', [], 'blueprint-only'),
+      makeStation('b2', 'd2', 'delivery', [], 'board-and-blueprint'),
+    ]);
+    expect(selectDiagramEdges(mixed)).toEqual([
+      { from: 'd1', to: 'd2', stationPairs: 2, subdued: false },
+    ]);
+  });
+
   test('Rule 4-5: routes stay invariant across card counts; phase focus shows all phase exits; station focus restricts to that station only', () => {
     const emptyBoard = buildFactorySnapshot(
       [
@@ -1676,5 +1723,86 @@ describe('Factory deterministic diagram routing (orderedDiagramPhases & selectDi
       expect(edge.from).not.toBe(edge.to);
       expect(edge.stationPairs).toBeGreaterThan(0);
     }
+  });
+
+  test('partitionPhaseStations and estimatePhaseBlockHeight compute exact heights for collapsed, unavailable, active, empty, and promoted stations', () => {
+    const headerPlusBorder = PHASE_HEADER_H + 2;
+    const sActive = { ...makeStation('A1', 'phase-a', 'delivery', []), cardIds: ['c1', 'c2'] };
+    const sEmpty1 = makeStation('A2', 'phase-a', 'delivery', []);
+    const sEmpty2 = makeStation('A3', 'phase-a', 'delivery', []);
+    const sBoardOnly = makeStation('B_EXTRA', 'phase-a', 'delivery', [], 'board-only');
+    const sUnavail = makeStation('P1', 'phase-p', 'decisions', [], 'blueprint-only');
+
+    // Collapsed phase -> header + border only
+    expect(
+      estimatePhaseBlockHeight([sActive, sEmpty1], undefined, {
+        collapsed: true,
+        selection: { kind: 'none' },
+        family: null,
+      }),
+    ).toBe(headerPlusBorder);
+
+    // Empty station list -> header + border only
+    expect(
+      estimatePhaseBlockHeight([], undefined, {
+        collapsed: false,
+        selection: { kind: 'none' },
+        family: null,
+      }),
+    ).toBe(headerPlusBorder);
+
+    // All blueprint-only (Unavailable) phase -> header + border only
+    const unavailPart = partitionPhaseStations([sUnavail], undefined, { kind: 'none' }, null);
+    expect(unavailPart.allUnavailable).toBe(true);
+    expect(
+      estimatePhaseBlockHeight([sUnavail], undefined, {
+        collapsed: false,
+        selection: { kind: 'none' },
+        family: null,
+      }),
+    ).toBe(headerPlusBorder);
+
+    // 1 active + 2 empty stations -> 1 full row + 1 compact empty strip
+    const normalPart = partitionPhaseStations(
+      [sActive, sEmpty1, sEmpty2],
+      undefined,
+      { kind: 'none' },
+      null,
+    );
+    expect(normalPart.fullStations.map((s) => s.id)).toEqual(['A1']);
+    expect(normalPart.emptyStations.map((s) => s.id)).toEqual(['A2', 'A3']);
+    expect(
+      estimatePhaseBlockHeight([sActive, sEmpty1, sEmpty2], undefined, {
+        collapsed: false,
+        selection: { kind: 'none' },
+        family: null,
+      }),
+    ).toBe(headerPlusBorder + PHASE_BODY_PAD_Y + STATION_ROW_H + EMPTY_STRIP_H);
+
+    // Selecting an empty station promotes it from empty strip to a full row
+    const promoted = partitionPhaseStations(
+      [sActive, sEmpty1, sEmpty2],
+      undefined,
+      { kind: 'station', factoryId: 'f', stationId: 'A2' },
+      null,
+    );
+    expect(promoted.fullStations.map((s) => s.id)).toEqual(['A1', 'A2']);
+    expect(promoted.emptyStations.map((s) => s.id)).toEqual(['A3']);
+    expect(
+      estimatePhaseBlockHeight([sActive, sEmpty1, sEmpty2], undefined, {
+        collapsed: false,
+        selection: { kind: 'station', factoryId: 'f', stationId: 'A2' },
+        family: null,
+      }),
+    ).toBe(headerPlusBorder + PHASE_BODY_PAD_Y + 2 * STATION_ROW_H + EMPTY_STRIP_H);
+
+    // Board-only empty station always renders as a full row; no empty strip when no other empty stations remain
+    expect(
+      estimatePhaseBlockHeight([sActive, sBoardOnly], undefined, {
+        collapsed: false,
+        selection: { kind: 'none' },
+        family: null,
+      }),
+    ).toBe(headerPlusBorder + PHASE_BODY_PAD_Y + 2 * STATION_ROW_H);
   });
 });

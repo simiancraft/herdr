@@ -14,6 +14,7 @@ import type { ParsedModProps } from './io/props.ts';
 import { readModProps } from './io/props.ts';
 import { ART } from './model/assets.ts';
 import { buildDemoSnapshot } from './model/demo.ts';
+import type { FactoryLoadState } from './model/factory.ts';
 import { findLaneAnchorIndex } from './model/factory.ts';
 import { buildLiveSnapshot } from './model/live.ts';
 import {
@@ -36,6 +37,7 @@ import { activeFactory, indexSnapshot, sameLiveInput } from './model/select.ts';
 import type {
   Body,
   EventFilter,
+  FactoryColumn,
   LiveInput,
   ScanMode,
   SpacesPlusSnapshot,
@@ -43,7 +45,7 @@ import type {
 } from './model/types.ts';
 import { renderAgentsTab } from './ui/agents.ts';
 import { renderEventsTab } from './ui/events.ts';
-import { renderFactoryCanvas } from './ui/factory.ts';
+import { renderFactoryCanvas } from './ui/factory/index.ts';
 import { renderInspector } from './ui/inspector/index.ts';
 import { computeCanvasBudget, computeSkyCover, workspaceLayout } from './ui/layout.ts';
 import { renderBottomBar, renderLeftRail, renderTopBar } from './ui/shell.ts';
@@ -117,6 +119,8 @@ export default class SpacesPlus extends View {
       if (fac === null) return;
       this.dispatch({ type: 'toggle-phase', factoryId: fac.id, phaseId }, cx);
     },
+    onSelectBranch: (branch: FactoryColumn, cx: Context) =>
+      this.dispatch({ type: 'select-factory-branch', branch }, cx),
     onClearFamily: (cx: Context) => this.dispatch({ type: 'clear-family' }, cx),
   };
 
@@ -476,11 +480,22 @@ export default class SpacesPlus extends View {
         : cam.tab === 'factories'
           ? renderFactoryCanvas({
               t,
-              factory: currentFactory,
+              loadState:
+                currentFactory !== null
+                  ? ({
+                      kind: 'ready',
+                      current: {
+                        factory: currentFactory,
+                        fetchedAtMs: currentFactory.refreshedAtMs,
+                      },
+                    } satisfies FactoryLoadState)
+                  : { kind: 'never-loaded' },
               index,
               selection: this.nav.selection,
               collapsedPhases,
+              narrowBranch: this.nav.narrowFactoryBranch,
               familyEpicNumber: this.nav.familyEpicNumber,
+              canvasWidth,
               nowMs: this.nowMs,
               handlers: this.factoryHandlers,
             })

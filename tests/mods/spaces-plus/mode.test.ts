@@ -112,17 +112,17 @@ describe('model/mode bodyActions', () => {
 });
 
 describe('model/mode externalUrlAction', () => {
-  test('resolves live, live replay, demo, demo replay, and missing URL states', () => {
+  test('allows valid https GitHub URLs in both live and live replay with current-page tooltip in replay', () => {
     const url = 'https://github.com/example/repo/issues/12';
     expect(externalUrlAction(url, 'live', false)).toEqual({ available: true, tooltip: url });
-    expect(externalUrlAction(null, 'live', false)).toEqual({
-      available: false,
-      reason: 'No URL recorded',
-    });
     expect(externalUrlAction(url, 'live', true)).toEqual({
-      available: false,
-      reason: 'Return to Live before opening external links',
+      available: true,
+      tooltip: `Opens current GitHub page (${url}); board may have moved on since this event`,
     });
+  });
+
+  test('disables demo, demo replay, missing, and invalid or non-GitHub URLs', () => {
+    const url = 'https://github.com/example/repo/issues/12';
     expect(externalUrlAction(url, 'demo', false)).toEqual({
       available: false,
       reason: 'Unavailable in synthetic demo mode',
@@ -131,6 +131,38 @@ describe('model/mode externalUrlAction', () => {
       available: false,
       reason: 'Unavailable in synthetic demo mode',
     });
+    expect(externalUrlAction(null, 'live', false)).toEqual({
+      available: false,
+      reason: 'No URL recorded',
+    });
+    expect(externalUrlAction(null, 'live', true)).toEqual({
+      available: false,
+      reason: 'No URL recorded',
+    });
+
+    const invalidUrls = [
+      '',
+      'not-a-url',
+      'http://github.com/example/repo/issues/12',
+      'https://example.com/example/repo/issues/12',
+      'https://github.com.evil.test/example/repo/issues/12',
+      'https://github.com',
+      'https://github.com/',
+      'https://github.com/?q=1',
+      'javascript:alert(1)',
+      ' https://github.com/example/repo/issues/12',
+      'https://github.com/example/repo/issues/12 trailing',
+    ];
+    for (const bad of invalidUrls) {
+      expect(externalUrlAction(bad, 'live', false)).toEqual({
+        available: false,
+        reason: 'Invalid GitHub URL',
+      });
+      expect(externalUrlAction(bad, 'live', true)).toEqual({
+        available: false,
+        reason: 'Invalid GitHub URL',
+      });
+    }
   });
 });
 

@@ -1,6 +1,6 @@
 /**
  * Pure navigation state machine for Spaces Plus.
- * Imports ONLY from `./types.ts`, `./select.ts`, and `./factory.ts` — zero
+ * Imports ONLY from `./types.ts`, `./select.ts`, and `./factory.ts`; zero
  * `herdr`, `gpui-kit`, or `gpui-base` dependencies so `bun test` runs cleanly.
  */
 
@@ -10,6 +10,7 @@ import { activeFactory } from './select.ts';
 import type {
   EventFilter,
   Factory,
+  FactoryColumn,
   ScanMode,
   SelectionTarget,
   SpacesPlusSnapshot,
@@ -42,6 +43,7 @@ interface NavHistoryEntry {
   familyEpicNumber: number | null;
   laneFilter: string;
   laneScrollAnchorId: string | null;
+  narrowFactoryBranch: FactoryColumn;
   eventFilter: EventFilter;
   collapsedPhasesByFactory: Record<string, string[]>;
 }
@@ -54,6 +56,7 @@ export interface NavState {
   familyEpicNumber: number | null;
   laneFilter: string;
   laneScrollAnchorId: string | null;
+  narrowFactoryBranch: FactoryColumn;
   eventFilter: EventFilter;
   replayEventId: string | null;
   reducedMotion: boolean;
@@ -85,6 +88,7 @@ export type NavAction =
   | { type: 'select-card'; factoryId: string; cardId: string; fromStationId: string | null }
   | { type: 'jump-to-card'; factoryId: string; cardNumber: number }
   | { type: 'toggle-phase'; factoryId: string; phaseId: string }
+  | { type: 'select-factory-branch'; branch: FactoryColumn }
   | { type: 'set-lane-filter'; value: string }
   | { type: 'toggle-family'; epicNumber: number }
   | { type: 'clear-family' }
@@ -121,6 +125,7 @@ function makeHistoryEntry(
     laneFilter: state.laneFilter,
     laneScrollAnchorId:
       laneScrollAnchorOverride !== undefined ? laneScrollAnchorOverride : state.laneScrollAnchorId,
+    narrowFactoryBranch: state.narrowFactoryBranch,
     eventFilter: state.eventFilter,
     collapsedPhasesByFactory: cloneCollapsedPhases(state.collapsedPhasesByFactory),
   };
@@ -203,6 +208,7 @@ export function createInitialNavState(opts: {
     familyEpicNumber: null,
     laneFilter: '',
     laneScrollAnchorId: null,
+    narrowFactoryBranch: 'delivery',
     eventFilter: 'all',
     replayEventId: null,
     reducedMotion: false,
@@ -417,6 +423,7 @@ export function navigate(
         familyEpicNumber: prev.familyEpicNumber,
         laneFilter: prev.laneFilter,
         laneScrollAnchorId: prev.laneScrollAnchorId,
+        narrowFactoryBranch: prev.narrowFactoryBranch,
         eventFilter: prev.eventFilter,
         collapsedPhasesByFactory: cloneCollapsedPhases(prev.collapsedPhasesByFactory),
         expandedLists: [],
@@ -599,9 +606,13 @@ export function navigate(
         state.camera.tab === 'factories'
           ? { tab: 'factories', factoryId: action.factoryId }
           : state.camera;
+      const targetStation = index.factoryIndexById
+        .get(action.factoryId)
+        ?.stationById.get(action.stationId);
       return {
         ...state,
         camera,
+        narrowFactoryBranch: targetStation?.column ?? state.narrowFactoryBranch,
         selection: { kind: 'station', factoryId: action.factoryId, stationId: action.stationId },
         laneScrollAnchorId: sameStation ? state.laneScrollAnchorId : null,
       };
@@ -612,9 +623,13 @@ export function navigate(
         state.camera.tab === 'factories'
           ? { tab: 'factories', factoryId: action.factoryId }
           : state.camera;
+      const targetStation = index.factoryIndexById
+        .get(action.factoryId)
+        ?.stationById.get(action.stationId);
       return {
         ...state,
         camera,
+        narrowFactoryBranch: targetStation?.column ?? state.narrowFactoryBranch,
         selection: { kind: 'station', factoryId: action.factoryId, stationId: action.stationId },
         laneScrollAnchorId: action.anchorCardId,
       };
@@ -695,6 +710,13 @@ export function navigate(
       };
     }
 
+    case 'select-factory-branch': {
+      if (state.narrowFactoryBranch === action.branch) {
+        return state;
+      }
+      return { ...state, narrowFactoryBranch: action.branch };
+    }
+
     case 'set-lane-filter': {
       if (state.laneFilter === action.value) {
         return state;
@@ -736,9 +758,14 @@ export function navigate(
         return state;
       }
       const decisionStationId = firstDecisionStationId(fac);
+      const decisionStation =
+        decisionStationId !== null
+          ? index.factoryIndexById.get(fac.id)?.stationById.get(decisionStationId)
+          : undefined;
       return {
         ...state,
         camera: { tab: 'factories', factoryId: fac.id },
+        narrowFactoryBranch: decisionStation?.column ?? 'decisions',
         selection:
           decisionStationId !== null
             ? { kind: 'station', factoryId: fac.id, stationId: decisionStationId }
@@ -787,6 +814,7 @@ export function navigate(
         familyEpicNumber: null,
         laneFilter: '',
         laneScrollAnchorId: null,
+        narrowFactoryBranch: 'delivery',
         eventFilter: 'all',
         replayEventId: null,
         expandedLists: [],
