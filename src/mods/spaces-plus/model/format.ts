@@ -419,15 +419,17 @@ export function describeBodyLocation(
 }
 
 /**
- * Formats the compact Agents tab subtitle, explicitly naming the host machine when it differs
- * from the placed system's owning machine while omitting it for local/same-machine rows.
+ * Formats the compact Agents tab subtitle:
+ * - Cross-host bodies lead with `Host <host> · <placedSystemLabel>` so narrow widths never clip the host
+ *   (the full address remains in the row's `loc.inline` tooltip).
+ * - Local/same-machine bodies keep `<address> · <placedSystemLabel>`.
  */
 export function formatAgentCompactLocation(
   address: string,
   loc: Pick<BodyLocationSummary, 'placedSystemLabel' | 'separateHostMachine'>,
 ): string {
   if (loc.separateHostMachine !== null) {
-    return `${address} · ${loc.placedSystemLabel} · host: ${loc.separateHostMachine}`;
+    return `Host ${loc.separateHostMachine} · ${loc.placedSystemLabel}`;
   }
   return `${address} · ${loc.placedSystemLabel}`;
 }

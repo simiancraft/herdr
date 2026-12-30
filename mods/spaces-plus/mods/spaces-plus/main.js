@@ -642,7 +642,7 @@ function describeBodyLocation(body, placedSystem) {
 }
 function formatAgentCompactLocation(address, loc) {
   if (loc.separateHostMachine !== null) {
-    return `${address} · ${loc.placedSystemLabel} · host: ${loc.separateHostMachine}`;
+    return `Host ${loc.separateHostMachine} · ${loc.placedSystemLabel}`;
   }
   return `${address} · ${loc.placedSystemLabel}`;
 }

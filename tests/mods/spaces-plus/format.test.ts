@@ -765,24 +765,24 @@ describe('Review 8 step 6 wording (M3, M4, M5) and Agents compact location', () 
     expect(formatNeedsYouCount(2)).toBe('2 need you');
   });
 
-  test('formats Agents compact location with explicit host only when it differs from placed system', () => {
+  test('formats Agents compact location with host first for cross-host rows and address first for local rows', () => {
     const crossLoc = describeBodyLocation(
       {
-        machineId: 'machine:host-b',
-        machineName: 'host-b',
-        systemName: 'Alpha',
-        address: 'host-b/t9',
+        machineId: 'machine:ash',
+        machineName: 'Ash',
+        systemName: 'Group 0',
+        address: 'Ash/t3',
       },
       {
         machineId: 'machine:local',
         machineName: 'This computer',
-        name: 'Alpha',
+        name: 'Group 0',
       },
     );
-    expect(formatAgentCompactLocation('host-b/t9', crossLoc)).toBe(
-      'host-b/t9 · This computer / Alpha · host: host-b',
+    expect(formatAgentCompactLocation('Ash/t3', crossLoc)).toBe(
+      'Host Ash · This computer / Group 0',
     );
-    expect(crossLoc.inline).toBe('This computer / Alpha · host: host-b · host-b/t9');
+    expect(crossLoc.inline).toBe('This computer / Group 0 · host: Ash · Ash/t3');
 
     const localLoc = describeBodyLocation(
       {
