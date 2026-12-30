@@ -399,7 +399,7 @@ describe('BURNDOWN_BLUEPRINT', () => {
       name: 'Panel review',
       label: '⚖️ Panel review',
       state: 'ticket.panel.reviewing',
-      role: 'decision',
+      role: 'work',
     });
   });
 
@@ -416,7 +416,7 @@ describe('BURNDOWN_BLUEPRINT', () => {
     expect(roleByState.get('ticket.human.needsDecision')).toBe('decision');
     expect(roleByState.get('ticket.human.needsHuman')).toBe('decision');
     expect(roleByState.get('ticket.human.parked')).toBe('parked');
-    expect(roleByState.get('ticket.panel.reviewing')).toBe('decision');
+    expect(roleByState.get('ticket.panel.reviewing')).toBe('work');
 
     for (const lane of BURNDOWN_BLUEPRINT.lanes) {
       if (lane.state.startsWith('ticket.deadLetters.')) {
@@ -424,7 +424,7 @@ describe('BURNDOWN_BLUEPRINT', () => {
       } else if (lane.state.startsWith('ticket.terminal.')) {
         expect(lane.role).toBe('done');
       } else if (lane.state.startsWith('ticket.panel.')) {
-        expect(lane.role).toBe('decision');
+        expect(lane.role).toBe('work');
       } else if (
         lane.state !== 'ticket.human.needsDecision' &&
         lane.state !== 'ticket.human.needsHuman' &&

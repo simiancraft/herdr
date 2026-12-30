@@ -53,21 +53,24 @@ export function renderDiagramConnectors(
   phaseById: ReadonlyMap<string, Phase>,
   focused: boolean,
 ): NativeElement[] {
-  const byColor = new Map<Color, DiagramRoute[]>();
+  const solidByColor = new Map<Color, DiagramRoute[]>();
+  const dashedByColor = new Map<Color, DiagramRoute[]>();
 
   for (const route of routes) {
     const edge = edgeByKey.get(`${route.from}->${route.to}`);
     const color = routeColor(t, route, edge, phaseById, focused);
-    const bucket = byColor.get(color);
+    const isDashedRework = edge?.rework === true;
+    const map = isDashedRework ? dashedByColor : solidByColor;
+    const bucket = map.get(color);
     if (bucket !== undefined) {
       bucket.push(route);
     } else {
-      byColor.set(color, [route]);
+      map.set(color, [route]);
     }
   }
 
   const layers: NativeElement[] = [];
-  for (const [color, group] of byColor.entries()) {
+  for (const [color, group] of solidByColor.entries()) {
     const path = PathBuilder.stroke(1.5);
     let hasSegment = false;
     for (const route of group) {
@@ -90,6 +93,34 @@ export function renderDiagramConnectors(
     }
     if (hasSegment) {
       layers.push(globalThis.window.paint_path(path.build(), color).absolute().inset_0());
+    }
+  }
+
+  for (const [color, group] of dashedByColor.entries()) {
+    const dashedPath = PathBuilder.stroke(1.5).dash_array([6, 4]);
+    const arrowPath = PathBuilder.stroke(1.5);
+    let hasSegment = false;
+    for (const route of group) {
+      const first = route.points[0];
+      const end = route.points.at(-1);
+      const prior = route.points.at(-2);
+      if (!(first && end && prior)) continue;
+      hasSegment = true;
+      dashedPath.move_to(first[0], first[1]);
+      for (const [x, y] of route.points.slice(1)) {
+        dashedPath.line_to(x, y);
+      }
+      const [x, y] = end;
+      const dx = Math.sign(x - prior[0]);
+      const dy = Math.sign(y - prior[1]);
+      arrowPath
+        .move_to(x - dx * 6 + dy * 4, y - dy * 6 + dx * 4)
+        .line_to(x, y)
+        .line_to(x - dx * 6 - dy * 4, y - dy * 6 - dx * 4);
+    }
+    if (hasSegment) {
+      layers.push(globalThis.window.paint_path(dashedPath.build(), color).absolute().inset_0());
+      layers.push(globalThis.window.paint_path(arrowPath.build(), color).absolute().inset_0());
     }
   }
 

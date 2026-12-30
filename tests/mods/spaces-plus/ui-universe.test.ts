@@ -2058,4 +2058,264 @@ describe('Universe views call-site pins (Review 9 step 6)', () => {
     expect(dockTexts).toContain('Unknown');
     expect(dockTexts).not.toContain('unknown');
   });
+
+  test('H13 (A5): error uses dashed orbit SVG at >=80px and × badge (solid rim + × below 80px), blocked keeps solid orbit + !, and failed parent keeps blocked-descendant ! count separate', async () => {
+    const { planetVisual } = await importMod<{
+      planetVisual: (
+        tokens: Record<string, string>,
+        planet: Record<string, unknown>,
+        opts: Record<string, unknown>,
+      ) => RecordedNode;
+    }>('ui/parts/planet-visual.ts');
+    const t = uiTokens();
+    const snap = buildLiveSnapshot(
+      {
+        machines: [{ name: null, layout: 'ready' }],
+        spaces: [
+          {
+            id: 'sp-1',
+            name: 'Core',
+            named: true,
+            folder: null,
+            machine: null,
+            branch: null,
+            active: true,
+          },
+        ],
+        agents: [],
+        panes: [],
+        terminals: [
+          makeTerminal({
+            address: 't1',
+            name: 'FailedLead',
+            status: 'error',
+            statusMessage: 'Crash in runner',
+            spaceLabel: 'sp-1',
+          }),
+          makeTerminal({
+            address: 't2',
+            name: 'BlockedMoon',
+            parent: 't1',
+            status: 'blocked',
+            statusMessage: 'Approve?',
+            blockedKind: 'permission',
+            spaceLabel: 'sp-1',
+          }),
+          makeTerminal({
+            address: 't3',
+            name: 'ErrorMoon',
+            parent: 't1',
+            status: 'error',
+            statusMessage: 'Helper failed',
+            spaceLabel: 'sp-1',
+          }),
+          makeTerminal({
+            address: 't4',
+            name: 'BlockedLead',
+            status: 'blocked',
+            statusMessage: 'Need input',
+            blockedKind: 'question',
+            spaceLabel: 'sp-1',
+          }),
+        ],
+      },
+      NOW,
+    );
+    const failedLead = snap.bodies.find((b) => b.address === 't1');
+    const blockedMoon = snap.bodies.find((b) => b.address === 't2');
+    const errorMoon = snap.bodies.find((b) => b.address === 't3');
+    const blockedLead = snap.bodies.find((b) => b.address === 't4');
+    const sys = snap.systems[0];
+    expect(failedLead && blockedMoon && errorMoon && blockedLead && sys).toBeTruthy();
+    if (!(failedLead && blockedMoon && errorMoon && blockedLead && sys)) return;
+
+    const sysRoot = renderSystemScale(
+      makeUniverseProps(snap, {
+        scale: 'system',
+        machineId: sys.machineId,
+        systemId: sys.id,
+      }),
+    );
+
+    // 1. Failed parent (>= 80px): dashed error orbit SVG + red × badge + Error status text + separate ! 1 helper pill
+    const failedCol = findById(sysRoot, `peer-col-${failedLead.id}`) as RecordedNode;
+    const failedOrbit = findNodes(failedCol, (n) => n.kind === 'svg')[0] as RecordedNode;
+    expect(failedOrbit.srcPath).toBe('mods/spaces-plus/orbit-dashed.svg');
+    expect(lastCallArg(failedOrbit, 'text_color')).toBe(t.error);
+    const failedBadge = findNodes(
+      failedCol,
+      (n) => n.childNodes.length === 0 && collectText(n).join('') === '×',
+    )[0];
+    expect(failedBadge).toBeDefined();
+    expect(lastCallArg(failedBadge as RecordedNode, 'bg')).toBe(t.error);
+    expect(collectText(failedCol).join(' ')).toContain('Error');
+
+    const helperPill = findById(failedCol, `moon-request-${failedLead.id}`) as RecordedNode;
+    expect(helperPill).not.toBeNull();
+    expect(collectText(helperPill).join(' ')).toContain('! 1');
+
+    // 2. Blocked planet: solid orbit SVG + amber ! badge
+    const blockedCol = findById(sysRoot, `peer-col-${blockedLead.id}`) as RecordedNode;
+    const blockedOrbit = findNodes(blockedCol, (n) => n.kind === 'svg')[0] as RecordedNode;
+    expect(blockedOrbit.srcPath).toBe('mods/spaces-plus/orbit.svg');
+    const blockedBadge = findNodes(
+      blockedCol,
+      (n) => n.childNodes.length === 0 && collectText(n).join('') === '!',
+    )[0];
+    expect(blockedBadge).toBeDefined();
+    expect(lastCallArg(blockedBadge as RecordedNode, 'bg')).toBe(t.blocked);
+
+    // 3. Satellites (< 80px): error moon uses solid red rim + × badge; blocked moon uses solid amber rim + ! badge
+    const errSat = findById(sysRoot, `satellite-${failedLead.id}-${errorMoon.id}`) as RecordedNode;
+    expect(lastCallArg(errSat.childNodes[0] as RecordedNode, 'border_color')).toBe(t.error);
+    const errSatBadge = findNodes(
+      errSat,
+      (n) => n.childNodes.length === 0 && collectText(n).join('') === '×',
+    )[0];
+    expect(errSatBadge).toBeDefined();
+    expect(lastCallArg(errSatBadge as RecordedNode, 'bg')).toBe(t.error);
+
+    const blkSat = findById(
+      sysRoot,
+      `satellite-${failedLead.id}-${blockedMoon.id}`,
+    ) as RecordedNode;
+    expect(lastCallArg(blkSat.childNodes[0] as RecordedNode, 'border_color')).toBe(t.blocked);
+    const blkSatBadge = findNodes(
+      blkSat,
+      (n) => n.childNodes.length === 0 && collectText(n).join('') === '!',
+    )[0];
+    expect(blkSatBadge).toBeDefined();
+    expect(lastCallArg(blkSatBadge as RecordedNode, 'bg')).toBe(t.blocked);
+
+    // 4. Small planetVisual (< 80px track): uses solid orbit.svg + × badge
+    const smallErr = planetVisual(t, failedLead as unknown as Record<string, unknown>, {
+      scale: 'card',
+      frameSize: 60,
+      selected: false,
+      reducedMotion: true,
+      blockedMoons: [],
+      isMoonWaiting: () => false,
+      totalMoons: 0,
+    });
+    const smallOrbit = findNodes(smallErr, (n) => n.kind === 'svg')[0] as RecordedNode;
+    expect(smallOrbit.srcPath).toBe('mods/spaces-plus/orbit.svg');
+    const smallBadge = findNodes(
+      smallErr,
+      (n) => n.childNodes.length === 0 && collectText(n).join('') === '×',
+    )[0];
+    expect(smallBadge).toBeDefined();
+  });
+
+  test('H13b (item 5): failed moon with waiting descendants keeps × mark, preserves ancestor ! count, and names both in satellite tooltip and direct chip detail', () => {
+    const t = uiTokens();
+    const input: LiveInput = {
+      machines: [{ name: null, layout: 'ready' }],
+      spaces: [
+        {
+          id: 'sp-1',
+          name: 'Alpha',
+          named: true,
+          folder: '/work/alpha',
+          machine: null,
+          branch: 'main',
+          active: true,
+        },
+      ],
+      panes: [],
+      agents: [],
+      terminals: [
+        makeTerminal({ address: 't1', name: 'RootLead', status: 'working', spaceLabel: 'sp-1' }),
+        makeTerminal({ address: 't2', name: 'FailedMoon', parent: 't1', status: 'error' }),
+        makeTerminal({
+          address: 't3',
+          name: 'WaitingSub1',
+          parent: 't2',
+          status: 'blocked',
+          blockedKind: 'question',
+          statusMessage: 'Approve patch?',
+        }),
+        makeTerminal({
+          address: 't4',
+          name: 'WaitingSub2',
+          parent: 't2',
+          status: 'blocked',
+          blockedKind: 'permission',
+          statusMessage: 'Run migration?',
+        }),
+      ],
+    };
+
+    // Case 1: 1 waiting descendant below failed moon
+    const singleSnap = buildLiveSnapshot({ ...input, terminals: input.terminals.slice(0, 3) }, NOW);
+    const root1 = singleSnap.bodies.find((b) => b.address === 't1');
+    const failed1 = singleSnap.bodies.find((b) => b.address === 't2');
+    const sys1 = singleSnap.systems[0];
+    expect(root1 && failed1 && sys1).toBeTruthy();
+    if (!(root1 && failed1 && sys1)) return;
+
+    // System scale: satellite keeps × & error rim, tooltip names both, ancestor pill keeps ! 1
+    const sysView = renderSystemScale(
+      makeUniverseProps(singleSnap, {
+        scale: 'system',
+        machineId: sys1.machineId,
+        systemId: sys1.id,
+      }),
+    );
+    const satSys = findById(sysView, `satellite-${root1.id}-${failed1.id}`) as RecordedNode;
+    expect(satSys).not.toBeNull();
+    expect(lastCallArg(satSys.childNodes[0] as RecordedNode, 'border_color')).toBe(t.error);
+    expect(collectText(satSys)).toContain('×');
+    expect(collectText(satSys)).not.toContain('!');
+    expect(satSys.tooltipText).toBe('FailedMoon · Error · 1 helper needs you');
+
+    const pillSys = findById(sysView, `moon-request-${root1.id}`) as RecordedNode;
+    expect(pillSys).not.toBeNull();
+    expect(collectText(pillSys).join(' ')).toContain('! 1');
+
+    // Planet zoom scale: satellite tooltip + direct chip detail both name "Error · 1 helper needs you",
+    // direct chip inner border stays error (not blocked), and ancestor pill keeps ! 1
+    const planetView1 = renderPlanetScale(
+      makeUniverseProps(singleSnap, {
+        scale: 'planet',
+        machineId: sys1.machineId,
+        systemId: sys1.id,
+        planetId: root1.id,
+      }),
+    );
+    const satZoom1 = findById(planetView1, `satellite-${root1.id}-${failed1.id}`) as RecordedNode;
+    expect(satZoom1.tooltipText).toBe('FailedMoon · Error · 1 helper needs you');
+    expect(collectText(satZoom1)).toContain('×');
+
+    const chipZoom1 = findById(planetView1, `orbit-moon-${failed1.id}`) as RecordedNode;
+    expect(chipZoom1).not.toBeNull();
+    expect(lastCallArg(chipZoom1.childNodes[0] as RecordedNode, 'border_color')).toBe(t.error);
+    expect(collectText(chipZoom1)).toContain('×');
+    expect(collectText(chipZoom1)).toContain('Error · 1 helper needs you');
+
+    const pillZoom1 = findById(planetView1, `moon-request-${root1.id}`) as RecordedNode;
+    expect(collectText(pillZoom1).join(' ')).toContain('! 1');
+
+    // Case 2: 2 waiting descendants -> plural "Error · 2 helpers need you" and ancestor ! 2
+    const multiSnap = buildLiveSnapshot(input, NOW);
+    const root2 = multiSnap.bodies.find((b) => b.address === 't1');
+    const failed2 = multiSnap.bodies.find((b) => b.address === 't2');
+    const sys2 = multiSnap.systems[0];
+    expect(root2 && failed2 && sys2).toBeTruthy();
+    if (!(root2 && failed2 && sys2)) return;
+
+    const planetView2 = renderPlanetScale(
+      makeUniverseProps(multiSnap, {
+        scale: 'planet',
+        machineId: sys2.machineId,
+        systemId: sys2.id,
+        planetId: root2.id,
+      }),
+    );
+    const satZoom2 = findById(planetView2, `satellite-${root2.id}-${failed2.id}`) as RecordedNode;
+    expect(satZoom2.tooltipText).toBe('FailedMoon · Error · 2 helpers need you');
+    const chipZoom2 = findById(planetView2, `orbit-moon-${failed2.id}`) as RecordedNode;
+    expect(collectText(chipZoom2)).toContain('Error · 2 helpers need you');
+    const pillZoom2 = findById(planetView2, `moon-request-${root2.id}`) as RecordedNode;
+    expect(collectText(pillZoom2).join(' ')).toContain('! 2');
+  });
 });

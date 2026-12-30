@@ -3195,4 +3195,522 @@ describe('Inspector and Factory views call-site pins (Review 9 step 6)', () => {
       'CUSTOM_UNKNOWN_CODE (rawGuard)',
     );
   });
+
+  test('H13 (B3): dead-letter phase heading reads Recovery in Live and Demo with "Dead letters" tooltip while preserving blueprint ids and station names', async () => {
+    const { buildFactorySnapshot } = await import(
+      '../../../src/mods/spaces-plus/model/factory/snapshot.ts'
+    );
+    const { BURNDOWN_BLUEPRINT } = await import(
+      '../../../src/mods/spaces-plus/model/blueprint.data.ts'
+    );
+    const { buildDemoSnapshot } = await import('../../../src/mods/spaces-plus/model/demo.ts');
+    const t = uiTokens();
+
+    const q1Label = BURNDOWN_BLUEPRINT.lanes.find((l) => l.key === 'Q1')?.label ?? 'Carve DLQ';
+    const livePage = {
+      data: {
+        organization: {
+          projectV2: {
+            title: 'Live Board',
+            url: 'https://github.com/orgs/example/projects/1',
+            updatedAt: '2026-10-10T10:00:00Z',
+            fields: {
+              nodes: [
+                {
+                  name: 'Status',
+                  options: BURNDOWN_BLUEPRINT.lanes.map((l) => ({ id: l.key, name: l.label })),
+                },
+              ],
+            },
+            items: {
+              totalCount: 1,
+              pageInfo: { hasNextPage: false, endCursor: null },
+              nodes: [
+                {
+                  id: 'PVTI_q1',
+                  status: { name: q1Label, updatedAt: '2026-10-09T12:00:00Z' },
+                  content: {
+                    __typename: 'Issue',
+                    number: 77,
+                    title: 'fix: retry failure',
+                    url: 'https://github.com/example/app/issues/77',
+                    state: 'OPEN',
+                    labels: { nodes: [] },
+                  },
+                },
+              ],
+            },
+          },
+        },
+      },
+    };
+    const liveFac = buildFactorySnapshot([livePage], BURNDOWN_BLUEPRINT, NOW);
+    const dlqPhase = liveFac.phases.find((p) => p.id === 'phase-dead-letters');
+    expect(dlqPhase?.label).toBe('Recovery');
+    expect(liveFac.stations.find((s) => s.id === 'Q1')?.label).toBe('Appraisal DLQ');
+
+    const emptyLive = buildLiveSnapshot(
+      { machines: [], spaces: [], agents: [], panes: [], terminals: [] },
+      NOW,
+    );
+    const liveSnap: SpacesPlusSnapshot = { ...emptyLive, factories: [liveFac] };
+    const liveCanvas = renderFactoryCanvas({
+      t,
+      loadState: { kind: 'ready', current: { factory: liveFac, fetchedAtMs: NOW } },
+      configNotice: null,
+      cacheNotice: null,
+      boardConfigControls: null,
+      index: indexSnapshot(liveSnap),
+      selection: { kind: 'none' },
+      collapsedPhases: defaultCollapsedPhases(liveFac),
+      focusedPhaseId: null,
+      narrowBranch: 'decisions',
+      family: null,
+      canvasWidth: 1368,
+      canvasHeight: 874,
+      nowMs: NOW,
+      handlers: NOOP_FACTORY_HANDLERS,
+    });
+    const liveHeader = findById(liveCanvas, 'phase-header-phase-dead-letters') as RecordedNode;
+    expect(liveHeader).not.toBeNull();
+    expect(collectText(liveHeader)).toContain('RECOVERY');
+    expect(liveHeader.tooltipText).toBe('Dead letters');
+
+    const demoSnap = buildDemoSnapshot(NOW);
+    const demoFac = demoSnap.factories[0];
+    expect(demoFac).toBeDefined();
+    if (!demoFac) return;
+    const demoCanvas = renderFactoryCanvas({
+      t,
+      loadState: { kind: 'ready', current: { factory: demoFac, fetchedAtMs: NOW } },
+      configNotice: null,
+      cacheNotice: null,
+      boardConfigControls: null,
+      index: indexSnapshot(demoSnap),
+      selection: { kind: 'none' },
+      collapsedPhases: defaultCollapsedPhases(demoFac),
+      focusedPhaseId: null,
+      narrowBranch: 'decisions',
+      family: null,
+      canvasWidth: 1368,
+      canvasHeight: 874,
+      nowMs: NOW,
+      handlers: NOOP_FACTORY_HANDLERS,
+    });
+    const demoHeader = findById(demoCanvas, 'phase-header-phase-dlq') as RecordedNode;
+    expect(demoHeader).not.toBeNull();
+    expect(collectText(demoHeader)).toContain('RECOVERY');
+    expect(demoHeader.tooltipText).toBe('Dead letters');
+  });
+
+  test('H13 (A3): oldest placement appears beside count in station inspector and in station hover, shows unknown when missing timestamp, omits for empty, and keeps small diagram rows free of age text', () => {
+    const t = uiTokens();
+    const cardAged: Card = {
+      id: 'card-aged',
+      itemType: 'issue',
+      repository: 'example/app',
+      number: 301,
+      title: 'Aged card',
+      kind: 'feature',
+      kindSource: 'issue-type',
+      stationId: 'A1',
+      trackerState: 'open',
+      discrepancy: null,
+      flag: null,
+      isParent: false,
+      parentRepository: null,
+      parentNumber: null,
+      childKeys: [],
+      childrenReported: null,
+      blockedByKeys: [],
+      blockedByTotal: null,
+      waitReason: null,
+      placedAtMs: NOW - 3 * 86_400_000,
+      seatLabel: null,
+      bodyId: null,
+      worktreePath: null,
+      prNumber: null,
+      prUrl: null,
+      url: null,
+      latestEvidence: null,
+    };
+    const cardNoTime: Card = {
+      ...cardAged,
+      id: 'card-notime',
+      number: 302,
+      stationId: 'A2',
+      placedAtMs: null,
+    };
+    const stAged: Station = {
+      id: 'A1',
+      code: 'A1',
+      label: 'Inbox',
+      phaseId: 'phase-intake',
+      column: 'delivery',
+      presence: 'board-and-blueprint',
+      role: 'work',
+      cardIds: [cardAged.id],
+      oldestPlacedAtMs: NOW - 3 * 86_400_000,
+      exits: [],
+      metrics: { arrivals: null, departures: null, retries: null, waitingShare: null },
+    };
+    const stNoTime: Station = {
+      ...stAged,
+      id: 'A2',
+      code: 'A2',
+      label: 'Appraising',
+      cardIds: [cardNoTime.id],
+      oldestPlacedAtMs: null,
+    };
+    const stEmpty: Station = {
+      ...stAged,
+      id: 'B1',
+      code: 'B1',
+      label: 'Ready',
+      cardIds: [],
+      oldestPlacedAtMs: null,
+    };
+    const fac: Factory = {
+      id: 'fac-a3',
+      name: 'Core Factory',
+      repository: 'example/app',
+      boardLabel: 'Core Board',
+      blueprintVersion: 'burndown (test)',
+      blueprintMismatchNote: null,
+      sourceLabel: 'GitHub Projects v2',
+      refreshedAtMs: NOW,
+      boardUpdatedAtMs: NOW,
+      staleError: null,
+      lineState: 'unknown',
+      pauseReason: null,
+      driverLabel: null,
+      workforceOccupied: null,
+      workforceCapacity: null,
+      phases: [
+        {
+          id: 'phase-intake',
+          label: 'Intake',
+          column: 'delivery',
+          stationIds: ['A1', 'A2', 'B1'],
+          collapsedByDefault: false,
+        },
+      ],
+      stations: [stAged, stNoTime, stEmpty],
+      cards: [cardAged, cardNoTime],
+      unclassifiedCardIds: [],
+      decisionCount: 0,
+      discrepancyCount: 0,
+    };
+    const emptyLive = buildLiveSnapshot(
+      { machines: [], spaces: [], agents: [], panes: [], terminals: [] },
+      NOW,
+    );
+    const snap: SpacesPlusSnapshot = { ...emptyLive, factories: [fac] };
+    const idx = indexSnapshot(snap);
+    const fIdx = idx.factoryIndexById.get(fac.id);
+    expect(fIdx).toBeDefined();
+    if (!fIdx) return;
+
+    const inspBase = {
+      t,
+      snapshot: snap,
+      index: idx,
+      selection: { kind: 'none' as const },
+      expandedLists: new Set<string>(),
+      laneSearchInput: makeFakeInputState(),
+      laneScrollHandle: null,
+      laneFilter: '',
+      family: null,
+      replayEventId: null,
+      bodyActionsFor: (body: Body) => bodyActions(body, 'live', false),
+      attentionAssistFor: (hasBody: boolean) => attentionAssistAction(hasBody, 'live', false),
+      externalUrlActionFor: (url: string | null) => externalUrlAction(url, 'live', false),
+      eventsPresentation: eventsModePresentation('live'),
+      canvasHeight: 874,
+      nowMs: NOW,
+      handlers: NOOP_INSPECTOR_HANDLERS,
+    };
+
+    const agedInsp = renderStationInspector(inspBase, fac, fIdx, stAged, [cardAged], false);
+    const agedSub = findById(agedInsp, 'station-inspector-subtitle') as RecordedNode;
+    expect(agedSub).not.toBeNull();
+    expect(collectText(agedSub)).toEqual(['1 card · Oldest placement 3d']);
+    expect(collectText(agedSub)[0]?.startsWith('1 card · Oldest placement 3d')).toBe(true);
+    expect(agedSub.tooltipText).toContain(fac.name);
+
+    const noTimeInsp = renderStationInspector(inspBase, fac, fIdx, stNoTime, [cardNoTime], false);
+    const noTimeSub = findById(noTimeInsp, 'station-inspector-subtitle') as RecordedNode;
+    expect(noTimeSub).not.toBeNull();
+    expect(collectText(noTimeSub)).toEqual(['1 card · Oldest placement unknown']);
+    expect(noTimeSub.tooltipText).toContain(fac.name);
+
+    const emptyInsp = renderStationInspector(inspBase, fac, fIdx, stEmpty, [], false);
+    const emptySub = findById(emptyInsp, 'station-inspector-subtitle') as RecordedNode;
+    expect(emptySub).not.toBeNull();
+    expect(collectText(emptySub)).toEqual(['0 cards']);
+    expect(collectText(emptySub).join(' ')).not.toContain('Oldest placement');
+    expect(emptySub.tooltipText).toContain(fac.name);
+
+    // Diagram rows: hover carries Oldest placement for nonempty queues, omitted for empty, and row text has no age
+    const canvasRoot = renderFactoryCanvas({
+      t,
+      loadState: { kind: 'ready', current: { factory: fac, fetchedAtMs: NOW } },
+      configNotice: null,
+      cacheNotice: null,
+      boardConfigControls: null,
+      index: idx,
+      selection: { kind: 'none' },
+      collapsedPhases: new Set(),
+      focusedPhaseId: null,
+      narrowBranch: 'delivery',
+      family: null,
+      canvasWidth: 1368,
+      canvasHeight: 874,
+      nowMs: NOW,
+      handlers: NOOP_FACTORY_HANDLERS,
+    });
+    const rowAged = findById(canvasRoot, 'station-A1') as RecordedNode;
+    expect(rowAged.tooltipText).toContain('Oldest placement 3d');
+    expect(collectText(rowAged).join(' ')).not.toContain('3d');
+    expect(collectText(rowAged).join(' ')).not.toContain('Oldest placement');
+
+    const rowNoTime = findById(canvasRoot, 'station-A2') as RecordedNode;
+    expect(rowNoTime.tooltipText).toContain('Oldest placement unknown');
+
+    const rowEmpty = findById(canvasRoot, 'station-B1') as RecordedNode;
+    expect(rowEmpty.tooltipText ?? '').not.toContain('Oldest placement');
+  });
+
+  test('H13 (A2): overview stays forward-only; Review focus draws dashed cyan uphill return for real Review->Work edge (never inferred) and labels destination "Rework" in exit list', async () => {
+    const { buildFactorySnapshot } = await import(
+      '../../../src/mods/spaces-plus/model/factory/snapshot.ts'
+    );
+    const { selectDiagramEdges } = await import(
+      '../../../src/mods/spaces-plus/model/factory/routes.ts'
+    );
+    const { layoutFactoryDiagram } = await import(
+      '../../../src/mods/spaces-plus/model/geometry.ts'
+    );
+    const { BURNDOWN_BLUEPRINT } = await import(
+      '../../../src/mods/spaces-plus/model/blueprint.data.ts'
+    );
+    const { renderDiagramConnectors } = await importMod<{
+      renderDiagramConnectors: (
+        tokens: Record<string, string>,
+        routes: readonly unknown[],
+        edgeByKey: ReadonlyMap<string, unknown>,
+        phaseById: ReadonlyMap<string, unknown>,
+        focused: boolean,
+      ) => RecordedNode[];
+    }>('ui/factory/connectors.ts');
+    const t = uiTokens();
+
+    const livePage = {
+      data: {
+        organization: {
+          projectV2: {
+            title: 'Live Board',
+            url: 'https://github.com/orgs/example/projects/1',
+            updatedAt: '2026-10-10T10:00:00Z',
+            fields: {
+              nodes: [
+                {
+                  name: 'Status',
+                  options: BURNDOWN_BLUEPRINT.lanes.map((l) => ({ id: l.key, name: l.label })),
+                },
+              ],
+            },
+            items: { totalCount: 0, pageInfo: { hasNextPage: false, endCursor: null }, nodes: [] },
+          },
+        },
+      },
+    };
+    const fac = buildFactorySnapshot([livePage], BURNDOWN_BLUEPRINT, NOW);
+
+    // 1. Overview stays forward-only (no phase-review -> phase-work)
+    const overviewEdges = selectDiagramEdges(fac);
+    expect(overviewEdges.some((e) => e.from === 'phase-review' && e.to === 'phase-work')).toBe(
+      false,
+    );
+
+    // 2. Focusing Review phase (or E2) produces real Review->Work rework edge, routed uphill and painted dashed cyan
+    const reviewEdges = selectDiagramEdges(fac, { focusPhaseId: 'phase-review' });
+    const reworkEdge = reviewEdges.find((e) => e.from === 'phase-review' && e.to === 'phase-work');
+    expect(reworkEdge).toBeDefined();
+    expect((reworkEdge as { rework?: boolean } | undefined)?.rework).toBe(true);
+
+    const blocks = fac.phases.map((p) => ({ id: p.id, column: p.column, height: 80 }));
+    const diagram = layoutFactoryDiagram(blocks, 1200, reviewEdges);
+    const reworkRoute = diagram.routes.find(
+      (r) => r.from === 'phase-review' && r.to === 'phase-work',
+    );
+    expect(reworkRoute).toBeDefined();
+    const endPt = reworkRoute?.points.at(-1);
+    const priorPt = reworkRoute?.points.at(-2);
+    expect(endPt && priorPt && endPt[1] < priorPt[1]).toBe(true);
+
+    const edgeByKey = new Map(reviewEdges.map((e) => [`${e.from}->${e.to}`, e]));
+    const phaseById = new Map(fac.phases.map((p) => [p.id, p]));
+    const layers = renderDiagramConnectors(t, diagram.routes, edgeByKey, phaseById, true);
+    expect(
+      layers.some((layer) => {
+        const pathArg = (layer as unknown as { paintPathArg?: { dashed?: number[] } }).paintPathArg;
+        return Array.isArray(pathArg?.dashed) && pathArg.dashed.length > 0;
+      }),
+    ).toBe(true);
+
+    // 3. Never infer a reverse edge when Review has no exit to Work
+    const noReworkFac: Factory = {
+      ...fac,
+      stations: fac.stations.map((s) => (s.phaseId === 'phase-review' ? { ...s, exits: [] } : s)),
+    };
+    expect(selectDiagramEdges(noReworkFac, { focusPhaseId: 'phase-review' })).toEqual([]);
+
+    // 4. Station inspector for E2 labels Review->Work exits as "Rework" beside destination name, and not F1 (Approved)
+    const emptyLive = buildLiveSnapshot(
+      { machines: [], spaces: [], agents: [], panes: [], terminals: [] },
+      NOW,
+    );
+    const snap: SpacesPlusSnapshot = { ...emptyLive, factories: [fac] };
+    const idx = indexSnapshot(snap);
+    const fIdx = idx.factoryIndexById.get(fac.id);
+    const stE2 = fac.stations.find((s) => s.id === 'E2');
+    expect(fIdx && stE2).toBeTruthy();
+    if (!(fIdx && stE2)) return;
+
+    const e2Root = renderStationInspector(
+      {
+        t,
+        snapshot: snap,
+        index: idx,
+        selection: { kind: 'station', factoryId: fac.id, stationId: stE2.id },
+        expandedLists: new Set<string>(),
+        laneSearchInput: makeFakeInputState(),
+        laneScrollHandle: null,
+        laneFilter: '',
+        family: null,
+        replayEventId: null,
+        bodyActionsFor: (body: Body) => bodyActions(body, 'live', false),
+        attentionAssistFor: (hasBody: boolean) => attentionAssistAction(hasBody, 'live', false),
+        externalUrlActionFor: (url: string | null) => externalUrlAction(url, 'live', false),
+        eventsPresentation: eventsModePresentation('live'),
+        canvasHeight: 874,
+        nowMs: NOW,
+        handlers: NOOP_INSPECTOR_HANDLERS,
+      },
+      fac,
+      fIdx,
+      stE2,
+      [],
+      false,
+    );
+    const d2Idx = stE2.exits.findIndex((ex) => ex.toStationId === 'D2');
+    const f1Idx = stE2.exits.findIndex((ex) => ex.toStationId === 'F1');
+    expect(d2Idx).toBeGreaterThanOrEqual(0);
+    expect(f1Idx).toBeGreaterThanOrEqual(0);
+    // Page to the rework exit and verify Rework label is present beside Proving, absent beside Approved
+    const reworkRow = findById(e2Root, `exit-link-E2-${d2Idx}`);
+    const approvedRow = findById(e2Root, `exit-link-E2-${f1Idx}`);
+    expect(reworkRow).not.toBeNull();
+    expect(collectText(reworkRow as RecordedNode)).toContain('Rework');
+    if (approvedRow !== null) {
+      expect(collectText(approvedRow)).not.toContain('Rework');
+    }
+  });
+
+  test('H13b (item 6): narrow factory branch tab names panel when Panel review holds cards and stays unchanged when Panel is empty', async () => {
+    const { buildFactorySnapshot } = await import(
+      '../../../src/mods/spaces-plus/model/factory/snapshot.ts'
+    );
+    const { BURNDOWN_BLUEPRINT } = await import(
+      '../../../src/mods/spaces-plus/model/blueprint.data.ts'
+    );
+    const t = uiTokens();
+    const labelOf = (key: string): string =>
+      BURNDOWN_BLUEPRINT.lanes.find((l) => l.key === key)?.label ?? key;
+    const mkItem = (id: string, num: number, statusName: string) => ({
+      id,
+      status: { name: statusName, updatedAt: '2026-10-09T12:00:00Z' },
+      content: {
+        __typename: 'Issue',
+        number: num,
+        title: `feat: item ${num}`,
+        url: `https://github.com/example/app/issues/${num}`,
+        state: 'OPEN',
+        labels: { nodes: [] },
+      },
+    });
+    const makeCanvas = (items: unknown[]) => {
+      const page = {
+        data: {
+          organization: {
+            projectV2: {
+              title: 'Panel Branch Board',
+              url: 'https://github.com/orgs/example/projects/1',
+              updatedAt: '2026-10-10T10:00:00Z',
+              fields: {
+                nodes: [
+                  {
+                    name: 'Status',
+                    options: BURNDOWN_BLUEPRINT.lanes.map((l) => ({ id: l.key, name: l.label })),
+                  },
+                ],
+              },
+              items: {
+                totalCount: items.length,
+                pageInfo: { hasNextPage: false, endCursor: null },
+                nodes: items,
+              },
+            },
+          },
+        },
+      };
+      const fac = buildFactorySnapshot([page], BURNDOWN_BLUEPRINT, NOW);
+      const emptyLive = buildLiveSnapshot(
+        { machines: [], spaces: [], agents: [], panes: [], terminals: [] },
+        NOW,
+      );
+      const snap: SpacesPlusSnapshot = { ...emptyLive, factories: [fac] };
+      return renderFactoryCanvas({
+        t,
+        loadState: { kind: 'ready', current: { factory: fac, fetchedAtMs: NOW } },
+        configNotice: null,
+        cacheNotice: null,
+        boardConfigControls: null,
+        index: indexSnapshot(snap),
+        selection: { kind: 'none' },
+        collapsedPhases: new Set(),
+        focusedPhaseId: null,
+        narrowBranch: 'decisions',
+        family: null,
+        canvasWidth: 674,
+        canvasHeight: 760,
+        nowMs: NOW,
+        handlers: NOOP_FACTORY_HANDLERS,
+      });
+    };
+
+    // Populated Panel review (3) + Decisions (3) = 6 -> names panel in tab label
+    const withPanel = makeCanvas([
+      mkItem('p1', 1, labelOf('P1')),
+      mkItem('p2', 2, labelOf('P1')),
+      mkItem('p3', 3, labelOf('P1')),
+      mkItem('h1', 4, labelOf('H1')),
+      mkItem('h2', 5, labelOf('H2')),
+      mkItem('h3', 6, labelOf('H2')),
+    ]);
+    const tabWithPanel = findById(withPanel, 'branch-tab-decisions') as RecordedNode;
+    expect(tabWithPanel).not.toBeNull();
+    expect(collectText(tabWithPanel)).toEqual(['Decisions, panel, parked + recovery (6)']);
+
+    // Empty Panel review + Decisions (3) -> unchanged wording without panel
+    const withoutPanel = makeCanvas([
+      mkItem('h1', 4, labelOf('H1')),
+      mkItem('h2', 5, labelOf('H2')),
+      mkItem('h3', 6, labelOf('H2')),
+    ]);
+    const tabWithoutPanel = findById(withoutPanel, 'branch-tab-decisions') as RecordedNode;
+    expect(tabWithoutPanel).not.toBeNull();
+    expect(collectText(tabWithoutPanel)).toEqual(['Decisions, parked + recovery (3)']);
+  });
 });

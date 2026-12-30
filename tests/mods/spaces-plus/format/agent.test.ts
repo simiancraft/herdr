@@ -7,6 +7,8 @@ import {
   formatHelperSubtreeTooltip,
   formatLocation,
   formatModel,
+  formatMoonSatelliteTooltip,
+  formatMoonWaitingDescendants,
   formatNarrowPlanetContext,
   formatRoleHeading,
   formatSoftwareLine,
@@ -118,7 +120,7 @@ describe('formatModel and formatSoftwareLine', () => {
         modelSource: null,
         modelSizeLabel: null,
       }),
-    ).toBe('Claude Code · model Unknown');
+    ).toBe('Claude Code · Unknown model');
 
     expect(
       formatSoftwareLine({
@@ -386,5 +388,18 @@ describe('agent locations and helper subtree tooltip', () => {
     );
     expect(formatAgentCompactLocation('t1', localLoc)).toBe('t1 · This computer / Alpha');
     expect(localLoc.inline).toBe('This computer / Alpha / t1');
+  });
+
+  test('H13b (item 5): moon waiting descendants and satellite tooltip name both error status and waiting helpers', () => {
+    expect(formatMoonWaitingDescendants(0)).toBeNull();
+    expect(formatMoonWaitingDescendants(1)).toBe('1 helper needs you');
+    expect(formatMoonWaitingDescendants(2)).toBe('2 helpers need you');
+    expect(formatMoonSatelliteTooltip('Helper A', 'Error', 0)).toBe('Helper A · Error');
+    expect(formatMoonSatelliteTooltip('Helper A', 'Error', 1)).toBe(
+      'Helper A · Error · 1 helper needs you',
+    );
+    expect(formatMoonSatelliteTooltip('Helper A', 'Error', 2)).toBe(
+      'Helper A · Error · 2 helpers need you',
+    );
   });
 });

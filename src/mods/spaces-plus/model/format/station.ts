@@ -6,7 +6,51 @@
  */
 
 import type { Station, StationPresence } from '../types.ts';
-import { formatUnavailableLine } from './grammar.ts';
+import { formatCountNoun, formatUnavailableLine } from './grammar.ts';
+import { formatShortAge } from './time.ts';
+
+/**
+ * Formats the oldest known Status placement age for a station queue:
+ * - Empty queue (`cardCount <= 0`) -> `null` (omitted).
+ * - Nonempty queue with a valid timestamp -> `'Oldest placement <age>'` (e.g. `'Oldest placement 3d'`).
+ * - Nonempty queue with no valid timestamp -> `'Oldest placement unknown'`.
+ */
+export function formatOldestPlacement(
+  oldestPlacedAtMs: number | null,
+  cardCount: number,
+  nowMs: number,
+): string | null {
+  if (cardCount <= 0) return null;
+  const age = formatShortAge(oldestPlacedAtMs, nowMs);
+  return age !== null ? `Oldest placement ${age}` : 'Oldest placement unknown';
+}
+
+/**
+ * Formats the station inspector header subtitle so the count and oldest placement lead the line
+ * (preventing the board name from clipping the age at narrow widths) and puts the board name in hover.
+ */
+export function formatStationInspectorSubtitle(input: {
+  boardName: string;
+  cardCount: number;
+  oldestPlacedAtMs: number | null;
+  nowMs: number;
+  unavailable: boolean;
+}): { text: string; tooltip: string } {
+  const { boardName, cardCount, oldestPlacedAtMs, nowMs, unavailable } = input;
+  if (unavailable) {
+    return {
+      text: 'Unavailable on board',
+      tooltip: `${boardName} · Unavailable on board`,
+    };
+  }
+  const countText = formatCountNoun(cardCount, 'card', 'cards');
+  const oldest = formatOldestPlacement(oldestPlacedAtMs, cardCount, nowMs);
+  const text = oldest !== null ? `${countText} · ${oldest}` : countText;
+  return {
+    text,
+    tooltip: `${boardName} · ${text}`,
+  };
+}
 
 /** Separates reported station metrics from wholly absent measurements. */
 export function summarizeStationMetrics(metrics: Station['metrics']): {

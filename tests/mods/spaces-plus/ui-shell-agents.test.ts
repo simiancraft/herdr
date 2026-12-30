@@ -24,6 +24,7 @@ import {
   findById,
   importMod,
   installKitStandin,
+  lastCallArg,
   type RecordedNode,
 } from './kit-standin.ts';
 
@@ -898,5 +899,196 @@ describe('Shell and Agents views call-site pins (Review 9 step 6)', () => {
     const texts = collectText(root);
     expect(texts).toContain('Board updated');
     expect(texts).not.toContain('Changed');
+  });
+
+  test('H13 (B5): Factory left rail keeps identity, repo, Refreshed, Board updated, Not reported, puts source in board hover, and keeps exceptions in header only', async () => {
+    const { buildDemoSnapshot } = await import('../../../src/mods/spaces-plus/model/demo.ts');
+    const demoSnap = buildDemoSnapshot(NOW);
+    const fac0 = demoSnap.factories[0];
+    expect(fac0).toBeDefined();
+    if (!fac0) return;
+    const liveFac = {
+      ...fac0,
+      sourceLabel: 'GitHub Projects v2',
+      lineState: 'unknown' as const,
+      workforceOccupied: null,
+      workforceCapacity: null,
+      discrepancyCount: 3,
+    };
+    const snap = { ...demoSnap, factories: [liveFac] };
+    const root = renderLeftRail({
+      t: uiTokens(),
+      snapshot: snap,
+      index: indexSnapshot(snap),
+      tab: 'factories',
+      scale: 'all',
+      scan: 'activity',
+      machineId: null,
+      systemId: null,
+      planetId: null,
+      factoryId: liveFac.id,
+      canGoBack: false,
+      isOverlay: false,
+      narrowWindow: false,
+      inspectorOpen: false,
+      factoryBoardConfigured: true,
+      replayEventId: null,
+      reducedMotion: true,
+      modePresentation: shellModePresentation('live'),
+      nowMs: NOW,
+      handlers: NOOP_SHELL_HANDLERS,
+    });
+    const facRow = findById(root, `rail-fac-${liveFac.id}`);
+    expect(facRow).not.toBeNull();
+    expect(facRow?.tooltipText).toContain('GitHub Projects v2');
+    const text = collectText(root).join(' ');
+    expect(text).toContain(liveFac.name);
+    expect(text).toContain(liveFac.repository);
+    expect(text).toContain('Refreshed');
+    expect(text).toContain('Board updated');
+    expect(text).toContain('Not reported: line state, workforce');
+    expect(text.toLowerCase()).not.toContain('discrepanc');
+    expect(text.toLowerCase()).not.toContain('unclassified');
+  });
+
+  test('H13 (B16): top bar anchors scan cluster independently of breadcrumbs, reserves Decisions slot without invisible hit target, and keeps button centers equal before and after refresh', async () => {
+    const { renderTopBar } = await importMod<{
+      renderTopBar: (props: Record<string, unknown>) => RecordedNode;
+    }>('ui/shell/top-bar.ts');
+    const { buildDemoSnapshot } = await import('../../../src/mods/spaces-plus/model/demo.ts');
+    const demoSnap = buildDemoSnapshot(NOW);
+    const emptySnap = buildLiveSnapshot(
+      {
+        machines: [{ name: null, layout: 'ready' }],
+        spaces: [
+          {
+            id: 'sp-1',
+            name: 'Short',
+            named: true,
+            folder: null,
+            machine: null,
+            branch: null,
+            active: true,
+          },
+        ],
+        agents: [],
+        panes: [],
+        terminals: [],
+      },
+      NOW,
+    );
+    const refreshedSnap = buildLiveSnapshot(
+      {
+        machines: [{ name: null, layout: 'ready' }],
+        spaces: [
+          {
+            id: 'sp-1',
+            name: 'ExtremelyLongWorkspaceSystemNameThatShouldTruncateFirstBeforeMovingControls',
+            named: true,
+            folder: null,
+            machine: null,
+            branch: null,
+            active: true,
+          },
+        ],
+        agents: [],
+        panes: [],
+        terminals: Array.from({ length: 12 }, (_, i) =>
+          makeTerminal({
+            address: `t${i}`,
+            name: `BlockedAgentWithLongDisplayName-${i}`,
+            status: 'blocked',
+            statusMessage: 'Confirm?',
+            blockedKind: 'permission',
+            spaceLabel: 'sp-1',
+          }),
+        ),
+      },
+      NOW,
+    );
+    const fac0 = demoSnap.factories[0];
+    expect(fac0).toBeDefined();
+    if (!fac0) return;
+    const loadedSnap = { ...refreshedSnap, factories: [{ ...fac0, decisionCount: 14 }] };
+
+    const makeTopBarProps = (
+      snap: typeof emptySnap,
+      narrowWindow: boolean,
+      scale: 'all' | 'system' = 'system',
+    ) => ({
+      t: uiTokens(),
+      snapshot: snap,
+      index: indexSnapshot(snap),
+      tab: 'universe' as const,
+      scale,
+      scan: 'activity' as const,
+      machineId: snap.machines[0]?.id ?? null,
+      systemId: snap.systems[0]?.id ?? null,
+      planetId: null,
+      factoryId: snap.factories[0]?.id ?? null,
+      canGoBack: true,
+      isOverlay: false,
+      narrowWindow,
+      inspectorOpen: false,
+      factoryBoardConfigured: snap.factories.length > 0,
+      replayEventId: null,
+      reducedMotion: true,
+      modePresentation: shellModePresentation('live'),
+      nowMs: NOW,
+      handlers: NOOP_SHELL_HANDLERS,
+    });
+
+    for (const narrow of [false, true]) {
+      const before = renderTopBar(makeTopBarProps(emptySnap, narrow));
+      const after = renderTopBar(makeTopBarProps(loadedSnap, narrow));
+
+      // 1. Left cluster flexes & clips so crumbs shorten first; scan cluster is flex_none
+      const leftBefore = before.childNodes[0] as RecordedNode;
+      const scanBefore = findById(before, 'top-scan-cluster') as RecordedNode;
+      const scanAfter = findById(after, 'top-scan-cluster') as RecordedNode;
+      expect(scanBefore).not.toBeNull();
+      expect(scanAfter).not.toBeNull();
+      expect(leftBefore.calls.some((c) => c.method === 'flex_1')).toBe(true);
+      expect(scanBefore.calls.some((c) => c.method === 'flex_none')).toBe(true);
+
+      // 2. Before refresh (no board): Decisions slot is reserved with matching width and NO hit target
+      expect(findById(before, 'top-factory-decisions')).toBeNull();
+      const rightBefore = before.childNodes[before.childNodes.length - 1] as RecordedNode;
+      const rightAfter = after.childNodes[after.childNodes.length - 1] as RecordedNode;
+      expect(rightBefore.childNodes.length).toBe(rightAfter.childNodes.length);
+      const spacerSlot = rightBefore.childNodes[1] as RecordedNode;
+      const decisionsBtn = rightAfter.childNodes[1] as RecordedNode;
+      expect(decisionsBtn.idName).toBe('top-factory-decisions');
+      expect(spacerSlot.idName).toBeNull();
+      expect(spacerSlot.onClick).toBeNull();
+      expect(spacerSlot.calls.some((c) => c.method === 'cursor_pointer')).toBe(false);
+      expect(lastCallArg(spacerSlot, 'w')).toBe(lastCallArg(decisionsBtn, 'w'));
+
+      // 3. Button widths and computed horizontal centers before and after refresh are strictly equal
+      const viewportW = narrow ? 650 : 1280;
+      const rightGap = 8;
+      const barPad = 14;
+      const barGap = 12;
+      const scanW = 156;
+      const computeCenters = (rightCluster: RecordedNode) => {
+        const widths = rightCluster.childNodes.map((n) => lastCallArg(n, 'w') as number);
+        const totalRightW =
+          widths.reduce((a, b) => a + b, 0) + rightGap * Math.max(0, widths.length - 1);
+        const rightStart = viewportW - barPad - totalRightW;
+        let x = rightStart;
+        const rightCenters: number[] = [];
+        for (const w of widths) {
+          rightCenters.push(x + w / 2);
+          x += w + rightGap;
+        }
+        const scanCenter = rightStart - barGap - scanW / 2;
+        return { scanCenter, rightCenters, widths };
+      };
+      const beforeCenters = computeCenters(rightBefore);
+      const afterCenters = computeCenters(rightAfter);
+      expect(beforeCenters.widths).toEqual(afterCenters.widths);
+      expect(beforeCenters.scanCenter).toBe(afterCenters.scanCenter);
+      expect(beforeCenters.rightCenters).toEqual(afterCenters.rightCenters);
+    }
   });
 });

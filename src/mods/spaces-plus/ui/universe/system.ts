@@ -197,6 +197,8 @@ export function renderSystemScale(props: UniverseCanvasProps): NativeElement {
                       hasWaiting,
                       hostUnavailable: isHostUnavailable(peer, index),
                       isMoonWaiting: (moon) => hasWaitingInSubtree(moon, index),
+                      moonWaitingCount: (moon) =>
+                        summarizeHelpersBelow(moon.id, index).blocked.length,
                       nowMs,
                       handlers,
                     });
@@ -413,6 +415,7 @@ function renderPeerColumn(
     hasWaiting: boolean;
     hostUnavailable: boolean;
     isMoonWaiting: (moon: Body) => boolean;
+    moonWaitingCount: (moon: Body) => number;
     nowMs: number;
     handlers: UniverseViewHandlers;
   },
@@ -549,6 +552,7 @@ function renderPeerColumn(
           blockedMoons: opts.blockedMoons,
           blockedMoonsLastKnown: opts.blockedMoonsLastKnown,
           isMoonWaiting: opts.isMoonWaiting,
+          moonWaitingCount: opts.moonWaitingCount,
           totalMoons: opts.totalMoons,
           directMoons: opts.directMoons,
           selectedMoonId: opts.selectedMoonId,

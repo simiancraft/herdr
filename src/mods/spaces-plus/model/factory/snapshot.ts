@@ -178,10 +178,13 @@ function deriveRepository(cards: readonly Card[], boardUrl: string, boardTitle: 
   return boardTitle;
 }
 
-function formatBlueprintVersion(blueprint: Blueprint): string {
+export function formatBlueprintVersion(blueprint: Blueprint): string {
   const machine = blueprint.source.machine.slice(0, 8);
   const lanes = blueprint.source.lanes.slice(0, 8);
-  return `burndown (${machine}/${lanes})`;
+  const digest = blueprint.contentDigest.slice(0, 12);
+  return digest.length > 0
+    ? `burndown (${machine}/${lanes}#${digest})`
+    : `burndown (${machine}/${lanes})`;
 }
 
 // ---------------------------------------------------------------------------
@@ -452,7 +455,7 @@ export function buildFactorySnapshot(
     const stationIds = stations.filter((s) => s.phaseId === phaseId).map((s) => s.id);
     phases.push({
       id: phaseId,
-      label: bpPhase.label,
+      label: bpPhase.key === 'dead-letters' ? 'Recovery' : bpPhase.label,
       column: phaseToColumn(bpPhase.key),
       stationIds,
       collapsedByDefault: bpPhase.key === 'terminal',

@@ -1007,4 +1007,57 @@ describe('SpacesPlus main.ts call-site pins (Review 9 step 6)', () => {
       view.close(cx);
     }
   });
+
+  test('H15: narrow (650px) Factory canvas keeps its persistent scroll handle when clicking Exits on Review, and resets scroll only when switching branches', () => {
+    herdrMock.props = () => ({ demo: true });
+    const cx = makeFakeContext();
+    const view = new SpacesPlus();
+    view.init({}, cx);
+    let trackedHandle: { scrollToCalls: number[]; released: boolean } | undefined;
+    try {
+      let root = view.render();
+      root.onSizeChange?.({ width: 650, height: 535 }, cx);
+      root = view.render();
+
+      findById(root, 'nav-factories')?.onClick?.({ click_count: 1 }, cx);
+      root = view.render();
+
+      // Factory scroll container must carry a stable id and track a persistent ScrollHandle
+      const scrollBefore = findById(root, 'factory-canvas-scroll');
+      expect(scrollBefore).not.toBeNull();
+      trackedHandle = lastCallArg(scrollBefore as RecordedNode, 'track_scroll') as
+        | { scrollToCalls: number[]; released: boolean }
+        | undefined;
+      expect(trackedHandle).toBeDefined();
+      expect(trackedHandle?.scrollToCalls).toEqual([]);
+
+      // Click Exits on Review at 650px -> scroll handle stays attached to the exact same instance and is NOT reset to top
+      const reviewExitsBtn = findById(root, 'phase-focus-phase-review');
+      expect(reviewExitsBtn).not.toBeNull();
+      reviewExitsBtn?.onClick?.({ click_count: 1 }, cx);
+      root = view.render();
+
+      const scrollAfterFocus = findById(root, 'factory-canvas-scroll');
+      expect(scrollAfterFocus).not.toBeNull();
+      expect(lastCallArg(scrollAfterFocus as RecordedNode, 'track_scroll')).toBe(trackedHandle);
+      expect(trackedHandle?.scrollToCalls).toEqual([]);
+      expect(collectText(root)).toContain('Exits from Review phase');
+
+      // Clicking Exits on Review again (unfocus) keeps the same scroll handle with no reset
+      findById(root, 'phase-focus-phase-review')?.onClick?.({ click_count: 1 }, cx);
+      root = view.render();
+      expect(
+        lastCallArg(findById(root, 'factory-canvas-scroll') as RecordedNode, 'track_scroll'),
+      ).toBe(trackedHandle);
+      expect(trackedHandle?.scrollToCalls).toEqual([]);
+
+      // Switching narrow branch (Delivery -> Decisions) resets factory canvas scroll to top child 0
+      findById(root, 'branch-tab-decisions')?.onClick?.({ click_count: 1 }, cx);
+      root = view.render();
+      expect(trackedHandle?.scrollToCalls).toEqual([0]);
+    } finally {
+      view.close(cx);
+    }
+    expect(trackedHandle?.released).toBe(true);
+  });
 });

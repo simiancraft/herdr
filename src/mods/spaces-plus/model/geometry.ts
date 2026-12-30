@@ -327,6 +327,32 @@ function waypoints(
         [ax + w / 2, b.top - 3],
       ];
     }
+    // Same-column upward return (e.g. Review -> Work rework): finish with an uphill arrowhead
+    // pointing straight up into the bottom edge of `b` without crossing any block.
+    const bBottom = b.top + b.height;
+    if (a.top > bBottom) {
+      const uphillX = ax + Math.round(w * 0.72);
+      const adjacentUp = ![...boxes.values()].some(
+        (o) => o.left === ax && o.top >= bBottom && o.top + o.height <= a.top,
+      );
+      if (adjacentUp) {
+        return [
+          [uphillX, a.top],
+          [uphillX, bBottom + 3],
+        ];
+      }
+      const sign = a.column === 'decisions' ? -1 : 1;
+      const x = ax + (sign > 0 ? w : 0);
+      const lane = x + sign * 12;
+      const gapY = bBottom + Math.min(12, Math.floor(GAP / 2));
+      return [
+        [x, ay],
+        [lane, ay],
+        [lane, gapY],
+        [uphillX, gapY],
+        [uphillX, bBottom + 3],
+      ];
+    }
     const sign = a.column === 'decisions' ? -1 : 1;
     const x = ax + (sign > 0 ? w : 0);
     const lane = x + sign * 12;

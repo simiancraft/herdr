@@ -2,7 +2,10 @@ import { h_flex } from 'gpui-base';
 import type { Context, NativeElement } from 'gpui-kit';
 import { div, image, svg } from 'gpui-kit';
 import { ART, planetArtPath, planetThumbPath, stableHash } from '../../model/assets.ts';
-import { formatHelperSubtreeTooltip } from '../../model/format/agent.ts';
+import {
+  formatHelperSubtreeTooltip,
+  formatMoonSatelliteTooltip,
+} from '../../model/format/agent.ts';
 import { formatAttentionBadge } from '../../model/format/fleet.ts';
 import { formatCountNoun } from '../../model/format/grammar.ts';
 import {
@@ -25,6 +28,7 @@ export function planetVisual(
     blockedMoons: readonly Body[];
     blockedMoonsLastKnown?: boolean;
     isMoonWaiting: (moon: Body) => boolean;
+    moonWaitingCount?: (moon: Body) => number;
     moons?: readonly Body[];
     totalMoons: number;
     directMoons?: number;
@@ -42,9 +46,11 @@ export function planetVisual(
   const rings = (seed >>> 11) % 5;
   const cloudArt = cloud !== 0 ? ART.clouds[cloud - 1] : undefined;
   const ringArt = rings === 0 ? ART.rings[0] : rings === 4 ? ART.rings[1] : undefined;
-  const alert = planet.status === 'blocked' || planet.status === 'error';
+  const isError = planet.status === 'error';
+  const alert = planet.status === 'blocked' || isError;
   const accent = STATUS_META[planet.status].color(t);
   const track = Math.round(size * 1.13);
+  const orbitAsset = isError && track >= 80 ? ART.orbitDashed : ART.orbit;
   const satellites = options.moons ?? options.blockedMoons;
   const moonLayout = layoutPlanetMoons({
     frameSize: frame,
@@ -88,7 +94,7 @@ export function planetVisual(
       ),
     )
     .child(
-      svg(ART.orbit)
+      svg(orbitAsset)
         .size(track)
         .absolute()
         .left((frame - track) / 2)
@@ -114,7 +120,7 @@ export function planetVisual(
           .text_size(14)
           .font_bold()
           .text_color(t.canvasBg)
-          .child(alert ? '!' : ''),
+          .child(isError ? '×' : alert ? '!' : ''),
       ),
     );
   for (let index = 0; index < visible.length; index += 1) {
@@ -123,12 +129,17 @@ export function planetVisual(
     if (!(moon && pos)) continue;
     const diameter = moonLayout.diameter;
     const moonWaiting = options.isMoonWaiting(moon);
-    const ready = moonWaiting || moon.status === 'error';
+    const moonError = moon.status === 'error';
+    const ready = moonWaiting || moonError;
     const moonSelected =
       options.selectedMoonId !== null &&
       options.selectedMoonId !== undefined &&
       options.selectedMoonId === moon.id;
-    const satelliteColor = moonWaiting ? t.blocked : STATUS_META[moon.status].color(t);
+    const satelliteColor = moonError
+      ? t.error
+      : moonWaiting
+        ? t.blocked
+        : STATUS_META[moon.status].color(t);
     const innerDiameter = diameter - 6;
     const statusBorderWidth = ready ? 2 : 1;
     group.child(
@@ -144,7 +155,13 @@ export function planetVisual(
         .border_color(moonSelected ? t.cyan : t.transparent)
         .cursor_pointer()
         .hover((s) => s.border_color(t.cyan).bg(t.hoverBg))
-        .tooltip(`${moon.label} · ${STATUS_META[moon.status].label}`)
+        .tooltip(
+          formatMoonSatelliteTooltip(
+            moon.label,
+            STATUS_META[moon.status].label,
+            options.moonWaitingCount?.(moon) ?? 0,
+          ),
+        )
         .on_click((_, cx) => {
           cx.stop_propagation();
           options.onSelectMoon?.(moon.id, cx);
@@ -173,7 +190,7 @@ export function planetVisual(
               .justify_center()
               .text_size(11)
               .font_bold()
-              .child('!'),
+              .child(moonError ? '×' : '!'),
           ),
         ),
     );

@@ -79,7 +79,7 @@ export function formatSoftwareLine(
   const hasModel = (body.modelName?.trim() ?? '').length > 0;
   if (software.length === 0 && !hasModel) return 'Unknown';
   if (software.length === 0) return `Unknown · ${formatModel(body)}`;
-  if (!hasModel) return `${software} · model Unknown`;
+  if (!hasModel) return `${software} · Unknown model`;
   return `${software} · ${formatModel(body)}`;
 }
 
@@ -401,4 +401,20 @@ export function formatAgentNowCell(
     return { text: `Title: ${body.title}`, muted: true };
   }
   return { text: 'No status reported', muted: true };
+}
+
+/** Formats the descendant-waiting count phrase for a moon whose helpers need input, or null when zero. */
+export function formatMoonWaitingDescendants(waitingDescendants: number): string | null {
+  if (waitingDescendants <= 0) return null;
+  return waitingDescendants === 1 ? '1 helper needs you' : `${waitingDescendants} helpers need you`;
+}
+
+/** Formats an orbiting moon satellite's hover tooltip, naming both its own status and any waiting descendants. */
+export function formatMoonSatelliteTooltip(
+  label: string,
+  statusLabel: string,
+  waitingDescendants: number,
+): string {
+  const waiting = formatMoonWaitingDescendants(waitingDescendants);
+  return waiting !== null ? `${label} · ${statusLabel} · ${waiting}` : `${label} · ${statusLabel}`;
 }

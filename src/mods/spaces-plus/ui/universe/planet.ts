@@ -1,7 +1,12 @@
 import { h_flex, v_flex } from 'gpui-base';
 import type { NativeElement } from 'gpui-kit';
 import { div } from 'gpui-kit';
-import { bodyLabel, formatLocation, formatSoftwareLine } from '../../model/format/agent.ts';
+import {
+  bodyLabel,
+  formatLocation,
+  formatMoonWaitingDescendants,
+  formatSoftwareLine,
+} from '../../model/format/agent.ts';
 import { formatAgeLabel } from '../../model/format/time.ts';
 import { areAllHostsUnavailable, isHostUnavailable } from '../../model/select/availability.ts';
 import { hasWaitingInSubtree, summarizeHelpersBelow } from '../../model/select/subtree.ts';
@@ -57,6 +62,7 @@ export function renderPlanetScale(props: UniverseCanvasProps): NativeElement {
         blockedMoons: helperSubtree.blocked,
         blockedMoonsLastKnown: areAllHostsUnavailable(helperSubtree.blocked, index),
         isMoonWaiting: (moon) => hasWaitingInSubtree(moon, index),
+        moonWaitingCount: (moon) => summarizeHelpersBelow(moon.id, index).blocked.length,
         totalMoons: helperSubtree.total,
         directMoons: helperSubtree.direct,
         selectedMoonId: props.selection.kind === 'body' ? props.selection.bodyId : null,
@@ -104,13 +110,21 @@ export function renderPlanetScale(props: UniverseCanvasProps): NativeElement {
                 moons.map((m) => {
                   const moonSelected =
                     props.selection.kind === 'body' && props.selection.bodyId === m.id;
-                  const statusBorder = hasWaitingInSubtree(m, index)
-                    ? t.blocked
-                    : m.status === 'error'
+                  const waitingBelow = summarizeHelpersBelow(m.id, index).blocked.length;
+                  const statusBorder =
+                    m.status === 'error'
                       ? t.error
-                      : m.status === 'working'
-                        ? t.working
-                        : t.hairline;
+                      : hasWaitingInSubtree(m, index)
+                        ? t.blocked
+                        : m.status === 'working'
+                          ? t.working
+                          : t.hairline;
+                  const badgeSuffix =
+                    m.status === 'blocked' && m.sinceMs !== null
+                      ? formatAgeLabel(m.sinceMs, nowMs, m.sinceSource)
+                      : m.status === 'error'
+                        ? (formatMoonWaitingDescendants(waitingBelow) ?? undefined)
+                        : undefined;
                   return div()
                     .id(`orbit-moon-${m.id}`)
                     .p(2)
@@ -139,9 +153,7 @@ export function renderPlanetScale(props: UniverseCanvasProps): NativeElement {
                           statusBadge(t, m.status, {
                             compact: true,
                             lastKnown: isHostUnavailable(m, index),
-                            ...(m.status === 'blocked' && m.sinceMs !== null
-                              ? { suffix: formatAgeLabel(m.sinceMs, nowMs, m.sinceSource) }
-                              : {}),
+                            ...(badgeSuffix !== undefined ? { suffix: badgeSuffix } : {}),
                           }),
                         ),
                     );

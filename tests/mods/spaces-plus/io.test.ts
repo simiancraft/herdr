@@ -1,16 +1,26 @@
 import { describe, expect, mock, test } from 'bun:test';
+import { createHash } from 'node:crypto';
 import type {
   BoardConfig,
   CacheDeps,
   CachedFactory,
 } from '../../../src/mods/spaces-plus/io/cache.ts';
 import type { CommandDeps } from '../../../src/mods/spaces-plus/io/commands.ts';
+import {
+  FactoryLoader,
+  type FactoryLoaderHost,
+} from '../../../src/mods/spaces-plus/io/factory-loader.ts';
 import type {
   BoardTarget,
   ExecFn,
   FetchBoardOptions,
 } from '../../../src/mods/spaces-plus/io/github.ts';
 import type { HerdrReaderDeps } from '../../../src/mods/spaces-plus/io/herdr.ts';
+import { BURNDOWN_BLUEPRINT } from '../../../src/mods/spaces-plus/model/blueprint.data.ts';
+import {
+  buildFactorySnapshot,
+  formatBlueprintVersion,
+} from '../../../src/mods/spaces-plus/model/factory/snapshot.ts';
 import { buildLiveSnapshot } from '../../../src/mods/spaces-plus/model/live/snapshot.ts';
 import type { Factory } from '../../../src/mods/spaces-plus/model/types.ts';
 
@@ -148,7 +158,7 @@ function makeSampleFactory(): Factory {
     name: 'Example Factory',
     repository: 'example-org/example-repo',
     boardLabel: 'Example Board',
-    blueprintVersion: '00000000/11111111',
+    blueprintVersion: formatBlueprintVersion(BURNDOWN_BLUEPRINT),
     blueprintMismatchNote: null,
     sourceLabel: 'GitHub Projects',
     refreshedAtMs: 1_760_000_000_000,
@@ -1145,7 +1155,7 @@ describe('cache', () => {
     ).not.toBeNull();
 
     // Missing or mismatched cache version is rejected
-    for (const badVersion of [undefined, 1, 2, FACTORY_CACHE_VERSION + 1, '3', null]) {
+    for (const badVersion of [undefined, 1, 2, 3, FACTORY_CACHE_VERSION + 1, '4', null]) {
       const payload = { ...validEntry, version: badVersion };
       if (badVersion === undefined) {
         delete (payload as Record<string, unknown>).version;
@@ -2074,5 +2084,236 @@ describe('io/herdr reader', () => {
       error: null,
     });
     expect(calls).toEqual(['terminal.peek:{"terminal":"t9"}', 'close:ov-3']);
+  });
+});
+
+describe('H13b: factory cache version 4, blueprintVersion check, and derived cache-shape digest guard', () => {
+  const BOARD_URL = 'https://github.com/orgs/example-org/projects/42';
+  const FIXED_NOW = 1_760_000_000_000;
+
+  function makeFixedBoardPage() {
+    const labelOf = (key: string): string => {
+      const found = BURNDOWN_BLUEPRINT.lanes.find((l) => l.key === key);
+      if (!found) throw new Error(`Missing lane ${key}`);
+      return found.label;
+    };
+    const mkIssue = (
+      id: string,
+      num: number,
+      statusName: string | null,
+      opts: { state?: string; parentNumber?: number; updatedAt?: string } = {},
+    ) => ({
+      id,
+      type: 'ISSUE',
+      status:
+        statusName !== null
+          ? { name: statusName, updatedAt: opts.updatedAt ?? '2026-10-09T12:00:00Z' }
+          : null,
+      content: {
+        __typename: 'Issue',
+        number: num,
+        title: `feat: fixture card ${num}`,
+        url: `https://github.com/example-org/example-repo/issues/${num}`,
+        repository: { nameWithOwner: 'example-org/example-repo' },
+        state: opts.state ?? 'OPEN',
+        stateReason: null,
+        issueType: { name: 'Feature' },
+        labels: { nodes: [] },
+        parent:
+          opts.parentNumber !== undefined
+            ? {
+                number: opts.parentNumber,
+                repository: { nameWithOwner: 'example-org/example-repo' },
+              }
+            : null,
+        subIssuesSummary: { total: 0, completed: 0 },
+        blockedBy: { totalCount: 0, nodes: [] },
+        closedByPullRequestsReferences: { nodes: [] },
+      },
+    });
+
+    // Omit A3 so blueprint-only presence is also covered alongside board-and-blueprint and board-only
+    const statusOptions = [
+      ...BURNDOWN_BLUEPRINT.lanes.filter((l) => l.key !== 'A3').map((l) => l.label),
+      'QA Staging',
+    ];
+
+    return {
+      data: {
+        organization: {
+          projectV2: {
+            title: 'Canonical Fixture Board',
+            url: BOARD_URL,
+            updatedAt: '2026-10-10T10:00:00Z',
+            fields: {
+              nodes: [
+                {
+                  name: 'Status',
+                  options: statusOptions.map((name, i) => ({ id: `opt-${i}`, name })),
+                },
+              ],
+            },
+            items: {
+              totalCount: 9,
+              pageInfo: { hasNextPage: false, endCursor: null },
+              nodes: [
+                mkIssue('PVTI_1', 1, labelOf('A1')),
+                mkIssue('PVTI_2', 2, labelOf('W1'), { parentNumber: 1 }),
+                mkIssue('PVTI_3', 3, labelOf('P1')),
+                mkIssue('PVTI_4', 4, labelOf('H1')),
+                mkIssue('PVTI_5', 5, labelOf('H3'), { state: 'CLOSED' }),
+                mkIssue('PVTI_6', 6, labelOf('Q1')),
+                mkIssue('PVTI_7', 7, labelOf('T1'), { state: 'CLOSED' }),
+                mkIssue('PVTI_8', 8, 'QA Staging'),
+                mkIssue('PVTI_9', 9, null),
+              ],
+            },
+          },
+        },
+      },
+    };
+  }
+
+  test('H13b (item 1): FACTORY_CACHE_VERSION is 4; version 3 entry with old Panel decision role and "Dead letters" heading is refused and triggers fresh load', async () => {
+    expect(FACTORY_CACHE_VERSION).toBe(4);
+    const freshFactory = buildFactorySnapshot(
+      [makeFixedBoardPage()],
+      BURNDOWN_BLUEPRINT,
+      FIXED_NOW,
+    );
+    const legacyV3Factory: Factory = {
+      ...freshFactory,
+      decisionCount: 6,
+      phases: freshFactory.phases.map((p) =>
+        p.id === 'phase-dead-letters' ? { ...p, label: 'Dead letters' } : p,
+      ),
+      stations: freshFactory.stations.map((s) => (s.id === 'P1' ? { ...s, role: 'decision' } : s)),
+    };
+    const v3Payload = JSON.stringify({
+      version: 3,
+      url: BOARD_URL,
+      machine: null,
+      fetchedAtMs: FIXED_NOW - 60_000,
+      factory: legacyV3Factory,
+    });
+    const mem = makeMemoryCache({
+      [FACTORY_CACHE_PATH]: v3Payload,
+      [BOARD_CONFIG_PATH]: JSON.stringify({ version: 1, url: BOARD_URL, machine: null }),
+    });
+
+    // Direct cache read refuses the v3 entry
+    expect(await loadCachedFactory(BOARD_URL, null, mem.deps)).toBeNull();
+
+    // FactoryLoader refuses the v3 cache and fetches fresh pages instead of rendering stale headings/roles
+    let fetchCalls = 0;
+    const loader = new FactoryLoader({
+      fetchPages: () => {
+        fetchCalls += 1;
+        return Promise.resolve([makeFixedBoardPage()]);
+      },
+      loadConfig: () => loadBoardConfig(mem.deps),
+      loadConfigDetailed: () => loadBoardConfigDetailed(mem.deps),
+      saveConfig: (cfg) => saveBoardConfig(cfg, mem.deps),
+      loadCache: (u, m) => loadCachedFactory(u, m, mem.deps),
+      saveCache: (entry) => saveCachedFactory(entry, mem.deps),
+      formatCacheNotice,
+      formatConfigSaveNotice,
+      formatUnreadableConfigNotice,
+      buildSnapshot: (pages, atMs) => buildFactorySnapshot(pages, BURNDOWN_BLUEPRINT, atMs),
+      now: () => FIXED_NOW,
+      isChecking: () => false,
+      isVisible: () => true,
+      isDemoMode: () => false,
+    });
+    const pending: Promise<void>[] = [];
+    const host: FactoryLoaderHost = {
+      spawn: (run) => {
+        pending.push(run(host));
+        return { cancel: () => {} };
+      },
+      notify: () => {},
+    };
+    loader.startInit(host);
+    while (pending.length > 0) {
+      const next = pending.shift();
+      if (next !== undefined) await next;
+    }
+
+    expect(fetchCalls).toBe(1);
+    const loaded = loader.snapshot().activeFactory;
+    expect(loaded).not.toBeNull();
+    expect(loaded?.phases.find((p) => p.id === 'phase-dead-letters')?.label).toBe('Recovery');
+    expect(loaded?.stations.find((s) => s.id === 'P1')?.role).toBe('work');
+    expect(loaded?.decisionCount).toBe(1);
+    const rewritten = JSON.parse(mem.files.get(FACTORY_CACHE_PATH) ?? '{}') as { version?: number };
+    expect(rewritten.version).toBe(4);
+  });
+
+  test('H13b (item 2): loadCachedFactory refuses a version 4 cache entry whose blueprintVersion does not match the current blueprint digest', async () => {
+    const freshFactory = buildFactorySnapshot(
+      [makeFixedBoardPage()],
+      BURNDOWN_BLUEPRINT,
+      FIXED_NOW,
+    );
+    const currentVersion = formatBlueprintVersion(BURNDOWN_BLUEPRINT);
+    expect(freshFactory.blueprintVersion).toBe(currentVersion);
+    expect(currentVersion).toContain(BURNDOWN_BLUEPRINT.contentDigest.slice(0, 12));
+
+    // Matching version 4 entry loads
+    const matching = makeMemoryCache({
+      [FACTORY_CACHE_PATH]: JSON.stringify({
+        version: FACTORY_CACHE_VERSION,
+        url: BOARD_URL,
+        machine: null,
+        fetchedAtMs: FIXED_NOW,
+        factory: freshFactory,
+      }),
+    });
+    expect(await loadCachedFactory(BOARD_URL, null, matching.deps)).not.toBeNull();
+
+    // Old pre-digest blueprintVersion or altered content digest is refused even at version 4
+    for (const staleBlueprintVersion of [
+      'burndown (0c6ff6f6/1f221aa4)',
+      'burndown (0c6ff6f6/1f221aa4#000000000000)',
+    ]) {
+      const mismatched = makeMemoryCache({
+        [FACTORY_CACHE_PATH]: JSON.stringify({
+          version: FACTORY_CACHE_VERSION,
+          url: BOARD_URL,
+          machine: null,
+          fetchedAtMs: FIXED_NOW,
+          factory: { ...freshFactory, blueprintVersion: staleBlueprintVersion },
+        }),
+      });
+      expect(await loadCachedFactory(BOARD_URL, null, mismatched.deps)).toBeNull();
+    }
+  });
+
+  test('H13b (item 3): derived factory cache-shape digest guard fails whenever cached output changes without raising FACTORY_CACHE_VERSION', async () => {
+    const RECORDED_CACHE_SHAPE = {
+      cacheVersion: 4,
+      digest: '5df67c493e56d35917d2e8c882cb7f079ae2b4e79a2644a895dcbe436eb8e307',
+    } as const;
+
+    const factory = buildFactorySnapshot([makeFixedBoardPage()], BURNDOWN_BLUEPRINT, FIXED_NOW);
+    const mem = makeMemoryCache();
+    const saveResult = await saveCachedFactory(
+      { url: BOARD_URL, machine: null, fetchedAtMs: FIXED_NOW, factory },
+      mem.deps,
+    );
+    expect(saveResult.saved).toBe(true);
+
+    const writtenRaw = mem.files.get(FACTORY_CACHE_PATH) ?? '';
+    const parsed = JSON.parse(writtenRaw) as Record<string, unknown>;
+    expect(parsed.version).toBe(FACTORY_CACHE_VERSION);
+    const { version: _ignoredVersion, ...cachedBody } = parsed;
+    const actualDigest = createHash('sha256').update(JSON.stringify(cachedBody)).digest('hex');
+
+    if (actualDigest !== RECORDED_CACHE_SHAPE.digest) {
+      throw new Error(
+        `Cached factory snapshot digest changed (${actualDigest} !== ${RECORDED_CACHE_SHAPE.digest}) while FACTORY_CACHE_VERSION is ${FACTORY_CACHE_VERSION}. Raise FACTORY_CACHE_VERSION in src/mods/spaces-plus/io/cache.ts and record the new { cacheVersion, digest } pair in tests/mods/spaces-plus/io.test.ts.`,
+      );
+    }
+    expect(FACTORY_CACHE_VERSION).toBe(RECORDED_CACHE_SHAPE.cacheVersion);
   });
 });

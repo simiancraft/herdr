@@ -23,7 +23,7 @@ import {
   STATION_UNAVAILABLE_GAP_H,
   STATION_UNAVAILABLE_LINE_H,
 } from '../../model/factory/layout.ts';
-import { resolveStationExitTarget } from '../../model/factory/routes.ts';
+import { isReviewReworkExit, resolveStationExitTarget } from '../../model/factory/routes.ts';
 import { filterLane } from '../../model/factory/station.ts';
 import { formatCardRefLabel } from '../../model/family.ts';
 import {
@@ -31,11 +31,11 @@ import {
   formatCardRowTooltip,
   shouldHideQueueCardPrefix,
 } from '../../model/format/card.ts';
-import { formatCountNoun } from '../../model/format/grammar.ts';
 import {
   formatExitCondition,
   formatExitConditionTooltip,
   formatPresenceNote,
+  formatStationInspectorSubtitle,
   formatStationMetricCells,
   formatStationQueueSummary,
   summarizeStationMetrics,
@@ -228,6 +228,7 @@ export function renderStationInspector(
         const conditionLabel = formatExitCondition(ex.condition);
         const conditionTooltip = formatExitConditionTooltip(ex.condition);
         if (target.kind === 'station') {
+          const isRework = isReviewReworkExit(station.phaseId, target.station.phaseId);
           return h_flex()
             .id(`exit-link-${station.id}-${absIdx}`)
             .w_full()
@@ -244,7 +245,26 @@ export function renderStationInspector(
               cx.stop_propagation();
               handlers.onFollowStationExit(factory.id, target.station.id, cx);
             })
-            .child(div().flex_none().text_color(t.link).child(`-> ${ex.label}`))
+            .child(
+              isRework
+                ? h_flex()
+                    .flex_none()
+                    .items_center()
+                    .gap(5)
+                    .child(div().text_color(t.link).child(`-> ${ex.label}`))
+                    .child(
+                      div()
+                        .px(4)
+                        .bg(t.cyanFill)
+                        .border(1)
+                        .border_color(t.cyan)
+                        .text_size(9.5)
+                        .font_semibold()
+                        .text_color(t.cyan)
+                        .child('Rework'),
+                    )
+                : div().flex_none().text_color(t.link).child(`-> ${ex.label}`),
+            )
             .child(
               div()
                 .min_w(0)
@@ -255,6 +275,7 @@ export function renderStationInspector(
             );
         }
         if (target.kind === 'unavailable') {
+          const isRework = isReviewReworkExit(station.phaseId, target.station.phaseId);
           return h_flex()
             .id(`exit-link-${station.id}-${absIdx}`)
             .w_full()
@@ -271,6 +292,19 @@ export function renderStationInspector(
                 .items_center()
                 .gap(5)
                 .child(div().text_color(t.textDim).child(`-> ${ex.label}`))
+                .when(isRework, (el) =>
+                  el.child(
+                    div()
+                      .px(4)
+                      .bg(t.cyanFill)
+                      .border(1)
+                      .border_color(t.cyan)
+                      .text_size(9.5)
+                      .font_semibold()
+                      .text_color(t.cyan)
+                      .child('Rework'),
+                  ),
+                )
                 .child(div().text_size(10).text_color(t.textDim).child('(Unavailable)')),
             )
             .child(
@@ -433,10 +467,20 @@ export function renderStationInspector(
   }
 
   const laneScrollHandle = props.laneScrollHandle ?? null;
-  const subtitle =
-    station?.presence === 'blueprint-only'
-      ? `${factory.name} · Unavailable on board`
-      : `${factory.name} · ${formatCountNoun(allLaneCards.length, 'recorded card', 'recorded cards')}`;
+  const subtitleInfo = formatStationInspectorSubtitle({
+    boardName: factory.name,
+    cardCount: allLaneCards.length,
+    oldestPlacedAtMs: station?.oldestPlacedAtMs ?? null,
+    nowMs,
+    unavailable: station?.presence === 'blueprint-only',
+  });
+  const subtitleEl = div()
+    .id('station-inspector-subtitle')
+    .text_size(12)
+    .text_color(t.textDim)
+    .truncate()
+    .tooltip(subtitleInfo.tooltip)
+    .child(subtitleInfo.text);
 
   return v_flex()
     .w(INSPECTOR_W)
@@ -451,7 +495,7 @@ export function renderStationInspector(
         isUnclassified
           ? 'Station: Unclassified'
           : `${station?.code ?? ''} · ${station?.label ?? ''}`,
-        subtitle,
+        subtitleEl,
       ),
     )
     .child(hairlineH(t))

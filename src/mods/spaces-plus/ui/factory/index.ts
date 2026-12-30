@@ -745,6 +745,7 @@ function renderReadyFactory(
         selection,
         family,
         familyCardIds,
+        nowMs,
         handlers,
       }),
     );
@@ -816,6 +817,7 @@ function renderReadyFactory(
       : null;
 
   return factoryWorkspaceLayout({
+    scrollHandle: props.scrollHandle ?? null,
     pauseBannerZone,
     statusBannerZone,
     cacheNoticeZone,

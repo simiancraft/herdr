@@ -8,10 +8,2017 @@ import { image as image3, View } from "gpui-kit";
 // src/mods/spaces-plus/io/cache.ts
 import { appHome, checking, readTextFile, writeTextFile } from "herdr";
 
+// src/mods/spaces-plus/model/blueprint.data.ts
+var BURNDOWN_BLUEPRINT = {
+  source: {
+    machine: "0c6ff6f6f2cfc0e940ba591a2baec3f6139370dd",
+    lanes: "1f221aa4e5c2d509478272b0f1f4b9021072aecb"
+  },
+  contentDigest: "93f19fe1abadd5d21ed2e456b41f4ecae7c93df058614a57562003db55fc8a79",
+  phases: [
+    { key: "appraisal", label: "Appraisal", emoji: "📏", color: "BLUE" },
+    { key: "ready", label: "Ready", emoji: "🟢", color: "GREEN" },
+    { key: "carving", label: "Carving", emoji: "🔪", color: "PURPLE" },
+    { key: "work", label: "Work", emoji: "🔨", color: "YELLOW" },
+    { key: "review", label: "Review", emoji: "🔍", color: "ORANGE" },
+    { key: "landing", label: "Landing", emoji: "🚀", color: "GREEN" },
+    { key: "waits", label: "Waits", emoji: "⏳", color: "GRAY" },
+    { key: "dead-letters", label: "Dead letters", emoji: "☠️", color: "RED" },
+    { key: "panel", label: "Panel", emoji: "⚖️", color: "ORANGE" },
+    { key: "human", label: "Human", emoji: "🙋", color: "PINK" },
+    { key: "terminal", label: "Done", emoji: "✅", color: "GRAY" }
+  ],
+  lanes: [
+    {
+      key: "A1",
+      phase: "appraisal",
+      name: "Inbox",
+      label: "📏 Inbox",
+      state: "ticket.appraisal.inbox",
+      role: "work"
+    },
+    {
+      key: "A2",
+      phase: "appraisal",
+      name: "Appraising",
+      label: "📏 Appraising",
+      state: "ticket.appraisal.appraising",
+      role: "work"
+    },
+    {
+      key: "A3",
+      phase: "appraisal",
+      name: "Confirming close",
+      label: "📏 Confirming close",
+      state: "ticket.appraisal.confirmingClose",
+      role: "work"
+    },
+    {
+      key: "B1",
+      phase: "ready",
+      name: "Ready",
+      label: "🟢 Ready",
+      state: "ticket.ready.ready",
+      role: "work"
+    },
+    {
+      key: "C1",
+      phase: "carving",
+      name: "To carve",
+      label: "🔪 To carve",
+      state: "ticket.carving.toCarve",
+      role: "work"
+    },
+    {
+      key: "C2",
+      phase: "carving",
+      name: "Carving",
+      label: "🔪 Carving",
+      state: "ticket.carving.carving",
+      role: "work"
+    },
+    {
+      key: "C3",
+      phase: "carving",
+      name: "Confirming cut",
+      label: "🔪 Confirming cut",
+      state: "ticket.carving.confirmingCut",
+      role: "work"
+    },
+    {
+      key: "C4",
+      phase: "carving",
+      name: "Spawning children",
+      label: "🔪 Spawning children",
+      state: "ticket.carving.spawningChildren",
+      role: "work"
+    },
+    {
+      key: "C5",
+      phase: "carving",
+      name: "Epic: children in flight",
+      label: "🔪 Epic: children in flight",
+      state: "ticket.carving.childrenInFlight",
+      role: "work"
+    },
+    {
+      key: "C6",
+      phase: "carving",
+      name: "Revisiting",
+      label: "🔪 Revisiting",
+      state: "ticket.carving.revisiting",
+      role: "work"
+    },
+    {
+      key: "C7",
+      phase: "carving",
+      name: "Rolling up",
+      label: "🔪 Rolling up",
+      state: "ticket.carving.rollingUp",
+      role: "work"
+    },
+    {
+      key: "D4",
+      phase: "work",
+      name: "Sent back",
+      label: "🔨 Sent back",
+      state: "ticket.work.sentBack",
+      role: "work"
+    },
+    {
+      key: "D1",
+      phase: "work",
+      name: "Coding",
+      label: "🔨 Coding",
+      state: "ticket.work.coding",
+      role: "work"
+    },
+    {
+      key: "D2",
+      phase: "work",
+      name: "Proving",
+      label: "🔨 Proving",
+      state: "ticket.work.proving",
+      role: "work"
+    },
+    {
+      key: "D3",
+      phase: "work",
+      name: "Drafted",
+      label: "🔨 Drafted",
+      state: "ticket.work.drafted",
+      role: "work"
+    },
+    {
+      key: "E1",
+      phase: "review",
+      name: "Ready for review",
+      label: "🔍 Ready for review",
+      state: "ticket.review.readyForReview",
+      role: "work"
+    },
+    {
+      key: "E2",
+      phase: "review",
+      name: "Evidence under review",
+      label: "🔍 Evidence under review",
+      state: "ticket.review.evidenceUnderReview",
+      role: "work"
+    },
+    {
+      key: "F1",
+      phase: "landing",
+      name: "Approved",
+      label: "🚀 Approved",
+      state: "ticket.landing.approved",
+      role: "work"
+    },
+    {
+      key: "F2",
+      phase: "landing",
+      name: "Catching up",
+      label: "🚀 Catching up",
+      state: "ticket.landing.catchingUp",
+      role: "work"
+    },
+    {
+      key: "F3",
+      phase: "landing",
+      name: "Checks pending",
+      label: "🚀 Checks pending",
+      state: "ticket.landing.checksPending",
+      role: "work"
+    },
+    {
+      key: "F4",
+      phase: "landing",
+      name: "Smoke",
+      label: "🚀 Smoke",
+      state: "ticket.landing.smoke",
+      role: "work"
+    },
+    {
+      key: "F5",
+      phase: "landing",
+      name: "Merging",
+      label: "🚀 Merging",
+      state: "ticket.landing.merging",
+      role: "work"
+    },
+    {
+      key: "W1",
+      phase: "waits",
+      name: "Blocked by sibling",
+      label: "⏳ Blocked by sibling",
+      state: "ticket.waits.blockedBySibling",
+      role: "work"
+    },
+    {
+      key: "W2",
+      phase: "waits",
+      name: "Paused by epic",
+      label: "⏳ Paused by epic",
+      state: "ticket.waits.pausedByEpic",
+      role: "work"
+    },
+    {
+      key: "W3",
+      phase: "waits",
+      name: "Claimed elsewhere",
+      label: "⏳ Claimed elsewhere",
+      state: "ticket.waits.claimedElsewhere",
+      role: "work"
+    },
+    {
+      key: "Q1",
+      phase: "dead-letters",
+      name: "Appraisal DLQ",
+      label: "☠️ Appraisal DLQ",
+      state: "ticket.deadLetters.appraisal",
+      role: "dlq"
+    },
+    {
+      key: "Q2",
+      phase: "dead-letters",
+      name: "Carve DLQ",
+      label: "☠️ Carve DLQ",
+      state: "ticket.deadLetters.carve",
+      role: "dlq"
+    },
+    {
+      key: "Q3",
+      phase: "dead-letters",
+      name: "Work DLQ",
+      label: "☠️ Work DLQ",
+      state: "ticket.deadLetters.work",
+      role: "dlq"
+    },
+    {
+      key: "Q4",
+      phase: "dead-letters",
+      name: "Review DLQ",
+      label: "☠️ Review DLQ",
+      state: "ticket.deadLetters.review",
+      role: "dlq"
+    },
+    {
+      key: "Q5",
+      phase: "dead-letters",
+      name: "Landing DLQ",
+      label: "☠️ Landing DLQ",
+      state: "ticket.deadLetters.landing",
+      role: "dlq"
+    },
+    {
+      key: "P1",
+      phase: "panel",
+      name: "Panel review",
+      label: "⚖️ Panel review",
+      state: "ticket.panel.reviewing",
+      role: "work"
+    },
+    {
+      key: "H1",
+      phase: "human",
+      name: "Needs decision",
+      label: "🙋 Needs decision",
+      state: "ticket.human.needsDecision",
+      role: "decision"
+    },
+    {
+      key: "H2",
+      phase: "human",
+      name: "Needs human",
+      label: "🙋 Needs human",
+      state: "ticket.human.needsHuman",
+      role: "decision"
+    },
+    {
+      key: "H3",
+      phase: "human",
+      name: "Parked",
+      label: "🙋 Parked",
+      state: "ticket.human.parked",
+      role: "parked"
+    },
+    {
+      key: "T1",
+      phase: "terminal",
+      name: "Merged",
+      label: "✅ Merged",
+      state: "ticket.terminal.merged",
+      role: "done"
+    },
+    {
+      key: "T2",
+      phase: "terminal",
+      name: "Closed without code",
+      label: "✅ Closed without code",
+      state: "ticket.terminal.closedWithoutCode",
+      role: "done"
+    },
+    {
+      key: "T3",
+      phase: "terminal",
+      name: "Verified on the floor",
+      label: "✅ Verified on the floor",
+      state: "ticket.terminal.verifiedOnFloor",
+      role: "done"
+    }
+  ],
+  edges: [
+    { from: "ticket.reconcile", to: "T1", event: "always", guard: "issueClosedByMerge" },
+    { from: "ticket.reconcile", to: "T2", event: "always", guard: "issueClosed" },
+    { from: "ticket.reconcile", to: "T1", event: "always", guard: "prMergedIssueOpen" },
+    { from: "ticket.reconcile", to: "H1", event: "always", guard: "labelNeedsDecision" },
+    { from: "ticket.reconcile", to: "H2", event: "always", guard: "labelNeedsHuman" },
+    { from: "ticket.reconcile", to: "H3", event: "always", guard: "labelParked" },
+    {
+      from: "ticket.reconcile",
+      to: "H1",
+      event: "always",
+      guard: "labelDeliberating and panelStale"
+    },
+    { from: "ticket.reconcile", to: "W3", event: "always", guard: "labelDeliberating" },
+    { from: "ticket.reconcile", to: "Q1", event: "always", guard: "labelDlqAppraise" },
+    { from: "ticket.reconcile", to: "Q2", event: "always", guard: "labelDlqCarve" },
+    { from: "ticket.reconcile", to: "Q3", event: "always", guard: "labelDlqWork" },
+    { from: "ticket.reconcile", to: "Q4", event: "always", guard: "labelDlqReview" },
+    { from: "ticket.reconcile", to: "Q5", event: "always", guard: "labelDlqLand" },
+    { from: "ticket.reconcile", to: "W2", event: "always", guard: "pausedByAncestor" },
+    { from: "ticket.reconcile", to: "W3", event: "always", guard: "foreignClaimLive" },
+    {
+      from: "ticket.reconcile",
+      to: "C4",
+      event: "always",
+      guard: "ownClaimLive and applyingRecord"
+    },
+    {
+      from: "ticket.reconcile",
+      to: "C6",
+      event: "always",
+      guard: "ownClaimLive and trunkFingerprintMoved"
+    },
+    {
+      from: "ticket.reconcile",
+      to: "C2",
+      event: "always",
+      guard: "ownClaimLive and oversizedNoRecord"
+    },
+    {
+      from: "ticket.reconcile",
+      to: "F1",
+      event: "always",
+      guard: "ownClaimLive and readyPr and verdictMerge"
+    },
+    { from: "ticket.reconcile", to: "E1", event: "always", guard: "ownClaimLive and readyPr" },
+    { from: "ticket.reconcile", to: "D3", event: "always", guard: "ownClaimLive and draftPr" },
+    { from: "ticket.reconcile", to: "D1", event: "always", guard: "ownClaimLive" },
+    { from: "ticket.reconcile", to: "Q3", event: "always", guard: "deadClaim and draftPr" },
+    {
+      from: "ticket.reconcile",
+      to: "E1",
+      event: "always",
+      guard: "deadClaim and readyPr and trustedVerdict"
+    },
+    { from: "ticket.reconcile", to: "E1", event: "always", guard: "readyPr" },
+    { from: "ticket.reconcile", to: "D3", event: "always", guard: "draftPr" },
+    { from: "ticket.reconcile", to: "C4", event: "always", guard: "applyingRecord" },
+    { from: "ticket.reconcile", to: "C5", event: "always", guard: "liveRecord or openChild" },
+    { from: "ticket.reconcile", to: "C7", event: "always", guard: "releasedLabel" },
+    { from: "ticket.reconcile", to: "W1", event: "always", guard: "blockerOpen" },
+    { from: "ticket.reconcile", to: "C1", event: "always", guard: "sizedOverCeiling" },
+    { from: "ticket.reconcile", to: "B1", event: "always", guard: "sizedWithinCeiling" },
+    { from: "ticket.reconcile", to: "A1", event: "always", guard: null },
+    { from: "ticket.appraisal", to: "Q1", event: "AGENT_FAILED", guard: null },
+    { from: "A1", to: "A2", event: "APPRAISER_DISPATCHED", guard: "lineActive" },
+    { from: "A1", to: "D1", event: "PERSON_DISPATCHED", guard: "noOpenPr" },
+    { from: "A2", to: "T2", event: "APPRAISED", guard: "verdictIsClose and closesUnconfirmed" },
+    { from: "A2", to: "A3", event: "APPRAISED", guard: "verdictIsClose" },
+    {
+      from: "A2",
+      to: "P1",
+      event: "APPRAISED",
+      guard: "verdictNeedsDecision and panelAvailable and panelsUnderCap"
+    },
+    { from: "A2", to: "H1", event: "APPRAISED", guard: "verdictNeedsDecision" },
+    { from: "A2", to: "H2", event: "APPRAISED", guard: "verdictNeedsHuman" },
+    { from: "A2", to: "C1", event: "APPRAISED", guard: "sizedOverCeiling" },
+    { from: "A2", to: "B1", event: "APPRAISED", guard: "sizedWithinCeiling" },
+    { from: "A2", to: "C7", event: "APPRAISED", guard: "appraisalsUnderCap and releasedLabel" },
+    { from: "A2", to: "A1", event: "APPRAISED", guard: "appraisalsUnderCap" },
+    { from: "A2", to: "Q1", event: "APPRAISED", guard: null },
+    { from: "A2", to: "C7", event: "AGENT_FAILED", guard: "appraisalsUnderCap and releasedLabel" },
+    { from: "A2", to: "A1", event: "AGENT_FAILED", guard: "appraisalsUnderCap" },
+    { from: "A2", to: "Q1", event: "AGENT_FAILED", guard: null },
+    { from: "A3", to: "T2", event: "CONFIRMED", guard: null },
+    {
+      from: "A3",
+      to: "C7",
+      event: "DISPUTED",
+      guard: "closeByAppraiser and firstDisputedClose and releasedLabel"
+    },
+    { from: "A3", to: "A1", event: "DISPUTED", guard: "closeByAppraiser and firstDisputedClose" },
+    { from: "A3", to: "H2", event: "DISPUTED", guard: null },
+    {
+      from: "A3",
+      to: "B1",
+      event: "AGENT_FAILED",
+      guard: "closeByWorker and attemptsUnderCap and noOpenPr"
+    },
+    { from: "A3", to: "Q3", event: "AGENT_FAILED", guard: "closeByWorker" },
+    { from: "A3", to: "C7", event: "AGENT_FAILED", guard: "appraisalsUnderCap and releasedLabel" },
+    { from: "A3", to: "A1", event: "AGENT_FAILED", guard: "appraisalsUnderCap" },
+    { from: "A3", to: "Q1", event: "AGENT_FAILED", guard: null },
+    { from: "B1", to: "D1", event: "DISPATCHED", guard: "lineActive and noOpenPr" },
+    { from: "B1", to: "W1", event: "BLOCKER_OPENED", guard: null },
+    { from: "B1", to: "W2", event: "PAUSED_BY_TRUNK", guard: null },
+    { from: "ticket.carving", to: "Q2", event: "AGENT_FAILED", guard: null },
+    { from: "C1", to: "C2", event: "KNIFE_DISPATCHED", guard: "lineActive" },
+    { from: "C2", to: "C3", event: "CUT_PROPOSED", guard: null },
+    {
+      from: "C2",
+      to: "P1",
+      event: "KNIFE_VERDICT",
+      guard: "verdictTooUncertain and panelAvailable and panelsUnderCap"
+    },
+    { from: "C2", to: "H1", event: "KNIFE_VERDICT", guard: "verdictTooUncertain" },
+    {
+      from: "C2",
+      to: "H2",
+      event: "KNIFE_VERDICT",
+      guard: "verdictIndivisible or verdictSmallEnough or verdictNothingLeft"
+    },
+    { from: "C2", to: "C7", event: "KNIFE_VERDICT", guard: "carvesUnderCap and releasedLabel" },
+    { from: "C2", to: "C1", event: "KNIFE_VERDICT", guard: "carvesUnderCap" },
+    { from: "C2", to: "Q2", event: "KNIFE_VERDICT", guard: null },
+    { from: "C2", to: "C7", event: "AGENT_FAILED", guard: "carvesUnderCap and releasedLabel" },
+    { from: "C2", to: "C1", event: "AGENT_FAILED", guard: "carvesUnderCap" },
+    { from: "C2", to: "Q2", event: "AGENT_FAILED", guard: null },
+    { from: "C3", to: "C4", event: "CUT_CONFIRMED", guard: null },
+    {
+      from: "C3",
+      to: "B1",
+      event: "OPINION_CONFIRMED",
+      guard: "verdictSmallEnough and firstCarving"
+    },
+    {
+      from: "C3",
+      to: "B1",
+      event: "OPINION_CONFIRMED",
+      guard: "verdictIndivisible and firstCarving"
+    },
+    {
+      from: "C3",
+      to: "C7",
+      event: "OPINION_CONFIRMED",
+      guard: "verdictNothingLeft and firstCarving"
+    },
+    {
+      from: "C3",
+      to: "P1",
+      event: "OPINION_CONFIRMED",
+      guard: "verdictTooUncertain and panelAvailable and panelsUnderCap"
+    },
+    { from: "C3", to: "H1", event: "OPINION_CONFIRMED", guard: "verdictTooUncertain" },
+    { from: "C3", to: "H2", event: "OPINION_CONFIRMED", guard: null },
+    { from: "C3", to: "C2", event: "CUT_DISPUTED", guard: "carveRoundsUnderCap" },
+    { from: "C3", to: "Q2", event: "CUT_DISPUTED", guard: null },
+    { from: "C3", to: "C7", event: "AGENT_FAILED", guard: "carvesUnderCap and releasedLabel" },
+    { from: "C3", to: "C1", event: "AGENT_FAILED", guard: "carvesUnderCap" },
+    { from: "C3", to: "Q2", event: "AGENT_FAILED", guard: null },
+    { from: "C4", to: "C5", event: "SPAWN_COMPLETE", guard: null },
+    { from: "C4", to: "Q2", event: "AGENT_FAILED", guard: null },
+    { from: "C5", to: "C6", event: "FINGERPRINT_CHANGED", guard: "lineActive" },
+    { from: "C5", to: "C6", event: "ALL_CHILDREN_CLOSED", guard: "lineActive" },
+    { from: "C6", to: "B1", event: "REVISITED", guard: "verdictIndivisible and childlessRecord" },
+    { from: "C6", to: "C5", event: "REVISITED", guard: "verdictStillGood" },
+    { from: "C6", to: "C4", event: "REVISITED", guard: "verdictAmend" },
+    { from: "C6", to: "C7", event: "REVISITED", guard: "verdictExhausted" },
+    {
+      from: "C6",
+      to: "P1",
+      event: "REVISITED",
+      guard: "verdictQuestion and panelAvailable and panelsUnderCap"
+    },
+    { from: "C6", to: "H1", event: "REVISITED", guard: "verdictQuestion" },
+    { from: "C6", to: "H2", event: "REVISITED", guard: "verdictIndivisible" },
+    { from: "C6", to: "Q2", event: "REVISITED", guard: null },
+    { from: "C6", to: "Q2", event: "CAP_REACHED", guard: null },
+    { from: "C6", to: "C5", event: "AGENT_FAILED", guard: "carvesUnderCap" },
+    { from: "C6", to: "Q2", event: "AGENT_FAILED", guard: null },
+    { from: "C7", to: "T2", event: "ROLLED_UP", guard: "nothingRemains" },
+    { from: "C7", to: "C5", event: "ROLLED_UP", guard: "liveRecord" },
+    { from: "C7", to: "C1", event: "ROLLED_UP", guard: "sizedOverCeiling" },
+    { from: "C7", to: "B1", event: "ROLLED_UP", guard: "sizedWithinCeiling" },
+    { from: "C7", to: "A2", event: "ROLLED_UP", guard: null },
+    { from: "ticket.work", to: "A3", event: "WORKER_VERDICT", guard: "verdictIsClose" },
+    {
+      from: "ticket.work",
+      to: "P1",
+      event: "WORKER_VERDICT",
+      guard: "verdictNeedsDecision and panelAvailable and panelsUnderCap"
+    },
+    { from: "ticket.work", to: "H1", event: "WORKER_VERDICT", guard: "verdictNeedsDecision" },
+    { from: "ticket.work", to: "H2", event: "WORKER_VERDICT", guard: "verdictNeedsHuman" },
+    {
+      from: "ticket.work",
+      to: "C1",
+      event: "WORKER_VERDICT",
+      guard: "verdictOutOfBandOverCeiling"
+    },
+    {
+      from: "ticket.work",
+      to: "B1",
+      event: "WORKER_VERDICT",
+      guard: "attemptsUnderCap and noOpenPr"
+    },
+    { from: "ticket.work", to: "Q3", event: "WORKER_VERDICT", guard: null },
+    {
+      from: "ticket.work",
+      to: "B1",
+      event: "AGENT_FAILED",
+      guard: "attemptsUnderCap and noOpenPr"
+    },
+    { from: "ticket.work", to: "Q3", event: "AGENT_FAILED", guard: null },
+    { from: "D4", to: "D2", event: "CODED", guard: null },
+    { from: "D4", to: "A3", event: "WORKER_VERDICT", guard: "verdictIsClose" },
+    {
+      from: "D4",
+      to: "P1",
+      event: "WORKER_VERDICT",
+      guard: "verdictNeedsDecision and panelAvailable and panelsUnderCap"
+    },
+    { from: "D4", to: "H1", event: "WORKER_VERDICT", guard: "verdictNeedsDecision" },
+    { from: "D4", to: "H2", event: "WORKER_VERDICT", guard: "verdictNeedsHuman" },
+    { from: "D4", to: "C1", event: "WORKER_VERDICT", guard: "verdictOutOfBandOverCeiling" },
+    { from: "D4", to: "Q3", event: "AGENT_FAILED", guard: null },
+    { from: "D1", to: "D2", event: "CODED", guard: null },
+    { from: "D1", to: "D2", event: "PROOF_ONLY", guard: null },
+    { from: "D1", to: "A3", event: "WORKER_VERDICT", guard: "verdictIsClose" },
+    {
+      from: "D1",
+      to: "P1",
+      event: "WORKER_VERDICT",
+      guard: "verdictNeedsDecision and panelAvailable and panelsUnderCap"
+    },
+    { from: "D1", to: "H1", event: "WORKER_VERDICT", guard: "verdictNeedsDecision" },
+    { from: "D1", to: "H2", event: "WORKER_VERDICT", guard: "verdictNeedsHuman" },
+    { from: "D1", to: "C1", event: "WORKER_VERDICT", guard: "verdictOutOfBandOverCeiling" },
+    { from: "D2", to: "E1", event: "PROVED", guard: null },
+    { from: "D2", to: "D1", event: "PROOF_REFUSED", guard: "attemptsUnderCap" },
+    { from: "D2", to: "Q3", event: "PROOF_REFUSED", guard: null },
+    { from: "D2", to: "B1", event: "AGENT_FAILED", guard: "attemptsUnderCap and noOpenPr" },
+    { from: "D2", to: "Q3", event: "AGENT_FAILED", guard: null },
+    { from: "D3", to: "E1", event: "PR_READY", guard: null },
+    { from: "D3", to: "F2", event: "RESUMED", guard: "behindBase" },
+    { from: "D3", to: "D2", event: "RESUMED", guard: null },
+    { from: "D3", to: "F2", event: "REDRIVEN", guard: "prExists and behindBase" },
+    { from: "D3", to: "D4", event: "REDRIVEN", guard: "prExists" },
+    { from: "D3", to: "ticket.reconcile", event: "REDRIVEN", guard: null },
+    { from: "D3", to: "Q3", event: "RUN_DIED", guard: null },
+    { from: "ticket.review", to: "Q4", event: "AGENT_FAILED", guard: null },
+    { from: "E1", to: "F2", event: "REVIEWER_DISPATCHED", guard: "behindBase" },
+    { from: "E1", to: "E2", event: "REVIEWER_DISPATCHED", guard: null },
+    { from: "E1", to: "F1", event: "RESUMED", guard: "approvalStandsAtHead" },
+    { from: "E1", to: "F2", event: "RESUMED", guard: "behindBase" },
+    { from: "E1", to: "D2", event: "RESUMED", guard: null },
+    { from: "E1", to: "F2", event: "REDRIVEN", guard: "prExists and behindBase" },
+    { from: "E1", to: "D4", event: "REDRIVEN", guard: "prExists" },
+    { from: "E1", to: "ticket.reconcile", event: "REDRIVEN", guard: null },
+    { from: "E1", to: "D3", event: "PR_TO_DRAFT", guard: null },
+    { from: "E1", to: "Q3", event: "UNDECLARED_WORK", guard: null },
+    { from: "E2", to: "F1", event: "REVIEWED", guard: "decisionMerge" },
+    { from: "E2", to: "F2", event: "REVIEWED", guard: "reviewRoundsUnderCap and behindBase" },
+    {
+      from: "E2",
+      to: "D2",
+      event: "REVIEWED",
+      guard: "decisionGatherMore and reviewRoundsUnderCap"
+    },
+    { from: "E2", to: "D4", event: "REVIEWED", guard: "reviewRoundsUnderCap" },
+    { from: "E2", to: "Q4", event: "REVIEWED", guard: null },
+    { from: "E2", to: "Q4", event: "AGENT_FAILED", guard: null },
+    { from: "E2", to: "D3", event: "PR_TO_DRAFT", guard: null },
+    { from: "ticket.landing", to: "Q5", event: "AGENT_FAILED", guard: null },
+    { from: "F1", to: "H3", event: "BOUNDARY_REFUSED", guard: null },
+    { from: "F1", to: "E1", event: "HEAD_MOVED", guard: null },
+    { from: "F1", to: "F2", event: "FRONT_OF_QUEUE", guard: "behindBase" },
+    { from: "F1", to: "F3", event: "FRONT_OF_QUEUE", guard: null },
+    { from: "F2", to: "D2", event: "CAUGHT_UP", guard: "resuming" },
+    {
+      from: "F2",
+      to: "F3",
+      event: "CAUGHT_UP",
+      guard: "standingVerdictMerge and movementOutsideClosure and netChangeIntact"
+    },
+    {
+      from: "F2",
+      to: "E1",
+      event: "CAUGHT_UP",
+      guard: "standingVerdictMerge and refreshesUnderCap"
+    },
+    {
+      from: "F2",
+      to: "D2",
+      event: "CAUGHT_UP",
+      guard: "standingVerdictGatherMore and reviewRoundsUnderCap"
+    },
+    {
+      from: "F2",
+      to: "D4",
+      event: "CAUGHT_UP",
+      guard: "standingVerdictRejection and reviewRoundsUnderCap"
+    },
+    {
+      from: "F2",
+      to: "Q4",
+      event: "CAUGHT_UP",
+      guard: "standingVerdictRejection or standingVerdictGatherMore"
+    },
+    {
+      from: "F2",
+      to: "E1",
+      event: "CAUGHT_UP",
+      guard: "noVerdictYet and movementOutsideClosure and netChangeIntact"
+    },
+    { from: "F2", to: "D2", event: "CAUGHT_UP", guard: "noVerdictYet and refreshesUnderCap" },
+    { from: "F2", to: "Q5", event: "CAUGHT_UP", guard: null },
+    { from: "F2", to: "Q5", event: "CONFLICT", guard: null },
+    {
+      from: "F3",
+      to: "F2",
+      event: "CHECKS",
+      guard: "checksGreen and behindBase and refreshesUnderCap"
+    },
+    { from: "F3", to: "Q5", event: "CHECKS", guard: "checksGreen and behindBase" },
+    { from: "F3", to: "F4", event: "CHECKS", guard: "checksGreen and smokeConfigured" },
+    { from: "F3", to: "F5", event: "CHECKS", guard: "checksGreen" },
+    { from: "F3", to: "Q5", event: "CHECKS", guard: null },
+    {
+      from: "F4",
+      to: "F2",
+      event: "SMOKE",
+      guard: "smokePassed and behindBase and refreshesUnderCap"
+    },
+    { from: "F4", to: "Q5", event: "SMOKE", guard: "smokePassed and behindBase" },
+    { from: "F4", to: "F5", event: "SMOKE", guard: "smokePassed" },
+    { from: "F4", to: "Q5", event: "SMOKE", guard: null },
+    { from: "F5", to: "T1", event: "MERGED", guard: null },
+    { from: "F5", to: "H3", event: "ISSUE_CHANGED_UNDER_REVIEW", guard: null },
+    { from: "F5", to: "F2", event: "BASE_MOVED_WHILE_WAITING", guard: "refreshesUnderCap" },
+    { from: "F5", to: "Q5", event: "BASE_MOVED_WHILE_WAITING", guard: null },
+    { from: "F5", to: "Q5", event: "MERGE_UNREPORTED", guard: null },
+    { from: "F5", to: "Q5", event: "LINE_GAVE_UP", guard: null },
+    { from: "W1", to: "ticket.reconcile", event: "BLOCKER_CLOSED", guard: "blockerCompleted" },
+    { from: "W1", to: "ticket.reconcile", event: "BLOCKER_CLOSED", guard: "hasOpenParent" },
+    { from: "W1", to: "H2", event: "BLOCKER_CLOSED", guard: null },
+    { from: "W2", to: "ticket.reconcile", event: "PAUSE_LIFTED", guard: null },
+    { from: "W3", to: "ticket.reconcile", event: "CLAIM_RELEASED", guard: null },
+    { from: "W3", to: "ticket.reconcile", event: "CLAIM_EXPIRED", guard: null },
+    { from: "Q1", to: "A2", event: "TRIAGED", guard: "decisionRetry and redrivesUnderCap" },
+    { from: "Q1", to: "H2", event: "TRIAGED", guard: null },
+    { from: "Q1", to: "Q1", event: "AGENT_FAILED", guard: null },
+    { from: "Q2", to: "C6", event: "REDRIVEN", guard: "liveRecord or openChild" },
+    { from: "Q2", to: "C1", event: "REDRIVEN", guard: null },
+    {
+      from: "Q2",
+      to: "C4",
+      event: "TRIAGED",
+      guard: "decisionRetry and redrivesUnderCap and applyingRecord"
+    },
+    { from: "Q2", to: "C2", event: "TRIAGED", guard: "decisionRetry and redrivesUnderCap" },
+    { from: "Q2", to: "H2", event: "TRIAGED", guard: null },
+    { from: "Q2", to: "Q2", event: "AGENT_FAILED", guard: null },
+    { from: "Q3", to: "F2", event: "REDRIVEN", guard: "prExists and behindBase" },
+    { from: "Q3", to: "D4", event: "REDRIVEN", guard: "prExists" },
+    { from: "Q3", to: "ticket.reconcile", event: "REDRIVEN", guard: null },
+    { from: "Q3", to: "C1", event: "TRIAGED", guard: "decisionOversize" },
+    {
+      from: "Q3",
+      to: "F2",
+      event: "TRIAGED",
+      guard: "decisionRetry and redrivesUnderCap and prExists and behindBase"
+    },
+    {
+      from: "Q3",
+      to: "D2",
+      event: "TRIAGED",
+      guard: "decisionRetry and redrivesUnderCap and readyPr"
+    },
+    {
+      from: "Q3",
+      to: "D3",
+      event: "TRIAGED",
+      guard: "decisionRetry and redrivesUnderCap and draftPr"
+    },
+    { from: "Q3", to: "D1", event: "TRIAGED", guard: "decisionRetry and redrivesUnderCap" },
+    { from: "Q3", to: "H3", event: "TRIAGED", guard: "prExists" },
+    { from: "Q3", to: "H2", event: "TRIAGED", guard: null },
+    { from: "Q3", to: "Q3", event: "AGENT_FAILED", guard: null },
+    { from: "Q4", to: "F2", event: "REDRIVEN", guard: "prExists and behindBase" },
+    { from: "Q4", to: "D4", event: "REDRIVEN", guard: "prExists" },
+    { from: "Q4", to: "ticket.reconcile", event: "REDRIVEN", guard: null },
+    { from: "Q4", to: "E1", event: "TRIAGED", guard: "decisionRerunReviewer and redrivesUnderCap" },
+    {
+      from: "Q4",
+      to: "F2",
+      event: "TRIAGED",
+      guard: "decisionRetry and redrivesUnderCap and behindBase"
+    },
+    { from: "Q4", to: "D4", event: "TRIAGED", guard: "decisionRetry and redrivesUnderCap" },
+    {
+      from: "Q4",
+      to: "P1",
+      event: "TRIAGED",
+      guard: "decisionDesignObjection and panelAvailable and panelsUnderCap"
+    },
+    { from: "Q4", to: "H1", event: "TRIAGED", guard: "decisionDesignObjection" },
+    { from: "Q4", to: "H3", event: "TRIAGED", guard: null },
+    { from: "Q4", to: "Q4", event: "AGENT_FAILED", guard: null },
+    { from: "Q5", to: "F2", event: "REDRIVEN", guard: "prExists and behindBase" },
+    { from: "Q5", to: "D4", event: "REDRIVEN", guard: "prExists" },
+    { from: "Q5", to: "ticket.reconcile", event: "REDRIVEN", guard: null },
+    {
+      from: "Q5",
+      to: "F2",
+      event: "TRIAGED",
+      guard: "decisionResolveConflict and redrivesUnderCap"
+    },
+    { from: "Q5", to: "F1", event: "TRIAGED", guard: "decisionRetry and redrivesUnderCap" },
+    { from: "Q5", to: "H3", event: "TRIAGED", guard: null },
+    { from: "Q5", to: "Q5", event: "AGENT_FAILED", guard: null },
+    { from: "P1", to: "C6", event: "PANEL_PROCEED", guard: "isTrunk" },
+    { from: "P1", to: "A1", event: "PANEL_PROCEED", guard: null },
+    { from: "P1", to: "H1", event: "PANEL_HOLD", guard: null },
+    { from: "H1", to: "C6", event: "HOLD_REMOVED", guard: "isTrunk" },
+    { from: "H1", to: "A1", event: "HOLD_REMOVED", guard: null },
+    { from: "H2", to: "ticket.reconcile", event: "HOLD_REMOVED", guard: null },
+    { from: "H3", to: "ticket.reconcile", event: "HOLD_REMOVED", guard: null },
+    { from: "H3", to: "F2", event: "REDRIVEN", guard: "prExists and behindBase" },
+    { from: "H3", to: "D4", event: "REDRIVEN", guard: "prExists" },
+    { from: "H3", to: "ticket.reconcile", event: "REDRIVEN", guard: null },
+    { from: "H3", to: "T1", event: "LANDED_BY_HAND", guard: null },
+    { from: "T1", to: "T3", event: "WALKED", guard: "walkPassed" },
+    { from: "T1", to: "T1", event: "WALKED", guard: null },
+    { from: "T1", to: "ticket.reconcile", event: "REOPENED", guard: null },
+    { from: "T2", to: "ticket.reconcile", event: "REOPENED", guard: null },
+    { from: "T3", to: "ticket.reconcile", event: "REOPENED", guard: null }
+  ],
+  globalEdges: [
+    { from: "ticket", to: "T1", event: "ISSUE_CLOSED", guard: "aMergedPrReferencesIt" },
+    { from: "ticket", to: "T2", event: "ISSUE_CLOSED", guard: null },
+    { from: "ticket", to: "T1", event: "PR_MERGED", guard: null },
+    { from: "ticket", to: "H1", event: "HOLD_ADDED_BY_PERSON", guard: "holdIsNeedsDecision" },
+    { from: "ticket", to: "H2", event: "HOLD_ADDED_BY_PERSON", guard: "holdIsNeedsHuman" },
+    { from: "ticket", to: "H3", event: "HOLD_ADDED_BY_PERSON", guard: "holdIsParked" },
+    { from: "ticket", to: "ticket.offBoard", event: "SKIPPED", guard: null },
+    { from: "ticket", to: "W3", event: "FOREIGN_CLAIM", guard: null },
+    { from: "ticket", to: "ticket.reconcile", event: "RUN_STARTED", guard: null },
+    { from: "ticket", to: "ticket.reconcile", event: "HAND_MOVED", guard: null }
+  ]
+};
+
+// src/mods/spaces-plus/model/family.ts
+function cardRefKey(repository, number) {
+  if (number === null) return null;
+  const repo = repository?.trim().toLowerCase() ?? "";
+  return repo.length > 0 ? `${repo}#${number}` : `#${number}`;
+}
+function cardIdentityKey(card) {
+  return cardRefKey(card.repository, card.number);
+}
+function cardParentKey(card) {
+  return cardRefKey(card.parentRepository, card.parentNumber);
+}
+function parseCardRefKey(key) {
+  const trimmed = key.trim();
+  const hash = trimmed.lastIndexOf("#");
+  if (hash < 0) return { repository: null, number: null };
+  const repoPart = trimmed.slice(0, hash).trim();
+  const numPart = Number(trimmed.slice(hash + 1));
+  return {
+    repository: repoPart.length > 0 ? repoPart : null,
+    number: Number.isInteger(numPart) ? numPart : null
+  };
+}
+function formatCardRefLabel(key, currentRepository, ambiguousNumbers) {
+  const { repository, number } = parseCardRefKey(key);
+  if (number === null) return key;
+  const current = currentRepository?.trim().toLowerCase() ?? "";
+  if (repository !== null && (repository.toLowerCase() !== current || (ambiguousNumbers?.has(number) ?? false))) {
+    return `${repository}#${number}`;
+  }
+  return `#${number}`;
+}
+var COMPACT_FAMILY_BANNER_MAX_W = 600;
+function isCompactFamilyBanner(canvasWidth) {
+  return canvasWidth < COMPACT_FAMILY_BANNER_MAX_W;
+}
+function formatFamilyBannerText(family, currentRepository, ambiguousNumbers, compact = false) {
+  const count = family.childIssueIds.length;
+  const childWord = count === 1 ? "child" : "children";
+  const ref = formatCardRefLabel(family.familyKey, currentRepository, ambiguousNumbers);
+  if (compact) {
+    return `⑂ Parent ${ref} · ${count} ${childWord}`;
+  }
+  return `⑂ Family filter · Parent ${ref} (${count} ${childWord} highlighted; unrelated work dimmed)`;
+}
+function formatFamilyBadgeText(hasParent, childCount) {
+  if (!hasParent && childCount <= 0) return null;
+  if (hasParent && childCount > 0) return `⑂ parent + ${childCount}`;
+  if (hasParent) return "⑂ parent";
+  return `⑂ ${childCount}`;
+}
+function resolveCardBlockers(card, cardByKey, ambiguousNumbers) {
+  const shownCount = card.blockedByKeys.length;
+  const totalReported = card.blockedByTotal !== null && Number.isInteger(card.blockedByTotal) && card.blockedByTotal >= 0 ? card.blockedByTotal : null;
+  if (shownCount === 0 && (totalReported === null || totalReported === 0)) {
+    return null;
+  }
+  const entries = card.blockedByKeys.map((key) => {
+    const normalized = key.trim().toLowerCase();
+    const blockerCard = cardByKey.get(normalized) ?? null;
+    if (blockerCard !== null) {
+      const displayKey = blockerCard.number !== null && blockerCard.repository !== null ? `${blockerCard.repository}#${blockerCard.number}` : key;
+      const stateLabel = blockerCard.trackerState === "open" ? "Open" : blockerCard.trackerState === "closed" ? "Closed" : null;
+      return {
+        kind: "card",
+        key: normalized,
+        label: formatCardRefLabel(displayKey, card.repository, ambiguousNumbers),
+        card: blockerCard,
+        stateLabel
+      };
+    }
+    return {
+      kind: "off-board",
+      key: normalized,
+      label: formatCardRefLabel(key, card.repository, ambiguousNumbers)
+    };
+  });
+  const truncated = totalReported !== null && totalReported > shownCount;
+  let countLabel;
+  if (truncated) {
+    countLabel = `showing ${shownCount} of ${totalReported}`;
+  } else if (totalReported !== null && totalReported === shownCount) {
+    countLabel = String(totalReported);
+  } else {
+    countLabel = `${shownCount} shown`;
+  }
+  return {
+    entries,
+    countLabel,
+    truncated,
+    totalReported
+  };
+}
+function computeFamily(factory, familyKey) {
+  const normalizedKey = familyKey.trim().toLowerCase();
+  const parsedRef = parseCardRefKey(normalizedKey);
+  const parentCard = factory.cards.find((card) => cardIdentityKey(card) === normalizedKey) ?? null;
+  const parentIssueId = parentCard ? parentCard.id : null;
+  const parentStationId = parentCard ? parentCard.stationId : null;
+  const parentChildKeys = new Set(
+    parentCard ? parentCard.childKeys.map((k) => k.trim().toLowerCase()) : []
+  );
+  const childIssueIds = [];
+  const childIssueIdSet = /* @__PURE__ */ new Set();
+  const childCards = [];
+  for (const card of factory.cards) {
+    const key = cardIdentityKey(card);
+    if (parentCard !== null && card.id === parentCard.id) continue;
+    if (key !== null && key === normalizedKey) continue;
+    const matchesByParentField = cardParentKey(card) === normalizedKey;
+    const matchesByParentList = key !== null && parentChildKeys.has(key);
+    if ((matchesByParentField || matchesByParentList) && !childIssueIdSet.has(card.id)) {
+      childIssueIdSet.add(card.id);
+      childIssueIds.push(card.id);
+      childCards.push(card);
+    }
+  }
+  const blockingSet = /* @__PURE__ */ new Set();
+  if (parentCard !== null) {
+    for (const blocker of parentCard.blockedByKeys) {
+      blockingSet.add(blocker);
+    }
+  }
+  for (const child of childCards) {
+    for (const blocker of child.blockedByKeys) {
+      blockingSet.add(blocker);
+    }
+  }
+  const blockingKeys = [...blockingSet].sort((a, b) => a.localeCompare(b));
+  const byStation = [];
+  for (const station of factory.stations) {
+    let highlighted = 0;
+    for (const cardId of station.cardIds) {
+      if (childIssueIdSet.has(cardId)) {
+        highlighted += 1;
+      }
+    }
+    const containsParent = parentCard !== null && parentStationId === station.id;
+    if (highlighted > 0 || containsParent) {
+      byStation.push({
+        stationId: station.id,
+        stationLabel: station.label,
+        highlighted,
+        total: station.cardIds.length,
+        containsParent
+      });
+    }
+  }
+  let unclassifiedHighlighted = 0;
+  for (const cardId of factory.unclassifiedCardIds) {
+    if (childIssueIdSet.has(cardId)) {
+      unclassifiedHighlighted += 1;
+    }
+  }
+  const unclassifiedContainsParent = parentCard !== null && parentStationId === null && factory.unclassifiedCardIds.includes(parentCard.id);
+  if (unclassifiedHighlighted > 0 || unclassifiedContainsParent) {
+    byStation.push({
+      stationId: null,
+      stationLabel: "Unclassified",
+      highlighted: unclassifiedHighlighted,
+      total: factory.unclassifiedCardIds.length,
+      containsParent: unclassifiedContainsParent
+    });
+  }
+  const memberIssueIdSet = new Set(childIssueIdSet);
+  if (parentIssueId !== null) {
+    memberIssueIdSet.add(parentIssueId);
+  }
+  return {
+    familyKey: normalizedKey,
+    epicNumber: parentCard?.number ?? parsedRef.number,
+    epicRepository: parentCard?.repository ?? parsedRef.repository,
+    parentIssueId,
+    parentStationId,
+    childIssueIds,
+    childIssueIdSet,
+    memberIssueIdSet,
+    blockingKeys,
+    byStation
+  };
+}
+
+// src/mods/spaces-plus/model/kind.ts
+var ISSUE_TYPE_ENTRIES = [
+  ["feature", "feature"],
+  ["enhancement", "feature"],
+  ["story", "feature"],
+  ["epic", "feature"],
+  ["bug", "fix"],
+  ["fix", "fix"],
+  ["defect", "fix"],
+  ["incident", "fix"],
+  ["regression", "fix"],
+  ["test", "test"],
+  ["tests", "test"],
+  ["testing", "test"],
+  ["qa", "test"],
+  ["refactor", "refactor"],
+  ["refactoring", "refactor"],
+  ["cleanup", "refactor"],
+  ["tech-debt", "refactor"],
+  ["tech debt", "refactor"],
+  ["docs", "docs"],
+  ["doc", "docs"],
+  ["documentation", "docs"]
+];
+var ISSUE_TYPE_MAP = new Map(ISSUE_TYPE_ENTRIES);
+var LABEL_TERM_MAP = new Map([
+  ...ISSUE_TYPE_ENTRIES,
+  ["feat", "feature"],
+  ["bugfix", "fix"],
+  ["hotfix", "fix"]
+]);
+var TITLE_PREFIX_MAP = /* @__PURE__ */ new Map([
+  ["feat", "feature"],
+  ["feature", "feature"],
+  ["fix", "fix"],
+  ["bug", "fix"],
+  ["bugfix", "fix"],
+  ["hotfix", "fix"],
+  ["test", "test"],
+  ["tests", "test"],
+  ["refactor", "refactor"],
+  ["docs", "docs"],
+  ["doc", "docs"]
+]);
+var LABEL_PREFIX_PATTERN = /^(?:type|kind|category|issue-type)\s*[:/]\s*(.+)$/i;
+var TITLE_PREFIX_PATTERN = /^([a-z]+)(?:\([^)\r\n]+\))?!?:/i;
+function normalizeToken(raw) {
+  return raw.trim().toLowerCase().replace(/\s+/g, " ");
+}
+function classifyIssueType(issueType) {
+  if (typeof issueType !== "string") return null;
+  const normalized = normalizeToken(issueType);
+  if (normalized.length === 0) return null;
+  return ISSUE_TYPE_MAP.get(normalized) ?? null;
+}
+function classifySingleLabel(rawLabel) {
+  const trimmed = rawLabel.trim();
+  if (trimmed.length === 0) return null;
+  const prefixed = LABEL_PREFIX_PATTERN.exec(trimmed);
+  const candidate = prefixed?.[1] ?? trimmed;
+  const normalized = normalizeToken(candidate);
+  return LABEL_TERM_MAP.get(normalized) ?? null;
+}
+function classifyLabels(labels) {
+  if (!labels || labels.length === 0) {
+    return { kind: null, conflict: false };
+  }
+  const found = /* @__PURE__ */ new Set();
+  for (const label of labels) {
+    const kind = classifySingleLabel(label);
+    if (kind !== null) {
+      found.add(kind);
+    }
+  }
+  if (found.size === 0) {
+    return { kind: null, conflict: false };
+  }
+  if (found.size > 1) {
+    return { kind: null, conflict: true };
+  }
+  const [only] = found;
+  return { kind: only ?? null, conflict: false };
+}
+function classifyTitle(title) {
+  if (typeof title !== "string") return null;
+  const trimmed = title.trimStart();
+  if (trimmed.length === 0) return null;
+  const match = TITLE_PREFIX_PATTERN.exec(trimmed);
+  const prefix = match?.[1];
+  if (!prefix) return null;
+  return TITLE_PREFIX_MAP.get(prefix.toLowerCase()) ?? null;
+}
+function classifyIssueKind(input) {
+  const labelOutcome = classifyLabels(input.labels);
+  if (labelOutcome.conflict) {
+    return { kind: "unknown", kindSource: null, conflict: true };
+  }
+  const issueTypeKind = classifyIssueType(input.issueType);
+  const labelKind = labelOutcome.kind;
+  const titleKind = classifyTitle(input.title);
+  const candidates = [];
+  if (issueTypeKind !== null) {
+    candidates.push({ kind: issueTypeKind, source: "issue-type" });
+  }
+  if (labelKind !== null) {
+    candidates.push({ kind: labelKind, source: "label" });
+  }
+  if (titleKind !== null) {
+    candidates.push({ kind: titleKind, source: "title-prefix" });
+  }
+  const first = candidates[0];
+  if (!first) {
+    return { kind: "unknown", kindSource: null, conflict: false };
+  }
+  for (let i = 1; i < candidates.length; i += 1) {
+    const candidate = candidates[i];
+    if (candidate && candidate.kind !== first.kind) {
+      return { kind: "unknown", kindSource: null, conflict: true };
+    }
+  }
+  return { kind: first.kind, kindSource: first.source, conflict: false };
+}
+
 // src/mods/spaces-plus/model/time.ts
 var MAX_VALID_EPOCH_MS = 864e13;
 function isValidEpochMs(value) {
   return typeof value === "number" && Number.isFinite(value) && value >= 0 && value <= MAX_VALID_EPOCH_MS;
+}
+
+// src/mods/spaces-plus/model/factory/parse.ts
+function isRecord(value) {
+  return typeof value === "object" && value !== null && !Array.isArray(value);
+}
+function asString(value) {
+  return typeof value === "string" ? value : null;
+}
+function asNonEmptyString(value) {
+  if (typeof value !== "string") return null;
+  const trimmed = value.trim();
+  return trimmed.length > 0 ? trimmed : null;
+}
+function asPositiveSafeInt(value) {
+  return typeof value === "number" && Number.isSafeInteger(value) && value > 0 ? value : null;
+}
+function asNonNegativeSafeInt(value) {
+  return typeof value === "number" && Number.isSafeInteger(value) && value >= 0 ? value : null;
+}
+function asArray(value) {
+  return Array.isArray(value) ? value : [];
+}
+function parseTimestampMs(value) {
+  if (typeof value === "number") {
+    return isValidEpochMs(value) ? value : null;
+  }
+  if (typeof value === "string") {
+    const trimmed = value.trim();
+    if (trimmed.length === 0) return null;
+    const parsed = Date.parse(trimmed);
+    return isValidEpochMs(parsed) ? parsed : null;
+  }
+  return null;
+}
+function extractProjectV2(page) {
+  if (!isRecord(page)) return null;
+  if (isRecord(page.projectV2)) {
+    return page.projectV2;
+  }
+  const root = isRecord(page.data) ? page.data : page;
+  if (isRecord(root.projectV2)) {
+    return root.projectV2;
+  }
+  if (isRecord(root.organization) && isRecord(root.organization.projectV2)) {
+    return root.organization.projectV2;
+  }
+  if (isRecord(root.user) && isRecord(root.user.projectV2)) {
+    return root.user.projectV2;
+  }
+  return null;
+}
+function normalizeStatusKey(raw) {
+  return raw.trim().replace(/\s+/g, " ").toLowerCase();
+}
+function parseTrackerState(raw, isPullRequest) {
+  const str = asNonEmptyString(raw);
+  if (str === null) return "unknown";
+  const upper = str.toUpperCase();
+  if (upper === "OPEN") return "open";
+  if (upper === "CLOSED") return "closed";
+  if (isPullRequest && upper === "MERGED") return "closed";
+  return "unknown";
+}
+function extractLabelNames(labelsField) {
+  if (!isRecord(labelsField)) return [];
+  const names = [];
+  for (const node of asArray(labelsField.nodes)) {
+    if (!isRecord(node)) continue;
+    const name = asNonEmptyString(node.name);
+    if (name !== null) {
+      names.push(name);
+    }
+  }
+  return names;
+}
+function extractBlockedBy(blockedByField) {
+  if (!isRecord(blockedByField)) return { keys: [], total: null };
+  const seen = /* @__PURE__ */ new Set();
+  const keys = [];
+  for (const node of asArray(blockedByField.nodes)) {
+    if (!isRecord(node)) continue;
+    const num = asPositiveSafeInt(node.number);
+    const repo = isRecord(node.repository) ? asNonEmptyString(node.repository.nameWithOwner) : null;
+    if (num === null || repo === null) continue;
+    const key = cardRefKey(repo, num);
+    if (key !== null && !seen.has(key)) {
+      seen.add(key);
+      keys.push(key);
+    }
+  }
+  const total = asNonNegativeSafeInt(blockedByField.totalCount);
+  return { keys, total };
+}
+function extractLinkedPr(prRefsField) {
+  if (!isRecord(prRefsField)) {
+    return { prNumber: null, prUrl: null };
+  }
+  for (const node of asArray(prRefsField.nodes)) {
+    if (!isRecord(node)) continue;
+    const num = asPositiveSafeInt(node.number);
+    if (num !== null) {
+      return { prNumber: num, prUrl: asNonEmptyString(node.url) };
+    }
+  }
+  return { prNumber: null, prUrl: null };
+}
+function extractRepoFromUrl(url) {
+  const match = /^https?:\/\/[^/]+\/([^/]+\/[^/]+)\/(?:issues|pull)\/\d+/i.exec(url);
+  return match?.[1] ?? null;
+}
+function parseBoardPages(pages) {
+  if (!Array.isArray(pages) || pages.length === 0) {
+    throw new Error("Incomplete board read: no pages received.");
+  }
+  let boardTitle = "GitHub Project";
+  let hasBoardTitle = false;
+  let boardUrl = "";
+  let boardUpdatedAtMs = null;
+  let lastTotalCount = null;
+  const boardStatusOptions = [];
+  const seenOptionNames = /* @__PURE__ */ new Set();
+  const rawItems = [];
+  const seenItemIds = /* @__PURE__ */ new Set();
+  for (let pageIdx = 0; pageIdx < pages.length; pageIdx += 1) {
+    const page = pages[pageIdx];
+    const projectV2 = extractProjectV2(page);
+    if (!projectV2) {
+      throw new Error(`Incomplete board read: page ${pageIdx + 1} is missing projectV2 data.`);
+    }
+    if (!hasBoardTitle) {
+      const title = asNonEmptyString(projectV2.title);
+      if (title !== null) {
+        boardTitle = title;
+        hasBoardTitle = true;
+      }
+    }
+    if (boardUrl.length === 0) {
+      const url = asNonEmptyString(projectV2.url);
+      if (url !== null) {
+        boardUrl = url;
+      }
+    }
+    if (boardUpdatedAtMs === null) {
+      boardUpdatedAtMs = parseTimestampMs(projectV2.updatedAt);
+    }
+    if (isRecord(projectV2.fields)) {
+      for (const fieldNode of asArray(projectV2.fields.nodes)) {
+        if (!isRecord(fieldNode)) continue;
+        if (asNonEmptyString(fieldNode.name) !== "Status") continue;
+        for (const opt of asArray(fieldNode.options)) {
+          if (!isRecord(opt)) continue;
+          const optName = asNonEmptyString(opt.name);
+          if (optName === null) continue;
+          if (!seenOptionNames.has(optName)) {
+            seenOptionNames.add(optName);
+            boardStatusOptions.push(optName);
+          }
+        }
+      }
+    }
+    if (!isRecord(projectV2.items)) {
+      throw new Error(`Incomplete board read: page ${pageIdx + 1} is missing items.`);
+    }
+    const pageTotal = asNonNegativeSafeInt(projectV2.items.totalCount);
+    if (pageTotal === null) {
+      throw new Error(
+        `Incomplete board read: page ${pageIdx + 1} is missing a valid items.totalCount.`
+      );
+    }
+    lastTotalCount = pageTotal;
+    if (!Array.isArray(projectV2.items.nodes)) {
+      throw new Error(`Incomplete board read: page ${pageIdx + 1} items.nodes is not an array.`);
+    }
+    for (const itemNode of projectV2.items.nodes) {
+      if (!isRecord(itemNode)) {
+        throw new Error(
+          `Incomplete board read: page ${pageIdx + 1} contains a null or malformed item.`
+        );
+      }
+      const itemId = asNonEmptyString(itemNode.id);
+      if (itemId !== null) {
+        if (seenItemIds.has(itemId)) continue;
+        seenItemIds.add(itemId);
+      }
+      rawItems.push(itemNode);
+    }
+  }
+  if (lastTotalCount === null || rawItems.length !== lastTotalCount) {
+    throw new Error(
+      `Incomplete board read: received ${rawItems.length} cards, expected totalCount ${String(lastTotalCount)}.`
+    );
+  }
+  return {
+    boardTitle,
+    boardUrl,
+    boardUpdatedAtMs,
+    boardStatusOptions,
+    rawItems
+  };
+}
+function parseBoardItem(item, fallbackIndex) {
+  const itemId = asNonEmptyString(item.id) ?? `item-${fallbackIndex + 1}`;
+  const statusObj = isRecord(item.status) ? item.status : isRecord(item.fieldValueByName) ? item.fieldValueByName : null;
+  const statusName = statusObj ? asNonEmptyString(statusObj.name) : null;
+  const placedAtMs = statusObj ? parseTimestampMs(statusObj.updatedAt) : null;
+  const content = isRecord(item.content) ? item.content : null;
+  const typename = content ? asString(content.__typename) : null;
+  const rawItemType = asNonEmptyString(item.type)?.toUpperCase() ?? null;
+  let itemType = "redacted";
+  let repository = null;
+  let number = null;
+  let title = "Not visible to this account";
+  let url = null;
+  let trackerState = "unknown";
+  let issueType = null;
+  let labels = [];
+  let parentRepository = null;
+  let parentNumber = null;
+  let childrenReported = null;
+  let blockedByKeys = [];
+  let blockedByTotal = null;
+  let prNumber = null;
+  let prUrl = null;
+  if (content !== null && typename === "Issue") {
+    itemType = "issue";
+    number = asPositiveSafeInt(content.number);
+    title = asNonEmptyString(content.title) ?? (number !== null ? `Issue #${number}` : "Untitled issue");
+    url = asNonEmptyString(content.url);
+    repository = (isRecord(content.repository) ? asNonEmptyString(content.repository.nameWithOwner) : null) ?? (url !== null ? extractRepoFromUrl(url) : null);
+    trackerState = parseTrackerState(content.state, false);
+    issueType = isRecord(content.issueType) ? asNonEmptyString(content.issueType.name) : null;
+    labels = extractLabelNames(content.labels);
+    if (isRecord(content.parent)) {
+      const reportedParentNum = asPositiveSafeInt(content.parent.number);
+      const reportedParentRepo = isRecord(content.parent.repository) ? asNonEmptyString(content.parent.repository.nameWithOwner) : null;
+      if (reportedParentNum !== null && reportedParentRepo !== null) {
+        parentNumber = reportedParentNum;
+        parentRepository = reportedParentRepo;
+      }
+    }
+    childrenReported = isRecord(content.subIssuesSummary) ? asNonNegativeSafeInt(content.subIssuesSummary.total) : null;
+    const blockedBy = extractBlockedBy(content.blockedBy);
+    blockedByKeys = blockedBy.keys;
+    blockedByTotal = blockedBy.total;
+    const linkedPr = extractLinkedPr(content.closedByPullRequestsReferences);
+    prNumber = linkedPr.prNumber;
+    prUrl = linkedPr.prUrl;
+  } else if (content !== null && typename === "PullRequest") {
+    itemType = "pull-request";
+    number = asPositiveSafeInt(content.number);
+    title = asNonEmptyString(content.title) ?? (number !== null ? `PR #${number}` : "Untitled pull request");
+    url = asNonEmptyString(content.url);
+    repository = (isRecord(content.repository) ? asNonEmptyString(content.repository.nameWithOwner) : null) ?? (url !== null ? extractRepoFromUrl(url) : null);
+    trackerState = parseTrackerState(content.state, true);
+    labels = extractLabelNames(content.labels);
+  } else if (content !== null && (typename === "DraftIssue" || rawItemType === "DRAFT_ISSUE")) {
+    itemType = "draft";
+    title = asNonEmptyString(content.title) ?? "Draft item";
+  } else {
+    itemType = "redacted";
+    title = "Not visible to this account";
+  }
+  return {
+    itemId,
+    statusName,
+    placedAtMs,
+    itemType,
+    repository,
+    number,
+    title,
+    url,
+    trackerState,
+    issueType,
+    labels,
+    parentRepository,
+    parentNumber,
+    childrenReported,
+    blockedByKeys,
+    blockedByTotal,
+    prNumber,
+    prUrl
+  };
+}
+
+// src/mods/spaces-plus/model/factory/routes.ts
+var VALID_STATION_ROLES = /* @__PURE__ */ new Set([
+  "work",
+  "decision",
+  "parked",
+  "dlq",
+  "done",
+  "unknown"
+]);
+function isBlueprintRecord(value) {
+  return typeof value === "object" && value !== null && !Array.isArray(value);
+}
+function readBlueprintString(value) {
+  if (typeof value !== "string") return null;
+  const trimmed = value.trim();
+  return trimmed.length > 0 ? trimmed : null;
+}
+function parseBlueprintRole(value) {
+  return typeof value === "string" && VALID_STATION_ROLES.has(value) ? value : "unknown";
+}
+function sanitizeBlueprintEdges(raw) {
+  if (!Array.isArray(raw)) return [];
+  const out = [];
+  for (const entry of raw) {
+    if (!isBlueprintRecord(entry)) continue;
+    const from = readBlueprintString(entry.from);
+    const to = readBlueprintString(entry.to);
+    const event = readBlueprintString(entry.event);
+    if (from === null || to === null || event === null) continue;
+    const guard = readBlueprintString(entry.guard);
+    out.push({ from, to, event, guard });
+  }
+  return out;
+}
+function sanitizeBlueprint(raw) {
+  if (!isBlueprintRecord(raw)) {
+    return {
+      source: { machine: "", lanes: "" },
+      contentDigest: "",
+      phases: [],
+      lanes: [],
+      edges: [],
+      globalEdges: []
+    };
+  }
+  const rawSource = isBlueprintRecord(raw.source) ? raw.source : null;
+  const source = {
+    machine: rawSource !== null && typeof rawSource.machine === "string" ? rawSource.machine : "",
+    lanes: rawSource !== null && typeof rawSource.lanes === "string" ? rawSource.lanes : ""
+  };
+  const contentDigest = typeof raw.contentDigest === "string" ? raw.contentDigest : "";
+  const phases = [];
+  const seenPhaseKeys = /* @__PURE__ */ new Set();
+  if (Array.isArray(raw.phases)) {
+    for (const entry of raw.phases) {
+      if (!isBlueprintRecord(entry)) continue;
+      const key = readBlueprintString(entry.key);
+      if (key === null || seenPhaseKeys.has(key)) continue;
+      seenPhaseKeys.add(key);
+      phases.push({
+        key,
+        label: readBlueprintString(entry.label) ?? key,
+        emoji: typeof entry.emoji === "string" ? entry.emoji : "",
+        color: typeof entry.color === "string" ? entry.color : ""
+      });
+    }
+  }
+  const lanes = [];
+  const seenLaneKeys = /* @__PURE__ */ new Set();
+  if (Array.isArray(raw.lanes)) {
+    for (const entry of raw.lanes) {
+      if (!isBlueprintRecord(entry)) continue;
+      const key = readBlueprintString(entry.key);
+      const phase = readBlueprintString(entry.phase);
+      const name = readBlueprintString(entry.name);
+      if (key === null || phase === null || name === null || seenLaneKeys.has(key)) continue;
+      seenLaneKeys.add(key);
+      lanes.push({
+        key,
+        phase,
+        name,
+        label: readBlueprintString(entry.label) ?? name,
+        state: typeof entry.state === "string" ? entry.state : "",
+        role: parseBlueprintRole(entry.role)
+      });
+    }
+  }
+  return {
+    source,
+    contentDigest,
+    phases,
+    lanes,
+    edges: sanitizeBlueprintEdges(raw.edges),
+    globalEdges: sanitizeBlueprintEdges(raw.globalEdges)
+  };
+}
+function defaultCollapsedPhases(factory) {
+  const collapsed = /* @__PURE__ */ new Set();
+  for (const phase of factory.phases) {
+    if (phase.collapsedByDefault) {
+      collapsed.add(phase.id);
+    }
+  }
+  return collapsed;
+}
+function isReviewReworkExit(fromPhaseId, toPhaseId) {
+  return fromPhaseId === "phase-review" && (toPhaseId === "phase-work" || toPhaseId === "phase-build");
+}
+var RIGHT_COLUMN_ORDER = /* @__PURE__ */ new Map([
+  ["phase-human", 0],
+  ["phase-panel", 1],
+  ["phase-dead-letters", 2]
+]);
+function orderedDiagramPhases(factory) {
+  const carving = [];
+  const delivery = [];
+  const decisions = [];
+  for (const phase of factory.phases) {
+    if (phase.column === "carving") carving.push(phase);
+    else if (phase.column === "delivery") delivery.push(phase);
+    else decisions.push(phase);
+  }
+  decisions.sort((a, b) => {
+    const rankA = RIGHT_COLUMN_ORDER.get(a.id) ?? 100;
+    const rankB = RIGHT_COLUMN_ORDER.get(b.id) ?? 100;
+    return rankA - rankB;
+  });
+  return [...carving, ...delivery, ...decisions];
+}
+function collectInterPhaseStationPairs(stations, stationById) {
+  const seenPairs = /* @__PURE__ */ new Set();
+  const buckets = /* @__PURE__ */ new Map();
+  for (const source of stations) {
+    for (const exit of source.exits) {
+      const target = stationById.get(exit.toStationId);
+      if (target === void 0) continue;
+      if (source.id === target.id) continue;
+      if (source.phaseId === target.phaseId) continue;
+      const pairKey = `${source.id}->${target.id}`;
+      if (seenPairs.has(pairKey)) continue;
+      seenPairs.add(pairKey);
+      const unavailable = source.presence === "blueprint-only" || target.presence === "blueprint-only";
+      const phaseKey = `${source.phaseId}->${target.phaseId}`;
+      const existing = buckets.get(phaseKey);
+      if (existing === void 0) {
+        buckets.set(phaseKey, {
+          from: source.phaseId,
+          to: target.phaseId,
+          stationPairs: 1,
+          allUnavailable: unavailable
+        });
+      } else {
+        existing.stationPairs += 1;
+        existing.allUnavailable = existing.allUnavailable && unavailable;
+      }
+    }
+  }
+  return buckets;
+}
+function selectDiagramEdges(factory, options) {
+  const stationById = /* @__PURE__ */ new Map();
+  for (const station of factory.stations) {
+    stationById.set(station.id, station);
+  }
+  const focusStationId = options?.focusStationId ?? null;
+  if (focusStationId !== null) {
+    const station = stationById.get(focusStationId);
+    if (station === void 0) return [];
+    const buckets2 = collectInterPhaseStationPairs([station], stationById);
+    return [...buckets2.values()].map((b) => ({
+      from: b.from,
+      to: b.to,
+      stationPairs: b.stationPairs,
+      subdued: b.allUnavailable,
+      ...isReviewReworkExit(b.from, b.to) ? { rework: true } : {}
+    }));
+  }
+  const focusPhaseId = options?.focusPhaseId ?? null;
+  if (focusPhaseId !== null) {
+    const phaseStations = factory.stations.filter((s) => s.phaseId === focusPhaseId);
+    const buckets2 = collectInterPhaseStationPairs(phaseStations, stationById);
+    return [...buckets2.values()].map((b) => ({
+      from: b.from,
+      to: b.to,
+      stationPairs: b.stationPairs,
+      subdued: b.allUnavailable,
+      ...isReviewReworkExit(b.from, b.to) ? { rework: true } : {}
+    }));
+  }
+  const buckets = collectInterPhaseStationPairs(factory.stations, stationById);
+  const phases = orderedDiagramPhases(factory);
+  const deliveryPhases = phases.filter((p) => p.column === "delivery");
+  const sidePhases = phases.filter((p) => p.column !== "delivery");
+  const edges = [];
+  for (let i = 0; i < deliveryPhases.length - 1; i += 1) {
+    const current = deliveryPhases[i];
+    const next = deliveryPhases[i + 1];
+    if (current === void 0 || next === void 0) continue;
+    const agg = buckets.get(`${current.id}->${next.id}`);
+    if (agg !== void 0) {
+      edges.push({
+        from: agg.from,
+        to: agg.to,
+        stationPairs: agg.stationPairs,
+        subdued: agg.allUnavailable
+      });
+    }
+  }
+  for (const side of sidePhases) {
+    let bestIn = null;
+    let bestOut = null;
+    for (const del of deliveryPhases) {
+      const incoming = buckets.get(`${del.id}->${side.id}`);
+      if (incoming !== void 0 && (bestIn === null || incoming.stationPairs > bestIn.stationPairs)) {
+        bestIn = incoming;
+      }
+      const outgoing = buckets.get(`${side.id}->${del.id}`);
+      if (outgoing !== void 0 && (bestOut === null || outgoing.stationPairs > bestOut.stationPairs)) {
+        bestOut = outgoing;
+      }
+    }
+    if (bestIn !== null) {
+      edges.push({
+        from: bestIn.from,
+        to: bestIn.to,
+        stationPairs: bestIn.stationPairs,
+        subdued: bestIn.allUnavailable
+      });
+    }
+    if (bestOut !== null) {
+      edges.push({
+        from: bestOut.from,
+        to: bestOut.to,
+        stationPairs: bestOut.stationPairs,
+        subdued: bestOut.allUnavailable
+      });
+    }
+  }
+  return edges;
+}
+function resolveStationExitTarget(exit, stationById) {
+  const target = stationById.get(exit.toStationId);
+  if (target === void 0) {
+    return { kind: "routing-step", targetId: exit.toStationId };
+  }
+  if (target.presence === "blueprint-only") {
+    return { kind: "unavailable", station: target };
+  }
+  return { kind: "station", station: target };
+}
+
+// src/mods/spaces-plus/model/factory/snapshot.ts
+function stripLeadingEmoji(raw) {
+  return raw.replace(/^[^\p{L}\p{N}]+/u, "").trim().replace(/\s+/g, " ").toLowerCase();
+}
+function slugify(raw) {
+  const slug = raw.trim().toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/^-+|-+$/g, "");
+  return slug.length > 0 ? slug : "status";
+}
+function phaseToColumn(phaseKey) {
+  switch (phaseKey) {
+    case "carving":
+    case "waits":
+      return "carving";
+    case "panel":
+    case "human":
+    case "dead-letters":
+    case "board-only":
+      return "decisions";
+    case "appraisal":
+    case "ready":
+    case "work":
+    case "review":
+    case "landing":
+    case "terminal":
+      return "delivery";
+    default:
+      return "delivery";
+  }
+}
+function indexBlueprintLanes(lanes) {
+  const byKey = /* @__PURE__ */ new Map();
+  const byExactLabel = /* @__PURE__ */ new Map();
+  const byLabel = /* @__PURE__ */ new Map();
+  const byName = /* @__PURE__ */ new Map();
+  const byStripped = /* @__PURE__ */ new Map();
+  for (const lane of lanes) {
+    byKey.set(lane.key, lane);
+    const exactLabel = lane.label.trim();
+    if (exactLabel.length > 0 && !byExactLabel.has(exactLabel)) {
+      byExactLabel.set(exactLabel, lane);
+    }
+    const labelKey = normalizeStatusKey(lane.label);
+    if (labelKey.length > 0 && !byLabel.has(labelKey)) {
+      byLabel.set(labelKey, lane);
+    }
+    const nameKey = normalizeStatusKey(lane.name);
+    if (nameKey.length > 0 && !byName.has(nameKey)) {
+      byName.set(nameKey, lane);
+    }
+    const strippedName = stripLeadingEmoji(lane.name);
+    if (strippedName.length > 0 && !byStripped.has(strippedName)) {
+      byStripped.set(strippedName, lane);
+    }
+    const strippedLabel = stripLeadingEmoji(lane.label);
+    if (strippedLabel.length > 0 && !byStripped.has(strippedLabel)) {
+      byStripped.set(strippedLabel, lane);
+    }
+  }
+  return { byKey, byExactLabel, byLabel, byName, byStripped };
+}
+function matchBlueprintLane(optionName, index, matchedKeys) {
+  const normalized = normalizeStatusKey(optionName);
+  if (normalized.length === 0) return null;
+  const byLabel = index.byLabel.get(normalized);
+  if (byLabel && !matchedKeys.has(byLabel.key)) {
+    return byLabel;
+  }
+  const byName = index.byName.get(normalized);
+  if (byName && !matchedKeys.has(byName.key)) {
+    return byName;
+  }
+  const stripped = stripLeadingEmoji(optionName);
+  if (stripped.length > 0) {
+    const byStripped = index.byStripped.get(stripped);
+    if (byStripped && !matchedKeys.has(byStripped.key)) {
+      return byStripped;
+    }
+  }
+  return null;
+}
+function extractBoardOwner(url) {
+  const match = /^https?:\/\/[^/]+\/(?:orgs|users)\/([^/]+)\/projects\/(\d+)/i.exec(url);
+  if (match?.[1] && match[2]) {
+    return `${match[1]}/projects/${match[2]}`;
+  }
+  return null;
+}
+function deriveFactoryId(boardUrl, boardTitle) {
+  const ownerProj = extractBoardOwner(boardUrl);
+  if (ownerProj !== null) {
+    return `factory:${ownerProj}`;
+  }
+  return `factory:${slugify(boardTitle)}`;
+}
+function deriveRepository(cards, boardUrl, boardTitle) {
+  const repos = /* @__PURE__ */ new Set();
+  for (const card of cards) {
+    const repo = card.repository ?? (card.url !== null ? extractRepoFromUrl(card.url) : null);
+    if (repo !== null) {
+      repos.add(repo);
+    }
+  }
+  if (repos.size === 1) {
+    const [only] = repos;
+    if (only) return only;
+  }
+  const ownerMatch = /^https?:\/\/[^/]+\/(?:orgs|users)\/([^/]+)\/projects\/\d+/i.exec(boardUrl);
+  if (ownerMatch?.[1]) {
+    return repos.size > 1 ? `${ownerMatch[1]} (${repos.size} repos)` : ownerMatch[1];
+  }
+  return boardTitle;
+}
+function formatBlueprintVersion(blueprint) {
+  const machine = blueprint.source.machine.slice(0, 8);
+  const lanes = blueprint.source.lanes.slice(0, 8);
+  const digest = blueprint.contentDigest.slice(0, 12);
+  return digest.length > 0 ? `burndown (${machine}/${lanes}#${digest})` : `burndown (${machine}/${lanes})`;
+}
+function buildFactorySnapshot(pages, rawBlueprint, fetchedAtMs, options) {
+  const blueprint = sanitizeBlueprint(rawBlueprint);
+  const { boardTitle, boardUrl, boardUpdatedAtMs, boardStatusOptions, rawItems } = parseBoardPages(pages);
+  const laneIndex = indexBlueprintLanes(blueprint.lanes);
+  const matchedLaneKeys = /* @__PURE__ */ new Set();
+  const usedStationIds = /* @__PURE__ */ new Set();
+  const stations = [];
+  const stationById = /* @__PURE__ */ new Map();
+  const boardStationByExactStatus = /* @__PURE__ */ new Map();
+  const boardOnlyLabels = [];
+  const blueprintOnlyLabels = [];
+  const laneByOptionIndex = /* @__PURE__ */ new Map();
+  for (let i = 0; i < boardStatusOptions.length; i += 1) {
+    const optionName = boardStatusOptions[i];
+    if (optionName === void 0) continue;
+    const exactLane = laneIndex.byExactLabel.get(optionName);
+    if (exactLane !== void 0 && !matchedLaneKeys.has(exactLane.key)) {
+      matchedLaneKeys.add(exactLane.key);
+      laneByOptionIndex.set(i, exactLane);
+    }
+  }
+  for (let i = 0; i < boardStatusOptions.length; i += 1) {
+    if (laneByOptionIndex.has(i)) continue;
+    const optionName = boardStatusOptions[i];
+    if (optionName === void 0) continue;
+    const matchedLane = matchBlueprintLane(optionName, laneIndex, matchedLaneKeys);
+    if (matchedLane !== null) {
+      matchedLaneKeys.add(matchedLane.key);
+      laneByOptionIndex.set(i, matchedLane);
+    }
+  }
+  for (let i = 0; i < boardStatusOptions.length; i += 1) {
+    const optionName = boardStatusOptions[i];
+    if (optionName === void 0) continue;
+    const matchedLane = laneByOptionIndex.get(i) ?? null;
+    let station;
+    if (matchedLane !== null) {
+      usedStationIds.add(matchedLane.key);
+      const exits = blueprint.edges.filter((edge) => edge.from === matchedLane.key).map((edge) => ({
+        toStationId: edge.to,
+        label: laneIndex.byKey.get(edge.to)?.name ?? edge.to,
+        condition: edge.guard !== null && edge.guard.length > 0 ? `${edge.event} (${edge.guard})` : edge.event
+      }));
+      station = {
+        id: matchedLane.key,
+        code: matchedLane.key,
+        label: matchedLane.name,
+        phaseId: `phase-${matchedLane.phase}`,
+        column: phaseToColumn(matchedLane.phase),
+        presence: "board-and-blueprint",
+        role: matchedLane.role,
+        cardIds: [],
+        oldestPlacedAtMs: null,
+        exits,
+        metrics: { arrivals: null, departures: null, retries: null, waitingShare: null }
+      };
+    } else {
+      const baseSlug = slugify(optionName);
+      let candidateId = `board:${baseSlug}`;
+      let suffix = 2;
+      while (usedStationIds.has(candidateId)) {
+        candidateId = `board:${baseSlug}-${suffix}`;
+        suffix += 1;
+      }
+      usedStationIds.add(candidateId);
+      boardOnlyLabels.push(optionName);
+      const presence = "board-only";
+      station = {
+        id: candidateId,
+        code: "B",
+        label: optionName,
+        phaseId: "phase-board-only",
+        column: "decisions",
+        presence,
+        role: "unknown",
+        cardIds: [],
+        oldestPlacedAtMs: null,
+        exits: [],
+        metrics: { arrivals: null, departures: null, retries: null, waitingShare: null }
+      };
+    }
+    stations.push(station);
+    stationById.set(station.id, station);
+    if (!boardStationByExactStatus.has(optionName)) {
+      boardStationByExactStatus.set(optionName, station.id);
+    }
+  }
+  for (const lane of blueprint.lanes) {
+    if (matchedLaneKeys.has(lane.key)) continue;
+    blueprintOnlyLabels.push(lane.name);
+    const station = {
+      id: lane.key,
+      code: lane.key,
+      label: lane.name,
+      phaseId: `phase-${lane.phase}`,
+      column: phaseToColumn(lane.phase),
+      presence: "blueprint-only",
+      role: lane.role,
+      cardIds: [],
+      oldestPlacedAtMs: null,
+      exits: [],
+      metrics: { arrivals: null, departures: null, retries: null, waitingShare: null }
+    };
+    stations.push(station);
+    stationById.set(station.id, station);
+  }
+  const cards = [];
+  const unclassifiedCardIds = [];
+  for (let idx = 0; idx < rawItems.length; idx += 1) {
+    const item = rawItems[idx];
+    if (!item) continue;
+    const parsed = parseBoardItem(item, idx);
+    let stationId = parsed.statusName !== null ? boardStationByExactStatus.get(parsed.statusName) ?? null : null;
+    const kindResult = classifyIssueKind({
+      issueType: parsed.issueType,
+      labels: parsed.labels,
+      title: parsed.title
+    });
+    const targetStation = stationId !== null ? stationById.get(stationId) : void 0;
+    let discrepancy = null;
+    if (targetStation !== void 0) {
+      targetStation.cardIds.push(parsed.itemId);
+      if (parsed.placedAtMs !== null) {
+        if (targetStation.oldestPlacedAtMs === null || parsed.placedAtMs < targetStation.oldestPlacedAtMs) {
+          targetStation.oldestPlacedAtMs = parsed.placedAtMs;
+        }
+      }
+      if (targetStation.role !== "unknown") {
+        if (parsed.trackerState === "closed" && targetStation.role !== "done") {
+          discrepancy = "Closed in tracker while recorded outside Done";
+        } else if (parsed.trackerState === "open" && targetStation.role === "done") {
+          discrepancy = "Open in tracker while recorded in Done";
+        }
+      }
+    } else {
+      stationId = null;
+      unclassifiedCardIds.push(parsed.itemId);
+    }
+    const flag = discrepancy !== null ? "discrepancy" : targetStation?.role === "decision" ? "decision" : targetStation?.role === "dlq" ? "dead-letter" : null;
+    cards.push({
+      id: parsed.itemId,
+      itemType: parsed.itemType,
+      repository: parsed.repository,
+      number: parsed.number,
+      title: parsed.title,
+      kind: kindResult.kind,
+      kindSource: kindResult.kindSource,
+      stationId,
+      trackerState: parsed.trackerState,
+      discrepancy,
+      flag,
+      isParent: false,
+      parentRepository: parsed.parentRepository,
+      parentNumber: parsed.parentNumber,
+      childKeys: [],
+      childrenReported: parsed.childrenReported,
+      blockedByKeys: parsed.blockedByKeys,
+      blockedByTotal: parsed.blockedByTotal,
+      waitReason: null,
+      placedAtMs: parsed.placedAtMs,
+      seatLabel: null,
+      bodyId: null,
+      worktreePath: null,
+      prNumber: parsed.prNumber,
+      prUrl: parsed.prUrl,
+      url: parsed.url,
+      latestEvidence: null
+    });
+  }
+  const childrenByParent = /* @__PURE__ */ new Map();
+  const childSetByParent = /* @__PURE__ */ new Map();
+  for (const card of cards) {
+    const parentKey = cardParentKey(card);
+    const childKey = cardIdentityKey(card);
+    if (parentKey === null || childKey === null || childKey === parentKey) continue;
+    let list = childrenByParent.get(parentKey);
+    let seen = childSetByParent.get(parentKey);
+    if (!(list && seen)) {
+      list = [];
+      seen = /* @__PURE__ */ new Set();
+      childrenByParent.set(parentKey, list);
+      childSetByParent.set(parentKey, seen);
+    }
+    if (!seen.has(childKey)) {
+      seen.add(childKey);
+      list.push(childKey);
+    }
+  }
+  for (const card of cards) {
+    const selfKey = cardIdentityKey(card);
+    if (selfKey !== null) {
+      const linked = childrenByParent.get(selfKey);
+      if (linked) {
+        card.childKeys = [...linked];
+      }
+    }
+    card.isParent = card.childKeys.length > 0 || card.childrenReported !== null && card.childrenReported > 0;
+  }
+  const phases = [];
+  const coveredPhaseIds = /* @__PURE__ */ new Set();
+  for (const bpPhase of blueprint.phases) {
+    const phaseId = `phase-${bpPhase.key}`;
+    coveredPhaseIds.add(phaseId);
+    const stationIds = stations.filter((s) => s.phaseId === phaseId).map((s) => s.id);
+    phases.push({
+      id: phaseId,
+      label: bpPhase.key === "dead-letters" ? "Recovery" : bpPhase.label,
+      column: phaseToColumn(bpPhase.key),
+      stationIds,
+      collapsedByDefault: bpPhase.key === "terminal"
+    });
+  }
+  const boardOnlyStationIds = stations.filter((s) => s.phaseId === "phase-board-only").map((s) => s.id);
+  if (boardOnlyStationIds.length > 0) {
+    coveredPhaseIds.add("phase-board-only");
+    phases.push({
+      id: "phase-board-only",
+      label: "Board-only statuses",
+      column: "decisions",
+      stationIds: boardOnlyStationIds,
+      collapsedByDefault: false
+    });
+  }
+  for (const station of stations) {
+    if (coveredPhaseIds.has(station.phaseId)) continue;
+    coveredPhaseIds.add(station.phaseId);
+    phases.push({
+      id: station.phaseId,
+      label: station.phaseId.replace(/^phase-/, ""),
+      column: station.column,
+      stationIds: stations.filter((s) => s.phaseId === station.phaseId).map((s) => s.id),
+      collapsedByDefault: false
+    });
+  }
+  let decisionCount = 0;
+  for (const station of stations) {
+    if (station.role === "decision") {
+      decisionCount += station.cardIds.length;
+    }
+  }
+  let discrepancyCount = 0;
+  for (const card of cards) {
+    if (card.discrepancy !== null) {
+      discrepancyCount += 1;
+    }
+  }
+  let blueprintMismatchNote = null;
+  if (blueprintOnlyLabels.length > 0 && boardOnlyLabels.length > 0) {
+    blueprintMismatchNote = `Board lacks blueprint lane(s): ${blueprintOnlyLabels.join(", ")}; board-only status(es): ${boardOnlyLabels.join(", ")}`;
+  } else if (blueprintOnlyLabels.length > 0) {
+    blueprintMismatchNote = `Board lacks blueprint lane(s): ${blueprintOnlyLabels.join(", ")}`;
+  } else if (boardOnlyLabels.length > 0) {
+    blueprintMismatchNote = `Board has extra status(es) not in blueprint: ${boardOnlyLabels.join(", ")}`;
+  }
+  return {
+    id: options?.id ?? deriveFactoryId(boardUrl, boardTitle),
+    name: boardTitle,
+    repository: deriveRepository(cards, boardUrl, boardTitle),
+    boardLabel: boardUrl.length > 0 ? boardUrl : boardTitle,
+    blueprintVersion: formatBlueprintVersion(blueprint),
+    blueprintMismatchNote,
+    sourceLabel: options?.sourceLabel ?? "GitHub Projects v2",
+    refreshedAtMs: fetchedAtMs,
+    boardUpdatedAtMs,
+    staleError: null,
+    lineState: "unknown",
+    pauseReason: null,
+    driverLabel: null,
+    workforceOccupied: null,
+    workforceCapacity: null,
+    phases,
+    stations,
+    cards,
+    unclassifiedCardIds,
+    decisionCount,
+    discrepancyCount
+  };
 }
 
 // src/mods/spaces-plus/io/cache.ts
@@ -19,7 +2026,7 @@ var DATA_SUBDIR = "data/spaces-plus";
 var BOARD_CONFIG_FILE = "board-config.json";
 var FACTORY_CACHE_FILE = "factory-cache.json";
 var BOARD_CONFIG_VERSION = 1;
-var FACTORY_CACHE_VERSION = 3;
+var FACTORY_CACHE_VERSION = 4;
 var MAX_CACHE_BYTES = 1048576;
 function utf8ByteLength(text) {
   let bytes = 0;
@@ -98,7 +2105,7 @@ function hasControlChar(value) {
   }
   return false;
 }
-function isRecord(value) {
+function isRecord2(value) {
   return typeof value === "object" && value !== null && !Array.isArray(value);
 }
 function isNullableValidEpochMs(value) {
@@ -133,7 +2140,7 @@ function parseEnum(value, allowed) {
   return null;
 }
 function parsePhase(raw) {
-  if (!isRecord(raw)) return null;
+  if (!isRecord2(raw)) return null;
   if (typeof raw.id !== "string" || typeof raw.label !== "string") return null;
   const column = parseEnum(raw.column, STATION_COLUMNS);
   const stationIds = parseStringArray(raw.stationIds);
@@ -152,7 +2159,7 @@ function parseStationExits(raw) {
   if (!Array.isArray(raw)) return null;
   const out = [];
   for (const entry of raw) {
-    if (!isRecord(entry)) return null;
+    if (!isRecord2(entry)) return null;
     if (typeof entry.toStationId !== "string" || typeof entry.label !== "string" || typeof entry.condition !== "string") {
       return null;
     }
@@ -165,7 +2172,7 @@ function parseStationExits(raw) {
   return out;
 }
 function parseStationMetrics(raw) {
-  if (!isRecord(raw)) return null;
+  if (!isRecord2(raw)) return null;
   if (!(isNullableNonNegativeSafeInt(raw.arrivals) && isNullableNonNegativeSafeInt(raw.departures) && isNullableNonNegativeSafeInt(raw.retries) && isNullableString(raw.waitingShare))) {
     return null;
   }
@@ -177,7 +2184,7 @@ function parseStationMetrics(raw) {
   };
 }
 function parseStation(raw) {
-  if (!isRecord(raw)) return null;
+  if (!isRecord2(raw)) return null;
   if (typeof raw.id !== "string" || typeof raw.code !== "string" || typeof raw.label !== "string" || typeof raw.phaseId !== "string") {
     return null;
   }
@@ -205,7 +2212,7 @@ function parseStation(raw) {
   };
 }
 function parseCard(raw) {
-  if (!isRecord(raw)) return null;
+  if (!isRecord2(raw)) return null;
   if (typeof raw.id !== "string" || typeof raw.title !== "string") return null;
   if (!isNullablePositiveSafeInt(raw.number)) return null;
   const itemType = parseEnum(raw.itemType, CARD_ITEM_TYPES);
@@ -270,7 +2277,7 @@ function parseCard(raw) {
   };
 }
 function parseFactory(raw) {
-  if (!isRecord(raw)) return null;
+  if (!isRecord2(raw)) return null;
   if (typeof raw.id !== "string" || typeof raw.name !== "string" || typeof raw.repository !== "string" || typeof raw.boardLabel !== "string" || typeof raw.blueprintVersion !== "string" || !isNullableString(raw.blueprintMismatchNote) || typeof raw.sourceLabel !== "string" || !isValidEpochMs(raw.refreshedAtMs) || !isNullableValidEpochMs(raw.boardUpdatedAtMs) || !isNullableString(raw.staleError) || !isNullableString(raw.pauseReason) || !isNullableString(raw.driverLabel) || !isNullableNonNegativeSafeInt(raw.workforceOccupied) || !isNullableNonNegativeSafeInt(raw.workforceCapacity) || !isNonNegativeSafeInt(raw.decisionCount) || !isNonNegativeSafeInt(raw.discrepancyCount)) {
     return null;
   }
@@ -323,7 +2330,7 @@ function parseFactory(raw) {
   };
 }
 function parseBoardConfig(raw) {
-  if (!isRecord(raw)) return null;
+  if (!isRecord2(raw)) return null;
   if (raw.version !== void 0 && raw.version !== BOARD_CONFIG_VERSION) return null;
   if (typeof raw.url !== "string") return null;
   const url = raw.url.trim();
@@ -337,7 +2344,7 @@ function parseBoardConfig(raw) {
   };
 }
 function parseCachedFactory(raw) {
-  if (!isRecord(raw)) return null;
+  if (!isRecord2(raw)) return null;
   if (raw.version !== FACTORY_CACHE_VERSION) return null;
   if (typeof raw.url !== "string") return null;
   const url = raw.url.trim();
@@ -425,7 +2432,8 @@ async function loadCachedFactory(url, machine, deps) {
   const parsed = await readJsonFile(path, deps);
   const entry = parseCachedFactory(parsed);
   const normalizedMachine = machine !== null && machine.trim().length > 0 ? machine.trim() : null;
-  if (entry === null || entry.url !== url.trim() || entry.machine !== normalizedMachine) {
+  const expectedBlueprint = deps?.expectedBlueprintVersion ?? formatBlueprintVersion(BURNDOWN_BLUEPRINT);
+  if (entry === null || entry.url !== url.trim() || entry.machine !== normalizedMachine || entry.factory.blueprintVersion !== expectedBlueprint) {
     return null;
   }
   return entry;
@@ -626,6 +2634,30 @@ function waypoints(a, b, boxes, gutter) {
       return [
         [ax + w / 2, bottom],
         [ax + w / 2, b.top - 3]
+      ];
+    }
+    const bBottom = b.top + b.height;
+    if (a.top > bBottom) {
+      const uphillX = ax + Math.round(w * 0.72);
+      const adjacentUp = ![...boxes.values()].some(
+        (o) => o.left === ax && o.top >= bBottom && o.top + o.height <= a.top
+      );
+      if (adjacentUp) {
+        return [
+          [uphillX, a.top],
+          [uphillX, bBottom + 3]
+        ];
+      }
+      const sign2 = a.column === "decisions" ? -1 : 1;
+      const x3 = ax + (sign2 > 0 ? w : 0);
+      const lane3 = x3 + sign2 * 12;
+      const gapY = bBottom + Math.min(12, Math.floor(GAP / 2));
+      return [
+        [x3, ay],
+        [lane3, ay],
+        [lane3, gapY],
+        [uphillX, gapY],
+        [uphillX, bBottom + 3]
       ];
     }
     const sign = a.column === "decisions" ? -1 : 1;
@@ -879,7 +2911,7 @@ function selectOrbitalMoons(moons, maxCount, isPriority, isSelected) {
 }
 
 // src/mods/spaces-plus/model/live/parse.ts
-function isRecord2(value) {
+function isRecord3(value) {
   return typeof value === "object" && value !== null && !Array.isArray(value);
 }
 function readNonBlankString(record, key) {
@@ -923,7 +2955,7 @@ function isLiveTerminalState(state) {
   return state === "live";
 }
 function parseRawMachine(entry) {
-  if (!isRecord2(entry)) return null;
+  if (!isRecord3(entry)) return null;
   const rawLayout = readTrimmedString(entry, "layout");
   if (rawLayout === null) return null;
   const layout = rawLayout === "loading" || rawLayout === "ready" || rawLayout === "unavailable" ? rawLayout : "unknown";
@@ -940,7 +2972,7 @@ function parseRawMachine(entry) {
   return { name, layout };
 }
 function parseRawSpace(entry) {
-  if (!isRecord2(entry)) return null;
+  if (!isRecord3(entry)) return null;
   const id = readTrimmedString(entry, "id");
   if (id === null) return null;
   const rawMachine = entry.machine;
@@ -964,7 +2996,7 @@ function parseRawSpace(entry) {
   };
 }
 function parseRawPane(entry) {
-  if (!isRecord2(entry)) return null;
+  if (!isRecord3(entry)) return null;
   const pane = readTrimmedString(entry, "pane");
   if (pane === null) return null;
   return {
@@ -979,7 +3011,7 @@ function parseRawPane(entry) {
   };
 }
 function parseRawAgent(entry) {
-  if (!isRecord2(entry)) return null;
+  if (!isRecord3(entry)) return null;
   const address = readTrimmedString(entry, "address");
   if (address === null) return null;
   const status = parseAgentStatus(entry.status);
@@ -1025,7 +3057,7 @@ function parseStringArray2(value) {
   return args;
 }
 function extractLabel(labels, targetKey) {
-  if (isRecord2(labels)) {
+  if (isRecord3(labels)) {
     return readTrimmedString(labels, targetKey);
   }
   if (Array.isArray(labels)) {
@@ -1040,15 +3072,15 @@ function extractLabel(labels, targetKey) {
   return null;
 }
 function extractProgramName(program) {
-  if (!isRecord2(program)) return null;
+  if (!isRecord3(program)) return null;
   return readTrimmedString(program, "name");
 }
 function parseRawTerminal(entry) {
-  if (!isRecord2(entry)) return null;
+  if (!isRecord3(entry)) return null;
   const address = readTrimmedString(entry, "address");
   if (address === null) return null;
-  const reportObj = isRecord2(entry.report) ? entry.report : null;
-  const foregroundObj = isRecord2(entry.foreground) ? entry.foreground : null;
+  const reportObj = isRecord3(entry.report) ? entry.report : null;
+  const foregroundObj = isRecord3(entry.foreground) ? entry.foreground : null;
   const status = parseAgentStatus(entry.status) ?? (reportObj !== null ? parseAgentStatus(reportObj.state) : null);
   const app = reportObj !== null ? readTrimmedString(reportObj, "app") : null;
   const statusMessage = reportObj !== null ? readTrimmedString(reportObj, "msg") : null;
@@ -1807,7 +3839,7 @@ var USER_BOARD_QUERY = `query($owner: String!, $n: Int!, $after: String) {
     ${PROJECT_V2_SELECTION}
   }
 }`;
-function isRecord3(value) {
+function isRecord4(value) {
   return typeof value === "object" && value !== null && !Array.isArray(value);
 }
 function classifyCliFailure(text, machine, exitCode) {
@@ -1841,13 +3873,13 @@ function tryParseJson(text) {
   }
 }
 function extractGraphqlErrors(payload, machine) {
-  if (!isRecord3(payload)) return null;
+  if (!isRecord4(payload)) return null;
   const errors = payload.errors;
   if (!Array.isArray(errors) || errors.length === 0) return null;
   const messages = [];
   const types = [];
   for (const entry of errors) {
-    if (isRecord3(entry)) {
+    if (isRecord4(entry)) {
       if (typeof entry.type === "string" && entry.type.trim().length > 0) {
         types.push(entry.type.trim());
       }
@@ -1865,26 +3897,26 @@ function extractGraphqlErrors(payload, machine) {
 function validateBoardPage(payload, target, machine) {
   const graphqlError = extractGraphqlErrors(payload, machine);
   if (graphqlError !== null) throw graphqlError;
-  if (!isRecord3(payload)) {
+  if (!isRecord4(payload)) {
     throw new Error("GitHub GraphQL response was not a JSON object.");
   }
   const data = payload.data;
-  if (!isRecord3(data)) {
+  if (!isRecord4(data)) {
     throw new Error(`GitHub GraphQL response is missing data for ${target.url}.`);
   }
   const rootKey = target.ownerType === "org" ? "organization" : "user";
   const ownerNode = data[rootKey];
-  if (!isRecord3(ownerNode)) {
+  if (!isRecord4(ownerNode)) {
     throw new Error(
       `GitHub GraphQL response is missing ${rootKey} "${target.owner}" for ${target.url}.`
     );
   }
   const projectV2 = ownerNode.projectV2;
-  if (!isRecord3(projectV2)) {
+  if (!isRecord4(projectV2)) {
     throw new Error(`GitHub GraphQL response is missing projectV2 for ${target.url}.`);
   }
   const items = projectV2.items;
-  if (!isRecord3(items)) {
+  if (!isRecord4(items)) {
     throw new Error(`GitHub GraphQL response is missing items for ${target.url}.`);
   }
   if (typeof items.totalCount !== "number" || !Number.isInteger(items.totalCount) || items.totalCount < 0) {
@@ -1897,7 +3929,7 @@ function validateBoardPage(payload, target, machine) {
   }
   const nodes = [];
   for (const node of items.nodes) {
-    if (!isRecord3(node)) {
+    if (!isRecord4(node)) {
       throw new Error(
         `Incomplete board read: page items.nodes contains a null or malformed item for ${target.url}.`
       );
@@ -1905,7 +3937,7 @@ function validateBoardPage(payload, target, machine) {
     nodes.push(node);
   }
   const pageInfo = items.pageInfo;
-  if (!isRecord3(pageInfo) || typeof pageInfo.hasNextPage !== "boolean") {
+  if (!isRecord4(pageInfo) || typeof pageInfo.hasNextPage !== "boolean") {
     throw new Error(`GitHub GraphQL response is missing valid pageInfo for ${target.url}.`);
   }
   const endCursor = typeof pageInfo.endCursor === "string" && pageInfo.endCursor.length > 0 ? pageInfo.endCursor : null;
@@ -2104,6 +4136,7 @@ var ART = {
   galaxy: "mods/spaces-plus/galaxy.webp",
   system: "mods/spaces-plus/system.png",
   orbit: "mods/spaces-plus/orbit.svg",
+  orbitDashed: "mods/spaces-plus/orbit-dashed.svg",
   galaxyVariants: [
     "mods/spaces-plus/galaxy.webp",
     "mods/spaces-plus/galaxy-14.webp",
@@ -2147,958 +4180,6 @@ function planetArtPath(seed) {
 }
 function planetThumbPath(seed) {
   return `mods/spaces-plus/thumb-${stableHash(seed) % PLANET_COUNT}.png`;
-}
-
-// src/mods/spaces-plus/model/blueprint.data.ts
-var BURNDOWN_BLUEPRINT = {
-  source: {
-    machine: "0c6ff6f6f2cfc0e940ba591a2baec3f6139370dd",
-    lanes: "1f221aa4e5c2d509478272b0f1f4b9021072aecb"
-  },
-  phases: [
-    { key: "appraisal", label: "Appraisal", emoji: "📏", color: "BLUE" },
-    { key: "ready", label: "Ready", emoji: "🟢", color: "GREEN" },
-    { key: "carving", label: "Carving", emoji: "🔪", color: "PURPLE" },
-    { key: "work", label: "Work", emoji: "🔨", color: "YELLOW" },
-    { key: "review", label: "Review", emoji: "🔍", color: "ORANGE" },
-    { key: "landing", label: "Landing", emoji: "🚀", color: "GREEN" },
-    { key: "waits", label: "Waits", emoji: "⏳", color: "GRAY" },
-    { key: "dead-letters", label: "Dead letters", emoji: "☠️", color: "RED" },
-    { key: "panel", label: "Panel", emoji: "⚖️", color: "ORANGE" },
-    { key: "human", label: "Human", emoji: "🙋", color: "PINK" },
-    { key: "terminal", label: "Done", emoji: "✅", color: "GRAY" }
-  ],
-  lanes: [
-    {
-      key: "A1",
-      phase: "appraisal",
-      name: "Inbox",
-      label: "📏 Inbox",
-      state: "ticket.appraisal.inbox",
-      role: "work"
-    },
-    {
-      key: "A2",
-      phase: "appraisal",
-      name: "Appraising",
-      label: "📏 Appraising",
-      state: "ticket.appraisal.appraising",
-      role: "work"
-    },
-    {
-      key: "A3",
-      phase: "appraisal",
-      name: "Confirming close",
-      label: "📏 Confirming close",
-      state: "ticket.appraisal.confirmingClose",
-      role: "work"
-    },
-    {
-      key: "B1",
-      phase: "ready",
-      name: "Ready",
-      label: "🟢 Ready",
-      state: "ticket.ready.ready",
-      role: "work"
-    },
-    {
-      key: "C1",
-      phase: "carving",
-      name: "To carve",
-      label: "🔪 To carve",
-      state: "ticket.carving.toCarve",
-      role: "work"
-    },
-    {
-      key: "C2",
-      phase: "carving",
-      name: "Carving",
-      label: "🔪 Carving",
-      state: "ticket.carving.carving",
-      role: "work"
-    },
-    {
-      key: "C3",
-      phase: "carving",
-      name: "Confirming cut",
-      label: "🔪 Confirming cut",
-      state: "ticket.carving.confirmingCut",
-      role: "work"
-    },
-    {
-      key: "C4",
-      phase: "carving",
-      name: "Spawning children",
-      label: "🔪 Spawning children",
-      state: "ticket.carving.spawningChildren",
-      role: "work"
-    },
-    {
-      key: "C5",
-      phase: "carving",
-      name: "Epic: children in flight",
-      label: "🔪 Epic: children in flight",
-      state: "ticket.carving.childrenInFlight",
-      role: "work"
-    },
-    {
-      key: "C6",
-      phase: "carving",
-      name: "Revisiting",
-      label: "🔪 Revisiting",
-      state: "ticket.carving.revisiting",
-      role: "work"
-    },
-    {
-      key: "C7",
-      phase: "carving",
-      name: "Rolling up",
-      label: "🔪 Rolling up",
-      state: "ticket.carving.rollingUp",
-      role: "work"
-    },
-    {
-      key: "D4",
-      phase: "work",
-      name: "Sent back",
-      label: "🔨 Sent back",
-      state: "ticket.work.sentBack",
-      role: "work"
-    },
-    {
-      key: "D1",
-      phase: "work",
-      name: "Coding",
-      label: "🔨 Coding",
-      state: "ticket.work.coding",
-      role: "work"
-    },
-    {
-      key: "D2",
-      phase: "work",
-      name: "Proving",
-      label: "🔨 Proving",
-      state: "ticket.work.proving",
-      role: "work"
-    },
-    {
-      key: "D3",
-      phase: "work",
-      name: "Drafted",
-      label: "🔨 Drafted",
-      state: "ticket.work.drafted",
-      role: "work"
-    },
-    {
-      key: "E1",
-      phase: "review",
-      name: "Ready for review",
-      label: "🔍 Ready for review",
-      state: "ticket.review.readyForReview",
-      role: "work"
-    },
-    {
-      key: "E2",
-      phase: "review",
-      name: "Evidence under review",
-      label: "🔍 Evidence under review",
-      state: "ticket.review.evidenceUnderReview",
-      role: "work"
-    },
-    {
-      key: "F1",
-      phase: "landing",
-      name: "Approved",
-      label: "🚀 Approved",
-      state: "ticket.landing.approved",
-      role: "work"
-    },
-    {
-      key: "F2",
-      phase: "landing",
-      name: "Catching up",
-      label: "🚀 Catching up",
-      state: "ticket.landing.catchingUp",
-      role: "work"
-    },
-    {
-      key: "F3",
-      phase: "landing",
-      name: "Checks pending",
-      label: "🚀 Checks pending",
-      state: "ticket.landing.checksPending",
-      role: "work"
-    },
-    {
-      key: "F4",
-      phase: "landing",
-      name: "Smoke",
-      label: "🚀 Smoke",
-      state: "ticket.landing.smoke",
-      role: "work"
-    },
-    {
-      key: "F5",
-      phase: "landing",
-      name: "Merging",
-      label: "🚀 Merging",
-      state: "ticket.landing.merging",
-      role: "work"
-    },
-    {
-      key: "W1",
-      phase: "waits",
-      name: "Blocked by sibling",
-      label: "⏳ Blocked by sibling",
-      state: "ticket.waits.blockedBySibling",
-      role: "work"
-    },
-    {
-      key: "W2",
-      phase: "waits",
-      name: "Paused by epic",
-      label: "⏳ Paused by epic",
-      state: "ticket.waits.pausedByEpic",
-      role: "work"
-    },
-    {
-      key: "W3",
-      phase: "waits",
-      name: "Claimed elsewhere",
-      label: "⏳ Claimed elsewhere",
-      state: "ticket.waits.claimedElsewhere",
-      role: "work"
-    },
-    {
-      key: "Q1",
-      phase: "dead-letters",
-      name: "Appraisal DLQ",
-      label: "☠️ Appraisal DLQ",
-      state: "ticket.deadLetters.appraisal",
-      role: "dlq"
-    },
-    {
-      key: "Q2",
-      phase: "dead-letters",
-      name: "Carve DLQ",
-      label: "☠️ Carve DLQ",
-      state: "ticket.deadLetters.carve",
-      role: "dlq"
-    },
-    {
-      key: "Q3",
-      phase: "dead-letters",
-      name: "Work DLQ",
-      label: "☠️ Work DLQ",
-      state: "ticket.deadLetters.work",
-      role: "dlq"
-    },
-    {
-      key: "Q4",
-      phase: "dead-letters",
-      name: "Review DLQ",
-      label: "☠️ Review DLQ",
-      state: "ticket.deadLetters.review",
-      role: "dlq"
-    },
-    {
-      key: "Q5",
-      phase: "dead-letters",
-      name: "Landing DLQ",
-      label: "☠️ Landing DLQ",
-      state: "ticket.deadLetters.landing",
-      role: "dlq"
-    },
-    {
-      key: "P1",
-      phase: "panel",
-      name: "Panel review",
-      label: "⚖️ Panel review",
-      state: "ticket.panel.reviewing",
-      role: "decision"
-    },
-    {
-      key: "H1",
-      phase: "human",
-      name: "Needs decision",
-      label: "🙋 Needs decision",
-      state: "ticket.human.needsDecision",
-      role: "decision"
-    },
-    {
-      key: "H2",
-      phase: "human",
-      name: "Needs human",
-      label: "🙋 Needs human",
-      state: "ticket.human.needsHuman",
-      role: "decision"
-    },
-    {
-      key: "H3",
-      phase: "human",
-      name: "Parked",
-      label: "🙋 Parked",
-      state: "ticket.human.parked",
-      role: "parked"
-    },
-    {
-      key: "T1",
-      phase: "terminal",
-      name: "Merged",
-      label: "✅ Merged",
-      state: "ticket.terminal.merged",
-      role: "done"
-    },
-    {
-      key: "T2",
-      phase: "terminal",
-      name: "Closed without code",
-      label: "✅ Closed without code",
-      state: "ticket.terminal.closedWithoutCode",
-      role: "done"
-    },
-    {
-      key: "T3",
-      phase: "terminal",
-      name: "Verified on the floor",
-      label: "✅ Verified on the floor",
-      state: "ticket.terminal.verifiedOnFloor",
-      role: "done"
-    }
-  ],
-  edges: [
-    { from: "ticket.reconcile", to: "T1", event: "always", guard: "issueClosedByMerge" },
-    { from: "ticket.reconcile", to: "T2", event: "always", guard: "issueClosed" },
-    { from: "ticket.reconcile", to: "T1", event: "always", guard: "prMergedIssueOpen" },
-    { from: "ticket.reconcile", to: "H1", event: "always", guard: "labelNeedsDecision" },
-    { from: "ticket.reconcile", to: "H2", event: "always", guard: "labelNeedsHuman" },
-    { from: "ticket.reconcile", to: "H3", event: "always", guard: "labelParked" },
-    {
-      from: "ticket.reconcile",
-      to: "H1",
-      event: "always",
-      guard: "labelDeliberating and panelStale"
-    },
-    { from: "ticket.reconcile", to: "W3", event: "always", guard: "labelDeliberating" },
-    { from: "ticket.reconcile", to: "Q1", event: "always", guard: "labelDlqAppraise" },
-    { from: "ticket.reconcile", to: "Q2", event: "always", guard: "labelDlqCarve" },
-    { from: "ticket.reconcile", to: "Q3", event: "always", guard: "labelDlqWork" },
-    { from: "ticket.reconcile", to: "Q4", event: "always", guard: "labelDlqReview" },
-    { from: "ticket.reconcile", to: "Q5", event: "always", guard: "labelDlqLand" },
-    { from: "ticket.reconcile", to: "W2", event: "always", guard: "pausedByAncestor" },
-    { from: "ticket.reconcile", to: "W3", event: "always", guard: "foreignClaimLive" },
-    {
-      from: "ticket.reconcile",
-      to: "C4",
-      event: "always",
-      guard: "ownClaimLive and applyingRecord"
-    },
-    {
-      from: "ticket.reconcile",
-      to: "C6",
-      event: "always",
-      guard: "ownClaimLive and trunkFingerprintMoved"
-    },
-    {
-      from: "ticket.reconcile",
-      to: "C2",
-      event: "always",
-      guard: "ownClaimLive and oversizedNoRecord"
-    },
-    {
-      from: "ticket.reconcile",
-      to: "F1",
-      event: "always",
-      guard: "ownClaimLive and readyPr and verdictMerge"
-    },
-    { from: "ticket.reconcile", to: "E1", event: "always", guard: "ownClaimLive and readyPr" },
-    { from: "ticket.reconcile", to: "D3", event: "always", guard: "ownClaimLive and draftPr" },
-    { from: "ticket.reconcile", to: "D1", event: "always", guard: "ownClaimLive" },
-    { from: "ticket.reconcile", to: "Q3", event: "always", guard: "deadClaim and draftPr" },
-    {
-      from: "ticket.reconcile",
-      to: "E1",
-      event: "always",
-      guard: "deadClaim and readyPr and trustedVerdict"
-    },
-    { from: "ticket.reconcile", to: "E1", event: "always", guard: "readyPr" },
-    { from: "ticket.reconcile", to: "D3", event: "always", guard: "draftPr" },
-    { from: "ticket.reconcile", to: "C4", event: "always", guard: "applyingRecord" },
-    { from: "ticket.reconcile", to: "C5", event: "always", guard: "liveRecord or openChild" },
-    { from: "ticket.reconcile", to: "C7", event: "always", guard: "releasedLabel" },
-    { from: "ticket.reconcile", to: "W1", event: "always", guard: "blockerOpen" },
-    { from: "ticket.reconcile", to: "C1", event: "always", guard: "sizedOverCeiling" },
-    { from: "ticket.reconcile", to: "B1", event: "always", guard: "sizedWithinCeiling" },
-    { from: "ticket.reconcile", to: "A1", event: "always", guard: null },
-    { from: "ticket.appraisal", to: "Q1", event: "AGENT_FAILED", guard: null },
-    { from: "A1", to: "A2", event: "APPRAISER_DISPATCHED", guard: "lineActive" },
-    { from: "A1", to: "D1", event: "PERSON_DISPATCHED", guard: "noOpenPr" },
-    { from: "A2", to: "T2", event: "APPRAISED", guard: "verdictIsClose and closesUnconfirmed" },
-    { from: "A2", to: "A3", event: "APPRAISED", guard: "verdictIsClose" },
-    {
-      from: "A2",
-      to: "P1",
-      event: "APPRAISED",
-      guard: "verdictNeedsDecision and panelAvailable and panelsUnderCap"
-    },
-    { from: "A2", to: "H1", event: "APPRAISED", guard: "verdictNeedsDecision" },
-    { from: "A2", to: "H2", event: "APPRAISED", guard: "verdictNeedsHuman" },
-    { from: "A2", to: "C1", event: "APPRAISED", guard: "sizedOverCeiling" },
-    { from: "A2", to: "B1", event: "APPRAISED", guard: "sizedWithinCeiling" },
-    { from: "A2", to: "C7", event: "APPRAISED", guard: "appraisalsUnderCap and releasedLabel" },
-    { from: "A2", to: "A1", event: "APPRAISED", guard: "appraisalsUnderCap" },
-    { from: "A2", to: "Q1", event: "APPRAISED", guard: null },
-    { from: "A2", to: "C7", event: "AGENT_FAILED", guard: "appraisalsUnderCap and releasedLabel" },
-    { from: "A2", to: "A1", event: "AGENT_FAILED", guard: "appraisalsUnderCap" },
-    { from: "A2", to: "Q1", event: "AGENT_FAILED", guard: null },
-    { from: "A3", to: "T2", event: "CONFIRMED", guard: null },
-    {
-      from: "A3",
-      to: "C7",
-      event: "DISPUTED",
-      guard: "closeByAppraiser and firstDisputedClose and releasedLabel"
-    },
-    { from: "A3", to: "A1", event: "DISPUTED", guard: "closeByAppraiser and firstDisputedClose" },
-    { from: "A3", to: "H2", event: "DISPUTED", guard: null },
-    {
-      from: "A3",
-      to: "B1",
-      event: "AGENT_FAILED",
-      guard: "closeByWorker and attemptsUnderCap and noOpenPr"
-    },
-    { from: "A3", to: "Q3", event: "AGENT_FAILED", guard: "closeByWorker" },
-    { from: "A3", to: "C7", event: "AGENT_FAILED", guard: "appraisalsUnderCap and releasedLabel" },
-    { from: "A3", to: "A1", event: "AGENT_FAILED", guard: "appraisalsUnderCap" },
-    { from: "A3", to: "Q1", event: "AGENT_FAILED", guard: null },
-    { from: "B1", to: "D1", event: "DISPATCHED", guard: "lineActive and noOpenPr" },
-    { from: "B1", to: "W1", event: "BLOCKER_OPENED", guard: null },
-    { from: "B1", to: "W2", event: "PAUSED_BY_TRUNK", guard: null },
-    { from: "ticket.carving", to: "Q2", event: "AGENT_FAILED", guard: null },
-    { from: "C1", to: "C2", event: "KNIFE_DISPATCHED", guard: "lineActive" },
-    { from: "C2", to: "C3", event: "CUT_PROPOSED", guard: null },
-    {
-      from: "C2",
-      to: "P1",
-      event: "KNIFE_VERDICT",
-      guard: "verdictTooUncertain and panelAvailable and panelsUnderCap"
-    },
-    { from: "C2", to: "H1", event: "KNIFE_VERDICT", guard: "verdictTooUncertain" },
-    {
-      from: "C2",
-      to: "H2",
-      event: "KNIFE_VERDICT",
-      guard: "verdictIndivisible or verdictSmallEnough or verdictNothingLeft"
-    },
-    { from: "C2", to: "C7", event: "KNIFE_VERDICT", guard: "carvesUnderCap and releasedLabel" },
-    { from: "C2", to: "C1", event: "KNIFE_VERDICT", guard: "carvesUnderCap" },
-    { from: "C2", to: "Q2", event: "KNIFE_VERDICT", guard: null },
-    { from: "C2", to: "C7", event: "AGENT_FAILED", guard: "carvesUnderCap and releasedLabel" },
-    { from: "C2", to: "C1", event: "AGENT_FAILED", guard: "carvesUnderCap" },
-    { from: "C2", to: "Q2", event: "AGENT_FAILED", guard: null },
-    { from: "C3", to: "C4", event: "CUT_CONFIRMED", guard: null },
-    {
-      from: "C3",
-      to: "B1",
-      event: "OPINION_CONFIRMED",
-      guard: "verdictSmallEnough and firstCarving"
-    },
-    {
-      from: "C3",
-      to: "B1",
-      event: "OPINION_CONFIRMED",
-      guard: "verdictIndivisible and firstCarving"
-    },
-    {
-      from: "C3",
-      to: "C7",
-      event: "OPINION_CONFIRMED",
-      guard: "verdictNothingLeft and firstCarving"
-    },
-    {
-      from: "C3",
-      to: "P1",
-      event: "OPINION_CONFIRMED",
-      guard: "verdictTooUncertain and panelAvailable and panelsUnderCap"
-    },
-    { from: "C3", to: "H1", event: "OPINION_CONFIRMED", guard: "verdictTooUncertain" },
-    { from: "C3", to: "H2", event: "OPINION_CONFIRMED", guard: null },
-    { from: "C3", to: "C2", event: "CUT_DISPUTED", guard: "carveRoundsUnderCap" },
-    { from: "C3", to: "Q2", event: "CUT_DISPUTED", guard: null },
-    { from: "C3", to: "C7", event: "AGENT_FAILED", guard: "carvesUnderCap and releasedLabel" },
-    { from: "C3", to: "C1", event: "AGENT_FAILED", guard: "carvesUnderCap" },
-    { from: "C3", to: "Q2", event: "AGENT_FAILED", guard: null },
-    { from: "C4", to: "C5", event: "SPAWN_COMPLETE", guard: null },
-    { from: "C4", to: "Q2", event: "AGENT_FAILED", guard: null },
-    { from: "C5", to: "C6", event: "FINGERPRINT_CHANGED", guard: "lineActive" },
-    { from: "C5", to: "C6", event: "ALL_CHILDREN_CLOSED", guard: "lineActive" },
-    { from: "C6", to: "B1", event: "REVISITED", guard: "verdictIndivisible and childlessRecord" },
-    { from: "C6", to: "C5", event: "REVISITED", guard: "verdictStillGood" },
-    { from: "C6", to: "C4", event: "REVISITED", guard: "verdictAmend" },
-    { from: "C6", to: "C7", event: "REVISITED", guard: "verdictExhausted" },
-    {
-      from: "C6",
-      to: "P1",
-      event: "REVISITED",
-      guard: "verdictQuestion and panelAvailable and panelsUnderCap"
-    },
-    { from: "C6", to: "H1", event: "REVISITED", guard: "verdictQuestion" },
-    { from: "C6", to: "H2", event: "REVISITED", guard: "verdictIndivisible" },
-    { from: "C6", to: "Q2", event: "REVISITED", guard: null },
-    { from: "C6", to: "Q2", event: "CAP_REACHED", guard: null },
-    { from: "C6", to: "C5", event: "AGENT_FAILED", guard: "carvesUnderCap" },
-    { from: "C6", to: "Q2", event: "AGENT_FAILED", guard: null },
-    { from: "C7", to: "T2", event: "ROLLED_UP", guard: "nothingRemains" },
-    { from: "C7", to: "C5", event: "ROLLED_UP", guard: "liveRecord" },
-    { from: "C7", to: "C1", event: "ROLLED_UP", guard: "sizedOverCeiling" },
-    { from: "C7", to: "B1", event: "ROLLED_UP", guard: "sizedWithinCeiling" },
-    { from: "C7", to: "A2", event: "ROLLED_UP", guard: null },
-    { from: "ticket.work", to: "A3", event: "WORKER_VERDICT", guard: "verdictIsClose" },
-    {
-      from: "ticket.work",
-      to: "P1",
-      event: "WORKER_VERDICT",
-      guard: "verdictNeedsDecision and panelAvailable and panelsUnderCap"
-    },
-    { from: "ticket.work", to: "H1", event: "WORKER_VERDICT", guard: "verdictNeedsDecision" },
-    { from: "ticket.work", to: "H2", event: "WORKER_VERDICT", guard: "verdictNeedsHuman" },
-    {
-      from: "ticket.work",
-      to: "C1",
-      event: "WORKER_VERDICT",
-      guard: "verdictOutOfBandOverCeiling"
-    },
-    {
-      from: "ticket.work",
-      to: "B1",
-      event: "WORKER_VERDICT",
-      guard: "attemptsUnderCap and noOpenPr"
-    },
-    { from: "ticket.work", to: "Q3", event: "WORKER_VERDICT", guard: null },
-    {
-      from: "ticket.work",
-      to: "B1",
-      event: "AGENT_FAILED",
-      guard: "attemptsUnderCap and noOpenPr"
-    },
-    { from: "ticket.work", to: "Q3", event: "AGENT_FAILED", guard: null },
-    { from: "D4", to: "D2", event: "CODED", guard: null },
-    { from: "D4", to: "A3", event: "WORKER_VERDICT", guard: "verdictIsClose" },
-    {
-      from: "D4",
-      to: "P1",
-      event: "WORKER_VERDICT",
-      guard: "verdictNeedsDecision and panelAvailable and panelsUnderCap"
-    },
-    { from: "D4", to: "H1", event: "WORKER_VERDICT", guard: "verdictNeedsDecision" },
-    { from: "D4", to: "H2", event: "WORKER_VERDICT", guard: "verdictNeedsHuman" },
-    { from: "D4", to: "C1", event: "WORKER_VERDICT", guard: "verdictOutOfBandOverCeiling" },
-    { from: "D4", to: "Q3", event: "AGENT_FAILED", guard: null },
-    { from: "D1", to: "D2", event: "CODED", guard: null },
-    { from: "D1", to: "D2", event: "PROOF_ONLY", guard: null },
-    { from: "D1", to: "A3", event: "WORKER_VERDICT", guard: "verdictIsClose" },
-    {
-      from: "D1",
-      to: "P1",
-      event: "WORKER_VERDICT",
-      guard: "verdictNeedsDecision and panelAvailable and panelsUnderCap"
-    },
-    { from: "D1", to: "H1", event: "WORKER_VERDICT", guard: "verdictNeedsDecision" },
-    { from: "D1", to: "H2", event: "WORKER_VERDICT", guard: "verdictNeedsHuman" },
-    { from: "D1", to: "C1", event: "WORKER_VERDICT", guard: "verdictOutOfBandOverCeiling" },
-    { from: "D2", to: "E1", event: "PROVED", guard: null },
-    { from: "D2", to: "D1", event: "PROOF_REFUSED", guard: "attemptsUnderCap" },
-    { from: "D2", to: "Q3", event: "PROOF_REFUSED", guard: null },
-    { from: "D2", to: "B1", event: "AGENT_FAILED", guard: "attemptsUnderCap and noOpenPr" },
-    { from: "D2", to: "Q3", event: "AGENT_FAILED", guard: null },
-    { from: "D3", to: "E1", event: "PR_READY", guard: null },
-    { from: "D3", to: "F2", event: "RESUMED", guard: "behindBase" },
-    { from: "D3", to: "D2", event: "RESUMED", guard: null },
-    { from: "D3", to: "F2", event: "REDRIVEN", guard: "prExists and behindBase" },
-    { from: "D3", to: "D4", event: "REDRIVEN", guard: "prExists" },
-    { from: "D3", to: "ticket.reconcile", event: "REDRIVEN", guard: null },
-    { from: "D3", to: "Q3", event: "RUN_DIED", guard: null },
-    { from: "ticket.review", to: "Q4", event: "AGENT_FAILED", guard: null },
-    { from: "E1", to: "F2", event: "REVIEWER_DISPATCHED", guard: "behindBase" },
-    { from: "E1", to: "E2", event: "REVIEWER_DISPATCHED", guard: null },
-    { from: "E1", to: "F1", event: "RESUMED", guard: "approvalStandsAtHead" },
-    { from: "E1", to: "F2", event: "RESUMED", guard: "behindBase" },
-    { from: "E1", to: "D2", event: "RESUMED", guard: null },
-    { from: "E1", to: "F2", event: "REDRIVEN", guard: "prExists and behindBase" },
-    { from: "E1", to: "D4", event: "REDRIVEN", guard: "prExists" },
-    { from: "E1", to: "ticket.reconcile", event: "REDRIVEN", guard: null },
-    { from: "E1", to: "D3", event: "PR_TO_DRAFT", guard: null },
-    { from: "E1", to: "Q3", event: "UNDECLARED_WORK", guard: null },
-    { from: "E2", to: "F1", event: "REVIEWED", guard: "decisionMerge" },
-    { from: "E2", to: "F2", event: "REVIEWED", guard: "reviewRoundsUnderCap and behindBase" },
-    {
-      from: "E2",
-      to: "D2",
-      event: "REVIEWED",
-      guard: "decisionGatherMore and reviewRoundsUnderCap"
-    },
-    { from: "E2", to: "D4", event: "REVIEWED", guard: "reviewRoundsUnderCap" },
-    { from: "E2", to: "Q4", event: "REVIEWED", guard: null },
-    { from: "E2", to: "Q4", event: "AGENT_FAILED", guard: null },
-    { from: "E2", to: "D3", event: "PR_TO_DRAFT", guard: null },
-    { from: "ticket.landing", to: "Q5", event: "AGENT_FAILED", guard: null },
-    { from: "F1", to: "H3", event: "BOUNDARY_REFUSED", guard: null },
-    { from: "F1", to: "E1", event: "HEAD_MOVED", guard: null },
-    { from: "F1", to: "F2", event: "FRONT_OF_QUEUE", guard: "behindBase" },
-    { from: "F1", to: "F3", event: "FRONT_OF_QUEUE", guard: null },
-    { from: "F2", to: "D2", event: "CAUGHT_UP", guard: "resuming" },
-    {
-      from: "F2",
-      to: "F3",
-      event: "CAUGHT_UP",
-      guard: "standingVerdictMerge and movementOutsideClosure and netChangeIntact"
-    },
-    {
-      from: "F2",
-      to: "E1",
-      event: "CAUGHT_UP",
-      guard: "standingVerdictMerge and refreshesUnderCap"
-    },
-    {
-      from: "F2",
-      to: "D2",
-      event: "CAUGHT_UP",
-      guard: "standingVerdictGatherMore and reviewRoundsUnderCap"
-    },
-    {
-      from: "F2",
-      to: "D4",
-      event: "CAUGHT_UP",
-      guard: "standingVerdictRejection and reviewRoundsUnderCap"
-    },
-    {
-      from: "F2",
-      to: "Q4",
-      event: "CAUGHT_UP",
-      guard: "standingVerdictRejection or standingVerdictGatherMore"
-    },
-    {
-      from: "F2",
-      to: "E1",
-      event: "CAUGHT_UP",
-      guard: "noVerdictYet and movementOutsideClosure and netChangeIntact"
-    },
-    { from: "F2", to: "D2", event: "CAUGHT_UP", guard: "noVerdictYet and refreshesUnderCap" },
-    { from: "F2", to: "Q5", event: "CAUGHT_UP", guard: null },
-    { from: "F2", to: "Q5", event: "CONFLICT", guard: null },
-    {
-      from: "F3",
-      to: "F2",
-      event: "CHECKS",
-      guard: "checksGreen and behindBase and refreshesUnderCap"
-    },
-    { from: "F3", to: "Q5", event: "CHECKS", guard: "checksGreen and behindBase" },
-    { from: "F3", to: "F4", event: "CHECKS", guard: "checksGreen and smokeConfigured" },
-    { from: "F3", to: "F5", event: "CHECKS", guard: "checksGreen" },
-    { from: "F3", to: "Q5", event: "CHECKS", guard: null },
-    {
-      from: "F4",
-      to: "F2",
-      event: "SMOKE",
-      guard: "smokePassed and behindBase and refreshesUnderCap"
-    },
-    { from: "F4", to: "Q5", event: "SMOKE", guard: "smokePassed and behindBase" },
-    { from: "F4", to: "F5", event: "SMOKE", guard: "smokePassed" },
-    { from: "F4", to: "Q5", event: "SMOKE", guard: null },
-    { from: "F5", to: "T1", event: "MERGED", guard: null },
-    { from: "F5", to: "H3", event: "ISSUE_CHANGED_UNDER_REVIEW", guard: null },
-    { from: "F5", to: "F2", event: "BASE_MOVED_WHILE_WAITING", guard: "refreshesUnderCap" },
-    { from: "F5", to: "Q5", event: "BASE_MOVED_WHILE_WAITING", guard: null },
-    { from: "F5", to: "Q5", event: "MERGE_UNREPORTED", guard: null },
-    { from: "F5", to: "Q5", event: "LINE_GAVE_UP", guard: null },
-    { from: "W1", to: "ticket.reconcile", event: "BLOCKER_CLOSED", guard: "blockerCompleted" },
-    { from: "W1", to: "ticket.reconcile", event: "BLOCKER_CLOSED", guard: "hasOpenParent" },
-    { from: "W1", to: "H2", event: "BLOCKER_CLOSED", guard: null },
-    { from: "W2", to: "ticket.reconcile", event: "PAUSE_LIFTED", guard: null },
-    { from: "W3", to: "ticket.reconcile", event: "CLAIM_RELEASED", guard: null },
-    { from: "W3", to: "ticket.reconcile", event: "CLAIM_EXPIRED", guard: null },
-    { from: "Q1", to: "A2", event: "TRIAGED", guard: "decisionRetry and redrivesUnderCap" },
-    { from: "Q1", to: "H2", event: "TRIAGED", guard: null },
-    { from: "Q1", to: "Q1", event: "AGENT_FAILED", guard: null },
-    { from: "Q2", to: "C6", event: "REDRIVEN", guard: "liveRecord or openChild" },
-    { from: "Q2", to: "C1", event: "REDRIVEN", guard: null },
-    {
-      from: "Q2",
-      to: "C4",
-      event: "TRIAGED",
-      guard: "decisionRetry and redrivesUnderCap and applyingRecord"
-    },
-    { from: "Q2", to: "C2", event: "TRIAGED", guard: "decisionRetry and redrivesUnderCap" },
-    { from: "Q2", to: "H2", event: "TRIAGED", guard: null },
-    { from: "Q2", to: "Q2", event: "AGENT_FAILED", guard: null },
-    { from: "Q3", to: "F2", event: "REDRIVEN", guard: "prExists and behindBase" },
-    { from: "Q3", to: "D4", event: "REDRIVEN", guard: "prExists" },
-    { from: "Q3", to: "ticket.reconcile", event: "REDRIVEN", guard: null },
-    { from: "Q3", to: "C1", event: "TRIAGED", guard: "decisionOversize" },
-    {
-      from: "Q3",
-      to: "F2",
-      event: "TRIAGED",
-      guard: "decisionRetry and redrivesUnderCap and prExists and behindBase"
-    },
-    {
-      from: "Q3",
-      to: "D2",
-      event: "TRIAGED",
-      guard: "decisionRetry and redrivesUnderCap and readyPr"
-    },
-    {
-      from: "Q3",
-      to: "D3",
-      event: "TRIAGED",
-      guard: "decisionRetry and redrivesUnderCap and draftPr"
-    },
-    { from: "Q3", to: "D1", event: "TRIAGED", guard: "decisionRetry and redrivesUnderCap" },
-    { from: "Q3", to: "H3", event: "TRIAGED", guard: "prExists" },
-    { from: "Q3", to: "H2", event: "TRIAGED", guard: null },
-    { from: "Q3", to: "Q3", event: "AGENT_FAILED", guard: null },
-    { from: "Q4", to: "F2", event: "REDRIVEN", guard: "prExists and behindBase" },
-    { from: "Q4", to: "D4", event: "REDRIVEN", guard: "prExists" },
-    { from: "Q4", to: "ticket.reconcile", event: "REDRIVEN", guard: null },
-    { from: "Q4", to: "E1", event: "TRIAGED", guard: "decisionRerunReviewer and redrivesUnderCap" },
-    {
-      from: "Q4",
-      to: "F2",
-      event: "TRIAGED",
-      guard: "decisionRetry and redrivesUnderCap and behindBase"
-    },
-    { from: "Q4", to: "D4", event: "TRIAGED", guard: "decisionRetry and redrivesUnderCap" },
-    {
-      from: "Q4",
-      to: "P1",
-      event: "TRIAGED",
-      guard: "decisionDesignObjection and panelAvailable and panelsUnderCap"
-    },
-    { from: "Q4", to: "H1", event: "TRIAGED", guard: "decisionDesignObjection" },
-    { from: "Q4", to: "H3", event: "TRIAGED", guard: null },
-    { from: "Q4", to: "Q4", event: "AGENT_FAILED", guard: null },
-    { from: "Q5", to: "F2", event: "REDRIVEN", guard: "prExists and behindBase" },
-    { from: "Q5", to: "D4", event: "REDRIVEN", guard: "prExists" },
-    { from: "Q5", to: "ticket.reconcile", event: "REDRIVEN", guard: null },
-    {
-      from: "Q5",
-      to: "F2",
-      event: "TRIAGED",
-      guard: "decisionResolveConflict and redrivesUnderCap"
-    },
-    { from: "Q5", to: "F1", event: "TRIAGED", guard: "decisionRetry and redrivesUnderCap" },
-    { from: "Q5", to: "H3", event: "TRIAGED", guard: null },
-    { from: "Q5", to: "Q5", event: "AGENT_FAILED", guard: null },
-    { from: "P1", to: "C6", event: "PANEL_PROCEED", guard: "isTrunk" },
-    { from: "P1", to: "A1", event: "PANEL_PROCEED", guard: null },
-    { from: "P1", to: "H1", event: "PANEL_HOLD", guard: null },
-    { from: "H1", to: "C6", event: "HOLD_REMOVED", guard: "isTrunk" },
-    { from: "H1", to: "A1", event: "HOLD_REMOVED", guard: null },
-    { from: "H2", to: "ticket.reconcile", event: "HOLD_REMOVED", guard: null },
-    { from: "H3", to: "ticket.reconcile", event: "HOLD_REMOVED", guard: null },
-    { from: "H3", to: "F2", event: "REDRIVEN", guard: "prExists and behindBase" },
-    { from: "H3", to: "D4", event: "REDRIVEN", guard: "prExists" },
-    { from: "H3", to: "ticket.reconcile", event: "REDRIVEN", guard: null },
-    { from: "H3", to: "T1", event: "LANDED_BY_HAND", guard: null },
-    { from: "T1", to: "T3", event: "WALKED", guard: "walkPassed" },
-    { from: "T1", to: "T1", event: "WALKED", guard: null },
-    { from: "T1", to: "ticket.reconcile", event: "REOPENED", guard: null },
-    { from: "T2", to: "ticket.reconcile", event: "REOPENED", guard: null },
-    { from: "T3", to: "ticket.reconcile", event: "REOPENED", guard: null }
-  ],
-  globalEdges: [
-    { from: "ticket", to: "T1", event: "ISSUE_CLOSED", guard: "aMergedPrReferencesIt" },
-    { from: "ticket", to: "T2", event: "ISSUE_CLOSED", guard: null },
-    { from: "ticket", to: "T1", event: "PR_MERGED", guard: null },
-    { from: "ticket", to: "H1", event: "HOLD_ADDED_BY_PERSON", guard: "holdIsNeedsDecision" },
-    { from: "ticket", to: "H2", event: "HOLD_ADDED_BY_PERSON", guard: "holdIsNeedsHuman" },
-    { from: "ticket", to: "H3", event: "HOLD_ADDED_BY_PERSON", guard: "holdIsParked" },
-    { from: "ticket", to: "ticket.offBoard", event: "SKIPPED", guard: null },
-    { from: "ticket", to: "W3", event: "FOREIGN_CLAIM", guard: null },
-    { from: "ticket", to: "ticket.reconcile", event: "RUN_STARTED", guard: null },
-    { from: "ticket", to: "ticket.reconcile", event: "HAND_MOVED", guard: null }
-  ]
-};
-
-// src/mods/spaces-plus/model/family.ts
-function cardRefKey(repository, number) {
-  if (number === null) return null;
-  const repo = repository?.trim().toLowerCase() ?? "";
-  return repo.length > 0 ? `${repo}#${number}` : `#${number}`;
-}
-function cardIdentityKey(card) {
-  return cardRefKey(card.repository, card.number);
-}
-function cardParentKey(card) {
-  return cardRefKey(card.parentRepository, card.parentNumber);
-}
-function parseCardRefKey(key) {
-  const trimmed = key.trim();
-  const hash = trimmed.lastIndexOf("#");
-  if (hash < 0) return { repository: null, number: null };
-  const repoPart = trimmed.slice(0, hash).trim();
-  const numPart = Number(trimmed.slice(hash + 1));
-  return {
-    repository: repoPart.length > 0 ? repoPart : null,
-    number: Number.isInteger(numPart) ? numPart : null
-  };
-}
-function formatCardRefLabel(key, currentRepository, ambiguousNumbers) {
-  const { repository, number } = parseCardRefKey(key);
-  if (number === null) return key;
-  const current = currentRepository?.trim().toLowerCase() ?? "";
-  if (repository !== null && (repository.toLowerCase() !== current || (ambiguousNumbers?.has(number) ?? false))) {
-    return `${repository}#${number}`;
-  }
-  return `#${number}`;
-}
-var COMPACT_FAMILY_BANNER_MAX_W = 600;
-function isCompactFamilyBanner(canvasWidth) {
-  return canvasWidth < COMPACT_FAMILY_BANNER_MAX_W;
-}
-function formatFamilyBannerText(family, currentRepository, ambiguousNumbers, compact = false) {
-  const count = family.childIssueIds.length;
-  const childWord = count === 1 ? "child" : "children";
-  const ref = formatCardRefLabel(family.familyKey, currentRepository, ambiguousNumbers);
-  if (compact) {
-    return `⑂ Parent ${ref} · ${count} ${childWord}`;
-  }
-  return `⑂ Family filter · Parent ${ref} (${count} ${childWord} highlighted; unrelated work dimmed)`;
-}
-function formatFamilyBadgeText(hasParent, childCount) {
-  if (!hasParent && childCount <= 0) return null;
-  if (hasParent && childCount > 0) return `⑂ parent + ${childCount}`;
-  if (hasParent) return "⑂ parent";
-  return `⑂ ${childCount}`;
-}
-function resolveCardBlockers(card, cardByKey, ambiguousNumbers) {
-  const shownCount = card.blockedByKeys.length;
-  const totalReported = card.blockedByTotal !== null && Number.isInteger(card.blockedByTotal) && card.blockedByTotal >= 0 ? card.blockedByTotal : null;
-  if (shownCount === 0 && (totalReported === null || totalReported === 0)) {
-    return null;
-  }
-  const entries = card.blockedByKeys.map((key) => {
-    const normalized = key.trim().toLowerCase();
-    const blockerCard = cardByKey.get(normalized) ?? null;
-    if (blockerCard !== null) {
-      const displayKey = blockerCard.number !== null && blockerCard.repository !== null ? `${blockerCard.repository}#${blockerCard.number}` : key;
-      const stateLabel = blockerCard.trackerState === "open" ? "Open" : blockerCard.trackerState === "closed" ? "Closed" : null;
-      return {
-        kind: "card",
-        key: normalized,
-        label: formatCardRefLabel(displayKey, card.repository, ambiguousNumbers),
-        card: blockerCard,
-        stateLabel
-      };
-    }
-    return {
-      kind: "off-board",
-      key: normalized,
-      label: formatCardRefLabel(key, card.repository, ambiguousNumbers)
-    };
-  });
-  const truncated = totalReported !== null && totalReported > shownCount;
-  let countLabel;
-  if (truncated) {
-    countLabel = `showing ${shownCount} of ${totalReported}`;
-  } else if (totalReported !== null && totalReported === shownCount) {
-    countLabel = String(totalReported);
-  } else {
-    countLabel = `${shownCount} shown`;
-  }
-  return {
-    entries,
-    countLabel,
-    truncated,
-    totalReported
-  };
-}
-function computeFamily(factory, familyKey) {
-  const normalizedKey = familyKey.trim().toLowerCase();
-  const parsedRef = parseCardRefKey(normalizedKey);
-  const parentCard = factory.cards.find((card) => cardIdentityKey(card) === normalizedKey) ?? null;
-  const parentIssueId = parentCard ? parentCard.id : null;
-  const parentStationId = parentCard ? parentCard.stationId : null;
-  const parentChildKeys = new Set(
-    parentCard ? parentCard.childKeys.map((k) => k.trim().toLowerCase()) : []
-  );
-  const childIssueIds = [];
-  const childIssueIdSet = /* @__PURE__ */ new Set();
-  const childCards = [];
-  for (const card of factory.cards) {
-    const key = cardIdentityKey(card);
-    if (parentCard !== null && card.id === parentCard.id) continue;
-    if (key !== null && key === normalizedKey) continue;
-    const matchesByParentField = cardParentKey(card) === normalizedKey;
-    const matchesByParentList = key !== null && parentChildKeys.has(key);
-    if ((matchesByParentField || matchesByParentList) && !childIssueIdSet.has(card.id)) {
-      childIssueIdSet.add(card.id);
-      childIssueIds.push(card.id);
-      childCards.push(card);
-    }
-  }
-  const blockingSet = /* @__PURE__ */ new Set();
-  if (parentCard !== null) {
-    for (const blocker of parentCard.blockedByKeys) {
-      blockingSet.add(blocker);
-    }
-  }
-  for (const child of childCards) {
-    for (const blocker of child.blockedByKeys) {
-      blockingSet.add(blocker);
-    }
-  }
-  const blockingKeys = [...blockingSet].sort((a, b) => a.localeCompare(b));
-  const byStation = [];
-  for (const station of factory.stations) {
-    let highlighted = 0;
-    for (const cardId of station.cardIds) {
-      if (childIssueIdSet.has(cardId)) {
-        highlighted += 1;
-      }
-    }
-    const containsParent = parentCard !== null && parentStationId === station.id;
-    if (highlighted > 0 || containsParent) {
-      byStation.push({
-        stationId: station.id,
-        stationLabel: station.label,
-        highlighted,
-        total: station.cardIds.length,
-        containsParent
-      });
-    }
-  }
-  let unclassifiedHighlighted = 0;
-  for (const cardId of factory.unclassifiedCardIds) {
-    if (childIssueIdSet.has(cardId)) {
-      unclassifiedHighlighted += 1;
-    }
-  }
-  const unclassifiedContainsParent = parentCard !== null && parentStationId === null && factory.unclassifiedCardIds.includes(parentCard.id);
-  if (unclassifiedHighlighted > 0 || unclassifiedContainsParent) {
-    byStation.push({
-      stationId: null,
-      stationLabel: "Unclassified",
-      highlighted: unclassifiedHighlighted,
-      total: factory.unclassifiedCardIds.length,
-      containsParent: unclassifiedContainsParent
-    });
-  }
-  const memberIssueIdSet = new Set(childIssueIdSet);
-  if (parentIssueId !== null) {
-    memberIssueIdSet.add(parentIssueId);
-  }
-  return {
-    familyKey: normalizedKey,
-    epicNumber: parentCard?.number ?? parsedRef.number,
-    epicRepository: parentCard?.repository ?? parsedRef.repository,
-    parentIssueId,
-    parentStationId,
-    childIssueIds,
-    childIssueIdSet,
-    memberIssueIdSet,
-    blockingKeys,
-    byStation
-  };
 }
 
 // src/mods/spaces-plus/model/live/draft.ts
@@ -3475,7 +4556,7 @@ function buildDemoSnapshot(nowMs) {
     modelName: "Frontier-L",
     modelSource: "reported",
     modelSizeLabel: "undisclosed",
-    sizeBand: "large",
+    sizeBand: "unknown",
     account: "team-primary",
     status: "working",
     sinceMs: mins(14),
@@ -3590,7 +4671,7 @@ function buildDemoSnapshot(nowMs) {
     modelName: "Astra-6",
     modelSource: "reported",
     modelSizeLabel: "undisclosed",
-    sizeBand: "large",
+    sizeBand: "unknown",
     account: "studio-design",
     status: "working",
     sinceMs: mins(9),
@@ -3676,7 +4757,7 @@ function buildDemoSnapshot(nowMs) {
     modelName: "Frontier-L",
     modelSource: "reported",
     modelSizeLabel: "undisclosed",
-    sizeBand: "large",
+    sizeBand: "unknown",
     account: "team-primary",
     accountInferred: true,
     status: "idle",
@@ -4761,1051 +5842,6 @@ function buildSynthetic100Factory(nowMs) {
   };
 }
 
-// src/mods/spaces-plus/model/kind.ts
-var ISSUE_TYPE_ENTRIES = [
-  ["feature", "feature"],
-  ["enhancement", "feature"],
-  ["story", "feature"],
-  ["epic", "feature"],
-  ["bug", "fix"],
-  ["fix", "fix"],
-  ["defect", "fix"],
-  ["incident", "fix"],
-  ["regression", "fix"],
-  ["test", "test"],
-  ["tests", "test"],
-  ["testing", "test"],
-  ["qa", "test"],
-  ["refactor", "refactor"],
-  ["refactoring", "refactor"],
-  ["cleanup", "refactor"],
-  ["tech-debt", "refactor"],
-  ["tech debt", "refactor"],
-  ["docs", "docs"],
-  ["doc", "docs"],
-  ["documentation", "docs"]
-];
-var ISSUE_TYPE_MAP = new Map(ISSUE_TYPE_ENTRIES);
-var LABEL_TERM_MAP = new Map([
-  ...ISSUE_TYPE_ENTRIES,
-  ["feat", "feature"],
-  ["bugfix", "fix"],
-  ["hotfix", "fix"]
-]);
-var TITLE_PREFIX_MAP = /* @__PURE__ */ new Map([
-  ["feat", "feature"],
-  ["feature", "feature"],
-  ["fix", "fix"],
-  ["bug", "fix"],
-  ["bugfix", "fix"],
-  ["hotfix", "fix"],
-  ["test", "test"],
-  ["tests", "test"],
-  ["refactor", "refactor"],
-  ["docs", "docs"],
-  ["doc", "docs"]
-]);
-var LABEL_PREFIX_PATTERN = /^(?:type|kind|category|issue-type)\s*[:/]\s*(.+)$/i;
-var TITLE_PREFIX_PATTERN = /^([a-z]+)(?:\([^)\r\n]+\))?!?:/i;
-function normalizeToken(raw) {
-  return raw.trim().toLowerCase().replace(/\s+/g, " ");
-}
-function classifyIssueType(issueType) {
-  if (typeof issueType !== "string") return null;
-  const normalized = normalizeToken(issueType);
-  if (normalized.length === 0) return null;
-  return ISSUE_TYPE_MAP.get(normalized) ?? null;
-}
-function classifySingleLabel(rawLabel) {
-  const trimmed = rawLabel.trim();
-  if (trimmed.length === 0) return null;
-  const prefixed = LABEL_PREFIX_PATTERN.exec(trimmed);
-  const candidate = prefixed?.[1] ?? trimmed;
-  const normalized = normalizeToken(candidate);
-  return LABEL_TERM_MAP.get(normalized) ?? null;
-}
-function classifyLabels(labels) {
-  if (!labels || labels.length === 0) {
-    return { kind: null, conflict: false };
-  }
-  const found = /* @__PURE__ */ new Set();
-  for (const label of labels) {
-    const kind = classifySingleLabel(label);
-    if (kind !== null) {
-      found.add(kind);
-    }
-  }
-  if (found.size === 0) {
-    return { kind: null, conflict: false };
-  }
-  if (found.size > 1) {
-    return { kind: null, conflict: true };
-  }
-  const [only] = found;
-  return { kind: only ?? null, conflict: false };
-}
-function classifyTitle(title) {
-  if (typeof title !== "string") return null;
-  const trimmed = title.trimStart();
-  if (trimmed.length === 0) return null;
-  const match = TITLE_PREFIX_PATTERN.exec(trimmed);
-  const prefix = match?.[1];
-  if (!prefix) return null;
-  return TITLE_PREFIX_MAP.get(prefix.toLowerCase()) ?? null;
-}
-function classifyIssueKind(input) {
-  const labelOutcome = classifyLabels(input.labels);
-  if (labelOutcome.conflict) {
-    return { kind: "unknown", kindSource: null, conflict: true };
-  }
-  const issueTypeKind = classifyIssueType(input.issueType);
-  const labelKind = labelOutcome.kind;
-  const titleKind = classifyTitle(input.title);
-  const candidates = [];
-  if (issueTypeKind !== null) {
-    candidates.push({ kind: issueTypeKind, source: "issue-type" });
-  }
-  if (labelKind !== null) {
-    candidates.push({ kind: labelKind, source: "label" });
-  }
-  if (titleKind !== null) {
-    candidates.push({ kind: titleKind, source: "title-prefix" });
-  }
-  const first = candidates[0];
-  if (!first) {
-    return { kind: "unknown", kindSource: null, conflict: false };
-  }
-  for (let i = 1; i < candidates.length; i += 1) {
-    const candidate = candidates[i];
-    if (candidate && candidate.kind !== first.kind) {
-      return { kind: "unknown", kindSource: null, conflict: true };
-    }
-  }
-  return { kind: first.kind, kindSource: first.source, conflict: false };
-}
-
-// src/mods/spaces-plus/model/factory/parse.ts
-function isRecord4(value) {
-  return typeof value === "object" && value !== null && !Array.isArray(value);
-}
-function asString(value) {
-  return typeof value === "string" ? value : null;
-}
-function asNonEmptyString(value) {
-  if (typeof value !== "string") return null;
-  const trimmed = value.trim();
-  return trimmed.length > 0 ? trimmed : null;
-}
-function asPositiveSafeInt(value) {
-  return typeof value === "number" && Number.isSafeInteger(value) && value > 0 ? value : null;
-}
-function asNonNegativeSafeInt(value) {
-  return typeof value === "number" && Number.isSafeInteger(value) && value >= 0 ? value : null;
-}
-function asArray(value) {
-  return Array.isArray(value) ? value : [];
-}
-function parseTimestampMs(value) {
-  if (typeof value === "number") {
-    return isValidEpochMs(value) ? value : null;
-  }
-  if (typeof value === "string") {
-    const trimmed = value.trim();
-    if (trimmed.length === 0) return null;
-    const parsed = Date.parse(trimmed);
-    return isValidEpochMs(parsed) ? parsed : null;
-  }
-  return null;
-}
-function extractProjectV2(page) {
-  if (!isRecord4(page)) return null;
-  if (isRecord4(page.projectV2)) {
-    return page.projectV2;
-  }
-  const root = isRecord4(page.data) ? page.data : page;
-  if (isRecord4(root.projectV2)) {
-    return root.projectV2;
-  }
-  if (isRecord4(root.organization) && isRecord4(root.organization.projectV2)) {
-    return root.organization.projectV2;
-  }
-  if (isRecord4(root.user) && isRecord4(root.user.projectV2)) {
-    return root.user.projectV2;
-  }
-  return null;
-}
-function normalizeStatusKey(raw) {
-  return raw.trim().replace(/\s+/g, " ").toLowerCase();
-}
-function parseTrackerState(raw, isPullRequest) {
-  const str = asNonEmptyString(raw);
-  if (str === null) return "unknown";
-  const upper = str.toUpperCase();
-  if (upper === "OPEN") return "open";
-  if (upper === "CLOSED") return "closed";
-  if (isPullRequest && upper === "MERGED") return "closed";
-  return "unknown";
-}
-function extractLabelNames(labelsField) {
-  if (!isRecord4(labelsField)) return [];
-  const names = [];
-  for (const node of asArray(labelsField.nodes)) {
-    if (!isRecord4(node)) continue;
-    const name = asNonEmptyString(node.name);
-    if (name !== null) {
-      names.push(name);
-    }
-  }
-  return names;
-}
-function extractBlockedBy(blockedByField) {
-  if (!isRecord4(blockedByField)) return { keys: [], total: null };
-  const seen = /* @__PURE__ */ new Set();
-  const keys = [];
-  for (const node of asArray(blockedByField.nodes)) {
-    if (!isRecord4(node)) continue;
-    const num = asPositiveSafeInt(node.number);
-    const repo = isRecord4(node.repository) ? asNonEmptyString(node.repository.nameWithOwner) : null;
-    if (num === null || repo === null) continue;
-    const key = cardRefKey(repo, num);
-    if (key !== null && !seen.has(key)) {
-      seen.add(key);
-      keys.push(key);
-    }
-  }
-  const total = asNonNegativeSafeInt(blockedByField.totalCount);
-  return { keys, total };
-}
-function extractLinkedPr(prRefsField) {
-  if (!isRecord4(prRefsField)) {
-    return { prNumber: null, prUrl: null };
-  }
-  for (const node of asArray(prRefsField.nodes)) {
-    if (!isRecord4(node)) continue;
-    const num = asPositiveSafeInt(node.number);
-    if (num !== null) {
-      return { prNumber: num, prUrl: asNonEmptyString(node.url) };
-    }
-  }
-  return { prNumber: null, prUrl: null };
-}
-function extractRepoFromUrl(url) {
-  const match = /^https?:\/\/[^/]+\/([^/]+\/[^/]+)\/(?:issues|pull)\/\d+/i.exec(url);
-  return match?.[1] ?? null;
-}
-function parseBoardPages(pages) {
-  if (!Array.isArray(pages) || pages.length === 0) {
-    throw new Error("Incomplete board read: no pages received.");
-  }
-  let boardTitle = "GitHub Project";
-  let hasBoardTitle = false;
-  let boardUrl = "";
-  let boardUpdatedAtMs = null;
-  let lastTotalCount = null;
-  const boardStatusOptions = [];
-  const seenOptionNames = /* @__PURE__ */ new Set();
-  const rawItems = [];
-  const seenItemIds = /* @__PURE__ */ new Set();
-  for (let pageIdx = 0; pageIdx < pages.length; pageIdx += 1) {
-    const page = pages[pageIdx];
-    const projectV2 = extractProjectV2(page);
-    if (!projectV2) {
-      throw new Error(`Incomplete board read: page ${pageIdx + 1} is missing projectV2 data.`);
-    }
-    if (!hasBoardTitle) {
-      const title = asNonEmptyString(projectV2.title);
-      if (title !== null) {
-        boardTitle = title;
-        hasBoardTitle = true;
-      }
-    }
-    if (boardUrl.length === 0) {
-      const url = asNonEmptyString(projectV2.url);
-      if (url !== null) {
-        boardUrl = url;
-      }
-    }
-    if (boardUpdatedAtMs === null) {
-      boardUpdatedAtMs = parseTimestampMs(projectV2.updatedAt);
-    }
-    if (isRecord4(projectV2.fields)) {
-      for (const fieldNode of asArray(projectV2.fields.nodes)) {
-        if (!isRecord4(fieldNode)) continue;
-        if (asNonEmptyString(fieldNode.name) !== "Status") continue;
-        for (const opt of asArray(fieldNode.options)) {
-          if (!isRecord4(opt)) continue;
-          const optName = asNonEmptyString(opt.name);
-          if (optName === null) continue;
-          if (!seenOptionNames.has(optName)) {
-            seenOptionNames.add(optName);
-            boardStatusOptions.push(optName);
-          }
-        }
-      }
-    }
-    if (!isRecord4(projectV2.items)) {
-      throw new Error(`Incomplete board read: page ${pageIdx + 1} is missing items.`);
-    }
-    const pageTotal = asNonNegativeSafeInt(projectV2.items.totalCount);
-    if (pageTotal === null) {
-      throw new Error(
-        `Incomplete board read: page ${pageIdx + 1} is missing a valid items.totalCount.`
-      );
-    }
-    lastTotalCount = pageTotal;
-    if (!Array.isArray(projectV2.items.nodes)) {
-      throw new Error(`Incomplete board read: page ${pageIdx + 1} items.nodes is not an array.`);
-    }
-    for (const itemNode of projectV2.items.nodes) {
-      if (!isRecord4(itemNode)) {
-        throw new Error(
-          `Incomplete board read: page ${pageIdx + 1} contains a null or malformed item.`
-        );
-      }
-      const itemId = asNonEmptyString(itemNode.id);
-      if (itemId !== null) {
-        if (seenItemIds.has(itemId)) continue;
-        seenItemIds.add(itemId);
-      }
-      rawItems.push(itemNode);
-    }
-  }
-  if (lastTotalCount === null || rawItems.length !== lastTotalCount) {
-    throw new Error(
-      `Incomplete board read: received ${rawItems.length} cards, expected totalCount ${String(lastTotalCount)}.`
-    );
-  }
-  return {
-    boardTitle,
-    boardUrl,
-    boardUpdatedAtMs,
-    boardStatusOptions,
-    rawItems
-  };
-}
-function parseBoardItem(item, fallbackIndex) {
-  const itemId = asNonEmptyString(item.id) ?? `item-${fallbackIndex + 1}`;
-  const statusObj = isRecord4(item.status) ? item.status : isRecord4(item.fieldValueByName) ? item.fieldValueByName : null;
-  const statusName = statusObj ? asNonEmptyString(statusObj.name) : null;
-  const placedAtMs = statusObj ? parseTimestampMs(statusObj.updatedAt) : null;
-  const content = isRecord4(item.content) ? item.content : null;
-  const typename = content ? asString(content.__typename) : null;
-  const rawItemType = asNonEmptyString(item.type)?.toUpperCase() ?? null;
-  let itemType = "redacted";
-  let repository = null;
-  let number = null;
-  let title = "Not visible to this account";
-  let url = null;
-  let trackerState = "unknown";
-  let issueType = null;
-  let labels = [];
-  let parentRepository = null;
-  let parentNumber = null;
-  let childrenReported = null;
-  let blockedByKeys = [];
-  let blockedByTotal = null;
-  let prNumber = null;
-  let prUrl = null;
-  if (content !== null && typename === "Issue") {
-    itemType = "issue";
-    number = asPositiveSafeInt(content.number);
-    title = asNonEmptyString(content.title) ?? (number !== null ? `Issue #${number}` : "Untitled issue");
-    url = asNonEmptyString(content.url);
-    repository = (isRecord4(content.repository) ? asNonEmptyString(content.repository.nameWithOwner) : null) ?? (url !== null ? extractRepoFromUrl(url) : null);
-    trackerState = parseTrackerState(content.state, false);
-    issueType = isRecord4(content.issueType) ? asNonEmptyString(content.issueType.name) : null;
-    labels = extractLabelNames(content.labels);
-    if (isRecord4(content.parent)) {
-      const reportedParentNum = asPositiveSafeInt(content.parent.number);
-      const reportedParentRepo = isRecord4(content.parent.repository) ? asNonEmptyString(content.parent.repository.nameWithOwner) : null;
-      if (reportedParentNum !== null && reportedParentRepo !== null) {
-        parentNumber = reportedParentNum;
-        parentRepository = reportedParentRepo;
-      }
-    }
-    childrenReported = isRecord4(content.subIssuesSummary) ? asNonNegativeSafeInt(content.subIssuesSummary.total) : null;
-    const blockedBy = extractBlockedBy(content.blockedBy);
-    blockedByKeys = blockedBy.keys;
-    blockedByTotal = blockedBy.total;
-    const linkedPr = extractLinkedPr(content.closedByPullRequestsReferences);
-    prNumber = linkedPr.prNumber;
-    prUrl = linkedPr.prUrl;
-  } else if (content !== null && typename === "PullRequest") {
-    itemType = "pull-request";
-    number = asPositiveSafeInt(content.number);
-    title = asNonEmptyString(content.title) ?? (number !== null ? `PR #${number}` : "Untitled pull request");
-    url = asNonEmptyString(content.url);
-    repository = (isRecord4(content.repository) ? asNonEmptyString(content.repository.nameWithOwner) : null) ?? (url !== null ? extractRepoFromUrl(url) : null);
-    trackerState = parseTrackerState(content.state, true);
-    labels = extractLabelNames(content.labels);
-  } else if (content !== null && (typename === "DraftIssue" || rawItemType === "DRAFT_ISSUE")) {
-    itemType = "draft";
-    title = asNonEmptyString(content.title) ?? "Draft item";
-  } else {
-    itemType = "redacted";
-    title = "Not visible to this account";
-  }
-  return {
-    itemId,
-    statusName,
-    placedAtMs,
-    itemType,
-    repository,
-    number,
-    title,
-    url,
-    trackerState,
-    issueType,
-    labels,
-    parentRepository,
-    parentNumber,
-    childrenReported,
-    blockedByKeys,
-    blockedByTotal,
-    prNumber,
-    prUrl
-  };
-}
-
-// src/mods/spaces-plus/model/factory/routes.ts
-var VALID_STATION_ROLES = /* @__PURE__ */ new Set([
-  "work",
-  "decision",
-  "parked",
-  "dlq",
-  "done",
-  "unknown"
-]);
-function isBlueprintRecord(value) {
-  return typeof value === "object" && value !== null && !Array.isArray(value);
-}
-function readBlueprintString(value) {
-  if (typeof value !== "string") return null;
-  const trimmed = value.trim();
-  return trimmed.length > 0 ? trimmed : null;
-}
-function parseBlueprintRole(value) {
-  return typeof value === "string" && VALID_STATION_ROLES.has(value) ? value : "unknown";
-}
-function sanitizeBlueprintEdges(raw) {
-  if (!Array.isArray(raw)) return [];
-  const out = [];
-  for (const entry of raw) {
-    if (!isBlueprintRecord(entry)) continue;
-    const from = readBlueprintString(entry.from);
-    const to = readBlueprintString(entry.to);
-    const event = readBlueprintString(entry.event);
-    if (from === null || to === null || event === null) continue;
-    const guard = readBlueprintString(entry.guard);
-    out.push({ from, to, event, guard });
-  }
-  return out;
-}
-function sanitizeBlueprint(raw) {
-  if (!isBlueprintRecord(raw)) {
-    return {
-      source: { machine: "", lanes: "" },
-      phases: [],
-      lanes: [],
-      edges: [],
-      globalEdges: []
-    };
-  }
-  const rawSource = isBlueprintRecord(raw.source) ? raw.source : null;
-  const source = {
-    machine: rawSource !== null && typeof rawSource.machine === "string" ? rawSource.machine : "",
-    lanes: rawSource !== null && typeof rawSource.lanes === "string" ? rawSource.lanes : ""
-  };
-  const phases = [];
-  const seenPhaseKeys = /* @__PURE__ */ new Set();
-  if (Array.isArray(raw.phases)) {
-    for (const entry of raw.phases) {
-      if (!isBlueprintRecord(entry)) continue;
-      const key = readBlueprintString(entry.key);
-      if (key === null || seenPhaseKeys.has(key)) continue;
-      seenPhaseKeys.add(key);
-      phases.push({
-        key,
-        label: readBlueprintString(entry.label) ?? key,
-        emoji: typeof entry.emoji === "string" ? entry.emoji : "",
-        color: typeof entry.color === "string" ? entry.color : ""
-      });
-    }
-  }
-  const lanes = [];
-  const seenLaneKeys = /* @__PURE__ */ new Set();
-  if (Array.isArray(raw.lanes)) {
-    for (const entry of raw.lanes) {
-      if (!isBlueprintRecord(entry)) continue;
-      const key = readBlueprintString(entry.key);
-      const phase = readBlueprintString(entry.phase);
-      const name = readBlueprintString(entry.name);
-      if (key === null || phase === null || name === null || seenLaneKeys.has(key)) continue;
-      seenLaneKeys.add(key);
-      lanes.push({
-        key,
-        phase,
-        name,
-        label: readBlueprintString(entry.label) ?? name,
-        state: typeof entry.state === "string" ? entry.state : "",
-        role: parseBlueprintRole(entry.role)
-      });
-    }
-  }
-  return {
-    source,
-    phases,
-    lanes,
-    edges: sanitizeBlueprintEdges(raw.edges),
-    globalEdges: sanitizeBlueprintEdges(raw.globalEdges)
-  };
-}
-function defaultCollapsedPhases(factory) {
-  const collapsed = /* @__PURE__ */ new Set();
-  for (const phase of factory.phases) {
-    if (phase.collapsedByDefault) {
-      collapsed.add(phase.id);
-    }
-  }
-  return collapsed;
-}
-var RIGHT_COLUMN_ORDER = /* @__PURE__ */ new Map([
-  ["phase-human", 0],
-  ["phase-panel", 1],
-  ["phase-dead-letters", 2]
-]);
-function orderedDiagramPhases(factory) {
-  const carving = [];
-  const delivery = [];
-  const decisions = [];
-  for (const phase of factory.phases) {
-    if (phase.column === "carving") carving.push(phase);
-    else if (phase.column === "delivery") delivery.push(phase);
-    else decisions.push(phase);
-  }
-  decisions.sort((a, b) => {
-    const rankA = RIGHT_COLUMN_ORDER.get(a.id) ?? 100;
-    const rankB = RIGHT_COLUMN_ORDER.get(b.id) ?? 100;
-    return rankA - rankB;
-  });
-  return [...carving, ...delivery, ...decisions];
-}
-function collectInterPhaseStationPairs(stations, stationById) {
-  const seenPairs = /* @__PURE__ */ new Set();
-  const buckets = /* @__PURE__ */ new Map();
-  for (const source of stations) {
-    for (const exit of source.exits) {
-      const target = stationById.get(exit.toStationId);
-      if (target === void 0) continue;
-      if (source.id === target.id) continue;
-      if (source.phaseId === target.phaseId) continue;
-      const pairKey = `${source.id}->${target.id}`;
-      if (seenPairs.has(pairKey)) continue;
-      seenPairs.add(pairKey);
-      const unavailable = source.presence === "blueprint-only" || target.presence === "blueprint-only";
-      const phaseKey = `${source.phaseId}->${target.phaseId}`;
-      const existing = buckets.get(phaseKey);
-      if (existing === void 0) {
-        buckets.set(phaseKey, {
-          from: source.phaseId,
-          to: target.phaseId,
-          stationPairs: 1,
-          allUnavailable: unavailable
-        });
-      } else {
-        existing.stationPairs += 1;
-        existing.allUnavailable = existing.allUnavailable && unavailable;
-      }
-    }
-  }
-  return buckets;
-}
-function selectDiagramEdges(factory, options) {
-  const stationById = /* @__PURE__ */ new Map();
-  for (const station of factory.stations) {
-    stationById.set(station.id, station);
-  }
-  const focusStationId = options?.focusStationId ?? null;
-  if (focusStationId !== null) {
-    const station = stationById.get(focusStationId);
-    if (station === void 0) return [];
-    const buckets2 = collectInterPhaseStationPairs([station], stationById);
-    return [...buckets2.values()].map((b) => ({
-      from: b.from,
-      to: b.to,
-      stationPairs: b.stationPairs,
-      subdued: b.allUnavailable
-    }));
-  }
-  const focusPhaseId = options?.focusPhaseId ?? null;
-  if (focusPhaseId !== null) {
-    const phaseStations = factory.stations.filter((s) => s.phaseId === focusPhaseId);
-    const buckets2 = collectInterPhaseStationPairs(phaseStations, stationById);
-    return [...buckets2.values()].map((b) => ({
-      from: b.from,
-      to: b.to,
-      stationPairs: b.stationPairs,
-      subdued: b.allUnavailable
-    }));
-  }
-  const buckets = collectInterPhaseStationPairs(factory.stations, stationById);
-  const phases = orderedDiagramPhases(factory);
-  const deliveryPhases = phases.filter((p) => p.column === "delivery");
-  const sidePhases = phases.filter((p) => p.column !== "delivery");
-  const edges = [];
-  for (let i = 0; i < deliveryPhases.length - 1; i += 1) {
-    const current = deliveryPhases[i];
-    const next = deliveryPhases[i + 1];
-    if (current === void 0 || next === void 0) continue;
-    const agg = buckets.get(`${current.id}->${next.id}`);
-    if (agg !== void 0) {
-      edges.push({
-        from: agg.from,
-        to: agg.to,
-        stationPairs: agg.stationPairs,
-        subdued: agg.allUnavailable
-      });
-    }
-  }
-  for (const side of sidePhases) {
-    let bestIn = null;
-    let bestOut = null;
-    for (const del of deliveryPhases) {
-      const incoming = buckets.get(`${del.id}->${side.id}`);
-      if (incoming !== void 0 && (bestIn === null || incoming.stationPairs > bestIn.stationPairs)) {
-        bestIn = incoming;
-      }
-      const outgoing = buckets.get(`${side.id}->${del.id}`);
-      if (outgoing !== void 0 && (bestOut === null || outgoing.stationPairs > bestOut.stationPairs)) {
-        bestOut = outgoing;
-      }
-    }
-    if (bestIn !== null) {
-      edges.push({
-        from: bestIn.from,
-        to: bestIn.to,
-        stationPairs: bestIn.stationPairs,
-        subdued: bestIn.allUnavailable
-      });
-    }
-    if (bestOut !== null) {
-      edges.push({
-        from: bestOut.from,
-        to: bestOut.to,
-        stationPairs: bestOut.stationPairs,
-        subdued: bestOut.allUnavailable
-      });
-    }
-  }
-  return edges;
-}
-function resolveStationExitTarget(exit, stationById) {
-  const target = stationById.get(exit.toStationId);
-  if (target === void 0) {
-    return { kind: "routing-step", targetId: exit.toStationId };
-  }
-  if (target.presence === "blueprint-only") {
-    return { kind: "unavailable", station: target };
-  }
-  return { kind: "station", station: target };
-}
-
-// src/mods/spaces-plus/model/factory/snapshot.ts
-function stripLeadingEmoji(raw) {
-  return raw.replace(/^[^\p{L}\p{N}]+/u, "").trim().replace(/\s+/g, " ").toLowerCase();
-}
-function slugify(raw) {
-  const slug = raw.trim().toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/^-+|-+$/g, "");
-  return slug.length > 0 ? slug : "status";
-}
-function phaseToColumn(phaseKey) {
-  switch (phaseKey) {
-    case "carving":
-    case "waits":
-      return "carving";
-    case "panel":
-    case "human":
-    case "dead-letters":
-    case "board-only":
-      return "decisions";
-    case "appraisal":
-    case "ready":
-    case "work":
-    case "review":
-    case "landing":
-    case "terminal":
-      return "delivery";
-    default:
-      return "delivery";
-  }
-}
-function indexBlueprintLanes(lanes) {
-  const byKey = /* @__PURE__ */ new Map();
-  const byExactLabel = /* @__PURE__ */ new Map();
-  const byLabel = /* @__PURE__ */ new Map();
-  const byName = /* @__PURE__ */ new Map();
-  const byStripped = /* @__PURE__ */ new Map();
-  for (const lane of lanes) {
-    byKey.set(lane.key, lane);
-    const exactLabel = lane.label.trim();
-    if (exactLabel.length > 0 && !byExactLabel.has(exactLabel)) {
-      byExactLabel.set(exactLabel, lane);
-    }
-    const labelKey = normalizeStatusKey(lane.label);
-    if (labelKey.length > 0 && !byLabel.has(labelKey)) {
-      byLabel.set(labelKey, lane);
-    }
-    const nameKey = normalizeStatusKey(lane.name);
-    if (nameKey.length > 0 && !byName.has(nameKey)) {
-      byName.set(nameKey, lane);
-    }
-    const strippedName = stripLeadingEmoji(lane.name);
-    if (strippedName.length > 0 && !byStripped.has(strippedName)) {
-      byStripped.set(strippedName, lane);
-    }
-    const strippedLabel = stripLeadingEmoji(lane.label);
-    if (strippedLabel.length > 0 && !byStripped.has(strippedLabel)) {
-      byStripped.set(strippedLabel, lane);
-    }
-  }
-  return { byKey, byExactLabel, byLabel, byName, byStripped };
-}
-function matchBlueprintLane(optionName, index, matchedKeys) {
-  const normalized = normalizeStatusKey(optionName);
-  if (normalized.length === 0) return null;
-  const byLabel = index.byLabel.get(normalized);
-  if (byLabel && !matchedKeys.has(byLabel.key)) {
-    return byLabel;
-  }
-  const byName = index.byName.get(normalized);
-  if (byName && !matchedKeys.has(byName.key)) {
-    return byName;
-  }
-  const stripped = stripLeadingEmoji(optionName);
-  if (stripped.length > 0) {
-    const byStripped = index.byStripped.get(stripped);
-    if (byStripped && !matchedKeys.has(byStripped.key)) {
-      return byStripped;
-    }
-  }
-  return null;
-}
-function extractBoardOwner(url) {
-  const match = /^https?:\/\/[^/]+\/(?:orgs|users)\/([^/]+)\/projects\/(\d+)/i.exec(url);
-  if (match?.[1] && match[2]) {
-    return `${match[1]}/projects/${match[2]}`;
-  }
-  return null;
-}
-function deriveFactoryId(boardUrl, boardTitle) {
-  const ownerProj = extractBoardOwner(boardUrl);
-  if (ownerProj !== null) {
-    return `factory:${ownerProj}`;
-  }
-  return `factory:${slugify(boardTitle)}`;
-}
-function deriveRepository(cards, boardUrl, boardTitle) {
-  const repos = /* @__PURE__ */ new Set();
-  for (const card of cards) {
-    const repo = card.repository ?? (card.url !== null ? extractRepoFromUrl(card.url) : null);
-    if (repo !== null) {
-      repos.add(repo);
-    }
-  }
-  if (repos.size === 1) {
-    const [only] = repos;
-    if (only) return only;
-  }
-  const ownerMatch = /^https?:\/\/[^/]+\/(?:orgs|users)\/([^/]+)\/projects\/\d+/i.exec(boardUrl);
-  if (ownerMatch?.[1]) {
-    return repos.size > 1 ? `${ownerMatch[1]} (${repos.size} repos)` : ownerMatch[1];
-  }
-  return boardTitle;
-}
-function formatBlueprintVersion(blueprint) {
-  const machine = blueprint.source.machine.slice(0, 8);
-  const lanes = blueprint.source.lanes.slice(0, 8);
-  return `burndown (${machine}/${lanes})`;
-}
-function buildFactorySnapshot(pages, rawBlueprint, fetchedAtMs, options) {
-  const blueprint = sanitizeBlueprint(rawBlueprint);
-  const { boardTitle, boardUrl, boardUpdatedAtMs, boardStatusOptions, rawItems } = parseBoardPages(pages);
-  const laneIndex = indexBlueprintLanes(blueprint.lanes);
-  const matchedLaneKeys = /* @__PURE__ */ new Set();
-  const usedStationIds = /* @__PURE__ */ new Set();
-  const stations = [];
-  const stationById = /* @__PURE__ */ new Map();
-  const boardStationByExactStatus = /* @__PURE__ */ new Map();
-  const boardOnlyLabels = [];
-  const blueprintOnlyLabels = [];
-  const laneByOptionIndex = /* @__PURE__ */ new Map();
-  for (let i = 0; i < boardStatusOptions.length; i += 1) {
-    const optionName = boardStatusOptions[i];
-    if (optionName === void 0) continue;
-    const exactLane = laneIndex.byExactLabel.get(optionName);
-    if (exactLane !== void 0 && !matchedLaneKeys.has(exactLane.key)) {
-      matchedLaneKeys.add(exactLane.key);
-      laneByOptionIndex.set(i, exactLane);
-    }
-  }
-  for (let i = 0; i < boardStatusOptions.length; i += 1) {
-    if (laneByOptionIndex.has(i)) continue;
-    const optionName = boardStatusOptions[i];
-    if (optionName === void 0) continue;
-    const matchedLane = matchBlueprintLane(optionName, laneIndex, matchedLaneKeys);
-    if (matchedLane !== null) {
-      matchedLaneKeys.add(matchedLane.key);
-      laneByOptionIndex.set(i, matchedLane);
-    }
-  }
-  for (let i = 0; i < boardStatusOptions.length; i += 1) {
-    const optionName = boardStatusOptions[i];
-    if (optionName === void 0) continue;
-    const matchedLane = laneByOptionIndex.get(i) ?? null;
-    let station;
-    if (matchedLane !== null) {
-      usedStationIds.add(matchedLane.key);
-      const exits = blueprint.edges.filter((edge) => edge.from === matchedLane.key).map((edge) => ({
-        toStationId: edge.to,
-        label: laneIndex.byKey.get(edge.to)?.name ?? edge.to,
-        condition: edge.guard !== null && edge.guard.length > 0 ? `${edge.event} (${edge.guard})` : edge.event
-      }));
-      station = {
-        id: matchedLane.key,
-        code: matchedLane.key,
-        label: matchedLane.name,
-        phaseId: `phase-${matchedLane.phase}`,
-        column: phaseToColumn(matchedLane.phase),
-        presence: "board-and-blueprint",
-        role: matchedLane.role,
-        cardIds: [],
-        oldestPlacedAtMs: null,
-        exits,
-        metrics: { arrivals: null, departures: null, retries: null, waitingShare: null }
-      };
-    } else {
-      const baseSlug = slugify(optionName);
-      let candidateId = `board:${baseSlug}`;
-      let suffix = 2;
-      while (usedStationIds.has(candidateId)) {
-        candidateId = `board:${baseSlug}-${suffix}`;
-        suffix += 1;
-      }
-      usedStationIds.add(candidateId);
-      boardOnlyLabels.push(optionName);
-      const presence = "board-only";
-      station = {
-        id: candidateId,
-        code: "B",
-        label: optionName,
-        phaseId: "phase-board-only",
-        column: "decisions",
-        presence,
-        role: "unknown",
-        cardIds: [],
-        oldestPlacedAtMs: null,
-        exits: [],
-        metrics: { arrivals: null, departures: null, retries: null, waitingShare: null }
-      };
-    }
-    stations.push(station);
-    stationById.set(station.id, station);
-    if (!boardStationByExactStatus.has(optionName)) {
-      boardStationByExactStatus.set(optionName, station.id);
-    }
-  }
-  for (const lane of blueprint.lanes) {
-    if (matchedLaneKeys.has(lane.key)) continue;
-    blueprintOnlyLabels.push(lane.name);
-    const station = {
-      id: lane.key,
-      code: lane.key,
-      label: lane.name,
-      phaseId: `phase-${lane.phase}`,
-      column: phaseToColumn(lane.phase),
-      presence: "blueprint-only",
-      role: lane.role,
-      cardIds: [],
-      oldestPlacedAtMs: null,
-      exits: [],
-      metrics: { arrivals: null, departures: null, retries: null, waitingShare: null }
-    };
-    stations.push(station);
-    stationById.set(station.id, station);
-  }
-  const cards = [];
-  const unclassifiedCardIds = [];
-  for (let idx = 0; idx < rawItems.length; idx += 1) {
-    const item = rawItems[idx];
-    if (!item) continue;
-    const parsed = parseBoardItem(item, idx);
-    let stationId = parsed.statusName !== null ? boardStationByExactStatus.get(parsed.statusName) ?? null : null;
-    const kindResult = classifyIssueKind({
-      issueType: parsed.issueType,
-      labels: parsed.labels,
-      title: parsed.title
-    });
-    const targetStation = stationId !== null ? stationById.get(stationId) : void 0;
-    let discrepancy = null;
-    if (targetStation !== void 0) {
-      targetStation.cardIds.push(parsed.itemId);
-      if (parsed.placedAtMs !== null) {
-        if (targetStation.oldestPlacedAtMs === null || parsed.placedAtMs < targetStation.oldestPlacedAtMs) {
-          targetStation.oldestPlacedAtMs = parsed.placedAtMs;
-        }
-      }
-      if (targetStation.role !== "unknown") {
-        if (parsed.trackerState === "closed" && targetStation.role !== "done") {
-          discrepancy = "Closed in tracker while recorded outside Done";
-        } else if (parsed.trackerState === "open" && targetStation.role === "done") {
-          discrepancy = "Open in tracker while recorded in Done";
-        }
-      }
-    } else {
-      stationId = null;
-      unclassifiedCardIds.push(parsed.itemId);
-    }
-    const flag = discrepancy !== null ? "discrepancy" : targetStation?.role === "decision" ? "decision" : targetStation?.role === "dlq" ? "dead-letter" : null;
-    cards.push({
-      id: parsed.itemId,
-      itemType: parsed.itemType,
-      repository: parsed.repository,
-      number: parsed.number,
-      title: parsed.title,
-      kind: kindResult.kind,
-      kindSource: kindResult.kindSource,
-      stationId,
-      trackerState: parsed.trackerState,
-      discrepancy,
-      flag,
-      isParent: false,
-      parentRepository: parsed.parentRepository,
-      parentNumber: parsed.parentNumber,
-      childKeys: [],
-      childrenReported: parsed.childrenReported,
-      blockedByKeys: parsed.blockedByKeys,
-      blockedByTotal: parsed.blockedByTotal,
-      waitReason: null,
-      placedAtMs: parsed.placedAtMs,
-      seatLabel: null,
-      bodyId: null,
-      worktreePath: null,
-      prNumber: parsed.prNumber,
-      prUrl: parsed.prUrl,
-      url: parsed.url,
-      latestEvidence: null
-    });
-  }
-  const childrenByParent = /* @__PURE__ */ new Map();
-  const childSetByParent = /* @__PURE__ */ new Map();
-  for (const card of cards) {
-    const parentKey = cardParentKey(card);
-    const childKey = cardIdentityKey(card);
-    if (parentKey === null || childKey === null || childKey === parentKey) continue;
-    let list = childrenByParent.get(parentKey);
-    let seen = childSetByParent.get(parentKey);
-    if (!(list && seen)) {
-      list = [];
-      seen = /* @__PURE__ */ new Set();
-      childrenByParent.set(parentKey, list);
-      childSetByParent.set(parentKey, seen);
-    }
-    if (!seen.has(childKey)) {
-      seen.add(childKey);
-      list.push(childKey);
-    }
-  }
-  for (const card of cards) {
-    const selfKey = cardIdentityKey(card);
-    if (selfKey !== null) {
-      const linked = childrenByParent.get(selfKey);
-      if (linked) {
-        card.childKeys = [...linked];
-      }
-    }
-    card.isParent = card.childKeys.length > 0 || card.childrenReported !== null && card.childrenReported > 0;
-  }
-  const phases = [];
-  const coveredPhaseIds = /* @__PURE__ */ new Set();
-  for (const bpPhase of blueprint.phases) {
-    const phaseId = `phase-${bpPhase.key}`;
-    coveredPhaseIds.add(phaseId);
-    const stationIds = stations.filter((s) => s.phaseId === phaseId).map((s) => s.id);
-    phases.push({
-      id: phaseId,
-      label: bpPhase.label,
-      column: phaseToColumn(bpPhase.key),
-      stationIds,
-      collapsedByDefault: bpPhase.key === "terminal"
-    });
-  }
-  const boardOnlyStationIds = stations.filter((s) => s.phaseId === "phase-board-only").map((s) => s.id);
-  if (boardOnlyStationIds.length > 0) {
-    coveredPhaseIds.add("phase-board-only");
-    phases.push({
-      id: "phase-board-only",
-      label: "Board-only statuses",
-      column: "decisions",
-      stationIds: boardOnlyStationIds,
-      collapsedByDefault: false
-    });
-  }
-  for (const station of stations) {
-    if (coveredPhaseIds.has(station.phaseId)) continue;
-    coveredPhaseIds.add(station.phaseId);
-    phases.push({
-      id: station.phaseId,
-      label: station.phaseId.replace(/^phase-/, ""),
-      column: station.column,
-      stationIds: stations.filter((s) => s.phaseId === station.phaseId).map((s) => s.id),
-      collapsedByDefault: false
-    });
-  }
-  let decisionCount = 0;
-  for (const station of stations) {
-    if (station.role === "decision") {
-      decisionCount += station.cardIds.length;
-    }
-  }
-  let discrepancyCount = 0;
-  for (const card of cards) {
-    if (card.discrepancy !== null) {
-      discrepancyCount += 1;
-    }
-  }
-  let blueprintMismatchNote = null;
-  if (blueprintOnlyLabels.length > 0 && boardOnlyLabels.length > 0) {
-    blueprintMismatchNote = `Board lacks blueprint lane(s): ${blueprintOnlyLabels.join(", ")}; board-only status(es): ${boardOnlyLabels.join(", ")}`;
-  } else if (blueprintOnlyLabels.length > 0) {
-    blueprintMismatchNote = `Board lacks blueprint lane(s): ${blueprintOnlyLabels.join(", ")}`;
-  } else if (boardOnlyLabels.length > 0) {
-    blueprintMismatchNote = `Board has extra status(es) not in blueprint: ${boardOnlyLabels.join(", ")}`;
-  }
-  return {
-    id: options?.id ?? deriveFactoryId(boardUrl, boardTitle),
-    name: boardTitle,
-    repository: deriveRepository(cards, boardUrl, boardTitle),
-    boardLabel: boardUrl.length > 0 ? boardUrl : boardTitle,
-    blueprintVersion: formatBlueprintVersion(blueprint),
-    blueprintMismatchNote,
-    sourceLabel: options?.sourceLabel ?? "GitHub Projects v2",
-    refreshedAtMs: fetchedAtMs,
-    boardUpdatedAtMs,
-    staleError: null,
-    lineState: "unknown",
-    pauseReason: null,
-    driverLabel: null,
-    workforceOccupied: null,
-    workforceCapacity: null,
-    phases,
-    stations,
-    cards,
-    unclassifiedCardIds,
-    decisionCount,
-    discrepancyCount
-  };
-}
-
 // src/mods/spaces-plus/model/factory/station.ts
 function stationView(factory, station, options) {
   let cards;
@@ -6840,6 +6876,7 @@ function summarizeNarrowBranches(factory, family = null) {
   let decisions = 0;
   let parked = 0;
   let deadLetters = 0;
+  let panel = 0;
   let other = 0;
   const deliveryFamily = { childCount: 0, hasParent: false };
   const carvingFamily = { childCount: 0, hasParent: false };
@@ -6866,6 +6903,8 @@ function summarizeNarrowBranches(factory, family = null) {
           parked += count;
         } else if (station.role === "dlq") {
           deadLetters += count;
+        } else if (phase.id === "phase-panel") {
+          panel += count;
         } else {
           other += count;
         }
@@ -6876,13 +6915,16 @@ function summarizeNarrowBranches(factory, family = null) {
   const deliveryCount = deliveryActive + deliveryDone;
   const deliveryLabel = deliveryDone > 0 ? `Delivery (${deliveryActive} · ${deliveryDone} Done)` : `Delivery (${deliveryActive})`;
   const deliveryTooltip = `${deliveryActive} active · ${deliveryDone} Done`;
-  const total = decisions + parked + deadLetters + other;
-  const decisionsLabel = other > 0 ? `Decisions, parked, recovery + other (${total})` : `Decisions, parked + recovery (${total})`;
+  const total = decisions + parked + deadLetters + panel + other;
+  const decisionsLabel = panel > 0 && other > 0 ? `Decisions, panel, parked, recovery + other (${total})` : panel > 0 ? `Decisions, panel, parked + recovery (${total})` : other > 0 ? `Decisions, parked, recovery + other (${total})` : `Decisions, parked + recovery (${total})`;
   const tooltipParts = [
     `${decisions} ${decisions === 1 ? "decision" : "decisions"}`,
     `${parked} parked`,
     `${deadLetters} ${deadLetters === 1 ? "dead letter" : "dead letters"}`
   ];
+  if (panel > 0) {
+    tooltipParts.push(`${panel} panel`);
+  }
   if (other > 0) {
     tooltipParts.push(`${other} other`);
   }
@@ -6904,6 +6946,7 @@ function summarizeNarrowBranches(factory, family = null) {
       decisions,
       parked,
       deadLetters,
+      panel,
       other,
       total,
       label: decisionsLabel,
@@ -8510,7 +8553,7 @@ function formatSoftwareLine(body) {
   const hasModel = (body.modelName?.trim() ?? "").length > 0;
   if (software.length === 0 && !hasModel) return "Unknown";
   if (software.length === 0) return `Unknown · ${formatModel(body)}`;
-  if (!hasModel) return `${software} · model Unknown`;
+  if (!hasModel) return `${software} · Unknown model`;
   return `${software} · ${formatModel(body)}`;
 }
 function planetCardPresentation(planet) {
@@ -8666,6 +8709,14 @@ function formatAgentNowCell(body) {
     return { text: `Title: ${body.title}`, muted: true };
   }
   return { text: "No status reported", muted: true };
+}
+function formatMoonWaitingDescendants(waitingDescendants) {
+  if (waitingDescendants <= 0) return null;
+  return waitingDescendants === 1 ? "1 helper needs you" : `${waitingDescendants} helpers need you`;
+}
+function formatMoonSatelliteTooltip(label, statusLabel, waitingDescendants) {
+  const waiting = formatMoonWaitingDescendants(waitingDescendants);
+  return waiting !== null ? `${label} · ${statusLabel} · ${waiting}` : `${label} · ${statusLabel}`;
 }
 
 // src/mods/spaces-plus/model/select/availability.ts
@@ -8877,7 +8928,7 @@ var STATUS_META = {
     fill: (t) => t.cardBg
   },
   error: {
-    glyph: "✕",
+    glyph: "×",
     label: "Error",
     color: (t) => t.error,
     fill: (t) => t.errorFill
@@ -9390,6 +9441,27 @@ import { h_flex as h_flex10, v_flex as v_flex8 } from "gpui-base";
 import { div as div10 } from "gpui-kit";
 
 // src/mods/spaces-plus/model/format/station.ts
+function formatOldestPlacement(oldestPlacedAtMs, cardCount, nowMs) {
+  if (cardCount <= 0) return null;
+  const age = formatShortAge(oldestPlacedAtMs, nowMs);
+  return age !== null ? `Oldest placement ${age}` : "Oldest placement unknown";
+}
+function formatStationInspectorSubtitle(input) {
+  const { boardName, cardCount, oldestPlacedAtMs, nowMs, unavailable } = input;
+  if (unavailable) {
+    return {
+      text: "Unavailable on board",
+      tooltip: `${boardName} · Unavailable on board`
+    };
+  }
+  const countText = formatCountNoun(cardCount, "card", "cards");
+  const oldest = formatOldestPlacement(oldestPlacedAtMs, cardCount, nowMs);
+  const text = oldest !== null ? `${countText} · ${oldest}` : countText;
+  return {
+    text,
+    tooltip: `${boardName} · ${text}`
+  };
+}
 function summarizeStationMetrics(metrics) {
   const hasFlow = metrics.arrivals !== null && metrics.departures !== null;
   const hasRetries = metrics.retries !== null;
@@ -9801,7 +9873,11 @@ import { div as div8 } from "gpui-kit";
 import { h_flex as h_flex7, v_flex as v_flex5 } from "gpui-base";
 import { div as div7 } from "gpui-kit";
 function factoryWorkspaceLayout(zones) {
-  return v_flex5().w_full().flex_1().min_h(0).overflow_y_scrollbar().px(20).py(16).gap(12).when(
+  const root = v_flex5().id("factory-canvas-scroll").w_full().flex_1().min_h(0).overflow_y_scrollbar().px(20).py(16).gap(12);
+  if (zones.scrollHandle) {
+    root.track_scroll(zones.scrollHandle);
+  }
+  return root.when(
     zones.pauseBannerZone !== null,
     (el) => zones.pauseBannerZone ? el.child(zones.pauseBannerZone) : el
   ).when(
@@ -9941,19 +10017,22 @@ function routeColor(t, route, edge, phaseById, focused) {
   return t.cyanMuted;
 }
 function renderDiagramConnectors(t, routes, edgeByKey, phaseById, focused) {
-  const byColor = /* @__PURE__ */ new Map();
+  const solidByColor = /* @__PURE__ */ new Map();
+  const dashedByColor = /* @__PURE__ */ new Map();
   for (const route of routes) {
     const edge = edgeByKey.get(`${route.from}->${route.to}`);
     const color = routeColor(t, route, edge, phaseById, focused);
-    const bucket = byColor.get(color);
+    const isDashedRework = edge?.rework === true;
+    const map = isDashedRework ? dashedByColor : solidByColor;
+    const bucket = map.get(color);
     if (bucket !== void 0) {
       bucket.push(route);
     } else {
-      byColor.set(color, [route]);
+      map.set(color, [route]);
     }
   }
   const layers = [];
-  for (const [color, group] of byColor.entries()) {
+  for (const [color, group] of solidByColor.entries()) {
     const path = PathBuilder.stroke(1.5);
     let hasSegment = false;
     for (const route of group) {
@@ -9973,6 +10052,30 @@ function renderDiagramConnectors(t, routes, edgeByKey, phaseById, focused) {
     }
     if (hasSegment) {
       layers.push(globalThis.window.paint_path(path.build(), color).absolute().inset_0());
+    }
+  }
+  for (const [color, group] of dashedByColor.entries()) {
+    const dashedPath = PathBuilder.stroke(1.5).dash_array([6, 4]);
+    const arrowPath = PathBuilder.stroke(1.5);
+    let hasSegment = false;
+    for (const route of group) {
+      const first = route.points[0];
+      const end = route.points.at(-1);
+      const prior = route.points.at(-2);
+      if (!(first && end && prior)) continue;
+      hasSegment = true;
+      dashedPath.move_to(first[0], first[1]);
+      for (const [x2, y2] of route.points.slice(1)) {
+        dashedPath.line_to(x2, y2);
+      }
+      const [x, y] = end;
+      const dx = Math.sign(x - prior[0]);
+      const dy = Math.sign(y - prior[1]);
+      arrowPath.move_to(x - dx * 6 + dy * 4, y - dy * 6 + dx * 4).line_to(x, y).line_to(x - dx * 6 - dy * 4, y - dy * 6 - dx * 4);
+    }
+    if (hasSegment) {
+      layers.push(globalThis.window.paint_path(dashedPath.build(), color).absolute().inset_0());
+      layers.push(globalThis.window.paint_path(arrowPath.build(), color).absolute().inset_0());
     }
   }
   return layers;
@@ -10014,6 +10117,7 @@ function renderPhaseBlock(props2) {
     selection,
     family,
     familyCardIds,
+    nowMs,
     handlers
   } = props2;
   const { allUnavailable, fullStations, emptyStations } = partitionPhaseStations(
@@ -10055,7 +10159,7 @@ function renderPhaseBlock(props2) {
   const familyBadgeText = family !== null ? formatFamilyBadgeText(phaseHasParent, phaseFamilyTotal) : null;
   const showBody = !(collapsed || allUnavailable) && stations.length > 0;
   return v_flex7().absolute().left(box.left).top(box.top).w(box.width).h(box.height).overflow_hidden().bg(t.panelDenseBg).border(1).border_color(phaseBorderColor).child(
-    h_flex9().id(`phase-header-${phase.id}`).w_full().h(PHASE_HEADER_H).flex_none().px(10).gap(6).items_center().justify_between().cursor_pointer().when(showBody, (el) => el.border_b(1).border_color(t.hairline)).hover((s) => s.bg(t.hoverBg)).on_click((_e, cx) => {
+    h_flex9().id(`phase-header-${phase.id}`).w_full().h(PHASE_HEADER_H).flex_none().px(10).gap(6).items_center().justify_between().cursor_pointer().when(deadLetter, (el) => el.tooltip("Dead letters")).when(showBody, (el) => el.border_b(1).border_color(t.hairline)).hover((s) => s.bg(t.hoverBg)).on_click((_e, cx) => {
       cx.stop_propagation();
       const firstStation = stations[0];
       if (allUnavailable && firstStation !== void 0) {
@@ -10107,7 +10211,8 @@ function renderPhaseBlock(props2) {
           const isUnavailable = st.presence === "blueprint-only";
           const isBoardOnly = st.presence === "board-only";
           const isSubdued = st.role === "parked" || isUnavailable;
-          return h_flex9().id(`station-${st.id}`).w_full().h(STATION_ROW_H).flex_none().px(10).items_center().justify_between().gap(6).cursor_pointer().when(isSelected, (row) => row.bg(t.cyanFill).border_l(2).border_color(t.cyan)).when(
+          const oldestPlacement = !isUnavailable ? formatOldestPlacement(st.oldestPlacedAtMs, cards.length, nowMs) : null;
+          const rowEl = h_flex9().id(`station-${st.id}`).w_full().h(STATION_ROW_H).flex_none().px(10).items_center().justify_between().gap(6).cursor_pointer().when(isSelected, (row) => row.bg(t.cyanFill).border_l(2).border_color(t.cyan)).when(
             !isSelected && hasFamilyMatch,
             (row) => row.border_l(2).border_color(t.familyHighlight)
           ).when(
@@ -10154,6 +10259,10 @@ function renderPhaseBlock(props2) {
               )
             )
           );
+          if (oldestPlacement !== null) {
+            rowEl.tooltip(`${st.code} · ${st.label} · ${oldestPlacement}`);
+          }
+          return rowEl;
         })
       ).when(
         emptyStations.length > 0,
@@ -10544,6 +10653,7 @@ function renderReadyFactory(props2, factory, fetchedAtMs, statusBannerZone) {
         selection,
         family,
         familyCardIds,
+        nowMs,
         handlers
       })
     );
@@ -10566,6 +10676,7 @@ function renderReadyFactory(props2, factory, fetchedAtMs, statusBannerZone) {
   const cacheNoticeText = props2.cacheNotice ?? null;
   const cacheNoticeZone = cacheNoticeText !== null ? div10().id("factory-cache-notice").w_full().min_w(0).px(12).py(6).bg(t.pausedFill).border(1).border_color(t.paused).whitespace_normal().text_size(12).text_color(t.textMuted).child(cacheNoticeText) : null;
   return factoryWorkspaceLayout({
+    scrollHandle: props2.scrollHandle ?? null,
     pauseBannerZone,
     statusBannerZone,
     cacheNoticeZone,
@@ -11676,16 +11787,27 @@ function renderStationInspector(props2, factory, factoryIndex, station, allLaneC
         const conditionLabel = formatExitCondition(ex.condition);
         const conditionTooltip = formatExitConditionTooltip(ex.condition);
         if (target.kind === "station") {
+          const isRework = isReviewReworkExit(station.phaseId, target.station.phaseId);
           return h_flex20().id(`exit-link-${station.id}-${absIdx}`).w_full().h(STATION_EXIT_ROW_H).flex_none().px(4).items_center().justify_between().gap(8).text_size(11.5).cursor_pointer().hover((s) => s.bg(t.hoverBg)).on_click((_e, cx) => {
             cx.stop_propagation();
             handlers.onFollowStationExit(factory.id, target.station.id, cx);
-          }).child(div21().flex_none().text_color(t.link).child(`-> ${ex.label}`)).child(
+          }).child(
+            isRework ? h_flex20().flex_none().items_center().gap(5).child(div21().text_color(t.link).child(`-> ${ex.label}`)).child(
+              div21().px(4).bg(t.cyanFill).border(1).border_color(t.cyan).text_size(9.5).font_semibold().text_color(t.cyan).child("Rework")
+            ) : div21().flex_none().text_color(t.link).child(`-> ${ex.label}`)
+          ).child(
             div21().min_w(0).text_color(t.textDim).truncate().tooltip(conditionTooltip).child(conditionLabel)
           );
         }
         if (target.kind === "unavailable") {
+          const isRework = isReviewReworkExit(station.phaseId, target.station.phaseId);
           return h_flex20().id(`exit-link-${station.id}-${absIdx}`).w_full().h(STATION_EXIT_ROW_H).flex_none().px(4).items_center().justify_between().gap(8).text_size(11.5).child(
-            h_flex20().flex_none().items_center().gap(5).child(div21().text_color(t.textDim).child(`-> ${ex.label}`)).child(div21().text_size(10).text_color(t.textDim).child("(Unavailable)"))
+            h_flex20().flex_none().items_center().gap(5).child(div21().text_color(t.textDim).child(`-> ${ex.label}`)).when(
+              isRework,
+              (el) => el.child(
+                div21().px(4).bg(t.cyanFill).border(1).border_color(t.cyan).text_size(9.5).font_semibold().text_color(t.cyan).child("Rework")
+              )
+            ).child(div21().text_size(10).text_color(t.textDim).child("(Unavailable)"))
           ).child(
             div21().min_w(0).text_color(t.textDim).truncate().tooltip(conditionTooltip).child(conditionLabel)
           );
@@ -11758,12 +11880,19 @@ function renderStationInspector(props2, factory, factoryIndex, station, allLaneC
     }
   }
   const laneScrollHandle = props2.laneScrollHandle ?? null;
-  const subtitle = station?.presence === "blueprint-only" ? `${factory.name} · Unavailable on board` : `${factory.name} · ${formatCountNoun(allLaneCards.length, "recorded card", "recorded cards")}`;
+  const subtitleInfo = formatStationInspectorSubtitle({
+    boardName: factory.name,
+    cardCount: allLaneCards.length,
+    oldestPlacedAtMs: station?.oldestPlacedAtMs ?? null,
+    nowMs,
+    unavailable: station?.presence === "blueprint-only"
+  });
+  const subtitleEl = div21().id("station-inspector-subtitle").text_size(12).text_color(t.textDim).truncate().tooltip(subtitleInfo.tooltip).child(subtitleInfo.text);
   return v_flex19().w(INSPECTOR_W).h_full().flex_none().bg(t.panelDenseBg).border_l(1).border_color(t.hairline).child(
     inspectorHeader(
       props2,
       isUnclassified ? "Station: Unclassified" : `${station?.code ?? ""} · ${station?.label ?? ""}`,
-      subtitle
+      subtitleEl
     )
   ).child(hairlineH(t)).when(
     summaryParts.length > 0 && summaryLayout.mode !== "none",
@@ -12209,7 +12338,7 @@ function renderFactoryRailCard(t, factories, active, nowMs, handlers) {
     v_flex21().gap(4).children(
       factories.map((f) => {
         const selected = f.id === active.id;
-        return v_flex21().id(`rail-fac-${f.id}`).px(8).py(6).gap(2).when(selected, (el) => el.bg(t.cyanFill).border_l(2).border_color(t.cyan)).when(!selected, (el) => el.border_l(2).border_color(t.transparent)).cursor_pointer().hover((s) => selected ? s.bg(t.cyanFill) : s.bg(t.hoverBg)).on_click((_e, cx) => handlers.onSelectFactory(f.id, cx)).child(
+        return v_flex21().id(`rail-fac-${f.id}`).px(8).py(6).gap(2).when(selected, (el) => el.bg(t.cyanFill).border_l(2).border_color(t.cyan)).when(!selected, (el) => el.border_l(2).border_color(t.transparent)).cursor_pointer().tooltip(`${f.name} · ${f.sourceLabel}`).hover((s) => selected ? s.bg(t.cyanFill) : s.bg(t.hoverBg)).on_click((_e, cx) => handlers.onSelectFactory(f.id, cx)).child(
           div25().text_size(12.5).font_semibold().text_color(selected ? t.cyan : t.text).truncate().child(f.name)
         ).child(
           tailLine(t, f.repository, {
@@ -12296,8 +12425,8 @@ function renderTopBar(props2) {
   const viewTitle = viewTitleFor(tab, scale);
   const narrowUniverseContext = tab === "universe" && props2.narrowWindow ? scale === "galaxy" && machine !== null ? machine.displayName : scale === "system" && sys !== null ? `${sys.machineName} / ${sys.name}` : scale === "planet" && planet !== null ? formatNarrowPlanetContext(planet, sys) : null : null;
   return h_flex24().w_full().h(TOP_BAR_H).flex_none().px(14).gap(12).items_center().justify_between().bg(t.panelDenseBg).border_b(1).border_color(t.hairline).child(
-    h_flex24().items_center().gap(10).min_w(0).overflow_hidden().child(
-      h_flex24().id("top-back").h(28).px(8).gap(5).items_center().border(1).border_color(t.hairline).text_size(12).text_color(canGoBack ? t.text : t.textDim).when(
+    h_flex24().flex_1().items_center().gap(10).min_w(0).overflow_hidden().child(
+      h_flex24().id("top-back").flex_none().h(28).px(8).gap(5).items_center().border(1).border_color(t.hairline).text_size(12).text_color(canGoBack ? t.text : t.textDim).when(
         canGoBack,
         (el) => el.cursor_pointer().hover((s) => s.bg(t.hoverBg).border_color(t.borderStrong)).on_click((_e, cx) => handlers.onBack(cx))
       ).when(!canGoBack, (el) => el.opacity(0.4)).child(
@@ -12313,26 +12442,26 @@ function renderTopBar(props2) {
     ).when(
       tab === "universe" && !props2.narrowWindow,
       (el) => el.child(
-        h_flex24().items_center().gap(6).text_size(12).text_color(t.textMuted).child(
-          div26().id("crumb-universe").cursor_pointer().hover((s) => s.text_color(t.text)).on_click((_e, cx) => handlers.onCrumbUniverse(cx)).child("All")
+        h_flex24().flex_1().min_w(0).overflow_hidden().items_center().gap(6).text_size(12).text_color(t.textMuted).child(
+          div26().id("crumb-universe").flex_none().cursor_pointer().hover((s) => s.text_color(t.text)).on_click((_e, cx) => handlers.onCrumbUniverse(cx)).child("All")
         ).when(
           machine !== null && scale !== "all",
-          (mEl) => mEl.child(div26().text_color(t.textDim).child("/")).child(
-            div26().id("crumb-machine").cursor_pointer().hover((s) => s.text_color(t.text)).on_click((_e, cx) => {
+          (mEl) => mEl.child(div26().flex_none().text_color(t.textDim).child("/")).child(
+            div26().id("crumb-machine").min_w(0).truncate().cursor_pointer().hover((s) => s.text_color(t.text)).on_click((_e, cx) => {
               if (machine) handlers.onCrumbMachine(machine.id, cx);
             }).child(machine?.displayName ?? "")
           )
         ).when(
           sys !== null && (scale === "system" || scale === "planet"),
-          (sEl) => sEl.child(div26().text_color(t.textDim).child("/")).child(
-            div26().id("crumb-system").cursor_pointer().hover((s) => s.text_color(t.text)).on_click((_e, cx) => {
+          (sEl) => sEl.child(div26().flex_none().text_color(t.textDim).child("/")).child(
+            div26().id("crumb-system").min_w(0).truncate().cursor_pointer().hover((s) => s.text_color(t.text)).on_click((_e, cx) => {
               if (sys) handlers.onCrumbSystem(sys.id, cx);
             }).child(sys?.name ?? "")
           )
         ).when(
           planet !== null && scale === "planet",
-          (pEl) => pEl.child(div26().text_color(t.textDim).child("/")).child(
-            div26().text_color(t.text).font_medium().child(planet ? bodyLabel(planet) : "")
+          (pEl) => pEl.child(div26().flex_none().text_color(t.textDim).child("/")).child(
+            div26().min_w(0).truncate().text_color(t.text).font_medium().child(planet ? bodyLabel(planet) : "")
           )
         )
       )
@@ -12340,7 +12469,7 @@ function renderTopBar(props2) {
   ).when(
     tab === "universe",
     (el) => el.child(
-      h_flex24().items_center().gap(4).tooltip(activeScan?.legend ?? "").children(
+      h_flex24().id("top-scan-cluster").flex_none().items_center().gap(4).tooltip(activeScan?.legend ?? "").children(
         visibleScans.filter((s) => !cycleScans || s.id === activeScan?.id).map(
           (s) => toggleChip(t, {
             id: `scan-${s.id}`,
@@ -12361,13 +12490,10 @@ function renderTopBar(props2) {
       ).on_click((_e, cx) => handlers.onOpenNeedsYou(cx)).child(
         svg8(ICONS.attention).size(15).flex_none().text_color(needsCount > 0 ? t.blocked : t.textMuted)
       ).child(props2.narrowWindow ? String(needsCount) : `Needs you ${needsCount}`)
-    ).when(
-      snapshot.factories.length > 0,
-      (el) => el.child(
-        h_flex24().id("top-factory-decisions").w(props2.narrowWindow ? 62 : 118).h(28).px(8).gap(5).items_center().justify_center().bg(decisionCount > 0 ? t.decisionFill : t.panelBg).border(1).border_color(decisionCount > 0 ? t.decision : t.hairline).text_size(11.5).text_color(decisionCount > 0 ? t.decision : t.textDim).cursor_pointer().tooltip("Factory cards awaiting decision (kept separate from live agent alerts)").hover((s) => s.bg(t.hoverBg).border_color(t.decision)).on_click((_e, cx) => handlers.onOpenFactoryDecisions(cx)).child(
-          svg8(ICONS.factory).size(14).flex_none().text_color(decisionCount > 0 ? t.decision : t.textDim)
-        ).child(props2.narrowWindow ? String(decisionCount) : `Decisions ${decisionCount}`)
-      )
+    ).child(
+      snapshot.factories.length > 0 ? h_flex24().id("top-factory-decisions").w(props2.narrowWindow ? 62 : 118).h(28).px(8).gap(5).items_center().justify_center().bg(decisionCount > 0 ? t.decisionFill : t.panelBg).border(1).border_color(decisionCount > 0 ? t.decision : t.hairline).text_size(11.5).text_color(decisionCount > 0 ? t.decision : t.textDim).cursor_pointer().tooltip("Factory cards awaiting decision (kept separate from live agent alerts)").hover((s) => s.bg(t.hoverBg).border_color(t.decision)).on_click((_e, cx) => handlers.onOpenFactoryDecisions(cx)).child(
+        svg8(ICONS.factory).size(14).flex_none().text_color(decisionCount > 0 ? t.decision : t.textDim)
+      ).child(props2.narrowWindow ? String(decisionCount) : `Decisions ${decisionCount}`) : div26().w(props2.narrowWindow ? 62 : 118).h(28).flex_none()
     ).child(
       h_flex24().id("top-demo-toggle").w(66).h(28).items_center().justify_center().bg(props2.modePresentation.modeToggleActive ? t.cyanFill : t.panelBg).border(1).border_color(props2.modePresentation.modeToggleActive ? t.cyan : t.hairline).text_size(11.5).font_semibold().text_color(props2.modePresentation.modeToggleActive ? t.cyan : t.textMuted).cursor_pointer().tooltip("Switch between live Herdr data and private-free synthetic demo").hover(
         (s) => props2.modePresentation.modeToggleActive ? s.bg(t.cyanFill) : s.bg(t.hoverBg).border_color(t.borderStrong).text_color(t.text)
@@ -12760,9 +12886,11 @@ function planetVisual(t, planet, options) {
   const rings = (seed >>> 11) % 5;
   const cloudArt = cloud !== 0 ? ART.clouds[cloud - 1] : void 0;
   const ringArt = rings === 0 ? ART.rings[0] : rings === 4 ? ART.rings[1] : void 0;
-  const alert = planet.status === "blocked" || planet.status === "error";
+  const isError = planet.status === "error";
+  const alert = planet.status === "blocked" || isError;
   const accent = STATUS_META[planet.status].color(t);
   const track = Math.round(size * 1.13);
+  const orbitAsset = isError && track >= 80 ? ART.orbitDashed : ART.orbit;
   const satellites = options.moons ?? options.blockedMoons;
   const moonLayout = layoutPlanetMoons({
     frameSize: frame,
@@ -12786,14 +12914,14 @@ function planetVisual(t, planet, options) {
       div29().absolute().left((frame - selectionRim) / 2).top((frame - selectionRim) / 2).size(selectionRim).rounded(selectionRim / 2).border(2).border_color(options.selected ? t.cyan : t.transparent)
     )
   ).child(
-    svg11(ART.orbit).size(track).absolute().left((frame - track) / 2).top((frame - track) / 2).text_color(orbitColor).opacity(alert ? 1 : 0.65).when(
+    svg11(orbitAsset).size(track).absolute().left((frame - track) / 2).top((frame - track) / 2).text_color(orbitColor).opacity(alert ? 1 : 0.65).when(
       !options.reducedMotion && planet.status === "working",
       (el) => el.loop("opacity", { from: 0.45, to: 1, period: 2600 })
     )
   ).when(
     alert || planet.unreadCompletion === true,
     (el) => el.child(
-      div29().absolute().top(5).left(5).size(alert ? 22 : 9).rounded(12).bg(accent).flex().items_center().justify_center().text_size(14).font_bold().text_color(t.canvasBg).child(alert ? "!" : "")
+      div29().absolute().top(5).left(5).size(alert ? 22 : 9).rounded(12).bg(accent).flex().items_center().justify_center().text_size(14).font_bold().text_color(t.canvasBg).child(isError ? "×" : alert ? "!" : "")
     )
   );
   for (let index = 0; index < visible.length; index += 1) {
@@ -12802,13 +12930,20 @@ function planetVisual(t, planet, options) {
     if (!(moon && pos)) continue;
     const diameter = moonLayout.diameter;
     const moonWaiting = options.isMoonWaiting(moon);
-    const ready = moonWaiting || moon.status === "error";
+    const moonError = moon.status === "error";
+    const ready = moonWaiting || moonError;
     const moonSelected = options.selectedMoonId !== null && options.selectedMoonId !== void 0 && options.selectedMoonId === moon.id;
-    const satelliteColor = moonWaiting ? t.blocked : STATUS_META[moon.status].color(t);
+    const satelliteColor = moonError ? t.error : moonWaiting ? t.blocked : STATUS_META[moon.status].color(t);
     const innerDiameter = diameter - 6;
     const statusBorderWidth = ready ? 2 : 1;
     group.child(
-      div29().id(`satellite-${planet.id}-${moon.id}`).absolute().left(pos.left).top(pos.top).size(diameter).rounded(diameter / 2).p(1).border(2).border_color(moonSelected ? t.cyan : t.transparent).cursor_pointer().hover((s) => s.border_color(t.cyan).bg(t.hoverBg)).tooltip(`${moon.label} · ${STATUS_META[moon.status].label}`).on_click((_, cx) => {
+      div29().id(`satellite-${planet.id}-${moon.id}`).absolute().left(pos.left).top(pos.top).size(diameter).rounded(diameter / 2).p(1).border(2).border_color(moonSelected ? t.cyan : t.transparent).cursor_pointer().hover((s) => s.border_color(t.cyan).bg(t.hoverBg)).tooltip(
+        formatMoonSatelliteTooltip(
+          moon.label,
+          STATUS_META[moon.status].label,
+          options.moonWaitingCount?.(moon) ?? 0
+        )
+      ).on_click((_, cx) => {
         cx.stop_propagation();
         options.onSelectMoon?.(moon.id, cx);
       }).child(
@@ -12816,7 +12951,7 @@ function planetVisual(t, planet, options) {
       ).when(
         ready,
         (el) => el.child(
-          div29().absolute().right(-4).top(-4).size(14).rounded(7).bg(satelliteColor).text_color(t.canvasBg).flex().items_center().justify_center().text_size(11).font_bold().child("!")
+          div29().absolute().right(-4).top(-4).size(14).rounded(7).bg(satelliteColor).text_color(t.canvasBg).flex().items_center().justify_center().text_size(11).font_bold().child(moonError ? "×" : "!")
         )
       )
     );
@@ -12872,6 +13007,7 @@ function renderPlanetScale(props2) {
       blockedMoons: helperSubtree.blocked,
       blockedMoonsLastKnown: areAllHostsUnavailable(helperSubtree.blocked, index),
       isMoonWaiting: (moon) => hasWaitingInSubtree(moon, index),
+      moonWaitingCount: (moon) => summarizeHelpersBelow(moon.id, index).blocked.length,
       totalMoons: helperSubtree.total,
       directMoons: helperSubtree.direct,
       selectedMoonId: props2.selection.kind === "body" ? props2.selection.bodyId : null,
@@ -12893,7 +13029,9 @@ function renderPlanetScale(props2) {
         h_flex28().gap(10).flex_wrap().justify_center().children(
           moons.map((m) => {
             const moonSelected = props2.selection.kind === "body" && props2.selection.bodyId === m.id;
-            const statusBorder = hasWaitingInSubtree(m, index) ? t.blocked : m.status === "error" ? t.error : m.status === "working" ? t.working : t.hairline;
+            const waitingBelow = summarizeHelpersBelow(m.id, index).blocked.length;
+            const statusBorder = m.status === "error" ? t.error : hasWaitingInSubtree(m, index) ? t.blocked : m.status === "working" ? t.working : t.hairline;
+            const badgeSuffix = m.status === "blocked" && m.sinceMs !== null ? formatAgeLabel(m.sinceMs, nowMs, m.sinceSource) : m.status === "error" ? formatMoonWaitingDescendants(waitingBelow) ?? void 0 : void 0;
             return div30().id(`orbit-moon-${m.id}`).p(2).border(2).border_color(moonSelected ? t.cyan : t.transparent).cursor_pointer().hover((s) => s.border_color(t.cyan)).on_click((_e, cx) => handlers.onZoomPlanet(m.id, cx)).child(
               h_flex28().px(10).py(6).gap(8).items_center().bg(moonSelected ? t.cyanFill : t.panelDenseBg).border(1).border_color(statusBorder).child(
                 div30().text_size(12.5).font_semibold().text_color(t.text).child(bodyLabel(m))
@@ -12901,7 +13039,7 @@ function renderPlanetScale(props2) {
                 statusBadge(t, m.status, {
                   compact: true,
                   lastKnown: isHostUnavailable(m, index),
-                  ...m.status === "blocked" && m.sinceMs !== null ? { suffix: formatAgeLabel(m.sinceMs, nowMs, m.sinceSource) } : {}
+                  ...badgeSuffix !== void 0 ? { suffix: badgeSuffix } : {}
                 })
               )
             );
@@ -13151,6 +13289,7 @@ function renderSystemScale(props2) {
             hasWaiting,
             hostUnavailable: isHostUnavailable(peer, index),
             isMoonWaiting: (moon) => hasWaitingInSubtree(moon, index),
+            moonWaitingCount: (moon) => summarizeHelpersBelow(moon.id, index).blocked.length,
             nowMs,
             handlers
           });
@@ -13278,6 +13417,7 @@ function renderPeerColumn(t, planet, opts) {
       blockedMoons: opts.blockedMoons,
       blockedMoonsLastKnown: opts.blockedMoonsLastKnown,
       isMoonWaiting: opts.isMoonWaiting,
+      moonWaitingCount: opts.moonWaitingCount,
       totalMoons: opts.totalMoons,
       directMoons: opts.directMoons,
       selectedMoonId: opts.selectedMoonId,
@@ -13339,6 +13479,7 @@ var SpacesPlus = class extends View {
   laneSearchInput = null;
   boardUrlInput = null;
   inspectorScrollHandle = null;
+  factoryScrollHandle = null;
   laneScrollHandle = null;
   clockTask = null;
   syncingFilterInput = false;
@@ -13640,6 +13781,7 @@ var SpacesPlus = class extends View {
       this.focusHandle.focus();
     }
     this.inspectorScrollHandle = ScrollHandle.new();
+    this.factoryScrollHandle = ScrollHandle.new();
     this.laneScrollHandle = VirtualListScrollHandle.new();
     this.laneSearchInput = InputState.new({ placeholder: "Filter cards by #, title, or wait..." });
     this.laneSearchInput.on("change", (_e, innerCx) => {
@@ -13679,6 +13821,8 @@ var SpacesPlus = class extends View {
     this.factoryLoader.close();
     this.inspectorScrollHandle?.release();
     this.inspectorScrollHandle = null;
+    this.factoryScrollHandle?.release();
+    this.factoryScrollHandle = null;
     this.laneScrollHandle?.release();
     this.laneScrollHandle = null;
     this.laneSearchInput = null;
@@ -13751,12 +13895,19 @@ var SpacesPlus = class extends View {
       this.syncingFilterInput = false;
     }
   }
-  syncLaneScroll(prev, next, index) {
+  syncLaneScroll(prev, next, snapshot, index) {
     const prevKey = selectionSubjectKey(prev.selection);
     const nextKey = selectionSubjectKey(next.selection);
     const subjectChanged = prevKey !== nextKey;
     if (subjectChanged && next.selection.kind !== "none") {
       this.inspectorScrollHandle?.scroll_to_item(next.inspectorScrollIndex ?? 0);
+    }
+    const prevCam = cameraFields(prev.camera);
+    const nextCam = cameraFields(next.camera);
+    const prevFactoryId = activeFactory(snapshot, index, prevCam.factoryId)?.id ?? null;
+    const nextFactoryId = activeFactory(snapshot, index, nextCam.factoryId)?.id ?? null;
+    if (nextCam.tab === "factories" && (next.narrowFactoryBranch !== prev.narrowFactoryBranch || prevCam.tab === "factories" && nextFactoryId !== prevFactoryId)) {
+      this.factoryScrollHandle?.scroll_to_item(0);
     }
     if (next.selection.kind !== "station" && next.selection.kind !== "unclassified") {
       return;
@@ -13793,7 +13944,7 @@ var SpacesPlus = class extends View {
     if (next.laneFilter !== prev.laneFilter) {
       this.syncFilterInput(next.laneFilter);
     }
-    this.syncLaneScroll(prev, next, index);
+    this.syncLaneScroll(prev, next, snapshot, index);
     if (action.type === "toggle-demo" && !next.demoMode && this.factoryLoader.maybeAutoRefresh(loaderHost(cx), Date.now())) {
       return;
     }
@@ -13961,6 +14112,7 @@ var SpacesPlus = class extends View {
       family: boardFamily,
       canvasWidth,
       canvasHeight,
+      scrollHandle: this.factoryScrollHandle,
       nowMs: this.nowMs,
       handlers: this.factoryHandlers
     }) : cam.tab === "agents" ? renderAgentsTab({
