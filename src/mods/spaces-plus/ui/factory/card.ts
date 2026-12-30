@@ -7,7 +7,7 @@ import {
   formatCardNumber,
   formatCardRowTooltip,
   formatUnclassifiedTrayHeading,
-} from '../../model/format.ts';
+} from '../../model/format/card.ts';
 import { sampleWithPriority } from '../../model/select.ts';
 import type { Card, Factory } from '../../model/types.ts';
 import { factoryCardColor, ISSUE_GLYPH_META } from '../meta.ts';

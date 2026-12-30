@@ -1,7 +1,8 @@
 import { v_flex } from 'gpui-base';
 import type { NativeElement } from 'gpui-kit';
 import { div } from 'gpui-kit';
-import { formatEventDisplay, formatEventInspectorTime } from '../../model/format.ts';
+import { formatEventDisplay } from '../../model/format/event.ts';
+import { formatEventInspectorTime } from '../../model/format/time.ts';
 import { eventBadgePresentation } from '../../model/mode.ts';
 import type { TimelineEvent } from '../../model/types.ts';
 import { actionButton } from '../parts/button.ts';

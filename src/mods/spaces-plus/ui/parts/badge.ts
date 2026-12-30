@@ -2,12 +2,8 @@ import { h_flex, v_flex } from 'gpui-base';
 import type { Color, Context, NativeElement } from 'gpui-kit';
 import { div } from 'gpui-kit';
 import { formatCardRefLabel } from '../../model/family.ts';
-import {
-  formatBodyStatusBadgeText,
-  formatCardFlagTag,
-  formatCardNumber,
-  formatTokens,
-} from '../../model/format.ts';
+import { formatBodyStatusBadgeText, formatTokens } from '../../model/format/agent.ts';
+import { formatCardFlagTag, formatCardNumber } from '../../model/format/card.ts';
 import { contextBand } from '../../model/select.ts';
 import type { AgentStatus, BlockedKind, Card } from '../../model/types.ts';
 import { ISSUE_GLYPH_META, STATUS_META } from '../meta.ts';

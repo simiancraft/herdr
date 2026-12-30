@@ -4,16 +4,14 @@ import { div, svg } from 'gpui-kit';
 import { ICONS } from '../model/assets.ts';
 import {
   bodyLabel,
-  formatAgeAgo,
-  formatClock,
-  formatCountNoun,
-  formatEventDisplay,
   formatNarrowPlanetContext,
   formatRoleHeading,
   formatSoftwareLine,
-  formatUnavailableLine,
-  WORKING_TOTAL_TOOLTIP,
-} from '../model/format.ts';
+} from '../model/format/agent.ts';
+import { formatEventDisplay } from '../model/format/event.ts';
+import { WORKING_TOTAL_TOOLTIP } from '../model/format/fleet.ts';
+import { formatCountNoun, formatUnavailableLine } from '../model/format/grammar.ts';
+import { formatAgeAgo, formatClock } from '../model/format/time.ts';
 import { railNavLayout } from '../model/geometry.ts';
 import type { ShellModePresentation } from '../model/mode.ts';
 import type { SnapshotIndex } from '../model/select.ts';

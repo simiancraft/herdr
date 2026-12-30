@@ -4,7 +4,8 @@
  * every counting, hierarchy, assignment, attention, and zero-invented-value invariant.
  */
 
-import { formatLocation, formatSystemActivityLine } from './format.ts';
+import { formatLocation } from './format/agent.ts';
+import { formatSystemActivityLine } from './format/fleet.ts';
 import type {
   AgentStatus,
   AttentionItem,

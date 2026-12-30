@@ -27,15 +27,17 @@ import { resolveStationExitTarget } from '../../model/factory/routes.ts';
 import { filterLane } from '../../model/factory/station.ts';
 import { computeFamily, formatCardRefLabel } from '../../model/family.ts';
 import {
-  formatAgeLabel,
   formatCardNumber,
   formatCardRowTooltip,
-  formatCountNoun,
+  shouldHideQueueCardPrefix,
+} from '../../model/format/card.ts';
+import { formatCountNoun } from '../../model/format/grammar.ts';
+import {
   formatPresenceNote,
   formatStationMetricCells,
-  shouldHideQueueCardPrefix,
   summarizeStationMetrics,
-} from '../../model/format.ts';
+} from '../../model/format/station.ts';
+import { formatAgeLabel } from '../../model/format/time.ts';
 import type { FactoryIndex } from '../../model/select.ts';
 import type { Card, Factory, Station } from '../../model/types.ts';
 import { INSPECTOR_W } from '../layout.ts';

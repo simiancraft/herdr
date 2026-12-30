@@ -14,7 +14,9 @@ import {
   formatFamilyBannerText,
   isCompactFamilyBanner,
 } from '../../model/family.ts';
-import { formatAgeAgo, formatCountNoun, formatPauseBanner } from '../../model/format.ts';
+import { formatCountNoun } from '../../model/format/grammar.ts';
+import { formatPauseBanner } from '../../model/format/station.ts';
+import { formatAgeAgo } from '../../model/format/time.ts';
 import type { DiagramBlock } from '../../model/geometry.ts';
 import {
   computeDiagramWidth,

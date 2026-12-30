@@ -5,14 +5,13 @@ import { ICONS } from '../model/assets.ts';
 import {
   bodyLabel,
   describeBodyLocation,
-  formatAgeLabel,
   formatAgentCompactLocation,
   formatAgentNowCell,
-  formatNeedsYouCount,
-  formatShortAge,
   formatSoftwareLine,
   hasReportedContext,
-} from '../model/format.ts';
+} from '../model/format/agent.ts';
+import { formatNeedsYouCount } from '../model/format/fleet.ts';
+import { formatAgeLabel, formatShortAge } from '../model/format/time.ts';
 import type { SnapshotIndex } from '../model/select.ts';
 import { isHostOffline } from '../model/select.ts';
 import type { Body, SelectionTarget, System } from '../model/types.ts';
