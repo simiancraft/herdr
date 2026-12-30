@@ -46,6 +46,39 @@ export function isWindowVisible(deps?: Pick<HerdrReaderDeps, 'window'>): boolean
   return (deps?.window ?? herdrWindow)()?.visible !== false;
 }
 
+/**
+ * Reads the host OS window's drawable size via `globalThis.window.viewport_size()`, validating
+ * the untyped return value defensively. Returns `null` when unavailable, when the call throws,
+ * or when width/height are not finite positive numbers so callers fall back cleanly.
+ */
+export function readWindowViewportSize(
+  hostWindow: unknown = (globalThis as { window?: unknown }).window,
+): { width: number; height: number } | null {
+  if (hostWindow === null || typeof hostWindow !== 'object') return null;
+  const viewportSizeFn = (hostWindow as Record<string, unknown>).viewport_size;
+  if (typeof viewportSizeFn !== 'function') return null;
+  let raw: unknown;
+  try {
+    raw = (viewportSizeFn as () => unknown).call(hostWindow);
+  } catch {
+    return null;
+  }
+  if (raw === null || typeof raw !== 'object') return null;
+  const width = (raw as Record<string, unknown>).width;
+  const height = (raw as Record<string, unknown>).height;
+  if (
+    typeof width !== 'number' ||
+    typeof height !== 'number' ||
+    !Number.isFinite(width) ||
+    !Number.isFinite(height) ||
+    width <= 0 ||
+    height <= 0
+  ) {
+    return null;
+  }
+  return { width, height };
+}
+
 /** Reads Herdr's reactive stores and returns a validated `LiveInput` snapshot. */
 export function readHerdrInput(deps?: HerdrReaderDeps): LiveInput {
   const readMachines = deps?.machines ?? machines;

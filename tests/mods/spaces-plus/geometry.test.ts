@@ -448,7 +448,7 @@ describe('model/geometry layoutFactoryDiagram', () => {
     expect(decisionRoute?.points[1]?.[0]).toBe(h0Box.left - 12);
   });
 
-  test('computeAssistOverlaySize caps Assist window to viewport minus margins, keeps 780x520 max, and uses 0.9 window share below usable minimums or without viewport', () => {
+  test('computeAssistOverlaySize sizes from the window when known and falls back to the pane when window size is unknown (Q1b)', () => {
     // Pin exported sizing constants to their exact literals
     expect([
       ASSIST_MAX_WIDTH,
@@ -460,77 +460,149 @@ describe('model/geometry layoutFactoryDiagram', () => {
       ASSIST_WINDOW_SHARE,
     ]).toEqual([780, 520, 48, 48, 480, 300, 0.9]);
 
-    // 650x535 compact window: both dimensions capped in pixels inside window minus margins
-    expect(computeAssistOverlaySize({ width: 650, height: 535 })).toEqual({
+    // 1. Window size known: min(780, windowW - 48) x min(520, windowH - 48) in pixels,
+    // regardless of pane width (no 0.9 blow-up and no 527->528 cliff)
+    const paneWidths: Array<number | null> = [
+      null,
+      320,
+      400,
+      500,
+      527,
+      528,
+      650,
+      828,
+      900,
+      1200,
+      1600,
+    ];
+    const windowCases: Array<{ winW: number; expectedW: number }> = [
+      { winW: 650, expectedW: 602 },
+      { winW: 960, expectedW: 780 },
+      { winW: 1280, expectedW: 780 },
+      { winW: 1600, expectedW: 780 },
+      { winW: 1920, expectedW: 780 },
+      { winW: 2560, expectedW: 780 },
+    ];
+    for (const paneW of paneWidths) {
+      const pane = paneW === null ? null : { width: paneW, height: 800 };
+      for (const { winW, expectedW } of windowCases) {
+        if (paneW !== null && winW < paneW) continue;
+        expect(computeAssistOverlaySize({ width: winW, height: 960 }, pane)).toEqual({
+          width: expectedW,
+          height: 520,
+        });
+      }
+    }
+    // Short window (650x340): pixels in both dimensions (602x292), no fraction
+    expect(
+      computeAssistOverlaySize({ width: 650, height: 340 }, { width: 400, height: 300 }),
+    ).toEqual({ width: 602, height: 292 });
+    // Compact window (650x535): 602x487 regardless of narrow pane
+    expect(
+      computeAssistOverlaySize({ width: 650, height: 535 }, { width: 320, height: 300 }),
+    ).toEqual({ width: 602, height: 487 });
+    // Narrow 400px pane in wide 1600x960 window: capped at 780x520
+    expect(
+      computeAssistOverlaySize({ width: 1600, height: 960 }, { width: 400, height: 900 }),
+    ).toEqual({ width: 780, height: 520 });
+    // Degenerate window <= margin + 1 px falls back to 0.9 so OverlaySpec never gets <= 1 px
+    expect(computeAssistOverlaySize({ width: 49, height: 48 }, null)).toEqual({
+      width: 0.9,
+      height: 0.9,
+    });
+    expect(computeAssistOverlaySize({ width: 50, height: 50 }, null)).toEqual({
+      width: 2,
+      height: 2,
+    });
+
+    // 2. Window size unknown (null/undefined/invalid): exact pane-based fallback
+    expect(computeAssistOverlaySize(null, { width: 650, height: 535 })).toEqual({
+      width: 602,
+      height: 487,
+    });
+    expect(computeAssistOverlaySize(null, { width: 650, height: 340 })).toEqual({
+      width: 602,
+      height: 0.9,
+    });
+    expect(computeAssistOverlaySize(null, { width: 400, height: 900 })).toEqual({
+      width: 0.9,
+      height: 520,
+    });
+    expect(computeAssistOverlaySize(null, { width: 1600, height: 960 })).toEqual({
+      width: 780,
+      height: 520,
+    });
+    // Invalid windowSize falls back to valid paneSize
+    expect(
+      computeAssistOverlaySize({ width: Number.NaN, height: 960 }, { width: 650, height: 535 }),
+    ).toEqual({
+      width: 602,
+      height: 487,
+    });
+    expect(
+      computeAssistOverlaySize({ width: 0, height: 960 }, { width: 650, height: 535 }),
+    ).toEqual({
+      width: 602,
+      height: 487,
+    });
+    expect(
+      computeAssistOverlaySize({ width: -100, height: 960 }, { width: 650, height: 535 }),
+    ).toEqual({
       width: 602,
       height: 487,
     });
 
-    // 650x340 short window: 602px wide, 0.9 share high (340 - 48 = 292 < 300)
-    expect(computeAssistOverlaySize({ width: 650, height: 340 })).toEqual({
-      width: 602,
-      height: 0.9,
-    });
-
-    // 400x900 narrow pane in tall window: 0.9 share wide (400 - 48 = 352 < 480), 520px max high
-    expect(computeAssistOverlaySize({ width: 400, height: 900 })).toEqual({
-      width: 0.9,
-      height: 520,
-    });
-
-    // 1600x960 wide window: capped at maximum 780x520
-    expect(computeAssistOverlaySize({ width: 1600, height: 960 })).toEqual({
+    // Literal pane fallback boundary pins (independent of exported constants)
+    expect(computeAssistOverlaySize(null, { width: 828, height: 568 })).toEqual({
       width: 780,
       height: 520,
     });
-
-    // Literal boundary pins (independent of exported constants)
-    expect(computeAssistOverlaySize({ width: 828, height: 568 })).toEqual({
-      width: 780,
-      height: 520,
-    });
-    expect(computeAssistOverlaySize({ width: 827, height: 567 })).toEqual({
+    expect(computeAssistOverlaySize(null, { width: 827, height: 567 })).toEqual({
       width: 779,
       height: 519,
     });
-    expect(computeAssistOverlaySize({ width: 528, height: 348 })).toEqual({
+    expect(computeAssistOverlaySize(null, { width: 528, height: 348 })).toEqual({
       width: 480,
       height: 300,
     });
-    expect(computeAssistOverlaySize({ width: 527, height: 347 })).toEqual({
+    expect(computeAssistOverlaySize(null, { width: 527, height: 347 })).toEqual({
       width: 0.9,
       height: 0.9,
     });
 
-    // Missing or invalid viewport uses 0.9 window share in both dimensions (never fixed 780x520)
-    expect(computeAssistOverlaySize(null)).toEqual({ width: 0.9, height: 0.9 });
-    expect(computeAssistOverlaySize(undefined)).toEqual({ width: 0.9, height: 0.9 });
-    expect(computeAssistOverlaySize({ width: 0, height: 535 })).toEqual({
+    // Both window and pane missing or invalid -> 0.9 x 0.9 window share
+    expect(computeAssistOverlaySize(null, null)).toEqual({ width: 0.9, height: 0.9 });
+    expect(computeAssistOverlaySize(undefined, undefined)).toEqual({ width: 0.9, height: 0.9 });
+    expect(computeAssistOverlaySize(null, { width: 0, height: 535 })).toEqual({
       width: 0.9,
       height: 0.9,
     });
-    expect(computeAssistOverlaySize({ width: 650, height: 0 })).toEqual({
+    expect(computeAssistOverlaySize(null, { width: 650, height: 0 })).toEqual({
       width: 0.9,
       height: 0.9,
     });
-    expect(computeAssistOverlaySize({ width: -10, height: 600 })).toEqual({
+    expect(computeAssistOverlaySize(null, { width: -10, height: 600 })).toEqual({
       width: 0.9,
       height: 0.9,
     });
-    // Review 9 row 14: non-finite width or height sends BOTH dimensions to the 0.9 share
-    expect(computeAssistOverlaySize({ width: Number.NaN, height: 600 })).toEqual({
+    // Review 9 row 14: non-finite pane width or height sends BOTH dimensions to the 0.9 share
+    expect(computeAssistOverlaySize(null, { width: Number.NaN, height: 600 })).toEqual({
       width: 0.9,
       height: 0.9,
     });
-    expect(computeAssistOverlaySize({ width: 650, height: Number.NaN })).toEqual({
+    expect(computeAssistOverlaySize(null, { width: 650, height: Number.NaN })).toEqual({
       width: 0.9,
       height: 0.9,
     });
-    expect(computeAssistOverlaySize({ width: Number.POSITIVE_INFINITY, height: 600 })).toEqual({
+    expect(
+      computeAssistOverlaySize(null, { width: Number.POSITIVE_INFINITY, height: 600 }),
+    ).toEqual({
       width: 0.9,
       height: 0.9,
     });
-    expect(computeAssistOverlaySize({ width: 650, height: Number.POSITIVE_INFINITY })).toEqual({
+    expect(
+      computeAssistOverlaySize(null, { width: 650, height: Number.POSITIVE_INFINITY }),
+    ).toEqual({
       width: 0.9,
       height: 0.9,
     });

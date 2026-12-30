@@ -60,6 +60,7 @@ describe('Review 9 step 1: cleanPreviewBold and view-text selectors (requests, i
       expect(cleanPreviewBold(`Run **ok**${punct} next`)).toBe(`Run ok${punct} next`);
     }
     expect(cleanPreviewBold('**word**-based')).toBe('word-based');
+    expect(cleanPreviewBold('well-**known** fact')).toBe('well-**known** fact');
     expect(cleanPreviewBold('a**b**-c')).toBe('a**b**-c');
     expect(cleanPreviewBold('**unclosed')).toBe('**unclosed');
     expect(cleanPreviewBold('** spaced **')).toBe('** spaced **');

@@ -411,7 +411,7 @@ function saveCachedFactory(entry, deps) {
 }
 
 // src/mods/spaces-plus/io/commands.ts
-import { agents, closeOverlay, openOverlay, run, terminals } from "herdr";
+import { agents as agents2, closeOverlay, openOverlay, run, terminals as terminals2 } from "herdr";
 
 // src/mods/spaces-plus/model/geometry.ts
 var COLUMNS = ["carving", "delivery", "decisions"];
@@ -433,12 +433,23 @@ var ASSIST_MARGIN_Y = 48;
 var ASSIST_MIN_WIDTH = 480;
 var ASSIST_MIN_HEIGHT = 300;
 var ASSIST_WINDOW_SHARE = 0.9;
-function computeAssistOverlaySize(viewport) {
-  if (viewport === null || viewport === void 0 || !Number.isFinite(viewport.width) || !Number.isFinite(viewport.height) || viewport.width <= 0 || viewport.height <= 0) {
+function isValidViewportSize(size) {
+  return size !== null && size !== void 0 && Number.isFinite(size.width) && Number.isFinite(size.height) && size.width > 0 && size.height > 0;
+}
+function computeAssistOverlaySize(windowSize, paneSize) {
+  if (isValidViewportSize(windowSize)) {
+    const availW2 = Math.floor(windowSize.width) - ASSIST_MARGIN_X;
+    const availH2 = Math.floor(windowSize.height) - ASSIST_MARGIN_Y;
+    return {
+      width: availW2 > 1 ? Math.min(ASSIST_MAX_WIDTH, availW2) : ASSIST_WINDOW_SHARE,
+      height: availH2 > 1 ? Math.min(ASSIST_MAX_HEIGHT, availH2) : ASSIST_WINDOW_SHARE
+    };
+  }
+  if (!isValidViewportSize(paneSize)) {
     return { width: ASSIST_WINDOW_SHARE, height: ASSIST_WINDOW_SHARE };
   }
-  const availW = Math.floor(viewport.width) - ASSIST_MARGIN_X;
-  const availH = Math.floor(viewport.height) - ASSIST_MARGIN_Y;
+  const availW = Math.floor(paneSize.width) - ASSIST_MARGIN_X;
+  const availH = Math.floor(paneSize.height) - ASSIST_MARGIN_Y;
   const width = availW >= ASSIST_MIN_WIDTH ? Math.min(ASSIST_MAX_WIDTH, availW) : ASSIST_WINDOW_SHARE;
   const height = availH >= ASSIST_MIN_HEIGHT ? Math.min(ASSIST_MAX_HEIGHT, availH) : ASSIST_WINDOW_SHARE;
   return { width, height };
@@ -990,6 +1001,94 @@ function parseRawTerminal(entry) {
   };
 }
 
+// src/mods/spaces-plus/io/herdr.ts
+import { agents, checking as checking2, window as herdrWindow, machines, panes, spaces, terminals } from "herdr";
+function trimToNull(value) {
+  if (typeof value !== "string") return null;
+  const trimmed = value.trim();
+  return trimmed.length > 0 ? trimmed : null;
+}
+function nonEmptyToNull(value) {
+  return typeof value === "string" && value.length > 0 ? value : null;
+}
+function isChecking(deps) {
+  return (deps?.checking ?? checking2)();
+}
+function isWindowVisible(deps) {
+  return (deps?.window ?? herdrWindow)()?.visible !== false;
+}
+function readWindowViewportSize(hostWindow = globalThis.window) {
+  if (hostWindow === null || typeof hostWindow !== "object") return null;
+  const viewportSizeFn = hostWindow.viewport_size;
+  if (typeof viewportSizeFn !== "function") return null;
+  let raw;
+  try {
+    raw = viewportSizeFn.call(hostWindow);
+  } catch {
+    return null;
+  }
+  if (raw === null || typeof raw !== "object") return null;
+  const width = raw.width;
+  const height = raw.height;
+  if (typeof width !== "number" || typeof height !== "number" || !Number.isFinite(width) || !Number.isFinite(height) || width <= 0 || height <= 0) {
+    return null;
+  }
+  return { width, height };
+}
+function readHerdrInput(deps) {
+  const readMachines = deps?.machines ?? machines;
+  const readSpaces = deps?.spaces ?? spaces;
+  const readAgents = deps?.agents ?? agents;
+  const readPanes = deps?.panes ?? panes;
+  const readTerminals = deps?.terminals ?? terminals;
+  const rawMachines = readMachines().map((m) => ({
+    name: trimToNull(m.name),
+    layout: m.layout
+  }));
+  const rawSpaces = readSpaces().map((s) => ({
+    id: s.id,
+    name: s.name,
+    named: s.named,
+    folder: nonEmptyToNull(s.folder),
+    machine: trimToNull(s.machine),
+    branch: trimToNull(s.branch),
+    active: s.active
+  }));
+  const rawAgents = [];
+  const agentEntries = readAgents();
+  for (const entry of agentEntries) {
+    const parsed = parseRawAgent(entry);
+    if (parsed !== null) {
+      rawAgents.push(parsed);
+    }
+  }
+  const rawPanes = readPanes().map((p) => ({
+    pane: p.pane,
+    terminal: trimToNull(p.terminal),
+    tab: p.tab,
+    title: trimToNull(p.title),
+    name: trimToNull(p.name),
+    cwd: nonEmptyToNull(p.cwd),
+    branch: trimToNull(p.branch),
+    focused: p.focused
+  }));
+  const rawTerminals = [];
+  const terminalEntries = readTerminals();
+  for (const entry of terminalEntries) {
+    const parsed = parseRawTerminal(entry);
+    if (parsed !== null) {
+      rawTerminals.push(parsed);
+    }
+  }
+  return {
+    machines: rawMachines,
+    spaces: rawSpaces,
+    agents: rawAgents,
+    panes: rawPanes,
+    terminals: rawTerminals
+  };
+}
+
 // src/mods/spaces-plus/io/commands.ts
 var HTTP_URL_PREFIX = /^https?:\/\//i;
 var ERROR_PIN_UNAVAILABLE = "Pinned state unavailable for this terminal";
@@ -1063,8 +1162,8 @@ function peekTerminal(body, overlayId, deps) {
   try {
     const status = checkTerminalStatus(
       body.address,
-      deps?.terminals ?? terminals,
-      deps?.agents ?? agents
+      deps?.terminals ?? terminals2,
+      deps?.agents ?? agents2
     );
     if (status !== "live") {
       return precheckFailureResult(status);
@@ -1080,13 +1179,14 @@ function assistTerminal(body, overlayId, viewport, deps) {
   try {
     const status = checkTerminalStatus(
       body.address,
-      deps?.terminals ?? terminals,
-      deps?.agents ?? agents
+      deps?.terminals ?? terminals2,
+      deps?.agents ?? agents2
     );
     if (status !== "live") {
       return precheckFailureResult(status);
     }
-    const { width, height } = computeAssistOverlaySize(viewport);
+    const windowSize = (deps?.readWindowViewport ?? readWindowViewportSize)();
+    const { width, height } = computeAssistOverlaySize(windowSize, viewport);
     (deps?.openOverlay ?? openOverlay)({
       kind: "window",
       key: `spaces-plus-assist-${body.address}`,
@@ -1117,8 +1217,8 @@ function focusTerminal(body, overlayId, deps) {
   try {
     const status = checkTerminalStatus(
       body.address,
-      deps?.terminals ?? terminals,
-      deps?.agents ?? agents
+      deps?.terminals ?? terminals2,
+      deps?.agents ?? agents2
     );
     if (status !== "live") {
       return precheckFailureResult(status);
@@ -1142,8 +1242,8 @@ function pinTerminal(body, deps) {
   try {
     const status = checkTerminalStatus(
       body.address,
-      deps?.terminals ?? terminals,
-      deps?.agents ?? agents
+      deps?.terminals ?? terminals2,
+      deps?.agents ?? agents2
     );
     if (status !== "live") {
       return precheckFailureResult(status);
@@ -1546,7 +1646,7 @@ var FactoryLoader = class {
 };
 
 // src/mods/spaces-plus/io/github.ts
-import { checking as checking2, exec } from "herdr";
+import { checking as checking3, exec } from "herdr";
 var DEFAULT_MAX_PAGES = 25;
 var DEFAULT_TIMEOUT_MS = 6e4;
 var ERROR_CHECKING = "Skipped GitHub board fetch during herdr-app check";
@@ -1774,7 +1874,7 @@ function validateBoardPage(payload, target, machine) {
   };
 }
 async function fetchBoardPages(target, options) {
-  const isChecking2 = options?.isChecking ?? checking2;
+  const isChecking2 = options?.isChecking ?? checking3;
   if (isChecking2()) {
     throw new Error(ERROR_CHECKING);
   }
@@ -1855,76 +1955,6 @@ async function fetchBoardPages(target, options) {
   throw new Error(
     `GitHub board fetch exceeded the ${maxPages}-page limit before reaching the end of the board.`
   );
-}
-
-// src/mods/spaces-plus/io/herdr.ts
-import { agents as agents2, checking as checking3, window as herdrWindow, machines, panes, spaces, terminals as terminals2 } from "herdr";
-function trimToNull(value) {
-  if (typeof value !== "string") return null;
-  const trimmed = value.trim();
-  return trimmed.length > 0 ? trimmed : null;
-}
-function nonEmptyToNull(value) {
-  return typeof value === "string" && value.length > 0 ? value : null;
-}
-function isChecking(deps) {
-  return (deps?.checking ?? checking3)();
-}
-function isWindowVisible(deps) {
-  return (deps?.window ?? herdrWindow)()?.visible !== false;
-}
-function readHerdrInput(deps) {
-  const readMachines = deps?.machines ?? machines;
-  const readSpaces = deps?.spaces ?? spaces;
-  const readAgents = deps?.agents ?? agents2;
-  const readPanes = deps?.panes ?? panes;
-  const readTerminals = deps?.terminals ?? terminals2;
-  const rawMachines = readMachines().map((m) => ({
-    name: trimToNull(m.name),
-    layout: m.layout
-  }));
-  const rawSpaces = readSpaces().map((s) => ({
-    id: s.id,
-    name: s.name,
-    named: s.named,
-    folder: nonEmptyToNull(s.folder),
-    machine: trimToNull(s.machine),
-    branch: trimToNull(s.branch),
-    active: s.active
-  }));
-  const rawAgents = [];
-  const agentEntries = readAgents();
-  for (const entry of agentEntries) {
-    const parsed = parseRawAgent(entry);
-    if (parsed !== null) {
-      rawAgents.push(parsed);
-    }
-  }
-  const rawPanes = readPanes().map((p) => ({
-    pane: p.pane,
-    terminal: trimToNull(p.terminal),
-    tab: p.tab,
-    title: trimToNull(p.title),
-    name: trimToNull(p.name),
-    cwd: nonEmptyToNull(p.cwd),
-    branch: trimToNull(p.branch),
-    focused: p.focused
-  }));
-  const rawTerminals = [];
-  const terminalEntries = readTerminals();
-  for (const entry of terminalEntries) {
-    const parsed = parseRawTerminal(entry);
-    if (parsed !== null) {
-      rawTerminals.push(parsed);
-    }
-  }
-  return {
-    machines: rawMachines,
-    spaces: rawSpaces,
-    agents: rawAgents,
-    panes: rawPanes,
-    terminals: rawTerminals
-  };
 }
 
 // src/mods/spaces-plus/io/props.ts

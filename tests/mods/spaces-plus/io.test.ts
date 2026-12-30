@@ -50,6 +50,7 @@ const {
   isChecking: herdrIsChecking,
   isWindowVisible,
   readHerdrInput,
+  readWindowViewportSize,
 } = await import('../../../src/mods/spaces-plus/io/herdr.ts');
 
 const { fetchBoardPages, parseBoardUrl } = await import(
@@ -1401,6 +1402,64 @@ describe('io/commands overlay failure ordering', () => {
       error: null,
     });
     expect(events).toEqual(['openOverlay:spaces-plus-assist-t7:0.9x0.9', 'closeOverlay:ov-2d']);
+
+    // Q1b: when host window viewport_size is known, narrow pane and null pane both size from the window (780x520)
+    const wideWinDeps: CommandDeps = {
+      ...okDeps,
+      readWindowViewport: () => ({ width: 1600, height: 960 }),
+    };
+    events.length = 0;
+    expect(
+      assistTerminal({ address: 't7' }, 'ov-2e', { width: 400, height: 900 }, wideWinDeps),
+    ).toEqual({ data: true, error: null });
+    expect(events).toEqual(['openOverlay:spaces-plus-assist-t7:780x520', 'closeOverlay:ov-2e']);
+
+    events.length = 0;
+    expect(assistTerminal({ address: 't7' }, 'ov-2f', null, wideWinDeps)).toEqual({
+      data: true,
+      error: null,
+    });
+    expect(events).toEqual(['openOverlay:spaces-plus-assist-t7:780x520', 'closeOverlay:ov-2f']);
+
+    // Q1b: checked reader readWindowViewportSize accepts finite positive sizes and rejects all bad inputs
+    expect(readWindowViewportSize({ viewport_size: () => ({ width: 1600, height: 960 }) })).toEqual(
+      { width: 1600, height: 960 },
+    );
+    expect(readWindowViewportSize(undefined)).toBeNull();
+    expect(readWindowViewportSize(null)).toBeNull();
+    expect(readWindowViewportSize('not-an-object')).toBeNull();
+    expect(readWindowViewportSize({})).toBeNull();
+    expect(readWindowViewportSize({ viewport_size: 123 })).toBeNull();
+    expect(
+      readWindowViewportSize({
+        viewport_size: () => {
+          throw new Error('no window');
+        },
+      }),
+    ).toBeNull();
+    expect(readWindowViewportSize({ viewport_size: () => null })).toBeNull();
+    expect(readWindowViewportSize({ viewport_size: () => '1600x960' })).toBeNull();
+    expect(readWindowViewportSize({ viewport_size: () => ({ width: 0, height: 960 }) })).toBeNull();
+    expect(
+      readWindowViewportSize({ viewport_size: () => ({ width: 1600, height: 0 }) }),
+    ).toBeNull();
+    expect(
+      readWindowViewportSize({ viewport_size: () => ({ width: -10, height: 960 }) }),
+    ).toBeNull();
+    expect(
+      readWindowViewportSize({ viewport_size: () => ({ width: 1600, height: -5 }) }),
+    ).toBeNull();
+    expect(
+      readWindowViewportSize({ viewport_size: () => ({ width: Number.NaN, height: 960 }) }),
+    ).toBeNull();
+    expect(
+      readWindowViewportSize({
+        viewport_size: () => ({ width: 1600, height: Number.POSITIVE_INFINITY }),
+      }),
+    ).toBeNull();
+    expect(
+      readWindowViewportSize({ viewport_size: () => ({ width: '1600', height: 960 }) }),
+    ).toBeNull();
 
     events.length = 0;
     expect(focusTerminal({ address: 't7', paneId: 'pane-1' }, 'ov-3', okDeps)).toEqual({
