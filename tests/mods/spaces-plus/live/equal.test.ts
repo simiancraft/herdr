@@ -30,7 +30,6 @@ function makeLiveInput(): LiveInput {
       address: 't1',
       pane: 'p1',
       space: 's1',
-      spaceName: 'Alpha',
       tab: 'tab-1',
       status: 'working',
       sinceMs: 1_500,
@@ -71,7 +70,6 @@ function makeLiveInput(): LiveInput {
       statusMs: 1_500,
       programName: 'runner',
       spaceLabel: 's1',
-      tabLabel: 'tab-1',
       argv: ['runner', '--model', 'nova-2'],
       foregroundArgv: [],
     },
@@ -129,7 +127,6 @@ describe('sameLiveInput', () => {
       address: 't-new',
       pane: 'p-new',
       space: 'sp-1',
-      spaceName: 'Alpha',
       tab: 'tab-new',
       status: 'working',
       sinceMs: 9_000,
@@ -263,7 +260,6 @@ describe('sameLiveInput', () => {
       address: 'node-a/t1',
       pane: 'p1',
       space: 'sp-1',
-      spaceName: 'Alpha',
       tab: 'tab-1',
       status: 'working',
       sinceMs: 10_000,
@@ -278,7 +274,6 @@ describe('sameLiveInput', () => {
       address: 'node-a/t2',
       pane: 'p2',
       space: 'sp-2',
-      spaceName: 'Beta',
       tab: 'tab-2',
       status: 'blocked',
       sinceMs: 20_000,
@@ -327,7 +322,6 @@ describe('sameLiveInput', () => {
       statusMs: 15_000,
       programName: 'claude-code',
       spaceLabel: 'sp-1',
-      tabLabel: 'tab-1',
       argv: ['claude', '--model', 'm1'],
       foregroundArgv: ['node', 'test.ts'],
     };
@@ -347,7 +341,6 @@ describe('sameLiveInput', () => {
       statusMs: 25_000,
       programName: 'codex-cli',
       spaceLabel: 'sp-2',
-      tabLabel: 'tab-2',
       argv: ['claude', '--model', 'm2'],
       foregroundArgv: ['bun', 'test'],
     };
@@ -393,7 +386,7 @@ describe('sameLiveInput', () => {
     sweepSection('panes', basePane, altPane);
     sweepSection('terminals', baseTerminal, altTerminal);
 
-    // 2 + 7 + 13 + 8 + 18 = 48 fields across all five Raw* interfaces
-    expect(fieldsChecked).toBe(48);
+    // 2 + 7 + 12 + 8 + 17 = 46 fields across all five Raw* interfaces
+    expect(fieldsChecked).toBe(46);
   });
 });

@@ -41,7 +41,6 @@ function makeBody(overrides: Partial<Body> & Pick<Body, 'id' | 'address'>): Body
     systemName: 'Alpha',
     ownSpaceName: null,
     paneId: 'p1',
-    tabId: 'tab-1',
     role: 'planet',
     parentId: null,
     rootPlanetId: overrides.parentId ?? overrides.id,

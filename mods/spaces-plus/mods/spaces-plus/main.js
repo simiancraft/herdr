@@ -907,7 +907,6 @@ function parseRawAgent(entry) {
     address,
     pane: readTrimmedString(entry, "pane"),
     space: readTrimmedString(entry, "space"),
-    spaceName: readTrimmedString(entry, "space_name"),
     tab: readTrimmedString(entry, "tab"),
     status,
     sinceMs: readFiniteNumber(entry, "since"),
@@ -975,7 +974,7 @@ function parseRawTerminal(entry) {
   const app = (reportObj !== null ? readTrimmedString(reportObj, "app") : null) ?? (statusObj !== null ? readTrimmedString(statusObj, "app") : null) ?? readTrimmedString(entry, "agent") ?? readTrimmedString(entry, "app");
   const statusMessage = (reportObj !== null ? readTrimmedString(reportObj, "msg") ?? readTrimmedString(reportObj, "message") : null) ?? (statusObj !== null ? readTrimmedString(statusObj, "msg") ?? readTrimmedString(statusObj, "message") : null);
   const blockedKind = (reportObj !== null ? parseBlockedKind(reportObj.kind) : null) ?? (statusObj !== null ? parseBlockedKind(statusObj.kind) : null);
-  const statusMs = readFiniteNumber(entry, "status_ms") ?? readFiniteNumber(entry, "since_ms") ?? (reportObj !== null ? readFiniteNumber(reportObj, "status_ms") ?? readFiniteNumber(reportObj, "since_ms") ?? readFiniteNumber(reportObj, "since") : null) ?? (statusObj !== null ? readFiniteNumber(statusObj, "status_ms") ?? readFiniteNumber(statusObj, "since_ms") ?? readFiniteNumber(statusObj, "since") : null);
+  const statusMs = readFiniteNumber(entry, "status_ms");
   const reportedTitle = (reportObj !== null ? readTrimmedString(reportObj, "title") : null) ?? (statusObj !== null ? readTrimmedString(statusObj, "title") : null);
   const argv = parseStringArray2(entry.argv);
   const foregroundArgv = foregroundObj !== null ? parseStringArray2(foregroundObj.argv) : [];
@@ -997,7 +996,6 @@ function parseRawTerminal(entry) {
     statusMs,
     programName: extractProgramName(entry.program),
     spaceLabel: extractLabel(entry.labels, "herdr.space"),
-    tabLabel: extractLabel(entry.labels, "herdr.tab"),
     argv,
     foregroundArgv
   };
@@ -3174,7 +3172,6 @@ function createDraftFromTerminal(term, agent, pane) {
     systemName: "Unassigned",
     ownSpaceName: null,
     paneId: agent?.pane ?? pane?.pane ?? null,
-    tabId: agent?.tab ?? pane?.tab ?? term.tabLabel ?? null,
     role: "planet",
     parentId: null,
     rootPlanetId: id,
@@ -3247,7 +3244,6 @@ function createDraftFromAgentFallback(agent, pane) {
     systemName: "Unassigned",
     ownSpaceName: null,
     paneId: agent.pane ?? pane?.pane ?? null,
-    tabId: agent.tab ?? pane?.tab ?? null,
     role: "planet",
     parentId: null,
     rootPlanetId: id,
@@ -3297,7 +3293,7 @@ function createDraftFromAgentFallback(agent, pane) {
   };
 }
 
-// src/mods/spaces-plus/model/select/fleet.ts
+// src/mods/spaces-plus/model/demo.ts
 function summarizeBodies(bodies) {
   let working = 0;
   let attention = 0;
@@ -3314,172 +3310,11 @@ function summarizeBodies(bodies) {
     moons
   };
 }
-function countAgentsSummary(bodies) {
-  let blocked = 0;
-  let unseen = 0;
-  let pinned = 0;
-  for (const body of bodies) {
-    if (body.status === "blocked") blocked += 1;
-    if (body.status === "done" && body.unreadCompletion === true) unseen += 1;
-    if (body.pinned === true) pinned += 1;
-  }
-  return { total: bodies.length, blocked, unseen, pinned };
-}
-function sampleWithPriority(items, limit, isPriority, options) {
-  const cap = Math.max(0, Math.floor(limit));
-  if (cap === 0 || items.length === 0) {
-    return { shown: [], remainder: items.length };
-  }
-  const keptIndices = /* @__PURE__ */ new Set();
-  const regularIndices = [];
-  for (let i = 0; i < items.length; i += 1) {
-    const item = items[i];
-    if (item === void 0) continue;
-    if (options?.isSelected?.(item) === true || isPriority(item)) {
-      keptIndices.add(i);
-    } else {
-      regularIndices.push(i);
-    }
-  }
-  for (const idx of regularIndices) {
-    if (keptIndices.size >= cap) break;
-    keptIndices.add(idx);
-  }
-  const shown = [];
-  for (let i = 0; i < items.length; i += 1) {
-    if (!keptIndices.has(i)) continue;
-    const item = items[i];
-    if (item !== void 0) shown.push(item);
-  }
-  return {
-    shown,
-    remainder: items.length - shown.length
-  };
-}
-function summarizeHelpersBelow(bodyId, index) {
-  const directChildren = index.moonsByParent.get(bodyId) ?? [];
-  let direct = 0;
-  let total = 0;
-  const blocked = [];
-  const visited = /* @__PURE__ */ new Set([bodyId]);
-  const queue = [];
-  for (const child of directChildren) {
-    if (visited.has(child.id)) continue;
-    visited.add(child.id);
-    direct += 1;
-    total += 1;
-    if (child.status === "blocked") {
-      blocked.push(child);
-    }
-    queue.push(child.id);
-  }
-  for (let i = 0; i < queue.length; i += 1) {
-    const currentId = queue[i];
-    if (currentId === void 0) continue;
-    const children = index.moonsByParent.get(currentId);
-    if (children === void 0) continue;
-    for (const child of children) {
-      if (visited.has(child.id)) continue;
-      visited.add(child.id);
-      total += 1;
-      if (child.status === "blocked") {
-        blocked.push(child);
-      }
-      queue.push(child.id);
-    }
-  }
-  return { total, direct, blocked };
-}
-function blockedHelpersBelow(bodyId, index) {
-  return [...summarizeHelpersBelow(bodyId, index).blocked];
-}
-function isHostUnavailable(item, index) {
-  return index.machineById.get(item.machineId)?.connection === "unavailable";
-}
-function areAllHostsUnavailable(items, index) {
-  if (items.length === 0) return false;
-  for (const item of items) {
-    if (!isHostUnavailable(item, index)) return false;
-  }
-  return true;
-}
-function summarizeMachineAttentionUnavailable(machine, attentionQueue, index) {
-  if (machine.attentionCount <= 0) {
-    return { counted: 0, unavailableHostCount: 0, allUnavailable: false, mixed: false };
-  }
-  let counted = 0;
-  let unavailableHostCount = 0;
-  for (const item of attentionQueue) {
-    if (item.placedMachineId !== machine.id) continue;
-    counted += 1;
-    if (isHostUnavailable(item, index)) {
-      unavailableHostCount += 1;
-    }
-  }
-  if (counted === 0) {
-    return { counted: 0, unavailableHostCount: 0, allUnavailable: false, mixed: false };
-  }
-  return {
-    counted,
-    unavailableHostCount,
-    allUnavailable: unavailableHostCount === counted,
-    mixed: unavailableHostCount > 0 && unavailableHostCount < counted
-  };
-}
-function isMachineAttentionLastKnown(machine, attentionQueue, index) {
-  return summarizeMachineAttentionUnavailable(machine, attentionQueue, index).allUnavailable;
-}
-function isSystemAttentionLastKnown(system) {
-  return system.attentionCount > 0 && system.unavailableAttentionCount === system.attentionCount;
-}
-function hasWaitingInSubtree(body, index) {
-  if (body.status === "blocked") return true;
-  return blockedHelpersBelow(body.id, index).length > 0;
-}
-function sampleBodiesWithCap(bodies, limit, selectedBodyId, index) {
-  return sampleWithPriority(
-    bodies,
-    limit,
-    (body) => body.status === "blocked" || body.status === "error" || index !== void 0 && hasWaitingInSubtree(body, index),
-    {
-      isSelected: (body) => selectedBodyId !== null && body.id === selectedBodyId
-    }
-  );
-}
-function contextBand(used, capacity) {
-  if (used === null || capacity === null || !Number.isFinite(used) || !Number.isFinite(capacity) || capacity <= 0 || used < 0) {
-    return "unknown";
-  }
-  const ratio = used / capacity;
-  if (ratio >= 0.85) return "full";
-  if (ratio >= 0.65) return "warm";
-  return "ok";
-}
-function scanEmphasis(scan, body, hasBlockedMoon) {
-  switch (scan) {
-    case "attention":
-      return body.status === "blocked" || body.status === "error" || hasBlockedMoon ? 1 : 0.34;
-    case "context": {
-      if (body.contextUsed === null || body.contextCapacity === null || !Number.isFinite(body.contextUsed) || !Number.isFinite(body.contextCapacity) || body.contextCapacity <= 0 || body.contextUsed < 0) {
-        return 0.55;
-      }
-      return body.contextUsed / body.contextCapacity >= 0.7 ? 1 : 0.5;
-    }
-    case "activity":
-    case "communication":
-    case "consumption":
-    case "ownership":
-      return 1;
-  }
-}
-
-// src/mods/spaces-plus/model/demo.ts
 function demoBody(partial) {
   return {
     placedMachineId: partial.machineId,
     ownSpaceName: null,
     paneId: null,
-    tabId: null,
     role: "planet",
     parentId: null,
     rootPlanetId: partial.parentId ?? partial.id,
@@ -3530,7 +3365,6 @@ function buildDemoSnapshot(nowMs) {
     systemId: "sys-nav",
     systemName: "Navigation Core",
     paneId: "pane-1",
-    tabId: "tab-1",
     label: "Architect",
     title: "claude · nebula-core",
     software: "Claude Code",
@@ -3590,7 +3424,6 @@ function buildDemoSnapshot(nowMs) {
     machineName: "orbital-west",
     systemId: "sys-nav",
     systemName: "Navigation Core",
-    tabId: "tab-1",
     role: "moon",
     parentId: "planet-arch",
     label: "Schema Check",
@@ -3647,7 +3480,6 @@ function buildDemoSnapshot(nowMs) {
     systemId: "sys-nav",
     systemName: "Navigation Core",
     paneId: "pane-2",
-    tabId: "tab-1",
     label: "Designer",
     title: "codex · nebula-ui",
     software: "Codex",
@@ -3694,7 +3526,6 @@ function buildDemoSnapshot(nowMs) {
     systemId: "sys-nav",
     systemName: "Navigation Core",
     paneId: "pane-3",
-    tabId: "tab-1",
     label: "Reviewer",
     title: "pi · contrast-audit",
     software: "Pi",
@@ -3734,7 +3565,6 @@ function buildDemoSnapshot(nowMs) {
     systemId: "sys-telemetry",
     systemName: "Telemetry Array",
     paneId: "pane-4",
-    tabId: "tab-2",
     label: "Ingest Worker",
     labelKind: "title",
     title: "claude · nebula-telemetry",
@@ -3775,7 +3605,6 @@ function buildDemoSnapshot(nowMs) {
     systemId: "sys-build",
     systemName: "Release Pipeline",
     paneId: "pane-9",
-    tabId: "tab-9",
     label: "Landing Driver",
     title: "codex · merge-queue",
     software: "Codex",
@@ -5763,7 +5592,7 @@ function sameSpace(a, b) {
 }
 function sameAgent(a, b) {
   if (a === b) return true;
-  return a.address === b.address && a.pane === b.pane && a.space === b.space && a.spaceName === b.spaceName && a.tab === b.tab && a.status === b.status && a.sinceMs === b.sinceMs && a.app === b.app && a.programName === b.programName && a.title === b.title && a.paneName === b.paneName && a.pinned === b.pinned && a.focused === b.focused;
+  return a.address === b.address && a.pane === b.pane && a.space === b.space && a.tab === b.tab && a.status === b.status && a.sinceMs === b.sinceMs && a.app === b.app && a.programName === b.programName && a.title === b.title && a.paneName === b.paneName && a.pinned === b.pinned && a.focused === b.focused;
 }
 function samePane(a, b) {
   if (a === b) return true;
@@ -5771,7 +5600,7 @@ function samePane(a, b) {
 }
 function sameTerminal(a, b) {
   if (a === b) return true;
-  return a.address === b.address && a.state === b.state && a.name === b.name && a.template === b.template && a.title === b.title && a.parent === b.parent && a.cwd === b.cwd && a.foregroundCwd === b.foregroundCwd && a.status === b.status && a.app === b.app && a.statusMessage === b.statusMessage && a.blockedKind === b.blockedKind && a.statusMs === b.statusMs && a.programName === b.programName && a.spaceLabel === b.spaceLabel && a.tabLabel === b.tabLabel && sameStringArray(a.argv, b.argv) && sameStringArray(a.foregroundArgv, b.foregroundArgv);
+  return a.address === b.address && a.state === b.state && a.name === b.name && a.template === b.template && a.title === b.title && a.parent === b.parent && a.cwd === b.cwd && a.foregroundCwd === b.foregroundCwd && a.status === b.status && a.app === b.app && a.statusMessage === b.statusMessage && a.blockedKind === b.blockedKind && a.statusMs === b.statusMs && a.programName === b.programName && a.spaceLabel === b.spaceLabel && sameStringArray(a.argv, b.argv) && sameStringArray(a.foregroundArgv, b.foregroundArgv);
 }
 function sameLiveInput(a, b) {
   if (a === b) return true;
@@ -8558,6 +8387,163 @@ function formatAgentNowCell(body) {
     return { text: `Title: ${body.title}`, muted: true };
   }
   return { text: "No status reported", muted: true };
+}
+
+// src/mods/spaces-plus/model/select/fleet.ts
+function countAgentsSummary(bodies) {
+  let blocked = 0;
+  let unseen = 0;
+  let pinned = 0;
+  for (const body of bodies) {
+    if (body.status === "blocked") blocked += 1;
+    if (body.status === "done" && body.unreadCompletion === true) unseen += 1;
+    if (body.pinned === true) pinned += 1;
+  }
+  return { total: bodies.length, blocked, unseen, pinned };
+}
+function sampleWithPriority(items, limit, isPriority, options) {
+  const cap = Math.max(0, Math.floor(limit));
+  if (cap === 0 || items.length === 0) {
+    return { shown: [], remainder: items.length };
+  }
+  const keptIndices = /* @__PURE__ */ new Set();
+  const regularIndices = [];
+  for (let i = 0; i < items.length; i += 1) {
+    const item = items[i];
+    if (item === void 0) continue;
+    if (options?.isSelected?.(item) === true || isPriority(item)) {
+      keptIndices.add(i);
+    } else {
+      regularIndices.push(i);
+    }
+  }
+  for (const idx of regularIndices) {
+    if (keptIndices.size >= cap) break;
+    keptIndices.add(idx);
+  }
+  const shown = [];
+  for (let i = 0; i < items.length; i += 1) {
+    if (!keptIndices.has(i)) continue;
+    const item = items[i];
+    if (item !== void 0) shown.push(item);
+  }
+  return {
+    shown,
+    remainder: items.length - shown.length
+  };
+}
+function summarizeHelpersBelow(bodyId, index) {
+  const directChildren = index.moonsByParent.get(bodyId) ?? [];
+  let direct = 0;
+  let total = 0;
+  const blocked = [];
+  const visited = /* @__PURE__ */ new Set([bodyId]);
+  const queue = [];
+  for (const child of directChildren) {
+    if (visited.has(child.id)) continue;
+    visited.add(child.id);
+    direct += 1;
+    total += 1;
+    if (child.status === "blocked") {
+      blocked.push(child);
+    }
+    queue.push(child.id);
+  }
+  for (let i = 0; i < queue.length; i += 1) {
+    const currentId = queue[i];
+    if (currentId === void 0) continue;
+    const children = index.moonsByParent.get(currentId);
+    if (children === void 0) continue;
+    for (const child of children) {
+      if (visited.has(child.id)) continue;
+      visited.add(child.id);
+      total += 1;
+      if (child.status === "blocked") {
+        blocked.push(child);
+      }
+      queue.push(child.id);
+    }
+  }
+  return { total, direct, blocked };
+}
+function isHostUnavailable(item, index) {
+  return index.machineById.get(item.machineId)?.connection === "unavailable";
+}
+function areAllHostsUnavailable(items, index) {
+  if (items.length === 0) return false;
+  for (const item of items) {
+    if (!isHostUnavailable(item, index)) return false;
+  }
+  return true;
+}
+function summarizeMachineAttentionUnavailable(machine, attentionQueue, index) {
+  if (machine.attentionCount <= 0) {
+    return { counted: 0, unavailableHostCount: 0, allUnavailable: false, mixed: false };
+  }
+  let counted = 0;
+  let unavailableHostCount = 0;
+  for (const item of attentionQueue) {
+    if (item.placedMachineId !== machine.id) continue;
+    counted += 1;
+    if (isHostUnavailable(item, index)) {
+      unavailableHostCount += 1;
+    }
+  }
+  if (counted === 0) {
+    return { counted: 0, unavailableHostCount: 0, allUnavailable: false, mixed: false };
+  }
+  return {
+    counted,
+    unavailableHostCount,
+    allUnavailable: unavailableHostCount === counted,
+    mixed: unavailableHostCount > 0 && unavailableHostCount < counted
+  };
+}
+function isMachineAttentionLastKnown(machine, attentionQueue, index) {
+  return summarizeMachineAttentionUnavailable(machine, attentionQueue, index).allUnavailable;
+}
+function isSystemAttentionLastKnown(system) {
+  return system.attentionCount > 0 && system.unavailableAttentionCount === system.attentionCount;
+}
+function hasWaitingInSubtree(body, index) {
+  if (body.status === "blocked") return true;
+  return summarizeHelpersBelow(body.id, index).blocked.length > 0;
+}
+function sampleBodiesWithCap(bodies, limit, selectedBodyId, index) {
+  return sampleWithPriority(
+    bodies,
+    limit,
+    (body) => body.status === "blocked" || body.status === "error" || index !== void 0 && hasWaitingInSubtree(body, index),
+    {
+      isSelected: (body) => selectedBodyId !== null && body.id === selectedBodyId
+    }
+  );
+}
+function contextBand(used, capacity) {
+  if (used === null || capacity === null || !Number.isFinite(used) || !Number.isFinite(capacity) || capacity <= 0 || used < 0) {
+    return "unknown";
+  }
+  const ratio = used / capacity;
+  if (ratio >= 0.85) return "full";
+  if (ratio >= 0.65) return "warm";
+  return "ok";
+}
+function scanEmphasis(scan, body, hasBlockedMoon) {
+  switch (scan) {
+    case "attention":
+      return body.status === "blocked" || body.status === "error" || hasBlockedMoon ? 1 : 0.34;
+    case "context": {
+      if (body.contextUsed === null || body.contextCapacity === null || !Number.isFinite(body.contextUsed) || !Number.isFinite(body.contextCapacity) || body.contextCapacity <= 0 || body.contextUsed < 0) {
+        return 0.55;
+      }
+      return body.contextUsed / body.contextCapacity >= 0.7 ? 1 : 0.5;
+    }
+    case "activity":
+    case "communication":
+    case "consumption":
+    case "ownership":
+      return 1;
+  }
 }
 
 // src/mods/spaces-plus/ui/parts/badge.ts

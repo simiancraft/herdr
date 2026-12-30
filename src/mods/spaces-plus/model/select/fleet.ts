@@ -7,32 +7,7 @@
 import type { AttentionItem, Body, Machine, ScanMode, System } from '../types.ts';
 import type { SnapshotIndex } from './snapshot-index.ts';
 
-export interface BodySummary {
-  total: number;
-  working: number;
-  attention: number;
-  moons: number;
-}
-
 export type ContextBand = 'ok' | 'warm' | 'full' | 'unknown';
-
-/** Single-pass counter shared by live and demo builders. */
-export function summarizeBodies(bodies: readonly Body[]): BodySummary {
-  let working = 0;
-  let attention = 0;
-  let moons = 0;
-  for (const body of bodies) {
-    if (body.status === 'working') working += 1;
-    if (body.status === 'blocked') attention += 1;
-    if (body.role === 'moon') moons += 1;
-  }
-  return {
-    total: bodies.length,
-    working,
-    attention,
-    moons,
-  };
-}
 
 export interface AgentsSummaryCounts {
   readonly total: number;
@@ -163,17 +138,6 @@ export function summarizeHelpersBelow(
 }
 
 /**
- * Collects every blocked descendant helper (moon, grandchild moon, etc.) below `bodyId`
- * at any depth, cycle-safe, in breadth-first order.
- */
-export function blockedHelpersBelow(
-  bodyId: string,
-  index: Pick<SnapshotIndex, 'moonsByParent'>,
-): Body[] {
-  return [...summarizeHelpersBelow(bodyId, index).blocked];
-}
-
-/**
  * Returns true if and only if the body's or attention item's HOST machine (`machineId`,
  * where its state report originates) is unavailable.
  */
@@ -274,7 +238,7 @@ export function hasWaitingInSubtree(
   index: Pick<SnapshotIndex, 'moonsByParent'>,
 ): boolean {
   if (body.status === 'blocked') return true;
-  return blockedHelpersBelow(body.id, index).length > 0;
+  return summarizeHelpersBelow(body.id, index).blocked.length > 0;
 }
 
 /**

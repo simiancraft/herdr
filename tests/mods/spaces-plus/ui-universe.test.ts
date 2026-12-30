@@ -80,7 +80,6 @@ function makeTerminal(overrides: Partial<RawTerminal> & { address: string }): Ra
     statusMs: NOW - 10_000,
     programName: 'claude',
     spaceLabel: null,
-    tabLabel: null,
     argv: [],
     foregroundArgv: [],
     ...overrides,

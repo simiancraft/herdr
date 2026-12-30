@@ -41,7 +41,6 @@ function makeTerminal(overrides: Partial<RawTerminal> & { address: string }): Ra
     statusMs: null,
     programName: null,
     spaceLabel: null,
-    tabLabel: null,
     argv: [],
     foregroundArgv: [],
     ...overrides,
@@ -52,7 +51,6 @@ function makeAgent(overrides: Partial<RawAgent> & { address: string }): RawAgent
   return {
     pane: null,
     space: null,
-    spaceName: null,
     tab: null,
     status: 'working',
     sinceMs: null,
@@ -137,7 +135,6 @@ describe('live record parsers and terminal pre-check', () => {
     expect(fromModTerminals).not.toBeNull();
     expect(fromModTerminals?.app).toBe('claude-code');
     expect(fromModTerminals?.spaceLabel).toBe('sp-1');
-    expect(fromModTerminals?.tabLabel).toBe('tb-1');
     expect(fromModTerminals?.cwd).toBe('/launch/dir');
     expect(fromModTerminals?.foregroundCwd).toBe('/work/demo');
     expect(fromModTerminals?.argv).toEqual(['/bin/bash']);
@@ -151,7 +148,6 @@ describe('live record parsers and terminal pre-check', () => {
     expect(fromModBlockedChild?.app).toBe('codex');
     expect(fromModBlockedChild?.parent).toBe('t1');
     expect(fromModBlockedChild?.spaceLabel).toBe('sp-1');
-    expect(fromModBlockedChild?.tabLabel).toBe('tb-2');
 
     const terminals = [fromModTerminals, fromHcJsonBlocked, withoutMsg, fromModBlockedChild].filter(
       (item): item is RawTerminal => item !== null,
@@ -174,7 +170,6 @@ describe('live record parsers and terminal pre-check', () => {
     expect(p1?.title).toBe('Architect session');
     expect(p1?.software).toBe('claude-code');
     expect(p1?.systemId).toBe('sys:sp-1');
-    expect(p1?.tabId).toBe('tb-1');
     expect(p1?.sinceMs).toBe(NOW - 360_000);
     expect(p1?.modelName).toBe('claude-opus-4');
     expect(p1?.modelSource).toBe('foreground-command');
@@ -193,7 +188,6 @@ describe('live record parsers and terminal pre-check', () => {
     expect(p4?.blockedRequest).toBe('Allow?');
     expect(p4?.software).toBe('codex');
     expect(p4?.systemId).toBe('sys:sp-1');
-    expect(p4?.tabId).toBe('tb-2');
   });
 
   test('parseRawTerminal reads report.state, report.message fallback, and key=value array labels', () => {
@@ -212,7 +206,6 @@ describe('live record parsers and terminal pre-check', () => {
     expect(parsed?.status).toBe('blocked');
     expect(parsed?.statusMessage).toBe('Confirm schema migration');
     expect(parsed?.spaceLabel).toBe('sp-arr');
-    expect(parsed?.tabLabel).toBe('tab-arr');
   });
 
   test('Review 9 step 3: classifyTerminalInInput distinguishes live, finished, unrecognized-state, and not-listed and agrees with buildLiveSnapshot', () => {
@@ -353,7 +346,6 @@ describe('live record parsers and terminal pre-check', () => {
       address: 't9',
       pane: 'p9',
       space: 'sp-1',
-      spaceName: 'Alpha',
       tab: 'tab-1',
       status: 'working',
       sinceMs: 1_760_000_000_000,
@@ -448,5 +440,55 @@ describe('live record parsers and terminal pre-check', () => {
       since: Number.POSITIVE_INFINITY,
     });
     expect(infSinceAgent?.sinceMs).toBeNull();
+  });
+
+  test('G4b: parseRawTerminal reads status time from top-level status_ms only, ignores the seven removed keys, and rejects non-finite or non-number values', () => {
+    // All seven removed places carry finite numbers, top-level status_ms absent -> statusMs is null
+    const allRemoved = parseRawTerminal({
+      address: 't-removed',
+      state: 'live',
+      since_ms: NOW - 1_000,
+      report: {
+        state: 'working',
+        status_ms: NOW - 2_000,
+        since_ms: NOW - 3_000,
+        since: NOW - 4_000,
+      },
+      status: {
+        state: 'working',
+        status_ms: NOW - 5_000,
+        since_ms: NOW - 6_000,
+        since: NOW - 7_000,
+      },
+    });
+    expect(allRemoved).not.toBeNull();
+    expect(allRemoved?.statusMs).toBeNull();
+
+    // Top-level finite status_ms parses cleanly
+    const validMs = parseRawTerminal({
+      address: 't-valid',
+      state: 'live',
+      status: 'working',
+      status_ms: NOW - 12_345,
+    });
+    expect(validMs?.statusMs).toBe(NOW - 12_345);
+
+    // Non-finite and non-number status_ms values stay rejected
+    for (const bad of [
+      Number.NaN,
+      Number.POSITIVE_INFINITY,
+      Number.NEGATIVE_INFINITY,
+      '12345',
+      null,
+      {},
+    ]) {
+      const parsed = parseRawTerminal({
+        address: 't-bad',
+        state: 'live',
+        status: 'working',
+        status_ms: bad,
+      });
+      expect(parsed?.statusMs).toBeNull();
+    }
   });
 });

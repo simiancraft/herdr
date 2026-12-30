@@ -1,14 +1,13 @@
 import { describe, expect, it } from 'bun:test';
-import { buildDemoSnapshot } from '../../../src/mods/spaces-plus/model/demo.ts';
+import { buildDemoSnapshot, summarizeBodies } from '../../../src/mods/spaces-plus/model/demo.ts';
 import {
   cardIdentityKey,
   cardParentKey,
   cardRefKey,
   computeFamily,
 } from '../../../src/mods/spaces-plus/model/family.ts';
-import { summarizeBodies } from '../../../src/mods/spaces-plus/model/select/fleet.ts';
 import { indexSnapshot } from '../../../src/mods/spaces-plus/model/select/snapshot-index.ts';
-import type { Card, Factory } from '../../../src/mods/spaces-plus/model/types.ts';
+import type { Body, Card, Factory } from '../../../src/mods/spaces-plus/model/types.ts';
 
 const NOW_MS = Date.UTC(2026, 11, 29, 22, 0, 0);
 
@@ -223,6 +222,30 @@ describe('Spaces Plus demo snapshot integrity', () => {
   });
 
   it('derives every system and machine count accurately via summarizeBodies', () => {
+    expect(summarizeBodies([])).toEqual({
+      total: 0,
+      working: 0,
+      attention: 0,
+      moons: 0,
+    });
+    const sampleBase = snapshot.bodies[0];
+    if (sampleBase) {
+      const synthetic: Body[] = [
+        { ...sampleBase, id: 'b1', status: 'working', role: 'planet' },
+        { ...sampleBase, id: 'b2', status: 'blocked', role: 'planet' },
+        { ...sampleBase, id: 'b3', status: 'working', role: 'moon' },
+        { ...sampleBase, id: 'b4', status: 'blocked', role: 'moon' },
+        { ...sampleBase, id: 'b5', status: 'error', role: 'planet' },
+        { ...sampleBase, id: 'b6', status: 'done', role: 'planet' },
+        { ...sampleBase, id: 'b7', status: 'idle', role: 'moon' },
+      ];
+      expect(summarizeBodies(synthetic)).toEqual({
+        total: 7,
+        working: 2,
+        attention: 2,
+        moons: 3,
+      });
+    }
     const connByMachine = new Map(snapshot.machines.map((m) => [m.id, m.connection]));
 
     for (const system of snapshot.systems) {
