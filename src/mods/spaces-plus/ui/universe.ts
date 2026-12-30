@@ -38,11 +38,16 @@ interface UniverseViewHandlers {
   onSelectExchange: (exchangeId: string, cx: Context) => void;
   onSelectWorkstation: (workstationId: string, cx: Context) => void;
   onJumpToIssue: (factoryId: string, issueNumber: number, cx: Context) => void;
+  onToggleShowAllPeers?: (cx: Context) => void;
 }
+
+const MAX_SYSTEM_PEERS = 12;
+const MAX_DOCK_ITEMS = 6;
 
 export interface UniverseCanvasProps {
   canvasWidth?: number;
   canvasHeight?: number;
+  showAllPeers?: boolean;
   t: UiTokens;
   snapshot: SpacesPlusSnapshot;
   index: SnapshotIndex;
@@ -454,6 +459,15 @@ function renderSystemScale(props: UniverseCanvasProps): NativeElement {
   );
   const assignedPeers = peers.filter((p) => p.cardNumber !== null && p.factoryId !== null);
 
+  const selectedBodyId = selection.kind === 'body' ? selection.bodyId : null;
+  const { shown: visiblePeers, remainder: hiddenPeers } = props.showAllPeers
+    ? { shown: peers, remainder: 0 }
+    : sampleWithPriority(
+        peers,
+        MAX_SYSTEM_PEERS,
+        (p) => p.id === selectedBodyId || p.status === 'blocked' || p.status === 'error',
+      );
+
   return (
     v_flex()
       .w_full()
@@ -474,50 +488,104 @@ function renderSystemScale(props: UniverseCanvasProps): NativeElement {
           .flex_wrap()
           .gap(14)
           .children(
-            peers.length > 0
-              ? peers.map((peer, idx) => {
-                  const moons = index.moonsByParent.get(peer.id) ?? [];
-                  const blockedMoons = moons.filter((m) => m.status === 'blocked');
-                  const selected = selection.kind === 'body' && selection.bodyId === peer.id;
-                  const nextPeer = peers[idx + 1];
-                  const shuttleBetween = nextPeer
-                    ? sysExchanges.find(
-                        (ex) =>
-                          (ex.fromId === peer.id && ex.toId === nextPeer.id) ||
-                          (ex.fromId === nextPeer.id && ex.toId === peer.id),
-                      )
-                    : undefined;
+            visiblePeers.length > 0
+              ? [
+                  ...visiblePeers.map((peer, idx) => {
+                    const moons = index.moonsByParent.get(peer.id) ?? [];
+                    const blockedMoons = moons.filter((m) => m.status === 'blocked');
+                    const selected = selection.kind === 'body' && selection.bodyId === peer.id;
+                    const nextPeer = visiblePeers[idx + 1];
+                    const shuttleBetween = nextPeer
+                      ? sysExchanges.find(
+                          (ex) =>
+                            (ex.fromId === peer.id && ex.toId === nextPeer.id) ||
+                            (ex.fromId === nextPeer.id && ex.toId === peer.id),
+                        )
+                      : undefined;
 
-                  return h_flex()
-                    .items_center()
-                    .gap(10)
-                    .child(
-                      renderPeerColumn(t, peer, {
-                        frameSize,
-                        selected,
-                        scan,
-                        reducedMotion,
-                        moons,
-                        blockedMoons,
-                        nowMs,
-                        handlers,
-                      }),
-                    )
-                    .when(shuttleBetween !== undefined, (el) =>
-                      el.child(
-                        renderShuttleLink(
-                          t,
-                          shuttleBetween as ExchangeItem,
-                          shuttleBetween?.toId === peer.id,
-                          selection.kind === 'exchange' &&
-                            selection.exchangeId === shuttleBetween?.id,
-                          scan === 'communication',
+                    return h_flex()
+                      .items_center()
+                      .gap(10)
+                      .child(
+                        renderPeerColumn(t, peer, {
+                          frameSize,
+                          selected,
+                          scan,
+                          reducedMotion,
+                          moons,
+                          blockedMoons,
                           nowMs,
                           handlers,
+                        }),
+                      )
+                      .when(shuttleBetween !== undefined, (el) =>
+                        el.child(
+                          renderShuttleLink(
+                            t,
+                            shuttleBetween as ExchangeItem,
+                            shuttleBetween?.toId === peer.id,
+                            selection.kind === 'exchange' &&
+                              selection.exchangeId === shuttleBetween?.id,
+                            scan === 'communication',
+                            nowMs,
+                            handlers,
+                          ),
                         ),
-                      ),
-                    );
-                })
+                      );
+                  }),
+                  ...(hiddenPeers > 0
+                    ? [
+                        v_flex()
+                          .id('system-peers-more')
+                          .w(frameSize + 54)
+                          .py(28)
+                          .px(16)
+                          .gap(6)
+                          .items_center()
+                          .justify_center()
+                          .bg(t.panelBg)
+                          .border(1)
+                          .border_color(t.hairline)
+                          .cursor_pointer()
+                          .hover((s) => s.border_color(t.cyan).bg(t.hoverBg))
+                          .on_click((_e, cx) => handlers.onToggleShowAllPeers?.(cx))
+                          .child(
+                            div()
+                              .text_size(22)
+                              .font_semibold()
+                              .text_color(t.link)
+                              .child(`+${hiddenPeers}`),
+                          )
+                          .child(
+                            div()
+                              .text_size(12.5)
+                              .text_color(t.textMuted)
+                              .child(`Show all ${peers.length} agents`),
+                          ),
+                      ]
+                    : props.showAllPeers && peers.length > MAX_SYSTEM_PEERS
+                      ? [
+                          v_flex()
+                            .id('system-peers-fewer')
+                            .px(14)
+                            .py(10)
+                            .items_center()
+                            .justify_center()
+                            .bg(t.panelBg)
+                            .border(1)
+                            .border_color(t.hairline)
+                            .cursor_pointer()
+                            .hover((s) => s.border_color(t.cyan).bg(t.hoverBg))
+                            .on_click((_e, cx) => handlers.onToggleShowAllPeers?.(cx))
+                            .child(
+                              div()
+                                .text_size(12)
+                                .text_color(t.textMuted)
+                                .child(`Show top ${MAX_SYSTEM_PEERS}`),
+                            ),
+                        ]
+                      : []),
+                ]
               : [
                   div()
                     .p(20)
@@ -537,7 +605,7 @@ function renderSystemScale(props: UniverseCanvasProps): NativeElement {
           !sysExchanges.length &&
           !assignedPeers.length &&
           !sysWorkstations.length
-          ? renderDirectories(t, peers, handlers)
+          ? renderDirectories(t, visiblePeers, handlers)
           : h_flex()
               .w_full()
               .items_start()
@@ -608,41 +676,52 @@ function renderSystemScale(props: UniverseCanvasProps): NativeElement {
                   .child(sectionEyebrow(t, 'Assignments', String(assignedPeers.length)))
                   .children(
                     assignedPeers.length > 0
-                      ? assignedPeers.map((p) =>
-                          v_flex()
-                            .id(`dock-asgn-${p.id}`)
-                            .p(8)
-                            .gap(3)
-                            .bg(t.panelBg)
-                            .border(1)
-                            .border_color(t.hairline)
-                            .cursor_pointer()
-                            .hover((s) => s.border_color(t.cyan).bg(t.panelDenseBg))
-                            .on_click((_e, cx) => {
-                              if (p.factoryId && p.cardNumber !== null) {
-                                handlers.onJumpToIssue(p.factoryId, p.cardNumber, cx);
-                              }
-                            })
-                            .child(
-                              h_flex()
-                                .justify_between()
-                                .text_size(11.5)
-                                .child(
-                                  div()
-                                    .font_semibold()
-                                    .text_color(t.link)
-                                    .child(formatCardNumber(p.cardNumber)),
-                                )
-                                .child(div().text_color(t.textDim).child(p.label)),
-                            )
-                            .child(
-                              div()
-                                .text_size(12)
-                                .text_color(t.textMuted)
-                                .truncate()
-                                .child(p.cardTitle ?? 'Assigned work order'),
-                            ),
-                        )
+                      ? [
+                          ...assignedPeers.slice(0, MAX_DOCK_ITEMS).map((p) =>
+                            v_flex()
+                              .id(`dock-asgn-${p.id}`)
+                              .p(8)
+                              .gap(3)
+                              .bg(t.panelBg)
+                              .border(1)
+                              .border_color(t.hairline)
+                              .cursor_pointer()
+                              .hover((s) => s.border_color(t.cyan).bg(t.panelDenseBg))
+                              .on_click((_e, cx) => {
+                                if (p.factoryId && p.cardNumber !== null) {
+                                  handlers.onJumpToIssue(p.factoryId, p.cardNumber, cx);
+                                }
+                              })
+                              .child(
+                                h_flex()
+                                  .justify_between()
+                                  .text_size(11.5)
+                                  .child(
+                                    div()
+                                      .font_semibold()
+                                      .text_color(t.link)
+                                      .child(formatCardNumber(p.cardNumber)),
+                                  )
+                                  .child(div().text_color(t.textDim).child(p.label)),
+                              )
+                              .child(
+                                div()
+                                  .text_size(12)
+                                  .text_color(t.textMuted)
+                                  .truncate()
+                                  .child(p.cardTitle ?? 'Assigned work order'),
+                              ),
+                          ),
+                          ...(assignedPeers.length > MAX_DOCK_ITEMS
+                            ? [
+                                div()
+                                  .px(8)
+                                  .text_size(11.5)
+                                  .text_color(t.textDim)
+                                  .child(`+${assignedPeers.length - MAX_DOCK_ITEMS} more`),
+                              ]
+                            : []),
+                        ]
                       : [
                           div()
                             .p(8)
@@ -663,7 +742,7 @@ function renderSystemScale(props: UniverseCanvasProps): NativeElement {
                   .child(sectionEyebrow(t, 'Workstations', String(sysWorkstations.length)))
                   .children(
                     sysWorkstations.length > 0
-                      ? sysWorkstations.map((ws) => {
+                      ? sysWorkstations.slice(0, MAX_DOCK_ITEMS).map((ws) => {
                           const sel =
                             selection.kind === 'workstation' && selection.workstationId === ws.id;
                           return v_flex()

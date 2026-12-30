@@ -87,6 +87,9 @@ export default class SpacesPlus extends View {
   private cachedLiveIndex: SnapshotIndex | null = null;
   private cachedDemoSnapshot: SpacesPlusSnapshot | null = null;
   private cachedDemoIndex: SnapshotIndex | null = null;
+  private lastAgentClick: { id: string; atMs: number } | null = null;
+  private showAllPeers = false;
+  private showAllAttention = false;
 
   override init(_props: unknown, cx: AsyncContext): void {
     const parsed = readModProps();
@@ -155,6 +158,8 @@ export default class SpacesPlus extends View {
     this.pushHistory();
     this.tab = nextTab;
     this.selection = { kind: 'none' };
+    this.showAllPeers = false;
+    this.showAllAttention = false;
     cx.notify();
   }
 
@@ -331,6 +336,7 @@ export default class SpacesPlus extends View {
         this.systemId = systemId;
         this.scale = 'system';
         this.selection = { kind: 'none' };
+        this.showAllPeers = false;
         cx.notify();
       },
       onSelectPlanet: (bodyId: string, cx: Context) => {
@@ -367,6 +373,10 @@ export default class SpacesPlus extends View {
         this.tab = 'factories';
         this.factoryId = fac.id;
         this.selection = { kind: 'card', factoryId: fac.id, cardId: card.id, fromStationId: null };
+        cx.notify();
+      },
+      onToggleShowAllPeers: (cx: Context) => {
+        this.showAllPeers = !this.showAllPeers;
         cx.notify();
       },
     };
@@ -465,6 +475,8 @@ export default class SpacesPlus extends View {
         this.selection = { kind: 'none' };
         this.familyEpicNumber = null;
         this.replayEventId = null;
+        this.showAllPeers = false;
+        this.showAllAttention = false;
         this.history = [];
         this.collapsedPhasesByFactory.clear();
         cx.notify();
@@ -540,11 +552,27 @@ export default class SpacesPlus extends View {
         if (!this.canRunLiveActions()) return;
         cx.open_url(url);
       },
+      onToggleShowAllAttention: (cx: Context) => {
+        this.showAllAttention = !this.showAllAttention;
+        cx.notify();
+      },
     };
 
     const secondaryHandlers = {
-      onSelectPlanet: universeHandlers.onSelectPlanet,
-      onZoomPlanet: universeHandlers.onZoomPlanet,
+      onClickAgentRow: (bodyId: string, cx: Context) => {
+        const now = Date.now();
+        if (
+          this.lastAgentClick !== null &&
+          this.lastAgentClick.id === bodyId &&
+          now - this.lastAgentClick.atMs <= 350
+        ) {
+          this.lastAgentClick = null;
+          universeHandlers.onZoomPlanet(bodyId, cx);
+        } else {
+          this.lastAgentClick = { id: bodyId, atMs: now };
+          universeHandlers.onSelectPlanet(bodyId, cx);
+        }
+      },
       onSelectEvent: (eventId: string, cx: Context) => {
         this.selection = { kind: 'event', eventId };
         cx.notify();
@@ -586,6 +614,7 @@ export default class SpacesPlus extends View {
         ? renderUniverseCanvas({
             canvasWidth,
             canvasHeight,
+            showAllPeers: this.showAllPeers,
             t,
             snapshot,
             index,
@@ -611,7 +640,15 @@ export default class SpacesPlus extends View {
               handlers: factoryHandlers,
             })
           : this.tab === 'agents'
-            ? renderAgentsTab(t, index, this.selection, this.nowMs, secondaryHandlers)
+            ? renderAgentsTab(
+                t,
+                index,
+                this.selection,
+                this.nowMs,
+                secondaryHandlers,
+                canvasWidth,
+                canvasHeight,
+              )
             : renderEventsTab(
                 t,
                 index,
@@ -619,6 +656,7 @@ export default class SpacesPlus extends View {
                 this.eventFilter,
                 this.nowMs,
                 secondaryHandlers,
+                canvasHeight,
               );
 
     const inspector =
@@ -631,6 +669,8 @@ export default class SpacesPlus extends View {
             isReplay,
             isZoomed: isZoomedPlanet,
             nowMs: this.nowMs,
+            canvasHeight,
+            showAllAttention: this.showAllAttention,
             laneFilter: this.laneFilter,
             laneSearchInput: this.laneSearchInput,
             familyEpicNumber: this.familyEpicNumber,
