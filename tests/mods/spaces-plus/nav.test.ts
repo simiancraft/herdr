@@ -2023,8 +2023,53 @@ describe('Polish P2 & P3: Needs you scroll anchor and unified list Back rule', (
     );
     expect(otherStation.stationExitStart).toBe(0);
 
-    // Back to previous station also resets stationExitStart to 0
-    const backState = navigate(otherStation, { type: 'back' }, snapshot, index);
+    // Inspect a card in st-work (pushes st-work onto history) and return via back-to-station,
+    // then step exits on st-work to 6:
+    const fromCard = navigate(
+      navigate(
+        otherStation,
+        {
+          type: 'select-card',
+          factoryId: 'fac-1',
+          cardId: 'card-1',
+          fromStationId: 'st-work',
+        },
+        snapshot,
+        index,
+      ),
+      {
+        type: 'back-to-station',
+        factoryId: 'fac-1',
+        stationId: 'st-work',
+        anchorCardId: 'card-1',
+      },
+      snapshot,
+      index,
+    );
+    const otherStepped = navigate(
+      fromCard,
+      { type: 'step-station-exits', direction: 1, step: 'page', visibleCount: 6, totalExits: 13 },
+      snapshot,
+      index,
+    );
+    expect(otherStepped.stationExitStart).toBe(6);
+
+    // First Back pops st-work (same subject) -> keeps stationExitStart (6)
+    const backSameSubject = navigate(otherStepped, { type: 'back' }, snapshot, index);
+    expect(backSameSubject.selection).toEqual({
+      kind: 'station',
+      factoryId: 'fac-1',
+      stationId: 'st-work',
+    });
+    expect(backSameSubject.stationExitStart).toBe(6);
+
+    // Second Back pops st-h1 (different subject) with stationExitStart = 6 -> resets to 0
+    const backState = navigate(backSameSubject, { type: 'back' }, snapshot, index);
+    expect(backState.selection).toEqual({
+      kind: 'station',
+      factoryId: 'fac-1',
+      stationId: 'st-h1',
+    });
     expect(backState.stationExitStart).toBe(0);
 
     // Escape closing the station resets stationExitStart to 0
