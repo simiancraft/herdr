@@ -899,26 +899,26 @@ export default class SpacesPlus extends View {
               handlers: this.factoryHandlers,
             })
           : cam.tab === 'agents'
-            ? renderAgentsTab(
+            ? renderAgentsTab({
                 t,
                 index,
-                this.nav.selection,
-                this.nowMs,
-                this.secondaryHandlers,
+                selection: this.nav.selection,
+                nowMs: this.nowMs,
+                handlers: this.secondaryHandlers,
                 canvasWidth,
                 canvasHeight,
-              )
-            : renderEventsTab(
+              })
+            : renderEventsTab({
                 t,
                 index,
-                this.nav.selection,
-                this.nav.eventFilter,
-                eventsPresentation,
-                this.nowMs,
-                this.secondaryHandlers,
+                selection: this.nav.selection,
+                filterKind: this.nav.eventFilter,
+                presentation: eventsPresentation,
+                nowMs: this.nowMs,
+                handlers: this.secondaryHandlers,
                 canvasWidth,
                 canvasHeight,
-              );
+              });
 
     const inspector =
       this.laneSearchInput !== null

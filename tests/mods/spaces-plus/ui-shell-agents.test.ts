@@ -31,15 +31,15 @@ await installKitStandin();
 
 const { uiTokens } = await importMod<{ uiTokens: () => Record<string, string> }>('ui/theme.ts');
 const { renderAgentsTab } = await importMod<{
-  renderAgentsTab: (
-    t: Record<string, string>,
-    index: SnapshotIndex,
-    selection: SelectionTarget,
-    nowMs: number,
-    handlers: { onClickAgentRow: () => void },
-    canvasWidth: number,
-    canvasHeight: number,
-  ) => RecordedNode;
+  renderAgentsTab: (props: {
+    t: Record<string, string>;
+    index: SnapshotIndex;
+    selection: SelectionTarget;
+    nowMs: number;
+    handlers: { onClickAgentRow: () => void };
+    canvasWidth: number;
+    canvasHeight: number;
+  }) => RecordedNode;
 }>('ui/agents.ts');
 const { renderLeftRail } = await importMod<{
   renderLeftRail: (props: Record<string, unknown>) => RecordedNode;
@@ -48,17 +48,17 @@ const { renderBottomBar } = await importMod<{
   renderBottomBar: (props: Record<string, unknown>) => RecordedNode;
 }>('ui/shell/bottom-bar.ts');
 const { renderEventsTab } = await importMod<{
-  renderEventsTab: (
-    t: Record<string, string>,
-    index: SnapshotIndex,
-    selection: SelectionTarget,
-    eventFilter: EventFilter,
-    presentation: ReturnType<typeof eventsModePresentation>,
-    nowMs: number,
-    handlers: { onSelectEvent: () => void; onFilterEventKind: () => void },
-    canvasWidth: number,
-    canvasHeight: number,
-  ) => RecordedNode;
+  renderEventsTab: (props: {
+    t: Record<string, string>;
+    index: SnapshotIndex;
+    selection: SelectionTarget;
+    filterKind: EventFilter;
+    presentation: ReturnType<typeof eventsModePresentation>;
+    nowMs: number;
+    handlers: { onSelectEvent: () => void; onFilterEventKind: () => void };
+    canvasWidth: number;
+    canvasHeight: number;
+  }) => RecordedNode;
 }>('ui/events.ts');
 
 const NOW = 1_760_000_000_000;
@@ -142,15 +142,15 @@ describe('Shell and Agents views call-site pins (Review 9 step 6)', () => {
       },
       NOW,
     );
-    const oneRoot = renderAgentsTab(
-      uiTokens(),
-      indexSnapshot(oneSnap),
-      { kind: 'none' },
-      NOW,
-      NOOP_AGENT_HANDLERS,
-      1200,
-      720,
-    );
+    const oneRoot = renderAgentsTab({
+      t: uiTokens(),
+      index: indexSnapshot(oneSnap),
+      selection: { kind: 'none' },
+      nowMs: NOW,
+      handlers: NOOP_AGENT_HANDLERS,
+      canvasWidth: 1200,
+      canvasHeight: 720,
+    });
     expect(collectText(oneRoot).join(' ')).toContain('1 needs you');
 
     const twoSnap = buildLiveSnapshot(
@@ -180,15 +180,15 @@ describe('Shell and Agents views call-site pins (Review 9 step 6)', () => {
       },
       NOW,
     );
-    const twoRoot = renderAgentsTab(
-      uiTokens(),
-      indexSnapshot(twoSnap),
-      { kind: 'none' },
-      NOW,
-      NOOP_AGENT_HANDLERS,
-      1200,
-      720,
-    );
+    const twoRoot = renderAgentsTab({
+      t: uiTokens(),
+      index: indexSnapshot(twoSnap),
+      selection: { kind: 'none' },
+      nowMs: NOW,
+      handlers: NOOP_AGENT_HANDLERS,
+      canvasWidth: 1200,
+      canvasHeight: 720,
+    });
     const twoText = collectText(twoRoot).join(' ');
     expect(twoText).toContain('2 need you');
     expect(twoText).not.toContain('2 needs you');
@@ -279,30 +279,30 @@ describe('Shell and Agents views call-site pins (Review 9 step 6)', () => {
     expect(runner).toBeDefined();
     const runnerId = runner?.id ?? '';
 
-    const wideRoot = renderAgentsTab(
-      uiTokens(),
-      idx,
-      { kind: 'none' },
-      NOW,
-      NOOP_AGENT_HANDLERS,
-      1280,
-      720,
-    );
+    const wideRoot = renderAgentsTab({
+      t: uiTokens(),
+      index: idx,
+      selection: { kind: 'none' },
+      nowMs: NOW,
+      handlers: NOOP_AGENT_HANDLERS,
+      canvasWidth: 1280,
+      canvasHeight: 720,
+    });
     const wideLoc = findById(wideRoot, `agent-loc-wide-${runnerId}`);
     expect(wideLoc).not.toBeNull();
     expect(collectText(wideLoc as RecordedNode)).toContain('Alpha');
     expect(collectText(wideLoc as RecordedNode)).toContain('This computer · host: vps');
     expect(wideLoc?.tooltipText).toBe('This computer / Alpha · host: vps · vps/t8');
 
-    const compactRoot = renderAgentsTab(
-      uiTokens(),
-      idx,
-      { kind: 'none' },
-      NOW,
-      NOOP_AGENT_HANDLERS,
-      620,
-      535,
-    );
+    const compactRoot = renderAgentsTab({
+      t: uiTokens(),
+      index: idx,
+      selection: { kind: 'none' },
+      nowMs: NOW,
+      handlers: NOOP_AGENT_HANDLERS,
+      canvasWidth: 620,
+      canvasHeight: 535,
+    });
     const compactLoc = findById(compactRoot, `agent-loc-compact-${runnerId}`);
     expect(compactLoc).not.toBeNull();
     expect(collectText(compactLoc as RecordedNode)).toContain('Host vps · This computer / Alpha');
@@ -335,15 +335,15 @@ describe('Shell and Agents views call-site pins (Review 9 step 6)', () => {
       ],
     };
     const snap = buildLiveSnapshot(input, NOW);
-    const root = renderAgentsTab(
-      uiTokens(),
-      indexSnapshot(snap),
-      { kind: 'none' },
-      NOW,
-      NOOP_AGENT_HANDLERS,
-      1280,
-      720,
-    );
+    const root = renderAgentsTab({
+      t: uiTokens(),
+      index: indexSnapshot(snap),
+      selection: { kind: 'none' },
+      nowMs: NOW,
+      handlers: NOOP_AGENT_HANDLERS,
+      canvasWidth: 1280,
+      canvasHeight: 720,
+    });
     const texts = collectText(root);
     expect(texts).toContain('Guard false positives. Checking src/**/*.ts');
     expect(texts).not.toContain('**Guard false positives.** Checking src/**/*.ts');
@@ -369,15 +369,15 @@ describe('Shell and Agents views call-site pins (Review 9 step 6)', () => {
       ],
     };
     const snap = buildLiveSnapshot(input, NOW);
-    const root = renderAgentsTab(
-      uiTokens(),
-      indexSnapshot(snap),
-      { kind: 'none' },
-      NOW,
-      NOOP_AGENT_HANDLERS,
-      1280,
-      720,
-    );
+    const root = renderAgentsTab({
+      t: uiTokens(),
+      index: indexSnapshot(snap),
+      selection: { kind: 'none' },
+      nowMs: NOW,
+      handlers: NOOP_AGENT_HANDLERS,
+      canvasWidth: 1280,
+      canvasHeight: 720,
+    });
     expect(collectText(root)).toContain('Last known');
   });
 
@@ -410,17 +410,17 @@ describe('Shell and Agents views call-site pins (Review 9 step 6)', () => {
     const idx = indexSnapshot(snap);
 
     // X14: Events tab renders title and detail verbatim
-    const eventsRoot = renderEventsTab(
-      uiTokens(),
-      idx,
-      { kind: 'none' },
-      'all',
-      eventsModePresentation('live', { hasUnknownStatus: false }),
-      NOW,
-      { onSelectEvent: () => {}, onFilterEventKind: () => {} },
-      1200,
-      720,
-    );
+    const eventsRoot = renderEventsTab({
+      t: uiTokens(),
+      index: idx,
+      selection: { kind: 'none' },
+      filterKind: 'all',
+      presentation: eventsModePresentation('live', { hasUnknownStatus: false }),
+      nowMs: NOW,
+      handlers: { onSelectEvent: () => {}, onFilterEventKind: () => {} },
+      canvasWidth: 1200,
+      canvasHeight: 720,
+    });
     const eventTexts = collectText(eventsRoot);
     expect(eventTexts).toContain(rawTitle);
     expect(eventTexts).toContain(rawDetail);
@@ -508,17 +508,17 @@ describe('Shell and Agents views call-site pins (Review 9 step 6)', () => {
     const handlers = { onSelectEvent: () => {}, onFilterEventKind: () => {} };
 
     // 1. Compact width (650 window -> canvasWidth 454; also test exact 899 boundary)
-    const compactRoot = renderEventsTab(
-      uiTokens(),
-      idx,
-      { kind: 'none' },
-      'all',
+    const compactRoot = renderEventsTab({
+      t: uiTokens(),
+      index: idx,
+      selection: { kind: 'none' },
+      filterKind: 'all',
       presentation,
-      NOW,
+      nowMs: NOW,
       handlers,
-      454,
-      535,
-    );
+      canvasWidth: 454,
+      canvasHeight: 535,
+    });
 
     const rowLocal = findById(compactRoot, 'ev-row-live-ev-planet:t6qd');
     const termLocal = findById(compactRoot, 'ev-term-live-ev-planet:t6qd');
@@ -549,30 +549,30 @@ describe('Shell and Agents views call-site pins (Review 9 step 6)', () => {
     expect(findById(compactRoot, 'ev-row-ev-nobody')?.tooltipText).toBe('Board refreshed');
 
     // Exact breakpoint boundary: 899 is compact (shows #ev-term), 900 is wide (omits #ev-term)
-    const boundaryCompact = renderEventsTab(
-      uiTokens(),
-      idx,
-      { kind: 'none' },
-      'all',
+    const boundaryCompact = renderEventsTab({
+      t: uiTokens(),
+      index: idx,
+      selection: { kind: 'none' },
+      filterKind: 'all',
       presentation,
-      NOW,
+      nowMs: NOW,
       handlers,
-      899,
-      720,
-    );
+      canvasWidth: 899,
+      canvasHeight: 720,
+    });
     expect(findById(boundaryCompact, 'ev-term-live-ev-planet:t6qd')).not.toBeNull();
 
-    const wideRoot = renderEventsTab(
-      uiTokens(),
-      idx,
-      { kind: 'none' },
-      'all',
+    const wideRoot = renderEventsTab({
+      t: uiTokens(),
+      index: idx,
+      selection: { kind: 'none' },
+      filterKind: 'all',
       presentation,
-      NOW,
+      nowMs: NOW,
       handlers,
-      900,
-      720,
-    );
+      canvasWidth: 900,
+      canvasHeight: 720,
+    });
     expect(findById(wideRoot, 'ev-term-live-ev-planet:t6qd')).toBeNull();
     expect(findById(wideRoot, 'ev-term-live-ev-planet:ash/t3')).toBeNull();
     expect(findById(wideRoot, 'ev-row-live-ev-planet:t6qd')?.tooltipText).toBe(sharedTitle);
@@ -683,15 +683,15 @@ describe('Shell and Agents views call-site pins (Review 9 step 6)', () => {
     const idx = indexSnapshot(snap);
 
     // Wide render: 5 total · 1 needs you · 2 unseen · 1 pinned · Context not reported
-    const wideRoot = renderAgentsTab(
-      uiTokens(),
-      idx,
-      { kind: 'none' },
-      NOW,
-      NOOP_AGENT_HANDLERS,
-      1280,
-      720,
-    );
+    const wideRoot = renderAgentsTab({
+      t: uiTokens(),
+      index: idx,
+      selection: { kind: 'none' },
+      nowMs: NOW,
+      handlers: NOOP_AGENT_HANDLERS,
+      canvasWidth: 1280,
+      canvasHeight: 720,
+    });
     const wideSummary = findById(wideRoot, 'agents-summary');
     const wideUnseen = findById(wideRoot, 'agents-summary-unseen');
     expect(wideSummary).not.toBeNull();
@@ -714,15 +714,15 @@ describe('Shell and Agents views call-site pins (Review 9 step 6)', () => {
     expect(listText).toContain('Finished');
 
     // Compact render: keeps '2 unseen' with tooltip, omits 'Context not reported'
-    const compactRoot = renderAgentsTab(
-      uiTokens(),
-      idx,
-      { kind: 'none' },
-      NOW,
-      NOOP_AGENT_HANDLERS,
-      760,
-      720,
-    );
+    const compactRoot = renderAgentsTab({
+      t: uiTokens(),
+      index: idx,
+      selection: { kind: 'none' },
+      nowMs: NOW,
+      handlers: NOOP_AGENT_HANDLERS,
+      canvasWidth: 760,
+      canvasHeight: 720,
+    });
     const compactSummary = findById(compactRoot, 'agents-summary');
     const compactUnseen = findById(compactRoot, 'agents-summary-unseen');
     expect(collectText(compactSummary as RecordedNode)).toEqual([
@@ -752,15 +752,15 @@ describe('Shell and Agents views call-site pins (Review 9 step 6)', () => {
       },
       NOW,
     );
-    const zeroRoot = renderAgentsTab(
-      uiTokens(),
-      indexSnapshot(zeroSnap),
-      { kind: 'none' },
-      NOW,
-      NOOP_AGENT_HANDLERS,
-      1280,
-      720,
-    );
+    const zeroRoot = renderAgentsTab({
+      t: uiTokens(),
+      index: indexSnapshot(zeroSnap),
+      selection: { kind: 'none' },
+      nowMs: NOW,
+      handlers: NOOP_AGENT_HANDLERS,
+      canvasWidth: 1280,
+      canvasHeight: 720,
+    });
     expect(collectText(findById(zeroRoot, 'agents-summary') as RecordedNode)).toEqual([
       '1 total · 0 need you',
       '·',

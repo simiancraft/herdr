@@ -16,7 +16,7 @@ interface SystemDemoDockProps {
   sysExchanges: readonly ExchangeItem[];
   assignedPeers: readonly Body[];
   sysWorkstations: readonly WorkstationItem[];
-  expandedLists?: ReadonlySet<string> | undefined;
+  expandedLists: ReadonlySet<string>;
   selection: SelectionTarget;
   nowMs: number;
   handlers: UniverseViewHandlers;
@@ -34,9 +34,9 @@ export function renderSystemDemoDock(props: SystemDemoDockProps): NativeElement 
     handlers,
   } = props;
 
-  const showAllExchanges = expandedLists?.has('dock-exchanges') === true;
-  const showAllAssignments = expandedLists?.has('dock-assignments') === true;
-  const showAllWorkstations = expandedLists?.has('dock-workstations') === true;
+  const showAllExchanges = expandedLists.has('dock-exchanges');
+  const showAllAssignments = expandedLists.has('dock-assignments');
+  const showAllWorkstations = expandedLists.has('dock-workstations');
 
   const visibleExchanges = showAllExchanges
     ? sysExchanges
@@ -106,7 +106,7 @@ export function renderSystemDemoDock(props: SystemDemoDockProps): NativeElement 
                         hiddenExchanges > 0
                           ? `+${hiddenExchanges} more · Show all ${sysExchanges.length}`
                           : `Show top ${MAX_DOCK_EXCHANGES}`,
-                        (cx) => handlers.onToggleExpandedList?.('dock-exchanges', cx),
+                        (cx) => handlers.onToggleExpandedList('dock-exchanges', cx),
                       ),
                     ]
                   : []),
@@ -176,7 +176,7 @@ export function renderSystemDemoDock(props: SystemDemoDockProps): NativeElement 
                         hiddenAssignments > 0
                           ? `+${hiddenAssignments} more · Show all ${assignedPeers.length}`
                           : `Show top ${MAX_DOCK_ITEMS}`,
-                        (cx) => handlers.onToggleExpandedList?.('dock-assignments', cx),
+                        (cx) => handlers.onToggleExpandedList('dock-assignments', cx),
                       ),
                     ]
                   : []),
@@ -253,7 +253,7 @@ export function renderSystemDemoDock(props: SystemDemoDockProps): NativeElement 
                         hiddenWorkstations > 0
                           ? `+${hiddenWorkstations} more · Show all ${sysWorkstations.length}`
                           : `Show top ${MAX_DOCK_ITEMS}`,
-                        (cx) => handlers.onToggleExpandedList?.('dock-workstations', cx),
+                        (cx) => handlers.onToggleExpandedList('dock-workstations', cx),
                       ),
                     ]
                   : []),
@@ -293,17 +293,24 @@ function dockExpandButton(
     .child(label);
 }
 
-export function renderShuttleLink(
-  t: UiTokens,
-  ex: ExchangeItem,
-  reverse: boolean,
-  selected: boolean,
-  emphasized: boolean,
-  nowMs: number,
-  handlers: UniverseViewHandlers,
-  compactStrip = false,
-): NativeElement {
-  if (compactStrip) {
+type ShuttleLinkVariant = 'inline' | 'strip';
+type ShuttleLinkDirection = 'forward' | 'reverse';
+
+interface ShuttleLinkProps {
+  t: UiTokens;
+  exchange: ExchangeItem;
+  direction: ShuttleLinkDirection;
+  selected: boolean;
+  emphasized: boolean;
+  nowMs: number;
+  handlers: UniverseViewHandlers;
+  variant: ShuttleLinkVariant;
+}
+
+export function renderShuttleLink(props: ShuttleLinkProps): NativeElement {
+  const { t, exchange: ex, direction, selected, emphasized, nowMs, handlers, variant } = props;
+  const reverse = direction === 'reverse';
+  if (variant === 'strip') {
     return h_flex()
       .id(`shuttle-${ex.id}`)
       .px(8)

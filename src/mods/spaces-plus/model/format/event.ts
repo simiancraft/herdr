@@ -6,14 +6,19 @@
 import type { Body, System, TimelineEvent } from '../types.ts';
 import { formatLocation } from './agent.ts';
 
+/** Returns an event's display title verbatim (used where only the title is shown, e.g. footer pips and row headers). */
+export function formatEventTitle(ev: Pick<TimelineEvent, 'title'>): string {
+  return ev.title;
+}
+
 /**
- * Returns an event's title and detail for Events rows, the Event inspector, and footer pips.
+ * Returns an event's title and detail for Events rows and the Event inspector.
  * Explicit `ev.detail` strings (demo/custom events) stay verbatim; when `ev.detail` is null
  * (live events), the detail line is formatted from the linked body's location where drawn.
  */
 export function formatEventDisplay(
   ev: Pick<TimelineEvent, 'title' | 'detail'>,
-  body?: Pick<Body, 'machineId' | 'machineName' | 'systemName' | 'address'> | null,
+  body: Pick<Body, 'machineId' | 'machineName' | 'systemName' | 'address'> | null,
   placedSystem?: Pick<System, 'machineId' | 'machineName' | 'name'> | null,
 ): {
   title: string;
@@ -22,10 +27,10 @@ export function formatEventDisplay(
   const detail =
     ev.detail !== null
       ? ev.detail
-      : body !== undefined && body !== null
+      : body !== null
         ? formatLocation(body, placedSystem ?? null)
         : '';
-  return { title: ev.title, detail };
+  return { title: formatEventTitle(ev), detail };
 }
 
 export const EVENTS_COMPACT_BREAKPOINT_W = 900;
@@ -51,22 +56,22 @@ interface EventRowHeader {
 
 /**
  * Formats an Events row's header fields from a `TimelineEvent` and optional body address (P5):
- * - Keeps `title` and `titleTooltip` verbatim via `formatEventDisplay`.
+ * - Keeps `title` and `titleTooltip` verbatim via `formatEventTitle`.
  * - On compact rows (`canvasWidth < EVENTS_COMPACT_BREAKPOINT_W`), places the short terminal id
  *   beside the state badge unless it would duplicate an address-only title.
  * - On wide rows (`!compact`) or when no body address is attached, `shortTerminalId` is `null`.
  */
 export function formatEventRowHeader(
-  ev: Pick<TimelineEvent, 'title' | 'detail'>,
+  ev: Pick<TimelineEvent, 'title'>,
   bodyAddress: string | null | undefined,
   compact: boolean,
 ): EventRowHeader {
-  const display = formatEventDisplay(ev);
+  const title = formatEventTitle(ev);
   let shortTerminalId: string | null = null;
   if (compact) {
     const trimmedAddr = bodyAddress?.trim() ?? '';
     const shortId = formatShortTerminalId(trimmedAddr);
-    const titleLower = display.title.trim().toLowerCase();
+    const titleLower = title.trim().toLowerCase();
     if (
       shortId !== null &&
       shortId.toLowerCase() !== titleLower &&
@@ -77,7 +82,7 @@ export function formatEventRowHeader(
   }
   return {
     shortTerminalId,
-    title: display.title,
-    titleTooltip: display.title,
+    title,
+    titleTooltip: title,
   };
 }

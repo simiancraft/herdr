@@ -67,7 +67,7 @@ function renderMachineCard(
     (sys) => sys.attentionCount > 0 || sys.active,
   ).shown.slice(0, 3);
   const columns = Math.min(4, Math.max(1, props.snapshot.machines.length));
-  const available = Math.floor(((props.canvasWidth ?? 1280) - 42) / columns) - 54;
+  const available = Math.floor((props.canvasWidth - 42) / columns) - 54;
   const side = available >= 176 ? Math.min(350, available) : 240;
   return v_flex()
     .id(`machine-card-${machine.id}`)

@@ -8899,14 +8899,28 @@ function reportedMessage(t, value, fallback, options) {
 
 // src/mods/spaces-plus/ui/agents.ts
 var AGENTS_COMPACT_BREAKPOINT_W = 900;
-var AGENT_ROW_COMPACT_H = 92;
-var AGENT_ROW_WIDE_H = 66;
-function renderAgentRow(t, p, placedSystem, hostUnavailable, selection, nowMs, compact, showContextCol, rowHeight) {
+var AGENT_ROW_HEIGHT = {
+  card: 92,
+  row: 66
+};
+function renderAgentRow(props2) {
+  const {
+    t,
+    body: p,
+    placedSystem,
+    hostUnavailable,
+    selection,
+    nowMs,
+    layout,
+    showContextCol
+  } = props2;
+  const isCard = layout === "card";
+  const rowHeight = AGENT_ROW_HEIGHT[layout];
   const selected = selection.kind === "body" && selection.bodyId === p.id;
   const nowCell = formatAgentNowCell(p);
   const loc = describeBodyLocation(p, placedSystem);
   const row = h_flex3().w_full().h(rowHeight).flex_none().px(12).gap(12).items_center().border_b(1).border_color(t.hairline).when(selected, (el) => el.bg(t.cyanFill).border_l(2).border_color(t.cyan)).when(!selected && p.status === "blocked", (el) => el.border_l(2).border_color(t.blocked)).when(!selected && p.status !== "blocked", (el) => el.border_l(2).border_color(t.transparent)).cursor_pointer().hover((s) => selected ? s.bg(t.cyanFill) : s.bg(t.hoverBg));
-  const name = v_flex2().when(compact, (el) => el.flex_1()).when(!compact, (el) => el.w(210)).min_w(0).gap(2).child(
+  const name = v_flex2().when(isCard, (el) => el.flex_1()).when(!isCard, (el) => el.w(210)).min_w(0).gap(2).child(
     h_flex3().items_center().gap(6).when(
       p.pinned === true,
       (el) => el.child(svg(ICONS.pin).size(13).flex_none().text_color(t.cyan))
@@ -8914,8 +8928,8 @@ function renderAgentRow(t, p, placedSystem, hostUnavailable, selection, nowMs, c
       div3().text_size(13.5).font_semibold().text_color(selected ? t.cyan : t.text).truncate().child(bodyLabel(p))
     )
   ).child(
-    div3().when(compact, (el) => el.id(`agent-loc-compact-${p.id}`).tooltip(loc.inline)).text_size(11.5).text_color(t.textDim).truncate().child(
-      compact ? formatAgentCompactLocation(p.address, loc) : `${p.address} · ${formatSoftwareLine(p)}`
+    div3().when(isCard, (el) => el.id(`agent-loc-compact-${p.id}`).tooltip(loc.inline)).text_size(11.5).text_color(t.textDim).truncate().child(
+      isCard ? formatAgentCompactLocation(p.address, loc) : `${p.address} · ${formatSoftwareLine(p)}`
     )
   );
   const shortAge = p.status === "blocked" ? formatShortAge(p.sinceMs, nowMs, p.sinceSource) : null;
@@ -8928,10 +8942,10 @@ function renderAgentRow(t, p, placedSystem, hostUnavailable, selection, nowMs, c
       ...fullAge !== null ? { tooltip: `Needs you · ${fullAge}` } : {}
     })
   );
-  const now = div3().when(!compact, (el) => el.flex_1()).min_w(0).text_size(13).text_color(
+  const now = div3().when(!isCard, (el) => el.flex_1()).min_w(0).text_size(13).text_color(
     p.status === "blocked" ? nowCell.muted ? t.textMuted : t.blocked : nowCell.muted ? t.textDim : t.textMuted
   ).truncate().child(nowCell.text);
-  if (compact) {
+  if (isCard) {
     return row.child(
       v_flex2().w_full().gap(5).child(h_flex3().w_full().items_center().gap(8).child(name).child(badge)).child(now)
     );
@@ -8949,9 +8963,11 @@ function renderAgentRow(t, p, placedSystem, hostUnavailable, selection, nowMs, c
     )
   ).child(now);
 }
-function renderAgentsTab(t, index, selection, nowMs, handlers, canvasWidth, canvasHeight) {
-  const compact = canvasWidth < AGENTS_COMPACT_BREAKPOINT_W;
-  const rowHeight = compact ? AGENT_ROW_COMPACT_H : AGENT_ROW_WIDE_H;
+function renderAgentsTab(props2) {
+  const { t, index, selection, nowMs, handlers, canvasWidth, canvasHeight } = props2;
+  const layout = canvasWidth < AGENTS_COMPACT_BREAKPOINT_W ? "card" : "row";
+  const compact = layout === "card";
+  const rowHeight = AGENT_ROW_HEIGHT[layout];
   const sorted = index.orderedBodies;
   const showContextCol = hasReportedContext(sorted);
   const counts = countAgentsSummary(sorted);
@@ -8978,17 +8994,16 @@ function renderAgentsTab(t, index, selection, nowMs, handlers, canvasWidth, canv
           rowHeight,
           (idx) => sorted[idx]?.id ?? String(idx),
           (range) => sorted.slice(range.start, range.end).map(
-            (p) => renderAgentRow(
+            (p) => renderAgentRow({
               t,
-              p,
-              index.systemById.get(p.systemId) ?? null,
-              isHostUnavailable(p, index),
+              body: p,
+              placedSystem: index.systemById.get(p.systemId) ?? null,
+              hostUnavailable: isHostUnavailable(p, index),
               selection,
               nowMs,
-              compact,
-              showContextCol,
-              rowHeight
-            )
+              layout,
+              showContextCol
+            })
           )
         ).size_full().on_item_click((bodyId, cx) => handlers.onClickAgentRow(bodyId, cx))
       ).child(Scrollbar.vertical("agents-list").absolute().inset_0()) : div3().p(18).text_size(13.5).text_color(t.textMuted).child("No live agents detected.")
@@ -9001,9 +9016,12 @@ import { h_flex as h_flex5, Scrollbar as Scrollbar2, v_flex as v_flex3, v_virtua
 import { div as div4 } from "gpui-kit";
 
 // src/mods/spaces-plus/model/format/event.ts
+function formatEventTitle(ev) {
+  return ev.title;
+}
 function formatEventDisplay(ev, body, placedSystem) {
-  const detail = ev.detail !== null ? ev.detail : body !== void 0 && body !== null ? formatLocation(body, placedSystem ?? null) : "";
-  return { title: ev.title, detail };
+  const detail = ev.detail !== null ? ev.detail : body !== null ? formatLocation(body, placedSystem ?? null) : "";
+  return { title: formatEventTitle(ev), detail };
 }
 var EVENTS_COMPACT_BREAKPOINT_W = 900;
 function formatShortTerminalId(address) {
@@ -9015,20 +9033,20 @@ function formatShortTerminalId(address) {
   return tail.length > 0 ? tail : trimmed;
 }
 function formatEventRowHeader(ev, bodyAddress, compact) {
-  const display = formatEventDisplay(ev);
+  const title = formatEventTitle(ev);
   let shortTerminalId = null;
   if (compact) {
     const trimmedAddr = bodyAddress?.trim() ?? "";
     const shortId = formatShortTerminalId(trimmedAddr);
-    const titleLower = display.title.trim().toLowerCase();
+    const titleLower = title.trim().toLowerCase();
     if (shortId !== null && shortId.toLowerCase() !== titleLower && trimmedAddr.toLowerCase() !== titleLower) {
       shortTerminalId = shortId;
     }
   }
   return {
     shortTerminalId,
-    title: display.title,
-    titleTooltip: display.title
+    title,
+    titleTooltip: title
   };
 }
 
@@ -9091,7 +9109,9 @@ function toneColor(t, tone) {
       return EVENT_KIND_META[tone].color(t);
   }
 }
-function renderEventRow(t, ev, index, selection, nowMs, presentation, compact) {
+function renderEventRow(props2) {
+  const { t, event: ev, index, selection, nowMs, presentation, layout } = props2;
+  const compact = layout === "card";
   const selected = selection.kind === "event" && selection.eventId === ev.id;
   const body = ev.bodyId !== null ? index.bodyById.get(ev.bodyId) ?? null : null;
   const placedSystem = ev.systemId !== null ? index.systemById.get(ev.systemId) ?? null : null;
@@ -9116,8 +9136,20 @@ function renderEventRow(t, ev, index, selection, nowMs, presentation, compact) {
     ).child(div4().flex_none().text_size(12).text_color(t.textDim).child(timeText))
   ).child(div4().text_size(13).text_color(t.textMuted).truncate().child(eventText.detail));
 }
-function renderEventsTab(t, index, selection, filterKind, presentation, nowMs, handlers, canvasWidth, canvasHeight) {
-  const compact = canvasWidth < EVENTS_COMPACT_BREAKPOINT_W;
+function renderEventsTab(props2) {
+  const {
+    t,
+    index,
+    selection,
+    filterKind,
+    presentation,
+    nowMs,
+    handlers,
+    canvasWidth,
+    canvasHeight
+  } = props2;
+  const layout = canvasWidth < EVENTS_COMPACT_BREAKPOINT_W ? "card" : "row";
+  const compact = layout === "card";
   const allEvents = index.eventsDesc;
   const effectiveFilter = presentation.filters.some((f) => f.id === filterKind) ? filterKind : "all";
   const items = allEvents.filter((ev) => {
@@ -9153,7 +9185,15 @@ function renderEventsTab(t, index, selection, filterKind, presentation, nowMs, h
           EVENT_ROW_H,
           (idx) => items[idx]?.id ?? String(idx),
           (range) => items.slice(range.start, range.end).map(
-            (ev) => renderEventRow(t, ev, index, selection, nowMs, presentation, compact)
+            (ev) => renderEventRow({
+              t,
+              event: ev,
+              index,
+              selection,
+              nowMs,
+              presentation,
+              layout
+            })
           )
         ).size_full().on_item_click((eventId, cx) => handlers.onSelectEvent(eventId, cx))
       ).child(Scrollbar2.vertical("events-list").absolute().inset_0()) : div4().p(18).text_size(13.5).text_color(t.textDim).child(presentation.emptyListText)
@@ -11486,12 +11526,12 @@ function renderBottomBar(props2) {
       footerEvents.length > 0 ? footerEvents.map((ev) => {
         const selected = replayEventId === ev.id;
         const dotColor = EVENT_KIND_META[ev.kind].color(t);
-        const eventText = formatEventDisplay(ev);
+        const eventTitle = formatEventTitle(ev);
         return h_flex22().id(`tl-pip-${ev.id}`).h(26).px(8).gap(6).items_center().when(selected, (el) => el.bg(t.cyanFill).border(1).border_color(t.cyan)).when(!selected, (el) => el.border(1).border_color(t.transparent)).text_size(11.5).text_color(selected ? t.cyan : t.textMuted).cursor_pointer().tooltip(
-          ev.atMs !== null ? `${props2.modePresentation.footerTimePrefix} ${formatClock(ev.atMs)} · ${eventText.title}` : `${props2.modePresentation.footerTimePrefix}: not reported · ${eventText.title}`
+          ev.atMs !== null ? `${props2.modePresentation.footerTimePrefix} ${formatClock(ev.atMs)} · ${eventTitle}` : `${props2.modePresentation.footerTimePrefix}: not reported · ${eventTitle}`
         ).hover(
           (s) => selected ? s.bg(t.cyanFill) : s.bg(t.hoverBg).text_color(t.text)
-        ).on_click((_e, cx) => handlers.onSelectReplayEvent(ev.id, cx)).child(div23().w(6).h(6).rounded(3).flex_none().bg(dotColor)).child(div23().max_w(140).truncate().child(eventText.title));
+        ).on_click((_e, cx) => handlers.onSelectReplayEvent(ev.id, cx)).child(div23().w(6).h(6).rounded(3).flex_none().bg(dotColor)).child(div23().max_w(140).truncate().child(eventTitle));
       }) : [
         div23().text_size(11.5).text_color(t.textDim).child(props2.modePresentation.footerEmptyText)
       ]
@@ -11990,7 +12030,7 @@ function renderMachineCard(props2, machine, systems, index) {
     (sys) => sys.attentionCount > 0 || sys.active
   ).shown.slice(0, 3);
   const columns = Math.min(4, Math.max(1, props2.snapshot.machines.length));
-  const available = Math.floor(((props2.canvasWidth ?? 1280) - 42) / columns) - 54;
+  const available = Math.floor((props2.canvasWidth - 42) / columns) - 54;
   const side = available >= 176 ? Math.min(350, available) : 240;
   return v_flex23().id(`machine-card-${machine.id}`).w(side + 38).flex_none().items_center().p(10).gap(5).bg(active ? t.scrimSelected : t.transparent).border(1).border_color(active ? t.cyan : t.transparent).when(scan === "attention" && machine.attentionCount === 0, (el) => el.opacity(0.54)).cursor_pointer().hover((s) => s.border_color(t.borderStrong).bg(t.scrimHover)).on_click((event, cx) => {
     handlers.onClickMachine(machine.id, event.click_count, cx);
@@ -12290,10 +12330,7 @@ function renderPlanetScale(props2) {
   ).child(
     planetVisual(t, planet, {
       scale: "zoom",
-      frameSize: Math.max(
-        220,
-        Math.min(820, (props2.canvasWidth ?? 920) * 0.76, (props2.canvasHeight ?? 800) - 210)
-      ),
+      frameSize: Math.max(220, Math.min(820, props2.canvasWidth * 0.76, props2.canvasHeight - 210)),
       selected: true,
       reducedMotion,
       moons,
@@ -12356,9 +12393,9 @@ function renderSystemDemoDock(props2) {
     nowMs,
     handlers
   } = props2;
-  const showAllExchanges = expandedLists?.has("dock-exchanges") === true;
-  const showAllAssignments = expandedLists?.has("dock-assignments") === true;
-  const showAllWorkstations = expandedLists?.has("dock-workstations") === true;
+  const showAllExchanges = expandedLists.has("dock-exchanges");
+  const showAllAssignments = expandedLists.has("dock-assignments");
+  const showAllWorkstations = expandedLists.has("dock-workstations");
   const visibleExchanges = showAllExchanges ? sysExchanges : sysExchanges.slice(0, MAX_DOCK_EXCHANGES);
   const hiddenExchanges = sysExchanges.length - visibleExchanges.length;
   const visibleAssignments = showAllAssignments ? assignedPeers : assignedPeers.slice(0, MAX_DOCK_ITEMS);
@@ -12385,7 +12422,7 @@ function renderSystemDemoDock(props2) {
             t,
             "dock-ex-toggle",
             hiddenExchanges > 0 ? `+${hiddenExchanges} more · Show all ${sysExchanges.length}` : `Show top ${MAX_DOCK_EXCHANGES}`,
-            (cx) => handlers.onToggleExpandedList?.("dock-exchanges", cx)
+            (cx) => handlers.onToggleExpandedList("dock-exchanges", cx)
           )
         ] : []
       ] : [
@@ -12413,7 +12450,7 @@ function renderSystemDemoDock(props2) {
             t,
             "dock-asgn-toggle",
             hiddenAssignments > 0 ? `+${hiddenAssignments} more · Show all ${assignedPeers.length}` : `Show top ${MAX_DOCK_ITEMS}`,
-            (cx) => handlers.onToggleExpandedList?.("dock-assignments", cx)
+            (cx) => handlers.onToggleExpandedList("dock-assignments", cx)
           )
         ] : []
       ] : [
@@ -12449,7 +12486,7 @@ function renderSystemDemoDock(props2) {
             t,
             "dock-ws-toggle",
             hiddenWorkstations > 0 ? `+${hiddenWorkstations} more · Show all ${sysWorkstations.length}` : `Show top ${MAX_DOCK_ITEMS}`,
-            (cx) => handlers.onToggleExpandedList?.("dock-workstations", cx)
+            (cx) => handlers.onToggleExpandedList("dock-workstations", cx)
           )
         ] : []
       ] : [
@@ -12461,8 +12498,10 @@ function renderSystemDemoDock(props2) {
 function dockExpandButton(t, id, label, onClick) {
   return div30().id(id).px(8).py(5).bg(t.panelBg).border(1).border_color(t.hairline).text_size(11.5).text_color(t.link).cursor_pointer().hover((s) => s.border_color(t.cyan).bg(t.hoverBg)).on_click((_e, cx) => onClick(cx)).child(label);
 }
-function renderShuttleLink(t, ex, reverse, selected, emphasized, nowMs, handlers, compactStrip = false) {
-  if (compactStrip) {
+function renderShuttleLink(props2) {
+  const { t, exchange: ex, direction, selected, emphasized, nowMs, handlers, variant } = props2;
+  const reverse = direction === "reverse";
+  if (variant === "strip") {
     return h_flex29().id(`shuttle-${ex.id}`).px(8).py(3).items_center().gap(6).bg(selected || emphasized ? t.cyanFill : t.panelBg).border(1).border_color(selected || emphasized ? t.cyan : t.hairline).cursor_pointer().tooltip(`${ex.fromLabel} -> ${ex.toLabel}: ${ex.summary}`).hover((s) => s.border_color(t.cyan)).on_click((_e, cx) => handlers.onSelectExchange(ex.id, cx)).child(
       div30().text_size(11).text_color(t.cyanMuted).child(`${ex.fromLabel} ${reverse ? "<-" : "->"} ${ex.toLabel}`)
     ).child(div30().text_size(10.5).text_color(t.textDim).child(formatAgeLabel(ex.atMs, nowMs)));
@@ -12485,8 +12524,8 @@ function renderSystemScale(props2) {
     );
   }
   const peers = index.peersBySystem.get(sys.id) ?? [];
-  const width = props2.canvasWidth ?? 1140;
-  const height = props2.canvasHeight ?? 800;
+  const width = props2.canvasWidth;
+  const height = props2.canvasHeight;
   const peerIds = new Set(peers.map((p) => p.id));
   const sysExchanges = snapshot.exchanges.filter((e) => e.systemId === sys.id);
   const sysWorkstations = snapshot.workstations.filter(
@@ -12494,7 +12533,7 @@ function renderSystemScale(props2) {
   );
   const assignedPeers = peers.filter((p) => p.cardNumber !== null && p.factoryId !== null);
   const selectedBodyId = selection.kind === "body" ? selection.bodyId : null;
-  const showAllPeers = props2.expandedLists?.has("system-peers") === true;
+  const showAllPeers = props2.expandedLists.has("system-peers");
   const { shown: visiblePeers, remainder: hiddenPeers } = showAllPeers ? { shown: peers, remainder: 0 } : sampleBodiesWithCap(peers, MAX_SYSTEM_PEERS, selectedBodyId, index);
   const shuttleByPeerIdx = /* @__PURE__ */ new Map();
   for (let idx = 0; idx < visiblePeers.length - 1; idx += 1) {
@@ -12574,29 +12613,28 @@ function renderSystemScale(props2) {
           });
           if (gridLayout.inlineShuttles && shuttleBetween) {
             return h_flex30().items_center().gap(10).child(card).child(
-              renderShuttleLink(
+              renderShuttleLink({
                 t,
-                shuttleBetween,
-                shuttleBetween.toId === peer.id,
-                selection.kind === "exchange" && selection.exchangeId === shuttleBetween.id,
-                scan === "communication",
+                exchange: shuttleBetween,
+                direction: shuttleBetween.toId === peer.id ? "reverse" : "forward",
+                selected: selection.kind === "exchange" && selection.exchangeId === shuttleBetween.id,
+                emphasized: scan === "communication",
                 nowMs,
-                handlers
-              )
+                handlers,
+                variant: "inline"
+              })
             );
           }
           return card;
         }),
         ...hiddenPeers > 0 ? [
-          v_flex26().id("system-peers-more").w(gridLayout.cardWidth).py(28).px(16).gap(6).items_center().justify_center().bg(t.panelBg).border(1).border_color(t.hairline).cursor_pointer().hover((s) => s.border_color(t.cyan).bg(t.hoverBg)).on_click((_e, cx) => handlers.onToggleExpandedList?.("system-peers", cx)).child(
+          v_flex26().id("system-peers-more").w(gridLayout.cardWidth).py(28).px(16).gap(6).items_center().justify_center().bg(t.panelBg).border(1).border_color(t.hairline).cursor_pointer().hover((s) => s.border_color(t.cyan).bg(t.hoverBg)).on_click((_e, cx) => handlers.onToggleExpandedList("system-peers", cx)).child(
             div31().text_size(22).font_semibold().text_color(t.link).child(`+${hiddenPeers}`)
           ).child(
             div31().text_size(12.5).text_color(t.textMuted).child(`Show all ${peers.length} agents`)
           )
         ] : showAllPeers && peers.length > MAX_SYSTEM_PEERS ? [
-          v_flex26().id("system-peers-fewer").px(14).py(10).items_center().justify_center().bg(t.panelBg).border(1).border_color(t.hairline).cursor_pointer().hover((s) => s.border_color(t.cyan).bg(t.hoverBg)).on_click(
-            (_e, cx) => handlers.onToggleExpandedList?.("system-peers", cx)
-          ).child(
+          v_flex26().id("system-peers-fewer").px(14).py(10).items_center().justify_center().bg(t.panelBg).border(1).border_color(t.hairline).cursor_pointer().hover((s) => s.border_color(t.cyan).bg(t.hoverBg)).on_click((_e, cx) => handlers.onToggleExpandedList("system-peers", cx)).child(
             div31().text_size(12).text_color(t.textMuted).child(`Show top ${MAX_SYSTEM_PEERS}`)
           )
         ] : []
@@ -12610,16 +12648,16 @@ function renderSystemScale(props2) {
       h_flex30().id("system-shuttle-strip").w_full().flex_none().flex_wrap().items_center().justify_center().gap(8).children(
         [...shuttleByPeerIdx.entries()].map(([peerIdx, ex]) => {
           const peer = visiblePeers[peerIdx];
-          return renderShuttleLink(
+          return renderShuttleLink({
             t,
-            ex,
-            peer !== void 0 && ex.toId === peer.id,
-            selection.kind === "exchange" && selection.exchangeId === ex.id,
-            scan === "communication",
+            exchange: ex,
+            direction: peer !== void 0 && ex.toId === peer.id ? "reverse" : "forward",
+            selected: selection.kind === "exchange" && selection.exchangeId === ex.id,
+            emphasized: scan === "communication",
             nowMs,
             handlers,
-            true
-          );
+            variant: "strip"
+          });
         })
       )
     )
@@ -13384,25 +13422,25 @@ var SpacesPlus = class extends View {
       canvasHeight,
       nowMs: this.nowMs,
       handlers: this.factoryHandlers
-    }) : cam.tab === "agents" ? renderAgentsTab(
+    }) : cam.tab === "agents" ? renderAgentsTab({
       t,
       index,
-      this.nav.selection,
-      this.nowMs,
-      this.secondaryHandlers,
+      selection: this.nav.selection,
+      nowMs: this.nowMs,
+      handlers: this.secondaryHandlers,
       canvasWidth,
       canvasHeight
-    ) : renderEventsTab(
+    }) : renderEventsTab({
       t,
       index,
-      this.nav.selection,
-      this.nav.eventFilter,
-      eventsPresentation,
-      this.nowMs,
-      this.secondaryHandlers,
+      selection: this.nav.selection,
+      filterKind: this.nav.eventFilter,
+      presentation: eventsPresentation,
+      nowMs: this.nowMs,
+      handlers: this.secondaryHandlers,
       canvasWidth,
       canvasHeight
-    );
+    });
     const inspector = this.laneSearchInput !== null ? renderInspector({
       t,
       snapshot,

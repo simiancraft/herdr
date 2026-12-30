@@ -19,25 +19,52 @@ import { contextMeter, statusBadge } from './parts/badge.ts';
 import { hairlineH, sectionEyebrow } from './parts/chrome.ts';
 import type { UiTokens } from './theme.ts';
 
+type AgentRowLayout = 'card' | 'row';
+
 const AGENTS_COMPACT_BREAKPOINT_W = 900;
-const AGENT_ROW_COMPACT_H = 92;
-const AGENT_ROW_WIDE_H = 66;
+const AGENT_ROW_HEIGHT: Record<AgentRowLayout, number> = {
+  card: 92,
+  row: 66,
+};
 
 interface AgentsTabHandlers {
   onClickAgentRow: (bodyId: string, cx: Context) => void;
 }
 
-function renderAgentRow(
-  t: UiTokens,
-  p: Body,
-  placedSystem: System | null,
-  hostUnavailable: boolean,
-  selection: SelectionTarget,
-  nowMs: number,
-  compact: boolean,
-  showContextCol: boolean,
-  rowHeight: number,
-): NativeElement {
+interface AgentsTabProps {
+  t: UiTokens;
+  index: SnapshotIndex;
+  selection: SelectionTarget;
+  nowMs: number;
+  handlers: AgentsTabHandlers;
+  canvasWidth: number;
+  canvasHeight: number;
+}
+
+interface AgentRowProps {
+  t: UiTokens;
+  body: Body;
+  placedSystem: System | null;
+  hostUnavailable: boolean;
+  selection: SelectionTarget;
+  nowMs: number;
+  layout: AgentRowLayout;
+  showContextCol: boolean;
+}
+
+function renderAgentRow(props: AgentRowProps): NativeElement {
+  const {
+    t,
+    body: p,
+    placedSystem,
+    hostUnavailable,
+    selection,
+    nowMs,
+    layout,
+    showContextCol,
+  } = props;
+  const isCard = layout === 'card';
+  const rowHeight = AGENT_ROW_HEIGHT[layout];
   const selected = selection.kind === 'body' && selection.bodyId === p.id;
   const nowCell = formatAgentNowCell(p);
   const loc = describeBodyLocation(p, placedSystem);
@@ -58,8 +85,8 @@ function renderAgentRow(
     .hover((s) => (selected ? s.bg(t.cyanFill) : s.bg(t.hoverBg)));
 
   const name = v_flex()
-    .when(compact, (el) => el.flex_1())
-    .when(!compact, (el) => el.w(210))
+    .when(isCard, (el) => el.flex_1())
+    .when(!isCard, (el) => el.w(210))
     .min_w(0)
     .gap(2)
     .child(
@@ -80,12 +107,12 @@ function renderAgentRow(
     )
     .child(
       div()
-        .when(compact, (el) => el.id(`agent-loc-compact-${p.id}`).tooltip(loc.inline))
+        .when(isCard, (el) => el.id(`agent-loc-compact-${p.id}`).tooltip(loc.inline))
         .text_size(11.5)
         .text_color(t.textDim)
         .truncate()
         .child(
-          compact
+          isCard
             ? formatAgentCompactLocation(p.address, loc)
             : `${p.address} · ${formatSoftwareLine(p)}`,
         ),
@@ -111,7 +138,7 @@ function renderAgentRow(
     );
 
   const now = div()
-    .when(!compact, (el) => el.flex_1())
+    .when(!isCard, (el) => el.flex_1())
     .min_w(0)
     .text_size(13)
     .text_color(
@@ -126,7 +153,7 @@ function renderAgentRow(
     .truncate()
     .child(nowCell.text);
 
-  if (compact) {
+  if (isCard) {
     return row.child(
       v_flex()
         .w_full()
@@ -170,17 +197,11 @@ function renderAgentRow(
 }
 
 /** Virtualized Agents priority table (pinned first, then blocked > error > working > unseen/unreported done > seen done/idle > unknown). */
-export function renderAgentsTab(
-  t: UiTokens,
-  index: SnapshotIndex,
-  selection: SelectionTarget,
-  nowMs: number,
-  handlers: AgentsTabHandlers,
-  canvasWidth: number,
-  canvasHeight: number,
-): NativeElement {
-  const compact = canvasWidth < AGENTS_COMPACT_BREAKPOINT_W;
-  const rowHeight = compact ? AGENT_ROW_COMPACT_H : AGENT_ROW_WIDE_H;
+export function renderAgentsTab(props: AgentsTabProps): NativeElement {
+  const { t, index, selection, nowMs, handlers, canvasWidth, canvasHeight } = props;
+  const layout: AgentRowLayout = canvasWidth < AGENTS_COMPACT_BREAKPOINT_W ? 'card' : 'row';
+  const compact = layout === 'card';
+  const rowHeight = AGENT_ROW_HEIGHT[layout];
   const sorted = index.orderedBodies;
   const showContextCol = hasReportedContext(sorted);
   const counts = countAgentsSummary(sorted);
@@ -251,21 +272,18 @@ export function renderAgentsTab(
                     rowHeight,
                     (idx) => sorted[idx]?.id ?? String(idx),
                     (range) =>
-                      sorted
-                        .slice(range.start, range.end)
-                        .map((p) =>
-                          renderAgentRow(
-                            t,
-                            p,
-                            index.systemById.get(p.systemId) ?? null,
-                            isHostUnavailable(p, index),
-                            selection,
-                            nowMs,
-                            compact,
-                            showContextCol,
-                            rowHeight,
-                          ),
-                        ),
+                      sorted.slice(range.start, range.end).map((p) =>
+                        renderAgentRow({
+                          t,
+                          body: p,
+                          placedSystem: index.systemById.get(p.systemId) ?? null,
+                          hostUnavailable: isHostUnavailable(p, index),
+                          selection,
+                          nowMs,
+                          layout,
+                          showContextCol,
+                        }),
+                      ),
                   )
                     .size_full()
                     .on_item_click((bodyId, cx) => handlers.onClickAgentRow(bodyId, cx)),

@@ -26,15 +26,15 @@ const LIST_BUDGETS: readonly BudgetRow[] = [
     ceilingHostCalls: 2197,
     virtualViewport: LIST_VIEWPORT,
     render: () =>
-      renderAgentsTab(
+      renderAgentsTab({
         t,
-        scaledLists.index,
-        { kind: 'none' },
-        LIST_NOW_MS,
-        LIST_HANDLERS,
-        1280,
-        874,
-      ),
+        index: scaledLists.index,
+        selection: { kind: 'none' },
+        nowMs: LIST_NOW_MS,
+        handlers: LIST_HANDLERS,
+        canvasWidth: 1280,
+        canvasHeight: 874,
+      }),
   },
   {
     name: 'Agents tab compact (760px, 48 rows)',
@@ -45,7 +45,15 @@ const LIST_BUDGETS: readonly BudgetRow[] = [
     ceilingHostCalls: 939,
     virtualViewport: LIST_VIEWPORT,
     render: () =>
-      renderAgentsTab(t, scaledLists.index, { kind: 'none' }, LIST_NOW_MS, LIST_HANDLERS, 760, 874),
+      renderAgentsTab({
+        t,
+        index: scaledLists.index,
+        selection: { kind: 'none' },
+        nowMs: LIST_NOW_MS,
+        handlers: LIST_HANDLERS,
+        canvasWidth: 760,
+        canvasHeight: 874,
+      }),
   },
   {
     name: 'Events tab wide (1280px, 50 rows)',
@@ -56,17 +64,17 @@ const LIST_BUDGETS: readonly BudgetRow[] = [
     ceilingHostCalls: 965,
     virtualViewport: LIST_VIEWPORT,
     render: () =>
-      renderEventsTab(
+      renderEventsTab({
         t,
-        scaledLists.index,
-        { kind: 'none' },
-        'all',
-        evPres,
-        LIST_NOW_MS,
-        LIST_HANDLERS,
-        1280,
-        874,
-      ),
+        index: scaledLists.index,
+        selection: { kind: 'none' },
+        filterKind: 'all',
+        presentation: evPres,
+        nowMs: LIST_NOW_MS,
+        handlers: LIST_HANDLERS,
+        canvasWidth: 1280,
+        canvasHeight: 874,
+      }),
   },
   {
     name: 'Events tab compact (650px, 50 rows)',
@@ -77,17 +85,17 @@ const LIST_BUDGETS: readonly BudgetRow[] = [
     ceilingHostCalls: 1065,
     virtualViewport: LIST_VIEWPORT,
     render: () =>
-      renderEventsTab(
+      renderEventsTab({
         t,
-        scaledLists.index,
-        { kind: 'none' },
-        'all',
-        evPres,
-        LIST_NOW_MS,
-        LIST_HANDLERS,
-        650,
-        874,
-      ),
+        index: scaledLists.index,
+        selection: { kind: 'none' },
+        filterKind: 'all',
+        presentation: evPres,
+        nowMs: LIST_NOW_MS,
+        handlers: LIST_HANDLERS,
+        canvasWidth: 650,
+        canvasHeight: 874,
+      }),
   },
 ];
 

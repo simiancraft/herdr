@@ -54,10 +54,7 @@ export function renderPlanetScale(props: UniverseCanvasProps): NativeElement {
     .child(
       planetVisual(t, planet, {
         scale: 'zoom',
-        frameSize: Math.max(
-          220,
-          Math.min(820, (props.canvasWidth ?? 920) * 0.76, (props.canvasHeight ?? 800) - 210),
-        ),
+        frameSize: Math.max(220, Math.min(820, props.canvasWidth * 0.76, props.canvasHeight - 210)),
         selected: true,
         reducedMotion,
         moons,

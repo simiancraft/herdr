@@ -22,9 +22,33 @@ import type { UiTokens } from './theme.ts';
 
 const EVENT_ROW_H = 74;
 
+type EventRowLayout = 'card' | 'row';
+
 interface EventsTabHandlers {
   onSelectEvent: (eventId: string, cx: Context) => void;
   onFilterEventKind: (kind: EventFilter, cx: Context) => void;
+}
+
+interface EventsTabProps {
+  t: UiTokens;
+  index: SnapshotIndex;
+  selection: SelectionTarget;
+  filterKind: EventFilter;
+  presentation: EventsModePresentation;
+  nowMs: number;
+  handlers: EventsTabHandlers;
+  canvasWidth: number;
+  canvasHeight: number;
+}
+
+interface EventRowProps {
+  t: UiTokens;
+  event: TimelineEvent;
+  index: SnapshotIndex;
+  selection: SelectionTarget;
+  nowMs: number;
+  presentation: EventsModePresentation;
+  layout: EventRowLayout;
 }
 
 function toneColor(t: UiTokens, tone: EventBadgeTone): Color {
@@ -45,15 +69,9 @@ function toneColor(t: UiTokens, tone: EventBadgeTone): Color {
   }
 }
 
-function renderEventRow(
-  t: UiTokens,
-  ev: TimelineEvent,
-  index: SnapshotIndex,
-  selection: SelectionTarget,
-  nowMs: number,
-  presentation: EventsModePresentation,
-  compact: boolean,
-): NativeElement {
+function renderEventRow(props: EventRowProps): NativeElement {
+  const { t, event: ev, index, selection, nowMs, presentation, layout } = props;
+  const compact = layout === 'card';
   const selected = selection.kind === 'event' && selection.eventId === ev.id;
   const body = ev.bodyId !== null ? (index.bodyById.get(ev.bodyId) ?? null) : null;
   const placedSystem = ev.systemId !== null ? (index.systemById.get(ev.systemId) ?? null) : null;
@@ -128,18 +146,20 @@ function renderEventRow(
 }
 
 /** Virtualized latest reported states list (or synthetic demo timeline in demo mode). */
-export function renderEventsTab(
-  t: UiTokens,
-  index: SnapshotIndex,
-  selection: SelectionTarget,
-  filterKind: EventFilter,
-  presentation: EventsModePresentation,
-  nowMs: number,
-  handlers: EventsTabHandlers,
-  canvasWidth: number,
-  canvasHeight: number,
-): NativeElement {
-  const compact = canvasWidth < EVENTS_COMPACT_BREAKPOINT_W;
+export function renderEventsTab(props: EventsTabProps): NativeElement {
+  const {
+    t,
+    index,
+    selection,
+    filterKind,
+    presentation,
+    nowMs,
+    handlers,
+    canvasWidth,
+    canvasHeight,
+  } = props;
+  const layout: EventRowLayout = canvasWidth < EVENTS_COMPACT_BREAKPOINT_W ? 'card' : 'row';
+  const compact = layout === 'card';
   const allEvents = index.eventsDesc;
   const effectiveFilter: EventFilter = presentation.filters.some((f) => f.id === filterKind)
     ? filterKind
@@ -207,11 +227,17 @@ export function renderEventsTab(
                     EVENT_ROW_H,
                     (idx) => items[idx]?.id ?? String(idx),
                     (range) =>
-                      items
-                        .slice(range.start, range.end)
-                        .map((ev) =>
-                          renderEventRow(t, ev, index, selection, nowMs, presentation, compact),
-                        ),
+                      items.slice(range.start, range.end).map((ev) =>
+                        renderEventRow({
+                          t,
+                          event: ev,
+                          index,
+                          selection,
+                          nowMs,
+                          presentation,
+                          layout,
+                        }),
+                      ),
                   )
                     .size_full()
                     .on_item_click((eventId, cx) => handlers.onSelectEvent(eventId, cx)),
