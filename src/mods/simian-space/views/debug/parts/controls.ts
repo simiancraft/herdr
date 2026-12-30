@@ -119,6 +119,15 @@ function renderSectionRow(props: DebugControlsProps, chip: ChipBuilder): NativeE
     )
     .child(
       chip(
+        'debug-sec-onion',
+        '4. Onion',
+        state.section === 'onion',
+        { type: 'set-section', section: 'onion' },
+        'Nested rotating spheres (surface, decal, clouds, and depth-sorted moon shell)',
+      ),
+    )
+    .child(
+      chip(
         'debug-toggle-fps',
         state.showFps ? 'FPS HUD: On' : 'FPS HUD: Off',
         state.showFps,

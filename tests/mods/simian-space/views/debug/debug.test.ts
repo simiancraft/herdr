@@ -352,4 +352,117 @@ describe('views/debug screen', () => {
     );
     expect(dashedPaths.length).toBeGreaterThanOrEqual(2);
   });
+
+  test('renderDebugTab Onion section renders cross-fading nested spheres, static idle mode, stress grid, and build timings', () => {
+    const t = uiTokens();
+    const bundle = makeBundle();
+    const baseState = createInitialDebugState();
+    const onionBundle = {
+      key: 'onion_verdant_s42_96_n8_v2',
+      size: 96 as const,
+      frameCount: 8 as const,
+      surfaceFrames: Array.from({ length: 8 }, (_, i) => `data/simian-space/bodies/osurf-${i}.png`),
+      decalFrames: Array.from({ length: 8 }, (_, i) => `data/simian-space/bodies/odecal-${i}.png`),
+      cumulusFrames: Array.from({ length: 8 }, (_, i) => `data/simian-space/bodies/ocum-${i}.png`),
+      overcastFrames: Array.from(
+        { length: 8 },
+        (_, i) => `data/simian-space/bodies/oover-${i}.png`,
+      ),
+      measurement: {
+        key: 'onion_verdant_s42_96_n8_v2',
+        size: 96 as const,
+        frameCount: 8 as const,
+        surfaceMs: 420,
+        decalMs: 45,
+        cloudMs: 260,
+        writeMs: 12,
+        totalMs: 737,
+        totalBytes: 215_000,
+      },
+    };
+    const actions: DebugAction[] = [];
+
+    const turningRoot = measureRender(() =>
+      renderDebugTab({
+        t,
+        state: {
+          ...baseState,
+          section: 'onion',
+          onionSize: 96,
+          onionFrameCount: 8,
+          onionTickRateHz: 4,
+          onionMotion: 'all',
+          onionStressCount: 20,
+          onionTick: 3,
+          moonCount: 3,
+        },
+        bundle,
+        stressSurfacePaths: [],
+        onionBundle,
+        onionStressBundle: onionBundle,
+        onionMeasurements: [onionBundle.measurement],
+        onionLoading: false,
+        onionProgress: null,
+        loading: false,
+        error: null,
+        encoderSummary: 'PNG encoder: host deflate',
+        surfaceGenCount: 1,
+        reducedMotion: false,
+        fpsMonitorZone: null,
+        onDispatch: (action: DebugAction) => actions.push(action),
+      }),
+    ).result;
+
+    expect(findById(turningRoot, 'debug-onion-stage')).not.toBeNull();
+    expect(findById(turningRoot, 'onion-surf-a')).not.toBeNull();
+    expect(findById(turningRoot, 'onion-surf-b')).not.toBeNull();
+    expect(findById(turningRoot, 'onion-decal-a')).not.toBeNull();
+    expect(findById(turningRoot, 'onion-cum-a')).not.toBeNull();
+    const stressGrid = findById(turningRoot, 'debug-onion-stress-grid') as RecordedNode;
+    expect(stressGrid).not.toBeNull();
+    expect(stressGrid.childNodes.length).toBe(20);
+    expect(collectText(turningRoot).join(' ')).toContain('96 px × 8f');
+
+    findById(turningRoot, 'debug-onion-frames-24')?.onClick?.({}, FAKE_CX);
+    findById(turningRoot, 'debug-onion-rate-12')?.onClick?.({}, FAKE_CX);
+    findById(turningRoot, 'debug-onion-motion-stopped')?.onClick?.({}, FAKE_CX);
+    findById(turningRoot, 'debug-onion-layer-decal')?.onClick?.({}, FAKE_CX);
+    expect(actions.map((a) => a.type)).toEqual([
+      'set-onion-frames',
+      'set-onion-rate',
+      'set-onion-motion',
+      'toggle-onion-layer',
+    ]);
+
+    const stoppedRoot = measureRender(() =>
+      renderDebugTab({
+        t,
+        state: {
+          ...baseState,
+          section: 'onion',
+          onionSize: 96,
+          onionFrameCount: 8,
+          onionMotion: 'stopped',
+          onionStressCount: 1,
+        },
+        bundle,
+        stressSurfacePaths: [],
+        onionBundle,
+        onionStressBundle: null,
+        onionMeasurements: [],
+        onionLoading: false,
+        onionProgress: null,
+        loading: false,
+        error: null,
+        encoderSummary: 'PNG encoder: host deflate',
+        surfaceGenCount: 1,
+        reducedMotion: false,
+        fpsMonitorZone: null,
+        onDispatch: () => {},
+      }),
+    ).result;
+    expect(findById(stoppedRoot, 'onion-surf-static')).not.toBeNull();
+    expect(findById(stoppedRoot, 'onion-surf-a')).toBeNull();
+    expect(collectText(stoppedRoot).join(' ')).toContain('timer cancelled, 0 ticks/s');
+  });
 });

@@ -13099,154 +13099,6 @@ function mixRgb(a, b, t) {
   return [a[0] + (b[0] - a[0]) * k, a[1] + (b[1] - a[1]) * k, a[2] + (b[2] - a[2]) * k];
 }
 
-// src/mods/simian-space/model/body/spec.ts
-var GENERATED_BODY_SIZES = [16, 32, 96, 256];
-var GENERATED_BIOMES = [
-  "verdant",
-  "arid",
-  "ocean",
-  "ice",
-  "gas"
-];
-var GENERATED_MODEL_SIZES = [
-  "small",
-  "medium",
-  "large",
-  "frontier",
-  null
-];
-var GENERATED_TOKEN_RATES = [null, 0, 20, 80, 220];
-var GENERATED_CONTEXT_PRESETS = [null, 0, 0.25, 0.55, 0.85, 1];
-var GENERATED_SEED_PRESETS = [42, 7, 137, 901];
-var GENERATED_MOON_COUNTS = [0, 1, 3, 6];
-var SPHERE_RADIUS_FRAC = 0.37;
-var RING_WIDTH_FRAC = 1;
-var BODY_PNG_ENCODER_VERSION = "v2";
-var DEFAULT_GENERATED_BODY_SPEC = {
-  seed: 42,
-  size: 256,
-  contextShare: 0.4,
-  modelSize: "large",
-  tokenRate: 80,
-  biome: "verdant",
-  rings: false,
-  role: "planet"
-};
-var GENERATED_MOON_PROFILES = [
-  { id: "m1", seedOffset: 97, biome: "ice", slotSize: 22, modelSize: "small", contextShare: 0.15 },
-  {
-    id: "m2",
-    seedOffset: 193,
-    biome: "arid",
-    slotSize: 30,
-    modelSize: "medium",
-    contextShare: 0.55
-  },
-  {
-    id: "m3",
-    seedOffset: 307,
-    biome: "ocean",
-    slotSize: 38,
-    modelSize: "large",
-    contextShare: 0.92
-  },
-  { id: "m4", seedOffset: 419, biome: "verdant", slotSize: 28, modelSize: null, contextShare: 0 },
-  { id: "m5", seedOffset: 541, biome: "gas", slotSize: 24, modelSize: "small", contextShare: null },
-  {
-    id: "m6",
-    seedOffset: 673,
-    biome: "arid",
-    slotSize: 36,
-    modelSize: "frontier",
-    contextShare: 0.72
-  }
-];
-function clampUnit(value, min, max) {
-  if (value < min) return min;
-  if (value > max) return max;
-  return value;
-}
-function modelSizeScale(modelSize) {
-  switch (modelSize) {
-    case "small":
-      return 0.72;
-    case "medium":
-      return 0.84;
-    case "large":
-      return 0.94;
-    case "frontier":
-      return 1;
-    case null:
-      return 0.84;
-  }
-}
-function effectiveDiameterPx(spec) {
-  const baseScale = modelSizeScale(spec.modelSize);
-  const roleScale = spec.role === "moon" ? 0.88 : 1;
-  return Math.max(8, Math.round(spec.size * baseScale * roleScale));
-}
-function orbitalPeriodMs(tokenRate) {
-  if (tokenRate === null || !Number.isFinite(tokenRate) || tokenRate <= 0) {
-    return null;
-  }
-  const normalized = clampUnit(tokenRate, 1, 400);
-  const ms = Math.round(14500 / (1 + (normalized / 24) ** 0.82));
-  return clampUnit(ms, 900, 14e3);
-}
-function cloudOpacities(contextShare) {
-  if (contextShare === null || !Number.isFinite(contextShare)) {
-    return { cumulusOpacity: 0, overcastOpacity: 0, notReported: true };
-  }
-  const s = clampUnit(contextShare, 0, 1);
-  const cumulusOpacity = clampUnit(s / 0.72, 0, 1);
-  const overcastOpacity = s <= 0.48 ? 0 : clampUnit((s - 0.48) / 0.52, 0, 1);
-  return { cumulusOpacity, overcastOpacity, notReported: false };
-}
-function surfaceCacheKey(spec, size, extra = "") {
-  const s = Math.trunc(spec.seed) >>> 0;
-  const r = spec.rings ? "r1" : "r0";
-  return `${spec.biome}_s${s}_${size}_${r}_${BODY_PNG_ENCODER_VERSION}${extra ? `_${extra}` : ""}`;
-}
-function cloudCacheKey(seed, size) {
-  const s = Math.trunc(seed) >>> 0;
-  return `clouds_s${s}_${size}_${BODY_PNG_ENCODER_VERSION}`;
-}
-function formatModelSize(modelSize) {
-  if (modelSize === null) return "Not reported";
-  switch (modelSize) {
-    case "small":
-      return "Small (8B)";
-    case "medium":
-      return "Medium (32B)";
-    case "large":
-      return "Large (200B)";
-    case "frontier":
-      return "Frontier";
-  }
-}
-function formatContextShare(contextShare) {
-  if (contextShare === null) return "Not reported";
-  return `${Math.round(clampUnit(contextShare, 0, 1) * 100)}%`;
-}
-function nowPerfMs() {
-  const perf = globalThis.performance;
-  if (typeof perf?.now === "function") {
-    return perf.now();
-  }
-  return Date.now();
-}
-function formatTokenRate(tokenRate) {
-  if (tokenRate === null) return "Not reported";
-  if (tokenRate <= 0) return "Idle (0 tok/s)";
-  return `${Math.round(tokenRate)} tok/s`;
-}
-function formatMs(ms) {
-  return `${ms.toFixed(ms >= 10 ? 1 : 2)} ms`;
-}
-function formatKb(bytes) {
-  return `${(bytes / 1024).toFixed(1)} KB`;
-}
-
 // src/mods/simian-space/model/body/biome-sample.ts
 var BIOME_SAMPLERS = {
   gas: sampleGasBiome,
@@ -13379,7 +13231,162 @@ function sampleIceBiome(palette, sx, sy, sz, seed, octaves) {
   return { r: col[0], g: col[1], b: col[2], specularMask: 0.55 };
 }
 
-// src/mods/simian-space/model/body/sphere-surface.ts
+// src/mods/simian-space/model/body/spec.ts
+var GENERATED_BODY_SIZES = [16, 32, 96, 256];
+var GENERATED_BIOMES = [
+  "verdant",
+  "arid",
+  "ocean",
+  "ice",
+  "gas"
+];
+var GENERATED_MODEL_SIZES = [
+  "small",
+  "medium",
+  "large",
+  "frontier",
+  null
+];
+var GENERATED_TOKEN_RATES = [null, 0, 20, 80, 220];
+var GENERATED_CONTEXT_PRESETS = [null, 0, 0.25, 0.55, 0.85, 1];
+var GENERATED_SEED_PRESETS = [42, 7, 137, 901];
+var GENERATED_MOON_COUNTS = [0, 1, 3, 6];
+var SPHERE_RADIUS_FRAC = 0.37;
+var RING_WIDTH_FRAC = 1;
+var BODY_PNG_ENCODER_VERSION = "v2";
+var ONION_FRAME_COUNTS = [8, 16, 24, 48];
+var ONION_TICK_RATES = [2, 4, 8, 12];
+var ONION_SIZES = [32, 96, 256];
+var DEFAULT_GENERATED_BODY_SPEC = {
+  seed: 42,
+  size: 256,
+  contextShare: 0.4,
+  modelSize: "large",
+  tokenRate: 80,
+  biome: "verdant",
+  rings: false,
+  role: "planet"
+};
+var GENERATED_MOON_PROFILES = [
+  { id: "m1", seedOffset: 97, biome: "ice", slotSize: 22, modelSize: "small", contextShare: 0.15 },
+  {
+    id: "m2",
+    seedOffset: 193,
+    biome: "arid",
+    slotSize: 30,
+    modelSize: "medium",
+    contextShare: 0.55
+  },
+  {
+    id: "m3",
+    seedOffset: 307,
+    biome: "ocean",
+    slotSize: 38,
+    modelSize: "large",
+    contextShare: 0.92
+  },
+  { id: "m4", seedOffset: 419, biome: "verdant", slotSize: 28, modelSize: null, contextShare: 0 },
+  { id: "m5", seedOffset: 541, biome: "gas", slotSize: 24, modelSize: "small", contextShare: null },
+  {
+    id: "m6",
+    seedOffset: 673,
+    biome: "arid",
+    slotSize: 36,
+    modelSize: "frontier",
+    contextShare: 0.72
+  }
+];
+function clampUnit(value, min, max) {
+  if (value < min) return min;
+  if (value > max) return max;
+  return value;
+}
+function modelSizeScale(modelSize) {
+  switch (modelSize) {
+    case "small":
+      return 0.72;
+    case "medium":
+      return 0.84;
+    case "large":
+      return 0.94;
+    case "frontier":
+      return 1;
+    case null:
+      return 0.84;
+  }
+}
+function effectiveDiameterPx(spec) {
+  const baseScale = modelSizeScale(spec.modelSize);
+  const roleScale = spec.role === "moon" ? 0.88 : 1;
+  return Math.max(8, Math.round(spec.size * baseScale * roleScale));
+}
+function orbitalPeriodMs(tokenRate) {
+  if (tokenRate === null || !Number.isFinite(tokenRate) || tokenRate <= 0) {
+    return null;
+  }
+  const normalized = clampUnit(tokenRate, 1, 400);
+  const ms = Math.round(14500 / (1 + (normalized / 24) ** 0.82));
+  return clampUnit(ms, 900, 14e3);
+}
+function cloudOpacities(contextShare) {
+  if (contextShare === null || !Number.isFinite(contextShare)) {
+    return { cumulusOpacity: 0, overcastOpacity: 0, notReported: true };
+  }
+  const s = clampUnit(contextShare, 0, 1);
+  const cumulusOpacity = clampUnit(s / 0.72, 0, 1);
+  const overcastOpacity = s <= 0.48 ? 0 : clampUnit((s - 0.48) / 0.52, 0, 1);
+  return { cumulusOpacity, overcastOpacity, notReported: false };
+}
+function surfaceCacheKey(spec, size, extra = "") {
+  const s = Math.trunc(spec.seed) >>> 0;
+  const r = spec.rings ? "r1" : "r0";
+  return `${spec.biome}_s${s}_${size}_${r}_${BODY_PNG_ENCODER_VERSION}${extra ? `_${extra}` : ""}`;
+}
+function cloudCacheKey(seed, size) {
+  const s = Math.trunc(seed) >>> 0;
+  return `clouds_s${s}_${size}_${BODY_PNG_ENCODER_VERSION}`;
+}
+function onionFrameSetKey(spec, size, frameCount) {
+  const s = Math.trunc(spec.seed) >>> 0;
+  return `onion_${spec.biome}_s${s}_${size}_n${frameCount}_${BODY_PNG_ENCODER_VERSION}`;
+}
+function formatModelSize(modelSize) {
+  if (modelSize === null) return "Not reported";
+  switch (modelSize) {
+    case "small":
+      return "Small (8B)";
+    case "medium":
+      return "Medium (32B)";
+    case "large":
+      return "Large (200B)";
+    case "frontier":
+      return "Frontier";
+  }
+}
+function formatContextShare(contextShare) {
+  if (contextShare === null) return "Not reported";
+  return `${Math.round(clampUnit(contextShare, 0, 1) * 100)}%`;
+}
+function nowPerfMs() {
+  const perf = globalThis.performance;
+  if (typeof perf?.now === "function") {
+    return perf.now();
+  }
+  return Date.now();
+}
+function formatTokenRate(tokenRate) {
+  if (tokenRate === null) return "Not reported";
+  if (tokenRate <= 0) return "Idle (0 tok/s)";
+  return `${Math.round(tokenRate)} tok/s`;
+}
+function formatMs(ms) {
+  return `${ms.toFixed(ms >= 10 ? 1 : 2)} ms`;
+}
+function formatKb(bytes) {
+  return `${(bytes / 1024).toFixed(1)} KB`;
+}
+
+// src/mods/simian-space/model/body/onion.ts
 var LIGHT_X = -0.62;
 var LIGHT_Y = -0.46;
 var LIGHT_Z = 0.635;
@@ -13387,47 +13394,298 @@ var HALF_LEN = Math.hypot(LIGHT_X, LIGHT_Y, LIGHT_Z + 1);
 var HALF_X = LIGHT_X / HALF_LEN;
 var HALF_Y = LIGHT_Y / HALF_LEN;
 var HALF_Z = (LIGHT_Z + 1) / HALF_LEN;
-function octavesForSize(size) {
-  if (size <= 16) return 2;
-  if (size <= 32) return 2;
-  if (size <= 96) return 3;
-  return 4;
-}
 function clampByte(value) {
   if (value <= 0) return 0;
   if (value >= 255) return 255;
   return Math.round(value);
 }
-function renderSphereSurfaceRgba(spec, size, lonOffsetRad = 0) {
-  const rgba = new Uint8Array(size * size * 4);
-  renderSurfaceRows(rgba, spec, size, lonOffsetRad, 0, size);
-  return rgba;
+function normalizeVec3(v) {
+  const len = Math.hypot(v.x, v.y, v.z);
+  if (len <= 1e-9) return { x: 0, y: 1, z: 0 };
+  return { x: v.x / len, y: v.y / len, z: v.z / len };
 }
-async function renderSphereSurfaceRgbaAsync(spec, size, lonOffsetRad, yieldFn) {
+function tiltedAxis(tiltXRad, tiltZRad = 0) {
+  const y1 = Math.cos(tiltXRad);
+  const z1 = Math.sin(tiltXRad);
+  const x2 = -y1 * Math.sin(tiltZRad);
+  const y2 = y1 * Math.cos(tiltZRad);
+  return normalizeVec3({ x: x2, y: y2, z: z1 });
+}
+function projectOnionLayer(layer, options) {
+  if (layer.content.kind === "points") {
+    return {
+      kind: "points",
+      points: projectPointsLayer(layer, layer.content, options)
+    };
+  }
+  const rgba = new Uint8Array(options.size * options.size * 4);
+  renderMapLayerRows(rgba, layer, layer.content, options, 0, options.size);
+  return {
+    kind: "pixels",
+    width: options.size,
+    height: options.size,
+    rgba
+  };
+}
+async function projectOnionLayerAsync(layer, options, yieldFn) {
+  if (layer.content.kind === "points") {
+    return {
+      kind: "points",
+      points: projectPointsLayer(layer, layer.content, options)
+    };
+  }
+  const size = options.size;
   const rgba = new Uint8Array(size * size * 4);
   const chunkRows = size >= 256 ? 32 : size;
   for (let y = 0; y < size; y += chunkRows) {
-    renderSurfaceRows(rgba, spec, size, lonOffsetRad, y, Math.min(size, y + chunkRows));
+    renderMapLayerRows(rgba, layer, layer.content, options, y, Math.min(size, y + chunkRows));
     if (y + chunkRows < size) {
       await yieldFn();
     }
   }
-  return rgba;
+  return {
+    kind: "pixels",
+    width: size,
+    height: size,
+    rgba
+  };
 }
-function renderSurfaceRows(rgba, spec, size, lonOffsetRad, yStart, yEnd) {
+function projectMoonShellRingPolylines(layer, options, segments = 64) {
+  const items = [];
+  for (let i = 0; i <= segments; i += 1) {
+    items.push({ id: `seg-${i}`, lat: 0, lon: i / segments * Math.PI * 2 });
+  }
+  const ringLayer = {
+    ...layer,
+    rotation: { axis: layer.rotation.axis, angleRad: 0 },
+    content: { kind: "points", items }
+  };
+  const projected = projectPointsLayer(ringLayer, { kind: "points", items }, options);
+  const back = [];
+  const front = [];
+  let currentList = null;
+  let currentFront = null;
+  for (const pt of projected) {
+    if (currentFront !== pt.inFront || currentList === null) {
+      if (currentList !== null && currentList.length > 0) {
+        currentList.push({ x: pt.x, y: pt.y });
+      }
+      currentList = [{ x: pt.x, y: pt.y }];
+      currentFront = pt.inFront;
+      if (pt.inFront) {
+        front.push(currentList);
+      } else {
+        back.push(currentList);
+      }
+    } else {
+      currentList.push({ x: pt.x, y: pt.y });
+    }
+  }
+  return { back, front };
+}
+function createSurfaceLayer(spec, size, rotation, opacity = 1) {
+  const seed = spec.seed >>> 0;
   const palette = GENERATED_BIOME_PALETTES[spec.biome];
+  const octaves = octavesForSize(size);
+  const seedAngle = seed * 0.6180339887 % 1 * Math.PI * 2;
+  const cosS = Math.cos(seedAngle);
+  const sinS = Math.sin(seedAngle);
+  const seedTilt = (seed % 19 - 9) * 0.035;
+  const cosT = Math.cos(seedTilt);
+  const sinT = Math.sin(seedTilt);
+  return {
+    id: "surface",
+    radius: 1,
+    rotation,
+    opacity,
+    content: {
+      kind: "map",
+      shading: "surface",
+      palette,
+      sample: (_lat, _lon, local) => {
+        const ty = local.y * cosT - local.z * sinT;
+        const tz = local.y * sinT + local.z * cosT;
+        const sx = local.x * cosS + tz * sinS;
+        const sz = -local.x * sinS + tz * cosS;
+        const res = sampleBiome(spec.biome, sx, ty, sz, seed, octaves);
+        return { r: res.r, g: res.g, b: res.b, a: 1, specularMask: res.specularMask };
+      }
+    }
+  };
+}
+function createCloudLayer(seed, size, deck, rotation, opacity = 1) {
+  const octaves = Math.min(3, octavesForSize(size));
+  const cloudSeed = (seed >>> 0) + 4099 >>> 0;
+  const baseAngle = cloudSeed * 0.381966011 % 1 * Math.PI * 2;
+  const cosA = Math.cos(baseAngle);
+  const sinA = Math.sin(baseAngle);
+  return {
+    id: deck === "cumulus" ? "clouds-cumulus" : "clouds-overcast",
+    radius: 1.02,
+    rotation,
+    opacity,
+    content: {
+      kind: "map",
+      shading: "cloud",
+      sample: (_lat, _lon, local) => {
+        const sx = local.x * cosA + local.z * sinA;
+        const sz = -local.x * sinA + local.z * cosA;
+        const sy = local.y;
+        const swirl = noise3(sx * 2.4, sy * 3.1, sz * 2.4, cloudSeed + 23);
+        const bandShear = Math.sin(sy * 5.2 + swirl * 3.6) * 0.32;
+        const cloudField = fbm3(
+          sx * 3.1 + bandShear,
+          sy * 3.8 + (swirl - 0.5) * 0.9,
+          sz * 3.1 - bandShear,
+          cloudSeed,
+          octaves
+        );
+        if (deck === "cumulus") {
+          const wispAlpha = smoothstep(0.45, 0.72, cloudField) * 0.95;
+          return { r: 248, g: 250, b: 255, a: wispAlpha };
+        }
+        const detail = 0.84 + 0.16 * cloudField;
+        return { r: 248 * detail, g: 250 * detail, b: 255 * detail, a: 0.96 };
+      }
+    }
+  };
+}
+function createDecalLayer(rotation, opacity = 1) {
+  const centerLat = 0.08;
+  const centerLon = 0;
+  return {
+    id: "decal",
+    radius: 1.015,
+    rotation,
+    opacity,
+    content: {
+      kind: "map",
+      shading: "decal",
+      sample: (lat, lon) => {
+        let dLon = lon - centerLon;
+        while (dLon > Math.PI) dLon -= Math.PI * 2;
+        while (dLon < -Math.PI) dLon += Math.PI * 2;
+        const dLat = lat - centerLat;
+        const u = dLon * Math.cos(centerLat);
+        const v = dLat;
+        const r = Math.hypot(u, v);
+        if (r > 0.52) return { r: 0, g: 0, b: 0, a: 0 };
+        const ringMask = smoothstep(0.48, 0.44, r) * smoothstep(0.37, 0.41, r);
+        const manhattan = Math.abs(u) + Math.abs(v);
+        const diamondOuter = smoothstep(0.31, 0.28, manhattan);
+        const diamondInner = smoothstep(0.18, 0.21, manhattan);
+        const diamondMask = diamondOuter * diamondInner;
+        const pipMask = smoothstep(0.1, 0.06, r);
+        const topTick = Math.abs(u) < 0.045 && v < -0.26 && v > -0.44 ? 1 : 0;
+        const goldAlpha = diamondMask * 0.94;
+        const cyanAlpha = Math.max(ringMask * 0.92, pipMask * 0.98, topTick * 0.92);
+        const totalAlpha = Math.max(goldAlpha, cyanAlpha);
+        if (totalAlpha <= 0.01) return { r: 0, g: 0, b: 0, a: 0 };
+        if (goldAlpha >= cyanAlpha) {
+          return { r: 252, g: 196, b: 74, a: goldAlpha };
+        }
+        return { r: 108, g: 236, b: 255, a: cyanAlpha };
+      }
+    }
+  };
+}
+function createMoonShellLayer(moonCount, orbitRadiusRatio, tiltXRad, tiltZRad, angleRad) {
+  const count = Math.max(0, Math.min(GENERATED_MOON_PROFILES.length, Math.trunc(moonCount)));
+  const items = [];
+  for (let i = 0; i < count; i += 1) {
+    const profile = GENERATED_MOON_PROFILES[i];
+    if (profile === void 0) continue;
+    items.push({
+      id: profile.id,
+      lat: 0,
+      lon: i / Math.max(1, count) * Math.PI * 2 + 0.35
+    });
+  }
+  return {
+    id: "moon-shell",
+    radius: orbitRadiusRatio,
+    rotation: {
+      axis: tiltedAxis(tiltXRad, tiltZRad),
+      angleRad
+    },
+    opacity: 1,
+    content: {
+      kind: "points",
+      items
+    }
+  };
+}
+var ONION_SURFACE_AXIS = tiltedAxis(0.14, 0.2);
+var ONION_CLOUD_AXIS = tiltedAxis(-0.24, -0.44);
+var ONION_MOON_TILT_X = 0.36;
+var ONION_MOON_TILT_Z = -0.16;
+function octavesForSize(size) {
+  if (size <= 32) return 2;
+  if (size <= 96) return 3;
+  return 4;
+}
+function latLonToUnitVec3(lat, lon) {
+  const cosLat = Math.cos(lat);
+  return {
+    x: Math.sin(lon) * cosLat,
+    y: Math.sin(lat),
+    z: Math.cos(lon) * cosLat
+  };
+}
+function basisForAxis(axis) {
+  const up = normalizeVec3(axis);
+  const ref = Math.abs(up.z) < 0.9 ? { x: 0, y: 0, z: 1 } : { x: 1, y: 0, z: 0 };
+  const right = normalizeVec3({
+    x: up.y * ref.z - up.z * ref.y,
+    y: up.z * ref.x - up.x * ref.z,
+    z: up.x * ref.y - up.y * ref.x
+  });
+  const forward = normalizeVec3({
+    x: right.y * up.z - right.z * up.y,
+    y: right.z * up.x - right.x * up.z,
+    z: right.x * up.y - right.y * up.x
+  });
+  return { right, up, forward };
+}
+function projectPointsLayer(layer, content, options) {
+  const cx = options.centerX ?? options.size * 0.5;
+  const cy = options.centerY ?? options.size * 0.5;
+  const baseR = options.baseRadiusPx ?? options.size * SPHERE_RADIUS_FRAC;
+  const rPx = baseR * layer.radius;
+  const basis = basisForAxis(layer.rotation.axis);
+  return content.items.map((item) => {
+    const lon = item.lon + layer.rotation.angleRad;
+    const local = latLonToUnitVec3(item.lat, lon);
+    const vx = basis.right.x * local.x + basis.up.x * local.y + basis.forward.x * local.z;
+    const vy = basis.right.y * local.x + basis.up.y * local.y + basis.forward.y * local.z;
+    const vz = basis.right.z * local.x + basis.up.z * local.y + basis.forward.z * local.z;
+    const depth = vz * layer.radius;
+    const scale = clampUnit(0.86 + 0.14 * vz, 0.72, 1.08);
+    return {
+      id: item.id,
+      x: cx + vx * rPx,
+      y: cy + vy * rPx,
+      depth,
+      inFront: depth >= 0,
+      scale
+    };
+  });
+}
+function renderMapLayerRows(rgba, layer, content, options, yStart, yEnd) {
+  const size = options.size;
   const half = size * 0.5;
-  const radius = size * SPHERE_RADIUS_FRAC;
+  const baseR = options.baseRadiusPx ?? size * SPHERE_RADIUS_FRAC;
+  const radius = baseR * layer.radius;
   const invR = 1 / radius;
   const aaWidth = Math.max(0.012, 1.35 * invR);
-  const octaves = octavesForSize(size);
-  const seed = spec.seed >>> 0;
-  const seedAngle = seed * 0.6180339887 % 1 * Math.PI * 2 + lonOffsetRad;
-  const cosA = Math.cos(seedAngle);
-  const sinA = Math.sin(seedAngle);
-  const tilt = (seed % 19 - 9) * 0.035;
-  const cosT = Math.cos(tilt);
-  const sinT = Math.sin(tilt);
+  const layerOpacity = clampUnit(layer.opacity, 0, 1);
+  if (layerOpacity <= 0) return;
+  const u = normalizeVec3(layer.rotation.axis);
+  const invAngle = -layer.rotation.angleRad;
+  const cos = Math.cos(invAngle);
+  const sin = Math.sin(invAngle);
+  const oneMinusCos = 1 - cos;
+  const palette = content.palette;
   for (let y = yStart; y < yEnd; y += 1) {
     const ny = (y + 0.5 - half) * invR;
     const ny2 = ny * ny;
@@ -13435,57 +13693,64 @@ function renderSurfaceRows(rgba, spec, size, lonOffsetRad, yStart, yEnd) {
       const nx = (x + 0.5 - half) * invR;
       const d2 = nx * nx + ny2;
       const idx = (y * size + x) * 4;
-      if (d2 >= 1 + aaWidth * 4) {
-        writeOuterHaloPixel(rgba, idx, palette, nx, ny, d2);
+      if (content.shading === "surface" && palette !== void 0 && d2 >= 1 + aaWidth * 4) {
+        writeOuterHaloPixel(rgba, idx, palette, nx, ny, d2, layerOpacity);
         continue;
       }
-      shadeSurfacePixel(
-        rgba,
-        idx,
-        spec.biome,
-        palette,
-        seed,
-        octaves,
-        nx,
-        ny,
-        d2,
-        aaWidth,
-        cosA,
-        sinA,
-        cosT,
-        sinT
-      );
+      if (d2 >= 1 + aaWidth) continue;
+      const dist = Math.sqrt(d2);
+      const discAlpha = smoothstep(1 + aaWidth, 1 - aaWidth, dist);
+      const nz = Math.sqrt(Math.max(0, 1 - Math.min(1, d2)));
+      const dot2 = u.x * nx + u.y * ny + u.z * nz;
+      const cx = u.y * nz - u.z * ny;
+      const cy = u.z * nx - u.x * nz;
+      const cz = u.x * ny - u.y * nx;
+      const lx = nx * cos + cx * sin + u.x * dot2 * oneMinusCos;
+      const ly = ny * cos + cy * sin + u.y * dot2 * oneMinusCos;
+      const lz = nz * cos + cz * sin + u.z * dot2 * oneMinusCos;
+      const lat = Math.asin(clampUnit(ly, -1, 1));
+      const lon = Math.atan2(lx, lz);
+      const sample = content.sample(lat, lon, { x: lx, y: ly, z: lz });
+      if (content.shading === "surface" && palette !== void 0) {
+        writeShadedSurfacePixel(
+          rgba,
+          idx,
+          sample,
+          palette,
+          nx,
+          ny,
+          nz,
+          dist,
+          discAlpha,
+          layerOpacity
+        );
+      } else if (content.shading === "cloud") {
+        writeShadedCloudPixel(rgba, idx, sample, nx, ny, nz, discAlpha, layerOpacity);
+      } else {
+        writeShadedDecalPixel(rgba, idx, sample, nx, ny, nz, discAlpha, layerOpacity);
+      }
     }
   }
 }
-function writeOuterHaloPixel(rgba, idx, palette, nx, ny, d2) {
+function writeOuterHaloPixel(rgba, idx, palette, nx, ny, d2, layerOpacity) {
   const dist = Math.sqrt(d2);
   if (dist >= 1.14) return;
   const haloFalloff = smoothstep(1.14, 1, dist);
   const litSide = smoothstep(-0.35, 0.75, nx * LIGHT_X + ny * LIGHT_Y + 0.25);
-  const haloAlpha = haloFalloff * haloFalloff * (0.12 + 0.44 * litSide);
+  const haloAlpha = haloFalloff * haloFalloff * (0.12 + 0.44 * litSide) * layerOpacity;
   rgba[idx] = clampByte(palette.rim[0]);
   rgba[idx + 1] = clampByte(palette.rim[1]);
   rgba[idx + 2] = clampByte(palette.rim[2]);
   rgba[idx + 3] = clampByte(haloAlpha * 255);
 }
-function shadeSurfacePixel(rgba, idx, biome, palette, seed, octaves, nx, ny, d2, aaWidth, cosA, sinA, cosT, sinT) {
-  const dist = Math.sqrt(d2);
-  const discAlpha = smoothstep(1 + aaWidth, 1 - aaWidth, dist);
-  const nz = Math.sqrt(Math.max(0, 1 - Math.min(1, d2)));
-  const ty = ny * cosT - nz * sinT;
-  const tz = ny * sinT + nz * cosT;
-  const sx = nx * cosA + tz * sinA;
-  const sz = -nx * sinA + tz * cosA;
-  const sy = ty;
-  const sample = sampleBiome(biome, sx, sy, sz, seed, octaves);
+function writeShadedSurfacePixel(rgba, idx, sample, palette, nx, ny, nz, dist, discAlpha, layerOpacity) {
   const ndotl = nx * LIGHT_X + ny * LIGHT_Y + nz * LIGHT_Z;
   const diffuse = smoothstep(-0.14, 0.92, ndotl);
   const twilight = Math.exp(-((ndotl + 0.02) * (ndotl + 0.02)) / 0.028) * 0.22;
   const litFactor = 0.09 + 0.95 * diffuse ** 0.88;
   const limbDark = 0.72 + 0.28 * nz ** 0.45;
   const ndoth = Math.max(0, nx * HALF_X + ny * HALF_Y + nz * HALF_Z);
-  const specular = ndoth ** 28 * palette.specularStrength * sample.specularMask * Math.max(0, ndotl);
+  const specular = ndoth ** 28 * palette.specularStrength * (sample.specularMask ?? 0) * Math.max(0, ndotl);
   const fresnel = (1 - nz) ** 2.75;
   const rimStrength = fresnel * (0.15 + 0.78 * smoothstep(-0.25, 0.65, ndotl));
   let r = sample.r * litFactor * limbDark + twilight * palette.rim[0] * 0.45 + specular * 245;
@@ -13497,15 +13762,38 @@ function shadeSurfacePixel(rgba, idx, biome, palette, seed, octaves, nx, ny, d2,
   const outerHalo = smoothstep(1.14, 0.98, dist) * (1 - discAlpha);
   const litHalo = smoothstep(-0.35, 0.75, nx * LIGHT_X + ny * LIGHT_Y + 0.25);
   const haloAlpha = outerHalo * outerHalo * (0.12 + 0.44 * litHalo);
-  const finalAlpha = Math.min(1, discAlpha + haloAlpha);
+  const finalAlpha = Math.min(1, discAlpha + haloAlpha) * layerOpacity;
   if (finalAlpha > 0) {
-    const wDisc = discAlpha / finalAlpha;
+    const wDisc = discAlpha * layerOpacity / finalAlpha;
     const wHalo = 1 - wDisc;
     rgba[idx] = clampByte(r * wDisc + palette.rim[0] * wHalo);
     rgba[idx + 1] = clampByte(g * wDisc + palette.rim[1] * wHalo);
     rgba[idx + 2] = clampByte(b * wDisc + palette.rim[2] * wHalo);
     rgba[idx + 3] = clampByte(finalAlpha * 255);
   }
+}
+function writeShadedCloudPixel(rgba, idx, sample, nx, ny, nz, discAlpha, layerOpacity) {
+  const alpha = sample.a * discAlpha * layerOpacity;
+  if (alpha <= 4e-3) return;
+  const ndotl = nx * LIGHT_X + ny * LIGHT_Y + nz * LIGHT_Z;
+  const lit = smoothstep(-0.18, 0.88, ndotl);
+  const shade = 0.14 + 0.88 * lit ** 0.82;
+  rgba[idx] = clampByte(sample.r * shade);
+  rgba[idx + 1] = clampByte(sample.g * shade);
+  rgba[idx + 2] = clampByte(sample.b * shade + (1 - lit) * 18);
+  rgba[idx + 3] = clampByte(alpha * 255);
+}
+function writeShadedDecalPixel(rgba, idx, sample, nx, ny, nz, discAlpha, layerOpacity) {
+  const limbFade = smoothstep(0.06, 0.24, nz);
+  const alpha = sample.a * discAlpha * limbFade * layerOpacity;
+  if (alpha <= 4e-3) return;
+  const ndotl = nx * LIGHT_X + ny * LIGHT_Y + nz * LIGHT_Z;
+  const lit = smoothstep(-0.2, 0.9, ndotl);
+  const shade = 0.22 + 0.84 * lit ** 0.85;
+  rgba[idx] = clampByte(sample.r * shade);
+  rgba[idx + 1] = clampByte(sample.g * shade);
+  rgba[idx + 2] = clampByte(sample.b * shade);
+  rgba[idx + 3] = clampByte(alpha * 255);
 }
 
 // src/mods/simian-space/model/body/planetary-rings.ts
@@ -14037,72 +14325,37 @@ function makeChunk(type, data) {
 }
 
 // src/mods/simian-space/model/body/sphere-clouds.ts
+var UPRIGHT_AXIS = tiltedAxis(0, 0);
 async function renderSphereCloudsRgbaAsync(seed, size, lonOffsetRad, yieldFn) {
-  const cumulus = new Uint8Array(size * size * 4);
-  const overcast = new Uint8Array(size * size * 4);
-  const chunkRows = size >= 256 ? 32 : size;
-  for (let y = 0; y < size; y += chunkRows) {
-    renderCloudRows(cumulus, overcast, seed, size, lonOffsetRad, y, Math.min(size, y + chunkRows));
-    if (y + chunkRows < size) {
-      await yieldFn();
-    }
-  }
-  return { cumulus, overcast };
+  const rot = { axis: UPRIGHT_AXIS, angleRad: lonOffsetRad };
+  const cumLayer = createCloudLayer(seed, size, "cumulus", rot);
+  const overLayer = createCloudLayer(seed, size, "overcast", rot);
+  const cumProj = await projectOnionLayerAsync(cumLayer, { size }, yieldFn);
+  await yieldFn();
+  const overProj = await projectOnionLayerAsync(overLayer, { size }, yieldFn);
+  return {
+    cumulus: cumProj.kind === "pixels" ? cumProj.rgba : new Uint8Array(size * size * 4),
+    overcast: overProj.kind === "pixels" ? overProj.rgba : new Uint8Array(size * size * 4)
+  };
 }
-function renderCloudRows(cumulus, overcast, seed, size, lonOffsetRad, yStart, yEnd) {
-  const half = size * 0.5;
-  const radius = size * SPHERE_RADIUS_FRAC;
-  const invR = 1 / radius;
-  const aaWidth = Math.max(0.012, 1.35 * invR);
-  const octaves = Math.min(3, octavesForSize(size));
-  const cloudSeed = (seed >>> 0) + 4099 >>> 0;
-  const angle = cloudSeed * 0.381966011 % 1 * Math.PI * 2 + lonOffsetRad;
-  const cosA = Math.cos(angle);
-  const sinA = Math.sin(angle);
-  for (let y = yStart; y < yEnd; y += 1) {
-    const ny = (y + 0.5 - half) * invR;
-    const ny2 = ny * ny;
-    for (let x = 0; x < size; x += 1) {
-      const nx = (x + 0.5 - half) * invR;
-      const d2 = nx * nx + ny2;
-      if (d2 >= 1 + aaWidth) continue;
-      const dist = Math.sqrt(d2);
-      const discAlpha = smoothstep(1 + aaWidth, 1 - aaWidth, dist);
-      const nz = Math.sqrt(Math.max(0, 1 - Math.min(1, d2)));
-      const sx = nx * cosA + nz * sinA;
-      const sz = -nx * sinA + nz * cosA;
-      const sy = ny;
-      const swirl = noise3(sx * 2.4, sy * 3.1, sz * 2.4, cloudSeed + 23);
-      const bandShear = Math.sin(sy * 5.2 + swirl * 3.6) * 0.32;
-      const cloudField = fbm3(
-        sx * 3.1 + bandShear,
-        sy * 3.8 + (swirl - 0.5) * 0.9,
-        sz * 3.1 - bandShear,
-        cloudSeed,
-        octaves
-      );
-      const ndotl = nx * LIGHT_X + ny * LIGHT_Y + nz * LIGHT_Z;
-      const lit = smoothstep(-0.18, 0.88, ndotl);
-      const shade = 0.14 + 0.88 * lit ** 0.82;
-      const cloudR = clampByte((242 + 12 * lit) * shade);
-      const cloudG = clampByte((246 + 8 * lit) * shade);
-      const cloudB = clampByte(255 * shade + (1 - lit) * 18);
-      const idx = (y * size + x) * 4;
-      const wispAlpha = smoothstep(0.45, 0.72, cloudField) * discAlpha * 0.95;
-      if (wispAlpha > 4e-3) {
-        cumulus[idx] = cloudR;
-        cumulus[idx + 1] = cloudG;
-        cumulus[idx + 2] = cloudB;
-        cumulus[idx + 3] = clampByte(wispAlpha * 255);
-      }
-      const deckDetail = 0.84 + 0.16 * cloudField;
-      overcast[idx] = clampByte(cloudR * deckDetail);
-      overcast[idx + 1] = clampByte(cloudG * deckDetail);
-      overcast[idx + 2] = clampByte(cloudB * deckDetail);
-      const rimPreservingEdge = smoothstep(1, 0.9, dist);
-      overcast[idx + 3] = clampByte(discAlpha * (0.8 + 0.2 * rimPreservingEdge) * 255);
-    }
-  }
+
+// src/mods/simian-space/model/body/sphere-surface.ts
+var UPRIGHT_AXIS2 = tiltedAxis(0, 0);
+function renderSphereSurfaceRgba(spec, size, lonOffsetRad = 0) {
+  const layer = createSurfaceLayer(spec, size, {
+    axis: UPRIGHT_AXIS2,
+    angleRad: lonOffsetRad
+  });
+  const projected = projectOnionLayer(layer, { size });
+  return projected.kind === "pixels" ? projected.rgba : new Uint8Array(size * size * 4);
+}
+async function renderSphereSurfaceRgbaAsync(spec, size, lonOffsetRad, yieldFn) {
+  const layer = createSurfaceLayer(spec, size, {
+    axis: UPRIGHT_AXIS2,
+    angleRad: lonOffsetRad
+  });
+  const projected = await projectOnionLayerAsync(layer, { size }, yieldFn);
+  return projected.kind === "pixels" ? projected.rgba : new Uint8Array(size * size * 4);
 }
 
 // src/mods/simian-space/model/body/pixels.ts
@@ -14158,6 +14411,7 @@ var GeneratedBodyAssetStore = class {
   dirReady = false;
   written = /* @__PURE__ */ new Set();
   bundles = /* @__PURE__ */ new Map();
+  onionBundles = /* @__PURE__ */ new Map();
   orbitSvgPath = null;
   /**
    * Generates (or returns cached) computed-pixel PNGs across 16/32/96/256px plus 6 distinct
@@ -14190,6 +14444,134 @@ var GeneratedBodyAssetStore = class {
     const rgba = renderSphereSurfaceRgba(spec, size);
     const png = encodeRgbaPng(size, size, rgba);
     return await this.writeVerifiedPng(key, png, size, size);
+  }
+  /**
+   * Generates (or returns cached) N rotation frames for surface, decal, cumulus, and overcast
+   * onion sphere layers at `size` px. Yields cooperatively between frames and row chunks and
+   * aborts promptly if `isCancelled()` becomes true.
+   */
+  async prepareOnionFrameSet(spec, size, frameCount, yieldFn = () => Promise.resolve(), onProgress, isCancelled) {
+    if (checking2()) return null;
+    const key = onionFrameSetKey(spec, size, frameCount);
+    const cached = this.onionBundles.get(key);
+    if (cached !== void 0) return cached;
+    const seed = Math.trunc(spec.seed) >>> 0;
+    const surfaceFrames = [];
+    const decalFrames = [];
+    const cumulusFrames = [];
+    const overcastFrames = [];
+    let surfaceMs = 0;
+    let decalMs = 0;
+    let cloudMs = 0;
+    let writeMs = 0;
+    let totalBytes = 0;
+    const tAll0 = nowPerfMs();
+    for (let i = 0; i < frameCount; i += 1) {
+      if (isCancelled?.() === true) return null;
+      await yieldFn();
+      const angleRad = i / frameCount * Math.PI * 2;
+      const tS0 = nowPerfMs();
+      const surfProj = await projectOnionLayerAsync(
+        createSurfaceLayer(spec, size, { axis: ONION_SURFACE_AXIS, angleRad }),
+        { size },
+        yieldFn
+      );
+      if (isCancelled?.() === true) return null;
+      const surfPng = encodeRgbaPng(
+        size,
+        size,
+        surfProj.kind === "pixels" ? surfProj.rgba : new Uint8Array(size * size * 4)
+      );
+      surfaceMs += nowPerfMs() - tS0;
+      const tD0 = nowPerfMs();
+      const decalProj = await projectOnionLayerAsync(
+        createDecalLayer({ axis: ONION_SURFACE_AXIS, angleRad }),
+        { size },
+        yieldFn
+      );
+      if (isCancelled?.() === true) return null;
+      const decalPng = encodeRgbaPng(
+        size,
+        size,
+        decalProj.kind === "pixels" ? decalProj.rgba : new Uint8Array(size * size * 4)
+      );
+      decalMs += nowPerfMs() - tD0;
+      const tC0 = nowPerfMs();
+      const cumProj = await projectOnionLayerAsync(
+        createCloudLayer(seed, size, "cumulus", { axis: ONION_CLOUD_AXIS, angleRad }),
+        { size },
+        yieldFn
+      );
+      if (isCancelled?.() === true) return null;
+      const cumPng = encodeRgbaPng(
+        size,
+        size,
+        cumProj.kind === "pixels" ? cumProj.rgba : new Uint8Array(size * size * 4)
+      );
+      await yieldFn();
+      const overProj = await projectOnionLayerAsync(
+        createCloudLayer(seed, size, "overcast", { axis: ONION_CLOUD_AXIS, angleRad }),
+        { size },
+        yieldFn
+      );
+      if (isCancelled?.() === true) return null;
+      const overPng = encodeRgbaPng(
+        size,
+        size,
+        overProj.kind === "pixels" ? overProj.rgba : new Uint8Array(size * size * 4)
+      );
+      cloudMs += nowPerfMs() - tC0;
+      const tW0 = nowPerfMs();
+      const surfPath = await this.writeVerifiedPng(`osurf-${key}-f${i}.png`, surfPng, size, size);
+      const decalPath = await this.writeVerifiedPng(
+        `odecal-${size}-n${frameCount}-f${i}-${BODY_PNG_ENCODER_VERSION}.png`,
+        decalPng,
+        size,
+        size
+      );
+      const cumPath = await this.writeVerifiedPng(
+        `ocum-s${seed}-${size}-n${frameCount}-f${i}-${BODY_PNG_ENCODER_VERSION}.png`,
+        cumPng,
+        size,
+        size
+      );
+      const overPath = await this.writeVerifiedPng(
+        `oover-s${seed}-${size}-n${frameCount}-f${i}-${BODY_PNG_ENCODER_VERSION}.png`,
+        overPng,
+        size,
+        size
+      );
+      writeMs += nowPerfMs() - tW0;
+      surfaceFrames.push(surfPath);
+      decalFrames.push(decalPath);
+      cumulusFrames.push(cumPath);
+      overcastFrames.push(overPath);
+      totalBytes += surfPng.length + decalPng.length + cumPng.length + overPng.length;
+      onProgress?.(i + 1, frameCount);
+    }
+    const measurement = {
+      key,
+      size,
+      frameCount,
+      surfaceMs,
+      decalMs,
+      cloudMs,
+      writeMs,
+      totalMs: nowPerfMs() - tAll0,
+      totalBytes
+    };
+    const bundle = {
+      key,
+      size,
+      frameCount,
+      surfaceFrames,
+      decalFrames,
+      cumulusFrames,
+      overcastFrames,
+      measurement
+    };
+    this.onionBundles.set(key, bundle);
+    return bundle;
   }
   async preparePlanetSizes(spec, yieldFn) {
     const pixels = {};
@@ -14349,11 +14731,27 @@ function createInitialDebugState() {
     stressCount: 20,
     stressPulse: true,
     showFps: false,
-    liveUpdatesWithoutRegen: 0
+    liveUpdatesWithoutRegen: 0,
+    onionSize: 96,
+    onionFrameCount: 16,
+    onionTickRateHz: 4,
+    onionMotion: "all",
+    onionStressCount: 1,
+    onionShowSurface: true,
+    onionShowDecal: true,
+    onionShowClouds: true,
+    onionShowMoons: true,
+    onionTick: 0
   };
 }
 function needsSurfaceRegen(action) {
   return action.type === "set-seed" || action.type === "step-seed" || action.type === "set-biome" || action.type === "toggle-rings";
+}
+function needsOnionRegen(action) {
+  return action.type === "set-seed" || action.type === "step-seed" || action.type === "set-biome" || action.type === "set-onion-size" || action.type === "set-onion-frames" || action.type === "set-section" && action.section === "onion";
+}
+function needsOnionTimerSync(action) {
+  return action.type === "set-section" || action.type === "set-onion-rate" || action.type === "set-onion-motion";
 }
 function reduceDebugState(state, action) {
   switch (action.type) {
@@ -14361,7 +14759,7 @@ function reduceDebugState(state, action) {
       return {
         ...state,
         section: action.section,
-        showFps: action.section === "stress" ? true : state.showFps
+        showFps: action.section === "stress" || action.section === "onion" ? true : state.showFps
       };
     case "set-seed":
       return {
@@ -14421,12 +14819,51 @@ function reduceDebugState(state, action) {
         ...state,
         showFps: !state.showFps
       };
+    case "set-onion-size":
+      return {
+        ...state,
+        onionSize: action.size
+      };
+    case "set-onion-frames":
+      return {
+        ...state,
+        onionFrameCount: action.frameCount,
+        onionTick: 0
+      };
+    case "set-onion-rate":
+      return {
+        ...state,
+        onionTickRateHz: action.tickRateHz
+      };
+    case "set-onion-motion":
+      return {
+        ...state,
+        onionMotion: action.mode
+      };
+    case "set-onion-stress-count":
+      return {
+        ...state,
+        onionStressCount: action.count
+      };
+    case "toggle-onion-layer":
+      return {
+        ...state,
+        onionShowSurface: action.layer === "surface" ? !state.onionShowSurface : state.onionShowSurface,
+        onionShowDecal: action.layer === "decal" ? !state.onionShowDecal : state.onionShowDecal,
+        onionShowClouds: action.layer === "clouds" ? !state.onionShowClouds : state.onionShowClouds,
+        onionShowMoons: action.layer === "moons" ? !state.onionShowMoons : state.onionShowMoons
+      };
+    case "onion-tick":
+      return {
+        ...state,
+        onionTick: (state.onionTick + 1) % 1e6
+      };
   }
 }
 
 // src/mods/simian-space/views/debug/index.ts
-import { h_flex as h_flex58 } from "gpui-base";
-import { div as div74 } from "gpui-kit";
+import { h_flex as h_flex60 } from "gpui-base";
+import { div as div76 } from "gpui-kit";
 
 // src/mods/simian-space/views/debug/layout.ts
 import { v_flex as v_flex44 } from "gpui-base";
@@ -14801,6 +15238,14 @@ function renderSectionRow(props2, chip) {
     })
   ).child(
     chip(
+      "debug-sec-onion",
+      "4. Onion",
+      state.section === "onion",
+      { type: "set-section", section: "onion" },
+      "Nested rotating spheres (surface, decal, clouds, and depth-sorted moon shell)"
+    )
+  ).child(
+    chip(
       "debug-toggle-fps",
       state.showFps ? "FPS HUD: On" : "FPS HUD: Off",
       state.showFps,
@@ -14891,9 +15336,9 @@ function controlRow(t, title, items) {
   ).children(items);
 }
 
-// src/mods/simian-space/views/debug/parts/orbit-stage.ts
-import { h_flex as h_flex55 } from "gpui-base";
-import { div as div70, svg as svg11 } from "gpui-kit";
+// src/mods/simian-space/views/debug/parts/onion-stage.ts
+import { h_flex as h_flex56, v_flex as v_flex46 } from "gpui-base";
+import { div as div71, image as image6, PathBuilder as PathBuilder3 } from "gpui-kit";
 
 // src/mods/simian-space/bodies/generated-body.ts
 import { div as div68, image as image5, PathBuilder as PathBuilder2 } from "gpui-kit";
@@ -14988,13 +15433,592 @@ function buildNotReportedOverlays(t, slot, diameter, spec) {
   return overlays;
 }
 
+// src/mods/simian-space/views/debug/parts/onion-controls.ts
+import { h_flex as h_flex55 } from "gpui-base";
+import { div as div70 } from "gpui-kit";
+
+// src/mods/simian-space/ui/dot.ts
+import { div as div69 } from "gpui-kit";
+var DOT_TONE_COLOR = {
+  neutral: (t) => t.text,
+  muted: (t) => t.textMuted,
+  cyan: (t) => t.cyan,
+  link: (t) => t.link,
+  success: (t) => t.working,
+  warning: (t) => t.blocked,
+  info: (t) => t.done,
+  idle: (t) => t.idle,
+  danger: (t) => t.error,
+  amber: (t) => t.decision,
+  rose: (t) => t.cardFlag,
+  violet: (t) => t.discrepancy,
+  slate: (t) => t.paused,
+  indigo: (t) => t.eventInspection,
+  gold: (t) => t.familyHighlight
+};
+var DOT_SIZE_SPEC = {
+  xs: { diameter: SPACE.s4, radius: RADIUS.swatch, borderWidth: RULE.hairline },
+  sm: { diameter: CONTROL.dotSize, radius: RADIUS.dot, borderWidth: RULE.hairline },
+  md: { diameter: SPACE.s8, radius: SPACE.s4, borderWidth: RULE.strong }
+};
+function dot(t, options) {
+  const sizeSpec = DOT_SIZE_SPEC[options.size ?? "sm"];
+  const color = DOT_TONE_COLOR[options.tone](t);
+  const hollow = options.hollow === true;
+  let el = div69().w(sizeSpec.diameter).h(sizeSpec.diameter).rounded(sizeSpec.radius).flex_none();
+  if (hollow) {
+    el = el.border(sizeSpec.borderWidth).border_color(color);
+  } else {
+    el = el.bg(color);
+  }
+  if (options.id !== void 0) el = el.id(options.id);
+  if (options.tooltip !== void 0 && options.tooltip.length > 0) {
+    el = el.tooltip(options.tooltip);
+  }
+  return el;
+}
+
+// src/mods/simian-space/views/debug/parts/onion-controls.ts
+var CONTROL_LABEL_W2 = 84;
+var MOTION_MODES = [
+  { mode: "all", label: "All turning" },
+  { mode: "moons-only", label: "Moons only" },
+  { mode: "stopped", label: "Stopped (idle)" }
+];
+var LAYER_TOGGLES = [
+  { key: "surface", label: "Surface" },
+  { key: "decal", label: "Decal" },
+  { key: "clouds", label: "Clouds" },
+  { key: "moons", label: "Moons" }
+];
+function renderOnionControls(props2) {
+  const { t, state, onionLoading, onionProgress, reducedMotion, onDispatch } = props2;
+  const chip = (id, label, active, action, tip) => toggleChip(t, {
+    id,
+    label,
+    active,
+    compact: true,
+    ...tip !== void 0 ? { tooltip: tip } : {},
+    onClick: (cx) => onDispatch(action, cx)
+  });
+  const isTurning = state.onionMotion !== "stopped" && !reducedMotion;
+  const stepMs = Math.round(1e3 / state.onionTickRateHz);
+  const statusText = onionLoading ? onionProgress ?? "Building rotation frames..." : reducedMotion ? "Reduced motion active (timer stopped, 0 ticks/s)" : state.onionMotion === "stopped" ? "Stopped (timer cancelled, 0 ticks/s, idle bodies cost nothing)" : state.onionMotion === "moons-only" ? `Moons turning @ ${state.onionTickRateHz} Hz (surface static, tick #${state.onionTick})` : `All turning @ ${state.onionTickRateHz} Hz (${stepMs} ms native cross-fade, tick #${state.onionTick})`;
+  const layerActive = (key) => {
+    if (key === "surface") return state.onionShowSurface;
+    if (key === "decal") return state.onionShowDecal;
+    if (key === "clouds") return state.onionShowClouds;
+    return state.onionShowMoons;
+  };
+  return panel(t, {
+    surface: "dense",
+    tone: "neutral",
+    padding: "md",
+    gap: "compact",
+    itemZones: [
+      h_flex55().items_center().gap(SPACE.s8).flex_wrap().child(dot(t, { tone: onionLoading ? "warning" : isTurning ? "success" : "idle" })).child(
+        div70().id("debug-onion-status").text_size(TEXT_SIZE.caption).text_color(onionLoading ? t.blocked : isTurning ? t.text : t.textDim).child(statusText)
+      ),
+      controlRow2(t, "Frame set", [
+        ...ONION_FRAME_COUNTS.map(
+          (count) => chip(`debug-onion-frames-${count}`, `${count} frames`, state.onionFrameCount === count, {
+            type: "set-onion-frames",
+            frameCount: count
+          })
+        ),
+        div70().w(SPACE.s10),
+        div70().text_size(TEXT_SIZE.caption).font_medium().text_color(t.textMuted).child("Size:"),
+        ...ONION_SIZES.map(
+          (size) => chip(`debug-onion-size-${size}`, `${size} px`, state.onionSize === size, {
+            type: "set-onion-size",
+            size
+          })
+        )
+      ]),
+      controlRow2(t, "Tick rate", [
+        ...ONION_TICK_RATES.map(
+          (rate) => chip(`debug-onion-rate-${rate}`, `${rate} Hz`, state.onionTickRateHz === rate, {
+            type: "set-onion-rate",
+            tickRateHz: rate
+          })
+        ),
+        div70().w(SPACE.s10),
+        div70().text_size(TEXT_SIZE.caption).font_medium().text_color(t.textMuted).child("Motion:"),
+        ...MOTION_MODES.map(
+          ({ mode, label }) => chip(`debug-onion-motion-${mode}`, label, state.onionMotion === mode, {
+            type: "set-onion-motion",
+            mode
+          })
+        )
+      ]),
+      controlRow2(t, "Layers", [
+        ...LAYER_TOGGLES.map(
+          ({ key, label }) => chip(`debug-onion-layer-${key}`, label, layerActive(key), {
+            type: "toggle-onion-layer",
+            layer: key
+          })
+        ),
+        div70().w(SPACE.s10),
+        div70().text_size(TEXT_SIZE.caption).font_medium().text_color(t.textMuted).child("Bodies:"),
+        ...DEBUG_STRESS_COUNTS.map(
+          (count) => chip(
+            `debug-onion-stress-${count}`,
+            `${count} ${count === 1 ? "body" : "bodies"}`,
+            state.onionStressCount === count,
+            { type: "set-onion-stress-count", count }
+          )
+        )
+      ])
+    ]
+  });
+}
+function controlRow2(t, title, items) {
+  return h_flex55().items_center().gap(SPACE.s6).flex_wrap().child(
+    div70().w(CONTROL_LABEL_W2).text_size(TEXT_SIZE.caption).font_medium().text_color(t.textMuted).child(title)
+  ).children(items);
+}
+
+// src/mods/simian-space/views/debug/parts/onion-stage.ts
+var HERO_STAGE_MIN_W = 360;
+var HERO_STAGE_MIN_H = 276;
+var STRESS_TILE_SIZE = 54;
+var STRESS_PLANET_SIZE = 32;
+var MOON_ORBIT_RADIUS_RATIO = 2.35;
+var RING_STROKE_W = 1.25;
+var COL_SIZE_W = 92;
+var COL_NUM_W = 96;
+function renderDebugOnion(props2) {
+  const { t, state, onionMeasurements, onionLoading, onionProgress, reducedMotion, onDispatch } = props2;
+  return v_flex46().gap(SPACE.s12).child(renderHeroOnionPanel(props2)).child(
+    renderOnionControls({
+      t,
+      state,
+      onionLoading,
+      onionProgress,
+      reducedMotion,
+      onDispatch
+    })
+  ).when(state.onionStressCount > 1, (el) => el.child(renderOnionStressPanel(props2))).child(renderMeasurementsPanel(t, onionMeasurements));
+}
+function renderCrossfadePair(params) {
+  const { frames, step, turning, durationMs, diameter, left, top, targetOpacity, idPrefix } = params;
+  if (frames.length === 0 || targetOpacity <= 5e-3) return [];
+  const n = frames.length;
+  const curIdx = (step % n + n) % n;
+  const curPath = frames[curIdx];
+  if (curPath === void 0) return [];
+  if (!turning || n < 2) {
+    return [
+      image6(curPath).id(`${idPrefix}-static`).w(diameter).h(diameter).absolute().left(left).top(top).opacity(targetOpacity)
+    ];
+  }
+  const prevIdx = (curIdx - 1 + n) % n;
+  const prevPath = frames[prevIdx] ?? curPath;
+  const even = step % 2 === 0;
+  const pathA = even ? curPath : prevPath;
+  const pathB = even ? prevPath : curPath;
+  const opacityA = even ? targetOpacity : 0;
+  const opacityB = even ? 0 : targetOpacity;
+  return [
+    image6(pathA).id(`${idPrefix}-a`).w(diameter).h(diameter).absolute().left(left).top(top).opacity(opacityA).transition("opacity", { duration: durationMs, easing: "linear" }),
+    image6(pathB).id(`${idPrefix}-b`).w(diameter).h(diameter).absolute().left(left).top(top).opacity(opacityB).transition("opacity", { duration: durationMs, easing: "linear" })
+  ];
+}
+function buildPolylinePath(points) {
+  const builder = PathBuilder3.stroke(RING_STROKE_W);
+  const first = points[0];
+  if (first === void 0) return builder.build();
+  builder.move_to(first.x, first.y);
+  for (let i = 1; i < points.length; i += 1) {
+    const pt = points[i];
+    if (pt !== void 0) builder.line_to(pt.x, pt.y);
+  }
+  return builder.build();
+}
+function renderHeroOnionPanel(props2) {
+  const { t, state, bundle, onionBundle, error, reducedMotion } = props2;
+  const slot = state.onionSize;
+  const stageW = Math.max(HERO_STAGE_MIN_W, Math.round(slot * 2.15));
+  const stageH = Math.max(HERO_STAGE_MIN_H, Math.round(slot * 1.25));
+  const cx = stageW * 0.5;
+  const cy = stageH * 0.5;
+  const diameter = effectiveDiameterPx({ ...state.spec, size: slot, role: "planet" });
+  const baseRadiusPx = diameter * SPHERE_RADIUS_FRAC;
+  const insetLeft = Math.round(cx - diameter * 0.5);
+  const insetTop = Math.round(cy - diameter * 0.5);
+  const ringW = Math.round(diameter * RING_WIDTH_FRAC);
+  const ringLeft = Math.round(cx - ringW * 0.5);
+  const surfaceTurning = state.onionMotion === "all" && !reducedMotion;
+  const moonsTurning = state.onionMotion !== "stopped" && !reducedMotion;
+  const stepMs = Math.max(60, Math.round(1e3 / state.onionTickRateHz));
+  const surfaceStep = state.onionTick;
+  const cloudStep = Math.floor(state.onionTick / 2);
+  const moonAngleRad = moonsTurning ? state.onionTick / Math.max(1, state.onionFrameCount) * Math.PI * 2 : 0;
+  const moonLayer = createMoonShellLayer(
+    state.onionShowMoons ? state.moonCount : 0,
+    MOON_ORBIT_RADIUS_RATIO,
+    ONION_MOON_TILT_X,
+    ONION_MOON_TILT_Z,
+    moonAngleRad
+  );
+  const moonProj = projectOnionLayer(moonLayer, {
+    size: slot,
+    centerX: cx,
+    centerY: cy,
+    baseRadiusPx
+  });
+  const projectedMoons = moonProj.kind === "points" ? moonProj.points : [];
+  const polylines = state.onionShowMoons ? projectMoonShellRingPolylines(moonLayer, {
+    size: slot,
+    centerX: cx,
+    centerY: cy,
+    baseRadiusPx
+  }) : { back: [], front: [] };
+  const paint = globalThis.window.paint_path.bind(globalThis.window);
+  const backLayers = polylines.back.filter((seg) => seg.length >= 2).map(
+    (seg) => paint(buildPolylinePath(seg), t.cyan).absolute().inset_0().opacity(OPACITY.disabledText)
+  );
+  const frontLayers = polylines.front.filter((seg) => seg.length >= 2).map(
+    (seg) => paint(buildPolylinePath(seg), t.cyan).absolute().inset_0().opacity(OPACITY.ringFront)
+  );
+  const sortedMoons = [...projectedMoons].sort((a, b) => a.depth - b.depth);
+  for (let i = 0; i < sortedMoons.length; i += 1) {
+    const pt = sortedMoons[i];
+    if (pt === void 0) continue;
+    const profileIdx = GENERATED_MOON_PROFILES.findIndex((p) => p.id === pt.id);
+    const profile = GENERATED_MOON_PROFILES[Math.max(0, profileIdx)];
+    if (profile === void 0) continue;
+    const moonAsset = bundle?.moons[Math.max(0, profileIdx) % (bundle.moons.length || 1)] ?? null;
+    const moonSize = Math.max(14, Math.round(profile.slotSize * pt.scale));
+    const moonSpec = {
+      seed: state.spec.seed + profile.seedOffset,
+      size: moonSize,
+      biome: profile.biome,
+      rings: false,
+      role: "moon",
+      modelSize: profile.modelSize,
+      contextShare: profile.contextShare,
+      tokenRate: state.spec.tokenRate
+    };
+    const moonEl = div71().absolute().left(Math.round(pt.x - moonSize * 0.5)).top(Math.round(pt.y - moonSize * 0.5)).w(moonSize).h(moonSize).child(
+      generatedBody(t, moonSpec, {
+        pixels: moonAsset?.pixels ?? bundle?.pixels[32] ?? null,
+        failureReason: error
+      })
+    );
+    if (pt.inFront) {
+      frontLayers.push(moonEl);
+    } else {
+      backLayers.push(moonEl);
+    }
+  }
+  const bodyLayers = [];
+  const staticPx = bundle?.pixels[slot] ?? null;
+  if (state.spec.rings && staticPx?.ringBack !== null && staticPx?.ringBack !== void 0) {
+    bodyLayers.push(
+      image6(staticPx.ringBack).w(ringW).h(diameter).absolute().left(ringLeft).top(insetTop)
+    );
+  }
+  if (error !== null || onionBundle === null) {
+    bodyLayers.push(
+      div71().absolute().left(Math.round(cx - slot * 0.5)).top(Math.round(cy - slot * 0.5)).child(
+        generatedBody(
+          t,
+          { ...state.spec, size: slot },
+          {
+            pixels: error !== null ? null : staticPx,
+            failureReason: error
+          }
+        )
+      )
+    );
+  } else {
+    const clouds = cloudOpacities(state.spec.contextShare);
+    if (state.onionShowSurface) {
+      bodyLayers.push(
+        ...renderCrossfadePair({
+          idPrefix: "onion-surf",
+          frames: onionBundle.surfaceFrames,
+          step: surfaceStep,
+          turning: surfaceTurning,
+          durationMs: stepMs,
+          diameter,
+          left: insetLeft,
+          top: insetTop,
+          targetOpacity: OPACITY.full
+        })
+      );
+    }
+    if (state.onionShowDecal) {
+      bodyLayers.push(
+        ...renderCrossfadePair({
+          idPrefix: "onion-decal",
+          frames: onionBundle.decalFrames,
+          step: surfaceStep,
+          turning: surfaceTurning,
+          durationMs: stepMs,
+          diameter,
+          left: insetLeft,
+          top: insetTop,
+          targetOpacity: OPACITY.full
+        })
+      );
+    }
+    if (state.onionShowClouds) {
+      bodyLayers.push(
+        ...renderCrossfadePair({
+          idPrefix: "onion-cum",
+          frames: onionBundle.cumulusFrames,
+          step: cloudStep,
+          turning: surfaceTurning,
+          durationMs: stepMs * 2,
+          diameter,
+          left: insetLeft,
+          top: insetTop,
+          targetOpacity: clouds.cumulusOpacity
+        })
+      );
+      bodyLayers.push(
+        ...renderCrossfadePair({
+          idPrefix: "onion-over",
+          frames: onionBundle.overcastFrames,
+          step: cloudStep,
+          turning: surfaceTurning,
+          durationMs: stepMs * 2,
+          diameter,
+          left: insetLeft,
+          top: insetTop,
+          targetOpacity: clouds.overcastOpacity
+        })
+      );
+    }
+  }
+  if (state.spec.rings && staticPx?.ringFront !== null && staticPx?.ringFront !== void 0) {
+    bodyLayers.push(
+      image6(staticPx.ringFront).w(ringW).h(diameter).absolute().left(ringLeft).top(insetTop)
+    );
+  }
+  const stage = div71().id("debug-onion-stage").relative().w(stageW).h(stageH).bg(t.canvasBg).border(RULE.hairline).border_color(t.hairline).overflow_hidden().children(backLayers).children(bodyLayers).children(frontLayers);
+  const nFrames = onionBundle?.frameCount ?? state.onionFrameCount;
+  const surfIdx = surfaceStep % nFrames;
+  const cloudIdx = cloudStep % nFrames;
+  const layerChips = [
+    badge(t, {
+      label: `1. Surface r=1.00 · f${surfIdx}/${nFrames} · tilt +11 deg`,
+      variant: "chip",
+      size: "xs",
+      tone: state.onionShowSurface ? "cyan" : "neutral"
+    }),
+    badge(t, {
+      label: `2. Decal r=1.015 · f${surfIdx}/${nFrames} · wraps limb & hides on far side`,
+      variant: "chip",
+      size: "xs",
+      tone: state.onionShowDecal ? "success" : "neutral"
+    }),
+    badge(t, {
+      label: `3. Clouds r=1.02 · f${cloudIdx}/${nFrames} · 0.5x rate, cross-tilted axis`,
+      variant: "chip",
+      size: "xs",
+      tone: state.onionShowClouds ? "link" : "neutral"
+    }),
+    badge(t, {
+      label: `4. Moon shell r=${MOON_ORBIT_RADIUS_RATIO.toFixed(2)} · ${projectedMoons.length} points · depth-ordered`,
+      variant: "chip",
+      size: "xs",
+      tone: state.onionShowMoons ? "info" : "neutral"
+    }),
+    ...sortedMoons.map(
+      (pt) => badge(t, {
+        label: `${pt.id.toUpperCase()} z=${pt.depth.toFixed(2)} (${pt.inFront ? "front" : "back"})`,
+        variant: "chip",
+        size: "xs",
+        tone: pt.inFront ? "cyan" : "neutral"
+      })
+    )
+  ];
+  return panel(t, {
+    surface: "dense",
+    tone: "neutral",
+    padding: "md",
+    gap: "md",
+    headerZone: sectionEyebrow(
+      t,
+      "Onion: nested rotating spheres",
+      "Fixed upper-left view light · inside-out layers · depth-sorted moon shell"
+    ),
+    contentZone: h_flex56().gap(SPACE.s14).items_start().flex_wrap().child(stage).child(v_flex46().gap(SPACE.s6).flex_1().children(layerChips))
+  });
+}
+function renderOnionStressPanel(props2) {
+  const { t, state, bundle, onionBundle, onionStressBundle, error, reducedMotion } = props2;
+  const activeSet = onionStressBundle ?? (onionBundle?.size === 32 ? onionBundle : null);
+  const surfaceTurning = state.onionMotion === "all" && !reducedMotion;
+  const moonsTurning = state.onionMotion !== "stopped" && !reducedMotion;
+  const stepMs = Math.max(60, Math.round(1e3 / state.onionTickRateHz));
+  const clouds = cloudOpacities(state.spec.contextShare);
+  const items = [];
+  for (let i = 0; i < state.onionStressCount; i += 1) {
+    const phase = i % Math.max(1, state.onionFrameCount);
+    const surfStep = state.onionTick + phase;
+    const cloudStep = Math.floor((state.onionTick + phase) / 2);
+    const center = STRESS_TILE_SIZE * 0.5;
+    const inset = Math.round(center - STRESS_PLANET_SIZE * 0.5);
+    const moonAngle = moonsTurning ? (state.onionTick + phase) / Math.max(1, state.onionFrameCount) * Math.PI * 2 : phase;
+    const mLayer = createMoonShellLayer(
+      state.onionShowMoons ? Math.min(2, Math.max(1, state.moonCount)) : 0,
+      1.95,
+      ONION_MOON_TILT_X,
+      ONION_MOON_TILT_Z,
+      moonAngle
+    );
+    const mProj = projectOnionLayer(mLayer, {
+      size: STRESS_TILE_SIZE,
+      centerX: center,
+      centerY: center,
+      baseRadiusPx: STRESS_PLANET_SIZE * SPHERE_RADIUS_FRAC
+    });
+    const mPts = mProj.kind === "points" ? mProj.points : [];
+    const backMoons = [];
+    const frontMoons = [];
+    const moonImg = bundle?.moons[i % (bundle.moons.length || 1)]?.pixels.surface ?? null;
+    for (const pt of mPts) {
+      const mEl = moonImg !== null ? image6(moonImg).w(SPACE.s10).h(SPACE.s10).absolute().left(Math.round(pt.x - SPACE.s5)).top(Math.round(pt.y - SPACE.s5)) : div71().w(SPACE.s6).h(SPACE.s6).rounded_full().bg(t.cyan).absolute().left(Math.round(pt.x - SPACE.s3)).top(Math.round(pt.y - SPACE.s3));
+      if (pt.inFront) {
+        frontMoons.push(mEl);
+      } else {
+        backMoons.push(mEl);
+      }
+    }
+    const coreLayers = [];
+    if (error !== null || activeSet === null) {
+      coreLayers.push(
+        div71().absolute().left(inset).top(inset).child(
+          generatedBody(
+            t,
+            { ...state.spec, size: STRESS_PLANET_SIZE },
+            {
+              pixels: error !== null ? null : bundle?.pixels[32] ?? null,
+              failureReason: error
+            }
+          )
+        )
+      );
+    } else {
+      if (state.onionShowSurface) {
+        coreLayers.push(
+          ...renderCrossfadePair({
+            idPrefix: `os-${i}-s`,
+            frames: activeSet.surfaceFrames,
+            step: surfStep,
+            turning: surfaceTurning,
+            durationMs: stepMs,
+            diameter: STRESS_PLANET_SIZE,
+            left: inset,
+            top: inset,
+            targetOpacity: OPACITY.full
+          })
+        );
+      }
+      if (state.onionShowDecal) {
+        coreLayers.push(
+          ...renderCrossfadePair({
+            idPrefix: `os-${i}-d`,
+            frames: activeSet.decalFrames,
+            step: surfStep,
+            turning: surfaceTurning,
+            durationMs: stepMs,
+            diameter: STRESS_PLANET_SIZE,
+            left: inset,
+            top: inset,
+            targetOpacity: OPACITY.full
+          })
+        );
+      }
+      if (state.onionShowClouds && clouds.cumulusOpacity > 5e-3) {
+        coreLayers.push(
+          ...renderCrossfadePair({
+            idPrefix: `os-${i}-c`,
+            frames: activeSet.cumulusFrames,
+            step: cloudStep,
+            turning: surfaceTurning,
+            durationMs: stepMs * 2,
+            diameter: STRESS_PLANET_SIZE,
+            left: inset,
+            top: inset,
+            targetOpacity: clouds.cumulusOpacity
+          })
+        );
+      }
+    }
+    items.push(
+      div71().relative().w(STRESS_TILE_SIZE).h(STRESS_TILE_SIZE).children(backMoons).children(coreLayers).children(frontMoons)
+    );
+  }
+  return panel(t, {
+    surface: "dense",
+    tone: "neutral",
+    padding: "md",
+    gap: "sm",
+    headerZone: sectionEyebrow(
+      t,
+      `Onion stress grid (${state.onionStressCount} bodies @ ${state.onionTickRateHz} Hz)`,
+      state.onionMotion === "moons-only" ? "Moons turning only (static surfaces)" : state.onionMotion === "stopped" ? "Stopped (zero script ticks)" : "All nested layers turning with native cross-fade"
+    ),
+    contentZone: h_flex56().id("debug-onion-stress-grid").gap(SPACE.s4).flex_wrap().p(SPACE.s8).bg(t.canvasBg).border(RULE.hairline).border_color(t.hairline).children(items)
+  });
+}
+function renderMeasurementsPanel(t, measurements) {
+  const rows = measurements.length === 0 ? [
+    div71().text_size(TEXT_SIZE.compact).text_color(t.textDim).child("Select 32, 96, or 256 px above to measure one-off build time and disk use.")
+  ] : measurements.map(
+    (row) => h_flex56().gap(SPACE.s10).py(SPACE.s4).border_b(RULE.hairline).border_color(t.hairline).text_size(TEXT_SIZE.compact).text_color(t.textMuted).flex_wrap().child(
+      div71().w(COL_SIZE_W).font_semibold().text_color(t.text).child(`${row.size} px × ${row.frameCount}f`)
+    ).child(
+      div71().w(COL_NUM_W).child(`Surf: ${formatMs2(row.surfaceMs)}`)
+    ).child(
+      div71().w(COL_NUM_W).child(`Decal: ${formatMs2(row.decalMs)}`)
+    ).child(
+      div71().w(COL_NUM_W).child(`Clouds: ${formatMs2(row.cloudMs)}`)
+    ).child(
+      div71().w(COL_NUM_W).child(`I/O: ${formatMs2(row.writeMs)}`)
+    ).child(
+      div71().w(COL_NUM_W).child(`Total: ${formatMs2(row.totalMs)}`)
+    ).child(
+      div71().w(COL_NUM_W).text_color(t.text).child(`Disk: ${formatBytes(row.totalBytes)}`)
+    )
+  );
+  return panel(t, {
+    surface: "dense",
+    tone: "neutral",
+    padding: "md",
+    gap: "sm",
+    headerZone: sectionEyebrow(
+      t,
+      "One-off frame-set build cost and disk use",
+      "4 PNGs per frame (surface, decal, cumulus, overcast)"
+    ),
+    itemZones: rows
+  });
+}
+function formatMs2(ms) {
+  return `${ms.toFixed(ms >= 10 ? 1 : 2)} ms`;
+}
+function formatBytes(bytes) {
+  if (bytes >= 1024 * 1024) return `${(bytes / (1024 * 1024)).toFixed(2)} MB`;
+  return `${(bytes / 1024).toFixed(1)} KB`;
+}
+
+// src/mods/simian-space/views/debug/parts/orbit-stage.ts
+import { h_flex as h_flex57 } from "gpui-base";
+import { div as div73, svg as svg11 } from "gpui-kit";
+
 // src/mods/simian-space/views/debug/parts/orbit-arc.ts
-import { PathBuilder as PathBuilder3 } from "gpui-kit";
+import { PathBuilder as PathBuilder4 } from "gpui-kit";
 var SOLID_ARC_STROKE_W = 1.25;
 var DASHED_ARC_STROKE_W = 1.5;
 var DASHED_ARC_PATTERN = [5, 4];
 function buildEllipseArc(cx, cy, rx, ry, half, dashed) {
-  const builder = PathBuilder3.stroke(dashed ? DASHED_ARC_STROKE_W : SOLID_ARC_STROKE_W);
+  const builder = PathBuilder4.stroke(dashed ? DASHED_ARC_STROKE_W : SOLID_ARC_STROKE_W);
   if (dashed) {
     builder.dash_array([...DASHED_ARC_PATTERN]);
   }
@@ -15002,7 +16026,7 @@ function buildEllipseArc(cx, cy, rx, ry, half, dashed) {
 }
 
 // src/mods/simian-space/views/debug/parts/rate-legend-card.ts
-import { div as div69, svg as svg10 } from "gpui-kit";
+import { div as div72, svg as svg10 } from "gpui-kit";
 var LEGEND_STAGE_W = 96;
 var LEGEND_STAGE_H = 44;
 var LEGEND_RX = 38;
@@ -15022,9 +16046,9 @@ function renderRateLegendCard(t, options) {
     fullWidth: false,
     padding: "sm",
     gap: "tiny",
-    headerZone: div69().text_size(TEXT_SIZE.caption).font_semibold().text_color(t.text).child(title),
+    headerZone: div72().text_size(TEXT_SIZE.caption).font_semibold().text_color(t.text).child(title),
     contentZone: renderLegendStage(t, kind, orbitSpinSvg, reducedMotion),
-    footerZone: div69().text_size(TEXT_SIZE.mini).text_color(t.textDim).child(subtitle)
+    footerZone: div72().text_size(TEXT_SIZE.mini).text_color(t.textDim).child(subtitle)
   });
 }
 function renderLegendStage(t, kind, orbitSpinSvg, reducedMotion) {
@@ -15033,10 +16057,10 @@ function renderLegendStage(t, kind, orbitSpinSvg, reducedMotion) {
   const cy = LEGEND_STAGE_H * 0.5;
   const dashed = kind === "not-reported";
   const trackColor = kind === "active" ? t.cyan : kind === "idle" ? t.idle : t.blocked;
-  return div69().relative().w(LEGEND_STAGE_W).h(LEGEND_STAGE_H).bg(t.canvasBg).child(
+  return div72().relative().w(LEGEND_STAGE_W).h(LEGEND_STAGE_H).bg(t.canvasBg).child(
     paint(buildEllipseArc(cx, cy, LEGEND_RX, LEGEND_RY, "back", dashed), trackColor).absolute().inset_0().opacity(OPACITY.ringSubtle)
   ).child(
-    div69().w(CONTROL.glyphSlotW).h(CONTROL.glyphSlotW).rounded_full().bg(t.working).border(RULE.hairline).border_color(t.cyan).absolute().left(cx - LEGEND_PLANET_HALF).top(cy - LEGEND_PLANET_HALF)
+    div72().w(CONTROL.glyphSlotW).h(CONTROL.glyphSlotW).rounded_full().bg(t.working).border(RULE.hairline).border_color(t.cyan).absolute().left(cx - LEGEND_PLANET_HALF).top(cy - LEGEND_PLANET_HALF)
   ).child(
     paint(buildEllipseArc(cx, cy, LEGEND_RX, LEGEND_RY, "front", dashed), trackColor).absolute().inset_0().opacity(OPACITY.ringLegendFront)
   ).when(
@@ -15048,12 +16072,12 @@ function renderLegendStage(t, kind, orbitSpinSvg, reducedMotion) {
 }
 function renderLegendMarker(t, kind, cx, cy) {
   if (kind === "active") {
-    return div69().w(LEGEND_DOT_SIZE).h(LEGEND_DOT_SIZE).rounded_full().bg(t.cyan).absolute().left(cx + LEGEND_RX - LEGEND_DOT_HALF).top(cy - LEGEND_DOT_HALF);
+    return div72().w(LEGEND_DOT_SIZE).h(LEGEND_DOT_SIZE).rounded_full().bg(t.cyan).absolute().left(cx + LEGEND_RX - LEGEND_DOT_HALF).top(cy - LEGEND_DOT_HALF);
   }
   if (kind === "idle") {
-    return div69().w(LEGEND_DOT_SIZE).h(LEGEND_DOT_SIZE).rounded_full().bg(t.idle).border(RULE.hairline).border_color(t.textMuted).absolute().left(cx + LEGEND_RX - LEGEND_DOT_HALF).top(cy - LEGEND_DOT_HALF);
+    return div72().w(LEGEND_DOT_SIZE).h(LEGEND_DOT_SIZE).rounded_full().bg(t.idle).border(RULE.hairline).border_color(t.textMuted).absolute().left(cx + LEGEND_RX - LEGEND_DOT_HALF).top(cy - LEGEND_DOT_HALF);
   }
-  return div69().w(CONTROL.alertBadgeSmSize).h(CONTROL.alertBadgeSmSize).rounded_full().bg(t.canvasBg).border(RULE.medium).border_color(t.blocked).flex().items_center().justify_center().text_size(TEXT_SIZE.tiny).font_semibold().text_color(t.blocked).absolute().left(cx + LEGEND_RX - LEGEND_BADGE_HALF).top(cy - LEGEND_BADGE_HALF).child("?");
+  return div72().w(CONTROL.alertBadgeSmSize).h(CONTROL.alertBadgeSmSize).rounded_full().bg(t.canvasBg).border(RULE.medium).border_color(t.blocked).flex().items_center().justify_center().text_size(TEXT_SIZE.tiny).font_semibold().text_color(t.blocked).absolute().left(cx + LEGEND_RX - LEGEND_BADGE_HALF).top(cy - LEGEND_BADGE_HALF).child("?");
 }
 
 // src/mods/simian-space/views/debug/parts/orbit-stage.ts
@@ -15094,7 +16118,7 @@ function renderDebugOrbitStage(props2) {
   if (spinOverlay !== null) {
     frontLayers.push(spinOverlay);
   }
-  const planetEl = div70().absolute().left(Math.round(cx - ORBIT_PLANET_SLOT * 0.5)).top(Math.round(cy - ORBIT_PLANET_SLOT * 0.5)).child(
+  const planetEl = div73().absolute().left(Math.round(cx - ORBIT_PLANET_SLOT * 0.5)).top(Math.round(cy - ORBIT_PLANET_SLOT * 0.5)).child(
     generatedBody(
       t,
       { ...spec, size: ORBIT_PLANET_SLOT, role: "planet" },
@@ -15106,7 +16130,7 @@ function renderDebugOrbitStage(props2) {
       }
     )
   );
-  const stage = div70().id("debug-orbit-stage").relative().w(ORBIT_STAGE_W).h(ORBIT_STAGE_H).bg(t.canvasBg).border(RULE.hairline).border_color(t.hairline).overflow_hidden().children(backLayers).child(planetEl).children(frontLayers);
+  const stage = div73().id("debug-orbit-stage").relative().w(ORBIT_STAGE_W).h(ORBIT_STAGE_H).bg(t.canvasBg).border(RULE.hairline).border_color(t.hairline).overflow_hidden().children(backLayers).child(planetEl).children(frontLayers);
   const statusSummary = formatOrbitStatusSummary(spec.tokenRate, rateNotReported, isIdle, periodMs);
   const legendRow = renderRateLegendRow(t, bundle?.orbitSpinSvg ?? null, reducedMotion);
   return panel(t, {
@@ -15115,8 +16139,8 @@ function renderDebugOrbitStage(props2) {
     padding: "md",
     gap: "md",
     headerZone: sectionEyebrow(t, "Orbital ring & generated moons", statusSummary),
-    contentZone: h_flex55().gap(SPACE.s12).items_start().flex_wrap().child(stage).child(legendRow),
-    footerZone: moonLabels.length > 0 ? h_flex55().gap(SPACE.s6).flex_wrap().children(moonLabels) : null
+    contentZone: h_flex57().gap(SPACE.s12).items_start().flex_wrap().child(stage).child(legendRow),
+    footerZone: moonLabels.length > 0 ? h_flex57().gap(SPACE.s6).flex_wrap().children(moonLabels) : null
   });
 }
 function buildOrbitMoonLayers(props2, cx, cy, rateNotReported, isIdle) {
@@ -15172,12 +16196,12 @@ function buildOrbitMoonLayers(props2, cx, cy, rateNotReported, isIdle) {
   return { backLayers, frontLayers, moonLabels };
 }
 function renderOrbitMoon(t, moonSpec, pixels, error, left, top, rateNotReported) {
-  return div70().absolute().left(left).top(top).w(moonSpec.size).h(moonSpec.size).child(generatedBody(t, moonSpec, { pixels, failureReason: error })).when(
+  return div73().absolute().left(left).top(top).w(moonSpec.size).h(moonSpec.size).child(generatedBody(t, moonSpec, { pixels, failureReason: error })).when(
     rateNotReported,
     (el) => el.child(
-      div70().absolute().inset_0().rounded_full().border(RULE.medium).border_color(t.blocked)
+      div73().absolute().inset_0().rounded_full().border(RULE.medium).border_color(t.blocked)
     ).child(
-      div70().absolute().right(MOON_BADGE_OFFSET).top(MOON_BADGE_OFFSET).w(MOON_BADGE_SIZE).h(MOON_BADGE_SIZE).rounded_full().bg(t.canvasBg).border(RULE.hairline).border_color(t.blocked).flex().items_center().justify_center().text_size(TEXT_SIZE.nano).font_semibold().text_color(t.blocked).child("?")
+      div73().absolute().right(MOON_BADGE_OFFSET).top(MOON_BADGE_OFFSET).w(MOON_BADGE_SIZE).h(MOON_BADGE_SIZE).rounded_full().bg(t.canvasBg).border(RULE.hairline).border_color(t.blocked).flex().items_center().justify_center().text_size(TEXT_SIZE.nano).font_semibold().text_color(t.blocked).child("?")
     )
   );
 }
@@ -15193,7 +16217,7 @@ function renderSpinOverlay(t, bundle, moonCount, cx, cy, periodMs, rateNotReport
   return null;
 }
 function renderRateLegendRow(t, orbitSpinSvg, reducedMotion) {
-  return h_flex55().gap(SPACE.s8).flex_wrap().child(
+  return h_flex57().gap(SPACE.s8).flex_wrap().child(
     renderRateLegendCard(t, {
       title: "Active (> 0 tok/s)",
       subtitle: "Solid cyan track · native spin",
@@ -15230,8 +16254,8 @@ function formatOrbitStatusSummary(tokenRate, rateNotReported, isIdle, periodMs) 
 }
 
 // src/mods/simian-space/views/debug/parts/showcase.ts
-import { h_flex as h_flex56, v_flex as v_flex46 } from "gpui-base";
-import { div as div71 } from "gpui-kit";
+import { h_flex as h_flex58, v_flex as v_flex47 } from "gpui-base";
+import { div as div74 } from "gpui-kit";
 var SIZE_FRAME_PAD = 12;
 var SIZE_FRAME_MIN_W = 88;
 var SIZE_FRAME_MIN_H = 72;
@@ -15245,7 +16269,7 @@ function renderDebugShowcase(props2) {
   const notReportedCards = buildNotReportedCases(spec).map(
     (item) => renderNotReportedCard(t, item, bundle, error)
   );
-  return v_flex46().gap(SPACE.s12).child(
+  return v_flex47().gap(SPACE.s12).child(
     panel(t, {
       surface: "dense",
       tone: "neutral",
@@ -15256,7 +16280,7 @@ function renderDebugShowcase(props2) {
         "Computed-pixel body (16, 32, 96, 256 px)",
         "Fixed upper-left light · separate cloud PNGs"
       ),
-      contentZone: h_flex56().gap(SPACE.s10).items_end().flex_wrap().children(sizeCards)
+      contentZone: h_flex58().gap(SPACE.s10).items_end().flex_wrap().children(sizeCards)
     })
   ).child(
     panel(t, {
@@ -15269,7 +16293,7 @@ function renderDebugShowcase(props2) {
         "Designed 'Not reported' states (96 px)",
         "Missing data stays distinct from healthy defaults"
       ),
-      contentZone: h_flex56().gap(SPACE.s10).flex_wrap().children(notReportedCards)
+      contentZone: h_flex58().gap(SPACE.s10).flex_wrap().children(notReportedCards)
     })
   );
 }
@@ -15284,8 +16308,8 @@ function renderSizeCard(t, spec, bundle, error, size) {
     align: "center",
     padding: "compact",
     gap: "sm",
-    headerZone: h_flex56().w_full().justify_between().gap(SPACE.s8).child(div71().text_size(TEXT_SIZE.body).font_semibold().text_color(t.text).child(`${size} px`)).child(div71().text_size(TEXT_SIZE.tag).text_color(t.textDim).child(costText)),
-    contentZone: div71().flex().items_center().justify_center().w(Math.max(size + SIZE_FRAME_PAD, SIZE_FRAME_MIN_W)).h(Math.max(size + SIZE_FRAME_PAD, SIZE_FRAME_MIN_H)).bg(t.canvasBg).border(RULE.hairline).border_color(t.hairline).child(
+    headerZone: h_flex58().w_full().justify_between().gap(SPACE.s8).child(div74().text_size(TEXT_SIZE.body).font_semibold().text_color(t.text).child(`${size} px`)).child(div74().text_size(TEXT_SIZE.tag).text_color(t.textDim).child(costText)),
+    contentZone: div74().flex().items_center().justify_center().w(Math.max(size + SIZE_FRAME_PAD, SIZE_FRAME_MIN_W)).h(Math.max(size + SIZE_FRAME_PAD, SIZE_FRAME_MIN_H)).bg(t.canvasBg).border(RULE.hairline).border_color(t.hairline).child(
       generatedBody(
         t,
         { ...spec, size },
@@ -15308,14 +16332,14 @@ function renderNotReportedCard(t, item, bundle, error) {
     minWidth: NOT_REPORTED_CARD_MIN_W,
     padding: "sm",
     gap: "tight",
-    headerZone: div71().text_size(TEXT_SIZE.compact).font_semibold().text_color(t.text).child(item.title),
-    contentZone: div71().flex().items_center().justify_center().w(NOT_REPORTED_FRAME_W).h(NOT_REPORTED_FRAME_H).bg(t.canvasBg).border(RULE.hairline).border_color(t.hairline).child(
+    headerZone: div74().text_size(TEXT_SIZE.compact).font_semibold().text_color(t.text).child(item.title),
+    contentZone: div74().flex().items_center().justify_center().w(NOT_REPORTED_FRAME_W).h(NOT_REPORTED_FRAME_H).bg(t.canvasBg).border(RULE.hairline).border_color(t.hairline).child(
       generatedBody(t, item.spec, {
         pixels: bundle?.pixels[NOT_REPORTED_SIZE] ?? null,
         failureReason: error
       })
     ),
-    footerZone: div71().text_size(TEXT_SIZE.tag).text_color(t.textDim).child(item.detail)
+    footerZone: div74().text_size(TEXT_SIZE.tag).text_color(t.textDim).child(item.detail)
   });
 }
 function buildNotReportedCases(spec) {
@@ -15354,51 +16378,8 @@ function buildNotReportedCases(spec) {
 }
 
 // src/mods/simian-space/views/debug/parts/stress.ts
-import { h_flex as h_flex57, v_flex as v_flex47 } from "gpui-base";
-import { div as div73 } from "gpui-kit";
-
-// src/mods/simian-space/ui/dot.ts
-import { div as div72 } from "gpui-kit";
-var DOT_TONE_COLOR = {
-  neutral: (t) => t.text,
-  muted: (t) => t.textMuted,
-  cyan: (t) => t.cyan,
-  link: (t) => t.link,
-  success: (t) => t.working,
-  warning: (t) => t.blocked,
-  info: (t) => t.done,
-  idle: (t) => t.idle,
-  danger: (t) => t.error,
-  amber: (t) => t.decision,
-  rose: (t) => t.cardFlag,
-  violet: (t) => t.discrepancy,
-  slate: (t) => t.paused,
-  indigo: (t) => t.eventInspection,
-  gold: (t) => t.familyHighlight
-};
-var DOT_SIZE_SPEC = {
-  xs: { diameter: SPACE.s4, radius: RADIUS.swatch, borderWidth: RULE.hairline },
-  sm: { diameter: CONTROL.dotSize, radius: RADIUS.dot, borderWidth: RULE.hairline },
-  md: { diameter: SPACE.s8, radius: SPACE.s4, borderWidth: RULE.strong }
-};
-function dot(t, options) {
-  const sizeSpec = DOT_SIZE_SPEC[options.size ?? "sm"];
-  const color = DOT_TONE_COLOR[options.tone](t);
-  const hollow = options.hollow === true;
-  let el = div72().w(sizeSpec.diameter).h(sizeSpec.diameter).rounded(sizeSpec.radius).flex_none();
-  if (hollow) {
-    el = el.border(sizeSpec.borderWidth).border_color(color);
-  } else {
-    el = el.bg(color);
-  }
-  if (options.id !== void 0) el = el.id(options.id);
-  if (options.tooltip !== void 0 && options.tooltip.length > 0) {
-    el = el.tooltip(options.tooltip);
-  }
-  return el;
-}
-
-// src/mods/simian-space/views/debug/parts/stress.ts
+import { h_flex as h_flex59, v_flex as v_flex48 } from "gpui-base";
+import { div as div75 } from "gpui-kit";
 var TIMING_SIZE_W = 48;
 var TIMING_SURFACE_W = 120;
 var TIMING_CLOUD_W = 120;
@@ -15412,7 +16393,7 @@ function renderDebugStress(props2) {
   const items = buildStressBodies(props2);
   const timingRows = renderTimingRows(t, bundle);
   const pulseActive = state.stressPulse && !reducedMotion;
-  return v_flex47().gap(SPACE.s12).child(
+  return v_flex48().gap(SPACE.s12).child(
     panel(t, {
       surface: "dense",
       tone: "neutral",
@@ -15428,7 +16409,7 @@ function renderDebugStress(props2) {
       padding: "md",
       gap: "md",
       headerZone: renderStressHeader(props2, pulseActive),
-      contentZone: h_flex57().id("debug-stress-grid").gap(SPACE.s6).flex_wrap().p(SPACE.s8).bg(t.canvasBg).border(RULE.hairline).border_color(t.hairline).children(items)
+      contentZone: h_flex59().id("debug-stress-grid").gap(SPACE.s6).flex_wrap().p(SPACE.s8).bg(t.canvasBg).border(RULE.hairline).border_color(t.hairline).children(items)
     })
   );
 }
@@ -15467,14 +16448,14 @@ function renderTimingRows(t, bundle) {
     ];
   }
   return bundle.timings.map(
-    (row) => h_flex57().gap(SPACE.s14).py(SPACE.s4).border_b(RULE.hairline).border_color(t.hairline).text_size(TEXT_SIZE.compact).text_color(t.textMuted).child(div73().w(TIMING_SIZE_W).font_semibold().text_color(t.text).child(`${row.size} px`)).child(
-      div73().w(TIMING_SURFACE_W).child(`Surface: ${formatMs(row.surfaceMs)}`)
+    (row) => h_flex59().gap(SPACE.s14).py(SPACE.s4).border_b(RULE.hairline).border_color(t.hairline).text_size(TEXT_SIZE.compact).text_color(t.textMuted).child(div75().w(TIMING_SIZE_W).font_semibold().text_color(t.text).child(`${row.size} px`)).child(
+      div75().w(TIMING_SURFACE_W).child(`Surface: ${formatMs(row.surfaceMs)}`)
     ).child(
-      div73().w(TIMING_CLOUD_W).child(`Clouds: ${formatMs(row.cloudMs)}`)
+      div75().w(TIMING_CLOUD_W).child(`Clouds: ${formatMs(row.cloudMs)}`)
     ).child(
-      div73().w(TIMING_IO_W).child(`Disk I/O: ${formatMs(row.writeMs)}`)
+      div75().w(TIMING_IO_W).child(`Disk I/O: ${formatMs(row.writeMs)}`)
     ).child(
-      div73().w(TIMING_BYTES_W).child(`Size: ${formatKb(row.totalBytes)}`)
+      div75().w(TIMING_BYTES_W).child(`Size: ${formatKb(row.totalBytes)}`)
     )
   );
 }
@@ -15489,12 +16470,12 @@ function renderStressHeader(props2, pulseActive) {
       easing: "ease-in-out"
     })
   );
-  return h_flex57().justify_between().items_center().gap(SPACE.s8).flex_wrap().child(
-    h_flex57().items_center().gap(SPACE.s8).child(indicator).child(
-      div73().text_size(TEXT_SIZE.bodyLg).font_semibold().text_color(t.text).child(`On-screen body benchmark (${state.stressCount} bodies)`)
+  return h_flex59().justify_between().items_center().gap(SPACE.s8).flex_wrap().child(
+    h_flex59().items_center().gap(SPACE.s8).child(indicator).child(
+      div75().text_size(TEXT_SIZE.bodyLg).font_semibold().text_color(t.text).child(`On-screen body benchmark (${state.stressCount} bodies)`)
     )
   ).child(
-    h_flex57().gap(SPACE.s6).children(
+    h_flex59().gap(SPACE.s6).children(
       DEBUG_STRESS_COUNTS.map(
         (count) => toggleChip(t, {
           id: `debug-stress-${count}`,
@@ -15524,7 +16505,7 @@ function renderDebugTab(props2) {
     id: "debug-error-alert",
     tone: "danger",
     variant: "card",
-    contentZone: div74().w_full().min_w(SPACE.s0).whitespace_normal().text_size(TEXT_SIZE.compact).text_color(t.text).child(error)
+    contentZone: div76().w_full().min_w(SPACE.s0).whitespace_normal().text_size(TEXT_SIZE.compact).text_color(t.text).child(error)
   }) : null;
   const controlsZone = renderDebugControls({
     t,
@@ -15546,10 +16527,10 @@ function renderDebugTab(props2) {
 }
 function renderDebugHeader(t, state, reserveFpsClearance) {
   const { spec } = state;
-  return h_flex58().justify_between().items_center().gap(SPACE.s8).flex_wrap().when(reserveFpsClearance, (el) => el.pr(FPS_HUD_CLEARANCE_PX)).child(
-    div74().text_size(TEXT_SIZE.titleSm).font_semibold().text_color(t.text).child("Body Renderer Debug")
+  return h_flex60().justify_between().items_center().gap(SPACE.s8).flex_wrap().when(reserveFpsClearance, (el) => el.pr(FPS_HUD_CLEARANCE_PX)).child(
+    div76().text_size(TEXT_SIZE.titleSm).font_semibold().text_color(t.text).child("Body Renderer Debug")
   ).child(
-    div74().text_size(TEXT_SIZE.compact).text_color(t.textMuted).child(
+    div76().text_size(TEXT_SIZE.compact).text_color(t.textMuted).child(
       `seed #${spec.seed} · ${GENERATED_BIOME_PALETTES[spec.biome].label} · ctx ${formatContextShare(spec.contextShare)} · model ${formatModelSize(spec.modelSize)} · rate ${formatTokenRate(spec.tokenRate)} · rings ${spec.rings ? "on" : "off"}`
     )
   );
@@ -15567,6 +16548,21 @@ function renderDebugSection(props2) {
       bundle,
       error,
       reducedMotion
+    });
+  }
+  if (state.section === "onion") {
+    return renderDebugOnion({
+      t,
+      state,
+      bundle,
+      onionBundle: props2.onionBundle ?? null,
+      onionStressBundle: props2.onionStressBundle ?? null,
+      onionMeasurements: props2.onionMeasurements ?? [],
+      onionLoading: props2.onionLoading ?? false,
+      onionProgress: props2.onionProgress ?? null,
+      error,
+      reducedMotion,
+      onDispatch
     });
   }
   return renderDebugStress({
@@ -15590,14 +16586,43 @@ var DebugController = class {
   bodyAssetStore = new GeneratedBodyAssetStore();
   bundle = null;
   stressPaths = [];
+  onionBundle = null;
+  onionStressBundle = null;
+  onionMeasurementMap = /* @__PURE__ */ new Map();
   loading = false;
+  onionLoading = false;
+  onionProgress = null;
   error = null;
   surfaceGenCount = 0;
   requestSeq = 0;
+  onionRequestSeq = 0;
+  onionTickTask = null;
+  activeOnScreen = false;
+  reducedMotion = false;
   ensureReady(cx) {
+    this.activeOnScreen = true;
     if (this.bundle === null && !this.loading) {
       this.triggerRegen(cx);
     }
+    if (this.state.section === "onion") {
+      this.ensureOnionReady(cx);
+      this.syncOnionTimer(cx);
+    }
+  }
+  syncVisibility(isDebugTab, reducedMotion, cx) {
+    this.activeOnScreen = isDebugTab;
+    this.reducedMotion = reducedMotion;
+    if (isDebugTab) {
+      this.ensureReady(cx);
+    } else {
+      this.stopOnionTimer();
+    }
+  }
+  close() {
+    this.activeOnScreen = false;
+    this.requestSeq += 1;
+    this.onionRequestSeq += 1;
+    this.stopOnionTimer();
   }
   triggerRegen(cx) {
     if (isChecking()) return;
@@ -15636,18 +16661,31 @@ var DebugController = class {
     });
   }
   handleAction(action, cx) {
+    this.activeOnScreen = true;
     this.state = reduceDebugState(this.state, action);
     if (needsSurfaceRegen(action) || this.bundle === null && !this.loading) {
       this.triggerRegen(cx);
     }
+    if (this.state.section === "onion" && (needsOnionRegen(action) || action.type === "set-onion-stress-count" || this.onionBundle === null && !this.onionLoading)) {
+      this.ensureOnionReady(cx);
+    }
+    if (needsOnionTimerSync(action)) {
+      this.syncOnionTimer(cx);
+    }
     cx.notify();
   }
   renderCanvas(t, reducedMotion) {
+    this.reducedMotion = reducedMotion;
     return renderDebugTab({
       t,
       state: this.state,
       bundle: this.bundle,
       stressSurfacePaths: this.stressPaths,
+      onionBundle: this.onionBundle,
+      onionStressBundle: this.onionStressBundle,
+      onionMeasurements: [...this.onionMeasurementMap.values()],
+      onionLoading: this.onionLoading,
+      onionProgress: this.onionProgress,
       loading: this.loading,
       error: this.error,
       encoderSummary: formatPngEncoderSummary(getPngEncoderDiagnostics()),
@@ -15655,6 +16693,96 @@ var DebugController = class {
       reducedMotion,
       fpsMonitorZone: this.state.showFps ? fps_monitor() : null,
       onDispatch: (action, actionCx) => this.handleAction(action, actionCx)
+    });
+  }
+  ensureOnionReady(cx) {
+    if (isChecking()) return;
+    const { seed, biome } = this.state.spec;
+    const targetSize = this.state.onionSize;
+    const targetFrames = this.state.onionFrameCount;
+    const wantStress32 = this.state.onionStressCount > 1 && targetSize !== 32;
+    const wantKey = onionFrameSetKey({ seed, biome }, targetSize, targetFrames);
+    const stressKey = onionFrameSetKey({ seed, biome }, 32, targetFrames);
+    const heroCurrent = this.onionBundle?.key === wantKey;
+    const stressCurrent = !wantStress32 || this.onionStressBundle?.key === stressKey;
+    if (heroCurrent && stressCurrent) return;
+    const seq = ++this.onionRequestSeq;
+    this.onionLoading = true;
+    this.onionProgress = `Building ${targetFrames} frames @ ${targetSize} px (0/${targetFrames})...`;
+    cx.spawn(async (asyncCx) => {
+      try {
+        const yieldTurn = () => asyncCx.sleep(1);
+        const isCancelled = () => seq !== this.onionRequestSeq;
+        if (!heroCurrent) {
+          const hero = await this.bodyAssetStore.prepareOnionFrameSet(
+            { seed, biome },
+            targetSize,
+            targetFrames,
+            yieldTurn,
+            (done, total) => {
+              if (isCancelled()) return;
+              this.onionProgress = `Building ${total} frames @ ${targetSize} px (${done}/${total})...`;
+              if (done === total || done % 2 === 0) asyncCx.notify();
+            },
+            isCancelled
+          );
+          if (isCancelled()) return;
+          if (hero !== null) {
+            this.onionBundle = hero;
+            this.onionMeasurementMap.set(`${hero.size}x${hero.frameCount}`, hero.measurement);
+            if (hero.size === 32) this.onionStressBundle = hero;
+          }
+        }
+        if (wantStress32 && !stressCurrent) {
+          this.onionProgress = `Building ${targetFrames} stress frames @ 32 px...`;
+          asyncCx.notify();
+          const stress32 = await this.bodyAssetStore.prepareOnionFrameSet(
+            { seed, biome },
+            32,
+            targetFrames,
+            yieldTurn,
+            void 0,
+            isCancelled
+          );
+          if (isCancelled()) return;
+          if (stress32 !== null) {
+            this.onionStressBundle = stress32;
+            this.onionMeasurementMap.set(
+              `${stress32.size}x${stress32.frameCount}`,
+              stress32.measurement
+            );
+          }
+        }
+        if (isCancelled()) return;
+        this.onionLoading = false;
+        this.onionProgress = null;
+        asyncCx.notify();
+      } catch (err) {
+        if (seq !== this.onionRequestSeq) return;
+        this.onionLoading = false;
+        this.onionProgress = null;
+        this.error = `Onion frame-set build failed: ${String(err)}`;
+        asyncCx.notify();
+      }
+    });
+  }
+  stopOnionTimer() {
+    this.onionTickTask?.cancel();
+    this.onionTickTask = null;
+  }
+  syncOnionTimer(cx) {
+    this.stopOnionTimer();
+    const shouldRun = this.activeOnScreen && this.state.section === "onion" && this.state.onionMotion !== "stopped" && !this.reducedMotion && !isChecking();
+    if (!shouldRun) return;
+    const intervalMs = Math.max(40, Math.round(1e3 / this.state.onionTickRateHz));
+    this.onionTickTask = cx.timer.every(intervalMs, (tickCx) => {
+      if (!isWindowVisible()) return;
+      if (this.state.section !== "onion" || this.state.onionMotion === "stopped") {
+        this.stopOnionTimer();
+        return;
+      }
+      this.state = reduceDebugState(this.state, { type: "onion-tick" });
+      tickCx.notify();
     });
   }
 };
@@ -21974,11 +23102,11 @@ function syncTextInputValue(input, nextValue, setSyncing) {
 }
 
 // src/mods/simian-space/views/shell/index.ts
-import { image as image6 } from "gpui-kit";
+import { image as image7 } from "gpui-kit";
 
 // src/mods/simian-space/views/shell/bottom-bar.ts
-import { h_flex as h_flex59 } from "gpui-base";
-import { div as div75 } from "gpui-kit";
+import { h_flex as h_flex61 } from "gpui-base";
+import { div as div77 } from "gpui-kit";
 var MOTION_TOGGLE_W = 64;
 var EVENT_PIP_MAX_W = 140;
 var FOOTER_EVENT_LIMIT = 6;
@@ -21994,7 +23122,7 @@ function renderActionNoticeBar(t, message, onDismiss, focused = false) {
     id: "action-notice-bar",
     tone: "danger",
     variant: "strip",
-    contentZone: div75().min_w(SPACE.s0).flex_1().whitespace_normal().text_size(TEXT_SIZE.body).text_color(t.error).child(message),
+    contentZone: div77().min_w(SPACE.s0).flex_1().whitespace_normal().text_size(TEXT_SIZE.body).text_color(t.error).child(message),
     actionZone: button(t, {
       id: "action-notice-dismiss",
       label: "Dismiss",
@@ -22010,12 +23138,12 @@ function renderBottomBar(props2) {
   const focusedId = props2.focusedMemberId ?? null;
   const replayEvent = replayEventId !== null ? index.eventById.get(replayEventId) ?? null : null;
   const isInspectingEvent = replayEventId !== null;
-  return h_flex59().w_full().h(BOTTOM_BAR_H).flex_none().px(SPACE.s14).gap(SPACE.s12).items_center().justify_between().bg(isInspectingEvent ? t.eventInspectionFill : t.panelDenseBg).border_t(RULE.hairline).border_color(isInspectingEvent ? t.eventInspection : t.hairline).child(renderObservationBadge(props2, replayEvent, isInspectingEvent, focusedId)).child(renderTimelineStrip(props2, focusedId)).child(renderFooterControls(props2, focusedId));
+  return h_flex61().w_full().h(BOTTOM_BAR_H).flex_none().px(SPACE.s14).gap(SPACE.s12).items_center().justify_between().bg(isInspectingEvent ? t.eventInspectionFill : t.panelDenseBg).border_t(RULE.hairline).border_color(isInspectingEvent ? t.eventInspection : t.hairline).child(renderObservationBadge(props2, replayEvent, isInspectingEvent, focusedId)).child(renderTimelineStrip(props2, focusedId)).child(renderFooterControls(props2, focusedId));
 }
 function renderObservationBadge(props2, replayEvent, isInspectingEvent, focusedId) {
   const { t, modePresentation, handlers } = props2;
   const badgeLabel = isInspectingEvent ? replayEvent !== null && replayEvent.atMs !== null ? `INSPECTING EVENT · ${formatClock(replayEvent.atMs)}` : "INSPECTING EVENT" : modePresentation.modeBadgeLabel;
-  return h_flex59().items_center().gap(SPACE.s8).flex_none().child(
+  return h_flex61().items_center().gap(SPACE.s8).flex_none().child(
     badge(t, {
       tone: isInspectingEvent ? "indigo" : "success",
       variant: isInspectingEvent ? "solid" : "subtle",
@@ -22044,7 +23172,7 @@ function renderObservationBadge(props2, replayEvent, isInspectingEvent, focusedI
 function renderTimelineStrip(props2, focusedId) {
   const { t, index, modePresentation } = props2;
   const footerEvents = recentEventsAsc(index.eventsDesc, FOOTER_EVENT_LIMIT);
-  return h_flex59().flex_1().min_w(SPACE.s0).items_center().gap(SPACE.s6).overflow_hidden().children(
+  return h_flex61().flex_1().min_w(SPACE.s0).items_center().gap(SPACE.s6).overflow_hidden().children(
     footerEvents.length > 0 ? footerEvents.map((ev) => renderTimelinePip(props2, ev, focusedId)) : [
       emptyState(t, {
         variant: "inline",
@@ -22070,13 +23198,13 @@ function renderTimelinePip(props2, ev, focusedId) {
     focused: focusedId === id,
     tooltip: ev.atMs !== null ? `${modePresentation.footerTimePrefix} ${formatClock(ev.atMs)} · ${eventTitle}` : `${modePresentation.footerTimePrefix}: not reported · ${eventTitle}`,
     leadingZone: dot(t, { tone: EVENT_PIP_DOT_TONE[ev.kind] }),
-    trailingZone: div75().max_w(EVENT_PIP_MAX_W).truncate().child(eventTitle),
+    trailingZone: div77().max_w(EVENT_PIP_MAX_W).truncate().child(eventTitle),
     onClick: (cx) => handlers.onSelectReplayEvent(ev.id, cx)
   });
 }
 function renderFooterControls(props2, focusedId) {
   const { t, reducedMotion, nowMs, handlers } = props2;
-  return h_flex59().items_center().gap(SPACE.s10).flex_none().child(
+  return h_flex61().items_center().gap(SPACE.s10).flex_none().child(
     toggleChip(t, {
       id: "toggle-reduced-motion",
       label: reducedMotion ? "Static" : "Motion",
@@ -22088,22 +23216,22 @@ function renderFooterControls(props2, focusedId) {
       tooltip: "Toggle static alternative to motion (M)",
       onClick: (cx) => handlers.onToggleReducedMotion(cx)
     })
-  ).child(div75().text_size(TEXT_SIZE.compact).text_color(t.textDim).child(formatClock(nowMs)));
+  ).child(div77().text_size(TEXT_SIZE.compact).text_color(t.textDim).child(formatClock(nowMs)));
 }
 
 // src/mods/simian-space/views/shell/parts/focus-hint-bar.ts
-import { h_flex as h_flex60 } from "gpui-base";
-import { div as div76 } from "gpui-kit";
+import { h_flex as h_flex62 } from "gpui-base";
+import { div as div78 } from "gpui-kit";
 var FOCUS_HINT_ID = "keyboard-focus-hint";
 function renderFocusHintBar(t, hint) {
-  return h_flex60().id(FOCUS_HINT_ID).w_full().flex_none().px(SPACE.s14).py(SPACE.s5).bg(t.panelDenseBg).border_t(RULE.hairline).border_color(t.hairline).child(
-    div76().min_w(SPACE.s0).flex_1().whitespace_normal().text_size(TEXT_SIZE.compact).text_color(t.textMuted).child(hint)
+  return h_flex62().id(FOCUS_HINT_ID).w_full().flex_none().px(SPACE.s14).py(SPACE.s5).bg(t.panelDenseBg).border_t(RULE.hairline).border_color(t.hairline).child(
+    div78().min_w(SPACE.s0).flex_1().whitespace_normal().text_size(TEXT_SIZE.compact).text_color(t.textMuted).child(hint)
   );
 }
 
 // src/mods/simian-space/views/shell/parts/factory-rail-card.ts
-import { v_flex as v_flex48 } from "gpui-base";
-import { div as div77 } from "gpui-kit";
+import { v_flex as v_flex49 } from "gpui-base";
+import { div as div79 } from "gpui-kit";
 function renderFactoryRailCard(t, factories, active, nowMs, focusedId, handlers) {
   return panel(t, {
     surface: "panel",
@@ -22124,7 +23252,7 @@ function renderFactoryRailCard(t, factories, active, nowMs, focusedId, handlers)
   });
 }
 function renderFactoryBoardList(t, factories, active, focusedId, handlers) {
-  return v_flex48().gap(SPACE.s4).children(
+  return v_flex49().gap(SPACE.s4).children(
     factories.map((f) => {
       const selected = f.id === active.id;
       return listItem(t, {
@@ -22137,7 +23265,7 @@ function renderFactoryBoardList(t, factories, active, focusedId, handlers) {
         focused: focusedId === `rail-fac-${f.id}`,
         ariaRole: "button",
         tooltip: `${f.name} · ${f.sourceLabel}`,
-        titleZone: div77().text_size(TEXT_SIZE.bodyLg).font_semibold().text_color(selected ? t.cyan : t.text).truncate().child(f.name),
+        titleZone: div79().text_size(TEXT_SIZE.bodyLg).font_semibold().text_color(selected ? t.cyan : t.text).truncate().child(f.name),
         subtitleZone: tailLine(t, f.repository, {
           id: `rail-fac-repo-${f.id}`,
           tooltip: f.repository,
@@ -22156,7 +23284,7 @@ function renderFactoryMetricsList(t, active, nowMs, focusedId, handlers) {
   if (!hasLineState) railAbsent.push("line state");
   if (!hasWorkforce) railAbsent.push("workforce");
   const railUnavailable = formatUnavailableLine(railAbsent);
-  return v_flex48().gap(SPACE.s5).text_size(TEXT_SIZE.body).when(
+  return v_flex49().gap(SPACE.s5).text_size(TEXT_SIZE.body).when(
     hasLineState,
     (el) => el.child(
       labelValue(t, {
@@ -22204,16 +23332,16 @@ function renderFactoryMetricsList(t, active, nowMs, focusedId, handlers) {
   ).when(
     railUnavailable !== null,
     (el) => el.child(
-      div77().pt(SPACE.s2).text_size(TEXT_SIZE.caption).text_color(t.textDim).child(railUnavailable ?? "")
+      div79().pt(SPACE.s2).text_size(TEXT_SIZE.caption).text_color(t.textDim).child(railUnavailable ?? "")
     )
   );
 }
 function renderFactoryGlyphKey(t) {
-  return v_flex48().gap(SPACE.s3).text_size(TEXT_SIZE.compact).text_color(t.textDim).child("◆ feat · ● fix · ▲ test").child("⬡ refactor · ▤ docs · ○ unknown · ⑂ parent");
+  return v_flex49().gap(SPACE.s3).text_size(TEXT_SIZE.compact).text_color(t.textDim).child("◆ feat · ● fix · ▲ test").child("⬡ refactor · ▤ docs · ○ unknown · ⑂ parent");
 }
 
 // src/mods/simian-space/views/shell/parts/fleet-summary-card.ts
-import { v_flex as v_flex49 } from "gpui-base";
+import { v_flex as v_flex50 } from "gpui-base";
 function renderFleetSummaryCard(props2, navItems, railWidth, focusedId) {
   const { t, snapshot, narrowWindow } = props2;
   const connectedMachines = snapshot.machines.filter((m) => m.connection === "connected");
@@ -22224,7 +23352,7 @@ function renderFleetSummaryCard(props2, navItems, railWidth, focusedId) {
   const machineCountLabel = unknownMachines.length > 0 ? `online · ${unknownMachines.length} unknown` : loadingMachines.length > 0 ? `online · ${loadingMachines.length} loading` : connectedMachines.length === 1 ? "online machine" : "online machines";
   const navGrid = railNavLayout(railWidth);
   const tabItems = navItems.map((item) => toNavTabItem(props2, item, focusedId));
-  const metricsStack = v_flex49().gap(narrowWindow ? SPACE.s4 : SPACE.s6).child(
+  const metricsStack = v_flex50().gap(narrowWindow ? SPACE.s4 : SPACE.s6).child(
     labelValue(t, {
       variant: "metric",
       glyph: "◎",
@@ -22283,8 +23411,8 @@ function toNavTabItem(props2, item, focusedId) {
 }
 
 // src/mods/simian-space/views/shell/parts/universe-rail-cards.ts
-import { h_flex as h_flex61, v_flex as v_flex50 } from "gpui-base";
-import { div as div78 } from "gpui-kit";
+import { h_flex as h_flex63, v_flex as v_flex51 } from "gpui-base";
+import { div as div80 } from "gpui-kit";
 function renderColdStartCard(t, coldStartSystem, narrowWindow, focusedId, handlers) {
   return card(t, {
     id: "current-system",
@@ -22295,11 +23423,11 @@ function renderColdStartCard(t, coldStartSystem, narrowWindow, focusedId, handle
     gap: "tiny",
     focused: focusedId === "current-system",
     headerZone: sectionEyebrow(t, coldStartSystem.heading),
-    contentZone: div78().text_size(TEXT_SIZE.leadLg).font_medium().text_color(t.text).truncate().child(coldStartSystem.system.name),
+    contentZone: div80().text_size(TEXT_SIZE.leadLg).font_medium().text_color(t.text).truncate().child(coldStartSystem.system.name),
     itemZones: [
-      div78().text_size(TEXT_SIZE.compact).text_color(t.textDim).truncate().child(coldStartSystem.machineName)
+      div80().text_size(TEXT_SIZE.compact).text_color(t.textDim).truncate().child(coldStartSystem.machineName)
     ],
-    footerZone: div78().pt(SPACE.s1).text_size(TEXT_SIZE.body).text_color(t.link).child("Open system  →"),
+    footerZone: div80().pt(SPACE.s1).text_size(TEXT_SIZE.body).text_color(t.link).child("Open system  →"),
     onClick: (cx) => handlers.onCrumbSystem(coldStartSystem.system.id, cx)
   });
 }
@@ -22313,8 +23441,8 @@ function renderBoardSetupCard(t, narrowWindow, focusedId, handlers) {
     gap: "tiny",
     focused: focusedId === "rail-board-setup",
     headerZone: sectionEyebrow(t, "Factory board"),
-    contentZone: div78().text_size(TEXT_SIZE.bodyLg).font_medium().text_color(t.link).child("Set up board  →"),
-    footerZone: div78().text_size(TEXT_SIZE.caption).text_color(t.textDim).truncate().child("Connect GitHub Projects"),
+    contentZone: div80().text_size(TEXT_SIZE.bodyLg).font_medium().text_color(t.link).child("Set up board  →"),
+    footerZone: div80().text_size(TEXT_SIZE.caption).text_color(t.textDim).truncate().child("Connect GitHub Projects"),
     onClick: (cx) => handlers.onSelectTab("factories", cx)
   });
 }
@@ -22331,13 +23459,13 @@ function renderPlanetPeerCard(t, activePlanet, focusedId, handlers) {
     padding: "md",
     gap: "md",
     headerZone: sectionEyebrow(t, formatRoleHeading(activePlanet.role)),
-    contentZone: v_flex50().gap(SPACE.s3).child(
-      div78().text_size(TEXT_SIZE.subhead).font_semibold().text_color(t.text).truncate().child(bodyLabel(activePlanet))
+    contentZone: v_flex51().gap(SPACE.s3).child(
+      div80().text_size(TEXT_SIZE.subhead).font_semibold().text_color(t.text).truncate().child(bodyLabel(activePlanet))
     ).child(
-      div78().text_size(TEXT_SIZE.body).text_color(t.textMuted).truncate().child(formatSoftwareLine(activePlanet))
+      div80().text_size(TEXT_SIZE.body).text_color(t.textMuted).truncate().child(formatSoftwareLine(activePlanet))
     ),
     itemZones: [separator(t)],
-    footerZone: h_flex61().w_full().gap(SPACE.s6).child(
+    footerZone: h_flex63().w_full().gap(SPACE.s6).child(
       button(t, {
         id: "rail-peer-prev",
         label: "Prev",
@@ -22362,17 +23490,17 @@ function renderPlanetPeerCard(t, activePlanet, focusedId, handlers) {
 }
 function renderUniverseLegendCard(t, hasUnknownStatus) {
   const legendItems = [
-    div78().text_size(TEXT_SIZE.body).text_color(t.working).child("◈ Working"),
-    div78().text_size(TEXT_SIZE.body).text_color(t.blocked).child("! Waiting for you"),
-    div78().text_size(TEXT_SIZE.body).text_color(t.done).child("● Finished · unseen result")
+    div80().text_size(TEXT_SIZE.body).text_color(t.working).child("◈ Working"),
+    div80().text_size(TEXT_SIZE.body).text_color(t.blocked).child("! Waiting for you"),
+    div80().text_size(TEXT_SIZE.body).text_color(t.done).child("● Finished · unseen result")
   ];
   if (hasUnknownStatus) {
     legendItems.push(
-      div78().text_size(TEXT_SIZE.body).text_color(t.textDim).child("? Unknown status")
+      div80().text_size(TEXT_SIZE.body).text_color(t.textDim).child("? Unknown status")
     );
   }
   legendItems.push(
-    div78().text_size(TEXT_SIZE.body).text_color(t.textDim).child("☾ Moon · child agent"),
+    div80().text_size(TEXT_SIZE.body).text_color(t.textDim).child("☾ Moon · child agent"),
     separator(t)
   );
   return panel(t, {
@@ -22381,7 +23509,7 @@ function renderUniverseLegendCard(t, hasUnknownStatus) {
     gap: "snug",
     headerZone: sectionEyebrow(t, "Legend & Signals"),
     itemZones: legendItems,
-    footerZone: div78().text_size(TEXT_SIZE.compact).text_color(t.textDim).child("Planet surfaces identify agents. Click to inspect or double-click to zoom.")
+    footerZone: div80().text_size(TEXT_SIZE.compact).text_color(t.textDim).child("Planet surfaces identify agents. Click to inspect or double-click to zoom.")
   });
 }
 
@@ -22460,12 +23588,12 @@ function renderLeftRail(props2) {
 }
 
 // src/mods/simian-space/views/shell/top-bar.ts
-import { h_flex as h_flex63 } from "gpui-base";
-import { div as div80 } from "gpui-kit";
+import { h_flex as h_flex65 } from "gpui-base";
+import { div as div82 } from "gpui-kit";
 
 // src/mods/simian-space/ui/breadcrumb.ts
-import { h_flex as h_flex62 } from "gpui-base";
-import { div as div79 } from "gpui-kit";
+import { h_flex as h_flex64 } from "gpui-base";
+import { div as div81 } from "gpui-kit";
 var BREADCRUMB_SIZE_TABLE = {
   sm: { gap: SPACE.s4, textSize: TEXT_SIZE.compact },
   md: { gap: SPACE.s6, textSize: TEXT_SIZE.body }
@@ -22500,7 +23628,7 @@ function breadcrumb(t, options) {
   const size = options.size ?? "md";
   const sizeSpec = BREADCRUMB_SIZE_TABLE[size];
   const separator2 = options.separator ?? "/";
-  const container = h_flex62();
+  const container = h_flex64();
   if (options.role !== null) {
     container.role(options.role ?? "navigation");
   }
@@ -22515,7 +23643,7 @@ function breadcrumb(t, options) {
     const item = options.items[i];
     if (item === void 0) continue;
     if (i > 0) {
-      container.child(div79().flex_none().text_color(t.textDim).child(separator2));
+      container.child(div81().flex_none().text_color(t.textDim).child(separator2));
     }
     container.child(renderCrumbItem(t, item, i));
   }
@@ -22531,7 +23659,7 @@ function renderCrumbItem(t, item, index) {
   const state = resolveCrumbState(item);
   const spec = BREADCRUMB_STATE_TABLE[state];
   const shrinkable = item.shrinkable ?? index > 0;
-  const el = div79();
+  const el = div81();
   if (item.id !== void 0) {
     el.id(item.id);
   }
@@ -22575,7 +23703,7 @@ function renderTopBar(props2) {
   const machine = machineId !== null ? index.machineById.get(machineId) ?? null : null;
   const sys = systemId !== null ? index.systemById.get(systemId) ?? null : null;
   const planet = planetId !== null ? index.bodyById.get(planetId) ?? null : null;
-  return h_flex63().w_full().h(TOP_BAR_H).flex_none().px(SPACE.s14).gap(SPACE.s12).items_center().justify_between().bg(t.panelDenseBg).border_b(RULE.hairline).border_color(t.hairline).child(renderLeftCluster(props2, machine, sys, planet, focusedId)).when(tab === "universe", (el) => el.child(renderScanCluster(props2, focusedId))).child(renderUtilityCluster(props2, focusedId));
+  return h_flex65().w_full().h(TOP_BAR_H).flex_none().px(SPACE.s14).gap(SPACE.s12).items_center().justify_between().bg(t.panelDenseBg).border_b(RULE.hairline).border_color(t.hairline).child(renderLeftCluster(props2, machine, sys, planet, focusedId)).when(tab === "universe", (el) => el.child(renderScanCluster(props2, focusedId))).child(renderUtilityCluster(props2, focusedId));
 }
 function scanIconPath(scanId) {
   if (scanId === "activity") return ICONS.activity;
@@ -22586,12 +23714,12 @@ function renderLeftCluster(props2, machine, sys, planet, focusedId) {
   const { t, tab, scale } = props2;
   const viewTitle = viewTitleFor(tab, scale);
   const narrowUniverseContext = tab === "universe" && props2.narrowWindow ? scale === "galaxy" && machine !== null ? machine.displayName : scale === "system" && sys !== null ? `${sys.machineName} / ${sys.name}` : scale === "planet" && planet !== null ? formatNarrowPlanetContext(planet, sys) : null : null;
-  return h_flex63().flex_1().items_center().gap(SPACE.s10).min_w(SPACE.s0).overflow_hidden().child(renderBackButton(props2, focusedId)).child(
-    div80().flex_none().text_size(TEXT_SIZE.lead).font_semibold().text_color(t.text).child(viewTitle)
+  return h_flex65().flex_1().items_center().gap(SPACE.s10).min_w(SPACE.s0).overflow_hidden().child(renderBackButton(props2, focusedId)).child(
+    div82().flex_none().text_size(TEXT_SIZE.lead).font_semibold().text_color(t.text).child(viewTitle)
   ).when(
     narrowUniverseContext !== null,
     (el) => el.child(
-      div80().min_w(SPACE.s0).text_size(TEXT_SIZE.body).text_color(t.textMuted).truncate().child(narrowUniverseContext ?? "")
+      div82().min_w(SPACE.s0).text_size(TEXT_SIZE.body).text_color(t.textMuted).truncate().child(narrowUniverseContext ?? "")
     )
   ).when(
     tab === "universe" && !props2.narrowWindow,
@@ -22654,7 +23782,7 @@ function renderScanCluster(props2, focusedId) {
   const activeScan = visibleScans.find((s) => s.id === scan) ?? visibleScans[0];
   const cycleScans = props2.modePresentation.cycleScansOnNarrow && props2.narrowWindow;
   const nextScan = visibleScans[(visibleScans.findIndex((s) => s.id === scan) + 1) % visibleScans.length];
-  return h_flex63().id("top-scan-cluster").flex_none().items_center().gap(SPACE.s4).tooltip(activeScan?.legend ?? "").children(
+  return h_flex65().id("top-scan-cluster").flex_none().items_center().gap(SPACE.s4).tooltip(activeScan?.legend ?? "").children(
     visibleScans.filter((s) => !cycleScans || s.id === activeScan?.id).map(
       (s) => toggleChip(t, {
         id: `scan-${s.id}`,
@@ -22670,7 +23798,7 @@ function renderScanCluster(props2, focusedId) {
   );
 }
 function renderUtilityCluster(props2, focusedId) {
-  return h_flex63().items_center().gap(SPACE.s8).flex_none().child(renderNeedsYouButton(props2, focusedId)).child(renderDecisionsSlot(props2, focusedId)).child(renderModeToggle(props2, focusedId)).when(props2.isOverlay, (el) => el.child(renderCloseOverlayButton(props2, focusedId)));
+  return h_flex65().items_center().gap(SPACE.s8).flex_none().child(renderNeedsYouButton(props2, focusedId)).child(renderDecisionsSlot(props2, focusedId)).child(renderModeToggle(props2, focusedId)).when(props2.isOverlay, (el) => el.child(renderCloseOverlayButton(props2, focusedId)));
 }
 function renderNeedsYouButton(props2, focusedId) {
   const { t, snapshot, narrowWindow, handlers } = props2;
@@ -22692,7 +23820,7 @@ function renderDecisionsSlot(props2, focusedId) {
   const { t, snapshot, narrowWindow, handlers } = props2;
   const slotWidth = narrowWindow ? DECISIONS_NARROW_W : DECISIONS_WIDE_W;
   if (snapshot.factories.length === 0) {
-    return div80().w(slotWidth).h(CONTROL.buttonH).flex_none();
+    return div82().w(slotWidth).h(CONTROL.buttonH).flex_none();
   }
   const decisionCount = snapshot.factories.reduce((sum, f) => sum + f.decisionCount, 0);
   return toggleChip(t, {
@@ -22741,7 +23869,7 @@ function renderWorkspaceShell(props2) {
   const { t, narrowWindow } = shellProps;
   const focusedMemberId = shellProps.focusedMemberId ?? null;
   const sky = computeSkyCover(viewportWidth, viewportHeight);
-  const skyZone = image6(ART.sky).absolute().left(sky.left).top(sky.top).w(sky.width).h(sky.height);
+  const skyZone = image7(ART.sky).absolute().left(sky.left).top(sky.top).w(sky.width).h(sky.height);
   const actionNoticeZone = props2.actionNotice !== null ? renderActionNoticeBar(
     t,
     props2.actionNotice,
@@ -22878,6 +24006,7 @@ var SimianSpace = class extends View {
     this.clockTask = null;
     this.focusWatchTask?.cancel();
     this.focusWatchTask = null;
+    this.debug.close();
     this.factoryLoader.close();
     this.focus.close();
     this.handles.close();
@@ -22898,7 +24027,7 @@ var SimianSpace = class extends View {
     this.nav = next;
     if (next.laneFilter !== prev.laneFilter) this.handles.syncFilter(next.laneFilter);
     this.handles.syncScroll(prev, next, snapshot, index);
-    if (cameraFields(next.camera).tab === "debug") this.debug.ensureReady(cx);
+    this.debug.syncVisibility(cameraFields(next.camera).tab === "debug", next.reducedMotion, cx);
     if (action.type === "toggle-demo" && !next.demoMode && this.factoryLoader.maybeAutoRefresh(loaderHost(cx), Date.now())) {
       return;
     }

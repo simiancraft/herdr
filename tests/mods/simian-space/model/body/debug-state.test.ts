@@ -1,6 +1,8 @@
 import { describe, expect, test } from 'bun:test';
 import {
   createInitialDebugState,
+  needsOnionRegen,
+  needsOnionTimerSync,
   needsSurfaceRegen,
   reduceDebugState,
 } from '../../../../../src/mods/simian-space/model/body/debug-state.ts';
@@ -41,5 +43,35 @@ describe('debug screen state reducer', () => {
     state = reduceDebugState(state, { type: 'set-section', section: 'stress' });
     expect(state.section).toBe('stress');
     expect(state.showFps).toBe(true);
+  });
+
+  test('onion controls update frame count, size, tick rate, motion mode, layer toggles, and timer triggers', () => {
+    expect(needsOnionRegen({ type: 'set-onion-frames', frameCount: 24 })).toBe(true);
+    expect(needsOnionRegen({ type: 'set-onion-size', size: 256 })).toBe(true);
+    expect(needsOnionRegen({ type: 'set-section', section: 'onion' })).toBe(true);
+    expect(needsOnionRegen({ type: 'set-onion-rate', tickRateHz: 12 })).toBe(false);
+    expect(needsOnionTimerSync({ type: 'set-onion-rate', tickRateHz: 8 })).toBe(true);
+    expect(needsOnionTimerSync({ type: 'set-onion-motion', mode: 'stopped' })).toBe(true);
+
+    let state = createInitialDebugState();
+    state = reduceDebugState(state, { type: 'set-section', section: 'onion' });
+    expect(state.section).toBe('onion');
+    expect(state.showFps).toBe(true);
+
+    state = reduceDebugState(state, { type: 'set-onion-frames', frameCount: 48 });
+    state = reduceDebugState(state, { type: 'set-onion-size', size: 32 });
+    state = reduceDebugState(state, { type: 'set-onion-rate', tickRateHz: 12 });
+    state = reduceDebugState(state, { type: 'set-onion-motion', mode: 'moons-only' });
+    state = reduceDebugState(state, { type: 'set-onion-stress-count', count: 200 });
+    state = reduceDebugState(state, { type: 'toggle-onion-layer', layer: 'decal' });
+    state = reduceDebugState(state, { type: 'onion-tick' });
+
+    expect(state.onionFrameCount).toBe(48);
+    expect(state.onionSize).toBe(32);
+    expect(state.onionTickRateHz).toBe(12);
+    expect(state.onionMotion).toBe('moons-only');
+    expect(state.onionStressCount).toBe(200);
+    expect(state.onionShowDecal).toBe(false);
+    expect(state.onionTick).toBe(1);
   });
 });

@@ -150,6 +150,7 @@ export default class SimianSpace extends View {
     this.clockTask = null;
     this.focusWatchTask?.cancel();
     this.focusWatchTask = null;
+    this.debug.close();
     this.factoryLoader.close();
     this.focus.close();
     this.handles.close();
@@ -172,7 +173,7 @@ export default class SimianSpace extends View {
     this.nav = next;
     if (next.laneFilter !== prev.laneFilter) this.handles.syncFilter(next.laneFilter);
     this.handles.syncScroll(prev, next, snapshot, index);
-    if (cameraFields(next.camera).tab === 'debug') this.debug.ensureReady(cx);
+    this.debug.syncVisibility(cameraFields(next.camera).tab === 'debug', next.reducedMotion, cx);
     if (
       action.type === 'toggle-demo' &&
       !next.demoMode &&

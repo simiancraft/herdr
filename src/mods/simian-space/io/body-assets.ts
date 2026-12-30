@@ -11,6 +11,14 @@ import { mkdir, writeFile } from 'fs/promises';
 import { appHome, checking } from 'herdr';
 // biome-ignore lint/style/useNodejsImportProtocol: Herdr provides bare 'path' rather than 'node:path'.
 import { join } from 'path';
+import {
+  createCloudLayer,
+  createDecalLayer,
+  createSurfaceLayer,
+  ONION_CLOUD_AXIS,
+  ONION_SURFACE_AXIS,
+  projectOnionLayerAsync,
+} from '../model/body/onion.ts';
 import { generatePixelBodyPngsAsync } from '../model/body/pixels.ts';
 import { encodeRgbaPng, verifyPngBytes } from '../model/body/png.ts';
 import {
@@ -25,6 +33,11 @@ import {
   type GeneratedBodyTimingRecord,
   type GeneratedMoonAssetEntry,
   nowPerfMs,
+  type OnionBuildMeasurement,
+  type OnionFrameCount,
+  type OnionFrameSetBundle,
+  type OnionSizePx,
+  onionFrameSetKey,
   surfaceCacheKey,
 } from '../model/body/spec.ts';
 import { renderSphereSurfaceRgba } from '../model/body/sphere-surface.ts';
@@ -36,6 +49,7 @@ export class GeneratedBodyAssetStore {
   private dirReady = false;
   private readonly written = new Set<string>();
   private readonly bundles = new Map<string, GeneratedBodyBundle>();
+  private readonly onionBundles = new Map<string, OnionFrameSetBundle>();
   private orbitSvgPath: string | null = null;
 
   /**
@@ -78,6 +92,151 @@ export class GeneratedBodyAssetStore {
     const rgba = renderSphereSurfaceRgba(spec, size);
     const png = encodeRgbaPng(size, size, rgba);
     return await this.writeVerifiedPng(key, png, size, size);
+  }
+
+  /**
+   * Generates (or returns cached) N rotation frames for surface, decal, cumulus, and overcast
+   * onion sphere layers at `size` px. Yields cooperatively between frames and row chunks and
+   * aborts promptly if `isCancelled()` becomes true.
+   */
+  async prepareOnionFrameSet(
+    spec: Pick<GeneratedBodySpec, 'seed' | 'biome'>,
+    size: OnionSizePx,
+    frameCount: OnionFrameCount,
+    yieldFn: () => Promise<void> = () => Promise.resolve(),
+    onProgress?: (completed: number, total: number) => void,
+    isCancelled?: () => boolean,
+  ): Promise<OnionFrameSetBundle | null> {
+    if (checking()) return null;
+    const key = onionFrameSetKey(spec, size, frameCount);
+    const cached = this.onionBundles.get(key);
+    if (cached !== undefined) return cached;
+
+    const seed = Math.trunc(spec.seed) >>> 0;
+    const surfaceFrames: string[] = [];
+    const decalFrames: string[] = [];
+    const cumulusFrames: string[] = [];
+    const overcastFrames: string[] = [];
+    let surfaceMs = 0;
+    let decalMs = 0;
+    let cloudMs = 0;
+    let writeMs = 0;
+    let totalBytes = 0;
+    const tAll0 = nowPerfMs();
+
+    for (let i = 0; i < frameCount; i += 1) {
+      if (isCancelled?.() === true) return null;
+      await yieldFn();
+      const angleRad = (i / frameCount) * Math.PI * 2;
+
+      const tS0 = nowPerfMs();
+      const surfProj = await projectOnionLayerAsync(
+        createSurfaceLayer(spec, size, { axis: ONION_SURFACE_AXIS, angleRad }),
+        { size },
+        yieldFn,
+      );
+      if (isCancelled?.() === true) return null;
+      const surfPng = encodeRgbaPng(
+        size,
+        size,
+        surfProj.kind === 'pixels' ? surfProj.rgba : new Uint8Array(size * size * 4),
+      );
+      surfaceMs += nowPerfMs() - tS0;
+
+      const tD0 = nowPerfMs();
+      const decalProj = await projectOnionLayerAsync(
+        createDecalLayer({ axis: ONION_SURFACE_AXIS, angleRad }),
+        { size },
+        yieldFn,
+      );
+      if (isCancelled?.() === true) return null;
+      const decalPng = encodeRgbaPng(
+        size,
+        size,
+        decalProj.kind === 'pixels' ? decalProj.rgba : new Uint8Array(size * size * 4),
+      );
+      decalMs += nowPerfMs() - tD0;
+
+      const tC0 = nowPerfMs();
+      const cumProj = await projectOnionLayerAsync(
+        createCloudLayer(seed, size, 'cumulus', { axis: ONION_CLOUD_AXIS, angleRad }),
+        { size },
+        yieldFn,
+      );
+      if (isCancelled?.() === true) return null;
+      const cumPng = encodeRgbaPng(
+        size,
+        size,
+        cumProj.kind === 'pixels' ? cumProj.rgba : new Uint8Array(size * size * 4),
+      );
+      await yieldFn();
+      const overProj = await projectOnionLayerAsync(
+        createCloudLayer(seed, size, 'overcast', { axis: ONION_CLOUD_AXIS, angleRad }),
+        { size },
+        yieldFn,
+      );
+      if (isCancelled?.() === true) return null;
+      const overPng = encodeRgbaPng(
+        size,
+        size,
+        overProj.kind === 'pixels' ? overProj.rgba : new Uint8Array(size * size * 4),
+      );
+      cloudMs += nowPerfMs() - tC0;
+
+      const tW0 = nowPerfMs();
+      const surfPath = await this.writeVerifiedPng(`osurf-${key}-f${i}.png`, surfPng, size, size);
+      const decalPath = await this.writeVerifiedPng(
+        `odecal-${size}-n${frameCount}-f${i}-${BODY_PNG_ENCODER_VERSION}.png`,
+        decalPng,
+        size,
+        size,
+      );
+      const cumPath = await this.writeVerifiedPng(
+        `ocum-s${seed}-${size}-n${frameCount}-f${i}-${BODY_PNG_ENCODER_VERSION}.png`,
+        cumPng,
+        size,
+        size,
+      );
+      const overPath = await this.writeVerifiedPng(
+        `oover-s${seed}-${size}-n${frameCount}-f${i}-${BODY_PNG_ENCODER_VERSION}.png`,
+        overPng,
+        size,
+        size,
+      );
+      writeMs += nowPerfMs() - tW0;
+
+      surfaceFrames.push(surfPath);
+      decalFrames.push(decalPath);
+      cumulusFrames.push(cumPath);
+      overcastFrames.push(overPath);
+      totalBytes += surfPng.length + decalPng.length + cumPng.length + overPng.length;
+      onProgress?.(i + 1, frameCount);
+    }
+
+    const measurement: OnionBuildMeasurement = {
+      key,
+      size,
+      frameCount,
+      surfaceMs,
+      decalMs,
+      cloudMs,
+      writeMs,
+      totalMs: nowPerfMs() - tAll0,
+      totalBytes,
+    };
+
+    const bundle: OnionFrameSetBundle = {
+      key,
+      size,
+      frameCount,
+      surfaceFrames,
+      decalFrames,
+      cumulusFrames,
+      overcastFrames,
+      measurement,
+    };
+    this.onionBundles.set(key, bundle);
+    return bundle;
   }
 
   private async preparePlanetSizes(

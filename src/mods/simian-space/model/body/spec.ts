@@ -44,6 +44,38 @@ export const RING_WIDTH_FRAC = 1.0;
 /** Content-key version for generated body PNGs; bump whenever PNG encoding changes. */
 export const BODY_PNG_ENCODER_VERSION = 'v2';
 
+export type OnionFrameCount = 8 | 16 | 24 | 48;
+export type OnionTickRateHz = 2 | 4 | 8 | 12;
+export type OnionSizePx = 32 | 96 | 256;
+export type OnionMotionMode = 'all' | 'moons-only' | 'stopped';
+
+export const ONION_FRAME_COUNTS: readonly OnionFrameCount[] = [8, 16, 24, 48];
+export const ONION_TICK_RATES: readonly OnionTickRateHz[] = [2, 4, 8, 12];
+export const ONION_SIZES: readonly OnionSizePx[] = [32, 96, 256];
+
+export interface OnionBuildMeasurement {
+  readonly key: string;
+  readonly size: OnionSizePx;
+  readonly frameCount: OnionFrameCount;
+  readonly surfaceMs: number;
+  readonly decalMs: number;
+  readonly cloudMs: number;
+  readonly writeMs: number;
+  readonly totalMs: number;
+  readonly totalBytes: number;
+}
+
+export interface OnionFrameSetBundle {
+  readonly key: string;
+  readonly size: OnionSizePx;
+  readonly frameCount: OnionFrameCount;
+  readonly surfaceFrames: readonly string[];
+  readonly decalFrames: readonly string[];
+  readonly cumulusFrames: readonly string[];
+  readonly overcastFrames: readonly string[];
+  readonly measurement: OnionBuildMeasurement;
+}
+
 export interface GeneratedBodySpec {
   /** Deterministic identity seed driving terrain, clouds, and storm placement. */
   readonly seed: number;
@@ -229,6 +261,16 @@ export function surfaceCacheKey(
 export function cloudCacheKey(seed: number, size: number): string {
   const s = Math.trunc(seed) >>> 0;
   return `clouds_s${s}_${size}_${BODY_PNG_ENCODER_VERSION}`;
+}
+
+/** Stable cache key for a rotating onion frame set (independent of contextShare/tokenRate). */
+export function onionFrameSetKey(
+  spec: Pick<GeneratedBodySpec, 'seed' | 'biome'>,
+  size: OnionSizePx,
+  frameCount: OnionFrameCount,
+): string {
+  const s = Math.trunc(spec.seed) >>> 0;
+  return `onion_${spec.biome}_s${s}_${size}_n${frameCount}_${BODY_PNG_ENCODER_VERSION}`;
 }
 
 /** Human-readable label for a model size band. */
