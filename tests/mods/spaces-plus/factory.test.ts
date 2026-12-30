@@ -2821,4 +2821,99 @@ describe('Factory deterministic diagram routing (orderedDiagramPhases & selectDi
     expect(hiddenOnly?.entries).toEqual([]);
     expect(hiddenOnly?.truncated).toBe(true);
   });
+
+  test('S10 (F13 & F08): two board statuses cannot claim one blueprint lane, and subIssuesSummary.total === 0 with no children is not a parent', () => {
+    const page = {
+      data: {
+        organization: {
+          projectV2: {
+            title: 'Duplicate Lane Normalization & Zero Sub-Issues',
+            url: BOARD_URL,
+            updatedAt: '2026-12-29T12:00:00Z',
+            fields: {
+              nodes: [
+                {
+                  name: 'Status',
+                  options: [
+                    // Both normalize to blueprint lane 'Inbox' (A1) after emoji stripping
+                    { id: 'o1', name: '📏 Inbox', color: 'BLUE' },
+                    { id: 'o2', name: '📥 Inbox', color: 'GREEN' },
+                  ],
+                },
+              ],
+            },
+            items: {
+              totalCount: 3,
+              nodes: [
+                {
+                  id: 'item-first-inbox',
+                  status: { name: '📏 Inbox', updatedAt: '2026-12-29T10:00:00Z' },
+                  content: {
+                    __typename: 'Issue',
+                    number: 1,
+                    title: 'Card in first Inbox lane with zero sub-issues',
+                    url: `https://github.com/${BASE_REPO}/issues/1`,
+                    repository: { nameWithOwner: BASE_REPO },
+                    state: 'OPEN',
+                    subIssuesSummary: { total: 0, completed: 0 },
+                  },
+                },
+                {
+                  id: 'item-second-inbox',
+                  status: { name: '📥 Inbox', updatedAt: '2026-12-29T10:05:00Z' },
+                  content: {
+                    __typename: 'Issue',
+                    number: 2,
+                    title: 'Card in second colliding Inbox lane with 1 reported sub-issue',
+                    url: `https://github.com/${BASE_REPO}/issues/2`,
+                    repository: { nameWithOwner: BASE_REPO },
+                    state: 'OPEN',
+                    subIssuesSummary: { total: 1, completed: 0 },
+                  },
+                },
+                {
+                  id: 'item-no-summary',
+                  status: { name: '📏 Inbox', updatedAt: '2026-12-29T10:10:00Z' },
+                  content: {
+                    __typename: 'Issue',
+                    number: 3,
+                    title: 'Card with no subIssuesSummary',
+                    url: `https://github.com/${BASE_REPO}/issues/3`,
+                    repository: { nameWithOwner: BASE_REPO },
+                    state: 'OPEN',
+                  },
+                },
+              ],
+            },
+          },
+        },
+      },
+    };
+
+    const factory = buildFactorySnapshot([page], BURNDOWN_BLUEPRINT, NOW);
+
+    // F13: every station has a unique id; first Inbox claims A1, second becomes a distinct board-only station
+    const stationIds = factory.stations.map((s) => s.id);
+    expect(new Set(stationIds).size).toBe(stationIds.length);
+    const a1Stations = factory.stations.filter((s) => s.id === 'A1');
+    expect(a1Stations).toHaveLength(1);
+    expect(a1Stations[0]?.presence).toBe('board-and-blueprint');
+    expect(a1Stations[0]?.cardIds).toEqual(['item-first-inbox', 'item-no-summary']);
+
+    const boardOnlyInbox = factory.stations.filter((s) => s.presence === 'board-only');
+    expect(boardOnlyInbox).toHaveLength(1);
+    expect(boardOnlyInbox[0]?.id).not.toBe('A1');
+    expect(boardOnlyInbox[0]?.cardIds).toEqual(['item-second-inbox']);
+
+    // F08: subIssuesSummary.total === 0 with no children is NOT a parent; total === 1 IS a parent
+    const cardZero = factory.cards.find((c) => c.id === 'item-first-inbox');
+    const cardOne = factory.cards.find((c) => c.id === 'item-second-inbox');
+    const cardNone = factory.cards.find((c) => c.id === 'item-no-summary');
+    expect(cardZero?.childrenReported).toBe(0);
+    expect(cardZero?.isParent).toBe(false);
+    expect(cardOne?.childrenReported).toBe(1);
+    expect(cardOne?.isParent).toBe(true);
+    expect(cardNone?.childrenReported).toBeNull();
+    expect(cardNone?.isParent).toBe(false);
+  });
 });

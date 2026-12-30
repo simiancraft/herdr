@@ -1174,4 +1174,165 @@ describe('sameLiveInput', () => {
       diffFgArgv.terminals[0].foregroundArgv = ['claude', '--model', 'm'];
     expect(sameLiveInput(base, diffFgArgv)).toBe(false);
   });
+
+  test('S3: table-driven field sweep flips every key of every Raw* record and asserts sameLiveInput returns false', () => {
+    const baseMachine: RawMachine = { name: 'node-a', layout: 'ready' };
+    const altMachine: RawMachine = { name: 'node-b', layout: 'unavailable' };
+
+    const baseSpace: RawSpace = {
+      id: 'sp-1',
+      name: 'Alpha',
+      named: true,
+      folder: '/work/alpha',
+      machine: 'node-a',
+      branch: 'main',
+      active: true,
+    };
+    const altSpace: RawSpace = {
+      id: 'sp-2',
+      name: 'Beta',
+      named: false,
+      folder: '/work/beta',
+      machine: 'node-b',
+      branch: 'feat/next',
+      active: false,
+    };
+
+    const baseAgent: RawAgent = {
+      address: 'node-a/t1',
+      pane: 'p1',
+      space: 'sp-1',
+      spaceName: 'Alpha',
+      tab: 'tab-1',
+      status: 'working',
+      sinceMs: 10_000,
+      app: 'claude',
+      programName: 'claude-code',
+      title: 'Initial title',
+      paneName: 'Lead',
+      pinned: false,
+      focused: true,
+    };
+    const altAgent: RawAgent = {
+      address: 'node-a/t2',
+      pane: 'p2',
+      space: 'sp-2',
+      spaceName: 'Beta',
+      tab: 'tab-2',
+      status: 'blocked',
+      sinceMs: 20_000,
+      app: 'codex',
+      programName: 'codex-cli',
+      title: 'Updated title',
+      paneName: 'Reviewer',
+      pinned: true,
+      focused: false,
+    };
+
+    const basePane: RawPane = {
+      pane: 'p1',
+      terminal: 'node-a/t1',
+      tab: 'tab-1',
+      title: 'Pane title',
+      name: 'Pane name',
+      cwd: '/work/alpha',
+      branch: 'main',
+      focused: true,
+    };
+    const altPane: RawPane = {
+      pane: 'p2',
+      terminal: 'node-a/t2',
+      tab: 'tab-2',
+      title: 'Other pane title',
+      name: 'Other pane name',
+      cwd: '/work/beta',
+      branch: 'dev',
+      focused: false,
+    };
+
+    const baseTerminal: RawTerminal = {
+      address: 'node-a/t1',
+      state: 'live',
+      name: 'Lead',
+      template: 'agent',
+      title: 'Running tests',
+      parent: 'node-a/t0',
+      cwd: '/work/alpha',
+      foregroundCwd: '/work/alpha/sub',
+      status: 'working',
+      app: 'claude',
+      statusMessage: 'Checking build',
+      blockedKind: 'permission',
+      statusMs: 15_000,
+      programName: 'claude-code',
+      spaceLabel: 'sp-1',
+      tabLabel: 'tab-1',
+      argv: ['claude', '--model', 'm1'],
+      foregroundArgv: ['node', 'test.ts'],
+    };
+    const altTerminal: RawTerminal = {
+      address: 'node-a/t2',
+      state: 'finished',
+      name: 'Helper',
+      template: 'shell',
+      title: 'Idle shell',
+      parent: 'node-a/t9',
+      cwd: '/work/beta',
+      foregroundCwd: '/work/beta/sub',
+      status: 'done',
+      app: 'codex',
+      statusMessage: 'Done',
+      blockedKind: 'question',
+      statusMs: 25_000,
+      programName: 'codex-cli',
+      spaceLabel: 'sp-2',
+      tabLabel: 'tab-2',
+      argv: ['claude', '--model', 'm2'],
+      foregroundArgv: ['bun', 'test'],
+    };
+
+    const makeFull = (): LiveInput => ({
+      machines: [{ ...baseMachine }],
+      spaces: [{ ...baseSpace }],
+      agents: [{ ...baseAgent }],
+      panes: [{ ...basePane }],
+      terminals: [
+        {
+          ...baseTerminal,
+          argv: [...baseTerminal.argv],
+          foregroundArgv: [...baseTerminal.foregroundArgv],
+        },
+      ],
+    });
+
+    const base = makeFull();
+    expect(sameLiveInput(base, makeFull())).toBe(true);
+
+    let fieldsChecked = 0;
+
+    function sweepSection<K extends keyof LiveInput, T extends LiveInput[K][number]>(
+      section: K,
+      sample: T,
+      alt: T,
+    ): void {
+      const keys = Object.keys(sample) as (keyof T)[];
+      expect(keys.length).toBeGreaterThan(0);
+      for (const key of keys) {
+        const mutated = makeFull();
+        const record = mutated[section][0] as T;
+        record[key] = alt[key];
+        expect(sameLiveInput(base, mutated)).toBe(false);
+        fieldsChecked += 1;
+      }
+    }
+
+    sweepSection('machines', baseMachine, altMachine);
+    sweepSection('spaces', baseSpace, altSpace);
+    sweepSection('agents', baseAgent, altAgent);
+    sweepSection('panes', basePane, altPane);
+    sweepSection('terminals', baseTerminal, altTerminal);
+
+    // 2 + 7 + 13 + 8 + 18 = 48 fields across all five Raw* interfaces
+    expect(fieldsChecked).toBe(48);
+  });
 });
