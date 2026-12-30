@@ -17,6 +17,7 @@ import {
   formatCardNumber,
   formatCardPullRequest,
   formatCardRepository,
+  formatCardRowTooltip,
   formatClock,
   formatConnection,
   formatCountNoun,
@@ -289,6 +290,59 @@ describe('formatCardNumber and formatLocation', () => {
     expect(formatCardNumber(null, 'draft')).toBe('Draft');
     expect(formatCardNumber(null, 'redacted')).toBe('Not visible');
     expect(formatCardNumber(42, 'pull-request')).toBe('#42');
+  });
+
+  test('Polish P4: formatCardRowTooltip combines reference and full title without duplicating hidden prefixes', () => {
+    expect(
+      formatCardRowTooltip(
+        {
+          number: 101,
+          itemType: 'issue',
+          title: 'Decision: retention policy for event bodies #1',
+        },
+        '#101',
+      ),
+    ).toBe('#101 · Decision: retention policy for event bodies #1');
+
+    // Ambiguous repository-qualified reference
+    expect(
+      formatCardRowTooltip(
+        { number: 42, itemType: 'pull-request', title: 'Clarify token refresh policy' },
+        'example-org/api#42',
+      ),
+    ).toBe('example-org/api#42 · Clarify token refresh policy');
+
+    // Draft without 'Draft' prefix keeps ref; draft/redacted with matching prefix omits duplicate
+    expect(
+      formatCardRowTooltip(
+        { number: null, itemType: 'draft', title: 'Decide rollout order' },
+        'Draft',
+      ),
+    ).toBe('Draft · Decide rollout order');
+    expect(
+      formatCardRowTooltip(
+        { number: null, itemType: 'draft', title: 'Draft: rollout order' },
+        'Draft',
+      ),
+    ).toBe('Draft: rollout order');
+    expect(
+      formatCardRowTooltip(
+        { number: null, itemType: 'redacted', title: 'Not visible to this account' },
+        'Not visible',
+      ),
+    ).toBe('Not visible to this account');
+
+    // Unnumbered issue and blank edges
+    expect(
+      formatCardRowTooltip(
+        { number: null, itemType: 'issue', title: 'Track migration' },
+        'Unnumbered',
+      ),
+    ).toBe('Unnumbered · Track migration');
+    expect(formatCardRowTooltip({ number: 7, itemType: 'issue', title: '   ' }, '#7')).toBe('#7');
+    expect(formatCardRowTooltip({ number: 7, itemType: 'issue', title: 'Only title' }, '  ')).toBe(
+      'Only title',
+    );
   });
 
   test('card inspector field formatters never invent unassigned, none, or No live agent assigned', () => {

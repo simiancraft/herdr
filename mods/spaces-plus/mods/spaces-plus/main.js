@@ -999,6 +999,15 @@ function shouldHideQueueCardPrefix(card) {
   }
   return false;
 }
+function formatCardRowTooltip(card, refLabel) {
+  const title = card.title.trim();
+  const ref = refLabel.trim();
+  if (title.length === 0) return ref;
+  if (ref.length === 0 || shouldHideQueueCardPrefix(card)) {
+    return title;
+  }
+  return `${ref} · ${title}`;
+}
 function formatCardFlagTag(flag) {
   switch (flag) {
     case "discrepancy":
@@ -8920,7 +8929,8 @@ function renderInlineCardGlyphs(t, factoryId, stationId, shown, remainder, opts)
         opts.ambiguousNumbers
       ) : formatCardNumber(card.number, card.itemType);
       const flagTag = formatCardFlagTag(card.flag);
-      const tip = `${refLabel} · ${card.title}${flagTag !== null ? ` (${flagTag})` : ""}`;
+      const baseTip = formatCardRowTooltip(card, refLabel);
+      const tip = `${baseTip}${flagTag !== null ? ` (${flagTag})` : ""}`;
       return div5().id(`fg-${card.id}`).w(16).h(18).flex().items_center().justify_center().text_size(11.5).text_color(color).cursor_pointer().tooltip(tip).when(inFamily, (el) => el.bg(t.familyFill)).when(selected && !inFamily, (el) => el.bg(t.cyanFill)).when(selected, (el) => el.border(1).border_color(t.cyan)).when(dimmed, (el) => el.opacity(0.32)).hover((s) => s.bg(t.hoverBg)).on_click((_e, cx) => {
         cx.stop_propagation();
         opts.onSelectIssue(factoryId, card.id, stationId, cx);
@@ -10837,11 +10847,12 @@ function renderLaneRow(t, card, rowHeight, familyIdSet, ambiguousNumbers, nowMs)
     card.repository,
     ambiguousNumbers
   ) : formatCardNumber(card.number, card.itemType);
+  const rowTooltip = formatCardRowTooltip(card, refLabel);
   return v_flex19().w_full().h(rowHeight).flex_none().pb(6).child(
-    v_flex19().w_full().flex_1().justify_center().px(9).gap(3).bg(inFamily ? t.familyFill : t.cardBg).when(inFamily, (el) => el.border_l(2).border_color(t.familyHighlight)).when(!inFamily && hasDiscrepancy, (el) => el.border_l(2).border_color(t.discrepancy)).when(
+    v_flex19().id(`lane-row-${card.id}`).w_full().flex_1().justify_center().px(9).gap(3).bg(inFamily ? t.familyFill : t.cardBg).when(inFamily, (el) => el.border_l(2).border_color(t.familyHighlight)).when(!inFamily && hasDiscrepancy, (el) => el.border_l(2).border_color(t.discrepancy)).when(
       !(inFamily || hasDiscrepancy) && card.flag !== null,
       (el) => el.border_l(2).border_color(t.cardFlag)
-    ).when(dimmed, (el) => el.opacity(0.42)).cursor_pointer().hover((s) => s.bg(t.hoverBg)).child(
+    ).when(dimmed, (el) => el.opacity(0.42)).cursor_pointer().tooltip(rowTooltip).hover((s) => s.bg(t.hoverBg)).child(
       h_flex20().w_full().items_center().justify_between().gap(6).child(
         h_flex20().items_center().gap(6).min_w(0).child(div20().text_size(12).text_color(meta.color(t)).child(meta.glyph)).when(
           !hidePrefix,

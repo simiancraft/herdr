@@ -8,6 +8,7 @@ import { computeFamily, formatCardRefLabel } from '../../model/family.ts';
 import {
   formatAgeLabel,
   formatCardNumber,
+  formatCardRowTooltip,
   formatCountNoun,
   formatPresenceNote,
   shouldHideQueueCardPrefix,
@@ -331,6 +332,7 @@ function renderLaneRow(
           ambiguousNumbers,
         )
       : formatCardNumber(card.number, card.itemType);
+  const rowTooltip = formatCardRowTooltip(card, refLabel);
 
   return v_flex()
     .w_full()
@@ -339,6 +341,7 @@ function renderLaneRow(
     .pb(6)
     .child(
       v_flex()
+        .id(`lane-row-${card.id}`)
         .w_full()
         .flex_1()
         .justify_center()
@@ -352,6 +355,7 @@ function renderLaneRow(
         )
         .when(dimmed, (el) => el.opacity(0.42))
         .cursor_pointer()
+        .tooltip(rowTooltip)
         .hover((s) => s.bg(t.hoverBg))
         .child(
           h_flex()
