@@ -602,8 +602,8 @@ describe('io/factory-loader contract', () => {
     // Active refresh task is cancelled cleanly on close()
     const hold = deferred<unknown[]>();
     const h2 = createHarness({
-      loadConfig: async () => ({ url: BOARD_A_URL, machine: null }),
-      fetchPages: async () => hold.promise,
+      loadConfig: () => Promise.resolve({ url: BOARD_A_URL, machine: null }),
+      fetchPages: () => hold.promise,
     });
     h2.loader.startInit(h2.host);
     await Promise.resolve();
@@ -613,5 +613,319 @@ describe('io/factory-loader contract', () => {
     expect(h2.cancelCount()).toBeGreaterThanOrEqual(1);
     hold.resolve([makeBoardPage('Ignored', 1)]);
     await h2.flush();
+  });
+
+  test('saving a new board URL clears the old board immediately before async save or fetch completes', async () => {
+    const saveGate = deferred<void>();
+    const fetchB = deferred<unknown[]>();
+    let fetchCount = 0;
+
+    const h = createHarness({
+      loadConfig: () => Promise.resolve({ url: BOARD_A_URL, machine: null }),
+      saveConfig: () => saveGate.promise,
+      fetchPages: (target) => {
+        fetchCount += 1;
+        return target.url === BOARD_A_URL
+          ? Promise.resolve([makeBoardPage('Old Board A', 4)])
+          : fetchB.promise;
+      },
+    });
+
+    h.loader.startInit(h.host);
+    await h.flush();
+    expect(h.loader.snapshot().loadState.kind).toBe('ready');
+    expect(h.loader.snapshot().activeFactory?.name).toBe('Old Board A');
+    expect(h.loader.snapshot().activeFactory?.cards).toHaveLength(4);
+
+    // Changing only the machine keeps the existing board visible while reloading
+    const sameUrlSave = deferred<void>();
+    const hMachine = createHarness({
+      loadConfig: () => Promise.resolve({ url: BOARD_A_URL, machine: null }),
+      saveConfig: () => sameUrlSave.promise,
+      fetchPages: () => Promise.resolve([makeBoardPage('Old Board A', 4)]),
+    });
+    hMachine.loader.startInit(hMachine.host);
+    await hMachine.flush();
+    hMachine.loader.openConfig();
+    hMachine.loader.setMachineDraft('desk');
+    expect(hMachine.loader.saveConfig(hMachine.host)).toBe(true);
+    expect(hMachine.loader.snapshot().loadState.kind).toBe('ready');
+    expect(hMachine.loader.snapshot().activeFactory?.cards).toHaveLength(4);
+    sameUrlSave.resolve();
+    await hMachine.flush();
+
+    // Changing to a NEW URL wipes the old board's cards immediately (synchronously)
+    h.loader.openConfig();
+    h.loader.setUrlDraft(BOARD_B_URL);
+    expect(h.loader.saveConfig(h.host)).toBe(true);
+    expect(h.loader.snapshot().loadState).toEqual({ kind: 'never-loaded' });
+    expect(h.loader.snapshot().activeFactory).toBeNull();
+    expect(h.loader.snapshot().cacheNotice).toBeNull();
+
+    saveGate.resolve();
+    fetchB.resolve([makeBoardPage('New Board B', 2)]);
+    await h.flush();
+    expect(fetchCount).toBe(2);
+    expect(h.loader.snapshot().activeFactory?.name).toBe('New Board B');
+  });
+
+  test('in-flight refresh for old URL or machine resolving after saveConfig (before new refresh starts) never lands', async () => {
+    // Fake host with a literal no-op cancel so the generation guard alone must reject the stale fetch
+    const makeNoOpCancelHost = () => {
+      const pending: Promise<void>[] = [];
+      let notifies = 0;
+      const host: FactoryLoaderHost = {
+        spawn: (run) => {
+          pending.push(run(host));
+          return { cancel: () => {} };
+        },
+        notify: () => {
+          notifies += 1;
+        },
+      };
+      const flush = async () => {
+        for (let i = 0; i < 6; i += 1) {
+          await Promise.resolve();
+          const batch = pending.splice(0, pending.length);
+          if (batch.length > 0) await Promise.all(batch);
+        }
+      };
+      return { host, flush, notifyCount: () => notifies };
+    };
+
+    // Case A: URL change while old fetch is in flight and saveConfig is still awaiting
+    const fetchA = deferred<unknown[]>();
+    const fetchB = deferred<unknown[]>();
+    const saveGateA = deferred<void>();
+    const runnerA = makeNoOpCancelHost();
+    const loaderA = new FactoryLoader({
+      fetchPages: (target) => (target.url === BOARD_A_URL ? fetchA.promise : fetchB.promise),
+      loadConfig: () => Promise.resolve({ url: BOARD_A_URL, machine: null }),
+      saveConfig: () => saveGateA.promise,
+      loadCache: () => Promise.resolve(null),
+      saveCache: () => Promise.resolve({ saved: true, bytes: 256 }),
+      formatCacheNotice,
+      buildSnapshot: (pages, ts) => buildFactorySnapshot(pages, BURNDOWN_BLUEPRINT, ts),
+      now: () => 1_000_000,
+      isChecking: () => false,
+      isVisible: () => true,
+      isDemoMode: () => false,
+    });
+
+    loaderA.startInit(runnerA.host);
+    await Promise.resolve();
+    await Promise.resolve();
+    await Promise.resolve();
+
+    loaderA.openConfig();
+    loaderA.setUrlDraft(BOARD_B_URL);
+    expect(loaderA.saveConfig(runnerA.host)).toBe(true);
+
+    // Resolve old Board A refresh BEFORE saveGateA resolves (so Board B's startRefresh has NOT run yet)
+    fetchA.resolve([makeBoardPage('Stale Board A', 9)]);
+    await Promise.resolve();
+    await Promise.resolve();
+    await Promise.resolve();
+    expect(loaderA.snapshot().loadState).toEqual({ kind: 'never-loaded' });
+    expect(loaderA.snapshot().activeFactory).toBeNull();
+
+    saveGateA.resolve();
+    fetchB.resolve([makeBoardPage('Fresh Board B', 2)]);
+    await runnerA.flush();
+    expect(loaderA.snapshot().activeFactory?.name).toBe('Fresh Board B');
+
+    // Case B: Machine change on same URL while old machine's fetch is in flight and saveConfig is awaiting
+    const fetchLocal = deferred<unknown[]>();
+    const fetchDesk = deferred<unknown[]>();
+    const saveGateM = deferred<void>();
+    const runnerM = makeNoOpCancelHost();
+    const loaderM = new FactoryLoader({
+      fetchPages: (_target, opts) =>
+        opts.machine === null ? fetchLocal.promise : fetchDesk.promise,
+      loadConfig: () => Promise.resolve({ url: BOARD_A_URL, machine: null }),
+      saveConfig: () => saveGateM.promise,
+      loadCache: () => Promise.resolve(null),
+      saveCache: () => Promise.resolve({ saved: true, bytes: 256 }),
+      formatCacheNotice,
+      buildSnapshot: (pages, ts) => buildFactorySnapshot(pages, BURNDOWN_BLUEPRINT, ts),
+      now: () => 1_000_000,
+      isChecking: () => false,
+      isVisible: () => true,
+      isDemoMode: () => false,
+    });
+
+    loaderM.startInit(runnerM.host);
+    await Promise.resolve();
+    await Promise.resolve();
+    await Promise.resolve();
+
+    loaderM.openConfig();
+    loaderM.setMachineDraft('desk');
+    expect(loaderM.saveConfig(runnerM.host)).toBe(true);
+
+    // Resolve old local-machine fetch BEFORE saveGateM resolves -> must NOT land
+    fetchLocal.resolve([makeBoardPage('Stale Local Machine', 5)]);
+    await Promise.resolve();
+    await Promise.resolve();
+    await Promise.resolve();
+    expect(loaderM.snapshot().activeFactory).toBeNull();
+
+    saveGateM.resolve();
+    fetchDesk.resolve([makeBoardPage('Fresh Desk Machine', 3)]);
+    await runnerM.flush();
+    expect(loaderM.snapshot().activeFactory?.name).toBe('Fresh Desk Machine');
+  });
+
+  test('cache notice from an older generation resolving late never overwrites the newer generation', async () => {
+    const saveCache1 = deferred<SaveCacheResult>();
+    const saveCache2 = deferred<SaveCacheResult>();
+    let cacheWriteCall = 0;
+
+    const h = createHarness({
+      loadConfig: () => Promise.resolve({ url: BOARD_A_URL, machine: null }),
+      fetchPages: (target) =>
+        Promise.resolve([makeBoardPage(target.url === BOARD_A_URL ? 'Board A' : 'Board B', 2)]),
+      saveCache: () => {
+        cacheWriteCall += 1;
+        return cacheWriteCall === 1 ? saveCache1.promise : saveCache2.promise;
+      },
+    });
+
+    // Generation 1 fetches Board A and blocks while writing its cache
+    h.loader.startInit(h.host);
+    await Promise.resolve();
+    await Promise.resolve();
+    await Promise.resolve();
+    await Promise.resolve();
+    expect(cacheWriteCall).toBe(1);
+
+    // Switch to Board B (generation 2) and complete its cache write cleanly -> cacheNotice is null
+    h.loader.openConfig();
+    h.loader.setUrlDraft(BOARD_B_URL);
+    expect(h.loader.saveConfig(h.host)).toBe(true);
+    saveCache2.resolve({ saved: true, bytes: 512 });
+    await Promise.resolve();
+    await Promise.resolve();
+    await Promise.resolve();
+    await Promise.resolve();
+    await Promise.resolve();
+    expect(h.loader.snapshot().activeFactory?.name).toBe('Board B');
+    expect(h.loader.snapshot().cacheNotice).toBeNull();
+
+    // Older generation 1's saveCache resolves late with too-large -> MUST NOT surface a notice
+    saveCache1.resolve({
+      saved: false,
+      reason: 'too-large',
+      bytes: 2_000_000,
+      maxBytes: 1_048_576,
+    });
+    await h.flush();
+    expect(h.loader.snapshot().cacheNotice).toBeNull();
+  });
+
+  test('init in demo mode loads cached board without fetching or entering loading state', async () => {
+    let fetchCalls = 0;
+    const cachedFactory = makeFactory('Cached Demo Skip', 3, 900_000);
+
+    const h = createHarness({
+      loadConfig: () => Promise.resolve({ url: BOARD_A_URL, machine: null }),
+      loadCache: () =>
+        Promise.resolve({
+          url: BOARD_A_URL,
+          machine: null,
+          fetchedAtMs: 900_000,
+          factory: cachedFactory,
+        }),
+      fetchPages: () => {
+        fetchCalls += 1;
+        return Promise.resolve([makeBoardPage('Should Not Fetch', 1)]);
+      },
+    });
+
+    h.setDemoMode(true);
+    h.loader.startInit(h.host);
+    await h.flush();
+
+    expect(fetchCalls).toBe(0);
+    expect(h.loader.snapshot().loadState.kind).toBe('ready');
+    expect(h.loader.snapshot().activeFactory?.name).toBe('Cached Demo Skip');
+    expect(h.loader.snapshot().savingOrLoading).toBe(false);
+  });
+
+  test('after close(), late refresh resolution, rejection, or saveConfig completion changes nothing and notifies nobody', async () => {
+    // Case 1: late refresh resolve after close()
+    const holdResolve = deferred<unknown[]>();
+    let cacheWrites = 0;
+    const h1 = createHarness({
+      loadConfig: () => Promise.resolve({ url: BOARD_A_URL, machine: null }),
+      fetchPages: () => holdResolve.promise,
+      saveCache: () => {
+        cacheWrites += 1;
+        return Promise.resolve({ saved: true, bytes: 256 });
+      },
+    });
+
+    h1.loader.startInit(h1.host);
+    await Promise.resolve();
+    await Promise.resolve();
+    await Promise.resolve();
+    expect(h1.loader.snapshot().loadState.kind).toBe('loading');
+
+    h1.loader.close();
+    const notifiesAfterClose1 = h1.notifyCount();
+    const stateAfterClose1 = h1.loader.snapshot().loadState;
+
+    holdResolve.resolve([makeBoardPage('Late After Close', 5)]);
+    await h1.flush();
+
+    expect(h1.loader.snapshot().loadState).toEqual(stateAfterClose1);
+    expect(h1.loader.snapshot().activeFactory).toBeNull();
+    expect(h1.notifyCount()).toBe(notifiesAfterClose1);
+    expect(cacheWrites).toBe(0);
+    expect(h1.fetchedTimestamps).toEqual([]);
+
+    // Case 2: late refresh rejection after close()
+    const holdReject = deferred<unknown[]>();
+    const h2 = createHarness({
+      loadConfig: () => Promise.resolve({ url: BOARD_A_URL, machine: null }),
+      fetchPages: () => holdReject.promise,
+    });
+
+    h2.loader.startInit(h2.host);
+    await Promise.resolve();
+    await Promise.resolve();
+    await Promise.resolve();
+
+    h2.loader.close();
+    const notifiesAfterClose2 = h2.notifyCount();
+    const stateAfterClose2 = h2.loader.snapshot().loadState;
+
+    holdReject.reject(new Error('late network error after close'));
+    await h2.flush();
+
+    expect(h2.loader.snapshot().loadState).toEqual(stateAfterClose2);
+    expect(h2.notifyCount()).toBe(notifiesAfterClose2);
+
+    // Case 3: late saveConfig completion after close() does not load cache, refresh, or notify
+    const holdSave = deferred<void>();
+    let postCloseFetches = 0;
+    const h3 = createHarness({
+      saveConfig: () => holdSave.promise,
+      fetchPages: () => {
+        postCloseFetches += 1;
+        return Promise.resolve([makeBoardPage('Should Not Load', 1)]);
+      },
+    });
+    h3.loader.setUrlDraft(BOARD_A_URL);
+    expect(h3.loader.saveConfig(h3.host)).toBe(true);
+    h3.loader.close();
+    const notifiesAfterClose3 = h3.notifyCount();
+
+    holdSave.resolve();
+    await h3.flush();
+
+    expect(postCloseFetches).toBe(0);
+    expect(h3.loader.snapshot().loadState).toEqual({ kind: 'never-loaded' });
+    expect(h3.notifyCount()).toBe(notifiesAfterClose3);
   });
 });
