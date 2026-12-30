@@ -503,7 +503,7 @@ export function buildDemoSnapshot(nowMs: number): SpacesPlusSnapshot {
       id: 'mach-relay',
       machineKey: 'relay-north',
       displayName: 'relay-north',
-      connection: 'offline',
+      connection: 'unavailable',
       lastSeenMs: mins(42),
       gpuUtilization: null,
     },

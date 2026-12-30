@@ -1,5 +1,6 @@
 import { describe, expect, test } from 'bun:test';
 import {
+  bodyStatusRank,
   indexSnapshot,
   orderedBodies,
 } from '../../../../src/mods/spaces-plus/model/select/snapshot-index.ts';
@@ -7,14 +8,27 @@ import type { Body } from '../../../../src/mods/spaces-plus/model/types.ts';
 import { makeBody, makeSnapshot } from './fixtures.ts';
 
 describe('orderedBodies', () => {
-  test('orders pinned first, then status priority, then oldest sinceMs, then address', () => {
+  test('orders pinned first, then status priority (seen done with idle below working), then oldest sinceMs, then address', () => {
     const input: Body[] = [
       makeBody({ id: 'idle-b', address: 't9', status: 'idle', sinceMs: 100 }),
       makeBody({ id: 'work-null', address: 't8', status: 'working', sinceMs: null }),
       makeBody({ id: 'work-new', address: 't7', status: 'working', sinceMs: 500 }),
       makeBody({ id: 'work-old-b', address: 't6', status: 'working', sinceMs: 200 }),
       makeBody({ id: 'work-old-a', address: 't2', status: 'working', sinceMs: 200 }),
-      makeBody({ id: 'done-1', address: 't5', status: 'done', sinceMs: 900 }),
+      makeBody({
+        id: 'done-unseen',
+        address: 't5',
+        status: 'done',
+        unreadCompletion: true,
+        sinceMs: 900,
+      }),
+      makeBody({
+        id: 'done-seen',
+        address: 't5b',
+        status: 'done',
+        unreadCompletion: false,
+        sinceMs: 50,
+      }),
       makeBody({ id: 'err-1', address: 't4', status: 'error', sinceMs: 800 }),
       makeBody({ id: 'blk-new', address: 't3', status: 'blocked', sinceMs: 400 }),
       makeBody({ id: 'blk-old', address: 't1', status: 'blocked', sinceMs: 150 }),
@@ -37,11 +51,12 @@ describe('orderedBodies', () => {
       'blk-old',
       'blk-new',
       'err-1',
-      'done-1',
+      'done-unseen',
       'work-old-a',
       'work-old-b',
       'work-new',
       'work-null',
+      'done-seen',
       'idle-b',
     ]);
     // Input array is not mutated.
@@ -53,6 +68,72 @@ describe('orderedBodies', () => {
       makeBody({ id: 'idle-1', address: 't2', status: 'idle', sinceMs: 500 }),
     ]);
     expect(idleVsUnknown.map((b) => b.id)).toEqual(['idle-1', 'unk-1']);
+  });
+
+  test('E4 (F5): bodyStatusRank and orderedBodies rank seen completions (false) with idle below working while unseen (true) and unreported (null) stay above working', () => {
+    const working = makeBody({ id: 'work', address: 't3', status: 'working', sinceMs: 300 });
+    const idleOlder = makeBody({ id: 'idle-old', address: 't1', status: 'idle', sinceMs: 100 });
+    const idleNewer = makeBody({ id: 'idle-new', address: 't5', status: 'idle', sinceMs: 500 });
+    const doneUnseen = makeBody({
+      id: 'done-true',
+      address: 't6',
+      status: 'done',
+      unreadCompletion: true,
+      sinceMs: 400,
+    });
+    const doneUnreported = makeBody({
+      id: 'done-null',
+      address: 't4',
+      status: 'done',
+      unreadCompletion: null,
+      sinceMs: 200,
+    });
+    const doneSeen = makeBody({
+      id: 'done-false',
+      address: 't2',
+      status: 'done',
+      unreadCompletion: false,
+      sinceMs: 250,
+    });
+    const pinnedSeenDone = makeBody({
+      id: 'pin-done-false',
+      address: 't9',
+      status: 'done',
+      unreadCompletion: false,
+      pinned: true,
+      sinceMs: 900,
+    });
+    const blocked = makeBody({ id: 'blk', address: 't8', status: 'blocked', sinceMs: 900 });
+
+    // One ranking function decides all ranks
+    expect(bodyStatusRank(blocked)).toBeLessThan(bodyStatusRank(doneUnseen));
+    expect(bodyStatusRank(doneUnseen)).toBe(bodyStatusRank(doneUnreported));
+    expect(bodyStatusRank(doneUnseen)).toBeLessThan(bodyStatusRank(working));
+    expect(bodyStatusRank(working)).toBeLessThan(bodyStatusRank(doneSeen));
+    expect(bodyStatusRank(doneSeen)).toBe(bodyStatusRank(idleOlder));
+
+    // Seen completion interleaves with idle by sinceMs (after idle-old@100, before idle-new@500), below working
+    expect(
+      orderedBodies([
+        idleNewer,
+        doneSeen,
+        working,
+        doneUnseen,
+        idleOlder,
+        doneUnreported,
+        blocked,
+        pinnedSeenDone,
+      ]).map((b) => b.id),
+    ).toEqual([
+      'pin-done-false',
+      'blk',
+      'done-null',
+      'done-true',
+      'work',
+      'idle-old',
+      'done-false',
+      'idle-new',
+    ]);
   });
 });
 
@@ -103,13 +184,13 @@ describe('indexSnapshot', () => {
       'draft unassigned draft idea no status recorded',
     );
 
-    // Ordered bodies: pinned first (p3), then blocked (p2), done (m1), working (p1), idle (p4)
+    // Ordered bodies: pinned first (p3), then blocked (p2), working (p1), then idle (p4 @ 1000) & seen done (m1 @ 4000) by sinceMs
     expect(index.orderedBodies.map((b) => b.id)).toEqual([
       'body-p3',
       'body-p2',
-      'body-m1',
       'body-p1',
       'body-p4',
+      'body-m1',
     ]);
 
     // Events sorted descending and ascending with deterministic id tiebreaker

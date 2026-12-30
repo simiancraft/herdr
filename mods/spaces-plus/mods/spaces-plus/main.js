@@ -3074,7 +3074,7 @@ function blockedHelpersBelow(bodyId, index) {
   return [...summarizeHelpersBelow(bodyId, index).blocked];
 }
 function isHostOffline(item, index) {
-  return index.machineById.get(item.machineId)?.connection === "offline";
+  return index.machineById.get(item.machineId)?.connection === "unavailable";
 }
 function areAllHostsOffline(items, index) {
   if (items.length === 0) return false;
@@ -3625,7 +3625,7 @@ function buildDemoSnapshot(nowMs) {
       id: "mach-relay",
       machineKey: "relay-north",
       displayName: "relay-north",
-      connection: "offline",
+      connection: "unavailable",
       lastSeenMs: mins(42),
       gpuUtilization: null
     }
@@ -5537,8 +5537,8 @@ function formatEventInspectorTime(atMs, nowMs, subtitleKind) {
 }
 
 // src/mods/spaces-plus/model/format/fleet.ts
-var WORKING_TOTAL_TOOLTIP = "Agents reporting Working, excluding offline machines";
-var OFFLINE_LAST_KNOWN_LABEL = "Offline · Last known";
+var WORKING_TOTAL_TOOLTIP = "Agents reporting Working, excluding unavailable machines";
+var UNAVAILABLE_LAST_KNOWN_LABEL = "Unavailable · Last known";
 function formatNeedsYouCount(count) {
   return `${count} ${count === 1 ? "needs" : "need"} you`;
 }
@@ -5550,7 +5550,7 @@ function formatAttentionBadge(count, offline = false, options) {
   return options?.compact === true ? `! ${count}` : `! ${formatNeedsYouCount(count)}`;
 }
 function formatMachineWorkingValue(workingCount, connection) {
-  return connection === "offline" ? `${workingCount} · Last known` : String(workingCount);
+  return connection === "unavailable" ? `${workingCount} · Last known` : String(workingCount);
 }
 function formatSystemWorkingPill(counts) {
   if (counts.live > 0) {
@@ -5587,7 +5587,7 @@ function formatMachineNeedsYouRow(attentionCount, summary) {
   if (summary.mixed) {
     return {
       value: String(attentionCount),
-      tooltip: `${summary.offlineHostCount} of ${summary.counted} requests from offline hosts`
+      tooltip: `${summary.offlineHostCount} of ${summary.counted} requests from unavailable hosts`
     };
   }
   return { value: String(attentionCount), tooltip: null };
@@ -5601,9 +5601,9 @@ function formatConnection(connection, lastSeenMs, nowMs) {
   switch (connection) {
     case "connected":
       return "Connected";
-    case "offline": {
+    case "unavailable": {
       const ago = formatAgeAgo(lastSeenMs, nowMs);
-      return ago === null ? "Offline" : `Offline · ${ago}`;
+      return ago === null ? "Unavailable" : `Unavailable · ${ago}`;
     }
     case "loading":
       return "Loading layout…";
@@ -6028,7 +6028,7 @@ function connectionStateOf(rawMachine) {
     case "loading":
       return "loading";
     case "unavailable":
-      return "offline";
+      return "unavailable";
   }
 }
 function createDraftFromTerminal(term, agent, pane) {
@@ -6403,7 +6403,7 @@ function buildLiveSnapshot(input, nowMs) {
     } else {
       sc.moonCount += 1;
     }
-    const hostOffline = connectionByMachineId.get(b.machineId) === "offline";
+    const hostOffline = connectionByMachineId.get(b.machineId) === "unavailable";
     if (b.status === "working") {
       if (hostOffline) {
         sc.lastKnownWorkingCount += 1;
@@ -6597,7 +6597,7 @@ function bodyActions(body, mode, isReplay) {
     available: false,
     reason: body.role === "moon" ? "Moon has no pane; use Peek or Assist" : "Agent has no pane; use Peek or Assist"
   } : { available: true, tooltip: "Focus this agent in its workspace" };
-  const pinAvailability = isDemo ? { available: false, reason: DEMO_UNAVAILABLE_REASON } : isReplay ? { available: false, reason: "Return to Live before pinning an agent" } : body.pinned === null ? { available: false, reason: "Pin is unavailable for agents without a pane" } : { available: true, tooltip: "Pin agent to top of agent lists" };
+  const pinAvailability = isDemo ? { available: false, reason: DEMO_UNAVAILABLE_REASON } : isReplay ? { available: false, reason: "Return to Live before pinning an agent" } : body.pinned === null ? { available: false, reason: "Pin state not reported by Herdr." } : { available: true, tooltip: "Pin agent to top of agent lists" };
   return {
     peek,
     assist,
@@ -8327,13 +8327,19 @@ var STATUS_PRIORITY = {
   idle: 4,
   unknown: 5
 };
+function bodyStatusRank(body) {
+  if (body.status === "done" && body.unreadCompletion === false) {
+    return STATUS_PRIORITY.idle;
+  }
+  return STATUS_PRIORITY[body.status];
+}
 function orderedBodies(bodies) {
   return [...bodies].sort((a, b) => {
     const aPinned = a.pinned === true;
     const bPinned = b.pinned === true;
     if (aPinned !== bPinned) return aPinned ? -1 : 1;
-    const pa = STATUS_PRIORITY[a.status];
-    const pb = STATUS_PRIORITY[b.status];
+    const pa = bodyStatusRank(a);
+    const pb = bodyStatusRank(b);
     if (pa !== pb) return pa - pb;
     const sa = a.sinceMs ?? Number.MAX_SAFE_INTEGER;
     const sb = b.sinceMs ?? Number.MAX_SAFE_INTEGER;
@@ -10299,7 +10305,7 @@ function renderAttentionInspector(props2, items) {
       ).when(
         offline,
         (el) => el.child(
-          div14().text_size(11.5).font_medium().text_color(t.textMuted).child(OFFLINE_LAST_KNOWN_LABEL)
+          div14().text_size(11.5).font_medium().text_color(t.textMuted).child(UNAVAILABLE_LAST_KNOWN_LABEL)
         )
       ).child(
         (() => {
@@ -11949,7 +11955,7 @@ function renderMachineCard(props2, machine, systems, index) {
   const { t, selection, handlers, scan, nowMs } = props2;
   const remoteHelpers = props2.index.remoteHelpersByMachine.get(machine.id) ?? [];
   const active = selection.kind === "machine" && selection.machineId === machine.id;
-  const offline = machine.connection === "offline";
+  const unavailable = machine.connection === "unavailable";
   const attentionLastKnown = isMachineAttentionLastKnown(
     machine,
     props2.snapshot.attentionQueue,
@@ -11974,7 +11980,7 @@ function renderMachineCard(props2, machine, systems, index) {
     )
   ).child(
     div27().relative().size(side).flex_none().child(
-      image(ART.galaxyVariants[index % ART.galaxyVariants.length] ?? ART.galaxy).size(side).opacity(offline ? 0.32 : 1)
+      image(ART.galaxyVariants[index % ART.galaxyVariants.length] ?? ART.galaxy).size(side).opacity(unavailable ? 0.32 : 1)
     ).child(
       svg10(ART.orbit).absolute().inset_0().size(side).text_color(active ? t.cyan : t.textMuted).opacity(active ? 0.77 : 0.36)
     )
@@ -11996,7 +12002,7 @@ function renderMachineCard(props2, machine, systems, index) {
         t.text
       )
     ).when(
-      !offline,
+      !unavailable,
       (el) => el.child(metricPill(t, "◈", String(machine.workingCount), "working", t.working))
     )
   ).child(

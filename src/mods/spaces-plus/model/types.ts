@@ -13,7 +13,7 @@ export type ScanMode =
 
 export type AgentStatus = 'working' | 'blocked' | 'done' | 'idle' | 'error' | 'unknown';
 
-export type ConnectionState = 'connected' | 'offline' | 'loading' | 'unknown';
+export type ConnectionState = 'connected' | 'unavailable' | 'loading' | 'unknown';
 
 export type BlockedKind = 'permission' | 'question' | 'auth';
 

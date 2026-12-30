@@ -54,7 +54,7 @@ function renderMachineCard(
   const { t, selection, handlers, scan, nowMs } = props;
   const remoteHelpers = props.index.remoteHelpersByMachine.get(machine.id) ?? [];
   const active = selection.kind === 'machine' && selection.machineId === machine.id;
-  const offline = machine.connection === 'offline';
+  const unavailable = machine.connection === 'unavailable';
   const attentionLastKnown = isMachineAttentionLastKnown(
     machine,
     props.snapshot.attentionQueue,
@@ -110,7 +110,7 @@ function renderMachineCard(
         .child(
           image(ART.galaxyVariants[index % ART.galaxyVariants.length] ?? ART.galaxy)
             .size(side)
-            .opacity(offline ? 0.32 : 1),
+            .opacity(unavailable ? 0.32 : 1),
         )
         .child(
           svg(ART.orbit)
@@ -146,7 +146,7 @@ function renderMachineCard(
             t.text,
           ),
         )
-        .when(!offline, (el) =>
+        .when(!unavailable, (el) =>
           el.child(metricPill(t, '◈', String(machine.workingCount), 'working', t.working)),
         ),
     )

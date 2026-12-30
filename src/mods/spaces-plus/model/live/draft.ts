@@ -247,7 +247,7 @@ export function connectionStateOf(rawMachine: RawMachine | undefined): Connectio
     case 'loading':
       return 'loading';
     case 'unavailable':
-      return 'offline';
+      return 'unavailable';
   }
 }
 

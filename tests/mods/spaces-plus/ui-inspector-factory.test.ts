@@ -18,7 +18,7 @@ import {
   STATION_UNAVAILABLE_LINE_H,
 } from '../../../src/mods/spaces-plus/model/factory/layout.ts';
 import type { FactoryLoadState } from '../../../src/mods/spaces-plus/model/factory/load.ts';
-import { OFFLINE_LAST_KNOWN_LABEL } from '../../../src/mods/spaces-plus/model/format/fleet.ts';
+import { UNAVAILABLE_LAST_KNOWN_LABEL } from '../../../src/mods/spaces-plus/model/format/fleet.ts';
 import { buildLiveSnapshot } from '../../../src/mods/spaces-plus/model/live/snapshot.ts';
 import {
   attentionAssistAction,
@@ -306,7 +306,7 @@ function makeInspectorProps(snapshot: SpacesPlusSnapshot) {
 }
 
 describe('Inspector and Factory views call-site pins (Review 9 step 6)', () => {
-  test('U4: Needs you inspector shows "Offline · Last known" only on offline-hosted request cards', () => {
+  test('U4: Needs you inspector shows "Unavailable · Last known" only on unavailable-hosted request cards', () => {
     const input: LiveInput = {
       machines: [
         { name: null, layout: 'ready' },
@@ -345,8 +345,8 @@ describe('Inspector and Factory views call-site pins (Review 9 step 6)', () => {
     const localCard = findById(root, `needs-item-${localItem?.id ?? ''}`);
     expect(offlineCard).not.toBeNull();
     expect(localCard).not.toBeNull();
-    expect(collectText(offlineCard as RecordedNode)).toContain(OFFLINE_LAST_KNOWN_LABEL);
-    expect(collectText(localCard as RecordedNode)).not.toContain(OFFLINE_LAST_KNOWN_LABEL);
+    expect(collectText(offlineCard as RecordedNode)).toContain(UNAVAILABLE_LAST_KNOWN_LABEL);
+    expect(collectText(localCard as RecordedNode)).not.toContain(UNAVAILABLE_LAST_KNOWN_LABEL);
   });
 
   test('U8: Factory canvas renders #factory-config-notice in every load state and editing state', () => {
@@ -805,7 +805,7 @@ describe('Inspector and Factory views call-site pins (Review 9 step 6)', () => {
     expect(needsRow).not.toBeNull();
     expect(collectText(needsRow as RecordedNode)).toContain('2');
     expect(collectText(needsRow as RecordedNode)).not.toContain('2 · Last known');
-    expect(needsRow?.tooltipText).toBe('1 of 2 requests from offline hosts');
+    expect(needsRow?.tooltipText).toBe('1 of 2 requests from unavailable hosts');
 
     // X20 zero-working on offline machine still carries '0 · Last known'
     const zeroAshRoot = renderMachineInspector(props, { ...ashMachine, workingCount: 0 });

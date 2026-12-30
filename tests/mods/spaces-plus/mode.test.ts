@@ -56,8 +56,21 @@ describe('model/mode bodyActions', () => {
       active: false,
       availability: {
         available: false,
-        reason: 'Pin is unavailable for agents without a pane',
+        reason: 'Pin state not reported by Herdr.',
       },
+    });
+
+    // F6: a body WITH a paneId whose pinned state is null (not listed by agents()) keeps Focus available
+    // while reporting the honest Pin reason rather than blaming a missing pane
+    const paneNoPin = bodyActions(
+      { paneId: 'pane-9', pinned: null, role: 'planet' },
+      'live',
+      false,
+    );
+    expect(paneNoPin.focus.available).toBe(true);
+    expect(paneNoPin.pin.availability).toEqual({
+      available: false,
+      reason: 'Pin state not reported by Herdr.',
     });
 
     // A planet without a pane is never called a moon

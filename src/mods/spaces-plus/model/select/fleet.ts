@@ -155,7 +155,7 @@ export function isHostOffline(
   item: { readonly machineId: string },
   index: Pick<SnapshotIndex, 'machineById'>,
 ): boolean {
-  return index.machineById.get(item.machineId)?.connection === 'offline';
+  return index.machineById.get(item.machineId)?.connection === 'unavailable';
 }
 
 /**
