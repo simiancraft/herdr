@@ -119,6 +119,12 @@ export default class SpacesPlus extends View {
       if (fac === null) return;
       this.dispatch({ type: 'toggle-phase', factoryId: fac.id, phaseId }, cx);
     },
+    onFocusPhase: (phaseId: string, cx: Context) => {
+      const { snapshot, index } = this.currentData();
+      const fac = activeFactory(snapshot, index, cameraFields(this.nav.camera).factoryId);
+      if (fac === null) return;
+      this.dispatch({ type: 'focus-phase', factoryId: fac.id, phaseId }, cx);
+    },
     onSelectBranch: (branch: FactoryColumn, cx: Context) =>
       this.dispatch({ type: 'select-factory-branch', branch }, cx),
     onClearFamily: (cx: Context) => this.dispatch({ type: 'clear-family' }, cx),
@@ -493,6 +499,7 @@ export default class SpacesPlus extends View {
               index,
               selection: this.nav.selection,
               collapsedPhases,
+              focusedPhaseId: this.nav.focusedPhaseId,
               narrowBranch: this.nav.narrowFactoryBranch,
               familyEpicNumber: this.nav.familyEpicNumber,
               canvasWidth,

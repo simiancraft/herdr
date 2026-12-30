@@ -44,6 +44,7 @@ interface NavHistoryEntry {
   laneFilter: string;
   laneScrollAnchorId: string | null;
   narrowFactoryBranch: FactoryColumn;
+  focusedPhaseId: string | null;
   eventFilter: EventFilter;
   collapsedPhasesByFactory: Record<string, string[]>;
 }
@@ -57,6 +58,7 @@ export interface NavState {
   laneFilter: string;
   laneScrollAnchorId: string | null;
   narrowFactoryBranch: FactoryColumn;
+  focusedPhaseId: string | null;
   eventFilter: EventFilter;
   replayEventId: string | null;
   reducedMotion: boolean;
@@ -88,6 +90,7 @@ export type NavAction =
   | { type: 'select-card'; factoryId: string; cardId: string; fromStationId: string | null }
   | { type: 'jump-to-card'; factoryId: string; cardNumber: number }
   | { type: 'toggle-phase'; factoryId: string; phaseId: string }
+  | { type: 'focus-phase'; factoryId: string; phaseId: string }
   | { type: 'select-factory-branch'; branch: FactoryColumn }
   | { type: 'set-lane-filter'; value: string }
   | { type: 'toggle-family'; epicNumber: number }
@@ -126,6 +129,7 @@ function makeHistoryEntry(
     laneScrollAnchorId:
       laneScrollAnchorOverride !== undefined ? laneScrollAnchorOverride : state.laneScrollAnchorId,
     narrowFactoryBranch: state.narrowFactoryBranch,
+    focusedPhaseId: state.focusedPhaseId,
     eventFilter: state.eventFilter,
     collapsedPhasesByFactory: cloneCollapsedPhases(state.collapsedPhasesByFactory),
   };
@@ -209,6 +213,7 @@ export function createInitialNavState(opts: {
     laneFilter: '',
     laneScrollAnchorId: null,
     narrowFactoryBranch: 'delivery',
+    focusedPhaseId: null,
     eventFilter: 'all',
     replayEventId: null,
     reducedMotion: false,
@@ -351,7 +356,8 @@ export function collapsedPhasesFor(state: NavState, factory: Factory | null): Re
  * Resolves an Escape key press in strict priority order:
  * 1. Exit replay mode if active.
  * 2. Close the current inspector selection if open.
- * 3. Signal that the host overlay should close.
+ * 3. Clear focused factory phase routes if active.
+ * 4. Signal that the host overlay should close.
  */
 export function resolveEscape(state: NavState): {
   nextState: NavState;
@@ -370,6 +376,12 @@ export function resolveEscape(state: NavState): {
         selection: { kind: 'none' },
         expandedLists: state.expandedLists.filter((key) => !isInspectorExpandedKey(key)),
       },
+      shouldCloseOverlay: false,
+    };
+  }
+  if (state.focusedPhaseId !== null) {
+    return {
+      nextState: { ...state, focusedPhaseId: null },
       shouldCloseOverlay: false,
     };
   }
@@ -395,6 +407,7 @@ export function navigate(
         ...state,
         camera: defaultCameraForTab(action.tab),
         selection: { kind: 'none' },
+        focusedPhaseId: null,
         expandedLists: [],
         history: pushHistory(state),
       };
@@ -424,6 +437,7 @@ export function navigate(
         laneFilter: prev.laneFilter,
         laneScrollAnchorId: prev.laneScrollAnchorId,
         narrowFactoryBranch: prev.narrowFactoryBranch,
+        focusedPhaseId: prev.focusedPhaseId,
         eventFilter: prev.eventFilter,
         collapsedPhasesByFactory: cloneCollapsedPhases(prev.collapsedPhasesByFactory),
         expandedLists: [],
@@ -593,6 +607,7 @@ export function navigate(
         ...state,
         camera: { tab: 'factories', factoryId: action.factoryId },
         selection: { kind: 'none' },
+        focusedPhaseId: sameFactory ? state.focusedPhaseId : null,
         laneScrollAnchorId: sameFactory ? state.laneScrollAnchorId : null,
       };
     }
@@ -613,6 +628,7 @@ export function navigate(
         ...state,
         camera,
         narrowFactoryBranch: targetStation?.column ?? state.narrowFactoryBranch,
+        focusedPhaseId: null,
         selection: { kind: 'station', factoryId: action.factoryId, stationId: action.stationId },
         laneScrollAnchorId: sameStation ? state.laneScrollAnchorId : null,
       };
@@ -630,6 +646,7 @@ export function navigate(
         ...state,
         camera,
         narrowFactoryBranch: targetStation?.column ?? state.narrowFactoryBranch,
+        focusedPhaseId: null,
         selection: { kind: 'station', factoryId: action.factoryId, stationId: action.stationId },
         laneScrollAnchorId: action.anchorCardId,
       };
@@ -645,6 +662,7 @@ export function navigate(
       return {
         ...state,
         camera,
+        focusedPhaseId: null,
         selection: { kind: 'unclassified', factoryId: action.factoryId },
         laneScrollAnchorId: sameUnclassified ? state.laneScrollAnchorId : null,
       };
@@ -658,6 +676,7 @@ export function navigate(
       return {
         ...state,
         camera,
+        focusedPhaseId: null,
         selection: {
           kind: 'card',
           factoryId: action.factoryId,
@@ -707,6 +726,21 @@ export function navigate(
           ...state.collapsedPhasesByFactory,
           [action.factoryId]: nextPhases,
         },
+      };
+    }
+
+    case 'focus-phase': {
+      const nextPhaseId = state.focusedPhaseId === action.phaseId ? null : action.phaseId;
+      const camera: Camera =
+        state.camera.tab === 'factories'
+          ? { tab: 'factories', factoryId: action.factoryId }
+          : state.camera;
+      return {
+        ...state,
+        camera,
+        focusedPhaseId: nextPhaseId,
+        selection: { kind: 'none' },
+        history: pushHistory(state),
       };
     }
 
@@ -766,6 +800,7 @@ export function navigate(
         ...state,
         camera: { tab: 'factories', factoryId: fac.id },
         narrowFactoryBranch: decisionStation?.column ?? 'decisions',
+        focusedPhaseId: null,
         selection:
           decisionStationId !== null
             ? { kind: 'station', factoryId: fac.id, stationId: decisionStationId }
@@ -815,6 +850,7 @@ export function navigate(
         laneFilter: '',
         laneScrollAnchorId: null,
         narrowFactoryBranch: 'delivery',
+        focusedPhaseId: null,
         eventFilter: 'all',
         replayEventId: null,
         expandedLists: [],

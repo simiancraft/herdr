@@ -20,6 +20,7 @@ import {
   PHASE_HEADER_H,
   partitionPhaseStations,
   phaseRoutes,
+  resolveStationExitTarget,
   STATION_QUEUE_ONE_ROW_H,
   STATION_QUEUE_TARGET_H,
   STATION_ROW_H,
@@ -1804,5 +1805,47 @@ describe('Factory deterministic diagram routing (orderedDiagramPhases & selectDi
         family: null,
       }),
     ).toBe(headerPlusBorder + PHASE_BODY_PAD_Y + 2 * STATION_ROW_H);
+  });
+
+  test('resolveStationExitTarget classifies board stations as clickable, blueprint-only as unavailable, and internal steps as routing-step', () => {
+    const sBoard = makeStation('B1', 'phase-ready', 'delivery', [], 'board-and-blueprint');
+    const sBoardOnly = makeStation(
+      'board:custom',
+      'phase-board-only',
+      'decisions',
+      [],
+      'board-only',
+    );
+    const sUnavail = makeStation('P1', 'phase-panel', 'decisions', [], 'blueprint-only');
+    const byId = new Map([
+      [sBoard.id, sBoard],
+      [sBoardOnly.id, sBoardOnly],
+      [sUnavail.id, sUnavail],
+    ]);
+
+    expect(
+      resolveStationExitTarget({ toStationId: 'B1', label: 'Ready', condition: 'NEXT' }, byId),
+    ).toEqual({ kind: 'station', station: sBoard });
+
+    expect(
+      resolveStationExitTarget(
+        { toStationId: 'board:custom', label: 'Custom', condition: 'CUSTOM' },
+        byId,
+      ),
+    ).toEqual({ kind: 'station', station: sBoardOnly });
+
+    expect(
+      resolveStationExitTarget(
+        { toStationId: 'P1', label: 'Panel review', condition: 'PANEL' },
+        byId,
+      ),
+    ).toEqual({ kind: 'unavailable', station: sUnavail });
+
+    expect(
+      resolveStationExitTarget(
+        { toStationId: 'ticket.reconcile', label: 'Reconcile', condition: 'REC' },
+        byId,
+      ),
+    ).toEqual({ kind: 'routing-step', targetId: 'ticket.reconcile' });
   });
 });

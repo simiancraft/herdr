@@ -16,6 +16,7 @@ export interface FactoryViewHandlers {
     cx: Context,
   ) => void;
   onTogglePhase: (phaseId: string, cx: Context) => void;
+  onFocusPhase: (phaseId: string, cx: Context) => void;
   onSelectBranch: (branch: FactoryColumn, cx: Context) => void;
   onClearFamily: (cx: Context) => void;
 }
@@ -26,6 +27,7 @@ export interface FactoryViewProps {
   index: SnapshotIndex;
   selection: SelectionTarget;
   collapsedPhases: ReadonlySet<string>;
+  focusedPhaseId: string | null;
   narrowBranch: FactoryColumn;
   familyEpicNumber: number | null;
   canvasWidth: number;
@@ -83,11 +85,12 @@ export function factoryStateCardLayout(t: UiTokens, content: NativeElement): Nat
     .p(24)
     .child(
       h_flex()
-        .w(460)
+        .w_full()
+        .max_w(460)
         .bg(t.panelDenseBg)
         .border(1)
         .border_color(t.hairline)
         .p(20)
-        .child(div().w_full().child(content)),
+        .child(div().w_full().min_w(0).child(content)),
     );
 }

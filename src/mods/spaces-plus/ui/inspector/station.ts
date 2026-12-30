@@ -1,7 +1,11 @@
 import { h_flex, Input, Scrollbar, v_flex, v_virtual_list } from 'gpui-base';
 import type { NativeElement } from 'gpui-kit';
 import { div } from 'gpui-kit';
-import { computeStationQueueHeight, filterLane } from '../../model/factory.ts';
+import {
+  computeStationQueueHeight,
+  filterLane,
+  resolveStationExitTarget,
+} from '../../model/factory.ts';
 import { computeFamily } from '../../model/family.ts';
 import { formatAgeLabel, formatCardNumber, formatPresenceNote } from '../../model/format.ts';
 import type { FactoryIndex } from '../../model/select.ts';
@@ -96,13 +100,63 @@ export function renderStationInspector(
           .gap(4)
           .child(sectionEyebrow(t, `Legal exits (${station.exits.length})`))
           .children(
-            station.exits.map((ex) =>
-              h_flex()
+            station.exits.map((ex, idx) => {
+              const target = resolveStationExitTarget(ex, factoryIndex.stationById);
+              if (target.kind === 'station') {
+                return h_flex()
+                  .id(`exit-link-${station.id}-${idx}`)
+                  .py(2)
+                  .px(4)
+                  .justify_between()
+                  .gap(8)
+                  .text_size(11.5)
+                  .cursor_pointer()
+                  .hover((s) => s.bg(t.hoverBg))
+                  .on_click((_e, cx) => {
+                    cx.stop_propagation();
+                    handlers.onSelectStation(factory.id, target.station.id, cx);
+                  })
+                  .child(div().flex_none().text_color(t.link).child(`-> ${ex.label}`))
+                  .child(
+                    div()
+                      .min_w(0)
+                      .text_color(t.textDim)
+                      .truncate()
+                      .tooltip(ex.condition)
+                      .child(ex.condition),
+                  );
+              }
+              if (target.kind === 'unavailable') {
+                return h_flex()
+                  .py(2)
+                  .px(4)
+                  .justify_between()
+                  .gap(8)
+                  .text_size(11.5)
+                  .child(
+                    h_flex()
+                      .flex_none()
+                      .items_center()
+                      .gap(5)
+                      .child(div().text_color(t.textDim).child(`-> ${ex.label}`))
+                      .child(div().text_size(10).text_color(t.textDim).child('(Unavailable)')),
+                  )
+                  .child(
+                    div()
+                      .min_w(0)
+                      .text_color(t.textDim)
+                      .truncate()
+                      .tooltip(ex.condition)
+                      .child(ex.condition),
+                  );
+              }
+              return h_flex()
                 .py(2)
+                .px(4)
                 .justify_between()
                 .gap(8)
                 .text_size(11.5)
-                .child(div().flex_none().text_color(t.text).child(`-> ${ex.label}`))
+                .child(div().flex_none().text_color(t.textMuted).child(`-> ${ex.label}`))
                 .child(
                   div()
                     .min_w(0)
@@ -110,8 +164,8 @@ export function renderStationInspector(
                     .truncate()
                     .tooltip(ex.condition)
                     .child(ex.condition),
-                ),
-            ),
+                );
+            }),
           ),
       );
     }

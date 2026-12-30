@@ -1494,3 +1494,28 @@ export function estimatePhaseBlockHeight(
     (emptyStations.length > 0 ? EMPTY_STRIP_H : 0)
   );
 }
+
+export type ResolvedExitTarget =
+  | { kind: 'station'; station: Station }
+  | { kind: 'unavailable'; station: Station }
+  | { kind: 'routing-step'; targetId: string };
+
+/**
+ * Classifies a station's legal exit for the inspector:
+ * - `'station'`: a concrete station present on this board (clickable navigation target).
+ * - `'unavailable'`: a blueprint-only station absent on this board (non-clickable, labeled Unavailable).
+ * - `'routing-step'`: an internal statechart step such as `ticket.reconcile` (non-clickable).
+ */
+export function resolveStationExitTarget(
+  exit: Station['exits'][number],
+  stationById: ReadonlyMap<string, Station>,
+): ResolvedExitTarget {
+  const target = stationById.get(exit.toStationId);
+  if (target === undefined) {
+    return { kind: 'routing-step', targetId: exit.toStationId };
+  }
+  if (target.presence === 'blueprint-only') {
+    return { kind: 'unavailable', station: target };
+  }
+  return { kind: 'station', station: target };
+}
