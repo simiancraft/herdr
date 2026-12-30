@@ -1190,14 +1190,27 @@ function parseTerminalState(value) {
 function isLiveTerminalState(state) {
   return state === "live";
 }
-function parseRawAgentAddress(entry) {
+function parseRawAgent(entry) {
   if (!isRecord2(entry)) return null;
   const address = readTrimmedString(entry, "address");
   if (address === null) return null;
-  if ("status" in entry && entry.status !== void 0 && parseAgentStatus(entry.status) === null) {
-    return null;
-  }
-  return address;
+  const status = parseAgentStatus(entry.status);
+  if (status === null) return null;
+  return {
+    address,
+    pane: readTrimmedString(entry, "pane"),
+    space: readTrimmedString(entry, "space"),
+    spaceName: readTrimmedString(entry, "space_name"),
+    tab: readTrimmedString(entry, "tab"),
+    status,
+    sinceMs: readFiniteNumber(entry, "since"),
+    app: readTrimmedString(entry, "app"),
+    programName: extractProgramName(entry.program),
+    title: readTrimmedString(entry, "title"),
+    paneName: readTrimmedString(entry, "pane_name"),
+    pinned: entry.pinned === true,
+    focused: entry.focused === true
+  };
 }
 function classifyTerminalInInput(address, rawTerminals, rawAgents) {
   for (const term of rawTerminals) {
@@ -1996,9 +2009,9 @@ function checkTerminalStatus(address, readTerminals, readAgents) {
   }
   const parsedAgents = [];
   for (const entry of readAgents()) {
-    const addr = parseRawAgentAddress(entry);
-    if (addr !== null) {
-      parsedAgents.push({ address: addr });
+    const parsed = parseRawAgent(entry);
+    if (parsed !== null) {
+      parsedAgents.push(parsed);
     }
   }
   return classifyTerminalInInput(address, parsedTerminals, parsedAgents);
@@ -2860,24 +2873,12 @@ function readHerdrInput(deps) {
     active: s.active
   }));
   const rawAgents = [];
-  for (const a of readAgents()) {
-    const status = parseAgentStatus(a.status);
-    if (status === null) continue;
-    rawAgents.push({
-      address: a.address,
-      pane: trimToNull(a.pane),
-      space: trimToNull(a.space),
-      spaceName: trimToNull(a.space_name),
-      tab: trimToNull(a.tab),
-      status,
-      sinceMs: typeof a.since === "number" && Number.isFinite(a.since) ? a.since : null,
-      app: trimToNull(a.app),
-      programName: extractProgramName(a.program),
-      title: trimToNull(a.title),
-      paneName: trimToNull(a.pane_name),
-      pinned: a.pinned,
-      focused: a.focused
-    });
+  const agentEntries = readAgents();
+  for (const entry of agentEntries) {
+    const parsed = parseRawAgent(entry);
+    if (parsed !== null) {
+      rawAgents.push(parsed);
+    }
   }
   const rawPanes = readPanes().map((p) => ({
     pane: p.pane,
@@ -11815,6 +11816,7 @@ var SpacesPlus = class extends View {
   });
   viewportWidth = 1600;
   viewportHeight = 960;
+  measuredViewport = null;
   nowMs = Date.now();
   cachedLiveInput = null;
   cachedLiveFactory = null;
@@ -12017,10 +12019,7 @@ var SpacesPlus = class extends View {
       if (!bodyActions(body, this.currentMode(), this.isReplaying()).assist.available) return;
       this.recordCommandResult(
         "Assist",
-        assistTerminal(body, this.modProps.overlay, {
-          width: this.viewportWidth,
-          height: this.viewportHeight
-        }),
+        assistTerminal(body, this.modProps.overlay, this.measuredViewport),
         cx
       );
     }),
@@ -12267,8 +12266,9 @@ var SpacesPlus = class extends View {
     }
   }
   handleResize(rawW, rawH, cx) {
-    if (rawW <= 0 || rawH <= 0) return;
+    if (!(Number.isFinite(rawW) && Number.isFinite(rawH)) || rawW <= 0 || rawH <= 0) return;
     const { width: nextW, height: nextH } = quantizeViewport(rawW, rawH);
+    this.measuredViewport = { width: nextW, height: nextH };
     if (nextW !== this.viewportWidth || nextH !== this.viewportHeight) {
       this.viewportWidth = nextW;
       this.viewportHeight = nextH;

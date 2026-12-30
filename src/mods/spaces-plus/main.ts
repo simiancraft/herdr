@@ -140,6 +140,7 @@ export default class SpacesPlus extends View {
   });
   private viewportWidth = 1600;
   private viewportHeight = 960;
+  private measuredViewport: { width: number; height: number } | null = null;
   private nowMs = Date.now();
   private cachedLiveInput: LiveInput | null = null;
   private cachedLiveFactory: Factory | null = null;
@@ -383,10 +384,7 @@ export default class SpacesPlus extends View {
       if (!bodyActions(body, this.currentMode(), this.isReplaying()).assist.available) return;
       this.recordCommandResult(
         'Assist',
-        assistTerminal(body, this.modProps.overlay, {
-          width: this.viewportWidth,
-          height: this.viewportHeight,
-        }),
+        assistTerminal(body, this.modProps.overlay, this.measuredViewport),
         cx,
       );
     }),
@@ -690,8 +688,9 @@ export default class SpacesPlus extends View {
   }
 
   private handleResize(rawW: number, rawH: number, cx: Context): void {
-    if (rawW <= 0 || rawH <= 0) return;
+    if (!(Number.isFinite(rawW) && Number.isFinite(rawH)) || rawW <= 0 || rawH <= 0) return;
     const { width: nextW, height: nextH } = quantizeViewport(rawW, rawH);
+    this.measuredViewport = { width: nextW, height: nextH };
     if (nextW !== this.viewportWidth || nextH !== this.viewportHeight) {
       this.viewportWidth = nextW;
       this.viewportHeight = nextH;

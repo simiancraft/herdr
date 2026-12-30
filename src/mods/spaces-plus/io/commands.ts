@@ -7,8 +7,8 @@
 import { agents, closeOverlay, openOverlay, run, terminals } from 'herdr';
 import { computeAssistOverlaySize } from '../model/geometry.ts';
 import type { TerminalPrecheckStatus } from '../model/live.ts';
-import { classifyTerminalInInput, parseRawAgentAddress, parseRawTerminal } from '../model/live.ts';
-import type { Body, RawTerminal } from '../model/types.ts';
+import { classifyTerminalInInput, parseRawAgent, parseRawTerminal } from '../model/live.ts';
+import type { Body, RawAgent, RawTerminal } from '../model/types.ts';
 
 type TerminalPrecheckFailure = Exclude<TerminalPrecheckStatus, 'live'>;
 
@@ -77,11 +77,11 @@ function checkTerminalStatus(
   if (seenInTerminals) {
     return classifyTerminalInInput(address, parsedTerminals, []);
   }
-  const parsedAgents: { address: string }[] = [];
+  const parsedAgents: RawAgent[] = [];
   for (const entry of readAgents()) {
-    const addr = parseRawAgentAddress(entry);
-    if (addr !== null) {
-      parsedAgents.push({ address: addr });
+    const parsed = parseRawAgent(entry);
+    if (parsed !== null) {
+      parsedAgents.push(parsed);
     }
   }
   return classifyTerminalInInput(address, parsedTerminals, parsedAgents);

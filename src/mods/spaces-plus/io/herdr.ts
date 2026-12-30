@@ -6,7 +6,7 @@
  */
 
 import { agents, checking, window as herdrWindow, machines, panes, spaces, terminals } from 'herdr';
-import { extractProgramName, parseAgentStatus, parseRawTerminal } from '../model/live.ts';
+import { parseRawAgent, parseRawTerminal } from '../model/live.ts';
 import type {
   LiveInput,
   RawAgent,
@@ -70,24 +70,12 @@ export function readHerdrInput(deps?: HerdrReaderDeps): LiveInput {
   }));
 
   const rawAgents: RawAgent[] = [];
-  for (const a of readAgents()) {
-    const status = parseAgentStatus(a.status);
-    if (status === null) continue;
-    rawAgents.push({
-      address: a.address,
-      pane: trimToNull(a.pane),
-      space: trimToNull(a.space),
-      spaceName: trimToNull(a.space_name),
-      tab: trimToNull(a.tab),
-      status,
-      sinceMs: typeof a.since === 'number' && Number.isFinite(a.since) ? a.since : null,
-      app: trimToNull(a.app),
-      programName: extractProgramName(a.program),
-      title: trimToNull(a.title),
-      paneName: trimToNull(a.pane_name),
-      pinned: a.pinned,
-      focused: a.focused,
-    });
+  const agentEntries: readonly unknown[] = readAgents();
+  for (const entry of agentEntries) {
+    const parsed = parseRawAgent(entry);
+    if (parsed !== null) {
+      rawAgents.push(parsed);
+    }
   }
 
   const rawPanes: RawPane[] = readPanes().map((p) => ({

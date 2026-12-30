@@ -11,6 +11,7 @@ import type {
   FetchBoardOptions,
 } from '../../../src/mods/spaces-plus/io/github.ts';
 import type { HerdrReaderDeps } from '../../../src/mods/spaces-plus/io/herdr.ts';
+import { buildLiveSnapshot } from '../../../src/mods/spaces-plus/model/live.ts';
 import type { Factory } from '../../../src/mods/spaces-plus/model/types.ts';
 
 // Mock Herdr's runtime-only `'herdr'` module before dynamically importing IO modules.
@@ -1889,5 +1890,95 @@ describe('io/herdr reader', () => {
     ]);
     expect(input.terminals).toHaveLength(1);
     expect(input.terminals[0]?.address).toBe('t1');
+  });
+
+  test('Review 9 step 4 (M1, M5): readHerdrInput and command pre-check agree on missing status, padded addresses, and skip non-string addresses without throwing', () => {
+    const rawAgents: readonly unknown[] = [
+      // M1 Case A: missing or undefined status key -> skipped by reader AND refused by pre-check
+      { address: 't-no-status' },
+      { address: 't-undef-status', status: undefined },
+      // M1 Case B: padded address -> trimmed by BOTH reader and pre-check
+      {
+        address: '  t9  ',
+        pane: 'p9',
+        space: 'sp-1',
+        space_name: 'Alpha',
+        tab: 'tab-1',
+        status: 'working',
+        since: 1_760_000_000_000,
+        app: 'claude',
+        program: { name: 'claude' },
+        title: 'Fallback',
+        pane_name: null,
+        pinned: false,
+        focused: false,
+      },
+      // M5: non-string or blank address -> skipped cleanly without throwing in buildLiveSnapshot
+      { address: 7, status: 'working' },
+      { address: null, status: 'working' },
+      { address: '   ', status: 'working' },
+      null,
+    ];
+
+    const input = readHerdrInput({
+      machines: () => [{ name: null, layout: 'ready' } as never],
+      spaces: () => [
+        {
+          id: 'sp-1',
+          name: 'Alpha',
+          named: true,
+          folder: '/work/alpha',
+          machine: null,
+          branch: null,
+          active: true,
+        } as never,
+      ],
+      agents: () => rawAgents as never,
+      panes: () => [],
+      terminals: () => [],
+    });
+
+    expect(input.agents).toHaveLength(1);
+    expect(input.agents[0]?.address).toBe('t9');
+
+    // buildLiveSnapshot handles the parsed input without throwing and builds the trimmed fallback body
+    const snap = buildLiveSnapshot(input, 1_760_000_010_000);
+    expect(snap.bodies.map((b) => b.address)).toEqual(['t9']);
+
+    const calls: string[] = [];
+    const cmdDeps: CommandDeps = {
+      terminals: () => [],
+      agents: () => rawAgents,
+      run: (cmd, args) => {
+        calls.push(`${cmd}:${JSON.stringify(args)}`);
+        return null;
+      },
+      closeOverlay: (id) => {
+        calls.push(`close:${id}`);
+        return null;
+      },
+    };
+
+    // Missing/undefined status rows are refused as not-listed, matching readHerdrInput
+    expect(peekTerminal({ address: 't-no-status' }, 'ov-1', cmdDeps)).toEqual({
+      data: null,
+      error: ERROR_TERMINAL_NOT_LISTED,
+      standalone: true,
+      precheckFailure: 'not-listed',
+    });
+    expect(peekTerminal({ address: 't-undef-status' }, 'ov-2', cmdDeps)).toEqual({
+      data: null,
+      error: ERROR_TERMINAL_NOT_LISTED,
+      standalone: true,
+      precheckFailure: 'not-listed',
+    });
+    expect(calls).toEqual([]);
+
+    // Padded "  t9  " row matches trimmed body address 't9' in pre-check too
+    expect(peekTerminal({ address: 't9' }, 'ov-3', cmdDeps)).toEqual({
+      data: true,
+      error: null,
+    });
+    expect(calls).toEqual(['terminal.peek:{"terminal":"t9"}', 'close:ov-3']);
   });
 });
