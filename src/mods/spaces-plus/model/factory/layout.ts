@@ -19,6 +19,99 @@ const STATION_SUMMARY_DIVIDER_H = 1;
 const STATION_SEARCH_BAR_H = 77;
 const STATION_QUEUE_PADDING_H = 16;
 
+export const STATION_EXIT_ROW_H = 22;
+export const STATION_EXIT_ROW_GAP_H = 2;
+const STATION_EXIT_ROW_STRIDE_H = STATION_EXIT_ROW_H + STATION_EXIT_ROW_GAP_H;
+const STATION_SUMMARY_PAD_Y = 16;
+const STATION_SUMMARY_BLOCK_GAP = 6;
+const STATION_PRESENCE_NOTE_H = 72;
+const STATION_METRICS_ROW_H = 42;
+const STATION_UNAVAILABLE_LINE_H = 18;
+const STATION_EXITS_HEADER_H = 20;
+
+interface StationSummaryLayoutInput {
+  summaryCap: number;
+  hasPresenceNote: boolean;
+  hasMetricCells: boolean;
+  hasUnavailableLine: boolean;
+  exitCount: number;
+}
+
+type StationSummaryMode = 'none' | 'fit' | 'scroll-exits' | 'scroll-all';
+
+interface StationSummaryLayout {
+  readonly mode: StationSummaryMode;
+  /** Exact height of `#station-exits-scroll` (integer multiple of full exit rows) when `mode === 'scroll-exits'`, else `0`. */
+  readonly exitsScrollHeight: number;
+  /** Number of full exit rows visible at rest when `mode === 'scroll-exits'`, or `exitCount` when `'fit'`. */
+  readonly visibleExitRows: number;
+}
+
+/**
+ * Decides how the Station Inspector summary renders within `summaryCap` (P6):
+ * - `'none'` when `summaryCap <= 0` or no summary content exists.
+ * - `'fit'` when all blocks (presence note, side-by-side metrics, and every exit row) fit inside
+ *   `summaryCap` (zero nested scrollbar, natural height, every exit row full and unclipped).
+ * - `'scroll-exits'` when exits overflow `summaryCap` but metrics + `Legal exits (N)` heading +
+ *   at least one full exit row fit (keeps metrics and heading fixed and bounds only the exit
+ *   list to an exact integer multiple of full exit rows with a visible scrollbar).
+ * - `'scroll-all'` only on very short viewports (e.g. `summaryCap = 60px`) where even the
+ *   non-exit overhead plus one exit row exceeds `summaryCap`.
+ */
+export function computeStationSummaryLayout(
+  input: StationSummaryLayoutInput,
+): StationSummaryLayout {
+  const cap = Math.max(0, Math.floor(input.summaryCap));
+  const exits = Math.max(0, Math.floor(input.exitCount));
+  const hasTopContent = input.hasPresenceNote || input.hasMetricCells || input.hasUnavailableLine;
+  if (cap === 0 || !(hasTopContent || exits > 0)) {
+    return { mode: 'none', exitsScrollHeight: 0, visibleExitRows: 0 };
+  }
+
+  let topBlocks = 0;
+  let topHeight = 0;
+  if (input.hasPresenceNote) {
+    topHeight += STATION_PRESENCE_NOTE_H;
+    topBlocks += 1;
+  }
+  if (input.hasMetricCells) {
+    topHeight += STATION_METRICS_ROW_H;
+    topBlocks += 1;
+    if (input.hasUnavailableLine) {
+      topHeight += STATION_UNAVAILABLE_LINE_H;
+    }
+  } else if (input.hasUnavailableLine) {
+    topHeight += STATION_UNAVAILABLE_LINE_H;
+    topBlocks += 1;
+  }
+  if (topBlocks > 1) {
+    topHeight += (topBlocks - 1) * STATION_SUMMARY_BLOCK_GAP;
+  }
+
+  const dividerOverhead =
+    exits > 0 && hasTopContent ? STATION_SUMMARY_DIVIDER_H + STATION_SUMMARY_BLOCK_GAP * 2 : 0;
+  const exitsHeaderOverhead = exits > 0 ? STATION_EXITS_HEADER_H : 0;
+  const nonExitOverhead = STATION_SUMMARY_PAD_Y + topHeight + dividerOverhead + exitsHeaderOverhead;
+  const exitsNeeded = exits > 0 ? exits * STATION_EXIT_ROW_STRIDE_H - STATION_EXIT_ROW_GAP_H : 0;
+  const naturalHeight = nonExitOverhead + exitsNeeded;
+
+  if (naturalHeight <= cap) {
+    return { mode: 'fit', exitsScrollHeight: 0, visibleExitRows: exits };
+  }
+
+  const exitsRoom = cap - nonExitOverhead;
+  if (exits > 0 && exitsRoom >= STATION_EXIT_ROW_H) {
+    const fullRows = Math.floor((exitsRoom + STATION_EXIT_ROW_GAP_H) / STATION_EXIT_ROW_STRIDE_H);
+    return {
+      mode: 'scroll-exits',
+      exitsScrollHeight: fullRows * STATION_EXIT_ROW_STRIDE_H - STATION_EXIT_ROW_GAP_H,
+      visibleExitRows: fullRows,
+    };
+  }
+
+  return { mode: 'scroll-all', exitsScrollHeight: 0, visibleExitRows: 0 };
+}
+
 interface StationQueueHeightInput {
   canvasHeight: number;
   hasStation: boolean;

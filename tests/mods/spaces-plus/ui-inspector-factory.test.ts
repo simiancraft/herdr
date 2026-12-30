@@ -1081,4 +1081,119 @@ describe('Inspector and Factory views call-site pins (Review 9 step 6)', () => {
       'Not visible to this account (needs a decision)',
     );
   });
+
+  test('Polish P6 & P8: Station inspector shows compact side-by-side "Arrivals / exits" metrics with zero nested scroll for 1 exit at 650, bounded full-row exit scroll for 13 exits, and scroll-all floor at 390', () => {
+    const cards = [makeCard({ id: 'c1', number: 101, title: 'Decision card 1' })];
+    const baseFac = makeFactory(cards);
+    const baseSt = baseFac.stations[0];
+    expect(baseSt).toBeDefined();
+    if (!baseSt) return;
+
+    const makeExits = (n: number) =>
+      Array.from({ length: n }, (_, i) => ({
+        toStationId: baseSt.id,
+        label: `Exit ${i + 1}`,
+        condition: `Condition ${i + 1}`,
+      }));
+
+    const stOneExit: Station = {
+      ...baseSt,
+      exits: makeExits(1),
+      metrics: { arrivals: 4, departures: 1, retries: 0, waitingShare: '100% wait' },
+    };
+    const facOne: Factory = { ...baseFac, stations: [stOneExit] };
+    const snapOne: SpacesPlusSnapshot = {
+      mode: 'demo',
+      capturedAtMs: NOW,
+      machines: [],
+      systems: [],
+      bodies: [],
+      exchanges: [],
+      workstations: [],
+      attentionQueue: [],
+      factories: [facOne],
+      events: [],
+    };
+    const props650 = { ...makeInspectorProps(snapOne), canvasHeight: 449 };
+    const fIdxOne = props650.index.factoryIndexById.get(facOne.id);
+    expect(fIdxOne).toBeDefined();
+    if (!fIdxOne) return;
+
+    // 1. 1-exit station at 650x535 (canvasHeight = 449): no nested scroll, compact side-by-side metrics with P8 label, full exit row
+    const oneRoot = renderStationInspector(props650, facOne, fIdxOne, stOneExit, cards, false);
+    expect(findById(oneRoot, 'station-summary-fit')).not.toBeNull();
+    expect(findById(oneRoot, 'station-summary-scroll')).toBeNull();
+    expect(findById(oneRoot, 'station-exits-scroll')).toBeNull();
+
+    const metricsRow = findById(oneRoot, 'station-metrics-row');
+    expect(metricsRow).not.toBeNull();
+    expect(collectText(findById(oneRoot, 'station-metric-flow') as RecordedNode)).toEqual([
+      'Arrivals / exits',
+      '4 / 1',
+    ]);
+    expect(collectText(findById(oneRoot, 'station-metric-retries') as RecordedNode)).toEqual([
+      'Retries',
+      '0',
+    ]);
+    expect(collectText(findById(oneRoot, 'station-metric-wait-share') as RecordedNode)).toEqual([
+      'Wait share',
+      '100% wait',
+    ]);
+    expect(collectText(oneRoot)).not.toContain('Flow (arr / exit)');
+
+    const exit0 = findById(oneRoot, `exit-link-${stOneExit.id}-0`);
+    expect(exit0).not.toBeNull();
+    expect(lastCallArg(exit0 as RecordedNode, 'h')).toBe(22);
+
+    // 2. 13-exit station at 650x535 and 1600x960: fixed metrics & Legal exits (13) heading, bounded full-row #station-exits-scroll
+    const stManyExits: Station = { ...stOneExit, exits: makeExits(13) };
+    const facMany: Factory = { ...baseFac, stations: [stManyExits] };
+    const snapMany: SpacesPlusSnapshot = { ...snapOne, factories: [facMany] };
+    const propsMany650 = { ...makeInspectorProps(snapMany), canvasHeight: 449 };
+    const fIdxMany = propsMany650.index.factoryIndexById.get(facMany.id);
+    expect(fIdxMany).toBeDefined();
+    if (!fIdxMany) return;
+
+    const many650Root = renderStationInspector(
+      propsMany650,
+      facMany,
+      fIdxMany,
+      stManyExits,
+      cards,
+      false,
+    );
+    expect(findById(many650Root, 'station-summary-fit')).not.toBeNull();
+    expect(findById(many650Root, 'station-summary-scroll')).toBeNull();
+    const exitsScroll650 = findById(many650Root, 'station-exits-scroll');
+    expect(exitsScroll650).not.toBeNull();
+    expect(lastCallArg(exitsScroll650 as RecordedNode, 'h')).toBe(22);
+    expect(collectText(many650Root)).toContain('LEGAL EXITS (13)');
+    expect(findById(many650Root, `exit-link-${stManyExits.id}-12`)).not.toBeNull();
+
+    const many1600Root = renderStationInspector(
+      { ...propsMany650, canvasHeight: 874 },
+      facMany,
+      fIdxMany,
+      stManyExits,
+      cards,
+      false,
+    );
+    const exitsScroll1600 = findById(many1600Root, 'station-exits-scroll');
+    expect(exitsScroll1600).not.toBeNull();
+    expect(lastCallArg(exitsScroll1600 as RecordedNode, 'h')).toBe(142);
+
+    // 3. Very short 870x390 (canvasHeight = 304, summaryCap = 60): falls back to #station-summary-scroll
+    const short390Root = renderStationInspector(
+      { ...propsMany650, canvasHeight: 304 },
+      facMany,
+      fIdxMany,
+      stManyExits,
+      cards,
+      false,
+    );
+    const summaryScroll390 = findById(short390Root, 'station-summary-scroll');
+    expect(summaryScroll390).not.toBeNull();
+    expect(lastCallArg(summaryScroll390 as RecordedNode, 'h')).toBe(60);
+    expect(findById(short390Root, 'station-exits-scroll')).toBeNull();
+  });
 });

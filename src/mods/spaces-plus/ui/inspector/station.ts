@@ -1,7 +1,12 @@
 import { h_flex, Input, Scrollbar, v_flex, v_virtual_list } from 'gpui-base';
 import type { NativeElement } from 'gpui-kit';
 import { div } from 'gpui-kit';
-import { computeStationQueueHeight } from '../../model/factory/layout.ts';
+import {
+  computeStationQueueHeight,
+  computeStationSummaryLayout,
+  STATION_EXIT_ROW_GAP_H,
+  STATION_EXIT_ROW_H,
+} from '../../model/factory/layout.ts';
 import { resolveStationExitTarget } from '../../model/factory/routes.ts';
 import { filterLane } from '../../model/factory/station.ts';
 import { computeFamily, formatCardRefLabel } from '../../model/family.ts';
@@ -11,6 +16,7 @@ import {
   formatCardRowTooltip,
   formatCountNoun,
   formatPresenceNote,
+  formatStationMetricCells,
   shouldHideQueueCardPrefix,
   summarizeStationMetrics,
 } from '../../model/format.ts';
@@ -18,7 +24,7 @@ import type { FactoryIndex } from '../../model/select.ts';
 import type { Card, Factory, Station } from '../../model/types.ts';
 import { INSPECTOR_W } from '../layout.ts';
 import { ISSUE_GLYPH_META } from '../meta.ts';
-import { hairlineH, kvRow, sectionEyebrow } from '../parts/chrome.ts';
+import { hairlineH, sectionEyebrow } from '../parts/chrome.ts';
 import type { UiTokens } from '../theme.ts';
 import type { InspectorProps } from './layout.ts';
 import { inspectorHeader } from './layout.ts';
@@ -47,136 +53,8 @@ export function renderStationInspector(
       : null;
 
   const presenceNote = station ? formatPresenceNote(station.presence) : null;
-  const summaryParts: NativeElement[] = [];
-
-  if (station) {
-    if (presenceNote !== null) {
-      summaryParts.push(
-        v_flex()
-          .p(8)
-          .gap(3)
-          .bg(t.cardBg)
-          .border_l(2)
-          .border_color(t.borderStrong)
-          .child(
-            div().text_size(11).font_semibold().text_color(t.textMuted).child(presenceNote.title),
-          )
-          .child(div().text_size(12).text_color(t.text).child(presenceNote.detail)),
-      );
-    }
-
-    const metricsSummary = summarizeStationMetrics(station.metrics);
-    if (metricsSummary.hasAny) {
-      summaryParts.push(
-        v_flex()
-          .gap(4)
-          .when(metricsSummary.hasFlow, (el) =>
-            el.child(
-              kvRow(
-                t,
-                'Flow (arr / exit)',
-                `${station.metrics.arrivals} / ${station.metrics.departures}`,
-              ),
-            ),
-          )
-          .when(metricsSummary.hasRetries, (el) =>
-            el.child(kvRow(t, 'Retries', String(station.metrics.retries))),
-          )
-          .when(metricsSummary.hasWaitShare, (el) =>
-            el.child(kvRow(t, 'Wait share', station.metrics.waitingShare ?? '')),
-          )
-          .when(metricsSummary.unavailableLine !== null, (el) =>
-            el.child(
-              div()
-                .text_size(11.5)
-                .text_color(t.textDim)
-                .child(metricsSummary.unavailableLine ?? ''),
-            ),
-          ),
-      );
-    } else if (metricsSummary.unavailableLine !== null) {
-      summaryParts.push(
-        div().text_size(11.5).text_color(t.textDim).child(metricsSummary.unavailableLine),
-      );
-    }
-
-    if (station.exits.length > 0) {
-      summaryParts.push(
-        hairlineH(t),
-        v_flex()
-          .gap(4)
-          .child(sectionEyebrow(t, `Legal exits (${station.exits.length})`))
-          .children(
-            station.exits.map((ex, idx) => {
-              const target = resolveStationExitTarget(ex, factoryIndex.stationById);
-              if (target.kind === 'station') {
-                return h_flex()
-                  .id(`exit-link-${station.id}-${idx}`)
-                  .py(2)
-                  .px(4)
-                  .justify_between()
-                  .gap(8)
-                  .text_size(11.5)
-                  .cursor_pointer()
-                  .hover((s) => s.bg(t.hoverBg))
-                  .on_click((_e, cx) => {
-                    cx.stop_propagation();
-                    handlers.onFollowStationExit(factory.id, target.station.id, cx);
-                  })
-                  .child(div().flex_none().text_color(t.link).child(`-> ${ex.label}`))
-                  .child(
-                    div()
-                      .min_w(0)
-                      .text_color(t.textDim)
-                      .truncate()
-                      .tooltip(ex.condition)
-                      .child(ex.condition),
-                  );
-              }
-              if (target.kind === 'unavailable') {
-                return h_flex()
-                  .py(2)
-                  .px(4)
-                  .justify_between()
-                  .gap(8)
-                  .text_size(11.5)
-                  .child(
-                    h_flex()
-                      .flex_none()
-                      .items_center()
-                      .gap(5)
-                      .child(div().text_color(t.textDim).child(`-> ${ex.label}`))
-                      .child(div().text_size(10).text_color(t.textDim).child('(Unavailable)')),
-                  )
-                  .child(
-                    div()
-                      .min_w(0)
-                      .text_color(t.textDim)
-                      .truncate()
-                      .tooltip(ex.condition)
-                      .child(ex.condition),
-                  );
-              }
-              return h_flex()
-                .py(2)
-                .px(4)
-                .justify_between()
-                .gap(8)
-                .text_size(11.5)
-                .child(div().flex_none().text_color(t.textMuted).child(`-> ${ex.label}`))
-                .child(
-                  div()
-                    .min_w(0)
-                    .text_color(t.textDim)
-                    .truncate()
-                    .tooltip(ex.condition)
-                    .child(ex.condition),
-                );
-            }),
-          ),
-      );
-    }
-  }
+  const metricsSummary = station ? summarizeStationMetrics(station.metrics) : null;
+  const metricCells = station ? formatStationMetricCells(station.metrics) : [];
 
   // Station queue is the ONLY primary scrolling region (no outer inspector scroll to lose on Back).
   const fromStationId = station?.id ?? null;
@@ -198,6 +76,178 @@ export function renderStationInspector(
     exitCount: station?.exits.length ?? 0,
     totalContentHeight: totalLaneHeight,
   });
+
+  const summaryLayout = computeStationSummaryLayout({
+    summaryCap,
+    hasPresenceNote: presenceNote !== null,
+    hasMetricCells: metricCells.length > 0,
+    hasUnavailableLine: metricsSummary?.unavailableLine !== null && metricsSummary !== null,
+    exitCount: station?.exits.length ?? 0,
+  });
+
+  const summaryParts: NativeElement[] = [];
+  if (station && summaryLayout.mode !== 'none') {
+    if (presenceNote !== null) {
+      summaryParts.push(
+        v_flex()
+          .p(8)
+          .gap(3)
+          .bg(t.cardBg)
+          .border_l(2)
+          .border_color(t.borderStrong)
+          .child(
+            div().text_size(11).font_semibold().text_color(t.textMuted).child(presenceNote.title),
+          )
+          .child(div().text_size(12).text_color(t.text).child(presenceNote.detail)),
+      );
+    }
+
+    if (metricCells.length > 0) {
+      summaryParts.push(
+        v_flex()
+          .gap(4)
+          .child(
+            h_flex()
+              .id('station-metrics-row')
+              .w_full()
+              .gap(6)
+              .children(
+                metricCells.map((cell) =>
+                  v_flex()
+                    .id(`station-metric-${cell.id}`)
+                    .flex_1()
+                    .min_w(0)
+                    .px(6)
+                    .py(4)
+                    .gap(1)
+                    .bg(t.cardBg)
+                    .child(div().text_size(10.5).text_color(t.textDim).truncate().child(cell.label))
+                    .child(
+                      div()
+                        .text_size(12)
+                        .font_medium()
+                        .text_color(t.textMuted)
+                        .truncate()
+                        .child(cell.value),
+                    ),
+                ),
+              ),
+          )
+          .when(metricsSummary?.unavailableLine !== null, (el) =>
+            el.child(
+              div()
+                .text_size(11.5)
+                .text_color(t.textDim)
+                .child(metricsSummary?.unavailableLine ?? ''),
+            ),
+          ),
+      );
+    } else if (metricsSummary !== null && metricsSummary.unavailableLine !== null) {
+      summaryParts.push(
+        div().text_size(11.5).text_color(t.textDim).child(metricsSummary.unavailableLine),
+      );
+    }
+
+    if (station.exits.length > 0) {
+      const exitRows = station.exits.map((ex, idx) => {
+        const target = resolveStationExitTarget(ex, factoryIndex.stationById);
+        if (target.kind === 'station') {
+          return h_flex()
+            .id(`exit-link-${station.id}-${idx}`)
+            .w_full()
+            .h(STATION_EXIT_ROW_H)
+            .flex_none()
+            .px(4)
+            .items_center()
+            .justify_between()
+            .gap(8)
+            .text_size(11.5)
+            .cursor_pointer()
+            .hover((s) => s.bg(t.hoverBg))
+            .on_click((_e, cx) => {
+              cx.stop_propagation();
+              handlers.onFollowStationExit(factory.id, target.station.id, cx);
+            })
+            .child(div().flex_none().text_color(t.link).child(`-> ${ex.label}`))
+            .child(
+              div()
+                .min_w(0)
+                .text_color(t.textDim)
+                .truncate()
+                .tooltip(ex.condition)
+                .child(ex.condition),
+            );
+        }
+        if (target.kind === 'unavailable') {
+          return h_flex()
+            .w_full()
+            .h(STATION_EXIT_ROW_H)
+            .flex_none()
+            .px(4)
+            .items_center()
+            .justify_between()
+            .gap(8)
+            .text_size(11.5)
+            .child(
+              h_flex()
+                .flex_none()
+                .items_center()
+                .gap(5)
+                .child(div().text_color(t.textDim).child(`-> ${ex.label}`))
+                .child(div().text_size(10).text_color(t.textDim).child('(Unavailable)')),
+            )
+            .child(
+              div()
+                .min_w(0)
+                .text_color(t.textDim)
+                .truncate()
+                .tooltip(ex.condition)
+                .child(ex.condition),
+            );
+        }
+        return h_flex()
+          .w_full()
+          .h(STATION_EXIT_ROW_H)
+          .flex_none()
+          .px(4)
+          .items_center()
+          .justify_between()
+          .gap(8)
+          .text_size(11.5)
+          .child(div().flex_none().text_color(t.textMuted).child(`-> ${ex.label}`))
+          .child(
+            div()
+              .min_w(0)
+              .text_color(t.textDim)
+              .truncate()
+              .tooltip(ex.condition)
+              .child(ex.condition),
+          );
+      });
+
+      const exitsList =
+        summaryLayout.mode === 'scroll-exits'
+          ? v_flex()
+              .id('station-exits-scroll')
+              .w_full()
+              .h(summaryLayout.exitsScrollHeight)
+              .flex_none()
+              .overflow_y_scrollbar()
+              .gap(STATION_EXIT_ROW_GAP_H)
+              .children(exitRows)
+          : v_flex().w_full().gap(STATION_EXIT_ROW_GAP_H).children(exitRows);
+
+      if (summaryParts.length > 0) {
+        summaryParts.push(hairlineH(t));
+      }
+      summaryParts.push(
+        v_flex()
+          .gap(4)
+          .child(sectionEyebrow(t, `Legal exits (${station.exits.length})`))
+          .child(exitsList),
+      );
+    }
+  }
 
   const laneScrollHandle = props.laneScrollHandle ?? null;
   const subtitle =
@@ -222,19 +272,28 @@ export function renderStationInspector(
       ),
     )
     .child(hairlineH(t))
-    .when(summaryParts.length > 0 && summaryCap > 0, (el) =>
+    .when(summaryParts.length > 0 && summaryLayout.mode !== 'none', (el) =>
       el
         .child(
-          v_flex()
-            .id('station-summary-scroll')
-            .w_full()
-            .flex_none()
-            .h(summaryCap)
-            .overflow_y_scrollbar()
-            .px(16)
-            .py(10)
-            .gap(8)
-            .children(summaryParts),
+          summaryLayout.mode === 'scroll-all'
+            ? v_flex()
+                .id('station-summary-scroll')
+                .w_full()
+                .flex_none()
+                .h(summaryCap)
+                .overflow_y_scrollbar()
+                .px(16)
+                .py(8)
+                .gap(6)
+                .children(summaryParts)
+            : v_flex()
+                .id('station-summary-fit')
+                .w_full()
+                .flex_none()
+                .px(16)
+                .py(8)
+                .gap(6)
+                .children(summaryParts),
         )
         .child(hairlineH(t)),
     )

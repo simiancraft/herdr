@@ -708,6 +708,46 @@ export function summarizeStationMetrics(metrics: Station['metrics']): {
   };
 }
 
+interface StationMetricCell {
+  readonly id: string;
+  readonly label: string;
+  readonly value: string;
+}
+
+/**
+ * Formats reported station metrics as compact side-by-side cells (P6 / P8):
+ * `'Arrivals / exits'`, `'Retries'`, and `'Wait share'`. Unreported metrics are omitted
+ * and reported via `summarizeStationMetrics().unavailableLine`.
+ */
+export function formatStationMetricCells(
+  metrics: Station['metrics'],
+): readonly StationMetricCell[] {
+  const summary = summarizeStationMetrics(metrics);
+  const cells: StationMetricCell[] = [];
+  if (summary.hasFlow) {
+    cells.push({
+      id: 'flow',
+      label: 'Arrivals / exits',
+      value: `${metrics.arrivals} / ${metrics.departures}`,
+    });
+  }
+  if (summary.hasRetries) {
+    cells.push({
+      id: 'retries',
+      label: 'Retries',
+      value: String(metrics.retries),
+    });
+  }
+  if (summary.hasWaitShare) {
+    cells.push({
+      id: 'wait-share',
+      label: 'Wait share',
+      value: metrics.waitingShare ?? '',
+    });
+  }
+  return cells;
+}
+
 /** Separates reported card seat/worktree fields from absent ones without inventing "unassigned" or "none". */
 export function summarizeCardExecutionFields(card: Pick<Card, 'seatLabel' | 'worktreePath'>): {
   seat: string | null;

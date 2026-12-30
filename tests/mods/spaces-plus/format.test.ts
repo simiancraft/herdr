@@ -45,6 +45,7 @@ import {
   formatShortAge,
   formatShortTerminalId,
   formatSoftwareLine,
+  formatStationMetricCells,
   formatSystemActivityLine,
   formatSystemWorkingPill,
   formatTokens,
@@ -519,6 +520,36 @@ describe('formatCardNumber and formatLocation', () => {
       hasAny: true,
       unavailableLine: null,
     });
+
+    // P6 / P8: compact side-by-side station metric cells use 'Arrivals / exits' (never 'Flow (arr / exit)')
+    expect(
+      formatStationMetricCells({
+        arrivals: 4,
+        departures: 1,
+        retries: 0,
+        waitingShare: '100% wait',
+      }),
+    ).toEqual([
+      { id: 'flow', label: 'Arrivals / exits', value: '4 / 1' },
+      { id: 'retries', label: 'Retries', value: '0' },
+      { id: 'wait-share', label: 'Wait share', value: '100% wait' },
+    ]);
+    expect(
+      formatStationMetricCells({
+        arrivals: null,
+        departures: null,
+        retries: 2,
+        waitingShare: null,
+      }),
+    ).toEqual([{ id: 'retries', label: 'Retries', value: '2' }]);
+    expect(
+      formatStationMetricCells({
+        arrivals: null,
+        departures: null,
+        retries: null,
+        waitingShare: null,
+      }),
+    ).toEqual([]);
   });
 
   test('formats machine / system / address location', () => {

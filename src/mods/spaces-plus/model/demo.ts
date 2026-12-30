@@ -1425,7 +1425,7 @@ function buildSynthetic100Factory(nowMs: number): SyntheticFactoryResult {
     },
     {
       id: 'phase-dlq',
-      label: 'Recovery (DLQ)',
+      label: 'Recovery',
       column: 'decisions',
       stationIds: ['Q1', 'Q2'],
       collapsedByDefault: false,
