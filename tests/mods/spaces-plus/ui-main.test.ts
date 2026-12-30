@@ -556,4 +556,117 @@ describe('SpacesPlus main.ts call-site pins (Review 9 step 6)', () => {
       view.close(cx);
     }
   });
+
+  test('D1c: hidden clock ticks advance nowMs without redrawing or starting board auto-refresh, and ages stay current on return', async () => {
+    const origDateNow = Date.now;
+    let fakeNow = NOW;
+    Date.now = () => fakeNow;
+
+    const captured: {
+      tickFn: ((tickCx: unknown) => void) | null;
+      intervalMs: number | null;
+    } = { tickFn: null, intervalMs: null };
+    let execCalls = 0;
+    let notifyCount = 0;
+
+    seedLiveLead('live');
+    herdrMock.readTextFile = (path: string) =>
+      Promise.resolve(
+        path.includes('board-config.json')
+          ? JSON.stringify({
+              url: 'https://github.com/orgs/example/projects/1',
+              machine: null,
+            })
+          : null,
+      );
+    herdrMock.exec = () => {
+      execCalls += 1;
+      return Promise.resolve({ code: 1, stdout: '', stderr: 'offline' });
+    };
+    herdrMock.window = () => ({ visible: true });
+
+    const baseCx = makeFakeContext();
+    const tickCx = {
+      ...baseCx,
+      notify: () => {
+        notifyCount += 1;
+      },
+    };
+    const initCx = {
+      ...baseCx,
+      timer: {
+        every: (ms: number, fn: (c: unknown) => void) => {
+          captured.intervalMs = ms;
+          captured.tickFn = fn;
+          return { cancel: () => {} };
+        },
+      },
+    };
+
+    const flush = () => new Promise<void>((resolve) => setTimeout(resolve, 0));
+    const view = new SpacesPlus();
+    try {
+      view.init({}, initCx);
+      // Let startInit load board config and complete its initial refresh attempt
+      await flush();
+
+      expect(captured.intervalMs).toBe(15_000);
+      expect(captured.tickFn).not.toBeNull();
+      const execAfterInit = execCalls;
+      expect(execAfterInit).toBeGreaterThanOrEqual(1);
+
+      // Zoom into active system sp-1 where Lead planet's age ('5s') is drawn
+      let root = view.render();
+      findById(root, 'm-sys-sys:sp-1')?.onClick?.({ click_count: 2 }, baseCx);
+      root = view.render();
+      const leadCol = findById(root, 'peer-col-planet:t1');
+      expect(leadCol).not.toBeNull();
+      const initialLeadTexts = collectText(leadCol as RecordedNode);
+      expect(initialLeadTexts).toContain('5s');
+
+      // Hide window for 2 minutes (8 ticks): nowMs advances, NO redraw, NO board refresh
+      herdrMock.window = () => ({ visible: false });
+      notifyCount = 0;
+      for (let i = 0; i < 8; i += 1) {
+        fakeNow += 15_000;
+        captured.tickFn?.(tickCx);
+      }
+      expect(notifyCount).toBe(0);
+      expect(execCalls).toBe(execAfterInit);
+
+      // Window unhides and renders BEFORE the next 15s tick: age reflects hidden stretch ('2m', not '5s')
+      herdrMock.window = () => ({ visible: true });
+      fakeNow += 5_000; // 5s past the last hidden tick (within one tick)
+      const afterReturnRoot = view.render();
+      const returnedLeadTexts = collectText(
+        findById(afterReturnRoot, 'peer-col-planet:t1') as RecordedNode,
+      );
+      expect(returnedLeadTexts).toContain('2m');
+      expect(returnedLeadTexts).not.toContain('5s');
+
+      // First tick while visible again requests a redraw (still under 5-minute board auto-refresh interval)
+      fakeNow += 10_000;
+      captured.tickFn?.(tickCx);
+      expect(notifyCount).toBe(1);
+      expect(execCalls).toBe(execAfterInit);
+
+      // Hide again past the 5-minute auto-refresh interval: hidden ticks still start NO board refresh or redraw
+      herdrMock.window = () => ({ visible: false });
+      notifyCount = 0;
+      fakeNow += 6 * 60_000;
+      captured.tickFn?.(tickCx);
+      expect(notifyCount).toBe(0);
+      expect(execCalls).toBe(execAfterInit);
+
+      // Become visible again: next tick starts the overdue board auto-refresh
+      herdrMock.window = () => ({ visible: true });
+      fakeNow += 15_000;
+      captured.tickFn?.(tickCx);
+      await flush();
+      expect(execCalls).toBe(execAfterInit + 1);
+    } finally {
+      Date.now = origDateNow;
+      view.close(initCx);
+    }
+  });
 });
