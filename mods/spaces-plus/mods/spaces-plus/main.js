@@ -826,12 +826,12 @@ function formatHelperSubtreeTooltip(total, direct, blocked) {
   }
   return parts.join(" · ");
 }
-function formatAttentionBadge(count, offline = false) {
+function formatAttentionBadge(count, offline = false, options) {
   if (count <= 0) return null;
   if (offline) {
     return `! ${count} · Last known`;
   }
-  return `! ${formatNeedsYouCount(count)}`;
+  return options?.compact === true ? `! ${count}` : `! ${formatNeedsYouCount(count)}`;
 }
 function formatMachineWorkingValue(workingCount, connection) {
   return connection === "offline" ? `${workingCount} · Last known` : String(workingCount);
@@ -11037,7 +11037,14 @@ function renderMachineCard(props2, machine, systems, index) {
     )
   ).child(
     v_flex23().w_full().h(90).gap(1).mt(8).children(
-      previewSystems.length > 0 ? previewSystems.map((sys) => systemRow(t, sys, handlers)) : remoteHelpers.length > 0 ? [
+      previewSystems.length > 0 ? previewSystems.map(
+        (sys) => systemRow(
+          t,
+          sys,
+          isSystemAttentionLastKnown(sys, props2.snapshot.attentionQueue, props2.index),
+          handlers
+        )
+      ) : remoteHelpers.length > 0 ? [
         h_flex24().id(`m-remote-${machine.id}`).w_full().h(29).items_center().gap(7).px(7).bg(t.panelBg).text_size(12.5).text_color(t.textMuted).cursor_pointer().hover((s) => s.bg(t.hoverBg).text_color(t.cyan)).on_click((_, cx) => {
           cx.stop_propagation();
           zoom(cx);
@@ -11053,14 +11060,19 @@ function renderMachineCard(props2, machine, systems, index) {
     ).child(drillButton(t, `zoom-${machine.id}`, "View machine", zoom))
   );
 }
-function systemRow(t, sys, handlers) {
+function systemRow(t, sys, attentionLastKnown, handlers) {
+  const attentionText = formatAttentionBadge(sys.attentionCount, attentionLastKnown, {
+    compact: true
+  });
   return h_flex24().id(`m-sys-${sys.id}`).w_full().h(29).items_center().gap(7).px(7).bg(t.panelBg).text_size(13).text_color(t.text).cursor_pointer().hover((s) => s.bg(t.hoverBg).text_color(t.cyan)).on_click((_, cx) => {
     cx.stop_propagation();
     handlers.onZoomSystem(sys.id, cx);
   }).child(div25().flex_1().min_w(0).truncate().child(sys.name)).when(
-    sys.attentionCount > 0,
-    (el) => el.child(div25().text_color(t.blocked).child(`! ${sys.attentionCount}`))
-  ).child(div25().text_color(t.textMuted).child(String(sys.planetIds.length)));
+    attentionText !== null,
+    (el) => el.child(
+      div25().flex_none().text_size(12).text_color(t.blocked).child(attentionText ?? "")
+    )
+  ).child(div25().flex_none().text_color(t.textMuted).child(String(sys.planetIds.length)));
 }
 function renderGalaxyScale(props2) {
   const { index, machineId, t } = props2;

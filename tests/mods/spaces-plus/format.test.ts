@@ -746,6 +746,10 @@ describe('Review 8 step 5 helper subtree tooltip, attention badges, and working 
     expect(formatAttentionBadge(3, false)).toBe('! 3 need you');
     expect(formatAttentionBadge(1, true)).toBe('! 1 · Last known');
     expect(formatAttentionBadge(4, true)).toBe('! 4 · Last known');
+    expect(formatAttentionBadge(0, false, { compact: true })).toBeNull();
+    expect(formatAttentionBadge(1, false, { compact: true })).toBe('! 1');
+    expect(formatAttentionBadge(2, false, { compact: true })).toBe('! 2');
+    expect(formatAttentionBadge(1, true, { compact: true })).toBe('! 1 · Last known');
     expect(OFFLINE_LAST_KNOWN_LABEL).toBe('Offline · Last known');
     expect(WORKING_TOTAL_TOOLTIP).toBe('Agents reporting Working, excluding offline machines');
   });

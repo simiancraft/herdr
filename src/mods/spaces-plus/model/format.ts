@@ -348,14 +348,19 @@ export function formatHelperSubtreeTooltip(total: number, direct: number, blocke
 }
 
 /**
- * Formats the machine/system attention badge text, marking offline counts as `'Last known'`.
+ * Formats a machine/system attention badge (or compact miniature system row badge),
+ * marking counts entirely from offline hosts as `'! N · Last known'`.
  */
-export function formatAttentionBadge(count: number, offline = false): string | null {
+export function formatAttentionBadge(
+  count: number,
+  offline = false,
+  options?: { compact?: boolean },
+): string | null {
   if (count <= 0) return null;
   if (offline) {
     return `! ${count} · Last known`;
   }
-  return `! ${formatNeedsYouCount(count)}`;
+  return options?.compact === true ? `! ${count}` : `! ${formatNeedsYouCount(count)}`;
 }
 
 /**

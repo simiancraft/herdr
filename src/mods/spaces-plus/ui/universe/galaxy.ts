@@ -4,6 +4,7 @@ import { div, image, svg } from 'gpui-kit';
 import { ART, planetThumbPath } from '../../model/assets.ts';
 import {
   bodyLabel,
+  formatAttentionBadge,
   formatConnection,
   formatCountNoun,
   formatMachineSummary,
@@ -151,7 +152,14 @@ function renderMachineCard(
         .mt(8)
         .children(
           previewSystems.length > 0
-            ? previewSystems.map((sys) => systemRow(t, sys, handlers))
+            ? previewSystems.map((sys) =>
+                systemRow(
+                  t,
+                  sys,
+                  isSystemAttentionLastKnown(sys, props.snapshot.attentionQueue, props.index),
+                  handlers,
+                ),
+              )
             : remoteHelpers.length > 0
               ? [
                   h_flex()
@@ -206,7 +214,15 @@ function renderMachineCard(
     );
 }
 
-function systemRow(t: UiTokens, sys: System, handlers: UniverseViewHandlers): NativeElement {
+function systemRow(
+  t: UiTokens,
+  sys: System,
+  attentionLastKnown: boolean,
+  handlers: UniverseViewHandlers,
+): NativeElement {
+  const attentionText = formatAttentionBadge(sys.attentionCount, attentionLastKnown, {
+    compact: true,
+  });
   return h_flex()
     .id(`m-sys-${sys.id}`)
     .w_full()
@@ -224,10 +240,16 @@ function systemRow(t: UiTokens, sys: System, handlers: UniverseViewHandlers): Na
       handlers.onZoomSystem(sys.id, cx);
     })
     .child(div().flex_1().min_w(0).truncate().child(sys.name))
-    .when(sys.attentionCount > 0, (el) =>
-      el.child(div().text_color(t.blocked).child(`! ${sys.attentionCount}`)),
+    .when(attentionText !== null, (el) =>
+      el.child(
+        div()
+          .flex_none()
+          .text_size(12)
+          .text_color(t.blocked)
+          .child(attentionText ?? ''),
+      ),
     )
-    .child(div().text_color(t.textMuted).child(String(sys.planetIds.length)));
+    .child(div().flex_none().text_color(t.textMuted).child(String(sys.planetIds.length)));
 }
 
 export function renderGalaxyScale(props: UniverseCanvasProps): NativeElement {
