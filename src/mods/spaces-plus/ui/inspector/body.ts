@@ -12,6 +12,7 @@ import {
   formatModel,
   formatRoleHeading,
 } from '../../model/format.ts';
+import { actionTooltip } from '../../model/mode.ts';
 import { sampleBodiesWithCap } from '../../model/select.ts';
 import type { Body } from '../../model/types.ts';
 import { blockedKindBadge, contextMeter, statusBadge } from '../parts/badge.ts';
@@ -21,7 +22,7 @@ import type { InspectorProps } from './layout.ts';
 import { inspectorFrame, MAX_INSPECTOR_ROWS } from './layout.ts';
 
 export function renderBodyInspector(props: InspectorProps, planet: Body): NativeElement {
-  const { t, snapshot, index, isReplay, nowMs, handlers } = props;
+  const { t, snapshot, index, nowMs, handlers } = props;
   const isZoomed = props.isZoomed ?? false;
 
   const moons = index.moonsByParent.get(planet.id) ?? [];
@@ -33,9 +34,7 @@ export function renderBodyInspector(props: InspectorProps, planet: Body): Native
   const recentExchanges = snapshot.exchanges.filter(
     (ex) => ex.fromId === planet.id || ex.toId === planet.id,
   );
-  const isDemo = snapshot.mode === 'demo';
-  const assistDisabled = isReplay || isDemo;
-  const focusDisabled = isDemo || planet.paneId === null;
+  const actions = props.bodyActionsFor(planet);
   const hasRelatedWork =
     parent !== null ||
     moons.length > 0 ||
@@ -426,10 +425,8 @@ export function renderBodyInspector(props: InspectorProps, planet: Body): Native
         id: 'act-peek',
         icon: ICONS.peek,
         label: 'Peek',
-        disabled: isDemo,
-        tooltip: isDemo
-          ? 'Unavailable in synthetic demo mode'
-          : 'Temporarily peek at this live terminal',
+        disabled: !actions.peek.available,
+        tooltip: actionTooltip(actions.peek),
         onClick: (cx) => handlers.onPeekAgent(planet, cx),
       }),
     )
@@ -439,12 +436,8 @@ export function renderBodyInspector(props: InspectorProps, planet: Body): Native
         icon: ICONS.assist,
         label: 'Assist',
         danger: planet.status === 'blocked',
-        disabled: assistDisabled,
-        tooltip: isReplay
-          ? 'Return to Live before assisting a terminal'
-          : isDemo
-            ? 'Unavailable in synthetic demo mode'
-            : 'Open live terminal window over scene to respond',
+        disabled: !actions.assist.available,
+        tooltip: actionTooltip(actions.assist),
         onClick: (cx) => handlers.onAssistAgent(planet, cx),
       }),
     )
@@ -453,12 +446,8 @@ export function renderBodyInspector(props: InspectorProps, planet: Body): Native
         id: 'act-focus',
         icon: ICONS.focus,
         label: 'Focus',
-        disabled: focusDisabled,
-        tooltip: isDemo
-          ? 'Unavailable in synthetic demo mode'
-          : planet.paneId === null
-            ? 'Moon has no pane; use Peek or Assist'
-            : 'Focus this agent in its workspace',
+        disabled: !actions.focus.available,
+        tooltip: actionTooltip(actions.focus),
         onClick: (cx) => handlers.onFocusAgent(planet, cx),
       }),
     )
@@ -466,16 +455,10 @@ export function renderBodyInspector(props: InspectorProps, planet: Body): Native
       actionButton(t, {
         id: 'act-pin',
         icon: ICONS.pin,
-        label: planet.pinned === true ? 'Unpin' : 'Pin',
-        active: planet.pinned === true,
-        disabled: isDemo || isReplay || planet.pinned === null,
-        tooltip: isDemo
-          ? 'Unavailable in synthetic demo mode'
-          : isReplay
-            ? 'Return to Live before pinning an agent'
-            : planet.pinned === null
-              ? 'Pin is unavailable for agents without a pane'
-              : 'Pin agent to top of agent lists',
+        label: actions.pin.label,
+        active: actions.pin.active,
+        disabled: !actions.pin.availability.available,
+        tooltip: actionTooltip(actions.pin.availability),
         onClick: (cx) => handlers.onTogglePinAgent(planet, cx),
       }),
     );

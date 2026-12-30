@@ -3,6 +3,7 @@ import type { NativeElement } from 'gpui-kit';
 import { div } from 'gpui-kit';
 import { ICONS } from '../../model/assets.ts';
 import { bodyLabel, formatAgeLabel } from '../../model/format.ts';
+import { actionTooltip } from '../../model/mode.ts';
 import type { AttentionItem } from '../../model/types.ts';
 import { blockedKindBadge } from '../parts/badge.ts';
 import { actionButton } from '../parts/button.ts';
@@ -16,7 +17,7 @@ export function renderAttentionInspector(
   props: InspectorProps,
   items: readonly AttentionItem[],
 ): NativeElement {
-  const { t, snapshot, index, nowMs, isReplay, expandedLists, handlers } = props;
+  const { t, index, nowMs, expandedLists, handlers } = props;
   const showAllAttention = expandedLists.has('attention');
   const visibleItems = showAllAttention ? items : items.slice(0, MAX_ATTENTION_ITEMS);
   const hiddenCount = items.length - visibleItems.length;
@@ -31,6 +32,7 @@ export function renderAttentionInspector(
     ...(visibleItems.length > 0
       ? visibleItems.map((item) => {
           const planet = index.bodyById.get(item.bodyId);
+          const assist = props.attentionAssistFor(planet !== undefined);
           return v_flex()
             .id(`needs-item-${item.id}`)
             .p(11)
@@ -108,13 +110,8 @@ export function renderAttentionInspector(
                     icon: ICONS.assist,
                     label: 'Assist',
                     danger: true,
-                    disabled: isReplay || snapshot.mode === 'demo' || planet === undefined,
-                    tooltip:
-                      snapshot.mode === 'demo'
-                        ? 'Unavailable in synthetic demo mode'
-                        : isReplay
-                          ? 'Return to Live first'
-                          : 'Open live terminal to answer',
+                    disabled: !assist.available,
+                    tooltip: actionTooltip(assist),
                     onClick: (cx) => {
                       if (planet) handlers.onAssistAgent(planet, cx);
                     },

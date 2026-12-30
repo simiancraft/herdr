@@ -2999,6 +2999,69 @@ function firstDecisionStationId(factory) {
   return null;
 }
 
+// src/mods/spaces-plus/model/mode.ts
+var LIVE_SCAN_IDS = /* @__PURE__ */ new Set(["activity", "attention"]);
+var DEMO_SCAN_IDS = /* @__PURE__ */ new Set([
+  "activity",
+  "attention",
+  "communication",
+  "consumption",
+  "context",
+  "ownership"
+]);
+var DEMO_UNAVAILABLE_REASON = "Unavailable in synthetic demo mode";
+function actionTooltip(state) {
+  return state.available ? state.tooltip : state.reason;
+}
+function bodyActions(body, mode, isReplay) {
+  const isDemo = mode === "demo";
+  const peek = isDemo ? { available: false, reason: DEMO_UNAVAILABLE_REASON } : { available: true, tooltip: "Temporarily peek at this live terminal" };
+  const assist = isReplay ? { available: false, reason: "Return to Live before assisting a terminal" } : isDemo ? { available: false, reason: DEMO_UNAVAILABLE_REASON } : { available: true, tooltip: "Open live terminal window over scene to respond" };
+  const focus = isDemo ? { available: false, reason: DEMO_UNAVAILABLE_REASON } : body.paneId === null ? { available: false, reason: "Moon has no pane; use Peek or Assist" } : { available: true, tooltip: "Focus this agent in its workspace" };
+  const pinAvailability = isDemo ? { available: false, reason: DEMO_UNAVAILABLE_REASON } : isReplay ? { available: false, reason: "Return to Live before pinning an agent" } : body.pinned === null ? { available: false, reason: "Pin is unavailable for agents without a pane" } : { available: true, tooltip: "Pin agent to top of agent lists" };
+  return {
+    peek,
+    assist,
+    focus,
+    pin: {
+      label: body.pinned === true ? "Unpin" : "Pin",
+      active: body.pinned === true,
+      availability: pinAvailability
+    }
+  };
+}
+function attentionAssistAction(bodyPresent, mode, isReplay) {
+  if (mode === "demo") {
+    return { available: false, reason: DEMO_UNAVAILABLE_REASON };
+  }
+  if (isReplay) {
+    return { available: false, reason: "Return to Live first" };
+  }
+  if (!bodyPresent) {
+    return { available: false, reason: "Open live terminal to answer" };
+  }
+  return { available: true, tooltip: "Open live terminal to answer" };
+}
+var LIVE_SHELL_PRESENTATION = {
+  modeBadgeLabel: "LIVE",
+  modeToggleActive: false,
+  returnFromEventLabel: "Back to live",
+  allowedScanIds: LIVE_SCAN_IDS,
+  cycleScansOnNarrow: false,
+  preferDirectoriesWhenEmpty: true
+};
+var DEMO_SHELL_PRESENTATION = {
+  modeBadgeLabel: "DEMO",
+  modeToggleActive: true,
+  returnFromEventLabel: "Back to demo",
+  allowedScanIds: DEMO_SCAN_IDS,
+  cycleScansOnNarrow: true,
+  preferDirectoriesWhenEmpty: false
+};
+function shellModePresentation(mode) {
+  return mode === "demo" ? DEMO_SHELL_PRESENTATION : LIVE_SHELL_PRESENTATION;
+}
+
 // src/mods/spaces-plus/model/nav.ts
 var MAX_HISTORY_ENTRIES = 40;
 var EMPTY_PHASE_SET = /* @__PURE__ */ new Set();
@@ -4532,7 +4595,7 @@ import { h_flex as h_flex11, v_flex as v_flex9 } from "gpui-base";
 import { div as div10 } from "gpui-kit";
 var MAX_ATTENTION_ITEMS = 12;
 function renderAttentionInspector(props2, items) {
-  const { t, snapshot, index, nowMs, isReplay, expandedLists, handlers } = props2;
+  const { t, index, nowMs, expandedLists, handlers } = props2;
   const showAllAttention = expandedLists.has("attention");
   const visibleItems = showAllAttention ? items : items.slice(0, MAX_ATTENTION_ITEMS);
   const hiddenCount = items.length - visibleItems.length;
@@ -4542,6 +4605,7 @@ function renderAttentionInspector(props2, items) {
     ),
     ...visibleItems.length > 0 ? visibleItems.map((item) => {
       const planet = index.bodyById.get(item.bodyId);
+      const assist = props2.attentionAssistFor(planet !== void 0);
       return v_flex9().id(`needs-item-${item.id}`).p(11).gap(7).bg(t.cardBg).border_l(2).border_color(t.blocked).child(
         h_flex11().justify_between().items_center().gap(8).child(
           h_flex11().items_center().gap(6).min_w(0).child(
@@ -4580,8 +4644,8 @@ function renderAttentionInspector(props2, items) {
             icon: ICONS.assist,
             label: "Assist",
             danger: true,
-            disabled: isReplay || snapshot.mode === "demo" || planet === void 0,
-            tooltip: snapshot.mode === "demo" ? "Unavailable in synthetic demo mode" : isReplay ? "Return to Live first" : "Open live terminal to answer",
+            disabled: !assist.available,
+            tooltip: actionTooltip(assist),
             onClick: (cx) => {
               if (planet) handlers.onAssistAgent(planet, cx);
             }
@@ -4612,7 +4676,7 @@ function renderAttentionInspector(props2, items) {
 import { h_flex as h_flex12, v_flex as v_flex10 } from "gpui-base";
 import { div as div11, svg as svg4 } from "gpui-kit";
 function renderBodyInspector(props2, planet) {
-  const { t, snapshot, index, isReplay, nowMs, handlers } = props2;
+  const { t, snapshot, index, nowMs, handlers } = props2;
   const isZoomed = props2.isZoomed ?? false;
   const moons = index.moonsByParent.get(planet.id) ?? [];
   const parent = planet.parentId !== null ? index.bodyById.get(planet.parentId) ?? null : null;
@@ -4620,9 +4684,7 @@ function renderBodyInspector(props2, planet) {
   const recentExchanges = snapshot.exchanges.filter(
     (ex) => ex.fromId === planet.id || ex.toId === planet.id
   );
-  const isDemo = snapshot.mode === "demo";
-  const assistDisabled = isReplay || isDemo;
-  const focusDisabled = isDemo || planet.paneId === null;
+  const actions = props2.bodyActionsFor(planet);
   const hasRelatedWork = parent !== null || moons.length > 0 || planet.processes.length > 0 || planet.cardNumber !== null && planet.factoryId !== null || ws !== null || recentExchanges.length > 0;
   const lastActionAgo = formatAgeAgo(planet.lastActionAtMs, nowMs);
   const lastActionLabel = lastActionAgo !== null ? `Last action (${lastActionAgo}): ${planet.lastAction ?? ""}` : `Last action: ${planet.lastAction ?? ""}`;
@@ -4803,8 +4865,8 @@ function renderBodyInspector(props2, planet) {
       id: "act-peek",
       icon: ICONS.peek,
       label: "Peek",
-      disabled: isDemo,
-      tooltip: isDemo ? "Unavailable in synthetic demo mode" : "Temporarily peek at this live terminal",
+      disabled: !actions.peek.available,
+      tooltip: actionTooltip(actions.peek),
       onClick: (cx) => handlers.onPeekAgent(planet, cx)
     })
   ).child(
@@ -4813,8 +4875,8 @@ function renderBodyInspector(props2, planet) {
       icon: ICONS.assist,
       label: "Assist",
       danger: planet.status === "blocked",
-      disabled: assistDisabled,
-      tooltip: isReplay ? "Return to Live before assisting a terminal" : isDemo ? "Unavailable in synthetic demo mode" : "Open live terminal window over scene to respond",
+      disabled: !actions.assist.available,
+      tooltip: actionTooltip(actions.assist),
       onClick: (cx) => handlers.onAssistAgent(planet, cx)
     })
   ).child(
@@ -4822,18 +4884,18 @@ function renderBodyInspector(props2, planet) {
       id: "act-focus",
       icon: ICONS.focus,
       label: "Focus",
-      disabled: focusDisabled,
-      tooltip: isDemo ? "Unavailable in synthetic demo mode" : planet.paneId === null ? "Moon has no pane; use Peek or Assist" : "Focus this agent in its workspace",
+      disabled: !actions.focus.available,
+      tooltip: actionTooltip(actions.focus),
       onClick: (cx) => handlers.onFocusAgent(planet, cx)
     })
   ).child(
     actionButton(t, {
       id: "act-pin",
       icon: ICONS.pin,
-      label: planet.pinned === true ? "Unpin" : "Pin",
-      active: planet.pinned === true,
-      disabled: isDemo || isReplay || planet.pinned === null,
-      tooltip: isDemo ? "Unavailable in synthetic demo mode" : isReplay ? "Return to Live before pinning an agent" : planet.pinned === null ? "Pin is unavailable for agents without a pane" : "Pin agent to top of agent lists",
+      label: actions.pin.label,
+      active: actions.pin.active,
+      disabled: !actions.pin.availability.available,
+      tooltip: actionTooltip(actions.pin.availability),
       onClick: (cx) => handlers.onTogglePinAgent(planet, cx)
     })
   );
@@ -5328,9 +5390,9 @@ function renderTopBar(props2) {
   const planet = planetId !== null ? index.bodyById.get(planetId) ?? null : null;
   const needsCount = snapshot.attentionQueue.length;
   const decisionCount = snapshot.factories.reduce((sum, f) => sum + f.decisionCount, 0);
-  const visibleScans = snapshot.mode === "live" ? SCAN_MODES.filter((s) => s.id === "activity" || s.id === "attention") : SCAN_MODES;
+  const visibleScans = SCAN_MODES.filter((s) => props2.modePresentation.allowedScanIds.has(s.id));
   const activeScan = visibleScans.find((s) => s.id === scan) ?? visibleScans[0];
-  const cycleScans = snapshot.mode === "demo" && props2.narrowWindow;
+  const cycleScans = props2.modePresentation.cycleScansOnNarrow && props2.narrowWindow;
   const nextScan = visibleScans[(visibleScans.findIndex((s) => s.id === scan) + 1) % visibleScans.length];
   const viewTitle = viewTitleFor(tab, scale);
   return h_flex17().w_full().h(TOP_BAR_H).flex_none().px(14).gap(12).items_center().justify_between().bg(t.panelDenseBg).border_b(1).border_color(t.hairline).child(
@@ -5400,9 +5462,9 @@ function renderTopBar(props2) {
         ).child(props2.narrowWindow ? String(decisionCount) : `Decisions ${decisionCount}`)
       )
     ).child(
-      h_flex17().id("top-demo-toggle").w(66).h(28).items_center().justify_center().bg(snapshot.mode === "demo" ? t.cyanFill : t.panelBg).border(1).border_color(snapshot.mode === "demo" ? t.cyan : t.hairline).text_size(11.5).font_semibold().text_color(snapshot.mode === "demo" ? t.cyan : t.textMuted).cursor_pointer().tooltip("Switch between live Herdr data and private-free synthetic demo").hover(
-        (s) => snapshot.mode === "demo" ? s.bg(t.cyanFill) : s.bg(t.hoverBg).border_color(t.borderStrong).text_color(t.text)
-      ).on_click((_e, cx) => handlers.onToggleDemo(cx)).child(snapshot.mode === "demo" ? "DEMO" : "LIVE")
+      h_flex17().id("top-demo-toggle").w(66).h(28).items_center().justify_center().bg(props2.modePresentation.modeToggleActive ? t.cyanFill : t.panelBg).border(1).border_color(props2.modePresentation.modeToggleActive ? t.cyan : t.hairline).text_size(11.5).font_semibold().text_color(props2.modePresentation.modeToggleActive ? t.cyan : t.textMuted).cursor_pointer().tooltip("Switch between live Herdr data and private-free synthetic demo").hover(
+        (s) => props2.modePresentation.modeToggleActive ? s.bg(t.cyanFill) : s.bg(t.hoverBg).border_color(t.borderStrong).text_color(t.text)
+      ).on_click((_e, cx) => handlers.onToggleDemo(cx)).child(props2.modePresentation.modeBadgeLabel)
     ).when(
       props2.isOverlay,
       (el) => el.child(
@@ -5545,7 +5607,7 @@ function renderFactoryRailCard(t, factories, active, nowMs, handlers) {
   );
 }
 function renderBottomBar(props2) {
-  const { t, snapshot, index, replayEventId, reducedMotion, nowMs, handlers } = props2;
+  const { t, index, replayEventId, reducedMotion, nowMs, handlers } = props2;
   const replayEvent = replayEventId !== null ? index.eventById.get(replayEventId) ?? null : null;
   const isInspectingEvent = replayEvent !== null;
   const eventsAsc = index.eventsAsc;
@@ -5554,12 +5616,12 @@ function renderBottomBar(props2) {
       h_flex17().h(26).px(8).gap(5).items_center().bg(isInspectingEvent ? t.eventInspection : t.workingFill).border(1).border_color(isInspectingEvent ? t.eventInspection : t.working).text_size(11.5).font_semibold().text_color(isInspectingEvent ? t.onAccent : t.working).child(
         svg6(isInspectingEvent ? ICONS.replay : ICONS.live).size(14).flex_none().text_color(isInspectingEvent ? t.onAccent : t.working)
       ).child(
-        isInspectingEvent ? `INSPECTING EVENT · ${formatClock(replayEvent.atMs)}` : snapshot.mode === "demo" ? "DEMO" : "LIVE"
+        isInspectingEvent ? `INSPECTING EVENT · ${formatClock(replayEvent.atMs)}` : props2.modePresentation.modeBadgeLabel
       )
     ).when(
       isInspectingEvent,
       (el) => el.child(
-        h_flex17().id("return-to-live").h(26).px(8).gap(5).items_center().bg(t.panelDenseBg).border(1).border_color(t.borderStrong).text_size(11.5).font_medium().text_color(t.text).cursor_pointer().hover((s) => s.bg(t.hoverBg).border_color(t.text)).on_click((_e, cx) => handlers.onReturnToLive(cx)).child(svg6(ICONS.live).size(14).flex_none().text_color(t.working)).child(snapshot.mode === "demo" ? "Back to demo" : "Back to live")
+        h_flex17().id("return-to-live").h(26).px(8).gap(5).items_center().bg(t.panelDenseBg).border(1).border_color(t.borderStrong).text_size(11.5).font_medium().text_color(t.text).cursor_pointer().hover((s) => s.bg(t.hoverBg).border_color(t.text)).on_click((_e, cx) => handlers.onReturnToLive(cx)).child(svg6(ICONS.live).size(14).flex_none().text_color(t.working)).child(props2.modePresentation.returnFromEventLabel)
       )
     )
   ).child(
@@ -6158,7 +6220,7 @@ function renderSystemScale(props2) {
       ]
     )
   ).child(hairlineH(t)).child(
-    snapshot.mode === "live" && !sysExchanges.length && !assignedPeers.length && !sysWorkstations.length ? renderDirectories(t, visiblePeers, handlers) : renderSystemDemoDock({
+    props2.preferDirectoriesWhenEmpty && !sysExchanges.length && !assignedPeers.length && !sysWorkstations.length ? renderDirectories(t, visiblePeers, handlers) : renderSystemDemoDock({
       t,
       sysExchanges,
       assignedPeers,
@@ -6562,6 +6624,9 @@ var SpacesPlus = class extends View {
     const collapsedPhases = collapsedPhasesFor(this.nav, currentFactory);
     const expandedSet = new Set(this.nav.expandedLists);
     const isReplay = this.nav.replayEventId !== null;
+    const modePresentation = shellModePresentation(snapshot.mode);
+    const bodyActionsFor = (body) => bodyActions(body, snapshot.mode, isReplay);
+    const attentionAssistFor = (bodyPresent) => attentionAssistAction(bodyPresent, snapshot.mode, isReplay);
     const inspectorOpen = this.nav.selection.kind !== "none";
     const budget = computeCanvasBudget(this.viewportWidth, this.viewportHeight, inspectorOpen);
     const { narrowWindow, canvasWidth, canvasHeight } = budget;
@@ -6583,6 +6648,7 @@ var SpacesPlus = class extends View {
       inspectorOpen,
       replayEventId: this.nav.replayEventId,
       reducedMotion: this.nav.reducedMotion,
+      modePresentation,
       nowMs: this.nowMs,
       handlers: this.shellHandlers
     };
@@ -6601,6 +6667,7 @@ var SpacesPlus = class extends View {
       planetId: cam.planetId,
       selection: this.nav.selection,
       reducedMotion: this.nav.reducedMotion,
+      preferDirectoriesWhenEmpty: modePresentation.preferDirectoriesWhenEmpty,
       nowMs: this.nowMs,
       handlers: this.universeHandlers
     }) : cam.tab === "factories" ? renderFactoryCanvas({
@@ -6634,7 +6701,8 @@ var SpacesPlus = class extends View {
       snapshot,
       index,
       selection: this.nav.selection,
-      isReplay,
+      bodyActionsFor,
+      attentionAssistFor,
       isZoomed: isZoomedPlanet,
       nowMs: this.nowMs,
       canvasHeight,

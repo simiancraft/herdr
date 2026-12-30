@@ -1,5 +1,6 @@
 import { describe, expect, test } from 'bun:test';
 import { BURNDOWN_BLUEPRINT } from '../../../src/mods/spaces-plus/model/blueprint.data.ts';
+import { buildDemoSnapshot } from '../../../src/mods/spaces-plus/model/demo.ts';
 import {
   beginFactoryLoad,
   buildFactorySnapshot,
@@ -12,11 +13,13 @@ import {
   filterLane,
   findLaneAnchorIndex,
   firstDecisionStationId,
+  orderedDiagramPhases,
   phaseRoutes,
   STATION_QUEUE_ONE_ROW_H,
   STATION_QUEUE_TARGET_H,
   STATION_SUMMARY_MANY_EXITS_MAX_H,
   STATION_SUMMARY_MIN_H,
+  selectDiagramEdges,
   stationView,
 } from '../../../src/mods/spaces-plus/model/factory.ts';
 import { computeFamily } from '../../../src/mods/spaces-plus/model/family.ts';
@@ -1406,6 +1409,272 @@ describe('Factory pure UI-support helpers', () => {
           }
         }
       }
+    }
+  });
+});
+
+describe('Factory deterministic diagram routing (orderedDiagramPhases & selectDiagramEdges)', () => {
+  function makeSyntheticFactory(phases: Factory['phases'], stations: Factory['stations']): Factory {
+    return {
+      id: 'factory:synthetic',
+      name: 'Synthetic Board',
+      repository: 'example/synthetic',
+      boardLabel: 'https://github.com/orgs/example/projects/1',
+      blueprintVersion: 'burndown (test)',
+      blueprintMismatchNote: null,
+      sourceLabel: 'Test',
+      refreshedAtMs: NOW,
+      boardUpdatedAtMs: NOW,
+      staleError: null,
+      lineState: 'unknown',
+      pauseReason: null,
+      driverLabel: null,
+      workforceOccupied: null,
+      workforceCapacity: null,
+      phases,
+      stations,
+      cards: [],
+      unclassifiedCardIds: [],
+      decisionCount: 0,
+      discrepancyCount: 0,
+    };
+  }
+
+  function makeStation(
+    id: string,
+    phaseId: string,
+    column: Factory['phases'][number]['column'],
+    exits: Factory['stations'][number]['exits'],
+    presence: Factory['stations'][number]['presence'] = 'board-and-blueprint',
+  ): Factory['stations'][number] {
+    return {
+      id,
+      code: id,
+      label: id,
+      phaseId,
+      column,
+      presence,
+      role: 'work',
+      cardIds: [],
+      oldestPlacedAtMs: null,
+      exits,
+      metrics: { arrivals: null, departures: null, retries: null, waitingShare: null },
+    };
+  }
+
+  test('orderedDiagramPhases puts right column in Human -> Panel -> Dead letters order while preserving left and center', () => {
+    const snapshot = buildFactorySnapshot(buildWalkthroughBPages(), BURNDOWN_BLUEPRINT, NOW);
+    const ordered = orderedDiagramPhases(snapshot);
+    expect(ordered.filter((p) => p.column === 'carving').map((p) => p.id)).toEqual([
+      'phase-carving',
+      'phase-waits',
+    ]);
+    expect(ordered.filter((p) => p.column === 'delivery').map((p) => p.id)).toEqual([
+      'phase-appraisal',
+      'phase-ready',
+      'phase-work',
+      'phase-review',
+      'phase-landing',
+      'phase-terminal',
+    ]);
+    expect(ordered.filter((p) => p.column === 'decisions').map((p) => p.id)).toEqual([
+      'phase-human',
+      'phase-panel',
+      'phase-dead-letters',
+    ]);
+  });
+
+  test('Walkthrough B blueprint overview matches deterministic policy and marks Panel route subdued when blueprint-only', () => {
+    const snapshot = buildFactorySnapshot(buildWalkthroughBPages(), BURNDOWN_BLUEPRINT, NOW);
+    const edges = selectDiagramEdges(snapshot);
+
+    expect(edges).toEqual([
+      // Consecutive delivery path
+      { from: 'phase-appraisal', to: 'phase-ready', stationPairs: 2, subdued: false },
+      { from: 'phase-ready', to: 'phase-work', stationPairs: 1, subdued: false },
+      { from: 'phase-work', to: 'phase-review', stationPairs: 2, subdued: false },
+      { from: 'phase-review', to: 'phase-landing', stationPairs: 4, subdued: false },
+      { from: 'phase-landing', to: 'phase-terminal', stationPairs: 1, subdued: false },
+      // Left side: Carving (in + out), Waits (in only; exits via ticket.reconcile)
+      { from: 'phase-appraisal', to: 'phase-carving', stationPairs: 3, subdued: false },
+      { from: 'phase-carving', to: 'phase-ready', stationPairs: 3, subdued: false },
+      { from: 'phase-ready', to: 'phase-waits', stationPairs: 2, subdued: false },
+      // Right side: Human (in + out), Panel (blueprint-only -> subdued), Dead letters (in + out)
+      { from: 'phase-work', to: 'phase-human', stationPairs: 4, subdued: false },
+      { from: 'phase-human', to: 'phase-appraisal', stationPairs: 1, subdued: false },
+      { from: 'phase-work', to: 'phase-panel', stationPairs: 2, subdued: true },
+      { from: 'phase-landing', to: 'phase-dead-letters', stationPairs: 5, subdued: false },
+      { from: 'phase-dead-letters', to: 'phase-work', stationPairs: 6, subdued: false },
+    ]);
+
+    // When a board actually includes Panel review (not blueprint-only), Panel routes are not subdued
+    const allPresentPages = [
+      wrapOrgPage(
+        BURNDOWN_BLUEPRINT.lanes.map((l) => l.label),
+        [],
+      ),
+    ];
+    const allPresent = buildFactorySnapshot(allPresentPages, BURNDOWN_BLUEPRINT, NOW);
+    const panelIn = selectDiagramEdges(allPresent).find(
+      (e) => e.from === 'phase-work' && e.to === 'phase-panel',
+    );
+    const panelOut = selectDiagramEdges(allPresent).find(
+      (e) => e.from === 'phase-panel' && e.to === 'phase-appraisal',
+    );
+    expect(panelIn).toEqual({
+      from: 'phase-work',
+      to: 'phase-panel',
+      stationPairs: 2,
+      subdued: false,
+    });
+    expect(panelOut).toEqual({
+      from: 'phase-panel',
+      to: 'phase-appraisal',
+      stationPairs: 1,
+      subdued: false,
+    });
+  });
+
+  test('Rule 1-3: dedups multi-guard station pairs, never bridges delivery gaps, breaks ties by earliest delivery phase, allows same-phase return', () => {
+    const phases: Factory['phases'] = [
+      {
+        id: 'd1',
+        label: 'D1',
+        column: 'delivery',
+        stationIds: ['a1', 'a2'],
+        collapsedByDefault: false,
+      },
+      { id: 'd2', label: 'D2', column: 'delivery', stationIds: ['b1'], collapsedByDefault: false },
+      {
+        id: 'd3',
+        label: 'D3',
+        column: 'delivery',
+        stationIds: ['c1', 'c2'],
+        collapsedByDefault: false,
+      },
+      {
+        id: 'side',
+        label: 'Side',
+        column: 'carving',
+        stationIds: ['s1'],
+        collapsedByDefault: false,
+      },
+      {
+        id: 'orphan',
+        label: 'Orphan',
+        column: 'decisions',
+        stationIds: ['o1'],
+        collapsedByDefault: false,
+      },
+    ];
+    const stations = [
+      // d1 has 2 stations feeding s1 (2 distinct pairs), and d1 -> d3 skips d2 (must NOT bridge d1->d2 or d2->d3!)
+      makeStation('a1', 'd1', 'delivery', [
+        { toStationId: 'a1', label: 'self', condition: 'SELF' }, // self-loop ignored
+        { toStationId: 'a2', label: 'same-phase', condition: 'INTRA' }, // same-phase ignored
+        { toStationId: 'ticket.reconcile', label: 'Reconcile', condition: 'REC' }, // internal ignored
+        { toStationId: 'c1', label: 'skip', condition: 'SKIP' }, // non-consecutive delivery
+        { toStationId: 's1', label: 'g1', condition: 'EV (g1)' },
+        { toStationId: 's1', label: 'g2', condition: 'EV (g2)' },
+        { toStationId: 's1', label: 'g3', condition: 'EV (g3)' }, // 3 guards = 1 pair!
+      ]),
+      makeStation('a2', 'd1', 'delivery', [
+        { toStationId: 's1', label: 'from a2', condition: 'EV' }, // 2nd distinct pair d1 -> side
+      ]),
+      // d2 is disconnected from d1, connects forward to d3
+      makeStation('b1', 'd2', 'delivery', [
+        { toStationId: 'c1', label: 'forward', condition: 'NEXT' },
+      ]),
+      // d3 ALSO has 2 distinct pairs feeding s1 (ties d1 at 2 -> earliest delivery phase d1 MUST win!)
+      makeStation('c1', 'd3', 'delivery', [
+        { toStationId: 's1', label: 'c1->s1', condition: 'EV' },
+      ]),
+      makeStation('c2', 'd3', 'delivery', [
+        { toStationId: 's1', label: 'c2->s1', condition: 'EV' },
+      ]),
+      // s1 returns to d1 (same phase that supplied entry) and d3 (tie at 1 -> earliest d1 wins)
+      makeStation('s1', 'side', 'carving', [
+        { toStationId: 'a1', label: 'back d1', condition: 'RET' },
+        { toStationId: 'c1', label: 'back d3', condition: 'RET' },
+      ]),
+      // orphan has no delivery links at all -> omitted in both directions
+      makeStation('o1', 'orphan', 'decisions', [
+        { toStationId: 'ticket.reconcile', label: 'Reconcile', condition: 'REC' },
+      ]),
+    ];
+
+    const factory = makeSyntheticFactory(phases, stations);
+    const overview = selectDiagramEdges(factory);
+
+    expect(overview).toEqual([
+      // Only d2->d3 is directly connected; d1->d2 is NOT bridged even though d1->d3 exists
+      { from: 'd2', to: 'd3', stationPairs: 1, subdued: false },
+      // Tie (2 vs 2) between d1 and d3 broken by earliest delivery phase (d1)
+      { from: 'd1', to: 'side', stationPairs: 2, subdued: false },
+      // Return to same phase d1 allowed; tie (1 vs 1) with d3 broken by earliest (d1)
+      { from: 'side', to: 'd1', stationPairs: 1, subdued: false },
+    ]);
+  });
+
+  test('Rule 4-5: routes stay invariant across card counts; phase focus shows all phase exits; station focus restricts to that station only', () => {
+    const emptyBoard = buildFactorySnapshot(
+      [
+        wrapOrgPage(
+          BURNDOWN_BLUEPRINT.lanes.filter((l) => l.key !== 'P1').map((l) => l.label),
+          [],
+        ),
+      ],
+      BURNDOWN_BLUEPRINT,
+      NOW,
+    );
+    const loadedBoard = buildFactorySnapshot(buildWalkthroughBPages(), BURNDOWN_BLUEPRINT, NOW);
+    expect(selectDiagramEdges(emptyBoard)).toEqual(selectDiagramEdges(loadedBoard));
+
+    // Phase focus on phase-appraisal returns every distinct outgoing inter-phase destination
+    const appraisalPhaseEdges = selectDiagramEdges(loadedBoard, {
+      focusPhaseId: 'phase-appraisal',
+    });
+    const appraisalTargets = appraisalPhaseEdges.map((e) => e.to).sort();
+    expect(appraisalTargets).toContain('phase-carving');
+    expect(appraisalTargets).toContain('phase-ready');
+    expect(appraisalTargets).toContain('phase-terminal');
+    expect(appraisalTargets).toContain('phase-human');
+    expect(appraisalTargets).toContain('phase-dead-letters');
+    expect(appraisalPhaseEdges.every((e) => e.from === 'phase-appraisal')).toBe(true);
+
+    // Station focus on A1 (Inbox) restricts strictly to A1's single inter-phase exit (phase-work),
+    // excluding sibling A2/A3 exits (carving, ready, terminal, human, panel, dead-letters).
+    const a1Edges = selectDiagramEdges(loadedBoard, { focusStationId: 'A1' });
+    expect(a1Edges).toEqual([
+      { from: 'phase-appraisal', to: 'phase-work', stationPairs: 1, subdued: false },
+    ]);
+
+    // Station focus on A3 (Confirming close) includes terminal/carving/human/ready/dead-letters,
+    // and excludes A1's exit (phase-work) and A2's exit (phase-panel).
+    const a3Edges = selectDiagramEdges(loadedBoard, { focusStationId: 'A3' });
+    const a3Targets = a3Edges.map((e) => e.to);
+    expect(a3Targets).toContain('phase-terminal');
+    expect(a3Targets).not.toContain('phase-work');
+    expect(a3Targets).not.toContain('phase-panel');
+
+    // Unknown station returns empty list
+    expect(selectDiagramEdges(loadedBoard, { focusStationId: 'DOES_NOT_EXIST' })).toEqual([]);
+  });
+
+  test('demo factory produces valid branching overview edges with all endpoints in orderedDiagramPhases', () => {
+    const demo = buildDemoSnapshot(NOW);
+    const demoFactory = demo.factories[0];
+    expect(demoFactory).toBeDefined();
+    if (!demoFactory) return;
+
+    const phaseIds = new Set(orderedDiagramPhases(demoFactory).map((p) => p.id));
+    const edges = selectDiagramEdges(demoFactory);
+    expect(edges.length).toBeGreaterThanOrEqual(5);
+    for (const edge of edges) {
+      expect(phaseIds.has(edge.from)).toBe(true);
+      expect(phaseIds.has(edge.to)).toBe(true);
+      expect(edge.from).not.toBe(edge.to);
+      expect(edge.stationPairs).toBeGreaterThan(0);
     }
   });
 });
