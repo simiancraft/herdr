@@ -128,7 +128,7 @@ export function contextMeter(
     .child(h_flex().w_full().gap(2).children(segNodes));
 }
 
-/** Card glyph chip for Factory stations (shape = kind, branch mark = parent, ! = needs decision / dead letter). */
+/** Card glyph chip for Factory unclassified tray (shape = kind, branch mark = parent, color = discrepancy/flag). */
 export function issueGlyphChip(
   t: UiTokens,
   issue: Card,
@@ -184,8 +184,5 @@ export function issueGlyphChip(
       options.onClick(cx);
     })
     .child(meta.glyph)
-    .when(issue.isParent, (el) => el.child(div().text_size(9.5).text_color(t.link).child('⑂')))
-    .when(issue.flag !== null && issue.discrepancy === null, (el) =>
-      el.child(div().text_size(10).font_bold().text_color(t.cardFlag).child('!')),
-    );
+    .when(issue.isParent, (el) => el.child(div().text_size(9.5).text_color(t.link).child('⑂')));
 }

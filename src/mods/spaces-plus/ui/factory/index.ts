@@ -1,5 +1,5 @@
 import { h_flex, v_flex } from 'gpui-base';
-import type { NativeElement } from 'gpui-kit';
+import type { Color, NativeElement } from 'gpui-kit';
 import { div } from 'gpui-kit';
 import type { DiagramEdge } from '../../model/factory.ts';
 import {
@@ -18,6 +18,7 @@ import {
   layoutFactoryDiagram,
 } from '../../model/geometry.ts';
 import type { Card, Factory, Phase, Station } from '../../model/types.ts';
+import { FACTORY_KIND_ORDER, ISSUE_GLYPH_META } from '../meta.ts';
 import { actionButton, toggleChip } from '../parts/button.ts';
 import { hairlineH } from '../parts/chrome.ts';
 import type { UiTokens } from '../theme.ts';
@@ -28,8 +29,39 @@ import type { FactoryViewProps } from './layout.ts';
 import { factoryStateCardLayout, factoryWorkspaceLayout } from './layout.ts';
 import { renderPhaseBlock } from './station.ts';
 
-const LEGEND_TEXT =
-  '◆ feature · ● fix · ▲ test · ⬡ refactor · ▤ docs · ○ unknown · ⑂ parent · ! needs decision · ◆ discrepancy';
+function renderLegendSwatch(color: Color, label: string): NativeElement {
+  return h_flex()
+    .items_center()
+    .gap(4)
+    .child(div().w(7).h(7).rounded(2).flex_none().bg(color))
+    .child(div().text_size(11).text_color(color).child(label));
+}
+
+function renderFactoryLegend(t: UiTokens): NativeElement {
+  return h_flex()
+    .flex_wrap()
+    .items_center()
+    .gap(10)
+    .children(
+      FACTORY_KIND_ORDER.map((kind) => {
+        const meta = ISSUE_GLYPH_META[kind];
+        return h_flex()
+          .items_center()
+          .gap(3)
+          .child(div().text_size(11).text_color(meta.color(t)).child(meta.glyph))
+          .child(div().text_size(11).text_color(t.textDim).child(meta.label.toLowerCase()));
+      }),
+    )
+    .child(
+      h_flex()
+        .items_center()
+        .gap(3)
+        .child(div().text_size(11).text_color(t.link).child('⑂'))
+        .child(div().text_size(11).text_color(t.textDim).child('parent')),
+    )
+    .child(renderLegendSwatch(t.cardFlag, 'decision or dead letter'))
+    .child(renderLegendSwatch(t.discrepancy, 'discrepancy'));
+}
 
 export function renderFactoryCanvas(props: FactoryViewProps): NativeElement {
   const { t, loadState, boardConfigControls, canvasHeight, nowMs, handlers } = props;
@@ -700,7 +732,7 @@ function renderReadyFactory(
         .items_center()
         .justify_between()
         .gap(10)
-        .child(div().text_size(11).text_color(t.textDim).child(LEGEND_TEXT))
+        .child(renderFactoryLegend(t))
         .child(
           div()
             .text_size(11)

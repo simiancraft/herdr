@@ -7068,6 +7068,14 @@ var STATUS_META = {
     fill: (t) => t.cardBg
   }
 };
+var FACTORY_KIND_ORDER = [
+  "feature",
+  "fix",
+  "test",
+  "refactor",
+  "docs",
+  "unknown"
+];
 var ISSUE_GLYPH_META = {
   feature: { glyph: "◆", label: "Feature", color: (t) => t.link },
   fix: { glyph: "●", label: "Fix", color: (t) => t.working },
@@ -7076,6 +7084,12 @@ var ISSUE_GLYPH_META = {
   docs: { glyph: "▤", label: "Docs", color: (t) => t.textMuted },
   unknown: { glyph: "○", label: "unknown", color: (t) => t.textDim }
 };
+function factoryCardColor(t, card, inFamily) {
+  if (card.discrepancy !== null) return t.discrepancy;
+  if (card.flag !== null) return t.cardFlag;
+  if (inFamily) return t.familyHighlight;
+  return ISSUE_GLYPH_META[card.kind].color(t);
+}
 var SCAN_MODES = [
   { id: "activity", label: "Activity", legend: "Live working state, tasks, and atmosphere" },
   {
@@ -7184,10 +7198,7 @@ function issueGlyphChip(t, issue, options) {
   return h_flex().id(`glyph-${issue.id}`).h(20).px(5).gap(3).items_center().bg(bg).border(1).border_color(border).text_size(11).text_color(color).cursor_pointer().when(options.dimmed, (el) => el.opacity(0.28)).hover((s) => s.border_color(t.cyan).bg(t.hoverBg)).tooltip(`${refLabel} ${issue.title} (${metaSuffix})`).on_click((_e, cx) => {
     cx.stop_propagation();
     options.onClick(cx);
-  }).child(meta.glyph).when(issue.isParent, (el) => el.child(div().text_size(9.5).text_color(t.link).child("⑂"))).when(
-    issue.flag !== null && issue.discrepancy === null,
-    (el) => el.child(div().text_size(10).font_bold().text_color(t.cardFlag).child("!"))
-  );
+  }).child(meta.glyph).when(issue.isParent, (el) => el.child(div().text_size(9.5).text_color(t.link).child("⑂")));
 }
 
 // src/mods/spaces-plus/ui/parts/chrome.ts
@@ -7455,7 +7466,7 @@ function renderInlineCardGlyphs(t, factoryId, stationId, shown, remainder, opts)
       const selected = opts.selectedCardId === card.id;
       const inFamily = opts.familyCardIds?.has(card.id) ?? false;
       const dimmed = opts.familyCardIds !== null && !inFamily;
-      const color = card.discrepancy !== null ? t.discrepancy : card.flag !== null ? t.cardFlag : inFamily ? t.familyHighlight : meta.color(t);
+      const color = factoryCardColor(t, card, inFamily);
       const refLabel = card.number !== null ? formatCardRefLabel(
         card.repository !== null ? `${card.repository}#${card.number}` : `#${card.number}`,
         card.repository,
@@ -7897,7 +7908,19 @@ function renderPhaseBlock(props2) {
 }
 
 // src/mods/spaces-plus/ui/factory/index.ts
-var LEGEND_TEXT = "◆ feature · ● fix · ▲ test · ⬡ refactor · ▤ docs · ○ unknown · ⑂ parent · ! needs decision · ◆ discrepancy";
+function renderLegendSwatch(color, label) {
+  return h_flex10().items_center().gap(4).child(div9().w(7).h(7).rounded(2).flex_none().bg(color)).child(div9().text_size(11).text_color(color).child(label));
+}
+function renderFactoryLegend(t) {
+  return h_flex10().flex_wrap().items_center().gap(10).children(
+    FACTORY_KIND_ORDER.map((kind) => {
+      const meta = ISSUE_GLYPH_META[kind];
+      return h_flex10().items_center().gap(3).child(div9().text_size(11).text_color(meta.color(t)).child(meta.glyph)).child(div9().text_size(11).text_color(t.textDim).child(meta.label.toLowerCase()));
+    })
+  ).child(
+    h_flex10().items_center().gap(3).child(div9().text_size(11).text_color(t.link).child("⑂")).child(div9().text_size(11).text_color(t.textDim).child("parent"))
+  ).child(renderLegendSwatch(t.cardFlag, "decision or dead letter")).child(renderLegendSwatch(t.discrepancy, "discrepancy"));
+}
 function renderFactoryCanvas(props2) {
   const { t, loadState, boardConfigControls, canvasHeight, nowMs, handlers } = props2;
   if (boardConfigControls?.editing) {
@@ -8252,7 +8275,7 @@ function renderReadyFactory(props2, factory, fetchedAtMs, statusBannerZone) {
     handlers
   }) : null;
   const legendZone = v_flex8().w_full().gap(8).pt(4).child(hairlineH(t)).child(
-    h_flex10().w_full().flex_wrap().items_center().justify_between().gap(10).child(div9().text_size(11).text_color(t.textDim).child(LEGEND_TEXT)).child(
+    h_flex10().w_full().flex_wrap().items_center().justify_between().gap(10).child(renderFactoryLegend(t)).child(
       div9().text_size(11).text_color(factory.blueprintMismatchNote !== null ? t.decision : t.textDim).truncate().child(factory.blueprintMismatchNote ?? factory.blueprintVersion)
     )
   );
