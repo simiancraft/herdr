@@ -107,7 +107,6 @@ export interface Body {
   /** Helper's own reported Herdr space name when it differs from its root planet's system, or null. */
   ownSpaceName: string | null;
   paneId: string | null;
-  tabId: string | null;
   role: BodyRole;
   parentId: string | null;
   /** Canonical body id of the root planet at the top of this body's parent chain (self for planets). */
@@ -306,6 +305,7 @@ export type EventFilter = TimelineEvent['kind'] | AgentStatus | 'all';
 
 export interface SpacesPlusSnapshot {
   mode: 'demo' | 'live';
+  /** Epoch ms when this snapshot was captured (kept for snapshot timestamp/rebuild-clock tests, e.g. F7). */
   capturedAtMs: number;
   machines: Machine[];
   systems: System[];
@@ -331,7 +331,7 @@ export type SelectionTarget =
   | { kind: 'attention' }
   | { kind: 'event'; eventId: string };
 
-/** Pure, `unknown`-validated input gathered by `io/herdr.ts` and consumed by `model/live.ts`. */
+/** Pure, `unknown`-validated input gathered by `io/herdr.ts` and consumed by `model/live/snapshot.ts`. */
 export interface RawMachine {
   name: string | null;
   layout: 'loading' | 'ready' | 'unavailable';
@@ -351,7 +351,6 @@ export interface RawAgent {
   address: string;
   pane: string | null;
   space: string | null;
-  spaceName: string | null;
   tab: string | null;
   status: AgentStatus;
   sinceMs: number | null;
@@ -393,14 +392,12 @@ export interface RawTerminal {
   statusMessage: string | null;
   /** Agent's reported blocked kind (`permission` | `question` | `auth`), or null. */
   blockedKind: BlockedKind | null;
-  /** Epoch ms when status last changed (`status_ms` / `report.since_ms`), or null. */
+  /** Epoch ms when status last changed (top-level `status_ms`), or null. */
   statusMs: number | null;
   /** Program name from Herdr's program table (`program.name`), or null. */
   programName: string | null;
   /** `herdr.space` label (local id without machine prefix), or null. */
   spaceLabel: string | null;
-  /** `herdr.tab` label, or null. */
-  tabLabel: string | null;
   /** Raw launch argv inspected ONLY for literal `--model <x>`, never displayed. */
   argv: string[];
   /** Raw foreground process argv inspected ONLY for literal `--model <x>`, never displayed. */

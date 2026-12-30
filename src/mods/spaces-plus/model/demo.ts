@@ -1,6 +1,5 @@
 import { cardIdentityKey, cardRefKey } from './family.ts';
 import { resolvePlacedMachineId } from './live/draft.ts';
-import { summarizeBodies } from './select/fleet.ts';
 import type {
   AttentionItem,
   Body,
@@ -25,12 +24,36 @@ type DemoBodyInput = Partial<Body> &
     'id' | 'address' | 'machineId' | 'machineName' | 'systemId' | 'systemName' | 'label' | 'status'
   >;
 
+interface BodySummary {
+  total: number;
+  working: number;
+  attention: number;
+  moons: number;
+}
+
+/** Single-pass counter used to derive demo system and machine totals. */
+export function summarizeBodies(bodies: readonly Body[]): BodySummary {
+  let working = 0;
+  let attention = 0;
+  let moons = 0;
+  for (const body of bodies) {
+    if (body.status === 'working') working += 1;
+    if (body.status === 'blocked') attention += 1;
+    if (body.role === 'moon') moons += 1;
+  }
+  return {
+    total: bodies.length,
+    working,
+    attention,
+    moons,
+  };
+}
+
 function demoBody(partial: DemoBodyInput): Body {
   return {
     placedMachineId: partial.machineId,
     ownSpaceName: null,
     paneId: null,
-    tabId: null,
     role: 'planet',
     parentId: null,
     rootPlanetId: partial.parentId ?? partial.id,
@@ -99,7 +122,6 @@ export function buildDemoSnapshot(nowMs: number): SpacesPlusSnapshot {
     systemId: 'sys-nav',
     systemName: 'Navigation Core',
     paneId: 'pane-1',
-    tabId: 'tab-1',
     label: 'Architect',
     title: 'claude · nebula-core',
     software: 'Claude Code',
@@ -160,7 +182,6 @@ export function buildDemoSnapshot(nowMs: number): SpacesPlusSnapshot {
     machineName: 'orbital-west',
     systemId: 'sys-nav',
     systemName: 'Navigation Core',
-    tabId: 'tab-1',
     role: 'moon',
     parentId: 'planet-arch',
     label: 'Schema Check',
@@ -219,7 +240,6 @@ export function buildDemoSnapshot(nowMs: number): SpacesPlusSnapshot {
     systemId: 'sys-nav',
     systemName: 'Navigation Core',
     paneId: 'pane-2',
-    tabId: 'tab-1',
     label: 'Designer',
     title: 'codex · nebula-ui',
     software: 'Codex',
@@ -267,7 +287,6 @@ export function buildDemoSnapshot(nowMs: number): SpacesPlusSnapshot {
     systemId: 'sys-nav',
     systemName: 'Navigation Core',
     paneId: 'pane-3',
-    tabId: 'tab-1',
     label: 'Reviewer',
     title: 'pi · contrast-audit',
     software: 'Pi',
@@ -308,7 +327,6 @@ export function buildDemoSnapshot(nowMs: number): SpacesPlusSnapshot {
     systemId: 'sys-telemetry',
     systemName: 'Telemetry Array',
     paneId: 'pane-4',
-    tabId: 'tab-2',
     label: 'Ingest Worker',
     labelKind: 'title',
     title: 'claude · nebula-telemetry',
@@ -350,7 +368,6 @@ export function buildDemoSnapshot(nowMs: number): SpacesPlusSnapshot {
     systemId: 'sys-build',
     systemName: 'Release Pipeline',
     paneId: 'pane-9',
-    tabId: 'tab-9',
     label: 'Landing Driver',
     title: 'codex · merge-queue',
     software: 'Codex',

@@ -1,7 +1,7 @@
 /**
  * Herdr reactive IO reader for Spaces Plus.
  * Reads `machines()`, `spaces()`, `agents()`, `panes()`, and `terminals()` from `'herdr'`,
- * validates every untyped field through pure parsers in `model/live.ts`, and returns a pure
+ * validates every untyped field through pure parsers in `model/live/parse.ts`, and returns a pure
  * `LiveInput` for `buildLiveSnapshot`.
  */
 

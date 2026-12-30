@@ -1,7 +1,6 @@
 import { describe, expect, test } from 'bun:test';
 import {
   areAllHostsUnavailable,
-  blockedHelpersBelow,
   contextBand,
   countAgentsSummary,
   hasWaitingInSubtree,
@@ -11,7 +10,6 @@ import {
   sampleBodiesWithCap,
   sampleWithPriority,
   scanEmphasis,
-  summarizeBodies,
   summarizeHelpersBelow,
   summarizeMachineAttentionUnavailable,
 } from '../../../../src/mods/spaces-plus/model/select/fleet.ts';
@@ -23,36 +21,6 @@ import type {
   System,
 } from '../../../../src/mods/spaces-plus/model/types.ts';
 import { makeBody, makeSnapshot } from './fixtures.ts';
-
-describe('summarizeBodies', () => {
-  test('counts total, working, attention (blocked), and moons in one pass', () => {
-    const bodies: Body[] = [
-      makeBody({ id: 'b1', address: 't1', status: 'working', role: 'planet' }),
-      makeBody({ id: 'b2', address: 't2', status: 'blocked', role: 'planet' }),
-      makeBody({ id: 'b3', address: 't3', status: 'working', role: 'moon', parentId: 'b1' }),
-      makeBody({ id: 'b4', address: 't4', status: 'blocked', role: 'moon', parentId: 'b1' }),
-      makeBody({ id: 'b5', address: 't5', status: 'error', role: 'planet' }),
-      makeBody({ id: 'b6', address: 't6', status: 'done', role: 'planet' }),
-      makeBody({ id: 'b7', address: 't7', status: 'idle', role: 'moon', parentId: 'b2' }),
-    ];
-
-    expect(summarizeBodies(bodies)).toEqual({
-      total: 7,
-      working: 2,
-      attention: 2,
-      moons: 3,
-    });
-  });
-
-  test('returns zeros for empty input', () => {
-    expect(summarizeBodies([])).toEqual({
-      total: 0,
-      working: 0,
-      attention: 0,
-      moons: 0,
-    });
-  });
-});
 
 describe('countAgentsSummary (E6)', () => {
   test('counts total, blocked, unseen (only done with unreadCompletion === true, pinned included), and pinned in one pass', () => {
@@ -304,7 +272,7 @@ describe('scanEmphasis', () => {
   });
 });
 
-describe('hasWaitingInSubtree and blockedHelpersBelow', () => {
+describe('hasWaitingInSubtree and summarizeHelpersBelow', () => {
   test('turns the waiting mark on for a planet when a helper of a helper (or any descendant) is blocked, and off when none are blocked', () => {
     const planet = makeBody({ id: 'p-1', address: 't1', role: 'planet', status: 'working' });
     const helper = makeBody({
@@ -368,21 +336,20 @@ describe('hasWaitingInSubtree and blockedHelpersBelow', () => {
     expect(hasWaitingInSubtree(planet, idx)).toBe(true);
     expect(hasWaitingInSubtree(helper, idx)).toBe(true);
     expect(hasWaitingInSubtree(grandchildBlocked, idx)).toBe(true);
-    expect(blockedHelpersBelow(planet.id, idx).map((b) => b.id)).toEqual(['m-2']);
-    expect(blockedHelpersBelow(helper.id, idx).map((b) => b.id)).toEqual(['m-2']);
-    expect(blockedHelpersBelow(grandchildBlocked.id, idx)).toEqual([]);
+    expect(summarizeHelpersBelow(planet.id, idx).blocked.map((b) => b.id)).toEqual(['m-2']);
+    expect(summarizeHelpersBelow(helper.id, idx).blocked.map((b) => b.id)).toEqual(['m-2']);
+    expect(summarizeHelpersBelow(grandchildBlocked.id, idx).blocked).toEqual([]);
 
     // None blocked in subtree: mark off at every level
     expect(hasWaitingInSubtree(quietPlanet, idx)).toBe(false);
     expect(hasWaitingInSubtree(quietHelper, idx)).toBe(false);
     expect(hasWaitingInSubtree(quietGrandchild, idx)).toBe(false);
-    expect(blockedHelpersBelow(quietPlanet.id, idx)).toEqual([]);
+    expect(summarizeHelpersBelow(quietPlanet.id, idx).blocked).toEqual([]);
 
     // Planet with no moons: blocked stays true, non-blocked stays false, subtree counts all zero
     expect(hasWaitingInSubtree(blockedPlanetAlone, idx)).toBe(true);
-    expect(blockedHelpersBelow(blockedPlanetAlone.id, idx)).toEqual([]);
+    expect(summarizeHelpersBelow(blockedPlanetAlone.id, idx).blocked).toEqual([]);
     expect(hasWaitingInSubtree(quietPlanetNoMoons, idx)).toBe(false);
-    expect(blockedHelpersBelow(quietPlanetNoMoons.id, idx)).toEqual([]);
     expect(summarizeHelpersBelow(quietPlanetNoMoons.id, idx)).toEqual({
       total: 0,
       direct: 0,
@@ -440,7 +407,6 @@ describe('hasWaitingInSubtree and blockedHelpersBelow', () => {
       ]),
     };
     expect(hasWaitingInSubtree(cycleA, cycleIdx)).toBe(false);
-    expect(blockedHelpersBelow('cyc-a', cycleIdx)).toEqual([]);
     expect(summarizeHelpersBelow('cyc-a', cycleIdx)).toEqual({
       total: 1,
       direct: 1,

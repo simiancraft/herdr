@@ -53,7 +53,6 @@ function sameAgent(a: RawAgent, b: RawAgent): boolean {
     a.address === b.address &&
     a.pane === b.pane &&
     a.space === b.space &&
-    a.spaceName === b.spaceName &&
     a.tab === b.tab &&
     a.status === b.status &&
     a.sinceMs === b.sinceMs &&
@@ -98,7 +97,6 @@ function sameTerminal(a: RawTerminal, b: RawTerminal): boolean {
     a.statusMs === b.statusMs &&
     a.programName === b.programName &&
     a.spaceLabel === b.spaceLabel &&
-    a.tabLabel === b.tabLabel &&
     sameStringArray(a.argv, b.argv) &&
     sameStringArray(a.foregroundArgv, b.foregroundArgv)
   );

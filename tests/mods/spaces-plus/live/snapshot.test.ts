@@ -44,7 +44,6 @@ function makeTerminal(overrides: Partial<RawTerminal> & { address: string }): Ra
     statusMs: null,
     programName: null,
     spaceLabel: null,
-    tabLabel: null,
     argv: [],
     foregroundArgv: [],
     ...overrides,
@@ -66,7 +65,6 @@ function makeAgent(overrides: Partial<RawAgent> & { address: string }): RawAgent
   return {
     pane: null,
     space: null,
-    spaceName: null,
     tab: null,
     status: 'working',
     sinceMs: null,
@@ -641,7 +639,6 @@ describe('buildLiveSnapshot', () => {
           address: 't1',
           pane: 'p1',
           space: 'sp-1',
-          spaceName: 'Studio',
           tab: 'tab-1',
           status: 'working',
           sinceMs: NOW - 30_000,
@@ -654,7 +651,6 @@ describe('buildLiveSnapshot', () => {
           address: 't99',
           pane: 'p99',
           space: 'sp-1',
-          spaceName: 'Studio',
           tab: 'tab-2',
           status: 'idle',
           sinceMs: null,
@@ -1633,8 +1629,8 @@ describe('buildLiveSnapshot', () => {
           makeSpace({ id: 'vps/1', name: 'Remote One', machine: 'vps', active: false }),
         ],
         agents: [
-          makeAgent({ address: 'vps/t2', space: '1', spaceName: 'Remote One' }),
-          makeAgent({ address: 'vps/t3', space: '1', spaceName: 'Remote One' }),
+          makeAgent({ address: 'vps/t2', space: '1' }),
+          makeAgent({ address: 'vps/t3', space: '1' }),
         ],
         terminals: [
           makeTerminal({
@@ -1667,7 +1663,7 @@ describe('buildLiveSnapshot', () => {
           makeSpace({ id: '1', name: 'Local One', machine: null, active: true }),
           makeSpace({ id: 'remote-bare', name: 'Remote Bare', machine: 'vps', active: false }),
         ],
-        agents: [makeAgent({ address: 'vps/t2', space: '1', spaceName: 'One' })],
+        agents: [makeAgent({ address: 'vps/t2', space: '1' })],
         terminals: [
           makeTerminal({
             address: 'vps/t2',

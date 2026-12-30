@@ -85,7 +85,6 @@ export function parseRawAgent(entry: unknown): RawAgent | null {
     address,
     pane: readTrimmedString(entry, 'pane'),
     space: readTrimmedString(entry, 'space'),
-    spaceName: readTrimmedString(entry, 'space_name'),
     tab: readTrimmedString(entry, 'tab'),
     status,
     sinceMs: readFiniteNumber(entry, 'since'),
@@ -162,7 +161,7 @@ function extractProgramName(program: unknown): string | null {
 /**
  * Pure `unknown`-checked parser for one terminal record from Herdr's `terminals()` or `hc ls/get --json`.
  * Handles both shapes:
- * - `terminals()` shape: `status` is a string word, `report` holds `{ app, state, msg, kind, title, status_ms, since_ms }`
+ * - `terminals()` shape: `status` is a string word, `report` holds `{ app, state, msg, kind, title }`, and `status_ms` is top-level
  * - `hc` JSON shape: `status` is an object `{ app, state, msg, kind, title }` and `status_ms` is top-level.
  */
 export function parseRawTerminal(entry: unknown): RawTerminal | null {
@@ -198,19 +197,7 @@ export function parseRawTerminal(entry: unknown): RawTerminal | null {
     (reportObj !== null ? parseBlockedKind(reportObj.kind) : null) ??
     (statusObj !== null ? parseBlockedKind(statusObj.kind) : null);
 
-  const statusMs =
-    readFiniteNumber(entry, 'status_ms') ??
-    readFiniteNumber(entry, 'since_ms') ??
-    (reportObj !== null
-      ? (readFiniteNumber(reportObj, 'status_ms') ??
-        readFiniteNumber(reportObj, 'since_ms') ??
-        readFiniteNumber(reportObj, 'since'))
-      : null) ??
-    (statusObj !== null
-      ? (readFiniteNumber(statusObj, 'status_ms') ??
-        readFiniteNumber(statusObj, 'since_ms') ??
-        readFiniteNumber(statusObj, 'since'))
-      : null);
+  const statusMs = readFiniteNumber(entry, 'status_ms');
 
   const reportedTitle =
     (reportObj !== null ? readTrimmedString(reportObj, 'title') : null) ??
@@ -238,7 +225,6 @@ export function parseRawTerminal(entry: unknown): RawTerminal | null {
     statusMs,
     programName: extractProgramName(entry.program),
     spaceLabel: extractLabel(entry.labels, 'herdr.space'),
-    tabLabel: extractLabel(entry.labels, 'herdr.tab'),
     argv,
     foregroundArgv,
   };
