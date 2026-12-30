@@ -1182,3 +1182,206 @@ export function phaseRoutes(blueprint: Blueprint): PhaseRoutesSummary {
     fromReconcile: [...fromReconcileBuckets.values()].map((b) => b.route),
   };
 }
+
+// ---------------------------------------------------------------------------
+// Deterministic factory diagram phase ordering & route selection
+// ---------------------------------------------------------------------------
+
+export interface DiagramEdge {
+  from: string;
+  to: string;
+  stationPairs: number;
+  subdued: boolean;
+}
+
+export interface SelectDiagramEdgesOptions {
+  focusPhaseId?: string | null;
+  focusStationId?: string | null;
+}
+
+const RIGHT_COLUMN_ORDER: Readonly<Record<string, number>> = {
+  'phase-human': 0,
+  'phase-panel': 1,
+  'phase-dead-letters': 2,
+};
+
+/**
+ * Returns factory phases in diagram reading order:
+ * - Carving and Delivery preserve blueprint workflow order.
+ * - Decisions column places Human above Panel above Dead letters to minimize crossings,
+ *   followed by any additional decision or board-only phases in their existing order.
+ */
+export function orderedDiagramPhases(factory: Factory): Phase[] {
+  const carving: Phase[] = [];
+  const delivery: Phase[] = [];
+  const decisions: Phase[] = [];
+
+  for (const phase of factory.phases) {
+    if (phase.column === 'carving') carving.push(phase);
+    else if (phase.column === 'delivery') delivery.push(phase);
+    else decisions.push(phase);
+  }
+
+  decisions.sort((a, b) => {
+    const rankA = RIGHT_COLUMN_ORDER[a.id] ?? 100;
+    const rankB = RIGHT_COLUMN_ORDER[b.id] ?? 100;
+    return rankA - rankB;
+  });
+
+  return [...carving, ...delivery, ...decisions];
+}
+
+interface PhasePairAggregate {
+  from: string;
+  to: string;
+  stationPairs: number;
+  allUnavailable: boolean;
+}
+
+function collectInterPhaseStationPairs(
+  stations: readonly Station[],
+  stationById: ReadonlyMap<string, Station>,
+): Map<string, PhasePairAggregate> {
+  const seenPairs = new Set<string>();
+  const buckets = new Map<string, PhasePairAggregate>();
+
+  for (const source of stations) {
+    for (const exit of source.exits) {
+      const target = stationById.get(exit.toStationId);
+      if (target === undefined) continue; // Ignore internal routing steps (e.g. ticket.reconcile)
+      if (source.id === target.id) continue; // Ignore self-loops
+      if (source.phaseId === target.phaseId) continue; // Ignore intra-phase transitions
+
+      const pairKey = `${source.id}->${target.id}`;
+      if (seenPairs.has(pairKey)) continue;
+      seenPairs.add(pairKey);
+
+      const unavailable =
+        source.presence === 'blueprint-only' || target.presence === 'blueprint-only';
+      const phaseKey = `${source.phaseId}->${target.phaseId}`;
+      const existing = buckets.get(phaseKey);
+      if (existing === undefined) {
+        buckets.set(phaseKey, {
+          from: source.phaseId,
+          to: target.phaseId,
+          stationPairs: 1,
+          allUnavailable: unavailable,
+        });
+      } else {
+        existing.stationPairs += 1;
+        existing.allUnavailable = existing.allUnavailable && unavailable;
+      }
+    }
+  }
+
+  return buckets;
+}
+
+/**
+ * Deterministic diagram arrow selector per `docs/spaces-plus.md` ("Which arrows appear"):
+ * - Station focus: every distinct outgoing inter-phase destination from that station alone.
+ * - Phase focus: every distinct outgoing inter-phase destination from all stations in that phase.
+ * - Overview: consecutive directly-connected delivery pairs (never bridging gaps), plus for each
+ *   side phase at most one entry from delivery and one return to delivery chosen independently
+ *   by max distinct directed station pairs, breaking ties by earliest delivery phase.
+ */
+export function selectDiagramEdges(
+  factory: Factory,
+  options?: SelectDiagramEdgesOptions,
+): DiagramEdge[] {
+  const stationById = new Map<string, Station>();
+  for (const station of factory.stations) {
+    stationById.set(station.id, station);
+  }
+
+  const focusStationId = options?.focusStationId ?? null;
+  if (focusStationId !== null) {
+    const station = stationById.get(focusStationId);
+    if (station === undefined) return [];
+    const buckets = collectInterPhaseStationPairs([station], stationById);
+    return [...buckets.values()].map((b) => ({
+      from: b.from,
+      to: b.to,
+      stationPairs: b.stationPairs,
+      subdued: b.allUnavailable,
+    }));
+  }
+
+  const focusPhaseId = options?.focusPhaseId ?? null;
+  if (focusPhaseId !== null) {
+    const phaseStations = factory.stations.filter((s) => s.phaseId === focusPhaseId);
+    const buckets = collectInterPhaseStationPairs(phaseStations, stationById);
+    return [...buckets.values()].map((b) => ({
+      from: b.from,
+      to: b.to,
+      stationPairs: b.stationPairs,
+      subdued: b.allUnavailable,
+    }));
+  }
+
+  const buckets = collectInterPhaseStationPairs(factory.stations, stationById);
+  const phases = orderedDiagramPhases(factory);
+  const deliveryPhases = phases.filter((p) => p.column === 'delivery');
+  const sidePhases = phases.filter((p) => p.column !== 'delivery');
+
+  const edges: DiagramEdge[] = [];
+
+  // Rule 2: Consecutive delivery phases in workflow order; never bridge a gap.
+  for (let i = 0; i < deliveryPhases.length - 1; i += 1) {
+    const current = deliveryPhases[i];
+    const next = deliveryPhases[i + 1];
+    if (current === undefined || next === undefined) continue;
+    const agg = buckets.get(`${current.id}->${next.id}`);
+    if (agg !== undefined) {
+      edges.push({
+        from: agg.from,
+        to: agg.to,
+        stationPairs: agg.stationPairs,
+        subdued: agg.allUnavailable,
+      });
+    }
+  }
+
+  // Rule 3: For each side phase, pick at most one entry from delivery and one return to delivery.
+  for (const side of sidePhases) {
+    let bestIn: PhasePairAggregate | null = null;
+    let bestOut: PhasePairAggregate | null = null;
+
+    for (const del of deliveryPhases) {
+      const incoming = buckets.get(`${del.id}->${side.id}`);
+      if (
+        incoming !== undefined &&
+        (bestIn === null || incoming.stationPairs > bestIn.stationPairs)
+      ) {
+        bestIn = incoming;
+      }
+
+      const outgoing = buckets.get(`${side.id}->${del.id}`);
+      if (
+        outgoing !== undefined &&
+        (bestOut === null || outgoing.stationPairs > bestOut.stationPairs)
+      ) {
+        bestOut = outgoing;
+      }
+    }
+
+    if (bestIn !== null) {
+      edges.push({
+        from: bestIn.from,
+        to: bestIn.to,
+        stationPairs: bestIn.stationPairs,
+        subdued: bestIn.allUnavailable,
+      });
+    }
+    if (bestOut !== null) {
+      edges.push({
+        from: bestOut.from,
+        to: bestOut.to,
+        stationPairs: bestOut.stationPairs,
+        subdued: bestOut.allUnavailable,
+      });
+    }
+  }
+
+  return edges;
+}
