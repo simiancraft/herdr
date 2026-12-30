@@ -2,9 +2,9 @@ import { h_flex, v_flex } from 'gpui-base';
 import type { NativeElement } from 'gpui-kit';
 import { div } from 'gpui-kit';
 import {
-  cleanDisplayMessage,
   formatAgeLabel,
   formatCountNoun,
+  formatPlanetCardTask,
   formatShortAge,
   planetCardPresentation,
 } from '../../model/format.ts';
@@ -535,10 +535,7 @@ function renderPeerColumn(
           .overflow_hidden()
           .text_size(13)
           .text_color(t.text)
-          .child(
-            cleanDisplayMessage(planet.blockedRequest ?? planet.currentTask ?? planet.lastAction) ??
-              '',
-          ),
+          .child(formatPlanetCardTask(planet)),
       )
       // Status row + explicit Zoom trigger
       .child(

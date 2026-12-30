@@ -4,10 +4,10 @@ import { div, svg } from 'gpui-kit';
 import { ICONS } from '../model/assets.ts';
 import {
   bodyLabel,
-  cleanDisplayMessage,
   formatAgeAgo,
   formatClock,
   formatCountNoun,
+  formatEventDisplay,
   formatNarrowPlanetContext,
   formatRoleHeading,
   formatSoftwareLine,
@@ -964,7 +964,7 @@ export function renderBottomBar(props: ShellProps): NativeElement {
               ? eventsAsc.slice(-6).map((ev) => {
                   const selected = replayEventId === ev.id;
                   const dotColor = EVENT_KIND_META[ev.kind].color(t);
-                  const cleanTitle = cleanDisplayMessage(ev.title);
+                  const eventText = formatEventDisplay(ev);
                   return h_flex()
                     .id(`tl-pip-${ev.id}`)
                     .h(26)
@@ -978,15 +978,15 @@ export function renderBottomBar(props: ShellProps): NativeElement {
                     .cursor_pointer()
                     .tooltip(
                       ev.atMs !== null
-                        ? `${props.modePresentation.footerTimePrefix} ${formatClock(ev.atMs)} · ${cleanTitle}`
-                        : `${props.modePresentation.footerTimePrefix}: not reported · ${cleanTitle}`,
+                        ? `${props.modePresentation.footerTimePrefix} ${formatClock(ev.atMs)} · ${eventText.title}`
+                        : `${props.modePresentation.footerTimePrefix}: not reported · ${eventText.title}`,
                     )
                     .hover((s) =>
                       selected ? s.bg(t.cyanFill) : s.bg(t.hoverBg).text_color(t.text),
                     )
                     .on_click((_e, cx) => handlers.onSelectReplayEvent(ev.id, cx))
                     .child(div().w(6).h(6).rounded(3).flex_none().bg(dotColor))
-                    .child(div().max_w(140).truncate().child(cleanTitle));
+                    .child(div().max_w(140).truncate().child(eventText.title));
                 })
               : [
                   div()

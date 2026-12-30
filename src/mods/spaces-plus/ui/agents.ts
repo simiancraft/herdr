@@ -4,10 +4,10 @@ import { div, svg } from 'gpui-kit';
 import { ICONS } from '../model/assets.ts';
 import {
   bodyLabel,
-  cleanDisplayMessage,
   describeBodyLocation,
   formatAgeLabel,
   formatAgentCompactLocation,
+  formatAgentNowCell,
   formatNeedsYouCount,
   formatShortAge,
   formatSoftwareLine,
@@ -25,25 +25,6 @@ const AGENT_ROW_WIDE_H = 66;
 
 interface AgentsTabHandlers {
   onClickAgentRow: (bodyId: string, cx: Context) => void;
-}
-
-function formatAgentNowCell(body: Body): { text: string; muted: boolean } {
-  if (body.status === 'blocked') {
-    const kindPrefix = body.blockedKind !== null ? `[${body.blockedKind}] ` : '';
-    const cleanedRequest = cleanDisplayMessage(body.blockedRequest)?.trim() ?? '';
-    if (cleanedRequest.length > 0) {
-      return { text: `${kindPrefix}${cleanedRequest}`, muted: false };
-    }
-    return { text: `${kindPrefix}No message reported`, muted: true };
-  }
-  const cleanedTask = cleanDisplayMessage(body.currentTask)?.trim() ?? '';
-  if (cleanedTask.length > 0) {
-    return { text: cleanedTask, muted: false };
-  }
-  if (body.title !== null) {
-    return { text: `Title: ${body.title}`, muted: true };
-  }
-  return { text: 'No status reported', muted: true };
 }
 
 function renderAgentRow(

@@ -2,12 +2,13 @@ import { describe, expect, test } from 'bun:test';
 import {
   bodyLabel,
   CARD_AGENT_UNAVAILABLE_TOOLTIP,
-  cleanDisplayMessage,
+  cleanPreviewBold,
   describeBodyLocation,
   formatAge,
   formatAgeAgo,
   formatAgeLabel,
   formatAgentCompactLocation,
+  formatAgentNowCell,
   formatAttentionBadge,
   formatBodyLocationRows,
   formatCardFlagTag,
@@ -18,6 +19,7 @@ import {
   formatClock,
   formatConnection,
   formatCountNoun,
+  formatEventDisplay,
   formatEventInspectorTime,
   formatEventRowTime,
   formatHelperSubtreeTooltip,
@@ -27,7 +29,9 @@ import {
   formatNarrowPlanetContext,
   formatNeedsYouCount,
   formatPauseBanner,
+  formatPlanetCardTask,
   formatPresenceNote,
+  formatReportedRequest,
   formatRoleHeading,
   formatShortAge,
   formatSoftwareLine,
@@ -803,70 +807,156 @@ describe('Review 8 step 6 wording (M3, M4, M5) and Agents compact location', () 
   });
 });
 
-describe('cleanDisplayMessage and messageLine', () => {
-  test('strips paired bold, paired code, and leading heading/list markers while preserving everything else verbatim', () => {
-    // Exact reported sentence with paired bold
-    expect(
-      cleanDisplayMessage(
-        '**Guard false positives.** When the destructive-command guard inspects a command',
-      ),
-    ).toBe('Guard false positives. When the destructive-command guard inspects a command');
-
-    // Unpaired ** or whitespace-flanked ** stays unchanged
-    expect(cleanDisplayMessage('a ** b')).toBe('a ** b');
-    expect(cleanDisplayMessage('a ** b ** c')).toBe('a ** b ** c');
-    expect(cleanDisplayMessage('**unclosed bold')).toBe('**unclosed bold');
-    expect(cleanDisplayMessage('unopened bold**')).toBe('unopened bold**');
-    expect(cleanDisplayMessage('***triple***')).toBe('***triple***');
-
-    // Intraword bold and math/exponentiation stay unchanged (pins opener and closer guards independently)
-    expect(cleanDisplayMessage('2**3**4')).toBe('2**3**4');
-    expect(cleanDisplayMessage('x**y** z')).toBe('x**y** z');
-    expect(cleanDisplayMessage('x **y**z')).toBe('x **y**z');
-
-    // Paired backtick code spans strip backticks; unpaired/multi-backtick runs stay unchanged
-    expect(cleanDisplayMessage('`bun run gate` passed')).toBe('bun run gate passed');
-    expect(cleanDisplayMessage('**Run `bun run gate`** now')).toBe('Run bun run gate now');
-    expect(cleanDisplayMessage('Use `a **b** c` literally')).toBe('Use a **b** c literally');
-    expect(cleanDisplayMessage('unpaired `backtick')).toBe('unpaired `backtick');
-    expect(cleanDisplayMessage('empty `` pair')).toBe('empty `` pair');
-
-    // Single *x*, _x_, snake_case, and markdown links stay unchanged
-    expect(cleanDisplayMessage('snake_case_name')).toBe('snake_case_name');
-    expect(cleanDisplayMessage('2*3 and *italic* and _under_')).toBe(
-      '2*3 and *italic* and _under_',
+describe('Review 9 step 1: cleanPreviewBold and view-text selectors (requests, inspectors, events verbatim)', () => {
+  test('cleanPreviewBold strips only word-boundary bold markers and leaves globs, quotes, backticks, headings, and unpaired markers untouched', () => {
+    // MF1 glob sentences stay verbatim
+    expect(cleanPreviewBold('Approve write to src/**/index.ts and src/**/types.ts?')).toBe(
+      'Approve write to src/**/index.ts and src/**/types.ts?',
     );
-    expect(cleanDisplayMessage('See [guide](https://example.com/docs)')).toBe(
-      'See [guide](https://example.com/docs)',
+    expect(cleanPreviewBold('Checking src/**/*.ts and tests/**/*.ts')).toBe(
+      'Checking src/**/*.ts and tests/**/*.ts',
     );
+    expect(cleanPreviewBold('see **/foo/** and bar')).toBe('see **/foo/** and bar');
+    expect(cleanPreviewBold('path C:\\**\\x and D:\\**\\y')).toBe('path C:\\**\\x and D:\\**\\y');
+    expect(cleanPreviewBold('**foo/** bar')).toBe('**foo/** bar');
+    expect(cleanPreviewBold('**foo\\** bar')).toBe('**foo\\** bar');
 
-    // Leading heading markers dropped at start only; list markers and leading numbers stay untouched
-    expect(cleanDisplayMessage('# Heading text')).toBe('Heading text');
-    expect(cleanDisplayMessage('## **Guard false positives.**')).toBe('Guard false positives.');
-    expect(cleanDisplayMessage('###### Level six')).toBe('Level six');
-    expect(cleanDisplayMessage('#42 issue')).toBe('#42 issue');
-    expect(cleanDisplayMessage('1. first step')).toBe('1. first step');
-    expect(cleanDisplayMessage('2026. a year')).toBe('2026. a year');
-    expect(cleanDisplayMessage('- item')).toBe('- item');
-    expect(cleanDisplayMessage('* item')).toBe('* item');
-    expect(cleanDisplayMessage('- **Done:** ran `bun run gate`')).toBe('- Done: ran bun run gate');
+    // Quoted bold stays verbatim
+    expect(cleanPreviewBold('grep -r "**TODO**" .')).toBe('grep -r "**TODO**" .');
+    expect(cleanPreviewBold('"**TODO**"')).toBe('"**TODO**"');
 
-    // Empty and null unchanged
-    expect(cleanDisplayMessage('')).toBe('');
-    expect(cleanDisplayMessage(null)).toBeNull();
+    // Glob followed by real word-boundary bold cleans ONLY the real bold
+    expect(cleanPreviewBold('write src/**/*.ts **now**')).toBe('write src/**/*.ts now');
 
-    // messageLine cleans markdown and still falls back when only a heading marker/whitespace remains
-    expect(messageLine('## **Done** with `bun test`', 'No status')).toBe('Done with bun test');
-    expect(messageLine('# ', 'No status')).toBe('No status');
+    // Real word-boundary bold (including accented letters and closing punctuation)
+    expect(cleanPreviewBold('**Guard false positives.** When')).toBe('Guard false positives. When');
+    expect(cleanPreviewBold('**Élan** and **123**')).toBe('Élan and 123');
+    for (const punct of ['.', ',', ';', ':', '!', '?', ')', ']']) {
+      expect(cleanPreviewBold(`Run **ok**${punct} next`)).toBe(`Run ok${punct} next`);
+    }
+
+    // No backtick rule, no heading rule
+    expect(cleanPreviewBold('`bun run gate` passed')).toBe('`bun run gate` passed');
+    expect(cleanPreviewBold('# of failing tests: 3')).toBe('# of failing tests: 3');
+    expect(cleanPreviewBold('## Heading stays')).toBe('## Heading stays');
+
+    // Unpaired, whitespace-flanked, asterisk-containing, and intraword cases stay untouched
+    expect(cleanPreviewBold('a ** b')).toBe('a ** b');
+    expect(cleanPreviewBold('**a ** b')).toBe('**a ** b');
+    expect(cleanPreviewBold('** x**')).toBe('** x**');
+    expect(cleanPreviewBold('**a * b**')).toBe('**a * b**');
+    expect(cleanPreviewBold('**a *** b**')).toBe('**a *** b**');
+    expect(cleanPreviewBold('***triple***')).toBe('***triple***');
+    expect(cleanPreviewBold('2**3**4')).toBe('2**3**4');
+    expect(cleanPreviewBold('x**y** z')).toBe('x**y** z');
+    expect(cleanPreviewBold('x **y**z')).toBe('x **y**z');
+    expect(cleanPreviewBold('snake_case_name')).toBe('snake_case_name');
+    expect(cleanPreviewBold('2*3 and *italic* and _under_')).toBe('2*3 and *italic* and _under_');
+    expect(cleanPreviewBold('')).toBe('');
+
+    // M4: an earlier invalid opener does not disable cleaning of a later valid bold span
+    expect(cleanPreviewBold('**a ** b **real bold**')).toBe('**a ** b real bold');
+
+    // Idempotent
+    const sample = '**Guard false positives.** Checking src/**/*.ts **now** and `bun test`';
+    expect(cleanPreviewBold(cleanPreviewBold(sample))).toBe(cleanPreviewBold(sample));
   });
 
-  test('stays linear on 100,000 repeated unclosed bold openers (under 1s)', () => {
+  test('cleanPreviewBold stays linear on 100,000 repeated unclosed bold openers (under 1s)', () => {
     const pathological = '**a '.repeat(100_000);
     const start = performance.now();
-    const cleaned = cleanDisplayMessage(pathological);
+    const cleaned = cleanPreviewBold(pathological);
     const elapsedMs = performance.now() - start;
     expect(cleaned).toBe(pathological);
     expect(elapsedMs).toBeLessThan(1_000);
+  });
+
+  test('requests, inspector messages, and event title/detail always stay verbatim; only compact non-request previews clean bold', () => {
+    const rawRequest =
+      '**Approve** write to `src/**/index.ts` and src/**/types.ts? # of failing tests: 3';
+
+    // formatReportedRequest & messageLine (inspectors + Needs you): 100% verbatim
+    expect(formatReportedRequest(rawRequest)).toEqual({ text: rawRequest, known: true });
+    expect(formatReportedRequest(null)).toEqual({ text: 'No message reported', known: false });
+    expect(messageLine(rawRequest, 'No status')).toBe(rawRequest);
+    expect(messageLine('**Guard false positives.** When', 'No status')).toBe(
+      '**Guard false positives.** When',
+    );
+
+    // Planet card task: blockedRequest verbatim; non-request currentTask/lastAction cleans bold only
+    expect(
+      formatPlanetCardTask({
+        blockedRequest: rawRequest,
+        currentTask: '**Ignored while blocked**',
+        lastAction: null,
+      }),
+    ).toBe(rawRequest);
+    expect(
+      formatPlanetCardTask({
+        blockedRequest: null,
+        currentTask: '**Guard false positives.** Run `bun run gate` on src/**/*.ts',
+        lastAction: null,
+      }),
+    ).toBe('Guard false positives. Run `bun run gate` on src/**/*.ts');
+    expect(
+      formatPlanetCardTask({
+        blockedRequest: null,
+        currentTask: null,
+        lastAction: '**Finished** check',
+      }),
+    ).toBe('Finished check');
+    expect(
+      formatPlanetCardTask({ blockedRequest: null, currentTask: null, lastAction: null }),
+    ).toBe('');
+
+    // Agents "now" cell: blockedRequest and title verbatim; non-request currentTask cleans bold only
+    expect(
+      formatAgentNowCell({
+        status: 'blocked',
+        blockedKind: 'permission',
+        blockedRequest: rawRequest,
+        currentTask: null,
+        title: null,
+      }),
+    ).toEqual({ text: `[permission] ${rawRequest}`, muted: false });
+    expect(
+      formatAgentNowCell({
+        status: 'working',
+        blockedKind: null,
+        blockedRequest: null,
+        currentTask: '**Guard false positives.** When',
+        title: null,
+      }),
+    ).toEqual({ text: 'Guard false positives. When', muted: false });
+    expect(
+      formatAgentNowCell({
+        status: 'idle',
+        blockedKind: null,
+        blockedRequest: null,
+        currentTask: null,
+        title: '**Lead** # 2 reviewer',
+      }),
+    ).toEqual({ text: 'Title: **Lead** # 2 reviewer', muted: true });
+
+    // MF2: Event title and detail come back verbatim (never cleaned)
+    expect(
+      formatEventDisplay({
+        title: 'Fix `auth` in src/**/a.ts and src/**/b.ts **Lead**',
+        detail: 'This computer / `api` **v2** / t1',
+      }),
+    ).toEqual({
+      title: 'Fix `auth` in src/**/a.ts and src/**/b.ts **Lead**',
+      detail: 'This computer / `api` **v2** / t1',
+    });
+    expect(
+      formatEventDisplay({
+        title: '# 2 reviewer',
+        detail: 'This computer / Alpha / t2',
+      }),
+    ).toEqual({
+      title: '# 2 reviewer',
+      detail: 'This computer / Alpha / t2',
+    });
   });
 });
 

@@ -981,118 +981,54 @@ function formatPresenceNote(presence) {
       };
   }
 }
-function isAsciiAlphaNum(ch) {
-  if (ch === void 0) return false;
-  const code = ch.charCodeAt(0);
-  return code >= 48 && code <= 57 || // 0-9
-  code >= 65 && code <= 90 || // A-Z
-  code >= 97 && code <= 122;
-}
-function isInlineSpace(ch) {
+var LETTER_OR_DIGIT = /^[\p{L}\p{N}]$/u;
+var BOLD_CLOSE_AFTER = /* @__PURE__ */ new Set([".", ",", ";", ":", "!", "?", ")", "]"]);
+function isWhitespaceChar(ch) {
   return ch === " " || ch === "	" || ch === "\n" || ch === "\r";
 }
-function stripPairedCodeSpans(text) {
-  let out = "";
-  let i = 0;
-  while (i < text.length) {
-    if (text[i] === "`") {
-      if (text[i + 1] === "`") {
-        while (i < text.length && text[i] === "`") {
-          out += "`";
-          i += 1;
-        }
-        continue;
-      }
-      const close = text.indexOf("`", i + 1);
-      if (close > i + 1 && text[close + 1] !== "`") {
-        out += text.slice(i + 1, close);
-        i = close + 1;
-        continue;
-      }
-      out += "`";
-      i += 1;
-      continue;
-    }
-    out += text[i] ?? "";
-    i += 1;
-  }
-  return out;
+function isLetterOrDigitAt(text, idx) {
+  const cp = text.codePointAt(idx);
+  return cp !== void 0 && LETTER_OR_DIGIT.test(String.fromCodePoint(cp));
 }
-function findClosingBold(text, openIdx) {
-  let j = openIdx + 2;
-  while (j < text.length - 1) {
-    if (text[j] === "`" && text[j + 1] !== "`") {
-      const codeClose = text.indexOf("`", j + 1);
-      if (codeClose > j + 1 && text[codeClose + 1] !== "`") {
-        j = codeClose + 1;
-        continue;
-      }
-    }
-    if (text[j] === "*" && text[j + 1] === "*") {
-      if (text[j + 2] === "*") {
-        while (j < text.length && text[j] === "*") {
-          j += 1;
-        }
-        continue;
-      }
-      const prev = text[j - 1];
-      const next = text[j + 2];
-      if (j > openIdx + 2 && !isInlineSpace(prev) && prev !== "*" && !isAsciiAlphaNum(next)) {
-        return j;
-      }
-    }
-    j += 1;
-  }
-  return -1;
+function isValidBoldCloserFollow(ch) {
+  return ch === void 0 || isWhitespaceChar(ch) || BOLD_CLOSE_AFTER.has(ch);
 }
-function cleanDisplayMessage(message) {
-  if (message === null || message.length === 0) return message;
-  const text = message.replace(/^#{1,6}[ \t]+/, "");
+function cleanPreviewBold(text) {
+  if (text.length < 5) return text;
   const parts = [];
   let plainStart = 0;
   let i = 0;
-  let noMoreBoldClose = false;
-  while (i < text.length) {
-    const ch = text[i];
-    if (ch === "`") {
-      if (text[i + 1] === "`") {
-        while (i < text.length && text[i] === "`") {
-          i += 1;
-        }
-        continue;
-      }
-      const close = text.indexOf("`", i + 1);
-      if (close > i + 1 && text[close + 1] !== "`") {
-        if (i > plainStart) parts.push(text.slice(plainStart, i));
-        parts.push(text.slice(i + 1, close));
-        i = close + 1;
-        plainStart = i;
-        continue;
-      }
-      i += 1;
-      continue;
-    }
-    if (ch === "*" && text[i + 1] === "*") {
+  while (i < text.length - 1) {
+    if (text[i] === "*" && text[i + 1] === "*") {
       if (text[i + 2] === "*") {
         while (i < text.length && text[i] === "*") {
           i += 1;
         }
         continue;
       }
-      if (!noMoreBoldClose) {
-        const prev = i > 0 ? text[i - 1] : void 0;
-        const afterOpen = text[i + 2];
-        if (!isAsciiAlphaNum(prev) && afterOpen !== void 0 && !isInlineSpace(afterOpen) && afterOpen !== "*") {
-          const close = findClosingBold(text, i);
-          if (close !== -1) {
+      const beforeOpen = i > 0 ? text[i - 1] : void 0;
+      if ((beforeOpen === void 0 || isWhitespaceChar(beforeOpen)) && isLetterOrDigitAt(text, i + 2)) {
+        const k = text.indexOf("*", i + 2);
+        if (k === -1) break;
+        if (text[k + 1] === "*" && text[k + 2] !== "*") {
+          const lastInner = text[k - 1];
+          const afterClose = text[k + 2];
+          if (lastInner !== void 0 && !isWhitespaceChar(lastInner) && lastInner !== "/" && lastInner !== "\\" && isValidBoldCloserFollow(afterClose)) {
             if (i > plainStart) parts.push(text.slice(plainStart, i));
-            parts.push(stripPairedCodeSpans(text.slice(i + 2, close)));
-            i = close + 2;
+            parts.push(text.slice(i + 2, k));
+            i = k + 2;
             plainStart = i;
             continue;
           }
-          noMoreBoldClose = true;
+          i = k;
+          continue;
         }
+        let runEnd = k;
+        while (runEnd < text.length && text[runEnd] === "*") {
+          runEnd += 1;
+        }
+        i = runEnd;
+        continue;
       }
       i += 2;
       continue;
@@ -1105,8 +1041,44 @@ function cleanDisplayMessage(message) {
 }
 function messageLine(message, fallback) {
   if (message === null) return fallback;
-  const trimmed = cleanDisplayMessage(message).trim();
+  const trimmed = message.trim();
   return trimmed.length > 0 ? trimmed : fallback;
+}
+function formatReportedRequest(request, fallback = "No message reported") {
+  if (request !== null) {
+    const trimmed = request.trim();
+    if (trimmed.length > 0) {
+      return { text: trimmed, known: true };
+    }
+  }
+  return { text: fallback, known: false };
+}
+function formatPlanetCardTask(body) {
+  if (body.blockedRequest !== null) {
+    return body.blockedRequest;
+  }
+  const preview = body.currentTask ?? body.lastAction;
+  return preview !== null ? cleanPreviewBold(preview) : "";
+}
+function formatAgentNowCell(body) {
+  if (body.status === "blocked") {
+    const kindPrefix = body.blockedKind !== null ? `[${body.blockedKind}] ` : "";
+    const req = formatReportedRequest(body.blockedRequest);
+    return { text: `${kindPrefix}${req.text}`, muted: !req.known };
+  }
+  if (body.currentTask !== null) {
+    const trimmed = body.currentTask.trim();
+    if (trimmed.length > 0) {
+      return { text: cleanPreviewBold(trimmed), muted: false };
+    }
+  }
+  if (body.title !== null) {
+    return { text: `Title: ${body.title}`, muted: true };
+  }
+  return { text: "No status reported", muted: true };
+}
+function formatEventDisplay(ev) {
+  return { title: ev.title, detail: ev.detail };
 }
 
 // src/mods/spaces-plus/model/live.ts
@@ -7985,7 +7957,7 @@ function kvRow(t, label, value, muted = false) {
   );
 }
 function reportedMessage(t, value, fallback, options) {
-  const known = value !== null && cleanDisplayMessage(value).trim().length > 0;
+  const known = value !== null && value.trim().length > 0;
   const fallbackColor = options?.mutedTone === "muted" ? t.textMuted : t.textDim;
   return div2().text_size(options?.size ?? 14).text_color(known ? t.text : fallbackColor).child(messageLine(value, fallback));
 }
@@ -7994,24 +7966,6 @@ function reportedMessage(t, value, fallback, options) {
 var AGENTS_COMPACT_BREAKPOINT_W = 900;
 var AGENT_ROW_COMPACT_H = 92;
 var AGENT_ROW_WIDE_H = 66;
-function formatAgentNowCell(body) {
-  if (body.status === "blocked") {
-    const kindPrefix = body.blockedKind !== null ? `[${body.blockedKind}] ` : "";
-    const cleanedRequest = cleanDisplayMessage(body.blockedRequest)?.trim() ?? "";
-    if (cleanedRequest.length > 0) {
-      return { text: `${kindPrefix}${cleanedRequest}`, muted: false };
-    }
-    return { text: `${kindPrefix}No message reported`, muted: true };
-  }
-  const cleanedTask = cleanDisplayMessage(body.currentTask)?.trim() ?? "";
-  if (cleanedTask.length > 0) {
-    return { text: cleanedTask, muted: false };
-  }
-  if (body.title !== null) {
-    return { text: `Title: ${body.title}`, muted: true };
-  }
-  return { text: "No status reported", muted: true };
-}
 function renderAgentRow(t, p, placedSystem, selection, nowMs, compact, showContextCol, rowHeight) {
   const selected = selection.kind === "body" && selection.bodyId === p.id;
   const nowCell = formatAgentNowCell(p);
@@ -8172,17 +8126,16 @@ function renderEventRow(t, ev, index, selection, nowMs, presentation) {
   const badge = eventBadgePresentation(ev, bodyStatus, presentation);
   const badgeColor = toneColor(t, badge.tone);
   const timeText = formatEventRowTime(ev.atMs, nowMs, presentation.timePrefix);
+  const eventText = formatEventDisplay(ev);
   return v_flex3().w_full().h(EVENT_ROW_H).flex_none().justify_center().px(14).gap(5).border_b(1).border_color(t.hairline).when(selected, (el) => el.bg(t.cyanFill).border_l(2).border_color(t.cyan)).when(!selected, (el) => el.border_l(2).border_color(t.transparent)).cursor_pointer().hover((s) => selected ? s.bg(t.cyanFill) : s.bg(t.hoverBg)).child(
     h_flex5().w_full().items_center().justify_between().gap(12).child(
       h_flex5().items_center().gap(8).min_w(0).child(
         div4().flex_none().px(6).py(1).border(1).border_color(badgeColor).text_size(10.5).font_semibold().text_color(badgeColor).child(badge.label)
       ).child(
-        div4().text_size(14).font_semibold().text_color(selected ? t.cyan : t.text).truncate().child(cleanDisplayMessage(ev.title))
+        div4().text_size(14).font_semibold().text_color(selected ? t.cyan : t.text).truncate().child(eventText.title)
       )
     ).child(div4().flex_none().text_size(12).text_color(t.textDim).child(timeText))
-  ).child(
-    div4().text_size(13).text_color(t.textMuted).truncate().child(cleanDisplayMessage(ev.detail))
-  );
+  ).child(div4().text_size(13).text_color(t.textMuted).truncate().child(eventText.detail));
 }
 function renderEventsTab(t, index, selection, filterKind, presentation, nowMs, handlers, canvasHeight) {
   const allEvents = index.eventsDesc;
@@ -9301,7 +9254,7 @@ function renderExchangeInspector(props2, ex) {
   const body = [
     v_flex11().gap(6).child(kvRow(t, "From", ex.fromLabel)).child(kvRow(t, "To", ex.toLabel)).child(kvRow(t, "Observed", obsText)),
     hairlineH(t),
-    v_flex11().gap(6).child(sectionEyebrow(t, "Summary")).child(div12().text_size(14).text_color(t.text).child(cleanDisplayMessage(ex.summary))),
+    v_flex11().gap(6).child(sectionEyebrow(t, "Summary")).child(div12().text_size(14).text_color(t.text).child(ex.summary)),
     hairlineH(t),
     v_flex11().gap(6).child(sectionEyebrow(t, "Payload")).child(
       div12().text_size(13).text_color(ex.body ? t.textMuted : t.textDim).child(ex.body ?? "Message body not retained under current recording policy.")
@@ -9410,10 +9363,10 @@ function renderAttentionInspector(props2, items) {
           div14().text_size(11.5).font_medium().text_color(t.textMuted).child(OFFLINE_LAST_KNOWN_LABEL)
         )
       ).child(
-        reportedMessage(t, item.requestSummary, "No message reported", {
-          size: 13.5,
-          mutedTone: "muted"
-        })
+        (() => {
+          const req = formatReportedRequest(item.requestSummary);
+          return div14().text_size(13.5).text_color(req.known ? t.text : t.textMuted).child(req.text);
+        })()
       ).when(
         item.lastExchange !== null,
         (el) => el.child(
@@ -9475,8 +9428,7 @@ function renderBodyInspector(props2, planet) {
   const actions = props2.bodyActionsFor(planet);
   const hasRelatedWork = parent !== null || moons.length > 0 || planet.processes.length > 0 || planet.cardNumber !== null && planet.factoryId !== null || ws !== null || recentExchanges.length > 0;
   const lastActionAgo = formatAgeAgo(planet.lastActionAtMs, nowMs);
-  const cleanedLastAction = cleanDisplayMessage(planet.lastAction) ?? "";
-  const lastActionLabel = lastActionAgo !== null ? `Last action (${lastActionAgo}): ${cleanedLastAction}` : `Last action: ${cleanedLastAction}`;
+  const lastActionLabel = lastActionAgo !== null ? `Last action (${lastActionAgo}): ${planet.lastAction ?? ""}` : `Last action: ${planet.lastAction ?? ""}`;
   const measurements = summarizeBodyMeasurements(planet);
   const body = [
     // Status & Now first so live status and current task stay immediately prominent
@@ -9507,9 +9459,10 @@ function renderBodyInspector(props2, planet) {
             (badgeEl) => planet.blockedKind !== null ? badgeEl.child(blockedKindBadge(t, planet.blockedKind)) : badgeEl
           )
         ).child(
-          reportedMessage(t, planet.blockedRequest, "No message reported", {
-            mutedTone: "muted"
-          })
+          (() => {
+            const req = formatReportedRequest(planet.blockedRequest);
+            return div15().text_size(14).text_color(req.known ? t.text : t.textMuted).child(req.text);
+          })()
         )
       )
     ).when(
@@ -9669,9 +9622,7 @@ function renderBodyInspector(props2, planet) {
             handlers.onSelectExchange(ex.id, cx);
           }).child(
             div15().text_size(11.5).text_color(t.textDim).child(`${ex.fromLabel} -> ${ex.toLabel}${exAgo !== null ? ` · ${exAgo}` : ""}`)
-          ).child(
-            div15().text_size(12.5).text_color(t.textMuted).truncate().child(cleanDisplayMessage(ex.summary))
-          );
+          ).child(div15().text_size(12.5).text_color(t.textMuted).truncate().child(ex.summary));
         })
       )
     );
@@ -9683,9 +9634,7 @@ function renderBodyInspector(props2, planet) {
         planet.history.map(
           (h) => v_flex14().gap(2).py(3).child(
             h_flex16().justify_between().text_size(11).child(div15().text_color(t.textDim).child(h.source)).child(div15().text_color(t.textDim).child(formatClock(h.atMs)))
-          ).child(
-            div15().text_size(12.5).text_color(t.textMuted).child(cleanDisplayMessage(h.summary))
-          )
+          ).child(div15().text_size(12.5).text_color(t.textMuted).child(h.summary))
         )
       )
     );
@@ -9952,10 +9901,11 @@ function renderEventInspector(props2, ev) {
   );
   const bodyStatus = ev.bodyId !== null ? index.bodyById.get(ev.bodyId)?.status ?? null : null;
   const badge = eventBadgePresentation(ev, bodyStatus, eventsPresentation);
+  const eventText = formatEventDisplay(ev);
   const body = [
     v_flex17().gap(6).child(kvRow(t, eventsPresentation.inspectorKindLabel, badge.label, badge.tone === "unknown")).child(kvRow(t, eventsPresentation.inspectorTimeLabel, timeInfo.value, timeInfo.muted)),
     hairlineH(t),
-    div18().text_size(14).text_color(t.text).child(cleanDisplayMessage(ev.detail))
+    div18().text_size(14).text_color(t.text).child(eventText.detail)
   ];
   const footer = ev.bodyId !== null ? actionButton(t, {
     id: "ev-goto-agent",
@@ -9964,7 +9914,7 @@ function renderEventInspector(props2, ev) {
       if (ev.bodyId) handlers.onSelectPlanet(ev.bodyId, cx);
     }
   }) : void 0;
-  return inspectorFrame(props2, cleanDisplayMessage(ev.title), timeInfo.subtitle, body, footer);
+  return inspectorFrame(props2, eventText.title, timeInfo.subtitle, body, footer);
 }
 
 // src/mods/spaces-plus/ui/inspector/machine.ts
@@ -10703,12 +10653,12 @@ function renderBottomBar(props2) {
       eventsAsc.length > 0 ? eventsAsc.slice(-6).map((ev) => {
         const selected = replayEventId === ev.id;
         const dotColor = EVENT_KIND_META[ev.kind].color(t);
-        const cleanTitle = cleanDisplayMessage(ev.title);
+        const eventText = formatEventDisplay(ev);
         return h_flex22().id(`tl-pip-${ev.id}`).h(26).px(8).gap(6).items_center().when(selected, (el) => el.bg(t.cyanFill).border(1).border_color(t.cyan)).when(!selected, (el) => el.border(1).border_color(t.transparent)).text_size(11.5).text_color(selected ? t.cyan : t.textMuted).cursor_pointer().tooltip(
-          ev.atMs !== null ? `${props2.modePresentation.footerTimePrefix} ${formatClock(ev.atMs)} · ${cleanTitle}` : `${props2.modePresentation.footerTimePrefix}: not reported · ${cleanTitle}`
+          ev.atMs !== null ? `${props2.modePresentation.footerTimePrefix} ${formatClock(ev.atMs)} · ${eventText.title}` : `${props2.modePresentation.footerTimePrefix}: not reported · ${eventText.title}`
         ).hover(
           (s) => selected ? s.bg(t.cyanFill) : s.bg(t.hoverBg).text_color(t.text)
-        ).on_click((_e, cx) => handlers.onSelectReplayEvent(ev.id, cx)).child(div23().w(6).h(6).rounded(3).flex_none().bg(dotColor)).child(div23().max_w(140).truncate().child(cleanTitle));
+        ).on_click((_e, cx) => handlers.onSelectReplayEvent(ev.id, cx)).child(div23().w(6).h(6).rounded(3).flex_none().bg(dotColor)).child(div23().max_w(140).truncate().child(eventText.title));
       }) : [
         div23().text_size(11.5).text_color(t.textDim).child(props2.modePresentation.footerEmptyText)
       ]
@@ -11203,7 +11153,7 @@ function renderSystemDemoDock(props2) {
               div28().text_color(t.textDim).child(formatAgeAgo(ex.atMs, nowMs) ?? "unknown")
             )
           ).child(
-            div28().text_size(12).text_color(t.textMuted).truncate().child(cleanDisplayMessage(ex.summary))
+            div28().text_size(12).text_color(t.textMuted).truncate().child(ex.summary)
           );
         }),
         ...hiddenExchanges > 0 || showAllExchanges && sysExchanges.length > MAX_DOCK_EXCHANGES ? [
@@ -11282,11 +11232,11 @@ function dockExpandButton(t, id, label, onClick) {
 }
 function renderShuttleLink(t, ex, reverse, selected, emphasized, nowMs, handlers, compactStrip = false) {
   if (compactStrip) {
-    return h_flex27().id(`shuttle-${ex.id}`).px(8).py(3).items_center().gap(6).bg(selected || emphasized ? t.cyanFill : t.panelBg).border(1).border_color(selected || emphasized ? t.cyan : t.hairline).cursor_pointer().tooltip(`${ex.fromLabel} -> ${ex.toLabel}: ${cleanDisplayMessage(ex.summary)}`).hover((s) => s.border_color(t.cyan)).on_click((_e, cx) => handlers.onSelectExchange(ex.id, cx)).child(
+    return h_flex27().id(`shuttle-${ex.id}`).px(8).py(3).items_center().gap(6).bg(selected || emphasized ? t.cyanFill : t.panelBg).border(1).border_color(selected || emphasized ? t.cyan : t.hairline).cursor_pointer().tooltip(`${ex.fromLabel} -> ${ex.toLabel}: ${ex.summary}`).hover((s) => s.border_color(t.cyan)).on_click((_e, cx) => handlers.onSelectExchange(ex.id, cx)).child(
       div28().text_size(11).text_color(t.cyanMuted).child(`${ex.fromLabel} ${reverse ? "<-" : "->"} ${ex.toLabel}`)
     ).child(div28().text_size(10.5).text_color(t.textDim).child(formatAgeLabel(ex.atMs, nowMs)));
   }
-  return v_flex25().id(`shuttle-${ex.id}`).px(6).py(4).items_center().gap(2).bg(selected || emphasized ? t.cyanFill : t.panelBg).border(1).border_color(selected || emphasized ? t.cyan : t.hairline).cursor_pointer().tooltip(`${ex.fromLabel} -> ${ex.toLabel}: ${cleanDisplayMessage(ex.summary)}`).hover((s) => s.border_color(t.cyan)).on_click((_e, cx) => handlers.onSelectExchange(ex.id, cx)).child(
+  return v_flex25().id(`shuttle-${ex.id}`).px(6).py(4).items_center().gap(2).bg(selected || emphasized ? t.cyanFill : t.panelBg).border(1).border_color(selected || emphasized ? t.cyan : t.hairline).cursor_pointer().tooltip(`${ex.fromLabel} -> ${ex.toLabel}: ${ex.summary}`).hover((s) => s.border_color(t.cyan)).on_click((_e, cx) => handlers.onSelectExchange(ex.id, cx)).child(
     div28().text_size(13).text_color(t.cyanMuted).child(reverse ? "◁ · ·" : "· · ▷")
   ).child(div28().text_size(10).text_color(t.textDim).child(formatAgeLabel(ex.atMs, nowMs)));
 }
@@ -11516,9 +11466,7 @@ function renderPeerColumn(t, planet, opts) {
       onSelectMoon: (moonId, cx) => opts.handlers.onSelectPlanet(moonId, cx)
     })
   ).child(
-    div29().w_full().h(44).overflow_hidden().text_size(13).text_color(t.text).child(
-      cleanDisplayMessage(planet.blockedRequest ?? planet.currentTask ?? planet.lastAction) ?? ""
-    )
+    div29().w_full().h(44).overflow_hidden().text_size(13).text_color(t.text).child(formatPlanetCardTask(planet))
   ).child(
     h_flex28().w_full().items_center().justify_between().gap(4).child(
       statusBadge(t, planet.status, {

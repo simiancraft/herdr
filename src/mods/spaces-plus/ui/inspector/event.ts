@@ -1,7 +1,7 @@
 import { v_flex } from 'gpui-base';
 import type { NativeElement } from 'gpui-kit';
 import { div } from 'gpui-kit';
-import { cleanDisplayMessage, formatEventInspectorTime } from '../../model/format.ts';
+import { formatEventDisplay, formatEventInspectorTime } from '../../model/format.ts';
 import { eventBadgePresentation } from '../../model/mode.ts';
 import type { TimelineEvent } from '../../model/types.ts';
 import { actionButton } from '../parts/button.ts';
@@ -18,6 +18,7 @@ export function renderEventInspector(props: InspectorProps, ev: TimelineEvent): 
   );
   const bodyStatus = ev.bodyId !== null ? (index.bodyById.get(ev.bodyId)?.status ?? null) : null;
   const badge = eventBadgePresentation(ev, bodyStatus, eventsPresentation);
+  const eventText = formatEventDisplay(ev);
 
   const body: NativeElement[] = [
     v_flex()
@@ -25,7 +26,7 @@ export function renderEventInspector(props: InspectorProps, ev: TimelineEvent): 
       .child(kvRow(t, eventsPresentation.inspectorKindLabel, badge.label, badge.tone === 'unknown'))
       .child(kvRow(t, eventsPresentation.inspectorTimeLabel, timeInfo.value, timeInfo.muted)),
     hairlineH(t),
-    div().text_size(14).text_color(t.text).child(cleanDisplayMessage(ev.detail)),
+    div().text_size(14).text_color(t.text).child(eventText.detail),
   ];
 
   const footer =
@@ -39,5 +40,5 @@ export function renderEventInspector(props: InspectorProps, ev: TimelineEvent): 
         })
       : undefined;
 
-  return inspectorFrame(props, cleanDisplayMessage(ev.title), timeInfo.subtitle, body, footer);
+  return inspectorFrame(props, eventText.title, timeInfo.subtitle, body, footer);
 }
