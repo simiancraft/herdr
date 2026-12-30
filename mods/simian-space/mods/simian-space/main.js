@@ -12863,15 +12863,15 @@ function renderExchangeInspector(props2, ex) {
   const obsAgo = formatAgeAgo(ex.atMs, nowMs);
   const obsText = obsAgo !== null ? `${formatClock(ex.atMs)} (${obsAgo})` : formatClock(ex.atMs);
   const body = [
-    v_flex19().gap(6).child(kvRow(t, "From", ex.fromLabel)).child(kvRow(t, "To", ex.toLabel)).child(kvRow(t, "Observed", obsText)),
+    v_flex19().gap(SPACE.s6).child(kvRow(t, "From", ex.fromLabel)).child(kvRow(t, "To", ex.toLabel)).child(kvRow(t, "Observed", obsText)),
     separator(t),
-    v_flex19().gap(6).child(sectionEyebrow(t, "Summary")).child(div22().text_size(14).text_color(t.text).child(ex.summary)),
+    v_flex19().gap(SPACE.s6).child(sectionEyebrow(t, "Summary")).child(div22().text_size(TEXT_SIZE.subhead).text_color(t.text).child(ex.summary)),
     separator(t),
-    v_flex19().gap(6).child(sectionEyebrow(t, "Payload")).child(
-      div22().text_size(13).text_color(ex.body ? t.textMuted : t.textDim).child(ex.body ?? "Message body not retained under current recording policy.")
+    v_flex19().gap(SPACE.s6).child(sectionEyebrow(t, "Payload")).child(
+      div22().text_size(TEXT_SIZE.lead).text_color(ex.body ? t.textMuted : t.textDim).child(ex.body ?? "Message body not retained under current recording policy.")
     )
   ];
-  const footer = h_flex20().w_full().gap(6).child(
+  const footer = h_flex20().w_full().gap(SPACE.s6).child(
     actionButton(t, {
       id: "ex-goto-from",
       label: "Sender",
@@ -12920,65 +12920,83 @@ function kvTailRow(t, label, value, options) {
 
 // src/mods/simian-space/views/demo/workstation.ts
 function renderWorkstationInspector(props2, ws) {
-  const { t, index, handlers } = props2;
-  const associated = [];
-  for (const id of ws.bodyIds) {
-    const b = index.bodyById.get(id);
-    if (b !== void 0) associated.push(b);
-  }
-  const conflictsLabel = ws.hasConflicts === null ? "Unknown" : ws.hasConflicts ? "Yes" : "None";
+  const { t, index } = props2;
+  const associated = resolveAssociatedBodies(ws, index);
   const body = [
-    v_flex20().gap(6).child(kvRow(t, "Machine", ws.machineName)).child(
-      kvTailRow(t, "Repository", ws.repository, {
-        id: `insp-ws-repo-${ws.id}`,
-        tooltip: ws.repository
-      })
-    ).child(
-      kvTailRow(t, "Path", ws.path, {
-        id: `insp-ws-path-${ws.id}`,
-        tooltip: ws.path
-      })
-    ).child(kvRow(t, "Branch", ws.branch ?? "detached", ws.branch === null)).child(kvRow(t, "Revision", ws.revision ?? "Unknown", ws.revision === null)).child(
-      kvRow(
-        t,
-        "Changed files",
-        ws.changedFiles !== null ? String(ws.changedFiles) : "Unknown",
-        ws.changedFiles === null
-      )
-    ).child(kvRow(t, "Conflicts", conflictsLabel, ws.hasConflicts === null)),
+    renderWorkstationMetadata(props2, ws),
     separator(t),
-    v_flex20().gap(6).child(sectionEyebrow(t, "Active Processes (Non-Agent)", String(ws.activeProcesses.length))).children(
-      ws.activeProcesses.length > 0 ? ws.activeProcesses.map(
-        (proc) => div25().px(8).py(6).bg(t.cardBg).text_size(12).text_color(t.textMuted).child(proc)
-      ) : [
-        div25().text_size(12).text_color(t.textDim).child("No background build processes observed")
-      ]
-    ),
+    renderWorkstationProcesses(props2, ws),
     separator(t),
-    v_flex20().gap(6).child(sectionEyebrow(t, "Associated Agents", String(associated.length))).children(
-      associated.map(
-        (p) => h_flex22().id(`ws-agent-${p.id}`).px(8).py(7).justify_between().items_center().bg(t.cardBg).cursor_pointer().hover((s) => s.bg(t.hoverBg)).on_click((_e, cx) => {
-          cx.stop_propagation();
-          handlers.onSelectPlanet(p.id, cx);
-        }).child(div25().text_size(12.5).font_medium().text_color(t.text).child(bodyLabel(p))).child(
-          statusBadge(t, p.status, {
-            compact: true,
-            lastKnown: isHostUnavailable(p, index)
-          })
-        )
-      )
-    )
+    renderWorkstationAgents(props2, associated)
   ];
   return inspectorFrame(
     props2,
     tailLine(t, ws.repository, {
       id: `insp-ws-title-${ws.id}`,
       tooltip: ws.repository,
-      size: 17,
+      size: TEXT_SIZE.title,
       color: t.text
     }).font_semibold(),
     `Workstation · ${ws.branch ?? "detached"}`,
     body
+  );
+}
+function resolveAssociatedBodies(ws, index) {
+  const associated = [];
+  for (const id of ws.bodyIds) {
+    const body = index.bodyById.get(id);
+    if (body !== void 0) associated.push(body);
+  }
+  return associated;
+}
+function renderWorkstationMetadata(props2, ws) {
+  const { t } = props2;
+  const conflictsLabel = ws.hasConflicts === null ? "Unknown" : ws.hasConflicts ? "Yes" : "None";
+  return v_flex20().gap(SPACE.s6).child(kvRow(t, "Machine", ws.machineName)).child(
+    kvTailRow(t, "Repository", ws.repository, {
+      id: `insp-ws-repo-${ws.id}`,
+      tooltip: ws.repository
+    })
+  ).child(
+    kvTailRow(t, "Path", ws.path, {
+      id: `insp-ws-path-${ws.id}`,
+      tooltip: ws.path
+    })
+  ).child(kvRow(t, "Branch", ws.branch ?? "detached", ws.branch === null)).child(kvRow(t, "Revision", ws.revision ?? "Unknown", ws.revision === null)).child(
+    kvRow(
+      t,
+      "Changed files",
+      ws.changedFiles !== null ? String(ws.changedFiles) : "Unknown",
+      ws.changedFiles === null
+    )
+  ).child(kvRow(t, "Conflicts", conflictsLabel, ws.hasConflicts === null));
+}
+function renderWorkstationProcesses(props2, ws) {
+  const { t } = props2;
+  return v_flex20().gap(SPACE.s6).child(sectionEyebrow(t, "Active Processes (Non-Agent)", String(ws.activeProcesses.length))).children(
+    ws.activeProcesses.length > 0 ? ws.activeProcesses.map(
+      (proc) => div25().px(SPACE.s8).py(SPACE.s6).bg(t.cardBg).text_size(TEXT_SIZE.body).text_color(t.textMuted).child(proc)
+    ) : [
+      div25().text_size(TEXT_SIZE.body).text_color(t.textDim).child("No background build processes observed")
+    ]
+  );
+}
+function renderWorkstationAgents(props2, associated) {
+  const { t, index, handlers } = props2;
+  return v_flex20().gap(SPACE.s6).child(sectionEyebrow(t, "Associated Agents", String(associated.length))).children(
+    associated.map(
+      (peer) => h_flex22().id(`ws-agent-${peer.id}`).px(SPACE.s8).py(SPACE.s7).justify_between().items_center().bg(t.cardBg).cursor_pointer().hover((s) => s.bg(t.hoverBg)).on_click((_e, cx) => {
+        cx.stop_propagation();
+        handlers.onSelectPlanet(peer.id, cx);
+      }).child(
+        div25().text_size(TEXT_SIZE.bodyLg).font_medium().text_color(t.text).child(bodyLabel(peer))
+      ).child(
+        statusBadge(t, peer.status, {
+          compact: true,
+          lastKnown: isHostUnavailable(peer, index)
+        })
+      )
+    )
   );
 }
 
@@ -15213,14 +15231,223 @@ function renderPlanetScale(props2) {
 }
 
 // src/mods/simian-space/views/universe/system.ts
-import { h_flex as h_flex40, v_flex as v_flex35 } from "gpui-base";
-import { div as div47 } from "gpui-kit";
+import { h_flex as h_flex44, v_flex as v_flex39 } from "gpui-base";
+import { div as div52 } from "gpui-kit";
 
 // src/mods/simian-space/views/demo/dock.ts
-import { h_flex as h_flex39, v_flex as v_flex34 } from "gpui-base";
+import { h_flex as h_flex43, v_flex as v_flex38 } from "gpui-base";
+import { div as div51 } from "gpui-kit";
+
+// src/mods/simian-space/views/demo/layout.ts
+import { h_flex as h_flex39 } from "gpui-base";
+function demoDockLayout(zones) {
+  return h_flex39().w_full().items_start().gap(SPACE.s14).child(zones.exchangesZone).child(zones.assignmentsZone).child(zones.workstationsZone);
+}
+
+// src/mods/simian-space/views/demo/parts/assignment-list.ts
+import { h_flex as h_flex41, v_flex as v_flex35 } from "gpui-base";
+import { div as div48 } from "gpui-kit";
+
+// src/mods/simian-space/views/demo/parts/dock-column.ts
+import { v_flex as v_flex34 } from "gpui-base";
+import { div as div47 } from "gpui-kit";
+
+// src/mods/simian-space/ui/disclosure.ts
+import { h_flex as h_flex40 } from "gpui-base";
 import { div as div46 } from "gpui-kit";
-var MAX_DOCK_ITEMS = 6;
+function disclosureToggle(t, options) {
+  const variant = options.variant ?? "button";
+  const tone = options.tone ?? "link";
+  const disabled = options.disabled === true;
+  const focused = options.focused === true;
+  const showChevron = options.showChevron === true;
+  const variantStyle = DISCLOSURE_VARIANT_META[variant];
+  const textColor = disabled ? t.textDim : DISCLOSURE_TONE_COLOR[tone](t);
+  let el = variantStyle.applyBase(h_flex40().id(options.id).items_center().gap(SPACE.s5), t).text_color(textColor);
+  if (options.tooltip !== void 0 && options.tooltip.length > 0) {
+    el = el.tooltip(options.tooltip);
+  }
+  if (disabled) {
+    el = el.disabled(true).opacity(OPACITY.disabledIcon);
+  } else {
+    el = el.cursor_pointer().hover((s) => variantStyle.applyHover(s, t)).on_click((_event, cx) => {
+      cx.stop_propagation();
+      options.onToggle(cx);
+    });
+  }
+  if (showChevron) {
+    el = el.child(
+      div46().flex_none().text_size(TEXT_SIZE.tag).text_color(textColor).child(DISCLOSURE_CHEVRON[options.expanded ? "expanded" : "collapsed"])
+    );
+  }
+  el = el.child(options.label);
+  return applyKeyboardFocusMark(el, t, focused, "button");
+}
+var DISCLOSURE_CHEVRON = {
+  expanded: "▴",
+  collapsed: "▾"
+};
+var DISCLOSURE_TONE_COLOR = {
+  link: (t) => t.link,
+  neutral: (t) => t.textMuted,
+  cyan: (t) => t.cyan
+};
+var DISCLOSURE_VARIANT_META = {
+  button: {
+    applyBase: (el, t) => el.px(SPACE.s8).py(SPACE.s5).bg(t.panelBg).border(RULE.hairline).border_color(t.hairline).text_size(TEXT_SIZE.compact),
+    applyHover: (s, t) => s.border_color(t.cyan).bg(t.hoverBg)
+  },
+  inline: {
+    applyBase: (el) => el.text_size(TEXT_SIZE.body),
+    applyHover: (s, t) => s.text_color(t.cyan)
+  },
+  block: {
+    applyBase: (el, t) => el.w_full().h(CONTROL.actionButtonH).px(SPACE.s8).justify_center().bg(t.cardBg).border(RULE.hairline).border_color(t.borderStrong).text_size(TEXT_SIZE.body).font_medium(),
+    applyHover: (s, t) => s.bg(t.hoverBg).border_color(t.cyan)
+  }
+};
+
+// src/mods/simian-space/views/demo/parts/dock-column.ts
+function renderDockColumn(t, options) {
+  const hiddenCount = options.totalCount - options.items.length;
+  const showToggle = hiddenCount > 0 || options.expanded && options.totalCount > options.visibleLimit;
+  const bodyNodes = options.totalCount > 0 ? [
+    ...options.items,
+    ...showToggle ? [
+      disclosureToggle(t, {
+        id: options.toggleId,
+        label: hiddenCount > 0 ? `+${hiddenCount} more · Show all ${options.totalCount}` : `Show top ${options.visibleLimit}`,
+        expanded: options.expanded,
+        variant: "button",
+        tone: "link",
+        onToggle: options.onToggleExpand
+      })
+    ] : []
+  ] : [renderDockEmptyCard(t, options.emptyText)];
+  return v_flex34().flex_1().min_w(SPACE.s0).gap(SPACE.s6).child(sectionEyebrow(t, options.title, String(options.totalCount))).children(bodyNodes);
+}
+function renderDockEmptyCard(t, message) {
+  return div47().p(SPACE.s8).bg(t.panelBg).border(RULE.hairline).border_color(t.hairline).text_size(TEXT_SIZE.body).text_color(t.textDim).child(message);
+}
+
+// src/mods/simian-space/views/demo/parts/assignment-list.ts
+var MAX_DOCK_ASSIGNMENTS = 6;
+function renderAssignmentColumn(props2) {
+  const { t, assignedPeers, expanded, onJumpToIssue, onToggleExpand } = props2;
+  const visible = expanded ? assignedPeers : assignedPeers.slice(0, MAX_DOCK_ASSIGNMENTS);
+  return renderDockColumn(t, {
+    title: "Assignments",
+    totalCount: assignedPeers.length,
+    visibleLimit: MAX_DOCK_ASSIGNMENTS,
+    expanded,
+    emptyText: "No linked factory assignments",
+    toggleId: "dock-asgn-toggle",
+    items: visible.map((peer) => renderAssignmentCard(t, peer, onJumpToIssue)),
+    onToggleExpand
+  });
+}
+function renderAssignmentCard(t, peer, onJumpToIssue) {
+  return v_flex35().id(`dock-asgn-${peer.id}`).p(SPACE.s8).gap(SPACE.s3).bg(t.panelBg).border(RULE.hairline).border_color(t.hairline).cursor_pointer().hover((s) => s.border_color(t.cyan).bg(t.panelDenseBg)).on_click((_e, cx) => {
+    cx.stop_propagation();
+    if (peer.factoryId && peer.cardKey !== null) {
+      onJumpToIssue(peer.factoryId, peer.cardKey, cx);
+    }
+  }).child(
+    h_flex41().justify_between().text_size(TEXT_SIZE.compact).child(div48().font_semibold().text_color(t.link).child(formatCardNumber(peer.cardNumber))).child(div48().text_color(t.textDim).child(peer.label))
+  ).child(
+    div48().text_size(TEXT_SIZE.body).text_color(t.textMuted).truncate().child(peer.cardTitle ?? "Assigned card")
+  );
+}
+
+// src/mods/simian-space/views/demo/parts/exchange-list.ts
+import { h_flex as h_flex42, v_flex as v_flex36 } from "gpui-base";
+import { div as div49 } from "gpui-kit";
 var MAX_DOCK_EXCHANGES = 3;
+function renderExchangeColumn(props2) {
+  const { t, exchanges, expanded, selection, nowMs, onSelectExchange, onToggleExpand } = props2;
+  const visible = expanded ? exchanges : exchanges.slice(0, MAX_DOCK_EXCHANGES);
+  return renderDockColumn(t, {
+    title: "Recent Exchanges",
+    totalCount: exchanges.length,
+    visibleLimit: MAX_DOCK_EXCHANGES,
+    expanded,
+    emptyText: "No observed exchanges yet",
+    toggleId: "dock-ex-toggle",
+    items: visible.map(
+      (ex) => renderExchangeCard(
+        t,
+        ex,
+        selection.kind === "exchange" && selection.exchangeId === ex.id,
+        nowMs,
+        onSelectExchange
+      )
+    ),
+    onToggleExpand
+  });
+}
+function renderExchangeCard(t, ex, selected, nowMs, onSelectExchange) {
+  return v_flex36().id(`dock-ex-${ex.id}`).p(SPACE.s8).gap(SPACE.s3).bg(t.panelBg).border(RULE.hairline).border_color(selected ? t.cyan : t.hairline).cursor_pointer().hover((s) => s.border_color(t.cyan).bg(t.panelDenseBg)).on_click((_e, cx) => {
+    cx.stop_propagation();
+    onSelectExchange(ex.id, cx);
+  }).child(
+    h_flex42().justify_between().text_size(TEXT_SIZE.compact).child(
+      div49().font_semibold().text_color(t.cyanMuted).truncate().child(`${ex.fromLabel} -> ${ex.toLabel}`)
+    ).child(
+      div49().text_color(t.textDim).child(formatAgeAgo(ex.atMs, nowMs) ?? "Unknown")
+    )
+  ).child(div49().text_size(TEXT_SIZE.body).text_color(t.textMuted).truncate().child(ex.summary));
+}
+
+// src/mods/simian-space/views/demo/parts/workstation-list.ts
+import { v_flex as v_flex37 } from "gpui-base";
+import { div as div50 } from "gpui-kit";
+var MAX_DOCK_WORKSTATIONS = 6;
+function renderWorkstationColumn(props2) {
+  const { t, workstations, expanded, selection, onSelectWorkstation, onToggleExpand } = props2;
+  const visible = expanded ? workstations : workstations.slice(0, MAX_DOCK_WORKSTATIONS);
+  return renderDockColumn(t, {
+    title: "Workstations",
+    totalCount: workstations.length,
+    visibleLimit: MAX_DOCK_WORKSTATIONS,
+    expanded,
+    emptyText: "No checkout data reported",
+    toggleId: "dock-ws-toggle",
+    items: visible.map(
+      (ws) => renderWorkstationCard(
+        t,
+        ws,
+        selection.kind === "workstation" && selection.workstationId === ws.id,
+        onSelectWorkstation
+      )
+    ),
+    onToggleExpand
+  });
+}
+function renderWorkstationCard(t, ws, selected, onSelectWorkstation) {
+  return v_flex37().id(`dock-ws-${ws.id}`).p(SPACE.s8).gap(SPACE.s3).bg(t.panelBg).border(RULE.hairline).border_color(selected ? t.cyan : t.hairline).cursor_pointer().tooltip(ws.path).hover((s) => s.border_color(t.cyan).bg(t.panelDenseBg)).on_click((_e, cx) => {
+    cx.stop_propagation();
+    onSelectWorkstation(ws.id, cx);
+  }).child(
+    tailLine(t, ws.repository, {
+      id: `dock-ws-repo-${ws.id}`,
+      tooltip: ws.repository,
+      size: TEXT_SIZE.compact,
+      color: t.text
+    }).font_semibold()
+  ).when(
+    ws.branch !== null && ws.branch.length > 0,
+    (el) => el.child(
+      div50().id(`dock-ws-branch-${ws.id}`).min_w(SPACE.s0).text_size(TEXT_SIZE.caption).text_color(t.cyanMuted).truncate().child(ws.branch ?? "")
+    )
+  ).child(tailLine(t, ws.path, { size: TEXT_SIZE.compact, color: t.textDim })).when(
+    ws.changedFiles !== null,
+    (el) => el.child(
+      div50().text_size(TEXT_SIZE.caption).text_color(t.textDim).child(`${ws.changedFiles} changed`)
+    )
+  );
+}
+
+// src/mods/simian-space/views/demo/dock.ts
 function renderSystemDemoDock(props2) {
   const {
     t,
@@ -15232,120 +15459,61 @@ function renderSystemDemoDock(props2) {
     nowMs,
     handlers
   } = props2;
-  const showAllExchanges = expandedLists.has("dock-exchanges");
-  const showAllAssignments = expandedLists.has("dock-assignments");
-  const showAllWorkstations = expandedLists.has("dock-workstations");
-  const visibleExchanges = showAllExchanges ? sysExchanges : sysExchanges.slice(0, MAX_DOCK_EXCHANGES);
-  const hiddenExchanges = sysExchanges.length - visibleExchanges.length;
-  const visibleAssignments = showAllAssignments ? assignedPeers : assignedPeers.slice(0, MAX_DOCK_ITEMS);
-  const hiddenAssignments = assignedPeers.length - visibleAssignments.length;
-  const visibleWorkstations = showAllWorkstations ? sysWorkstations : sysWorkstations.slice(0, MAX_DOCK_ITEMS);
-  const hiddenWorkstations = sysWorkstations.length - visibleWorkstations.length;
-  return h_flex39().w_full().items_start().gap(14).child(
-    v_flex34().flex_1().min_w(0).gap(6).child(sectionEyebrow(t, "Recent Exchanges", String(sysExchanges.length))).children(
-      sysExchanges.length > 0 ? [
-        ...visibleExchanges.map((ex) => {
-          const sel = selection.kind === "exchange" && selection.exchangeId === ex.id;
-          return v_flex34().id(`dock-ex-${ex.id}`).p(8).gap(3).bg(t.panelBg).border(1).border_color(sel ? t.cyan : t.hairline).cursor_pointer().hover((s) => s.border_color(t.cyan).bg(t.panelDenseBg)).on_click((_e, cx) => handlers.onSelectExchange(ex.id, cx)).child(
-            h_flex39().justify_between().text_size(11.5).child(
-              div46().font_semibold().text_color(t.cyanMuted).truncate().child(`${ex.fromLabel} -> ${ex.toLabel}`)
-            ).child(
-              div46().text_color(t.textDim).child(formatAgeAgo(ex.atMs, nowMs) ?? "Unknown")
-            )
-          ).child(
-            div46().text_size(12).text_color(t.textMuted).truncate().child(ex.summary)
-          );
-        }),
-        ...hiddenExchanges > 0 || showAllExchanges && sysExchanges.length > MAX_DOCK_EXCHANGES ? [
-          dockExpandButton(
-            t,
-            "dock-ex-toggle",
-            hiddenExchanges > 0 ? `+${hiddenExchanges} more · Show all ${sysExchanges.length}` : `Show top ${MAX_DOCK_EXCHANGES}`,
-            (cx) => handlers.onToggleExpandedList("dock-exchanges", cx)
-          )
-        ] : []
-      ] : [
-        div46().p(8).bg(t.panelBg).border(1).border_color(t.hairline).text_size(12).text_color(t.textDim).child("No observed exchanges yet")
-      ]
-    )
-  ).child(
-    v_flex34().flex_1().min_w(0).gap(6).child(sectionEyebrow(t, "Assignments", String(assignedPeers.length))).children(
-      assignedPeers.length > 0 ? [
-        ...visibleAssignments.map(
-          (p) => v_flex34().id(`dock-asgn-${p.id}`).p(8).gap(3).bg(t.panelBg).border(1).border_color(t.hairline).cursor_pointer().hover((s) => s.border_color(t.cyan).bg(t.panelDenseBg)).on_click((_e, cx) => {
-            if (p.factoryId && p.cardKey !== null) {
-              handlers.onJumpToIssue(p.factoryId, p.cardKey, cx);
-            }
-          }).child(
-            h_flex39().justify_between().text_size(11.5).child(
-              div46().font_semibold().text_color(t.link).child(formatCardNumber(p.cardNumber))
-            ).child(div46().text_color(t.textDim).child(p.label))
-          ).child(
-            div46().text_size(12).text_color(t.textMuted).truncate().child(p.cardTitle ?? "Assigned card")
-          )
-        ),
-        ...hiddenAssignments > 0 || showAllAssignments && assignedPeers.length > MAX_DOCK_ITEMS ? [
-          dockExpandButton(
-            t,
-            "dock-asgn-toggle",
-            hiddenAssignments > 0 ? `+${hiddenAssignments} more · Show all ${assignedPeers.length}` : `Show top ${MAX_DOCK_ITEMS}`,
-            (cx) => handlers.onToggleExpandedList("dock-assignments", cx)
-          )
-        ] : []
-      ] : [
-        div46().p(8).bg(t.panelBg).border(1).border_color(t.hairline).text_size(12).text_color(t.textDim).child("No linked factory assignments")
-      ]
-    )
-  ).child(
-    v_flex34().flex_1().min_w(0).gap(6).child(sectionEyebrow(t, "Workstations", String(sysWorkstations.length))).children(
-      sysWorkstations.length > 0 ? [
-        ...visibleWorkstations.map((ws) => {
-          const sel = selection.kind === "workstation" && selection.workstationId === ws.id;
-          return v_flex34().id(`dock-ws-${ws.id}`).p(8).gap(3).bg(t.panelBg).border(1).border_color(sel ? t.cyan : t.hairline).cursor_pointer().tooltip(ws.path).hover((s) => s.border_color(t.cyan).bg(t.panelDenseBg)).on_click((_e, cx) => handlers.onSelectWorkstation(ws.id, cx)).child(
-            tailLine(t, ws.repository, {
-              id: `dock-ws-repo-${ws.id}`,
-              tooltip: ws.repository,
-              size: 11.5,
-              color: t.text
-            }).font_semibold()
-          ).when(
-            ws.branch !== null && ws.branch.length > 0,
-            (el) => el.child(
-              div46().id(`dock-ws-branch-${ws.id}`).min_w(0).text_size(11).text_color(t.cyanMuted).truncate().child(ws.branch ?? "")
-            )
-          ).child(tailLine(t, ws.path, { size: 11.5, color: t.textDim })).when(
-            ws.changedFiles !== null,
-            (el) => el.child(
-              div46().text_size(11).text_color(t.textDim).child(`${ws.changedFiles} changed`)
-            )
-          );
-        }),
-        ...hiddenWorkstations > 0 || showAllWorkstations && sysWorkstations.length > MAX_DOCK_ITEMS ? [
-          dockExpandButton(
-            t,
-            "dock-ws-toggle",
-            hiddenWorkstations > 0 ? `+${hiddenWorkstations} more · Show all ${sysWorkstations.length}` : `Show top ${MAX_DOCK_ITEMS}`,
-            (cx) => handlers.onToggleExpandedList("dock-workstations", cx)
-          )
-        ] : []
-      ] : [
-        div46().p(8).bg(t.panelBg).border(1).border_color(t.hairline).text_size(12).text_color(t.textDim).child("No checkout data reported")
-      ]
-    )
-  );
-}
-function dockExpandButton(t, id, label, onClick) {
-  return div46().id(id).px(8).py(5).bg(t.panelBg).border(1).border_color(t.hairline).text_size(11.5).text_color(t.link).cursor_pointer().hover((s) => s.border_color(t.cyan).bg(t.hoverBg)).on_click((_e, cx) => onClick(cx)).child(label);
+  return demoDockLayout({
+    exchangesZone: renderExchangeColumn({
+      t,
+      exchanges: sysExchanges,
+      expanded: expandedLists.has("dock-exchanges"),
+      selection,
+      nowMs,
+      onSelectExchange: (exchangeId, cx) => handlers.onSelectExchange(exchangeId, cx),
+      onToggleExpand: (cx) => handlers.onToggleExpandedList("dock-exchanges", cx)
+    }),
+    assignmentsZone: renderAssignmentColumn({
+      t,
+      assignedPeers,
+      expanded: expandedLists.has("dock-assignments"),
+      onJumpToIssue: (factoryId, cardKey, cx) => handlers.onJumpToIssue(factoryId, cardKey, cx),
+      onToggleExpand: (cx) => handlers.onToggleExpandedList("dock-assignments", cx)
+    }),
+    workstationsZone: renderWorkstationColumn({
+      t,
+      workstations: sysWorkstations,
+      expanded: expandedLists.has("dock-workstations"),
+      selection,
+      onSelectWorkstation: (workstationId, cx) => handlers.onSelectWorkstation(workstationId, cx),
+      onToggleExpand: (cx) => handlers.onToggleExpandedList("dock-workstations", cx)
+    })
+  });
 }
 function renderShuttleLink(props2) {
-  const { t, exchange: ex, selected, emphasized, nowMs, handlers } = props2;
   if (props2.variant === "strip") {
-    return h_flex39().id(`shuttle-${ex.id}`).px(8).py(3).items_center().gap(6).bg(selected || emphasized ? t.cyanFill : t.panelBg).border(1).border_color(selected || emphasized ? t.cyan : t.hairline).cursor_pointer().tooltip(`${ex.fromLabel} -> ${ex.toLabel}: ${ex.summary}`).hover((s) => s.border_color(t.cyan)).on_click((_e, cx) => handlers.onSelectExchange(ex.id, cx)).child(div46().text_size(11).text_color(t.cyanMuted).child(`${ex.fromLabel} -> ${ex.toLabel}`)).child(div46().text_size(10.5).text_color(t.textDim).child(formatAgeLabel(ex.atMs, nowMs)));
+    return renderStripShuttleLink(props2);
   }
+  return renderInlineShuttleLink(props2);
+}
+function renderStripShuttleLink(props2) {
+  const { t, exchange: ex, selected, emphasized, nowMs, handlers } = props2;
+  return h_flex43().id(`shuttle-${ex.id}`).px(SPACE.s8).py(SPACE.s3).items_center().gap(SPACE.s6).bg(selected || emphasized ? t.cyanFill : t.panelBg).border(RULE.hairline).border_color(selected || emphasized ? t.cyan : t.hairline).cursor_pointer().tooltip(`${ex.fromLabel} -> ${ex.toLabel}: ${ex.summary}`).hover((s) => s.border_color(t.cyan)).on_click((_e, cx) => {
+    cx.stop_propagation();
+    handlers.onSelectExchange(ex.id, cx);
+  }).child(
+    div51().text_size(TEXT_SIZE.caption).text_color(t.cyanMuted).child(`${ex.fromLabel} -> ${ex.toLabel}`)
+  ).child(
+    div51().text_size(TEXT_SIZE.tag).text_color(t.textDim).child(formatAgeLabel(ex.atMs, nowMs))
+  );
+}
+function renderInlineShuttleLink(props2) {
+  const { t, exchange: ex, selected, emphasized, nowMs, handlers } = props2;
   const reverse = props2.direction === "reverse";
-  return v_flex34().id(`shuttle-${ex.id}`).px(6).py(4).items_center().gap(2).bg(selected || emphasized ? t.cyanFill : t.panelBg).border(1).border_color(selected || emphasized ? t.cyan : t.hairline).cursor_pointer().tooltip(`${ex.fromLabel} -> ${ex.toLabel}: ${ex.summary}`).hover((s) => s.border_color(t.cyan)).on_click((_e, cx) => handlers.onSelectExchange(ex.id, cx)).child(
-    div46().text_size(13).text_color(t.cyanMuted).child(reverse ? "◁ · ·" : "· · ▷")
-  ).child(div46().text_size(10).text_color(t.textDim).child(formatAgeLabel(ex.atMs, nowMs)));
+  return v_flex38().id(`shuttle-${ex.id}`).px(SPACE.s6).py(SPACE.s4).items_center().gap(SPACE.s2).bg(selected || emphasized ? t.cyanFill : t.panelBg).border(RULE.hairline).border_color(selected || emphasized ? t.cyan : t.hairline).cursor_pointer().tooltip(`${ex.fromLabel} -> ${ex.toLabel}: ${ex.summary}`).hover((s) => s.border_color(t.cyan)).on_click((_e, cx) => {
+    cx.stop_propagation();
+    handlers.onSelectExchange(ex.id, cx);
+  }).child(
+    div51().text_size(TEXT_SIZE.lead).text_color(t.cyanMuted).child(reverse ? "◁ · ·" : "· · ▷")
+  ).child(
+    div51().text_size(TEXT_SIZE.mini).text_color(t.textDim).child(formatAgeLabel(ex.atMs, nowMs))
+  );
 }
 
 // src/mods/simian-space/views/universe/system.ts
@@ -15362,8 +15530,8 @@ function renderSystemScale(props2) {
   const { t, snapshot, index, systemId, selection, scan, reducedMotion, nowMs, handlers } = props2;
   const sys = systemId !== null ? index.systemById.get(systemId) : void 0;
   if (!sys) {
-    return v_flex35().size_full().items_center().justify_center().child(
-      div47().text_size(14).text_color(t.textMuted).child("Select a system to inspect its agents.")
+    return v_flex39().size_full().items_center().justify_center().child(
+      div52().text_size(14).text_color(t.textMuted).child("Select a system to inspect its agents.")
     );
   }
   const peers = index.peersBySystem.get(sys.id) ?? [];
@@ -15398,18 +15566,18 @@ function renderSystemScale(props2) {
   });
   const wrappedPeers = gridLayout.wrappedCount > 0 ? visiblePeers.slice(gridLayout.columnsPerRow) : [];
   const reserveModelSlot = shouldReservePlanetModelSlot(visiblePeers, scan);
-  return v_flex35().w_full().flex_1().min_h(0).overflow_y_scrollbar().px(gridLayout.padX).py(14).gap(14).when(
+  return v_flex39().w_full().flex_1().min_h(0).overflow_y_scrollbar().px(gridLayout.padX).py(14).gap(14).when(
     wrappedPeers.length > 0,
     (el) => el.child(
-      h_flex40().id("system-below-fold-cue").w_full().flex_none().flex_wrap().items_center().justify_between().gap(8).px(10).py(6).bg(t.panelDenseBg).border(1).border_color(t.hairline).child(
-        div47().text_size(12).text_color(t.textMuted).child(
+      h_flex44().id("system-below-fold-cue").w_full().flex_none().flex_wrap().items_center().justify_between().gap(8).px(10).py(6).bg(t.panelDenseBg).border(1).border_color(t.hairline).child(
+        div52().text_size(12).text_color(t.textMuted).child(
           `${formatCountNoun(peers.length, "planet", "planets")} · ${gridLayout.columnsPerRow} in first row · ↓ ${wrappedPeers.length} more below (scroll)`
         )
       ).child(
-        h_flex40().flex_wrap().items_center().gap(6).children(
+        h_flex44().flex_wrap().items_center().gap(6).children(
           wrappedPeers.slice(0, 3).map((peer) => {
             const isSel = selection.kind === "body" && selection.bodyId === peer.id;
-            return div47().id(`system-below-jump-${peer.id}`).px(7).py(2).bg(isSel ? t.cyanFill : t.cardBg).border(1).border_color(
+            return div52().id(`system-below-jump-${peer.id}`).px(7).py(2).bg(isSel ? t.cyanFill : t.cardBg).border(1).border_color(
               isSel ? t.cyan : hasWaitingInSubtree(peer, index) ? t.blocked : t.hairline
             ).text_size(11).text_color(isSel ? t.cyan : t.link).cursor_pointer().hover((s) => s.border_color(t.cyan).bg(t.hoverBg)).on_click((_e, cx) => {
               cx.stop_propagation();
@@ -15419,13 +15587,13 @@ function renderSystemScale(props2) {
         ).when(
           wrappedPeers.length > 3,
           (more) => more.child(
-            div47().text_size(11).text_color(t.textDim).child(`+${wrappedPeers.length - 3}`)
+            div52().text_size(11).text_color(t.textDim).child(`+${wrappedPeers.length - 3}`)
           )
         )
       )
     )
   ).child(
-    h_flex40().w_full().when(wrappedPeers.length === 0, (el) => el.items_center()).when(wrappedPeers.length > 0, (el) => el.items_start()).justify_center().flex_grow(1).flex_shrink(0).flex_wrap().gap(gridLayout.gap).children(
+    h_flex44().w_full().when(wrappedPeers.length === 0, (el) => el.items_center()).when(wrappedPeers.length > 0, (el) => el.items_start()).justify_center().flex_grow(1).flex_shrink(0).flex_wrap().gap(gridLayout.gap).children(
       visiblePeers.length > 0 ? [
         ...visiblePeers.map((peer, idx) => {
           const moons = index.moonsByParent.get(peer.id) ?? [];
@@ -15456,7 +15624,7 @@ function renderSystemScale(props2) {
             handlers
           });
           if (gridLayout.inlineShuttles && shuttleBetween) {
-            return h_flex40().items_center().gap(10).child(card).child(
+            return h_flex44().items_center().gap(10).child(card).child(
               renderShuttleLink({
                 t,
                 exchange: shuttleBetween,
@@ -15472,24 +15640,24 @@ function renderSystemScale(props2) {
           return card;
         }),
         ...hiddenPeers > 0 ? [
-          v_flex35().id("system-peers-more").w(gridLayout.cardWidth).py(28).px(16).gap(6).items_center().justify_center().bg(t.panelBg).border(1).border_color(t.hairline).cursor_pointer().hover((s) => s.border_color(t.cyan).bg(t.hoverBg)).on_click((_e, cx) => handlers.onToggleExpandedList("system-peers", cx)).child(
-            div47().text_size(22).font_semibold().text_color(t.link).child(`+${hiddenPeers}`)
+          v_flex39().id("system-peers-more").w(gridLayout.cardWidth).py(28).px(16).gap(6).items_center().justify_center().bg(t.panelBg).border(1).border_color(t.hairline).cursor_pointer().hover((s) => s.border_color(t.cyan).bg(t.hoverBg)).on_click((_e, cx) => handlers.onToggleExpandedList("system-peers", cx)).child(
+            div52().text_size(22).font_semibold().text_color(t.link).child(`+${hiddenPeers}`)
           ).child(
-            div47().text_size(12.5).text_color(t.textMuted).child(`Show all ${peers.length} agents`)
+            div52().text_size(12.5).text_color(t.textMuted).child(`Show all ${peers.length} agents`)
           )
         ] : showAllPeers && peers.length > MAX_SYSTEM_PEERS ? [
-          v_flex35().id("system-peers-fewer").px(14).py(10).items_center().justify_center().bg(t.panelBg).border(1).border_color(t.hairline).cursor_pointer().hover((s) => s.border_color(t.cyan).bg(t.hoverBg)).on_click((_e, cx) => handlers.onToggleExpandedList("system-peers", cx)).child(
-            div47().text_size(12).text_color(t.textMuted).child(`Show top ${MAX_SYSTEM_PEERS}`)
+          v_flex39().id("system-peers-fewer").px(14).py(10).items_center().justify_center().bg(t.panelBg).border(1).border_color(t.hairline).cursor_pointer().hover((s) => s.border_color(t.cyan).bg(t.hoverBg)).on_click((_e, cx) => handlers.onToggleExpandedList("system-peers", cx)).child(
+            div52().text_size(12).text_color(t.textMuted).child(`Show top ${MAX_SYSTEM_PEERS}`)
           )
         ] : []
       ] : [
-        div47().p(20).bg(t.panelBg).border(1).border_color(t.hairline).text_size(13).text_color(t.textMuted).child("No active agents in this system.")
+        div52().p(20).bg(t.panelBg).border(1).border_color(t.hairline).text_size(13).text_color(t.textMuted).child("No active agents in this system.")
       ]
     )
   ).when(
     !gridLayout.inlineShuttles && shuttleByPeerIdx.size > 0,
     (el) => el.child(
-      h_flex40().id("system-shuttle-strip").w_full().flex_none().flex_wrap().items_center().justify_center().gap(8).children(
+      h_flex44().id("system-shuttle-strip").w_full().flex_none().flex_wrap().items_center().justify_center().gap(8).children(
         [...shuttleByPeerIdx.values()].map(
           (ex) => renderShuttleLink({
             t,
@@ -15518,17 +15686,17 @@ function renderSystemScale(props2) {
 }
 function renderDirectories(t, peers, handlers) {
   const located = peers.filter((p) => p.cwd || p.branch);
-  return v_flex35().w_full().gap(7).child(sectionEyebrow(t, "Working directories", String(located.length))).when(
+  return v_flex39().w_full().gap(7).child(sectionEyebrow(t, "Working directories", String(located.length))).when(
     !located.length,
-    (el) => el.child(div47().text_size(12).text_color(t.textDim).child("No directory reported"))
+    (el) => el.child(div52().text_size(12).text_color(t.textDim).child("No directory reported"))
   ).child(
-    h_flex40().w_full().flex_wrap().gap(8).children(
+    h_flex44().w_full().flex_wrap().gap(8).children(
       located.map((p) => {
         const trimmedPath = p.cwd?.trim() ?? "";
-        return v_flex35().id(`directory-${p.id}`).min_w(0).w(244).flex_grow(1).gap(4).px(10).py(8).bg(t.panelBg).border(1).border_color(t.hairline).cursor_pointer().hover((st) => st.bg(t.hoverBg).border_color(t.cyan)).tooltip([p.cwd ?? "", p.branch].filter(Boolean).join(" · ")).on_click((_e, cx) => handlers.onSelectPlanet(p.id, cx)).child(
-          div47().text_size(12).text_color(t.cyanMuted).truncate().child([p.address, p.branch].filter(Boolean).join(" · "))
+        return v_flex39().id(`directory-${p.id}`).min_w(0).w(244).flex_grow(1).gap(4).px(10).py(8).bg(t.panelBg).border(1).border_color(t.hairline).cursor_pointer().hover((st) => st.bg(t.hoverBg).border_color(t.cyan)).tooltip([p.cwd ?? "", p.branch].filter(Boolean).join(" · ")).on_click((_e, cx) => handlers.onSelectPlanet(p.id, cx)).child(
+          div52().text_size(12).text_color(t.cyanMuted).truncate().child([p.address, p.branch].filter(Boolean).join(" · "))
         ).child(
-          trimmedPath.length > 0 ? tailLine(t, trimmedPath, { size: 13, color: t.text }) : div47().text_size(13).text_color(t.text).truncate().child("Directory unavailable")
+          trimmedPath.length > 0 ? tailLine(t, trimmedPath, { size: 13, color: t.text }) : div52().text_size(13).text_color(t.text).truncate().child("Directory unavailable")
         );
       })
     )
@@ -15539,32 +15707,32 @@ function renderPeerColumn(t, planet, opts) {
   const borderColor = opts.selected ? t.cyan : opts.hasWaiting ? t.blocked : planet.status === "error" ? t.error : t.transparent;
   const cardText = planetCardPresentation(planet);
   const blockedSuffix = planet.status === "blocked" && planet.sinceMs !== null ? opts.compactCard ? formatShortAge(planet.sinceMs, opts.nowMs, planet.sinceSource) ?? formatAgeLabel(planet.sinceMs, opts.nowMs, planet.sinceSource) : formatAgeLabel(planet.sinceMs, opts.nowMs, planet.sinceSource) : null;
-  return v_flex35().id(`peer-col-${planet.id}`).w(opts.cardWidth).bg(opts.selected ? t.scrimPlanetSelected : t.scrimSoft).border(1).border_color(borderColor).p(opts.compactCard ? 10 : 12).gap(opts.compactCard ? 7 : 10).items_center().cursor_pointer().opacity(opacity).hover((s) => s.border_color(t.cyan).bg(t.panelDenseBg)).on_click((e, cx) => {
+  return v_flex39().id(`peer-col-${planet.id}`).w(opts.cardWidth).bg(opts.selected ? t.scrimPlanetSelected : t.scrimSoft).border(1).border_color(borderColor).p(opts.compactCard ? 10 : 12).gap(opts.compactCard ? 7 : 10).items_center().cursor_pointer().opacity(opacity).hover((s) => s.border_color(t.cyan).bg(t.panelDenseBg)).on_click((e, cx) => {
     opts.handlers.onClickPlanet(planet.id, e.click_count, cx);
   }).child(
-    v_flex35().w_full().items_center().gap(2).child(
-      h_flex40().max_w_full().items_center().gap(5).child(
-        div47().min_w(0).text_size(opts.compactCard ? 16 : 19).text_color(t.text).truncate().tooltip(cardText.heading).child(cardText.heading)
+    v_flex39().w_full().items_center().gap(2).child(
+      h_flex44().max_w_full().items_center().gap(5).child(
+        div52().min_w(0).text_size(opts.compactCard ? 16 : 19).text_color(t.text).truncate().tooltip(cardText.heading).child(cardText.heading)
       ).when(
         planet.pinned === true,
-        (el) => el.child(div47().flex_none().text_size(11).text_color(t.cyan).child("★"))
+        (el) => el.child(div52().flex_none().text_size(11).text_color(t.cyan).child("★"))
       )
     ).child(
-      div47().max_w_full().text_size(11.5).text_color(t.textDim).truncate().child(cardText.subtitle)
+      div52().max_w_full().text_size(11.5).text_color(t.textDim).truncate().child(cardText.subtitle)
     )
   ).child(
     (() => {
       const topPlateLine = opts.scan === "ownership" ? planet.account ?? "account unknown" : cardText.modelLine;
-      const ageRow = h_flex40().w_full().justify_between().text_size(11).child(
-        div47().text_color(opts.scan === "consumption" ? t.cyan : t.textDim).truncate().child(
+      const ageRow = h_flex44().w_full().justify_between().text_size(11).child(
+        div52().text_color(opts.scan === "consumption" ? t.cyan : t.textDim).truncate().child(
           planet.rateLabel ?? (planet.sinceSource === "terminal" ? "Terminal status" : "In this state")
         )
       ).child(
-        div47().text_color(t.textDim).child(formatAgeLabel(planet.sinceMs, opts.nowMs, planet.sinceSource))
+        div52().text_color(t.textDim).child(formatAgeLabel(planet.sinceMs, opts.nowMs, planet.sinceSource))
       );
-      const modelRow = topPlateLine !== null ? div47().id(`planet-model-${planet.id}`).text_size(opts.compactCard ? 12 : 13).text_color(opts.scan === "ownership" ? t.cyanMuted : t.textMuted).truncate().child(topPlateLine) : null;
-      const headerBlock = opts.reserveModelSlot ? v_flex35().id(`planet-plate-header-${planet.id}`).w_full().h(opts.compactCard ? PLATE_HEADER_COMPACT_H : PLATE_HEADER_WIDE_H).justify_center().gap(5).when(modelRow !== null, (el) => modelRow !== null ? el.child(modelRow) : el).child(ageRow) : ageRow;
-      return v_flex35().w_full().gap(5).px(10).py(6).bg(t.scrimPlate).child(headerBlock).when(
+      const modelRow = topPlateLine !== null ? div52().id(`planet-model-${planet.id}`).text_size(opts.compactCard ? 12 : 13).text_color(opts.scan === "ownership" ? t.cyanMuted : t.textMuted).truncate().child(topPlateLine) : null;
+      const headerBlock = opts.reserveModelSlot ? v_flex39().id(`planet-plate-header-${planet.id}`).w_full().h(opts.compactCard ? PLATE_HEADER_COMPACT_H : PLATE_HEADER_WIDE_H).justify_center().gap(5).when(modelRow !== null, (el) => modelRow !== null ? el.child(modelRow) : el).child(ageRow) : ageRow;
+      return v_flex39().w_full().gap(5).px(10).py(6).bg(t.scrimPlate).child(headerBlock).when(
         planet.contextCapacity !== null || opts.scan === "context",
         (el) => el.child(contextMeter(t, planet.contextUsed, planet.contextCapacity, true))
       );
@@ -15588,17 +15756,17 @@ function renderPeerColumn(t, planet, opts) {
   ).child(
     (() => {
       const taskPreview = formatPlanetCardTask(planet);
-      return div47().id(`planet-task-${planet.id}`).w_full().h(44).overflow_hidden().text_size(13).text_color(taskPreview.quiet ? t.textDim : t.text).child(taskPreview.text);
+      return div52().id(`planet-task-${planet.id}`).w_full().h(44).overflow_hidden().text_size(13).text_color(taskPreview.quiet ? t.textDim : t.text).child(taskPreview.text);
     })()
   ).child(
-    h_flex40().w_full().items_center().justify_between().gap(4).child(
+    h_flex44().w_full().items_center().justify_between().gap(4).child(
       statusBadge(t, planet.status, {
         compact: true,
         lastKnown: opts.hostUnavailable,
         ...blockedSuffix !== null ? { suffix: blockedSuffix } : {}
       })
     ).child(
-      div47().id(`zoom-planet-${planet.id}`).px(6).py(2).border(1).border_color(t.borderStrong).text_size(11).text_color(t.cyanMuted).hover((s) => s.border_color(t.cyan).bg(t.cyanFill)).on_click((_e, cx) => {
+      div52().id(`zoom-planet-${planet.id}`).px(6).py(2).border(1).border_color(t.borderStrong).text_size(11).text_color(t.cyanMuted).hover((s) => s.border_color(t.cyan).bg(t.cyanFill)).on_click((_e, cx) => {
         cx.stop_propagation();
         opts.handlers.onZoomPlanet(planet.id, cx);
       }).child("Zoom")
