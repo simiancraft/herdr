@@ -1806,4 +1806,94 @@ describe('buildLiveSnapshot', () => {
     expect(remoteBody?.systemId).toBe('sys:vps/1');
     expect(remoteBody?.systemName).toBe('Remote One');
   });
+
+  test('Review 8 step 2 (S1 + gaps 2, 3, 8): Events detail separates cross-machine host, Unassigned parent attributes attention without creating helper Unassigned, and same-space helper keeps ownSpaceName null', () => {
+    // S1 + gap 8: planet alpha/t1 in alpha/s1 (S); cross-machine helper beta/t2; same-space helper alpha/t3
+    const snap = buildLiveSnapshot(
+      makeInput({
+        machines: [
+          { name: 'alpha', layout: 'ready' },
+          { name: 'beta', layout: 'ready' },
+        ],
+        spaces: [makeSpace({ id: 'alpha/s1', name: 'S', machine: 'alpha', active: true })],
+        terminals: [
+          makeTerminal({
+            address: 'alpha/t1',
+            name: 'Lead',
+            status: 'working',
+            spaceLabel: 's1',
+            statusMs: NOW - 10_000,
+          }),
+          makeTerminal({
+            address: 'beta/t2',
+            name: 'Remote Helper',
+            parent: 'alpha/t1',
+            status: 'blocked',
+            blockedKind: 'question',
+            statusMessage: 'Need answer',
+            statusMs: NOW - 4_000,
+          }),
+          // Gap 8: helper whose own direct space IS the same space as its planet -> ownSpaceName stays null
+          makeTerminal({
+            address: 'alpha/t3',
+            name: 'Same Space Helper',
+            parent: 'alpha/t1',
+            status: 'working',
+            spaceLabel: 's1',
+            statusMs: NOW - 2_000,
+          }),
+        ],
+      }),
+      NOW,
+    );
+
+    const betaEv = snap.events.find((e) => e.bodyId === 'planet:beta/t2');
+    expect(betaEv?.detail).toBe('alpha / S · host: beta · beta/t2');
+    expect(betaEv?.detail).not.toContain('beta / S');
+
+    const alphaEv = snap.events.find((e) => e.bodyId === 'planet:alpha/t1');
+    expect(alphaEv?.detail).toBe('alpha / S / alpha/t1');
+
+    const sameSpaceHelper = snap.bodies.find((b) => b.address === 'alpha/t3');
+    expect(sameSpaceHelper?.systemId).toBe('sys:alpha/s1');
+    expect(sameSpaceHelper?.ownSpaceName).toBeNull();
+
+    // Gaps 2 & 3: blocked helper on beta under an UNASSIGNED planet on alpha attributes attention
+    // to alpha (not beta) and does NOT create an empty Unassigned system on beta
+    const unassignedSnap = buildLiveSnapshot(
+      makeInput({
+        machines: [
+          { name: 'alpha', layout: 'ready' },
+          { name: 'beta', layout: 'ready' },
+        ],
+        spaces: [],
+        terminals: [
+          makeTerminal({
+            address: 'alpha/t1',
+            name: 'Unassigned Planet',
+            status: 'working',
+            statusMs: NOW - 8_000,
+          }),
+          makeTerminal({
+            address: 'beta/t2',
+            name: 'Blocked Helper',
+            parent: 'alpha/t1',
+            status: 'blocked',
+            blockedKind: 'permission',
+            statusMessage: 'Approve?',
+            statusMs: NOW - 3_000,
+          }),
+        ],
+      }),
+      NOW,
+    );
+
+    const alphaMach = unassignedSnap.machines.find((m) => m.id === 'machine:alpha');
+    const betaMach = unassignedSnap.machines.find((m) => m.id === 'machine:beta');
+    expect(alphaMach?.attentionCount).toBe(1);
+    expect(betaMach?.attentionCount).toBe(0);
+    expect(betaMach?.totalAgents).toBe(1);
+    expect(betaMach?.systemIds).toEqual([]);
+    expect(unassignedSnap.systems.map((s) => s.id)).toEqual(['sys:unassigned:machine:alpha']);
+  });
 });

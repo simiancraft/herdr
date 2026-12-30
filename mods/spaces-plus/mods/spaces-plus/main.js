@@ -1355,14 +1355,30 @@ function formatMachineSummary(systemCount, mappedElsewhereCount) {
 function formatNarrowPlanetContext(body, placedSystem) {
   return `${placedSystem?.name ?? body.systemName} / ${bodyLabel(body)}`;
 }
+function describeBodyLocation(body, placedSystem) {
+  const placedMachineName = placedSystem?.machineName ?? body.machineName;
+  const placedSystemName = placedSystem?.name ?? body.systemName;
+  const differs = placedSystem !== null && body.machineId !== void 0 && placedSystem.machineId !== body.machineId;
+  const placedSystemLabel = `${placedMachineName} / ${placedSystemName}`;
+  const separateHostMachine = differs ? body.machineName : null;
+  const inline = separateHostMachine !== null ? `${placedSystemLabel} · host: ${separateHostMachine} · ${body.address}` : `${placedSystemLabel} / ${body.address}`;
+  return {
+    placedMachineName,
+    placedSystemName,
+    placedSystemLabel,
+    separateHostMachine,
+    inline
+  };
+}
 function formatBodyLocationRows(body, placedSystem) {
-  if (placedSystem !== null && placedSystem.machineId !== body.machineId) {
+  const loc = describeBodyLocation(body, placedSystem);
+  if (loc.separateHostMachine !== null) {
     return [
-      { label: "Host machine", value: `${body.machineName} · ${body.address}` },
-      { label: "Placed system", value: `${placedSystem.machineName} / ${placedSystem.name}` }
+      { label: "Host machine", value: `${loc.separateHostMachine} · ${body.address}` },
+      { label: "Placed system", value: loc.placedSystemLabel }
     ];
   }
-  return [{ label: "Location", value: formatLocation(body) }];
+  return [{ label: "Location", value: loc.inline }];
 }
 function formatUnavailableLine(labels) {
   return labels.length > 0 ? `Not reported: ${labels.join(", ")}` : null;
@@ -1432,8 +1448,8 @@ function formatCardPullRequest(card) {
   }
   return { text: "Not applicable", muted: true };
 }
-function formatLocation(body) {
-  return `${body.machineName} / ${body.systemName} / ${body.address}`;
+function formatLocation(body, placedSystem) {
+  return describeBodyLocation(body, placedSystem ?? null).inline;
 }
 function formatConnection(connection, lastSeenMs, nowMs) {
   switch (connection) {
@@ -2194,6 +2210,7 @@ function buildLiveSnapshot(input, nowMs) {
       lastExchange: null
     };
   });
+  const systemById = new Map(systems.map((s) => [s.id, s]));
   const events = [...allBodies].sort((a, b) => {
     if (a.sinceMs === null && b.sinceMs === null) return a.address.localeCompare(b.address);
     if (a.sinceMs === null) return 1;
@@ -2205,7 +2222,7 @@ function buildLiveSnapshot(input, nowMs) {
     atMs: b.sinceMs,
     kind: b.status === "blocked" ? "attention" : b.status === "done" ? "completion" : "transition",
     title: b.label,
-    detail: formatLocation(b),
+    detail: formatLocation(b, systemById.get(b.systemId) ?? null),
     bodyId: b.id,
     cardNumber: null,
     systemId: b.systemId
@@ -7638,9 +7655,10 @@ function formatAgentNowCell(body) {
   }
   return { text: "No status reported", muted: true };
 }
-function renderAgentRow(t, p, selection, nowMs, compact, showContextCol, rowHeight) {
+function renderAgentRow(t, p, placedSystem, selection, nowMs, compact, showContextCol, rowHeight) {
   const selected = selection.kind === "body" && selection.bodyId === p.id;
   const nowCell = formatAgentNowCell(p);
+  const loc = describeBodyLocation(p, placedSystem);
   const row = h_flex3().w_full().h(rowHeight).flex_none().px(12).gap(12).items_center().border_b(1).border_color(t.hairline).when(selected, (el) => el.bg(t.cyanFill).border_l(2).border_color(t.cyan)).when(!selected && p.status === "blocked", (el) => el.border_l(2).border_color(t.blocked)).when(!selected && p.status !== "blocked", (el) => el.border_l(2).border_color(t.transparent)).cursor_pointer().hover((s) => selected ? s.bg(t.cyanFill) : s.bg(t.hoverBg));
   const name = v_flex2().when(compact, (el) => el.flex_1()).when(!compact, (el) => el.w(210)).min_w(0).gap(2).child(
     h_flex3().items_center().gap(6).when(
@@ -7650,7 +7668,7 @@ function renderAgentRow(t, p, selection, nowMs, compact, showContextCol, rowHeig
       div3().text_size(13.5).font_semibold().text_color(selected ? t.cyan : t.text).truncate().child(bodyLabel(p))
     )
   ).child(
-    div3().text_size(11.5).text_color(t.textDim).truncate().child(`${p.address} · ${compact ? p.systemName : formatSoftwareLine(p)}`)
+    div3().text_size(11.5).text_color(t.textDim).truncate().child(`${p.address} · ${compact ? loc.placedSystemLabel : formatSoftwareLine(p)}`)
   );
   const shortAge = p.status === "blocked" ? formatShortAge(p.sinceMs, nowMs, p.sinceSource) : null;
   const fullAge = p.status === "blocked" && p.sinceMs !== null ? formatAgeLabel(p.sinceMs, nowMs, p.sinceSource) : null;
@@ -7670,7 +7688,11 @@ function renderAgentRow(t, p, selection, nowMs, compact, showContextCol, rowHeig
     );
   }
   return row.child(name).child(
-    v_flex2().w(160).min_w(0).gap(2).child(div3().text_size(12.5).text_color(t.textMuted).truncate().child(p.systemName)).child(div3().text_size(11.5).text_color(t.textDim).truncate().child(p.machineName))
+    v_flex2().w(160).min_w(0).gap(2).child(div3().text_size(12.5).text_color(t.textMuted).truncate().child(loc.placedSystemName)).child(
+      div3().text_size(11.5).text_color(t.textDim).truncate().child(
+        loc.separateHostMachine !== null ? `${loc.placedMachineName} · host: ${loc.separateHostMachine}` : loc.placedMachineName
+      )
+    )
   ).child(badge).when(
     showContextCol,
     (el) => el.child(
@@ -7708,6 +7730,7 @@ function renderAgentsTab(t, index, selection, nowMs, handlers, canvasWidth, canv
             (p) => renderAgentRow(
               t,
               p,
+              index.systemById.get(p.systemId) ?? null,
               selection,
               nowMs,
               compact,
@@ -8993,9 +9016,11 @@ function renderAttentionInspector(props2, items) {
           div14().flex_none().text_size(11.5).font_semibold().text_color(t.blocked).child(`waiting ${formatAgeLabel(item.waitingSinceMs, nowMs)}`)
         )
       ).child(
-        div14().text_size(11.5).text_color(t.textDim).child(
-          `${item.machineName} / ${item.systemName}${item.parentName ? ` · parent: ${item.parentName}` : ""} · ${item.address}`
-        )
+        (() => {
+          const loc = describeBodyLocation(item, index.systemById.get(item.systemId) ?? null);
+          const metaLine = `${loc.placedSystemLabel}${item.parentName ? ` · parent: ${item.parentName}` : ""}${loc.separateHostMachine !== null ? ` · host: ${loc.separateHostMachine}` : ""} · ${item.address}`;
+          return div14().text_size(11.5).text_color(t.textDim).child(metaLine);
+        })()
       ).child(
         reportedMessage(t, item.requestSummary, "No message reported", {
           size: 13.5,
@@ -10672,9 +10697,12 @@ function renderPlanetScale(props2) {
   const moons = index.moonsByParent.get(planet.id) ?? [];
   const blockedMoons = blockedHelpersBelow(planet.id, index);
   const parent = planet.parentId !== null ? index.bodyById.get(planet.parentId) ?? null : null;
+  const placedSystem = index.systemById.get(planet.systemId) ?? null;
   const softwareSubtitle = planet.account ? `${formatSoftwareLine(planet)} · ${planet.account}` : formatSoftwareLine(planet);
   return v_flex24().w_full().flex_1().min_h(0).overflow_y_scrollbar().items_center().p(24).gap(18).child(
-    v_flex24().items_center().gap(4).child(div27().text_size(22).font_semibold().text_color(t.text).child(bodyLabel(planet))).child(div27().text_size(12.5).text_color(t.textMuted).child(softwareSubtitle)).child(div27().text_size(12).text_color(t.textDim).child(formatLocation(planet)))
+    v_flex24().items_center().gap(4).child(div27().text_size(22).font_semibold().text_color(t.text).child(bodyLabel(planet))).child(div27().text_size(12.5).text_color(t.textMuted).child(softwareSubtitle)).child(
+      div27().text_size(12).text_color(t.textDim).child(formatLocation(planet, placedSystem))
+    )
   ).child(
     planetVisual(t, planet, {
       scale: "zoom",

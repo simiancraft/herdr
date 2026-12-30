@@ -728,6 +728,17 @@ describe('universe navigation, crumbs, and step-peer', () => {
       systemId: 'sys-1',
       bodyId: 'remote-in-sys1',
     });
+
+    // Review 8 gap 6: step-peer onto a cross-machine planet in sys-1 keeps camera.machineId === 'mach-1'
+    const atP3 = navigate(state, { type: 'zoom-body', bodyId: 'p3' }, crossSnap, crossIndex);
+    const steppedToRemote = navigate(atP3, { type: 'step-peer', delta: 1 }, crossSnap, crossIndex);
+    expect(steppedToRemote.camera).toEqual({
+      tab: 'universe',
+      scale: 'planet',
+      machineId: 'mach-1',
+      systemId: 'sys-1',
+      bodyId: 'remote-in-sys1',
+    });
   });
 
   test('zoom-system, crumbs, and entity selection actions update camera and selection', () => {

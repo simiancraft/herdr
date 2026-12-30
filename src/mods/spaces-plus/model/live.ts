@@ -978,6 +978,7 @@ export function buildLiveSnapshot(input: LiveInput, nowMs: number): SpacesPlusSn
 
   // Build TimelineEvents: one entry per reporting live agent (no cap), newest first with
   // unreported timestamps (`sinceMs === null`) sorted last.
+  const systemById = new Map<string, System>(systems.map((s) => [s.id, s]));
   const events: TimelineEvent[] = [...allBodies]
     .sort((a, b) => {
       if (a.sinceMs === null && b.sinceMs === null) return a.address.localeCompare(b.address);
@@ -992,7 +993,7 @@ export function buildLiveSnapshot(input: LiveInput, nowMs: number): SpacesPlusSn
       kind:
         b.status === 'blocked' ? 'attention' : b.status === 'done' ? 'completion' : 'transition',
       title: b.label,
-      detail: formatLocation(b),
+      detail: formatLocation(b, systemById.get(b.systemId) ?? null),
       bodyId: b.id,
       cardNumber: null,
       systemId: b.systemId,

@@ -27,6 +27,7 @@ export function renderPlanetScale(props: UniverseCanvasProps): NativeElement {
   const moons = index.moonsByParent.get(planet.id) ?? [];
   const blockedMoons = blockedHelpersBelow(planet.id, index);
   const parent = planet.parentId !== null ? (index.bodyById.get(planet.parentId) ?? null) : null;
+  const placedSystem = index.systemById.get(planet.systemId) ?? null;
   const softwareSubtitle = planet.account
     ? `${formatSoftwareLine(planet)} · ${planet.account}`
     : formatSoftwareLine(planet);
@@ -45,7 +46,9 @@ export function renderPlanetScale(props: UniverseCanvasProps): NativeElement {
         .gap(4)
         .child(div().text_size(22).font_semibold().text_color(t.text).child(bodyLabel(planet)))
         .child(div().text_size(12.5).text_color(t.textMuted).child(softwareSubtitle))
-        .child(div().text_size(12).text_color(t.textDim).child(formatLocation(planet))),
+        .child(
+          div().text_size(12).text_color(t.textDim).child(formatLocation(planet, placedSystem)),
+        ),
     )
     .child(
       planetVisual(t, planet, {
