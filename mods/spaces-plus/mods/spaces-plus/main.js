@@ -2560,14 +2560,20 @@ function parseCardRefKey(key) {
     number: Number.isInteger(numPart) ? numPart : null
   };
 }
-function formatCardRefLabel(key, currentRepository) {
+function formatCardRefLabel(key, currentRepository, ambiguousNumbers) {
   const { repository, number } = parseCardRefKey(key);
   if (number === null) return key;
   const current = currentRepository?.trim().toLowerCase() ?? "";
-  if (repository !== null && repository.toLowerCase() !== current) {
+  if (repository !== null && (repository.toLowerCase() !== current || (ambiguousNumbers?.has(number) ?? false))) {
     return `${repository}#${number}`;
   }
   return `#${number}`;
+}
+function formatFamilyBannerText(family, currentRepository, ambiguousNumbers) {
+  const count = family.childIssueIds.length;
+  const childWord = count === 1 ? "child" : "children";
+  const ref = formatCardRefLabel(family.familyKey, currentRepository, ambiguousNumbers);
+  return `⑂ Family filter · Parent ${ref} (${count} ${childWord} highlighted; unrelated work dimmed)`;
 }
 function computeFamily(factory, familyKey) {
   const normalizedKey = familyKey.trim().toLowerCase();
@@ -2780,6 +2786,7 @@ function indexFactory(factory) {
   const cardById = /* @__PURE__ */ new Map();
   const cardByKey = /* @__PURE__ */ new Map();
   const cardSearchText = /* @__PURE__ */ new Map();
+  const reposByNumber = /* @__PURE__ */ new Map();
   for (const card of factory.cards) {
     cardById.set(card.id, card);
     const key = cardIdentityKey(card);
@@ -2787,6 +2794,23 @@ function indexFactory(factory) {
       cardByKey.set(key, card);
     }
     cardSearchText.set(card.id, buildCardSearchText(card));
+    if (card.number !== null && card.repository !== null) {
+      const repo = card.repository.trim().toLowerCase();
+      if (repo.length > 0) {
+        let repos = reposByNumber.get(card.number);
+        if (repos === void 0) {
+          repos = /* @__PURE__ */ new Set();
+          reposByNumber.set(card.number, repos);
+        }
+        repos.add(repo);
+      }
+    }
+  }
+  const ambiguousNumbers = /* @__PURE__ */ new Set();
+  for (const [num, repos] of reposByNumber) {
+    if (repos.size > 1) {
+      ambiguousNumbers.add(num);
+    }
   }
   const cardsByStation = /* @__PURE__ */ new Map();
   for (const station of factory.stations) {
@@ -2812,7 +2836,8 @@ function indexFactory(factory) {
     cardByKey,
     cardsByStation,
     unclassifiedCards,
-    cardSearchText
+    cardSearchText,
+    ambiguousNumbers
   };
 }
 function indexSnapshot(snapshot) {
@@ -6601,8 +6626,13 @@ function issueGlyphChip(t, issue, options) {
   const color = options.selected ? t.cyan : options.highlighted ? t.familyHighlight : meta.color(t);
   const bg = options.selected ? t.cyanFill : options.highlighted ? t.familyFill : t.cardBg;
   const border = options.selected ? t.cyan : options.highlighted ? t.familyHighlight : issue.urgent ? t.urgent : t.hairline;
+  const refLabel = issue.number !== null ? formatCardRefLabel(
+    issue.repository !== null ? `${issue.repository}#${issue.number}` : `#${issue.number}`,
+    issue.repository,
+    options.ambiguousNumbers
+  ) : formatCardNumber(issue.number, issue.itemType);
   return h_flex().id(`glyph-${issue.id}`).h(20).px(5).gap(3).items_center().bg(bg).border(1).border_color(border).text_size(11).text_color(color).cursor_pointer().when(options.dimmed, (el) => el.opacity(0.28)).hover((s) => s.border_color(t.cyan).bg(t.hoverBg)).tooltip(
-    `${formatCardNumber(issue.number, issue.itemType)} ${issue.title} (${meta.label}${issue.kindSource !== null ? ` · ${issue.kindSource}` : ""})`
+    `${refLabel} ${issue.title} (${meta.label}${issue.kindSource !== null ? ` · ${issue.kindSource}` : ""})`
   ).on_click((_e, cx) => {
     cx.stop_propagation();
     options.onClick(cx);
@@ -6985,7 +7015,12 @@ function renderInlineCardGlyphs(t, factoryId, stationId, shown, remainder, opts)
       const inFamily = opts.familyCardIds?.has(card.id) ?? false;
       const dimmed = opts.familyCardIds !== null && !inFamily;
       const color = card.discrepancy !== null ? t.discrepancy : card.urgent ? t.urgent : inFamily ? t.familyHighlight : meta.color(t);
-      const tip = `${formatCardNumber(card.number, card.itemType)} · ${card.title}${card.urgent ? " [URGENT]" : ""}`;
+      const refLabel = card.number !== null ? formatCardRefLabel(
+        card.repository !== null ? `${card.repository}#${card.number}` : `#${card.number}`,
+        card.repository,
+        opts.ambiguousNumbers
+      ) : formatCardNumber(card.number, card.itemType);
+      const tip = `${refLabel} · ${card.title}${card.urgent ? " [URGENT]" : ""}`;
       return div5().id(`fg-${card.id}`).w(16).h(18).flex().items_center().justify_center().text_size(11.5).text_color(color).cursor_pointer().tooltip(tip).when(inFamily, (el) => el.bg(t.familyFill)).when(selected && !inFamily, (el) => el.bg(t.cyanFill)).when(selected, (el) => el.border(1).border_color(t.cyan)).when(dimmed, (el) => el.opacity(0.32)).hover((s) => s.bg(t.hoverBg)).on_click((_e, cx) => {
         cx.stop_propagation();
         opts.onSelectIssue(factoryId, card.id, stationId, cx);
@@ -7026,6 +7061,7 @@ function renderUnclassifiedTray(t, factory, unclassifiedCards, opts) {
           highlighted: inFamily,
           dimmed: opts.familyCardIds !== null && !inFamily,
           selected: opts.selectedCardId === card.id,
+          ambiguousNumbers: opts.ambiguousNumbers,
           onClick: (cx) => opts.handlers.onSelectIssue(factory.id, card.id, null, cx)
         });
       })
@@ -7383,6 +7419,7 @@ function renderPhaseBlock(props2) {
                   renderInlineCardGlyphs(t, factory.id, st.id, shown, remainder, {
                     selectedCardId,
                     familyCardIds,
+                    ambiguousNumbers: fIdx?.ambiguousNumbers,
                     onSelectIssue: handlers.onSelectIssue
                   })
                 )
@@ -7682,9 +7719,7 @@ function renderReadyFactory(props2, factory, fetchedAtMs, statusBannerZone) {
     })
   );
   const familyBannerZone = family !== null ? h_flex10().w_full().px(12).py(7).bg(t.familyFill).border(1).border_color(t.familyHighlight).items_center().justify_between().gap(10).child(
-    div9().text_size(12.5).font_semibold().text_color(t.familyHighlight).truncate().child(
-      `⑂ Family filter · Parent ${formatCardRefLabel(family.familyKey, factory.repository)} (${family.childIssueIds.length} children highlighted; unrelated work dimmed)`
-    )
+    div9().text_size(12.5).font_semibold().text_color(t.familyHighlight).truncate().child(formatFamilyBannerText(family, factory.repository, fIdx?.ambiguousNumbers))
   ).child(
     div9().id("clear-family-filter").flex_none().px(8).py(3).bg(t.panelDenseBg).border(1).border_color(t.familyHighlight).text_size(11.5).text_color(t.text).cursor_pointer().hover((s) => s.bg(t.hoverBg)).on_click((_e, cx) => {
       cx.stop_propagation();
@@ -7768,6 +7803,7 @@ function renderReadyFactory(props2, factory, fetchedAtMs, statusBannerZone) {
     selected: unclassifiedSelected,
     selectedCardId,
     familyCardIds,
+    ambiguousNumbers: fIdx?.ambiguousNumbers,
     handlers
   }) : null;
   const legendZone = v_flex8().w_full().gap(8).pt(4).child(hairlineH(t)).child(
@@ -8303,15 +8339,18 @@ function renderCardInspector(props2, factory, factoryIndex, card, fromStation) {
     v_flex15().gap(7).child(div16().text_size(15).font_semibold().text_color(t.text).child(card.title)).child(kvRow(t, "Station", stationLabel, card.stationId === null)).child(kvRow(t, "Tracker state", TRACKER_STATE_LABEL[card.trackerState])).child(kvRow(t, "Kind", kindValue, card.kind === "unknown")).child(kvRow(t, "Placed", placedAgo ?? "Unknown", placedAgo === null)).child(kvRow(t, "Seat", seatField.text, seatField.muted)).child(kvRow(t, "Worktree", worktreeField.text, worktreeField.muted)).child(kvRow(t, "Pull request", prField.text, prField.muted))
   );
   if (parentCard) {
+    const parentRefLabel = parentCard.number !== null ? formatCardRefLabel(
+      parentCard.repository !== null ? `${parentCard.repository}#${parentCard.number}` : `#${parentCard.number}`,
+      card.repository,
+      factoryIndex.ambiguousNumbers
+    ) : formatCardNumber(parentCard.number, parentCard.itemType);
     body.push(
       hairlineH(t),
       h_flex17().id("issue-parent-btn").px(8).py(8).justify_between().items_center().bg(t.cardBg).border_l(2).border_color(t.familyHighlight).cursor_pointer().hover((s) => s.bg(t.hoverBg)).on_click((_e, cx) => {
         cx.stop_propagation();
         handlers.onSelectIssue(factory.id, parentCard.id, null, cx);
       }).child(
-        div16().text_size(12.5).text_color(t.familyHighlight).truncate().child(
-          `Parent ${formatCardNumber(parentCard.number, parentCard.itemType)} · ${parentCard.title}`
-        )
+        div16().text_size(12.5).text_color(t.familyHighlight).truncate().child(`Parent ${parentRefLabel} · ${parentCard.title}`)
       ).child(div16().flex_none().text_size(12).text_color(t.textMuted).child("Open"))
     );
   }
@@ -8319,7 +8358,9 @@ function renderCardInspector(props2, factory, factoryIndex, card, fromStation) {
     body.push(
       hairlineH(t),
       v_flex15().gap(5).child(sectionEyebrow(t, "Child Cards", `${card.childKeys.length} linked`)).child(
-        div16().text_size(12.5).text_color(t.textMuted).child(card.childKeys.map((k) => formatCardRefLabel(k, card.repository)).join(", "))
+        div16().text_size(12.5).text_color(t.textMuted).child(
+          card.childKeys.map((k) => formatCardRefLabel(k, card.repository, factoryIndex.ambiguousNumbers)).join(", ")
+        )
       )
     );
   }
@@ -8336,7 +8377,7 @@ function renderCardInspector(props2, factory, factoryIndex, card, fromStation) {
       label: "Show family",
       active: familyTargetKey !== null && props2.familyKey === familyTargetKey,
       disabled: familyTargetKey === null,
-      tooltip: familyTargetKey === null ? "Card has no parent or child family on this board" : `Highlight parent ${formatCardRefLabel(familyTargetKey, card.repository)} and its children across stations`,
+      tooltip: familyTargetKey === null ? "Card has no parent or child family on this board" : `Highlight parent ${formatCardRefLabel(familyTargetKey, card.repository, factoryIndex.ambiguousNumbers)} and its children across stations`,
       onClick: (cx) => {
         if (familyTargetKey !== null) handlers.onShowFamily(familyTargetKey, cx);
       }
@@ -8579,6 +8620,7 @@ function renderStationInspector(props2, factory, factoryIndex, station, allLaneC
               card,
               rowHeights[range.start + offset] ?? LANE_ROW_COMPACT_H,
               familyIdSet,
+              factoryIndex.ambiguousNumbers,
               nowMs
             )
           )
@@ -8593,11 +8635,16 @@ function renderStationInspector(props2, factory, factoryIndex, station, allLaneC
     )
   );
 }
-function renderLaneRow(t, card, rowHeight, familyIdSet, nowMs) {
+function renderLaneRow(t, card, rowHeight, familyIdSet, ambiguousNumbers, nowMs) {
   const meta = ISSUE_GLYPH_META[card.kind];
   const inFamily = familyIdSet?.has(card.id) ?? false;
   const dimmed = familyIdSet !== null && !inFamily;
   const hasDiscrepancy = card.discrepancy !== null;
+  const refLabel = card.number !== null ? formatCardRefLabel(
+    card.repository !== null ? `${card.repository}#${card.number}` : `#${card.number}`,
+    card.repository,
+    ambiguousNumbers
+  ) : formatCardNumber(card.number, card.itemType);
   return v_flex18().w_full().h(rowHeight).flex_none().pb(6).child(
     v_flex18().w_full().flex_1().justify_center().px(9).gap(3).bg(inFamily ? t.familyFill : t.cardBg).when(inFamily, (el) => el.border_l(2).border_color(t.familyHighlight)).when(!inFamily && hasDiscrepancy, (el) => el.border_l(2).border_color(t.discrepancy)).when(
       !(inFamily || hasDiscrepancy) && card.urgent,
@@ -8605,7 +8652,7 @@ function renderLaneRow(t, card, rowHeight, familyIdSet, nowMs) {
     ).when(dimmed, (el) => el.opacity(0.42)).cursor_pointer().hover((s) => s.bg(t.hoverBg)).child(
       h_flex19().w_full().items_center().justify_between().gap(6).child(
         h_flex19().items_center().gap(6).min_w(0).child(div19().text_size(12).text_color(meta.color(t)).child(meta.glyph)).child(
-          div19().flex_none().text_size(12).font_semibold().text_color(t.textMuted).child(formatCardNumber(card.number, card.itemType))
+          div19().flex_none().text_size(12).font_semibold().text_color(t.textMuted).child(refLabel)
         ).child(div19().text_size(13).text_color(t.text).truncate().child(card.title))
       ).when(
         card.placedAtMs !== null,

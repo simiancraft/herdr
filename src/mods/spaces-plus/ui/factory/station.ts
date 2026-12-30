@@ -355,6 +355,7 @@ export function renderPhaseBlock(props: PhaseBlockProps): NativeElement {
                             renderInlineCardGlyphs(t, factory.id, st.id, shown, remainder, {
                               selectedCardId,
                               familyCardIds,
+                              ambiguousNumbers: fIdx?.ambiguousNumbers,
                               onSelectIssue: handlers.onSelectIssue,
                             }),
                           ),

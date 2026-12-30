@@ -6,7 +6,7 @@ import {
   filterLane,
   resolveStationExitTarget,
 } from '../../model/factory.ts';
-import { computeFamily } from '../../model/family.ts';
+import { computeFamily, formatCardRefLabel } from '../../model/family.ts';
 import { formatAgeLabel, formatCardNumber, formatPresenceNote } from '../../model/format.ts';
 import type { FactoryIndex } from '../../model/select.ts';
 import type { Card, Factory, Station } from '../../model/types.ts';
@@ -284,6 +284,7 @@ export function renderStationInspector(
                             card,
                             rowHeights[range.start + offset] ?? LANE_ROW_COMPACT_H,
                             familyIdSet,
+                            factoryIndex.ambiguousNumbers,
                             nowMs,
                           ),
                         ),
@@ -308,12 +309,21 @@ function renderLaneRow(
   card: Card,
   rowHeight: number,
   familyIdSet: ReadonlySet<string> | null,
+  ambiguousNumbers: ReadonlySet<number>,
   nowMs: number,
 ): NativeElement {
   const meta = ISSUE_GLYPH_META[card.kind];
   const inFamily = familyIdSet?.has(card.id) ?? false;
   const dimmed = familyIdSet !== null && !inFamily;
   const hasDiscrepancy = card.discrepancy !== null;
+  const refLabel =
+    card.number !== null
+      ? formatCardRefLabel(
+          card.repository !== null ? `${card.repository}#${card.number}` : `#${card.number}`,
+          card.repository,
+          ambiguousNumbers,
+        )
+      : formatCardNumber(card.number, card.itemType);
 
   return v_flex()
     .w_full()
@@ -354,7 +364,7 @@ function renderLaneRow(
                     .text_size(12)
                     .font_semibold()
                     .text_color(t.textMuted)
-                    .child(formatCardNumber(card.number, card.itemType)),
+                    .child(refLabel),
                 )
                 .child(div().text_size(13).text_color(t.text).truncate().child(card.title)),
             )

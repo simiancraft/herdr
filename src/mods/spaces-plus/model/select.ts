@@ -46,6 +46,8 @@ export interface FactoryIndex {
   unclassifiedCards: readonly Card[];
   /** Pre-lowercased searchable text per card id (computed once when snapshot builds). */
   cardSearchText: ReadonlyMap<string, string>;
+  /** Issue/PR numbers shared by two or more distinct repositories on this board. */
+  ambiguousNumbers: ReadonlySet<number>;
 }
 
 export interface SnapshotIndex {
@@ -280,6 +282,7 @@ function indexFactory(factory: Factory): FactoryIndex {
   const cardById = new Map<string, Card>();
   const cardByKey = new Map<string, Card>();
   const cardSearchText = new Map<string, string>();
+  const reposByNumber = new Map<number, Set<string>>();
   for (const card of factory.cards) {
     cardById.set(card.id, card);
     const key = cardIdentityKey(card);
@@ -287,6 +290,23 @@ function indexFactory(factory: Factory): FactoryIndex {
       cardByKey.set(key, card);
     }
     cardSearchText.set(card.id, buildCardSearchText(card));
+    if (card.number !== null && card.repository !== null) {
+      const repo = card.repository.trim().toLowerCase();
+      if (repo.length > 0) {
+        let repos = reposByNumber.get(card.number);
+        if (repos === undefined) {
+          repos = new Set<string>();
+          reposByNumber.set(card.number, repos);
+        }
+        repos.add(repo);
+      }
+    }
+  }
+  const ambiguousNumbers = new Set<number>();
+  for (const [num, repos] of reposByNumber) {
+    if (repos.size > 1) {
+      ambiguousNumbers.add(num);
+    }
   }
 
   const cardsByStation = new Map<string, Card[]>();
@@ -316,6 +336,7 @@ function indexFactory(factory: Factory): FactoryIndex {
     cardsByStation,
     unclassifiedCards,
     cardSearchText,
+    ambiguousNumbers,
   };
 }
 

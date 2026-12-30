@@ -9,7 +9,7 @@ import {
   selectDiagramEdges,
 } from '../../model/factory.ts';
 import type { FamilySummary } from '../../model/family.ts';
-import { computeFamily, formatCardRefLabel } from '../../model/family.ts';
+import { computeFamily, formatFamilyBannerText } from '../../model/family.ts';
 import { formatAgeAgo, formatPauseBanner } from '../../model/format.ts';
 import type { DiagramBlock } from '../../model/geometry.ts';
 import {
@@ -559,9 +559,7 @@ function renderReadyFactory(
               .font_semibold()
               .text_color(t.familyHighlight)
               .truncate()
-              .child(
-                `⑂ Family filter · Parent ${formatCardRefLabel(family.familyKey, factory.repository)} (${family.childIssueIds.length} children highlighted; unrelated work dimmed)`,
-              ),
+              .child(formatFamilyBannerText(family, factory.repository, fIdx?.ambiguousNumbers)),
           )
           .child(
             div()
@@ -685,6 +683,7 @@ function renderReadyFactory(
           selected: unclassifiedSelected,
           selectedCardId,
           familyCardIds,
+          ambiguousNumbers: fIdx?.ambiguousNumbers,
           handlers,
         })
       : null;
