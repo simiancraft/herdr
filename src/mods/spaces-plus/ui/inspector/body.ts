@@ -152,6 +152,9 @@ export function renderBodyInspector(props: InspectorProps, planet: Body): Native
         ),
       )
       .child(kvRow(t, 'Location', formatLocation(planet)))
+      .when(planet.ownSpaceName !== null, (el) =>
+        el.child(kvRow(t, 'Own space', planet.ownSpaceName ?? '')),
+      )
       .when(planet.cwd !== null, (el) => el.child(kvRow(t, 'Directory', planet.cwd ?? ''))),
   ];
 

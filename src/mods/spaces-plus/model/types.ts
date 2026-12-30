@@ -100,6 +100,8 @@ export interface Body {
   machineName: string;
   systemId: string;
   systemName: string;
+  /** Helper's own reported Herdr space name when it differs from its root planet's system, or null. */
+  ownSpaceName: string | null;
   paneId: string | null;
   tabId: string | null;
   role: BodyRole;

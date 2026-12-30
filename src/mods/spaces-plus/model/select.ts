@@ -54,6 +54,7 @@ export interface FactoryIndex {
 interface RemoteHelperEntry {
   helper: Body;
   planet: Body;
+  system: System | null;
 }
 
 export interface SnapshotIndex {
@@ -63,7 +64,7 @@ export interface SnapshotIndex {
   bodyById: ReadonlyMap<string, Body>;
   moonsByParent: ReadonlyMap<string, readonly Body[]>;
   peersBySystem: ReadonlyMap<string, readonly Body[]>;
-  /** Helpers running on a machine whose root planet lives on a different machine. */
+  /** Bodies (planets or helpers) running on a machine whose placed system belongs to another machine. */
   remoteHelpersByMachine: ReadonlyMap<string, readonly RemoteHelperEntry[]>;
   factoryById: ReadonlyMap<string, Factory>;
   factoryIndexById: ReadonlyMap<string, FactoryIndex>;
@@ -397,22 +398,26 @@ export function indexSnapshot(snapshot: SpacesPlusSnapshot): SnapshotIndex {
 
   const remoteHelpersByMachine = new Map<string, RemoteHelperEntry[]>();
   for (const body of snapshot.bodies) {
-    if (body.role !== 'moon' || body.parentId === null) continue;
-    let current: Body = body;
-    const visited = new Set<string>([body.id]);
-    while (current.role === 'moon' && current.parentId !== null) {
-      if (visited.has(current.parentId)) break;
-      visited.add(current.parentId);
-      const parent = bodyById.get(current.parentId);
-      if (parent === undefined) break;
-      current = parent;
+    let rootPlanet: Body = body;
+    if (body.role === 'moon' && body.parentId !== null) {
+      const visited = new Set<string>([body.id]);
+      while (rootPlanet.role === 'moon' && rootPlanet.parentId !== null) {
+        if (visited.has(rootPlanet.parentId)) break;
+        visited.add(rootPlanet.parentId);
+        const parent = bodyById.get(rootPlanet.parentId);
+        if (parent === undefined) break;
+        rootPlanet = parent;
+      }
     }
-    if (current.machineId !== body.machineId) {
+    const placedSystem = systemById.get(body.systemId) ?? null;
+    const placedMachineId = placedSystem?.machineId ?? rootPlanet.machineId;
+    if (placedMachineId !== body.machineId) {
+      const entry: RemoteHelperEntry = { helper: body, planet: rootPlanet, system: placedSystem };
       const list = remoteHelpersByMachine.get(body.machineId);
       if (list !== undefined) {
-        list.push({ helper: body, planet: current });
+        list.push(entry);
       } else {
-        remoteHelpersByMachine.set(body.machineId, [{ helper: body, planet: current }]);
+        remoteHelpersByMachine.set(body.machineId, [entry]);
       }
     }
   }

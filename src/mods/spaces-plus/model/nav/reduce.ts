@@ -178,8 +178,11 @@ function reduceNav(
 
     case 'zoom-body': {
       const body = index.bodyById.get(action.bodyId);
-      const machineId = body?.machineId ?? currentMachineId(state.camera);
       const systemId = body?.systemId ?? currentSystemId(state.camera);
+      const machineId =
+        (systemId !== null ? index.systemById.get(systemId)?.machineId : undefined) ??
+        body?.machineId ??
+        currentMachineId(state.camera);
       return {
         ...state,
         camera: {
@@ -221,12 +224,13 @@ function reduceNav(
       if (next === undefined) {
         return state;
       }
+      const nextMachineId = index.systemById.get(next.systemId)?.machineId ?? next.machineId;
       return {
         ...state,
         camera: {
           tab: 'universe',
           scale: 'planet',
-          machineId: next.machineId,
+          machineId: nextMachineId,
           systemId: next.systemId,
           bodyId: next.id,
         },

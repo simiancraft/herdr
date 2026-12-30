@@ -464,6 +464,7 @@ function createDraftFromTerminal(
     machineName,
     systemId: unassignedSystemIdOf(machineId),
     systemName: 'Unassigned',
+    ownSpaceName: null,
     paneId: agent?.pane ?? pane?.pane ?? null,
     tabId: agent?.tab ?? pane?.tab ?? term.tabLabel ?? null,
     role: 'planet',
@@ -536,6 +537,7 @@ function createDraftFromAgentFallback(agent: RawAgent, pane: RawPane | undefined
     machineName,
     systemId: unassignedSystemIdOf(machineId),
     systemName: 'Unassigned',
+    ownSpaceName: null,
     paneId: agent.pane ?? pane?.pane ?? null,
     tabId: agent.tab ?? pane?.tab ?? null,
     role: 'planet',
@@ -718,23 +720,6 @@ export function buildLiveSnapshot(input: LiveInput, nowMs: number): SpacesPlusSn
     );
   }
 
-  const unassignedMachines = new Set<string | null>();
-  for (const draft of bodyMap.values()) {
-    const resolvedSpace = resolveInheritedSpace(
-      draft.body.address,
-      spaceParentByAddress,
-      directSpaceByAddress,
-    );
-    if (resolvedSpace !== null) {
-      draft.body.systemId = `sys:${resolvedSpace.id}`;
-      draft.body.systemName = resolvedSpace.name;
-    } else {
-      draft.body.systemId = unassignedSystemIdOf(draft.body.machineId);
-      draft.body.systemName = 'Unassigned';
-      unassignedMachines.add(draft.machineKey);
-    }
-  }
-
   const allBodies: Body[] = Array.from(bodyMap.values(), (d) => d.body);
   const bodyById = new Map<string, Body>(allBodies.map((b) => [b.id, b]));
 
@@ -751,11 +736,56 @@ export function buildLiveSnapshot(input: LiveInput, nowMs: number): SpacesPlusSn
     return current;
   };
 
+  // Resolve systems for root planets first (direct space, else inherit through live parent chain,
+  // else per-machine Unassigned). Then bind every helper (moon) to its root planet's system for
+  // all counts and drawing while keeping any distinct own reported space on `ownSpaceName` (Amendment 4).
+  const unassignedMachines = new Set<string | null>();
+  for (const draft of bodyMap.values()) {
+    if (rootPlanetOf(draft.body) !== draft.body) continue;
+    const resolvedSpace = resolveInheritedSpace(
+      draft.body.address,
+      spaceParentByAddress,
+      directSpaceByAddress,
+    );
+    if (resolvedSpace !== null) {
+      draft.body.systemId = `sys:${resolvedSpace.id}`;
+      draft.body.systemName = resolvedSpace.name;
+    } else {
+      draft.body.systemId = unassignedSystemIdOf(draft.body.machineId);
+      draft.body.systemName = 'Unassigned';
+      unassignedMachines.add(draft.machineKey);
+    }
+    draft.body.ownSpaceName = null;
+  }
+
+  for (const draft of bodyMap.values()) {
+    const rootPlanet = rootPlanetOf(draft.body);
+    if (rootPlanet === draft.body) continue;
+    draft.body.systemId = rootPlanet.systemId;
+    draft.body.systemName = rootPlanet.systemName;
+    const ownDirectSpace = directSpaceByAddress.get(draft.body.address) ?? null;
+    draft.body.ownSpaceName =
+      ownDirectSpace !== null && `sys:${ownDirectSpace.id}` !== rootPlanet.systemId
+        ? ownDirectSpace.name
+        : null;
+  }
+
+  // Map every system id (real spaces and per-machine Unassigned systems) to the machine that owns it.
+  const systemMachineIdBySystemId = new Map<string, string>();
+  for (const space of input.spaces) {
+    systemMachineIdBySystemId.set(`sys:${space.id}`, machineIdOf(space.machine));
+  }
+  for (const machineKey of unassignedMachines) {
+    const mid = machineIdOf(machineKey);
+    systemMachineIdBySystemId.set(unassignedSystemIdOf(mid), mid);
+  }
+
   // Aggregate per-system and per-machine body counts in one single pass over allBodies.
-  // S6 contract rule:
+  // Amendment 4 contract rules:
   // - Every body is counted once in `totalAgents` (and `workingCount`) at the machine in its address.
-  // - Attention for a blocked helper is attributed where its root planet lives (that system and
-  //   that machine), keeping per-machine, per-system, and global attention totals exact.
+  // - A helper belongs to its root planet's system for every count and for drawing.
+  // - Attention for ANY blocked body (planet or helper) is attributed to the system it is placed in
+  //   and THAT system's machine, keeping per-machine, per-system, and global attention totals exact.
   interface SystemCounts {
     planetIds: string[];
     moonCount: number;
@@ -802,9 +832,9 @@ export function buildLiveSnapshot(input: LiveInput, nowMs: number): SpacesPlusSn
     if (b.status === 'working') ownMachine.workingCount += 1;
 
     if (b.status === 'blocked') {
-      const planet = rootPlanetOf(b);
-      ensureSystemCounts(planet.systemId).attentionCount += 1;
-      ensureMachineCounts(planet.machineId).attentionCount += 1;
+      sc.attentionCount += 1;
+      const placedMachineId = systemMachineIdBySystemId.get(b.systemId) ?? b.machineId;
+      ensureMachineCounts(placedMachineId).attentionCount += 1;
     }
   }
 
