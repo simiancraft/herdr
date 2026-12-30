@@ -16,11 +16,24 @@ concurrency:
   cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 jobs:
-  gate:
-    name: Gate
+  check:
+    # main's branch protection requires Biome and Build by name; rename them there too.
+    name: ${{ matrix.name }}
     # Draft pull requests skip CI; marking one ready runs it.
     if: github.event_name != 'pull_request' || github.event.pull_request.draft == false
     runs-on: ubuntu-latest
+    strategy:
+      # One failing check does not hide the others.
+      fail-fast: false
+      matrix:
+        include:
+          - name: Biome
+            script: ci:biome
+          # Builds src/ and fails if the committed mods differ from the result.
+          - name: Build
+            script: ci:build
+          - name: Tests
+            script: ci:test
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -34,5 +47,5 @@ jobs:
       - name: Install dependencies
         run: bun install --frozen-lockfile
 
-      - name: Gate
-        run: bun run gate
+      - name: ${{ matrix.name }}
+        run: bun run ${{ matrix.script }}

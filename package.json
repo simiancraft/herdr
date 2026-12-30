@@ -10,7 +10,10 @@
     "check": "tsc -p . && tsc -p src",
     "lint": "biome check --error-on-warnings .",
     "lint:fix": "biome check --write .",
-    "gate": "biome ci --error-on-warnings . && bun run check && bun scripts/build.ts --check && knip && bun test"
+    "ci:biome": "biome ci --error-on-warnings .",
+    "ci:build": "tsc -p src && bun scripts/build.ts --check",
+    "ci:test": "tsc -p . && knip && bun test",
+    "gate": "bun run ci:biome && bun run ci:build && bun run ci:test"
   },
   "devDependencies": {
     "@biomejs/biome": "2.6.12",
