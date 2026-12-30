@@ -165,7 +165,7 @@ describe('Universe views call-site pins (Review 9 step 6)', () => {
     const root = renderUniverseScale(makeUniverseProps(snap));
 
     for (const [id, expected] of [
-      ['machine-card-machine:local', '! 1 needs you'],
+      ['machine-card-local:', '! 1 needs you'],
       ['machine-card-machine:ash', '! 1 · Last known'],
       ['machine-card-machine:loom', '! 1 needs you'],
       ['machine-card-machine:mist', '! 1 needs you'],
@@ -199,7 +199,7 @@ describe('Universe views call-site pins (Review 9 step 6)', () => {
     };
     const snap = buildLiveSnapshot(input, NOW);
     const root = renderUniverseScale(makeUniverseProps(snap));
-    const localCard = findById(root, 'machine-card-machine:local');
+    const localCard = findById(root, 'machine-card-local:');
     expect(localCard).not.toBeNull();
     expect(collectText(localCard as RecordedNode)).toContain('! 1 · Last known');
     expect(collectText(localCard as RecordedNode)).not.toContain('! 1 needs you');
@@ -228,7 +228,7 @@ describe('Universe views call-site pins (Review 9 step 6)', () => {
     };
     const snap = buildLiveSnapshot(input, NOW);
     const root = renderGalaxyScale(
-      makeUniverseProps(snap, { scale: 'galaxy', machineId: 'machine:local' }),
+      makeUniverseProps(snap, { scale: 'galaxy', machineId: 'local:' }),
     );
     const sysCard = findById(root, 'system-card-sys:sp-local');
     expect(sysCard).not.toBeNull();
@@ -259,7 +259,7 @@ describe('Universe views call-site pins (Review 9 step 6)', () => {
     const root = renderSystemScale(
       makeUniverseProps(snap, {
         scale: 'system',
-        machineId: 'machine:local',
+        machineId: 'local:',
         systemId: 'sys:sp-1',
       }),
     );
@@ -293,7 +293,7 @@ describe('Universe views call-site pins (Review 9 step 6)', () => {
     const root = renderPlanetScale(
       makeUniverseProps(snap, {
         scale: 'planet',
-        machineId: 'machine:local',
+        machineId: 'local:',
         systemId: 'sys:sp-1',
         planetId: 'planet:t1',
       }),
@@ -325,7 +325,7 @@ describe('Universe views call-site pins (Review 9 step 6)', () => {
     const root = renderPlanetScale(
       makeUniverseProps(snap, {
         scale: 'planet',
-        machineId: 'machine:local',
+        machineId: 'local:',
         systemId: 'sys:sp-1',
         planetId: runner?.id ?? null,
       }),
@@ -359,7 +359,7 @@ describe('Universe views call-site pins (Review 9 step 6)', () => {
     const root = renderSystemScale(
       makeUniverseProps(snap, {
         scale: 'system',
-        machineId: 'machine:local',
+        machineId: 'local:',
         systemId: 'sys:sp-1',
         scan: 'attention',
       }),
@@ -402,7 +402,7 @@ describe('Universe views call-site pins (Review 9 step 6)', () => {
     const root = renderSystemScale(
       makeUniverseProps(snap, {
         scale: 'system',
-        machineId: 'machine:local',
+        machineId: 'local:',
         systemId: 'sys:sp-1',
       }),
     );
@@ -437,7 +437,7 @@ describe('Universe views call-site pins (Review 9 step 6)', () => {
     const root = renderPlanetScale(
       makeUniverseProps(snap, {
         scale: 'planet',
-        machineId: 'machine:local',
+        machineId: 'local:',
         systemId: 'sys:sp-1',
         planetId: 'planet:t1',
       }),
@@ -494,7 +494,7 @@ describe('Universe views call-site pins (Review 9 step 6)', () => {
     expect(ashTexts).toContain('Last known');
 
     const localGalaxy = renderGalaxyScale(
-      makeUniverseProps(snap, { scale: 'galaxy', machineId: 'machine:local' }),
+      makeUniverseProps(snap, { scale: 'galaxy', machineId: 'local:' }),
     );
     const localCard = findById(localGalaxy, 'system-card-sys:sp-local');
     expect(localCard).not.toBeNull();
@@ -535,7 +535,7 @@ describe('Universe views call-site pins (Review 9 step 6)', () => {
     const root = renderPlanetScale(
       makeUniverseProps(snap, {
         scale: 'planet',
-        machineId: 'machine:local',
+        machineId: 'local:',
         systemId: 'sys:sp-1',
         planetId: 'planet:t1',
       }),
@@ -648,7 +648,7 @@ describe('Universe views call-site pins (Review 9 step 6)', () => {
     const localRoot = renderSystemScale(
       makeUniverseProps(snap, {
         scale: 'system',
-        machineId: 'machine:local',
+        machineId: 'local:',
         systemId: 'sys:sp-local',
       }),
     );
@@ -707,7 +707,7 @@ describe('Universe views call-site pins (Review 9 step 6)', () => {
       lastCallArg(node, 'border_color') === color ||
       node.childNodes.some((c) => hasBorderColor(c, color));
     const galaxyRoot = renderGalaxyScale(
-      makeUniverseProps(snap, { scale: 'galaxy', machineId: 'machine:local' }),
+      makeUniverseProps(snap, { scale: 'galaxy', machineId: 'local:' }),
     );
     const sysCard = findById(galaxyRoot, 'system-card-sys:sp-1');
     expect(sysCard).not.toBeNull();
@@ -761,7 +761,7 @@ describe('Universe views call-site pins (Review 9 step 6)', () => {
     const narrowSysRoot = renderSystemScale(
       makeUniverseProps(wrappedSnap, {
         scale: 'system',
-        machineId: 'machine:local',
+        machineId: 'local:',
         systemId: 'sys:sp-1',
         canvasWidth: 650,
         canvasHeight: 535,
@@ -798,7 +798,7 @@ describe('Universe views call-site pins (Review 9 step 6)', () => {
     const sysRoot = renderSystemScale(
       makeUniverseProps(sysSnap, {
         scale: 'system',
-        machineId: 'machine:local',
+        machineId: 'local:',
         systemId: 'sys:sp-1',
         canvasWidth: 454,
         canvasHeight: 449,
@@ -857,7 +857,7 @@ describe('Universe views call-site pins (Review 9 step 6)', () => {
     const zoomRoot = renderPlanetScale(
       makeUniverseProps(tenSnap, {
         scale: 'planet',
-        machineId: 'machine:local',
+        machineId: 'local:',
         systemId: 'sys:sp-1',
         planetId: 'planet:t1',
         selection: { kind: 'body', bodyId: moon10?.id ?? '' },
@@ -917,7 +917,7 @@ describe('Universe views call-site pins (Review 9 step 6)', () => {
     const cardTenRoot = renderSystemScale(
       makeUniverseProps(cardTenSnap, {
         scale: 'system',
-        machineId: 'machine:local',
+        machineId: 'local:',
         systemId: 'sys:sp-1',
         selection: { kind: 'body', bodyId: cardMoon10?.id ?? '' },
         canvasWidth: 454,
@@ -973,7 +973,7 @@ describe('Universe views call-site pins (Review 9 step 6)', () => {
     const snap = buildLiveSnapshot(input, NOW);
 
     const galaxyRoot = renderGalaxyScale(
-      makeUniverseProps(snap, { scale: 'galaxy', machineId: 'machine:local' }),
+      makeUniverseProps(snap, { scale: 'galaxy', machineId: 'local:' }),
     );
     const folderSub = findById(galaxyRoot, 'sys-folder-sub-sys:sp-1');
     expect(folderSub).not.toBeNull();
@@ -984,7 +984,7 @@ describe('Universe views call-site pins (Review 9 step 6)', () => {
     const sysRoot = renderSystemScale(
       makeUniverseProps(snap, {
         scale: 'system',
-        machineId: 'machine:local',
+        machineId: 'local:',
         systemId: 'sys:sp-1',
         preferDirectoriesWhenEmpty: true,
       }),
@@ -998,7 +998,7 @@ describe('Universe views call-site pins (Review 9 step 6)', () => {
     const narrowDirRoot = renderSystemScale(
       makeUniverseProps(snap, {
         scale: 'system',
-        machineId: 'machine:local',
+        machineId: 'local:',
         systemId: 'sys:sp-1',
         canvasWidth: 540,
         preferDirectoriesWhenEmpty: true,
@@ -1032,7 +1032,7 @@ describe('Universe views call-site pins (Review 9 step 6)', () => {
     const compactDockRoot = renderSystemScale(
       makeUniverseProps(dockSnap, {
         scale: 'system',
-        machineId: 'machine:local',
+        machineId: 'local:',
         systemId: 'sys:sp-1',
         canvasWidth: 454,
         canvasHeight: 449,
@@ -1047,7 +1047,7 @@ describe('Universe views call-site pins (Review 9 step 6)', () => {
     const wideDockRoot = renderSystemScale(
       makeUniverseProps(dockSnap, {
         scale: 'system',
-        machineId: 'machine:local',
+        machineId: 'local:',
         systemId: 'sys:sp-1',
         canvasWidth: 1368,
         canvasHeight: 874,
@@ -1102,7 +1102,7 @@ describe('Universe views call-site pins (Review 9 step 6)', () => {
     const mixedWideRoot = renderSystemScale(
       makeUniverseProps(mixedSnap, {
         scale: 'system',
-        machineId: 'machine:local',
+        machineId: 'local:',
         systemId: 'sys:sp-1',
         canvasWidth: 1368,
         canvasHeight: 874,
@@ -1145,7 +1145,7 @@ describe('Universe views call-site pins (Review 9 step 6)', () => {
     const mixedCompactRoot = renderSystemScale(
       makeUniverseProps(mixedSnap, {
         scale: 'system',
-        machineId: 'machine:local',
+        machineId: 'local:',
         systemId: 'sys:sp-1',
         canvasWidth: 454,
         canvasHeight: 449,
@@ -1174,7 +1174,7 @@ describe('Universe views call-site pins (Review 9 step 6)', () => {
     const allUnknownRoot = renderSystemScale(
       makeUniverseProps(allUnknownSnap, {
         scale: 'system',
-        machineId: 'machine:local',
+        machineId: 'local:',
         systemId: 'sys:sp-1',
         canvasWidth: 1368,
         canvasHeight: 874,
@@ -1189,7 +1189,7 @@ describe('Universe views call-site pins (Review 9 step 6)', () => {
     const ownershipRoot = renderSystemScale(
       makeUniverseProps(allUnknownSnap, {
         scale: 'system',
-        machineId: 'machine:local',
+        machineId: 'local:',
         systemId: 'sys:sp-1',
         scan: 'ownership',
       }),
@@ -1232,7 +1232,7 @@ describe('Universe views call-site pins (Review 9 step 6)', () => {
     const sysRoot = renderSystemScale(
       makeUniverseProps(snap, {
         scale: 'system',
-        machineId: 'machine:local',
+        machineId: 'local:',
         systemId: 'sys:sp-1',
       }),
     );

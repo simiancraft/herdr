@@ -32,6 +32,7 @@ import {
   resolveDirectSpaceFields,
   resolveInheritedSpace,
   resolveParentAddress,
+  spaceSystemIdOf,
   unassignedSystemIdOf,
 } from './draft.ts';
 import { isLiveTerminalState } from './parse.ts';
@@ -195,7 +196,7 @@ export function buildLiveSnapshot(input: LiveInput, nowMs: number): SpacesPlusSn
       directSpaceByAddress,
     );
     if (resolvedSpace !== null) {
-      draft.body.systemId = `sys:${resolvedSpace.id}`;
+      draft.body.systemId = spaceSystemIdOf(resolvedSpace.id);
       draft.body.systemName = resolvedSpace.name;
     } else {
       draft.body.systemId = unassignedSystemIdOf(draft.body.machineId);
@@ -212,7 +213,7 @@ export function buildLiveSnapshot(input: LiveInput, nowMs: number): SpacesPlusSn
     draft.body.systemName = rootPlanet.systemName;
     const ownDirectSpace = directSpaceByAddress.get(draft.body.address) ?? null;
     draft.body.ownSpaceName =
-      ownDirectSpace !== null && `sys:${ownDirectSpace.id}` !== rootPlanet.systemId
+      ownDirectSpace !== null && spaceSystemIdOf(ownDirectSpace.id) !== rootPlanet.systemId
         ? ownDirectSpace.name
         : null;
   }
@@ -220,7 +221,7 @@ export function buildLiveSnapshot(input: LiveInput, nowMs: number): SpacesPlusSn
   // Map every system id (real spaces and per-machine Unassigned systems) to the machine that owns it.
   const systemMachineIdBySystemId = new Map<string, string>();
   for (const space of input.spaces) {
-    systemMachineIdBySystemId.set(`sys:${space.id}`, machineIdOf(space.machine));
+    systemMachineIdBySystemId.set(spaceSystemIdOf(space.id), machineIdOf(space.machine));
   }
   for (const machineKey of unassignedMachines) {
     const mid = machineIdOf(machineKey);
@@ -332,7 +333,7 @@ export function buildLiveSnapshot(input: LiveInput, nowMs: number): SpacesPlusSn
 
   // Build Systems: real Herdr spaces first, then per-machine Unassigned systems when needed.
   const systems: System[] = input.spaces.map((space) => {
-    const sysId = `sys:${space.id}`;
+    const sysId = spaceSystemIdOf(space.id);
     const machineId = machineIdOf(space.machine);
     const machineName = machineLabelOf(space.machine);
     const counts = systemCounts.get(sysId);

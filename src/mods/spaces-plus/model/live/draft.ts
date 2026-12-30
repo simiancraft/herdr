@@ -24,22 +24,50 @@ export interface BodyDraft {
 }
 
 const BARE_TERMINAL_ID_RE = /^t\d[0-9a-z]*$/i;
+const LOCAL_MACHINE_ID = 'local:';
+const REMOTE_MACHINE_ID_PREFIX = 'machine:';
+const SPACE_SYSTEM_ID_PREFIX = 'sys:';
+const UNASSIGNED_SYSTEM_ID_PREFIX = 'unassigned:';
 
 export function machineKeyFromAddress(address: string): string | null {
   const slash = address.indexOf('/');
   return slash > 0 ? address.slice(0, slash) : null;
 }
 
+/**
+ * Builds the canonical id for a machine.
+ * This computer (`null`) gets `'local:'` while every named remote machine gets `'machine:<name>'`.
+ * The prefixes are disjoint, so no machine name (including `'local'`, `'local:'`, `'local/x'`,
+ * `''`, or a name with a colon) can collide with this computer or another machine.
+ */
 export function machineIdOf(machineKey: string | null): string {
-  return machineKey === null ? 'machine:local' : `machine:${machineKey}`;
+  return machineKey === null ? LOCAL_MACHINE_ID : `${REMOTE_MACHINE_ID_PREFIX}${machineKey}`;
+}
+
+/** Returns true if and only if `machineId` is this computer's canonical machine id. */
+export function isLocalMachineId(machineId: string): boolean {
+  return machineId === LOCAL_MACHINE_ID;
 }
 
 export function machineLabelOf(machineKey: string | null): string {
   return machineKey === null ? 'This computer' : machineKey;
 }
 
+/**
+ * Builds the canonical id for a real Herdr space system (`'sys:<spaceId>'`).
+ * Disjoint from `unassignedSystemIdOf` (`'unassigned:<machineId>'`), so no space id or machine
+ * name can forge another system's id.
+ */
+export function spaceSystemIdOf(spaceId: string): string {
+  return `${SPACE_SYSTEM_ID_PREFIX}${spaceId}`;
+}
+
+/**
+ * Builds the canonical id for a machine's Unassigned bucket (`'unassigned:<machineId>'`).
+ * Disjoint from `spaceSystemIdOf` (`'sys:<spaceId>'`).
+ */
 export function unassignedSystemIdOf(machineId: string): string {
-  return `sys:unassigned:${machineId}`;
+  return `${UNASSIGNED_SYSTEM_ID_PREFIX}${machineId}`;
 }
 
 function cleanTerminalTitle(title: string | null, address: string): string | null {
