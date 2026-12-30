@@ -267,7 +267,7 @@ describe('H10 hostile inputs across all external entry points', () => {
           expect(snap.bodies).toHaveLength(5);
           for (const b of snap.bodies) {
             expect(b.sinceMs).toBeNull();
-            expect(formatEventRowTime(b.sinceMs, NOW, 'Updated')).toBe('Updated: not reported');
+            expect(formatEventRowTime(b.sinceMs, NOW, 'Updated')).toBe('Updated: Not reported');
           }
         },
       },

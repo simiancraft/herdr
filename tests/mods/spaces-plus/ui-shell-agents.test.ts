@@ -866,4 +866,37 @@ describe('Shell and Agents views call-site pins (Review 9 step 6)', () => {
     });
     expect(collectText(withUnknownRoot)).toContain('? Unknown status');
   });
+
+  test('H12 (B14 & B5): left rail uses "cards" not "work orders" and "Board updated" not "Changed"', async () => {
+    const { buildDemoSnapshot } = await import('../../../src/mods/spaces-plus/model/demo.ts');
+    const demoSnap = buildDemoSnapshot(NOW);
+    const root = renderLeftRail({
+      t: uiTokens(),
+      snapshot: demoSnap,
+      index: indexSnapshot(demoSnap),
+      tab: 'factories',
+      scale: 'all',
+      scan: 'activity',
+      machineId: null,
+      systemId: null,
+      planetId: null,
+      factoryId: demoSnap.factories[0]?.id ?? null,
+      canGoBack: false,
+      isOverlay: false,
+      narrowWindow: false,
+      inspectorOpen: false,
+      factoryBoardConfigured: true,
+      replayEventId: null,
+      reducedMotion: true,
+      modePresentation: shellModePresentation('demo'),
+      nowMs: NOW,
+      handlers: NOOP_SHELL_HANDLERS,
+    });
+    const navFactories = findById(root, 'nav-factories');
+    expect(navFactories?.tooltipText).toContain('cards');
+    expect(navFactories?.tooltipText).not.toContain('work orders');
+    const texts = collectText(root);
+    expect(texts).toContain('Board updated');
+    expect(texts).not.toContain('Changed');
+  });
 });

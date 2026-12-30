@@ -334,3 +334,14 @@ export function formatExitCondition(condition: string): string {
   }
   return `${eventLabel} · ${guardLabel}`;
 }
+
+/**
+ * Formats the hover tooltip for a blueprint exit condition: carries the full wording first,
+ * followed by the exact raw blueprint expression on a second line so cut-off labels can always
+ * be read in words. Unfamiliar expressions kept verbatim by `formatExitCondition` are returned
+ * once without duplication.
+ */
+export function formatExitConditionTooltip(condition: string): string {
+  const worded = formatExitCondition(condition);
+  return worded === condition ? condition : `${worded}\n${condition}`;
+}

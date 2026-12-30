@@ -24,6 +24,18 @@ import {
   type RecordedNode,
 } from './kit-standin.ts';
 
+function findNodes(
+  node: RecordedNode,
+  pred: (n: RecordedNode) => boolean,
+  out: RecordedNode[] = [],
+): RecordedNode[] {
+  if (pred(node)) out.push(node);
+  for (const child of node.childNodes) {
+    findNodes(child, pred, out);
+  }
+  return out;
+}
+
 await installKitStandin();
 
 const { uiTokens } = await importMod<{ uiTokens: () => Record<string, string> }>('ui/theme.ts');
@@ -550,7 +562,9 @@ describe('Universe views call-site pins (Review 9 step 6)', () => {
     const orbitChip = findById(root, `orbit-moon-${relayId}`);
     expect(orbitChip).not.toBeNull();
     expect(collectText(orbitChip as RecordedNode)).toContain('Last known');
-    expect(lastCallArg(orbitChip as RecordedNode, 'border_color')).toBe(t.blocked);
+    expect(
+      lastCallArg((orbitChip as RecordedNode).childNodes[0] as RecordedNode, 'border_color'),
+    ).toBe(t.blocked);
 
     const satellite = findById(root, `satellite-planet:t1-${relayId}`);
     expect(satellite).not.toBeNull();
@@ -1258,7 +1272,9 @@ describe('Universe views call-site pins (Review 9 step 6)', () => {
 
     const relaySat = findById(sysRoot, `satellite-planet:t1-${relay?.id ?? ''}`);
     expect(relaySat).not.toBeNull();
-    expect(lastCallArg(relaySat as RecordedNode, 'border_color')).toBe(t.blocked);
+    expect(
+      lastCallArg((relaySat as RecordedNode).childNodes[0] as RecordedNode, 'border_color'),
+    ).toBe(t.blocked);
     expect(collectText(relaySat as RecordedNode)).toContain('!');
 
     // Quiet planet with no moons stays unmarked with no helper pill
@@ -1661,5 +1677,385 @@ describe('Universe views call-site pins (Review 9 step 6)', () => {
     expect(
       lastCallArg(findById(contextRoot, 'peer-col-p-unknown') as RecordedNode, 'opacity'),
     ).toBe(0.55);
+  });
+
+  test('H12 (A4): selected blocked and working moons keep their status ring inside an outer cyan selection rim at system and planet scale, and zoomed bodies show both without shifting', () => {
+    const t = uiTokens();
+    const snap = buildLiveSnapshot(
+      {
+        machines: [{ name: null, layout: 'ready' }],
+        spaces: [
+          {
+            id: 'sp-1',
+            name: 'Core',
+            named: true,
+            folder: null,
+            machine: null,
+            branch: null,
+            active: true,
+          },
+        ],
+        agents: [],
+        panes: [],
+        terminals: [
+          makeTerminal({
+            address: 't1',
+            name: 'Lead',
+            status: 'working',
+            spaceLabel: 'sp-1',
+          }),
+          makeTerminal({
+            address: 't2',
+            name: 'BlockedHelper',
+            parent: 't1',
+            status: 'blocked',
+            statusMessage: 'Approve write?',
+            blockedKind: 'permission',
+            spaceLabel: 'sp-1',
+          }),
+          makeTerminal({
+            address: 't4',
+            name: 'WorkingHelper',
+            parent: 't1',
+            status: 'working',
+            statusMessage: 'Running checks',
+            spaceLabel: 'sp-1',
+          }),
+          makeTerminal({
+            address: 't3',
+            name: 'BlockedLead',
+            status: 'blocked',
+            statusMessage: 'Need decision',
+            blockedKind: 'question',
+            spaceLabel: 'sp-1',
+          }),
+        ],
+      },
+      NOW,
+    );
+    const parent = snap.bodies.find((b) => b.address === 't1');
+    const blockedMoon = snap.bodies.find((b) => b.address === 't2');
+    const workingMoon = snap.bodies.find((b) => b.address === 't4');
+    const blockedLead = snap.bodies.find((b) => b.address === 't3');
+    const sys = snap.systems[0];
+    expect(parent && blockedMoon && workingMoon && blockedLead && sys).toBeTruthy();
+    if (!(parent && blockedMoon && workingMoon && blockedLead && sys)) return;
+
+    // 1. System scale: unselected vs selected blocked moon (outer cyan rim + inner blocked ring + ! badge, same footprint)
+    const sysUnselRoot = renderSystemScale(
+      makeUniverseProps(snap, {
+        scale: 'system',
+        machineId: sys.machineId,
+        systemId: sys.id,
+        selection: { kind: 'none' },
+      }),
+    );
+    const sysUnselBlockedSat = findById(
+      sysUnselRoot,
+      `satellite-${parent.id}-${blockedMoon.id}`,
+    ) as RecordedNode;
+    expect(lastCallArg(sysUnselBlockedSat, 'border_color')).toBe(t.transparent);
+
+    const sysBlockedSelRoot = renderSystemScale(
+      makeUniverseProps(snap, {
+        scale: 'system',
+        machineId: sys.machineId,
+        systemId: sys.id,
+        selection: { kind: 'body', bodyId: blockedMoon.id },
+      }),
+    );
+    const sysBlockedSat = findById(
+      sysBlockedSelRoot,
+      `satellite-${parent.id}-${blockedMoon.id}`,
+    ) as RecordedNode;
+    expect(sysBlockedSat).not.toBeNull();
+    // Same position and reserved size (zero shift on selection)
+    expect(lastCallArg(sysBlockedSat, 'left')).toBe(lastCallArg(sysUnselBlockedSat, 'left'));
+    expect(lastCallArg(sysBlockedSat, 'top')).toBe(lastCallArg(sysUnselBlockedSat, 'top'));
+    expect(lastCallArg(sysBlockedSat, 'size')).toBe(lastCallArg(sysUnselBlockedSat, 'size'));
+    // Outer cyan rim + inner blocked status ring + blocked ! badge
+    expect(lastCallArg(sysBlockedSat, 'border_color')).toBe(t.cyan);
+    const sysBlockedInner = sysBlockedSat.childNodes[0] as RecordedNode;
+    expect(lastCallArg(sysBlockedInner, 'border_color')).toBe(t.blocked);
+    expect(lastCallArg(sysBlockedInner, 'size')).toBeLessThan(
+      lastCallArg(sysBlockedSat, 'size') as number,
+    );
+    const sysSatBadge = findNodes(
+      sysBlockedSat,
+      (n) => n.childNodes.length === 0 && collectText(n).join('') === '!',
+    )[0];
+    expect(sysSatBadge).toBeDefined();
+    expect(lastCallArg(sysSatBadge as RecordedNode, 'bg')).toBe(t.blocked);
+
+    // System scale: selected WORKING moon keeps working status ring inside outer cyan rim
+    const sysWorkingSelRoot = renderSystemScale(
+      makeUniverseProps(snap, {
+        scale: 'system',
+        machineId: sys.machineId,
+        systemId: sys.id,
+        selection: { kind: 'body', bodyId: workingMoon.id },
+      }),
+    );
+    const sysWorkingSat = findById(
+      sysWorkingSelRoot,
+      `satellite-${parent.id}-${workingMoon.id}`,
+    ) as RecordedNode;
+    expect(lastCallArg(sysWorkingSat, 'border_color')).toBe(t.cyan);
+    expect(lastCallArg(sysWorkingSat.childNodes[0] as RecordedNode, 'border_color')).toBe(
+      t.working,
+    );
+
+    // 2. Planet scale (zoomed on parent): both satellite and direct moon chip keep status ring inside outer cyan rim
+    const planetBlockedSelRoot = renderPlanetScale(
+      makeUniverseProps(snap, {
+        scale: 'planet',
+        machineId: sys.machineId,
+        systemId: sys.id,
+        planetId: parent.id,
+        selection: { kind: 'body', bodyId: blockedMoon.id },
+      }),
+    );
+    const zoomBlockedSat = findById(
+      planetBlockedSelRoot,
+      `satellite-${parent.id}-${blockedMoon.id}`,
+    ) as RecordedNode;
+    expect(lastCallArg(zoomBlockedSat, 'border_color')).toBe(t.cyan);
+    expect(lastCallArg(zoomBlockedSat.childNodes[0] as RecordedNode, 'border_color')).toBe(
+      t.blocked,
+    );
+    const zoomSatBadge = findNodes(
+      zoomBlockedSat,
+      (n) => n.childNodes.length === 0 && collectText(n).join('') === '!',
+    )[0];
+    expect(zoomSatBadge).toBeDefined();
+    expect(lastCallArg(zoomSatBadge as RecordedNode, 'bg')).toBe(t.blocked);
+
+    const blockedChip = findById(
+      planetBlockedSelRoot,
+      `orbit-moon-${blockedMoon.id}`,
+    ) as RecordedNode;
+    expect(lastCallArg(blockedChip, 'border_color')).toBe(t.cyan);
+    expect(lastCallArg(blockedChip.childNodes[0] as RecordedNode, 'border_color')).toBe(t.blocked);
+    expect(lastCallArg(blockedChip.childNodes[0] as RecordedNode, 'bg')).toBe(t.cyanFill);
+    expect(collectText(blockedChip).join(' ')).toContain('Needs you');
+
+    const planetWorkingSelRoot = renderPlanetScale(
+      makeUniverseProps(snap, {
+        scale: 'planet',
+        machineId: sys.machineId,
+        systemId: sys.id,
+        planetId: parent.id,
+        selection: { kind: 'body', bodyId: workingMoon.id },
+      }),
+    );
+    const zoomWorkingSat = findById(
+      planetWorkingSelRoot,
+      `satellite-${parent.id}-${workingMoon.id}`,
+    ) as RecordedNode;
+    expect(lastCallArg(zoomWorkingSat, 'border_color')).toBe(t.cyan);
+    expect(lastCallArg(zoomWorkingSat.childNodes[0] as RecordedNode, 'border_color')).toBe(
+      t.working,
+    );
+    const workingChip = findById(
+      planetWorkingSelRoot,
+      `orbit-moon-${workingMoon.id}`,
+    ) as RecordedNode;
+    expect(lastCallArg(workingChip, 'border_color')).toBe(t.cyan);
+    expect(lastCallArg(workingChip.childNodes[0] as RecordedNode, 'border_color')).toBe(t.working);
+    expect(collectText(workingChip).join(' ')).toContain('Working');
+
+    // 3. Planet scale zoomed directly on a blocked body AND a working body:
+    // status/alert orbit keeps its own color; outer cyan selection rim sits OUTSIDE it
+    const zoomedBlockedRoot = renderPlanetScale(
+      makeUniverseProps(snap, {
+        scale: 'planet',
+        machineId: sys.machineId,
+        systemId: sys.id,
+        planetId: blockedLead.id,
+        selection: { kind: 'body', bodyId: blockedLead.id },
+      }),
+    );
+    const blockedOrbitSvg = findNodes(
+      zoomedBlockedRoot,
+      (n) => n.kind === 'svg',
+    )[0] as RecordedNode;
+    expect(blockedOrbitSvg).toBeDefined();
+    expect(lastCallArg(blockedOrbitSvg, 'text_color')).toBe(t.blocked);
+    const blockedOrbitSize = lastCallArg(blockedOrbitSvg, 'size') as number;
+    const blockedCyanRim = findNodes(
+      zoomedBlockedRoot,
+      (n) =>
+        lastCallArg(n, 'border_color') === t.cyan && typeof lastCallArg(n, 'size') === 'number',
+    )[0];
+    expect(blockedCyanRim).toBeDefined();
+    expect(lastCallArg(blockedCyanRim as RecordedNode, 'size') as number).toBeGreaterThan(
+      blockedOrbitSize,
+    );
+    const zoomedAlertBadge = findNodes(
+      zoomedBlockedRoot,
+      (n) => n.childNodes.length === 0 && collectText(n).join('') === '!',
+    )[0];
+    expect(zoomedAlertBadge).toBeDefined();
+    expect(lastCallArg(zoomedAlertBadge as RecordedNode, 'bg')).toBe(t.blocked);
+
+    const zoomedWorkingRoot = renderPlanetScale(
+      makeUniverseProps(snap, {
+        scale: 'planet',
+        machineId: sys.machineId,
+        systemId: sys.id,
+        planetId: parent.id,
+        selection: { kind: 'body', bodyId: parent.id },
+      }),
+    );
+    const workingOrbitSvg = findNodes(
+      zoomedWorkingRoot,
+      (n) => n.kind === 'svg',
+    )[0] as RecordedNode;
+    expect(lastCallArg(workingOrbitSvg, 'text_color')).toBe(t.working);
+    const workingOrbitSize = lastCallArg(workingOrbitSvg, 'size') as number;
+    const workingCyanRim = findNodes(
+      zoomedWorkingRoot,
+      (n) =>
+        lastCallArg(n, 'border_color') === t.cyan && typeof lastCallArg(n, 'size') === 'number',
+    )[0];
+    expect(workingCyanRim).toBeDefined();
+    expect(lastCallArg(workingCyanRim as RecordedNode, 'size') as number).toBeGreaterThan(
+      workingOrbitSize,
+    );
+  });
+
+  test('H12 (B1): mixed unavailable/live request marks explain the split on hover across Machine card, System row, and System card', () => {
+    const snap = buildLiveSnapshot(
+      {
+        machines: [
+          { name: null, layout: 'ready' },
+          { name: 'remote-off', layout: 'unavailable' },
+        ],
+        spaces: [
+          {
+            id: 'sp-1',
+            name: 'Core',
+            named: true,
+            folder: null,
+            machine: null,
+            branch: null,
+            active: true,
+          },
+        ],
+        agents: [],
+        panes: [],
+        terminals: [
+          makeTerminal({
+            address: 't1',
+            name: 'LocalBlocked',
+            status: 'blocked',
+            statusMessage: 'Local request',
+            blockedKind: 'permission',
+            spaceLabel: 'sp-1',
+          }),
+          makeTerminal({
+            address: 'remote-off/t2',
+            name: 'RemoteHelperBlocked',
+            parent: 't1',
+            status: 'blocked',
+            statusMessage: 'Remote request',
+            blockedKind: 'question',
+          }),
+        ],
+      },
+      NOW,
+    );
+    const localMachine = snap.machines.find((m) => m.id === 'local:');
+    const sys = snap.systems.find((s) => s.id === 'sys:sp-1');
+    expect(localMachine && sys).toBeTruthy();
+    if (!(localMachine && sys)) return;
+    const expectedTip = '1 of 2 requests from unavailable hosts';
+
+    const universeRoot = renderUniverseScale(makeUniverseProps(snap, { scale: 'all' }));
+    const machineReq = findById(universeRoot, `machine-req-${localMachine.id}`);
+    expect(machineReq).not.toBeNull();
+    expect(machineReq?.tooltipText).toBe(expectedTip);
+
+    const sysRowReq = findById(universeRoot, `m-sys-req-${sys.id}`);
+    expect(sysRowReq).not.toBeNull();
+    expect(sysRowReq?.tooltipText).toBe(expectedTip);
+
+    const galaxyRoot = renderGalaxyScale(
+      makeUniverseProps(snap, { scale: 'galaxy', machineId: localMachine.id }),
+    );
+    const sysCardReq = findById(galaxyRoot, `sys-req-${sys.id}`);
+    expect(sysCardReq).not.toBeNull();
+    expect(sysCardReq?.tooltipText).toBe(expectedTip);
+  });
+
+  test('H12 (B14): empty system says "system" not "working group" and Demo dock says "Assigned card" and "Unknown"', async () => {
+    const { renderSystemDemoDock } = await importMod<{
+      renderSystemDemoDock: (props: Record<string, unknown>) => RecordedNode;
+    }>('ui/demo/dock.ts');
+
+    const emptySnap = buildLiveSnapshot(
+      {
+        machines: [{ name: null, layout: 'ready' }],
+        spaces: [
+          {
+            id: 'sp-empty',
+            name: 'Quiet',
+            named: true,
+            folder: null,
+            machine: null,
+            branch: null,
+            active: false,
+          },
+        ],
+        agents: [],
+        panes: [],
+        terminals: [],
+      },
+      NOW,
+    );
+    const emptySys = emptySnap.systems[0];
+    expect(emptySys).toBeDefined();
+    if (!emptySys) return;
+    const emptyRoot = renderSystemScale(
+      makeUniverseProps(emptySnap, {
+        scale: 'system',
+        machineId: emptySys.machineId,
+        systemId: emptySys.id,
+      }),
+    );
+    const emptyText = collectText(emptyRoot).join(' ');
+    expect(emptyText).toContain('No active agents in this system.');
+    expect(emptyText).not.toContain('working group');
+
+    const demoSnap = buildDemoSnapshot(NOW);
+    const sys0 = demoSnap.systems[0];
+    const peer0 = demoSnap.bodies.find((b) => b.id === sys0?.planetIds[0]);
+    const ex0 = demoSnap.exchanges[0];
+    expect(sys0 && peer0 && ex0).toBeTruthy();
+    if (!(sys0 && peer0 && ex0)) return;
+    const customDemo = {
+      ...demoSnap,
+      bodies: demoSnap.bodies.map((b) =>
+        b.id === peer0.id ? { ...b, cardNumber: 42, cardTitle: null } : b,
+      ),
+      exchanges: [{ ...ex0, atMs: Number.NaN }],
+    };
+    const dockRoot = renderSystemDemoDock({
+      t: uiTokens(),
+      sysExchanges: customDemo.exchanges,
+      assignedPeers: customDemo.bodies.filter(
+        (b) => sys0.planetIds.includes(b.id) && b.cardNumber !== null,
+      ),
+      sysWorkstations: customDemo.workstations,
+      expandedLists: new Set<string>(),
+      selection: { kind: 'none' },
+      nowMs: NOW,
+      handlers: NOOP_HANDLERS,
+    });
+    const dockTexts = collectText(dockRoot);
+    expect(dockTexts).toContain('Assigned card');
+    expect(dockTexts.join(' ')).not.toContain('work order');
+    expect(dockTexts).toContain('Unknown');
+    expect(dockTexts).not.toContain('unknown');
   });
 });

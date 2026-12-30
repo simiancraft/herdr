@@ -30,7 +30,7 @@ const NAV_ITEMS: readonly { id: TopTab; icon: string; label: string; tip: string
     id: 'factories',
     icon: ICONS.factory,
     label: 'Factories',
-    tip: 'Burndown production lines and work orders (2)',
+    tip: 'Burndown production lines and cards (2)',
   },
   {
     id: 'agents',
@@ -473,7 +473,7 @@ function renderFactoryRailCard(
           h_flex()
             .justify_between()
             .gap(6)
-            .child(div().flex_none().text_color(t.textDim).child('Changed'))
+            .child(div().flex_none().text_color(t.textDim).child('Board updated'))
             .child(
               div()
                 .text_color(t.textDim)

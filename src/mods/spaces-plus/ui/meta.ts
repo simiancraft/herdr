@@ -92,7 +92,7 @@ export const ISSUE_GLYPH_META: Record<IssueKind, IssueGlyphMeta> = {
   test: { glyph: '▲', label: 'Test', color: (t) => t.done },
   refactor: { glyph: '⬡', label: 'Refactor', color: (t) => t.kindRefactor },
   docs: { glyph: '▤', label: 'Docs', color: (t) => t.textMuted },
-  unknown: { glyph: '○', label: 'unknown', color: (t) => t.textDim },
+  unknown: { glyph: '○', label: 'Unknown', color: (t) => t.textDim },
 };
 
 /** Single source of truth for inline factory card color (shared by station cards and legend). */

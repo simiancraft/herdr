@@ -1065,10 +1065,10 @@ describe('Inspector and Factory views call-site pins (Review 9 step 6)', () => {
     const noPathRoot = renderBodyInspector(props, bodyNoPath);
     expect(findById(noPathRoot, `body-req-dir-${bodyNoPath.id}`)).toBeNull();
     expect(findById(noPathRoot, `insp-body-dir-${bodyNoPath.id}`)).toBeNull();
-    // P7: unknown model stays explicitly stated in the Body inspector
+    // P7: Unknown model stays explicitly stated in the Body inspector
     const noPathTexts = collectText(noPathRoot);
     expect(noPathTexts).toContain('Model');
-    expect(noPathTexts).toContain('unknown');
+    expect(noPathTexts).toContain('Unknown');
 
     // 3. System inspector Folder row passes full path to tailLine with full-path tooltip
     const sys = snap.systems.find((s) => s.id === 'sys:sp-1');
@@ -2577,10 +2577,622 @@ describe('Inspector and Factory views call-site pins (Review 9 step 6)', () => {
     const exit1Cond = exit1.childNodes[1] as RecordedNode;
     const exit2Cond = exit2.childNodes[1] as RecordedNode;
     expect(collectText(exit0Cond)).toEqual(['Fingerprint changed · line active']);
-    expect(exit0Cond.tooltipText).toBe('FINGERPRINT_CHANGED (lineActive)');
+    expect(exit0Cond.tooltipText).toBe(
+      'Fingerprint changed · line active\nFINGERPRINT_CHANGED (lineActive)',
+    );
     expect(collectText(exit1Cond)).toEqual(['All children closed · line active']);
-    expect(exit1Cond.tooltipText).toBe('ALL_CHILDREN_CLOSED (lineActive)');
+    expect(exit1Cond.tooltipText).toBe(
+      'All children closed · line active\nALL_CHILDREN_CLOSED (lineActive)',
+    );
     expect(collectText(exit2Cond)).toEqual(['CUSTOM_UNKNOWN_CODE (rawGuard)']);
     expect(exit2Cond.tooltipText).toBe('CUSTOM_UNKNOWN_CODE (rawGuard)');
+  });
+
+  test('H12 (B1): System inspector shows Needs you row with plain, Last known, and mixed hover split matching Machine inspector', () => {
+    const t = uiTokens();
+    const liveSnap = buildLiveSnapshot(
+      {
+        machines: [
+          { name: null, layout: 'ready' },
+          { name: 'remote-off', layout: 'unavailable' },
+        ],
+        spaces: [
+          {
+            id: 'sp-mix',
+            name: 'Mixed',
+            named: true,
+            folder: null,
+            machine: null,
+            branch: null,
+            active: true,
+          },
+          {
+            id: 'remote-off/sp-off',
+            name: 'UnavailOnly',
+            named: true,
+            folder: null,
+            machine: 'remote-off',
+            branch: null,
+            active: false,
+          },
+          {
+            id: 'sp-zero',
+            name: 'Quiet',
+            named: true,
+            folder: null,
+            machine: null,
+            branch: null,
+            active: false,
+          },
+        ],
+        agents: [],
+        panes: [],
+        terminals: [
+          makeTerminal({
+            address: 't1',
+            name: 'Lead',
+            status: 'blocked',
+            statusMessage: 'Local req',
+            blockedKind: 'permission',
+            spaceLabel: 'sp-mix',
+          }),
+          makeTerminal({
+            address: 'remote-off/t2',
+            name: 'Helper',
+            parent: 't1',
+            status: 'blocked',
+            statusMessage: 'Remote req',
+            blockedKind: 'question',
+          }),
+          makeTerminal({
+            address: 'remote-off/t3',
+            name: 'RemoteOnly',
+            status: 'blocked',
+            statusMessage: 'Unavail req',
+            blockedKind: 'auth',
+            spaceLabel: 'sp-off',
+          }),
+        ],
+      },
+      NOW,
+    );
+    const liveIdx = indexSnapshot(liveSnap);
+    const sysMix = liveSnap.systems.find((s) => s.id === 'sys:sp-mix');
+    const sysOff = liveSnap.systems.find((s) => s.id === 'sys:remote-off/sp-off');
+    const sysZero = liveSnap.systems.find((s) => s.id === 'sys:sp-zero');
+    expect(sysMix && sysOff && sysZero).toBeTruthy();
+    if (!(sysMix && sysOff && sysZero)) return;
+
+    const baseInspProps = {
+      t,
+      snapshot: liveSnap,
+      index: liveIdx,
+      selection: { kind: 'none' as const },
+      expandedLists: new Set<string>(),
+      laneSearchInput: makeFakeInputState(),
+      laneScrollHandle: null,
+      laneFilter: '',
+      family: null,
+      replayEventId: null,
+      nowMs: NOW,
+      handlers: NOOP_INSPECTOR_HANDLERS,
+    };
+
+    const mixSysRoot = renderSystemInspector(baseInspProps, sysMix);
+    const mixNeeds = findById(mixSysRoot, `insp-system-needs-${sysMix.id}`);
+    expect(mixNeeds).not.toBeNull();
+    expect(mixNeeds?.tooltipText).toBe('1 of 2 requests from unavailable hosts');
+    expect(collectText(mixSysRoot)).toContain('Needs you');
+
+    const offSysRoot = renderSystemInspector(baseInspProps, sysOff);
+    expect(collectText(offSysRoot)).toContain('1 · Last known');
+    expect(findById(offSysRoot, `insp-system-needs-${sysOff.id}`)).toBeNull();
+
+    const zeroSysRoot = renderSystemInspector(baseInspProps, sysZero);
+    expect(collectText(zeroSysRoot)).toContain('Needs you');
+  });
+
+  test('H12 (B2): parent mark (⑂) renders on station inline glyphs and station queue rows, not only the Unclassified tray', () => {
+    const t = uiTokens();
+    const parentCard: Card = {
+      id: 'card-parent',
+      itemType: 'issue',
+      repository: 'example/app',
+      number: 101,
+      title: 'Parent epic',
+      kind: 'feature',
+      kindSource: 'issue-type',
+      stationId: 'A2',
+      trackerState: 'open',
+      discrepancy: null,
+      flag: null,
+      isParent: true,
+      parentRepository: null,
+      parentNumber: null,
+      childKeys: ['example/app#102'],
+      childrenReported: 1,
+      blockedByKeys: [],
+      blockedByTotal: null,
+      waitReason: null,
+      placedAtMs: NOW - 60_000,
+      seatLabel: null,
+      bodyId: null,
+      worktreePath: null,
+      prNumber: null,
+      prUrl: null,
+      url: 'https://github.com/example/app/issues/101',
+      latestEvidence: null,
+    };
+    const leafCard: Card = {
+      ...parentCard,
+      id: 'card-leaf',
+      number: 102,
+      title: 'Leaf issue',
+      isParent: false,
+      parentRepository: 'example/app',
+      parentNumber: 101,
+      childKeys: [],
+      childrenReported: 0,
+    };
+
+    const inlineGlyphRoot = renderInlineCardGlyphs(t, 'fac-1', 'A2', [parentCard, leafCard], 0, {
+      selectedCardId: null,
+      familyCardIds: null,
+      onSelectIssue: () => {},
+    });
+    expect(collectText(findById(inlineGlyphRoot, 'fg-card-parent') as RecordedNode)).toContain('⑂');
+    expect(collectText(findById(inlineGlyphRoot, 'fg-card-leaf') as RecordedNode)).not.toContain(
+      '⑂',
+    );
+
+    const stA2: Station = {
+      id: 'A2',
+      code: 'A2',
+      label: 'Appraising',
+      phaseId: 'phase-intake',
+      column: 'delivery',
+      presence: 'board-and-blueprint',
+      role: 'work',
+      cardIds: [parentCard.id, leafCard.id],
+      oldestPlacedAtMs: NOW - 60_000,
+      exits: [],
+      metrics: { arrivals: null, departures: null, retries: null, waitingShare: null },
+    };
+    const fac: Factory = {
+      id: 'fac-1',
+      name: 'Core Factory',
+      repository: 'example/app',
+      boardLabel: 'Core Board',
+      blueprintVersion: 'burndown (test)',
+      blueprintMismatchNote: null,
+      sourceLabel: 'GitHub Projects v2',
+      refreshedAtMs: NOW,
+      boardUpdatedAtMs: NOW,
+      staleError: null,
+      lineState: 'unknown',
+      pauseReason: null,
+      driverLabel: null,
+      workforceOccupied: null,
+      workforceCapacity: null,
+      phases: [
+        {
+          id: 'phase-intake',
+          label: 'Intake',
+          column: 'delivery',
+          stationIds: ['A2'],
+          collapsedByDefault: false,
+        },
+      ],
+      stations: [stA2],
+      cards: [parentCard, leafCard],
+      unclassifiedCardIds: [],
+      decisionCount: 0,
+      discrepancyCount: 0,
+    };
+    const emptyLive = buildLiveSnapshot(
+      { machines: [], spaces: [], agents: [], panes: [], terminals: [] },
+      NOW,
+    );
+    const facSnap: SpacesPlusSnapshot = { ...emptyLive, factories: [fac] };
+    const facIdx = indexSnapshot(facSnap);
+    const fIdx = facIdx.factoryIndexById.get(fac.id);
+    expect(fIdx).toBeDefined();
+    if (!fIdx) return;
+
+    const stationRoot = renderStationInspector(
+      {
+        t,
+        snapshot: facSnap,
+        index: facIdx,
+        selection: { kind: 'none' as const },
+        expandedLists: new Set<string>(),
+        laneSearchInput: makeFakeInputState(),
+        laneScrollHandle: null,
+        laneFilter: '',
+        family: null,
+        replayEventId: null,
+        bodyActionsFor: (body: Body) => bodyActions(body, 'live', false),
+        attentionAssistFor: (hasBody: boolean) => attentionAssistAction(hasBody, 'live', false),
+        externalUrlActionFor: (url: string | null) => externalUrlAction(url, 'live', false),
+        eventsPresentation: eventsModePresentation('live'),
+        canvasHeight: 874,
+        nowMs: NOW,
+        handlers: NOOP_INSPECTOR_HANDLERS,
+      },
+      fac,
+      fIdx,
+      stA2,
+      [parentCard, leafCard],
+      false,
+    );
+    expect(collectText(findById(stationRoot, 'lane-row-card-parent') as RecordedNode)).toContain(
+      '⑂',
+    );
+    expect(collectText(findById(stationRoot, 'lane-row-card-leaf') as RecordedNode)).not.toContain(
+      '⑂',
+    );
+  });
+
+  test('H12 (B6): selected flagged and discrepancy cards in Unclassified tray keep their status color inside the cyan border', () => {
+    const t = uiTokens();
+    const baseCard: Card = {
+      id: 'card-flag',
+      itemType: 'issue',
+      repository: 'example/app',
+      number: 102,
+      title: 'Flagged item',
+      kind: 'feature',
+      kindSource: 'issue-type',
+      stationId: null,
+      trackerState: 'open',
+      discrepancy: null,
+      flag: 'decision',
+      isParent: false,
+      parentRepository: null,
+      parentNumber: null,
+      childKeys: [],
+      childrenReported: 0,
+      blockedByKeys: [],
+      blockedByTotal: null,
+      waitReason: null,
+      placedAtMs: NOW - 60_000,
+      seatLabel: null,
+      bodyId: null,
+      worktreePath: null,
+      prNumber: null,
+      prUrl: null,
+      url: 'https://github.com/example/app/issues/102',
+      latestEvidence: null,
+    };
+    const discCard: Card = {
+      ...baseCard,
+      id: 'card-disc',
+      discrepancy: 'Closed outside Done',
+      flag: 'discrepancy',
+    };
+    const fac: Factory = {
+      id: 'fac-1',
+      name: 'Core Factory',
+      repository: 'example/app',
+      boardLabel: 'Core Board',
+      blueprintVersion: 'burndown (test)',
+      blueprintMismatchNote: null,
+      sourceLabel: 'GitHub Projects v2',
+      refreshedAtMs: NOW,
+      boardUpdatedAtMs: NOW,
+      staleError: null,
+      lineState: 'unknown',
+      pauseReason: null,
+      driverLabel: null,
+      workforceOccupied: null,
+      workforceCapacity: null,
+      phases: [],
+      stations: [],
+      cards: [baseCard, discCard],
+      unclassifiedCardIds: [baseCard.id, discCard.id],
+      decisionCount: 0,
+      discrepancyCount: 1,
+    };
+
+    const trayFlagRoot = renderUnclassifiedTray(t, fac, [baseCard, discCard], {
+      selectedCardId: baseCard.id,
+      familyCardIds: null,
+      onSelectIssue: () => {},
+      onOpenUnclassified: () => {},
+    });
+    const selFlagChip = findById(trayFlagRoot, 'glyph-card-flag') as RecordedNode;
+    expect(lastCallArg(selFlagChip, 'border_color')).toBe(t.cyan);
+    expect(lastCallArg(selFlagChip, 'bg')).toBe(t.cyanFill);
+    expect(lastCallArg(selFlagChip, 'text_color')).toBe(t.cardFlag);
+
+    const trayDiscRoot = renderUnclassifiedTray(t, fac, [baseCard, discCard], {
+      selectedCardId: discCard.id,
+      familyCardIds: null,
+      onSelectIssue: () => {},
+      onOpenUnclassified: () => {},
+    });
+    const selDiscChip = findById(trayDiscRoot, 'glyph-card-disc') as RecordedNode;
+    expect(lastCallArg(selDiscChip, 'border_color')).toBe(t.cyan);
+    expect(lastCallArg(selDiscChip, 'bg')).toBe(t.cyanFill);
+    expect(lastCallArg(selDiscChip, 'text_color')).toBe(t.discrepancy);
+  });
+
+  test('H12 (B14): glossary casing for Needs you, Unknown (kind/model/context), and Not reported (Events row)', async () => {
+    const t = uiTokens();
+    const { contextMeter } = await importMod<{
+      contextMeter: (
+        tokens: Record<string, string>,
+        used: number | null,
+        capacity: number | null,
+        compact?: boolean,
+      ) => RecordedNode;
+    }>('ui/parts/badge.ts');
+    const { formatEventRowTime } = await import(
+      '../../../src/mods/spaces-plus/model/format/time.ts'
+    );
+
+    const liveSnap = buildLiveSnapshot(
+      {
+        machines: [{ name: null, layout: 'ready' }],
+        spaces: [
+          {
+            id: 'sp-1',
+            name: 'Core',
+            named: true,
+            folder: null,
+            machine: null,
+            branch: null,
+            active: true,
+          },
+        ],
+        agents: [],
+        panes: [],
+        terminals: [
+          makeTerminal({
+            address: 't1',
+            name: 'Lead',
+            status: 'blocked',
+            statusMessage: 'Approve?',
+            blockedKind: 'permission',
+            spaceLabel: 'sp-1',
+          }),
+        ],
+      },
+      NOW,
+    );
+    const liveIdx = indexSnapshot(liveSnap);
+    const baseInspProps = {
+      t,
+      snapshot: liveSnap,
+      index: liveIdx,
+      selection: { kind: 'none' as const },
+      expandedLists: new Set<string>(),
+      laneSearchInput: makeFakeInputState(),
+      laneScrollHandle: null,
+      laneFilter: '',
+      family: null,
+      replayEventId: null,
+      bodyActionsFor: (body: Body) => bodyActions(body, 'live', false),
+      attentionAssistFor: (hasBody: boolean) => attentionAssistAction(hasBody, 'live', false),
+      externalUrlActionFor: (url: string | null) => externalUrlAction(url, 'live', false),
+      eventsPresentation: eventsModePresentation('live'),
+      nowMs: NOW,
+      handlers: NOOP_INSPECTOR_HANDLERS,
+    };
+
+    const attnRoot = renderAttentionInspector(baseInspProps, liveSnap.attentionQueue);
+    expect(collectText(attnRoot)).toContain('Needs you (1)');
+    expect(collectText(attnRoot).join(' ')).not.toContain('Needs You');
+
+    const unkCard: Card = {
+      id: 'card-unk',
+      itemType: 'issue',
+      repository: null,
+      number: 109,
+      title: 'Mystery item',
+      kind: 'unknown',
+      kindSource: null,
+      stationId: null,
+      trackerState: 'open',
+      discrepancy: null,
+      flag: null,
+      isParent: false,
+      parentRepository: null,
+      parentNumber: null,
+      childKeys: [],
+      childrenReported: 0,
+      blockedByKeys: [],
+      blockedByTotal: null,
+      waitReason: null,
+      placedAtMs: NOW - 60_000,
+      seatLabel: null,
+      bodyId: null,
+      worktreePath: null,
+      prNumber: null,
+      prUrl: null,
+      url: null,
+      latestEvidence: null,
+    };
+    const fac: Factory = {
+      id: 'fac-1',
+      name: 'Core Factory',
+      repository: 'example/app',
+      boardLabel: 'Core Board',
+      blueprintVersion: 'burndown (test)',
+      blueprintMismatchNote: null,
+      sourceLabel: 'GitHub Projects v2',
+      refreshedAtMs: NOW,
+      boardUpdatedAtMs: NOW,
+      staleError: null,
+      lineState: 'unknown',
+      pauseReason: null,
+      driverLabel: null,
+      workforceOccupied: null,
+      workforceCapacity: null,
+      phases: [],
+      stations: [],
+      cards: [unkCard],
+      unclassifiedCardIds: [unkCard.id],
+      decisionCount: 0,
+      discrepancyCount: 0,
+    };
+    const facSnap: SpacesPlusSnapshot = { ...liveSnap, factories: [fac] };
+    const facIdx = indexSnapshot(facSnap);
+    const fIdx = facIdx.factoryIndexById.get(fac.id);
+    expect(fIdx).toBeDefined();
+    if (!fIdx) return;
+
+    const cardRoot = renderCardInspector(
+      { ...baseInspProps, snapshot: facSnap, index: facIdx },
+      fac,
+      fIdx,
+      unkCard,
+      null,
+    );
+    expect(collectText(cardRoot)).toContain('○ Unknown');
+    expect(collectText(cardRoot)).not.toContain('○ unknown');
+
+    expect(collectText(contextMeter(t, null, null))).toContain('Unknown');
+    expect(collectText(contextMeter(t, null, null))).not.toContain('unknown');
+    expect(formatEventRowTime(null, NOW, 'State since')).toBe('State since: Not reported');
+  });
+
+  test('H12 (exit hover): exit condition hover carries full wording then exact raw expression (unknown kept verbatim once)', () => {
+    const t = uiTokens();
+    const stA2: Station = {
+      id: 'A2',
+      code: 'A2',
+      label: 'Appraising',
+      phaseId: 'phase-intake',
+      column: 'delivery',
+      presence: 'board-and-blueprint',
+      role: 'work',
+      cardIds: [],
+      oldestPlacedAtMs: null,
+      exits: [
+        {
+          toStationId: 'T2',
+          label: 'Closed without code',
+          condition: 'APPRAISED (verdictIsClose and closesUnconfirmed)',
+        },
+        {
+          toStationId: 'P1',
+          label: 'Panel review',
+          condition: 'APPRAISED (verdictNeedsDecision)',
+        },
+        {
+          toStationId: 'routing.next',
+          label: 'Internal route',
+          condition: 'MERGED (prMergedIssueOpen)',
+        },
+        {
+          toStationId: 'UNKNOWN_TARGET',
+          label: 'Unfamiliar exit',
+          condition: 'CUSTOM_UNKNOWN_CODE (rawGuard)',
+        },
+      ],
+      metrics: { arrivals: null, departures: null, retries: null, waitingShare: null },
+    };
+    const stT2: Station = {
+      ...stA2,
+      id: 'T2',
+      code: 'T2',
+      label: 'Closed without code',
+      exits: [],
+    };
+    const stP1: Station = {
+      ...stA2,
+      id: 'P1',
+      code: 'P1',
+      label: 'Panel review',
+      presence: 'blueprint-only',
+      exits: [],
+    };
+    const fac: Factory = {
+      id: 'fac-1',
+      name: 'Core Factory',
+      repository: 'example/app',
+      boardLabel: 'Core Board',
+      blueprintVersion: 'burndown (test)',
+      blueprintMismatchNote: null,
+      sourceLabel: 'GitHub Projects v2',
+      refreshedAtMs: NOW,
+      boardUpdatedAtMs: NOW,
+      staleError: null,
+      lineState: 'unknown',
+      pauseReason: null,
+      driverLabel: null,
+      workforceOccupied: null,
+      workforceCapacity: null,
+      phases: [
+        {
+          id: 'phase-intake',
+          label: 'Intake',
+          column: 'delivery',
+          stationIds: ['A2', 'T2', 'P1'],
+          collapsedByDefault: false,
+        },
+      ],
+      stations: [stA2, stT2, stP1],
+      cards: [],
+      unclassifiedCardIds: [],
+      decisionCount: 0,
+      discrepancyCount: 0,
+    };
+    const emptyLive = buildLiveSnapshot(
+      { machines: [], spaces: [], agents: [], panes: [], terminals: [] },
+      NOW,
+    );
+    const facSnap: SpacesPlusSnapshot = { ...emptyLive, factories: [fac] };
+    const facIdx = indexSnapshot(facSnap);
+    const fIdx = facIdx.factoryIndexById.get(fac.id);
+    expect(fIdx).toBeDefined();
+    if (!fIdx) return;
+
+    const stationRoot = renderStationInspector(
+      {
+        t,
+        snapshot: facSnap,
+        index: facIdx,
+        selection: { kind: 'none' as const },
+        expandedLists: new Set<string>(),
+        laneSearchInput: makeFakeInputState(),
+        laneScrollHandle: null,
+        laneFilter: '',
+        family: null,
+        replayEventId: null,
+        bodyActionsFor: (body: Body) => bodyActions(body, 'live', false),
+        attentionAssistFor: (hasBody: boolean) => attentionAssistAction(hasBody, 'live', false),
+        externalUrlActionFor: (url: string | null) => externalUrlAction(url, 'live', false),
+        eventsPresentation: eventsModePresentation('live'),
+        canvasHeight: 874,
+        nowMs: NOW,
+        handlers: NOOP_INSPECTOR_HANDLERS,
+      },
+      fac,
+      fIdx,
+      stA2,
+      [],
+      false,
+    );
+
+    // Station target, unavailable target, and routing-step target all carry full wording then raw expression
+    const exit0 = findById(stationRoot, 'exit-link-A2-0') as RecordedNode;
+    expect((exit0.childNodes[1] as RecordedNode).tooltipText).toBe(
+      'Appraised · close verdict and no confirmation required\nAPPRAISED (verdictIsClose and closesUnconfirmed)',
+    );
+    const exit1 = findById(stationRoot, 'exit-link-A2-1') as RecordedNode;
+    expect((exit1.childNodes[1] as RecordedNode).tooltipText).toBe(
+      'Appraised · needs decision\nAPPRAISED (verdictNeedsDecision)',
+    );
+    const exit2 = findById(stationRoot, 'exit-link-A2-2') as RecordedNode;
+    expect((exit2.childNodes[1] as RecordedNode).tooltipText).toBe(
+      'Merged · PR merged, issue open\nMERGED (prMergedIssueOpen)',
+    );
+    // Unfamiliar expression stays verbatim without duplication
+    const exit3 = findById(stationRoot, 'exit-link-A2-3') as RecordedNode;
+    expect((exit3.childNodes[1] as RecordedNode).tooltipText).toBe(
+      'CUSTOM_UNKNOWN_CODE (rawGuard)',
+    );
   });
 });

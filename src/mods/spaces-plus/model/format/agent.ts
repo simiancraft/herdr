@@ -6,7 +6,7 @@
  * Imports ONLY canonical types from `../types.ts`, `./fleet.ts`, and `./request.ts`.
  */
 
-import type { Body, ScanMode, System } from '../types.ts';
+import type { Body, BodyRole, ScanMode, System } from '../types.ts';
 import { formatNeedsYouCount } from './fleet.ts';
 import { formatCountNoun, formatUnavailableLine } from './grammar.ts';
 import {
@@ -37,25 +37,27 @@ export function bodyLabel(body: Pick<Body, 'label' | 'role'>): string {
   }
 }
 
-/** Returns the glossary selection heading for a planet or moon role. */
-export function formatRoleHeading(role: Body['role']): string {
+/** Returns the glossary selection heading for a planet, moon, or missing (`null`) role. */
+export function formatRoleHeading(role: BodyRole | null): string {
   switch (role) {
     case 'planet':
       return 'Selected planet';
     case 'moon':
       return 'Selected moon';
+    case null:
+      return 'Selection';
   }
 }
 
 /**
- * Formats a reported or launch-inferred model string, returning `'unknown'`
+ * Formats a reported or launch-inferred model string, returning `'Unknown'`
  * when no model name is known.
  */
 export function formatModel(
   body: Pick<Body, 'modelName' | 'modelSource' | 'modelSizeLabel'>,
 ): string {
   const modelName = body.modelName?.trim() ?? '';
-  if (modelName.length === 0) return 'unknown';
+  if (modelName.length === 0) return 'Unknown';
   const size = body.modelSizeLabel?.trim() ?? '';
   const sizePart = size.length > 0 ? ` · ${size}` : '';
   const sourcePart =
@@ -75,9 +77,9 @@ export function formatSoftwareLine(
 ): string {
   const software = body.software?.trim() ?? '';
   const hasModel = (body.modelName?.trim() ?? '').length > 0;
-  if (software.length === 0 && !hasModel) return 'unknown';
-  if (software.length === 0) return `unknown · ${formatModel(body)}`;
-  if (!hasModel) return `${software} · model unknown`;
+  if (software.length === 0 && !hasModel) return 'Unknown';
+  if (software.length === 0) return `Unknown · ${formatModel(body)}`;
+  if (!hasModel) return `${software} · model Unknown`;
   return `${software} · ${formatModel(body)}`;
 }
 

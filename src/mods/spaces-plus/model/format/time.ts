@@ -33,7 +33,7 @@ export function formatAgeLabel(
   source?: 'agent' | 'terminal' | null,
 ): string {
   const age = formatAge(sinceMs, nowMs);
-  if (age === null) return 'unknown';
+  if (age === null) return 'Unknown';
   if (source === 'terminal') return `~${age} (est.)`;
   return age;
 }
@@ -94,7 +94,7 @@ export function formatClock(atMs: number): string {
 
 /** Formats an Events row timestamp, showing "Time not reported" when `atMs` is absent or invalid. */
 export function formatEventRowTime(atMs: number | null, nowMs: number, prefix: string): string {
-  if (atMs === null || !isValidEpochMs(atMs)) return `${prefix}: not reported`;
+  if (atMs === null || !isValidEpochMs(atMs)) return `${prefix}: Not reported`;
   const ago = formatAgeAgo(atMs, nowMs);
   return ago !== null
     ? `${prefix} ${formatClock(atMs)} · ${ago}`

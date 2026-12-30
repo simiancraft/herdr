@@ -65,6 +65,9 @@ export function planetVisual(
       .absolute()
       .top((frame - width) / 2)
       .left((frame - width) / 2);
+  const orbitColor =
+    alert || planet.status === 'working' || planet.unreadCompletion === true ? accent : t.textMuted;
+  const selectionRim = track + 12;
   const group = div()
     .relative()
     .size(frame)
@@ -72,19 +75,25 @@ export function planetVisual(
     .child(art(planetArtPath(planet.id), size))
     .when(cloudArt !== undefined, (el) => (cloudArt ? el.child(art(cloudArt, size)) : el))
     .when(ringArt !== undefined, (el) => (ringArt ? el.child(art(ringArt, size * 1.8)) : el))
+    .when(zoom, (el) =>
+      el.child(
+        div()
+          .absolute()
+          .left((frame - selectionRim) / 2)
+          .top((frame - selectionRim) / 2)
+          .size(selectionRim)
+          .rounded(selectionRim / 2)
+          .border(2)
+          .border_color(options.selected ? t.cyan : t.transparent),
+      ),
+    )
     .child(
       svg(ART.orbit)
         .size(track)
         .absolute()
         .left((frame - track) / 2)
         .top((frame - track) / 2)
-        .text_color(
-          alert || planet.status === 'working' || planet.unreadCompletion === true
-            ? accent
-            : options.selected
-              ? t.cyan
-              : t.textMuted,
-        )
+        .text_color(orbitColor)
         .opacity(alert ? 1 : 0.65)
         .when(!options.reducedMotion && planet.status === 'working', (el) =>
           el.loop('opacity', { from: 0.45, to: 1, period: 2600 }),
@@ -115,7 +124,13 @@ export function planetVisual(
     const diameter = moonLayout.diameter;
     const moonWaiting = options.isMoonWaiting(moon);
     const ready = moonWaiting || moon.status === 'error';
+    const moonSelected =
+      options.selectedMoonId !== null &&
+      options.selectedMoonId !== undefined &&
+      options.selectedMoonId === moon.id;
     const satelliteColor = moonWaiting ? t.blocked : STATUS_META[moon.status].color(t);
+    const innerDiameter = diameter - 6;
+    const statusBorderWidth = ready ? 2 : 1;
     group.child(
       div()
         .id(`satellite-${planet.id}-${moon.id}`)
@@ -124,9 +139,9 @@ export function planetVisual(
         .top(pos.top)
         .size(diameter)
         .rounded(diameter / 2)
-        .bg(t.canvasBg)
-        .border(ready ? 2 : 1)
-        .border_color(satelliteColor)
+        .p(1)
+        .border(2)
+        .border_color(moonSelected ? t.cyan : t.transparent)
         .cursor_pointer()
         .hover((s) => s.border_color(t.cyan).bg(t.hoverBg))
         .tooltip(`${moon.label} · ${STATUS_META[moon.status].label}`)
@@ -134,7 +149,15 @@ export function planetVisual(
           cx.stop_propagation();
           options.onSelectMoon?.(moon.id, cx);
         })
-        .child(image(planetThumbPath(moon.id)).size(diameter - (ready ? 4 : 2)))
+        .child(
+          div()
+            .size(innerDiameter)
+            .rounded(innerDiameter / 2)
+            .bg(t.canvasBg)
+            .border(statusBorderWidth)
+            .border_color(satelliteColor)
+            .child(image(planetThumbPath(moon.id)).size(innerDiameter - statusBorderWidth * 2)),
+        )
         .when(ready, (el) =>
           el.child(
             div()

@@ -101,32 +101,51 @@ export function renderPlanetScale(props: UniverseCanvasProps): NativeElement {
               .flex_wrap()
               .justify_center()
               .children(
-                moons.map((m) =>
-                  h_flex()
+                moons.map((m) => {
+                  const moonSelected =
+                    props.selection.kind === 'body' && props.selection.bodyId === m.id;
+                  const statusBorder = hasWaitingInSubtree(m, index)
+                    ? t.blocked
+                    : m.status === 'error'
+                      ? t.error
+                      : m.status === 'working'
+                        ? t.working
+                        : t.hairline;
+                  return div()
                     .id(`orbit-moon-${m.id}`)
-                    .px(10)
-                    .py(6)
-                    .gap(8)
-                    .items_center()
-                    .bg(t.panelDenseBg)
-                    .border(1)
-                    .border_color(hasWaitingInSubtree(m, index) ? t.blocked : t.hairline)
+                    .p(2)
+                    .border(2)
+                    .border_color(moonSelected ? t.cyan : t.transparent)
                     .cursor_pointer()
                     .hover((s) => s.border_color(t.cyan))
                     .on_click((_e, cx) => handlers.onZoomPlanet(m.id, cx))
                     .child(
-                      div().text_size(12.5).font_semibold().text_color(t.text).child(bodyLabel(m)),
-                    )
-                    .child(
-                      statusBadge(t, m.status, {
-                        compact: true,
-                        lastKnown: isHostUnavailable(m, index),
-                        ...(m.status === 'blocked' && m.sinceMs !== null
-                          ? { suffix: formatAgeLabel(m.sinceMs, nowMs, m.sinceSource) }
-                          : {}),
-                      }),
-                    ),
-                ),
+                      h_flex()
+                        .px(10)
+                        .py(6)
+                        .gap(8)
+                        .items_center()
+                        .bg(moonSelected ? t.cyanFill : t.panelDenseBg)
+                        .border(1)
+                        .border_color(statusBorder)
+                        .child(
+                          div()
+                            .text_size(12.5)
+                            .font_semibold()
+                            .text_color(t.text)
+                            .child(bodyLabel(m)),
+                        )
+                        .child(
+                          statusBadge(t, m.status, {
+                            compact: true,
+                            lastKnown: isHostUnavailable(m, index),
+                            ...(m.status === 'blocked' && m.sinceMs !== null
+                              ? { suffix: formatAgeLabel(m.sinceMs, nowMs, m.sinceSource) }
+                              : {}),
+                          }),
+                        ),
+                    );
+                }),
               ),
           ),
       ),

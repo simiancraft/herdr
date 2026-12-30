@@ -42,11 +42,11 @@ describe('formatAge', () => {
 });
 
 describe('formatAgeLabel', () => {
-  test('returns unknown when sinceMs is null regardless of source', () => {
-    expect(formatAgeLabel(null, NOW)).toBe('unknown');
-    expect(formatAgeLabel(null, NOW, null)).toBe('unknown');
-    expect(formatAgeLabel(null, NOW, 'agent')).toBe('unknown');
-    expect(formatAgeLabel(null, NOW, 'terminal')).toBe('unknown');
+  test('returns Unknown when sinceMs is null regardless of source', () => {
+    expect(formatAgeLabel(null, NOW)).toBe('Unknown');
+    expect(formatAgeLabel(null, NOW, null)).toBe('Unknown');
+    expect(formatAgeLabel(null, NOW, 'agent')).toBe('Unknown');
+    expect(formatAgeLabel(null, NOW, 'terminal')).toBe('Unknown');
   });
 
   test('marks terminal-sourced ages as estimated', () => {
@@ -122,9 +122,9 @@ describe('formatClock', () => {
       expect(formatAge(bad, NOW), `age(${bad})`).toBeNull();
       expect(formatShortAge(bad, NOW), `shortAge(${bad})`).toBeNull();
       expect(formatAgeAgo(bad, NOW), `ageAgo(${bad})`).toBeNull();
-      expect(formatAgeLabel(bad, NOW), `ageLabel(${bad})`).toBe('unknown');
+      expect(formatAgeLabel(bad, NOW), `ageLabel(${bad})`).toBe('Unknown');
       expect(formatEventRowTime(bad, NOW, 'Updated'), `eventRow(${bad})`).toBe(
-        'Updated: not reported',
+        'Updated: Not reported',
       );
       expect(formatEventInspectorTime(bad, NOW, 'State change'), `eventInsp(${bad})`).toEqual({
         value: 'Not reported',
@@ -137,7 +137,7 @@ describe('formatClock', () => {
 
 describe('formatEventRowTime and formatEventInspectorTime', () => {
   test('formats unreported event timestamps honestly without crashing or inventing a clock', () => {
-    expect(formatEventRowTime(null, NOW, 'State since')).toBe('State since: not reported');
+    expect(formatEventRowTime(null, NOW, 'State since')).toBe('State since: Not reported');
     expect(formatEventRowTime(NOW - 5 * MIN, NOW, 'State since')).toBe(
       `State since ${formatClock(NOW - 5 * MIN)} · 5m ago`,
     );

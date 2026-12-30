@@ -1,8 +1,12 @@
 import { h_flex, v_flex } from 'gpui-base';
 import type { NativeElement } from 'gpui-kit';
 import { div } from 'gpui-kit';
+import { formatMachineNeedsYouRow } from '../../model/format/fleet.ts';
 import { formatUnavailableLine } from '../../model/format/grammar.ts';
-import { isHostUnavailable } from '../../model/select/availability.ts';
+import {
+  isHostUnavailable,
+  summarizeSystemAttentionUnavailable,
+} from '../../model/select/availability.ts';
 import { sampleBodiesWithCap } from '../../model/select/sample.ts';
 import { hasWaitingInSubtree } from '../../model/select/subtree.ts';
 import type { System } from '../../model/types.ts';
@@ -26,6 +30,8 @@ export function renderSystemInspector(props: InspectorProps, sys: System): Nativ
   if (sys.folder === null) absentMeta.push('folder');
   if (sys.branch === null) absentMeta.push('branch');
   const unavailableLine = formatUnavailableLine(absentMeta);
+  const attentionSummary = summarizeSystemAttentionUnavailable(sys);
+  const needsYouRow = formatMachineNeedsYouRow(sys.attentionCount, attentionSummary);
 
   const body: NativeElement[] = [
     v_flex()
@@ -44,6 +50,17 @@ export function renderSystemInspector(props: InspectorProps, sys: System): Nativ
       })
       .when(sys.branch !== null, (el) => el.child(kvRow(t, 'Branch', sys.branch ?? '')))
       .child(kvRow(t, 'Moons', String(sys.moonCount)))
+      .child(
+        kvRow(
+          t,
+          'Needs you',
+          needsYouRow.value,
+          false,
+          needsYouRow.tooltip !== null
+            ? { id: `insp-system-needs-${sys.id}`, tooltip: needsYouRow.tooltip }
+            : undefined,
+        ),
+      )
       .when(unavailableLine !== null, (el) =>
         el.child(
           div()
