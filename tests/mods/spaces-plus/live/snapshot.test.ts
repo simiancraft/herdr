@@ -624,7 +624,7 @@ describe('buildLiveSnapshot', () => {
     expect(local?.lastSeenMs).toBeNull();
     expect(desk?.connection).toBe('loading');
     expect(desk?.lastSeenMs).toBeNull();
-    expect(vps?.connection).toBe('offline');
+    expect(vps?.connection).toBe('unavailable');
     expect(vps?.lastSeenMs).toBeNull();
     expect(orbiter?.connection).toBe('unknown');
     expect(orbiter?.lastSeenMs).toBeNull();
@@ -1995,7 +1995,7 @@ describe('buildLiveSnapshot', () => {
     expect(thisComputer?.attentionCount).toBe(0);
     expect(thisComputer?.systemIds).toEqual(['sys:sp-home']);
 
-    expect(namedLocal?.connection).toBe('offline');
+    expect(namedLocal?.connection).toBe('unavailable');
     expect(namedLocal?.totalAgents).toBe(2);
     expect(namedLocal?.workingCount).toBe(1);
     expect(namedLocal?.attentionCount).toBe(1);

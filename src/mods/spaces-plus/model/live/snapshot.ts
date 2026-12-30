@@ -326,7 +326,7 @@ export function buildLiveSnapshot(input: LiveInput, nowMs: number): SpacesPlusSn
     } else {
       sc.moonCount += 1;
     }
-    const hostOffline = connectionByMachineId.get(b.machineId) === 'offline';
+    const hostOffline = connectionByMachineId.get(b.machineId) === 'unavailable';
     if (b.status === 'working') {
       if (hostOffline) {
         sc.lastKnownWorkingCount += 1;

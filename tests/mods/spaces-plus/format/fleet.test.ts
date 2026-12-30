@@ -14,7 +14,7 @@ import {
   formatMachineWorkingValue,
   formatSystemActivityLine,
   formatSystemWorkingPill,
-  OFFLINE_LAST_KNOWN_LABEL,
+  UNAVAILABLE_LAST_KNOWN_LABEL,
   WORKING_TOTAL_TOOLTIP,
 } from '../../../../src/mods/spaces-plus/model/format/fleet.ts';
 import { formatPresenceNote } from '../../../../src/mods/spaces-plus/model/format/station.ts';
@@ -27,9 +27,9 @@ const MIN = 60 * SEC;
 describe('formatConnection', () => {
   test('formats all four connection states and avoids "unknown ago"', () => {
     expect(formatConnection('connected', NOW, NOW)).toBe('Connected');
-    expect(formatConnection('offline', NOW - 12 * MIN, NOW)).toBe('Offline · 12m ago');
-    expect(formatConnection('offline', null, NOW)).toBe('Offline');
-    expect(formatConnection('offline', null, NOW)).not.toContain('unknown ago');
+    expect(formatConnection('unavailable', NOW - 12 * MIN, NOW)).toBe('Unavailable · 12m ago');
+    expect(formatConnection('unavailable', null, NOW)).toBe('Unavailable');
+    expect(formatConnection('unavailable', null, NOW)).not.toContain('unknown ago');
     expect(formatConnection('loading', null, NOW)).toBe('Loading layout…');
     expect(formatConnection('unknown', null, NOW)).toBe('Unknown');
   });
@@ -58,18 +58,18 @@ describe('Review 8 step 5 attention badges and working tooltip', () => {
     expect(formatAttentionBadge(1, false, { compact: true })).toBe('! 1');
     expect(formatAttentionBadge(2, false, { compact: true })).toBe('! 2');
     expect(formatAttentionBadge(1, true, { compact: true })).toBe('! 1 · Last known');
-    expect(OFFLINE_LAST_KNOWN_LABEL).toBe('Offline · Last known');
-    expect(WORKING_TOTAL_TOOLTIP).toBe('Agents reporting Working, excluding offline machines');
+    expect(UNAVAILABLE_LAST_KNOWN_LABEL).toBe('Unavailable · Last known');
+    expect(WORKING_TOTAL_TOOLTIP).toBe('Agents reporting Working, excluding unavailable machines');
   });
 
-  test('Review 9 step 2: formats offline machine Working/Needs-you rows and offline-host body status badges', () => {
-    // Machine inspector Working agents: always 'N · Last known' on offline machines (including 0)
-    expect(formatMachineWorkingValue(2, 'offline')).toBe('2 · Last known');
-    expect(formatMachineWorkingValue(0, 'offline')).toBe('0 · Last known');
+  test('Review 9 step 2: formats unavailable machine Working/Needs-you rows and unavailable-host body status badges', () => {
+    // Machine inspector Working agents: always 'N · Last known' on unavailable machines (including 0)
+    expect(formatMachineWorkingValue(2, 'unavailable')).toBe('2 · Last known');
+    expect(formatMachineWorkingValue(0, 'unavailable')).toBe('0 · Last known');
     expect(formatMachineWorkingValue(2, 'connected')).toBe('2');
     expect(formatMachineWorkingValue(0, 'unknown')).toBe('0');
 
-    // Machine inspector Needs you: Last known only when nonzero & all offline; mixed gets exact tooltip
+    // Machine inspector Needs you: Last known only when nonzero & all unavailable; mixed gets exact tooltip
     expect(
       formatMachineNeedsYouRow(1, {
         counted: 1,
@@ -85,7 +85,7 @@ describe('Review 8 step 5 attention badges and working tooltip', () => {
         allOffline: false,
         mixed: true,
       }),
-    ).toEqual({ value: '3', tooltip: '1 of 3 requests from offline hosts' });
+    ).toEqual({ value: '3', tooltip: '1 of 3 requests from unavailable hosts' });
     expect(
       formatMachineNeedsYouRow(0, {
         counted: 0,
@@ -206,8 +206,8 @@ describe('glossary hygiene', () => {
       }),
       formatCardNumber(null),
       formatConnection('connected', NOW, NOW),
-      formatConnection('offline', null, NOW),
-      formatConnection('offline', NOW - 3 * MIN, NOW),
+      formatConnection('unavailable', null, NOW),
+      formatConnection('unavailable', NOW - 3 * MIN, NOW),
       formatConnection('loading', null, NOW),
       formatConnection('unknown', null, NOW),
       formatPresenceNote('board-only')?.title ?? '',

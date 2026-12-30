@@ -403,6 +403,31 @@ describe('hasWaitingInSubtree and blockedHelpersBelow', () => {
       direct: 1,
       blocked: [cycleBlockedB],
     });
+
+    // Owed E3 pin (first-loop visited guard in summarizeHelpersBelow):
+    // a body listed among its own direct moons, or a direct moon listed twice under one parent,
+    // is counted at most once in direct, total, and blocked.
+    const selfParent = makeBody({
+      id: 'p-self',
+      address: 't-self',
+      role: 'planet',
+      status: 'working',
+    });
+    const dupDirectMoon = makeBody({
+      id: 'm-dup',
+      address: 't-dup',
+      role: 'moon',
+      parentId: 'p-self',
+      status: 'blocked',
+    });
+    const directGuardIdx = {
+      moonsByParent: makeBoundedMoonsMap([['p-self', [selfParent, dupDirectMoon, dupDirectMoon]]]),
+    };
+    expect(summarizeHelpersBelow('p-self', directGuardIdx)).toEqual({
+      total: 1,
+      direct: 1,
+      blocked: [dupDirectMoon],
+    });
   });
 
   test('Review 8 step 5 (S5): summarizeHelpersBelow counts every descendant once for planets and intermediate moons so planet totals sum to system moonCount', () => {
@@ -491,7 +516,7 @@ describe('hasWaitingInSubtree and blockedHelpersBelow', () => {
       id: 'm-offline',
       machineKey: 'offline',
       displayName: 'Offline',
-      connection: 'offline',
+      connection: 'unavailable',
       lastSeenMs: 500,
       gpuUtilization: null,
       systemIds: ['sys-offline', 'sys-offline-b'],

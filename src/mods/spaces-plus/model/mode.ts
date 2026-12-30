@@ -117,7 +117,7 @@ export function bodyActions(
     : isReplay
       ? { available: false, reason: 'Return to Live before pinning an agent' }
       : body.pinned === null
-        ? { available: false, reason: 'Pin is unavailable for agents without a pane' }
+        ? { available: false, reason: 'Pin state not reported by Herdr.' }
         : { available: true, tooltip: 'Pin agent to top of agent lists' };
 
   return {

@@ -28,8 +28,19 @@ const STATUS_PRIORITY: Record<AgentStatus, number> = {
 };
 
 /**
+ * Ordering rank for a body's status:
+ * `blocked (0) > error (1) > unseen/unreported done (2) > working (3) > seen done / idle (4) > unknown (5)`.
+ */
+export function bodyStatusRank(body: Pick<Body, 'status' | 'unreadCompletion'>): number {
+  if (body.status === 'done' && body.unreadCompletion === false) {
+    return STATUS_PRIORITY.idle;
+  }
+  return STATUS_PRIORITY[body.status];
+}
+
+/**
  * Priority order for bodies:
- * pinned first, then `blocked > error > done > working > idle`,
+ * pinned first, then `blocked > error > unseen/unreported done > working > seen done / idle > unknown`,
  * then oldest `sinceMs` first (nulls last), then `address` tiebreaker.
  */
 export function orderedBodies(bodies: readonly Body[]): Body[] {
@@ -37,8 +48,8 @@ export function orderedBodies(bodies: readonly Body[]): Body[] {
     const aPinned = a.pinned === true;
     const bPinned = b.pinned === true;
     if (aPinned !== bPinned) return aPinned ? -1 : 1;
-    const pa = STATUS_PRIORITY[a.status];
-    const pb = STATUS_PRIORITY[b.status];
+    const pa = bodyStatusRank(a);
+    const pb = bodyStatusRank(b);
     if (pa !== pb) return pa - pb;
     const sa = a.sinceMs ?? Number.MAX_SAFE_INTEGER;
     const sb = b.sinceMs ?? Number.MAX_SAFE_INTEGER;

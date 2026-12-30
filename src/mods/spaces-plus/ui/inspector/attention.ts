@@ -3,7 +3,7 @@ import type { NativeElement } from 'gpui-kit';
 import { div } from 'gpui-kit';
 import { ICONS } from '../../model/assets.ts';
 import { bodyLabel, describeBodyLocation } from '../../model/format/agent.ts';
-import { OFFLINE_LAST_KNOWN_LABEL } from '../../model/format/fleet.ts';
+import { UNAVAILABLE_LAST_KNOWN_LABEL } from '../../model/format/fleet.ts';
 import { formatRequestDirectory } from '../../model/format/path.ts';
 import { formatReportedRequest } from '../../model/format/request.ts';
 import { formatAgeLabel } from '../../model/format/time.ts';
@@ -96,7 +96,7 @@ export function renderAttentionInspector(
                   .text_size(11.5)
                   .font_medium()
                   .text_color(t.textMuted)
-                  .child(OFFLINE_LAST_KNOWN_LABEL),
+                  .child(UNAVAILABLE_LAST_KNOWN_LABEL),
               ),
             )
             .child(

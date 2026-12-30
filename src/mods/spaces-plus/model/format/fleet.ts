@@ -8,9 +8,9 @@ import type { ConnectionState } from '../types.ts';
 import { formatCountNoun } from './grammar.ts';
 import { formatAgeAgo } from './time.ts';
 
-export const WORKING_TOTAL_TOOLTIP = 'Agents reporting Working, excluding offline machines';
+export const WORKING_TOTAL_TOOLTIP = 'Agents reporting Working, excluding unavailable machines';
 
-export const OFFLINE_LAST_KNOWN_LABEL = 'Offline · Last known';
+export const UNAVAILABLE_LAST_KNOWN_LABEL = 'Unavailable · Last known';
 
 /** Formats an attention count with agreeing verb (`'1 needs you'`, `'0 need you'`, `'3 need you'`). */
 export function formatNeedsYouCount(count: number): string {
@@ -41,7 +41,7 @@ export function formatMachineWorkingValue(
   workingCount: number,
   connection: ConnectionState,
 ): string {
-  return connection === 'offline' ? `${workingCount} · Last known` : String(workingCount);
+  return connection === 'unavailable' ? `${workingCount} · Last known` : String(workingCount);
 }
 
 interface SystemWorkingPillText {
@@ -125,7 +125,7 @@ export function formatMachineNeedsYouRow(
   if (summary.mixed) {
     return {
       value: String(attentionCount),
-      tooltip: `${summary.offlineHostCount} of ${summary.counted} requests from offline hosts`,
+      tooltip: `${summary.offlineHostCount} of ${summary.counted} requests from unavailable hosts`,
     };
   }
   return { value: String(attentionCount), tooltip: null };
@@ -139,7 +139,7 @@ export function formatMachineSummary(systemCount: number, mappedElsewhereCount: 
 }
 
 /**
- * Formats machine connection status. Offline machines omit any timestamp suffix
+ * Formats machine connection status. Unavailable machines omit any timestamp suffix
  * when `lastSeenMs` is unavailable instead of rendering `'unknown ago'`.
  */
 export function formatConnection(
@@ -150,9 +150,9 @@ export function formatConnection(
   switch (connection) {
     case 'connected':
       return 'Connected';
-    case 'offline': {
+    case 'unavailable': {
       const ago = formatAgeAgo(lastSeenMs, nowMs);
-      return ago === null ? 'Offline' : `Offline · ${ago}`;
+      return ago === null ? 'Unavailable' : `Unavailable · ${ago}`;
     }
     case 'loading':
       return 'Loading layout…';

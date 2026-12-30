@@ -13,6 +13,8 @@ Find the agent that needs a hand without losing your place in a conversation. Op
 - **Agents** lists the same planets and moons. **Events** shows each agent’s latest reported state and when it began. In compact Events rows, look beside the state for the short terminal ID. Check the machine on the next line if two IDs match. Hover an event for the full title. The map stays current during inspection.
 - **Factories** maps a GitHub project onto the workflow. Select a station to see its cards, or choose **Exits** on a phase to trace possible routes. **Decisions** counts cards waiting for human decisions or help. Parked cards and blocked terminals have separate counts.
 
+**Unavailable** means Herdr couldn’t load a machine’s layout. Agents on that machine show their last known state and stay out of the live **Working** total. Their requests still count toward **Needs you** and read **Unavailable · Last known**. For a mixed count, hover over **Needs you** in the machine inspector to see how many requests come from unavailable hosts.
+
 The **Factories** view is built for boards whose statuses match the lanes in the [burndown blueprint](https://github.com/simiancraft/simiancraft-skills/tree/HEAD/skills/burn-down-github-issues). Each unmatched status appears as a **board-only station**. Spaces Plus skips discrepancy checks there because it cannot infer what that status means.
 
 Hover a card symbol or a station queue row for the card reference and full title. The symbol’s tooltip also explains any workflow flag. Rose means the card needs a decision or is in a dead-letter queue. Lilac means its tracker state conflicts with its station. These colors describe the workflow and do not indicate GitHub priority.
@@ -25,11 +27,13 @@ Click a planet or moon to inspect it. Choose **Zoom** for a closer view. In a sy
 
 A planet shows its model when known. Check the inspector if the model is missing. **No task reported** means the agent hasn’t supplied task text. A waiting agent with nothing to display reads **No message reported**.
 
+In **Agents**, pinned rows come first. Within each group, unseen results and results with no reported read status appear above **Working**. Once you’ve seen a result, it stays labeled **Finished** and sorts with **Idle**.
+
 Use **Back** or **Backspace** outside a text field. In **Agents** and **Events**, the first Back closes the row inspector and keeps your place. Press it again to return to the previous view. After inspecting a request, Back returns to **Needs you** near the request you opened. If you opened a card from a station, Back returns to its row.
 
 In a station, **Legal exits** lists possible next steps. Hover a shortened condition to read it, then select a linked destination to inspect that station. When only some exits fit, use **Prev** and **Next** to page through them or roll the wheel over an exit to move one row. The card queue scrolls separately. In a short window, scroll the summary to reach the exits.
 
-**Peek** shows the terminal. **Assist** opens it for interaction and leaves the answer to you. **Focus** takes you to its pane when available. **Pin** changes its pinned state. These four terminal actions are disabled while inspecting an event and in **Demo**.
+**Peek** shows the terminal. **Assist** opens it for interaction and leaves the answer to you. **Focus** takes you to its pane when available. **Pin** changes its pinned state. When Herdr doesn’t report the pin state, **Pin** is disabled and **Focus** may still be available. These four terminal actions are disabled while inspecting an event and in **Demo**.
 
 **Assist** opens over the Herdr window and can span neighboring panes. Its width and height are each 48 px smaller than the window, up to 780 × 520 px. Spaces Plus uses the pane size as a fallback only when it can’t read the window size.
 
