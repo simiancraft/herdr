@@ -40,15 +40,38 @@ function parseCardRefKey(key: string): { repository: string | null; number: numb
   };
 }
 
-/** Formats a canonical card ref as `#n` when in `currentRepository`, else `owner/repo#n`. */
-export function formatCardRefLabel(key: string, currentRepository: string | null): string {
+/**
+ * Formats a canonical card ref as `#n` when unambiguous within `currentRepository`,
+ * or `owner/repo#n` when the reference crosses repositories or its number is shared
+ * across multiple repositories on the current board (`ambiguousNumbers`).
+ */
+export function formatCardRefLabel(
+  key: string,
+  currentRepository: string | null,
+  ambiguousNumbers?: ReadonlySet<number>,
+): string {
   const { repository, number } = parseCardRefKey(key);
   if (number === null) return key;
   const current = currentRepository?.trim().toLowerCase() ?? '';
-  if (repository !== null && repository.toLowerCase() !== current) {
+  if (
+    repository !== null &&
+    (repository.toLowerCase() !== current || (ambiguousNumbers?.has(number) ?? false))
+  ) {
     return `${repository}#${number}`;
   }
   return `#${number}`;
+}
+
+/** Formats the family filter banner with singular/plural child count and qualified parent ref. */
+export function formatFamilyBannerText(
+  family: Pick<FamilySummary, 'familyKey' | 'childIssueIds'>,
+  currentRepository: string | null,
+  ambiguousNumbers?: ReadonlySet<number>,
+): string {
+  const count = family.childIssueIds.length;
+  const childWord = count === 1 ? 'child' : 'children';
+  const ref = formatCardRefLabel(family.familyKey, currentRepository, ambiguousNumbers);
+  return `⑂ Family filter · Parent ${ref} (${count} ${childWord} highlighted; unrelated work dimmed)`;
 }
 
 interface FamilyStationBreakdown {

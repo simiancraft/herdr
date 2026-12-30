@@ -42,6 +42,7 @@ import {
   cardRefKey,
   computeFamily,
   formatCardRefLabel,
+  formatFamilyBannerText,
 } from '../../../src/mods/spaces-plus/model/family.ts';
 import { indexSnapshot } from '../../../src/mods/spaces-plus/model/select.ts';
 import type { Card, Factory } from '../../../src/mods/spaces-plus/model/types.ts';
@@ -2434,6 +2435,58 @@ describe('Factory deterministic diagram routing (orderedDiagramPhases & selectDi
     // Ref label formatting omits repo when same repo, qualifies when cross-repo
     expect(formatCardRefLabel(`${repoA}#10`, repoA)).toBe('#10');
     expect(formatCardRefLabel(`${repoB}#11`, repoA)).toBe(`${repoB}#11`);
+
+    // Ambiguous numbers on this two-repo board: #7 and #10 exist in both repos; #11 only in repo-b
+    expect(fi?.ambiguousNumbers).toEqual(new Set([7, 10]));
+    expect(formatCardRefLabel(`${repoA}#10`, repoA, fi?.ambiguousNumbers)).toBe(`${repoA}#10`);
+    expect(formatCardRefLabel(`${repoB}#10`, repoB, fi?.ambiguousNumbers)).toBe(`${repoB}#10`);
+    expect(formatCardRefLabel(`${repoB}#11`, repoB, fi?.ambiguousNumbers)).toBe('#11');
+    // Cross-repo parent (repo-a#7 viewed from repo-b#11) always qualifies even without ambiguous set
+    expect(formatCardRefLabel(`${repoA}#7`, repoB, new Set())).toBe(`${repoA}#7`);
+    // Case-insensitive match stays compact when unambiguous
+    expect(formatCardRefLabel(`${repoA.toUpperCase()}#12`, repoA, fi?.ambiguousNumbers)).toBe(
+      '#12',
+    );
+    expect(formatCardRefLabel('draft', repoA, fi?.ambiguousNumbers)).toBe('draft');
+
+    // Family banner singular/plural child count and qualified parent ref
+    expect(formatFamilyBannerText(famB, factory.repository, fi?.ambiguousNumbers)).toBe(
+      `⑂ Family filter · Parent ${repoB}#7 (1 child highlighted; unrelated work dimmed)`,
+    );
+    expect(formatFamilyBannerText(famA, factory.repository, fi?.ambiguousNumbers)).toBe(
+      `⑂ Family filter · Parent ${repoA}#7 (2 children highlighted; unrelated work dimmed)`,
+    );
+    expect(
+      formatFamilyBannerText(
+        { familyKey: `${repoA}#7`, childIssueIds: [] },
+        repoA,
+        new Set<number>(),
+      ),
+    ).toBe('⑂ Family filter · Parent #7 (0 children highlighted; unrelated work dimmed)');
+
+    // Single-repo board has empty ambiguousNumbers and keeps compact '#N' labels
+    const singleRepoFactory = buildFactorySnapshot(
+      buildWalkthroughBPages(),
+      BURNDOWN_BLUEPRINT,
+      NOW,
+    );
+    const singleIndex = indexSnapshot({
+      mode: 'live',
+      capturedAtMs: NOW,
+      machines: [],
+      systems: [],
+      bodies: [],
+      exchanges: [],
+      workstations: [],
+      attentionQueue: [],
+      factories: [singleRepoFactory],
+      events: [],
+    });
+    const singleFi = singleIndex.factoryIndexById.get(singleRepoFactory.id);
+    expect(singleFi?.ambiguousNumbers.size).toBe(0);
+    expect(formatCardRefLabel(`${BASE_REPO}#101`, BASE_REPO, singleFi?.ambiguousNumbers)).toBe(
+      '#101',
+    );
   });
 
   test('M1b: cross-repo blockers stay repo-qualified (never collide with local issue #10) and missing parent repository is never guessed as local', () => {

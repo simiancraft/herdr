@@ -1,6 +1,7 @@
 import { h_flex, v_flex } from 'gpui-base';
 import type { Color, Context, NativeElement } from 'gpui-kit';
 import { div } from 'gpui-kit';
+import { formatCardRefLabel } from '../../model/family.ts';
 import { formatCardNumber, formatTokens } from '../../model/format.ts';
 import { contextBand } from '../../model/select.ts';
 import type { AgentStatus, BlockedKind, Card } from '../../model/types.ts';
@@ -135,6 +136,7 @@ export function issueGlyphChip(
     highlighted: boolean;
     dimmed: boolean;
     selected: boolean;
+    ambiguousNumbers?: ReadonlySet<number> | undefined;
     onClick: (cx: Context) => void;
   },
 ): NativeElement {
@@ -148,6 +150,15 @@ export function issueGlyphChip(
       : issue.urgent
         ? t.urgent
         : t.hairline;
+
+  const refLabel =
+    issue.number !== null
+      ? formatCardRefLabel(
+          issue.repository !== null ? `${issue.repository}#${issue.number}` : `#${issue.number}`,
+          issue.repository,
+          options.ambiguousNumbers,
+        )
+      : formatCardNumber(issue.number, issue.itemType);
 
   return h_flex()
     .id(`glyph-${issue.id}`)
@@ -164,7 +175,7 @@ export function issueGlyphChip(
     .when(options.dimmed, (el) => el.opacity(0.28))
     .hover((s) => s.border_color(t.cyan).bg(t.hoverBg))
     .tooltip(
-      `${formatCardNumber(issue.number, issue.itemType)} ${issue.title} (${meta.label}${issue.kindSource !== null ? ` · ${issue.kindSource}` : ''})`,
+      `${refLabel} ${issue.title} (${meta.label}${issue.kindSource !== null ? ` · ${issue.kindSource}` : ''})`,
     )
     .on_click((_e, cx) => {
       cx.stop_propagation();

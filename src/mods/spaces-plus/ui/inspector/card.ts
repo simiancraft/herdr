@@ -103,6 +103,16 @@ export function renderCardInspector(
   );
 
   if (parentCard) {
+    const parentRefLabel =
+      parentCard.number !== null
+        ? formatCardRefLabel(
+            parentCard.repository !== null
+              ? `${parentCard.repository}#${parentCard.number}`
+              : `#${parentCard.number}`,
+            card.repository,
+            factoryIndex.ambiguousNumbers,
+          )
+        : formatCardNumber(parentCard.number, parentCard.itemType);
     body.push(
       hairlineH(t),
       h_flex()
@@ -125,9 +135,7 @@ export function renderCardInspector(
             .text_size(12.5)
             .text_color(t.familyHighlight)
             .truncate()
-            .child(
-              `Parent ${formatCardNumber(parentCard.number, parentCard.itemType)} · ${parentCard.title}`,
-            ),
+            .child(`Parent ${parentRefLabel} · ${parentCard.title}`),
         )
         .child(div().flex_none().text_size(12).text_color(t.textMuted).child('Open')),
     );
@@ -143,7 +151,11 @@ export function renderCardInspector(
           div()
             .text_size(12.5)
             .text_color(t.textMuted)
-            .child(card.childKeys.map((k) => formatCardRefLabel(k, card.repository)).join(', ')),
+            .child(
+              card.childKeys
+                .map((k) => formatCardRefLabel(k, card.repository, factoryIndex.ambiguousNumbers))
+                .join(', '),
+            ),
         ),
     );
   }
@@ -172,7 +184,7 @@ export function renderCardInspector(
         tooltip:
           familyTargetKey === null
             ? 'Card has no parent or child family on this board'
-            : `Highlight parent ${formatCardRefLabel(familyTargetKey, card.repository)} and its children across stations`,
+            : `Highlight parent ${formatCardRefLabel(familyTargetKey, card.repository, factoryIndex.ambiguousNumbers)} and its children across stations`,
         onClick: (cx) => {
           if (familyTargetKey !== null) handlers.onShowFamily(familyTargetKey, cx);
         },

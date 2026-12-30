@@ -1,6 +1,7 @@
 import { h_flex, v_flex } from 'gpui-base';
 import type { NativeElement } from 'gpui-kit';
 import { div } from 'gpui-kit';
+import { formatCardRefLabel } from '../../model/family.ts';
 import { formatCardNumber } from '../../model/format.ts';
 import { sampleWithPriority } from '../../model/select.ts';
 import type { Card, Factory } from '../../model/types.ts';
@@ -24,6 +25,7 @@ export function renderInlineCardGlyphs(
   opts: {
     selectedCardId: string | null;
     familyCardIds: ReadonlySet<string> | null;
+    ambiguousNumbers?: ReadonlySet<number> | undefined;
     onSelectIssue: FactoryViewHandlers['onSelectIssue'];
   },
 ): NativeElement {
@@ -44,7 +46,15 @@ export function renderInlineCardGlyphs(
               : inFamily
                 ? t.familyHighlight
                 : meta.color(t);
-        const tip = `${formatCardNumber(card.number, card.itemType)} · ${card.title}${card.urgent ? ' [URGENT]' : ''}`;
+        const refLabel =
+          card.number !== null
+            ? formatCardRefLabel(
+                card.repository !== null ? `${card.repository}#${card.number}` : `#${card.number}`,
+                card.repository,
+                opts.ambiguousNumbers,
+              )
+            : formatCardNumber(card.number, card.itemType);
+        const tip = `${refLabel} · ${card.title}${card.urgent ? ' [URGENT]' : ''}`;
 
         return div()
           .id(`fg-${card.id}`)
@@ -86,6 +96,7 @@ export function renderUnclassifiedTray(
     selected: boolean;
     selectedCardId: string | null;
     familyCardIds: ReadonlySet<string> | null;
+    ambiguousNumbers?: ReadonlySet<number> | undefined;
     handlers: FactoryViewHandlers;
   },
 ): NativeElement {
@@ -158,6 +169,7 @@ export function renderUnclassifiedTray(
               highlighted: inFamily,
               dimmed: opts.familyCardIds !== null && !inFamily,
               selected: opts.selectedCardId === card.id,
+              ambiguousNumbers: opts.ambiguousNumbers,
               onClick: (cx) => opts.handlers.onSelectIssue(factory.id, card.id, null, cx),
             });
           }),
