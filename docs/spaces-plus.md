@@ -123,7 +123,9 @@ In the Factory, the glyph shape identifies the card kind. Its color can also fla
 
 At the widest scale, each machine has a name, connection indicator, working count, and attention count. Inside a galaxy, systems have stable positions. Summarize each with its name, active agents, subordinate count, and recent activity. Keep quiet systems visible. Selecting a machine reveals its systems in place. Zooming into one reveals individual agents.
 
-A disconnected machine’s counts are last known and stay out of live totals such as **Working**. **Needs you** includes every machine. Keep the request count visible beside the connection state, even while loading or when the connection is unknown. Mark a request **Offline · Last known** when its host machine is offline. Mark an offline machine’s badge **Last known** only when every request it counts comes from an offline host.
+Mark an agent’s status **Last known** when its host is offline. Exclude those agents from **Working** in both the rail and the system, even when the system’s machine is online. In an offline machine’s inspector, mark the **Working agents** count **Last known**, even at zero.
+
+**Needs you** includes every machine. Keep request counts visible while loading or when the connection is unknown. Mark each request from an offline host **Offline · Last known**. A machine or system badge and the inspector’s **Needs you** row read **Last known** only when they count at least one request and every request comes from an offline host. For a mixed count, leave the number plain and show how many requests come from offline hosts in the tooltip.
 
 Raise **Needs you** once per blocked planet or moon globally, in its placed system, and on that system’s machine. A blocked moon leaves its parent’s own status intact. If the moon runs on a different machine, its host lists the request without adding it to the host’s attention count.
 
@@ -175,6 +177,8 @@ Show the terminal address and software. A model name marked **(launch)** comes f
 - **History.** Keep scripted history in Demo. Live shows the latest report.
 - **Footer.** Peek, Assist, Focus, and Pin. Keep actions in fixed slots. Explain unavailable actions.
 
+**Task previews.** Only the planet card’s task line and the **Now** cell in **Agents** remove paired bold markers at word boundaries. Keep backticks, file patterns, and other punctuation intact. The inspector shows the message as reported. Show requests verbatim everywhere, including in previews.
+
 **Walkthrough A.** Open **Needs you**, select the waiting moon, and check its parent and terminal address. Choose **Assist** to open that terminal. The operator answers there. Clear the warning when the agent reports a new state.
 
 Peek is temporary. Focus takes the operator to an existing pane. An agent without a pane can still be a planet. Before Peek, Assist, Focus, or Pin, check the live terminal list once. If the target has stopped, run no command. Keep the map and selection in place and show **“This terminal is no longer running.”** above the bottom bar with **Dismiss**. If Herdr refuses a command after the check, its own notification reports the error. The temporary map may already have closed.
@@ -198,7 +202,7 @@ List planets and moons together across machines. Keep blocked requests near the 
 
 **Board access.** Run `gh api graphql` on the selected machine with its GitHub CLI sign-in. Read the project without writing to GitHub. Keep `board-config.json` and `factory-cache.json` private under `data/spaces-plus/` in the Herdr app home.
 
-**Cache.** On open, use a valid version 3 snapshot only when both the board address and machine match. Ignore a damaged file. The next successful save replaces it. If the new snapshot exceeds 1 MiB, skip caching it and say why. If the old file cannot be replaced, show the recovery notice.
+**Cache.** On open, use a valid version 3 snapshot only when both the board address and machine match. Ignore a damaged file. The next successful save replaces it. If the new snapshot exceeds 1 MiB, skip caching it and say why. If a write fails, show “Could not save the board cache this time. Live refreshes still work.” Only when the previous file was unreadable and the write also failed, show this notice instead.
 
 > Cache save failed. Remove data/spaces-plus/factory-cache.json from your Herdr home to let caching resume. Live refreshes still work.
 
@@ -216,7 +220,7 @@ When three columns no longer fit, use **Delivery**, **Carving**, and **Decisions
 
 An unmatched board status gets a neutral **board-only** station with an unknown role. Count its cards in the station and in the header’s board-only total. Explain the count on hover. Skip discrepancy checks there, even if the status is called Done.
 
-Keep **Unclassified** above the diagram for cards without a recorded station. A card of unknown kind stays in its station. **Decisions** counts Needs decision and Needs human. Parked stays separate.
+Keep **Unclassified** above the diagram for cards with no matching station. Include cards with no status and cards whose recorded status matches no board option. A card of unknown kind stays in its station. **Decisions** counts Needs decision and Needs human. Parked stays separate.
 
 ### Which arrows appear
 
