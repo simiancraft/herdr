@@ -2,6 +2,7 @@ import { describe, expect, test } from 'bun:test';
 import {
   buildLiveSnapshot,
   extractModelFromArgv,
+  isTerminalLiveInInput,
   parseRawTerminal,
 } from '../../../src/mods/spaces-plus/model/live.ts';
 import {
@@ -1924,5 +1925,46 @@ describe('buildLiveSnapshot', () => {
     expect(snap.events.some((e) => e.bodyId === 'planet:t0')).toBe(true);
     expect(snap.events.some((e) => e.bodyId === 'planet:t1')).toBe(true);
     expect(snap.events[snap.events.length - 1]?.bodyId).toBe('planet:t0');
+  });
+
+  test('Review 8 step 8: isTerminalLiveInInput agrees with buildLiveSnapshot across live, finished-with-agent, fallback-agent, and absent addresses', () => {
+    const input = makeInput({
+      machines: [{ name: null, layout: 'ready' }],
+      spaces: [makeSpace({ id: 'sp-a', name: 'Alpha', machine: null, active: true })],
+      terminals: [
+        makeTerminal({
+          address: 't-live',
+          state: 'live',
+          status: 'working',
+          spaceLabel: 'sp-a',
+        }),
+        makeTerminal({
+          address: 't-finished',
+          state: 'finished',
+          status: 'working',
+          spaceLabel: 'sp-a',
+        }),
+        makeTerminal({
+          address: 't-unknown-state',
+          state: 'unknown',
+          status: 'working',
+          spaceLabel: 'sp-a',
+        }),
+      ],
+      agents: [
+        makeAgent({ address: 't-live', space: 'sp-a', status: 'working' }),
+        makeAgent({ address: 't-finished', space: 'sp-a', status: 'working' }),
+        makeAgent({ address: 't-unknown-state', space: 'sp-a', status: 'working' }),
+        makeAgent({ address: 't-fallback', space: 'sp-a', status: 'working' }),
+      ],
+    });
+    const snap = buildLiveSnapshot(input, NOW);
+    const bodyAddresses = new Set(snap.bodies.map((b) => b.address));
+
+    for (const addr of ['t-live', 't-finished', 't-unknown-state', 't-fallback', 't-absent']) {
+      expect(isTerminalLiveInInput(addr, input.terminals, input.agents)).toBe(
+        bodyAddresses.has(addr),
+      );
+    }
   });
 });
