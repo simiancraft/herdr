@@ -1,7 +1,10 @@
 import { h_flex, v_flex } from 'gpui-base';
 import type { Color, NativeElement } from 'gpui-kit';
 import { div } from 'gpui-kit';
-import { estimatePhaseBlockHeight } from '../../model/factory/layout.ts';
+import {
+  estimateConfigNoticeHeight,
+  estimatePhaseBlockHeight,
+} from '../../model/factory/layout.ts';
 import type { DiagramEdge } from '../../model/factory/routes.ts';
 import { orderedDiagramPhases, selectDiagramEdges } from '../../model/factory/routes.ts';
 import { factoryTotals, summarizeNarrowBranches } from '../../model/factory/totals.ts';
@@ -65,7 +68,39 @@ function renderFactoryLegend(t: UiTokens): NativeElement {
 }
 
 export function renderFactoryCanvas(props: FactoryViewProps): NativeElement {
-  const { t, loadState, boardConfigControls, canvasHeight, nowMs, handlers } = props;
+  const configNotice = props.configNotice ?? null;
+  const noticeHeight = estimateConfigNoticeHeight(configNotice, props.canvasWidth);
+  const effectiveCanvasHeight = Math.max(0, props.canvasHeight - noticeHeight);
+  const stateBody = renderFactoryStateBody(props, effectiveCanvasHeight);
+
+  if (configNotice === null || configNotice.trim().length === 0) {
+    return stateBody;
+  }
+
+  const { t } = props;
+  return v_flex()
+    .size_full()
+    .min_h(0)
+    .child(
+      div()
+        .id('factory-config-notice')
+        .w_full()
+        .flex_none()
+        .px(16)
+        .py(8)
+        .bg(t.errorFill)
+        .border_b(1)
+        .border_color(t.error)
+        .whitespace_normal()
+        .text_size(12)
+        .text_color(t.error)
+        .child(configNotice),
+    )
+    .child(v_flex().w_full().flex_1().min_h(0).child(stateBody));
+}
+
+function renderFactoryStateBody(props: FactoryViewProps, canvasHeight: number): NativeElement {
+  const { t, loadState, boardConfigControls, nowMs, handlers } = props;
 
   if (boardConfigControls?.editing) {
     return renderBoardConfigForm(t, boardConfigControls, handlers, canvasHeight);

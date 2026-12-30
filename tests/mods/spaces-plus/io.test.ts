@@ -53,7 +53,10 @@ const {
   BOARD_CONFIG_VERSION,
   FACTORY_CACHE_VERSION,
   formatCacheNotice,
+  formatConfigSaveNotice,
+  formatUnreadableConfigNotice,
   loadBoardConfig,
+  loadBoardConfigDetailed,
   loadCachedFactory,
   MAX_CACHE_BYTES,
   saveBoardConfig,
@@ -955,7 +958,7 @@ describe('cache', () => {
     expect(await loadCachedFactory(boardUrl, null, invalidFactory.deps)).toBeNull();
   });
 
-  test('cache edge cases: unreadable (too large), cut, or corrupt cache counts as no cache and is overwritten by the next save', async () => {
+  test('S4 cache & settings edge cases: cut/corrupt readable files overwrite cleanly, unreadable prior files reject on CAS host and name the file to remove/move aside, transient failures name no file remedy', async () => {
     const boardUrl = 'https://github.com/orgs/example-org/projects/42';
     const freshEntry: CachedFactory = {
       url: boardUrl,
@@ -964,7 +967,7 @@ describe('cache', () => {
       factory: makeSampleFactory(),
     };
 
-    // 1. Cut/truncated JSON on disk counts as no cache and is cleanly overwritten on next save
+    // 1. Cut/truncated readable JSON on disk counts as no cache and is cleanly overwritten via CAS
     const cutStore = makeMemoryCache({
       [FACTORY_CACHE_PATH]: '{"version":3,"url":"https://github.com/orgs/example-org',
     });
@@ -973,39 +976,90 @@ describe('cache', () => {
     expect(cutSave.saved).toBe(true);
     expect(await loadCachedFactory(boardUrl, 'desk', cutStore.deps)).toEqual(freshEntry);
 
-    // 2. Corrupt JSON on disk counts as no cache and is cleanly overwritten on next save
+    // 2. Corrupt readable JSON on disk counts as no cache and is cleanly overwritten via CAS
     const corruptStore = makeMemoryCache({ [FACTORY_CACHE_PATH]: 'not-json!!!' });
     expect(await loadCachedFactory(boardUrl, 'desk', corruptStore.deps)).toBeNull();
     const corruptSave = await saveCachedFactory(freshEntry, corruptStore.deps);
     expect(corruptSave.saved).toBe(true);
     expect(await loadCachedFactory(boardUrl, 'desk', corruptStore.deps)).toEqual(freshEntry);
 
-    // 3. Unreadable / oversized (> 1 MiB) file where readTextFile throws counts as no cache
-    // and next save falls back to expected=null to overwrite cleanly
-    let unreadableOnDisk = true;
-    let storedText: string | null = null;
-    const seenExpected: (string | null)[] = [];
-    const unreadableDeps: CacheDeps = {
+    // 3. Unreadable / oversized (> 1 MiB) prior cache file on an honest compare-and-swap host:
+    // readTextFile rejects, writeTextFile(path, text, null) rejects because the file exists,
+    // file stays untouched, and notice names factory-cache.json to remove.
+    const rawOnDisk = new Map<string, string>([
+      [FACTORY_CACHE_PATH, 'oversized-prior-bytes'],
+      [BOARD_CONFIG_PATH, 'unreadable-config-bytes'],
+    ]);
+    const honestCasUnreadableDeps: CacheDeps = {
       appHome: () => TEST_HOME,
       checking: () => false,
-      readTextFile: () => {
-        if (unreadableOnDisk) {
+      readTextFile: (path) => {
+        if (rawOnDisk.has(path)) {
           return Promise.reject(new Error('file exceeds 1 MiB read limit'));
         }
-        return Promise.resolve(storedText);
+        return Promise.resolve(null);
       },
-      writeTextFile: (_path, text, expected) => {
-        seenExpected.push(expected);
-        unreadableOnDisk = false;
-        storedText = text;
+      writeTextFile: (path, text, expected) => {
+        const current = rawOnDisk.get(path) ?? null;
+        if (current !== expected) {
+          return Promise.reject(new Error('stale snapshot'));
+        }
+        rawOnDisk.set(path, text);
         return Promise.resolve(null);
       },
     };
-    expect(await loadCachedFactory(boardUrl, 'desk', unreadableDeps)).toBeNull();
-    const overwriteResult = await saveCachedFactory(freshEntry, unreadableDeps);
-    expect(overwriteResult.saved).toBe(true);
-    expect(seenExpected).toEqual([null]);
-    expect(await loadCachedFactory(boardUrl, 'desk', unreadableDeps)).toEqual(freshEntry);
+
+    expect(await loadCachedFactory(boardUrl, 'desk', honestCasUnreadableDeps)).toBeNull();
+    const unreadableCacheSave = await saveCachedFactory(freshEntry, honestCasUnreadableDeps);
+    expect(unreadableCacheSave).toEqual({
+      saved: false,
+      reason: 'unreadable-prior',
+      message: 'stale snapshot',
+    });
+    expect(rawOnDisk.get(FACTORY_CACHE_PATH)).toBe('oversized-prior-bytes');
+    expect(formatCacheNotice(unreadableCacheSave)).toBe(
+      'Cache save failed. Remove data/spaces-plus/factory-cache.json from your Herdr home to let caching resume. Live refreshes still work.',
+    );
+
+    // 4. Unreadable prior board-config.json on load and on replacement save:
+    const loadedConfig = await loadBoardConfigDetailed(honestCasUnreadableDeps);
+    expect(loadedConfig).toEqual({ config: null, unreadable: true });
+    expect(formatUnreadableConfigNotice()).toBe(
+      'Cannot read data/spaces-plus/board-config.json in your Herdr home. Move it aside, then save your settings again.',
+    );
+    const unreadableConfigSave = await saveBoardConfig(
+      { url: boardUrl, machine: 'desk' },
+      honestCasUnreadableDeps,
+    );
+    expect(unreadableConfigSave).toEqual({
+      saved: false,
+      reason: 'unreadable-prior',
+      message: 'stale snapshot',
+    });
+    expect(rawOnDisk.get(BOARD_CONFIG_PATH)).toBe('unreadable-config-bytes');
+    expect(formatConfigSaveNotice(unreadableConfigSave)).toBe(
+      'Settings apply only to this session. Move data/spaces-plus/board-config.json aside in your Herdr home, then save again.',
+    );
+
+    // 5. Ordinary transient write failure on board-config.json (readable/absent prior):
+    const transientConfigDeps: CacheDeps = {
+      ...makeMemoryCache().deps,
+      writeTextFile: () => Promise.reject(new Error('CAS conflict')),
+    };
+    const transientConfigSave = await saveBoardConfig(
+      { url: boardUrl, machine: null },
+      transientConfigDeps,
+    );
+    expect(transientConfigSave).toEqual({
+      saved: false,
+      reason: 'write-failed',
+      message: 'CAS conflict',
+    });
+    expect(formatConfigSaveNotice(transientConfigSave)).toBe(
+      'Could not save board settings this time. Changes apply only to this session.',
+    );
+    expect(formatConfigSaveNotice({ saved: true, bytes: 64 })).toBeNull();
+    expect(formatConfigSaveNotice({ saved: false, reason: 'checking' })).toBeNull();
   });
 
   test('never writes config or cache files when checking() is true', async () => {
@@ -1251,7 +1305,7 @@ describe('cache', () => {
     });
     expect(formatCacheNotice({ saved: false, reason: 'checking' })).toBeNull();
     expect(formatCacheNotice(failedRes)).toBe(
-      'Cache save failed. Remove data/spaces-plus/factory-cache.json from your Herdr home to let caching resume. Live refreshes still work.',
+      'Could not save the board cache this time. Live refreshes still work.',
     );
   });
 });

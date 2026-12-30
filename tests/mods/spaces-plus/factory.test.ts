@@ -8,6 +8,7 @@ import {
   computeBoardConfigLayout,
   computeStationQueueHeight,
   EMPTY_STRIP_H,
+  estimateConfigNoticeHeight,
   estimatePhaseBlockHeight,
   PHASE_BODY_PAD_Y,
   PHASE_HEADER_H,
@@ -3360,5 +3361,25 @@ describe('Factory deterministic diagram routing (orderedDiagramPhases & selectDi
     expect(partition.allUnavailable).toBe(false);
     expect(partition.fullStations.map((s) => s.id)).toEqual(['H1', 'H2']);
     expect(partition.emptyStations).toEqual([]);
+  });
+
+  test('S3: estimateConfigNoticeHeight deducts wrapped notice height at 650x340 while keeping Board settings Save & load reachable', () => {
+    expect(estimateConfigNoticeHeight(null, 454)).toBe(0);
+    expect(estimateConfigNoticeHeight('   ', 454)).toBe(0);
+
+    const longNotice =
+      'Settings apply only to this session. Move data/spaces-plus/board-config.json aside in your Herdr home, then save again.';
+    const narrowNoticeH = estimateConfigNoticeHeight(longNotice, 454);
+    const wideNoticeH = estimateConfigNoticeHeight(longNotice, 1368);
+    expect(narrowNoticeH).toBeGreaterThan(wideNoticeH);
+    expect(wideNoticeH).toBeGreaterThan(0);
+
+    // At 650x340 (canvas 454x254), deducting the wrapped strip leaves a bounded scrollable body + full header/footer
+    const remainingH = 254 - narrowNoticeH;
+    const budget = computeBoardConfigLayout(remainingH);
+    expect(budget.headerHeight).toBe(BOARD_CONFIG_HEADER_H);
+    expect(budget.footerHeight).toBe(BOARD_CONFIG_FOOTER_H);
+    expect(budget.bodyHeight).toBeGreaterThan(40);
+    expect(budget.cardHeight + budget.outerPadY * 2).toBeLessThanOrEqual(remainingH);
   });
 });

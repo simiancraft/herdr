@@ -17,7 +17,7 @@ import {
   shouldAutoRefreshFactory,
 } from '../model/factory/load.ts';
 import type { Factory } from '../model/types.ts';
-import type { BoardConfig, CachedFactory, SaveCacheResult } from './cache.ts';
+import type { BoardConfig, CachedFactory, LoadedBoardConfig, SaveCacheResult } from './cache.ts';
 
 interface CancellableTask {
   cancel(): void;
@@ -31,10 +31,13 @@ export interface FactoryLoaderHost {
 export interface FactoryLoaderDeps {
   fetchPages: (target: BoardTarget, options: { machine: string | null }) => Promise<unknown[]>;
   loadConfig: () => Promise<BoardConfig | null>;
-  saveConfig: (config: BoardConfig) => Promise<void>;
+  loadConfigDetailed?: () => Promise<LoadedBoardConfig>;
+  saveConfig: (config: BoardConfig) => Promise<SaveCacheResult> | Promise<void>;
   loadCache: (url: string, machine: string | null) => Promise<CachedFactory | null>;
   saveCache: (entry: CachedFactory) => Promise<SaveCacheResult>;
   formatCacheNotice: (result: SaveCacheResult) => string | null;
+  formatConfigSaveNotice?: (result: SaveCacheResult) => string | null;
+  formatUnreadableConfigNotice?: () => string;
   buildSnapshot: (pages: readonly unknown[], fetchedAtMs: number) => Factory;
   now: () => number;
   isChecking: () => boolean;
@@ -99,10 +102,19 @@ export class FactoryLoader {
     const saveGenAtStart = this.configSaveGeneration;
     this.initTask = host.spawn(async (asyncHost) => {
       try {
-        const config = await this.deps.loadConfig();
+        const loaded: LoadedBoardConfig = this.deps.loadConfigDetailed
+          ? await this.deps.loadConfigDetailed()
+          : { config: await this.deps.loadConfig(), unreadable: false };
         if (initGen !== this.initGeneration || saveGenAtStart !== this.configSaveGeneration) {
           return;
         }
+        if (loaded.unreadable) {
+          this.configNotice =
+            this.deps.formatUnreadableConfigNotice?.() ??
+            'Cannot read data/spaces-plus/board-config.json in your Herdr home. Move it aside, then save your settings again.';
+          asyncHost.notify();
+        }
+        const config = loaded.config;
         if (config === null) return;
         this.boardConfig = config;
         this.urlDraft = config.url;
@@ -271,21 +283,37 @@ export class FactoryLoader {
       this.loadState = { kind: 'never-loaded' };
       this.cacheNotice = null;
     }
-    this.configNotice = null;
     const saveGen = ++this.configSaveGeneration;
     host.notify();
 
     this.configSaveTask = host.spawn(async (asyncHost) => {
       try {
         try {
-          await this.deps.saveConfig(nextConfig);
+          const saveResult = await this.deps.saveConfig(nextConfig);
           if (saveGen === this.configSaveGeneration) {
-            this.configNotice = null;
+            if (saveResult !== undefined) {
+              this.configNotice =
+                this.deps.formatConfigSaveNotice?.(saveResult) ??
+                (saveResult.saved || saveResult.reason === 'checking'
+                  ? null
+                  : saveResult.reason === 'unreadable-prior'
+                    ? 'Settings apply only to this session. Move data/spaces-plus/board-config.json aside in your Herdr home, then save again.'
+                    : 'Could not save board settings this time. Changes apply only to this session.');
+            } else {
+              this.configNotice = null;
+            }
+            asyncHost.notify();
           }
-        } catch {
+        } catch (error) {
           if (saveGen === this.configSaveGeneration) {
+            const fallbackResult: SaveCacheResult = {
+              saved: false,
+              reason: 'write-failed',
+              message: error instanceof Error ? error.message : String(error),
+            };
             this.configNotice =
-              'Could not save board settings; this board is loaded for this session only.';
+              this.deps.formatConfigSaveNotice?.(fallbackResult) ??
+              'Could not save board settings this time. Changes apply only to this session.';
             asyncHost.notify();
           }
         }
