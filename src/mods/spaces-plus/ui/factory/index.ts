@@ -710,9 +710,28 @@ function renderReadyFactory(
         ),
     );
 
+  const cacheNoticeText = props.cacheNotice ?? null;
+  const cacheNoticeZone: NativeElement | null =
+    cacheNoticeText !== null
+      ? div()
+          .id('factory-cache-notice')
+          .w_full()
+          .min_w(0)
+          .px(12)
+          .py(6)
+          .bg(t.pausedFill)
+          .border(1)
+          .border_color(t.paused)
+          .whitespace_normal()
+          .text_size(12)
+          .text_color(t.textMuted)
+          .child(cacheNoticeText)
+      : null;
+
   return factoryWorkspaceLayout({
     pauseBannerZone,
     statusBannerZone,
+    cacheNoticeZone,
     headerZone,
     familyBannerZone,
     branchTabsZone,

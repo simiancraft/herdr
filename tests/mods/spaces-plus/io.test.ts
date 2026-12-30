@@ -23,9 +23,17 @@ await mock.module('herdr', () => ({
 const { fetchBoardPages, parseBoardUrl } = await import(
   '../../../src/mods/spaces-plus/io/github.ts'
 );
-const { loadBoardConfig, loadCachedFactory, saveBoardConfig, saveCachedFactory } = await import(
-  '../../../src/mods/spaces-plus/io/cache.ts'
-);
+const {
+  BOARD_CONFIG_VERSION,
+  FACTORY_CACHE_VERSION,
+  formatCacheNotice,
+  loadBoardConfig,
+  loadCachedFactory,
+  MAX_CACHE_BYTES,
+  saveBoardConfig,
+  saveCachedFactory,
+  utf8ByteLength,
+} = await import('../../../src/mods/spaces-plus/io/cache.ts');
 
 const TEST_HOME = '/home/me/.config/herdr-app';
 const BOARD_CONFIG_PATH = `${TEST_HOME}/data/spaces-plus/board-config.json`;
@@ -870,5 +878,209 @@ describe('cache', () => {
     );
 
     expect(writes).toHaveLength(0);
+  });
+
+  test('S8: cache schema version rejects missing/mismatched versions and corrupt cards, missing fetchedAtMs, bad field types, or empty config URL', async () => {
+    const boardUrl = 'https://github.com/orgs/example-org/projects/42';
+    const validEntry = {
+      version: FACTORY_CACHE_VERSION,
+      url: boardUrl,
+      machine: 'desk',
+      fetchedAtMs: 1_760_000_000_000,
+      factory: makeSampleFactory(),
+    };
+
+    // Baseline valid versioned entry loads cleanly
+    expect(
+      await loadCachedFactory(
+        boardUrl,
+        makeMemoryCache({ [FACTORY_CACHE_PATH]: JSON.stringify(validEntry) }).deps,
+      ),
+    ).not.toBeNull();
+
+    // Missing or mismatched cache version is rejected
+    for (const badVersion of [undefined, 1, FACTORY_CACHE_VERSION + 1, '2', null]) {
+      const payload = { ...validEntry, version: badVersion };
+      if (badVersion === undefined) {
+        delete (payload as Record<string, unknown>).version;
+      }
+      expect(
+        await loadCachedFactory(
+          boardUrl,
+          makeMemoryCache({ [FACTORY_CACHE_PATH]: JSON.stringify(payload) }).deps,
+        ),
+      ).toBeNull();
+    }
+
+    // C06: a single corrupt card alongside valid cards rejects the entire cache (never skips silently)
+    const corruptCardEntry = {
+      ...validEntry,
+      factory: {
+        ...validEntry.factory,
+        cards: [...validEntry.factory.cards, { id: 'bad-card', title: 42 }],
+      },
+    };
+    expect(
+      await loadCachedFactory(
+        boardUrl,
+        makeMemoryCache({ [FACTORY_CACHE_PATH]: JSON.stringify(corruptCardEntry) }).deps,
+      ),
+    ).toBeNull();
+
+    // C05: missing or non-finite fetchedAtMs is rejected
+    for (const badTime of [undefined, null, '1760000000000']) {
+      const payload: Record<string, unknown> = { ...validEntry, fetchedAtMs: badTime };
+      if (badTime === undefined) delete payload.fetchedAtMs;
+      expect(
+        await loadCachedFactory(
+          boardUrl,
+          makeMemoryCache({ [FACTORY_CACHE_PATH]: JSON.stringify(payload) }).deps,
+        ),
+      ).toBeNull();
+    }
+
+    // C04 & C09: invalid field types on Card and Factory are rejected
+    const badCardOverrides: Record<string, unknown>[] = [
+      { kind: 'not-a-kind' },
+      { itemType: 'unknown-type' },
+      { trackerState: 'merged' },
+      { flag: 'urgent' },
+      { blockedByTotal: -1 },
+      { blockedByTotal: 1.5 },
+      { isParent: 'yes' },
+      { childKeys: [123] },
+      { blockedByKeys: 'org/repo#1' },
+      { placedAtMs: 'yesterday' },
+    ];
+    for (const override of badCardOverrides) {
+      const badEntry = {
+        ...validEntry,
+        factory: {
+          ...validEntry.factory,
+          cards: [{ ...validEntry.factory.cards[0], ...override }],
+        },
+      };
+      expect(
+        await loadCachedFactory(
+          boardUrl,
+          makeMemoryCache({ [FACTORY_CACHE_PATH]: JSON.stringify(badEntry) }).deps,
+        ),
+      ).toBeNull();
+    }
+
+    const badFactoryOverrides: Record<string, unknown>[] = [
+      { decisionCount: '3' },
+      { lineState: 'broken' },
+      { refreshedAtMs: null },
+      { unclassifiedCardIds: [42] },
+    ];
+    for (const override of badFactoryOverrides) {
+      const badEntry = {
+        ...validEntry,
+        factory: { ...validEntry.factory, ...override },
+      };
+      expect(
+        await loadCachedFactory(
+          boardUrl,
+          makeMemoryCache({ [FACTORY_CACHE_PATH]: JSON.stringify(badEntry) }).deps,
+        ),
+      ).toBeNull();
+    }
+
+    // C07: empty/whitespace config URL and explicit wrong config version rejected; legacy unversioned config still accepted
+    for (const badConfig of [
+      { version: BOARD_CONFIG_VERSION, url: '', machine: null },
+      { version: BOARD_CONFIG_VERSION, url: '   ', machine: null },
+      { version: BOARD_CONFIG_VERSION + 1, url: boardUrl, machine: null },
+      { version: BOARD_CONFIG_VERSION, url: boardUrl, machine: '   ' },
+    ]) {
+      expect(
+        await loadBoardConfig(
+          makeMemoryCache({ [BOARD_CONFIG_PATH]: JSON.stringify(badConfig) }).deps,
+        ),
+      ).toBeNull();
+    }
+    expect(
+      await loadBoardConfig(
+        makeMemoryCache({
+          [BOARD_CONFIG_PATH]: JSON.stringify({ url: boardUrl, machine: null }),
+        }).deps,
+      ),
+    ).toEqual({ url: boardUrl, machine: null });
+  });
+
+  test('S9: writes compact JSON, refuses to write past the 1 MiB read limit, and formats a visible on-screen notice', async () => {
+    expect(utf8ByteLength('abc')).toBe(3);
+    expect(utf8ByteLength('é')).toBe(2);
+    expect(utf8ByteLength('◆')).toBe(3);
+    expect(utf8ByteLength('🟢')).toBe(4);
+
+    const { deps, writes } = makeMemoryCache();
+    const boardUrl = 'https://github.com/orgs/example-org/projects/42';
+    const entry: CachedFactory = {
+      url: boardUrl,
+      machine: null,
+      fetchedAtMs: 1_760_000_000_000,
+      factory: makeSampleFactory(),
+    };
+
+    const saved = await saveCachedFactory(entry, deps);
+    expect(saved.saved).toBe(true);
+    expect(formatCacheNotice(saved)).toBeNull();
+    const rawWritten = writes[0]?.text ?? '';
+    // Compact JSON has no pretty-printed indentation newlines
+    expect(rawWritten).not.toContain('\n  ');
+    expect(JSON.parse(rawWritten).version).toBe(FACTORY_CACHE_VERSION);
+    expect(utf8ByteLength(rawWritten)).toBeLessThan(
+      utf8ByteLength(JSON.stringify({ version: FACTORY_CACHE_VERSION, ...entry }, null, 2)),
+    );
+
+    // Refuses to write when serialized size exceeds the configured limit (and real 1 MiB limit)
+    const limited = makeMemoryCache();
+    const tooSmallLimit = await saveCachedFactory(entry, { ...limited.deps, maxBytes: 128 });
+    expect(limited.writes).toHaveLength(0);
+    expect(tooSmallLimit.saved).toBe(false);
+    if (!tooSmallLimit.saved && tooSmallLimit.reason === 'too-large') {
+      expect(tooSmallLimit.bytes).toBeGreaterThan(128);
+      expect(tooSmallLimit.maxBytes).toBe(128);
+    }
+    const notice = formatCacheNotice(tooSmallLimit);
+    expect(notice).not.toBeNull();
+    expect(notice).toContain('too large to cache');
+
+    // Real 1 MiB boundary check: > MAX_CACHE_BYTES is refused without calling writeTextFile
+    const giant = makeMemoryCache();
+    const firstCard = entry.factory.cards[0];
+    expect(firstCard).toBeDefined();
+    if (!firstCard) return;
+    const hugeTitle = 'x'.repeat(MAX_CACHE_BYTES + 100);
+    const hugeEntry: CachedFactory = {
+      ...entry,
+      factory: {
+        ...entry.factory,
+        cards: [{ ...firstCard, title: hugeTitle }],
+      },
+    };
+    const hugeRes = await saveCachedFactory(hugeEntry, giant.deps);
+    expect(giant.writes).toHaveLength(0);
+    expect(hugeRes.saved).toBe(false);
+    if (!hugeRes.saved) {
+      expect(hugeRes.reason).toBe('too-large');
+    }
+
+    // Write failure returns structured result and visible notice instead of throwing uncaught
+    const failingDeps: CacheDeps = {
+      ...makeMemoryCache().deps,
+      writeTextFile: () => Promise.reject(new Error('CAS conflict')),
+    };
+    const failedRes = await saveCachedFactory(entry, failingDeps);
+    expect(failedRes).toEqual({
+      saved: false,
+      reason: 'write-failed',
+      message: 'CAS conflict',
+    });
+    expect(formatCacheNotice(failedRes)).toBe(
+      'Could not save local board cache; live refreshes still work.',
+    );
   });
 });

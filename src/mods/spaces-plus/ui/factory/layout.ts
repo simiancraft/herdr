@@ -43,6 +43,7 @@ export interface FactoryViewHandlers {
 export interface FactoryViewProps {
   t: UiTokens;
   loadState: FactoryLoadState;
+  cacheNotice?: string | null | undefined;
   boardConfigControls: FactoryConfigControls | null;
   index: SnapshotIndex;
   selection: SelectionTarget;
@@ -59,6 +60,7 @@ export interface FactoryViewProps {
 interface FactoryWorkspaceZones {
   pauseBannerZone: NativeElement | null;
   statusBannerZone: NativeElement | null;
+  cacheNoticeZone: NativeElement | null;
   headerZone: NativeElement;
   familyBannerZone: NativeElement | null;
   branchTabsZone: NativeElement | null;
@@ -82,6 +84,9 @@ export function factoryWorkspaceLayout(zones: FactoryWorkspaceZones): NativeElem
     )
     .when(zones.statusBannerZone !== null, (el) =>
       zones.statusBannerZone ? el.child(zones.statusBannerZone) : el,
+    )
+    .when(zones.cacheNoticeZone !== null, (el) =>
+      zones.cacheNoticeZone ? el.child(zones.cacheNoticeZone) : el,
     )
     .child(zones.headerZone)
     .when(zones.familyBannerZone !== null, (el) =>

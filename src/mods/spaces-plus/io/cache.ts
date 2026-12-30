@@ -36,11 +36,64 @@ export interface CacheDeps {
   checking?: () => boolean;
   readTextFile?: (path: string) => Promise<string | null>;
   writeTextFile?: (path: string, text: string, expected: string | null) => Promise<null>;
+  /** Optional byte-limit override for tests (defaults to `MAX_CACHE_BYTES`, Herdr's 1 MiB read limit). */
+  maxBytes?: number;
 }
+
+export type SaveCacheResult =
+  | { saved: true; bytes: number }
+  | { saved: false; reason: 'checking' }
+  | { saved: false; reason: 'too-large'; bytes: number; maxBytes: number }
+  | { saved: false; reason: 'write-failed'; message: string };
 
 const DATA_SUBDIR = 'data/spaces-plus';
 const BOARD_CONFIG_FILE = 'board-config.json';
 const FACTORY_CACHE_FILE = 'factory-cache.json';
+
+export const BOARD_CONFIG_VERSION = 1;
+export const FACTORY_CACHE_VERSION = 2;
+/** Herdr's `readTextFile` cap (1 MiB); refuse to write a cache file larger than this limit. */
+export const MAX_CACHE_BYTES = 1_048_576;
+
+/** Exact UTF-8 byte length in pure ES2022 (no Node Buffer or DOM TextEncoder required). */
+export function utf8ByteLength(text: string): number {
+  let bytes = 0;
+  for (let i = 0; i < text.length; i += 1) {
+    const code = text.charCodeAt(i);
+    if (code < 0x80) {
+      bytes += 1;
+    } else if (code < 0x800) {
+      bytes += 2;
+    } else if (code >= 0xd800 && code <= 0xdbff && i + 1 < text.length) {
+      const next = text.charCodeAt(i + 1);
+      if (next >= 0xdc00 && next <= 0xdfff) {
+        bytes += 4;
+        i += 1;
+      } else {
+        bytes += 3;
+      }
+    } else {
+      bytes += 3;
+    }
+  }
+  return bytes;
+}
+
+function formatMiB(bytes: number): string {
+  const mib = bytes / 1_048_576;
+  return `${mib.toFixed(mib >= 10 ? 1 : 2)} MiB`;
+}
+
+/** Formats an honest on-screen notice when the board cache could not be written, or null when saved. */
+export function formatCacheNotice(result: SaveCacheResult): string | null {
+  if (result.saved || result.reason === 'checking') {
+    return null;
+  }
+  if (result.reason === 'too-large') {
+    return `Board too large to cache locally (${formatMiB(result.bytes)} exceeds ${formatMiB(result.maxBytes)} limit); live refreshes still work.`;
+  }
+  return 'Could not save local board cache; live refreshes still work.';
+}
 
 const CARD_ITEM_TYPES = new Set<CardItemType>(['issue', 'pull-request', 'draft', 'redacted']);
 const CARD_FLAGS = new Set<CardFlag>(['discrepancy', 'decision', 'dead-letter']);
@@ -367,6 +420,7 @@ function parseFactory(raw: unknown): Factory | null {
 
 function parseBoardConfig(raw: unknown): BoardConfig | null {
   if (!isRecord(raw)) return null;
+  if (raw.version !== undefined && raw.version !== BOARD_CONFIG_VERSION) return null;
   if (typeof raw.url !== 'string' || raw.url.trim().length === 0) return null;
   if (!isNullableString(raw.machine)) return null;
   const machine = raw.machine === null ? null : raw.machine.trim();
@@ -379,6 +433,7 @@ function parseBoardConfig(raw: unknown): BoardConfig | null {
 
 function parseCachedFactory(raw: unknown): CachedFactory | null {
   if (!isRecord(raw)) return null;
+  if (raw.version !== FACTORY_CACHE_VERSION) return null;
   if (typeof raw.url !== 'string' || raw.url.trim().length === 0) return null;
   if (!isNullableString(raw.machine)) return null;
   if (!isFiniteNumber(raw.fetchedAtMs)) return null;
@@ -416,15 +471,34 @@ async function readJsonFile(path: string, deps?: CacheDeps): Promise<unknown> {
   }
 }
 
-async function writeJsonFile(path: string, payload: unknown, deps?: CacheDeps): Promise<void> {
+async function writeCompactJsonFile(
+  path: string,
+  payload: unknown,
+  deps?: CacheDeps,
+): Promise<SaveCacheResult> {
   const isChecking = deps?.checking ?? checking;
-  if (isChecking()) return;
+  if (isChecking()) return { saved: false, reason: 'checking' };
+
+  const serialized = JSON.stringify(payload);
+  const bytes = utf8ByteLength(serialized);
+  const maxBytes = deps?.maxBytes ?? MAX_CACHE_BYTES;
+  if (bytes > maxBytes) {
+    return { saved: false, reason: 'too-large', bytes, maxBytes };
+  }
 
   const read = deps?.readTextFile ?? readTextFile;
   const write = deps?.writeTextFile ?? writeTextFile;
-  const expected = await read(path);
-  const serialized = `${JSON.stringify(payload, null, 2)}\n`;
-  await write(path, serialized, expected);
+  try {
+    const expected = await read(path);
+    await write(path, serialized, expected);
+    return { saved: true, bytes };
+  } catch (error) {
+    return {
+      saved: false,
+      reason: 'write-failed',
+      message: error instanceof Error ? error.message : String(error),
+    };
+  }
 }
 
 /** Loads the saved board configuration from Herdr's app home, or returns null if absent/invalid. */
@@ -437,10 +511,17 @@ export async function loadBoardConfig(deps?: CacheDeps): Promise<BoardConfig | n
 /** Persists the board configuration under Herdr's app home. No-op during `herdr-app check`. */
 export async function saveBoardConfig(config: BoardConfig, deps?: CacheDeps): Promise<void> {
   const path = resolveDataFile(BOARD_CONFIG_FILE, deps);
-  await writeJsonFile(path, config, deps);
+  const result = await writeCompactJsonFile(
+    path,
+    { version: BOARD_CONFIG_VERSION, ...config },
+    deps,
+  );
+  if (!result.saved && result.reason === 'write-failed') {
+    throw new Error(result.message);
+  }
 }
 
-/** Loads the cached Factory for `url`, or returns null on missing/corrupt/mismatched data. */
+/** Loads the cached Factory for `url`, or returns null on missing/corrupt/version-mismatched data. */
 export async function loadCachedFactory(
   url: string,
   deps?: CacheDeps,
@@ -452,8 +533,15 @@ export async function loadCachedFactory(
   return entry;
 }
 
-/** Persists a complete Factory cache entry under Herdr's app home. No-op during `herdr-app check`. */
-export async function saveCachedFactory(entry: CachedFactory, deps?: CacheDeps): Promise<void> {
+/**
+ * Persists a versioned, compact JSON Factory cache entry under Herdr's app home.
+ * Refuses to write past `MAX_CACHE_BYTES` (1 MiB) and reports the outcome instead of swallowing.
+ * No-op during `herdr-app check`.
+ */
+export function saveCachedFactory(
+  entry: CachedFactory,
+  deps?: CacheDeps,
+): Promise<SaveCacheResult> {
   const path = resolveDataFile(FACTORY_CACHE_FILE, deps);
-  await writeJsonFile(path, entry, deps);
+  return writeCompactJsonFile(path, { version: FACTORY_CACHE_VERSION, ...entry }, deps);
 }

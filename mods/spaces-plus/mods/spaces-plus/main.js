@@ -10,6 +10,44 @@ import { appHome, checking, readTextFile, writeTextFile } from "herdr";
 var DATA_SUBDIR = "data/spaces-plus";
 var BOARD_CONFIG_FILE = "board-config.json";
 var FACTORY_CACHE_FILE = "factory-cache.json";
+var BOARD_CONFIG_VERSION = 1;
+var FACTORY_CACHE_VERSION = 2;
+var MAX_CACHE_BYTES = 1048576;
+function utf8ByteLength(text) {
+  let bytes = 0;
+  for (let i = 0; i < text.length; i += 1) {
+    const code = text.charCodeAt(i);
+    if (code < 128) {
+      bytes += 1;
+    } else if (code < 2048) {
+      bytes += 2;
+    } else if (code >= 55296 && code <= 56319 && i + 1 < text.length) {
+      const next = text.charCodeAt(i + 1);
+      if (next >= 56320 && next <= 57343) {
+        bytes += 4;
+        i += 1;
+      } else {
+        bytes += 3;
+      }
+    } else {
+      bytes += 3;
+    }
+  }
+  return bytes;
+}
+function formatMiB(bytes) {
+  const mib = bytes / 1048576;
+  return `${mib.toFixed(mib >= 10 ? 1 : 2)} MiB`;
+}
+function formatCacheNotice(result) {
+  if (result.saved || result.reason === "checking") {
+    return null;
+  }
+  if (result.reason === "too-large") {
+    return `Board too large to cache locally (${formatMiB(result.bytes)} exceeds ${formatMiB(result.maxBytes)} limit); live refreshes still work.`;
+  }
+  return "Could not save local board cache; live refreshes still work.";
+}
 var CARD_ITEM_TYPES = /* @__PURE__ */ new Set(["issue", "pull-request", "draft", "redacted"]);
 var CARD_FLAGS = /* @__PURE__ */ new Set(["discrepancy", "decision", "dead-letter"]);
 var ISSUE_KINDS = /* @__PURE__ */ new Set(["feature", "fix", "test", "refactor", "docs", "unknown"]);
@@ -243,6 +281,7 @@ function parseFactory(raw) {
 }
 function parseBoardConfig(raw) {
   if (!isRecord(raw)) return null;
+  if (raw.version !== void 0 && raw.version !== BOARD_CONFIG_VERSION) return null;
   if (typeof raw.url !== "string" || raw.url.trim().length === 0) return null;
   if (!isNullableString(raw.machine)) return null;
   const machine = raw.machine === null ? null : raw.machine.trim();
@@ -254,6 +293,7 @@ function parseBoardConfig(raw) {
 }
 function parseCachedFactory(raw) {
   if (!isRecord(raw)) return null;
+  if (raw.version !== FACTORY_CACHE_VERSION) return null;
   if (typeof raw.url !== "string" || raw.url.trim().length === 0) return null;
   if (!isNullableString(raw.machine)) return null;
   if (!isFiniteNumber(raw.fetchedAtMs)) return null;
@@ -288,15 +328,28 @@ async function readJsonFile(path, deps) {
     return null;
   }
 }
-async function writeJsonFile(path, payload, deps) {
+async function writeCompactJsonFile(path, payload, deps) {
   const isChecking2 = deps?.checking ?? checking;
-  if (isChecking2()) return;
+  if (isChecking2()) return { saved: false, reason: "checking" };
+  const serialized = JSON.stringify(payload);
+  const bytes = utf8ByteLength(serialized);
+  const maxBytes = deps?.maxBytes ?? MAX_CACHE_BYTES;
+  if (bytes > maxBytes) {
+    return { saved: false, reason: "too-large", bytes, maxBytes };
+  }
   const read = deps?.readTextFile ?? readTextFile;
   const write = deps?.writeTextFile ?? writeTextFile;
-  const expected = await read(path);
-  const serialized = `${JSON.stringify(payload, null, 2)}
-`;
-  await write(path, serialized, expected);
+  try {
+    const expected = await read(path);
+    await write(path, serialized, expected);
+    return { saved: true, bytes };
+  } catch (error) {
+    return {
+      saved: false,
+      reason: "write-failed",
+      message: error instanceof Error ? error.message : String(error)
+    };
+  }
 }
 async function loadBoardConfig(deps) {
   const path = resolveDataFile(BOARD_CONFIG_FILE, deps);
@@ -305,7 +358,14 @@ async function loadBoardConfig(deps) {
 }
 async function saveBoardConfig(config, deps) {
   const path = resolveDataFile(BOARD_CONFIG_FILE, deps);
-  await writeJsonFile(path, config, deps);
+  const result = await writeCompactJsonFile(
+    path,
+    { version: BOARD_CONFIG_VERSION, ...config },
+    deps
+  );
+  if (!result.saved && result.reason === "write-failed") {
+    throw new Error(result.message);
+  }
 }
 async function loadCachedFactory(url, deps) {
   const path = resolveDataFile(FACTORY_CACHE_FILE, deps);
@@ -314,9 +374,9 @@ async function loadCachedFactory(url, deps) {
   if (entry === null || entry.url !== url.trim()) return null;
   return entry;
 }
-async function saveCachedFactory(entry, deps) {
+function saveCachedFactory(entry, deps) {
   const path = resolveDataFile(FACTORY_CACHE_FILE, deps);
-  await writeJsonFile(path, entry, deps);
+  return writeCompactJsonFile(path, { version: FACTORY_CACHE_VERSION, ...entry }, deps);
 }
 
 // src/mods/spaces-plus/io/commands.ts
@@ -7473,6 +7533,9 @@ function factoryWorkspaceLayout(zones) {
   ).when(
     zones.statusBannerZone !== null,
     (el) => zones.statusBannerZone ? el.child(zones.statusBannerZone) : el
+  ).when(
+    zones.cacheNoticeZone !== null,
+    (el) => zones.cacheNoticeZone ? el.child(zones.cacheNoticeZone) : el
   ).child(zones.headerZone).when(
     zones.familyBannerZone !== null,
     (el) => zones.familyBannerZone ? el.child(zones.familyBannerZone) : el
@@ -8193,9 +8256,12 @@ function renderReadyFactory(props2, factory, fetchedAtMs, statusBannerZone) {
       div9().text_size(11).text_color(factory.blueprintMismatchNote !== null ? t.decision : t.textDim).truncate().child(factory.blueprintMismatchNote ?? factory.blueprintVersion)
     )
   );
+  const cacheNoticeText = props2.cacheNotice ?? null;
+  const cacheNoticeZone = cacheNoticeText !== null ? div9().id("factory-cache-notice").w_full().min_w(0).px(12).py(6).bg(t.pausedFill).border(1).border_color(t.paused).whitespace_normal().text_size(12).text_color(t.textMuted).child(cacheNoticeText) : null;
   return factoryWorkspaceLayout({
     pauseBannerZone,
     statusBannerZone,
+    cacheNoticeZone,
     headerZone,
     familyBannerZone,
     branchTabsZone,
@@ -10465,6 +10531,7 @@ var SpacesPlus = class extends View {
   syncingBoardUrlInput = false;
   boardConfig = null;
   liveFactoryState = { kind: "never-loaded" };
+  factoryCacheNotice = null;
   editingBoardConfig = false;
   boardUrlDraft = "";
   boardMachineDraft = null;
@@ -10831,14 +10898,14 @@ var SpacesPlus = class extends View {
         const factory = buildFactorySnapshot(pages, BURNDOWN_BLUEPRINT, fetchedAtMs);
         this.liveFactoryState = completeFactoryLoad(factory, fetchedAtMs);
         this.nowMs = fetchedAtMs;
-        try {
-          await saveCachedFactory({
-            url: target.url,
-            machine: config.machine,
-            fetchedAtMs,
-            factory
-          });
-        } catch {
+        const saveResult = await saveCachedFactory({
+          url: target.url,
+          machine: config.machine,
+          fetchedAtMs,
+          factory
+        });
+        if (generation === this.factoryRefreshGeneration) {
+          this.factoryCacheNotice = formatCacheNotice(saveResult);
         }
       } catch (error) {
         if (generation !== this.factoryRefreshGeneration) return;
@@ -10882,6 +10949,7 @@ var SpacesPlus = class extends View {
     }
     if (urlChanged) {
       this.liveFactoryState = { kind: "never-loaded" };
+      this.factoryCacheNotice = null;
     }
     const saveGen = ++this.factoryConfigSaveGeneration;
     cx.notify();
@@ -11129,6 +11197,7 @@ var SpacesPlus = class extends View {
           fetchedAtMs: currentFactory.refreshedAtMs
         }
       } : { kind: "never-loaded" } : this.liveFactoryState,
+      cacheNotice: this.nav.demoMode ? null : this.factoryCacheNotice,
       boardConfigControls: !this.nav.demoMode && this.boardUrlInput !== null ? {
         configuredUrl: this.boardConfig?.url ?? null,
         configuredMachine: this.boardConfig?.machine ?? null,
