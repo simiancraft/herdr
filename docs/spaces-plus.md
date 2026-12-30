@@ -72,8 +72,14 @@ Keep the tab and pane for navigation within a system. A layout stack only arrang
 - **Upper left.** Icon tabs with text tooltips and a cyan active icon. Keep global totals in place. Below them, stack independent cards appropriate to the view. The rail ends with its content.
 - **Top center.** A small view title and scan selector. A breadcrumb names the selected machine, system, and agent as space permits.
 - **Upper right.** A persistent count of distinct agents needing help. Opening it lists the actual requests, oldest first. A separate count covers factory decisions so a ticket never silently becomes an agent alert.
-- **Inspector.** A single click selects and opens a translucent overlay. Choose **Zoom** or double-click to change scale. Back restores the previous camera, selection, filter, and scroll position. On narrow windows, the inspector covers the right side of the map.
+- **Inspector.** A single click selects and opens a translucent overlay. Choose **Zoom** or double-click to change scale. **Back** restores the previous view, selection, and filters. Outside text fields, **Backspace** does the same. On narrow windows, the inspector covers the right side of the map.
 - **Bottom.** Time controls stay in one place. When the selected task needs a dock, use separate columns of small cards above the timeline.
+
+### Returning to a list
+
+In **Agents** and **Events**, Back closes the inspector opened from a row before leaving the tab. Keep the row in view. From an inspected request, return to **Needs you** and reopen the expanded list if necessary. Another Back closes the list.
+
+Remember the first visible request by terminal address. If it clears, use the next surviving request in the old order, then the nearest earlier one. New arrivals should not displace the operator. Restore by row, keeping the inspected request visible when possible. Unequal row heights can shift the landing point.
 
 ### Beside the terminal
 
@@ -147,7 +153,7 @@ In Demo, three planets share a system. Live cards lead with the agent’s title,
     [Recent exchanges]              [Assignments]            [Workstations]
 ```
 
-Keep each planet in place when its state changes. In Live, select a working directory to inspect its agent. In Demo, select an exchange, assignment, or workstation in the dock without moving the team.
+Keep each planet in place when its state changes. In Live, select a working directory to inspect its agent. Shorten paths from the left and reveal the full path on hover. In **Needs you** and the agent inspector, put the final folder name below a request when a directory is reported. Otherwise omit the line. In Demo, select an exchange, assignment, or workstation in the dock without moving the team.
 
 | Signal | Encoding | Guard against misreading |
 | --- | --- | --- |
@@ -177,7 +183,9 @@ Show the terminal address and software. A model name marked **(launch)** comes f
 - **History.** Keep scripted history in Demo. Live shows the latest report.
 - **Footer.** Peek, Assist, Focus, and Pin. Keep actions in fixed slots. Explain unavailable actions.
 
-**Task previews.** Only the planet card’s task line and the **Now** cell in **Agents** remove paired bold markers at word boundaries. Keep backticks, file patterns, and other punctuation intact. The inspector shows the message as reported. Show requests verbatim everywhere, including in previews.
+**Planet cards.** Show a model line only when known. If any drawn planet has one, reserve its height across the system and center the age on plates without a model. Otherwise shorten every plate. Keep **Unknown** in the inspector for a missing model. The **Ownership** scan uses the account line instead.
+
+**Task previews.** Use the first nonblank request, current task, or last action. If all three are blank, show a quiet **No task reported**. For a waiting agent use **No message reported**, matching **Agents**. Only the planet card’s task line and the **Now** cell in **Agents** remove paired bold markers at word boundaries. Keep backticks, file patterns, and other punctuation intact. The inspector shows the message as reported. Show requests verbatim everywhere, including in previews.
 
 **Walkthrough A.** Open **Needs you**, select the waiting moon, and check its parent and terminal address. Choose **Assist** to open that terminal. The operator answers there. Clear the warning when the agent reports a new state.
 
@@ -194,6 +202,8 @@ If Herdr refuses a command after the check, its own notification reports the err
 ## 5 · Events | Read the latest report
 
 In Live, **Latest reported states** has one row per reporting agent, including every moon. Keep every row, even beyond the first 50. Sort by **State since**, newest first. Show **Not reported** for missing times, sort those rows last, and break ties by terminal address. Filter the whole list so the oldest blocked agent still appears under **Needs you**.
+
+Below 900 px of canvas width, put the short terminal ID between the state and the title when available. Omit a duplicate ID if it already serves as the title. Use the location line to tell machines apart. Hover any row for the full title. Keep row height constant.
 
 Select a row or a footer mark to inspect the same report. The map stays current. **Back to live**, Escape, or closing the inspector ends inspection.
 
@@ -266,11 +276,19 @@ flowchart TD
 
 **Keep the full machine legible.** Show relevant exits when a station is selected, with the condition on each edge. Distinguish legal routes from actual moves recorded in history. Give waits, exhausted retries, panel review, and human handoffs their own named stations. Empty stations keep a faint outline. Highlight the route back from review to proof or revision. A draft is a possible state rather than a mandatory stop on every successful path.
 
+### Station inspector
+
+Keep the station name, count, and queue filter visible. Put **Arrivals / exits**, **Retries**, and **Wait share** side by side when available. Group missing metrics on one line. Give the board or blueprint note a heading and up to three lines of text, with the full note on hover. Use **Recovery** for the phase that handles dead letters.
+
+Show the summary at its natural height when it fits. For up to three exits, let the summary grow if the queue retains at least 132 px, enough for two detailed rows. For four or more, cap the summary at 240 px or less as space permits. When destinations overflow, show only whole rows. Put the visible range, **Prev**, and **Next** beside **Legal exits**. Keep the last page full and dim controls at the ends.
+
+The wheel over an exit moves the paged list one row. In a very short window, scroll the summary to reach the exits, one at a time when several exist. Scroll over the heading to return to the metrics. Keep the queue position independent. Hover a shortened condition to read it in full. A refresh of the same station keeps the exit position. Choosing a different station resets it.
+
 ### From one glyph to GitHub
 
 1. **Station.** Heading, exact count, packed card glyphs, and oldest known placement. A timestamp on the status field records its last update. Rewriting the same value can reset that time. Small queues show one glyph per issue. Large queues use a bounded sample and an explicit remainder, for example 7 visible and +33. A collapsed phase counts each issue once.
 2. **Glyph.** Shape gives the kind and color flags a workflow condition. Use ◆ for features, ● for fixes, ▲ for tests, ⬡ for refactors, ▤ for docs, and ○ for unknown kinds. Add a branch mark for a parent.
-3. **Select a station.** Open a translucent, searchable list of cards. Each row has a kind icon, issue number, title, and any known wait reason. Show the filtered and total counts. Preserve the complete list even when the diagram samples it.
+3. **Select a station.** Open a translucent, searchable list of cards. Each row shows a kind icon, a title, and any known reference and wait reason. Hover anywhere on the row or its diagram glyph for the same reference and full title. Show the draft or redacted label only once and reveal no hidden details. Show the filtered and total counts. Preserve the complete list even when the diagram samples it.
 4. **Select an issue.** Show recorded lane, tracker state, dependency and parent links, responsible seats, worktree, PR, latest evidence, and history as available. Use **Show family** to trace children and **GitHub** to open the live item. Keep **Locate agent** disabled without an assignment link. Back restores the station and row. While the search field owns focus, typing a number must never change views.
 5. **Show family.** Highlight related glyphs across stations. Dim unrelated work, keep station totals visible, and separate parentage from blocking dependencies. If the parent itself matches, count it separately from its children.
 

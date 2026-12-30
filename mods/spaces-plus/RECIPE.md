@@ -9,19 +9,25 @@ Find the agent that needs a hand without losing your place in a conversation. Op
 - **Universe** shows each machine as a galaxy. Open a machine to see its systems. Open a system to see its agents. Each planet represents an agent. Each moon represents a helper with its own status. Other child processes appear in the inspector.
 - A helper appears in its parent agent’s system. If it has a different space, the inspector shows **Own space**.
 - Each machine counts the agents and helpers it runs. Those mapped to a system on another machine appear under **Hosted here, shown elsewhere**. Their requests for attention appear with that system and its machine.
-- **Needs you** counts blocked planets and moons. Choose **Attention** to dim other activity, then select a waiting agent to read its request.
-- **Agents** lists the same planets and moons. **Events** shows each agent’s latest reported state and when it began. The map stays current during inspection.
+- **Needs you** counts blocked planets and moons. Choose **Attention** to dim other activity. If two requests sound alike, check for a folder name under the message. Hover the name to read the full path.
+- **Agents** lists the same planets and moons. **Events** shows each agent’s latest reported state and when it began. In compact Events rows, look beside the state for the short terminal ID. Check the machine on the next line if two IDs match. Hover an event for the full title. The map stays current during inspection.
 - **Factories** maps a GitHub project onto the workflow. Select a station to see its cards, or choose **Exits** on a phase to trace possible routes. **Decisions** counts cards waiting for human decisions or help. Parked cards and blocked terminals have separate counts.
 
 The **Factories** view is built for boards whose statuses match the lanes in the [burndown blueprint](https://github.com/simiancraft/simiancraft-skills/tree/HEAD/skills/burn-down-github-issues). Each unmatched status appears as a **board-only station**. Spaces Plus skips discrepancy checks there because it cannot infer what that status means.
 
-In the Factory, hover a card symbol to see why it is marked. Rose means the card needs a decision or is in a dead-letter queue. Lilac means its tracker state conflicts with its station. These colors describe the workflow and do not indicate GitHub priority.
+Hover a card symbol or a station queue row for the card reference and full title. The symbol’s tooltip also explains any workflow flag. Rose means the card needs a decision or is in a dead-letter queue. Lilac means its tracker state conflicts with its station. These colors describe the workflow and do not indicate GitHub priority.
 
 ![Demo factory with 100 cards, branching routes, five decisions, and two unclassified cards](factory.png)
 
 ## How it behaves
 
-Click a planet or moon to inspect it. Choose **Zoom** for a closer view. Use **Back** to return. In a system, select a working directory to inspect its agent. Hover a shortened path to read it in full.
+Click a planet or moon to inspect it. Choose **Zoom** for a closer view. In a system, select a working directory to inspect its agent. Shortened paths keep their ending. Hover to read the full path.
+
+A planet shows its model when known. Check the inspector if the model is missing. **No task reported** means the agent hasn’t supplied task text. A waiting agent with nothing to display reads **No message reported**.
+
+Use **Back** or **Backspace** outside a text field. In **Agents** and **Events**, the first Back closes the row inspector and keeps your place. Press it again to return to the previous view. After inspecting a request, Back returns to **Needs you** near the request you opened. If you opened a card from a station, Back returns to its row.
+
+In a station, **Legal exits** lists possible next steps. Hover a shortened condition to read it, then select a linked destination to inspect that station. When only some exits fit, use **Prev** and **Next** to page through them or roll the wheel over an exit to move one row. The card queue scrolls separately. In a short window, scroll the summary to reach the exits.
 
 **Peek** shows the terminal. **Assist** opens it for interaction and leaves the answer to you. **Focus** takes you to its pane when available. **Pin** changes its pinned state. These four terminal actions are disabled while inspecting an event and in **Demo**.
 
@@ -68,7 +74,7 @@ The TypeScript source lives in `src/mods/spaces-plus/`. Herdr supplies machines,
 
 ## Watch out
 
-- **Demo** uses fictional data throughout. The preview uses a limited fixture. Only the demo offers Communication, Consumption, Context, and Ownership scans. Herdr does not currently supply message history, token rates, context usage, or account ownership. Live mode leaves unavailable measurements unknown. A terminal title can identify an agent even when the agent has supplied no activity message.
+- **Demo** uses fictional data throughout. The preview shows a Demo system with only the information available in Live. Only Demo offers Communication, Consumption, Context, and Ownership scans. Herdr does not currently supply message history, token rates, context usage, or account ownership. Live mode leaves unavailable measurements unknown. A terminal title can identify an agent even when the agent has supplied no activity message.
 - Herdr can show a helper as a moon only when it has its own reported terminal and a known parent. Helpers running entirely inside another program are invisible to the map.
 - If Herdr sends a status this version doesn’t recognize, the agent stays on the map as **Unknown**.
 - **(launch)** means Spaces Plus read the model name from the launch command. **(process)** means it came from the running process’s command line. Herdr doesn’t report the model directly.
