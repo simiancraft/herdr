@@ -48,12 +48,21 @@ describe('Review 9 step 1: cleanPreviewBold and view-text selectors (requests, i
     // Glob followed by real word-boundary bold cleans ONLY the real bold
     expect(cleanPreviewBold('write src/**/*.ts **now**')).toBe('write src/**/*.ts now');
 
-    // Real word-boundary bold (including accented letters and closing punctuation)
+    // Real word-boundary bold (including accented letters, opener brackets/quotes, and closer punctuation/hyphen)
     expect(cleanPreviewBold('**Guard false positives.** When')).toBe('Guard false positives. When');
     expect(cleanPreviewBold('**Élan** and **123**')).toBe('Élan and 123');
-    for (const punct of ['.', ',', ';', ':', '!', '?', ')', ']']) {
+    for (const open of ['(', '[', '{', '"', "'", '\u201C', '\u2018']) {
+      expect(cleanPreviewBold(`${open}**word** next`)).toBe(`${open}word next`);
+    }
+    expect(cleanPreviewBold('(**word**)')).toBe('(word)');
+    expect(cleanPreviewBold('[**word**]')).toBe('[word]');
+    for (const punct of ['.', ',', ';', ':', '!', '?', ')', ']', '-']) {
       expect(cleanPreviewBold(`Run **ok**${punct} next`)).toBe(`Run ok${punct} next`);
     }
+    expect(cleanPreviewBold('**word**-based')).toBe('word-based');
+    expect(cleanPreviewBold('a**b**-c')).toBe('a**b**-c');
+    expect(cleanPreviewBold('**unclosed')).toBe('**unclosed');
+    expect(cleanPreviewBold('** spaced **')).toBe('** spaced **');
 
     // No backtick rule, no heading rule
     expect(cleanPreviewBold('`bun run gate` passed')).toBe('`bun run gate` passed');

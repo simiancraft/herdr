@@ -5582,13 +5582,17 @@ function formatConnection(connection, lastSeenMs, nowMs) {
 
 // src/mods/spaces-plus/model/format/request.ts
 var LETTER_OR_DIGIT = /^[\p{L}\p{N}]$/u;
-var BOLD_CLOSE_AFTER = /* @__PURE__ */ new Set([".", ",", ";", ":", "!", "?", ")", "]"]);
+var BOLD_OPEN_BEFORE = /* @__PURE__ */ new Set(["(", "[", "{", '"', "'", "“", "‘"]);
+var BOLD_CLOSE_AFTER = /* @__PURE__ */ new Set([".", ",", ";", ":", "!", "?", ")", "]", "-"]);
 function isWhitespaceChar(ch) {
   return ch === " " || ch === "	" || ch === "\n" || ch === "\r";
 }
 function isLetterOrDigitAt(text, idx) {
   const cp = text.codePointAt(idx);
   return cp !== void 0 && LETTER_OR_DIGIT.test(String.fromCodePoint(cp));
+}
+function isValidBoldOpenerPrecede(ch) {
+  return ch === void 0 || isWhitespaceChar(ch) || BOLD_OPEN_BEFORE.has(ch);
 }
 function isValidBoldCloserFollow(ch) {
   return ch === void 0 || isWhitespaceChar(ch) || BOLD_CLOSE_AFTER.has(ch);
@@ -5607,7 +5611,7 @@ function cleanPreviewBold(text) {
         continue;
       }
       const beforeOpen = i > 0 ? text[i - 1] : void 0;
-      if ((beforeOpen === void 0 || isWhitespaceChar(beforeOpen)) && isLetterOrDigitAt(text, i + 2)) {
+      if (isValidBoldOpenerPrecede(beforeOpen) && isLetterOrDigitAt(text, i + 2)) {
         const k = text.indexOf("*", i + 2);
         if (k === -1) break;
         if (text[k + 1] === "*" && text[k + 2] !== "*") {
