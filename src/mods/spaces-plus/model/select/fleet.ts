@@ -199,44 +199,6 @@ export function areAllHostsUnavailable(
   return true;
 }
 
-interface WorkingBodyCounts {
-  /** Working bodies whose HOST machine is not unavailable. */
-  readonly live: number;
-  /** Working bodies whose HOST machine is unavailable (last known). */
-  readonly lastKnown: number;
-}
-
-/**
- * Counts working bodies split into live (host not unavailable) and last-known (host unavailable).
- * Single source of truth shared by the rail Working total and every system's Working pill.
- */
-export function summarizeWorkingBodies(
-  bodies: readonly Pick<Body, 'status' | 'machineId'>[],
-  index: Pick<SnapshotIndex, 'machineById'>,
-): WorkingBodyCounts {
-  let live = 0;
-  let lastKnown = 0;
-  for (const body of bodies) {
-    if (body.status !== 'working') continue;
-    if (isHostUnavailable(body, index)) {
-      lastKnown += 1;
-    } else {
-      live += 1;
-    }
-  }
-  return { live, lastKnown };
-}
-
-/**
- * Counts working bodies whose HOST machine is not unavailable (rail Working total).
- */
-export function countLiveWorkingBodies(
-  bodies: readonly Pick<Body, 'status' | 'machineId'>[],
-  index: Pick<SnapshotIndex, 'machineById'>,
-): number {
-  return summarizeWorkingBodies(bodies, index).live;
-}
-
 export interface AttentionUnavailableSummary {
   readonly counted: number;
   readonly unavailableHostCount: number;
@@ -296,26 +258,12 @@ export function isMachineAttentionLastKnown(
 /**
  * Decides whether a system card's attention badge should read `'! N · Last known'`:
  * true when the system counts at least one request and every counted request in that
- * system is hosted on an unavailable machine, regardless of the system's machine's state.
+ * system is hosted on an unavailable machine, read directly from the builder's counts.
  */
 export function isSystemAttentionLastKnown(
-  system: Pick<System, 'id' | 'attentionCount'>,
-  attentionQueue: readonly Pick<AttentionItem, 'machineId' | 'systemId'>[],
-  index: Pick<SnapshotIndex, 'machineById'>,
+  system: Pick<System, 'attentionCount' | 'unavailableAttentionCount'>,
 ): boolean {
-  if (system.attentionCount <= 0) {
-    return false;
-  }
-  let counted = 0;
-  let unavailableHostCount = 0;
-  for (const item of attentionQueue) {
-    if (item.systemId !== system.id) continue;
-    counted += 1;
-    if (isHostUnavailable(item, index)) {
-      unavailableHostCount += 1;
-    }
-  }
-  return counted > 0 && unavailableHostCount === counted;
+  return system.attentionCount > 0 && system.unavailableAttentionCount === system.attentionCount;
 }
 
 /**

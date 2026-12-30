@@ -677,6 +677,31 @@ describe('Inspector and Factory views call-site pins (Review 9 step 6)', () => {
     const texts = collectText(root);
     expect(texts).toContain(rawTitle);
     expect(texts).toContain(rawDetail);
+
+    // G2: live event with detail: null formats linked body location where drawn
+    const liveSnap = buildLiveSnapshot(
+      {
+        machines: [{ name: null, layout: 'ready' }],
+        spaces: [makeSpace({ id: 'sp-1', name: 'Harbor', machine: null, active: true })],
+        agents: [],
+        panes: [],
+        terminals: [
+          makeTerminal({
+            address: 't7',
+            name: 'HarborLead',
+            status: 'working',
+            spaceLabel: 'sp-1',
+          }),
+        ],
+      },
+      NOW,
+    );
+    const liveEv = liveSnap.events[0];
+    expect(liveEv?.detail).toBeNull();
+    if (liveEv) {
+      const liveRoot = renderEventInspector(makeInspectorProps(liveSnap), liveEv);
+      expect(collectText(liveRoot)).toContain('This computer / Harbor / t7');
+    }
   });
 
   test('X18: Needs you inspector keeps requestSummary verbatim and uses "No message reported" when null', () => {
@@ -767,12 +792,7 @@ describe('Inspector and Factory views call-site pins (Review 9 step 6)', () => {
         }),
       ],
     };
-    const baseSnap = buildLiveSnapshot(input, NOW);
-    // Clear recentActivity on systems so the machine inspector's formatSystemActivityLine fallback runs directly
-    const snap: SpacesPlusSnapshot = {
-      ...baseSnap,
-      systems: baseSnap.systems.map((s) => ({ ...s, recentActivity: null })),
-    };
+    const snap = buildLiveSnapshot(input, NOW);
     const props = makeInspectorProps(snap);
     const localMachine = snap.machines.find((m) => m.id === 'local:');
     const ashMachine = snap.machines.find((m) => m.id === 'machine:ash');
@@ -808,7 +828,11 @@ describe('Inspector and Factory views call-site pins (Review 9 step 6)', () => {
     expect(needsRow?.tooltipText).toBe('1 of 2 requests from unavailable hosts');
 
     // X20 zero-working on unavailable machine still carries '0 · Last known'
-    const zeroAshRoot = renderMachineInspector(props, { ...ashMachine, workingCount: 0 });
+    const zeroAshRoot = renderMachineInspector(props, {
+      ...ashMachine,
+      liveWorkingCount: 0,
+      lastKnownWorkingCount: 0,
+    });
     expect(collectText(zeroAshRoot)).toContain('0 · Last known');
   });
 

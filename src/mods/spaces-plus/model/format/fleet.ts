@@ -4,7 +4,7 @@
  * (zero `herdr` or `gpui-kit` dependencies).
  */
 
-import type { ConnectionState } from '../types.ts';
+import type { ConnectionState, Machine } from '../types.ts';
 import { formatCountNoun } from './grammar.ts';
 import { formatAgeAgo } from './time.ts';
 
@@ -66,13 +66,15 @@ export function formatAttentionBadge(
 
 /**
  * Formats the machine inspector's `'Working agents'` value: always `'N · Last known'`
- * (including zero) on an unavailable machine since every body counted there is hosted on it.
+ * (including zero) on an unavailable machine, using `lastKnownWorkingCount`, and plain
+ * `liveWorkingCount` otherwise.
  */
 export function formatMachineWorkingValue(
-  workingCount: number,
-  connection: ConnectionState,
+  machine: Pick<Machine, 'liveWorkingCount' | 'lastKnownWorkingCount' | 'connection'>,
 ): string {
-  return connection === 'unavailable' ? `${workingCount} · Last known` : String(workingCount);
+  return machine.connection === 'unavailable'
+    ? `${machine.lastKnownWorkingCount} · Last known`
+    : String(machine.liveWorkingCount);
 }
 
 interface SystemWorkingPillText {

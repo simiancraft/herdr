@@ -134,10 +134,34 @@ describe('Review 8 step 5 attention badges and working tooltip', () => {
 
   test('Review 9 step 2: formats unavailable machine Working/Needs-you rows and unavailable-host body status badges', () => {
     // Machine inspector Working agents: always 'N · Last known' on unavailable machines (including 0)
-    expect(formatMachineWorkingValue(2, 'unavailable')).toBe('2 · Last known');
-    expect(formatMachineWorkingValue(0, 'unavailable')).toBe('0 · Last known');
-    expect(formatMachineWorkingValue(2, 'connected')).toBe('2');
-    expect(formatMachineWorkingValue(0, 'unknown')).toBe('0');
+    expect(
+      formatMachineWorkingValue({
+        liveWorkingCount: 0,
+        lastKnownWorkingCount: 2,
+        connection: 'unavailable',
+      }),
+    ).toBe('2 · Last known');
+    expect(
+      formatMachineWorkingValue({
+        liveWorkingCount: 0,
+        lastKnownWorkingCount: 0,
+        connection: 'unavailable',
+      }),
+    ).toBe('0 · Last known');
+    expect(
+      formatMachineWorkingValue({
+        liveWorkingCount: 2,
+        lastKnownWorkingCount: 0,
+        connection: 'connected',
+      }),
+    ).toBe('2');
+    expect(
+      formatMachineWorkingValue({
+        liveWorkingCount: 0,
+        lastKnownWorkingCount: 0,
+        connection: 'unknown',
+      }),
+    ).toBe('0');
 
     // Machine inspector Needs you: Last known only when nonzero & all unavailable; mixed gets exact tooltip
     expect(

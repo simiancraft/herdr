@@ -4,7 +4,6 @@ import {
   blockedHelpersBelow,
   contextBand,
   countAgentsSummary,
-  countLiveWorkingBodies,
   hasWaitingInSubtree,
   isHostUnavailable,
   isMachineAttentionLastKnown,
@@ -557,7 +556,7 @@ describe('hasWaitingInSubtree and blockedHelpersBelow', () => {
     expect(summedMoons).toBe(sysAlpha.moonCount);
   });
 
-  test('Review 9 step 2 (S1 + M3): countLiveWorkingBodies excludes unavailable-hosted bodies in both rail and system pills, and Last known follows host everywhere regardless of badge machine state', () => {
+  test('Review 9 step 2 (S1 + M3) & G2: isSystemAttentionLastKnown reads system counts directly, and Last known follows host everywhere regardless of badge machine state', () => {
     const onlineMachine: Machine = {
       id: 'm-online',
       machineKey: null,
@@ -566,7 +565,8 @@ describe('hasWaitingInSubtree and blockedHelpersBelow', () => {
       lastSeenMs: 1000,
       gpuUtilization: null,
       systemIds: ['sys-online'],
-      workingCount: 1,
+      liveWorkingCount: 1,
+      lastKnownWorkingCount: 0,
       attentionCount: 1,
       totalAgents: 1,
     };
@@ -578,7 +578,8 @@ describe('hasWaitingInSubtree and blockedHelpersBelow', () => {
       lastSeenMs: 500,
       gpuUtilization: null,
       systemIds: ['sys-unavailable', 'sys-unavailable-b'],
-      workingCount: 2,
+      liveWorkingCount: 0,
+      lastKnownWorkingCount: 2,
       attentionCount: 1,
       totalAgents: 3,
     };
@@ -590,7 +591,8 @@ describe('hasWaitingInSubtree and blockedHelpersBelow', () => {
       lastSeenMs: null,
       gpuUtilization: null,
       systemIds: ['sys-loading'],
-      workingCount: 1,
+      liveWorkingCount: 1,
+      lastKnownWorkingCount: 0,
       attentionCount: 1,
       totalAgents: 1,
     };
@@ -602,7 +604,8 @@ describe('hasWaitingInSubtree and blockedHelpersBelow', () => {
       lastSeenMs: null,
       gpuUtilization: null,
       systemIds: ['sys-unknown'],
-      workingCount: 1,
+      liveWorkingCount: 1,
+      lastKnownWorkingCount: 0,
       attentionCount: 1,
       totalAgents: 1,
     };
@@ -619,9 +622,10 @@ describe('hasWaitingInSubtree and blockedHelpersBelow', () => {
       active: true,
       planetIds: ['b-online-work'],
       moonCount: 1,
-      workingCount: 2,
+      liveWorkingCount: 1,
+      lastKnownWorkingCount: 1,
       attentionCount: 1,
-      recentActivity: null,
+      unavailableAttentionCount: 1,
     };
     const sysUnavailable: System = {
       id: 'sys-unavailable',
@@ -635,9 +639,10 @@ describe('hasWaitingInSubtree and blockedHelpersBelow', () => {
       active: false,
       planetIds: [],
       moonCount: 0,
-      workingCount: 0,
+      liveWorkingCount: 0,
+      lastKnownWorkingCount: 0,
       attentionCount: 1,
-      recentActivity: null,
+      unavailableAttentionCount: 1,
     };
     const sysUnavailableB: System = {
       id: 'sys-unavailable-b',
@@ -651,9 +656,10 @@ describe('hasWaitingInSubtree and blockedHelpersBelow', () => {
       active: false,
       planetIds: [],
       moonCount: 0,
-      workingCount: 0,
+      liveWorkingCount: 0,
+      lastKnownWorkingCount: 0,
       attentionCount: 1,
-      recentActivity: null,
+      unavailableAttentionCount: 0,
     };
     const sysLoading: System = {
       id: 'sys-loading',
@@ -667,9 +673,10 @@ describe('hasWaitingInSubtree and blockedHelpersBelow', () => {
       active: false,
       planetIds: [],
       moonCount: 0,
-      workingCount: 0,
+      liveWorkingCount: 0,
+      lastKnownWorkingCount: 0,
       attentionCount: 1,
-      recentActivity: null,
+      unavailableAttentionCount: 0,
     };
     const sysUnknown: System = {
       id: 'sys-unknown',
@@ -683,13 +690,13 @@ describe('hasWaitingInSubtree and blockedHelpersBelow', () => {
       active: false,
       planetIds: [],
       moonCount: 0,
-      workingCount: 0,
+      liveWorkingCount: 0,
+      lastKnownWorkingCount: 0,
       attentionCount: 1,
-      recentActivity: null,
+      unavailableAttentionCount: 0,
     };
     const systems: System[] = [sysOnline, sysUnavailable, sysUnavailableB, sysLoading, sysUnknown];
 
-    // Working bodies: connected planet + unavailable-hosted helper placed in sys-online, plus loading + unknown
     const bodies: Body[] = [
       makeBody({
         id: 'b-online-work',
@@ -724,9 +731,8 @@ describe('hasWaitingInSubtree and blockedHelpersBelow', () => {
     ];
     const idx = indexSnapshot({ ...makeSnapshot(), machines, systems, bodies });
 
-    // Shared countLiveWorkingBodies excludes unavailable-hosted bodies in BOTH rail total and system pill
-    expect(countLiveWorkingBodies(bodies, idx)).toBe(3);
-    expect(countLiveWorkingBodies(idx.bodiesBySystem.get('sys-online') ?? [], idx)).toBe(1);
+    // Sum of machine.liveWorkingCount excludes unavailable machines (matches rail total)
+    expect(machines.reduce((sum, m) => sum + m.liveWorkingCount, 0)).toBe(3);
     expect(isHostUnavailable({ machineId: 'm-online' }, idx)).toBe(false);
     expect(isHostUnavailable({ machineId: 'm-unavailable' }, idx)).toBe(true);
 
@@ -739,11 +745,25 @@ describe('hasWaitingInSubtree and blockedHelpersBelow', () => {
     expect(areAllHostsUnavailable([{ machineId: 'm-loading' }], idx)).toBe(false);
     expect(areAllHostsUnavailable([{ machineId: 'm-unknown' }], idx)).toBe(false);
 
+    // G2: isSystemAttentionLastKnown reads system counts directly (zero queue scan)
+    expect(isSystemAttentionLastKnown({ attentionCount: 0, unavailableAttentionCount: 0 })).toBe(
+      false,
+    );
+    expect(isSystemAttentionLastKnown({ attentionCount: 1, unavailableAttentionCount: 1 })).toBe(
+      true,
+    );
+    expect(isSystemAttentionLastKnown({ attentionCount: 3, unavailableAttentionCount: 1 })).toBe(
+      false,
+    );
+    expect(isSystemAttentionLastKnown({ attentionCount: 2, unavailableAttentionCount: 0 })).toBe(
+      false,
+    );
+
     // S1 mirror case: Host unavailable, placed on CONNECTED machine/system -> Last known on item, machine, AND system!
     const hostUnavailableOnOnline = { machineId: 'm-unavailable', systemId: 'sys-online' };
     expect(isHostUnavailable(hostUnavailableOnOnline, idx)).toBe(true);
     expect(isMachineAttentionLastKnown(onlineMachine, [hostUnavailableOnOnline], idx)).toBe(true);
-    expect(isSystemAttentionLastKnown(sysOnline, [hostUnavailableOnOnline], idx)).toBe(true);
+    expect(isSystemAttentionLastKnown(sysOnline)).toBe(true);
     expect(
       summarizeMachineAttentionUnavailable(onlineMachine, [hostUnavailableOnOnline], idx),
     ).toEqual({
@@ -759,13 +779,15 @@ describe('hasWaitingInSubtree and blockedHelpersBelow', () => {
     expect(isMachineAttentionLastKnown(unavailableMachine, [hostOnlineOnUnavailable], idx)).toBe(
       false,
     );
-    expect(isSystemAttentionLastKnown(sysUnavailable, [hostOnlineOnUnavailable], idx)).toBe(false);
+    expect(isSystemAttentionLastKnown({ ...sysUnavailable, unavailableAttentionCount: 0 })).toBe(
+      false,
+    );
 
     // Case 3: Both host and placed system unavailable -> Last known on item, machine, and system
     const bothUnavailable = { machineId: 'm-unavailable', systemId: 'sys-unavailable' };
     expect(isHostUnavailable(bothUnavailable, idx)).toBe(true);
     expect(isMachineAttentionLastKnown(unavailableMachine, [bothUnavailable], idx)).toBe(true);
-    expect(isSystemAttentionLastKnown(sysUnavailable, [bothUnavailable], idx)).toBe(true);
+    expect(isSystemAttentionLastKnown(sysUnavailable)).toBe(true);
 
     // Mixed (1 unavailable host + 2 live hosts): badge stays plain, summary reports mixed 1 of 3
     const mixedQueue = [
@@ -789,7 +811,11 @@ describe('hasWaitingInSubtree and blockedHelpersBelow', () => {
       isMachineAttentionLastKnown({ ...unavailableMachine, attentionCount: 3 }, mixedQueue, idx),
     ).toBe(false);
     expect(
-      isSystemAttentionLastKnown({ ...sysUnavailable, attentionCount: 3 }, mixedQueue, idx),
+      isSystemAttentionLastKnown({
+        ...sysUnavailable,
+        attentionCount: 3,
+        unavailableAttentionCount: 1,
+      }),
     ).toBe(false);
 
     // Unavailable machine with zero attentionCount is never Last known
@@ -803,13 +829,8 @@ describe('hasWaitingInSubtree and blockedHelpersBelow', () => {
     });
 
     // Review 9 gap 5: a live-hosted request in sys-unavailable-b must NOT flip sys-unavailable's Last known off
-    const liveInOtherSys = { machineId: 'm-online', systemId: 'sys-unavailable-b' };
-    expect(isSystemAttentionLastKnown(sysUnavailable, [bothUnavailable, liveInOtherSys], idx)).toBe(
-      true,
-    );
-    expect(
-      isSystemAttentionLastKnown(sysUnavailableB, [bothUnavailable, liveInOtherSys], idx),
-    ).toBe(false);
+    expect(isSystemAttentionLastKnown(sysUnavailable)).toBe(true);
+    expect(isSystemAttentionLastKnown(sysUnavailableB)).toBe(false);
 
     // Host online, placed system on unknown machine -> live on item and plain on unknown machine
     const hostOnlineOnUnknown = { machineId: 'm-online', systemId: 'sys-unknown' };
@@ -833,7 +854,7 @@ describe('hasWaitingInSubtree and blockedHelpersBelow', () => {
     expect(isMachineAttentionLastKnown(unavailableMachine, [hostUnknownOnUnavailable], idx)).toBe(
       false,
     );
-    expect(isSystemAttentionLastKnown(sysUnavailable, [hostLoadingOnUnavailable], idx)).toBe(false);
-    expect(isSystemAttentionLastKnown(sysUnavailable, [hostUnknownOnUnavailable], idx)).toBe(false);
+    expect(isSystemAttentionLastKnown(sysLoading)).toBe(false);
+    expect(isSystemAttentionLastKnown(sysUnknown)).toBe(false);
   });
 });

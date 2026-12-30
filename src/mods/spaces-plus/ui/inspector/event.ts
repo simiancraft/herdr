@@ -17,9 +17,11 @@ export function renderEventInspector(props: InspectorProps, ev: TimelineEvent): 
     nowMs,
     eventsPresentation.inspectorSubtitleKind,
   );
-  const bodyStatus = ev.bodyId !== null ? (index.bodyById.get(ev.bodyId)?.status ?? null) : null;
+  const linkedBody = ev.bodyId !== null ? (index.bodyById.get(ev.bodyId) ?? null) : null;
+  const placedSystem = ev.systemId !== null ? (index.systemById.get(ev.systemId) ?? null) : null;
+  const bodyStatus = linkedBody?.status ?? null;
   const badge = eventBadgePresentation(ev, bodyStatus, eventsPresentation);
-  const eventText = formatEventDisplay(ev);
+  const eventText = formatEventDisplay(ev, linkedBody, placedSystem);
 
   const body: NativeElement[] = [
     v_flex()

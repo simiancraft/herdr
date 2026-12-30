@@ -17,7 +17,6 @@ import {
   isSystemAttentionLastKnown,
   sampleBodiesWithCap,
   sampleWithPriority,
-  summarizeWorkingBodies,
 } from '../../model/select/fleet.ts';
 import type { Body, Machine, System } from '../../model/types.ts';
 import { metricPill, statusBadge } from '../parts/badge.ts';
@@ -147,7 +146,7 @@ function renderMachineCard(
           ),
         )
         .when(!unavailable, (el) =>
-          el.child(metricPill(t, '◈', String(machine.workingCount), 'working', t.working)),
+          el.child(metricPill(t, '◈', String(machine.liveWorkingCount), 'working', t.working)),
         ),
     )
     .child(
@@ -159,12 +158,7 @@ function renderMachineCard(
         .children(
           previewSystems.length > 0
             ? previewSystems.map((sys) =>
-                systemRow(
-                  t,
-                  sys,
-                  isSystemAttentionLastKnown(sys, props.snapshot.attentionQueue, props.index),
-                  handlers,
-                ),
+                systemRow(t, sys, isSystemAttentionLastKnown(sys), handlers),
               )
             : remoteHelpers.length > 0
               ? [
@@ -369,12 +363,13 @@ function renderRemoteHelpersCard(
 }
 
 function renderSystemSummaryCard(props: UniverseCanvasProps, sys: System): NativeElement {
-  const { selection, handlers, t, scan, index, snapshot } = props;
+  const { selection, handlers, t, scan, index } = props;
   const selected = selection.kind === 'system' && selection.systemId === sys.id;
-  const systemAttentionLastKnown = isSystemAttentionLastKnown(sys, snapshot.attentionQueue, index);
-  const workingPill = formatSystemWorkingPill(
-    summarizeWorkingBodies(index.bodiesBySystem.get(sys.id) ?? [], index),
-  );
+  const systemAttentionLastKnown = isSystemAttentionLastKnown(sys);
+  const workingPill = formatSystemWorkingPill({
+    live: sys.liveWorkingCount,
+    lastKnown: sys.lastKnownWorkingCount,
+  });
   const zoom = (cx: Context) => handlers.onZoomSystem(sys.id, cx);
   const peers = index.peersBySystem.get(sys.id) ?? [];
   const selectedBodyId = selection.kind === 'body' ? selection.bodyId : null;

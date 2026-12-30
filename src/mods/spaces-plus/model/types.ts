@@ -167,9 +167,10 @@ export interface System {
   active: boolean;
   planetIds: string[];
   moonCount: number;
-  workingCount: number;
+  liveWorkingCount: number;
+  lastKnownWorkingCount: number;
   attentionCount: number;
-  recentActivity: string | null;
+  unavailableAttentionCount: number;
 }
 
 export interface Machine {
@@ -180,7 +181,8 @@ export interface Machine {
   connection: ConnectionState;
   lastSeenMs: number | null;
   systemIds: string[];
-  workingCount: number;
+  liveWorkingCount: number;
+  lastKnownWorkingCount: number;
   attentionCount: number;
   totalAgents: number;
   gpuUtilization: string | null;
@@ -287,7 +289,8 @@ export interface TimelineEvent {
   atMs: number | null;
   kind: 'attention' | 'completion' | 'exchange' | 'transition' | 'gap';
   title: string;
-  detail: string;
+  /** Explicit narrative detail (demo/custom events), or null when formatted from the linked body's location. */
+  detail: string | null;
   bodyId: string | null;
   cardNumber: number | null;
   systemId: string | null;

@@ -3094,22 +3094,6 @@ function areAllHostsUnavailable(items, index) {
   }
   return true;
 }
-function summarizeWorkingBodies(bodies, index) {
-  let live = 0;
-  let lastKnown = 0;
-  for (const body of bodies) {
-    if (body.status !== "working") continue;
-    if (isHostUnavailable(body, index)) {
-      lastKnown += 1;
-    } else {
-      live += 1;
-    }
-  }
-  return { live, lastKnown };
-}
-function countLiveWorkingBodies(bodies, index) {
-  return summarizeWorkingBodies(bodies, index).live;
-}
 function summarizeMachineAttentionUnavailable(machine, attentionQueue, index) {
   if (machine.attentionCount <= 0) {
     return { counted: 0, unavailableHostCount: 0, allUnavailable: false, mixed: false };
@@ -3137,20 +3121,8 @@ function summarizeMachineAttentionUnavailable(machine, attentionQueue, index) {
 function isMachineAttentionLastKnown(machine, attentionQueue, index) {
   return summarizeMachineAttentionUnavailable(machine, attentionQueue, index).allUnavailable;
 }
-function isSystemAttentionLastKnown(system, attentionQueue, index) {
-  if (system.attentionCount <= 0) {
-    return false;
-  }
-  let counted = 0;
-  let unavailableHostCount = 0;
-  for (const item of attentionQueue) {
-    if (item.systemId !== system.id) continue;
-    counted += 1;
-    if (isHostUnavailable(item, index)) {
-      unavailableHostCount += 1;
-    }
-  }
-  return counted > 0 && unavailableHostCount === counted;
+function isSystemAttentionLastKnown(system) {
+  return system.attentionCount > 0 && system.unavailableAttentionCount === system.attentionCount;
 }
 function hasWaitingInSubtree(body, index) {
   if (body.status === "blocked") return true;
@@ -3551,67 +3523,6 @@ function buildDemoSnapshot(nowMs) {
       body.moonIds = bodies.filter((candidate) => candidate.parentId === body.id).map((moon) => moon.id);
     }
   }
-  const systemSpecs = [
-    {
-      id: "sys-nav",
-      machineId: "mach-orbital",
-      machineName: "orbital-west",
-      name: "Navigation Core",
-      named: true,
-      unassigned: false,
-      folder: "~/work/nebula-ui",
-      branch: "feat/spaces-plus",
-      active: true,
-      recentActivity: "2m ago · interface handoff"
-    },
-    {
-      id: "sys-telemetry",
-      machineId: "mach-orbital",
-      machineName: "orbital-west",
-      name: "Telemetry Array",
-      named: true,
-      unassigned: false,
-      folder: "~/work/nebula-telemetry",
-      branch: "main",
-      active: false,
-      recentActivity: "22m ago · quiet (93% ctx)"
-    },
-    {
-      id: "sys-build",
-      machineId: "mach-forge",
-      machineName: "forge-east",
-      name: "Release Pipeline",
-      named: true,
-      unassigned: false,
-      folder: "~/work/nebula-release",
-      branch: "release/0.2",
-      active: false,
-      recentActivity: "1m ago · checks pending"
-    },
-    {
-      id: "sys-archive",
-      machineId: "mach-relay",
-      machineName: "relay-north",
-      name: "Docs Staging",
-      named: true,
-      unassigned: false,
-      folder: "~/work/nebula-docs",
-      branch: "main",
-      active: false,
-      recentActivity: "last seen 42m ago"
-    }
-  ];
-  const systems = systemSpecs.map((spec) => {
-    const systemBodies = bodies.filter((body) => body.systemId === spec.id);
-    const summary = summarizeBodies(systemBodies);
-    return {
-      ...spec,
-      planetIds: systemBodies.filter((body) => body.role === "planet").map((body) => body.id),
-      moonCount: summary.moons,
-      workingCount: summary.working,
-      attentionCount: summary.attention
-    };
-  });
   const machineSpecs = [
     {
       id: "mach-orbital",
@@ -3638,13 +3549,88 @@ function buildDemoSnapshot(nowMs) {
       gpuUtilization: null
     }
   ];
+  const connectionByMachineId = new Map(machineSpecs.map((spec) => [spec.id, spec.connection]));
+  const systemSpecs = [
+    {
+      id: "sys-nav",
+      machineId: "mach-orbital",
+      machineName: "orbital-west",
+      name: "Navigation Core",
+      named: true,
+      unassigned: false,
+      folder: "~/work/nebula-ui",
+      branch: "feat/spaces-plus",
+      active: true
+    },
+    {
+      id: "sys-telemetry",
+      machineId: "mach-orbital",
+      machineName: "orbital-west",
+      name: "Telemetry Array",
+      named: true,
+      unassigned: false,
+      folder: "~/work/nebula-telemetry",
+      branch: "main",
+      active: false
+    },
+    {
+      id: "sys-build",
+      machineId: "mach-forge",
+      machineName: "forge-east",
+      name: "Release Pipeline",
+      named: true,
+      unassigned: false,
+      folder: "~/work/nebula-release",
+      branch: "release/0.2",
+      active: false
+    },
+    {
+      id: "sys-archive",
+      machineId: "mach-relay",
+      machineName: "relay-north",
+      name: "Docs Staging",
+      named: true,
+      unassigned: false,
+      folder: "~/work/nebula-docs",
+      branch: "main",
+      active: false
+    }
+  ];
+  const systems = systemSpecs.map((spec) => {
+    const systemBodies = bodies.filter((body) => body.systemId === spec.id);
+    const summary = summarizeBodies(systemBodies);
+    let liveWorkingCount = 0;
+    let lastKnownWorkingCount = 0;
+    let unavailableAttentionCount = 0;
+    for (const body of systemBodies) {
+      const hostUnavailable = connectionByMachineId.get(body.machineId) === "unavailable";
+      if (body.status === "working") {
+        if (hostUnavailable) lastKnownWorkingCount += 1;
+        else liveWorkingCount += 1;
+      }
+      if (body.status === "blocked" && hostUnavailable) {
+        unavailableAttentionCount += 1;
+      }
+    }
+    return {
+      ...spec,
+      planetIds: systemBodies.filter((body) => body.role === "planet").map((body) => body.id),
+      moonCount: summary.moons,
+      liveWorkingCount,
+      lastKnownWorkingCount,
+      attentionCount: summary.attention,
+      unavailableAttentionCount
+    };
+  });
   const machines2 = machineSpecs.map((spec) => {
     const machineBodies = bodies.filter((body) => body.machineId === spec.id);
     const summary = summarizeBodies(machineBodies);
+    const unavailable = spec.connection === "unavailable";
     return {
       ...spec,
       systemIds: systems.filter((sys) => sys.machineId === spec.id).map((sys) => sys.id),
-      workingCount: summary.working,
+      liveWorkingCount: unavailable ? 0 : summary.working,
+      lastKnownWorkingCount: unavailable ? summary.working : 0,
       attentionCount: summary.attention,
       totalAgents: summary.total
     };
@@ -5465,447 +5451,6 @@ function sameLiveInput(a, b) {
   return sameArray(a.machines, b.machines, sameMachine) && sameArray(a.spaces, b.spaces, sameSpace) && sameArray(a.agents, b.agents, sameAgent) && sameArray(a.panes, b.panes, samePane) && sameArray(a.terminals, b.terminals, sameTerminal);
 }
 
-// src/mods/spaces-plus/model/format/grammar.ts
-function formatCountNoun(count, singular, plural) {
-  return `${count} ${count === 1 ? singular : plural}`;
-}
-function formatUnavailableLine(labels) {
-  return labels.length > 0 ? `Not reported: ${labels.join(", ")}` : null;
-}
-
-// src/mods/spaces-plus/model/format/time.ts
-function formatAge(sinceMs, nowMs) {
-  if (sinceMs === null) return null;
-  const diffSec = Math.max(0, Math.floor((nowMs - sinceMs) / 1e3));
-  if (diffSec < 60) return `${diffSec}s`;
-  const mins = Math.floor(diffSec / 60);
-  if (mins < 60) return `${mins}m`;
-  const hours = Math.floor(mins / 60);
-  if (hours < 24) return `${hours}h ${mins % 60}m`;
-  const days = Math.floor(hours / 24);
-  return `${days}d`;
-}
-function formatAgeLabel(sinceMs, nowMs, source) {
-  const age = formatAge(sinceMs, nowMs);
-  if (age === null) return "unknown";
-  if (source === "terminal") return `~${age} (est.)`;
-  return age;
-}
-function formatShortAge(sinceMs, nowMs, source) {
-  if (sinceMs === null) return null;
-  const diffSec = Math.max(0, Math.floor((nowMs - sinceMs) / 1e3));
-  let unit;
-  if (diffSec < 60) {
-    unit = `${diffSec}s`;
-  } else {
-    const mins = Math.floor(diffSec / 60);
-    if (mins < 60) {
-      unit = `${mins}m`;
-    } else {
-      const hours = Math.floor(mins / 60);
-      if (hours < 24) {
-        unit = `${hours}h`;
-      } else {
-        unit = `${Math.floor(hours / 24)}d`;
-      }
-    }
-  }
-  return source === "terminal" ? `~${unit}` : unit;
-}
-function formatAgeAgo(sinceMs, nowMs) {
-  const age = formatAge(sinceMs, nowMs);
-  return age === null ? null : `${age} ago`;
-}
-function formatClock(atMs) {
-  const d = new Date(atMs);
-  const hh = String(d.getHours()).padStart(2, "0");
-  const mm = String(d.getMinutes()).padStart(2, "0");
-  return `${hh}:${mm}`;
-}
-function formatEventRowTime(atMs, nowMs, prefix) {
-  if (atMs === null) return `${prefix}: not reported`;
-  const ago = formatAgeAgo(atMs, nowMs);
-  return ago !== null ? `${prefix} ${formatClock(atMs)} · ${ago}` : `${prefix} ${formatClock(atMs)}`;
-}
-function formatEventInspectorTime(atMs, nowMs, subtitleKind) {
-  if (atMs === null) {
-    return {
-      value: "Not reported",
-      muted: true,
-      subtitle: `${subtitleKind} · Time not reported`
-    };
-  }
-  const evAgo = formatAgeAgo(atMs, nowMs);
-  const clock = formatClock(atMs);
-  return {
-    value: evAgo !== null ? `${clock} (${evAgo})` : clock,
-    muted: false,
-    subtitle: `${subtitleKind} · ${clock}`
-  };
-}
-
-// src/mods/spaces-plus/model/format/fleet.ts
-var WORKING_TOTAL_TOOLTIP = "Agents reporting Working, excluding unavailable machines";
-var UNAVAILABLE_LAST_KNOWN_LABEL = "Unavailable · Last known";
-var AGENTS_UNSEEN_TOOLTIP = "Finished results you haven't viewed. Excludes results with no reported read status.";
-function formatNeedsYouCount(count) {
-  return `${count} ${count === 1 ? "needs" : "need"} you`;
-}
-function formatAgentsSummary(opts) {
-  const showContextNote = !(opts.compact || opts.showContextCol) && opts.total > 0;
-  return {
-    leading: `${opts.total} total · ${formatNeedsYouCount(opts.blocked)}`,
-    unseen: `${opts.unseen} unseen`,
-    trailing: `${opts.pinned} pinned${showContextNote ? " · Context not reported" : ""}`
-  };
-}
-function formatAttentionBadge(count, unavailable = false, options) {
-  if (count <= 0) return null;
-  if (unavailable) {
-    return `! ${count} · Last known`;
-  }
-  return options?.compact === true ? `! ${count}` : `! ${formatNeedsYouCount(count)}`;
-}
-function formatMachineWorkingValue(workingCount, connection) {
-  return connection === "unavailable" ? `${workingCount} · Last known` : String(workingCount);
-}
-function formatSystemWorkingPill(counts) {
-  if (counts.live > 0) {
-    const value = String(counts.live);
-    return { value, label: "working", secondary: null, text: `${value} working` };
-  }
-  if (counts.lastKnown > 0) {
-    const value = String(counts.lastKnown);
-    return {
-      value,
-      label: "working",
-      secondary: "Last known",
-      text: `${value} working · Last known`
-    };
-  }
-  return { value: "0", label: "working", secondary: null, text: "0 working" };
-}
-function formatSystemActivityLine(opts) {
-  if (opts.attentionCount > 0) {
-    return opts.attentionLastKnown ? `${opts.attentionCount} needing input · Last known` : `${opts.attentionCount} needing input`;
-  }
-  if (opts.working.live > 0 || opts.working.lastKnown > 0) {
-    return formatSystemWorkingPill(opts.working).text;
-  }
-  if (opts.bodyCount > 0) {
-    return "quiet";
-  }
-  return "no agents";
-}
-function formatMachineNeedsYouRow(attentionCount, summary) {
-  if (summary.allUnavailable && attentionCount > 0) {
-    return { value: `${attentionCount} · Last known`, tooltip: null };
-  }
-  if (summary.mixed) {
-    return {
-      value: String(attentionCount),
-      tooltip: `${summary.unavailableHostCount} of ${summary.counted} requests from unavailable hosts`
-    };
-  }
-  return { value: String(attentionCount), tooltip: null };
-}
-function formatMachineSummary(systemCount, mappedElsewhereCount) {
-  const systemsText = formatCountNoun(systemCount, "system", "systems");
-  if (mappedElsewhereCount <= 0) return systemsText;
-  return `${systemsText} · ${mappedElsewhereCount} mapped elsewhere`;
-}
-function formatConnection(connection, lastSeenMs, nowMs) {
-  switch (connection) {
-    case "connected":
-      return "Connected";
-    case "unavailable": {
-      const ago = formatAgeAgo(lastSeenMs, nowMs);
-      return ago === null ? "Unavailable" : `Unavailable · ${ago}`;
-    }
-    case "loading":
-      return "Loading layout…";
-    case "unknown":
-      return "Unknown";
-  }
-}
-
-// src/mods/spaces-plus/model/format/request.ts
-var LETTER_OR_DIGIT = /^[\p{L}\p{N}]$/u;
-var BOLD_OPEN_BEFORE = /* @__PURE__ */ new Set(["(", "[", "{", '"', "'", "“", "‘"]);
-var BOLD_CLOSE_AFTER = /* @__PURE__ */ new Set([".", ",", ";", ":", "!", "?", ")", "]", "-"]);
-function isWhitespaceChar(ch) {
-  return ch === " " || ch === "	" || ch === "\n" || ch === "\r";
-}
-function isLetterOrDigitAt(text, idx) {
-  const cp = text.codePointAt(idx);
-  return cp !== void 0 && LETTER_OR_DIGIT.test(String.fromCodePoint(cp));
-}
-function isValidBoldOpenerPrecede(ch) {
-  return ch === void 0 || isWhitespaceChar(ch) || BOLD_OPEN_BEFORE.has(ch);
-}
-function isValidBoldCloserFollow(ch) {
-  return ch === void 0 || isWhitespaceChar(ch) || BOLD_CLOSE_AFTER.has(ch);
-}
-function cleanPreviewBold(text) {
-  if (text.length < 5) return text;
-  const parts = [];
-  let plainStart = 0;
-  let i = 0;
-  while (i < text.length - 1) {
-    if (text[i] === "*" && text[i + 1] === "*") {
-      if (text[i + 2] === "*") {
-        while (i < text.length && text[i] === "*") {
-          i += 1;
-        }
-        continue;
-      }
-      const beforeOpen = i > 0 ? text[i - 1] : void 0;
-      if (isValidBoldOpenerPrecede(beforeOpen) && isLetterOrDigitAt(text, i + 2)) {
-        const k = text.indexOf("*", i + 2);
-        if (k === -1) break;
-        if (text[k + 1] === "*" && text[k + 2] !== "*") {
-          const lastInner = text[k - 1];
-          const afterClose = text[k + 2];
-          if (lastInner !== void 0 && !isWhitespaceChar(lastInner) && lastInner !== "/" && lastInner !== "\\" && isValidBoldCloserFollow(afterClose)) {
-            if (i > plainStart) parts.push(text.slice(plainStart, i));
-            parts.push(text.slice(i + 2, k));
-            i = k + 2;
-            plainStart = i;
-            continue;
-          }
-          i = k;
-          continue;
-        }
-        let runEnd = k;
-        while (runEnd < text.length && text[runEnd] === "*") {
-          runEnd += 1;
-        }
-        i = runEnd;
-        continue;
-      }
-      i += 2;
-      continue;
-    }
-    i += 1;
-  }
-  if (plainStart === 0) return text;
-  if (plainStart < text.length) parts.push(text.slice(plainStart));
-  return parts.join("");
-}
-function messageLine(message, fallback) {
-  if (message === null) return fallback;
-  const trimmed = message.trim();
-  return trimmed.length > 0 ? trimmed : fallback;
-}
-var NO_MESSAGE_REPORTED = "No message reported";
-var NO_TASK_REPORTED = "No task reported";
-function isWaitingOnPerson(body) {
-  return body.status === "blocked";
-}
-function formatReportedRequest(request, fallback = NO_MESSAGE_REPORTED) {
-  if (request !== null) {
-    const trimmed = request.trim();
-    if (trimmed.length > 0) {
-      return { text: trimmed, known: true };
-    }
-  }
-  return { text: fallback, known: false };
-}
-
-// src/mods/spaces-plus/model/format/agent.ts
-function formatTokens(count) {
-  const clamped = Math.max(0, count);
-  if (clamped >= 1e6) return `${(clamped / 1e6).toFixed(1)}M`;
-  if (clamped >= 1e3) return `${Math.round(clamped / 1e3)}k`;
-  return String(clamped);
-}
-function bodyLabel(body) {
-  switch (body.role) {
-    case "moon":
-      return `☾ ${body.label}`;
-    case "planet":
-      return body.label;
-  }
-}
-function formatRoleHeading(role) {
-  switch (role) {
-    case "planet":
-      return "Selected planet";
-    case "moon":
-      return "Selected moon";
-  }
-}
-function formatModel(body) {
-  const modelName = body.modelName?.trim() ?? "";
-  if (modelName.length === 0) return "unknown";
-  const size = body.modelSizeLabel?.trim() ?? "";
-  const sizePart = size.length > 0 ? ` · ${size}` : "";
-  const sourcePart = body.modelSource === "launch-command" ? " (launch)" : body.modelSource === "foreground-command" ? " (process)" : "";
-  return `${modelName}${sizePart}${sourcePart}`;
-}
-function formatSoftwareLine(body) {
-  const software = body.software?.trim() ?? "";
-  const hasModel = (body.modelName?.trim() ?? "").length > 0;
-  if (software.length === 0 && !hasModel) return "unknown";
-  if (software.length === 0) return `unknown · ${formatModel(body)}`;
-  if (!hasModel) return `${software} · model unknown`;
-  return `${software} · ${formatModel(body)}`;
-}
-function planetCardPresentation(planet) {
-  const software = planet.software?.trim() ?? "";
-  const title = planet.title?.trim() ?? "";
-  const label = planet.label.trim();
-  let heading;
-  if (planet.labelKind === "address") {
-    heading = title.length > 0 ? title : software.length > 0 ? software : label;
-  } else {
-    heading = label.length > 0 ? label : title.length > 0 ? title : software || planet.address;
-  }
-  const softwareMatchesHeading = software.length > 0 && software.toLowerCase() === heading.toLowerCase();
-  const addressMatchesHeading = planet.address.toLowerCase() === heading.toLowerCase();
-  const subtitleParts = [];
-  if (software.length > 0 && !softwareMatchesHeading) {
-    subtitleParts.push(software);
-  }
-  if (planet.address.length > 0 && !addressMatchesHeading) {
-    subtitleParts.push(planet.address);
-  }
-  const subtitle = subtitleParts.length > 0 ? subtitleParts.join(" · ") : "planet";
-  const hasModel = (planet.modelName?.trim() ?? "").length > 0;
-  const modelLine = hasModel ? formatModel(planet) : null;
-  return { heading, subtitle, modelLine };
-}
-function shouldReservePlanetModelSlot(peers, scan) {
-  if (scan === "ownership") return true;
-  return peers.some((p) => (p.modelName?.trim() ?? "").length > 0);
-}
-function formatHelperSubtreeTooltip(total, direct, blocked, blockedLastKnown = false) {
-  const parts = [`${formatCountNoun(total, "moon", "moons")} total`, `${direct} direct`];
-  if (blocked > 0) {
-    parts.push(
-      blockedLastKnown ? `${formatNeedsYouCount(blocked)} · Last known` : formatNeedsYouCount(blocked)
-    );
-  }
-  return parts.join(" · ");
-}
-function formatBodyStatusBadgeText(statusLabel, options) {
-  const lastKnown = options?.lastKnown === true;
-  const suffix = options?.suffix;
-  if (!lastKnown) {
-    return {
-      primary: suffix ? `${statusLabel} · ${suffix}` : statusLabel,
-      secondary: null
-    };
-  }
-  if (options?.compact === true) {
-    return {
-      primary: statusLabel,
-      secondary: suffix ? `Last known · ${suffix}` : "Last known"
-    };
-  }
-  const parts = [statusLabel, "Last known"];
-  if (suffix) parts.push(suffix);
-  return {
-    primary: parts.join(" · "),
-    secondary: null
-  };
-}
-function formatNarrowPlanetContext(body, placedSystem) {
-  return `${placedSystem?.name ?? body.systemName} / ${bodyLabel(body)}`;
-}
-function describeBodyLocation(body, placedSystem) {
-  const placedMachineName = placedSystem?.machineName ?? body.machineName;
-  const placedSystemName = placedSystem?.name ?? body.systemName;
-  const differs = placedSystem !== null && placedSystem.machineId !== body.machineId;
-  const placedSystemLabel = `${placedMachineName} / ${placedSystemName}`;
-  const separateHostMachine = differs ? body.machineName : null;
-  const inline = separateHostMachine !== null ? `${placedSystemLabel} · host: ${separateHostMachine} · ${body.address}` : `${placedSystemLabel} / ${body.address}`;
-  return {
-    placedMachineName,
-    placedSystemName,
-    placedSystemLabel,
-    separateHostMachine,
-    inline
-  };
-}
-function formatAgentCompactLocation(address, loc) {
-  if (loc.separateHostMachine !== null) {
-    return `Host ${loc.separateHostMachine} · ${loc.placedSystemLabel}`;
-  }
-  return `${address} · ${loc.placedSystemLabel}`;
-}
-function formatBodyLocationRows(body, placedSystem) {
-  const loc = describeBodyLocation(body, placedSystem);
-  if (loc.separateHostMachine !== null) {
-    return [
-      { label: "Host machine", value: `${loc.separateHostMachine} · ${body.address}` },
-      { label: "Placed system", value: loc.placedSystemLabel }
-    ];
-  }
-  return [{ label: "Location", value: loc.inline }];
-}
-function isReportedContext(used, capacity) {
-  return used !== null && capacity !== null && Number.isFinite(used) && Number.isFinite(capacity) && capacity > 0 && used >= 0;
-}
-function hasReportedContext(bodies) {
-  return bodies.some((body) => isReportedContext(body.contextUsed, body.contextCapacity));
-}
-function summarizeBodyMeasurements(body) {
-  const hasAccount = body.account !== null && body.account.trim().length > 0;
-  const hasContext = isReportedContext(body.contextUsed, body.contextCapacity);
-  const hasRate = body.rateLabel !== null && body.rateLabel.trim().length > 0;
-  const hasModelSize = body.modelSizeLabel !== null && body.modelSizeLabel.trim().length > 0;
-  const absent = [];
-  if (!hasAccount) absent.push("account");
-  if (!hasContext) absent.push("context");
-  if (!hasRate) absent.push("token rate");
-  if (!hasModelSize) absent.push("model size");
-  return {
-    hasAccount,
-    hasContext,
-    hasRate,
-    hasModelSize,
-    hasAnyResource: hasContext || hasRate || hasModelSize,
-    unavailableLine: formatUnavailableLine(absent)
-  };
-}
-function formatLocation(body, placedSystem) {
-  return describeBodyLocation(body, placedSystem ?? null).inline;
-}
-function formatPlanetCardTask(body) {
-  const req = formatReportedRequest(body.blockedRequest);
-  if (req.known && body.blockedRequest !== null) {
-    return { text: body.blockedRequest, quiet: false };
-  }
-  if (body.currentTask !== null && body.currentTask.trim().length > 0) {
-    return { text: cleanPreviewBold(body.currentTask), quiet: false };
-  }
-  if (body.lastAction !== null && body.lastAction.trim().length > 0) {
-    return { text: cleanPreviewBold(body.lastAction), quiet: false };
-  }
-  if (isWaitingOnPerson(body)) {
-    return { text: req.text, quiet: true };
-  }
-  return { text: NO_TASK_REPORTED, quiet: true };
-}
-function formatAgentNowCell(body) {
-  if (isWaitingOnPerson(body)) {
-    const kindPrefix = body.blockedKind !== null ? `[${body.blockedKind}] ` : "";
-    const req = formatReportedRequest(body.blockedRequest);
-    return { text: `${kindPrefix}${req.text}`, muted: !req.known };
-  }
-  if (body.currentTask !== null) {
-    const trimmed = body.currentTask.trim();
-    if (trimmed.length > 0) {
-      return { text: cleanPreviewBold(trimmed), muted: false };
-    }
-  }
-  if (body.title !== null) {
-    return { text: `Title: ${body.title}`, muted: true };
-  }
-  return { text: "No status reported", muted: true };
-}
-
 // src/mods/spaces-plus/model/live/draft.ts
 var BARE_TERMINAL_ID_RE = /^t\d[0-9a-z]*$/i;
 var LOCAL_MACHINE_ID = "local:";
@@ -6376,11 +5921,10 @@ function buildLiveSnapshot(input, nowMs) {
       sc = {
         planetIds: [],
         moonCount: 0,
-        workingCount: 0,
+        liveWorkingCount: 0,
         lastKnownWorkingCount: 0,
         attentionCount: 0,
-        unavailableAttentionCount: 0,
-        totalCount: 0
+        unavailableAttentionCount: 0
       };
       systemCounts.set(systemId, sc);
     }
@@ -6389,7 +5933,7 @@ function buildLiveSnapshot(input, nowMs) {
   const ensureMachineCounts = (machineId) => {
     let mc = machineCounts.get(machineId);
     if (mc === void 0) {
-      mc = { workingCount: 0, attentionCount: 0, totalAgents: 0 };
+      mc = { liveWorkingCount: 0, lastKnownWorkingCount: 0, attentionCount: 0, totalAgents: 0 };
       machineCounts.set(machineId, mc);
     }
     return mc;
@@ -6416,7 +5960,6 @@ function buildLiveSnapshot(input, nowMs) {
   }
   for (const b of allBodies) {
     const sc = ensureSystemCounts(b.systemId);
-    sc.totalCount += 1;
     if (b.role === "planet") {
       sc.planetIds.push(b.id);
     } else {
@@ -6427,12 +5970,18 @@ function buildLiveSnapshot(input, nowMs) {
       if (hostUnavailable) {
         sc.lastKnownWorkingCount += 1;
       } else {
-        sc.workingCount += 1;
+        sc.liveWorkingCount += 1;
       }
     }
     const ownMachine = ensureMachineCounts(b.machineId);
     ownMachine.totalAgents += 1;
-    if (b.status === "working") ownMachine.workingCount += 1;
+    if (b.status === "working") {
+      if (hostUnavailable) {
+        ownMachine.lastKnownWorkingCount += 1;
+      } else {
+        ownMachine.liveWorkingCount += 1;
+      }
+    }
     if (b.status === "blocked") {
       sc.attentionCount += 1;
       if (hostUnavailable) {
@@ -6447,13 +5996,6 @@ function buildLiveSnapshot(input, nowMs) {
     const machineId = machineIdOf(space.machine);
     const machineName = machineLabelOf(space.machine);
     const counts = systemCounts.get(sysId);
-    const planetIds = counts?.planetIds ?? [];
-    const moonCount = counts?.moonCount ?? 0;
-    const workingCount = counts?.workingCount ?? 0;
-    const lastKnownWorkingCount = counts?.lastKnownWorkingCount ?? 0;
-    const attentionCount = counts?.attentionCount ?? 0;
-    const unavailableAttentionCount = counts?.unavailableAttentionCount ?? 0;
-    const totalCount = counts?.totalCount ?? 0;
     const folder = space.folder !== null && space.folder.length > 0 ? space.folder : null;
     return {
       id: sysId,
@@ -6465,16 +6007,12 @@ function buildLiveSnapshot(input, nowMs) {
       folder,
       branch: space.branch,
       active: space.active,
-      planetIds,
-      moonCount,
-      workingCount,
-      attentionCount,
-      recentActivity: formatSystemActivityLine({
-        attentionCount,
-        attentionLastKnown: attentionCount > 0 && unavailableAttentionCount === attentionCount,
-        working: { live: workingCount, lastKnown: lastKnownWorkingCount },
-        bodyCount: totalCount
-      })
+      planetIds: counts?.planetIds ?? [],
+      moonCount: counts?.moonCount ?? 0,
+      liveWorkingCount: counts?.liveWorkingCount ?? 0,
+      lastKnownWorkingCount: counts?.lastKnownWorkingCount ?? 0,
+      attentionCount: counts?.attentionCount ?? 0,
+      unavailableAttentionCount: counts?.unavailableAttentionCount ?? 0
     };
   });
   for (const machineKey of orderedMachineKeys) {
@@ -6483,13 +6021,6 @@ function buildLiveSnapshot(input, nowMs) {
     const machineName = machineLabelOf(machineKey);
     const sysId = unassignedSystemIdOf(machineId);
     const counts = systemCounts.get(sysId);
-    const planetIds = counts?.planetIds ?? [];
-    const moonCount = counts?.moonCount ?? 0;
-    const workingCount = counts?.workingCount ?? 0;
-    const lastKnownWorkingCount = counts?.lastKnownWorkingCount ?? 0;
-    const attentionCount = counts?.attentionCount ?? 0;
-    const unavailableAttentionCount = counts?.unavailableAttentionCount ?? 0;
-    const totalCount = counts?.totalCount ?? 0;
     systems.push({
       id: sysId,
       machineId,
@@ -6500,16 +6031,12 @@ function buildLiveSnapshot(input, nowMs) {
       folder: null,
       branch: null,
       active: false,
-      planetIds,
-      moonCount,
-      workingCount,
-      attentionCount,
-      recentActivity: formatSystemActivityLine({
-        attentionCount,
-        attentionLastKnown: attentionCount > 0 && unavailableAttentionCount === attentionCount,
-        working: { live: workingCount, lastKnown: lastKnownWorkingCount },
-        bodyCount: totalCount
-      })
+      planetIds: counts?.planetIds ?? [],
+      moonCount: counts?.moonCount ?? 0,
+      liveWorkingCount: counts?.liveWorkingCount ?? 0,
+      lastKnownWorkingCount: counts?.lastKnownWorkingCount ?? 0,
+      attentionCount: counts?.attentionCount ?? 0,
+      unavailableAttentionCount: counts?.unavailableAttentionCount ?? 0
     });
   }
   const systemIdsByMachine = /* @__PURE__ */ new Map();
@@ -6532,7 +6059,8 @@ function buildLiveSnapshot(input, nowMs) {
       connection,
       lastSeenMs: null,
       systemIds: systemIdsByMachine.get(machineId) ?? [],
-      workingCount: counts?.workingCount ?? 0,
+      liveWorkingCount: counts?.liveWorkingCount ?? 0,
+      lastKnownWorkingCount: counts?.lastKnownWorkingCount ?? 0,
       attentionCount: counts?.attentionCount ?? 0,
       totalAgents: counts?.totalAgents ?? 0,
       gpuUtilization: null
@@ -6563,7 +6091,6 @@ function buildLiveSnapshot(input, nowMs) {
       lastExchange: null
     };
   });
-  const systemById = new Map(systems.map((s) => [s.id, s]));
   const events = [...allBodies].sort((a, b) => {
     if (a.sinceMs === null && b.sinceMs === null) return a.address.localeCompare(b.address);
     if (a.sinceMs === null) return 1;
@@ -6575,7 +6102,7 @@ function buildLiveSnapshot(input, nowMs) {
     atMs: b.sinceMs,
     kind: b.status === "blocked" ? "attention" : b.status === "done" ? "completion" : "transition",
     title: b.label,
-    detail: formatLocation(b, systemById.get(b.systemId) ?? null),
+    detail: null,
     bodyId: b.id,
     cardNumber: null,
     systemId: b.systemId
@@ -7346,7 +6873,7 @@ function resolveColdStartSystem(snapshot) {
     const total = sys.planetIds.length + sys.moonCount;
     if (total === 0) continue;
     const bestTotal = best !== null ? best.planetIds.length + best.moonCount : -1;
-    if (best === null || sys.attentionCount > best.attentionCount || sys.attentionCount === best.attentionCount && sys.workingCount > best.workingCount || sys.attentionCount === best.attentionCount && sys.workingCount === best.workingCount && total > bestTotal) {
+    if (best === null || sys.attentionCount > best.attentionCount || sys.attentionCount === best.attentionCount && sys.liveWorkingCount > best.liveWorkingCount || sys.attentionCount === best.attentionCount && sys.liveWorkingCount === best.liveWorkingCount && total > bestTotal) {
       best = sys;
     }
   }
@@ -8465,15 +7992,8 @@ function indexSnapshot(snapshot) {
   const bodyById = /* @__PURE__ */ new Map();
   const moonsByParent = /* @__PURE__ */ new Map();
   const peersBySystem = /* @__PURE__ */ new Map();
-  const bodiesBySystem = /* @__PURE__ */ new Map();
   for (const body of snapshot.bodies) {
     bodyById.set(body.id, body);
-    const sysBodies = bodiesBySystem.get(body.systemId);
-    if (sysBodies !== void 0) {
-      sysBodies.push(body);
-    } else {
-      bodiesBySystem.set(body.systemId, [body]);
-    }
     if (body.role === "moon" && body.parentId !== null) {
       const moons = moonsByParent.get(body.parentId);
       if (moons !== void 0) {
@@ -8553,7 +8073,6 @@ function indexSnapshot(snapshot) {
     bodyById,
     moonsByParent,
     peersBySystem,
-    bodiesBySystem,
     remoteHelpersByMachine,
     factoryById,
     factoryIndexById,
@@ -8569,6 +8088,447 @@ function indexSnapshot(snapshot) {
 // src/mods/spaces-plus/ui/agents.ts
 import { h_flex as h_flex3, Scrollbar, v_flex as v_flex2, v_virtual_list } from "gpui-base";
 import { div as div3, svg } from "gpui-kit";
+
+// src/mods/spaces-plus/model/format/grammar.ts
+function formatCountNoun(count, singular, plural) {
+  return `${count} ${count === 1 ? singular : plural}`;
+}
+function formatUnavailableLine(labels) {
+  return labels.length > 0 ? `Not reported: ${labels.join(", ")}` : null;
+}
+
+// src/mods/spaces-plus/model/format/time.ts
+function formatAge(sinceMs, nowMs) {
+  if (sinceMs === null) return null;
+  const diffSec = Math.max(0, Math.floor((nowMs - sinceMs) / 1e3));
+  if (diffSec < 60) return `${diffSec}s`;
+  const mins = Math.floor(diffSec / 60);
+  if (mins < 60) return `${mins}m`;
+  const hours = Math.floor(mins / 60);
+  if (hours < 24) return `${hours}h ${mins % 60}m`;
+  const days = Math.floor(hours / 24);
+  return `${days}d`;
+}
+function formatAgeLabel(sinceMs, nowMs, source) {
+  const age = formatAge(sinceMs, nowMs);
+  if (age === null) return "unknown";
+  if (source === "terminal") return `~${age} (est.)`;
+  return age;
+}
+function formatShortAge(sinceMs, nowMs, source) {
+  if (sinceMs === null) return null;
+  const diffSec = Math.max(0, Math.floor((nowMs - sinceMs) / 1e3));
+  let unit;
+  if (diffSec < 60) {
+    unit = `${diffSec}s`;
+  } else {
+    const mins = Math.floor(diffSec / 60);
+    if (mins < 60) {
+      unit = `${mins}m`;
+    } else {
+      const hours = Math.floor(mins / 60);
+      if (hours < 24) {
+        unit = `${hours}h`;
+      } else {
+        unit = `${Math.floor(hours / 24)}d`;
+      }
+    }
+  }
+  return source === "terminal" ? `~${unit}` : unit;
+}
+function formatAgeAgo(sinceMs, nowMs) {
+  const age = formatAge(sinceMs, nowMs);
+  return age === null ? null : `${age} ago`;
+}
+function formatClock(atMs) {
+  const d = new Date(atMs);
+  const hh = String(d.getHours()).padStart(2, "0");
+  const mm = String(d.getMinutes()).padStart(2, "0");
+  return `${hh}:${mm}`;
+}
+function formatEventRowTime(atMs, nowMs, prefix) {
+  if (atMs === null) return `${prefix}: not reported`;
+  const ago = formatAgeAgo(atMs, nowMs);
+  return ago !== null ? `${prefix} ${formatClock(atMs)} · ${ago}` : `${prefix} ${formatClock(atMs)}`;
+}
+function formatEventInspectorTime(atMs, nowMs, subtitleKind) {
+  if (atMs === null) {
+    return {
+      value: "Not reported",
+      muted: true,
+      subtitle: `${subtitleKind} · Time not reported`
+    };
+  }
+  const evAgo = formatAgeAgo(atMs, nowMs);
+  const clock = formatClock(atMs);
+  return {
+    value: evAgo !== null ? `${clock} (${evAgo})` : clock,
+    muted: false,
+    subtitle: `${subtitleKind} · ${clock}`
+  };
+}
+
+// src/mods/spaces-plus/model/format/fleet.ts
+var WORKING_TOTAL_TOOLTIP = "Agents reporting Working, excluding unavailable machines";
+var UNAVAILABLE_LAST_KNOWN_LABEL = "Unavailable · Last known";
+var AGENTS_UNSEEN_TOOLTIP = "Finished results you haven't viewed. Excludes results with no reported read status.";
+function formatNeedsYouCount(count) {
+  return `${count} ${count === 1 ? "needs" : "need"} you`;
+}
+function formatAgentsSummary(opts) {
+  const showContextNote = !(opts.compact || opts.showContextCol) && opts.total > 0;
+  return {
+    leading: `${opts.total} total · ${formatNeedsYouCount(opts.blocked)}`,
+    unseen: `${opts.unseen} unseen`,
+    trailing: `${opts.pinned} pinned${showContextNote ? " · Context not reported" : ""}`
+  };
+}
+function formatAttentionBadge(count, unavailable = false, options) {
+  if (count <= 0) return null;
+  if (unavailable) {
+    return `! ${count} · Last known`;
+  }
+  return options?.compact === true ? `! ${count}` : `! ${formatNeedsYouCount(count)}`;
+}
+function formatMachineWorkingValue(machine) {
+  return machine.connection === "unavailable" ? `${machine.lastKnownWorkingCount} · Last known` : String(machine.liveWorkingCount);
+}
+function formatSystemWorkingPill(counts) {
+  if (counts.live > 0) {
+    const value = String(counts.live);
+    return { value, label: "working", secondary: null, text: `${value} working` };
+  }
+  if (counts.lastKnown > 0) {
+    const value = String(counts.lastKnown);
+    return {
+      value,
+      label: "working",
+      secondary: "Last known",
+      text: `${value} working · Last known`
+    };
+  }
+  return { value: "0", label: "working", secondary: null, text: "0 working" };
+}
+function formatSystemActivityLine(opts) {
+  if (opts.attentionCount > 0) {
+    return opts.attentionLastKnown ? `${opts.attentionCount} needing input · Last known` : `${opts.attentionCount} needing input`;
+  }
+  if (opts.working.live > 0 || opts.working.lastKnown > 0) {
+    return formatSystemWorkingPill(opts.working).text;
+  }
+  if (opts.bodyCount > 0) {
+    return "quiet";
+  }
+  return "no agents";
+}
+function formatMachineNeedsYouRow(attentionCount, summary) {
+  if (summary.allUnavailable && attentionCount > 0) {
+    return { value: `${attentionCount} · Last known`, tooltip: null };
+  }
+  if (summary.mixed) {
+    return {
+      value: String(attentionCount),
+      tooltip: `${summary.unavailableHostCount} of ${summary.counted} requests from unavailable hosts`
+    };
+  }
+  return { value: String(attentionCount), tooltip: null };
+}
+function formatMachineSummary(systemCount, mappedElsewhereCount) {
+  const systemsText = formatCountNoun(systemCount, "system", "systems");
+  if (mappedElsewhereCount <= 0) return systemsText;
+  return `${systemsText} · ${mappedElsewhereCount} mapped elsewhere`;
+}
+function formatConnection(connection, lastSeenMs, nowMs) {
+  switch (connection) {
+    case "connected":
+      return "Connected";
+    case "unavailable": {
+      const ago = formatAgeAgo(lastSeenMs, nowMs);
+      return ago === null ? "Unavailable" : `Unavailable · ${ago}`;
+    }
+    case "loading":
+      return "Loading layout…";
+    case "unknown":
+      return "Unknown";
+  }
+}
+
+// src/mods/spaces-plus/model/format/request.ts
+var LETTER_OR_DIGIT = /^[\p{L}\p{N}]$/u;
+var BOLD_OPEN_BEFORE = /* @__PURE__ */ new Set(["(", "[", "{", '"', "'", "“", "‘"]);
+var BOLD_CLOSE_AFTER = /* @__PURE__ */ new Set([".", ",", ";", ":", "!", "?", ")", "]", "-"]);
+function isWhitespaceChar(ch) {
+  return ch === " " || ch === "	" || ch === "\n" || ch === "\r";
+}
+function isLetterOrDigitAt(text, idx) {
+  const cp = text.codePointAt(idx);
+  return cp !== void 0 && LETTER_OR_DIGIT.test(String.fromCodePoint(cp));
+}
+function isValidBoldOpenerPrecede(ch) {
+  return ch === void 0 || isWhitespaceChar(ch) || BOLD_OPEN_BEFORE.has(ch);
+}
+function isValidBoldCloserFollow(ch) {
+  return ch === void 0 || isWhitespaceChar(ch) || BOLD_CLOSE_AFTER.has(ch);
+}
+function cleanPreviewBold(text) {
+  if (text.length < 5) return text;
+  const parts = [];
+  let plainStart = 0;
+  let i = 0;
+  while (i < text.length - 1) {
+    if (text[i] === "*" && text[i + 1] === "*") {
+      if (text[i + 2] === "*") {
+        while (i < text.length && text[i] === "*") {
+          i += 1;
+        }
+        continue;
+      }
+      const beforeOpen = i > 0 ? text[i - 1] : void 0;
+      if (isValidBoldOpenerPrecede(beforeOpen) && isLetterOrDigitAt(text, i + 2)) {
+        const k = text.indexOf("*", i + 2);
+        if (k === -1) break;
+        if (text[k + 1] === "*" && text[k + 2] !== "*") {
+          const lastInner = text[k - 1];
+          const afterClose = text[k + 2];
+          if (lastInner !== void 0 && !isWhitespaceChar(lastInner) && lastInner !== "/" && lastInner !== "\\" && isValidBoldCloserFollow(afterClose)) {
+            if (i > plainStart) parts.push(text.slice(plainStart, i));
+            parts.push(text.slice(i + 2, k));
+            i = k + 2;
+            plainStart = i;
+            continue;
+          }
+          i = k;
+          continue;
+        }
+        let runEnd = k;
+        while (runEnd < text.length && text[runEnd] === "*") {
+          runEnd += 1;
+        }
+        i = runEnd;
+        continue;
+      }
+      i += 2;
+      continue;
+    }
+    i += 1;
+  }
+  if (plainStart === 0) return text;
+  if (plainStart < text.length) parts.push(text.slice(plainStart));
+  return parts.join("");
+}
+function messageLine(message, fallback) {
+  if (message === null) return fallback;
+  const trimmed = message.trim();
+  return trimmed.length > 0 ? trimmed : fallback;
+}
+var NO_MESSAGE_REPORTED = "No message reported";
+var NO_TASK_REPORTED = "No task reported";
+function isWaitingOnPerson(body) {
+  return body.status === "blocked";
+}
+function formatReportedRequest(request, fallback = NO_MESSAGE_REPORTED) {
+  if (request !== null) {
+    const trimmed = request.trim();
+    if (trimmed.length > 0) {
+      return { text: trimmed, known: true };
+    }
+  }
+  return { text: fallback, known: false };
+}
+
+// src/mods/spaces-plus/model/format/agent.ts
+function formatTokens(count) {
+  const clamped = Math.max(0, count);
+  if (clamped >= 1e6) return `${(clamped / 1e6).toFixed(1)}M`;
+  if (clamped >= 1e3) return `${Math.round(clamped / 1e3)}k`;
+  return String(clamped);
+}
+function bodyLabel(body) {
+  switch (body.role) {
+    case "moon":
+      return `☾ ${body.label}`;
+    case "planet":
+      return body.label;
+  }
+}
+function formatRoleHeading(role) {
+  switch (role) {
+    case "planet":
+      return "Selected planet";
+    case "moon":
+      return "Selected moon";
+  }
+}
+function formatModel(body) {
+  const modelName = body.modelName?.trim() ?? "";
+  if (modelName.length === 0) return "unknown";
+  const size = body.modelSizeLabel?.trim() ?? "";
+  const sizePart = size.length > 0 ? ` · ${size}` : "";
+  const sourcePart = body.modelSource === "launch-command" ? " (launch)" : body.modelSource === "foreground-command" ? " (process)" : "";
+  return `${modelName}${sizePart}${sourcePart}`;
+}
+function formatSoftwareLine(body) {
+  const software = body.software?.trim() ?? "";
+  const hasModel = (body.modelName?.trim() ?? "").length > 0;
+  if (software.length === 0 && !hasModel) return "unknown";
+  if (software.length === 0) return `unknown · ${formatModel(body)}`;
+  if (!hasModel) return `${software} · model unknown`;
+  return `${software} · ${formatModel(body)}`;
+}
+function planetCardPresentation(planet) {
+  const software = planet.software?.trim() ?? "";
+  const title = planet.title?.trim() ?? "";
+  const label = planet.label.trim();
+  let heading;
+  if (planet.labelKind === "address") {
+    heading = title.length > 0 ? title : software.length > 0 ? software : label;
+  } else {
+    heading = label.length > 0 ? label : title.length > 0 ? title : software || planet.address;
+  }
+  const softwareMatchesHeading = software.length > 0 && software.toLowerCase() === heading.toLowerCase();
+  const addressMatchesHeading = planet.address.toLowerCase() === heading.toLowerCase();
+  const subtitleParts = [];
+  if (software.length > 0 && !softwareMatchesHeading) {
+    subtitleParts.push(software);
+  }
+  if (planet.address.length > 0 && !addressMatchesHeading) {
+    subtitleParts.push(planet.address);
+  }
+  const subtitle = subtitleParts.length > 0 ? subtitleParts.join(" · ") : "planet";
+  const hasModel = (planet.modelName?.trim() ?? "").length > 0;
+  const modelLine = hasModel ? formatModel(planet) : null;
+  return { heading, subtitle, modelLine };
+}
+function shouldReservePlanetModelSlot(peers, scan) {
+  if (scan === "ownership") return true;
+  return peers.some((p) => (p.modelName?.trim() ?? "").length > 0);
+}
+function formatHelperSubtreeTooltip(total, direct, blocked, blockedLastKnown = false) {
+  const parts = [`${formatCountNoun(total, "moon", "moons")} total`, `${direct} direct`];
+  if (blocked > 0) {
+    parts.push(
+      blockedLastKnown ? `${formatNeedsYouCount(blocked)} · Last known` : formatNeedsYouCount(blocked)
+    );
+  }
+  return parts.join(" · ");
+}
+function formatBodyStatusBadgeText(statusLabel, options) {
+  const lastKnown = options?.lastKnown === true;
+  const suffix = options?.suffix;
+  if (!lastKnown) {
+    return {
+      primary: suffix ? `${statusLabel} · ${suffix}` : statusLabel,
+      secondary: null
+    };
+  }
+  if (options?.compact === true) {
+    return {
+      primary: statusLabel,
+      secondary: suffix ? `Last known · ${suffix}` : "Last known"
+    };
+  }
+  const parts = [statusLabel, "Last known"];
+  if (suffix) parts.push(suffix);
+  return {
+    primary: parts.join(" · "),
+    secondary: null
+  };
+}
+function formatNarrowPlanetContext(body, placedSystem) {
+  return `${placedSystem?.name ?? body.systemName} / ${bodyLabel(body)}`;
+}
+function describeBodyLocation(body, placedSystem) {
+  const placedMachineName = placedSystem?.machineName ?? body.machineName;
+  const placedSystemName = placedSystem?.name ?? body.systemName;
+  const differs = placedSystem !== null && placedSystem.machineId !== body.machineId;
+  const placedSystemLabel = `${placedMachineName} / ${placedSystemName}`;
+  const separateHostMachine = differs ? body.machineName : null;
+  const inline = separateHostMachine !== null ? `${placedSystemLabel} · host: ${separateHostMachine} · ${body.address}` : `${placedSystemLabel} / ${body.address}`;
+  return {
+    placedMachineName,
+    placedSystemName,
+    placedSystemLabel,
+    separateHostMachine,
+    inline
+  };
+}
+function formatAgentCompactLocation(address, loc) {
+  if (loc.separateHostMachine !== null) {
+    return `Host ${loc.separateHostMachine} · ${loc.placedSystemLabel}`;
+  }
+  return `${address} · ${loc.placedSystemLabel}`;
+}
+function formatBodyLocationRows(body, placedSystem) {
+  const loc = describeBodyLocation(body, placedSystem);
+  if (loc.separateHostMachine !== null) {
+    return [
+      { label: "Host machine", value: `${loc.separateHostMachine} · ${body.address}` },
+      { label: "Placed system", value: loc.placedSystemLabel }
+    ];
+  }
+  return [{ label: "Location", value: loc.inline }];
+}
+function isReportedContext(used, capacity) {
+  return used !== null && capacity !== null && Number.isFinite(used) && Number.isFinite(capacity) && capacity > 0 && used >= 0;
+}
+function hasReportedContext(bodies) {
+  return bodies.some((body) => isReportedContext(body.contextUsed, body.contextCapacity));
+}
+function summarizeBodyMeasurements(body) {
+  const hasAccount = body.account !== null && body.account.trim().length > 0;
+  const hasContext = isReportedContext(body.contextUsed, body.contextCapacity);
+  const hasRate = body.rateLabel !== null && body.rateLabel.trim().length > 0;
+  const hasModelSize = body.modelSizeLabel !== null && body.modelSizeLabel.trim().length > 0;
+  const absent = [];
+  if (!hasAccount) absent.push("account");
+  if (!hasContext) absent.push("context");
+  if (!hasRate) absent.push("token rate");
+  if (!hasModelSize) absent.push("model size");
+  return {
+    hasAccount,
+    hasContext,
+    hasRate,
+    hasModelSize,
+    hasAnyResource: hasContext || hasRate || hasModelSize,
+    unavailableLine: formatUnavailableLine(absent)
+  };
+}
+function formatLocation(body, placedSystem) {
+  return describeBodyLocation(body, placedSystem ?? null).inline;
+}
+function formatPlanetCardTask(body) {
+  const req = formatReportedRequest(body.blockedRequest);
+  if (req.known && body.blockedRequest !== null) {
+    return { text: body.blockedRequest, quiet: false };
+  }
+  if (body.currentTask !== null && body.currentTask.trim().length > 0) {
+    return { text: cleanPreviewBold(body.currentTask), quiet: false };
+  }
+  if (body.lastAction !== null && body.lastAction.trim().length > 0) {
+    return { text: cleanPreviewBold(body.lastAction), quiet: false };
+  }
+  if (isWaitingOnPerson(body)) {
+    return { text: req.text, quiet: true };
+  }
+  return { text: NO_TASK_REPORTED, quiet: true };
+}
+function formatAgentNowCell(body) {
+  if (isWaitingOnPerson(body)) {
+    const kindPrefix = body.blockedKind !== null ? `[${body.blockedKind}] ` : "";
+    const req = formatReportedRequest(body.blockedRequest);
+    return { text: `${kindPrefix}${req.text}`, muted: !req.known };
+  }
+  if (body.currentTask !== null) {
+    const trimmed = body.currentTask.trim();
+    if (trimmed.length > 0) {
+      return { text: cleanPreviewBold(trimmed), muted: false };
+    }
+  }
+  if (body.title !== null) {
+    return { text: `Title: ${body.title}`, muted: true };
+  }
+  return { text: "No status reported", muted: true };
+}
 
 // src/mods/spaces-plus/ui/parts/badge.ts
 import { h_flex, v_flex } from "gpui-base";
@@ -8997,8 +8957,9 @@ import { h_flex as h_flex5, Scrollbar as Scrollbar2, v_flex as v_flex3, v_virtua
 import { div as div4 } from "gpui-kit";
 
 // src/mods/spaces-plus/model/format/event.ts
-function formatEventDisplay(ev) {
-  return { title: ev.title, detail: ev.detail };
+function formatEventDisplay(ev, body, placedSystem) {
+  const detail = ev.detail !== null ? ev.detail : body !== void 0 && body !== null ? formatLocation(body, placedSystem ?? null) : "";
+  return { title: ev.title, detail };
 }
 var EVENTS_COMPACT_BREAKPOINT_W = 900;
 function formatShortTerminalId(address) {
@@ -9089,11 +9050,12 @@ function toneColor(t, tone) {
 function renderEventRow(t, ev, index, selection, nowMs, presentation, compact) {
   const selected = selection.kind === "event" && selection.eventId === ev.id;
   const body = ev.bodyId !== null ? index.bodyById.get(ev.bodyId) ?? null : null;
+  const placedSystem = ev.systemId !== null ? index.systemById.get(ev.systemId) ?? null : null;
   const bodyStatus = body?.status ?? null;
   const badge = eventBadgePresentation(ev, bodyStatus, presentation);
   const badgeColor = toneColor(t, badge.tone);
   const timeText = formatEventRowTime(ev.atMs, nowMs, presentation.timePrefix);
-  const eventText = formatEventDisplay(ev);
+  const eventText = formatEventDisplay(ev, body, placedSystem);
   const header = formatEventRowHeader(ev, body?.address ?? null, compact);
   return v_flex3().id(`ev-row-${ev.id}`).w_full().h(EVENT_ROW_H).flex_none().justify_center().px(compact ? 10 : 14).gap(5).border_b(1).border_color(t.hairline).when(selected, (el) => el.bg(t.cyanFill).border_l(2).border_color(t.cyan)).when(!selected, (el) => el.border_l(2).border_color(t.transparent)).cursor_pointer().tooltip(header.titleTooltip).hover((s) => selected ? s.bg(t.cyanFill) : s.bg(t.hoverBg)).child(
     h_flex5().w_full().items_center().justify_between().gap(compact ? 8 : 12).child(
@@ -10941,9 +10903,11 @@ function renderEventInspector(props2, ev) {
     nowMs,
     eventsPresentation.inspectorSubtitleKind
   );
-  const bodyStatus = ev.bodyId !== null ? index.bodyById.get(ev.bodyId)?.status ?? null : null;
+  const linkedBody = ev.bodyId !== null ? index.bodyById.get(ev.bodyId) ?? null : null;
+  const placedSystem = ev.systemId !== null ? index.systemById.get(ev.systemId) ?? null : null;
+  const bodyStatus = linkedBody?.status ?? null;
   const badge = eventBadgePresentation(ev, bodyStatus, eventsPresentation);
-  const eventText = formatEventDisplay(ev);
+  const eventText = formatEventDisplay(ev, linkedBody, placedSystem);
   const body = [
     v_flex17().gap(6).child(kvRow(t, eventsPresentation.inspectorKindLabel, badge.label, badge.tone === "unknown")).child(kvRow(t, eventsPresentation.inspectorTimeLabel, timeInfo.value, timeInfo.muted)),
     hairlineH(t),
@@ -10968,7 +10932,7 @@ function renderMachineInspector(props2, machine) {
   const remoteHelpers = index.remoteHelpersByMachine.get(machine.id) ?? [];
   const connLabel = formatConnection(machine.connection, machine.lastSeenMs, nowMs);
   const connMuted = machine.connection !== "connected";
-  const workingValue = formatMachineWorkingValue(machine.workingCount, machine.connection);
+  const workingValue = formatMachineWorkingValue(machine);
   const attentionSummary = summarizeMachineAttentionUnavailable(
     machine,
     snapshot.attentionQueue,
@@ -11010,18 +10974,14 @@ function renderMachineInspector(props2, machine) {
             div19().text_size(13).font_semibold().text_color(t.text).truncate().child(sys.name)
           ).child(
             div19().text_size(11.5).text_color(t.textDim).truncate().child(
-              sys.recentActivity ?? formatSystemActivityLine({
+              formatSystemActivityLine({
                 attentionCount: sys.attentionCount,
-                attentionLastKnown: isSystemAttentionLastKnown(
-                  sys,
-                  snapshot.attentionQueue,
-                  index
-                ),
-                working: summarizeWorkingBodies(
-                  index.bodiesBySystem.get(sys.id) ?? [],
-                  index
-                ),
-                bodyCount: (index.bodiesBySystem.get(sys.id) ?? []).length
+                attentionLastKnown: isSystemAttentionLastKnown(sys),
+                working: {
+                  live: sys.liveWorkingCount,
+                  lastKnown: sys.lastKnownWorkingCount
+                },
+                bodyCount: sys.planetIds.length + sys.moonCount
               })
             )
           )
@@ -11554,7 +11514,7 @@ function renderLeftRail(props2) {
   const connectedMachines = snapshot.machines.filter((m) => m.connection === "connected");
   const unknownMachines = snapshot.machines.filter((m) => m.connection === "unknown");
   const loadingMachines = snapshot.machines.filter((m) => m.connection === "loading");
-  const workingTotal = countLiveWorkingBodies(snapshot.bodies, index);
+  const workingTotal = snapshot.machines.reduce((sum, m) => sum + m.liveWorkingCount, 0);
   const attentionTotal = snapshot.attentionQueue.length;
   const currentFactory = activeFactory(snapshot, index, factoryId);
   const hasUnknownStatus = snapshot.bodies.some((body) => body.status === "unknown");
@@ -12027,17 +11987,12 @@ function renderMachineCard(props2, machine, systems, index) {
       )
     ).when(
       !unavailable,
-      (el) => el.child(metricPill(t, "◈", String(machine.workingCount), "working", t.working))
+      (el) => el.child(metricPill(t, "◈", String(machine.liveWorkingCount), "working", t.working))
     )
   ).child(
     v_flex23().w_full().h(90).gap(1).mt(8).children(
       previewSystems.length > 0 ? previewSystems.map(
-        (sys) => systemRow(
-          t,
-          sys,
-          isSystemAttentionLastKnown(sys, props2.snapshot.attentionQueue, props2.index),
-          handlers
-        )
+        (sys) => systemRow(t, sys, isSystemAttentionLastKnown(sys), handlers)
       ) : remoteHelpers.length > 0 ? [
         h_flex26().id(`m-remote-${machine.id}`).w_full().h(29).items_center().gap(7).px(7).bg(t.panelBg).text_size(12.5).text_color(t.textMuted).cursor_pointer().hover((s) => s.bg(t.hoverBg).text_color(t.cyan)).on_click((_, cx) => {
           cx.stop_propagation();
@@ -12120,12 +12075,13 @@ function renderRemoteHelpersCard(props2, remoteHelpers) {
   );
 }
 function renderSystemSummaryCard(props2, sys) {
-  const { selection, handlers, t, scan, index, snapshot } = props2;
+  const { selection, handlers, t, scan, index } = props2;
   const selected = selection.kind === "system" && selection.systemId === sys.id;
-  const systemAttentionLastKnown = isSystemAttentionLastKnown(sys, snapshot.attentionQueue, index);
-  const workingPill = formatSystemWorkingPill(
-    summarizeWorkingBodies(index.bodiesBySystem.get(sys.id) ?? [], index)
-  );
+  const systemAttentionLastKnown = isSystemAttentionLastKnown(sys);
+  const workingPill = formatSystemWorkingPill({
+    live: sys.liveWorkingCount,
+    lastKnown: sys.lastKnownWorkingCount
+  });
   const zoom = (cx) => handlers.onZoomSystem(sys.id, cx);
   const peers = index.peersBySystem.get(sys.id) ?? [];
   const selectedBodyId = selection.kind === "body" ? selection.bodyId : null;

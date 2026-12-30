@@ -9,7 +9,6 @@ import { WORKING_TOTAL_TOOLTIP } from '../../model/format/fleet.ts';
 import { formatCountNoun, formatUnavailableLine } from '../../model/format/grammar.ts';
 import { formatAgeAgo } from '../../model/format/time.ts';
 import { railNavLayout } from '../../model/geometry.ts';
-import { countLiveWorkingBodies } from '../../model/select/fleet.ts';
 import { activeFactory, resolveColdStartSystem } from '../../model/select/selection.ts';
 import type { SnapshotIndex } from '../../model/select/snapshot-index.ts';
 import type { Factory, TopTab, UniverseScale } from '../../model/types.ts';
@@ -69,8 +68,8 @@ export function renderLeftRail(props: ShellProps): NativeElement {
   const connectedMachines = snapshot.machines.filter((m) => m.connection === 'connected');
   const unknownMachines = snapshot.machines.filter((m) => m.connection === 'unknown');
   const loadingMachines = snapshot.machines.filter((m) => m.connection === 'loading');
-  // Exclude unavailable-hosted bodies from live working totals; shared with system cards
-  const workingTotal = countLiveWorkingBodies(snapshot.bodies, index);
+  // Sum live working counts across machines (unavailable machines report liveWorkingCount === 0)
+  const workingTotal = snapshot.machines.reduce((sum, m) => sum + m.liveWorkingCount, 0);
   const attentionTotal = snapshot.attentionQueue.length;
   const currentFactory: Factory | null = activeFactory(snapshot, index, factoryId);
 
