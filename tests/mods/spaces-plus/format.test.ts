@@ -1,10 +1,14 @@
 import { describe, expect, test } from 'bun:test';
 import {
   bodyLabel,
+  CARD_AGENT_UNAVAILABLE_TOOLTIP,
   formatAge,
   formatAgeAgo,
   formatAgeLabel,
   formatCardNumber,
+  formatCardPullRequest,
+  formatCardSeat,
+  formatCardWorktree,
   formatClock,
   formatConnection,
   formatLocation,
@@ -220,10 +224,44 @@ describe('formatModel and formatSoftwareLine', () => {
 });
 
 describe('formatCardNumber and formatLocation', () => {
-  test('formats numbered cards and drafts', () => {
+  test('formats numbered cards, drafts, and redacted items without calling redacted items Draft', () => {
     expect(formatCardNumber(101)).toBe('#101');
     expect(formatCardNumber(0)).toBe('#0');
     expect(formatCardNumber(null)).toBe('Draft');
+    expect(formatCardNumber(null, 'draft')).toBe('Draft');
+    expect(formatCardNumber(null, 'redacted')).toBe('Not visible');
+    expect(formatCardNumber(42, 'pull-request')).toBe('#42');
+  });
+
+  test('card inspector field formatters never invent unassigned, none, or No live agent assigned', () => {
+    expect(formatCardSeat(null)).toEqual({ text: 'Unknown', muted: true });
+    expect(formatCardSeat('worker-2')).toEqual({ text: 'worker-2', muted: false });
+
+    expect(formatCardWorktree(null)).toEqual({ text: 'Unknown', muted: true });
+    expect(formatCardWorktree('/work/repo')).toEqual({ text: '/work/repo', muted: false });
+
+    expect(formatCardPullRequest({ itemType: 'issue', prNumber: 77 })).toEqual({
+      text: '#77',
+      muted: false,
+    });
+    expect(formatCardPullRequest({ itemType: 'issue', prNumber: null })).toEqual({
+      text: 'None linked',
+      muted: true,
+    });
+    expect(formatCardPullRequest({ itemType: 'pull-request', prNumber: null })).toEqual({
+      text: 'Not applicable',
+      muted: true,
+    });
+    expect(formatCardPullRequest({ itemType: 'draft', prNumber: null })).toEqual({
+      text: 'Not applicable',
+      muted: true,
+    });
+    expect(formatCardPullRequest({ itemType: 'redacted', prNumber: null })).toEqual({
+      text: 'Unknown',
+      muted: true,
+    });
+
+    expect(CARD_AGENT_UNAVAILABLE_TOOLTIP.toLowerCase()).not.toContain('assigned');
   });
 
   test('formats machine / system / address location', () => {

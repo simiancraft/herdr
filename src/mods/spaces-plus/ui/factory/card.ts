@@ -44,7 +44,7 @@ export function renderInlineCardGlyphs(
               : inFamily
                 ? t.familyHighlight
                 : meta.color(t);
-        const tip = `${formatCardNumber(card.number)} · ${card.title}${card.urgent ? ' [URGENT]' : ''}`;
+        const tip = `${formatCardNumber(card.number, card.itemType)} · ${card.title}${card.urgent ? ' [URGENT]' : ''}`;
 
         return div()
           .id(`fg-${card.id}`)

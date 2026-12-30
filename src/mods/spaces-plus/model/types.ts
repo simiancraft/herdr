@@ -183,9 +183,12 @@ export interface Machine {
   gpuUtilization: string | null;
 }
 
+export type CardItemType = 'issue' | 'pull-request' | 'draft' | 'redacted';
+
 export interface Card {
   id: string;
-  /** Null for draft items on a GitHub Project board. */
+  itemType: CardItemType;
+  /** Null for draft or redacted items on a GitHub Project board. */
   number: number | null;
   title: string;
   kind: IssueKind;

@@ -58,6 +58,7 @@ const PROJECT_V2_SELECTION = `projectV2(number: $n) {
     }
     nodes {
       id
+      type
       status: fieldValueByName(name: "Status") {
         ... on ProjectV2ItemFieldSingleSelectValue {
           name

@@ -354,7 +354,7 @@ function renderLaneRow(
                     .text_size(12)
                     .font_semibold()
                     .text_color(t.textMuted)
-                    .child(formatCardNumber(card.number)),
+                    .child(formatCardNumber(card.number, card.itemType)),
                 )
                 .child(div().text_size(13).text_color(t.text).truncate().child(card.title)),
             )
