@@ -297,19 +297,17 @@ export function renderSystemScale(props: UniverseCanvasProps): NativeElement {
             .justify_center()
             .gap(8)
             .children(
-              [...shuttleByPeerIdx.entries()].map(([peerIdx, ex]) => {
-                const peer = visiblePeers[peerIdx];
-                return renderShuttleLink({
+              [...shuttleByPeerIdx.values()].map((ex) =>
+                renderShuttleLink({
                   t,
                   exchange: ex,
-                  direction: peer !== undefined && ex.toId === peer.id ? 'reverse' : 'forward',
                   selected: selection.kind === 'exchange' && selection.exchangeId === ex.id,
                   emphasized: scan === 'communication',
                   nowMs,
                   handlers,
                   variant: 'strip',
-                });
-              }),
+                }),
+              ),
             ),
         ),
       )

@@ -259,6 +259,88 @@ export function connectionStateOf(rawMachine: RawMachine | undefined): Connectio
   }
 }
 
+interface LiveBodyBase {
+  address: string;
+  machineKey: string | null;
+  paneId: string | null;
+  label: string;
+  labelKind: Body['labelKind'];
+  title: string | null;
+  software: string | null;
+  modelName?: string | null;
+  modelSource?: Body['modelSource'];
+  status: AgentStatus;
+  sinceMs: number | null;
+  sinceSource: Body['sinceSource'];
+  pinned: boolean | null;
+  focused: boolean | null;
+  unreadCompletion: boolean | null;
+  currentTask?: string | null;
+  blockedKind?: Body['blockedKind'];
+  blockedRequest?: string | null;
+  cwd: string | null;
+  branch: string | null;
+}
+
+/**
+ * Single constructor for live `Body` records (shared by terminal-backed and `agents()`-only
+ * drafts) so unobserved fields stay defaulted identically in one place.
+ */
+function makeBody(base: LiveBodyBase): Body {
+  const id = `planet:${base.address}`;
+  const machineId = machineIdOf(base.machineKey);
+  const machineName = machineLabelOf(base.machineKey);
+  return {
+    id,
+    address: base.address,
+    machineId,
+    machineName,
+    placedMachineId: machineId,
+    systemId: unassignedSystemIdOf(machineId),
+    systemName: 'Unassigned',
+    ownSpaceName: null,
+    paneId: base.paneId,
+    role: 'planet',
+    parentId: null,
+    rootPlanetId: id,
+    label: base.label,
+    labelKind: base.labelKind,
+    title: base.title,
+    software: base.software,
+    modelName: base.modelName ?? null,
+    modelSource: base.modelSource ?? null,
+    modelSizeLabel: null,
+    sizeBand: 'unknown',
+    account: null,
+    accountInferred: false,
+    status: base.status,
+    sinceMs: base.sinceMs,
+    sinceSource: base.sinceSource,
+    pinned: base.pinned,
+    focused: base.focused,
+    unreadCompletion: base.unreadCompletion,
+    currentTask: base.currentTask ?? null,
+    lastAction: null,
+    lastActionAtMs: null,
+    blockedKind: base.blockedKind ?? null,
+    blockedRequest: base.blockedRequest ?? null,
+    rateLabel: null,
+    intensity: null,
+    contextUsed: null,
+    contextCapacity: null,
+    cwd: base.cwd,
+    branch: base.branch,
+    workstationId: null,
+    cardKey: null,
+    cardNumber: null,
+    cardTitle: null,
+    factoryId: null,
+    moonIds: [],
+    processes: [],
+    history: [],
+  };
+}
+
 export function createDraftFromTerminal(
   term: RawTerminal,
   agent: RawAgent | undefined,
@@ -285,8 +367,6 @@ export function createDraftFromTerminal(
     (status === 'done' && agent.status === 'idle');
 
   const machineKey = machineKeyFromAddress(term.address);
-  const machineId = machineIdOf(machineKey);
-  const machineName = machineLabelOf(machineKey);
   const title = cleanTerminalTitle(term.title ?? agent?.title ?? pane?.title ?? null, term.address);
   const { label, labelKind } = chooseLabel(
     agent?.paneName ?? pane?.name ?? null,
@@ -326,30 +406,16 @@ export function createDraftFromTerminal(
             ? false
             : null;
 
-  const id = `planet:${term.address}`;
-  const body: Body = {
-    id,
+  const body = makeBody({
     address: term.address,
-    machineId,
-    machineName,
-    placedMachineId: machineId,
-    systemId: unassignedSystemIdOf(machineId),
-    systemName: 'Unassigned',
-    ownSpaceName: null,
+    machineKey,
     paneId: agent?.pane ?? pane?.pane ?? null,
-    role: 'planet',
-    parentId: null,
-    rootPlanetId: id,
     label,
     labelKind,
     title,
     software,
     modelName,
     modelSource,
-    modelSizeLabel: null,
-    sizeBand: 'unknown',
-    account: null,
-    accountInferred: false,
     status,
     sinceMs,
     sinceSource,
@@ -357,25 +423,11 @@ export function createDraftFromTerminal(
     focused: agent?.focused ?? pane?.focused ?? null,
     unreadCompletion,
     currentTask: !isBlocked ? statusMsg : null,
-    lastAction: null,
-    lastActionAtMs: null,
     blockedKind: isBlocked ? term.blockedKind : null,
     blockedRequest: isBlocked ? statusMsg : null,
-    rateLabel: null,
-    intensity: null,
-    contextUsed: null,
-    contextCapacity: null,
     cwd: term.foregroundCwd ?? pane?.cwd ?? term.cwd ?? null,
     branch: pane?.branch ?? null,
-    workstationId: null,
-    cardKey: null,
-    cardNumber: null,
-    cardTitle: null,
-    factoryId: null,
-    moonIds: [],
-    processes: [],
-    history: [],
-  };
+  });
 
   return {
     body,
@@ -392,8 +444,6 @@ export function createDraftFromAgentFallback(
   pane: RawPane | undefined,
 ): BodyDraft {
   const machineKey = machineKeyFromAddress(agent.address);
-  const machineId = machineIdOf(machineKey);
-  const machineName = machineLabelOf(machineKey);
   const title = cleanTerminalTitle(agent.title ?? pane?.title ?? null, agent.address);
   const { label, labelKind } = chooseLabel(
     agent.paneName ?? pane?.name ?? null,
@@ -404,56 +454,23 @@ export function createDraftFromAgentFallback(
   );
   const software = agent.app ?? agent.programName ?? null;
 
-  const id = `planet:${agent.address}`;
-  const body: Body = {
-    id,
+  const body = makeBody({
     address: agent.address,
-    machineId,
-    machineName,
-    placedMachineId: machineId,
-    systemId: unassignedSystemIdOf(machineId),
-    systemName: 'Unassigned',
-    ownSpaceName: null,
+    machineKey,
     paneId: agent.pane ?? pane?.pane ?? null,
-    role: 'planet',
-    parentId: null,
-    rootPlanetId: id,
     label,
     labelKind,
     title,
     software,
-    modelName: null,
-    modelSource: null,
-    modelSizeLabel: null,
-    sizeBand: 'unknown',
-    account: null,
-    accountInferred: false,
     status: agent.status,
     sinceMs: agent.sinceMs,
     sinceSource: agent.sinceMs !== null ? 'agent' : null,
     pinned: agent.pinned,
     focused: agent.focused,
     unreadCompletion: agent.status === 'done',
-    currentTask: null,
-    lastAction: null,
-    lastActionAtMs: null,
-    blockedKind: null,
-    blockedRequest: null,
-    rateLabel: null,
-    intensity: null,
-    contextUsed: null,
-    contextCapacity: null,
     cwd: pane?.cwd ?? null,
     branch: pane?.branch ?? null,
-    workstationId: null,
-    cardKey: null,
-    cardNumber: null,
-    cardTitle: null,
-    factoryId: null,
-    moonIds: [],
-    processes: [],
-    history: [],
-  };
+  });
 
   return {
     body,

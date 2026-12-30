@@ -1442,15 +1442,47 @@ describe('Universe views call-site pins (Review 9 step 6)', () => {
     expect(selectedFromThreeLevel).toEqual(['planet:t-a2']);
   });
 
-  test('H4 (S5): renderSystemScale renders strip shuttle links when narrow and inline shuttle links when wide', () => {
+  test('H4 & H5: shuttle strip always writes "from -> to" for both directions, inline shuttle reverses arrow when pointing at peer, and galaxy machine cards size from canvasWidth', () => {
     const demoSnap = buildDemoSnapshot(NOW);
     const sys0 = demoSnap.systems[0];
     expect(sys0).toBeDefined();
     if (!sys0) return;
 
-    // Narrow canvas disables inlineShuttles -> renders #system-shuttle-strip with labeled strip variant
-    const narrowRoot = renderSystemScale(
-      makeUniverseProps(demoSnap, {
+    const sys0Peers = indexSnapshot(demoSnap).peersBySystem.get(sys0.id) ?? [];
+    const peer0 = sys0Peers[0];
+    const peer1 = sys0Peers[1];
+    expect(peer0).toBeDefined();
+    expect(peer1).toBeDefined();
+    if (!(peer0 && peer1)) return;
+
+    const makeDirectedSnap = (
+      fromId: string,
+      fromLabel: string,
+      toId: string,
+      toLabel: string,
+    ) => ({
+      ...demoSnap,
+      exchanges: [
+        {
+          id: 'ex-dir',
+          atMs: NOW - 15_000,
+          fromId,
+          fromLabel,
+          toId,
+          toLabel,
+          systemId: sys0.id,
+          summary: 'Direction pin handoff',
+          body: null,
+        },
+      ],
+    });
+
+    const forwardSnap = makeDirectedSnap(peer0.id, peer0.label, peer1.id, peer1.label);
+    const reverseSnap = makeDirectedSnap(peer1.id, peer1.label, peer0.id, peer0.label);
+
+    // 1. Strip variant (narrow canvas): labels are already sender first, so BOTH directions draw 'from -> to' (never '<-')
+    const narrowForward = renderSystemScale(
+      makeUniverseProps(forwardSnap, {
         scale: 'system',
         machineId: sys0.machineId,
         systemId: sys0.id,
@@ -1458,15 +1490,36 @@ describe('Universe views call-site pins (Review 9 step 6)', () => {
         canvasHeight: 535,
       }),
     );
-    const strip = findById(narrowRoot, 'system-shuttle-strip');
-    expect(strip).not.toBeNull();
-    const stripTexts = collectText(strip as RecordedNode);
-    expect(stripTexts.some((s) => s.includes('->') || s.includes('<-'))).toBe(true);
-    expect(stripTexts.some((s) => s.includes('· · ▷') || s.includes('◁ · ·'))).toBe(false);
+    const forwardStrip = findById(narrowForward, 'system-shuttle-strip');
+    expect(forwardStrip).not.toBeNull();
+    expect(collectText(forwardStrip as RecordedNode)).toContain(`${peer0.label} -> ${peer1.label}`);
+    expect(collectText(forwardStrip as RecordedNode)).not.toContain(
+      `${peer0.label} <- ${peer1.label}`,
+    );
 
-    // Wide canvas enables inlineShuttles -> no strip, renders inline arrow variant beside peer columns
-    const wideRoot = renderSystemScale(
-      makeUniverseProps(demoSnap, {
+    const narrowReverse = renderSystemScale(
+      makeUniverseProps(reverseSnap, {
+        scale: 'system',
+        machineId: sys0.machineId,
+        systemId: sys0.id,
+        canvasWidth: 650,
+        canvasHeight: 535,
+      }),
+    );
+    const reverseStrip = findById(narrowReverse, 'system-shuttle-strip');
+    expect(reverseStrip).not.toBeNull();
+    expect(collectText(reverseStrip as RecordedNode)).toContain(`${peer1.label} -> ${peer0.label}`);
+    expect(collectText(reverseStrip as RecordedNode)).not.toContain(
+      `${peer1.label} <- ${peer0.label}`,
+    );
+    const reverseStripChip = findById(narrowReverse, 'shuttle-ex-dir');
+    expect(reverseStripChip?.tooltipText).toBe(
+      `${peer1.label} -> ${peer0.label}: Direction pin handoff`,
+    );
+
+    // 2. Inline variant (wide canvas): forward draws '· · ▷' and reverse (pointing at peer0) draws '◁ · ·'
+    const wideForward = renderSystemScale(
+      makeUniverseProps(forwardSnap, {
         scale: 'system',
         machineId: sys0.machineId,
         systemId: sys0.id,
@@ -1474,8 +1527,59 @@ describe('Universe views call-site pins (Review 9 step 6)', () => {
         canvasHeight: 860,
       }),
     );
-    expect(findById(wideRoot, 'system-shuttle-strip')).toBeNull();
-    const wideTexts = collectText(wideRoot);
-    expect(wideTexts.some((s) => s.includes('· · ▷') || s.includes('◁ · ·'))).toBe(true);
+    expect(findById(wideForward, 'system-shuttle-strip')).toBeNull();
+    const forwardInline = findById(wideForward, 'shuttle-ex-dir');
+    expect(forwardInline).not.toBeNull();
+    expect(collectText(forwardInline as RecordedNode)).toContain('· · ▷');
+    expect(collectText(forwardInline as RecordedNode)).not.toContain('◁ · ·');
+
+    const wideReverse = renderSystemScale(
+      makeUniverseProps(reverseSnap, {
+        scale: 'system',
+        machineId: sys0.machineId,
+        systemId: sys0.id,
+        canvasWidth: 1400,
+        canvasHeight: 860,
+      }),
+    );
+    expect(findById(wideReverse, 'system-shuttle-strip')).toBeNull();
+    const reverseInline = findById(wideReverse, 'shuttle-ex-dir');
+    expect(reverseInline).not.toBeNull();
+    expect(collectText(reverseInline as RecordedNode)).toContain('◁ · ·');
+    expect(collectText(reverseInline as RecordedNode)).not.toContain('· · ▷');
+
+    // 3. Galaxy machine card width follows canvasWidth (two widths inside [176, 350], two sizes)
+    const twoMachSnap = buildLiveSnapshot(
+      {
+        machines: [
+          { name: null, layout: 'ready' },
+          { name: 'ash', layout: 'ready' },
+        ],
+        spaces: [
+          makeSpace({ id: 'sp-1', name: 'Alpha', machine: null, active: true }),
+          makeSpace({ id: 'ash/sp-ash', name: 'AshSys', machine: 'ash' }),
+        ],
+        agents: [],
+        panes: [],
+        terminals: [],
+      },
+      NOW,
+    );
+    const rootNarrow = renderUniverseScale(
+      makeUniverseProps(twoMachSnap, { canvasWidth: 560, canvasHeight: 720 }),
+    );
+    const rootWide = renderUniverseScale(
+      makeUniverseProps(twoMachSnap, { canvasWidth: 800, canvasHeight: 720 }),
+    );
+    const cardNarrow = findById(rootNarrow, 'machine-card-local:');
+    const cardWide = findById(rootWide, 'machine-card-local:');
+    expect(cardNarrow).not.toBeNull();
+    expect(cardWide).not.toBeNull();
+    const narrowW = lastCallArg(cardNarrow as RecordedNode, 'w') as number;
+    const wideW = lastCallArg(cardWide as RecordedNode, 'w') as number;
+    // columns = 2: 560 -> side 205 -> w 243; 800 -> side 325 -> w 363
+    expect(narrowW).toBe(243);
+    expect(wideW).toBe(363);
+    expect(narrowW).toBeLessThan(wideW);
   });
 });

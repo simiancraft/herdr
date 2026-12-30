@@ -300,6 +300,8 @@ describe('live draft assembly and argv model extraction', () => {
     expect(workingDraft.body.title).toBe('Agent Explicit Title');
     expect(workingDraft.body.label).toBe('Agent Explicit Name');
     expect(workingDraft.body.paneId).toBe('p-pane');
+    expect(workingDraft.body.rootPlanetId).toBe('planet:t1');
+    expect(workingDraft.body.placedMachineId).toBe('local:');
   });
 
   test('E3 T3 & T4.7: createDraftFromTerminal pins live branch and every precedence chain (label, title, software, paneId, focused, cwd), and resolveParentAddress rejects both self-parent forms', () => {
