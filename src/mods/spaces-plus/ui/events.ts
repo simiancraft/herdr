@@ -64,71 +64,66 @@ function renderEventRow(
   const header = formatEventRowHeader(ev, body?.address ?? null, compact);
 
   return v_flex()
+    .id(`ev-row-${ev.id}`)
     .w_full()
     .h(EVENT_ROW_H)
     .flex_none()
+    .justify_center()
+    .px(compact ? 10 : 14)
+    .gap(5)
     .border_b(1)
     .border_color(t.hairline)
     .when(selected, (el) => el.bg(t.cyanFill).border_l(2).border_color(t.cyan))
     .when(!selected, (el) => el.border_l(2).border_color(t.transparent))
     .cursor_pointer()
+    .tooltip(header.titleTooltip)
     .hover((s) => (selected ? s.bg(t.cyanFill) : s.bg(t.hoverBg)))
     .child(
-      v_flex()
-        .id(`ev-row-${ev.id}`)
+      h_flex()
         .w_full()
-        .flex_1()
-        .justify_center()
-        .px(compact ? 10 : 14)
-        .gap(5)
-        .tooltip(header.titleTooltip)
+        .items_center()
+        .justify_between()
+        .gap(compact ? 8 : 12)
         .child(
           h_flex()
-            .w_full()
             .items_center()
-            .justify_between()
-            .gap(compact ? 8 : 12)
+            .gap(compact ? 6 : 8)
+            .min_w(0)
             .child(
-              h_flex()
-                .items_center()
-                .gap(compact ? 6 : 8)
-                .min_w(0)
-                .child(
-                  div()
-                    .flex_none()
-                    .px(6)
-                    .py(1)
-                    .border(1)
-                    .border_color(badgeColor)
-                    .text_size(10.5)
-                    .font_semibold()
-                    .text_color(badgeColor)
-                    .child(badge.label),
-                )
-                .when(header.shortTerminalId !== null, (el) =>
-                  el.child(
-                    div()
-                      .id(`ev-term-${ev.id}`)
-                      .flex_none()
-                      .text_size(11.5)
-                      .font_semibold()
-                      .text_color(t.cyanMuted)
-                      .child(header.shortTerminalId ?? ''),
-                  ),
-                )
-                .child(
-                  div()
-                    .text_size(compact ? 13.5 : 14)
-                    .font_semibold()
-                    .text_color(selected ? t.cyan : t.text)
-                    .truncate()
-                    .child(header.title),
-                ),
+              div()
+                .flex_none()
+                .px(6)
+                .py(1)
+                .border(1)
+                .border_color(badgeColor)
+                .text_size(10.5)
+                .font_semibold()
+                .text_color(badgeColor)
+                .child(badge.label),
             )
-            .child(div().flex_none().text_size(12).text_color(t.textDim).child(timeText)),
+            .when(header.shortTerminalId !== null, (el) =>
+              el.child(
+                div()
+                  .id(`ev-term-${ev.id}`)
+                  .flex_none()
+                  .text_size(11.5)
+                  .font_semibold()
+                  .text_color(t.cyanMuted)
+                  .child(header.shortTerminalId ?? ''),
+              ),
+            )
+            .child(
+              div()
+                .text_size(compact ? 13.5 : 14)
+                .font_semibold()
+                .text_color(selected ? t.cyan : t.text)
+                .truncate()
+                .child(header.title),
+            ),
         )
-        .child(div().text_size(13).text_color(t.textMuted).truncate().child(eventText.detail)),
-    );
+        .child(div().flex_none().text_size(12).text_color(t.textDim).child(timeText)),
+    )
+    .child(div().text_size(13).text_color(t.textMuted).truncate().child(eventText.detail));
 }
 
 /** Virtualized latest reported states list (or synthetic demo timeline in demo mode). */

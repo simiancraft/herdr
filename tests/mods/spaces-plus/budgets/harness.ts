@@ -1,7 +1,7 @@
 /**
- * Render budget ledger for Spaces Plus views measured through the in-repository GPUI stand-in.
+ * Shared ledger runner, stand-in bindings, and fictional fixtures for render budget suites.
  *
- * Each row in `RENDER_BUDGETS` fixes one fictional scene and carries two numbers per metric:
+ * Ledger policy (applies to every `tests/mods/spaces-plus/budgets/*.test.ts` file):
  * - `measured`: exact current cost, asserted with `toBe`. Any change (up or down) fails until
  *   updated in the same commit, so every commit that changes a view's draw cost shows it as a
  *   one-line diff a reviewer reads.
@@ -11,23 +11,22 @@
  */
 
 import { describe, expect, test } from 'bun:test';
-import { ART } from '../../../src/mods/spaces-plus/model/assets.ts';
-import { BURNDOWN_BLUEPRINT } from '../../../src/mods/spaces-plus/model/blueprint.data.ts';
-import { buildDemoSnapshot } from '../../../src/mods/spaces-plus/model/demo.ts';
-import { defaultCollapsedPhases } from '../../../src/mods/spaces-plus/model/factory/routes.ts';
-import { buildFactorySnapshot } from '../../../src/mods/spaces-plus/model/factory/snapshot.ts';
-import { buildLiveSnapshot } from '../../../src/mods/spaces-plus/model/live/snapshot.ts';
+import { ART } from '../../../../src/mods/spaces-plus/model/assets.ts';
+import { BURNDOWN_BLUEPRINT } from '../../../../src/mods/spaces-plus/model/blueprint.data.ts';
+import { buildDemoSnapshot } from '../../../../src/mods/spaces-plus/model/demo.ts';
+import { buildFactorySnapshot } from '../../../../src/mods/spaces-plus/model/factory/snapshot.ts';
+import { buildLiveSnapshot } from '../../../../src/mods/spaces-plus/model/live/snapshot.ts';
 import {
   attentionAssistAction,
   bodyActions,
   eventsModePresentation,
   externalUrlAction,
   shellModePresentation,
-} from '../../../src/mods/spaces-plus/model/mode.ts';
+} from '../../../../src/mods/spaces-plus/model/mode.ts';
 import {
   indexSnapshot,
   type SnapshotIndex,
-} from '../../../src/mods/spaces-plus/model/select/snapshot-index.ts';
+} from '../../../../src/mods/spaces-plus/model/select/snapshot-index.ts';
 import type {
   AttentionItem,
   Body,
@@ -40,19 +39,21 @@ import type {
   SpacesPlusSnapshot,
   TimelineEvent,
   UniverseScale,
-} from '../../../src/mods/spaces-plus/model/types.ts';
+} from '../../../../src/mods/spaces-plus/model/types.ts';
 import {
   importMod,
   installKitStandin,
   makeFakeInputState,
   measureRender,
   type RecordedNode,
+  resetHerdrMock,
   type VirtualListViewport,
-} from './kit-standin.ts';
+} from '../kit-standin.ts';
 
 await installKitStandin();
+resetHerdrMock();
 
-interface ChainableNode extends RecordedNode {
+export interface ChainableNode extends RecordedNode {
   id(name: string): ChainableNode;
   absolute(): ChainableNode;
   left(px: number): ChainableNode;
@@ -72,7 +73,11 @@ const { div, image } = (await import('gpui-kit' as string)) as {
   div: () => ChainableNode;
   image: (src: string) => ChainableNode;
 };
-const { v_virtual_list } = (await import('gpui-base' as string)) as {
+
+export { div };
+
+export const { v_flex, v_virtual_list } = (await import('gpui-base' as string)) as {
+  v_flex: () => ChainableNode;
   v_virtual_list: (
     id: string,
     count: number,
@@ -81,6 +86,7 @@ const { v_virtual_list } = (await import('gpui-base' as string)) as {
     renderRange: (range: { start: number; end: number }) => unknown[],
   ) => ChainableNode;
 };
+
 const { uiTokens } = await importMod<{ uiTokens: () => Record<string, string> }>('ui/theme.ts');
 const { computeCanvasBudget, computeSkyCover, workspaceLayout } = await importMod<{
   computeCanvasBudget: (
@@ -97,19 +103,26 @@ const { computeCanvasBudget, computeSkyCover, workspaceLayout } = await importMo
 const { renderTopBar } = await importMod<{
   renderTopBar: (props: Record<string, unknown>) => RecordedNode;
 }>('ui/shell/top-bar.ts');
-const { renderLeftRail } = await importMod<{
+export const { renderLeftRail } = await importMod<{
   renderLeftRail: (props: Record<string, unknown>) => RecordedNode;
 }>('ui/shell/rail.ts');
-const { renderBottomBar } = await importMod<{
+const { renderActionNoticeBar, renderBottomBar } = await importMod<{
+  renderActionNoticeBar: (
+    t: Record<string, string>,
+    message: string,
+    onDismiss: () => void,
+  ) => RecordedNode;
   renderBottomBar: (props: Record<string, unknown>) => RecordedNode;
 }>('ui/shell/bottom-bar.ts');
-const { renderUniverseCanvas } = await importMod<{
+
+export { renderActionNoticeBar };
+export const { renderUniverseCanvas } = await importMod<{
   renderUniverseCanvas: (props: Record<string, unknown>) => RecordedNode;
 }>('ui/universe/index.ts');
-const { renderFactoryCanvas } = await importMod<{
+export const { renderFactoryCanvas } = await importMod<{
   renderFactoryCanvas: (props: Record<string, unknown>) => RecordedNode;
 }>('ui/factory/index.ts');
-const { renderAgentsTab } = await importMod<{
+export const { renderAgentsTab } = await importMod<{
   renderAgentsTab: (
     t: Record<string, string>,
     index: SnapshotIndex,
@@ -120,7 +133,7 @@ const { renderAgentsTab } = await importMod<{
     canvasHeight: number,
   ) => RecordedNode;
 }>('ui/agents.ts');
-const { renderEventsTab } = await importMod<{
+export const { renderEventsTab } = await importMod<{
   renderEventsTab: (
     t: Record<string, string>,
     index: SnapshotIndex,
@@ -137,12 +150,12 @@ const { renderInspector } = await importMod<{
   renderInspector: (props: Record<string, unknown>) => RecordedNode | null;
 }>('ui/inspector/index.ts');
 
-const FACTORY_NOW_MS = Date.parse('2026-10-10T12:00:00Z');
-const LIVE_NOW_MS = 1_760_000_000_000;
-const LIST_NOW_MS = 1_798_600_000_000;
-const LIST_VIEWPORT: VirtualListViewport = { height: 760, overscan: 2 };
+export const FACTORY_NOW_MS = Date.parse('2026-10-10T12:00:00Z');
+export const LIVE_NOW_MS = 1_760_000_000_000;
+export const LIST_NOW_MS = 1_798_600_000_000;
+export const LIST_VIEWPORT: VirtualListViewport = { height: 760, overscan: 2 };
 
-const noop = () => {};
+export const noop = () => {};
 
 function buildRouted415FactoryFixture(): { factory: Factory; index: SnapshotIndex } {
   const countsByKey: Record<string, number> = {
@@ -442,9 +455,9 @@ function buildScaledListsFixture(): {
   return { snapshot, index: indexSnapshot(snapshot), factory, bigStationId: bigStation.id };
 }
 
-const t = uiTokens();
-const routedFactory = buildRouted415FactoryFixture();
-const liveFleet = buildLiveFleetFixture();
+export const t = uiTokens();
+export const routedFactory = buildRouted415FactoryFixture();
+export const liveFleet = buildLiveFleetFixture();
 const liveContextSnapshot: SpacesPlusSnapshot = {
   ...liveFleet.snapshot,
   bodies: liveFleet.snapshot.bodies.map((body, idx) => ({
@@ -453,11 +466,11 @@ const liveContextSnapshot: SpacesPlusSnapshot = {
     contextCapacity: body.role === 'planet' ? 200_000 : null,
   })),
 };
-const liveContextFleet = {
+export const liveContextFleet = {
   snapshot: liveContextSnapshot,
   index: indexSnapshot(liveContextSnapshot),
 };
-const scaledLists = buildScaledListsFixture();
+export const scaledLists = buildScaledListsFixture();
 const missingMetricsFactory: Factory = {
   ...scaledLists.factory,
   stations: scaledLists.factory.stations.map((station) =>
@@ -478,10 +491,19 @@ const missingMetricsSnapshot: SpacesPlusSnapshot = {
   ...scaledLists.snapshot,
   factories: [missingMetricsFactory],
 };
-const missingMetricsIndex = indexSnapshot(missingMetricsSnapshot);
-const evPres = eventsModePresentation('demo', { hasUnknownStatus: false });
+export const missingMetrics = {
+  factory: missingMetricsFactory,
+  snapshot: missingMetricsSnapshot,
+  index: indexSnapshot(missingMetricsSnapshot),
+};
+const demoSnapshot = buildDemoSnapshot(LIST_NOW_MS);
+export const demoFixture = {
+  snapshot: demoSnapshot,
+  index: indexSnapshot(demoSnapshot),
+};
+export const evPres = eventsModePresentation('demo', { hasUnknownStatus: false });
 
-const SHELL_HANDLERS = {
+export const SHELL_HANDLERS = {
   onSelectTab: noop,
   onSelectScan: noop,
   onBack: noop,
@@ -500,7 +522,7 @@ const SHELL_HANDLERS = {
   onToggleReducedMotion: noop,
 };
 
-const UNIVERSE_HANDLERS = {
+export const UNIVERSE_HANDLERS = {
   onClickMachine: noop,
   onZoomMachine: noop,
   onClickSystem: noop,
@@ -514,7 +536,7 @@ const UNIVERSE_HANDLERS = {
   onToggleExpandedList: noop,
 };
 
-const FACTORY_HANDLERS = {
+export const FACTORY_HANDLERS = {
   onSelectStation: noop,
   onSelectUnclassified: noop,
   onSelectIssue: noop,
@@ -529,7 +551,7 @@ const FACTORY_HANDLERS = {
   onCancelBoardConfig: noop,
 };
 
-const LIST_HANDLERS = {
+export const LIST_HANDLERS = {
   onSelectPlanet: noop,
   onZoomPlanet: noop,
   onSelectEvent: noop,
@@ -559,22 +581,26 @@ const INSPECTOR_HANDLERS = {
   onToggleExpandedList: noop,
 };
 
-function renderLiveWorkspace(
+export function renderLiveWorkspace(
   scale: UniverseScale,
   systemId: string | null,
   opts?: {
     fleet?: { snapshot: SpacesPlusSnapshot; index: SnapshotIndex };
     scan?: ScanMode;
     mode?: 'live' | 'demo';
+    planetId?: string | null;
   },
 ): RecordedNode {
   const fleet = opts?.fleet ?? liveFleet;
   const scan: ScanMode = opts?.scan ?? 'activity';
   const mode = opts?.mode ?? 'live';
+  const planetId = opts?.planetId ?? null;
   const budget = computeCanvasBudget(870, 535, false);
   const sky = computeSkyCover(870, 535);
   const machineId =
-    scale === 'galaxy' || scale === 'system' ? (fleet.snapshot.machines[0]?.id ?? null) : null;
+    scale === 'galaxy' || scale === 'system' || scale === 'planet'
+      ? (fleet.snapshot.machines[0]?.id ?? null)
+      : null;
   const shellProps = {
     t,
     snapshot: fleet.snapshot,
@@ -584,7 +610,7 @@ function renderLiveWorkspace(
     scan,
     machineId,
     systemId,
-    planetId: null,
+    planetId,
     factoryId: null,
     canGoBack: false,
     isOverlay: false,
@@ -608,7 +634,7 @@ function renderLiveWorkspace(
     scan,
     machineId,
     systemId,
-    planetId: null,
+    planetId,
     selection: { kind: 'none' },
     reducedMotion: false,
     preferDirectoriesWhenEmpty: true,
@@ -627,7 +653,35 @@ function renderLiveWorkspace(
   });
 }
 
-interface BudgetRow {
+export function renderInspectorScene(
+  fixture: { snapshot: SpacesPlusSnapshot; index: SnapshotIndex },
+  selection: SelectionTarget,
+  opts?: { mode?: 'live' | 'demo'; nowMs?: number; isZoomed?: boolean },
+): RecordedNode | null {
+  const mode = opts?.mode ?? 'demo';
+  const nowMs = opts?.nowMs ?? LIST_NOW_MS;
+  return renderInspector({
+    t,
+    snapshot: fixture.snapshot,
+    index: fixture.index,
+    selection,
+    bodyActionsFor: (body: Body) => bodyActions(body, mode, false),
+    attentionAssistFor: (present: boolean) => attentionAssistAction(present, mode, false),
+    externalUrlActionFor: (url: string | null) => externalUrlAction(url, mode, false),
+    eventsPresentation: eventsModePresentation(mode, { hasUnknownStatus: false }),
+    isZoomed: opts?.isZoomed ?? false,
+    nowMs,
+    canvasHeight: 874,
+    expandedLists: new Set(),
+    laneFilter: '',
+    laneSearchInput: makeFakeInputState(),
+    stationExitStart: 0,
+    familyKey: null,
+    handlers: INSPECTOR_HANDLERS,
+  });
+}
+
+export interface BudgetRow {
   name: string;
   scene: string;
   measuredElements: number;
@@ -638,293 +692,20 @@ interface BudgetRow {
   render: () => unknown;
 }
 
-const RENDER_BUDGETS: readonly BudgetRow[] = [
-  {
-    name: 'Routed Factory canvas (415 cards, wide 1368px)',
-    scene: '415 synthetic board items across 15 lanes + 5 unclassified, Done collapsed, 1368x874',
-    measuredElements: 344,
-    ceilingElements: 379,
-    measuredHostCalls: 3268,
-    ceilingHostCalls: 3595,
-    virtualViewport: null,
-    render: () =>
-      renderFactoryCanvas({
-        t,
-        loadState: {
-          kind: 'ready',
-          current: { factory: routedFactory.factory, fetchedAtMs: FACTORY_NOW_MS },
-        },
-        configNotice: null,
-        cacheNotice: null,
-        boardConfigControls: null,
-        index: routedFactory.index,
-        selection: { kind: 'none' },
-        collapsedPhases: defaultCollapsedPhases(routedFactory.factory),
-        focusedPhaseId: null,
-        narrowBranch: 'delivery',
-        familyKey: null,
-        canvasWidth: 1368,
-        canvasHeight: 874,
-        nowMs: FACTORY_NOW_MS,
-        handlers: FACTORY_HANDLERS,
-      }),
-  },
-  {
-    name: 'Live narrow Universe workspace (870x535)',
-    scene:
-      '4 machines, 12 systems, 48 agents (36 planets + 12 moons), full shell + Universe canvas',
-    measuredElements: 246,
-    ceilingElements: 271,
-    measuredHostCalls: 1569,
-    ceilingHostCalls: 1726,
-    virtualViewport: null,
-    render: () => renderLiveWorkspace('all', null),
-  },
-  {
-    name: 'Live narrow Galaxy workspace (870x535)',
-    scene: 'Local machine zoomed to system cards (system-card-*), full shell + Galaxy canvas',
-    measuredElements: 190,
-    ceilingElements: 209,
-    measuredHostCalls: 1128,
-    ceilingHostCalls: 1241,
-    virtualViewport: null,
-    render: () => renderLiveWorkspace('galaxy', null),
-  },
-  {
-    name: 'Live narrow System workspace (870x535)',
-    scene: '4 machines, 12 systems, 48 agents, full shell + System canvas on Space 0',
-    measuredElements: 171,
-    ceilingElements: 189,
-    measuredHostCalls: 1221,
-    ceilingHostCalls: 1344,
-    virtualViewport: null,
-    render: () => renderLiveWorkspace('system', liveFleet.snapshot.systems[0]?.id ?? null),
-  },
-  {
-    name: 'System workspace under Context scan (870x535)',
-    scene: 'Space 0 planets reporting contextUsed/contextCapacity under Context scan',
-    measuredElements: 201,
-    ceilingElements: 222,
-    measuredHostCalls: 1349,
-    ceilingHostCalls: 1484,
-    virtualViewport: null,
-    render: () =>
-      renderLiveWorkspace('system', liveContextFleet.snapshot.systems[0]?.id ?? null, {
-        fleet: liveContextFleet,
-        scan: 'context',
-        mode: 'demo',
-      }),
-  },
-  {
-    name: 'Agents tab wide (1280px, 48 rows)',
-    scene: '48 synthetic bodies (30 blocked, 18 working, 3 pinned), virtualized 760px + 2 overscan',
-    measuredElements: 340,
-    ceilingElements: 374,
-    measuredHostCalls: 1997,
-    ceilingHostCalls: 2197,
-    virtualViewport: LIST_VIEWPORT,
-    render: () =>
-      renderAgentsTab(
-        t,
-        scaledLists.index,
-        { kind: 'none' },
-        LIST_NOW_MS,
-        LIST_HANDLERS,
-        1280,
-        874,
-      ),
-  },
-  {
-    name: 'Agents tab compact (760px, 48 rows)',
-    scene: '48 synthetic bodies at compact 760px width, virtualized 760px + 2 overscan',
-    measuredElements: 121,
-    ceilingElements: 134,
-    measuredHostCalls: 853,
-    ceilingHostCalls: 939,
-    virtualViewport: LIST_VIEWPORT,
-    render: () =>
-      renderAgentsTab(t, scaledLists.index, { kind: 'none' }, LIST_NOW_MS, LIST_HANDLERS, 760, 874),
-  },
-  {
-    name: 'Events tab wide (1280px, 50 rows)',
-    scene: '50 synthetic events at 1280px width, virtualized 760px + 2 overscan',
-    measuredElements: 120,
-    ceilingElements: 132,
-    measuredHostCalls: 877,
-    ceilingHostCalls: 965,
-    virtualViewport: LIST_VIEWPORT,
-    render: () =>
-      renderEventsTab(
-        t,
-        scaledLists.index,
-        { kind: 'none' },
-        'all',
-        evPres,
-        LIST_NOW_MS,
-        LIST_HANDLERS,
-        1280,
-        874,
-      ),
-  },
-  {
-    name: 'Events tab compact (650px, 50 rows)',
-    scene: '50 synthetic events at compact 650px width, virtualized 760px + 2 overscan',
-    measuredElements: 133,
-    ceilingElements: 147,
-    measuredHostCalls: 968,
-    ceilingHostCalls: 1065,
-    virtualViewport: LIST_VIEWPORT,
-    render: () =>
-      renderEventsTab(
-        t,
-        scaledLists.index,
-        { kind: 'none' },
-        'all',
-        evPres,
-        LIST_NOW_MS,
-        LIST_HANDLERS,
-        650,
-        874,
-      ),
-  },
-  {
-    name: 'Station inspector lane (172 cards)',
-    scene:
-      '172 synthetic cards in one station lane (40 discrepancies), virtualized 760px + 2 overscan',
-    measuredElements: 166,
-    ceilingElements: 183,
-    measuredHostCalls: 1048,
-    ceilingHostCalls: 1153,
-    virtualViewport: LIST_VIEWPORT,
-    render: () =>
-      renderInspector({
-        t,
-        snapshot: scaledLists.snapshot,
-        index: scaledLists.index,
-        selection: {
-          kind: 'station',
-          factoryId: scaledLists.factory.id,
-          stationId: scaledLists.bigStationId,
-        },
-        bodyActionsFor: (body: Body) => bodyActions(body, 'demo', false),
-        attentionAssistFor: (present: boolean) => attentionAssistAction(present, 'demo', false),
-        externalUrlActionFor: (url: string | null) => externalUrlAction(url, 'demo', false),
-        eventsPresentation: evPres,
-        isZoomed: false,
-        nowMs: LIST_NOW_MS,
-        canvasHeight: 874,
-        expandedLists: new Set(),
-        laneFilter: '',
-        laneSearchInput: makeFakeInputState(),
-        stationExitStart: 0,
-        familyKey: null,
-        handlers: INSPECTOR_HANDLERS,
-      }),
-  },
-  {
-    name: 'Station inspector lane with missing metrics (172 cards)',
-    scene: '172 synthetic cards in station with partial metrics so Not reported line renders',
-    measuredElements: 161,
-    ceilingElements: 178,
-    measuredHostCalls: 1016,
-    ceilingHostCalls: 1118,
-    virtualViewport: LIST_VIEWPORT,
-    render: () =>
-      renderInspector({
-        t,
-        snapshot: missingMetricsSnapshot,
-        index: missingMetricsIndex,
-        selection: {
-          kind: 'station',
-          factoryId: missingMetricsFactory.id,
-          stationId: scaledLists.bigStationId,
-        },
-        bodyActionsFor: (body: Body) => bodyActions(body, 'demo', false),
-        attentionAssistFor: (present: boolean) => attentionAssistAction(present, 'demo', false),
-        externalUrlActionFor: (url: string | null) => externalUrlAction(url, 'demo', false),
-        eventsPresentation: evPres,
-        isZoomed: false,
-        nowMs: LIST_NOW_MS,
-        canvasHeight: 874,
-        expandedLists: new Set(),
-        laneFilter: '',
-        laneSearchInput: makeFakeInputState(),
-        stationExitStart: 0,
-        familyKey: null,
-        handlers: INSPECTOR_HANDLERS,
-      }),
-  },
-];
-
-describe('kit stand-in render metering', () => {
-  test('counts every proxy method call including early-return handlers as host calls', () => {
-    const measured = measureRender(() =>
-      div()
-        .id('root')
-        .absolute()
-        .tooltip('tip')
-        .on_click(noop)
-        .on_scroll_wheel(noop)
-        .when(true, (el: ChainableNode) => el.child(div().id('nested').child('hi')))
-        .when_some('val', (el: ChainableNode) => el.children([div()])),
-    );
-    // Elements: root div + nested div + children div = 3
-    expect(measured.elements).toBe(3);
-    // Host calls on root: id, absolute, tooltip, on_click, on_scroll_wheel, when, child, when_some, children = 9
-    // Host calls on nested: id, child = 2 -> total 11
-    expect(measured.hostCalls).toBe(11);
-  });
-
-  test('v_virtual_list renders only viewport + overscan rows when virtualViewport is set', () => {
-    let renderedCount = 0;
-    const bounded = measureRender(
-      () =>
-        v_virtual_list(
-          'vl-bounded',
-          100,
-          50,
-          (i) => `k-${i}`,
-          (range) => {
-            renderedCount = range.end - range.start;
-            return Array.from({ length: renderedCount }, () => div());
-          },
-        ),
-      { virtualViewport: { height: 200, overscan: 2 } },
-    );
-    // 200 / 50 = 4 visible rows + 2 overscan = 6 rows (plus 1 v_virtual_list node = 7 elements)
-    expect(renderedCount).toBe(6);
-    expect(bounded.elements).toBe(7);
-
-    // Default (null viewport) preserves existing 50-row stand-in behavior
-    let defaultCount = 0;
-    measureRender(() =>
-      v_virtual_list(
-        'vl-default',
-        100,
-        50,
-        (i) => `k-${i}`,
-        (range) => {
-          defaultCount = range.end - range.start;
-          return [];
-        },
-      ),
-    );
-    expect(defaultCount).toBe(50);
-  });
-});
-
-describe('render budgets', () => {
-  for (const row of RENDER_BUDGETS) {
-    test(`${row.name}: matches ledger and stays within ceiling`, () => {
-      const { elements, hostCalls } = measureRender(row.render, {
-        virtualViewport: row.virtualViewport,
+export function registerBudgetSuite(title: string, rows: readonly BudgetRow[]): void {
+  describe(title, () => {
+    for (const row of rows) {
+      test(`${row.name}: matches ledger and stays within ceiling`, () => {
+        const { elements, hostCalls } = measureRender(row.render, {
+          virtualViewport: row.virtualViewport,
+        });
+        // Ledger: exact match catches any silent growth or dropped when() branch
+        expect(elements).toBe(row.measuredElements);
+        expect(hostCalls).toBe(row.measuredHostCalls);
+        // Hard ceiling: +10% limit raised only by architect decision
+        expect(elements).toBeLessThanOrEqual(row.ceilingElements);
+        expect(hostCalls).toBeLessThanOrEqual(row.ceilingHostCalls);
       });
-      // Ledger: exact match catches any silent growth or dropped when() branch
-      expect(elements).toBe(row.measuredElements);
-      expect(hostCalls).toBe(row.measuredHostCalls);
-      // Hard ceiling: +10% limit raised only by architect decision
-      expect(elements).toBeLessThanOrEqual(row.ceilingElements);
-      expect(hostCalls).toBeLessThanOrEqual(row.ceilingHostCalls);
-    });
-  }
-});
+    }
+  });
+}

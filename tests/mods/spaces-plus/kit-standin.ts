@@ -68,14 +68,35 @@ const renderCounters = {
 
 let virtualListViewport: VirtualListViewport | null = null;
 
+function makeStandinWindow(): { paint_path: (...args: unknown[]) => RecordedNode } {
+  return {
+    paint_path: (..._args: unknown[]) => {
+      renderCounters.hostCalls += 1;
+      return createNode('paint_path');
+    },
+  };
+}
+
 export function measureRender<T>(
   fn: () => T,
   options?: { virtualViewport?: VirtualListViewport | null },
 ): RenderMeasurement<T> {
+  const g = globalThis as Record<string, unknown>;
+  const hadWindow = 'window' in g;
+  const prevWindow = g.window;
+  const prevHerdrMock = { ...herdrMock };
+  const prevScrollMock = {
+    offsetY: scrollMock.offsetY,
+    contentHeight: scrollMock.contentHeight,
+    viewportHeight: scrollMock.viewportHeight,
+    inspectorScrollToCalls: [...scrollMock.inspectorScrollToCalls],
+  };
   const prevViewport = virtualListViewport;
   if (options && 'virtualViewport' in options) {
     virtualListViewport = options.virtualViewport ?? null;
   }
+  resetHerdrMock();
+  g.window = makeStandinWindow();
   renderCounters.elements = 0;
   renderCounters.hostCalls = 0;
   try {
@@ -86,6 +107,17 @@ export function measureRender<T>(
       hostCalls: renderCounters.hostCalls,
     };
   } finally {
+    if (hadWindow) g.window = prevWindow;
+    else delete g.window;
+    Object.assign(herdrMock, prevHerdrMock);
+    scrollMock.offsetY = prevScrollMock.offsetY;
+    scrollMock.contentHeight = prevScrollMock.contentHeight;
+    scrollMock.viewportHeight = prevScrollMock.viewportHeight;
+    scrollMock.inspectorScrollToCalls.splice(
+      0,
+      scrollMock.inspectorScrollToCalls.length,
+      ...prevScrollMock.inspectorScrollToCalls,
+    );
     virtualListViewport = prevViewport;
   }
 }
@@ -232,14 +264,11 @@ export async function installKitStandin(): Promise<void> {
     },
     release: () => true,
   });
-  if (typeof (globalThis as Record<string, unknown>).window === 'undefined') {
-    (globalThis as Record<string, unknown>).window = {
-      paint_path: (..._args: unknown[]) => {
-        renderCounters.hostCalls += 1;
-        return createNode('paint_path');
-      },
-    };
-  }
+  // Always bind globalThis.window to THIS module instance's stand-in counters.
+  // Under Bun 1.5+, each test file evaluates its own kit-standin module while globalThis
+  // persists across files; skipping when window was already defined left paint_path bound
+  // to an earlier test file's renderCounters.
+  (globalThis as Record<string, unknown>).window = makeStandinWindow();
   await mock.module('gpui-kit', () => {
     class MockPathBuilder {
       static stroke = () => {

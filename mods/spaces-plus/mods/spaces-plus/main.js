@@ -9003,22 +9003,20 @@ function renderEventRow(t, ev, index, selection, nowMs, presentation, compact) {
   const timeText = formatEventRowTime(ev.atMs, nowMs, presentation.timePrefix);
   const eventText = formatEventDisplay(ev);
   const header = formatEventRowHeader(ev, body?.address ?? null, compact);
-  return v_flex3().w_full().h(EVENT_ROW_H).flex_none().border_b(1).border_color(t.hairline).when(selected, (el) => el.bg(t.cyanFill).border_l(2).border_color(t.cyan)).when(!selected, (el) => el.border_l(2).border_color(t.transparent)).cursor_pointer().hover((s) => selected ? s.bg(t.cyanFill) : s.bg(t.hoverBg)).child(
-    v_flex3().id(`ev-row-${ev.id}`).w_full().flex_1().justify_center().px(compact ? 10 : 14).gap(5).tooltip(header.titleTooltip).child(
-      h_flex5().w_full().items_center().justify_between().gap(compact ? 8 : 12).child(
-        h_flex5().items_center().gap(compact ? 6 : 8).min_w(0).child(
-          div4().flex_none().px(6).py(1).border(1).border_color(badgeColor).text_size(10.5).font_semibold().text_color(badgeColor).child(badge.label)
-        ).when(
-          header.shortTerminalId !== null,
-          (el) => el.child(
-            div4().id(`ev-term-${ev.id}`).flex_none().text_size(11.5).font_semibold().text_color(t.cyanMuted).child(header.shortTerminalId ?? "")
-          )
-        ).child(
-          div4().text_size(compact ? 13.5 : 14).font_semibold().text_color(selected ? t.cyan : t.text).truncate().child(header.title)
+  return v_flex3().id(`ev-row-${ev.id}`).w_full().h(EVENT_ROW_H).flex_none().justify_center().px(compact ? 10 : 14).gap(5).border_b(1).border_color(t.hairline).when(selected, (el) => el.bg(t.cyanFill).border_l(2).border_color(t.cyan)).when(!selected, (el) => el.border_l(2).border_color(t.transparent)).cursor_pointer().tooltip(header.titleTooltip).hover((s) => selected ? s.bg(t.cyanFill) : s.bg(t.hoverBg)).child(
+    h_flex5().w_full().items_center().justify_between().gap(compact ? 8 : 12).child(
+      h_flex5().items_center().gap(compact ? 6 : 8).min_w(0).child(
+        div4().flex_none().px(6).py(1).border(1).border_color(badgeColor).text_size(10.5).font_semibold().text_color(badgeColor).child(badge.label)
+      ).when(
+        header.shortTerminalId !== null,
+        (el) => el.child(
+          div4().id(`ev-term-${ev.id}`).flex_none().text_size(11.5).font_semibold().text_color(t.cyanMuted).child(header.shortTerminalId ?? "")
         )
-      ).child(div4().flex_none().text_size(12).text_color(t.textDim).child(timeText))
-    ).child(div4().text_size(13).text_color(t.textMuted).truncate().child(eventText.detail))
-  );
+      ).child(
+        div4().text_size(compact ? 13.5 : 14).font_semibold().text_color(selected ? t.cyan : t.text).truncate().child(header.title)
+      )
+    ).child(div4().flex_none().text_size(12).text_color(t.textDim).child(timeText))
+  ).child(div4().text_size(13).text_color(t.textMuted).truncate().child(eventText.detail));
 }
 function renderEventsTab(t, index, selection, filterKind, presentation, nowMs, handlers, canvasWidth, canvasHeight) {
   const compact = canvasWidth < EVENTS_COMPACT_BREAKPOINT_W;
