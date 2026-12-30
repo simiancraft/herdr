@@ -115,7 +115,7 @@ const { renderActionNoticeBar, renderBottomBar } = await importMod<{
   renderBottomBar: (props: Record<string, unknown>) => RecordedNode;
 }>('ui/shell/bottom-bar.ts');
 
-export { renderActionNoticeBar };
+export { renderActionNoticeBar, renderBottomBar };
 export const { renderUniverseCanvas } = await importMod<{
   renderUniverseCanvas: (props: Record<string, unknown>) => RecordedNode;
 }>('ui/universe/index.ts');
@@ -501,6 +501,139 @@ export const demoFixture = {
   snapshot: demoSnapshot,
   index: indexSnapshot(demoSnapshot),
 };
+
+function buildRemoteHelperFixture(): { snapshot: SpacesPlusSnapshot; index: SnapshotIndex } {
+  const snapshot = buildLiveSnapshot(
+    {
+      machines: [
+        { name: null, layout: 'ready' },
+        { name: 'node-b', layout: 'ready' },
+      ],
+      spaces: [
+        {
+          id: 'sp-0',
+          name: 'Space 0',
+          named: true,
+          folder: '/work/sp-0',
+          machine: null,
+          branch: 'main',
+          active: true,
+        },
+        {
+          id: 'node-b/sp-1',
+          name: 'Space 1',
+          named: true,
+          folder: '/work/sp-1',
+          machine: 'node-b',
+          branch: 'main',
+          active: false,
+        },
+      ],
+      agents: [],
+      panes: [],
+      terminals: [
+        {
+          address: 't1',
+          state: 'live',
+          name: 'Lead',
+          template: null,
+          title: 'Primary task',
+          parent: null,
+          cwd: '/work/sp-0',
+          foregroundCwd: '/work/sp-0',
+          status: 'working',
+          app: 'claude',
+          statusMessage: 'Coordinating helpers',
+          blockedKind: null,
+          statusMs: LIVE_NOW_MS - 1_000,
+          programName: 'claude',
+          spaceLabel: 'sp-0',
+          tabLabel: null,
+          argv: ['claude'],
+          foregroundArgv: ['claude'],
+        },
+        {
+          address: 'node-b/t2',
+          state: 'live',
+          name: 'Remote Helper',
+          template: null,
+          title: 'Remote check',
+          parent: 't1',
+          cwd: '/work/sp-0',
+          foregroundCwd: '/work/sp-0',
+          status: 'blocked',
+          app: 'claude',
+          statusMessage: 'Approve remote step?',
+          blockedKind: 'permission',
+          statusMs: LIVE_NOW_MS - 2_000,
+          programName: 'claude',
+          spaceLabel: null,
+          tabLabel: null,
+          argv: ['claude'],
+          foregroundArgv: ['claude'],
+        },
+      ],
+    },
+    LIVE_NOW_MS,
+  );
+  return { snapshot, index: indexSnapshot(snapshot) };
+}
+
+function buildLinkedCardFixture(): {
+  snapshot: SpacesPlusSnapshot;
+  index: SnapshotIndex;
+  factoryId: string;
+  cardId: string;
+  stationId: string | null;
+} {
+  const baseFac = demoSnapshot.factories[0];
+  const card0 = baseFac?.cards[0];
+  const parentCard = baseFac?.cards[1];
+  const blockerCard = baseFac?.cards[2];
+  if (
+    !(
+      baseFac &&
+      card0 &&
+      parentCard &&
+      blockerCard &&
+      parentCard.repository !== null &&
+      parentCard.number !== null &&
+      blockerCard.repository !== null &&
+      blockerCard.number !== null
+    )
+  ) {
+    throw new Error('Demo fixture missing cards for linked card budget scene');
+  }
+  const blockerKey = `${blockerCard.repository.trim().toLowerCase()}#${blockerCard.number}`;
+  const linkedFactory: Factory = {
+    ...baseFac,
+    cards: baseFac.cards.map((c) =>
+      c.id === card0.id
+        ? {
+            ...c,
+            parentRepository: parentCard.repository,
+            parentNumber: parentCard.number,
+            blockedByKeys: [blockerKey],
+            blockedByTotal: 1,
+          }
+        : c,
+    ),
+  };
+  const snapshot: SpacesPlusSnapshot = {
+    ...demoSnapshot,
+    factories: [linkedFactory, ...demoSnapshot.factories.slice(1)],
+  };
+  return {
+    snapshot,
+    index: indexSnapshot(snapshot),
+    factoryId: linkedFactory.id,
+    cardId: card0.id,
+    stationId: card0.stationId,
+  };
+}
+
+export const remoteHelperFleet = buildRemoteHelperFixture();
+export const linkedCardFixture = buildLinkedCardFixture();
 export const evPres = eventsModePresentation('demo', { hasUnknownStatus: false });
 
 export const SHELL_HANDLERS = {

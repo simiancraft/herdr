@@ -8,9 +8,11 @@ import {
   demoFixture,
   LIST_VIEWPORT,
   LIVE_NOW_MS,
+  linkedCardFixture,
   liveFleet,
   missingMetrics,
   registerBudgetSuite,
+  remoteHelperFleet,
   renderInspectorScene,
   scaledLists,
 } from './harness.ts';
@@ -20,8 +22,21 @@ const demoCard0 = demoFac0?.cards[0];
 const liveMach0 = liveFleet.snapshot.machines[0];
 const liveSys0 = liveFleet.snapshot.systems[0];
 const livePlanet0 = liveSys0?.planetIds[0];
+const liveMoon0 = liveFleet.snapshot.bodies.find((b) => b.role === 'moon' && b.parentId !== null);
+const remoteMach = remoteHelperFleet.snapshot.machines.find((m) => m.id === 'machine:node-b');
 const scaledEvent0 = scaledLists.snapshot.events[0];
-if (!(demoFac0 && demoCard0 && liveMach0 && liveSys0 && livePlanet0 && scaledEvent0)) {
+if (
+  !(
+    demoFac0 &&
+    demoCard0 &&
+    liveMach0 &&
+    liveSys0 &&
+    livePlanet0 &&
+    liveMoon0 &&
+    remoteMach &&
+    scaledEvent0
+  )
+) {
   throw new Error('Budget inspector fixtures missing expected baseline items');
 }
 
@@ -83,6 +98,21 @@ const INSPECTOR_BUDGETS: readonly BudgetRow[] = [
       ),
   },
   {
+    name: 'Agent inspector (moon with parent link)',
+    scene: 'Live fleet Space 0 helper moon drawing the parent planet link (insp-parent-link)',
+    measuredElements: 50,
+    ceilingElements: 55,
+    measuredHostCalls: 354,
+    ceilingHostCalls: 390,
+    virtualViewport: null,
+    render: () =>
+      renderInspectorScene(
+        liveFleet,
+        { kind: 'body', bodyId: liveMoon0.id },
+        { mode: 'live', nowMs: LIVE_NOW_MS },
+      ),
+  },
+  {
     name: 'Machine inspector (local machine with 3 systems)',
     scene: 'Live fleet local machine listing its 3 systems, live working count, and needs-you row',
     measuredElements: 43,
@@ -94,6 +124,21 @@ const INSPECTOR_BUDGETS: readonly BudgetRow[] = [
       renderInspectorScene(
         liveFleet,
         { kind: 'machine', machineId: liveMach0.id },
+        { mode: 'live', nowMs: LIVE_NOW_MS },
+      ),
+  },
+  {
+    name: 'Machine inspector (remote host with hosted-elsewhere helper row)',
+    scene: 'Remote machine hosting a helper moon placed under a local planet (insp-m-remote-*)',
+    measuredElements: 45,
+    ceilingElements: 50,
+    measuredHostCalls: 268,
+    ceilingHostCalls: 295,
+    virtualViewport: null,
+    render: () =>
+      renderInspectorScene(
+        remoteHelperFleet,
+        { kind: 'machine', machineId: remoteMach.id },
         { mode: 'live', nowMs: LIVE_NOW_MS },
       ),
   },
@@ -126,6 +171,22 @@ const INSPECTOR_BUDGETS: readonly BudgetRow[] = [
         factoryId: demoFac0.id,
         cardId: demoCard0.id,
         fromStationId: demoCard0.stationId,
+      }),
+  },
+  {
+    name: 'Card inspector (card with parent link and blocker row)',
+    scene: 'Factory card drawing issue-parent-btn and issue-blocker-0 rows',
+    measuredElements: 64,
+    ceilingElements: 71,
+    measuredHostCalls: 402,
+    ceilingHostCalls: 443,
+    virtualViewport: null,
+    render: () =>
+      renderInspectorScene(linkedCardFixture, {
+        kind: 'card',
+        factoryId: linkedCardFixture.factoryId,
+        cardId: linkedCardFixture.cardId,
+        fromStationId: linkedCardFixture.stationId,
       }),
   },
   {

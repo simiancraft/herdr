@@ -27,8 +27,9 @@ import {
 const demoSys0 = demoFixture.snapshot.systems[0];
 const demoEx0 = demoFixture.snapshot.exchanges[0];
 const demoWs0 = demoFixture.snapshot.workstations[0];
-if (!(demoSys0 && demoEx0 && demoWs0)) {
-  throw new Error('Demo fixture missing expected system, exchange, or workstation');
+const liveMoon0 = liveFleet.snapshot.bodies.find((b) => b.role === 'moon' && b.parentId !== null);
+if (!(demoSys0 && demoEx0 && demoWs0 && liveMoon0)) {
+  throw new Error('Demo or live fixture missing expected system, exchange, workstation, or moon');
 }
 
 const UNIVERSE_BUDGETS: readonly BudgetRow[] = [
@@ -89,6 +90,19 @@ const UNIVERSE_BUDGETS: readonly BudgetRow[] = [
     render: () =>
       renderLiveWorkspace('planet', liveFleet.snapshot.systems[0]?.id ?? null, {
         planetId: liveFleet.snapshot.systems[0]?.planetIds[0] ?? null,
+      }),
+  },
+  {
+    name: 'Zoomed Moon workspace (870x535, jump to parent)',
+    scene: 'Space 0 helper moon zoomed drawing the jump-parent-planet control',
+    measuredElements: 103,
+    ceilingElements: 114,
+    measuredHostCalls: 743,
+    ceilingHostCalls: 818,
+    virtualViewport: null,
+    render: () =>
+      renderLiveWorkspace('planet', liveFleet.snapshot.systems[0]?.id ?? null, {
+        planetId: liveMoon0.id,
       }),
   },
   {
