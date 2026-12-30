@@ -56,9 +56,9 @@ export function renderInlineCardGlyphs(
         const baseTip = formatCardRowTooltip(card, refLabel);
         const tip = `${baseTip}${flagTag !== null ? ` (${flagTag})` : ''}`;
 
-        return div()
+        const glyph = div()
           .id(`fg-${card.id}`)
-          .w(16)
+          .w(card.isParent ? 26 : 16)
           .h(18)
           .flex()
           .items_center()
@@ -77,6 +77,10 @@ export function renderInlineCardGlyphs(
             opts.onSelectIssue(factoryId, card.id, stationId, cx);
           })
           .child(meta.glyph);
+        if (card.isParent) {
+          glyph.gap(1).child(div().text_size(9.5).text_color(t.link).child('⑂'));
+        }
+        return glyph;
       }),
     )
     .when(remainder > 0, (el) =>

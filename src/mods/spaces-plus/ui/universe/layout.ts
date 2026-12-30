@@ -84,15 +84,25 @@ export function universeScene(
     );
 }
 
-export function requestMark(t: UiTokens, count: number, unavailable = false): NativeElement {
+export function requestMark(
+  t: UiTokens,
+  count: number,
+  unavailable = false,
+  options?: { id?: string; tooltip?: string | null },
+): NativeElement {
   const label = formatAttentionBadge(count, unavailable);
-  return div()
+  const el = div()
     .bg(t.blockedFill)
     .px(7)
     .py(3)
     .text_size(12)
     .text_color(t.blocked)
     .child(label ?? '');
+  if (options?.id !== undefined) el.id(options.id);
+  if (options?.tooltip !== null && options?.tooltip !== undefined) {
+    el.tooltip(options.tooltip);
+  }
+  return el;
 }
 
 export function drillButton(

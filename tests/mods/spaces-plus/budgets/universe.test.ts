@@ -57,9 +57,9 @@ const UNIVERSE_BUDGETS: readonly BudgetRow[] = [
   {
     name: 'Live narrow System workspace (870x535)',
     scene: '4 machines, 12 systems, 48 agents, full shell + System canvas on Space 0',
-    measuredElements: 171,
+    measuredElements: 174,
     ceilingElements: 189,
-    measuredHostCalls: 1230,
+    measuredHostCalls: 1251,
     ceilingHostCalls: 1344,
     virtualViewport: null,
     render: () => renderLiveWorkspace('system', liveFleet.snapshot.systems[0]?.id ?? null),
@@ -67,9 +67,9 @@ const UNIVERSE_BUDGETS: readonly BudgetRow[] = [
   {
     name: 'System workspace under Context scan (870x535)',
     scene: 'Space 0 planets reporting contextUsed/contextCapacity under Context scan',
-    measuredElements: 201,
+    measuredElements: 204,
     ceilingElements: 222,
-    measuredHostCalls: 1358,
+    measuredHostCalls: 1379,
     ceilingHostCalls: 1484,
     virtualViewport: null,
     render: () =>
@@ -82,9 +82,9 @@ const UNIVERSE_BUDGETS: readonly BudgetRow[] = [
   {
     name: 'Zoomed Planet workspace (870x535)',
     scene: 'Space 0 first planet zoomed with orbiting moons + planet-scale left rail card',
-    measuredElements: 123,
+    measuredElements: 130,
     ceilingElements: 136,
-    measuredHostCalls: 919,
+    measuredHostCalls: 958,
     ceilingHostCalls: 1011,
     virtualViewport: null,
     render: () =>
@@ -95,9 +95,9 @@ const UNIVERSE_BUDGETS: readonly BudgetRow[] = [
   {
     name: 'Zoomed Moon workspace (870x535, jump to parent)',
     scene: 'Space 0 helper moon zoomed drawing the jump-parent-planet control',
-    measuredElements: 103,
+    measuredElements: 104,
     ceilingElements: 114,
-    measuredHostCalls: 743,
+    measuredHostCalls: 752,
     ceilingHostCalls: 818,
     virtualViewport: null,
     render: () =>
@@ -108,9 +108,9 @@ const UNIVERSE_BUDGETS: readonly BudgetRow[] = [
   {
     name: 'Demo dock open (System dock + Exchange & Workstation inspectors)',
     scene: 'Demo System canvas with dock & shuttles plus Exchange and Workstation inspectors',
-    measuredElements: 243,
+    measuredElements: 244,
     ceilingElements: 270,
-    measuredHostCalls: 1469,
+    measuredHostCalls: 1478,
     ceilingHostCalls: 1578,
     virtualViewport: null,
     render: () =>

@@ -18,7 +18,7 @@ All workspace and issue examples are fictional. The factory view uses the public
 
 ### On-screen glossary
 
-Use the same noun in the map, inspector, filters, empty states, and actions. The Universe view starts at **All**. A typical path reads **All / Machine / System / Planet**. Use actual names after All. The **Agents** view and totals include both planets and moons. The inspector names the selected planet or moon.
+Use the same noun in the map, inspector, filters, empty states, and actions. The Universe view starts at **All**. A typical path reads **All / Machine / System / Planet**. Use actual names after All. The **Agents** view and totals include both planets and moons. The inspector names the selected planet or moon. Use **Selection** when its role is unknown.
 
 | Label | Meaning | What persists |
 | --- | --- | --- |
@@ -106,13 +106,13 @@ From [Endless Space 2](https://interfaceingame.com/games/endless-space-2/), carr
 
 Use square corners and hairline rules. Reserve circles for controls, progress, and relationships. Let the scene show through quiet areas. Increase opacity behind dense text and terminal output. Use warm light text on dark surfaces, cyan for selection, and small semantic accents. The map uses a dark palette with status accents from Herdr’s theme. Start at 14 px for reading text, 12 px for compact values, and 20 px for section headings at normal zoom.
 
-Use the status label to distinguish an error from a request. Selection and alert colors can share a rim on a small moon. Switch motion off for a static view. Check the target again after a refresh, since a new count or breadcrumb can shift the top controls.
+Use the status label to distinguish an error from a request. Switch motion off for a static view. Check the target again after a refresh, since a new count or breadcrumb can shift the top controls.
 
 With the map focused outside a text field, use **1–4** for Universe, Factories, Agents, and Events, **M** for motion, and `[` and `]` to step between peers. Use the pointer to select cards and controls. Tab does not yet traverse the whole map.
 
 ### Color and shape
 
-Cyan identifies the selection. Gold marks family membership. In the Unclassified tray, selection can replace the glyph color. Read the card details to check its status.
+Cyan identifies the selection. On moons, direct moon chips, and zoomed planets, the cyan rim sits outside the status border. A blocked moon keeps its alert badge. A selected card keeps its flag color inside the cyan border, including in the Unclassified tray. Gold marks family membership.
 
 In the Factory, the glyph shape identifies the card kind. Its color can also flag a condition derived from the board. A discrepancy takes precedence over the station role. Otherwise a decision station marks its cards as needing a decision, and a dead-letter queue marks its cards as dead letters. Hover the glyph to read the reason. These marks do not indicate GitHub priority or change where a card is counted.
 
@@ -137,7 +137,7 @@ At the widest scale, each machine has a name, connection indicator, working coun
 
 Show **Unavailable** when Herdr cannot supply a machine’s layout. Mark the status of each agent it hosts **Last known**. Exclude those agents from live **Working** counts in the rail and the system, even when the system’s own machine is connected. The rail tooltip reads “Agents reporting Working, excluding unavailable machines”. In an unavailable machine’s inspector, mark **Working agents** as **Last known**, even at zero. For an empty system on that machine, show **no agents reported**. Keep any last-seen time on the **Connection** row alone. On other machines, an empty system reads **no agents**.
 
-**Needs you** includes every machine. Keep request counts visible while loading or when the connection is unknown. Mark each request from an unavailable host **Unavailable · Last known**. Machine and system badges and the machine inspector’s **Needs you** row read **Last known** only when they count at least one request and every request comes from an unavailable host. For a mixed count, hover over the machine inspector’s **Needs you** row to see the split, for example “1 of 2 requests from unavailable hosts”.
+**Needs you** includes every machine. Keep request counts visible while loading or when the connection is unknown. Mark each request from an unavailable host **Unavailable · Last known**. Request badges and the **Needs you** rows in the machine and system inspectors read **Last known** only when they count at least one request and every request comes from an unavailable host. For a mixed count, hover over the request count on a machine, system, miniature system row, or either inspector to see the split, for example “1 of 2 requests from unavailable hosts”.
 
 Raise **Needs you** once per blocked planet or moon globally, in its placed system, and on that system’s machine. A blocked moon leaves its parent’s own status intact. If the moon runs on a different machine, its host lists the request without adding it to the host’s attention count.
 
@@ -294,12 +294,12 @@ Keep the station name, count, and queue filter visible. Put **Arrivals / exits**
 
 Show the summary at its natural height when it fits. For up to three exits, let the summary grow if the queue retains at least 132 px, enough for two detailed rows. For four or more, cap the summary at 240 px or less as space permits. When destinations overflow, show only whole rows. Put the visible range, **Prev**, and **Next** beside **Legal exits**. Keep the last page full and dim controls at the ends.
 
-The wheel over an exit moves the paged list one row. In a very short window, scroll the summary to reach the exits, one at a time when several exist. Scroll over the heading to return to the metrics. Keep the queue position independent. Use plain language for known exit conditions. Keep unfamiliar expressions intact. Hover over the condition to see the exact blueprint expression. A refresh of the same station keeps the exit position. Choosing a different station resets it.
+The wheel over an exit moves the paged list one row. In a very short window, scroll the summary to reach the exits, one at a time when several exist. Scroll over the heading to return to the metrics. Keep the queue position independent. Use plain language for known exit conditions. Keep unfamiliar expressions intact. Hover over a known condition for the full wording above the exact blueprint expression. Show an unfamiliar expression only once. A refresh of the same station keeps the exit position. Choosing a different station resets it.
 
 ### From one glyph to GitHub
 
 1. **Station.** Read the name, total, and card glyphs. The Decisions list shows the oldest known placement for each decision station when available. A timestamp on the status field records its last update. Rewriting the same value can reset that time. Small queues show one glyph per issue. Large queues use a bounded sample and an explicit remainder, for example 7 visible and +33. A collapsed phase counts each issue once.
-2. **Glyph.** Shape gives the kind and color flags a workflow condition. Use ◆ for features, ● for fixes, ▲ for tests, ⬡ for refactors, ▤ for docs, and ○ for unknown kinds. Look for the parent mark in the Unclassified tray.
+2. **Glyph.** Shape gives the kind and color flags a workflow condition. Use ◆ for features, ● for fixes, ▲ for tests, ⬡ for refactors, ▤ for docs, and ○ for unknown kinds. The ⑂ beside a kind marks a parent in the diagram, station queue, and Unclassified tray. It adds no card to the count.
 3. **Select a station.** Open a translucent, searchable list of cards. Each row shows a kind icon, a title, and any known reference and wait reason. Hover anywhere on the row or its diagram glyph for the same reference and full title. Show the draft or redacted label only once and reveal no hidden details. Show the filtered and total counts. Preserve the complete list even when the diagram samples it.
 4. **Select an issue.** Read the recorded station, tracker state, links, and any available assignment or pull request details. The inspector shows the current snapshot only. Use **Show family** to trace children and **GitHub** to open the live item. Keep **Locate agent** disabled without an assignment link. Back restores the station and row. While the search field owns focus, typing a number must never change views.
 5. **Show family.** Highlight related glyphs across stations. On narrow layouts, give each matching branch a gold badge. Count the parent separately from its children. Keep station totals visible. In a mixed queue, dim unrelated rows. When no visible card matches, say **0 family matches**, dim only the marks, and keep titles readable. Blocking dependencies stay separate from family links.

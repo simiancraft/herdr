@@ -284,7 +284,7 @@ export function renderSystemScale(props: UniverseCanvasProps): NativeElement {
                     .border_color(t.hairline)
                     .text_size(13)
                     .text_color(t.textMuted)
-                    .child('No active agents in this working group.'),
+                    .child('No active agents in this system.'),
                 ],
           ),
       )

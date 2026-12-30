@@ -144,10 +144,11 @@ const INSPECTOR_BUDGETS: readonly BudgetRow[] = [
   },
   {
     name: 'System inspector (Space 0 with 3 planets + moons)',
-    scene: 'Live fleet Space 0 listing its folder, branch, and 3 planets with helper counts',
-    measuredElements: 45,
+    scene:
+      'Live fleet Space 0 listing its folder, branch, needs-you row, and 3 planets with helper counts',
+    measuredElements: 48,
     ceilingElements: 50,
-    measuredHostCalls: 300,
+    measuredHostCalls: 315,
     ceilingHostCalls: 327,
     virtualViewport: null,
     render: () =>

@@ -34,6 +34,7 @@ import {
 import { formatCountNoun } from '../../model/format/grammar.ts';
 import {
   formatExitCondition,
+  formatExitConditionTooltip,
   formatPresenceNote,
   formatStationMetricCells,
   formatStationQueueSummary,
@@ -225,6 +226,7 @@ export function renderStationInspector(
         const absIdx = exitWindow.start + offset;
         const target = resolveStationExitTarget(ex, factoryIndex.stationById);
         const conditionLabel = formatExitCondition(ex.condition);
+        const conditionTooltip = formatExitConditionTooltip(ex.condition);
         if (target.kind === 'station') {
           return h_flex()
             .id(`exit-link-${station.id}-${absIdx}`)
@@ -248,7 +250,7 @@ export function renderStationInspector(
                 .min_w(0)
                 .text_color(t.textDim)
                 .truncate()
-                .tooltip(ex.condition)
+                .tooltip(conditionTooltip)
                 .child(conditionLabel),
             );
         }
@@ -276,7 +278,7 @@ export function renderStationInspector(
                 .min_w(0)
                 .text_color(t.textDim)
                 .truncate()
-                .tooltip(ex.condition)
+                .tooltip(conditionTooltip)
                 .child(conditionLabel),
             );
         }
@@ -296,7 +298,7 @@ export function renderStationInspector(
               .min_w(0)
               .text_color(t.textDim)
               .truncate()
-              .tooltip(ex.condition)
+              .tooltip(conditionTooltip)
               .child(conditionLabel),
           );
       });
@@ -580,6 +582,19 @@ function renderLaneRow(
   if (dimMarks) {
     glyphEl.opacity(0.42);
   }
+  const titleLead = h_flex().items_center().gap(6).min_w(0).child(glyphEl);
+  if (card.isParent) {
+    const mark = div().flex_none().text_size(10).text_color(t.link).child('⑂');
+    if (dimMarks) mark.opacity(0.42);
+    titleLead.child(mark);
+  }
+  titleLead
+    .when(!hidePrefix, (el) =>
+      el.child(
+        div().flex_none().text_size(12).font_semibold().text_color(t.textMuted).child(refLabel),
+      ),
+    )
+    .child(div().text_size(13).text_color(t.text).truncate().child(card.title));
 
   return v_flex()
     .w_full()
@@ -612,24 +627,7 @@ function renderLaneRow(
             .items_center()
             .justify_between()
             .gap(6)
-            .child(
-              h_flex()
-                .items_center()
-                .gap(6)
-                .min_w(0)
-                .child(glyphEl)
-                .when(!hidePrefix, (el) =>
-                  el.child(
-                    div()
-                      .flex_none()
-                      .text_size(12)
-                      .font_semibold()
-                      .text_color(t.textMuted)
-                      .child(refLabel),
-                  ),
-                )
-                .child(div().text_size(13).text_color(t.text).truncate().child(card.title)),
-            )
+            .child(titleLead)
             .when(card.placedAtMs !== null, (w) =>
               w.child(
                 div()

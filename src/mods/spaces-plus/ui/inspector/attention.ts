@@ -178,5 +178,5 @@ export function renderAttentionInspector(
         : []),
   ];
 
-  return inspectorFrame(props, `Needs You (${items.length})`, 'Oldest agent requests first', body);
+  return inspectorFrame(props, `Needs you (${items.length})`, 'Oldest agent requests first', body);
 }

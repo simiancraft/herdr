@@ -6,7 +6,7 @@ import { formatBodyStatusBadgeText, formatTokens } from '../../model/format/agen
 import { formatCardFlagTag, formatCardNumber } from '../../model/format/card.ts';
 import { contextBand } from '../../model/select/scan.ts';
 import type { AgentStatus, BlockedKind, Card } from '../../model/types.ts';
-import { ISSUE_GLYPH_META, STATUS_META } from '../meta.ts';
+import { factoryCardColor, ISSUE_GLYPH_META, STATUS_META } from '../meta.ts';
 import type { UiTokens } from '../theme.ts';
 
 /** Status badge that always pairs color with a distinct glyph and text label. */
@@ -117,7 +117,7 @@ export function contextMeter(
         : band === 'warm'
           ? t.cyan
           : t.working;
-  const label = known ? `${formatTokens(used)} / ${formatTokens(capacity)}` : 'unknown';
+  const label = known ? `${formatTokens(used)} / ${formatTokens(capacity)}` : 'Unknown';
 
   const segNodes: NativeElement[] = [];
   for (let i = 0; i < segments; i += 1) {
@@ -164,7 +164,7 @@ export function issueGlyphChip(
   },
 ): NativeElement {
   const meta = ISSUE_GLYPH_META[issue.kind];
-  const color = options.selected ? t.cyan : options.highlighted ? t.familyHighlight : meta.color(t);
+  const color = factoryCardColor(t, issue, options.highlighted);
   const bg = options.selected ? t.cyanFill : options.highlighted ? t.familyFill : t.cardBg;
   const border = options.selected
     ? t.cyan

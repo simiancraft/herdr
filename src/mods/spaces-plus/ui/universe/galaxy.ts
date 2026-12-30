@@ -6,14 +6,15 @@ import { bodyLabel } from '../../model/format/agent.ts';
 import {
   formatAttentionBadge,
   formatConnection,
+  formatMachineNeedsYouRow,
   formatMachineSummary,
   formatSystemWorkingPill,
 } from '../../model/format/fleet.ts';
 import { formatCountNoun } from '../../model/format/grammar.ts';
 import {
   isHostUnavailable,
-  isMachineAttentionLastKnown,
-  isSystemAttentionLastKnown,
+  summarizeMachineAttentionUnavailable,
+  summarizeSystemAttentionUnavailable,
 } from '../../model/select/availability.ts';
 import { sampleBodiesWithCap, sampleWithPriority } from '../../model/select/sample.ts';
 import { hasWaitingInSubtree } from '../../model/select/subtree.ts';
@@ -53,11 +54,15 @@ function renderMachineCard(
   const remoteHelpers = props.index.remoteHelpersByMachine.get(machine.id) ?? [];
   const active = selection.kind === 'machine' && selection.machineId === machine.id;
   const unavailable = machine.connection === 'unavailable';
-  const attentionLastKnown = isMachineAttentionLastKnown(
+  const attentionSummary = summarizeMachineAttentionUnavailable(
     machine,
     props.snapshot.attentionQueue,
     props.index,
   );
+  const attentionTooltip = formatMachineNeedsYouRow(
+    machine.attentionCount,
+    attentionSummary,
+  ).tooltip;
   const zoom = (cx: Context) => handlers.onZoomMachine(machine.id, cx);
   const caption = formatConnection(machine.connection, machine.lastSeenMs, nowMs);
   const previewSystems = sampleWithPriority(
@@ -97,7 +102,16 @@ function renderMachineCard(
         .text_color(t.textMuted)
         .child(caption)
         .when(machine.attentionCount > 0, (el) =>
-          el.child(requestMark(t, machine.attentionCount, attentionLastKnown)),
+          el.child(
+            requestMark(
+              t,
+              machine.attentionCount,
+              attentionSummary.allUnavailable,
+              attentionTooltip !== null
+                ? { id: `machine-req-${machine.id}`, tooltip: attentionTooltip }
+                : undefined,
+            ),
+          ),
         ),
     )
     .child(
@@ -156,9 +170,7 @@ function renderMachineCard(
         .mt(8)
         .children(
           previewSystems.length > 0
-            ? previewSystems.map((sys) =>
-                systemRow(t, sys, isSystemAttentionLastKnown(sys), handlers),
-              )
+            ? previewSystems.map((sys) => systemRow(t, sys, handlers))
             : remoteHelpers.length > 0
               ? [
                   h_flex()
@@ -213,13 +225,10 @@ function renderMachineCard(
     );
 }
 
-function systemRow(
-  t: UiTokens,
-  sys: System,
-  attentionLastKnown: boolean,
-  handlers: UniverseViewHandlers,
-): NativeElement {
-  const attentionText = formatAttentionBadge(sys.attentionCount, attentionLastKnown, {
+function systemRow(t: UiTokens, sys: System, handlers: UniverseViewHandlers): NativeElement {
+  const attentionSummary = summarizeSystemAttentionUnavailable(sys);
+  const attentionTooltip = formatMachineNeedsYouRow(sys.attentionCount, attentionSummary).tooltip;
+  const attentionText = formatAttentionBadge(sys.attentionCount, attentionSummary.allUnavailable, {
     compact: true,
   });
   return h_flex()
@@ -239,15 +248,17 @@ function systemRow(
       handlers.onZoomSystem(sys.id, cx);
     })
     .child(div().flex_1().min_w(0).truncate().child(sys.name))
-    .when(attentionText !== null, (el) =>
-      el.child(
-        div()
-          .flex_none()
-          .text_size(12)
-          .text_color(t.blocked)
-          .child(attentionText ?? ''),
-      ),
-    )
+    .when(attentionText !== null, (el) => {
+      const badge = div()
+        .flex_none()
+        .text_size(12)
+        .text_color(t.blocked)
+        .child(attentionText ?? '');
+      if (attentionTooltip !== null) {
+        badge.id(`m-sys-req-${sys.id}`).tooltip(attentionTooltip);
+      }
+      return el.child(badge);
+    })
     .child(div().flex_none().text_color(t.textMuted).child(String(sys.planetIds.length)));
 }
 
@@ -364,7 +375,11 @@ function renderRemoteHelpersCard(
 function renderSystemSummaryCard(props: UniverseCanvasProps, sys: System): NativeElement {
   const { selection, handlers, t, scan, index } = props;
   const selected = selection.kind === 'system' && selection.systemId === sys.id;
-  const systemAttentionLastKnown = isSystemAttentionLastKnown(sys);
+  const sysAttentionSummary = summarizeSystemAttentionUnavailable(sys);
+  const sysAttentionTooltip = formatMachineNeedsYouRow(
+    sys.attentionCount,
+    sysAttentionSummary,
+  ).tooltip;
   const workingPill = formatSystemWorkingPill({
     live: sys.liveWorkingCount,
     lastKnown: sys.lastKnownWorkingCount,
@@ -482,7 +497,16 @@ function renderSystemSummaryCard(props: UniverseCanvasProps, sys: System): Nativ
         .border_t(1)
         .border_color(t.hairline)
         .child(
-          sys.attentionCount ? requestMark(t, sys.attentionCount, systemAttentionLastKnown) : div(),
+          sys.attentionCount
+            ? requestMark(
+                t,
+                sys.attentionCount,
+                sysAttentionSummary.allUnavailable,
+                sysAttentionTooltip !== null
+                  ? { id: `sys-req-${sys.id}`, tooltip: sysAttentionTooltip }
+                  : undefined,
+              )
+            : div(),
         )
         .child(drillButton(t, `zoom-${sys.id}`, 'Open system', zoom)),
     );

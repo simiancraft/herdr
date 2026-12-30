@@ -89,6 +89,28 @@ export function isMachineAttentionLastKnown(
 }
 
 /**
+ * Summarizes how many attention requests attributed to `system` come from unavailable hosts,
+ * using the builder's `attentionCount` and `unavailableAttentionCount`.
+ */
+export function summarizeSystemAttentionUnavailable(
+  system: Pick<System, 'attentionCount' | 'unavailableAttentionCount'>,
+): AttentionUnavailableSummary {
+  if (system.attentionCount <= 0) {
+    return { counted: 0, unavailableHostCount: 0, allUnavailable: false, mixed: false };
+  }
+  const unavailableHostCount = Math.max(
+    0,
+    Math.min(system.attentionCount, system.unavailableAttentionCount),
+  );
+  return {
+    counted: system.attentionCount,
+    unavailableHostCount,
+    allUnavailable: unavailableHostCount === system.attentionCount,
+    mixed: unavailableHostCount > 0 && unavailableHostCount < system.attentionCount,
+  };
+}
+
+/**
  * Decides whether a system card's attention badge should read `'! N · Last known'`:
  * true when the system counts at least one request and every counted request in that
  * system is hosted on an unavailable machine, read directly from the builder's counts.
@@ -96,5 +118,5 @@ export function isMachineAttentionLastKnown(
 export function isSystemAttentionLastKnown(
   system: Pick<System, 'attentionCount' | 'unavailableAttentionCount'>,
 ): boolean {
-  return system.attentionCount > 0 && system.unavailableAttentionCount === system.attentionCount;
+  return summarizeSystemAttentionUnavailable(system).allUnavailable;
 }

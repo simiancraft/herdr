@@ -40,15 +40,21 @@ describe('bodyLabel and formatRoleHeading', () => {
     expect(formatRoleHeading('planet')).toBe('Selected planet');
     expect(formatRoleHeading('moon')).toBe('Selected moon');
   });
+
+  test('H12 (B10): formatRoleHeading falls back to "Selection" only for missing (null) role and keeps known roles', () => {
+    expect(formatRoleHeading(null)).toBe('Selection');
+    expect(formatRoleHeading('planet')).toBe('Selected planet');
+    expect(formatRoleHeading('moon')).toBe('Selected moon');
+  });
 });
 
 describe('formatModel and formatSoftwareLine', () => {
   test('formats unknown, bare, sized, and launch-command models', () => {
     expect(formatModel({ modelName: null, modelSource: null, modelSizeLabel: null })).toBe(
-      'unknown',
+      'Unknown',
     );
     expect(formatModel({ modelName: '   ', modelSource: 'reported', modelSizeLabel: '32B' })).toBe(
-      'unknown',
+      'Unknown',
     );
     expect(
       formatModel({ modelName: 'Coder-M', modelSource: 'reported', modelSizeLabel: null }),
@@ -112,7 +118,7 @@ describe('formatModel and formatSoftwareLine', () => {
         modelSource: null,
         modelSizeLabel: null,
       }),
-    ).toBe('Claude Code · model unknown');
+    ).toBe('Claude Code · model Unknown');
 
     expect(
       formatSoftwareLine({
@@ -121,7 +127,7 @@ describe('formatModel and formatSoftwareLine', () => {
         modelSource: 'launch-command',
         modelSizeLabel: null,
       }),
-    ).toBe('unknown · Local-7B (launch)');
+    ).toBe('Unknown · Local-7B (launch)');
 
     expect(
       formatSoftwareLine({
@@ -130,7 +136,7 @@ describe('formatModel and formatSoftwareLine', () => {
         modelSource: null,
         modelSizeLabel: null,
       }),
-    ).toBe('unknown');
+    ).toBe('Unknown');
   });
 });
 

@@ -90,7 +90,7 @@ export function renderSystemDemoDock(props: SystemDemoDockProps): NativeElement 
                         .child(
                           div()
                             .text_color(t.textDim)
-                            .child(formatAgeAgo(ex.atMs, nowMs) ?? 'unknown'),
+                            .child(formatAgeAgo(ex.atMs, nowMs) ?? 'Unknown'),
                         ),
                     )
                     .child(
@@ -164,7 +164,7 @@ export function renderSystemDemoDock(props: SystemDemoDockProps): NativeElement 
                         .text_size(12)
                         .text_color(t.textMuted)
                         .truncate()
-                        .child(p.cardTitle ?? 'Assigned work order'),
+                        .child(p.cardTitle ?? 'Assigned card'),
                     ),
                 ),
                 ...(hiddenAssignments > 0 ||

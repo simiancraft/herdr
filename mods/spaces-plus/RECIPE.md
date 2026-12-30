@@ -6,14 +6,14 @@ Find the agent that needs a hand without losing your place in a conversation. Op
 
 ## What you see
 
-- **Universe** shows each machine as a galaxy. Open a machine to see its systems. Open a system to see its agents. Each planet represents an agent. Each moon represents a helper with its own status. Other child processes appear in the inspector.
+- **Universe** shows each machine as a galaxy. Open a machine to see its systems. Open a system to see its agents. Each planet represents an agent. Each moon represents a helper with its own status. Selecting a moon adds a cyan rim outside its status ring. Other child processes appear in the inspector.
 - A helper appears in its parent agent’s system. If it has a different space, the inspector shows **Own space**.
 - Each machine counts the agents and helpers it runs. Those mapped to a system on another machine appear under **Hosted here, shown elsewhere**. Their requests for attention appear with that system and its machine.
 - **Needs you** counts blocked planets and moons. Choose **Attention** to dim other activity. If two requests sound alike, check for a folder name under the message. Hover the name to read the full path.
 - **Agents** lists the same planets and moons. **Events** shows each agent’s latest reported state and when it began. In compact Events rows, look beside the state for the short terminal ID. Check the machine on the next line if two IDs match. Hover an event for the full title. The map stays current during inspection.
 - **Factories** maps a GitHub project onto the workflow. Select a station to see its cards, or choose **Exits** on a phase to trace possible routes. **Decisions** includes Needs decision and Needs human. Live also includes Panel review when present. Parked cards and blocked terminals have separate counts.
 
-**Unavailable** means Herdr couldn’t load a machine’s layout. Agents on that machine show their last known state and stay out of the live **Working** total. Their requests still count toward **Needs you** and read **Unavailable · Last known**. For a mixed count, hover over **Needs you** in the machine inspector to see how many requests come from unavailable hosts.
+**Unavailable** means Herdr couldn’t load a machine’s layout. Agents on that machine show their last known state and stay out of the live **Working** total. Their requests still count toward **Needs you** and read **Unavailable · Last known**. For a mixed count, hover over the request count on a machine or system, or in either inspector, to see how many requests come from unavailable hosts.
 
 The **Factories** view is built for boards whose statuses match the lanes in the [burndown blueprint](https://github.com/simiancraft/simiancraft-skills/tree/HEAD/skills/burn-down-github-issues). Each unmatched status appears as a **board-only station**. Spaces Plus skips discrepancy checks there because it cannot infer what that status means.
 
@@ -35,11 +35,11 @@ When the map has focus outside a text field, **1–4** switch views, **M** toggl
 
 Use **Back** or **Backspace** outside a text field. In **Agents** and **Events**, the first Back closes the row inspector and keeps your place. Press it again to return to the previous view. After inspecting a request, Back returns to **Needs you** near the request you opened. If you opened a card from a station, Back returns to its row.
 
-Open the **Unclassified** count above the diagram or the tray below it to find cards without a matching station. Recognized stations use blueprint names. Other statuses keep their board names. A card shows its current placement, without a move history.
+Open the **Unclassified** count above the diagram or the tray below it to find cards without a matching station. Recognized stations use blueprint names. Other statuses keep their board names. Look for ⑂ beside a card’s kind to identify a parent. Selecting a card keeps its flag color visible. The card shows its current placement, without a move history.
 
 On a narrow map, **Delivery** shows active cards first and lists completed cards separately as **Done**. Choose **Show family** on a card to see gold badges on the branches containing the family’s parent or children. **0 family matches** means none of the cards shown belong to that family. You can still open them.
 
-In a station, **Legal exits** lists possible next steps. Hover over a condition to read the exact blueprint expression, then select a linked destination to inspect that station. When only some exits fit, use **Prev** and **Next** to page through them or roll the wheel over an exit to move one row. The card queue scrolls separately. In a short window, scroll the summary to reach the exits.
+In a station, **Legal exits** lists possible next steps. Hover over a condition for the full wording and the exact blueprint expression. Select a linked destination to inspect that station. When only some exits fit, use **Prev** and **Next** to page through them or roll the wheel over an exit to move one row. The card queue scrolls separately. In a short window, scroll the summary to reach the exits.
 
 **Peek** shows the terminal. **Assist** opens it for interaction and leaves the answer to you. **Focus** takes you to its pane when available. **Pin** changes its pinned state. When Herdr doesn’t report the pin state, **Pin** is disabled and **Focus** may still be available. These four terminal actions are disabled while inspecting an event and in **Demo**.
 

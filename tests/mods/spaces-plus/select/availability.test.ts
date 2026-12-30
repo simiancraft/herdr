@@ -5,6 +5,7 @@ import {
   isMachineAttentionLastKnown,
   isSystemAttentionLastKnown,
   summarizeMachineAttentionUnavailable,
+  summarizeSystemAttentionUnavailable,
 } from '../../../../src/mods/spaces-plus/model/select/availability.ts';
 import { indexSnapshot } from '../../../../src/mods/spaces-plus/model/select/snapshot-index.ts';
 import type { Body, Machine, System } from '../../../../src/mods/spaces-plus/model/types.ts';
@@ -311,5 +312,31 @@ describe('host availability predicates', () => {
     );
     expect(isSystemAttentionLastKnown(sysLoading)).toBe(false);
     expect(isSystemAttentionLastKnown(sysUnknown)).toBe(false);
+
+    // H12 (B1): summarizeSystemAttentionUnavailable handles zero, all-unavailable, mixed, and clamps out-of-range counts
+    expect(
+      summarizeSystemAttentionUnavailable({ attentionCount: 0, unavailableAttentionCount: 0 }),
+    ).toEqual({
+      counted: 0,
+      unavailableHostCount: 0,
+      allUnavailable: false,
+      mixed: false,
+    });
+    expect(
+      summarizeSystemAttentionUnavailable({ attentionCount: 2, unavailableAttentionCount: 1 }),
+    ).toEqual({
+      counted: 2,
+      unavailableHostCount: 1,
+      allUnavailable: false,
+      mixed: true,
+    });
+    expect(
+      summarizeSystemAttentionUnavailable({ attentionCount: 2, unavailableAttentionCount: 2 }),
+    ).toEqual({
+      counted: 2,
+      unavailableHostCount: 2,
+      allUnavailable: true,
+      mixed: false,
+    });
   });
 });

@@ -6,6 +6,7 @@ import {
 } from '../../../../src/mods/spaces-plus/model/format/agent.ts';
 import {
   formatExitCondition,
+  formatExitConditionTooltip,
   formatPauseBanner,
   formatPresenceNote,
   formatStationMetricCells,
@@ -280,5 +281,16 @@ describe('H9: formatExitCondition', () => {
         expect(byFromTo.get(key)?.size, `distinct humanized labels for ${key}`).toBe(total);
       }
     }
+  });
+
+  test('H12 (exit hover): formatExitConditionTooltip puts full wording before raw expression and avoids duplicating unknown expressions', () => {
+    expect(formatExitConditionTooltip('APPRAISED (verdictIsClose and closesUnconfirmed)')).toBe(
+      'Appraised · close verdict and no confirmation required\nAPPRAISED (verdictIsClose and closesUnconfirmed)',
+    );
+    expect(formatExitConditionTooltip('MERGED')).toBe('Merged\nMERGED');
+    expect(formatExitConditionTooltip('CUSTOM_UNKNOWN (rawGuard)')).toBe(
+      'CUSTOM_UNKNOWN (rawGuard)',
+    );
+    expect(formatExitConditionTooltip('')).toBe('');
   });
 });

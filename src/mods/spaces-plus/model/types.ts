@@ -27,7 +27,7 @@ export type StationRole = 'work' | 'decision' | 'parked' | 'dlq' | 'done' | 'unk
 
 export type FactoryColumn = 'carving' | 'delivery' | 'decisions';
 
-type BodyRole = 'planet' | 'moon';
+export type BodyRole = 'planet' | 'moon';
 
 type LineState = 'active' | 'paused' | 'finishing' | 'unknown';
 
