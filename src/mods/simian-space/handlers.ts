@@ -2,7 +2,7 @@
  * Per-surface pointer and UI handler builders for `SimianSpace` (`main.ts`).
  * Splits the five surface handler tables (Universe, Factories, Shell, Inspector,
  * and Secondary lists) out of `main.ts` while routing every action through the
- * single chassis host interface. Zero behavior change.
+ * single chassis host interface.
  */
 
 import type { ScrollHandle } from 'gpui-base';

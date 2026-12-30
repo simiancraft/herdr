@@ -62,7 +62,7 @@ export function orderedBodies(bodies: readonly Body[]): Body[] {
   });
 }
 
-export interface AgentsSummaryCounts {
+interface AgentsSummaryCounts {
   readonly total: number;
   readonly blocked: number;
   readonly unseen: number;

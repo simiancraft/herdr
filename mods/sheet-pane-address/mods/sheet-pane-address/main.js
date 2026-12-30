@@ -23,8 +23,11 @@ function targetText({ terminal, title, self = null, machines = [] }) {
   if (host && host !== alias) notes.push(`host ${host}`);
   return `hc terminal ${address}${notes.length > 0 ? ` (${notes.join("; ")})` : ""}`;
 }
+function isRecord(value) {
+  return typeof value === "object" && value !== null && !Array.isArray(value);
+}
 function field(value, key) {
-  return typeof value === "object" && value !== null ? value[key] : void 0;
+  return isRecord(value) ? value[key] : void 0;
 }
 var textOrNull = (value) => typeof value === "string" && value !== "" ? value : null;
 async function coreNames(hc2) {
@@ -116,10 +119,13 @@ var Pane = class extends View {
   }
   address(t, p, terminal, hcName, title) {
     const shown = hcName ? `${hcName} · ${terminal}` : terminal;
-    return div().id(`ph-address-${p.pane}`).flex_none().px(4).rounded(4).font_family(String(settings().font_family)).text_size(11.5).text_color(p.focused ? t.muted : t.dim).cursor_pointer().hover((s) => s.bg(t.hover).text_color(t.foreground)).tooltip("Copy for another agent").on_click((_e, cx) => {
+    const rawFont = settings().font_family;
+    const font = typeof rawFont === "string" && rawFont !== "" ? rawFont : null;
+    const el = div().id(`ph-address-${p.pane}`).flex_none().px(4).rounded(4).text_size(11.5).text_color(p.focused ? t.muted : t.dim).cursor_pointer().hover((s) => s.bg(t.hover).text_color(t.foreground)).tooltip("Copy for another agent").on_click((_e, cx) => {
       cx.stop_propagation();
       this.copy(cx, terminal, p.name || hcName || title);
     }).child(this.copied ? `copied · ${shown}` : shown);
+    return font !== null ? el.font_family(font) : el;
   }
   render() {
     const mine = props()?.pane;

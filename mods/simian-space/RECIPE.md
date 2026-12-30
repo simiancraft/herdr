@@ -55,9 +55,9 @@ If Herdr refuses a command after this check, look for Herdr’s own notification
 
 A real card’s **GitHub** button opens the current page, even when you are inspecting the latest reported state. Demo links are disabled.
 
-Use the sidebar to switch spaces or agents while the map stays open. Choose **Focus** in the map to bring an agent’s pane into the active tab view. Hover over a pane header to split right, split down, zoom, or close the pane. Zoom again to restore the split. **Files** and **Changes** open below the terminal.
+Use the sidebar to switch spaces or agents while the map stays open beside it in the middle. Choose **Focus** in the map to bring an agent’s pane into the active tab view on the right. Hover over a pane header to split right, split down, zoom, or close the pane. Zoom again to restore the split. **Files** and **Changes** open in a full-height column on the far right (368 px, 280 to 900 px).
 
-The active tab and map share the remaining width equally until the map reaches 640 logical pixels. Drag the divider to adjust the split. Below 1,214 logical pixels across, choose **Fold sidebar** at the top of the sidebar or open the temporary map from the command palette. At 960 px and above, the inspector sits beside the map. In narrower views it covers the right side. Close it to bring back the peer controls.
+The map and active tab share the remaining width equally until the map reaches 640 logical pixels. Drag the divider to adjust the split. Below 1,214 logical pixels across, choose **Fold sidebar** at the top of the sidebar or open the temporary map from the command palette. At 960 px and above, the inspector sits beside the map. In narrower views it covers the right side. Close it to bring back the peer controls.
 
 ```sh
 herdr-app do mod.open '{"name":"simian-space"}'

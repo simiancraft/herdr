@@ -36,11 +36,92 @@ import {
 } from './draft.ts';
 import { isLiveTerminalState } from './parse.ts';
 
+interface LiveInputIndexes {
+  paneByTerminal: Map<string, RawPane>;
+  agentByAddress: Map<string, RawAgent>;
+  spaceById: Map<string, RawSpace>;
+  machineByKey: Map<string | null, RawMachine>;
+}
+
+interface SystemCounts {
+  planetIds: string[];
+  moonCount: number;
+  liveWorkingCount: number;
+  lastKnownWorkingCount: number;
+  attentionCount: number;
+  unavailableAttentionCount: number;
+}
+
+interface MachineCounts {
+  liveWorkingCount: number;
+  lastKnownWorkingCount: number;
+  attentionCount: number;
+  totalAgents: number;
+}
+
+interface SystemBase {
+  id: string;
+  machineId: string;
+  machineName: string;
+  name: string;
+  named: boolean;
+  unassigned: boolean;
+  folder: string | null;
+  branch: string | null;
+  active: boolean;
+}
+
 /**
  * Builds a live `SimianSpaceSnapshot` purely from `LiveInput` and `nowMs`.
  * Never invents unobserved values; every unknown field stays `null`, `'unknown'`, or `[]`.
  */
 export function buildLiveSnapshot(input: LiveInput, nowMs: number): SimianSpaceSnapshot {
+  const indexes = indexLiveInputs(input);
+  const { bodyMap, statuslessLiveTerminals } = buildBodyDrafts(input, indexes);
+  linkParentsAndProcesses(bodyMap, statuslessLiveTerminals, indexes.paneByTerminal);
+
+  const { allBodies, bodyById, unassignedMachines } = resolveSpacesAndPlacement(
+    bodyMap,
+    statuslessLiveTerminals,
+    indexes.spaceById,
+  );
+
+  const { orderedMachineKeys, connectionByMachineId } = resolveMachinesAndConnections(
+    input,
+    indexes.spaceById,
+    bodyMap,
+    indexes.machineByKey,
+  );
+
+  const { systemCounts, machineCounts } = aggregateCounts(allBodies, connectionByMachineId);
+  const systems = buildLiveSystems(
+    indexes.spaceById,
+    orderedMachineKeys,
+    unassignedMachines,
+    systemCounts,
+  );
+  const machines = buildLiveMachines(
+    orderedMachineKeys,
+    connectionByMachineId,
+    systems,
+    machineCounts,
+  );
+
+  return {
+    mode: 'live',
+    capturedAtMs: nowMs,
+    machines,
+    systems,
+    bodies: allBodies,
+    exchanges: [],
+    workstations: [],
+    attentionQueue: buildLiveAttentionQueue(allBodies, bodyById),
+    factories: [],
+    events: buildLiveEvents(allBodies),
+  };
+}
+
+function indexLiveInputs(input: LiveInput): LiveInputIndexes {
   const paneByTerminal = new Map<string, RawPane>();
   for (const pane of input.panes) {
     if (pane.terminal !== null && !paneByTerminal.has(pane.terminal)) {
@@ -69,13 +150,20 @@ export function buildLiveSnapshot(input: LiveInput, nowMs: number): SimianSpaceS
     }
   }
 
+  return { paneByTerminal, agentByAddress, spaceById, machineByKey };
+}
+
+function buildBodyDrafts(
+  input: LiveInput,
+  indexes: LiveInputIndexes,
+): { bodyMap: Map<string, BodyDraft>; statuslessLiveTerminals: RawTerminal[] } {
   // Pass 1: Build all bodies from terminals.
-  // - Only `state === 'finished'` removes a terminal (blocking `agents()` fallback per S10).
+  // - Only `state === 'finished'` removes a terminal (blocking `agents()` fallback).
   // - `state === 'live'` builds a body when `term.status !== null`, or attaches as a statusless
-  //   live process terminal when `term.status === null` (blocking `agents()` fallback per S10).
+  //   live process terminal when `term.status === null` (blocking `agents()` fallback).
   // - `state === 'unknown'` (missing or unrecognized state word): kept when `agents()` still lists
   //   the address (preferring the less-lossy terminal row when `term.status !== null`, else the
-  //   `agents()` fallback); dropped when `agents()` does not list it (preserving S4).
+  //   `agents()` fallback); dropped when `agents()` does not list it.
   const seenTerminalAddresses = new Set<string>();
   const bodyMap = new Map<string, BodyDraft>();
   const statuslessLiveTerminals: RawTerminal[] = [];
@@ -86,8 +174,8 @@ export function buildLiveSnapshot(input: LiveInput, nowMs: number): SimianSpaceS
 
     if (term.state === 'finished') continue;
 
-    const agent = agentByAddress.get(term.address);
-    const pane = paneByTerminal.get(term.address);
+    const agent = indexes.agentByAddress.get(term.address);
+    const pane = indexes.paneByTerminal.get(term.address);
 
     if (isLiveTerminalState(term.state)) {
       if (term.status === null) {
@@ -110,10 +198,18 @@ export function buildLiveSnapshot(input: LiveInput, nowMs: number): SimianSpaceS
   // Defensive fallback: include any agent from `input.agents` missing from `input.terminals`.
   for (const agent of input.agents) {
     if (seenTerminalAddresses.has(agent.address) || bodyMap.has(agent.address)) continue;
-    const pane = paneByTerminal.get(agent.address);
+    const pane = indexes.paneByTerminal.get(agent.address);
     bodyMap.set(agent.address, createDraftFromAgentFallback(agent, pane));
   }
 
+  return { bodyMap, statuslessLiveTerminals };
+}
+
+function linkParentsAndProcesses(
+  bodyMap: Map<string, BodyDraft>,
+  statuslessLiveTerminals: readonly RawTerminal[],
+  paneByTerminal: ReadonlyMap<string, RawPane>,
+): void {
   // Pass 2: Resolve parents AFTER all bodies exist (order-independent, cycle-safe).
   for (const draft of bodyMap.values()) {
     const resolved = resolveParentAddress(draft.body.address, draft.rawParent, bodyMap);
@@ -147,9 +243,19 @@ export function buildLiveSnapshot(input: LiveInput, nowMs: number): SimianSpaceS
       cwd: term.foregroundCwd ?? pane?.cwd ?? term.cwd ?? null,
     });
   }
+}
 
+function resolveSpacesAndPlacement(
+  bodyMap: Map<string, BodyDraft>,
+  statuslessLiveTerminals: readonly RawTerminal[],
+  spaceById: ReadonlyMap<string, RawSpace>,
+): {
+  allBodies: Body[];
+  bodyById: Map<string, Body>;
+  unassignedMachines: Set<string | null>;
+} {
   // Pass 4: Resolve space/system for every body (direct space, else inherit from live ancestor
-  // including statusless live parent terminals per Rule 4, else Unassigned).
+  // including statusless live parent terminals, else Unassigned).
   const statuslessByAddress = new Map<string, RawTerminal>();
   for (const term of statuslessLiveTerminals) {
     statuslessByAddress.set(term.address, term);
@@ -187,30 +293,11 @@ export function buildLiveSnapshot(input: LiveInput, nowMs: number): SimianSpaceS
 
   const allBodies: Body[] = Array.from(bodyMap.values(), (d) => d.body);
   const bodyById = new Map<string, Body>(allBodies.map((b) => [b.id, b]));
-
-  const rootPlanetOf = (body: Body): Body => {
-    let current = body;
-    const visited = new Set<string>([body.id]);
-    while (current.role === 'moon' && current.parentId !== null) {
-      if (visited.has(current.parentId)) break;
-      visited.add(current.parentId);
-      const parent = bodyById.get(current.parentId);
-      if (parent === undefined) break;
-      current = parent;
-    }
-    return current;
-  };
-
-  const rootPlanetByBodyId = new Map<string, Body>();
-  for (const body of allBodies) {
-    const rootPlanet = rootPlanetOf(body);
-    rootPlanetByBodyId.set(body.id, rootPlanet);
-    body.rootPlanetId = rootPlanet.id;
-  }
+  const rootPlanetByBodyId = mapRootPlanets(allBodies, bodyById);
 
   // Resolve systems for root planets first (direct space, else inherit through live parent chain,
   // else per-machine Unassigned). Then bind every helper (moon) to its root planet's system for
-  // all counts and drawing while keeping any distinct own reported space on `ownSpaceName` (Amendment 4).
+  // all counts and drawing while keeping any distinct own reported space on `ownSpaceName`.
   const unassignedMachines = new Set<string | null>();
   for (const draft of bodyMap.values()) {
     if (rootPlanetByBodyId.get(draft.body.id) !== draft.body) continue;
@@ -242,9 +329,6 @@ export function buildLiveSnapshot(input: LiveInput, nowMs: number): SimianSpaceS
         : null;
   }
 
-  // Map every system id (real spaces, first-row-wins via `spaceById`, and per-machine Unassigned
-  // systems) to the machine that owns it, then stamp `placedMachineId` once on every body so
-  // downstream indexes and selectors read it directly.
   const systemMachineIdBySystemId = new Map<string, string>();
   for (const space of spaceById.values()) {
     systemMachineIdBySystemId.set(spaceSystemIdOf(space.id), machineIdOf(space.machine));
@@ -262,26 +346,77 @@ export function buildLiveSnapshot(input: LiveInput, nowMs: number): SimianSpaceS
     );
   }
 
-  // Aggregate per-system and per-machine body counts in one single pass over allBodies.
-  // Amendment 4 contract rules:
+  return { allBodies, bodyById, unassignedMachines };
+}
+
+function mapRootPlanets(
+  allBodies: readonly Body[],
+  bodyById: ReadonlyMap<string, Body>,
+): Map<string, Body> {
+  const rootPlanetByBodyId = new Map<string, Body>();
+  for (const body of allBodies) {
+    let current = body;
+    const visited = new Set<string>([body.id]);
+    while (current.role === 'moon' && current.parentId !== null) {
+      if (visited.has(current.parentId)) break;
+      visited.add(current.parentId);
+      const parent = bodyById.get(current.parentId);
+      if (parent === undefined) break;
+      current = parent;
+    }
+    rootPlanetByBodyId.set(body.id, current);
+    body.rootPlanetId = current.id;
+  }
+  return rootPlanetByBodyId;
+}
+
+function resolveMachinesAndConnections(
+  input: LiveInput,
+  spaceById: ReadonlyMap<string, RawSpace>,
+  bodyMap: ReadonlyMap<string, BodyDraft>,
+  machineByKey: ReadonlyMap<string | null, RawMachine>,
+): {
+  orderedMachineKeys: (string | null)[];
+  connectionByMachineId: Map<string, ConnectionState>;
+} {
+  const discoveredMachineKeys = new Set<string | null>();
+  for (const m of input.machines) discoveredMachineKeys.add(m.name);
+  for (const s of spaceById.values()) discoveredMachineKeys.add(s.machine);
+  for (const d of bodyMap.values()) discoveredMachineKeys.add(d.machineKey);
+
+  const orderedMachineKeys: (string | null)[] = [];
+  if (discoveredMachineKeys.has(null)) {
+    orderedMachineKeys.push(null);
+  }
+  for (const key of discoveredMachineKeys) {
+    if (key !== null) {
+      orderedMachineKeys.push(key);
+    }
+  }
+
+  const connectionByMachineId = new Map<string, ConnectionState>();
+  for (const machineKey of orderedMachineKeys) {
+    connectionByMachineId.set(
+      machineIdOf(machineKey),
+      connectionStateOf(machineByKey.get(machineKey)),
+    );
+  }
+
+  return { orderedMachineKeys, connectionByMachineId };
+}
+
+function aggregateCounts(
+  allBodies: readonly Body[],
+  connectionByMachineId: ReadonlyMap<string, ConnectionState>,
+): {
+  systemCounts: Map<string, SystemCounts>;
+  machineCounts: Map<string, MachineCounts>;
+} {
+  // Cross-machine placement and helper-space attribution rules:
   // - Every body is counted once in `totalAgents` (and `liveWorkingCount`/`lastKnownWorkingCount`) at the machine in its address.
   // - A helper belongs to its root planet's system for every count and for drawing.
   // - Attention for ANY blocked body (planet or helper) is attributed to the system it is placed in
   //   and THAT system's machine, keeping per-machine, per-system, and global attention totals exact.
-  interface SystemCounts {
-    planetIds: string[];
-    moonCount: number;
-    liveWorkingCount: number;
-    lastKnownWorkingCount: number;
-    attentionCount: number;
-    unavailableAttentionCount: number;
-  }
-  interface MachineCounts {
-    liveWorkingCount: number;
-    lastKnownWorkingCount: number;
-    attentionCount: number;
-    totalAgents: number;
-  }
   const systemCounts = new Map<string, SystemCounts>();
   const machineCounts = new Map<string, MachineCounts>();
   const ensureSystemCounts = (systemId: string): SystemCounts => {
@@ -308,31 +443,6 @@ export function buildLiveSnapshot(input: LiveInput, nowMs: number): SimianSpaceS
     return mc;
   };
 
-  // Collect all machines (local first, then remaining in discovery order) and resolve their
-  // connection state up front so system and machine working/attention counts split live vs last-known.
-  const discoveredMachineKeys = new Set<string | null>();
-  for (const m of input.machines) discoveredMachineKeys.add(m.name);
-  for (const s of spaceById.values()) discoveredMachineKeys.add(s.machine);
-  for (const d of bodyMap.values()) discoveredMachineKeys.add(d.machineKey);
-
-  const orderedMachineKeys: (string | null)[] = [];
-  if (discoveredMachineKeys.has(null)) {
-    orderedMachineKeys.push(null);
-  }
-  for (const key of discoveredMachineKeys) {
-    if (key !== null) {
-      orderedMachineKeys.push(key);
-    }
-  }
-
-  const connectionByMachineId = new Map<string, ConnectionState>();
-  for (const machineKey of orderedMachineKeys) {
-    connectionByMachineId.set(
-      machineIdOf(machineKey),
-      connectionStateOf(machineByKey.get(machineKey)),
-    );
-  }
-
   for (const b of allBodies) {
     const sc = ensureSystemCounts(b.systemId);
     if (b.role === 'planet') {
@@ -342,21 +452,15 @@ export function buildLiveSnapshot(input: LiveInput, nowMs: number): SimianSpaceS
     }
     const hostUnavailable = connectionByMachineId.get(b.machineId) === 'unavailable';
     if (b.status === 'working') {
-      if (hostUnavailable) {
-        sc.lastKnownWorkingCount += 1;
-      } else {
-        sc.liveWorkingCount += 1;
-      }
+      if (hostUnavailable) sc.lastKnownWorkingCount += 1;
+      else sc.liveWorkingCount += 1;
     }
 
     const ownMachine = ensureMachineCounts(b.machineId);
     ownMachine.totalAgents += 1;
     if (b.status === 'working') {
-      if (hostUnavailable) {
-        ownMachine.lastKnownWorkingCount += 1;
-      } else {
-        ownMachine.liveWorkingCount += 1;
-      }
+      if (hostUnavailable) ownMachine.lastKnownWorkingCount += 1;
+      else ownMachine.liveWorkingCount += 1;
     }
 
     if (b.status === 'blocked') {
@@ -368,20 +472,11 @@ export function buildLiveSnapshot(input: LiveInput, nowMs: number): SimianSpaceS
     }
   }
 
-  // Build Systems: deduplicated Herdr spaces first (first-row-wins via `spaceById`), then
-  // per-machine Unassigned systems when needed, through one shared `makeSystem` helper.
-  interface SystemBase {
-    id: string;
-    machineId: string;
-    machineName: string;
-    name: string;
-    named: boolean;
-    unassigned: boolean;
-    folder: string | null;
-    branch: string | null;
-    active: boolean;
-  }
-  const makeSystem = (base: SystemBase, counts: SystemCounts | undefined): System => ({
+  return { systemCounts, machineCounts };
+}
+
+function makeSystem(base: SystemBase, counts: SystemCounts | undefined): System {
+  return {
     ...base,
     planetIds: counts?.planetIds ?? [],
     moonCount: counts?.moonCount ?? 0,
@@ -389,8 +484,15 @@ export function buildLiveSnapshot(input: LiveInput, nowMs: number): SimianSpaceS
     lastKnownWorkingCount: counts?.lastKnownWorkingCount ?? 0,
     attentionCount: counts?.attentionCount ?? 0,
     unavailableAttentionCount: counts?.unavailableAttentionCount ?? 0,
-  });
+  };
+}
 
+function buildLiveSystems(
+  spaceById: ReadonlyMap<string, RawSpace>,
+  orderedMachineKeys: readonly (string | null)[],
+  unassignedMachines: ReadonlySet<string | null>,
+  systemCounts: ReadonlyMap<string, SystemCounts>,
+): System[] {
   const systems: System[] = [];
   for (const space of spaceById.values()) {
     const sysId = spaceSystemIdOf(space.id);
@@ -438,7 +540,15 @@ export function buildLiveSnapshot(input: LiveInput, nowMs: number): SimianSpaceS
     );
   }
 
-  // Group system ids by machine in a single pass.
+  return systems;
+}
+
+function buildLiveMachines(
+  orderedMachineKeys: readonly (string | null)[],
+  connectionByMachineId: ReadonlyMap<string, ConnectionState>,
+  systems: readonly System[],
+  machineCounts: ReadonlyMap<string, MachineCounts>,
+): Machine[] {
   const systemIdsByMachine = new Map<string, string[]>();
   for (const sys of systems) {
     const list = systemIdsByMachine.get(sys.machineId);
@@ -449,8 +559,7 @@ export function buildLiveSnapshot(input: LiveInput, nowMs: number): SimianSpaceS
     }
   }
 
-  // Build Machines: every body counted ONCE at the machine in its own address.
-  const machinesOut: Machine[] = orderedMachineKeys.map((machineKey) => {
+  return orderedMachineKeys.map((machineKey) => {
     const machineId = machineIdOf(machineKey);
     const connection = connectionByMachineId.get(machineId) ?? 'unknown';
     const counts = machineCounts.get(machineId);
@@ -469,9 +578,13 @@ export function buildLiveSnapshot(input: LiveInput, nowMs: number): SimianSpaceS
       gpuUtilization: null,
     };
   });
+}
 
-  // Build AttentionQueue: blocked bodies ONLY, oldest first (`sinceMs` ascending, nulls last).
-  const attentionQueue: AttentionItem[] = allBodies
+function buildLiveAttentionQueue(
+  allBodies: readonly Body[],
+  bodyById: ReadonlyMap<string, Body>,
+): AttentionItem[] {
+  return allBodies
     .filter((b) => b.status === 'blocked')
     .sort((a, b) => {
       if (a.sinceMs === null && b.sinceMs === null) return a.address.localeCompare(b.address);
@@ -500,11 +613,10 @@ export function buildLiveSnapshot(input: LiveInput, nowMs: number): SimianSpaceS
         lastExchange: null,
       };
     });
+}
 
-  // Build TimelineEvents: one entry per reporting live agent (no cap), newest first with
-  // unreported timestamps (`sinceMs === null`) sorted last. Detail is formatted where drawn
-  // from the linked body and system so `model/live` stays free of `model/format`.
-  const events: TimelineEvent[] = [...allBodies]
+function buildLiveEvents(allBodies: readonly Body[]): TimelineEvent[] {
+  return [...allBodies]
     .sort((a, b) => {
       if (a.sinceMs === null && b.sinceMs === null) return a.address.localeCompare(b.address);
       if (a.sinceMs === null) return 1;
@@ -523,17 +635,4 @@ export function buildLiveSnapshot(input: LiveInput, nowMs: number): SimianSpaceS
       cardNumber: null,
       systemId: b.systemId,
     }));
-
-  return {
-    mode: 'live',
-    capturedAtMs: nowMs,
-    machines: machinesOut,
-    systems,
-    bodies: allBodies,
-    exchanges: [],
-    workstations: [],
-    attentionQueue,
-    factories: [],
-    events,
-  };
 }

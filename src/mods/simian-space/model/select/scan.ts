@@ -6,7 +6,7 @@
 
 import type { Body, ScanMode } from '../types.ts';
 
-export type ContextBand = 'ok' | 'warm' | 'full' | 'unknown';
+type ContextBand = 'ok' | 'warm' | 'full' | 'unknown';
 
 export type ScanEmphasisLevel = 'normal' | 'unknown' | 'low' | 'quiet';
 

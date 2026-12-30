@@ -1,5 +1,5 @@
 /**
- * H10 hostile-input tests: one table-driven test per external entry point feeding
+ * Hostile-input tests: one table-driven test per external entry point feeding
  * empty strings, whitespace, 10,000-character strings, control characters/newlines,
  * RTL + combining marks, wrong primitive types, numeric extremes (NaN, Infinity,
  * negative, 1e21), future timestamps, duplicate IDs, 5,000 rows, and wrong container
@@ -149,7 +149,7 @@ function wrapFactorySnap(factory: Factory): SimianSpaceSnapshot {
   };
 }
 
-describe('H10 hostile inputs across all external entry points', () => {
+describe('hostile inputs across all external entry points', () => {
   test('1. terminals(): hostile values never throw, drop bad rows, and reject invalid timestamps', () => {
     const cases: readonly {
       name: string;

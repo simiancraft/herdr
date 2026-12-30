@@ -21,7 +21,7 @@ export const MAX_ATTENTION_ITEMS = 12;
 const ATTENTION_INTRO_OVERHEAD_PX = 74;
 const EMPTY_PHASE_SET: ReadonlySet<string> = new Set();
 
-export interface AttentionScrollAnchor {
+interface AttentionScrollAnchor {
   /** First visible request's address when leaving Needs you. */
   readonly anchorAddress: string;
   /** Snapshot of request addresses in queue order when leaving Needs you. */
@@ -36,7 +36,7 @@ export interface AttentionScrollAnchor {
   readonly expanded: boolean;
 }
 
-export interface AttentionScrollRestore {
+interface AttentionScrollRestore {
   /** Direct child index in `#inspector-body-scroll` to pass to `scroll_to_item`. */
   readonly childIndex: number;
   /** Whether `'attention'` should be in `expandedLists` so the restored item is mounted. */
@@ -228,7 +228,7 @@ export function pushHistory(
 
 /**
  * Captures the first visible request's address, visible span, and end-of-list state in Needs you
- * when leaving to inspect a request (P2 / A2).
+ * when leaving to inspect a request.
  *
  * `ScrollHandle` reports only aggregate `offsetY`, `contentHeight`, and `viewportHeight` (no
  * per-child rects), so mid-list first-in-view and last-fully-in-view indices are estimates from
@@ -293,7 +293,7 @@ export function captureAttentionScrollAnchor(
 }
 
 /**
- * Resolves the target item index in `currentAddresses` for a saved Needs you anchor (P2):
+ * Resolves the target item index in `currentAddresses` for a saved Needs you anchor:
  * 1. If the anchored address survives, returns its current index (new arrivals never displace it).
  * 2. If it cleared, returns the next surviving address in `anchor.previousAddresses` order.
  * 3. If nothing after it survived (it was at the end), returns the nearest preceding survivor.
@@ -341,7 +341,7 @@ export function attentionCardChildIndex(itemIndex: number): number {
 }
 
 /**
- * Resolves the `#inspector-body-scroll` direct child index to reveal on Back into Needs you (P2 / A2):
+ * Resolves the `#inspector-body-scroll` direct child index to reveal on Back into Needs you:
  * - Resolves the surviving first-in-view anchor index via `resolveAttentionAnchorIndex`.
  * - Computes `revealItemIdx = anchorIdx + visibleSpan`, clamped to the current list, and never
  *   less than the inspected request's current index when it survives (since `scroll_to_item`
@@ -391,7 +391,7 @@ export function resolveAttentionScrollRestore(
 }
 
 /**
- * Unified Back rule for list-opened inspectors (P3):
+ * Unified Back rule for list-opened inspectors:
  * True when Back should first close the inspector opened in the current list view (keeping
  * the list and its scroll position) before navigating back through prior tabs:
  * - Agents tab with a selected agent row inspector

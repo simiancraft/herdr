@@ -3,7 +3,7 @@
  * All key-name spellings and host key-binding definitions live here so `main.ts`
  * holds zero key-name literals and only performs resolved effects.
  *
- * Uses `ReadonlyMap` (never `Record<string, ...>` indexed by a variable key; finding A1).
+ * Uses `ReadonlyMap` (never `Record<string, ...>` indexed by a variable key).
  * Imports ONLY from `model/` (zero `io/` or `ui/` imports).
  */
 
@@ -17,7 +17,7 @@ export const ACTION_FOCUS_NEXT = 'simian-space:focus-next';
 export const ACTION_FOCUS_PREV = 'simian-space:focus-prev';
 export const ACTION_ESCAPE = 'simian-space:escape';
 
-export interface ScopedKeyBinding {
+interface ScopedKeyBinding {
   readonly keystroke: string;
   readonly action: string;
   readonly context: string;
@@ -145,7 +145,7 @@ export function keyToIntent(key: string, isHeld: boolean, context: KeyIntentCont
   }
 }
 
-export interface EscapeLadderInput {
+interface EscapeLadderInput {
   readonly textFieldFocused: boolean;
   readonly hasVisibleHint: boolean;
   readonly canCancelBoardConfig: boolean;
@@ -153,7 +153,7 @@ export interface EscapeLadderInput {
   readonly nav: NavState;
 }
 
-export type EscapeLadderStep =
+type EscapeLadderStep =
   | { readonly kind: 'blur-input' }
   | { readonly kind: 'dismiss-hint' }
   | { readonly kind: 'cancel-board-config' }

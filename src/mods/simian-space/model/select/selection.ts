@@ -20,7 +20,7 @@ import type {
 } from '../types.ts';
 import type { FactoryIndex, SnapshotIndex } from './snapshot-index.ts';
 
-export type ResolvedSelection =
+type ResolvedSelection =
   | { kind: 'none' }
   | { kind: 'machine'; machine: Machine }
   | { kind: 'system'; system: System }

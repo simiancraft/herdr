@@ -1,5 +1,5 @@
 /**
- * Pure focus stop builders for list surfaces (K1: Agents priority roster).
+ * Pure focus stop builders for list surfaces (Agents priority roster).
  * Imports ONLY from `model/` (zero `io/` or `ui/` imports).
  */
 

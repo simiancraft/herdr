@@ -1,5 +1,5 @@
 /**
- * Non-UI contract tests (H14 group 6):
+ * Non-UI contract tests (layout, blueprint, and read-only GraphQL invariants):
  * - `io/github.ts`: sends no GraphQL mutation (or write gh subcommand) and requests `items(first: 100`
  * - `mods/simian-space/layouts/simian-space.json`: sidebar width 268, tab strip height 46,
  *   pane header height 32, map minimum 640, terminal minimum 300, gaps 3, Files & Changes stack
@@ -41,9 +41,11 @@ const REPO_ROOT = resolve(import.meta.dir, '../../..');
 interface LayoutNode {
   id?: string;
   type?: string;
+  hidden?: boolean;
   gap?: number;
   size?: { px?: number; weight?: number };
   min?: number;
+  max?: number;
   active?: string;
   content?: {
     mod?: string;
@@ -65,7 +67,7 @@ function findLayoutNode(node: LayoutNode, id: string): LayoutNode | null {
   return null;
 }
 
-describe('Non-UI contracts (H14 group 6)', () => {
+describe('Non-UI contracts', () => {
   test('io/github.ts sends read-only GraphQL queries with items(first: 100 and never sends a mutation', async () => {
     const recorded: Array<{ command: string; args: string[] }> = [];
     const execFn = (command: string, args: string[] = []) => {
@@ -129,7 +131,7 @@ describe('Non-UI contracts (H14 group 6)', () => {
     expect(source).not.toMatch(/\bmutation\b/i);
   });
 
-  test('simian-space.json layout enforces sidebar 268, tab strip 46, pane header 32, map min 640, terminal min 300, gap 3, and Files/Changes stack', () => {
+  test('simian-space.json layout enforces row order [sidebar, map, conversation, panel], dimensions, gap 3, and Files/Changes column stack', () => {
     const raw = readFileSync(
       join(REPO_ROOT, 'mods', 'simian-space', 'layouts', 'simian-space.json'),
       'utf8',
@@ -138,6 +140,12 @@ describe('Non-UI contracts (H14 group 6)', () => {
 
     expect(layout.type).toBe('row');
     expect(layout.gap).toBe(3);
+    expect((layout.children ?? []).map((c) => c.id)).toEqual([
+      'sidebar',
+      'map',
+      'conversation',
+      'panel',
+    ]);
 
     const sidebar = findLayoutNode(layout, 'sidebar');
     expect(sidebar?.size?.px).toBe(268);
@@ -156,6 +164,13 @@ describe('Non-UI contracts (H14 group 6)', () => {
     const map = findLayoutNode(layout, 'map');
     expect(map?.min).toBe(640);
     expect(map?.content?.mod).toBe('simian-space');
+
+    const panel = findLayoutNode(layout, 'panel');
+    expect(panel?.type).toBe('column');
+    expect(panel?.hidden).toBe(true);
+    expect(panel?.size?.px).toBe(368);
+    expect(panel?.min).toBe(280);
+    expect(panel?.max).toBe(900);
 
     const panelBody = findLayoutNode(layout, 'panel-body');
     expect(panelBody?.type).toBe('stack');
@@ -254,7 +269,7 @@ describe('Non-UI contracts (H14 group 6)', () => {
       );
       expect(rendered).toBe(committed);
 
-      // H13b (item 2): changing a derived lane role changes contentDigest and blueprintVersion
+      // Changing a derived lane role changes contentDigest and blueprintVersion
       // even when upstream source.machine and source.lanes hashes stay identical
       const alteredRoleData = {
         ...withCommittedSource,

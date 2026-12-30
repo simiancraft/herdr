@@ -305,7 +305,7 @@ export type EventFilter = TimelineEvent['kind'] | AgentStatus | 'all';
 
 export interface SimianSpaceSnapshot {
   mode: 'demo' | 'live';
-  /** Epoch ms when this snapshot was captured (kept for snapshot timestamp/rebuild-clock tests, e.g. F7). */
+  /** Epoch ms when this snapshot was captured (used for snapshot timestamp and rebuild-clock checks). */
   capturedAtMs: number;
   machines: Machine[];
   systems: System[];

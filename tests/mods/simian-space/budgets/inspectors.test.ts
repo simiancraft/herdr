@@ -1,6 +1,6 @@
 /**
  * Render budget ledger for all right-hand inspector panels.
- * See `harness.ts` for ledger and ceiling policy (ceilings are raised only by architect decision).
+ * See `harness.ts` for ledger and ceiling policy (ceilings are raised only on deliberate budget review).
  */
 
 import { registerBudgetSuite } from './harness.ts';

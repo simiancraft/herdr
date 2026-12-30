@@ -77,6 +77,20 @@ describe('build', () => {
     expect(existsSync(join(root, out('alpha', 'x.js')))).toBe(false);
   });
 
+  test('flattens assets/icons/ and assets/art/ into the built mod root and rejects collisions', async () => {
+    mod('alpha', 'export default 1;\n');
+    put('src/mods/alpha/assets/icons/pin.svg', '<svg id="pin"/>');
+    put('src/mods/alpha/assets/art/sky.jpg', 'jpg-bytes');
+    await run();
+    expect(read(out('alpha', 'pin.svg'))).toBe('<svg id="pin"/>');
+    expect(read(out('alpha', 'sky.jpg'))).toBe('jpg-bytes');
+    expect(existsSync(join(root, out('alpha', 'assets/icons/pin.svg')))).toBe(false);
+    expect(existsSync(join(root, out('alpha', 'assets/art/sky.jpg')))).toBe(false);
+
+    put('src/mods/alpha/assets/art/pin.svg', '<svg id="dup"/>');
+    await expect(build(root)).rejects.toThrow('collides with');
+  });
+
   test('refuses what Herdr could not load', async () => {
     mod('alpha', "import x from 'left-pad';\nexport default x;\n");
     await expect(build(root)).rejects.toThrow('left-pad');

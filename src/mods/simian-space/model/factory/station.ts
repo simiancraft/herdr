@@ -15,7 +15,7 @@ export interface StationViewResult {
   discrepancies: number;
 }
 
-export interface StationViewOptions {
+interface StationViewOptions {
   family?: FamilySummary | null;
   selectedCardId?: string | null;
   limit: number;

@@ -17,7 +17,7 @@ export interface RepeatClickState {
   position: PointerPoint | null;
 }
 
-export interface RepeatClickOutcome {
+interface RepeatClickOutcome {
   targetId: string;
   shouldZoom: boolean;
   nextState: RepeatClickState | null;

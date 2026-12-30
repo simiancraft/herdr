@@ -24,9 +24,460 @@ import {
 } from './parse.ts';
 import { sanitizeBlueprint } from './routes.ts';
 
-export interface BuildFactoryOptions {
+interface BuildFactoryOptions {
   sourceLabel?: string;
   id?: string;
+}
+
+interface BlueprintLaneIndex {
+  byKey: Map<string, BlueprintLane>;
+  byExactLabel: Map<string, BlueprintLane>;
+  byLabel: Map<string, BlueprintLane>;
+  byName: Map<string, BlueprintLane>;
+  byStripped: Map<string, BlueprintLane>;
+}
+
+interface BuiltStations {
+  stations: Station[];
+  stationById: Map<string, Station>;
+  boardStationByExactStatus: Map<string, string>;
+  boardOnlyLabels: string[];
+  blueprintOnlyLabels: string[];
+}
+
+export function formatBlueprintVersion(blueprint: Blueprint): string {
+  const machine = blueprint.source.machine.slice(0, 8);
+  const lanes = blueprint.source.lanes.slice(0, 8);
+  const digest = blueprint.contentDigest.slice(0, 12);
+  return digest.length > 0
+    ? `burndown (${machine}/${lanes}#${digest})`
+    : `burndown (${machine}/${lanes})`;
+}
+
+export function buildFactorySnapshot(
+  pages: readonly unknown[],
+  rawBlueprint: Blueprint,
+  fetchedAtMs: number,
+  options?: BuildFactoryOptions,
+): Factory {
+  const blueprint = sanitizeBlueprint(rawBlueprint);
+  const { boardTitle, boardUrl, boardUpdatedAtMs, boardStatusOptions, rawItems } =
+    parseBoardPages(pages);
+
+  const { stations, stationById, boardStationByExactStatus, boardOnlyLabels, blueprintOnlyLabels } =
+    buildStationsFromBlueprint(blueprint, boardStatusOptions);
+
+  const { cards, unclassifiedCardIds } = placeItemsIntoCards(
+    rawItems,
+    boardStationByExactStatus,
+    stationById,
+  );
+  linkParentChildCards(cards);
+
+  const phases = buildFactoryPhases(blueprint, stations);
+  const { decisionCount, discrepancyCount, blueprintMismatchNote } = summarizeFactoryTotals(
+    stations,
+    cards,
+    blueprintOnlyLabels,
+    boardOnlyLabels,
+  );
+
+  return {
+    id: options?.id ?? deriveFactoryId(boardUrl, boardTitle),
+    name: boardTitle,
+    repository: deriveRepository(cards, boardUrl, boardTitle),
+    boardLabel: boardUrl.length > 0 ? boardUrl : boardTitle,
+    blueprintVersion: formatBlueprintVersion(blueprint),
+    blueprintMismatchNote,
+    sourceLabel: options?.sourceLabel ?? 'GitHub Projects v2',
+    refreshedAtMs: fetchedAtMs,
+    boardUpdatedAtMs,
+    staleError: null,
+    lineState: 'unknown',
+    pauseReason: null,
+    driverLabel: null,
+    workforceOccupied: null,
+    workforceCapacity: null,
+    phases,
+    stations,
+    cards,
+    unclassifiedCardIds,
+    decisionCount,
+    discrepancyCount,
+  };
+}
+
+// ---------------------------------------------------------------------------
+// Pipeline helpers
+// ---------------------------------------------------------------------------
+
+function matchOptionsToBlueprintLanes(
+  boardStatusOptions: readonly string[],
+  laneIndex: BlueprintLaneIndex,
+): { laneByOptionIndex: Map<number, BlueprintLane>; matchedLaneKeys: Set<string> } {
+  const matchedLaneKeys = new Set<string>();
+  const laneByOptionIndex = new Map<number, BlueprintLane>();
+
+  // Exact-label pass: an option spelled identically to a blueprint lane label claims that lane
+  // before any normalized or emoji-stripped match can take it.
+  for (let i = 0; i < boardStatusOptions.length; i += 1) {
+    const optionName = boardStatusOptions[i];
+    if (optionName === undefined) continue;
+    const exactLane = laneIndex.byExactLabel.get(optionName);
+    if (exactLane !== undefined && !matchedLaneKeys.has(exactLane.key)) {
+      matchedLaneKeys.add(exactLane.key);
+      laneByOptionIndex.set(i, exactLane);
+    }
+  }
+
+  // Normalized / emoji-stripped pass for remaining unmatched options.
+  for (let i = 0; i < boardStatusOptions.length; i += 1) {
+    if (laneByOptionIndex.has(i)) continue;
+    const optionName = boardStatusOptions[i];
+    if (optionName === undefined) continue;
+    const matchedLane = matchBlueprintLane(optionName, laneIndex, matchedLaneKeys);
+    if (matchedLane !== null) {
+      matchedLaneKeys.add(matchedLane.key);
+      laneByOptionIndex.set(i, matchedLane);
+    }
+  }
+
+  return { laneByOptionIndex, matchedLaneKeys };
+}
+
+function buildStationsFromBlueprint(
+  blueprint: Blueprint,
+  boardStatusOptions: readonly string[],
+): BuiltStations {
+  const laneIndex = indexBlueprintLanes(blueprint.lanes);
+  const { laneByOptionIndex, matchedLaneKeys } = matchOptionsToBlueprintLanes(
+    boardStatusOptions,
+    laneIndex,
+  );
+  const usedStationIds = new Set<string>();
+  const stations: Station[] = [];
+  const stationById = new Map<string, Station>();
+  const boardStationByExactStatus = new Map<string, string>();
+  const boardOnlyLabels: string[] = [];
+  const blueprintOnlyLabels: string[] = [];
+
+  for (let i = 0; i < boardStatusOptions.length; i += 1) {
+    const optionName = boardStatusOptions[i];
+    if (optionName === undefined) continue;
+    const matchedLane = laneByOptionIndex.get(i) ?? null;
+    const station =
+      matchedLane !== null
+        ? buildMatchedStation(matchedLane, blueprint, laneIndex, usedStationIds)
+        : buildBoardOnlyStation(optionName, usedStationIds, boardOnlyLabels);
+
+    stations.push(station);
+    stationById.set(station.id, station);
+    // Cards are placed strictly by their exact board Status option name.
+    // Normalized/stripped names are used only above to match options to blueprint lanes.
+    if (!boardStationByExactStatus.has(optionName)) {
+      boardStationByExactStatus.set(optionName, station.id);
+    }
+  }
+
+  for (const lane of blueprint.lanes) {
+    if (matchedLaneKeys.has(lane.key)) continue;
+    blueprintOnlyLabels.push(lane.name);
+    const station: Station = {
+      id: lane.key,
+      code: lane.key,
+      label: lane.name,
+      phaseId: `phase-${lane.phase}`,
+      column: phaseToColumn(lane.phase),
+      presence: 'blueprint-only',
+      role: lane.role,
+      cardIds: [],
+      oldestPlacedAtMs: null,
+      exits: [],
+      metrics: { arrivals: null, departures: null, retries: null, waitingShare: null },
+    };
+    stations.push(station);
+    stationById.set(station.id, station);
+  }
+
+  return {
+    stations,
+    stationById,
+    boardStationByExactStatus,
+    boardOnlyLabels,
+    blueprintOnlyLabels,
+  };
+}
+
+function buildMatchedStation(
+  matchedLane: BlueprintLane,
+  blueprint: Blueprint,
+  laneIndex: BlueprintLaneIndex,
+  usedStationIds: Set<string>,
+): Station {
+  usedStationIds.add(matchedLane.key);
+  const exits = blueprint.edges
+    .filter((edge) => edge.from === matchedLane.key)
+    .map((edge) => ({
+      toStationId: edge.to,
+      label: laneIndex.byKey.get(edge.to)?.name ?? edge.to,
+      condition:
+        edge.guard !== null && edge.guard.length > 0 ? `${edge.event} (${edge.guard})` : edge.event,
+    }));
+
+  return {
+    id: matchedLane.key,
+    code: matchedLane.key,
+    label: matchedLane.name,
+    phaseId: `phase-${matchedLane.phase}`,
+    column: phaseToColumn(matchedLane.phase),
+    presence: 'board-and-blueprint',
+    role: matchedLane.role,
+    cardIds: [],
+    oldestPlacedAtMs: null,
+    exits,
+    metrics: { arrivals: null, departures: null, retries: null, waitingShare: null },
+  };
+}
+
+function buildBoardOnlyStation(
+  optionName: string,
+  usedStationIds: Set<string>,
+  boardOnlyLabels: string[],
+): Station {
+  const baseSlug = slugify(optionName);
+  let candidateId = `board:${baseSlug}`;
+  let suffix = 2;
+  while (usedStationIds.has(candidateId)) {
+    candidateId = `board:${baseSlug}-${suffix}`;
+    suffix += 1;
+  }
+  usedStationIds.add(candidateId);
+  boardOnlyLabels.push(optionName);
+
+  const presence: StationPresence = 'board-only';
+  return {
+    id: candidateId,
+    code: 'B',
+    label: optionName,
+    phaseId: 'phase-board-only',
+    column: 'decisions',
+    presence,
+    role: 'unknown',
+    cardIds: [],
+    oldestPlacedAtMs: null,
+    exits: [],
+    metrics: { arrivals: null, departures: null, retries: null, waitingShare: null },
+  };
+}
+
+function placeItemsIntoCards(
+  rawItems: readonly Record<string, unknown>[],
+  boardStationByExactStatus: ReadonlyMap<string, string>,
+  stationById: ReadonlyMap<string, Station>,
+): { cards: Card[]; unclassifiedCardIds: string[] } {
+  const cards: Card[] = [];
+  const unclassifiedCardIds: string[] = [];
+
+  for (let idx = 0; idx < rawItems.length; idx += 1) {
+    const item = rawItems[idx];
+    if (!item) continue;
+
+    const parsed = parseBoardItem(item, idx);
+    let stationId: string | null =
+      parsed.statusName !== null
+        ? (boardStationByExactStatus.get(parsed.statusName) ?? null)
+        : null;
+
+    const kindResult = classifyIssueKind({
+      issueType: parsed.issueType,
+      labels: parsed.labels,
+      title: parsed.title,
+    });
+
+    const targetStation = stationId !== null ? stationById.get(stationId) : undefined;
+    let discrepancy: string | null = null;
+
+    if (targetStation !== undefined) {
+      targetStation.cardIds.push(parsed.itemId);
+      if (
+        parsed.placedAtMs !== null &&
+        (targetStation.oldestPlacedAtMs === null ||
+          parsed.placedAtMs < targetStation.oldestPlacedAtMs)
+      ) {
+        targetStation.oldestPlacedAtMs = parsed.placedAtMs;
+      }
+
+      if (targetStation.role !== 'unknown') {
+        if (parsed.trackerState === 'closed' && targetStation.role !== 'done') {
+          discrepancy = 'Closed in tracker while recorded outside Done';
+        } else if (parsed.trackerState === 'open' && targetStation.role === 'done') {
+          discrepancy = 'Open in tracker while recorded in Done';
+        }
+      }
+    } else {
+      stationId = null;
+      unclassifiedCardIds.push(parsed.itemId);
+    }
+
+    const flag: CardFlag | null =
+      discrepancy !== null
+        ? 'discrepancy'
+        : targetStation?.role === 'decision'
+          ? 'decision'
+          : targetStation?.role === 'dlq'
+            ? 'dead-letter'
+            : null;
+
+    cards.push({
+      id: parsed.itemId,
+      itemType: parsed.itemType,
+      repository: parsed.repository,
+      number: parsed.number,
+      title: parsed.title,
+      kind: kindResult.kind,
+      kindSource: kindResult.kindSource,
+      stationId,
+      trackerState: parsed.trackerState,
+      discrepancy,
+      flag,
+      isParent: false,
+      parentRepository: parsed.parentRepository,
+      parentNumber: parsed.parentNumber,
+      childKeys: [],
+      childrenReported: parsed.childrenReported,
+      blockedByKeys: parsed.blockedByKeys,
+      blockedByTotal: parsed.blockedByTotal,
+      waitReason: null,
+      placedAtMs: parsed.placedAtMs,
+      seatLabel: null,
+      bodyId: null,
+      worktreePath: null,
+      prNumber: parsed.prNumber,
+      prUrl: parsed.prUrl,
+      url: parsed.url,
+      latestEvidence: null,
+    });
+  }
+
+  return { cards, unclassifiedCardIds };
+}
+
+function linkParentChildCards(cards: readonly Card[]): void {
+  const childrenByParent = new Map<string, string[]>();
+  const childSetByParent = new Map<string, Set<string>>();
+  for (const card of cards) {
+    const parentKey = cardParentKey(card);
+    const childKey = cardIdentityKey(card);
+    if (parentKey === null || childKey === null || childKey === parentKey) continue;
+    let list = childrenByParent.get(parentKey);
+    let seen = childSetByParent.get(parentKey);
+    if (!(list && seen)) {
+      list = [];
+      seen = new Set<string>();
+      childrenByParent.set(parentKey, list);
+      childSetByParent.set(parentKey, seen);
+    }
+    if (!seen.has(childKey)) {
+      seen.add(childKey);
+      list.push(childKey);
+    }
+  }
+
+  for (const card of cards) {
+    const selfKey = cardIdentityKey(card);
+    if (selfKey !== null) {
+      const linked = childrenByParent.get(selfKey);
+      if (linked) {
+        card.childKeys = [...linked];
+      }
+    }
+    card.isParent =
+      card.childKeys.length > 0 || (card.childrenReported !== null && card.childrenReported > 0);
+  }
+}
+
+function buildFactoryPhases(blueprint: Blueprint, stations: readonly Station[]): Phase[] {
+  const phases: Phase[] = [];
+  const coveredPhaseIds = new Set<string>();
+
+  for (const bpPhase of blueprint.phases) {
+    const phaseId = `phase-${bpPhase.key}`;
+    coveredPhaseIds.add(phaseId);
+    const stationIds = stations.filter((s) => s.phaseId === phaseId).map((s) => s.id);
+    phases.push({
+      id: phaseId,
+      label: bpPhase.key === 'dead-letters' ? 'Recovery' : bpPhase.label,
+      column: phaseToColumn(bpPhase.key),
+      stationIds,
+      collapsedByDefault: bpPhase.key === 'terminal',
+    });
+  }
+
+  const boardOnlyStationIds = stations
+    .filter((s) => s.phaseId === 'phase-board-only')
+    .map((s) => s.id);
+  if (boardOnlyStationIds.length > 0) {
+    coveredPhaseIds.add('phase-board-only');
+    phases.push({
+      id: 'phase-board-only',
+      label: 'Board-only statuses',
+      column: 'decisions',
+      stationIds: boardOnlyStationIds,
+      collapsedByDefault: false,
+    });
+  }
+
+  for (const station of stations) {
+    if (coveredPhaseIds.has(station.phaseId)) continue;
+    coveredPhaseIds.add(station.phaseId);
+    phases.push({
+      id: station.phaseId,
+      label: station.phaseId.replace(/^phase-/, ''),
+      column: station.column,
+      stationIds: stations.filter((s) => s.phaseId === station.phaseId).map((s) => s.id),
+      collapsedByDefault: false,
+    });
+  }
+
+  return phases;
+}
+
+function summarizeFactoryTotals(
+  stations: readonly Station[],
+  cards: readonly Card[],
+  blueprintOnlyLabels: readonly string[],
+  boardOnlyLabels: readonly string[],
+): {
+  decisionCount: number;
+  discrepancyCount: number;
+  blueprintMismatchNote: string | null;
+} {
+  let decisionCount = 0;
+  for (const station of stations) {
+    if (station.role === 'decision') {
+      decisionCount += station.cardIds.length;
+    }
+  }
+
+  let discrepancyCount = 0;
+  for (const card of cards) {
+    if (card.discrepancy !== null) {
+      discrepancyCount += 1;
+    }
+  }
+
+  let blueprintMismatchNote: string | null = null;
+  if (blueprintOnlyLabels.length > 0 && boardOnlyLabels.length > 0) {
+    blueprintMismatchNote =
+      `Board lacks blueprint lane(s): ${blueprintOnlyLabels.join(', ')}; ` +
+      `board-only status(es): ${boardOnlyLabels.join(', ')}`;
+  } else if (blueprintOnlyLabels.length > 0) {
+    blueprintMismatchNote = `Board lacks blueprint lane(s): ${blueprintOnlyLabels.join(', ')}`;
+  } else if (boardOnlyLabels.length > 0) {
+    blueprintMismatchNote = `Board has extra status(es) not in blueprint: ${boardOnlyLabels.join(', ')}`;
+  }
+
+  return { decisionCount, discrepancyCount, blueprintMismatchNote };
 }
 
 // ---------------------------------------------------------------------------
@@ -70,14 +521,6 @@ function phaseToColumn(phaseKey: string): FactoryColumn {
     default:
       return 'delivery';
   }
-}
-
-interface BlueprintLaneIndex {
-  byKey: Map<string, BlueprintLane>;
-  byExactLabel: Map<string, BlueprintLane>;
-  byLabel: Map<string, BlueprintLane>;
-  byName: Map<string, BlueprintLane>;
-  byStripped: Map<string, BlueprintLane>;
 }
 
 function indexBlueprintLanes(lanes: readonly BlueprintLane[]): BlueprintLaneIndex {
@@ -176,366 +619,4 @@ function deriveRepository(cards: readonly Card[], boardUrl: string, boardTitle: 
     return repos.size > 1 ? `${ownerMatch[1]} (${repos.size} repos)` : ownerMatch[1];
   }
   return boardTitle;
-}
-
-export function formatBlueprintVersion(blueprint: Blueprint): string {
-  const machine = blueprint.source.machine.slice(0, 8);
-  const lanes = blueprint.source.lanes.slice(0, 8);
-  const digest = blueprint.contentDigest.slice(0, 12);
-  return digest.length > 0
-    ? `burndown (${machine}/${lanes}#${digest})`
-    : `burndown (${machine}/${lanes})`;
-}
-
-// ---------------------------------------------------------------------------
-// Main pure builder
-// ---------------------------------------------------------------------------
-
-export function buildFactorySnapshot(
-  pages: readonly unknown[],
-  rawBlueprint: Blueprint,
-  fetchedAtMs: number,
-  options?: BuildFactoryOptions,
-): Factory {
-  const blueprint = sanitizeBlueprint(rawBlueprint);
-  const { boardTitle, boardUrl, boardUpdatedAtMs, boardStatusOptions, rawItems } =
-    parseBoardPages(pages);
-
-  // 1. Build stations in board Status option order first, then append blueprint-only lanes.
-  const laneIndex = indexBlueprintLanes(blueprint.lanes);
-  const matchedLaneKeys = new Set<string>();
-  const usedStationIds = new Set<string>();
-  const stations: Station[] = [];
-  const stationById = new Map<string, Station>();
-  const boardStationByExactStatus = new Map<string, string>();
-  const boardOnlyLabels: string[] = [];
-  const blueprintOnlyLabels: string[] = [];
-
-  // 1a. Exact-label pass: an option spelled identically to a blueprint lane label claims that lane
-  // before any normalized or emoji-stripped match can take it (Review 8 M2).
-  const laneByOptionIndex = new Map<number, BlueprintLane>();
-  for (let i = 0; i < boardStatusOptions.length; i += 1) {
-    const optionName = boardStatusOptions[i];
-    if (optionName === undefined) continue;
-    const exactLane = laneIndex.byExactLabel.get(optionName);
-    if (exactLane !== undefined && !matchedLaneKeys.has(exactLane.key)) {
-      matchedLaneKeys.add(exactLane.key);
-      laneByOptionIndex.set(i, exactLane);
-    }
-  }
-
-  // 1b. Normalized / emoji-stripped pass for remaining unmatched options.
-  for (let i = 0; i < boardStatusOptions.length; i += 1) {
-    if (laneByOptionIndex.has(i)) continue;
-    const optionName = boardStatusOptions[i];
-    if (optionName === undefined) continue;
-    const matchedLane = matchBlueprintLane(optionName, laneIndex, matchedLaneKeys);
-    if (matchedLane !== null) {
-      matchedLaneKeys.add(matchedLane.key);
-      laneByOptionIndex.set(i, matchedLane);
-    }
-  }
-
-  for (let i = 0; i < boardStatusOptions.length; i += 1) {
-    const optionName = boardStatusOptions[i];
-    if (optionName === undefined) continue;
-    const matchedLane = laneByOptionIndex.get(i) ?? null;
-    let station: Station;
-
-    if (matchedLane !== null) {
-      usedStationIds.add(matchedLane.key);
-      const exits = blueprint.edges
-        .filter((edge) => edge.from === matchedLane.key)
-        .map((edge) => ({
-          toStationId: edge.to,
-          label: laneIndex.byKey.get(edge.to)?.name ?? edge.to,
-          condition:
-            edge.guard !== null && edge.guard.length > 0
-              ? `${edge.event} (${edge.guard})`
-              : edge.event,
-        }));
-
-      station = {
-        id: matchedLane.key,
-        code: matchedLane.key,
-        label: matchedLane.name,
-        phaseId: `phase-${matchedLane.phase}`,
-        column: phaseToColumn(matchedLane.phase),
-        presence: 'board-and-blueprint',
-        role: matchedLane.role,
-        cardIds: [],
-        oldestPlacedAtMs: null,
-        exits,
-        metrics: { arrivals: null, departures: null, retries: null, waitingShare: null },
-      };
-    } else {
-      const baseSlug = slugify(optionName);
-      let candidateId = `board:${baseSlug}`;
-      let suffix = 2;
-      while (usedStationIds.has(candidateId)) {
-        candidateId = `board:${baseSlug}-${suffix}`;
-        suffix += 1;
-      }
-      usedStationIds.add(candidateId);
-      boardOnlyLabels.push(optionName);
-
-      const presence: StationPresence = 'board-only';
-      station = {
-        id: candidateId,
-        code: 'B',
-        label: optionName,
-        phaseId: 'phase-board-only',
-        column: 'decisions',
-        presence,
-        role: 'unknown',
-        cardIds: [],
-        oldestPlacedAtMs: null,
-        exits: [],
-        metrics: { arrivals: null, departures: null, retries: null, waitingShare: null },
-      };
-    }
-
-    stations.push(station);
-    stationById.set(station.id, station);
-
-    // Cards are placed strictly by their exact board Status option name.
-    // Normalized/stripped names are used only above to match options to blueprint lanes.
-    if (!boardStationByExactStatus.has(optionName)) {
-      boardStationByExactStatus.set(optionName, station.id);
-    }
-  }
-
-  for (const lane of blueprint.lanes) {
-    if (matchedLaneKeys.has(lane.key)) continue;
-    blueprintOnlyLabels.push(lane.name);
-    const station: Station = {
-      id: lane.key,
-      code: lane.key,
-      label: lane.name,
-      phaseId: `phase-${lane.phase}`,
-      column: phaseToColumn(lane.phase),
-      presence: 'blueprint-only',
-      role: lane.role,
-      cardIds: [],
-      oldestPlacedAtMs: null,
-      exits: [],
-      metrics: { arrivals: null, departures: null, retries: null, waitingShare: null },
-    };
-    stations.push(station);
-    stationById.set(station.id, station);
-  }
-
-  // 2. Parse all items, place each into exactly one board station or unclassifiedCardIds.
-  const cards: Card[] = [];
-  const unclassifiedCardIds: string[] = [];
-
-  for (let idx = 0; idx < rawItems.length; idx += 1) {
-    const item = rawItems[idx];
-    if (!item) continue;
-
-    const parsed = parseBoardItem(item, idx);
-
-    let stationId: string | null =
-      parsed.statusName !== null
-        ? (boardStationByExactStatus.get(parsed.statusName) ?? null)
-        : null;
-
-    const kindResult = classifyIssueKind({
-      issueType: parsed.issueType,
-      labels: parsed.labels,
-      title: parsed.title,
-    });
-
-    const targetStation = stationId !== null ? stationById.get(stationId) : undefined;
-    let discrepancy: string | null = null;
-
-    if (targetStation !== undefined) {
-      targetStation.cardIds.push(parsed.itemId);
-      if (parsed.placedAtMs !== null) {
-        if (
-          targetStation.oldestPlacedAtMs === null ||
-          parsed.placedAtMs < targetStation.oldestPlacedAtMs
-        ) {
-          targetStation.oldestPlacedAtMs = parsed.placedAtMs;
-        }
-      }
-
-      if (targetStation.role !== 'unknown') {
-        if (parsed.trackerState === 'closed' && targetStation.role !== 'done') {
-          discrepancy = 'Closed in tracker while recorded outside Done';
-        } else if (parsed.trackerState === 'open' && targetStation.role === 'done') {
-          discrepancy = 'Open in tracker while recorded in Done';
-        }
-      }
-    } else {
-      stationId = null;
-      unclassifiedCardIds.push(parsed.itemId);
-    }
-
-    const flag: CardFlag | null =
-      discrepancy !== null
-        ? 'discrepancy'
-        : targetStation?.role === 'decision'
-          ? 'decision'
-          : targetStation?.role === 'dlq'
-            ? 'dead-letter'
-            : null;
-
-    cards.push({
-      id: parsed.itemId,
-      itemType: parsed.itemType,
-      repository: parsed.repository,
-      number: parsed.number,
-      title: parsed.title,
-      kind: kindResult.kind,
-      kindSource: kindResult.kindSource,
-      stationId,
-      trackerState: parsed.trackerState,
-      discrepancy,
-      flag,
-      isParent: false,
-      parentRepository: parsed.parentRepository,
-      parentNumber: parsed.parentNumber,
-      childKeys: [],
-      childrenReported: parsed.childrenReported,
-      blockedByKeys: parsed.blockedByKeys,
-      blockedByTotal: parsed.blockedByTotal,
-      waitReason: null,
-      placedAtMs: parsed.placedAtMs,
-      seatLabel: null,
-      bodyId: null,
-      worktreePath: null,
-      prNumber: parsed.prNumber,
-      prUrl: parsed.prUrl,
-      url: parsed.url,
-      latestEvidence: null,
-    });
-  }
-
-  // 3. Link childKeys on parent cards strictly by repository+number identity.
-  const childrenByParent = new Map<string, string[]>();
-  const childSetByParent = new Map<string, Set<string>>();
-  for (const card of cards) {
-    const parentKey = cardParentKey(card);
-    const childKey = cardIdentityKey(card);
-    if (parentKey === null || childKey === null || childKey === parentKey) continue;
-    let list = childrenByParent.get(parentKey);
-    let seen = childSetByParent.get(parentKey);
-    if (!(list && seen)) {
-      list = [];
-      seen = new Set<string>();
-      childrenByParent.set(parentKey, list);
-      childSetByParent.set(parentKey, seen);
-    }
-    if (!seen.has(childKey)) {
-      seen.add(childKey);
-      list.push(childKey);
-    }
-  }
-
-  for (const card of cards) {
-    const selfKey = cardIdentityKey(card);
-    if (selfKey !== null) {
-      const linked = childrenByParent.get(selfKey);
-      if (linked) {
-        card.childKeys = [...linked];
-      }
-    }
-    card.isParent =
-      card.childKeys.length > 0 || (card.childrenReported !== null && card.childrenReported > 0);
-  }
-
-  // 4. Build phases in blueprint phase order (+ phase-board-only if any board-only stations exist).
-  const phases: Phase[] = [];
-  const coveredPhaseIds = new Set<string>();
-
-  for (const bpPhase of blueprint.phases) {
-    const phaseId = `phase-${bpPhase.key}`;
-    coveredPhaseIds.add(phaseId);
-    const stationIds = stations.filter((s) => s.phaseId === phaseId).map((s) => s.id);
-    phases.push({
-      id: phaseId,
-      label: bpPhase.key === 'dead-letters' ? 'Recovery' : bpPhase.label,
-      column: phaseToColumn(bpPhase.key),
-      stationIds,
-      collapsedByDefault: bpPhase.key === 'terminal',
-    });
-  }
-
-  const boardOnlyStationIds = stations
-    .filter((s) => s.phaseId === 'phase-board-only')
-    .map((s) => s.id);
-  if (boardOnlyStationIds.length > 0) {
-    coveredPhaseIds.add('phase-board-only');
-    phases.push({
-      id: 'phase-board-only',
-      label: 'Board-only statuses',
-      column: 'decisions',
-      stationIds: boardOnlyStationIds,
-      collapsedByDefault: false,
-    });
-  }
-
-  // Defensive: ensure any station with a phase not listed in blueprint.phases still has a phase group.
-  for (const station of stations) {
-    if (coveredPhaseIds.has(station.phaseId)) continue;
-    coveredPhaseIds.add(station.phaseId);
-    phases.push({
-      id: station.phaseId,
-      label: station.phaseId.replace(/^phase-/, ''),
-      column: station.column,
-      stationIds: stations.filter((s) => s.phaseId === station.phaseId).map((s) => s.id),
-      collapsedByDefault: false,
-    });
-  }
-
-  // 5. Totals & mismatch note.
-  let decisionCount = 0;
-  for (const station of stations) {
-    if (station.role === 'decision') {
-      decisionCount += station.cardIds.length;
-    }
-  }
-
-  let discrepancyCount = 0;
-  for (const card of cards) {
-    if (card.discrepancy !== null) {
-      discrepancyCount += 1;
-    }
-  }
-
-  let blueprintMismatchNote: string | null = null;
-  if (blueprintOnlyLabels.length > 0 && boardOnlyLabels.length > 0) {
-    blueprintMismatchNote =
-      `Board lacks blueprint lane(s): ${blueprintOnlyLabels.join(', ')}; ` +
-      `board-only status(es): ${boardOnlyLabels.join(', ')}`;
-  } else if (blueprintOnlyLabels.length > 0) {
-    blueprintMismatchNote = `Board lacks blueprint lane(s): ${blueprintOnlyLabels.join(', ')}`;
-  } else if (boardOnlyLabels.length > 0) {
-    blueprintMismatchNote = `Board has extra status(es) not in blueprint: ${boardOnlyLabels.join(', ')}`;
-  }
-
-  return {
-    id: options?.id ?? deriveFactoryId(boardUrl, boardTitle),
-    name: boardTitle,
-    repository: deriveRepository(cards, boardUrl, boardTitle),
-    boardLabel: boardUrl.length > 0 ? boardUrl : boardTitle,
-    blueprintVersion: formatBlueprintVersion(blueprint),
-    blueprintMismatchNote,
-    sourceLabel: options?.sourceLabel ?? 'GitHub Projects v2',
-    refreshedAtMs: fetchedAtMs,
-    boardUpdatedAtMs,
-    staleError: null,
-    lineState: 'unknown',
-    pauseReason: null,
-    driverLabel: null,
-    workforceOccupied: null,
-    workforceCapacity: null,
-    phases,
-    stations,
-    cards,
-    unclassifiedCardIds,
-    decisionCount,
-    discrepancyCount,
-  };
 }

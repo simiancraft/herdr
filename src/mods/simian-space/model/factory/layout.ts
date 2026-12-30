@@ -63,7 +63,7 @@ interface StationSummaryLayout {
 }
 
 /**
- * Decides how the Station Inspector summary renders within `summaryCap` (P6 / F2 / F3), using the
+ * Decides how the Station Inspector summary renders within `summaryCap`, using the
  * exact exported block heights that `ui/inspector/station.ts` sets on each element:
  * - `'none'` when `summaryCap <= 0` or no summary content exists.
  * - `'fit'` when all blocks (presence note, side-by-side metrics, and every exit row) fit inside
@@ -153,7 +153,7 @@ interface StationExitWindow {
 }
 
 /**
- * Pure window calculation for paged Station Inspector exits (F2).
+ * Pure window calculation for paged Station Inspector exits.
  * Clamps `requestedStart` into `[0, max(0, total - visibleCount)]` when the exit count or
  * visible row count changes, returns the `[start, end)` slice, `'a to b of N'` range text,
  * and live state of Previous / Next controls.
@@ -309,7 +309,7 @@ interface StationInspectorLayoutResult {
 }
 
 /**
- * Resolves the Station Inspector summary cap, queue height, and summary layout together (F4 / F5):
+ * Resolves the Station Inspector summary cap, queue height, and summary layout together:
  * when a station with fewer than `STATION_SUMMARY_MANY_EXITS_THRESHOLD` (4) exits does not fit
  * its base cap (`'scroll-all'` or `'paged-exits'`) and fits at its natural height while leaving
  * at least `STATION_QUEUE_TWO_DETAIL_ROWS_H` (132px, two full 66px detail rows) for the queue,

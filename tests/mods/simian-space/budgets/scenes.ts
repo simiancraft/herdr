@@ -1,6 +1,6 @@
 /**
  * Canonical definitions of all 29 render-budget scenes, shared between the per-domain
- * budget ledger tests and the B0 golden tree-hash suite (`goldens.test.ts`) so both
+ * budget ledger tests and the golden tree-hash suite (`goldens.test.ts`) so both
  * always measure the exact same scenes.
  */
 

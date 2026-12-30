@@ -4,6 +4,12 @@
  */
 
 import { cardRefKey } from '../family.ts';
+import {
+  isNonNegativeSafeInt,
+  isPositiveSafeInt,
+  isRecord,
+  readTrimmedNonEmpty,
+} from '../guards.ts';
 import { isValidEpochMs } from '../time.ts';
 import type { CardItemType } from '../types.ts';
 
@@ -11,26 +17,20 @@ import type { CardItemType } from '../types.ts';
 // Unknown-input type guards (no `any`, no `!`)
 // ---------------------------------------------------------------------------
 
-function isRecord(value: unknown): value is Record<string, unknown> {
-  return typeof value === 'object' && value !== null && !Array.isArray(value);
-}
-
 function asString(value: unknown): string | null {
   return typeof value === 'string' ? value : null;
 }
 
 function asNonEmptyString(value: unknown): string | null {
-  if (typeof value !== 'string') return null;
-  const trimmed = value.trim();
-  return trimmed.length > 0 ? trimmed : null;
+  return readTrimmedNonEmpty(value);
 }
 
 function asPositiveSafeInt(value: unknown): number | null {
-  return typeof value === 'number' && Number.isSafeInteger(value) && value > 0 ? value : null;
+  return isPositiveSafeInt(value) ? value : null;
 }
 
 function asNonNegativeSafeInt(value: unknown): number | null {
-  return typeof value === 'number' && Number.isSafeInteger(value) && value >= 0 ? value : null;
+  return isNonNegativeSafeInt(value) ? value : null;
 }
 
 function asArray(value: unknown): readonly unknown[] {
