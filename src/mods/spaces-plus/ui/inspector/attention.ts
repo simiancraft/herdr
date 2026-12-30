@@ -1,0 +1,152 @@
+import { h_flex, v_flex } from 'gpui-base';
+import type { NativeElement } from 'gpui-kit';
+import { div } from 'gpui-kit';
+import { ICONS } from '../../model/assets.ts';
+import { bodyLabel, formatAgeLabel } from '../../model/format.ts';
+import type { AttentionItem } from '../../model/types.ts';
+import { blockedKindBadge } from '../parts/badge.ts';
+import { actionButton } from '../parts/button.ts';
+import { reportedMessage } from '../parts/chrome.ts';
+import type { InspectorProps } from './layout.ts';
+import { inspectorFrame } from './layout.ts';
+
+const MAX_ATTENTION_ITEMS = 12;
+
+export function renderAttentionInspector(
+  props: InspectorProps,
+  items: readonly AttentionItem[],
+): NativeElement {
+  const { t, snapshot, index, nowMs, isReplay, expandedLists, handlers } = props;
+  const showAllAttention = expandedLists.has('attention');
+  const visibleItems = showAllAttention ? items : items.slice(0, MAX_ATTENTION_ITEMS);
+  const hiddenCount = items.length - visibleItems.length;
+
+  const body: NativeElement[] = [
+    div()
+      .text_size(12.5)
+      .text_color(t.textMuted)
+      .child(
+        'Distinct agents explicitly requesting input, ordered oldest first. Factory decisions are tracked separately.',
+      ),
+    ...(visibleItems.length > 0
+      ? visibleItems.map((item) => {
+          const planet = index.bodyById.get(item.bodyId);
+          return v_flex()
+            .id(`needs-item-${item.id}`)
+            .p(11)
+            .gap(7)
+            .bg(t.cardBg)
+            .border_l(2)
+            .border_color(t.blocked)
+            .child(
+              h_flex()
+                .justify_between()
+                .items_center()
+                .gap(8)
+                .child(
+                  h_flex()
+                    .items_center()
+                    .gap(6)
+                    .min_w(0)
+                    .child(
+                      div()
+                        .text_size(14)
+                        .font_semibold()
+                        .text_color(t.text)
+                        .truncate()
+                        .child(bodyLabel({ label: item.name, role: item.role })),
+                    )
+                    .when(item.blockedKind !== null, (badgeEl) =>
+                      badgeEl.child(blockedKindBadge(t, item.blockedKind ?? 'question')),
+                    ),
+                )
+                .child(
+                  div()
+                    .flex_none()
+                    .text_size(11.5)
+                    .font_semibold()
+                    .text_color(t.blocked)
+                    .child(`waiting ${formatAgeLabel(item.waitingSinceMs, nowMs)}`),
+                ),
+            )
+            .child(
+              div()
+                .text_size(11.5)
+                .text_color(t.textDim)
+                .child(
+                  `${item.machineName} / ${item.systemName}${item.parentName ? ` · parent: ${item.parentName}` : ''} · ${item.address}`,
+                ),
+            )
+            .child(
+              reportedMessage(t, item.requestSummary, 'No message reported', {
+                size: 13.5,
+                mutedTone: 'muted',
+              }),
+            )
+            .when(item.lastExchange !== null, (el) =>
+              el.child(
+                div()
+                  .text_size(12)
+                  .text_color(t.textMuted)
+                  .child(item.lastExchange ?? ''),
+              ),
+            )
+            .child(
+              h_flex()
+                .gap(6)
+                .pt(2)
+                .child(
+                  actionButton(t, {
+                    id: `needs-inspect-${item.id}`,
+                    label: 'Inspect',
+                    onClick: (cx) => handlers.onZoomPlanet(item.bodyId, cx),
+                  }),
+                )
+                .child(
+                  actionButton(t, {
+                    id: `needs-assist-${item.id}`,
+                    icon: ICONS.assist,
+                    label: 'Assist',
+                    danger: true,
+                    disabled: isReplay || snapshot.mode === 'demo' || planet === undefined,
+                    tooltip:
+                      snapshot.mode === 'demo'
+                        ? 'Unavailable in synthetic demo mode'
+                        : isReplay
+                          ? 'Return to Live first'
+                          : 'Open live terminal to answer',
+                    onClick: (cx) => {
+                      if (planet) handlers.onAssistAgent(planet, cx);
+                    },
+                  }),
+                ),
+            );
+        })
+      : [
+          div()
+            .py(14)
+            .text_size(13.5)
+            .text_color(t.working)
+            .child('All quiet. No agents are waiting on you right now.'),
+        ]),
+    ...(hiddenCount > 0
+      ? [
+          actionButton(t, {
+            id: 'needs-show-all',
+            label: `+${hiddenCount} more waiting · Show all`,
+            onClick: (cx) => handlers.onToggleExpandedList('attention', cx),
+          }),
+        ]
+      : showAllAttention && items.length > MAX_ATTENTION_ITEMS
+        ? [
+            actionButton(t, {
+              id: 'needs-show-less',
+              label: `Show top ${MAX_ATTENTION_ITEMS} oldest`,
+              onClick: (cx) => handlers.onToggleExpandedList('attention', cx),
+            }),
+          ]
+        : []),
+  ];
+
+  return inspectorFrame(props, `Needs You (${items.length})`, 'Oldest agent requests first', body);
+}
