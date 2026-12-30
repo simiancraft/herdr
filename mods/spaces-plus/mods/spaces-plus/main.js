@@ -1710,6 +1710,7 @@ function createDraftFromTerminal(term, agent, pane) {
     machineName,
     systemId: unassignedSystemIdOf(machineId),
     systemName: "Unassigned",
+    ownSpaceName: null,
     paneId: agent?.pane ?? pane?.pane ?? null,
     tabId: agent?.tab ?? pane?.tab ?? term.tabLabel ?? null,
     role: "planet",
@@ -1779,6 +1780,7 @@ function createDraftFromAgentFallback(agent, pane) {
     machineName,
     systemId: unassignedSystemIdOf(machineId),
     systemName: "Unassigned",
+    ownSpaceName: null,
     paneId: agent.pane ?? pane?.pane ?? null,
     tabId: agent.tab ?? pane?.tab ?? null,
     role: "planet",
@@ -1933,22 +1935,6 @@ function buildLiveSnapshot(input, nowMs) {
       resolveParentAddress(term.address, term.parent, bodyMap) ?? resolveParentAddress(term.address, term.parent, statuslessByAddress)
     );
   }
-  const unassignedMachines = /* @__PURE__ */ new Set();
-  for (const draft of bodyMap.values()) {
-    const resolvedSpace = resolveInheritedSpace(
-      draft.body.address,
-      spaceParentByAddress,
-      directSpaceByAddress
-    );
-    if (resolvedSpace !== null) {
-      draft.body.systemId = `sys:${resolvedSpace.id}`;
-      draft.body.systemName = resolvedSpace.name;
-    } else {
-      draft.body.systemId = unassignedSystemIdOf(draft.body.machineId);
-      draft.body.systemName = "Unassigned";
-      unassignedMachines.add(draft.machineKey);
-    }
-  }
   const allBodies = Array.from(bodyMap.values(), (d) => d.body);
   const bodyById = new Map(allBodies.map((b) => [b.id, b]));
   const rootPlanetOf = (body) => {
@@ -1963,6 +1949,40 @@ function buildLiveSnapshot(input, nowMs) {
     }
     return current;
   };
+  const unassignedMachines = /* @__PURE__ */ new Set();
+  for (const draft of bodyMap.values()) {
+    if (rootPlanetOf(draft.body) !== draft.body) continue;
+    const resolvedSpace = resolveInheritedSpace(
+      draft.body.address,
+      spaceParentByAddress,
+      directSpaceByAddress
+    );
+    if (resolvedSpace !== null) {
+      draft.body.systemId = `sys:${resolvedSpace.id}`;
+      draft.body.systemName = resolvedSpace.name;
+    } else {
+      draft.body.systemId = unassignedSystemIdOf(draft.body.machineId);
+      draft.body.systemName = "Unassigned";
+      unassignedMachines.add(draft.machineKey);
+    }
+    draft.body.ownSpaceName = null;
+  }
+  for (const draft of bodyMap.values()) {
+    const rootPlanet = rootPlanetOf(draft.body);
+    if (rootPlanet === draft.body) continue;
+    draft.body.systemId = rootPlanet.systemId;
+    draft.body.systemName = rootPlanet.systemName;
+    const ownDirectSpace = directSpaceByAddress.get(draft.body.address) ?? null;
+    draft.body.ownSpaceName = ownDirectSpace !== null && `sys:${ownDirectSpace.id}` !== rootPlanet.systemId ? ownDirectSpace.name : null;
+  }
+  const systemMachineIdBySystemId = /* @__PURE__ */ new Map();
+  for (const space of input.spaces) {
+    systemMachineIdBySystemId.set(`sys:${space.id}`, machineIdOf(space.machine));
+  }
+  for (const machineKey of unassignedMachines) {
+    const mid = machineIdOf(machineKey);
+    systemMachineIdBySystemId.set(unassignedSystemIdOf(mid), mid);
+  }
   const systemCounts = /* @__PURE__ */ new Map();
   const machineCounts = /* @__PURE__ */ new Map();
   const ensureSystemCounts = (systemId) => {
@@ -1994,9 +2014,9 @@ function buildLiveSnapshot(input, nowMs) {
     ownMachine.totalAgents += 1;
     if (b.status === "working") ownMachine.workingCount += 1;
     if (b.status === "blocked") {
-      const planet = rootPlanetOf(b);
-      ensureSystemCounts(planet.systemId).attentionCount += 1;
-      ensureMachineCounts(planet.machineId).attentionCount += 1;
+      sc.attentionCount += 1;
+      const placedMachineId = systemMachineIdBySystemId.get(b.systemId) ?? b.machineId;
+      ensureMachineCounts(placedMachineId).attentionCount += 1;
     }
   }
   const discoveredMachineKeys = /* @__PURE__ */ new Set();
@@ -3722,22 +3742,26 @@ function indexSnapshot(snapshot) {
   }
   const remoteHelpersByMachine = /* @__PURE__ */ new Map();
   for (const body of snapshot.bodies) {
-    if (body.role !== "moon" || body.parentId === null) continue;
-    let current = body;
-    const visited = /* @__PURE__ */ new Set([body.id]);
-    while (current.role === "moon" && current.parentId !== null) {
-      if (visited.has(current.parentId)) break;
-      visited.add(current.parentId);
-      const parent = bodyById.get(current.parentId);
-      if (parent === void 0) break;
-      current = parent;
+    let rootPlanet = body;
+    if (body.role === "moon" && body.parentId !== null) {
+      const visited = /* @__PURE__ */ new Set([body.id]);
+      while (rootPlanet.role === "moon" && rootPlanet.parentId !== null) {
+        if (visited.has(rootPlanet.parentId)) break;
+        visited.add(rootPlanet.parentId);
+        const parent = bodyById.get(rootPlanet.parentId);
+        if (parent === void 0) break;
+        rootPlanet = parent;
+      }
     }
-    if (current.machineId !== body.machineId) {
+    const placedSystem = systemById.get(body.systemId) ?? null;
+    const placedMachineId = placedSystem?.machineId ?? rootPlanet.machineId;
+    if (placedMachineId !== body.machineId) {
+      const entry = { helper: body, planet: rootPlanet, system: placedSystem };
       const list = remoteHelpersByMachine.get(body.machineId);
       if (list !== void 0) {
-        list.push({ helper: body, planet: current });
+        list.push(entry);
       } else {
-        remoteHelpersByMachine.set(body.machineId, [{ helper: body, planet: current }]);
+        remoteHelpersByMachine.set(body.machineId, [entry]);
       }
     }
   }
@@ -3972,6 +3996,7 @@ function sameLiveInput(a, b) {
 // src/mods/spaces-plus/model/demo.ts
 function demoBody(partial) {
   return {
+    ownSpaceName: null,
     paneId: null,
     tabId: null,
     role: "planet",
@@ -6966,8 +6991,8 @@ function reduceNav(state, action, snapshot, index) {
     }
     case "zoom-body": {
       const body = index.bodyById.get(action.bodyId);
-      const machineId = body?.machineId ?? currentMachineId(state.camera);
       const systemId = body?.systemId ?? currentSystemId(state.camera);
+      const machineId = (systemId !== null ? index.systemById.get(systemId)?.machineId : void 0) ?? body?.machineId ?? currentMachineId(state.camera);
       return {
         ...state,
         camera: {
@@ -7003,12 +7028,13 @@ function reduceNav(state, action, snapshot, index) {
       if (next === void 0) {
         return state;
       }
+      const nextMachineId = index.systemById.get(next.systemId)?.machineId ?? next.machineId;
       return {
         ...state,
         camera: {
           tab: "universe",
           scale: "planet",
-          machineId: next.machineId,
+          machineId: nextMachineId,
           systemId: next.systemId,
           bodyId: next.id
         },
@@ -9011,7 +9037,10 @@ function renderBodyInspector(props2, planet) {
           `${planet.account ?? ""}${planet.accountInferred ? " (inferred)" : ""}`
         )
       )
-    ).child(kvRow(t, "Location", formatLocation(planet))).when(planet.cwd !== null, (el) => el.child(kvRow(t, "Directory", planet.cwd ?? "")))
+    ).child(kvRow(t, "Location", formatLocation(planet))).when(
+      planet.ownSpaceName !== null,
+      (el) => el.child(kvRow(t, "Own space", planet.ownSpaceName ?? ""))
+    ).when(planet.cwd !== null, (el) => el.child(kvRow(t, "Directory", planet.cwd ?? "")))
   ];
   if (measurements.hasAnyResource) {
     body.push(
@@ -9479,8 +9508,10 @@ function renderMachineInspector(props2, machine) {
     body.push(
       hairlineH(t),
       v_flex18().gap(6).child(sectionEyebrow(t, "Helpers of agents elsewhere", String(remoteHelpers.length))).children(
-        remoteHelpers.map(
-          ({ helper, planet }) => v_flex18().id(`insp-m-remote-${helper.id}`).px(8).py(7).gap(4).bg(t.cardBg).when(helper.status === "blocked", (el) => el.border_l(2).border_color(t.blocked)).cursor_pointer().hover((s) => s.bg(t.hoverBg)).on_click((_e, cx) => {
+        remoteHelpers.map(({ helper, planet, system }) => {
+          const placedMachineName = system?.machineName ?? planet.machineName;
+          const targetSummary = helper.role === "moon" ? `Planet: ${planet.label} (${placedMachineName})` : `System: ${system?.name ?? helper.systemName} (${placedMachineName})`;
+          return v_flex18().id(`insp-m-remote-${helper.id}`).px(8).py(7).gap(4).bg(t.cardBg).when(helper.status === "blocked", (el) => el.border_l(2).border_color(t.blocked)).cursor_pointer().hover((s) => s.bg(t.hoverBg)).on_click((_e, cx) => {
             cx.stop_propagation();
             handlers.onZoomPlanet(planet.id, cx);
           }).child(
@@ -9489,10 +9520,10 @@ function renderMachineInspector(props2, machine) {
             ).child(statusBadge(t, helper.status, { compact: true }))
           ).child(
             h_flex19().w_full().justify_between().items_center().gap(6).child(
-              div19().min_w(0).text_size(11.5).text_color(t.textDim).truncate().child(`Planet: ${planet.label} (${planet.machineName})`)
+              div19().min_w(0).text_size(11.5).text_color(t.textDim).truncate().child(targetSummary)
             ).child(div19().flex_none().text_size(11.5).text_color(t.link).child("Open planet"))
-          )
-        )
+          );
+        })
       )
     );
   }
@@ -10400,11 +10431,13 @@ function renderRemoteHelpersCard(props2, remoteHelpers) {
   return v_flex23().id("galaxy-remote-helpers").w(264).flex_none().p(10).gap(8).border(1).border_color(t.hairline).bg(t.scrimCard).child(
     div25().text_size(15).font_semibold().text_color(t.text).child("Helpers of agents elsewhere")
   ).child(
-    div25().text_size(11.5).text_color(t.textDim).child("Counted on this machine; attention is attributed to their planet.")
+    div25().text_size(11.5).text_color(t.textDim).child("Counted on this machine; attention is attributed to their placed system.")
   ).child(
     v_flex23().gap(5).children(
-      remoteHelpers.map(
-        ({ helper, planet }) => v_flex23().id(`galaxy-remote-${helper.id}`).px(8).py(6).gap(4).bg(t.panelBg).border_l(2).border_color(helper.status === "blocked" ? t.blocked : t.hairline).cursor_pointer().hover((s) => s.bg(t.hoverBg)).on_click((_e, cx) => {
+      remoteHelpers.map(({ helper, planet, system }) => {
+        const placedMachineName = system?.machineName ?? planet.machineName;
+        const targetSummary = helper.role === "moon" ? `${planet.label} (${placedMachineName})` : `${system?.name ?? helper.systemName} (${placedMachineName})`;
+        return v_flex23().id(`galaxy-remote-${helper.id}`).px(8).py(6).gap(4).bg(t.panelBg).border_l(2).border_color(helper.status === "blocked" ? t.blocked : t.hairline).cursor_pointer().hover((s) => s.bg(t.hoverBg)).on_click((_e, cx) => {
           cx.stop_propagation();
           handlers.onZoomPlanet(planet.id, cx);
         }).child(
@@ -10413,10 +10446,10 @@ function renderRemoteHelpersCard(props2, remoteHelpers) {
           ).child(statusBadge(t, helper.status, { compact: true }))
         ).child(
           h_flex24().w_full().justify_between().items_center().gap(6).child(
-            div25().min_w(0).text_size(11).text_color(t.textDim).truncate().child(`${planet.label} (${planet.machineName})`)
+            div25().min_w(0).text_size(11).text_color(t.textDim).truncate().child(targetSummary)
           ).child(div25().flex_none().text_size(11).text_color(t.link).child("Open planet"))
-        )
-      )
+        );
+      })
     )
   );
 }

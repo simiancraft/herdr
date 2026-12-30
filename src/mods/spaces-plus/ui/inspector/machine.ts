@@ -110,8 +110,13 @@ export function renderMachineInspector(props: InspectorProps, machine: Machine):
         .gap(6)
         .child(sectionEyebrow(t, 'Helpers of agents elsewhere', String(remoteHelpers.length)))
         .children(
-          remoteHelpers.map(({ helper, planet }) =>
-            v_flex()
+          remoteHelpers.map(({ helper, planet, system }) => {
+            const placedMachineName = system?.machineName ?? planet.machineName;
+            const targetSummary =
+              helper.role === 'moon'
+                ? `Planet: ${planet.label} (${placedMachineName})`
+                : `System: ${system?.name ?? helper.systemName} (${placedMachineName})`;
+            return v_flex()
               .id(`insp-m-remote-${helper.id}`)
               .px(8)
               .py(7)
@@ -153,11 +158,11 @@ export function renderMachineInspector(props: InspectorProps, machine: Machine):
                       .text_size(11.5)
                       .text_color(t.textDim)
                       .truncate()
-                      .child(`Planet: ${planet.label} (${planet.machineName})`),
+                      .child(targetSummary),
                   )
                   .child(div().flex_none().text_size(11.5).text_color(t.link).child('Open planet')),
-              ),
-          ),
+              );
+          }),
         ),
     );
   }

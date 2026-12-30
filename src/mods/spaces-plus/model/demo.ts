@@ -26,6 +26,7 @@ type DemoBodyInput = Partial<Body> &
 
 function demoBody(partial: DemoBodyInput): Body {
   return {
+    ownSpaceName: null,
     paneId: null,
     tabId: null,
     role: 'planet',

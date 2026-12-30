@@ -1624,4 +1624,142 @@ describe('buildLiveSnapshot', () => {
     expect(snap.bodies.map((b) => b.address)).toEqual(['t-unseen-in-terminals']);
     expect(snap.attentionQueue).toEqual([]);
   });
+
+  test('SF2 (Amendment 4): remote planet placed in a local system attributes attention to the placed system and its machine, and is listed on its own machine', () => {
+    const snap = buildLiveSnapshot(
+      makeInput({
+        machines: [
+          { name: null, layout: 'ready' },
+          { name: 'vps', layout: 'ready' },
+        ],
+        spaces: [makeSpace({ id: 'sp-a', name: 'Alpha', machine: null, active: true })],
+        terminals: [
+          // Live statusless local shell in sp-a
+          makeTerminal({
+            address: 't1',
+            state: 'live',
+            status: null,
+            spaceLabel: 'sp-a',
+          }),
+          // Remote blocked agent spawned from t1: becomes a planet placed in local sp-a
+          makeTerminal({
+            address: 'vps/t8',
+            name: 'Remote Runner',
+            parent: 't1',
+            status: 'blocked',
+            blockedKind: 'permission',
+            statusMessage: 'Confirm deploy?',
+            statusMs: NOW - 3_000,
+          }),
+        ],
+      }),
+      NOW,
+    );
+    const index = indexSnapshot(snap);
+
+    const localMachine = snap.machines.find((m) => m.id === 'machine:local');
+    const vpsMachine = snap.machines.find((m) => m.id === 'machine:vps');
+    const alphaSys = snap.systems.find((s) => s.id === 'sys:sp-a');
+    const remotePlanet = snap.bodies.find((b) => b.address === 'vps/t8');
+
+    expect(remotePlanet?.role).toBe('planet');
+    expect(remotePlanet?.machineId).toBe('machine:vps');
+    expect(remotePlanet?.systemId).toBe('sys:sp-a');
+    expect(remotePlanet?.systemName).toBe('Alpha');
+
+    // Counted once at its own machine (vps); attention attributed to Alpha and machine:local
+    expect(vpsMachine?.totalAgents).toBe(1);
+    expect(vpsMachine?.attentionCount).toBe(0);
+    expect(vpsMachine?.systemIds).toEqual([]);
+
+    expect(alphaSys?.planetIds).toEqual(['planet:vps/t8']);
+    expect(alphaSys?.attentionCount).toBe(1);
+    expect(localMachine?.totalAgents).toBe(0);
+    expect(localMachine?.attentionCount).toBe(1);
+
+    // Global sums match
+    expect(snap.machines.reduce((sum, m) => sum + m.totalAgents, 0)).toBe(snap.bodies.length);
+    expect(snap.machines.reduce((sum, m) => sum + m.attentionCount, 0)).toBe(
+      snap.attentionQueue.length,
+    );
+    expect(snap.systems.reduce((sum, s) => sum + s.attentionCount, 0)).toBe(
+      snap.attentionQueue.length,
+    );
+
+    // Listed on its own machine (vps) with a direct jump target to open it
+    const vpsHosted = index.remoteHelpersByMachine.get('machine:vps') ?? [];
+    expect(vpsHosted.map((e) => [e.helper.id, e.planet.id, e.system?.id ?? null])).toEqual([
+      ['planet:vps/t8', 'planet:vps/t8', 'sys:sp-a'],
+    ]);
+    expect(index.remoteHelpersByMachine.get('machine:local')).toBeUndefined();
+  });
+
+  test('SF3 (Amendment 4): helper with its own space belongs to its root planet system for all counts and preserves ownSpaceName for inspector', () => {
+    const snap = buildLiveSnapshot(
+      makeInput({
+        machines: [{ name: null, layout: 'ready' }],
+        spaces: [
+          makeSpace({ id: 'sp-a', name: 'Alpha', machine: null, active: true }),
+          makeSpace({ id: 'sp-b', name: 'Beta', machine: null, active: false }),
+        ],
+        terminals: [
+          makeTerminal({
+            address: 't1',
+            name: 'Lead Agent',
+            status: 'working',
+            spaceLabel: 'sp-a',
+            statusMs: NOW - 10_000,
+          }),
+          makeTerminal({
+            address: 't2',
+            name: 'Blocked Helper',
+            parent: 't1',
+            status: 'blocked',
+            blockedKind: 'question',
+            statusMessage: 'Which endpoint?',
+            spaceLabel: 'sp-b',
+            statusMs: NOW - 4_000,
+          }),
+          makeTerminal({
+            address: 't3',
+            name: 'Working Subhelper',
+            parent: 't2',
+            status: 'working',
+            spaceLabel: 'sp-b',
+            statusMs: NOW - 2_000,
+          }),
+        ],
+      }),
+      NOW,
+    );
+
+    const alphaSys = snap.systems.find((s) => s.id === 'sys:sp-a');
+    const betaSys = snap.systems.find((s) => s.id === 'sys:sp-b');
+    const b1 = snap.bodies.find((b) => b.address === 't1');
+    const b2 = snap.bodies.find((b) => b.address === 't2');
+    const b3 = snap.bodies.find((b) => b.address === 't3');
+
+    // Helpers belong to their root planet's system (Alpha) while retaining ownSpaceName (Beta)
+    expect(b1?.systemId).toBe('sys:sp-a');
+    expect(b1?.ownSpaceName).toBeNull();
+    expect(b2?.role).toBe('moon');
+    expect(b2?.systemId).toBe('sys:sp-a');
+    expect(b2?.systemName).toBe('Alpha');
+    expect(b2?.ownSpaceName).toBe('Beta');
+    expect(b3?.role).toBe('moon');
+    expect(b3?.systemId).toBe('sys:sp-a');
+    expect(b3?.systemName).toBe('Alpha');
+    expect(b3?.ownSpaceName).toBe('Beta');
+
+    // Alpha counts both helpers (moons, working, attention); Beta has zero agents and zero moons
+    expect(alphaSys?.planetIds).toEqual(['planet:t1']);
+    expect(alphaSys?.moonCount).toBe(2);
+    expect(alphaSys?.workingCount).toBe(2);
+    expect(alphaSys?.attentionCount).toBe(1);
+
+    expect(betaSys?.planetIds).toEqual([]);
+    expect(betaSys?.moonCount).toBe(0);
+    expect(betaSys?.workingCount).toBe(0);
+    expect(betaSys?.attentionCount).toBe(0);
+  });
 });

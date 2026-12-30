@@ -31,6 +31,7 @@ function makeBody(overrides: Partial<Body> & Pick<Body, 'id' | 'address'>): Body
     machineName: 'laptop',
     systemId: 'sys-1',
     systemName: 'Alpha',
+    ownSpaceName: null,
     paneId: 'p1',
     tabId: 'tab-1',
     role: 'planet',
@@ -699,6 +700,34 @@ describe('universe navigation, crumbs, and step-peer', () => {
     state = navigate(state, { type: 'zoom-body', bodyId: 'p4' }, snapshot, index);
     const solo = navigate(state, { type: 'step-peer', delta: 1 }, snapshot, index);
     expect(solo).toBe(state);
+
+    // SF2: zooming a remote body placed in a local system sets camera.machineId to the placed system's machine
+    const remotePlaced = makeBody({
+      id: 'remote-in-sys1',
+      address: 'vps/t8',
+      machineId: 'mach-2',
+      machineName: 'vps',
+      systemId: 'sys-1',
+      systemName: 'Alpha',
+    });
+    const crossSnap: SpacesPlusSnapshot = {
+      ...snapshot,
+      bodies: [...snapshot.bodies, remotePlaced],
+    };
+    const crossIndex = indexSnapshot(crossSnap);
+    const zoomedCross = navigate(
+      state,
+      { type: 'zoom-body', bodyId: 'remote-in-sys1' },
+      crossSnap,
+      crossIndex,
+    );
+    expect(zoomedCross.camera).toEqual({
+      tab: 'universe',
+      scale: 'planet',
+      machineId: 'mach-1',
+      systemId: 'sys-1',
+      bodyId: 'remote-in-sys1',
+    });
   });
 
   test('zoom-system, crumbs, and entity selection actions update camera and selection', () => {

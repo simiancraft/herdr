@@ -250,7 +250,7 @@ export function renderGalaxyScale(props: UniverseCanvasProps): NativeElement {
 
 function renderRemoteHelpersCard(
   props: UniverseCanvasProps,
-  remoteHelpers: readonly { helper: Body; planet: Body }[],
+  remoteHelpers: readonly { helper: Body; planet: Body; system: System | null }[],
 ): NativeElement {
   const { t, handlers } = props;
   return v_flex()
@@ -269,14 +269,19 @@ function renderRemoteHelpersCard(
       div()
         .text_size(11.5)
         .text_color(t.textDim)
-        .child('Counted on this machine; attention is attributed to their planet.'),
+        .child('Counted on this machine; attention is attributed to their placed system.'),
     )
     .child(
       v_flex()
         .gap(5)
         .children(
-          remoteHelpers.map(({ helper, planet }) =>
-            v_flex()
+          remoteHelpers.map(({ helper, planet, system }) => {
+            const placedMachineName = system?.machineName ?? planet.machineName;
+            const targetSummary =
+              helper.role === 'moon'
+                ? `${planet.label} (${placedMachineName})`
+                : `${system?.name ?? helper.systemName} (${placedMachineName})`;
+            return v_flex()
               .id(`galaxy-remote-${helper.id}`)
               .px(8)
               .py(6)
@@ -319,11 +324,11 @@ function renderRemoteHelpersCard(
                       .text_size(11)
                       .text_color(t.textDim)
                       .truncate()
-                      .child(`${planet.label} (${planet.machineName})`),
+                      .child(targetSummary),
                   )
                   .child(div().flex_none().text_size(11).text_color(t.link).child('Open planet')),
-              ),
-          ),
+              );
+          }),
         ),
     );
 }

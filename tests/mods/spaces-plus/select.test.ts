@@ -38,6 +38,7 @@ function makeBody(overrides: Partial<Body> & Pick<Body, 'id' | 'address'>): Body
     machineName: 'laptop',
     systemId: 'sys-alpha',
     systemName: 'Alpha',
+    ownSpaceName: null,
     paneId: 'p1',
     tabId: 'tab-1',
     role: 'planet',
@@ -876,7 +877,7 @@ describe('resolveColdStartSystem', () => {
     expect(betaPick?.system.id).toBe('sys-beta');
     expect(betaPick?.machineName).toBe(betaPick?.system.machineName);
 
-    // S6: indexSnapshot lists cross-machine moons under their own machine's remoteHelpersByMachine
+    // S6 + SF2: indexSnapshot lists both cross-machine moons AND cross-machine planets placed in another machine's system
     const remoteMoon = makeBody({
       id: 'body-remote-moon',
       address: 'desk/t9',
@@ -888,15 +889,27 @@ describe('resolveColdStartSystem', () => {
       status: 'blocked',
       sinceMs: 6_000,
     });
-    const withRemoteMoon = indexSnapshot({
-      ...snapshot,
-      bodies: [...snapshot.bodies, remoteMoon],
+    const remotePlanetInLocalSys = makeBody({
+      id: 'body-remote-planet',
+      address: 'desk/t10',
+      machineId: 'mach-desk',
+      machineName: 'desk',
+      systemId: 'sys-alpha',
+      role: 'planet',
+      parentId: null,
+      status: 'blocked',
+      sinceMs: 5_000,
     });
-    const deskRemote = withRemoteMoon.remoteHelpersByMachine.get('mach-desk') ?? [];
-    expect(deskRemote.map((e) => [e.helper.id, e.planet.id])).toEqual([
-      ['body-remote-moon', 'body-p1'],
+    const withRemoteBodies = indexSnapshot({
+      ...snapshot,
+      bodies: [...snapshot.bodies, remoteMoon, remotePlanetInLocalSys],
+    });
+    const deskRemote = withRemoteBodies.remoteHelpersByMachine.get('mach-desk') ?? [];
+    expect(deskRemote.map((e) => [e.helper.id, e.planet.id, e.system?.id ?? null])).toEqual([
+      ['body-remote-moon', 'body-p1', 'sys-alpha'],
+      ['body-remote-planet', 'body-remote-planet', 'sys-alpha'],
     ]);
-    expect(withRemoteMoon.remoteHelpersByMachine.get('mach-local')).toBeUndefined();
+    expect(withRemoteBodies.remoteHelpersByMachine.get('mach-local')).toBeUndefined();
 
     // Empty systems (zero agents anywhere) -> returns null
     const emptySystems = inactiveSystems.map((s) => ({
