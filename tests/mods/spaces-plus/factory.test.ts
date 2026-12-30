@@ -2,42 +2,50 @@ import { describe, expect, test } from 'bun:test';
 import { BURNDOWN_BLUEPRINT } from '../../../src/mods/spaces-plus/model/blueprint.data.ts';
 import { buildDemoSnapshot } from '../../../src/mods/spaces-plus/model/demo.ts';
 import {
-  activeLoadedFactory,
   BOARD_CONFIG_FOOTER_H,
   BOARD_CONFIG_HEADER_H,
   BOARD_CONFIG_NATURAL_BODY_H,
-  beginFactoryLoad,
-  buildFactorySnapshot,
-  canStartManualFactoryRefresh,
-  completeFactoryLoad,
   computeBoardConfigLayout,
   computeStationQueueHeight,
-  decisionStations,
-  defaultCollapsedPhases,
   EMPTY_STRIP_H,
   estimatePhaseBlockHeight,
-  FACTORY_REFRESH_INTERVAL_MS,
-  type FactoryLoadState,
-  factoryTotals,
-  failFactoryLoad,
-  filterLane,
-  findLaneAnchorIndex,
-  orderedDiagramPhases,
   PHASE_BODY_PAD_Y,
   PHASE_HEADER_H,
   partitionPhaseStations,
-  phaseRoutes,
-  resolveStationExitTarget,
   STATION_QUEUE_ONE_ROW_H,
   STATION_QUEUE_TARGET_H,
   STATION_ROW_H,
   STATION_SUMMARY_MANY_EXITS_MAX_H,
   STATION_SUMMARY_MIN_H,
-  selectDiagramEdges,
+} from '../../../src/mods/spaces-plus/model/factory/layout.ts';
+import {
+  activeLoadedFactory,
+  beginFactoryLoad,
+  canStartManualFactoryRefresh,
+  completeFactoryLoad,
+  FACTORY_REFRESH_INTERVAL_MS,
+  type FactoryLoadState,
+  failFactoryLoad,
   shouldAutoRefreshFactory,
+} from '../../../src/mods/spaces-plus/model/factory/load.ts';
+import {
+  defaultCollapsedPhases,
+  orderedDiagramPhases,
+  phaseRoutes,
+  resolveStationExitTarget,
+  selectDiagramEdges,
+} from '../../../src/mods/spaces-plus/model/factory/routes.ts';
+import { buildFactorySnapshot } from '../../../src/mods/spaces-plus/model/factory/snapshot.ts';
+import {
+  filterLane,
+  findLaneAnchorIndex,
   stationView,
+} from '../../../src/mods/spaces-plus/model/factory/station.ts';
+import {
+  decisionStations,
+  factoryTotals,
   summarizeNarrowBranches,
-} from '../../../src/mods/spaces-plus/model/factory.ts';
+} from '../../../src/mods/spaces-plus/model/factory/totals.ts';
 import {
   cardIdentityKey,
   cardRefKey,

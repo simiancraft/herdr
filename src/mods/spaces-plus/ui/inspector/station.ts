@@ -1,11 +1,9 @@
 import { h_flex, Input, Scrollbar, v_flex, v_virtual_list } from 'gpui-base';
 import type { NativeElement } from 'gpui-kit';
 import { div } from 'gpui-kit';
-import {
-  computeStationQueueHeight,
-  filterLane,
-  resolveStationExitTarget,
-} from '../../model/factory.ts';
+import { computeStationQueueHeight } from '../../model/factory/layout.ts';
+import { resolveStationExitTarget } from '../../model/factory/routes.ts';
+import { filterLane } from '../../model/factory/station.ts';
 import { computeFamily, formatCardRefLabel } from '../../model/family.ts';
 import {
   formatAgeLabel,

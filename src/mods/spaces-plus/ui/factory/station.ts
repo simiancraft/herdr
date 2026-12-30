@@ -1,14 +1,14 @@
 import { h_flex, v_flex } from 'gpui-base';
 import type { Color, NativeElement } from 'gpui-kit';
 import { div } from 'gpui-kit';
-import type { StationViewResult } from '../../model/factory.ts';
 import {
   EMPTY_STRIP_H,
   PHASE_HEADER_H,
   partitionPhaseStations,
   STATION_ROW_H,
-  stationView,
-} from '../../model/factory.ts';
+} from '../../model/factory/layout.ts';
+import type { StationViewResult } from '../../model/factory/station.ts';
+import { stationView } from '../../model/factory/station.ts';
 import type { FamilySummary } from '../../model/family.ts';
 import type { DiagramBox } from '../../model/geometry.ts';
 import { stationGlyphLimit } from '../../model/geometry.ts';

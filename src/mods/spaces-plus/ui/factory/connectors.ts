@@ -1,5 +1,5 @@
 import { type Color, type NativeElement, PathBuilder } from 'gpui-kit';
-import type { DiagramEdge } from '../../model/factory.ts';
+import type { DiagramEdge } from '../../model/factory/routes.ts';
 import type { DiagramRoute } from '../../model/geometry.ts';
 import type { Phase } from '../../model/types.ts';
 import type { UiTokens } from '../theme.ts';

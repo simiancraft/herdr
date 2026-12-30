@@ -33,17 +33,17 @@ import { ART } from './model/assets.ts';
 import { BURNDOWN_BLUEPRINT } from './model/blueprint.data.ts';
 import { parseBoardUrl } from './model/board-url.ts';
 import { buildDemoSnapshot } from './model/demo.ts';
-import type { FactoryLoadState } from './model/factory.ts';
+import type { FactoryLoadState } from './model/factory/load.ts';
 import {
   activeLoadedFactory,
   beginFactoryLoad,
-  buildFactorySnapshot,
   canStartManualFactoryRefresh,
   completeFactoryLoad,
   failFactoryLoad,
-  findLaneAnchorIndex,
   shouldAutoRefreshFactory,
-} from './model/factory.ts';
+} from './model/factory/load.ts';
+import { buildFactorySnapshot } from './model/factory/snapshot.ts';
+import { findLaneAnchorIndex } from './model/factory/station.ts';
 import { quantizeViewport } from './model/geometry.ts';
 import { buildLiveSnapshot } from './model/live.ts';
 import {
