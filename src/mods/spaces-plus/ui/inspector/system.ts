@@ -2,7 +2,7 @@ import { h_flex, v_flex } from 'gpui-base';
 import type { NativeElement } from 'gpui-kit';
 import { div } from 'gpui-kit';
 import { formatUnavailableLine } from '../../model/format.ts';
-import { hasWaitingInSubtree, sampleBodiesWithCap } from '../../model/select.ts';
+import { hasWaitingInSubtree, isHostOffline, sampleBodiesWithCap } from '../../model/select.ts';
 import type { System } from '../../model/types.ts';
 import { statusBadge } from '../parts/badge.ts';
 import { actionButton } from '../parts/button.ts';
@@ -69,7 +69,12 @@ export function renderSystemInspector(props: InspectorProps, sys: System): Nativ
                 )
                 .child(div().text_size(11.5).text_color(t.textDim).truncate().child(p.address)),
             )
-            .child(statusBadge(t, p.status, { compact: true })),
+            .child(
+              statusBadge(t, p.status, {
+                compact: true,
+                lastKnown: isHostOffline(p, index),
+              }),
+            ),
         ),
       )
       .when(

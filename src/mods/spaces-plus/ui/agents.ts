@@ -14,6 +14,7 @@ import {
   hasReportedContext,
 } from '../model/format.ts';
 import type { SnapshotIndex } from '../model/select.ts';
+import { isHostOffline } from '../model/select.ts';
 import type { Body, SelectionTarget, System } from '../model/types.ts';
 import { contextMeter, statusBadge } from './parts/badge.ts';
 import { hairlineH, sectionEyebrow } from './parts/chrome.ts';
@@ -31,6 +32,7 @@ function renderAgentRow(
   t: UiTokens,
   p: Body,
   placedSystem: System | null,
+  hostOffline: boolean,
   selection: SelectionTarget,
   nowMs: number,
   compact: boolean,
@@ -103,6 +105,7 @@ function renderAgentRow(
     .child(
       statusBadge(t, p.status, {
         compact: true,
+        lastKnown: hostOffline,
         ...(shortAge !== null ? { suffix: shortAge } : {}),
         ...(fullAge !== null ? { tooltip: `Needs you · ${fullAge}` } : {}),
       }),
@@ -246,6 +249,7 @@ export function renderAgentsTab(
                             t,
                             p,
                             index.systemById.get(p.systemId) ?? null,
+                            isHostOffline(p, index),
                             selection,
                             nowMs,
                             compact,

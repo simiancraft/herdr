@@ -64,6 +64,8 @@ export interface SnapshotIndex {
   bodyById: ReadonlyMap<string, Body>;
   moonsByParent: ReadonlyMap<string, readonly Body[]>;
   peersBySystem: ReadonlyMap<string, readonly Body[]>;
+  /** All bodies (planets and moons) placed in each system, for O(1) system-level counts. */
+  bodiesBySystem: ReadonlyMap<string, readonly Body[]>;
   /** Bodies (planets or helpers) running on a machine whose placed system belongs to another machine. */
   remoteHelpersByMachine: ReadonlyMap<string, readonly RemoteHelperEntry[]>;
   factoryById: ReadonlyMap<string, Factory>;
@@ -274,17 +276,67 @@ export function blockedHelpersBelow(
 }
 
 /**
- * Sums reported working agents across machines, excluding offline machines.
+ * Returns true if and only if the body's or attention item's HOST machine (`machineId`,
+ * where its state report originates) is offline.
  */
-export function countWorkingAgents(
-  machines: readonly Pick<Machine, 'connection' | 'workingCount'>[],
-): number {
-  let total = 0;
-  for (const machine of machines) {
-    if (machine.connection === 'offline') continue;
-    total += machine.workingCount;
+export function isHostOffline(
+  item: { readonly machineId: string },
+  index: Pick<SnapshotIndex, 'machineById'>,
+): boolean {
+  return index.machineById.get(item.machineId)?.connection === 'offline';
+}
+
+/**
+ * Returns true when `items` is non-empty and EVERY item's HOST machine is offline.
+ * Shared by the planet/moon helper pill so its `'! N · Last known'` rule matches badges.
+ */
+export function areAllHostsOffline(
+  items: readonly { readonly machineId: string }[],
+  index: Pick<SnapshotIndex, 'machineById'>,
+): boolean {
+  if (items.length === 0) return false;
+  for (const item of items) {
+    if (!isHostOffline(item, index)) return false;
   }
-  return total;
+  return true;
+}
+
+interface WorkingBodyCounts {
+  /** Working bodies whose HOST machine is not offline. */
+  readonly live: number;
+  /** Working bodies whose HOST machine is offline (last known). */
+  readonly lastKnown: number;
+}
+
+/**
+ * Counts working bodies split into live (host not offline) and last-known (host offline).
+ * Single source of truth shared by the rail Working total and every system's Working pill.
+ */
+export function summarizeWorkingBodies(
+  bodies: readonly Pick<Body, 'status' | 'machineId'>[],
+  index: Pick<SnapshotIndex, 'machineById'>,
+): WorkingBodyCounts {
+  let live = 0;
+  let lastKnown = 0;
+  for (const body of bodies) {
+    if (body.status !== 'working') continue;
+    if (isHostOffline(body, index)) {
+      lastKnown += 1;
+    } else {
+      live += 1;
+    }
+  }
+  return { live, lastKnown };
+}
+
+/**
+ * Counts working bodies whose HOST machine is not offline (rail Working total).
+ */
+export function countLiveWorkingBodies(
+  bodies: readonly Pick<Body, 'status' | 'machineId'>[],
+  index: Pick<SnapshotIndex, 'machineById'>,
+): number {
+  return summarizeWorkingBodies(bodies, index).live;
 }
 
 /**
@@ -295,59 +347,88 @@ export function isAttentionItemHostOffline(
   item: Pick<AttentionItem, 'machineId'>,
   index: Pick<SnapshotIndex, 'machineById'>,
 ): boolean {
-  return index.machineById.get(item.machineId)?.connection === 'offline';
+  return isHostOffline(item, index);
+}
+
+export interface AttentionOfflineSummary {
+  readonly counted: number;
+  readonly offlineHostCount: number;
+  readonly allOffline: boolean;
+  readonly mixed: boolean;
+}
+
+/**
+ * Summarizes how many attention requests attributed to `machine` come from offline hosts.
+ * - `allOffline` is true when `machine.attentionCount > 0` and EVERY counted request is
+ *   hosted on an offline machine, regardless of `machine.connection`.
+ * - `mixed` is true when some (but not all) counted requests come from offline hosts.
+ */
+export function summarizeMachineAttentionOffline(
+  machine: Pick<Machine, 'id' | 'connection' | 'attentionCount'>,
+  attentionQueue: readonly Pick<AttentionItem, 'machineId' | 'systemId'>[],
+  index: Pick<SnapshotIndex, 'machineById' | 'systemById'>,
+): AttentionOfflineSummary {
+  if (machine.attentionCount <= 0) {
+    return { counted: 0, offlineHostCount: 0, allOffline: false, mixed: false };
+  }
+  let counted = 0;
+  let offlineHostCount = 0;
+  for (const item of attentionQueue) {
+    const placedMachineId = index.systemById.get(item.systemId)?.machineId ?? item.machineId;
+    if (placedMachineId !== machine.id) continue;
+    counted += 1;
+    if (isHostOffline(item, index)) {
+      offlineHostCount += 1;
+    }
+  }
+  if (counted === 0) {
+    return { counted: 0, offlineHostCount: 0, allOffline: false, mixed: false };
+  }
+  return {
+    counted,
+    offlineHostCount,
+    allOffline: offlineHostCount === counted,
+    mixed: offlineHostCount > 0 && offlineHostCount < counted,
+  };
 }
 
 /**
  * Decides whether a machine's attention badge should read `'! N · Last known'`
- * rather than plain `'! N needs/need you'`.
- *
- * `'Last known'` reflects where the state report originates (the HOST machine).
- * An offline machine's badge is `'Last known'` only when every request it counts is
- * hosted on an offline machine; if any counted request is hosted on a reachable machine,
- * the badge stays plain `'! N needs/need you'`.
+ * rather than plain `'! N needs/need you'`: true when the machine counts at least one
+ * request and every counted request is hosted on an offline machine, regardless of the
+ * machine's own connection state.
  */
 export function isMachineAttentionLastKnown(
   machine: Pick<Machine, 'id' | 'connection' | 'attentionCount'>,
   attentionQueue: readonly Pick<AttentionItem, 'machineId' | 'systemId'>[],
   index: Pick<SnapshotIndex, 'machineById' | 'systemById'>,
 ): boolean {
-  if (machine.connection !== 'offline' || machine.attentionCount <= 0) {
-    return false;
-  }
-  for (const item of attentionQueue) {
-    const placedMachineId = index.systemById.get(item.systemId)?.machineId ?? item.machineId;
-    if (placedMachineId !== machine.id) continue;
-    if (!isAttentionItemHostOffline(item, index)) {
-      return false;
-    }
-  }
-  return true;
+  return summarizeMachineAttentionOffline(machine, attentionQueue, index).allOffline;
 }
 
 /**
  * Decides whether a system card's attention badge should read `'! N · Last known'`:
- * true only when the system's machine is offline and every counted request in that
- * system is hosted on an offline machine.
+ * true when the system counts at least one request and every counted request in that
+ * system is hosted on an offline machine, regardless of the system's machine's state.
  */
 export function isSystemAttentionLastKnown(
-  system: Pick<System, 'id' | 'machineId' | 'attentionCount'>,
+  system: Pick<System, 'id' | 'attentionCount'>,
   attentionQueue: readonly Pick<AttentionItem, 'machineId' | 'systemId'>[],
   index: Pick<SnapshotIndex, 'machineById'>,
 ): boolean {
-  if (
-    system.attentionCount <= 0 ||
-    index.machineById.get(system.machineId)?.connection !== 'offline'
-  ) {
+  if (system.attentionCount <= 0) {
     return false;
   }
+  let counted = 0;
+  let offlineHostCount = 0;
   for (const item of attentionQueue) {
     if (item.systemId !== system.id) continue;
-    if (!isAttentionItemHostOffline(item, index)) {
-      return false;
+    counted += 1;
+    if (isHostOffline(item, index)) {
+      offlineHostCount += 1;
     }
   }
-  return true;
+  return counted > 0 && offlineHostCount === counted;
 }
 
 /**
@@ -536,8 +617,15 @@ export function indexSnapshot(snapshot: SpacesPlusSnapshot): SnapshotIndex {
   const bodyById = new Map<string, Body>();
   const moonsByParent = new Map<string, Body[]>();
   const peersBySystem = new Map<string, Body[]>();
+  const bodiesBySystem = new Map<string, Body[]>();
   for (const body of snapshot.bodies) {
     bodyById.set(body.id, body);
+    const sysBodies = bodiesBySystem.get(body.systemId);
+    if (sysBodies !== undefined) {
+      sysBodies.push(body);
+    } else {
+      bodiesBySystem.set(body.systemId, [body]);
+    }
     if (body.role === 'moon' && body.parentId !== null) {
       const moons = moonsByParent.get(body.parentId);
       if (moons !== undefined) {
@@ -624,6 +712,7 @@ export function indexSnapshot(snapshot: SpacesPlusSnapshot): SnapshotIndex {
     bodyById,
     moonsByParent,
     peersBySystem,
+    bodiesBySystem,
     remoteHelpersByMachine,
     factoryById,
     factoryIndexById,

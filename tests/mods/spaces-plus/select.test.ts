@@ -1,12 +1,14 @@
 import { describe, expect, test } from 'bun:test';
 import {
   activeFactory,
+  areAllHostsOffline,
   blockedHelpersBelow,
   contextBand,
-  countWorkingAgents,
+  countLiveWorkingBodies,
   hasWaitingInSubtree,
   indexSnapshot,
   isAttentionItemHostOffline,
+  isHostOffline,
   isMachineAttentionLastKnown,
   isSystemAttentionLastKnown,
   orderedBodies,
@@ -18,6 +20,7 @@ import {
   scanEmphasis,
   summarizeBodies,
   summarizeHelpersBelow,
+  summarizeMachineAttentionOffline,
 } from '../../../src/mods/spaces-plus/model/select.ts';
 import type {
   AttentionItem,
@@ -1598,16 +1601,7 @@ describe('hasWaitingInSubtree and blockedHelpersBelow', () => {
     expect(summedMoons).toBe(sysAlpha.moonCount);
   });
 
-  test('Review 8 step 5 (M6 + Working total): countWorkingAgents excludes offline machines while Last known follows HOST machine only for items, machines, and systems', () => {
-    expect(
-      countWorkingAgents([
-        { connection: 'connected', workingCount: 3 },
-        { connection: 'loading', workingCount: 1 },
-        { connection: 'unknown', workingCount: 2 },
-        { connection: 'offline', workingCount: 5 },
-      ]),
-    ).toBe(6);
-
+  test('Review 9 step 2 (S1 + M3): countLiveWorkingBodies excludes offline-hosted bodies in both rail and system pills, and Last known follows host everywhere regardless of badge machine state', () => {
     const onlineMachine: Machine = {
       id: 'm-online',
       machineKey: null,
@@ -1627,7 +1621,7 @@ describe('hasWaitingInSubtree and blockedHelpersBelow', () => {
       connection: 'offline',
       lastSeenMs: 500,
       gpuUtilization: null,
-      systemIds: ['sys-offline'],
+      systemIds: ['sys-offline', 'sys-offline-b'],
       workingCount: 2,
       attentionCount: 1,
       totalAgents: 3,
@@ -1667,9 +1661,9 @@ describe('hasWaitingInSubtree and blockedHelpersBelow', () => {
       folder: null,
       branch: null,
       active: true,
-      planetIds: [],
-      moonCount: 0,
-      workingCount: 1,
+      planetIds: ['b-online-work'],
+      moonCount: 1,
+      workingCount: 2,
       attentionCount: 1,
       recentActivity: null,
     };
@@ -1678,6 +1672,22 @@ describe('hasWaitingInSubtree and blockedHelpersBelow', () => {
       machineId: 'm-offline',
       machineName: 'Offline',
       name: 'OfflineSys',
+      named: true,
+      unassigned: false,
+      folder: null,
+      branch: null,
+      active: false,
+      planetIds: [],
+      moonCount: 0,
+      workingCount: 0,
+      attentionCount: 1,
+      recentActivity: null,
+    };
+    const sysOfflineB: System = {
+      id: 'sys-offline-b',
+      machineId: 'm-offline',
+      machineName: 'Offline',
+      name: 'OfflineSysB',
       named: true,
       unassigned: false,
       folder: null,
@@ -1721,17 +1731,71 @@ describe('hasWaitingInSubtree and blockedHelpersBelow', () => {
       attentionCount: 1,
       recentActivity: null,
     };
-    const systems: System[] = [sysOnline, sysOffline, sysLoading, sysUnknown];
-    const idx = indexSnapshot({ ...makeSnapshot(), machines, systems });
+    const systems: System[] = [sysOnline, sysOffline, sysOfflineB, sysLoading, sysUnknown];
 
-    // Case 1: Host offline, placed on online machine -> item is Last known; online machine stays plain
+    // Working bodies: connected planet + offline-hosted helper placed in sys-online, plus loading + unknown
+    const bodies: Body[] = [
+      makeBody({
+        id: 'b-online-work',
+        address: 't1',
+        machineId: 'm-online',
+        systemId: 'sys-online',
+        status: 'working',
+      }),
+      makeBody({
+        id: 'b-offline-helper',
+        address: 'offline/t2',
+        machineId: 'm-offline',
+        systemId: 'sys-online',
+        role: 'moon',
+        parentId: 'b-online-work',
+        status: 'working',
+      }),
+      makeBody({
+        id: 'b-loading-work',
+        address: 'loading/t1',
+        machineId: 'm-loading',
+        systemId: 'sys-loading',
+        status: 'working',
+      }),
+      makeBody({
+        id: 'b-unknown-work',
+        address: 'unknown/t1',
+        machineId: 'm-unknown',
+        systemId: 'sys-unknown',
+        status: 'working',
+      }),
+    ];
+    const idx = indexSnapshot({ ...makeSnapshot(), machines, systems, bodies });
+
+    // Shared countLiveWorkingBodies excludes offline-hosted bodies in BOTH rail total and system pill
+    expect(countLiveWorkingBodies(bodies, idx)).toBe(3);
+    expect(countLiveWorkingBodies(idx.bodiesBySystem.get('sys-online') ?? [], idx)).toBe(1);
+    expect(isHostOffline({ machineId: 'm-online' }, idx)).toBe(false);
+    expect(isHostOffline({ machineId: 'm-offline' }, idx)).toBe(true);
+
+    // Step 2d: areAllHostsOffline for planet helper pill (all offline -> true; mixed or empty -> false)
+    expect(areAllHostsOffline([], idx)).toBe(false);
+    expect(areAllHostsOffline([{ machineId: 'm-offline' }], idx)).toBe(true);
+    expect(areAllHostsOffline([{ machineId: 'm-offline' }, { machineId: 'm-online' }], idx)).toBe(
+      false,
+    );
+    expect(areAllHostsOffline([{ machineId: 'm-loading' }], idx)).toBe(false);
+    expect(areAllHostsOffline([{ machineId: 'm-unknown' }], idx)).toBe(false);
+
+    // S1 mirror case: Host offline, placed on CONNECTED machine/system -> Last known on item, machine, AND system!
     const hostOfflineOnOnline = { machineId: 'm-offline', systemId: 'sys-online' };
     expect(isAttentionItemHostOffline(hostOfflineOnOnline, idx)).toBe(true);
-    expect(isMachineAttentionLastKnown(onlineMachine, [hostOfflineOnOnline], idx)).toBe(false);
-    expect(isSystemAttentionLastKnown(sysOnline, [hostOfflineOnOnline], idx)).toBe(false);
+    expect(isMachineAttentionLastKnown(onlineMachine, [hostOfflineOnOnline], idx)).toBe(true);
+    expect(isSystemAttentionLastKnown(sysOnline, [hostOfflineOnOnline], idx)).toBe(true);
+    expect(summarizeMachineAttentionOffline(onlineMachine, [hostOfflineOnOnline], idx)).toEqual({
+      counted: 1,
+      offlineHostCount: 1,
+      allOffline: true,
+      mixed: false,
+    });
 
-    // Case 2: Host connected, placed system on offline machine -> item is LIVE (not Last known),
-    // and the offline machine + system badges stay plain '! N needs you'
+    // Case 2: Host connected, placed system on offline machine -> LIVE on item, plain on offline machine + system
     const hostOnlineOnOffline = { machineId: 'm-online', systemId: 'sys-offline' };
     expect(isAttentionItemHostOffline(hostOnlineOnOffline, idx)).toBe(false);
     expect(isMachineAttentionLastKnown(offlineMachine, [hostOnlineOnOffline], idx)).toBe(false);
@@ -1743,25 +1807,48 @@ describe('hasWaitingInSubtree and blockedHelpersBelow', () => {
     expect(isMachineAttentionLastKnown(offlineMachine, [bothOffline], idx)).toBe(true);
     expect(isSystemAttentionLastKnown(sysOffline, [bothOffline], idx)).toBe(true);
 
-    // Mixed on offline machine (one offline host + one connected host) -> badge stays plain
-    const mixedOfflineMachine: Machine = { ...offlineMachine, attentionCount: 2 };
+    // Mixed (1 offline host + 2 live hosts): badge stays plain, summary reports mixed 1 of 3
+    const mixedQueue = [
+      bothOffline,
+      hostOnlineOnOffline,
+      { machineId: 'm-loading', systemId: 'sys-offline' },
+    ];
     expect(
-      isMachineAttentionLastKnown(mixedOfflineMachine, [bothOffline, hostOnlineOnOffline], idx),
-    ).toBe(false);
+      summarizeMachineAttentionOffline({ ...offlineMachine, attentionCount: 3 }, mixedQueue, idx),
+    ).toEqual({
+      counted: 3,
+      offlineHostCount: 1,
+      allOffline: false,
+      mixed: true,
+    });
     expect(
-      isSystemAttentionLastKnown(
-        { ...sysOffline, attentionCount: 2 },
-        [bothOffline, hostOnlineOnOffline],
-        idx,
-      ),
+      isMachineAttentionLastKnown({ ...offlineMachine, attentionCount: 3 }, mixedQueue, idx),
     ).toBe(false);
+    expect(isSystemAttentionLastKnown({ ...sysOffline, attentionCount: 3 }, mixedQueue, idx)).toBe(
+      false,
+    );
+
+    // Offline machine with zero attentionCount is never Last known
+    expect(
+      summarizeMachineAttentionOffline({ ...offlineMachine, attentionCount: 0 }, [], idx),
+    ).toEqual({
+      counted: 0,
+      offlineHostCount: 0,
+      allOffline: false,
+      mixed: false,
+    });
+
+    // Review 9 gap 5: a live-hosted request in sys-offline-b must NOT flip sys-offline's Last known off
+    const liveInOtherSys = { machineId: 'm-online', systemId: 'sys-offline-b' };
+    expect(isSystemAttentionLastKnown(sysOffline, [bothOffline, liveInOtherSys], idx)).toBe(true);
+    expect(isSystemAttentionLastKnown(sysOfflineB, [bothOffline, liveInOtherSys], idx)).toBe(false);
 
     // Host online, placed system on unknown machine -> live on item and plain on unknown machine
     const hostOnlineOnUnknown = { machineId: 'm-online', systemId: 'sys-unknown' };
     expect(isAttentionItemHostOffline(hostOnlineOnUnknown, idx)).toBe(false);
     expect(isMachineAttentionLastKnown(unknownMachine, [hostOnlineOnUnknown], idx)).toBe(false);
 
-    // Step 5 survivor pin: host in 'loading' or 'unknown' is NOT offline / NOT Last known
+    // Loading and unknown hosts are NOT offline / NOT Last known
     const hostLoading = { machineId: 'm-loading', systemId: 'sys-loading' };
     const hostUnknown = { machineId: 'm-unknown', systemId: 'sys-unknown' };
     const hostLoadingOnOffline = { machineId: 'm-loading', systemId: 'sys-offline' };

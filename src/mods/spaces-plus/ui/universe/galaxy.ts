@@ -4,16 +4,20 @@ import { div, image, svg } from 'gpui-kit';
 import { ART, planetThumbPath } from '../../model/assets.ts';
 import {
   bodyLabel,
+  formatAttentionBadge,
   formatConnection,
   formatCountNoun,
   formatMachineSummary,
+  formatSystemWorkingPill,
 } from '../../model/format.ts';
 import {
   hasWaitingInSubtree,
+  isHostOffline,
   isMachineAttentionLastKnown,
   isSystemAttentionLastKnown,
   sampleBodiesWithCap,
   sampleWithPriority,
+  summarizeWorkingBodies,
 } from '../../model/select.ts';
 import type { Body, Machine, System } from '../../model/types.ts';
 import { metricPill, statusBadge } from '../parts/badge.ts';
@@ -148,7 +152,14 @@ function renderMachineCard(
         .mt(8)
         .children(
           previewSystems.length > 0
-            ? previewSystems.map((sys) => systemRow(t, sys, handlers))
+            ? previewSystems.map((sys) =>
+                systemRow(
+                  t,
+                  sys,
+                  isSystemAttentionLastKnown(sys, props.snapshot.attentionQueue, props.index),
+                  handlers,
+                ),
+              )
             : remoteHelpers.length > 0
               ? [
                   h_flex()
@@ -203,7 +214,15 @@ function renderMachineCard(
     );
 }
 
-function systemRow(t: UiTokens, sys: System, handlers: UniverseViewHandlers): NativeElement {
+function systemRow(
+  t: UiTokens,
+  sys: System,
+  attentionLastKnown: boolean,
+  handlers: UniverseViewHandlers,
+): NativeElement {
+  const attentionText = formatAttentionBadge(sys.attentionCount, attentionLastKnown, {
+    compact: true,
+  });
   return h_flex()
     .id(`m-sys-${sys.id}`)
     .w_full()
@@ -221,10 +240,16 @@ function systemRow(t: UiTokens, sys: System, handlers: UniverseViewHandlers): Na
       handlers.onZoomSystem(sys.id, cx);
     })
     .child(div().flex_1().min_w(0).truncate().child(sys.name))
-    .when(sys.attentionCount > 0, (el) =>
-      el.child(div().text_color(t.blocked).child(`! ${sys.attentionCount}`)),
+    .when(attentionText !== null, (el) =>
+      el.child(
+        div()
+          .flex_none()
+          .text_size(12)
+          .text_color(t.blocked)
+          .child(attentionText ?? ''),
+      ),
     )
-    .child(div().text_color(t.textMuted).child(String(sys.planetIds.length)));
+    .child(div().flex_none().text_color(t.textMuted).child(String(sys.planetIds.length)));
 }
 
 export function renderGalaxyScale(props: UniverseCanvasProps): NativeElement {
@@ -309,7 +334,12 @@ function renderRemoteHelpersCard(
                       .truncate()
                       .child(bodyLabel(helper)),
                   )
-                  .child(statusBadge(t, helper.status, { compact: true })),
+                  .child(
+                    statusBadge(t, helper.status, {
+                      compact: true,
+                      lastKnown: isHostOffline(helper, props.index),
+                    }),
+                  ),
               )
               .child(
                 h_flex()
@@ -336,6 +366,9 @@ function renderSystemSummaryCard(props: UniverseCanvasProps, sys: System): Nativ
   const { selection, handlers, t, scan, index, snapshot } = props;
   const selected = selection.kind === 'system' && selection.systemId === sys.id;
   const systemAttentionLastKnown = isSystemAttentionLastKnown(sys, snapshot.attentionQueue, index);
+  const workingPill = formatSystemWorkingPill(
+    summarizeWorkingBodies(index.bodiesBySystem.get(sys.id) ?? [], index),
+  );
   const zoom = (cx: Context) => handlers.onZoomSystem(sys.id, cx);
   const peers = index.peersBySystem.get(sys.id) ?? [];
   const selectedBodyId = selection.kind === 'body' ? selection.bodyId : null;
@@ -415,7 +448,11 @@ function renderSystemSummaryCard(props: UniverseCanvasProps, sys: System): Nativ
                 t.text,
               ),
             )
-            .child(metricPill(t, '◈', String(sys.workingCount), 'working', t.working))
+            .child(
+              metricPill(t, '◈', workingPill.value, workingPill.label, t.working, {
+                secondary: workingPill.secondary,
+              }),
+            )
             .child(
               metricPill(
                 t,

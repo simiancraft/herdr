@@ -11,6 +11,7 @@ import {
   formatAgentNowCell,
   formatAttentionBadge,
   formatBodyLocationRows,
+  formatBodyStatusBadgeText,
   formatCardFlagTag,
   formatCardHeaderTitle,
   formatCardNumber,
@@ -24,7 +25,9 @@ import {
   formatEventRowTime,
   formatHelperSubtreeTooltip,
   formatLocation,
+  formatMachineNeedsYouRow,
   formatMachineSummary,
+  formatMachineWorkingValue,
   formatModel,
   formatNarrowPlanetContext,
   formatNeedsYouCount,
@@ -35,6 +38,8 @@ import {
   formatRoleHeading,
   formatShortAge,
   formatSoftwareLine,
+  formatSystemActivityLine,
+  formatSystemWorkingPill,
   formatTokens,
   formatUnavailableLine,
   formatUnclassifiedTrayHeading,
@@ -729,7 +734,15 @@ describe('planetCardPresentation', () => {
 describe('Review 8 step 5 helper subtree tooltip, attention badges, and working tooltip', () => {
   test('formats planet/moon subtree tooltip with total, direct, and needs-you counts', () => {
     expect(formatHelperSubtreeTooltip(2, 1, 1)).toBe('2 moons total · 1 direct · 1 needs you');
-    expect(formatHelperSubtreeTooltip(3, 1, 2)).toBe('3 moons total · 1 direct · 2 need you');
+    expect(formatHelperSubtreeTooltip(2, 1, 1, true)).toBe(
+      '2 moons total · 1 direct · 1 needs you · Last known',
+    );
+    expect(formatHelperSubtreeTooltip(3, 1, 2, false)).toBe(
+      '3 moons total · 1 direct · 2 need you',
+    );
+    expect(formatHelperSubtreeTooltip(3, 1, 2, true)).toBe(
+      '3 moons total · 1 direct · 2 need you · Last known',
+    );
     expect(formatHelperSubtreeTooltip(2, 1, 0)).toBe('2 moons total · 1 direct');
     expect(formatHelperSubtreeTooltip(1, 1, 0)).toBe('1 moon total · 1 direct');
   });
@@ -741,8 +754,139 @@ describe('Review 8 step 5 helper subtree tooltip, attention badges, and working 
     expect(formatAttentionBadge(3, false)).toBe('! 3 need you');
     expect(formatAttentionBadge(1, true)).toBe('! 1 · Last known');
     expect(formatAttentionBadge(4, true)).toBe('! 4 · Last known');
+    expect(formatAttentionBadge(0, false, { compact: true })).toBeNull();
+    expect(formatAttentionBadge(1, false, { compact: true })).toBe('! 1');
+    expect(formatAttentionBadge(2, false, { compact: true })).toBe('! 2');
+    expect(formatAttentionBadge(1, true, { compact: true })).toBe('! 1 · Last known');
     expect(OFFLINE_LAST_KNOWN_LABEL).toBe('Offline · Last known');
     expect(WORKING_TOTAL_TOOLTIP).toBe('Agents reporting Working, excluding offline machines');
+  });
+
+  test('Review 9 step 2: formats offline machine Working/Needs-you rows and offline-host body status badges', () => {
+    // Machine inspector Working agents: always 'N · Last known' on offline machines (including 0)
+    expect(formatMachineWorkingValue(2, 'offline')).toBe('2 · Last known');
+    expect(formatMachineWorkingValue(0, 'offline')).toBe('0 · Last known');
+    expect(formatMachineWorkingValue(2, 'connected')).toBe('2');
+    expect(formatMachineWorkingValue(0, 'unknown')).toBe('0');
+
+    // Machine inspector Needs you: Last known only when nonzero & all offline; mixed gets exact tooltip
+    expect(
+      formatMachineNeedsYouRow(1, {
+        counted: 1,
+        offlineHostCount: 1,
+        allOffline: true,
+        mixed: false,
+      }),
+    ).toEqual({ value: '1 · Last known', tooltip: null });
+    expect(
+      formatMachineNeedsYouRow(3, {
+        counted: 3,
+        offlineHostCount: 1,
+        allOffline: false,
+        mixed: true,
+      }),
+    ).toEqual({ value: '3', tooltip: '1 of 3 requests from offline hosts' });
+    expect(
+      formatMachineNeedsYouRow(0, {
+        counted: 0,
+        offlineHostCount: 0,
+        allOffline: false,
+        mixed: false,
+      }),
+    ).toEqual({ value: '0', tooltip: null });
+
+    // Body status badge: 'Working · Last known' / 'Needs you · Last known', second line when compact, before age
+    expect(formatBodyStatusBadgeText('Working', { lastKnown: true })).toEqual({
+      primary: 'Working · Last known',
+      secondary: null,
+    });
+    expect(formatBodyStatusBadgeText('Needs you', { lastKnown: true, suffix: '5m' })).toEqual({
+      primary: 'Needs you · Last known · 5m',
+      secondary: null,
+    });
+    expect(formatBodyStatusBadgeText('Working', { compact: true, lastKnown: true })).toEqual({
+      primary: 'Working',
+      secondary: 'Last known',
+    });
+    expect(
+      formatBodyStatusBadgeText('Needs you', { compact: true, lastKnown: true, suffix: '5m' }),
+    ).toEqual({
+      primary: 'Needs you',
+      secondary: 'Last known · 5m',
+    });
+    expect(formatBodyStatusBadgeText('Needs you', { compact: true, suffix: '5m' })).toEqual({
+      primary: 'Needs you · 5m',
+      secondary: null,
+    });
+
+    // System working pill and activity line (Review 9 step 2b + 2e two-line Last known)
+    expect(formatSystemWorkingPill({ live: 0, lastKnown: 2 })).toEqual({
+      value: '2',
+      label: 'working',
+      secondary: 'Last known',
+      text: '2 working · Last known',
+    });
+    expect(formatSystemWorkingPill({ live: 1, lastKnown: 1 })).toEqual({
+      value: '1',
+      label: 'working',
+      secondary: null,
+      text: '1 working',
+    });
+    expect(formatSystemWorkingPill({ live: 0, lastKnown: 0 })).toEqual({
+      value: '0',
+      label: 'working',
+      secondary: null,
+      text: '0 working',
+    });
+
+    expect(
+      formatSystemActivityLine({
+        attentionCount: 0,
+        attentionLastKnown: false,
+        working: { live: 0, lastKnown: 2 },
+        bodyCount: 2,
+      }),
+    ).toBe('2 working · Last known');
+    expect(
+      formatSystemActivityLine({
+        attentionCount: 0,
+        attentionLastKnown: false,
+        working: { live: 1, lastKnown: 1 },
+        bodyCount: 2,
+      }),
+    ).toBe('1 working');
+    expect(
+      formatSystemActivityLine({
+        attentionCount: 1,
+        attentionLastKnown: true,
+        working: { live: 0, lastKnown: 1 },
+        bodyCount: 2,
+      }),
+    ).toBe('1 needing input · Last known');
+    expect(
+      formatSystemActivityLine({
+        attentionCount: 2,
+        attentionLastKnown: false,
+        working: { live: 1, lastKnown: 0 },
+        bodyCount: 3,
+      }),
+    ).toBe('2 needing input');
+    expect(
+      formatSystemActivityLine({
+        attentionCount: 0,
+        attentionLastKnown: false,
+        working: { live: 0, lastKnown: 0 },
+        bodyCount: 2,
+      }),
+    ).toBe('quiet');
+    expect(
+      formatSystemActivityLine({
+        attentionCount: 0,
+        attentionLastKnown: false,
+        working: { live: 0, lastKnown: 0 },
+        bodyCount: 0,
+      }),
+    ).toBe('no agents');
   });
 });
 

@@ -2,7 +2,12 @@ import { h_flex, v_flex } from 'gpui-base';
 import type { Color, Context, NativeElement } from 'gpui-kit';
 import { div } from 'gpui-kit';
 import { formatCardRefLabel } from '../../model/family.ts';
-import { formatCardFlagTag, formatCardNumber, formatTokens } from '../../model/format.ts';
+import {
+  formatBodyStatusBadgeText,
+  formatCardFlagTag,
+  formatCardNumber,
+  formatTokens,
+} from '../../model/format.ts';
 import { contextBand } from '../../model/select.ts';
 import type { AgentStatus, BlockedKind, Card } from '../../model/types.ts';
 import { ISSUE_GLYPH_META, STATUS_META } from '../meta.ts';
@@ -12,12 +17,12 @@ import type { UiTokens } from '../theme.ts';
 export function statusBadge(
   t: UiTokens,
   status: AgentStatus,
-  options?: { compact?: boolean; suffix?: string; tooltip?: string },
+  options?: { compact?: boolean; suffix?: string; tooltip?: string; lastKnown?: boolean },
 ): NativeElement {
   const meta = STATUS_META[status];
   const color = meta.color(t);
   const fill = meta.fill(t);
-  const text = options?.suffix ? `${meta.label} · ${options.suffix}` : meta.label;
+  const text = formatBodyStatusBadgeText(meta.label, options);
   return h_flex()
     .flex_none()
     .items_center()
@@ -32,7 +37,14 @@ export function statusBadge(
     .text_color(color)
     .when(Boolean(options?.tooltip), (el) => el.tooltip(options?.tooltip ?? ''))
     .child(meta.glyph)
-    .child(text);
+    .child(
+      text.secondary !== null
+        ? v_flex()
+            .gap(1)
+            .child(div().child(text.primary))
+            .child(div().text_size(9.5).font_medium().text_color(t.textMuted).child(text.secondary))
+        : text.primary,
+    );
 }
 
 /** Blocked request kind tag (permission / question / auth). */
@@ -48,18 +60,16 @@ export function blockedKindBadge(t: UiTokens, kind: BlockedKind): NativeElement 
     .child(kind.toUpperCase());
 }
 
-/** Compact aligned metric row (12px value + muted label). */
+/** Compact aligned metric row (12px value + muted label, optional second-line qualifier). */
 export function metricPill(
   t: UiTokens,
   glyph: string,
   value: string,
   label: string,
   accent?: Color,
-  options?: { id?: string; tooltip?: string },
+  options?: { id?: string; tooltip?: string; secondary?: string | null },
 ): NativeElement {
-  return h_flex()
-    .when(Boolean(options?.id), (el) => el.id(options?.id ?? ''))
-    .when(Boolean(options?.tooltip), (el) => el.tooltip(options?.tooltip ?? ''))
+  const row = h_flex()
     .items_center()
     .gap(4)
     .text_size(12)
@@ -75,6 +85,20 @@ export function metricPill(
         .child(value),
     )
     .child(div().text_size(11).text_color(t.textDim).child(label));
+
+  const secondary = options?.secondary ?? null;
+  if (secondary !== null) {
+    return v_flex()
+      .when(Boolean(options?.id), (el) => el.id(options?.id ?? ''))
+      .when(Boolean(options?.tooltip), (el) => el.tooltip(options?.tooltip ?? ''))
+      .gap(1)
+      .child(row)
+      .child(div().text_size(10).text_color(t.textDim).child(secondary));
+  }
+
+  return row
+    .when(Boolean(options?.id), (el) => el.id(options?.id ?? ''))
+    .when(Boolean(options?.tooltip), (el) => el.tooltip(options?.tooltip ?? ''));
 }
 
 /** Segmented context capacity indicator; explicitly renders unknown when capacity is missing. */
