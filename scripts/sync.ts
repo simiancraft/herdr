@@ -6,13 +6,14 @@
  * files changes, so a sync is how an edit here reaches the window; only files whose bytes differ
  * are written.
  *
- *   bun run sync                  # every piece
- *   bun run sync <piece> ...      # only these: `mods/<name>`, `layouts/<name>`, or just `<name>`
- *   bun run sync --dry-run        # say what would change; write nothing
- *   bun run sync --check          # then run `herdr-app check` on every mod written
+ *   bun scripts/sync.ts               # every piece
+ *   bun scripts/sync.ts <piece> ...   # only these: `mods/<name>`, `layouts/<name>`, or `<name>`
+ *   bun scripts/sync.ts --dry-run     # say what would change; write nothing
+ *   bun scripts/sync.ts --check       # then run `herdr-app check` on every mod written
  *
- * The home is `$HERDR_APP_HOME`, else `~/.config/herdr-app`. Nothing is written over what is not
- * this script's: a name Herdr ships (its `installed.json`) is refused, and so is any target that
+ * This syncs one home and depends on no other file, since `homes.ts` also runs it on other machines.
+ * The home is `$HERDR_APP_HOME`, else `~/.config/herdr-app`; `$HERDR_APP` is the app that checks,
+ * else `herdr-app`. Nothing is written over what is not this script's: a name Herdr ships (its `installed.json`) is refused, and so is any target that
  * already exists and is not in the ledger this script keeps in the home (`.simiancraft-herdr.json`).
  * Nothing in the home is deleted: a file the repository no longer has is reported as stale, for a
  * person to remove. A piece's `keys.json` is reported, never merged; merge it by hand.
@@ -224,6 +225,12 @@ function describe(outcome: Outcome): string[] {
   return lines;
 }
 
+/** A path as `herdr-app` reads it: from WSL, a Windows one needs a Windows path. */
+function pathFor(app: string, path: string): string {
+  if (process.platform !== 'linux' || !app.endsWith('.exe')) return path;
+  return Bun.spawnSync(['wslpath', '-w', path]).stdout.toString().trim();
+}
+
 if (import.meta.main) {
   const args = process.argv.slice(2);
   const dryRun = args.includes('--dry-run');
@@ -242,10 +249,11 @@ if (import.meta.main) {
 
   let failed = report.unknown.length > 0 || report.outcomes.some((o) => o.result === 'refused');
   if (check && !dryRun) {
+    const app = process.env.HERDR_APP ?? 'herdr-app';
     for (const outcome of report.outcomes) {
       if (outcome.target.kind !== 'mod' || outcome.result === 'refused') continue;
       try {
-        const run = Bun.spawnSync(['herdr-app', 'check', outcome.target.dest], {
+        const run = Bun.spawnSync([app, 'check', pathFor(app, outcome.target.dest)], {
           stdout: 'inherit',
           stderr: 'inherit',
         });

@@ -5,12 +5,13 @@
   "scripts": {
     "prepare": "git config core.hooksPath .githooks",
     "build": "tsc -p src && bun scripts/build.ts",
-    "sync": "bun run build && bun scripts/sync.ts",
+    "sync": "bun run build && bun scripts/homes.ts",
     "types": "bun scripts/types.ts",
     "check": "tsc -p . && tsc -p src",
     "lint": "biome check --error-on-warnings .",
     "lint:fix": "biome check --write .",
-    "ci:biome": "biome ci --error-on-warnings .",
+    "private": "bun scripts/private.ts",
+    "ci:biome": "biome ci --error-on-warnings . && bun run private",
     "ci:build": "tsc -p src && bun scripts/build.ts --check",
     "ci:test": "tsc -p . && knip && bun test",
     "gate": "bun run ci:biome && bun run ci:build && bun run ci:test"

@@ -2,8 +2,11 @@
 
 Mods and layouts for the Herdr desktop app, one folder per piece, in `mods/`
 and `layouts/`. The repository is public:
-never commit machine names, addresses, accounts, tokens, or personal paths, and ask before
-pushing, since a push publishes.
+never commit machine names, addresses, accounts, tokens, client names, or personal paths, and ask
+before pushing, since a push publishes. `scripts/private.ts` refuses those it can recognize, in
+files and commit messages; list any other name in `private.local.txt`, which git ignores. It does
+not read images, and it sees a pull request's text only if you run it:
+`bun run private --file <path>`. Never pass `--no-verify`.
 
 ## Before writing mod code
 
@@ -51,6 +54,8 @@ fields; a mod pane lacks fields `PaneInfo` promises). Take such a value as `unkn
    them, then runs `herdr-app check` on each mod. A mod is not done until it passes and has
    been tried in the app.
    `check` does not click or hover, so do both by hand on anything that takes a click.
+   With a `homes.local.json`, this reaches every window listed there, on other machines too;
+   `--to <name>` picks one. Never commit that file or copy its names into another.
 3. `herdr-app shot` to see the window; `herdr-app status` for load errors.
 4. `bun run gate` before committing (Biome, `tsc`, the build check, knip, `bun test`); the
    pre-commit hook runs it. Commit the build together with its source.
