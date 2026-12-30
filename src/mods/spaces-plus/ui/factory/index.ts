@@ -32,24 +32,25 @@ const LEGEND_TEXT =
   '◆ feature · ● fix · ▲ test · ⬡ refactor · ▤ docs · ○ unknown · ⑂ parent · ! urgent · ◆ discrepancy';
 
 export function renderFactoryCanvas(props: FactoryViewProps): NativeElement {
-  const { t, loadState, boardConfigControls, nowMs, handlers } = props;
+  const { t, loadState, boardConfigControls, canvasHeight, nowMs, handlers } = props;
 
   if (boardConfigControls?.editing) {
-    return factoryStateCardLayout(t, renderBoardConfigForm(t, boardConfigControls, handlers));
+    return renderBoardConfigForm(t, boardConfigControls, handlers, canvasHeight);
   }
 
   switch (loadState.kind) {
     case 'never-loaded':
-      return factoryStateCardLayout(
-        t,
-        boardConfigControls !== null
-          ? renderBoardConfigForm(t, boardConfigControls, handlers)
-          : renderStateMessage(
+      return boardConfigControls !== null
+        ? renderBoardConfigForm(t, boardConfigControls, handlers, canvasHeight)
+        : factoryStateCardLayout(
+            t,
+            renderStateMessage(
               t,
               'No factory board configured',
               'No factory board is set for this workspace.',
             ),
-      );
+            canvasHeight,
+          );
 
     case 'loading': {
       if (loadState.previous !== null) {
@@ -97,6 +98,7 @@ export function renderFactoryCanvas(props: FactoryViewProps): NativeElement {
                 ),
             ),
           ),
+        canvasHeight,
       );
     }
 
@@ -131,6 +133,7 @@ export function renderFactoryCanvas(props: FactoryViewProps): NativeElement {
                 ),
             ),
           ),
+        canvasHeight,
       );
 
     case 'stale': {
@@ -263,6 +266,7 @@ export function renderFactoryCanvas(props: FactoryViewProps): NativeElement {
                   ),
               ),
             ),
+          canvasHeight,
         );
       }
       return renderReadyFactory(props, factory, fetchedAtMs, null);

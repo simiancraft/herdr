@@ -5032,6 +5032,26 @@ function computeStationQueueHeight(input) {
     listHeight
   };
 }
+var BOARD_CONFIG_HEADER_H = 46;
+var BOARD_CONFIG_FOOTER_H = 52;
+var BOARD_CONFIG_CHROME_EXTRAS_H = 4;
+var BOARD_CONFIG_NATURAL_BODY_H = 264;
+function computeBoardConfigLayout(canvasHeight) {
+  const safeCanvasH = Math.max(0, Math.floor(canvasHeight));
+  const outerPadY = safeCanvasH < 360 ? 10 : 20;
+  const maxCardHeight = Math.max(0, safeCanvasH - outerPadY * 2);
+  const fixedChrome = BOARD_CONFIG_HEADER_H + BOARD_CONFIG_FOOTER_H + BOARD_CONFIG_CHROME_EXTRAS_H;
+  const availableBody = Math.max(0, maxCardHeight - fixedChrome);
+  const bodyHeight = Math.min(BOARD_CONFIG_NATURAL_BODY_H, availableBody);
+  const cardHeight = Math.min(maxCardHeight, fixedChrome + bodyHeight);
+  return {
+    outerPadY,
+    headerHeight: BOARD_CONFIG_HEADER_H,
+    bodyHeight,
+    footerHeight: BOARD_CONFIG_FOOTER_H,
+    cardHeight
+  };
+}
 function findLaneAnchorIndex(cards, query, anchorCardId, searchTextById) {
   if (anchorCardId === null) return -1;
   const filtered = filterLane(cards, query, searchTextById);
@@ -6844,9 +6864,54 @@ function renderUnclassifiedTray(t, factory, unclassifiedCards, opts) {
 }
 
 // src/mods/spaces-plus/ui/factory/config.ts
-import { h_flex as h_flex7, Input, v_flex as v_flex5 } from "gpui-base";
+import { h_flex as h_flex8, Input, v_flex as v_flex6 } from "gpui-base";
+import { div as div7 } from "gpui-kit";
+
+// src/mods/spaces-plus/ui/factory/layout.ts
+import { h_flex as h_flex7, v_flex as v_flex5 } from "gpui-base";
 import { div as div6 } from "gpui-kit";
-function renderBoardConfigForm(t, controls, handlers) {
+function factoryWorkspaceLayout(zones) {
+  return v_flex5().w_full().flex_1().min_h(0).overflow_y_scrollbar().px(20).py(16).gap(12).when(
+    zones.pauseBannerZone !== null,
+    (el) => zones.pauseBannerZone ? el.child(zones.pauseBannerZone) : el
+  ).when(
+    zones.statusBannerZone !== null,
+    (el) => zones.statusBannerZone ? el.child(zones.statusBannerZone) : el
+  ).child(zones.headerZone).when(
+    zones.familyBannerZone !== null,
+    (el) => zones.familyBannerZone ? el.child(zones.familyBannerZone) : el
+  ).when(
+    zones.branchTabsZone !== null,
+    (el) => zones.branchTabsZone ? el.child(zones.branchTabsZone) : el
+  ).child(zones.diagramZone).when(
+    zones.unclassifiedZone !== null,
+    (el) => zones.unclassifiedZone ? el.child(zones.unclassifiedZone) : el
+  ).child(zones.legendZone);
+}
+function boardConfigCardLayout(zones) {
+  const { t, budget, headerZone, bodyZone, footerZone } = zones;
+  return v_flex5().size_full().min_h(0).items_center().justify_center().px(16).py(budget.outerPadY).child(
+    v_flex5().id("factory-config-card").w_full().max_w(460).h(budget.cardHeight).flex_none().bg(t.panelDenseBg).border(1).border_color(t.hairline).child(
+      h_flex7().w_full().h(budget.headerHeight).flex_none().px(16).items_center().child(headerZone)
+    ).child(hairlineH(t)).when(
+      budget.bodyHeight > 0,
+      (el) => el.child(
+        v_flex5().id("factory-config-body-scroll").w_full().h(budget.bodyHeight).flex_none().overflow_y_scrollbar().px(16).py(12).child(bodyZone)
+      )
+    ).child(hairlineH(t)).child(
+      h_flex7().w_full().h(budget.footerHeight).flex_none().px(16).items_center().gap(8).child(footerZone)
+    )
+  );
+}
+function factoryStateCardLayout(t, content, canvasHeight) {
+  const padY = canvasHeight < 360 ? 12 : 24;
+  return v_flex5().w_full().flex_1().min_h(0).overflow_y_scrollbar().items_center().when(canvasHeight >= 400, (el) => el.justify_center()).px(16).py(padY).child(
+    h_flex7().w_full().max_w(460).flex_none().bg(t.panelDenseBg).border(1).border_color(t.hairline).p(20).child(div6().w_full().min_w(0).child(content))
+  );
+}
+
+// src/mods/spaces-plus/ui/factory/config.ts
+function renderBoardConfigForm(t, controls, handlers, canvasHeight) {
   const parsed = parseBoardUrl(controls.urlDraft);
   const hasDraft = controls.urlDraft.trim().length > 0;
   const isEditingExisting = controls.configuredUrl !== null;
@@ -6863,25 +6928,23 @@ function renderBoardConfigForm(t, controls, handlers) {
   if (controls.machineDraft !== null && !seen.has(controls.machineDraft)) {
     machineChoices.push(controls.machineDraft);
   }
-  return v_flex5().w_full().min_w(0).gap(12).child(
-    v_flex5().gap(4).child(
-      div6().text_size(17).font_semibold().text_color(t.text).child(isEditingExisting ? "Factory board settings" : "Configure factory board")
-    ).child(
-      div6().w_full().min_w(0).whitespace_normal().text_size(12.5).text_color(t.textMuted).child(
-        "Reads a GitHub Projects v2 board with gh api graphql. Board settings and cached snapshots stay inside your Herdr home."
-      )
+  const budget = computeBoardConfigLayout(canvasHeight);
+  const headerZone = div7().text_size(16).font_semibold().text_color(t.text).truncate().child(isEditingExisting ? "Factory board settings" : "Configure factory board");
+  const bodyZone = v_flex6().w_full().min_w(0).gap(12).child(
+    div7().w_full().min_w(0).whitespace_normal().text_size(12.5).text_color(t.textMuted).child(
+      "Reads a GitHub Projects v2 board with gh api graphql. Board settings and cached snapshots stay inside your Herdr home."
     )
-  ).child(hairlineH(t)).child(
-    v_flex5().w_full().min_w(0).gap(6).child(sectionEyebrow(t, "GitHub Project URL")).child(
-      div6().id("factory-board-url-box").w_full().h(34).px(10).flex().items_center().bg(t.cardBg).border(1).border_color(hasDraft && parsed === null ? t.error : t.borderStrong).text_size(12.5).text_color(t.text).on_mouse_down("left", (_e, cx) => cx.stop_propagation()).child(Input.new(controls.urlInput))
+  ).child(
+    v_flex6().w_full().min_w(0).gap(6).child(sectionEyebrow(t, "GitHub Project URL")).child(
+      div7().id("factory-board-url-box").w_full().h(34).px(10).flex().items_center().bg(t.cardBg).border(1).border_color(hasDraft && parsed === null ? t.error : t.borderStrong).text_size(12.5).text_color(t.text).on_mouse_down("left", (_e, cx) => cx.stop_propagation()).child(Input.new(controls.urlInput))
     ).child(
-      div6().w_full().min_w(0).whitespace_normal().text_size(11.5).text_color(hasDraft ? parsed !== null ? t.working : t.error : t.textDim).child(
+      div7().w_full().min_w(0).whitespace_normal().text_size(11.5).text_color(hasDraft ? parsed !== null ? t.working : t.error : t.textDim).child(
         !hasDraft ? "Accepts https://github.com/orgs/<login>/projects/<n> or https://github.com/users/<login>/projects/<n>." : parsed !== null ? `Ready: ${parsed.url}` : "Enter a valid GitHub org or user project URL (orgs/<login>/projects/<n> or users/<login>/projects/<n>)."
       )
     )
   ).child(
-    v_flex5().w_full().min_w(0).gap(6).child(sectionEyebrow(t, "Run gh on machine")).child(
-      h_flex7().w_full().flex_wrap().gap(6).children(
+    v_flex6().w_full().min_w(0).gap(6).child(sectionEyebrow(t, "Run gh on machine")).child(
+      h_flex8().w_full().flex_wrap().gap(6).children(
         machineChoices.map(
           (machine) => toggleChip(t, {
             id: `factory-cfg-machine-${machine ?? "local"}`,
@@ -6893,27 +6956,33 @@ function renderBoardConfigForm(t, controls, handlers) {
         )
       )
     )
-  ).child(
-    h_flex7().w_full().gap(8).pt(4).child(
+  );
+  const footerZone = h_flex8().w_full().items_center().gap(8).child(
+    actionButton(t, {
+      id: "factory-config-save",
+      label: saveBlockedByLoad ? "Loading..." : "Save & load",
+      active: parsed !== null && !saveBlockedByLoad,
+      disabled: parsed === null || saveBlockedByLoad,
+      tooltip: parsed === null ? "Enter a valid GitHub org or user project URL first" : `Save board and run gh on ${controls.machineDraft ?? "this machine"}`,
+      onClick: (cx) => handlers.onSaveBoardConfig(cx)
+    })
+  ).when(
+    controls.canCancel,
+    (el) => el.child(
       actionButton(t, {
-        id: "factory-config-save",
-        label: saveBlockedByLoad ? "Loading..." : "Save & load",
-        active: parsed !== null && !saveBlockedByLoad,
-        disabled: parsed === null || saveBlockedByLoad,
-        tooltip: parsed === null ? "Enter a valid GitHub org or user project URL first" : `Save board and run gh on ${controls.machineDraft ?? "this machine"}`,
-        onClick: (cx) => handlers.onSaveBoardConfig(cx)
+        id: "factory-config-cancel",
+        label: "Cancel",
+        onClick: (cx) => handlers.onCancelBoardConfig(cx)
       })
-    ).when(
-      controls.canCancel,
-      (el) => el.child(
-        actionButton(t, {
-          id: "factory-config-cancel",
-          label: "Cancel",
-          onClick: (cx) => handlers.onCancelBoardConfig(cx)
-        })
-      )
     )
   );
+  return boardConfigCardLayout({
+    t,
+    budget,
+    headerZone,
+    bodyZone,
+    footerZone
+  });
 }
 
 // src/mods/spaces-plus/ui/factory/connectors.ts
@@ -6973,33 +7042,6 @@ function renderDiagramConnectors(t, routes, edgeByKey, phaseById, focused) {
     }
   }
   return layers;
-}
-
-// src/mods/spaces-plus/ui/factory/layout.ts
-import { h_flex as h_flex8, v_flex as v_flex6 } from "gpui-base";
-import { div as div7 } from "gpui-kit";
-function factoryWorkspaceLayout(zones) {
-  return v_flex6().w_full().flex_1().min_h(0).overflow_y_scrollbar().px(20).py(16).gap(12).when(
-    zones.pauseBannerZone !== null,
-    (el) => zones.pauseBannerZone ? el.child(zones.pauseBannerZone) : el
-  ).when(
-    zones.statusBannerZone !== null,
-    (el) => zones.statusBannerZone ? el.child(zones.statusBannerZone) : el
-  ).child(zones.headerZone).when(
-    zones.familyBannerZone !== null,
-    (el) => zones.familyBannerZone ? el.child(zones.familyBannerZone) : el
-  ).when(
-    zones.branchTabsZone !== null,
-    (el) => zones.branchTabsZone ? el.child(zones.branchTabsZone) : el
-  ).child(zones.diagramZone).when(
-    zones.unclassifiedZone !== null,
-    (el) => zones.unclassifiedZone ? el.child(zones.unclassifiedZone) : el
-  ).child(zones.legendZone);
-}
-function factoryStateCardLayout(t, content) {
-  return v_flex6().size_full().items_center().justify_center().p(24).child(
-    h_flex8().w_full().max_w(460).bg(t.panelDenseBg).border(1).border_color(t.hairline).p(20).child(div7().w_full().min_w(0).child(content))
-  );
 }
 
 // src/mods/spaces-plus/ui/factory/station.ts
@@ -7197,19 +7239,20 @@ function renderPhaseBlock(props2) {
 // src/mods/spaces-plus/ui/factory/index.ts
 var LEGEND_TEXT = "◆ feature · ● fix · ▲ test · ⬡ refactor · ▤ docs · ○ unknown · ⑂ parent · ! urgent · ◆ discrepancy";
 function renderFactoryCanvas(props2) {
-  const { t, loadState, boardConfigControls, nowMs, handlers } = props2;
+  const { t, loadState, boardConfigControls, canvasHeight, nowMs, handlers } = props2;
   if (boardConfigControls?.editing) {
-    return factoryStateCardLayout(t, renderBoardConfigForm(t, boardConfigControls, handlers));
+    return renderBoardConfigForm(t, boardConfigControls, handlers, canvasHeight);
   }
   switch (loadState.kind) {
     case "never-loaded":
-      return factoryStateCardLayout(
+      return boardConfigControls !== null ? renderBoardConfigForm(t, boardConfigControls, handlers, canvasHeight) : factoryStateCardLayout(
         t,
-        boardConfigControls !== null ? renderBoardConfigForm(t, boardConfigControls, handlers) : renderStateMessage(
+        renderStateMessage(
           t,
           "No factory board configured",
           "No factory board is set for this workspace."
-        )
+        ),
+        canvasHeight
       );
     case "loading": {
       if (loadState.previous !== null) {
@@ -7240,7 +7283,8 @@ function renderFactoryCanvas(props2) {
               })
             )
           )
-        )
+        ),
+        canvasHeight
       );
     }
     case "failed":
@@ -7265,7 +7309,8 @@ function renderFactoryCanvas(props2) {
               })
             )
           )
-        )
+        ),
+        canvasHeight
       );
     case "stale": {
       const snapshotAge = formatAgeAgo(loadState.current.fetchedAtMs, nowMs) ?? "Unknown";
@@ -7329,7 +7374,8 @@ function renderFactoryCanvas(props2) {
                 })
               )
             )
-          )
+          ),
+          canvasHeight
         );
       }
       return renderReadyFactory(props2, factory, fetchedAtMs, null);
@@ -9493,9 +9539,10 @@ function renderUniverseCanvas(props2) {
 // src/mods/spaces-plus/main.ts
 var SIZE_BUCKET_PX = 32;
 var NARROW_WINDOW_W = 960;
+var SHORT_WINDOW_H = 560;
 var DOUBLE_CLICK_MS = 350;
 function quantizeSize(px) {
-  return Math.max(SIZE_BUCKET_PX, Math.round(px / SIZE_BUCKET_PX) * SIZE_BUCKET_PX);
+  return Math.max(SIZE_BUCKET_PX, Math.floor(px / SIZE_BUCKET_PX) * SIZE_BUCKET_PX);
 }
 var SpacesPlus = class extends View {
   modProps = {
@@ -10111,8 +10158,8 @@ var SpacesPlus = class extends View {
     if (rawW <= 0 || rawH <= 0) return;
     const prevNarrow = this.viewportWidth < NARROW_WINDOW_W;
     const nextNarrow = rawW < NARROW_WINDOW_W;
-    const nextW = nextNarrow !== prevNarrow ? Math.round(rawW) : quantizeSize(rawW);
-    const nextH = quantizeSize(rawH);
+    const nextW = nextNarrow !== prevNarrow ? Math.floor(rawW) : quantizeSize(rawW);
+    const nextH = rawH < SHORT_WINDOW_H ? Math.floor(rawH) : quantizeSize(rawH);
     if (nextNarrow !== prevNarrow || nextW !== this.viewportWidth || nextH !== this.viewportHeight) {
       this.viewportWidth = nextW;
       this.viewportHeight = nextH;
@@ -10202,6 +10249,7 @@ var SpacesPlus = class extends View {
       narrowBranch: this.nav.narrowFactoryBranch,
       familyEpicNumber: this.nav.familyEpicNumber,
       canvasWidth,
+      canvasHeight,
       nowMs: this.nowMs,
       handlers: this.factoryHandlers
     }) : cam.tab === "agents" ? renderAgentsTab(

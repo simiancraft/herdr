@@ -2,19 +2,23 @@ import { h_flex, Input, v_flex } from 'gpui-base';
 import type { NativeElement } from 'gpui-kit';
 import { div } from 'gpui-kit';
 import { parseBoardUrl } from '../../model/board-url.ts';
+import { computeBoardConfigLayout } from '../../model/factory.ts';
 import { actionButton, toggleChip } from '../parts/button.ts';
-import { hairlineH, sectionEyebrow } from '../parts/chrome.ts';
+import { sectionEyebrow } from '../parts/chrome.ts';
 import type { UiTokens } from '../theme.ts';
 import type { FactoryConfigControls, FactoryViewHandlers } from './layout.ts';
+import { boardConfigCardLayout } from './layout.ts';
 
 /**
  * Board URL and machine selector form for live GitHub Projects v2 loading.
- * Editable input handles its own keystrokes while root shortcuts stay scoped to `focusHandle`.
+ * Bounded strictly between the top and bottom bars: header and Save/Cancel actions
+ * stay pinned while the body scrolls at short heights (such as 870x390 and 650x340).
  */
 export function renderBoardConfigForm(
   t: UiTokens,
   controls: FactoryConfigControls,
   handlers: FactoryViewHandlers,
+  canvasHeight: number,
 ): NativeElement {
   const parsed = parseBoardUrl(controls.urlDraft);
   const hasDraft = controls.urlDraft.trim().length > 0;
@@ -37,33 +41,30 @@ export function renderBoardConfigForm(
     machineChoices.push(controls.machineDraft);
   }
 
-  return v_flex()
+  const budget = computeBoardConfigLayout(canvasHeight);
+
+  const headerZone = div()
+    .text_size(16)
+    .font_semibold()
+    .text_color(t.text)
+    .truncate()
+    .child(isEditingExisting ? 'Factory board settings' : 'Configure factory board');
+
+  const bodyZone = v_flex()
     .w_full()
     .min_w(0)
     .gap(12)
     .child(
-      v_flex()
-        .gap(4)
+      div()
+        .w_full()
+        .min_w(0)
+        .whitespace_normal()
+        .text_size(12.5)
+        .text_color(t.textMuted)
         .child(
-          div()
-            .text_size(17)
-            .font_semibold()
-            .text_color(t.text)
-            .child(isEditingExisting ? 'Factory board settings' : 'Configure factory board'),
-        )
-        .child(
-          div()
-            .w_full()
-            .min_w(0)
-            .whitespace_normal()
-            .text_size(12.5)
-            .text_color(t.textMuted)
-            .child(
-              'Reads a GitHub Projects v2 board with gh api graphql. Board settings and cached snapshots stay inside your Herdr home.',
-            ),
+          'Reads a GitHub Projects v2 board with gh api graphql. Board settings and cached snapshots stay inside your Herdr home.',
         ),
     )
-    .child(hairlineH(t))
     .child(
       v_flex()
         .w_full()
@@ -125,33 +126,40 @@ export function renderBoardConfigForm(
               ),
             ),
         ),
-    )
-    .child(
-      h_flex()
-        .w_full()
-        .gap(8)
-        .pt(4)
-        .child(
-          actionButton(t, {
-            id: 'factory-config-save',
-            label: saveBlockedByLoad ? 'Loading...' : 'Save & load',
-            active: parsed !== null && !saveBlockedByLoad,
-            disabled: parsed === null || saveBlockedByLoad,
-            tooltip:
-              parsed === null
-                ? 'Enter a valid GitHub org or user project URL first'
-                : `Save board and run gh on ${controls.machineDraft ?? 'this machine'}`,
-            onClick: (cx) => handlers.onSaveBoardConfig(cx),
-          }),
-        )
-        .when(controls.canCancel, (el) =>
-          el.child(
-            actionButton(t, {
-              id: 'factory-config-cancel',
-              label: 'Cancel',
-              onClick: (cx) => handlers.onCancelBoardConfig(cx),
-            }),
-          ),
-        ),
     );
+
+  const footerZone = h_flex()
+    .w_full()
+    .items_center()
+    .gap(8)
+    .child(
+      actionButton(t, {
+        id: 'factory-config-save',
+        label: saveBlockedByLoad ? 'Loading...' : 'Save & load',
+        active: parsed !== null && !saveBlockedByLoad,
+        disabled: parsed === null || saveBlockedByLoad,
+        tooltip:
+          parsed === null
+            ? 'Enter a valid GitHub org or user project URL first'
+            : `Save board and run gh on ${controls.machineDraft ?? 'this machine'}`,
+        onClick: (cx) => handlers.onSaveBoardConfig(cx),
+      }),
+    )
+    .when(controls.canCancel, (el) =>
+      el.child(
+        actionButton(t, {
+          id: 'factory-config-cancel',
+          label: 'Cancel',
+          onClick: (cx) => handlers.onCancelBoardConfig(cx),
+        }),
+      ),
+    );
+
+  return boardConfigCardLayout({
+    t,
+    budget,
+    headerZone,
+    bodyZone,
+    footerZone,
+  });
 }
