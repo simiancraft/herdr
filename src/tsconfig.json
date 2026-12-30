@@ -1,0 +1,30 @@
+{
+  // What runs inside Herdr: its own runtime, so no Bun, Node, or DOM types; only the language's
+  // and the modules Herdr provides. Checked here, compiled by scripts/build.ts.
+  "compilerOptions": {
+    "target": "ES2022",
+    "lib": ["ES2022"],
+    "types": [],
+    "module": "ESNext",
+    "moduleResolution": "bundler",
+    "paths": { "herdr": ["../types/herdr.d.ts"] },
+    "noEmit": true,
+    "allowImportingTsExtensions": true,
+    "erasableSyntaxOnly": true,
+    "isolatedModules": true,
+    "verbatimModuleSyntax": true,
+    // Herdr's declarations do not pass on their own; how they are used is still checked.
+    "skipLibCheck": true,
+
+    "strict": true,
+    "exactOptionalPropertyTypes": true,
+    "noFallthroughCasesInSwitch": true,
+    "noImplicitOverride": true,
+    "noImplicitReturns": true,
+    "noUncheckedIndexedAccess": true,
+    "noUncheckedSideEffectImports": true,
+    "noUnusedLocals": true,
+    "noUnusedParameters": true
+  },
+  "include": ["mods/**/*.ts", "lib/**/*.ts", "../types/gpui-kit.d.ts"]
+}

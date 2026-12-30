@@ -20,7 +20,7 @@ This repository is curated, not crowdsourced. Its pieces are the ones we use eve
 
 ## Checks
 
-`bun run gate` is what every change passes before it merges, locally and in CI: `biome ci` (formatting, lint, and import order, with warnings failing), then `tsc --noEmit`, then `bun test`. `bun install` turns on a pre-commit hook that runs it. A change to a mod also passes `herdr-app check` on the installed copy (`bun run sync --check`). A Biome rule is turned off only with a one-line reason beside it.
+`bun run gate` is what every change passes before it merges, locally and in CI: `biome ci` (formatting, lint, and import order, with warnings failing), then `tsc`, then a check that the committed builds match `src/`, then `knip`, then `bun test`. `bun install` turns on a pre-commit hook that runs it. A change to a mod also passes `herdr-app check` on the installed copy (`bun run sync --check`). A Biome rule is turned off only with a one-line reason beside it.
 
 ## Reporting a security issue
 

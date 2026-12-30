@@ -5,6 +5,10 @@
     "clientKind": "git",
     "useIgnoreFile": true
   },
+  "files": {
+    // types/ is Herdr's, copied as it is; mods/*/mods/ is what scripts/build.ts writes.
+    "includes": ["**", "!types", "!mods/*/mods"]
+  },
   "formatter": {
     "enabled": true,
     "indentStyle": "space",
@@ -13,10 +17,59 @@
   },
   "linter": {
     "enabled": true,
+    // Beyond the recommended set: rules that catch mistakes rather than settle taste.
     "rules": {
-      "preset": "recommended"
+      "preset": "recommended",
+      "complexity": {
+        "noUselessCatchBinding": "error",
+        "noVoid": "error",
+        "useSimplifiedLogicExpression": "error"
+      },
+      "correctness": {
+        "noUnusedFunctionParameters": "error",
+        "noUnusedImports": "error",
+        "noUnusedVariables": "error",
+        "useImportExtensions": "error"
+      },
+      "nursery": {
+        // Not stable yet, but nothing else here catches a promise nobody waits for.
+        "noFloatingPromises": "error",
+        "noMisusedPromises": "error",
+        "useAwaitThenable": "error",
+        "useExhaustiveSwitchCases": "error"
+      },
+      "style": {
+        "noNonNullAssertion": "error",
+        "noParameterAssign": "error",
+        "useConsistentArrayType": "error",
+        "useExportType": "error",
+        "useImportType": "error",
+        "useThrowNewError": "error",
+        "useThrowOnlyError": "error"
+      },
+      "suspicious": {
+        "noEvolvingTypes": "error",
+        "noExplicitAny": "error",
+        "noImportCycles": "error",
+        "noShadow": "error",
+        "useAwait": "error",
+        "useErrorMessage": "error"
+      }
     }
   },
+  "overrides": [
+    {
+      "includes": ["src/**"],
+      "linter": {
+        "rules": {
+          "suspicious": {
+            // A mod's log is Herdr's; leave it clean.
+            "noConsole": "error"
+          }
+        }
+      }
+    }
+  ],
   "markdown": {
     // Off: RECIPE.md and README.md are prose for people and agents; reflowing them is not a lint concern.
     "formatter": { "enabled": false }

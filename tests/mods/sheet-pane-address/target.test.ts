@@ -1,5 +1,5 @@
 import { describe, expect, test } from 'bun:test';
-import { coreNames, targetText } from '../mods/sheet-pane-address/target.js';
+import { coreNames, targetText } from '../../../src/mods/sheet-pane-address/target.ts';
 
 const machines = [
   { name: 'vps', host: 'vps' },
@@ -43,12 +43,23 @@ describe('targetText', () => {
 });
 
 describe('coreNames', () => {
-  const answer = (value) => ({ code: 0, stdout: JSON.stringify(value), stderr: '' });
+  const answer = (value: unknown) => ({ code: 0, stdout: JSON.stringify(value), stderr: '' });
 
   test("reads this core's name and the machines it knows", async () => {
-    const hc = async ([first]) =>
+    const hc = async ([first]: string[]) =>
       answer(first === 'server' ? { core: { name: 'laptop' } } : { machines });
     expect(await coreNames(hc)).toEqual({ self: 'laptop', machines });
+  });
+
+  test('takes only the names from an answer of another shape', async () => {
+    const odd = [{ name: 'vps' }, { host: 'nameless' }, null, 'text', { name: 7 }];
+    const hc = async ([first]: string[]) =>
+      answer(first === 'server' ? { core: 'laptop' } : { machines: odd });
+    expect(await coreNames(hc)).toEqual({ self: null, machines: [{ name: 'vps', host: null }] });
+    expect(await coreNames(async () => answer({ machines: 'none' }))).toEqual({
+      self: null,
+      machines: [],
+    });
   });
 
   test('leaves out what hc cannot answer', async () => {

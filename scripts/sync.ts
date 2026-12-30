@@ -1,12 +1,13 @@
 #!/usr/bin/env bun
 /**
- * Copy this repository's pieces into a Herdr home, where Herdr loads them. A piece is a top-level
- * folder laid out like the home: `mods/<name>/`, and for a layout `layouts/<name>.json`, with
- * `themes/` when it brings its own. Herdr reloads a mod when one of its files changes, so a sync
- * is how an edit here reaches the window; only files whose bytes differ are written.
+ * Copy this repository's pieces into a Herdr home, where Herdr loads them. A piece is a folder in
+ * `mods/` or `layouts/`, itself laid out like the home: `mods/<name>/`, and for a layout
+ * `layouts/<name>.json`, with `themes/` when it brings its own. Herdr reloads a mod when one of its
+ * files changes, so a sync is how an edit here reaches the window; only files whose bytes differ
+ * are written.
  *
  *   bun run sync                  # every piece
- *   bun run sync <piece> ...      # only these pieces
+ *   bun run sync <piece> ...      # only these: `mods/<name>`, `layouts/<name>`, or just `<name>`
  *   bun run sync --dry-run        # say what would change; write nothing
  *   bun run sync --check          # then run `herdr-app check` on every mod written
  *
@@ -19,20 +20,24 @@
 
 import { existsSync, mkdirSync, readdirSync, readFileSync, statSync, writeFileSync } from 'node:fs';
 import { homedir } from 'node:os';
-import { dirname, join, parse, resolve } from 'node:path';
+import { basename, dirname, join, parse, resolve } from 'node:path';
 
 /** The ledger of targets this script has written, kept in the home it writes to. */
 export const LEDGER = '.simiancraft-herdr.json';
 
 /** Files Herdr writes into a mod folder itself: never copied, never reported as stale. */
-const HERDR_WRITES = new Set(['jsconfig.json', 'herdr.d.ts', 'gpui-kit.d.ts']);
+export const HERDR_WRITES = new Set(['jsconfig.json', 'herdr.d.ts', 'gpui-kit.d.ts']);
 
 /** The folders of a piece that mirror the home, and what each holds. */
 const KINDS = { mods: 'mod', layouts: 'layout', themes: 'theme' } as const;
 
+/** Where this repository keeps its pieces. */
+const SHELVES = ['mods', 'layouts'] as const;
+
 export type Kind = (typeof KINDS)[keyof typeof KINDS];
 
 export type Target = {
+  /** The piece's folder in this repository: `mods/x`, `layouts/x`. */
   piece: string;
   kind: Kind;
   /** The path relative to the home, which is also the ledger's key: `mods/x`, `layouts/x.json`. */
@@ -58,14 +63,11 @@ export function defaultHome(): string {
   return process.env.HERDR_APP_HOME ?? join(homedir(), '.config', 'herdr-app');
 }
 
-/** Every top-level folder that holds at least one of `mods/`, `layouts/`, or `themes/`. */
+/** Every folder in `mods/` and `layouts/` that itself holds something for the home. */
 export function findPieces(root: string): string[] {
-  return readdirSync(root, { withFileTypes: true })
-    .filter((entry) => entry.isDirectory() && !entry.name.startsWith('.'))
-    .filter((entry) => entry.name !== 'node_modules')
-    .filter((entry) => Object.keys(KINDS).some((dir) => existsSync(join(root, entry.name, dir))))
-    .map((entry) => entry.name)
-    .sort();
+  return SHELVES.filter((shelf) => existsSync(join(root, shelf)))
+    .flatMap((shelf) => visible(join(root, shelf), 'dir').map((name) => `${shelf}/${name}`))
+    .filter((piece) => Object.keys(KINDS).some((dir) => existsSync(join(root, piece, dir))));
 }
 
 function visible(dir: string, kind: 'file' | 'dir'): string[] {
@@ -79,7 +81,7 @@ function visible(dir: string, kind: 'file' | 'dir'): string[] {
 /** What one piece puts into the home: each mod folder, each layout file, each theme file. */
 export function targetsOf(root: string, piece: string, home: string): Target[] {
   const out: Target[] = [];
-  for (const [dir, kind] of Object.entries(KINDS) as Array<[keyof typeof KINDS, Kind]>) {
+  for (const [dir, kind] of Object.entries(KINDS) as [keyof typeof KINDS, Kind][]) {
     const from = join(root, piece, dir);
     if (!existsSync(from)) continue;
     const names = kind === 'mod' ? visible(from, 'dir') : visible(from, 'file');
@@ -144,8 +146,9 @@ export function sync(options: {
   const { root, home, dryRun = false } = options;
   const all = findPieces(root);
   const asked = options.pieces?.length ? options.pieces : all;
-  const unknown = asked.filter((piece) => !all.includes(piece));
-  const pieces = asked.filter((piece) => all.includes(piece));
+  const isAsked = (name: string, piece: string) => name === piece || name === basename(piece);
+  const unknown = asked.filter((name) => !all.some((piece) => isAsked(name, piece)));
+  const pieces = all.filter((piece) => asked.some((name) => isAsked(name, piece)));
   const shipped = shippedNames(home);
   const ledger = readLedger(home);
   const before = ledger.size;

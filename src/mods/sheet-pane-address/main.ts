@@ -1,29 +1,61 @@
-// Modified from Herdr's shipped `sheet-pane` mod (herdr-app 0.1.21, Apache-2.0; see LICENSE here).
-// Changes: the header shows the pane's terminal address (with its hc name first when it has one),
-// clicking it copies a line that tells another agent which terminal this is (target.js), and the
-// hover buttons open to its left, so it never moves under the pointer.
+/*!
+ * Modified from Herdr's shipped `sheet-pane` mod (herdr-app 0.1.21, Apache-2.0; see LICENSE here).
+ * Changes: the header shows the pane's terminal address (with its hc name first when it has one),
+ * clicking it copies a line that tells another agent which terminal this is, and the hover buttons
+ * open to its left, so it never moves under the pointer. Rewritten in TypeScript.
+ */
 
 import { h_flex } from 'gpui-base';
+import type { Color, Context, NativeElement } from 'gpui-kit';
 import { div, image, svg, View } from 'gpui-kit';
+import type { PaneInfo, Program } from 'herdr';
 import { hc, home, panes, props, run, settings, terminals, theme } from 'herdr';
-import { coreNames, targetText } from './target.js';
+import { coreNames, targetText } from './target.ts';
 
-function icon(p, size, color) {
-  if (!p?.icon) return null;
-  return p.tint
-    ? svg(p.icon).size(size).flex_none().text_color(color)
-    : image(p.icon).w(size).h(size).flex_none();
+/** The theme colors this header uses. */
+type Palette = Record<
+  | 'accent'
+  | 'background'
+  | 'blocked'
+  | 'dim'
+  | 'done'
+  | 'foreground'
+  | 'hover'
+  | 'muted'
+  | 'working',
+  Color
+>;
+
+/** Herdr types a theme as plain strings, but promises these names in every one, each a hex color. */
+const palette = () => theme() as Palette;
+
+/** A mod's pane has no program, whatever the type says: Herdr sets only a few fields for those. */
+const programOf = (p: PaneInfo): Program | undefined => p.program;
+
+/** The name `hc` has for a terminal, or null. Herdr passes on what `hc` reports, untyped. */
+function hcNameOf(terminal: string): string | null {
+  const name: unknown = terminals().find((x) => x.address === terminal)?.name;
+  return typeof name === 'string' && name !== '' ? name : null;
 }
 
-function folder(cwd) {
+function icon(program: Program | undefined, size: number, color: Color): NativeElement | null {
+  if (!program?.icon) return null;
+  return program.tint
+    ? svg(program.icon).size(size).flex_none().text_color(color)
+    : image(program.icon).w(size).h(size).flex_none();
+}
+
+function folder(cwd: string | null): string {
   if (!cwd) return '';
   const h = home();
   return cwd === h ? '~' : cwd.startsWith(`${h}/`) ? `~${cwd.slice(h.length)}` : cwd;
 }
 
-function programInk(theme, background) {
-  const rgb = [1, 3, 5].map((i) => parseInt(background.slice(i, i + 2), 16));
-  const linear = (channel) => {
+/** The palette for a header drawn on the program's own background (`#rrggbb`). */
+function programInk(base: Palette, background: string): Palette {
+  const channelAt = (i: number) => Number.parseInt(background.slice(i, i + 2), 16);
+  const rgb = [channelAt(1), channelAt(3), channelAt(5)] as const;
+  const linear = (channel: number) => {
     const srgb = channel / 255;
     return srgb <= 0.04045 ? srgb / 12.92 : ((srgb + 0.055) / 1.055) ** 2.4;
   };
@@ -31,18 +63,17 @@ function programInk(theme, background) {
   const black = (light + 0.05) / 0.05;
   const white = 1.05 / (light + 0.05);
   const ink = black >= white ? 0 : 255;
-  const mix = (weight) =>
-    '#' +
-    rgb
+  const mix = (weight: number): Color =>
+    `#${rgb
       .map((channel) =>
         Math.round(channel + (ink - channel) * weight)
           .toString(16)
           .padStart(2, '0'),
       )
-      .join('');
+      .join('')}`;
   const foreground = mix(1);
   return {
-    ...theme,
+    ...base,
     foreground,
     muted: foreground,
     dim: mix(0.78),
@@ -55,12 +86,17 @@ function programInk(theme, background) {
 }
 
 export default class Pane extends View {
-  init() {
-    this.hovered = false;
-    this.copied = false;
-  }
+  private hovered = false;
+  /** Shown until the pointer leaves the header. */
+  private copied = false;
 
-  button(t, id, icon, command, args) {
+  private button(
+    t: Palette,
+    id: string,
+    art: string,
+    command: string,
+    args: Record<string, unknown>,
+  ): NativeElement {
     return div()
       .id(id)
       .p(3)
@@ -71,39 +107,70 @@ export default class Pane extends View {
         cx.stop_propagation();
         run(command, args);
       })
-      .child(svg(`mods/pane/${icon}.svg`).size(14));
+      .child(svg(`mods/pane/${art}.svg`).size(14));
   }
 
   /** Asks for the names on each click: a machine can be added or renamed while the window is open. */
-  copy(cx, terminal, title) {
-    cx.spawn(async (cx) => {
-      cx.write_to_clipboard(targetText({ terminal, title, ...(await coreNames(hc)) }));
-      this.copied = true; // Shown until the pointer leaves the header.
-      cx.notify();
+  private copy(cx: Context, terminal: string, title: string | null): void {
+    cx.spawn(async (task) => {
+      task.write_to_clipboard(targetText({ terminal, title, ...(await coreNames(hc)) }));
+      this.copied = true;
+      task.notify();
     });
   }
 
-  render() {
-    const pane = props()?.pane;
+  private address(
+    t: Palette,
+    p: PaneInfo,
+    terminal: string,
+    hcName: string | null,
+    title: string | null,
+  ): NativeElement {
+    const shown = hcName ? `${hcName} · ${terminal}` : terminal;
+    return (
+      div()
+        .id(`ph-address-${p.pane}`)
+        .flex_none()
+        .px(4)
+        .rounded(4)
+        .font_family(String(settings().font_family))
+        .text_size(11.5)
+        .text_color(p.focused ? t.muted : t.dim)
+        .cursor_pointer()
+        .hover((s) => s.bg(t.hover).text_color(t.foreground))
+        .tooltip('Copy for another agent')
+        .on_click((_e, cx) => {
+          cx.stop_propagation();
+          this.copy(cx, terminal, p.name || hcName || title);
+        })
+        // Longer, never shorter: shrinking would also slide close under a second click.
+        .child(this.copied ? `copied · ${shown}` : shown)
+    );
+  }
+
+  render(): NativeElement {
+    const mine: unknown = props()?.pane;
     const all = panes();
-    const p = all.find((p) => p.pane === pane);
+    const p = all.find((x) => x.pane === mine);
     if (!p) return div();
-    const base = theme();
+    const { pane } = p;
+    const program = programOf(p);
+    const base = palette();
     const background = p.program_background;
     const t = background ? programInk(base, background) : base;
     // A program that sets no title leaves the terminal's address ("t16"): that isn't a name.
     const title = p.title && p.title !== p.terminal && !/^t\d+$/.test(p.title) ? p.title : null;
     const name =
       p.name ||
-      ((p.program?.agent || p.program?.shell) && p.program.name) ||
+      ((program?.agent || program?.shell) && program.name) ||
       title ||
-      p.program?.name ||
+      program?.name ||
       'terminal';
-    const pic = icon(p.program, 14, p.focused ? t.foreground : t.dim);
+    const pic = icon(program, 14, p.focused ? t.foreground : t.dim);
     const st = p.status;
-    // The address other agents and `hc` use for this terminal ("t7", "machine/t7"), with its hc name first when it has one.
-    const hcName = p.terminal ? terminals().find((x) => x.address === p.terminal)?.name : null;
-    const address = p.terminal ? (hcName ? `${hcName} · ${p.terminal}` : p.terminal) : null;
+    // The address other agents and `hc` use for this terminal ("t7", "machine/t7").
+    const { terminal } = p;
+    const hcName = terminal ? hcNameOf(terminal) : null;
     return (
       h_flex()
         .id(`pane-head-${pane}`)
@@ -119,13 +186,15 @@ export default class Pane extends View {
           cx.notify();
         })
         .on_click(() => run('pane.focus', { pane }))
-        .when(Boolean(pic), (el) =>
-          el.child(
-            div()
-              .flex_none()
-              .opacity(p.focused || background ? 1 : 0.6)
-              .child(pic),
-          ),
+        .children(
+          pic
+            ? [
+                div()
+                  .flex_none()
+                  .opacity(p.focused || background ? 1 : 0.6)
+                  .child(pic),
+              ]
+            : [],
         )
         .child(
           div()
@@ -215,27 +284,7 @@ export default class Pane extends View {
         )
         // Last, so it stays put: anywhere else the buttons would push it aside on hover and leave
         // close under the pointer.
-        .when(Boolean(address), (el) =>
-          el.child(
-            div()
-              .id(`ph-address-${pane}`)
-              .flex_none()
-              .px(4)
-              .rounded(4)
-              .font_family(settings().font_family)
-              .text_size(11.5)
-              .text_color(p.focused ? t.muted : t.dim)
-              .cursor_pointer()
-              .hover((s) => s.bg(t.hover).text_color(t.foreground))
-              .tooltip('Copy for another agent')
-              .on_click((_e, cx) => {
-                cx.stop_propagation();
-                this.copy(cx, p.terminal, p.name || hcName || title);
-              })
-              // Longer, never shorter: shrinking would also slide close under a second click.
-              .child(this.copied ? `copied · ${address}` : address),
-          ),
-        )
+        .children(terminal ? [this.address(t, p, terminal, hcName, title)] : [])
     );
   }
 }

@@ -9,7 +9,10 @@
     "verbatimModuleSyntax": true,
     "skipLibCheck": true,
     "noUncheckedIndexedAccess": true,
-    "types": ["bun"]
+    "types": ["bun"],
+    // Also in src/tsconfig.json. Biome reads paths only from the tsconfig beside package.json, and
+    // without this one its promise rules cannot see what Herdr's functions return.
+    "paths": { "herdr": ["./types/herdr.d.ts"] }
   },
-  "include": ["scripts/**/*.ts"]
+  "include": ["scripts/**/*.ts", "tests/**/*.ts"]
 }
