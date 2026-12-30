@@ -61,7 +61,7 @@ describe('DebugController', () => {
     expect(hasFps(noFpsTree)).toBe(false);
   });
 
-  test('starts Onion playback timer only while turning on Onion section and cancels cleanly when stopped, hidden, or closed', () => {
+  test('runs Live sphere timer only while turning on Live sphere section and cancels cleanly when stopped, hidden, or closed', () => {
     const controller = new DebugController();
     const started: number[] = [];
     let activeTimers = 0;
@@ -85,22 +85,22 @@ describe('DebugController', () => {
 
     herdrMock.checking = () => false;
 
-    // Entering Onion starts the 4 Hz timer (250 ms).
-    controller.handleAction({ type: 'set-section', section: 'onion' }, cx);
-    expect(started).toEqual([250]);
+    // Entering Live sphere starts the default 30 fps timer (33 ms).
+    controller.handleAction({ type: 'set-section', section: 'live-sphere' }, cx);
+    expect(started).toEqual([33]);
     expect(activeTimers).toBe(1);
 
-    // Changing tick rate to 8 Hz replaces timer with 125 ms.
-    controller.handleAction({ type: 'set-onion-rate', tickRateHz: 8 }, cx);
-    expect(started).toEqual([250, 125]);
+    // Changing FPS to 60 replaces timer with 17 ms (clamped >= 16 ms).
+    controller.handleAction({ type: 'set-live-fps', fps: 60 }, cx);
+    expect(started).toEqual([33, 17]);
     expect(activeTimers).toBe(1);
 
-    // Setting motion to 'stopped' cancels timer completely (idle costs nothing).
-    controller.handleAction({ type: 'set-onion-motion', mode: 'stopped' }, cx);
+    // Pausing cancels timer completely (idle costs nothing).
+    controller.handleAction({ type: 'toggle-live-play' }, cx);
     expect(activeTimers).toBe(0);
 
-    // Switching back to 'moons-only' restarts timer; leaving Debug cancels it.
-    controller.handleAction({ type: 'set-onion-motion', mode: 'moons-only' }, cx);
+    // Resuming restarts timer; leaving Debug cancels it.
+    controller.handleAction({ type: 'toggle-live-play' }, cx);
     expect(activeTimers).toBe(1);
     controller.syncVisibility(false, false, cx);
     expect(activeTimers).toBe(0);

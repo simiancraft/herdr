@@ -1,24 +1,19 @@
 /**
- * Disk persistence and timing telemetry for runtime-generated body PNGs.
+ * Disk persistence and timing telemetry for runtime-generated body PNGs and live sphere frames.
  *
- * Writes PNGs and the monochrome spin-orbit SVG strictly under `${appHome()}/data/simian-space/bodies/`
- * using content-keyed filenames (because GPUI caches `image(path)` by path under `data/`).
+ * Writes static PNGs under `${appHome()}/data/simian-space/bodies/` using content-keyed filenames,
+ * and streams live sphere PAM (`P7` RGBA) frames under `${appHome()}/data/simian-space/live/`
+ * (kept to at most 2 active frame files on disk per stream for flicker-free double buffering).
  * No-op during `herdr-app check`.
  */
 
 // biome-ignore lint/style/useNodejsImportProtocol: Herdr provides bare 'fs/promises' rather than 'node:fs/promises'.
-import { mkdir, writeFile } from 'fs/promises';
+import { mkdir, unlink, writeFile } from 'fs/promises';
 import { appHome, checking } from 'herdr';
 // biome-ignore lint/style/useNodejsImportProtocol: Herdr provides bare 'path' rather than 'node:path'.
 import { join } from 'path';
-import {
-  createCloudLayer,
-  createDecalLayer,
-  createSurfaceLayer,
-  ONION_CLOUD_AXIS,
-  ONION_SURFACE_AXIS,
-  projectOnionLayerAsync,
-} from '../model/body/onion.ts';
+import { encodePamRgba } from '../model/body/live-sphere.ts';
+import type { EquirectangularDiffuseMap } from '../model/body/onion.ts';
 import { generatePixelBodyPngsAsync } from '../model/body/pixels.ts';
 import { encodeRgbaPng, verifyPngBytes } from '../model/body/png.ts';
 import {
@@ -33,23 +28,23 @@ import {
   type GeneratedBodyTimingRecord,
   type GeneratedMoonAssetEntry,
   nowPerfMs,
-  type OnionBuildMeasurement,
-  type OnionFrameCount,
-  type OnionFrameSetBundle,
-  type OnionSizePx,
-  onionFrameSetKey,
   surfaceCacheKey,
 } from '../model/body/spec.ts';
 import { renderSphereSurfaceRgba } from '../model/body/sphere-surface.ts';
 
 const DATA_REL_DIR = 'data/simian-space/bodies';
+const LIVE_REL_DIR = 'data/simian-space/live';
 const MOON_ASSET_SIZE_PX = 32;
+const MAX_KEPT_LIVE_FRAMES = 2;
 
 export class GeneratedBodyAssetStore {
   private dirReady = false;
+  private liveDirReady = false;
   private readonly written = new Set<string>();
   private readonly bundles = new Map<string, GeneratedBodyBundle>();
-  private readonly onionBundles = new Map<string, OnionFrameSetBundle>();
+  private readonly liveFrameRing: string[] = [];
+  private liveFrameSeq = 0;
+  private lastFlatMapFile: string | null = null;
   private orbitSvgPath: string | null = null;
 
   /**
@@ -95,148 +90,80 @@ export class GeneratedBodyAssetStore {
   }
 
   /**
-   * Generates (or returns cached) N rotation frames for surface, decal, cumulus, and overcast
-   * onion sphere layers at `size` px. Yields cooperatively between frames and row chunks and
-   * aborts promptly if `isCancelled()` becomes true.
+   * Writes one live sphere PAM (`P7` RGBA) frame under `data/simian-space/live/` with a fresh
+   * filename so `image()` picks it up immediately, and unlinks any frame older than the active
+   * double-buffer pair (keeping at most 2 files on disk).
    */
-  async prepareOnionFrameSet(
-    spec: Pick<GeneratedBodySpec, 'seed' | 'biome'>,
-    size: OnionSizePx,
-    frameCount: OnionFrameCount,
-    yieldFn: () => Promise<void> = () => Promise.resolve(),
-    onProgress?: (completed: number, total: number) => void,
-    isCancelled?: () => boolean,
-  ): Promise<OnionFrameSetBundle | null> {
+  async writeLiveFrame(
+    pamBytes: Uint8Array,
+    tag: string,
+  ): Promise<{ readonly path: string; readonly writeMs: number; readonly bytes: number } | null> {
     if (checking()) return null;
-    const key = onionFrameSetKey(spec, size, frameCount);
-    const cached = this.onionBundles.get(key);
-    if (cached !== undefined) return cached;
+    const dir = await this.ensureLiveDir();
+    this.liveFrameSeq += 1;
+    const fileName = `f-${tag}-${this.liveFrameSeq}.pam`;
+    const fullPath = join(dir, fileName);
 
-    const seed = Math.trunc(spec.seed) >>> 0;
-    const surfaceFrames: string[] = [];
-    const decalFrames: string[] = [];
-    const cumulusFrames: string[] = [];
-    const overcastFrames: string[] = [];
-    let surfaceMs = 0;
-    let decalMs = 0;
-    let cloudMs = 0;
-    let writeMs = 0;
-    let totalBytes = 0;
-    const tAll0 = nowPerfMs();
+    const t0 = nowPerfMs();
+    await writeFile(fullPath, pamBytes);
+    const writeMs = nowPerfMs() - t0;
 
-    for (let i = 0; i < frameCount; i += 1) {
-      if (isCancelled?.() === true) return null;
-      await yieldFn();
-      const angleRad = (i / frameCount) * Math.PI * 2;
-
-      const tS0 = nowPerfMs();
-      const surfProj = await projectOnionLayerAsync(
-        createSurfaceLayer(spec, size, { axis: ONION_SURFACE_AXIS, angleRad }),
-        { size },
-        yieldFn,
-      );
-      if (isCancelled?.() === true) return null;
-      const surfPng = encodeRgbaPng(
-        size,
-        size,
-        surfProj.kind === 'pixels' ? surfProj.rgba : new Uint8Array(size * size * 4),
-      );
-      surfaceMs += nowPerfMs() - tS0;
-
-      const tD0 = nowPerfMs();
-      const decalProj = await projectOnionLayerAsync(
-        createDecalLayer({ axis: ONION_SURFACE_AXIS, angleRad }),
-        { size },
-        yieldFn,
-      );
-      if (isCancelled?.() === true) return null;
-      const decalPng = encodeRgbaPng(
-        size,
-        size,
-        decalProj.kind === 'pixels' ? decalProj.rgba : new Uint8Array(size * size * 4),
-      );
-      decalMs += nowPerfMs() - tD0;
-
-      const tC0 = nowPerfMs();
-      const cumProj = await projectOnionLayerAsync(
-        createCloudLayer(seed, size, 'cumulus', { axis: ONION_CLOUD_AXIS, angleRad }),
-        { size },
-        yieldFn,
-      );
-      if (isCancelled?.() === true) return null;
-      const cumPng = encodeRgbaPng(
-        size,
-        size,
-        cumProj.kind === 'pixels' ? cumProj.rgba : new Uint8Array(size * size * 4),
-      );
-      await yieldFn();
-      const overProj = await projectOnionLayerAsync(
-        createCloudLayer(seed, size, 'overcast', { axis: ONION_CLOUD_AXIS, angleRad }),
-        { size },
-        yieldFn,
-      );
-      if (isCancelled?.() === true) return null;
-      const overPng = encodeRgbaPng(
-        size,
-        size,
-        overProj.kind === 'pixels' ? overProj.rgba : new Uint8Array(size * size * 4),
-      );
-      cloudMs += nowPerfMs() - tC0;
-
-      const tW0 = nowPerfMs();
-      const surfPath = await this.writeVerifiedPng(`osurf-${key}-f${i}.png`, surfPng, size, size);
-      const decalPath = await this.writeVerifiedPng(
-        `odecal-${size}-n${frameCount}-f${i}-${BODY_PNG_ENCODER_VERSION}.png`,
-        decalPng,
-        size,
-        size,
-      );
-      const cumPath = await this.writeVerifiedPng(
-        `ocum-s${seed}-${size}-n${frameCount}-f${i}-${BODY_PNG_ENCODER_VERSION}.png`,
-        cumPng,
-        size,
-        size,
-      );
-      const overPath = await this.writeVerifiedPng(
-        `oover-s${seed}-${size}-n${frameCount}-f${i}-${BODY_PNG_ENCODER_VERSION}.png`,
-        overPng,
-        size,
-        size,
-      );
-      writeMs += nowPerfMs() - tW0;
-
-      surfaceFrames.push(surfPath);
-      decalFrames.push(decalPath);
-      cumulusFrames.push(cumPath);
-      overcastFrames.push(overPath);
-      totalBytes += surfPng.length + decalPng.length + cumPng.length + overPng.length;
-      onProgress?.(i + 1, frameCount);
+    this.liveFrameRing.push(fileName);
+    while (this.liveFrameRing.length > MAX_KEPT_LIVE_FRAMES) {
+      const stale = this.liveFrameRing.shift();
+      if (stale !== undefined) {
+        unlink(join(dir, stale)).catch(() => {});
+      }
     }
 
-    const measurement: OnionBuildMeasurement = {
-      key,
-      size,
-      frameCount,
-      surfaceMs,
-      decalMs,
-      cloudMs,
+    return {
+      path: liveRelPath(fileName),
       writeMs,
-      totalMs: nowPerfMs() - tAll0,
-      totalBytes,
+      bytes: pamBytes.length,
     };
+  }
 
-    const bundle: OnionFrameSetBundle = {
-      key,
-      size,
-      frameCount,
-      surfaceFrames,
-      decalFrames,
-      cumulusFrames,
-      overcastFrames,
-      measurement,
+  /**
+   * Writes the flat equirectangular diffuse map preview as PAM (`P7` RGBA) once per build or
+   * live edit, unlinking the previous preview file cleanly.
+   */
+  async writeLiveDiffuseMapPreview(
+    mapKey: string,
+    map: EquirectangularDiffuseMap,
+  ): Promise<{ readonly path: string; readonly bytes: number } | null> {
+    if (checking()) return null;
+    const dir = await this.ensureLiveDir();
+    const pam = encodePamRgba(map.width, map.height, map.rgba);
+    const fileName = `map-${mapKey}-v${map.version}.pam`;
+    await writeFile(join(dir, fileName), pam);
+
+    if (this.lastFlatMapFile !== null && this.lastFlatMapFile !== fileName) {
+      const prev = this.lastFlatMapFile;
+      unlink(join(dir, prev)).catch(() => {});
+    }
+    this.lastFlatMapFile = fileName;
+
+    return {
+      path: liveRelPath(fileName),
+      bytes: pam.length,
     };
-    this.onionBundles.set(key, bundle);
-    return bundle;
+  }
+
+  /** Removes tracked live frame and flat-map preview files from disk when the Debug view closes. */
+  cleanupLiveFrames(): void {
+    if (checking() || !this.liveDirReady) return;
+    const dir = absLiveDir();
+    while (this.liveFrameRing.length > 0) {
+      const stale = this.liveFrameRing.pop();
+      if (stale !== undefined) {
+        unlink(join(dir, stale)).catch(() => {});
+      }
+    }
+    if (this.lastFlatMapFile !== null) {
+      const prev = this.lastFlatMapFile;
+      this.lastFlatMapFile = null;
+      unlink(join(dir, prev)).catch(() => {});
+    }
   }
 
   private async preparePlanetSizes(
@@ -368,6 +295,15 @@ export class GeneratedBodyAssetStore {
     return dir;
   }
 
+  private async ensureLiveDir(): Promise<string> {
+    const dir = absLiveDir();
+    if (!this.liveDirReady) {
+      await mkdir(dir, { recursive: true });
+      this.liveDirReady = true;
+    }
+    return dir;
+  }
+
   private async writeOnce(fileName: string, data: Uint8Array): Promise<string> {
     const rel = relPath(fileName);
     if (this.written.has(fileName)) return rel;
@@ -401,30 +337,32 @@ function absDataDir(): string {
   return join(appHome(), 'data', 'simian-space', 'bodies');
 }
 
+function absLiveDir(): string {
+  return join(appHome(), 'data', 'simian-space', 'live');
+}
+
 function relPath(fileName: string): string {
   return `${DATA_REL_DIR}/${fileName}`;
 }
 
-function utf8Bytes(text: string): Uint8Array {
-  const bytes: number[] = [];
-  for (let i = 0; i < text.length; i += 1) {
-    const c = text.charCodeAt(i);
-    if (c < 0x80) {
-      bytes.push(c);
-    } else if (c < 0x800) {
-      bytes.push(0xc0 | (c >> 6), 0x80 | (c & 0x3f));
-    } else {
-      bytes.push(0xe0 | (c >> 12), 0x80 | ((c >> 6) & 0x3f), 0x80 | (c & 0x3f));
-    }
-  }
-  return new Uint8Array(bytes);
+function liveRelPath(fileName: string): string {
+  return `${LIVE_REL_DIR}/${fileName}`;
 }
 
-/** Monochrome orbital ring and moon dot SVG for native `svg(path).spin(periodMs)`. */
+function utf8Bytes(text: string): Uint8Array {
+  const out = new Uint8Array(text.length);
+  for (let i = 0; i < text.length; i += 1) {
+    out[i] = text.charCodeAt(i) & 0xff;
+  }
+  return out;
+}
+
 function buildOrbitSpinSvg(): string {
-  return `<svg xmlns="http://www.w3.org/2000/svg" width="160" height="160" viewBox="0 0 160 160">
-  <circle cx="80" cy="80" r="68" fill="none" stroke="#ffffff" stroke-width="1.2" stroke-opacity="0.35"/>
-  <circle cx="148" cy="80" r="6.5" fill="#ffffff"/>
-  <circle cx="148" cy="80" r="10" fill="#ffffff" fill-opacity="0.22"/>
-</svg>`;
+  return [
+    '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 100 100">',
+    '  <circle cx="50" cy="50" r="42" fill="none" stroke="currentColor" stroke-width="1.4" stroke-dasharray="4 6" opacity="0.5"/>',
+    '  <path d="M 50 8 A 42 42 0 0 1 86.37 29" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"/>',
+    '  <circle cx="50" cy="8" r="3.4" fill="currentColor"/>',
+    '</svg>',
+  ].join('\n');
 }
