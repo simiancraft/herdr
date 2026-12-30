@@ -1,4 +1,4 @@
-import type { InputState } from 'gpui-base';
+import type { InputState, ScrollHandle } from 'gpui-base';
 import { h_flex, v_flex } from 'gpui-base';
 import type { Context, NativeElement } from 'gpui-kit';
 import { div } from 'gpui-kit';
@@ -56,11 +56,13 @@ export interface FactoryViewProps {
   family: FamilySummary | null;
   canvasWidth: number;
   canvasHeight: number;
+  scrollHandle?: ScrollHandle | null | undefined;
   nowMs: number;
   handlers: FactoryViewHandlers;
 }
 
 interface FactoryWorkspaceZones {
+  scrollHandle?: ScrollHandle | null | undefined;
   pauseBannerZone: NativeElement | null;
   statusBannerZone: NativeElement | null;
   cacheNoticeZone: NativeElement | null;
@@ -74,14 +76,19 @@ interface FactoryWorkspaceZones {
 
 /** Named-zone layout for the routed factory production flow view. */
 export function factoryWorkspaceLayout(zones: FactoryWorkspaceZones): NativeElement {
-  return v_flex()
+  const root = v_flex()
+    .id('factory-canvas-scroll')
     .w_full()
     .flex_1()
     .min_h(0)
     .overflow_y_scrollbar()
     .px(20)
     .py(16)
-    .gap(12)
+    .gap(12);
+  if (zones.scrollHandle) {
+    root.track_scroll(zones.scrollHandle);
+  }
+  return root
     .when(zones.pauseBannerZone !== null, (el) =>
       zones.pauseBannerZone ? el.child(zones.pauseBannerZone) : el,
     )

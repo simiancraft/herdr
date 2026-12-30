@@ -817,6 +817,7 @@ function renderReadyFactory(
       : null;
 
   return factoryWorkspaceLayout({
+    scrollHandle: props.scrollHandle ?? null,
     pauseBannerZone,
     statusBannerZone,
     cacheNoticeZone,

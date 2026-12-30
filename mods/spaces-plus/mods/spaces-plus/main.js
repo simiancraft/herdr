@@ -9873,7 +9873,11 @@ import { div as div8 } from "gpui-kit";
 import { h_flex as h_flex7, v_flex as v_flex5 } from "gpui-base";
 import { div as div7 } from "gpui-kit";
 function factoryWorkspaceLayout(zones) {
-  return v_flex5().w_full().flex_1().min_h(0).overflow_y_scrollbar().px(20).py(16).gap(12).when(
+  const root = v_flex5().id("factory-canvas-scroll").w_full().flex_1().min_h(0).overflow_y_scrollbar().px(20).py(16).gap(12);
+  if (zones.scrollHandle) {
+    root.track_scroll(zones.scrollHandle);
+  }
+  return root.when(
     zones.pauseBannerZone !== null,
     (el) => zones.pauseBannerZone ? el.child(zones.pauseBannerZone) : el
   ).when(
@@ -10672,6 +10676,7 @@ function renderReadyFactory(props2, factory, fetchedAtMs, statusBannerZone) {
   const cacheNoticeText = props2.cacheNotice ?? null;
   const cacheNoticeZone = cacheNoticeText !== null ? div10().id("factory-cache-notice").w_full().min_w(0).px(12).py(6).bg(t.pausedFill).border(1).border_color(t.paused).whitespace_normal().text_size(12).text_color(t.textMuted).child(cacheNoticeText) : null;
   return factoryWorkspaceLayout({
+    scrollHandle: props2.scrollHandle ?? null,
     pauseBannerZone,
     statusBannerZone,
     cacheNoticeZone,
@@ -13474,6 +13479,7 @@ var SpacesPlus = class extends View {
   laneSearchInput = null;
   boardUrlInput = null;
   inspectorScrollHandle = null;
+  factoryScrollHandle = null;
   laneScrollHandle = null;
   clockTask = null;
   syncingFilterInput = false;
@@ -13775,6 +13781,7 @@ var SpacesPlus = class extends View {
       this.focusHandle.focus();
     }
     this.inspectorScrollHandle = ScrollHandle.new();
+    this.factoryScrollHandle = ScrollHandle.new();
     this.laneScrollHandle = VirtualListScrollHandle.new();
     this.laneSearchInput = InputState.new({ placeholder: "Filter cards by #, title, or wait..." });
     this.laneSearchInput.on("change", (_e, innerCx) => {
@@ -13814,6 +13821,8 @@ var SpacesPlus = class extends View {
     this.factoryLoader.close();
     this.inspectorScrollHandle?.release();
     this.inspectorScrollHandle = null;
+    this.factoryScrollHandle?.release();
+    this.factoryScrollHandle = null;
     this.laneScrollHandle?.release();
     this.laneScrollHandle = null;
     this.laneSearchInput = null;
@@ -13886,12 +13895,19 @@ var SpacesPlus = class extends View {
       this.syncingFilterInput = false;
     }
   }
-  syncLaneScroll(prev, next, index) {
+  syncLaneScroll(prev, next, snapshot, index) {
     const prevKey = selectionSubjectKey(prev.selection);
     const nextKey = selectionSubjectKey(next.selection);
     const subjectChanged = prevKey !== nextKey;
     if (subjectChanged && next.selection.kind !== "none") {
       this.inspectorScrollHandle?.scroll_to_item(next.inspectorScrollIndex ?? 0);
+    }
+    const prevCam = cameraFields(prev.camera);
+    const nextCam = cameraFields(next.camera);
+    const prevFactoryId = activeFactory(snapshot, index, prevCam.factoryId)?.id ?? null;
+    const nextFactoryId = activeFactory(snapshot, index, nextCam.factoryId)?.id ?? null;
+    if (nextCam.tab === "factories" && (next.narrowFactoryBranch !== prev.narrowFactoryBranch || prevCam.tab === "factories" && nextFactoryId !== prevFactoryId)) {
+      this.factoryScrollHandle?.scroll_to_item(0);
     }
     if (next.selection.kind !== "station" && next.selection.kind !== "unclassified") {
       return;
@@ -13928,7 +13944,7 @@ var SpacesPlus = class extends View {
     if (next.laneFilter !== prev.laneFilter) {
       this.syncFilterInput(next.laneFilter);
     }
-    this.syncLaneScroll(prev, next, index);
+    this.syncLaneScroll(prev, next, snapshot, index);
     if (action.type === "toggle-demo" && !next.demoMode && this.factoryLoader.maybeAutoRefresh(loaderHost(cx), Date.now())) {
       return;
     }
@@ -14096,6 +14112,7 @@ var SpacesPlus = class extends View {
       family: boardFamily,
       canvasWidth,
       canvasHeight,
+      scrollHandle: this.factoryScrollHandle,
       nowMs: this.nowMs,
       handlers: this.factoryHandlers
     }) : cam.tab === "agents" ? renderAgentsTab({

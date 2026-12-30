@@ -324,15 +324,24 @@ export async function installKitStandin(): Promise<void> {
     scroll_to_bottom: () => {},
     release: () => true,
   });
-  const makeScrollHandle = () => ({
-    offset: () => ({ x: 0, y: scrollMock.offsetY }),
-    content_size: () => ({ width: 372, height: scrollMock.contentHeight }),
-    viewport_size: () => ({ width: 372, height: scrollMock.viewportHeight }),
-    scroll_to_item: (index: number) => {
-      scrollMock.inspectorScrollToCalls.push(index);
-    },
-    release: () => true,
-  });
+  const makeScrollHandle = () => {
+    const handle = {
+      scrollToCalls: [] as number[],
+      released: false,
+      offset: () => ({ x: 0, y: scrollMock.offsetY }),
+      content_size: () => ({ width: 372, height: scrollMock.contentHeight }),
+      viewport_size: () => ({ width: 372, height: scrollMock.viewportHeight }),
+      scroll_to_item: (index: number) => {
+        handle.scrollToCalls.push(index);
+        scrollMock.inspectorScrollToCalls.push(index);
+      },
+      release: () => {
+        handle.released = true;
+        return true;
+      },
+    };
+    return handle;
+  };
   // Always bind globalThis.window to THIS module instance's stand-in counters.
   // Under Bun 1.5+, each test file evaluates its own kit-standin module while globalThis
   // persists across files; skipping when window was already defined left paint_path bound

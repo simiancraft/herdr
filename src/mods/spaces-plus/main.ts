@@ -112,6 +112,7 @@ export default class SpacesPlus extends View {
   private laneSearchInput: InputState | null = null;
   private boardUrlInput: InputState | null = null;
   private inspectorScrollHandle: ScrollHandle | null = null;
+  private factoryScrollHandle: ScrollHandle | null = null;
   private laneScrollHandle: VirtualListScrollHandle | null = null;
   private clockTask: Task | null = null;
   private syncingFilterInput = false;
@@ -476,6 +477,7 @@ export default class SpacesPlus extends View {
     }
 
     this.inspectorScrollHandle = ScrollHandle.new();
+    this.factoryScrollHandle = ScrollHandle.new();
     this.laneScrollHandle = VirtualListScrollHandle.new();
 
     this.laneSearchInput = InputState.new({ placeholder: 'Filter cards by #, title, or wait...' });
@@ -520,6 +522,8 @@ export default class SpacesPlus extends View {
     this.factoryLoader.close();
     this.inspectorScrollHandle?.release();
     this.inspectorScrollHandle = null;
+    this.factoryScrollHandle?.release();
+    this.factoryScrollHandle = null;
     this.laneScrollHandle?.release();
     this.laneScrollHandle = null;
     this.laneSearchInput = null;
@@ -612,7 +616,12 @@ export default class SpacesPlus extends View {
     }
   }
 
-  private syncLaneScroll(prev: NavState, next: NavState, index: SnapshotIndex): void {
+  private syncLaneScroll(
+    prev: NavState,
+    next: NavState,
+    snapshot: SpacesPlusSnapshot,
+    index: SnapshotIndex,
+  ): void {
     const prevKey = selectionSubjectKey(prev.selection);
     const nextKey = selectionSubjectKey(next.selection);
     const subjectChanged = prevKey !== nextKey;
@@ -621,6 +630,18 @@ export default class SpacesPlus extends View {
     // the clicked item's index when returning via Back from a followed blocker or parent.
     if (subjectChanged && next.selection.kind !== 'none') {
       this.inspectorScrollHandle?.scroll_to_item(next.inspectorScrollIndex ?? 0);
+    }
+
+    const prevCam = cameraFields(prev.camera);
+    const nextCam = cameraFields(next.camera);
+    const prevFactoryId = activeFactory(snapshot, index, prevCam.factoryId)?.id ?? null;
+    const nextFactoryId = activeFactory(snapshot, index, nextCam.factoryId)?.id ?? null;
+    if (
+      nextCam.tab === 'factories' &&
+      (next.narrowFactoryBranch !== prev.narrowFactoryBranch ||
+        (prevCam.tab === 'factories' && nextFactoryId !== prevFactoryId))
+    ) {
+      this.factoryScrollHandle?.scroll_to_item(0);
     }
 
     if (next.selection.kind !== 'station' && next.selection.kind !== 'unclassified') {
@@ -672,7 +693,7 @@ export default class SpacesPlus extends View {
     if (next.laneFilter !== prev.laneFilter) {
       this.syncFilterInput(next.laneFilter);
     }
-    this.syncLaneScroll(prev, next, index);
+    this.syncLaneScroll(prev, next, snapshot, index);
     if (
       action.type === 'toggle-demo' &&
       !next.demoMode &&
@@ -890,6 +911,7 @@ export default class SpacesPlus extends View {
               family: boardFamily,
               canvasWidth,
               canvasHeight,
+              scrollHandle: this.factoryScrollHandle,
               nowMs: this.nowMs,
               handlers: this.factoryHandlers,
             })
