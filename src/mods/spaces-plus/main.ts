@@ -381,7 +381,14 @@ export default class SpacesPlus extends View {
     }),
     onAssistAgent: this.guardClick((body: Body, cx: Context) => {
       if (!bodyActions(body, this.currentMode(), this.isReplaying()).assist.available) return;
-      this.recordCommandResult('Assist', assistTerminal(body, this.modProps.overlay), cx);
+      this.recordCommandResult(
+        'Assist',
+        assistTerminal(body, this.modProps.overlay, {
+          width: this.viewportWidth,
+          height: this.viewportHeight,
+        }),
+        cx,
+      );
     }),
     onFocusAgent: this.guardClick((body: Body, cx: Context) => {
       if (!bodyActions(body, this.currentMode(), this.isReplaying()).focus.available) return;

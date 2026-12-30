@@ -1323,7 +1323,7 @@ describe('io/commands overlay failure ordering', () => {
         return null;
       },
       openOverlay: (opts) => {
-        events.push(`openOverlay:${opts.key ?? ''}`);
+        events.push(`openOverlay:${opts.key ?? ''}:${String(opts.width)}x${String(opts.height)}`);
         return 'win-1';
       },
       closeOverlay: (id) => {
@@ -1336,8 +1336,31 @@ describe('io/commands overlay failure ordering', () => {
     expect(events).toEqual(['run:terminal.peek:t7', 'closeOverlay:ov-1']);
 
     events.length = 0;
-    expect(assistTerminal({ address: 't7' }, 'ov-2', okDeps)).toEqual({ data: true, error: null });
-    expect(events).toEqual(['openOverlay:spaces-plus-assist-t7', 'closeOverlay:ov-2']);
+    expect(assistTerminal({ address: 't7' }, 'ov-2', { width: 1600, height: 960 }, okDeps)).toEqual(
+      { data: true, error: null },
+    );
+    expect(events).toEqual(['openOverlay:spaces-plus-assist-t7:780x520', 'closeOverlay:ov-2']);
+
+    // Compact 650x535 viewport caps Assist overlay to viewport minus margins
+    events.length = 0;
+    expect(assistTerminal({ address: 't7' }, 'ov-2b', { width: 650, height: 535 }, okDeps)).toEqual(
+      { data: true, error: null },
+    );
+    expect(events).toEqual(['openOverlay:spaces-plus-assist-t7:602x487', 'closeOverlay:ov-2b']);
+
+    // Narrow pane / unknown viewport passes 0.9 window share instead of undersized or overflowing pixels
+    events.length = 0;
+    expect(assistTerminal({ address: 't7' }, 'ov-2c', { width: 400, height: 900 }, okDeps)).toEqual(
+      { data: true, error: null },
+    );
+    expect(events).toEqual(['openOverlay:spaces-plus-assist-t7:0.9x520', 'closeOverlay:ov-2c']);
+
+    events.length = 0;
+    expect(assistTerminal({ address: 't7' }, 'ov-2d', null, okDeps)).toEqual({
+      data: true,
+      error: null,
+    });
+    expect(events).toEqual(['openOverlay:spaces-plus-assist-t7:0.9x0.9', 'closeOverlay:ov-2d']);
 
     events.length = 0;
     expect(focusTerminal({ address: 't7', paneId: 'pane-1' }, 'ov-3', okDeps)).toEqual({
@@ -1371,7 +1394,7 @@ describe('io/commands overlay failure ordering', () => {
       data: null,
       error: 'terminal gone',
     });
-    expect(assistTerminal({ address: 't7' }, 'ov-stay', failDeps)).toEqual({
+    expect(assistTerminal({ address: 't7' }, 'ov-stay', null, failDeps)).toEqual({
       data: null,
       error: 'overlay refused',
     });
@@ -1425,7 +1448,7 @@ describe('io/commands overlay failure ordering', () => {
     expect(ERROR_TERMINAL_NOT_RUNNING).toBe('This terminal is no longer running.');
 
     const peekMissing = peekTerminal({ address: 't7' }, 'ov-1', missingDeps);
-    const assistMissing = assistTerminal({ address: 't7' }, 'ov-2', missingDeps);
+    const assistMissing = assistTerminal({ address: 't7' }, 'ov-2', null, missingDeps);
     const focusPaneMissing = focusTerminal({ address: 't7', paneId: 'p1' }, 'ov-3', missingDeps);
     const focusPanelessMissing = focusTerminal(
       { address: 't7', paneId: null },
@@ -1467,7 +1490,9 @@ describe('io/commands overlay failure ordering', () => {
       [{ address: 'vps/t7', status: 'working' }],
     );
     expect(peekTerminal({ address: 'vps/t7' }, 'ov-5', finishedDeps)).toEqual(expectedMissing);
-    expect(assistTerminal({ address: 'vps/t7' }, 'ov-6', finishedDeps)).toEqual(expectedMissing);
+    expect(assistTerminal({ address: 'vps/t7' }, 'ov-6', null, finishedDeps)).toEqual(
+      expectedMissing,
+    );
     expect(focusTerminal({ address: 'vps/t7', paneId: 'p1' }, 'ov-7', finishedDeps)).toEqual(
       expectedMissing,
     );
@@ -1484,7 +1509,7 @@ describe('io/commands overlay failure ordering', () => {
       data: true,
       error: null,
     });
-    expect(assistTerminal({ address: 't-fb' }, 'ov-fb-2', fallbackDeps)).toEqual({
+    expect(assistTerminal({ address: 't-fb' }, 'ov-fb-2', null, fallbackDeps)).toEqual({
       data: true,
       error: null,
     });
@@ -1517,7 +1542,7 @@ describe('io/commands overlay failure ordering', () => {
       data: true,
       error: null,
     });
-    expect(assistTerminal({ address: 'vps/t7' }, 'ov-9', presentDeps)).toEqual({
+    expect(assistTerminal({ address: 'vps/t7' }, 'ov-9', null, presentDeps)).toEqual({
       data: true,
       error: null,
     });
