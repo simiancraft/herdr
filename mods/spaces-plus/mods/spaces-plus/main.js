@@ -4266,16 +4266,18 @@ function renderInspector(props2) {
       return renderEventInspector(props2, resolved.event);
   }
 }
-function inspectorFrame(props2, title, subtitle, body, footer) {
+function inspectorHeader(props2, title, subtitle) {
   const { t, handlers } = props2;
+  return h_flex6().w_full().h(64).flex_none().px(16).items_center().justify_between().gap(10).child(
+    v_flex4().flex_1().min_w(0).gap(3).child(div5().text_size(17).font_semibold().text_color(t.text).truncate().child(title)).child(div5().text_size(12).text_color(t.textDim).truncate().child(subtitle))
+  ).child(
+    h_flex6().id("inspector-close").w(28).h(28).items_center().justify_center().cursor_pointer().tooltip("Close inspector (Esc)").hover((s) => s.bg(t.hoverBg)).on_click((_e, cx) => handlers.onCloseInspector(cx)).child(svg2(ICONS.close).size(15).flex_none().text_color(t.textMuted))
+  );
+}
+function inspectorFrame(props2, title, subtitle, body, footer) {
+  const { t } = props2;
   const scrollHandle = props2.inspectorScrollHandle ?? null;
-  return v_flex4().w(INSPECTOR_W).h_full().flex_none().bg(t.panelDenseBg).border_l(1).border_color(t.hairline).child(
-    h_flex6().w_full().px(16).py(13).items_start().justify_between().gap(10).child(
-      v_flex4().flex_1().min_w(0).gap(3).child(div5().text_size(17).font_semibold().text_color(t.text).truncate().child(title)).child(div5().text_size(12).text_color(t.textDim).truncate().child(subtitle))
-    ).child(
-      h_flex6().id("inspector-close").w(28).h(28).items_center().justify_center().cursor_pointer().tooltip("Close inspector (Esc)").hover((s) => s.bg(t.hoverBg)).on_click((_e, cx) => handlers.onCloseInspector(cx)).child(svg2(ICONS.close).size(15).flex_none().text_color(t.textMuted))
-    )
-  ).child(hairlineH(t)).child(
+  return v_flex4().w(INSPECTOR_W).h_full().flex_none().bg(t.panelDenseBg).border_l(1).border_color(t.hairline).child(inspectorHeader(props2, title, subtitle)).child(hairlineH(t)).child(
     v_flex4().id("inspector-body-scroll").w_full().flex_1().min_h(0).overflow_y_scrollbar().when(scrollHandle !== null, (el) => scrollHandle ? el.track_scroll(scrollHandle) : el).p(16).gap(14).children(body)
   ).when(
     footer !== void 0,
@@ -4664,28 +4666,19 @@ function renderStationInspector(props2, factory, factoryIndex, station, allLaneC
     ...family.parentIssueId !== null ? [family.parentIssueId] : [],
     ...family.childIssueIds
   ]) : null;
-  const body = [];
+  const presenceNote = station ? formatPresenceNote(station.presence) : null;
+  const summaryParts = [];
   if (station) {
-    const presenceNote = formatPresenceNote(station.presence);
     if (presenceNote !== null) {
-      body.push(
-        v_flex4().p(10).gap(4).bg(station.presence === "board-only" ? t.discrepancyFill : t.cardBg).border_l(2).border_color(station.presence === "board-only" ? t.discrepancy : t.borderStrong).child(
+      summaryParts.push(
+        v_flex4().p(8).gap(3).bg(station.presence === "board-only" ? t.discrepancyFill : t.cardBg).border_l(2).border_color(station.presence === "board-only" ? t.discrepancy : t.borderStrong).child(
           div5().text_size(11).font_semibold().text_color(station.presence === "board-only" ? t.discrepancy : t.textMuted).child(presenceNote.title)
-        ).child(div5().text_size(12.5).text_color(t.text).child(presenceNote.detail))
+        ).child(div5().text_size(12).text_color(t.text).child(presenceNote.detail))
       );
     }
-  }
-  body.push(
-    v_flex4().gap(6).child(
-      sectionEyebrow(t, "Station Queue", `${filtered.length} of ${allLaneCards.length} shown`)
-    ).child(
-      div5().w_full().px(9).py(6).bg(t.cardBg).border(1).border_color(t.borderStrong).text_size(12.5).text_color(t.text).child(Input.new(laneSearchInput))
-    )
-  );
-  if (station) {
     const flowKnown = station.metrics.arrivals !== null && station.metrics.departures !== null;
-    body.push(
-      v_flex4().gap(5).child(
+    summaryParts.push(
+      v_flex4().gap(4).child(
         kvRow(
           t,
           "Flow (arr / exit)",
@@ -4709,11 +4702,11 @@ function renderStationInspector(props2, factory, factoryIndex, station, allLaneC
       )
     );
     if (station.exits.length > 0) {
-      body.push(
+      summaryParts.push(
         hairlineH(t),
-        v_flex4().gap(5).child(sectionEyebrow(t, "Legal Exits (Blueprint)")).children(
+        v_flex4().gap(4).child(sectionEyebrow(t, "Legal Exits (Blueprint)")).children(
           station.exits.map(
-            (ex) => h_flex6().py(3).justify_between().gap(8).text_size(12).child(div5().text_color(t.text).child(`-> ${ex.label}`)).child(div5().text_color(t.textDim).truncate().child(ex.condition))
+            (ex) => h_flex6().py(2).justify_between().gap(8).text_size(11.5).child(div5().text_color(t.text).child(`-> ${ex.label}`)).child(div5().text_color(t.textDim).truncate().child(ex.condition))
           )
         )
       );
@@ -4726,40 +4719,54 @@ function renderStationInspector(props2, factory, factoryIndex, station, allLaneC
   );
   let totalLaneHeight = 0;
   for (const h of rowHeights) totalLaneHeight += h;
-  const maxListHeight = Math.max(220, props2.canvasHeight - 280);
-  const laneListHeight = Math.min(maxListHeight, Math.max(64, totalLaneHeight));
+  const summaryCap = station === null ? 0 : presenceNote !== null || station.exits.length > 0 ? 156 : 84;
+  const fixedUpperHeight = 65 + (summaryCap > 0 ? summaryCap + 1 : 0) + 77 + 16;
+  const availableQueueHeight = Math.max(160, props2.canvasHeight - fixedUpperHeight);
+  const laneListHeight = Math.min(availableQueueHeight, Math.max(64, totalLaneHeight));
   const laneScrollHandle = props2.laneScrollHandle ?? null;
-  body.push(
-    hairlineH(t),
-    filtered.length > 0 ? v_flex4().relative().w_full().h(laneListHeight).child(
-      v_virtual_list(
-        "station-lane-rows",
-        filtered.length,
-        rowHeights,
-        (idx) => filtered[idx]?.id ?? String(idx),
-        (range) => filtered.slice(range.start, range.end).map(
-          (card, offset) => renderLaneRow(
-            t,
-            card,
-            rowHeights[range.start + offset] ?? LANE_ROW_COMPACT_H,
-            familyIdSet,
-            nowMs
-          )
-        )
-      ).size_full().when(
-        laneScrollHandle !== null,
-        (el) => laneScrollHandle ? el.track_scroll(laneScrollHandle) : el
-      ).on_item_click(
-        (cardId, cx) => handlers.onSelectIssue(factory.id, cardId, fromStationId, cx)
-      )
-    ).child(Scrollbar.vertical("station-lane-rows").absolute().inset_0()) : div5().text_size(12.5).text_color(t.textDim).child(emptyLaneText)
-  );
   const subtitle = station?.presence === "blueprint-only" ? `${factory.name} · Unavailable on board` : `${factory.name} · ${allLaneCards.length} recorded cards`;
-  return inspectorFrame(
-    props2,
-    isUnclassified ? "Station: Unclassified" : `${station?.code ?? ""} · ${station?.label ?? ""}`,
-    subtitle,
-    body
+  return v_flex4().w(INSPECTOR_W).h_full().flex_none().bg(t.panelDenseBg).border_l(1).border_color(t.hairline).child(
+    inspectorHeader(
+      props2,
+      isUnclassified ? "Station: Unclassified" : `${station?.code ?? ""} · ${station?.label ?? ""}`,
+      subtitle
+    )
+  ).child(hairlineH(t)).when(
+    summaryParts.length > 0,
+    (el) => el.child(
+      v_flex4().id("station-summary-scroll").w_full().flex_none().max_h(summaryCap).overflow_y_scrollbar().px(16).py(10).gap(8).children(summaryParts)
+    ).child(hairlineH(t))
+  ).child(
+    v_flex4().w_full().h(76).flex_none().justify_center().px(16).gap(6).child(
+      sectionEyebrow(t, "Station Queue", `${filtered.length} of ${allLaneCards.length} shown`)
+    ).child(
+      div5().w_full().px(9).py(6).bg(t.cardBg).border(1).border_color(t.borderStrong).text_size(12.5).text_color(t.text).child(Input.new(laneSearchInput))
+    )
+  ).child(hairlineH(t)).child(
+    v_flex4().w_full().flex_1().min_h(0).px(16).py(8).child(
+      filtered.length > 0 ? v_flex4().relative().w_full().h(laneListHeight).child(
+        v_virtual_list(
+          "station-lane-rows",
+          filtered.length,
+          rowHeights,
+          (idx) => filtered[idx]?.id ?? String(idx),
+          (range) => filtered.slice(range.start, range.end).map(
+            (card, offset) => renderLaneRow(
+              t,
+              card,
+              rowHeights[range.start + offset] ?? LANE_ROW_COMPACT_H,
+              familyIdSet,
+              nowMs
+            )
+          )
+        ).size_full().when(
+          laneScrollHandle !== null,
+          (el) => laneScrollHandle ? el.track_scroll(laneScrollHandle) : el
+        ).on_item_click(
+          (cardId, cx) => handlers.onSelectIssue(factory.id, cardId, fromStationId, cx)
+        )
+      ).child(Scrollbar.vertical("station-lane-rows").absolute().inset_0()) : div5().text_size(12.5).text_color(t.textDim).child(emptyLaneText)
+    )
   );
 }
 function renderLaneRow(t, card, rowHeight, familyIdSet, nowMs) {
