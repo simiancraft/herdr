@@ -38,10 +38,12 @@ const { renderAgentsTab } = await importMod<{
     canvasHeight: number,
   ) => RecordedNode;
 }>('ui/agents.ts');
-const { renderLeftRail, renderBottomBar } = await importMod<{
+const { renderLeftRail } = await importMod<{
   renderLeftRail: (props: Record<string, unknown>) => RecordedNode;
+}>('ui/shell/rail.ts');
+const { renderBottomBar } = await importMod<{
   renderBottomBar: (props: Record<string, unknown>) => RecordedNode;
-}>('ui/shell.ts');
+}>('ui/shell/bottom-bar.ts');
 const { renderEventsTab } = await importMod<{
   renderEventsTab: (
     t: Record<string, string>,

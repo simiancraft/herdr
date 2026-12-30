@@ -88,12 +88,9 @@ import { renderFactoryCanvas } from './ui/factory/index.ts';
 import type { FactoryConfigControls } from './ui/factory/layout.ts';
 import { renderInspector } from './ui/inspector/index.ts';
 import { computeCanvasBudget, computeSkyCover, workspaceLayout } from './ui/layout.ts';
-import {
-  renderActionNoticeBar,
-  renderBottomBar,
-  renderLeftRail,
-  renderTopBar,
-} from './ui/shell.ts';
+import { renderActionNoticeBar, renderBottomBar } from './ui/shell/bottom-bar.ts';
+import { renderLeftRail } from './ui/shell/rail.ts';
+import { renderTopBar } from './ui/shell/top-bar.ts';
 import { uiTokens } from './ui/theme.ts';
 import { renderUniverseCanvas } from './ui/universe/index.ts';
 
