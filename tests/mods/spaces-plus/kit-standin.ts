@@ -1,0 +1,250 @@
+/**
+ * Generic recording stand-in for `gpui-kit`, `gpui-base`, and `herdr` under `bun test`.
+ *
+ * Any builder call chains and is recorded on the node; ids, text children, tooltips,
+ * conditional branches (`when` / `when_some`), virtual-list row callbacks, and event
+ * handlers are captured into a plain JS tree.
+ *
+ * What this stand-in CANNOT see:
+ * - layout geometry, flex/wrap/overflow, truncation, clipping, or z-order
+ * - font metrics, rasterization, pixel colors, or visual contrast
+ * - real GPUI focus/scroll/animation scheduling or Herdr host IPC semantics
+ *
+ * Production views stay typed against the real `types/*.d.ts` declarations (`tsc -p src`).
+ */
+
+import { mock } from 'bun:test';
+import { join } from 'node:path';
+
+type Handler = (...args: unknown[]) => unknown;
+
+export interface RecordedNode {
+  kind: string;
+  idName: string | null;
+  isAbsolute: boolean;
+  texts: string[];
+  tooltipText: string | null;
+  childNodes: RecordedNode[];
+  calls: Array<{ method: string; args: unknown[] }>;
+  onClick: Handler | null;
+  click: Handler | null;
+  onItemClick: Handler | null;
+  onSizeChange: Handler | null;
+  mouseDown: Map<string, Handler>;
+  mouseUp: Map<string, Handler>;
+  scrollWheel: Handler | null;
+}
+
+function appendChild(node: RecordedNode, value: unknown): void {
+  if (value === null || value === undefined || typeof value === 'boolean') return;
+  if (typeof value === 'string' || typeof value === 'number') {
+    const text = String(value);
+    if (text.length > 0) node.texts.push(text);
+    return;
+  }
+  if (Array.isArray(value)) {
+    for (const item of value) appendChild(node, item);
+    return;
+  }
+  if (typeof value === 'object') node.childNodes.push(value as RecordedNode);
+}
+
+export function createNode(kind: string): RecordedNode & Record<string, unknown> {
+  const node: RecordedNode = {
+    kind,
+    idName: null,
+    isAbsolute: false,
+    texts: [],
+    tooltipText: null,
+    childNodes: [],
+    calls: [],
+    onClick: null,
+    click: null,
+    onItemClick: null,
+    onSizeChange: null,
+    mouseDown: new Map(),
+    mouseUp: new Map(),
+    scrollWheel: null,
+  };
+  const put = <K extends keyof RecordedNode>(
+    key: K,
+    coerce: (v: unknown) => RecordedNode[K],
+  ): Handler => {
+    return (v) => {
+      node[key] = coerce(v);
+      return proxy;
+    };
+  };
+  const chain = (fn: Handler): Handler => {
+    return (...args) => {
+      fn(...args);
+      return proxy;
+    };
+  };
+  const handlers: Record<string, Handler> = {
+    id: put('idName', String),
+    absolute: put('isAbsolute', () => true),
+    tooltip: put('tooltipText', (v) => (typeof v === 'string' ? v : String(v))),
+    child: chain((v) => appendChild(node, v)),
+    children: chain((v) => appendChild(node, v)),
+    when: (cond, fn) => (cond ? (fn as Handler)(proxy) : proxy),
+    when_some: (v, fn) => (v !== null && v !== undefined ? (fn as Handler)(proxy, v) : proxy),
+    on_click: chain((fn) => {
+      node.onClick = fn as Handler;
+      node.click = fn as Handler;
+    }),
+    on_item_click: put('onItemClick', (fn) => fn as Handler),
+    on_size_change: put('onSizeChange', (fn) => fn as Handler),
+    on_mouse_down: chain((btn, fn) => node.mouseDown.set(String(btn), fn as Handler)),
+    on_mouse_up: chain((btn, fn) => node.mouseUp.set(String(btn), fn as Handler)),
+    on_scroll_wheel: put('scrollWheel', (fn) => fn as Handler),
+  };
+  const proxy: Record<string, unknown> = new Proxy(node as unknown as Record<string, unknown>, {
+    get(target, prop) {
+      if (typeof prop === 'symbol') return Reflect.get(target, prop);
+      if (prop === 'then') return undefined;
+      if (prop in handlers) return handlers[prop];
+      if (prop in target) return target[prop];
+      return (...args: unknown[]) => {
+        node.calls.push({ method: prop, args });
+        return proxy;
+      };
+    },
+  });
+  return proxy as RecordedNode & Record<string, unknown>;
+}
+
+const defaultHerdrMock = () => ({
+  agents: (): readonly unknown[] => [],
+  appHome: (): string => '/home/me/.config/herdr-app',
+  checking: (): boolean => false,
+  closeOverlay: (_id: string): unknown => null,
+  exec: async (..._args: unknown[]) => ({ code: 1, stdout: '', stderr: 'unexpected default exec' }),
+  machines: (): readonly unknown[] => [],
+  openOverlay: (_spec: unknown): string => 'overlay-id',
+  panes: (): readonly unknown[] => [],
+  props: (): Record<string, unknown> => ({}),
+  readTextFile: async (_path: string): Promise<string | null> => null,
+  run: (_cmd: string, _args?: unknown): unknown => null,
+  spaces: (): readonly unknown[] => [],
+  terminals: (): readonly unknown[] => [],
+  theme: (): Record<string, string> => ({}),
+  window: (): { visible: boolean } | null => ({ visible: true }),
+  writeTextFile: async (_p: string, _t: string, _e: string | null): Promise<null> => null,
+});
+
+export type HerdrMockState = ReturnType<typeof defaultHerdrMock>;
+export const herdrMock: HerdrMockState = defaultHerdrMock();
+export const resetHerdrMock = (): void => {
+  Object.assign(herdrMock, defaultHerdrMock());
+};
+
+export function makeFakeInputState() {
+  let current = '';
+  return {
+    value: () => current,
+    set_value: (next: string) => {
+      current = next;
+    },
+    on: () => {},
+    focus: () => {},
+    blur: () => {},
+  };
+}
+
+export async function installKitStandin(): Promise<void> {
+  const mk = (kind: string) => () => createNode(kind);
+  const noopHandle = () => ({ scroll_to_item: () => {}, release: () => {} });
+  await mock.module('gpui-kit', () => ({
+    div: mk('div'),
+    svg: mk('svg'),
+    image: mk('image'),
+    PathBuilder: class {
+      move_to = () => this;
+      line_to = () => this;
+      stroke = () => this;
+      build = () => createNode('path');
+    },
+    View: class {
+      init(_p: unknown, _cx: unknown) {}
+      close(_cx: unknown) {}
+      render(): unknown {
+        return createNode('empty');
+      }
+    },
+  }));
+  await mock.module('gpui-base', () => ({
+    h_flex: mk('h_flex'),
+    v_flex: mk('v_flex'),
+    Input: { new: mk('Input') },
+    Scrollbar: { vertical: mk('Scrollbar'), horizontal: mk('Scrollbar') },
+    v_virtual_list: (
+      id: string,
+      count: number,
+      _h: number,
+      _k: (i: number) => string,
+      renderRange: (range: { start: number; end: number }) => unknown[],
+    ) => {
+      const node = createNode('v_virtual_list');
+      node.idName = id;
+      const end = Math.min(Math.max(0, count), 50);
+      if (end > 0) appendChild(node, renderRange({ start: 0, end }));
+      return node;
+    },
+    InputState: { new: makeFakeInputState },
+    ScrollHandle: { new: noopHandle },
+    VirtualListScrollHandle: { new: noopHandle },
+  }));
+  await mock.module('herdr', () =>
+    Object.fromEntries(
+      (Object.keys(herdrMock) as Array<keyof HerdrMockState>).map((k) => [
+        k,
+        (...args: unknown[]) => (herdrMock[k] as Handler)(...args),
+      ]),
+    ),
+  );
+}
+
+export const importMod = <T>(rel: string): Promise<T> =>
+  import(join(import.meta.dir, '../../../src/mods/spaces-plus', rel)) as Promise<T>;
+
+export const collectText = (root: RecordedNode): string[] => [
+  ...root.texts,
+  ...root.childNodes.flatMap(collectText),
+];
+
+export const collectTooltips = (root: RecordedNode): string[] => [
+  ...(root.tooltipText !== null ? [root.tooltipText] : []),
+  ...root.childNodes.flatMap(collectTooltips),
+];
+
+export function findById(root: RecordedNode, id: string): RecordedNode | null {
+  if (root.idName === id) return root;
+  for (const child of root.childNodes) {
+    const found = findById(child, id);
+    if (found !== null) return found;
+  }
+  return null;
+}
+
+export function lastCallArg(node: RecordedNode, method: string): unknown {
+  for (let i = node.calls.length - 1; i >= 0; i -= 1) {
+    if (node.calls[i]?.method === method) return node.calls[i]?.args[0];
+  }
+  return undefined;
+}
+
+export function makeFakeContext() {
+  const cx = {
+    notify: () => {},
+    stop_propagation: () => {},
+    focus_handle: () => ({ focus: () => {}, blur: () => {} }),
+    spawn: (run: (asyncCx: unknown) => Promise<void>) => {
+      run(cx).catch(() => {});
+      return { cancel: () => {} };
+    },
+    timer: { every: () => ({ cancel: () => {} }) },
+    open_url: () => {},
+  };
+  return cx;
+}

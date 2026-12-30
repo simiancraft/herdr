@@ -29,6 +29,7 @@ await mock.module('herdr', () => ({
   run: () => null,
   spaces: () => [],
   terminals: () => [],
+  theme: () => ({}),
   window: () => ({ visible: true }),
   writeTextFile: async () => null,
 }));
