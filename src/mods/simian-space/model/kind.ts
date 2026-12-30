@@ -1,5 +1,5 @@
 /**
- * Pure issue kind classifier for Simian Space (Architecture Rule 4).
+ * Pure issue kind classifier for Simian Space.
  * Imports ONLY `./types.ts` (zero `herdr` or `gpui-kit` imports) so `bun test` can verify it.
  *
  * Priority: native issue type, then repository labels, then a recognized Conventional-style
@@ -11,13 +11,13 @@ import type { IssueKind, KindSource } from './types.ts';
 
 type RecognizedKind = Exclude<IssueKind, 'unknown'>;
 
-export interface KindInput {
+interface KindInput {
   issueType?: string | null;
   labels?: readonly string[];
   title?: string | null;
 }
 
-export interface KindResult {
+interface KindResult {
   kind: IssueKind;
   kindSource: KindSource;
   conflict: boolean;

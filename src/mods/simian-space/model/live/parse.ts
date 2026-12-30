@@ -3,6 +3,7 @@
  * Imports ONLY canonical types from `../types.ts` (zero `herdr` or `gpui-kit` dependencies).
  */
 
+import { isRecord, readTrimmedNonEmpty } from '../guards.ts';
 import { isValidEpochMs } from '../time.ts';
 import type {
   AgentStatus,
@@ -14,20 +15,13 @@ import type {
   RawTerminal,
 } from '../types.ts';
 
-function isRecord(value: unknown): value is Record<string, unknown> {
-  return typeof value === 'object' && value !== null && !Array.isArray(value);
-}
-
 function readNonBlankString(record: Record<string, unknown>, key: string): string | null {
   const value = record[key];
   return typeof value === 'string' && value.trim().length > 0 ? value : null;
 }
 
 function readTrimmedString(record: Record<string, unknown>, key: string): string | null {
-  const value = record[key];
-  if (typeof value !== 'string') return null;
-  const trimmed = value.trim();
-  return trimmed.length > 0 ? trimmed : null;
+  return readTrimmedNonEmpty(record[key]);
 }
 
 function readEpochMs(record: Record<string, unknown>, key: string): number | null {

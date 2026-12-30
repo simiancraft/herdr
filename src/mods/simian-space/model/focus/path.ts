@@ -1,5 +1,5 @@
 /**
- * Pure FocusPath builder for the shell cycle and active K1 surfaces (Agents roster),
+ * Pure FocusPath builder for the shell cycle and keyboard-navigable list surfaces (Agents roster),
  * plus the single canonical `focusTargetToNavAction` mapping shared by pointer and keyboard.
  *
  * Imports ONLY from `model/` (zero `io/` or `ui/` imports).
@@ -42,7 +42,7 @@ const SCAN_SPECS: readonly {
   { id: 'ownership', label: 'Account', legend: 'Highlight account attribution' },
 ];
 
-export interface BuildFocusPathInput {
+interface BuildFocusPathInput {
   readonly snapshot: SimianSpaceSnapshot;
   readonly index: SnapshotIndex;
   readonly tab: TopTab;
@@ -109,7 +109,7 @@ export function focusTargetToNavAction(target: FocusTarget): NavAction | null {
 }
 
 /**
- * Builds the canonical K1 FocusPath in exact visual reading order:
+ * Builds the canonical FocusPath in exact visual reading order:
  * 1. View tabs (2x2 grid or 4x1 row matching `railNavLayout`)
  * 2. Needs you
  * 3. Decisions (when a factory board is present)
@@ -118,38 +118,27 @@ export function focusTargetToNavAction(target: FocusTarget): NavAction | null {
  * 6. Back and breadcrumbs
  * 7. Scans (Universe tab)
  * 8. Contextual rail actions (when drawn)
- * 9. Active canvas surface (K1: Agents roster; other canvases passed over until K3-K5)
+ * 9. Active canvas surface (Agents roster; other canvases are skipped)
  * 10. Action notice Dismiss (when present)
  * 11. Footer: Return to live (when inspecting event), event pips group, Motion toggle
  */
 export function buildFocusPath(input: BuildFocusPathInput): FocusPath {
-  const {
-    snapshot,
-    index,
-    tab,
-    scale,
-    scan,
-    machineId,
-    systemId,
-    planetId,
-    factoryId,
-    canGoBack,
-    isOverlay,
-    narrowWindow,
-    inspectorOpen,
-    factoryBoardConfigured,
-    replayEventId,
-    actionNotice,
-    modePresentation,
-    railWidth,
-    canvasWidth,
-    canvasHeight,
-  } = input;
-
   const stops: FocusStop[] = [];
+  appendTopBarStops(stops, input);
+  appendBackAndScanStops(stops, input);
+  appendRailStops(stops, input);
+  appendCanvasStops(stops, input);
+  appendFooterStops(stops, input);
 
-  // 1. View tabs (2x2 grid on standard/narrow rail, horizontal 4x1 on wider rail)
-  const navGrid = railNavLayout(railWidth);
+  return {
+    scope: 'shell',
+    wrapAtEnds: input.isOverlay,
+    stops,
+  };
+}
+
+function appendTopBarStops(stops: FocusStop[], input: BuildFocusPathInput): void {
+  const navGrid = railNavLayout(input.railWidth);
   stops.push({
     id: 'shell:tabs',
     orientation: navGrid.columns === 2 ? 'grid' : 'horizontal',
@@ -163,7 +152,6 @@ export function buildFocusPath(input: BuildFocusPathInput): FocusPath {
     })),
   });
 
-  // 2. Needs you (first forward stop after view tabs on a new visit)
   stops.push({
     id: 'shell:needs-you',
     orientation: 'single',
@@ -176,8 +164,7 @@ export function buildFocusPath(input: BuildFocusPathInput): FocusPath {
     ],
   });
 
-  // 3. Decisions (present only when a factory board exists)
-  if (snapshot.factories.length > 0) {
+  if (input.snapshot.factories.length > 0) {
     stops.push({
       id: 'shell:decisions',
       orientation: 'single',
@@ -191,7 +178,6 @@ export function buildFocusPath(input: BuildFocusPathInput): FocusPath {
     });
   }
 
-  // 4. Live / Demo toggle
   stops.push({
     id: 'shell:mode',
     orientation: 'single',
@@ -204,8 +190,7 @@ export function buildFocusPath(input: BuildFocusPathInput): FocusPath {
     ],
   });
 
-  // 5. Close overlay button (temporary overlay only)
-  if (isOverlay) {
+  if (input.isOverlay) {
     stops.push({
       id: 'shell:close-overlay',
       orientation: 'single',
@@ -218,8 +203,10 @@ export function buildFocusPath(input: BuildFocusPathInput): FocusPath {
       ],
     });
   }
+}
 
-  // 6. Back and breadcrumbs
+function appendBackAndScanStops(stops: FocusStop[], input: BuildFocusPathInput): void {
+  const { tab, scale, scan, machineId, systemId, canGoBack, narrowWindow, index } = input;
   const backCrumbMembers: FocusMember[] = [
     {
       id: 'top-back',
@@ -257,30 +244,41 @@ export function buildFocusPath(input: BuildFocusPathInput): FocusPath {
     members: backCrumbMembers,
   });
 
-  // 7. Scans (Universe tab)
-  if (tab === 'universe') {
-    const visibleScans = SCAN_SPECS.filter((s) => modePresentation.allowedScanIds.has(s.id));
-    const activeScan = visibleScans.find((s) => s.id === scan) ?? visibleScans[0];
-    const cycleScans = modePresentation.cycleScansOnNarrow && narrowWindow;
-    const nextScan =
-      visibleScans.length > 0
-        ? visibleScans[(visibleScans.findIndex((s) => s.id === scan) + 1) % visibleScans.length]
-        : undefined;
-    const renderedScans = visibleScans.filter((s) => !cycleScans || s.id === activeScan?.id);
-    if (renderedScans.length > 0) {
-      stops.push({
-        id: 'shell:scans',
-        orientation: renderedScans.length > 1 ? 'horizontal' : 'single',
-        members: renderedScans.map((s) => ({
-          id: `scan-${s.id}`,
-          target: { kind: 'scan', scan: cycleScans && nextScan ? nextScan.id : s.id },
-          hint: cycleScans ? `Next scan · ${nextScan?.label ?? ''}` : s.legend,
-        })),
-      });
-    }
+  if (tab !== 'universe') return;
+  const { modePresentation } = input;
+  const visibleScans = SCAN_SPECS.filter((s) => modePresentation.allowedScanIds.has(s.id));
+  const activeScan = visibleScans.find((s) => s.id === scan) ?? visibleScans[0];
+  const cycleScans = modePresentation.cycleScansOnNarrow && narrowWindow;
+  const nextScan =
+    visibleScans.length > 0
+      ? visibleScans[(visibleScans.findIndex((s) => s.id === scan) + 1) % visibleScans.length]
+      : undefined;
+  const renderedScans = visibleScans.filter((s) => !cycleScans || s.id === activeScan?.id);
+  if (renderedScans.length > 0) {
+    stops.push({
+      id: 'shell:scans',
+      orientation: renderedScans.length > 1 ? 'horizontal' : 'single',
+      members: renderedScans.map((s) => ({
+        id: `scan-${s.id}`,
+        target: { kind: 'scan', scan: cycleScans && nextScan ? nextScan.id : s.id },
+        hint: cycleScans ? `Next scan · ${nextScan?.label ?? ''}` : s.legend,
+      })),
+    });
   }
+}
 
-  // 8. Contextual rail actions
+function appendRailStops(stops: FocusStop[], input: BuildFocusPathInput): void {
+  const {
+    snapshot,
+    index,
+    tab,
+    scale,
+    planetId,
+    factoryId,
+    narrowWindow,
+    inspectorOpen,
+    factoryBoardConfigured,
+  } = input;
   const railMembers: FocusMember[] = [];
   const showLowerCards = !(narrowWindow && inspectorOpen);
   const coldStartSystem =
@@ -340,16 +338,19 @@ export function buildFocusPath(input: BuildFocusPathInput): FocusPath {
       members: railMembers,
     });
   }
+}
 
-  // 9. Active canvas surface (K1: Agents roster only; other surfaces are passed over until K3-K5)
-  if (tab === 'agents') {
-    const agentsStop = buildAgentsRosterStop(index, canvasWidth, canvasHeight);
-    if (agentsStop !== null) {
-      stops.push(agentsStop);
-    }
+function appendCanvasStops(stops: FocusStop[], input: BuildFocusPathInput): void {
+  // Active canvas surface (Agents roster; other canvases are skipped)
+  if (input.tab !== 'agents') return;
+  const agentsStop = buildAgentsRosterStop(input.index, input.canvasWidth, input.canvasHeight);
+  if (agentsStop !== null) {
+    stops.push(agentsStop);
   }
+}
 
-  // 10. Action notice Dismiss (when visible)
+function appendFooterStops(stops: FocusStop[], input: BuildFocusPathInput): void {
+  const { actionNotice, replayEventId, index, modePresentation } = input;
   if (actionNotice !== null) {
     stops.push({
       id: 'shell:notice',
@@ -364,7 +365,6 @@ export function buildFocusPath(input: BuildFocusPathInput): FocusPath {
     });
   }
 
-  // 11. Footer: Return to live (when inspecting event), event pips group, Motion toggle
   if (replayEventId !== null) {
     stops.push({
       id: 'shell:return-to-live',
@@ -409,10 +409,4 @@ export function buildFocusPath(input: BuildFocusPathInput): FocusPath {
       },
     ],
   });
-
-  return {
-    scope: 'shell',
-    wrapAtEnds: isOverlay,
-    stops,
-  };
 }

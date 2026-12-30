@@ -54,10 +54,74 @@ function reduceNav(
   index: SnapshotIndex,
 ): NavState {
   switch (action.type) {
+    case 'switch-tab':
+    case 'select-scan':
+    case 'crumb-universe':
+    case 'crumb-machine':
+    case 'crumb-system':
+    case 'zoom-machine':
+    case 'zoom-system':
+      return reduceCameraAction(state, action, index);
+    case 'zoom-body':
+      return reduceZoomBody(state, action, snapshot, index);
+    case 'step-peer':
+      return reduceStepPeer(state, action, index);
+    case 'back':
+      return reduceBack(state, snapshot);
+    case 'select-machine':
+    case 'select-system':
+    case 'select-body':
+    case 'select-exchange':
+    case 'select-workstation':
+    case 'open-needs-you':
+    case 'open-factory-decisions':
+    case 'toggle-expanded-list':
+    case 'close-inspector':
+      return reduceSelectionAction(state, action, snapshot, index);
+    case 'select-factory':
+    case 'select-station':
+    case 'follow-station-exit':
+    case 'back-to-station':
+    case 'select-unclassified':
+    case 'select-card':
+    case 'jump-to-card':
+      return reduceFactorySelectionAction(state, action, index);
+    case 'toggle-phase':
+    case 'focus-phase':
+    case 'select-factory-branch':
+    case 'set-lane-filter':
+    case 'toggle-family':
+    case 'clear-family':
+    case 'step-station-exits':
+      return reduceFactoryControlAction(state, action, index);
+    case 'select-event':
+    case 'toggle-replay-event':
+    case 'return-to-live':
+    case 'filter-event-kind':
+    case 'toggle-demo':
+    case 'toggle-reduced-motion':
+      return reduceReplayAndModeAction(state, action);
+  }
+}
+
+type CameraAction = Extract<
+  NavAction,
+  {
+    type:
+      | 'switch-tab'
+      | 'select-scan'
+      | 'crumb-universe'
+      | 'crumb-machine'
+      | 'crumb-system'
+      | 'zoom-machine'
+      | 'zoom-system';
+  }
+>;
+
+function reduceCameraAction(state: NavState, action: CameraAction, index: SnapshotIndex): NavState {
+  switch (action.type) {
     case 'switch-tab': {
-      if (state.camera.tab === action.tab) {
-        return state;
-      }
+      if (state.camera.tab === action.tab) return state;
       return {
         ...state,
         camera: defaultCameraForTab(action.tab),
@@ -68,67 +132,9 @@ function reduceNav(
         history: pushHistory(state),
       };
     }
-
-    case 'select-scan': {
-      if (state.scan === action.scan) {
-        return state;
-      }
-      return { ...state, scan: action.scan };
-    }
-
-    case 'back': {
-      // P3: In Agents, Events, and Needs you, Back first closes the list-opened inspector
-      // (keeping the list view and its scroll) before popping prior tab/camera history.
-      if (isListInspectorOpen(state)) {
-        const expandedLists = state.expandedLists.filter((key) => !isInspectorExpandedKey(key));
-        const clearingEventInspection =
-          state.selection.kind === 'event' && state.replayEventId !== null;
-        return {
-          ...state,
-          selection: { kind: 'none' },
-          inspectorScrollIndex: null,
-          replayEventId: clearingEventInspection ? null : state.replayEventId,
-          expandedLists,
-        };
-      }
-      if (state.history.length === 0) {
-        return state;
-      }
-      const prev = state.history[state.history.length - 1];
-      if (prev === undefined) {
-        return state;
-      }
-      let inspectorScrollIndex = prev.inspectorScrollIndex;
-      let expandedLists: string[] = [];
-      if (prev.selection.kind === 'attention' && prev.attentionScrollAnchor !== null) {
-        const restore = resolveAttentionScrollRestore(
-          prev.attentionScrollAnchor,
-          snapshot.attentionQueue.map((item) => item.address),
-        );
-        inspectorScrollIndex = restore !== null ? restore.childIndex : 0;
-        if (restore?.expandAttention) {
-          expandedLists = ['attention'];
-        }
-      }
-      return {
-        ...state,
-        camera: prev.camera,
-        scan: prev.scan,
-        selection: prev.selection,
-        familyKey: prev.familyKey,
-        laneFilter: prev.laneFilter,
-        laneScrollAnchorId: prev.laneScrollAnchorId,
-        inspectorScrollIndex,
-        narrowFactoryBranch: prev.narrowFactoryBranch,
-        focusedPhaseId: prev.focusedPhaseId,
-        eventFilter: prev.eventFilter,
-        collapsedPhasesByFactory: cloneCollapsedPhases(prev.collapsedPhasesByFactory),
-        expandedLists,
-        history: state.history.slice(0, -1),
-      };
-    }
-
-    case 'crumb-universe': {
+    case 'select-scan':
+      return state.scan === action.scan ? state : { ...state, scan: action.scan };
+    case 'crumb-universe':
       return {
         ...state,
         camera: { tab: 'universe', scale: 'all' },
@@ -136,9 +142,8 @@ function reduceNav(
         expandedLists: [],
         history: pushHistory(state),
       };
-    }
-
-    case 'crumb-machine': {
+    case 'crumb-machine':
+    case 'zoom-machine':
       return {
         ...state,
         camera: { tab: 'universe', scale: 'galaxy', machineId: action.machineId },
@@ -146,9 +151,7 @@ function reduceNav(
         expandedLists: [],
         history: pushHistory(state),
       };
-    }
-
-    case 'crumb-system': {
+    case 'crumb-system':
       return {
         ...state,
         camera: {
@@ -161,32 +164,6 @@ function reduceNav(
         expandedLists: [],
         history: pushHistory(state),
       };
-    }
-
-    case 'select-machine': {
-      return {
-        ...state,
-        selection: { kind: 'machine', machineId: action.machineId },
-      };
-    }
-
-    case 'zoom-machine': {
-      return {
-        ...state,
-        camera: { tab: 'universe', scale: 'galaxy', machineId: action.machineId },
-        selection: { kind: 'none' },
-        expandedLists: [],
-        history: pushHistory(state),
-      };
-    }
-
-    case 'select-system': {
-      return {
-        ...state,
-        selection: { kind: 'system', systemId: action.systemId },
-      };
-    }
-
     case 'zoom-system': {
       const machineId =
         index.systemById.get(action.systemId)?.machineId ?? currentMachineId(state.camera);
@@ -203,312 +180,164 @@ function reduceNav(
         history: pushHistory(state),
       };
     }
+  }
+}
 
-    case 'select-body': {
-      return {
-        ...state,
-        selection: { kind: 'body', bodyId: action.bodyId },
-      };
+function reduceZoomBody(
+  state: NavState,
+  action: Extract<NavAction, { type: 'zoom-body' }>,
+  snapshot: SimianSpaceSnapshot,
+  index: SnapshotIndex,
+): NavState {
+  const body = index.bodyById.get(action.bodyId);
+  const systemId = body?.systemId ?? currentSystemId(state.camera);
+  const machineId =
+    body?.placedMachineId ??
+    (systemId !== null ? index.systemById.get(systemId)?.machineId : undefined) ??
+    currentMachineId(state.camera);
+  const attentionExpanded = state.expandedLists.includes('attention');
+  const attentionVisibleCount = attentionExpanded
+    ? snapshot.attentionQueue.length
+    : Math.min(snapshot.attentionQueue.length, MAX_ATTENTION_ITEMS);
+  const attentionAnchor =
+    state.selection.kind === 'attention'
+      ? (action.attentionScrollAnchor ??
+        captureAttentionScrollAnchor(
+          snapshot.attentionQueue.map((item) => item.address),
+          snapshot.attentionQueue.find((item) => item.bodyId === action.bodyId)?.address ?? null,
+          null,
+          attentionVisibleCount,
+          attentionExpanded,
+        ))
+      : null;
+  return {
+    ...state,
+    camera: {
+      tab: 'universe',
+      scale: 'planet',
+      machineId,
+      systemId,
+      bodyId: action.bodyId,
+    },
+    selection: { kind: 'body', bodyId: action.bodyId },
+    expandedLists: [],
+    history: pushHistory(state, undefined, undefined, attentionAnchor),
+  };
+}
+
+function reduceStepPeer(
+  state: NavState,
+  action: Extract<NavAction, { type: 'step-peer' }>,
+  index: SnapshotIndex,
+): NavState {
+  if (state.camera.tab !== 'universe' || state.camera.scale !== 'planet') return state;
+  const current = index.bodyById.get(state.camera.bodyId);
+  if (current === undefined) return state;
+  const peers =
+    current.role === 'planet'
+      ? (index.peersBySystem.get(current.systemId) ?? [])
+      : current.parentId !== null
+        ? (index.moonsByParent.get(current.parentId) ?? [])
+        : [];
+  if (peers.length <= 1) return state;
+  const idx = peers.findIndex((peer) => peer.id === current.id);
+  if (idx < 0) return state;
+  const next = peers[(idx + action.delta + peers.length) % peers.length];
+  if (next === undefined) return state;
+  return {
+    ...state,
+    camera: {
+      tab: 'universe',
+      scale: 'planet',
+      machineId: next.placedMachineId,
+      systemId: next.systemId,
+      bodyId: next.id,
+    },
+    selection: { kind: 'body', bodyId: next.id },
+  };
+}
+
+function reduceBack(state: NavState, snapshot: SimianSpaceSnapshot): NavState {
+  // In Agents, Events, and Needs you, Back first closes the list-opened inspector
+  // (keeping the list view and its scroll) before popping prior tab/camera history.
+  if (isListInspectorOpen(state)) {
+    const expandedLists = state.expandedLists.filter((key) => !isInspectorExpandedKey(key));
+    const clearingEventInspection =
+      state.selection.kind === 'event' && state.replayEventId !== null;
+    return {
+      ...state,
+      selection: { kind: 'none' },
+      inspectorScrollIndex: null,
+      replayEventId: clearingEventInspection ? null : state.replayEventId,
+      expandedLists,
+    };
+  }
+  const prev = state.history[state.history.length - 1];
+  if (prev === undefined) return state;
+
+  let inspectorScrollIndex = prev.inspectorScrollIndex;
+  let expandedLists: string[] = [];
+  if (prev.selection.kind === 'attention' && prev.attentionScrollAnchor !== null) {
+    const restore = resolveAttentionScrollRestore(
+      prev.attentionScrollAnchor,
+      snapshot.attentionQueue.map((item) => item.address),
+    );
+    inspectorScrollIndex = restore !== null ? restore.childIndex : 0;
+    if (restore?.expandAttention) {
+      expandedLists = ['attention'];
     }
+  }
+  return {
+    ...state,
+    camera: prev.camera,
+    scan: prev.scan,
+    selection: prev.selection,
+    familyKey: prev.familyKey,
+    laneFilter: prev.laneFilter,
+    laneScrollAnchorId: prev.laneScrollAnchorId,
+    inspectorScrollIndex,
+    narrowFactoryBranch: prev.narrowFactoryBranch,
+    focusedPhaseId: prev.focusedPhaseId,
+    eventFilter: prev.eventFilter,
+    collapsedPhasesByFactory: cloneCollapsedPhases(prev.collapsedPhasesByFactory),
+    expandedLists,
+    history: state.history.slice(0, -1),
+  };
+}
 
-    case 'zoom-body': {
-      const body = index.bodyById.get(action.bodyId);
-      const systemId = body?.systemId ?? currentSystemId(state.camera);
-      const machineId =
-        body?.placedMachineId ??
-        (systemId !== null ? index.systemById.get(systemId)?.machineId : undefined) ??
-        currentMachineId(state.camera);
-      const attentionExpanded = state.expandedLists.includes('attention');
-      const attentionVisibleCount = attentionExpanded
-        ? snapshot.attentionQueue.length
-        : Math.min(snapshot.attentionQueue.length, MAX_ATTENTION_ITEMS);
-      const attentionAnchor =
-        state.selection.kind === 'attention'
-          ? (action.attentionScrollAnchor ??
-            captureAttentionScrollAnchor(
-              snapshot.attentionQueue.map((item) => item.address),
-              snapshot.attentionQueue.find((item) => item.bodyId === action.bodyId)?.address ??
-                null,
-              null,
-              attentionVisibleCount,
-              attentionExpanded,
-            ))
-          : null;
-      return {
-        ...state,
-        camera: {
-          tab: 'universe',
-          scale: 'planet',
-          machineId,
-          systemId,
-          bodyId: action.bodyId,
-        },
-        selection: { kind: 'body', bodyId: action.bodyId },
-        expandedLists: [],
-        history: pushHistory(state, undefined, undefined, attentionAnchor),
-      };
-    }
+type SelectionAction = Extract<
+  NavAction,
+  {
+    type:
+      | 'select-machine'
+      | 'select-system'
+      | 'select-body'
+      | 'select-exchange'
+      | 'select-workstation'
+      | 'open-needs-you'
+      | 'open-factory-decisions'
+      | 'toggle-expanded-list'
+      | 'close-inspector';
+  }
+>;
 
-    case 'step-peer': {
-      if (state.camera.tab !== 'universe' || state.camera.scale !== 'planet') {
-        return state;
-      }
-      const current = index.bodyById.get(state.camera.bodyId);
-      if (current === undefined) {
-        return state;
-      }
-      const peers =
-        current.role === 'planet'
-          ? (index.peersBySystem.get(current.systemId) ?? [])
-          : current.parentId !== null
-            ? (index.moonsByParent.get(current.parentId) ?? [])
-            : [];
-      if (peers.length <= 1) {
-        return state;
-      }
-      const idx = peers.findIndex((peer) => peer.id === current.id);
-      if (idx < 0) {
-        return state;
-      }
-      const nextIdx = (idx + action.delta + peers.length) % peers.length;
-      const next = peers[nextIdx];
-      if (next === undefined) {
-        return state;
-      }
-      const nextMachineId = next.placedMachineId;
-      return {
-        ...state,
-        camera: {
-          tab: 'universe',
-          scale: 'planet',
-          machineId: nextMachineId,
-          systemId: next.systemId,
-          bodyId: next.id,
-        },
-        selection: { kind: 'body', bodyId: next.id },
-      };
-    }
-
-    case 'select-exchange': {
-      return {
-        ...state,
-        selection: { kind: 'exchange', exchangeId: action.exchangeId },
-      };
-    }
-
-    case 'select-workstation': {
-      return {
-        ...state,
-        selection: { kind: 'workstation', workstationId: action.workstationId },
-      };
-    }
-
-    case 'select-factory': {
-      const sameFactory =
-        state.camera.tab === 'factories' && state.camera.factoryId === action.factoryId;
-      return {
-        ...state,
-        camera: { tab: 'factories', factoryId: action.factoryId },
-        selection: { kind: 'none' },
-        focusedPhaseId: sameFactory ? state.focusedPhaseId : null,
-        laneScrollAnchorId: sameFactory ? state.laneScrollAnchorId : null,
-      };
-    }
-
-    case 'select-station': {
-      const sameStation =
-        state.selection.kind === 'station' &&
-        state.selection.factoryId === action.factoryId &&
-        state.selection.stationId === action.stationId;
-      const camera: Camera =
-        state.camera.tab === 'factories'
-          ? { tab: 'factories', factoryId: action.factoryId }
-          : state.camera;
-      const targetStation = index.factoryIndexById
-        .get(action.factoryId)
-        ?.stationById.get(action.stationId);
-      return {
-        ...state,
-        camera,
-        narrowFactoryBranch: targetStation?.column ?? state.narrowFactoryBranch,
-        focusedPhaseId: null,
-        selection: { kind: 'station', factoryId: action.factoryId, stationId: action.stationId },
-        laneScrollAnchorId: sameStation ? state.laneScrollAnchorId : null,
-      };
-    }
-
-    case 'follow-station-exit': {
-      const sameStation =
-        state.selection.kind === 'station' &&
-        state.selection.factoryId === action.factoryId &&
-        state.selection.stationId === action.stationId;
-      if (sameStation) {
-        return state;
-      }
-      const camera: Camera =
-        state.camera.tab === 'factories'
-          ? { tab: 'factories', factoryId: action.factoryId }
-          : state.camera;
-      const targetStation = index.factoryIndexById
-        .get(action.factoryId)
-        ?.stationById.get(action.stationId);
-      return {
-        ...state,
-        camera,
-        narrowFactoryBranch: targetStation?.column ?? state.narrowFactoryBranch,
-        focusedPhaseId: null,
-        selection: { kind: 'station', factoryId: action.factoryId, stationId: action.stationId },
-        laneFilter: '',
-        laneScrollAnchorId: null,
-        history: pushHistory(state),
-      };
-    }
-
-    case 'back-to-station': {
-      const camera: Camera =
-        state.camera.tab === 'factories'
-          ? { tab: 'factories', factoryId: action.factoryId }
-          : state.camera;
-      const targetStation = index.factoryIndexById
-        .get(action.factoryId)
-        ?.stationById.get(action.stationId);
-      return {
-        ...state,
-        camera,
-        narrowFactoryBranch: targetStation?.column ?? state.narrowFactoryBranch,
-        focusedPhaseId: null,
-        selection: { kind: 'station', factoryId: action.factoryId, stationId: action.stationId },
-        laneScrollAnchorId: action.anchorCardId,
-      };
-    }
-
-    case 'select-unclassified': {
-      const sameUnclassified =
-        state.selection.kind === 'unclassified' && state.selection.factoryId === action.factoryId;
-      const camera: Camera =
-        state.camera.tab === 'factories'
-          ? { tab: 'factories', factoryId: action.factoryId }
-          : state.camera;
-      return {
-        ...state,
-        camera,
-        focusedPhaseId: null,
-        selection: { kind: 'unclassified', factoryId: action.factoryId },
-        laneScrollAnchorId: sameUnclassified ? state.laneScrollAnchorId : null,
-      };
-    }
-
-    case 'select-card': {
-      const camera: Camera =
-        state.camera.tab === 'factories' && state.camera.factoryId === action.factoryId
-          ? state.camera
-          : { tab: 'factories', factoryId: action.factoryId };
-      return {
-        ...state,
-        camera,
-        focusedPhaseId: null,
-        inspectorScrollIndex: null,
-        selection: {
-          kind: 'card',
-          factoryId: action.factoryId,
-          cardId: action.cardId,
-          fromStationId: action.fromStationId,
-        },
-        history: pushHistory(state, action.cardId, action.sourceScrollIndex ?? null),
-      };
-    }
-
-    case 'jump-to-card': {
-      const factory = index.factoryById.get(action.factoryId);
-      const factoryIndex = index.factoryIndexById.get(action.factoryId);
-      const card = factoryIndex?.cardByKey.get(action.cardKey.trim().toLowerCase());
-      if (factory === undefined || card === undefined) {
-        return state;
-      }
-      return {
-        ...state,
-        camera: { tab: 'factories', factoryId: factory.id },
-        inspectorScrollIndex: null,
-        selection: {
-          kind: 'card',
-          factoryId: factory.id,
-          cardId: card.id,
-          fromStationId: null,
-        },
-        expandedLists: [],
-        history: pushHistory(state),
-      };
-    }
-
-    case 'toggle-phase': {
-      const existing = readCollapsedPhases(state.collapsedPhasesByFactory, action.factoryId);
-      let currentPhases: string[];
-      if (existing !== undefined) {
-        currentPhases = [...existing];
-      } else {
-        const factory = index.factoryById.get(action.factoryId);
-        currentPhases = factory !== undefined ? [...defaultCollapsedPhases(factory)] : [];
-      }
-      const nextPhases = currentPhases.includes(action.phaseId)
-        ? currentPhases.filter((id) => id !== action.phaseId)
-        : [...currentPhases, action.phaseId];
-      const nextByFactory = cloneCollapsedPhases(state.collapsedPhasesByFactory);
-      Object.defineProperty(nextByFactory, action.factoryId, {
-        value: nextPhases,
-        enumerable: true,
-        writable: true,
-        configurable: true,
-      });
-      return {
-        ...state,
-        collapsedPhasesByFactory: nextByFactory,
-      };
-    }
-
-    case 'focus-phase': {
-      const nextPhaseId = state.focusedPhaseId === action.phaseId ? null : action.phaseId;
-      const camera: Camera =
-        state.camera.tab === 'factories'
-          ? { tab: 'factories', factoryId: action.factoryId }
-          : state.camera;
-      return {
-        ...state,
-        camera,
-        focusedPhaseId: nextPhaseId,
-        selection: { kind: 'none' },
-        history: pushHistory(state),
-      };
-    }
-
-    case 'select-factory-branch': {
-      if (state.narrowFactoryBranch === action.branch) {
-        return state;
-      }
-      return { ...state, narrowFactoryBranch: action.branch };
-    }
-
-    case 'set-lane-filter': {
-      if (state.laneFilter === action.value) {
-        return state;
-      }
-      return { ...state, laneFilter: action.value };
-    }
-
-    case 'toggle-family': {
-      const normalized = action.familyKey.trim().toLowerCase();
-      return {
-        ...state,
-        familyKey: state.familyKey === normalized ? null : normalized,
-      };
-    }
-
-    case 'clear-family': {
-      if (state.familyKey === null) {
-        return state;
-      }
-      return { ...state, familyKey: null };
-    }
-
+function reduceSelectionAction(
+  state: NavState,
+  action: SelectionAction,
+  snapshot: SimianSpaceSnapshot,
+  index: SnapshotIndex,
+): NavState {
+  switch (action.type) {
+    case 'select-machine':
+      return { ...state, selection: { kind: 'machine', machineId: action.machineId } };
+    case 'select-system':
+      return { ...state, selection: { kind: 'system', systemId: action.systemId } };
+    case 'select-body':
+      return { ...state, selection: { kind: 'body', bodyId: action.bodyId } };
+    case 'select-exchange':
+      return { ...state, selection: { kind: 'exchange', exchangeId: action.exchangeId } };
+    case 'select-workstation':
+      return { ...state, selection: { kind: 'workstation', workstationId: action.workstationId } };
     case 'open-needs-you': {
       if (state.selection.kind === 'attention') {
         return {
@@ -517,26 +346,17 @@ function reduceNav(
           expandedLists: state.expandedLists.filter((key) => key !== 'attention'),
         };
       }
-      return {
-        ...state,
-        selection: { kind: 'attention' },
-      };
+      return { ...state, selection: { kind: 'attention' } };
     }
-
     case 'open-factory-decisions': {
       const fac = activeFactory(snapshot, index, currentFactoryId(state.camera));
-      if (fac === null) {
-        return state;
-      }
+      if (fac === null) return state;
       if (
         state.camera.tab === 'factories' &&
         state.selection.kind === 'decisions' &&
         state.selection.factoryId === fac.id
       ) {
-        return {
-          ...state,
-          selection: { kind: 'none' },
-        };
+        return { ...state, selection: { kind: 'none' } };
       }
       return {
         ...state,
@@ -549,95 +369,12 @@ function reduceNav(
         history: pushHistory(state),
       };
     }
-
-    case 'select-event': {
-      return {
-        ...state,
-        replayEventId: action.eventId,
-        selection: { kind: 'event', eventId: action.eventId },
-      };
-    }
-
-    case 'toggle-replay-event': {
-      if (state.replayEventId === action.eventId) {
-        return {
-          ...state,
-          replayEventId: null,
-          selection: state.selection.kind === 'event' ? { kind: 'none' } : state.selection,
-        };
-      }
-      return {
-        ...state,
-        replayEventId: action.eventId,
-        selection: { kind: 'event', eventId: action.eventId },
-      };
-    }
-
-    case 'return-to-live': {
-      if (state.replayEventId === null) {
-        return state;
-      }
-      return {
-        ...state,
-        replayEventId: null,
-        selection: state.selection.kind === 'event' ? { kind: 'none' } : state.selection,
-      };
-    }
-
-    case 'filter-event-kind': {
-      if (state.eventFilter === action.kind) {
-        return state;
-      }
-      return { ...state, eventFilter: action.kind };
-    }
-
-    case 'toggle-demo': {
-      return {
-        ...state,
-        demoMode: !state.demoMode,
-        camera: { tab: 'universe', scale: 'all' },
-        selection: { kind: 'none' },
-        familyKey: null,
-        laneFilter: '',
-        laneScrollAnchorId: null,
-        inspectorScrollIndex: null,
-        narrowFactoryBranch: 'delivery',
-        focusedPhaseId: null,
-        eventFilter: 'all',
-        replayEventId: null,
-        expandedLists: [],
-        collapsedPhasesByFactory: {},
-        history: [],
-      };
-    }
-
-    case 'toggle-reduced-motion': {
-      return { ...state, reducedMotion: !state.reducedMotion };
-    }
-
-    case 'step-station-exits': {
-      if (state.selection.kind !== 'station') {
-        return state;
-      }
-      const nextStart = stepStationExitStart(
-        state.stationExitStart,
-        action.direction,
-        action.step,
-        action.visibleCount,
-        action.totalExits,
-      );
-      return nextStart === state.stationExitStart
-        ? state
-        : { ...state, stationExitStart: nextStart };
-    }
-
     case 'toggle-expanded-list': {
       const expandedLists = state.expandedLists.includes(action.key)
         ? state.expandedLists.filter((key) => key !== action.key)
         : [...state.expandedLists, action.key];
       return { ...state, expandedLists };
     }
-
     case 'close-inspector': {
       const expandedLists = state.expandedLists.filter((key) => !isInspectorExpandedKey(key));
       const clearingEventInspection =
@@ -657,5 +394,300 @@ function reduceNav(
         expandedLists,
       };
     }
+  }
+}
+
+type FactorySelectionAction = Extract<
+  NavAction,
+  {
+    type:
+      | 'select-factory'
+      | 'select-station'
+      | 'follow-station-exit'
+      | 'back-to-station'
+      | 'select-unclassified'
+      | 'select-card'
+      | 'jump-to-card';
+  }
+>;
+
+function reduceFactorySelectionAction(
+  state: NavState,
+  action: FactorySelectionAction,
+  index: SnapshotIndex,
+): NavState {
+  switch (action.type) {
+    case 'select-factory': {
+      const sameFactory =
+        state.camera.tab === 'factories' && state.camera.factoryId === action.factoryId;
+      return {
+        ...state,
+        camera: { tab: 'factories', factoryId: action.factoryId },
+        selection: { kind: 'none' },
+        focusedPhaseId: sameFactory ? state.focusedPhaseId : null,
+        laneScrollAnchorId: sameFactory ? state.laneScrollAnchorId : null,
+      };
+    }
+    case 'select-station':
+      return reduceStationTarget(state, action.factoryId, action.stationId, index, 'select');
+    case 'follow-station-exit':
+      return reduceStationTarget(state, action.factoryId, action.stationId, index, 'follow-exit');
+    case 'back-to-station':
+      return reduceStationTarget(
+        state,
+        action.factoryId,
+        action.stationId,
+        index,
+        'back',
+        action.anchorCardId,
+      );
+    case 'select-unclassified': {
+      const sameUnclassified =
+        state.selection.kind === 'unclassified' && state.selection.factoryId === action.factoryId;
+      const camera: Camera =
+        state.camera.tab === 'factories'
+          ? { tab: 'factories', factoryId: action.factoryId }
+          : state.camera;
+      return {
+        ...state,
+        camera,
+        focusedPhaseId: null,
+        selection: { kind: 'unclassified', factoryId: action.factoryId },
+        laneScrollAnchorId: sameUnclassified ? state.laneScrollAnchorId : null,
+      };
+    }
+    case 'select-card': {
+      const camera: Camera =
+        state.camera.tab === 'factories' && state.camera.factoryId === action.factoryId
+          ? state.camera
+          : { tab: 'factories', factoryId: action.factoryId };
+      return {
+        ...state,
+        camera,
+        focusedPhaseId: null,
+        inspectorScrollIndex: null,
+        selection: {
+          kind: 'card',
+          factoryId: action.factoryId,
+          cardId: action.cardId,
+          fromStationId: action.fromStationId,
+        },
+        history: pushHistory(state, action.cardId, action.sourceScrollIndex ?? null),
+      };
+    }
+    case 'jump-to-card': {
+      const factory = index.factoryById.get(action.factoryId);
+      const factoryIndex = index.factoryIndexById.get(action.factoryId);
+      const card = factoryIndex?.cardByKey.get(action.cardKey.trim().toLowerCase());
+      if (factory === undefined || card === undefined) return state;
+      return {
+        ...state,
+        camera: { tab: 'factories', factoryId: factory.id },
+        inspectorScrollIndex: null,
+        selection: {
+          kind: 'card',
+          factoryId: factory.id,
+          cardId: card.id,
+          fromStationId: null,
+        },
+        expandedLists: [],
+        history: pushHistory(state),
+      };
+    }
+  }
+}
+
+function reduceStationTarget(
+  state: NavState,
+  factoryId: string,
+  stationId: string,
+  index: SnapshotIndex,
+  mode: 'select' | 'follow-exit' | 'back',
+  anchorCardId?: string,
+): NavState {
+  const sameStation =
+    state.selection.kind === 'station' &&
+    state.selection.factoryId === factoryId &&
+    state.selection.stationId === stationId;
+  if (mode === 'follow-exit' && sameStation) return state;
+
+  const camera: Camera =
+    state.camera.tab === 'factories' ? { tab: 'factories', factoryId } : state.camera;
+  const targetStation = index.factoryIndexById.get(factoryId)?.stationById.get(stationId);
+  const base: NavState = {
+    ...state,
+    camera,
+    narrowFactoryBranch: targetStation?.column ?? state.narrowFactoryBranch,
+    focusedPhaseId: null,
+    selection: { kind: 'station', factoryId, stationId },
+  };
+  if (mode === 'follow-exit') {
+    return {
+      ...base,
+      laneFilter: '',
+      laneScrollAnchorId: null,
+      history: pushHistory(state),
+    };
+  }
+  if (mode === 'back') {
+    return {
+      ...base,
+      laneScrollAnchorId: anchorCardId ?? null,
+    };
+  }
+  return {
+    ...base,
+    laneScrollAnchorId: sameStation ? state.laneScrollAnchorId : null,
+  };
+}
+
+type FactoryControlAction = Extract<
+  NavAction,
+  {
+    type:
+      | 'toggle-phase'
+      | 'focus-phase'
+      | 'select-factory-branch'
+      | 'set-lane-filter'
+      | 'toggle-family'
+      | 'clear-family'
+      | 'step-station-exits';
+  }
+>;
+
+function reduceFactoryControlAction(
+  state: NavState,
+  action: FactoryControlAction,
+  index: SnapshotIndex,
+): NavState {
+  switch (action.type) {
+    case 'toggle-phase': {
+      const existing = readCollapsedPhases(state.collapsedPhasesByFactory, action.factoryId);
+      let currentPhases: string[];
+      if (existing !== undefined) {
+        currentPhases = [...existing];
+      } else {
+        const factory = index.factoryById.get(action.factoryId);
+        currentPhases = factory !== undefined ? [...defaultCollapsedPhases(factory)] : [];
+      }
+      const nextPhases = currentPhases.includes(action.phaseId)
+        ? currentPhases.filter((id) => id !== action.phaseId)
+        : [...currentPhases, action.phaseId];
+      const nextByFactory = cloneCollapsedPhases(state.collapsedPhasesByFactory);
+      Object.defineProperty(nextByFactory, action.factoryId, {
+        value: nextPhases,
+        enumerable: true,
+        writable: true,
+        configurable: true,
+      });
+      return { ...state, collapsedPhasesByFactory: nextByFactory };
+    }
+    case 'focus-phase': {
+      const nextPhaseId = state.focusedPhaseId === action.phaseId ? null : action.phaseId;
+      const camera: Camera =
+        state.camera.tab === 'factories'
+          ? { tab: 'factories', factoryId: action.factoryId }
+          : state.camera;
+      return {
+        ...state,
+        camera,
+        focusedPhaseId: nextPhaseId,
+        selection: { kind: 'none' },
+        history: pushHistory(state),
+      };
+    }
+    case 'select-factory-branch':
+      return state.narrowFactoryBranch === action.branch
+        ? state
+        : { ...state, narrowFactoryBranch: action.branch };
+    case 'set-lane-filter':
+      return state.laneFilter === action.value ? state : { ...state, laneFilter: action.value };
+    case 'toggle-family': {
+      const normalized = action.familyKey.trim().toLowerCase();
+      return { ...state, familyKey: state.familyKey === normalized ? null : normalized };
+    }
+    case 'clear-family':
+      return state.familyKey === null ? state : { ...state, familyKey: null };
+    case 'step-station-exits': {
+      if (state.selection.kind !== 'station') return state;
+      const nextStart = stepStationExitStart(
+        state.stationExitStart,
+        action.direction,
+        action.step,
+        action.visibleCount,
+        action.totalExits,
+      );
+      return nextStart === state.stationExitStart
+        ? state
+        : { ...state, stationExitStart: nextStart };
+    }
+  }
+}
+
+type ReplayAndModeAction = Extract<
+  NavAction,
+  {
+    type:
+      | 'select-event'
+      | 'toggle-replay-event'
+      | 'return-to-live'
+      | 'filter-event-kind'
+      | 'toggle-demo'
+      | 'toggle-reduced-motion';
+  }
+>;
+
+function reduceReplayAndModeAction(state: NavState, action: ReplayAndModeAction): NavState {
+  switch (action.type) {
+    case 'select-event':
+      return {
+        ...state,
+        replayEventId: action.eventId,
+        selection: { kind: 'event', eventId: action.eventId },
+      };
+    case 'toggle-replay-event': {
+      if (state.replayEventId === action.eventId) {
+        return {
+          ...state,
+          replayEventId: null,
+          selection: state.selection.kind === 'event' ? { kind: 'none' } : state.selection,
+        };
+      }
+      return {
+        ...state,
+        replayEventId: action.eventId,
+        selection: { kind: 'event', eventId: action.eventId },
+      };
+    }
+    case 'return-to-live': {
+      if (state.replayEventId === null) return state;
+      return {
+        ...state,
+        replayEventId: null,
+        selection: state.selection.kind === 'event' ? { kind: 'none' } : state.selection,
+      };
+    }
+    case 'filter-event-kind':
+      return state.eventFilter === action.kind ? state : { ...state, eventFilter: action.kind };
+    case 'toggle-demo':
+      return {
+        ...state,
+        demoMode: !state.demoMode,
+        camera: { tab: 'universe', scale: 'all' },
+        selection: { kind: 'none' },
+        familyKey: null,
+        laneFilter: '',
+        laneScrollAnchorId: null,
+        inspectorScrollIndex: null,
+        narrowFactoryBranch: 'delivery',
+        focusedPhaseId: null,
+        eventFilter: 'all',
+        replayEventId: null,
+        expandedLists: [],
+        collapsedPhasesByFactory: {},
+        history: [],
+      };
+    case 'toggle-reduced-motion':
+      return { ...state, reducedMotion: !state.reducedMotion };
   }
 }

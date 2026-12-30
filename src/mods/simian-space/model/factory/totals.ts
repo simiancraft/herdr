@@ -8,7 +8,7 @@ import { formatFamilyBadgeText } from '../family.ts';
 import type { Factory, Station } from '../types.ts';
 import { orderedDiagramPhases } from './routes.ts';
 
-export interface FactoryTotals {
+interface FactoryTotals {
   totalCards: number;
   placedCards: number;
   unclassifiedCount: number;
@@ -87,7 +87,7 @@ interface NarrowDecisionsBranchBreakdown extends NarrowBranchFamilySummary {
   readonly tooltip: string;
 }
 
-export interface NarrowBranchTabsSummary {
+interface NarrowBranchTabsSummary {
   readonly delivery: NarrowDeliveryBranchSummary;
   readonly carving: NarrowCarvingBranchSummary;
   readonly decisions: NarrowDecisionsBranchBreakdown;

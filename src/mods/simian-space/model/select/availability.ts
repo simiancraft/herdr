@@ -33,7 +33,7 @@ export function areAllHostsUnavailable(
   return true;
 }
 
-export interface AttentionUnavailableSummary {
+interface AttentionUnavailableSummary {
   readonly counted: number;
   readonly unavailableHostCount: number;
   readonly allUnavailable: boolean;

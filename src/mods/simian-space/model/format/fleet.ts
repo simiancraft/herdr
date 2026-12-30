@@ -20,7 +20,7 @@ export function formatNeedsYouCount(count: number): string {
   return `${count} ${count === 1 ? 'needs' : 'need'} you`;
 }
 
-export interface AgentsSummaryText {
+interface AgentsSummaryText {
   readonly leading: string;
   readonly unseen: string;
   readonly trailing: string;

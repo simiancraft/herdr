@@ -34,7 +34,7 @@ export interface EventsModePresentation {
 
 export type EventBadgeTone = AgentStatus | TimelineEvent['kind'];
 
-export interface EventBadgePresentation {
+interface EventBadgePresentation {
   readonly label: string;
   readonly tone: EventBadgeTone;
 }

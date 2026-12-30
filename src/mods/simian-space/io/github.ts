@@ -6,6 +6,7 @@
 import { checking, type ExecResult, exec } from 'herdr';
 import type { BoardTarget } from '../model/board-url.ts';
 import { parseBoardUrl } from '../model/board-url.ts';
+import { isRecord } from '../model/guards.ts';
 
 export type { BoardTarget };
 export { parseBoardUrl };
@@ -146,10 +147,6 @@ const USER_BOARD_QUERY = `query($owner: String!, $n: Int!, $after: String) {
     ${PROJECT_V2_SELECTION}
   }
 }`;
-
-function isRecord(value: unknown): value is Record<string, unknown> {
-  return typeof value === 'object' && value !== null && !Array.isArray(value);
-}
 
 function classifyCliFailure(text: string, machine: string | null, exitCode?: number): Error | null {
   const host = formatHostLabel(machine);

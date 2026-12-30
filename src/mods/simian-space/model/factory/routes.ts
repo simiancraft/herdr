@@ -5,31 +5,20 @@
  */
 
 import type { Blueprint, BlueprintLane } from '../blueprint.data.ts';
+import { isRecord, readTrimmedNonEmpty } from '../guards.ts';
 import type { Factory, Phase, Station, StationRole } from '../types.ts';
 
-const VALID_STATION_ROLES: ReadonlySet<StationRole> = new Set([
-  'work',
-  'decision',
-  'parked',
-  'dlq',
-  'done',
-  'unknown',
+const STATION_ROLE_MAP: ReadonlyMap<string, StationRole> = new Map([
+  ['work', 'work'],
+  ['decision', 'decision'],
+  ['parked', 'parked'],
+  ['dlq', 'dlq'],
+  ['done', 'done'],
+  ['unknown', 'unknown'],
 ]);
 
-function isBlueprintRecord(value: unknown): value is Record<string, unknown> {
-  return typeof value === 'object' && value !== null && !Array.isArray(value);
-}
-
-function readBlueprintString(value: unknown): string | null {
-  if (typeof value !== 'string') return null;
-  const trimmed = value.trim();
-  return trimmed.length > 0 ? trimmed : null;
-}
-
 function parseBlueprintRole(value: unknown): StationRole {
-  return typeof value === 'string' && VALID_STATION_ROLES.has(value as StationRole)
-    ? (value as StationRole)
-    : 'unknown';
+  return typeof value === 'string' ? (STATION_ROLE_MAP.get(value) ?? 'unknown') : 'unknown';
 }
 
 function sanitizeBlueprintEdges(
@@ -38,12 +27,12 @@ function sanitizeBlueprintEdges(
   if (!Array.isArray(raw)) return [];
   const out: { from: string; to: string; event: string; guard: string | null }[] = [];
   for (const entry of raw) {
-    if (!isBlueprintRecord(entry)) continue;
-    const from = readBlueprintString(entry.from);
-    const to = readBlueprintString(entry.to);
-    const event = readBlueprintString(entry.event);
+    if (!isRecord(entry)) continue;
+    const from = readTrimmedNonEmpty(entry.from);
+    const to = readTrimmedNonEmpty(entry.to);
+    const event = readTrimmedNonEmpty(entry.event);
     if (from === null || to === null || event === null) continue;
-    const guard = readBlueprintString(entry.guard);
+    const guard = readTrimmedNonEmpty(entry.guard);
     out.push({ from, to, event, guard });
   }
   return out;
@@ -54,7 +43,7 @@ function sanitizeBlueprintEdges(
  * wrong primitive types, or duplicate lane/phase keys never throw or emit duplicate stations.
  */
 export function sanitizeBlueprint(raw: unknown): Blueprint {
-  if (!isBlueprintRecord(raw)) {
+  if (!isRecord(raw)) {
     return {
       source: { machine: '', lanes: '' },
       contentDigest: '',
@@ -65,7 +54,7 @@ export function sanitizeBlueprint(raw: unknown): Blueprint {
     };
   }
 
-  const rawSource = isBlueprintRecord(raw.source) ? raw.source : null;
+  const rawSource = isRecord(raw.source) ? raw.source : null;
   const source = {
     machine: rawSource !== null && typeof rawSource.machine === 'string' ? rawSource.machine : '',
     lanes: rawSource !== null && typeof rawSource.lanes === 'string' ? rawSource.lanes : '',
@@ -76,13 +65,13 @@ export function sanitizeBlueprint(raw: unknown): Blueprint {
   const seenPhaseKeys = new Set<string>();
   if (Array.isArray(raw.phases)) {
     for (const entry of raw.phases) {
-      if (!isBlueprintRecord(entry)) continue;
-      const key = readBlueprintString(entry.key);
+      if (!isRecord(entry)) continue;
+      const key = readTrimmedNonEmpty(entry.key);
       if (key === null || seenPhaseKeys.has(key)) continue;
       seenPhaseKeys.add(key);
       phases.push({
         key,
-        label: readBlueprintString(entry.label) ?? key,
+        label: readTrimmedNonEmpty(entry.label) ?? key,
         emoji: typeof entry.emoji === 'string' ? entry.emoji : '',
         color: typeof entry.color === 'string' ? entry.color : '',
       });
@@ -93,17 +82,17 @@ export function sanitizeBlueprint(raw: unknown): Blueprint {
   const seenLaneKeys = new Set<string>();
   if (Array.isArray(raw.lanes)) {
     for (const entry of raw.lanes) {
-      if (!isBlueprintRecord(entry)) continue;
-      const key = readBlueprintString(entry.key);
-      const phase = readBlueprintString(entry.phase);
-      const name = readBlueprintString(entry.name);
+      if (!isRecord(entry)) continue;
+      const key = readTrimmedNonEmpty(entry.key);
+      const phase = readTrimmedNonEmpty(entry.phase);
+      const name = readTrimmedNonEmpty(entry.name);
       if (key === null || phase === null || name === null || seenLaneKeys.has(key)) continue;
       seenLaneKeys.add(key);
       lanes.push({
         key,
         phase,
         name,
-        label: readBlueprintString(entry.label) ?? name,
+        label: readTrimmedNonEmpty(entry.label) ?? name,
         state: typeof entry.state === 'string' ? entry.state : '',
         role: parseBlueprintRole(entry.role),
       });
@@ -137,7 +126,7 @@ interface PhaseRoute {
   events: string[];
 }
 
-export interface PhaseRoutesSummary {
+interface PhaseRoutesSummary {
   routes: PhaseRoute[];
   toReconcile: PhaseRoute[];
   fromReconcile: PhaseRoute[];
@@ -234,7 +223,7 @@ export function isReviewReworkExit(fromPhaseId: string, toPhaseId: string): bool
   );
 }
 
-export interface SelectDiagramEdgesOptions {
+interface SelectDiagramEdgesOptions {
   focusPhaseId?: string | null;
   focusStationId?: string | null;
 }
@@ -368,7 +357,7 @@ export function selectDiagramEdges(
 
   const edges: DiagramEdge[] = [];
 
-  // Rule 2: Consecutive delivery phases in workflow order; never bridge a gap.
+  // Consecutive delivery phases in workflow order; never bridge a gap.
   for (let i = 0; i < deliveryPhases.length - 1; i += 1) {
     const current = deliveryPhases[i];
     const next = deliveryPhases[i + 1];
@@ -384,7 +373,7 @@ export function selectDiagramEdges(
     }
   }
 
-  // Rule 3: For each side phase, pick at most one entry from delivery and one return to delivery.
+  // For each side phase, pick at most one entry from delivery and one return to delivery.
   for (const side of sidePhases) {
     let bestIn: PhasePairAggregate | null = null;
     let bestOut: PhasePairAggregate | null = null;
@@ -428,7 +417,7 @@ export function selectDiagramEdges(
   return edges;
 }
 
-export type ResolvedExitTarget =
+type ResolvedExitTarget =
   | { kind: 'station'; station: Station }
   | { kind: 'unavailable'; station: Station }
   | { kind: 'routing-step'; targetId: string };

@@ -5,6 +5,7 @@
  */
 
 import * as herdr from 'herdr';
+import { isRecord } from '../model/guards.ts';
 import type { TopTab, UniverseScale } from '../model/types.ts';
 
 export interface ParsedModProps {
@@ -40,15 +41,14 @@ function parseUniverseScale(raw: unknown): UniverseScale | null {
 
 /** Pure parser for raw Herdr mod props. Maps `'universe'` scale alias to `'all'`. */
 export function parseModProps(raw: unknown): ParsedModProps {
-  if (typeof raw !== 'object' || raw === null || Array.isArray(raw)) {
+  if (!isRecord(raw)) {
     return { ...DEFAULT_MOD_PROPS };
   }
-  const rec = raw as Record<string, unknown>;
-  const demo = rec.demo === true;
+  const demo = raw.demo === true;
   const overlay =
-    typeof rec.overlay === 'string' && rec.overlay.trim().length > 0 ? rec.overlay : null;
-  const initialTab = parseTopTab(rec.tab);
-  const initialScale = parseUniverseScale(rec.scale);
+    typeof raw.overlay === 'string' && raw.overlay.trim().length > 0 ? raw.overlay : null;
+  const initialTab = parseTopTab(raw.tab);
+  const initialScale = parseUniverseScale(raw.scale);
   return { demo, overlay, initialTab, initialScale };
 }
 

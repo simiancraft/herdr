@@ -131,7 +131,7 @@ export function extractModelFromArgv(argv: readonly string[]): string | null {
 }
 
 /**
- * Resolves a child's `parent` string against the map of live bodies (Rule 3):
+ * Resolves a child's `parent` string against the map of live bodies:
  * 1. Check `rawParent` as given in `bodyMap` (unless it points to the child itself).
  * 2. Else if `rawParent` is bare (no `/`) and the child is on another machine,
  *    check `${childMachine}/${rawParent}` in `bodyMap` (unless it points to the child itself).

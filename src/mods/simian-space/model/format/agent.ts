@@ -141,7 +141,7 @@ export function planetCardPresentation(
 
 /**
  * True when planet cards drawn in the same system should reserve the model/ownership line height
- * so sibling cards in a row stay aligned (D2):
+ * so sibling cards in a row stay aligned:
  * - Always true under `'ownership'` scan (every card renders its account line).
  * - Otherwise true iff at least one drawn peer in the system has a known model label.
  * - False when no drawn peer has a known model (keeps the compact all-unknown plate).
@@ -351,7 +351,7 @@ interface PlanetCardTaskPreview {
 }
 
 /**
- * Formats the compact task preview on a planet card (P7 / D2):
+ * Formats the compact task preview on a planet card:
  * - Blocked requests are shown verbatim (never cleaned, `quiet: false`).
  * - Non-request task/action previews clean word-boundary bold markers only (`quiet: false`).
  * - When request, task, and last action are all null or blank:

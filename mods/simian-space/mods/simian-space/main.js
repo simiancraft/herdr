@@ -472,6 +472,22 @@ function selectOrbitalMoons(moons, maxCount, isPriority, isSelected) {
   return result;
 }
 
+// src/mods/simian-space/model/guards.ts
+function isRecord(value) {
+  return typeof value === "object" && value !== null && !Array.isArray(value);
+}
+function readTrimmedNonEmpty(value) {
+  if (typeof value !== "string") return null;
+  const trimmed = value.trim();
+  return trimmed.length > 0 ? trimmed : null;
+}
+function isNonNegativeSafeInt(value) {
+  return typeof value === "number" && Number.isSafeInteger(value) && value >= 0;
+}
+function isPositiveSafeInt(value) {
+  return typeof value === "number" && Number.isSafeInteger(value) && value > 0;
+}
+
 // src/mods/simian-space/model/time.ts
 var MAX_VALID_EPOCH_MS = 864e13;
 function isValidEpochMs(value) {
@@ -479,18 +495,12 @@ function isValidEpochMs(value) {
 }
 
 // src/mods/simian-space/model/live/parse.ts
-function isRecord(value) {
-  return typeof value === "object" && value !== null && !Array.isArray(value);
-}
 function readNonBlankString(record, key) {
   const value = record[key];
   return typeof value === "string" && value.trim().length > 0 ? value : null;
 }
 function readTrimmedString(record, key) {
-  const value = record[key];
-  if (typeof value !== "string") return null;
-  const trimmed = value.trim();
-  return trimmed.length > 0 ? trimmed : null;
+  return readTrimmedNonEmpty(record[key]);
 }
 function readEpochMs(record, key) {
   const value = record[key];
@@ -699,17 +709,21 @@ function isChecking(deps) {
 function isWindowVisible(deps) {
   return (deps?.window ?? herdrWindow)()?.visible !== false;
 }
-function readWindowViewportSize(hostWindow = globalThis.window) {
-  if (hostWindow === null || typeof hostWindow !== "object") return null;
+function readGlobalHostWindow() {
+  const root = globalThis;
+  return isRecord(root) ? root.window : void 0;
+}
+function readWindowViewportSize(hostWindow = readGlobalHostWindow()) {
+  if (!isRecord(hostWindow)) return null;
   const viewportSizeFn = hostWindow.viewport_size;
   if (typeof viewportSizeFn !== "function") return null;
   let raw;
   try {
-    raw = viewportSizeFn.call(hostWindow);
+    raw = Reflect.apply(viewportSizeFn, hostWindow, []);
   } catch {
     return null;
   }
-  if (raw === null || typeof raw !== "object") return null;
+  if (!isRecord(raw)) return null;
   const width = raw.width;
   const height = raw.height;
   if (typeof width !== "number" || typeof height !== "number" || !Number.isFinite(width) || !Number.isFinite(height) || width <= 0 || height <= 0) {
@@ -970,41 +984,33 @@ function attentionAssistAction(bodyPresent, mode, isReplay) {
 }
 
 // src/mods/simian-space/model/factory/routes.ts
-var VALID_STATION_ROLES = /* @__PURE__ */ new Set([
-  "work",
-  "decision",
-  "parked",
-  "dlq",
-  "done",
-  "unknown"
+var STATION_ROLE_MAP = /* @__PURE__ */ new Map([
+  ["work", "work"],
+  ["decision", "decision"],
+  ["parked", "parked"],
+  ["dlq", "dlq"],
+  ["done", "done"],
+  ["unknown", "unknown"]
 ]);
-function isBlueprintRecord(value) {
-  return typeof value === "object" && value !== null && !Array.isArray(value);
-}
-function readBlueprintString(value) {
-  if (typeof value !== "string") return null;
-  const trimmed = value.trim();
-  return trimmed.length > 0 ? trimmed : null;
-}
 function parseBlueprintRole(value) {
-  return typeof value === "string" && VALID_STATION_ROLES.has(value) ? value : "unknown";
+  return typeof value === "string" ? STATION_ROLE_MAP.get(value) ?? "unknown" : "unknown";
 }
 function sanitizeBlueprintEdges(raw) {
   if (!Array.isArray(raw)) return [];
   const out = [];
   for (const entry of raw) {
-    if (!isBlueprintRecord(entry)) continue;
-    const from = readBlueprintString(entry.from);
-    const to = readBlueprintString(entry.to);
-    const event = readBlueprintString(entry.event);
+    if (!isRecord(entry)) continue;
+    const from = readTrimmedNonEmpty(entry.from);
+    const to = readTrimmedNonEmpty(entry.to);
+    const event = readTrimmedNonEmpty(entry.event);
     if (from === null || to === null || event === null) continue;
-    const guard = readBlueprintString(entry.guard);
+    const guard = readTrimmedNonEmpty(entry.guard);
     out.push({ from, to, event, guard });
   }
   return out;
 }
 function sanitizeBlueprint(raw) {
-  if (!isBlueprintRecord(raw)) {
+  if (!isRecord(raw)) {
     return {
       source: { machine: "", lanes: "" },
       contentDigest: "",
@@ -1014,7 +1020,7 @@ function sanitizeBlueprint(raw) {
       globalEdges: []
     };
   }
-  const rawSource = isBlueprintRecord(raw.source) ? raw.source : null;
+  const rawSource = isRecord(raw.source) ? raw.source : null;
   const source = {
     machine: rawSource !== null && typeof rawSource.machine === "string" ? rawSource.machine : "",
     lanes: rawSource !== null && typeof rawSource.lanes === "string" ? rawSource.lanes : ""
@@ -1024,13 +1030,13 @@ function sanitizeBlueprint(raw) {
   const seenPhaseKeys = /* @__PURE__ */ new Set();
   if (Array.isArray(raw.phases)) {
     for (const entry of raw.phases) {
-      if (!isBlueprintRecord(entry)) continue;
-      const key = readBlueprintString(entry.key);
+      if (!isRecord(entry)) continue;
+      const key = readTrimmedNonEmpty(entry.key);
       if (key === null || seenPhaseKeys.has(key)) continue;
       seenPhaseKeys.add(key);
       phases.push({
         key,
-        label: readBlueprintString(entry.label) ?? key,
+        label: readTrimmedNonEmpty(entry.label) ?? key,
         emoji: typeof entry.emoji === "string" ? entry.emoji : "",
         color: typeof entry.color === "string" ? entry.color : ""
       });
@@ -1040,17 +1046,17 @@ function sanitizeBlueprint(raw) {
   const seenLaneKeys = /* @__PURE__ */ new Set();
   if (Array.isArray(raw.lanes)) {
     for (const entry of raw.lanes) {
-      if (!isBlueprintRecord(entry)) continue;
-      const key = readBlueprintString(entry.key);
-      const phase = readBlueprintString(entry.phase);
-      const name = readBlueprintString(entry.name);
+      if (!isRecord(entry)) continue;
+      const key = readTrimmedNonEmpty(entry.key);
+      const phase = readTrimmedNonEmpty(entry.phase);
+      const name = readTrimmedNonEmpty(entry.name);
       if (key === null || phase === null || name === null || seenLaneKeys.has(key)) continue;
       seenLaneKeys.add(key);
       lanes.push({
         key,
         phase,
         name,
-        label: readBlueprintString(entry.label) ?? name,
+        label: readTrimmedNonEmpty(entry.label) ?? name,
         state: typeof entry.state === "string" ? entry.state : "",
         role: parseBlueprintRole(entry.role)
       });
@@ -3198,22 +3204,17 @@ function classifyIssueKind(input) {
 }
 
 // src/mods/simian-space/model/factory/parse.ts
-function isRecord2(value) {
-  return typeof value === "object" && value !== null && !Array.isArray(value);
-}
 function asString(value) {
   return typeof value === "string" ? value : null;
 }
 function asNonEmptyString(value) {
-  if (typeof value !== "string") return null;
-  const trimmed = value.trim();
-  return trimmed.length > 0 ? trimmed : null;
+  return readTrimmedNonEmpty(value);
 }
 function asPositiveSafeInt(value) {
-  return typeof value === "number" && Number.isSafeInteger(value) && value > 0 ? value : null;
+  return isPositiveSafeInt(value) ? value : null;
 }
 function asNonNegativeSafeInt(value) {
-  return typeof value === "number" && Number.isSafeInteger(value) && value >= 0 ? value : null;
+  return isNonNegativeSafeInt(value) ? value : null;
 }
 function asArray(value) {
   return Array.isArray(value) ? value : [];
@@ -3231,18 +3232,18 @@ function parseTimestampMs(value) {
   return null;
 }
 function extractProjectV2(page) {
-  if (!isRecord2(page)) return null;
-  if (isRecord2(page.projectV2)) {
+  if (!isRecord(page)) return null;
+  if (isRecord(page.projectV2)) {
     return page.projectV2;
   }
-  const root = isRecord2(page.data) ? page.data : page;
-  if (isRecord2(root.projectV2)) {
+  const root = isRecord(page.data) ? page.data : page;
+  if (isRecord(root.projectV2)) {
     return root.projectV2;
   }
-  if (isRecord2(root.organization) && isRecord2(root.organization.projectV2)) {
+  if (isRecord(root.organization) && isRecord(root.organization.projectV2)) {
     return root.organization.projectV2;
   }
-  if (isRecord2(root.user) && isRecord2(root.user.projectV2)) {
+  if (isRecord(root.user) && isRecord(root.user.projectV2)) {
     return root.user.projectV2;
   }
   return null;
@@ -3260,10 +3261,10 @@ function parseTrackerState(raw, isPullRequest) {
   return "unknown";
 }
 function extractLabelNames(labelsField) {
-  if (!isRecord2(labelsField)) return [];
+  if (!isRecord(labelsField)) return [];
   const names = [];
   for (const node of asArray(labelsField.nodes)) {
-    if (!isRecord2(node)) continue;
+    if (!isRecord(node)) continue;
     const name = asNonEmptyString(node.name);
     if (name !== null) {
       names.push(name);
@@ -3272,13 +3273,13 @@ function extractLabelNames(labelsField) {
   return names;
 }
 function extractBlockedBy(blockedByField) {
-  if (!isRecord2(blockedByField)) return { keys: [], total: null };
+  if (!isRecord(blockedByField)) return { keys: [], total: null };
   const seen = /* @__PURE__ */ new Set();
   const keys = [];
   for (const node of asArray(blockedByField.nodes)) {
-    if (!isRecord2(node)) continue;
+    if (!isRecord(node)) continue;
     const num = asPositiveSafeInt(node.number);
-    const repo = isRecord2(node.repository) ? asNonEmptyString(node.repository.nameWithOwner) : null;
+    const repo = isRecord(node.repository) ? asNonEmptyString(node.repository.nameWithOwner) : null;
     if (num === null || repo === null) continue;
     const key = cardRefKey(repo, num);
     if (key !== null && !seen.has(key)) {
@@ -3290,11 +3291,11 @@ function extractBlockedBy(blockedByField) {
   return { keys, total };
 }
 function extractLinkedPr(prRefsField) {
-  if (!isRecord2(prRefsField)) {
+  if (!isRecord(prRefsField)) {
     return { prNumber: null, prUrl: null };
   }
   for (const node of asArray(prRefsField.nodes)) {
-    if (!isRecord2(node)) continue;
+    if (!isRecord(node)) continue;
     const num = asPositiveSafeInt(node.number);
     if (num !== null) {
       return { prNumber: num, prUrl: asNonEmptyString(node.url) };
@@ -3341,12 +3342,12 @@ function parseBoardPages(pages) {
     if (boardUpdatedAtMs === null) {
       boardUpdatedAtMs = parseTimestampMs(projectV2.updatedAt);
     }
-    if (isRecord2(projectV2.fields)) {
+    if (isRecord(projectV2.fields)) {
       for (const fieldNode of asArray(projectV2.fields.nodes)) {
-        if (!isRecord2(fieldNode)) continue;
+        if (!isRecord(fieldNode)) continue;
         if (asNonEmptyString(fieldNode.name) !== "Status") continue;
         for (const opt of asArray(fieldNode.options)) {
-          if (!isRecord2(opt)) continue;
+          if (!isRecord(opt)) continue;
           const optName = asNonEmptyString(opt.name);
           if (optName === null) continue;
           if (!seenOptionNames.has(optName)) {
@@ -3356,7 +3357,7 @@ function parseBoardPages(pages) {
         }
       }
     }
-    if (!isRecord2(projectV2.items)) {
+    if (!isRecord(projectV2.items)) {
       throw new Error(`Incomplete board read: page ${pageIdx + 1} is missing items.`);
     }
     const pageTotal = asNonNegativeSafeInt(projectV2.items.totalCount);
@@ -3370,7 +3371,7 @@ function parseBoardPages(pages) {
       throw new Error(`Incomplete board read: page ${pageIdx + 1} items.nodes is not an array.`);
     }
     for (const itemNode of projectV2.items.nodes) {
-      if (!isRecord2(itemNode)) {
+      if (!isRecord(itemNode)) {
         throw new Error(
           `Incomplete board read: page ${pageIdx + 1} contains a null or malformed item.`
         );
@@ -3398,10 +3399,10 @@ function parseBoardPages(pages) {
 }
 function parseBoardItem(item, fallbackIndex) {
   const itemId = asNonEmptyString(item.id) ?? `item-${fallbackIndex + 1}`;
-  const statusObj = isRecord2(item.status) ? item.status : isRecord2(item.fieldValueByName) ? item.fieldValueByName : null;
+  const statusObj = isRecord(item.status) ? item.status : isRecord(item.fieldValueByName) ? item.fieldValueByName : null;
   const statusName = statusObj ? asNonEmptyString(statusObj.name) : null;
   const placedAtMs = statusObj ? parseTimestampMs(statusObj.updatedAt) : null;
-  const content = isRecord2(item.content) ? item.content : null;
+  const content = isRecord(item.content) ? item.content : null;
   const typename = content ? asString(content.__typename) : null;
   const rawItemType = asNonEmptyString(item.type)?.toUpperCase() ?? null;
   let itemType = "redacted";
@@ -3424,19 +3425,19 @@ function parseBoardItem(item, fallbackIndex) {
     number = asPositiveSafeInt(content.number);
     title = asNonEmptyString(content.title) ?? (number !== null ? `Issue #${number}` : "Untitled issue");
     url = asNonEmptyString(content.url);
-    repository = (isRecord2(content.repository) ? asNonEmptyString(content.repository.nameWithOwner) : null) ?? (url !== null ? extractRepoFromUrl(url) : null);
+    repository = (isRecord(content.repository) ? asNonEmptyString(content.repository.nameWithOwner) : null) ?? (url !== null ? extractRepoFromUrl(url) : null);
     trackerState = parseTrackerState(content.state, false);
-    issueType = isRecord2(content.issueType) ? asNonEmptyString(content.issueType.name) : null;
+    issueType = isRecord(content.issueType) ? asNonEmptyString(content.issueType.name) : null;
     labels = extractLabelNames(content.labels);
-    if (isRecord2(content.parent)) {
+    if (isRecord(content.parent)) {
       const reportedParentNum = asPositiveSafeInt(content.parent.number);
-      const reportedParentRepo = isRecord2(content.parent.repository) ? asNonEmptyString(content.parent.repository.nameWithOwner) : null;
+      const reportedParentRepo = isRecord(content.parent.repository) ? asNonEmptyString(content.parent.repository.nameWithOwner) : null;
       if (reportedParentNum !== null && reportedParentRepo !== null) {
         parentNumber = reportedParentNum;
         parentRepository = reportedParentRepo;
       }
     }
-    childrenReported = isRecord2(content.subIssuesSummary) ? asNonNegativeSafeInt(content.subIssuesSummary.total) : null;
+    childrenReported = isRecord(content.subIssuesSummary) ? asNonNegativeSafeInt(content.subIssuesSummary.total) : null;
     const blockedBy = extractBlockedBy(content.blockedBy);
     blockedByKeys = blockedBy.keys;
     blockedByTotal = blockedBy.total;
@@ -3448,7 +3449,7 @@ function parseBoardItem(item, fallbackIndex) {
     number = asPositiveSafeInt(content.number);
     title = asNonEmptyString(content.title) ?? (number !== null ? `PR #${number}` : "Untitled pull request");
     url = asNonEmptyString(content.url);
-    repository = (isRecord2(content.repository) ? asNonEmptyString(content.repository.nameWithOwner) : null) ?? (url !== null ? extractRepoFromUrl(url) : null);
+    repository = (isRecord(content.repository) ? asNonEmptyString(content.repository.nameWithOwner) : null) ?? (url !== null ? extractRepoFromUrl(url) : null);
     trackerState = parseTrackerState(content.state, true);
     labels = extractLabelNames(content.labels);
   } else if (content !== null && (typename === "DraftIssue" || rawItemType === "DRAFT_ISSUE")) {
@@ -3481,6 +3482,330 @@ function parseBoardItem(item, fallbackIndex) {
 }
 
 // src/mods/simian-space/model/factory/snapshot.ts
+function formatBlueprintVersion(blueprint) {
+  const machine = blueprint.source.machine.slice(0, 8);
+  const lanes = blueprint.source.lanes.slice(0, 8);
+  const digest = blueprint.contentDigest.slice(0, 12);
+  return digest.length > 0 ? `burndown (${machine}/${lanes}#${digest})` : `burndown (${machine}/${lanes})`;
+}
+function buildFactorySnapshot(pages, rawBlueprint, fetchedAtMs, options) {
+  const blueprint = sanitizeBlueprint(rawBlueprint);
+  const { boardTitle, boardUrl, boardUpdatedAtMs, boardStatusOptions, rawItems } = parseBoardPages(pages);
+  const { stations, stationById, boardStationByExactStatus, boardOnlyLabels, blueprintOnlyLabels } = buildStationsFromBlueprint(blueprint, boardStatusOptions);
+  const { cards, unclassifiedCardIds } = placeItemsIntoCards(
+    rawItems,
+    boardStationByExactStatus,
+    stationById
+  );
+  linkParentChildCards(cards);
+  const phases = buildFactoryPhases(blueprint, stations);
+  const { decisionCount, discrepancyCount, blueprintMismatchNote } = summarizeFactoryTotals(
+    stations,
+    cards,
+    blueprintOnlyLabels,
+    boardOnlyLabels
+  );
+  return {
+    id: options?.id ?? deriveFactoryId(boardUrl, boardTitle),
+    name: boardTitle,
+    repository: deriveRepository(cards, boardUrl, boardTitle),
+    boardLabel: boardUrl.length > 0 ? boardUrl : boardTitle,
+    blueprintVersion: formatBlueprintVersion(blueprint),
+    blueprintMismatchNote,
+    sourceLabel: options?.sourceLabel ?? "GitHub Projects v2",
+    refreshedAtMs: fetchedAtMs,
+    boardUpdatedAtMs,
+    staleError: null,
+    lineState: "unknown",
+    pauseReason: null,
+    driverLabel: null,
+    workforceOccupied: null,
+    workforceCapacity: null,
+    phases,
+    stations,
+    cards,
+    unclassifiedCardIds,
+    decisionCount,
+    discrepancyCount
+  };
+}
+function matchOptionsToBlueprintLanes(boardStatusOptions, laneIndex) {
+  const matchedLaneKeys = /* @__PURE__ */ new Set();
+  const laneByOptionIndex = /* @__PURE__ */ new Map();
+  for (let i = 0; i < boardStatusOptions.length; i += 1) {
+    const optionName = boardStatusOptions[i];
+    if (optionName === void 0) continue;
+    const exactLane = laneIndex.byExactLabel.get(optionName);
+    if (exactLane !== void 0 && !matchedLaneKeys.has(exactLane.key)) {
+      matchedLaneKeys.add(exactLane.key);
+      laneByOptionIndex.set(i, exactLane);
+    }
+  }
+  for (let i = 0; i < boardStatusOptions.length; i += 1) {
+    if (laneByOptionIndex.has(i)) continue;
+    const optionName = boardStatusOptions[i];
+    if (optionName === void 0) continue;
+    const matchedLane = matchBlueprintLane(optionName, laneIndex, matchedLaneKeys);
+    if (matchedLane !== null) {
+      matchedLaneKeys.add(matchedLane.key);
+      laneByOptionIndex.set(i, matchedLane);
+    }
+  }
+  return { laneByOptionIndex, matchedLaneKeys };
+}
+function buildStationsFromBlueprint(blueprint, boardStatusOptions) {
+  const laneIndex = indexBlueprintLanes(blueprint.lanes);
+  const { laneByOptionIndex, matchedLaneKeys } = matchOptionsToBlueprintLanes(
+    boardStatusOptions,
+    laneIndex
+  );
+  const usedStationIds = /* @__PURE__ */ new Set();
+  const stations = [];
+  const stationById = /* @__PURE__ */ new Map();
+  const boardStationByExactStatus = /* @__PURE__ */ new Map();
+  const boardOnlyLabels = [];
+  const blueprintOnlyLabels = [];
+  for (let i = 0; i < boardStatusOptions.length; i += 1) {
+    const optionName = boardStatusOptions[i];
+    if (optionName === void 0) continue;
+    const matchedLane = laneByOptionIndex.get(i) ?? null;
+    const station = matchedLane !== null ? buildMatchedStation(matchedLane, blueprint, laneIndex, usedStationIds) : buildBoardOnlyStation(optionName, usedStationIds, boardOnlyLabels);
+    stations.push(station);
+    stationById.set(station.id, station);
+    if (!boardStationByExactStatus.has(optionName)) {
+      boardStationByExactStatus.set(optionName, station.id);
+    }
+  }
+  for (const lane of blueprint.lanes) {
+    if (matchedLaneKeys.has(lane.key)) continue;
+    blueprintOnlyLabels.push(lane.name);
+    const station = {
+      id: lane.key,
+      code: lane.key,
+      label: lane.name,
+      phaseId: `phase-${lane.phase}`,
+      column: phaseToColumn(lane.phase),
+      presence: "blueprint-only",
+      role: lane.role,
+      cardIds: [],
+      oldestPlacedAtMs: null,
+      exits: [],
+      metrics: { arrivals: null, departures: null, retries: null, waitingShare: null }
+    };
+    stations.push(station);
+    stationById.set(station.id, station);
+  }
+  return {
+    stations,
+    stationById,
+    boardStationByExactStatus,
+    boardOnlyLabels,
+    blueprintOnlyLabels
+  };
+}
+function buildMatchedStation(matchedLane, blueprint, laneIndex, usedStationIds) {
+  usedStationIds.add(matchedLane.key);
+  const exits = blueprint.edges.filter((edge) => edge.from === matchedLane.key).map((edge) => ({
+    toStationId: edge.to,
+    label: laneIndex.byKey.get(edge.to)?.name ?? edge.to,
+    condition: edge.guard !== null && edge.guard.length > 0 ? `${edge.event} (${edge.guard})` : edge.event
+  }));
+  return {
+    id: matchedLane.key,
+    code: matchedLane.key,
+    label: matchedLane.name,
+    phaseId: `phase-${matchedLane.phase}`,
+    column: phaseToColumn(matchedLane.phase),
+    presence: "board-and-blueprint",
+    role: matchedLane.role,
+    cardIds: [],
+    oldestPlacedAtMs: null,
+    exits,
+    metrics: { arrivals: null, departures: null, retries: null, waitingShare: null }
+  };
+}
+function buildBoardOnlyStation(optionName, usedStationIds, boardOnlyLabels) {
+  const baseSlug = slugify(optionName);
+  let candidateId = `board:${baseSlug}`;
+  let suffix = 2;
+  while (usedStationIds.has(candidateId)) {
+    candidateId = `board:${baseSlug}-${suffix}`;
+    suffix += 1;
+  }
+  usedStationIds.add(candidateId);
+  boardOnlyLabels.push(optionName);
+  const presence = "board-only";
+  return {
+    id: candidateId,
+    code: "B",
+    label: optionName,
+    phaseId: "phase-board-only",
+    column: "decisions",
+    presence,
+    role: "unknown",
+    cardIds: [],
+    oldestPlacedAtMs: null,
+    exits: [],
+    metrics: { arrivals: null, departures: null, retries: null, waitingShare: null }
+  };
+}
+function placeItemsIntoCards(rawItems, boardStationByExactStatus, stationById) {
+  const cards = [];
+  const unclassifiedCardIds = [];
+  for (let idx = 0; idx < rawItems.length; idx += 1) {
+    const item = rawItems[idx];
+    if (!item) continue;
+    const parsed = parseBoardItem(item, idx);
+    let stationId = parsed.statusName !== null ? boardStationByExactStatus.get(parsed.statusName) ?? null : null;
+    const kindResult = classifyIssueKind({
+      issueType: parsed.issueType,
+      labels: parsed.labels,
+      title: parsed.title
+    });
+    const targetStation = stationId !== null ? stationById.get(stationId) : void 0;
+    let discrepancy = null;
+    if (targetStation !== void 0) {
+      targetStation.cardIds.push(parsed.itemId);
+      if (parsed.placedAtMs !== null && (targetStation.oldestPlacedAtMs === null || parsed.placedAtMs < targetStation.oldestPlacedAtMs)) {
+        targetStation.oldestPlacedAtMs = parsed.placedAtMs;
+      }
+      if (targetStation.role !== "unknown") {
+        if (parsed.trackerState === "closed" && targetStation.role !== "done") {
+          discrepancy = "Closed in tracker while recorded outside Done";
+        } else if (parsed.trackerState === "open" && targetStation.role === "done") {
+          discrepancy = "Open in tracker while recorded in Done";
+        }
+      }
+    } else {
+      stationId = null;
+      unclassifiedCardIds.push(parsed.itemId);
+    }
+    const flag = discrepancy !== null ? "discrepancy" : targetStation?.role === "decision" ? "decision" : targetStation?.role === "dlq" ? "dead-letter" : null;
+    cards.push({
+      id: parsed.itemId,
+      itemType: parsed.itemType,
+      repository: parsed.repository,
+      number: parsed.number,
+      title: parsed.title,
+      kind: kindResult.kind,
+      kindSource: kindResult.kindSource,
+      stationId,
+      trackerState: parsed.trackerState,
+      discrepancy,
+      flag,
+      isParent: false,
+      parentRepository: parsed.parentRepository,
+      parentNumber: parsed.parentNumber,
+      childKeys: [],
+      childrenReported: parsed.childrenReported,
+      blockedByKeys: parsed.blockedByKeys,
+      blockedByTotal: parsed.blockedByTotal,
+      waitReason: null,
+      placedAtMs: parsed.placedAtMs,
+      seatLabel: null,
+      bodyId: null,
+      worktreePath: null,
+      prNumber: parsed.prNumber,
+      prUrl: parsed.prUrl,
+      url: parsed.url,
+      latestEvidence: null
+    });
+  }
+  return { cards, unclassifiedCardIds };
+}
+function linkParentChildCards(cards) {
+  const childrenByParent = /* @__PURE__ */ new Map();
+  const childSetByParent = /* @__PURE__ */ new Map();
+  for (const card of cards) {
+    const parentKey = cardParentKey(card);
+    const childKey = cardIdentityKey(card);
+    if (parentKey === null || childKey === null || childKey === parentKey) continue;
+    let list = childrenByParent.get(parentKey);
+    let seen = childSetByParent.get(parentKey);
+    if (!(list && seen)) {
+      list = [];
+      seen = /* @__PURE__ */ new Set();
+      childrenByParent.set(parentKey, list);
+      childSetByParent.set(parentKey, seen);
+    }
+    if (!seen.has(childKey)) {
+      seen.add(childKey);
+      list.push(childKey);
+    }
+  }
+  for (const card of cards) {
+    const selfKey = cardIdentityKey(card);
+    if (selfKey !== null) {
+      const linked = childrenByParent.get(selfKey);
+      if (linked) {
+        card.childKeys = [...linked];
+      }
+    }
+    card.isParent = card.childKeys.length > 0 || card.childrenReported !== null && card.childrenReported > 0;
+  }
+}
+function buildFactoryPhases(blueprint, stations) {
+  const phases = [];
+  const coveredPhaseIds = /* @__PURE__ */ new Set();
+  for (const bpPhase of blueprint.phases) {
+    const phaseId = `phase-${bpPhase.key}`;
+    coveredPhaseIds.add(phaseId);
+    const stationIds = stations.filter((s) => s.phaseId === phaseId).map((s) => s.id);
+    phases.push({
+      id: phaseId,
+      label: bpPhase.key === "dead-letters" ? "Recovery" : bpPhase.label,
+      column: phaseToColumn(bpPhase.key),
+      stationIds,
+      collapsedByDefault: bpPhase.key === "terminal"
+    });
+  }
+  const boardOnlyStationIds = stations.filter((s) => s.phaseId === "phase-board-only").map((s) => s.id);
+  if (boardOnlyStationIds.length > 0) {
+    coveredPhaseIds.add("phase-board-only");
+    phases.push({
+      id: "phase-board-only",
+      label: "Board-only statuses",
+      column: "decisions",
+      stationIds: boardOnlyStationIds,
+      collapsedByDefault: false
+    });
+  }
+  for (const station of stations) {
+    if (coveredPhaseIds.has(station.phaseId)) continue;
+    coveredPhaseIds.add(station.phaseId);
+    phases.push({
+      id: station.phaseId,
+      label: station.phaseId.replace(/^phase-/, ""),
+      column: station.column,
+      stationIds: stations.filter((s) => s.phaseId === station.phaseId).map((s) => s.id),
+      collapsedByDefault: false
+    });
+  }
+  return phases;
+}
+function summarizeFactoryTotals(stations, cards, blueprintOnlyLabels, boardOnlyLabels) {
+  let decisionCount = 0;
+  for (const station of stations) {
+    if (station.role === "decision") {
+      decisionCount += station.cardIds.length;
+    }
+  }
+  let discrepancyCount = 0;
+  for (const card of cards) {
+    if (card.discrepancy !== null) {
+      discrepancyCount += 1;
+    }
+  }
+  let blueprintMismatchNote = null;
+  if (blueprintOnlyLabels.length > 0 && boardOnlyLabels.length > 0) {
+    blueprintMismatchNote = `Board lacks blueprint lane(s): ${blueprintOnlyLabels.join(", ")}; board-only status(es): ${boardOnlyLabels.join(", ")}`;
+  } else if (blueprintOnlyLabels.length > 0) {
+    blueprintMismatchNote = `Board lacks blueprint lane(s): ${blueprintOnlyLabels.join(", ")}`;
+  } else if (boardOnlyLabels.length > 0) {
+    blueprintMismatchNote = `Board has extra status(es) not in blueprint: ${boardOnlyLabels.join(", ")}`;
+  }
+  return { decisionCount, discrepancyCount, blueprintMismatchNote };
+}
 function stripLeadingEmoji(raw) {
   return raw.replace(/^[^\p{L}\p{N}]+/u, "").trim().replace(/\s+/g, " ").toLowerCase();
 }
@@ -3592,290 +3917,6 @@ function deriveRepository(cards, boardUrl, boardTitle) {
   }
   return boardTitle;
 }
-function formatBlueprintVersion(blueprint) {
-  const machine = blueprint.source.machine.slice(0, 8);
-  const lanes = blueprint.source.lanes.slice(0, 8);
-  const digest = blueprint.contentDigest.slice(0, 12);
-  return digest.length > 0 ? `burndown (${machine}/${lanes}#${digest})` : `burndown (${machine}/${lanes})`;
-}
-function buildFactorySnapshot(pages, rawBlueprint, fetchedAtMs, options) {
-  const blueprint = sanitizeBlueprint(rawBlueprint);
-  const { boardTitle, boardUrl, boardUpdatedAtMs, boardStatusOptions, rawItems } = parseBoardPages(pages);
-  const laneIndex = indexBlueprintLanes(blueprint.lanes);
-  const matchedLaneKeys = /* @__PURE__ */ new Set();
-  const usedStationIds = /* @__PURE__ */ new Set();
-  const stations = [];
-  const stationById = /* @__PURE__ */ new Map();
-  const boardStationByExactStatus = /* @__PURE__ */ new Map();
-  const boardOnlyLabels = [];
-  const blueprintOnlyLabels = [];
-  const laneByOptionIndex = /* @__PURE__ */ new Map();
-  for (let i = 0; i < boardStatusOptions.length; i += 1) {
-    const optionName = boardStatusOptions[i];
-    if (optionName === void 0) continue;
-    const exactLane = laneIndex.byExactLabel.get(optionName);
-    if (exactLane !== void 0 && !matchedLaneKeys.has(exactLane.key)) {
-      matchedLaneKeys.add(exactLane.key);
-      laneByOptionIndex.set(i, exactLane);
-    }
-  }
-  for (let i = 0; i < boardStatusOptions.length; i += 1) {
-    if (laneByOptionIndex.has(i)) continue;
-    const optionName = boardStatusOptions[i];
-    if (optionName === void 0) continue;
-    const matchedLane = matchBlueprintLane(optionName, laneIndex, matchedLaneKeys);
-    if (matchedLane !== null) {
-      matchedLaneKeys.add(matchedLane.key);
-      laneByOptionIndex.set(i, matchedLane);
-    }
-  }
-  for (let i = 0; i < boardStatusOptions.length; i += 1) {
-    const optionName = boardStatusOptions[i];
-    if (optionName === void 0) continue;
-    const matchedLane = laneByOptionIndex.get(i) ?? null;
-    let station;
-    if (matchedLane !== null) {
-      usedStationIds.add(matchedLane.key);
-      const exits = blueprint.edges.filter((edge) => edge.from === matchedLane.key).map((edge) => ({
-        toStationId: edge.to,
-        label: laneIndex.byKey.get(edge.to)?.name ?? edge.to,
-        condition: edge.guard !== null && edge.guard.length > 0 ? `${edge.event} (${edge.guard})` : edge.event
-      }));
-      station = {
-        id: matchedLane.key,
-        code: matchedLane.key,
-        label: matchedLane.name,
-        phaseId: `phase-${matchedLane.phase}`,
-        column: phaseToColumn(matchedLane.phase),
-        presence: "board-and-blueprint",
-        role: matchedLane.role,
-        cardIds: [],
-        oldestPlacedAtMs: null,
-        exits,
-        metrics: { arrivals: null, departures: null, retries: null, waitingShare: null }
-      };
-    } else {
-      const baseSlug = slugify(optionName);
-      let candidateId = `board:${baseSlug}`;
-      let suffix = 2;
-      while (usedStationIds.has(candidateId)) {
-        candidateId = `board:${baseSlug}-${suffix}`;
-        suffix += 1;
-      }
-      usedStationIds.add(candidateId);
-      boardOnlyLabels.push(optionName);
-      const presence = "board-only";
-      station = {
-        id: candidateId,
-        code: "B",
-        label: optionName,
-        phaseId: "phase-board-only",
-        column: "decisions",
-        presence,
-        role: "unknown",
-        cardIds: [],
-        oldestPlacedAtMs: null,
-        exits: [],
-        metrics: { arrivals: null, departures: null, retries: null, waitingShare: null }
-      };
-    }
-    stations.push(station);
-    stationById.set(station.id, station);
-    if (!boardStationByExactStatus.has(optionName)) {
-      boardStationByExactStatus.set(optionName, station.id);
-    }
-  }
-  for (const lane of blueprint.lanes) {
-    if (matchedLaneKeys.has(lane.key)) continue;
-    blueprintOnlyLabels.push(lane.name);
-    const station = {
-      id: lane.key,
-      code: lane.key,
-      label: lane.name,
-      phaseId: `phase-${lane.phase}`,
-      column: phaseToColumn(lane.phase),
-      presence: "blueprint-only",
-      role: lane.role,
-      cardIds: [],
-      oldestPlacedAtMs: null,
-      exits: [],
-      metrics: { arrivals: null, departures: null, retries: null, waitingShare: null }
-    };
-    stations.push(station);
-    stationById.set(station.id, station);
-  }
-  const cards = [];
-  const unclassifiedCardIds = [];
-  for (let idx = 0; idx < rawItems.length; idx += 1) {
-    const item = rawItems[idx];
-    if (!item) continue;
-    const parsed = parseBoardItem(item, idx);
-    let stationId = parsed.statusName !== null ? boardStationByExactStatus.get(parsed.statusName) ?? null : null;
-    const kindResult = classifyIssueKind({
-      issueType: parsed.issueType,
-      labels: parsed.labels,
-      title: parsed.title
-    });
-    const targetStation = stationId !== null ? stationById.get(stationId) : void 0;
-    let discrepancy = null;
-    if (targetStation !== void 0) {
-      targetStation.cardIds.push(parsed.itemId);
-      if (parsed.placedAtMs !== null) {
-        if (targetStation.oldestPlacedAtMs === null || parsed.placedAtMs < targetStation.oldestPlacedAtMs) {
-          targetStation.oldestPlacedAtMs = parsed.placedAtMs;
-        }
-      }
-      if (targetStation.role !== "unknown") {
-        if (parsed.trackerState === "closed" && targetStation.role !== "done") {
-          discrepancy = "Closed in tracker while recorded outside Done";
-        } else if (parsed.trackerState === "open" && targetStation.role === "done") {
-          discrepancy = "Open in tracker while recorded in Done";
-        }
-      }
-    } else {
-      stationId = null;
-      unclassifiedCardIds.push(parsed.itemId);
-    }
-    const flag = discrepancy !== null ? "discrepancy" : targetStation?.role === "decision" ? "decision" : targetStation?.role === "dlq" ? "dead-letter" : null;
-    cards.push({
-      id: parsed.itemId,
-      itemType: parsed.itemType,
-      repository: parsed.repository,
-      number: parsed.number,
-      title: parsed.title,
-      kind: kindResult.kind,
-      kindSource: kindResult.kindSource,
-      stationId,
-      trackerState: parsed.trackerState,
-      discrepancy,
-      flag,
-      isParent: false,
-      parentRepository: parsed.parentRepository,
-      parentNumber: parsed.parentNumber,
-      childKeys: [],
-      childrenReported: parsed.childrenReported,
-      blockedByKeys: parsed.blockedByKeys,
-      blockedByTotal: parsed.blockedByTotal,
-      waitReason: null,
-      placedAtMs: parsed.placedAtMs,
-      seatLabel: null,
-      bodyId: null,
-      worktreePath: null,
-      prNumber: parsed.prNumber,
-      prUrl: parsed.prUrl,
-      url: parsed.url,
-      latestEvidence: null
-    });
-  }
-  const childrenByParent = /* @__PURE__ */ new Map();
-  const childSetByParent = /* @__PURE__ */ new Map();
-  for (const card of cards) {
-    const parentKey = cardParentKey(card);
-    const childKey = cardIdentityKey(card);
-    if (parentKey === null || childKey === null || childKey === parentKey) continue;
-    let list = childrenByParent.get(parentKey);
-    let seen = childSetByParent.get(parentKey);
-    if (!(list && seen)) {
-      list = [];
-      seen = /* @__PURE__ */ new Set();
-      childrenByParent.set(parentKey, list);
-      childSetByParent.set(parentKey, seen);
-    }
-    if (!seen.has(childKey)) {
-      seen.add(childKey);
-      list.push(childKey);
-    }
-  }
-  for (const card of cards) {
-    const selfKey = cardIdentityKey(card);
-    if (selfKey !== null) {
-      const linked = childrenByParent.get(selfKey);
-      if (linked) {
-        card.childKeys = [...linked];
-      }
-    }
-    card.isParent = card.childKeys.length > 0 || card.childrenReported !== null && card.childrenReported > 0;
-  }
-  const phases = [];
-  const coveredPhaseIds = /* @__PURE__ */ new Set();
-  for (const bpPhase of blueprint.phases) {
-    const phaseId = `phase-${bpPhase.key}`;
-    coveredPhaseIds.add(phaseId);
-    const stationIds = stations.filter((s) => s.phaseId === phaseId).map((s) => s.id);
-    phases.push({
-      id: phaseId,
-      label: bpPhase.key === "dead-letters" ? "Recovery" : bpPhase.label,
-      column: phaseToColumn(bpPhase.key),
-      stationIds,
-      collapsedByDefault: bpPhase.key === "terminal"
-    });
-  }
-  const boardOnlyStationIds = stations.filter((s) => s.phaseId === "phase-board-only").map((s) => s.id);
-  if (boardOnlyStationIds.length > 0) {
-    coveredPhaseIds.add("phase-board-only");
-    phases.push({
-      id: "phase-board-only",
-      label: "Board-only statuses",
-      column: "decisions",
-      stationIds: boardOnlyStationIds,
-      collapsedByDefault: false
-    });
-  }
-  for (const station of stations) {
-    if (coveredPhaseIds.has(station.phaseId)) continue;
-    coveredPhaseIds.add(station.phaseId);
-    phases.push({
-      id: station.phaseId,
-      label: station.phaseId.replace(/^phase-/, ""),
-      column: station.column,
-      stationIds: stations.filter((s) => s.phaseId === station.phaseId).map((s) => s.id),
-      collapsedByDefault: false
-    });
-  }
-  let decisionCount = 0;
-  for (const station of stations) {
-    if (station.role === "decision") {
-      decisionCount += station.cardIds.length;
-    }
-  }
-  let discrepancyCount = 0;
-  for (const card of cards) {
-    if (card.discrepancy !== null) {
-      discrepancyCount += 1;
-    }
-  }
-  let blueprintMismatchNote = null;
-  if (blueprintOnlyLabels.length > 0 && boardOnlyLabels.length > 0) {
-    blueprintMismatchNote = `Board lacks blueprint lane(s): ${blueprintOnlyLabels.join(", ")}; board-only status(es): ${boardOnlyLabels.join(", ")}`;
-  } else if (blueprintOnlyLabels.length > 0) {
-    blueprintMismatchNote = `Board lacks blueprint lane(s): ${blueprintOnlyLabels.join(", ")}`;
-  } else if (boardOnlyLabels.length > 0) {
-    blueprintMismatchNote = `Board has extra status(es) not in blueprint: ${boardOnlyLabels.join(", ")}`;
-  }
-  return {
-    id: options?.id ?? deriveFactoryId(boardUrl, boardTitle),
-    name: boardTitle,
-    repository: deriveRepository(cards, boardUrl, boardTitle),
-    boardLabel: boardUrl.length > 0 ? boardUrl : boardTitle,
-    blueprintVersion: formatBlueprintVersion(blueprint),
-    blueprintMismatchNote,
-    sourceLabel: options?.sourceLabel ?? "GitHub Projects v2",
-    refreshedAtMs: fetchedAtMs,
-    boardUpdatedAtMs,
-    staleError: null,
-    lineState: "unknown",
-    pauseReason: null,
-    driverLabel: null,
-    workforceOccupied: null,
-    workforceCapacity: null,
-    phases,
-    stations,
-    cards,
-    unclassifiedCardIds,
-    decisionCount,
-    discrepancyCount
-  };
-}
 
 // src/mods/simian-space/io/cache.ts
 var DATA_SUBDIR = "data/simian-space";
@@ -3961,20 +4002,14 @@ function hasControlChar(value) {
   }
   return false;
 }
-function isRecord3(value) {
-  return typeof value === "object" && value !== null && !Array.isArray(value);
-}
 function isNullableValidEpochMs(value) {
   return value === null || isValidEpochMs(value);
-}
-function isNonNegativeSafeInt(value) {
-  return typeof value === "number" && Number.isSafeInteger(value) && value >= 0;
 }
 function isNullableNonNegativeSafeInt(value) {
   return value === null || isNonNegativeSafeInt(value);
 }
 function isNullablePositiveSafeInt(value) {
-  return value === null || typeof value === "number" && Number.isSafeInteger(value) && value > 0;
+  return value === null || isPositiveSafeInt(value);
 }
 function isNullableString(value) {
   return value === null || typeof value === "string";
@@ -3996,7 +4031,7 @@ function parseEnum(value, allowed) {
   return null;
 }
 function parsePhase(raw) {
-  if (!isRecord3(raw)) return null;
+  if (!isRecord(raw)) return null;
   if (typeof raw.id !== "string" || typeof raw.label !== "string") return null;
   const column = parseEnum(raw.column, STATION_COLUMNS);
   const stationIds = parseStringArray2(raw.stationIds);
@@ -4015,7 +4050,7 @@ function parseStationExits(raw) {
   if (!Array.isArray(raw)) return null;
   const out = [];
   for (const entry of raw) {
-    if (!isRecord3(entry)) return null;
+    if (!isRecord(entry)) return null;
     if (typeof entry.toStationId !== "string" || typeof entry.label !== "string" || typeof entry.condition !== "string") {
       return null;
     }
@@ -4028,7 +4063,7 @@ function parseStationExits(raw) {
   return out;
 }
 function parseStationMetrics(raw) {
-  if (!isRecord3(raw)) return null;
+  if (!isRecord(raw)) return null;
   if (!(isNullableNonNegativeSafeInt(raw.arrivals) && isNullableNonNegativeSafeInt(raw.departures) && isNullableNonNegativeSafeInt(raw.retries) && isNullableString(raw.waitingShare))) {
     return null;
   }
@@ -4040,7 +4075,7 @@ function parseStationMetrics(raw) {
   };
 }
 function parseStation(raw) {
-  if (!isRecord3(raw)) return null;
+  if (!isRecord(raw)) return null;
   if (typeof raw.id !== "string" || typeof raw.code !== "string" || typeof raw.label !== "string" || typeof raw.phaseId !== "string") {
     return null;
   }
@@ -4068,7 +4103,7 @@ function parseStation(raw) {
   };
 }
 function parseCard(raw) {
-  if (!isRecord3(raw)) return null;
+  if (!isRecord(raw)) return null;
   if (typeof raw.id !== "string" || typeof raw.title !== "string") return null;
   if (!isNullablePositiveSafeInt(raw.number)) return null;
   const itemType = parseEnum(raw.itemType, CARD_ITEM_TYPES);
@@ -4133,7 +4168,7 @@ function parseCard(raw) {
   };
 }
 function parseFactory(raw) {
-  if (!isRecord3(raw)) return null;
+  if (!isRecord(raw)) return null;
   if (typeof raw.id !== "string" || typeof raw.name !== "string" || typeof raw.repository !== "string" || typeof raw.boardLabel !== "string" || typeof raw.blueprintVersion !== "string" || !isNullableString(raw.blueprintMismatchNote) || typeof raw.sourceLabel !== "string" || !isValidEpochMs(raw.refreshedAtMs) || !isNullableValidEpochMs(raw.boardUpdatedAtMs) || !isNullableString(raw.staleError) || !isNullableString(raw.pauseReason) || !isNullableString(raw.driverLabel) || !isNullableNonNegativeSafeInt(raw.workforceOccupied) || !isNullableNonNegativeSafeInt(raw.workforceCapacity) || !isNonNegativeSafeInt(raw.decisionCount) || !isNonNegativeSafeInt(raw.discrepancyCount)) {
     return null;
   }
@@ -4186,7 +4221,7 @@ function parseFactory(raw) {
   };
 }
 function parseBoardConfig(raw) {
-  if (!isRecord3(raw)) return null;
+  if (!isRecord(raw)) return null;
   if (raw.version !== void 0 && raw.version !== BOARD_CONFIG_VERSION) return null;
   if (typeof raw.url !== "string") return null;
   const url = raw.url.trim();
@@ -4200,7 +4235,7 @@ function parseBoardConfig(raw) {
   };
 }
 function parseCachedFactory(raw) {
-  if (!isRecord3(raw)) return null;
+  if (!isRecord(raw)) return null;
   if (raw.version !== FACTORY_CACHE_VERSION) return null;
   if (typeof raw.url !== "string") return null;
   const url = raw.url.trim();
@@ -4797,9 +4832,6 @@ var USER_BOARD_QUERY = `query($owner: String!, $n: Int!, $after: String) {
     ${PROJECT_V2_SELECTION}
   }
 }`;
-function isRecord4(value) {
-  return typeof value === "object" && value !== null && !Array.isArray(value);
-}
 function classifyCliFailure(text, machine, exitCode) {
   const host = formatHostLabel(machine);
   if (/read:project|INSUFFICIENT_SCOPES/i.test(text)) {
@@ -4831,13 +4863,13 @@ function tryParseJson(text) {
   }
 }
 function extractGraphqlErrors(payload, machine) {
-  if (!isRecord4(payload)) return null;
+  if (!isRecord(payload)) return null;
   const errors = payload.errors;
   if (!Array.isArray(errors) || errors.length === 0) return null;
   const messages = [];
   const types = [];
   for (const entry of errors) {
-    if (isRecord4(entry)) {
+    if (isRecord(entry)) {
       if (typeof entry.type === "string" && entry.type.trim().length > 0) {
         types.push(entry.type.trim());
       }
@@ -4855,26 +4887,26 @@ function extractGraphqlErrors(payload, machine) {
 function validateBoardPage(payload, target, machine) {
   const graphqlError = extractGraphqlErrors(payload, machine);
   if (graphqlError !== null) throw graphqlError;
-  if (!isRecord4(payload)) {
+  if (!isRecord(payload)) {
     throw new Error("GitHub GraphQL response was not a JSON object.");
   }
   const data = payload.data;
-  if (!isRecord4(data)) {
+  if (!isRecord(data)) {
     throw new Error(`GitHub GraphQL response is missing data for ${target.url}.`);
   }
   const rootKey = target.ownerType === "org" ? "organization" : "user";
   const ownerNode = data[rootKey];
-  if (!isRecord4(ownerNode)) {
+  if (!isRecord(ownerNode)) {
     throw new Error(
       `GitHub GraphQL response is missing ${rootKey} "${target.owner}" for ${target.url}.`
     );
   }
   const projectV2 = ownerNode.projectV2;
-  if (!isRecord4(projectV2)) {
+  if (!isRecord(projectV2)) {
     throw new Error(`GitHub GraphQL response is missing projectV2 for ${target.url}.`);
   }
   const items = projectV2.items;
-  if (!isRecord4(items)) {
+  if (!isRecord(items)) {
     throw new Error(`GitHub GraphQL response is missing items for ${target.url}.`);
   }
   if (typeof items.totalCount !== "number" || !Number.isInteger(items.totalCount) || items.totalCount < 0) {
@@ -4887,7 +4919,7 @@ function validateBoardPage(payload, target, machine) {
   }
   const nodes = [];
   for (const node of items.nodes) {
-    if (!isRecord4(node)) {
+    if (!isRecord(node)) {
       throw new Error(
         `Incomplete board read: page items.nodes contains a null or malformed item for ${target.url}.`
       );
@@ -4895,7 +4927,7 @@ function validateBoardPage(payload, target, machine) {
     nodes.push(node);
   }
   const pageInfo = items.pageInfo;
-  if (!isRecord4(pageInfo) || typeof pageInfo.hasNextPage !== "boolean") {
+  if (!isRecord(pageInfo) || typeof pageInfo.hasNextPage !== "boolean") {
     throw new Error(`GitHub GraphQL response is missing valid pageInfo for ${target.url}.`);
   }
   const endCursor = typeof pageInfo.endCursor === "string" && pageInfo.endCursor.length > 0 ? pageInfo.endCursor : null;
@@ -5014,14 +5046,13 @@ function parseUniverseScale(raw) {
   return null;
 }
 function parseModProps(raw) {
-  if (typeof raw !== "object" || raw === null || Array.isArray(raw)) {
+  if (!isRecord(raw)) {
     return { ...DEFAULT_MOD_PROPS };
   }
-  const rec = raw;
-  const demo = rec.demo === true;
-  const overlay = typeof rec.overlay === "string" && rec.overlay.trim().length > 0 ? rec.overlay : null;
-  const initialTab = parseTopTab(rec.tab);
-  const initialScale = parseUniverseScale(rec.scale);
+  const demo = raw.demo === true;
+  const overlay = typeof raw.overlay === "string" && raw.overlay.trim().length > 0 ? raw.overlay : null;
+  const initialTab = parseTopTab(raw.tab);
+  const initialScale = parseUniverseScale(raw.scale);
   return { demo, overlay, initialTab, initialScale };
 }
 function readModProps() {
@@ -5078,6 +5109,1294 @@ function planetArtPath(seed) {
 }
 function planetThumbPath(seed) {
   return `mods/simian-space/thumb-${stableHash(seed) % PLANET_COUNT}.png`;
+}
+
+// src/mods/simian-space/model/demo/factory-data.ts
+var DEMO_REPO = "example/nebula-factory";
+var CARD_KINDS = ["feature", "fix", "test", "refactor", "docs", "unknown"];
+var CARD_KIND_SOURCES = [
+  "issue-type",
+  "label",
+  "title-prefix",
+  "label",
+  "title-prefix",
+  null
+];
+var DEMO_PHASES = [
+  {
+    id: "phase-carving",
+    label: "Carving & Epics",
+    column: "carving",
+    stationIds: ["C1", "C5"],
+    collapsedByDefault: false
+  },
+  {
+    id: "phase-waits",
+    label: "Dependency Waits",
+    column: "carving",
+    stationIds: ["W1", "W2"],
+    collapsedByDefault: false
+  },
+  {
+    id: "phase-intake",
+    label: "Intake & Dispatch",
+    column: "delivery",
+    stationIds: ["A1", "B1"],
+    collapsedByDefault: false
+  },
+  {
+    id: "phase-build",
+    label: "Build & Proof",
+    column: "delivery",
+    stationIds: ["D1"],
+    collapsedByDefault: false
+  },
+  {
+    id: "phase-review",
+    label: "Review",
+    column: "delivery",
+    stationIds: ["E1", "E3"],
+    collapsedByDefault: false
+  },
+  {
+    id: "phase-landing",
+    label: "Serial Landing",
+    column: "delivery",
+    stationIds: ["F1", "F3"],
+    collapsedByDefault: false
+  },
+  {
+    id: "phase-done",
+    label: "Done",
+    column: "delivery",
+    stationIds: ["T1", "T2"],
+    collapsedByDefault: true
+  },
+  {
+    id: "phase-human",
+    label: "Human Decisions",
+    column: "decisions",
+    stationIds: ["H1", "H2"],
+    collapsedByDefault: false
+  },
+  {
+    id: "phase-dlq",
+    label: "Recovery",
+    column: "decisions",
+    stationIds: ["Q1", "Q2"],
+    collapsedByDefault: false
+  },
+  {
+    id: "phase-parked",
+    label: "Parked Holds",
+    column: "decisions",
+    stationIds: ["P1"],
+    collapsedByDefault: false
+  }
+];
+var DEMO_STATION_TEMPLATES = [
+  {
+    id: "C1",
+    code: "C1",
+    label: "To carve",
+    phaseId: "phase-carving",
+    column: "carving",
+    presence: "board-and-blueprint",
+    role: "work",
+    exits: [{ toStationId: "C5", label: "Carve & spawn", condition: "Cut confirmed" }],
+    metrics: { arrivals: 3, departures: 2, retries: 0, waitingShare: "68% wait" }
+  },
+  {
+    id: "C5",
+    code: "C5",
+    label: "Epic in flight",
+    phaseId: "phase-carving",
+    column: "carving",
+    presence: "board-and-blueprint",
+    role: "work",
+    exits: [{ toStationId: "T2", label: "Roll up", condition: "All children done" }],
+    metrics: { arrivals: 4, departures: 1, retries: 0, waitingShare: "82% wait" }
+  },
+  {
+    id: "W1",
+    code: "W1",
+    label: "Blocked by sibling",
+    phaseId: "phase-waits",
+    column: "carving",
+    presence: "board-and-blueprint",
+    role: "work",
+    exits: [{ toStationId: "B1", label: "Unblock", condition: "Blocking sibling merged" }],
+    metrics: { arrivals: 7, departures: 2, retries: 0, waitingShare: "100% wait" }
+  },
+  {
+    id: "W2",
+    code: "W2",
+    label: "Paused by epic",
+    phaseId: "phase-waits",
+    column: "carving",
+    presence: "board-and-blueprint",
+    role: "work",
+    exits: [{ toStationId: "B1", label: "Resume", condition: "Parent epic resumed" }],
+    metrics: { arrivals: 2, departures: 0, retries: 0, waitingShare: "100% wait" }
+  },
+  {
+    id: "A1",
+    code: "A1",
+    label: "Inbox",
+    phaseId: "phase-intake",
+    column: "delivery",
+    presence: "board-and-blueprint",
+    role: "work",
+    exits: [
+      { toStationId: "B1", label: "Appraise -> Ready", condition: "Scoped single issue" },
+      { toStationId: "C1", label: "Appraise -> To carve", condition: "Needs epic split" }
+    ],
+    metrics: { arrivals: 14, departures: 6, retries: 0, waitingShare: "74% wait" }
+  },
+  {
+    id: "B1",
+    code: "B1",
+    label: "Ready",
+    phaseId: "phase-intake",
+    column: "delivery",
+    presence: "board-and-blueprint",
+    role: "work",
+    exits: [
+      { toStationId: "D1", label: "Dispatch to Coding", condition: "WIP slot available" },
+      { toStationId: "W1", label: "Blocked by sibling", condition: "Dependency unmet" }
+    ],
+    metrics: { arrivals: 12, departures: 6, retries: 1, waitingShare: "61% wait" }
+  },
+  {
+    id: "D1",
+    code: "D1",
+    label: "Coding & Proving",
+    phaseId: "phase-build",
+    column: "delivery",
+    presence: "board-and-blueprint",
+    role: "work",
+    exits: [{ toStationId: "E1", label: "Submit proof", condition: "Tests & evidence green" }],
+    metrics: { arrivals: 9, departures: 9, retries: 2, waitingShare: "14% wait" }
+  },
+  {
+    id: "E1",
+    code: "E1",
+    label: "Review",
+    phaseId: "phase-review",
+    column: "delivery",
+    presence: "board-and-blueprint",
+    role: "work",
+    exits: [
+      { toStationId: "F1", label: "Approve", condition: "Reviewer signs off" },
+      { toStationId: "D1", label: "Send back (rework)", condition: "Proof or fix requested" }
+    ],
+    metrics: { arrivals: 10, departures: 10, retries: 2, waitingShare: "22% wait" }
+  },
+  {
+    id: "E3",
+    code: "E3",
+    label: "Panel review",
+    phaseId: "phase-review",
+    column: "delivery",
+    presence: "blueprint-only",
+    role: "work",
+    exits: [],
+    metrics: { arrivals: null, departures: null, retries: null, waitingShare: null },
+    omitOldestPlacedAt: true
+  },
+  {
+    id: "F1",
+    code: "F1",
+    label: "Approved",
+    phaseId: "phase-landing",
+    column: "delivery",
+    presence: "board-and-blueprint",
+    role: "work",
+    exits: [
+      { toStationId: "F3", label: "Enter merge checks", condition: "Serial merge slot free" }
+    ],
+    metrics: { arrivals: 8, departures: 6, retries: 1, waitingShare: "54% wait" }
+  },
+  {
+    id: "F3",
+    code: "F3",
+    label: "Checks pending",
+    phaseId: "phase-landing",
+    column: "delivery",
+    presence: "board-and-blueprint",
+    role: "work",
+    exits: [
+      { toStationId: "T1", label: "Merge", condition: "Checks green & up to date" },
+      { toStationId: "Q2", label: "Landing DLQ", condition: "Retries exhausted" }
+    ],
+    metrics: { arrivals: 6, departures: 5, retries: 1, waitingShare: "31% wait" }
+  },
+  {
+    id: "T1",
+    code: "T1",
+    label: "Merged",
+    phaseId: "phase-done",
+    column: "delivery",
+    presence: "board-and-blueprint",
+    role: "done",
+    exits: [],
+    metrics: { arrivals: 40, departures: 0, retries: 0, waitingShare: null },
+    omitOldestPlacedAt: true
+  },
+  {
+    id: "T2",
+    code: "T2",
+    label: "Closed without code",
+    phaseId: "phase-done",
+    column: "delivery",
+    presence: "board-and-blueprint",
+    role: "done",
+    exits: [],
+    metrics: { arrivals: 15, departures: 0, retries: 0, waitingShare: null },
+    omitOldestPlacedAt: true
+  },
+  {
+    id: "H1",
+    code: "H1",
+    label: "Needs decision",
+    phaseId: "phase-human",
+    column: "decisions",
+    presence: "board-and-blueprint",
+    role: "decision",
+    exits: [{ toStationId: "A1", label: "Return with ruling", condition: "Operator decides" }],
+    metrics: { arrivals: 4, departures: 1, retries: 0, waitingShare: "100% wait" }
+  },
+  {
+    id: "H2",
+    code: "H2",
+    label: "Needs human",
+    phaseId: "phase-human",
+    column: "decisions",
+    presence: "board-and-blueprint",
+    role: "decision",
+    exits: [{ toStationId: "B1", label: "Resume automation", condition: "Manual step done" }],
+    metrics: { arrivals: 3, departures: 1, retries: 0, waitingShare: "100% wait" }
+  },
+  {
+    id: "Q1",
+    code: "Q1",
+    label: "Carve DLQ",
+    phaseId: "phase-dlq",
+    column: "decisions",
+    presence: "board-and-blueprint",
+    role: "dlq",
+    exits: [{ toStationId: "C1", label: "Retry carve", condition: "Scope clarified" }],
+    metrics: { arrivals: 1, departures: 0, retries: 3, waitingShare: "100% wait" }
+  },
+  {
+    id: "Q2",
+    code: "Q2",
+    label: "Landing DLQ",
+    phaseId: "phase-dlq",
+    column: "decisions",
+    presence: "board-and-blueprint",
+    role: "dlq",
+    exits: [{ toStationId: "F1", label: "Re-queue landing", condition: "Conflict resolved" }],
+    metrics: { arrivals: 1, departures: 0, retries: 3, waitingShare: "100% wait" }
+  },
+  {
+    id: "P1",
+    code: "P1",
+    label: "Parked",
+    phaseId: "phase-parked",
+    column: "decisions",
+    presence: "board-and-blueprint",
+    role: "parked",
+    exits: [{ toStationId: "A1", label: "Unpark", condition: "Reprioritized" }],
+    metrics: { arrivals: 7, departures: 0, retries: 0, waitingShare: "100% wait" }
+  }
+];
+function buildSynthetic100Factory(nowMs) {
+  const builder = createCardBuilder(nowMs);
+  const epicCard = addEpicAndIntakeCards(builder);
+  const { schemaCheckCard, designerCard, reviewerCard } = addReadyCards(builder);
+  const landingCard = addCarveDeliveryAndWaitCards(builder);
+  const unclassifiedCardIds = addDecisionParkedAndDoneCards(builder);
+  epicCard.childKeys = builder.epicChildKeys;
+  epicCard.childrenReported = builder.epicChildKeys.length;
+  const stations = buildStations(builder.cards);
+  const phases = DEMO_PHASES.map((phase) => ({ ...phase, stationIds: [...phase.stationIds] }));
+  const decisionStationIds = new Set(
+    stations.filter((station) => station.role === "decision").map((station) => station.id)
+  );
+  const decisionCount = builder.cards.filter(
+    (card) => card.stationId !== null && decisionStationIds.has(card.stationId)
+  ).length;
+  const discrepancyCount = builder.cards.filter((card) => card.discrepancy !== null).length;
+  return {
+    factory: {
+      id: "fac-nebula",
+      name: "Nebula Core Burndown",
+      repository: DEMO_REPO,
+      boardLabel: "Synthetic Board · 100 cards",
+      blueprintVersion: "burndown v2 (comparison)",
+      blueprintMismatchNote: "Board lacks Panel review lane from blueprint v2; shown distinctly as unavailable.",
+      sourceLabel: "Synthetic GitHub snapshot (read-only)",
+      refreshedAtMs: nowMs - 45e3,
+      boardUpdatedAtMs: nowMs - 3e5,
+      staleError: null,
+      lineState: "active",
+      pauseReason: null,
+      driverLabel: "Landing Driver · forge-east/t9",
+      workforceOccupied: 3,
+      workforceCapacity: 4,
+      phases,
+      stations,
+      cards: builder.cards,
+      unclassifiedCardIds,
+      decisionCount,
+      discrepancyCount
+    },
+    epicCard,
+    schemaCheckCard,
+    designerCard,
+    reviewerCard,
+    landingCard
+  };
+}
+function createCardBuilder(nowMs) {
+  const mins = (m) => nowMs - m * 6e4;
+  const cards = [];
+  const epicChildKeys = [];
+  const epicNumber = 101;
+  let nextNum = 102;
+  const pushCard = (spec) => {
+    const num = spec.explicitNumber ?? nextNum++;
+    const key = cardRefKey(DEMO_REPO, num);
+    if (spec.parentNumber === epicNumber && key !== null) {
+      epicChildKeys.push(key);
+    }
+    const prNumber = spec.prNumber ?? null;
+    const parentNumber = spec.parentNumber ?? null;
+    const card = {
+      id: `iss-${num}`,
+      itemType: "issue",
+      repository: DEMO_REPO,
+      number: num,
+      title: spec.title,
+      kind: spec.kind,
+      kindSource: spec.kindSource,
+      stationId: spec.stationId,
+      trackerState: spec.trackerState ?? "open",
+      discrepancy: spec.discrepancy ?? null,
+      flag: spec.flag ?? (spec.discrepancy ? "discrepancy" : null),
+      isParent: spec.isParent ?? false,
+      parentRepository: parentNumber !== null ? DEMO_REPO : null,
+      parentNumber,
+      childKeys: [],
+      childrenReported: spec.childrenReported ?? null,
+      blockedByKeys: [],
+      blockedByTotal: null,
+      waitReason: spec.waitReason ?? null,
+      placedAtMs: spec.placedMins !== void 0 && spec.placedMins !== null ? mins(spec.placedMins) : null,
+      seatLabel: null,
+      bodyId: null,
+      worktreePath: null,
+      prNumber,
+      prUrl: prNumber !== null ? `https://github.com/example/nebula-factory/pull/${prNumber}` : null,
+      url: `https://github.com/example/nebula-factory/issues/${num}`,
+      latestEvidence: spec.evidence ?? null
+    };
+    cards.push(card);
+    return card;
+  };
+  return { epicNumber, cards, epicChildKeys, pushCard };
+}
+function addEpicAndIntakeCards(builder) {
+  const epicCard = builder.pushCard({
+    explicitNumber: builder.epicNumber,
+    stationId: "C5",
+    title: "Epic: Reconcile factory statechart lanes and family views",
+    kind: "feature",
+    kindSource: "issue-type",
+    isParent: true,
+    waitReason: "10 child issues active across Inbox, Ready, and Parked",
+    placedMins: 46,
+    evidence: "Carved into 10 tracked work orders; 5 ready for coding dispatch."
+  });
+  for (let i = 0; i < 3; i += 1) {
+    builder.pushCard({
+      stationId: "C5",
+      title: `Epic: Parallel telemetry collector phase ${i + 2}`,
+      kind: "feature",
+      kindSource: "title-prefix",
+      isParent: false,
+      waitReason: "Waiting on child rollups",
+      placedMins: 90 + i * 25
+    });
+  }
+  const inboxEpicTitles = [
+    "feat: surface unavailable stations distinctly from empty lanes",
+    "test: verify family filter counts parent separately from children",
+    "docs: document burndown blueprint version comparison rules",
+    "refactor: isolate board discrepancy reporting from alerts"
+  ];
+  for (let i = 0; i < 4; i += 1) {
+    builder.pushCard({
+      stationId: "A1",
+      title: inboxEpicTitles[i] ?? "Child intake item",
+      kind: CARD_KINDS[i % 4] ?? "feature",
+      kindSource: CARD_KIND_SOURCES[i % 4] ?? "title-prefix",
+      parentNumber: builder.epicNumber,
+      waitReason: "Awaiting appraisal",
+      placedMins: 18 + i * 7
+    });
+  }
+  for (let i = 0; i < 4; i += 1) {
+    builder.pushCard({
+      stationId: "A1",
+      title: `Intake work order #${i + 1}: evaluate remote machine reconnection`,
+      kind: CARD_KINDS[(i + 1) % CARD_KINDS.length] ?? "unknown",
+      kindSource: CARD_KIND_SOURCES[(i + 1) % CARD_KIND_SOURCES.length] ?? null,
+      waitReason: "Unappraised",
+      placedMins: 35 + i * 9
+    });
+  }
+  return epicCard;
+}
+function addReadyCards(builder) {
+  const schemaCheckCard = builder.pushCard({
+    stationId: "B1",
+    title: "fix: preserve unavailable blueprint lanes on 36-status boards",
+    kind: "fix",
+    kindSource: "title-prefix",
+    parentNumber: builder.epicNumber,
+    waitReason: "Eligible for coding seat (WIP limit shared)",
+    placedMins: 12,
+    evidence: "Reproduced mismatch between 36-lane board and 37-lane blueprint."
+  });
+  const designerCard = builder.pushCard({
+    stationId: "B1",
+    title: "feat: render stellar canvas and rail shell for overlay",
+    kind: "feature",
+    kindSource: "title-prefix",
+    parentNumber: builder.epicNumber,
+    waitReason: "Eligible for coding seat (WIP limit shared)",
+    placedMins: 18,
+    evidence: "Appraised and ready for dispatch."
+  });
+  const reviewerCard = builder.pushCard({
+    stationId: "B1",
+    title: "test: verify reduced-motion visual indicators across cards",
+    kind: "test",
+    kindSource: "title-prefix",
+    parentNumber: builder.epicNumber,
+    waitReason: "Eligible for coding seat (WIP limit shared)",
+    placedMins: 24,
+    evidence: "Appraised and ready for dispatch."
+  });
+  builder.pushCard({
+    stationId: "B1",
+    title: "feat: add searchable lane drawer with filtered totals",
+    kind: "feature",
+    kindSource: "title-prefix",
+    parentNumber: builder.epicNumber,
+    waitReason: "Eligible for coding seat (WIP limit shared)",
+    placedMins: 30,
+    evidence: "Appraised and ready for dispatch."
+  });
+  builder.pushCard({
+    stationId: "B1",
+    title: "refactor: keep closed parked issues in recorded lane",
+    kind: "refactor",
+    kindSource: "title-prefix",
+    parentNumber: builder.epicNumber,
+    waitReason: "Eligible for coding seat (WIP limit shared)",
+    placedMins: 36,
+    evidence: "Appraised and ready for dispatch."
+  });
+  builder.pushCard({
+    stationId: "B1",
+    title: "fix: trim trailing whitespace in terminal copy helper",
+    kind: "fix",
+    kindSource: "label",
+    waitReason: "Unrelated ready item",
+    placedMins: 28
+  });
+  return { schemaCheckCard, designerCard, reviewerCard };
+}
+function addCarveDeliveryAndWaitCards(builder) {
+  builder.pushCard({
+    stationId: "C1",
+    title: "feat: multi-machine event replay compaction",
+    kind: "feature",
+    kindSource: "label",
+    isParent: false,
+    waitReason: "Queued for carving",
+    placedMins: 52
+  });
+  builder.pushCard({
+    stationId: "F1",
+    title: "feat: serial merge queue check runner",
+    kind: "feature",
+    kindSource: "title-prefix",
+    prNumber: 412,
+    waitReason: "Queued for serial merge",
+    placedMins: 14
+  });
+  builder.pushCard({
+    stationId: "F1",
+    title: "fix: keep pane focus after dismissing peek overlay",
+    kind: "fix",
+    kindSource: "title-prefix",
+    prNumber: 415,
+    waitReason: "Waiting behind #412 in merge queue",
+    placedMins: 9
+  });
+  const landingCard = builder.pushCard({
+    stationId: "F3",
+    title: "feat: hardware-accelerated canvas background layer",
+    kind: "feature",
+    kindSource: "title-prefix",
+    prNumber: 410,
+    waitReason: "CI checks running on forge-east",
+    placedMins: 6,
+    evidence: "18 of 20 checks green; integration suite active."
+  });
+  for (let i = 0; i < 5; i += 1) {
+    builder.pushCard({
+      stationId: "W1",
+      title: `feat: downstream consumer step ${i + 1}`,
+      kind: i % 2 === 0 ? "feature" : "test",
+      kindSource: "label",
+      waitReason: "Waiting on sibling PR merge",
+      placedMins: 40 + i * 11
+    });
+  }
+  for (let i = 0; i < 2; i += 1) {
+    builder.pushCard({
+      stationId: "W2",
+      title: `refactor: follow-up cleanup batch ${i + 1}`,
+      kind: "refactor",
+      kindSource: "title-prefix",
+      waitReason: "Paused while parent epic revisits cut",
+      placedMins: 65 + i * 15
+    });
+  }
+  return landingCard;
+}
+function addDecisionParkedAndDoneCards(builder) {
+  builder.pushCard({
+    stationId: "Q1",
+    title: "feat: ambiguous scope split on legacy sync",
+    kind: "unknown",
+    kindSource: null,
+    flag: "dead-letter",
+    waitReason: "Carve retries exhausted (3/3)",
+    placedMins: 112
+  });
+  builder.pushCard({
+    stationId: "Q2",
+    title: "fix: flaky race during concurrent checkout cleanup",
+    kind: "fix",
+    kindSource: "label",
+    flag: "dead-letter",
+    prNumber: 398,
+    waitReason: "Catch-up retries exhausted after base conflict",
+    placedMins: 84
+  });
+  for (let i = 0; i < 3; i += 1) {
+    builder.pushCard({
+      stationId: "H1",
+      title: `Decision: retention policy for event bodies #${i + 1}`,
+      kind: "docs",
+      kindSource: "label",
+      flag: "decision",
+      waitReason: "Operator policy choice required",
+      placedMins: 55 + i * 20
+    });
+  }
+  for (let i = 0; i < 2; i += 1) {
+    builder.pushCard({
+      stationId: "H2",
+      title: `Manual check: external webhook credentials #${i + 1}`,
+      kind: "fix",
+      kindSource: "label",
+      flag: "decision",
+      waitReason: "Requires manual credential rotation",
+      placedMins: 70 + i * 18
+    });
+  }
+  builder.pushCard({
+    stationId: "P1",
+    title: "feat: optional animated shuttle trails for high-DPI displays",
+    kind: "feature",
+    kindSource: "title-prefix",
+    parentNumber: builder.epicNumber,
+    waitReason: "Deferred until static mode verified",
+    placedMins: 240
+  });
+  for (let i = 0; i < 2; i += 1) {
+    builder.pushCard({
+      stationId: "P1",
+      title: `fix: legacy layout workaround #${i + 1} (closed on GitHub)`,
+      kind: "fix",
+      kindSource: "label",
+      trackerState: "closed",
+      discrepancy: "Issue is Closed in GitHub tracker but still recorded in Parked on the board. Kept here without double-counting in Done.",
+      waitReason: "Board discrepancy (closed in tracker)",
+      placedMins: 480 + i * 60
+    });
+  }
+  for (let i = 0; i < 4; i += 1) {
+    builder.pushCard({
+      stationId: "P1",
+      title: `Parked proposal #${i + 1}: secondary theme presets`,
+      kind: i % 2 === 0 ? "docs" : "feature",
+      kindSource: "label",
+      waitReason: "Deliberate hold",
+      placedMins: 320 + i * 30
+    });
+  }
+  const unclassifiedCardIds = [];
+  for (let i = 0; i < 2; i += 1) {
+    const unc = builder.pushCard({
+      stationId: null,
+      title: `Unplaced card #${i + 1}: missing board Status field`,
+      kind: "unknown",
+      kindSource: null,
+      waitReason: "No status or phase recorded on board",
+      placedMins: 150 + i * 25
+    });
+    unclassifiedCardIds.push(unc.id);
+  }
+  for (let i = 0; i < 40; i += 1) {
+    builder.pushCard({
+      stationId: "T1",
+      title: `Delivered change #${i + 1}`,
+      kind: CARD_KINDS[i % 5] ?? "feature",
+      kindSource: CARD_KIND_SOURCES[i % 5] ?? "title-prefix",
+      trackerState: "closed"
+    });
+  }
+  for (let i = 0; i < 15; i += 1) {
+    builder.pushCard({
+      stationId: "T2",
+      title: `Closed without code #${i + 1}`,
+      kind: "docs",
+      kindSource: "label",
+      trackerState: "closed"
+    });
+  }
+  return unclassifiedCardIds;
+}
+function buildStations(cards) {
+  const byStation = (stationId) => cards.filter((card) => card.stationId === stationId).map((card) => card.id);
+  const oldestPlacedAt = (stationId) => {
+    let oldest = null;
+    for (const card of cards) {
+      if (card.stationId !== stationId || card.placedAtMs === null) continue;
+      if (oldest === null || card.placedAtMs < oldest) oldest = card.placedAtMs;
+    }
+    return oldest;
+  };
+  return DEMO_STATION_TEMPLATES.map(({ omitOldestPlacedAt, ...template }) => ({
+    ...template,
+    cardIds: template.presence === "blueprint-only" ? [] : byStation(template.id),
+    oldestPlacedAtMs: omitOldestPlacedAt === true ? null : oldestPlacedAt(template.id),
+    exits: template.exits.map((exit) => ({ ...exit })),
+    metrics: { ...template.metrics }
+  }));
+}
+
+// src/mods/simian-space/model/demo/fleet-data.ts
+var DEMO_SYSTEM_SPECS = [
+  {
+    id: "sys-nav",
+    machineId: "mach-orbital",
+    machineName: "orbital-west",
+    name: "Navigation Core",
+    named: true,
+    unassigned: false,
+    folder: "~/work/nebula-ui",
+    branch: "feat/simian-space",
+    active: true
+  },
+  {
+    id: "sys-telemetry",
+    machineId: "mach-orbital",
+    machineName: "orbital-west",
+    name: "Telemetry Array",
+    named: true,
+    unassigned: false,
+    folder: "~/work/nebula-telemetry",
+    branch: "main",
+    active: false
+  },
+  {
+    id: "sys-build",
+    machineId: "mach-forge",
+    machineName: "forge-east",
+    name: "Release Pipeline",
+    named: true,
+    unassigned: false,
+    folder: "~/work/nebula-release",
+    branch: "release/0.2",
+    active: false
+  },
+  {
+    id: "sys-archive",
+    machineId: "mach-relay",
+    machineName: "relay-north",
+    name: "Docs Staging",
+    named: true,
+    unassigned: false,
+    folder: "~/work/nebula-docs",
+    branch: "main",
+    active: false
+  }
+];
+var DEMO_WORKSTATION_SPECS = [
+  {
+    id: "ws-nav-main",
+    machineName: "orbital-west",
+    repository: "example/nebula-core",
+    path: "~/work/nebula-core",
+    branch: "feat/simian-space",
+    revision: "a84c21f",
+    changedFiles: 6,
+    hasConflicts: false,
+    activeProcesses: ["bun test --watch"]
+  },
+  {
+    id: "ws-nav-ui",
+    machineName: "orbital-west",
+    repository: "example/nebula-ui",
+    path: "~/work/nebula-ui",
+    branch: "feat/simian-space",
+    revision: "f31b90e",
+    changedFiles: 11,
+    hasConflicts: false,
+    activeProcesses: ["tsc --noEmit"]
+  },
+  {
+    id: "ws-telemetry",
+    machineName: "orbital-west",
+    repository: "example/nebula-telemetry",
+    path: "~/work/nebula-telemetry",
+    branch: "main",
+    revision: "4c20e8a",
+    changedFiles: 0,
+    hasConflicts: false,
+    activeProcesses: []
+  },
+  {
+    id: "ws-forge-rel",
+    machineName: "forge-east",
+    repository: "example/nebula-core",
+    path: "~/work/nebula-release",
+    branch: "release/0.2",
+    revision: "91de04b",
+    changedFiles: 0,
+    hasConflicts: false,
+    activeProcesses: ["cargo test --workspace"]
+  }
+];
+function buildDemoMachineSpecs(nowMs) {
+  const mins = (m) => nowMs - m * 6e4;
+  return [
+    {
+      id: "mach-orbital",
+      machineKey: null,
+      displayName: "orbital-west",
+      connection: "connected",
+      lastSeenMs: nowMs,
+      gpuUtilization: "61% VRAM · 48% compute"
+    },
+    {
+      id: "mach-forge",
+      machineKey: "forge-east",
+      displayName: "forge-east",
+      connection: "connected",
+      lastSeenMs: nowMs,
+      gpuUtilization: "24% VRAM · 19% compute"
+    },
+    {
+      id: "mach-relay",
+      machineKey: "relay-north",
+      displayName: "relay-north",
+      connection: "unavailable",
+      lastSeenMs: mins(42),
+      gpuUtilization: null
+    }
+  ];
+}
+function buildDemoBodies(nowMs, landingCard) {
+  const mins = (m) => nowMs - m * 6e4;
+  const planetArch = buildArchitectBody(mins);
+  const moonSchema = buildSchemaMoonBody(mins);
+  const planetDesign = buildDesignerBody(mins);
+  const planetReview = buildReviewerBody(mins);
+  const planetTel = buildTelemetryBody(mins);
+  const planetForge = buildForgeBody(mins, landingCard);
+  return {
+    planetArch,
+    moonSchema,
+    planetDesign,
+    planetReview,
+    planetTel,
+    planetForge,
+    bodies: [planetArch, moonSchema, planetDesign, planetReview, planetTel, planetForge]
+  };
+}
+function buildDemoWorkstations(bodies) {
+  return DEMO_WORKSTATION_SPECS.map((spec) => ({
+    ...spec,
+    activeProcesses: [...spec.activeProcesses],
+    bodyIds: bodies.filter((body) => body.workstationId === spec.id).map((body) => body.id)
+  }));
+}
+function buildDemoExchanges(nowMs) {
+  const mins = (m) => nowMs - m * 6e4;
+  return [
+    {
+      id: "ex-1",
+      atMs: mins(2),
+      fromId: "planet-arch",
+      fromLabel: "Architect",
+      toId: "planet-design",
+      toLabel: "Designer",
+      systemId: "sys-nav",
+      summary: "Published strict station & reconciliation types",
+      body: "Types for Station, discrepancy flags, and body metrics are frozen for pass 1."
+    },
+    {
+      id: "ex-2",
+      atMs: mins(4),
+      fromId: "moon-schema",
+      fromLabel: "Schema Check (moon)",
+      toId: "planet-arch",
+      toLabel: "Architect",
+      systemId: "sys-nav",
+      summary: "Blocked on legacy fixture decision",
+      body: "board-v1.json has 36 lanes (missing Panel review). Keep for mismatch tests or regenerate?"
+    },
+    {
+      id: "ex-3",
+      atMs: mins(6),
+      fromId: "planet-design",
+      fromLabel: "Designer",
+      toId: "planet-review",
+      toLabel: "Reviewer",
+      systemId: "sys-nav",
+      summary: "Requested contrast & reduced-motion audit",
+      body: "Verify hot small model, full idle model, and blocked moon stay distinct without motion."
+    }
+  ];
+}
+function buildDemoAttentionQueue(nowMs, moonSchema) {
+  const mins = (m) => nowMs - m * 6e4;
+  return [
+    {
+      id: "att-moon-schema",
+      bodyId: "moon-schema",
+      address: "orbital-west/t1m1",
+      name: "Schema Check",
+      role: "moon",
+      parentName: "Architect",
+      machineId: "mach-orbital",
+      machineName: "orbital-west",
+      placedMachineId: moonSchema.placedMachineId,
+      systemId: "sys-nav",
+      systemName: "Navigation Core",
+      waitingSinceMs: mins(4),
+      blockedKind: "question",
+      requestSummary: "Confirm whether to preserve legacy 36-lane fixture for mismatch tests.",
+      lastExchange: "Schema Check -> Architect (4m ago): board-v1.json lacks Panel review lane."
+    }
+  ];
+}
+function buildDemoEvents(nowMs, refs) {
+  const mins = (m) => nowMs - m * 6e4;
+  return [
+    {
+      id: "ev-1",
+      atMs: mins(1),
+      kind: "exchange",
+      title: "Procedural sprites delivered",
+      detail: "Designer exported sky.jpg, galaxy.webp, system.png, and planet-0..5.webp.",
+      bodyId: refs.planetDesign.id,
+      cardNumber: refs.designerCard.number,
+      systemId: "sys-nav"
+    },
+    {
+      id: "ev-2",
+      atMs: mins(3),
+      kind: "completion",
+      title: "Reviewer finished contrast audit",
+      detail: "Unread completion: all three test agents distinguishable with motion off.",
+      bodyId: refs.planetReview.id,
+      cardNumber: refs.reviewerCard.number,
+      systemId: "sys-nav"
+    },
+    {
+      id: "ev-3",
+      atMs: mins(4),
+      kind: "attention",
+      title: "Schema Check (moon) requested input",
+      detail: "Subordinate of Architect waiting on legacy board fixture confirmation.",
+      bodyId: refs.moonSchema.id,
+      cardNumber: refs.schemaCheckCard.number,
+      systemId: "sys-nav"
+    },
+    {
+      id: "ev-4",
+      atMs: mins(11),
+      kind: "transition",
+      title: `Issue #${refs.landingCard.number ?? 0} moved Approved -> Checks pending`,
+      detail: "Landing Driver claimed serial merge queue slot on forge-east.",
+      bodyId: refs.planetForge.id,
+      cardNumber: refs.landingCard.number,
+      systemId: "sys-build"
+    },
+    {
+      id: "ev-5",
+      atMs: mins(16),
+      kind: "gap",
+      title: "Capture gap (2m)",
+      detail: "Telemetry collector paused during host sleep; intermediate moves unobserved.",
+      bodyId: null,
+      cardNumber: null,
+      systemId: null
+    }
+  ];
+}
+function demoBody(partial) {
+  return {
+    placedMachineId: partial.machineId,
+    ownSpaceName: null,
+    paneId: null,
+    role: "planet",
+    parentId: null,
+    rootPlanetId: partial.parentId ?? partial.id,
+    labelKind: "role",
+    title: null,
+    software: null,
+    modelName: null,
+    modelSource: null,
+    modelSizeLabel: null,
+    sizeBand: "unknown",
+    account: null,
+    accountInferred: false,
+    sinceMs: null,
+    sinceSource: "agent",
+    pinned: false,
+    focused: false,
+    unreadCompletion: false,
+    currentTask: null,
+    lastAction: null,
+    lastActionAtMs: null,
+    blockedKind: null,
+    blockedRequest: null,
+    rateLabel: null,
+    intensity: null,
+    contextUsed: null,
+    contextCapacity: null,
+    cwd: null,
+    branch: null,
+    workstationId: null,
+    cardKey: null,
+    cardNumber: null,
+    cardTitle: null,
+    factoryId: null,
+    moonIds: [],
+    processes: [],
+    history: [],
+    ...partial
+  };
+}
+function buildArchitectBody(mins) {
+  return demoBody({
+    id: "planet-arch",
+    address: "orbital-west/t1",
+    machineId: "mach-orbital",
+    machineName: "orbital-west",
+    systemId: "sys-nav",
+    systemName: "Navigation Core",
+    paneId: "pane-1",
+    label: "Architect",
+    title: "claude · nebula-core",
+    software: "Claude Code",
+    modelName: "Frontier-L",
+    modelSource: "reported",
+    modelSizeLabel: "undisclosed",
+    sizeBand: "unknown",
+    account: "team-primary",
+    status: "working",
+    sinceMs: mins(14),
+    pinned: true,
+    currentTask: "Reviewing navigation protocol types and factory reconciliation contracts",
+    lastAction: "Published model interfaces for factory stations",
+    lastActionAtMs: mins(2),
+    rateLabel: "38 tok/s out (5m)",
+    intensity: 0.72,
+    contextUsed: 168e3,
+    contextCapacity: 2e5,
+    cwd: "~/work/nebula-core",
+    branch: "feat/simian-space",
+    workstationId: "ws-nav-main",
+    processes: [
+      {
+        address: "orbital-west/t1p1",
+        label: "bun test",
+        cwd: "~/work/nebula-core"
+      }
+    ],
+    history: [
+      {
+        id: "h-arch-1",
+        atMs: mins(18),
+        source: "herdr",
+        summary: "Assigned to Navigation Core contract review",
+        kind: "assignment"
+      },
+      {
+        id: "h-arch-2",
+        atMs: mins(7),
+        source: "hc",
+        summary: "Spawned subordinate moon Schema Check in shared worktree",
+        kind: "state"
+      },
+      {
+        id: "h-arch-3",
+        atMs: mins(2),
+        source: "hc",
+        summary: "Sent interface update to Designer",
+        kind: "message"
+      }
+    ]
+  });
+}
+function buildSchemaMoonBody(mins) {
+  return demoBody({
+    id: "moon-schema",
+    address: "orbital-west/t1m1",
+    machineId: "mach-orbital",
+    machineName: "orbital-west",
+    systemId: "sys-nav",
+    systemName: "Navigation Core",
+    role: "moon",
+    parentId: "planet-arch",
+    label: "Schema Check",
+    title: "codex · schema-check",
+    software: "Codex",
+    modelName: "Coder-M",
+    modelSource: "reported",
+    modelSizeLabel: "32B active",
+    sizeBand: "medium",
+    account: "team-primary",
+    status: "blocked",
+    sinceMs: mins(4),
+    currentTask: "Validating migration against legacy blueprint snapshot",
+    lastAction: "Requested operator confirmation before pruning stale test fixture",
+    lastActionAtMs: mins(4),
+    blockedKind: "question",
+    blockedRequest: "Confirm whether legacy fixture board-v1.json should be kept for version-mismatch tests or regenerated.",
+    rateLabel: "0 tok/s out (5m)",
+    intensity: 0.12,
+    contextUsed: 44e3,
+    contextCapacity: 128e3,
+    cwd: "~/work/nebula-core",
+    branch: "feat/simian-space",
+    workstationId: "ws-nav-main",
+    history: [
+      {
+        id: "h-moon-1",
+        atMs: mins(7),
+        source: "hc",
+        summary: "Started by Architect (orbital-west/t1)",
+        kind: "assignment"
+      },
+      {
+        id: "h-moon-2",
+        atMs: mins(5),
+        source: "hc",
+        summary: "Found 36-lane snapshot vs 37-lane blueprint mismatch",
+        kind: "message"
+      },
+      {
+        id: "h-moon-3",
+        atMs: mins(4),
+        source: "osc-7501",
+        summary: "Blocked: waiting on operator decision for legacy fixture",
+        kind: "state"
+      }
+    ]
+  });
+}
+function buildDesignerBody(mins) {
+  return demoBody({
+    id: "planet-design",
+    address: "orbital-west/t2",
+    machineId: "mach-orbital",
+    machineName: "orbital-west",
+    systemId: "sys-nav",
+    systemName: "Navigation Core",
+    paneId: "pane-2",
+    label: "Designer",
+    title: "codex · nebula-ui",
+    software: "Codex",
+    modelName: "Astra-6",
+    modelSource: "reported",
+    modelSizeLabel: "undisclosed",
+    sizeBand: "unknown",
+    account: "studio-design",
+    status: "working",
+    sinceMs: mins(9),
+    focused: true,
+    currentTask: "Rendering procedural planet sprites and verifying contrast across panels",
+    lastAction: "Exported planet-0..5.webp and sky.jpg",
+    lastActionAtMs: mins(1),
+    rateLabel: "54 tok/s out (5m)",
+    intensity: 0.88,
+    contextUsed: 76e3,
+    contextCapacity: 2e5,
+    cwd: "~/work/nebula-ui",
+    branch: "feat/simian-space",
+    workstationId: "ws-nav-ui",
+    history: [
+      {
+        id: "h-des-1",
+        atMs: mins(12),
+        source: "herdr",
+        summary: "Opened visual review for Navigation Core overlay",
+        kind: "assignment"
+      },
+      {
+        id: "h-des-2",
+        atMs: mins(1),
+        source: "hc",
+        summary: "Delivered procedural sprites to workspace",
+        kind: "message"
+      }
+    ]
+  });
+}
+function buildReviewerBody(mins) {
+  return demoBody({
+    id: "planet-review",
+    address: "orbital-west/t3",
+    machineId: "mach-orbital",
+    machineName: "orbital-west",
+    systemId: "sys-nav",
+    systemName: "Navigation Core",
+    paneId: "pane-3",
+    label: "Reviewer",
+    title: "pi · contrast-audit",
+    software: "Pi",
+    modelName: "Local-14B",
+    modelSource: "reported",
+    modelSizeLabel: "14B total",
+    sizeBand: "small",
+    account: "local-ollama",
+    status: "done",
+    sinceMs: mins(3),
+    unreadCompletion: true,
+    currentTask: "Completed strict TypeScript and accessibility contrast audit",
+    lastAction: "Reported zero errors across 11 UI modules",
+    lastActionAtMs: mins(3),
+    rateLabel: "92 tok/s out (5m)",
+    intensity: 0.92,
+    contextUsed: 24e3,
+    contextCapacity: 64e3,
+    cwd: "~/work/nebula-ui",
+    branch: "feat/simian-space",
+    workstationId: "ws-nav-ui",
+    history: [
+      {
+        id: "h-rev-1",
+        atMs: mins(3),
+        source: "osc-7501",
+        summary: "Finished audit with unread summary",
+        kind: "state"
+      }
+    ]
+  });
+}
+function buildTelemetryBody(mins) {
+  return demoBody({
+    id: "planet-tel",
+    address: "orbital-west/t4",
+    machineId: "mach-orbital",
+    machineName: "orbital-west",
+    systemId: "sys-telemetry",
+    systemName: "Telemetry Array",
+    paneId: "pane-4",
+    label: "Ingest Worker",
+    labelKind: "title",
+    title: "claude · nebula-telemetry",
+    software: "Claude Code",
+    modelName: "Frontier-L",
+    modelSource: "reported",
+    modelSizeLabel: "undisclosed",
+    sizeBand: "unknown",
+    account: "team-primary",
+    accountInferred: true,
+    status: "idle",
+    sinceMs: mins(22),
+    currentTask: "Idle after backfill; context nearly full",
+    lastAction: "Flushed event timeline ring buffer",
+    lastActionAtMs: mins(22),
+    rateLabel: "0 tok/s out (5m)",
+    intensity: 0.08,
+    contextUsed: 186e3,
+    contextCapacity: 2e5,
+    cwd: "~/work/nebula-telemetry",
+    branch: "main",
+    workstationId: "ws-telemetry",
+    history: [
+      {
+        id: "h-tel-1",
+        atMs: mins(22),
+        source: "osc-7501",
+        summary: "Returned to idle at 93% context",
+        kind: "state"
+      }
+    ]
+  });
+}
+function buildForgeBody(mins, landingCard) {
+  return demoBody({
+    id: "planet-forge",
+    address: "forge-east/t9",
+    machineId: "mach-forge",
+    machineName: "forge-east",
+    systemId: "sys-build",
+    systemName: "Release Pipeline",
+    paneId: "pane-9",
+    label: "Landing Driver",
+    title: "codex · merge-queue",
+    software: "Codex",
+    modelName: "Coder-M",
+    modelSource: "reported",
+    modelSizeLabel: "32B active / 128B total",
+    sizeBand: "medium",
+    account: "ci-runner",
+    status: "working",
+    sinceMs: mins(6),
+    currentTask: `Running serial merge checks for approved PR #${landingCard.prNumber ?? 410}`,
+    lastAction: "Rebased candidate onto main; waiting for test suite",
+    lastActionAtMs: mins(1),
+    rateLabel: "64 tok/s out (5m)",
+    intensity: 0.78,
+    cwd: "~/work/nebula-release",
+    branch: "release/0.2",
+    workstationId: "ws-forge-rel",
+    history: [
+      {
+        id: "h-f-1",
+        atMs: mins(6),
+        source: "herdr",
+        summary: `Claimed Checks pending issue #${landingCard.number ?? 0}`,
+        kind: "assignment"
+      }
+    ]
+  });
 }
 
 // src/mods/simian-space/model/live/draft.ts
@@ -5393,432 +6712,64 @@ function summarizeBodies(bodies) {
     moons
   };
 }
-function demoBody(partial) {
-  return {
-    placedMachineId: partial.machineId,
-    ownSpaceName: null,
-    paneId: null,
-    role: "planet",
-    parentId: null,
-    rootPlanetId: partial.parentId ?? partial.id,
-    labelKind: "role",
-    title: null,
-    software: null,
-    modelName: null,
-    modelSource: null,
-    modelSizeLabel: null,
-    sizeBand: "unknown",
-    account: null,
-    accountInferred: false,
-    sinceMs: null,
-    sinceSource: "agent",
-    pinned: false,
-    focused: false,
-    unreadCompletion: false,
-    currentTask: null,
-    lastAction: null,
-    lastActionAtMs: null,
-    blockedKind: null,
-    blockedRequest: null,
-    rateLabel: null,
-    intensity: null,
-    contextUsed: null,
-    contextCapacity: null,
-    cwd: null,
-    branch: null,
-    workstationId: null,
-    cardKey: null,
-    cardNumber: null,
-    cardTitle: null,
-    factoryId: null,
-    moonIds: [],
-    processes: [],
-    history: [],
-    ...partial
-  };
-}
 function buildDemoSnapshot(nowMs) {
-  const mins = (m) => nowMs - m * 6e4;
   const { factory, epicCard, schemaCheckCard, designerCard, reviewerCard, landingCard } = buildSynthetic100Factory(nowMs);
-  const planetArch = demoBody({
-    id: "planet-arch",
-    address: "orbital-west/t1",
-    machineId: "mach-orbital",
-    machineName: "orbital-west",
-    systemId: "sys-nav",
-    systemName: "Navigation Core",
-    paneId: "pane-1",
-    label: "Architect",
-    title: "claude · nebula-core",
-    software: "Claude Code",
-    modelName: "Frontier-L",
-    modelSource: "reported",
-    modelSizeLabel: "undisclosed",
-    sizeBand: "unknown",
-    account: "team-primary",
-    status: "working",
-    sinceMs: mins(14),
-    pinned: true,
-    currentTask: "Reviewing navigation protocol types and factory reconciliation contracts",
-    lastAction: "Published model interfaces for factory stations",
-    lastActionAtMs: mins(2),
-    rateLabel: "38 tok/s out (5m)",
-    intensity: 0.72,
-    contextUsed: 168e3,
-    contextCapacity: 2e5,
-    cwd: "~/work/nebula-core",
-    branch: "feat/simian-space",
-    workstationId: "ws-nav-main",
-    processes: [
-      {
-        address: "orbital-west/t1p1",
-        label: "bun test",
-        cwd: "~/work/nebula-core"
-      }
-    ],
-    history: [
-      {
-        id: "h-arch-1",
-        atMs: mins(18),
-        source: "herdr",
-        summary: "Assigned to Navigation Core contract review",
-        kind: "assignment"
-      },
-      {
-        id: "h-arch-2",
-        atMs: mins(7),
-        source: "hc",
-        summary: "Spawned subordinate moon Schema Check in shared worktree",
-        kind: "state"
-      },
-      {
-        id: "h-arch-3",
-        atMs: mins(2),
-        source: "hc",
-        summary: "Sent interface update to Designer",
-        kind: "message"
-      }
-    ]
-  });
-  const moonSchema = demoBody({
-    id: "moon-schema",
-    address: "orbital-west/t1m1",
-    machineId: "mach-orbital",
-    machineName: "orbital-west",
-    systemId: "sys-nav",
-    systemName: "Navigation Core",
-    role: "moon",
-    parentId: "planet-arch",
-    label: "Schema Check",
-    title: "codex · schema-check",
-    software: "Codex",
-    modelName: "Coder-M",
-    modelSource: "reported",
-    modelSizeLabel: "32B active",
-    sizeBand: "medium",
-    account: "team-primary",
-    status: "blocked",
-    sinceMs: mins(4),
-    currentTask: "Validating migration against legacy blueprint snapshot",
-    lastAction: "Requested operator confirmation before pruning stale test fixture",
-    lastActionAtMs: mins(4),
-    blockedKind: "question",
-    blockedRequest: "Confirm whether legacy fixture board-v1.json should be kept for version-mismatch tests or regenerated.",
-    rateLabel: "0 tok/s out (5m)",
-    intensity: 0.12,
-    contextUsed: 44e3,
-    contextCapacity: 128e3,
-    cwd: "~/work/nebula-core",
-    branch: "feat/simian-space",
-    workstationId: "ws-nav-main",
-    history: [
-      {
-        id: "h-moon-1",
-        atMs: mins(7),
-        source: "hc",
-        summary: "Started by Architect (orbital-west/t1)",
-        kind: "assignment"
-      },
-      {
-        id: "h-moon-2",
-        atMs: mins(5),
-        source: "hc",
-        summary: "Found 36-lane snapshot vs 37-lane blueprint mismatch",
-        kind: "message"
-      },
-      {
-        id: "h-moon-3",
-        atMs: mins(4),
-        source: "osc-7501",
-        summary: "Blocked: waiting on operator decision for legacy fixture",
-        kind: "state"
-      }
-    ]
-  });
-  const planetDesign = demoBody({
-    id: "planet-design",
-    address: "orbital-west/t2",
-    machineId: "mach-orbital",
-    machineName: "orbital-west",
-    systemId: "sys-nav",
-    systemName: "Navigation Core",
-    paneId: "pane-2",
-    label: "Designer",
-    title: "codex · nebula-ui",
-    software: "Codex",
-    modelName: "Astra-6",
-    modelSource: "reported",
-    modelSizeLabel: "undisclosed",
-    sizeBand: "unknown",
-    account: "studio-design",
-    status: "working",
-    sinceMs: mins(9),
-    focused: true,
-    currentTask: "Rendering procedural planet sprites and verifying contrast across panels",
-    lastAction: "Exported planet-0..5.webp and sky.jpg",
-    lastActionAtMs: mins(1),
-    rateLabel: "54 tok/s out (5m)",
-    intensity: 0.88,
-    contextUsed: 76e3,
-    contextCapacity: 2e5,
-    cwd: "~/work/nebula-ui",
-    branch: "feat/simian-space",
-    workstationId: "ws-nav-ui",
-    history: [
-      {
-        id: "h-des-1",
-        atMs: mins(12),
-        source: "herdr",
-        summary: "Opened visual review for Navigation Core overlay",
-        kind: "assignment"
-      },
-      {
-        id: "h-des-2",
-        atMs: mins(1),
-        source: "hc",
-        summary: "Delivered procedural sprites to workspace",
-        kind: "message"
-      }
-    ]
-  });
-  const planetReview = demoBody({
-    id: "planet-review",
-    address: "orbital-west/t3",
-    machineId: "mach-orbital",
-    machineName: "orbital-west",
-    systemId: "sys-nav",
-    systemName: "Navigation Core",
-    paneId: "pane-3",
-    label: "Reviewer",
-    title: "pi · contrast-audit",
-    software: "Pi",
-    modelName: "Local-14B",
-    modelSource: "reported",
-    modelSizeLabel: "14B total",
-    sizeBand: "small",
-    account: "local-ollama",
-    status: "done",
-    sinceMs: mins(3),
-    unreadCompletion: true,
-    currentTask: "Completed strict TypeScript and accessibility contrast audit",
-    lastAction: "Reported zero errors across 11 UI modules",
-    lastActionAtMs: mins(3),
-    rateLabel: "92 tok/s out (5m)",
-    intensity: 0.92,
-    contextUsed: 24e3,
-    contextCapacity: 64e3,
-    cwd: "~/work/nebula-ui",
-    branch: "feat/simian-space",
-    workstationId: "ws-nav-ui",
-    history: [
-      {
-        id: "h-rev-1",
-        atMs: mins(3),
-        source: "osc-7501",
-        summary: "Finished audit with unread summary",
-        kind: "state"
-      }
-    ]
-  });
-  const planetTel = demoBody({
-    id: "planet-tel",
-    address: "orbital-west/t4",
-    machineId: "mach-orbital",
-    machineName: "orbital-west",
-    systemId: "sys-telemetry",
-    systemName: "Telemetry Array",
-    paneId: "pane-4",
-    label: "Ingest Worker",
-    labelKind: "title",
-    title: "claude · nebula-telemetry",
-    software: "Claude Code",
-    modelName: "Frontier-L",
-    modelSource: "reported",
-    modelSizeLabel: "undisclosed",
-    sizeBand: "unknown",
-    account: "team-primary",
-    accountInferred: true,
-    status: "idle",
-    sinceMs: mins(22),
-    currentTask: "Idle after backfill; context nearly full",
-    lastAction: "Flushed event timeline ring buffer",
-    lastActionAtMs: mins(22),
-    rateLabel: "0 tok/s out (5m)",
-    intensity: 0.08,
-    contextUsed: 186e3,
-    contextCapacity: 2e5,
-    cwd: "~/work/nebula-telemetry",
-    branch: "main",
-    workstationId: "ws-telemetry",
-    history: [
-      {
-        id: "h-tel-1",
-        atMs: mins(22),
-        source: "osc-7501",
-        summary: "Returned to idle at 93% context",
-        kind: "state"
-      }
-    ]
-  });
-  const planetForge = demoBody({
-    id: "planet-forge",
-    address: "forge-east/t9",
-    machineId: "mach-forge",
-    machineName: "forge-east",
-    systemId: "sys-build",
-    systemName: "Release Pipeline",
-    paneId: "pane-9",
-    label: "Landing Driver",
-    title: "codex · merge-queue",
-    software: "Codex",
-    modelName: "Coder-M",
-    modelSource: "reported",
-    modelSizeLabel: "32B active / 128B total",
-    sizeBand: "medium",
-    account: "ci-runner",
-    status: "working",
-    sinceMs: mins(6),
-    currentTask: `Running serial merge checks for approved PR #${landingCard.prNumber ?? 410}`,
-    lastAction: "Rebased candidate onto main; waiting for test suite",
-    lastActionAtMs: mins(1),
-    rateLabel: "64 tok/s out (5m)",
-    intensity: 0.78,
-    cwd: "~/work/nebula-release",
-    branch: "release/0.2",
-    workstationId: "ws-forge-rel",
-    history: [
-      {
-        id: "h-f-1",
-        atMs: mins(6),
-        source: "herdr",
-        summary: `Claimed Checks pending issue #${landingCard.number ?? 0}`,
-        kind: "assignment"
-      }
-    ]
-  });
-  const assignments = [
+  const { planetArch, moonSchema, planetDesign, planetReview, planetForge, bodies } = buildDemoBodies(nowMs, landingCard);
+  wireBodyCardAssignments(factory.id, [
     [planetArch, epicCard],
     [moonSchema, schemaCheckCard],
     [planetDesign, designerCard],
     [planetReview, reviewerCard],
     [planetForge, landingCard]
-  ];
+  ]);
+  attachPlanetMoonIds(bodies);
+  const machineSpecs = buildDemoMachineSpecs(nowMs);
+  const systems = buildDemoSystems(bodies, machineSpecs);
+  assignRootAndPlacedMachines(bodies, systems);
+  const machines2 = buildDemoMachines(bodies, systems, machineSpecs);
+  return {
+    mode: "demo",
+    capturedAtMs: nowMs,
+    machines: machines2,
+    systems,
+    bodies,
+    exchanges: buildDemoExchanges(nowMs),
+    workstations: buildDemoWorkstations(bodies),
+    attentionQueue: buildDemoAttentionQueue(nowMs, moonSchema),
+    factories: [factory],
+    events: buildDemoEvents(nowMs, {
+      planetDesign,
+      planetReview,
+      moonSchema,
+      planetForge,
+      designerCard,
+      reviewerCard,
+      schemaCheckCard,
+      landingCard
+    })
+  };
+}
+function wireBodyCardAssignments(factoryId, assignments) {
   for (const [body, card] of assignments) {
     body.cardKey = cardIdentityKey(card);
     body.cardNumber = card.number;
     body.cardTitle = card.title;
-    body.factoryId = factory.id;
+    body.factoryId = factoryId;
     card.bodyId = body.id;
     card.seatLabel = body.label;
     card.worktreePath = body.cwd;
   }
-  const bodies = [
-    planetArch,
-    moonSchema,
-    planetDesign,
-    planetReview,
-    planetTel,
-    planetForge
-  ];
+}
+function attachPlanetMoonIds(bodies) {
   for (const body of bodies) {
     if (body.role === "planet") {
       body.moonIds = bodies.filter((candidate) => candidate.parentId === body.id).map((moon) => moon.id);
     }
   }
-  const machineSpecs = [
-    {
-      id: "mach-orbital",
-      machineKey: null,
-      displayName: "orbital-west",
-      connection: "connected",
-      lastSeenMs: nowMs,
-      gpuUtilization: "61% VRAM · 48% compute"
-    },
-    {
-      id: "mach-forge",
-      machineKey: "forge-east",
-      displayName: "forge-east",
-      connection: "connected",
-      lastSeenMs: nowMs,
-      gpuUtilization: "24% VRAM · 19% compute"
-    },
-    {
-      id: "mach-relay",
-      machineKey: "relay-north",
-      displayName: "relay-north",
-      connection: "unavailable",
-      lastSeenMs: mins(42),
-      gpuUtilization: null
-    }
-  ];
+}
+function buildDemoSystems(bodies, machineSpecs) {
   const connectionByMachineId = new Map(machineSpecs.map((spec) => [spec.id, spec.connection]));
-  const systemSpecs = [
-    {
-      id: "sys-nav",
-      machineId: "mach-orbital",
-      machineName: "orbital-west",
-      name: "Navigation Core",
-      named: true,
-      unassigned: false,
-      folder: "~/work/nebula-ui",
-      branch: "feat/simian-space",
-      active: true
-    },
-    {
-      id: "sys-telemetry",
-      machineId: "mach-orbital",
-      machineName: "orbital-west",
-      name: "Telemetry Array",
-      named: true,
-      unassigned: false,
-      folder: "~/work/nebula-telemetry",
-      branch: "main",
-      active: false
-    },
-    {
-      id: "sys-build",
-      machineId: "mach-forge",
-      machineName: "forge-east",
-      name: "Release Pipeline",
-      named: true,
-      unassigned: false,
-      folder: "~/work/nebula-release",
-      branch: "release/0.2",
-      active: false
-    },
-    {
-      id: "sys-archive",
-      machineId: "mach-relay",
-      machineName: "relay-north",
-      name: "Docs Staging",
-      named: true,
-      unassigned: false,
-      folder: "~/work/nebula-docs",
-      branch: "main",
-      active: false
-    }
-  ];
-  const systems = systemSpecs.map((spec) => {
+  return DEMO_SYSTEM_SPECS.map((spec) => {
     const systemBodies = bodies.filter((body) => body.systemId === spec.id);
     const summary = summarizeBodies(systemBodies);
     let liveWorkingCount = 0;
@@ -5844,12 +6795,14 @@ function buildDemoSnapshot(nowMs) {
       unavailableAttentionCount
     };
   });
+}
+function assignRootAndPlacedMachines(bodies, systems) {
   const systemMachineIdBySystemId = new Map(systems.map((sys) => [sys.id, sys.machineId]));
-  const demoBodyById = new Map(bodies.map((body) => [body.id, body]));
+  const bodyById = new Map(bodies.map((body) => [body.id, body]));
   for (const body of bodies) {
     let rootPlanet = body;
     while (rootPlanet.role === "moon" && rootPlanet.parentId !== null) {
-      const parent = demoBodyById.get(rootPlanet.parentId);
+      const parent = bodyById.get(rootPlanet.parentId);
       if (parent === void 0 || parent === rootPlanet) break;
       rootPlanet = parent;
     }
@@ -5860,7 +6813,9 @@ function buildDemoSnapshot(nowMs) {
       systemMachineIdBySystemId
     );
   }
-  const machines2 = machineSpecs.map((spec) => {
+}
+function buildDemoMachines(bodies, systems, machineSpecs) {
+  return machineSpecs.map((spec) => {
     const machineBodies = bodies.filter((body) => body.machineId === spec.id);
     const summary = summarizeBodies(machineBodies);
     const unavailable = spec.connection === "unavailable";
@@ -5873,871 +6828,6 @@ function buildDemoSnapshot(nowMs) {
       totalAgents: summary.total
     };
   });
-  const exchanges = [
-    {
-      id: "ex-1",
-      atMs: mins(2),
-      fromId: "planet-arch",
-      fromLabel: "Architect",
-      toId: "planet-design",
-      toLabel: "Designer",
-      systemId: "sys-nav",
-      summary: "Published strict station & reconciliation types",
-      body: "Types for Station, discrepancy flags, and body metrics are frozen for pass 1."
-    },
-    {
-      id: "ex-2",
-      atMs: mins(4),
-      fromId: "moon-schema",
-      fromLabel: "Schema Check (moon)",
-      toId: "planet-arch",
-      toLabel: "Architect",
-      systemId: "sys-nav",
-      summary: "Blocked on legacy fixture decision",
-      body: "board-v1.json has 36 lanes (missing Panel review). Keep for mismatch tests or regenerate?"
-    },
-    {
-      id: "ex-3",
-      atMs: mins(6),
-      fromId: "planet-design",
-      fromLabel: "Designer",
-      toId: "planet-review",
-      toLabel: "Reviewer",
-      systemId: "sys-nav",
-      summary: "Requested contrast & reduced-motion audit",
-      body: "Verify hot small model, full idle model, and blocked moon stay distinct without motion."
-    }
-  ];
-  const workstationSpecs = [
-    {
-      id: "ws-nav-main",
-      machineName: "orbital-west",
-      repository: "example/nebula-core",
-      path: "~/work/nebula-core",
-      branch: "feat/simian-space",
-      revision: "a84c21f",
-      changedFiles: 6,
-      hasConflicts: false,
-      activeProcesses: ["bun test --watch"]
-    },
-    {
-      id: "ws-nav-ui",
-      machineName: "orbital-west",
-      repository: "example/nebula-ui",
-      path: "~/work/nebula-ui",
-      branch: "feat/simian-space",
-      revision: "f31b90e",
-      changedFiles: 11,
-      hasConflicts: false,
-      activeProcesses: ["tsc --noEmit"]
-    },
-    {
-      id: "ws-telemetry",
-      machineName: "orbital-west",
-      repository: "example/nebula-telemetry",
-      path: "~/work/nebula-telemetry",
-      branch: "main",
-      revision: "4c20e8a",
-      changedFiles: 0,
-      hasConflicts: false,
-      activeProcesses: []
-    },
-    {
-      id: "ws-forge-rel",
-      machineName: "forge-east",
-      repository: "example/nebula-core",
-      path: "~/work/nebula-release",
-      branch: "release/0.2",
-      revision: "91de04b",
-      changedFiles: 0,
-      hasConflicts: false,
-      activeProcesses: ["cargo test --workspace"]
-    }
-  ];
-  const workstations = workstationSpecs.map((spec) => ({
-    ...spec,
-    bodyIds: bodies.filter((body) => body.workstationId === spec.id).map((body) => body.id)
-  }));
-  const attentionQueue = [
-    {
-      id: "att-moon-schema",
-      bodyId: "moon-schema",
-      address: "orbital-west/t1m1",
-      name: "Schema Check",
-      role: "moon",
-      parentName: "Architect",
-      machineId: "mach-orbital",
-      machineName: "orbital-west",
-      placedMachineId: moonSchema.placedMachineId,
-      systemId: "sys-nav",
-      systemName: "Navigation Core",
-      waitingSinceMs: mins(4),
-      blockedKind: "question",
-      requestSummary: "Confirm whether to preserve legacy 36-lane fixture for mismatch tests.",
-      lastExchange: "Schema Check -> Architect (4m ago): board-v1.json lacks Panel review lane."
-    }
-  ];
-  const events = [
-    {
-      id: "ev-1",
-      atMs: mins(1),
-      kind: "exchange",
-      title: "Procedural sprites delivered",
-      detail: "Designer exported sky.jpg, galaxy.webp, system.png, and planet-0..5.webp.",
-      bodyId: planetDesign.id,
-      cardNumber: designerCard.number,
-      systemId: "sys-nav"
-    },
-    {
-      id: "ev-2",
-      atMs: mins(3),
-      kind: "completion",
-      title: "Reviewer finished contrast audit",
-      detail: "Unread completion: all three test agents distinguishable with motion off.",
-      bodyId: planetReview.id,
-      cardNumber: reviewerCard.number,
-      systemId: "sys-nav"
-    },
-    {
-      id: "ev-3",
-      atMs: mins(4),
-      kind: "attention",
-      title: "Schema Check (moon) requested input",
-      detail: "Subordinate of Architect waiting on legacy board fixture confirmation.",
-      bodyId: moonSchema.id,
-      cardNumber: schemaCheckCard.number,
-      systemId: "sys-nav"
-    },
-    {
-      id: "ev-4",
-      atMs: mins(11),
-      kind: "transition",
-      title: `Issue #${landingCard.number ?? 0} moved Approved -> Checks pending`,
-      detail: "Landing Driver claimed serial merge queue slot on forge-east.",
-      bodyId: planetForge.id,
-      cardNumber: landingCard.number,
-      systemId: "sys-build"
-    },
-    {
-      id: "ev-5",
-      atMs: mins(16),
-      kind: "gap",
-      title: "Capture gap (2m)",
-      detail: "Telemetry collector paused during host sleep; intermediate moves unobserved.",
-      bodyId: null,
-      cardNumber: null,
-      systemId: null
-    }
-  ];
-  return {
-    mode: "demo",
-    capturedAtMs: nowMs,
-    machines: machines2,
-    systems,
-    bodies,
-    exchanges,
-    workstations,
-    attentionQueue,
-    factories: [factory],
-    events
-  };
-}
-function buildSynthetic100Factory(nowMs) {
-  const mins = (m) => nowMs - m * 6e4;
-  const cards = [];
-  let nextNum = 101;
-  const kinds = ["feature", "fix", "test", "refactor", "docs", "unknown"];
-  const kindSources = [
-    "issue-type",
-    "label",
-    "title-prefix",
-    "label",
-    "title-prefix",
-    null
-  ];
-  const demoRepo = "example/nebula-factory";
-  const epicNumber = nextNum;
-  nextNum += 1;
-  const epicChildKeys = [];
-  const pushCard = (spec) => {
-    const num = spec.explicitNumber ?? nextNum++;
-    const key = cardRefKey(demoRepo, num);
-    if (spec.parentNumber === epicNumber && key !== null) {
-      epicChildKeys.push(key);
-    }
-    const prNumber = spec.prNumber ?? null;
-    const parentNumber = spec.parentNumber ?? null;
-    const card = {
-      id: `iss-${num}`,
-      itemType: "issue",
-      repository: demoRepo,
-      number: num,
-      title: spec.title,
-      kind: spec.kind,
-      kindSource: spec.kindSource,
-      stationId: spec.stationId,
-      trackerState: spec.trackerState ?? "open",
-      discrepancy: spec.discrepancy ?? null,
-      flag: spec.flag ?? (spec.discrepancy ? "discrepancy" : null),
-      isParent: spec.isParent ?? false,
-      parentRepository: parentNumber !== null ? demoRepo : null,
-      parentNumber,
-      childKeys: [],
-      childrenReported: spec.childrenReported ?? null,
-      blockedByKeys: [],
-      blockedByTotal: null,
-      waitReason: spec.waitReason ?? null,
-      placedAtMs: spec.placedMins !== void 0 && spec.placedMins !== null ? mins(spec.placedMins) : null,
-      seatLabel: null,
-      bodyId: null,
-      worktreePath: null,
-      prNumber,
-      prUrl: prNumber !== null ? `https://github.com/example/nebula-factory/pull/${prNumber}` : null,
-      url: `https://github.com/example/nebula-factory/issues/${num}`,
-      latestEvidence: spec.evidence ?? null
-    };
-    cards.push(card);
-    return card;
-  };
-  const epicCard = pushCard({
-    explicitNumber: epicNumber,
-    stationId: "C5",
-    title: "Epic: Reconcile factory statechart lanes and family views",
-    kind: "feature",
-    kindSource: "issue-type",
-    isParent: true,
-    waitReason: "10 child issues active across Inbox, Ready, and Parked",
-    placedMins: 46,
-    evidence: "Carved into 10 tracked work orders; 5 ready for coding dispatch."
-  });
-  for (let i = 0; i < 3; i += 1) {
-    pushCard({
-      stationId: "C5",
-      title: `Epic: Parallel telemetry collector phase ${i + 2}`,
-      kind: "feature",
-      kindSource: "title-prefix",
-      isParent: false,
-      waitReason: "Waiting on child rollups",
-      placedMins: 90 + i * 25
-    });
-  }
-  const inboxEpicTitles = [
-    "feat: surface unavailable stations distinctly from empty lanes",
-    "test: verify family filter counts parent separately from children",
-    "docs: document burndown blueprint version comparison rules",
-    "refactor: isolate board discrepancy reporting from alerts"
-  ];
-  for (let i = 0; i < 4; i += 1) {
-    pushCard({
-      stationId: "A1",
-      title: inboxEpicTitles[i] ?? "Child intake item",
-      kind: kinds[i % 4] ?? "feature",
-      kindSource: kindSources[i % 4] ?? "title-prefix",
-      parentNumber: epicNumber,
-      waitReason: "Awaiting appraisal",
-      placedMins: 18 + i * 7
-    });
-  }
-  for (let i = 0; i < 4; i += 1) {
-    pushCard({
-      stationId: "A1",
-      title: `Intake work order #${i + 1}: evaluate remote machine reconnection`,
-      kind: kinds[(i + 1) % kinds.length] ?? "unknown",
-      kindSource: kindSources[(i + 1) % kindSources.length] ?? null,
-      waitReason: "Unappraised",
-      placedMins: 35 + i * 9
-    });
-  }
-  const schemaCheckCard = pushCard({
-    stationId: "B1",
-    title: "fix: preserve unavailable blueprint lanes on 36-status boards",
-    kind: "fix",
-    kindSource: "title-prefix",
-    parentNumber: epicNumber,
-    waitReason: "Eligible for coding seat (WIP limit shared)",
-    placedMins: 12,
-    evidence: "Reproduced mismatch between 36-lane board and 37-lane blueprint."
-  });
-  const designerCard = pushCard({
-    stationId: "B1",
-    title: "feat: render stellar canvas and rail shell for overlay",
-    kind: "feature",
-    kindSource: "title-prefix",
-    parentNumber: epicNumber,
-    waitReason: "Eligible for coding seat (WIP limit shared)",
-    placedMins: 18,
-    evidence: "Appraised and ready for dispatch."
-  });
-  const reviewerCard = pushCard({
-    stationId: "B1",
-    title: "test: verify reduced-motion visual indicators across cards",
-    kind: "test",
-    kindSource: "title-prefix",
-    parentNumber: epicNumber,
-    waitReason: "Eligible for coding seat (WIP limit shared)",
-    placedMins: 24,
-    evidence: "Appraised and ready for dispatch."
-  });
-  pushCard({
-    stationId: "B1",
-    title: "feat: add searchable lane drawer with filtered totals",
-    kind: "feature",
-    kindSource: "title-prefix",
-    parentNumber: epicNumber,
-    waitReason: "Eligible for coding seat (WIP limit shared)",
-    placedMins: 30,
-    evidence: "Appraised and ready for dispatch."
-  });
-  pushCard({
-    stationId: "B1",
-    title: "refactor: keep closed parked issues in recorded lane",
-    kind: "refactor",
-    kindSource: "title-prefix",
-    parentNumber: epicNumber,
-    waitReason: "Eligible for coding seat (WIP limit shared)",
-    placedMins: 36,
-    evidence: "Appraised and ready for dispatch."
-  });
-  pushCard({
-    stationId: "B1",
-    title: "fix: trim trailing whitespace in terminal copy helper",
-    kind: "fix",
-    kindSource: "label",
-    waitReason: "Unrelated ready item",
-    placedMins: 28
-  });
-  pushCard({
-    stationId: "C1",
-    title: "feat: multi-machine event replay compaction",
-    kind: "feature",
-    kindSource: "label",
-    isParent: false,
-    waitReason: "Queued for carving",
-    placedMins: 52
-  });
-  pushCard({
-    stationId: "F1",
-    title: "feat: serial merge queue check runner",
-    kind: "feature",
-    kindSource: "title-prefix",
-    prNumber: 412,
-    waitReason: "Queued for serial merge",
-    placedMins: 14
-  });
-  pushCard({
-    stationId: "F1",
-    title: "fix: keep pane focus after dismissing peek overlay",
-    kind: "fix",
-    kindSource: "title-prefix",
-    prNumber: 415,
-    waitReason: "Waiting behind #412 in merge queue",
-    placedMins: 9
-  });
-  const landingCard = pushCard({
-    stationId: "F3",
-    title: "feat: hardware-accelerated canvas background layer",
-    kind: "feature",
-    kindSource: "title-prefix",
-    prNumber: 410,
-    waitReason: "CI checks running on forge-east",
-    placedMins: 6,
-    evidence: "18 of 20 checks green; integration suite active."
-  });
-  for (let i = 0; i < 5; i += 1) {
-    pushCard({
-      stationId: "W1",
-      title: `feat: downstream consumer step ${i + 1}`,
-      kind: i % 2 === 0 ? "feature" : "test",
-      kindSource: "label",
-      waitReason: "Waiting on sibling PR merge",
-      placedMins: 40 + i * 11
-    });
-  }
-  for (let i = 0; i < 2; i += 1) {
-    pushCard({
-      stationId: "W2",
-      title: `refactor: follow-up cleanup batch ${i + 1}`,
-      kind: "refactor",
-      kindSource: "title-prefix",
-      waitReason: "Paused while parent epic revisits cut",
-      placedMins: 65 + i * 15
-    });
-  }
-  pushCard({
-    stationId: "Q1",
-    title: "feat: ambiguous scope split on legacy sync",
-    kind: "unknown",
-    kindSource: null,
-    flag: "dead-letter",
-    waitReason: "Carve retries exhausted (3/3)",
-    placedMins: 112
-  });
-  pushCard({
-    stationId: "Q2",
-    title: "fix: flaky race during concurrent checkout cleanup",
-    kind: "fix",
-    kindSource: "label",
-    flag: "dead-letter",
-    prNumber: 398,
-    waitReason: "Catch-up retries exhausted after base conflict",
-    placedMins: 84
-  });
-  for (let i = 0; i < 3; i += 1) {
-    pushCard({
-      stationId: "H1",
-      title: `Decision: retention policy for event bodies #${i + 1}`,
-      kind: "docs",
-      kindSource: "label",
-      flag: "decision",
-      waitReason: "Operator policy choice required",
-      placedMins: 55 + i * 20
-    });
-  }
-  for (let i = 0; i < 2; i += 1) {
-    pushCard({
-      stationId: "H2",
-      title: `Manual check: external webhook credentials #${i + 1}`,
-      kind: "fix",
-      kindSource: "label",
-      flag: "decision",
-      waitReason: "Requires manual credential rotation",
-      placedMins: 70 + i * 18
-    });
-  }
-  pushCard({
-    stationId: "P1",
-    title: "feat: optional animated shuttle trails for high-DPI displays",
-    kind: "feature",
-    kindSource: "title-prefix",
-    parentNumber: epicNumber,
-    waitReason: "Deferred until static mode verified",
-    placedMins: 240
-  });
-  for (let i = 0; i < 2; i += 1) {
-    pushCard({
-      stationId: "P1",
-      title: `fix: legacy layout workaround #${i + 1} (closed on GitHub)`,
-      kind: "fix",
-      kindSource: "label",
-      trackerState: "closed",
-      discrepancy: "Issue is Closed in GitHub tracker but still recorded in Parked on the board. Kept here without double-counting in Done.",
-      waitReason: "Board discrepancy (closed in tracker)",
-      placedMins: 480 + i * 60
-    });
-  }
-  for (let i = 0; i < 4; i += 1) {
-    pushCard({
-      stationId: "P1",
-      title: `Parked proposal #${i + 1}: secondary theme presets`,
-      kind: i % 2 === 0 ? "docs" : "feature",
-      kindSource: "label",
-      waitReason: "Deliberate hold",
-      placedMins: 320 + i * 30
-    });
-  }
-  const unclassifiedCardIds = [];
-  for (let i = 0; i < 2; i += 1) {
-    const unc = pushCard({
-      stationId: null,
-      title: `Unplaced card #${i + 1}: missing board Status field`,
-      kind: "unknown",
-      kindSource: null,
-      waitReason: "No status or phase recorded on board",
-      placedMins: 150 + i * 25
-    });
-    unclassifiedCardIds.push(unc.id);
-  }
-  for (let i = 0; i < 40; i += 1) {
-    pushCard({
-      stationId: "T1",
-      title: `Delivered change #${i + 1}`,
-      kind: kinds[i % 5] ?? "feature",
-      kindSource: kindSources[i % 5] ?? "title-prefix",
-      trackerState: "closed"
-    });
-  }
-  for (let i = 0; i < 15; i += 1) {
-    pushCard({
-      stationId: "T2",
-      title: `Closed without code #${i + 1}`,
-      kind: "docs",
-      kindSource: "label",
-      trackerState: "closed"
-    });
-  }
-  epicCard.childKeys = epicChildKeys;
-  epicCard.childrenReported = epicChildKeys.length;
-  const byStation = (stationId) => cards.filter((card) => card.stationId === stationId).map((card) => card.id);
-  const oldestPlacedAt = (stationId) => {
-    let oldest = null;
-    for (const card of cards) {
-      if (card.stationId !== stationId || card.placedAtMs === null) continue;
-      if (oldest === null || card.placedAtMs < oldest) oldest = card.placedAtMs;
-    }
-    return oldest;
-  };
-  const stations = [
-    // Carving & Dependencies (left column)
-    {
-      id: "C1",
-      code: "C1",
-      label: "To carve",
-      phaseId: "phase-carving",
-      column: "carving",
-      presence: "board-and-blueprint",
-      role: "work",
-      cardIds: byStation("C1"),
-      oldestPlacedAtMs: oldestPlacedAt("C1"),
-      exits: [{ toStationId: "C5", label: "Carve & spawn", condition: "Cut confirmed" }],
-      metrics: { arrivals: 3, departures: 2, retries: 0, waitingShare: "68% wait" }
-    },
-    {
-      id: "C5",
-      code: "C5",
-      label: "Epic in flight",
-      phaseId: "phase-carving",
-      column: "carving",
-      presence: "board-and-blueprint",
-      role: "work",
-      cardIds: byStation("C5"),
-      oldestPlacedAtMs: oldestPlacedAt("C5"),
-      exits: [{ toStationId: "T2", label: "Roll up", condition: "All children done" }],
-      metrics: { arrivals: 4, departures: 1, retries: 0, waitingShare: "82% wait" }
-    },
-    {
-      id: "W1",
-      code: "W1",
-      label: "Blocked by sibling",
-      phaseId: "phase-waits",
-      column: "carving",
-      presence: "board-and-blueprint",
-      role: "work",
-      cardIds: byStation("W1"),
-      oldestPlacedAtMs: oldestPlacedAt("W1"),
-      exits: [{ toStationId: "B1", label: "Unblock", condition: "Blocking sibling merged" }],
-      metrics: { arrivals: 7, departures: 2, retries: 0, waitingShare: "100% wait" }
-    },
-    {
-      id: "W2",
-      code: "W2",
-      label: "Paused by epic",
-      phaseId: "phase-waits",
-      column: "carving",
-      presence: "board-and-blueprint",
-      role: "work",
-      cardIds: byStation("W2"),
-      oldestPlacedAtMs: oldestPlacedAt("W2"),
-      exits: [{ toStationId: "B1", label: "Resume", condition: "Parent epic resumed" }],
-      metrics: { arrivals: 2, departures: 0, retries: 0, waitingShare: "100% wait" }
-    },
-    // Main Delivery Path (center column, top-to-bottom)
-    {
-      id: "A1",
-      code: "A1",
-      label: "Inbox",
-      phaseId: "phase-intake",
-      column: "delivery",
-      presence: "board-and-blueprint",
-      role: "work",
-      cardIds: byStation("A1"),
-      oldestPlacedAtMs: oldestPlacedAt("A1"),
-      exits: [
-        { toStationId: "B1", label: "Appraise -> Ready", condition: "Scoped single issue" },
-        { toStationId: "C1", label: "Appraise -> To carve", condition: "Needs epic split" }
-      ],
-      metrics: { arrivals: 14, departures: 6, retries: 0, waitingShare: "74% wait" }
-    },
-    {
-      id: "B1",
-      code: "B1",
-      label: "Ready",
-      phaseId: "phase-intake",
-      column: "delivery",
-      presence: "board-and-blueprint",
-      role: "work",
-      cardIds: byStation("B1"),
-      oldestPlacedAtMs: oldestPlacedAt("B1"),
-      exits: [
-        { toStationId: "D1", label: "Dispatch to Coding", condition: "WIP slot available" },
-        { toStationId: "W1", label: "Blocked by sibling", condition: "Dependency unmet" }
-      ],
-      metrics: { arrivals: 12, departures: 6, retries: 1, waitingShare: "61% wait" }
-    },
-    {
-      id: "D1",
-      code: "D1",
-      label: "Coding & Proving",
-      phaseId: "phase-build",
-      column: "delivery",
-      presence: "board-and-blueprint",
-      role: "work",
-      cardIds: byStation("D1"),
-      oldestPlacedAtMs: oldestPlacedAt("D1"),
-      exits: [{ toStationId: "E1", label: "Submit proof", condition: "Tests & evidence green" }],
-      metrics: { arrivals: 9, departures: 9, retries: 2, waitingShare: "14% wait" }
-    },
-    {
-      id: "E1",
-      code: "E1",
-      label: "Review",
-      phaseId: "phase-review",
-      column: "delivery",
-      presence: "board-and-blueprint",
-      role: "work",
-      cardIds: byStation("E1"),
-      oldestPlacedAtMs: oldestPlacedAt("E1"),
-      exits: [
-        { toStationId: "F1", label: "Approve", condition: "Reviewer signs off" },
-        { toStationId: "D1", label: "Send back (rework)", condition: "Proof or fix requested" }
-      ],
-      metrics: { arrivals: 10, departures: 10, retries: 2, waitingShare: "22% wait" }
-    },
-    {
-      id: "E3",
-      code: "E3",
-      label: "Panel review",
-      phaseId: "phase-review",
-      column: "delivery",
-      presence: "blueprint-only",
-      role: "work",
-      cardIds: [],
-      oldestPlacedAtMs: null,
-      exits: [],
-      metrics: { arrivals: null, departures: null, retries: null, waitingShare: null }
-    },
-    {
-      id: "F1",
-      code: "F1",
-      label: "Approved",
-      phaseId: "phase-landing",
-      column: "delivery",
-      presence: "board-and-blueprint",
-      role: "work",
-      cardIds: byStation("F1"),
-      oldestPlacedAtMs: oldestPlacedAt("F1"),
-      exits: [
-        { toStationId: "F3", label: "Enter merge checks", condition: "Serial merge slot free" }
-      ],
-      metrics: { arrivals: 8, departures: 6, retries: 1, waitingShare: "54% wait" }
-    },
-    {
-      id: "F3",
-      code: "F3",
-      label: "Checks pending",
-      phaseId: "phase-landing",
-      column: "delivery",
-      presence: "board-and-blueprint",
-      role: "work",
-      cardIds: byStation("F3"),
-      oldestPlacedAtMs: oldestPlacedAt("F3"),
-      exits: [
-        { toStationId: "T1", label: "Merge", condition: "Checks green & up to date" },
-        { toStationId: "Q2", label: "Landing DLQ", condition: "Retries exhausted" }
-      ],
-      metrics: { arrivals: 6, departures: 5, retries: 1, waitingShare: "31% wait" }
-    },
-    {
-      id: "T1",
-      code: "T1",
-      label: "Merged",
-      phaseId: "phase-done",
-      column: "delivery",
-      presence: "board-and-blueprint",
-      role: "done",
-      cardIds: byStation("T1"),
-      oldestPlacedAtMs: null,
-      exits: [],
-      metrics: { arrivals: 40, departures: 0, retries: 0, waitingShare: null }
-    },
-    {
-      id: "T2",
-      code: "T2",
-      label: "Closed without code",
-      phaseId: "phase-done",
-      column: "delivery",
-      presence: "board-and-blueprint",
-      role: "done",
-      cardIds: byStation("T2"),
-      oldestPlacedAtMs: null,
-      exits: [],
-      metrics: { arrivals: 15, departures: 0, retries: 0, waitingShare: null }
-    },
-    // Human Decisions & Recovery (right column)
-    {
-      id: "H1",
-      code: "H1",
-      label: "Needs decision",
-      phaseId: "phase-human",
-      column: "decisions",
-      presence: "board-and-blueprint",
-      role: "decision",
-      cardIds: byStation("H1"),
-      oldestPlacedAtMs: oldestPlacedAt("H1"),
-      exits: [{ toStationId: "A1", label: "Return with ruling", condition: "Operator decides" }],
-      metrics: { arrivals: 4, departures: 1, retries: 0, waitingShare: "100% wait" }
-    },
-    {
-      id: "H2",
-      code: "H2",
-      label: "Needs human",
-      phaseId: "phase-human",
-      column: "decisions",
-      presence: "board-and-blueprint",
-      role: "decision",
-      cardIds: byStation("H2"),
-      oldestPlacedAtMs: oldestPlacedAt("H2"),
-      exits: [{ toStationId: "B1", label: "Resume automation", condition: "Manual step done" }],
-      metrics: { arrivals: 3, departures: 1, retries: 0, waitingShare: "100% wait" }
-    },
-    {
-      id: "Q1",
-      code: "Q1",
-      label: "Carve DLQ",
-      phaseId: "phase-dlq",
-      column: "decisions",
-      presence: "board-and-blueprint",
-      role: "dlq",
-      cardIds: byStation("Q1"),
-      oldestPlacedAtMs: oldestPlacedAt("Q1"),
-      exits: [{ toStationId: "C1", label: "Retry carve", condition: "Scope clarified" }],
-      metrics: { arrivals: 1, departures: 0, retries: 3, waitingShare: "100% wait" }
-    },
-    {
-      id: "Q2",
-      code: "Q2",
-      label: "Landing DLQ",
-      phaseId: "phase-dlq",
-      column: "decisions",
-      presence: "board-and-blueprint",
-      role: "dlq",
-      cardIds: byStation("Q2"),
-      oldestPlacedAtMs: oldestPlacedAt("Q2"),
-      exits: [{ toStationId: "F1", label: "Re-queue landing", condition: "Conflict resolved" }],
-      metrics: { arrivals: 1, departures: 0, retries: 3, waitingShare: "100% wait" }
-    },
-    {
-      id: "P1",
-      code: "P1",
-      label: "Parked",
-      phaseId: "phase-parked",
-      column: "decisions",
-      presence: "board-and-blueprint",
-      role: "parked",
-      cardIds: byStation("P1"),
-      oldestPlacedAtMs: oldestPlacedAt("P1"),
-      exits: [{ toStationId: "A1", label: "Unpark", condition: "Reprioritized" }],
-      metrics: { arrivals: 7, departures: 0, retries: 0, waitingShare: "100% wait" }
-    }
-  ];
-  const phases = [
-    {
-      id: "phase-carving",
-      label: "Carving & Epics",
-      column: "carving",
-      stationIds: ["C1", "C5"],
-      collapsedByDefault: false
-    },
-    {
-      id: "phase-waits",
-      label: "Dependency Waits",
-      column: "carving",
-      stationIds: ["W1", "W2"],
-      collapsedByDefault: false
-    },
-    {
-      id: "phase-intake",
-      label: "Intake & Dispatch",
-      column: "delivery",
-      stationIds: ["A1", "B1"],
-      collapsedByDefault: false
-    },
-    {
-      id: "phase-build",
-      label: "Build & Proof",
-      column: "delivery",
-      stationIds: ["D1"],
-      collapsedByDefault: false
-    },
-    {
-      id: "phase-review",
-      label: "Review",
-      column: "delivery",
-      stationIds: ["E1", "E3"],
-      collapsedByDefault: false
-    },
-    {
-      id: "phase-landing",
-      label: "Serial Landing",
-      column: "delivery",
-      stationIds: ["F1", "F3"],
-      collapsedByDefault: false
-    },
-    {
-      id: "phase-done",
-      label: "Done",
-      column: "delivery",
-      stationIds: ["T1", "T2"],
-      collapsedByDefault: true
-    },
-    {
-      id: "phase-human",
-      label: "Human Decisions",
-      column: "decisions",
-      stationIds: ["H1", "H2"],
-      collapsedByDefault: false
-    },
-    {
-      id: "phase-dlq",
-      label: "Recovery",
-      column: "decisions",
-      stationIds: ["Q1", "Q2"],
-      collapsedByDefault: false
-    },
-    {
-      id: "phase-parked",
-      label: "Parked Holds",
-      column: "decisions",
-      stationIds: ["P1"],
-      collapsedByDefault: false
-    }
-  ];
-  const decisionStationIds = new Set(
-    stations.filter((station) => station.role === "decision").map((station) => station.id)
-  );
-  const decisionCount = cards.filter(
-    (card) => card.stationId !== null && decisionStationIds.has(card.stationId)
-  ).length;
-  const discrepancyCount = cards.filter((card) => card.discrepancy !== null).length;
-  return {
-    factory: {
-      id: "fac-nebula",
-      name: "Nebula Core Burndown",
-      repository: "example/nebula-factory",
-      boardLabel: "Synthetic Board · 100 cards",
-      blueprintVersion: "burndown v2 (comparison)",
-      blueprintMismatchNote: "Board lacks Panel review lane from blueprint v2; shown distinctly as unavailable.",
-      sourceLabel: "Synthetic GitHub snapshot (read-only)",
-      refreshedAtMs: nowMs - 45e3,
-      boardUpdatedAtMs: nowMs - 3e5,
-      staleError: null,
-      lineState: "active",
-      pauseReason: null,
-      driverLabel: "Landing Driver · forge-east/t9",
-      workforceOccupied: 3,
-      workforceCapacity: 4,
-      phases,
-      stations,
-      cards,
-      unclassifiedCardIds,
-      decisionCount,
-      discrepancyCount
-    },
-    epicCard,
-    schemaCheckCard,
-    designerCard,
-    reviewerCard,
-    landingCard
-  };
 }
 
 // src/mods/simian-space/model/factory/station.ts
@@ -7811,30 +7901,20 @@ function focusTargetToNavAction(target) {
   }
 }
 function buildFocusPath(input) {
-  const {
-    snapshot,
-    index,
-    tab,
-    scale,
-    scan,
-    machineId,
-    systemId,
-    planetId,
-    factoryId,
-    canGoBack,
-    isOverlay,
-    narrowWindow,
-    inspectorOpen,
-    factoryBoardConfigured,
-    replayEventId,
-    actionNotice,
-    modePresentation,
-    railWidth,
-    canvasWidth,
-    canvasHeight
-  } = input;
   const stops = [];
-  const navGrid = railNavLayout(railWidth);
+  appendTopBarStops(stops, input);
+  appendBackAndScanStops(stops, input);
+  appendRailStops(stops, input);
+  appendCanvasStops(stops, input);
+  appendFooterStops(stops, input);
+  return {
+    scope: "shell",
+    wrapAtEnds: input.isOverlay,
+    stops
+  };
+}
+function appendTopBarStops(stops, input) {
+  const navGrid = railNavLayout(input.railWidth);
   stops.push({
     id: "shell:tabs",
     orientation: navGrid.columns === 2 ? "grid" : "horizontal",
@@ -7856,7 +7936,7 @@ function buildFocusPath(input) {
       }
     ]
   });
-  if (snapshot.factories.length > 0) {
+  if (input.snapshot.factories.length > 0) {
     stops.push({
       id: "shell:decisions",
       orientation: "single",
@@ -7880,7 +7960,7 @@ function buildFocusPath(input) {
       }
     ]
   });
-  if (isOverlay) {
+  if (input.isOverlay) {
     stops.push({
       id: "shell:close-overlay",
       orientation: "single",
@@ -7893,6 +7973,9 @@ function buildFocusPath(input) {
       ]
     });
   }
+}
+function appendBackAndScanStops(stops, input) {
+  const { tab, scale, scan, machineId, systemId, canGoBack, narrowWindow, index } = input;
   const backCrumbMembers = [
     {
       id: "top-back",
@@ -7929,24 +8012,37 @@ function buildFocusPath(input) {
     orientation: backCrumbMembers.length > 1 ? "horizontal" : "single",
     members: backCrumbMembers
   });
-  if (tab === "universe") {
-    const visibleScans = SCAN_SPECS.filter((s) => modePresentation.allowedScanIds.has(s.id));
-    const activeScan = visibleScans.find((s) => s.id === scan) ?? visibleScans[0];
-    const cycleScans = modePresentation.cycleScansOnNarrow && narrowWindow;
-    const nextScan = visibleScans.length > 0 ? visibleScans[(visibleScans.findIndex((s) => s.id === scan) + 1) % visibleScans.length] : void 0;
-    const renderedScans = visibleScans.filter((s) => !cycleScans || s.id === activeScan?.id);
-    if (renderedScans.length > 0) {
-      stops.push({
-        id: "shell:scans",
-        orientation: renderedScans.length > 1 ? "horizontal" : "single",
-        members: renderedScans.map((s) => ({
-          id: `scan-${s.id}`,
-          target: { kind: "scan", scan: cycleScans && nextScan ? nextScan.id : s.id },
-          hint: cycleScans ? `Next scan · ${nextScan?.label ?? ""}` : s.legend
-        }))
-      });
-    }
+  if (tab !== "universe") return;
+  const { modePresentation } = input;
+  const visibleScans = SCAN_SPECS.filter((s) => modePresentation.allowedScanIds.has(s.id));
+  const activeScan = visibleScans.find((s) => s.id === scan) ?? visibleScans[0];
+  const cycleScans = modePresentation.cycleScansOnNarrow && narrowWindow;
+  const nextScan = visibleScans.length > 0 ? visibleScans[(visibleScans.findIndex((s) => s.id === scan) + 1) % visibleScans.length] : void 0;
+  const renderedScans = visibleScans.filter((s) => !cycleScans || s.id === activeScan?.id);
+  if (renderedScans.length > 0) {
+    stops.push({
+      id: "shell:scans",
+      orientation: renderedScans.length > 1 ? "horizontal" : "single",
+      members: renderedScans.map((s) => ({
+        id: `scan-${s.id}`,
+        target: { kind: "scan", scan: cycleScans && nextScan ? nextScan.id : s.id },
+        hint: cycleScans ? `Next scan · ${nextScan?.label ?? ""}` : s.legend
+      }))
+    });
   }
+}
+function appendRailStops(stops, input) {
+  const {
+    snapshot,
+    index,
+    tab,
+    scale,
+    planetId,
+    factoryId,
+    narrowWindow,
+    inspectorOpen,
+    factoryBoardConfigured
+  } = input;
   const railMembers = [];
   const showLowerCards = !(narrowWindow && inspectorOpen);
   const coldStartSystem = tab === "universe" && scale === "all" ? resolveColdStartSystem(snapshot) : null;
@@ -8005,12 +8101,16 @@ function buildFocusPath(input) {
       members: railMembers
     });
   }
-  if (tab === "agents") {
-    const agentsStop = buildAgentsRosterStop(index, canvasWidth, canvasHeight);
-    if (agentsStop !== null) {
-      stops.push(agentsStop);
-    }
+}
+function appendCanvasStops(stops, input) {
+  if (input.tab !== "agents") return;
+  const agentsStop = buildAgentsRosterStop(input.index, input.canvasWidth, input.canvasHeight);
+  if (agentsStop !== null) {
+    stops.push(agentsStop);
   }
+}
+function appendFooterStops(stops, input) {
+  const { actionNotice, replayEventId, index, modePresentation } = input;
   if (actionNotice !== null) {
     stops.push({
       id: "shell:notice",
@@ -8063,11 +8163,6 @@ function buildFocusPath(input) {
       }
     ]
   });
-  return {
-    scope: "shell",
-    wrapAtEnds: isOverlay,
-    stops
-  };
 }
 
 // src/mods/simian-space/model/focus/reduce.ts
@@ -8095,6 +8190,232 @@ function createInitialFocusState(options) {
     hintDismissedFor: null
   };
 }
+function resolveVisibleFocusHint(state, path) {
+  if (!state.visible) return null;
+  const active = resolveActiveFocusMember(state, path);
+  if (active === null) return null;
+  if (active.member.hint === null || active.member.hint.length === 0) return null;
+  if (state.hintDismissedFor === active.member.id) return null;
+  return active.member.hint;
+}
+function reconcileFocus(state, path) {
+  if (path.stops.length === 0) {
+    if (state.activeStopId === null && state.activeMemberId === null) return state;
+    return {
+      ...state,
+      activeStopId: null,
+      activeMemberId: null,
+      hintDismissedFor: null
+    };
+  }
+  if (state.activeStopId === null) {
+    return withSnapshotOrders(state, path);
+  }
+  const currentStop = findStop(path, state.activeStopId);
+  if (currentStop !== null && currentStop.members.length > 0) {
+    if (state.activeMemberId !== null && findMember(currentStop, state.activeMemberId) !== null) {
+      return withSnapshotOrders(state, path);
+    }
+    const survivor = state.activeMemberId !== null ? pickSurvivor(
+      currentStop.members,
+      state.activeMemberId,
+      state.lastOrderByStop.get(currentStop.id)
+    ) : currentStop.members[0] ?? null;
+    if (survivor !== null) {
+      return focusOn(state, currentStop, survivor, path, { visible: state.visible }).state;
+    }
+  }
+  const fallbackStop = path.stops.find((s) => s.members.length > 0) ?? null;
+  if (fallbackStop === null) return state;
+  const fallbackMember = resolveMemberForStop(state, fallbackStop);
+  if (fallbackMember === null) return state;
+  return focusOn(state, fallbackStop, fallbackMember, path, { visible: state.visible }).state;
+}
+function reduceFocus(rawState, action, path) {
+  const nonEmptyStops = path.stops.filter((s) => s.members.length > 0);
+  switch (action.type) {
+    case "hide-mark":
+      return {
+        state: rawState.visible ? { ...rawState, visible: false, hintDismissedFor: null } : rawState,
+        effect: { kind: "none" }
+      };
+    case "pointer-adopt":
+      return reducePointerAdopt(rawState, action, path);
+    case "sync-tab":
+      return reduceSyncTab(rawState, action, path);
+    case "reconcile":
+      return { state: reconcileFocus(rawState, path), effect: { kind: "none" } };
+    case "enter-keyboard":
+      return enterKeyboardState(rawState, action.defaultTab, path, nonEmptyStops);
+    case "tab-next":
+    case "tab-prev":
+      return reduceTabMove(rawState, action, path, nonEmptyStops);
+    case "arrow":
+      return reduceArrowMove(rawState, action, path, nonEmptyStops);
+    case "home":
+    case "end":
+      return reduceBoundaryMove(rawState, action, path, nonEmptyStops);
+    case "page":
+      return reducePageMove(rawState, action, path, nonEmptyStops);
+    case "activate":
+      return reduceActivate(rawState, action, path);
+    case "escape-hint":
+      return reduceEscapeHint(rawState, path);
+  }
+}
+function reducePointerAdopt(rawState, action, path) {
+  const stop = findStop(path, action.stopId);
+  if (stop === null) {
+    return {
+      state: { ...rawState, visible: false, hintDismissedFor: null },
+      effect: { kind: "none" }
+    };
+  }
+  const member = findMember(stop, action.memberId);
+  if (member === null) {
+    return {
+      state: { ...rawState, visible: false, hintDismissedFor: null },
+      effect: { kind: "none" }
+    };
+  }
+  return focusOn(rawState, stop, member, path, { visible: false });
+}
+function reduceSyncTab(rawState, action, path) {
+  const tabsStop = findStop(path, "shell:tabs");
+  if (tabsStop === null) return { state: rawState, effect: { kind: "none" } };
+  const tabMember = findMember(tabsStop, `nav-${action.tab}`);
+  if (tabMember === null) return { state: rawState, effect: { kind: "none" } };
+  const nextRemembered = new Map(rawState.rememberedByStop);
+  nextRemembered.set("shell:tabs", tabMember.id);
+  if (rawState.activeStopId === "shell:tabs") {
+    return focusOn({ ...rawState, rememberedByStop: nextRemembered }, tabsStop, tabMember, path, {
+      visible: rawState.visible
+    });
+  }
+  return {
+    state: withSnapshotOrders({ ...rawState, rememberedByStop: nextRemembered }, path),
+    effect: { kind: "none" }
+  };
+}
+function reduceTabMove(rawState, action, path, nonEmptyStops) {
+  if (nonEmptyStops.length === 0) return { state: rawState, effect: { kind: "none" } };
+  if (rawState.activeStopId === null && action.defaultTab !== void 0) {
+    return enterKeyboardState(rawState, action.defaultTab, path, nonEmptyStops);
+  }
+  const state = reconcileFocus(rawState, path);
+  const currentIdx = findStopIndex(path, state.activeStopId);
+  const step = action.type === "tab-next" ? 1 : -1;
+  if (currentIdx < 0) {
+    const entryStop = action.type === "tab-next" ? nonEmptyStops[0] : nonEmptyStops[nonEmptyStops.length - 1];
+    const entryMember = entryStop ? resolveMemberForStop(state, entryStop) : null;
+    if (entryStop && entryMember) {
+      return focusOn(state, entryStop, entryMember, path, { visible: true, reveal: true });
+    }
+    return { state, effect: { kind: "none" } };
+  }
+  const currentNonEmptyIdx = nonEmptyStops.findIndex((s) => s.id === state.activeStopId);
+  const nextIdx = currentNonEmptyIdx + step;
+  if (nextIdx < 0 || nextIdx >= nonEmptyStops.length) {
+    if (!path.wrapAtEnds) {
+      return {
+        state: { ...state, visible: false, hintDismissedFor: null },
+        effect: { kind: "leave-host", direction: action.type === "tab-next" ? "next" : "prev" }
+      };
+    }
+    const wrappedStop = nonEmptyStops[nextIdx < 0 ? nonEmptyStops.length - 1 : 0];
+    const wrappedMember = wrappedStop ? resolveMemberForStop(state, wrappedStop) : null;
+    if (wrappedStop && wrappedMember) {
+      return focusOn(state, wrappedStop, wrappedMember, path, { visible: true, reveal: true });
+    }
+    return { state, effect: { kind: "none" } };
+  }
+  const nextStop = nonEmptyStops[nextIdx];
+  const nextMember = nextStop ? resolveMemberForStop(state, nextStop) : null;
+  if (nextStop && nextMember) {
+    return focusOn(state, nextStop, nextMember, path, { visible: true, reveal: true });
+  }
+  return { state, effect: { kind: "none" } };
+}
+function reduceArrowMove(rawState, action, path, nonEmptyStops) {
+  const entered = rawState.activeStopId === null ? enterKeyboardState(rawState, action.defaultTab, path, nonEmptyStops).state : rawState;
+  const state = reconcileFocus(entered, path);
+  const active = resolveActiveFocusMember(state, path);
+  if (active === null) return { state, effect: { kind: "none" } };
+  const { stop, member } = active;
+  const idx = stop.members.findIndex((m) => m.id === member.id);
+  if (idx < 0) return { state, effect: { kind: "none" } };
+  let nextIdx = idx;
+  if (stop.orientation === "horizontal") {
+    if (action.direction === "left") nextIdx = Math.max(0, idx - 1);
+    else if (action.direction === "right") nextIdx = Math.min(stop.members.length - 1, idx + 1);
+  } else if (stop.orientation === "vertical") {
+    if (action.direction === "up") nextIdx = Math.max(0, idx - 1);
+    else if (action.direction === "down") nextIdx = Math.min(stop.members.length - 1, idx + 1);
+  } else if (stop.orientation === "grid") {
+    nextIdx = moveGrid(stop.members, idx, action.direction);
+  }
+  const targetMember = stop.members[nextIdx];
+  if (!targetMember) return { state, effect: { kind: "none" } };
+  return focusOn(state, stop, targetMember, path, {
+    visible: true,
+    reveal: nextIdx !== idx || !rawState.visible
+  });
+}
+function reduceBoundaryMove(rawState, action, path, nonEmptyStops) {
+  const entered = rawState.activeStopId === null ? enterKeyboardState(rawState, action.defaultTab, path, nonEmptyStops).state : rawState;
+  const state = reconcileFocus(entered, path);
+  const active = resolveActiveFocusMember(state, path);
+  if (active === null || active.stop.members.length === 0) {
+    return { state, effect: { kind: "none" } };
+  }
+  const targetMember = action.type === "home" ? active.stop.members[0] : active.stop.members[active.stop.members.length - 1];
+  if (!targetMember) return { state, effect: { kind: "none" } };
+  return focusOn(state, active.stop, targetMember, path, { visible: true, reveal: true });
+}
+function reducePageMove(rawState, action, path, nonEmptyStops) {
+  const entered = rawState.activeStopId === null ? enterKeyboardState(rawState, action.defaultTab, path, nonEmptyStops).state : rawState;
+  const state = reconcileFocus(entered, path);
+  const active = resolveActiveFocusMember(state, path);
+  if (active === null || active.stop.members.length === 0) {
+    return { state, effect: { kind: "none" } };
+  }
+  const idx = active.stop.members.findIndex((m) => m.id === active.member.id);
+  if (idx < 0) return { state, effect: { kind: "none" } };
+  const delta = Math.max(1, active.stop.pageSize ?? 8);
+  const nextIdx = action.direction === "up" ? Math.max(0, idx - delta) : Math.min(active.stop.members.length - 1, idx + delta);
+  const targetMember = active.stop.members[nextIdx];
+  if (!targetMember) return { state, effect: { kind: "none" } };
+  return focusOn(state, active.stop, targetMember, path, { visible: true, reveal: true });
+}
+function reduceActivate(rawState, action, path) {
+  if (action.isHeld) {
+    return { state: rawState, effect: { kind: "none" } };
+  }
+  const live = resolveActiveFocusMember(rawState, path);
+  if (live === null) {
+    return { state: reconcileFocus(rawState, path), effect: { kind: "none" } };
+  }
+  if (live.member.disabled === true) {
+    return {
+      state: rawState.visible ? rawState : { ...rawState, visible: true },
+      effect: { kind: "none" }
+    };
+  }
+  return {
+    state: rawState.visible ? rawState : { ...rawState, visible: true },
+    effect: { kind: "activate", target: live.member.target }
+  };
+}
+function reduceEscapeHint(rawState, path) {
+  const hint = resolveVisibleFocusHint(rawState, path);
+  if (hint === null || rawState.activeMemberId === null) {
+    return { state: rawState, effect: { kind: "none" } };
+  }
+  return {
+    state: { ...rawState, hintDismissedFor: rawState.activeMemberId },
+    effect: { kind: "none" }
+  };
+}
 function findStop(path, stopId) {
   if (stopId === null) return null;
   for (const stop of path.stops) {
@@ -8119,14 +8440,6 @@ function resolveActiveFocusMember(state, path) {
   const member = findMember(stop, state.activeMemberId);
   if (member === null) return null;
   return { stop, member };
-}
-function resolveVisibleFocusHint(state, path) {
-  if (!state.visible) return null;
-  const active = resolveActiveFocusMember(state, path);
-  if (active === null) return null;
-  if (active.member.hint === null || active.member.hint.length === 0) return null;
-  if (state.hintDismissedFor === active.member.id) return null;
-  return active.member.hint;
 }
 function pickSurvivor(members, missingId, previousOrder) {
   if (members.length === 0) return null;
@@ -8238,39 +8551,6 @@ function moveGrid(members, currentIdx, direction) {
   }
   return bestIdx >= 0 ? bestIdx : currentIdx;
 }
-function reconcileFocus(state, path) {
-  if (path.stops.length === 0) {
-    if (state.activeStopId === null && state.activeMemberId === null) return state;
-    return {
-      ...state,
-      activeStopId: null,
-      activeMemberId: null,
-      hintDismissedFor: null
-    };
-  }
-  if (state.activeStopId === null) {
-    return withSnapshotOrders(state, path);
-  }
-  const currentStop = findStop(path, state.activeStopId);
-  if (currentStop !== null && currentStop.members.length > 0) {
-    if (state.activeMemberId !== null && findMember(currentStop, state.activeMemberId) !== null) {
-      return withSnapshotOrders(state, path);
-    }
-    const survivor = state.activeMemberId !== null ? pickSurvivor(
-      currentStop.members,
-      state.activeMemberId,
-      state.lastOrderByStop.get(currentStop.id)
-    ) : currentStop.members[0] ?? null;
-    if (survivor !== null) {
-      return focusOn(state, currentStop, survivor, path, { visible: state.visible }).state;
-    }
-  }
-  const fallbackStop = path.stops.find((s) => s.members.length > 0) ?? null;
-  if (fallbackStop === null) return state;
-  const fallbackMember = resolveMemberForStop(state, fallbackStop);
-  if (fallbackMember === null) return state;
-  return focusOn(state, fallbackStop, fallbackMember, path, { visible: state.visible }).state;
-}
 function enterKeyboardState(rawState, defaultTab, path, nonEmptyStops) {
   if (nonEmptyStops.length === 0) return { state: rawState, effect: { kind: "none" } };
   const active = resolveActiveFocusMember(rawState, path);
@@ -8293,182 +8573,6 @@ function enterKeyboardState(rawState, defaultTab, path, nonEmptyStops) {
     return focusOn(rawState, firstStop, firstMember, path, { visible: true, reveal: true });
   }
   return { state: rawState, effect: { kind: "none" } };
-}
-function reduceFocus(rawState, action, path) {
-  const nonEmptyStops = path.stops.filter((s) => s.members.length > 0);
-  switch (action.type) {
-    case "hide-mark":
-      return {
-        state: rawState.visible ? { ...rawState, visible: false, hintDismissedFor: null } : rawState,
-        effect: { kind: "none" }
-      };
-    case "pointer-adopt": {
-      const stop = findStop(path, action.stopId);
-      if (stop === null) {
-        return {
-          state: { ...rawState, visible: false, hintDismissedFor: null },
-          effect: { kind: "none" }
-        };
-      }
-      const member = findMember(stop, action.memberId);
-      if (member === null) {
-        return {
-          state: { ...rawState, visible: false, hintDismissedFor: null },
-          effect: { kind: "none" }
-        };
-      }
-      return focusOn(rawState, stop, member, path, { visible: false });
-    }
-    case "sync-tab": {
-      const tabsStop = findStop(path, "shell:tabs");
-      if (tabsStop === null) return { state: rawState, effect: { kind: "none" } };
-      const tabMember = findMember(tabsStop, `nav-${action.tab}`);
-      if (tabMember === null) return { state: rawState, effect: { kind: "none" } };
-      const nextRemembered = new Map(rawState.rememberedByStop);
-      nextRemembered.set("shell:tabs", tabMember.id);
-      if (rawState.activeStopId === "shell:tabs") {
-        return focusOn(
-          { ...rawState, rememberedByStop: nextRemembered },
-          tabsStop,
-          tabMember,
-          path,
-          {
-            visible: rawState.visible
-          }
-        );
-      }
-      return {
-        state: withSnapshotOrders({ ...rawState, rememberedByStop: nextRemembered }, path),
-        effect: { kind: "none" }
-      };
-    }
-    case "reconcile":
-      return { state: reconcileFocus(rawState, path), effect: { kind: "none" } };
-    case "enter-keyboard":
-      return enterKeyboardState(rawState, action.defaultTab, path, nonEmptyStops);
-    case "tab-next":
-    case "tab-prev": {
-      if (nonEmptyStops.length === 0) return { state: rawState, effect: { kind: "none" } };
-      if (rawState.activeStopId === null && action.defaultTab !== void 0) {
-        return enterKeyboardState(rawState, action.defaultTab, path, nonEmptyStops);
-      }
-      const state = reconcileFocus(rawState, path);
-      const currentIdx = findStopIndex(path, state.activeStopId);
-      const step = action.type === "tab-next" ? 1 : -1;
-      if (currentIdx < 0) {
-        const entryStop = action.type === "tab-next" ? nonEmptyStops[0] : nonEmptyStops[nonEmptyStops.length - 1];
-        const entryMember = entryStop ? resolveMemberForStop(state, entryStop) : null;
-        if (entryStop && entryMember) {
-          return focusOn(state, entryStop, entryMember, path, { visible: true, reveal: true });
-        }
-        return { state, effect: { kind: "none" } };
-      }
-      const currentNonEmptyIdx = nonEmptyStops.findIndex((s) => s.id === state.activeStopId);
-      const nextIdx = currentNonEmptyIdx + step;
-      if (nextIdx < 0 || nextIdx >= nonEmptyStops.length) {
-        if (!path.wrapAtEnds) {
-          return {
-            state: { ...state, visible: false, hintDismissedFor: null },
-            effect: { kind: "leave-host", direction: action.type === "tab-next" ? "next" : "prev" }
-          };
-        }
-        const wrappedIdx = nextIdx < 0 ? nonEmptyStops.length - 1 : 0;
-        const wrappedStop = nonEmptyStops[wrappedIdx];
-        const wrappedMember = wrappedStop ? resolveMemberForStop(state, wrappedStop) : null;
-        if (wrappedStop && wrappedMember) {
-          return focusOn(state, wrappedStop, wrappedMember, path, { visible: true, reveal: true });
-        }
-        return { state, effect: { kind: "none" } };
-      }
-      const nextStop = nonEmptyStops[nextIdx];
-      const nextMember = nextStop ? resolveMemberForStop(state, nextStop) : null;
-      if (nextStop && nextMember) {
-        return focusOn(state, nextStop, nextMember, path, { visible: true, reveal: true });
-      }
-      return { state, effect: { kind: "none" } };
-    }
-    case "arrow": {
-      const entered = rawState.activeStopId === null ? enterKeyboardState(rawState, action.defaultTab, path, nonEmptyStops).state : rawState;
-      const state = reconcileFocus(entered, path);
-      const active = resolveActiveFocusMember(state, path);
-      if (active === null) return { state, effect: { kind: "none" } };
-      const { stop, member } = active;
-      const idx = stop.members.findIndex((m) => m.id === member.id);
-      if (idx < 0) return { state, effect: { kind: "none" } };
-      let nextIdx = idx;
-      if (stop.orientation === "horizontal") {
-        if (action.direction === "left") nextIdx = Math.max(0, idx - 1);
-        else if (action.direction === "right") nextIdx = Math.min(stop.members.length - 1, idx + 1);
-      } else if (stop.orientation === "vertical") {
-        if (action.direction === "up") nextIdx = Math.max(0, idx - 1);
-        else if (action.direction === "down") nextIdx = Math.min(stop.members.length - 1, idx + 1);
-      } else if (stop.orientation === "grid") {
-        nextIdx = moveGrid(stop.members, idx, action.direction);
-      }
-      const targetMember = stop.members[nextIdx];
-      if (!targetMember) return { state, effect: { kind: "none" } };
-      return focusOn(state, stop, targetMember, path, {
-        visible: true,
-        reveal: nextIdx !== idx || !rawState.visible
-      });
-    }
-    case "home":
-    case "end": {
-      const entered = rawState.activeStopId === null ? enterKeyboardState(rawState, action.defaultTab, path, nonEmptyStops).state : rawState;
-      const state = reconcileFocus(entered, path);
-      const active = resolveActiveFocusMember(state, path);
-      if (active === null || active.stop.members.length === 0) {
-        return { state, effect: { kind: "none" } };
-      }
-      const targetMember = action.type === "home" ? active.stop.members[0] : active.stop.members[active.stop.members.length - 1];
-      if (!targetMember) return { state, effect: { kind: "none" } };
-      return focusOn(state, active.stop, targetMember, path, { visible: true, reveal: true });
-    }
-    case "page": {
-      const entered = rawState.activeStopId === null ? enterKeyboardState(rawState, action.defaultTab, path, nonEmptyStops).state : rawState;
-      const state = reconcileFocus(entered, path);
-      const active = resolveActiveFocusMember(state, path);
-      if (active === null || active.stop.members.length === 0) {
-        return { state, effect: { kind: "none" } };
-      }
-      const idx = active.stop.members.findIndex((m) => m.id === active.member.id);
-      if (idx < 0) return { state, effect: { kind: "none" } };
-      const delta = Math.max(1, active.stop.pageSize ?? 8);
-      const nextIdx = action.direction === "up" ? Math.max(0, idx - delta) : Math.min(active.stop.members.length - 1, idx + delta);
-      const targetMember = active.stop.members[nextIdx];
-      if (!targetMember) return { state, effect: { kind: "none" } };
-      return focusOn(state, active.stop, targetMember, path, { visible: true, reveal: true });
-    }
-    case "activate": {
-      if (action.isHeld) {
-        return { state: rawState, effect: { kind: "none" } };
-      }
-      const live = resolveActiveFocusMember(rawState, path);
-      if (live === null) {
-        return { state: reconcileFocus(rawState, path), effect: { kind: "none" } };
-      }
-      if (live.member.disabled === true) {
-        return {
-          state: rawState.visible ? rawState : { ...rawState, visible: true },
-          effect: { kind: "none" }
-        };
-      }
-      return {
-        state: rawState.visible ? rawState : { ...rawState, visible: true },
-        effect: { kind: "activate", target: live.member.target }
-      };
-    }
-    case "escape-hint": {
-      const hint = resolveVisibleFocusHint(rawState, path);
-      if (hint === null || rawState.activeMemberId === null) {
-        return { state: rawState, effect: { kind: "none" } };
-      }
-      return {
-        state: { ...rawState, hintDismissedFor: rawState.activeMemberId },
-        effect: { kind: "none" }
-      };
-    }
-  }
 }
 
 // src/mods/simian-space/model/live/equal.ts
@@ -8517,6 +8621,47 @@ function sameLiveInput(a, b) {
 
 // src/mods/simian-space/model/live/snapshot.ts
 function buildLiveSnapshot(input, nowMs) {
+  const indexes = indexLiveInputs(input);
+  const { bodyMap, statuslessLiveTerminals } = buildBodyDrafts(input, indexes);
+  linkParentsAndProcesses(bodyMap, statuslessLiveTerminals, indexes.paneByTerminal);
+  const { allBodies, bodyById, unassignedMachines } = resolveSpacesAndPlacement(
+    bodyMap,
+    statuslessLiveTerminals,
+    indexes.spaceById
+  );
+  const { orderedMachineKeys, connectionByMachineId } = resolveMachinesAndConnections(
+    input,
+    indexes.spaceById,
+    bodyMap,
+    indexes.machineByKey
+  );
+  const { systemCounts, machineCounts } = aggregateCounts(allBodies, connectionByMachineId);
+  const systems = buildLiveSystems(
+    indexes.spaceById,
+    orderedMachineKeys,
+    unassignedMachines,
+    systemCounts
+  );
+  const machines2 = buildLiveMachines(
+    orderedMachineKeys,
+    connectionByMachineId,
+    systems,
+    machineCounts
+  );
+  return {
+    mode: "live",
+    capturedAtMs: nowMs,
+    machines: machines2,
+    systems,
+    bodies: allBodies,
+    exchanges: [],
+    workstations: [],
+    attentionQueue: buildLiveAttentionQueue(allBodies, bodyById),
+    factories: [],
+    events: buildLiveEvents(allBodies)
+  };
+}
+function indexLiveInputs(input) {
   const paneByTerminal = /* @__PURE__ */ new Map();
   for (const pane of input.panes) {
     if (pane.terminal !== null && !paneByTerminal.has(pane.terminal)) {
@@ -8541,6 +8686,9 @@ function buildLiveSnapshot(input, nowMs) {
       machineByKey.set(machine.name, machine);
     }
   }
+  return { paneByTerminal, agentByAddress, spaceById, machineByKey };
+}
+function buildBodyDrafts(input, indexes) {
   const seenTerminalAddresses = /* @__PURE__ */ new Set();
   const bodyMap = /* @__PURE__ */ new Map();
   const statuslessLiveTerminals = [];
@@ -8548,8 +8696,8 @@ function buildLiveSnapshot(input, nowMs) {
     if (seenTerminalAddresses.has(term.address)) continue;
     seenTerminalAddresses.add(term.address);
     if (term.state === "finished") continue;
-    const agent = agentByAddress.get(term.address);
-    const pane = paneByTerminal.get(term.address);
+    const agent = indexes.agentByAddress.get(term.address);
+    const pane = indexes.paneByTerminal.get(term.address);
     if (isLiveTerminalState(term.state)) {
       if (term.status === null) {
         statuslessLiveTerminals.push(term);
@@ -8566,9 +8714,12 @@ function buildLiveSnapshot(input, nowMs) {
   }
   for (const agent of input.agents) {
     if (seenTerminalAddresses.has(agent.address) || bodyMap.has(agent.address)) continue;
-    const pane = paneByTerminal.get(agent.address);
+    const pane = indexes.paneByTerminal.get(agent.address);
     bodyMap.set(agent.address, createDraftFromAgentFallback(agent, pane));
   }
+  return { bodyMap, statuslessLiveTerminals };
+}
+function linkParentsAndProcesses(bodyMap, statuslessLiveTerminals, paneByTerminal) {
   for (const draft of bodyMap.values()) {
     const resolved = resolveParentAddress(draft.body.address, draft.rawParent, bodyMap);
     if (resolved !== null && !createsCycle(draft.body.address, resolved, bodyMap)) {
@@ -8598,6 +8749,8 @@ function buildLiveSnapshot(input, nowMs) {
       cwd: term.foregroundCwd ?? pane?.cwd ?? term.cwd ?? null
     });
   }
+}
+function resolveSpacesAndPlacement(bodyMap, statuslessLiveTerminals, spaceById) {
   const statuslessByAddress = /* @__PURE__ */ new Map();
   for (const term of statuslessLiveTerminals) {
     statuslessByAddress.set(term.address, term);
@@ -8631,24 +8784,7 @@ function buildLiveSnapshot(input, nowMs) {
   }
   const allBodies = Array.from(bodyMap.values(), (d) => d.body);
   const bodyById = new Map(allBodies.map((b) => [b.id, b]));
-  const rootPlanetOf = (body) => {
-    let current = body;
-    const visited = /* @__PURE__ */ new Set([body.id]);
-    while (current.role === "moon" && current.parentId !== null) {
-      if (visited.has(current.parentId)) break;
-      visited.add(current.parentId);
-      const parent = bodyById.get(current.parentId);
-      if (parent === void 0) break;
-      current = parent;
-    }
-    return current;
-  };
-  const rootPlanetByBodyId = /* @__PURE__ */ new Map();
-  for (const body of allBodies) {
-    const rootPlanet = rootPlanetOf(body);
-    rootPlanetByBodyId.set(body.id, rootPlanet);
-    body.rootPlanetId = rootPlanet.id;
-  }
+  const rootPlanetByBodyId = mapRootPlanets(allBodies, bodyById);
   const unassignedMachines = /* @__PURE__ */ new Set();
   for (const draft of bodyMap.values()) {
     if (rootPlanetByBodyId.get(draft.body.id) !== draft.body) continue;
@@ -8691,6 +8827,49 @@ function buildLiveSnapshot(input, nowMs) {
       systemMachineIdBySystemId
     );
   }
+  return { allBodies, bodyById, unassignedMachines };
+}
+function mapRootPlanets(allBodies, bodyById) {
+  const rootPlanetByBodyId = /* @__PURE__ */ new Map();
+  for (const body of allBodies) {
+    let current = body;
+    const visited = /* @__PURE__ */ new Set([body.id]);
+    while (current.role === "moon" && current.parentId !== null) {
+      if (visited.has(current.parentId)) break;
+      visited.add(current.parentId);
+      const parent = bodyById.get(current.parentId);
+      if (parent === void 0) break;
+      current = parent;
+    }
+    rootPlanetByBodyId.set(body.id, current);
+    body.rootPlanetId = current.id;
+  }
+  return rootPlanetByBodyId;
+}
+function resolveMachinesAndConnections(input, spaceById, bodyMap, machineByKey) {
+  const discoveredMachineKeys = /* @__PURE__ */ new Set();
+  for (const m of input.machines) discoveredMachineKeys.add(m.name);
+  for (const s of spaceById.values()) discoveredMachineKeys.add(s.machine);
+  for (const d of bodyMap.values()) discoveredMachineKeys.add(d.machineKey);
+  const orderedMachineKeys = [];
+  if (discoveredMachineKeys.has(null)) {
+    orderedMachineKeys.push(null);
+  }
+  for (const key of discoveredMachineKeys) {
+    if (key !== null) {
+      orderedMachineKeys.push(key);
+    }
+  }
+  const connectionByMachineId = /* @__PURE__ */ new Map();
+  for (const machineKey of orderedMachineKeys) {
+    connectionByMachineId.set(
+      machineIdOf(machineKey),
+      connectionStateOf(machineByKey.get(machineKey))
+    );
+  }
+  return { orderedMachineKeys, connectionByMachineId };
+}
+function aggregateCounts(allBodies, connectionByMachineId) {
   const systemCounts = /* @__PURE__ */ new Map();
   const machineCounts = /* @__PURE__ */ new Map();
   const ensureSystemCounts = (systemId) => {
@@ -8716,26 +8895,6 @@ function buildLiveSnapshot(input, nowMs) {
     }
     return mc;
   };
-  const discoveredMachineKeys = /* @__PURE__ */ new Set();
-  for (const m of input.machines) discoveredMachineKeys.add(m.name);
-  for (const s of spaceById.values()) discoveredMachineKeys.add(s.machine);
-  for (const d of bodyMap.values()) discoveredMachineKeys.add(d.machineKey);
-  const orderedMachineKeys = [];
-  if (discoveredMachineKeys.has(null)) {
-    orderedMachineKeys.push(null);
-  }
-  for (const key of discoveredMachineKeys) {
-    if (key !== null) {
-      orderedMachineKeys.push(key);
-    }
-  }
-  const connectionByMachineId = /* @__PURE__ */ new Map();
-  for (const machineKey of orderedMachineKeys) {
-    connectionByMachineId.set(
-      machineIdOf(machineKey),
-      connectionStateOf(machineByKey.get(machineKey))
-    );
-  }
   for (const b of allBodies) {
     const sc = ensureSystemCounts(b.systemId);
     if (b.role === "planet") {
@@ -8745,20 +8904,14 @@ function buildLiveSnapshot(input, nowMs) {
     }
     const hostUnavailable = connectionByMachineId.get(b.machineId) === "unavailable";
     if (b.status === "working") {
-      if (hostUnavailable) {
-        sc.lastKnownWorkingCount += 1;
-      } else {
-        sc.liveWorkingCount += 1;
-      }
+      if (hostUnavailable) sc.lastKnownWorkingCount += 1;
+      else sc.liveWorkingCount += 1;
     }
     const ownMachine = ensureMachineCounts(b.machineId);
     ownMachine.totalAgents += 1;
     if (b.status === "working") {
-      if (hostUnavailable) {
-        ownMachine.lastKnownWorkingCount += 1;
-      } else {
-        ownMachine.liveWorkingCount += 1;
-      }
+      if (hostUnavailable) ownMachine.lastKnownWorkingCount += 1;
+      else ownMachine.liveWorkingCount += 1;
     }
     if (b.status === "blocked") {
       sc.attentionCount += 1;
@@ -8768,7 +8921,10 @@ function buildLiveSnapshot(input, nowMs) {
       ensureMachineCounts(b.placedMachineId).attentionCount += 1;
     }
   }
-  const makeSystem = (base, counts) => ({
+  return { systemCounts, machineCounts };
+}
+function makeSystem(base, counts) {
+  return {
     ...base,
     planetIds: counts?.planetIds ?? [],
     moonCount: counts?.moonCount ?? 0,
@@ -8776,7 +8932,9 @@ function buildLiveSnapshot(input, nowMs) {
     lastKnownWorkingCount: counts?.lastKnownWorkingCount ?? 0,
     attentionCount: counts?.attentionCount ?? 0,
     unavailableAttentionCount: counts?.unavailableAttentionCount ?? 0
-  });
+  };
+}
+function buildLiveSystems(spaceById, orderedMachineKeys, unassignedMachines, systemCounts) {
   const systems = [];
   for (const space of spaceById.values()) {
     const sysId = spaceSystemIdOf(space.id);
@@ -8820,6 +8978,9 @@ function buildLiveSnapshot(input, nowMs) {
       )
     );
   }
+  return systems;
+}
+function buildLiveMachines(orderedMachineKeys, connectionByMachineId, systems, machineCounts) {
   const systemIdsByMachine = /* @__PURE__ */ new Map();
   for (const sys of systems) {
     const list = systemIdsByMachine.get(sys.machineId);
@@ -8829,7 +8990,7 @@ function buildLiveSnapshot(input, nowMs) {
       systemIdsByMachine.set(sys.machineId, [sys.id]);
     }
   }
-  const machinesOut = orderedMachineKeys.map((machineKey) => {
+  return orderedMachineKeys.map((machineKey) => {
     const machineId = machineIdOf(machineKey);
     const connection = connectionByMachineId.get(machineId) ?? "unknown";
     const counts = machineCounts.get(machineId);
@@ -8847,7 +9008,9 @@ function buildLiveSnapshot(input, nowMs) {
       gpuUtilization: null
     };
   });
-  const attentionQueue = allBodies.filter((b) => b.status === "blocked").sort((a, b) => {
+}
+function buildLiveAttentionQueue(allBodies, bodyById) {
+  return allBodies.filter((b) => b.status === "blocked").sort((a, b) => {
     if (a.sinceMs === null && b.sinceMs === null) return a.address.localeCompare(b.address);
     if (a.sinceMs === null) return 1;
     if (b.sinceMs === null) return -1;
@@ -8873,7 +9036,9 @@ function buildLiveSnapshot(input, nowMs) {
       lastExchange: null
     };
   });
-  const events = [...allBodies].sort((a, b) => {
+}
+function buildLiveEvents(allBodies) {
+  return [...allBodies].sort((a, b) => {
     if (a.sinceMs === null && b.sinceMs === null) return a.address.localeCompare(b.address);
     if (a.sinceMs === null) return 1;
     if (b.sinceMs === null) return -1;
@@ -8889,18 +9054,6 @@ function buildLiveSnapshot(input, nowMs) {
     cardNumber: null,
     systemId: b.systemId
   }));
-  return {
-    mode: "live",
-    capturedAtMs: nowMs,
-    machines: machinesOut,
-    systems,
-    bodies: allBodies,
-    exchanges: [],
-    workstations: [],
-    attentionQueue,
-    factories: [],
-    events
-  };
 }
 
 // src/mods/simian-space/model/mode.ts
@@ -9354,10 +9507,59 @@ function navigate(state, action, snapshot, index) {
 }
 function reduceNav(state, action, snapshot, index) {
   switch (action.type) {
+    case "switch-tab":
+    case "select-scan":
+    case "crumb-universe":
+    case "crumb-machine":
+    case "crumb-system":
+    case "zoom-machine":
+    case "zoom-system":
+      return reduceCameraAction(state, action, index);
+    case "zoom-body":
+      return reduceZoomBody(state, action, snapshot, index);
+    case "step-peer":
+      return reduceStepPeer(state, action, index);
+    case "back":
+      return reduceBack(state, snapshot);
+    case "select-machine":
+    case "select-system":
+    case "select-body":
+    case "select-exchange":
+    case "select-workstation":
+    case "open-needs-you":
+    case "open-factory-decisions":
+    case "toggle-expanded-list":
+    case "close-inspector":
+      return reduceSelectionAction(state, action, snapshot, index);
+    case "select-factory":
+    case "select-station":
+    case "follow-station-exit":
+    case "back-to-station":
+    case "select-unclassified":
+    case "select-card":
+    case "jump-to-card":
+      return reduceFactorySelectionAction(state, action, index);
+    case "toggle-phase":
+    case "focus-phase":
+    case "select-factory-branch":
+    case "set-lane-filter":
+    case "toggle-family":
+    case "clear-family":
+    case "step-station-exits":
+      return reduceFactoryControlAction(state, action, index);
+    case "select-event":
+    case "toggle-replay-event":
+    case "return-to-live":
+    case "filter-event-kind":
+    case "toggle-demo":
+    case "toggle-reduced-motion":
+      return reduceReplayAndModeAction(state, action);
+  }
+}
+function reduceCameraAction(state, action, index) {
+  switch (action.type) {
     case "switch-tab": {
-      if (state.camera.tab === action.tab) {
-        return state;
-      }
+      if (state.camera.tab === action.tab) return state;
       return {
         ...state,
         camera: defaultCameraForTab(action.tab),
@@ -9368,61 +9570,9 @@ function reduceNav(state, action, snapshot, index) {
         history: pushHistory(state)
       };
     }
-    case "select-scan": {
-      if (state.scan === action.scan) {
-        return state;
-      }
-      return { ...state, scan: action.scan };
-    }
-    case "back": {
-      if (isListInspectorOpen(state)) {
-        const expandedLists2 = state.expandedLists.filter((key) => !isInspectorExpandedKey(key));
-        const clearingEventInspection = state.selection.kind === "event" && state.replayEventId !== null;
-        return {
-          ...state,
-          selection: { kind: "none" },
-          inspectorScrollIndex: null,
-          replayEventId: clearingEventInspection ? null : state.replayEventId,
-          expandedLists: expandedLists2
-        };
-      }
-      if (state.history.length === 0) {
-        return state;
-      }
-      const prev = state.history[state.history.length - 1];
-      if (prev === void 0) {
-        return state;
-      }
-      let inspectorScrollIndex = prev.inspectorScrollIndex;
-      let expandedLists = [];
-      if (prev.selection.kind === "attention" && prev.attentionScrollAnchor !== null) {
-        const restore = resolveAttentionScrollRestore(
-          prev.attentionScrollAnchor,
-          snapshot.attentionQueue.map((item) => item.address)
-        );
-        inspectorScrollIndex = restore !== null ? restore.childIndex : 0;
-        if (restore?.expandAttention) {
-          expandedLists = ["attention"];
-        }
-      }
-      return {
-        ...state,
-        camera: prev.camera,
-        scan: prev.scan,
-        selection: prev.selection,
-        familyKey: prev.familyKey,
-        laneFilter: prev.laneFilter,
-        laneScrollAnchorId: prev.laneScrollAnchorId,
-        inspectorScrollIndex,
-        narrowFactoryBranch: prev.narrowFactoryBranch,
-        focusedPhaseId: prev.focusedPhaseId,
-        eventFilter: prev.eventFilter,
-        collapsedPhasesByFactory: cloneCollapsedPhases(prev.collapsedPhasesByFactory),
-        expandedLists,
-        history: state.history.slice(0, -1)
-      };
-    }
-    case "crumb-universe": {
+    case "select-scan":
+      return state.scan === action.scan ? state : { ...state, scan: action.scan };
+    case "crumb-universe":
       return {
         ...state,
         camera: { tab: "universe", scale: "all" },
@@ -9430,8 +9580,8 @@ function reduceNav(state, action, snapshot, index) {
         expandedLists: [],
         history: pushHistory(state)
       };
-    }
-    case "crumb-machine": {
+    case "crumb-machine":
+    case "zoom-machine":
       return {
         ...state,
         camera: { tab: "universe", scale: "galaxy", machineId: action.machineId },
@@ -9439,8 +9589,7 @@ function reduceNav(state, action, snapshot, index) {
         expandedLists: [],
         history: pushHistory(state)
       };
-    }
-    case "crumb-system": {
+    case "crumb-system":
       return {
         ...state,
         camera: {
@@ -9453,28 +9602,6 @@ function reduceNav(state, action, snapshot, index) {
         expandedLists: [],
         history: pushHistory(state)
       };
-    }
-    case "select-machine": {
-      return {
-        ...state,
-        selection: { kind: "machine", machineId: action.machineId }
-      };
-    }
-    case "zoom-machine": {
-      return {
-        ...state,
-        camera: { tab: "universe", scale: "galaxy", machineId: action.machineId },
-        selection: { kind: "none" },
-        expandedLists: [],
-        history: pushHistory(state)
-      };
-    }
-    case "select-system": {
-      return {
-        ...state,
-        selection: { kind: "system", systemId: action.systemId }
-      };
-    }
     case "zoom-system": {
       const machineId = index.systemById.get(action.systemId)?.machineId ?? currentMachineId(state.camera);
       return {
@@ -9490,85 +9617,161 @@ function reduceNav(state, action, snapshot, index) {
         history: pushHistory(state)
       };
     }
-    case "select-body": {
-      return {
-        ...state,
-        selection: { kind: "body", bodyId: action.bodyId }
-      };
+  }
+}
+function reduceZoomBody(state, action, snapshot, index) {
+  const body = index.bodyById.get(action.bodyId);
+  const systemId = body?.systemId ?? currentSystemId(state.camera);
+  const machineId = body?.placedMachineId ?? (systemId !== null ? index.systemById.get(systemId)?.machineId : void 0) ?? currentMachineId(state.camera);
+  const attentionExpanded = state.expandedLists.includes("attention");
+  const attentionVisibleCount = attentionExpanded ? snapshot.attentionQueue.length : Math.min(snapshot.attentionQueue.length, MAX_ATTENTION_ITEMS);
+  const attentionAnchor = state.selection.kind === "attention" ? action.attentionScrollAnchor ?? captureAttentionScrollAnchor(
+    snapshot.attentionQueue.map((item) => item.address),
+    snapshot.attentionQueue.find((item) => item.bodyId === action.bodyId)?.address ?? null,
+    null,
+    attentionVisibleCount,
+    attentionExpanded
+  ) : null;
+  return {
+    ...state,
+    camera: {
+      tab: "universe",
+      scale: "planet",
+      machineId,
+      systemId,
+      bodyId: action.bodyId
+    },
+    selection: { kind: "body", bodyId: action.bodyId },
+    expandedLists: [],
+    history: pushHistory(state, void 0, void 0, attentionAnchor)
+  };
+}
+function reduceStepPeer(state, action, index) {
+  if (state.camera.tab !== "universe" || state.camera.scale !== "planet") return state;
+  const current = index.bodyById.get(state.camera.bodyId);
+  if (current === void 0) return state;
+  const peers = current.role === "planet" ? index.peersBySystem.get(current.systemId) ?? [] : current.parentId !== null ? index.moonsByParent.get(current.parentId) ?? [] : [];
+  if (peers.length <= 1) return state;
+  const idx = peers.findIndex((peer) => peer.id === current.id);
+  if (idx < 0) return state;
+  const next = peers[(idx + action.delta + peers.length) % peers.length];
+  if (next === void 0) return state;
+  return {
+    ...state,
+    camera: {
+      tab: "universe",
+      scale: "planet",
+      machineId: next.placedMachineId,
+      systemId: next.systemId,
+      bodyId: next.id
+    },
+    selection: { kind: "body", bodyId: next.id }
+  };
+}
+function reduceBack(state, snapshot) {
+  if (isListInspectorOpen(state)) {
+    const expandedLists2 = state.expandedLists.filter((key) => !isInspectorExpandedKey(key));
+    const clearingEventInspection = state.selection.kind === "event" && state.replayEventId !== null;
+    return {
+      ...state,
+      selection: { kind: "none" },
+      inspectorScrollIndex: null,
+      replayEventId: clearingEventInspection ? null : state.replayEventId,
+      expandedLists: expandedLists2
+    };
+  }
+  const prev = state.history[state.history.length - 1];
+  if (prev === void 0) return state;
+  let inspectorScrollIndex = prev.inspectorScrollIndex;
+  let expandedLists = [];
+  if (prev.selection.kind === "attention" && prev.attentionScrollAnchor !== null) {
+    const restore = resolveAttentionScrollRestore(
+      prev.attentionScrollAnchor,
+      snapshot.attentionQueue.map((item) => item.address)
+    );
+    inspectorScrollIndex = restore !== null ? restore.childIndex : 0;
+    if (restore?.expandAttention) {
+      expandedLists = ["attention"];
     }
-    case "zoom-body": {
-      const body = index.bodyById.get(action.bodyId);
-      const systemId = body?.systemId ?? currentSystemId(state.camera);
-      const machineId = body?.placedMachineId ?? (systemId !== null ? index.systemById.get(systemId)?.machineId : void 0) ?? currentMachineId(state.camera);
-      const attentionExpanded = state.expandedLists.includes("attention");
-      const attentionVisibleCount = attentionExpanded ? snapshot.attentionQueue.length : Math.min(snapshot.attentionQueue.length, MAX_ATTENTION_ITEMS);
-      const attentionAnchor = state.selection.kind === "attention" ? action.attentionScrollAnchor ?? captureAttentionScrollAnchor(
-        snapshot.attentionQueue.map((item) => item.address),
-        snapshot.attentionQueue.find((item) => item.bodyId === action.bodyId)?.address ?? null,
-        null,
-        attentionVisibleCount,
-        attentionExpanded
-      ) : null;
+  }
+  return {
+    ...state,
+    camera: prev.camera,
+    scan: prev.scan,
+    selection: prev.selection,
+    familyKey: prev.familyKey,
+    laneFilter: prev.laneFilter,
+    laneScrollAnchorId: prev.laneScrollAnchorId,
+    inspectorScrollIndex,
+    narrowFactoryBranch: prev.narrowFactoryBranch,
+    focusedPhaseId: prev.focusedPhaseId,
+    eventFilter: prev.eventFilter,
+    collapsedPhasesByFactory: cloneCollapsedPhases(prev.collapsedPhasesByFactory),
+    expandedLists,
+    history: state.history.slice(0, -1)
+  };
+}
+function reduceSelectionAction(state, action, snapshot, index) {
+  switch (action.type) {
+    case "select-machine":
+      return { ...state, selection: { kind: "machine", machineId: action.machineId } };
+    case "select-system":
+      return { ...state, selection: { kind: "system", systemId: action.systemId } };
+    case "select-body":
+      return { ...state, selection: { kind: "body", bodyId: action.bodyId } };
+    case "select-exchange":
+      return { ...state, selection: { kind: "exchange", exchangeId: action.exchangeId } };
+    case "select-workstation":
+      return { ...state, selection: { kind: "workstation", workstationId: action.workstationId } };
+    case "open-needs-you": {
+      if (state.selection.kind === "attention") {
+        return {
+          ...state,
+          selection: { kind: "none" },
+          expandedLists: state.expandedLists.filter((key) => key !== "attention")
+        };
+      }
+      return { ...state, selection: { kind: "attention" } };
+    }
+    case "open-factory-decisions": {
+      const fac = activeFactory(snapshot, index, currentFactoryId(state.camera));
+      if (fac === null) return state;
+      if (state.camera.tab === "factories" && state.selection.kind === "decisions" && state.selection.factoryId === fac.id) {
+        return { ...state, selection: { kind: "none" } };
+      }
       return {
         ...state,
-        camera: {
-          tab: "universe",
-          scale: "planet",
-          machineId,
-          systemId,
-          bodyId: action.bodyId
-        },
-        selection: { kind: "body", bodyId: action.bodyId },
+        camera: { tab: "factories", factoryId: fac.id },
+        narrowFactoryBranch: "decisions",
+        focusedPhaseId: null,
+        selection: { kind: "decisions", factoryId: fac.id },
+        laneScrollAnchorId: null,
         expandedLists: [],
-        history: pushHistory(state, void 0, void 0, attentionAnchor)
+        history: pushHistory(state)
       };
     }
-    case "step-peer": {
-      if (state.camera.tab !== "universe" || state.camera.scale !== "planet") {
+    case "toggle-expanded-list": {
+      const expandedLists = state.expandedLists.includes(action.key) ? state.expandedLists.filter((key) => key !== action.key) : [...state.expandedLists, action.key];
+      return { ...state, expandedLists };
+    }
+    case "close-inspector": {
+      const expandedLists = state.expandedLists.filter((key) => !isInspectorExpandedKey(key));
+      const clearingEventInspection = state.selection.kind === "event" && state.replayEventId !== null;
+      if (state.selection.kind === "none" && expandedLists.length === state.expandedLists.length && !clearingEventInspection) {
         return state;
       }
-      const current = index.bodyById.get(state.camera.bodyId);
-      if (current === void 0) {
-        return state;
-      }
-      const peers = current.role === "planet" ? index.peersBySystem.get(current.systemId) ?? [] : current.parentId !== null ? index.moonsByParent.get(current.parentId) ?? [] : [];
-      if (peers.length <= 1) {
-        return state;
-      }
-      const idx = peers.findIndex((peer) => peer.id === current.id);
-      if (idx < 0) {
-        return state;
-      }
-      const nextIdx = (idx + action.delta + peers.length) % peers.length;
-      const next = peers[nextIdx];
-      if (next === void 0) {
-        return state;
-      }
-      const nextMachineId = next.placedMachineId;
       return {
         ...state,
-        camera: {
-          tab: "universe",
-          scale: "planet",
-          machineId: nextMachineId,
-          systemId: next.systemId,
-          bodyId: next.id
-        },
-        selection: { kind: "body", bodyId: next.id }
+        selection: { kind: "none" },
+        inspectorScrollIndex: null,
+        replayEventId: clearingEventInspection ? null : state.replayEventId,
+        expandedLists
       };
     }
-    case "select-exchange": {
-      return {
-        ...state,
-        selection: { kind: "exchange", exchangeId: action.exchangeId }
-      };
-    }
-    case "select-workstation": {
-      return {
-        ...state,
-        selection: { kind: "workstation", workstationId: action.workstationId }
-      };
-    }
+  }
+}
+function reduceFactorySelectionAction(state, action, index) {
+  switch (action.type) {
     case "select-factory": {
       const sameFactory = state.camera.tab === "factories" && state.camera.factoryId === action.factoryId;
       return {
@@ -9579,49 +9782,19 @@ function reduceNav(state, action, snapshot, index) {
         laneScrollAnchorId: sameFactory ? state.laneScrollAnchorId : null
       };
     }
-    case "select-station": {
-      const sameStation = state.selection.kind === "station" && state.selection.factoryId === action.factoryId && state.selection.stationId === action.stationId;
-      const camera = state.camera.tab === "factories" ? { tab: "factories", factoryId: action.factoryId } : state.camera;
-      const targetStation = index.factoryIndexById.get(action.factoryId)?.stationById.get(action.stationId);
-      return {
-        ...state,
-        camera,
-        narrowFactoryBranch: targetStation?.column ?? state.narrowFactoryBranch,
-        focusedPhaseId: null,
-        selection: { kind: "station", factoryId: action.factoryId, stationId: action.stationId },
-        laneScrollAnchorId: sameStation ? state.laneScrollAnchorId : null
-      };
-    }
-    case "follow-station-exit": {
-      const sameStation = state.selection.kind === "station" && state.selection.factoryId === action.factoryId && state.selection.stationId === action.stationId;
-      if (sameStation) {
-        return state;
-      }
-      const camera = state.camera.tab === "factories" ? { tab: "factories", factoryId: action.factoryId } : state.camera;
-      const targetStation = index.factoryIndexById.get(action.factoryId)?.stationById.get(action.stationId);
-      return {
-        ...state,
-        camera,
-        narrowFactoryBranch: targetStation?.column ?? state.narrowFactoryBranch,
-        focusedPhaseId: null,
-        selection: { kind: "station", factoryId: action.factoryId, stationId: action.stationId },
-        laneFilter: "",
-        laneScrollAnchorId: null,
-        history: pushHistory(state)
-      };
-    }
-    case "back-to-station": {
-      const camera = state.camera.tab === "factories" ? { tab: "factories", factoryId: action.factoryId } : state.camera;
-      const targetStation = index.factoryIndexById.get(action.factoryId)?.stationById.get(action.stationId);
-      return {
-        ...state,
-        camera,
-        narrowFactoryBranch: targetStation?.column ?? state.narrowFactoryBranch,
-        focusedPhaseId: null,
-        selection: { kind: "station", factoryId: action.factoryId, stationId: action.stationId },
-        laneScrollAnchorId: action.anchorCardId
-      };
-    }
+    case "select-station":
+      return reduceStationTarget(state, action.factoryId, action.stationId, index, "select");
+    case "follow-station-exit":
+      return reduceStationTarget(state, action.factoryId, action.stationId, index, "follow-exit");
+    case "back-to-station":
+      return reduceStationTarget(
+        state,
+        action.factoryId,
+        action.stationId,
+        index,
+        "back",
+        action.anchorCardId
+      );
     case "select-unclassified": {
       const sameUnclassified = state.selection.kind === "unclassified" && state.selection.factoryId === action.factoryId;
       const camera = state.camera.tab === "factories" ? { tab: "factories", factoryId: action.factoryId } : state.camera;
@@ -9653,9 +9826,7 @@ function reduceNav(state, action, snapshot, index) {
       const factory = index.factoryById.get(action.factoryId);
       const factoryIndex = index.factoryIndexById.get(action.factoryId);
       const card = factoryIndex?.cardByKey.get(action.cardKey.trim().toLowerCase());
-      if (factory === void 0 || card === void 0) {
-        return state;
-      }
+      if (factory === void 0 || card === void 0) return state;
       return {
         ...state,
         camera: { tab: "factories", factoryId: factory.id },
@@ -9670,6 +9841,41 @@ function reduceNav(state, action, snapshot, index) {
         history: pushHistory(state)
       };
     }
+  }
+}
+function reduceStationTarget(state, factoryId, stationId, index, mode, anchorCardId) {
+  const sameStation = state.selection.kind === "station" && state.selection.factoryId === factoryId && state.selection.stationId === stationId;
+  if (mode === "follow-exit" && sameStation) return state;
+  const camera = state.camera.tab === "factories" ? { tab: "factories", factoryId } : state.camera;
+  const targetStation = index.factoryIndexById.get(factoryId)?.stationById.get(stationId);
+  const base = {
+    ...state,
+    camera,
+    narrowFactoryBranch: targetStation?.column ?? state.narrowFactoryBranch,
+    focusedPhaseId: null,
+    selection: { kind: "station", factoryId, stationId }
+  };
+  if (mode === "follow-exit") {
+    return {
+      ...base,
+      laneFilter: "",
+      laneScrollAnchorId: null,
+      history: pushHistory(state)
+    };
+  }
+  if (mode === "back") {
+    return {
+      ...base,
+      laneScrollAnchorId: anchorCardId ?? null
+    };
+  }
+  return {
+    ...base,
+    laneScrollAnchorId: sameStation ? state.laneScrollAnchorId : null
+  };
+}
+function reduceFactoryControlAction(state, action, index) {
+  switch (action.type) {
     case "toggle-phase": {
       const existing = readCollapsedPhases(state.collapsedPhasesByFactory, action.factoryId);
       let currentPhases;
@@ -9687,10 +9893,7 @@ function reduceNav(state, action, snapshot, index) {
         writable: true,
         configurable: true
       });
-      return {
-        ...state,
-        collapsedPhasesByFactory: nextByFactory
-      };
+      return { ...state, collapsedPhasesByFactory: nextByFactory };
     }
     case "focus-phase": {
       const nextPhaseId = state.focusedPhaseId === action.phaseId ? null : action.phaseId;
@@ -9703,73 +9906,37 @@ function reduceNav(state, action, snapshot, index) {
         history: pushHistory(state)
       };
     }
-    case "select-factory-branch": {
-      if (state.narrowFactoryBranch === action.branch) {
-        return state;
-      }
-      return { ...state, narrowFactoryBranch: action.branch };
-    }
-    case "set-lane-filter": {
-      if (state.laneFilter === action.value) {
-        return state;
-      }
-      return { ...state, laneFilter: action.value };
-    }
+    case "select-factory-branch":
+      return state.narrowFactoryBranch === action.branch ? state : { ...state, narrowFactoryBranch: action.branch };
+    case "set-lane-filter":
+      return state.laneFilter === action.value ? state : { ...state, laneFilter: action.value };
     case "toggle-family": {
       const normalized = action.familyKey.trim().toLowerCase();
-      return {
-        ...state,
-        familyKey: state.familyKey === normalized ? null : normalized
-      };
+      return { ...state, familyKey: state.familyKey === normalized ? null : normalized };
     }
-    case "clear-family": {
-      if (state.familyKey === null) {
-        return state;
-      }
-      return { ...state, familyKey: null };
+    case "clear-family":
+      return state.familyKey === null ? state : { ...state, familyKey: null };
+    case "step-station-exits": {
+      if (state.selection.kind !== "station") return state;
+      const nextStart = stepStationExitStart(
+        state.stationExitStart,
+        action.direction,
+        action.step,
+        action.visibleCount,
+        action.totalExits
+      );
+      return nextStart === state.stationExitStart ? state : { ...state, stationExitStart: nextStart };
     }
-    case "open-needs-you": {
-      if (state.selection.kind === "attention") {
-        return {
-          ...state,
-          selection: { kind: "none" },
-          expandedLists: state.expandedLists.filter((key) => key !== "attention")
-        };
-      }
-      return {
-        ...state,
-        selection: { kind: "attention" }
-      };
-    }
-    case "open-factory-decisions": {
-      const fac = activeFactory(snapshot, index, currentFactoryId(state.camera));
-      if (fac === null) {
-        return state;
-      }
-      if (state.camera.tab === "factories" && state.selection.kind === "decisions" && state.selection.factoryId === fac.id) {
-        return {
-          ...state,
-          selection: { kind: "none" }
-        };
-      }
-      return {
-        ...state,
-        camera: { tab: "factories", factoryId: fac.id },
-        narrowFactoryBranch: "decisions",
-        focusedPhaseId: null,
-        selection: { kind: "decisions", factoryId: fac.id },
-        laneScrollAnchorId: null,
-        expandedLists: [],
-        history: pushHistory(state)
-      };
-    }
-    case "select-event": {
+  }
+}
+function reduceReplayAndModeAction(state, action) {
+  switch (action.type) {
+    case "select-event":
       return {
         ...state,
         replayEventId: action.eventId,
         selection: { kind: "event", eventId: action.eventId }
       };
-    }
     case "toggle-replay-event": {
       if (state.replayEventId === action.eventId) {
         return {
@@ -9785,22 +9952,16 @@ function reduceNav(state, action, snapshot, index) {
       };
     }
     case "return-to-live": {
-      if (state.replayEventId === null) {
-        return state;
-      }
+      if (state.replayEventId === null) return state;
       return {
         ...state,
         replayEventId: null,
         selection: state.selection.kind === "event" ? { kind: "none" } : state.selection
       };
     }
-    case "filter-event-kind": {
-      if (state.eventFilter === action.kind) {
-        return state;
-      }
-      return { ...state, eventFilter: action.kind };
-    }
-    case "toggle-demo": {
+    case "filter-event-kind":
+      return state.eventFilter === action.kind ? state : { ...state, eventFilter: action.kind };
+    case "toggle-demo":
       return {
         ...state,
         demoMode: !state.demoMode,
@@ -9818,41 +9979,8 @@ function reduceNav(state, action, snapshot, index) {
         collapsedPhasesByFactory: {},
         history: []
       };
-    }
-    case "toggle-reduced-motion": {
+    case "toggle-reduced-motion":
       return { ...state, reducedMotion: !state.reducedMotion };
-    }
-    case "step-station-exits": {
-      if (state.selection.kind !== "station") {
-        return state;
-      }
-      const nextStart = stepStationExitStart(
-        state.stationExitStart,
-        action.direction,
-        action.step,
-        action.visibleCount,
-        action.totalExits
-      );
-      return nextStart === state.stationExitStart ? state : { ...state, stationExitStart: nextStart };
-    }
-    case "toggle-expanded-list": {
-      const expandedLists = state.expandedLists.includes(action.key) ? state.expandedLists.filter((key) => key !== action.key) : [...state.expandedLists, action.key];
-      return { ...state, expandedLists };
-    }
-    case "close-inspector": {
-      const expandedLists = state.expandedLists.filter((key) => !isInspectorExpandedKey(key));
-      const clearingEventInspection = state.selection.kind === "event" && state.replayEventId !== null;
-      if (state.selection.kind === "none" && expandedLists.length === state.expandedLists.length && !clearingEventInspection) {
-        return state;
-      }
-      return {
-        ...state,
-        selection: { kind: "none" },
-        inspectorScrollIndex: null,
-        replayEventId: clearingEventInspection ? null : state.replayEventId,
-        expandedLists
-      };
-    }
   }
 }
 

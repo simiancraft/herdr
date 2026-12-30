@@ -6,6 +6,7 @@
  */
 
 import { agents, checking, window as herdrWindow, machines, panes, spaces, terminals } from 'herdr';
+import { isRecord } from '../model/guards.ts';
 import {
   parseRawAgent,
   parseRawMachine,
@@ -54,26 +55,31 @@ export function isWindowVisible(deps?: Pick<HerdrReaderDeps, 'window'>): boolean
   return (deps?.window ?? herdrWindow)()?.visible !== false;
 }
 
+function readGlobalHostWindow(): unknown {
+  const root: unknown = globalThis;
+  return isRecord(root) ? root.window : undefined;
+}
+
 /**
  * Reads the host OS window's drawable size via `globalThis.window.viewport_size()`, validating
  * the untyped return value defensively. Returns `null` when unavailable, when the call throws,
  * or when width/height are not finite positive numbers so callers fall back cleanly.
  */
 export function readWindowViewportSize(
-  hostWindow: unknown = (globalThis as { window?: unknown }).window,
+  hostWindow: unknown = readGlobalHostWindow(),
 ): { width: number; height: number } | null {
-  if (hostWindow === null || typeof hostWindow !== 'object') return null;
-  const viewportSizeFn = (hostWindow as Record<string, unknown>).viewport_size;
+  if (!isRecord(hostWindow)) return null;
+  const viewportSizeFn = hostWindow.viewport_size;
   if (typeof viewportSizeFn !== 'function') return null;
   let raw: unknown;
   try {
-    raw = (viewportSizeFn as () => unknown).call(hostWindow);
+    raw = Reflect.apply(viewportSizeFn, hostWindow, []);
   } catch {
     return null;
   }
-  if (raw === null || typeof raw !== 'object') return null;
-  const width = (raw as Record<string, unknown>).width;
-  const height = (raw as Record<string, unknown>).height;
+  if (!isRecord(raw)) return null;
+  const width = raw.width;
+  const height = raw.height;
   if (
     typeof width !== 'number' ||
     typeof height !== 'number' ||

@@ -7,6 +7,7 @@
 import { appHome, checking, readTextFile, writeTextFile } from 'herdr';
 import { BURNDOWN_BLUEPRINT } from '../model/blueprint.data.ts';
 import { formatBlueprintVersion } from '../model/factory/snapshot.ts';
+import { isNonNegativeSafeInt, isPositiveSafeInt, isRecord } from '../model/guards.ts';
 import { isValidEpochMs } from '../model/time.ts';
 import type {
   Card,
@@ -154,16 +155,8 @@ function hasControlChar(value: string): boolean {
   return false;
 }
 
-function isRecord(value: unknown): value is Record<string, unknown> {
-  return typeof value === 'object' && value !== null && !Array.isArray(value);
-}
-
 function isNullableValidEpochMs(value: unknown): value is number | null {
   return value === null || isValidEpochMs(value);
-}
-
-function isNonNegativeSafeInt(value: unknown): value is number {
-  return typeof value === 'number' && Number.isSafeInteger(value) && value >= 0;
 }
 
 function isNullableNonNegativeSafeInt(value: unknown): value is number | null {
@@ -171,7 +164,7 @@ function isNullableNonNegativeSafeInt(value: unknown): value is number | null {
 }
 
 function isNullablePositiveSafeInt(value: unknown): value is number | null {
-  return value === null || (typeof value === 'number' && Number.isSafeInteger(value) && value > 0);
+  return value === null || isPositiveSafeInt(value);
 }
 
 function isNullableString(value: unknown): value is string | null {

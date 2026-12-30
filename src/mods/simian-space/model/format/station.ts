@@ -83,7 +83,7 @@ interface StationMetricCell {
 }
 
 /**
- * Formats reported station metrics as compact side-by-side cells (P6 / P8):
+ * Formats reported station metrics as compact side-by-side cells:
  * `'Arrivals / exits'`, `'Retries'`, and `'Wait share'`. Unreported metrics are omitted
  * and reported via `summarizeStationMetrics().unavailableLine`.
  */

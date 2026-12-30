@@ -36,7 +36,7 @@ export function formatEventDisplay(
 export const EVENTS_COMPACT_BREAKPOINT_W = 900;
 
 /**
- * Extracts the short terminal id from a Herdr address (`'t6qd'` -> `'t6qd'`, `'ash/t3'` -> `'t3'`,
+ * Extracts the short terminal id from a Herdr address (`'t9ab'` -> `'t9ab'`, `'ash/t3'` -> `'t3'`,
  * `'long-workstation-07/t14'` -> `'t14'`). Returns `null` when address is absent or blank.
  */
 export function formatShortTerminalId(address: string | null | undefined): string | null {
@@ -55,7 +55,7 @@ interface EventRowHeader {
 }
 
 /**
- * Formats an Events row's header fields from a `TimelineEvent` and optional body address (P5):
+ * Formats an Events row's header fields from a `TimelineEvent` and optional body address:
  * - Keeps `title` and `titleTooltip` verbatim via `formatEventTitle`.
  * - On compact rows (`canvasWidth < EVENTS_COMPACT_BREAKPOINT_W`), places the short terminal id
  *   beside the state badge unless it would duplicate an address-only title.
