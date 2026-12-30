@@ -1,0 +1,327 @@
+import { h_flex, Input, Scrollbar, v_flex, v_virtual_list } from 'gpui-base';
+import type { NativeElement } from 'gpui-kit';
+import { div } from 'gpui-kit';
+import { computeStationQueueHeight, filterLane } from '../../model/factory.ts';
+import { computeFamily } from '../../model/family.ts';
+import { formatAgeLabel, formatCardNumber, formatPresenceNote } from '../../model/format.ts';
+import type { FactoryIndex } from '../../model/select.ts';
+import type { Card, Factory, Station } from '../../model/types.ts';
+import { INSPECTOR_W } from '../layout.ts';
+import { ISSUE_GLYPH_META } from '../meta.ts';
+import { hairlineH, kvRow, sectionEyebrow } from '../parts/chrome.ts';
+import type { UiTokens } from '../theme.ts';
+import type { InspectorProps } from './layout.ts';
+import { inspectorHeader } from './layout.ts';
+
+const LANE_ROW_COMPACT_H = 48;
+const LANE_ROW_DETAIL_H = 66;
+
+export function renderStationInspector(
+  props: InspectorProps,
+  factory: Factory,
+  factoryIndex: FactoryIndex,
+  station: Station | null,
+  allLaneCards: readonly Card[],
+  isUnclassified: boolean,
+): NativeElement {
+  const { t, laneFilter, laneSearchInput, familyEpicNumber, nowMs, handlers } = props;
+
+  const filtered = filterLane(allLaneCards, laneFilter, factoryIndex.cardSearchText);
+  const family = familyEpicNumber !== null ? computeFamily(factory, familyEpicNumber) : null;
+  const familyIdSet =
+    family !== null
+      ? new Set<string>([
+          ...(family.parentIssueId !== null ? [family.parentIssueId] : []),
+          ...family.childIssueIds,
+        ])
+      : null;
+
+  const presenceNote = station ? formatPresenceNote(station.presence) : null;
+  const summaryParts: NativeElement[] = [];
+
+  if (station) {
+    if (presenceNote !== null) {
+      summaryParts.push(
+        v_flex()
+          .p(8)
+          .gap(3)
+          .bg(station.presence === 'board-only' ? t.discrepancyFill : t.cardBg)
+          .border_l(2)
+          .border_color(station.presence === 'board-only' ? t.discrepancy : t.borderStrong)
+          .child(
+            div()
+              .text_size(11)
+              .font_semibold()
+              .text_color(station.presence === 'board-only' ? t.discrepancy : t.textMuted)
+              .child(presenceNote.title),
+          )
+          .child(div().text_size(12).text_color(t.text).child(presenceNote.detail)),
+      );
+    }
+
+    const flowKnown = station.metrics.arrivals !== null && station.metrics.departures !== null;
+    summaryParts.push(
+      v_flex()
+        .gap(4)
+        .child(
+          kvRow(
+            t,
+            'Flow (arr / exit)',
+            flowKnown ? `${station.metrics.arrivals} / ${station.metrics.departures}` : 'Unknown',
+            !flowKnown,
+          ),
+        )
+        .child(
+          kvRow(
+            t,
+            'Retries',
+            station.metrics.retries !== null ? String(station.metrics.retries) : 'Unknown',
+            station.metrics.retries === null,
+          ),
+        )
+        .child(
+          kvRow(
+            t,
+            'Wait share',
+            station.metrics.waitingShare ?? 'Unknown',
+            station.metrics.waitingShare === null,
+          ),
+        ),
+    );
+
+    if (station.exits.length > 0) {
+      summaryParts.push(
+        hairlineH(t),
+        v_flex()
+          .gap(4)
+          .child(sectionEyebrow(t, `Legal exits (${station.exits.length})`))
+          .children(
+            station.exits.map((ex) =>
+              h_flex()
+                .py(2)
+                .justify_between()
+                .gap(8)
+                .text_size(11.5)
+                .child(div().flex_none().text_color(t.text).child(`-> ${ex.label}`))
+                .child(
+                  div()
+                    .min_w(0)
+                    .text_color(t.textDim)
+                    .truncate()
+                    .tooltip(ex.condition)
+                    .child(ex.condition),
+                ),
+            ),
+          ),
+      );
+    }
+  }
+
+  // Station queue is the ONLY primary scrolling region (no outer inspector scroll to lose on Back).
+  const fromStationId = station?.id ?? null;
+  const emptyLaneText =
+    station?.presence === 'blueprint-only'
+      ? 'Unavailable on this board.'
+      : 'No cards match the filter.';
+
+  const rowHeights = filtered.map((card) =>
+    card.waitReason !== null || card.discrepancy !== null ? LANE_ROW_DETAIL_H : LANE_ROW_COMPACT_H,
+  );
+  let totalLaneHeight = 0;
+  for (const h of rowHeights) totalLaneHeight += h;
+
+  const { summaryCap, listHeight: laneListHeight } = computeStationQueueHeight({
+    canvasHeight: props.canvasHeight,
+    hasStation: station !== null,
+    hasPresenceNote: presenceNote !== null,
+    exitCount: station?.exits.length ?? 0,
+    totalContentHeight: totalLaneHeight,
+  });
+
+  const laneScrollHandle = props.laneScrollHandle ?? null;
+  const subtitle =
+    station?.presence === 'blueprint-only'
+      ? `${factory.name} · Unavailable on board`
+      : `${factory.name} · ${allLaneCards.length} recorded cards`;
+
+  return v_flex()
+    .w(INSPECTOR_W)
+    .h_full()
+    .flex_none()
+    .bg(t.panelDenseBg)
+    .border_l(1)
+    .border_color(t.hairline)
+    .child(
+      inspectorHeader(
+        props,
+        isUnclassified
+          ? 'Station: Unclassified'
+          : `${station?.code ?? ''} · ${station?.label ?? ''}`,
+        subtitle,
+      ),
+    )
+    .child(hairlineH(t))
+    .when(summaryParts.length > 0 && summaryCap > 0, (el) =>
+      el
+        .child(
+          v_flex()
+            .id('station-summary-scroll')
+            .w_full()
+            .flex_none()
+            .h(summaryCap)
+            .overflow_y_scrollbar()
+            .px(16)
+            .py(10)
+            .gap(8)
+            .children(summaryParts),
+        )
+        .child(hairlineH(t)),
+    )
+    .child(
+      v_flex()
+        .w_full()
+        .h(76)
+        .flex_none()
+        .justify_center()
+        .px(16)
+        .gap(6)
+        .child(
+          sectionEyebrow(t, 'Station Queue', `${filtered.length} of ${allLaneCards.length} shown`),
+        )
+        .child(
+          div()
+            .w_full()
+            .px(9)
+            .py(6)
+            .bg(t.cardBg)
+            .border(1)
+            .border_color(t.borderStrong)
+            .text_size(12.5)
+            .text_color(t.text)
+            .child(Input.new(laneSearchInput)),
+        ),
+    )
+    .child(hairlineH(t))
+    .child(
+      v_flex()
+        .w_full()
+        .flex_1()
+        .min_h(0)
+        .px(16)
+        .py(8)
+        .child(
+          filtered.length > 0 && laneListHeight > 0
+            ? v_flex()
+                .relative()
+                .w_full()
+                .h(laneListHeight)
+                .child(
+                  v_virtual_list(
+                    'station-lane-rows',
+                    filtered.length,
+                    rowHeights,
+                    (idx) => filtered[idx]?.id ?? String(idx),
+                    (range) =>
+                      filtered
+                        .slice(range.start, range.end)
+                        .map((card, offset) =>
+                          renderLaneRow(
+                            t,
+                            card,
+                            rowHeights[range.start + offset] ?? LANE_ROW_COMPACT_H,
+                            familyIdSet,
+                            nowMs,
+                          ),
+                        ),
+                  )
+                    .size_full()
+                    .when(laneScrollHandle !== null, (el) =>
+                      laneScrollHandle ? el.track_scroll(laneScrollHandle) : el,
+                    )
+                    .on_item_click((cardId, cx) => {
+                      cx.stop_propagation();
+                      handlers.onSelectIssue(factory.id, cardId, fromStationId, cx);
+                    }),
+                )
+                .child(Scrollbar.vertical('station-lane-rows').absolute().inset_0())
+            : div().text_size(12.5).text_color(t.textDim).child(emptyLaneText),
+        ),
+    );
+}
+
+function renderLaneRow(
+  t: UiTokens,
+  card: Card,
+  rowHeight: number,
+  familyIdSet: ReadonlySet<string> | null,
+  nowMs: number,
+): NativeElement {
+  const meta = ISSUE_GLYPH_META[card.kind];
+  const inFamily = familyIdSet?.has(card.id) ?? false;
+  const dimmed = familyIdSet !== null && !inFamily;
+  const hasDiscrepancy = card.discrepancy !== null;
+
+  return v_flex()
+    .w_full()
+    .h(rowHeight)
+    .flex_none()
+    .pb(6)
+    .child(
+      v_flex()
+        .w_full()
+        .flex_1()
+        .justify_center()
+        .px(9)
+        .gap(3)
+        .bg(inFamily ? t.familyFill : t.cardBg)
+        .when(inFamily, (el) => el.border_l(2).border_color(t.familyHighlight))
+        .when(!inFamily && hasDiscrepancy, (el) => el.border_l(2).border_color(t.discrepancy))
+        .when(!(inFamily || hasDiscrepancy) && card.urgent, (el) =>
+          el.border_l(2).border_color(t.urgent),
+        )
+        .when(dimmed, (el) => el.opacity(0.42))
+        .cursor_pointer()
+        .hover((s) => s.bg(t.hoverBg))
+        .child(
+          h_flex()
+            .w_full()
+            .items_center()
+            .justify_between()
+            .gap(6)
+            .child(
+              h_flex()
+                .items_center()
+                .gap(6)
+                .min_w(0)
+                .child(div().text_size(12).text_color(meta.color(t)).child(meta.glyph))
+                .child(
+                  div()
+                    .flex_none()
+                    .text_size(12)
+                    .font_semibold()
+                    .text_color(t.textMuted)
+                    .child(formatCardNumber(card.number)),
+                )
+                .child(div().text_size(13).text_color(t.text).truncate().child(card.title)),
+            )
+            .when(card.placedAtMs !== null, (w) =>
+              w.child(
+                div()
+                  .flex_none()
+                  .text_size(11)
+                  .text_color(t.textDim)
+                  .child(`Placed ${formatAgeLabel(card.placedAtMs, nowMs)}`),
+              ),
+            ),
+        )
+        .when(card.waitReason !== null || hasDiscrepancy, (w) =>
+          w.child(
+            div()
+              .text_size(11.5)
+              .text_color(hasDiscrepancy ? t.discrepancy : t.textDim)
+              .truncate()
+              .child(card.waitReason ?? '◆ Board discrepancy'),
+          ),
+        ),
+    );
+}

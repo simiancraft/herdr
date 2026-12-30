@@ -1,0 +1,84 @@
+import { h_flex, v_flex } from 'gpui-base';
+import type { NativeElement } from 'gpui-kit';
+import { div } from 'gpui-kit';
+import { sampleBodiesWithCap } from '../../model/select.ts';
+import type { System } from '../../model/types.ts';
+import { statusBadge } from '../parts/badge.ts';
+import { actionButton } from '../parts/button.ts';
+import { hairlineH, kvRow, sectionEyebrow } from '../parts/chrome.ts';
+import type { InspectorProps } from './layout.ts';
+import { inspectorFrame, MAX_INSPECTOR_ROWS } from './layout.ts';
+
+export function renderSystemInspector(props: InspectorProps, sys: System): NativeElement {
+  const { t, index, handlers } = props;
+  const peers = index.peersBySystem.get(sys.id) ?? [];
+
+  const showAllSystemPeers = props.expandedLists.has('insp-system-peers');
+  const selectedBodyId = props.selection.kind === 'body' ? props.selection.bodyId : null;
+  const peersSample = showAllSystemPeers
+    ? { shown: peers, remainder: 0 }
+    : sampleBodiesWithCap(peers, MAX_INSPECTOR_ROWS, selectedBodyId);
+
+  const body: NativeElement[] = [
+    v_flex()
+      .gap(6)
+      .child(kvRow(t, 'Machine', sys.machineName))
+      .child(kvRow(t, 'Folder', sys.folder ?? 'Unknown', sys.folder === null))
+      .child(kvRow(t, 'Branch', sys.branch ?? 'none', sys.branch === null))
+      .child(kvRow(t, 'Moons', String(sys.moonCount))),
+    hairlineH(t),
+    v_flex()
+      .gap(6)
+      .child(sectionEyebrow(t, 'Planets', String(peers.length)))
+      .children(
+        peersSample.shown.map((p) =>
+          h_flex()
+            .id(`insp-s-peer-${p.id}`)
+            .px(8)
+            .py(8)
+            .justify_between()
+            .items_center()
+            .bg(t.cardBg)
+            .when(p.status === 'blocked', (el) => el.border_l(2).border_color(t.blocked))
+            .cursor_pointer()
+            .hover((s) => s.bg(t.hoverBg))
+            .on_click((_e, cx) => {
+              cx.stop_propagation();
+              handlers.onSelectPlanet(p.id, cx);
+            })
+            .child(
+              v_flex()
+                .min_w(0)
+                .gap(2)
+                .child(
+                  div().text_size(13).font_semibold().text_color(t.text).truncate().child(p.label),
+                )
+                .child(div().text_size(11.5).text_color(t.textDim).truncate().child(p.address)),
+            )
+            .child(statusBadge(t, p.status, { compact: true })),
+        ),
+      )
+      .when(
+        peersSample.remainder > 0 || (showAllSystemPeers && peers.length > MAX_INSPECTOR_ROWS),
+        (el) =>
+          el.child(
+            actionButton(t, {
+              id: 'insp-peers-toggle',
+              label:
+                peersSample.remainder > 0
+                  ? `+${peersSample.remainder} more · Show all ${peers.length} planets`
+                  : `Show top ${MAX_INSPECTOR_ROWS} planets`,
+              onClick: (cx) => handlers.onToggleExpandedList('insp-system-peers', cx),
+            }),
+          ),
+      ),
+  ];
+
+  const footer = actionButton(t, {
+    id: 'insp-zoom-sys',
+    label: 'Open system',
+    onClick: (cx) => handlers.onZoomSystem(sys.id, cx),
+  });
+
+  return inspectorFrame(props, sys.name, `System · ${sys.machineName}`, body, footer);
+}

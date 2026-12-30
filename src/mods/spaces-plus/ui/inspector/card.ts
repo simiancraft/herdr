@@ -1,0 +1,202 @@
+import { h_flex, v_flex } from 'gpui-base';
+import type { NativeElement } from 'gpui-kit';
+import { div, svg } from 'gpui-kit';
+import { ICONS } from '../../model/assets.ts';
+import { formatAgeAgo, formatCardNumber } from '../../model/format.ts';
+import type { FactoryIndex } from '../../model/select.ts';
+import type { Card, Factory, Station } from '../../model/types.ts';
+import { ISSUE_GLYPH_META, KIND_SOURCE_LABEL, TRACKER_STATE_LABEL } from '../meta.ts';
+import { actionButton } from '../parts/button.ts';
+import { hairlineH, kvRow, sectionEyebrow } from '../parts/chrome.ts';
+import type { InspectorProps } from './layout.ts';
+import { inspectorFrame } from './layout.ts';
+
+export function renderCardInspector(
+  props: InspectorProps,
+  factory: Factory,
+  factoryIndex: FactoryIndex,
+  card: Card,
+  fromStation: Station | null,
+): NativeElement {
+  const { t, nowMs, handlers } = props;
+
+  const meta = ISSUE_GLYPH_META[card.kind];
+  const station =
+    card.stationId !== null ? (factoryIndex.stationById.get(card.stationId) ?? null) : null;
+  const parentCard =
+    card.parentNumber !== null ? (factoryIndex.cardByNumber.get(card.parentNumber) ?? null) : null;
+  const familyTargetNumber = card.isParent ? card.number : card.parentNumber;
+  const stationLabel = station ? `${station.code} · ${station.label}` : 'Unclassified';
+  const kindValue =
+    card.kindSource !== null
+      ? `${meta.glyph} ${meta.label} (${KIND_SOURCE_LABEL[card.kindSource]})`
+      : `${meta.glyph} ${meta.label}`;
+  const placedAgo = formatAgeAgo(card.placedAtMs, nowMs);
+
+  const body: NativeElement[] = [];
+
+  if (fromStation !== null) {
+    body.push(
+      h_flex()
+        .id('issue-back-lane')
+        .px(8)
+        .py(6)
+        .gap(6)
+        .items_center()
+        .bg(t.cardBg)
+        .text_size(12)
+        .text_color(t.textMuted)
+        .cursor_pointer()
+        .hover((s) => s.bg(t.hoverBg).text_color(t.text))
+        .on_click((_e, cx) => {
+          cx.stop_propagation();
+          handlers.onBackToStation(factory.id, fromStation.id, card.id, cx);
+        })
+        .child(svg(ICONS.back).size(15).flex_none().text_color(t.textMuted))
+        .child(`Back to ${fromStation.label} station`),
+    );
+  }
+
+  if (card.discrepancy !== null) {
+    body.push(
+      v_flex()
+        .p(10)
+        .gap(4)
+        .bg(t.discrepancyFill)
+        .border_l(2)
+        .border_color(t.discrepancy)
+        .child(
+          div()
+            .text_size(11)
+            .font_semibold()
+            .text_color(t.discrepancy)
+            .child('◆ BOARD DISCREPANCY'),
+        )
+        .child(div().text_size(12.5).text_color(t.text).child(card.discrepancy)),
+    );
+  }
+
+  body.push(
+    v_flex()
+      .gap(7)
+      .child(div().text_size(15).font_semibold().text_color(t.text).child(card.title))
+      .child(kvRow(t, 'Station', stationLabel, card.stationId === null))
+      .child(kvRow(t, 'Tracker state', TRACKER_STATE_LABEL[card.trackerState]))
+      .child(kvRow(t, 'Kind', kindValue, card.kind === 'unknown'))
+      .child(kvRow(t, 'Placed', placedAgo ?? 'Unknown', placedAgo === null))
+      .child(kvRow(t, 'Seat', card.seatLabel ?? 'unassigned', card.seatLabel === null))
+      .child(kvRow(t, 'Worktree', card.worktreePath ?? 'none', card.worktreePath === null))
+      .child(
+        kvRow(
+          t,
+          'Pull request',
+          card.prNumber !== null ? `#${card.prNumber}` : 'none',
+          card.prNumber === null,
+        ),
+      ),
+  );
+
+  if (parentCard) {
+    body.push(
+      hairlineH(t),
+      h_flex()
+        .id('issue-parent-btn')
+        .px(8)
+        .py(8)
+        .justify_between()
+        .items_center()
+        .bg(t.cardBg)
+        .border_l(2)
+        .border_color(t.familyHighlight)
+        .cursor_pointer()
+        .hover((s) => s.bg(t.hoverBg))
+        .on_click((_e, cx) => {
+          cx.stop_propagation();
+          handlers.onSelectIssue(factory.id, parentCard.id, null, cx);
+        })
+        .child(
+          div()
+            .text_size(12.5)
+            .text_color(t.familyHighlight)
+            .truncate()
+            .child(`Parent ${formatCardNumber(parentCard.number)} · ${parentCard.title}`),
+        )
+        .child(div().flex_none().text_size(12).text_color(t.textMuted).child('Open')),
+    );
+  }
+
+  if (card.childNumbers.length > 0) {
+    body.push(
+      hairlineH(t),
+      v_flex()
+        .gap(5)
+        .child(sectionEyebrow(t, 'Child Cards', `${card.childNumbers.length} linked`))
+        .child(
+          div()
+            .text_size(12.5)
+            .text_color(t.textMuted)
+            .child(card.childNumbers.map((n) => `#${n}`).join(', ')),
+        ),
+    );
+  }
+
+  if (card.latestEvidence) {
+    body.push(
+      hairlineH(t),
+      v_flex()
+        .gap(5)
+        .child(sectionEyebrow(t, 'Latest Evidence'))
+        .child(div().text_size(13).text_color(t.textMuted).child(card.latestEvidence)),
+    );
+  }
+
+  const footer = h_flex()
+    .w_full()
+    .gap(6)
+    .child(
+      actionButton(t, {
+        id: 'iss-show-family',
+        label: 'Show family',
+        active: familyTargetNumber !== null && props.familyEpicNumber === familyTargetNumber,
+        disabled: familyTargetNumber === null,
+        tooltip:
+          familyTargetNumber === null
+            ? 'Card has no parent or child family on this board'
+            : `Highlight parent #${familyTargetNumber} and its children across stations`,
+        onClick: (cx) => {
+          if (familyTargetNumber !== null) handlers.onShowFamily(familyTargetNumber, cx);
+        },
+      }),
+    )
+    .child(
+      actionButton(t, {
+        id: 'iss-locate-agent',
+        label: 'Locate agent',
+        disabled: card.bodyId === null,
+        tooltip:
+          card.bodyId === null ? 'No live agent assigned to this card' : 'Visit agent planet',
+        onClick: (cx) => {
+          if (card.bodyId) handlers.onZoomPlanet(card.bodyId, cx);
+        },
+      }),
+    )
+    .child(
+      actionButton(t, {
+        id: 'iss-open-gh',
+        label: 'GitHub',
+        disabled: card.url === null,
+        tooltip: card.url ?? 'No URL recorded',
+        onClick: (cx) => {
+          if (card.url) handlers.onOpenExternalUrl(card.url, cx);
+        },
+      }),
+    );
+
+  return inspectorFrame(
+    props,
+    formatCardNumber(card.number),
+    `${factory.repository} · ${station?.label ?? 'Unclassified'}`,
+    body,
+    footer,
+  );
+}

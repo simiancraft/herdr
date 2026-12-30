@@ -36,7 +36,7 @@ import type {
   TopTab,
 } from './model/types.ts';
 import { renderFactoryCanvas } from './ui/factory.ts';
-import { renderInspector } from './ui/inspector.ts';
+import { renderInspector } from './ui/inspector/index.ts';
 import { computeCanvasBudget, computeSkyCover, workspaceLayout } from './ui/layout.ts';
 import { renderBottomBar, renderLeftRail, renderTopBar } from './ui/shell.ts';
 import { renderAgentsTab, renderEventsTab } from './ui/tabs.ts';
