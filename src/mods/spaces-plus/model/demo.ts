@@ -4,6 +4,7 @@ import type {
   AttentionItem,
   Body,
   Card,
+  CardFlag,
   ExchangeItem,
   Factory,
   IssueKind,
@@ -740,7 +741,7 @@ function buildSynthetic100Factory(nowMs: number): SyntheticFactoryResult {
     kindSource: KindSource;
     trackerState?: 'open' | 'closed';
     discrepancy?: string | null;
-    urgent?: boolean;
+    flag?: CardFlag | null;
     isParent?: boolean;
     parentNumber?: number | null;
     childrenReported?: number | null;
@@ -768,7 +769,7 @@ function buildSynthetic100Factory(nowMs: number): SyntheticFactoryResult {
       stationId: spec.stationId,
       trackerState: spec.trackerState ?? 'open',
       discrepancy: spec.discrepancy ?? null,
-      urgent: spec.urgent ?? false,
+      flag: spec.flag ?? (spec.discrepancy ? 'discrepancy' : null),
       isParent: spec.isParent ?? false,
       parentRepository: parentNumber !== null ? demoRepo : null,
       parentNumber,
@@ -980,7 +981,7 @@ function buildSynthetic100Factory(nowMs: number): SyntheticFactoryResult {
     title: 'feat: ambiguous scope split on legacy sync',
     kind: 'unknown',
     kindSource: null,
-    urgent: true,
+    flag: 'dead-letter',
     waitReason: 'Carve retries exhausted (3/3)',
     placedMins: 112,
   });
@@ -991,7 +992,7 @@ function buildSynthetic100Factory(nowMs: number): SyntheticFactoryResult {
     title: 'fix: flaky race during concurrent checkout cleanup',
     kind: 'fix',
     kindSource: 'label',
-    urgent: true,
+    flag: 'dead-letter',
     prNumber: 398,
     waitReason: 'Catch-up retries exhausted after base conflict',
     placedMins: 84,
@@ -1004,7 +1005,7 @@ function buildSynthetic100Factory(nowMs: number): SyntheticFactoryResult {
       title: `Decision: retention policy for event bodies #${i + 1}`,
       kind: 'docs',
       kindSource: 'label',
-      urgent: true,
+      flag: 'decision',
       waitReason: 'Operator policy choice required',
       placedMins: 55 + i * 20,
     });
@@ -1017,7 +1018,7 @@ function buildSynthetic100Factory(nowMs: number): SyntheticFactoryResult {
       title: `Manual check: external webhook credentials #${i + 1}`,
       kind: 'fix',
       kindSource: 'label',
-      urgent: true,
+      flag: 'decision',
       waitReason: 'Requires manual credential rotation',
       placedMins: 70 + i * 18,
     });

@@ -1521,4 +1521,36 @@ describe('buildLiveSnapshot', () => {
     );
     expect(snap.attentionQueue.map((item) => item.address)).toEqual(['vps/t8']);
   });
+
+  test('S10 (L10): an agents() row cannot revive a finished or statusless terminal into a body', () => {
+    const snap = buildLiveSnapshot(
+      makeInput({
+        machines: [{ name: null, layout: 'ready' }],
+        spaces: [makeSpace({ id: 'sp-1', name: 'Bridge', active: true })],
+        terminals: [
+          makeTerminal({
+            address: 't-finished',
+            state: 'finished',
+            status: 'working',
+            spaceLabel: 'sp-1',
+          }),
+          makeTerminal({
+            address: 't-statusless',
+            state: 'live',
+            status: null,
+            spaceLabel: 'sp-1',
+          }),
+        ],
+        agents: [
+          makeAgent({ address: 't-finished', space: 'sp-1', status: 'working' }),
+          makeAgent({ address: 't-statusless', space: 'sp-1', status: 'blocked' }),
+          makeAgent({ address: 't-unseen-in-terminals', space: 'sp-1', status: 'working' }),
+        ],
+      }),
+      NOW,
+    );
+
+    expect(snap.bodies.map((b) => b.address)).toEqual(['t-unseen-in-terminals']);
+    expect(snap.attentionQueue).toEqual([]);
+  });
 });

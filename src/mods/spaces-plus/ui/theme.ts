@@ -6,7 +6,7 @@ import { theme } from 'herdr';
  * Tokens only; lookup tables and labels live in `ui/meta.ts`, assets in `model/assets.ts`.
  * Adapts status accents from Herdr's active theme while reserving cyan for active selection,
  * amber attention strictly for Needs you + blocked agents, and distinct semantic channels
- * for decisions, urgent cards, discrepancies, pause state, event inspection, and families.
+ * for decisions, flagged cards, discrepancies, pause state, event inspection, and families.
  */
 export interface UiTokens {
   /** Deep space canvas fallback beneath sky.jpg. */
@@ -61,9 +61,9 @@ export interface UiTokens {
   /** Decision stations and decision counts. */
   decision: Color;
   decisionFill: Color;
-  /** Urgent card flag accent. */
-  urgent: Color;
-  urgentFill: Color;
+  /** Derived board-lane flag (needs a decision / dead letter) accent. */
+  cardFlag: Color;
+  cardFlagFill: Color;
   /** Board discrepancy diamond accent. */
   discrepancy: Color;
   discrepancyFill: Color;
@@ -111,7 +111,7 @@ export function uiTokens(): UiTokens {
   const cyan: Color = '#38d9f5';
   const link: Color = '#88e6f7';
   const decision: Color = '#ffc072';
-  const urgent: Color = '#ff96a8';
+  const cardFlag: Color = '#ff96a8';
   const discrepancy: Color = '#e5abff';
   const paused: Color = '#bac5d6';
   const eventInspection: Color = '#a9befd';
@@ -156,8 +156,8 @@ export function uiTokens(): UiTokens {
     errorFill: withAlpha(error, '28'),
     decision,
     decisionFill: withAlpha(decision, '24'),
-    urgent,
-    urgentFill: withAlpha(urgent, '24'),
+    cardFlag,
+    cardFlagFill: withAlpha(cardFlag, '24'),
     discrepancy,
     discrepancyFill: withAlpha(discrepancy, '24'),
     paused,

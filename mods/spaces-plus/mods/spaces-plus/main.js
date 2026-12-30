@@ -10,7 +10,46 @@ import { appHome, checking, readTextFile, writeTextFile } from "herdr";
 var DATA_SUBDIR = "data/spaces-plus";
 var BOARD_CONFIG_FILE = "board-config.json";
 var FACTORY_CACHE_FILE = "factory-cache.json";
+var BOARD_CONFIG_VERSION = 1;
+var FACTORY_CACHE_VERSION = 2;
+var MAX_CACHE_BYTES = 1048576;
+function utf8ByteLength(text) {
+  let bytes = 0;
+  for (let i = 0; i < text.length; i += 1) {
+    const code = text.charCodeAt(i);
+    if (code < 128) {
+      bytes += 1;
+    } else if (code < 2048) {
+      bytes += 2;
+    } else if (code >= 55296 && code <= 56319 && i + 1 < text.length) {
+      const next = text.charCodeAt(i + 1);
+      if (next >= 56320 && next <= 57343) {
+        bytes += 4;
+        i += 1;
+      } else {
+        bytes += 3;
+      }
+    } else {
+      bytes += 3;
+    }
+  }
+  return bytes;
+}
+function formatMiB(bytes) {
+  const mib = bytes / 1048576;
+  return `${mib.toFixed(mib >= 10 ? 1 : 2)} MiB`;
+}
+function formatCacheNotice(result) {
+  if (result.saved || result.reason === "checking") {
+    return null;
+  }
+  if (result.reason === "too-large") {
+    return `Board too large to cache locally (${formatMiB(result.bytes)} exceeds ${formatMiB(result.maxBytes)} limit); live refreshes still work.`;
+  }
+  return "Could not save local board cache; live refreshes still work.";
+}
 var CARD_ITEM_TYPES = /* @__PURE__ */ new Set(["issue", "pull-request", "draft", "redacted"]);
+var CARD_FLAGS = /* @__PURE__ */ new Set(["discrepancy", "decision", "dead-letter"]);
 var ISSUE_KINDS = /* @__PURE__ */ new Set(["feature", "fix", "test", "refactor", "docs", "unknown"]);
 var KIND_SOURCES = /* @__PURE__ */ new Set(["issue-type", "label", "title-prefix"]);
 var TRACKER_STATES = /* @__PURE__ */ new Set(["open", "closed", "unknown"]);
@@ -139,6 +178,13 @@ function parseCard(raw) {
     kindSource = parsedSource;
   }
   const trackerState = parseEnum(raw.trackerState, TRACKER_STATES);
+  let flag;
+  if (raw.flag === null) {
+    flag = null;
+  } else {
+    const parsedFlag = parseEnum(raw.flag, CARD_FLAGS);
+    flag = parsedFlag !== null ? parsedFlag : void 0;
+  }
   const childKeys = parseStringArray(raw.childKeys);
   const blockedByKeys = parseStringArray(raw.blockedByKeys);
   let blockedByTotal;
@@ -147,7 +193,7 @@ function parseCard(raw) {
   } else if (typeof raw.blockedByTotal === "number" && Number.isInteger(raw.blockedByTotal) && raw.blockedByTotal >= 0) {
     blockedByTotal = raw.blockedByTotal;
   }
-  if (trackerState === null || childKeys === null || blockedByKeys === null || blockedByTotal === void 0 || !isNullableString(raw.repository) || !isNullableString(raw.stationId) || !isNullableString(raw.discrepancy) || typeof raw.urgent !== "boolean" || typeof raw.isParent !== "boolean" || !isNullableString(raw.parentRepository) || !isNullableFiniteNumber(raw.parentNumber) || !isNullableFiniteNumber(raw.childrenReported) || !isNullableString(raw.waitReason) || !isNullableFiniteNumber(raw.placedAtMs) || !isNullableString(raw.seatLabel) || !isNullableString(raw.bodyId) || !isNullableString(raw.worktreePath) || !isNullableFiniteNumber(raw.prNumber) || !isNullableString(raw.prUrl) || !isNullableString(raw.url) || !isNullableString(raw.latestEvidence)) {
+  if (trackerState === null || childKeys === null || blockedByKeys === null || blockedByTotal === void 0 || !isNullableString(raw.repository) || !isNullableString(raw.stationId) || !isNullableString(raw.discrepancy) || flag === void 0 || typeof raw.isParent !== "boolean" || !isNullableString(raw.parentRepository) || !isNullableFiniteNumber(raw.parentNumber) || !isNullableFiniteNumber(raw.childrenReported) || !isNullableString(raw.waitReason) || !isNullableFiniteNumber(raw.placedAtMs) || !isNullableString(raw.seatLabel) || !isNullableString(raw.bodyId) || !isNullableString(raw.worktreePath) || !isNullableFiniteNumber(raw.prNumber) || !isNullableString(raw.prUrl) || !isNullableString(raw.url) || !isNullableString(raw.latestEvidence)) {
     return null;
   }
   return {
@@ -161,7 +207,7 @@ function parseCard(raw) {
     stationId: raw.stationId,
     trackerState,
     discrepancy: raw.discrepancy,
-    urgent: raw.urgent,
+    flag,
     isParent: raw.isParent,
     parentRepository: raw.parentRepository,
     parentNumber: raw.parentNumber,
@@ -235,6 +281,7 @@ function parseFactory(raw) {
 }
 function parseBoardConfig(raw) {
   if (!isRecord(raw)) return null;
+  if (raw.version !== void 0 && raw.version !== BOARD_CONFIG_VERSION) return null;
   if (typeof raw.url !== "string" || raw.url.trim().length === 0) return null;
   if (!isNullableString(raw.machine)) return null;
   const machine = raw.machine === null ? null : raw.machine.trim();
@@ -246,6 +293,7 @@ function parseBoardConfig(raw) {
 }
 function parseCachedFactory(raw) {
   if (!isRecord(raw)) return null;
+  if (raw.version !== FACTORY_CACHE_VERSION) return null;
   if (typeof raw.url !== "string" || raw.url.trim().length === 0) return null;
   if (!isNullableString(raw.machine)) return null;
   if (!isFiniteNumber(raw.fetchedAtMs)) return null;
@@ -280,15 +328,28 @@ async function readJsonFile(path, deps) {
     return null;
   }
 }
-async function writeJsonFile(path, payload, deps) {
+async function writeCompactJsonFile(path, payload, deps) {
   const isChecking2 = deps?.checking ?? checking;
-  if (isChecking2()) return;
+  if (isChecking2()) return { saved: false, reason: "checking" };
+  const serialized = JSON.stringify(payload);
+  const bytes = utf8ByteLength(serialized);
+  const maxBytes = deps?.maxBytes ?? MAX_CACHE_BYTES;
+  if (bytes > maxBytes) {
+    return { saved: false, reason: "too-large", bytes, maxBytes };
+  }
   const read = deps?.readTextFile ?? readTextFile;
   const write = deps?.writeTextFile ?? writeTextFile;
-  const expected = await read(path);
-  const serialized = `${JSON.stringify(payload, null, 2)}
-`;
-  await write(path, serialized, expected);
+  try {
+    const expected = await read(path);
+    await write(path, serialized, expected);
+    return { saved: true, bytes };
+  } catch (error) {
+    return {
+      saved: false,
+      reason: "write-failed",
+      message: error instanceof Error ? error.message : String(error)
+    };
+  }
 }
 async function loadBoardConfig(deps) {
   const path = resolveDataFile(BOARD_CONFIG_FILE, deps);
@@ -297,7 +358,14 @@ async function loadBoardConfig(deps) {
 }
 async function saveBoardConfig(config, deps) {
   const path = resolveDataFile(BOARD_CONFIG_FILE, deps);
-  await writeJsonFile(path, config, deps);
+  const result = await writeCompactJsonFile(
+    path,
+    { version: BOARD_CONFIG_VERSION, ...config },
+    deps
+  );
+  if (!result.saved && result.reason === "write-failed") {
+    throw new Error(result.message);
+  }
 }
 async function loadCachedFactory(url, deps) {
   const path = resolveDataFile(FACTORY_CACHE_FILE, deps);
@@ -306,9 +374,9 @@ async function loadCachedFactory(url, deps) {
   if (entry === null || entry.url !== url.trim()) return null;
   return entry;
 }
-async function saveCachedFactory(entry, deps) {
+function saveCachedFactory(entry, deps) {
   const path = resolveDataFile(FACTORY_CACHE_FILE, deps);
-  await writeJsonFile(path, entry, deps);
+  return writeCompactJsonFile(path, { version: FACTORY_CACHE_VERSION, ...entry }, deps);
 }
 
 // src/mods/spaces-plus/io/commands.ts
@@ -892,6 +960,18 @@ function shouldHideQueueCardPrefix(card) {
     return lower.startsWith("draft");
   }
   return false;
+}
+function formatCardFlagTag(flag) {
+  switch (flag) {
+    case "discrepancy":
+      return "discrepancy";
+    case "decision":
+      return "needs a decision";
+    case "dead-letter":
+      return "dead letter";
+    case null:
+      return null;
+  }
 }
 var CARD_AGENT_UNAVAILABLE_TOOLTIP = "Agent link unavailable in this version";
 function formatUnavailableLine(labels) {
@@ -3476,7 +3556,7 @@ function buildFactorySnapshot(pages, blueprint, fetchedAtMs, options) {
       stationId = null;
       unclassifiedCardIds.push(itemId);
     }
-    const urgent = discrepancy !== null || targetStation !== void 0 && (targetStation.role === "decision" || targetStation.role === "dlq");
+    const flag = discrepancy !== null ? "discrepancy" : targetStation?.role === "decision" ? "decision" : targetStation?.role === "dlq" ? "dead-letter" : null;
     cards.push({
       id: itemId,
       itemType,
@@ -3488,7 +3568,7 @@ function buildFactorySnapshot(pages, blueprint, fetchedAtMs, options) {
       stationId,
       trackerState,
       discrepancy,
-      urgent,
+      flag,
       isParent: false,
       parentRepository,
       parentNumber,
@@ -5168,7 +5248,7 @@ function buildSynthetic100Factory(nowMs) {
       stationId: spec.stationId,
       trackerState: spec.trackerState ?? "open",
       discrepancy: spec.discrepancy ?? null,
-      urgent: spec.urgent ?? false,
+      flag: spec.flag ?? (spec.discrepancy ? "discrepancy" : null),
       isParent: spec.isParent ?? false,
       parentRepository: parentNumber !== null ? demoRepo : null,
       parentNumber,
@@ -5358,7 +5438,7 @@ function buildSynthetic100Factory(nowMs) {
     title: "feat: ambiguous scope split on legacy sync",
     kind: "unknown",
     kindSource: null,
-    urgent: true,
+    flag: "dead-letter",
     waitReason: "Carve retries exhausted (3/3)",
     placedMins: 112
   });
@@ -5367,7 +5447,7 @@ function buildSynthetic100Factory(nowMs) {
     title: "fix: flaky race during concurrent checkout cleanup",
     kind: "fix",
     kindSource: "label",
-    urgent: true,
+    flag: "dead-letter",
     prNumber: 398,
     waitReason: "Catch-up retries exhausted after base conflict",
     placedMins: 84
@@ -5378,7 +5458,7 @@ function buildSynthetic100Factory(nowMs) {
       title: `Decision: retention policy for event bodies #${i + 1}`,
       kind: "docs",
       kindSource: "label",
-      urgent: true,
+      flag: "decision",
       waitReason: "Operator policy choice required",
       placedMins: 55 + i * 20
     });
@@ -5389,7 +5469,7 @@ function buildSynthetic100Factory(nowMs) {
       title: `Manual check: external webhook credentials #${i + 1}`,
       kind: "fix",
       kindSource: "label",
-      urgent: true,
+      flag: "decision",
       waitReason: "Requires manual credential rotation",
       placedMins: 70 + i * 18
     });
@@ -6988,6 +7068,14 @@ var STATUS_META = {
     fill: (t) => t.cardBg
   }
 };
+var FACTORY_KIND_ORDER = [
+  "feature",
+  "fix",
+  "test",
+  "refactor",
+  "docs",
+  "unknown"
+];
 var ISSUE_GLYPH_META = {
   feature: { glyph: "◆", label: "Feature", color: (t) => t.link },
   fix: { glyph: "●", label: "Fix", color: (t) => t.working },
@@ -6996,6 +7084,12 @@ var ISSUE_GLYPH_META = {
   docs: { glyph: "▤", label: "Docs", color: (t) => t.textMuted },
   unknown: { glyph: "○", label: "unknown", color: (t) => t.textDim }
 };
+function factoryCardColor(t, card, inFamily) {
+  if (card.discrepancy !== null) return t.discrepancy;
+  if (card.flag !== null) return t.cardFlag;
+  if (inFamily) return t.familyHighlight;
+  return ISSUE_GLYPH_META[card.kind].color(t);
+}
 var SCAN_MODES = [
   { id: "activity", label: "Activity", legend: "Live working state, tasks, and atmosphere" },
   {
@@ -7093,21 +7187,18 @@ function issueGlyphChip(t, issue, options) {
   const meta = ISSUE_GLYPH_META[issue.kind];
   const color = options.selected ? t.cyan : options.highlighted ? t.familyHighlight : meta.color(t);
   const bg = options.selected ? t.cyanFill : options.highlighted ? t.familyFill : t.cardBg;
-  const border = options.selected ? t.cyan : options.highlighted ? t.familyHighlight : issue.urgent ? t.urgent : t.hairline;
+  const border = options.selected ? t.cyan : options.highlighted ? t.familyHighlight : issue.discrepancy !== null ? t.discrepancy : issue.flag !== null ? t.cardFlag : t.hairline;
   const refLabel = issue.number !== null ? formatCardRefLabel(
     issue.repository !== null ? `${issue.repository}#${issue.number}` : `#${issue.number}`,
     issue.repository,
     options.ambiguousNumbers
   ) : formatCardNumber(issue.number, issue.itemType);
-  return h_flex().id(`glyph-${issue.id}`).h(20).px(5).gap(3).items_center().bg(bg).border(1).border_color(border).text_size(11).text_color(color).cursor_pointer().when(options.dimmed, (el) => el.opacity(0.28)).hover((s) => s.border_color(t.cyan).bg(t.hoverBg)).tooltip(
-    `${refLabel} ${issue.title} (${meta.label}${issue.kindSource !== null ? ` · ${issue.kindSource}` : ""})`
-  ).on_click((_e, cx) => {
+  const flagTag = formatCardFlagTag(issue.flag);
+  const metaSuffix = `${meta.label}${issue.kindSource !== null ? ` · ${issue.kindSource}` : ""}${flagTag !== null ? ` · ${flagTag}` : ""}`;
+  return h_flex().id(`glyph-${issue.id}`).h(20).px(5).gap(3).items_center().bg(bg).border(1).border_color(border).text_size(11).text_color(color).cursor_pointer().when(options.dimmed, (el) => el.opacity(0.28)).hover((s) => s.border_color(t.cyan).bg(t.hoverBg)).tooltip(`${refLabel} ${issue.title} (${metaSuffix})`).on_click((_e, cx) => {
     cx.stop_propagation();
     options.onClick(cx);
-  }).child(meta.glyph).when(issue.isParent, (el) => el.child(div().text_size(9.5).text_color(t.link).child("⑂"))).when(
-    issue.urgent,
-    (el) => el.child(div().text_size(10).font_bold().text_color(t.urgent).child("!"))
-  );
+  }).child(meta.glyph).when(issue.isParent, (el) => el.child(div().text_size(9.5).text_color(t.link).child("⑂")));
 }
 
 // src/mods/spaces-plus/ui/parts/chrome.ts
@@ -7375,13 +7466,14 @@ function renderInlineCardGlyphs(t, factoryId, stationId, shown, remainder, opts)
       const selected = opts.selectedCardId === card.id;
       const inFamily = opts.familyCardIds?.has(card.id) ?? false;
       const dimmed = opts.familyCardIds !== null && !inFamily;
-      const color = card.discrepancy !== null ? t.discrepancy : card.urgent ? t.urgent : inFamily ? t.familyHighlight : meta.color(t);
+      const color = factoryCardColor(t, card, inFamily);
       const refLabel = card.number !== null ? formatCardRefLabel(
         card.repository !== null ? `${card.repository}#${card.number}` : `#${card.number}`,
         card.repository,
         opts.ambiguousNumbers
       ) : formatCardNumber(card.number, card.itemType);
-      const tip = `${refLabel} · ${card.title}${card.urgent ? " [URGENT]" : ""}`;
+      const flagTag = formatCardFlagTag(card.flag);
+      const tip = `${refLabel} · ${card.title}${flagTag !== null ? ` (${flagTag})` : ""}`;
       return div5().id(`fg-${card.id}`).w(16).h(18).flex().items_center().justify_center().text_size(11.5).text_color(color).cursor_pointer().tooltip(tip).when(inFamily, (el) => el.bg(t.familyFill)).when(selected && !inFamily, (el) => el.bg(t.cyanFill)).when(selected, (el) => el.border(1).border_color(t.cyan)).when(dimmed, (el) => el.opacity(0.32)).hover((s) => s.bg(t.hoverBg)).on_click((_e, cx) => {
         cx.stop_propagation();
         opts.onSelectIssue(factoryId, card.id, stationId, cx);
@@ -7452,6 +7544,9 @@ function factoryWorkspaceLayout(zones) {
   ).when(
     zones.statusBannerZone !== null,
     (el) => zones.statusBannerZone ? el.child(zones.statusBannerZone) : el
+  ).when(
+    zones.cacheNoticeZone !== null,
+    (el) => zones.cacheNoticeZone ? el.child(zones.cacheNoticeZone) : el
   ).child(zones.headerZone).when(
     zones.familyBannerZone !== null,
     (el) => zones.familyBannerZone ? el.child(zones.familyBannerZone) : el
@@ -7813,7 +7908,19 @@ function renderPhaseBlock(props2) {
 }
 
 // src/mods/spaces-plus/ui/factory/index.ts
-var LEGEND_TEXT = "◆ feature · ● fix · ▲ test · ⬡ refactor · ▤ docs · ○ unknown · ⑂ parent · ! urgent · ◆ discrepancy";
+function renderLegendSwatch(color, label) {
+  return h_flex10().items_center().gap(4).child(div9().w(7).h(7).rounded(2).flex_none().bg(color)).child(div9().text_size(11).text_color(color).child(label));
+}
+function renderFactoryLegend(t) {
+  return h_flex10().flex_wrap().items_center().gap(10).children(
+    FACTORY_KIND_ORDER.map((kind) => {
+      const meta = ISSUE_GLYPH_META[kind];
+      return h_flex10().items_center().gap(3).child(div9().text_size(11).text_color(meta.color(t)).child(meta.glyph)).child(div9().text_size(11).text_color(t.textDim).child(meta.label.toLowerCase()));
+    })
+  ).child(
+    h_flex10().items_center().gap(3).child(div9().text_size(11).text_color(t.link).child("⑂")).child(div9().text_size(11).text_color(t.textDim).child("parent"))
+  ).child(renderLegendSwatch(t.cardFlag, "decision or dead letter")).child(renderLegendSwatch(t.discrepancy, "discrepancy"));
+}
 function renderFactoryCanvas(props2) {
   const { t, loadState, boardConfigControls, canvasHeight, nowMs, handlers } = props2;
   if (boardConfigControls?.editing) {
@@ -8168,13 +8275,16 @@ function renderReadyFactory(props2, factory, fetchedAtMs, statusBannerZone) {
     handlers
   }) : null;
   const legendZone = v_flex8().w_full().gap(8).pt(4).child(hairlineH(t)).child(
-    h_flex10().w_full().flex_wrap().items_center().justify_between().gap(10).child(div9().text_size(11).text_color(t.textDim).child(LEGEND_TEXT)).child(
+    h_flex10().w_full().flex_wrap().items_center().justify_between().gap(10).child(renderFactoryLegend(t)).child(
       div9().text_size(11).text_color(factory.blueprintMismatchNote !== null ? t.decision : t.textDim).truncate().child(factory.blueprintMismatchNote ?? factory.blueprintVersion)
     )
   );
+  const cacheNoticeText = props2.cacheNotice ?? null;
+  const cacheNoticeZone = cacheNoticeText !== null ? div9().id("factory-cache-notice").w_full().min_w(0).px(12).py(6).bg(t.pausedFill).border(1).border_color(t.paused).whitespace_normal().text_size(12).text_color(t.textMuted).child(cacheNoticeText) : null;
   return factoryWorkspaceLayout({
     pauseBannerZone,
     statusBannerZone,
+    cacheNoticeZone,
     headerZone,
     familyBannerZone,
     branchTabsZone,
@@ -9146,8 +9256,8 @@ function renderLaneRow(t, card, rowHeight, familyIdSet, ambiguousNumbers, nowMs)
   ) : formatCardNumber(card.number, card.itemType);
   return v_flex19().w_full().h(rowHeight).flex_none().pb(6).child(
     v_flex19().w_full().flex_1().justify_center().px(9).gap(3).bg(inFamily ? t.familyFill : t.cardBg).when(inFamily, (el) => el.border_l(2).border_color(t.familyHighlight)).when(!inFamily && hasDiscrepancy, (el) => el.border_l(2).border_color(t.discrepancy)).when(
-      !(inFamily || hasDiscrepancy) && card.urgent,
-      (el) => el.border_l(2).border_color(t.urgent)
+      !(inFamily || hasDiscrepancy) && card.flag !== null,
+      (el) => el.border_l(2).border_color(t.cardFlag)
     ).when(dimmed, (el) => el.opacity(0.42)).cursor_pointer().hover((s) => s.bg(t.hoverBg)).child(
       h_flex20().w_full().items_center().justify_between().gap(6).child(
         h_flex20().items_center().gap(6).min_w(0).child(div20().text_size(12).text_color(meta.color(t)).child(meta.glyph)).when(
@@ -9658,7 +9768,7 @@ function uiTokens() {
   const cyan = "#38d9f5";
   const link = "#88e6f7";
   const decision = "#ffc072";
-  const urgent = "#ff96a8";
+  const cardFlag = "#ff96a8";
   const discrepancy = "#e5abff";
   const paused = "#bac5d6";
   const eventInspection = "#a9befd";
@@ -9702,8 +9812,8 @@ function uiTokens() {
     errorFill: withAlpha(error, "28"),
     decision,
     decisionFill: withAlpha(decision, "24"),
-    urgent,
-    urgentFill: withAlpha(urgent, "24"),
+    cardFlag,
+    cardFlagFill: withAlpha(cardFlag, "24"),
     discrepancy,
     discrepancyFill: withAlpha(discrepancy, "24"),
     paused,
@@ -10444,6 +10554,7 @@ var SpacesPlus = class extends View {
   syncingBoardUrlInput = false;
   boardConfig = null;
   liveFactoryState = { kind: "never-loaded" };
+  factoryCacheNotice = null;
   editingBoardConfig = false;
   boardUrlDraft = "";
   boardMachineDraft = null;
@@ -10810,14 +10921,14 @@ var SpacesPlus = class extends View {
         const factory = buildFactorySnapshot(pages, BURNDOWN_BLUEPRINT, fetchedAtMs);
         this.liveFactoryState = completeFactoryLoad(factory, fetchedAtMs);
         this.nowMs = fetchedAtMs;
-        try {
-          await saveCachedFactory({
-            url: target.url,
-            machine: config.machine,
-            fetchedAtMs,
-            factory
-          });
-        } catch {
+        const saveResult = await saveCachedFactory({
+          url: target.url,
+          machine: config.machine,
+          fetchedAtMs,
+          factory
+        });
+        if (generation === this.factoryRefreshGeneration) {
+          this.factoryCacheNotice = formatCacheNotice(saveResult);
         }
       } catch (error) {
         if (generation !== this.factoryRefreshGeneration) return;
@@ -10861,6 +10972,7 @@ var SpacesPlus = class extends View {
     }
     if (urlChanged) {
       this.liveFactoryState = { kind: "never-loaded" };
+      this.factoryCacheNotice = null;
     }
     const saveGen = ++this.factoryConfigSaveGeneration;
     cx.notify();
@@ -11108,6 +11220,7 @@ var SpacesPlus = class extends View {
           fetchedAtMs: currentFactory.refreshedAtMs
         }
       } : { kind: "never-loaded" } : this.liveFactoryState,
+      cacheNotice: this.nav.demoMode ? null : this.factoryCacheNotice,
       boardConfigControls: !this.nav.demoMode && this.boardUrlInput !== null ? {
         configuredUrl: this.boardConfig?.url ?? null,
         configuredMachine: this.boardConfig?.machine ?? null,

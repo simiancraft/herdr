@@ -2,7 +2,7 @@ import { h_flex, v_flex } from 'gpui-base';
 import type { Color, Context, NativeElement } from 'gpui-kit';
 import { div } from 'gpui-kit';
 import { formatCardRefLabel } from '../../model/family.ts';
-import { formatCardNumber, formatTokens } from '../../model/format.ts';
+import { formatCardFlagTag, formatCardNumber, formatTokens } from '../../model/format.ts';
 import { contextBand } from '../../model/select.ts';
 import type { AgentStatus, BlockedKind, Card } from '../../model/types.ts';
 import { ISSUE_GLYPH_META, STATUS_META } from '../meta.ts';
@@ -128,7 +128,7 @@ export function contextMeter(
     .child(h_flex().w_full().gap(2).children(segNodes));
 }
 
-/** Card glyph chip for Factory stations (shape = kind, branch mark = parent, ! = urgent). */
+/** Card glyph chip for Factory unclassified tray (shape = kind, branch mark = parent, color = discrepancy/flag). */
 export function issueGlyphChip(
   t: UiTokens,
   issue: Card,
@@ -147,9 +147,11 @@ export function issueGlyphChip(
     ? t.cyan
     : options.highlighted
       ? t.familyHighlight
-      : issue.urgent
-        ? t.urgent
-        : t.hairline;
+      : issue.discrepancy !== null
+        ? t.discrepancy
+        : issue.flag !== null
+          ? t.cardFlag
+          : t.hairline;
 
   const refLabel =
     issue.number !== null
@@ -159,6 +161,8 @@ export function issueGlyphChip(
           options.ambiguousNumbers,
         )
       : formatCardNumber(issue.number, issue.itemType);
+  const flagTag = formatCardFlagTag(issue.flag);
+  const metaSuffix = `${meta.label}${issue.kindSource !== null ? ` · ${issue.kindSource}` : ''}${flagTag !== null ? ` · ${flagTag}` : ''}`;
 
   return h_flex()
     .id(`glyph-${issue.id}`)
@@ -174,16 +178,11 @@ export function issueGlyphChip(
     .cursor_pointer()
     .when(options.dimmed, (el) => el.opacity(0.28))
     .hover((s) => s.border_color(t.cyan).bg(t.hoverBg))
-    .tooltip(
-      `${refLabel} ${issue.title} (${meta.label}${issue.kindSource !== null ? ` · ${issue.kindSource}` : ''})`,
-    )
+    .tooltip(`${refLabel} ${issue.title} (${metaSuffix})`)
     .on_click((_e, cx) => {
       cx.stop_propagation();
       options.onClick(cx);
     })
     .child(meta.glyph)
-    .when(issue.isParent, (el) => el.child(div().text_size(9.5).text_color(t.link).child('⑂')))
-    .when(issue.urgent, (el) =>
-      el.child(div().text_size(10).font_bold().text_color(t.urgent).child('!')),
-    );
+    .when(issue.isParent, (el) => el.child(div().text_size(9.5).text_color(t.link).child('⑂')));
 }

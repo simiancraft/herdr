@@ -13,6 +13,7 @@
 import type {
   Body,
   Card,
+  CardFlag,
   CardItemType,
   ConnectionState,
   Station,
@@ -199,6 +200,20 @@ export function shouldHideQueueCardPrefix(
     return lower.startsWith('draft');
   }
   return false;
+}
+
+/** Honest label for a derived board-lane mark (never invents a tracker priority like "urgent"). */
+export function formatCardFlagTag(flag: CardFlag | null): string | null {
+  switch (flag) {
+    case 'discrepancy':
+      return 'discrepancy';
+    case 'decision':
+      return 'needs a decision';
+    case 'dead-letter':
+      return 'dead letter';
+    case null:
+      return null;
+  }
 }
 
 export const CARD_AGENT_UNAVAILABLE_TOOLTIP = 'Agent link unavailable in this version';

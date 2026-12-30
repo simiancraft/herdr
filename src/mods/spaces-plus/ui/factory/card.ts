@@ -2,10 +2,10 @@ import { h_flex, v_flex } from 'gpui-base';
 import type { NativeElement } from 'gpui-kit';
 import { div } from 'gpui-kit';
 import { formatCardRefLabel } from '../../model/family.ts';
-import { formatCardNumber } from '../../model/format.ts';
+import { formatCardFlagTag, formatCardNumber } from '../../model/format.ts';
 import { sampleWithPriority } from '../../model/select.ts';
 import type { Card, Factory } from '../../model/types.ts';
-import { ISSUE_GLYPH_META } from '../meta.ts';
+import { factoryCardColor, ISSUE_GLYPH_META } from '../meta.ts';
 import { issueGlyphChip } from '../parts/badge.ts';
 import type { UiTokens } from '../theme.ts';
 import type { FactoryViewHandlers } from './layout.ts';
@@ -38,14 +38,7 @@ export function renderInlineCardGlyphs(
         const selected = opts.selectedCardId === card.id;
         const inFamily = opts.familyCardIds?.has(card.id) ?? false;
         const dimmed = opts.familyCardIds !== null && !inFamily;
-        const color =
-          card.discrepancy !== null
-            ? t.discrepancy
-            : card.urgent
-              ? t.urgent
-              : inFamily
-                ? t.familyHighlight
-                : meta.color(t);
+        const color = factoryCardColor(t, card, inFamily);
         const refLabel =
           card.number !== null
             ? formatCardRefLabel(
@@ -54,7 +47,8 @@ export function renderInlineCardGlyphs(
                 opts.ambiguousNumbers,
               )
             : formatCardNumber(card.number, card.itemType);
-        const tip = `${refLabel} · ${card.title}${card.urgent ? ' [URGENT]' : ''}`;
+        const flagTag = formatCardFlagTag(card.flag);
+        const tip = `${refLabel} · ${card.title}${flagTag !== null ? ` (${flagTag})` : ''}`;
 
         return div()
           .id(`fg-${card.id}`)

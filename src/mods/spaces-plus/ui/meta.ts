@@ -77,6 +77,15 @@ interface IssueGlyphMeta {
   color: (t: UiTokens) => Color;
 }
 
+export const FACTORY_KIND_ORDER: readonly IssueKind[] = [
+  'feature',
+  'fix',
+  'test',
+  'refactor',
+  'docs',
+  'unknown',
+];
+
 export const ISSUE_GLYPH_META: Record<IssueKind, IssueGlyphMeta> = {
   feature: { glyph: '◆', label: 'Feature', color: (t) => t.link },
   fix: { glyph: '●', label: 'Fix', color: (t) => t.working },
@@ -85,6 +94,18 @@ export const ISSUE_GLYPH_META: Record<IssueKind, IssueGlyphMeta> = {
   docs: { glyph: '▤', label: 'Docs', color: (t) => t.textMuted },
   unknown: { glyph: '○', label: 'unknown', color: (t) => t.textDim },
 };
+
+/** Single source of truth for inline factory card color (shared by station cards and legend). */
+export function factoryCardColor(
+  t: UiTokens,
+  card: Pick<Card, 'kind' | 'discrepancy' | 'flag'>,
+  inFamily: boolean,
+): Color {
+  if (card.discrepancy !== null) return t.discrepancy;
+  if (card.flag !== null) return t.cardFlag;
+  if (inFamily) return t.familyHighlight;
+  return ISSUE_GLYPH_META[card.kind].color(t);
+}
 
 export const SCAN_MODES: readonly { id: ScanMode; label: string; legend: string }[] = [
   { id: 'activity', label: 'Activity', legend: 'Live working state, tasks, and atmosphere' },

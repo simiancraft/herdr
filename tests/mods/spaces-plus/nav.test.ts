@@ -82,7 +82,7 @@ function makeCard(overrides: Partial<Card> & Pick<Card, 'id' | 'title'>): Card {
     stationId: null,
     trackerState: 'open',
     discrepancy: null,
-    urgent: false,
+    flag: null,
     isParent: false,
     parentRepository: null,
     parentNumber: null,

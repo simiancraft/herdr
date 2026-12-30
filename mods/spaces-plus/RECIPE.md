@@ -11,6 +11,8 @@ Find the agent that needs a hand without losing your place in a conversation. Op
 - **Agents** lists the same planets and moons. **Events** shows each agent’s latest reported state and when it began. The map stays current during inspection.
 - **Factories** maps a GitHub project onto the workflow. Select a station to see its cards, or choose **Exits** on a phase to trace possible routes. **Decisions** counts cards waiting for human decisions or help. Parked cards and blocked terminals have separate counts.
 
+In the Factory, hover a card symbol to see why it is marked. Rose means the card needs a decision or is in a dead-letter queue. Lilac means its tracker state conflicts with its station. These colors describe the workflow and do not indicate GitHub priority.
+
 ![Demo factory with 100 cards, branching routes, five decisions, and two unclassified cards](factory.png)
 
 ## How it behaves

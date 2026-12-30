@@ -11,6 +11,7 @@ import type {
 import { image, View } from 'gpui-kit';
 import type { BoardConfig } from './io/cache.ts';
 import {
+  formatCacheNotice,
   loadBoardConfig,
   loadCachedFactory,
   saveBoardConfig,
@@ -115,6 +116,7 @@ export default class SpacesPlus extends View {
   private syncingBoardUrlInput = false;
   private boardConfig: BoardConfig | null = null;
   private liveFactoryState: FactoryLoadState = { kind: 'never-loaded' };
+  private factoryCacheNotice: string | null = null;
   private editingBoardConfig = false;
   private boardUrlDraft = '';
   private boardMachineDraft: string | null = null;
@@ -531,15 +533,14 @@ export default class SpacesPlus extends View {
         const factory = buildFactorySnapshot(pages, BURNDOWN_BLUEPRINT, fetchedAtMs);
         this.liveFactoryState = completeFactoryLoad(factory, fetchedAtMs);
         this.nowMs = fetchedAtMs;
-        try {
-          await saveCachedFactory({
-            url: target.url,
-            machine: config.machine,
-            fetchedAtMs,
-            factory,
-          });
-        } catch {
-          // Cache write failures never discard the freshly fetched in-memory board.
+        const saveResult = await saveCachedFactory({
+          url: target.url,
+          machine: config.machine,
+          fetchedAtMs,
+          factory,
+        });
+        if (generation === this.factoryRefreshGeneration) {
+          this.factoryCacheNotice = formatCacheNotice(saveResult);
         }
       } catch (error) {
         if (generation !== this.factoryRefreshGeneration) return;
@@ -587,6 +588,7 @@ export default class SpacesPlus extends View {
     }
     if (urlChanged) {
       this.liveFactoryState = { kind: 'never-loaded' };
+      this.factoryCacheNotice = null;
     }
     const saveGen = ++this.factoryConfigSaveGeneration;
     cx.notify();
@@ -895,6 +897,7 @@ export default class SpacesPlus extends View {
                     } satisfies FactoryLoadState)
                   : { kind: 'never-loaded' }
                 : this.liveFactoryState,
+              cacheNotice: this.nav.demoMode ? null : this.factoryCacheNotice,
               boardConfigControls:
                 !this.nav.demoMode && this.boardUrlInput !== null
                   ? ({

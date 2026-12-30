@@ -352,8 +352,8 @@ function renderLaneRow(
         .bg(inFamily ? t.familyFill : t.cardBg)
         .when(inFamily, (el) => el.border_l(2).border_color(t.familyHighlight))
         .when(!inFamily && hasDiscrepancy, (el) => el.border_l(2).border_color(t.discrepancy))
-        .when(!(inFamily || hasDiscrepancy) && card.urgent, (el) =>
-          el.border_l(2).border_color(t.urgent),
+        .when(!(inFamily || hasDiscrepancy) && card.flag !== null, (el) =>
+          el.border_l(2).border_color(t.cardFlag),
         )
         .when(dimmed, (el) => el.opacity(0.42))
         .cursor_pointer()
