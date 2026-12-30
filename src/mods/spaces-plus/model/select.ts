@@ -3,7 +3,7 @@
  * Imports ONLY types from `./types.ts`; zero `herdr` or `gpui-kit` dependencies.
  */
 
-import { decisionStations } from './factory.ts';
+import { decisionStations } from './factory/totals.ts';
 import { cardIdentityKey } from './family.ts';
 import type {
   AgentStatus,

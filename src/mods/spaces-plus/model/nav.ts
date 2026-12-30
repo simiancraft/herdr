@@ -4,7 +4,7 @@
  * `herdr`, `gpui-kit`, or `gpui-base` dependencies so `bun test` runs cleanly.
  */
 
-import { defaultCollapsedPhases } from './factory.ts';
+import { defaultCollapsedPhases } from './factory/routes.ts';
 import type { SnapshotIndex } from './select.ts';
 import { activeFactory } from './select.ts';
 import type {

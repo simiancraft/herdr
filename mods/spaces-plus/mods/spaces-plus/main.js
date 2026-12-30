@@ -2949,999 +2949,7 @@ function computeFamily(factory, familyKey) {
   };
 }
 
-// src/mods/spaces-plus/model/kind.ts
-var ISSUE_TYPE_MAP = {
-  feature: "feature",
-  enhancement: "feature",
-  story: "feature",
-  epic: "feature",
-  bug: "fix",
-  fix: "fix",
-  defect: "fix",
-  incident: "fix",
-  regression: "fix",
-  test: "test",
-  tests: "test",
-  testing: "test",
-  qa: "test",
-  refactor: "refactor",
-  refactoring: "refactor",
-  cleanup: "refactor",
-  "tech-debt": "refactor",
-  "tech debt": "refactor",
-  docs: "docs",
-  doc: "docs",
-  documentation: "docs"
-};
-var LABEL_TERM_MAP = {
-  ...ISSUE_TYPE_MAP,
-  feat: "feature",
-  bugfix: "fix",
-  hotfix: "fix"
-};
-var TITLE_PREFIX_MAP = {
-  feat: "feature",
-  feature: "feature",
-  fix: "fix",
-  bug: "fix",
-  bugfix: "fix",
-  hotfix: "fix",
-  test: "test",
-  tests: "test",
-  refactor: "refactor",
-  docs: "docs",
-  doc: "docs"
-};
-var LABEL_PREFIX_PATTERN = /^(?:type|kind|category|issue-type)\s*[:/]\s*(.+)$/i;
-var TITLE_PREFIX_PATTERN = /^([a-z]+)(?:\([^)\r\n]+\))?!?:/i;
-function normalizeToken(raw) {
-  return raw.trim().toLowerCase().replace(/\s+/g, " ");
-}
-function classifyIssueType(issueType) {
-  if (typeof issueType !== "string") return null;
-  const normalized = normalizeToken(issueType);
-  if (normalized.length === 0) return null;
-  return ISSUE_TYPE_MAP[normalized] ?? null;
-}
-function classifySingleLabel(rawLabel) {
-  const trimmed = rawLabel.trim();
-  if (trimmed.length === 0) return null;
-  const prefixed = LABEL_PREFIX_PATTERN.exec(trimmed);
-  const candidate = prefixed?.[1] ?? trimmed;
-  const normalized = normalizeToken(candidate);
-  return LABEL_TERM_MAP[normalized] ?? null;
-}
-function classifyLabels(labels) {
-  if (!labels || labels.length === 0) {
-    return { kind: null, conflict: false };
-  }
-  const found = /* @__PURE__ */ new Set();
-  for (const label of labels) {
-    const kind = classifySingleLabel(label);
-    if (kind !== null) {
-      found.add(kind);
-    }
-  }
-  if (found.size === 0) {
-    return { kind: null, conflict: false };
-  }
-  if (found.size > 1) {
-    return { kind: null, conflict: true };
-  }
-  const [only] = found;
-  return { kind: only ?? null, conflict: false };
-}
-function classifyTitle(title) {
-  if (typeof title !== "string") return null;
-  const trimmed = title.trimStart();
-  if (trimmed.length === 0) return null;
-  const match = TITLE_PREFIX_PATTERN.exec(trimmed);
-  const prefix = match?.[1];
-  if (!prefix) return null;
-  return TITLE_PREFIX_MAP[prefix.toLowerCase()] ?? null;
-}
-function classifyIssueKind(input) {
-  const labelOutcome = classifyLabels(input.labels);
-  if (labelOutcome.conflict) {
-    return { kind: "unknown", kindSource: null, conflict: true };
-  }
-  const issueTypeKind = classifyIssueType(input.issueType);
-  const labelKind = labelOutcome.kind;
-  const titleKind = classifyTitle(input.title);
-  const candidates = [];
-  if (issueTypeKind !== null) {
-    candidates.push({ kind: issueTypeKind, source: "issue-type" });
-  }
-  if (labelKind !== null) {
-    candidates.push({ kind: labelKind, source: "label" });
-  }
-  if (titleKind !== null) {
-    candidates.push({ kind: titleKind, source: "title-prefix" });
-  }
-  const first = candidates[0];
-  if (!first) {
-    return { kind: "unknown", kindSource: null, conflict: false };
-  }
-  for (let i = 1; i < candidates.length; i += 1) {
-    const candidate = candidates[i];
-    if (candidate && candidate.kind !== first.kind) {
-      return { kind: "unknown", kindSource: null, conflict: true };
-    }
-  }
-  return { kind: first.kind, kindSource: first.source, conflict: false };
-}
-
-// src/mods/spaces-plus/model/factory.ts
-function beginFactoryLoad(state) {
-  switch (state.kind) {
-    case "never-loaded":
-    case "failed":
-      return { kind: "loading", previous: null };
-    case "loading":
-      return { kind: "loading", previous: state.previous };
-    case "ready":
-    case "stale":
-      return { kind: "loading", previous: state.current };
-  }
-}
-function completeFactoryLoad(factory, fetchedAtMs) {
-  return {
-    kind: "ready",
-    current: { factory, fetchedAtMs }
-  };
-}
-function failFactoryLoad(state, failure) {
-  switch (state.kind) {
-    case "ready":
-    case "stale":
-      return { kind: "stale", current: state.current, failure };
-    case "loading":
-      if (state.previous !== null) {
-        return { kind: "stale", current: state.previous, failure };
-      }
-      return { kind: "failed", failure };
-    case "never-loaded":
-    case "failed":
-      return { kind: "failed", failure };
-  }
-}
-function isRecord4(value) {
-  return typeof value === "object" && value !== null && !Array.isArray(value);
-}
-function asString(value) {
-  return typeof value === "string" ? value : null;
-}
-function asNonEmptyString(value) {
-  if (typeof value !== "string") return null;
-  const trimmed = value.trim();
-  return trimmed.length > 0 ? trimmed : null;
-}
-function asFiniteNumber(value) {
-  return typeof value === "number" && Number.isFinite(value) ? value : null;
-}
-function asArray(value) {
-  return Array.isArray(value) ? value : [];
-}
-function parseTimestampMs(value) {
-  if (typeof value === "number" && Number.isFinite(value)) {
-    return value;
-  }
-  if (typeof value === "string") {
-    const trimmed = value.trim();
-    if (trimmed.length === 0) return null;
-    const parsed = Date.parse(trimmed);
-    return Number.isFinite(parsed) ? parsed : null;
-  }
-  return null;
-}
-function extractProjectV2(page) {
-  if (!isRecord4(page)) return null;
-  if (isRecord4(page.projectV2)) {
-    return page.projectV2;
-  }
-  const root = isRecord4(page.data) ? page.data : page;
-  if (isRecord4(root.projectV2)) {
-    return root.projectV2;
-  }
-  if (isRecord4(root.organization) && isRecord4(root.organization.projectV2)) {
-    return root.organization.projectV2;
-  }
-  if (isRecord4(root.user) && isRecord4(root.user.projectV2)) {
-    return root.user.projectV2;
-  }
-  return null;
-}
-function normalizeStatusKey(raw) {
-  return raw.trim().replace(/\s+/g, " ").toLowerCase();
-}
-function stripLeadingEmoji(raw) {
-  return raw.replace(/^[^\p{L}\p{N}]+/u, "").trim().replace(/\s+/g, " ").toLowerCase();
-}
-function slugify(raw) {
-  const slug = raw.trim().toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/^-+|-+$/g, "");
-  return slug.length > 0 ? slug : "status";
-}
-function phaseToColumn(phaseKey) {
-  switch (phaseKey) {
-    case "carving":
-    case "waits":
-      return "carving";
-    case "panel":
-    case "human":
-    case "dead-letters":
-    case "board-only":
-      return "decisions";
-    case "appraisal":
-    case "ready":
-    case "work":
-    case "review":
-    case "landing":
-    case "terminal":
-      return "delivery";
-    default:
-      return "delivery";
-  }
-}
-function indexBlueprintLanes(lanes) {
-  const byKey = /* @__PURE__ */ new Map();
-  const byLabel = /* @__PURE__ */ new Map();
-  const byName = /* @__PURE__ */ new Map();
-  const byStripped = /* @__PURE__ */ new Map();
-  for (const lane of lanes) {
-    byKey.set(lane.key, lane);
-    const labelKey = normalizeStatusKey(lane.label);
-    if (labelKey.length > 0 && !byLabel.has(labelKey)) {
-      byLabel.set(labelKey, lane);
-    }
-    const nameKey = normalizeStatusKey(lane.name);
-    if (nameKey.length > 0 && !byName.has(nameKey)) {
-      byName.set(nameKey, lane);
-    }
-    const strippedName = stripLeadingEmoji(lane.name);
-    if (strippedName.length > 0 && !byStripped.has(strippedName)) {
-      byStripped.set(strippedName, lane);
-    }
-    const strippedLabel = stripLeadingEmoji(lane.label);
-    if (strippedLabel.length > 0 && !byStripped.has(strippedLabel)) {
-      byStripped.set(strippedLabel, lane);
-    }
-  }
-  return { byKey, byLabel, byName, byStripped };
-}
-function matchBlueprintLane(optionName, index, matchedKeys) {
-  const normalized = normalizeStatusKey(optionName);
-  if (normalized.length === 0) return null;
-  const byLabel = index.byLabel.get(normalized);
-  if (byLabel && !matchedKeys.has(byLabel.key)) {
-    return byLabel;
-  }
-  const byName = index.byName.get(normalized);
-  if (byName && !matchedKeys.has(byName.key)) {
-    return byName;
-  }
-  const stripped = stripLeadingEmoji(optionName);
-  if (stripped.length > 0) {
-    const byStripped = index.byStripped.get(stripped);
-    if (byStripped && !matchedKeys.has(byStripped.key)) {
-      return byStripped;
-    }
-  }
-  return null;
-}
-function parseTrackerState(raw, isPullRequest) {
-  const str = asNonEmptyString(raw);
-  if (str === null) return "unknown";
-  const upper = str.toUpperCase();
-  if (upper === "OPEN") return "open";
-  if (upper === "CLOSED") return "closed";
-  if (isPullRequest && upper === "MERGED") return "closed";
-  return "unknown";
-}
-function extractLabelNames(labelsField) {
-  if (!isRecord4(labelsField)) return [];
-  const names = [];
-  for (const node of asArray(labelsField.nodes)) {
-    if (!isRecord4(node)) continue;
-    const name = asNonEmptyString(node.name);
-    if (name !== null) {
-      names.push(name);
-    }
-  }
-  return names;
-}
-function extractBlockedBy(blockedByField) {
-  if (!isRecord4(blockedByField)) return { keys: [], total: null };
-  const seen = /* @__PURE__ */ new Set();
-  const keys = [];
-  for (const node of asArray(blockedByField.nodes)) {
-    if (!isRecord4(node)) continue;
-    const num = asFiniteNumber(node.number);
-    const repo = isRecord4(node.repository) ? asNonEmptyString(node.repository.nameWithOwner) : null;
-    if (num === null || repo === null) continue;
-    const key = cardRefKey(repo, num);
-    if (key !== null && !seen.has(key)) {
-      seen.add(key);
-      keys.push(key);
-    }
-  }
-  const rawTotal = blockedByField.totalCount;
-  const total = typeof rawTotal === "number" && Number.isInteger(rawTotal) && rawTotal >= 0 ? rawTotal : null;
-  return { keys, total };
-}
-function extractLinkedPr(prRefsField) {
-  if (!isRecord4(prRefsField)) {
-    return { prNumber: null, prUrl: null };
-  }
-  for (const node of asArray(prRefsField.nodes)) {
-    if (!isRecord4(node)) continue;
-    const num = asFiniteNumber(node.number);
-    if (num !== null) {
-      return { prNumber: num, prUrl: asNonEmptyString(node.url) };
-    }
-  }
-  return { prNumber: null, prUrl: null };
-}
-function extractRepoFromUrl(url) {
-  const match = /^https?:\/\/[^/]+\/([^/]+\/[^/]+)\/(?:issues|pull)\/\d+/i.exec(url);
-  return match?.[1] ?? null;
-}
-function extractBoardOwner(url) {
-  const match = /^https?:\/\/[^/]+\/(?:orgs|users)\/([^/]+)\/projects\/(\d+)/i.exec(url);
-  if (match?.[1] && match[2]) {
-    return `${match[1]}/projects/${match[2]}`;
-  }
-  return null;
-}
-function deriveFactoryId(boardUrl, boardTitle) {
-  const ownerProj = extractBoardOwner(boardUrl);
-  if (ownerProj !== null) {
-    return `factory:${ownerProj}`;
-  }
-  return `factory:${slugify(boardTitle)}`;
-}
-function deriveRepository(cards, boardUrl, boardTitle) {
-  const repos = /* @__PURE__ */ new Set();
-  for (const card of cards) {
-    const repo = card.repository ?? (card.url !== null ? extractRepoFromUrl(card.url) : null);
-    if (repo !== null) {
-      repos.add(repo);
-    }
-  }
-  if (repos.size === 1) {
-    const [only] = repos;
-    if (only) return only;
-  }
-  const ownerMatch = /^https?:\/\/[^/]+\/(?:orgs|users)\/([^/]+)\/projects\/\d+/i.exec(boardUrl);
-  if (ownerMatch?.[1]) {
-    return repos.size > 1 ? `${ownerMatch[1]} (${repos.size} repos)` : ownerMatch[1];
-  }
-  return boardTitle;
-}
-function formatBlueprintVersion(blueprint) {
-  const machine = blueprint.source.machine.slice(0, 8);
-  const lanes = blueprint.source.lanes.slice(0, 8);
-  return `burndown (${machine}/${lanes})`;
-}
-function buildFactorySnapshot(pages, blueprint, fetchedAtMs, options) {
-  if (pages.length === 0) {
-    throw new Error("Incomplete board read: no pages received.");
-  }
-  let boardTitle = "GitHub Project";
-  let hasBoardTitle = false;
-  let boardUrl = "";
-  let boardUpdatedAtMs = null;
-  let lastTotalCount = null;
-  const boardStatusOptions = [];
-  const seenOptionKeys = /* @__PURE__ */ new Set();
-  const rawItems = [];
-  const seenItemIds = /* @__PURE__ */ new Set();
-  for (let pageIdx = 0; pageIdx < pages.length; pageIdx += 1) {
-    const page = pages[pageIdx];
-    const projectV2 = extractProjectV2(page);
-    if (!projectV2) {
-      throw new Error(`Incomplete board read: page ${pageIdx + 1} is missing projectV2 data.`);
-    }
-    if (!hasBoardTitle) {
-      const title = asNonEmptyString(projectV2.title);
-      if (title !== null) {
-        boardTitle = title;
-        hasBoardTitle = true;
-      }
-    }
-    if (boardUrl.length === 0) {
-      const url = asNonEmptyString(projectV2.url);
-      if (url !== null) {
-        boardUrl = url;
-      }
-    }
-    if (boardUpdatedAtMs === null) {
-      boardUpdatedAtMs = parseTimestampMs(projectV2.updatedAt);
-    }
-    if (isRecord4(projectV2.fields)) {
-      for (const fieldNode of asArray(projectV2.fields.nodes)) {
-        if (!isRecord4(fieldNode)) continue;
-        if (asNonEmptyString(fieldNode.name) !== "Status") continue;
-        for (const opt of asArray(fieldNode.options)) {
-          if (!isRecord4(opt)) continue;
-          const optName = asNonEmptyString(opt.name);
-          if (optName === null) continue;
-          const key = normalizeStatusKey(optName);
-          if (!seenOptionKeys.has(key)) {
-            seenOptionKeys.add(key);
-            boardStatusOptions.push(optName);
-          }
-        }
-      }
-    }
-    if (!isRecord4(projectV2.items)) {
-      throw new Error(`Incomplete board read: page ${pageIdx + 1} is missing items.`);
-    }
-    const pageTotal = projectV2.items.totalCount;
-    if (typeof pageTotal !== "number" || !Number.isInteger(pageTotal) || pageTotal < 0) {
-      throw new Error(
-        `Incomplete board read: page ${pageIdx + 1} is missing a valid items.totalCount.`
-      );
-    }
-    lastTotalCount = pageTotal;
-    if (!Array.isArray(projectV2.items.nodes)) {
-      throw new Error(`Incomplete board read: page ${pageIdx + 1} items.nodes is not an array.`);
-    }
-    for (const itemNode of projectV2.items.nodes) {
-      if (!isRecord4(itemNode)) {
-        throw new Error(
-          `Incomplete board read: page ${pageIdx + 1} contains a null or malformed item.`
-        );
-      }
-      const itemId = asNonEmptyString(itemNode.id);
-      if (itemId !== null) {
-        if (seenItemIds.has(itemId)) continue;
-        seenItemIds.add(itemId);
-      }
-      rawItems.push(itemNode);
-    }
-  }
-  if (lastTotalCount === null || rawItems.length !== lastTotalCount) {
-    throw new Error(
-      `Incomplete board read: received ${rawItems.length} cards, expected totalCount ${String(lastTotalCount)}.`
-    );
-  }
-  const laneIndex = indexBlueprintLanes(blueprint.lanes);
-  const matchedLaneKeys = /* @__PURE__ */ new Set();
-  const usedStationIds = /* @__PURE__ */ new Set();
-  const stations = [];
-  const stationById = /* @__PURE__ */ new Map();
-  const boardStationLookup = /* @__PURE__ */ new Map();
-  const boardStationStrippedLookup = /* @__PURE__ */ new Map();
-  const boardOnlyLabels = [];
-  const blueprintOnlyLabels = [];
-  for (const optionName of boardStatusOptions) {
-    const matchedLane = matchBlueprintLane(optionName, laneIndex, matchedLaneKeys);
-    let station;
-    if (matchedLane !== null) {
-      matchedLaneKeys.add(matchedLane.key);
-      usedStationIds.add(matchedLane.key);
-      const exits = blueprint.edges.filter((edge) => edge.from === matchedLane.key).map((edge) => ({
-        toStationId: edge.to,
-        label: laneIndex.byKey.get(edge.to)?.name ?? edge.to,
-        condition: edge.guard !== null && edge.guard.length > 0 ? `${edge.event} (${edge.guard})` : edge.event
-      }));
-      station = {
-        id: matchedLane.key,
-        code: matchedLane.key,
-        label: matchedLane.name,
-        phaseId: `phase-${matchedLane.phase}`,
-        column: phaseToColumn(matchedLane.phase),
-        presence: "board-and-blueprint",
-        role: matchedLane.role,
-        cardIds: [],
-        oldestPlacedAtMs: null,
-        exits,
-        metrics: { arrivals: null, departures: null, retries: null, waitingShare: null }
-      };
-    } else {
-      const baseSlug = slugify(optionName);
-      let candidateId = `board:${baseSlug}`;
-      let suffix = 2;
-      while (usedStationIds.has(candidateId)) {
-        candidateId = `board:${baseSlug}-${suffix}`;
-        suffix += 1;
-      }
-      usedStationIds.add(candidateId);
-      boardOnlyLabels.push(optionName);
-      const presence = "board-only";
-      station = {
-        id: candidateId,
-        code: "B",
-        label: optionName,
-        phaseId: "phase-board-only",
-        column: "decisions",
-        presence,
-        role: "work",
-        cardIds: [],
-        oldestPlacedAtMs: null,
-        exits: [],
-        metrics: { arrivals: null, departures: null, retries: null, waitingShare: null }
-      };
-    }
-    stations.push(station);
-    stationById.set(station.id, station);
-    const normalizedOption = normalizeStatusKey(optionName);
-    if (normalizedOption.length > 0 && !boardStationLookup.has(normalizedOption)) {
-      boardStationLookup.set(normalizedOption, station.id);
-    }
-    const normalizedLabel = normalizeStatusKey(station.label);
-    if (normalizedLabel.length > 0 && !boardStationLookup.has(normalizedLabel)) {
-      boardStationLookup.set(normalizedLabel, station.id);
-    }
-    const strippedOption = stripLeadingEmoji(optionName);
-    if (strippedOption.length > 0 && !boardStationStrippedLookup.has(strippedOption)) {
-      boardStationStrippedLookup.set(strippedOption, station.id);
-    }
-  }
-  for (const lane of blueprint.lanes) {
-    if (matchedLaneKeys.has(lane.key)) continue;
-    blueprintOnlyLabels.push(lane.name);
-    const station = {
-      id: lane.key,
-      code: lane.key,
-      label: lane.name,
-      phaseId: `phase-${lane.phase}`,
-      column: phaseToColumn(lane.phase),
-      presence: "blueprint-only",
-      role: lane.role,
-      cardIds: [],
-      oldestPlacedAtMs: null,
-      exits: [],
-      metrics: { arrivals: null, departures: null, retries: null, waitingShare: null }
-    };
-    stations.push(station);
-    stationById.set(station.id, station);
-  }
-  const cards = [];
-  const unclassifiedCardIds = [];
-  for (let idx = 0; idx < rawItems.length; idx += 1) {
-    const item = rawItems[idx];
-    if (!item) continue;
-    const itemId = asNonEmptyString(item.id) ?? `item-${idx + 1}`;
-    const statusObj = isRecord4(item.status) ? item.status : isRecord4(item.fieldValueByName) ? item.fieldValueByName : null;
-    const statusName = statusObj ? asNonEmptyString(statusObj.name) : null;
-    const placedAtMs = statusObj ? parseTimestampMs(statusObj.updatedAt) : null;
-    let stationId = null;
-    if (statusName !== null) {
-      const normalized = normalizeStatusKey(statusName);
-      const exactMatch = boardStationLookup.get(normalized);
-      if (exactMatch !== void 0) {
-        stationId = exactMatch;
-      } else {
-        const stripped = stripLeadingEmoji(statusName);
-        if (stripped.length > 0) {
-          stationId = boardStationStrippedLookup.get(stripped) ?? null;
-        }
-      }
-    }
-    const content = isRecord4(item.content) ? item.content : null;
-    const typename = content ? asString(content.__typename) : null;
-    const rawItemType = asNonEmptyString(item.type)?.toUpperCase() ?? null;
-    let itemType = "redacted";
-    let repository = null;
-    let number = null;
-    let title = "Not visible to this account";
-    let url = null;
-    let trackerState = "unknown";
-    let issueType = null;
-    let labels = [];
-    let parentRepository = null;
-    let parentNumber = null;
-    let childrenReported = null;
-    let blockedByKeys = [];
-    let blockedByTotal = null;
-    let prNumber = null;
-    let prUrl = null;
-    if (content !== null && typename === "Issue") {
-      itemType = "issue";
-      number = asFiniteNumber(content.number);
-      title = asNonEmptyString(content.title) ?? (number !== null ? `Issue #${number}` : "Untitled issue");
-      url = asNonEmptyString(content.url);
-      repository = (isRecord4(content.repository) ? asNonEmptyString(content.repository.nameWithOwner) : null) ?? (url !== null ? extractRepoFromUrl(url) : null);
-      trackerState = parseTrackerState(content.state, false);
-      issueType = isRecord4(content.issueType) ? asNonEmptyString(content.issueType.name) : null;
-      labels = extractLabelNames(content.labels);
-      if (isRecord4(content.parent)) {
-        const reportedParentNum = asFiniteNumber(content.parent.number);
-        const reportedParentRepo = isRecord4(content.parent.repository) ? asNonEmptyString(content.parent.repository.nameWithOwner) : null;
-        if (reportedParentNum !== null && reportedParentRepo !== null) {
-          parentNumber = reportedParentNum;
-          parentRepository = reportedParentRepo;
-        }
-      }
-      childrenReported = isRecord4(content.subIssuesSummary) ? asFiniteNumber(content.subIssuesSummary.total) : null;
-      const blockedBy = extractBlockedBy(content.blockedBy);
-      blockedByKeys = blockedBy.keys;
-      blockedByTotal = blockedBy.total;
-      const linkedPr = extractLinkedPr(content.closedByPullRequestsReferences);
-      prNumber = linkedPr.prNumber;
-      prUrl = linkedPr.prUrl;
-    } else if (content !== null && typename === "PullRequest") {
-      itemType = "pull-request";
-      number = asFiniteNumber(content.number);
-      title = asNonEmptyString(content.title) ?? (number !== null ? `PR #${number}` : "Untitled pull request");
-      url = asNonEmptyString(content.url);
-      repository = (isRecord4(content.repository) ? asNonEmptyString(content.repository.nameWithOwner) : null) ?? (url !== null ? extractRepoFromUrl(url) : null);
-      trackerState = parseTrackerState(content.state, true);
-      labels = extractLabelNames(content.labels);
-    } else if (content !== null && (typename === "DraftIssue" || rawItemType === "DRAFT_ISSUE")) {
-      itemType = "draft";
-      title = asNonEmptyString(content.title) ?? "Draft item";
-    } else {
-      itemType = "redacted";
-      title = "Not visible to this account";
-    }
-    const kindResult = classifyIssueKind({ issueType, labels, title });
-    const targetStation = stationId !== null ? stationById.get(stationId) : void 0;
-    let discrepancy = null;
-    if (targetStation !== void 0) {
-      targetStation.cardIds.push(itemId);
-      if (placedAtMs !== null) {
-        if (targetStation.oldestPlacedAtMs === null || placedAtMs < targetStation.oldestPlacedAtMs) {
-          targetStation.oldestPlacedAtMs = placedAtMs;
-        }
-      }
-      if (trackerState === "closed" && targetStation.role !== "done") {
-        discrepancy = "Closed in tracker while recorded outside Done";
-      } else if (trackerState === "open" && targetStation.role === "done") {
-        discrepancy = "Open in tracker while recorded in Done";
-      }
-    } else {
-      stationId = null;
-      unclassifiedCardIds.push(itemId);
-    }
-    const flag = discrepancy !== null ? "discrepancy" : targetStation?.role === "decision" ? "decision" : targetStation?.role === "dlq" ? "dead-letter" : null;
-    cards.push({
-      id: itemId,
-      itemType,
-      repository,
-      number,
-      title,
-      kind: kindResult.kind,
-      kindSource: kindResult.kindSource,
-      stationId,
-      trackerState,
-      discrepancy,
-      flag,
-      isParent: false,
-      parentRepository,
-      parentNumber,
-      childKeys: [],
-      childrenReported,
-      blockedByKeys,
-      blockedByTotal,
-      waitReason: null,
-      placedAtMs,
-      seatLabel: null,
-      bodyId: null,
-      worktreePath: null,
-      prNumber,
-      prUrl,
-      url,
-      latestEvidence: null
-    });
-  }
-  const childrenByParent = /* @__PURE__ */ new Map();
-  const childSetByParent = /* @__PURE__ */ new Map();
-  for (const card of cards) {
-    const parentKey = cardParentKey(card);
-    const childKey = cardIdentityKey(card);
-    if (parentKey === null || childKey === null || childKey === parentKey) continue;
-    let list = childrenByParent.get(parentKey);
-    let seen = childSetByParent.get(parentKey);
-    if (!(list && seen)) {
-      list = [];
-      seen = /* @__PURE__ */ new Set();
-      childrenByParent.set(parentKey, list);
-      childSetByParent.set(parentKey, seen);
-    }
-    if (!seen.has(childKey)) {
-      seen.add(childKey);
-      list.push(childKey);
-    }
-  }
-  for (const card of cards) {
-    const selfKey = cardIdentityKey(card);
-    if (selfKey !== null) {
-      const linked = childrenByParent.get(selfKey);
-      if (linked) {
-        card.childKeys = [...linked];
-      }
-    }
-    card.isParent = card.childKeys.length > 0 || card.childrenReported !== null && card.childrenReported > 0;
-  }
-  const phases = [];
-  const coveredPhaseIds = /* @__PURE__ */ new Set();
-  for (const bpPhase of blueprint.phases) {
-    const phaseId = `phase-${bpPhase.key}`;
-    coveredPhaseIds.add(phaseId);
-    const stationIds = stations.filter((s) => s.phaseId === phaseId).map((s) => s.id);
-    phases.push({
-      id: phaseId,
-      label: bpPhase.label,
-      column: phaseToColumn(bpPhase.key),
-      stationIds,
-      collapsedByDefault: bpPhase.key === "terminal"
-    });
-  }
-  const boardOnlyStationIds = stations.filter((s) => s.phaseId === "phase-board-only").map((s) => s.id);
-  if (boardOnlyStationIds.length > 0) {
-    coveredPhaseIds.add("phase-board-only");
-    phases.push({
-      id: "phase-board-only",
-      label: "Board-only statuses",
-      column: "decisions",
-      stationIds: boardOnlyStationIds,
-      collapsedByDefault: false
-    });
-  }
-  for (const station of stations) {
-    if (coveredPhaseIds.has(station.phaseId)) continue;
-    coveredPhaseIds.add(station.phaseId);
-    phases.push({
-      id: station.phaseId,
-      label: station.phaseId.replace(/^phase-/, ""),
-      column: station.column,
-      stationIds: stations.filter((s) => s.phaseId === station.phaseId).map((s) => s.id),
-      collapsedByDefault: false
-    });
-  }
-  let decisionCount = 0;
-  for (const station of stations) {
-    if (station.role === "decision") {
-      decisionCount += station.cardIds.length;
-    }
-  }
-  let discrepancyCount = 0;
-  for (const card of cards) {
-    if (card.discrepancy !== null) {
-      discrepancyCount += 1;
-    }
-  }
-  let blueprintMismatchNote = null;
-  if (blueprintOnlyLabels.length > 0 && boardOnlyLabels.length > 0) {
-    blueprintMismatchNote = `Board lacks blueprint lane(s): ${blueprintOnlyLabels.join(", ")}; board-only status(es): ${boardOnlyLabels.join(", ")}`;
-  } else if (blueprintOnlyLabels.length > 0) {
-    blueprintMismatchNote = `Board lacks blueprint lane(s): ${blueprintOnlyLabels.join(", ")}`;
-  } else if (boardOnlyLabels.length > 0) {
-    blueprintMismatchNote = `Board has extra status(es) not in blueprint: ${boardOnlyLabels.join(", ")}`;
-  }
-  return {
-    id: options?.id ?? deriveFactoryId(boardUrl, boardTitle),
-    name: boardTitle,
-    repository: deriveRepository(cards, boardUrl, boardTitle),
-    boardLabel: boardUrl.length > 0 ? boardUrl : boardTitle,
-    blueprintVersion: formatBlueprintVersion(blueprint),
-    blueprintMismatchNote,
-    sourceLabel: options?.sourceLabel ?? "GitHub Projects v2",
-    refreshedAtMs: fetchedAtMs,
-    boardUpdatedAtMs,
-    staleError: null,
-    lineState: "unknown",
-    pauseReason: null,
-    driverLabel: null,
-    workforceOccupied: null,
-    workforceCapacity: null,
-    phases,
-    stations,
-    cards,
-    unclassifiedCardIds,
-    decisionCount,
-    discrepancyCount
-  };
-}
-function stationView(factory, station, options) {
-  let cards;
-  if (options.cardsByStation !== void 0) {
-    cards = options.cardsByStation.get(station.id) ?? [];
-  } else if (station.cardIds.length === 0) {
-    cards = [];
-  } else {
-    const cardById = /* @__PURE__ */ new Map();
-    for (const card of factory.cards) {
-      cardById.set(card.id, card);
-    }
-    const resolved = [];
-    for (const id of station.cardIds) {
-      const card = cardById.get(id);
-      if (card !== void 0) {
-        resolved.push(card);
-      }
-    }
-    cards = resolved;
-  }
-  const family = options.family ?? null;
-  const parentIssueId = family?.parentIssueId ?? null;
-  const familyChildIds = family !== null ? new Set(family.childIssueIds) : null;
-  let familyCount = 0;
-  let hasParent = false;
-  let discrepancies = 0;
-  for (const card of cards) {
-    if (card.discrepancy !== null) {
-      discrepancies += 1;
-    }
-    if (family !== null) {
-      if (parentIssueId !== null && card.id === parentIssueId) {
-        hasParent = true;
-      } else if (familyChildIds?.has(card.id)) {
-        familyCount += 1;
-      }
-    }
-  }
-  const maxShown = Math.max(0, Math.floor(options.limit));
-  const selectedId = options.selectedCardId ?? null;
-  const shown = [];
-  const pickedIds = /* @__PURE__ */ new Set();
-  if (selectedId !== null && maxShown > 0) {
-    for (const card of cards) {
-      if (card.id === selectedId) {
-        shown.push(card);
-        pickedIds.add(card.id);
-        break;
-      }
-    }
-  }
-  if (family !== null && shown.length < maxShown) {
-    for (const card of cards) {
-      if (shown.length >= maxShown) break;
-      if (pickedIds.has(card.id)) continue;
-      const isParentCard = parentIssueId !== null && card.id === parentIssueId;
-      const isChildCard = familyChildIds?.has(card.id) ?? false;
-      if (isParentCard || isChildCard) {
-        shown.push(card);
-        pickedIds.add(card.id);
-      }
-    }
-  }
-  if (shown.length < maxShown) {
-    for (const card of cards) {
-      if (shown.length >= maxShown) break;
-      if (pickedIds.has(card.id)) continue;
-      shown.push(card);
-      pickedIds.add(card.id);
-    }
-  }
-  return {
-    cards,
-    shown,
-    remainder: Math.max(0, cards.length - shown.length),
-    familyCount,
-    hasParent,
-    discrepancies
-  };
-}
-function filterLane(cards, query, searchTextById) {
-  const normalized = query.trim().toLowerCase();
-  if (normalized.length === 0) {
-    return [...cards];
-  }
-  const out = [];
-  for (const card of cards) {
-    const precomputed = searchTextById?.get(card.id);
-    if (precomputed !== void 0) {
-      if (precomputed.includes(normalized)) {
-        out.push(card);
-      }
-      continue;
-    }
-    const numText = card.number !== null ? `#${card.number}` : card.itemType === "draft" ? "draft" : "";
-    if (numText.length > 0 && numText.includes(normalized) || card.title.toLowerCase().includes(normalized) || (card.waitReason?.toLowerCase().includes(normalized) ?? false)) {
-      out.push(card);
-    }
-  }
-  return out;
-}
-var STATION_QUEUE_TARGET_H = 160;
-var STATION_QUEUE_ONE_ROW_H = 48;
-var STATION_QUEUE_SHORT_FLOOR_H = 64;
-var STATION_HEADER_H = 65;
-var STATION_SUMMARY_MIN_H = 60;
-var STATION_SUMMARY_COMPACT_H = 84;
-var STATION_SUMMARY_FEW_EXITS_H = 156;
-var STATION_SUMMARY_MANY_EXITS_MAX_H = 240;
-var STATION_SUMMARY_MANY_EXITS_THRESHOLD = 4;
-var STATION_SUMMARY_DIVIDER_H = 1;
-var STATION_SEARCH_BAR_H = 77;
-var STATION_QUEUE_PADDING_H = 16;
-function computeStationQueueHeight(input) {
-  const safeCanvasH = Math.max(0, Math.floor(input.canvasHeight));
-  const fixedHeight = STATION_HEADER_H + STATION_SEARCH_BAR_H + STATION_QUEUE_PADDING_H;
-  const room = Math.max(0, safeCanvasH - fixedHeight);
-  let desiredSummary = 0;
-  if (input.hasStation) {
-    if (input.exitCount >= STATION_SUMMARY_MANY_EXITS_THRESHOLD) {
-      desiredSummary = STATION_SUMMARY_MANY_EXITS_MAX_H;
-    } else if (input.hasPresenceNote || input.exitCount > 0) {
-      desiredSummary = STATION_SUMMARY_FEW_EXITS_H;
-    } else {
-      desiredSummary = STATION_SUMMARY_COMPACT_H;
-    }
-  }
-  const minSummaryRoom = STATION_SUMMARY_MIN_H + STATION_SUMMARY_DIVIDER_H + STATION_QUEUE_ONE_ROW_H;
-  const maxSummaryPreservingTarget = Math.max(
-    0,
-    room - STATION_SUMMARY_DIVIDER_H - STATION_QUEUE_TARGET_H
-  );
-  const summaryCap = desiredSummary > 0 && room >= minSummaryRoom ? Math.min(desiredSummary, Math.max(STATION_SUMMARY_MIN_H, maxSummaryPreservingTarget)) : 0;
-  const dividerH = summaryCap > 0 ? STATION_SUMMARY_DIVIDER_H : 0;
-  const availableHeight = Math.max(0, room - summaryCap - dividerH);
-  const listHeight = availableHeight === 0 ? 0 : Math.min(
-    availableHeight,
-    Math.max(
-      Math.min(STATION_QUEUE_SHORT_FLOOR_H, availableHeight),
-      input.totalContentHeight
-    )
-  );
-  return {
-    fixedHeight,
-    summaryCap,
-    availableHeight,
-    listHeight
-  };
-}
-var BOARD_CONFIG_HEADER_H = 46;
-var BOARD_CONFIG_FOOTER_H = 52;
-var BOARD_CONFIG_CHROME_EXTRAS_H = 4;
-var BOARD_CONFIG_NATURAL_BODY_H = 264;
-function computeBoardConfigLayout(canvasHeight) {
-  const safeCanvasH = Math.max(0, Math.floor(canvasHeight));
-  const outerPadY = safeCanvasH < 360 ? 10 : 20;
-  const maxCardHeight = Math.max(0, safeCanvasH - outerPadY * 2);
-  const fixedChrome = BOARD_CONFIG_HEADER_H + BOARD_CONFIG_FOOTER_H + BOARD_CONFIG_CHROME_EXTRAS_H;
-  const availableBody = Math.max(0, maxCardHeight - fixedChrome);
-  const bodyHeight = Math.min(BOARD_CONFIG_NATURAL_BODY_H, availableBody);
-  const cardHeight = Math.min(maxCardHeight, fixedChrome + bodyHeight);
-  return {
-    outerPadY,
-    headerHeight: BOARD_CONFIG_HEADER_H,
-    bodyHeight,
-    footerHeight: BOARD_CONFIG_FOOTER_H,
-    cardHeight
-  };
-}
-function findLaneAnchorIndex(cards, query, anchorCardId, searchTextById) {
-  if (anchorCardId === null) return -1;
-  const filtered = filterLane(cards, query, searchTextById);
-  return filtered.findIndex((card) => card.id === anchorCardId);
-}
-function factoryTotals(factory) {
-  let placedCards = 0;
-  let doneCards = 0;
-  let decisionCount = 0;
-  for (const station of factory.stations) {
-    const count = station.cardIds.length;
-    placedCards += count;
-    if (station.role === "done") {
-      doneCards += count;
-    } else if (station.role === "decision") {
-      decisionCount += count;
-    }
-  }
-  let closedCards = 0;
-  let discrepancyCount = 0;
-  for (const card of factory.cards) {
-    if (card.trackerState === "closed") {
-      closedCards += 1;
-    }
-    if (card.discrepancy !== null) {
-      discrepancyCount += 1;
-    }
-  }
-  return {
-    totalCards: factory.cards.length,
-    placedCards,
-    unclassifiedCount: factory.unclassifiedCardIds.length,
-    closedCards,
-    doneCards,
-    decisionCount,
-    discrepancyCount
-  };
-}
+// src/mods/spaces-plus/model/factory/routes.ts
 function defaultCollapsedPhases(factory) {
   const collapsed = /* @__PURE__ */ new Set();
   for (const phase of factory.phases) {
@@ -3950,9 +2958,6 @@ function defaultCollapsedPhases(factory) {
     }
   }
   return collapsed;
-}
-function decisionStations(factory) {
-  return factory.stations.filter((station) => station.role === "decision");
 }
 var RIGHT_COLUMN_ORDER = {
   "phase-human": 0,
@@ -4084,51 +3089,6 @@ function selectDiagramEdges(factory, options) {
   }
   return edges;
 }
-var PHASE_HEADER_H = 34;
-var STATION_ROW_H = 32;
-var EMPTY_STRIP_H = 26;
-var PHASE_BODY_PAD_Y = 8;
-function partitionPhaseStations(stations, cardsByStation, selection, family) {
-  const allUnavailable = stations.length > 0 && stations.every((s) => s.presence === "blueprint-only");
-  if (allUnavailable) {
-    return { allUnavailable: true, fullStations: [], emptyStations: [] };
-  }
-  const selectedCardId = selection.kind === "card" ? selection.cardId : null;
-  const familyChildIds = family !== null ? new Set(family.childIssueIds) : null;
-  const parentIssueId = family?.parentIssueId ?? null;
-  const parentStationId = family?.parentStationId ?? null;
-  const fullStations = [];
-  const emptyStations = [];
-  for (const s of stations) {
-    const cards = cardsByStation !== void 0 ? cardsByStation.get(s.id) ?? [] : null;
-    const cardCount = cards !== null ? cards.length : s.cardIds.length;
-    const selected = selection.kind === "station" && selection.stationId === s.id;
-    const containsSelectedCard = selectedCardId !== null && (cards !== null ? cards.some((c) => c.id === selectedCardId) : s.cardIds.includes(selectedCardId));
-    const hasFamilyMatch = family !== null && (parentStationId !== null && parentStationId === s.id || parentIssueId !== null && s.cardIds.includes(parentIssueId) || familyChildIds !== null && s.cardIds.some((id) => familyChildIds.has(id)));
-    if (cardCount > 0 || selected || containsSelectedCard || hasFamilyMatch || s.presence === "board-only" || s.presence === "blueprint-only") {
-      fullStations.push(s);
-    } else {
-      emptyStations.push(s);
-    }
-  }
-  return { allUnavailable: false, fullStations, emptyStations };
-}
-function estimatePhaseBlockHeight(stations, cardsByStation, opts) {
-  const headerPlusBorder = PHASE_HEADER_H + 2;
-  if (opts.collapsed || stations.length === 0) {
-    return headerPlusBorder;
-  }
-  const { allUnavailable, fullStations, emptyStations } = partitionPhaseStations(
-    stations,
-    cardsByStation,
-    opts.selection,
-    opts.family
-  );
-  if (allUnavailable) {
-    return headerPlusBorder;
-  }
-  return headerPlusBorder + PHASE_BODY_PAD_Y + fullStations.length * STATION_ROW_H + (emptyStations.length > 0 ? EMPTY_STRIP_H : 0);
-}
 function resolveStationExitTarget(exit, stationById) {
   const target = stationById.get(exit.toStationId);
   if (target === void 0) {
@@ -4139,30 +3099,43 @@ function resolveStationExitTarget(exit, stationById) {
   }
   return { kind: "station", station: target };
 }
-var FACTORY_REFRESH_INTERVAL_MS = 5 * 60 * 1e3;
-function activeLoadedFactory(state) {
-  switch (state.kind) {
-    case "ready":
-    case "stale":
-      return state.current.factory;
-    case "loading":
-      return state.previous?.factory ?? null;
-    case "never-loaded":
-    case "failed":
-      return null;
+
+// src/mods/spaces-plus/model/factory/totals.ts
+function factoryTotals(factory) {
+  let placedCards = 0;
+  let doneCards = 0;
+  let decisionCount = 0;
+  for (const station of factory.stations) {
+    const count = station.cardIds.length;
+    placedCards += count;
+    if (station.role === "done") {
+      doneCards += count;
+    } else if (station.role === "decision") {
+      decisionCount += count;
+    }
   }
+  let closedCards = 0;
+  let discrepancyCount = 0;
+  for (const card of factory.cards) {
+    if (card.trackerState === "closed") {
+      closedCards += 1;
+    }
+    if (card.discrepancy !== null) {
+      discrepancyCount += 1;
+    }
+  }
+  return {
+    totalCards: factory.cards.length,
+    placedCards,
+    unclassifiedCount: factory.unclassifiedCardIds.length,
+    closedCards,
+    doneCards,
+    decisionCount,
+    discrepancyCount
+  };
 }
-function shouldAutoRefreshFactory(opts) {
-  if (!opts.hasConfig || opts.demoMode || opts.isChecking || !opts.isVisible || opts.inFlight) {
-    return false;
-  }
-  if (opts.lastAttemptAtMs === null) {
-    return true;
-  }
-  return opts.nowMs - opts.lastAttemptAtMs >= FACTORY_REFRESH_INTERVAL_MS;
-}
-function canStartManualFactoryRefresh(opts) {
-  return opts.hasConfig && !opts.demoMode && !opts.isChecking && !opts.inFlight;
+function decisionStations(factory) {
+  return factory.stations.filter((station) => station.role === "decision");
 }
 function summarizeNarrowBranches(factory) {
   const stationById = new Map(factory.stations.map((s) => [s.id, s]));
@@ -6002,6 +4975,928 @@ function buildSynthetic100Factory(nowMs) {
   };
 }
 
+// src/mods/spaces-plus/model/factory/load.ts
+function beginFactoryLoad(state) {
+  switch (state.kind) {
+    case "never-loaded":
+    case "failed":
+      return { kind: "loading", previous: null };
+    case "loading":
+      return { kind: "loading", previous: state.previous };
+    case "ready":
+    case "stale":
+      return { kind: "loading", previous: state.current };
+  }
+}
+function completeFactoryLoad(factory, fetchedAtMs) {
+  return {
+    kind: "ready",
+    current: { factory, fetchedAtMs }
+  };
+}
+function failFactoryLoad(state, failure) {
+  switch (state.kind) {
+    case "ready":
+    case "stale":
+      return { kind: "stale", current: state.current, failure };
+    case "loading":
+      if (state.previous !== null) {
+        return { kind: "stale", current: state.previous, failure };
+      }
+      return { kind: "failed", failure };
+    case "never-loaded":
+    case "failed":
+      return { kind: "failed", failure };
+  }
+}
+var FACTORY_REFRESH_INTERVAL_MS = 5 * 60 * 1e3;
+function activeLoadedFactory(state) {
+  switch (state.kind) {
+    case "ready":
+    case "stale":
+      return state.current.factory;
+    case "loading":
+      return state.previous?.factory ?? null;
+    case "never-loaded":
+    case "failed":
+      return null;
+  }
+}
+function shouldAutoRefreshFactory(opts) {
+  if (!opts.hasConfig || opts.demoMode || opts.isChecking || !opts.isVisible || opts.inFlight) {
+    return false;
+  }
+  if (opts.lastAttemptAtMs === null) {
+    return true;
+  }
+  return opts.nowMs - opts.lastAttemptAtMs >= FACTORY_REFRESH_INTERVAL_MS;
+}
+function canStartManualFactoryRefresh(opts) {
+  return opts.hasConfig && !opts.demoMode && !opts.isChecking && !opts.inFlight;
+}
+
+// src/mods/spaces-plus/model/kind.ts
+var ISSUE_TYPE_MAP = {
+  feature: "feature",
+  enhancement: "feature",
+  story: "feature",
+  epic: "feature",
+  bug: "fix",
+  fix: "fix",
+  defect: "fix",
+  incident: "fix",
+  regression: "fix",
+  test: "test",
+  tests: "test",
+  testing: "test",
+  qa: "test",
+  refactor: "refactor",
+  refactoring: "refactor",
+  cleanup: "refactor",
+  "tech-debt": "refactor",
+  "tech debt": "refactor",
+  docs: "docs",
+  doc: "docs",
+  documentation: "docs"
+};
+var LABEL_TERM_MAP = {
+  ...ISSUE_TYPE_MAP,
+  feat: "feature",
+  bugfix: "fix",
+  hotfix: "fix"
+};
+var TITLE_PREFIX_MAP = {
+  feat: "feature",
+  feature: "feature",
+  fix: "fix",
+  bug: "fix",
+  bugfix: "fix",
+  hotfix: "fix",
+  test: "test",
+  tests: "test",
+  refactor: "refactor",
+  docs: "docs",
+  doc: "docs"
+};
+var LABEL_PREFIX_PATTERN = /^(?:type|kind|category|issue-type)\s*[:/]\s*(.+)$/i;
+var TITLE_PREFIX_PATTERN = /^([a-z]+)(?:\([^)\r\n]+\))?!?:/i;
+function normalizeToken(raw) {
+  return raw.trim().toLowerCase().replace(/\s+/g, " ");
+}
+function classifyIssueType(issueType) {
+  if (typeof issueType !== "string") return null;
+  const normalized = normalizeToken(issueType);
+  if (normalized.length === 0) return null;
+  return ISSUE_TYPE_MAP[normalized] ?? null;
+}
+function classifySingleLabel(rawLabel) {
+  const trimmed = rawLabel.trim();
+  if (trimmed.length === 0) return null;
+  const prefixed = LABEL_PREFIX_PATTERN.exec(trimmed);
+  const candidate = prefixed?.[1] ?? trimmed;
+  const normalized = normalizeToken(candidate);
+  return LABEL_TERM_MAP[normalized] ?? null;
+}
+function classifyLabels(labels) {
+  if (!labels || labels.length === 0) {
+    return { kind: null, conflict: false };
+  }
+  const found = /* @__PURE__ */ new Set();
+  for (const label of labels) {
+    const kind = classifySingleLabel(label);
+    if (kind !== null) {
+      found.add(kind);
+    }
+  }
+  if (found.size === 0) {
+    return { kind: null, conflict: false };
+  }
+  if (found.size > 1) {
+    return { kind: null, conflict: true };
+  }
+  const [only] = found;
+  return { kind: only ?? null, conflict: false };
+}
+function classifyTitle(title) {
+  if (typeof title !== "string") return null;
+  const trimmed = title.trimStart();
+  if (trimmed.length === 0) return null;
+  const match = TITLE_PREFIX_PATTERN.exec(trimmed);
+  const prefix = match?.[1];
+  if (!prefix) return null;
+  return TITLE_PREFIX_MAP[prefix.toLowerCase()] ?? null;
+}
+function classifyIssueKind(input) {
+  const labelOutcome = classifyLabels(input.labels);
+  if (labelOutcome.conflict) {
+    return { kind: "unknown", kindSource: null, conflict: true };
+  }
+  const issueTypeKind = classifyIssueType(input.issueType);
+  const labelKind = labelOutcome.kind;
+  const titleKind = classifyTitle(input.title);
+  const candidates = [];
+  if (issueTypeKind !== null) {
+    candidates.push({ kind: issueTypeKind, source: "issue-type" });
+  }
+  if (labelKind !== null) {
+    candidates.push({ kind: labelKind, source: "label" });
+  }
+  if (titleKind !== null) {
+    candidates.push({ kind: titleKind, source: "title-prefix" });
+  }
+  const first = candidates[0];
+  if (!first) {
+    return { kind: "unknown", kindSource: null, conflict: false };
+  }
+  for (let i = 1; i < candidates.length; i += 1) {
+    const candidate = candidates[i];
+    if (candidate && candidate.kind !== first.kind) {
+      return { kind: "unknown", kindSource: null, conflict: true };
+    }
+  }
+  return { kind: first.kind, kindSource: first.source, conflict: false };
+}
+
+// src/mods/spaces-plus/model/factory/snapshot.ts
+function isRecord4(value) {
+  return typeof value === "object" && value !== null && !Array.isArray(value);
+}
+function asString(value) {
+  return typeof value === "string" ? value : null;
+}
+function asNonEmptyString(value) {
+  if (typeof value !== "string") return null;
+  const trimmed = value.trim();
+  return trimmed.length > 0 ? trimmed : null;
+}
+function asFiniteNumber(value) {
+  return typeof value === "number" && Number.isFinite(value) ? value : null;
+}
+function asArray(value) {
+  return Array.isArray(value) ? value : [];
+}
+function parseTimestampMs(value) {
+  if (typeof value === "number" && Number.isFinite(value)) {
+    return value;
+  }
+  if (typeof value === "string") {
+    const trimmed = value.trim();
+    if (trimmed.length === 0) return null;
+    const parsed = Date.parse(trimmed);
+    return Number.isFinite(parsed) ? parsed : null;
+  }
+  return null;
+}
+function extractProjectV2(page) {
+  if (!isRecord4(page)) return null;
+  if (isRecord4(page.projectV2)) {
+    return page.projectV2;
+  }
+  const root = isRecord4(page.data) ? page.data : page;
+  if (isRecord4(root.projectV2)) {
+    return root.projectV2;
+  }
+  if (isRecord4(root.organization) && isRecord4(root.organization.projectV2)) {
+    return root.organization.projectV2;
+  }
+  if (isRecord4(root.user) && isRecord4(root.user.projectV2)) {
+    return root.user.projectV2;
+  }
+  return null;
+}
+function normalizeStatusKey(raw) {
+  return raw.trim().replace(/\s+/g, " ").toLowerCase();
+}
+function stripLeadingEmoji(raw) {
+  return raw.replace(/^[^\p{L}\p{N}]+/u, "").trim().replace(/\s+/g, " ").toLowerCase();
+}
+function slugify(raw) {
+  const slug = raw.trim().toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/^-+|-+$/g, "");
+  return slug.length > 0 ? slug : "status";
+}
+function phaseToColumn(phaseKey) {
+  switch (phaseKey) {
+    case "carving":
+    case "waits":
+      return "carving";
+    case "panel":
+    case "human":
+    case "dead-letters":
+    case "board-only":
+      return "decisions";
+    case "appraisal":
+    case "ready":
+    case "work":
+    case "review":
+    case "landing":
+    case "terminal":
+      return "delivery";
+    default:
+      return "delivery";
+  }
+}
+function indexBlueprintLanes(lanes) {
+  const byKey = /* @__PURE__ */ new Map();
+  const byLabel = /* @__PURE__ */ new Map();
+  const byName = /* @__PURE__ */ new Map();
+  const byStripped = /* @__PURE__ */ new Map();
+  for (const lane of lanes) {
+    byKey.set(lane.key, lane);
+    const labelKey = normalizeStatusKey(lane.label);
+    if (labelKey.length > 0 && !byLabel.has(labelKey)) {
+      byLabel.set(labelKey, lane);
+    }
+    const nameKey = normalizeStatusKey(lane.name);
+    if (nameKey.length > 0 && !byName.has(nameKey)) {
+      byName.set(nameKey, lane);
+    }
+    const strippedName = stripLeadingEmoji(lane.name);
+    if (strippedName.length > 0 && !byStripped.has(strippedName)) {
+      byStripped.set(strippedName, lane);
+    }
+    const strippedLabel = stripLeadingEmoji(lane.label);
+    if (strippedLabel.length > 0 && !byStripped.has(strippedLabel)) {
+      byStripped.set(strippedLabel, lane);
+    }
+  }
+  return { byKey, byLabel, byName, byStripped };
+}
+function matchBlueprintLane(optionName, index, matchedKeys) {
+  const normalized = normalizeStatusKey(optionName);
+  if (normalized.length === 0) return null;
+  const byLabel = index.byLabel.get(normalized);
+  if (byLabel && !matchedKeys.has(byLabel.key)) {
+    return byLabel;
+  }
+  const byName = index.byName.get(normalized);
+  if (byName && !matchedKeys.has(byName.key)) {
+    return byName;
+  }
+  const stripped = stripLeadingEmoji(optionName);
+  if (stripped.length > 0) {
+    const byStripped = index.byStripped.get(stripped);
+    if (byStripped && !matchedKeys.has(byStripped.key)) {
+      return byStripped;
+    }
+  }
+  return null;
+}
+function parseTrackerState(raw, isPullRequest) {
+  const str = asNonEmptyString(raw);
+  if (str === null) return "unknown";
+  const upper = str.toUpperCase();
+  if (upper === "OPEN") return "open";
+  if (upper === "CLOSED") return "closed";
+  if (isPullRequest && upper === "MERGED") return "closed";
+  return "unknown";
+}
+function extractLabelNames(labelsField) {
+  if (!isRecord4(labelsField)) return [];
+  const names = [];
+  for (const node of asArray(labelsField.nodes)) {
+    if (!isRecord4(node)) continue;
+    const name = asNonEmptyString(node.name);
+    if (name !== null) {
+      names.push(name);
+    }
+  }
+  return names;
+}
+function extractBlockedBy(blockedByField) {
+  if (!isRecord4(blockedByField)) return { keys: [], total: null };
+  const seen = /* @__PURE__ */ new Set();
+  const keys = [];
+  for (const node of asArray(blockedByField.nodes)) {
+    if (!isRecord4(node)) continue;
+    const num = asFiniteNumber(node.number);
+    const repo = isRecord4(node.repository) ? asNonEmptyString(node.repository.nameWithOwner) : null;
+    if (num === null || repo === null) continue;
+    const key = cardRefKey(repo, num);
+    if (key !== null && !seen.has(key)) {
+      seen.add(key);
+      keys.push(key);
+    }
+  }
+  const rawTotal = blockedByField.totalCount;
+  const total = typeof rawTotal === "number" && Number.isInteger(rawTotal) && rawTotal >= 0 ? rawTotal : null;
+  return { keys, total };
+}
+function extractLinkedPr(prRefsField) {
+  if (!isRecord4(prRefsField)) {
+    return { prNumber: null, prUrl: null };
+  }
+  for (const node of asArray(prRefsField.nodes)) {
+    if (!isRecord4(node)) continue;
+    const num = asFiniteNumber(node.number);
+    if (num !== null) {
+      return { prNumber: num, prUrl: asNonEmptyString(node.url) };
+    }
+  }
+  return { prNumber: null, prUrl: null };
+}
+function extractRepoFromUrl(url) {
+  const match = /^https?:\/\/[^/]+\/([^/]+\/[^/]+)\/(?:issues|pull)\/\d+/i.exec(url);
+  return match?.[1] ?? null;
+}
+function extractBoardOwner(url) {
+  const match = /^https?:\/\/[^/]+\/(?:orgs|users)\/([^/]+)\/projects\/(\d+)/i.exec(url);
+  if (match?.[1] && match[2]) {
+    return `${match[1]}/projects/${match[2]}`;
+  }
+  return null;
+}
+function deriveFactoryId(boardUrl, boardTitle) {
+  const ownerProj = extractBoardOwner(boardUrl);
+  if (ownerProj !== null) {
+    return `factory:${ownerProj}`;
+  }
+  return `factory:${slugify(boardTitle)}`;
+}
+function deriveRepository(cards, boardUrl, boardTitle) {
+  const repos = /* @__PURE__ */ new Set();
+  for (const card of cards) {
+    const repo = card.repository ?? (card.url !== null ? extractRepoFromUrl(card.url) : null);
+    if (repo !== null) {
+      repos.add(repo);
+    }
+  }
+  if (repos.size === 1) {
+    const [only] = repos;
+    if (only) return only;
+  }
+  const ownerMatch = /^https?:\/\/[^/]+\/(?:orgs|users)\/([^/]+)\/projects\/\d+/i.exec(boardUrl);
+  if (ownerMatch?.[1]) {
+    return repos.size > 1 ? `${ownerMatch[1]} (${repos.size} repos)` : ownerMatch[1];
+  }
+  return boardTitle;
+}
+function formatBlueprintVersion(blueprint) {
+  const machine = blueprint.source.machine.slice(0, 8);
+  const lanes = blueprint.source.lanes.slice(0, 8);
+  return `burndown (${machine}/${lanes})`;
+}
+function buildFactorySnapshot(pages, blueprint, fetchedAtMs, options) {
+  if (pages.length === 0) {
+    throw new Error("Incomplete board read: no pages received.");
+  }
+  let boardTitle = "GitHub Project";
+  let hasBoardTitle = false;
+  let boardUrl = "";
+  let boardUpdatedAtMs = null;
+  let lastTotalCount = null;
+  const boardStatusOptions = [];
+  const seenOptionKeys = /* @__PURE__ */ new Set();
+  const rawItems = [];
+  const seenItemIds = /* @__PURE__ */ new Set();
+  for (let pageIdx = 0; pageIdx < pages.length; pageIdx += 1) {
+    const page = pages[pageIdx];
+    const projectV2 = extractProjectV2(page);
+    if (!projectV2) {
+      throw new Error(`Incomplete board read: page ${pageIdx + 1} is missing projectV2 data.`);
+    }
+    if (!hasBoardTitle) {
+      const title = asNonEmptyString(projectV2.title);
+      if (title !== null) {
+        boardTitle = title;
+        hasBoardTitle = true;
+      }
+    }
+    if (boardUrl.length === 0) {
+      const url = asNonEmptyString(projectV2.url);
+      if (url !== null) {
+        boardUrl = url;
+      }
+    }
+    if (boardUpdatedAtMs === null) {
+      boardUpdatedAtMs = parseTimestampMs(projectV2.updatedAt);
+    }
+    if (isRecord4(projectV2.fields)) {
+      for (const fieldNode of asArray(projectV2.fields.nodes)) {
+        if (!isRecord4(fieldNode)) continue;
+        if (asNonEmptyString(fieldNode.name) !== "Status") continue;
+        for (const opt of asArray(fieldNode.options)) {
+          if (!isRecord4(opt)) continue;
+          const optName = asNonEmptyString(opt.name);
+          if (optName === null) continue;
+          const key = normalizeStatusKey(optName);
+          if (!seenOptionKeys.has(key)) {
+            seenOptionKeys.add(key);
+            boardStatusOptions.push(optName);
+          }
+        }
+      }
+    }
+    if (!isRecord4(projectV2.items)) {
+      throw new Error(`Incomplete board read: page ${pageIdx + 1} is missing items.`);
+    }
+    const pageTotal = projectV2.items.totalCount;
+    if (typeof pageTotal !== "number" || !Number.isInteger(pageTotal) || pageTotal < 0) {
+      throw new Error(
+        `Incomplete board read: page ${pageIdx + 1} is missing a valid items.totalCount.`
+      );
+    }
+    lastTotalCount = pageTotal;
+    if (!Array.isArray(projectV2.items.nodes)) {
+      throw new Error(`Incomplete board read: page ${pageIdx + 1} items.nodes is not an array.`);
+    }
+    for (const itemNode of projectV2.items.nodes) {
+      if (!isRecord4(itemNode)) {
+        throw new Error(
+          `Incomplete board read: page ${pageIdx + 1} contains a null or malformed item.`
+        );
+      }
+      const itemId = asNonEmptyString(itemNode.id);
+      if (itemId !== null) {
+        if (seenItemIds.has(itemId)) continue;
+        seenItemIds.add(itemId);
+      }
+      rawItems.push(itemNode);
+    }
+  }
+  if (lastTotalCount === null || rawItems.length !== lastTotalCount) {
+    throw new Error(
+      `Incomplete board read: received ${rawItems.length} cards, expected totalCount ${String(lastTotalCount)}.`
+    );
+  }
+  const laneIndex = indexBlueprintLanes(blueprint.lanes);
+  const matchedLaneKeys = /* @__PURE__ */ new Set();
+  const usedStationIds = /* @__PURE__ */ new Set();
+  const stations = [];
+  const stationById = /* @__PURE__ */ new Map();
+  const boardStationLookup = /* @__PURE__ */ new Map();
+  const boardStationStrippedLookup = /* @__PURE__ */ new Map();
+  const boardOnlyLabels = [];
+  const blueprintOnlyLabels = [];
+  for (const optionName of boardStatusOptions) {
+    const matchedLane = matchBlueprintLane(optionName, laneIndex, matchedLaneKeys);
+    let station;
+    if (matchedLane !== null) {
+      matchedLaneKeys.add(matchedLane.key);
+      usedStationIds.add(matchedLane.key);
+      const exits = blueprint.edges.filter((edge) => edge.from === matchedLane.key).map((edge) => ({
+        toStationId: edge.to,
+        label: laneIndex.byKey.get(edge.to)?.name ?? edge.to,
+        condition: edge.guard !== null && edge.guard.length > 0 ? `${edge.event} (${edge.guard})` : edge.event
+      }));
+      station = {
+        id: matchedLane.key,
+        code: matchedLane.key,
+        label: matchedLane.name,
+        phaseId: `phase-${matchedLane.phase}`,
+        column: phaseToColumn(matchedLane.phase),
+        presence: "board-and-blueprint",
+        role: matchedLane.role,
+        cardIds: [],
+        oldestPlacedAtMs: null,
+        exits,
+        metrics: { arrivals: null, departures: null, retries: null, waitingShare: null }
+      };
+    } else {
+      const baseSlug = slugify(optionName);
+      let candidateId = `board:${baseSlug}`;
+      let suffix = 2;
+      while (usedStationIds.has(candidateId)) {
+        candidateId = `board:${baseSlug}-${suffix}`;
+        suffix += 1;
+      }
+      usedStationIds.add(candidateId);
+      boardOnlyLabels.push(optionName);
+      const presence = "board-only";
+      station = {
+        id: candidateId,
+        code: "B",
+        label: optionName,
+        phaseId: "phase-board-only",
+        column: "decisions",
+        presence,
+        role: "work",
+        cardIds: [],
+        oldestPlacedAtMs: null,
+        exits: [],
+        metrics: { arrivals: null, departures: null, retries: null, waitingShare: null }
+      };
+    }
+    stations.push(station);
+    stationById.set(station.id, station);
+    const normalizedOption = normalizeStatusKey(optionName);
+    if (normalizedOption.length > 0 && !boardStationLookup.has(normalizedOption)) {
+      boardStationLookup.set(normalizedOption, station.id);
+    }
+    const normalizedLabel = normalizeStatusKey(station.label);
+    if (normalizedLabel.length > 0 && !boardStationLookup.has(normalizedLabel)) {
+      boardStationLookup.set(normalizedLabel, station.id);
+    }
+    const strippedOption = stripLeadingEmoji(optionName);
+    if (strippedOption.length > 0 && !boardStationStrippedLookup.has(strippedOption)) {
+      boardStationStrippedLookup.set(strippedOption, station.id);
+    }
+  }
+  for (const lane of blueprint.lanes) {
+    if (matchedLaneKeys.has(lane.key)) continue;
+    blueprintOnlyLabels.push(lane.name);
+    const station = {
+      id: lane.key,
+      code: lane.key,
+      label: lane.name,
+      phaseId: `phase-${lane.phase}`,
+      column: phaseToColumn(lane.phase),
+      presence: "blueprint-only",
+      role: lane.role,
+      cardIds: [],
+      oldestPlacedAtMs: null,
+      exits: [],
+      metrics: { arrivals: null, departures: null, retries: null, waitingShare: null }
+    };
+    stations.push(station);
+    stationById.set(station.id, station);
+  }
+  const cards = [];
+  const unclassifiedCardIds = [];
+  for (let idx = 0; idx < rawItems.length; idx += 1) {
+    const item = rawItems[idx];
+    if (!item) continue;
+    const itemId = asNonEmptyString(item.id) ?? `item-${idx + 1}`;
+    const statusObj = isRecord4(item.status) ? item.status : isRecord4(item.fieldValueByName) ? item.fieldValueByName : null;
+    const statusName = statusObj ? asNonEmptyString(statusObj.name) : null;
+    const placedAtMs = statusObj ? parseTimestampMs(statusObj.updatedAt) : null;
+    let stationId = null;
+    if (statusName !== null) {
+      const normalized = normalizeStatusKey(statusName);
+      const exactMatch = boardStationLookup.get(normalized);
+      if (exactMatch !== void 0) {
+        stationId = exactMatch;
+      } else {
+        const stripped = stripLeadingEmoji(statusName);
+        if (stripped.length > 0) {
+          stationId = boardStationStrippedLookup.get(stripped) ?? null;
+        }
+      }
+    }
+    const content = isRecord4(item.content) ? item.content : null;
+    const typename = content ? asString(content.__typename) : null;
+    const rawItemType = asNonEmptyString(item.type)?.toUpperCase() ?? null;
+    let itemType = "redacted";
+    let repository = null;
+    let number = null;
+    let title = "Not visible to this account";
+    let url = null;
+    let trackerState = "unknown";
+    let issueType = null;
+    let labels = [];
+    let parentRepository = null;
+    let parentNumber = null;
+    let childrenReported = null;
+    let blockedByKeys = [];
+    let blockedByTotal = null;
+    let prNumber = null;
+    let prUrl = null;
+    if (content !== null && typename === "Issue") {
+      itemType = "issue";
+      number = asFiniteNumber(content.number);
+      title = asNonEmptyString(content.title) ?? (number !== null ? `Issue #${number}` : "Untitled issue");
+      url = asNonEmptyString(content.url);
+      repository = (isRecord4(content.repository) ? asNonEmptyString(content.repository.nameWithOwner) : null) ?? (url !== null ? extractRepoFromUrl(url) : null);
+      trackerState = parseTrackerState(content.state, false);
+      issueType = isRecord4(content.issueType) ? asNonEmptyString(content.issueType.name) : null;
+      labels = extractLabelNames(content.labels);
+      if (isRecord4(content.parent)) {
+        const reportedParentNum = asFiniteNumber(content.parent.number);
+        const reportedParentRepo = isRecord4(content.parent.repository) ? asNonEmptyString(content.parent.repository.nameWithOwner) : null;
+        if (reportedParentNum !== null && reportedParentRepo !== null) {
+          parentNumber = reportedParentNum;
+          parentRepository = reportedParentRepo;
+        }
+      }
+      childrenReported = isRecord4(content.subIssuesSummary) ? asFiniteNumber(content.subIssuesSummary.total) : null;
+      const blockedBy = extractBlockedBy(content.blockedBy);
+      blockedByKeys = blockedBy.keys;
+      blockedByTotal = blockedBy.total;
+      const linkedPr = extractLinkedPr(content.closedByPullRequestsReferences);
+      prNumber = linkedPr.prNumber;
+      prUrl = linkedPr.prUrl;
+    } else if (content !== null && typename === "PullRequest") {
+      itemType = "pull-request";
+      number = asFiniteNumber(content.number);
+      title = asNonEmptyString(content.title) ?? (number !== null ? `PR #${number}` : "Untitled pull request");
+      url = asNonEmptyString(content.url);
+      repository = (isRecord4(content.repository) ? asNonEmptyString(content.repository.nameWithOwner) : null) ?? (url !== null ? extractRepoFromUrl(url) : null);
+      trackerState = parseTrackerState(content.state, true);
+      labels = extractLabelNames(content.labels);
+    } else if (content !== null && (typename === "DraftIssue" || rawItemType === "DRAFT_ISSUE")) {
+      itemType = "draft";
+      title = asNonEmptyString(content.title) ?? "Draft item";
+    } else {
+      itemType = "redacted";
+      title = "Not visible to this account";
+    }
+    const kindResult = classifyIssueKind({ issueType, labels, title });
+    const targetStation = stationId !== null ? stationById.get(stationId) : void 0;
+    let discrepancy = null;
+    if (targetStation !== void 0) {
+      targetStation.cardIds.push(itemId);
+      if (placedAtMs !== null) {
+        if (targetStation.oldestPlacedAtMs === null || placedAtMs < targetStation.oldestPlacedAtMs) {
+          targetStation.oldestPlacedAtMs = placedAtMs;
+        }
+      }
+      if (trackerState === "closed" && targetStation.role !== "done") {
+        discrepancy = "Closed in tracker while recorded outside Done";
+      } else if (trackerState === "open" && targetStation.role === "done") {
+        discrepancy = "Open in tracker while recorded in Done";
+      }
+    } else {
+      stationId = null;
+      unclassifiedCardIds.push(itemId);
+    }
+    const flag = discrepancy !== null ? "discrepancy" : targetStation?.role === "decision" ? "decision" : targetStation?.role === "dlq" ? "dead-letter" : null;
+    cards.push({
+      id: itemId,
+      itemType,
+      repository,
+      number,
+      title,
+      kind: kindResult.kind,
+      kindSource: kindResult.kindSource,
+      stationId,
+      trackerState,
+      discrepancy,
+      flag,
+      isParent: false,
+      parentRepository,
+      parentNumber,
+      childKeys: [],
+      childrenReported,
+      blockedByKeys,
+      blockedByTotal,
+      waitReason: null,
+      placedAtMs,
+      seatLabel: null,
+      bodyId: null,
+      worktreePath: null,
+      prNumber,
+      prUrl,
+      url,
+      latestEvidence: null
+    });
+  }
+  const childrenByParent = /* @__PURE__ */ new Map();
+  const childSetByParent = /* @__PURE__ */ new Map();
+  for (const card of cards) {
+    const parentKey = cardParentKey(card);
+    const childKey = cardIdentityKey(card);
+    if (parentKey === null || childKey === null || childKey === parentKey) continue;
+    let list = childrenByParent.get(parentKey);
+    let seen = childSetByParent.get(parentKey);
+    if (!(list && seen)) {
+      list = [];
+      seen = /* @__PURE__ */ new Set();
+      childrenByParent.set(parentKey, list);
+      childSetByParent.set(parentKey, seen);
+    }
+    if (!seen.has(childKey)) {
+      seen.add(childKey);
+      list.push(childKey);
+    }
+  }
+  for (const card of cards) {
+    const selfKey = cardIdentityKey(card);
+    if (selfKey !== null) {
+      const linked = childrenByParent.get(selfKey);
+      if (linked) {
+        card.childKeys = [...linked];
+      }
+    }
+    card.isParent = card.childKeys.length > 0 || card.childrenReported !== null && card.childrenReported > 0;
+  }
+  const phases = [];
+  const coveredPhaseIds = /* @__PURE__ */ new Set();
+  for (const bpPhase of blueprint.phases) {
+    const phaseId = `phase-${bpPhase.key}`;
+    coveredPhaseIds.add(phaseId);
+    const stationIds = stations.filter((s) => s.phaseId === phaseId).map((s) => s.id);
+    phases.push({
+      id: phaseId,
+      label: bpPhase.label,
+      column: phaseToColumn(bpPhase.key),
+      stationIds,
+      collapsedByDefault: bpPhase.key === "terminal"
+    });
+  }
+  const boardOnlyStationIds = stations.filter((s) => s.phaseId === "phase-board-only").map((s) => s.id);
+  if (boardOnlyStationIds.length > 0) {
+    coveredPhaseIds.add("phase-board-only");
+    phases.push({
+      id: "phase-board-only",
+      label: "Board-only statuses",
+      column: "decisions",
+      stationIds: boardOnlyStationIds,
+      collapsedByDefault: false
+    });
+  }
+  for (const station of stations) {
+    if (coveredPhaseIds.has(station.phaseId)) continue;
+    coveredPhaseIds.add(station.phaseId);
+    phases.push({
+      id: station.phaseId,
+      label: station.phaseId.replace(/^phase-/, ""),
+      column: station.column,
+      stationIds: stations.filter((s) => s.phaseId === station.phaseId).map((s) => s.id),
+      collapsedByDefault: false
+    });
+  }
+  let decisionCount = 0;
+  for (const station of stations) {
+    if (station.role === "decision") {
+      decisionCount += station.cardIds.length;
+    }
+  }
+  let discrepancyCount = 0;
+  for (const card of cards) {
+    if (card.discrepancy !== null) {
+      discrepancyCount += 1;
+    }
+  }
+  let blueprintMismatchNote = null;
+  if (blueprintOnlyLabels.length > 0 && boardOnlyLabels.length > 0) {
+    blueprintMismatchNote = `Board lacks blueprint lane(s): ${blueprintOnlyLabels.join(", ")}; board-only status(es): ${boardOnlyLabels.join(", ")}`;
+  } else if (blueprintOnlyLabels.length > 0) {
+    blueprintMismatchNote = `Board lacks blueprint lane(s): ${blueprintOnlyLabels.join(", ")}`;
+  } else if (boardOnlyLabels.length > 0) {
+    blueprintMismatchNote = `Board has extra status(es) not in blueprint: ${boardOnlyLabels.join(", ")}`;
+  }
+  return {
+    id: options?.id ?? deriveFactoryId(boardUrl, boardTitle),
+    name: boardTitle,
+    repository: deriveRepository(cards, boardUrl, boardTitle),
+    boardLabel: boardUrl.length > 0 ? boardUrl : boardTitle,
+    blueprintVersion: formatBlueprintVersion(blueprint),
+    blueprintMismatchNote,
+    sourceLabel: options?.sourceLabel ?? "GitHub Projects v2",
+    refreshedAtMs: fetchedAtMs,
+    boardUpdatedAtMs,
+    staleError: null,
+    lineState: "unknown",
+    pauseReason: null,
+    driverLabel: null,
+    workforceOccupied: null,
+    workforceCapacity: null,
+    phases,
+    stations,
+    cards,
+    unclassifiedCardIds,
+    decisionCount,
+    discrepancyCount
+  };
+}
+
+// src/mods/spaces-plus/model/factory/station.ts
+function stationView(factory, station, options) {
+  let cards;
+  if (options.cardsByStation !== void 0) {
+    cards = options.cardsByStation.get(station.id) ?? [];
+  } else if (station.cardIds.length === 0) {
+    cards = [];
+  } else {
+    const cardById = /* @__PURE__ */ new Map();
+    for (const card of factory.cards) {
+      cardById.set(card.id, card);
+    }
+    const resolved = [];
+    for (const id of station.cardIds) {
+      const card = cardById.get(id);
+      if (card !== void 0) {
+        resolved.push(card);
+      }
+    }
+    cards = resolved;
+  }
+  const family = options.family ?? null;
+  const parentIssueId = family?.parentIssueId ?? null;
+  const familyChildIds = family !== null ? new Set(family.childIssueIds) : null;
+  let familyCount = 0;
+  let hasParent = false;
+  let discrepancies = 0;
+  for (const card of cards) {
+    if (card.discrepancy !== null) {
+      discrepancies += 1;
+    }
+    if (family !== null) {
+      if (parentIssueId !== null && card.id === parentIssueId) {
+        hasParent = true;
+      } else if (familyChildIds?.has(card.id)) {
+        familyCount += 1;
+      }
+    }
+  }
+  const maxShown = Math.max(0, Math.floor(options.limit));
+  const selectedId = options.selectedCardId ?? null;
+  const shown = [];
+  const pickedIds = /* @__PURE__ */ new Set();
+  if (selectedId !== null && maxShown > 0) {
+    for (const card of cards) {
+      if (card.id === selectedId) {
+        shown.push(card);
+        pickedIds.add(card.id);
+        break;
+      }
+    }
+  }
+  if (family !== null && shown.length < maxShown) {
+    for (const card of cards) {
+      if (shown.length >= maxShown) break;
+      if (pickedIds.has(card.id)) continue;
+      const isParentCard = parentIssueId !== null && card.id === parentIssueId;
+      const isChildCard = familyChildIds?.has(card.id) ?? false;
+      if (isParentCard || isChildCard) {
+        shown.push(card);
+        pickedIds.add(card.id);
+      }
+    }
+  }
+  if (shown.length < maxShown) {
+    for (const card of cards) {
+      if (shown.length >= maxShown) break;
+      if (pickedIds.has(card.id)) continue;
+      shown.push(card);
+      pickedIds.add(card.id);
+    }
+  }
+  return {
+    cards,
+    shown,
+    remainder: Math.max(0, cards.length - shown.length),
+    familyCount,
+    hasParent,
+    discrepancies
+  };
+}
+function filterLane(cards, query, searchTextById) {
+  const normalized = query.trim().toLowerCase();
+  if (normalized.length === 0) {
+    return [...cards];
+  }
+  const out = [];
+  for (const card of cards) {
+    const precomputed = searchTextById?.get(card.id);
+    if (precomputed !== void 0) {
+      if (precomputed.includes(normalized)) {
+        out.push(card);
+      }
+      continue;
+    }
+    const numText = card.number !== null ? `#${card.number}` : card.itemType === "draft" ? "draft" : "";
+    if (numText.length > 0 && numText.includes(normalized) || card.title.toLowerCase().includes(normalized) || (card.waitReason?.toLowerCase().includes(normalized) ?? false)) {
+      out.push(card);
+    }
+  }
+  return out;
+}
+function findLaneAnchorIndex(cards, query, anchorCardId, searchTextById) {
+  if (anchorCardId === null) return -1;
+  const filtered = filterLane(cards, query, searchTextById);
+  return filtered.findIndex((card) => card.id === anchorCardId);
+}
+
 // src/mods/spaces-plus/model/geometry.ts
 var COLUMNS = ["carving", "delivery", "decisions"];
 var MARGIN = 18;
@@ -7570,6 +7465,121 @@ function renderEventsTab(t, index, selection, filterKind, presentation, nowMs, h
 // src/mods/spaces-plus/ui/factory/index.ts
 import { h_flex as h_flex10, v_flex as v_flex8 } from "gpui-base";
 import { div as div9 } from "gpui-kit";
+
+// src/mods/spaces-plus/model/factory/layout.ts
+var STATION_QUEUE_TARGET_H = 160;
+var STATION_QUEUE_ONE_ROW_H = 48;
+var STATION_QUEUE_SHORT_FLOOR_H = 64;
+var STATION_HEADER_H = 65;
+var STATION_SUMMARY_MIN_H = 60;
+var STATION_SUMMARY_COMPACT_H = 84;
+var STATION_SUMMARY_FEW_EXITS_H = 156;
+var STATION_SUMMARY_MANY_EXITS_MAX_H = 240;
+var STATION_SUMMARY_MANY_EXITS_THRESHOLD = 4;
+var STATION_SUMMARY_DIVIDER_H = 1;
+var STATION_SEARCH_BAR_H = 77;
+var STATION_QUEUE_PADDING_H = 16;
+function computeStationQueueHeight(input) {
+  const safeCanvasH = Math.max(0, Math.floor(input.canvasHeight));
+  const fixedHeight = STATION_HEADER_H + STATION_SEARCH_BAR_H + STATION_QUEUE_PADDING_H;
+  const room = Math.max(0, safeCanvasH - fixedHeight);
+  let desiredSummary = 0;
+  if (input.hasStation) {
+    if (input.exitCount >= STATION_SUMMARY_MANY_EXITS_THRESHOLD) {
+      desiredSummary = STATION_SUMMARY_MANY_EXITS_MAX_H;
+    } else if (input.hasPresenceNote || input.exitCount > 0) {
+      desiredSummary = STATION_SUMMARY_FEW_EXITS_H;
+    } else {
+      desiredSummary = STATION_SUMMARY_COMPACT_H;
+    }
+  }
+  const minSummaryRoom = STATION_SUMMARY_MIN_H + STATION_SUMMARY_DIVIDER_H + STATION_QUEUE_ONE_ROW_H;
+  const maxSummaryPreservingTarget = Math.max(
+    0,
+    room - STATION_SUMMARY_DIVIDER_H - STATION_QUEUE_TARGET_H
+  );
+  const summaryCap = desiredSummary > 0 && room >= minSummaryRoom ? Math.min(desiredSummary, Math.max(STATION_SUMMARY_MIN_H, maxSummaryPreservingTarget)) : 0;
+  const dividerH = summaryCap > 0 ? STATION_SUMMARY_DIVIDER_H : 0;
+  const availableHeight = Math.max(0, room - summaryCap - dividerH);
+  const listHeight = availableHeight === 0 ? 0 : Math.min(
+    availableHeight,
+    Math.max(
+      Math.min(STATION_QUEUE_SHORT_FLOOR_H, availableHeight),
+      input.totalContentHeight
+    )
+  );
+  return {
+    fixedHeight,
+    summaryCap,
+    availableHeight,
+    listHeight
+  };
+}
+var BOARD_CONFIG_HEADER_H = 46;
+var BOARD_CONFIG_FOOTER_H = 52;
+var BOARD_CONFIG_CHROME_EXTRAS_H = 4;
+var BOARD_CONFIG_NATURAL_BODY_H = 264;
+function computeBoardConfigLayout(canvasHeight) {
+  const safeCanvasH = Math.max(0, Math.floor(canvasHeight));
+  const outerPadY = safeCanvasH < 360 ? 10 : 20;
+  const maxCardHeight = Math.max(0, safeCanvasH - outerPadY * 2);
+  const fixedChrome = BOARD_CONFIG_HEADER_H + BOARD_CONFIG_FOOTER_H + BOARD_CONFIG_CHROME_EXTRAS_H;
+  const availableBody = Math.max(0, maxCardHeight - fixedChrome);
+  const bodyHeight = Math.min(BOARD_CONFIG_NATURAL_BODY_H, availableBody);
+  const cardHeight = Math.min(maxCardHeight, fixedChrome + bodyHeight);
+  return {
+    outerPadY,
+    headerHeight: BOARD_CONFIG_HEADER_H,
+    bodyHeight,
+    footerHeight: BOARD_CONFIG_FOOTER_H,
+    cardHeight
+  };
+}
+var PHASE_HEADER_H = 34;
+var STATION_ROW_H = 32;
+var EMPTY_STRIP_H = 26;
+var PHASE_BODY_PAD_Y = 8;
+function partitionPhaseStations(stations, cardsByStation, selection, family) {
+  const allUnavailable = stations.length > 0 && stations.every((s) => s.presence === "blueprint-only");
+  if (allUnavailable) {
+    return { allUnavailable: true, fullStations: [], emptyStations: [] };
+  }
+  const selectedCardId = selection.kind === "card" ? selection.cardId : null;
+  const familyChildIds = family !== null ? new Set(family.childIssueIds) : null;
+  const parentIssueId = family?.parentIssueId ?? null;
+  const parentStationId = family?.parentStationId ?? null;
+  const fullStations = [];
+  const emptyStations = [];
+  for (const s of stations) {
+    const cards = cardsByStation !== void 0 ? cardsByStation.get(s.id) ?? [] : null;
+    const cardCount = cards !== null ? cards.length : s.cardIds.length;
+    const selected = selection.kind === "station" && selection.stationId === s.id;
+    const containsSelectedCard = selectedCardId !== null && (cards !== null ? cards.some((c) => c.id === selectedCardId) : s.cardIds.includes(selectedCardId));
+    const hasFamilyMatch = family !== null && (parentStationId !== null && parentStationId === s.id || parentIssueId !== null && s.cardIds.includes(parentIssueId) || familyChildIds !== null && s.cardIds.some((id) => familyChildIds.has(id)));
+    if (cardCount > 0 || selected || containsSelectedCard || hasFamilyMatch || s.presence === "board-only" || s.presence === "blueprint-only") {
+      fullStations.push(s);
+    } else {
+      emptyStations.push(s);
+    }
+  }
+  return { allUnavailable: false, fullStations, emptyStations };
+}
+function estimatePhaseBlockHeight(stations, cardsByStation, opts) {
+  const headerPlusBorder = PHASE_HEADER_H + 2;
+  if (opts.collapsed || stations.length === 0) {
+    return headerPlusBorder;
+  }
+  const { allUnavailable, fullStations, emptyStations } = partitionPhaseStations(
+    stations,
+    cardsByStation,
+    opts.selection,
+    opts.family
+  );
+  if (allUnavailable) {
+    return headerPlusBorder;
+  }
+  return headerPlusBorder + PHASE_BODY_PAD_Y + fullStations.length * STATION_ROW_H + (emptyStations.length > 0 ? EMPTY_STRIP_H : 0);
+}
 
 // src/mods/spaces-plus/ui/factory/card.ts
 import { h_flex as h_flex6, v_flex as v_flex4 } from "gpui-base";

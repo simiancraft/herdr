@@ -1,14 +1,10 @@
 import { h_flex, v_flex } from 'gpui-base';
 import type { Color, NativeElement } from 'gpui-kit';
 import { div } from 'gpui-kit';
-import type { DiagramEdge } from '../../model/factory.ts';
-import {
-  estimatePhaseBlockHeight,
-  factoryTotals,
-  orderedDiagramPhases,
-  selectDiagramEdges,
-  summarizeNarrowBranches,
-} from '../../model/factory.ts';
+import { estimatePhaseBlockHeight } from '../../model/factory/layout.ts';
+import type { DiagramEdge } from '../../model/factory/routes.ts';
+import { orderedDiagramPhases, selectDiagramEdges } from '../../model/factory/routes.ts';
+import { factoryTotals, summarizeNarrowBranches } from '../../model/factory/totals.ts';
 import type { FamilySummary } from '../../model/family.ts';
 import {
   computeFamily,

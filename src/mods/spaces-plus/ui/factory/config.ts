@@ -2,7 +2,7 @@ import { h_flex, Input, v_flex } from 'gpui-base';
 import type { NativeElement } from 'gpui-kit';
 import { div } from 'gpui-kit';
 import { parseBoardUrl } from '../../model/board-url.ts';
-import { computeBoardConfigLayout } from '../../model/factory.ts';
+import { computeBoardConfigLayout } from '../../model/factory/layout.ts';
 import { actionButton, toggleChip } from '../parts/button.ts';
 import { sectionEyebrow } from '../parts/chrome.ts';
 import type { UiTokens } from '../theme.ts';
