@@ -1,0 +1,432 @@
+import { h_flex, v_flex } from 'gpui-base';
+import type { NativeElement } from 'gpui-kit';
+import { div } from 'gpui-kit';
+import { formatAgeLabel, formatSoftwareLine } from '../../model/format.ts';
+import { sampleBodiesWithCap, scanEmphasis } from '../../model/select.ts';
+import type { Body, ScanMode } from '../../model/types.ts';
+import { renderShuttleLink, renderSystemDemoDock } from '../demo/dock.ts';
+import { contextMeter, statusBadge } from '../parts/badge.ts';
+import { hairlineH, sectionEyebrow } from '../parts/chrome.ts';
+import { planetVisual } from '../parts/planet-visual.ts';
+import type { UiTokens } from '../theme.ts';
+import type { UniverseCanvasProps, UniverseViewHandlers } from './layout.ts';
+
+const MAX_SYSTEM_PEERS = 12;
+
+export function renderSystemScale(props: UniverseCanvasProps): NativeElement {
+  const { t, snapshot, index, systemId, selection, scan, reducedMotion, nowMs, handlers } = props;
+  const sys = systemId !== null ? index.systemById.get(systemId) : undefined;
+  if (!sys) {
+    return v_flex()
+      .size_full()
+      .items_center()
+      .justify_center()
+      .child(
+        div().text_size(14).text_color(t.textMuted).child('Select a system to inspect its agents.'),
+      );
+  }
+
+  const peers = index.peersBySystem.get(sys.id) ?? [];
+  const width = props.canvasWidth ?? 1140;
+  const height = props.canvasHeight ?? 800;
+  const rowCount = Math.max(1, Math.min(4, peers.length));
+  const frameSize = Math.floor(
+    Math.max(162, Math.min(320, height - 530, (width - 48) / rowCount - 109)),
+  );
+  const peerIds = new Set(peers.map((p) => p.id));
+  const sysExchanges = snapshot.exchanges.filter((e) => e.systemId === sys.id);
+  const sysWorkstations = snapshot.workstations.filter((ws) =>
+    ws.bodyIds.some((bid) => peerIds.has(bid)),
+  );
+  const assignedPeers = peers.filter((p) => p.cardNumber !== null && p.factoryId !== null);
+
+  const selectedBodyId = selection.kind === 'body' ? selection.bodyId : null;
+  const showAllPeers = props.expandedLists?.has('system-peers') === true;
+
+  const { shown: visiblePeers, remainder: hiddenPeers } = showAllPeers
+    ? { shown: peers, remainder: 0 }
+    : sampleBodiesWithCap(peers, MAX_SYSTEM_PEERS, selectedBodyId);
+
+  return (
+    v_flex()
+      .w_full()
+      .flex_1()
+      .min_h(0)
+      .overflow_y_scrollbar()
+      .px(20)
+      .py(14)
+      .gap(16)
+      // Planet columns + shuttle connectors between active pairs
+      .child(
+        h_flex()
+          .w_full()
+          .items_center()
+          .justify_center()
+          .flex_grow(1)
+          .flex_shrink(0)
+          .flex_wrap()
+          .gap(14)
+          .children(
+            visiblePeers.length > 0
+              ? [
+                  ...visiblePeers.map((peer, idx) => {
+                    const moons = index.moonsByParent.get(peer.id) ?? [];
+                    const blockedMoons = moons.filter((m) => m.status === 'blocked');
+                    const selected = selection.kind === 'body' && selection.bodyId === peer.id;
+                    const nextPeer = visiblePeers[idx + 1];
+                    const shuttleBetween = nextPeer
+                      ? sysExchanges.find(
+                          (ex) =>
+                            (ex.fromId === peer.id && ex.toId === nextPeer.id) ||
+                            (ex.fromId === nextPeer.id && ex.toId === peer.id),
+                        )
+                      : undefined;
+
+                    const row = h_flex()
+                      .items_center()
+                      .gap(10)
+                      .child(
+                        renderPeerColumn(t, peer, {
+                          frameSize,
+                          selected,
+                          scan,
+                          reducedMotion,
+                          moons,
+                          blockedMoons,
+                          nowMs,
+                          handlers,
+                        }),
+                      );
+                    if (shuttleBetween) {
+                      return row.child(
+                        renderShuttleLink(
+                          t,
+                          shuttleBetween,
+                          shuttleBetween.toId === peer.id,
+                          selection.kind === 'exchange' &&
+                            selection.exchangeId === shuttleBetween.id,
+                          scan === 'communication',
+                          nowMs,
+                          handlers,
+                        ),
+                      );
+                    }
+                    return row;
+                  }),
+                  ...(hiddenPeers > 0
+                    ? [
+                        v_flex()
+                          .id('system-peers-more')
+                          .w(frameSize + 54)
+                          .py(28)
+                          .px(16)
+                          .gap(6)
+                          .items_center()
+                          .justify_center()
+                          .bg(t.panelBg)
+                          .border(1)
+                          .border_color(t.hairline)
+                          .cursor_pointer()
+                          .hover((s) => s.border_color(t.cyan).bg(t.hoverBg))
+                          .on_click((_e, cx) => handlers.onToggleExpandedList?.('system-peers', cx))
+                          .child(
+                            div()
+                              .text_size(22)
+                              .font_semibold()
+                              .text_color(t.link)
+                              .child(`+${hiddenPeers}`),
+                          )
+                          .child(
+                            div()
+                              .text_size(12.5)
+                              .text_color(t.textMuted)
+                              .child(`Show all ${peers.length} agents`),
+                          ),
+                      ]
+                    : showAllPeers && peers.length > MAX_SYSTEM_PEERS
+                      ? [
+                          v_flex()
+                            .id('system-peers-fewer')
+                            .px(14)
+                            .py(10)
+                            .items_center()
+                            .justify_center()
+                            .bg(t.panelBg)
+                            .border(1)
+                            .border_color(t.hairline)
+                            .cursor_pointer()
+                            .hover((s) => s.border_color(t.cyan).bg(t.hoverBg))
+                            .on_click((_e, cx) =>
+                              handlers.onToggleExpandedList?.('system-peers', cx),
+                            )
+                            .child(
+                              div()
+                                .text_size(12)
+                                .text_color(t.textMuted)
+                                .child(`Show top ${MAX_SYSTEM_PEERS}`),
+                            ),
+                        ]
+                      : []),
+                ]
+              : [
+                  div()
+                    .p(20)
+                    .bg(t.panelBg)
+                    .border(1)
+                    .border_color(t.hairline)
+                    .text_size(13)
+                    .text_color(t.textMuted)
+                    .child('No active agents in this working group.'),
+                ],
+          ),
+      )
+      // Prefer reported directories when cross-system links are unavailable.
+      .child(hairlineH(t))
+      .child(
+        snapshot.mode === 'live' &&
+          !sysExchanges.length &&
+          !assignedPeers.length &&
+          !sysWorkstations.length
+          ? renderDirectories(t, visiblePeers, handlers)
+          : renderSystemDemoDock({
+              t,
+              sysExchanges,
+              assignedPeers,
+              sysWorkstations,
+              expandedLists: props.expandedLists,
+              selection,
+              nowMs,
+              handlers,
+            }),
+      )
+  );
+}
+
+function renderDirectories(
+  t: UiTokens,
+  peers: readonly Body[],
+  handlers: UniverseViewHandlers,
+): NativeElement {
+  const located = peers.filter((p) => p.cwd || p.branch);
+  return v_flex()
+    .w_full()
+    .gap(7)
+    .child(sectionEyebrow(t, 'Working directories', String(located.length)))
+    .when(!located.length, (el) =>
+      el.child(div().text_size(12).text_color(t.textDim).child('No directory reported')),
+    )
+    .child(
+      h_flex()
+        .w_full()
+        .flex_wrap()
+        .gap(8)
+        .children(
+          located.map((p) => {
+            const path = p.cwd ?? '';
+            const parts = path.split(/[\\/]/).filter(Boolean);
+            const short = parts.length > 2 ? `…/${parts.slice(-2).join('/')}` : path;
+            return v_flex()
+              .id(`directory-${p.id}`)
+              .min_w(0)
+              .w(244)
+              .flex_grow(1)
+              .gap(4)
+              .px(10)
+              .py(8)
+              .bg(t.panelBg)
+              .border(1)
+              .border_color(t.hairline)
+              .cursor_pointer()
+              .hover((st) => st.bg(t.hoverBg).border_color(t.cyan))
+              .tooltip([path, p.branch].filter(Boolean).join(' · '))
+              .on_click((_e, cx) => handlers.onSelectPlanet(p.id, cx))
+              .child(
+                div()
+                  .text_size(12)
+                  .text_color(t.cyanMuted)
+                  .truncate()
+                  .child([p.address, p.branch].filter(Boolean).join(' · ')),
+              )
+              .child(
+                div()
+                  .text_size(13)
+                  .text_color(t.text)
+                  .truncate()
+                  .child(short || 'Directory unavailable'),
+              );
+          }),
+        ),
+    );
+}
+
+function renderPeerColumn(
+  t: UiTokens,
+  planet: Body,
+  opts: {
+    selected: boolean;
+    scan: ScanMode;
+    reducedMotion: boolean;
+    moons: readonly Body[];
+    frameSize: number;
+    blockedMoons: readonly Body[];
+    nowMs: number;
+    handlers: UniverseViewHandlers;
+  },
+): NativeElement {
+  const opacity = scanEmphasis(opts.scan, planet, opts.blockedMoons.length > 0);
+  const borderColor = opts.selected
+    ? t.cyan
+    : planet.status === 'blocked'
+      ? t.blocked
+      : planet.status === 'error'
+        ? t.error
+        : t.transparent;
+
+  const heading = planet.labelKind === 'title' && planet.software ? planet.software : planet.label;
+  const modelRow =
+    planet.modelName !== null || planet.software !== null
+      ? formatSoftwareLine(planet)
+      : (planet.title ?? 'Agent');
+
+  return (
+    v_flex()
+      .id(`peer-col-${planet.id}`)
+      .w(opts.frameSize + 54)
+      .bg(opts.selected ? t.scrimPlanetSelected : t.scrimSoft)
+      .border(1)
+      .border_color(borderColor)
+      .p(12)
+      .gap(10)
+      .items_center()
+      .cursor_pointer()
+      .opacity(opacity)
+      .hover((s) => s.border_color(t.cyan).bg(t.panelDenseBg))
+      .on_click((e, cx) => {
+        if (e.click_count >= 2) {
+          opts.handlers.onZoomPlanet(planet.id, cx);
+        } else {
+          opts.handlers.onSelectPlanet(planet.id, cx);
+        }
+      })
+      // Centered role/title + terminal address
+      .child(
+        v_flex()
+          .w_full()
+          .items_center()
+          .gap(2)
+          .child(
+            h_flex()
+              .items_center()
+              .gap(5)
+              .child(div().max_w(196).text_size(19).text_color(t.text).truncate().child(heading))
+              .when(planet.pinned === true, (el) =>
+                el.child(div().text_size(11).text_color(t.cyan).child('★')),
+              ),
+          )
+          .child(
+            div()
+              .text_size(11)
+              .text_color(t.textDim)
+              .truncate()
+              .child(`${planet.address} · ${planet.labelKind === 'title' ? 'terminal' : 'planet'}`),
+          ),
+      )
+      // Aligned compact metrics strip
+      .child(
+        v_flex()
+          .w_full()
+          .gap(5)
+          .px(10)
+          .py(6)
+          .bg(t.scrimPlate)
+          .child(
+            div()
+              .text_size(13)
+              .text_color(opts.scan === 'ownership' ? t.cyanMuted : t.textMuted)
+              .truncate()
+              .child(
+                opts.scan === 'ownership'
+                  ? `${planet.software ?? 'Agent'} · ${planet.account ?? 'account unknown'}`
+                  : modelRow,
+              ),
+          )
+          .child(
+            h_flex()
+              .w_full()
+              .justify_between()
+              .text_size(11)
+              .child(
+                div()
+                  .text_color(opts.scan === 'consumption' ? t.cyan : t.textDim)
+                  .truncate()
+                  .child(
+                    planet.rateLabel ??
+                      (planet.sinceSource === 'terminal' ? 'Terminal status' : 'In this state'),
+                  ),
+              )
+              .child(
+                div()
+                  .text_color(t.textDim)
+                  .child(formatAgeLabel(planet.sinceMs, opts.nowMs, planet.sinceSource)),
+              ),
+          )
+          .when(planet.contextCapacity !== null || opts.scan === 'context', (el) =>
+            el.child(contextMeter(t, planet.contextUsed, planet.contextCapacity, true)),
+          ),
+      )
+      // Planet artwork + moon / attention markers
+      .child(
+        planetVisual(t, planet, {
+          scale: 'card',
+          frameSize: opts.frameSize,
+          selected: opts.selected,
+          reducedMotion: opts.reducedMotion,
+          moons: opts.moons,
+          blockedMoons: opts.blockedMoons,
+          totalMoons: opts.moons.length,
+          onSelectMoon: (moonId, cx) => opts.handlers.onSelectPlanet(moonId, cx),
+        }),
+      )
+      // Current task (2-line bounded area)
+      .child(
+        div()
+          .w_full()
+          .h(44)
+          .overflow_hidden()
+          .text_size(13)
+          .text_color(t.text)
+          .child(planet.blockedRequest ?? planet.currentTask ?? planet.lastAction ?? ''),
+      )
+      // Status row + explicit Zoom trigger
+      .child(
+        h_flex()
+          .w_full()
+          .items_center()
+          .justify_between()
+          .child(
+            statusBadge(t, planet.status, {
+              compact: true,
+              ...(planet.status === 'blocked' && planet.sinceMs !== null
+                ? { suffix: formatAgeLabel(planet.sinceMs, opts.nowMs, planet.sinceSource) }
+                : {}),
+            }),
+          )
+          .child(
+            div()
+              .id(`zoom-planet-${planet.id}`)
+              .px(6)
+              .py(2)
+              .border(1)
+              .border_color(t.borderStrong)
+              .text_size(11)
+              .text_color(t.cyanMuted)
+              .hover((s) => s.border_color(t.cyan).bg(t.cyanFill))
+              .on_click((_e, cx) => {
+                cx.stop_propagation();
+                opts.handlers.onZoomPlanet(planet.id, cx);
+              })
+              .child('Zoom'),
+          ),
+      )
+  );
+}

@@ -1,0 +1,303 @@
+import { h_flex, v_flex } from 'gpui-base';
+import type { Context, NativeElement } from 'gpui-kit';
+import { div, image, svg } from 'gpui-kit';
+import { ART, planetThumbPath } from '../../model/assets.ts';
+import { formatConnection } from '../../model/format.ts';
+import { sampleBodiesWithCap } from '../../model/select.ts';
+import type { Machine, System } from '../../model/types.ts';
+import { metricPill } from '../parts/badge.ts';
+import type { UiTokens } from '../theme.ts';
+import type { UniverseCanvasProps, UniverseViewHandlers } from './layout.ts';
+import { drillButton, requestMark, universeScene } from './layout.ts';
+
+export function renderUniverseScale(props: UniverseCanvasProps): NativeElement {
+  const { t, snapshot, index } = props;
+  const online = snapshot.machines.filter((m) => m.connection === 'connected').length;
+  return universeScene(
+    t,
+    'Universe',
+    `${online} of ${snapshot.machines.length} machines online`,
+    snapshot.machines.map((machine, idx) =>
+      renderMachineCard(props, machine, index.systemsByMachine.get(machine.id) ?? [], idx),
+    ),
+    'Waiting for Herdr to report a machine.',
+  );
+}
+
+function renderMachineCard(
+  props: UniverseCanvasProps,
+  machine: Machine,
+  systems: readonly System[],
+  index: number,
+): NativeElement {
+  const { t, selection, handlers, scan, nowMs } = props;
+  const active = selection.kind === 'machine' && selection.machineId === machine.id;
+  const connected = machine.connection === 'connected';
+  const zoom = (cx: Context) => handlers.onZoomMachine(machine.id, cx);
+  const caption = formatConnection(machine.connection, machine.lastSeenMs, nowMs);
+  const highlighted = [...systems].sort(
+    (a, b) =>
+      b.attentionCount - a.attentionCount ||
+      Number(b.active) - Number(a.active) ||
+      b.workingCount - a.workingCount,
+  );
+  const columns = Math.min(4, Math.max(1, props.snapshot.machines.length));
+  const available = Math.floor(((props.canvasWidth ?? 1280) - 42) / columns) - 54;
+  const side = available >= 213 ? Math.min(350, available) : 240;
+  return v_flex()
+    .id(`machine-card-${machine.id}`)
+    .w(side + 38)
+    .flex_none()
+    .items_center()
+    .p(10)
+    .gap(5)
+    .bg(active ? t.scrimSelected : t.transparent)
+    .border(1)
+    .border_color(active ? t.cyan : t.transparent)
+    .when(scan === 'attention' && machine.attentionCount === 0, (el) => el.opacity(0.54))
+    .cursor_pointer()
+    .hover((s) => s.border_color(t.borderStrong).bg(t.scrimHover))
+    .on_click((event, cx) => {
+      if (connected && event.click_count >= 2) zoom(cx);
+      else handlers.onSelectMachine(machine.id, cx);
+    })
+    .child(div().max_w(side).truncate().text_size(21).text_color(t.text).child(machine.displayName))
+    .child(
+      h_flex()
+        .h(24)
+        .items_center()
+        .gap(10)
+        .text_size(12)
+        .text_color(t.textMuted)
+        .child(caption)
+        .when(connected && machine.attentionCount > 0, (el) =>
+          el.child(requestMark(t, machine.attentionCount)),
+        ),
+    )
+    .child(
+      div()
+        .relative()
+        .size(side)
+        .flex_none()
+        .child(
+          image(ART.galaxyVariants[index % ART.galaxyVariants.length] ?? ART.galaxy)
+            .size(side)
+            .opacity(connected ? 1 : 0.32),
+        )
+        .child(
+          svg(ART.orbit)
+            .absolute()
+            .inset_0()
+            .size(side)
+            .text_color(active ? t.cyan : t.textMuted)
+            .opacity(active ? 0.77 : 0.36),
+        ),
+    )
+    .child(
+      h_flex()
+        .w_full()
+        .justify_center()
+        .items_center()
+        .gap(12)
+        .child(
+          metricPill(
+            t,
+            '◎',
+            String(systems.length),
+            systems.length === 1 ? 'system' : 'systems',
+            t.textMuted,
+          ),
+        )
+        .child(
+          metricPill(
+            t,
+            '●',
+            String(machine.totalAgents),
+            machine.totalAgents === 1 ? 'agent' : 'agents',
+            t.text,
+          ),
+        )
+        .when(connected, (el) =>
+          el.child(metricPill(t, '◈', String(machine.workingCount), 'working', t.working)),
+        ),
+    )
+    .child(
+      v_flex()
+        .w_full()
+        .h(90)
+        .gap(1)
+        .mt(8)
+        .children(highlighted.slice(0, 3).map((sys) => systemRow(t, sys, handlers, connected))),
+    )
+    .child(
+      h_flex()
+        .w_full()
+        .h(32)
+        .justify_between()
+        .items_center()
+        .border_t(1)
+        .border_color(t.hairline)
+        .child(
+          systems.length > 3 && connected
+            ? div()
+                .id(`machine-more-${machine.id}`)
+                .text_size(12)
+                .text_color(t.link)
+                .cursor_pointer()
+                .hover((s) => s.text_color(t.cyan))
+                .on_click((_e, cx) => {
+                  cx.stop_propagation();
+                  zoom(cx);
+                })
+                .child(`+${systems.length - 3} more`)
+            : div()
+                .text_size(12)
+                .text_color(t.textMuted)
+                .child(
+                  systems.length > 3
+                    ? `+${systems.length - 3} more`
+                    : (machine.gpuUtilization ?? ''),
+                ),
+        )
+        .when(connected, (el) =>
+          el.child(drillButton(t, `zoom-${machine.id}`, 'View machine', zoom)),
+        ),
+    );
+}
+
+function systemRow(
+  t: UiTokens,
+  sys: System,
+  handlers: UniverseViewHandlers,
+  connected: boolean,
+): NativeElement {
+  return h_flex()
+    .id(`m-sys-${sys.id}`)
+    .w_full()
+    .h(29)
+    .items_center()
+    .gap(7)
+    .px(7)
+    .bg(t.panelBg)
+    .text_size(13)
+    .text_color(t.text)
+    .when(connected, (el) =>
+      el
+        .hover((s) => s.bg(t.hoverBg).text_color(t.cyan))
+        .on_click((_, cx) => {
+          cx.stop_propagation();
+          handlers.onZoomSystem(sys.id, cx);
+        }),
+    )
+    .child(div().flex_1().min_w(0).truncate().child(sys.name))
+    .when(sys.attentionCount > 0 && connected, (el) =>
+      el.child(div().text_color(t.blocked).child(`! ${sys.attentionCount}`)),
+    )
+    .child(div().text_color(t.textMuted).child(String(sys.planetIds.length)));
+}
+
+export function renderGalaxyScale(props: UniverseCanvasProps): NativeElement {
+  const { index, machineId, t } = props;
+  const machine = machineId !== null ? index.machineById.get(machineId) : undefined;
+  if (!machine) return universeScene(t, 'Machine', '', [], 'Select a machine in Universe.');
+  const systems = index.systemsByMachine.get(machine.id) ?? [];
+  return universeScene(
+    t,
+    machine.displayName,
+    `${systems.length} ${systems.length === 1 ? 'system' : 'systems'}`,
+    systems.map((sys) => renderSystemSummaryCard(props, sys)),
+    'No systems reported on this machine.',
+  );
+}
+
+function renderSystemSummaryCard(props: UniverseCanvasProps, sys: System): NativeElement {
+  const { selection, handlers, t, scan, index } = props;
+  const selected = selection.kind === 'system' && selection.systemId === sys.id;
+  const zoom = (cx: Context) => handlers.onZoomSystem(sys.id, cx);
+  const peers = index.peersBySystem.get(sys.id) ?? [];
+  const selectedBodyId = selection.kind === 'body' ? selection.bodyId : null;
+  const { shown: orbitSample } = sampleBodiesWithCap(peers, 9, selectedBodyId);
+  return v_flex()
+    .id(`system-card-${sys.id}`)
+    .w(264)
+    .flex_none()
+    .p(10)
+    .gap(6)
+    .border(1)
+    .border_color(selected ? t.cyan : t.hairline)
+    .bg(selected ? t.cyanFill : t.scrimCard)
+    .cursor_pointer()
+    .when(scan === 'attention' && !sys.attentionCount, (el) => el.opacity(0.48))
+    .hover((s) => s.border_color(t.cyan).bg(t.scrimCardHover))
+    .on_click((e, cx) => {
+      if (e.click_count >= 2) zoom(cx);
+      else handlers.onSelectSystem(sys.id, cx);
+    })
+    .child(div().text_size(17).text_color(t.text).truncate().child(sys.name))
+    .child(
+      div()
+        .text_size(12)
+        .text_color(t.textMuted)
+        .truncate()
+        .child(sys.branch ?? sys.folder ?? sys.machineName),
+    )
+    .child(
+      h_flex()
+        .items_center()
+        .gap(8)
+        .child(
+          div()
+            .relative()
+            .size(118)
+            .flex_none()
+            .child(image(ART.system).size(118))
+            .child(
+              div()
+                .absolute()
+                .top(16)
+                .left(16)
+                .size(86)
+                .rounded(43)
+                .border(1)
+                .border_color(t.borderStrong),
+            )
+            .children(
+              orbitSample.map((planet, i) => {
+                const angle = (i * 2 * Math.PI) / orbitSample.length - 0.64;
+                const borderColor =
+                  planet.status === 'blocked'
+                    ? t.blocked
+                    : planet.status === 'error'
+                      ? t.error
+                      : t.borderStrong;
+                return div()
+                  .absolute()
+                  .left(50 + 43 * Math.cos(angle))
+                  .top(50 + 43 * Math.sin(angle))
+                  .size(18)
+                  .rounded(9)
+                  .border(1)
+                  .border_color(borderColor)
+                  .child(image(planetThumbPath(planet.id)).size(16));
+              }),
+            ),
+        )
+        .child(
+          v_flex()
+            .gap(7)
+            .child(metricPill(t, '●', String(peers.length), 'planets', t.text))
+            .child(metricPill(t, '◈', String(sys.workingCount), 'working', t.working))
+            .child(metricPill(t, '☾', String(sys.moonCount), 'moons', t.textMuted)),
+        ),
+    )
+    .child(
+      h_flex()
+        .items_center()
+        .justify_between()
+        .w_full()
+        .border_t(1)
+        .border_color(t.hairline)
+        .child(sys.attentionCount ? requestMark(t, sys.attentionCount) : div())
+        .child(drillButton(t, `zoom-${sys.id}`, 'Open system', zoom)),
+    );
+}
