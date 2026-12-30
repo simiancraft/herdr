@@ -17,7 +17,7 @@ concurrency:
 
 jobs:
   check:
-    # The names are what main's branch protection requires; rename them there too.
+    # main's branch protection requires Biome and Build by name; rename them there too.
     name: ${{ matrix.name }}
     # Draft pull requests skip CI; marking one ready runs it.
     if: github.event_name != 'pull_request' || github.event.pull_request.draft == false
