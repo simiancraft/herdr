@@ -66,7 +66,7 @@ The TypeScript source lives in `src/mods/spaces-plus/`. Herdr supplies machines,
 - **(launch)** means Spaces Plus read the model name from the launch command. **(process)** means it came from the running process’s command line. Herdr doesn’t report the model directly.
 - For each card, Spaces Plus reads the first 10 blockers, the first 15 labels, and the first 3 linked pull requests. **Blocked by** lists up to 10 blockers and shows the exact total GitHub reports.
 - If a board snapshot exceeds 1 MiB, Spaces Plus shows a notice and skips caching that snapshot. Each time you open the mod in Live, it reads the board again from GitHub.
-- If the cache won’t save, remove `data/spaces-plus/factory-cache.json` from your Herdr home so caching can resume. Live refreshes still work.
+- Live refreshes still work if the cache fails to save. Remove `data/spaces-plus/factory-cache.json` from your Herdr home only if the notice names that file. That means Spaces Plus couldn’t read or replace it.
 - Live keeps one current state per reporting agent. Only Demo has a scripted timeline with exchanges and gaps.
 - Live screens can include private names, directories, tasks, and terminal output. Use Demo for public screenshots. Before sharing any screenshot, check the whole frame, even in Demo. Herdr notices and other panes can appear over the mod and reveal real session names.
 
