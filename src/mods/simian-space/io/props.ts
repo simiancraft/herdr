@@ -23,7 +23,13 @@ const DEFAULT_MOD_PROPS: ParsedModProps = {
 };
 
 function parseTopTab(raw: unknown): TopTab | null {
-  if (raw === 'universe' || raw === 'factories' || raw === 'agents' || raw === 'events') {
+  if (
+    raw === 'universe' ||
+    raw === 'factories' ||
+    raw === 'agents' ||
+    raw === 'events' ||
+    raw === 'debug'
+  ) {
     return raw;
   }
   return null;

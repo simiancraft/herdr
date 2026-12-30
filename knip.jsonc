@@ -4,5 +4,5 @@
   "entry": ["src/mods/*/{main,link}.ts", "scripts/*.ts"],
   "project": ["{src,scripts,tests}/**/*.ts"],
   // Provided by Herdr at run time and declared in types/, not installed.
-  "ignoreDependencies": ["gpui-kit", "gpui-base"]
+  "ignoreDependencies": ["gpui-kit", "gpui-base", "gpui-fps"]
 }
