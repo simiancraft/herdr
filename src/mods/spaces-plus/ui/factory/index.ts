@@ -745,6 +745,7 @@ function renderReadyFactory(
         selection,
         family,
         familyCardIds,
+        nowMs,
         handlers,
       }),
     );

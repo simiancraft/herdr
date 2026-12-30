@@ -7,6 +7,7 @@ import {
 import {
   formatExitCondition,
   formatExitConditionTooltip,
+  formatOldestPlacement,
   formatPauseBanner,
   formatPresenceNote,
   formatStationMetricCells,
@@ -292,5 +293,15 @@ describe('H9: formatExitCondition', () => {
       'CUSTOM_UNKNOWN (rawGuard)',
     );
     expect(formatExitConditionTooltip('')).toBe('');
+  });
+
+  test('H13 (A3): formatOldestPlacement omits empty queues, formats short age, and shows unknown when timestamp is absent', () => {
+    const now = Date.UTC(2026, 4, 10, 12, 0, 0);
+    expect(formatOldestPlacement(now - 3 * 86_400_000, 0, now)).toBeNull();
+    expect(formatOldestPlacement(null, 0, now)).toBeNull();
+    expect(formatOldestPlacement(now - 3 * 86_400_000, 4, now)).toBe('Oldest placement 3d');
+    expect(formatOldestPlacement(now - 90 * 60_000, 2, now)).toBe('Oldest placement 1h');
+    expect(formatOldestPlacement(null, 2, now)).toBe('Oldest placement unknown');
+    expect(formatOldestPlacement(Number.NaN, 1, now)).toBe('Oldest placement unknown');
   });
 });

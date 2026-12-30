@@ -42,9 +42,11 @@ export function planetVisual(
   const rings = (seed >>> 11) % 5;
   const cloudArt = cloud !== 0 ? ART.clouds[cloud - 1] : undefined;
   const ringArt = rings === 0 ? ART.rings[0] : rings === 4 ? ART.rings[1] : undefined;
-  const alert = planet.status === 'blocked' || planet.status === 'error';
+  const isError = planet.status === 'error';
+  const alert = planet.status === 'blocked' || isError;
   const accent = STATUS_META[planet.status].color(t);
   const track = Math.round(size * 1.13);
+  const orbitAsset = isError && track >= 80 ? ART.orbitDashed : ART.orbit;
   const satellites = options.moons ?? options.blockedMoons;
   const moonLayout = layoutPlanetMoons({
     frameSize: frame,
@@ -88,7 +90,7 @@ export function planetVisual(
       ),
     )
     .child(
-      svg(ART.orbit)
+      svg(orbitAsset)
         .size(track)
         .absolute()
         .left((frame - track) / 2)
@@ -114,7 +116,7 @@ export function planetVisual(
           .text_size(14)
           .font_bold()
           .text_color(t.canvasBg)
-          .child(alert ? '!' : ''),
+          .child(isError ? '×' : alert ? '!' : ''),
       ),
     );
   for (let index = 0; index < visible.length; index += 1) {
@@ -123,12 +125,17 @@ export function planetVisual(
     if (!(moon && pos)) continue;
     const diameter = moonLayout.diameter;
     const moonWaiting = options.isMoonWaiting(moon);
-    const ready = moonWaiting || moon.status === 'error';
+    const moonError = moon.status === 'error';
+    const ready = moonWaiting || moonError;
     const moonSelected =
       options.selectedMoonId !== null &&
       options.selectedMoonId !== undefined &&
       options.selectedMoonId === moon.id;
-    const satelliteColor = moonWaiting ? t.blocked : STATUS_META[moon.status].color(t);
+    const satelliteColor = moonError
+      ? t.error
+      : moonWaiting
+        ? t.blocked
+        : STATUS_META[moon.status].color(t);
     const innerDiameter = diameter - 6;
     const statusBorderWidth = ready ? 2 : 1;
     group.child(
@@ -173,7 +180,7 @@ export function planetVisual(
               .justify_center()
               .text_size(11)
               .font_bold()
-              .child('!'),
+              .child(moonError ? '×' : '!'),
           ),
         ),
     );

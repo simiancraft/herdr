@@ -490,4 +490,14 @@ describe('Spaces Plus demo snapshot integrity', () => {
       expect(station.cardIds).toEqual(expectedCardIds);
     }
   });
+
+  it('H13 (B13): uses unknown sizeBand (88px) for undisclosed parameter counts while preserving "undisclosed" text', () => {
+    const demo = buildDemoSnapshot(NOW_MS);
+    const undisclosedBodies = demo.bodies.filter((b) => b.modelSizeLabel === 'undisclosed');
+    expect(undisclosedBodies.length).toBeGreaterThanOrEqual(3);
+    for (const body of undisclosedBodies) {
+      expect(body.modelSizeLabel).toBe('undisclosed');
+      expect(body.sizeBand, `sizeBand for ${body.label}`).toBe('unknown');
+    }
+  });
 });

@@ -221,6 +221,14 @@ export interface DiagramEdge {
   to: string;
   stationPairs: number;
   subdued: boolean;
+  rework?: boolean;
+}
+
+/** True when a real exit moves from the Review phase back to the Work/Build phase. */
+export function isReviewReworkExit(fromPhaseId: string, toPhaseId: string): boolean {
+  return (
+    fromPhaseId === 'phase-review' && (toPhaseId === 'phase-work' || toPhaseId === 'phase-build')
+  );
 }
 
 export interface SelectDiagramEdgesOptions {
@@ -333,6 +341,7 @@ export function selectDiagramEdges(
       to: b.to,
       stationPairs: b.stationPairs,
       subdued: b.allUnavailable,
+      ...(isReviewReworkExit(b.from, b.to) ? { rework: true } : {}),
     }));
   }
 
@@ -345,6 +354,7 @@ export function selectDiagramEdges(
       to: b.to,
       stationPairs: b.stationPairs,
       subdued: b.allUnavailable,
+      ...(isReviewReworkExit(b.from, b.to) ? { rework: true } : {}),
     }));
   }
 

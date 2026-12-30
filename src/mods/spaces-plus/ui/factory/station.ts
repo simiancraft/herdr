@@ -11,6 +11,7 @@ import type { StationViewResult } from '../../model/factory/station.ts';
 import { stationView } from '../../model/factory/station.ts';
 import type { FamilySummary } from '../../model/family.ts';
 import { formatFamilyBadgeText } from '../../model/family.ts';
+import { formatOldestPlacement } from '../../model/format/station.ts';
 import type { DiagramBox } from '../../model/geometry.ts';
 import { stationGlyphLimit } from '../../model/geometry.ts';
 import type { FactoryIndex } from '../../model/select/snapshot-index.ts';
@@ -54,6 +55,7 @@ interface PhaseBlockProps {
   selection: SelectionTarget;
   family: FamilySummary | null;
   familyCardIds: ReadonlySet<string> | null;
+  nowMs: number;
   handlers: FactoryViewHandlers;
 }
 
@@ -71,6 +73,7 @@ export function renderPhaseBlock(props: PhaseBlockProps): NativeElement {
     selection,
     family,
     familyCardIds,
+    nowMs,
     handlers,
   } = props;
 
@@ -172,6 +175,7 @@ export function renderPhaseBlock(props: PhaseBlockProps): NativeElement {
         .items_center()
         .justify_between()
         .cursor_pointer()
+        .when(deadLetter, (el) => el.tooltip('Dead letters'))
         .when(showBody, (el) => el.border_b(1).border_color(t.hairline))
         .hover((s) => s.bg(t.hoverBg))
         .on_click((_e, cx) => {
@@ -281,8 +285,11 @@ export function renderPhaseBlock(props: PhaseBlockProps): NativeElement {
               const isUnavailable = st.presence === 'blueprint-only';
               const isBoardOnly = st.presence === 'board-only';
               const isSubdued = st.role === 'parked' || isUnavailable;
+              const oldestPlacement = !isUnavailable
+                ? formatOldestPlacement(st.oldestPlacedAtMs, cards.length, nowMs)
+                : null;
 
-              return h_flex()
+              const rowEl = h_flex()
                 .id(`station-${st.id}`)
                 .w_full()
                 .h(STATION_ROW_H)
@@ -375,6 +382,10 @@ export function renderPhaseBlock(props: PhaseBlockProps): NativeElement {
                         ),
                     ),
                 );
+              if (oldestPlacement !== null) {
+                rowEl.tooltip(`${st.code} · ${st.label} · ${oldestPlacement}`);
+              }
+              return rowEl;
             }),
           )
           .when(emptyStations.length > 0, (body) =>

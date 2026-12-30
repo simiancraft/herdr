@@ -7,6 +7,23 @@
 
 import type { Station, StationPresence } from '../types.ts';
 import { formatUnavailableLine } from './grammar.ts';
+import { formatShortAge } from './time.ts';
+
+/**
+ * Formats the oldest known Status placement age for a station queue:
+ * - Empty queue (`cardCount <= 0`) -> `null` (omitted).
+ * - Nonempty queue with a valid timestamp -> `'Oldest placement <age>'` (e.g. `'Oldest placement 3d'`).
+ * - Nonempty queue with no valid timestamp -> `'Oldest placement unknown'`.
+ */
+export function formatOldestPlacement(
+  oldestPlacedAtMs: number | null,
+  cardCount: number,
+  nowMs: number,
+): string | null {
+  if (cardCount <= 0) return null;
+  const age = formatShortAge(oldestPlacedAtMs, nowMs);
+  return age !== null ? `Oldest placement ${age}` : 'Oldest placement unknown';
+}
 
 /** Separates reported station metrics from wholly absent measurements. */
 export function summarizeStationMetrics(metrics: Station['metrics']): {

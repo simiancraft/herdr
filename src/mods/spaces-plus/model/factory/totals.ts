@@ -80,6 +80,7 @@ interface NarrowDecisionsBranchBreakdown extends NarrowBranchFamilySummary {
   readonly decisions: number;
   readonly parked: number;
   readonly deadLetters: number;
+  readonly panel: number;
   readonly other: number;
   readonly total: number;
   readonly label: string;
@@ -144,6 +145,7 @@ export function summarizeNarrowBranches(
   let decisions = 0;
   let parked = 0;
   let deadLetters = 0;
+  let panel = 0;
   let other = 0;
 
   const deliveryFamily: BranchFamilyCounter = { childCount: 0, hasParent: false };
@@ -172,6 +174,8 @@ export function summarizeNarrowBranches(
           parked += count;
         } else if (station.role === 'dlq') {
           deadLetters += count;
+        } else if (phase.id === 'phase-panel') {
+          panel += count;
         } else {
           other += count;
         }
@@ -187,7 +191,7 @@ export function summarizeNarrowBranches(
       : `Delivery (${deliveryActive})`;
   const deliveryTooltip = `${deliveryActive} active · ${deliveryDone} Done`;
 
-  const total = decisions + parked + deadLetters + other;
+  const total = decisions + parked + deadLetters + panel + other;
   const decisionsLabel =
     other > 0
       ? `Decisions, parked, recovery + other (${total})`
@@ -198,6 +202,9 @@ export function summarizeNarrowBranches(
     `${parked} parked`,
     `${deadLetters} ${deadLetters === 1 ? 'dead letter' : 'dead letters'}`,
   ];
+  if (panel > 0) {
+    tooltipParts.push(`${panel} panel`);
+  }
   if (other > 0) {
     tooltipParts.push(`${other} other`);
   }
@@ -220,6 +227,7 @@ export function summarizeNarrowBranches(
       decisions,
       parked,
       deadLetters,
+      panel,
       other,
       total,
       label: decisionsLabel,

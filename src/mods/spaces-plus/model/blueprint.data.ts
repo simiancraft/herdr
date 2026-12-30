@@ -307,7 +307,7 @@ export const BURNDOWN_BLUEPRINT: Blueprint = {
       name: 'Panel review',
       label: '⚖️ Panel review',
       state: 'ticket.panel.reviewing',
-      role: 'decision',
+      role: 'work',
     },
     {
       key: 'H1',

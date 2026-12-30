@@ -389,6 +389,7 @@ function renderFactoryRailCard(
               .when(selected, (el) => el.bg(t.cyanFill).border_l(2).border_color(t.cyan))
               .when(!selected, (el) => el.border_l(2).border_color(t.transparent))
               .cursor_pointer()
+              .tooltip(`${f.name} · ${f.sourceLabel}`)
               .hover((s) => (selected ? s.bg(t.cyanFill) : s.bg(t.hoverBg)))
               .on_click((_e, cx) => handlers.onSelectFactory(f.id, cx))
               .child(

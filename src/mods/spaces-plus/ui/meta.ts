@@ -58,7 +58,7 @@ export const STATUS_META: Record<AgentStatus, StatusMeta> = {
     fill: (t) => t.cardBg,
   },
   error: {
-    glyph: '✕',
+    glyph: '×',
     label: 'Error',
     color: (t) => t.error,
     fill: (t) => t.errorFill,

@@ -452,7 +452,7 @@ export function buildFactorySnapshot(
     const stationIds = stations.filter((s) => s.phaseId === phaseId).map((s) => s.id);
     phases.push({
       id: phaseId,
-      label: bpPhase.label,
+      label: bpPhase.key === 'dead-letters' ? 'Recovery' : bpPhase.label,
       column: phaseToColumn(bpPhase.key),
       stationIds,
       collapsedByDefault: bpPhase.key === 'terminal',

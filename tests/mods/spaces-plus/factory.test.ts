@@ -1027,7 +1027,7 @@ describe('buildFactorySnapshot: Walkthrough B & Architecture Rules', () => {
     expect(h1?.role).toBe('decision');
     expect(h2?.role).toBe('decision');
     expect(h3?.role).toBe('parked');
-    expect(p1?.role).toBe('decision');
+    expect(p1?.role).toBe('work');
 
     expect(h1?.cardIds).toHaveLength(3);
     expect(h2?.cardIds).toHaveLength(2);
@@ -1232,14 +1232,13 @@ describe('Factory pure UI-support helpers', () => {
 
     expect(defaultCollapsedPhases(snapshot)).toEqual(new Set(['phase-terminal']));
 
-    // decisionStations lists every decision station with its count and strictly excludes H3 Parked
+    // decisionStations lists every decision station (H1/H2 only; excludes H3 Parked and P1 Panel review)
     const decisions = decisionStations(snapshot);
     expect(
       decisions.map((s) => ({ id: s.id, count: s.cardIds.length, presence: s.presence })),
     ).toEqual([
       { id: 'H1', count: 3, presence: 'board-and-blueprint' },
       { id: 'H2', count: 2, presence: 'board-and-blueprint' },
-      { id: 'P1', count: 0, presence: 'blueprint-only' },
     ]);
     expect(decisions.some((s) => s.id === 'H3')).toBe(false);
 
@@ -1249,7 +1248,7 @@ describe('Factory pure UI-support helpers', () => {
       BURNDOWN_BLUEPRINT,
       NOW,
     );
-    expect(decisionStations(reordered).map((s) => s.id)).toEqual(['H2', 'H1', 'P1']);
+    expect(decisionStations(reordered).map((s) => s.id)).toEqual(['H2', 'H1']);
 
     // Returns empty array when no station has role === 'decision'
     const noDecisionFactory: Factory = {
@@ -3758,6 +3757,7 @@ describe('Factory deterministic diagram routing (orderedDiagramPhases & selectDi
       decisions: 29,
       parked: 74,
       deadLetters: 3,
+      panel: 0,
       other: 0,
       total: 106,
       label: 'Decisions, parked + recovery (106)',
@@ -3788,6 +3788,7 @@ describe('Factory deterministic diagram routing (orderedDiagramPhases & selectDi
       decisions: 1,
       parked: 0,
       deadLetters: 1,
+      panel: 0,
       other: 0,
       total: 2,
       label: 'Decisions, parked + recovery (2)',
@@ -3813,6 +3814,7 @@ describe('Factory deterministic diagram routing (orderedDiagramPhases & selectDi
       decisions: 2,
       parked: 1,
       deadLetters: 0,
+      panel: 0,
       other: 4,
       total: 7,
       label: 'Decisions, parked, recovery + other (7)',
@@ -4528,5 +4530,62 @@ describe('Factory deterministic diagram routing (orderedDiagramPhases & selectDi
       'phase-dead-letters',
       ...prototypeIds,
     ]);
+  });
+
+  test('H13 (B4): Panel review (P1) is work in Live, excluded from Decisions, kept in its branch total with separate Panel subtotal in tooltip alongside board-only work', () => {
+    const allLaneLabels = BURNDOWN_BLUEPRINT.lanes.map((l) => l.label);
+    const labelOf = (key: string): string => {
+      const found = BURNDOWN_BLUEPRINT.lanes.find((l) => l.key === key);
+      if (!found) throw new Error(`Missing lane ${key}`);
+      return found.label;
+    };
+    const mkItem = (id: string, num: number, statusName: string) => ({
+      id,
+      status: { name: statusName, updatedAt: '2026-10-09T12:00:00Z' },
+      content: {
+        __typename: 'Issue',
+        number: num,
+        title: `feat: item ${num}`,
+        url: `https://github.com/example/app/issues/${num}`,
+        state: 'OPEN',
+        labels: { nodes: [] },
+      },
+    });
+
+    const page = wrapOrgPage(
+      [...allLaneLabels, 'Custom Triage'],
+      [
+        mkItem('PVTI_p1_1', 201, labelOf('P1')),
+        mkItem('PVTI_p1_2', 202, labelOf('P1')),
+        mkItem('PVTI_p1_3', 203, labelOf('P1')),
+        mkItem('PVTI_h1_1', 204, labelOf('H1')),
+        mkItem('PVTI_h1_2', 205, labelOf('H1')),
+        mkItem('PVTI_h2_1', 206, labelOf('H2')),
+        mkItem('PVTI_h3_1', 207, labelOf('H3')),
+        mkItem('PVTI_q2_1', 208, labelOf('Q2')),
+        mkItem('PVTI_bo_1', 209, 'Custom Triage'),
+        mkItem('PVTI_bo_2', 210, 'Custom Triage'),
+      ],
+    );
+    const snap = buildFactorySnapshot([page], BURNDOWN_BLUEPRINT, NOW);
+    const p1 = snap.stations.find((s) => s.id === 'P1');
+    expect(p1?.role).toBe('work');
+    expect(p1?.cardIds).toHaveLength(3);
+
+    // Decisions counts only H1 (2) + H2 (1) = 3, strictly excluding P1 (3)
+    expect(snap.decisionCount).toBe(3);
+    expect(factoryTotals(snap).decisionCount).toBe(3);
+    expect(decisionStations(snap).map((s) => s.id)).toEqual(['H1', 'H2']);
+
+    // Narrow decisions branch keeps P1 in its total (3+1+1+3+2 = 10) with separate Panel subtotal alongside other
+    const branches = summarizeNarrowBranches(snap);
+    expect(branches.decisions.decisions).toBe(3);
+    expect(branches.decisions.parked).toBe(1);
+    expect(branches.decisions.deadLetters).toBe(1);
+    expect(branches.decisions.other).toBe(2);
+    expect(branches.decisions.total).toBe(10);
+    expect(branches.decisions.tooltip).toBe(
+      '3 decisions · 1 parked · 1 dead letter · 3 panel · 2 other',
+    );
   });
 });

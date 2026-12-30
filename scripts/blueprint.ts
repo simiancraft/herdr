@@ -48,7 +48,7 @@ const ROLE_BY_STATE: Readonly<Record<string, StationRole>> = {
   'ticket.deadLetters.work': 'dlq',
   'ticket.deadLetters.review': 'dlq',
   'ticket.deadLetters.landing': 'dlq',
-  'ticket.panel.reviewing': 'decision',
+  'ticket.panel.reviewing': 'work',
   'ticket.human.needsDecision': 'decision',
   'ticket.human.needsHuman': 'decision',
   'ticket.human.parked': 'parked',

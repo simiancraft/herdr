@@ -20,6 +20,9 @@ type Handler = (...args: unknown[]) => unknown;
 
 export interface RecordedNode {
   kind: string;
+  srcPath: string | null;
+  paintPathArg: { dashed: number[] } | null;
+  paintColor: unknown;
   idName: string | null;
   isAbsolute: boolean;
   texts: string[];
@@ -70,9 +73,12 @@ let virtualListViewport: VirtualListViewport | null = null;
 
 function makeStandinWindow(): { paint_path: (...args: unknown[]) => RecordedNode } {
   return {
-    paint_path: (..._args: unknown[]) => {
+    paint_path: (...args: unknown[]) => {
       renderCounters.hostCalls += 1;
-      return createNode('paint_path');
+      const node = createNode('paint_path');
+      node.paintPathArg = (args[0] as { dashed: number[] } | undefined) ?? null;
+      node.paintColor = args[1] ?? null;
+      return node;
     },
   };
 }
@@ -122,10 +128,16 @@ export function measureRender<T>(
   }
 }
 
-export function createNode(kind: string): RecordedNode & Record<string, unknown> {
+export function createNode(
+  kind: string,
+  srcPath: string | null = null,
+): RecordedNode & Record<string, unknown> {
   renderCounters.elements += 1;
   const node: RecordedNode = {
     kind,
+    srcPath,
+    paintPathArg: null,
+    paintColor: null,
     idName: null,
     isAbsolute: false,
     texts: [],
@@ -246,7 +258,8 @@ export function makeFakeInputState() {
 }
 
 export async function installKitStandin(): Promise<void> {
-  const mk = (kind: string) => () => createNode(kind);
+  const mk = (kind: string) => (firstArg?: unknown) =>
+    createNode(kind, typeof firstArg === 'string' ? firstArg : null);
   const noopHandle = () => ({
     offset: () => ({ x: 0, y: 0 }),
     content_size: () => ({ width: 0, height: 0 }),
@@ -271,9 +284,15 @@ export async function installKitStandin(): Promise<void> {
   (globalThis as Record<string, unknown>).window = makeStandinWindow();
   await mock.module('gpui-kit', () => {
     class MockPathBuilder {
+      private dashed: number[] = [];
       static stroke = () => {
         renderCounters.hostCalls += 1;
         return new MockPathBuilder();
+      };
+      dash_array = (values: readonly number[]) => {
+        renderCounters.hostCalls += 1;
+        this.dashed = [...values];
+        return this;
       };
       move_to = () => {
         renderCounters.hostCalls += 1;
@@ -289,7 +308,7 @@ export async function installKitStandin(): Promise<void> {
       };
       build = () => {
         renderCounters.hostCalls += 1;
-        return {};
+        return { dashed: this.dashed };
       };
     }
     return {

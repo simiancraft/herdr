@@ -67,9 +67,10 @@ export function renderTopBar(props: ShellProps): NativeElement {
       .bg(t.panelDenseBg)
       .border_b(1)
       .border_color(t.hairline)
-      // Left cluster: Back + View title + Breadcrumb
+      // Left cluster: Back + View title + Breadcrumb (flex_1 so breadcrumbs shorten first without moving center/right controls)
       .child(
         h_flex()
+          .flex_1()
           .items_center()
           .gap(10)
           .min_w(0)
@@ -77,6 +78,7 @@ export function renderTopBar(props: ShellProps): NativeElement {
           .child(
             h_flex()
               .id('top-back')
+              .flex_none()
               .h(28)
               .px(8)
               .gap(5)
@@ -117,6 +119,9 @@ export function renderTopBar(props: ShellProps): NativeElement {
           .when(tab === 'universe' && !props.narrowWindow, (el) =>
             el.child(
               h_flex()
+                .flex_1()
+                .min_w(0)
+                .overflow_hidden()
                 .items_center()
                 .gap(6)
                 .text_size(12)
@@ -124,15 +129,18 @@ export function renderTopBar(props: ShellProps): NativeElement {
                 .child(
                   div()
                     .id('crumb-universe')
+                    .flex_none()
                     .cursor_pointer()
                     .hover((s) => s.text_color(t.text))
                     .on_click((_e, cx) => handlers.onCrumbUniverse(cx))
                     .child('All'),
                 )
                 .when(machine !== null && scale !== 'all', (mEl) =>
-                  mEl.child(div().text_color(t.textDim).child('/')).child(
+                  mEl.child(div().flex_none().text_color(t.textDim).child('/')).child(
                     div()
                       .id('crumb-machine')
+                      .min_w(0)
+                      .truncate()
                       .cursor_pointer()
                       .hover((s) => s.text_color(t.text))
                       .on_click((_e, cx) => {
@@ -142,9 +150,11 @@ export function renderTopBar(props: ShellProps): NativeElement {
                   ),
                 )
                 .when(sys !== null && (scale === 'system' || scale === 'planet'), (sEl) =>
-                  sEl.child(div().text_color(t.textDim).child('/')).child(
+                  sEl.child(div().flex_none().text_color(t.textDim).child('/')).child(
                     div()
                       .id('crumb-system')
+                      .min_w(0)
+                      .truncate()
                       .cursor_pointer()
                       .hover((s) => s.text_color(t.text))
                       .on_click((_e, cx) => {
@@ -154,8 +164,10 @@ export function renderTopBar(props: ShellProps): NativeElement {
                   ),
                 )
                 .when(planet !== null && scale === 'planet', (pEl) =>
-                  pEl.child(div().text_color(t.textDim).child('/')).child(
+                  pEl.child(div().flex_none().text_color(t.textDim).child('/')).child(
                     div()
+                      .min_w(0)
+                      .truncate()
                       .text_color(t.text)
                       .font_medium()
                       .child(planet ? bodyLabel(planet) : ''),
@@ -164,10 +176,12 @@ export function renderTopBar(props: ShellProps): NativeElement {
             ),
           ),
       )
-      // Center cluster: Scan selector (Universe tab; live mode shows only live-backed scans)
+      // Center cluster: Scan selector anchored independently of breadcrumb length
       .when(tab === 'universe', (el) =>
         el.child(
           h_flex()
+            .id('top-scan-cluster')
+            .flex_none()
             .items_center()
             .gap(4)
             .tooltip(activeScan?.legend ?? '')
@@ -224,33 +238,36 @@ export function renderTopBar(props: ShellProps): NativeElement {
               )
               .child(props.narrowWindow ? String(needsCount) : `Needs you ${needsCount}`),
           )
-          .when(snapshot.factories.length > 0, (el) =>
-            el.child(
-              h_flex()
-                .id('top-factory-decisions')
-                .w(props.narrowWindow ? 62 : 118)
-                .h(28)
-                .px(8)
-                .gap(5)
-                .items_center()
-                .justify_center()
-                .bg(decisionCount > 0 ? t.decisionFill : t.panelBg)
-                .border(1)
-                .border_color(decisionCount > 0 ? t.decision : t.hairline)
-                .text_size(11.5)
-                .text_color(decisionCount > 0 ? t.decision : t.textDim)
-                .cursor_pointer()
-                .tooltip('Factory cards awaiting decision (kept separate from live agent alerts)')
-                .hover((s) => s.bg(t.hoverBg).border_color(t.decision))
-                .on_click((_e, cx) => handlers.onOpenFactoryDecisions(cx))
-                .child(
-                  svg(ICONS.factory)
-                    .size(14)
-                    .flex_none()
-                    .text_color(decisionCount > 0 ? t.decision : t.textDim),
-                )
-                .child(props.narrowWindow ? String(decisionCount) : `Decisions ${decisionCount}`),
-            ),
+          .child(
+            snapshot.factories.length > 0
+              ? h_flex()
+                  .id('top-factory-decisions')
+                  .w(props.narrowWindow ? 62 : 118)
+                  .h(28)
+                  .px(8)
+                  .gap(5)
+                  .items_center()
+                  .justify_center()
+                  .bg(decisionCount > 0 ? t.decisionFill : t.panelBg)
+                  .border(1)
+                  .border_color(decisionCount > 0 ? t.decision : t.hairline)
+                  .text_size(11.5)
+                  .text_color(decisionCount > 0 ? t.decision : t.textDim)
+                  .cursor_pointer()
+                  .tooltip('Factory cards awaiting decision (kept separate from live agent alerts)')
+                  .hover((s) => s.bg(t.hoverBg).border_color(t.decision))
+                  .on_click((_e, cx) => handlers.onOpenFactoryDecisions(cx))
+                  .child(
+                    svg(ICONS.factory)
+                      .size(14)
+                      .flex_none()
+                      .text_color(decisionCount > 0 ? t.decision : t.textDim),
+                  )
+                  .child(props.narrowWindow ? String(decisionCount) : `Decisions ${decisionCount}`)
+              : div()
+                  .w(props.narrowWindow ? 62 : 118)
+                  .h(28)
+                  .flex_none(),
           )
           .child(
             h_flex()

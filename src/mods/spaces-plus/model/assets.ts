@@ -8,6 +8,7 @@ export const ART = {
   galaxy: 'mods/spaces-plus/galaxy.webp',
   system: 'mods/spaces-plus/system.png',
   orbit: 'mods/spaces-plus/orbit.svg',
+  orbitDashed: 'mods/spaces-plus/orbit-dashed.svg',
   galaxyVariants: [
     'mods/spaces-plus/galaxy.webp',
     'mods/spaces-plus/galaxy-14.webp',
