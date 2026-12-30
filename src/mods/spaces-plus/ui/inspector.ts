@@ -685,10 +685,16 @@ function renderPlanetInspector(props: InspectorProps, planet: Body): NativeEleme
       iconActionButton(t, {
         id: 'act-pin',
         icon: ICONS.pin,
-        label: planet.pinned ? 'Unpin' : 'Pin',
-        active: planet.pinned,
-        disabled: isDemo,
-        tooltip: isDemo ? 'Unavailable in synthetic demo mode' : 'Pin agent to top of agent lists',
+        label: planet.pinned === true ? 'Unpin' : 'Pin',
+        active: planet.pinned === true,
+        disabled: isDemo || isReplay || planet.pinned === null,
+        tooltip: isDemo
+          ? 'Unavailable in synthetic demo mode'
+          : isReplay
+            ? 'Return to Live before pinning an agent'
+            : planet.pinned === null
+              ? 'Pin is unavailable for agents without a pane'
+              : 'Pin agent to top of agent lists',
         onClick: (cx) => handlers.onTogglePinAgent(planet, cx),
       }),
     );

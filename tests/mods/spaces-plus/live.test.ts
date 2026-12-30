@@ -23,6 +23,7 @@ function makeTerminal(overrides: Partial<RawTerminal> & { address: string }): Ra
     title: null,
     parent: null,
     cwd: null,
+    foregroundCwd: null,
     status: 'working',
     app: null,
     statusMessage: null,
@@ -32,6 +33,7 @@ function makeTerminal(overrides: Partial<RawTerminal> & { address: string }): Ra
     spaceLabel: null,
     tabLabel: null,
     argv: [],
+    foregroundArgv: [],
     ...overrides,
   };
 }
@@ -127,10 +129,14 @@ describe('buildLiveSnapshot', () => {
 
     const localMachine = snap.machines.find((m) => m.id === 'machine:local');
     const vpsMachine = snap.machines.find((m) => m.id === 'machine:vps');
+    const betaSys = snap.systems.find((s) => s.id === 'sys:vps/sp-beta');
     expect(localMachine?.totalAgents).toBe(2);
     expect(localMachine?.workingCount).toBe(2);
+    expect(localMachine?.systemIds).toEqual(['sys:sp-alpha']);
     expect(vpsMachine?.totalAgents).toBe(1);
     expect(vpsMachine?.workingCount).toBe(1);
+    expect(vpsMachine?.systemIds).toEqual(['sys:vps/sp-beta']);
+    expect(betaSys?.machineId).toBe('machine:vps');
 
     const sumByMachine = snap.machines.reduce((acc, m) => acc + m.totalAgents, 0);
     expect(sumByMachine).toBe(snap.bodies.length);
@@ -191,6 +197,12 @@ describe('buildLiveSnapshot', () => {
     expect(local?.workingCount).toBe(1);
     expect(local?.attentionCount).toBe(1);
     expect(local?.totalAgents).toBe(2);
+
+    // Blocked moon is included in attentionQueue with role 'moon' and its parent's label.
+    expect(snap.attentionQueue.length).toBe(1);
+    expect(snap.attentionQueue[0]?.bodyId).toBe('planet:t2');
+    expect(snap.attentionQueue[0]?.role).toBe('moon');
+    expect(snap.attentionQueue[0]?.parentName).toBe('Engineer');
   });
 
   test('statusless child terminal becomes a ProcessRow under its parent, never a moon; parentless statusless terminal is omitted', () => {
@@ -256,68 +268,91 @@ describe('buildLiveSnapshot', () => {
     }
   });
 
-  test('bare-id parent on another machine resolves to remote/<parent> only and never attaches to a local terminal', () => {
+  test('Rule 3 parent lookup: parent as given, else <same machine>/<parent>, else unassigned planet', () => {
     const input = makeInput({
       machines: [
         { name: null, layout: 'ready' },
-        { name: 'desk', layout: 'ready' },
         { name: 'vps', layout: 'ready' },
       ],
       spaces: [
         makeSpace({ id: 'sp-local', name: 'Local Work', machine: null }),
-        makeSpace({ id: 'desk/sp-desk', name: 'Desk Work', machine: 'desk' }),
+        makeSpace({ id: 'vps/sp-vps', name: 'VPS Work', machine: 'vps' }),
       ],
       terminals: [
-        // Local t1 exists
+        // Local t1 exists (and vps/t1 does NOT exist)
         makeTerminal({
           address: 't1',
           name: 'Local Lead',
           spaceLabel: 'sp-local',
         }),
-        // Desk t1 exists -> desk/t9 with bare parent 't1' MUST attach to desk/t1
+        // vps/t2 exists (and local t2 does NOT exist)
         makeTerminal({
-          address: 'desk/t1',
-          name: 'Desk Lead',
-          spaceLabel: 'sp-desk',
+          address: 'vps/t2',
+          name: 'VPS Lead',
+          spaceLabel: 'sp-vps',
         }),
-        makeTerminal({
-          address: 'desk/t9',
-          name: 'Desk Helper',
-          parent: 't1',
-        }),
-        // vps has NO vps/t1 -> vps/t9 with bare parent 't1' MUST NOT attach to local t1!
+        // (a) Remote child with bare parent 't1': matches local 't1' as given, counted once on vps, inherits t1's space.
         makeTerminal({
           address: 'vps/t9',
-          name: 'VPS Solo',
+          name: 'Cross-Machine Moon',
           parent: 't1',
+        }),
+        // (b) Remote child with bare parent 't2': local t2 absent, resolves via <same machine>/<parent> to vps/t2.
+        makeTerminal({
+          address: 'vps/t10',
+          name: 'VPS Moon',
+          parent: 't2',
+        }),
+        // (c) Remote child with bare parent 't99': absent on both local and vps -> unassigned planet on vps.
+        makeTerminal({
+          address: 'vps/t11',
+          name: 'VPS Orphan',
+          parent: 't99',
         }),
       ],
     });
 
     const snap = buildLiveSnapshot(input, NOW);
 
-    const deskHelper = snap.bodies.find((b) => b.address === 'desk/t9');
-    expect(deskHelper?.role).toBe('moon');
-    expect(deskHelper?.parentId).toBe('planet:desk/t1');
-    expect(deskHelper?.systemId).toBe('sys:desk/sp-desk');
-
-    const vpsSolo = snap.bodies.find((b) => b.address === 'vps/t9');
-    expect(vpsSolo?.role).toBe('planet');
-    expect(vpsSolo?.parentId).toBeNull();
-    expect(vpsSolo?.machineId).toBe('machine:vps');
-    expect(vpsSolo?.systemId).toBe('sys:unassigned:machine:vps');
-
     const localLead = snap.bodies.find((b) => b.address === 't1');
-    expect(localLead?.moonIds).toEqual([]);
+    const vpsLead = snap.bodies.find((b) => b.address === 'vps/t2');
+    const crossMoon = snap.bodies.find((b) => b.address === 'vps/t9');
+    const vpsMoon = snap.bodies.find((b) => b.address === 'vps/t10');
+    const vpsOrphan = snap.bodies.find((b) => b.address === 'vps/t11');
+
+    // (a) As-given match to local t1
+    expect(crossMoon?.role).toBe('moon');
+    expect(crossMoon?.parentId).toBe('planet:t1');
+    expect(crossMoon?.machineId).toBe('machine:vps');
+    expect(crossMoon?.systemId).toBe('sys:sp-local');
+    expect(localLead?.moonIds).toEqual(['planet:vps/t9']);
+
+    // (b) Same-machine fallback to vps/t2
+    expect(vpsMoon?.role).toBe('moon');
+    expect(vpsMoon?.parentId).toBe('planet:vps/t2');
+    expect(vpsMoon?.machineId).toBe('machine:vps');
+    expect(vpsMoon?.systemId).toBe('sys:vps/sp-vps');
+    expect(vpsLead?.moonIds).toEqual(['planet:vps/t10']);
+
+    // (c) Unknown parent -> unassigned planet on vps
+    expect(vpsOrphan?.role).toBe('planet');
+    expect(vpsOrphan?.parentId).toBeNull();
+    expect(vpsOrphan?.machineId).toBe('machine:vps');
+    expect(vpsOrphan?.systemId).toBe('sys:unassigned:machine:vps');
+
+    // Counting: vps/t9 is counted once on vps, NOT on local
+    const localMachine = snap.machines.find((m) => m.id === 'machine:local');
+    const vpsMachine = snap.machines.find((m) => m.id === 'machine:vps');
+    expect(localMachine?.totalAgents).toBe(1);
+    expect(vpsMachine?.totalAgents).toBe(4);
 
     const vpsUnassigned = snap.systems.find((s) => s.id === 'sys:unassigned:machine:vps');
     expect(vpsUnassigned?.unassigned).toBe(true);
     expect(vpsUnassigned?.named).toBe(false);
-    expect(vpsUnassigned?.planetIds).toEqual(['planet:vps/t9']);
+    expect(vpsUnassigned?.planetIds).toEqual(['planet:vps/t11']);
 
-    // Machines without unassigned bodies do NOT get synthetic Unassigned systems.
+    // Local machine has no unassigned bodies -> no synthetic Unassigned system.
     expect(snap.systems.find((s) => s.id === 'sys:unassigned:machine:local')).toBeUndefined();
-    expect(snap.systems.find((s) => s.id === 'sys:unassigned:machine:desk')).toBeUndefined();
   });
 
   test('grandchild moon (child-of-child) resolves regardless of terminal array ordering and prevents cycles', () => {
@@ -426,10 +461,19 @@ describe('buildLiveSnapshot', () => {
     expect(unassigned?.planetIds).toEqual(['planet:laptop/t7']);
   });
 
-  test('attentionQueue contains blocked bodies ONLY, sorted oldest first with nulls last, excluding done and long-running working', () => {
+  test('attentionQueue contains blocked bodies ONLY, sorted oldest first with nulls last, excluding working, done, idle, and error', () => {
     const input = makeInput({
       machines: [{ name: null, layout: 'ready' }],
       spaces: [makeSpace({ id: 'sp-1', name: 'Dock' })],
+      agents: [
+        makeAgent({
+          address: 't2',
+          pane: 'p2',
+          space: 'sp-1',
+          status: 'done',
+          sinceMs: NOW - 1_200_000,
+        }),
+      ],
       terminals: [
         makeTerminal({
           address: 't1',
@@ -470,6 +514,20 @@ describe('buildLiveSnapshot', () => {
           blockedKind: null,
           statusMessage: null,
           statusMs: null,
+          spaceLabel: 'sp-1',
+        }),
+        makeTerminal({
+          address: 't6',
+          name: 'Idle Agent',
+          status: 'idle',
+          statusMs: NOW - 60_000,
+          spaceLabel: 'sp-1',
+        }),
+        makeTerminal({
+          address: 't7',
+          name: 'Errored Agent',
+          status: 'error',
+          statusMs: NOW - 45_000,
           spaceLabel: 'sp-1',
         }),
       ],
@@ -608,8 +666,11 @@ describe('buildLiveSnapshot', () => {
     const orbiter = snap.machines.find((m) => m.id === 'machine:orbiter');
 
     expect(local?.connection).toBe('connected');
+    expect(local?.lastSeenMs).toBeNull();
     expect(desk?.connection).toBe('loading');
+    expect(desk?.lastSeenMs).toBeNull();
     expect(vps?.connection).toBe('offline');
+    expect(vps?.lastSeenMs).toBeNull();
     expect(orbiter?.connection).toBe('unknown');
     expect(orbiter?.lastSeenMs).toBeNull();
     expect(orbiter?.totalAgents).toBe(1);
@@ -677,6 +738,7 @@ describe('buildLiveSnapshot', () => {
 
     for (const machine of snap.machines) {
       expect(machine.gpuUtilization).toBeNull();
+      expect(machine.lastSeenMs).toBeNull();
     }
 
     for (const body of snap.bodies) {
@@ -706,11 +768,12 @@ describe('buildLiveSnapshot', () => {
     expect(t1?.modelName).toBeNull();
     expect(t1?.modelSource).toBeNull();
 
-    // Blocked moon with no reported message/software has null blockedRequest and null software.
+    // Blocked moon with no reported message/software/agent row has null blockedRequest, null software, and null pinned.
     const t2 = snap.bodies.find((b) => b.address === 't2');
     expect(t2?.blockedRequest).toBeNull();
     expect(t2?.blockedKind).toBeNull();
     expect(t2?.software).toBeNull();
+    expect(t2?.pinned).toBeNull();
 
     // Defensive agent fallback is present and has no fabricated event timestamp.
     const t99 = snap.bodies.find((b) => b.address === 't99');
@@ -789,13 +852,14 @@ describe('buildLiveSnapshot', () => {
     expect(silent?.sinceSource).toBeNull();
   });
 
-  test('parseRawTerminal reads report.msg, report.title, status_ms, and foreground.argv across both shapes', () => {
+  test('parseRawTerminal reads report.msg, report.kind, report.app, labels, parent, status_ms, foreground.cwd, and separate foreground.argv across both shapes', () => {
     const fromModTerminals = parseRawTerminal({
       address: 't1',
       state: 'live',
       status: 'working',
       status_ms: NOW - 360_000,
       title: 'shell prompt title',
+      cwd: '/launch/dir',
       report: {
         app: 'claude-code',
         state: 'working',
@@ -829,11 +893,41 @@ describe('buildLiveSnapshot', () => {
       labels: { 'herdr.space': 'sp-1' },
     });
 
+    const fromModBlockedChild = parseRawTerminal({
+      address: 't4',
+      state: 'live',
+      status: 'blocked',
+      parent: 't1',
+      status_ms: NOW - 60_000,
+      report: {
+        app: 'codex',
+        state: 'blocked',
+        kind: 'permission',
+        msg: 'Allow?',
+      },
+      labels: { 'herdr.space': 'sp-1', 'herdr.tab': 'tb-2' },
+    });
+
     expect(fromModTerminals).not.toBeNull();
+    expect(fromModTerminals?.app).toBe('claude-code');
+    expect(fromModTerminals?.spaceLabel).toBe('sp-1');
+    expect(fromModTerminals?.tabLabel).toBe('tb-1');
+    expect(fromModTerminals?.cwd).toBe('/launch/dir');
+    expect(fromModTerminals?.foregroundCwd).toBe('/work/demo');
+    expect(fromModTerminals?.argv).toEqual(['/bin/bash']);
+    expect(fromModTerminals?.foregroundArgv).toEqual(['claude', '--model', 'claude-opus-4']);
+
     expect(fromHcJsonBlocked).not.toBeNull();
     expect(withoutMsg).not.toBeNull();
 
-    const terminals = [fromModTerminals, fromHcJsonBlocked, withoutMsg].filter(
+    expect(fromModBlockedChild).not.toBeNull();
+    expect(fromModBlockedChild?.blockedKind).toBe('permission');
+    expect(fromModBlockedChild?.app).toBe('codex');
+    expect(fromModBlockedChild?.parent).toBe('t1');
+    expect(fromModBlockedChild?.spaceLabel).toBe('sp-1');
+    expect(fromModBlockedChild?.tabLabel).toBe('tb-2');
+
+    const terminals = [fromModTerminals, fromHcJsonBlocked, withoutMsg, fromModBlockedChild].filter(
       (item): item is RawTerminal => item !== null,
     );
     const snap = buildLiveSnapshot(
@@ -848,12 +942,16 @@ describe('buildLiveSnapshot', () => {
     const p1 = snap.bodies.find((b) => b.address === 't1');
     const p2 = snap.bodies.find((b) => b.address === 't2');
     const p3 = snap.bodies.find((b) => b.address === 't3');
+    const p4 = snap.bodies.find((b) => b.address === 't4');
 
     expect(p1?.currentTask).toBe('Reviewing milestone 1 tests');
     expect(p1?.title).toBe('Architect session');
+    expect(p1?.software).toBe('claude-code');
+    expect(p1?.systemId).toBe('sys:sp-1');
+    expect(p1?.tabId).toBe('tb-1');
     expect(p1?.sinceMs).toBe(NOW - 360_000);
     expect(p1?.modelName).toBe('claude-opus-4');
-    expect(p1?.modelSource).toBe('launch-command');
+    expect(p1?.modelSource).toBe('reported');
     expect(p1?.cwd).toBe('/work/demo');
 
     expect(p2?.blockedRequest).toBe('Allow running test suite?');
@@ -862,6 +960,301 @@ describe('buildLiveSnapshot', () => {
 
     expect(p3?.currentTask).toBeNull();
     expect(p3?.blockedRequest).toBeNull();
+
+    expect(p4?.role).toBe('moon');
+    expect(p4?.parentId).toBe('planet:t1');
+    expect(p4?.blockedKind).toBe('permission');
+    expect(p4?.blockedRequest).toBe('Allow?');
+    expect(p4?.software).toBe('codex');
+    expect(p4?.systemId).toBe('sys:sp-1');
+    expect(p4?.tabId).toBe('tb-2');
+  });
+
+  test('parseRawTerminal returns status null for unrecognized or absent status and state unknown when state is missing; none produce live bodies', () => {
+    const unrecognizedWord = parseRawTerminal({
+      address: 't-paused',
+      state: 'live',
+      status: 'paused',
+    });
+    const unrecognizedObj = parseRawTerminal({
+      address: 't-paused-obj',
+      state: 'live',
+      status: { state: 'paused' },
+    });
+    const missingStatus = parseRawTerminal({
+      address: 't-nostatus',
+      state: 'live',
+    });
+    const missingState = parseRawTerminal({
+      address: 't-nostate',
+      status: 'working',
+      report: { app: 'codex', state: 'working' },
+    });
+
+    expect(unrecognizedWord).not.toBeNull();
+    expect(unrecognizedWord?.status).toBeNull();
+    expect(unrecognizedObj).not.toBeNull();
+    expect(unrecognizedObj?.status).toBeNull();
+    expect(missingStatus).not.toBeNull();
+    expect(missingStatus?.status).toBeNull();
+    expect(missingState).not.toBeNull();
+    expect(missingState?.state).toBe('unknown');
+
+    const terminals = [unrecognizedWord, unrecognizedObj, missingStatus, missingState].filter(
+      (item): item is RawTerminal => item !== null,
+    );
+    const snap = buildLiveSnapshot(
+      makeInput({
+        machines: [{ name: null, layout: 'ready' }],
+        spaces: [makeSpace({ id: 'sp-1', name: 'Bridge' })],
+        terminals,
+      }),
+      NOW,
+    );
+
+    expect(snap.bodies).toEqual([]);
+  });
+
+  test('machine and system workingCount count working bodies only, excluding idle, done, blocked, and error', () => {
+    const snap = buildLiveSnapshot(
+      makeInput({
+        machines: [{ name: null, layout: 'ready' }],
+        spaces: [makeSpace({ id: 'sp-1', name: 'Workbench', active: true })],
+        terminals: [
+          makeTerminal({ address: 't1', status: 'working', spaceLabel: 'sp-1' }),
+          makeTerminal({ address: 't2', status: 'idle', spaceLabel: 'sp-1' }),
+          makeTerminal({ address: 't3', status: 'done', spaceLabel: 'sp-1' }),
+          makeTerminal({ address: 't4', status: 'blocked', spaceLabel: 'sp-1' }),
+          makeTerminal({ address: 't5', status: 'error', spaceLabel: 'sp-1' }),
+        ],
+      }),
+      NOW,
+    );
+
+    const sys = snap.systems.find((s) => s.id === 'sys:sp-1');
+    const local = snap.machines.find((m) => m.id === 'machine:local');
+
+    expect(sys?.workingCount).toBe(1);
+    expect(sys?.attentionCount).toBe(1);
+    expect(local?.workingCount).toBe(1);
+    expect(local?.attentionCount).toBe(1);
+    expect(local?.totalAgents).toBe(5);
+  });
+
+  test('unreadCompletion distinguishes unseen done (true), seen done (false), and paneless done (null)', () => {
+    const snap = buildLiveSnapshot(
+      makeInput({
+        machines: [{ name: null, layout: 'ready' }],
+        spaces: [makeSpace({ id: 'sp-1', name: 'Studio' })],
+        agents: [
+          makeAgent({ address: 't1', pane: 'pane-1', space: 'sp-1', status: 'done' }),
+          makeAgent({ address: 't2', pane: 'pane-2', space: 'sp-1', status: 'idle' }),
+        ],
+        terminals: [
+          makeTerminal({ address: 't1', name: 'Unseen Done', status: 'done', spaceLabel: 'sp-1' }),
+          makeTerminal({ address: 't2', name: 'Seen Done', status: 'done', spaceLabel: 'sp-1' }),
+          makeTerminal({
+            address: 't3',
+            name: 'Paneless Done',
+            status: 'done',
+            spaceLabel: 'sp-1',
+          }),
+          makeTerminal({
+            address: 't4',
+            name: 'Working Helper',
+            status: 'working',
+            spaceLabel: 'sp-1',
+          }),
+        ],
+      }),
+      NOW,
+    );
+
+    const unseen = snap.bodies.find((b) => b.address === 't1');
+    const seen = snap.bodies.find((b) => b.address === 't2');
+    const paneless = snap.bodies.find((b) => b.address === 't3');
+    const working = snap.bodies.find((b) => b.address === 't4');
+
+    expect(unseen?.status).toBe('done');
+    expect(unseen?.unreadCompletion).toBe(true);
+
+    expect(seen?.status).toBe('done');
+    expect(seen?.unreadCompletion).toBe(false);
+
+    expect(paneless?.status).toBe('done');
+    expect(paneless?.unreadCompletion).toBeNull();
+
+    expect(working?.status).toBe('working');
+    expect(working?.unreadCompletion).toBe(false);
+  });
+
+  test('enriches bodies with paneId, pinned, and focused from agents() and panes(), leaving pinned null for paneless helpers', () => {
+    const snap = buildLiveSnapshot(
+      makeInput({
+        machines: [{ name: null, layout: 'ready' }],
+        spaces: [makeSpace({ id: 'sp-1', name: 'Studio' })],
+        agents: [
+          makeAgent({
+            address: 't1',
+            pane: 'pane-1',
+            space: 'sp-1',
+            tab: 'tab-1',
+            status: 'working',
+            pinned: true,
+            focused: true,
+          }),
+          makeAgent({
+            address: 't2',
+            pane: 'pane-2',
+            space: 'sp-1',
+            tab: 'tab-1',
+            status: 'working',
+            pinned: false,
+            focused: false,
+          }),
+        ],
+        panes: [
+          makePane({
+            pane: 'pane-3',
+            terminal: 't3',
+            tab: 'tab-2',
+            focused: true,
+          }),
+        ],
+        terminals: [
+          makeTerminal({ address: 't1', name: 'Pinned Paned', spaceLabel: 'sp-1' }),
+          makeTerminal({ address: 't2', name: 'Unpinned Paned', spaceLabel: 'sp-1' }),
+          makeTerminal({ address: 't3', name: 'Pane Only', spaceLabel: 'sp-1' }),
+          makeTerminal({ address: 't4', name: 'Paneless Helper', parent: 't1' }),
+        ],
+      }),
+      NOW,
+    );
+
+    const t1 = snap.bodies.find((b) => b.address === 't1');
+    const t2 = snap.bodies.find((b) => b.address === 't2');
+    const t3 = snap.bodies.find((b) => b.address === 't3');
+    const t4 = snap.bodies.find((b) => b.address === 't4');
+
+    expect(t1?.paneId).toBe('pane-1');
+    expect(t1?.pinned).toBe(true);
+    expect(t1?.focused).toBe(true);
+
+    expect(t2?.paneId).toBe('pane-2');
+    expect(t2?.pinned).toBe(false);
+    expect(t2?.focused).toBe(false);
+
+    expect(t3?.paneId).toBe('pane-3');
+    expect(t3?.pinned).toBeNull();
+    expect(t3?.focused).toBe(true);
+
+    expect(t4?.paneId).toBeNull();
+    expect(t4?.pinned).toBeNull();
+    expect(t4?.focused).toBe(false);
+  });
+
+  test('prefers foreground.cwd over pane.cwd and launch cwd, and keeps launch argv separate from foreground.argv', () => {
+    const trailingModel = parseRawTerminal({
+      address: 't1',
+      state: 'live',
+      status: 'working',
+      cwd: '/launch/root',
+      argv: ['wrapper', '--model'],
+      foreground: { argv: ['claude', '--verbose'], cwd: '/live/foreground' },
+      labels: { 'herdr.space': 'sp-1' },
+    });
+    const launchWins = parseRawTerminal({
+      address: 't2',
+      state: 'live',
+      status: 'working',
+      cwd: '/launch/only',
+      argv: ['agent', '--model', 'orion-launch'],
+      foreground: { argv: ['agent', '--model', 'vega-fg'] },
+      labels: { 'herdr.space': 'sp-1' },
+    });
+    const paneFallback = parseRawTerminal({
+      address: 't3',
+      state: 'live',
+      status: 'working',
+      cwd: '/launch/fallback',
+      labels: { 'herdr.space': 'sp-1' },
+    });
+
+    expect(trailingModel).not.toBeNull();
+    expect(launchWins).not.toBeNull();
+    expect(paneFallback).not.toBeNull();
+
+    const terminals = [trailingModel, launchWins, paneFallback].filter(
+      (item): item is RawTerminal => item !== null,
+    );
+    const snap = buildLiveSnapshot(
+      makeInput({
+        machines: [{ name: null, layout: 'ready' }],
+        spaces: [makeSpace({ id: 'sp-1', name: 'Lab' })],
+        panes: [
+          makePane({ pane: 'p1', terminal: 't1', tab: 'tab-1', cwd: '/pane/ignored' }),
+          makePane({ pane: 'p3', terminal: 't3', tab: 'tab-1', cwd: '/pane/preferred' }),
+        ],
+        terminals,
+      }),
+      NOW,
+    );
+
+    const b1 = snap.bodies.find((b) => b.address === 't1');
+    const b2 = snap.bodies.find((b) => b.address === 't2');
+    const b3 = snap.bodies.find((b) => b.address === 't3');
+
+    // Trailing --model in launch argv must NOT swallow foreground.argv[0] ('claude').
+    expect(b1?.modelName).toBeNull();
+    expect(b1?.modelSource).toBeNull();
+    expect(b1?.cwd).toBe('/live/foreground');
+
+    // Launch argv model wins over foreground argv model and keeps modelSource 'launch-command'.
+    expect(b2?.modelName).toBe('orion-launch');
+    expect(b2?.modelSource).toBe('launch-command');
+    expect(b2?.cwd).toBe('/launch/only');
+
+    // Pane cwd is preferred over launch cwd when foreground.cwd is absent.
+    expect(b3?.cwd).toBe('/pane/preferred');
+  });
+
+  test('sorts live events newest first and classifies blocked events as attention', () => {
+    const snap = buildLiveSnapshot(
+      makeInput({
+        machines: [{ name: null, layout: 'ready' }],
+        spaces: [makeSpace({ id: 'sp-1', name: 'Harbor' })],
+        terminals: [
+          makeTerminal({
+            address: 't1',
+            name: 'Oldest Worker',
+            status: 'working',
+            spaceLabel: 'sp-1',
+            statusMs: NOW - 30_000,
+          }),
+          makeTerminal({
+            address: 't2',
+            name: 'Newest Blocked',
+            status: 'blocked',
+            spaceLabel: 'sp-1',
+            statusMs: NOW - 10_000,
+          }),
+          makeTerminal({
+            address: 't3',
+            name: 'Middle Done',
+            status: 'done',
+            spaceLabel: 'sp-1',
+            statusMs: NOW - 20_000,
+          }),
+        ],
+      }),
+      NOW,
+    );
+
+    expect(snap.events.map((e) => e.bodyId)).toEqual(['planet:t2', 'planet:t3', 'planet:t1']);
+    expect(snap.events.map((e) => e.atMs)).toEqual([NOW - 10_000, NOW - 20_000, NOW - 30_000]);
+    expect(snap.events[0]?.kind).toBe('attention');
+    expect(snap.events[1]?.kind).toBe('completion');
+    expect(snap.events[2]?.kind).toBe('transition');
   });
 
   test('caps live timeline events at 50 newest entries and formats detail with formatLocation', () => {

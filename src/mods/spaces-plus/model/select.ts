@@ -128,7 +128,9 @@ export function summarizeBodies(bodies: readonly Body[]): BodySummary {
  */
 export function orderedBodies(bodies: readonly Body[]): Body[] {
   return [...bodies].sort((a, b) => {
-    if (a.pinned !== b.pinned) return a.pinned ? -1 : 1;
+    const aPinned = a.pinned === true;
+    const bPinned = b.pinned === true;
+    if (aPinned !== bPinned) return aPinned ? -1 : 1;
     const pa = STATUS_PRIORITY[a.status];
     const pb = STATUS_PRIORITY[b.status];
     if (pa !== pb) return pa - pb;
@@ -573,6 +575,7 @@ function sameTerminal(a: RawTerminal, b: RawTerminal): boolean {
     a.title === b.title &&
     a.parent === b.parent &&
     a.cwd === b.cwd &&
+    a.foregroundCwd === b.foregroundCwd &&
     a.status === b.status &&
     a.app === b.app &&
     a.statusMessage === b.statusMessage &&
@@ -581,7 +584,8 @@ function sameTerminal(a: RawTerminal, b: RawTerminal): boolean {
     a.programName === b.programName &&
     a.spaceLabel === b.spaceLabel &&
     a.tabLabel === b.tabLabel &&
-    sameStringArray(a.argv, b.argv)
+    sameStringArray(a.argv, b.argv) &&
+    sameStringArray(a.foregroundArgv, b.foregroundArgv)
   );
 }
 

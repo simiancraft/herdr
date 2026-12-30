@@ -247,7 +247,7 @@ export function planetVisual(
         .left((frame - track) / 2)
         .top((frame - track) / 2)
         .text_color(
-          alert || planet.status === 'working' || planet.unreadCompletion
+          alert || planet.status === 'working' || planet.unreadCompletion === true
             ? accent
             : options.selected
               ? t.cyan
@@ -258,7 +258,7 @@ export function planetVisual(
           el.loop('opacity', { from: 0.45, to: 1, period: 2600 }),
         ),
     )
-    .when(alert || planet.unreadCompletion, (el) =>
+    .when(alert || planet.unreadCompletion === true, (el) =>
       el.child(
         div()
           .absolute()

@@ -160,14 +160,11 @@ export function parseRawTerminal(entry: unknown): RawTerminal | null {
     (reportObj !== null ? readTrimmedString(reportObj, 'title') : null) ??
     (statusObj !== null ? readTrimmedString(statusObj, 'title') : null);
 
-  const argv = [
-    ...parseStringArray(entry.argv),
-    ...(foregroundObj !== null ? parseStringArray(foregroundObj.argv) : []),
-  ];
+  const argv = parseStringArray(entry.argv);
+  const foregroundArgv = foregroundObj !== null ? parseStringArray(foregroundObj.argv) : [];
 
-  const cwd =
-    readNonEmptyString(entry, 'cwd') ??
-    (foregroundObj !== null ? readNonEmptyString(foregroundObj, 'cwd') : null);
+  const cwd = readNonEmptyString(entry, 'cwd');
+  const foregroundCwd = foregroundObj !== null ? readNonEmptyString(foregroundObj, 'cwd') : null;
 
   return {
     address,
@@ -177,6 +174,7 @@ export function parseRawTerminal(entry: unknown): RawTerminal | null {
     title: reportedTitle ?? readTrimmedString(entry, 'title'),
     parent: readTrimmedString(entry, 'parent'),
     cwd,
+    foregroundCwd,
     status,
     app,
     statusMessage,
@@ -186,6 +184,7 @@ export function parseRawTerminal(entry: unknown): RawTerminal | null {
     spaceLabel: extractLabel(entry.labels, 'herdr.space'),
     tabLabel: extractLabel(entry.labels, 'herdr.tab'),
     argv,
+    foregroundArgv,
   };
 }
 
@@ -278,13 +277,11 @@ export function extractModelFromArgv(argv: readonly string[]): string | null {
 }
 
 /**
- * Resolves a child's `parent` string against the map of live bodies:
- * - If `rawParent` includes `/`: exact lookup in `bodyMap`.
- * - If `rawParent` is bare (no `/`):
- *   - On a remote machine (`childMachine !== null`): looks up `${childMachine}/${rawParent}` ONLY
- *     (never matches a local bare terminal).
- *   - On the local machine (`childMachine === null`): looks up bare `rawParent`.
- * Returns `null` if no live body matches or if it points to the child itself.
+ * Resolves a child's `parent` string against the map of live bodies (Rule 3):
+ * 1. Check `rawParent` as given in `bodyMap` (unless it points to the child itself).
+ * 2. Else if `rawParent` is bare (no `/`) and the child is on another machine,
+ *    check `${childMachine}/${rawParent}` in `bodyMap` (unless it points to the child itself).
+ * 3. Else return `null` (parent unknown -> body becomes an unassigned planet).
  */
 function resolveParentAddress(
   childAddress: string,
@@ -294,18 +291,21 @@ function resolveParentAddress(
   if (rawParent === null || rawParent.length === 0) return null;
   if (rawParent === childAddress) return null;
 
-  const childMachine = machineKeyFromAddress(childAddress);
-  let candidate: string;
-  if (rawParent.includes('/')) {
-    candidate = rawParent;
-  } else if (childMachine !== null) {
-    candidate = `${childMachine}/${rawParent}`;
-  } else {
-    candidate = rawParent;
+  if (bodyMap.has(rawParent)) {
+    return rawParent;
   }
 
-  if (candidate === childAddress) return null;
-  return bodyMap.has(candidate) ? candidate : null;
+  if (!rawParent.includes('/')) {
+    const childMachine = machineKeyFromAddress(childAddress);
+    if (childMachine !== null) {
+      const qualified = `${childMachine}/${rawParent}`;
+      if (qualified !== childAddress && bodyMap.has(qualified)) {
+        return qualified;
+      }
+    }
+  }
+
+  return null;
 }
 
 function createsCycle(
@@ -428,7 +428,11 @@ function createDraftFromTerminal(
     term.address,
   );
   const software = term.app ?? agent?.app ?? term.programName ?? agent?.programName ?? null;
-  const modelName = extractModelFromArgv(term.argv);
+  const launchModel = extractModelFromArgv(term.argv);
+  const foregroundModel = launchModel === null ? extractModelFromArgv(term.foregroundArgv) : null;
+  const modelName = launchModel ?? foregroundModel;
+  const modelSource =
+    launchModel !== null ? 'launch-command' : foregroundModel !== null ? 'reported' : null;
   const agentSince = agent?.sinceMs ?? null;
   const termSince = term.statusMs;
   const sinceMs = agentSince ?? termSince;
@@ -439,6 +443,8 @@ function createDraftFromTerminal(
     term.statusMessage !== null && term.statusMessage.trim().length > 0
       ? term.statusMessage.trim()
       : null;
+  const unreadCompletion: boolean | null =
+    status !== 'done' ? false : agent === undefined ? null : agent.status === 'done';
 
   const body: Body = {
     id: `planet:${term.address}`,
@@ -456,7 +462,7 @@ function createDraftFromTerminal(
     title,
     software,
     modelName,
-    modelSource: modelName !== null ? 'launch-command' : null,
+    modelSource,
     modelSizeLabel: null,
     sizeBand: 'unknown',
     account: null,
@@ -464,9 +470,9 @@ function createDraftFromTerminal(
     status,
     sinceMs,
     sinceSource,
-    pinned: agent?.pinned ?? false,
+    pinned: agent !== undefined ? agent.pinned : null,
     focused: agent?.focused ?? pane?.focused ?? false,
-    unreadCompletion: status === 'done',
+    unreadCompletion,
     currentTask: !isBlocked ? statusMsg : null,
     lastAction: null,
     lastActionAtMs: null,
@@ -476,7 +482,7 @@ function createDraftFromTerminal(
     intensity: null,
     contextUsed: null,
     contextCapacity: null,
-    cwd: term.cwd ?? pane?.cwd ?? null,
+    cwd: term.foregroundCwd ?? pane?.cwd ?? term.cwd ?? null,
     branch: pane?.branch ?? null,
     workstationId: null,
     cardNumber: null,
@@ -658,7 +664,7 @@ export function buildLiveSnapshot(input: LiveInput, nowMs: number): SpacesPlusSn
     parentDraft.body.processes.push({
       address: term.address,
       label: term.name ?? term.programName ?? term.address,
-      cwd: term.cwd ?? pane?.cwd ?? null,
+      cwd: term.foregroundCwd ?? pane?.cwd ?? term.cwd ?? null,
     });
   }
 
@@ -823,7 +829,7 @@ export function buildLiveSnapshot(input: LiveInput, nowMs: number): SpacesPlusSn
       machineKey,
       displayName: machineLabelOf(machineKey),
       connection,
-      lastSeenMs: connection === 'connected' ? nowMs : null,
+      lastSeenMs: null,
       systemIds: systemIdsByMachine.get(machineId) ?? [],
       workingCount: counts?.workingCount ?? 0,
       attentionCount: counts?.attentionCount ?? 0,

@@ -122,9 +122,9 @@ export interface Body {
   sinceMs: number | null;
   /** Which Herdr store supplied `sinceMs`: `'agent'` (`agents().since`, authoritative) or `'terminal'` (`terminals().status_ms`, fallback for paneless helpers). */
   sinceSource: 'agent' | 'terminal' | null;
-  pinned: boolean;
+  pinned: boolean | null;
   focused: boolean;
-  unreadCompletion: boolean;
+  unreadCompletion: boolean | null;
   /** Agent's own status message when working/reporting, or null if unreported. */
   currentTask: string | null;
   lastAction: string | null;
@@ -366,7 +366,10 @@ export interface RawTerminal {
   template: string | null;
   title: string | null;
   parent: string | null;
+  /** Launch working directory reported on the terminal record (`cwd`), or null. */
   cwd: string | null;
+  /** Live foreground process working directory (`foreground.cwd`), or null. */
+  foregroundCwd: string | null;
   /** Validated agent status word, or null when this terminal reports no agent status. */
   status: AgentStatus | null;
   /** Agent's reported app identifier (`report.app` / `status.app`), or null. */
@@ -385,6 +388,8 @@ export interface RawTerminal {
   tabLabel: string | null;
   /** Raw launch argv inspected ONLY for literal `--model <x>`, never displayed. */
   argv: string[];
+  /** Raw foreground process argv inspected ONLY for literal `--model <x>`, never displayed. */
+  foregroundArgv: string[];
 }
 
 export interface LiveInput {

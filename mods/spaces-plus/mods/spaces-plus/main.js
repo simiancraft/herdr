@@ -196,11 +196,10 @@ function parseRawTerminal(entry) {
   const blockedKind = (reportObj !== null ? parseBlockedKind(reportObj.kind) : null) ?? (statusObj !== null ? parseBlockedKind(statusObj.kind) : null);
   const statusMs = readFiniteNumber(entry, "status_ms") ?? readFiniteNumber(entry, "since_ms") ?? (reportObj !== null ? readFiniteNumber(reportObj, "status_ms") ?? readFiniteNumber(reportObj, "since_ms") ?? readFiniteNumber(reportObj, "since") : null) ?? (statusObj !== null ? readFiniteNumber(statusObj, "status_ms") ?? readFiniteNumber(statusObj, "since_ms") ?? readFiniteNumber(statusObj, "since") : null);
   const reportedTitle = (reportObj !== null ? readTrimmedString(reportObj, "title") : null) ?? (statusObj !== null ? readTrimmedString(statusObj, "title") : null);
-  const argv = [
-    ...parseStringArray(entry.argv),
-    ...foregroundObj !== null ? parseStringArray(foregroundObj.argv) : []
-  ];
-  const cwd = readNonEmptyString(entry, "cwd") ?? (foregroundObj !== null ? readNonEmptyString(foregroundObj, "cwd") : null);
+  const argv = parseStringArray(entry.argv);
+  const foregroundArgv = foregroundObj !== null ? parseStringArray(foregroundObj.argv) : [];
+  const cwd = readNonEmptyString(entry, "cwd");
+  const foregroundCwd = foregroundObj !== null ? readNonEmptyString(foregroundObj, "cwd") : null;
   return {
     address,
     state: parseTerminalState(entry.state),
@@ -209,6 +208,7 @@ function parseRawTerminal(entry) {
     title: reportedTitle ?? readTrimmedString(entry, "title"),
     parent: readTrimmedString(entry, "parent"),
     cwd,
+    foregroundCwd,
     status,
     app,
     statusMessage,
@@ -217,7 +217,8 @@ function parseRawTerminal(entry) {
     programName: extractProgramName(entry.program),
     spaceLabel: extractLabel(entry.labels, "herdr.space"),
     tabLabel: extractLabel(entry.labels, "herdr.tab"),
-    argv
+    argv,
+    foregroundArgv
   };
 }
 var BARE_TERMINAL_ID_RE = /^t\d[0-9a-z]*$/i;
@@ -283,17 +284,19 @@ function extractModelFromArgv(argv) {
 function resolveParentAddress(childAddress, rawParent, bodyMap) {
   if (rawParent === null || rawParent.length === 0) return null;
   if (rawParent === childAddress) return null;
-  const childMachine = machineKeyFromAddress(childAddress);
-  let candidate;
-  if (rawParent.includes("/")) {
-    candidate = rawParent;
-  } else if (childMachine !== null) {
-    candidate = `${childMachine}/${rawParent}`;
-  } else {
-    candidate = rawParent;
+  if (bodyMap.has(rawParent)) {
+    return rawParent;
   }
-  if (candidate === childAddress) return null;
-  return bodyMap.has(candidate) ? candidate : null;
+  if (!rawParent.includes("/")) {
+    const childMachine = machineKeyFromAddress(childAddress);
+    if (childMachine !== null) {
+      const qualified = `${childMachine}/${rawParent}`;
+      if (qualified !== childAddress && bodyMap.has(qualified)) {
+        return qualified;
+      }
+    }
+  }
+  return null;
 }
 function createsCycle(childAddress, candidateParent, bodyMap) {
   const visited = /* @__PURE__ */ new Set([childAddress]);
@@ -385,13 +388,17 @@ function createDraftFromTerminal(term, agent, pane) {
     term.address
   );
   const software = term.app ?? agent?.app ?? term.programName ?? agent?.programName ?? null;
-  const modelName = extractModelFromArgv(term.argv);
+  const launchModel = extractModelFromArgv(term.argv);
+  const foregroundModel = launchModel === null ? extractModelFromArgv(term.foregroundArgv) : null;
+  const modelName = launchModel ?? foregroundModel;
+  const modelSource = launchModel !== null ? "launch-command" : foregroundModel !== null ? "reported" : null;
   const agentSince = agent?.sinceMs ?? null;
   const termSince = term.statusMs;
   const sinceMs = agentSince ?? termSince;
   const sinceSource = agentSince !== null ? "agent" : termSince !== null ? "terminal" : null;
   const isBlocked = status === "blocked";
   const statusMsg = term.statusMessage !== null && term.statusMessage.trim().length > 0 ? term.statusMessage.trim() : null;
+  const unreadCompletion = status !== "done" ? false : agent === void 0 ? null : agent.status === "done";
   const body = {
     id: `planet:${term.address}`,
     address: term.address,
@@ -408,7 +415,7 @@ function createDraftFromTerminal(term, agent, pane) {
     title,
     software,
     modelName,
-    modelSource: modelName !== null ? "launch-command" : null,
+    modelSource,
     modelSizeLabel: null,
     sizeBand: "unknown",
     account: null,
@@ -416,9 +423,9 @@ function createDraftFromTerminal(term, agent, pane) {
     status,
     sinceMs,
     sinceSource,
-    pinned: agent?.pinned ?? false,
+    pinned: agent !== void 0 ? agent.pinned : null,
     focused: agent?.focused ?? pane?.focused ?? false,
-    unreadCompletion: status === "done",
+    unreadCompletion,
     currentTask: !isBlocked ? statusMsg : null,
     lastAction: null,
     lastActionAtMs: null,
@@ -428,7 +435,7 @@ function createDraftFromTerminal(term, agent, pane) {
     intensity: null,
     contextUsed: null,
     contextCapacity: null,
-    cwd: term.cwd ?? pane?.cwd ?? null,
+    cwd: term.foregroundCwd ?? pane?.cwd ?? term.cwd ?? null,
     branch: pane?.branch ?? null,
     workstationId: null,
     cardNumber: null,
@@ -586,7 +593,7 @@ function buildLiveSnapshot(input, nowMs) {
     parentDraft.body.processes.push({
       address: term.address,
       label: term.name ?? term.programName ?? term.address,
-      cwd: term.cwd ?? pane?.cwd ?? null
+      cwd: term.foregroundCwd ?? pane?.cwd ?? term.cwd ?? null
     });
   }
   const directSpaceByAddress = /* @__PURE__ */ new Map();
@@ -719,7 +726,7 @@ function buildLiveSnapshot(input, nowMs) {
       machineKey,
       displayName: machineLabelOf(machineKey),
       connection,
-      lastSeenMs: connection === "connected" ? nowMs : null,
+      lastSeenMs: null,
       systemIds: systemIdsByMachine.get(machineId) ?? [],
       workingCount: counts?.workingCount ?? 0,
       attentionCount: counts?.attentionCount ?? 0,
@@ -875,7 +882,9 @@ function summarizeBodies(bodies) {
 }
 function orderedBodies(bodies) {
   return [...bodies].sort((a, b) => {
-    if (a.pinned !== b.pinned) return a.pinned ? -1 : 1;
+    const aPinned = a.pinned === true;
+    const bPinned = b.pinned === true;
+    if (aPinned !== bPinned) return aPinned ? -1 : 1;
     const pa = STATUS_PRIORITY[a.status];
     const pb = STATUS_PRIORITY[b.status];
     if (pa !== pb) return pa - pb;
@@ -1202,7 +1211,7 @@ function samePane(a, b) {
 }
 function sameTerminal(a, b) {
   if (a === b) return true;
-  return a.address === b.address && a.state === b.state && a.name === b.name && a.template === b.template && a.title === b.title && a.parent === b.parent && a.cwd === b.cwd && a.status === b.status && a.app === b.app && a.statusMessage === b.statusMessage && a.blockedKind === b.blockedKind && a.statusMs === b.statusMs && a.programName === b.programName && a.spaceLabel === b.spaceLabel && a.tabLabel === b.tabLabel && sameStringArray(a.argv, b.argv);
+  return a.address === b.address && a.state === b.state && a.name === b.name && a.template === b.template && a.title === b.title && a.parent === b.parent && a.cwd === b.cwd && a.foregroundCwd === b.foregroundCwd && a.status === b.status && a.app === b.app && a.statusMessage === b.statusMessage && a.blockedKind === b.blockedKind && a.statusMs === b.statusMs && a.programName === b.programName && a.spaceLabel === b.spaceLabel && a.tabLabel === b.tabLabel && sameStringArray(a.argv, b.argv) && sameStringArray(a.foregroundArgv, b.foregroundArgv);
 }
 function sameLiveInput(a, b) {
   if (a === b) return true;
@@ -3039,13 +3048,13 @@ function planetVisual(t, planet, options) {
   const art = (path, width) => image(path).size(width).absolute().top((frame - width) / 2).left((frame - width) / 2);
   const group = div().relative().size(frame).flex_none().child(art(planetArtPath(planet.id), size)).when(cloudArt !== void 0, (el) => cloudArt ? el.child(art(cloudArt, size)) : el).when(ringArt !== void 0, (el) => ringArt ? el.child(art(ringArt, size * 1.8)) : el).child(
     svg(ART.orbit).size(track).absolute().left((frame - track) / 2).top((frame - track) / 2).text_color(
-      alert || planet.status === "working" || planet.unreadCompletion ? accent : options.selected ? t.cyan : t.textMuted
+      alert || planet.status === "working" || planet.unreadCompletion === true ? accent : options.selected ? t.cyan : t.textMuted
     ).opacity(alert ? 1 : 0.65).when(
       !options.reducedMotion && planet.status === "working",
       (el) => el.loop("opacity", { from: 0.45, to: 1, period: 2600 })
     )
   ).when(
-    alert || planet.unreadCompletion,
+    alert || planet.unreadCompletion === true,
     (el) => el.child(
       div().absolute().top(5).left(5).size(alert ? 22 : 9).rounded(12).bg(accent).flex().items_center().justify_center().text_size(14).font_bold().text_color(t.canvasBg).child(alert ? "!" : "")
     )
@@ -3670,10 +3679,10 @@ function renderPlanetInspector(props2, planet) {
     iconActionButton(t, {
       id: "act-pin",
       icon: ICONS.pin,
-      label: planet.pinned ? "Unpin" : "Pin",
-      active: planet.pinned,
-      disabled: isDemo,
-      tooltip: isDemo ? "Unavailable in synthetic demo mode" : "Pin agent to top of agent lists",
+      label: planet.pinned === true ? "Unpin" : "Pin",
+      active: planet.pinned === true,
+      disabled: isDemo || isReplay || planet.pinned === null,
+      tooltip: isDemo ? "Unavailable in synthetic demo mode" : isReplay ? "Return to Live before pinning an agent" : planet.pinned === null ? "Pin is unavailable for agents without a pane" : "Pin agent to top of agent lists",
       onClick: (cx) => handlers.onTogglePinAgent(planet, cx)
     })
   );
@@ -4451,7 +4460,7 @@ function renderAgentsTab(t, index, selection, nowMs, handlers) {
   let pinnedCount = 0;
   let blockedCount = 0;
   for (const p of sorted) {
-    if (p.pinned) pinnedCount += 1;
+    if (p.pinned === true) pinnedCount += 1;
     if (p.status === "blocked") blockedCount += 1;
   }
   const rowNodes = [];
@@ -4469,7 +4478,7 @@ function renderAgentsTab(t, index, selection, nowMs, handlers) {
       }).child(
         v_flex5().w(210).min_w(0).gap(2).child(
           h_flex5().items_center().gap(6).when(
-            p.pinned,
+            p.pinned === true,
             (el) => el.child(svg4(ICONS.pin).size(13).flex_none().text_color(t.cyan))
           ).child(
             div5().text_size(13.5).font_semibold().text_color(selected ? t.cyan : t.text).truncate().child(bodyLabel(p))
@@ -4880,7 +4889,7 @@ function renderPeerColumn(t, planet, opts) {
   }).child(
     v_flex6().w_full().items_center().gap(2).child(
       h_flex6().items_center().gap(5).child(div6().max_w(196).text_size(19).text_color(t.text).truncate().child(heading)).when(
-        planet.pinned,
+        planet.pinned === true,
         (el) => el.child(div6().text_size(11).text_color(t.cyan).child("★"))
       )
     ).child(
@@ -5440,7 +5449,7 @@ var SpacesPlus = class extends View {
         }
       },
       onTogglePinAgent: (body, cx) => {
-        if (!this.canRunLiveActions()) return;
+        if (!this.canRunLiveActions() || body.pinned === null) return;
         run("terminal.pin", { terminal: body.address, pinned: !body.pinned });
         cx.notify();
       },

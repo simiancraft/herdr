@@ -841,7 +841,7 @@ function renderPeerColumn(
               .items_center()
               .gap(5)
               .child(div().max_w(196).text_size(19).text_color(t.text).truncate().child(heading))
-              .when(planet.pinned, (el) =>
+              .when(planet.pinned === true, (el) =>
                 el.child(div().text_size(11).text_color(t.cyan).child('★')),
               ),
           )

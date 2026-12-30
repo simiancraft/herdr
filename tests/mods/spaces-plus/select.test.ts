@@ -486,6 +486,7 @@ function makeLiveInput(): LiveInput {
       title: 'Building',
       parent: null,
       cwd: '/home/me/alpha',
+      foregroundCwd: null,
       status: 'working',
       app: 'runner',
       statusMessage: 'Running checks',
@@ -495,6 +496,7 @@ function makeLiveInput(): LiveInput {
       spaceLabel: 's1',
       tabLabel: 'tab-1',
       argv: ['runner', '--model', 'nova-2'],
+      foregroundArgv: [],
     },
   ];
   return { machines, spaces, agents, panes, terminals };
@@ -544,12 +546,20 @@ describe('orderedBodies', () => {
       makeBody({ id: 'blk-old', address: 't1', status: 'blocked', sinceMs: 150 }),
       makeBody({ id: 'pin-idle', address: 't10', status: 'idle', pinned: true, sinceMs: 999 }),
       makeBody({ id: 'pin-blk', address: 't11', status: 'blocked', pinned: true, sinceMs: 999 }),
+      makeBody({
+        id: 'null-pin-blk',
+        address: 't0',
+        status: 'blocked',
+        pinned: null,
+        sinceMs: 100,
+      }),
     ];
 
     const result = orderedBodies(input);
     expect(result.map((b) => b.id)).toEqual([
       'pin-blk',
       'pin-idle',
+      'null-pin-blk',
       'blk-old',
       'blk-new',
       'err-1',
@@ -983,5 +993,14 @@ describe('sameLiveInput', () => {
     const diffArgvLen = makeLiveInput();
     if (diffArgvLen.terminals[0]) diffArgvLen.terminals[0].argv = ['runner'];
     expect(sameLiveInput(base, diffArgvLen)).toBe(false);
+
+    const diffFgCwd = makeLiveInput();
+    if (diffFgCwd.terminals[0]) diffFgCwd.terminals[0].foregroundCwd = '/home/me/alpha/sub';
+    expect(sameLiveInput(base, diffFgCwd)).toBe(false);
+
+    const diffFgArgv = makeLiveInput();
+    if (diffFgArgv.terminals[0])
+      diffFgArgv.terminals[0].foregroundArgv = ['claude', '--model', 'm'];
+    expect(sameLiveInput(base, diffFgArgv)).toBe(false);
   });
 });
