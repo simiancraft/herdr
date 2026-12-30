@@ -656,6 +656,23 @@ function validateBoardPage(payload, target, machine) {
   if (!isRecord2(items)) {
     throw new Error(`GitHub GraphQL response is missing items for ${target.url}.`);
   }
+  if (typeof items.totalCount !== "number" || !Number.isInteger(items.totalCount) || items.totalCount < 0) {
+    throw new Error(
+      `Incomplete board read: page is missing a valid items.totalCount for ${target.url}.`
+    );
+  }
+  if (!Array.isArray(items.nodes)) {
+    throw new Error(`Incomplete board read: page items.nodes is not an array for ${target.url}.`);
+  }
+  const nodes = [];
+  for (const node of items.nodes) {
+    if (!isRecord2(node)) {
+      throw new Error(
+        `Incomplete board read: page items.nodes contains a null or malformed item for ${target.url}.`
+      );
+    }
+    nodes.push(node);
+  }
   const pageInfo = items.pageInfo;
   if (!isRecord2(pageInfo) || typeof pageInfo.hasNextPage !== "boolean") {
     throw new Error(`GitHub GraphQL response is missing valid pageInfo for ${target.url}.`);
@@ -663,7 +680,9 @@ function validateBoardPage(payload, target, machine) {
   const endCursor = typeof pageInfo.endCursor === "string" && pageInfo.endCursor.length > 0 ? pageInfo.endCursor : null;
   return {
     hasNextPage: pageInfo.hasNextPage,
-    endCursor
+    endCursor,
+    totalCount: items.totalCount,
+    nodes
   };
 }
 async function fetchBoardPages(target, options) {
@@ -680,6 +699,8 @@ async function fetchBoardPages(target, options) {
   const timeout = options?.timeoutMs ?? DEFAULT_TIMEOUT_MS;
   const query = target.ownerType === "org" ? ORG_BOARD_QUERY : USER_BOARD_QUERY;
   const pages = [];
+  const seenItemIds = /* @__PURE__ */ new Set();
+  let unkeyedItemCount = 0;
   let after = null;
   for (let pageIndex = 0; pageIndex < maxPages; pageIndex += 1) {
     const args = [
@@ -717,8 +738,22 @@ async function fetchBoardPages(target, options) {
       throw new Error(`GitHub CLI (gh) on ${formatHostLabel(machine)} returned invalid JSON.`);
     }
     const cursor = validateBoardPage(parsedJson.value, target, machine);
+    for (const node of cursor.nodes) {
+      const id = typeof node.id === "string" && node.id.trim().length > 0 ? node.id.trim() : null;
+      if (id !== null) {
+        seenItemIds.add(id);
+      } else {
+        unkeyedItemCount += 1;
+      }
+    }
     pages.push(parsedJson.value);
     if (!cursor.hasNextPage) {
+      const uniqueReadCount = seenItemIds.size + unkeyedItemCount;
+      if (uniqueReadCount !== cursor.totalCount) {
+        throw new Error(
+          `Incomplete board read: received ${uniqueReadCount} items but GitHub reported totalCount ${cursor.totalCount}.`
+        );
+      }
       return pages;
     }
     if (cursor.endCursor === null) {
@@ -4559,17 +4594,24 @@ function formatBlueprintVersion(blueprint) {
   return `burndown (${machine}/${lanes})`;
 }
 function buildFactorySnapshot(pages, blueprint, fetchedAtMs, options) {
+  if (pages.length === 0) {
+    throw new Error("Incomplete board read: no pages received.");
+  }
   let boardTitle = "GitHub Project";
   let hasBoardTitle = false;
   let boardUrl = "";
   let boardUpdatedAtMs = null;
+  let lastTotalCount = null;
   const boardStatusOptions = [];
   const seenOptionKeys = /* @__PURE__ */ new Set();
   const rawItems = [];
   const seenItemIds = /* @__PURE__ */ new Set();
-  for (const page of pages) {
+  for (let pageIdx = 0; pageIdx < pages.length; pageIdx += 1) {
+    const page = pages[pageIdx];
     const projectV2 = extractProjectV2(page);
-    if (!projectV2) continue;
+    if (!projectV2) {
+      throw new Error(`Incomplete board read: page ${pageIdx + 1} is missing projectV2 data.`);
+    }
     if (!hasBoardTitle) {
       const title = asNonEmptyString(projectV2.title);
       if (title !== null) {
@@ -4602,17 +4644,37 @@ function buildFactorySnapshot(pages, blueprint, fetchedAtMs, options) {
         }
       }
     }
-    if (isRecord4(projectV2.items)) {
-      for (const itemNode of asArray(projectV2.items.nodes)) {
-        if (!isRecord4(itemNode)) continue;
-        const itemId = asNonEmptyString(itemNode.id);
-        if (itemId !== null) {
-          if (seenItemIds.has(itemId)) continue;
-          seenItemIds.add(itemId);
-        }
-        rawItems.push(itemNode);
-      }
+    if (!isRecord4(projectV2.items)) {
+      throw new Error(`Incomplete board read: page ${pageIdx + 1} is missing items.`);
     }
+    const pageTotal = projectV2.items.totalCount;
+    if (typeof pageTotal !== "number" || !Number.isInteger(pageTotal) || pageTotal < 0) {
+      throw new Error(
+        `Incomplete board read: page ${pageIdx + 1} is missing a valid items.totalCount.`
+      );
+    }
+    lastTotalCount = pageTotal;
+    if (!Array.isArray(projectV2.items.nodes)) {
+      throw new Error(`Incomplete board read: page ${pageIdx + 1} items.nodes is not an array.`);
+    }
+    for (const itemNode of projectV2.items.nodes) {
+      if (!isRecord4(itemNode)) {
+        throw new Error(
+          `Incomplete board read: page ${pageIdx + 1} contains a null or malformed item.`
+        );
+      }
+      const itemId = asNonEmptyString(itemNode.id);
+      if (itemId !== null) {
+        if (seenItemIds.has(itemId)) continue;
+        seenItemIds.add(itemId);
+      }
+      rawItems.push(itemNode);
+    }
+  }
+  if (lastTotalCount === null || rawItems.length !== lastTotalCount) {
+    throw new Error(
+      `Incomplete board read: received ${rawItems.length} cards, expected totalCount ${String(lastTotalCount)}.`
+    );
   }
   const laneIndex = indexBlueprintLanes(blueprint.lanes);
   const matchedLaneKeys = /* @__PURE__ */ new Set();

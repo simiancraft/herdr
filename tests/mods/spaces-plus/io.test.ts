@@ -37,6 +37,7 @@ function makePageResponse(
     hasNextPage: boolean;
     endCursor: string | null;
     itemIds: string[];
+    totalCount?: number;
     title?: string;
     url?: string;
   },
@@ -51,7 +52,7 @@ function makePageResponse(
           updatedAt: '2026-12-30T00:00:00Z',
           fields: { nodes: [] },
           items: {
-            totalCount: options.itemIds.length,
+            totalCount: options.totalCount ?? options.itemIds.length,
             pageInfo: {
               hasNextPage: options.hasNextPage,
               endCursor: options.endCursor,
@@ -286,17 +287,19 @@ describe('fetchBoardPages', () => {
     url: 'https://github.com/users/demo/projects/7',
   };
 
-  test('paginates across multiple pages and forwards after cursor', async () => {
+  test('paginates across multiple pages and forwards exact -f / -F gh arguments', async () => {
     const calls: { command: string; args: string[]; on: string | null | undefined }[] = [];
     const page1 = makePageResponse('org', {
       hasNextPage: true,
       endCursor: 'cursor-1',
       itemIds: ['item-1', 'item-2'],
+      totalCount: 3,
     });
     const page2 = makePageResponse('org', {
       hasNextPage: false,
       endCursor: null,
       itemIds: ['item-3'],
+      totalCount: 3,
     });
 
     const execFn: ExecFn = (command, args = [], opts) => {
@@ -311,14 +314,31 @@ describe('fetchBoardPages', () => {
     expect(calls).toHaveLength(2);
     expect(calls[0]?.command).toBe('gh');
     expect(calls[0]?.on).toBeNull();
-    // Verify URL parts reach `gh` strictly as separate argument entries (never through a shell string)
-    expect(calls[0]?.args.slice(0, 2)).toEqual(['api', 'graphql']);
-    expect(calls[0]?.args).toContain('-f');
-    expect(calls[0]?.args).toContain('owner=example-org');
-    expect(calls[0]?.args).toContain('-F');
-    expect(calls[0]?.args).toContain('n=42');
-    expect(calls[0]?.args).not.toContain('after=cursor-1');
-    expect(calls[1]?.args).toContain('after=cursor-1');
+    // Exact argument array: owner and after MUST use -f (raw string, never -F coercion); n uses -F.
+    const queryArg0 = calls[0]?.args[3] ?? '';
+    expect(queryArg0.startsWith('query=')).toBe(true);
+    expect(calls[0]?.args).toEqual([
+      'api',
+      'graphql',
+      '-f',
+      queryArg0,
+      '-f',
+      'owner=example-org',
+      '-F',
+      'n=42',
+    ]);
+    expect(calls[1]?.args).toEqual([
+      'api',
+      'graphql',
+      '-f',
+      queryArg0,
+      '-f',
+      'owner=example-org',
+      '-F',
+      'n=42',
+      '-f',
+      'after=cursor-1',
+    ]);
   });
 
   test('selects organization vs user GraphQL query and forwards machine option', async () => {
@@ -516,6 +536,218 @@ describe('fetchBoardPages', () => {
     await expect(
       fetchBoardPages(orgTarget, { execFn: endlessExec, maxPages: 2, isChecking: () => false }),
     ).rejects.toThrow('exceeded the 2-page limit');
+  });
+
+  test('M2 completeness: rejects totalCount mismatch, non-array nodes, null node, and missing totalCount', async () => {
+    // E1a: page 2 has nodes: null
+    let e1aCall = 0;
+    const nullNodesArrayExec: ExecFn = () => {
+      e1aCall += 1;
+      if (e1aCall === 1) {
+        return Promise.resolve({
+          code: 0,
+          stdout: JSON.stringify(
+            makePageResponse('org', {
+              hasNextPage: true,
+              endCursor: 'c1',
+              itemIds: ['item-1', 'item-2'],
+              totalCount: 3,
+            }),
+          ),
+          stderr: '',
+        });
+      }
+      return Promise.resolve({
+        code: 0,
+        stdout: JSON.stringify({
+          data: {
+            organization: {
+              projectV2: {
+                title: 'Example Board',
+                url: orgTarget.url,
+                items: {
+                  totalCount: 3,
+                  pageInfo: { hasNextPage: false, endCursor: null },
+                  nodes: null,
+                },
+              },
+            },
+          },
+        }),
+        stderr: '',
+      });
+    };
+    await expect(
+      fetchBoardPages(orgTarget, { execFn: nullNodesArrayExec, isChecking: () => false }),
+    ).rejects.toThrow('items.nodes is not an array');
+
+    // E1b: single page reports totalCount 250 while returning only 2 items
+    const shortBoardExec: ExecFn = () =>
+      Promise.resolve({
+        code: 0,
+        stdout: JSON.stringify(
+          makePageResponse('org', {
+            hasNextPage: false,
+            endCursor: null,
+            itemIds: ['item-1', 'item-2'],
+            totalCount: 250,
+          }),
+        ),
+        stderr: '',
+      });
+    await expect(
+      fetchBoardPages(orgTarget, { execFn: shortBoardExec, isChecking: () => false }),
+    ).rejects.toThrow('received 2 items but GitHub reported totalCount 250');
+
+    // E1c: null element inside items.nodes
+    const nullNodeEntryExec: ExecFn = () =>
+      Promise.resolve({
+        code: 0,
+        stdout: JSON.stringify({
+          data: {
+            organization: {
+              projectV2: {
+                title: 'Example Board',
+                url: orgTarget.url,
+                items: {
+                  totalCount: 2,
+                  pageInfo: { hasNextPage: false, endCursor: null },
+                  nodes: [{ id: 'item-1' }, null],
+                },
+              },
+            },
+          },
+        }),
+        stderr: '',
+      });
+    await expect(
+      fetchBoardPages(orgTarget, { execFn: nullNodeEntryExec, isChecking: () => false }),
+    ).rejects.toThrow('null or malformed item');
+
+    // Missing totalCount
+    const missingTotalExec: ExecFn = () =>
+      Promise.resolve({
+        code: 0,
+        stdout: JSON.stringify({
+          data: {
+            organization: {
+              projectV2: {
+                title: 'Example Board',
+                url: orgTarget.url,
+                items: {
+                  pageInfo: { hasNextPage: false, endCursor: null },
+                  nodes: [{ id: 'item-1' }],
+                },
+              },
+            },
+          },
+        }),
+        stderr: '',
+      });
+    await expect(
+      fetchBoardPages(orgTarget, { execFn: missingTotalExec, isChecking: () => false }),
+    ).rejects.toThrow('missing a valid items.totalCount');
+  });
+
+  test('S7 pagination guards: rejects hasNextPage without cursor, missing pageInfo, stuck cursor, non-zero exit with JSON stdout, and enforces exact maxPages boundary', async () => {
+    // H06: hasNextPage true with null endCursor must fail
+    const noCursorExec: ExecFn = () =>
+      Promise.resolve({
+        code: 0,
+        stdout: JSON.stringify(
+          makePageResponse('org', {
+            hasNextPage: true,
+            endCursor: null,
+            itemIds: ['item-1'],
+            totalCount: 2,
+          }),
+        ),
+        stderr: '',
+      });
+    await expect(
+      fetchBoardPages(orgTarget, { execFn: noCursorExec, isChecking: () => false }),
+    ).rejects.toThrow('hasNextPage without a valid endCursor');
+
+    // H08: missing pageInfo must fail
+    const missingPageInfoExec: ExecFn = () =>
+      Promise.resolve({
+        code: 0,
+        stdout: JSON.stringify({
+          data: {
+            organization: {
+              projectV2: {
+                title: 'Example Board',
+                url: orgTarget.url,
+                items: { totalCount: 1, nodes: [{ id: 'item-1' }] },
+              },
+            },
+          },
+        }),
+        stderr: '',
+      });
+    await expect(
+      fetchBoardPages(orgTarget, { execFn: missingPageInfoExec, isChecking: () => false }),
+    ).rejects.toThrow('missing valid pageInfo');
+
+    // H04: stuck cursor (same endCursor repeated) must fail
+    const stuckCursorExec: ExecFn = () =>
+      Promise.resolve({
+        code: 0,
+        stdout: JSON.stringify(
+          makePageResponse('org', {
+            hasNextPage: true,
+            endCursor: 'same-cursor',
+            itemIds: ['item-1'],
+            totalCount: 2,
+          }),
+        ),
+        stderr: '',
+      });
+    await expect(
+      fetchBoardPages(orgTarget, { execFn: stuckCursorExec, isChecking: () => false }),
+    ).rejects.toThrow('cursor did not advance');
+
+    // H02: non-zero exit code with valid JSON stdout (and no GraphQL errors array) still fails
+    const nonZeroJsonExec: ExecFn = () =>
+      Promise.resolve({
+        code: 1,
+        stdout: JSON.stringify(
+          makePageResponse('org', {
+            hasNextPage: false,
+            endCursor: null,
+            itemIds: ['item-1'],
+          }),
+        ),
+        stderr: 'unexpected CLI failure',
+      });
+    await expect(
+      fetchBoardPages(orgTarget, { execFn: nonZeroJsonExec, isChecking: () => false }),
+    ).rejects.toThrow('GitHub CLI (gh) failed on this machine: unexpected CLI failure');
+
+    // H05: exact maxPages boundary succeeds when the maxPages-th page ends the board
+    let boundaryCalls = 0;
+    const exactBoundaryExec: ExecFn = () => {
+      boundaryCalls += 1;
+      const isLast = boundaryCalls === 2;
+      return Promise.resolve({
+        code: 0,
+        stdout: JSON.stringify(
+          makePageResponse('org', {
+            hasNextPage: !isLast,
+            endCursor: isLast ? null : 'c1',
+            itemIds: [`item-${boundaryCalls}`],
+            totalCount: 2,
+          }),
+        ),
+        stderr: '',
+      });
+    };
+    const exactPages = await fetchBoardPages(orgTarget, {
+      execFn: exactBoundaryExec,
+      maxPages: 2,
+      isChecking: () => false,
+    });
+    expect(exactPages).toHaveLength(2);
   });
 });
 
