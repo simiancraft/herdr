@@ -9,7 +9,7 @@ import {
   selectDiagramEdges,
 } from '../../model/factory.ts';
 import type { FamilySummary } from '../../model/family.ts';
-import { computeFamily } from '../../model/family.ts';
+import { computeFamily, formatCardRefLabel } from '../../model/family.ts';
 import { formatAgeAgo, formatPauseBanner } from '../../model/format.ts';
 import type { DiagramBlock } from '../../model/geometry.ts';
 import {
@@ -315,7 +315,7 @@ function renderReadyFactory(
     collapsedPhases,
     focusedPhaseId,
     narrowBranch,
-    familyEpicNumber,
+    familyKey,
     canvasWidth,
     nowMs,
     handlers,
@@ -342,7 +342,7 @@ function renderReadyFactory(
   }
 
   const family: FamilySummary | null =
-    familyEpicNumber !== null ? computeFamily(factory, familyEpicNumber) : null;
+    familyKey !== null ? computeFamily(factory, familyKey) : null;
   const familyCardIds: ReadonlySet<string> | null =
     family !== null
       ? new Set<string>([
@@ -560,7 +560,7 @@ function renderReadyFactory(
               .text_color(t.familyHighlight)
               .truncate()
               .child(
-                `⑂ Family filter · Parent #${family.epicNumber} (${family.childIssueIds.length} children highlighted; unrelated work dimmed)`,
+                `⑂ Family filter · Parent ${formatCardRefLabel(family.familyKey, factory.repository)} (${family.childIssueIds.length} children highlighted; unrelated work dimmed)`,
               ),
           )
           .child(

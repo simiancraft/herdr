@@ -3,6 +3,7 @@
  * Imports ONLY types from `./types.ts`; zero `herdr` or `gpui-kit` dependencies.
  */
 
+import { cardIdentityKey } from './family.ts';
 import type {
   AgentStatus,
   AttentionItem,
@@ -38,7 +39,8 @@ export type ContextBand = 'ok' | 'warm' | 'full' | 'unknown';
 export interface FactoryIndex {
   stationById: ReadonlyMap<string, Station>;
   cardById: ReadonlyMap<string, Card>;
-  cardByNumber: ReadonlyMap<number, Card>;
+  /** Keyed by canonical `owner/repo#n` identity (`cardIdentityKey`) so multi-repo boards never collide. */
+  cardByKey: ReadonlyMap<string, Card>;
   /** O(1) pre-resolved cards per station id (eliminates quadratic `.find` scans on large lanes). */
   cardsByStation: ReadonlyMap<string, readonly Card[]>;
   unclassifiedCards: readonly Card[];
@@ -255,6 +257,9 @@ export function scanEmphasis(scan: ScanMode, body: Body, hasBlockedMoon: boolean
 
 function buildCardSearchText(card: Card): string {
   const parts: string[] = [];
+  if (card.repository !== null) {
+    parts.push(card.repository);
+  }
   if (card.number !== null) {
     parts.push(`#${card.number}`);
   } else if (card.itemType === 'draft') {
@@ -273,12 +278,13 @@ function indexFactory(factory: Factory): FactoryIndex {
   }
 
   const cardById = new Map<string, Card>();
-  const cardByNumber = new Map<number, Card>();
+  const cardByKey = new Map<string, Card>();
   const cardSearchText = new Map<string, string>();
   for (const card of factory.cards) {
     cardById.set(card.id, card);
-    if (card.number !== null) {
-      cardByNumber.set(card.number, card);
+    const key = cardIdentityKey(card);
+    if (key !== null && !cardByKey.has(key)) {
+      cardByKey.set(key, card);
     }
     cardSearchText.set(card.id, buildCardSearchText(card));
   }
@@ -306,7 +312,7 @@ function indexFactory(factory: Factory): FactoryIndex {
   return {
     stationById,
     cardById,
-    cardByNumber,
+    cardByKey,
     cardsByStation,
     unclassifiedCards,
     cardSearchText,

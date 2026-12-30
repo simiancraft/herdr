@@ -1,3 +1,4 @@
+import { cardIdentityKey, cardRefKey } from './family.ts';
 import { summarizeBodies } from './select.ts';
 import type {
   AttentionItem,
@@ -54,6 +55,7 @@ function demoBody(partial: DemoBodyInput): Body {
     cwd: null,
     branch: null,
     workstationId: null,
+    cardKey: null,
     cardNumber: null,
     cardTitle: null,
     factoryId: null,
@@ -382,6 +384,7 @@ export function buildDemoSnapshot(nowMs: number): SpacesPlusSnapshot {
     [planetForge, landingCard],
   ];
   for (const [body, card] of assignments) {
+    body.cardKey = cardIdentityKey(card);
     body.cardNumber = card.number;
     body.cardTitle = card.title;
     body.factoryId = factory.id;
@@ -725,9 +728,10 @@ function buildSynthetic100Factory(nowMs: number): SyntheticFactoryResult {
     null,
   ];
 
+  const demoRepo = 'example/nebula-factory';
   const epicNumber = nextNum;
   nextNum += 1;
-  const epicChildNumbers: number[] = [];
+  const epicChildKeys: string[] = [];
 
   const pushCard = (spec: {
     stationId: string | null;
@@ -747,13 +751,16 @@ function buildSynthetic100Factory(nowMs: number): SyntheticFactoryResult {
     explicitNumber?: number;
   }): Card => {
     const num = spec.explicitNumber ?? nextNum++;
-    if (spec.parentNumber === epicNumber) {
-      epicChildNumbers.push(num);
+    const key = cardRefKey(demoRepo, num);
+    if (spec.parentNumber === epicNumber && key !== null) {
+      epicChildKeys.push(key);
     }
     const prNumber = spec.prNumber ?? null;
+    const parentNumber = spec.parentNumber ?? null;
     const card: Card = {
       id: `iss-${num}`,
       itemType: 'issue',
+      repository: demoRepo,
       number: num,
       title: spec.title,
       kind: spec.kind,
@@ -763,8 +770,9 @@ function buildSynthetic100Factory(nowMs: number): SyntheticFactoryResult {
       discrepancy: spec.discrepancy ?? null,
       urgent: spec.urgent ?? false,
       isParent: spec.isParent ?? false,
-      parentNumber: spec.parentNumber ?? null,
-      childNumbers: [],
+      parentRepository: parentNumber !== null ? demoRepo : null,
+      parentNumber,
+      childKeys: [],
       childrenReported: spec.childrenReported ?? null,
       blockedByNumbers: [],
       waitReason: spec.waitReason ?? null,
@@ -1084,8 +1092,8 @@ function buildSynthetic100Factory(nowMs: number): SyntheticFactoryResult {
     });
   }
 
-  epicCard.childNumbers = epicChildNumbers;
-  epicCard.childrenReported = epicChildNumbers.length;
+  epicCard.childKeys = epicChildKeys;
+  epicCard.childrenReported = epicChildKeys.length;
 
   const byStation = (stationId: string) =>
     cards.filter((card) => card.stationId === stationId).map((card) => card.id);

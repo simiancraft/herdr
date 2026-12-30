@@ -219,17 +219,19 @@ function parseCard(raw: unknown): Card | null {
   }
 
   const trackerState = parseEnum(raw.trackerState, TRACKER_STATES);
-  const childNumbers = parseNumberArray(raw.childNumbers);
+  const childKeys = parseStringArray(raw.childKeys);
   const blockedByNumbers = parseNumberArray(raw.blockedByNumbers);
 
   if (
     trackerState === null ||
-    childNumbers === null ||
+    childKeys === null ||
     blockedByNumbers === null ||
+    !isNullableString(raw.repository) ||
     !isNullableString(raw.stationId) ||
     !isNullableString(raw.discrepancy) ||
     typeof raw.urgent !== 'boolean' ||
     typeof raw.isParent !== 'boolean' ||
+    !isNullableString(raw.parentRepository) ||
     !isNullableFiniteNumber(raw.parentNumber) ||
     !isNullableFiniteNumber(raw.childrenReported) ||
     !isNullableString(raw.waitReason) ||
@@ -248,6 +250,7 @@ function parseCard(raw: unknown): Card | null {
   return {
     id: raw.id,
     itemType,
+    repository: raw.repository,
     number: raw.number,
     title: raw.title,
     kind,
@@ -257,8 +260,9 @@ function parseCard(raw: unknown): Card | null {
     discrepancy: raw.discrepancy,
     urgent: raw.urgent,
     isParent: raw.isParent,
+    parentRepository: raw.parentRepository,
     parentNumber: raw.parentNumber,
-    childNumbers,
+    childKeys,
     childrenReported: raw.childrenReported,
     blockedByNumbers,
     waitReason: raw.waitReason,

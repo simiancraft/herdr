@@ -69,6 +69,7 @@ function makeBody(overrides: Partial<Body> & Pick<Body, 'id' | 'address'>): Body
     cwd: '/home/me/work',
     branch: 'main',
     workstationId: null,
+    cardKey: null,
     cardNumber: null,
     cardTitle: null,
     factoryId: null,
@@ -82,6 +83,7 @@ function makeBody(overrides: Partial<Body> & Pick<Body, 'id' | 'address'>): Body
 function makeCard(overrides: Partial<Card> & Pick<Card, 'id' | 'title'>): Card {
   return {
     itemType: overrides.number !== undefined && overrides.number !== null ? 'issue' : 'draft',
+    repository: null,
     number: null,
     kind: 'feature',
     kindSource: 'label',
@@ -90,8 +92,9 @@ function makeCard(overrides: Partial<Card> & Pick<Card, 'id' | 'title'>): Card {
     discrepancy: null,
     urgent: false,
     isParent: false,
+    parentRepository: null,
     parentNumber: null,
-    childNumbers: [],
+    childKeys: [],
     childrenReported: null,
     blockedByNumbers: [],
     waitReason: null,
@@ -799,7 +802,7 @@ describe('indexSnapshot', () => {
     expect(fi).toBeDefined();
     expect(fi?.stationById.get('st-build')?.label).toBe('Build');
     expect(fi?.cardById.get('card-1')?.number).toBe(101);
-    expect(fi?.cardByNumber.get(102)?.id).toBe('card-2');
+    expect(fi?.cardByKey.get('#102')?.id).toBe('card-2');
     // Dangling card ids are filtered out cleanly
     expect(fi?.cardsByStation.get('st-build')?.map((c) => c.id)).toEqual(['card-1', 'card-2']);
     expect(fi?.cardsByStation.get('st-empty')).toEqual([]);

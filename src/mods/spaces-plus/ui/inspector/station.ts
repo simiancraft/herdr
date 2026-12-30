@@ -28,10 +28,10 @@ export function renderStationInspector(
   allLaneCards: readonly Card[],
   isUnclassified: boolean,
 ): NativeElement {
-  const { t, laneFilter, laneSearchInput, familyEpicNumber, nowMs, handlers } = props;
+  const { t, laneFilter, laneSearchInput, familyKey, nowMs, handlers } = props;
 
   const filtered = filterLane(allLaneCards, laneFilter, factoryIndex.cardSearchText);
-  const family = familyEpicNumber !== null ? computeFamily(factory, familyEpicNumber) : null;
+  const family = familyKey !== null ? computeFamily(factory, familyKey) : null;
   const familyIdSet =
     family !== null
       ? new Set<string>([

@@ -37,7 +37,13 @@ import {
   shouldAutoRefreshFactory,
   stationView,
 } from '../../../src/mods/spaces-plus/model/factory.ts';
-import { computeFamily } from '../../../src/mods/spaces-plus/model/family.ts';
+import {
+  cardIdentityKey,
+  cardRefKey,
+  computeFamily,
+  formatCardRefLabel,
+} from '../../../src/mods/spaces-plus/model/family.ts';
+import { indexSnapshot } from '../../../src/mods/spaces-plus/model/select.ts';
 import type { Card, Factory } from '../../../src/mods/spaces-plus/model/types.ts';
 
 const NOW = 1_760_000_000_000;
@@ -646,9 +652,10 @@ describe('buildFactorySnapshot: Walkthrough B & Architecture Rules', () => {
 
     const epic = snapshot.cards.find((c) => c.number === 101);
     expect(epic?.isParent).toBe(true);
-    expect(epic?.childNumbers).toHaveLength(10);
+    expect(epic?.childKeys).toHaveLength(10);
 
-    const family = computeFamily(snapshot, 101);
+    const family = computeFamily(snapshot, `${BASE_REPO}#101`);
+    expect(family.familyKey).toBe(`${BASE_REPO}#101`);
     expect(family.epicNumber).toBe(101);
     expect(family.parentIssueId).toBe(epic?.id ?? null);
     expect(family.parentStationId).toBe('C5');
@@ -735,7 +742,7 @@ describe('buildFactorySnapshot: Walkthrough B & Architecture Rules', () => {
 
     const snapshot = buildFactorySnapshot(pages, BURNDOWN_BLUEPRINT, NOW);
 
-    const family50 = computeFamily(snapshot, 50);
+    const family50 = computeFamily(snapshot, `${BASE_REPO}#50`);
     expect(family50.childIssueIds).toEqual(['PVTI_child_unclassified']);
     expect(family50.byStation).toEqual([
       {
@@ -754,7 +761,7 @@ describe('buildFactorySnapshot: Walkthrough B & Architecture Rules', () => {
       },
     ]);
 
-    const family60 = computeFamily(snapshot, 60);
+    const family60 = computeFamily(snapshot, `${BASE_REPO}#60`);
     expect(family60.parentIssueId).toBeNull();
     expect(family60.parentStationId).toBeNull();
     expect(family60.childIssueIds).toEqual(['PVTI_child_orphan_parent']);
@@ -1030,7 +1037,7 @@ describe('buildFactorySnapshot: Walkthrough B & Architecture Rules', () => {
 describe('Factory pure UI-support helpers', () => {
   test('stationView prioritizes selected and family cards before filling up to limit, counts parent separately, and tallies discrepancies', () => {
     const snapshot = buildFactorySnapshot(buildWalkthroughBPages(), BURNDOWN_BLUEPRINT, NOW);
-    const family = computeFamily(snapshot, 101);
+    const family = computeFamily(snapshot, `${BASE_REPO}#101`);
 
     // Build pre-indexed cardsByStation map (O(1) path)
     const cardById = new Map<string, Card>(snapshot.cards.map((c) => [c.id, c]));
@@ -1245,6 +1252,7 @@ describe('Factory pure UI-support helpers', () => {
     const cards = Array.from({ length: 172 }, (_, idx) => ({
       id: `card-${idx + 1}`,
       itemType: 'issue' as const,
+      repository: BASE_REPO,
       number: 5183 + idx,
       title: idx === 171 ? 'Final ticket in long lane' : `Task ${idx + 1}`,
       url: null,
@@ -1253,9 +1261,10 @@ describe('Factory pure UI-support helpers', () => {
       trackerState: 'open' as const,
       stationId: 'A1',
       placedAtMs: NOW - idx * 1000,
+      parentRepository: null,
       parentNumber: null,
       isParent: false,
-      childNumbers: [],
+      childKeys: [],
       childrenReported: null,
       blockedByNumbers: [],
       waitReason: null,
@@ -2035,7 +2044,7 @@ describe('Factory deterministic diagram routing (orderedDiagramPhases & selectDi
     // subIssuesSummary.total > 0 marks isParent even when no children are on this board
     const card1 = factory.cards.find((c) => c.id === 'item-1');
     expect(card1?.isParent).toBe(true);
-    expect(card1?.childNumbers).toEqual([]);
+    expect(card1?.childKeys).toEqual([]);
     expect(card1?.blockedByNumbers).toEqual([99, 100]);
   });
 
@@ -2051,6 +2060,7 @@ describe('Factory deterministic diagram routing (orderedDiagramPhases & selectDi
     const cards: Card[] = [1, 2, 3, 4].map((n) => ({
       id: `c-${n}`,
       itemType: 'issue',
+      repository: BASE_REPO,
       number: n,
       title: `Card ${n}`,
       kind: 'feature',
@@ -2060,8 +2070,9 @@ describe('Factory deterministic diagram routing (orderedDiagramPhases & selectDi
       discrepancy: null,
       urgent: false,
       isParent: false,
+      parentRepository: n === 4 ? BASE_REPO : null,
       parentNumber: n === 4 ? 900 : null,
-      childNumbers: [],
+      childKeys: [],
       childrenReported: null,
       blockedByNumbers: [],
       waitReason: null,
@@ -2076,7 +2087,9 @@ describe('Factory deterministic diagram routing (orderedDiagramPhases & selectDi
     }));
     const stationWith4 = { ...a1, cardIds: cards.map((c) => c.id) };
     const family = {
+      familyKey: `${BASE_REPO}#900`,
       epicNumber: 900,
+      epicRepository: BASE_REPO,
       parentIssueId: null,
       parentStationId: a2.id,
       childIssueIds: ['c-4'],
@@ -2256,5 +2269,148 @@ describe('Factory deterministic diagram routing (orderedDiagramPhases & selectDi
       expect(failedState.current.factory).toBe(completeBoard);
       expect(failedState.failure).toContain('expected totalCount 5');
     }
+  });
+
+  test('M1 multi-repo identity: two repositories sharing #7 keep separate families, parent links, cardByKey entries, and cross-repo sub-issues', () => {
+    const repoA = `${BASE_ORG}/repo-a`;
+    const repoB = `${BASE_ORG}/repo-b`;
+    const page = {
+      data: {
+        organization: {
+          projectV2: {
+            title: 'Org Multi-Repo Board',
+            url: BOARD_URL,
+            updatedAt: '2026-12-29T12:00:00Z',
+            fields: {
+              nodes: [
+                {
+                  name: 'Status',
+                  options: [
+                    { id: 'o1', name: '📏 Inbox', color: 'BLUE' },
+                    { id: 'o2', name: '🔪 Epic: children in flight', color: 'PURPLE' },
+                  ],
+                },
+              ],
+            },
+            items: {
+              totalCount: 5,
+              nodes: [
+                {
+                  id: 'item-a7',
+                  status: {
+                    name: '🔪 Epic: children in flight',
+                    updatedAt: '2026-12-29T10:00:00Z',
+                  },
+                  content: {
+                    __typename: 'Issue',
+                    number: 7,
+                    title: 'Repo A Epic #7',
+                    url: `https://github.com/${repoA}/issues/7`,
+                    repository: { nameWithOwner: repoA },
+                    state: 'OPEN',
+                  },
+                },
+                {
+                  id: 'item-b7',
+                  status: {
+                    name: '🔪 Epic: children in flight',
+                    updatedAt: '2026-12-29T10:05:00Z',
+                  },
+                  content: {
+                    __typename: 'Issue',
+                    number: 7,
+                    title: 'Repo B Epic #7',
+                    url: `https://github.com/${repoB}/issues/7`,
+                    repository: { nameWithOwner: repoB },
+                    state: 'OPEN',
+                  },
+                },
+                {
+                  id: 'item-a10',
+                  status: { name: '📏 Inbox', updatedAt: '2026-12-29T10:10:00Z' },
+                  content: {
+                    __typename: 'Issue',
+                    number: 10,
+                    title: 'Child of Repo A #7',
+                    url: `https://github.com/${repoA}/issues/10`,
+                    repository: { nameWithOwner: repoA },
+                    state: 'OPEN',
+                    parent: { number: 7, repository: { nameWithOwner: repoA } },
+                  },
+                },
+                {
+                  id: 'item-b10',
+                  status: { name: '📏 Inbox', updatedAt: '2026-12-29T10:15:00Z' },
+                  content: {
+                    __typename: 'Issue',
+                    number: 10,
+                    title: 'Child of Repo B #7',
+                    url: `https://github.com/${repoB}/issues/10`,
+                    repository: { nameWithOwner: repoB },
+                    state: 'OPEN',
+                    parent: { number: 7, repository: { nameWithOwner: repoB } },
+                  },
+                },
+                {
+                  id: 'item-b11-cross',
+                  status: { name: '📏 Inbox', updatedAt: '2026-12-29T10:20:00Z' },
+                  content: {
+                    __typename: 'Issue',
+                    number: 11,
+                    title: 'Cross-repo child in Repo B belonging to Repo A #7',
+                    url: `https://github.com/${repoB}/issues/11`,
+                    repository: { nameWithOwner: repoB },
+                    state: 'OPEN',
+                    parent: { number: 7, repository: { nameWithOwner: repoA } },
+                  },
+                },
+              ],
+            },
+          },
+        },
+      },
+    };
+
+    const factory = buildFactorySnapshot([page], BURNDOWN_BLUEPRINT, NOW);
+    expect(factory.repository).toBe(`${BASE_ORG} (2 repos)`);
+
+    const cardA7 = factory.cards.find((c) => c.id === 'item-a7');
+    const cardB7 = factory.cards.find((c) => c.id === 'item-b7');
+    expect(cardA7 && cardIdentityKey(cardA7)).toBe(`${repoA}#7`);
+    expect(cardB7 && cardIdentityKey(cardB7)).toBe(`${repoB}#7`);
+    expect(cardA7?.childKeys).toEqual([`${repoA}#10`, `${repoB}#11`]);
+    expect(cardB7?.childKeys).toEqual([`${repoB}#10`]);
+
+    // Separate families: repo-a#7 gets repo-a#10 + cross-repo repo-b#11, NEVER repo-b#7 or repo-b#10
+    const famA = computeFamily(factory, `${repoA}#7`);
+    expect(famA.parentIssueId).toBe('item-a7');
+    expect(famA.childIssueIds).toEqual(['item-a10', 'item-b11-cross']);
+
+    const famB = computeFamily(factory, `${repoB}#7`);
+    expect(famB.parentIssueId).toBe('item-b7');
+    expect(famB.childIssueIds).toEqual(['item-b10']);
+
+    // SnapshotIndex cardByKey keeps both #7 and both #10 distinct without overwriting
+    const index = indexSnapshot({
+      mode: 'live',
+      capturedAtMs: NOW,
+      machines: [],
+      systems: [],
+      bodies: [],
+      exchanges: [],
+      workstations: [],
+      attentionQueue: [],
+      factories: [factory],
+      events: [],
+    });
+    const fi = index.factoryIndexById.get(factory.id);
+    expect(fi?.cardByKey.get(cardRefKey(repoA, 7) ?? '')?.id).toBe('item-a7');
+    expect(fi?.cardByKey.get(cardRefKey(repoB, 7) ?? '')?.id).toBe('item-b7');
+    expect(fi?.cardByKey.get(cardRefKey(repoA, 10) ?? '')?.id).toBe('item-a10');
+    expect(fi?.cardByKey.get(cardRefKey(repoB, 10) ?? '')?.id).toBe('item-b10');
+
+    // Ref label formatting omits repo when same repo, qualifies when cross-repo
+    expect(formatCardRefLabel(`${repoA}#10`, repoA)).toBe('#10');
+    expect(formatCardRefLabel(`${repoB}#11`, repoA)).toBe(`${repoB}#11`);
   });
 });

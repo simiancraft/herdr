@@ -2,6 +2,7 @@ import { h_flex, v_flex } from 'gpui-base';
 import type { NativeElement } from 'gpui-kit';
 import { div, svg } from 'gpui-kit';
 import { ICONS } from '../../model/assets.ts';
+import { cardIdentityKey, cardParentKey, formatCardRefLabel } from '../../model/family.ts';
 import {
   CARD_AGENT_UNAVAILABLE_TOOLTIP,
   formatAgeAgo,
@@ -31,9 +32,9 @@ export function renderCardInspector(
   const meta = ISSUE_GLYPH_META[card.kind];
   const station =
     card.stationId !== null ? (factoryIndex.stationById.get(card.stationId) ?? null) : null;
-  const parentCard =
-    card.parentNumber !== null ? (factoryIndex.cardByNumber.get(card.parentNumber) ?? null) : null;
-  const familyTargetNumber = card.isParent ? card.number : card.parentNumber;
+  const parentKey = cardParentKey(card);
+  const parentCard = parentKey !== null ? (factoryIndex.cardByKey.get(parentKey) ?? null) : null;
+  const familyTargetKey = card.isParent ? cardIdentityKey(card) : parentKey;
   const stationLabel = station ? `${station.code} · ${station.label}` : 'Unclassified';
   const kindValue =
     card.kindSource !== null
@@ -132,17 +133,17 @@ export function renderCardInspector(
     );
   }
 
-  if (card.childNumbers.length > 0) {
+  if (card.childKeys.length > 0) {
     body.push(
       hairlineH(t),
       v_flex()
         .gap(5)
-        .child(sectionEyebrow(t, 'Child Cards', `${card.childNumbers.length} linked`))
+        .child(sectionEyebrow(t, 'Child Cards', `${card.childKeys.length} linked`))
         .child(
           div()
             .text_size(12.5)
             .text_color(t.textMuted)
-            .child(card.childNumbers.map((n) => `#${n}`).join(', ')),
+            .child(card.childKeys.map((k) => formatCardRefLabel(k, card.repository)).join(', ')),
         ),
     );
   }
@@ -166,14 +167,14 @@ export function renderCardInspector(
       actionButton(t, {
         id: 'iss-show-family',
         label: 'Show family',
-        active: familyTargetNumber !== null && props.familyEpicNumber === familyTargetNumber,
-        disabled: familyTargetNumber === null,
+        active: familyTargetKey !== null && props.familyKey === familyTargetKey,
+        disabled: familyTargetKey === null,
         tooltip:
-          familyTargetNumber === null
+          familyTargetKey === null
             ? 'Card has no parent or child family on this board'
-            : `Highlight parent #${familyTargetNumber} and its children across stations`,
+            : `Highlight parent ${formatCardRefLabel(familyTargetKey, card.repository)} and its children across stations`,
         onClick: (cx) => {
-          if (familyTargetNumber !== null) handlers.onShowFamily(familyTargetNumber, cx);
+          if (familyTargetKey !== null) handlers.onShowFamily(familyTargetKey, cx);
         },
       }),
     )
@@ -203,7 +204,7 @@ export function renderCardInspector(
   return inspectorFrame(
     props,
     formatCardNumber(card.number, card.itemType),
-    `${factory.repository} · ${station?.label ?? 'Unclassified'}`,
+    `${card.repository ?? factory.repository} · ${station?.label ?? 'Unclassified'}`,
     body,
     footer,
   );

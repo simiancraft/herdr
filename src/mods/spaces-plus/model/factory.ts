@@ -6,6 +6,7 @@
 
 import type { Blueprint, BlueprintLane } from './blueprint.data.ts';
 import type { FamilySummary } from './family.ts';
+import { cardIdentityKey, cardParentKey } from './family.ts';
 import { classifyIssueKind } from './kind.ts';
 import type {
   Card,
@@ -325,8 +326,7 @@ function deriveFactoryId(boardUrl: string, boardTitle: string): string {
 function deriveRepository(cards: readonly Card[], boardUrl: string, boardTitle: string): string {
   const repos = new Set<string>();
   for (const card of cards) {
-    if (card.url === null) continue;
-    const repo = extractRepoFromUrl(card.url);
+    const repo = card.repository ?? (card.url !== null ? extractRepoFromUrl(card.url) : null);
     if (repo !== null) {
       repos.add(repo);
     }
@@ -595,12 +595,14 @@ export function buildFactorySnapshot(
     const rawItemType = asNonEmptyString(item.type)?.toUpperCase() ?? null;
 
     let itemType: CardItemType = 'redacted';
+    let repository: string | null = null;
     let number: number | null = null;
     let title = 'Not visible to this account';
     let url: string | null = null;
     let trackerState: 'open' | 'closed' | 'unknown' = 'unknown';
     let issueType: string | null = null;
     let labels: string[] = [];
+    let parentRepository: string | null = null;
     let parentNumber: number | null = null;
     let childrenReported: number | null = null;
     let blockedByNumbers: number[] = [];
@@ -614,10 +616,20 @@ export function buildFactorySnapshot(
         asNonEmptyString(content.title) ??
         (number !== null ? `Issue #${number}` : 'Untitled issue');
       url = asNonEmptyString(content.url);
+      repository =
+        (isRecord(content.repository)
+          ? asNonEmptyString(content.repository.nameWithOwner)
+          : null) ?? (url !== null ? extractRepoFromUrl(url) : null);
       trackerState = parseTrackerState(content.state, false);
       issueType = isRecord(content.issueType) ? asNonEmptyString(content.issueType.name) : null;
       labels = extractLabelNames(content.labels);
-      parentNumber = isRecord(content.parent) ? asFiniteNumber(content.parent.number) : null;
+      if (isRecord(content.parent)) {
+        parentNumber = asFiniteNumber(content.parent.number);
+        const reportedParentRepo = isRecord(content.parent.repository)
+          ? asNonEmptyString(content.parent.repository.nameWithOwner)
+          : null;
+        parentRepository = parentNumber !== null ? (reportedParentRepo ?? repository) : null;
+      }
       childrenReported = isRecord(content.subIssuesSummary)
         ? asFiniteNumber(content.subIssuesSummary.total)
         : null;
@@ -632,6 +644,10 @@ export function buildFactorySnapshot(
         asNonEmptyString(content.title) ??
         (number !== null ? `PR #${number}` : 'Untitled pull request');
       url = asNonEmptyString(content.url);
+      repository =
+        (isRecord(content.repository)
+          ? asNonEmptyString(content.repository.nameWithOwner)
+          : null) ?? (url !== null ? extractRepoFromUrl(url) : null);
       trackerState = parseTrackerState(content.state, true);
       labels = extractLabelNames(content.labels);
     } else if (content !== null && (typename === 'DraftIssue' || rawItemType === 'DRAFT_ISSUE')) {
@@ -677,6 +693,7 @@ export function buildFactorySnapshot(
     cards.push({
       id: itemId,
       itemType,
+      repository,
       number,
       title,
       kind: kindResult.kind,
@@ -686,8 +703,9 @@ export function buildFactorySnapshot(
       discrepancy,
       urgent,
       isParent: false,
+      parentRepository,
       parentNumber,
-      childNumbers: [],
+      childKeys: [],
       childrenReported,
       blockedByNumbers,
       waitReason: null,
@@ -702,34 +720,37 @@ export function buildFactorySnapshot(
     });
   }
 
-  // 3. Link childNumbers on parent cards from children present on this board.
-  const childrenByParent = new Map<number, number[]>();
-  const childSetByParent = new Map<number, Set<number>>();
+  // 3. Link childKeys on parent cards strictly by repository+number identity.
+  const childrenByParent = new Map<string, string[]>();
+  const childSetByParent = new Map<string, Set<string>>();
   for (const card of cards) {
-    if (card.parentNumber === null || card.number === null) continue;
-    let list = childrenByParent.get(card.parentNumber);
-    let seen = childSetByParent.get(card.parentNumber);
+    const parentKey = cardParentKey(card);
+    const childKey = cardIdentityKey(card);
+    if (parentKey === null || childKey === null || childKey === parentKey) continue;
+    let list = childrenByParent.get(parentKey);
+    let seen = childSetByParent.get(parentKey);
     if (!(list && seen)) {
       list = [];
-      seen = new Set<number>();
-      childrenByParent.set(card.parentNumber, list);
-      childSetByParent.set(card.parentNumber, seen);
+      seen = new Set<string>();
+      childrenByParent.set(parentKey, list);
+      childSetByParent.set(parentKey, seen);
     }
-    if (!seen.has(card.number)) {
-      seen.add(card.number);
-      list.push(card.number);
+    if (!seen.has(childKey)) {
+      seen.add(childKey);
+      list.push(childKey);
     }
   }
 
   for (const card of cards) {
-    if (card.number !== null) {
-      const linked = childrenByParent.get(card.number);
+    const selfKey = cardIdentityKey(card);
+    if (selfKey !== null) {
+      const linked = childrenByParent.get(selfKey);
       if (linked) {
-        card.childNumbers = [...linked];
+        card.childKeys = [...linked];
       }
     }
     card.isParent =
-      card.childNumbers.length > 0 || (card.childrenReported !== null && card.childrenReported > 0);
+      card.childKeys.length > 0 || (card.childrenReported !== null && card.childrenReported > 0);
   }
 
   // 4. Build phases in blueprint phase order (+ phase-board-only if any board-only stations exist).

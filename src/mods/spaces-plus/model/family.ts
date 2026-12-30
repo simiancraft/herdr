@@ -1,15 +1,55 @@
 /**
- * Pure epic family computation for Spaces Plus Factory view.
+ * Pure repository-qualified card identity and epic family computation for Spaces Plus.
  * Imports ONLY types from `./types.ts` (zero `herdr` or `gpui-kit` imports).
  *
  * Guarantees:
+ * - Card identity is `owner/repo#n` (never bare `#n`), so multi-repo boards sharing an
+ *   issue number keep separate families, parent links, and jump targets.
  * - Parent is NEVER counted inside `highlighted` child counts (`containsParent` is separate).
- * - Children are matched via both `child.parentNumber === epicNumber` and
- *   `parent.childNumbers.includes(child.number)` without double-counting.
  * - Blocking dependencies are collected in `blockingNumbers`, strictly separate from parentage.
  */
 
 import type { Card, Factory } from './types.ts';
+
+/** Canonical case-normalized card key (`owner/repo#n`), or `#n` only when repository is absent. */
+export function cardRefKey(repository: string | null, number: number | null): string | null {
+  if (number === null) return null;
+  const repo = repository?.trim().toLowerCase() ?? '';
+  return repo.length > 0 ? `${repo}#${number}` : `#${number}`;
+}
+
+export function cardIdentityKey(card: Pick<Card, 'repository' | 'number'>): string | null {
+  return cardRefKey(card.repository, card.number);
+}
+
+export function cardParentKey(
+  card: Pick<Card, 'parentRepository' | 'parentNumber'>,
+): string | null {
+  return cardRefKey(card.parentRepository, card.parentNumber);
+}
+
+function parseCardRefKey(key: string): { repository: string | null; number: number | null } {
+  const trimmed = key.trim();
+  const hash = trimmed.lastIndexOf('#');
+  if (hash < 0) return { repository: null, number: null };
+  const repoPart = trimmed.slice(0, hash).trim();
+  const numPart = Number(trimmed.slice(hash + 1));
+  return {
+    repository: repoPart.length > 0 ? repoPart : null,
+    number: Number.isInteger(numPart) ? numPart : null,
+  };
+}
+
+/** Formats a canonical card ref as `#n` when in `currentRepository`, else `owner/repo#n`. */
+export function formatCardRefLabel(key: string, currentRepository: string | null): string {
+  const { repository, number } = parseCardRefKey(key);
+  if (number === null) return key;
+  const current = currentRepository?.trim().toLowerCase() ?? '';
+  if (repository !== null && repository.toLowerCase() !== current) {
+    return `${repository}#${number}`;
+  }
+  return `#${number}`;
+}
 
 interface FamilyStationBreakdown {
   stationId: string | null;
@@ -23,7 +63,9 @@ interface FamilyStationBreakdown {
 }
 
 export interface FamilySummary {
-  epicNumber: number;
+  familyKey: string;
+  epicNumber: number | null;
+  epicRepository: string | null;
   parentIssueId: string | null;
   parentStationId: string | null;
   childIssueIds: string[];
@@ -32,23 +74,29 @@ export interface FamilySummary {
   byStation: FamilyStationBreakdown[];
 }
 
-export function computeFamily(factory: Factory, epicNumber: number): FamilySummary {
-  const parentCard: Card | null = factory.cards.find((card) => card.number === epicNumber) ?? null;
+export function computeFamily(factory: Factory, familyKey: string): FamilySummary {
+  const normalizedKey = familyKey.trim().toLowerCase();
+  const parsedRef = parseCardRefKey(normalizedKey);
+  const parentCard: Card | null =
+    factory.cards.find((card) => cardIdentityKey(card) === normalizedKey) ?? null;
   const parentIssueId = parentCard ? parentCard.id : null;
   const parentStationId = parentCard ? parentCard.stationId : null;
 
-  const parentChildNumbers = new Set<number>(parentCard ? parentCard.childNumbers : []);
+  const parentChildKeys = new Set<string>(
+    parentCard ? parentCard.childKeys.map((k) => k.trim().toLowerCase()) : [],
+  );
   const childIssueIds: string[] = [];
   const childIssueIdSet = new Set<string>();
   const childCards: Card[] = [];
 
   for (const card of factory.cards) {
+    const key = cardIdentityKey(card);
     // Parent is never counted as its own child.
     if (parentCard !== null && card.id === parentCard.id) continue;
-    if (card.number === epicNumber) continue;
+    if (key !== null && key === normalizedKey) continue;
 
-    const matchesByParentField = card.parentNumber === epicNumber;
-    const matchesByParentList = card.number !== null && parentChildNumbers.has(card.number);
+    const matchesByParentField = cardParentKey(card) === normalizedKey;
+    const matchesByParentList = key !== null && parentChildKeys.has(key);
 
     if ((matchesByParentField || matchesByParentList) && !childIssueIdSet.has(card.id)) {
       childIssueIdSet.add(card.id);
@@ -114,7 +162,9 @@ export function computeFamily(factory: Factory, epicNumber: number): FamilySumma
   }
 
   return {
-    epicNumber,
+    familyKey: normalizedKey,
+    epicNumber: parentCard?.number ?? parsedRef.number,
+    epicRepository: parentCard?.repository ?? parsedRef.repository,
     parentIssueId,
     parentStationId,
     childIssueIds,
