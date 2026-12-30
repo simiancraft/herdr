@@ -6,12 +6,12 @@ Find the agent that needs a hand without losing your place in a conversation. Op
 
 ## What you see
 
-- **Universe** shows each machine as a galaxy. Open a machine to see its systems. Open a system to see its agents. Each planet represents an agent. Each moon represents a helper with its own status. Selecting a moon adds a cyan rim outside its status ring. Other child processes appear in the inspector.
+- **Universe** shows each machine as a galaxy. Open a machine to see its systems. Open a system to see its agents. Each planet represents an agent. Each moon represents a helper with its own status. Selecting a moon adds a cyan rim outside its status ring. **×** marks a failure. Larger error orbits are dashed. A separate **!** count includes requests below a failed moon. Hover over the moon or read its chip for the number waiting. Other child processes appear in the inspector.
 - A helper appears in its parent agent’s system. If it has a different space, the inspector shows **Own space**.
 - Each machine counts the agents and helpers it runs. Those mapped to a system on another machine appear under **Hosted here, shown elsewhere**. Their requests for attention appear with that system and its machine.
 - **Needs you** counts blocked planets and moons. Choose **Attention** to dim other activity. If two requests sound alike, check for a folder name under the message. Hover the name to read the full path.
 - **Agents** lists the same planets and moons. **Events** shows each agent’s latest reported state and when it began. In compact Events rows, look beside the state for the short terminal ID. Check the machine on the next line if two IDs match. Hover an event for the full title. The map stays current during inspection.
-- **Factories** maps a GitHub project onto the workflow. Select a station to see its cards, or choose **Exits** on a phase to trace possible routes. **Decisions** includes Needs decision and Needs human. Live also includes Panel review when present. Parked cards and blocked terminals have separate counts.
+- **Factories** maps a GitHub project onto the workflow. Select a station to see its cards, or choose **Exits** on a phase to trace possible routes. **Decisions** includes Needs decision and Needs human. Panel review is work in both Live and Demo. On narrow maps, the last branch names Panel when it has cards. Parked cards and blocked terminals have separate counts.
 
 **Unavailable** means Herdr couldn’t load a machine’s layout. Agents on that machine show their last known state and stay out of the live **Working** total. Their requests still count toward **Needs you** and read **Unavailable · Last known**. For a mixed count, hover over the request count on a machine or system, or in either inspector, to see how many requests come from unavailable hosts.
 
@@ -31,7 +31,7 @@ In Demo, exchanges and workstations open in place. An assignment takes you to it
 
 In **Agents**, pinned rows come first. Within each group, requests and errors lead, followed by **Working**, then unseen results, newest first. Results with no reported read status appear alongside unseen results but don’t count toward **unseen** in the header. Hover over the count for the rule. Once you’ve seen a result, it stays labeled **Finished** and sorts with **Idle**.
 
-When the map has focus outside a text field, **1–4** switch views, **M** toggles motion, and `[` and `]` step between peers. Some controls still require a pointer.
+When the map has focus outside a text field, **1–4** switch views, **M** toggles motion, and `[` and `]` step between peers. The scan controls stay in place as the breadcrumb changes. The empty space beside **Needs you** is reserved for **Decisions** when a board loads. Some controls still require a pointer.
 
 Use **Back** or **Backspace** outside a text field. In **Agents** and **Events**, the first Back closes the row inspector and keeps your place. Press it again to return to the previous view. After inspecting a request, Back returns to **Needs you** near the request you opened. If you opened a card from a station, Back returns to its row.
 
@@ -39,7 +39,7 @@ Open the **Unclassified** count above the diagram or the tray below it to find c
 
 On a narrow map, **Delivery** shows active cards first and lists completed cards separately as **Done**. Choose **Show family** on a card to see gold badges on the branches containing the family’s parent or children. **0 family matches** means none of the cards shown belong to that family. You can still open them.
 
-In a station, **Legal exits** lists possible next steps. Hover over a condition for the full wording and the exact blueprint expression. Select a linked destination to inspect that station. When only some exits fit, use **Prev** and **Next** to page through them or roll the wheel over an exit to move one row. The card queue scrolls separately. In a short window, scroll the summary to reach the exits.
+Read the oldest known placement beside the station’s card count or hover over the station. Hover over the inspector subtitle for the board name. **Recovery** holds dead letters. Choose **Exits** on Review to see possible returns to Work as dashed cyan arrows. In a station, **Legal exits** lists possible next steps and marks returns to Work as **Rework**. Hover over a condition for the full wording and the exact blueprint expression. Select a linked destination to inspect that station. When only some exits fit, use **Prev** and **Next** to page through them or roll the wheel over an exit to move one row. The card queue scrolls separately. Opening exits keeps your place in the diagram. Switching branches starts at the top. In a short window, scroll the summary to reach the exits.
 
 **Peek** shows the terminal. **Assist** opens it for interaction and leaves the answer to you. **Focus** takes you to its pane when available. **Pin** changes its pinned state. When Herdr doesn’t report the pin state, **Pin** is disabled and **Focus** may still be available. These four terminal actions are disabled while inspecting an event and in **Demo**.
 
@@ -74,11 +74,11 @@ herdr-app do layout.switch '{"name":"spaces-plus"}'
 1. Open **Factories** in **Live**. Paste the HTTPS URL of a GitHub Projects v2 project owned by an organization or user. A project view URL works too. The mod reads the entire project, including cards hidden by the view’s filters.
 2. Choose **This machine** or another connected machine where GitHub CLI (`gh`) is installed and signed in with permission to read the project. Choose **Save & load** or press **Enter** in the address box.
 3. Use **Board** to change the URL or machine later. To cancel edits from the address box, press **Escape** twice. The first press leaves the field and the second discards your changes.
-4. Select **Refresh** for a new read. **Refreshed** shows when the last complete read finished. **Board updated** shows when GitHub recorded a project change.
+4. Hover over the board name to see the source. Select **Refresh** for a new read. **Refreshed** shows when the last complete read finished. **Board updated** shows when GitHub recorded a project change.
 
 With a board configured, opening Spaces Plus in Live runs `gh api graphql` through Herdr on the chosen machine. The command uses that machine’s GitHub sign-in and contacts GitHub over the network. **Spaces Plus only reads GitHub. It never writes to the project or its issues.** Live checks for updates every five minutes while the window is visible, even on other tabs. Returning from Demo resumes refreshes when due. Demo starts no board requests.
 
-Spaces Plus stores settings and caches the last complete board snapshot when it fits. Both files live in `data/spaces-plus/` under the Herdr app home. Treat `board-config.json` and `factory-cache.json` as private. They can contain the project URL, machine name, card titles, issue relationships, and links.
+Spaces Plus stores settings and caches the last complete board snapshot when it fits. It reads the board fresh if the cache format, board address, machine, or blueprint version changes. Both files live in `data/spaces-plus/` under the Herdr app home. Treat `board-config.json` and `factory-cache.json` as private. They can contain the project URL, machine name, card titles, issue relationships, and links.
 
 If the first read fails, use **Retry** or **Board settings**. If a later refresh fails, the previous complete board stays visible with a warning and its age. Check the selected machine’s GitHub access before retrying.
 
