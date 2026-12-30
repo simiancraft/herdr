@@ -8,7 +8,9 @@ import {
   formatConnection,
   formatCountNoun,
   formatMachineSummary,
+  formatPathEnd,
   formatSystemWorkingPill,
+  pathCharBudget,
 } from '../../model/format.ts';
 import {
   hasWaitingInSubtree,
@@ -390,11 +392,24 @@ function renderSystemSummaryCard(props: UniverseCanvasProps, sys: System): Nativ
     })
     .child(div().text_size(17).text_color(t.text).truncate().child(sys.name))
     .child(
-      div()
-        .text_size(12)
-        .text_color(t.textMuted)
-        .truncate()
-        .child(sys.branch ?? sys.folder ?? sys.machineName),
+      (() => {
+        // System summary card is fixed 264px wide minus p(10) + border(1) = 22px -> 242px text width
+        const folderBudget = pathCharBudget(242, 12);
+        const subline =
+          sys.branch ??
+          (sys.folder !== null
+            ? (formatPathEnd(sys.folder, folderBudget) ?? sys.folder)
+            : sys.machineName);
+        const folderTooltip = sys.branch === null && sys.folder !== null ? sys.folder : null;
+        return div()
+          .when(folderTooltip !== null, (el) =>
+            el.id(`sys-folder-sub-${sys.id}`).tooltip(folderTooltip ?? ''),
+          )
+          .text_size(12)
+          .text_color(t.textMuted)
+          .truncate()
+          .child(subline);
+      })(),
     )
     .child(
       h_flex()

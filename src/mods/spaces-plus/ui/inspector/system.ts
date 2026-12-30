@@ -1,7 +1,7 @@
 import { h_flex, v_flex } from 'gpui-base';
 import type { NativeElement } from 'gpui-kit';
 import { div } from 'gpui-kit';
-import { formatUnavailableLine } from '../../model/format.ts';
+import { formatPathEnd, formatUnavailableLine, pathCharBudget } from '../../model/format.ts';
 import { hasWaitingInSubtree, isHostOffline, sampleBodiesWithCap } from '../../model/select.ts';
 import type { System } from '../../model/types.ts';
 import { statusBadge } from '../parts/badge.ts';
@@ -29,7 +29,17 @@ export function renderSystemInspector(props: InspectorProps, sys: System): Nativ
     v_flex()
       .gap(6)
       .child(kvRow(t, 'Machine', sys.machineName))
-      .when(sys.folder !== null, (el) => el.child(kvRow(t, 'Folder', sys.folder ?? '')))
+      .when(sys.folder !== null, (el) => {
+        const shortFolder = formatPathEnd(sys.folder, pathCharBudget(271, 12));
+        return shortFolder !== null
+          ? el.child(
+              kvRow(t, 'Folder', shortFolder, false, {
+                id: `insp-sys-folder-${sys.id}`,
+                tooltip: sys.folder ?? '',
+              }),
+            )
+          : el;
+      })
       .when(sys.branch !== null, (el) => el.child(kvRow(t, 'Branch', sys.branch ?? '')))
       .child(kvRow(t, 'Moons', String(sys.moonCount)))
       .when(unavailableLine !== null, (el) =>

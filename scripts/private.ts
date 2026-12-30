@@ -17,7 +17,7 @@
  * It reads text only. Look at a screenshot before committing it.
  */
 
-import { existsSync, readFileSync, statSync } from 'node:fs';
+import { existsSync, lstatSync, readFileSync } from 'node:fs';
 import { homedir, hostname } from 'node:os';
 import { join, resolve } from 'node:path';
 import { parseHomes } from './homes.ts';
@@ -80,9 +80,33 @@ export function scanTarget(target: ScanTarget, terms: string[]): Finding[] {
   return [...(target.scanPath ? scan(target.path, terms) : []), ...scan(target.text, terms)];
 }
 
-function run(command: string[], cwd?: string): string | null {
+const GIT_HOOK_ENV_VARS = ['GIT_DIR', 'GIT_INDEX_FILE', 'GIT_WORK_TREE', 'GIT_PREFIX'] as const;
+
+/**
+ * Returns a shallow copy of `env` with git hook/worktree variables cleared so child `git`
+ * processes in temp directories never act on an outer repository.
+ */
+export function cleanGitEnv(
+  env: Record<string, string | undefined> = process.env,
+): Record<string, string | undefined> {
+  const cleaned: Record<string, string | undefined> = { ...env };
+  for (const key of GIT_HOOK_ENV_VARS) {
+    delete cleaned[key];
+  }
+  return cleaned;
+}
+
+function run(
+  command: string[],
+  cwd?: string,
+  env?: Record<string, string | undefined>,
+): string | null {
   try {
-    const result = Bun.spawnSync(command, { ...(cwd ? { cwd } : {}), stderr: 'ignore' });
+    const result = Bun.spawnSync(command, {
+      ...(cwd ? { cwd } : {}),
+      ...(env ? { env } : {}),
+      stderr: 'ignore',
+    });
     return result.exitCode === 0 ? result.stdout.toString() : null;
   } catch {
     return null; // Not installed.
@@ -113,38 +137,66 @@ function localTerms(root: string): string[] {
   ]);
 }
 
+function readDiskText(full: string): string | null {
+  try {
+    if (!lstatSync(full).isFile()) return null;
+    const buf = readFileSync(full);
+    return buf.includes(0) ? '' : buf.toString('utf8');
+  } catch {
+    return null;
+  }
+}
+
 /** Every text file as the next commit would hold it, which can differ from the one on disk. */
-function indexed(root: string): { path: string; text: string }[] {
-  const names = run(['git', 'ls-files', '-z'], root);
+function indexed(
+  root: string,
+  env?: Record<string, string | undefined>,
+): { path: string; text: string }[] {
+  const names = run(['git', 'ls-files', '-z'], root, env);
   if (names === null) throw new Error('git ls-files failed');
   return [...new Set(names.split('\0').filter(Boolean))].flatMap((path) => {
-    const text = run(['git', 'show', `:${path}`], root);
+    const text = run(['git', 'show', `:${path}`], root, env);
     if (text === null) throw new Error(`git show :${path} failed`);
     return text.includes('\0') ? [{ path, text: '' }] : [{ path, text }];
   });
 }
 
 /** Untracked, non-ignored files on disk so private info is caught even before `git add`. */
-function untracked(root: string): { path: string; text: string }[] {
-  const names = run(['git', 'ls-files', '-z', '--others', '--exclude-standard'], root);
+function untracked(
+  root: string,
+  env?: Record<string, string | undefined>,
+): { path: string; text: string }[] {
+  const names = run(['git', 'ls-files', '-z', '--others', '--exclude-standard'], root, env);
   if (names === null) throw new Error('git ls-files --others failed');
   return [...new Set(names.split('\0').filter(Boolean))].flatMap((path) => {
-    try {
-      const full = join(root, path);
-      if (!statSync(full).isFile()) return [];
-      const buf = readFileSync(full);
-      return buf.includes(0) ? [{ path, text: '' }] : [{ path, text: buf.toString('utf8') }];
-    } catch {
-      return [];
-    }
+    const text = readDiskText(join(root, path));
+    return text === null ? [] : [{ path, text }];
   });
 }
 
-/** Every tracked/staged file (from git index) plus untracked, non-ignored files (from disk). */
-export function collectFiles(root: string): { path: string; text: string }[] {
-  const tracked = indexed(root);
+/**
+ * Every tracked/staged file (from git index), any differing working-copy text of tracked files
+ * on disk (so uncommitted edits are caught before `git add`), plus untracked, non-ignored files.
+ */
+export function collectFiles(
+  root: string,
+  options?: { env?: Record<string, string | undefined> },
+): { path: string; text: string }[] {
+  const env = options?.env;
+  const tracked = indexed(root, env);
   const seen = new Set(tracked.map((file) => file.path));
-  return [...tracked, ...untracked(root).filter((file) => !seen.has(file.path))];
+  const workingDiffs: { path: string; text: string }[] = [];
+  for (const file of tracked) {
+    const diskText = readDiskText(join(root, file.path));
+    if (diskText !== null && diskText !== file.text) {
+      workingDiffs.push({ path: file.path, text: diskText });
+    }
+  }
+  return [
+    ...tracked,
+    ...workingDiffs,
+    ...untracked(root, env).filter((file) => !seen.has(file.path)),
+  ];
 }
 
 if (import.meta.main) {

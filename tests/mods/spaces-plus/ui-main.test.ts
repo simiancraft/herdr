@@ -5,9 +5,11 @@ import {
   herdrMock,
   importMod,
   installKitStandin,
+  lastCallArg,
   makeFakeContext,
   type RecordedNode,
   resetHerdrMock,
+  scrollMock,
 } from './kit-standin.ts';
 
 await installKitStandin();
@@ -197,6 +199,256 @@ describe('SpacesPlus main.ts call-site pins (Review 9 step 6)', () => {
       const noticeBar = findById(afterPin, 'action-notice-bar');
       expect(noticeBar).not.toBeNull();
       expect(collectText(noticeBar as RecordedNode)).toContain(ERROR_TERMINAL_NOT_RUNNING);
+    } finally {
+      view.close(cx);
+    }
+  });
+
+  test('P3 draw test: Back button closes Agents and Events row inspectors first, keeping the list mounted, before returning to Universe', () => {
+    seedLiveLead('live');
+    const cx = makeFakeContext();
+    const view = new SpacesPlus();
+    view.init({}, cx);
+    try {
+      // 1. Agents tab: Universe -> Agents -> select row -> #top-back closes inspector keeping #agents-list -> #top-back returns to Universe
+      let root = view.render();
+      findById(root, 'nav-agents')?.onClick?.({ click_count: 1 }, cx);
+      root = view.render();
+      findById(root, 'agents-list')?.onItemClick?.('planet:t1', cx);
+      root = view.render();
+      expect(findById(root, 'act-peek')).not.toBeNull();
+
+      findById(root, 'top-back')?.onClick?.({ click_count: 1 }, cx);
+      root = view.render();
+      expect(findById(root, 'act-peek')).toBeNull();
+      expect(findById(root, 'agents-list')).not.toBeNull();
+
+      findById(root, 'top-back')?.onClick?.({ click_count: 1 }, cx);
+      root = view.render();
+      expect(findById(root, 'agents-list')).toBeNull();
+      expect(findById(root, 'machine-card-machine:local')).not.toBeNull();
+
+      // 2. Events tab: Universe -> Events -> select event row -> #top-back closes event inspector keeping #events-list -> #top-back returns to Universe
+      findById(root, 'nav-events')?.onClick?.({ click_count: 1 }, cx);
+      root = view.render();
+      findById(root, 'events-list')?.onItemClick?.('live-ev-planet:t1', cx);
+      root = view.render();
+      expect(findById(root, 'ev-goto-agent')).not.toBeNull();
+
+      findById(root, 'top-back')?.onClick?.({ click_count: 1 }, cx);
+      root = view.render();
+      expect(findById(root, 'ev-goto-agent')).toBeNull();
+      expect(findById(root, 'events-list')).not.toBeNull();
+      expect(findById(root, 'return-to-live')).toBeNull();
+
+      findById(root, 'top-back')?.onClick?.({ click_count: 1 }, cx);
+      root = view.render();
+      expect(findById(root, 'events-list')).toBeNull();
+      expect(findById(root, 'machine-card-machine:local')).not.toBeNull();
+    } finally {
+      view.close(cx);
+    }
+  });
+
+  test('P2 & P3 draw test: Back from an inspected Needs you request restores scroll to the anchored address (including new arrival and cleared fallbacks), then closes Needs you', () => {
+    const makeBlockedTerminals = (specs: Array<{ addr: string; ageSec: number }>) =>
+      specs.map(({ addr, ageSec }) => ({
+        address: addr,
+        state: 'live',
+        status: 'blocked',
+        name: `Req ${addr}`,
+        title: `Req ${addr}`,
+        cwd: '/work/alpha',
+        labels: { 'herdr.space': 'sp-1' },
+        report: {
+          state: 'blocked',
+          kind: 'question',
+          msg: `Approve ${addr}?`,
+          status_ms: NOW - ageSec * 1_000,
+        },
+        status_ms: NOW - ageSec * 1_000,
+      }));
+
+    herdrMock.props = () => ({ overlay: 'ov-test' });
+    herdrMock.machines = () => [{ name: null, layout: 'ready' }];
+    herdrMock.spaces = () => [
+      {
+        id: 'sp-1',
+        name: 'Alpha',
+        named: true,
+        folder: '/work/alpha',
+        machine: null,
+        branch: 'main',
+        active: true,
+      },
+    ];
+    herdrMock.panes = () => [];
+    herdrMock.agents = () => [];
+    herdrMock.terminals = () =>
+      makeBlockedTerminals([
+        { addr: 't1', ageSec: 400 },
+        { addr: 't2', ageSec: 300 },
+        { addr: 't3', ageSec: 200 },
+        { addr: 't4', ageSec: 100 },
+      ]);
+
+    const cx = makeFakeContext();
+    const view = new SpacesPlus();
+    view.init({}, cx);
+    try {
+      // Switch to Agents, then open Needs you
+      let root = view.render();
+      findById(root, 'nav-agents')?.onClick?.({ click_count: 1 }, cx);
+      root = view.render();
+      findById(root, 'top-needs-you')?.onClick?.({ click_count: 1 }, cx);
+      root = view.render();
+      expect(findById(root, 'needs-inspect-att:planet:t3')).not.toBeNull();
+
+      // Simulate scrolled Needs you where t2 is first visible (intro 74 + 1 card 160 = 234px)
+      scrollMock.offsetY = 234;
+      scrollMock.contentHeight = 74 + 4 * 160;
+      scrollMock.viewportHeight = 370;
+      scrollMock.inspectorScrollToCalls.length = 0;
+
+      // Inspect t3 while t2 is anchored as first visible
+      findById(root, 'needs-inspect-att:planet:t3')?.onClick?.({ click_count: 1 }, cx);
+      root = view.render();
+      expect(findById(root, 'act-peek')).not.toBeNull();
+
+      // Case 1: A new oldest request t0 arrives while inspecting -> t2 shifts from index 1 to index 2,
+      // and with saved visibleSpan 1 (t2..t3 visible), A2 reveals t3 (index 3 -> direct child index 4)
+      herdrMock.terminals = () =>
+        makeBlockedTerminals([
+          { addr: 't0', ageSec: 500 },
+          { addr: 't1', ageSec: 400 },
+          { addr: 't2', ageSec: 300 },
+          { addr: 't3', ageSec: 200 },
+          { addr: 't4', ageSec: 100 },
+        ]);
+      scrollMock.inspectorScrollToCalls.length = 0;
+
+      // First Back returns to Needs you scrolled to reveal t3 (index 3 -> direct child index 4)
+      findById(root, 'top-back')?.onClick?.({ click_count: 1 }, cx);
+      root = view.render();
+      expect(findById(root, 'needs-inspect-att:planet:t2')).not.toBeNull();
+      expect(scrollMock.inspectorScrollToCalls).toEqual([4]);
+
+      // Case 2: Inspect t3 with t2 anchored (span 1: t2..t3), then t2 clears -> anchor resolves to t3 (index 2),
+      // + span 1 reveals t4 (index 3 -> direct child index 4)
+      scrollMock.offsetY = 394; // intro 74 + 2 cards 320 -> t2 at index 2 of 5-item queue
+      scrollMock.contentHeight = 74 + 5 * 160;
+      findById(root, 'needs-inspect-att:planet:t3')?.onClick?.({ click_count: 1 }, cx);
+      root = view.render();
+      herdrMock.terminals = () =>
+        makeBlockedTerminals([
+          { addr: 't0', ageSec: 500 },
+          { addr: 't1', ageSec: 400 },
+          { addr: 't3', ageSec: 200 },
+          { addr: 't4', ageSec: 100 },
+        ]);
+      scrollMock.inspectorScrollToCalls.length = 0;
+      findById(root, 'top-back')?.onClick?.({ click_count: 1 }, cx);
+      root = view.render();
+      expect(scrollMock.inspectorScrollToCalls).toEqual([4]);
+
+      // Case 3 (A2 Codex 1600 measured case): 12 requests, offset 1169, content 1976, viewport 807,
+      // inspect 10th -> Back reveals child 12 (request 12, last child), NOT 8
+      herdrMock.terminals = () =>
+        makeBlockedTerminals(
+          Array.from({ length: 12 }, (_, i) => ({
+            addr: `r${String(i + 1).padStart(2, '0')}`,
+            ageSec: 1200 - i * 50,
+          })),
+        );
+      root = view.render();
+      scrollMock.offsetY = 1169;
+      scrollMock.contentHeight = 1976;
+      scrollMock.viewportHeight = 807;
+      findById(root, 'needs-inspect-att:planet:r10')?.onClick?.({ click_count: 1 }, cx);
+      root = view.render();
+      scrollMock.inspectorScrollToCalls.length = 0;
+      findById(root, 'top-back')?.onClick?.({ click_count: 1 }, cx);
+      root = view.render();
+      expect(scrollMock.inspectorScrollToCalls).toEqual([12]);
+
+      // Case 4 (A2 Codex expanded-20 at-end case): expand 20 requests, inspect 18th at end ->
+      // Back stays expanded and reveals child 21 (Show top 12 button at the very end)
+      herdrMock.terminals = () =>
+        makeBlockedTerminals(
+          Array.from({ length: 20 }, (_, i) => ({
+            addr: `e${String(i + 1).padStart(2, '0')}`,
+            ageSec: 2000 - i * 50,
+          })),
+        );
+      root = view.render();
+      findById(root, 'needs-show-all')?.onClick?.({ click_count: 1 }, cx);
+      root = view.render();
+      expect(findById(root, 'needs-show-less')).not.toBeNull();
+      scrollMock.offsetY = 2507;
+      scrollMock.contentHeight = 3314;
+      scrollMock.viewportHeight = 807;
+      findById(root, 'needs-inspect-att:planet:e18')?.onClick?.({ click_count: 1 }, cx);
+      root = view.render();
+      scrollMock.inspectorScrollToCalls.length = 0;
+      findById(root, 'top-back')?.onClick?.({ click_count: 1 }, cx);
+      root = view.render();
+      expect(findById(root, 'needs-show-less')).not.toBeNull();
+      expect(scrollMock.inspectorScrollToCalls).toEqual([21]);
+
+      // Second Back closes Needs you inspector, staying on Agents tab (P3)
+      findById(root, 'top-back')?.onClick?.({ click_count: 1 }, cx);
+      root = view.render();
+      expect(findById(root, 'needs-inspect-att:planet:t3')).toBeNull();
+      expect(findById(root, 'agents-list')).not.toBeNull();
+
+      // Third Back returns from Agents to Universe
+      findById(root, 'top-back')?.onClick?.({ click_count: 1 }, cx);
+      root = view.render();
+      expect(findById(root, 'agents-list')).toBeNull();
+      expect(findById(root, 'machine-card-machine:local')).not.toBeNull();
+    } finally {
+      view.close(cx);
+    }
+  });
+
+  test('N8 & N9: with an empty history on Agents tab, Back button and Backspace activate while a row inspector is open and close it', () => {
+    seedLiveLead('live');
+    herdrMock.props = () => ({ overlay: 'ov-test', tab: 'agents' });
+    const cx = makeFakeContext();
+    const view = new SpacesPlus();
+    view.init({}, cx);
+    try {
+      // Nothing selected + empty history -> Back button is disabled (no onClick, dimmed opacity 0.4)
+      let root = view.render();
+      const backDisabled = findById(root, 'top-back');
+      expect(backDisabled).not.toBeNull();
+      expect(backDisabled?.onClick).toBeNull();
+      expect(lastCallArg(backDisabled as RecordedNode, 'opacity')).toBe(0.4);
+
+      // Select row in Agents (history is still empty) -> Back button becomes enabled (N8)
+      findById(root, 'agents-list')?.onItemClick?.('planet:t1', cx);
+      root = view.render();
+      expect(findById(root, 'act-peek')).not.toBeNull();
+      const backEnabled = findById(root, 'top-back');
+      expect(backEnabled?.onClick).not.toBeNull();
+      expect(lastCallArg(backEnabled as RecordedNode, 'opacity')).toBeUndefined();
+
+      // Clicking enabled Back button closes row inspector and disables Back again
+      backEnabled?.onClick?.({ click_count: 1 }, cx);
+      root = view.render();
+      expect(findById(root, 'act-peek')).toBeNull();
+      expect(findById(root, 'agents-list')).not.toBeNull();
+      expect(findById(root, 'top-back')?.onClick).toBeNull();
+
+      // Re-open row inspector with empty history -> Backspace closes it (N9)
+      findById(root, 'agents-list')?.onItemClick?.('planet:t1', cx);
+      root = view.render();
+      expect(findById(root, 'act-peek')).not.toBeNull();
+      expect(root.onKeyDown).not.toBeNull();
+      root.onKeyDown?.({ key: 'backspace' }, cx);
+      root = view.render();
+      expect(findById(root, 'act-peek')).toBeNull();
+      expect(findById(root, 'agents-list')).not.toBeNull();
     } finally {
       view.close(cx);
     }

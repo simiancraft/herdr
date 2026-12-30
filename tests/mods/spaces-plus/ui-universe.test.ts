@@ -934,4 +934,121 @@ describe('Universe views call-site pins (Review 9 step 6)', () => {
     expect(drawnCardSatIds).toHaveLength(7);
     expect(drawnCardSatIds).toContain(cardMoon10?.id ?? '');
   });
+
+  test('Polish P1: Galaxy system folder subline and System working directories keep the path end with full-path tooltips', () => {
+    const longPath = '/home/me/workspace/organization/service-alpha';
+    const input: LiveInput = {
+      machines: [{ name: null, layout: 'ready' }],
+      spaces: [
+        makeSpace({
+          id: 'sp-1',
+          name: 'Alpha',
+          folder: longPath,
+          branch: null,
+          machine: null,
+          active: true,
+        }),
+      ],
+      agents: [],
+      panes: [],
+      terminals: [
+        makeTerminal({
+          address: 't1',
+          name: 'Lead',
+          cwd: longPath,
+          status: 'working',
+          spaceLabel: 'sp-1',
+        }),
+      ],
+    };
+    const snap = buildLiveSnapshot(input, NOW);
+
+    const galaxyRoot = renderGalaxyScale(
+      makeUniverseProps(snap, { scale: 'galaxy', machineId: 'machine:local' }),
+    );
+    const folderSub = findById(galaxyRoot, 'sys-folder-sub-sys:sp-1');
+    expect(folderSub).not.toBeNull();
+    expect(collectText(folderSub as RecordedNode)).toEqual(['…/organization/service-alpha']);
+    expect(folderSub?.tooltipText).toBe(longPath);
+
+    const sysRoot = renderSystemScale(
+      makeUniverseProps(snap, {
+        scale: 'system',
+        machineId: 'machine:local',
+        systemId: 'sys:sp-1',
+        preferDirectoriesWhenEmpty: true,
+      }),
+    );
+    const dirCard = findById(sysRoot, 'directory-planet:t1');
+    expect(dirCard).not.toBeNull();
+    expect(collectText(dirCard as RecordedNode)).toContain('…/organization/service-alpha');
+    expect(dirCard?.tooltipText).toBe(longPath);
+
+    // Narrow 2-column Working directories (canvasWidth 540 -> 2x ~250px cards -> ~25-char budget) drops organization
+    const narrowDirRoot = renderSystemScale(
+      makeUniverseProps(snap, {
+        scale: 'system',
+        machineId: 'machine:local',
+        systemId: 'sys:sp-1',
+        canvasWidth: 540,
+        preferDirectoriesWhenEmpty: true,
+      }),
+    );
+    const narrowDirCard = findById(narrowDirRoot, 'directory-planet:t1');
+    expect(narrowDirCard).not.toBeNull();
+    expect(collectText(narrowDirCard as RecordedNode)).toContain('…/service-alpha');
+    expect(narrowDirCard?.tooltipText).toBe(longPath);
+
+    // Demo workstation dock derives path budget from canvasWidth:
+    // At 650 (canvasWidth 454), R:\Projects\...\review-ledger-build-2026 fits inside 14 chars keeping the end;
+    // at 1600 (canvasWidth 1368), it shows more trailing components. Changed count sits on its own line.
+    const winWorktree = 'R:\\Projects\\Navigation\\shared\\worktrees\\review-ledger-build-2026';
+    const dockSnap: SpacesPlusSnapshot = {
+      ...snap,
+      workstations: [
+        {
+          id: 'ws-p1',
+          machineName: 'This computer',
+          repository: 'example-org/example-repo',
+          path: winWorktree,
+          branch: 'main',
+          revision: 'abc1234',
+          changedFiles: 2,
+          hasConflicts: false,
+          activeProcesses: [],
+          bodyIds: ['planet:t1'],
+        },
+      ],
+    };
+    const compactDockRoot = renderSystemScale(
+      makeUniverseProps(dockSnap, {
+        scale: 'system',
+        machineId: 'machine:local',
+        systemId: 'sys:sp-1',
+        canvasWidth: 454,
+        canvasHeight: 449,
+      }),
+    );
+    const compactWsCard = findById(compactDockRoot, 'dock-ws-ws-p1');
+    expect(compactWsCard).not.toBeNull();
+    expect(collectText(compactWsCard as RecordedNode)).toContain('…er-build-2026');
+    expect(collectText(compactWsCard as RecordedNode)).toContain('2 changed');
+    expect(compactWsCard?.tooltipText).toBe(winWorktree);
+
+    const wideDockRoot = renderSystemScale(
+      makeUniverseProps(dockSnap, {
+        scale: 'system',
+        machineId: 'machine:local',
+        systemId: 'sys:sp-1',
+        canvasWidth: 1368,
+        canvasHeight: 874,
+      }),
+    );
+    const wideWsCard = findById(wideDockRoot, 'dock-ws-ws-p1');
+    expect(wideWsCard).not.toBeNull();
+    expect(collectText(wideWsCard as RecordedNode)).toContain(
+      '…\\shared\\worktrees\\review-ledger-build-2026',
+    );
+    expect(wideWsCard?.tooltipText).toBe(winWorktree);
+  });
 });
