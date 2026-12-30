@@ -6,3 +6,6 @@ node_modules/
 **/mods/*/gpui-kit.d.ts
 
 .DS_Store
+
+# Which Herdr windows `bun run sync` reaches: machine names and paths stay out of the repository.
+homes.local.json

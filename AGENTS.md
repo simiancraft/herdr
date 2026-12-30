@@ -51,6 +51,8 @@ fields; a mod pane lacks fields `PaneInfo` promises). Take such a value as `unkn
    them, then runs `herdr-app check` on each mod. A mod is not done until it passes and has
    been tried in the app.
    `check` does not click or hover, so do both by hand on anything that takes a click.
+   With a `homes.local.json`, this reaches every window listed there, on other machines too;
+   `--to <name>` picks one. Never commit that file or copy its names into another.
 3. `herdr-app shot` to see the window; `herdr-app status` for load errors.
 4. `bun run gate` before committing (Biome, `tsc`, the build check, knip, `bun test`); the
    pre-commit hook runs it. Commit the build together with its source.

@@ -56,6 +56,8 @@ bun run sync <piece> --check    # copy, then run `herdr-app check` on each mod
 
 `sync` writes into `$HERDR_APP_HOME`, else `~/.config/herdr-app`. It refuses any name Herdr ships and anything already in the home that it did not put there, deletes nothing, and leaves a piece's `keys.json` for you to merge by hand.
 
+A window loads its mods from the machine it runs on. To sync several at once, list them in `homes.local.json`, which git ignores; `--to <name>` picks one. The top of [`scripts/homes.ts`](scripts/homes.ts) shows the format.
+
 ## Working on a piece
 
 Edit `src/mods/<name>/`, then `bun run sync <name> --check`, which builds, copies, and checks; Herdr reloads a mod as soon as its files change. `herdr-app shot` saves the window as a PNG. Before a commit, `bun run gate` runs Biome, `tsc`, the build check, knip, and the tests; `bun install` turns on a pre-commit hook that runs it for you.

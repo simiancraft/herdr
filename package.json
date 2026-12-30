@@ -5,7 +5,7 @@
   "scripts": {
     "prepare": "git config core.hooksPath .githooks",
     "build": "tsc -p src && bun scripts/build.ts",
-    "sync": "bun run build && bun scripts/sync.ts",
+    "sync": "bun run build && bun scripts/homes.ts",
     "types": "bun scripts/types.ts",
     "check": "tsc -p . && tsc -p src",
     "lint": "biome check --error-on-warnings .",
