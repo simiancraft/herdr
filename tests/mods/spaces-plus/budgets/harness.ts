@@ -46,10 +46,12 @@ import {
   makeFakeInputState,
   measureRender,
   type RecordedNode,
+  resetHerdrMock,
   type VirtualListViewport,
 } from '../kit-standin.ts';
 
 await installKitStandin();
+resetHerdrMock();
 
 export interface ChainableNode extends RecordedNode {
   id(name: string): ChainableNode;

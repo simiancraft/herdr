@@ -4,7 +4,7 @@
  */
 
 import { describe, expect, test } from 'bun:test';
-import { measureRender } from '../kit-standin.ts';
+import { herdrMock, measureRender, resetHerdrMock } from '../kit-standin.ts';
 import {
   type BudgetRow,
   type ChainableNode,
@@ -177,6 +177,35 @@ describe('kit stand-in render metering', () => {
       ),
     );
     expect(defaultCount).toBe(50);
+  });
+
+  test('measureRender isolates globalThis.window.paint_path and herdrMock, then restores both', () => {
+    const g = globalThis as Record<string, unknown>;
+    const foreignWindow = { paint_path: () => ({ kind: 'foreign' }) };
+    const prevWindow = g.window;
+    g.window = foreignWindow;
+    const customTheme = () => ({ working: '#112233' });
+    herdrMock.theme = customTheme;
+    try {
+      let themeInside: Record<string, string> = {};
+      const measured = measureRender(() => {
+        themeInside = herdrMock.theme();
+        return (g.window as { paint_path: (p: unknown, c: string) => unknown }).paint_path(
+          {},
+          '#fff',
+        );
+      });
+      // Must count paint_path against THIS stand-in even when a foreign window was installed earlier
+      expect(measured.elements).toBe(1);
+      expect(measured.hostCalls).toBe(1);
+      expect(themeInside).toEqual({});
+      // Previous window and herdrMock must be restored after measureRender exits
+      expect(g.window).toBe(foreignWindow);
+      expect(herdrMock.theme).toBe(customTheme);
+    } finally {
+      g.window = prevWindow;
+      resetHerdrMock();
+    }
   });
 });
 
