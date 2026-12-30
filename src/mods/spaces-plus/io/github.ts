@@ -98,6 +98,9 @@ const PROJECT_V2_SELECTION = `projectV2(number: $n) {
             nodes {
               number
               state
+              repository {
+                nameWithOwner
+              }
             }
           }
           closedByPullRequestsReferences(first: 3) {

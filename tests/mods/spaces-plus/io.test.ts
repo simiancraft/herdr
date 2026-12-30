@@ -157,7 +157,7 @@ function makeSampleFactory(): Factory {
         parentNumber: null,
         childKeys: [],
         childrenReported: 0,
-        blockedByNumbers: [],
+        blockedByKeys: [],
         waitReason: null,
         placedAtMs: 1_759_999_000_000,
         seatLabel: null,
@@ -185,7 +185,7 @@ function makeSampleFactory(): Factory {
         parentNumber: null,
         childKeys: [],
         childrenReported: null,
-        blockedByNumbers: [],
+        blockedByKeys: [],
         waitReason: null,
         placedAtMs: null,
         seatLabel: null,
@@ -381,6 +381,9 @@ describe('fetchBoardPages', () => {
     expect(seenQueries[0]).toContain('repository {\n            nameWithOwner');
     expect(seenQueries[0]).toContain(
       'parent {\n            number\n            repository {\n              nameWithOwner',
+    );
+    expect(seenQueries[0]).toContain(
+      'blockedBy(first: 10) {\n            nodes {\n              number\n              state\n              repository {\n                nameWithOwner',
     );
     expect(seenQueries[0]).toContain('... on PullRequest');
     expect(seenQueries[0]).toContain('... on DraftIssue');

@@ -80,16 +80,6 @@ function parseStringArray(value: unknown): string[] | null {
   return out;
 }
 
-function parseNumberArray(value: unknown): number[] | null {
-  if (!Array.isArray(value)) return null;
-  const out: number[] = [];
-  for (const item of value) {
-    if (!isFiniteNumber(item)) return null;
-    out.push(item);
-  }
-  return out;
-}
-
 function parseEnum<T extends string>(value: unknown, allowed: ReadonlySet<T>): T | null {
   if (typeof value !== 'string') return null;
   for (const candidate of allowed) {
@@ -220,12 +210,12 @@ function parseCard(raw: unknown): Card | null {
 
   const trackerState = parseEnum(raw.trackerState, TRACKER_STATES);
   const childKeys = parseStringArray(raw.childKeys);
-  const blockedByNumbers = parseNumberArray(raw.blockedByNumbers);
+  const blockedByKeys = parseStringArray(raw.blockedByKeys);
 
   if (
     trackerState === null ||
     childKeys === null ||
-    blockedByNumbers === null ||
+    blockedByKeys === null ||
     !isNullableString(raw.repository) ||
     !isNullableString(raw.stationId) ||
     !isNullableString(raw.discrepancy) ||
@@ -264,7 +254,7 @@ function parseCard(raw: unknown): Card | null {
     parentNumber: raw.parentNumber,
     childKeys,
     childrenReported: raw.childrenReported,
-    blockedByNumbers,
+    blockedByKeys,
     waitReason: raw.waitReason,
     placedAtMs: raw.placedAtMs,
     seatLabel: raw.seatLabel,

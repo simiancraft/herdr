@@ -96,7 +96,7 @@ function makeCard(overrides: Partial<Card> & Pick<Card, 'id' | 'title'>): Card {
     parentNumber: null,
     childKeys: [],
     childrenReported: null,
-    blockedByNumbers: [],
+    blockedByKeys: [],
     waitReason: null,
     placedAtMs: 2_000,
     seatLabel: null,
