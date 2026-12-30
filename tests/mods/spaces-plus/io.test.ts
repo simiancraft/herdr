@@ -1246,8 +1246,9 @@ describe('cache', () => {
       reason: 'write-failed',
       message: 'CAS conflict',
     });
+    expect(formatCacheNotice({ saved: false, reason: 'checking' })).toBeNull();
     expect(formatCacheNotice(failedRes)).toBe(
-      'Could not save local board cache; live refreshes still work.',
+      'Cache save failed. Remove data/spaces-plus/factory-cache.json from your Herdr home to let caching resume. Live refreshes still work.',
     );
   });
 });
