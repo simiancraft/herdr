@@ -535,6 +535,8 @@ describe('Shell and Agents views call-site pins (Review 9 step 6)', () => {
     expect(idxBadge).toBeGreaterThanOrEqual(0);
     expect(idxTerm).toBeGreaterThan(idxBadge);
     expect(idxTitle).toBeGreaterThan(idxTerm);
+    // G2: live event with detail: null formats its location where drawn
+    expect(localTexts).toContain('This computer / Alpha / t6qd');
 
     const rowRemote = findById(compactRoot, 'ev-row-live-ev-planet:ash/t3');
     const termRemote = findById(compactRoot, 'ev-term-live-ev-planet:ash/t3');

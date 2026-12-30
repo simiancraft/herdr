@@ -1,6 +1,7 @@
 import { describe, expect, test } from 'bun:test';
 import {
   EVENTS_COMPACT_BREAKPOINT_W,
+  formatEventDisplay,
   formatEventRowHeader,
   formatShortTerminalId,
 } from '../../../../src/mods/spaces-plus/model/format/event.ts';
@@ -70,6 +71,38 @@ describe('Polish P5: formatShortTerminalId and formatEventRowHeader', () => {
       shortTerminalId: null,
       title: 'T3',
       titleTooltip: 'T3',
+    });
+  });
+
+  test('G2: formatEventDisplay keeps explicit detail verbatim and formats linked body location when detail is null', () => {
+    expect(formatEventDisplay({ title: 'Demo ev', detail: 'Explicit note' })).toEqual({
+      title: 'Demo ev',
+      detail: 'Explicit note',
+    });
+
+    expect(
+      formatEventDisplay(
+        { title: 'Helper', detail: null },
+        {
+          machineId: 'machine:beta',
+          machineName: 'beta',
+          systemName: 'S',
+          address: 'beta/t2',
+        },
+        {
+          machineId: 'machine:alpha',
+          machineName: 'alpha',
+          name: 'S',
+        },
+      ),
+    ).toEqual({
+      title: 'Helper',
+      detail: 'alpha / S · host: beta · beta/t2',
+    });
+
+    expect(formatEventDisplay({ title: 'Orphan', detail: null }, null, null)).toEqual({
+      title: 'Orphan',
+      detail: '',
     });
   });
 });

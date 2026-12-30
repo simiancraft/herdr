@@ -1330,7 +1330,9 @@ describe('Universe views call-site pins (Review 9 step 6)', () => {
     const connectedTexts = collectText(connectedCard as RecordedNode);
     const unavailableTexts = collectText(unavailableCard as RecordedNode);
     expect(connectedTexts).toContain('Connected');
-    expect(connectedTexts).toContain('working');
+    const workingIdx = connectedTexts.indexOf('working');
+    expect(workingIdx).toBeGreaterThan(0);
+    expect(connectedTexts[workingIdx - 1]).toBe('1');
     expect(unavailableTexts).toContain('Unavailable');
     expect(unavailableTexts).not.toContain('working');
   });

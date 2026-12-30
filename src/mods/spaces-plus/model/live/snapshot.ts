@@ -3,8 +3,6 @@
  * Assembles machines, systems, bodies, attentionQueue, and events from `LiveInput`.
  */
 
-import { formatLocation } from '../format/agent.ts';
-import { formatSystemActivityLine } from '../format/fleet.ts';
 import type {
   AttentionItem,
   Body,
@@ -248,21 +246,21 @@ export function buildLiveSnapshot(input: LiveInput, nowMs: number): SpacesPlusSn
 
   // Aggregate per-system and per-machine body counts in one single pass over allBodies.
   // Amendment 4 contract rules:
-  // - Every body is counted once in `totalAgents` (and `workingCount`) at the machine in its address.
+  // - Every body is counted once in `totalAgents` (and `liveWorkingCount`/`lastKnownWorkingCount`) at the machine in its address.
   // - A helper belongs to its root planet's system for every count and for drawing.
   // - Attention for ANY blocked body (planet or helper) is attributed to the system it is placed in
   //   and THAT system's machine, keeping per-machine, per-system, and global attention totals exact.
   interface SystemCounts {
     planetIds: string[];
     moonCount: number;
-    workingCount: number;
+    liveWorkingCount: number;
     lastKnownWorkingCount: number;
     attentionCount: number;
     unavailableAttentionCount: number;
-    totalCount: number;
   }
   interface MachineCounts {
-    workingCount: number;
+    liveWorkingCount: number;
+    lastKnownWorkingCount: number;
     attentionCount: number;
     totalAgents: number;
   }
@@ -274,11 +272,10 @@ export function buildLiveSnapshot(input: LiveInput, nowMs: number): SpacesPlusSn
       sc = {
         planetIds: [],
         moonCount: 0,
-        workingCount: 0,
+        liveWorkingCount: 0,
         lastKnownWorkingCount: 0,
         attentionCount: 0,
         unavailableAttentionCount: 0,
-        totalCount: 0,
       };
       systemCounts.set(systemId, sc);
     }
@@ -287,14 +284,14 @@ export function buildLiveSnapshot(input: LiveInput, nowMs: number): SpacesPlusSn
   const ensureMachineCounts = (machineId: string): MachineCounts => {
     let mc = machineCounts.get(machineId);
     if (mc === undefined) {
-      mc = { workingCount: 0, attentionCount: 0, totalAgents: 0 };
+      mc = { liveWorkingCount: 0, lastKnownWorkingCount: 0, attentionCount: 0, totalAgents: 0 };
       machineCounts.set(machineId, mc);
     }
     return mc;
   };
 
   // Collect all machines (local first, then remaining in discovery order) and resolve their
-  // connection state up front so system live-working counts and recentActivity exclude unavailable hosts.
+  // connection state up front so system and machine working/attention counts split live vs last-known.
   const discoveredMachineKeys = new Set<string | null>();
   for (const m of input.machines) discoveredMachineKeys.add(m.name);
   for (const s of input.spaces) discoveredMachineKeys.add(s.machine);
@@ -320,7 +317,6 @@ export function buildLiveSnapshot(input: LiveInput, nowMs: number): SpacesPlusSn
 
   for (const b of allBodies) {
     const sc = ensureSystemCounts(b.systemId);
-    sc.totalCount += 1;
     if (b.role === 'planet') {
       sc.planetIds.push(b.id);
     } else {
@@ -331,13 +327,19 @@ export function buildLiveSnapshot(input: LiveInput, nowMs: number): SpacesPlusSn
       if (hostUnavailable) {
         sc.lastKnownWorkingCount += 1;
       } else {
-        sc.workingCount += 1;
+        sc.liveWorkingCount += 1;
       }
     }
 
     const ownMachine = ensureMachineCounts(b.machineId);
     ownMachine.totalAgents += 1;
-    if (b.status === 'working') ownMachine.workingCount += 1;
+    if (b.status === 'working') {
+      if (hostUnavailable) {
+        ownMachine.lastKnownWorkingCount += 1;
+      } else {
+        ownMachine.liveWorkingCount += 1;
+      }
+    }
 
     if (b.status === 'blocked') {
       sc.attentionCount += 1;
@@ -355,13 +357,6 @@ export function buildLiveSnapshot(input: LiveInput, nowMs: number): SpacesPlusSn
     const machineId = machineIdOf(space.machine);
     const machineName = machineLabelOf(space.machine);
     const counts = systemCounts.get(sysId);
-    const planetIds = counts?.planetIds ?? [];
-    const moonCount = counts?.moonCount ?? 0;
-    const workingCount = counts?.workingCount ?? 0;
-    const lastKnownWorkingCount = counts?.lastKnownWorkingCount ?? 0;
-    const attentionCount = counts?.attentionCount ?? 0;
-    const unavailableAttentionCount = counts?.unavailableAttentionCount ?? 0;
-    const totalCount = counts?.totalCount ?? 0;
     const folder = space.folder !== null && space.folder.length > 0 ? space.folder : null;
 
     return {
@@ -374,16 +369,12 @@ export function buildLiveSnapshot(input: LiveInput, nowMs: number): SpacesPlusSn
       folder,
       branch: space.branch,
       active: space.active,
-      planetIds,
-      moonCount,
-      workingCount,
-      attentionCount,
-      recentActivity: formatSystemActivityLine({
-        attentionCount,
-        attentionLastKnown: attentionCount > 0 && unavailableAttentionCount === attentionCount,
-        working: { live: workingCount, lastKnown: lastKnownWorkingCount },
-        bodyCount: totalCount,
-      }),
+      planetIds: counts?.planetIds ?? [],
+      moonCount: counts?.moonCount ?? 0,
+      liveWorkingCount: counts?.liveWorkingCount ?? 0,
+      lastKnownWorkingCount: counts?.lastKnownWorkingCount ?? 0,
+      attentionCount: counts?.attentionCount ?? 0,
+      unavailableAttentionCount: counts?.unavailableAttentionCount ?? 0,
     };
   });
 
@@ -393,13 +384,6 @@ export function buildLiveSnapshot(input: LiveInput, nowMs: number): SpacesPlusSn
     const machineName = machineLabelOf(machineKey);
     const sysId = unassignedSystemIdOf(machineId);
     const counts = systemCounts.get(sysId);
-    const planetIds = counts?.planetIds ?? [];
-    const moonCount = counts?.moonCount ?? 0;
-    const workingCount = counts?.workingCount ?? 0;
-    const lastKnownWorkingCount = counts?.lastKnownWorkingCount ?? 0;
-    const attentionCount = counts?.attentionCount ?? 0;
-    const unavailableAttentionCount = counts?.unavailableAttentionCount ?? 0;
-    const totalCount = counts?.totalCount ?? 0;
 
     systems.push({
       id: sysId,
@@ -411,16 +395,12 @@ export function buildLiveSnapshot(input: LiveInput, nowMs: number): SpacesPlusSn
       folder: null,
       branch: null,
       active: false,
-      planetIds,
-      moonCount,
-      workingCount,
-      attentionCount,
-      recentActivity: formatSystemActivityLine({
-        attentionCount,
-        attentionLastKnown: attentionCount > 0 && unavailableAttentionCount === attentionCount,
-        working: { live: workingCount, lastKnown: lastKnownWorkingCount },
-        bodyCount: totalCount,
-      }),
+      planetIds: counts?.planetIds ?? [],
+      moonCount: counts?.moonCount ?? 0,
+      liveWorkingCount: counts?.liveWorkingCount ?? 0,
+      lastKnownWorkingCount: counts?.lastKnownWorkingCount ?? 0,
+      attentionCount: counts?.attentionCount ?? 0,
+      unavailableAttentionCount: counts?.unavailableAttentionCount ?? 0,
     });
   }
 
@@ -448,7 +428,8 @@ export function buildLiveSnapshot(input: LiveInput, nowMs: number): SpacesPlusSn
       connection,
       lastSeenMs: null,
       systemIds: systemIdsByMachine.get(machineId) ?? [],
-      workingCount: counts?.workingCount ?? 0,
+      liveWorkingCount: counts?.liveWorkingCount ?? 0,
+      lastKnownWorkingCount: counts?.lastKnownWorkingCount ?? 0,
       attentionCount: counts?.attentionCount ?? 0,
       totalAgents: counts?.totalAgents ?? 0,
       gpuUtilization: null,
@@ -486,8 +467,8 @@ export function buildLiveSnapshot(input: LiveInput, nowMs: number): SpacesPlusSn
     });
 
   // Build TimelineEvents: one entry per reporting live agent (no cap), newest first with
-  // unreported timestamps (`sinceMs === null`) sorted last.
-  const systemById = new Map<string, System>(systems.map((s) => [s.id, s]));
+  // unreported timestamps (`sinceMs === null`) sorted last. Detail is formatted where drawn
+  // from the linked body and system so `model/live` stays free of `model/format`.
   const events: TimelineEvent[] = [...allBodies]
     .sort((a, b) => {
       if (a.sinceMs === null && b.sinceMs === null) return a.address.localeCompare(b.address);
@@ -502,7 +483,7 @@ export function buildLiveSnapshot(input: LiveInput, nowMs: number): SpacesPlusSn
       kind:
         b.status === 'blocked' ? 'attention' : b.status === 'done' ? 'completion' : 'transition',
       title: b.label,
-      detail: formatLocation(b, systemById.get(b.systemId) ?? null),
+      detail: null,
       bodyId: b.id,
       cardNumber: null,
       systemId: b.systemId,

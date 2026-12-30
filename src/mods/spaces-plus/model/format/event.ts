@@ -3,17 +3,29 @@
  * Imports ONLY canonical types from `../types.ts` (zero `herdr` or `gpui-kit` dependencies).
  */
 
-import type { TimelineEvent } from '../types.ts';
+import type { Body, System, TimelineEvent } from '../types.ts';
+import { formatLocation } from './agent.ts';
 
 /**
- * Returns an event's title and detail verbatim for Events rows, the Event inspector,
- * and footer pips. Agent names, titles, and location lines are never cleaned.
+ * Returns an event's title and detail for Events rows, the Event inspector, and footer pips.
+ * Explicit `ev.detail` strings (demo/custom events) stay verbatim; when `ev.detail` is null
+ * (live events), the detail line is formatted from the linked body's location where drawn.
  */
-export function formatEventDisplay(ev: Pick<TimelineEvent, 'title' | 'detail'>): {
+export function formatEventDisplay(
+  ev: Pick<TimelineEvent, 'title' | 'detail'>,
+  body?: Pick<Body, 'machineId' | 'machineName' | 'systemName' | 'address'> | null,
+  placedSystem?: Pick<System, 'machineId' | 'machineName' | 'name'> | null,
+): {
   title: string;
   detail: string;
 } {
-  return { title: ev.title, detail: ev.detail };
+  const detail =
+    ev.detail !== null
+      ? ev.detail
+      : body !== undefined && body !== null
+        ? formatLocation(body, placedSystem ?? null)
+        : '';
+  return { title: ev.title, detail };
 }
 
 export const EVENTS_COMPACT_BREAKPOINT_W = 900;

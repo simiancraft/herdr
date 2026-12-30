@@ -223,12 +223,32 @@ describe('Spaces Plus demo snapshot integrity', () => {
   });
 
   it('derives every system and machine count accurately via summarizeBodies', () => {
+    const connByMachine = new Map(snapshot.machines.map((m) => [m.id, m.connection]));
+
     for (const system of snapshot.systems) {
       const systemBodies = snapshot.bodies.filter((b) => b.systemId === system.id);
       const summary = summarizeBodies(systemBodies);
       const expectedPlanetIds = systemBodies.filter((b) => b.role === 'planet').map((b) => b.id);
+      const expectedLiveWorking = systemBodies.filter(
+        (b) => b.status === 'working' && connByMachine.get(b.machineId) !== 'unavailable',
+      ).length;
+      const expectedLastKnownWorking = systemBodies.filter(
+        (b) => b.status === 'working' && connByMachine.get(b.machineId) === 'unavailable',
+      ).length;
+      const expectedUnavailableAttention = systemBodies.filter(
+        (b) => b.status === 'blocked' && connByMachine.get(b.machineId) === 'unavailable',
+      ).length;
 
-      expect(system.workingCount, `system ${system.id} workingCount`).toBe(summary.working);
+      expect(system.liveWorkingCount, `system ${system.id} liveWorkingCount`).toBe(
+        expectedLiveWorking,
+      );
+      expect(system.lastKnownWorkingCount, `system ${system.id} lastKnownWorkingCount`).toBe(
+        expectedLastKnownWorking,
+      );
+      expect(
+        system.unavailableAttentionCount,
+        `system ${system.id} unavailableAttentionCount`,
+      ).toBe(expectedUnavailableAttention);
       expect(system.attentionCount, `system ${system.id} attentionCount`).toBe(summary.attention);
       expect(system.moonCount, `system ${system.id} moonCount`).toBe(summary.moons);
       expect(system.planetIds, `system ${system.id} planetIds`).toEqual(expectedPlanetIds);
@@ -240,8 +260,14 @@ describe('Spaces Plus demo snapshot integrity', () => {
       const expectedSystemIds = snapshot.systems
         .filter((s) => s.machineId === machine.id)
         .map((s) => s.id);
+      const unavailable = machine.connection === 'unavailable';
 
-      expect(machine.workingCount, `machine ${machine.id} workingCount`).toBe(summary.working);
+      expect(machine.liveWorkingCount, `machine ${machine.id} liveWorkingCount`).toBe(
+        unavailable ? 0 : summary.working,
+      );
+      expect(machine.lastKnownWorkingCount, `machine ${machine.id} lastKnownWorkingCount`).toBe(
+        unavailable ? summary.working : 0,
+      );
       expect(machine.attentionCount, `machine ${machine.id} attentionCount`).toBe(
         summary.attention,
       );

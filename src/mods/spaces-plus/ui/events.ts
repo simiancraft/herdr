@@ -56,11 +56,12 @@ function renderEventRow(
 ): NativeElement {
   const selected = selection.kind === 'event' && selection.eventId === ev.id;
   const body = ev.bodyId !== null ? (index.bodyById.get(ev.bodyId) ?? null) : null;
+  const placedSystem = ev.systemId !== null ? (index.systemById.get(ev.systemId) ?? null) : null;
   const bodyStatus = body?.status ?? null;
   const badge = eventBadgePresentation(ev, bodyStatus, presentation);
   const badgeColor = toneColor(t, badge.tone);
   const timeText = formatEventRowTime(ev.atMs, nowMs, presentation.timePrefix);
-  const eventText = formatEventDisplay(ev);
+  const eventText = formatEventDisplay(ev, body, placedSystem);
   const header = formatEventRowHeader(ev, body?.address ?? null, compact);
 
   return v_flex()

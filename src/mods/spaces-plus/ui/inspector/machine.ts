@@ -16,7 +16,6 @@ import {
   isSystemAttentionLastKnown,
   sampleWithPriority,
   summarizeMachineAttentionUnavailable,
-  summarizeWorkingBodies,
 } from '../../model/select/fleet.ts';
 import type { Machine } from '../../model/types.ts';
 import { statusBadge } from '../parts/badge.ts';
@@ -31,7 +30,7 @@ export function renderMachineInspector(props: InspectorProps, machine: Machine):
   const remoteHelpers = index.remoteHelpersByMachine.get(machine.id) ?? [];
   const connLabel = formatConnection(machine.connection, machine.lastSeenMs, nowMs);
   const connMuted = machine.connection !== 'connected';
-  const workingValue = formatMachineWorkingValue(machine.workingCount, machine.connection);
+  const workingValue = formatMachineWorkingValue(machine);
   const attentionSummary = summarizeMachineAttentionUnavailable(
     machine,
     snapshot.attentionQueue,
@@ -109,20 +108,15 @@ export function renderMachineInspector(props: InspectorProps, machine: Machine):
                     .text_color(t.textDim)
                     .truncate()
                     .child(
-                      sys.recentActivity ??
-                        formatSystemActivityLine({
-                          attentionCount: sys.attentionCount,
-                          attentionLastKnown: isSystemAttentionLastKnown(
-                            sys,
-                            snapshot.attentionQueue,
-                            index,
-                          ),
-                          working: summarizeWorkingBodies(
-                            index.bodiesBySystem.get(sys.id) ?? [],
-                            index,
-                          ),
-                          bodyCount: (index.bodiesBySystem.get(sys.id) ?? []).length,
-                        }),
+                      formatSystemActivityLine({
+                        attentionCount: sys.attentionCount,
+                        attentionLastKnown: isSystemAttentionLastKnown(sys),
+                        working: {
+                          live: sys.liveWorkingCount,
+                          lastKnown: sys.lastKnownWorkingCount,
+                        },
+                        bodyCount: sys.planetIds.length + sys.moonCount,
+                      }),
                     ),
                 ),
             )

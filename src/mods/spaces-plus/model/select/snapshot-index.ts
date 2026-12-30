@@ -89,8 +89,6 @@ export interface SnapshotIndex {
   bodyById: ReadonlyMap<string, Body>;
   moonsByParent: ReadonlyMap<string, readonly Body[]>;
   peersBySystem: ReadonlyMap<string, readonly Body[]>;
-  /** All bodies (planets and moons) placed in each system, for O(1) system-level counts. */
-  bodiesBySystem: ReadonlyMap<string, readonly Body[]>;
   /** Bodies (planets or helpers) running on a machine whose placed system belongs to another machine. */
   remoteHelpersByMachine: ReadonlyMap<string, readonly RemoteHelperEntry[]>;
   factoryById: ReadonlyMap<string, Factory>;
@@ -208,15 +206,8 @@ export function indexSnapshot(snapshot: SpacesPlusSnapshot): SnapshotIndex {
   const bodyById = new Map<string, Body>();
   const moonsByParent = new Map<string, Body[]>();
   const peersBySystem = new Map<string, Body[]>();
-  const bodiesBySystem = new Map<string, Body[]>();
   for (const body of snapshot.bodies) {
     bodyById.set(body.id, body);
-    const sysBodies = bodiesBySystem.get(body.systemId);
-    if (sysBodies !== undefined) {
-      sysBodies.push(body);
-    } else {
-      bodiesBySystem.set(body.systemId, [body]);
-    }
     if (body.role === 'moon' && body.parentId !== null) {
       const moons = moonsByParent.get(body.parentId);
       if (moons !== undefined) {
@@ -303,7 +294,6 @@ export function indexSnapshot(snapshot: SpacesPlusSnapshot): SnapshotIndex {
     bodyById,
     moonsByParent,
     peersBySystem,
-    bodiesBySystem,
     remoteHelpersByMachine,
     factoryById,
     factoryIndexById,

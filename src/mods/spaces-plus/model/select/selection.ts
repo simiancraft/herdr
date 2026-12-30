@@ -96,9 +96,10 @@ export function resolveColdStartSystem(snapshot: SpacesPlusSnapshot): {
     if (
       best === null ||
       sys.attentionCount > best.attentionCount ||
-      (sys.attentionCount === best.attentionCount && sys.workingCount > best.workingCount) ||
       (sys.attentionCount === best.attentionCount &&
-        sys.workingCount === best.workingCount &&
+        sys.liveWorkingCount > best.liveWorkingCount) ||
+      (sys.attentionCount === best.attentionCount &&
+        sys.liveWorkingCount === best.liveWorkingCount &&
         total > bestTotal)
     ) {
       best = sys;

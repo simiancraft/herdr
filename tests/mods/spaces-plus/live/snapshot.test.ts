@@ -1,5 +1,9 @@
 import { describe, expect, test } from 'bun:test';
-import { formatSystemWorkingPill } from '../../../../src/mods/spaces-plus/model/format/fleet.ts';
+import { formatEventDisplay } from '../../../../src/mods/spaces-plus/model/format/event.ts';
+import {
+  formatSystemActivityLine,
+  formatSystemWorkingPill,
+} from '../../../../src/mods/spaces-plus/model/format/fleet.ts';
 import {
   isLocalMachineId,
   machineIdOf,
@@ -10,10 +14,7 @@ import {
   eventsModePresentation,
   matchesEventFilter,
 } from '../../../../src/mods/spaces-plus/model/mode.ts';
-import {
-  countLiveWorkingBodies,
-  summarizeWorkingBodies,
-} from '../../../../src/mods/spaces-plus/model/select/fleet.ts';
+import { isSystemAttentionLastKnown } from '../../../../src/mods/spaces-plus/model/select/fleet.ts';
 import { resolveSelection } from '../../../../src/mods/spaces-plus/model/select/selection.ts';
 import { indexSnapshot } from '../../../../src/mods/spaces-plus/model/select/snapshot-index.ts';
 import type {
@@ -143,10 +144,10 @@ describe('buildLiveSnapshot', () => {
     const vpsMachine = snap.machines.find((m) => m.id === 'machine:vps');
     const betaSys = snap.systems.find((s) => s.id === 'sys:vps/sp-beta');
     expect(localMachine?.totalAgents).toBe(2);
-    expect(localMachine?.workingCount).toBe(2);
+    expect(localMachine?.liveWorkingCount).toBe(2);
     expect(localMachine?.systemIds).toEqual(['sys:sp-alpha']);
     expect(vpsMachine?.totalAgents).toBe(1);
-    expect(vpsMachine?.workingCount).toBe(1);
+    expect(vpsMachine?.liveWorkingCount).toBe(1);
     expect(vpsMachine?.systemIds).toEqual(['sys:vps/sp-beta']);
     expect(betaSys?.machineId).toBe('machine:vps');
 
@@ -201,12 +202,12 @@ describe('buildLiveSnapshot', () => {
     expect(moon?.blockedRequest).toBe('Trust this folder?');
     expect(moon?.currentTask).toBeNull();
 
-    expect(sys?.workingCount).toBe(1);
+    expect(sys?.liveWorkingCount).toBe(1);
     expect(sys?.attentionCount).toBe(1);
     expect(sys?.moonCount).toBe(1);
     expect(sys?.planetIds).toEqual(['planet:t1']);
 
-    expect(local?.workingCount).toBe(1);
+    expect(local?.liveWorkingCount).toBe(1);
     expect(local?.attentionCount).toBe(1);
     expect(local?.totalAgents).toBe(2);
 
@@ -439,12 +440,12 @@ describe('buildLiveSnapshot', () => {
     const unassigned = snap.systems.find((s) => s.id === 'unassigned:local:');
     expect(unassigned?.unassigned).toBe(true);
     expect(unassigned?.named).toBe(false);
-    expect(unassigned?.workingCount).toBe(1);
+    expect(unassigned?.liveWorkingCount).toBe(1);
     expect(unassigned?.planetIds).toEqual(['planet:t42']);
 
     const local = snap.machines.find((m) => m.id === 'local:');
     expect(local?.totalAgents).toBe(1);
-    expect(local?.workingCount).toBe(1);
+    expect(local?.liveWorkingCount).toBe(1);
     expect(local?.systemIds).toContain('unassigned:local:');
   });
 
@@ -881,13 +882,13 @@ describe('buildLiveSnapshot', () => {
     expect(pausedPlanet?.moonIds).toEqual(['planet:t-helper']);
     expect(helperMoon?.parentId).toBe('planet:t-paused');
     expect(helperMoon?.systemId).toBe('sys:sp-1');
-    // Unknown-status body is counted in totalAgents but never in workingCount or attentionCount
+    // Unknown-status body is counted in totalAgents but never in liveWorkingCount or attentionCount
     expect(snap.machines[0]?.totalAgents).toBe(3);
-    expect(snap.machines[0]?.workingCount).toBe(1);
+    expect(snap.machines[0]?.liveWorkingCount).toBe(1);
     expect(snap.machines[0]?.attentionCount).toBe(0);
   });
 
-  test('machine and system workingCount count working bodies only, excluding idle, done, blocked, and error', () => {
+  test('machine and system liveWorkingCount count working bodies only, excluding idle, done, blocked, and error', () => {
     const snap = buildLiveSnapshot(
       makeInput({
         machines: [{ name: null, layout: 'ready' }],
@@ -906,9 +907,9 @@ describe('buildLiveSnapshot', () => {
     const sys = snap.systems.find((s) => s.id === 'sys:sp-1');
     const local = snap.machines.find((m) => m.id === 'local:');
 
-    expect(sys?.workingCount).toBe(1);
+    expect(sys?.liveWorkingCount).toBe(1);
     expect(sys?.attentionCount).toBe(1);
-    expect(local?.workingCount).toBe(1);
+    expect(local?.liveWorkingCount).toBe(1);
     expect(local?.attentionCount).toBe(1);
     expect(local?.totalAgents).toBe(5);
   });
@@ -1162,7 +1163,14 @@ describe('buildLiveSnapshot', () => {
 
     // Newest entry is t060; oldest two (blocked t002, t001) are preserved at the end
     expect(snap.events[0]?.bodyId).toBe('planet:t060');
-    expect(snap.events[0]?.detail).toBe('This computer / Harbor / t060');
+    expect(snap.events[0]?.detail).toBeNull();
+    expect(
+      formatEventDisplay(
+        snap.events[0] as (typeof snap.events)[number],
+        index.bodyById.get('planet:t060'),
+        index.systemById.get('sys:sp-1'),
+      ).detail,
+    ).toBe('This computer / Harbor / t060');
     expect(snap.events[58]?.bodyId).toBe('planet:t002');
     expect(snap.events[59]?.bodyId).toBe('planet:t001');
 
@@ -1254,8 +1262,29 @@ describe('buildLiveSnapshot', () => {
 
     const emptySys = snap.systems.find((s) => s.id === 'sys:empty-local');
     const unassignedLocal = snap.systems.find((s) => s.id === 'unassigned:local:');
-    expect(emptySys?.recentActivity).toBe('no agents');
-    expect(unassignedLocal?.recentActivity).toBe('quiet');
+    expect(emptySys).toBeDefined();
+    expect(unassignedLocal).toBeDefined();
+    if (emptySys && unassignedLocal) {
+      expect(
+        formatSystemActivityLine({
+          attentionCount: emptySys.attentionCount,
+          attentionLastKnown: isSystemAttentionLastKnown(emptySys),
+          working: { live: emptySys.liveWorkingCount, lastKnown: emptySys.lastKnownWorkingCount },
+          bodyCount: emptySys.planetIds.length + emptySys.moonCount,
+        }),
+      ).toBe('no agents');
+      expect(
+        formatSystemActivityLine({
+          attentionCount: unassignedLocal.attentionCount,
+          attentionLastKnown: isSystemAttentionLastKnown(unassignedLocal),
+          working: {
+            live: unassignedLocal.liveWorkingCount,
+            lastKnown: unassignedLocal.lastKnownWorkingCount,
+          },
+          bodyCount: unassignedLocal.planetIds.length + unassignedLocal.moonCount,
+        }),
+      ).toBe('quiet');
+    }
   });
 
   test('S5: body without its own space inherits space from a live statusless parent terminal (and multi-hop statusless chain), never from a finished terminal', () => {
@@ -1357,9 +1386,9 @@ describe('buildLiveSnapshot', () => {
 
     // Every agent counted once at the machine in its own address
     expect(localMachine?.totalAgents).toBe(1);
-    expect(localMachine?.workingCount).toBe(1);
+    expect(localMachine?.liveWorkingCount).toBe(1);
     expect(vpsMachine?.totalAgents).toBe(2);
-    expect(vpsMachine?.workingCount).toBe(1);
+    expect(vpsMachine?.liveWorkingCount).toBe(1);
     expect(vpsMachine?.systemIds).toEqual([]);
 
     // Attention attributed where the helper's planet lives (Alpha + machine:local), NOT vps
@@ -1536,12 +1565,12 @@ describe('buildLiveSnapshot', () => {
     // Alpha counts both helpers (moons, working, attention); Beta has zero agents and zero moons
     expect(alphaSys?.planetIds).toEqual(['planet:t1']);
     expect(alphaSys?.moonCount).toBe(2);
-    expect(alphaSys?.workingCount).toBe(2);
+    expect(alphaSys?.liveWorkingCount).toBe(2);
     expect(alphaSys?.attentionCount).toBe(1);
 
     expect(betaSys?.planetIds).toEqual([]);
     expect(betaSys?.moonCount).toBe(0);
-    expect(betaSys?.workingCount).toBe(0);
+    expect(betaSys?.liveWorkingCount).toBe(0);
     expect(betaSys?.attentionCount).toBe(0);
   });
 
@@ -1718,12 +1747,29 @@ describe('buildLiveSnapshot', () => {
       NOW,
     );
 
+    const idxLoc = indexSnapshot(snap);
     const betaEv = snap.events.find((e) => e.bodyId === 'planet:beta/t2');
-    expect(betaEv?.detail).toBe('alpha / S · host: beta · beta/t2');
-    expect(betaEv?.detail).not.toContain('beta / S');
+    expect(betaEv?.detail).toBeNull();
+    const betaDetail = betaEv
+      ? formatEventDisplay(
+          betaEv,
+          idxLoc.bodyById.get('planet:beta/t2'),
+          idxLoc.systemById.get(betaEv.systemId ?? ''),
+        ).detail
+      : '';
+    expect(betaDetail).toBe('alpha / S · host: beta · beta/t2');
+    expect(betaDetail).not.toContain('beta / S');
 
     const alphaEv = snap.events.find((e) => e.bodyId === 'planet:alpha/t1');
-    expect(alphaEv?.detail).toBe('alpha / S / alpha/t1');
+    expect(alphaEv?.detail).toBeNull();
+    const alphaDetail = alphaEv
+      ? formatEventDisplay(
+          alphaEv,
+          idxLoc.bodyById.get('planet:alpha/t1'),
+          idxLoc.systemById.get(alphaEv.systemId ?? ''),
+        ).detail
+      : '';
+    expect(alphaDetail).toBe('alpha / S / alpha/t1');
 
     const sameSpaceHelper = snap.bodies.find((b) => b.address === 'alpha/t3');
     expect(sameSpaceHelper?.systemId).toBe('sys:alpha/s1');
@@ -1822,18 +1868,32 @@ describe('buildLiveSnapshot', () => {
       }),
       NOW,
     );
-    const unavailableIdx = indexSnapshot(unavailableSnap);
     const unavailableS9 = unavailableSnap.systems.find((s) => s.id === 'sys:beta/s9');
+    expect(unavailableS9?.liveWorkingCount).toBe(0);
+    expect(unavailableS9?.lastKnownWorkingCount).toBe(2);
     expect(
-      formatSystemWorkingPill(
-        summarizeWorkingBodies(
-          unavailableIdx.bodiesBySystem.get('sys:beta/s9') ?? [],
-          unavailableIdx,
-        ),
-      ).text,
+      formatSystemWorkingPill({
+        live: unavailableS9?.liveWorkingCount ?? 0,
+        lastKnown: unavailableS9?.lastKnownWorkingCount ?? 0,
+      }).text,
     ).toBe('2 working · Last known');
-    expect(unavailableS9?.recentActivity).toBe('2 working · Last known');
-    expect(countLiveWorkingBodies(unavailableSnap.bodies, unavailableIdx)).toBe(0);
+    expect(
+      unavailableS9
+        ? formatSystemActivityLine({
+            attentionCount: unavailableS9.attentionCount,
+            attentionLastKnown: isSystemAttentionLastKnown(unavailableS9),
+            working: {
+              live: unavailableS9.liveWorkingCount,
+              lastKnown: unavailableS9.lastKnownWorkingCount,
+            },
+            bodyCount: unavailableS9.planetIds.length + unavailableS9.moonCount,
+          })
+        : null,
+    ).toBe('2 working · Last known');
+    expect(unavailableSnap.machines.reduce((sum, m) => sum + m.liveWorkingCount, 0)).toBe(0);
+    expect(
+      unavailableSnap.machines.find((m) => m.id === 'machine:beta')?.lastKnownWorkingCount,
+    ).toBe(2);
 
     // 2. Mixed: connected beta/s9 with 1 live working planet + 1 unavailable-hosted working helper -> '1 working' on pill AND activity line
     const mixedSnap = buildLiveSnapshot(
@@ -1862,17 +1922,28 @@ describe('buildLiveSnapshot', () => {
       }),
       NOW,
     );
-    const mixedIdx = indexSnapshot(mixedSnap);
     const mixedS9 = mixedSnap.systems.find((s) => s.id === 'sys:beta/s9');
+    expect(mixedS9?.liveWorkingCount).toBe(1);
+    expect(mixedS9?.lastKnownWorkingCount).toBe(1);
     expect(
-      formatSystemWorkingPill(
-        summarizeWorkingBodies(mixedIdx.bodiesBySystem.get('sys:beta/s9') ?? [], mixedIdx),
-      ).text,
+      formatSystemWorkingPill({
+        live: mixedS9?.liveWorkingCount ?? 0,
+        lastKnown: mixedS9?.lastKnownWorkingCount ?? 0,
+      }).text,
     ).toBe('1 working');
-    expect(mixedS9?.workingCount).toBe(1);
-    expect(mixedS9?.recentActivity).toBe('1 working');
-    expect(countLiveWorkingBodies(mixedSnap.bodies, mixedIdx)).toBe(1);
-    expect(mixedSnap.machines.find((m) => m.id === 'machine:alpha')?.workingCount).toBe(1);
+    expect(
+      mixedS9
+        ? formatSystemActivityLine({
+            attentionCount: mixedS9.attentionCount,
+            attentionLastKnown: isSystemAttentionLastKnown(mixedS9),
+            working: { live: mixedS9.liveWorkingCount, lastKnown: mixedS9.lastKnownWorkingCount },
+            bodyCount: mixedS9.planetIds.length + mixedS9.moonCount,
+          })
+        : null,
+    ).toBe('1 working');
+    expect(mixedSnap.machines.reduce((sum, m) => sum + m.liveWorkingCount, 0)).toBe(1);
+    expect(mixedSnap.machines.find((m) => m.id === 'machine:alpha')?.liveWorkingCount).toBe(0);
+    expect(mixedSnap.machines.find((m) => m.id === 'machine:alpha')?.lastKnownWorkingCount).toBe(1);
 
     // 3. System whose only request is unavailable-hosted -> '1 needing input · Last known'
     const unavailableReqSnap = buildLiveSnapshot(
@@ -1903,9 +1974,19 @@ describe('buildLiveSnapshot', () => {
       }),
       NOW,
     );
-    expect(unavailableReqSnap.systems.find((s) => s.id === 'sys:beta/s9')?.recentActivity).toBe(
-      '1 needing input · Last known',
-    );
+    const reqS9 = unavailableReqSnap.systems.find((s) => s.id === 'sys:beta/s9');
+    expect(reqS9?.attentionCount).toBe(1);
+    expect(reqS9?.unavailableAttentionCount).toBe(1);
+    expect(
+      reqS9
+        ? formatSystemActivityLine({
+            attentionCount: reqS9.attentionCount,
+            attentionLastKnown: isSystemAttentionLastKnown(reqS9),
+            working: { live: reqS9.liveWorkingCount, lastKnown: reqS9.lastKnownWorkingCount },
+            bodyCount: reqS9.planetIds.length + reqS9.moonCount,
+          })
+        : null,
+    ).toBe('1 needing input · Last known');
 
     // 4. All-idle unavailable system -> pill '0 working', activity line 'quiet'
     const idleUnavailableSnap = buildLiveSnapshot(
@@ -1924,18 +2005,23 @@ describe('buildLiveSnapshot', () => {
       }),
       NOW,
     );
-    const idleUnavailableIdx = indexSnapshot(idleUnavailableSnap);
+    const idleS9 = idleUnavailableSnap.systems.find((s) => s.id === 'sys:beta/s9');
     expect(
-      formatSystemWorkingPill(
-        summarizeWorkingBodies(
-          idleUnavailableIdx.bodiesBySystem.get('sys:beta/s9') ?? [],
-          idleUnavailableIdx,
-        ),
-      ).text,
+      formatSystemWorkingPill({
+        live: idleS9?.liveWorkingCount ?? 0,
+        lastKnown: idleS9?.lastKnownWorkingCount ?? 0,
+      }).text,
     ).toBe('0 working');
-    expect(idleUnavailableSnap.systems.find((s) => s.id === 'sys:beta/s9')?.recentActivity).toBe(
-      'quiet',
-    );
+    expect(
+      idleS9
+        ? formatSystemActivityLine({
+            attentionCount: idleS9.attentionCount,
+            attentionLastKnown: isSystemAttentionLastKnown(idleS9),
+            working: { live: idleS9.liveWorkingCount, lastKnown: idleS9.lastKnownWorkingCount },
+            bodyCount: idleS9.planetIds.length + idleS9.moonCount,
+          })
+        : null,
+    ).toBe('quiet');
   });
 
   test('E1 (F1): a remote machine named "local" stays distinct from this computer, tricky machine names and colliding space ids never collide, and stale old ids drop cleanly', () => {
@@ -1994,21 +2080,27 @@ describe('buildLiveSnapshot', () => {
 
     expect(thisComputer?.connection).toBe('connected');
     expect(thisComputer?.totalAgents).toBe(1);
-    expect(thisComputer?.workingCount).toBe(1);
+    expect(thisComputer?.liveWorkingCount).toBe(1);
+    expect(thisComputer?.lastKnownWorkingCount).toBe(0);
     expect(thisComputer?.attentionCount).toBe(0);
     expect(thisComputer?.systemIds).toEqual(['sys:sp-home']);
 
     expect(namedLocal?.connection).toBe('unavailable');
     expect(namedLocal?.totalAgents).toBe(2);
-    expect(namedLocal?.workingCount).toBe(1);
+    expect(namedLocal?.liveWorkingCount).toBe(0);
+    expect(namedLocal?.lastKnownWorkingCount).toBe(1);
     expect(namedLocal?.attentionCount).toBe(1);
     expect(namedLocal?.systemIds).toEqual(['sys:local/sp-remote']);
 
-    // Local system stays live ('1 working'), remote 'local' system shows Last known
-    expect(snap.systems.find((s) => s.id === 'sys:sp-home')?.recentActivity).toBe('1 working');
-    expect(snap.systems.find((s) => s.id === 'sys:local/sp-remote')?.recentActivity).toBe(
-      '1 needing input · Last known',
-    );
+    // Local system stays live ('1 working'), remote 'local' system carries unavailable counts ('1 needing input · Last known')
+    const homeSys = snap.systems.find((s) => s.id === 'sys:sp-home');
+    const remoteLocalSys = snap.systems.find((s) => s.id === 'sys:local/sp-remote');
+    expect(homeSys?.liveWorkingCount).toBe(1);
+    expect(homeSys?.lastKnownWorkingCount).toBe(0);
+    expect(remoteLocalSys?.liveWorkingCount).toBe(0);
+    expect(remoteLocalSys?.lastKnownWorkingCount).toBe(1);
+    expect(remoteLocalSys?.attentionCount).toBe(1);
+    expect(remoteLocalSys?.unavailableAttentionCount).toBe(1);
 
     // 2. Tricky machine names ('local/x', '', 'rack:01') and a space id named 'unassigned:local:'
     // alongside an unassigned local body never collide with each other or with this computer

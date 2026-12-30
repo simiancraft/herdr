@@ -413,75 +413,9 @@ export function buildDemoSnapshot(nowMs: number): SpacesPlusSnapshot {
     }
   }
 
-  const systemSpecs: readonly Omit<
-    System,
-    'planetIds' | 'moonCount' | 'workingCount' | 'attentionCount'
-  >[] = [
-    {
-      id: 'sys-nav',
-      machineId: 'mach-orbital',
-      machineName: 'orbital-west',
-      name: 'Navigation Core',
-      named: true,
-      unassigned: false,
-      folder: '~/work/nebula-ui',
-      branch: 'feat/spaces-plus',
-      active: true,
-      recentActivity: '2m ago · interface handoff',
-    },
-    {
-      id: 'sys-telemetry',
-      machineId: 'mach-orbital',
-      machineName: 'orbital-west',
-      name: 'Telemetry Array',
-      named: true,
-      unassigned: false,
-      folder: '~/work/nebula-telemetry',
-      branch: 'main',
-      active: false,
-      recentActivity: '22m ago · quiet (93% ctx)',
-    },
-    {
-      id: 'sys-build',
-      machineId: 'mach-forge',
-      machineName: 'forge-east',
-      name: 'Release Pipeline',
-      named: true,
-      unassigned: false,
-      folder: '~/work/nebula-release',
-      branch: 'release/0.2',
-      active: false,
-      recentActivity: '1m ago · checks pending',
-    },
-    {
-      id: 'sys-archive',
-      machineId: 'mach-relay',
-      machineName: 'relay-north',
-      name: 'Docs Staging',
-      named: true,
-      unassigned: false,
-      folder: '~/work/nebula-docs',
-      branch: 'main',
-      active: false,
-      recentActivity: 'last seen 42m ago',
-    },
-  ];
-
-  const systems: System[] = systemSpecs.map((spec) => {
-    const systemBodies = bodies.filter((body) => body.systemId === spec.id);
-    const summary = summarizeBodies(systemBodies);
-    return {
-      ...spec,
-      planetIds: systemBodies.filter((body) => body.role === 'planet').map((body) => body.id),
-      moonCount: summary.moons,
-      workingCount: summary.working,
-      attentionCount: summary.attention,
-    };
-  });
-
   const machineSpecs: readonly Omit<
     Machine,
-    'systemIds' | 'workingCount' | 'attentionCount' | 'totalAgents'
+    'systemIds' | 'liveWorkingCount' | 'lastKnownWorkingCount' | 'attentionCount' | 'totalAgents'
   >[] = [
     {
       id: 'mach-orbital',
@@ -508,14 +442,99 @@ export function buildDemoSnapshot(nowMs: number): SpacesPlusSnapshot {
       gpuUtilization: null,
     },
   ];
+  const connectionByMachineId = new Map(machineSpecs.map((spec) => [spec.id, spec.connection]));
+
+  const systemSpecs: readonly Omit<
+    System,
+    | 'planetIds'
+    | 'moonCount'
+    | 'liveWorkingCount'
+    | 'lastKnownWorkingCount'
+    | 'attentionCount'
+    | 'unavailableAttentionCount'
+  >[] = [
+    {
+      id: 'sys-nav',
+      machineId: 'mach-orbital',
+      machineName: 'orbital-west',
+      name: 'Navigation Core',
+      named: true,
+      unassigned: false,
+      folder: '~/work/nebula-ui',
+      branch: 'feat/spaces-plus',
+      active: true,
+    },
+    {
+      id: 'sys-telemetry',
+      machineId: 'mach-orbital',
+      machineName: 'orbital-west',
+      name: 'Telemetry Array',
+      named: true,
+      unassigned: false,
+      folder: '~/work/nebula-telemetry',
+      branch: 'main',
+      active: false,
+    },
+    {
+      id: 'sys-build',
+      machineId: 'mach-forge',
+      machineName: 'forge-east',
+      name: 'Release Pipeline',
+      named: true,
+      unassigned: false,
+      folder: '~/work/nebula-release',
+      branch: 'release/0.2',
+      active: false,
+    },
+    {
+      id: 'sys-archive',
+      machineId: 'mach-relay',
+      machineName: 'relay-north',
+      name: 'Docs Staging',
+      named: true,
+      unassigned: false,
+      folder: '~/work/nebula-docs',
+      branch: 'main',
+      active: false,
+    },
+  ];
+
+  const systems: System[] = systemSpecs.map((spec) => {
+    const systemBodies = bodies.filter((body) => body.systemId === spec.id);
+    const summary = summarizeBodies(systemBodies);
+    let liveWorkingCount = 0;
+    let lastKnownWorkingCount = 0;
+    let unavailableAttentionCount = 0;
+    for (const body of systemBodies) {
+      const hostUnavailable = connectionByMachineId.get(body.machineId) === 'unavailable';
+      if (body.status === 'working') {
+        if (hostUnavailable) lastKnownWorkingCount += 1;
+        else liveWorkingCount += 1;
+      }
+      if (body.status === 'blocked' && hostUnavailable) {
+        unavailableAttentionCount += 1;
+      }
+    }
+    return {
+      ...spec,
+      planetIds: systemBodies.filter((body) => body.role === 'planet').map((body) => body.id),
+      moonCount: summary.moons,
+      liveWorkingCount,
+      lastKnownWorkingCount,
+      attentionCount: summary.attention,
+      unavailableAttentionCount,
+    };
+  });
 
   const machines: Machine[] = machineSpecs.map((spec) => {
     const machineBodies = bodies.filter((body) => body.machineId === spec.id);
     const summary = summarizeBodies(machineBodies);
+    const unavailable = spec.connection === 'unavailable';
     return {
       ...spec,
       systemIds: systems.filter((sys) => sys.machineId === spec.id).map((sys) => sys.id),
-      workingCount: summary.working,
+      liveWorkingCount: unavailable ? 0 : summary.working,
+      lastKnownWorkingCount: unavailable ? summary.working : 0,
       attentionCount: summary.attention,
       totalAgents: summary.total,
     };

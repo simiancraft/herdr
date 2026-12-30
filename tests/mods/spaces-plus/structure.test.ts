@@ -263,4 +263,21 @@ describe('Spaces Plus architecture boundaries', () => {
     }
     expect(offenders).toEqual([]);
   });
+
+  test('model/live/ does not import model/format/ (G2)', () => {
+    const offenders: string[] = [];
+    for (const file of files) {
+      const rel = relative(MOD_ROOT, file);
+      if (!rel.startsWith('model/live/')) continue;
+      const specs = importSpecifiers(readFileSync(file, 'utf8'));
+      for (const spec of specs) {
+        if (!spec.startsWith('.')) continue;
+        const resolvedRel = relative(MOD_ROOT, resolve(dirname(file), spec));
+        if (resolvedRel.startsWith('model/format/')) {
+          offenders.push(`${rel} -> ${resolvedRel}`);
+        }
+      }
+    }
+    expect(offenders).toEqual([]);
+  });
 });
