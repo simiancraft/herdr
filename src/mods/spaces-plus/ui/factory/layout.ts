@@ -4,7 +4,7 @@ import type { Context, NativeElement } from 'gpui-kit';
 import { div } from 'gpui-kit';
 import type { BoardConfigLayoutBudget } from '../../model/factory/layout.ts';
 import type { FactoryLoadState } from '../../model/factory/load.ts';
-import type { SnapshotIndex } from '../../model/select.ts';
+import type { SnapshotIndex } from '../../model/select/snapshot-index.ts';
 import type { FactoryColumn, SelectionTarget } from '../../model/types.ts';
 import { hairlineH } from '../parts/chrome.ts';
 import type { UiTokens } from '../theme.ts';

@@ -1,11 +1,12 @@
 import { describe, expect, test } from 'bun:test';
 import { WORKING_TOTAL_TOOLTIP } from '../../../src/mods/spaces-plus/model/format/fleet.ts';
-import { buildLiveSnapshot } from '../../../src/mods/spaces-plus/model/live.ts';
+import { buildLiveSnapshot } from '../../../src/mods/spaces-plus/model/live/snapshot.ts';
 import {
   eventsModePresentation,
   shellModePresentation,
 } from '../../../src/mods/spaces-plus/model/mode.ts';
-import { indexSnapshot, type SnapshotIndex } from '../../../src/mods/spaces-plus/model/select.ts';
+import type { SnapshotIndex } from '../../../src/mods/spaces-plus/model/select/snapshot-index.ts';
+import { indexSnapshot } from '../../../src/mods/spaces-plus/model/select/snapshot-index.ts';
 import type {
   EventFilter,
   LiveInput,
@@ -37,10 +38,12 @@ const { renderAgentsTab } = await importMod<{
     canvasHeight: number,
   ) => RecordedNode;
 }>('ui/agents.ts');
-const { renderLeftRail, renderBottomBar } = await importMod<{
+const { renderLeftRail } = await importMod<{
   renderLeftRail: (props: Record<string, unknown>) => RecordedNode;
+}>('ui/shell/rail.ts');
+const { renderBottomBar } = await importMod<{
   renderBottomBar: (props: Record<string, unknown>) => RecordedNode;
-}>('ui/shell.ts');
+}>('ui/shell/bottom-bar.ts');
 const { renderEventsTab } = await importMod<{
   renderEventsTab: (
     t: Record<string, string>,

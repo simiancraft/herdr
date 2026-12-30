@@ -19,7 +19,7 @@ import {
   sampleBodiesWithCap,
   sampleWithPriority,
   summarizeWorkingBodies,
-} from '../../model/select.ts';
+} from '../../model/select/fleet.ts';
 import type { Body, Machine, System } from '../../model/types.ts';
 import { metricPill, statusBadge } from '../parts/badge.ts';
 import type { UiTokens } from '../theme.ts';

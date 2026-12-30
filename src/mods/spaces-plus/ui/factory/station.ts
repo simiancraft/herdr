@@ -12,7 +12,7 @@ import { stationView } from '../../model/factory/station.ts';
 import type { FamilySummary } from '../../model/family.ts';
 import type { DiagramBox } from '../../model/geometry.ts';
 import { stationGlyphLimit } from '../../model/geometry.ts';
-import type { FactoryIndex } from '../../model/select.ts';
+import type { FactoryIndex } from '../../model/select/snapshot-index.ts';
 import type { Factory, Phase, SelectionTarget, Station } from '../../model/types.ts';
 import type { UiTokens } from '../theme.ts';
 import { renderInlineCardGlyphs } from './card.ts';

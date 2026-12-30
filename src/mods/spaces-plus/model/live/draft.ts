@@ -1,0 +1,399 @@
+/**
+ * Pure body draft assembly, argv model extraction, parent-chain cycle checks,
+ * and space/machine resolution for live snapshots.
+ * Imports ONLY canonical types from `../types.ts` (zero `herdr` or `gpui-kit` dependencies).
+ */
+
+import type {
+  Body,
+  ConnectionState,
+  RawAgent,
+  RawMachine,
+  RawPane,
+  RawSpace,
+  RawTerminal,
+} from '../types.ts';
+
+export interface BodyDraft {
+  body: Body;
+  parentAddress: string | null;
+  machineKey: string | null;
+  rawParent: string | null;
+  agentSpace: string | null;
+  spaceLabel: string | null;
+}
+
+const BARE_TERMINAL_ID_RE = /^t\d[0-9a-z]*$/i;
+
+export function machineKeyFromAddress(address: string): string | null {
+  const slash = address.indexOf('/');
+  return slash > 0 ? address.slice(0, slash) : null;
+}
+
+export function machineIdOf(machineKey: string | null): string {
+  return machineKey === null ? 'machine:local' : `machine:${machineKey}`;
+}
+
+export function machineLabelOf(machineKey: string | null): string {
+  return machineKey === null ? 'This computer' : machineKey;
+}
+
+export function unassignedSystemIdOf(machineId: string): string {
+  return `sys:unassigned:${machineId}`;
+}
+
+function cleanTerminalTitle(title: string | null, address: string): string | null {
+  if (title === null) return null;
+  const trimmed = title.trim();
+  if (trimmed.length === 0) return null;
+  if (trimmed === address) return null;
+  const slash = address.indexOf('/');
+  const localPart = slash > 0 ? address.slice(slash + 1) : address;
+  if (trimmed === localPart) return null;
+  if (BARE_TERMINAL_ID_RE.test(trimmed)) return null;
+  return trimmed;
+}
+
+function chooseLabel(
+  paneName: string | null,
+  hcName: string | null,
+  template: string | null,
+  title: string | null,
+  address: string,
+): { label: string; labelKind: 'role' | 'name' | 'title' | 'address' } {
+  const explicitName = paneName ?? hcName;
+  if (explicitName !== null && explicitName.length > 0) {
+    return { label: explicitName, labelKind: 'name' };
+  }
+  if (template !== null && template.length > 0) {
+    return { label: template, labelKind: 'role' };
+  }
+  if (title !== null && title.length > 0) {
+    return { label: title, labelKind: 'title' };
+  }
+  return { label: address, labelKind: 'address' };
+}
+
+/**
+ * Extracts an explicit model name ONLY from literal `--model <val>` or `--model=<val>` flags
+ * in a terminal's launch argv. Ignores empty values and flag-like values starting with `-`.
+ * Never returns or exposes any other part of `argv`.
+ */
+export function extractModelFromArgv(argv: readonly string[]): string | null {
+  for (let i = 0; i < argv.length; i += 1) {
+    const arg = argv[i];
+    if (arg === undefined) continue;
+    if (arg === '--model') {
+      const next = argv[i + 1];
+      if (typeof next === 'string') {
+        const trimmed = next.trim();
+        if (trimmed.length > 0 && !trimmed.startsWith('-')) {
+          return trimmed;
+        }
+      }
+    } else if (arg.startsWith('--model=')) {
+      const val = arg.slice('--model='.length).trim();
+      if (val.length > 0 && !val.startsWith('-')) {
+        return val;
+      }
+    }
+  }
+  return null;
+}
+
+/**
+ * Resolves a child's `parent` string against the map of live bodies (Rule 3):
+ * 1. Check `rawParent` as given in `bodyMap` (unless it points to the child itself).
+ * 2. Else if `rawParent` is bare (no `/`) and the child is on another machine,
+ *    check `${childMachine}/${rawParent}` in `bodyMap` (unless it points to the child itself).
+ * 3. Else return `null` (parent unknown -> body becomes an unassigned planet).
+ */
+export function resolveParentAddress(
+  childAddress: string,
+  rawParent: string | null,
+  candidates: ReadonlyMap<string, unknown>,
+): string | null {
+  if (rawParent === null || rawParent.length === 0) return null;
+  if (rawParent === childAddress) return null;
+
+  if (candidates.has(rawParent)) {
+    return rawParent;
+  }
+
+  if (!rawParent.includes('/')) {
+    const childMachine = machineKeyFromAddress(childAddress);
+    if (childMachine !== null) {
+      const qualified = `${childMachine}/${rawParent}`;
+      if (qualified !== childAddress && candidates.has(qualified)) {
+        return qualified;
+      }
+    }
+  }
+
+  return null;
+}
+
+export function createsCycle(
+  childAddress: string,
+  candidateParent: string,
+  bodyMap: ReadonlyMap<string, BodyDraft>,
+): boolean {
+  const visited = new Set<string>([childAddress]);
+  let current: string | null = candidateParent;
+  while (current !== null) {
+    if (visited.has(current)) return true;
+    visited.add(current);
+    const node = bodyMap.get(current);
+    current = node?.parentAddress ?? null;
+  }
+  return false;
+}
+
+export function resolveDirectSpaceFields(
+  machineKey: string | null,
+  agentSpace: string | null,
+  spaceLabel: string | null,
+  spaceById: ReadonlyMap<string, RawSpace>,
+): RawSpace | null {
+  if (agentSpace !== null && agentSpace.length > 0) {
+    const exact = spaceById.get(agentSpace);
+    if (exact !== undefined) return exact;
+    if (machineKey !== null && !agentSpace.includes('/')) {
+      const prefixed = spaceById.get(`${machineKey}/${agentSpace}`);
+      if (prefixed !== undefined) return prefixed;
+    }
+  }
+
+  if (spaceLabel !== null && spaceLabel.length > 0) {
+    if (spaceLabel.includes('/')) {
+      const exact = spaceById.get(spaceLabel);
+      if (exact !== undefined) return exact;
+    } else if (machineKey !== null) {
+      const prefixed = spaceById.get(`${machineKey}/${spaceLabel}`);
+      if (prefixed !== undefined) return prefixed;
+      const unprefixed = spaceById.get(spaceLabel);
+      if (unprefixed !== undefined && unprefixed.machine === machineKey) {
+        return unprefixed;
+      }
+    } else {
+      const localSpace = spaceById.get(spaceLabel);
+      if (localSpace !== undefined && localSpace.machine === null) {
+        return localSpace;
+      }
+    }
+  }
+
+  return null;
+}
+
+export function resolveInheritedSpace(
+  address: string,
+  spaceParentByAddress: ReadonlyMap<string, string | null>,
+  directSpaceByAddress: ReadonlyMap<string, RawSpace | null>,
+): RawSpace | null {
+  const direct = directSpaceByAddress.get(address) ?? null;
+  if (direct !== null) return direct;
+
+  const visited = new Set<string>([address]);
+  let parentAddr = spaceParentByAddress.get(address) ?? null;
+  while (parentAddr !== null) {
+    if (visited.has(parentAddr)) break;
+    visited.add(parentAddr);
+    const ancestorSpace = directSpaceByAddress.get(parentAddr) ?? null;
+    if (ancestorSpace !== null) return ancestorSpace;
+    parentAddr = spaceParentByAddress.get(parentAddr) ?? null;
+  }
+
+  return null;
+}
+
+export function connectionStateOf(rawMachine: RawMachine | undefined): ConnectionState {
+  if (rawMachine === undefined) return 'unknown';
+  switch (rawMachine.layout) {
+    case 'ready':
+      return 'connected';
+    case 'loading':
+      return 'loading';
+    case 'unavailable':
+      return 'offline';
+  }
+}
+
+export function createDraftFromTerminal(
+  term: RawTerminal,
+  agent: RawAgent | undefined,
+  pane: RawPane | undefined,
+): BodyDraft {
+  const status = term.status;
+  if (status === null) {
+    throw new Error('Expected terminal with non-null agent status');
+  }
+
+  const machineKey = machineKeyFromAddress(term.address);
+  const machineId = machineIdOf(machineKey);
+  const machineName = machineLabelOf(machineKey);
+  const title = cleanTerminalTitle(term.title ?? agent?.title ?? pane?.title ?? null, term.address);
+  const { label, labelKind } = chooseLabel(
+    agent?.paneName ?? pane?.name ?? null,
+    term.name,
+    term.template,
+    title,
+    term.address,
+  );
+  const software = term.app ?? agent?.app ?? term.programName ?? agent?.programName ?? null;
+  const launchModel = extractModelFromArgv(term.argv);
+  const foregroundModel = launchModel === null ? extractModelFromArgv(term.foregroundArgv) : null;
+  const modelName = launchModel ?? foregroundModel;
+  const modelSource =
+    launchModel !== null
+      ? 'launch-command'
+      : foregroundModel !== null
+        ? 'foreground-command'
+        : null;
+  const agentSince = agent?.sinceMs ?? null;
+  const termSince = term.statusMs;
+  const sinceMs = agentSince ?? termSince;
+  const sinceSource: 'agent' | 'terminal' | null =
+    agentSince !== null ? 'agent' : termSince !== null ? 'terminal' : null;
+  const isBlocked = status === 'blocked';
+  const statusMsg =
+    term.statusMessage !== null && term.statusMessage.trim().length > 0
+      ? term.statusMessage.trim()
+      : null;
+  const unreadCompletion: boolean | null =
+    status !== 'done' ? false : agent === undefined ? null : agent.status === 'done';
+
+  const body: Body = {
+    id: `planet:${term.address}`,
+    address: term.address,
+    machineId,
+    machineName,
+    systemId: unassignedSystemIdOf(machineId),
+    systemName: 'Unassigned',
+    ownSpaceName: null,
+    paneId: agent?.pane ?? pane?.pane ?? null,
+    tabId: agent?.tab ?? pane?.tab ?? term.tabLabel ?? null,
+    role: 'planet',
+    parentId: null,
+    label,
+    labelKind,
+    title,
+    software,
+    modelName,
+    modelSource,
+    modelSizeLabel: null,
+    sizeBand: 'unknown',
+    account: null,
+    accountInferred: false,
+    status,
+    sinceMs,
+    sinceSource,
+    pinned: agent !== undefined ? agent.pinned : null,
+    focused: agent?.focused ?? pane?.focused ?? null,
+    unreadCompletion,
+    currentTask: !isBlocked ? statusMsg : null,
+    lastAction: null,
+    lastActionAtMs: null,
+    blockedKind: isBlocked ? term.blockedKind : null,
+    blockedRequest: isBlocked ? statusMsg : null,
+    rateLabel: null,
+    intensity: null,
+    contextUsed: null,
+    contextCapacity: null,
+    cwd: term.foregroundCwd ?? pane?.cwd ?? term.cwd ?? null,
+    branch: pane?.branch ?? null,
+    workstationId: null,
+    cardKey: null,
+    cardNumber: null,
+    cardTitle: null,
+    factoryId: null,
+    moonIds: [],
+    processes: [],
+    history: [],
+  };
+
+  return {
+    body,
+    parentAddress: null,
+    machineKey,
+    rawParent: term.parent,
+    agentSpace: agent?.space ?? null,
+    spaceLabel: term.spaceLabel,
+  };
+}
+
+export function createDraftFromAgentFallback(
+  agent: RawAgent,
+  pane: RawPane | undefined,
+): BodyDraft {
+  const machineKey = machineKeyFromAddress(agent.address);
+  const machineId = machineIdOf(machineKey);
+  const machineName = machineLabelOf(machineKey);
+  const title = cleanTerminalTitle(agent.title ?? pane?.title ?? null, agent.address);
+  const { label, labelKind } = chooseLabel(
+    agent.paneName ?? pane?.name ?? null,
+    null,
+    null,
+    title,
+    agent.address,
+  );
+  const software = agent.app ?? agent.programName ?? null;
+
+  const body: Body = {
+    id: `planet:${agent.address}`,
+    address: agent.address,
+    machineId,
+    machineName,
+    systemId: unassignedSystemIdOf(machineId),
+    systemName: 'Unassigned',
+    ownSpaceName: null,
+    paneId: agent.pane ?? pane?.pane ?? null,
+    tabId: agent.tab ?? pane?.tab ?? null,
+    role: 'planet',
+    parentId: null,
+    label,
+    labelKind,
+    title,
+    software,
+    modelName: null,
+    modelSource: null,
+    modelSizeLabel: null,
+    sizeBand: 'unknown',
+    account: null,
+    accountInferred: false,
+    status: agent.status,
+    sinceMs: agent.sinceMs,
+    sinceSource: agent.sinceMs !== null ? 'agent' : null,
+    pinned: agent.pinned,
+    focused: agent.focused,
+    unreadCompletion: agent.status === 'done',
+    currentTask: null,
+    lastAction: null,
+    lastActionAtMs: null,
+    blockedKind: null,
+    blockedRequest: null,
+    rateLabel: null,
+    intensity: null,
+    contextUsed: null,
+    contextCapacity: null,
+    cwd: pane?.cwd ?? null,
+    branch: pane?.branch ?? null,
+    workstationId: null,
+    cardKey: null,
+    cardNumber: null,
+    cardTitle: null,
+    factoryId: null,
+    moonIds: [],
+    processes: [],
+    history: [],
+  };
+
+  return {
+    body,
+    parentAddress: null,
+    machineKey,
+    rawParent: null,
+    agentSpace: agent.space,
+    spaceLabel: null,
+  };
+}

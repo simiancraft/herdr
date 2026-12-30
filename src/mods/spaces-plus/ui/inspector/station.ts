@@ -38,7 +38,7 @@ import {
   summarizeStationMetrics,
 } from '../../model/format/station.ts';
 import { formatAgeLabel } from '../../model/format/time.ts';
-import type { FactoryIndex } from '../../model/select.ts';
+import type { FactoryIndex } from '../../model/select/snapshot-index.ts';
 import type { Card, Factory, Station } from '../../model/types.ts';
 import { INSPECTOR_W } from '../layout.ts';
 import { ISSUE_GLYPH_META } from '../meta.ts';

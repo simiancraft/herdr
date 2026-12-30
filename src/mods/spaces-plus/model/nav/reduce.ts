@@ -1,13 +1,13 @@
 /**
  * Pure navigation reducer for Spaces Plus.
- * Imports ONLY from `./state.ts`, `../factory/routes.ts`, `../select.ts`, and `../types.ts`;
+ * Imports ONLY from `./state.ts`, `../factory/routes.ts`, `../select/`, and `../types.ts`;
  * zero `herdr`, `gpui-kit`, or `gpui-base` dependencies so `bun test` runs cleanly.
  */
 
 import { stepStationExitStart } from '../factory/layout.ts';
 import { defaultCollapsedPhases } from '../factory/routes.ts';
-import type { SnapshotIndex } from '../select.ts';
-import { activeFactory } from '../select.ts';
+import { activeFactory } from '../select/selection.ts';
+import type { SnapshotIndex } from '../select/snapshot-index.ts';
 import type { SpacesPlusSnapshot } from '../types.ts';
 import type { Camera, NavAction, NavState } from './state.ts';
 import {

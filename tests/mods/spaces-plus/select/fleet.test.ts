@@ -1,0 +1,734 @@
+import { describe, expect, test } from 'bun:test';
+import {
+  areAllHostsOffline,
+  blockedHelpersBelow,
+  contextBand,
+  countLiveWorkingBodies,
+  hasWaitingInSubtree,
+  isAttentionItemHostOffline,
+  isHostOffline,
+  isMachineAttentionLastKnown,
+  isSystemAttentionLastKnown,
+  orderedBodies,
+  sampleBodiesWithCap,
+  sampleWithPriority,
+  scanEmphasis,
+  summarizeBodies,
+  summarizeHelpersBelow,
+  summarizeMachineAttentionOffline,
+} from '../../../../src/mods/spaces-plus/model/select/fleet.ts';
+import { indexSnapshot } from '../../../../src/mods/spaces-plus/model/select/snapshot-index.ts';
+import type {
+  Body,
+  Machine,
+  SpacesPlusSnapshot,
+  System,
+} from '../../../../src/mods/spaces-plus/model/types.ts';
+import { makeBody, makeSnapshot } from './fixtures.ts';
+
+describe('summarizeBodies', () => {
+  test('counts total, working, attention (blocked), and moons in one pass', () => {
+    const bodies: Body[] = [
+      makeBody({ id: 'b1', address: 't1', status: 'working', role: 'planet' }),
+      makeBody({ id: 'b2', address: 't2', status: 'blocked', role: 'planet' }),
+      makeBody({ id: 'b3', address: 't3', status: 'working', role: 'moon', parentId: 'b1' }),
+      makeBody({ id: 'b4', address: 't4', status: 'blocked', role: 'moon', parentId: 'b1' }),
+      makeBody({ id: 'b5', address: 't5', status: 'error', role: 'planet' }),
+      makeBody({ id: 'b6', address: 't6', status: 'done', role: 'planet' }),
+      makeBody({ id: 'b7', address: 't7', status: 'idle', role: 'moon', parentId: 'b2' }),
+    ];
+
+    expect(summarizeBodies(bodies)).toEqual({
+      total: 7,
+      working: 2,
+      attention: 2,
+      moons: 3,
+    });
+  });
+
+  test('returns zeros for empty input', () => {
+    expect(summarizeBodies([])).toEqual({
+      total: 0,
+      working: 0,
+      attention: 0,
+      moons: 0,
+    });
+  });
+});
+
+describe('orderedBodies', () => {
+  test('orders pinned first, then status priority, then oldest sinceMs, then address', () => {
+    const input: Body[] = [
+      makeBody({ id: 'idle-b', address: 't9', status: 'idle', sinceMs: 100 }),
+      makeBody({ id: 'work-null', address: 't8', status: 'working', sinceMs: null }),
+      makeBody({ id: 'work-new', address: 't7', status: 'working', sinceMs: 500 }),
+      makeBody({ id: 'work-old-b', address: 't6', status: 'working', sinceMs: 200 }),
+      makeBody({ id: 'work-old-a', address: 't2', status: 'working', sinceMs: 200 }),
+      makeBody({ id: 'done-1', address: 't5', status: 'done', sinceMs: 900 }),
+      makeBody({ id: 'err-1', address: 't4', status: 'error', sinceMs: 800 }),
+      makeBody({ id: 'blk-new', address: 't3', status: 'blocked', sinceMs: 400 }),
+      makeBody({ id: 'blk-old', address: 't1', status: 'blocked', sinceMs: 150 }),
+      makeBody({ id: 'pin-idle', address: 't10', status: 'idle', pinned: true, sinceMs: 999 }),
+      makeBody({ id: 'pin-blk', address: 't11', status: 'blocked', pinned: true, sinceMs: 999 }),
+      makeBody({
+        id: 'null-pin-blk',
+        address: 't0',
+        status: 'blocked',
+        pinned: null,
+        sinceMs: 100,
+      }),
+    ];
+
+    const result = orderedBodies(input);
+    expect(result.map((b) => b.id)).toEqual([
+      'pin-blk',
+      'pin-idle',
+      'null-pin-blk',
+      'blk-old',
+      'blk-new',
+      'err-1',
+      'done-1',
+      'work-old-a',
+      'work-old-b',
+      'work-new',
+      'work-null',
+      'idle-b',
+    ]);
+    // Input array is not mutated.
+    expect(input[0]?.id).toBe('idle-b');
+  });
+});
+
+describe('sampleWithPriority', () => {
+  test('keeps priority items at positions 10..15 in membership while preserving stable display order', () => {
+    const items = Array.from({ length: 16 }, (_, idx) => ({
+      id: idx,
+      blocked: idx >= 10 && idx <= 15,
+    }));
+
+    const { shown, remainder } = sampleWithPriority(items, 9, (item) => item.blocked);
+
+    // 3 regular slots (0, 1, 2) + 6 priority slots (10..15), emitted in stable input order
+    expect(shown.map((i) => i.id)).toEqual([0, 1, 2, 10, 11, 12, 13, 14, 15]);
+    expect(remainder).toBe(7);
+    expect(shown.length + remainder).toBe(items.length);
+  });
+
+  test('grows cap to keep all protected items when selected + priority exceed limit while preserving stable order', () => {
+    const items = Array.from({ length: 12 }, (_, idx) => ({
+      id: idx,
+      priority: idx >= 2 && idx <= 9,
+      selected: idx === 11,
+    }));
+
+    const { shown, remainder } = sampleWithPriority(items, 5, (item) => item.priority, {
+      isSelected: (item) => item.selected,
+    });
+    expect(shown.map((i) => i.id)).toEqual([2, 3, 4, 5, 6, 7, 8, 9, 11]);
+    expect(remainder).toBe(3);
+    expect(shown.length + remainder).toBe(items.length);
+  });
+
+  test('display order is identical before and after selecting each member or changing status', () => {
+    const bodies: Body[] = [
+      makeBody({ id: 'b-0', address: 't0', status: 'working', sinceMs: 30_000 }),
+      makeBody({ id: 'b-1', address: 't1', status: 'blocked', sinceMs: 10_000 }),
+      makeBody({ id: 'b-2', address: 't2', status: 'idle', sinceMs: 20_000 }),
+      makeBody({ id: 'b-3', address: 't3', status: 'done', sinceMs: 5_000 }),
+    ];
+
+    const baselineOrder = sampleBodiesWithCap(bodies, 12, null).shown.map((b) => b.id);
+    expect(baselineOrder).toEqual(['b-0', 'b-1', 'b-2', 'b-3']);
+
+    // Selecting any member never changes display order
+    for (const body of bodies) {
+      expect(sampleBodiesWithCap(bodies, 12, body.id).shown.map((b) => b.id)).toEqual(
+        baselineOrder,
+      );
+    }
+
+    // Status change (b-2 goes blocked) never changes display order either
+    const mutatedStatus = bodies.map((b) =>
+      b.id === 'b-2' ? { ...b, status: 'blocked' as const } : b,
+    );
+    expect(sampleBodiesWithCap(mutatedStatus, 12, 'b-3').shown.map((b) => b.id)).toEqual(
+      baselineOrder,
+    );
+  });
+
+  test('sampleBodiesWithCap protects selected, blocked, and error membership in stable order, growing past cap when needed', () => {
+    const bodies: Body[] = Array.from({ length: 22 }, (_, idx) =>
+      makeBody({
+        id: `b-${idx}`,
+        address: `t${idx}`,
+        status: idx < 15 ? 'blocked' : idx === 15 ? 'error' : 'working',
+        sinceMs: idx === 0 ? null : 10_000 + (22 - idx) * 1_000,
+      }),
+    );
+
+    // Selected working body at index 20 with 16 blocked/error bodies (including null sinceMs at b-0) and cap 12:
+    // cap grows to 17 so neither selected nor any blocked/error body is dropped, in stable input order.
+    const overflow = sampleBodiesWithCap(bodies, 12, 'b-20');
+    expect(overflow.shown).toHaveLength(17);
+    expect(overflow.remainder).toBe(5);
+    expect(overflow.shown.map((b) => b.id)).toEqual([
+      ...Array.from({ length: 16 }, (_, k) => `b-${k}`),
+      'b-20',
+    ]);
+
+    // Within cap: 3 blocked + 1 selected working body + earliest regular bodies up to limit 12, all in stable order.
+    const subset: Body[] = Array.from({ length: 20 }, (_, idx) =>
+      makeBody({
+        id: `s-${idx}`,
+        address: `u${idx}`,
+        status: idx === 12 || idx === 14 || idx === 16 ? 'blocked' : 'working',
+        sinceMs: idx === 12 ? null : 10_000 + (20 - idx) * 1_000,
+      }),
+    );
+    const bounded = sampleBodiesWithCap(subset, 12, 's-19');
+    expect(bounded.shown).toHaveLength(12);
+    expect(bounded.remainder).toBe(8);
+    expect(bounded.shown.map((b) => b.id)).toEqual([
+      's-0',
+      's-1',
+      's-2',
+      's-3',
+      's-4',
+      's-5',
+      's-6',
+      's-7',
+      's-12',
+      's-14',
+      's-16',
+      's-19',
+    ]);
+    // Selecting an already-visible member keeps the exact same shown list and order
+    expect(sampleBodiesWithCap(subset, 12, 's-14').shown.map((b) => b.id)).toEqual([
+      's-0',
+      's-1',
+      's-2',
+      's-3',
+      's-4',
+      's-5',
+      's-6',
+      's-7',
+      's-8',
+      's-12',
+      's-14',
+      's-16',
+    ]);
+  });
+
+  test('preserves original order when all items fit within limit', () => {
+    const items = ['a', 'b', 'c', 'd'];
+    const { shown, remainder } = sampleWithPriority(items, 10, (x) => x === 'd');
+    expect(shown).toEqual(['a', 'b', 'c', 'd']);
+    expect(remainder).toBe(0);
+  });
+
+  test('handles limit <= 0 and empty arrays', () => {
+    expect(sampleWithPriority([1, 2, 3], 0, () => true)).toEqual({ shown: [], remainder: 3 });
+    expect(sampleWithPriority([1, 2, 3], -5, () => true)).toEqual({ shown: [], remainder: 3 });
+    expect(sampleWithPriority([], 9, () => true)).toEqual({ shown: [], remainder: 0 });
+  });
+});
+
+describe('contextBand', () => {
+  test('classifies ok, warm, and full at exact 0.65 and 0.85 boundaries', () => {
+    expect(contextBand(0, 100)).toBe('ok');
+    expect(contextBand(64, 100)).toBe('ok');
+    expect(contextBand(649, 1000)).toBe('ok');
+    expect(contextBand(65, 100)).toBe('warm');
+    expect(contextBand(84, 100)).toBe('warm');
+    expect(contextBand(849, 1000)).toBe('warm');
+    expect(contextBand(85, 100)).toBe('full');
+    expect(contextBand(100, 100)).toBe('full');
+    expect(contextBand(120, 100)).toBe('full');
+  });
+
+  test('returns unknown for null, non-positive capacity, negative used, or non-finite values', () => {
+    expect(contextBand(null, 100)).toBe('unknown');
+    expect(contextBand(50, null)).toBe('unknown');
+    expect(contextBand(null, null)).toBe('unknown');
+    expect(contextBand(50, 0)).toBe('unknown');
+    expect(contextBand(50, -10)).toBe('unknown');
+    expect(contextBand(-1, 100)).toBe('unknown');
+    expect(contextBand(Number.NaN, 100)).toBe('unknown');
+    expect(contextBand(50, Number.POSITIVE_INFINITY)).toBe('unknown');
+  });
+});
+
+describe('scanEmphasis', () => {
+  test('emphasizes blocked, error, or blocked-moon bodies in attention scan', () => {
+    const working = makeBody({ id: 'w', address: 't1', status: 'working' });
+    const blocked = makeBody({ id: 'b', address: 't2', status: 'blocked' });
+    const errored = makeBody({ id: 'e', address: 't3', status: 'error' });
+
+    expect(scanEmphasis('attention', working, false)).toBe(0.34);
+    expect(scanEmphasis('attention', working, true)).toBe(1);
+    expect(scanEmphasis('attention', blocked, false)).toBe(1);
+    expect(scanEmphasis('attention', errored, false)).toBe(1);
+  });
+
+  test('emphasizes high-context bodies (>= 0.7) and softens unknown/low in context scan', () => {
+    const unknown = makeBody({ id: 'u', address: 't1', contextUsed: null, contextCapacity: null });
+    const zeroCap = makeBody({ id: 'z', address: 't2', contextUsed: 10, contextCapacity: 0 });
+    const low = makeBody({ id: 'l', address: 't3', contextUsed: 69, contextCapacity: 100 });
+    const high = makeBody({ id: 'h', address: 't4', contextUsed: 70, contextCapacity: 100 });
+
+    expect(scanEmphasis('context', unknown, false)).toBe(0.55);
+    expect(scanEmphasis('context', zeroCap, false)).toBe(0.55);
+    expect(scanEmphasis('context', low, false)).toBe(0.5);
+    expect(scanEmphasis('context', high, false)).toBe(1);
+  });
+
+  test('returns 1 for non-filtering scan modes', () => {
+    const body = makeBody({ id: 'w', address: 't1', status: 'idle' });
+    expect(scanEmphasis('activity', body, false)).toBe(1);
+    expect(scanEmphasis('communication', body, false)).toBe(1);
+    expect(scanEmphasis('consumption', body, false)).toBe(1);
+    expect(scanEmphasis('ownership', body, false)).toBe(1);
+  });
+});
+
+describe('hasWaitingInSubtree and blockedHelpersBelow', () => {
+  test('turns the waiting mark on for a planet when a helper of a helper (or any descendant) is blocked, and off when none are blocked', () => {
+    const planet = makeBody({ id: 'p-1', address: 't1', role: 'planet', status: 'working' });
+    const helper = makeBody({
+      id: 'm-1',
+      address: 't2',
+      role: 'moon',
+      parentId: 'p-1',
+      status: 'working',
+    });
+    const grandchildBlocked = makeBody({
+      id: 'm-2',
+      address: 't3',
+      role: 'moon',
+      parentId: 'm-1',
+      status: 'blocked',
+    });
+    const quietPlanet = makeBody({ id: 'p-2', address: 't4', role: 'planet', status: 'working' });
+    const quietHelper = makeBody({
+      id: 'm-3',
+      address: 't5',
+      role: 'moon',
+      parentId: 'p-2',
+      status: 'working',
+    });
+    const quietGrandchild = makeBody({
+      id: 'm-4',
+      address: 't6',
+      role: 'moon',
+      parentId: 'm-3',
+      status: 'idle',
+    });
+    const blockedPlanetAlone = makeBody({
+      id: 'p-3',
+      address: 't7',
+      role: 'planet',
+      status: 'blocked',
+    });
+
+    const snap = {
+      ...makeSnapshot(),
+      bodies: [
+        planet,
+        helper,
+        grandchildBlocked,
+        quietPlanet,
+        quietHelper,
+        quietGrandchild,
+        blockedPlanetAlone,
+      ],
+    };
+    const idx = indexSnapshot(snap);
+
+    // Grandchild blocked: planet, intermediate helper, and grandchild all report waiting = true
+    expect(hasWaitingInSubtree(planet, idx)).toBe(true);
+    expect(hasWaitingInSubtree(helper, idx)).toBe(true);
+    expect(hasWaitingInSubtree(grandchildBlocked, idx)).toBe(true);
+    expect(blockedHelpersBelow(planet.id, idx).map((b) => b.id)).toEqual(['m-2']);
+    expect(blockedHelpersBelow(helper.id, idx).map((b) => b.id)).toEqual(['m-2']);
+    expect(blockedHelpersBelow(grandchildBlocked.id, idx)).toEqual([]);
+
+    // None blocked in subtree: mark off at every level
+    expect(hasWaitingInSubtree(quietPlanet, idx)).toBe(false);
+    expect(hasWaitingInSubtree(quietHelper, idx)).toBe(false);
+    expect(hasWaitingInSubtree(quietGrandchild, idx)).toBe(false);
+    expect(blockedHelpersBelow(quietPlanet.id, idx)).toEqual([]);
+
+    // Blocked planet with no helpers: mark on, no blocked helpers below
+    expect(hasWaitingInSubtree(blockedPlanetAlone, idx)).toBe(true);
+    expect(blockedHelpersBelow(blockedPlanetAlone.id, idx)).toEqual([]);
+
+    // sampleBodiesWithCap protects a working planet past the cap when its grandchild helper is blocked
+    const filler = Array.from({ length: 14 }, (_, i) =>
+      makeBody({ id: `fill-${i}`, address: `tf-${i}`, role: 'planet', status: 'working' }),
+    );
+    const capped = sampleBodiesWithCap([...filler, planet], 12, null, idx);
+    expect(capped.shown.some((b) => b.id === 'p-1')).toBe(true);
+
+    // Cycle safety: cyclic moonsByParent terminates cleanly without infinite loop
+    const cycleA = makeBody({
+      id: 'cyc-a',
+      address: 'tc-a',
+      role: 'moon',
+      parentId: 'cyc-b',
+      status: 'working',
+    });
+    const cycleB = makeBody({
+      id: 'cyc-b',
+      address: 'tc-b',
+      role: 'moon',
+      parentId: 'cyc-a',
+      status: 'working',
+    });
+    const cycleIdx = {
+      moonsByParent: new Map<string, readonly Body[]>([
+        ['cyc-a', [cycleB]],
+        ['cyc-b', [cycleA]],
+      ]),
+    };
+    expect(hasWaitingInSubtree(cycleA, cycleIdx)).toBe(false);
+    expect(blockedHelpersBelow('cyc-a', cycleIdx)).toEqual([]);
+    expect(summarizeHelpersBelow('cyc-a', cycleIdx)).toEqual({
+      total: 1,
+      direct: 1,
+      blocked: [],
+    });
+  });
+
+  test('Review 8 step 5 (S5): summarizeHelpersBelow counts every descendant once for planets and intermediate moons so planet totals sum to system moonCount', () => {
+    const planetA = makeBody({ id: 'p-a', address: 't1', role: 'planet', status: 'working' });
+    const moonA1 = makeBody({
+      id: 'm-a1',
+      address: 't2',
+      role: 'moon',
+      parentId: 'p-a',
+      status: 'working',
+    });
+    const grandchildA2 = makeBody({
+      id: 'm-a2',
+      address: 't3',
+      role: 'moon',
+      parentId: 'm-a1',
+      status: 'blocked',
+    });
+    const greatGrandchildA3 = makeBody({
+      id: 'm-a3',
+      address: 't4',
+      role: 'moon',
+      parentId: 'm-a2',
+      status: 'idle',
+    });
+    const planetB = makeBody({ id: 'p-b', address: 't5', role: 'planet', status: 'idle' });
+    const moonB1 = makeBody({
+      id: 'm-b1',
+      address: 't6',
+      role: 'moon',
+      parentId: 'p-b',
+      status: 'working',
+    });
+
+    const baseSnap = makeSnapshot();
+    const firstSys = baseSnap.systems[0];
+    if (!firstSys) throw new Error('expected base system');
+    const sysAlpha: System = {
+      ...firstSys,
+      planetIds: ['p-a', 'p-b'],
+      moonCount: 4,
+    };
+    const snap: SpacesPlusSnapshot = {
+      ...baseSnap,
+      systems: [sysAlpha],
+      bodies: [planetA, moonA1, grandchildA2, greatGrandchildA3, planetB, moonB1],
+    };
+    const idx = indexSnapshot(snap);
+
+    // Planet A: 3 total descendants (m-a1, m-a2, m-a3), 1 direct (m-a1), 1 blocked (m-a2)
+    const sumA = summarizeHelpersBelow('p-a', idx);
+    expect(sumA.total).toBe(3);
+    expect(sumA.direct).toBe(1);
+    expect(sumA.blocked.map((b) => b.id)).toEqual(['m-a2']);
+
+    // Intermediate moon m-a1: 2 total descendants (m-a2, m-a3), 1 direct (m-a2), 1 blocked (m-a2)
+    const sumA1 = summarizeHelpersBelow('m-a1', idx);
+    expect(sumA1.total).toBe(2);
+    expect(sumA1.direct).toBe(1);
+    expect(sumA1.blocked.map((b) => b.id)).toEqual(['m-a2']);
+
+    // Planet B: 1 total, 1 direct, 0 blocked
+    const sumB = summarizeHelpersBelow('p-b', idx);
+    expect(sumB).toEqual({ total: 1, direct: 1, blocked: [] });
+
+    // Sum of all planets' descendant helper counts equals sys.moonCount
+    const peers = idx.peersBySystem.get(sysAlpha.id) ?? [];
+    const summedMoons = peers.reduce((acc, p) => acc + summarizeHelpersBelow(p.id, idx).total, 0);
+    expect(summedMoons).toBe(sysAlpha.moonCount);
+  });
+
+  test('Review 9 step 2 (S1 + M3): countLiveWorkingBodies excludes offline-hosted bodies in both rail and system pills, and Last known follows host everywhere regardless of badge machine state', () => {
+    const onlineMachine: Machine = {
+      id: 'm-online',
+      machineKey: null,
+      displayName: 'Online',
+      connection: 'connected',
+      lastSeenMs: 1000,
+      gpuUtilization: null,
+      systemIds: ['sys-online'],
+      workingCount: 1,
+      attentionCount: 1,
+      totalAgents: 1,
+    };
+    const offlineMachine: Machine = {
+      id: 'm-offline',
+      machineKey: 'offline',
+      displayName: 'Offline',
+      connection: 'offline',
+      lastSeenMs: 500,
+      gpuUtilization: null,
+      systemIds: ['sys-offline', 'sys-offline-b'],
+      workingCount: 2,
+      attentionCount: 1,
+      totalAgents: 3,
+    };
+    const loadingMachine: Machine = {
+      id: 'm-loading',
+      machineKey: 'loading',
+      displayName: 'Loading',
+      connection: 'loading',
+      lastSeenMs: null,
+      gpuUtilization: null,
+      systemIds: ['sys-loading'],
+      workingCount: 1,
+      attentionCount: 1,
+      totalAgents: 1,
+    };
+    const unknownMachine: Machine = {
+      id: 'm-unknown',
+      machineKey: 'unknown',
+      displayName: 'Unknown',
+      connection: 'unknown',
+      lastSeenMs: null,
+      gpuUtilization: null,
+      systemIds: ['sys-unknown'],
+      workingCount: 1,
+      attentionCount: 1,
+      totalAgents: 1,
+    };
+    const machines: Machine[] = [onlineMachine, offlineMachine, loadingMachine, unknownMachine];
+    const sysOnline: System = {
+      id: 'sys-online',
+      machineId: 'm-online',
+      machineName: 'Online',
+      name: 'OnlineSys',
+      named: true,
+      unassigned: false,
+      folder: null,
+      branch: null,
+      active: true,
+      planetIds: ['b-online-work'],
+      moonCount: 1,
+      workingCount: 2,
+      attentionCount: 1,
+      recentActivity: null,
+    };
+    const sysOffline: System = {
+      id: 'sys-offline',
+      machineId: 'm-offline',
+      machineName: 'Offline',
+      name: 'OfflineSys',
+      named: true,
+      unassigned: false,
+      folder: null,
+      branch: null,
+      active: false,
+      planetIds: [],
+      moonCount: 0,
+      workingCount: 0,
+      attentionCount: 1,
+      recentActivity: null,
+    };
+    const sysOfflineB: System = {
+      id: 'sys-offline-b',
+      machineId: 'm-offline',
+      machineName: 'Offline',
+      name: 'OfflineSysB',
+      named: true,
+      unassigned: false,
+      folder: null,
+      branch: null,
+      active: false,
+      planetIds: [],
+      moonCount: 0,
+      workingCount: 0,
+      attentionCount: 1,
+      recentActivity: null,
+    };
+    const sysLoading: System = {
+      id: 'sys-loading',
+      machineId: 'm-loading',
+      machineName: 'Loading',
+      name: 'LoadingSys',
+      named: true,
+      unassigned: false,
+      folder: null,
+      branch: null,
+      active: false,
+      planetIds: [],
+      moonCount: 0,
+      workingCount: 0,
+      attentionCount: 1,
+      recentActivity: null,
+    };
+    const sysUnknown: System = {
+      id: 'sys-unknown',
+      machineId: 'm-unknown',
+      machineName: 'Unknown',
+      name: 'UnknownSys',
+      named: true,
+      unassigned: false,
+      folder: null,
+      branch: null,
+      active: false,
+      planetIds: [],
+      moonCount: 0,
+      workingCount: 0,
+      attentionCount: 1,
+      recentActivity: null,
+    };
+    const systems: System[] = [sysOnline, sysOffline, sysOfflineB, sysLoading, sysUnknown];
+
+    // Working bodies: connected planet + offline-hosted helper placed in sys-online, plus loading + unknown
+    const bodies: Body[] = [
+      makeBody({
+        id: 'b-online-work',
+        address: 't1',
+        machineId: 'm-online',
+        systemId: 'sys-online',
+        status: 'working',
+      }),
+      makeBody({
+        id: 'b-offline-helper',
+        address: 'offline/t2',
+        machineId: 'm-offline',
+        systemId: 'sys-online',
+        role: 'moon',
+        parentId: 'b-online-work',
+        status: 'working',
+      }),
+      makeBody({
+        id: 'b-loading-work',
+        address: 'loading/t1',
+        machineId: 'm-loading',
+        systemId: 'sys-loading',
+        status: 'working',
+      }),
+      makeBody({
+        id: 'b-unknown-work',
+        address: 'unknown/t1',
+        machineId: 'm-unknown',
+        systemId: 'sys-unknown',
+        status: 'working',
+      }),
+    ];
+    const idx = indexSnapshot({ ...makeSnapshot(), machines, systems, bodies });
+
+    // Shared countLiveWorkingBodies excludes offline-hosted bodies in BOTH rail total and system pill
+    expect(countLiveWorkingBodies(bodies, idx)).toBe(3);
+    expect(countLiveWorkingBodies(idx.bodiesBySystem.get('sys-online') ?? [], idx)).toBe(1);
+    expect(isHostOffline({ machineId: 'm-online' }, idx)).toBe(false);
+    expect(isHostOffline({ machineId: 'm-offline' }, idx)).toBe(true);
+
+    // Step 2d: areAllHostsOffline for planet helper pill (all offline -> true; mixed or empty -> false)
+    expect(areAllHostsOffline([], idx)).toBe(false);
+    expect(areAllHostsOffline([{ machineId: 'm-offline' }], idx)).toBe(true);
+    expect(areAllHostsOffline([{ machineId: 'm-offline' }, { machineId: 'm-online' }], idx)).toBe(
+      false,
+    );
+    expect(areAllHostsOffline([{ machineId: 'm-loading' }], idx)).toBe(false);
+    expect(areAllHostsOffline([{ machineId: 'm-unknown' }], idx)).toBe(false);
+
+    // S1 mirror case: Host offline, placed on CONNECTED machine/system -> Last known on item, machine, AND system!
+    const hostOfflineOnOnline = { machineId: 'm-offline', systemId: 'sys-online' };
+    expect(isAttentionItemHostOffline(hostOfflineOnOnline, idx)).toBe(true);
+    expect(isMachineAttentionLastKnown(onlineMachine, [hostOfflineOnOnline], idx)).toBe(true);
+    expect(isSystemAttentionLastKnown(sysOnline, [hostOfflineOnOnline], idx)).toBe(true);
+    expect(summarizeMachineAttentionOffline(onlineMachine, [hostOfflineOnOnline], idx)).toEqual({
+      counted: 1,
+      offlineHostCount: 1,
+      allOffline: true,
+      mixed: false,
+    });
+
+    // Case 2: Host connected, placed system on offline machine -> LIVE on item, plain on offline machine + system
+    const hostOnlineOnOffline = { machineId: 'm-online', systemId: 'sys-offline' };
+    expect(isAttentionItemHostOffline(hostOnlineOnOffline, idx)).toBe(false);
+    expect(isMachineAttentionLastKnown(offlineMachine, [hostOnlineOnOffline], idx)).toBe(false);
+    expect(isSystemAttentionLastKnown(sysOffline, [hostOnlineOnOffline], idx)).toBe(false);
+
+    // Case 3: Both host and placed system offline -> Last known on item, machine, and system
+    const bothOffline = { machineId: 'm-offline', systemId: 'sys-offline' };
+    expect(isAttentionItemHostOffline(bothOffline, idx)).toBe(true);
+    expect(isMachineAttentionLastKnown(offlineMachine, [bothOffline], idx)).toBe(true);
+    expect(isSystemAttentionLastKnown(sysOffline, [bothOffline], idx)).toBe(true);
+
+    // Mixed (1 offline host + 2 live hosts): badge stays plain, summary reports mixed 1 of 3
+    const mixedQueue = [
+      bothOffline,
+      hostOnlineOnOffline,
+      { machineId: 'm-loading', systemId: 'sys-offline' },
+    ];
+    expect(
+      summarizeMachineAttentionOffline({ ...offlineMachine, attentionCount: 3 }, mixedQueue, idx),
+    ).toEqual({
+      counted: 3,
+      offlineHostCount: 1,
+      allOffline: false,
+      mixed: true,
+    });
+    expect(
+      isMachineAttentionLastKnown({ ...offlineMachine, attentionCount: 3 }, mixedQueue, idx),
+    ).toBe(false);
+    expect(isSystemAttentionLastKnown({ ...sysOffline, attentionCount: 3 }, mixedQueue, idx)).toBe(
+      false,
+    );
+
+    // Offline machine with zero attentionCount is never Last known
+    expect(
+      summarizeMachineAttentionOffline({ ...offlineMachine, attentionCount: 0 }, [], idx),
+    ).toEqual({
+      counted: 0,
+      offlineHostCount: 0,
+      allOffline: false,
+      mixed: false,
+    });
+
+    // Review 9 gap 5: a live-hosted request in sys-offline-b must NOT flip sys-offline's Last known off
+    const liveInOtherSys = { machineId: 'm-online', systemId: 'sys-offline-b' };
+    expect(isSystemAttentionLastKnown(sysOffline, [bothOffline, liveInOtherSys], idx)).toBe(true);
+    expect(isSystemAttentionLastKnown(sysOfflineB, [bothOffline, liveInOtherSys], idx)).toBe(false);
+
+    // Host online, placed system on unknown machine -> live on item and plain on unknown machine
+    const hostOnlineOnUnknown = { machineId: 'm-online', systemId: 'sys-unknown' };
+    expect(isAttentionItemHostOffline(hostOnlineOnUnknown, idx)).toBe(false);
+    expect(isMachineAttentionLastKnown(unknownMachine, [hostOnlineOnUnknown], idx)).toBe(false);
+
+    // Loading and unknown hosts are NOT offline / NOT Last known
+    const hostLoading = { machineId: 'm-loading', systemId: 'sys-loading' };
+    const hostUnknown = { machineId: 'm-unknown', systemId: 'sys-unknown' };
+    const hostLoadingOnOffline = { machineId: 'm-loading', systemId: 'sys-offline' };
+    const hostUnknownOnOffline = { machineId: 'm-unknown', systemId: 'sys-offline' };
+    expect(isAttentionItemHostOffline(hostLoading, idx)).toBe(false);
+    expect(isAttentionItemHostOffline(hostUnknown, idx)).toBe(false);
+    expect(isAttentionItemHostOffline(hostLoadingOnOffline, idx)).toBe(false);
+    expect(isAttentionItemHostOffline(hostUnknownOnOffline, idx)).toBe(false);
+    expect(isMachineAttentionLastKnown(loadingMachine, [hostLoading], idx)).toBe(false);
+    expect(isMachineAttentionLastKnown(unknownMachine, [hostUnknown], idx)).toBe(false);
+    expect(isMachineAttentionLastKnown(offlineMachine, [hostLoadingOnOffline], idx)).toBe(false);
+    expect(isMachineAttentionLastKnown(offlineMachine, [hostUnknownOnOffline], idx)).toBe(false);
+    expect(isSystemAttentionLastKnown(sysOffline, [hostLoadingOnOffline], idx)).toBe(false);
+    expect(isSystemAttentionLastKnown(sysOffline, [hostUnknownOnOffline], idx)).toBe(false);
+  });
+});

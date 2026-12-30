@@ -1,0 +1,273 @@
+/**
+ * Pure O(1) lookup indexes, groupings, and sorted projections over a `SpacesPlusSnapshot`.
+ * Imports ONLY `../family.ts`, `../types.ts`, and `./fleet.ts` (zero `herdr` or `gpui-kit` deps).
+ */
+
+import { cardIdentityKey } from '../family.ts';
+import type {
+  Body,
+  Card,
+  ExchangeItem,
+  Factory,
+  Machine,
+  SpacesPlusSnapshot,
+  Station,
+  System,
+  TimelineEvent,
+  WorkstationItem,
+} from '../types.ts';
+import { orderedBodies } from './fleet.ts';
+
+export interface FactoryIndex {
+  stationById: ReadonlyMap<string, Station>;
+  cardById: ReadonlyMap<string, Card>;
+  /** Keyed by canonical `owner/repo#n` identity (`cardIdentityKey`) so multi-repo boards never collide. */
+  cardByKey: ReadonlyMap<string, Card>;
+  /** O(1) pre-resolved cards per station id (eliminates quadratic `.find` scans on large lanes). */
+  cardsByStation: ReadonlyMap<string, readonly Card[]>;
+  unclassifiedCards: readonly Card[];
+  /** Pre-lowercased searchable text per card id (computed once when snapshot builds). */
+  cardSearchText: ReadonlyMap<string, string>;
+  /** Issue/PR numbers shared by two or more distinct repositories on this board. */
+  ambiguousNumbers: ReadonlySet<number>;
+}
+
+interface RemoteHelperEntry {
+  helper: Body;
+  planet: Body;
+  system: System | null;
+}
+
+export interface SnapshotIndex {
+  machineById: ReadonlyMap<string, Machine>;
+  systemById: ReadonlyMap<string, System>;
+  systemsByMachine: ReadonlyMap<string, readonly System[]>;
+  bodyById: ReadonlyMap<string, Body>;
+  moonsByParent: ReadonlyMap<string, readonly Body[]>;
+  peersBySystem: ReadonlyMap<string, readonly Body[]>;
+  /** All bodies (planets and moons) placed in each system, for O(1) system-level counts. */
+  bodiesBySystem: ReadonlyMap<string, readonly Body[]>;
+  /** Bodies (planets or helpers) running on a machine whose placed system belongs to another machine. */
+  remoteHelpersByMachine: ReadonlyMap<string, readonly RemoteHelperEntry[]>;
+  factoryById: ReadonlyMap<string, Factory>;
+  factoryIndexById: ReadonlyMap<string, FactoryIndex>;
+  exchangeById: ReadonlyMap<string, ExchangeItem>;
+  workstationById: ReadonlyMap<string, WorkstationItem>;
+  eventById: ReadonlyMap<string, TimelineEvent>;
+  orderedBodies: readonly Body[];
+  eventsDesc: readonly TimelineEvent[];
+  eventsAsc: readonly TimelineEvent[];
+}
+
+function buildCardSearchText(card: Card): string {
+  const parts: string[] = [];
+  if (card.repository !== null) {
+    parts.push(card.repository);
+  }
+  if (card.number !== null) {
+    parts.push(`#${card.number}`);
+  } else if (card.itemType === 'draft') {
+    parts.push('draft');
+  }
+  parts.push(card.title);
+  if (card.waitReason !== null) parts.push(card.waitReason);
+  if (card.discrepancy !== null) parts.push(card.discrepancy);
+  return parts.join(' ').toLowerCase();
+}
+
+function indexFactory(factory: Factory): FactoryIndex {
+  const stationById = new Map<string, Station>();
+  for (const station of factory.stations) {
+    stationById.set(station.id, station);
+  }
+
+  const cardById = new Map<string, Card>();
+  const cardByKey = new Map<string, Card>();
+  const cardSearchText = new Map<string, string>();
+  const reposByNumber = new Map<number, Set<string>>();
+  for (const card of factory.cards) {
+    cardById.set(card.id, card);
+    const key = cardIdentityKey(card);
+    if (key !== null && !cardByKey.has(key)) {
+      cardByKey.set(key, card);
+    }
+    cardSearchText.set(card.id, buildCardSearchText(card));
+    if (card.number !== null && card.repository !== null) {
+      const repo = card.repository.trim().toLowerCase();
+      if (repo.length > 0) {
+        let repos = reposByNumber.get(card.number);
+        if (repos === undefined) {
+          repos = new Set<string>();
+          reposByNumber.set(card.number, repos);
+        }
+        repos.add(repo);
+      }
+    }
+  }
+  const ambiguousNumbers = new Set<number>();
+  for (const [num, repos] of reposByNumber) {
+    if (repos.size > 1) {
+      ambiguousNumbers.add(num);
+    }
+  }
+
+  const cardsByStation = new Map<string, Card[]>();
+  for (const station of factory.stations) {
+    const resolved: Card[] = [];
+    for (const cardId of station.cardIds) {
+      const card = cardById.get(cardId);
+      if (card !== undefined) {
+        resolved.push(card);
+      }
+    }
+    cardsByStation.set(station.id, resolved);
+  }
+
+  const unclassifiedCards: Card[] = [];
+  for (const cardId of factory.unclassifiedCardIds) {
+    const card = cardById.get(cardId);
+    if (card !== undefined) {
+      unclassifiedCards.push(card);
+    }
+  }
+
+  return {
+    stationById,
+    cardById,
+    cardByKey,
+    cardsByStation,
+    unclassifiedCards,
+    cardSearchText,
+    ambiguousNumbers,
+  };
+}
+
+/** Builds all lookup maps, groupings, and sorted lists in single linear passes (zero quadratic scans). */
+export function indexSnapshot(snapshot: SpacesPlusSnapshot): SnapshotIndex {
+  const machineById = new Map<string, Machine>();
+  for (const machine of snapshot.machines) {
+    machineById.set(machine.id, machine);
+  }
+
+  const systemById = new Map<string, System>();
+  const systemsByMachine = new Map<string, System[]>();
+  for (const system of snapshot.systems) {
+    systemById.set(system.id, system);
+    const group = systemsByMachine.get(system.machineId);
+    if (group !== undefined) {
+      group.push(system);
+    } else {
+      systemsByMachine.set(system.machineId, [system]);
+    }
+  }
+
+  const bodyById = new Map<string, Body>();
+  const moonsByParent = new Map<string, Body[]>();
+  const peersBySystem = new Map<string, Body[]>();
+  const bodiesBySystem = new Map<string, Body[]>();
+  for (const body of snapshot.bodies) {
+    bodyById.set(body.id, body);
+    const sysBodies = bodiesBySystem.get(body.systemId);
+    if (sysBodies !== undefined) {
+      sysBodies.push(body);
+    } else {
+      bodiesBySystem.set(body.systemId, [body]);
+    }
+    if (body.role === 'moon' && body.parentId !== null) {
+      const moons = moonsByParent.get(body.parentId);
+      if (moons !== undefined) {
+        moons.push(body);
+      } else {
+        moonsByParent.set(body.parentId, [body]);
+      }
+    } else if (body.role === 'planet') {
+      const peers = peersBySystem.get(body.systemId);
+      if (peers !== undefined) {
+        peers.push(body);
+      } else {
+        peersBySystem.set(body.systemId, [body]);
+      }
+    }
+  }
+
+  const remoteHelpersByMachine = new Map<string, RemoteHelperEntry[]>();
+  for (const body of snapshot.bodies) {
+    let rootPlanet: Body = body;
+    if (body.role === 'moon' && body.parentId !== null) {
+      const visited = new Set<string>([body.id]);
+      while (rootPlanet.role === 'moon' && rootPlanet.parentId !== null) {
+        if (visited.has(rootPlanet.parentId)) break;
+        visited.add(rootPlanet.parentId);
+        const parent = bodyById.get(rootPlanet.parentId);
+        if (parent === undefined) break;
+        rootPlanet = parent;
+      }
+    }
+    const placedSystem = systemById.get(body.systemId) ?? null;
+    const placedMachineId = placedSystem?.machineId ?? rootPlanet.machineId;
+    if (placedMachineId !== body.machineId) {
+      const entry: RemoteHelperEntry = { helper: body, planet: rootPlanet, system: placedSystem };
+      const list = remoteHelpersByMachine.get(body.machineId);
+      if (list !== undefined) {
+        list.push(entry);
+      } else {
+        remoteHelpersByMachine.set(body.machineId, [entry]);
+      }
+    }
+  }
+
+  const factoryById = new Map<string, Factory>();
+  const factoryIndexById = new Map<string, FactoryIndex>();
+  for (const factory of snapshot.factories) {
+    factoryById.set(factory.id, factory);
+    factoryIndexById.set(factory.id, indexFactory(factory));
+  }
+
+  const exchangeById = new Map<string, ExchangeItem>();
+  for (const exchange of snapshot.exchanges) {
+    exchangeById.set(exchange.id, exchange);
+  }
+
+  const workstationById = new Map<string, WorkstationItem>();
+  for (const workstation of snapshot.workstations) {
+    workstationById.set(workstation.id, workstation);
+  }
+
+  const eventById = new Map<string, TimelineEvent>();
+  for (const event of snapshot.events) {
+    eventById.set(event.id, event);
+  }
+
+  const sortedBodies = orderedBodies(snapshot.bodies);
+  const eventsDesc = [...snapshot.events].sort((a, b) => {
+    if (a.atMs === null && b.atMs === null) return a.id.localeCompare(b.id);
+    if (a.atMs === null) return 1;
+    if (b.atMs === null) return -1;
+    return b.atMs - a.atMs || a.id.localeCompare(b.id);
+  });
+  const eventsAsc = [...snapshot.events].sort((a, b) => {
+    if (a.atMs === null && b.atMs === null) return a.id.localeCompare(b.id);
+    if (a.atMs === null) return -1;
+    if (b.atMs === null) return 1;
+    return a.atMs - b.atMs || a.id.localeCompare(b.id);
+  });
+
+  return {
+    machineById,
+    systemById,
+    systemsByMachine,
+    bodyById,
+    moonsByParent,
+    peersBySystem,
+    bodiesBySystem,
+    remoteHelpersByMachine,
+    factoryById,
+    factoryIndexById,
+    exchangeById,
+    workstationById,
+    eventById,
+    orderedBodies: sortedBodies,
+    eventsDesc,
+    eventsAsc,
+  };
+}

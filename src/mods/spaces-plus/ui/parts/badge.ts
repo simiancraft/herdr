@@ -4,7 +4,7 @@ import { div } from 'gpui-kit';
 import { formatCardRefLabel } from '../../model/family.ts';
 import { formatBodyStatusBadgeText, formatTokens } from '../../model/format/agent.ts';
 import { formatCardFlagTag, formatCardNumber } from '../../model/format/card.ts';
-import { contextBand } from '../../model/select.ts';
+import { contextBand } from '../../model/select/fleet.ts';
 import type { AgentStatus, BlockedKind, Card } from '../../model/types.ts';
 import { ISSUE_GLYPH_META, STATUS_META } from '../meta.ts';
 import type { UiTokens } from '../theme.ts';

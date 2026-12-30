@@ -9,7 +9,7 @@ import type {
   BodyActionSet,
   EventsModePresentation,
 } from '../../model/mode.ts';
-import type { SnapshotIndex } from '../../model/select.ts';
+import type { SnapshotIndex } from '../../model/select/snapshot-index.ts';
 import type { Body, SelectionTarget, SpacesPlusSnapshot } from '../../model/types.ts';
 import { INSPECTOR_W } from '../layout.ts';
 import { hairlineH } from '../parts/chrome.ts';

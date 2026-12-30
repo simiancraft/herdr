@@ -1,21 +1,16 @@
 import { describe, expect, test } from 'bun:test';
-import { formatSystemWorkingPill } from '../../../src/mods/spaces-plus/model/format/fleet.ts';
-import {
-  buildLiveSnapshot,
-  classifyTerminalInInput,
-  extractModelFromArgv,
-  parseRawAgent,
-  parseRawTerminal,
-} from '../../../src/mods/spaces-plus/model/live.ts';
+import { formatSystemWorkingPill } from '../../../../src/mods/spaces-plus/model/format/fleet.ts';
+import { parseRawTerminal } from '../../../../src/mods/spaces-plus/model/live/parse.ts';
+import { buildLiveSnapshot } from '../../../../src/mods/spaces-plus/model/live/snapshot.ts';
 import {
   eventsModePresentation,
   matchesEventFilter,
-} from '../../../src/mods/spaces-plus/model/mode.ts';
+} from '../../../../src/mods/spaces-plus/model/mode.ts';
 import {
   countLiveWorkingBodies,
-  indexSnapshot,
   summarizeWorkingBodies,
-} from '../../../src/mods/spaces-plus/model/select.ts';
+} from '../../../../src/mods/spaces-plus/model/select/fleet.ts';
+import { indexSnapshot } from '../../../../src/mods/spaces-plus/model/select/snapshot-index.ts';
 import type {
   LiveInput,
   RawAgent,
@@ -23,7 +18,7 @@ import type {
   RawPane,
   RawSpace,
   RawTerminal,
-} from '../../../src/mods/spaces-plus/model/types.ts';
+} from '../../../../src/mods/spaces-plus/model/types.ts';
 
 const NOW = 1_760_000_000_000;
 
@@ -559,63 +554,6 @@ describe('buildLiveSnapshot', () => {
     expect(finished?.unreadCompletion).toBe(true);
   });
 
-  test('extracts --model <x> and --model=<x> from argv without leaking launch commands or prompts anywhere', () => {
-    expect(extractModelFromArgv(['agent-cli', '--model', 'nova-pro', 'secret prompt text'])).toBe(
-      'nova-pro',
-    );
-    expect(extractModelFromArgv(['agent-cli', '--model=nova-lite', '--verbose'])).toBe('nova-lite');
-    expect(extractModelFromArgv(['agent-cli', '--model', '--verbose'])).toBeNull();
-    expect(extractModelFromArgv(['agent-cli', '--model='])).toBeNull();
-    expect(extractModelFromArgv(['agent-cli', '--model=-bad'])).toBeNull();
-    expect(
-      extractModelFromArgv(['agent-cli', 'fix bug with --model mentioned in prompt']),
-    ).toBeNull();
-
-    const secretPrompt = 'CONFIDENTIAL_PROMPT_DO_NOT_LEAK_XYZ';
-    const input = makeInput({
-      machines: [{ name: null, layout: 'ready' }],
-      spaces: [makeSpace({ id: 'sp-1', name: 'Lab' })],
-      terminals: [
-        makeTerminal({
-          address: 't1',
-          name: 'Analyst',
-          title: 't1',
-          status: 'working',
-          spaceLabel: 'sp-1',
-          argv: ['agent-cli', '--model', 'orion-4', '--prompt', secretPrompt],
-        }),
-        makeTerminal({
-          address: 't2',
-          name: 'Reviewer',
-          status: 'working',
-          spaceLabel: 'sp-1',
-          argv: ['agent-cli', '--model=vega-2', secretPrompt],
-        }),
-        makeTerminal({
-          address: 't3',
-          parent: 't1',
-          status: null,
-          argv: ['sh', '-c', secretPrompt],
-        }),
-      ],
-    });
-
-    const snap = buildLiveSnapshot(input, NOW);
-    const t1 = snap.bodies.find((b) => b.address === 't1');
-    const t2 = snap.bodies.find((b) => b.address === 't2');
-
-    expect(t1?.modelName).toBe('orion-4');
-    expect(t1?.modelSource).toBe('launch-command');
-    expect(t1?.title).toBeNull(); // bare address echo stripped
-
-    expect(t2?.modelName).toBe('vega-2');
-    expect(t2?.modelSource).toBe('launch-command');
-
-    const serialized = JSON.stringify(snap);
-    expect(serialized).not.toContain(secretPrompt);
-    expect(serialized).not.toContain('agent-cli');
-  });
-
   test('moons retain their own cwd rather than inheriting their parent folder', () => {
     const input = makeInput({
       machines: [{ name: null, layout: 'ready' }],
@@ -867,124 +805,6 @@ describe('buildLiveSnapshot', () => {
     expect(helper?.sinceSource).toBe('terminal');
     expect(silent?.sinceMs).toBeNull();
     expect(silent?.sinceSource).toBeNull();
-  });
-
-  test('parseRawTerminal reads report.msg, report.kind, report.app, labels, parent, status_ms, foreground.cwd, and separate foreground.argv across both shapes', () => {
-    const fromModTerminals = parseRawTerminal({
-      address: 't1',
-      state: 'live',
-      status: 'working',
-      status_ms: NOW - 360_000,
-      title: 'shell prompt title',
-      cwd: '/launch/dir',
-      report: {
-        app: 'claude-code',
-        state: 'working',
-        msg: 'Reviewing milestone 1 tests',
-        title: 'Architect session',
-      },
-      labels: { 'herdr.space': 'sp-1', 'herdr.tab': 'tb-1' },
-      argv: ['/bin/bash'],
-      foreground: { argv: ['claude', '--model', 'claude-opus-4'], cwd: '/work/demo' },
-    });
-
-    const fromHcJsonBlocked = parseRawTerminal({
-      address: 't2',
-      state: 'live',
-      status: {
-        app: 'codex',
-        state: 'blocked',
-        kind: 'permission',
-        msg: 'Allow running test suite?',
-      },
-      status_ms: NOW - 120_000,
-      labels: { 'herdr.space': 'sp-1' },
-    });
-
-    const withoutMsg = parseRawTerminal({
-      address: 't3',
-      state: 'live',
-      status: 'working',
-      status_ms: NOW - 960_000,
-      report: { app: 'codex', state: 'working' },
-      labels: { 'herdr.space': 'sp-1' },
-    });
-
-    const fromModBlockedChild = parseRawTerminal({
-      address: 't4',
-      state: 'live',
-      status: 'blocked',
-      parent: 't1',
-      status_ms: NOW - 60_000,
-      report: {
-        app: 'codex',
-        state: 'blocked',
-        kind: 'permission',
-        msg: 'Allow?',
-      },
-      labels: { 'herdr.space': 'sp-1', 'herdr.tab': 'tb-2' },
-    });
-
-    expect(fromModTerminals).not.toBeNull();
-    expect(fromModTerminals?.app).toBe('claude-code');
-    expect(fromModTerminals?.spaceLabel).toBe('sp-1');
-    expect(fromModTerminals?.tabLabel).toBe('tb-1');
-    expect(fromModTerminals?.cwd).toBe('/launch/dir');
-    expect(fromModTerminals?.foregroundCwd).toBe('/work/demo');
-    expect(fromModTerminals?.argv).toEqual(['/bin/bash']);
-    expect(fromModTerminals?.foregroundArgv).toEqual(['claude', '--model', 'claude-opus-4']);
-
-    expect(fromHcJsonBlocked).not.toBeNull();
-    expect(withoutMsg).not.toBeNull();
-
-    expect(fromModBlockedChild).not.toBeNull();
-    expect(fromModBlockedChild?.blockedKind).toBe('permission');
-    expect(fromModBlockedChild?.app).toBe('codex');
-    expect(fromModBlockedChild?.parent).toBe('t1');
-    expect(fromModBlockedChild?.spaceLabel).toBe('sp-1');
-    expect(fromModBlockedChild?.tabLabel).toBe('tb-2');
-
-    const terminals = [fromModTerminals, fromHcJsonBlocked, withoutMsg, fromModBlockedChild].filter(
-      (item): item is RawTerminal => item !== null,
-    );
-    const snap = buildLiveSnapshot(
-      makeInput({
-        machines: [{ name: null, layout: 'ready' }],
-        spaces: [makeSpace({ id: 'sp-1', name: 'Bridge', active: true })],
-        terminals,
-      }),
-      NOW,
-    );
-
-    const p1 = snap.bodies.find((b) => b.address === 't1');
-    const p2 = snap.bodies.find((b) => b.address === 't2');
-    const p3 = snap.bodies.find((b) => b.address === 't3');
-    const p4 = snap.bodies.find((b) => b.address === 't4');
-
-    expect(p1?.currentTask).toBe('Reviewing milestone 1 tests');
-    expect(p1?.title).toBe('Architect session');
-    expect(p1?.software).toBe('claude-code');
-    expect(p1?.systemId).toBe('sys:sp-1');
-    expect(p1?.tabId).toBe('tb-1');
-    expect(p1?.sinceMs).toBe(NOW - 360_000);
-    expect(p1?.modelName).toBe('claude-opus-4');
-    expect(p1?.modelSource).toBe('foreground-command');
-    expect(p1?.cwd).toBe('/work/demo');
-
-    expect(p2?.blockedRequest).toBe('Allow running test suite?');
-    expect(p2?.blockedKind).toBe('permission');
-    expect(p2?.currentTask).toBeNull();
-
-    expect(p3?.currentTask).toBeNull();
-    expect(p3?.blockedRequest).toBeNull();
-
-    expect(p4?.role).toBe('moon');
-    expect(p4?.parentId).toBe('planet:t1');
-    expect(p4?.blockedKind).toBe('permission');
-    expect(p4?.blockedRequest).toBe('Allow?');
-    expect(p4?.software).toBe('codex');
-    expect(p4?.systemId).toBe('sys:sp-1');
-    expect(p4?.tabId).toBe('tb-2');
   });
 
   test('S4: unrecognized status words map to status unknown and stay on the map with helpers attached; absent status or missing state produce no body', () => {
@@ -1394,56 +1214,6 @@ describe('buildLiveSnapshot', () => {
     expect(index.eventsDesc.map((e) => e.bodyId)).toEqual(['planet:t2', 'planet:t1', 'planet:t3']);
     // eventsAsc places null timestamps before timed events so footer .slice(-6) prefers timed ones
     expect(index.eventsAsc.map((e) => e.bodyId)).toEqual(['planet:t1', 'planet:t3', 'planet:t2']);
-  });
-
-  test('parseRawTerminal reads report.state, report.message fallback, and key=value array labels', () => {
-    const parsed = parseRawTerminal({
-      address: 't88',
-      state: 'live',
-      labels: ['other=1', 'herdr.space=sp-arr', 'herdr.tab=tab-arr'],
-      report: {
-        state: 'blocked',
-        message: 'Confirm schema migration',
-        kind: 'question',
-        app: 'codex',
-      },
-    });
-    expect(parsed).not.toBeNull();
-    expect(parsed?.status).toBe('blocked');
-    expect(parsed?.statusMessage).toBe('Confirm schema migration');
-    expect(parsed?.spaceLabel).toBe('sp-arr');
-    expect(parsed?.tabLabel).toBe('tab-arr');
-  });
-
-  test('cleanTerminalTitle ignores bare terminal IDs and remote local-part titles', () => {
-    const snap = buildLiveSnapshot(
-      makeInput({
-        machines: [
-          { name: null, layout: 'ready' },
-          { name: 'rig', layout: 'ready' },
-        ],
-        terminals: [
-          makeTerminal({ address: 't1', title: 't99', status: 'working' }),
-          makeTerminal({ address: 'rig/worker-1', title: 'worker-1', status: 'working' }),
-          makeTerminal({ address: 'rig/worker-2', title: 'Real task title', status: 'working' }),
-        ],
-      }),
-      NOW,
-    );
-
-    const bLocal = snap.bodies.find((b) => b.address === 't1');
-    const bRemoteMatch = snap.bodies.find((b) => b.address === 'rig/worker-1');
-    const bRemoteReal = snap.bodies.find((b) => b.address === 'rig/worker-2');
-
-    expect(bLocal?.title).toBeNull();
-    expect(bLocal?.label).toBe('t1');
-    expect(bLocal?.labelKind).toBe('address');
-
-    expect(bRemoteMatch?.title).toBeNull();
-    expect(bRemoteMatch?.label).toBe('rig/worker-1');
-
-    expect(bRemoteReal?.title).toBe('Real task title');
-    expect(bRemoteReal?.labelKind).toBe('title');
   });
 
   test('direct space resolution prefixes remote agent.space and blocks local bodies from matching remote spaces', () => {
@@ -1931,140 +1701,6 @@ describe('buildLiveSnapshot', () => {
     expect(snap.events.some((e) => e.bodyId === 'planet:t0')).toBe(true);
     expect(snap.events.some((e) => e.bodyId === 'planet:t1')).toBe(true);
     expect(snap.events[snap.events.length - 1]?.bodyId).toBe('planet:t0');
-  });
-
-  test('Review 9 step 3: classifyTerminalInInput distinguishes live, finished, unrecognized-state, and not-listed and agrees with buildLiveSnapshot', () => {
-    const input = makeInput({
-      machines: [{ name: null, layout: 'ready' }],
-      spaces: [makeSpace({ id: 'sp-a', name: 'Alpha', machine: null, active: true })],
-      terminals: [
-        makeTerminal({
-          address: 't-live',
-          state: 'live',
-          status: 'working',
-          spaceLabel: 'sp-a',
-        }),
-        makeTerminal({
-          address: 't-finished',
-          state: 'finished',
-          status: 'working',
-          spaceLabel: 'sp-a',
-        }),
-        makeTerminal({
-          address: 't-unknown-state',
-          state: 'unknown',
-          status: 'working',
-          spaceLabel: 'sp-a',
-        }),
-      ],
-      agents: [
-        makeAgent({ address: 't-live', space: 'sp-a', status: 'working' }),
-        makeAgent({ address: 't-finished', space: 'sp-a', status: 'working' }),
-        makeAgent({ address: 't-unknown-state', space: 'sp-a', status: 'working' }),
-        makeAgent({ address: 't-fallback', space: 'sp-a', status: 'working' }),
-      ],
-    });
-    const snap = buildLiveSnapshot(input, NOW);
-    const bodyAddresses = new Set(snap.bodies.map((b) => b.address));
-
-    expect(classifyTerminalInInput('t-live', input.terminals, input.agents)).toBe('live');
-    expect(classifyTerminalInInput('t-finished', input.terminals, input.agents)).toBe('finished');
-    expect(classifyTerminalInInput('t-unknown-state', input.terminals, input.agents)).toBe(
-      'unrecognized-state',
-    );
-    expect(classifyTerminalInInput('t-fallback', input.terminals, input.agents)).toBe('live');
-    expect(classifyTerminalInInput('t-absent', input.terminals, input.agents)).toBe('not-listed');
-
-    for (const addr of ['t-live', 't-finished', 't-unknown-state', 't-fallback', 't-absent']) {
-      expect(classifyTerminalInInput(addr, input.terminals, input.agents) === 'live').toBe(
-        bodyAddresses.has(addr),
-      );
-    }
-
-    // Review 9 step 4 (gap 3): duplicate terminals() entries follow first-entry-wins, matching buildLiveSnapshot
-    const dupLiveFirst = makeInput({
-      machines: [{ name: null, layout: 'ready' }],
-      spaces: [makeSpace({ id: 'sp-a', name: 'Alpha', machine: null, active: true })],
-      terminals: [
-        makeTerminal({ address: 't-dup', state: 'live', status: 'working', spaceLabel: 'sp-a' }),
-        makeTerminal({
-          address: 't-dup',
-          state: 'finished',
-          status: 'working',
-          spaceLabel: 'sp-a',
-        }),
-      ],
-    });
-    expect(classifyTerminalInInput('t-dup', dupLiveFirst.terminals, dupLiveFirst.agents)).toBe(
-      'live',
-    );
-    expect(buildLiveSnapshot(dupLiveFirst, NOW).bodies.some((b) => b.address === 't-dup')).toBe(
-      true,
-    );
-
-    const dupFinishedFirst = makeInput({
-      machines: [{ name: null, layout: 'ready' }],
-      spaces: [makeSpace({ id: 'sp-a', name: 'Alpha', machine: null, active: true })],
-      terminals: [
-        makeTerminal({
-          address: 't-dup',
-          state: 'finished',
-          status: 'working',
-          spaceLabel: 'sp-a',
-        }),
-        makeTerminal({ address: 't-dup', state: 'live', status: 'working', spaceLabel: 'sp-a' }),
-      ],
-    });
-    expect(
-      classifyTerminalInInput('t-dup', dupFinishedFirst.terminals, dupFinishedFirst.agents),
-    ).toBe('finished');
-    expect(buildLiveSnapshot(dupFinishedFirst, NOW).bodies.some((b) => b.address === 't-dup')).toBe(
-      false,
-    );
-  });
-
-  test('Review 9 step 4 (M1, M5, gaps 1, 2, 4): parseRawAgent trims address, skips non-string or blank addresses, and rejects missing or blank status', () => {
-    expect(parseRawAgent(null)).toBeNull();
-    expect(parseRawAgent({ address: 7, status: 'working' })).toBeNull();
-    expect(parseRawAgent({ address: null, status: 'working' })).toBeNull();
-    expect(parseRawAgent({ address: '   ', status: 'working' })).toBeNull();
-    expect(parseRawAgent({ status: 'working' })).toBeNull();
-    expect(parseRawAgent({ address: 't9' })).toBeNull();
-    expect(parseRawAgent({ address: 't9', status: undefined })).toBeNull();
-    expect(parseRawAgent({ address: 't9', status: '   ' })).toBeNull();
-    expect(parseRawAgent({ address: 't9', status: 42 })).toBeNull();
-
-    expect(
-      parseRawAgent({
-        address: '  t9  ',
-        pane: ' p9 ',
-        space: ' sp-1 ',
-        space_name: ' Alpha ',
-        tab: ' tab-1 ',
-        status: 'working',
-        since: 1_760_000_000_000,
-        app: ' claude ',
-        program: { name: 'claude' },
-        title: ' Runner ',
-        pane_name: ' Lead ',
-        pinned: true,
-        focused: false,
-      }),
-    ).toEqual({
-      address: 't9',
-      pane: 'p9',
-      space: 'sp-1',
-      spaceName: 'Alpha',
-      tab: 'tab-1',
-      status: 'working',
-      sinceMs: 1_760_000_000_000,
-      app: 'claude',
-      programName: 'claude',
-      title: 'Runner',
-      paneName: 'Lead',
-      pinned: true,
-      focused: false,
-    });
   });
 
   test('Review 9 step 2b: system Working pill and recentActivity reflect live vs last-known working and offline requests consistently', () => {

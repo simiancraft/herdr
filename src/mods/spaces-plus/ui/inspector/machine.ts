@@ -16,7 +16,7 @@ import {
   sampleWithPriority,
   summarizeMachineAttentionOffline,
   summarizeWorkingBodies,
-} from '../../model/select.ts';
+} from '../../model/select/fleet.ts';
 import type { Machine } from '../../model/types.ts';
 import { statusBadge } from '../parts/badge.ts';
 import { actionButton } from '../parts/button.ts';

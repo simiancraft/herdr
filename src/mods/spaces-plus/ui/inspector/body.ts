@@ -14,7 +14,11 @@ import { formatPathEnd, formatRequestDirectory, pathCharBudget } from '../../mod
 import { formatReportedRequest } from '../../model/format/request.ts';
 import { formatAgeAgo, formatAgeLabel, formatClock } from '../../model/format/time.ts';
 import { actionTooltip } from '../../model/mode.ts';
-import { hasWaitingInSubtree, isHostOffline, sampleBodiesWithCap } from '../../model/select.ts';
+import {
+  hasWaitingInSubtree,
+  isHostOffline,
+  sampleBodiesWithCap,
+} from '../../model/select/fleet.ts';
 import type { Body } from '../../model/types.ts';
 import { blockedKindBadge, contextMeter, statusBadge } from '../parts/badge.ts';
 import { actionButton } from '../parts/button.ts';

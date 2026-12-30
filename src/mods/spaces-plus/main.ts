@@ -42,7 +42,8 @@ import type { FactoryLoadState } from './model/factory/load.ts';
 import { buildFactorySnapshot } from './model/factory/snapshot.ts';
 import { findLaneAnchorIndex } from './model/factory/station.ts';
 import { quantizeViewport } from './model/geometry.ts';
-import { buildLiveSnapshot } from './model/live.ts';
+import { sameLiveInput } from './model/live/equal.ts';
+import { buildLiveSnapshot } from './model/live/snapshot.ts';
 import {
   attentionAssistAction,
   bodyActions,
@@ -68,8 +69,9 @@ import {
   resolveEscape,
   selectionSubjectKey,
 } from './model/nav/state.ts';
-import type { SnapshotIndex } from './model/select.ts';
-import { activeFactory, indexSnapshot, sameLiveInput } from './model/select.ts';
+import { activeFactory } from './model/select/selection.ts';
+import type { SnapshotIndex } from './model/select/snapshot-index.ts';
+import { indexSnapshot } from './model/select/snapshot-index.ts';
 import type {
   Body,
   EventFilter,
@@ -86,12 +88,9 @@ import { renderFactoryCanvas } from './ui/factory/index.ts';
 import type { FactoryConfigControls } from './ui/factory/layout.ts';
 import { renderInspector } from './ui/inspector/index.ts';
 import { computeCanvasBudget, computeSkyCover, workspaceLayout } from './ui/layout.ts';
-import {
-  renderActionNoticeBar,
-  renderBottomBar,
-  renderLeftRail,
-  renderTopBar,
-} from './ui/shell.ts';
+import { renderActionNoticeBar, renderBottomBar } from './ui/shell/bottom-bar.ts';
+import { renderLeftRail } from './ui/shell/rail.ts';
+import { renderTopBar } from './ui/shell/top-bar.ts';
 import { uiTokens } from './ui/theme.ts';
 import { renderUniverseCanvas } from './ui/universe/index.ts';
 

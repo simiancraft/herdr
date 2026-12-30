@@ -71,7 +71,7 @@ import {
   isCompactFamilyBanner,
   resolveCardBlockers,
 } from '../../../src/mods/spaces-plus/model/family.ts';
-import { indexSnapshot } from '../../../src/mods/spaces-plus/model/select.ts';
+import { indexSnapshot } from '../../../src/mods/spaces-plus/model/select/snapshot-index.ts';
 import type { Card, Factory } from '../../../src/mods/spaces-plus/model/types.ts';
 
 const NOW = 1_760_000_000_000;

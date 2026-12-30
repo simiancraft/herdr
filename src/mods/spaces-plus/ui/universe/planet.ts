@@ -8,7 +8,7 @@ import {
   hasWaitingInSubtree,
   isHostOffline,
   summarizeHelpersBelow,
-} from '../../model/select.ts';
+} from '../../model/select/fleet.ts';
 import { statusBadge } from '../parts/badge.ts';
 import { planetVisual } from '../parts/planet-visual.ts';
 import type { UniverseCanvasProps } from './layout.ts';

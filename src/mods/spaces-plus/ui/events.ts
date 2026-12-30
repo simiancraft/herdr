@@ -13,7 +13,7 @@ import {
   formatEventsCountLabel,
   matchesEventFilter,
 } from '../model/mode.ts';
-import type { SnapshotIndex } from '../model/select.ts';
+import type { SnapshotIndex } from '../model/select/snapshot-index.ts';
 import type { EventFilter, SelectionTarget, TimelineEvent } from '../model/types.ts';
 import { EVENT_KIND_META, STATUS_META } from './meta.ts';
 import { toggleChip } from './parts/button.ts';

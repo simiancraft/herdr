@@ -11,7 +11,7 @@ import type {
   FetchBoardOptions,
 } from '../../../src/mods/spaces-plus/io/github.ts';
 import type { HerdrReaderDeps } from '../../../src/mods/spaces-plus/io/herdr.ts';
-import { buildLiveSnapshot } from '../../../src/mods/spaces-plus/model/live.ts';
+import { buildLiveSnapshot } from '../../../src/mods/spaces-plus/model/live/snapshot.ts';
 import type { Factory } from '../../../src/mods/spaces-plus/model/types.ts';
 
 // Mock Herdr's runtime-only `'herdr'` module before dynamically importing IO modules.

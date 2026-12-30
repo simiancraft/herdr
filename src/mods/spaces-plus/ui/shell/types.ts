@@ -1,0 +1,49 @@
+/** Shared prop and handler contracts for the persistent shell chrome zones. */
+
+import type { Context } from 'gpui-kit';
+import type { ShellModePresentation } from '../../model/mode.ts';
+import type { SnapshotIndex } from '../../model/select/snapshot-index.ts';
+import type { ScanMode, SpacesPlusSnapshot, TopTab, UniverseScale } from '../../model/types.ts';
+import type { UiTokens } from '../theme.ts';
+
+export interface ShellHandlers {
+  onSelectTab: (tab: TopTab, cx: Context) => void;
+  onSelectScan: (scan: ScanMode, cx: Context) => void;
+  onBack: (cx: Context) => void;
+  onCrumbUniverse: (cx: Context) => void;
+  onCrumbMachine: (machineId: string, cx: Context) => void;
+  onCrumbSystem: (systemId: string, cx: Context) => void;
+  onOpenNeedsYou: (cx: Context) => void;
+  onOpenFactoryDecisions: (cx: Context) => void;
+  onToggleDemo: (cx: Context) => void;
+  onCloseOverlay: (cx: Context) => void;
+  onPeerPrev: (cx: Context) => void;
+  onPeerNext: (cx: Context) => void;
+  onSelectFactory: (factoryId: string, cx: Context) => void;
+  onSelectReplayEvent: (eventId: string, cx: Context) => void;
+  onReturnToLive: (cx: Context) => void;
+  onToggleReducedMotion: (cx: Context) => void;
+}
+
+export interface ShellProps {
+  t: UiTokens;
+  snapshot: SpacesPlusSnapshot;
+  index: SnapshotIndex;
+  tab: TopTab;
+  scale: UniverseScale;
+  scan: ScanMode;
+  machineId: string | null;
+  systemId: string | null;
+  planetId: string | null;
+  factoryId: string | null;
+  canGoBack: boolean;
+  isOverlay: boolean;
+  narrowWindow: boolean;
+  inspectorOpen: boolean;
+  factoryBoardConfigured: boolean;
+  replayEventId: string | null;
+  reducedMotion: boolean;
+  modePresentation: ShellModePresentation;
+  nowMs: number;
+  handlers: ShellHandlers;
+}
