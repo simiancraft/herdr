@@ -1,6 +1,7 @@
 import { h_flex, v_flex } from 'gpui-base';
 import type { Context, NativeElement } from 'gpui-kit';
 import { div, svg } from 'gpui-kit';
+import { ICONS } from '../model/assets.ts';
 import {
   bodyLabel,
   formatAgeAgo,
@@ -19,8 +20,9 @@ import type {
   UniverseScale,
 } from '../model/types.ts';
 import { hairlineH, metricPill, sectionEyebrow } from './components.ts';
+import { BOTTOM_BAR_H, RAIL_NARROW_W, RAIL_W, TOP_BAR_H } from './layout.ts';
+import { EVENT_KIND_META, LINE_STATE_META, SCAN_MODES, viewTitleFor } from './meta.ts';
 import type { UiTokens } from './theme.ts';
-import { ICONS, SCAN_MODES } from './theme.ts';
 
 interface ShellHandlers {
   onSelectTab: (tab: TopTab, cx: Context) => void;
@@ -124,25 +126,12 @@ export function renderTopBar(props: ShellProps): NativeElement {
   const cycleScans = snapshot.mode === 'demo' && props.narrowWindow;
   const nextScan =
     visibleScans[(visibleScans.findIndex((s) => s.id === scan) + 1) % visibleScans.length];
-  const viewTitle =
-    tab === 'universe'
-      ? scale === 'all'
-        ? 'UNIVERSE'
-        : scale === 'galaxy'
-          ? 'GALAXY'
-          : scale === 'system'
-            ? 'SYSTEM'
-            : 'PLANET'
-      : tab === 'factories'
-        ? 'FACTORY'
-        : tab === 'agents'
-          ? 'AGENTS'
-          : 'EVENTS';
+  const viewTitle = viewTitleFor(tab, scale);
 
   return (
     h_flex()
       .w_full()
-      .h(46)
+      .h(TOP_BAR_H)
       .flex_none()
       .px(14)
       .gap(12)
@@ -329,20 +318,20 @@ export function renderTopBar(props: ShellProps): NativeElement {
                 .gap(5)
                 .items_center()
                 .justify_center()
-                .bg(t.panelBg)
+                .bg(decisionCount > 0 ? t.decisionFill : t.panelBg)
                 .border(1)
-                .border_color(decisionCount > 0 ? t.borderStrong : t.hairline)
+                .border_color(decisionCount > 0 ? t.decision : t.hairline)
                 .text_size(11.5)
-                .text_color(decisionCount > 0 ? t.familyHighlight : t.textDim)
+                .text_color(decisionCount > 0 ? t.decision : t.textDim)
                 .cursor_pointer()
-                .tooltip('Factory issues awaiting decision (kept separate from live agent alerts)')
-                .hover((s) => s.bg(t.hoverBg).border_color(t.borderStrong))
+                .tooltip('Factory cards awaiting decision (kept separate from live agent alerts)')
+                .hover((s) => s.bg(t.hoverBg).border_color(t.decision))
                 .on_click((_e, cx) => handlers.onOpenFactoryDecisions(cx))
                 .child(
                   svg(ICONS.factory)
                     .size(14)
                     .flex_none()
-                    .text_color(decisionCount > 0 ? t.familyHighlight : t.textDim),
+                    .text_color(decisionCount > 0 ? t.decision : t.textDim),
                 )
                 .child(props.narrowWindow ? String(decisionCount) : `Decisions ${decisionCount}`),
             ),
@@ -431,7 +420,7 @@ export function renderLeftRail(props: ShellProps): NativeElement {
 
   return (
     v_flex()
-      .w(narrowWindow ? 196 : 232)
+      .w(narrowWindow ? RAIL_NARROW_W : RAIL_W)
       .flex_none()
       .p(12)
       .gap(0)
@@ -458,7 +447,7 @@ export function renderLeftRail(props: ShellProps): NativeElement {
                     .items_center()
                     .gap(4)
                     .when(active, (el) => el.bg(t.cyanFill).border_b(1).border_color(t.cyan))
-                    .when(!active, (el) => el.border(1).border_color('#00000000'))
+                    .when(!active, (el) => el.border(1).border_color(t.transparent))
                     .cursor_pointer()
                     .tooltip(item.tip)
                     .hover((s) => (active ? s.bg(t.cyanFill) : s.bg(t.hoverBg)))
@@ -526,7 +515,7 @@ export function renderLeftRail(props: ShellProps): NativeElement {
                 .truncate()
                 .child(here?.name ?? ''),
             )
-            .child(div().text_size(12).text_color(t.cyanMuted).child('Open system  →')),
+            .child(div().text_size(12).text_color(t.link).child('Open system  →')),
         ),
       )
       // Contextual lower cards (stacked independently, rail ends with its content)
@@ -666,7 +655,7 @@ function renderFactoryRailCard(
               .py(6)
               .gap(2)
               .when(selected, (el) => el.bg(t.cyanFill).border_l(2).border_color(t.cyan))
-              .when(!selected, (el) => el.border_l(2).border_color('#00000000'))
+              .when(!selected, (el) => el.border_l(2).border_color(t.transparent))
               .cursor_pointer()
               .hover((s) => (selected ? s.bg(t.cyanFill) : s.bg(t.hoverBg)))
               .on_click((_e, cx) => handlers.onSelectFactory(f.id, cx))
@@ -694,14 +683,8 @@ function renderFactoryRailCard(
             .child(
               div()
                 .font_semibold()
-                .text_color(
-                  active.lineState === 'active'
-                    ? t.working
-                    : active.lineState === 'paused'
-                      ? t.blocked
-                      : t.textMuted,
-                )
-                .child(active.lineState.toUpperCase()),
+                .text_color(LINE_STATE_META[active.lineState].color(t))
+                .child(LINE_STATE_META[active.lineState].label),
             ),
         )
         .child(
@@ -724,7 +707,7 @@ function renderFactoryRailCard(
             .child(div().text_color(t.textDim).child('Decisions'))
             .child(
               div()
-                .text_color(active.decisionCount > 0 ? t.blocked : t.textDim)
+                .text_color(active.decisionCount > 0 ? t.decision : t.textDim)
                 .child(String(active.decisionCount)),
             ),
         )
@@ -756,7 +739,7 @@ function renderFactoryRailCard(
         .text_size(11.5)
         .text_color(t.textDim)
         .child('◆ feat · ● fix · ▲ test')
-        .child('⬡ refactor · ▤ docs · ⑂ parent'),
+        .child('⬡ refactor · ▤ docs · ○ unknown · ⑂ parent'),
     );
 }
 
@@ -771,15 +754,15 @@ export function renderBottomBar(props: ShellProps): NativeElement {
   return (
     h_flex()
       .w_full()
-      .h(40)
+      .h(BOTTOM_BAR_H)
       .flex_none()
       .px(14)
       .gap(12)
       .items_center()
       .justify_between()
-      .bg(isInspectingEvent ? t.blockedFill : t.panelDenseBg)
+      .bg(isInspectingEvent ? t.eventInspectionFill : t.panelDenseBg)
       .border_t(1)
-      .border_color(isInspectingEvent ? t.blocked : t.hairline)
+      .border_color(isInspectingEvent ? t.eventInspection : t.hairline)
       // Live / Inspecting Event status pill
       .child(
         h_flex()
@@ -792,17 +775,17 @@ export function renderBottomBar(props: ShellProps): NativeElement {
               .px(8)
               .gap(5)
               .items_center()
-              .bg(isInspectingEvent ? t.blocked : t.workingFill)
+              .bg(isInspectingEvent ? t.eventInspection : t.workingFill)
               .border(1)
-              .border_color(isInspectingEvent ? t.blocked : t.working)
+              .border_color(isInspectingEvent ? t.eventInspection : t.working)
               .text_size(11.5)
               .font_semibold()
-              .text_color(isInspectingEvent ? '#080b12' : t.working)
+              .text_color(isInspectingEvent ? t.onAccent : t.working)
               .child(
                 svg(isInspectingEvent ? ICONS.replay : ICONS.live)
                   .size(14)
                   .flex_none()
-                  .text_color(isInspectingEvent ? '#080b12' : t.working),
+                  .text_color(isInspectingEvent ? t.onAccent : t.working),
               )
               .child(
                 isInspectingEvent
@@ -846,14 +829,7 @@ export function renderBottomBar(props: ShellProps): NativeElement {
             eventsAsc.length > 0
               ? eventsAsc.slice(-6).map((ev) => {
                   const selected = replayEventId === ev.id;
-                  const dotColor =
-                    ev.kind === 'attention'
-                      ? t.blocked
-                      : ev.kind === 'gap'
-                        ? t.error
-                        : ev.kind === 'completion'
-                          ? t.done
-                          : t.textMuted;
+                  const dotColor = EVENT_KIND_META[ev.kind].color(t);
                   return h_flex()
                     .id(`tl-pip-${ev.id}`)
                     .h(26)
@@ -861,7 +837,7 @@ export function renderBottomBar(props: ShellProps): NativeElement {
                     .gap(6)
                     .items_center()
                     .when(selected, (el) => el.bg(t.cyanFill).border(1).border_color(t.cyan))
-                    .when(!selected, (el) => el.border(1).border_color('#00000000'))
+                    .when(!selected, (el) => el.border(1).border_color(t.transparent))
                     .text_size(11.5)
                     .text_color(selected ? t.cyan : t.textMuted)
                     .cursor_pointer()

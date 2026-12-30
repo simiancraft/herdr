@@ -122,17 +122,17 @@ export function renderFactoryCanvas(props: FactoryCanvasProps): NativeElement {
             .w_full()
             .px(12)
             .py(8)
-            .bg(t.blockedFill)
+            .bg(t.pausedFill)
             .border(1)
-            .border_color(t.blocked)
+            .border_color(t.paused)
             .items_center()
             .justify_between()
             .child(
               div()
                 .text_size(12.5)
                 .font_semibold()
-                .text_color(t.blocked)
-                .child(`! LINE PAUSED · ${factory.pauseReason ?? 'Dispatch halted by operator'}`),
+                .text_color(t.paused)
+                .child(`⏸ LINE PAUSED · ${factory.pauseReason ?? 'Dispatch halted by operator'}`),
             )
             .child(
               div()
@@ -190,9 +190,9 @@ export function renderFactoryCanvas(props: FactoryCanvasProps): NativeElement {
               .when(totals.discrepancyCount > 0, (d) =>
                 d.child(
                   div()
-                    .text_color(t.blocked)
+                    .text_color(t.discrepancy)
                     .font_medium()
-                    .child(`! ${totals.discrepancyCount} board discrepancies`),
+                    .child(`◆ ${totals.discrepancyCount} board discrepancies`),
                 ),
               ),
           )
@@ -527,7 +527,7 @@ function renderStationCard(
       : parked
         ? t.hairline
         : station.role === 'decision' && !empty
-          ? t.blocked
+          ? t.decision
           : station.role === 'dlq' && !empty
             ? t.error
             : t.hairline;
@@ -536,7 +536,7 @@ function renderStationCard(
     unavailable || parked
       ? t.textDim
       : station.role === 'decision' && !empty
-        ? t.blocked
+        ? t.decision
         : station.role === 'dlq' && !empty
           ? t.error
           : t.text;

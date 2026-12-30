@@ -1,6 +1,7 @@
 import { h_flex, v_flex } from 'gpui-base';
 import type { Context, NativeElement } from 'gpui-kit';
 import { div, image, svg } from 'gpui-kit';
+import { ART, planetThumbPath } from '../model/assets.ts';
 import {
   bodyLabel,
   formatAgeAgo,
@@ -31,7 +32,6 @@ import {
   statusBadge,
 } from './components.ts';
 import type { UiTokens } from './theme.ts';
-import { ART, planetThumbPath } from './theme.ts';
 
 interface UniverseViewHandlers {
   onSelectMachine: (machineId: string, cx: Context) => void;
@@ -192,12 +192,12 @@ function renderMachineCard(
     .items_center()
     .p(10)
     .gap(5)
-    .bg(active ? '#07152677' : '#00000000')
+    .bg(active ? t.scrimSelected : t.transparent)
     .border(1)
-    .border_color(active ? t.cyan : '#00000000')
+    .border_color(active ? t.cyan : t.transparent)
     .when(scan === 'attention' && machine.attentionCount === 0, (el) => el.opacity(0.54))
     .cursor_pointer()
-    .hover((s) => s.border_color(t.borderStrong).bg('#07152666'))
+    .hover((s) => s.border_color(t.borderStrong).bg(t.scrimHover))
     .on_click((event, cx) => {
       if (connected && event.click_count >= 2) zoom(cx);
       else handlers.onSelectMachine(machine.id, cx);
@@ -355,10 +355,10 @@ function renderSystemSummaryCard(props: UniverseCanvasProps, sys: System): Nativ
     .gap(6)
     .border(1)
     .border_color(selected ? t.cyan : t.hairline)
-    .bg(selected ? t.cyanFill : '#050b1844')
+    .bg(selected ? t.cyanFill : t.scrimCard)
     .cursor_pointer()
     .when(scan === 'attention' && !sys.attentionCount, (el) => el.opacity(0.48))
-    .hover((s) => s.border_color(t.cyan).bg('#101d3366'))
+    .hover((s) => s.border_color(t.cyan).bg(t.scrimCardHover))
     .on_click((e, cx) => {
       if (e.click_count >= 2) zoom(cx);
       else handlers.onSelectSystem(sys.id, cx);
@@ -802,7 +802,7 @@ function renderPeerColumn(
       ? t.blocked
       : planet.status === 'error'
         ? t.error
-        : '#00000000';
+        : t.transparent;
 
   const heading = planet.labelKind === 'title' && planet.software ? planet.software : planet.label;
   const modelRow =
@@ -814,7 +814,7 @@ function renderPeerColumn(
     v_flex()
       .id(`peer-col-${planet.id}`)
       .w(opts.frameSize + 54)
-      .bg(opts.selected ? '#07122160' : '#03091929')
+      .bg(opts.selected ? t.scrimPlanetSelected : t.scrimSoft)
       .border(1)
       .border_color(borderColor)
       .p(12)
@@ -860,7 +860,7 @@ function renderPeerColumn(
           .gap(5)
           .px(10)
           .py(6)
-          .bg('#07102077')
+          .bg(t.scrimPlate)
           .child(
             div()
               .text_size(13)

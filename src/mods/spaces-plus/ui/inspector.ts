@@ -2,6 +2,7 @@ import type { InputState } from 'gpui-base';
 import { h_flex, Input, v_flex } from 'gpui-base';
 import type { Context, NativeElement } from 'gpui-kit';
 import { div, svg } from 'gpui-kit';
+import { ICONS } from '../model/assets.ts';
 import { filterLane } from '../model/factory.ts';
 import { computeFamily } from '../model/family.ts';
 import {
@@ -41,8 +42,14 @@ import {
   sectionEyebrow,
   statusBadge,
 } from './components.ts';
+import { INSPECTOR_W } from './layout.ts';
+import {
+  EVENT_KIND_META,
+  ISSUE_GLYPH_META,
+  KIND_SOURCE_LABEL,
+  TRACKER_STATE_LABEL,
+} from './meta.ts';
 import type { UiTokens } from './theme.ts';
-import { ICONS, ISSUE_GLYPH_META } from './theme.ts';
 
 interface InspectorHandlers {
   onCloseInspector: (cx: Context) => void;
@@ -225,7 +232,7 @@ function inspectorFrame(
   footer?: NativeElement,
 ): NativeElement {
   return v_flex()
-    .w(372)
+    .w(INSPECTOR_W)
     .h_full()
     .flex_none()
     .bg(t.panelDenseBg)
@@ -1105,8 +1112,11 @@ function renderStationInspector(
                 .gap(3)
                 .bg(inFamily ? t.familyFill : t.cardBg)
                 .when(inFamily, (el) => el.border_l(2).border_color(t.familyHighlight))
-                .when(!inFamily && (hasDiscrepancy || card.urgent), (el) =>
-                  el.border_l(2).border_color(t.blocked),
+                .when(!inFamily && hasDiscrepancy, (el) =>
+                  el.border_l(2).border_color(t.discrepancy),
+                )
+                .when(!(inFamily || hasDiscrepancy) && card.urgent, (el) =>
+                  el.border_l(2).border_color(t.urgent),
                 )
                 .when(dimmed, (el) => el.opacity(0.42))
                 .cursor_pointer()
@@ -1150,9 +1160,9 @@ function renderStationInspector(
                   w.child(
                     div()
                       .text_size(11.5)
-                      .text_color(hasDiscrepancy ? t.blocked : t.textDim)
+                      .text_color(hasDiscrepancy ? t.discrepancy : t.textDim)
                       .truncate()
-                      .child(card.waitReason ?? 'Board discrepancy'),
+                      .child(card.waitReason ?? '◆ Board discrepancy'),
                   ),
                 );
             })
@@ -1192,7 +1202,7 @@ function renderIssueInspector(
   const stationLabel = station ? `${station.code} · ${station.label}` : 'Unclassified';
   const kindValue =
     card.kindSource !== null
-      ? `${meta.glyph} ${meta.label} (${card.kindSource})`
+      ? `${meta.glyph} ${meta.label} (${KIND_SOURCE_LABEL[card.kindSource]})`
       : `${meta.glyph} ${meta.label}`;
   const placedAgo = formatAgeAgo(card.placedAtMs, nowMs);
 
@@ -1222,10 +1232,16 @@ function renderIssueInspector(
       v_flex()
         .p(10)
         .gap(4)
-        .bg(t.blockedFill)
+        .bg(t.discrepancyFill)
         .border_l(2)
-        .border_color(t.blocked)
-        .child(div().text_size(11).font_semibold().text_color(t.blocked).child('BOARD DISCREPANCY'))
+        .border_color(t.discrepancy)
+        .child(
+          div()
+            .text_size(11)
+            .font_semibold()
+            .text_color(t.discrepancy)
+            .child('◆ BOARD DISCREPANCY'),
+        )
         .child(div().text_size(12.5).text_color(t.text).child(card.discrepancy)),
     );
   }
@@ -1235,7 +1251,7 @@ function renderIssueInspector(
       .gap(7)
       .child(div().text_size(15).font_semibold().text_color(t.text).child(card.title))
       .child(kvRow(t, 'Station', stationLabel, card.stationId === null))
-      .child(kvRow(t, 'Tracker state', card.trackerState))
+      .child(kvRow(t, 'Tracker state', TRACKER_STATE_LABEL[card.trackerState]))
       .child(kvRow(t, 'Kind', kindValue, card.kind === 'unknown'))
       .child(kvRow(t, 'Placed', placedAgo ?? 'Unknown', placedAgo === null))
       .child(kvRow(t, 'Seat', card.seatLabel ?? 'unassigned', card.seatLabel === null))
@@ -1486,7 +1502,7 @@ function renderEventInspector(props: InspectorProps, ev: TimelineEvent): NativeE
   const body: NativeElement[] = [
     v_flex()
       .gap(6)
-      .child(kvRow(t, 'Type', ev.kind))
+      .child(kvRow(t, 'Type', EVENT_KIND_META[ev.kind].label))
       .child(kvRow(t, 'Observed', obsText)),
     hairlineH(t),
     div().text_size(14).text_color(t.text).child(ev.detail),

@@ -1,19 +1,12 @@
 import { h_flex, v_flex } from 'gpui-base';
 import type { Color, Context, NativeElement } from 'gpui-kit';
 import { div, image, svg } from 'gpui-kit';
+import { ART, planetArtPath, planetThumbPath, stableHash } from '../model/assets.ts';
 import { formatCardNumber, formatTokens } from '../model/format.ts';
 import { contextBand } from '../model/select.ts';
 import type { AgentStatus, Body, Card } from '../model/types.ts';
+import { ISSUE_GLYPH_META, planetDiameter, STATUS_META } from './meta.ts';
 import type { UiTokens } from './theme.ts';
-import {
-  ART,
-  ISSUE_GLYPH_META,
-  planetArtPath,
-  planetDiameter,
-  planetThumbPath,
-  STATUS_META,
-  stableHash,
-} from './theme.ts';
 
 /** 1px horizontal hairline divider. */
 export function hairlineH(t: UiTokens): NativeElement {
@@ -369,7 +362,7 @@ export function issueGlyphChip(
     : options.highlighted
       ? t.familyHighlight
       : issue.urgent
-        ? t.blocked
+        ? t.urgent
         : t.hairline;
 
   return h_flex()
@@ -394,8 +387,8 @@ export function issueGlyphChip(
       options.onClick(cx);
     })
     .child(meta.glyph)
-    .when(issue.isParent, (el) => el.child(div().text_size(9.5).text_color(t.cyanMuted).child('⑂')))
+    .when(issue.isParent, (el) => el.child(div().text_size(9.5).text_color(t.link).child('⑂')))
     .when(issue.urgent, (el) =>
-      el.child(div().text_size(10).font_bold().text_color(t.blocked).child('!')),
+      el.child(div().text_size(10).font_bold().text_color(t.urgent).child('!')),
     );
 }
