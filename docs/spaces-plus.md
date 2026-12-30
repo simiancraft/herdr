@@ -215,9 +215,11 @@ Select a row or a footer mark to inspect the same report. The map stays current.
 
 ## 6 · Agents | Find a terminal
 
-List planets and moons together across machines. Put pinned agents first. Within each group, show requests, errors, unseen completions, working agents, idle agents, and unknown states in that order. Keep completions with no reported read status alongside unseen ones. A seen completion keeps its **Finished** label and sorts alongside **Idle**. Within a rank, show the oldest state first, missing times last, and break ties by terminal address.
+List planets and moons together across machines. Put pinned agents first. Within each group, show requests, errors, **Working**, unseen completions, **Idle**, and unknown states in that order. Sort unseen results and completions with no reported read status together, newest first. A seen result keeps its **Finished** label and sorts with **Idle**. Sort all other states oldest first. Put missing times last and break ties by terminal address.
 
-Hide the context column when no agent reports it. At narrow widths stack the name, location, and current task. Select a row to inspect the agent and double-click to zoom.
+Show the counts beside **Agents**, for example **12 total · 2 need you · 3 unseen · 1 pinned**. Count only results Herdr reports as unseen, including pinned results. Keep **0 unseen** visible at zero. Explain the count on hover over that number and label alone.
+
+Hide the context column when no agent reports it. In that case, append **Context not reported** to the wide summary only. At narrow widths stack the name, location, and current task. Select a row to inspect the agent and double-click to zoom.
 
 
 ## 7 · Factory | Follow the work
