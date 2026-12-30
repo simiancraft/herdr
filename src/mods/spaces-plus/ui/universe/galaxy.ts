@@ -2,10 +2,10 @@ import { h_flex, v_flex } from 'gpui-base';
 import type { Context, NativeElement } from 'gpui-kit';
 import { div, image, svg } from 'gpui-kit';
 import { ART, planetThumbPath } from '../../model/assets.ts';
-import { formatConnection } from '../../model/format.ts';
+import { bodyLabel, formatConnection } from '../../model/format.ts';
 import { sampleBodiesWithCap, sampleWithPriority } from '../../model/select.ts';
-import type { Machine, System } from '../../model/types.ts';
-import { metricPill } from '../parts/badge.ts';
+import type { Body, Machine, System } from '../../model/types.ts';
+import { metricPill, statusBadge } from '../parts/badge.ts';
 import type { UiTokens } from '../theme.ts';
 import type { UniverseCanvasProps, UniverseViewHandlers } from './layout.ts';
 import { drillButton, requestMark, universeScene } from './layout.ts';
@@ -31,6 +31,7 @@ function renderMachineCard(
   index: number,
 ): NativeElement {
   const { t, selection, handlers, scan, nowMs } = props;
+  const remoteHelpers = props.index.remoteHelpersByMachine.get(machine.id) ?? [];
   const active = selection.kind === 'machine' && selection.machineId === machine.id;
   const connected = machine.connection === 'connected';
   const zoom = (cx: Context) => handlers.onZoomMachine(machine.id, cx);
@@ -126,7 +127,34 @@ function renderMachineCard(
         .h(90)
         .gap(1)
         .mt(8)
-        .children(previewSystems.map((sys) => systemRow(t, sys, handlers, connected))),
+        .children(
+          previewSystems.length > 0
+            ? previewSystems.map((sys) => systemRow(t, sys, handlers, connected))
+            : remoteHelpers.length > 0
+              ? [
+                  h_flex()
+                    .id(`m-remote-${machine.id}`)
+                    .w_full()
+                    .h(29)
+                    .items_center()
+                    .gap(7)
+                    .px(7)
+                    .bg(t.panelBg)
+                    .text_size(12.5)
+                    .text_color(t.textMuted)
+                    .when(connected, (el) =>
+                      el
+                        .hover((s) => s.bg(t.hoverBg).text_color(t.cyan))
+                        .on_click((_, cx) => {
+                          cx.stop_propagation();
+                          zoom(cx);
+                        }),
+                    )
+                    .child(div().flex_1().min_w(0).truncate().child('Helpers of agents elsewhere'))
+                    .child(div().text_color(t.textMuted).child(String(remoteHelpers.length))),
+                ]
+              : [],
+        ),
     )
     .child(
       h_flex()
@@ -200,13 +228,103 @@ export function renderGalaxyScale(props: UniverseCanvasProps): NativeElement {
   const machine = machineId !== null ? index.machineById.get(machineId) : undefined;
   if (!machine) return universeScene(t, 'Machine', '', [], 'Select a machine in Universe.');
   const systems = index.systemsByMachine.get(machine.id) ?? [];
+  const remoteHelpers = index.remoteHelpersByMachine.get(machine.id) ?? [];
+  const cards = systems.map((sys) => renderSystemSummaryCard(props, sys));
+  if (remoteHelpers.length > 0) {
+    cards.push(renderRemoteHelpersCard(props, remoteHelpers));
+  }
+  const subtitle = `${systems.length} ${systems.length === 1 ? 'system' : 'systems'}${
+    remoteHelpers.length > 0
+      ? ` · ${remoteHelpers.length} ${remoteHelpers.length === 1 ? 'helper' : 'helpers'} elsewhere`
+      : ''
+  }`;
   return universeScene(
     t,
     machine.displayName,
-    `${systems.length} ${systems.length === 1 ? 'system' : 'systems'}`,
-    systems.map((sys) => renderSystemSummaryCard(props, sys)),
+    subtitle,
+    cards,
     'No systems reported on this machine.',
   );
+}
+
+function renderRemoteHelpersCard(
+  props: UniverseCanvasProps,
+  remoteHelpers: readonly { helper: Body; planet: Body }[],
+): NativeElement {
+  const { t, handlers } = props;
+  return v_flex()
+    .id('galaxy-remote-helpers')
+    .w(264)
+    .flex_none()
+    .p(10)
+    .gap(8)
+    .border(1)
+    .border_color(t.hairline)
+    .bg(t.scrimCard)
+    .child(
+      div().text_size(15).font_semibold().text_color(t.text).child('Helpers of agents elsewhere'),
+    )
+    .child(
+      div()
+        .text_size(11.5)
+        .text_color(t.textDim)
+        .child('Counted on this machine; attention is attributed to their planet.'),
+    )
+    .child(
+      v_flex()
+        .gap(5)
+        .children(
+          remoteHelpers.map(({ helper, planet }) =>
+            v_flex()
+              .id(`galaxy-remote-${helper.id}`)
+              .px(8)
+              .py(6)
+              .gap(4)
+              .bg(t.panelBg)
+              .border_l(2)
+              .border_color(helper.status === 'blocked' ? t.blocked : t.hairline)
+              .cursor_pointer()
+              .hover((s) => s.bg(t.hoverBg))
+              .on_click((_e, cx) => {
+                cx.stop_propagation();
+                handlers.onZoomPlanet(planet.id, cx);
+              })
+              .child(
+                h_flex()
+                  .w_full()
+                  .justify_between()
+                  .items_center()
+                  .gap(6)
+                  .child(
+                    div()
+                      .min_w(0)
+                      .text_size(12.5)
+                      .font_semibold()
+                      .text_color(t.text)
+                      .truncate()
+                      .child(bodyLabel(helper)),
+                  )
+                  .child(statusBadge(t, helper.status, { compact: true })),
+              )
+              .child(
+                h_flex()
+                  .w_full()
+                  .justify_between()
+                  .items_center()
+                  .gap(6)
+                  .child(
+                    div()
+                      .min_w(0)
+                      .text_size(11)
+                      .text_color(t.textDim)
+                      .truncate()
+                      .child(`${planet.label} (${planet.machineName})`),
+                  )
+                  .child(div().flex_none().text_size(11).text_color(t.link).child('Open planet')),
+              ),
+          ),
+        ),
+    );
 }
 
 function renderSystemSummaryCard(props: UniverseCanvasProps, sys: System): NativeElement {

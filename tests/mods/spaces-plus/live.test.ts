@@ -1458,4 +1458,67 @@ describe('buildLiveSnapshot', () => {
     expect(b7?.systemId).toBe('sys:unassigned:machine:local');
     expect(b8?.systemId).toBe('sys:unassigned:machine:local');
   });
+
+  test('S6: remote blocked helper is counted once at its own machine while attention is attributed to its planet system and machine', () => {
+    const snap = buildLiveSnapshot(
+      makeInput({
+        machines: [
+          { name: null, layout: 'ready' },
+          { name: 'vps', layout: 'ready' },
+        ],
+        spaces: [makeSpace({ id: 'sp-alpha', name: 'Alpha', machine: null, active: true })],
+        terminals: [
+          makeTerminal({
+            address: 't14',
+            name: 'Local Lead',
+            status: 'working',
+            spaceLabel: 'sp-alpha',
+            statusMs: NOW - 5_000,
+          }),
+          // Blocked moon running on `vps` helping `t14` on local machine
+          makeTerminal({
+            address: 'vps/t8',
+            name: 'Remote Worker',
+            parent: 't14',
+            status: 'blocked',
+            blockedKind: 'permission',
+            statusMessage: 'Allow remote command?',
+            statusMs: NOW - 2_000,
+          }),
+          // Grandchild moon also on `vps` (working)
+          makeTerminal({
+            address: 'vps/t9',
+            name: 'Remote Subhelper',
+            parent: 'vps/t8',
+            status: 'working',
+            statusMs: NOW - 1_000,
+          }),
+        ],
+      }),
+      NOW,
+    );
+
+    const localMachine = snap.machines.find((m) => m.id === 'machine:local');
+    const vpsMachine = snap.machines.find((m) => m.id === 'machine:vps');
+    const alphaSys = snap.systems.find((s) => s.id === 'sys:sp-alpha');
+
+    // Every agent counted once at the machine in its own address
+    expect(localMachine?.totalAgents).toBe(1);
+    expect(localMachine?.workingCount).toBe(1);
+    expect(vpsMachine?.totalAgents).toBe(2);
+    expect(vpsMachine?.workingCount).toBe(1);
+    expect(vpsMachine?.systemIds).toEqual([]);
+
+    // Attention attributed where the helper's planet lives (Alpha + machine:local), NOT vps
+    expect(alphaSys?.attentionCount).toBe(1);
+    expect(localMachine?.attentionCount).toBe(1);
+    expect(vpsMachine?.attentionCount).toBe(0);
+
+    // Global totals stay exact
+    expect(snap.machines.reduce((sum, m) => sum + m.totalAgents, 0)).toBe(snap.bodies.length);
+    expect(snap.machines.reduce((sum, m) => sum + m.attentionCount, 0)).toBe(
+      snap.attentionQueue.length,
+    );
+    expect(snap.attentionQueue.map((item) => item.address)).toEqual(['vps/t8']);
+  });
 });

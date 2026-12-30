@@ -876,6 +876,28 @@ describe('resolveColdStartSystem', () => {
     expect(betaPick?.system.id).toBe('sys-beta');
     expect(betaPick?.machineName).toBe(betaPick?.system.machineName);
 
+    // S6: indexSnapshot lists cross-machine moons under their own machine's remoteHelpersByMachine
+    const remoteMoon = makeBody({
+      id: 'body-remote-moon',
+      address: 'desk/t9',
+      machineId: 'mach-desk',
+      machineName: 'desk',
+      systemId: 'sys-alpha',
+      role: 'moon',
+      parentId: 'body-p1',
+      status: 'blocked',
+      sinceMs: 6_000,
+    });
+    const withRemoteMoon = indexSnapshot({
+      ...snapshot,
+      bodies: [...snapshot.bodies, remoteMoon],
+    });
+    const deskRemote = withRemoteMoon.remoteHelpersByMachine.get('mach-desk') ?? [];
+    expect(deskRemote.map((e) => [e.helper.id, e.planet.id])).toEqual([
+      ['body-remote-moon', 'body-p1'],
+    ]);
+    expect(withRemoteMoon.remoteHelpersByMachine.get('mach-local')).toBeUndefined();
+
     // Empty systems (zero agents anywhere) -> returns null
     const emptySystems = inactiveSystems.map((s) => ({
       ...s,
