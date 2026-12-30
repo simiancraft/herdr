@@ -8,8 +8,10 @@ Find the agent that needs a hand without losing your place in a conversation. Op
 
 - **Universe** shows each machine as a galaxy. Open a machine to see its systems. Open a system to see its agents. Each planet represents an agent. Each moon represents a helper with its own status. Other child processes appear in the inspector.
 - **Needs you** counts blocked planets and moons. Choose **Attention** to dim other activity, then select a waiting agent to read its request.
-- **Agents** lists the same planets and moons. **Events** lets you inspect reported state changes. The map stays current while you inspect an event.
+- **Agents** lists the same planets and moons. **Events** shows each agent’s latest reported state and when it began. The map stays current during inspection.
 - **Factories** maps a GitHub project onto the workflow. Select a station to see its cards, or choose **Exits** on a phase to trace possible routes. **Decisions** counts cards waiting for human decisions or help. Parked cards and blocked terminals have separate counts.
+
+![Demo factory with 100 cards, branching routes, five decisions, and two unclassified cards](factory.png)
 
 ## How it behaves
 
@@ -49,7 +51,7 @@ The TypeScript source lives in `src/mods/spaces-plus/`. Herdr supplies machines,
 
 - **Demo** uses fictional data throughout. The preview uses a limited fixture. Only the demo offers Communication, Consumption, Context, and Ownership scans. Herdr does not currently supply message history, token rates, context usage, or account ownership. Live mode leaves unavailable measurements unknown. A terminal title can identify an agent even when the agent has supplied no activity message.
 - Herdr can show a helper as a moon only when it has its own reported terminal and a known parent. Helpers running entirely inside another program are invisible to the map.
-- Event inspection is limited to the observations available to the map. It cannot reconstruct earlier terminal output.
+- Live keeps one current state per reporting agent. Only Demo has a scripted timeline with exchanges and gaps.
 - Live screens can include private names, directories, tasks, and terminal output. Use Demo for public screenshots.
 
 ## Done when
