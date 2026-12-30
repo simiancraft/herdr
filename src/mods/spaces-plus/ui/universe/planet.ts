@@ -3,12 +3,8 @@ import type { NativeElement } from 'gpui-kit';
 import { div } from 'gpui-kit';
 import { bodyLabel, formatLocation, formatSoftwareLine } from '../../model/format/agent.ts';
 import { formatAgeLabel } from '../../model/format/time.ts';
-import {
-  areAllHostsUnavailable,
-  hasWaitingInSubtree,
-  isHostUnavailable,
-  summarizeHelpersBelow,
-} from '../../model/select/fleet.ts';
+import { areAllHostsUnavailable, isHostUnavailable } from '../../model/select/availability.ts';
+import { hasWaitingInSubtree, summarizeHelpersBelow } from '../../model/select/subtree.ts';
 import { statusBadge } from '../parts/badge.ts';
 import { planetVisual } from '../parts/planet-visual.ts';
 import type { UniverseCanvasProps } from './layout.ts';

@@ -1,6 +1,7 @@
 import { h_flex, v_flex } from 'gpui-base';
 import type { NativeElement } from 'gpui-kit';
 import { div, svg } from 'gpui-kit';
+import { actionTooltip } from '../../model/actions.ts';
 import { ICONS } from '../../model/assets.ts';
 import {
   bodyLabel,
@@ -13,12 +14,9 @@ import { formatCardNumber } from '../../model/format/card.ts';
 import { formatRequestDirectory } from '../../model/format/path.ts';
 import { formatReportedRequest } from '../../model/format/request.ts';
 import { formatAgeAgo, formatAgeLabel, formatClock } from '../../model/format/time.ts';
-import { actionTooltip } from '../../model/mode.ts';
-import {
-  hasWaitingInSubtree,
-  isHostUnavailable,
-  sampleBodiesWithCap,
-} from '../../model/select/fleet.ts';
+import { isHostUnavailable } from '../../model/select/availability.ts';
+import { sampleBodiesWithCap } from '../../model/select/sample.ts';
+import { hasWaitingInSubtree } from '../../model/select/subtree.ts';
 import type { Body } from '../../model/types.ts';
 import { blockedKindBadge, contextMeter, statusBadge } from '../parts/badge.ts';
 import { actionButton } from '../parts/button.ts';

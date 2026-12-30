@@ -2,7 +2,7 @@ import { h_flex, v_flex } from 'gpui-base';
 import type { NativeElement } from 'gpui-kit';
 import { div } from 'gpui-kit';
 import { bodyLabel } from '../../model/format/agent.ts';
-import { isHostUnavailable } from '../../model/select/fleet.ts';
+import { isHostUnavailable } from '../../model/select/availability.ts';
 import type { Body, WorkstationItem } from '../../model/types.ts';
 import type { InspectorProps } from '../inspector/layout.ts';
 import { inspectorFrame } from '../inspector/layout.ts';

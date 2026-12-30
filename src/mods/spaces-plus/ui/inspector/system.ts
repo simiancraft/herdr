@@ -2,11 +2,9 @@ import { h_flex, v_flex } from 'gpui-base';
 import type { NativeElement } from 'gpui-kit';
 import { div } from 'gpui-kit';
 import { formatUnavailableLine } from '../../model/format/grammar.ts';
-import {
-  hasWaitingInSubtree,
-  isHostUnavailable,
-  sampleBodiesWithCap,
-} from '../../model/select/fleet.ts';
+import { isHostUnavailable } from '../../model/select/availability.ts';
+import { sampleBodiesWithCap } from '../../model/select/sample.ts';
+import { hasWaitingInSubtree } from '../../model/select/subtree.ts';
 import type { System } from '../../model/types.ts';
 import { statusBadge } from '../parts/badge.ts';
 import { actionButton } from '../parts/button.ts';

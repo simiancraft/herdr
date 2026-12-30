@@ -14,7 +14,7 @@ import {
   eventsModePresentation,
   matchesEventFilter,
 } from '../../../../src/mods/spaces-plus/model/mode.ts';
-import { isSystemAttentionLastKnown } from '../../../../src/mods/spaces-plus/model/select/fleet.ts';
+import { isSystemAttentionLastKnown } from '../../../../src/mods/spaces-plus/model/select/availability.ts';
 import { resolveSelection } from '../../../../src/mods/spaces-plus/model/select/selection.ts';
 import {
   indexSnapshot,

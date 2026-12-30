@@ -165,11 +165,15 @@ describe('Spaces Plus architecture boundaries', () => {
     expect(offenders).toEqual([]);
   });
 
-  test('no barrel index.ts in ui/parts/, model/factory/, or model/nav/ and no console calls in src/mods/spaces-plus/', () => {
+  test('no barrel index.ts in ui/parts/, ui/shell/, model/factory/, model/format/, model/live/, model/nav/, or model/select/ and no console calls in src/mods/spaces-plus/', () => {
     const rels = files.map((f) => relative(MOD_ROOT, f));
     expect(rels).not.toContain('ui/parts/index.ts');
+    expect(rels).not.toContain('ui/shell/index.ts');
     expect(rels).not.toContain('model/factory/index.ts');
+    expect(rels).not.toContain('model/format/index.ts');
+    expect(rels).not.toContain('model/live/index.ts');
     expect(rels).not.toContain('model/nav/index.ts');
+    expect(rels).not.toContain('model/select/index.ts');
 
     const consoleOffenders: string[] = [];
     for (const file of files) {
