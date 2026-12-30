@@ -17,16 +17,19 @@ describe('parseHomes', () => {
 });
 
 describe('parseArgs', () => {
-  test('takes out --to and passes the rest on in order', () => {
-    expect(parseArgs(['alpha', '--to', 'desk', '--check', '--to', 'here'])).toEqual({
+  test('takes out --to and passes the rest on in order, including --prune and --dry-run', () => {
+    expect(
+      parseArgs(['alpha', '--to', 'desk', '--check', '--prune', '--dry-run', '--to', 'here']),
+    ).toEqual({
       to: ['desk', 'here'],
-      rest: ['alpha', '--check'],
+      rest: ['alpha', '--check', '--prune', '--dry-run'],
     });
   });
 
   test('--to without a name is an error, not every home', () => {
     expect(() => parseArgs(['--to'])).toThrow('--to needs');
     expect(() => parseArgs(['--to', '--check'])).toThrow('--to needs');
+    expect(() => parseArgs(['--to', '--prune'])).toThrow('--to needs');
   });
 });
 
@@ -52,7 +55,14 @@ describe('commandFor', () => {
     expect(command.filter((part) => part.includes('$(x)'))).toHaveLength(1);
   });
 
-  test('runs sync.ts directly for this computer', () => {
-    expect(commandFor({ name: 'here' }, ['alpha']).slice(1)).toEqual(['scripts/sync.ts', 'alpha']);
+  test('runs sync.ts directly for this computer and forwards --prune and --dry-run', () => {
+    expect(commandFor({ name: 'here' }, ['alpha', '--prune', '--dry-run']).slice(1)).toEqual([
+      'scripts/sync.ts',
+      'alpha',
+      '--prune',
+      '--dry-run',
+    ]);
+    const remote = commandFor({ name: 'desk', on: 'desk-wsl' }, ['alpha', '--prune', '--dry-run']);
+    expect(remote.slice(-3)).toEqual(['alpha', '--prune', '--dry-run']);
   });
 });

@@ -9,19 +9,33 @@
  *   bun scripts/sync.ts               # every piece
  *   bun scripts/sync.ts <piece> ...   # only these: `mods/<name>`, `layouts/<name>`, or `<name>`
  *   bun scripts/sync.ts --dry-run     # say what would change; write nothing
+ *   bun scripts/sync.ts --prune       # remove stale files inside each piece's own `mods/<piece>`
  *   bun scripts/sync.ts --check       # then run `herdr-app check` on every mod written
  *
  * This syncs one home and depends on no other file, since `homes.ts` also runs it on other machines.
  * The home is `$HERDR_APP_HOME`, else `~/.config/herdr-app`; `$HERDR_APP` is the app that checks,
- * else `herdr-app`. Nothing is written over what is not this script's: a name Herdr ships (its `installed.json`) is refused, and so is any target that
- * already exists and is not in the ledger this script keeps in the home (`.simiancraft-herdr.json`).
- * Nothing in the home is deleted: a file the repository no longer has is reported as stale, for a
- * person to remove. A piece's `keys.json` is reported, never merged; merge it by hand.
+ * else `herdr-app`. Nothing is written over what is not this script's: a name Herdr ships (its
+ * `installed.json`) is refused, and so is any target that already exists and is not in the ledger
+ * this script keeps in the home (`.simiancraft-herdr.json`). By default nothing in the home is
+ * deleted: a file the repository no longer has is reported as stale. Pass `--prune` to remove
+ * stale files strictly inside a piece's own `mods/<piece>` folder (or `--prune --dry-run` to list
+ * what would be removed without deleting). A piece's `keys.json` is reported, never merged; merge
+ * it by hand.
  */
 
-import { existsSync, mkdirSync, readdirSync, readFileSync, statSync, writeFileSync } from 'node:fs';
+import {
+  existsSync,
+  lstatSync,
+  mkdirSync,
+  readdirSync,
+  readFileSync,
+  rmdirSync,
+  statSync,
+  unlinkSync,
+  writeFileSync,
+} from 'node:fs';
 import { homedir } from 'node:os';
-import { basename, dirname, join, parse, resolve } from 'node:path';
+import { basename, dirname, isAbsolute, join, parse, relative, resolve } from 'node:path';
 
 /** The ledger of targets this script has written, kept in the home it writes to. */
 export const LEDGER = '.simiancraft-herdr.json';
@@ -48,8 +62,21 @@ export type Target = {
 };
 
 export type Outcome =
-  | { target: Target; result: 'written' | 'would-write'; files: string[]; stale: string[] }
-  | { target: Target; result: 'unchanged'; stale: string[] }
+  | {
+      target: Target;
+      result: 'written' | 'would-write';
+      files: string[];
+      stale: string[];
+      pruned: string[];
+      wouldPrune: string[];
+    }
+  | {
+      target: Target;
+      result: 'unchanged';
+      stale: string[];
+      pruned: string[];
+      wouldPrune: string[];
+    }
   | { target: Target; result: 'refused'; why: string };
 
 export type Report = {
@@ -138,13 +165,97 @@ function refusal(target: Target, shipped: ReturnType<typeof shippedNames>): stri
   return undefined;
 }
 
+/**
+ * Verifies that `target` is safe to prune: it must be a mod folder whose resolved path is
+ * `<home>/mods/<piece>`, ending strictly in `mods/<piece>` and not a symlink.
+ * Returns a refusal reason string when unsafe, or `undefined` when safe.
+ */
+export function pruneRefusal(target: Target, home: string): string | undefined {
+  if (target.kind !== 'mod') {
+    return `refused to prune ${target.key}: only mod folders can be pruned`;
+  }
+  const pieceName = basename(target.piece);
+  if (!pieceName || pieceName === '.' || pieceName === '..') {
+    return `refused to prune ${target.dest}: invalid piece name '${target.piece}'`;
+  }
+  const expectedKey = `mods/${pieceName}`;
+  const resolvedHome = resolve(home);
+  const resolvedDest = resolve(target.dest);
+  const expectedDest = resolve(resolvedHome, 'mods', pieceName);
+  const endsInModPiece =
+    basename(dirname(resolvedDest)) === 'mods' && basename(resolvedDest) === pieceName;
+
+  if (target.key !== expectedKey || resolvedDest !== expectedDest || !endsInModPiece) {
+    return `refused to prune ${target.dest}: target path must end in mods/${pieceName}`;
+  }
+  if (existsSync(resolvedDest) && lstatSync(resolvedDest).isSymbolicLink()) {
+    return `refused to prune ${target.dest}: target is a symlink`;
+  }
+  return undefined;
+}
+
+function isContainedRelative(base: string, candidate: string): boolean {
+  const rel = relative(base, candidate);
+  return rel.length > 0 && !rel.startsWith('..') && !isAbsolute(rel);
+}
+
+/**
+ * Removes (or previews when `dryRun` is true) stale files strictly inside `target.dest`.
+ * Throws if `target` fails `pruneRefusal` or any relative path escapes `target.dest`.
+ */
+export function pruneModFiles(options: {
+  home: string;
+  target: Target;
+  stale: string[];
+  dryRun?: boolean;
+}): { pruned: string[]; wouldPrune: string[] } {
+  const { home, target, stale, dryRun = false } = options;
+  const why = pruneRefusal(target, home);
+  if (why) throw new Error(why);
+
+  const resolvedDest = resolve(target.dest);
+  const safePaths: { rel: string; full: string }[] = [];
+  for (const rel of stale) {
+    const full = resolve(resolvedDest, rel);
+    if (!isContainedRelative(resolvedDest, full)) {
+      throw new Error(`refused to prune '${rel}': path escapes ${resolvedDest}`);
+    }
+    if (dirname(rel) === '.' && HERDR_WRITES.has(basename(rel))) {
+      continue;
+    }
+    safePaths.push({ rel, full });
+  }
+
+  if (dryRun) {
+    return { pruned: [], wouldPrune: safePaths.map((entry) => entry.rel) };
+  }
+
+  const pruned: string[] = [];
+  for (const { rel, full } of safePaths) {
+    if (!existsSync(full)) continue;
+    const stat = lstatSync(full);
+    if (!stat.isFile()) continue;
+    unlinkSync(full);
+    pruned.push(rel);
+
+    let parent = dirname(full);
+    while (parent !== resolvedDest && isContainedRelative(resolvedDest, parent)) {
+      if (readdirSync(parent).length > 0) break;
+      rmdirSync(parent);
+      parent = dirname(parent);
+    }
+  }
+  return { pruned, wouldPrune: [] };
+}
+
 export function sync(options: {
   root: string;
   home: string;
   pieces?: string[];
   dryRun?: boolean;
+  prune?: boolean;
 }): Report {
-  const { root, home, dryRun = false } = options;
+  const { root, home, dryRun = false, prune = false } = options;
   const all = findPieces(root);
   const asked = options.pieces?.length ? options.pieces : all;
   const isAsked = (name: string, piece: string) => name === piece || name === basename(piece);
@@ -164,7 +275,8 @@ export function sync(options: {
         (owner ? `the piece '${owner}' already provides ${target.key}` : undefined) ??
         (existsSync(target.dest) && !ledger.has(target.key)
           ? `${target.key} is already in the home and this script did not write it`
-          : undefined);
+          : undefined) ??
+        (prune && target.kind === 'mod' ? pruneRefusal(target, home) : undefined);
       if (why) {
         outcomes.push({ target, result: 'refused', why });
         continue;
@@ -177,13 +289,23 @@ export function sync(options: {
       const changed = files.filter((rel) =>
         differs(pathOf(target.source, rel), pathOf(target.dest, rel)),
       );
-      const stale =
+      const rawStale =
         isFolder && existsSync(target.dest)
           ? filesUnder(target.dest).filter((rel) => !files.includes(rel))
           : [];
 
+      let stale = rawStale;
+      let pruned: string[] = [];
+      let wouldPrune: string[] = [];
+      if (prune && target.kind === 'mod' && rawStale.length > 0) {
+        const result = pruneModFiles({ home, target, stale: rawStale, dryRun });
+        pruned = result.pruned;
+        wouldPrune = result.wouldPrune;
+        stale = [];
+      }
+
       if (changed.length === 0) {
-        outcomes.push({ target, result: 'unchanged', stale });
+        outcomes.push({ target, result: 'unchanged', stale, pruned, wouldPrune });
         continue;
       }
       if (!dryRun) {
@@ -199,6 +321,8 @@ export function sync(options: {
         result: dryRun ? 'would-write' : 'written',
         files: changed.map((rel) => rel || parse(target.key).base),
         stale,
+        pruned,
+        wouldPrune,
       });
     }
   }
@@ -222,6 +346,8 @@ function describe(outcome: Outcome): string[] {
         ];
   for (const rel of outcome.stale)
     lines.push(`  stale: ${outcome.target.key}/${rel} is not in the repo`);
+  for (const rel of outcome.wouldPrune) lines.push(`  would prune: ${outcome.target.key}/${rel}`);
+  for (const rel of outcome.pruned) lines.push(`  pruned: ${outcome.target.key}/${rel}`);
   return lines;
 }
 
@@ -235,10 +361,11 @@ if (import.meta.main) {
   const args = process.argv.slice(2);
   const dryRun = args.includes('--dry-run');
   const check = args.includes('--check');
+  const prune = args.includes('--prune');
   const pieces = args.filter((arg) => !arg.startsWith('--'));
   const home = defaultHome();
   const root = resolve(import.meta.dir, '..');
-  const report = sync({ root, home, pieces, dryRun });
+  const report = sync({ root, home, pieces, dryRun, prune });
 
   console.log(`home: ${home}${dryRun ? '  (dry run)' : ''}`);
   for (const outcome of report.outcomes) for (const line of describe(outcome)) console.log(line);

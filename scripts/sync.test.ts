@@ -2,7 +2,7 @@ import { afterEach, beforeEach, describe, expect, test } from 'bun:test';
 import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
-import { findPieces, LEDGER, sync } from './sync.ts';
+import { findPieces, LEDGER, pruneModFiles, pruneRefusal, sync } from './sync.ts';
 
 let root: string;
 let home: string;
@@ -153,5 +153,134 @@ describe('sync', () => {
     const report = sync({ root, home });
     expect(report.keys).toEqual(['mods/alpha']);
     expect(existsSync(join(home, 'keys.json'))).toBe(false);
+  });
+
+  test('prune removes stale files inside the piece mod folder only, leaving Herdr and external files untouched', () => {
+    put(root, 'mods/alpha/mods/alpha/main.js', 'x');
+    put(root, 'mods/alpha/mods/alpha/assets/sky.png', 'old-sky');
+    put(root, 'mods/alpha/mods/alpha/assets/legacy/planet-0.png', 'old-planet');
+    put(root, 'mods/alpha/layouts/alpha.json', '{}');
+    sync({ root, home });
+
+    // Replace old art with new art in the repo
+    rmSync(join(root, 'mods/alpha/mods/alpha/assets/sky.png'));
+    rmSync(join(root, 'mods/alpha/mods/alpha/assets/legacy/planet-0.png'));
+    put(root, 'mods/alpha/mods/alpha/assets/sky.jpg', 'new-sky');
+
+    // Files owned by Herdr or living outside mods/alpha must survive prune
+    put(home, 'mods/alpha/jsconfig.json', '{}');
+    put(home, 'mods/alpha/herdr.d.ts', '');
+    put(home, 'mods/alpha/gpui-kit.d.ts', '');
+    put(home, 'mods/other/keep.png', 'other-mod');
+    put(home, 'data/alpha/cache.json', '{"ok":true}');
+
+    const report = sync({ root, home, prune: true });
+    const modOutcome = report.outcomes.find((o) => o.target.key === 'mods/alpha');
+    expect(modOutcome?.result).toBe('written');
+    if (modOutcome && modOutcome.result !== 'refused') {
+      expect(modOutcome.pruned).toEqual(['assets/legacy/planet-0.png', 'assets/sky.png']);
+      expect(modOutcome.wouldPrune).toEqual([]);
+      expect(modOutcome.stale).toEqual([]);
+    }
+
+    expect(existsSync(join(home, 'mods/alpha/assets/sky.png'))).toBe(false);
+    expect(existsSync(join(home, 'mods/alpha/assets/legacy/planet-0.png'))).toBe(false);
+    expect(existsSync(join(home, 'mods/alpha/assets/legacy'))).toBe(false);
+    expect(existsSync(join(home, 'mods/alpha/assets/sky.jpg'))).toBe(true);
+    expect(existsSync(join(home, 'mods/alpha/jsconfig.json'))).toBe(true);
+    expect(existsSync(join(home, 'mods/alpha/herdr.d.ts'))).toBe(true);
+    expect(existsSync(join(home, 'mods/alpha/gpui-kit.d.ts'))).toBe(true);
+    expect(existsSync(join(home, 'mods/other/keep.png'))).toBe(true);
+    expect(existsSync(join(home, 'data/alpha/cache.json'))).toBe(true);
+    expect(existsSync(join(home, 'layouts/alpha.json'))).toBe(true);
+  });
+
+  test('prune with dryRun lists what would be removed and deletes nothing', () => {
+    put(root, 'mods/alpha/mods/alpha/main.js', 'x');
+    put(root, 'mods/alpha/mods/alpha/assets/old.png', 'old');
+    sync({ root, home });
+    rmSync(join(root, 'mods/alpha/mods/alpha/assets/old.png'));
+
+    const [outcome] = sync({ root, home, prune: true, dryRun: true }).outcomes;
+    expect(outcome?.result).toBe('unchanged');
+    if (outcome && outcome.result !== 'refused') {
+      expect(outcome.wouldPrune).toEqual(['assets/old.png']);
+      expect(outcome.pruned).toEqual([]);
+      expect(outcome.stale).toEqual([]);
+    }
+    expect(existsSync(join(home, 'mods/alpha/assets/old.png'))).toBe(true);
+  });
+
+  test('prune refuses if the target path does not end in mods/<piece> or escapes the mod folder', () => {
+    // Piece mods/alpha shipping a differently-named mod mods/other is refused on prune
+    put(root, 'mods/alpha/mods/other/main.js', 'x');
+    put(root, 'mods/alpha/mods/other/old.png', 'old');
+    sync({ root, home });
+    rmSync(join(root, 'mods/alpha/mods/other/old.png'));
+
+    const [outcome] = sync({ root, home, prune: true }).outcomes;
+    expect(outcome?.result).toBe('refused');
+    if (outcome?.result === 'refused') {
+      expect(outcome.why).toContain('mods/alpha');
+    }
+    expect(existsSync(join(home, 'mods/other/old.png'))).toBe(true);
+
+    // Direct safety checks on malformed target paths and path-traversal stale entries
+    const badTargets = [
+      {
+        piece: 'mods/alpha',
+        kind: 'mod' as const,
+        key: 'mods/alpha',
+        source: join(root, 'mods/alpha/mods/alpha'),
+        dest: home,
+      },
+      {
+        piece: 'mods/alpha',
+        kind: 'mod' as const,
+        key: 'mods/alpha',
+        source: join(root, 'mods/alpha/mods/alpha'),
+        dest: join(home, 'mods'),
+      },
+      {
+        piece: 'mods/alpha',
+        kind: 'mod' as const,
+        key: 'mods/other',
+        source: join(root, 'mods/alpha/mods/other'),
+        dest: join(home, 'mods/other'),
+      },
+      {
+        piece: 'mods/alpha',
+        kind: 'mod' as const,
+        key: 'mods/alpha',
+        source: join(root, 'mods/alpha/mods/alpha'),
+        dest: join(home, 'other/alpha'),
+      },
+      {
+        piece: 'mods/alpha',
+        kind: 'layout' as const,
+        key: 'layouts/alpha.json',
+        source: join(root, 'mods/alpha/layouts/alpha.json'),
+        dest: join(home, 'layouts/alpha.json'),
+      },
+    ];
+    for (const target of badTargets) {
+      expect(pruneRefusal(target, home)).toBeDefined();
+      expect(() => pruneModFiles({ home, target, stale: ['old.png'] })).toThrow('refused to prune');
+    }
+
+    // Valid target still refuses a stale path attempting traversal outside mods/<piece>
+    put(home, 'mods/escape.txt', 'keep');
+    const validTarget = {
+      piece: 'mods/alpha',
+      kind: 'mod' as const,
+      key: 'mods/alpha',
+      source: join(root, 'mods/alpha/mods/alpha'),
+      dest: join(home, 'mods/alpha'),
+    };
+    expect(pruneRefusal(validTarget, home)).toBeUndefined();
+    expect(() => pruneModFiles({ home, target: validTarget, stale: ['../escape.txt'] })).toThrow(
+      'escapes',
+    );
+    expect(existsSync(join(home, 'mods/escape.txt'))).toBe(true);
   });
 });
