@@ -2896,8 +2896,10 @@ function filterLane(cards, query, searchTextById) {
   return out;
 }
 var STATION_QUEUE_TARGET_H = 160;
+var STATION_QUEUE_ONE_ROW_H = 48;
 var STATION_QUEUE_SHORT_FLOOR_H = 64;
 var STATION_HEADER_H = 65;
+var STATION_SUMMARY_MIN_H = 60;
 var STATION_SUMMARY_COMPACT_H = 84;
 var STATION_SUMMARY_FEW_EXITS_H = 156;
 var STATION_SUMMARY_MANY_EXITS_MAX_H = 240;
@@ -2919,11 +2921,12 @@ function computeStationQueueHeight(input) {
       desiredSummary = STATION_SUMMARY_COMPACT_H;
     }
   }
+  const minSummaryRoom = STATION_SUMMARY_MIN_H + STATION_SUMMARY_DIVIDER_H + STATION_QUEUE_ONE_ROW_H;
   const maxSummaryPreservingTarget = Math.max(
     0,
     room - STATION_SUMMARY_DIVIDER_H - STATION_QUEUE_TARGET_H
   );
-  const summaryCap = desiredSummary > 0 ? Math.min(desiredSummary, maxSummaryPreservingTarget) : 0;
+  const summaryCap = desiredSummary > 0 && room >= minSummaryRoom ? Math.min(desiredSummary, Math.max(STATION_SUMMARY_MIN_H, maxSummaryPreservingTarget)) : 0;
   const dividerH = summaryCap > 0 ? STATION_SUMMARY_DIVIDER_H : 0;
   const availableHeight = Math.max(0, room - summaryCap - dividerH);
   const listHeight = availableHeight === 0 ? 0 : Math.min(

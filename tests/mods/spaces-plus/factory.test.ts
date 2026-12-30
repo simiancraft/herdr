@@ -13,8 +13,10 @@ import {
   findLaneAnchorIndex,
   firstDecisionStationId,
   phaseRoutes,
+  STATION_QUEUE_ONE_ROW_H,
   STATION_QUEUE_TARGET_H,
   STATION_SUMMARY_MANY_EXITS_MAX_H,
+  STATION_SUMMARY_MIN_H,
   stationView,
 } from '../../../src/mods/spaces-plus/model/factory.ts';
 import { computeFamily } from '../../../src/mods/spaces-plus/model/family.ts';
@@ -1329,7 +1331,32 @@ describe('Factory pure UI-support helpers', () => {
     expect(unclassified.availableHeight).toBe(716);
     expect(unclassified.listHeight).toBe(716);
 
-    // Very small window where queue gets < 160: summary shrinks to 0 and queue takes exact real room (never overflows!)
+    // Short window 870x390 (canvasHeight = 390 - 46 - 40 = 304): summary holds 60px floor, queue shrinks to 85px
+    const short390 = computeStationQueueHeight({
+      canvasHeight: 304,
+      hasStation: true,
+      hasPresenceNote: false,
+      exitCount: 13,
+      totalContentHeight: 8_800,
+    });
+    expect(short390.summaryCap).toBe(STATION_SUMMARY_MIN_H);
+    expect(short390.availableHeight).toBe(85);
+    expect(short390.listHeight).toBe(85);
+    expect(short390.fixedHeight + short390.summaryCap + 1 + short390.listHeight).toBe(304);
+
+    // Exact minimum room threshold (room = 60 + 1 + 48 = 109 -> canvasHeight = 267): 60px summary + 48px (1 row) queue
+    const atThreshold = computeStationQueueHeight({
+      canvasHeight: 267,
+      hasStation: true,
+      hasPresenceNote: false,
+      exitCount: 13,
+      totalContentHeight: 8_800,
+    });
+    expect(atThreshold.summaryCap).toBe(STATION_SUMMARY_MIN_H);
+    expect(atThreshold.availableHeight).toBe(STATION_QUEUE_ONE_ROW_H);
+    expect(atThreshold.listHeight).toBe(STATION_QUEUE_ONE_ROW_H);
+
+    // Degenerate window below 60 + 1 + 48 room (canvasHeight = 260 -> room = 102): summary drops to 0, queue takes all 102px
     const tight = computeStationQueueHeight({
       canvasHeight: 260,
       hasStation: true,
@@ -1342,8 +1369,9 @@ describe('Factory pure UI-support helpers', () => {
     expect(tight.listHeight).toBe(102);
     expect(tight.fixedHeight + tight.summaryCap + tight.listHeight).toBe(260);
 
-    // Invariant sweep: never negative, and fixed + summary + divider + queue <= canvasHeight whenever canvasHeight >= fixedHeight
-    for (const canvasHeight of [1, 50, 158, 180, 260, 320, 449, 600, 874, 1200]) {
+    // Invariant sweep: never negative, never overflows, and keeps >= 60px summary whenever room >= 60 + 1 + 48
+    const minSummaryRoom = STATION_SUMMARY_MIN_H + 1 + STATION_QUEUE_ONE_ROW_H;
+    for (const canvasHeight of [1, 50, 158, 180, 260, 266, 267, 304, 320, 449, 600, 874, 1200]) {
       for (const hasStation of [false, true]) {
         for (const exitCount of [0, 2, 13]) {
           for (const totalContentHeight of [0, 20, 144, 8_800]) {
@@ -1355,10 +1383,17 @@ describe('Factory pure UI-support helpers', () => {
               totalContentHeight,
             });
             const divider = r.summaryCap > 0 ? 1 : 0;
+            const room = Math.max(0, canvasHeight - r.fixedHeight);
             expect(r.summaryCap).toBeGreaterThanOrEqual(0);
             expect(r.availableHeight).toBeGreaterThanOrEqual(0);
             expect(r.listHeight).toBeGreaterThanOrEqual(0);
             expect(r.listHeight).toBeLessThanOrEqual(r.availableHeight);
+            if (hasStation && room >= minSummaryRoom) {
+              expect(r.summaryCap).toBeGreaterThanOrEqual(STATION_SUMMARY_MIN_H);
+              expect(r.availableHeight).toBeGreaterThanOrEqual(STATION_QUEUE_ONE_ROW_H);
+            } else {
+              expect(r.summaryCap).toBe(0);
+            }
             if (canvasHeight >= r.fixedHeight) {
               expect(r.fixedHeight + r.summaryCap + divider + r.listHeight).toBeLessThanOrEqual(
                 canvasHeight,
