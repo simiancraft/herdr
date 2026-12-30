@@ -6,7 +6,13 @@
  */
 
 import { agents, checking, window as herdrWindow, machines, panes, spaces, terminals } from 'herdr';
-import { parseRawAgent, parseRawTerminal } from '../model/live/parse.ts';
+import {
+  parseRawAgent,
+  parseRawMachine,
+  parseRawPane,
+  parseRawSpace,
+  parseRawTerminal,
+} from '../model/live/parse.ts';
 import type {
   LiveInput,
   RawAgent,
@@ -26,14 +32,16 @@ export interface HerdrReaderDeps {
   terminals?: typeof terminals;
 }
 
-function trimToNull(value: string | null | undefined): string | null {
-  if (typeof value !== 'string') return null;
-  const trimmed = value.trim();
-  return trimmed.length > 0 ? trimmed : null;
-}
-
-function nonEmptyToNull(value: string | null | undefined): string | null {
-  return typeof value === 'string' && value.length > 0 ? value : null;
+function collectParsed<T>(rawStore: unknown, parse: (entry: unknown) => T | null): T[] {
+  if (!Array.isArray(rawStore)) return [];
+  const out: T[] = [];
+  for (const entry of rawStore) {
+    const parsed = parse(entry);
+    if (parsed !== null) {
+      out.push(parsed);
+    }
+  }
+  return out;
 }
 
 /** Returns true while Herdr is running headless `herdr-app check`. */
@@ -87,55 +95,11 @@ export function readHerdrInput(deps?: HerdrReaderDeps): LiveInput {
   const readPanes = deps?.panes ?? panes;
   const readTerminals = deps?.terminals ?? terminals;
 
-  const rawMachines: RawMachine[] = readMachines().map((m) => ({
-    name: trimToNull(m.name),
-    layout: m.layout,
-  }));
-
-  const rawSpaces: RawSpace[] = readSpaces().map((s) => ({
-    id: s.id,
-    name: s.name,
-    named: s.named,
-    folder: nonEmptyToNull(s.folder),
-    machine: trimToNull(s.machine),
-    branch: trimToNull(s.branch),
-    active: s.active,
-  }));
-
-  const rawAgents: RawAgent[] = [];
-  const agentEntries: readonly unknown[] = readAgents();
-  for (const entry of agentEntries) {
-    const parsed = parseRawAgent(entry);
-    if (parsed !== null) {
-      rawAgents.push(parsed);
-    }
-  }
-
-  const rawPanes: RawPane[] = readPanes().map((p) => ({
-    pane: p.pane,
-    terminal: trimToNull(p.terminal),
-    tab: p.tab,
-    title: trimToNull(p.title),
-    name: trimToNull(p.name),
-    cwd: nonEmptyToNull(p.cwd),
-    branch: trimToNull(p.branch),
-    focused: p.focused,
-  }));
-
-  const rawTerminals: RawTerminal[] = [];
-  const terminalEntries: readonly unknown[] = readTerminals();
-  for (const entry of terminalEntries) {
-    const parsed = parseRawTerminal(entry);
-    if (parsed !== null) {
-      rawTerminals.push(parsed);
-    }
-  }
-
   return {
-    machines: rawMachines,
-    spaces: rawSpaces,
-    agents: rawAgents,
-    panes: rawPanes,
-    terminals: rawTerminals,
+    machines: collectParsed<RawMachine>(readMachines(), parseRawMachine),
+    spaces: collectParsed<RawSpace>(readSpaces(), parseRawSpace),
+    agents: collectParsed<RawAgent>(readAgents(), parseRawAgent),
+    panes: collectParsed<RawPane>(readPanes(), parseRawPane),
+    terminals: collectParsed<RawTerminal>(readTerminals(), parseRawTerminal),
   };
 }

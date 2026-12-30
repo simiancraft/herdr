@@ -668,7 +668,17 @@ function renderReadyFactory(
 
   let branchTabsZone: NativeElement | null = null;
   if (isNarrow) {
-    const branchSummary = summarizeNarrowBranches(factory);
+    const branchSummary = summarizeNarrowBranches(factory, family);
+    const branchBadge = (id: string, text: string | null) =>
+      text !== null
+        ? {
+            id,
+            text,
+            color: t.familyHighlight,
+            fill: t.familyFill,
+            border: t.familyHighlight,
+          }
+        : null;
 
     branchTabsZone = h_flex()
       .w_full()
@@ -679,6 +689,8 @@ function renderReadyFactory(
         toggleChip(t, {
           id: 'branch-tab-delivery',
           label: branchSummary.delivery.label,
+          tooltip: branchSummary.delivery.tooltip,
+          badge: branchBadge('branch-tab-delivery-family', branchSummary.delivery.familyBadge),
           active: narrowBranch === 'delivery',
           compact: true,
           onClick: (cx) => handlers.onSelectBranch('delivery', cx),
@@ -688,6 +700,7 @@ function renderReadyFactory(
         toggleChip(t, {
           id: 'branch-tab-carving',
           label: branchSummary.carving.label,
+          badge: branchBadge('branch-tab-carving-family', branchSummary.carving.familyBadge),
           active: narrowBranch === 'carving',
           compact: true,
           onClick: (cx) => handlers.onSelectBranch('carving', cx),
@@ -698,6 +711,7 @@ function renderReadyFactory(
           id: 'branch-tab-decisions',
           label: branchSummary.decisions.label,
           tooltip: branchSummary.decisions.tooltip,
+          badge: branchBadge('branch-tab-decisions-family', branchSummary.decisions.familyBadge),
           active: narrowBranch === 'decisions',
           compact: true,
           onClick: (cx) => handlers.onSelectBranch('decisions', cx),

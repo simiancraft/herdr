@@ -156,12 +156,24 @@ export type NavAction =
   | { type: 'toggle-expanded-list'; key: string }
   | { type: 'close-inspector' };
 
+export function readCollapsedPhases(
+  byFactory: Readonly<Record<string, readonly string[]>>,
+  factoryId: string,
+): readonly string[] | undefined {
+  return Object.hasOwn(byFactory, factoryId) ? byFactory[factoryId] : undefined;
+}
+
 export function cloneCollapsedPhases(
   byFactory: Readonly<Record<string, readonly string[]>>,
 ): Record<string, string[]> {
   const copy: Record<string, string[]> = {};
   for (const [factoryId, phaseIds] of Object.entries(byFactory)) {
-    copy[factoryId] = [...phaseIds];
+    Object.defineProperty(copy, factoryId, {
+      value: [...phaseIds],
+      enumerable: true,
+      writable: true,
+      configurable: true,
+    });
   }
   return copy;
 }
@@ -607,7 +619,7 @@ export function collapsedPhasesFor(state: NavState, factory: Factory | null): Re
   if (factory === null) {
     return EMPTY_PHASE_SET;
   }
-  const recorded = state.collapsedPhasesByFactory[factory.id];
+  const recorded = readCollapsedPhases(state.collapsedPhasesByFactory, factory.id);
   if (recorded !== undefined) {
     return new Set(recorded);
   }

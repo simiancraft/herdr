@@ -319,6 +319,39 @@ describe('classifyIssueKind', () => {
       });
     });
   });
+
+  test('A1: Object.prototype property names never classify as a recognized kind via title prefix, issueType, or label', () => {
+    const prototypeNames = [
+      'constructor',
+      '__proto__',
+      'toString',
+      'valueOf',
+      'hasOwnProperty',
+    ] as const;
+
+    for (const word of prototypeNames) {
+      expect(classifyIssueKind({ title: `${word}: rebuild the widget` }), `title:${word}`).toEqual({
+        kind: 'unknown',
+        kindSource: null,
+        conflict: false,
+      });
+      expect(classifyIssueKind({ issueType: word }), `issueType:${word}`).toEqual({
+        kind: 'unknown',
+        kindSource: null,
+        conflict: false,
+      });
+      expect(classifyIssueKind({ labels: [word] }), `label:${word}`).toEqual({
+        kind: 'unknown',
+        kindSource: null,
+        conflict: false,
+      });
+      expect(classifyIssueKind({ labels: [`type:${word}`] }), `prefixed-label:${word}`).toEqual({
+        kind: 'unknown',
+        kindSource: null,
+        conflict: false,
+      });
+    }
+  });
 });
 
 describe('BURNDOWN_BLUEPRINT', () => {

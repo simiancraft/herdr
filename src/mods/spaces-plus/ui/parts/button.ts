@@ -1,6 +1,6 @@
 import { h_flex } from 'gpui-base';
-import type { Context, NativeElement } from 'gpui-kit';
-import { svg } from 'gpui-kit';
+import type { Color, Context, NativeElement } from 'gpui-kit';
+import { div, svg } from 'gpui-kit';
 import type { UiTokens } from '../theme.ts';
 
 /**
@@ -90,13 +90,21 @@ export function toggleChip(
     active: boolean;
     icon?: string | null;
     tooltip?: string;
+    badge?: {
+      id?: string;
+      text: string;
+      color: Color;
+      fill: Color;
+      border: Color;
+    } | null;
     compact?: boolean;
     onClick: (cx: Context) => void;
   },
 ): NativeElement {
   const { active, compact = false } = options;
   const icon = options.icon ?? null;
-  return h_flex()
+  const badge = options.badge ?? null;
+  const chip = h_flex()
     .id(options.id)
     .when(compact, (el) => el.h(26).px(8).gap(5).text_size(11.5))
     .when(!compact, (el) => el.px(10).py(5).gap(5).text_size(12))
@@ -126,4 +134,21 @@ export function toggleChip(
         : el,
     )
     .child(options.label);
+  if (badge !== null) {
+    const badgeEl = div()
+      .px(5)
+      .py(1)
+      .bg(badge.fill)
+      .border(1)
+      .border_color(badge.border)
+      .text_size(10.5)
+      .font_semibold()
+      .text_color(badge.color)
+      .child(badge.text);
+    if (badge.id !== undefined) {
+      badgeEl.id(badge.id);
+    }
+    chip.child(badgeEl);
+  }
+  return chip;
 }

@@ -23,50 +23,52 @@ export interface KindResult {
   conflict: boolean;
 }
 
-const ISSUE_TYPE_MAP: Readonly<Record<string, RecognizedKind>> = {
-  feature: 'feature',
-  enhancement: 'feature',
-  story: 'feature',
-  epic: 'feature',
-  bug: 'fix',
-  fix: 'fix',
-  defect: 'fix',
-  incident: 'fix',
-  regression: 'fix',
-  test: 'test',
-  tests: 'test',
-  testing: 'test',
-  qa: 'test',
-  refactor: 'refactor',
-  refactoring: 'refactor',
-  cleanup: 'refactor',
-  'tech-debt': 'refactor',
-  'tech debt': 'refactor',
-  docs: 'docs',
-  doc: 'docs',
-  documentation: 'docs',
-};
+const ISSUE_TYPE_ENTRIES: readonly (readonly [string, RecognizedKind])[] = [
+  ['feature', 'feature'],
+  ['enhancement', 'feature'],
+  ['story', 'feature'],
+  ['epic', 'feature'],
+  ['bug', 'fix'],
+  ['fix', 'fix'],
+  ['defect', 'fix'],
+  ['incident', 'fix'],
+  ['regression', 'fix'],
+  ['test', 'test'],
+  ['tests', 'test'],
+  ['testing', 'test'],
+  ['qa', 'test'],
+  ['refactor', 'refactor'],
+  ['refactoring', 'refactor'],
+  ['cleanup', 'refactor'],
+  ['tech-debt', 'refactor'],
+  ['tech debt', 'refactor'],
+  ['docs', 'docs'],
+  ['doc', 'docs'],
+  ['documentation', 'docs'],
+];
 
-const LABEL_TERM_MAP: Readonly<Record<string, RecognizedKind>> = {
-  ...ISSUE_TYPE_MAP,
-  feat: 'feature',
-  bugfix: 'fix',
-  hotfix: 'fix',
-};
+const ISSUE_TYPE_MAP: ReadonlyMap<string, RecognizedKind> = new Map(ISSUE_TYPE_ENTRIES);
 
-const TITLE_PREFIX_MAP: Readonly<Record<string, RecognizedKind>> = {
-  feat: 'feature',
-  feature: 'feature',
-  fix: 'fix',
-  bug: 'fix',
-  bugfix: 'fix',
-  hotfix: 'fix',
-  test: 'test',
-  tests: 'test',
-  refactor: 'refactor',
-  docs: 'docs',
-  doc: 'docs',
-};
+const LABEL_TERM_MAP: ReadonlyMap<string, RecognizedKind> = new Map([
+  ...ISSUE_TYPE_ENTRIES,
+  ['feat', 'feature'],
+  ['bugfix', 'fix'],
+  ['hotfix', 'fix'],
+]);
+
+const TITLE_PREFIX_MAP: ReadonlyMap<string, RecognizedKind> = new Map([
+  ['feat', 'feature'],
+  ['feature', 'feature'],
+  ['fix', 'fix'],
+  ['bug', 'fix'],
+  ['bugfix', 'fix'],
+  ['hotfix', 'fix'],
+  ['test', 'test'],
+  ['tests', 'test'],
+  ['refactor', 'refactor'],
+  ['docs', 'docs'],
+  ['doc', 'docs'],
+]);
 
 const LABEL_PREFIX_PATTERN = /^(?:type|kind|category|issue-type)\s*[:/]\s*(.+)$/i;
 const TITLE_PREFIX_PATTERN = /^([a-z]+)(?:\([^)\r\n]+\))?!?:/i;
@@ -79,7 +81,7 @@ function classifyIssueType(issueType: string | null | undefined): RecognizedKind
   if (typeof issueType !== 'string') return null;
   const normalized = normalizeToken(issueType);
   if (normalized.length === 0) return null;
-  return ISSUE_TYPE_MAP[normalized] ?? null;
+  return ISSUE_TYPE_MAP.get(normalized) ?? null;
 }
 
 function classifySingleLabel(rawLabel: string): RecognizedKind | null {
@@ -88,7 +90,7 @@ function classifySingleLabel(rawLabel: string): RecognizedKind | null {
   const prefixed = LABEL_PREFIX_PATTERN.exec(trimmed);
   const candidate = prefixed?.[1] ?? trimmed;
   const normalized = normalizeToken(candidate);
-  return LABEL_TERM_MAP[normalized] ?? null;
+  return LABEL_TERM_MAP.get(normalized) ?? null;
 }
 
 function classifyLabels(labels: readonly string[] | undefined): {
@@ -122,7 +124,7 @@ function classifyTitle(title: string | null | undefined): RecognizedKind | null 
   const match = TITLE_PREFIX_PATTERN.exec(trimmed);
   const prefix = match?.[1];
   if (!prefix) return null;
-  return TITLE_PREFIX_MAP[prefix.toLowerCase()] ?? null;
+  return TITLE_PREFIX_MAP.get(prefix.toLowerCase()) ?? null;
 }
 
 export function classifyIssueKind(input: KindInput): KindResult {

@@ -306,4 +306,65 @@ describe('Spaces Plus architecture boundaries', () => {
     expect(uiOffenders).toEqual([]);
     expect(setRebuildOffenders).toEqual([]);
   });
+
+  test('no Record<string, ...> constant in model/ is indexed by a variable (A1)', () => {
+    // Finds any const typed as Record<string, ...> (or Readonly<Record<string, ...>>, excluding
+    // arrays of records) that is either declared at module scope or indexed by a non-literal key.
+    const findStringRecordLookupOffenders = (src: string): string[] => {
+      const hits: string[] = [];
+      const constRegex =
+        /\bconst\s+([A-Za-z_][A-Za-z0-9_]*)\s*:\s*(?:Readonly\s*<\s*)?Record\s*<\s*string\s*,[^=]+?=\s*\{/g;
+      for (const match of src.matchAll(constRegex)) {
+        const name = match[1];
+        if (name === undefined) continue;
+        // Skip Record<string, ...>[] array annotations (matched before '=')
+        const header = match[0];
+        if (/\[\s*\]\s*=/.test(header)) continue;
+        const idxRegex = new RegExp(`\\b${name}\\s*\\[([^\\]]+)\\]`, 'g');
+        for (const idxMatch of src.matchAll(idxRegex)) {
+          const expr = (idxMatch[1] ?? '').trim();
+          if (expr.startsWith("'") || expr.startsWith('"') || /^\d+$/.test(expr)) continue;
+          hits.push(`${name}[${expr}]`);
+        }
+        // Module-level Record<string, ...> lookup constants are forbidden in model/ even before indexing
+        const lineStart = src.lastIndexOf('\n', match.index ?? 0) + 1;
+        const indent = src.slice(lineStart, match.index ?? 0);
+        if (/^(?:export\s+)?$/.test(indent)) {
+          hits.push(`const ${name}: Record<string, ...>`);
+        }
+      }
+      return hits;
+    };
+
+    // Pin the detector itself: catches variable-indexed Record<string, ...>, allows Map & closed-union Record
+    expect(
+      findStringRecordLookupOffenders(`
+        const TABLE: Readonly<Record<string, string>> = { a: 'b' };
+        export function lookup(k: string) { return TABLE[k]; }
+      `),
+    ).toContain('TABLE[k]');
+    expect(
+      findStringRecordLookupOffenders(`
+        const TABLE: ReadonlyMap<string, string> = new Map([['a', 'b']]);
+        export function lookup(k: string) { return TABLE.get(k); }
+      `),
+    ).toEqual([]);
+    expect(
+      findStringRecordLookupOffenders(`
+        const CLOSED: Record<AgentStatus, number> = { working: 1 } as Record<AgentStatus, number>;
+        export function rank(s: AgentStatus) { return CLOSED[s]; }
+      `),
+    ).toEqual([]);
+
+    const offenders: string[] = [];
+    for (const file of files) {
+      const rel = relative(MOD_ROOT, file);
+      if (!rel.startsWith('model/')) continue;
+      const src = readFileSync(file, 'utf8');
+      for (const hit of findStringRecordLookupOffenders(src)) {
+        offenders.push(`${rel}: ${hit}`);
+      }
+    }
+    expect(offenders).toEqual([]);
+  });
 });

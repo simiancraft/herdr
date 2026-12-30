@@ -5,6 +5,7 @@
  */
 
 import { appHome, checking, readTextFile, writeTextFile } from 'herdr';
+import { isValidEpochMs } from '../model/time.ts';
 import type {
   Card,
   CardFlag,
@@ -141,20 +142,36 @@ const STATION_ROLES = new Set<StationRole>([
 ]);
 const LINE_STATES = new Set<Factory['lineState']>(['active', 'paused', 'finishing', 'unknown']);
 
+function hasControlChar(value: string): boolean {
+  for (let i = 0; i < value.length; i += 1) {
+    const code = value.charCodeAt(i);
+    if (code <= 0x1f || code === 0x7f) return true;
+  }
+  return false;
+}
+
 function isRecord(value: unknown): value is Record<string, unknown> {
   return typeof value === 'object' && value !== null && !Array.isArray(value);
 }
 
-function isFiniteNumber(value: unknown): value is number {
-  return typeof value === 'number' && Number.isFinite(value);
+function isNullableValidEpochMs(value: unknown): value is number | null {
+  return value === null || isValidEpochMs(value);
+}
+
+function isNonNegativeSafeInt(value: unknown): value is number {
+  return typeof value === 'number' && Number.isSafeInteger(value) && value >= 0;
+}
+
+function isNullableNonNegativeSafeInt(value: unknown): value is number | null {
+  return value === null || isNonNegativeSafeInt(value);
+}
+
+function isNullablePositiveSafeInt(value: unknown): value is number | null {
+  return value === null || (typeof value === 'number' && Number.isSafeInteger(value) && value > 0);
 }
 
 function isNullableString(value: unknown): value is string | null {
   return value === null || typeof value === 'string';
-}
-
-function isNullableFiniteNumber(value: unknown): value is number | null {
-  return value === null || isFiniteNumber(value);
 }
 
 function parseStringArray(value: unknown): string[] | null {
@@ -217,9 +234,9 @@ function parseStationMetrics(raw: unknown): Station['metrics'] | null {
   if (!isRecord(raw)) return null;
   if (
     !(
-      isNullableFiniteNumber(raw.arrivals) &&
-      isNullableFiniteNumber(raw.departures) &&
-      isNullableFiniteNumber(raw.retries) &&
+      isNullableNonNegativeSafeInt(raw.arrivals) &&
+      isNullableNonNegativeSafeInt(raw.departures) &&
+      isNullableNonNegativeSafeInt(raw.retries) &&
       isNullableString(raw.waitingShare)
     )
   ) {
@@ -256,7 +273,7 @@ function parseStation(raw: unknown): Station | null {
     cardIds === null ||
     exits === null ||
     metrics === null ||
-    !isNullableFiniteNumber(raw.oldestPlacedAtMs)
+    !isNullableValidEpochMs(raw.oldestPlacedAtMs)
   ) {
     return null;
   }
@@ -278,7 +295,7 @@ function parseStation(raw: unknown): Station | null {
 function parseCard(raw: unknown): Card | null {
   if (!isRecord(raw)) return null;
   if (typeof raw.id !== 'string' || typeof raw.title !== 'string') return null;
-  if (!isNullableFiniteNumber(raw.number)) return null;
+  if (!isNullablePositiveSafeInt(raw.number)) return null;
 
   const itemType = parseEnum(raw.itemType, CARD_ITEM_TYPES);
   if (itemType === null) return null;
@@ -308,11 +325,7 @@ function parseCard(raw: unknown): Card | null {
   let blockedByTotal: number | null | undefined;
   if (raw.blockedByTotal === null) {
     blockedByTotal = null;
-  } else if (
-    typeof raw.blockedByTotal === 'number' &&
-    Number.isInteger(raw.blockedByTotal) &&
-    raw.blockedByTotal >= 0
-  ) {
+  } else if (isNonNegativeSafeInt(raw.blockedByTotal)) {
     blockedByTotal = raw.blockedByTotal;
   }
 
@@ -327,14 +340,14 @@ function parseCard(raw: unknown): Card | null {
     flag === undefined ||
     typeof raw.isParent !== 'boolean' ||
     !isNullableString(raw.parentRepository) ||
-    !isNullableFiniteNumber(raw.parentNumber) ||
-    !isNullableFiniteNumber(raw.childrenReported) ||
+    !isNullablePositiveSafeInt(raw.parentNumber) ||
+    !isNullableNonNegativeSafeInt(raw.childrenReported) ||
     !isNullableString(raw.waitReason) ||
-    !isNullableFiniteNumber(raw.placedAtMs) ||
+    !isNullableValidEpochMs(raw.placedAtMs) ||
     !isNullableString(raw.seatLabel) ||
     !isNullableString(raw.bodyId) ||
     !isNullableString(raw.worktreePath) ||
-    !isNullableFiniteNumber(raw.prNumber) ||
+    !isNullablePositiveSafeInt(raw.prNumber) ||
     !isNullableString(raw.prUrl) ||
     !isNullableString(raw.url) ||
     !isNullableString(raw.latestEvidence)
@@ -383,15 +396,15 @@ function parseFactory(raw: unknown): Factory | null {
     typeof raw.blueprintVersion !== 'string' ||
     !isNullableString(raw.blueprintMismatchNote) ||
     typeof raw.sourceLabel !== 'string' ||
-    !isFiniteNumber(raw.refreshedAtMs) ||
-    !isNullableFiniteNumber(raw.boardUpdatedAtMs) ||
+    !isValidEpochMs(raw.refreshedAtMs) ||
+    !isNullableValidEpochMs(raw.boardUpdatedAtMs) ||
     !isNullableString(raw.staleError) ||
     !isNullableString(raw.pauseReason) ||
     !isNullableString(raw.driverLabel) ||
-    !isNullableFiniteNumber(raw.workforceOccupied) ||
-    !isNullableFiniteNumber(raw.workforceCapacity) ||
-    !isFiniteNumber(raw.decisionCount) ||
-    !isFiniteNumber(raw.discrepancyCount)
+    !isNullableNonNegativeSafeInt(raw.workforceOccupied) ||
+    !isNullableNonNegativeSafeInt(raw.workforceCapacity) ||
+    !isNonNegativeSafeInt(raw.decisionCount) ||
+    !isNonNegativeSafeInt(raw.discrepancyCount)
   ) {
     return null;
   }
@@ -453,12 +466,14 @@ function parseFactory(raw: unknown): Factory | null {
 function parseBoardConfig(raw: unknown): BoardConfig | null {
   if (!isRecord(raw)) return null;
   if (raw.version !== undefined && raw.version !== BOARD_CONFIG_VERSION) return null;
-  if (typeof raw.url !== 'string' || raw.url.trim().length === 0) return null;
+  if (typeof raw.url !== 'string') return null;
+  const url = raw.url.trim();
+  if (url.length === 0 || hasControlChar(url)) return null;
   if (!isNullableString(raw.machine)) return null;
   const machine = raw.machine === null ? null : raw.machine.trim();
-  if (machine !== null && machine.length === 0) return null;
+  if (machine !== null && (machine.length === 0 || hasControlChar(machine))) return null;
   return {
-    url: raw.url.trim(),
+    url,
     machine,
   };
 }
@@ -466,15 +481,17 @@ function parseBoardConfig(raw: unknown): BoardConfig | null {
 function parseCachedFactory(raw: unknown): CachedFactory | null {
   if (!isRecord(raw)) return null;
   if (raw.version !== FACTORY_CACHE_VERSION) return null;
-  if (typeof raw.url !== 'string' || raw.url.trim().length === 0) return null;
+  if (typeof raw.url !== 'string') return null;
+  const url = raw.url.trim();
+  if (url.length === 0 || hasControlChar(url)) return null;
   if (!isNullableString(raw.machine)) return null;
-  if (!isFiniteNumber(raw.fetchedAtMs)) return null;
+  if (!isValidEpochMs(raw.fetchedAtMs)) return null;
   const factory = parseFactory(raw.factory);
   if (factory === null) return null;
   const machine = raw.machine === null ? null : raw.machine.trim();
-  if (machine !== null && machine.length === 0) return null;
+  if (machine !== null && (machine.length === 0 || hasControlChar(machine))) return null;
   return {
-    url: raw.url.trim(),
+    url,
     machine,
     fetchedAtMs: raw.fetchedAtMs,
     factory,

@@ -3,15 +3,24 @@
  * Imports ONLY canonical types from `../types.ts` (zero `herdr` or `gpui-kit` dependencies).
  */
 
-import type { AgentStatus, BlockedKind, RawAgent, RawTerminal } from '../types.ts';
+import { isValidEpochMs } from '../time.ts';
+import type {
+  AgentStatus,
+  BlockedKind,
+  RawAgent,
+  RawMachine,
+  RawPane,
+  RawSpace,
+  RawTerminal,
+} from '../types.ts';
 
 function isRecord(value: unknown): value is Record<string, unknown> {
   return typeof value === 'object' && value !== null && !Array.isArray(value);
 }
 
-function readNonEmptyString(record: Record<string, unknown>, key: string): string | null {
+function readNonBlankString(record: Record<string, unknown>, key: string): string | null {
   const value = record[key];
-  return typeof value === 'string' && value.length > 0 ? value : null;
+  return typeof value === 'string' && value.trim().length > 0 ? value : null;
 }
 
 function readTrimmedString(record: Record<string, unknown>, key: string): string | null {
@@ -21,9 +30,9 @@ function readTrimmedString(record: Record<string, unknown>, key: string): string
   return trimmed.length > 0 ? trimmed : null;
 }
 
-function readFiniteNumber(record: Record<string, unknown>, key: string): number | null {
+function readEpochMs(record: Record<string, unknown>, key: string): number | null {
   const value = record[key];
-  return typeof value === 'number' && Number.isFinite(value) ? value : null;
+  return isValidEpochMs(value) ? value : null;
 }
 
 /**
@@ -69,6 +78,84 @@ export function isLiveTerminalState(state: RawTerminal['state']): boolean {
 }
 
 /**
+ * Pure `unknown`-checked parser for one machine row from Herdr's `machines()`.
+ * Rejects non-objects, non-string/blank layouts, and non-string/non-null names so bogus types
+ * can never forge `null` (this computer). Unrecognized non-empty layout words (e.g. `'connecting'`)
+ * are preserved as `'unknown'` so the machine stays listed with connection `unknown`.
+ * Whitespace-only name strings normalize to `null` (local).
+ */
+export function parseRawMachine(entry: unknown): RawMachine | null {
+  if (!isRecord(entry)) return null;
+  const rawLayout = readTrimmedString(entry, 'layout');
+  if (rawLayout === null) return null;
+  const layout: RawMachine['layout'] =
+    rawLayout === 'loading' || rawLayout === 'ready' || rawLayout === 'unavailable'
+      ? rawLayout
+      : 'unknown';
+  const rawName = entry.name;
+  let name: string | null;
+  if (rawName === null || rawName === undefined) {
+    name = null;
+  } else if (typeof rawName === 'string') {
+    const trimmed = rawName.trim();
+    name = trimmed.length > 0 ? trimmed : null;
+  } else {
+    return null;
+  }
+  return { name, layout };
+}
+
+/**
+ * Pure `unknown`-checked parser for one space row from Herdr's `spaces()`.
+ * Requires a non-empty string `id`; rejects non-objects and non-string/non-null `machine`
+ * so corrupt rows never create blank space buckets or misattribute remote spaces to this computer.
+ */
+export function parseRawSpace(entry: unknown): RawSpace | null {
+  if (!isRecord(entry)) return null;
+  const id = readTrimmedString(entry, 'id');
+  if (id === null) return null;
+  const rawMachine = entry.machine;
+  let machine: string | null;
+  if (rawMachine === null || rawMachine === undefined) {
+    machine = null;
+  } else if (typeof rawMachine === 'string') {
+    const trimmed = rawMachine.trim();
+    machine = trimmed.length > 0 ? trimmed : null;
+  } else {
+    return null;
+  }
+  return {
+    id,
+    name: readTrimmedString(entry, 'name') ?? id,
+    named: entry.named === true,
+    folder: readNonBlankString(entry, 'folder'),
+    machine,
+    branch: readTrimmedString(entry, 'branch'),
+    active: entry.active === true,
+  };
+}
+
+/**
+ * Pure `unknown`-checked parser for one pane row from Herdr's `panes()`.
+ * Requires a non-empty string `pane` id and normalizes optional string/boolean fields.
+ */
+export function parseRawPane(entry: unknown): RawPane | null {
+  if (!isRecord(entry)) return null;
+  const pane = readTrimmedString(entry, 'pane');
+  if (pane === null) return null;
+  return {
+    pane,
+    terminal: readTrimmedString(entry, 'terminal'),
+    tab: readTrimmedString(entry, 'tab') ?? '',
+    title: readTrimmedString(entry, 'title'),
+    name: readTrimmedString(entry, 'name'),
+    cwd: readNonBlankString(entry, 'cwd'),
+    branch: readTrimmedString(entry, 'branch'),
+    focused: entry.focused === true,
+  };
+}
+
+/**
  * Pure `unknown`-checked parser for one agent record from Herdr's `agents()`.
  * Shared by `io/herdr.ts` and `io/commands.ts` so the snapshot builder and the
  * command pre-check apply the exact same validation and trimming rules:
@@ -87,7 +174,7 @@ export function parseRawAgent(entry: unknown): RawAgent | null {
     space: readTrimmedString(entry, 'space'),
     tab: readTrimmedString(entry, 'tab'),
     status,
-    sinceMs: readFiniteNumber(entry, 'since'),
+    sinceMs: readEpochMs(entry, 'since'),
     app: readTrimmedString(entry, 'app'),
     programName: extractProgramName(entry.program),
     title: readTrimmedString(entry, 'title'),
@@ -179,14 +266,14 @@ export function parseRawTerminal(entry: unknown): RawTerminal | null {
   const statusMessage = reportObj !== null ? readTrimmedString(reportObj, 'msg') : null;
 
   const blockedKind = reportObj !== null ? parseBlockedKind(reportObj.kind) : null;
-  const statusMs = readFiniteNumber(entry, 'status_ms');
+  const statusMs = readEpochMs(entry, 'status_ms');
   const reportedTitle = reportObj !== null ? readTrimmedString(reportObj, 'title') : null;
 
   const argv = parseStringArray(entry.argv);
   const foregroundArgv = foregroundObj !== null ? parseStringArray(foregroundObj.argv) : [];
 
-  const cwd = readNonEmptyString(entry, 'cwd');
-  const foregroundCwd = foregroundObj !== null ? readNonEmptyString(foregroundObj, 'cwd') : null;
+  const cwd = readNonBlankString(entry, 'cwd');
+  const foregroundCwd = foregroundObj !== null ? readNonBlankString(foregroundObj, 'cwd') : null;
 
   return {
     address,

@@ -1,12 +1,15 @@
 import { describe, expect, test } from 'bun:test';
+import { BURNDOWN_BLUEPRINT } from '../../../../src/mods/spaces-plus/model/blueprint.data.ts';
 import {
   hasReportedContext,
   summarizeBodyMeasurements,
 } from '../../../../src/mods/spaces-plus/model/format/agent.ts';
 import {
+  formatExitCondition,
   formatPauseBanner,
   formatPresenceNote,
   formatStationMetricCells,
+  formatStationQueueSummary,
   summarizeStationMetrics,
 } from '../../../../src/mods/spaces-plus/model/format/station.ts';
 
@@ -156,5 +159,126 @@ describe('station metrics and unavailable lines', () => {
         waitingShare: null,
       }),
     ).toEqual([]);
+  });
+});
+
+describe('H9: formatStationQueueSummary', () => {
+  test('reports zero family matches explicitly when a family is active and no shown rows match', () => {
+    expect(
+      formatStationQueueSummary({ shown: 10, total: 10, familyActive: true, familyMatches: 0 }),
+    ).toBe('0 family matches · 10 shown');
+    expect(
+      formatStationQueueSummary({ shown: 4, total: 10, familyActive: true, familyMatches: 0 }),
+    ).toBe('0 family matches · 4 of 10 shown');
+  });
+
+  test('keeps normal shown-of-total wording when no family is active or matches exist', () => {
+    expect(
+      formatStationQueueSummary({ shown: 10, total: 10, familyActive: false, familyMatches: 0 }),
+    ).toBe('10 of 10 shown');
+    expect(
+      formatStationQueueSummary({ shown: 10, total: 10, familyActive: true, familyMatches: 2 }),
+    ).toBe('10 of 10 shown');
+    expect(
+      formatStationQueueSummary({ shown: 4, total: 10, familyActive: true, familyMatches: 1 }),
+    ).toBe('4 of 10 shown');
+  });
+});
+
+describe('H9: formatExitCondition', () => {
+  test('humanizes known blueprint events and compound guard expressions', () => {
+    expect(formatExitCondition('CODED')).toBe('Coded');
+    expect(formatExitCondition('PROOF_ONLY')).toBe('Proof only');
+    expect(formatExitCondition('AGENT_FAILED')).toBe('Agent failed');
+    expect(formatExitCondition('FINGERPRINT_CHANGED (lineActive)')).toBe(
+      'Fingerprint changed · line active',
+    );
+    expect(formatExitCondition('ALL_CHILDREN_CLOSED (lineActive)')).toBe(
+      'All children closed · line active',
+    );
+    expect(formatExitCondition('CHECKS (checksGreen and behindBase)')).toBe(
+      'Checks · checks green and behind base',
+    );
+    expect(
+      formatExitCondition(
+        'TRIAGED (decisionRetry and redrivesUnderCap and prExists and behindBase)',
+      ),
+    ).toBe('Triaged · retry, redrives under cap, PR exists, behind base');
+    expect(
+      formatExitCondition(
+        'KNIFE_VERDICT (verdictIndivisible or verdictSmallEnough or verdictNothingLeft)',
+      ),
+    ).toBe('Knife verdict · indivisible or small enough or nothing left');
+    // H9b: proposal/bypass close guards never claim an unconfirmed closure already happened
+    expect(formatExitCondition('APPRAISED (verdictIsClose and closesUnconfirmed)')).toBe(
+      'Appraised · close verdict and no confirmation required',
+    );
+    expect(formatExitCondition('DISPUTED (closeByAppraiser and firstDisputedClose)')).toBe(
+      'Disputed · appraiser proposed closure and first disputed close',
+    );
+    expect(
+      formatExitCondition('AGENT_FAILED (closeByWorker and attemptsUnderCap and noOpenPr)'),
+    ).toBe('Agent failed · worker proposed closure, attempts under cap, no open PR');
+  });
+
+  test('never invents wording: unknown codes and already-human strings stay verbatim', () => {
+    expect(formatExitCondition('UNMAPPED_EVENT')).toBe('UNMAPPED_EVENT');
+    expect(formatExitCondition('UNMAPPED_EVENT (lineActive)')).toBe('UNMAPPED_EVENT (lineActive)');
+    expect(formatExitCondition('APPRAISED (unmappedGuard)')).toBe('APPRAISED (unmappedGuard)');
+    expect(formatExitCondition('APPRAISED (verdictIsClose and unmappedGuard)')).toBe(
+      'APPRAISED (verdictIsClose and unmappedGuard)',
+    );
+    expect(formatExitCondition('Cut confirmed')).toBe('Cut confirmed');
+    expect(formatExitCondition('')).toBe('');
+  });
+
+  test('A1: Object.prototype property names return unchanged strings for both event and guard positions', () => {
+    const prototypeNames = [
+      'constructor',
+      '__proto__',
+      'toString',
+      'valueOf',
+      'hasOwnProperty',
+    ] as const;
+
+    for (const word of prototypeNames) {
+      const asEvent = formatExitCondition(word);
+      expect(typeof asEvent).toBe('string');
+      expect(asEvent).toBe(word);
+
+      const asEventWithGuard = `${word} (lineActive)`;
+      expect(formatExitCondition(asEventWithGuard)).toBe(asEventWithGuard);
+
+      const asGuard = `MERGED (${word})`;
+      expect(formatExitCondition(asGuard)).toBe(asGuard);
+
+      const asCompoundGuard = `APPRAISED (verdictIsClose and ${word})`;
+      expect(formatExitCondition(asCompoundGuard)).toBe(asCompoundGuard);
+    }
+  });
+
+  test('humanizes every BURNDOWN_BLUEPRINT edge and keeps same-destination exits distinct', () => {
+    const byFromTo = new Map<string, Set<string>>();
+    const rawCountByFromTo = new Map<string, number>();
+
+    for (const edge of BURNDOWN_BLUEPRINT.edges) {
+      const raw =
+        edge.guard !== null && edge.guard.length > 0 ? `${edge.event} (${edge.guard})` : edge.event;
+      const formatted = formatExitCondition(raw);
+      expect(formatted, raw).not.toBe(raw);
+      expect(formatted, raw).not.toMatch(/[A-Z]{2,}_[A-Z]{2,}/);
+
+      const key = `${edge.from}->${edge.to}`;
+      rawCountByFromTo.set(key, (rawCountByFromTo.get(key) ?? 0) + 1);
+      const seen = byFromTo.get(key) ?? new Set<string>();
+      seen.add(formatted);
+      byFromTo.set(key, seen);
+    }
+
+    for (const [key, total] of rawCountByFromTo) {
+      if (total > 1) {
+        expect(byFromTo.get(key)?.size, `distinct humanized labels for ${key}`).toBe(total);
+      }
+    }
   });
 });

@@ -109,6 +109,30 @@ describe('formatClock', () => {
     expect(formatClock(evening)).toBe('23:59');
     expect(formatClock(morning)).toMatch(/^\d{2}:\d{2}$/);
   });
+
+  test('H10: invalid timestamps (NaN, Infinity, negative, 1e21) never render NaN:NaN or false ages', () => {
+    for (const bad of [
+      Number.NaN,
+      Number.POSITIVE_INFINITY,
+      Number.NEGATIVE_INFINITY,
+      -5000,
+      1e21,
+    ]) {
+      expect(formatClock(bad), `clock(${bad})`).toBe('--:--');
+      expect(formatAge(bad, NOW), `age(${bad})`).toBeNull();
+      expect(formatShortAge(bad, NOW), `shortAge(${bad})`).toBeNull();
+      expect(formatAgeAgo(bad, NOW), `ageAgo(${bad})`).toBeNull();
+      expect(formatAgeLabel(bad, NOW), `ageLabel(${bad})`).toBe('unknown');
+      expect(formatEventRowTime(bad, NOW, 'Updated'), `eventRow(${bad})`).toBe(
+        'Updated: not reported',
+      );
+      expect(formatEventInspectorTime(bad, NOW, 'State change'), `eventInsp(${bad})`).toEqual({
+        value: 'Not reported',
+        muted: true,
+        subtitle: 'State change · Time not reported',
+      });
+    }
+  });
 });
 
 describe('formatEventRowTime and formatEventInspectorTime', () => {

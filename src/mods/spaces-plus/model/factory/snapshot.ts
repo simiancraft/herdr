@@ -22,6 +22,7 @@ import {
   parseBoardItem,
   parseBoardPages,
 } from './parse.ts';
+import { sanitizeBlueprint } from './routes.ts';
 
 export interface BuildFactoryOptions {
   sourceLabel?: string;
@@ -189,10 +190,11 @@ function formatBlueprintVersion(blueprint: Blueprint): string {
 
 export function buildFactorySnapshot(
   pages: readonly unknown[],
-  blueprint: Blueprint,
+  rawBlueprint: Blueprint,
   fetchedAtMs: number,
   options?: BuildFactoryOptions,
 ): Factory {
+  const blueprint = sanitizeBlueprint(rawBlueprint);
   const { boardTitle, boardUrl, boardUpdatedAtMs, boardStatusOptions, rawItems } =
     parseBoardPages(pages);
 

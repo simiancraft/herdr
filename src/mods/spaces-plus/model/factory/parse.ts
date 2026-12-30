@@ -4,6 +4,7 @@
  */
 
 import { cardRefKey } from '../family.ts';
+import { isValidEpochMs } from '../time.ts';
 import type { CardItemType } from '../types.ts';
 
 // ---------------------------------------------------------------------------
@@ -24,8 +25,12 @@ function asNonEmptyString(value: unknown): string | null {
   return trimmed.length > 0 ? trimmed : null;
 }
 
-function asFiniteNumber(value: unknown): number | null {
-  return typeof value === 'number' && Number.isFinite(value) ? value : null;
+function asPositiveSafeInt(value: unknown): number | null {
+  return typeof value === 'number' && Number.isSafeInteger(value) && value > 0 ? value : null;
+}
+
+function asNonNegativeSafeInt(value: unknown): number | null {
+  return typeof value === 'number' && Number.isSafeInteger(value) && value >= 0 ? value : null;
 }
 
 function asArray(value: unknown): readonly unknown[] {
@@ -33,14 +38,14 @@ function asArray(value: unknown): readonly unknown[] {
 }
 
 function parseTimestampMs(value: unknown): number | null {
-  if (typeof value === 'number' && Number.isFinite(value)) {
-    return value;
+  if (typeof value === 'number') {
+    return isValidEpochMs(value) ? value : null;
   }
   if (typeof value === 'string') {
     const trimmed = value.trim();
     if (trimmed.length === 0) return null;
     const parsed = Date.parse(trimmed);
-    return Number.isFinite(parsed) ? parsed : null;
+    return isValidEpochMs(parsed) ? parsed : null;
   }
   return null;
 }
@@ -108,7 +113,7 @@ function extractBlockedBy(blockedByField: unknown): {
   const keys: string[] = [];
   for (const node of asArray(blockedByField.nodes)) {
     if (!isRecord(node)) continue;
-    const num = asFiniteNumber(node.number);
+    const num = asPositiveSafeInt(node.number);
     const repo = isRecord(node.repository) ? asNonEmptyString(node.repository.nameWithOwner) : null;
     if (num === null || repo === null) continue;
     const key = cardRefKey(repo, num);
@@ -117,9 +122,7 @@ function extractBlockedBy(blockedByField: unknown): {
       keys.push(key);
     }
   }
-  const rawTotal = blockedByField.totalCount;
-  const total =
-    typeof rawTotal === 'number' && Number.isInteger(rawTotal) && rawTotal >= 0 ? rawTotal : null;
+  const total = asNonNegativeSafeInt(blockedByField.totalCount);
   return { keys, total };
 }
 
@@ -129,7 +132,7 @@ function extractLinkedPr(prRefsField: unknown): { prNumber: number | null; prUrl
   }
   for (const node of asArray(prRefsField.nodes)) {
     if (!isRecord(node)) continue;
-    const num = asFiniteNumber(node.number);
+    const num = asPositiveSafeInt(node.number);
     if (num !== null) {
       return { prNumber: num, prUrl: asNonEmptyString(node.url) };
     }
@@ -155,7 +158,7 @@ interface ParsedBoardPages {
 }
 
 export function parseBoardPages(pages: readonly unknown[]): ParsedBoardPages {
-  if (pages.length === 0) {
+  if (!Array.isArray(pages) || pages.length === 0) {
     throw new Error('Incomplete board read: no pages received.');
   }
 
@@ -215,8 +218,8 @@ export function parseBoardPages(pages: readonly unknown[]): ParsedBoardPages {
     if (!isRecord(projectV2.items)) {
       throw new Error(`Incomplete board read: page ${pageIdx + 1} is missing items.`);
     }
-    const pageTotal = projectV2.items.totalCount;
-    if (typeof pageTotal !== 'number' || !Number.isInteger(pageTotal) || pageTotal < 0) {
+    const pageTotal = asNonNegativeSafeInt(projectV2.items.totalCount);
+    if (pageTotal === null) {
       throw new Error(
         `Incomplete board read: page ${pageIdx + 1} is missing a valid items.totalCount.`,
       );
@@ -314,7 +317,7 @@ export function parseBoardItem(
 
   if (content !== null && typename === 'Issue') {
     itemType = 'issue';
-    number = asFiniteNumber(content.number);
+    number = asPositiveSafeInt(content.number);
     title =
       asNonEmptyString(content.title) ?? (number !== null ? `Issue #${number}` : 'Untitled issue');
     url = asNonEmptyString(content.url);
@@ -325,7 +328,7 @@ export function parseBoardItem(
     issueType = isRecord(content.issueType) ? asNonEmptyString(content.issueType.name) : null;
     labels = extractLabelNames(content.labels);
     if (isRecord(content.parent)) {
-      const reportedParentNum = asFiniteNumber(content.parent.number);
+      const reportedParentNum = asPositiveSafeInt(content.parent.number);
       const reportedParentRepo = isRecord(content.parent.repository)
         ? asNonEmptyString(content.parent.repository.nameWithOwner)
         : null;
@@ -336,7 +339,7 @@ export function parseBoardItem(
       }
     }
     childrenReported = isRecord(content.subIssuesSummary)
-      ? asFiniteNumber(content.subIssuesSummary.total)
+      ? asNonNegativeSafeInt(content.subIssuesSummary.total)
       : null;
     const blockedBy = extractBlockedBy(content.blockedBy);
     blockedByKeys = blockedBy.keys;
@@ -346,7 +349,7 @@ export function parseBoardItem(
     prUrl = linkedPr.prUrl;
   } else if (content !== null && typename === 'PullRequest') {
     itemType = 'pull-request';
-    number = asFiniteNumber(content.number);
+    number = asPositiveSafeInt(content.number);
     title =
       asNonEmptyString(content.title) ??
       (number !== null ? `PR #${number}` : 'Untitled pull request');

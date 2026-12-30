@@ -85,6 +85,18 @@ export function formatFamilyBannerText(
   return `⑂ Family filter · Parent ${ref} (${count} ${childWord} highlighted; unrelated work dimmed)`;
 }
 
+/**
+ * Formats the gold family badge shared by phase headers and narrow branch tabs.
+ * Keeps parent separate from child count (`'⑂ parent + N'`, `'⑂ parent'`, or `'⑂ N'`),
+ * and returns `null` when neither parent nor any child is present.
+ */
+export function formatFamilyBadgeText(hasParent: boolean, childCount: number): string | null {
+  if (!hasParent && childCount <= 0) return null;
+  if (hasParent && childCount > 0) return `⑂ parent + ${childCount}`;
+  if (hasParent) return '⑂ parent';
+  return `⑂ ${childCount}`;
+}
+
 type ResolvedBlocker =
   | {
       kind: 'card';

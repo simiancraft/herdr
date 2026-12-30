@@ -1,8 +1,10 @@
 /**
  * Pure factory totals, decision-station selection, and narrow branch summaries.
- * Imports ONLY `./routes.ts` and types from `../types.ts`.
+ * Imports ONLY `./routes.ts`, `../family.ts`, and types from `../types.ts`.
  */
 
+import type { FamilySummary } from '../family.ts';
+import { formatFamilyBadgeText } from '../family.ts';
 import type { Factory, Station } from '../types.ts';
 import { orderedDiagramPhases } from './routes.ts';
 
@@ -55,7 +57,26 @@ export function decisionStations(factory: Factory): Station[] {
   return factory.stations.filter((station) => station.role === 'decision');
 }
 
-interface NarrowDecisionsBranchBreakdown {
+interface NarrowBranchFamilySummary {
+  readonly familyChildCount: number;
+  readonly hasFamilyParent: boolean;
+  readonly familyBadge: string | null;
+}
+
+interface NarrowDeliveryBranchSummary extends NarrowBranchFamilySummary {
+  readonly active: number;
+  readonly done: number;
+  readonly count: number;
+  readonly label: string;
+  readonly tooltip: string;
+}
+
+interface NarrowCarvingBranchSummary extends NarrowBranchFamilySummary {
+  readonly count: number;
+  readonly label: string;
+}
+
+interface NarrowDecisionsBranchBreakdown extends NarrowBranchFamilySummary {
   readonly decisions: number;
   readonly parked: number;
   readonly deadLetters: number;
@@ -66,27 +87,68 @@ interface NarrowDecisionsBranchBreakdown {
 }
 
 export interface NarrowBranchTabsSummary {
-  readonly delivery: { readonly count: number; readonly label: string };
-  readonly carving: { readonly count: number; readonly label: string };
+  readonly delivery: NarrowDeliveryBranchSummary;
+  readonly carving: NarrowCarvingBranchSummary;
   readonly decisions: NarrowDecisionsBranchBreakdown;
 }
 
+interface BranchFamilyCounter {
+  childCount: number;
+  hasParent: boolean;
+}
+
+function accumulateBranchFamily(
+  counter: BranchFamilyCounter,
+  cardIds: readonly string[],
+  family: FamilySummary | null,
+): void {
+  if (family === null) return;
+  const parentIssueId = family.parentIssueId;
+  for (const cardId of cardIds) {
+    if (parentIssueId !== null && cardId === parentIssueId) {
+      counter.hasParent = true;
+    } else if (family.childIssueIdSet.has(cardId)) {
+      counter.childCount += 1;
+    }
+  }
+}
+
+function finishBranchFamily(counter: BranchFamilyCounter): NarrowBranchFamilySummary {
+  return {
+    familyChildCount: counter.childCount,
+    hasFamilyParent: counter.hasParent,
+    familyBadge: formatFamilyBadgeText(counter.hasParent, counter.childCount),
+  };
+}
+
 /**
- * Derives the three narrow-view factory branch tab labels and counts directly from station roles.
- * The third branch combines decisions, parked, dead letters (recovery), and any board-only/other
- * stations routed to that column; its label names every non-zero group counted in its total and
- * its tooltip breaks down every component (including zeroes and singular nouns) so the sum always matches.
+ * Derives the three narrow-view factory branch tab labels, tooltips, counts, and optional family
+ * match badges directly from station roles.
+ * - Delivery separates active work from Done (`station.role === 'done'`) in both label and tooltip.
+ * - The third branch combines decisions, parked, dead letters (recovery), and any board-only/other
+ *   stations routed to that column; its label names every non-zero group counted in its total and
+ *   its tooltip breaks down every component (including zeroes and singular nouns) so the sum always matches.
+ * - When `family` is active, each branch counts matching family children separately from the parent,
+ *   using the same badge wording as phase headers (`null` when zero matches).
  */
-export function summarizeNarrowBranches(factory: Factory): NarrowBranchTabsSummary {
+export function summarizeNarrowBranches(
+  factory: Factory,
+  family: FamilySummary | null = null,
+): NarrowBranchTabsSummary {
   const stationById = new Map<string, Station>(factory.stations.map((s) => [s.id, s]));
   const phases = orderedDiagramPhases(factory);
 
-  let deliveryCount = 0;
+  let deliveryActive = 0;
+  let deliveryDone = 0;
   let carvingCount = 0;
   let decisions = 0;
   let parked = 0;
   let deadLetters = 0;
   let other = 0;
+
+  const deliveryFamily: BranchFamilyCounter = { childCount: 0, hasParent: false };
+  const carvingFamily: BranchFamilyCounter = { childCount: 0, hasParent: false };
+  const decisionsFamily: BranchFamilyCounter = { childCount: 0, hasParent: false };
 
   for (const phase of phases) {
     for (const stationId of phase.stationIds) {
@@ -94,20 +156,36 @@ export function summarizeNarrowBranches(factory: Factory): NarrowBranchTabsSumma
       if (station === undefined) continue;
       const count = station.cardIds.length;
       if (phase.column === 'delivery') {
-        deliveryCount += count;
+        if (station.role === 'done') {
+          deliveryDone += count;
+        } else {
+          deliveryActive += count;
+        }
+        accumulateBranchFamily(deliveryFamily, station.cardIds, family);
       } else if (phase.column === 'carving') {
         carvingCount += count;
-      } else if (station.role === 'decision') {
-        decisions += count;
-      } else if (station.role === 'parked') {
-        parked += count;
-      } else if (station.role === 'dlq') {
-        deadLetters += count;
+        accumulateBranchFamily(carvingFamily, station.cardIds, family);
       } else {
-        other += count;
+        if (station.role === 'decision') {
+          decisions += count;
+        } else if (station.role === 'parked') {
+          parked += count;
+        } else if (station.role === 'dlq') {
+          deadLetters += count;
+        } else {
+          other += count;
+        }
+        accumulateBranchFamily(decisionsFamily, station.cardIds, family);
       }
     }
   }
+
+  const deliveryCount = deliveryActive + deliveryDone;
+  const deliveryLabel =
+    deliveryDone > 0
+      ? `Delivery (${deliveryActive} · ${deliveryDone} Done)`
+      : `Delivery (${deliveryActive})`;
+  const deliveryTooltip = `${deliveryActive} active · ${deliveryDone} Done`;
 
   const total = decisions + parked + deadLetters + other;
   const decisionsLabel =
@@ -125,8 +203,19 @@ export function summarizeNarrowBranches(factory: Factory): NarrowBranchTabsSumma
   }
 
   return {
-    delivery: { count: deliveryCount, label: `Delivery (${deliveryCount})` },
-    carving: { count: carvingCount, label: `Carving (${carvingCount})` },
+    delivery: {
+      active: deliveryActive,
+      done: deliveryDone,
+      count: deliveryCount,
+      label: deliveryLabel,
+      tooltip: deliveryTooltip,
+      ...finishBranchFamily(deliveryFamily),
+    },
+    carving: {
+      count: carvingCount,
+      label: `Carving (${carvingCount})`,
+      ...finishBranchFamily(carvingFamily),
+    },
     decisions: {
       decisions,
       parked,
@@ -135,6 +224,7 @@ export function summarizeNarrowBranches(factory: Factory): NarrowBranchTabsSumma
       total,
       label: decisionsLabel,
       tooltip: tooltipParts.join(' · '),
+      ...finishBranchFamily(decisionsFamily),
     },
   };
 }

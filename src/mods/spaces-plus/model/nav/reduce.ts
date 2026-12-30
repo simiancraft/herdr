@@ -21,6 +21,7 @@ import {
   isListInspectorOpen,
   MAX_ATTENTION_ITEMS,
   pushHistory,
+  readCollapsedPhases,
   resolveAttentionScrollRestore,
   selectionSubjectKey,
 } from './state.ts';
@@ -440,10 +441,10 @@ function reduceNav(
     }
 
     case 'toggle-phase': {
-      const existing = state.collapsedPhasesByFactory[action.factoryId];
+      const existing = readCollapsedPhases(state.collapsedPhasesByFactory, action.factoryId);
       let currentPhases: string[];
       if (existing !== undefined) {
-        currentPhases = existing;
+        currentPhases = [...existing];
       } else {
         const factory = index.factoryById.get(action.factoryId);
         currentPhases = factory !== undefined ? [...defaultCollapsedPhases(factory)] : [];
@@ -451,12 +452,16 @@ function reduceNav(
       const nextPhases = currentPhases.includes(action.phaseId)
         ? currentPhases.filter((id) => id !== action.phaseId)
         : [...currentPhases, action.phaseId];
+      const nextByFactory = cloneCollapsedPhases(state.collapsedPhasesByFactory);
+      Object.defineProperty(nextByFactory, action.factoryId, {
+        value: nextPhases,
+        enumerable: true,
+        writable: true,
+        configurable: true,
+      });
       return {
         ...state,
-        collapsedPhasesByFactory: {
-          ...state.collapsedPhasesByFactory,
-          [action.factoryId]: nextPhases,
-        },
+        collapsedPhasesByFactory: nextByFactory,
       };
     }
 

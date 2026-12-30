@@ -33,8 +33,10 @@ import {
 } from '../../model/format/card.ts';
 import { formatCountNoun } from '../../model/format/grammar.ts';
 import {
+  formatExitCondition,
   formatPresenceNote,
   formatStationMetricCells,
+  formatStationQueueSummary,
   summarizeStationMetrics,
 } from '../../model/format/station.ts';
 import { formatAgeLabel } from '../../model/format/time.ts';
@@ -62,6 +64,19 @@ export function renderStationInspector(
 
   const filtered = filterLane(allLaneCards, laneFilter, factoryIndex.cardSearchText);
   const familyIdSet = family !== null ? family.memberIssueIdSet : null;
+  let familyMatches = 0;
+  if (familyIdSet !== null) {
+    for (const card of filtered) {
+      if (familyIdSet.has(card.id)) familyMatches += 1;
+    }
+  }
+  const zeroFamilyMatches = familyIdSet !== null && familyMatches === 0;
+  const queueSummaryText = formatStationQueueSummary({
+    shown: filtered.length,
+    total: allLaneCards.length,
+    familyActive: familyIdSet !== null,
+    familyMatches,
+  });
 
   const presenceNote = station ? formatPresenceNote(station.presence) : null;
   const metricsSummary = station ? summarizeStationMetrics(station.metrics) : null;
@@ -209,6 +224,7 @@ export function renderStationInspector(
       const exitRows = visibleExits.map((ex, offset) => {
         const absIdx = exitWindow.start + offset;
         const target = resolveStationExitTarget(ex, factoryIndex.stationById);
+        const conditionLabel = formatExitCondition(ex.condition);
         if (target.kind === 'station') {
           return h_flex()
             .id(`exit-link-${station.id}-${absIdx}`)
@@ -233,7 +249,7 @@ export function renderStationInspector(
                 .text_color(t.textDim)
                 .truncate()
                 .tooltip(ex.condition)
-                .child(ex.condition),
+                .child(conditionLabel),
             );
         }
         if (target.kind === 'unavailable') {
@@ -261,7 +277,7 @@ export function renderStationInspector(
                 .text_color(t.textDim)
                 .truncate()
                 .tooltip(ex.condition)
-                .child(ex.condition),
+                .child(conditionLabel),
             );
         }
         return h_flex()
@@ -281,7 +297,7 @@ export function renderStationInspector(
               .text_color(t.textDim)
               .truncate()
               .tooltip(ex.condition)
-              .child(ex.condition),
+              .child(conditionLabel),
           );
       });
 
@@ -470,9 +486,7 @@ export function renderStationInspector(
         .justify_center()
         .px(16)
         .gap(6)
-        .child(
-          sectionEyebrow(t, 'Station Queue', `${filtered.length} of ${allLaneCards.length} shown`),
-        )
+        .child(sectionEyebrow(t, 'Station Queue', queueSummaryText))
         .child(
           div()
             .w_full()
@@ -515,6 +529,7 @@ export function renderStationInspector(
                             card,
                             rowHeights[range.start + offset] ?? LANE_ROW_COMPACT_H,
                             familyIdSet,
+                            zeroFamilyMatches,
                             factoryIndex.ambiguousNumbers,
                             nowMs,
                           ),
@@ -540,12 +555,15 @@ function renderLaneRow(
   card: Card,
   rowHeight: number,
   familyIdSet: ReadonlySet<string> | null,
+  zeroFamilyMatches: boolean,
   ambiguousNumbers: ReadonlySet<number>,
   nowMs: number,
 ): NativeElement {
   const meta = ISSUE_GLYPH_META[card.kind];
   const inFamily = familyIdSet?.has(card.id) ?? false;
-  const dimmed = familyIdSet !== null && !inFamily;
+  const dimMode: 'none' | 'marks' | 'row' =
+    familyIdSet === null || inFamily ? 'none' : zeroFamilyMatches ? 'marks' : 'row';
+  const dimMarks = dimMode === 'marks';
   const hasDiscrepancy = card.discrepancy !== null;
   const hidePrefix = shouldHideQueueCardPrefix(card);
   const refLabel =
@@ -557,6 +575,11 @@ function renderLaneRow(
         )
       : formatCardNumber(card.number, card.itemType);
   const rowTooltip = formatCardRowTooltip(card, refLabel);
+
+  const glyphEl = div().text_size(12).text_color(meta.color(t)).child(meta.glyph);
+  if (dimMarks) {
+    glyphEl.opacity(0.42);
+  }
 
   return v_flex()
     .w_full()
@@ -573,11 +596,13 @@ function renderLaneRow(
         .gap(3)
         .bg(inFamily ? t.familyFill : t.cardBg)
         .when(inFamily, (el) => el.border_l(2).border_color(t.familyHighlight))
-        .when(!inFamily && hasDiscrepancy, (el) => el.border_l(2).border_color(t.discrepancy))
-        .when(!(inFamily || hasDiscrepancy) && card.flag !== null, (el) =>
-          el.border_l(2).border_color(t.cardFlag),
+        .when(!inFamily && hasDiscrepancy, (el) =>
+          el.border_l(2).border_color(dimMarks ? t.hairline : t.discrepancy),
         )
-        .when(dimmed, (el) => el.opacity(0.42))
+        .when(!(inFamily || hasDiscrepancy) && card.flag !== null, (el) =>
+          el.border_l(2).border_color(dimMarks ? t.hairline : t.cardFlag),
+        )
+        .when(dimMode === 'row', (el) => el.opacity(0.42))
         .cursor_pointer()
         .tooltip(rowTooltip)
         .hover((s) => s.bg(t.hoverBg))
@@ -592,7 +617,7 @@ function renderLaneRow(
                 .items_center()
                 .gap(6)
                 .min_w(0)
-                .child(div().text_size(12).text_color(meta.color(t)).child(meta.glyph))
+                .child(glyphEl)
                 .when(!hidePrefix, (el) =>
                   el.child(
                     div()
@@ -615,14 +640,16 @@ function renderLaneRow(
               ),
             ),
         )
-        .when(card.waitReason !== null || hasDiscrepancy, (w) =>
-          w.child(
-            div()
-              .text_size(11.5)
-              .text_color(hasDiscrepancy ? t.discrepancy : t.textDim)
-              .truncate()
-              .child(card.waitReason ?? '◆ Board discrepancy'),
-          ),
-        ),
+        .when(card.waitReason !== null || hasDiscrepancy, (w) => {
+          const detailEl = div()
+            .text_size(11.5)
+            .text_color(hasDiscrepancy ? t.discrepancy : t.textDim)
+            .truncate()
+            .child(card.waitReason ?? '◆ Board discrepancy');
+          if (dimMarks) {
+            detailEl.opacity(0.42);
+          }
+          return w.child(detailEl);
+        }),
     );
 }

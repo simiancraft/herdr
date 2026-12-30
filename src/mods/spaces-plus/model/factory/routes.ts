@@ -4,8 +4,118 @@
  * Imports ONLY types from `../blueprint.data.ts` and `../types.ts`.
  */
 
-import type { Blueprint } from '../blueprint.data.ts';
-import type { Factory, Phase, Station } from '../types.ts';
+import type { Blueprint, BlueprintLane } from '../blueprint.data.ts';
+import type { Factory, Phase, Station, StationRole } from '../types.ts';
+
+const VALID_STATION_ROLES: ReadonlySet<StationRole> = new Set([
+  'work',
+  'decision',
+  'parked',
+  'dlq',
+  'done',
+  'unknown',
+]);
+
+function isBlueprintRecord(value: unknown): value is Record<string, unknown> {
+  return typeof value === 'object' && value !== null && !Array.isArray(value);
+}
+
+function readBlueprintString(value: unknown): string | null {
+  if (typeof value !== 'string') return null;
+  const trimmed = value.trim();
+  return trimmed.length > 0 ? trimmed : null;
+}
+
+function parseBlueprintRole(value: unknown): StationRole {
+  return typeof value === 'string' && VALID_STATION_ROLES.has(value as StationRole)
+    ? (value as StationRole)
+    : 'unknown';
+}
+
+function sanitizeBlueprintEdges(
+  raw: unknown,
+): { from: string; to: string; event: string; guard: string | null }[] {
+  if (!Array.isArray(raw)) return [];
+  const out: { from: string; to: string; event: string; guard: string | null }[] = [];
+  for (const entry of raw) {
+    if (!isBlueprintRecord(entry)) continue;
+    const from = readBlueprintString(entry.from);
+    const to = readBlueprintString(entry.to);
+    const event = readBlueprintString(entry.event);
+    if (from === null || to === null || event === null) continue;
+    const guard = readBlueprintString(entry.guard);
+    out.push({ from, to, event, guard });
+  }
+  return out;
+}
+
+/**
+ * Validates and normalizes a `Blueprint` value at the boundary so malformed containers,
+ * wrong primitive types, or duplicate lane/phase keys never throw or emit duplicate stations.
+ */
+export function sanitizeBlueprint(raw: unknown): Blueprint {
+  if (!isBlueprintRecord(raw)) {
+    return {
+      source: { machine: '', lanes: '' },
+      phases: [],
+      lanes: [],
+      edges: [],
+      globalEdges: [],
+    };
+  }
+
+  const rawSource = isBlueprintRecord(raw.source) ? raw.source : null;
+  const source = {
+    machine: rawSource !== null && typeof rawSource.machine === 'string' ? rawSource.machine : '',
+    lanes: rawSource !== null && typeof rawSource.lanes === 'string' ? rawSource.lanes : '',
+  };
+
+  const phases: { key: string; label: string; emoji: string; color: string }[] = [];
+  const seenPhaseKeys = new Set<string>();
+  if (Array.isArray(raw.phases)) {
+    for (const entry of raw.phases) {
+      if (!isBlueprintRecord(entry)) continue;
+      const key = readBlueprintString(entry.key);
+      if (key === null || seenPhaseKeys.has(key)) continue;
+      seenPhaseKeys.add(key);
+      phases.push({
+        key,
+        label: readBlueprintString(entry.label) ?? key,
+        emoji: typeof entry.emoji === 'string' ? entry.emoji : '',
+        color: typeof entry.color === 'string' ? entry.color : '',
+      });
+    }
+  }
+
+  const lanes: BlueprintLane[] = [];
+  const seenLaneKeys = new Set<string>();
+  if (Array.isArray(raw.lanes)) {
+    for (const entry of raw.lanes) {
+      if (!isBlueprintRecord(entry)) continue;
+      const key = readBlueprintString(entry.key);
+      const phase = readBlueprintString(entry.phase);
+      const name = readBlueprintString(entry.name);
+      if (key === null || phase === null || name === null || seenLaneKeys.has(key)) continue;
+      seenLaneKeys.add(key);
+      lanes.push({
+        key,
+        phase,
+        name,
+        label: readBlueprintString(entry.label) ?? name,
+        state: typeof entry.state === 'string' ? entry.state : '',
+        role: parseBlueprintRole(entry.role),
+      });
+    }
+  }
+
+  return {
+    source,
+    phases,
+    lanes,
+    edges: sanitizeBlueprintEdges(raw.edges),
+    globalEdges: sanitizeBlueprintEdges(raw.globalEdges),
+  };
+}
 
 export function defaultCollapsedPhases(factory: Factory): Set<string> {
   const collapsed = new Set<string>();
@@ -33,10 +143,11 @@ export interface PhaseRoutesSummary {
 const RECONCILE_STATE = 'ticket.reconcile';
 
 export function phaseRoutes(blueprint: Blueprint): PhaseRoutesSummary {
+  const safeBlueprint = sanitizeBlueprint(blueprint);
   const phaseByLaneKey = new Map<string, string>();
   const phaseByCompoundState = new Map<string, string>();
 
-  for (const lane of blueprint.lanes) {
+  for (const lane of safeBlueprint.lanes) {
     phaseByLaneKey.set(lane.key, lane.phase);
     const lastDot = lane.state.lastIndexOf('.');
     if (lastDot > 0) {
@@ -83,7 +194,7 @@ export function phaseRoutes(blueprint: Blueprint): PhaseRoutesSummary {
   const toReconcileBuckets = new Map<string, RouteBucket>();
   const fromReconcileBuckets = new Map<string, RouteBucket>();
 
-  for (const edge of blueprint.edges) {
+  for (const edge of safeBlueprint.edges) {
     const fromNode = resolvePhaseOrReconcile(edge.from);
     const toNode = resolvePhaseOrReconcile(edge.to);
     if (fromNode === null || toNode === null) continue;
@@ -117,11 +228,11 @@ export interface SelectDiagramEdgesOptions {
   focusStationId?: string | null;
 }
 
-const RIGHT_COLUMN_ORDER: Readonly<Record<string, number>> = {
-  'phase-human': 0,
-  'phase-panel': 1,
-  'phase-dead-letters': 2,
-};
+const RIGHT_COLUMN_ORDER: ReadonlyMap<string, number> = new Map([
+  ['phase-human', 0],
+  ['phase-panel', 1],
+  ['phase-dead-letters', 2],
+]);
 
 /**
  * Returns factory phases in diagram reading order:
@@ -141,8 +252,8 @@ export function orderedDiagramPhases(factory: Factory): Phase[] {
   }
 
   decisions.sort((a, b) => {
-    const rankA = RIGHT_COLUMN_ORDER[a.id] ?? 100;
-    const rankB = RIGHT_COLUMN_ORDER[b.id] ?? 100;
+    const rankA = RIGHT_COLUMN_ORDER.get(a.id) ?? 100;
+    const rankB = RIGHT_COLUMN_ORDER.get(b.id) ?? 100;
     return rankA - rankB;
   });
 

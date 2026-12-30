@@ -3737,8 +3737,23 @@ describe('Factory deterministic diagram routing (orderedDiagramPhases & selectDi
     const factory106 = buildFactorySnapshot([page106], BURNDOWN_BLUEPRINT, NOW);
     const summary106 = summarizeNarrowBranches(factory106);
 
-    expect(summary106.delivery).toEqual({ count: 5, label: 'Delivery (5)' });
-    expect(summary106.carving).toEqual({ count: 0, label: 'Carving (0)' });
+    expect(summary106.delivery).toEqual({
+      active: 5,
+      done: 0,
+      count: 5,
+      label: 'Delivery (5)',
+      tooltip: '5 active · 0 Done',
+      familyChildCount: 0,
+      hasFamilyParent: false,
+      familyBadge: null,
+    });
+    expect(summary106.carving).toEqual({
+      count: 0,
+      label: 'Carving (0)',
+      familyChildCount: 0,
+      hasFamilyParent: false,
+      familyBadge: null,
+    });
     expect(summary106.decisions).toEqual({
       decisions: 29,
       parked: 74,
@@ -3747,6 +3762,9 @@ describe('Factory deterministic diagram routing (orderedDiagramPhases & selectDi
       total: 106,
       label: 'Decisions, parked + recovery (106)',
       tooltip: '29 decisions · 74 parked · 3 dead letters',
+      familyChildCount: 0,
+      hasFamilyParent: false,
+      familyBadge: null,
     });
     expect(
       summary106.decisions.decisions +
@@ -3774,6 +3792,9 @@ describe('Factory deterministic diagram routing (orderedDiagramPhases & selectDi
       total: 2,
       label: 'Decisions, parked + recovery (2)',
       tooltip: '1 decision · 0 parked · 1 dead letter',
+      familyChildCount: 0,
+      hasFamilyParent: false,
+      familyBadge: null,
     });
 
     // Board-only status lands in phase-board-only on the decisions column -> "+ other"
@@ -3796,6 +3817,9 @@ describe('Factory deterministic diagram routing (orderedDiagramPhases & selectDi
       total: 7,
       label: 'Decisions, parked, recovery + other (7)',
       tooltip: '2 decisions · 1 parked · 0 dead letters · 4 other',
+      familyChildCount: 0,
+      hasFamilyParent: false,
+      familyBadge: null,
     });
     expect(
       summaryWithOther.decisions.decisions +
@@ -3803,6 +3827,173 @@ describe('Factory deterministic diagram routing (orderedDiagramPhases & selectDi
         summaryWithOther.decisions.deadLetters +
         summaryWithOther.decisions.other,
     ).toBe(summaryWithOther.decisions.total);
+  });
+
+  test('H9: summarizeNarrowBranches keeps Delivery Done share visible in label/tooltip and reports family child counts separately from parent per branch', () => {
+    const page = wrapOrgPage(
+      [
+        '📏 Inbox',
+        '🔨 Coding',
+        '🔪 Epic: children in flight',
+        '🙋 Needs decision',
+        '✅ Merged',
+        '✅ Closed without code',
+      ],
+      [
+        // 4 active Delivery items (2 Inbox + 2 Coding), plus 12 Done items (9 Merged + 3 Closed without code)
+        ...Array.from({ length: 2 }, (_, idx) =>
+          makeGraphqlItem({
+            id: `act-in-${idx}`,
+            statusName: '📏 Inbox',
+            statusUpdatedAt: '2026-10-10T08:00:00Z',
+            content: makeIssueContent({
+              number: 10 + idx,
+              title: `Fictional inbox item ${idx}`,
+            }),
+          }),
+        ),
+        ...Array.from({ length: 2 }, (_, idx) =>
+          makeGraphqlItem({
+            id: `act-code-${idx}`,
+            statusName: '🔨 Coding',
+            statusUpdatedAt: '2026-10-10T08:00:00Z',
+            content: makeIssueContent({
+              number: 20 + idx,
+              title: `Fictional coding item ${idx}`,
+            }),
+          }),
+        ),
+        // Epic parent in Carving
+        makeGraphqlItem({
+          id: 'fam-parent',
+          statusName: '🔪 Epic: children in flight',
+          statusUpdatedAt: '2026-10-10T08:00:00Z',
+          content: makeIssueContent({
+            number: 900,
+            title: 'Fictional epic parent',
+          }),
+        }),
+        // 6 family children inside collapsed Done (Delivery) + 6 unrelated Done items
+        ...Array.from({ length: 6 }, (_, idx) =>
+          makeGraphqlItem({
+            id: `fam-done-${idx}`,
+            statusName: '✅ Merged',
+            statusUpdatedAt: '2026-10-10T08:00:00Z',
+            content: makeIssueContent({
+              number: 901 + idx,
+              title: `Fictional shipped child ${idx}`,
+              state: 'CLOSED',
+              parentNumber: 900,
+            }),
+          }),
+        ),
+        ...Array.from({ length: 3 }, (_, idx) =>
+          makeGraphqlItem({
+            id: `other-merged-${idx}`,
+            statusName: '✅ Merged',
+            statusUpdatedAt: '2026-10-10T08:00:00Z',
+            content: makeIssueContent({
+              number: 500 + idx,
+              title: `Fictional unrelated merged ${idx}`,
+              state: 'CLOSED',
+            }),
+          }),
+        ),
+        ...Array.from({ length: 3 }, (_, idx) =>
+          makeGraphqlItem({
+            id: `other-closed-${idx}`,
+            statusName: '✅ Closed without code',
+            statusUpdatedAt: '2026-10-10T08:00:00Z',
+            content: makeIssueContent({
+              number: 510 + idx,
+              title: `Fictional unrelated closed ${idx}`,
+              state: 'CLOSED',
+            }),
+          }),
+        ),
+        // 1 unrelated decision card (zero family matches in Decisions)
+        makeGraphqlItem({
+          id: 'other-dec-1',
+          statusName: '🙋 Needs decision',
+          statusUpdatedAt: '2026-10-10T08:00:00Z',
+          content: makeIssueContent({
+            number: 600,
+            title: 'Fictional unrelated decision',
+          }),
+        }),
+      ],
+    );
+
+    const factory = buildFactorySnapshot([page], BURNDOWN_BLUEPRINT, NOW);
+    const family = computeFamily(factory, `${BASE_REPO}#900`);
+    expect(family).not.toBeNull();
+
+    const summary = summarizeNarrowBranches(factory, family);
+    // Delivery keeps Done share visible in label and tooltip, plus gold child count for collapsed Done
+    expect(summary.delivery).toEqual({
+      active: 4,
+      done: 12,
+      count: 16,
+      label: 'Delivery (4 · 12 Done)',
+      tooltip: '4 active · 12 Done',
+      familyChildCount: 6,
+      hasFamilyParent: false,
+      familyBadge: '⑂ 6',
+    });
+    // Carving holds the parent separately (never counted as a child)
+    expect(summary.carving).toEqual({
+      count: 1,
+      label: 'Carving (1)',
+      familyChildCount: 0,
+      hasFamilyParent: true,
+      familyBadge: '⑂ parent',
+    });
+    // Decisions has zero family matches -> null badge
+    expect(summary.decisions.familyChildCount).toBe(0);
+    expect(summary.decisions.hasFamilyParent).toBe(false);
+    expect(summary.decisions.familyBadge).toBeNull();
+
+    // Parent + child in the same branch renders '⑂ parent + N'
+    const sameBranchPage = wrapOrgPage(
+      ['📏 Inbox'],
+      [
+        makeGraphqlItem({
+          id: 'same-parent',
+          statusName: '📏 Inbox',
+          statusUpdatedAt: '2026-10-10T08:00:00Z',
+          content: makeIssueContent({
+            number: 900,
+            title: 'Fictional parent in delivery',
+          }),
+        }),
+        makeGraphqlItem({
+          id: 'same-child-1',
+          statusName: '📏 Inbox',
+          statusUpdatedAt: '2026-10-10T08:00:00Z',
+          content: makeIssueContent({
+            number: 901,
+            title: 'Fictional child 1',
+            parentNumber: 900,
+          }),
+        }),
+        makeGraphqlItem({
+          id: 'same-child-2',
+          statusName: '📏 Inbox',
+          statusUpdatedAt: '2026-10-10T08:00:00Z',
+          content: makeIssueContent({
+            number: 902,
+            title: 'Fictional child 2',
+            parentNumber: 900,
+          }),
+        }),
+      ],
+    );
+    const sameBranchFactory = buildFactorySnapshot([sameBranchPage], BURNDOWN_BLUEPRINT, NOW);
+    const sameFamily = computeFamily(sameBranchFactory, `${BASE_REPO}#900`);
+    const sameSummary = summarizeNarrowBranches(sameBranchFactory, sameFamily);
+    expect(sameSummary.delivery.hasFamilyParent).toBe(true);
+    expect(sameSummary.delivery.familyChildCount).toBe(2);
+    expect(sameSummary.delivery.familyBadge).toBe('⑂ parent + 2');
   });
 
   test('MF1: ordinary Todo / In Progress / Done board gives unknown roles, 0 discrepancies, and reports board-only card count', () => {
@@ -4279,5 +4470,63 @@ describe('Factory deterministic diagram routing (orderedDiagramPhases & selectDi
     );
     expect(strictCaseSnap.stations.find((s) => s.id === 'B1')?.cardIds).toEqual([]);
     expect(strictCaseSnap.unclassifiedCardIds).toEqual(['card-mismatch-case']);
+  });
+
+  test('A1: orderedDiagramPhases treats Object.prototype property names as unranked decision phases', () => {
+    const prototypeIds = [
+      'constructor',
+      '__proto__',
+      'toString',
+      'valueOf',
+      'hasOwnProperty',
+    ] as const;
+
+    const baseFactory = buildFactorySnapshot(
+      [wrapOrgPage(['📏 Inbox'], [])],
+      BURNDOWN_BLUEPRINT,
+      NOW,
+    );
+    const factoryWithProtoPhases: Factory = {
+      ...baseFactory,
+      phases: [
+        // Put prototype-named decision phases AHEAD of ranked decision phases
+        ...prototypeIds.map((id) => ({
+          id,
+          label: `Custom ${id}`,
+          column: 'decisions' as const,
+          stationIds: [],
+          collapsedByDefault: false,
+        })),
+        {
+          id: 'phase-dead-letters',
+          label: 'Dead letters',
+          column: 'decisions',
+          stationIds: [],
+          collapsedByDefault: false,
+        },
+        {
+          id: 'phase-panel',
+          label: 'Panel',
+          column: 'decisions',
+          stationIds: [],
+          collapsedByDefault: false,
+        },
+        {
+          id: 'phase-human',
+          label: 'Human',
+          column: 'decisions',
+          stationIds: [],
+          collapsedByDefault: false,
+        },
+      ],
+    };
+
+    const orderedIds = orderedDiagramPhases(factoryWithProtoPhases).map((p) => p.id);
+    expect(orderedIds).toEqual([
+      'phase-human',
+      'phase-panel',
+      'phase-dead-letters',
+      ...prototypeIds,
+    ]);
   });
 });
