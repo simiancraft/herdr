@@ -1,0 +1,157 @@
+/**
+ * Render budget ledger for all right-hand inspector panels.
+ * See `harness.ts` for ledger and ceiling policy (ceilings are raised only by architect decision).
+ */
+
+import {
+  type BudgetRow,
+  demoFixture,
+  LIST_VIEWPORT,
+  LIVE_NOW_MS,
+  liveFleet,
+  missingMetrics,
+  registerBudgetSuite,
+  renderInspectorScene,
+  scaledLists,
+} from './harness.ts';
+
+const demoFac0 = demoFixture.snapshot.factories[0];
+const demoCard0 = demoFac0?.cards[0];
+const liveMach0 = liveFleet.snapshot.machines[0];
+const liveSys0 = liveFleet.snapshot.systems[0];
+const livePlanet0 = liveSys0?.planetIds[0];
+const scaledEvent0 = scaledLists.snapshot.events[0];
+if (!(demoFac0 && demoCard0 && liveMach0 && liveSys0 && livePlanet0 && scaledEvent0)) {
+  throw new Error('Budget inspector fixtures missing expected baseline items');
+}
+
+const INSPECTOR_BUDGETS: readonly BudgetRow[] = [
+  {
+    name: 'Station inspector lane (172 cards)',
+    scene:
+      '172 synthetic cards in one station lane (40 discrepancies), virtualized 760px + 2 overscan',
+    measuredElements: 166,
+    ceilingElements: 183,
+    measuredHostCalls: 1048,
+    ceilingHostCalls: 1153,
+    virtualViewport: LIST_VIEWPORT,
+    render: () =>
+      renderInspectorScene(scaledLists, {
+        kind: 'station',
+        factoryId: scaledLists.factory.id,
+        stationId: scaledLists.bigStationId,
+      }),
+  },
+  {
+    name: 'Station inspector lane with missing metrics (172 cards)',
+    scene: '172 synthetic cards in station with partial metrics so Not reported line renders',
+    measuredElements: 161,
+    ceilingElements: 178,
+    measuredHostCalls: 1016,
+    ceilingHostCalls: 1118,
+    virtualViewport: LIST_VIEWPORT,
+    render: () =>
+      renderInspectorScene(missingMetrics, {
+        kind: 'station',
+        factoryId: missingMetrics.factory.id,
+        stationId: scaledLists.bigStationId,
+      }),
+  },
+  {
+    name: 'Needs you inspector (30 queued requests)',
+    scene: '30 blocked synthetic agents in Needs you inspector (default top 12 shown + Show all)',
+    measuredElements: 167,
+    ceilingElements: 184,
+    measuredHostCalls: 1331,
+    ceilingHostCalls: 1465,
+    virtualViewport: null,
+    render: () => renderInspectorScene(scaledLists, { kind: 'attention' }),
+  },
+  {
+    name: 'Agent inspector (blocked planet with 3 moons)',
+    scene: 'Live fleet Space 0 root planet with 3 helper moons, request, cwd, and actions',
+    measuredElements: 65,
+    ceilingElements: 72,
+    measuredHostCalls: 472,
+    ceilingHostCalls: 520,
+    virtualViewport: null,
+    render: () =>
+      renderInspectorScene(
+        liveFleet,
+        { kind: 'body', bodyId: livePlanet0 },
+        { mode: 'live', nowMs: LIVE_NOW_MS },
+      ),
+  },
+  {
+    name: 'Machine inspector (local machine with 3 systems)',
+    scene: 'Live fleet local machine listing its 3 systems, live working count, and needs-you row',
+    measuredElements: 43,
+    ceilingElements: 48,
+    measuredHostCalls: 253,
+    ceilingHostCalls: 279,
+    virtualViewport: null,
+    render: () =>
+      renderInspectorScene(
+        liveFleet,
+        { kind: 'machine', machineId: liveMach0.id },
+        { mode: 'live', nowMs: LIVE_NOW_MS },
+      ),
+  },
+  {
+    name: 'System inspector (Space 0 with 3 planets + moons)',
+    scene: 'Live fleet Space 0 listing its folder, branch, and 3 planets with helper counts',
+    measuredElements: 45,
+    ceilingElements: 50,
+    measuredHostCalls: 297,
+    ceilingHostCalls: 327,
+    virtualViewport: null,
+    render: () =>
+      renderInspectorScene(
+        liveFleet,
+        { kind: 'system', systemId: liveSys0.id },
+        { mode: 'live', nowMs: LIVE_NOW_MS },
+      ),
+  },
+  {
+    name: 'Card inspector (Demo issue card)',
+    scene: 'Demo Factory card with station, repository, worktree, parent/child & evidence metadata',
+    measuredElements: 51,
+    ceilingElements: 57,
+    measuredHostCalls: 319,
+    ceilingHostCalls: 351,
+    virtualViewport: null,
+    render: () =>
+      renderInspectorScene(demoFixture, {
+        kind: 'card',
+        factoryId: demoFac0.id,
+        cardId: demoCard0.id,
+        fromStationId: demoCard0.stationId,
+      }),
+  },
+  {
+    name: 'Decisions inspector (Demo factory decisions)',
+    scene: 'Demo Factory Decisions panel listing cards across decision stations',
+    measuredElements: 24,
+    ceilingElements: 27,
+    measuredHostCalls: 148,
+    ceilingHostCalls: 163,
+    virtualViewport: null,
+    render: () =>
+      renderInspectorScene(demoFixture, {
+        kind: 'decisions',
+        factoryId: demoFac0.id,
+      }),
+  },
+  {
+    name: 'Event inspector (reported event)',
+    scene: 'Synthetic attention event linked to a body and system',
+    measuredElements: 21,
+    ceilingElements: 24,
+    measuredHostCalls: 128,
+    ceilingHostCalls: 141,
+    virtualViewport: null,
+    render: () => renderInspectorScene(scaledLists, { kind: 'event', eventId: scaledEvent0.id }),
+  },
+];
+
+registerBudgetSuite('render budgets: inspectors', INSPECTOR_BUDGETS);
