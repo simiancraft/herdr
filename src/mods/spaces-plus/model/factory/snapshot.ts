@@ -251,7 +251,7 @@ export function buildFactorySnapshot(
         phaseId: 'phase-board-only',
         column: 'decisions',
         presence,
-        role: 'work',
+        role: 'unknown',
         cardIds: [],
         oldestPlacedAtMs: null,
         exits: [],
@@ -340,10 +340,12 @@ export function buildFactorySnapshot(
         }
       }
 
-      if (parsed.trackerState === 'closed' && targetStation.role !== 'done') {
-        discrepancy = 'Closed in tracker while recorded outside Done';
-      } else if (parsed.trackerState === 'open' && targetStation.role === 'done') {
-        discrepancy = 'Open in tracker while recorded in Done';
+      if (targetStation.role !== 'unknown') {
+        if (parsed.trackerState === 'closed' && targetStation.role !== 'done') {
+          discrepancy = 'Closed in tracker while recorded outside Done';
+        } else if (parsed.trackerState === 'open' && targetStation.role === 'done') {
+          discrepancy = 'Open in tracker while recorded in Done';
+        }
       }
     } else {
       stationId = null;

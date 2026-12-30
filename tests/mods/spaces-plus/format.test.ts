@@ -468,7 +468,8 @@ describe('formatPresenceNote', () => {
     const boardOnly = formatPresenceNote('board-only');
     expect(boardOnly).toEqual({
       title: 'UNMATCHED BY BLUEPRINT',
-      detail: 'This station exists on the board but is not defined in the current blueprint.',
+      detail:
+        'This station exists on the board but is not defined in the current blueprint. Its role is unknown, so no discrepancy checks are applied.',
     });
 
     const blueprintOnly = formatPresenceNote('blueprint-only');

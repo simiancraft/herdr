@@ -36,6 +36,7 @@ function stationCountColor(t: UiTokens, station: Station): Color {
       return t.textDim;
     case 'work':
     case 'done':
+    case 'unknown':
       return t.text;
   }
 }
@@ -327,12 +328,12 @@ export function renderPhaseBlock(props: PhaseBlockProps): NativeElement {
                           .flex_none()
                           .px(4)
                           .py(1)
-                          .bg(t.discrepancyFill)
+                          .bg(t.cardBg)
                           .border(1)
-                          .border_color(t.discrepancy)
+                          .border_color(t.borderStrong)
                           .text_size(9.5)
                           .font_semibold()
-                          .text_color(t.discrepancy)
+                          .text_color(t.textMuted)
                           .child('board-only'),
                       ),
                     ),

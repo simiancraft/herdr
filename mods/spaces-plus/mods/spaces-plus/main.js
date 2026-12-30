@@ -59,7 +59,14 @@ var STATION_PRESENCES = /* @__PURE__ */ new Set([
   "board-only",
   "blueprint-only"
 ]);
-var STATION_ROLES = /* @__PURE__ */ new Set(["work", "decision", "parked", "dlq", "done"]);
+var STATION_ROLES = /* @__PURE__ */ new Set([
+  "work",
+  "decision",
+  "parked",
+  "dlq",
+  "done",
+  "unknown"
+]);
 var LINE_STATES = /* @__PURE__ */ new Set(["active", "paused", "finishing", "unknown"]);
 function isRecord(value) {
   return typeof value === "object" && value !== null && !Array.isArray(value);
@@ -1399,7 +1406,7 @@ function formatPresenceNote(presence) {
     case "board-only":
       return {
         title: "UNMATCHED BY BLUEPRINT",
-        detail: "This station exists on the board but is not defined in the current blueprint."
+        detail: "This station exists on the board but is not defined in the current blueprint. Its role is unknown, so no discrepancy checks are applied."
       };
     case "blueprint-only":
       return {
@@ -3401,6 +3408,7 @@ function resolveStationExitTarget(exit, stationById) {
 // src/mods/spaces-plus/model/factory/totals.ts
 function factoryTotals(factory) {
   let placedCards = 0;
+  let boardOnlyCards = 0;
   let doneCards = 0;
   let decisionCount = 0;
   for (const station of factory.stations) {
@@ -3410,6 +3418,8 @@ function factoryTotals(factory) {
       doneCards += count;
     } else if (station.role === "decision") {
       decisionCount += count;
+    } else if (station.role === "unknown") {
+      boardOnlyCards += count;
     }
   }
   let closedCards = 0;
@@ -3426,6 +3436,7 @@ function factoryTotals(factory) {
     totalCards: factory.cards.length,
     placedCards,
     unclassifiedCount: factory.unclassifiedCardIds.length,
+    boardOnlyCards,
     closedCards,
     doneCards,
     decisionCount,
@@ -5848,7 +5859,7 @@ function buildFactorySnapshot(pages, blueprint, fetchedAtMs, options) {
         phaseId: "phase-board-only",
         column: "decisions",
         presence,
-        role: "work",
+        role: "unknown",
         cardIds: [],
         oldestPlacedAtMs: null,
         exits: [],
@@ -5922,10 +5933,12 @@ function buildFactorySnapshot(pages, blueprint, fetchedAtMs, options) {
           targetStation.oldestPlacedAtMs = parsed.placedAtMs;
         }
       }
-      if (parsed.trackerState === "closed" && targetStation.role !== "done") {
-        discrepancy = "Closed in tracker while recorded outside Done";
-      } else if (parsed.trackerState === "open" && targetStation.role === "done") {
-        discrepancy = "Open in tracker while recorded in Done";
+      if (targetStation.role !== "unknown") {
+        if (parsed.trackerState === "closed" && targetStation.role !== "done") {
+          discrepancy = "Closed in tracker while recorded outside Done";
+        } else if (parsed.trackerState === "open" && targetStation.role === "done") {
+          discrepancy = "Open in tracker while recorded in Done";
+        }
       }
     } else {
       stationId = null;
@@ -8146,6 +8159,7 @@ function stationCountColor(t, station) {
       return t.textDim;
     case "work":
     case "done":
+    case "unknown":
       return t.text;
   }
 }
@@ -8270,7 +8284,7 @@ function renderPhaseBlock(props2) {
             ).when(
               isBoardOnly,
               (left) => left.child(
-                div8().flex_none().px(4).py(1).bg(t.discrepancyFill).border(1).border_color(t.discrepancy).text_size(9.5).font_semibold().text_color(t.discrepancy).child("board-only")
+                div8().flex_none().px(4).py(1).bg(t.cardBg).border(1).border_color(t.borderStrong).text_size(9.5).font_semibold().text_color(t.textMuted).child("board-only")
               )
             )
           ).child(
@@ -8558,6 +8572,13 @@ function renderReadyFactory(props2, factory, fetchedAtMs, statusBannerZone) {
   const headerZone = h_flex10().w_full().flex_wrap().items_center().justify_between().gap(10).pb(4).child(
     h_flex10().flex_wrap().items_center().gap(12).child(div9().text_size(17).font_semibold().text_color(t.text).child("Production flow")).child(
       div9().text_size(12).font_medium().text_color(t.cyanMuted).child(`${totals.totalCards} cards`)
+    ).when(
+      totals.boardOnlyCards > 0,
+      (el) => el.child(
+        div9().text_size(12).font_medium().text_color(t.textMuted).tooltip(
+          "Cards in board-only statuses outside the blueprint; no role or discrepancy checks applied."
+        ).child(`${totals.boardOnlyCards} in board-only statuses`)
+      )
     ).when(
       totals.discrepancyCount > 0,
       (el) => el.child(
@@ -9530,8 +9551,8 @@ function renderStationInspector(props2, factory, factoryIndex, station, allLaneC
   if (station) {
     if (presenceNote !== null) {
       summaryParts.push(
-        v_flex19().p(8).gap(3).bg(station.presence === "board-only" ? t.discrepancyFill : t.cardBg).border_l(2).border_color(station.presence === "board-only" ? t.discrepancy : t.borderStrong).child(
-          div20().text_size(11).font_semibold().text_color(station.presence === "board-only" ? t.discrepancy : t.textMuted).child(presenceNote.title)
+        v_flex19().p(8).gap(3).bg(t.cardBg).border_l(2).border_color(t.borderStrong).child(
+          div20().text_size(11).font_semibold().text_color(t.textMuted).child(presenceNote.title)
         ).child(div20().text_size(12).text_color(t.text).child(presenceNote.detail))
       );
     }

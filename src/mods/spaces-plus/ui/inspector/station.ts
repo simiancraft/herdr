@@ -53,15 +53,11 @@ export function renderStationInspector(
         v_flex()
           .p(8)
           .gap(3)
-          .bg(station.presence === 'board-only' ? t.discrepancyFill : t.cardBg)
+          .bg(t.cardBg)
           .border_l(2)
-          .border_color(station.presence === 'board-only' ? t.discrepancy : t.borderStrong)
+          .border_color(t.borderStrong)
           .child(
-            div()
-              .text_size(11)
-              .font_semibold()
-              .text_color(station.presence === 'board-only' ? t.discrepancy : t.textMuted)
-              .child(presenceNote.title),
+            div().text_size(11).font_semibold().text_color(t.textMuted).child(presenceNote.title),
           )
           .child(div().text_size(12).text_color(t.text).child(presenceNote.detail)),
       );

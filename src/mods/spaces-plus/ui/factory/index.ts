@@ -480,6 +480,18 @@ function renderReadyFactory(
             .text_color(t.cyanMuted)
             .child(`${totals.totalCards} cards`),
         )
+        .when(totals.boardOnlyCards > 0, (el) =>
+          el.child(
+            div()
+              .text_size(12)
+              .font_medium()
+              .text_color(t.textMuted)
+              .tooltip(
+                'Cards in board-only statuses outside the blueprint; no role or discrepancy checks applied.',
+              )
+              .child(`${totals.boardOnlyCards} in board-only statuses`),
+          ),
+        )
         .when(totals.discrepancyCount > 0, (el) =>
           el.child(
             div()

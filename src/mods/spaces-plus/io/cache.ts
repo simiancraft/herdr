@@ -106,7 +106,14 @@ const STATION_PRESENCES = new Set<StationPresence>([
   'board-only',
   'blueprint-only',
 ]);
-const STATION_ROLES = new Set<StationRole>(['work', 'decision', 'parked', 'dlq', 'done']);
+const STATION_ROLES = new Set<StationRole>([
+  'work',
+  'decision',
+  'parked',
+  'dlq',
+  'done',
+  'unknown',
+]);
 const LINE_STATES = new Set<Factory['lineState']>(['active', 'paused', 'finishing', 'unknown']);
 
 function isRecord(value: unknown): value is Record<string, unknown> {

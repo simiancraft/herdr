@@ -846,6 +846,33 @@ describe('cache', () => {
       await loadCachedFactory('https://github.com/orgs/example-org/projects/99', deps),
     ).toBeNull();
 
+    // Board-only stations with role 'unknown' also round-trip through the cache schema
+    const factoryWithUnknownRole = makeSampleFactory();
+    factoryWithUnknownRole.stations = [
+      ...factoryWithUnknownRole.stations,
+      {
+        id: 'board:done',
+        code: 'B',
+        label: 'Done',
+        phaseId: 'phase-board-only',
+        column: 'decisions',
+        presence: 'board-only',
+        role: 'unknown',
+        cardIds: [],
+        oldestPlacedAtMs: null,
+        exits: [],
+        metrics: { arrivals: null, departures: null, retries: null, waitingShare: null },
+      },
+    ];
+    const unknownEntry: CachedFactory = {
+      url: boardUrl,
+      machine: 'desk',
+      fetchedAtMs: 1_760_000_001_000,
+      factory: factoryWithUnknownRole,
+    };
+    await saveCachedFactory(unknownEntry, deps);
+    expect(await loadCachedFactory(boardUrl, deps)).toEqual(unknownEntry);
+
     const corrupt = makeMemoryCache({ [FACTORY_CACHE_PATH]: '{broken' });
     expect(await loadCachedFactory(boardUrl, corrupt.deps)).toBeNull();
 
