@@ -369,58 +369,73 @@ export function buildLiveSnapshot(input: LiveInput, nowMs: number): SpacesPlusSn
   }
 
   // Build Systems: deduplicated Herdr spaces first (first-row-wins via `spaceById`), then
-  // per-machine Unassigned systems when needed.
+  // per-machine Unassigned systems when needed, through one shared `makeSystem` helper.
+  interface SystemBase {
+    id: string;
+    machineId: string;
+    machineName: string;
+    name: string;
+    named: boolean;
+    unassigned: boolean;
+    folder: string | null;
+    branch: string | null;
+    active: boolean;
+  }
+  const makeSystem = (base: SystemBase, counts: SystemCounts | undefined): System => ({
+    ...base,
+    planetIds: counts?.planetIds ?? [],
+    moonCount: counts?.moonCount ?? 0,
+    liveWorkingCount: counts?.liveWorkingCount ?? 0,
+    lastKnownWorkingCount: counts?.lastKnownWorkingCount ?? 0,
+    attentionCount: counts?.attentionCount ?? 0,
+    unavailableAttentionCount: counts?.unavailableAttentionCount ?? 0,
+  });
+
   const systems: System[] = [];
   for (const space of spaceById.values()) {
     const sysId = spaceSystemIdOf(space.id);
     const machineId = machineIdOf(space.machine);
-    const machineName = machineLabelOf(space.machine);
-    const counts = systemCounts.get(sysId);
     const folder = space.folder !== null && space.folder.length > 0 ? space.folder : null;
 
-    systems.push({
-      id: sysId,
-      machineId,
-      machineName,
-      name: space.name,
-      named: space.named,
-      unassigned: false,
-      folder,
-      branch: space.branch,
-      active: space.active,
-      planetIds: counts?.planetIds ?? [],
-      moonCount: counts?.moonCount ?? 0,
-      liveWorkingCount: counts?.liveWorkingCount ?? 0,
-      lastKnownWorkingCount: counts?.lastKnownWorkingCount ?? 0,
-      attentionCount: counts?.attentionCount ?? 0,
-      unavailableAttentionCount: counts?.unavailableAttentionCount ?? 0,
-    });
+    systems.push(
+      makeSystem(
+        {
+          id: sysId,
+          machineId,
+          machineName: machineLabelOf(space.machine),
+          name: space.name,
+          named: space.named,
+          unassigned: false,
+          folder,
+          branch: space.branch,
+          active: space.active,
+        },
+        systemCounts.get(sysId),
+      ),
+    );
   }
 
   for (const machineKey of orderedMachineKeys) {
     if (!unassignedMachines.has(machineKey)) continue;
     const machineId = machineIdOf(machineKey);
-    const machineName = machineLabelOf(machineKey);
     const sysId = unassignedSystemIdOf(machineId);
-    const counts = systemCounts.get(sysId);
 
-    systems.push({
-      id: sysId,
-      machineId,
-      machineName,
-      name: 'Unassigned',
-      named: false,
-      unassigned: true,
-      folder: null,
-      branch: null,
-      active: false,
-      planetIds: counts?.planetIds ?? [],
-      moonCount: counts?.moonCount ?? 0,
-      liveWorkingCount: counts?.liveWorkingCount ?? 0,
-      lastKnownWorkingCount: counts?.lastKnownWorkingCount ?? 0,
-      attentionCount: counts?.attentionCount ?? 0,
-      unavailableAttentionCount: counts?.unavailableAttentionCount ?? 0,
-    });
+    systems.push(
+      makeSystem(
+        {
+          id: sysId,
+          machineId,
+          machineName: machineLabelOf(machineKey),
+          name: 'Unassigned',
+          named: false,
+          unassigned: true,
+          folder: null,
+          branch: null,
+          active: false,
+        },
+        systemCounts.get(sysId),
+      ),
+    );
   }
 
   // Group system ids by machine in a single pass.

@@ -3128,6 +3128,60 @@ function connectionStateOf(rawMachine) {
       return "unavailable";
   }
 }
+function makeBody(base) {
+  const id = `planet:${base.address}`;
+  const machineId = machineIdOf(base.machineKey);
+  const machineName = machineLabelOf(base.machineKey);
+  return {
+    id,
+    address: base.address,
+    machineId,
+    machineName,
+    placedMachineId: machineId,
+    systemId: unassignedSystemIdOf(machineId),
+    systemName: "Unassigned",
+    ownSpaceName: null,
+    paneId: base.paneId,
+    role: "planet",
+    parentId: null,
+    rootPlanetId: id,
+    label: base.label,
+    labelKind: base.labelKind,
+    title: base.title,
+    software: base.software,
+    modelName: base.modelName ?? null,
+    modelSource: base.modelSource ?? null,
+    modelSizeLabel: null,
+    sizeBand: "unknown",
+    account: null,
+    accountInferred: false,
+    status: base.status,
+    sinceMs: base.sinceMs,
+    sinceSource: base.sinceSource,
+    pinned: base.pinned,
+    focused: base.focused,
+    unreadCompletion: base.unreadCompletion,
+    currentTask: base.currentTask ?? null,
+    lastAction: null,
+    lastActionAtMs: null,
+    blockedKind: base.blockedKind ?? null,
+    blockedRequest: base.blockedRequest ?? null,
+    rateLabel: null,
+    intensity: null,
+    contextUsed: null,
+    contextCapacity: null,
+    cwd: base.cwd,
+    branch: base.branch,
+    workstationId: null,
+    cardKey: null,
+    cardNumber: null,
+    cardTitle: null,
+    factoryId: null,
+    moonIds: [],
+    processes: [],
+    history: []
+  };
+}
 function createDraftFromTerminal(term, agent, pane) {
   const termStatus = term.status;
   if (termStatus === null) {
@@ -3136,8 +3190,6 @@ function createDraftFromTerminal(term, agent, pane) {
   const status = termStatus === "idle" && agent?.status === "done" ? "done" : termStatus;
   const agentMatchesDisplayedStatus = agent === void 0 || agent.status === status || status === "done" && agent.status === "idle";
   const machineKey = machineKeyFromAddress(term.address);
-  const machineId = machineIdOf(machineKey);
-  const machineName = machineLabelOf(machineKey);
   const title = cleanTerminalTitle(term.title ?? agent?.title ?? pane?.title ?? null, term.address);
   const { label, labelKind } = chooseLabel(
     agent?.paneName ?? pane?.name ?? null,
@@ -3158,30 +3210,16 @@ function createDraftFromTerminal(term, agent, pane) {
   const isBlocked = status === "blocked";
   const statusMsg = term.statusMessage !== null && term.statusMessage.trim().length > 0 ? term.statusMessage.trim() : null;
   const unreadCompletion = status !== "done" ? false : agent === void 0 ? null : agent.status === "done" ? true : agent.status === "idle" ? false : null;
-  const id = `planet:${term.address}`;
-  const body = {
-    id,
+  const body = makeBody({
     address: term.address,
-    machineId,
-    machineName,
-    placedMachineId: machineId,
-    systemId: unassignedSystemIdOf(machineId),
-    systemName: "Unassigned",
-    ownSpaceName: null,
+    machineKey,
     paneId: agent?.pane ?? pane?.pane ?? null,
-    role: "planet",
-    parentId: null,
-    rootPlanetId: id,
     label,
     labelKind,
     title,
     software,
     modelName,
     modelSource,
-    modelSizeLabel: null,
-    sizeBand: "unknown",
-    account: null,
-    accountInferred: false,
     status,
     sinceMs,
     sinceSource,
@@ -3189,25 +3227,11 @@ function createDraftFromTerminal(term, agent, pane) {
     focused: agent?.focused ?? pane?.focused ?? null,
     unreadCompletion,
     currentTask: !isBlocked ? statusMsg : null,
-    lastAction: null,
-    lastActionAtMs: null,
     blockedKind: isBlocked ? term.blockedKind : null,
     blockedRequest: isBlocked ? statusMsg : null,
-    rateLabel: null,
-    intensity: null,
-    contextUsed: null,
-    contextCapacity: null,
     cwd: term.foregroundCwd ?? pane?.cwd ?? term.cwd ?? null,
-    branch: pane?.branch ?? null,
-    workstationId: null,
-    cardKey: null,
-    cardNumber: null,
-    cardTitle: null,
-    factoryId: null,
-    moonIds: [],
-    processes: [],
-    history: []
-  };
+    branch: pane?.branch ?? null
+  });
   return {
     body,
     parentAddress: null,
@@ -3219,8 +3243,6 @@ function createDraftFromTerminal(term, agent, pane) {
 }
 function createDraftFromAgentFallback(agent, pane) {
   const machineKey = machineKeyFromAddress(agent.address);
-  const machineId = machineIdOf(machineKey);
-  const machineName = machineLabelOf(machineKey);
   const title = cleanTerminalTitle(agent.title ?? pane?.title ?? null, agent.address);
   const { label, labelKind } = chooseLabel(
     agent.paneName ?? pane?.name ?? null,
@@ -3230,56 +3252,23 @@ function createDraftFromAgentFallback(agent, pane) {
     agent.address
   );
   const software = agent.app ?? agent.programName ?? null;
-  const id = `planet:${agent.address}`;
-  const body = {
-    id,
+  const body = makeBody({
     address: agent.address,
-    machineId,
-    machineName,
-    placedMachineId: machineId,
-    systemId: unassignedSystemIdOf(machineId),
-    systemName: "Unassigned",
-    ownSpaceName: null,
+    machineKey,
     paneId: agent.pane ?? pane?.pane ?? null,
-    role: "planet",
-    parentId: null,
-    rootPlanetId: id,
     label,
     labelKind,
     title,
     software,
-    modelName: null,
-    modelSource: null,
-    modelSizeLabel: null,
-    sizeBand: "unknown",
-    account: null,
-    accountInferred: false,
     status: agent.status,
     sinceMs: agent.sinceMs,
     sinceSource: agent.sinceMs !== null ? "agent" : null,
     pinned: agent.pinned,
     focused: agent.focused,
     unreadCompletion: agent.status === "done",
-    currentTask: null,
-    lastAction: null,
-    lastActionAtMs: null,
-    blockedKind: null,
-    blockedRequest: null,
-    rateLabel: null,
-    intensity: null,
-    contextUsed: null,
-    contextCapacity: null,
     cwd: pane?.cwd ?? null,
-    branch: pane?.branch ?? null,
-    workstationId: null,
-    cardKey: null,
-    cardNumber: null,
-    cardTitle: null,
-    factoryId: null,
-    moonIds: [],
-    processes: [],
-    history: []
-  };
+    branch: pane?.branch ?? null
+  });
   return {
     body,
     parentAddress: null,
@@ -5857,54 +5846,57 @@ function buildLiveSnapshot(input, nowMs) {
       ensureMachineCounts(b.placedMachineId).attentionCount += 1;
     }
   }
+  const makeSystem = (base, counts) => ({
+    ...base,
+    planetIds: counts?.planetIds ?? [],
+    moonCount: counts?.moonCount ?? 0,
+    liveWorkingCount: counts?.liveWorkingCount ?? 0,
+    lastKnownWorkingCount: counts?.lastKnownWorkingCount ?? 0,
+    attentionCount: counts?.attentionCount ?? 0,
+    unavailableAttentionCount: counts?.unavailableAttentionCount ?? 0
+  });
   const systems = [];
   for (const space of spaceById.values()) {
     const sysId = spaceSystemIdOf(space.id);
     const machineId = machineIdOf(space.machine);
-    const machineName = machineLabelOf(space.machine);
-    const counts = systemCounts.get(sysId);
     const folder = space.folder !== null && space.folder.length > 0 ? space.folder : null;
-    systems.push({
-      id: sysId,
-      machineId,
-      machineName,
-      name: space.name,
-      named: space.named,
-      unassigned: false,
-      folder,
-      branch: space.branch,
-      active: space.active,
-      planetIds: counts?.planetIds ?? [],
-      moonCount: counts?.moonCount ?? 0,
-      liveWorkingCount: counts?.liveWorkingCount ?? 0,
-      lastKnownWorkingCount: counts?.lastKnownWorkingCount ?? 0,
-      attentionCount: counts?.attentionCount ?? 0,
-      unavailableAttentionCount: counts?.unavailableAttentionCount ?? 0
-    });
+    systems.push(
+      makeSystem(
+        {
+          id: sysId,
+          machineId,
+          machineName: machineLabelOf(space.machine),
+          name: space.name,
+          named: space.named,
+          unassigned: false,
+          folder,
+          branch: space.branch,
+          active: space.active
+        },
+        systemCounts.get(sysId)
+      )
+    );
   }
   for (const machineKey of orderedMachineKeys) {
     if (!unassignedMachines.has(machineKey)) continue;
     const machineId = machineIdOf(machineKey);
-    const machineName = machineLabelOf(machineKey);
     const sysId = unassignedSystemIdOf(machineId);
-    const counts = systemCounts.get(sysId);
-    systems.push({
-      id: sysId,
-      machineId,
-      machineName,
-      name: "Unassigned",
-      named: false,
-      unassigned: true,
-      folder: null,
-      branch: null,
-      active: false,
-      planetIds: counts?.planetIds ?? [],
-      moonCount: counts?.moonCount ?? 0,
-      liveWorkingCount: counts?.liveWorkingCount ?? 0,
-      lastKnownWorkingCount: counts?.lastKnownWorkingCount ?? 0,
-      attentionCount: counts?.attentionCount ?? 0,
-      unavailableAttentionCount: counts?.unavailableAttentionCount ?? 0
-    });
+    systems.push(
+      makeSystem(
+        {
+          id: sysId,
+          machineId,
+          machineName: machineLabelOf(machineKey),
+          name: "Unassigned",
+          named: false,
+          unassigned: true,
+          folder: null,
+          branch: null,
+          active: false
+        },
+        systemCounts.get(sysId)
+      )
+    );
   }
   const systemIdsByMachine = /* @__PURE__ */ new Map();
   for (const sys of systems) {
@@ -12499,13 +12491,11 @@ function dockExpandButton(t, id, label, onClick) {
   return div30().id(id).px(8).py(5).bg(t.panelBg).border(1).border_color(t.hairline).text_size(11.5).text_color(t.link).cursor_pointer().hover((s) => s.border_color(t.cyan).bg(t.hoverBg)).on_click((_e, cx) => onClick(cx)).child(label);
 }
 function renderShuttleLink(props2) {
-  const { t, exchange: ex, direction, selected, emphasized, nowMs, handlers, variant } = props2;
-  const reverse = direction === "reverse";
-  if (variant === "strip") {
-    return h_flex29().id(`shuttle-${ex.id}`).px(8).py(3).items_center().gap(6).bg(selected || emphasized ? t.cyanFill : t.panelBg).border(1).border_color(selected || emphasized ? t.cyan : t.hairline).cursor_pointer().tooltip(`${ex.fromLabel} -> ${ex.toLabel}: ${ex.summary}`).hover((s) => s.border_color(t.cyan)).on_click((_e, cx) => handlers.onSelectExchange(ex.id, cx)).child(
-      div30().text_size(11).text_color(t.cyanMuted).child(`${ex.fromLabel} ${reverse ? "<-" : "->"} ${ex.toLabel}`)
-    ).child(div30().text_size(10.5).text_color(t.textDim).child(formatAgeLabel(ex.atMs, nowMs)));
+  const { t, exchange: ex, selected, emphasized, nowMs, handlers } = props2;
+  if (props2.variant === "strip") {
+    return h_flex29().id(`shuttle-${ex.id}`).px(8).py(3).items_center().gap(6).bg(selected || emphasized ? t.cyanFill : t.panelBg).border(1).border_color(selected || emphasized ? t.cyan : t.hairline).cursor_pointer().tooltip(`${ex.fromLabel} -> ${ex.toLabel}: ${ex.summary}`).hover((s) => s.border_color(t.cyan)).on_click((_e, cx) => handlers.onSelectExchange(ex.id, cx)).child(div30().text_size(11).text_color(t.cyanMuted).child(`${ex.fromLabel} -> ${ex.toLabel}`)).child(div30().text_size(10.5).text_color(t.textDim).child(formatAgeLabel(ex.atMs, nowMs)));
   }
+  const reverse = props2.direction === "reverse";
   return v_flex25().id(`shuttle-${ex.id}`).px(6).py(4).items_center().gap(2).bg(selected || emphasized ? t.cyanFill : t.panelBg).border(1).border_color(selected || emphasized ? t.cyan : t.hairline).cursor_pointer().tooltip(`${ex.fromLabel} -> ${ex.toLabel}: ${ex.summary}`).hover((s) => s.border_color(t.cyan)).on_click((_e, cx) => handlers.onSelectExchange(ex.id, cx)).child(
     div30().text_size(13).text_color(t.cyanMuted).child(reverse ? "◁ · ·" : "· · ▷")
   ).child(div30().text_size(10).text_color(t.textDim).child(formatAgeLabel(ex.atMs, nowMs)));
@@ -12646,19 +12636,17 @@ function renderSystemScale(props2) {
     !gridLayout.inlineShuttles && shuttleByPeerIdx.size > 0,
     (el) => el.child(
       h_flex30().id("system-shuttle-strip").w_full().flex_none().flex_wrap().items_center().justify_center().gap(8).children(
-        [...shuttleByPeerIdx.entries()].map(([peerIdx, ex]) => {
-          const peer = visiblePeers[peerIdx];
-          return renderShuttleLink({
+        [...shuttleByPeerIdx.values()].map(
+          (ex) => renderShuttleLink({
             t,
             exchange: ex,
-            direction: peer !== void 0 && ex.toId === peer.id ? "reverse" : "forward",
             selected: selection.kind === "exchange" && selection.exchangeId === ex.id,
             emphasized: scan === "communication",
             nowMs,
             handlers,
             variant: "strip"
-          });
-        })
+          })
+        )
       )
     )
   ).child(hairlineH(t)).child(

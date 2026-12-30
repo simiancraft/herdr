@@ -293,24 +293,24 @@ function dockExpandButton(
     .child(label);
 }
 
-type ShuttleLinkVariant = 'inline' | 'strip';
 type ShuttleLinkDirection = 'forward' | 'reverse';
 
-interface ShuttleLinkProps {
+interface ShuttleLinkBaseProps {
   t: UiTokens;
   exchange: ExchangeItem;
-  direction: ShuttleLinkDirection;
   selected: boolean;
   emphasized: boolean;
   nowMs: number;
   handlers: UniverseViewHandlers;
-  variant: ShuttleLinkVariant;
 }
 
+type ShuttleLinkProps =
+  | (ShuttleLinkBaseProps & { variant: 'strip' })
+  | (ShuttleLinkBaseProps & { variant: 'inline'; direction: ShuttleLinkDirection });
+
 export function renderShuttleLink(props: ShuttleLinkProps): NativeElement {
-  const { t, exchange: ex, direction, selected, emphasized, nowMs, handlers, variant } = props;
-  const reverse = direction === 'reverse';
-  if (variant === 'strip') {
+  const { t, exchange: ex, selected, emphasized, nowMs, handlers } = props;
+  if (props.variant === 'strip') {
     return h_flex()
       .id(`shuttle-${ex.id}`)
       .px(8)
@@ -324,15 +324,11 @@ export function renderShuttleLink(props: ShuttleLinkProps): NativeElement {
       .tooltip(`${ex.fromLabel} -> ${ex.toLabel}: ${ex.summary}`)
       .hover((s) => s.border_color(t.cyan))
       .on_click((_e, cx) => handlers.onSelectExchange(ex.id, cx))
-      .child(
-        div()
-          .text_size(11)
-          .text_color(t.cyanMuted)
-          .child(`${ex.fromLabel} ${reverse ? '<-' : '->'} ${ex.toLabel}`),
-      )
+      .child(div().text_size(11).text_color(t.cyanMuted).child(`${ex.fromLabel} -> ${ex.toLabel}`))
       .child(div().text_size(10.5).text_color(t.textDim).child(formatAgeLabel(ex.atMs, nowMs)));
   }
 
+  const reverse = props.direction === 'reverse';
   return v_flex()
     .id(`shuttle-${ex.id}`)
     .px(6)
