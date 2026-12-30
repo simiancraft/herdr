@@ -11,12 +11,12 @@ import {
 } from '../../model/format/fleet.ts';
 import { formatUnavailableLine } from '../../model/format/grammar.ts';
 import {
-  hasWaitingInSubtree,
   isHostUnavailable,
   isSystemAttentionLastKnown,
-  sampleWithPriority,
   summarizeMachineAttentionUnavailable,
-} from '../../model/select/fleet.ts';
+} from '../../model/select/availability.ts';
+import { sampleWithPriority } from '../../model/select/sample.ts';
+import { hasWaitingInSubtree } from '../../model/select/subtree.ts';
 import type { Machine } from '../../model/types.ts';
 import { statusBadge } from '../parts/badge.ts';
 import { actionButton } from '../parts/button.ts';

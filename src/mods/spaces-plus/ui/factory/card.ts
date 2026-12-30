@@ -8,7 +8,7 @@ import {
   formatCardRowTooltip,
   formatUnclassifiedTrayHeading,
 } from '../../model/format/card.ts';
-import { sampleWithPriority } from '../../model/select/fleet.ts';
+import { sampleWithPriority } from '../../model/select/sample.ts';
 import type { Card, Factory } from '../../model/types.ts';
 import { factoryCardColor, ISSUE_GLYPH_META } from '../meta.ts';
 import { issueGlyphChip } from '../parts/badge.ts';

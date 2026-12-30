@@ -1993,6 +1993,66 @@ function readModProps() {
   return parseModProps(herdr.props());
 }
 
+// src/mods/spaces-plus/model/actions.ts
+var DEMO_UNAVAILABLE_REASON = "Unavailable in synthetic demo mode";
+function actionTooltip(state) {
+  return state.available ? state.tooltip : state.reason;
+}
+function bodyActions(body, mode, isReplay) {
+  const isDemo = mode === "demo";
+  const peek = isDemo ? { available: false, reason: DEMO_UNAVAILABLE_REASON } : isReplay ? { available: false, reason: "Return to Live before peeking at a terminal" } : { available: true, tooltip: "Temporarily peek at this live terminal" };
+  const assist = isDemo ? { available: false, reason: DEMO_UNAVAILABLE_REASON } : isReplay ? { available: false, reason: "Return to Live before assisting a terminal" } : { available: true, tooltip: "Open live terminal window over scene to respond" };
+  const focus = isDemo ? { available: false, reason: DEMO_UNAVAILABLE_REASON } : isReplay ? { available: false, reason: "Return to Live before focusing an agent" } : body.paneId === null ? {
+    available: false,
+    reason: body.role === "moon" ? "Moon has no pane; use Peek or Assist" : "Agent has no pane; use Peek or Assist"
+  } : { available: true, tooltip: "Focus this agent in its workspace" };
+  const pinAvailability = isDemo ? { available: false, reason: DEMO_UNAVAILABLE_REASON } : isReplay ? { available: false, reason: "Return to Live before pinning an agent" } : body.pinned === null ? { available: false, reason: "Pin state not reported by Herdr." } : { available: true, tooltip: "Pin agent to top of agent lists" };
+  return {
+    peek,
+    assist,
+    focus,
+    pin: {
+      label: body.pinned === true ? "Unpin" : "Pin",
+      active: body.pinned === true,
+      availability: pinAvailability
+    }
+  };
+}
+var GITHUB_HTTPS_URL = /^https:\/\/github\.com\/[^\s/?#][^\s]*$/i;
+function isValidGithubHttpsUrl(raw) {
+  return GITHUB_HTTPS_URL.test(raw);
+}
+function externalUrlAction(url, mode, isReplay) {
+  if (mode === "demo") {
+    return { available: false, reason: DEMO_UNAVAILABLE_REASON };
+  }
+  if (url === null) {
+    return { available: false, reason: "No URL recorded" };
+  }
+  if (!isValidGithubHttpsUrl(url)) {
+    return { available: false, reason: "Invalid GitHub URL" };
+  }
+  if (isReplay) {
+    return {
+      available: true,
+      tooltip: "Opens the current GitHub page. The card may have changed since this event."
+    };
+  }
+  return { available: true, tooltip: url };
+}
+function attentionAssistAction(bodyPresent, mode, isReplay) {
+  if (mode === "demo") {
+    return { available: false, reason: DEMO_UNAVAILABLE_REASON };
+  }
+  if (isReplay) {
+    return { available: false, reason: "Return to Live first" };
+  }
+  if (!bodyPresent) {
+    return { available: false, reason: "Open live terminal to answer" };
+  }
+  return { available: true, tooltip: "Open live terminal to answer" };
+}
+
 // src/mods/spaces-plus/model/assets.ts
 var ART = {
   sky: "mods/spaces-plus/sky.jpg",
@@ -3149,8 +3209,8 @@ function makeBody(base) {
     labelKind: base.labelKind,
     title: base.title,
     software: base.software,
-    modelName: base.modelName ?? null,
-    modelSource: base.modelSource ?? null,
+    modelName: base.modelName,
+    modelSource: base.modelSource,
     modelSizeLabel: null,
     sizeBand: "unknown",
     account: null,
@@ -3161,11 +3221,11 @@ function makeBody(base) {
     pinned: base.pinned,
     focused: base.focused,
     unreadCompletion: base.unreadCompletion,
-    currentTask: base.currentTask ?? null,
+    currentTask: base.currentTask,
     lastAction: null,
     lastActionAtMs: null,
-    blockedKind: base.blockedKind ?? null,
-    blockedRequest: base.blockedRequest ?? null,
+    blockedKind: base.blockedKind,
+    blockedRequest: base.blockedRequest,
     rateLabel: null,
     intensity: null,
     contextUsed: null,
@@ -3260,12 +3320,17 @@ function createDraftFromAgentFallback(agent, pane) {
     labelKind,
     title,
     software,
+    modelName: null,
+    modelSource: null,
     status: agent.status,
     sinceMs: agent.sinceMs,
     sinceSource: agent.sinceMs !== null ? "agent" : null,
     pinned: agent.pinned,
     focused: agent.focused,
     unreadCompletion: agent.status === "done",
+    currentTask: null,
+    blockedKind: null,
+    blockedRequest: null,
     cwd: pane?.cwd ?? null,
     branch: pane?.branch ?? null
   });
@@ -5991,64 +6056,6 @@ var DEMO_SCAN_IDS = /* @__PURE__ */ new Set([
   "context",
   "ownership"
 ]);
-var DEMO_UNAVAILABLE_REASON = "Unavailable in synthetic demo mode";
-function actionTooltip(state) {
-  return state.available ? state.tooltip : state.reason;
-}
-function bodyActions(body, mode, isReplay) {
-  const isDemo = mode === "demo";
-  const peek = isDemo ? { available: false, reason: DEMO_UNAVAILABLE_REASON } : isReplay ? { available: false, reason: "Return to Live before peeking at a terminal" } : { available: true, tooltip: "Temporarily peek at this live terminal" };
-  const assist = isDemo ? { available: false, reason: DEMO_UNAVAILABLE_REASON } : isReplay ? { available: false, reason: "Return to Live before assisting a terminal" } : { available: true, tooltip: "Open live terminal window over scene to respond" };
-  const focus = isDemo ? { available: false, reason: DEMO_UNAVAILABLE_REASON } : isReplay ? { available: false, reason: "Return to Live before focusing an agent" } : body.paneId === null ? {
-    available: false,
-    reason: body.role === "moon" ? "Moon has no pane; use Peek or Assist" : "Agent has no pane; use Peek or Assist"
-  } : { available: true, tooltip: "Focus this agent in its workspace" };
-  const pinAvailability = isDemo ? { available: false, reason: DEMO_UNAVAILABLE_REASON } : isReplay ? { available: false, reason: "Return to Live before pinning an agent" } : body.pinned === null ? { available: false, reason: "Pin state not reported by Herdr." } : { available: true, tooltip: "Pin agent to top of agent lists" };
-  return {
-    peek,
-    assist,
-    focus,
-    pin: {
-      label: body.pinned === true ? "Unpin" : "Pin",
-      active: body.pinned === true,
-      availability: pinAvailability
-    }
-  };
-}
-var GITHUB_HTTPS_URL = /^https:\/\/github\.com\/[^\s/?#][^\s]*$/i;
-function isValidGithubHttpsUrl(raw) {
-  return GITHUB_HTTPS_URL.test(raw);
-}
-function externalUrlAction(url, mode, isReplay) {
-  if (mode === "demo") {
-    return { available: false, reason: DEMO_UNAVAILABLE_REASON };
-  }
-  if (url === null) {
-    return { available: false, reason: "No URL recorded" };
-  }
-  if (!isValidGithubHttpsUrl(url)) {
-    return { available: false, reason: "Invalid GitHub URL" };
-  }
-  if (isReplay) {
-    return {
-      available: true,
-      tooltip: "Opens the current GitHub page. The card may have changed since this event."
-    };
-  }
-  return { available: true, tooltip: url };
-}
-function attentionAssistAction(bodyPresent, mode, isReplay) {
-  if (mode === "demo") {
-    return { available: false, reason: DEMO_UNAVAILABLE_REASON };
-  }
-  if (isReplay) {
-    return { available: false, reason: "Return to Live first" };
-  }
-  if (!bodyPresent) {
-    return { available: false, reason: "Open live terminal to answer" };
-  }
-  return { available: true, tooltip: "Open live terminal to answer" };
-}
 var AGENT_STATUS_LABELS = {
   working: "Working",
   idle: "Idle",
@@ -7756,6 +7763,17 @@ function orderedBodies(bodies) {
     return a.address.localeCompare(b.address);
   });
 }
+function countAgentsSummary(bodies) {
+  let blocked = 0;
+  let unseen = 0;
+  let pinned = 0;
+  for (const body of bodies) {
+    if (body.status === "blocked") blocked += 1;
+    if (body.status === "done" && body.unreadCompletion === true) unseen += 1;
+    if (body.pinned === true) pinned += 1;
+  }
+  return { total: bodies.length, blocked, unseen, pinned };
+}
 var EMPTY_BLOCKED = [];
 var EMPTY_HELPER_SUMMARY = {
   total: 0,
@@ -8439,52 +8457,7 @@ function formatAgentNowCell(body) {
   return { text: "No status reported", muted: true };
 }
 
-// src/mods/spaces-plus/model/select/fleet.ts
-function countAgentsSummary(bodies) {
-  let blocked = 0;
-  let unseen = 0;
-  let pinned = 0;
-  for (const body of bodies) {
-    if (body.status === "blocked") blocked += 1;
-    if (body.status === "done" && body.unreadCompletion === true) unseen += 1;
-    if (body.pinned === true) pinned += 1;
-  }
-  return { total: bodies.length, blocked, unseen, pinned };
-}
-function sampleWithPriority(items, limit, isPriority, options) {
-  const cap = Math.max(0, Math.floor(limit));
-  if (cap === 0 || items.length === 0) {
-    return { shown: [], remainder: items.length };
-  }
-  const keptIndices = /* @__PURE__ */ new Set();
-  const regularIndices = [];
-  for (let i = 0; i < items.length; i += 1) {
-    const item = items[i];
-    if (item === void 0) continue;
-    if (options?.isSelected?.(item) === true || isPriority(item)) {
-      keptIndices.add(i);
-    } else {
-      regularIndices.push(i);
-    }
-  }
-  for (const idx of regularIndices) {
-    if (keptIndices.size >= cap) break;
-    keptIndices.add(idx);
-  }
-  const shown = [];
-  for (let i = 0; i < items.length; i += 1) {
-    if (!keptIndices.has(i)) continue;
-    const item = items[i];
-    if (item !== void 0) shown.push(item);
-  }
-  return {
-    shown,
-    remainder: items.length - shown.length
-  };
-}
-function summarizeHelpersBelow(bodyId, index) {
-  return index.helperSummaryByBody.get(bodyId) ?? EMPTY_HELPER_SUMMARY;
-}
+// src/mods/spaces-plus/model/select/availability.ts
 function isHostUnavailable(item, index) {
   return index.machineById.get(item.machineId)?.connection === "unavailable";
 }
@@ -8523,47 +8496,6 @@ function isMachineAttentionLastKnown(machine, attentionQueue, index) {
 }
 function isSystemAttentionLastKnown(system) {
   return system.attentionCount > 0 && system.unavailableAttentionCount === system.attentionCount;
-}
-function hasWaitingInSubtree(body, index) {
-  if (body.status === "blocked") return true;
-  const summary = index.helperSummaryByBody.get(body.id);
-  return summary !== void 0 && summary.blocked.length > 0;
-}
-function sampleBodiesWithCap(bodies, limit, selectedBodyId, index) {
-  return sampleWithPriority(
-    bodies,
-    limit,
-    (body) => body.status === "blocked" || body.status === "error" || index !== void 0 && hasWaitingInSubtree(body, index),
-    {
-      isSelected: (body) => selectedBodyId !== null && body.id === selectedBodyId
-    }
-  );
-}
-function contextBand(used, capacity) {
-  if (used === null || capacity === null || !Number.isFinite(used) || !Number.isFinite(capacity) || capacity <= 0 || used < 0) {
-    return "unknown";
-  }
-  const ratio = used / capacity;
-  if (ratio >= 0.85) return "full";
-  if (ratio >= 0.65) return "warm";
-  return "ok";
-}
-function scanEmphasis(scan, body, hasBlockedMoon) {
-  switch (scan) {
-    case "attention":
-      return body.status === "blocked" || body.status === "error" || hasBlockedMoon ? 1 : 0.34;
-    case "context": {
-      if (body.contextUsed === null || body.contextCapacity === null || !Number.isFinite(body.contextUsed) || !Number.isFinite(body.contextCapacity) || body.contextCapacity <= 0 || body.contextUsed < 0) {
-        return 0.55;
-      }
-      return body.contextUsed / body.contextCapacity >= 0.7 ? 1 : 0.5;
-    }
-    case "activity":
-    case "communication":
-    case "consumption":
-    case "ownership":
-      return 1;
-  }
 }
 
 // src/mods/spaces-plus/ui/parts/badge.ts
@@ -8653,6 +8585,34 @@ function formatCardPullRequest(card) {
     return { text: "Unknown", muted: true };
   }
   return { text: "Not applicable", muted: true };
+}
+
+// src/mods/spaces-plus/model/select/scan.ts
+function contextBand(used, capacity) {
+  if (used === null || capacity === null || !Number.isFinite(used) || !Number.isFinite(capacity) || capacity <= 0 || used < 0) {
+    return "unknown";
+  }
+  const ratio = used / capacity;
+  if (ratio >= 0.85) return "full";
+  if (ratio >= 0.65) return "warm";
+  return "ok";
+}
+function scanEmphasis(scan, body, hasBlockedMoon) {
+  switch (scan) {
+    case "attention":
+      return body.status === "blocked" || body.status === "error" || hasBlockedMoon ? "normal" : "quiet";
+    case "context": {
+      if (body.contextUsed === null || body.contextCapacity === null || !Number.isFinite(body.contextUsed) || !Number.isFinite(body.contextCapacity) || body.contextCapacity <= 0 || body.contextUsed < 0) {
+        return "unknown";
+      }
+      return body.contextUsed / body.contextCapacity >= 0.7 ? "normal" : "low";
+    }
+    case "activity":
+    case "communication":
+    case "consumption":
+    case "ownership":
+      return "normal";
+  }
 }
 
 // src/mods/spaces-plus/ui/meta.ts
@@ -9265,6 +9225,61 @@ function formatPresenceNote(presence) {
 // src/mods/spaces-plus/ui/factory/card.ts
 import { h_flex as h_flex6, v_flex as v_flex4 } from "gpui-base";
 import { div as div5 } from "gpui-kit";
+
+// src/mods/spaces-plus/model/select/subtree.ts
+function summarizeHelpersBelow(bodyId, index) {
+  return index.helperSummaryByBody.get(bodyId) ?? EMPTY_HELPER_SUMMARY;
+}
+function hasWaitingInSubtree(body, index) {
+  if (body.status === "blocked") return true;
+  const summary = index.helperSummaryByBody.get(body.id);
+  return summary !== void 0 && summary.blocked.length > 0;
+}
+
+// src/mods/spaces-plus/model/select/sample.ts
+function sampleWithPriority(items, limit, isPriority, options) {
+  const cap = Math.max(0, Math.floor(limit));
+  if (cap === 0 || items.length === 0) {
+    return { shown: [], remainder: items.length };
+  }
+  const keptIndices = /* @__PURE__ */ new Set();
+  const regularIndices = [];
+  for (let i = 0; i < items.length; i += 1) {
+    const item = items[i];
+    if (item === void 0) continue;
+    if (options?.isSelected?.(item) === true || isPriority(item)) {
+      keptIndices.add(i);
+    } else {
+      regularIndices.push(i);
+    }
+  }
+  for (const idx of regularIndices) {
+    if (keptIndices.size >= cap) break;
+    keptIndices.add(idx);
+  }
+  const shown = [];
+  for (let i = 0; i < items.length; i += 1) {
+    if (!keptIndices.has(i)) continue;
+    const item = items[i];
+    if (item !== void 0) shown.push(item);
+  }
+  return {
+    shown,
+    remainder: items.length - shown.length
+  };
+}
+function sampleBodiesWithCap(bodies, limit, selectedBodyId, index) {
+  return sampleWithPriority(
+    bodies,
+    limit,
+    (body) => body.status === "blocked" || body.status === "error" || index !== void 0 && hasWaitingInSubtree(body, index),
+    {
+      isSelected: (body) => selectedBodyId !== null && body.id === selectedBodyId
+    }
+  );
+}
+
+// src/mods/spaces-plus/ui/factory/card.ts
 var UNCLASSIFIED_CHIP_LIMIT = 16;
 function renderInlineCardGlyphs(t, factoryId, stationId, shown, remainder, opts) {
   return h_flex6().items_center().gap(2).children(
@@ -12505,6 +12520,12 @@ function renderShuttleLink(props2) {
 var MAX_SYSTEM_PEERS = 12;
 var PLATE_HEADER_COMPACT_H = 42;
 var PLATE_HEADER_WIDE_H = 44;
+var SCAN_EMPHASIS_OPACITY = {
+  normal: 1,
+  unknown: 0.55,
+  low: 0.5,
+  quiet: 0.34
+};
 function renderSystemScale(props2) {
   const { t, snapshot, index, systemId, selection, scan, reducedMotion, nowMs, handlers } = props2;
   const sys = systemId !== null ? index.systemById.get(systemId) : void 0;
@@ -12681,7 +12702,7 @@ function renderDirectories(t, peers, handlers) {
   );
 }
 function renderPeerColumn(t, planet, opts) {
-  const opacity = scanEmphasis(opts.scan, planet, opts.hasWaiting);
+  const opacity = SCAN_EMPHASIS_OPACITY[scanEmphasis(opts.scan, planet, opts.hasWaiting)];
   const borderColor = opts.selected ? t.cyan : opts.hasWaiting ? t.blocked : planet.status === "error" ? t.error : t.transparent;
   const cardText = planetCardPresentation(planet);
   const blockedSuffix = planet.status === "blocked" && planet.sinceMs !== null ? opts.compactCard ? formatShortAge(planet.sinceMs, opts.nowMs, planet.sinceSource) ?? formatAgeLabel(planet.sinceMs, opts.nowMs, planet.sinceSource) : formatAgeLabel(planet.sinceMs, opts.nowMs, planet.sinceSource) : null;

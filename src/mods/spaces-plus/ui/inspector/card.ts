@@ -1,6 +1,7 @@
 import { h_flex, v_flex } from 'gpui-base';
 import type { NativeElement } from 'gpui-kit';
 import { div, svg } from 'gpui-kit';
+import { actionTooltip } from '../../model/actions.ts';
 import { ICONS } from '../../model/assets.ts';
 import {
   cardIdentityKey,
@@ -17,7 +18,6 @@ import {
   summarizeCardExecutionFields,
 } from '../../model/format/card.ts';
 import { formatAgeAgo } from '../../model/format/time.ts';
-import { actionTooltip } from '../../model/mode.ts';
 import type { FactoryIndex } from '../../model/select/snapshot-index.ts';
 import type { Card, Factory, Station } from '../../model/types.ts';
 import { ISSUE_GLYPH_META, KIND_SOURCE_LABEL, TRACKER_STATE_LABEL } from '../meta.ts';

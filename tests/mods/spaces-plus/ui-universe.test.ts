@@ -1582,4 +1582,84 @@ describe('Universe views call-site pins (Review 9 step 6)', () => {
     expect(wideW).toBe(363);
     expect(narrowW).toBeLessThan(wideW);
   });
+
+  test('H6 (S4): system planet columns map scanEmphasis levels to exact UI opacity values (1, 0.55, 0.5, 0.34)', () => {
+    const demoSnap = buildDemoSnapshot(NOW);
+    const sys0 = demoSnap.systems[0];
+    expect(sys0).toBeDefined();
+    if (!sys0) return;
+
+    const basePeers = indexSnapshot(demoSnap).peersBySystem.get(sys0.id) ?? [];
+    const template = basePeers[0];
+    expect(template).toBeDefined();
+    if (!template) return;
+
+    const peerQuiet = {
+      ...template,
+      id: 'p-quiet',
+      address: 'tq',
+      status: 'working' as const,
+      contextUsed: 50,
+      contextCapacity: 100,
+    };
+    const peerBlocked = {
+      ...template,
+      id: 'p-blocked',
+      address: 'tb',
+      status: 'blocked' as const,
+      contextUsed: 80,
+      contextCapacity: 100,
+    };
+    const peerUnknownCtx = {
+      ...template,
+      id: 'p-unknown',
+      address: 'tu',
+      status: 'idle' as const,
+      contextUsed: null,
+      contextCapacity: null,
+    };
+    const snap = {
+      ...demoSnap,
+      systems: [
+        { ...sys0, planetIds: [peerQuiet.id, peerBlocked.id, peerUnknownCtx.id], moonCount: 0 },
+      ],
+      bodies: [peerQuiet, peerBlocked, peerUnknownCtx],
+      exchanges: [],
+    };
+
+    // Attention scan: blocked -> 1 (normal), quiet working -> 0.34 (quiet)
+    const attentionRoot = renderSystemScale(
+      makeUniverseProps(snap, {
+        scale: 'system',
+        scan: 'attention',
+        machineId: sys0.machineId,
+        systemId: sys0.id,
+      }),
+    );
+    expect(
+      lastCallArg(findById(attentionRoot, 'peer-col-p-blocked') as RecordedNode, 'opacity'),
+    ).toBe(1);
+    expect(
+      lastCallArg(findById(attentionRoot, 'peer-col-p-quiet') as RecordedNode, 'opacity'),
+    ).toBe(0.34);
+
+    // Context scan: >= 0.7 -> 1 (normal), < 0.7 -> 0.5 (low), unknown -> 0.55 (unknown)
+    const contextRoot = renderSystemScale(
+      makeUniverseProps(snap, {
+        scale: 'system',
+        scan: 'context',
+        machineId: sys0.machineId,
+        systemId: sys0.id,
+      }),
+    );
+    expect(
+      lastCallArg(findById(contextRoot, 'peer-col-p-blocked') as RecordedNode, 'opacity'),
+    ).toBe(1);
+    expect(lastCallArg(findById(contextRoot, 'peer-col-p-quiet') as RecordedNode, 'opacity')).toBe(
+      0.5,
+    );
+    expect(
+      lastCallArg(findById(contextRoot, 'peer-col-p-unknown') as RecordedNode, 'opacity'),
+    ).toBe(0.55);
+  });
 });

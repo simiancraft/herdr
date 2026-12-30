@@ -1,5 +1,10 @@
 import { describe, expect, test } from 'bun:test';
 import {
+  attentionAssistAction,
+  bodyActions,
+  externalUrlAction,
+} from '../../../src/mods/spaces-plus/model/actions.ts';
+import {
   STATION_EXIT_ROW_GAP_H,
   STATION_EXIT_ROW_H,
   STATION_EXITS_HEADER_GAP_H,
@@ -21,10 +26,7 @@ import type { FactoryLoadState } from '../../../src/mods/spaces-plus/model/facto
 import { UNAVAILABLE_LAST_KNOWN_LABEL } from '../../../src/mods/spaces-plus/model/format/fleet.ts';
 import { buildLiveSnapshot } from '../../../src/mods/spaces-plus/model/live/snapshot.ts';
 import {
-  attentionAssistAction,
-  bodyActions,
   eventsModePresentation,
-  externalUrlAction,
   shellModePresentation,
 } from '../../../src/mods/spaces-plus/model/mode.ts';
 import type { FactoryIndex } from '../../../src/mods/spaces-plus/model/select/snapshot-index.ts';

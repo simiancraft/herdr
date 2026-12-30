@@ -11,13 +11,12 @@ import {
 } from '../../model/format/fleet.ts';
 import { formatCountNoun } from '../../model/format/grammar.ts';
 import {
-  hasWaitingInSubtree,
   isHostUnavailable,
   isMachineAttentionLastKnown,
   isSystemAttentionLastKnown,
-  sampleBodiesWithCap,
-  sampleWithPriority,
-} from '../../model/select/fleet.ts';
+} from '../../model/select/availability.ts';
+import { sampleBodiesWithCap, sampleWithPriority } from '../../model/select/sample.ts';
+import { hasWaitingInSubtree } from '../../model/select/subtree.ts';
 import type { Body, Machine, System } from '../../model/types.ts';
 import { metricPill, statusBadge } from '../parts/badge.ts';
 import { tailLine } from '../parts/chrome.ts';

@@ -9,14 +9,11 @@ import {
 import { formatCountNoun } from '../../model/format/grammar.ts';
 import { formatAgeLabel, formatShortAge } from '../../model/format/time.ts';
 import { computeSystemPeerLayout } from '../../model/geometry.ts';
-import {
-  areAllHostsUnavailable,
-  hasWaitingInSubtree,
-  isHostUnavailable,
-  sampleBodiesWithCap,
-  scanEmphasis,
-  summarizeHelpersBelow,
-} from '../../model/select/fleet.ts';
+import { areAllHostsUnavailable, isHostUnavailable } from '../../model/select/availability.ts';
+import { sampleBodiesWithCap } from '../../model/select/sample.ts';
+import type { ScanEmphasisLevel } from '../../model/select/scan.ts';
+import { scanEmphasis } from '../../model/select/scan.ts';
+import { hasWaitingInSubtree, summarizeHelpersBelow } from '../../model/select/subtree.ts';
 import type { Body, ScanMode } from '../../model/types.ts';
 import { renderShuttleLink, renderSystemDemoDock } from '../demo/dock.ts';
 import { contextMeter, statusBadge } from '../parts/badge.ts';
@@ -28,6 +25,12 @@ import type { UniverseCanvasProps, UniverseViewHandlers } from './layout.ts';
 const MAX_SYSTEM_PEERS = 12;
 const PLATE_HEADER_COMPACT_H = 42;
 const PLATE_HEADER_WIDE_H = 44;
+const SCAN_EMPHASIS_OPACITY: Record<ScanEmphasisLevel, number> = {
+  normal: 1,
+  unknown: 0.55,
+  low: 0.5,
+  quiet: 0.34,
+};
 
 export function renderSystemScale(props: UniverseCanvasProps): NativeElement {
   const { t, snapshot, index, systemId, selection, scan, reducedMotion, nowMs, handlers } = props;
@@ -414,7 +417,7 @@ function renderPeerColumn(
     handlers: UniverseViewHandlers;
   },
 ): NativeElement {
-  const opacity = scanEmphasis(opts.scan, planet, opts.hasWaiting);
+  const opacity = SCAN_EMPHASIS_OPACITY[scanEmphasis(opts.scan, planet, opts.hasWaiting)];
   const borderColor = opts.selected
     ? t.cyan
     : opts.hasWaiting

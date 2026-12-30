@@ -34,6 +34,7 @@ import { fetchBoardPages } from './io/github.ts';
 import { isChecking, isWindowVisible, readHerdrInput } from './io/herdr.ts';
 import type { ParsedModProps } from './io/props.ts';
 import { readModProps } from './io/props.ts';
+import { attentionAssistAction, bodyActions, externalUrlAction } from './model/actions.ts';
 import { ART } from './model/assets.ts';
 import { BURNDOWN_BLUEPRINT } from './model/blueprint.data.ts';
 import { buildDemoSnapshot } from './model/demo.ts';
@@ -46,13 +47,7 @@ import { computeFamily } from './model/family.ts';
 import { quantizeViewport } from './model/geometry.ts';
 import { sameLiveInput } from './model/live/equal.ts';
 import { buildLiveSnapshot } from './model/live/snapshot.ts';
-import {
-  attentionAssistAction,
-  bodyActions,
-  eventsModePresentation,
-  externalUrlAction,
-  shellModePresentation,
-} from './model/mode.ts';
+import { eventsModePresentation, shellModePresentation } from './model/mode.ts';
 import type { PointerPoint, RepeatClickKind, RepeatClickState } from './model/nav/click.ts';
 import {
   matchSamePositionDoubleClick,

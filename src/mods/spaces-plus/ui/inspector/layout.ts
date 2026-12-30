@@ -2,14 +2,11 @@ import type { InputState, ScrollHandle, VirtualListScrollHandle } from 'gpui-bas
 import { h_flex, v_flex } from 'gpui-base';
 import type { Context, NativeElement } from 'gpui-kit';
 import { div, svg } from 'gpui-kit';
+import type { ActionAvailability, BodyActionSet } from '../../model/actions.ts';
 import { ICONS } from '../../model/assets.ts';
 import type { StationExitStepKind } from '../../model/factory/layout.ts';
 import type { FamilySummary } from '../../model/family.ts';
-import type {
-  ActionAvailability,
-  BodyActionSet,
-  EventsModePresentation,
-} from '../../model/mode.ts';
+import type { EventsModePresentation } from '../../model/mode.ts';
 import type { SnapshotIndex } from '../../model/select/snapshot-index.ts';
 import type { Body, SelectionTarget, SpacesPlusSnapshot } from '../../model/types.ts';
 import { INSPECTOR_BODY_PAD, INSPECTOR_BORDER_L, INSPECTOR_W } from '../layout.ts';

@@ -12,8 +12,9 @@ import {
 } from '../model/format/agent.ts';
 import { AGENTS_UNSEEN_TOOLTIP, formatAgentsSummary } from '../model/format/fleet.ts';
 import { formatAgeLabel, formatShortAge } from '../model/format/time.ts';
-import { countAgentsSummary, isHostUnavailable } from '../model/select/fleet.ts';
+import { isHostUnavailable } from '../model/select/availability.ts';
 import type { SnapshotIndex } from '../model/select/snapshot-index.ts';
+import { countAgentsSummary } from '../model/select/snapshot-index.ts';
 import type { Body, SelectionTarget, System } from '../model/types.ts';
 import { contextMeter, statusBadge } from './parts/badge.ts';
 import { hairlineH, sectionEyebrow } from './parts/chrome.ts';

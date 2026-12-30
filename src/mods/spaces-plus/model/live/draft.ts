@@ -267,24 +267,24 @@ interface LiveBodyBase {
   labelKind: Body['labelKind'];
   title: string | null;
   software: string | null;
-  modelName?: string | null;
-  modelSource?: Body['modelSource'];
+  modelName: string | null;
+  modelSource: Body['modelSource'];
   status: AgentStatus;
   sinceMs: number | null;
   sinceSource: Body['sinceSource'];
   pinned: boolean | null;
   focused: boolean | null;
   unreadCompletion: boolean | null;
-  currentTask?: string | null;
-  blockedKind?: Body['blockedKind'];
-  blockedRequest?: string | null;
+  currentTask: string | null;
+  blockedKind: Body['blockedKind'];
+  blockedRequest: string | null;
   cwd: string | null;
   branch: string | null;
 }
 
 /**
  * Single constructor for live `Body` records (shared by terminal-backed and `agents()`-only
- * drafts) so unobserved fields stay defaulted identically in one place.
+ * drafts) so unobserved fields (reported by neither source) stay defaulted identically in one place.
  */
 function makeBody(base: LiveBodyBase): Body {
   const id = `planet:${base.address}`;
@@ -307,8 +307,8 @@ function makeBody(base: LiveBodyBase): Body {
     labelKind: base.labelKind,
     title: base.title,
     software: base.software,
-    modelName: base.modelName ?? null,
-    modelSource: base.modelSource ?? null,
+    modelName: base.modelName,
+    modelSource: base.modelSource,
     modelSizeLabel: null,
     sizeBand: 'unknown',
     account: null,
@@ -319,11 +319,11 @@ function makeBody(base: LiveBodyBase): Body {
     pinned: base.pinned,
     focused: base.focused,
     unreadCompletion: base.unreadCompletion,
-    currentTask: base.currentTask ?? null,
+    currentTask: base.currentTask,
     lastAction: null,
     lastActionAtMs: null,
-    blockedKind: base.blockedKind ?? null,
-    blockedRequest: base.blockedRequest ?? null,
+    blockedKind: base.blockedKind,
+    blockedRequest: base.blockedRequest,
     rateLabel: null,
     intensity: null,
     contextUsed: null,
@@ -462,12 +462,17 @@ export function createDraftFromAgentFallback(
     labelKind,
     title,
     software,
+    modelName: null,
+    modelSource: null,
     status: agent.status,
     sinceMs: agent.sinceMs,
     sinceSource: agent.sinceMs !== null ? 'agent' : null,
     pinned: agent.pinned,
     focused: agent.focused,
     unreadCompletion: agent.status === 'done',
+    currentTask: null,
+    blockedKind: null,
+    blockedRequest: null,
     cwd: pane?.cwd ?? null,
     branch: pane?.branch ?? null,
   });
