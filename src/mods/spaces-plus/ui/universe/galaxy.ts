@@ -155,7 +155,7 @@ function renderMachineCard(
                           zoom(cx);
                         }),
                     )
-                    .child(div().flex_1().min_w(0).truncate().child('Helpers of agents elsewhere'))
+                    .child(div().flex_1().min_w(0).truncate().child('Hosted here, shown elsewhere'))
                     .child(div().text_color(t.textMuted).child(String(remoteHelpers.length))),
                 ]
               : [],
@@ -263,13 +263,13 @@ function renderRemoteHelpersCard(
     .border_color(t.hairline)
     .bg(t.scrimCard)
     .child(
-      div().text_size(15).font_semibold().text_color(t.text).child('Helpers of agents elsewhere'),
+      div().text_size(15).font_semibold().text_color(t.text).child('Hosted here, shown elsewhere'),
     )
     .child(
       div()
         .text_size(11.5)
         .text_color(t.textDim)
-        .child('Counted on this machine; attention is attributed to their placed system.'),
+        .child('These agents run here. Their systems show who needs you.'),
     )
     .child(
       v_flex()

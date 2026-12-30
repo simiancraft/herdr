@@ -5,6 +5,7 @@ import {
   formatAge,
   formatAgeAgo,
   formatAgeLabel,
+  formatBodyLocationRows,
   formatCardFlagTag,
   formatCardHeaderTitle,
   formatCardNumber,
@@ -17,6 +18,7 @@ import {
   formatLocation,
   formatMachineSummary,
   formatModel,
+  formatNarrowPlanetContext,
   formatPauseBanner,
   formatPresenceNote,
   formatRoleHeading,
@@ -500,21 +502,57 @@ describe('messageLine', () => {
   });
 });
 
-describe('formatCountNoun and formatMachineSummary', () => {
-  test('uses singular nouns for counts of one and hosted helper wording for machine summaries', () => {
+describe('formatCountNoun, formatMachineSummary, narrow planet context, and body location rows', () => {
+  test('uses singular nouns for counts of one and mapped elsewhere wording for machine summaries', () => {
     expect(formatCountNoun(0, 'system', 'systems')).toBe('0 systems');
     expect(formatCountNoun(1, 'system', 'systems')).toBe('1 system');
     expect(formatCountNoun(2, 'system', 'systems')).toBe('2 systems');
     expect(formatCountNoun(1, 'planet', 'planets')).toBe('1 planet');
     expect(formatCountNoun(3, 'planet', 'planets')).toBe('3 planets');
-    expect(formatCountNoun(1, 'hosted helper', 'hosted helpers')).toBe('1 hosted helper');
+    expect(formatCountNoun(1, 'recorded card', 'recorded cards')).toBe('1 recorded card');
+    expect(formatCountNoun(2, 'recorded card', 'recorded cards')).toBe('2 recorded cards');
 
     expect(formatMachineSummary(0, 0)).toBe('0 systems');
     expect(formatMachineSummary(1, 0)).toBe('1 system');
     expect(formatMachineSummary(2, 0)).toBe('2 systems');
-    expect(formatMachineSummary(0, 1)).toBe('0 systems · 1 hosted helper');
-    expect(formatMachineSummary(1, 1)).toBe('1 system · 1 hosted helper');
-    expect(formatMachineSummary(2, 3)).toBe('2 systems · 3 hosted helpers');
+    expect(formatMachineSummary(0, 1)).toBe('0 systems · 1 mapped elsewhere');
+    expect(formatMachineSummary(1, 1)).toBe('1 system · 1 mapped elsewhere');
+    expect(formatMachineSummary(2, 3)).toBe('2 systems · 3 mapped elsewhere');
+  });
+
+  test('formats narrow planet breadcrumb with placed system name and separates host vs placed system in inspector', () => {
+    const remotePlanet = {
+      machineId: 'machine:vps',
+      machineName: 'vps',
+      systemName: 'Alpha',
+      address: 'vps/t8',
+      label: 'Runner',
+      role: 'planet' as const,
+    };
+    const localSystem = {
+      machineId: 'machine:local',
+      machineName: 'This computer',
+      name: 'Alpha',
+    };
+    const vpsSystem = {
+      machineId: 'machine:vps',
+      machineName: 'vps',
+      name: 'Remote Space',
+    };
+
+    expect(formatNarrowPlanetContext(remotePlanet, localSystem)).toBe('Alpha / Runner');
+    expect(formatNarrowPlanetContext(remotePlanet, null)).toBe('Alpha / Runner');
+
+    // Cross-machine placement separates Host machine and Placed system
+    expect(formatBodyLocationRows(remotePlanet, localSystem)).toEqual([
+      { label: 'Host machine', value: 'vps · vps/t8' },
+      { label: 'Placed system', value: 'This computer / Alpha' },
+    ]);
+
+    // Same-machine placement keeps compact single Location row
+    expect(formatBodyLocationRows(remotePlanet, vpsSystem)).toEqual([
+      { label: 'Location', value: 'vps / Alpha / vps/t8' },
+    ]);
   });
 });
 

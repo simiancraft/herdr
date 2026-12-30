@@ -1318,10 +1318,22 @@ var CARD_AGENT_UNAVAILABLE_TOOLTIP = "Agent link unavailable in this version";
 function formatCountNoun(count, singular, plural) {
   return `${count} ${count === 1 ? singular : plural}`;
 }
-function formatMachineSummary(systemCount, hostedHelperCount) {
+function formatMachineSummary(systemCount, mappedElsewhereCount) {
   const systemsText = formatCountNoun(systemCount, "system", "systems");
-  if (hostedHelperCount <= 0) return systemsText;
-  return `${systemsText} · ${formatCountNoun(hostedHelperCount, "hosted helper", "hosted helpers")}`;
+  if (mappedElsewhereCount <= 0) return systemsText;
+  return `${systemsText} · ${mappedElsewhereCount} mapped elsewhere`;
+}
+function formatNarrowPlanetContext(body, placedSystem) {
+  return `${placedSystem?.name ?? body.systemName} / ${bodyLabel(body)}`;
+}
+function formatBodyLocationRows(body, placedSystem) {
+  if (placedSystem !== null && placedSystem.machineId !== body.machineId) {
+    return [
+      { label: "Host machine", value: `${body.machineName} · ${body.address}` },
+      { label: "Placed system", value: `${placedSystem.machineName} / ${placedSystem.name}` }
+    ];
+  }
+  return [{ label: "Location", value: formatLocation(body) }];
 }
 function formatUnavailableLine(labels) {
   return labels.length > 0 ? `Not reported: ${labels.join(", ")}` : null;
@@ -9046,7 +9058,11 @@ function renderBodyInspector(props2, planet) {
           `${planet.account ?? ""}${planet.accountInferred ? " (inferred)" : ""}`
         )
       )
-    ).child(kvRow(t, "Location", formatLocation(planet))).when(
+    ).children(
+      formatBodyLocationRows(planet, index.systemById.get(planet.systemId) ?? null).map(
+        (row) => kvRow(t, row.label, row.value)
+      )
+    ).when(
       planet.ownSpaceName !== null,
       (el) => el.child(kvRow(t, "Own space", planet.ownSpaceName ?? ""))
     ).when(planet.cwd !== null, (el) => el.child(kvRow(t, "Directory", planet.cwd ?? "")))
@@ -9516,7 +9532,7 @@ function renderMachineInspector(props2, machine) {
   if (remoteHelpers.length > 0) {
     body.push(
       hairlineH(t),
-      v_flex18().gap(6).child(sectionEyebrow(t, "Helpers of agents elsewhere", String(remoteHelpers.length))).children(
+      v_flex18().gap(6).child(sectionEyebrow(t, "Hosted here, shown elsewhere", String(remoteHelpers.length))).children(
         remoteHelpers.map(({ helper, planet, system }) => {
           const placedMachineName = system?.machineName ?? planet.machineName;
           const targetSummary = helper.role === "moon" ? `Planet: ${planet.label} (${placedMachineName})` : `System: ${system?.name ?? helper.systemName} (${placedMachineName})`;
@@ -9899,7 +9915,7 @@ function renderTopBar(props2) {
   const cycleScans = props2.modePresentation.cycleScansOnNarrow && props2.narrowWindow;
   const nextScan = visibleScans[(visibleScans.findIndex((s) => s.id === scan) + 1) % visibleScans.length];
   const viewTitle = viewTitleFor(tab, scale);
-  const narrowUniverseContext = tab === "universe" && props2.narrowWindow ? scale === "galaxy" && machine !== null ? machine.displayName : scale === "system" && sys !== null ? `${sys.machineName} / ${sys.name}` : scale === "planet" && planet !== null ? `${planet.machineName} / ${bodyLabel(planet)}` : null : null;
+  const narrowUniverseContext = tab === "universe" && props2.narrowWindow ? scale === "galaxy" && machine !== null ? machine.displayName : scale === "system" && sys !== null ? `${sys.machineName} / ${sys.name}` : scale === "planet" && planet !== null ? formatNarrowPlanetContext(planet, sys) : null : null;
   return h_flex22().w_full().h(TOP_BAR_H).flex_none().px(14).gap(12).items_center().justify_between().bg(t.panelDenseBg).border_b(1).border_color(t.hairline).child(
     h_flex22().items_center().gap(10).min_w(0).overflow_hidden().child(
       h_flex22().id("top-back").h(28).px(8).gap(5).items_center().border(1).border_color(t.hairline).text_size(12).text_color(canGoBack ? t.text : t.textDim).when(
@@ -10397,7 +10413,7 @@ function renderMachineCard(props2, machine, systems, index) {
             cx.stop_propagation();
             zoom(cx);
           })
-        ).child(div25().flex_1().min_w(0).truncate().child("Helpers of agents elsewhere")).child(div25().text_color(t.textMuted).child(String(remoteHelpers.length)))
+        ).child(div25().flex_1().min_w(0).truncate().child("Hosted here, shown elsewhere")).child(div25().text_color(t.textMuted).child(String(remoteHelpers.length)))
       ] : []
     )
   ).child(
@@ -10448,9 +10464,9 @@ function renderGalaxyScale(props2) {
 function renderRemoteHelpersCard(props2, remoteHelpers) {
   const { t, handlers } = props2;
   return v_flex23().id("galaxy-remote-helpers").w(264).flex_none().p(10).gap(8).border(1).border_color(t.hairline).bg(t.scrimCard).child(
-    div25().text_size(15).font_semibold().text_color(t.text).child("Helpers of agents elsewhere")
+    div25().text_size(15).font_semibold().text_color(t.text).child("Hosted here, shown elsewhere")
   ).child(
-    div25().text_size(11.5).text_color(t.textDim).child("Counted on this machine; attention is attributed to their placed system.")
+    div25().text_size(11.5).text_color(t.textDim).child("These agents run here. Their systems show who needs you.")
   ).child(
     v_flex23().gap(5).children(
       remoteHelpers.map(({ helper, planet, system }) => {

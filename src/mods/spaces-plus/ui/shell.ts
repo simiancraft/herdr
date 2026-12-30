@@ -7,6 +7,7 @@ import {
   formatAgeAgo,
   formatClock,
   formatCountNoun,
+  formatNarrowPlanetContext,
   formatRoleHeading,
   formatSoftwareLine,
   formatUnavailableLine,
@@ -139,7 +140,7 @@ export function renderTopBar(props: ShellProps): NativeElement {
         : scale === 'system' && sys !== null
           ? `${sys.machineName} / ${sys.name}`
           : scale === 'planet' && planet !== null
-            ? `${planet.machineName} / ${bodyLabel(planet)}`
+            ? formatNarrowPlanetContext(planet, sys)
             : null
       : null;
 

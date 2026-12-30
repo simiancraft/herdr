@@ -108,7 +108,7 @@ export function renderMachineInspector(props: InspectorProps, machine: Machine):
       hairlineH(t),
       v_flex()
         .gap(6)
-        .child(sectionEyebrow(t, 'Helpers of agents elsewhere', String(remoteHelpers.length)))
+        .child(sectionEyebrow(t, 'Hosted here, shown elsewhere', String(remoteHelpers.length)))
         .children(
           remoteHelpers.map(({ helper, planet, system }) => {
             const placedMachineName = system?.machineName ?? planet.machineName;

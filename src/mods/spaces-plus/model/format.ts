@@ -18,6 +18,7 @@ import type {
   ConnectionState,
   Station,
   StationPresence,
+  System,
 } from './types.ts';
 
 /**
@@ -313,11 +314,36 @@ export function formatCountNoun(count: number, singular: string, plural: string)
   return `${count} ${count === 1 ? singular : plural}`;
 }
 
-/** Formats a machine's system and hosted-helper counts with singular/plural nouns. */
-export function formatMachineSummary(systemCount: number, hostedHelperCount: number): string {
+/** Formats a machine's system count and any agents mapped into other machines' systems. */
+export function formatMachineSummary(systemCount: number, mappedElsewhereCount: number): string {
   const systemsText = formatCountNoun(systemCount, 'system', 'systems');
-  if (hostedHelperCount <= 0) return systemsText;
-  return `${systemsText} · ${formatCountNoun(hostedHelperCount, 'hosted helper', 'hosted helpers')}`;
+  if (mappedElsewhereCount <= 0) return systemsText;
+  return `${systemsText} · ${mappedElsewhereCount} mapped elsewhere`;
+}
+
+/** Formats the narrow-window Universe breadcrumb label for a zoomed planet or moon. */
+export function formatNarrowPlanetContext(
+  body: Pick<Body, 'systemName' | 'label' | 'role'>,
+  placedSystem: Pick<System, 'name'> | null,
+): string {
+  return `${placedSystem?.name ?? body.systemName} / ${bodyLabel(body)}`;
+}
+
+/**
+ * Formats body location rows for the inspector, separating Host machine and Placed system
+ * whenever the body runs on a different machine than the system it is placed in.
+ */
+export function formatBodyLocationRows(
+  body: Pick<Body, 'machineId' | 'machineName' | 'systemName' | 'address'>,
+  placedSystem: Pick<System, 'machineId' | 'machineName' | 'name'> | null,
+): readonly { readonly label: string; readonly value: string }[] {
+  if (placedSystem !== null && placedSystem.machineId !== body.machineId) {
+    return [
+      { label: 'Host machine', value: `${body.machineName} · ${body.address}` },
+      { label: 'Placed system', value: `${placedSystem.machineName} / ${placedSystem.name}` },
+    ];
+  }
+  return [{ label: 'Location', value: formatLocation(body) }];
 }
 
 /** Collapses one or more wholly absent measurement names into one availability line. */
