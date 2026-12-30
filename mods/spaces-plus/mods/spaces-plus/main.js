@@ -1,0 +1,5560 @@
+// Built from TypeScript: edit src/mods/spaces-plus/main.ts, not this file.
+// https://github.com/simiancraft/herdr
+
+// src/mods/spaces-plus/main.ts
+import { h_flex as h_flex7, InputState, v_flex as v_flex7 } from "gpui-base";
+import { div as div7, image as image3, View } from "gpui-kit";
+import { checking, closeOverlay, window as herdrWindow, openOverlay, props, run } from "herdr";
+
+// src/mods/spaces-plus/io/herdr.ts
+import { agents, machines, panes, spaces, terminals } from "herdr";
+
+// src/mods/spaces-plus/model/format.ts
+function formatAge(sinceMs, nowMs) {
+  if (sinceMs === null) return null;
+  const diffSec = Math.max(0, Math.floor((nowMs - sinceMs) / 1e3));
+  if (diffSec < 60) return `${diffSec}s`;
+  const mins = Math.floor(diffSec / 60);
+  if (mins < 60) return `${mins}m`;
+  const hours = Math.floor(mins / 60);
+  if (hours < 24) return `${hours}h ${mins % 60}m`;
+  const days = Math.floor(hours / 24);
+  return `${days}d`;
+}
+function formatAgeLabel(sinceMs, nowMs, source) {
+  const age = formatAge(sinceMs, nowMs);
+  if (age === null) return "unknown";
+  if (source === "terminal") return `~${age} (est.)`;
+  return age;
+}
+function formatAgeAgo(sinceMs, nowMs) {
+  const age = formatAge(sinceMs, nowMs);
+  return age === null ? null : `${age} ago`;
+}
+function formatClock(atMs) {
+  const d = new Date(atMs);
+  const hh = String(d.getHours()).padStart(2, "0");
+  const mm = String(d.getMinutes()).padStart(2, "0");
+  return `${hh}:${mm}`;
+}
+function formatTokens(count) {
+  const clamped = Math.max(0, count);
+  if (clamped >= 1e6) return `${(clamped / 1e6).toFixed(1)}M`;
+  if (clamped >= 1e3) return `${Math.round(clamped / 1e3)}k`;
+  return String(clamped);
+}
+function bodyLabel(body) {
+  switch (body.role) {
+    case "moon":
+      return `☾ ${body.label}`;
+    case "planet":
+      return body.label;
+  }
+}
+function formatRoleHeading(role) {
+  switch (role) {
+    case "planet":
+      return "Selected planet";
+    case "moon":
+      return "Selected moon";
+  }
+}
+function formatModel(body) {
+  const modelName = body.modelName?.trim() ?? "";
+  if (modelName.length === 0) return "unknown";
+  const size = body.modelSizeLabel?.trim() ?? "";
+  const sizePart = size.length > 0 ? ` · ${size}` : "";
+  const sourcePart = body.modelSource === "launch-command" ? " (launch)" : "";
+  return `${modelName}${sizePart}${sourcePart}`;
+}
+function formatSoftwareLine(body) {
+  const software = body.software?.trim() ?? "";
+  const hasModel = (body.modelName?.trim() ?? "").length > 0;
+  if (software.length === 0 && !hasModel) return "unknown";
+  if (software.length === 0) return `unknown · ${formatModel(body)}`;
+  if (!hasModel) return `${software} · model unknown`;
+  return `${software} · ${formatModel(body)}`;
+}
+function formatCardNumber(num) {
+  return num !== null ? `#${num}` : "Draft";
+}
+function formatLocation(body) {
+  return `${body.machineName} / ${body.systemName} / ${body.address}`;
+}
+function formatConnection(connection, lastSeenMs, nowMs) {
+  switch (connection) {
+    case "connected":
+      return "Connected";
+    case "offline": {
+      const ago = formatAgeAgo(lastSeenMs, nowMs);
+      return ago === null ? "Offline" : `Offline · ${ago}`;
+    }
+    case "loading":
+      return "Loading layout…";
+    case "unknown":
+      return "Unknown";
+  }
+}
+function formatPresenceNote(presence) {
+  switch (presence) {
+    case "board-and-blueprint":
+      return null;
+    case "board-only":
+      return {
+        title: "UNMATCHED BY BLUEPRINT",
+        detail: "This station exists on the board but is not defined in the current blueprint."
+      };
+    case "blueprint-only":
+      return {
+        title: "UNAVAILABLE ON BOARD",
+        detail: "This station is defined in the blueprint but has no matching column on the board."
+      };
+  }
+}
+function messageLine(message, fallback) {
+  if (message === null) return fallback;
+  const trimmed = message.trim();
+  return trimmed.length > 0 ? trimmed : fallback;
+}
+
+// src/mods/spaces-plus/model/live.ts
+function isRecord(value) {
+  return typeof value === "object" && value !== null && !Array.isArray(value);
+}
+function readNonEmptyString(record, key) {
+  const value = record[key];
+  return typeof value === "string" && value.length > 0 ? value : null;
+}
+function readTrimmedString(record, key) {
+  const value = record[key];
+  if (typeof value !== "string") return null;
+  const trimmed = value.trim();
+  return trimmed.length > 0 ? trimmed : null;
+}
+function readFiniteNumber(record, key) {
+  const value = record[key];
+  return typeof value === "number" && Number.isFinite(value) ? value : null;
+}
+function parseAgentStatus(value) {
+  if (value === "working" || value === "blocked" || value === "done" || value === "idle" || value === "error") {
+    return value;
+  }
+  return null;
+}
+function parseBlockedKind(value) {
+  if (value === "permission" || value === "question" || value === "auth") {
+    return value;
+  }
+  return null;
+}
+function parseTerminalState(value) {
+  if (value === "live" || value === "finished") {
+    return value;
+  }
+  return "unknown";
+}
+function parseStringArray(value) {
+  if (!Array.isArray(value)) return [];
+  const args = [];
+  for (const item of value) {
+    if (typeof item === "string") {
+      args.push(item);
+    }
+  }
+  return args;
+}
+function extractLabel(labels, targetKey) {
+  if (isRecord(labels)) {
+    return readTrimmedString(labels, targetKey);
+  }
+  if (Array.isArray(labels)) {
+    const prefix = `${targetKey}=`;
+    for (const item of labels) {
+      if (typeof item === "string" && item.startsWith(prefix)) {
+        const val = item.slice(prefix.length).trim();
+        if (val.length > 0) return val;
+      }
+    }
+  }
+  return null;
+}
+function extractProgramName(program) {
+  if (!isRecord(program)) return null;
+  return readTrimmedString(program, "name");
+}
+function parseRawTerminal(entry) {
+  if (!isRecord(entry)) return null;
+  const address = readTrimmedString(entry, "address");
+  if (address === null) return null;
+  const statusField = entry.status;
+  const statusObj = isRecord(statusField) ? statusField : null;
+  const reportObj = isRecord(entry.report) ? entry.report : null;
+  const foregroundObj = isRecord(entry.foreground) ? entry.foreground : null;
+  const status = parseAgentStatus(statusField) ?? (statusObj !== null ? parseAgentStatus(statusObj.state) : null) ?? (reportObj !== null ? parseAgentStatus(reportObj.state) : null);
+  const app = (reportObj !== null ? readTrimmedString(reportObj, "app") : null) ?? (statusObj !== null ? readTrimmedString(statusObj, "app") : null) ?? readTrimmedString(entry, "agent") ?? readTrimmedString(entry, "app");
+  const statusMessage = (reportObj !== null ? readTrimmedString(reportObj, "msg") ?? readTrimmedString(reportObj, "message") : null) ?? (statusObj !== null ? readTrimmedString(statusObj, "msg") ?? readTrimmedString(statusObj, "message") : null);
+  const blockedKind = (reportObj !== null ? parseBlockedKind(reportObj.kind) : null) ?? (statusObj !== null ? parseBlockedKind(statusObj.kind) : null);
+  const statusMs = readFiniteNumber(entry, "status_ms") ?? readFiniteNumber(entry, "since_ms") ?? (reportObj !== null ? readFiniteNumber(reportObj, "status_ms") ?? readFiniteNumber(reportObj, "since_ms") ?? readFiniteNumber(reportObj, "since") : null) ?? (statusObj !== null ? readFiniteNumber(statusObj, "status_ms") ?? readFiniteNumber(statusObj, "since_ms") ?? readFiniteNumber(statusObj, "since") : null);
+  const reportedTitle = (reportObj !== null ? readTrimmedString(reportObj, "title") : null) ?? (statusObj !== null ? readTrimmedString(statusObj, "title") : null);
+  const argv = [
+    ...parseStringArray(entry.argv),
+    ...foregroundObj !== null ? parseStringArray(foregroundObj.argv) : []
+  ];
+  const cwd = readNonEmptyString(entry, "cwd") ?? (foregroundObj !== null ? readNonEmptyString(foregroundObj, "cwd") : null);
+  return {
+    address,
+    state: parseTerminalState(entry.state),
+    name: readTrimmedString(entry, "name"),
+    template: readTrimmedString(entry, "template"),
+    title: reportedTitle ?? readTrimmedString(entry, "title"),
+    parent: readTrimmedString(entry, "parent"),
+    cwd,
+    status,
+    app,
+    statusMessage,
+    blockedKind,
+    statusMs,
+    programName: extractProgramName(entry.program),
+    spaceLabel: extractLabel(entry.labels, "herdr.space"),
+    tabLabel: extractLabel(entry.labels, "herdr.tab"),
+    argv
+  };
+}
+var BARE_TERMINAL_ID_RE = /^t\d[0-9a-z]*$/i;
+var MAX_LIVE_EVENTS = 50;
+function machineKeyFromAddress(address) {
+  const slash = address.indexOf("/");
+  return slash > 0 ? address.slice(0, slash) : null;
+}
+function machineIdOf(machineKey) {
+  return machineKey === null ? "machine:local" : `machine:${machineKey}`;
+}
+function machineLabelOf(machineKey) {
+  return machineKey === null ? "This computer" : machineKey;
+}
+function unassignedSystemIdOf(machineId) {
+  return `sys:unassigned:${machineId}`;
+}
+function cleanTerminalTitle(title, address) {
+  if (title === null) return null;
+  const trimmed = title.trim();
+  if (trimmed.length === 0) return null;
+  if (trimmed === address) return null;
+  const slash = address.indexOf("/");
+  const localPart = slash > 0 ? address.slice(slash + 1) : address;
+  if (trimmed === localPart) return null;
+  if (BARE_TERMINAL_ID_RE.test(trimmed)) return null;
+  return trimmed;
+}
+function chooseLabel(paneName, hcName, template, title, address) {
+  const explicitName = paneName ?? hcName;
+  if (explicitName !== null && explicitName.length > 0) {
+    return { label: explicitName, labelKind: "name" };
+  }
+  if (template !== null && template.length > 0) {
+    return { label: template, labelKind: "role" };
+  }
+  if (title !== null && title.length > 0) {
+    return { label: title, labelKind: "title" };
+  }
+  return { label: address, labelKind: "address" };
+}
+function extractModelFromArgv(argv) {
+  for (let i = 0; i < argv.length; i += 1) {
+    const arg = argv[i];
+    if (arg === void 0) continue;
+    if (arg === "--model") {
+      const next = argv[i + 1];
+      if (typeof next === "string") {
+        const trimmed = next.trim();
+        if (trimmed.length > 0 && !trimmed.startsWith("-")) {
+          return trimmed;
+        }
+      }
+    } else if (arg.startsWith("--model=")) {
+      const val = arg.slice("--model=".length).trim();
+      if (val.length > 0 && !val.startsWith("-")) {
+        return val;
+      }
+    }
+  }
+  return null;
+}
+function resolveParentAddress(childAddress, rawParent, bodyMap) {
+  if (rawParent === null || rawParent.length === 0) return null;
+  if (rawParent === childAddress) return null;
+  const childMachine = machineKeyFromAddress(childAddress);
+  let candidate;
+  if (rawParent.includes("/")) {
+    candidate = rawParent;
+  } else if (childMachine !== null) {
+    candidate = `${childMachine}/${rawParent}`;
+  } else {
+    candidate = rawParent;
+  }
+  if (candidate === childAddress) return null;
+  return bodyMap.has(candidate) ? candidate : null;
+}
+function createsCycle(childAddress, candidateParent, bodyMap) {
+  const visited = /* @__PURE__ */ new Set([childAddress]);
+  let current = candidateParent;
+  while (current !== null) {
+    if (visited.has(current)) return true;
+    visited.add(current);
+    const node = bodyMap.get(current);
+    current = node?.parentAddress ?? null;
+  }
+  return false;
+}
+function resolveDirectSpace(draft, spaceById) {
+  const { machineKey, agentSpace, spaceLabel } = draft;
+  if (agentSpace !== null && agentSpace.length > 0) {
+    const exact = spaceById.get(agentSpace);
+    if (exact !== void 0) return exact;
+    if (machineKey !== null && !agentSpace.includes("/")) {
+      const prefixed = spaceById.get(`${machineKey}/${agentSpace}`);
+      if (prefixed !== void 0) return prefixed;
+    }
+  }
+  if (spaceLabel !== null && spaceLabel.length > 0) {
+    if (spaceLabel.includes("/")) {
+      const exact = spaceById.get(spaceLabel);
+      if (exact !== void 0) return exact;
+    } else if (machineKey !== null) {
+      const prefixed = spaceById.get(`${machineKey}/${spaceLabel}`);
+      if (prefixed !== void 0) return prefixed;
+      const unprefixed = spaceById.get(spaceLabel);
+      if (unprefixed !== void 0 && unprefixed.machine === machineKey) {
+        return unprefixed;
+      }
+    } else {
+      const localSpace = spaceById.get(spaceLabel);
+      if (localSpace !== void 0 && localSpace.machine === null) {
+        return localSpace;
+      }
+    }
+  }
+  return null;
+}
+function resolveInheritedSpace(draft, bodyMap, directSpaceByAddress) {
+  const direct = directSpaceByAddress.get(draft.body.address) ?? null;
+  if (direct !== null) return direct;
+  const visited = /* @__PURE__ */ new Set([draft.body.address]);
+  let parentAddr = draft.parentAddress;
+  while (parentAddr !== null) {
+    if (visited.has(parentAddr)) break;
+    visited.add(parentAddr);
+    const ancestorSpace = directSpaceByAddress.get(parentAddr) ?? null;
+    if (ancestorSpace !== null) return ancestorSpace;
+    const ancestor = bodyMap.get(parentAddr);
+    parentAddr = ancestor?.parentAddress ?? null;
+  }
+  return null;
+}
+function connectionStateOf(rawMachine) {
+  if (rawMachine === void 0) return "unknown";
+  switch (rawMachine.layout) {
+    case "ready":
+      return "connected";
+    case "loading":
+      return "loading";
+    case "unavailable":
+      return "offline";
+  }
+}
+function buildRecentActivity(attentionCount, workingCount, bodyCount) {
+  if (attentionCount > 0) return `${attentionCount} needing input`;
+  if (workingCount > 0) return `${workingCount} working`;
+  if (bodyCount > 0) return "quiet";
+  return "no agents";
+}
+function createDraftFromTerminal(term, agent, pane) {
+  const status = term.status;
+  if (status === null) {
+    throw new Error("Expected terminal with non-null agent status");
+  }
+  const machineKey = machineKeyFromAddress(term.address);
+  const machineId = machineIdOf(machineKey);
+  const machineName = machineLabelOf(machineKey);
+  const title = cleanTerminalTitle(term.title ?? agent?.title ?? pane?.title ?? null, term.address);
+  const { label, labelKind } = chooseLabel(
+    agent?.paneName ?? pane?.name ?? null,
+    term.name,
+    term.template,
+    title,
+    term.address
+  );
+  const software = term.app ?? agent?.app ?? term.programName ?? agent?.programName ?? null;
+  const modelName = extractModelFromArgv(term.argv);
+  const agentSince = agent?.sinceMs ?? null;
+  const termSince = term.statusMs;
+  const sinceMs = agentSince ?? termSince;
+  const sinceSource = agentSince !== null ? "agent" : termSince !== null ? "terminal" : null;
+  const isBlocked = status === "blocked";
+  const statusMsg = term.statusMessage !== null && term.statusMessage.trim().length > 0 ? term.statusMessage.trim() : null;
+  const body = {
+    id: `planet:${term.address}`,
+    address: term.address,
+    machineId,
+    machineName,
+    systemId: unassignedSystemIdOf(machineId),
+    systemName: "Unassigned",
+    paneId: agent?.pane ?? pane?.pane ?? null,
+    tabId: agent?.tab ?? pane?.tab ?? term.tabLabel ?? null,
+    role: "planet",
+    parentId: null,
+    label,
+    labelKind,
+    title,
+    software,
+    modelName,
+    modelSource: modelName !== null ? "launch-command" : null,
+    modelSizeLabel: null,
+    sizeBand: "unknown",
+    account: null,
+    accountInferred: false,
+    status,
+    sinceMs,
+    sinceSource,
+    pinned: agent?.pinned ?? false,
+    focused: agent?.focused ?? pane?.focused ?? false,
+    unreadCompletion: status === "done",
+    currentTask: !isBlocked ? statusMsg : null,
+    lastAction: null,
+    lastActionAtMs: null,
+    blockedKind: isBlocked ? term.blockedKind : null,
+    blockedRequest: isBlocked ? statusMsg : null,
+    rateLabel: null,
+    intensity: null,
+    contextUsed: null,
+    contextCapacity: null,
+    cwd: term.cwd ?? pane?.cwd ?? null,
+    branch: pane?.branch ?? null,
+    workstationId: null,
+    cardNumber: null,
+    cardTitle: null,
+    factoryId: null,
+    moonIds: [],
+    processes: [],
+    history: []
+  };
+  return {
+    body,
+    parentAddress: null,
+    machineKey,
+    rawParent: term.parent,
+    agentSpace: agent?.space ?? null,
+    spaceLabel: term.spaceLabel
+  };
+}
+function createDraftFromAgentFallback(agent, pane) {
+  const machineKey = machineKeyFromAddress(agent.address);
+  const machineId = machineIdOf(machineKey);
+  const machineName = machineLabelOf(machineKey);
+  const title = cleanTerminalTitle(agent.title ?? pane?.title ?? null, agent.address);
+  const { label, labelKind } = chooseLabel(
+    agent.paneName ?? pane?.name ?? null,
+    null,
+    null,
+    title,
+    agent.address
+  );
+  const software = agent.app ?? agent.programName ?? null;
+  const body = {
+    id: `planet:${agent.address}`,
+    address: agent.address,
+    machineId,
+    machineName,
+    systemId: unassignedSystemIdOf(machineId),
+    systemName: "Unassigned",
+    paneId: agent.pane ?? pane?.pane ?? null,
+    tabId: agent.tab ?? pane?.tab ?? null,
+    role: "planet",
+    parentId: null,
+    label,
+    labelKind,
+    title,
+    software,
+    modelName: null,
+    modelSource: null,
+    modelSizeLabel: null,
+    sizeBand: "unknown",
+    account: null,
+    accountInferred: false,
+    status: agent.status,
+    sinceMs: agent.sinceMs,
+    sinceSource: agent.sinceMs !== null ? "agent" : null,
+    pinned: agent.pinned,
+    focused: agent.focused,
+    unreadCompletion: agent.status === "done",
+    currentTask: null,
+    lastAction: null,
+    lastActionAtMs: null,
+    blockedKind: null,
+    blockedRequest: null,
+    rateLabel: null,
+    intensity: null,
+    contextUsed: null,
+    contextCapacity: null,
+    cwd: pane?.cwd ?? null,
+    branch: pane?.branch ?? null,
+    workstationId: null,
+    cardNumber: null,
+    cardTitle: null,
+    factoryId: null,
+    moonIds: [],
+    processes: [],
+    history: []
+  };
+  return {
+    body,
+    parentAddress: null,
+    machineKey,
+    rawParent: null,
+    agentSpace: agent.space,
+    spaceLabel: null
+  };
+}
+function buildLiveSnapshot(input, nowMs) {
+  const paneByTerminal = /* @__PURE__ */ new Map();
+  for (const pane of input.panes) {
+    if (pane.terminal !== null && !paneByTerminal.has(pane.terminal)) {
+      paneByTerminal.set(pane.terminal, pane);
+    }
+  }
+  const agentByAddress = /* @__PURE__ */ new Map();
+  for (const agent of input.agents) {
+    if (!agentByAddress.has(agent.address)) {
+      agentByAddress.set(agent.address, agent);
+    }
+  }
+  const spaceById = /* @__PURE__ */ new Map();
+  for (const space of input.spaces) {
+    if (!spaceById.has(space.id)) {
+      spaceById.set(space.id, space);
+    }
+  }
+  const machineByKey = /* @__PURE__ */ new Map();
+  for (const machine of input.machines) {
+    if (!machineByKey.has(machine.name)) {
+      machineByKey.set(machine.name, machine);
+    }
+  }
+  const seenTerminalAddresses = /* @__PURE__ */ new Set();
+  const bodyMap = /* @__PURE__ */ new Map();
+  const statuslessLiveTerminals = [];
+  for (const term of input.terminals) {
+    if (seenTerminalAddresses.has(term.address)) continue;
+    seenTerminalAddresses.add(term.address);
+    if (term.state !== "live") continue;
+    if (term.status === null) {
+      statuslessLiveTerminals.push(term);
+      continue;
+    }
+    const agent = agentByAddress.get(term.address);
+    const pane = paneByTerminal.get(term.address);
+    bodyMap.set(term.address, createDraftFromTerminal(term, agent, pane));
+  }
+  for (const agent of input.agents) {
+    if (seenTerminalAddresses.has(agent.address) || bodyMap.has(agent.address)) continue;
+    const pane = paneByTerminal.get(agent.address);
+    bodyMap.set(agent.address, createDraftFromAgentFallback(agent, pane));
+  }
+  for (const draft of bodyMap.values()) {
+    const resolved = resolveParentAddress(draft.body.address, draft.rawParent, bodyMap);
+    if (resolved !== null && !createsCycle(draft.body.address, resolved, bodyMap)) {
+      draft.body.role = "moon";
+      draft.parentAddress = resolved;
+      draft.body.parentId = `planet:${resolved}`;
+    }
+  }
+  for (const draft of bodyMap.values()) {
+    const parentAddr = draft.parentAddress;
+    if (parentAddr !== null) {
+      const parentDraft = bodyMap.get(parentAddr);
+      if (parentDraft !== void 0) {
+        parentDraft.body.moonIds.push(draft.body.id);
+      }
+    }
+  }
+  for (const term of statuslessLiveTerminals) {
+    const parentAddr = resolveParentAddress(term.address, term.parent, bodyMap);
+    if (parentAddr === null) continue;
+    const parentDraft = bodyMap.get(parentAddr);
+    if (parentDraft === void 0) continue;
+    const pane = paneByTerminal.get(term.address);
+    parentDraft.body.processes.push({
+      address: term.address,
+      label: term.name ?? term.programName ?? term.address,
+      cwd: term.cwd ?? pane?.cwd ?? null
+    });
+  }
+  const directSpaceByAddress = /* @__PURE__ */ new Map();
+  for (const draft of bodyMap.values()) {
+    directSpaceByAddress.set(draft.body.address, resolveDirectSpace(draft, spaceById));
+  }
+  const unassignedMachines = /* @__PURE__ */ new Set();
+  for (const draft of bodyMap.values()) {
+    const resolvedSpace = resolveInheritedSpace(draft, bodyMap, directSpaceByAddress);
+    if (resolvedSpace !== null) {
+      draft.body.systemId = `sys:${resolvedSpace.id}`;
+      draft.body.systemName = resolvedSpace.name;
+    } else {
+      draft.body.systemId = unassignedSystemIdOf(draft.body.machineId);
+      draft.body.systemName = "Unassigned";
+      unassignedMachines.add(draft.machineKey);
+    }
+  }
+  const allBodies = Array.from(bodyMap.values(), (d) => d.body);
+  const bodyById = new Map(allBodies.map((b) => [b.id, b]));
+  const systemCounts = /* @__PURE__ */ new Map();
+  const machineCounts = /* @__PURE__ */ new Map();
+  for (const b of allBodies) {
+    let sc = systemCounts.get(b.systemId);
+    if (sc === void 0) {
+      sc = { planetIds: [], moonCount: 0, workingCount: 0, attentionCount: 0, totalCount: 0 };
+      systemCounts.set(b.systemId, sc);
+    }
+    sc.totalCount += 1;
+    if (b.role === "planet") {
+      sc.planetIds.push(b.id);
+    } else {
+      sc.moonCount += 1;
+    }
+    if (b.status === "working") sc.workingCount += 1;
+    if (b.status === "blocked") sc.attentionCount += 1;
+    let mc = machineCounts.get(b.machineId);
+    if (mc === void 0) {
+      mc = { workingCount: 0, attentionCount: 0, totalAgents: 0 };
+      machineCounts.set(b.machineId, mc);
+    }
+    mc.totalAgents += 1;
+    if (b.status === "working") mc.workingCount += 1;
+    if (b.status === "blocked") mc.attentionCount += 1;
+  }
+  const discoveredMachineKeys = /* @__PURE__ */ new Set();
+  for (const m of input.machines) discoveredMachineKeys.add(m.name);
+  for (const s of input.spaces) discoveredMachineKeys.add(s.machine);
+  for (const d of bodyMap.values()) discoveredMachineKeys.add(d.machineKey);
+  const orderedMachineKeys = [];
+  if (discoveredMachineKeys.has(null)) {
+    orderedMachineKeys.push(null);
+  }
+  for (const key of discoveredMachineKeys) {
+    if (key !== null) {
+      orderedMachineKeys.push(key);
+    }
+  }
+  const systems = input.spaces.map((space) => {
+    const sysId = `sys:${space.id}`;
+    const machineId = machineIdOf(space.machine);
+    const machineName = machineLabelOf(space.machine);
+    const counts = systemCounts.get(sysId);
+    const planetIds = counts?.planetIds ?? [];
+    const moonCount = counts?.moonCount ?? 0;
+    const workingCount = counts?.workingCount ?? 0;
+    const attentionCount = counts?.attentionCount ?? 0;
+    const totalCount = counts?.totalCount ?? 0;
+    const folder = space.folder !== null && space.folder.length > 0 ? space.folder : null;
+    return {
+      id: sysId,
+      machineId,
+      machineName,
+      name: space.name,
+      named: space.named,
+      unassigned: false,
+      folder,
+      branch: space.branch,
+      active: space.active,
+      planetIds,
+      moonCount,
+      workingCount,
+      attentionCount,
+      recentActivity: buildRecentActivity(attentionCount, workingCount, totalCount)
+    };
+  });
+  for (const machineKey of orderedMachineKeys) {
+    if (!unassignedMachines.has(machineKey)) continue;
+    const machineId = machineIdOf(machineKey);
+    const machineName = machineLabelOf(machineKey);
+    const sysId = unassignedSystemIdOf(machineId);
+    const counts = systemCounts.get(sysId);
+    const planetIds = counts?.planetIds ?? [];
+    const moonCount = counts?.moonCount ?? 0;
+    const workingCount = counts?.workingCount ?? 0;
+    const attentionCount = counts?.attentionCount ?? 0;
+    const totalCount = counts?.totalCount ?? 0;
+    systems.push({
+      id: sysId,
+      machineId,
+      machineName,
+      name: "Unassigned",
+      named: false,
+      unassigned: true,
+      folder: null,
+      branch: null,
+      active: false,
+      planetIds,
+      moonCount,
+      workingCount,
+      attentionCount,
+      recentActivity: buildRecentActivity(attentionCount, workingCount, totalCount)
+    });
+  }
+  const systemIdsByMachine = /* @__PURE__ */ new Map();
+  for (const sys of systems) {
+    const list = systemIdsByMachine.get(sys.machineId);
+    if (list !== void 0) {
+      list.push(sys.id);
+    } else {
+      systemIdsByMachine.set(sys.machineId, [sys.id]);
+    }
+  }
+  const machinesOut = orderedMachineKeys.map((machineKey) => {
+    const machineId = machineIdOf(machineKey);
+    const connection = connectionStateOf(machineByKey.get(machineKey));
+    const counts = machineCounts.get(machineId);
+    return {
+      id: machineId,
+      machineKey,
+      displayName: machineLabelOf(machineKey),
+      connection,
+      lastSeenMs: connection === "connected" ? nowMs : null,
+      systemIds: systemIdsByMachine.get(machineId) ?? [],
+      workingCount: counts?.workingCount ?? 0,
+      attentionCount: counts?.attentionCount ?? 0,
+      totalAgents: counts?.totalAgents ?? 0,
+      gpuUtilization: null
+    };
+  });
+  const attentionQueue = allBodies.filter((b) => b.status === "blocked").sort((a, b) => {
+    if (a.sinceMs === null && b.sinceMs === null) return a.address.localeCompare(b.address);
+    if (a.sinceMs === null) return 1;
+    if (b.sinceMs === null) return -1;
+    if (a.sinceMs !== b.sinceMs) return a.sinceMs - b.sinceMs;
+    return a.address.localeCompare(b.address);
+  }).map((b) => {
+    const parent = b.parentId !== null ? bodyById.get(b.parentId) : void 0;
+    return {
+      id: `att:${b.id}`,
+      bodyId: b.id,
+      address: b.address,
+      name: b.label,
+      role: b.role,
+      parentName: parent?.label ?? null,
+      machineId: b.machineId,
+      machineName: b.machineName,
+      systemId: b.systemId,
+      systemName: b.systemName,
+      waitingSinceMs: b.sinceMs,
+      blockedKind: b.blockedKind,
+      requestSummary: b.blockedRequest,
+      lastExchange: null
+    };
+  });
+  const events = allBodies.filter((b) => b.sinceMs !== null).sort((a, b) => {
+    if (b.sinceMs !== a.sinceMs) return b.sinceMs - a.sinceMs;
+    return a.address.localeCompare(b.address);
+  }).slice(0, MAX_LIVE_EVENTS).map((b) => ({
+    id: `live-ev-${b.id}`,
+    atMs: b.sinceMs,
+    kind: b.status === "blocked" ? "attention" : b.status === "done" ? "completion" : "transition",
+    title: `${b.label} (${b.status})`,
+    detail: formatLocation(b),
+    bodyId: b.id,
+    cardNumber: null,
+    systemId: b.systemId
+  }));
+  return {
+    mode: "live",
+    capturedAtMs: nowMs,
+    machines: machinesOut,
+    systems,
+    bodies: allBodies,
+    exchanges: [],
+    workstations: [],
+    attentionQueue,
+    factories: [],
+    events
+  };
+}
+
+// src/mods/spaces-plus/io/herdr.ts
+function trimToNull(value) {
+  if (typeof value !== "string") return null;
+  const trimmed = value.trim();
+  return trimmed.length > 0 ? trimmed : null;
+}
+function nonEmptyToNull(value) {
+  return typeof value === "string" && value.length > 0 ? value : null;
+}
+function readHerdrInput() {
+  const rawMachines = machines().map((m) => ({
+    name: trimToNull(m.name),
+    layout: m.layout
+  }));
+  const rawSpaces = spaces().map((s) => ({
+    id: s.id,
+    name: s.name,
+    named: s.named,
+    folder: nonEmptyToNull(s.folder),
+    machine: trimToNull(s.machine),
+    branch: trimToNull(s.branch),
+    active: s.active
+  }));
+  const rawAgents = [];
+  for (const a of agents()) {
+    const status = parseAgentStatus(a.status);
+    if (status === null) continue;
+    rawAgents.push({
+      address: a.address,
+      pane: trimToNull(a.pane),
+      space: trimToNull(a.space),
+      spaceName: trimToNull(a.space_name),
+      tab: trimToNull(a.tab),
+      status,
+      sinceMs: typeof a.since === "number" && Number.isFinite(a.since) ? a.since : null,
+      app: trimToNull(a.app),
+      programName: extractProgramName(a.program),
+      title: trimToNull(a.title),
+      paneName: trimToNull(a.pane_name),
+      pinned: a.pinned,
+      focused: a.focused
+    });
+  }
+  const rawPanes = panes().map((p) => ({
+    pane: p.pane,
+    terminal: trimToNull(p.terminal),
+    tab: p.tab,
+    title: trimToNull(p.title),
+    name: trimToNull(p.name),
+    cwd: nonEmptyToNull(p.cwd),
+    branch: trimToNull(p.branch),
+    focused: p.focused
+  }));
+  const rawTerminals = [];
+  const terminalEntries = terminals();
+  for (const entry of terminalEntries) {
+    const parsed = parseRawTerminal(entry);
+    if (parsed !== null) {
+      rawTerminals.push(parsed);
+    }
+  }
+  return {
+    machines: rawMachines,
+    spaces: rawSpaces,
+    agents: rawAgents,
+    panes: rawPanes,
+    terminals: rawTerminals
+  };
+}
+
+// src/mods/spaces-plus/model/select.ts
+var STATUS_PRIORITY = {
+  blocked: 0,
+  error: 1,
+  done: 2,
+  working: 3,
+  idle: 4
+};
+function summarizeBodies(bodies) {
+  let working = 0;
+  let attention = 0;
+  let moons = 0;
+  for (const body of bodies) {
+    if (body.status === "working") working += 1;
+    if (body.status === "blocked") attention += 1;
+    if (body.role === "moon") moons += 1;
+  }
+  return {
+    total: bodies.length,
+    working,
+    attention,
+    moons
+  };
+}
+function orderedBodies(bodies) {
+  return [...bodies].sort((a, b) => {
+    if (a.pinned !== b.pinned) return a.pinned ? -1 : 1;
+    const pa = STATUS_PRIORITY[a.status];
+    const pb = STATUS_PRIORITY[b.status];
+    if (pa !== pb) return pa - pb;
+    const sa = a.sinceMs ?? Number.MAX_SAFE_INTEGER;
+    const sb = b.sinceMs ?? Number.MAX_SAFE_INTEGER;
+    if (sa !== sb) return sa - sb;
+    return a.address.localeCompare(b.address);
+  });
+}
+function sampleWithPriority(items, limit, isPriority) {
+  const cap = Math.max(0, Math.floor(limit));
+  if (cap === 0 || items.length === 0) {
+    return { shown: [], remainder: items.length };
+  }
+  const priority = [];
+  const regular = [];
+  for (const item of items) {
+    if (isPriority(item)) {
+      priority.push(item);
+    } else {
+      regular.push(item);
+    }
+  }
+  const shown = [];
+  for (const item of priority) {
+    if (shown.length >= cap) break;
+    shown.push(item);
+  }
+  for (const item of regular) {
+    if (shown.length >= cap) break;
+    shown.push(item);
+  }
+  return {
+    shown,
+    remainder: items.length - shown.length
+  };
+}
+function contextBand(used, capacity) {
+  if (used === null || capacity === null || !Number.isFinite(used) || !Number.isFinite(capacity) || capacity <= 0 || used < 0) {
+    return "unknown";
+  }
+  const ratio = used / capacity;
+  if (ratio >= 0.85) return "full";
+  if (ratio >= 0.65) return "warm";
+  return "ok";
+}
+function scanEmphasis(scan, body, hasBlockedMoon) {
+  switch (scan) {
+    case "attention":
+      return body.status === "blocked" || body.status === "error" || hasBlockedMoon ? 1 : 0.34;
+    case "context": {
+      if (body.contextUsed === null || body.contextCapacity === null || !Number.isFinite(body.contextUsed) || !Number.isFinite(body.contextCapacity) || body.contextCapacity <= 0 || body.contextUsed < 0) {
+        return 0.55;
+      }
+      return body.contextUsed / body.contextCapacity >= 0.7 ? 1 : 0.5;
+    }
+    case "activity":
+    case "communication":
+    case "consumption":
+    case "ownership":
+      return 1;
+  }
+}
+function buildCardSearchText(card) {
+  const parts = [card.number !== null ? `#${card.number}` : "draft", card.title];
+  if (card.waitReason !== null) parts.push(card.waitReason);
+  if (card.discrepancy !== null) parts.push(card.discrepancy);
+  return parts.join(" ").toLowerCase();
+}
+function indexFactory(factory) {
+  const stationById = /* @__PURE__ */ new Map();
+  for (const station of factory.stations) {
+    stationById.set(station.id, station);
+  }
+  const cardById = /* @__PURE__ */ new Map();
+  const cardByNumber = /* @__PURE__ */ new Map();
+  const cardSearchText = /* @__PURE__ */ new Map();
+  for (const card of factory.cards) {
+    cardById.set(card.id, card);
+    if (card.number !== null) {
+      cardByNumber.set(card.number, card);
+    }
+    cardSearchText.set(card.id, buildCardSearchText(card));
+  }
+  const cardsByStation = /* @__PURE__ */ new Map();
+  for (const station of factory.stations) {
+    const resolved = [];
+    for (const cardId of station.cardIds) {
+      const card = cardById.get(cardId);
+      if (card !== void 0) {
+        resolved.push(card);
+      }
+    }
+    cardsByStation.set(station.id, resolved);
+  }
+  const unclassifiedCards = [];
+  for (const cardId of factory.unclassifiedCardIds) {
+    const card = cardById.get(cardId);
+    if (card !== void 0) {
+      unclassifiedCards.push(card);
+    }
+  }
+  return {
+    stationById,
+    cardById,
+    cardByNumber,
+    cardsByStation,
+    unclassifiedCards,
+    cardSearchText
+  };
+}
+function indexSnapshot(snapshot) {
+  const machineById = /* @__PURE__ */ new Map();
+  for (const machine of snapshot.machines) {
+    machineById.set(machine.id, machine);
+  }
+  const systemById = /* @__PURE__ */ new Map();
+  const systemsByMachine = /* @__PURE__ */ new Map();
+  for (const system of snapshot.systems) {
+    systemById.set(system.id, system);
+    const group = systemsByMachine.get(system.machineId);
+    if (group !== void 0) {
+      group.push(system);
+    } else {
+      systemsByMachine.set(system.machineId, [system]);
+    }
+  }
+  const bodyById = /* @__PURE__ */ new Map();
+  const moonsByParent = /* @__PURE__ */ new Map();
+  const peersBySystem = /* @__PURE__ */ new Map();
+  for (const body of snapshot.bodies) {
+    bodyById.set(body.id, body);
+    if (body.role === "moon" && body.parentId !== null) {
+      const moons = moonsByParent.get(body.parentId);
+      if (moons !== void 0) {
+        moons.push(body);
+      } else {
+        moonsByParent.set(body.parentId, [body]);
+      }
+    } else if (body.role === "planet") {
+      const peers = peersBySystem.get(body.systemId);
+      if (peers !== void 0) {
+        peers.push(body);
+      } else {
+        peersBySystem.set(body.systemId, [body]);
+      }
+    }
+  }
+  const factoryById = /* @__PURE__ */ new Map();
+  const factoryIndexById = /* @__PURE__ */ new Map();
+  for (const factory of snapshot.factories) {
+    factoryById.set(factory.id, factory);
+    factoryIndexById.set(factory.id, indexFactory(factory));
+  }
+  const exchangeById = /* @__PURE__ */ new Map();
+  for (const exchange of snapshot.exchanges) {
+    exchangeById.set(exchange.id, exchange);
+  }
+  const workstationById = /* @__PURE__ */ new Map();
+  for (const workstation of snapshot.workstations) {
+    workstationById.set(workstation.id, workstation);
+  }
+  const eventById = /* @__PURE__ */ new Map();
+  for (const event of snapshot.events) {
+    eventById.set(event.id, event);
+  }
+  const sortedBodies = orderedBodies(snapshot.bodies);
+  const eventsDesc = [...snapshot.events].sort(
+    (a, b) => b.atMs - a.atMs || a.id.localeCompare(b.id)
+  );
+  const eventsAsc = [...snapshot.events].sort(
+    (a, b) => a.atMs - b.atMs || a.id.localeCompare(b.id)
+  );
+  return {
+    machineById,
+    systemById,
+    systemsByMachine,
+    bodyById,
+    moonsByParent,
+    peersBySystem,
+    factoryById,
+    factoryIndexById,
+    exchangeById,
+    workstationById,
+    eventById,
+    orderedBodies: sortedBodies,
+    eventsDesc,
+    eventsAsc
+  };
+}
+function activeFactory(snapshot, index, factoryId) {
+  if (factoryId !== null) {
+    const found = index.factoryById.get(factoryId);
+    if (found !== void 0) return found;
+  }
+  return snapshot.factories[0] ?? null;
+}
+function resolveSelection(selection, snapshot, index) {
+  switch (selection.kind) {
+    case "none":
+      return { kind: "none" };
+    case "machine": {
+      const machine = index.machineById.get(selection.machineId);
+      return machine !== void 0 ? { kind: "machine", machine } : { kind: "gone", what: "Machine" };
+    }
+    case "system": {
+      const system = index.systemById.get(selection.systemId);
+      return system !== void 0 ? { kind: "system", system } : { kind: "gone", what: "System" };
+    }
+    case "body": {
+      const body = index.bodyById.get(selection.bodyId);
+      return body !== void 0 ? { kind: "body", body } : { kind: "gone", what: "Agent" };
+    }
+    case "exchange": {
+      const exchange = index.exchangeById.get(selection.exchangeId);
+      return exchange !== void 0 ? { kind: "exchange", exchange } : { kind: "gone", what: "Exchange" };
+    }
+    case "workstation": {
+      const workstation = index.workstationById.get(selection.workstationId);
+      return workstation !== void 0 ? { kind: "workstation", workstation } : { kind: "gone", what: "Workstation" };
+    }
+    case "station": {
+      const factory = index.factoryById.get(selection.factoryId);
+      const factoryIndex = index.factoryIndexById.get(selection.factoryId);
+      if (factory === void 0 || factoryIndex === void 0) {
+        return { kind: "gone", what: "Station" };
+      }
+      if (selection.stationId === "UNCLASSIFIED") {
+        return {
+          kind: "station",
+          factory,
+          factoryIndex,
+          station: null,
+          cards: factoryIndex.unclassifiedCards,
+          unclassified: true
+        };
+      }
+      const station = factoryIndex.stationById.get(selection.stationId);
+      if (station === void 0) {
+        return { kind: "gone", what: "Station" };
+      }
+      return {
+        kind: "station",
+        factory,
+        factoryIndex,
+        station,
+        cards: factoryIndex.cardsByStation.get(station.id) ?? [],
+        unclassified: false
+      };
+    }
+    case "unclassified": {
+      const factory = index.factoryById.get(selection.factoryId);
+      const factoryIndex = index.factoryIndexById.get(selection.factoryId);
+      if (factory === void 0 || factoryIndex === void 0) {
+        return { kind: "gone", what: "Factory" };
+      }
+      return {
+        kind: "unclassified",
+        factory,
+        factoryIndex,
+        cards: factoryIndex.unclassifiedCards
+      };
+    }
+    case "card": {
+      const factory = index.factoryById.get(selection.factoryId);
+      const factoryIndex = index.factoryIndexById.get(selection.factoryId);
+      if (factory === void 0 || factoryIndex === void 0) {
+        return { kind: "gone", what: "Card" };
+      }
+      const card = factoryIndex.cardById.get(selection.cardId);
+      if (card === void 0) {
+        return { kind: "gone", what: "Card" };
+      }
+      const fromStation = selection.fromStationId !== null ? factoryIndex.stationById.get(selection.fromStationId) ?? null : null;
+      return {
+        kind: "card",
+        factory,
+        factoryIndex,
+        card,
+        fromStation
+      };
+    }
+    case "attention":
+      return { kind: "attention", items: snapshot.attentionQueue };
+    case "event": {
+      const event = index.eventById.get(selection.eventId);
+      return event !== void 0 ? { kind: "event", event } : { kind: "gone", what: "Event" };
+    }
+  }
+}
+function sameStringArray(a, b) {
+  if (a === b) return true;
+  if (a.length !== b.length) return false;
+  for (let i = 0; i < a.length; i += 1) {
+    if (a[i] !== b[i]) return false;
+  }
+  return true;
+}
+function sameArray(a, b, sameItem) {
+  if (a === b) return true;
+  if (a.length !== b.length) return false;
+  for (let i = 0; i < a.length; i += 1) {
+    const x = a[i];
+    const y = b[i];
+    if (x === void 0 || y === void 0 || !sameItem(x, y)) return false;
+  }
+  return true;
+}
+function sameMachine(a, b) {
+  if (a === b) return true;
+  return a.name === b.name && a.layout === b.layout;
+}
+function sameSpace(a, b) {
+  if (a === b) return true;
+  return a.id === b.id && a.name === b.name && a.named === b.named && a.folder === b.folder && a.machine === b.machine && a.branch === b.branch && a.active === b.active;
+}
+function sameAgent(a, b) {
+  if (a === b) return true;
+  return a.address === b.address && a.pane === b.pane && a.space === b.space && a.spaceName === b.spaceName && a.tab === b.tab && a.status === b.status && a.sinceMs === b.sinceMs && a.app === b.app && a.programName === b.programName && a.title === b.title && a.paneName === b.paneName && a.pinned === b.pinned && a.focused === b.focused;
+}
+function samePane(a, b) {
+  if (a === b) return true;
+  return a.pane === b.pane && a.terminal === b.terminal && a.tab === b.tab && a.title === b.title && a.name === b.name && a.cwd === b.cwd && a.branch === b.branch && a.focused === b.focused;
+}
+function sameTerminal(a, b) {
+  if (a === b) return true;
+  return a.address === b.address && a.state === b.state && a.name === b.name && a.template === b.template && a.title === b.title && a.parent === b.parent && a.cwd === b.cwd && a.status === b.status && a.app === b.app && a.statusMessage === b.statusMessage && a.blockedKind === b.blockedKind && a.statusMs === b.statusMs && a.programName === b.programName && a.spaceLabel === b.spaceLabel && a.tabLabel === b.tabLabel && sameStringArray(a.argv, b.argv);
+}
+function sameLiveInput(a, b) {
+  if (a === b) return true;
+  return sameArray(a.machines, b.machines, sameMachine) && sameArray(a.spaces, b.spaces, sameSpace) && sameArray(a.agents, b.agents, sameAgent) && sameArray(a.panes, b.panes, samePane) && sameArray(a.terminals, b.terminals, sameTerminal);
+}
+
+// src/mods/spaces-plus/model/demo.ts
+function demoBody(partial) {
+  return {
+    paneId: null,
+    tabId: null,
+    role: "planet",
+    parentId: null,
+    labelKind: "role",
+    title: null,
+    software: null,
+    modelName: null,
+    modelSource: null,
+    modelSizeLabel: null,
+    sizeBand: "unknown",
+    account: null,
+    accountInferred: false,
+    sinceMs: null,
+    sinceSource: "agent",
+    pinned: false,
+    focused: false,
+    unreadCompletion: false,
+    currentTask: null,
+    lastAction: null,
+    lastActionAtMs: null,
+    blockedKind: null,
+    blockedRequest: null,
+    rateLabel: null,
+    intensity: null,
+    contextUsed: null,
+    contextCapacity: null,
+    cwd: null,
+    branch: null,
+    workstationId: null,
+    cardNumber: null,
+    cardTitle: null,
+    factoryId: null,
+    moonIds: [],
+    processes: [],
+    history: [],
+    ...partial
+  };
+}
+function buildDemoSnapshot(nowMs) {
+  const mins = (m) => nowMs - m * 6e4;
+  const { factory, epicCard, schemaCheckCard, designerCard, reviewerCard, landingCard } = buildSynthetic100Factory(nowMs);
+  const planetArch = demoBody({
+    id: "planet-arch",
+    address: "orbital-west/t1",
+    machineId: "mach-orbital",
+    machineName: "orbital-west",
+    systemId: "sys-nav",
+    systemName: "Navigation Core",
+    paneId: "pane-1",
+    tabId: "tab-1",
+    label: "Architect",
+    title: "claude · nebula-core",
+    software: "Claude Code",
+    modelName: "Frontier-L",
+    modelSource: "reported",
+    modelSizeLabel: "undisclosed",
+    sizeBand: "large",
+    account: "team-primary",
+    status: "working",
+    sinceMs: mins(14),
+    pinned: true,
+    currentTask: "Reviewing navigation protocol types and factory reconciliation contracts",
+    lastAction: "Published model interfaces for factory stations",
+    lastActionAtMs: mins(2),
+    rateLabel: "38 tok/s out (5m)",
+    intensity: 0.72,
+    contextUsed: 168e3,
+    contextCapacity: 2e5,
+    cwd: "~/work/nebula-core",
+    branch: "feat/spaces-plus",
+    workstationId: "ws-nav-main",
+    processes: [
+      {
+        address: "orbital-west/t1p1",
+        label: "bun test",
+        cwd: "~/work/nebula-core"
+      }
+    ],
+    history: [
+      {
+        id: "h-arch-1",
+        atMs: mins(18),
+        source: "herdr",
+        summary: "Assigned to Navigation Core contract review",
+        kind: "assignment"
+      },
+      {
+        id: "h-arch-2",
+        atMs: mins(7),
+        source: "hc",
+        summary: "Spawned subordinate moon Schema Check in shared worktree",
+        kind: "state"
+      },
+      {
+        id: "h-arch-3",
+        atMs: mins(2),
+        source: "hc",
+        summary: "Sent interface update to Designer",
+        kind: "message"
+      }
+    ]
+  });
+  const moonSchema = demoBody({
+    id: "moon-schema",
+    address: "orbital-west/t1m1",
+    machineId: "mach-orbital",
+    machineName: "orbital-west",
+    systemId: "sys-nav",
+    systemName: "Navigation Core",
+    tabId: "tab-1",
+    role: "moon",
+    parentId: "planet-arch",
+    label: "Schema Check",
+    title: "codex · schema-check",
+    software: "Codex",
+    modelName: "Coder-M",
+    modelSource: "reported",
+    modelSizeLabel: "32B active",
+    sizeBand: "medium",
+    account: "team-primary",
+    status: "blocked",
+    sinceMs: mins(4),
+    currentTask: "Validating migration against legacy blueprint snapshot",
+    lastAction: "Requested operator confirmation before pruning stale test fixture",
+    lastActionAtMs: mins(4),
+    blockedKind: "question",
+    blockedRequest: "Confirm whether legacy fixture board-v1.json should be kept for version-mismatch tests or regenerated.",
+    rateLabel: "0 tok/s out (5m)",
+    intensity: 0.12,
+    contextUsed: 44e3,
+    contextCapacity: 128e3,
+    cwd: "~/work/nebula-core",
+    branch: "feat/spaces-plus",
+    workstationId: "ws-nav-main",
+    history: [
+      {
+        id: "h-moon-1",
+        atMs: mins(7),
+        source: "hc",
+        summary: "Started by Architect (orbital-west/t1)",
+        kind: "assignment"
+      },
+      {
+        id: "h-moon-2",
+        atMs: mins(5),
+        source: "hc",
+        summary: "Found 36-lane snapshot vs 37-lane blueprint mismatch",
+        kind: "message"
+      },
+      {
+        id: "h-moon-3",
+        atMs: mins(4),
+        source: "osc-7501",
+        summary: "Blocked: waiting on operator decision for legacy fixture",
+        kind: "state"
+      }
+    ]
+  });
+  const planetDesign = demoBody({
+    id: "planet-design",
+    address: "orbital-west/t2",
+    machineId: "mach-orbital",
+    machineName: "orbital-west",
+    systemId: "sys-nav",
+    systemName: "Navigation Core",
+    paneId: "pane-2",
+    tabId: "tab-1",
+    label: "Designer",
+    title: "codex · nebula-ui",
+    software: "Codex",
+    modelName: "Astra-6",
+    modelSource: "reported",
+    modelSizeLabel: "undisclosed",
+    sizeBand: "large",
+    account: "studio-design",
+    status: "working",
+    sinceMs: mins(9),
+    focused: true,
+    currentTask: "Rendering procedural planet sprites and verifying contrast across panels",
+    lastAction: "Exported planet-0..5.webp and sky.jpg",
+    lastActionAtMs: mins(1),
+    rateLabel: "54 tok/s out (5m)",
+    intensity: 0.88,
+    contextUsed: 76e3,
+    contextCapacity: 2e5,
+    cwd: "~/work/nebula-ui",
+    branch: "feat/spaces-plus",
+    workstationId: "ws-nav-ui",
+    history: [
+      {
+        id: "h-des-1",
+        atMs: mins(12),
+        source: "herdr",
+        summary: "Opened visual review for Navigation Core overlay",
+        kind: "assignment"
+      },
+      {
+        id: "h-des-2",
+        atMs: mins(1),
+        source: "hc",
+        summary: "Delivered procedural sprites to workspace",
+        kind: "message"
+      }
+    ]
+  });
+  const planetReview = demoBody({
+    id: "planet-review",
+    address: "orbital-west/t3",
+    machineId: "mach-orbital",
+    machineName: "orbital-west",
+    systemId: "sys-nav",
+    systemName: "Navigation Core",
+    paneId: "pane-3",
+    tabId: "tab-1",
+    label: "Reviewer",
+    title: "pi · contrast-audit",
+    software: "Pi",
+    modelName: "Local-14B",
+    modelSource: "reported",
+    modelSizeLabel: "14B total",
+    sizeBand: "small",
+    account: "local-ollama",
+    status: "done",
+    sinceMs: mins(3),
+    unreadCompletion: true,
+    currentTask: "Completed strict TypeScript and accessibility contrast audit",
+    lastAction: "Reported zero errors across 11 UI modules",
+    lastActionAtMs: mins(3),
+    rateLabel: "92 tok/s out (5m)",
+    intensity: 0.92,
+    contextUsed: 24e3,
+    contextCapacity: 64e3,
+    cwd: "~/work/nebula-ui",
+    branch: "feat/spaces-plus",
+    workstationId: "ws-nav-ui",
+    history: [
+      {
+        id: "h-rev-1",
+        atMs: mins(3),
+        source: "osc-7501",
+        summary: "Finished audit with unread summary",
+        kind: "state"
+      }
+    ]
+  });
+  const planetTel = demoBody({
+    id: "planet-tel",
+    address: "orbital-west/t4",
+    machineId: "mach-orbital",
+    machineName: "orbital-west",
+    systemId: "sys-telemetry",
+    systemName: "Telemetry Array",
+    paneId: "pane-4",
+    tabId: "tab-2",
+    label: "Ingest Worker",
+    labelKind: "title",
+    title: "claude · nebula-telemetry",
+    software: "Claude Code",
+    modelName: "Frontier-L",
+    modelSource: "reported",
+    modelSizeLabel: "undisclosed",
+    sizeBand: "large",
+    account: "team-primary",
+    accountInferred: true,
+    status: "idle",
+    sinceMs: mins(22),
+    currentTask: "Idle after backfill; context nearly full",
+    lastAction: "Flushed event timeline ring buffer",
+    lastActionAtMs: mins(22),
+    rateLabel: "0 tok/s out (5m)",
+    intensity: 0.08,
+    contextUsed: 186e3,
+    contextCapacity: 2e5,
+    cwd: "~/work/nebula-telemetry",
+    branch: "main",
+    workstationId: "ws-telemetry",
+    history: [
+      {
+        id: "h-tel-1",
+        atMs: mins(22),
+        source: "osc-7501",
+        summary: "Returned to idle at 93% context",
+        kind: "state"
+      }
+    ]
+  });
+  const planetForge = demoBody({
+    id: "planet-forge",
+    address: "forge-east/t9",
+    machineId: "mach-forge",
+    machineName: "forge-east",
+    systemId: "sys-build",
+    systemName: "Release Pipeline",
+    paneId: "pane-9",
+    tabId: "tab-9",
+    label: "Landing Driver",
+    title: "codex · merge-queue",
+    software: "Codex",
+    modelName: "Coder-M",
+    modelSource: "reported",
+    modelSizeLabel: "32B active / 128B total",
+    sizeBand: "medium",
+    account: "ci-runner",
+    status: "working",
+    sinceMs: mins(6),
+    currentTask: `Running serial merge checks for approved PR #${landingCard.prNumber ?? 410}`,
+    lastAction: "Rebased candidate onto main; waiting for test suite",
+    lastActionAtMs: mins(1),
+    rateLabel: "64 tok/s out (5m)",
+    intensity: 0.78,
+    cwd: "~/work/nebula-release",
+    branch: "release/0.2",
+    workstationId: "ws-forge-rel",
+    history: [
+      {
+        id: "h-f-1",
+        atMs: mins(6),
+        source: "herdr",
+        summary: `Claimed Checks pending issue #${landingCard.number ?? 0}`,
+        kind: "assignment"
+      }
+    ]
+  });
+  const assignments = [
+    [planetArch, epicCard],
+    [moonSchema, schemaCheckCard],
+    [planetDesign, designerCard],
+    [planetReview, reviewerCard],
+    [planetForge, landingCard]
+  ];
+  for (const [body, card] of assignments) {
+    body.cardNumber = card.number;
+    body.cardTitle = card.title;
+    body.factoryId = factory.id;
+    card.bodyId = body.id;
+    card.seatLabel = body.label;
+    card.worktreePath = body.cwd;
+  }
+  const bodies = [
+    planetArch,
+    moonSchema,
+    planetDesign,
+    planetReview,
+    planetTel,
+    planetForge
+  ];
+  for (const body of bodies) {
+    if (body.role === "planet") {
+      body.moonIds = bodies.filter((candidate) => candidate.parentId === body.id).map((moon) => moon.id);
+    }
+  }
+  const systemSpecs = [
+    {
+      id: "sys-nav",
+      machineId: "mach-orbital",
+      machineName: "orbital-west",
+      name: "Navigation Core",
+      named: true,
+      unassigned: false,
+      folder: "~/work/nebula-ui",
+      branch: "feat/spaces-plus",
+      active: true,
+      recentActivity: "2m ago · interface handoff"
+    },
+    {
+      id: "sys-telemetry",
+      machineId: "mach-orbital",
+      machineName: "orbital-west",
+      name: "Telemetry Array",
+      named: true,
+      unassigned: false,
+      folder: "~/work/nebula-telemetry",
+      branch: "main",
+      active: false,
+      recentActivity: "22m ago · quiet (93% ctx)"
+    },
+    {
+      id: "sys-build",
+      machineId: "mach-forge",
+      machineName: "forge-east",
+      name: "Release Pipeline",
+      named: true,
+      unassigned: false,
+      folder: "~/work/nebula-release",
+      branch: "release/0.2",
+      active: false,
+      recentActivity: "1m ago · checks pending"
+    },
+    {
+      id: "sys-archive",
+      machineId: "mach-relay",
+      machineName: "relay-north",
+      name: "Docs Staging",
+      named: true,
+      unassigned: false,
+      folder: "~/work/nebula-docs",
+      branch: "main",
+      active: false,
+      recentActivity: "last seen 42m ago"
+    }
+  ];
+  const systems = systemSpecs.map((spec) => {
+    const systemBodies = bodies.filter((body) => body.systemId === spec.id);
+    const summary = summarizeBodies(systemBodies);
+    return {
+      ...spec,
+      planetIds: systemBodies.filter((body) => body.role === "planet").map((body) => body.id),
+      moonCount: summary.moons,
+      workingCount: summary.working,
+      attentionCount: summary.attention
+    };
+  });
+  const machineSpecs = [
+    {
+      id: "mach-orbital",
+      machineKey: null,
+      displayName: "orbital-west",
+      connection: "connected",
+      lastSeenMs: nowMs,
+      gpuUtilization: "61% VRAM · 48% compute"
+    },
+    {
+      id: "mach-forge",
+      machineKey: "forge-east",
+      displayName: "forge-east",
+      connection: "connected",
+      lastSeenMs: nowMs,
+      gpuUtilization: "24% VRAM · 19% compute"
+    },
+    {
+      id: "mach-relay",
+      machineKey: "relay-north",
+      displayName: "relay-north",
+      connection: "offline",
+      lastSeenMs: mins(42),
+      gpuUtilization: null
+    }
+  ];
+  const machines2 = machineSpecs.map((spec) => {
+    const machineBodies = bodies.filter((body) => body.machineId === spec.id);
+    const summary = summarizeBodies(machineBodies);
+    return {
+      ...spec,
+      systemIds: systems.filter((sys) => sys.machineId === spec.id).map((sys) => sys.id),
+      workingCount: summary.working,
+      attentionCount: summary.attention,
+      totalAgents: summary.total
+    };
+  });
+  const exchanges = [
+    {
+      id: "ex-1",
+      atMs: mins(2),
+      fromId: "planet-arch",
+      fromLabel: "Architect",
+      toId: "planet-design",
+      toLabel: "Designer",
+      systemId: "sys-nav",
+      summary: "Published strict station & reconciliation types",
+      body: "Types for Station, discrepancy flags, and body metrics are frozen for pass 1."
+    },
+    {
+      id: "ex-2",
+      atMs: mins(4),
+      fromId: "moon-schema",
+      fromLabel: "Schema Check (moon)",
+      toId: "planet-arch",
+      toLabel: "Architect",
+      systemId: "sys-nav",
+      summary: "Blocked on legacy fixture decision",
+      body: "board-v1.json has 36 lanes (missing Panel review). Keep for mismatch tests or regenerate?"
+    },
+    {
+      id: "ex-3",
+      atMs: mins(6),
+      fromId: "planet-design",
+      fromLabel: "Designer",
+      toId: "planet-review",
+      toLabel: "Reviewer",
+      systemId: "sys-nav",
+      summary: "Requested contrast & reduced-motion audit",
+      body: "Verify hot small model, full idle model, and blocked moon stay distinct without motion."
+    }
+  ];
+  const workstationSpecs = [
+    {
+      id: "ws-nav-main",
+      machineName: "orbital-west",
+      repository: "example/nebula-core",
+      path: "~/work/nebula-core",
+      branch: "feat/spaces-plus",
+      revision: "a84c21f",
+      changedFiles: 6,
+      hasConflicts: false,
+      activeProcesses: ["bun test --watch"]
+    },
+    {
+      id: "ws-nav-ui",
+      machineName: "orbital-west",
+      repository: "example/nebula-ui",
+      path: "~/work/nebula-ui",
+      branch: "feat/spaces-plus",
+      revision: "f31b90e",
+      changedFiles: 11,
+      hasConflicts: false,
+      activeProcesses: ["tsc --noEmit"]
+    },
+    {
+      id: "ws-telemetry",
+      machineName: "orbital-west",
+      repository: "example/nebula-telemetry",
+      path: "~/work/nebula-telemetry",
+      branch: "main",
+      revision: "4c20e8a",
+      changedFiles: 0,
+      hasConflicts: false,
+      activeProcesses: []
+    },
+    {
+      id: "ws-forge-rel",
+      machineName: "forge-east",
+      repository: "example/nebula-core",
+      path: "~/work/nebula-release",
+      branch: "release/0.2",
+      revision: "91de04b",
+      changedFiles: 0,
+      hasConflicts: false,
+      activeProcesses: ["cargo test --workspace"]
+    }
+  ];
+  const workstations = workstationSpecs.map((spec) => ({
+    ...spec,
+    bodyIds: bodies.filter((body) => body.workstationId === spec.id).map((body) => body.id)
+  }));
+  const attentionQueue = [
+    {
+      id: "att-moon-schema",
+      bodyId: "moon-schema",
+      address: "orbital-west/t1m1",
+      name: "Schema Check",
+      role: "moon",
+      parentName: "Architect",
+      machineId: "mach-orbital",
+      machineName: "orbital-west",
+      systemId: "sys-nav",
+      systemName: "Navigation Core",
+      waitingSinceMs: mins(4),
+      blockedKind: "question",
+      requestSummary: "Confirm whether to preserve legacy 36-lane fixture for mismatch tests.",
+      lastExchange: "Schema Check -> Architect (4m ago): board-v1.json lacks Panel review lane."
+    }
+  ];
+  const events = [
+    {
+      id: "ev-1",
+      atMs: mins(1),
+      kind: "exchange",
+      title: "Procedural sprites delivered",
+      detail: "Designer exported sky.jpg, galaxy.webp, system.png, and planet-0..5.webp.",
+      bodyId: planetDesign.id,
+      cardNumber: designerCard.number,
+      systemId: "sys-nav"
+    },
+    {
+      id: "ev-2",
+      atMs: mins(3),
+      kind: "completion",
+      title: "Reviewer finished contrast audit",
+      detail: "Unread completion: all three test agents distinguishable with motion off.",
+      bodyId: planetReview.id,
+      cardNumber: reviewerCard.number,
+      systemId: "sys-nav"
+    },
+    {
+      id: "ev-3",
+      atMs: mins(4),
+      kind: "attention",
+      title: "Schema Check (moon) requested input",
+      detail: "Subordinate of Architect waiting on legacy board fixture confirmation.",
+      bodyId: moonSchema.id,
+      cardNumber: schemaCheckCard.number,
+      systemId: "sys-nav"
+    },
+    {
+      id: "ev-4",
+      atMs: mins(11),
+      kind: "transition",
+      title: `Issue #${landingCard.number ?? 0} moved Approved -> Checks pending`,
+      detail: "Landing Driver claimed serial merge queue slot on forge-east.",
+      bodyId: planetForge.id,
+      cardNumber: landingCard.number,
+      systemId: "sys-build"
+    },
+    {
+      id: "ev-5",
+      atMs: mins(16),
+      kind: "gap",
+      title: "Capture gap (2m)",
+      detail: "Telemetry collector paused during host sleep; intermediate moves unobserved.",
+      bodyId: null,
+      cardNumber: null,
+      systemId: null
+    }
+  ];
+  return {
+    mode: "demo",
+    capturedAtMs: nowMs,
+    machines: machines2,
+    systems,
+    bodies,
+    exchanges,
+    workstations,
+    attentionQueue,
+    factories: [factory],
+    events
+  };
+}
+function buildSynthetic100Factory(nowMs) {
+  const mins = (m) => nowMs - m * 6e4;
+  const cards = [];
+  let nextNum = 101;
+  const kinds = ["feature", "fix", "test", "refactor", "docs", "unknown"];
+  const kindSources = [
+    "issue-type",
+    "label",
+    "title-prefix",
+    "label",
+    "title-prefix",
+    null
+  ];
+  const epicNumber = nextNum;
+  nextNum += 1;
+  const epicChildNumbers = [];
+  const pushCard = (spec) => {
+    const num = spec.explicitNumber ?? nextNum++;
+    if (spec.parentNumber === epicNumber) {
+      epicChildNumbers.push(num);
+    }
+    const prNumber = spec.prNumber ?? null;
+    const card = {
+      id: `iss-${num}`,
+      number: num,
+      title: spec.title,
+      kind: spec.kind,
+      kindSource: spec.kindSource,
+      stationId: spec.stationId,
+      trackerState: spec.trackerState ?? "open",
+      discrepancy: spec.discrepancy ?? null,
+      urgent: spec.urgent ?? false,
+      isParent: spec.isParent ?? false,
+      parentNumber: spec.parentNumber ?? null,
+      childNumbers: [],
+      childrenReported: spec.childrenReported ?? null,
+      blockedByNumbers: [],
+      waitReason: spec.waitReason ?? null,
+      placedAtMs: spec.placedMins !== void 0 && spec.placedMins !== null ? mins(spec.placedMins) : null,
+      seatLabel: null,
+      bodyId: null,
+      worktreePath: null,
+      prNumber,
+      prUrl: prNumber !== null ? `https://github.com/example/nebula-factory/pull/${prNumber}` : null,
+      url: `https://github.com/example/nebula-factory/issues/${num}`,
+      latestEvidence: spec.evidence ?? null
+    };
+    cards.push(card);
+    return card;
+  };
+  const epicCard = pushCard({
+    explicitNumber: epicNumber,
+    stationId: "C5",
+    title: "Epic: Reconcile factory statechart lanes and family views",
+    kind: "feature",
+    kindSource: "issue-type",
+    isParent: true,
+    waitReason: "10 child issues active across Inbox, Ready, and Parked",
+    placedMins: 46,
+    evidence: "Carved into 10 tracked work orders; 5 ready for coding dispatch."
+  });
+  for (let i = 0; i < 3; i += 1) {
+    pushCard({
+      stationId: "C5",
+      title: `Epic: Parallel telemetry collector phase ${i + 2}`,
+      kind: "feature",
+      kindSource: "title-prefix",
+      isParent: false,
+      waitReason: "Waiting on child rollups",
+      placedMins: 90 + i * 25
+    });
+  }
+  const inboxEpicTitles = [
+    "feat: surface unavailable stations distinctly from empty lanes",
+    "test: verify family filter counts parent separately from children",
+    "docs: document burndown blueprint version comparison rules",
+    "refactor: isolate board discrepancy reporting from alerts"
+  ];
+  for (let i = 0; i < 4; i += 1) {
+    pushCard({
+      stationId: "A1",
+      title: inboxEpicTitles[i] ?? "Child intake item",
+      kind: kinds[i % 4] ?? "feature",
+      kindSource: kindSources[i % 4] ?? "title-prefix",
+      parentNumber: epicNumber,
+      waitReason: "Awaiting appraisal",
+      placedMins: 18 + i * 7
+    });
+  }
+  for (let i = 0; i < 4; i += 1) {
+    pushCard({
+      stationId: "A1",
+      title: `Intake work order #${i + 1}: evaluate remote machine reconnection`,
+      kind: kinds[(i + 1) % kinds.length] ?? "unknown",
+      kindSource: kindSources[(i + 1) % kindSources.length] ?? null,
+      waitReason: "Unappraised",
+      placedMins: 35 + i * 9
+    });
+  }
+  const schemaCheckCard = pushCard({
+    stationId: "B1",
+    title: "fix: preserve unavailable blueprint lanes on 36-status boards",
+    kind: "fix",
+    kindSource: "title-prefix",
+    parentNumber: epicNumber,
+    waitReason: "Eligible for coding seat (WIP limit shared)",
+    placedMins: 12,
+    evidence: "Reproduced mismatch between 36-lane board and 37-lane blueprint."
+  });
+  const designerCard = pushCard({
+    stationId: "B1",
+    title: "feat: render stellar canvas and rail shell for overlay",
+    kind: "feature",
+    kindSource: "title-prefix",
+    parentNumber: epicNumber,
+    waitReason: "Eligible for coding seat (WIP limit shared)",
+    placedMins: 18,
+    evidence: "Appraised and ready for dispatch."
+  });
+  const reviewerCard = pushCard({
+    stationId: "B1",
+    title: "test: verify reduced-motion visual indicators across cards",
+    kind: "test",
+    kindSource: "title-prefix",
+    parentNumber: epicNumber,
+    waitReason: "Eligible for coding seat (WIP limit shared)",
+    placedMins: 24,
+    evidence: "Appraised and ready for dispatch."
+  });
+  pushCard({
+    stationId: "B1",
+    title: "feat: add searchable lane drawer with filtered totals",
+    kind: "feature",
+    kindSource: "title-prefix",
+    parentNumber: epicNumber,
+    waitReason: "Eligible for coding seat (WIP limit shared)",
+    placedMins: 30,
+    evidence: "Appraised and ready for dispatch."
+  });
+  pushCard({
+    stationId: "B1",
+    title: "refactor: keep closed parked issues in recorded lane",
+    kind: "refactor",
+    kindSource: "title-prefix",
+    parentNumber: epicNumber,
+    waitReason: "Eligible for coding seat (WIP limit shared)",
+    placedMins: 36,
+    evidence: "Appraised and ready for dispatch."
+  });
+  pushCard({
+    stationId: "B1",
+    title: "fix: trim trailing whitespace in terminal copy helper",
+    kind: "fix",
+    kindSource: "label",
+    waitReason: "Unrelated ready item",
+    placedMins: 28
+  });
+  pushCard({
+    stationId: "C1",
+    title: "feat: multi-machine event replay compaction",
+    kind: "feature",
+    kindSource: "label",
+    isParent: false,
+    waitReason: "Queued for carving",
+    placedMins: 52
+  });
+  pushCard({
+    stationId: "F1",
+    title: "feat: serial merge queue check runner",
+    kind: "feature",
+    kindSource: "title-prefix",
+    prNumber: 412,
+    waitReason: "Queued for serial merge",
+    placedMins: 14
+  });
+  pushCard({
+    stationId: "F1",
+    title: "fix: keep pane focus after dismissing peek overlay",
+    kind: "fix",
+    kindSource: "title-prefix",
+    prNumber: 415,
+    waitReason: "Waiting behind #412 in merge queue",
+    placedMins: 9
+  });
+  const landingCard = pushCard({
+    stationId: "F3",
+    title: "feat: hardware-accelerated canvas background layer",
+    kind: "feature",
+    kindSource: "title-prefix",
+    prNumber: 410,
+    waitReason: "CI checks running on forge-east",
+    placedMins: 6,
+    evidence: "18 of 20 checks green; integration suite active."
+  });
+  for (let i = 0; i < 5; i += 1) {
+    pushCard({
+      stationId: "W1",
+      title: `feat: downstream consumer step ${i + 1}`,
+      kind: i % 2 === 0 ? "feature" : "test",
+      kindSource: "label",
+      waitReason: "Waiting on sibling PR merge",
+      placedMins: 40 + i * 11
+    });
+  }
+  for (let i = 0; i < 2; i += 1) {
+    pushCard({
+      stationId: "W2",
+      title: `refactor: follow-up cleanup batch ${i + 1}`,
+      kind: "refactor",
+      kindSource: "title-prefix",
+      waitReason: "Paused while parent epic revisits cut",
+      placedMins: 65 + i * 15
+    });
+  }
+  pushCard({
+    stationId: "Q1",
+    title: "feat: ambiguous scope split on legacy sync",
+    kind: "unknown",
+    kindSource: null,
+    urgent: true,
+    waitReason: "Carve retries exhausted (3/3)",
+    placedMins: 112
+  });
+  pushCard({
+    stationId: "Q2",
+    title: "fix: flaky race during concurrent checkout cleanup",
+    kind: "fix",
+    kindSource: "label",
+    urgent: true,
+    prNumber: 398,
+    waitReason: "Catch-up retries exhausted after base conflict",
+    placedMins: 84
+  });
+  for (let i = 0; i < 3; i += 1) {
+    pushCard({
+      stationId: "H1",
+      title: `Decision: retention policy for event bodies #${i + 1}`,
+      kind: "docs",
+      kindSource: "label",
+      urgent: true,
+      waitReason: "Operator policy choice required",
+      placedMins: 55 + i * 20
+    });
+  }
+  for (let i = 0; i < 2; i += 1) {
+    pushCard({
+      stationId: "H2",
+      title: `Manual check: external webhook credentials #${i + 1}`,
+      kind: "fix",
+      kindSource: "label",
+      urgent: true,
+      waitReason: "Requires manual credential rotation",
+      placedMins: 70 + i * 18
+    });
+  }
+  pushCard({
+    stationId: "P1",
+    title: "feat: optional animated shuttle trails for high-DPI displays",
+    kind: "feature",
+    kindSource: "title-prefix",
+    parentNumber: epicNumber,
+    waitReason: "Deferred until static mode verified",
+    placedMins: 240
+  });
+  for (let i = 0; i < 2; i += 1) {
+    pushCard({
+      stationId: "P1",
+      title: `fix: legacy layout workaround #${i + 1} (closed on GitHub)`,
+      kind: "fix",
+      kindSource: "label",
+      trackerState: "closed",
+      discrepancy: "Issue is Closed in GitHub tracker but still recorded in Parked on the board. Kept here without double-counting in Done.",
+      waitReason: "Board discrepancy (closed in tracker)",
+      placedMins: 480 + i * 60
+    });
+  }
+  for (let i = 0; i < 4; i += 1) {
+    pushCard({
+      stationId: "P1",
+      title: `Parked proposal #${i + 1}: secondary theme presets`,
+      kind: i % 2 === 0 ? "docs" : "feature",
+      kindSource: "label",
+      waitReason: "Deliberate hold",
+      placedMins: 320 + i * 30
+    });
+  }
+  const unclassifiedCardIds = [];
+  for (let i = 0; i < 2; i += 1) {
+    const unc = pushCard({
+      stationId: null,
+      title: `Unplaced card #${i + 1}: missing board Status field`,
+      kind: "unknown",
+      kindSource: null,
+      waitReason: "No status or phase recorded on board",
+      placedMins: 150 + i * 25
+    });
+    unclassifiedCardIds.push(unc.id);
+  }
+  for (let i = 0; i < 40; i += 1) {
+    pushCard({
+      stationId: "T1",
+      title: `Delivered change #${i + 1}`,
+      kind: kinds[i % 5] ?? "feature",
+      kindSource: kindSources[i % 5] ?? "title-prefix",
+      trackerState: "closed"
+    });
+  }
+  for (let i = 0; i < 15; i += 1) {
+    pushCard({
+      stationId: "T2",
+      title: `Closed without code #${i + 1}`,
+      kind: "docs",
+      kindSource: "label",
+      trackerState: "closed"
+    });
+  }
+  epicCard.childNumbers = epicChildNumbers;
+  epicCard.childrenReported = epicChildNumbers.length;
+  const byStation = (stationId) => cards.filter((card) => card.stationId === stationId).map((card) => card.id);
+  const oldestPlacedAt = (stationId) => {
+    let oldest = null;
+    for (const card of cards) {
+      if (card.stationId !== stationId || card.placedAtMs === null) continue;
+      if (oldest === null || card.placedAtMs < oldest) oldest = card.placedAtMs;
+    }
+    return oldest;
+  };
+  const stations = [
+    // Carving & Dependencies (left column)
+    {
+      id: "C1",
+      code: "C1",
+      label: "To carve",
+      phaseId: "phase-carving",
+      column: "carving",
+      presence: "board-and-blueprint",
+      role: "work",
+      cardIds: byStation("C1"),
+      oldestPlacedAtMs: oldestPlacedAt("C1"),
+      exits: [{ toStationId: "C5", label: "Carve & spawn", condition: "Cut confirmed" }],
+      metrics: { arrivals: 3, departures: 2, retries: 0, waitingShare: "68% wait" }
+    },
+    {
+      id: "C5",
+      code: "C5",
+      label: "Epic in flight",
+      phaseId: "phase-carving",
+      column: "carving",
+      presence: "board-and-blueprint",
+      role: "work",
+      cardIds: byStation("C5"),
+      oldestPlacedAtMs: oldestPlacedAt("C5"),
+      exits: [{ toStationId: "T2", label: "Roll up", condition: "All children done" }],
+      metrics: { arrivals: 4, departures: 1, retries: 0, waitingShare: "82% wait" }
+    },
+    {
+      id: "W1",
+      code: "W1",
+      label: "Blocked by sibling",
+      phaseId: "phase-waits",
+      column: "carving",
+      presence: "board-and-blueprint",
+      role: "work",
+      cardIds: byStation("W1"),
+      oldestPlacedAtMs: oldestPlacedAt("W1"),
+      exits: [{ toStationId: "B1", label: "Unblock", condition: "Blocking sibling merged" }],
+      metrics: { arrivals: 7, departures: 2, retries: 0, waitingShare: "100% wait" }
+    },
+    {
+      id: "W2",
+      code: "W2",
+      label: "Paused by epic",
+      phaseId: "phase-waits",
+      column: "carving",
+      presence: "board-and-blueprint",
+      role: "work",
+      cardIds: byStation("W2"),
+      oldestPlacedAtMs: oldestPlacedAt("W2"),
+      exits: [{ toStationId: "B1", label: "Resume", condition: "Parent epic resumed" }],
+      metrics: { arrivals: 2, departures: 0, retries: 0, waitingShare: "100% wait" }
+    },
+    // Main Delivery Path (center column, top-to-bottom)
+    {
+      id: "A1",
+      code: "A1",
+      label: "Inbox",
+      phaseId: "phase-intake",
+      column: "delivery",
+      presence: "board-and-blueprint",
+      role: "work",
+      cardIds: byStation("A1"),
+      oldestPlacedAtMs: oldestPlacedAt("A1"),
+      exits: [
+        { toStationId: "B1", label: "Appraise -> Ready", condition: "Scoped single issue" },
+        { toStationId: "C1", label: "Appraise -> To carve", condition: "Needs epic split" }
+      ],
+      metrics: { arrivals: 14, departures: 6, retries: 0, waitingShare: "74% wait" }
+    },
+    {
+      id: "B1",
+      code: "B1",
+      label: "Ready",
+      phaseId: "phase-intake",
+      column: "delivery",
+      presence: "board-and-blueprint",
+      role: "work",
+      cardIds: byStation("B1"),
+      oldestPlacedAtMs: oldestPlacedAt("B1"),
+      exits: [
+        { toStationId: "D1", label: "Dispatch to Coding", condition: "WIP slot available" },
+        { toStationId: "W1", label: "Blocked by sibling", condition: "Dependency unmet" }
+      ],
+      metrics: { arrivals: 12, departures: 6, retries: 1, waitingShare: "61% wait" }
+    },
+    {
+      id: "D1",
+      code: "D1",
+      label: "Coding & Proving",
+      phaseId: "phase-build",
+      column: "delivery",
+      presence: "board-and-blueprint",
+      role: "work",
+      cardIds: byStation("D1"),
+      oldestPlacedAtMs: oldestPlacedAt("D1"),
+      exits: [{ toStationId: "E1", label: "Submit proof", condition: "Tests & evidence green" }],
+      metrics: { arrivals: 9, departures: 9, retries: 2, waitingShare: "14% wait" }
+    },
+    {
+      id: "E1",
+      code: "E1",
+      label: "Review",
+      phaseId: "phase-review",
+      column: "delivery",
+      presence: "board-and-blueprint",
+      role: "work",
+      cardIds: byStation("E1"),
+      oldestPlacedAtMs: oldestPlacedAt("E1"),
+      exits: [
+        { toStationId: "F1", label: "Approve", condition: "Reviewer signs off" },
+        { toStationId: "D1", label: "Send back (rework)", condition: "Proof or fix requested" }
+      ],
+      metrics: { arrivals: 10, departures: 10, retries: 2, waitingShare: "22% wait" }
+    },
+    {
+      id: "E3",
+      code: "E3",
+      label: "Panel review",
+      phaseId: "phase-review",
+      column: "delivery",
+      presence: "blueprint-only",
+      role: "work",
+      cardIds: [],
+      oldestPlacedAtMs: null,
+      exits: [],
+      metrics: { arrivals: null, departures: null, retries: null, waitingShare: null }
+    },
+    {
+      id: "F1",
+      code: "F1",
+      label: "Approved",
+      phaseId: "phase-landing",
+      column: "delivery",
+      presence: "board-and-blueprint",
+      role: "work",
+      cardIds: byStation("F1"),
+      oldestPlacedAtMs: oldestPlacedAt("F1"),
+      exits: [
+        { toStationId: "F3", label: "Enter merge checks", condition: "Serial merge slot free" }
+      ],
+      metrics: { arrivals: 8, departures: 6, retries: 1, waitingShare: "54% wait" }
+    },
+    {
+      id: "F3",
+      code: "F3",
+      label: "Checks pending",
+      phaseId: "phase-landing",
+      column: "delivery",
+      presence: "board-and-blueprint",
+      role: "work",
+      cardIds: byStation("F3"),
+      oldestPlacedAtMs: oldestPlacedAt("F3"),
+      exits: [
+        { toStationId: "T1", label: "Merge", condition: "Checks green & up to date" },
+        { toStationId: "Q2", label: "Landing DLQ", condition: "Retries exhausted" }
+      ],
+      metrics: { arrivals: 6, departures: 5, retries: 1, waitingShare: "31% wait" }
+    },
+    {
+      id: "T1",
+      code: "T1",
+      label: "Merged",
+      phaseId: "phase-done",
+      column: "delivery",
+      presence: "board-and-blueprint",
+      role: "done",
+      cardIds: byStation("T1"),
+      oldestPlacedAtMs: null,
+      exits: [],
+      metrics: { arrivals: 40, departures: 0, retries: 0, waitingShare: null }
+    },
+    {
+      id: "T2",
+      code: "T2",
+      label: "Closed without code",
+      phaseId: "phase-done",
+      column: "delivery",
+      presence: "board-and-blueprint",
+      role: "done",
+      cardIds: byStation("T2"),
+      oldestPlacedAtMs: null,
+      exits: [],
+      metrics: { arrivals: 15, departures: 0, retries: 0, waitingShare: null }
+    },
+    // Human Decisions & Recovery (right column)
+    {
+      id: "H1",
+      code: "H1",
+      label: "Needs decision",
+      phaseId: "phase-human",
+      column: "decisions",
+      presence: "board-and-blueprint",
+      role: "decision",
+      cardIds: byStation("H1"),
+      oldestPlacedAtMs: oldestPlacedAt("H1"),
+      exits: [{ toStationId: "A1", label: "Return with ruling", condition: "Operator decides" }],
+      metrics: { arrivals: 4, departures: 1, retries: 0, waitingShare: "100% wait" }
+    },
+    {
+      id: "H2",
+      code: "H2",
+      label: "Needs human",
+      phaseId: "phase-human",
+      column: "decisions",
+      presence: "board-and-blueprint",
+      role: "decision",
+      cardIds: byStation("H2"),
+      oldestPlacedAtMs: oldestPlacedAt("H2"),
+      exits: [{ toStationId: "B1", label: "Resume automation", condition: "Manual step done" }],
+      metrics: { arrivals: 3, departures: 1, retries: 0, waitingShare: "100% wait" }
+    },
+    {
+      id: "Q1",
+      code: "Q1",
+      label: "Carve DLQ",
+      phaseId: "phase-dlq",
+      column: "decisions",
+      presence: "board-and-blueprint",
+      role: "dlq",
+      cardIds: byStation("Q1"),
+      oldestPlacedAtMs: oldestPlacedAt("Q1"),
+      exits: [{ toStationId: "C1", label: "Retry carve", condition: "Scope clarified" }],
+      metrics: { arrivals: 1, departures: 0, retries: 3, waitingShare: "100% wait" }
+    },
+    {
+      id: "Q2",
+      code: "Q2",
+      label: "Landing DLQ",
+      phaseId: "phase-dlq",
+      column: "decisions",
+      presence: "board-and-blueprint",
+      role: "dlq",
+      cardIds: byStation("Q2"),
+      oldestPlacedAtMs: oldestPlacedAt("Q2"),
+      exits: [{ toStationId: "F1", label: "Re-queue landing", condition: "Conflict resolved" }],
+      metrics: { arrivals: 1, departures: 0, retries: 3, waitingShare: "100% wait" }
+    },
+    {
+      id: "P1",
+      code: "P1",
+      label: "Parked",
+      phaseId: "phase-parked",
+      column: "decisions",
+      presence: "board-and-blueprint",
+      role: "parked",
+      cardIds: byStation("P1"),
+      oldestPlacedAtMs: oldestPlacedAt("P1"),
+      exits: [{ toStationId: "A1", label: "Unpark", condition: "Reprioritized" }],
+      metrics: { arrivals: 7, departures: 0, retries: 0, waitingShare: "100% wait" }
+    }
+  ];
+  const phases = [
+    {
+      id: "phase-carving",
+      label: "Carving & Epics",
+      column: "carving",
+      stationIds: ["C1", "C5"],
+      collapsedByDefault: false
+    },
+    {
+      id: "phase-waits",
+      label: "Dependency Waits",
+      column: "carving",
+      stationIds: ["W1", "W2"],
+      collapsedByDefault: false
+    },
+    {
+      id: "phase-intake",
+      label: "Intake & Dispatch",
+      column: "delivery",
+      stationIds: ["A1", "B1"],
+      collapsedByDefault: false
+    },
+    {
+      id: "phase-build",
+      label: "Build & Proof",
+      column: "delivery",
+      stationIds: ["D1"],
+      collapsedByDefault: false
+    },
+    {
+      id: "phase-review",
+      label: "Review",
+      column: "delivery",
+      stationIds: ["E1", "E3"],
+      collapsedByDefault: false
+    },
+    {
+      id: "phase-landing",
+      label: "Serial Landing",
+      column: "delivery",
+      stationIds: ["F1", "F3"],
+      collapsedByDefault: false
+    },
+    {
+      id: "phase-done",
+      label: "Done",
+      column: "delivery",
+      stationIds: ["T1", "T2"],
+      collapsedByDefault: true
+    },
+    {
+      id: "phase-human",
+      label: "Human Decisions",
+      column: "decisions",
+      stationIds: ["H1", "H2"],
+      collapsedByDefault: false
+    },
+    {
+      id: "phase-dlq",
+      label: "Recovery (DLQ)",
+      column: "decisions",
+      stationIds: ["Q1", "Q2"],
+      collapsedByDefault: false
+    },
+    {
+      id: "phase-parked",
+      label: "Parked Holds",
+      column: "decisions",
+      stationIds: ["P1"],
+      collapsedByDefault: false
+    }
+  ];
+  const decisionStationIds = new Set(
+    stations.filter((station) => station.role === "decision").map((station) => station.id)
+  );
+  const decisionCount = cards.filter(
+    (card) => card.stationId !== null && decisionStationIds.has(card.stationId)
+  ).length;
+  const discrepancyCount = cards.filter((card) => card.discrepancy !== null).length;
+  return {
+    factory: {
+      id: "fac-nebula",
+      name: "Nebula Core Burndown",
+      repository: "example/nebula-factory",
+      boardLabel: "Synthetic Board · 100 cards",
+      blueprintVersion: "burndown v2 (comparison)",
+      blueprintMismatchNote: "Board lacks Panel review lane from blueprint v2; shown distinctly as unavailable.",
+      sourceLabel: "Synthetic GitHub snapshot (read-only)",
+      refreshedAtMs: nowMs - 45e3,
+      boardUpdatedAtMs: nowMs - 3e5,
+      staleError: null,
+      lineState: "active",
+      pauseReason: null,
+      driverLabel: "Landing Driver · forge-east/t9",
+      workforceOccupied: 3,
+      workforceCapacity: 4,
+      phases,
+      stations,
+      cards,
+      unclassifiedCardIds,
+      decisionCount,
+      discrepancyCount
+    },
+    epicCard,
+    schemaCheckCard,
+    designerCard,
+    reviewerCard,
+    landingCard
+  };
+}
+
+// src/mods/spaces-plus/model/kind.ts
+var ISSUE_TYPE_MAP = {
+  feature: "feature",
+  enhancement: "feature",
+  story: "feature",
+  epic: "feature",
+  bug: "fix",
+  fix: "fix",
+  defect: "fix",
+  incident: "fix",
+  regression: "fix",
+  test: "test",
+  tests: "test",
+  testing: "test",
+  qa: "test",
+  refactor: "refactor",
+  refactoring: "refactor",
+  cleanup: "refactor",
+  "tech-debt": "refactor",
+  "tech debt": "refactor",
+  docs: "docs",
+  doc: "docs",
+  documentation: "docs"
+};
+var LABEL_TERM_MAP = {
+  ...ISSUE_TYPE_MAP,
+  feat: "feature",
+  bugfix: "fix",
+  hotfix: "fix"
+};
+
+// src/mods/spaces-plus/model/factory.ts
+function stationView(factory, station, options) {
+  let cards;
+  if (options.cardsByStation !== void 0) {
+    cards = options.cardsByStation.get(station.id) ?? [];
+  } else if (station.cardIds.length === 0) {
+    cards = [];
+  } else {
+    const cardById = /* @__PURE__ */ new Map();
+    for (const card of factory.cards) {
+      cardById.set(card.id, card);
+    }
+    const resolved = [];
+    for (const id of station.cardIds) {
+      const card = cardById.get(id);
+      if (card !== void 0) {
+        resolved.push(card);
+      }
+    }
+    cards = resolved;
+  }
+  const family = options.family ?? null;
+  const parentIssueId = family?.parentIssueId ?? null;
+  const familyChildIds = family !== null ? new Set(family.childIssueIds) : null;
+  let familyCount = 0;
+  let hasParent = false;
+  let discrepancies = 0;
+  for (const card of cards) {
+    if (card.discrepancy !== null) {
+      discrepancies += 1;
+    }
+    if (family !== null) {
+      if (parentIssueId !== null && card.id === parentIssueId) {
+        hasParent = true;
+      } else if (familyChildIds?.has(card.id)) {
+        familyCount += 1;
+      }
+    }
+  }
+  const maxShown = Math.max(0, Math.floor(options.limit));
+  const selectedId = options.selectedCardId ?? null;
+  const shown = [];
+  const pickedIds = /* @__PURE__ */ new Set();
+  if (selectedId !== null && maxShown > 0) {
+    for (const card of cards) {
+      if (card.id === selectedId) {
+        shown.push(card);
+        pickedIds.add(card.id);
+        break;
+      }
+    }
+  }
+  if (family !== null && shown.length < maxShown) {
+    for (const card of cards) {
+      if (shown.length >= maxShown) break;
+      if (pickedIds.has(card.id)) continue;
+      const isParentCard = parentIssueId !== null && card.id === parentIssueId;
+      const isChildCard = familyChildIds?.has(card.id) ?? false;
+      if (isParentCard || isChildCard) {
+        shown.push(card);
+        pickedIds.add(card.id);
+      }
+    }
+  }
+  if (shown.length < maxShown) {
+    for (const card of cards) {
+      if (shown.length >= maxShown) break;
+      if (pickedIds.has(card.id)) continue;
+      shown.push(card);
+      pickedIds.add(card.id);
+    }
+  }
+  return {
+    cards,
+    shown,
+    remainder: Math.max(0, cards.length - shown.length),
+    familyCount,
+    hasParent,
+    discrepancies
+  };
+}
+function filterLane(cards, query, searchTextById) {
+  const normalized = query.trim().toLowerCase();
+  if (normalized.length === 0) {
+    return [...cards];
+  }
+  const out = [];
+  for (const card of cards) {
+    const precomputed = searchTextById?.get(card.id);
+    if (precomputed !== void 0) {
+      if (precomputed.includes(normalized)) {
+        out.push(card);
+      }
+      continue;
+    }
+    const numText = card.number !== null ? `#${card.number}` : "draft";
+    if (numText.includes(normalized) || card.title.toLowerCase().includes(normalized) || (card.waitReason?.toLowerCase().includes(normalized) ?? false)) {
+      out.push(card);
+    }
+  }
+  return out;
+}
+function factoryTotals(factory) {
+  let placedCards = 0;
+  let doneCards = 0;
+  let decisionCount = 0;
+  for (const station of factory.stations) {
+    const count = station.cardIds.length;
+    placedCards += count;
+    if (station.role === "done") {
+      doneCards += count;
+    } else if (station.role === "decision") {
+      decisionCount += count;
+    }
+  }
+  let closedCards = 0;
+  let discrepancyCount = 0;
+  for (const card of factory.cards) {
+    if (card.trackerState === "closed") {
+      closedCards += 1;
+    }
+    if (card.discrepancy !== null) {
+      discrepancyCount += 1;
+    }
+  }
+  return {
+    totalCards: factory.cards.length,
+    placedCards,
+    unclassifiedCount: factory.unclassifiedCardIds.length,
+    closedCards,
+    doneCards,
+    decisionCount,
+    discrepancyCount
+  };
+}
+function defaultCollapsedPhases(factory) {
+  const collapsed = /* @__PURE__ */ new Set();
+  for (const phase of factory.phases) {
+    if (phase.collapsedByDefault) {
+      collapsed.add(phase.id);
+    }
+  }
+  return collapsed;
+}
+function firstDecisionStationId(factory) {
+  for (const station of factory.stations) {
+    if (station.role === "decision") {
+      return station.id;
+    }
+  }
+  return null;
+}
+
+// src/mods/spaces-plus/ui/factory.ts
+import { h_flex as h_flex2, v_flex as v_flex2 } from "gpui-base";
+import { div as div2 } from "gpui-kit";
+
+// src/mods/spaces-plus/model/family.ts
+function computeFamily(factory, epicNumber) {
+  const parentCard = factory.cards.find((card) => card.number === epicNumber) ?? null;
+  const parentIssueId = parentCard ? parentCard.id : null;
+  const parentStationId = parentCard ? parentCard.stationId : null;
+  const parentChildNumbers = new Set(parentCard ? parentCard.childNumbers : []);
+  const childIssueIds = [];
+  const childIssueIdSet = /* @__PURE__ */ new Set();
+  const childCards = [];
+  for (const card of factory.cards) {
+    if (parentCard !== null && card.id === parentCard.id) continue;
+    if (card.number === epicNumber) continue;
+    const matchesByParentField = card.parentNumber === epicNumber;
+    const matchesByParentList = card.number !== null && parentChildNumbers.has(card.number);
+    if ((matchesByParentField || matchesByParentList) && !childIssueIdSet.has(card.id)) {
+      childIssueIdSet.add(card.id);
+      childIssueIds.push(card.id);
+      childCards.push(card);
+    }
+  }
+  const blockingSet = /* @__PURE__ */ new Set();
+  if (parentCard !== null) {
+    for (const blocker of parentCard.blockedByNumbers) {
+      blockingSet.add(blocker);
+    }
+  }
+  for (const child of childCards) {
+    for (const blocker of child.blockedByNumbers) {
+      blockingSet.add(blocker);
+    }
+  }
+  const blockingNumbers = [...blockingSet].sort((a, b) => a - b);
+  const byStation = [];
+  for (const station of factory.stations) {
+    let highlighted = 0;
+    for (const cardId of station.cardIds) {
+      if (childIssueIdSet.has(cardId)) {
+        highlighted += 1;
+      }
+    }
+    const containsParent = parentCard !== null && parentStationId === station.id;
+    if (highlighted > 0 || containsParent) {
+      byStation.push({
+        stationId: station.id,
+        stationLabel: station.label,
+        highlighted,
+        total: station.cardIds.length,
+        containsParent
+      });
+    }
+  }
+  let unclassifiedHighlighted = 0;
+  for (const cardId of factory.unclassifiedCardIds) {
+    if (childIssueIdSet.has(cardId)) {
+      unclassifiedHighlighted += 1;
+    }
+  }
+  const unclassifiedContainsParent = parentCard !== null && parentStationId === null && factory.unclassifiedCardIds.includes(parentCard.id);
+  if (unclassifiedHighlighted > 0 || unclassifiedContainsParent) {
+    byStation.push({
+      stationId: null,
+      stationLabel: "Unclassified",
+      highlighted: unclassifiedHighlighted,
+      total: factory.unclassifiedCardIds.length,
+      containsParent: unclassifiedContainsParent
+    });
+  }
+  return {
+    epicNumber,
+    parentIssueId,
+    parentStationId,
+    childIssueIds,
+    blockingNumbers,
+    byStation
+  };
+}
+
+// src/mods/spaces-plus/ui/components.ts
+import { h_flex, v_flex } from "gpui-base";
+import { div, image, svg } from "gpui-kit";
+
+// src/mods/spaces-plus/ui/theme.ts
+import { theme } from "herdr";
+
+// src/mods/spaces-plus/model/assets.ts
+var ART = {
+  sky: "mods/spaces-plus/sky.jpg",
+  galaxy: "mods/spaces-plus/galaxy.webp",
+  system: "mods/spaces-plus/system.png",
+  orbit: "mods/spaces-plus/orbit.svg",
+  galaxyVariants: [
+    "mods/spaces-plus/galaxy.webp",
+    "mods/spaces-plus/galaxy-14.webp",
+    "mods/spaces-plus/galaxy-15.webp",
+    "mods/spaces-plus/galaxy-16.webp"
+  ],
+  clouds: [
+    "mods/spaces-plus/clouds-11.webp",
+    "mods/spaces-plus/clouds-12.webp",
+    "mods/spaces-plus/clouds-13.webp"
+  ],
+  rings: ["mods/spaces-plus/rings-9.png", "mods/spaces-plus/rings-10.png"]
+};
+var ICONS = {
+  universe: "mods/spaces-plus/universe.svg",
+  agents: "mods/spaces-plus/agents.svg",
+  factory: "mods/spaces-plus/factory.svg",
+  activity: "mods/spaces-plus/activity.svg",
+  attention: "mods/spaces-plus/attention.svg",
+  back: "mods/spaces-plus/back.svg",
+  close: "mods/spaces-plus/close.svg",
+  pin: "mods/spaces-plus/pin.svg",
+  peek: "mods/spaces-plus/peek.svg",
+  focus: "mods/spaces-plus/focus.svg",
+  assist: "mods/spaces-plus/assist.svg",
+  replay: "mods/spaces-plus/replay.svg",
+  live: "mods/spaces-plus/live.svg"
+};
+var PLANET_COUNT = 6;
+function stableHash(seed) {
+  let hash = 2166136261;
+  for (let i = 0; i < seed.length; i += 1) {
+    hash ^= seed.charCodeAt(i);
+    hash = Math.imul(hash, 16777619);
+  }
+  return hash >>> 0;
+}
+function planetArtPath(seed) {
+  const index = stableHash(seed) % PLANET_COUNT;
+  return `mods/spaces-plus/planet-${index}.webp`;
+}
+function planetThumbPath(seed) {
+  return `mods/spaces-plus/thumb-${stableHash(seed) % PLANET_COUNT}.png`;
+}
+
+// src/mods/spaces-plus/ui/theme.ts
+function asHex(value, fallback) {
+  if (typeof value === "string" && /^#[0-9a-fA-F]{6}([0-9a-fA-F]{2})?$/.test(value)) {
+    return value;
+  }
+  return fallback;
+}
+function withAlpha(hex, alphaHex) {
+  const base = hex.length >= 7 ? hex.slice(0, 7) : hex;
+  return `${base}${alphaHex}`;
+}
+function uiTokens() {
+  const raw = theme();
+  const working = asHex(raw.working, "#4cd49b");
+  const blocked = asHex(raw.blocked, "#f2a93b");
+  const done = asHex(raw.done, "#69a7ff");
+  const error = asHex(raw.ansi1, "#e85c68");
+  const cyan = "#38d9f5";
+  const familyHighlight = "#f5d26b";
+  return {
+    canvasBg: "#060913",
+    panelBg: "#0b101ec2",
+    panelDenseBg: "#0a1120d8",
+    cardBg: "#121b2e99",
+    hoverBg: "#1b2944cc",
+    hairline: "#7191a64a",
+    borderStrong: "#435d85b8",
+    cyan,
+    cyanFill: withAlpha(cyan, "22"),
+    cyanMuted: "#88e6f7",
+    text: "#efe8d8",
+    textMuted: "#d2c9ba",
+    textDim: "#a5b1bf",
+    working,
+    workingFill: withAlpha(working, "24"),
+    blocked,
+    blockedFill: withAlpha(blocked, "28"),
+    done,
+    doneFill: withAlpha(done, "24"),
+    idle: "#8f98a8",
+    error,
+    errorFill: withAlpha(error, "28"),
+    familyHighlight,
+    familyFill: withAlpha(familyHighlight, "26")
+  };
+}
+function planetDiameter(band) {
+  switch (band) {
+    case "small":
+      return 74;
+    case "medium":
+      return 92;
+    case "large":
+      return 112;
+    case "unknown":
+      return 88;
+  }
+}
+var STATUS_META = {
+  working: {
+    glyph: "◈",
+    label: "Working",
+    color: (t) => t.working,
+    fill: (t) => t.workingFill
+  },
+  blocked: {
+    glyph: "!",
+    label: "Needs you",
+    color: (t) => t.blocked,
+    fill: (t) => t.blockedFill
+  },
+  done: {
+    glyph: "●",
+    label: "Finished",
+    color: (t) => t.done,
+    fill: (t) => t.doneFill
+  },
+  idle: {
+    glyph: "○",
+    label: "Idle",
+    color: (t) => t.idle,
+    fill: (t) => t.cardBg
+  },
+  error: {
+    glyph: "✕",
+    label: "Error",
+    color: (t) => t.error,
+    fill: (t) => t.errorFill
+  }
+};
+var ISSUE_GLYPH_META = {
+  feature: { glyph: "◆", label: "Feature", color: (t) => t.cyanMuted },
+  fix: { glyph: "●", label: "Fix", color: (t) => t.working },
+  test: { glyph: "▲", label: "Test", color: (t) => t.done },
+  refactor: { glyph: "⬡", label: "Refactor", color: (t) => t.familyHighlight },
+  docs: { glyph: "▤", label: "Docs", color: (t) => t.textMuted },
+  unknown: { glyph: "○", label: "unknown", color: (t) => t.textDim }
+};
+var SCAN_MODES = [
+  { id: "activity", label: "Activity", legend: "Live working state, tasks, and atmosphere" },
+  {
+    id: "attention",
+    label: "Attention",
+    legend: "Dims quiet planets; highlights requests and paths"
+  },
+  { id: "communication", label: "Communication", legend: "Emphasizes observed message routes" },
+  {
+    id: "consumption",
+    label: "Consumption",
+    legend: "Compares token rates over the same interval"
+  },
+  { id: "context", label: "Context", legend: "Highlights remaining context window capacity" },
+  { id: "ownership", label: "Ownership", legend: "Highlights accounts, software, and providers" }
+];
+
+// src/mods/spaces-plus/ui/components.ts
+function hairlineH(t) {
+  return div().w_full().h(1).flex_none().bg(t.hairline);
+}
+function sectionEyebrow(t, title, rightText) {
+  return h_flex().w_full().items_center().justify_between().pb(4).child(div().text_size(11).font_semibold().text_color(t.textMuted).child(title.toUpperCase())).when(
+    Boolean(rightText),
+    (el) => el.child(
+      div().text_size(11).text_color(t.textDim).child(rightText ?? "")
+    )
+  );
+}
+function statusBadge(t, status, options) {
+  const meta = STATUS_META[status];
+  const color = meta.color(t);
+  const fill = meta.fill(t);
+  const text = options?.suffix ? `${meta.label} · ${options.suffix}` : meta.label;
+  return h_flex().flex_none().items_center().gap(5).px(options?.compact ? 5 : 7).py(2).bg(fill).border(1).border_color(color).text_size(11.5).font_semibold().text_color(color).child(meta.glyph).child(text);
+}
+function metricPill(t, glyph, value, label, accent) {
+  return h_flex().items_center().gap(4).text_size(12).child(
+    div().text_color(accent ?? t.textDim).child(glyph)
+  ).child(
+    div().font_semibold().text_color(accent ?? t.text).child(value)
+  ).child(div().text_size(11).text_color(t.textDim).child(label));
+}
+function contextMeter(t, used, capacity, compact = false) {
+  const band = contextBand(used, capacity);
+  const known = band !== "unknown" && used !== null && capacity !== null;
+  const ratio = known ? Math.min(1, Math.max(0, used / capacity)) : 0;
+  const segments = compact ? 6 : 10;
+  const filled = known ? Math.round(ratio * segments) : 0;
+  const barColor = band === "unknown" ? t.textDim : band === "full" ? t.blocked : band === "warm" ? t.cyan : t.working;
+  const label = known ? `${formatTokens(used)} / ${formatTokens(capacity)}` : "unknown";
+  const segNodes = [];
+  for (let i = 0; i < segments; i += 1) {
+    const active = known && i < filled;
+    segNodes.push(
+      div().h(compact ? 4 : 5).flex_1().border(1).border_color(active ? barColor : t.hairline).when(active, (el) => el.bg(barColor))
+    );
+  }
+  return v_flex().w_full().gap(3).child(
+    h_flex().w_full().justify_between().text_size(11).child(div().text_color(t.textDim).child("CTX")).child(
+      div().font_medium().text_color(known ? t.textMuted : t.textDim).child(label)
+    )
+  ).child(h_flex().w_full().gap(2).children(segNodes));
+}
+function actionButton(t, options) {
+  const disabled = options.disabled ?? false;
+  const active = options.active ?? false;
+  const borderColor = disabled ? t.hairline : active ? t.cyan : options.danger ? t.blocked : t.borderStrong;
+  const textColor = disabled ? t.textDim : active ? t.cyan : options.danger ? t.blocked : t.text;
+  const bgColor = disabled ? t.panelBg : active ? t.cyanFill : t.cardBg;
+  return h_flex().id(options.id).flex_1().h(30).px(8).gap(5).items_center().justify_center().bg(bgColor).border(1).border_color(borderColor).text_size(12).font_medium().text_color(textColor).when(Boolean(options.tooltip), (el) => el.tooltip(options.tooltip ?? "")).when(
+    !disabled,
+    (el) => el.cursor_pointer().hover((s) => s.bg(active ? t.cyanFill : t.hoverBg).border_color(t.cyan)).on_click((_e, cx) => {
+      cx.stop_propagation();
+      options.onClick(cx);
+    })
+  ).when(disabled, (el) => el.opacity(0.55)).child(options.label);
+}
+function planetVisual(t, planet, options) {
+  const zoom = options.scale === "zoom";
+  const ratio = planetDiameter(planet.sizeBand) / 88;
+  const frame = options.frameSize ?? (zoom ? 520 : 192);
+  const size = Math.round(frame * (zoom ? 0.83 : 0.71) * Math.sqrt(ratio));
+  const seed = stableHash(planet.id);
+  const cloud = (seed >>> 8) % 4;
+  const rings = (seed >>> 11) % 5;
+  const cloudArt = cloud !== 0 ? ART.clouds[cloud - 1] : void 0;
+  const ringArt = rings === 0 ? ART.rings[0] : rings === 4 ? ART.rings[1] : void 0;
+  const alert = planet.status === "blocked" || planet.status === "error";
+  const accent = STATUS_META[planet.status].color(t);
+  const track = Math.round(size * 1.13);
+  const satellites = options.moons ?? options.blockedMoons;
+  const visible = satellites.slice(0, zoom ? 10 : 5);
+  const blocked = options.blockedMoons[0];
+  const art = (path, width) => image(path).size(width).absolute().top((frame - width) / 2).left((frame - width) / 2);
+  const group = div().relative().size(frame).flex_none().child(art(planetArtPath(planet.id), size)).when(cloudArt !== void 0, (el) => cloudArt ? el.child(art(cloudArt, size)) : el).when(ringArt !== void 0, (el) => ringArt ? el.child(art(ringArt, size * 1.8)) : el).child(
+    svg(ART.orbit).size(track).absolute().left((frame - track) / 2).top((frame - track) / 2).text_color(
+      alert || planet.status === "working" || planet.unreadCompletion ? accent : options.selected ? t.cyan : t.textMuted
+    ).opacity(alert ? 1 : 0.65).when(
+      !options.reducedMotion && planet.status === "working",
+      (el) => el.loop("opacity", { from: 0.45, to: 1, period: 2600 })
+    )
+  ).when(
+    alert || planet.unreadCompletion,
+    (el) => el.child(
+      div().absolute().top(5).left(5).size(alert ? 22 : 9).rounded(12).bg(accent).flex().items_center().justify_center().text_size(14).font_bold().text_color(t.canvasBg).child(alert ? "!" : "")
+    )
+  );
+  for (const [index, moon] of visible.entries()) {
+    const theta = -0.66 + index * 2 * Math.PI / visible.length;
+    const diameter = zoom ? 46 : 26;
+    const radius = (frame - diameter) / 2;
+    const ready = moon.status === "blocked" || moon.status === "error";
+    group.child(
+      div().id(`satellite-${planet.id}-${moon.id}`).absolute().left(Math.round(radius * (1 + Math.cos(theta)))).top(Math.round(radius * (1 + Math.sin(theta)))).size(diameter).rounded(diameter / 2).bg(t.canvasBg).border(ready ? 2 : 1).border_color(STATUS_META[moon.status].color(t)).cursor_pointer().hover((s) => s.border_color(t.cyan).bg(t.hoverBg)).tooltip(`${moon.label} · ${STATUS_META[moon.status].label}`).on_click((_, cx) => {
+        cx.stop_propagation();
+        options.onSelectMoon?.(moon.id, cx);
+      }).child(image(planetThumbPath(moon.id)).size(diameter - (ready ? 4 : 2))).when(
+        ready,
+        (el) => el.child(
+          div().absolute().right(-4).top(-4).size(14).rounded(7).bg(STATUS_META[moon.status].color(t)).text_color(t.canvasBg).flex().items_center().justify_center().text_size(11).font_bold().child("!")
+        )
+      )
+    );
+  }
+  if (options.totalMoons) {
+    group.child(
+      h_flex().absolute().bottom(0).right(0).px(5).h(21).bg(t.panelDenseBg).items_center().text_size(11).text_color(blocked ? t.blocked : t.textMuted).child(`${options.totalMoons} ${options.totalMoons === 1 ? "moon" : "moons"}`).when(
+        Boolean(blocked),
+        (el) => el.id(`moon-request-${planet.id}`).gap(4).child(`! ${options.blockedMoons.length}`).cursor_pointer().hover((s) => s.bg(t.hoverBg)).on_click((_, cx) => {
+          cx.stop_propagation();
+          if (blocked) options.onSelectMoon?.(blocked.id, cx);
+        })
+      )
+    );
+  }
+  return group;
+}
+function issueGlyphChip(t, issue, options) {
+  const meta = ISSUE_GLYPH_META[issue.kind];
+  const color = options.selected ? t.cyan : options.highlighted ? t.familyHighlight : meta.color(t);
+  const bg = options.selected ? t.cyanFill : options.highlighted ? t.familyFill : t.cardBg;
+  const border = options.selected ? t.cyan : options.highlighted ? t.familyHighlight : issue.urgent ? t.blocked : t.hairline;
+  return h_flex().id(`glyph-${issue.id}`).h(20).px(5).gap(3).items_center().bg(bg).border(1).border_color(border).text_size(11).text_color(color).cursor_pointer().when(options.dimmed, (el) => el.opacity(0.28)).hover((s) => s.border_color(t.cyan).bg(t.hoverBg)).tooltip(
+    `${formatCardNumber(issue.number)} ${issue.title} (${meta.label}${issue.kindSource !== null ? ` · ${issue.kindSource}` : ""})`
+  ).on_click((_e, cx) => {
+    cx.stop_propagation();
+    options.onClick(cx);
+  }).child(meta.glyph).when(issue.isParent, (el) => el.child(div().text_size(9.5).text_color(t.cyanMuted).child("⑂"))).when(
+    issue.urgent,
+    (el) => el.child(div().text_size(10).font_bold().text_color(t.blocked).child("!"))
+  );
+}
+
+// src/mods/spaces-plus/ui/factory.ts
+var MAX_GLYPHS_PER_STATION = 12;
+function renderFactoryCanvas(props2) {
+  const { t, factory, index, selection, collapsedPhases, familyEpicNumber, nowMs, handlers } = props2;
+  if (!factory) {
+    return v_flex2().size_full().items_center().justify_center().p(24).child(
+      v_flex2().w(440).bg(t.panelDenseBg).border(1).border_color(t.hairline).p(20).gap(10).child(
+        div2().text_size(17).font_semibold().text_color(t.text).child("No factory board configured")
+      ).child(
+        div2().text_size(13).text_color(t.textMuted).child(
+          "No factory board configured yet for live mode. Milestone 2 adds GitHub board loading."
+        )
+      ).child(hairlineH(t)).child(
+        div2().text_size(11.5).text_color(t.textDim).child(
+          "Use the top-bar DEMO toggle or props.demo to preview the synthetic 100-card production line."
+        )
+      )
+    );
+  }
+  const fIdx = index.factoryIndexById.get(factory.id);
+  const family = familyEpicNumber !== null ? computeFamily(factory, familyEpicNumber) : null;
+  const familyCardIds = family !== null ? /* @__PURE__ */ new Set([
+    ...family.parentIssueId !== null ? [family.parentIssueId] : [],
+    ...family.childIssueIds
+  ]) : null;
+  const totals = factoryTotals(factory);
+  const phasesByCol = (col) => factory.phases.filter((p) => p.column === col);
+  const unclassifiedCards = fIdx?.unclassifiedCards ?? [];
+  const selectedCardId = selection.kind === "card" ? selection.cardId : null;
+  const { shown: unclassifiedShown, remainder: unclassifiedRemainder } = sampleWithPriority(
+    unclassifiedCards,
+    MAX_GLYPHS_PER_STATION,
+    (card) => card.id === selectedCardId || (familyCardIds?.has(card.id) ?? false)
+  );
+  const unclassifiedSelected = selection.kind === "unclassified" && selection.factoryId === factory.id;
+  return v_flex2().w_full().flex_1().min_h(0).overflow_y_scrollbar().px(18).py(14).gap(12).when(
+    factory.lineState === "paused",
+    (el) => el.child(
+      h_flex2().w_full().px(12).py(8).bg(t.blockedFill).border(1).border_color(t.blocked).items_center().justify_between().child(
+        div2().text_size(12.5).font_semibold().text_color(t.blocked).child(`! LINE PAUSED · ${factory.pauseReason ?? "Dispatch halted by operator"}`)
+      ).child(
+        div2().text_size(11.5).text_color(t.textMuted).child("Recorded station placements preserved")
+      )
+    )
+  ).when(
+    factory.staleError !== null,
+    (el) => el.child(
+      div2().w_full().px(12).py(6).bg(t.errorFill).border(1).border_color(t.error).text_size(12).text_color(t.error).child(
+        `Partial refresh error (${factory.staleError ?? ""}) · showing last complete snapshot`
+      )
+    )
+  ).child(
+    h_flex2().w_full().px(12).py(8).bg(t.panelBg).border_b(1).border_color(t.hairline).items_center().justify_between().gap(12).child(
+      h_flex2().gap(14).items_center().text_size(12).child(
+        div2().font_semibold().text_color(t.text).child(`${totals.totalCards} cards reconciled`)
+      ).child(
+        div2().text_color(t.textMuted).child(`${totals.closedCards} closed (${totals.doneCards} in Done)`)
+      ).when(
+        totals.discrepancyCount > 0,
+        (d) => d.child(
+          div2().text_color(t.blocked).font_medium().child(`! ${totals.discrepancyCount} board discrepancies`)
+        )
+      )
+    ).child(
+      div2().text_size(11.5).text_color(t.textDim).truncate().child(factory.blueprintMismatchNote ?? factory.blueprintVersion)
+    )
+  ).when(
+    family !== null,
+    (el) => el.child(
+      h_flex2().w_full().px(12).py(7).bg(t.familyFill).border(1).border_color(t.familyHighlight).items_center().justify_between().child(
+        div2().text_size(12.5).font_semibold().text_color(t.familyHighlight).truncate().child(
+          `⑂ Family filter · Parent #${family?.epicNumber ?? ""} (${family?.childIssueIds.length ?? 0} children highlighted; unrelated work dimmed)`
+        )
+      ).child(
+        div2().id("clear-family-filter").px(8).py(3).bg(t.panelDenseBg).border(1).border_color(t.familyHighlight).text_size(11.5).text_color(t.text).cursor_pointer().hover((s) => s.bg(t.hoverBg)).on_click((_e, cx) => handlers.onClearFamily(cx)).child("Clear family")
+      )
+    )
+  ).child(
+    h_flex2().w_full().items_start().gap(16).child(
+      renderProductionColumn(
+        t,
+        factory,
+        fIdx,
+        "Carving & Dependencies",
+        phasesByCol("carving"),
+        selection,
+        collapsedPhases,
+        family,
+        familyCardIds,
+        nowMs,
+        handlers,
+        1
+      )
+    ).child(
+      renderProductionColumn(
+        t,
+        factory,
+        fIdx,
+        "Main Delivery Path (Top -> Bottom)",
+        phasesByCol("delivery"),
+        selection,
+        collapsedPhases,
+        family,
+        familyCardIds,
+        nowMs,
+        handlers,
+        1.35
+      )
+    ).child(
+      renderProductionColumn(
+        t,
+        factory,
+        fIdx,
+        "Decisions, Recovery & Holds",
+        phasesByCol("decisions"),
+        selection,
+        collapsedPhases,
+        family,
+        familyCardIds,
+        nowMs,
+        handlers,
+        1
+      )
+    )
+  ).when(
+    unclassifiedCards.length > 0,
+    (el) => el.child(hairlineH(t)).child(
+      v_flex2().w_full().bg(t.panelBg).border(unclassifiedSelected ? 2 : 1).border_color(unclassifiedSelected ? t.cyan : t.blocked).p(10).gap(8).child(
+        h_flex2().w_full().items_center().justify_between().child(
+          div2().text_size(12).font_semibold().text_color(t.blocked).child(
+            `STATION: UNCLASSIFIED · ${unclassifiedCards.length} cards with no status or phase`
+          )
+        ).child(
+          div2().id("select-unclassified-tray").px(8).py(2).border(1).border_color(unclassifiedSelected ? t.cyan : t.hairline).text_size(11).text_color(unclassifiedSelected ? t.cyan : t.textMuted).cursor_pointer().hover((s) => s.border_color(t.borderStrong).text_color(t.text)).on_click((_e, cx) => handlers.onSelectUnclassified(factory.id, cx)).child("Inspect tray")
+        )
+      ).child(
+        h_flex2().w_full().flex_wrap().gap(6).children(
+          unclassifiedShown.map((card) => {
+            const inFamily = familyCardIds?.has(card.id) ?? false;
+            return issueGlyphChip(t, card, {
+              highlighted: inFamily,
+              dimmed: familyCardIds !== null && !inFamily,
+              selected: selectedCardId === card.id,
+              onClick: (cx) => handlers.onSelectIssue(factory.id, card.id, null, cx)
+            });
+          })
+        ).when(
+          unclassifiedRemainder > 0,
+          (rem) => rem.child(
+            div2().px(5).h(20).flex().items_center().bg(t.panelDenseBg).border(1).border_color(t.hairline).text_size(11).text_color(t.textMuted).child(`+${unclassifiedRemainder}`)
+          )
+        )
+      )
+    )
+  );
+}
+function renderProductionColumn(t, factory, fIdx, heading, phases, selection, collapsedPhases, family, familyCardIds, nowMs, handlers, flexWeight) {
+  return v_flex2().flex_1().min_w(flexWeight > 1.1 ? 300 : 220).gap(12).child(sectionEyebrow(t, heading)).children(
+    phases.map(
+      (phase) => renderPhaseBlock(
+        t,
+        factory,
+        fIdx,
+        phase,
+        selection,
+        collapsedPhases.has(phase.id),
+        family,
+        familyCardIds,
+        nowMs,
+        handlers
+      )
+    )
+  );
+}
+function renderPhaseBlock(t, factory, fIdx, phase, selection, collapsed, family, familyCardIds, nowMs, handlers) {
+  const stations = [];
+  for (const id of phase.stationIds) {
+    const st = fIdx?.stationById.get(id);
+    if (st !== void 0) {
+      stations.push(st);
+    }
+  }
+  let phaseTotal = 0;
+  for (const st of stations) {
+    phaseTotal += st.cardIds.length;
+  }
+  return v_flex2().w_full().bg(t.panelBg).border_t(1).border_color(t.hairline).px(8).py(7).gap(7).child(
+    h_flex2().id(`phase-toggle-${phase.id}`).w_full().items_center().justify_between().cursor_pointer().hover((s) => s.text_color(t.text)).on_click((_e, cx) => handlers.onTogglePhase(phase.id, cx)).child(
+      h_flex2().items_center().gap(6).child(
+        div2().text_size(11).text_color(t.textDim).child(collapsed ? "▸" : "▾")
+      ).child(div2().text_size(12).font_semibold().text_color(t.textMuted).child(phase.label))
+    ).child(div2().text_size(11.5).font_semibold().text_color(t.text).child(String(phaseTotal)))
+  ).when(
+    !collapsed,
+    (el) => el.children(
+      stations.map(
+        (st) => renderStationCard(
+          t,
+          factory,
+          fIdx,
+          st,
+          selection,
+          family,
+          familyCardIds,
+          nowMs,
+          handlers
+        )
+      )
+    )
+  );
+}
+function renderStationCard(t, factory, fIdx, station, selection, family, familyCardIds, nowMs, handlers) {
+  const selectedCardId = selection.kind === "card" ? selection.cardId : null;
+  const view = stationView(factory, station, {
+    family,
+    selectedCardId,
+    limit: MAX_GLYPHS_PER_STATION,
+    ...fIdx !== void 0 ? { cardsByStation: fIdx.cardsByStation } : {}
+  });
+  const selected = selection.kind === "station" && selection.stationId === station.id;
+  const empty = view.cards.length === 0;
+  const unavailable = station.presence === "blueprint-only";
+  const boardOnly = station.presence === "board-only";
+  const parked = station.role === "parked";
+  const familyMatchBadge = family !== null && (view.familyCount > 0 || view.hasParent) ? view.hasParent && view.familyCount > 0 ? `parent + ${view.familyCount}/${view.cards.length}` : view.hasParent ? "parent" : `${view.familyCount} of ${view.cards.length}` : null;
+  const borderColor = selected ? t.cyan : familyMatchBadge !== null ? t.familyHighlight : parked ? t.hairline : station.role === "decision" && !empty ? t.blocked : station.role === "dlq" && !empty ? t.error : t.hairline;
+  const countColor = unavailable || parked ? t.textDim : station.role === "decision" && !empty ? t.blocked : station.role === "dlq" && !empty ? t.error : t.text;
+  const placedAgo = formatAgeAgo(station.oldestPlacedAtMs, nowMs);
+  return v_flex2().id(`station-${station.id}`).w_full().p(8).gap(6).bg(unavailable ? t.canvasBg : empty || parked ? t.panelBg : t.cardBg).border(selected ? 2 : 1).border_color(borderColor).when(empty && !unavailable && !selected, (el) => el.opacity(0.62)).when(unavailable, (el) => el.opacity(0.48)).when(
+    parked && !empty && !unavailable && !selected && familyMatchBadge === null,
+    (el) => el.opacity(0.75)
+  ).cursor_pointer().hover((s) => s.border_color(selected ? t.cyan : t.borderStrong).bg(t.hoverBg)).on_click((_e, cx) => handlers.onSelectStation(factory.id, station.id, cx)).child(
+    h_flex2().w_full().items_center().justify_between().gap(6).child(
+      h_flex2().items_center().gap(6).min_w(0).child(div2().text_size(10.5).text_color(t.textDim).child(station.code)).child(
+        div2().text_size(12.5).font_semibold().text_color(unavailable || parked ? t.textDim : t.text).truncate().child(station.label)
+      ).when(
+        boardOnly,
+        (b) => b.child(
+          div2().flex_none().px(4).py(1).border(1).border_color(t.hairline).text_size(10).text_color(t.textMuted).child("board-only")
+        )
+      )
+    ).child(
+      h_flex2().items_center().gap(6).flex_none().when(
+        familyMatchBadge !== null,
+        (b) => b.child(
+          div2().px(5).py(1).bg(t.familyFill).border(1).border_color(t.familyHighlight).text_size(10.5).font_semibold().text_color(t.familyHighlight).child(familyMatchBadge ?? "")
+        )
+      ).child(
+        div2().text_size(unavailable ? 11 : 13).font_semibold().text_color(countColor).child(unavailable ? "Unavailable" : String(view.cards.length))
+      )
+    )
+  ).when(
+    unavailable,
+    (el) => el.child(
+      div2().text_size(11).text_color(t.textDim).child("Unavailable on this board version")
+    )
+  ).when(
+    !unavailable && empty,
+    (el) => el.child(div2().text_size(11).text_color(t.textDim).child("Empty"))
+  ).when(
+    !(unavailable || empty),
+    (el) => el.child(
+      h_flex2().w_full().flex_wrap().gap(4).children(
+        view.shown.map((card) => {
+          const inFamily = familyCardIds?.has(card.id) ?? false;
+          return issueGlyphChip(t, card, {
+            highlighted: inFamily,
+            dimmed: familyCardIds !== null && !inFamily,
+            selected: selectedCardId === card.id,
+            onClick: (cx) => handlers.onSelectIssue(factory.id, card.id, station.id, cx)
+          });
+        })
+      ).when(
+        view.remainder > 0,
+        (rem) => rem.child(
+          div2().px(5).h(20).flex().items_center().bg(t.panelDenseBg).border(1).border_color(t.hairline).text_size(11).text_color(t.textMuted).child(`+${view.remainder}`)
+        )
+      )
+    )
+  ).when(
+    !unavailable && (placedAgo !== null || view.discrepancies > 0),
+    (el) => el.child(
+      h_flex2().w_full().justify_between().text_size(10.5).child(
+        div2().text_color(t.textDim).child(placedAgo !== null ? `placed ${placedAgo}` : "")
+      ).when(
+        view.discrepancies > 0,
+        (d) => d.child(div2().text_color(t.blocked).child(`${view.discrepancies} closed in tracker`))
+      )
+    )
+  );
+}
+
+// src/mods/spaces-plus/ui/inspector.ts
+import { h_flex as h_flex3, Input, v_flex as v_flex3 } from "gpui-base";
+import { div as div3, svg as svg2 } from "gpui-kit";
+function renderInspector(props2) {
+  const { t, selection, snapshot, index, handlers } = props2;
+  const resolved = resolveSelection(selection, snapshot, index);
+  switch (resolved.kind) {
+    case "none":
+      return null;
+    case "gone":
+      return inspectorFrame(
+        t,
+        `${resolved.what} unavailable`,
+        "No longer present",
+        handlers.onCloseInspector,
+        [
+          div3().text_size(13.5).text_color(t.textMuted).child(
+            `This ${resolved.what.toLowerCase()} is no longer present in the current snapshot.`
+          )
+        ]
+      );
+    case "machine":
+      return renderMachineInspector(props2, resolved.machine);
+    case "system":
+      return renderSystemInspector(props2, resolved.system);
+    case "body":
+      return renderPlanetInspector(props2, resolved.body);
+    case "exchange":
+      return renderExchangeInspector(props2, resolved.exchange);
+    case "workstation":
+      return renderWorkstationInspector(props2, resolved.workstation);
+    case "station":
+      return renderStationInspector(
+        props2,
+        resolved.factory,
+        resolved.factoryIndex,
+        resolved.station,
+        resolved.cards,
+        resolved.unclassified
+      );
+    case "unclassified":
+      return renderStationInspector(
+        props2,
+        resolved.factory,
+        resolved.factoryIndex,
+        null,
+        resolved.cards,
+        true
+      );
+    case "card":
+      return renderIssueInspector(
+        props2,
+        resolved.factory,
+        resolved.factoryIndex,
+        resolved.card,
+        resolved.fromStation
+      );
+    case "attention":
+      return renderNeedsYouInspector(props2, resolved.items);
+    case "event":
+      return renderEventInspector(props2, resolved.event);
+  }
+}
+function iconActionButton(t, options) {
+  const disabled = options.disabled ?? false;
+  const active = options.active ?? false;
+  const danger = options.danger ?? false;
+  const borderColor = disabled ? t.hairline : active ? t.cyan : danger ? t.blocked : t.hairline;
+  const textColor = disabled ? t.textDim : active ? t.cyan : danger ? t.blocked : t.text;
+  const bgColor = disabled ? t.panelBg : active ? t.cyanFill : danger ? t.blockedFill : t.cardBg;
+  return h_flex3().id(options.id).flex_1().h(32).px(6).gap(5).items_center().justify_center().bg(bgColor).border(1).border_color(borderColor).text_size(12).font_medium().text_color(textColor).when(Boolean(options.tooltip), (el) => el.tooltip(options.tooltip ?? "")).when(
+    !disabled,
+    (el) => el.cursor_pointer().hover(
+      (s) => active ? s.bg(t.cyanFill) : danger ? s.bg(t.blockedFill).border_color(t.blocked) : s.bg(t.hoverBg).border_color(t.borderStrong)
+    ).on_click((_e, cx) => {
+      cx.stop_propagation();
+      options.onClick(cx);
+    })
+  ).when(disabled, (el) => el.opacity(0.45)).child(svg2(options.icon).size(15).flex_none().text_color(textColor)).child(options.label);
+}
+function blockedKindBadge(t, kind) {
+  return div3().px(6).py(1).border(1).border_color(t.blocked).text_size(10.5).font_semibold().text_color(t.blocked).child(kind.toUpperCase());
+}
+function inspectorFrame(t, title, subtitle, onClose, body, footer) {
+  return v_flex3().w(372).h_full().flex_none().bg(t.panelDenseBg).border_l(1).border_color(t.hairline).child(
+    h_flex3().w_full().px(16).py(13).items_start().justify_between().gap(10).child(
+      v_flex3().flex_1().min_w(0).gap(3).child(div3().text_size(17).font_semibold().text_color(t.text).truncate().child(title)).child(div3().text_size(12).text_color(t.textDim).truncate().child(subtitle))
+    ).child(
+      h_flex3().id("inspector-close").w(28).h(28).items_center().justify_center().cursor_pointer().tooltip("Close inspector (Esc)").hover((s) => s.bg(t.hoverBg)).on_click((_e, cx) => onClose(cx)).child(svg2(ICONS.close).size(15).flex_none().text_color(t.textMuted))
+    )
+  ).child(hairlineH(t)).child(v_flex3().w_full().flex_1().min_h(0).overflow_y_scrollbar().p(16).gap(14).children(body)).when(
+    footer !== void 0,
+    (el) => el.child(hairlineH(t)).child(
+      div3().w_full().p(12).bg(t.panelBg).child(footer ?? div3())
+    )
+  );
+}
+function kvRow(t, label, value, muted = false) {
+  return h_flex3().w_full().justify_between().gap(12).text_size(12).child(div3().flex_none().text_color(t.textDim).child(label)).child(
+    div3().text_color(muted ? t.textDim : t.textMuted).truncate().child(value)
+  );
+}
+function renderPlanetInspector(props2, planet) {
+  const { t, snapshot, index, isReplay, nowMs, handlers } = props2;
+  const isZoomed = props2.isZoomed ?? false;
+  const moons = index.moonsByParent.get(planet.id) ?? [];
+  const parent = planet.parentId !== null ? index.bodyById.get(planet.parentId) ?? null : null;
+  const ws = planet.workstationId !== null ? index.workstationById.get(planet.workstationId) ?? null : null;
+  const recentExchanges = snapshot.exchanges.filter(
+    (ex) => ex.fromId === planet.id || ex.toId === planet.id
+  );
+  const isDemo = snapshot.mode === "demo";
+  const assistDisabled = isReplay || isDemo;
+  const focusDisabled = isDemo || planet.paneId === null;
+  const hasRelatedWork = parent !== null || moons.length > 0 || planet.processes.length > 0 || planet.cardNumber !== null && planet.factoryId !== null || ws !== null || recentExchanges.length > 0;
+  const lastActionAgo = formatAgeAgo(planet.lastActionAtMs, nowMs);
+  const lastActionLabel = lastActionAgo !== null ? `Last action (${lastActionAgo}): ${planet.lastAction ?? ""}` : `Last action: ${planet.lastAction ?? ""}`;
+  const body = [
+    // Identity & Status (open flow, no heavy outer card box)
+    v_flex3().gap(8).child(
+      h_flex3().w_full().items_center().justify_between().child(
+        statusBadge(t, planet.status, {
+          ...planet.sinceMs !== null ? { suffix: formatAgeLabel(planet.sinceMs, nowMs, planet.sinceSource) } : {}
+        })
+      ).when(
+        !isZoomed,
+        (el) => el.child(
+          h_flex3().id("insp-zoom-planet").h(26).px(9).items_center().border(1).border_color(t.hairline).text_size(12).text_color(t.text).cursor_pointer().hover((s) => s.bg(t.hoverBg).border_color(t.borderStrong)).on_click((_e, cx) => handlers.onZoomPlanet(planet.id, cx)).child("Zoom")
+        )
+      )
+    ).child(
+      v_flex3().gap(6).pt(2).child(kvRow(t, "Software", planet.software ?? "Unknown", planet.software === null)).child(kvRow(t, "Model", formatModel(planet), planet.modelName === null)).child(
+        kvRow(
+          t,
+          "Account",
+          planet.account ? `${planet.account}${planet.accountInferred ? " (inferred)" : ""}` : "Unknown",
+          planet.account === null
+        )
+      ).child(kvRow(t, "Location", formatLocation(planet))).when(planet.cwd !== null, (el) => el.child(kvRow(t, "Directory", planet.cwd ?? "")))
+    ),
+    hairlineH(t),
+    // Now: blocked request callout first when blocked; currentTask distinct from terminal title
+    v_flex3().gap(8).child(sectionEyebrow(t, "Now")).when(
+      planet.status === "blocked",
+      (el) => el.child(
+        v_flex3().p(10).gap(6).bg(t.blockedFill).border_l(2).border_color(t.blocked).child(
+          h_flex3().w_full().items_center().justify_between().gap(8).child(
+            h_flex3().items_center().gap(6).child(svg2(ICONS.attention).size(15).flex_none().text_color(t.blocked)).child(
+              div3().text_size(11.5).font_semibold().text_color(t.blocked).child("NEEDS YOU")
+            )
+          ).when(
+            planet.blockedKind !== null,
+            (badgeEl) => badgeEl.child(blockedKindBadge(t, planet.blockedKind ?? "question"))
+          )
+        ).child(
+          div3().text_size(14).text_color(planet.blockedRequest !== null ? t.text : t.textMuted).child(messageLine(planet.blockedRequest, "No message reported"))
+        )
+      )
+    ).child(
+      div3().text_size(14).text_color(planet.currentTask !== null ? t.text : t.textDim).child(messageLine(planet.currentTask, "No status message reported"))
+    ).when(planet.title !== null, (el) => el.child(kvRow(t, "Title", planet.title ?? ""))).when(
+      planet.lastAction !== null,
+      (el) => el.child(div3().text_size(12).text_color(t.textMuted).child(lastActionLabel))
+    ),
+    hairlineH(t),
+    // Resources
+    v_flex3().gap(8).child(sectionEyebrow(t, "Resources")).child(contextMeter(t, planet.contextUsed, planet.contextCapacity, false)).child(kvRow(t, "Token rate", planet.rateLabel ?? "Unknown", planet.rateLabel === null)).child(
+      kvRow(t, "Model size", planet.modelSizeLabel ?? "Unknown", planet.modelSizeLabel === null)
+    )
+  ];
+  if (hasRelatedWork) {
+    body.push(
+      hairlineH(t),
+      v_flex3().gap(8).child(sectionEyebrow(t, "Related Work")).when(
+        parent !== null,
+        (el) => el.child(
+          h_flex3().id("insp-parent-link").px(8).py(7).justify_between().items_center().bg(t.cardBg).cursor_pointer().hover((s) => s.bg(t.hoverBg)).on_click((_e, cx) => {
+            if (parent) handlers.onSelectPlanet(parent.id, cx);
+          }).child(
+            div3().text_size(12.5).text_color(t.text).truncate().child(`Parent · ${parent?.label ?? ""}`)
+          ).child(div3().flex_none().text_size(12).text_color(t.textMuted).child("Inspect"))
+        )
+      ).children(
+        moons.map(
+          (m) => h_flex3().id(`insp-moon-${m.id}`).px(8).py(7).justify_between().items_center().bg(t.cardBg).when(m.status === "blocked", (mEl) => mEl.border_l(2).border_color(t.blocked)).cursor_pointer().hover((s) => s.bg(t.hoverBg)).on_click((_e, cx) => handlers.onSelectPlanet(m.id, cx)).child(div3().text_size(12.5).font_medium().text_color(t.text).child(bodyLabel(m))).child(statusBadge(t, m.status, { compact: true }))
+        )
+      ).when(
+        planet.processes.length > 0,
+        (el) => el.child(
+          v_flex3().gap(5).pt(2).child(sectionEyebrow(t, "Processes (Non-Agent)", String(planet.processes.length))).children(
+            planet.processes.map(
+              (proc) => v_flex3().px(8).py(6).gap(2).bg(t.cardBg).child(
+                h_flex3().w_full().justify_between().gap(8).child(
+                  div3().text_size(12.5).font_medium().text_color(t.text).truncate().child(proc.label)
+                ).child(
+                  div3().flex_none().text_size(11.5).text_color(t.textDim).child(proc.address)
+                )
+              ).when(
+                proc.cwd !== null && proc.cwd.length > 0,
+                (cwdEl) => cwdEl.child(
+                  div3().text_size(11.5).text_color(t.textMuted).truncate().child(proc.cwd ?? "")
+                )
+              )
+            )
+          )
+        )
+      ).when(
+        planet.cardNumber !== null && planet.factoryId !== null,
+        (el) => el.child(
+          h_flex3().id("insp-issue-link").px(8).py(7).justify_between().items_center().bg(t.cardBg).border_l(2).border_color(t.familyHighlight).cursor_pointer().hover((s) => s.bg(t.hoverBg)).on_click((_e, cx) => {
+            if (planet.factoryId && planet.cardNumber !== null) {
+              handlers.onJumpToIssue(planet.factoryId, planet.cardNumber, cx);
+            }
+          }).child(
+            div3().text_size(12.5).text_color(t.familyHighlight).truncate().child(
+              `Factory ${formatCardNumber(planet.cardNumber)} · ${planet.cardTitle ?? ""}`
+            )
+          ).child(div3().flex_none().text_size(12).text_color(t.textMuted).child("Open"))
+        )
+      ).when(
+        ws !== null,
+        (el) => el.child(
+          h_flex3().id("insp-ws-link").px(8).py(7).justify_between().items_center().bg(t.cardBg).cursor_pointer().hover((s) => s.bg(t.hoverBg)).on_click((_e, cx) => {
+            if (ws) handlers.onSelectWorkstation(ws.id, cx);
+          }).child(
+            div3().text_size(12.5).text_color(t.textMuted).truncate().child(`Worktree · ${ws?.branch ?? ws?.path ?? ""}`)
+          ).child(div3().flex_none().text_size(12).text_color(t.textMuted).child("Details"))
+        )
+      ).children(
+        recentExchanges.slice(0, 2).map((ex) => {
+          const exAgo = formatAgeAgo(ex.atMs, nowMs);
+          return v_flex3().id(`insp-ex-${ex.id}`).px(8).py(7).gap(3).bg(t.cardBg).cursor_pointer().hover((s) => s.bg(t.hoverBg)).on_click((_e, cx) => handlers.onSelectExchange(ex.id, cx)).child(
+            div3().text_size(11.5).text_color(t.textDim).child(`${ex.fromLabel} -> ${ex.toLabel}${exAgo !== null ? ` · ${exAgo}` : ""}`)
+          ).child(div3().text_size(12.5).text_color(t.textMuted).truncate().child(ex.summary));
+        })
+      )
+    );
+  }
+  if (planet.history.length > 0) {
+    body.push(
+      hairlineH(t),
+      v_flex3().gap(8).child(sectionEyebrow(t, "History", String(planet.history.length))).children(
+        planet.history.map(
+          (h) => v_flex3().gap(2).py(3).child(
+            h_flex3().justify_between().text_size(11).child(div3().text_color(t.textDim).child(h.source)).child(div3().text_color(t.textDim).child(formatClock(h.atMs)))
+          ).child(div3().text_size(12.5).text_color(t.textMuted).child(h.summary))
+        )
+      )
+    );
+  }
+  const footer = h_flex3().w_full().gap(6).child(
+    iconActionButton(t, {
+      id: "act-peek",
+      icon: ICONS.peek,
+      label: "Peek",
+      disabled: isDemo,
+      tooltip: isDemo ? "Unavailable in synthetic demo mode" : "Temporarily peek at this live terminal",
+      onClick: (cx) => handlers.onPeekAgent(planet, cx)
+    })
+  ).child(
+    iconActionButton(t, {
+      id: "act-assist",
+      icon: ICONS.assist,
+      label: "Assist",
+      danger: planet.status === "blocked",
+      disabled: assistDisabled,
+      tooltip: isReplay ? "Return to Live before assisting a terminal" : isDemo ? "Unavailable in synthetic demo mode" : "Open live terminal window over scene to respond",
+      onClick: (cx) => handlers.onAssistAgent(planet, cx)
+    })
+  ).child(
+    iconActionButton(t, {
+      id: "act-focus",
+      icon: ICONS.focus,
+      label: "Focus",
+      disabled: focusDisabled,
+      tooltip: isDemo ? "Unavailable in synthetic demo mode" : planet.paneId === null ? "Moon has no pane; use Peek or Assist" : "Focus this agent in its workspace",
+      onClick: (cx) => handlers.onFocusAgent(planet, cx)
+    })
+  ).child(
+    iconActionButton(t, {
+      id: "act-pin",
+      icon: ICONS.pin,
+      label: planet.pinned ? "Unpin" : "Pin",
+      active: planet.pinned,
+      disabled: isDemo,
+      tooltip: isDemo ? "Unavailable in synthetic demo mode" : "Pin agent to top of agent lists",
+      onClick: (cx) => handlers.onTogglePinAgent(planet, cx)
+    })
+  );
+  return inspectorFrame(
+    t,
+    bodyLabel(planet),
+    `${formatRoleHeading(planet.role)} · ${planet.address}`,
+    handlers.onCloseInspector,
+    body,
+    footer
+  );
+}
+function renderMachineInspector(props2, machine) {
+  const { t, index, nowMs, handlers } = props2;
+  const systems = index.systemsByMachine.get(machine.id) ?? [];
+  const connLabel = formatConnection(machine.connection, machine.lastSeenMs, nowMs);
+  const connMuted = machine.connection !== "connected";
+  const body = [
+    v_flex3().gap(6).child(kvRow(t, "Connection", connLabel, connMuted)).child(kvRow(t, "Working agents", String(machine.workingCount))).child(kvRow(t, "Needs you", String(machine.attentionCount))).child(kvRow(t, "GPU", machine.gpuUtilization ?? "Unknown", machine.gpuUtilization === null)),
+    hairlineH(t),
+    v_flex3().gap(6).child(sectionEyebrow(t, "Systems on Machine", String(systems.length))).children(
+      systems.map(
+        (sys) => h_flex3().id(`insp-m-sys-${sys.id}`).px(8).py(8).justify_between().items_center().bg(t.cardBg).when(sys.attentionCount > 0, (el) => el.border_l(2).border_color(t.blocked)).cursor_pointer().hover((s) => s.bg(t.hoverBg)).on_click((_e, cx) => handlers.onZoomSystem(sys.id, cx)).child(
+          v_flex3().min_w(0).gap(2).child(
+            div3().text_size(13).font_semibold().text_color(t.text).truncate().child(sys.name)
+          ).child(
+            div3().text_size(11.5).text_color(t.textDim).truncate().child(sys.recentActivity ?? "Quiet")
+          )
+        ).child(div3().flex_none().text_size(12).text_color(t.textMuted).child("Open"))
+      )
+    )
+  ];
+  const footer = actionButton(t, {
+    id: "insp-zoom-machine",
+    label: "View machine",
+    onClick: (cx) => handlers.onZoomMachine(machine.id, cx)
+  });
+  return inspectorFrame(
+    t,
+    machine.displayName,
+    `Machine · ${systems.length} ${systems.length === 1 ? "system" : "systems"}`,
+    handlers.onCloseInspector,
+    body,
+    footer
+  );
+}
+function renderSystemInspector(props2, sys) {
+  const { t, index, handlers } = props2;
+  const peers = index.peersBySystem.get(sys.id) ?? [];
+  const body = [
+    v_flex3().gap(6).child(kvRow(t, "Machine", sys.machineName)).child(kvRow(t, "Folder", sys.folder ?? "Unknown", sys.folder === null)).child(kvRow(t, "Branch", sys.branch ?? "none", sys.branch === null)).child(kvRow(t, "Moons", String(sys.moonCount))),
+    hairlineH(t),
+    v_flex3().gap(6).child(sectionEyebrow(t, "Planets", String(peers.length))).children(
+      peers.map(
+        (p) => h_flex3().id(`insp-s-peer-${p.id}`).px(8).py(8).justify_between().items_center().bg(t.cardBg).when(p.status === "blocked", (el) => el.border_l(2).border_color(t.blocked)).cursor_pointer().hover((s) => s.bg(t.hoverBg)).on_click((_e, cx) => handlers.onSelectPlanet(p.id, cx)).child(
+          v_flex3().min_w(0).gap(2).child(
+            div3().text_size(13).font_semibold().text_color(t.text).truncate().child(p.label)
+          ).child(div3().text_size(11.5).text_color(t.textDim).truncate().child(p.address))
+        ).child(statusBadge(t, p.status, { compact: true }))
+      )
+    )
+  ];
+  const footer = actionButton(t, {
+    id: "insp-zoom-sys",
+    label: "Open system",
+    onClick: (cx) => handlers.onZoomSystem(sys.id, cx)
+  });
+  return inspectorFrame(
+    t,
+    sys.name,
+    `System · ${sys.machineName}`,
+    handlers.onCloseInspector,
+    body,
+    footer
+  );
+}
+function renderExchangeInspector(props2, ex) {
+  const { t, nowMs, handlers } = props2;
+  const obsAgo = formatAgeAgo(ex.atMs, nowMs);
+  const obsText = obsAgo !== null ? `${formatClock(ex.atMs)} (${obsAgo})` : formatClock(ex.atMs);
+  const body = [
+    v_flex3().gap(6).child(kvRow(t, "From", ex.fromLabel)).child(kvRow(t, "To", ex.toLabel)).child(kvRow(t, "Observed", obsText)),
+    hairlineH(t),
+    v_flex3().gap(6).child(sectionEyebrow(t, "Summary")).child(div3().text_size(14).text_color(t.text).child(ex.summary)),
+    hairlineH(t),
+    v_flex3().gap(6).child(sectionEyebrow(t, "Payload")).child(
+      div3().text_size(13).text_color(ex.body ? t.textMuted : t.textDim).child(ex.body ?? "Message body not retained under current recording policy.")
+    )
+  ];
+  const footer = h_flex3().w_full().gap(6).child(
+    actionButton(t, {
+      id: "ex-goto-from",
+      label: "Sender",
+      onClick: (cx) => handlers.onSelectPlanet(ex.fromId, cx)
+    })
+  ).child(
+    actionButton(t, {
+      id: "ex-goto-to",
+      label: "Recipient",
+      onClick: (cx) => handlers.onSelectPlanet(ex.toId, cx)
+    })
+  );
+  return inspectorFrame(
+    t,
+    "Observed Shuttle",
+    `${ex.fromLabel} -> ${ex.toLabel}`,
+    handlers.onCloseInspector,
+    body,
+    footer
+  );
+}
+function renderWorkstationInspector(props2, ws) {
+  const { t, index, handlers } = props2;
+  const associated = [];
+  for (const id of ws.bodyIds) {
+    const b = index.bodyById.get(id);
+    if (b !== void 0) associated.push(b);
+  }
+  const conflictsLabel = ws.hasConflicts === null ? "Unknown" : ws.hasConflicts ? "Yes" : "None";
+  const body = [
+    v_flex3().gap(6).child(kvRow(t, "Machine", ws.machineName)).child(kvRow(t, "Repository", ws.repository)).child(kvRow(t, "Path", ws.path)).child(kvRow(t, "Branch", ws.branch ?? "detached", ws.branch === null)).child(kvRow(t, "Revision", ws.revision ?? "Unknown", ws.revision === null)).child(
+      kvRow(
+        t,
+        "Changed files",
+        ws.changedFiles !== null ? String(ws.changedFiles) : "Unknown",
+        ws.changedFiles === null
+      )
+    ).child(kvRow(t, "Conflicts", conflictsLabel, ws.hasConflicts === null)),
+    hairlineH(t),
+    v_flex3().gap(6).child(sectionEyebrow(t, "Active Processes (Non-Agent)", String(ws.activeProcesses.length))).children(
+      ws.activeProcesses.length > 0 ? ws.activeProcesses.map(
+        (proc) => div3().px(8).py(6).bg(t.cardBg).text_size(12).text_color(t.textMuted).child(proc)
+      ) : [
+        div3().text_size(12).text_color(t.textDim).child("No background build processes observed")
+      ]
+    ),
+    hairlineH(t),
+    v_flex3().gap(6).child(sectionEyebrow(t, "Associated Agents", String(associated.length))).children(
+      associated.map(
+        (p) => h_flex3().id(`ws-agent-${p.id}`).px(8).py(7).justify_between().items_center().bg(t.cardBg).cursor_pointer().hover((s) => s.bg(t.hoverBg)).on_click((_e, cx) => handlers.onSelectPlanet(p.id, cx)).child(div3().text_size(12.5).font_medium().text_color(t.text).child(bodyLabel(p))).child(statusBadge(t, p.status, { compact: true }))
+      )
+    )
+  ];
+  return inspectorFrame(
+    t,
+    ws.repository,
+    `Workstation · ${ws.branch ?? "detached"}`,
+    handlers.onCloseInspector,
+    body
+  );
+}
+function renderStationInspector(props2, factory, factoryIndex, station, allLaneCards, isUnclassified) {
+  const { t, laneFilter, laneSearchInput, familyEpicNumber, nowMs, handlers } = props2;
+  const filtered = filterLane(allLaneCards, laneFilter, factoryIndex.cardSearchText);
+  const family = familyEpicNumber !== null ? computeFamily(factory, familyEpicNumber) : null;
+  const familyIdSet = family !== null ? /* @__PURE__ */ new Set([
+    ...family.parentIssueId !== null ? [family.parentIssueId] : [],
+    ...family.childIssueIds
+  ]) : null;
+  const body = [];
+  if (station) {
+    const presenceNote = formatPresenceNote(station.presence);
+    if (presenceNote !== null) {
+      body.push(
+        v_flex3().p(10).gap(4).bg(station.presence === "board-only" ? t.blockedFill : t.cardBg).border_l(2).border_color(station.presence === "board-only" ? t.blocked : t.borderStrong).child(
+          div3().text_size(11).font_semibold().text_color(station.presence === "board-only" ? t.blocked : t.textMuted).child(presenceNote.title)
+        ).child(div3().text_size(12.5).text_color(t.text).child(presenceNote.detail))
+      );
+    }
+  }
+  body.push(
+    v_flex3().gap(6).child(
+      sectionEyebrow(t, "Station Queue", `${filtered.length} of ${allLaneCards.length} shown`)
+    ).child(
+      div3().w_full().px(9).py(6).bg(t.cardBg).border(1).border_color(t.borderStrong).text_size(12.5).text_color(t.text).child(Input.new(laneSearchInput))
+    )
+  );
+  if (station) {
+    const flowKnown = station.metrics.arrivals !== null && station.metrics.departures !== null;
+    body.push(
+      v_flex3().gap(5).child(
+        kvRow(
+          t,
+          "Flow (arr / exit)",
+          flowKnown ? `${station.metrics.arrivals} / ${station.metrics.departures}` : "Unknown",
+          !flowKnown
+        )
+      ).child(
+        kvRow(
+          t,
+          "Retries",
+          station.metrics.retries !== null ? String(station.metrics.retries) : "Unknown",
+          station.metrics.retries === null
+        )
+      ).child(
+        kvRow(
+          t,
+          "Wait share",
+          station.metrics.waitingShare ?? "Unknown",
+          station.metrics.waitingShare === null
+        )
+      )
+    );
+    if (station.exits.length > 0) {
+      body.push(
+        hairlineH(t),
+        v_flex3().gap(5).child(sectionEyebrow(t, "Legal Exits (Blueprint)")).children(
+          station.exits.map(
+            (ex) => h_flex3().py(3).justify_between().gap(8).text_size(12).child(div3().text_color(t.text).child(`-> ${ex.label}`)).child(div3().text_color(t.textDim).truncate().child(ex.condition))
+          )
+        )
+      );
+    }
+  }
+  const fromStationId = station?.id ?? null;
+  const emptyLaneText = station?.presence === "blueprint-only" ? "Unavailable on this board." : "No cards match the filter.";
+  body.push(
+    hairlineH(t),
+    v_flex3().gap(6).children(
+      filtered.length > 0 ? filtered.map((card) => {
+        const meta = ISSUE_GLYPH_META[card.kind];
+        const inFamily = familyIdSet?.has(card.id) ?? false;
+        const dimmed = familyIdSet !== null && !inFamily;
+        const hasDiscrepancy = card.discrepancy !== null;
+        return v_flex3().id(`lane-row-${card.id}`).px(9).py(8).gap(3).bg(inFamily ? t.familyFill : t.cardBg).when(inFamily, (el) => el.border_l(2).border_color(t.familyHighlight)).when(
+          !inFamily && (hasDiscrepancy || card.urgent),
+          (el) => el.border_l(2).border_color(t.blocked)
+        ).when(dimmed, (el) => el.opacity(0.42)).cursor_pointer().hover((s) => s.bg(t.hoverBg)).on_click(
+          (_e, cx) => handlers.onSelectIssue(factory.id, card.id, fromStationId, cx)
+        ).child(
+          h_flex3().w_full().items_center().justify_between().gap(6).child(
+            h_flex3().items_center().gap(6).min_w(0).child(div3().text_size(12).text_color(meta.color(t)).child(meta.glyph)).child(
+              div3().flex_none().text_size(12).font_semibold().text_color(t.textMuted).child(formatCardNumber(card.number))
+            ).child(div3().text_size(13).text_color(t.text).truncate().child(card.title))
+          ).when(
+            card.placedAtMs !== null,
+            (w) => w.child(
+              div3().flex_none().text_size(11).text_color(t.textDim).child(`Placed ${formatAgeLabel(card.placedAtMs, nowMs)}`)
+            )
+          )
+        ).when(
+          card.waitReason !== null || hasDiscrepancy,
+          (w) => w.child(
+            div3().text_size(11.5).text_color(hasDiscrepancy ? t.blocked : t.textDim).truncate().child(card.waitReason ?? "Board discrepancy")
+          )
+        );
+      }) : [div3().text_size(12.5).text_color(t.textDim).child(emptyLaneText)]
+    )
+  );
+  const subtitle = station?.presence === "blueprint-only" ? `${factory.name} · Unavailable on board` : `${factory.name} · ${allLaneCards.length} recorded cards`;
+  return inspectorFrame(
+    t,
+    isUnclassified ? "Station: Unclassified" : `${station?.code ?? ""} · ${station?.label ?? ""}`,
+    subtitle,
+    handlers.onCloseInspector,
+    body
+  );
+}
+function renderIssueInspector(props2, factory, factoryIndex, card, fromStation) {
+  const { t, nowMs, handlers } = props2;
+  const meta = ISSUE_GLYPH_META[card.kind];
+  const station = card.stationId !== null ? factoryIndex.stationById.get(card.stationId) ?? null : null;
+  const parentCard = card.parentNumber !== null ? factoryIndex.cardByNumber.get(card.parentNumber) ?? null : null;
+  const familyTargetNumber = card.isParent ? card.number : card.parentNumber;
+  const stationLabel = station ? `${station.code} · ${station.label}` : "Unclassified";
+  const kindValue = card.kindSource !== null ? `${meta.glyph} ${meta.label} (${card.kindSource})` : `${meta.glyph} ${meta.label}`;
+  const placedAgo = formatAgeAgo(card.placedAtMs, nowMs);
+  const body = [];
+  if (fromStation !== null) {
+    body.push(
+      h_flex3().id("issue-back-lane").px(8).py(6).gap(6).items_center().bg(t.cardBg).text_size(12).text_color(t.textMuted).cursor_pointer().hover((s) => s.bg(t.hoverBg).text_color(t.text)).on_click((_e, cx) => handlers.onSelectStation(factory.id, fromStation.id, cx)).child(svg2(ICONS.back).size(15).flex_none().text_color(t.textMuted)).child(`Back to ${fromStation.label} station`)
+    );
+  }
+  if (card.discrepancy !== null) {
+    body.push(
+      v_flex3().p(10).gap(4).bg(t.blockedFill).border_l(2).border_color(t.blocked).child(div3().text_size(11).font_semibold().text_color(t.blocked).child("BOARD DISCREPANCY")).child(div3().text_size(12.5).text_color(t.text).child(card.discrepancy))
+    );
+  }
+  body.push(
+    v_flex3().gap(7).child(div3().text_size(15).font_semibold().text_color(t.text).child(card.title)).child(kvRow(t, "Station", stationLabel, card.stationId === null)).child(kvRow(t, "Tracker state", card.trackerState)).child(kvRow(t, "Kind", kindValue, card.kind === "unknown")).child(kvRow(t, "Placed", placedAgo ?? "Unknown", placedAgo === null)).child(kvRow(t, "Seat", card.seatLabel ?? "unassigned", card.seatLabel === null)).child(kvRow(t, "Worktree", card.worktreePath ?? "none", card.worktreePath === null)).child(
+      kvRow(
+        t,
+        "Pull request",
+        card.prNumber !== null ? `#${card.prNumber}` : "none",
+        card.prNumber === null
+      )
+    )
+  );
+  if (parentCard) {
+    body.push(
+      hairlineH(t),
+      h_flex3().id("issue-parent-btn").px(8).py(8).justify_between().items_center().bg(t.cardBg).border_l(2).border_color(t.familyHighlight).cursor_pointer().hover((s) => s.bg(t.hoverBg)).on_click((_e, cx) => handlers.onSelectIssue(factory.id, parentCard.id, null, cx)).child(
+        div3().text_size(12.5).text_color(t.familyHighlight).truncate().child(`Parent ${formatCardNumber(parentCard.number)} · ${parentCard.title}`)
+      ).child(div3().flex_none().text_size(12).text_color(t.textMuted).child("Open"))
+    );
+  }
+  if (card.childNumbers.length > 0) {
+    body.push(
+      hairlineH(t),
+      v_flex3().gap(5).child(sectionEyebrow(t, "Child Cards", `${card.childNumbers.length} linked`)).child(
+        div3().text_size(12.5).text_color(t.textMuted).child(card.childNumbers.map((n) => `#${n}`).join(", "))
+      )
+    );
+  }
+  if (card.latestEvidence) {
+    body.push(
+      hairlineH(t),
+      v_flex3().gap(5).child(sectionEyebrow(t, "Latest Evidence")).child(div3().text_size(13).text_color(t.textMuted).child(card.latestEvidence))
+    );
+  }
+  const footer = h_flex3().w_full().gap(6).child(
+    actionButton(t, {
+      id: "iss-show-family",
+      label: "Show family",
+      active: familyTargetNumber !== null && props2.familyEpicNumber === familyTargetNumber,
+      disabled: familyTargetNumber === null,
+      tooltip: familyTargetNumber === null ? "Card has no parent or child family on this board" : `Highlight parent #${familyTargetNumber} and its children across stations`,
+      onClick: (cx) => {
+        if (familyTargetNumber !== null) handlers.onShowFamily(familyTargetNumber, cx);
+      }
+    })
+  ).child(
+    actionButton(t, {
+      id: "iss-locate-agent",
+      label: "Locate agent",
+      disabled: card.bodyId === null,
+      tooltip: card.bodyId === null ? "No live agent assigned to this card" : "Visit agent planet",
+      onClick: (cx) => {
+        if (card.bodyId) handlers.onZoomPlanet(card.bodyId, cx);
+      }
+    })
+  ).child(
+    actionButton(t, {
+      id: "iss-open-gh",
+      label: "GitHub",
+      disabled: card.url === null,
+      tooltip: card.url ?? "No URL recorded",
+      onClick: (cx) => {
+        if (card.url) handlers.onOpenExternalUrl(card.url, cx);
+      }
+    })
+  );
+  return inspectorFrame(
+    t,
+    formatCardNumber(card.number),
+    `${factory.repository} · ${station?.label ?? "Unclassified"}`,
+    handlers.onCloseInspector,
+    body,
+    footer
+  );
+}
+function renderNeedsYouInspector(props2, items) {
+  const { t, snapshot, index, nowMs, isReplay, handlers } = props2;
+  const body = [
+    div3().text_size(12.5).text_color(t.textMuted).child(
+      "Distinct agents explicitly requesting input, ordered oldest first. Factory decisions are tracked separately."
+    ),
+    ...items.length > 0 ? items.map((item) => {
+      const planet = index.bodyById.get(item.bodyId);
+      return v_flex3().id(`needs-item-${item.id}`).p(11).gap(7).bg(t.cardBg).border_l(2).border_color(t.blocked).child(
+        h_flex3().justify_between().items_center().gap(8).child(
+          h_flex3().items_center().gap(6).min_w(0).child(
+            div3().text_size(14).font_semibold().text_color(t.text).truncate().child(bodyLabel({ label: item.name, role: item.role }))
+          ).when(
+            item.blockedKind !== null,
+            (badgeEl) => badgeEl.child(blockedKindBadge(t, item.blockedKind ?? "question"))
+          )
+        ).child(
+          div3().flex_none().text_size(11.5).font_semibold().text_color(t.blocked).child(`waiting ${formatAgeLabel(item.waitingSinceMs, nowMs)}`)
+        )
+      ).child(
+        div3().text_size(11.5).text_color(t.textDim).child(
+          `${item.machineName} / ${item.systemName}${item.parentName ? ` · parent: ${item.parentName}` : ""} · ${item.address}`
+        )
+      ).child(
+        div3().text_size(13.5).text_color(item.requestSummary !== null ? t.text : t.textMuted).child(messageLine(item.requestSummary, "No message reported"))
+      ).when(
+        item.lastExchange !== null,
+        (el) => el.child(
+          div3().text_size(12).text_color(t.textMuted).child(item.lastExchange ?? "")
+        )
+      ).child(
+        h_flex3().gap(6).pt(2).child(
+          actionButton(t, {
+            id: `needs-inspect-${item.id}`,
+            label: "Inspect",
+            onClick: (cx) => handlers.onZoomPlanet(item.bodyId, cx)
+          })
+        ).child(
+          iconActionButton(t, {
+            id: `needs-assist-${item.id}`,
+            icon: ICONS.assist,
+            label: "Assist",
+            danger: true,
+            disabled: isReplay || snapshot.mode === "demo" || planet === void 0,
+            tooltip: snapshot.mode === "demo" ? "Unavailable in synthetic demo mode" : isReplay ? "Return to Live first" : "Open live terminal to answer",
+            onClick: (cx) => {
+              if (planet) handlers.onAssistAgent(planet, cx);
+            }
+          })
+        )
+      );
+    }) : [
+      div3().py(14).text_size(13.5).text_color(t.working).child("All quiet. No agents are waiting on you right now.")
+    ]
+  ];
+  return inspectorFrame(
+    t,
+    `Needs You (${items.length})`,
+    "Oldest agent requests first",
+    handlers.onCloseInspector,
+    body
+  );
+}
+function renderEventInspector(props2, ev) {
+  const { t, nowMs, handlers } = props2;
+  const evAgo = formatAgeAgo(ev.atMs, nowMs);
+  const obsText = evAgo !== null ? `${formatClock(ev.atMs)} (${evAgo})` : formatClock(ev.atMs);
+  const body = [
+    v_flex3().gap(6).child(kvRow(t, "Type", ev.kind)).child(kvRow(t, "Observed", obsText)),
+    hairlineH(t),
+    div3().text_size(14).text_color(t.text).child(ev.detail)
+  ];
+  const footer = ev.bodyId !== null ? actionButton(t, {
+    id: "ev-goto-agent",
+    label: "Inspect agent",
+    onClick: (cx) => {
+      if (ev.bodyId) handlers.onSelectPlanet(ev.bodyId, cx);
+    }
+  }) : void 0;
+  return inspectorFrame(
+    t,
+    ev.title,
+    `Timeline Event · ${formatClock(ev.atMs)}`,
+    handlers.onCloseInspector,
+    body,
+    footer
+  );
+}
+
+// src/mods/spaces-plus/ui/shell.ts
+import { h_flex as h_flex4, v_flex as v_flex4 } from "gpui-base";
+import { div as div4, svg as svg3 } from "gpui-kit";
+var NAV_ITEMS = [
+  {
+    id: "universe",
+    icon: ICONS.universe,
+    label: "Universe",
+    tip: "Machines, systems, planets, and moons (1)"
+  },
+  {
+    id: "factories",
+    icon: ICONS.factory,
+    label: "Factories",
+    tip: "Burndown production lines and work orders (2)"
+  },
+  {
+    id: "agents",
+    icon: ICONS.agents,
+    label: "Agents",
+    tip: "Priority table across all machines (3)"
+  },
+  {
+    id: "events",
+    icon: ICONS.replay,
+    label: "Events",
+    tip: "What changed while you were away (4)"
+  }
+];
+function scanIconPath(scanId) {
+  if (scanId === "activity") return ICONS.activity;
+  if (scanId === "attention") return ICONS.attention;
+  return null;
+}
+function renderTopBar(props2) {
+  const {
+    t,
+    snapshot,
+    index,
+    tab,
+    scale,
+    scan,
+    machineId,
+    systemId,
+    planetId,
+    canGoBack,
+    handlers
+  } = props2;
+  const machine = machineId !== null ? index.machineById.get(machineId) ?? null : null;
+  const sys = systemId !== null ? index.systemById.get(systemId) ?? null : null;
+  const planet = planetId !== null ? index.bodyById.get(planetId) ?? null : null;
+  const needsCount = snapshot.attentionQueue.length;
+  const decisionCount = snapshot.factories.reduce((sum, f) => sum + f.decisionCount, 0);
+  const visibleScans = snapshot.mode === "live" ? SCAN_MODES.filter((s) => s.id === "activity" || s.id === "attention") : SCAN_MODES;
+  const activeScan = visibleScans.find((s) => s.id === scan) ?? visibleScans[0];
+  const cycleScans = snapshot.mode === "demo" && props2.narrowWindow;
+  const nextScan = visibleScans[(visibleScans.findIndex((s) => s.id === scan) + 1) % visibleScans.length];
+  const viewTitle = tab === "universe" ? scale === "all" ? "UNIVERSE" : scale === "galaxy" ? "GALAXY" : scale === "system" ? "SYSTEM" : "PLANET" : tab === "factories" ? "FACTORY" : tab === "agents" ? "AGENTS" : "EVENTS";
+  return h_flex4().w_full().h(46).flex_none().px(14).gap(12).items_center().justify_between().bg(t.panelDenseBg).border_b(1).border_color(t.hairline).child(
+    h_flex4().items_center().gap(10).min_w(0).overflow_hidden().child(
+      h_flex4().id("top-back").h(28).px(8).gap(5).items_center().border(1).border_color(t.hairline).text_size(12).text_color(canGoBack ? t.text : t.textDim).when(
+        canGoBack,
+        (el) => el.cursor_pointer().hover((s) => s.bg(t.hoverBg).border_color(t.borderStrong)).on_click((_e, cx) => handlers.onBack(cx))
+      ).when(!canGoBack, (el) => el.opacity(0.4)).child(
+        svg3(ICONS.back).size(15).flex_none().text_color(canGoBack ? t.text : t.textDim)
+      ).tooltip("Back").when(!props2.narrowWindow, (el) => el.child("Back"))
+    ).child(div4().text_size(13).font_semibold().text_color(t.text).child(viewTitle)).when(
+      tab === "universe" && !props2.narrowWindow,
+      (el) => el.child(
+        h_flex4().items_center().gap(6).text_size(12).text_color(t.textMuted).child(
+          div4().id("crumb-universe").cursor_pointer().hover((s) => s.text_color(t.text)).on_click((_e, cx) => handlers.onCrumbUniverse(cx)).child("All")
+        ).when(
+          machine !== null && scale !== "all",
+          (mEl) => mEl.child(div4().text_color(t.textDim).child("/")).child(
+            div4().id("crumb-machine").cursor_pointer().hover((s) => s.text_color(t.text)).on_click((_e, cx) => {
+              if (machine) handlers.onCrumbMachine(machine.id, cx);
+            }).child(machine?.displayName ?? "")
+          )
+        ).when(
+          sys !== null && (scale === "system" || scale === "planet"),
+          (sEl) => sEl.child(div4().text_color(t.textDim).child("/")).child(
+            div4().id("crumb-system").cursor_pointer().hover((s) => s.text_color(t.text)).on_click((_e, cx) => {
+              if (sys) handlers.onCrumbSystem(sys.id, cx);
+            }).child(sys?.name ?? "")
+          )
+        ).when(
+          planet !== null && scale === "planet",
+          (pEl) => pEl.child(div4().text_color(t.textDim).child("/")).child(
+            div4().text_color(t.text).font_medium().child(planet ? bodyLabel(planet) : "")
+          )
+        )
+      )
+    )
+  ).when(
+    tab === "universe",
+    (el) => el.child(
+      h_flex4().items_center().gap(4).tooltip(activeScan?.legend ?? "").children(
+        visibleScans.filter((s) => !cycleScans || s.id === activeScan?.id).map((s) => {
+          const active = scan === s.id;
+          const icon = scanIconPath(s.id);
+          return h_flex4().id(`scan-${s.id}`).h(26).px(8).gap(5).items_center().bg(active ? t.cyanFill : t.panelBg).border(1).border_color(active ? t.cyan : t.hairline).text_size(11.5).font_medium().text_color(active ? t.cyan : t.textMuted).cursor_pointer().tooltip(cycleScans ? `Next scan · ${nextScan?.label ?? ""}` : s.legend).hover(
+            (st) => active ? st.bg(t.cyanFill) : st.bg(t.hoverBg).border_color(t.borderStrong).text_color(t.text)
+          ).on_click(
+            (_e, cx) => handlers.onSelectScan(cycleScans && nextScan ? nextScan.id : s.id, cx)
+          ).when(
+            icon !== null,
+            (pill) => pill.child(
+              svg3(icon ?? ICONS.activity).size(14).flex_none().text_color(active ? t.cyan : t.textMuted)
+            )
+          ).child(cycleScans ? `${s.label} ›` : s.label);
+        })
+      )
+    )
+  ).child(
+    h_flex4().items_center().gap(8).flex_none().child(
+      h_flex4().id("top-needs-you").w(props2.narrowWindow ? 59 : 122).h(28).px(8).gap(6).items_center().justify_center().bg(needsCount > 0 ? t.blockedFill : t.panelBg).border(1).border_color(needsCount > 0 ? t.blocked : t.hairline).text_size(12).font_semibold().text_color(needsCount > 0 ? t.blocked : t.textMuted).cursor_pointer().tooltip("Distinct agents waiting on your input (oldest first)").hover(
+        (s) => s.bg(needsCount > 0 ? t.blockedFill : t.hoverBg).border_color(t.blocked)
+      ).on_click((_e, cx) => handlers.onOpenNeedsYou(cx)).child(
+        svg3(ICONS.attention).size(15).flex_none().text_color(needsCount > 0 ? t.blocked : t.textMuted)
+      ).child(props2.narrowWindow ? String(needsCount) : `Needs you ${needsCount}`)
+    ).when(
+      snapshot.factories.length > 0,
+      (el) => el.child(
+        h_flex4().id("top-factory-decisions").w(props2.narrowWindow ? 62 : 118).h(28).px(8).gap(5).items_center().justify_center().bg(t.panelBg).border(1).border_color(decisionCount > 0 ? t.borderStrong : t.hairline).text_size(11.5).text_color(decisionCount > 0 ? t.familyHighlight : t.textDim).cursor_pointer().tooltip("Factory issues awaiting decision (kept separate from live agent alerts)").hover((s) => s.bg(t.hoverBg).border_color(t.borderStrong)).on_click((_e, cx) => handlers.onOpenFactoryDecisions(cx)).child(
+          svg3(ICONS.factory).size(14).flex_none().text_color(decisionCount > 0 ? t.familyHighlight : t.textDim)
+        ).child(props2.narrowWindow ? String(decisionCount) : `Decisions ${decisionCount}`)
+      )
+    ).child(
+      h_flex4().id("top-demo-toggle").w(66).h(28).items_center().justify_center().bg(snapshot.mode === "demo" ? t.cyanFill : t.panelBg).border(1).border_color(snapshot.mode === "demo" ? t.cyan : t.hairline).text_size(11.5).font_semibold().text_color(snapshot.mode === "demo" ? t.cyan : t.textMuted).cursor_pointer().tooltip("Switch between live Herdr data and private-free synthetic demo").hover(
+        (s) => snapshot.mode === "demo" ? s.bg(t.cyanFill) : s.bg(t.hoverBg).border_color(t.borderStrong).text_color(t.text)
+      ).on_click((_e, cx) => handlers.onToggleDemo(cx)).child(snapshot.mode === "demo" ? "DEMO" : "LIVE")
+    ).when(
+      props2.isOverlay,
+      (el) => el.child(
+        h_flex4().id("top-close-overlay").w(28).h(28).items_center().justify_center().border(1).border_color(t.hairline).cursor_pointer().tooltip("Close Spaces Plus overlay (Esc)").hover((s) => s.bg(t.hoverBg).border_color(t.borderStrong)).on_click((_e, cx) => handlers.onCloseOverlay(cx)).child(svg3(ICONS.close).size(15).flex_none().text_color(t.textMuted))
+      )
+    )
+  );
+}
+function renderLeftRail(props2) {
+  const {
+    t,
+    snapshot,
+    index,
+    tab,
+    scale,
+    planetId,
+    factoryId,
+    narrowWindow,
+    inspectorOpen,
+    nowMs,
+    handlers
+  } = props2;
+  const connectedMachines = snapshot.machines.filter((m) => m.connection === "connected");
+  const unknownMachines = snapshot.machines.filter((m) => m.connection === "unknown");
+  const loadingMachines = snapshot.machines.filter((m) => m.connection === "loading");
+  const liveMachines = snapshot.machines.filter((m) => m.connection !== "offline");
+  const workingTotal = liveMachines.reduce((sum, m) => sum + m.workingCount, 0);
+  const attentionTotal = snapshot.attentionQueue.length;
+  const currentFactory = activeFactory(snapshot, index, factoryId);
+  const machineCountLabel = unknownMachines.length > 0 ? `online · ${unknownMachines.length} unknown` : loadingMachines.length > 0 ? `online · ${loadingMachines.length} loading` : "online machines";
+  const here = snapshot.systems.find((s) => s.active);
+  const showLowerCards = !(narrowWindow && inspectorOpen);
+  return v_flex4().w(narrowWindow ? 196 : 232).flex_none().p(12).gap(0).child(
+    v_flex4().w_full().bg(t.panelDenseBg).border(1).border_color(t.hairline).p(12).gap(12).child(
+      h_flex4().w_full().gap(4).children(
+        NAV_ITEMS.map((item) => {
+          const active = tab === item.id;
+          return v_flex4().id(`nav-${item.id}`).flex_1().py(7).items_center().gap(4).when(active, (el) => el.bg(t.cyanFill).border_b(1).border_color(t.cyan)).when(!active, (el) => el.border(1).border_color("#00000000")).cursor_pointer().tooltip(item.tip).hover((s) => active ? s.bg(t.cyanFill) : s.bg(t.hoverBg)).on_click((_e, cx) => handlers.onSelectTab(item.id, cx)).child(
+            svg3(item.icon).size(21).flex_none().text_color(active ? t.cyan : t.textMuted)
+          ).child(
+            div4().text_size(10).font_medium().text_color(active ? t.cyan : t.textDim).child(narrowWindow ? "" : item.label)
+          );
+        })
+      )
+    ).child(hairlineH(t)).child(
+      v_flex4().gap(6).child(
+        metricPill(
+          t,
+          "◎",
+          String(connectedMachines.length),
+          machineCountLabel,
+          connectedMachines.length > 0 ? t.text : t.textMuted
+        )
+      ).child(metricPill(t, "◈", String(workingTotal), "working agents", t.working)).child(
+        metricPill(
+          t,
+          "!",
+          String(attentionTotal),
+          attentionTotal === 1 ? "needs you" : "need you",
+          attentionTotal > 0 ? t.blocked : t.textDim
+        )
+      )
+    )
+  ).when(
+    tab === "universe" && scale === "all" && Boolean(here),
+    (el) => el.child(
+      v_flex4().id("current-system").p(12).gap(5).bg(t.panelBg).border(1).border_color(t.hairline).cursor_pointer().hover((s) => s.bg(t.hoverBg).border_color(t.cyan)).on_click((_, cx) => {
+        if (here) handlers.onCrumbSystem(here.id, cx);
+      }).child(sectionEyebrow(t, "Current system")).child(
+        div4().text_size(14).text_color(t.text).truncate().child(here?.name ?? "")
+      ).child(div4().text_size(12).text_color(t.cyanMuted).child("Open system  →"))
+    )
+  ).when(
+    showLowerCards && tab === "universe",
+    (el) => el.child(renderUniverseRailCard(t, index, scale, planetId, handlers))
+  ).when(
+    showLowerCards && tab === "factories" && currentFactory !== null,
+    (el) => el.child(
+      renderFactoryRailCard(t, snapshot.factories, currentFactory, nowMs, handlers)
+    )
+  );
+}
+function renderUniverseRailCard(t, index, scale, planetId, handlers) {
+  const activePlanet = planetId !== null ? index.bodyById.get(planetId) ?? null : null;
+  if (scale === "planet" && activePlanet) {
+    return v_flex4().w_full().bg(t.panelBg).border(1).border_color(t.hairline).p(12).gap(10).child(sectionEyebrow(t, formatRoleHeading(activePlanet.role))).child(
+      v_flex4().gap(3).child(
+        div4().text_size(14).font_semibold().text_color(t.text).truncate().child(bodyLabel(activePlanet))
+      ).child(
+        div4().text_size(12).text_color(t.textMuted).truncate().child(formatSoftwareLine(activePlanet))
+      )
+    ).child(hairlineH(t)).child(
+      h_flex4().w_full().gap(6).child(
+        h_flex4().id("rail-peer-prev").flex_1().h(28).items_center().justify_center().border(1).border_color(t.hairline).text_size(12).text_color(t.text).cursor_pointer().hover((s) => s.bg(t.hoverBg).border_color(t.borderStrong)).on_click((_e, cx) => handlers.onPeerPrev(cx)).child("Prev")
+      ).child(
+        h_flex4().id("rail-peer-next").flex_1().h(28).items_center().justify_center().border(1).border_color(t.hairline).text_size(12).text_color(t.text).cursor_pointer().hover((s) => s.bg(t.hoverBg).border_color(t.borderStrong)).on_click((_e, cx) => handlers.onPeerNext(cx)).child("Next")
+      )
+    );
+  }
+  return v_flex4().w_full().bg(t.panelBg).border(1).border_color(t.hairline).p(12).gap(7).child(sectionEyebrow(t, "Legend & Signals")).child(div4().text_size(12).text_color(t.working).child("◈ Working")).child(div4().text_size(12).text_color(t.blocked).child("! Waiting for you")).child(div4().text_size(12).text_color(t.done).child("● Finished · unseen result")).child(div4().text_size(12).text_color(t.textDim).child("☾ Moon · child agent")).child(hairlineH(t)).child(
+    div4().text_size(11.5).text_color(t.textDim).child("Planet surfaces identify agents. Click to inspect or double-click to zoom.")
+  );
+}
+function renderFactoryRailCard(t, factories, active, nowMs, handlers) {
+  return v_flex4().w_full().bg(t.panelBg).border(1).border_color(t.hairline).p(12).gap(10).child(sectionEyebrow(t, "Factory Scope", `${factories.length} board`)).child(
+    v_flex4().gap(4).children(
+      factories.map((f) => {
+        const selected = f.id === active.id;
+        return v_flex4().id(`rail-fac-${f.id}`).px(8).py(6).gap(2).when(selected, (el) => el.bg(t.cyanFill).border_l(2).border_color(t.cyan)).when(!selected, (el) => el.border_l(2).border_color("#00000000")).cursor_pointer().hover((s) => selected ? s.bg(t.cyanFill) : s.bg(t.hoverBg)).on_click((_e, cx) => handlers.onSelectFactory(f.id, cx)).child(
+          div4().text_size(12.5).font_semibold().text_color(selected ? t.cyan : t.text).truncate().child(f.name)
+        ).child(div4().text_size(11.5).text_color(t.textDim).truncate().child(f.repository));
+      })
+    )
+  ).child(hairlineH(t)).child(
+    v_flex4().gap(5).text_size(12).child(
+      h_flex4().justify_between().child(div4().text_color(t.textDim).child("Line state")).child(
+        div4().font_semibold().text_color(
+          active.lineState === "active" ? t.working : active.lineState === "paused" ? t.blocked : t.textMuted
+        ).child(active.lineState.toUpperCase())
+      )
+    ).child(
+      h_flex4().justify_between().child(div4().text_color(t.textDim).child("Workforce")).child(
+        div4().text_color(t.textMuted).child(
+          active.workforceOccupied !== null && active.workforceCapacity !== null ? `${active.workforceOccupied} / ${active.workforceCapacity} WIP` : "unknown"
+        )
+      )
+    ).child(
+      h_flex4().justify_between().child(div4().text_color(t.textDim).child("Decisions")).child(
+        div4().text_color(active.decisionCount > 0 ? t.blocked : t.textDim).child(String(active.decisionCount))
+      )
+    ).child(
+      h_flex4().justify_between().child(div4().text_color(t.textDim).child("Refreshed")).child(
+        div4().text_color(t.textDim).child(formatAgeAgo(active.refreshedAtMs, nowMs) ?? "Unknown")
+      )
+    ).child(
+      h_flex4().justify_between().child(div4().text_color(t.textDim).child("Board changed")).child(
+        div4().text_color(t.textDim).child(formatAgeAgo(active.boardUpdatedAtMs, nowMs) ?? "Unknown")
+      )
+    )
+  ).child(hairlineH(t)).child(
+    v_flex4().gap(3).text_size(11.5).text_color(t.textDim).child("◆ feat · ● fix · ▲ test").child("⬡ refactor · ▤ docs · ⑂ parent")
+  );
+}
+function renderBottomBar(props2) {
+  const { t, snapshot, index, replayEventId, reducedMotion, nowMs, handlers } = props2;
+  const replayEvent = replayEventId !== null ? index.eventById.get(replayEventId) ?? null : null;
+  const isInspectingEvent = replayEvent !== null;
+  const eventsAsc = index.eventsAsc;
+  return h_flex4().w_full().h(40).flex_none().px(14).gap(12).items_center().justify_between().bg(isInspectingEvent ? t.blockedFill : t.panelDenseBg).border_t(1).border_color(isInspectingEvent ? t.blocked : t.hairline).child(
+    h_flex4().items_center().gap(8).flex_none().child(
+      h_flex4().h(26).px(8).gap(5).items_center().bg(isInspectingEvent ? t.blocked : t.workingFill).border(1).border_color(isInspectingEvent ? t.blocked : t.working).text_size(11.5).font_semibold().text_color(isInspectingEvent ? "#080b12" : t.working).child(
+        svg3(isInspectingEvent ? ICONS.replay : ICONS.live).size(14).flex_none().text_color(isInspectingEvent ? "#080b12" : t.working)
+      ).child(
+        isInspectingEvent ? `INSPECTING EVENT · ${formatClock(replayEvent.atMs)}` : snapshot.mode === "demo" ? "DEMO" : "LIVE"
+      )
+    ).when(
+      isInspectingEvent,
+      (el) => el.child(
+        h_flex4().id("return-to-live").h(26).px(8).gap(5).items_center().bg(t.panelDenseBg).border(1).border_color(t.borderStrong).text_size(11.5).font_medium().text_color(t.text).cursor_pointer().hover((s) => s.bg(t.hoverBg).border_color(t.text)).on_click((_e, cx) => handlers.onReturnToLive(cx)).child(svg3(ICONS.live).size(14).flex_none().text_color(t.working)).child(snapshot.mode === "demo" ? "Back to demo" : "Back to live")
+      )
+    )
+  ).child(
+    h_flex4().flex_1().min_w(0).items_center().gap(6).overflow_hidden().children(
+      eventsAsc.length > 0 ? eventsAsc.slice(-6).map((ev) => {
+        const selected = replayEventId === ev.id;
+        const dotColor = ev.kind === "attention" ? t.blocked : ev.kind === "gap" ? t.error : ev.kind === "completion" ? t.done : t.textMuted;
+        return h_flex4().id(`tl-pip-${ev.id}`).h(26).px(8).gap(6).items_center().when(selected, (el) => el.bg(t.cyanFill).border(1).border_color(t.cyan)).when(!selected, (el) => el.border(1).border_color("#00000000")).text_size(11.5).text_color(selected ? t.cyan : t.textMuted).cursor_pointer().tooltip(`${formatClock(ev.atMs)} · ${ev.title}`).hover(
+          (s) => selected ? s.bg(t.cyanFill) : s.bg(t.hoverBg).text_color(t.text)
+        ).on_click((_e, cx) => handlers.onSelectReplayEvent(ev.id, cx)).child(div4().w(6).h(6).rounded(3).flex_none().bg(dotColor)).child(div4().max_w(140).truncate().child(ev.title));
+      }) : [
+        div4().text_size(11.5).text_color(t.textDim).child("Live observation · no events recorded yet")
+      ]
+    )
+  ).child(
+    h_flex4().items_center().gap(10).flex_none().child(
+      h_flex4().id("toggle-reduced-motion").w(64).h(26).items_center().justify_center().bg(reducedMotion ? t.cyanFill : t.panelBg).border(1).border_color(reducedMotion ? t.cyan : t.hairline).text_size(11.5).text_color(reducedMotion ? t.cyan : t.textDim).cursor_pointer().tooltip("Toggle static alternative to motion (M)").hover(
+        (s) => reducedMotion ? s.bg(t.cyanFill) : s.bg(t.hoverBg).border_color(t.borderStrong).text_color(t.textMuted)
+      ).on_click((_e, cx) => handlers.onToggleReducedMotion(cx)).child(reducedMotion ? "Static" : "Motion")
+    ).child(div4().text_size(11.5).text_color(t.textDim).child(formatClock(nowMs)))
+  );
+}
+
+// src/mods/spaces-plus/ui/tabs.ts
+import { h_flex as h_flex5, v_flex as v_flex5 } from "gpui-base";
+import { div as div5, svg as svg4 } from "gpui-kit";
+function formatAgentNowCell(body) {
+  if (body.status === "blocked") {
+    const kindPrefix = body.blockedKind !== null ? `[${body.blockedKind}] ` : "";
+    if (body.blockedRequest !== null) {
+      return { text: `${kindPrefix}${body.blockedRequest}`, muted: false };
+    }
+    return { text: `${kindPrefix}No message reported`, muted: true };
+  }
+  if (body.currentTask !== null) {
+    return { text: body.currentTask, muted: false };
+  }
+  if (body.title !== null) {
+    return { text: `Title: ${body.title}`, muted: true };
+  }
+  return { text: "No status reported", muted: true };
+}
+function renderAgentsTab(t, index, selection, nowMs, handlers) {
+  const sorted = index.orderedBodies;
+  let pinnedCount = 0;
+  let blockedCount = 0;
+  for (const p of sorted) {
+    if (p.pinned) pinnedCount += 1;
+    if (p.status === "blocked") blockedCount += 1;
+  }
+  const rowNodes = [];
+  for (const [idx, p] of sorted.entries()) {
+    if (idx > 0) rowNodes.push(hairlineH(t));
+    const selected = selection.kind === "body" && selection.bodyId === p.id;
+    const nowCell = formatAgentNowCell(p);
+    rowNodes.push(
+      h_flex5().id(`agents-row-${p.id}`).w_full().px(12).py(11).gap(12).items_center().when(selected, (el) => el.bg(t.cyanFill).border_l(2).border_color(t.cyan)).when(!selected && p.status === "blocked", (el) => el.border_l(2).border_color(t.blocked)).when(!selected && p.status !== "blocked", (el) => el.border_l(2).border_color("#00000000")).cursor_pointer().hover((s) => selected ? s.bg(t.cyanFill) : s.bg(t.hoverBg)).on_click((e, cx) => {
+        if (e.click_count >= 2) {
+          handlers.onZoomPlanet(p.id, cx);
+        } else {
+          handlers.onSelectPlanet(p.id, cx);
+        }
+      }).child(
+        v_flex5().w(210).min_w(0).gap(2).child(
+          h_flex5().items_center().gap(6).when(
+            p.pinned,
+            (el) => el.child(svg4(ICONS.pin).size(13).flex_none().text_color(t.cyan))
+          ).child(
+            div5().text_size(13.5).font_semibold().text_color(selected ? t.cyan : t.text).truncate().child(bodyLabel(p))
+          )
+        ).child(
+          div5().text_size(11.5).text_color(t.textDim).truncate().child(`${p.address} · ${formatSoftwareLine(p)}`)
+        )
+      ).child(
+        v_flex5().w(160).min_w(0).gap(2).child(div5().text_size(12.5).text_color(t.textMuted).truncate().child(p.systemName)).child(div5().text_size(11.5).text_color(t.textDim).truncate().child(p.machineName))
+      ).child(
+        div5().w(130).child(
+          statusBadge(t, p.status, {
+            compact: true,
+            ...p.status === "blocked" && p.sinceMs !== null ? { suffix: formatAgeLabel(p.sinceMs, nowMs, p.sinceSource) } : {}
+          })
+        )
+      ).child(
+        div5().w(130).child(contextMeter(t, p.contextUsed, p.contextCapacity, true))
+      ).child(
+        div5().flex_1().min_w(0).text_size(13).text_color(
+          p.status === "blocked" ? nowCell.muted ? t.textMuted : t.blocked : nowCell.muted ? t.textDim : t.textMuted
+        ).truncate().child(nowCell.text)
+      )
+    );
+  }
+  return v_flex5().w_full().flex_1().min_h(0).overflow_y_scrollbar().px(24).py(20).gap(14).child(
+    sectionEyebrow(
+      t,
+      "Agents Priority Table (All Machines)",
+      `${sorted.length} total · ${blockedCount} needs you · ${pinnedCount} pinned`
+    )
+  ).child(
+    v_flex5().w_full().bg(t.panelDenseBg).border(1).border_color(t.hairline).child(
+      h_flex5().w_full().px(14).py(8).gap(12).text_size(11).font_semibold().text_color(t.textDim).child(div5().w(210).child("AGENT / ADDRESS")).child(div5().w(160).child("LOCATION")).child(div5().w(130).child("STATUS")).child(div5().w(130).child("CONTEXT")).child(div5().flex_1().child("NOW"))
+    ).child(hairlineH(t)).children(
+      rowNodes.length > 0 ? rowNodes : [
+        div5().p(18).text_size(13.5).text_color(t.textMuted).child("No live agents detected.")
+      ]
+    )
+  );
+}
+function renderEventsTab(t, index, selection, filterKind, nowMs, handlers) {
+  const filters = [
+    { id: "all", label: "All" },
+    { id: "attention", label: "Needs you" },
+    { id: "completion", label: "Completions" },
+    { id: "exchange", label: "Exchanges" },
+    { id: "transition", label: "Transitions" },
+    { id: "gap", label: "Gaps" }
+  ];
+  const allEvents = index.eventsDesc;
+  const items = filterKind === "all" ? allEvents : allEvents.filter((ev) => ev.kind === filterKind);
+  const eventRows = [];
+  for (const [idx, ev] of items.entries()) {
+    if (idx > 0) eventRows.push(hairlineH(t));
+    const selected = selection.kind === "event" && selection.eventId === ev.id;
+    const badgeColor = ev.kind === "attention" ? t.blocked : ev.kind === "completion" ? t.done : ev.kind === "gap" ? t.error : t.textMuted;
+    const ago = formatAgeAgo(ev.atMs, nowMs);
+    const timeText = ago !== null ? `${formatClock(ev.atMs)} · ${ago}` : formatClock(ev.atMs);
+    eventRows.push(
+      v_flex5().id(`event-card-${ev.id}`).w_full().px(14).py(12).gap(5).when(selected, (el) => el.bg(t.cyanFill).border_l(2).border_color(t.cyan)).when(!selected, (el) => el.border_l(2).border_color("#00000000")).cursor_pointer().hover((s) => selected ? s.bg(t.cyanFill) : s.bg(t.hoverBg)).on_click((_e, cx) => handlers.onSelectEvent(ev.id, cx)).child(
+        h_flex5().w_full().items_center().justify_between().gap(12).child(
+          h_flex5().items_center().gap(8).min_w(0).child(
+            div5().flex_none().px(6).py(1).border(1).border_color(badgeColor).text_size(10.5).font_semibold().text_color(badgeColor).child(ev.kind.toUpperCase())
+          ).child(
+            div5().text_size(14).font_semibold().text_color(selected ? t.cyan : t.text).truncate().child(ev.title)
+          )
+        ).child(div5().flex_none().text_size(12).text_color(t.textDim).child(timeText))
+      ).child(div5().text_size(13).text_color(t.textMuted).child(ev.detail))
+    );
+  }
+  return v_flex5().w_full().flex_1().min_h(0).overflow_y_scrollbar().px(24).py(20).gap(14).child(
+    sectionEyebrow(
+      t,
+      "Tasks & Events (What Changed While Away)",
+      `${items.length} of ${allEvents.length} observed`
+    )
+  ).child(
+    h_flex5().gap(6).flex_wrap().children(
+      filters.map((f) => {
+        const active = filterKind === f.id;
+        return div5().id(`ev-filter-${f.id}`).px(10).py(5).bg(active ? t.cyanFill : t.panelBg).border(1).border_color(active ? t.cyan : t.hairline).text_size(12).font_medium().text_color(active ? t.cyan : t.textMuted).cursor_pointer().hover(
+          (s) => active ? s.bg(t.cyanFill) : s.bg(t.hoverBg).border_color(t.borderStrong).text_color(t.text)
+        ).on_click((_e, cx) => handlers.onFilterEventKind(f.id, cx)).child(f.label);
+      })
+    )
+  ).child(
+    v_flex5().w_full().bg(t.panelDenseBg).border(1).border_color(t.hairline).children(
+      eventRows.length > 0 ? eventRows : [
+        div5().p(18).text_size(13.5).text_color(t.textDim).child("No events matching this filter.")
+      ]
+    )
+  );
+}
+
+// src/mods/spaces-plus/ui/universe.ts
+import { h_flex as h_flex6, v_flex as v_flex6 } from "gpui-base";
+import { div as div6, image as image2, svg as svg5 } from "gpui-kit";
+function renderUniverseCanvas(props2) {
+  const { scale } = props2;
+  switch (scale) {
+    case "all":
+      return renderUniverseScale(props2);
+    case "galaxy":
+      return renderGalaxyScale(props2);
+    case "system":
+      return renderSystemScale(props2);
+    case "planet":
+      return renderPlanetScale(props2);
+  }
+}
+function renderUniverseScale(props2) {
+  const { t, snapshot, index } = props2;
+  const online = snapshot.machines.filter((m) => m.connection === "connected").length;
+  return scene(
+    t,
+    "Universe",
+    `${online} of ${snapshot.machines.length} machines online`,
+    snapshot.machines.map(
+      (machine, idx) => renderMachineCard(props2, machine, index.systemsByMachine.get(machine.id) ?? [], idx)
+    ),
+    "Waiting for Herdr to report a machine."
+  );
+}
+function scene(t, title, detail, cards, empty) {
+  return v_flex6().w_full().flex_1().min_h(0).overflow_y_scrollbar().px(20).py(18).gap(12).child(
+    h_flex6().w_full().items_center().justify_between().pb(9).gap(10).border_b(1).border_color(t.hairline).child(div6().flex_1().min_w(0).text_size(20).text_color(t.text).truncate().child(title)).child(div6().text_size(13).text_color(t.textMuted).child(detail))
+  ).child(
+    h_flex6().w_full().flex_wrap().flex_grow(1).flex_shrink(0).justify_center().items_center().gap(16).children(cards.length ? cards : [div6().text_color(t.textMuted).child(empty)])
+  );
+}
+function requestMark(t, count) {
+  return div6().bg(t.blockedFill).px(7).py(3).text_size(12).text_color(t.blocked).child(`!  ${count} ${count === 1 ? "needs" : "need"} you`);
+}
+function drillButton(t, id, what, action) {
+  return h_flex6().id(id).items_center().justify_center().py(5).px(9).gap(6).cursor_pointer().text_color(t.text).hover((s) => s.bg(t.cyanFill).text_color(t.cyan)).on_click((_, cx) => {
+    cx.stop_propagation();
+    action(cx);
+  }).child(svg5("mods/spaces-plus/focus.svg").size(16)).child(div6().text_size(13).child(what));
+}
+function renderMachineCard(props2, machine, systems, index) {
+  const { t, selection, handlers, scan, nowMs } = props2;
+  const active = selection.kind === "machine" && selection.machineId === machine.id;
+  const connected = machine.connection === "connected";
+  const zoom = (cx) => handlers.onZoomMachine(machine.id, cx);
+  const caption = formatConnection(machine.connection, machine.lastSeenMs, nowMs);
+  const highlighted = [...systems].sort(
+    (a, b) => b.attentionCount - a.attentionCount || Number(b.active) - Number(a.active) || b.workingCount - a.workingCount
+  );
+  const columns = Math.min(4, Math.max(1, props2.snapshot.machines.length));
+  const available = Math.floor(((props2.canvasWidth ?? 1280) - 42) / columns) - 54;
+  const side = available >= 213 ? Math.min(350, available) : 240;
+  return v_flex6().id(`machine-card-${machine.id}`).w(side + 38).flex_none().items_center().p(10).gap(5).bg(active ? "#07152677" : "#00000000").border(1).border_color(active ? t.cyan : "#00000000").when(scan === "attention" && machine.attentionCount === 0, (el) => el.opacity(0.54)).cursor_pointer().hover((s) => s.border_color(t.borderStrong).bg("#07152666")).on_click((event, cx) => {
+    if (connected && event.click_count >= 2) zoom(cx);
+    else handlers.onSelectMachine(machine.id, cx);
+  }).child(div6().max_w(side).truncate().text_size(21).text_color(t.text).child(machine.displayName)).child(
+    h_flex6().h(24).items_center().gap(10).text_size(12).text_color(t.textMuted).child(caption).when(
+      connected && machine.attentionCount > 0,
+      (el) => el.child(requestMark(t, machine.attentionCount))
+    )
+  ).child(
+    div6().relative().size(side).flex_none().child(
+      image2(ART.galaxyVariants[index % ART.galaxyVariants.length] ?? ART.galaxy).size(side).opacity(connected ? 1 : 0.32)
+    ).child(
+      svg5(ART.orbit).absolute().inset_0().size(side).text_color(active ? t.cyan : t.textMuted).opacity(active ? 0.77 : 0.36)
+    )
+  ).child(
+    h_flex6().w_full().justify_center().items_center().gap(12).child(
+      metricPill(
+        t,
+        "◎",
+        String(systems.length),
+        systems.length === 1 ? "system" : "systems",
+        t.textMuted
+      )
+    ).child(
+      metricPill(
+        t,
+        "●",
+        String(machine.totalAgents),
+        machine.totalAgents === 1 ? "agent" : "agents",
+        t.text
+      )
+    ).when(
+      connected,
+      (el) => el.child(metricPill(t, "◈", String(machine.workingCount), "working", t.working))
+    )
+  ).child(
+    v_flex6().w_full().h(90).gap(1).mt(8).children(highlighted.slice(0, 3).map((sys) => systemRow(t, sys, handlers, connected)))
+  ).child(
+    h_flex6().w_full().h(32).justify_between().items_center().border_t(1).border_color(t.hairline).child(
+      div6().text_size(12).text_color(t.textMuted).child(
+        systems.length > 3 ? `+${systems.length - 3} more` : machine.gpuUtilization ?? ""
+      )
+    ).when(
+      connected,
+      (el) => el.child(drillButton(t, `zoom-${machine.id}`, "View machine", zoom))
+    )
+  );
+}
+function systemRow(t, sys, handlers, connected) {
+  return h_flex6().id(`m-sys-${sys.id}`).w_full().h(29).items_center().gap(7).px(7).bg(t.panelBg).text_size(13).text_color(t.text).when(
+    connected,
+    (el) => el.hover((s) => s.bg(t.hoverBg).text_color(t.cyan)).on_click((_, cx) => {
+      cx.stop_propagation();
+      handlers.onZoomSystem(sys.id, cx);
+    })
+  ).child(div6().flex_1().min_w(0).truncate().child(sys.name)).when(
+    sys.attentionCount > 0 && connected,
+    (el) => el.child(div6().text_color(t.blocked).child(`! ${sys.attentionCount}`))
+  ).child(div6().text_color(t.textMuted).child(String(sys.planetIds.length)));
+}
+function renderGalaxyScale(props2) {
+  const { index, machineId, t } = props2;
+  const machine = machineId !== null ? index.machineById.get(machineId) : void 0;
+  if (!machine) return scene(t, "Machine", "", [], "Select a machine in Universe.");
+  const systems = index.systemsByMachine.get(machine.id) ?? [];
+  return scene(
+    t,
+    machine.displayName,
+    `${systems.length} ${systems.length === 1 ? "system" : "systems"}`,
+    systems.map((sys) => renderSystemSummaryCard(props2, sys)),
+    "No systems reported on this machine."
+  );
+}
+function renderSystemSummaryCard(props2, sys) {
+  const { selection, handlers, t, scan, index } = props2;
+  const selected = selection.kind === "system" && selection.systemId === sys.id;
+  const zoom = (cx) => handlers.onZoomSystem(sys.id, cx);
+  const peers = index.peersBySystem.get(sys.id) ?? [];
+  const { shown: orbitSample } = sampleWithPriority(
+    peers,
+    9,
+    (p) => p.status === "blocked" || p.status === "error"
+  );
+  return v_flex6().id(`system-card-${sys.id}`).w(264).flex_none().p(10).gap(6).border(1).border_color(selected ? t.cyan : t.hairline).bg(selected ? t.cyanFill : "#050b1844").cursor_pointer().when(scan === "attention" && !sys.attentionCount, (el) => el.opacity(0.48)).hover((s) => s.border_color(t.cyan).bg("#101d3366")).on_click((e, cx) => {
+    if (e.click_count >= 2) zoom(cx);
+    else handlers.onSelectSystem(sys.id, cx);
+  }).child(div6().text_size(17).text_color(t.text).truncate().child(sys.name)).child(
+    div6().text_size(12).text_color(t.textMuted).truncate().child(sys.branch ?? sys.folder ?? sys.machineName)
+  ).child(
+    h_flex6().items_center().gap(8).child(
+      div6().relative().size(118).flex_none().child(image2(ART.system).size(118)).child(
+        div6().absolute().top(16).left(16).size(86).rounded(43).border(1).border_color(t.borderStrong)
+      ).children(
+        orbitSample.map((planet, i) => {
+          const angle = i * 2 * Math.PI / orbitSample.length - 0.64;
+          const borderColor = planet.status === "blocked" ? t.blocked : planet.status === "error" ? t.error : t.borderStrong;
+          return div6().absolute().left(50 + 43 * Math.cos(angle)).top(50 + 43 * Math.sin(angle)).size(18).rounded(9).border(1).border_color(borderColor).child(image2(planetThumbPath(planet.id)).size(16));
+        })
+      )
+    ).child(
+      v_flex6().gap(7).child(metricPill(t, "●", String(peers.length), "planets", t.text)).child(metricPill(t, "◈", String(sys.workingCount), "working", t.working)).child(metricPill(t, "☾", String(sys.moonCount), "moons", t.textMuted))
+    )
+  ).child(
+    h_flex6().items_center().justify_between().w_full().border_t(1).border_color(t.hairline).child(sys.attentionCount ? requestMark(t, sys.attentionCount) : div6()).child(drillButton(t, `zoom-${sys.id}`, "Open system", zoom))
+  );
+}
+function renderSystemScale(props2) {
+  const { t, snapshot, index, systemId, selection, scan, reducedMotion, nowMs, handlers } = props2;
+  const sys = systemId !== null ? index.systemById.get(systemId) : void 0;
+  if (!sys) {
+    return v_flex6().size_full().items_center().justify_center().child(
+      div6().text_size(14).text_color(t.textMuted).child("Select a system to inspect its agents.")
+    );
+  }
+  const peers = index.peersBySystem.get(sys.id) ?? [];
+  const width = props2.canvasWidth ?? 1140;
+  const height = props2.canvasHeight ?? 800;
+  const rowCount = Math.max(1, Math.min(4, peers.length));
+  const frameSize = Math.floor(
+    Math.max(162, Math.min(320, height - 530, (width - 48) / rowCount - 109))
+  );
+  const peerIds = new Set(peers.map((p) => p.id));
+  const sysExchanges = snapshot.exchanges.filter((e) => e.systemId === sys.id);
+  const sysWorkstations = snapshot.workstations.filter(
+    (ws) => ws.bodyIds.some((bid) => peerIds.has(bid))
+  );
+  const assignedPeers = peers.filter((p) => p.cardNumber !== null && p.factoryId !== null);
+  return v_flex6().w_full().flex_1().min_h(0).overflow_y_scrollbar().px(20).py(14).gap(16).child(
+    h_flex6().w_full().items_center().justify_center().flex_grow(1).flex_shrink(0).flex_wrap().gap(14).children(
+      peers.length > 0 ? peers.map((peer, idx) => {
+        const moons = index.moonsByParent.get(peer.id) ?? [];
+        const blockedMoons = moons.filter((m) => m.status === "blocked");
+        const selected = selection.kind === "body" && selection.bodyId === peer.id;
+        const nextPeer = peers[idx + 1];
+        const shuttleBetween = nextPeer ? sysExchanges.find(
+          (ex) => ex.fromId === peer.id && ex.toId === nextPeer.id || ex.fromId === nextPeer.id && ex.toId === peer.id
+        ) : void 0;
+        return h_flex6().items_center().gap(10).child(
+          renderPeerColumn(t, peer, {
+            frameSize,
+            selected,
+            scan,
+            reducedMotion,
+            moons,
+            blockedMoons,
+            nowMs,
+            handlers
+          })
+        ).when(
+          shuttleBetween !== void 0,
+          (el) => el.child(
+            renderShuttleLink(
+              t,
+              shuttleBetween,
+              shuttleBetween?.toId === peer.id,
+              selection.kind === "exchange" && selection.exchangeId === shuttleBetween?.id,
+              scan === "communication",
+              nowMs,
+              handlers
+            )
+          )
+        );
+      }) : [
+        div6().p(20).bg(t.panelBg).border(1).border_color(t.hairline).text_size(13).text_color(t.textMuted).child("No active agents in this working group.")
+      ]
+    )
+  ).child(hairlineH(t)).child(
+    snapshot.mode === "live" && !sysExchanges.length && !assignedPeers.length && !sysWorkstations.length ? renderDirectories(t, peers, handlers) : h_flex6().w_full().items_start().gap(14).child(
+      v_flex6().flex_1().min_w(0).gap(6).child(sectionEyebrow(t, "Recent Exchanges", String(sysExchanges.length))).children(
+        sysExchanges.length > 0 ? sysExchanges.slice(0, 3).map((ex) => {
+          const sel = selection.kind === "exchange" && selection.exchangeId === ex.id;
+          return v_flex6().id(`dock-ex-${ex.id}`).p(8).gap(3).bg(t.panelBg).border(1).border_color(sel ? t.cyan : t.hairline).cursor_pointer().hover((s) => s.border_color(t.cyan).bg(t.panelDenseBg)).on_click((_e, cx) => handlers.onSelectExchange(ex.id, cx)).child(
+            h_flex6().justify_between().text_size(11.5).child(
+              div6().font_semibold().text_color(t.cyanMuted).truncate().child(`${ex.fromLabel} -> ${ex.toLabel}`)
+            ).child(
+              div6().text_color(t.textDim).child(formatAgeAgo(ex.atMs, nowMs) ?? "unknown")
+            )
+          ).child(
+            div6().text_size(12).text_color(t.textMuted).truncate().child(ex.summary)
+          );
+        }) : [
+          div6().p(8).bg(t.panelBg).border(1).border_color(t.hairline).text_size(12).text_color(t.textDim).child("No observed exchanges yet")
+        ]
+      )
+    ).child(
+      v_flex6().flex_1().min_w(0).gap(6).child(sectionEyebrow(t, "Assignments", String(assignedPeers.length))).children(
+        assignedPeers.length > 0 ? assignedPeers.map(
+          (p) => v_flex6().id(`dock-asgn-${p.id}`).p(8).gap(3).bg(t.panelBg).border(1).border_color(t.hairline).cursor_pointer().hover((s) => s.border_color(t.cyan).bg(t.panelDenseBg)).on_click((_e, cx) => {
+            if (p.factoryId && p.cardNumber !== null) {
+              handlers.onJumpToIssue(p.factoryId, p.cardNumber, cx);
+            }
+          }).child(
+            h_flex6().justify_between().text_size(11.5).child(
+              div6().font_semibold().text_color(t.familyHighlight).child(formatCardNumber(p.cardNumber))
+            ).child(div6().text_color(t.textDim).child(p.label))
+          ).child(
+            div6().text_size(12).text_color(t.textMuted).truncate().child(p.cardTitle ?? "Assigned work order")
+          )
+        ) : [
+          div6().p(8).bg(t.panelBg).border(1).border_color(t.hairline).text_size(12).text_color(t.textDim).child("No linked factory assignments")
+        ]
+      )
+    ).child(
+      v_flex6().flex_1().min_w(0).gap(6).child(sectionEyebrow(t, "Workstations", String(sysWorkstations.length))).children(
+        sysWorkstations.length > 0 ? sysWorkstations.map((ws) => {
+          const sel = selection.kind === "workstation" && selection.workstationId === ws.id;
+          return v_flex6().id(`dock-ws-${ws.id}`).p(8).gap(3).bg(t.panelBg).border(1).border_color(sel ? t.cyan : t.hairline).cursor_pointer().hover((s) => s.border_color(t.cyan).bg(t.panelDenseBg)).on_click((_e, cx) => handlers.onSelectWorkstation(ws.id, cx)).child(
+            h_flex6().justify_between().text_size(11.5).child(
+              div6().font_semibold().text_color(t.text).truncate().child(ws.repository)
+            ).child(
+              div6().text_color(t.cyanMuted).child(ws.branch ?? "")
+            )
+          ).child(
+            div6().text_size(11.5).text_color(t.textDim).truncate().child(
+              `${ws.path}${ws.changedFiles !== null ? ` · ${ws.changedFiles} changed` : ""}`
+            )
+          );
+        }) : [
+          div6().p(8).bg(t.panelBg).border(1).border_color(t.hairline).text_size(12).text_color(t.textDim).child("No checkout data reported")
+        ]
+      )
+    )
+  );
+}
+function renderDirectories(t, peers, handlers) {
+  const located = peers.filter((p) => p.cwd || p.branch);
+  return v_flex6().w_full().gap(7).child(sectionEyebrow(t, "Working directories", String(located.length))).when(
+    !located.length,
+    (el) => el.child(div6().text_size(12).text_color(t.textDim).child("No directory reported"))
+  ).child(
+    h_flex6().w_full().flex_wrap().gap(8).children(
+      located.map((p) => {
+        const path = p.cwd ?? "";
+        const parts = path.split(/[\\/]/).filter(Boolean);
+        const short = parts.length > 2 ? `…/${parts.slice(-2).join("/")}` : path;
+        return v_flex6().id(`directory-${p.id}`).min_w(0).w(244).flex_grow(1).gap(4).px(10).py(8).bg(t.panelBg).border(1).border_color(t.hairline).cursor_pointer().hover((st) => st.bg(t.hoverBg).border_color(t.cyan)).tooltip([path, p.branch].filter(Boolean).join(" · ")).on_click((_e, cx) => handlers.onSelectPlanet(p.id, cx)).child(
+          div6().text_size(12).text_color(t.cyanMuted).truncate().child([p.address, p.branch].filter(Boolean).join(" · "))
+        ).child(
+          div6().text_size(13).text_color(t.text).truncate().child(short || "Directory unavailable")
+        );
+      })
+    )
+  );
+}
+function renderPeerColumn(t, planet, opts) {
+  const opacity = scanEmphasis(opts.scan, planet, opts.blockedMoons.length > 0);
+  const borderColor = opts.selected ? t.cyan : planet.status === "blocked" ? t.blocked : planet.status === "error" ? t.error : "#00000000";
+  const heading = planet.labelKind === "title" && planet.software ? planet.software : planet.label;
+  const modelRow = planet.modelName !== null || planet.software !== null ? formatSoftwareLine(planet) : planet.title ?? "Agent";
+  return v_flex6().id(`peer-col-${planet.id}`).w(opts.frameSize + 54).bg(opts.selected ? "#07122160" : "#03091929").border(1).border_color(borderColor).p(12).gap(10).items_center().cursor_pointer().opacity(opacity).hover((s) => s.border_color(t.cyan).bg(t.panelDenseBg)).on_click((e, cx) => {
+    if (e.click_count >= 2) {
+      opts.handlers.onZoomPlanet(planet.id, cx);
+    } else {
+      opts.handlers.onSelectPlanet(planet.id, cx);
+    }
+  }).child(
+    v_flex6().w_full().items_center().gap(2).child(
+      h_flex6().items_center().gap(5).child(div6().max_w(196).text_size(19).text_color(t.text).truncate().child(heading)).when(
+        planet.pinned,
+        (el) => el.child(div6().text_size(11).text_color(t.cyan).child("★"))
+      )
+    ).child(
+      div6().text_size(11).text_color(t.textDim).truncate().child(`${planet.address} · ${planet.labelKind === "title" ? "terminal" : "planet"}`)
+    )
+  ).child(
+    v_flex6().w_full().gap(5).px(10).py(6).bg("#07102077").child(
+      div6().text_size(13).text_color(opts.scan === "ownership" ? t.cyanMuted : t.textMuted).truncate().child(
+        opts.scan === "ownership" ? `${planet.software ?? "Agent"} · ${planet.account ?? "account unknown"}` : modelRow
+      )
+    ).child(
+      h_flex6().w_full().justify_between().text_size(11).child(
+        div6().text_color(opts.scan === "consumption" ? t.cyan : t.textDim).truncate().child(
+          planet.rateLabel ?? (planet.sinceSource === "terminal" ? "Terminal status" : "In this state")
+        )
+      ).child(
+        div6().text_color(t.textDim).child(formatAgeLabel(planet.sinceMs, opts.nowMs, planet.sinceSource))
+      )
+    ).when(
+      planet.contextCapacity !== null || opts.scan === "context",
+      (el) => el.child(contextMeter(t, planet.contextUsed, planet.contextCapacity, true))
+    )
+  ).child(
+    planetVisual(t, planet, {
+      scale: "card",
+      frameSize: opts.frameSize,
+      selected: opts.selected,
+      reducedMotion: opts.reducedMotion,
+      moons: opts.moons,
+      blockedMoons: opts.blockedMoons,
+      totalMoons: opts.moons.length,
+      onSelectMoon: (moonId, cx) => opts.handlers.onSelectPlanet(moonId, cx)
+    })
+  ).child(
+    div6().w_full().h(44).overflow_hidden().text_size(13).text_color(t.text).child(planet.blockedRequest ?? planet.currentTask ?? planet.lastAction ?? "")
+  ).child(
+    h_flex6().w_full().items_center().justify_between().child(
+      statusBadge(t, planet.status, {
+        compact: true,
+        ...planet.status === "blocked" && planet.sinceMs !== null ? { suffix: formatAgeLabel(planet.sinceMs, opts.nowMs, planet.sinceSource) } : {}
+      })
+    ).child(
+      div6().id(`zoom-planet-${planet.id}`).px(6).py(2).border(1).border_color(t.borderStrong).text_size(11).text_color(t.cyanMuted).hover((s) => s.border_color(t.cyan).bg(t.cyanFill)).on_click((_e, cx) => {
+        cx.stop_propagation();
+        opts.handlers.onZoomPlanet(planet.id, cx);
+      }).child("Zoom")
+    )
+  );
+}
+function renderShuttleLink(t, ex, reverse, selected, emphasized, nowMs, handlers) {
+  return v_flex6().id(`shuttle-${ex.id}`).px(6).py(4).items_center().gap(2).bg(selected || emphasized ? t.cyanFill : t.panelBg).border(1).border_color(selected || emphasized ? t.cyan : t.hairline).cursor_pointer().tooltip(`${ex.fromLabel} -> ${ex.toLabel}: ${ex.summary}`).hover((s) => s.border_color(t.cyan)).on_click((_e, cx) => handlers.onSelectExchange(ex.id, cx)).child(
+    div6().text_size(13).text_color(t.cyanMuted).child(reverse ? "◁ · ·" : "· · ▷")
+  ).child(div6().text_size(10).text_color(t.textDim).child(formatAgeLabel(ex.atMs, nowMs)));
+}
+function renderPlanetScale(props2) {
+  const { t, index, planetId, reducedMotion, nowMs, handlers } = props2;
+  const planet = planetId !== null ? index.bodyById.get(planetId) : void 0;
+  if (!planet) {
+    return v_flex6().size_full().items_center().justify_center().child(div6().text_size(14).text_color(t.textMuted).child("No planet selected."));
+  }
+  const moons = index.moonsByParent.get(planet.id) ?? [];
+  const blockedMoons = moons.filter((m) => m.status === "blocked");
+  const parent = planet.parentId !== null ? index.bodyById.get(planet.parentId) ?? null : null;
+  const softwareSubtitle = planet.account ? `${formatSoftwareLine(planet)} · ${planet.account}` : formatSoftwareLine(planet);
+  return v_flex6().w_full().flex_1().min_h(0).overflow_y_scrollbar().items_center().p(24).gap(18).child(
+    v_flex6().items_center().gap(4).child(div6().text_size(22).font_semibold().text_color(t.text).child(bodyLabel(planet))).child(div6().text_size(12.5).text_color(t.textMuted).child(softwareSubtitle)).child(div6().text_size(12).text_color(t.textDim).child(formatLocation(planet)))
+  ).child(
+    planetVisual(t, planet, {
+      scale: "zoom",
+      frameSize: Math.max(
+        220,
+        Math.min(820, (props2.canvasWidth ?? 920) * 0.76, (props2.canvasHeight ?? 800) - 210)
+      ),
+      selected: true,
+      reducedMotion,
+      moons,
+      blockedMoons,
+      totalMoons: moons.length,
+      onSelectMoon: (moonId, cx) => handlers.onZoomPlanet(moonId, cx)
+    })
+  ).when(
+    parent !== null,
+    (el) => el.child(
+      h_flex6().id("jump-parent-planet").px(10).py(5).gap(6).bg(t.panelBg).border(1).border_color(t.borderStrong).text_size(12).text_color(t.cyanMuted).cursor_pointer().hover((s) => s.border_color(t.cyan).bg(t.cyanFill)).on_click((_e, cx) => {
+        if (parent) handlers.onZoomPlanet(parent.id, cx);
+      }).child(`Parent planet: ${parent?.label ?? ""} (${parent?.address ?? ""}) ->`)
+    )
+  ).when(
+    moons.length > 0,
+    (el) => el.child(
+      v_flex6().items_center().gap(6).child(
+        div6().text_size(11).font_semibold().text_color(t.textMuted).child(`MOONS (${moons.length})`)
+      ).child(
+        h_flex6().gap(10).flex_wrap().justify_center().children(
+          moons.map(
+            (m) => h_flex6().id(`orbit-moon-${m.id}`).px(10).py(6).gap(8).items_center().bg(t.panelDenseBg).border(1).border_color(m.status === "blocked" ? t.blocked : t.hairline).cursor_pointer().hover((s) => s.border_color(t.cyan)).on_click((_e, cx) => handlers.onZoomPlanet(m.id, cx)).child(
+              div6().text_size(12.5).font_semibold().text_color(t.text).child(bodyLabel(m))
+            ).child(
+              statusBadge(t, m.status, {
+                compact: true,
+                ...m.status === "blocked" && m.sinceMs !== null ? { suffix: formatAgeLabel(m.sinceMs, nowMs, m.sinceSource) } : {}
+              })
+            )
+          )
+        )
+      )
+    )
+  );
+}
+
+// src/mods/spaces-plus/main.ts
+var SKY_ASPECT = 1920 / 1080;
+var EMPTY_PHASE_SET = /* @__PURE__ */ new Set();
+function readModProps() {
+  const raw = props();
+  if (typeof raw !== "object" || raw === null) {
+    return { demo: false, overlay: null, initialTab: null, initialScale: null };
+  }
+  const rec = raw;
+  const demo = rec.demo === true;
+  const overlay = typeof rec.overlay === "string" && rec.overlay.length > 0 ? rec.overlay : null;
+  const tabRaw = rec.tab;
+  const initialTab = tabRaw === "universe" || tabRaw === "factories" || tabRaw === "agents" || tabRaw === "events" ? tabRaw : null;
+  const scaleRaw = rec.scale;
+  const initialScale = scaleRaw === "all" || scaleRaw === "universe" ? "all" : scaleRaw === "galaxy" || scaleRaw === "system" || scaleRaw === "planet" ? scaleRaw : null;
+  return { demo, overlay, initialTab, initialScale };
+}
+var SpacesPlus = class extends View {
+  focusHandle = null;
+  laneSearchInput = null;
+  laneFilter = "";
+  demoMode = false;
+  tab = "universe";
+  scale = "all";
+  scan = "activity";
+  machineId = null;
+  systemId = null;
+  planetId = null;
+  factoryId = null;
+  selection = { kind: "none" };
+  familyEpicNumber = null;
+  eventFilter = "all";
+  replayEventId = null;
+  reducedMotion = false;
+  collapsedPhasesByFactory = /* @__PURE__ */ new Map();
+  history = [];
+  viewportWidth = 1600;
+  viewportHeight = 960;
+  nowMs = Date.now();
+  cachedLiveInput = null;
+  cachedLiveSnapshot = null;
+  cachedLiveIndex = null;
+  cachedDemoSnapshot = null;
+  cachedDemoIndex = null;
+  init(_props, cx) {
+    const parsed = readModProps();
+    this.demoMode = parsed.demo;
+    if (parsed.initialTab) {
+      this.tab = parsed.initialTab;
+    }
+    if (parsed.initialScale) {
+      this.scale = parsed.initialScale;
+    }
+    this.focusHandle = cx.focus_handle();
+    if (!checking() && parsed.overlay !== null) {
+      this.focusHandle.focus();
+    }
+    this.laneSearchInput = InputState.new({ placeholder: "Filter cards by #, title, or wait..." });
+    this.laneSearchInput.on("change", (_e, innerCx) => {
+      this.laneFilter = this.laneSearchInput?.value() ?? "";
+      innerCx.notify();
+    });
+    if (!checking()) {
+      cx.timer.every(15e3, (tickCx) => {
+        if (herdrWindow()?.visible === false) return;
+        this.nowMs = Date.now();
+        tickCx.notify();
+      });
+    }
+  }
+  currentData() {
+    if (this.demoMode) {
+      if (this.cachedDemoSnapshot !== null && this.cachedDemoIndex !== null) {
+        return { snapshot: this.cachedDemoSnapshot, index: this.cachedDemoIndex };
+      }
+      const nextDemo = buildDemoSnapshot(this.nowMs);
+      const nextIndex2 = indexSnapshot(nextDemo);
+      this.cachedDemoSnapshot = nextDemo;
+      this.cachedDemoIndex = nextIndex2;
+      return { snapshot: nextDemo, index: nextIndex2 };
+    }
+    const input = readHerdrInput();
+    if (this.cachedLiveInput !== null && this.cachedLiveSnapshot !== null && this.cachedLiveIndex !== null && sameLiveInput(this.cachedLiveInput, input)) {
+      return { snapshot: this.cachedLiveSnapshot, index: this.cachedLiveIndex };
+    }
+    const nextLive = buildLiveSnapshot(input, this.nowMs);
+    const nextIndex = indexSnapshot(nextLive);
+    this.cachedLiveInput = input;
+    this.cachedLiveSnapshot = nextLive;
+    this.cachedLiveIndex = nextIndex;
+    return { snapshot: nextLive, index: nextIndex };
+  }
+  canRunLiveActions() {
+    return !this.demoMode && this.replayEventId === null;
+  }
+  switchTab(nextTab, cx) {
+    if (this.tab === nextTab) return;
+    this.pushHistory();
+    this.tab = nextTab;
+    this.selection = { kind: "none" };
+    cx.notify();
+  }
+  pushHistory() {
+    this.history.push({
+      tab: this.tab,
+      scale: this.scale,
+      machineId: this.machineId,
+      systemId: this.systemId,
+      planetId: this.planetId,
+      factoryId: this.factoryId,
+      selection: this.selection,
+      familyEpicNumber: this.familyEpicNumber
+    });
+    if (this.history.length > 40) {
+      this.history.shift();
+    }
+  }
+  popHistory(cx) {
+    const prev = this.history.pop();
+    if (!prev) return;
+    this.tab = prev.tab;
+    this.scale = prev.scale;
+    this.machineId = prev.machineId;
+    this.systemId = prev.systemId;
+    this.planetId = prev.planetId;
+    this.factoryId = prev.factoryId;
+    this.selection = prev.selection;
+    this.familyEpicNumber = prev.familyEpicNumber;
+    cx.notify();
+  }
+  stepPeer(delta, index, cx) {
+    const current = this.planetId !== null ? index.bodyById.get(this.planetId) : void 0;
+    if (!current) return;
+    const peers = current.role === "planet" ? index.peersBySystem.get(current.systemId) ?? [] : current.parentId !== null ? index.moonsByParent.get(current.parentId) ?? [] : [];
+    if (peers.length <= 1) return;
+    const idx = peers.findIndex((p) => p.id === current.id);
+    if (idx < 0) return;
+    const nextIdx = (idx + delta + peers.length) % peers.length;
+    const next = peers[nextIdx];
+    if (!next) return;
+    this.planetId = next.id;
+    this.selection = { kind: "body", bodyId: next.id };
+    cx.notify();
+  }
+  handleKeyDown(event, index, cx) {
+    if (!this.focusHandle?.is_focused()) {
+      if (event.key === "escape") {
+        this.laneSearchInput?.blur();
+        this.focusHandle?.focus();
+        cx.stop_propagation();
+      }
+      return;
+    }
+    if (event.key === "escape") {
+      if (this.replayEventId !== null) {
+        this.replayEventId = null;
+        cx.notify();
+        return;
+      }
+      if (this.selection.kind !== "none") {
+        this.selection = { kind: "none" };
+        cx.notify();
+        return;
+      }
+      const overlayId = readModProps().overlay;
+      if (overlayId) {
+        closeOverlay(overlayId);
+      }
+      return;
+    }
+    if (event.key === "backspace" && this.history.length > 0) {
+      this.popHistory(cx);
+      return;
+    }
+    if (event.key === "1") {
+      this.switchTab("universe", cx);
+    } else if (event.key === "2") {
+      this.switchTab("factories", cx);
+    } else if (event.key === "3") {
+      this.switchTab("agents", cx);
+    } else if (event.key === "4") {
+      this.switchTab("events", cx);
+    } else if (event.key === "m") {
+      this.reducedMotion = !this.reducedMotion;
+      cx.notify();
+    } else if (event.key === "[" && this.scale === "planet") {
+      this.stepPeer(-1, index, cx);
+    } else if (event.key === "]" && this.scale === "planet") {
+      this.stepPeer(1, index, cx);
+    }
+  }
+  openAssistWindow(body) {
+    openOverlay({
+      kind: "window",
+      key: `spaces-plus-assist-${body.address}`,
+      width: 780,
+      height: 520,
+      layout: {
+        type: "column",
+        children: [
+          {
+            type: "block",
+            size: { px: 32 },
+            content: { mod: "peek", props: { terminal: body.address } }
+          },
+          {
+            type: "block",
+            content: { terminal: body.address }
+          }
+        ]
+      }
+    });
+  }
+  render() {
+    const t = uiTokens();
+    const parsed = readModProps();
+    const { snapshot, index } = this.currentData();
+    const currentFactory = activeFactory(snapshot, index, this.factoryId);
+    let collapsedPhases = EMPTY_PHASE_SET;
+    if (currentFactory !== null) {
+      let set = this.collapsedPhasesByFactory.get(currentFactory.id);
+      if (set === void 0) {
+        set = defaultCollapsedPhases(currentFactory);
+        this.collapsedPhasesByFactory.set(currentFactory.id, set);
+      }
+      collapsedPhases = set;
+    }
+    const isReplay = this.replayEventId !== null;
+    const narrowWindow = this.viewportWidth < 960;
+    const skyW = Math.max(this.viewportWidth, Math.ceil(this.viewportHeight * SKY_ASPECT));
+    const skyH = Math.max(this.viewportHeight, Math.ceil(this.viewportWidth / SKY_ASPECT));
+    const skyLeft = Math.round((this.viewportWidth - skyW) / 2);
+    const skyTop = Math.round((this.viewportHeight - skyH) / 2);
+    const universeHandlers = {
+      onSelectMachine: (machineId, cx) => {
+        this.machineId = machineId;
+        this.selection = { kind: "machine", machineId };
+        cx.notify();
+      },
+      onZoomMachine: (machineId, cx) => {
+        this.pushHistory();
+        this.tab = "universe";
+        this.machineId = machineId;
+        this.scale = "galaxy";
+        this.selection = { kind: "none" };
+        cx.notify();
+      },
+      onSelectSystem: (systemId, cx) => {
+        this.systemId = systemId;
+        this.selection = { kind: "system", systemId };
+        cx.notify();
+      },
+      onZoomSystem: (systemId, cx) => {
+        const sys = index.systemById.get(systemId);
+        this.pushHistory();
+        this.tab = "universe";
+        this.machineId = sys?.machineId ?? this.machineId;
+        this.systemId = systemId;
+        this.scale = "system";
+        this.selection = { kind: "none" };
+        cx.notify();
+      },
+      onSelectPlanet: (bodyId, cx) => {
+        this.selection = { kind: "body", bodyId };
+        cx.notify();
+      },
+      onZoomPlanet: (bodyId, cx) => {
+        const p = index.bodyById.get(bodyId);
+        this.pushHistory();
+        this.tab = "universe";
+        if (p) {
+          this.machineId = p.machineId;
+          this.systemId = p.systemId;
+        }
+        this.planetId = bodyId;
+        this.scale = "planet";
+        this.selection = { kind: "body", bodyId };
+        cx.notify();
+      },
+      onSelectExchange: (exchangeId, cx) => {
+        this.selection = { kind: "exchange", exchangeId };
+        cx.notify();
+      },
+      onSelectWorkstation: (workstationId, cx) => {
+        this.selection = { kind: "workstation", workstationId };
+        cx.notify();
+      },
+      onJumpToIssue: (factoryId, cardNumber, cx) => {
+        const fac = index.factoryById.get(factoryId);
+        const fIdx = index.factoryIndexById.get(factoryId);
+        const card = fIdx?.cardByNumber.get(cardNumber);
+        if (!(fac && card)) return;
+        this.pushHistory();
+        this.tab = "factories";
+        this.factoryId = fac.id;
+        this.selection = { kind: "card", factoryId: fac.id, cardId: card.id, fromStationId: null };
+        cx.notify();
+      }
+    };
+    const factoryHandlers = {
+      onSelectStation: (factoryId, stationId, cx) => {
+        this.factoryId = factoryId;
+        this.selection = { kind: "station", factoryId, stationId };
+        cx.notify();
+      },
+      onSelectUnclassified: (factoryId, cx) => {
+        this.factoryId = factoryId;
+        this.selection = { kind: "unclassified", factoryId };
+        cx.notify();
+      },
+      onSelectIssue: (factoryId, cardId, fromStationId, cx) => {
+        this.pushHistory();
+        this.factoryId = factoryId;
+        this.selection = { kind: "card", factoryId, cardId, fromStationId };
+        cx.notify();
+      },
+      onTogglePhase: (phaseId, cx) => {
+        if (currentFactory === null) return;
+        let set = this.collapsedPhasesByFactory.get(currentFactory.id);
+        if (set === void 0) {
+          set = defaultCollapsedPhases(currentFactory);
+          this.collapsedPhasesByFactory.set(currentFactory.id, set);
+        }
+        if (set.has(phaseId)) {
+          set.delete(phaseId);
+        } else {
+          set.add(phaseId);
+        }
+        cx.notify();
+      },
+      onClearFamily: (cx) => {
+        this.familyEpicNumber = null;
+        cx.notify();
+      }
+    };
+    const shellHandlers = {
+      onSelectTab: (tab, cx) => this.switchTab(tab, cx),
+      onSelectScan: (scan, cx) => {
+        this.scan = scan;
+        cx.notify();
+      },
+      onBack: (cx) => this.popHistory(cx),
+      onCrumbUniverse: (cx) => {
+        this.pushHistory();
+        this.scale = "all";
+        this.selection = { kind: "none" };
+        cx.notify();
+      },
+      onCrumbMachine: (machineId, cx) => {
+        this.pushHistory();
+        this.machineId = machineId;
+        this.scale = "galaxy";
+        this.selection = { kind: "none" };
+        cx.notify();
+      },
+      onCrumbSystem: (systemId, cx) => {
+        this.pushHistory();
+        this.machineId = index.systemById.get(systemId)?.machineId ?? null;
+        this.systemId = systemId;
+        this.scale = "system";
+        this.selection = { kind: "none" };
+        cx.notify();
+      },
+      onOpenNeedsYou: (cx) => {
+        this.selection = this.selection.kind === "attention" ? { kind: "none" } : { kind: "attention" };
+        cx.notify();
+      },
+      onOpenFactoryDecisions: (cx) => {
+        const fac = currentFactory;
+        if (!fac) return;
+        const decisionStationId = firstDecisionStationId(fac);
+        this.pushHistory();
+        this.tab = "factories";
+        this.factoryId = fac.id;
+        this.selection = decisionStationId !== null ? { kind: "station", factoryId: fac.id, stationId: decisionStationId } : { kind: "none" };
+        cx.notify();
+      },
+      onToggleDemo: (cx) => {
+        this.demoMode = !this.demoMode;
+        this.scale = "all";
+        this.selection = { kind: "none" };
+        this.familyEpicNumber = null;
+        this.replayEventId = null;
+        this.history = [];
+        this.collapsedPhasesByFactory.clear();
+        cx.notify();
+      },
+      onCloseOverlay: (_cx) => {
+        if (parsed.overlay) closeOverlay(parsed.overlay);
+      },
+      onPeerPrev: (cx) => this.stepPeer(-1, index, cx),
+      onPeerNext: (cx) => this.stepPeer(1, index, cx),
+      onSelectFactory: (factoryId, cx) => {
+        this.factoryId = factoryId;
+        this.selection = { kind: "none" };
+        cx.notify();
+      },
+      onSelectReplayEvent: (eventId, cx) => {
+        this.replayEventId = this.replayEventId === eventId ? null : eventId;
+        this.selection = { kind: "event", eventId };
+        cx.notify();
+      },
+      onReturnToLive: (cx) => {
+        this.replayEventId = null;
+        cx.notify();
+      },
+      onToggleReducedMotion: (cx) => {
+        this.reducedMotion = !this.reducedMotion;
+        cx.notify();
+      }
+    };
+    const inspectorHandlers = {
+      onCloseInspector: (cx) => {
+        this.selection = { kind: "none" };
+        cx.notify();
+      },
+      onZoomMachine: universeHandlers.onZoomMachine,
+      onZoomSystem: universeHandlers.onZoomSystem,
+      onZoomPlanet: universeHandlers.onZoomPlanet,
+      onSelectPlanet: universeHandlers.onSelectPlanet,
+      onSelectExchange: universeHandlers.onSelectExchange,
+      onSelectWorkstation: universeHandlers.onSelectWorkstation,
+      onSelectIssue: factoryHandlers.onSelectIssue,
+      onSelectStation: factoryHandlers.onSelectStation,
+      onJumpToIssue: universeHandlers.onJumpToIssue,
+      onShowFamily: (epicNumber, cx) => {
+        this.familyEpicNumber = this.familyEpicNumber === epicNumber ? null : epicNumber;
+        cx.notify();
+      },
+      onPeekAgent: (body, _cx) => {
+        if (!this.canRunLiveActions()) return;
+        if (parsed.overlay) closeOverlay(parsed.overlay);
+        run("terminal.peek", { terminal: body.address });
+      },
+      onAssistAgent: (body, _cx) => {
+        if (!this.canRunLiveActions()) return;
+        if (parsed.overlay) closeOverlay(parsed.overlay);
+        this.openAssistWindow(body);
+      },
+      onFocusAgent: (body, _cx) => {
+        if (!this.canRunLiveActions()) return;
+        if (parsed.overlay) closeOverlay(parsed.overlay);
+        if (body.paneId) {
+          run("agent.focus", { terminal: body.address });
+        } else {
+          run("terminal.peek", { terminal: body.address });
+        }
+      },
+      onTogglePinAgent: (body, cx) => {
+        if (!this.canRunLiveActions()) return;
+        run("terminal.pin", { terminal: body.address, pinned: !body.pinned });
+        cx.notify();
+      },
+      onOpenExternalUrl: (url, cx) => {
+        if (!this.canRunLiveActions()) return;
+        cx.open_url(url);
+      }
+    };
+    const secondaryHandlers = {
+      onSelectPlanet: universeHandlers.onSelectPlanet,
+      onZoomPlanet: universeHandlers.onZoomPlanet,
+      onSelectEvent: (eventId, cx) => {
+        this.selection = { kind: "event", eventId };
+        cx.notify();
+      },
+      onFilterEventKind: (kind, cx) => {
+        this.eventFilter = kind;
+        cx.notify();
+      }
+    };
+    const shellProps = {
+      t,
+      snapshot,
+      index,
+      tab: this.tab,
+      scale: this.scale,
+      scan: this.scan,
+      machineId: this.machineId,
+      systemId: this.systemId,
+      planetId: this.planetId,
+      factoryId: currentFactory?.id ?? null,
+      canGoBack: this.history.length > 0,
+      isOverlay: parsed.overlay !== null,
+      narrowWindow,
+      inspectorOpen: this.selection.kind !== "none",
+      replayEventId: this.replayEventId,
+      reducedMotion: this.reducedMotion,
+      nowMs: this.nowMs,
+      handlers: shellHandlers
+    };
+    const inspectorOpen = this.selection.kind !== "none";
+    const railWidth = narrowWindow ? 196 : 232;
+    const inspectorWidth = inspectorOpen && !narrowWindow ? 372 : 0;
+    const canvasWidth = Math.max(320, this.viewportWidth - railWidth - inspectorWidth);
+    const canvasHeight = Math.max(240, this.viewportHeight - 46 - 38);
+    const isZoomedPlanet = this.scale === "planet" && this.selection.kind === "body" && this.selection.bodyId === this.planetId;
+    const mainCanvas = this.tab === "universe" ? renderUniverseCanvas({
+      canvasWidth,
+      canvasHeight,
+      t,
+      snapshot,
+      index,
+      scale: this.scale,
+      scan: this.scan,
+      machineId: this.machineId,
+      systemId: this.systemId,
+      planetId: this.planetId,
+      selection: this.selection,
+      reducedMotion: this.reducedMotion,
+      nowMs: this.nowMs,
+      handlers: universeHandlers
+    }) : this.tab === "factories" ? renderFactoryCanvas({
+      t,
+      factory: currentFactory,
+      index,
+      selection: this.selection,
+      collapsedPhases,
+      familyEpicNumber: this.familyEpicNumber,
+      nowMs: this.nowMs,
+      handlers: factoryHandlers
+    }) : this.tab === "agents" ? renderAgentsTab(t, index, this.selection, this.nowMs, secondaryHandlers) : renderEventsTab(
+      t,
+      index,
+      this.selection,
+      this.eventFilter,
+      this.nowMs,
+      secondaryHandlers
+    );
+    const inspector = this.laneSearchInput !== null ? renderInspector({
+      t,
+      snapshot,
+      index,
+      selection: this.selection,
+      isReplay,
+      isZoomed: isZoomedPlanet,
+      nowMs: this.nowMs,
+      laneFilter: this.laneFilter,
+      laneSearchInput: this.laneSearchInput,
+      familyEpicNumber: this.familyEpicNumber,
+      handlers: inspectorHandlers
+    }) : null;
+    return div7().id("spaces-plus-root").relative().size_full().overflow_hidden().bg(t.canvasBg).border(1).border_color(t.borderStrong).when(
+      this.focusHandle !== null,
+      (el) => this.focusHandle ? el.track_focus(this.focusHandle) : el
+    ).on_key_down((e, cx) => this.handleKeyDown(e, index, cx)).on_size_change((size, cx) => {
+      const nextW = Math.round(size.width);
+      const nextH = Math.round(size.height);
+      if (nextW > 0 && nextH > 0 && (nextW !== this.viewportWidth || nextH !== this.viewportHeight)) {
+        this.viewportWidth = nextW;
+        this.viewportHeight = nextH;
+        cx.notify();
+      }
+    }).child(image3(ART.sky).absolute().left(skyLeft).top(skyTop).w(skyW).h(skyH)).child(div7().absolute().inset_0().bg("#05081255")).child(
+      v_flex7().relative().size_full().child(renderTopBar(shellProps)).child(
+        h_flex7().w_full().flex_1().min_h(0).items_stretch().relative().child(renderLeftRail(shellProps)).child(v_flex7().flex_1().min_w(0).h_full().child(mainCanvas)).when(
+          inspector !== null,
+          (el) => inspector ? el.child(
+            narrowWindow ? div7().absolute().top(0).bottom(0).right(0).w(372).bg(t.panelDenseBg).child(inspector) : inspector
+          ) : el
+        )
+      ).child(renderBottomBar(shellProps))
+    );
+  }
+};
+export {
+  SpacesPlus as default
+};

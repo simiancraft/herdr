@@ -1,0 +1,396 @@
+/**
+ * Canonical pure data types for Spaces Plus.
+ * Imported downward by `model/`, `io/`, `ui/`, and `tests/`.
+ * Contains zero `herdr` or `gpui-kit` imports so `bun test` runs cleanly.
+ */
+
+export type TopTab = 'universe' | 'factories' | 'agents' | 'events';
+
+export type UniverseScale = 'all' | 'galaxy' | 'system' | 'planet';
+
+export type ScanMode =
+  'activity' | 'attention' | 'communication' | 'consumption' | 'context' | 'ownership';
+
+export type AgentStatus = 'working' | 'blocked' | 'done' | 'idle' | 'error';
+
+export type ConnectionState = 'connected' | 'offline' | 'loading' | 'unknown';
+
+export type BlockedKind = 'permission' | 'question' | 'auth';
+
+export type IssueKind = 'feature' | 'fix' | 'test' | 'refactor' | 'docs' | 'unknown';
+
+export type KindSource = 'issue-type' | 'label' | 'title-prefix' | null;
+
+export type StationPresence = 'board-and-blueprint' | 'board-only' | 'blueprint-only';
+
+export type StationRole = 'work' | 'decision' | 'parked' | 'dlq' | 'done';
+
+export type FactoryColumn = 'carving' | 'delivery' | 'decisions';
+
+type BodyRole = 'planet' | 'moon';
+
+type LineState = 'active' | 'paused' | 'finishing' | 'unknown';
+
+export type SizeBand = 'small' | 'medium' | 'large' | 'unknown';
+
+type ModelSource = 'reported' | 'launch-command' | 'label' | 'derived';
+
+/** A non-agent child terminal (build, test runner, monitor) shown as a row under its parent. */
+interface ProcessRow {
+  address: string;
+  label: string;
+  cwd: string | null;
+}
+
+export interface AttentionItem {
+  id: string;
+  bodyId: string;
+  address: string;
+  name: string;
+  role: BodyRole;
+  parentName: string | null;
+  machineId: string;
+  machineName: string;
+  systemId: string;
+  systemName: string;
+  waitingSinceMs: number | null;
+  blockedKind: BlockedKind | null;
+  /** The agent's own reported message, or null when none was reported. */
+  requestSummary: string | null;
+  lastExchange: string | null;
+}
+
+interface AgentHistoryEntry {
+  id: string;
+  atMs: number;
+  source: string;
+  summary: string;
+  kind: 'state' | 'message' | 'assignment' | 'intervention';
+}
+
+export interface ExchangeItem {
+  id: string;
+  atMs: number;
+  fromId: string;
+  fromLabel: string;
+  toId: string;
+  toLabel: string;
+  systemId: string;
+  summary: string;
+  body: string | null;
+}
+
+export interface WorkstationItem {
+  id: string;
+  machineName: string;
+  repository: string;
+  path: string;
+  branch: string | null;
+  revision: string | null;
+  changedFiles: number | null;
+  hasConflicts: boolean | null;
+  activeProcesses: string[];
+  bodyIds: string[];
+}
+
+export interface Body {
+  id: string;
+  address: string;
+  machineId: string;
+  machineName: string;
+  systemId: string;
+  systemName: string;
+  paneId: string | null;
+  tabId: string | null;
+  role: BodyRole;
+  parentId: string | null;
+  /** Name, role, title, or address fallback. */
+  label: string;
+  labelKind: 'role' | 'name' | 'title' | 'address';
+  /** Terminal title as reported by the program, distinct from currentTask. */
+  title: string | null;
+  /** Reported agent software / app identifier, or null when unknown. */
+  software: string | null;
+  /** Only populated from an explicit `--model` flag in launch args (live) or demo data. */
+  modelName: string | null;
+  modelSource: ModelSource | null;
+  modelSizeLabel: string | null;
+  sizeBand: SizeBand;
+  account: string | null;
+  accountInferred: boolean;
+  status: AgentStatus;
+  sinceMs: number | null;
+  /** Which Herdr store supplied `sinceMs`: `'agent'` (`agents().since`, authoritative) or `'terminal'` (`terminals().status_ms`, fallback for paneless helpers). */
+  sinceSource: 'agent' | 'terminal' | null;
+  pinned: boolean;
+  focused: boolean;
+  unreadCompletion: boolean;
+  /** Agent's own status message when working/reporting, or null if unreported. */
+  currentTask: string | null;
+  lastAction: string | null;
+  lastActionAtMs: number | null;
+  blockedKind: BlockedKind | null;
+  /** Agent's own reported blocked message, or null when none was reported. */
+  blockedRequest: string | null;
+  /** Recent output rate label, or null when unknown. */
+  rateLabel: string | null;
+  /** 0..1 normalized recent intensity, or null when unmeasured (always null in live mode). */
+  intensity: number | null;
+  /** Context used / capacity in tokens, null when unknown. */
+  contextUsed: number | null;
+  contextCapacity: number | null;
+  /** Terminal's own working directory (never inherited from parent). */
+  cwd: string | null;
+  branch: string | null;
+  workstationId: string | null;
+  cardNumber: number | null;
+  cardTitle: string | null;
+  factoryId: string | null;
+  moonIds: string[];
+  /** Non-agent child terminals (statusless builds/monitors) under this body. */
+  processes: ProcessRow[];
+  history: AgentHistoryEntry[];
+}
+
+export interface System {
+  id: string;
+  machineId: string;
+  machineName: string;
+  name: string;
+  named: boolean;
+  unassigned: boolean;
+  folder: string | null;
+  branch: string | null;
+  active: boolean;
+  planetIds: string[];
+  moonCount: number;
+  workingCount: number;
+  attentionCount: number;
+  recentActivity: string | null;
+}
+
+export interface Machine {
+  id: string;
+  /** Null for local computer in Herdr commands; displayName is always human-readable. */
+  machineKey: string | null;
+  displayName: string;
+  connection: ConnectionState;
+  lastSeenMs: number | null;
+  systemIds: string[];
+  workingCount: number;
+  attentionCount: number;
+  totalAgents: number;
+  gpuUtilization: string | null;
+}
+
+export interface Card {
+  id: string;
+  /** Null for draft items on a GitHub Project board. */
+  number: number | null;
+  title: string;
+  kind: IssueKind;
+  kindSource: KindSource;
+  /** Null when the card has no Status recorded on the board. */
+  stationId: string | null;
+  trackerState: 'open' | 'closed' | 'unknown';
+  /** Non-null explanation when tracker state conflicts with recorded lane (null = no discrepancy). */
+  discrepancy: string | null;
+  urgent: boolean;
+  isParent: boolean;
+  parentNumber: number | null;
+  childNumbers: number[];
+  childrenReported: number | null;
+  blockedByNumbers: number[];
+  waitReason: string | null;
+  /** Status field updatedAt timestamp (displayed as "placed", not "waiting since"). */
+  placedAtMs: number | null;
+  seatLabel: string | null;
+  bodyId: string | null;
+  worktreePath: string | null;
+  prNumber: number | null;
+  prUrl: string | null;
+  url: string | null;
+  latestEvidence: string | null;
+}
+
+export interface Station {
+  id: string;
+  code: string;
+  label: string;
+  phaseId: string;
+  column: FactoryColumn;
+  presence: StationPresence;
+  role: StationRole;
+  cardIds: string[];
+  oldestPlacedAtMs: number | null;
+  exits: { toStationId: string; label: string; condition: string }[];
+  metrics: {
+    arrivals: number | null;
+    departures: number | null;
+    retries: number | null;
+    waitingShare: string | null;
+  };
+}
+
+export interface Phase {
+  id: string;
+  label: string;
+  column: FactoryColumn;
+  stationIds: string[];
+  collapsedByDefault: boolean;
+}
+
+export interface Factory {
+  id: string;
+  name: string;
+  repository: string;
+  boardLabel: string;
+  blueprintVersion: string;
+  blueprintMismatchNote: string | null;
+  sourceLabel: string;
+  /** Epoch ms when Spaces Plus fetched this board snapshot (never substituted with boardUpdatedAtMs). */
+  refreshedAtMs: number;
+  /** GitHub project's own updatedAt timestamp ("board last changed"), or null when absent. */
+  boardUpdatedAtMs: number | null;
+  staleError: string | null;
+  lineState: LineState;
+  pauseReason: string | null;
+  driverLabel: string | null;
+  workforceOccupied: number | null;
+  workforceCapacity: number | null;
+  phases: Phase[];
+  stations: Station[];
+  cards: Card[];
+  unclassifiedCardIds: string[];
+  decisionCount: number;
+  discrepancyCount: number;
+}
+
+export interface TimelineEvent {
+  id: string;
+  atMs: number;
+  kind: 'attention' | 'completion' | 'exchange' | 'transition' | 'gap';
+  title: string;
+  detail: string;
+  bodyId: string | null;
+  cardNumber: number | null;
+  systemId: string | null;
+}
+
+export type EventFilter = TimelineEvent['kind'] | 'all';
+
+export interface SpacesPlusSnapshot {
+  mode: 'demo' | 'live';
+  capturedAtMs: number;
+  machines: Machine[];
+  systems: System[];
+  bodies: Body[];
+  exchanges: ExchangeItem[];
+  workstations: WorkstationItem[];
+  attentionQueue: AttentionItem[];
+  factories: Factory[];
+  events: TimelineEvent[];
+}
+
+export type SelectionTarget =
+  | { kind: 'none' }
+  | { kind: 'machine'; machineId: string }
+  | { kind: 'system'; systemId: string }
+  | { kind: 'body'; bodyId: string }
+  | { kind: 'exchange'; exchangeId: string }
+  | { kind: 'workstation'; workstationId: string }
+  | { kind: 'station'; factoryId: string; stationId: string }
+  | { kind: 'unclassified'; factoryId: string }
+  | { kind: 'card'; factoryId: string; cardId: string; fromStationId: string | null }
+  | { kind: 'attention' }
+  | { kind: 'event'; eventId: string };
+
+export interface NavSnapshot {
+  tab: TopTab;
+  scale: UniverseScale;
+  machineId: string | null;
+  systemId: string | null;
+  planetId: string | null;
+  factoryId: string | null;
+  selection: SelectionTarget;
+  familyEpicNumber: number | null;
+}
+
+/** Pure, `unknown`-validated input gathered by `io/herdr.ts` and consumed by `model/live.ts`. */
+export interface RawMachine {
+  name: string | null;
+  layout: 'loading' | 'ready' | 'unavailable';
+}
+
+export interface RawSpace {
+  id: string;
+  name: string;
+  named: boolean;
+  folder: string | null;
+  machine: string | null;
+  branch: string | null;
+  active: boolean;
+}
+
+export interface RawAgent {
+  address: string;
+  pane: string | null;
+  space: string | null;
+  spaceName: string | null;
+  tab: string | null;
+  status: AgentStatus;
+  sinceMs: number | null;
+  app: string | null;
+  programName: string | null;
+  title: string | null;
+  paneName: string | null;
+  pinned: boolean;
+  focused: boolean;
+}
+
+export interface RawPane {
+  pane: string;
+  terminal: string | null;
+  tab: string;
+  title: string | null;
+  name: string | null;
+  cwd: string | null;
+  branch: string | null;
+  focused: boolean;
+}
+
+export interface RawTerminal {
+  address: string;
+  state: 'live' | 'finished' | 'unknown';
+  name: string | null;
+  template: string | null;
+  title: string | null;
+  parent: string | null;
+  cwd: string | null;
+  /** Validated agent status word, or null when this terminal reports no agent status. */
+  status: AgentStatus | null;
+  /** Agent's reported app identifier (`report.app` / `status.app`), or null. */
+  app: string | null;
+  /** Agent's reported status message (`report.msg` / `status.msg`), or null. */
+  statusMessage: string | null;
+  /** Agent's reported blocked kind (`permission` | `question` | `auth`), or null. */
+  blockedKind: BlockedKind | null;
+  /** Epoch ms when status last changed (`status_ms` / `report.since_ms`), or null. */
+  statusMs: number | null;
+  /** Program name from Herdr's program table (`program.name`), or null. */
+  programName: string | null;
+  /** `herdr.space` label (local id without machine prefix), or null. */
+  spaceLabel: string | null;
+  /** `herdr.tab` label, or null. */
+  tabLabel: string | null;
+  /** Raw launch argv inspected ONLY for literal `--model <x>`, never displayed. */
+  argv: string[];
+}
+
+export interface LiveInput {
+  machines: RawMachine[];
+  spaces: RawSpace[];
+  agents: RawAgent[];
+  panes: RawPane[];
+  terminals: RawTerminal[];
+}
