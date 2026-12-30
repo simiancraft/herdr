@@ -43,15 +43,6 @@ function parseStringArray(value) {
   }
   return out;
 }
-function parseNumberArray(value) {
-  if (!Array.isArray(value)) return null;
-  const out = [];
-  for (const item of value) {
-    if (!isFiniteNumber(item)) return null;
-    out.push(item);
-  }
-  return out;
-}
 function parseEnum(value, allowed) {
   if (typeof value !== "string") return null;
   for (const candidate of allowed) {
@@ -149,8 +140,8 @@ function parseCard(raw) {
   }
   const trackerState = parseEnum(raw.trackerState, TRACKER_STATES);
   const childKeys = parseStringArray(raw.childKeys);
-  const blockedByNumbers = parseNumberArray(raw.blockedByNumbers);
-  if (trackerState === null || childKeys === null || blockedByNumbers === null || !isNullableString(raw.repository) || !isNullableString(raw.stationId) || !isNullableString(raw.discrepancy) || typeof raw.urgent !== "boolean" || typeof raw.isParent !== "boolean" || !isNullableString(raw.parentRepository) || !isNullableFiniteNumber(raw.parentNumber) || !isNullableFiniteNumber(raw.childrenReported) || !isNullableString(raw.waitReason) || !isNullableFiniteNumber(raw.placedAtMs) || !isNullableString(raw.seatLabel) || !isNullableString(raw.bodyId) || !isNullableString(raw.worktreePath) || !isNullableFiniteNumber(raw.prNumber) || !isNullableString(raw.prUrl) || !isNullableString(raw.url) || !isNullableString(raw.latestEvidence)) {
+  const blockedByKeys = parseStringArray(raw.blockedByKeys);
+  if (trackerState === null || childKeys === null || blockedByKeys === null || !isNullableString(raw.repository) || !isNullableString(raw.stationId) || !isNullableString(raw.discrepancy) || typeof raw.urgent !== "boolean" || typeof raw.isParent !== "boolean" || !isNullableString(raw.parentRepository) || !isNullableFiniteNumber(raw.parentNumber) || !isNullableFiniteNumber(raw.childrenReported) || !isNullableString(raw.waitReason) || !isNullableFiniteNumber(raw.placedAtMs) || !isNullableString(raw.seatLabel) || !isNullableString(raw.bodyId) || !isNullableString(raw.worktreePath) || !isNullableFiniteNumber(raw.prNumber) || !isNullableString(raw.prUrl) || !isNullableString(raw.url) || !isNullableString(raw.latestEvidence)) {
     return null;
   }
   return {
@@ -170,7 +161,7 @@ function parseCard(raw) {
     parentNumber: raw.parentNumber,
     childKeys,
     childrenReported: raw.childrenReported,
-    blockedByNumbers,
+    blockedByKeys,
     waitReason: raw.waitReason,
     placedAtMs: raw.placedAtMs,
     seatLabel: raw.seatLabel,
@@ -545,6 +536,9 @@ var PROJECT_V2_SELECTION = `projectV2(number: $n) {
             nodes {
               number
               state
+              repository {
+                nameWithOwner
+              }
             }
           }
           closedByPullRequestsReferences(first: 3) {
@@ -2601,16 +2595,16 @@ function computeFamily(factory, familyKey) {
   }
   const blockingSet = /* @__PURE__ */ new Set();
   if (parentCard !== null) {
-    for (const blocker of parentCard.blockedByNumbers) {
+    for (const blocker of parentCard.blockedByKeys) {
       blockingSet.add(blocker);
     }
   }
   for (const child of childCards) {
-    for (const blocker of child.blockedByNumbers) {
+    for (const blocker of child.blockedByKeys) {
       blockingSet.add(blocker);
     }
   }
-  const blockingNumbers = [...blockingSet].sort((a, b) => a - b);
+  const blockingKeys = [...blockingSet].sort((a, b) => a.localeCompare(b));
   const byStation = [];
   for (const station of factory.stations) {
     let highlighted = 0;
@@ -2653,7 +2647,7 @@ function computeFamily(factory, familyKey) {
     parentIssueId,
     parentStationId,
     childIssueIds,
-    blockingNumbers,
+    blockingKeys,
     byStation
   };
 }
@@ -3708,7 +3702,7 @@ function buildSynthetic100Factory(nowMs) {
       parentNumber,
       childKeys: [],
       childrenReported: spec.childrenReported ?? null,
-      blockedByNumbers: [],
+      blockedByKeys: [],
       waitReason: spec.waitReason ?? null,
       placedAtMs: spec.placedMins !== void 0 && spec.placedMins !== null ? mins(spec.placedMins) : null,
       seatLabel: null,
@@ -4663,19 +4657,22 @@ function extractLabelNames(labelsField) {
   }
   return names;
 }
-function extractBlockedByNumbers(blockedByField) {
+function extractBlockedByKeys(blockedByField) {
   if (!isRecord4(blockedByField)) return [];
   const seen = /* @__PURE__ */ new Set();
-  const numbers = [];
+  const keys = [];
   for (const node of asArray(blockedByField.nodes)) {
     if (!isRecord4(node)) continue;
     const num = asFiniteNumber(node.number);
-    if (num !== null && !seen.has(num)) {
-      seen.add(num);
-      numbers.push(num);
+    const repo = isRecord4(node.repository) ? asNonEmptyString(node.repository.nameWithOwner) : null;
+    if (num === null || repo === null) continue;
+    const key = cardRefKey(repo, num);
+    if (key !== null && !seen.has(key)) {
+      seen.add(key);
+      keys.push(key);
     }
   }
-  return numbers;
+  return keys;
 }
 function extractLinkedPr(prRefsField) {
   if (!isRecord4(prRefsField)) {
@@ -4942,7 +4939,7 @@ function buildFactorySnapshot(pages, blueprint, fetchedAtMs, options) {
     let parentRepository = null;
     let parentNumber = null;
     let childrenReported = null;
-    let blockedByNumbers = [];
+    let blockedByKeys = [];
     let prNumber = null;
     let prUrl = null;
     if (content !== null && typename === "Issue") {
@@ -4955,12 +4952,15 @@ function buildFactorySnapshot(pages, blueprint, fetchedAtMs, options) {
       issueType = isRecord4(content.issueType) ? asNonEmptyString(content.issueType.name) : null;
       labels = extractLabelNames(content.labels);
       if (isRecord4(content.parent)) {
-        parentNumber = asFiniteNumber(content.parent.number);
+        const reportedParentNum = asFiniteNumber(content.parent.number);
         const reportedParentRepo = isRecord4(content.parent.repository) ? asNonEmptyString(content.parent.repository.nameWithOwner) : null;
-        parentRepository = parentNumber !== null ? reportedParentRepo ?? repository : null;
+        if (reportedParentNum !== null && reportedParentRepo !== null) {
+          parentNumber = reportedParentNum;
+          parentRepository = reportedParentRepo;
+        }
       }
       childrenReported = isRecord4(content.subIssuesSummary) ? asFiniteNumber(content.subIssuesSummary.total) : null;
-      blockedByNumbers = extractBlockedByNumbers(content.blockedBy);
+      blockedByKeys = extractBlockedByKeys(content.blockedBy);
       const linkedPr = extractLinkedPr(content.closedByPullRequestsReferences);
       prNumber = linkedPr.prNumber;
       prUrl = linkedPr.prUrl;
@@ -5016,7 +5016,7 @@ function buildFactorySnapshot(pages, blueprint, fetchedAtMs, options) {
       parentNumber,
       childKeys: [],
       childrenReported,
-      blockedByNumbers,
+      blockedByKeys,
       waitReason: null,
       placedAtMs,
       seatLabel: null,

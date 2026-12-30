@@ -6,7 +6,7 @@
  * - Card identity is `owner/repo#n` (never bare `#n`), so multi-repo boards sharing an
  *   issue number keep separate families, parent links, and jump targets.
  * - Parent is NEVER counted inside `highlighted` child counts (`containsParent` is separate).
- * - Blocking dependencies are collected in `blockingNumbers`, strictly separate from parentage.
+ * - Blocking dependencies are collected in `blockingKeys` (`owner/repo#n`), strictly separate from parentage.
  */
 
 import type { Card, Factory } from './types.ts';
@@ -69,8 +69,8 @@ export interface FamilySummary {
   parentIssueId: string | null;
   parentStationId: string | null;
   childIssueIds: string[];
-  /** Distinct blocking dependency issue numbers referenced by the family (kept separate from parentage). */
-  blockingNumbers: number[];
+  /** Distinct blocking dependency `owner/repo#n` keys referenced by the family (kept separate from parentage). */
+  blockingKeys: string[];
   byStation: FamilyStationBreakdown[];
 }
 
@@ -105,19 +105,19 @@ export function computeFamily(factory: Factory, familyKey: string): FamilySummar
     }
   }
 
-  // Collect blocking dependencies strictly separate from parentage.
-  const blockingSet = new Set<number>();
+  // Collect blocking dependencies strictly separate from parentage, keyed by owner/repo#n.
+  const blockingSet = new Set<string>();
   if (parentCard !== null) {
-    for (const blocker of parentCard.blockedByNumbers) {
+    for (const blocker of parentCard.blockedByKeys) {
       blockingSet.add(blocker);
     }
   }
   for (const child of childCards) {
-    for (const blocker of child.blockedByNumbers) {
+    for (const blocker of child.blockedByKeys) {
       blockingSet.add(blocker);
     }
   }
-  const blockingNumbers = [...blockingSet].sort((a, b) => a - b);
+  const blockingKeys = [...blockingSet].sort((a, b) => a.localeCompare(b));
 
   // Per-station breakdown in factory station order, plus Unclassified if applicable.
   const byStation: FamilyStationBreakdown[] = [];
@@ -168,7 +168,7 @@ export function computeFamily(factory: Factory, familyKey: string): FamilySummar
     parentIssueId,
     parentStationId,
     childIssueIds,
-    blockingNumbers,
+    blockingKeys,
     byStation,
   };
 }

@@ -6,7 +6,7 @@
 
 import type { Blueprint, BlueprintLane } from './blueprint.data.ts';
 import type { FamilySummary } from './family.ts';
-import { cardIdentityKey, cardParentKey } from './family.ts';
+import { cardIdentityKey, cardParentKey, cardRefKey } from './family.ts';
 import { classifyIssueKind } from './kind.ts';
 import type {
   Card,
@@ -273,19 +273,22 @@ function extractLabelNames(labelsField: unknown): string[] {
   return names;
 }
 
-function extractBlockedByNumbers(blockedByField: unknown): number[] {
+function extractBlockedByKeys(blockedByField: unknown): string[] {
   if (!isRecord(blockedByField)) return [];
-  const seen = new Set<number>();
-  const numbers: number[] = [];
+  const seen = new Set<string>();
+  const keys: string[] = [];
   for (const node of asArray(blockedByField.nodes)) {
     if (!isRecord(node)) continue;
     const num = asFiniteNumber(node.number);
-    if (num !== null && !seen.has(num)) {
-      seen.add(num);
-      numbers.push(num);
+    const repo = isRecord(node.repository) ? asNonEmptyString(node.repository.nameWithOwner) : null;
+    if (num === null || repo === null) continue;
+    const key = cardRefKey(repo, num);
+    if (key !== null && !seen.has(key)) {
+      seen.add(key);
+      keys.push(key);
     }
   }
-  return numbers;
+  return keys;
 }
 
 function extractLinkedPr(prRefsField: unknown): { prNumber: number | null; prUrl: string | null } {
@@ -605,7 +608,7 @@ export function buildFactorySnapshot(
     let parentRepository: string | null = null;
     let parentNumber: number | null = null;
     let childrenReported: number | null = null;
-    let blockedByNumbers: number[] = [];
+    let blockedByKeys: string[] = [];
     let prNumber: number | null = null;
     let prUrl: string | null = null;
 
@@ -624,16 +627,20 @@ export function buildFactorySnapshot(
       issueType = isRecord(content.issueType) ? asNonEmptyString(content.issueType.name) : null;
       labels = extractLabelNames(content.labels);
       if (isRecord(content.parent)) {
-        parentNumber = asFiniteNumber(content.parent.number);
+        const reportedParentNum = asFiniteNumber(content.parent.number);
         const reportedParentRepo = isRecord(content.parent.repository)
           ? asNonEmptyString(content.parent.repository.nameWithOwner)
           : null;
-        parentRepository = parentNumber !== null ? (reportedParentRepo ?? repository) : null;
+        // Never assume a parent with no reported repository belongs to the child's repository.
+        if (reportedParentNum !== null && reportedParentRepo !== null) {
+          parentNumber = reportedParentNum;
+          parentRepository = reportedParentRepo;
+        }
       }
       childrenReported = isRecord(content.subIssuesSummary)
         ? asFiniteNumber(content.subIssuesSummary.total)
         : null;
-      blockedByNumbers = extractBlockedByNumbers(content.blockedBy);
+      blockedByKeys = extractBlockedByKeys(content.blockedBy);
       const linkedPr = extractLinkedPr(content.closedByPullRequestsReferences);
       prNumber = linkedPr.prNumber;
       prUrl = linkedPr.prUrl;
@@ -707,7 +714,7 @@ export function buildFactorySnapshot(
       parentNumber,
       childKeys: [],
       childrenReported,
-      blockedByNumbers,
+      blockedByKeys,
       waitReason: null,
       placedAtMs,
       seatLabel: null,

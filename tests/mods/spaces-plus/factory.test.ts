@@ -74,17 +74,25 @@ function makeIssueContent(opts: {
     number: opts.number,
     title: opts.title,
     url: `https://github.com/${BASE_REPO}/issues/${opts.number}`,
+    repository: { nameWithOwner: BASE_REPO },
     state: opts.state ?? 'OPEN',
     stateReason: null,
     issueType: opts.issueType ? { name: opts.issueType } : null,
     labels: {
       nodes: (opts.labels ?? []).map((name) => ({ name })),
     },
-    parent: opts.parentNumber != null ? { number: opts.parentNumber } : null,
+    parent:
+      opts.parentNumber != null
+        ? { number: opts.parentNumber, repository: { nameWithOwner: BASE_REPO } }
+        : null,
     subIssuesSummary:
       opts.subIssuesTotal != null ? { total: opts.subIssuesTotal, completed: 0 } : null,
     blockedBy: {
-      nodes: (opts.blockedBy ?? []).map((n) => ({ number: n, state: 'OPEN' })),
+      nodes: (opts.blockedBy ?? []).map((n) => ({
+        number: n,
+        state: 'OPEN',
+        repository: { nameWithOwner: BASE_REPO },
+      })),
     },
     closedByPullRequestsReferences: {
       nodes:
@@ -702,7 +710,7 @@ describe('buildFactorySnapshot: Walkthrough B & Architecture Rules', () => {
     expect(family.byStation).toHaveLength(4);
 
     // Blocking dependencies (#290 on parent, #291 on child) are strictly separate from parentage
-    expect(family.blockingNumbers).toEqual([290, 291]);
+    expect(family.blockingKeys).toEqual([`${BASE_REPO}#290`, `${BASE_REPO}#291`]);
   });
 
   test('Family (computeFamily): handles unclassified children, parent.childNumbers fallback, and missing parent', () => {
@@ -1266,7 +1274,7 @@ describe('Factory pure UI-support helpers', () => {
       isParent: false,
       childKeys: [],
       childrenReported: null,
-      blockedByNumbers: [],
+      blockedByKeys: [],
       waitReason: null,
       urgent: false,
       discrepancy: null,
@@ -1995,9 +2003,23 @@ describe('Factory deterministic diagram routing (orderedDiagramPhases & selectDi
                     subIssuesSummary: { total: 3, completed: 1 },
                     blockedBy: {
                       nodes: [
-                        { number: 99, state: 'OPEN' },
-                        { number: 99, state: 'OPEN' },
-                        { number: 100, state: 'OPEN' },
+                        {
+                          number: 99,
+                          state: 'OPEN',
+                          repository: { nameWithOwner: `${BASE_ORG}/repo-a` },
+                        },
+                        {
+                          number: 99,
+                          state: 'OPEN',
+                          repository: { nameWithOwner: `${BASE_ORG}/repo-a` },
+                        },
+                        {
+                          number: 100,
+                          state: 'OPEN',
+                          repository: { nameWithOwner: `${BASE_ORG}/repo-b` },
+                        },
+                        // Missing repository on blocker is ignored (never guessed as local)
+                        { number: 101, state: 'OPEN' },
                       ],
                     },
                   },
@@ -2045,7 +2067,7 @@ describe('Factory deterministic diagram routing (orderedDiagramPhases & selectDi
     const card1 = factory.cards.find((c) => c.id === 'item-1');
     expect(card1?.isParent).toBe(true);
     expect(card1?.childKeys).toEqual([]);
-    expect(card1?.blockedByNumbers).toEqual([99, 100]);
+    expect(card1?.blockedByKeys).toEqual([`${BASE_ORG}/repo-a#99`, `${BASE_ORG}/repo-b#100`]);
   });
 
   test('stationView prioritizes family cards within limit, partitionPhaseStations promotes empty parent station, and computeStationQueueHeight applies many-exits cap at exactly 4 exits', () => {
@@ -2074,7 +2096,7 @@ describe('Factory deterministic diagram routing (orderedDiagramPhases & selectDi
       parentNumber: n === 4 ? 900 : null,
       childKeys: [],
       childrenReported: null,
-      blockedByNumbers: [],
+      blockedByKeys: [],
       waitReason: null,
       placedAtMs: NOW,
       seatLabel: null,
@@ -2096,7 +2118,7 @@ describe('Factory deterministic diagram routing (orderedDiagramPhases & selectDi
       childrenTotal: 1,
       childrenDone: 0,
       childrenFound: 1,
-      blockingNumbers: [],
+      blockingKeys: [],
       byStation: [],
     };
 
@@ -2412,5 +2434,94 @@ describe('Factory deterministic diagram routing (orderedDiagramPhases & selectDi
     // Ref label formatting omits repo when same repo, qualifies when cross-repo
     expect(formatCardRefLabel(`${repoA}#10`, repoA)).toBe('#10');
     expect(formatCardRefLabel(`${repoB}#11`, repoA)).toBe(`${repoB}#11`);
+  });
+
+  test('M1b: cross-repo blockers stay repo-qualified (never collide with local issue #10) and missing parent repository is never guessed as local', () => {
+    const repoA = `${BASE_ORG}/repo-a`;
+    const repoB = `${BASE_ORG}/repo-b`;
+    const page = {
+      data: {
+        organization: {
+          projectV2: {
+            title: 'Org Multi-Repo Blockers',
+            url: BOARD_URL,
+            updatedAt: '2026-12-29T12:00:00Z',
+            fields: {
+              nodes: [
+                {
+                  name: 'Status',
+                  options: [{ id: 'o1', name: '📏 Inbox', color: 'BLUE' }],
+                },
+              ],
+            },
+            items: {
+              totalCount: 3,
+              nodes: [
+                {
+                  id: 'item-a7',
+                  status: { name: '📏 Inbox', updatedAt: '2026-12-29T10:00:00Z' },
+                  content: {
+                    __typename: 'Issue',
+                    number: 7,
+                    title: 'Repo A Epic #7',
+                    url: `https://github.com/${repoA}/issues/7`,
+                    repository: { nameWithOwner: repoA },
+                    state: 'OPEN',
+                    blockedBy: {
+                      nodes: [
+                        // Blocker in repo-b shares number 10 with repo-a's child #10!
+                        { number: 10, state: 'OPEN', repository: { nameWithOwner: repoB } },
+                        { number: 10, state: 'OPEN', repository: { nameWithOwner: repoA } },
+                      ],
+                    },
+                  },
+                },
+                {
+                  id: 'item-a10',
+                  status: { name: '📏 Inbox', updatedAt: '2026-12-29T10:05:00Z' },
+                  content: {
+                    __typename: 'Issue',
+                    number: 10,
+                    title: 'Child #10 of Repo A #7',
+                    url: `https://github.com/${repoA}/issues/10`,
+                    repository: { nameWithOwner: repoA },
+                    state: 'OPEN',
+                    parent: { number: 7, repository: { nameWithOwner: repoA } },
+                  },
+                },
+                {
+                  id: 'item-a12-no-parent-repo',
+                  status: { name: '📏 Inbox', updatedAt: '2026-12-29T10:10:00Z' },
+                  content: {
+                    __typename: 'Issue',
+                    number: 12,
+                    title: 'Issue whose parent lacks repository',
+                    url: `https://github.com/${repoA}/issues/12`,
+                    repository: { nameWithOwner: repoA },
+                    state: 'OPEN',
+                    // Parent omits repository -> MUST NOT be guessed as repoA#7
+                    parent: { number: 7 },
+                  },
+                },
+              ],
+            },
+          },
+        },
+      },
+    };
+
+    const factory = buildFactorySnapshot([page], BURNDOWN_BLUEPRINT, NOW);
+    const cardA7 = factory.cards.find((c) => c.id === 'item-a7');
+    const cardA12 = factory.cards.find((c) => c.id === 'item-a12-no-parent-repo');
+
+    // Missing parent repository leaves parent unknown (no assumed local link)
+    expect(cardA12?.parentNumber).toBeNull();
+    expect(cardA12?.parentRepository).toBeNull();
+    expect(cardA7?.childKeys).toEqual([`${repoA}#10`]);
+
+    // Both repo-a#10 and repo-b#10 blockers are kept distinct under owner/repo#n
+    const famA = computeFamily(factory, `${repoA}#7`);
+    expect(famA.childIssueIds).toEqual(['item-a10']);
+    expect(famA.blockingKeys).toEqual([`${repoA}#10`, `${repoB}#10`]);
   });
 });
