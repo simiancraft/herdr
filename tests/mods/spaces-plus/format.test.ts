@@ -1,0 +1,293 @@
+import { describe, expect, test } from 'bun:test';
+import {
+  bodyLabel,
+  formatAge,
+  formatAgeAgo,
+  formatAgeLabel,
+  formatCardNumber,
+  formatClock,
+  formatConnection,
+  formatLocation,
+  formatModel,
+  formatPresenceNote,
+  formatRoleHeading,
+  formatSoftwareLine,
+  formatTokens,
+  messageLine,
+} from '../../../src/mods/spaces-plus/model/format.ts';
+
+const NOW = Date.UTC(2026, 4, 10, 12, 0, 0);
+const SEC = 1_000;
+const MIN = 60 * SEC;
+const HOUR = 60 * MIN;
+const DAY = 24 * HOUR;
+
+describe('formatAge', () => {
+  test('returns null when sinceMs is null', () => {
+    expect(formatAge(null, NOW)).toBeNull();
+  });
+
+  test('clamps negative deltas to 0s', () => {
+    expect(formatAge(NOW + 15 * SEC, NOW)).toBe('0s');
+    expect(formatAge(NOW + 5 * MIN, NOW)).toBe('0s');
+  });
+
+  test('formats seconds, minutes, hours, and days across boundaries', () => {
+    expect(formatAge(NOW, NOW)).toBe('0s');
+    expect(formatAge(NOW - 59 * SEC - 999, NOW)).toBe('59s');
+    expect(formatAge(NOW - 1 * MIN, NOW)).toBe('1m');
+    expect(formatAge(NOW - 59 * MIN - 59 * SEC, NOW)).toBe('59m');
+    expect(formatAge(NOW - 1 * HOUR, NOW)).toBe('1h 0m');
+    expect(formatAge(NOW - (23 * HOUR + 59 * MIN), NOW)).toBe('23h 59m');
+    expect(formatAge(NOW - 1 * DAY, NOW)).toBe('1d');
+    expect(formatAge(NOW - 4 * DAY, NOW)).toBe('4d');
+  });
+});
+
+describe('formatAgeLabel', () => {
+  test('returns unknown when sinceMs is null regardless of source', () => {
+    expect(formatAgeLabel(null, NOW)).toBe('unknown');
+    expect(formatAgeLabel(null, NOW, null)).toBe('unknown');
+    expect(formatAgeLabel(null, NOW, 'agent')).toBe('unknown');
+    expect(formatAgeLabel(null, NOW, 'terminal')).toBe('unknown');
+  });
+
+  test('marks terminal-sourced ages as estimated', () => {
+    expect(formatAgeLabel(NOW - 4 * MIN, NOW, 'terminal')).toBe('~4m (est.)');
+    expect(formatAgeLabel(NOW - (1 * HOUR + 15 * MIN), NOW, 'terminal')).toBe('~1h 15m (est.)');
+  });
+
+  test('returns bare age for agent, null, or omitted source', () => {
+    expect(formatAgeLabel(NOW - 4 * MIN, NOW, 'agent')).toBe('4m');
+    expect(formatAgeLabel(NOW - 4 * MIN, NOW, null)).toBe('4m');
+    expect(formatAgeLabel(NOW - 4 * MIN, NOW)).toBe('4m');
+  });
+});
+
+describe('formatAgeAgo', () => {
+  test('returns null when sinceMs is null (never "unknown ago")', () => {
+    expect(formatAgeAgo(null, NOW)).toBeNull();
+  });
+
+  test('appends ago suffix for valid timestamps', () => {
+    expect(formatAgeAgo(NOW + 5 * SEC, NOW)).toBe('0s ago');
+    expect(formatAgeAgo(NOW - 42 * SEC, NOW)).toBe('42s ago');
+    expect(formatAgeAgo(NOW - 7 * MIN, NOW)).toBe('7m ago');
+    expect(formatAgeAgo(NOW - (2 * HOUR + 5 * MIN), NOW)).toBe('2h 5m ago');
+    expect(formatAgeAgo(NOW - 3 * DAY, NOW)).toBe('3d ago');
+  });
+});
+
+describe('formatClock', () => {
+  test('formats 24-hour HH:MM without seconds', () => {
+    const midnight = new Date(2026, 0, 15, 0, 0, 47).getTime();
+    const morning = new Date(2026, 0, 15, 9, 5, 59).getTime();
+    const evening = new Date(2026, 0, 15, 23, 59, 12).getTime();
+
+    expect(formatClock(midnight)).toBe('00:00');
+    expect(formatClock(morning)).toBe('09:05');
+    expect(formatClock(evening)).toBe('23:59');
+    expect(formatClock(morning)).toMatch(/^\d{2}:\d{2}$/);
+  });
+});
+
+describe('formatTokens', () => {
+  test('formats millions, thousands, small integers, and clamps negatives', () => {
+    expect(formatTokens(-25)).toBe('0');
+    expect(formatTokens(0)).toBe('0');
+    expect(formatTokens(512)).toBe('512');
+    expect(formatTokens(999)).toBe('999');
+    expect(formatTokens(1_000)).toBe('1k');
+    expect(formatTokens(168_000)).toBe('168k');
+    expect(formatTokens(168_600)).toBe('169k');
+    expect(formatTokens(1_000_000)).toBe('1.0M');
+    expect(formatTokens(1_200_000)).toBe('1.2M');
+    expect(formatTokens(12_340_000)).toBe('12.3M');
+  });
+});
+
+describe('bodyLabel and formatRoleHeading', () => {
+  test('prefixes moons with crescent glyph and keeps planets bare', () => {
+    expect(bodyLabel({ label: 'Helios', role: 'planet' })).toBe('Helios');
+    expect(bodyLabel({ label: 'Relay', role: 'moon' })).toBe('☾ Relay');
+  });
+
+  test('uses glossary selection headings', () => {
+    expect(formatRoleHeading('planet')).toBe('Selected planet');
+    expect(formatRoleHeading('moon')).toBe('Selected moon');
+  });
+});
+
+describe('formatModel and formatSoftwareLine', () => {
+  test('formats unknown, bare, sized, and launch-command models', () => {
+    expect(formatModel({ modelName: null, modelSource: null, modelSizeLabel: null })).toBe(
+      'unknown',
+    );
+    expect(formatModel({ modelName: '   ', modelSource: 'reported', modelSizeLabel: '32B' })).toBe(
+      'unknown',
+    );
+    expect(
+      formatModel({ modelName: 'Coder-M', modelSource: 'reported', modelSizeLabel: null }),
+    ).toBe('Coder-M');
+    expect(
+      formatModel({ modelName: 'Coder-M', modelSource: 'reported', modelSizeLabel: '32B active' }),
+    ).toBe('Coder-M · 32B active');
+    expect(
+      formatModel({
+        modelName: 'Local-7B',
+        modelSource: 'launch-command',
+        modelSizeLabel: null,
+      }),
+    ).toBe('Local-7B (launch)');
+    expect(
+      formatModel({
+        modelName: 'Local-7B',
+        modelSource: 'launch-command',
+        modelSizeLabel: '7B total',
+      }),
+    ).toBe('Local-7B · 7B total (launch)');
+  });
+
+  test('formats unified software/model line across all presence combinations', () => {
+    expect(
+      formatSoftwareLine({
+        software: 'Codex',
+        modelName: 'Coder-M',
+        modelSource: 'reported',
+        modelSizeLabel: '32B active',
+      }),
+    ).toBe('Codex · Coder-M · 32B active');
+
+    expect(
+      formatSoftwareLine({
+        software: 'Pi',
+        modelName: 'Local-14B',
+        modelSource: 'launch-command',
+        modelSizeLabel: null,
+      }),
+    ).toBe('Pi · Local-14B (launch)');
+
+    expect(
+      formatSoftwareLine({
+        software: 'Claude Code',
+        modelName: null,
+        modelSource: null,
+        modelSizeLabel: null,
+      }),
+    ).toBe('Claude Code · model unknown');
+
+    expect(
+      formatSoftwareLine({
+        software: null,
+        modelName: 'Local-7B',
+        modelSource: 'launch-command',
+        modelSizeLabel: null,
+      }),
+    ).toBe('unknown · Local-7B (launch)');
+
+    expect(
+      formatSoftwareLine({
+        software: null,
+        modelName: null,
+        modelSource: null,
+        modelSizeLabel: null,
+      }),
+    ).toBe('unknown');
+  });
+});
+
+describe('formatCardNumber and formatLocation', () => {
+  test('formats numbered cards and drafts', () => {
+    expect(formatCardNumber(101)).toBe('#101');
+    expect(formatCardNumber(0)).toBe('#0');
+    expect(formatCardNumber(null)).toBe('Draft');
+  });
+
+  test('formats machine / system / address location', () => {
+    expect(
+      formatLocation({
+        machineName: 'Orion-Host',
+        systemName: 'Nebula',
+        address: 't4',
+      }),
+    ).toBe('Orion-Host / Nebula / t4');
+  });
+});
+
+describe('formatConnection', () => {
+  test('formats all four connection states and avoids "unknown ago"', () => {
+    expect(formatConnection('connected', NOW, NOW)).toBe('Connected');
+    expect(formatConnection('offline', NOW - 12 * MIN, NOW)).toBe('Offline · 12m ago');
+    expect(formatConnection('offline', null, NOW)).toBe('Offline');
+    expect(formatConnection('offline', null, NOW)).not.toContain('unknown ago');
+    expect(formatConnection('loading', null, NOW)).toBe('Loading layout…');
+    expect(formatConnection('unknown', null, NOW)).toBe('Unknown');
+  });
+});
+
+describe('formatPresenceNote', () => {
+  test('returns null when board and blueprint match', () => {
+    expect(formatPresenceNote('board-and-blueprint')).toBeNull();
+  });
+
+  test('returns station glossary notes for board-only and blueprint-only', () => {
+    const boardOnly = formatPresenceNote('board-only');
+    expect(boardOnly).toEqual({
+      title: 'UNMATCHED BY BLUEPRINT',
+      detail: 'This station exists on the board but is not defined in the current blueprint.',
+    });
+
+    const blueprintOnly = formatPresenceNote('blueprint-only');
+    expect(blueprintOnly).toEqual({
+      title: 'UNAVAILABLE ON BOARD',
+      detail: 'This station is defined in the blueprint but has no matching column on the board.',
+    });
+  });
+});
+
+describe('messageLine', () => {
+  test('returns trimmed message or fallback when null or blank', () => {
+    expect(messageLine('Building release package', 'No status reported')).toBe(
+      'Building release package',
+    );
+    expect(messageLine('  Approve file write?  ', 'No message reported')).toBe(
+      'Approve file write?',
+    );
+    expect(messageLine(null, 'No status reported')).toBe('No status reported');
+    expect(messageLine('', 'No status reported')).toBe('No status reported');
+    expect(messageLine('   \t\n ', 'No message reported')).toBe('No message reported');
+  });
+});
+
+describe('glossary hygiene', () => {
+  test('never emits forbidden internal terms or "unknown ago"', () => {
+    const outputs = [
+      formatAgeLabel(null, NOW),
+      formatAgeLabel(NOW - 4 * MIN, NOW, 'terminal'),
+      formatRoleHeading('planet'),
+      formatRoleHeading('moon'),
+      formatModel({ modelName: null, modelSource: null, modelSizeLabel: null }),
+      formatSoftwareLine({
+        software: null,
+        modelName: null,
+        modelSource: null,
+        modelSizeLabel: null,
+      }),
+      formatCardNumber(null),
+      formatConnection('connected', NOW, NOW),
+      formatConnection('offline', null, NOW),
+      formatConnection('offline', NOW - 3 * MIN, NOW),
+      formatConnection('loading', null, NOW),
+      formatConnection('unknown', null, NOW),
+      formatPresenceNote('board-only')?.title ?? '',
+      formatPresenceNote('board-only')?.detail ?? '',
+      formatPresenceNote('blueprint-only')?.title ?? '',
+      formatPresenceNote('blueprint-only')?.detail ?? '',
+    ];
+
+    const forbidden = /\b(body|peer|session|subagent)\b|unknown ago/i;
+    for (const out of outputs) {
+      expect(forbidden.test(out)).toBe(false);
+    }
+  });
+});

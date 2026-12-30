@@ -1,0 +1,601 @@
+/**
+ * Pure selectors, O(1) snapshot indexes, priority sampling, and live-input equality for Spaces Plus.
+ * Imports ONLY types from `./types.ts` — zero `herdr` or `gpui-kit` dependencies.
+ */
+
+import type {
+  AgentStatus,
+  AttentionItem,
+  Body,
+  Card,
+  ExchangeItem,
+  Factory,
+  LiveInput,
+  Machine,
+  RawAgent,
+  RawMachine,
+  RawPane,
+  RawSpace,
+  RawTerminal,
+  ScanMode,
+  SelectionTarget,
+  SpacesPlusSnapshot,
+  Station,
+  System,
+  TimelineEvent,
+  WorkstationItem,
+} from './types.ts';
+
+export interface BodySummary {
+  total: number;
+  working: number;
+  attention: number;
+  moons: number;
+}
+
+export type ContextBand = 'ok' | 'warm' | 'full' | 'unknown';
+
+export interface FactoryIndex {
+  stationById: ReadonlyMap<string, Station>;
+  cardById: ReadonlyMap<string, Card>;
+  cardByNumber: ReadonlyMap<number, Card>;
+  /** O(1) pre-resolved cards per station id (eliminates quadratic `.find` scans on large lanes). */
+  cardsByStation: ReadonlyMap<string, readonly Card[]>;
+  unclassifiedCards: readonly Card[];
+  /** Pre-lowercased searchable text per card id (computed once when snapshot builds). */
+  cardSearchText: ReadonlyMap<string, string>;
+}
+
+export interface SnapshotIndex {
+  machineById: ReadonlyMap<string, Machine>;
+  systemById: ReadonlyMap<string, System>;
+  systemsByMachine: ReadonlyMap<string, readonly System[]>;
+  bodyById: ReadonlyMap<string, Body>;
+  moonsByParent: ReadonlyMap<string, readonly Body[]>;
+  peersBySystem: ReadonlyMap<string, readonly Body[]>;
+  factoryById: ReadonlyMap<string, Factory>;
+  factoryIndexById: ReadonlyMap<string, FactoryIndex>;
+  exchangeById: ReadonlyMap<string, ExchangeItem>;
+  workstationById: ReadonlyMap<string, WorkstationItem>;
+  eventById: ReadonlyMap<string, TimelineEvent>;
+  orderedBodies: readonly Body[];
+  eventsDesc: readonly TimelineEvent[];
+  eventsAsc: readonly TimelineEvent[];
+}
+
+export type ResolvedSelection =
+  | { kind: 'none' }
+  | { kind: 'machine'; machine: Machine }
+  | { kind: 'system'; system: System }
+  | { kind: 'body'; body: Body }
+  | { kind: 'exchange'; exchange: ExchangeItem }
+  | { kind: 'workstation'; workstation: WorkstationItem }
+  | {
+      kind: 'station';
+      factory: Factory;
+      factoryIndex: FactoryIndex;
+      station: Station | null;
+      cards: readonly Card[];
+      unclassified: boolean;
+    }
+  | {
+      kind: 'unclassified';
+      factory: Factory;
+      factoryIndex: FactoryIndex;
+      cards: readonly Card[];
+    }
+  | {
+      kind: 'card';
+      factory: Factory;
+      factoryIndex: FactoryIndex;
+      card: Card;
+      fromStation: Station | null;
+    }
+  | { kind: 'attention'; items: readonly AttentionItem[] }
+  | { kind: 'event'; event: TimelineEvent }
+  | { kind: 'gone'; what: string };
+
+const STATUS_PRIORITY: Record<AgentStatus, number> = {
+  blocked: 0,
+  error: 1,
+  done: 2,
+  working: 3,
+  idle: 4,
+};
+
+/** Single-pass counter shared by live and demo builders. */
+export function summarizeBodies(bodies: readonly Body[]): BodySummary {
+  let working = 0;
+  let attention = 0;
+  let moons = 0;
+  for (const body of bodies) {
+    if (body.status === 'working') working += 1;
+    if (body.status === 'blocked') attention += 1;
+    if (body.role === 'moon') moons += 1;
+  }
+  return {
+    total: bodies.length,
+    working,
+    attention,
+    moons,
+  };
+}
+
+/**
+ * Priority order for bodies:
+ * pinned first, then `blocked > error > done > working > idle`,
+ * then oldest `sinceMs` first (nulls last), then `address` tiebreaker.
+ */
+export function orderedBodies(bodies: readonly Body[]): Body[] {
+  return [...bodies].sort((a, b) => {
+    if (a.pinned !== b.pinned) return a.pinned ? -1 : 1;
+    const pa = STATUS_PRIORITY[a.status];
+    const pb = STATUS_PRIORITY[b.status];
+    if (pa !== pb) return pa - pb;
+    const sa = a.sinceMs ?? Number.MAX_SAFE_INTEGER;
+    const sb = b.sinceMs ?? Number.MAX_SAFE_INTEGER;
+    if (sa !== sb) return sa - sb;
+    return a.address.localeCompare(b.address);
+  });
+}
+
+/**
+ * Bounded sample that places priority items in `shown` BEFORE filling remaining slots up to
+ * `limit`, preserving relative order within priority and non-priority groups.
+ * Never drops a priority item into `remainder` unless priority items alone exceed `limit`.
+ */
+export function sampleWithPriority<T>(
+  items: readonly T[],
+  limit: number,
+  isPriority: (item: T) => boolean,
+): { shown: T[]; remainder: number } {
+  const cap = Math.max(0, Math.floor(limit));
+  if (cap === 0 || items.length === 0) {
+    return { shown: [], remainder: items.length };
+  }
+  const priority: T[] = [];
+  const regular: T[] = [];
+  for (const item of items) {
+    if (isPriority(item)) {
+      priority.push(item);
+    } else {
+      regular.push(item);
+    }
+  }
+  const shown: T[] = [];
+  for (const item of priority) {
+    if (shown.length >= cap) break;
+    shown.push(item);
+  }
+  for (const item of regular) {
+    if (shown.length >= cap) break;
+    shown.push(item);
+  }
+  return {
+    shown,
+    remainder: items.length - shown.length,
+  };
+}
+
+/** Classifies context utilization into ok / warm / full / unknown bands. */
+export function contextBand(used: number | null, capacity: number | null): ContextBand {
+  if (
+    used === null ||
+    capacity === null ||
+    !Number.isFinite(used) ||
+    !Number.isFinite(capacity) ||
+    capacity <= 0 ||
+    used < 0
+  ) {
+    return 'unknown';
+  }
+  const ratio = used / capacity;
+  if (ratio >= 0.85) return 'full';
+  if (ratio >= 0.65) return 'warm';
+  return 'ok';
+}
+
+/** Visual opacity emphasis (0..1) for a body under the active scan mode. */
+export function scanEmphasis(scan: ScanMode, body: Body, hasBlockedMoon: boolean): number {
+  switch (scan) {
+    case 'attention':
+      return body.status === 'blocked' || body.status === 'error' || hasBlockedMoon ? 1 : 0.34;
+    case 'context': {
+      if (
+        body.contextUsed === null ||
+        body.contextCapacity === null ||
+        !Number.isFinite(body.contextUsed) ||
+        !Number.isFinite(body.contextCapacity) ||
+        body.contextCapacity <= 0 ||
+        body.contextUsed < 0
+      ) {
+        return 0.55;
+      }
+      return body.contextUsed / body.contextCapacity >= 0.7 ? 1 : 0.5;
+    }
+    case 'activity':
+    case 'communication':
+    case 'consumption':
+    case 'ownership':
+      return 1;
+  }
+}
+
+function buildCardSearchText(card: Card): string {
+  const parts: string[] = [card.number !== null ? `#${card.number}` : 'draft', card.title];
+  if (card.waitReason !== null) parts.push(card.waitReason);
+  if (card.discrepancy !== null) parts.push(card.discrepancy);
+  return parts.join(' ').toLowerCase();
+}
+
+function indexFactory(factory: Factory): FactoryIndex {
+  const stationById = new Map<string, Station>();
+  for (const station of factory.stations) {
+    stationById.set(station.id, station);
+  }
+
+  const cardById = new Map<string, Card>();
+  const cardByNumber = new Map<number, Card>();
+  const cardSearchText = new Map<string, string>();
+  for (const card of factory.cards) {
+    cardById.set(card.id, card);
+    if (card.number !== null) {
+      cardByNumber.set(card.number, card);
+    }
+    cardSearchText.set(card.id, buildCardSearchText(card));
+  }
+
+  const cardsByStation = new Map<string, Card[]>();
+  for (const station of factory.stations) {
+    const resolved: Card[] = [];
+    for (const cardId of station.cardIds) {
+      const card = cardById.get(cardId);
+      if (card !== undefined) {
+        resolved.push(card);
+      }
+    }
+    cardsByStation.set(station.id, resolved);
+  }
+
+  const unclassifiedCards: Card[] = [];
+  for (const cardId of factory.unclassifiedCardIds) {
+    const card = cardById.get(cardId);
+    if (card !== undefined) {
+      unclassifiedCards.push(card);
+    }
+  }
+
+  return {
+    stationById,
+    cardById,
+    cardByNumber,
+    cardsByStation,
+    unclassifiedCards,
+    cardSearchText,
+  };
+}
+
+/** Builds all lookup maps, groupings, and sorted lists in single linear passes (zero quadratic scans). */
+export function indexSnapshot(snapshot: SpacesPlusSnapshot): SnapshotIndex {
+  const machineById = new Map<string, Machine>();
+  for (const machine of snapshot.machines) {
+    machineById.set(machine.id, machine);
+  }
+
+  const systemById = new Map<string, System>();
+  const systemsByMachine = new Map<string, System[]>();
+  for (const system of snapshot.systems) {
+    systemById.set(system.id, system);
+    const group = systemsByMachine.get(system.machineId);
+    if (group !== undefined) {
+      group.push(system);
+    } else {
+      systemsByMachine.set(system.machineId, [system]);
+    }
+  }
+
+  const bodyById = new Map<string, Body>();
+  const moonsByParent = new Map<string, Body[]>();
+  const peersBySystem = new Map<string, Body[]>();
+  for (const body of snapshot.bodies) {
+    bodyById.set(body.id, body);
+    if (body.role === 'moon' && body.parentId !== null) {
+      const moons = moonsByParent.get(body.parentId);
+      if (moons !== undefined) {
+        moons.push(body);
+      } else {
+        moonsByParent.set(body.parentId, [body]);
+      }
+    } else if (body.role === 'planet') {
+      const peers = peersBySystem.get(body.systemId);
+      if (peers !== undefined) {
+        peers.push(body);
+      } else {
+        peersBySystem.set(body.systemId, [body]);
+      }
+    }
+  }
+
+  const factoryById = new Map<string, Factory>();
+  const factoryIndexById = new Map<string, FactoryIndex>();
+  for (const factory of snapshot.factories) {
+    factoryById.set(factory.id, factory);
+    factoryIndexById.set(factory.id, indexFactory(factory));
+  }
+
+  const exchangeById = new Map<string, ExchangeItem>();
+  for (const exchange of snapshot.exchanges) {
+    exchangeById.set(exchange.id, exchange);
+  }
+
+  const workstationById = new Map<string, WorkstationItem>();
+  for (const workstation of snapshot.workstations) {
+    workstationById.set(workstation.id, workstation);
+  }
+
+  const eventById = new Map<string, TimelineEvent>();
+  for (const event of snapshot.events) {
+    eventById.set(event.id, event);
+  }
+
+  const sortedBodies = orderedBodies(snapshot.bodies);
+  const eventsDesc = [...snapshot.events].sort(
+    (a, b) => b.atMs - a.atMs || a.id.localeCompare(b.id),
+  );
+  const eventsAsc = [...snapshot.events].sort(
+    (a, b) => a.atMs - b.atMs || a.id.localeCompare(b.id),
+  );
+
+  return {
+    machineById,
+    systemById,
+    systemsByMachine,
+    bodyById,
+    moonsByParent,
+    peersBySystem,
+    factoryById,
+    factoryIndexById,
+    exchangeById,
+    workstationById,
+    eventById,
+    orderedBodies: sortedBodies,
+    eventsDesc,
+    eventsAsc,
+  };
+}
+
+/** Resolves the active factory in O(1), falling back to the first factory if present. */
+export function activeFactory(
+  snapshot: SpacesPlusSnapshot,
+  index: SnapshotIndex,
+  factoryId: string | null,
+): Factory | null {
+  if (factoryId !== null) {
+    const found = index.factoryById.get(factoryId);
+    if (found !== undefined) return found;
+  }
+  return snapshot.factories[0] ?? null;
+}
+
+/**
+ * Resolves any `SelectionTarget` in O(1) through `SnapshotIndex`.
+ * Returns `{ kind: 'gone', what }` whenever a referenced id is no longer present.
+ */
+export function resolveSelection(
+  selection: SelectionTarget,
+  snapshot: SpacesPlusSnapshot,
+  index: SnapshotIndex,
+): ResolvedSelection {
+  switch (selection.kind) {
+    case 'none':
+      return { kind: 'none' };
+    case 'machine': {
+      const machine = index.machineById.get(selection.machineId);
+      return machine !== undefined
+        ? { kind: 'machine', machine }
+        : { kind: 'gone', what: 'Machine' };
+    }
+    case 'system': {
+      const system = index.systemById.get(selection.systemId);
+      return system !== undefined ? { kind: 'system', system } : { kind: 'gone', what: 'System' };
+    }
+    case 'body': {
+      const body = index.bodyById.get(selection.bodyId);
+      return body !== undefined ? { kind: 'body', body } : { kind: 'gone', what: 'Agent' };
+    }
+    case 'exchange': {
+      const exchange = index.exchangeById.get(selection.exchangeId);
+      return exchange !== undefined
+        ? { kind: 'exchange', exchange }
+        : { kind: 'gone', what: 'Exchange' };
+    }
+    case 'workstation': {
+      const workstation = index.workstationById.get(selection.workstationId);
+      return workstation !== undefined
+        ? { kind: 'workstation', workstation }
+        : { kind: 'gone', what: 'Workstation' };
+    }
+    case 'station': {
+      const factory = index.factoryById.get(selection.factoryId);
+      const factoryIndex = index.factoryIndexById.get(selection.factoryId);
+      if (factory === undefined || factoryIndex === undefined) {
+        return { kind: 'gone', what: 'Station' };
+      }
+      if (selection.stationId === 'UNCLASSIFIED') {
+        return {
+          kind: 'station',
+          factory,
+          factoryIndex,
+          station: null,
+          cards: factoryIndex.unclassifiedCards,
+          unclassified: true,
+        };
+      }
+      const station = factoryIndex.stationById.get(selection.stationId);
+      if (station === undefined) {
+        return { kind: 'gone', what: 'Station' };
+      }
+      return {
+        kind: 'station',
+        factory,
+        factoryIndex,
+        station,
+        cards: factoryIndex.cardsByStation.get(station.id) ?? [],
+        unclassified: false,
+      };
+    }
+    case 'unclassified': {
+      const factory = index.factoryById.get(selection.factoryId);
+      const factoryIndex = index.factoryIndexById.get(selection.factoryId);
+      if (factory === undefined || factoryIndex === undefined) {
+        return { kind: 'gone', what: 'Factory' };
+      }
+      return {
+        kind: 'unclassified',
+        factory,
+        factoryIndex,
+        cards: factoryIndex.unclassifiedCards,
+      };
+    }
+    case 'card': {
+      const factory = index.factoryById.get(selection.factoryId);
+      const factoryIndex = index.factoryIndexById.get(selection.factoryId);
+      if (factory === undefined || factoryIndex === undefined) {
+        return { kind: 'gone', what: 'Card' };
+      }
+      const card = factoryIndex.cardById.get(selection.cardId);
+      if (card === undefined) {
+        return { kind: 'gone', what: 'Card' };
+      }
+      const fromStation =
+        selection.fromStationId !== null
+          ? (factoryIndex.stationById.get(selection.fromStationId) ?? null)
+          : null;
+      return {
+        kind: 'card',
+        factory,
+        factoryIndex,
+        card,
+        fromStation,
+      };
+    }
+    case 'attention':
+      return { kind: 'attention', items: snapshot.attentionQueue };
+    case 'event': {
+      const event = index.eventById.get(selection.eventId);
+      return event !== undefined ? { kind: 'event', event } : { kind: 'gone', what: 'Event' };
+    }
+  }
+}
+
+function sameStringArray(a: readonly string[], b: readonly string[]): boolean {
+  if (a === b) return true;
+  if (a.length !== b.length) return false;
+  for (let i = 0; i < a.length; i += 1) {
+    if (a[i] !== b[i]) return false;
+  }
+  return true;
+}
+
+function sameArray<T>(
+  a: readonly T[],
+  b: readonly T[],
+  sameItem: (x: T, y: T) => boolean,
+): boolean {
+  if (a === b) return true;
+  if (a.length !== b.length) return false;
+  for (let i = 0; i < a.length; i += 1) {
+    const x = a[i];
+    const y = b[i];
+    if (x === undefined || y === undefined || !sameItem(x, y)) return false;
+  }
+  return true;
+}
+
+function sameMachine(a: RawMachine, b: RawMachine): boolean {
+  if (a === b) return true;
+  return a.name === b.name && a.layout === b.layout;
+}
+
+function sameSpace(a: RawSpace, b: RawSpace): boolean {
+  if (a === b) return true;
+  return (
+    a.id === b.id &&
+    a.name === b.name &&
+    a.named === b.named &&
+    a.folder === b.folder &&
+    a.machine === b.machine &&
+    a.branch === b.branch &&
+    a.active === b.active
+  );
+}
+
+function sameAgent(a: RawAgent, b: RawAgent): boolean {
+  if (a === b) return true;
+  return (
+    a.address === b.address &&
+    a.pane === b.pane &&
+    a.space === b.space &&
+    a.spaceName === b.spaceName &&
+    a.tab === b.tab &&
+    a.status === b.status &&
+    a.sinceMs === b.sinceMs &&
+    a.app === b.app &&
+    a.programName === b.programName &&
+    a.title === b.title &&
+    a.paneName === b.paneName &&
+    a.pinned === b.pinned &&
+    a.focused === b.focused
+  );
+}
+
+function samePane(a: RawPane, b: RawPane): boolean {
+  if (a === b) return true;
+  return (
+    a.pane === b.pane &&
+    a.terminal === b.terminal &&
+    a.tab === b.tab &&
+    a.title === b.title &&
+    a.name === b.name &&
+    a.cwd === b.cwd &&
+    a.branch === b.branch &&
+    a.focused === b.focused
+  );
+}
+
+function sameTerminal(a: RawTerminal, b: RawTerminal): boolean {
+  if (a === b) return true;
+  return (
+    a.address === b.address &&
+    a.state === b.state &&
+    a.name === b.name &&
+    a.template === b.template &&
+    a.title === b.title &&
+    a.parent === b.parent &&
+    a.cwd === b.cwd &&
+    a.status === b.status &&
+    a.app === b.app &&
+    a.statusMessage === b.statusMessage &&
+    a.blockedKind === b.blockedKind &&
+    a.statusMs === b.statusMs &&
+    a.programName === b.programName &&
+    a.spaceLabel === b.spaceLabel &&
+    a.tabLabel === b.tabLabel &&
+    sameStringArray(a.argv, b.argv)
+  );
+}
+
+/**
+ * Allocation-free field-by-field comparison of two `LiveInput` snapshots.
+ * Replaces per-render `JSON.stringify` cache key generation.
+ */
+export function sameLiveInput(a: LiveInput, b: LiveInput): boolean {
+  if (a === b) return true;
+  return (
+    sameArray(a.machines, b.machines, sameMachine) &&
+    sameArray(a.spaces, b.spaces, sameSpace) &&
+    sameArray(a.agents, b.agents, sameAgent) &&
+    sameArray(a.panes, b.panes, samePane) &&
+    sameArray(a.terminals, b.terminals, sameTerminal)
+  );
+}

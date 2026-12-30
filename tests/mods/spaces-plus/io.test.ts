@@ -1,0 +1,589 @@
+import { describe, expect, mock, test } from 'bun:test';
+import type {
+  BoardConfig,
+  CacheDeps,
+  CachedFactory,
+} from '../../../src/mods/spaces-plus/io/cache.ts';
+import type {
+  BoardTarget,
+  ExecFn,
+  FetchBoardOptions,
+} from '../../../src/mods/spaces-plus/io/github.ts';
+import type { Factory } from '../../../src/mods/spaces-plus/model/types.ts';
+
+// Mock Herdr's runtime-only `'herdr'` module before dynamically importing IO modules.
+await mock.module('herdr', () => ({
+  appHome: () => '/home/me/.config/herdr-app',
+  checking: () => false,
+  exec: async () => ({ code: 1, stdout: '', stderr: 'unexpected default exec call' }),
+  readTextFile: async () => null,
+  writeTextFile: async () => null,
+}));
+
+const { fetchBoardPages, parseBoardUrl } = await import(
+  '../../../src/mods/spaces-plus/io/github.ts'
+);
+const { loadBoardConfig, loadCachedFactory, saveBoardConfig, saveCachedFactory } = await import(
+  '../../../src/mods/spaces-plus/io/cache.ts'
+);
+
+const TEST_HOME = '/home/me/.config/herdr-app';
+const BOARD_CONFIG_PATH = `${TEST_HOME}/data/spaces-plus/board-config.json`;
+const FACTORY_CACHE_PATH = `${TEST_HOME}/data/spaces-plus/factory-cache.json`;
+
+function makePageResponse(
+  ownerType: 'org' | 'user',
+  options: {
+    hasNextPage: boolean;
+    endCursor: string | null;
+    itemIds: string[];
+    title?: string;
+    url?: string;
+  },
+): Record<string, unknown> {
+  const rootKey = ownerType === 'org' ? 'organization' : 'user';
+  return {
+    data: {
+      [rootKey]: {
+        projectV2: {
+          title: options.title ?? 'Example Board',
+          url: options.url ?? 'https://github.com/orgs/example-org/projects/42',
+          updatedAt: '2026-12-30T00:00:00Z',
+          fields: { nodes: [] },
+          items: {
+            totalCount: options.itemIds.length,
+            pageInfo: {
+              hasNextPage: options.hasNextPage,
+              endCursor: options.endCursor,
+            },
+            nodes: options.itemIds.map((id) => ({
+              id,
+              status: { name: 'Ready', updatedAt: '2026-12-30T00:00:00Z' },
+              content: { __typename: 'DraftIssue', title: `Card ${id}`, body: '' },
+            })),
+          },
+        },
+      },
+    },
+  };
+}
+
+function makeMemoryCache(
+  initialFiles?: Record<string, string>,
+  isChecking = false,
+): {
+  deps: CacheDeps;
+  files: Map<string, string>;
+  writes: { path: string; text: string; expected: string | null }[];
+} {
+  const files = new Map<string, string>(Object.entries(initialFiles ?? {}));
+  const writes: { path: string; text: string; expected: string | null }[] = [];
+
+  const deps: CacheDeps = {
+    appHome: () => TEST_HOME,
+    checking: () => isChecking,
+    readTextFile: (path: string) => Promise.resolve(files.get(path) ?? null),
+    writeTextFile: (path: string, text: string, expected: string | null) => {
+      const current = files.get(path) ?? null;
+      if (current !== expected) {
+        return Promise.reject(new Error(`Optimistic write conflict on ${path}`));
+      }
+      writes.push({ path, text, expected });
+      files.set(path, text);
+      return Promise.resolve(null);
+    },
+  };
+
+  return { deps, files, writes };
+}
+
+function makeSampleFactory(): Factory {
+  return {
+    id: 'factory-example',
+    name: 'Example Factory',
+    repository: 'example-org/example-repo',
+    boardLabel: 'Example Board',
+    blueprintVersion: '00000000/11111111',
+    blueprintMismatchNote: null,
+    sourceLabel: 'GitHub Projects',
+    refreshedAtMs: 1_760_000_000_000,
+    boardUpdatedAtMs: 1_759_999_700_000,
+    staleError: null,
+    lineState: 'unknown',
+    pauseReason: null,
+    driverLabel: null,
+    workforceOccupied: null,
+    workforceCapacity: null,
+    phases: [
+      {
+        id: 'phase-inbox',
+        label: 'Inbox',
+        column: 'carving',
+        stationIds: ['station-ready'],
+        collapsedByDefault: false,
+      },
+    ],
+    stations: [
+      {
+        id: 'station-ready',
+        code: 'ready',
+        label: 'Ready',
+        phaseId: 'phase-inbox',
+        column: 'carving',
+        presence: 'board-and-blueprint',
+        role: 'work',
+        cardIds: ['item-1', 'item-draft'],
+        oldestPlacedAtMs: 1_759_999_000_000,
+        exits: [{ toStationId: 'station-done', label: 'ship', condition: 'merged' }],
+        metrics: { arrivals: null, departures: null, retries: null, waitingShare: null },
+      },
+    ],
+    cards: [
+      {
+        id: 'item-1',
+        number: 101,
+        title: 'Add example fixture',
+        kind: 'feature',
+        kindSource: 'label',
+        stationId: 'station-ready',
+        trackerState: 'open',
+        discrepancy: null,
+        urgent: false,
+        isParent: false,
+        parentNumber: null,
+        childNumbers: [],
+        childrenReported: 0,
+        blockedByNumbers: [],
+        waitReason: null,
+        placedAtMs: 1_759_999_000_000,
+        seatLabel: null,
+        bodyId: null,
+        worktreePath: null,
+        prNumber: 202,
+        prUrl: 'https://github.com/example-org/example-repo/pull/202',
+        url: 'https://github.com/example-org/example-repo/issues/101',
+        latestEvidence: null,
+      },
+      {
+        id: 'item-draft',
+        number: null,
+        title: 'Draft planning card',
+        kind: 'unknown',
+        kindSource: null,
+        stationId: null,
+        trackerState: 'unknown',
+        discrepancy: null,
+        urgent: false,
+        isParent: false,
+        parentNumber: null,
+        childNumbers: [],
+        childrenReported: null,
+        blockedByNumbers: [],
+        waitReason: null,
+        placedAtMs: null,
+        seatLabel: null,
+        bodyId: null,
+        worktreePath: null,
+        prNumber: null,
+        prUrl: null,
+        url: null,
+        latestEvidence: null,
+      },
+    ],
+    unclassifiedCardIds: ['item-draft'],
+    decisionCount: 0,
+    discrepancyCount: 0,
+  };
+}
+
+describe('parseBoardUrl', () => {
+  test('parses an organization project URL', () => {
+    const parsed = parseBoardUrl('https://github.com/orgs/example-org/projects/42');
+    expect(parsed).toEqual({
+      ownerType: 'org',
+      owner: 'example-org',
+      number: 42,
+      url: 'https://github.com/orgs/example-org/projects/42',
+    });
+  });
+
+  test('parses a user project URL', () => {
+    const parsed = parseBoardUrl('https://github.com/users/demo/projects/7');
+    expect(parsed).toEqual({
+      ownerType: 'user',
+      owner: 'demo',
+      number: 7,
+      url: 'https://github.com/users/demo/projects/7',
+    });
+  });
+
+  test('accepts /views/<v>, trailing slash, query params, and fragment, normalizing url', () => {
+    const parsed = parseBoardUrl(
+      '  https://github.com/orgs/example-org/projects/12/views/2/?pane=issue&itemId=9#top  ',
+    );
+    expect(parsed).toEqual({
+      ownerType: 'org',
+      owner: 'example-org',
+      number: 12,
+      url: 'https://github.com/orgs/example-org/projects/12',
+    });
+
+    const userWithView = parseBoardUrl(
+      'https://github.com/users/demo-99/projects/3/views/5?filter=open',
+    );
+    expect(userWithView).toEqual({
+      ownerType: 'user',
+      owner: 'demo-99',
+      number: 3,
+      url: 'https://github.com/users/demo-99/projects/3',
+    });
+  });
+
+  test('rejects non-GitHub hosts, non-HTTPS schemes, invalid numbers, and malformed paths', () => {
+    const invalidUrls = [
+      '',
+      '   ',
+      'http://github.com/orgs/example-org/projects/42',
+      'ftp://github.com/orgs/example-org/projects/42',
+      'github.com/orgs/example-org/projects/42',
+      'https://gitlab.com/orgs/example-org/projects/42',
+      'https://github.com.example.net/orgs/example-org/projects/42',
+      'https://github.com/orgs/example-org/projects/',
+      'https://github.com/orgs/example-org/projects/0',
+      'https://github.com/orgs/example-org/projects/-3',
+      'https://github.com/orgs/example-org/projects/abc',
+      'https://github.com/orgs/example-org/projects/42/settings',
+      'https://github.com/orgs/example-org/projects/42/views/not-a-num',
+      'https://github.com/orgs/bad_owner/projects/42',
+      'https://github.com/users/user.bad/projects/42',
+      'https://github.com/example-org/example-repo/projects/42',
+    ];
+
+    for (const raw of invalidUrls) {
+      expect(parseBoardUrl(raw)).toBeNull();
+    }
+  });
+});
+
+describe('fetchBoardPages', () => {
+  const orgTarget: BoardTarget = {
+    ownerType: 'org',
+    owner: 'example-org',
+    number: 42,
+    url: 'https://github.com/orgs/example-org/projects/42',
+  };
+
+  const userTarget: BoardTarget = {
+    ownerType: 'user',
+    owner: 'demo',
+    number: 7,
+    url: 'https://github.com/users/demo/projects/7',
+  };
+
+  test('paginates across multiple pages and forwards after cursor', async () => {
+    const calls: { command: string; args: string[]; on: string | null | undefined }[] = [];
+    const page1 = makePageResponse('org', {
+      hasNextPage: true,
+      endCursor: 'cursor-1',
+      itemIds: ['item-1', 'item-2'],
+    });
+    const page2 = makePageResponse('org', {
+      hasNextPage: false,
+      endCursor: null,
+      itemIds: ['item-3'],
+    });
+
+    const execFn: ExecFn = (command, args = [], opts) => {
+      calls.push({ command, args: [...args], on: opts?.on });
+      const payload = calls.length === 1 ? page1 : page2;
+      return Promise.resolve({ code: 0, stdout: JSON.stringify(payload), stderr: '' });
+    };
+
+    const pages = await fetchBoardPages(orgTarget, { execFn, isChecking: () => false });
+
+    expect(pages).toEqual([page1, page2]);
+    expect(calls).toHaveLength(2);
+    expect(calls[0]?.command).toBe('gh');
+    expect(calls[0]?.on).toBeNull();
+    expect(calls[0]?.args).not.toContain('after=cursor-1');
+    expect(calls[1]?.args).toContain('after=cursor-1');
+    expect(calls[0]?.args).toContain('owner=example-org');
+    expect(calls[0]?.args).toContain('n=42');
+  });
+
+  test('selects organization vs user GraphQL query and forwards machine option', async () => {
+    const seenQueries: string[] = [];
+    const seenMachines: (string | null | undefined)[] = [];
+    const seenTimeouts: (number | undefined)[] = [];
+
+    const execFn: ExecFn = (_command, args = [], opts) => {
+      const queryArg = args.find((arg) => arg.startsWith('query=')) ?? '';
+      seenQueries.push(queryArg);
+      seenMachines.push(opts?.on);
+      seenTimeouts.push(opts?.timeout);
+
+      const isUser = queryArg.includes('user(login: $owner)');
+      const payload = makePageResponse(isUser ? 'user' : 'org', {
+        hasNextPage: false,
+        endCursor: null,
+        itemIds: ['item-a'],
+      });
+      return Promise.resolve({ code: 0, stdout: JSON.stringify(payload), stderr: '' });
+    };
+
+    const orgOptions: FetchBoardOptions = {
+      machine: 'laptop',
+      timeoutMs: 45_000,
+      execFn,
+      isChecking: () => false,
+    };
+    await fetchBoardPages(orgTarget, orgOptions);
+    await fetchBoardPages(userTarget, { machine: 'desk', execFn, isChecking: () => false });
+
+    expect(seenQueries[0]).toContain('organization(login: $owner)');
+    expect(seenQueries[0]).toContain('ProjectV2SingleSelectField');
+    expect(seenQueries[0]).toContain('status: fieldValueByName(name: "Status")');
+    expect(seenQueries[0]).toContain('... on Issue');
+    expect(seenQueries[0]).toContain('... on PullRequest');
+    expect(seenQueries[0]).toContain('... on DraftIssue');
+    expect(seenQueries[1]).toContain('user(login: $owner)');
+    expect(seenMachines).toEqual(['laptop', 'desk']);
+    expect(seenTimeouts).toEqual([45_000, 60_000]);
+  });
+
+  test('blocks exec completely when checking() is true', async () => {
+    let called = false;
+    const execFn: ExecFn = () => {
+      called = true;
+      return Promise.resolve({ code: 0, stdout: '', stderr: '' });
+    };
+
+    await expect(fetchBoardPages(orgTarget, { execFn, isChecking: () => true })).rejects.toThrow(
+      'Skipped GitHub board fetch during herdr-app check',
+    );
+    expect(called).toBe(false);
+  });
+
+  test('maps missing gh CLI failures to a clear message', async () => {
+    const rejectingExec: ExecFn = () => Promise.reject(new Error('spawn gh ENOENT'));
+    await expect(
+      fetchBoardPages(orgTarget, { execFn: rejectingExec, isChecking: () => false }),
+    ).rejects.toThrow('GitHub CLI (gh) is not installed on the selected machine.');
+
+    const exit127Exec: ExecFn = () =>
+      Promise.resolve({
+        code: 127,
+        stdout: '',
+        stderr: 'bash: gh: command not found',
+      });
+    await expect(
+      fetchBoardPages(orgTarget, { execFn: exit127Exec, isChecking: () => false }),
+    ).rejects.toThrow('GitHub CLI (gh) is not installed on the selected machine.');
+  });
+
+  test('maps signed-out and auth errors to a clear message', async () => {
+    const signedOutExec: ExecFn = async () => ({
+      code: 1,
+      stdout: '',
+      stderr: 'You are not logged into any GitHub hosts. Run gh auth login to authenticate.',
+    });
+    await expect(
+      fetchBoardPages(orgTarget, { execFn: signedOutExec, isChecking: () => false }),
+    ).rejects.toThrow(
+      'GitHub CLI (gh) is not signed in. Run "gh auth login" on the selected machine.',
+    );
+
+    const badCredsExec: ExecFn = async () => ({
+      code: 1,
+      stdout: '',
+      stderr: 'gh: HTTP 401: Bad credentials',
+    });
+    await expect(
+      fetchBoardPages(orgTarget, { execFn: badCredsExec, isChecking: () => false }),
+    ).rejects.toThrow(
+      'GitHub CLI (gh) is not signed in. Run "gh auth login" on the selected machine.',
+    );
+  });
+
+  test('maps missing read:project scope errors to a clear message', async () => {
+    const scopeExec: ExecFn = async () => ({
+      code: 1,
+      stdout: JSON.stringify({
+        errors: [
+          {
+            type: 'INSUFFICIENT_SCOPES',
+            message: "Your token has not been granted the required scopes: ['read:project']",
+          },
+        ],
+      }),
+      stderr: '',
+    });
+    await expect(
+      fetchBoardPages(orgTarget, { execFn: scopeExec, isChecking: () => false }),
+    ).rejects.toThrow(
+      'GitHub CLI (gh) needs the read:project scope. Run "gh auth refresh -s read:project".',
+    );
+  });
+
+  test('throws on GraphQL errors array and missing projectV2', async () => {
+    const graphqlErrorExec: ExecFn = async () => ({
+      code: 0,
+      stdout: JSON.stringify({
+        errors: [{ message: 'Could not resolve to a ProjectV2 with the number 999.' }],
+      }),
+      stderr: '',
+    });
+    await expect(
+      fetchBoardPages(orgTarget, { execFn: graphqlErrorExec, isChecking: () => false }),
+    ).rejects.toThrow('Could not resolve to a ProjectV2 with the number 999.');
+
+    const missingProjectExec: ExecFn = async () => ({
+      code: 0,
+      stdout: JSON.stringify({ data: { organization: { projectV2: null } } }),
+      stderr: '',
+    });
+    await expect(
+      fetchBoardPages(orgTarget, { execFn: missingProjectExec, isChecking: () => false }),
+    ).rejects.toThrow('missing projectV2');
+  });
+
+  test('throws atomically on mid-pagination failure and maxPages truncation', async () => {
+    let callCount = 0;
+    const midFailExec: ExecFn = () => {
+      callCount += 1;
+      if (callCount === 1) {
+        return Promise.resolve({
+          code: 0,
+          stdout: JSON.stringify(
+            makePageResponse('org', {
+              hasNextPage: true,
+              endCursor: 'cursor-1',
+              itemIds: ['item-1'],
+            }),
+          ),
+          stderr: '',
+        });
+      }
+      return Promise.resolve({
+        code: 1,
+        stdout: '',
+        stderr: 'connection reset by peer',
+      });
+    };
+
+    await expect(
+      fetchBoardPages(orgTarget, { execFn: midFailExec, isChecking: () => false }),
+    ).rejects.toThrow('connection reset by peer');
+
+    let pageCounter = 0;
+    const endlessExec: ExecFn = () => {
+      pageCounter += 1;
+      return Promise.resolve({
+        code: 0,
+        stdout: JSON.stringify(
+          makePageResponse('org', {
+            hasNextPage: true,
+            endCursor: `cursor-${pageCounter}`,
+            itemIds: [`item-${pageCounter}`],
+          }),
+        ),
+        stderr: '',
+      });
+    };
+
+    await expect(
+      fetchBoardPages(orgTarget, { execFn: endlessExec, maxPages: 2, isChecking: () => false }),
+    ).rejects.toThrow('exceeded the 2-page limit');
+  });
+});
+
+describe('cache', () => {
+  test('round-trips board config under <appHome>/data/spaces-plus/ with optimistic expected text', async () => {
+    const { deps, writes } = makeMemoryCache();
+    expect(await loadBoardConfig(deps)).toBeNull();
+
+    const firstConfig: BoardConfig = {
+      url: 'https://github.com/orgs/example-org/projects/42',
+      machine: 'laptop',
+    };
+    await saveBoardConfig(firstConfig, deps);
+    expect(writes).toHaveLength(1);
+    expect(writes[0]?.path).toBe(BOARD_CONFIG_PATH);
+    expect(writes[0]?.expected).toBeNull();
+
+    expect(await loadBoardConfig(deps)).toEqual(firstConfig);
+
+    const updatedConfig: BoardConfig = {
+      url: 'https://github.com/users/demo/projects/7',
+      machine: null,
+    };
+    await saveBoardConfig(updatedConfig, deps);
+    expect(writes).toHaveLength(2);
+    expect(writes[1]?.expected).toBe(writes[0]?.text ?? null);
+    expect(await loadBoardConfig(deps)).toEqual(updatedConfig);
+  });
+
+  test('returns null for corrupt or schema-invalid board config', async () => {
+    const corrupt = makeMemoryCache({ [BOARD_CONFIG_PATH]: '{not valid json' });
+    expect(await loadBoardConfig(corrupt.deps)).toBeNull();
+
+    const badSchema = makeMemoryCache({
+      [BOARD_CONFIG_PATH]: JSON.stringify({ url: 123, machine: null }),
+    });
+    expect(await loadBoardConfig(badSchema.deps)).toBeNull();
+  });
+
+  test('round-trips cached factory snapshot and rejects URL mismatch or corrupt JSON', async () => {
+    const { deps, writes } = makeMemoryCache();
+    const boardUrl = 'https://github.com/orgs/example-org/projects/42';
+    const entry: CachedFactory = {
+      url: boardUrl,
+      machine: 'desk',
+      fetchedAtMs: 1_760_000_000_000,
+      factory: makeSampleFactory(),
+    };
+
+    await saveCachedFactory(entry, deps);
+    expect(writes).toHaveLength(1);
+    expect(writes[0]?.path).toBe(FACTORY_CACHE_PATH);
+    expect(writes[0]?.expected).toBeNull();
+
+    expect(await loadCachedFactory(boardUrl, deps)).toEqual(entry);
+    expect(
+      await loadCachedFactory('https://github.com/orgs/example-org/projects/99', deps),
+    ).toBeNull();
+
+    const corrupt = makeMemoryCache({ [FACTORY_CACHE_PATH]: '{broken' });
+    expect(await loadCachedFactory(boardUrl, corrupt.deps)).toBeNull();
+
+    const invalidFactory = makeMemoryCache({
+      [FACTORY_CACHE_PATH]: JSON.stringify({
+        url: boardUrl,
+        machine: null,
+        fetchedAtMs: 1_760_000_000_000,
+        factory: { id: 'incomplete' },
+      }),
+    });
+    expect(await loadCachedFactory(boardUrl, invalidFactory.deps)).toBeNull();
+  });
+
+  test('never writes config or cache files when checking() is true', async () => {
+    const { deps, writes } = makeMemoryCache({}, true);
+
+    await saveBoardConfig(
+      { url: 'https://github.com/orgs/example-org/projects/42', machine: null },
+      deps,
+    );
+    await saveCachedFactory(
+      {
+        url: 'https://github.com/orgs/example-org/projects/42',
+        machine: null,
+        fetchedAtMs: 1_760_000_000_000,
+        factory: makeSampleFactory(),
+      },
+      deps,
+    );
+
+    expect(writes).toHaveLength(0);
+  });
+});

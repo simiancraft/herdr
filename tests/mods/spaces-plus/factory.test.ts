@@ -1,0 +1,1211 @@
+import { describe, expect, test } from 'bun:test';
+import { BURNDOWN_BLUEPRINT } from '../../../src/mods/spaces-plus/model/blueprint.data.ts';
+import {
+  beginFactoryLoad,
+  buildFactorySnapshot,
+  completeFactoryLoad,
+  defaultCollapsedPhases,
+  type FactoryLoadState,
+  factoryTotals,
+  failFactoryLoad,
+  filterLane,
+  firstDecisionStationId,
+  phaseRoutes,
+  stationView,
+} from '../../../src/mods/spaces-plus/model/factory.ts';
+import { computeFamily } from '../../../src/mods/spaces-plus/model/family.ts';
+import type { Card, Factory } from '../../../src/mods/spaces-plus/model/types.ts';
+
+const NOW = 1_760_000_000_000;
+const BASE_ORG = 'nebula-works';
+const BASE_REPO = 'nebula-works/starlight-engine';
+const BOARD_URL = `https://github.com/orgs/${BASE_ORG}/projects/42`;
+
+interface SyntheticItemSpec {
+  id: string;
+  statusName: string | null;
+  statusUpdatedAt: string | null;
+  content: Record<string, unknown> | null;
+}
+
+function makeIssueContent(opts: {
+  number: number;
+  title: string;
+  state?: 'OPEN' | 'CLOSED';
+  issueType?: string | null;
+  labels?: string[];
+  parentNumber?: number | null;
+  subIssuesTotal?: number | null;
+  blockedBy?: number[];
+  prNumber?: number | null;
+}): Record<string, unknown> {
+  return {
+    __typename: 'Issue',
+    number: opts.number,
+    title: opts.title,
+    url: `https://github.com/${BASE_REPO}/issues/${opts.number}`,
+    state: opts.state ?? 'OPEN',
+    stateReason: null,
+    issueType: opts.issueType ? { name: opts.issueType } : null,
+    labels: {
+      nodes: (opts.labels ?? []).map((name) => ({ name })),
+    },
+    parent: opts.parentNumber != null ? { number: opts.parentNumber } : null,
+    subIssuesSummary:
+      opts.subIssuesTotal != null ? { total: opts.subIssuesTotal, completed: 0 } : null,
+    blockedBy: {
+      nodes: (opts.blockedBy ?? []).map((n) => ({ number: n, state: 'OPEN' })),
+    },
+    closedByPullRequestsReferences: {
+      nodes:
+        opts.prNumber != null
+          ? [
+              {
+                number: opts.prNumber,
+                url: `https://github.com/${BASE_REPO}/pull/${opts.prNumber}`,
+                state: 'MERGED',
+              },
+            ]
+          : [],
+    },
+  };
+}
+
+function makeGraphqlItem(spec: SyntheticItemSpec): Record<string, unknown> {
+  return {
+    id: spec.id,
+    status:
+      spec.statusName !== null
+        ? {
+            name: spec.statusName,
+            updatedAt: spec.statusUpdatedAt,
+          }
+        : null,
+    content: spec.content,
+  };
+}
+
+function wrapOrgPage(
+  statusOptionNames: readonly string[],
+  items: readonly Record<string, unknown>[],
+  opts?: {
+    hasNextPage?: boolean;
+    endCursor?: string | null;
+    totalCount?: number;
+    updatedAt?: string | null;
+  },
+): Record<string, unknown> {
+  return {
+    data: {
+      organization: {
+        projectV2: {
+          title: 'Starlight Engine Burndown',
+          url: BOARD_URL,
+          updatedAt: opts?.updatedAt !== undefined ? opts.updatedAt : '2026-10-10T12:00:00Z',
+          fields: {
+            nodes: [
+              {
+                name: 'Status',
+                options: statusOptionNames.map((name, idx) => ({
+                  id: `opt-${idx + 1}`,
+                  name,
+                  color: 'GRAY',
+                })),
+              },
+            ],
+          },
+          items: {
+            totalCount: opts?.totalCount ?? items.length,
+            pageInfo: {
+              hasNextPage: opts?.hasNextPage ?? false,
+              endCursor: opts?.endCursor ?? null,
+            },
+            nodes: items,
+          },
+        },
+      },
+    },
+  };
+}
+
+/**
+ * Generates the fictional 100-card synthetic factory from `docs/spaces-plus.md` Walkthrough B,
+ * split across 2 GraphQL pages (60 + 40 items) and using 36 board Status options (omitting
+ * `Panel review` to exercise Architecture Rule 3 `blueprint-only`).
+ */
+function buildWalkthroughBPages(opts?: {
+  extraStatuses?: readonly string[];
+  extraStatusItems?: readonly SyntheticItemSpec[];
+  overrideStatusOptions?: readonly string[];
+}): Record<string, unknown>[] {
+  // 36 lanes: all blueprint lanes EXCEPT `P1` (Panel review)
+  const baseOptions =
+    opts?.overrideStatusOptions ??
+    BURNDOWN_BLUEPRINT.lanes.filter((lane) => lane.key !== 'P1').map((lane) => lane.label);
+  const statusOptions = [...baseOptions, ...(opts?.extraStatuses ?? [])];
+
+  const laneLabel = (key: string): string => {
+    const found = BURNDOWN_BLUEPRINT.lanes.find((l) => l.key === key);
+    return found ? found.label : key;
+  };
+
+  const items: SyntheticItemSpec[] = [];
+  let seq = 1;
+  let nextNum = 200;
+
+  const isoMinutesAgo = (mins: number): string => new Date(NOW - mins * 60_000).toISOString();
+
+  const pushIssue = (params: {
+    number?: number;
+    statusKey: string | null;
+    title: string;
+    state?: 'OPEN' | 'CLOSED';
+    issueType?: string | null;
+    labels?: string[];
+    parentNumber?: number | null;
+    subIssuesTotal?: number | null;
+    blockedBy?: number[];
+    prNumber?: number | null;
+    minsAgo?: number;
+  }): void => {
+    const num = params.number ?? nextNum++;
+    const id = `PVTI_synth_${seq++}`;
+    items.push({
+      id,
+      statusName: params.statusKey !== null ? laneLabel(params.statusKey) : null,
+      statusUpdatedAt: params.statusKey !== null ? isoMinutesAgo(params.minsAgo ?? 30 + seq) : null,
+      content: makeIssueContent({
+        number: num,
+        title: params.title,
+        state: params.state,
+        issueType: params.issueType,
+        labels: params.labels,
+        parentNumber: params.parentNumber,
+        subIssuesTotal: params.subIssuesTotal,
+        blockedBy: params.blockedBy,
+        prNumber: params.prNumber,
+      }),
+    });
+  };
+
+  // Epic #101 in C5 (Epic: children in flight) with 10 children:
+  // 4 of 8 Inbox, 5 of 6 Ready, 1 of 7 Parked.
+  pushIssue({
+    number: 101,
+    statusKey: 'C5',
+    title: 'feat: propulsion telemetry pipeline overhaul',
+    issueType: 'Epic',
+    subIssuesTotal: 10,
+    blockedBy: [290],
+    minsAgo: 240,
+  });
+  // 3 other epics in C5 (total C5 = 4)
+  for (let i = 0; i < 3; i += 1) {
+    pushIssue({
+      statusKey: 'C5',
+      title: `feat: subsystem epic batch ${i + 1}`,
+      issueType: 'Feature',
+      subIssuesTotal: 3,
+      minsAgo: 180 + i * 10,
+    });
+  }
+
+  // Inbox (A1): 8 total = 4 children of #101 + 4 unrelated
+  for (let i = 0; i < 4; i += 1) {
+    pushIssue({
+      number: 110 + i,
+      statusKey: 'A1',
+      title: `feat: telemetry sensor packet ${i + 1}`,
+      issueType: 'Feature',
+      parentNumber: 101,
+      minsAgo: 90 + i * 15,
+    });
+  }
+  for (let i = 0; i < 4; i += 1) {
+    pushIssue({
+      statusKey: 'A1',
+      title: `docs: operator handbook section ${i + 1}`,
+      labels: ['docs'],
+      minsAgo: 40 + i * 10,
+    });
+  }
+
+  // Ready (B1): 6 total = 5 children of #101 + 1 unrelated
+  for (let i = 0; i < 5; i += 1) {
+    pushIssue({
+      number: 120 + i,
+      statusKey: 'B1',
+      title: `fix: telemetry ring buffer guard ${i + 1}`,
+      labels: ['bug'],
+      parentNumber: 101,
+      blockedBy: i === 0 ? [291] : [],
+      minsAgo: 60 + i * 12,
+    });
+  }
+  pushIssue({
+    statusKey: 'B1',
+    title: 'refactor: standalone scheduler cleanup',
+    labels: ['refactor'],
+    minsAgo: 50,
+  });
+
+  // To carve (C1): 1
+  pushIssue({
+    statusKey: 'C1',
+    title: 'feat: multi-region snapshot compaction',
+    issueType: 'Feature',
+    minsAgo: 120,
+  });
+
+  // Approved (F1): 2
+  for (let i = 0; i < 2; i += 1) {
+    pushIssue({
+      statusKey: 'F1',
+      title: `test: regression harness suite ${i + 1}`,
+      labels: ['test'],
+      minsAgo: 25 + i * 5,
+    });
+  }
+
+  // Checks pending (F3): 1
+  pushIssue({
+    statusKey: 'F3',
+    title: 'fix: deterministic clock drift clamp',
+    issueType: 'Bug',
+    minsAgo: 15,
+  });
+
+  // Blocked by sibling (W1): 5
+  for (let i = 0; i < 5; i += 1) {
+    pushIssue({
+      statusKey: 'W1',
+      title: `feat: downstream adapter part ${i + 1}`,
+      blockedBy: [200 + i],
+      minsAgo: 75 + i * 5,
+    });
+  }
+
+  // Paused by epic (W2): 2
+  for (let i = 0; i < 2; i += 1) {
+    pushIssue({
+      statusKey: 'W2',
+      title: `feat: deferred migration step ${i + 1}`,
+      minsAgo: 100 + i * 10,
+    });
+  }
+
+  // Carve DLQ (Q2): 1
+  pushIssue({
+    statusKey: 'Q2',
+    title: 'refactor: oversized legacy router split',
+    minsAgo: 300,
+  });
+
+  // Landing DLQ (Q5): 1
+  pushIssue({
+    statusKey: 'Q5',
+    title: 'fix: flaky integration gate retry',
+    minsAgo: 280,
+  });
+
+  // Needs decision (H1): 3
+  for (let i = 0; i < 3; i += 1) {
+    pushIssue({
+      statusKey: 'H1',
+      title: `feat: architectural trade-off ${i + 1}`,
+      minsAgo: 140 + i * 10,
+    });
+  }
+
+  // Needs human (H2): 2
+  for (let i = 0; i < 2; i += 1) {
+    pushIssue({
+      statusKey: 'H2',
+      title: `fix: manual credential rotation guide ${i + 1}`,
+      minsAgo: 160 + i * 10,
+    });
+  }
+
+  // Parked (H3): 7 total = 1 child of #101 (OPEN) + 4 OPEN unrelated + 2 CLOSED discrepancies!
+  pushIssue({
+    number: 130,
+    statusKey: 'H3',
+    title: 'feat: optional telemetry export format',
+    issueType: 'Feature',
+    parentNumber: 101,
+    minsAgo: 500,
+  });
+  for (let i = 0; i < 4; i += 1) {
+    pushIssue({
+      statusKey: 'H3',
+      title: `docs: deferred archive note ${i + 1}`,
+      minsAgo: 400 + i * 10,
+    });
+  }
+  for (let i = 0; i < 2; i += 1) {
+    pushIssue({
+      number: 900 + i,
+      statusKey: 'H3',
+      title: `fix: already resolved externally ${i + 1}`,
+      state: 'CLOSED',
+      minsAgo: 600 + i * 30,
+    });
+  }
+
+  // Unclassified (No status): 2
+  for (let i = 0; i < 2; i += 1) {
+    pushIssue({
+      number: 950 + i,
+      statusKey: null,
+      title: `feat: newly filed untriaged item ${i + 1}`,
+    });
+  }
+
+  // Merged (T1): 40 (all CLOSED)
+  for (let i = 0; i < 40; i += 1) {
+    pushIssue({
+      statusKey: 'T1',
+      title: `feat: delivered module ${i + 1}`,
+      state: 'CLOSED',
+      prNumber: 500 + i,
+      minsAgo: 1000 + i * 5,
+    });
+  }
+
+  // Closed without code (T2): 15 (all CLOSED)
+  for (let i = 0; i < 15; i += 1) {
+    pushIssue({
+      statusKey: 'T2',
+      title: `docs: superseded proposal ${i + 1}`,
+      state: 'CLOSED',
+      minsAgo: 1200 + i * 5,
+    });
+  }
+
+  for (const extra of opts?.extraStatusItems ?? []) {
+    items.push(extra);
+  }
+
+  const graphqlItems = items.map(makeGraphqlItem);
+  const splitAt = Math.min(60, graphqlItems.length);
+  const page1Items = graphqlItems.slice(0, splitAt);
+  const page2Items = graphqlItems.slice(splitAt);
+
+  return [
+    wrapOrgPage(statusOptions, page1Items, {
+      hasNextPage: page2Items.length > 0,
+      endCursor: page2Items.length > 0 ? 'cursor-page-1' : null,
+      totalCount: graphqlItems.length,
+    }),
+    wrapOrgPage(statusOptions, page2Items, {
+      hasNextPage: false,
+      endCursor: null,
+      totalCount: graphqlItems.length,
+    }),
+  ];
+}
+
+function stationCount(snapshot: Factory, stationId: string): number {
+  const station = snapshot.stations.find((s) => s.id === stationId);
+  return station ? station.cardIds.length : -1;
+}
+
+describe('buildFactorySnapshot — Walkthrough B & Architecture Rules', () => {
+  test('Rule 1: reconciles all 100 cards across 2 pages (98 placed + 2 unclassified) with exact lane counts', () => {
+    const pages = buildWalkthroughBPages();
+    const snapshot = buildFactorySnapshot(pages, BURNDOWN_BLUEPRINT, NOW);
+
+    expect(snapshot.cards).toHaveLength(100);
+    expect(snapshot.unclassifiedCardIds).toHaveLength(2);
+
+    const placedIds = new Set<string>();
+    let placedCount = 0;
+    for (const station of snapshot.stations) {
+      for (const id of station.cardIds) {
+        expect(placedIds.has(id)).toBe(false);
+        placedIds.add(id);
+        placedCount += 1;
+      }
+    }
+    for (const id of snapshot.unclassifiedCardIds) {
+      expect(placedIds.has(id)).toBe(false);
+    }
+
+    expect(placedCount).toBe(98);
+    expect(placedCount + snapshot.unclassifiedCardIds.length).toBe(snapshot.cards.length);
+
+    // Exact Walkthrough B station counts
+    expect(stationCount(snapshot, 'A1')).toBe(8);
+    expect(stationCount(snapshot, 'B1')).toBe(6);
+    expect(stationCount(snapshot, 'C1')).toBe(1);
+    expect(stationCount(snapshot, 'C5')).toBe(4);
+    expect(stationCount(snapshot, 'F1')).toBe(2);
+    expect(stationCount(snapshot, 'F3')).toBe(1);
+    expect(stationCount(snapshot, 'W1')).toBe(5);
+    expect(stationCount(snapshot, 'W2')).toBe(2);
+    expect(stationCount(snapshot, 'Q2')).toBe(1);
+    expect(stationCount(snapshot, 'Q5')).toBe(1);
+    expect(stationCount(snapshot, 'H1')).toBe(3);
+    expect(stationCount(snapshot, 'H2')).toBe(2);
+    expect(stationCount(snapshot, 'H3')).toBe(7);
+    expect(stationCount(snapshot, 'T1')).toBe(40);
+    expect(stationCount(snapshot, 'T2')).toBe(15);
+
+    // Blueprint exits are populated on matched stations & terminal phase is collapsed by default
+    const readyStation = snapshot.stations.find((s) => s.id === 'B1');
+    expect(readyStation?.exits.some((e) => e.toStationId === 'D1')).toBe(true);
+    const donePhase = snapshot.phases.find((p) => p.id === 'phase-terminal');
+    expect(donePhase?.collapsedByDefault).toBe(true);
+  });
+
+  test('Rule 1: preserves the board own Status option order before appending blueprint-only lanes', () => {
+    const customBoardOptions = ['🙋 Parked', '🟢 Ready', '📏 Inbox', '✅ Merged'];
+    const pages = [
+      wrapOrgPage(customBoardOptions, [
+        makeGraphqlItem({
+          id: 'item-1',
+          statusName: '🟢 Ready',
+          statusUpdatedAt: '2026-10-10T10:00:00Z',
+          content: makeIssueContent({ number: 1, title: 'feat: first card' }),
+        }),
+      ]),
+    ];
+
+    const snapshot = buildFactorySnapshot(pages, BURNDOWN_BLUEPRINT, NOW);
+    expect(snapshot.stations.slice(0, 4).map((s) => s.id)).toEqual(['H3', 'B1', 'A1', 'T1']);
+    expect(snapshot.stations.slice(0, 4).every((s) => s.presence === 'board-and-blueprint')).toBe(
+      true,
+    );
+    expect(snapshot.stations.slice(4).every((s) => s.presence === 'blueprint-only')).toBe(true);
+  });
+
+  test('Rule 1: supports user.projectV2, unwrapped projectV2, and deduplicates overlapping item IDs', () => {
+    const duplicateItem = makeGraphqlItem({
+      id: 'PVTI_dup_1',
+      statusName: 'Inbox',
+      statusUpdatedAt: '2026-10-10T11:00:00Z',
+      content: makeIssueContent({ number: 77, title: 'fix: duplicate across pages' }),
+    });
+    const userPage = {
+      data: {
+        user: {
+          projectV2: {
+            title: 'Personal Burndown',
+            url: 'https://github.com/users/demo/projects/3',
+            fields: {
+              nodes: [{ name: 'Status', options: [{ id: 'o1', name: 'Inbox' }] }],
+            },
+            items: { nodes: [duplicateItem] },
+          },
+        },
+      },
+    };
+    const unwrappedPage = {
+      projectV2: {
+        items: { nodes: [duplicateItem] },
+      },
+    };
+
+    const snapshot = buildFactorySnapshot([userPage, unwrappedPage], BURNDOWN_BLUEPRINT, NOW);
+    expect(snapshot.name).toBe('Personal Burndown');
+    expect(snapshot.cards).toHaveLength(1);
+    expect(stationCount(snapshot, 'A1')).toBe(1);
+  });
+
+  test('Rule 2: closed cards outside Done stay in their recorded station as discrepancies (57 closed, 55 in Done, 2 in Parked)', () => {
+    const pages = buildWalkthroughBPages();
+    const snapshot = buildFactorySnapshot(pages, BURNDOWN_BLUEPRINT, NOW);
+
+    const closedTotal = snapshot.cards.filter((c) => c.trackerState === 'closed').length;
+    const doneTotal = snapshot.stations
+      .filter((s) => s.role === 'done')
+      .reduce((sum, s) => sum + s.cardIds.length, 0);
+
+    expect(closedTotal).toBe(57);
+    expect(doneTotal).toBe(55);
+    expect(stationCount(snapshot, 'H3')).toBe(7);
+    expect(snapshot.discrepancyCount).toBe(2);
+
+    const closedInParked = snapshot.cards.filter(
+      (c) => c.stationId === 'H3' && c.trackerState === 'closed',
+    );
+    expect(closedInParked).toHaveLength(2);
+    for (const card of closedInParked) {
+      expect(card.discrepancy).toBe('Closed in tracker while recorded outside Done');
+    }
+
+    // Never double-counted in Done
+    const doneIds = new Set(
+      snapshot.stations.filter((s) => s.role === 'done').flatMap((s) => s.cardIds),
+    );
+    for (const card of closedInParked) {
+      expect(doneIds.has(card.id)).toBe(false);
+    }
+  });
+
+  test('Rule 2: flags open issues recorded in Done as open-in-done discrepancies', () => {
+    const pages = [
+      wrapOrgPage(
+        ['✅ Merged', '✅ Closed without code'],
+        [
+          makeGraphqlItem({
+            id: 'PVTI_open_done',
+            statusName: '✅ Merged',
+            statusUpdatedAt: '2026-10-10T11:00:00Z',
+            content: makeIssueContent({
+              number: 404,
+              title: 'fix: still open despite merged column',
+              state: 'OPEN',
+            }),
+          }),
+        ],
+      ),
+    ];
+
+    const snapshot = buildFactorySnapshot(pages, BURNDOWN_BLUEPRINT, NOW);
+    expect(snapshot.discrepancyCount).toBe(1);
+    const card = snapshot.cards[0];
+    expect(card?.stationId).toBe('T1');
+    expect(card?.discrepancy).toBe('Open in tracker while recorded in Done');
+  });
+
+  test('Rule 3: marks missing Panel review as blueprint-only (distinct from empty) and retains board-only statuses & cards', () => {
+    const pages = buildWalkthroughBPages({
+      extraStatuses: ['🧪 QA Staging'],
+      extraStatusItems: [
+        {
+          id: 'PVTI_board_only_1',
+          statusName: '🧪 QA Staging',
+          statusUpdatedAt: '2026-10-10T09:00:00Z',
+          content: makeIssueContent({ number: 880, title: 'test: custom board staging check' }),
+        },
+        {
+          // Card with a status matching a blueprint-only lane NOT on the board must be unclassified
+          id: 'PVTI_missing_lane_1',
+          statusName: '⚖️ Panel review',
+          statusUpdatedAt: '2026-10-10T09:30:00Z',
+          content: makeIssueContent({ number: 881, title: 'feat: orphan panel status card' }),
+        },
+      ],
+    });
+
+    const snapshot = buildFactorySnapshot(pages, BURNDOWN_BLUEPRINT, NOW);
+
+    // Panel review is unavailable (`blueprint-only`), distinct from empty `Coding` (`board-and-blueprint`)
+    const panelStation = snapshot.stations.find((s) => s.id === 'P1');
+    const codingStation = snapshot.stations.find((s) => s.id === 'D1');
+    expect(panelStation?.presence).toBe('blueprint-only');
+    expect(panelStation?.cardIds).toEqual([]);
+    expect(codingStation?.presence).toBe('board-and-blueprint');
+    expect(codingStation?.cardIds).toEqual([]);
+
+    // Custom board-only station retains its card
+    const boardOnly = snapshot.stations.find((s) => s.presence === 'board-only');
+    expect(boardOnly).toBeDefined();
+    expect(boardOnly?.id).toBe('board:qa-staging');
+    expect(boardOnly?.code).toBe('B');
+    expect(boardOnly?.phaseId).toBe('phase-board-only');
+    expect(boardOnly?.cardIds).toEqual(['PVTI_board_only_1']);
+    expect(snapshot.phases.some((p) => p.id === 'phase-board-only')).toBe(true);
+
+    // Mismatch note names Panel review and board-only status
+    expect(snapshot.blueprintMismatchNote).toContain('Panel review');
+    expect(snapshot.blueprintMismatchNote).toContain('QA Staging');
+
+    // Card referencing unavailable blueprint-only lane goes to unclassified
+    expect(snapshot.unclassifiedCardIds).toContain('PVTI_missing_lane_1');
+  });
+
+  test('Family (computeFamily): Epic #101 parent counted separately; 10 children are 4/8 Inbox, 5/6 Ready, 1/7 Parked; blockers kept separate', () => {
+    const pages = buildWalkthroughBPages();
+    const snapshot = buildFactorySnapshot(pages, BURNDOWN_BLUEPRINT, NOW);
+
+    const epic = snapshot.cards.find((c) => c.number === 101);
+    expect(epic?.isParent).toBe(true);
+    expect(epic?.childNumbers).toHaveLength(10);
+
+    const family = computeFamily(snapshot, 101);
+    expect(family.epicNumber).toBe(101);
+    expect(family.parentIssueId).toBe(epic?.id ?? null);
+    expect(family.parentStationId).toBe('C5');
+    expect(family.childIssueIds).toHaveLength(10);
+    // Parent is NEVER inside childIssueIds
+    if (family.parentIssueId !== null) {
+      expect(family.childIssueIds).not.toContain(family.parentIssueId);
+    }
+
+    // Exact station breakdown
+    const inbox = family.byStation.find((b) => b.stationId === 'A1');
+    const ready = family.byStation.find((b) => b.stationId === 'B1');
+    const carvingEpic = family.byStation.find((b) => b.stationId === 'C5');
+    const parked = family.byStation.find((b) => b.stationId === 'H3');
+
+    expect(inbox).toEqual({
+      stationId: 'A1',
+      stationLabel: 'Inbox',
+      highlighted: 4,
+      total: 8,
+      containsParent: false,
+    });
+    expect(ready).toEqual({
+      stationId: 'B1',
+      stationLabel: 'Ready',
+      highlighted: 5,
+      total: 6,
+      containsParent: false,
+    });
+    expect(carvingEpic).toEqual({
+      stationId: 'C5',
+      stationLabel: 'Epic: children in flight',
+      highlighted: 0,
+      total: 4,
+      containsParent: true,
+    });
+    expect(parked).toEqual({
+      stationId: 'H3',
+      stationLabel: 'Parked',
+      highlighted: 1,
+      total: 7,
+      containsParent: false,
+    });
+    expect(family.byStation).toHaveLength(4);
+
+    // Blocking dependencies (#290 on parent, #291 on child) are strictly separate from parentage
+    expect(family.blockingNumbers).toEqual([290, 291]);
+  });
+
+  test('Family (computeFamily): handles unclassified children, parent.childNumbers fallback, and missing parent', () => {
+    const pages = [
+      wrapOrgPage(
+        ['📏 Inbox', '🔪 Epic: children in flight'],
+        [
+          makeGraphqlItem({
+            id: 'PVTI_parent',
+            statusName: '🔪 Epic: children in flight',
+            statusUpdatedAt: '2026-10-10T10:00:00Z',
+            content: makeIssueContent({ number: 50, title: 'feat: root epic', subIssuesTotal: 2 }),
+          }),
+          makeGraphqlItem({
+            id: 'PVTI_child_unclassified',
+            statusName: null,
+            statusUpdatedAt: null,
+            content: makeIssueContent({
+              number: 51,
+              title: 'feat: unclassified child',
+              parentNumber: 50,
+            }),
+          }),
+          makeGraphqlItem({
+            id: 'PVTI_child_orphan_parent',
+            statusName: '📏 Inbox',
+            statusUpdatedAt: '2026-10-10T11:00:00Z',
+            content: makeIssueContent({
+              number: 61,
+              title: 'fix: child whose parent is off-board',
+              parentNumber: 60,
+            }),
+          }),
+        ],
+      ),
+    ];
+
+    const snapshot = buildFactorySnapshot(pages, BURNDOWN_BLUEPRINT, NOW);
+
+    const family50 = computeFamily(snapshot, 50);
+    expect(family50.childIssueIds).toEqual(['PVTI_child_unclassified']);
+    expect(family50.byStation).toEqual([
+      {
+        stationId: 'C5',
+        stationLabel: 'Epic: children in flight',
+        highlighted: 0,
+        total: 1,
+        containsParent: true,
+      },
+      {
+        stationId: null,
+        stationLabel: 'Unclassified',
+        highlighted: 1,
+        total: 1,
+        containsParent: false,
+      },
+    ]);
+
+    const family60 = computeFamily(snapshot, 60);
+    expect(family60.parentIssueId).toBeNull();
+    expect(family60.parentStationId).toBeNull();
+    expect(family60.childIssueIds).toEqual(['PVTI_child_orphan_parent']);
+    expect(family60.byStation).toEqual([
+      {
+        stationId: 'A1',
+        stationLabel: 'Inbox',
+        highlighted: 1,
+        total: 1,
+        containsParent: false,
+      },
+    ]);
+  });
+
+  test('Handles DraftIssue, PullRequest, and null content cards cleanly without dropping any card', () => {
+    const pages = [
+      wrapOrgPage(
+        ['📏 Inbox', '✅ Merged'],
+        [
+          makeGraphqlItem({
+            id: 'PVTI_draft',
+            statusName: '📏 Inbox',
+            statusUpdatedAt: '2026-10-10T08:00:00Z',
+            content: {
+              __typename: 'DraftIssue',
+              title: 'docs: draft release checklist',
+            },
+          }),
+          makeGraphqlItem({
+            id: 'PVTI_pr_merged',
+            statusName: '✅ Merged',
+            statusUpdatedAt: '2026-10-10T09:00:00Z',
+            content: {
+              __typename: 'PullRequest',
+              number: 712,
+              title: 'fix: tighten retry backoff',
+              url: `https://github.com/${BASE_REPO}/pull/712`,
+              state: 'MERGED',
+              labels: { nodes: [{ name: 'bug' }] },
+            },
+          }),
+          makeGraphqlItem({
+            id: 'PVTI_null_content',
+            statusName: '📏 Inbox',
+            statusUpdatedAt: '2026-10-10T08:30:00Z',
+            content: null,
+          }),
+        ],
+      ),
+    ];
+
+    const snapshot = buildFactorySnapshot(pages, BURNDOWN_BLUEPRINT, NOW);
+    expect(snapshot.cards).toHaveLength(3);
+
+    const draft = snapshot.cards.find((c) => c.id === 'PVTI_draft');
+    expect(draft?.number).toBeNull();
+    expect(draft?.title).toBe('docs: draft release checklist');
+    expect(draft?.url).toBeNull();
+    expect(draft?.trackerState).toBe('unknown');
+    expect(draft?.kind).toBe('docs');
+    expect(draft?.kindSource).toBe('title-prefix');
+    expect(draft?.stationId).toBe('A1');
+
+    const pr = snapshot.cards.find((c) => c.id === 'PVTI_pr_merged');
+    expect(pr?.number).toBe(712);
+    expect(pr?.url).toBe(`https://github.com/${BASE_REPO}/pull/712`);
+    expect(pr?.trackerState).toBe('closed');
+    expect(pr?.kind).toBe('fix');
+    expect(pr?.kindSource).toBe('label');
+    expect(pr?.discrepancy).toBeNull();
+
+    const nullCard = snapshot.cards.find((c) => c.id === 'PVTI_null_content');
+    expect(nullCard?.number).toBeNull();
+    expect(nullCard?.title).toBe('Draft item');
+    expect(nullCard?.url).toBeNull();
+    expect(nullCard?.trackerState).toBe('unknown');
+    expect(nullCard?.stationId).toBe('A1');
+  });
+
+  test('Rule 6: parses placedAtMs from Status updatedAt and computes oldestPlacedAtMs per station', () => {
+    const tOldest = '2026-10-08T06:00:00.000Z';
+    const tNewer = '2026-10-10T06:00:00.000Z';
+
+    const pages = [
+      wrapOrgPage(
+        ['🟢 Ready', '📏 Inbox'],
+        [
+          makeGraphqlItem({
+            id: 'PVTI_r1',
+            statusName: '🟢 Ready',
+            statusUpdatedAt: tNewer,
+            content: makeIssueContent({ number: 10, title: 'feat: newer card' }),
+          }),
+          makeGraphqlItem({
+            id: 'PVTI_r2',
+            statusName: '🟢 Ready',
+            statusUpdatedAt: tOldest,
+            content: makeIssueContent({ number: 11, title: 'feat: older card' }),
+          }),
+          makeGraphqlItem({
+            id: 'PVTI_r3',
+            statusName: '🟢 Ready',
+            statusUpdatedAt: 'not-a-timestamp',
+            content: makeIssueContent({ number: 12, title: 'feat: invalid timestamp card' }),
+          }),
+        ],
+      ),
+    ];
+
+    const snapshot = buildFactorySnapshot(pages, BURNDOWN_BLUEPRINT, NOW);
+    const ready = snapshot.stations.find((s) => s.id === 'B1');
+    const inbox = snapshot.stations.find((s) => s.id === 'A1');
+
+    expect(snapshot.cards.find((c) => c.id === 'PVTI_r1')?.placedAtMs).toBe(Date.parse(tNewer));
+    expect(snapshot.cards.find((c) => c.id === 'PVTI_r2')?.placedAtMs).toBe(Date.parse(tOldest));
+    expect(snapshot.cards.find((c) => c.id === 'PVTI_r3')?.placedAtMs).toBeNull();
+
+    expect(ready?.oldestPlacedAtMs).toBe(Date.parse(tOldest));
+    expect(inbox?.oldestPlacedAtMs).toBeNull();
+  });
+
+  test('Rule 5 (FactoryLoadState): preserves last complete snapshot as stale on refresh failure; distinguishes first-load failure from empty factory', () => {
+    let state: FactoryLoadState = { kind: 'never-loaded' };
+
+    // First load fails -> `failed`, distinct from an empty `ready` factory
+    state = beginFactoryLoad(state);
+    expect(state).toEqual({ kind: 'loading', previous: null });
+    state = failFactoryLoad(state, 'gh auth token expired');
+    expect(state).toEqual({ kind: 'failed', failure: 'gh auth token expired' });
+
+    // Succeeds with a complete 100-card snapshot
+    const fullSnapshot = buildFactorySnapshot(buildWalkthroughBPages(), BURNDOWN_BLUEPRINT, NOW);
+    state = beginFactoryLoad(state);
+    expect(state).toEqual({ kind: 'loading', previous: null });
+    state = completeFactoryLoad(fullSnapshot, NOW);
+    expect(state.kind).toBe('ready');
+
+    // Subsequent partial/failed refresh preserves previous complete snapshot in `stale`
+    state = beginFactoryLoad(state);
+    expect(state.kind).toBe('loading');
+    if (state.kind === 'loading') {
+      expect(state.previous?.factory).toBe(fullSnapshot);
+      expect(state.previous?.fetchedAtMs).toBe(NOW);
+    }
+
+    state = failFactoryLoad(state, 'page 3 timed out');
+    expect(state.kind).toBe('stale');
+    if (state.kind === 'stale') {
+      expect(state.current.factory).toBe(fullSnapshot);
+      expect(state.current.fetchedAtMs).toBe(NOW);
+      expect(state.failure).toBe('page 3 timed out');
+    }
+
+    // Another failure while stale keeps the same last complete snapshot
+    state = beginFactoryLoad(state);
+    state = failFactoryLoad(state, 'rate limit exceeded');
+    expect(state.kind).toBe('stale');
+    if (state.kind === 'stale') {
+      expect(state.current.factory).toBe(fullSnapshot);
+      expect(state.failure).toBe('rate limit exceeded');
+    }
+
+    // Empty board loads as `ready`, distinct from `failed`
+    const emptySnapshot = buildFactorySnapshot(
+      [wrapOrgPage(['📏 Inbox'], [])],
+      BURNDOWN_BLUEPRINT,
+      NOW + 60_000,
+    );
+    const emptyState = completeFactoryLoad(emptySnapshot, NOW + 60_000);
+    expect(emptyState.kind).toBe('ready');
+    if (emptyState.kind === 'ready') {
+      expect(emptyState.current.factory.cards).toHaveLength(0);
+    }
+  });
+
+  test('Amendment 1: zero invented live fields on Factory, stations, and cards', () => {
+    const snapshot = buildFactorySnapshot(buildWalkthroughBPages(), BURNDOWN_BLUEPRINT, NOW);
+
+    expect(snapshot.lineState).toBe('unknown');
+    expect(snapshot.pauseReason).toBeNull();
+    expect(snapshot.driverLabel).toBeNull();
+    expect(snapshot.workforceOccupied).toBeNull();
+    expect(snapshot.workforceCapacity).toBeNull();
+    expect(snapshot.staleError).toBeNull();
+
+    for (const station of snapshot.stations) {
+      expect(station.metrics).toEqual({
+        arrivals: null,
+        departures: null,
+        retries: null,
+        waitingShare: null,
+      });
+    }
+
+    for (const card of snapshot.cards) {
+      expect(card.seatLabel).toBeNull();
+      expect(card.bodyId).toBeNull();
+      expect(card.worktreePath).toBeNull();
+      expect(card.latestEvidence).toBeNull();
+      expect(card.waitReason).toBeNull();
+    }
+  });
+
+  test('H3 Parked regression: Parked has role parked and is excluded from decisionCount (5, not 12)', () => {
+    const snapshot = buildFactorySnapshot(buildWalkthroughBPages(), BURNDOWN_BLUEPRINT, NOW);
+
+    const h1 = snapshot.stations.find((s) => s.id === 'H1');
+    const h2 = snapshot.stations.find((s) => s.id === 'H2');
+    const h3 = snapshot.stations.find((s) => s.id === 'H3');
+    const p1 = snapshot.stations.find((s) => s.id === 'P1');
+
+    expect(h1?.role).toBe('decision');
+    expect(h2?.role).toBe('decision');
+    expect(h3?.role).toBe('parked');
+    expect(p1?.role).toBe('decision');
+
+    expect(h1?.cardIds).toHaveLength(3);
+    expect(h2?.cardIds).toHaveLength(2);
+    expect(h3?.cardIds).toHaveLength(7);
+
+    // 3 Needs decision + 2 Needs human = 5 (never includes the 7 Parked cards!)
+    expect(snapshot.decisionCount).toBe(5);
+
+    const parkedOpenCards = snapshot.cards.filter(
+      (c) => c.stationId === 'H3' && c.discrepancy === null,
+    );
+    expect(parkedOpenCards).toHaveLength(5);
+    expect(parkedOpenCards.every((c) => !c.urgent)).toBe(true);
+
+    const parkedDiscrepancyCards = snapshot.cards.filter(
+      (c) => c.stationId === 'H3' && c.discrepancy !== null,
+    );
+    expect(parkedDiscrepancyCards).toHaveLength(2);
+    expect(parkedDiscrepancyCards.every((c) => c.urgent)).toBe(true);
+  });
+
+  test('Timestamps: refreshedAtMs (fetch time) and boardUpdatedAtMs (GitHub updatedAt) stay distinct and never substitute', () => {
+    const fetchedAtMs = Date.parse('2026-10-10T15:50:00Z');
+    const staleBoardUpdatedIso = '2026-10-10T12:00:00Z'; // 3h 50m older
+    const staleBoardUpdatedMs = Date.parse(staleBoardUpdatedIso);
+
+    const withUpdatedAt = buildFactorySnapshot(
+      [wrapOrgPage(['📏 Inbox'], [], { updatedAt: staleBoardUpdatedIso })],
+      BURNDOWN_BLUEPRINT,
+      fetchedAtMs,
+    );
+
+    expect(withUpdatedAt.refreshedAtMs).toBe(fetchedAtMs);
+    expect(withUpdatedAt.boardUpdatedAtMs).toBe(staleBoardUpdatedMs);
+    expect(withUpdatedAt.refreshedAtMs - (withUpdatedAt.boardUpdatedAtMs ?? 0)).toBe(
+      (3 * 60 + 50) * 60_000,
+    );
+
+    const withoutUpdatedAt = buildFactorySnapshot(
+      [wrapOrgPage(['📏 Inbox'], [], { updatedAt: null })],
+      BURNDOWN_BLUEPRINT,
+      fetchedAtMs,
+    );
+
+    expect(withoutUpdatedAt.refreshedAtMs).toBe(fetchedAtMs);
+    expect(withoutUpdatedAt.boardUpdatedAtMs).toBeNull();
+  });
+});
+
+describe('Factory pure UI-support helpers', () => {
+  test('stationView prioritizes selected and family cards before filling up to limit, counts parent separately, and tallies discrepancies', () => {
+    const snapshot = buildFactorySnapshot(buildWalkthroughBPages(), BURNDOWN_BLUEPRINT, NOW);
+    const family = computeFamily(snapshot, 101);
+
+    // Build pre-indexed cardsByStation map (O(1) path)
+    const cardById = new Map<string, Card>(snapshot.cards.map((c) => [c.id, c]));
+    const cardsByStation = new Map<string, Card[]>();
+    for (const st of snapshot.stations) {
+      cardsByStation.set(
+        st.id,
+        st.cardIds.map((id) => cardById.get(id)).filter((c): c is Card => c !== undefined),
+      );
+    }
+
+    // Inbox (A1) has 8 cards: 4 family children (#110..#113) + 4 unrelated.
+    // Pick the LAST unrelated card as selected with limit = 5 -> selected + all 4 family children must stay shown!
+    const inbox = snapshot.stations.find((s) => s.id === 'A1');
+    expect(inbox).toBeDefined();
+    if (!inbox) return;
+
+    const lastUnrelatedId = inbox.cardIds[inbox.cardIds.length - 1] ?? null;
+    expect(lastUnrelatedId).not.toBeNull();
+    if (lastUnrelatedId === null) return;
+
+    const inboxView = stationView(snapshot, inbox, {
+      family,
+      selectedCardId: lastUnrelatedId,
+      limit: 5,
+      cardsByStation,
+    });
+
+    expect(inboxView.cards).toHaveLength(8);
+    expect(inboxView.shown).toHaveLength(5);
+    expect(inboxView.remainder).toBe(3);
+    expect(inboxView.familyCount).toBe(4);
+    expect(inboxView.hasParent).toBe(false);
+    expect(inboxView.discrepancies).toBe(0);
+    expect(inboxView.shown.map((c) => c.id)).toContain(lastUnrelatedId);
+    for (const childNum of [110, 111, 112, 113]) {
+      expect(inboxView.shown.some((c) => c.number === childNum)).toBe(true);
+    }
+
+    // C5 holds parent epic #101 + 3 other epics -> hasParent true, familyCount 0 (never counts parent!)
+    // Also verify fallback path when cardsByStation is omitted.
+    const c5 = snapshot.stations.find((s) => s.id === 'C5');
+    expect(c5).toBeDefined();
+    if (!c5) return;
+
+    const c5View = stationView(snapshot, c5, {
+      family,
+      limit: 1,
+    });
+    expect(c5View.cards).toHaveLength(4);
+    expect(c5View.shown).toHaveLength(1);
+    expect(c5View.shown[0]?.number).toBe(101);
+    expect(c5View.remainder).toBe(3);
+    expect(c5View.hasParent).toBe(true);
+    expect(c5View.familyCount).toBe(0);
+
+    // H3 Parked holds 7 cards: 1 family child (#130), 4 open unrelated, 2 closed discrepancies
+    const h3 = snapshot.stations.find((s) => s.id === 'H3');
+    expect(h3).toBeDefined();
+    if (!h3) return;
+
+    const h3View = stationView(snapshot, h3, {
+      family,
+      limit: 2,
+      cardsByStation,
+    });
+    expect(h3View.cards).toHaveLength(7);
+    expect(h3View.shown).toHaveLength(2);
+    expect(h3View.shown.some((c) => c.number === 130)).toBe(true);
+    expect(h3View.remainder).toBe(5);
+    expect(h3View.familyCount).toBe(1);
+    expect(h3View.hasParent).toBe(false);
+    expect(h3View.discrepancies).toBe(2);
+  });
+
+  test('filterLane filters by number, title, waitReason, and Draft with and without searchTextById', () => {
+    const baseSnapshot = buildFactorySnapshot(
+      [
+        wrapOrgPage(
+          ['📏 Inbox'],
+          [
+            makeGraphqlItem({
+              id: 'c-issue',
+              statusName: '📏 Inbox',
+              statusUpdatedAt: '2026-10-10T09:00:00Z',
+              content: makeIssueContent({ number: 321, title: 'feat: Orbital Sync Pipeline' }),
+            }),
+            makeGraphqlItem({
+              id: 'c-draft',
+              statusName: '📏 Inbox',
+              statusUpdatedAt: '2026-10-10T09:10:00Z',
+              content: { __typename: 'DraftIssue', title: 'Untracked scratch idea' },
+            }),
+          ],
+        ),
+      ],
+      BURNDOWN_BLUEPRINT,
+      NOW,
+    );
+
+    const cards: Card[] = baseSnapshot.cards.map((card) =>
+      card.id === 'c-issue' ? { ...card, waitReason: 'Waiting on telemetry schema freeze' } : card,
+    );
+
+    // Empty / whitespace query returns all cards
+    expect(filterLane(cards, '   ')).toHaveLength(2);
+
+    // Without searchTextById: matches #number, number, title, waitReason, and Draft
+    expect(filterLane(cards, '#321').map((c) => c.id)).toEqual(['c-issue']);
+    expect(filterLane(cards, '321').map((c) => c.id)).toEqual(['c-issue']);
+    expect(filterLane(cards, '  ORBITAL sync ').map((c) => c.id)).toEqual(['c-issue']);
+    expect(filterLane(cards, 'schema freeze').map((c) => c.id)).toEqual(['c-issue']);
+    expect(filterLane(cards, 'Draft').map((c) => c.id)).toEqual(['c-draft']);
+    expect(filterLane(cards, 'nonexistent')).toEqual([]);
+
+    // With precomputed searchTextById (O(1) per card, zero per-keystroke allocations)
+    const searchTextById = new Map<string, string>(
+      cards.map((card) => [
+        card.id,
+        `${card.number !== null ? `#${card.number}` : 'draft'} ${card.title} ${card.waitReason ?? ''}`.toLowerCase(),
+      ]),
+    );
+    expect(filterLane(cards, 'draft', searchTextById).map((c) => c.id)).toEqual(['c-draft']);
+    expect(filterLane(cards, '#321', searchTextById).map((c) => c.id)).toEqual(['c-issue']);
+    expect(filterLane(cards, 'TELEMETRY', searchTextById).map((c) => c.id)).toEqual(['c-issue']);
+    expect(filterLane(cards, 'missing', searchTextById)).toEqual([]);
+  });
+
+  test('factoryTotals, defaultCollapsedPhases, and firstDecisionStationId compute accurate model summaries', () => {
+    const snapshot = buildFactorySnapshot(buildWalkthroughBPages(), BURNDOWN_BLUEPRINT, NOW);
+
+    expect(factoryTotals(snapshot)).toEqual({
+      totalCards: 100,
+      placedCards: 98,
+      unclassifiedCount: 2,
+      closedCards: 57,
+      doneCards: 55,
+      decisionCount: 5,
+      discrepancyCount: 2,
+    });
+
+    expect(defaultCollapsedPhases(snapshot)).toEqual(new Set(['phase-terminal']));
+
+    // First decision station in Walkthrough B station order is H1
+    expect(firstDecisionStationId(snapshot)).toBe('H1');
+
+    // Never hardcoded to H1: when a board puts Needs human (H2) before Needs decision (H1), picks H2
+    const reordered = buildFactorySnapshot(
+      [wrapOrgPage(['🙋 Parked', '🙋 Needs human', '🙋 Needs decision'], [])],
+      BURNDOWN_BLUEPRINT,
+      NOW,
+    );
+    expect(firstDecisionStationId(reordered)).toBe('H2');
+
+    // Returns null when no station has role === 'decision'
+    const noDecisionFactory: Factory = {
+      ...reordered,
+      stations: reordered.stations.filter((s) => s.role !== 'decision'),
+    };
+    expect(firstDecisionStationId(noDecisionFactory)).toBeNull();
+  });
+
+  test('phaseRoutes aggregates inter-phase exits without duplicates and separates ticket.reconcile', () => {
+    const summary = phaseRoutes(BURNDOWN_BLUEPRINT);
+
+    // Zero duplicate (fromPhase, toPhase) pairs and zero intra-phase self-loops
+    const routeKeys = new Set<string>();
+    for (const route of summary.routes) {
+      expect(route.fromPhase).not.toBe(route.toPhase);
+      expect(route.fromPhase).not.toBe('ticket.reconcile');
+      expect(route.toPhase).not.toBe('ticket.reconcile');
+      expect(route.edgeCount).toBeGreaterThan(0);
+      expect(route.events.length).toBeGreaterThan(0);
+      const key = `${route.fromPhase}->${route.toPhase}`;
+      expect(routeKeys.has(key)).toBe(false);
+      routeKeys.add(key);
+    }
+
+    // Key production pipeline routes exist and group multiple underlying edges
+    const workToHuman = summary.routes.find((r) => r.fromPhase === 'work' && r.toPhase === 'human');
+    expect(workToHuman).toBeDefined();
+    expect(workToHuman?.edgeCount).toBeGreaterThan(1);
+    expect(workToHuman?.events).toContain('WORKER_VERDICT');
+
+    expect(summary.routes.some((r) => r.fromPhase === 'ready' && r.toPhase === 'work')).toBe(true);
+    expect(summary.routes.some((r) => r.fromPhase === 'work' && r.toPhase === 'review')).toBe(true);
+    expect(summary.routes.some((r) => r.fromPhase === 'review' && r.toPhase === 'landing')).toBe(
+      true,
+    );
+    expect(summary.routes.some((r) => r.fromPhase === 'landing' && r.toPhase === 'terminal')).toBe(
+      true,
+    );
+    expect(
+      summary.routes.some((r) => r.fromPhase === 'appraisal' && r.toPhase === 'dead-letters'),
+    ).toBe(true);
+
+    // ticket.reconcile is preserved separately in toReconcile and fromReconcile
+    expect(summary.toReconcile.length).toBeGreaterThan(0);
+    expect(summary.toReconcile.every((r) => r.toPhase === 'ticket.reconcile')).toBe(true);
+    expect(summary.toReconcile.some((r) => r.fromPhase === 'waits')).toBe(true);
+    expect(summary.toReconcile.some((r) => r.fromPhase === 'human')).toBe(true);
+    expect(summary.toReconcile.some((r) => r.fromPhase === 'terminal')).toBe(true);
+
+    expect(summary.fromReconcile.length).toBeGreaterThan(0);
+    expect(summary.fromReconcile.every((r) => r.fromPhase === 'ticket.reconcile')).toBe(true);
+    expect(summary.fromReconcile.some((r) => r.toPhase === 'appraisal')).toBe(true);
+    expect(summary.fromReconcile.some((r) => r.toPhase === 'human')).toBe(true);
+    expect(summary.fromReconcile.some((r) => r.toPhase === 'terminal')).toBe(true);
+  });
+});

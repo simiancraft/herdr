@@ -1,0 +1,38 @@
+{
+  "title": "Spaces Plus",
+  "preview": "layouts/spaces-plus.svg",
+  "id": "root",
+  "type": "row",
+  "gap": 3,
+  "resizable": true,
+  "divider": {
+    "width": 1,
+    "color": "border",
+    "hover": "accent",
+    "active": "accent"
+  },
+  "children": [
+    {
+      "id": "conversation",
+      "type": "block",
+      "size": {
+        "px": 812
+      },
+      "min": 300,
+      "content": {
+        "agent": "focused"
+      }
+    },
+    {
+      "id": "map",
+      "type": "block",
+      "size": {
+        "weight": 1
+      },
+      "min": 640,
+      "content": {
+        "mod": "spaces-plus"
+      }
+    }
+  ]
+}

@@ -1,0 +1,5 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 256 256" width="256" height="256" fill="none" stroke="currentColor">
+  <title>Orbit</title>
+  <circle cx="128" cy="128" r="113" opacity=".65" stroke-width="1.4"/>
+  <path d="M123 11h10m-10 234h10M11 123v10m234-10v10" stroke-width="2"/>
+</svg>

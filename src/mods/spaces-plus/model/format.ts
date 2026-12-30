@@ -1,0 +1,192 @@
+/**
+ * Pure presentation formatters for Spaces Plus.
+ *
+ * Imports ONLY canonical types from `./types.ts` (zero `herdr` or `gpui-kit`
+ * dependencies) so every helper is unit-tested directly under `bun test`.
+ *
+ * Follows the on-screen glossary: Machine, System, Planet, Moon, Agents,
+ * Station, Card, Selected planet, Selected moon, Kind: unknown,
+ * Station: Unclassified. Never emits internal terms (`body`, `peer`,
+ * `session`, or `subagent`) in user-visible strings.
+ */
+
+import type { Body, ConnectionState, StationPresence } from './types.ts';
+
+/**
+ * Formats an elapsed duration from `sinceMs` to `nowMs`, or returns `null` when
+ * `sinceMs` is unavailable so callers can never concatenate `"unknown ago"`.
+ * Negative deltas (clock skew) are clamped to `'0s'`.
+ */
+export function formatAge(sinceMs: number | null, nowMs: number): string | null {
+  if (sinceMs === null) return null;
+  const diffSec = Math.max(0, Math.floor((nowMs - sinceMs) / 1000));
+  if (diffSec < 60) return `${diffSec}s`;
+  const mins = Math.floor(diffSec / 60);
+  if (mins < 60) return `${mins}m`;
+  const hours = Math.floor(mins / 60);
+  if (hours < 24) return `${hours}h ${mins % 60}m`;
+  const days = Math.floor(hours / 24);
+  return `${days}d`;
+}
+
+/**
+ * Formats a human-readable age label using unknown-as-value semantics:
+ * returns `'unknown'` when `sinceMs === null`, `'~<age> (est.)'` when backed by
+ * the terminal fallback (`source === 'terminal'`), and `<age>` otherwise.
+ */
+export function formatAgeLabel(
+  sinceMs: number | null,
+  nowMs: number,
+  source?: 'agent' | 'terminal' | null,
+): string {
+  const age = formatAge(sinceMs, nowMs);
+  if (age === null) return 'unknown';
+  if (source === 'terminal') return `~${age} (est.)`;
+  return age;
+}
+
+/**
+ * Formats a relative past duration (`'<age> ago'`), or returns `null` when
+ * `sinceMs === null` so callers never render `'unknown ago'`.
+ */
+export function formatAgeAgo(sinceMs: number | null, nowMs: number): string | null {
+  const age = formatAge(sinceMs, nowMs);
+  return age === null ? null : `${age} ago`;
+}
+
+/**
+ * Formats a 24-hour local clock reading (`HH:MM`) without seconds so periodic
+ * refreshes never show stale seconds.
+ */
+export function formatClock(atMs: number): string {
+  const d = new Date(atMs);
+  const hh = String(d.getHours()).padStart(2, '0');
+  const mm = String(d.getMinutes()).padStart(2, '0');
+  return `${hh}:${mm}`;
+}
+
+/**
+ * Formats a token count compactly (`1.2M`, `168k`, `512`), clamping negatives
+ * to `'0'`.
+ */
+export function formatTokens(count: number): string {
+  const clamped = Math.max(0, count);
+  if (clamped >= 1_000_000) return `${(clamped / 1_000_000).toFixed(1)}M`;
+  if (clamped >= 1_000) return `${Math.round(clamped / 1_000)}k`;
+  return String(clamped);
+}
+
+/** Prefixes moon labels with `☾ ` and leaves planet labels bare. */
+export function bodyLabel(body: Pick<Body, 'label' | 'role'>): string {
+  switch (body.role) {
+    case 'moon':
+      return `☾ ${body.label}`;
+    case 'planet':
+      return body.label;
+  }
+}
+
+/** Returns the glossary selection heading for a planet or moon role. */
+export function formatRoleHeading(role: Body['role']): string {
+  switch (role) {
+    case 'planet':
+      return 'Selected planet';
+    case 'moon':
+      return 'Selected moon';
+  }
+}
+
+/**
+ * Formats a reported or launch-inferred model string, returning `'unknown'`
+ * when no model name is known.
+ */
+export function formatModel(
+  body: Pick<Body, 'modelName' | 'modelSource' | 'modelSizeLabel'>,
+): string {
+  const modelName = body.modelName?.trim() ?? '';
+  if (modelName.length === 0) return 'unknown';
+  const size = body.modelSizeLabel?.trim() ?? '';
+  const sizePart = size.length > 0 ? ` · ${size}` : '';
+  const sourcePart = body.modelSource === 'launch-command' ? ' (launch)' : '';
+  return `${modelName}${sizePart}${sourcePart}`;
+}
+
+/**
+ * Unified software and model subtitle shared across headers, rows, and cards.
+ */
+export function formatSoftwareLine(
+  body: Pick<Body, 'software' | 'modelName' | 'modelSource' | 'modelSizeLabel'>,
+): string {
+  const software = body.software?.trim() ?? '';
+  const hasModel = (body.modelName?.trim() ?? '').length > 0;
+  if (software.length === 0 && !hasModel) return 'unknown';
+  if (software.length === 0) return `unknown · ${formatModel(body)}`;
+  if (!hasModel) return `${software} · model unknown`;
+  return `${software} · ${formatModel(body)}`;
+}
+
+/** Formats a board card number (`'#101'`) or `'Draft'` when unnumbered. */
+export function formatCardNumber(num: number | null): string {
+  return num !== null ? `#${num}` : 'Draft';
+}
+
+/** Formats a machine / system / terminal address location line. */
+export function formatLocation(body: Pick<Body, 'machineName' | 'systemName' | 'address'>): string {
+  return `${body.machineName} / ${body.systemName} / ${body.address}`;
+}
+
+/**
+ * Formats machine connection status. Offline machines omit any timestamp suffix
+ * when `lastSeenMs` is unavailable instead of rendering `'unknown ago'`.
+ */
+export function formatConnection(
+  connection: ConnectionState,
+  lastSeenMs: number | null,
+  nowMs: number,
+): string {
+  switch (connection) {
+    case 'connected':
+      return 'Connected';
+    case 'offline': {
+      const ago = formatAgeAgo(lastSeenMs, nowMs);
+      return ago === null ? 'Offline' : `Offline · ${ago}`;
+    }
+    case 'loading':
+      return 'Loading layout…';
+    case 'unknown':
+      return 'Unknown';
+  }
+}
+
+/**
+ * Returns an explanatory banner when a factory station exists only on the board
+ * or only in the blueprint, or `null` when both agree.
+ */
+export function formatPresenceNote(
+  presence: StationPresence,
+): { title: string; detail: string } | null {
+  switch (presence) {
+    case 'board-and-blueprint':
+      return null;
+    case 'board-only':
+      return {
+        title: 'UNMATCHED BY BLUEPRINT',
+        detail: 'This station exists on the board but is not defined in the current blueprint.',
+      };
+    case 'blueprint-only':
+      return {
+        title: 'UNAVAILABLE ON BOARD',
+        detail: 'This station is defined in the blueprint but has no matching column on the board.',
+      };
+  }
+}
+
+/**
+ * Unknown-as-value helper for nullable status or blocked messages: returns the
+ * trimmed message when non-empty, otherwise `fallback`.
+ */
+export function messageLine(message: string | null, fallback: string): string {
+  if (message === null) return fallback;
+  const trimmed = message.trim();
+  return trimmed.length > 0 ? trimmed : fallback;
+}
