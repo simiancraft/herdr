@@ -11,8 +11,10 @@ import {
   spaceSystemIdOf,
   unassignedSystemIdOf,
 } from '../../../../src/mods/spaces-plus/model/live/draft.ts';
+import { parseRawTerminal } from '../../../../src/mods/spaces-plus/model/live/parse.ts';
 import { buildLiveSnapshot } from '../../../../src/mods/spaces-plus/model/live/snapshot.ts';
 import type {
+  Body,
   LiveInput,
   RawAgent,
   RawPane,
@@ -604,5 +606,298 @@ describe('live draft assembly and argv model extraction', () => {
     expect(leaf?.rootPlanetId).toBe('planet:t1');
     expect(leaf?.placedMachineId).toBe('machine:alpha');
     expect(att?.placedMachineId).toBe('machine:alpha');
+  });
+
+  test('H7: agents()-only body carries null for every field agents() does not report (table-driven)', () => {
+    const ALWAYS_NULL_ON_AGENT_FALLBACK: readonly (keyof Body)[] = [
+      // Terminal/report-only fields never reported by agents()
+      'modelName',
+      'modelSource',
+      'currentTask',
+      'blockedKind',
+      'blockedRequest',
+      // Unobserved makeBody fields
+      'ownSpaceName',
+      'parentId',
+      'modelSizeLabel',
+      'account',
+      'lastAction',
+      'lastActionAtMs',
+      'rateLabel',
+      'intensity',
+      'contextUsed',
+      'contextCapacity',
+      'workstationId',
+      'cardKey',
+      'cardNumber',
+      'cardTitle',
+      'factoryId',
+    ];
+    const NULL_WHEN_MINIMAL_AGENT: readonly (keyof Body)[] = [
+      ...ALWAYS_NULL_ON_AGENT_FALLBACK,
+      'paneId',
+      'title',
+      'software',
+      'sinceMs',
+      'sinceSource',
+      'cwd',
+      'branch',
+    ];
+
+    const richPane: RawPane = {
+      pane: 'p-1',
+      tab: 'tab-1',
+      terminal: 't-agent',
+      title: 'Pane Title',
+      name: 'Pane Name',
+      cwd: '/work/repo',
+      branch: 'main',
+      focused: true,
+    };
+
+    const cases: readonly {
+      name: string;
+      agent: RawAgent;
+      pane: RawPane | undefined;
+      nullFields: readonly (keyof Body)[];
+      expectedLabel: string;
+      expectedLabelKind: Body['labelKind'];
+    }[] = [
+      {
+        name: 'minimal working agent without pane',
+        agent: {
+          address: 't-min-w',
+          pane: null,
+          space: null,
+          tab: null,
+          status: 'working',
+          sinceMs: null,
+          app: null,
+          programName: null,
+          title: null,
+          paneName: null,
+          pinned: false,
+          focused: false,
+        },
+        pane: undefined,
+        nullFields: NULL_WHEN_MINIMAL_AGENT,
+        expectedLabel: 't-min-w',
+        expectedLabelKind: 'address',
+      },
+      {
+        name: 'minimal blocked agent without pane',
+        agent: {
+          address: 't-min-b',
+          pane: null,
+          space: null,
+          tab: null,
+          status: 'blocked',
+          sinceMs: null,
+          app: null,
+          programName: null,
+          title: null,
+          paneName: null,
+          pinned: false,
+          focused: false,
+        },
+        pane: undefined,
+        nullFields: NULL_WHEN_MINIMAL_AGENT,
+        expectedLabel: 't-min-b',
+        expectedLabelKind: 'address',
+      },
+      {
+        name: 'blocked agent with rich pane still lacks terminal/report fields',
+        agent: {
+          address: 't-agent',
+          pane: 'p-1',
+          space: 'sp-1',
+          tab: 'tab-1',
+          status: 'blocked',
+          sinceMs: NOW - 5_000,
+          app: 'claude',
+          programName: 'Claude Code',
+          title: 'Agent Title',
+          paneName: 'Agent Pane',
+          pinned: true,
+          focused: true,
+        },
+        pane: richPane,
+        nullFields: ALWAYS_NULL_ON_AGENT_FALLBACK,
+        expectedLabel: 'Agent Pane',
+        expectedLabelKind: 'name',
+      },
+      {
+        name: 'title-only agent falls back to title labelKind (never role)',
+        agent: {
+          address: 't-title',
+          pane: null,
+          space: 'sp-1',
+          tab: null,
+          status: 'done',
+          sinceMs: NOW - 1_000,
+          app: 'codex',
+          programName: null,
+          title: 'Session Task',
+          paneName: null,
+          pinned: false,
+          focused: false,
+        },
+        pane: undefined,
+        nullFields: ALWAYS_NULL_ON_AGENT_FALLBACK,
+        expectedLabel: 'Session Task',
+        expectedLabelKind: 'title',
+      },
+    ];
+
+    for (const row of cases) {
+      const draft = createDraftFromAgentFallback(row.agent, row.pane);
+      for (const field of row.nullFields) {
+        expect(draft.body[field], `${row.name}: body.${field}`).toBeNull();
+      }
+      expect(draft.parentAddress, `${row.name}: draft.parentAddress`).toBeNull();
+      expect(draft.rawParent, `${row.name}: draft.rawParent`).toBeNull();
+      expect(draft.spaceLabel, `${row.name}: draft.spaceLabel`).toBeNull();
+      expect(draft.body.label, `${row.name}: body.label`).toBe(row.expectedLabel);
+      expect(draft.body.labelKind, `${row.name}: body.labelKind`).toBe(row.expectedLabelKind);
+    }
+  });
+
+  test('H7: terminal-backed body with no report carries null for every report and unreported field (table-driven)', () => {
+    const REPORT_ONLY_FIELDS: readonly (keyof Body)[] = [
+      'currentTask',
+      'blockedKind',
+      'blockedRequest',
+    ];
+    const UNREPORTED_WITHOUT_AGENT_OR_PANE: readonly (keyof Body)[] = [
+      // Report-derived fields (report.app, report.title, report.msg, report.kind)
+      'software',
+      'title',
+      'currentTask',
+      'blockedKind',
+      'blockedRequest',
+      // Other unreported fields on a bare terminal
+      'modelName',
+      'modelSource',
+      'paneId',
+      'sinceMs',
+      'sinceSource',
+      'pinned',
+      'focused',
+      'cwd',
+      'branch',
+      // Unobserved makeBody fields
+      'ownSpaceName',
+      'parentId',
+      'modelSizeLabel',
+      'account',
+      'lastAction',
+      'lastActionAtMs',
+      'rateLabel',
+      'intensity',
+      'contextUsed',
+      'contextCapacity',
+      'workstationId',
+      'cardKey',
+      'cardNumber',
+      'cardTitle',
+      'factoryId',
+    ];
+
+    const companionAgent: RawAgent = {
+      address: 't-with-agent',
+      pane: 'p-1',
+      space: 'sp-1',
+      tab: 'tab-1',
+      status: 'blocked',
+      sinceMs: NOW - 8_000,
+      app: 'claude',
+      programName: 'Claude Code',
+      title: 'Agent Title',
+      paneName: 'Agent Pane',
+      pinned: false,
+      focused: false,
+    };
+    const companionPane: RawPane = {
+      pane: 'p-1',
+      tab: 'tab-1',
+      terminal: 't-with-agent',
+      title: 'Pane Title',
+      name: 'Pane Name',
+      cwd: '/work/repo',
+      branch: 'main',
+      focused: true,
+    };
+
+    const cases: readonly {
+      name: string;
+      rawEntry: Record<string, unknown>;
+      agent: RawAgent | undefined;
+      pane: RawPane | undefined;
+      nullFields: readonly (keyof Body)[];
+      expectedUnread: boolean | null;
+      expectedLabel: string;
+      expectedLabelKind: Body['labelKind'];
+    }[] = [
+      {
+        name: 'working terminal without report',
+        rawEntry: { address: 't-norep-w', state: 'live', status: 'working' },
+        agent: undefined,
+        pane: undefined,
+        nullFields: UNREPORTED_WITHOUT_AGENT_OR_PANE,
+        expectedUnread: false,
+        expectedLabel: 't-norep-w',
+        expectedLabelKind: 'address',
+      },
+      {
+        name: 'blocked terminal without report',
+        rawEntry: { address: 't-norep-b', state: 'live', status: 'blocked' },
+        agent: undefined,
+        pane: undefined,
+        nullFields: UNREPORTED_WITHOUT_AGENT_OR_PANE,
+        expectedUnread: false,
+        expectedLabel: 't-norep-b',
+        expectedLabelKind: 'address',
+      },
+      {
+        name: 'done terminal without report or agent',
+        rawEntry: { address: 't-norep-d', state: 'live', status: 'done' },
+        agent: undefined,
+        pane: undefined,
+        nullFields: UNREPORTED_WITHOUT_AGENT_OR_PANE,
+        expectedUnread: null,
+        expectedLabel: 't-norep-d',
+        expectedLabelKind: 'address',
+      },
+      {
+        name: 'blocked terminal without report paired with agent and pane keeps report-only fields null',
+        rawEntry: { address: 't-with-agent', state: 'live', status: 'blocked' },
+        agent: companionAgent,
+        pane: companionPane,
+        nullFields: [...REPORT_ONLY_FIELDS, 'modelName', 'modelSource'],
+        expectedUnread: false,
+        expectedLabel: 'Agent Pane',
+        expectedLabelKind: 'name',
+      },
+    ];
+
+    for (const row of cases) {
+      const parsed = parseRawTerminal(row.rawEntry);
+      expect(parsed, `${row.name}: parsed terminal`).not.toBeNull();
+      if (parsed === null) continue;
+      // Parser itself yields null for every report-sourced field when report is absent
+      expect(parsed.app, `${row.name}: parsed.app`).toBeNull();
+      expect(parsed.statusMessage, `${row.name}: parsed.statusMessage`).toBeNull();
+      expect(parsed.blockedKind, `${row.name}: parsed.blockedKind`).toBeNull();
+
+      const draft = createDraftFromTerminal(parsed, row.agent, row.pane);
+      for (const field of row.nullFields) {
+        expect(draft.body[field], `${row.name}: body.${field}`).toBeNull();
+      }
+      expect(draft.body.unreadCompletion, `${row.name}: body.unreadCompletion`).toBe(
+        row.expectedUnread,
+      );
+      expect(draft.body.label, `${row.name}: body.label`).toBe(row.expectedLabel);
+      expect(draft.body.labelKind, `${row.name}: body.labelKind`).toBe(row.expectedLabelKind);
+    }
   });
 });
