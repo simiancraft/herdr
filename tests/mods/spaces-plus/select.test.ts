@@ -1119,6 +1119,70 @@ describe('sameLiveInput', () => {
     expect(sameLiveInput(base, diffLen)).toBe(false);
   });
 
+  test('SF4 (S04): detects when any of the five LiveInput lists grows by one item', () => {
+    const base = makeLiveInput();
+
+    const moreMachines = makeLiveInput();
+    moreMachines.machines.push({ name: 'vps', layout: 'ready' });
+    expect(sameLiveInput(base, moreMachines)).toBe(false);
+    expect(sameLiveInput(moreMachines, base)).toBe(false);
+
+    const moreSpaces = makeLiveInput();
+    moreSpaces.spaces.push({
+      id: 'sp-extra',
+      name: 'Extra',
+      named: true,
+      folder: '/work/extra',
+      machine: null,
+      branch: 'main',
+      active: false,
+    });
+    expect(sameLiveInput(base, moreSpaces)).toBe(false);
+    expect(sameLiveInput(moreSpaces, base)).toBe(false);
+
+    const moreAgents = makeLiveInput();
+    moreAgents.agents.push({
+      address: 't-new',
+      pane: 'p-new',
+      space: 'sp-1',
+      spaceName: 'Alpha',
+      tab: 'tab-new',
+      status: 'working',
+      sinceMs: 9_000,
+      app: 'claude',
+      programName: 'claude',
+      title: 'New Agent',
+      paneName: 'New',
+      pinned: false,
+      focused: false,
+    });
+    expect(sameLiveInput(base, moreAgents)).toBe(false);
+    expect(sameLiveInput(moreAgents, base)).toBe(false);
+
+    const morePanes = makeLiveInput();
+    morePanes.panes.push({
+      pane: 'p-extra',
+      terminal: 't-extra',
+      tab: 'tab-extra',
+      title: 'Extra Pane',
+      name: 'Extra',
+      cwd: '/work/extra',
+      branch: 'main',
+      focused: false,
+    });
+    expect(sameLiveInput(base, morePanes)).toBe(false);
+    expect(sameLiveInput(morePanes, base)).toBe(false);
+
+    const moreTerminals = makeLiveInput();
+    const firstTerm = moreTerminals.terminals[0];
+    expect(firstTerm).toBeDefined();
+    if (firstTerm) {
+      moreTerminals.terminals.push({ ...firstTerm, address: 't-extra' });
+    }
+    expect(sameLiveInput(base, moreTerminals)).toBe(false);
+    expect(sameLiveInput(moreTerminals, base)).toBe(false);
+  });
+
   test('detects single-field changes in spaces', () => {
     const base = makeLiveInput();
 

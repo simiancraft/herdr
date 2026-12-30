@@ -16,6 +16,16 @@ import type {
   RawTerminal,
 } from '../model/types.ts';
 
+export interface HerdrReaderDeps {
+  agents?: typeof agents;
+  checking?: typeof checking;
+  window?: typeof herdrWindow;
+  machines?: typeof machines;
+  panes?: typeof panes;
+  spaces?: typeof spaces;
+  terminals?: typeof terminals;
+}
+
 function trimToNull(value: string | null | undefined): string | null {
   if (typeof value !== 'string') return null;
   const trimmed = value.trim();
@@ -27,23 +37,29 @@ function nonEmptyToNull(value: string | null | undefined): string | null {
 }
 
 /** Returns true while Herdr is running headless `herdr-app check`. */
-export function isChecking(): boolean {
-  return checking();
+export function isChecking(deps?: Pick<HerdrReaderDeps, 'checking'>): boolean {
+  return (deps?.checking ?? checking)();
 }
 
 /** Returns false only when Herdr reports the host window is hidden. */
-export function isWindowVisible(): boolean {
-  return herdrWindow()?.visible !== false;
+export function isWindowVisible(deps?: Pick<HerdrReaderDeps, 'window'>): boolean {
+  return (deps?.window ?? herdrWindow)()?.visible !== false;
 }
 
 /** Reads Herdr's reactive stores and returns a validated `LiveInput` snapshot. */
-export function readHerdrInput(): LiveInput {
-  const rawMachines: RawMachine[] = machines().map((m) => ({
+export function readHerdrInput(deps?: HerdrReaderDeps): LiveInput {
+  const readMachines = deps?.machines ?? machines;
+  const readSpaces = deps?.spaces ?? spaces;
+  const readAgents = deps?.agents ?? agents;
+  const readPanes = deps?.panes ?? panes;
+  const readTerminals = deps?.terminals ?? terminals;
+
+  const rawMachines: RawMachine[] = readMachines().map((m) => ({
     name: trimToNull(m.name),
     layout: m.layout,
   }));
 
-  const rawSpaces: RawSpace[] = spaces().map((s) => ({
+  const rawSpaces: RawSpace[] = readSpaces().map((s) => ({
     id: s.id,
     name: s.name,
     named: s.named,
@@ -54,7 +70,7 @@ export function readHerdrInput(): LiveInput {
   }));
 
   const rawAgents: RawAgent[] = [];
-  for (const a of agents()) {
+  for (const a of readAgents()) {
     const status = parseAgentStatus(a.status);
     if (status === null) continue;
     rawAgents.push({
@@ -74,7 +90,7 @@ export function readHerdrInput(): LiveInput {
     });
   }
 
-  const rawPanes: RawPane[] = panes().map((p) => ({
+  const rawPanes: RawPane[] = readPanes().map((p) => ({
     pane: p.pane,
     terminal: trimToNull(p.terminal),
     tab: p.tab,
@@ -86,7 +102,7 @@ export function readHerdrInput(): LiveInput {
   }));
 
   const rawTerminals: RawTerminal[] = [];
-  const terminalEntries: readonly unknown[] = terminals();
+  const terminalEntries: readonly unknown[] = readTerminals();
   for (const entry of terminalEntries) {
     const parsed = parseRawTerminal(entry);
     if (parsed !== null) {

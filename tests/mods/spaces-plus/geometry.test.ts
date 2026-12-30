@@ -313,4 +313,116 @@ describe('model/geometry layoutFactoryDiagram', () => {
     expect(extraWide.columns).toBe(4);
     expect(extraWide.slotWidth).toBeGreaterThanOrEqual(60);
   });
+
+  test('SF6 (G04, G11-G16): pins system grid cap, thresholds, height quantization, middle-column top offset, decision connector side, and frame height budget', () => {
+    // G04: system grid caps columnsPerRow at 4 even on a 2000px wide canvas with 6 peers
+    const wideSix = computeSystemPeerLayout({
+      canvasWidth: 2000,
+      canvasHeight: 900,
+      peerCount: 6,
+      shuttleCount: 0,
+    });
+    expect(wideSix.columnsPerRow).toBe(4);
+    expect(wideSix.wrappedCount).toBe(2);
+
+    // G12 & G13: exact 740px narrow padX/gap threshold, 900px inlineShuttles threshold, and 150px compactCard threshold
+    const at739 = computeSystemPeerLayout({ canvasWidth: 739, canvasHeight: 600, peerCount: 3 });
+    const at740 = computeSystemPeerLayout({ canvasWidth: 740, canvasHeight: 600, peerCount: 3 });
+    expect(at739.padX).toBe(16);
+    expect(at739.gap).toBe(10);
+    expect(at740.padX).toBe(20);
+    expect(at740.gap).toBe(14);
+
+    const at899 = computeSystemPeerLayout({
+      canvasWidth: 899,
+      canvasHeight: 600,
+      peerCount: 3,
+      shuttleCount: 2,
+    });
+    const at900 = computeSystemPeerLayout({
+      canvasWidth: 900,
+      canvasHeight: 600,
+      peerCount: 3,
+      shuttleCount: 2,
+    });
+    expect(at899.inlineShuttles).toBe(false);
+    expect(at900.inlineShuttles).toBe(true);
+
+    // compactCard flips at the exact frameSize < 150 boundary (145, 149 -> true; 150 -> false)
+    const frame145 = computeSystemPeerLayout({
+      canvasWidth: 1600,
+      canvasHeight: 425,
+      peerCount: 2,
+    });
+    expect(frame145.frameSize).toBe(145);
+    expect(frame145.compactCard).toBe(true);
+    const frame149 = computeSystemPeerLayout({
+      canvasWidth: 1600,
+      canvasHeight: 429,
+      peerCount: 2,
+    });
+    expect(frame149.frameSize).toBe(149);
+    expect(frame149.compactCard).toBe(true);
+    const frame150 = computeSystemPeerLayout({
+      canvasWidth: 1600,
+      canvasHeight: 430,
+      peerCount: 2,
+    });
+    expect(frame150.frameSize).toBe(150);
+    expect(frame150.compactCard).toBe(false);
+
+    // G16: planet frame height budget constrains frameSize to canvasHeight - 280 on short wide windows
+    const shortWide = computeSystemPeerLayout({
+      canvasWidth: 1600,
+      canvasHeight: 440,
+      peerCount: 2,
+    });
+    expect(shortWide.frameSize).toBe(160);
+    expect(shortWide.cardWidth).toBe(214);
+
+    // G14: quantizeViewport keeps exact height below 560px and quantizes to 32px multiples at/above 560px
+    expect(quantizeViewport(1000, 559)).toEqual({ width: 1000, height: 559 });
+    expect(quantizeViewport(1000, 560)).toEqual({ width: 1000, height: 544 });
+    expect(quantizeViewport(1000, 580)).toEqual({ width: 1000, height: 576 });
+    expect(quantizeViewport(1000, 610)).toEqual({ width: 1000, height: 608 });
+    expect(quantizeViewport(1110, 610)).toEqual({ width: 1088, height: 608 });
+
+    // G15: middle column ('delivery', index 1) stays pinned at top === MARGIN (18) even when shorter than side columns,
+    // while shorter side columns ('carving' index 0, 'decisions' index 2) offset downward
+    const tallCarvingBlocks: DiagramBlock[] = [
+      { id: 'c1', column: 'carving', height: 220 },
+      { id: 'c2', column: 'carving', height: 220 },
+      { id: 'd1', column: 'delivery', height: 100 },
+      { id: 'h1', column: 'decisions', height: 100 },
+    ];
+    const aligned = layoutFactoryDiagram(tallCarvingBlocks, 1200, []);
+    expect(aligned.boxes.get('d1')?.top).toBe(18);
+    expect(aligned.boxes.get('h1')?.top).toBeGreaterThan(18);
+
+    // G11: non-adjacent same-column connector in 'decisions' exits LEFT (x === left, lane === left - 12),
+    // while non-adjacent same-column connector in 'carving' exits RIGHT (x === left + width, lane === left + width + 12)
+    const sideBlocks: DiagramBlock[] = [
+      { id: 'c0', column: 'carving', height: 80 },
+      { id: 'c1', column: 'carving', height: 80 },
+      { id: 'c2', column: 'carving', height: 80 },
+      { id: 'h0', column: 'decisions', height: 80 },
+      { id: 'h1', column: 'decisions', height: 80 },
+      { id: 'h2', column: 'decisions', height: 80 },
+    ];
+    const sideLayout = layoutFactoryDiagram(sideBlocks, 1200, [
+      { from: 'c0', to: 'c2' },
+      { from: 'h0', to: 'h2' },
+    ]);
+    const c0Box = sideLayout.boxes.get('c0');
+    const h0Box = sideLayout.boxes.get('h0');
+    const carvingRoute = sideLayout.routes.find((r) => r.from === 'c0' && r.to === 'c2');
+    const decisionRoute = sideLayout.routes.find((r) => r.from === 'h0' && r.to === 'h2');
+    expect(c0Box).toBeDefined();
+    expect(h0Box).toBeDefined();
+    if (!(c0Box && h0Box)) return;
+    expect(carvingRoute?.points[0]?.[0]).toBe(c0Box.left + c0Box.width);
+    expect(carvingRoute?.points[1]?.[0]).toBe(c0Box.left + c0Box.width + 12);
+    expect(decisionRoute?.points[0]?.[0]).toBe(h0Box.left);
+    expect(decisionRoute?.points[1]?.[0]).toBe(h0Box.left - 12);
+  });
 });

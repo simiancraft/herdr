@@ -1,6 +1,6 @@
 import { describe, expect, test } from 'bun:test';
 import { readdirSync, readFileSync, statSync } from 'node:fs';
-import { join, relative } from 'node:path';
+import { dirname, join, relative, resolve } from 'node:path';
 
 const REPO_ROOT = join(import.meta.dir, '../../..');
 const MOD_ROOT = join(REPO_ROOT, 'src/mods/spaces-plus');
@@ -77,6 +77,32 @@ describe('Spaces Plus architecture boundaries', () => {
       }
     }
     expect(offenders).toEqual([]);
+  });
+
+  test('ui/ does not import io/, and model/ imports neither io/ nor ui/ nor main.ts', () => {
+    const uiOffenders: string[] = [];
+    const modelOffenders: string[] = [];
+    for (const file of files) {
+      const rel = relative(MOD_ROOT, file);
+      const specs = importSpecifiers(readFileSync(file, 'utf8'));
+      for (const spec of specs) {
+        if (!spec.startsWith('.')) continue;
+        const resolvedRel = relative(MOD_ROOT, resolve(dirname(file), spec));
+        if (rel.startsWith('ui/') && resolvedRel.startsWith('io/')) {
+          uiOffenders.push(`${rel} -> ${resolvedRel}`);
+        }
+        if (
+          rel.startsWith('model/') &&
+          (resolvedRel.startsWith('io/') ||
+            resolvedRel.startsWith('ui/') ||
+            resolvedRel === 'main.ts')
+        ) {
+          modelOffenders.push(`${rel} -> ${resolvedRel}`);
+        }
+      }
+    }
+    expect(uiOffenders).toEqual([]);
+    expect(modelOffenders).toEqual([]);
   });
 
   test('no inline hex color literals outside ui/theme.ts', () => {

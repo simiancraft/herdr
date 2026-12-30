@@ -3269,4 +3269,96 @@ describe('Factory deterministic diagram routing (orderedDiagramPhases & selectDi
     expect(orphanSnap.stations.find((s) => s.id === 'B1')?.cardIds).toEqual([]);
     expect(orphanSnap.unclassifiedCardIds).toEqual(['card-unlisted-plain']);
   });
+
+  test('SF5 (P09, LY1, F16, ST5): ignores non-Status single-select fields, keeps mixed available/unavailable phases open, and gives discrepancy precedence over decision role', () => {
+    // P09: second single-select field ("Priority") options must never become stations
+    const pageWithPriority = {
+      data: {
+        organization: {
+          projectV2: {
+            title: 'Multi-Field Board',
+            url: BOARD_URL,
+            updatedAt: '2026-10-10T12:00:00Z',
+            fields: {
+              nodes: [
+                {
+                  name: 'Priority',
+                  options: [
+                    { id: 'prio-0', name: 'P0 Critical', color: 'RED' },
+                    { id: 'prio-1', name: 'P1 Normal', color: 'BLUE' },
+                  ],
+                },
+                {
+                  name: 'Status',
+                  options: [
+                    { id: 'st-1', name: '📏 Inbox', color: 'GRAY' },
+                    { id: 'st-2', name: '👤 Needs decision', color: 'YELLOW' },
+                  ],
+                },
+              ],
+            },
+            items: {
+              totalCount: 2,
+              nodes: [
+                makeGraphqlItem({
+                  id: 'card-closed-decision',
+                  statusName: '👤 Needs decision',
+                  statusUpdatedAt: '2026-10-10T08:00:00Z',
+                  content: makeIssueContent({
+                    number: 301,
+                    title: 'fix: closed while in decision lane',
+                    state: 'CLOSED',
+                  }),
+                }),
+                makeGraphqlItem({
+                  id: 'card-open-decision',
+                  statusName: '👤 Needs decision',
+                  statusUpdatedAt: '2026-10-10T09:00:00Z',
+                  content: makeIssueContent({
+                    number: 302,
+                    title: 'feat: open decision card',
+                    state: 'OPEN',
+                  }),
+                }),
+              ],
+            },
+          },
+        },
+      },
+    };
+
+    const snap = buildFactorySnapshot([pageWithPriority], BURNDOWN_BLUEPRINT, NOW);
+
+    // P09: Priority options did NOT become board-only stations
+    expect(snap.stations.some((s) => s.label === 'P0 Critical' || s.label === 'P1 Normal')).toBe(
+      false,
+    );
+    expect(snap.stations.filter((s) => s.presence === 'board-only')).toEqual([]);
+
+    // F16: closed card in H1 (role 'decision') gets flag 'discrepancy', taking precedence over 'decision'
+    const closedDecision = snap.cards.find((c) => c.id === 'card-closed-decision');
+    const openDecision = snap.cards.find((c) => c.id === 'card-open-decision');
+    expect(closedDecision?.discrepancy).toBe('Closed in tracker while recorded outside Done');
+    expect(closedDecision?.flag).toBe('discrepancy');
+    expect(openDecision?.discrepancy).toBeNull();
+    expect(openDecision?.flag).toBe('decision');
+
+    // ST5: stationView reports discrepancies === 1 on H1
+    const h1 = snap.stations.find((s) => s.id === 'H1');
+    const h2 = snap.stations.find((s) => s.id === 'H2');
+    expect(h1).toBeDefined();
+    expect(h2).toBeDefined();
+    if (!(h1 && h2)) return;
+    expect(h1.presence).toBe('board-and-blueprint');
+    expect(h2.presence).toBe('blueprint-only');
+    const view = stationView(snap, h1, { family: null, selectedCardId: null, limit: 7 });
+    expect(view.discrepancies).toBe(1);
+    expect(view.cards).toHaveLength(2);
+
+    // LY1: phase containing both a blueprint-only station (H2) and a populated station (H1) is NOT allUnavailable
+    const partition = partitionPhaseStations([h1, h2], undefined, { kind: 'none' }, null);
+    expect(partition.allUnavailable).toBe(false);
+    expect(partition.fullStations.map((s) => s.id)).toEqual(['H1', 'H2']);
+    expect(partition.emptyStations).toEqual([]);
+  });
 });

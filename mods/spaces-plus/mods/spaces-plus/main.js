@@ -2234,18 +2234,23 @@ function trimToNull(value) {
 function nonEmptyToNull(value) {
   return typeof value === "string" && value.length > 0 ? value : null;
 }
-function isChecking() {
-  return checking3();
+function isChecking(deps) {
+  return (deps?.checking ?? checking3)();
 }
-function isWindowVisible() {
-  return herdrWindow()?.visible !== false;
+function isWindowVisible(deps) {
+  return (deps?.window ?? herdrWindow)()?.visible !== false;
 }
-function readHerdrInput() {
-  const rawMachines = machines().map((m) => ({
+function readHerdrInput(deps) {
+  const readMachines = deps?.machines ?? machines;
+  const readSpaces = deps?.spaces ?? spaces;
+  const readAgents = deps?.agents ?? agents;
+  const readPanes = deps?.panes ?? panes;
+  const readTerminals = deps?.terminals ?? terminals;
+  const rawMachines = readMachines().map((m) => ({
     name: trimToNull(m.name),
     layout: m.layout
   }));
-  const rawSpaces = spaces().map((s) => ({
+  const rawSpaces = readSpaces().map((s) => ({
     id: s.id,
     name: s.name,
     named: s.named,
@@ -2255,7 +2260,7 @@ function readHerdrInput() {
     active: s.active
   }));
   const rawAgents = [];
-  for (const a of agents()) {
+  for (const a of readAgents()) {
     const status = parseAgentStatus(a.status);
     if (status === null) continue;
     rawAgents.push({
@@ -2274,7 +2279,7 @@ function readHerdrInput() {
       focused: a.focused
     });
   }
-  const rawPanes = panes().map((p) => ({
+  const rawPanes = readPanes().map((p) => ({
     pane: p.pane,
     terminal: trimToNull(p.terminal),
     tab: p.tab,
@@ -2285,7 +2290,7 @@ function readHerdrInput() {
     focused: p.focused
   }));
   const rawTerminals = [];
-  const terminalEntries = terminals();
+  const terminalEntries = readTerminals();
   for (const entry of terminalEntries) {
     const parsed = parseRawTerminal(entry);
     if (parsed !== null) {

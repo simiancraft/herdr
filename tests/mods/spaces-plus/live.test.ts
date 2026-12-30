@@ -1762,4 +1762,48 @@ describe('buildLiveSnapshot', () => {
     expect(betaSys?.workingCount).toBe(0);
     expect(betaSys?.attentionCount).toBe(0);
   });
+
+  test('L17 & L22: non-blocked bodies clear blockedKind to null and remote bare space labels match only the remote machine space', () => {
+    const snap = buildLiveSnapshot(
+      makeInput({
+        machines: [
+          { name: null, layout: 'ready' },
+          { name: 'vps', layout: 'ready' },
+        ],
+        spaces: [
+          makeSpace({ id: '1', name: 'Local One', machine: null, active: true }),
+          makeSpace({ id: 'vps/1', name: 'Remote One', machine: 'vps', active: false }),
+        ],
+        terminals: [
+          // L17: working terminal still carrying stale blockedKind must expose blockedKind: null
+          makeTerminal({
+            address: 't1',
+            name: 'Recovered Agent',
+            status: 'working',
+            blockedKind: 'permission',
+            spaceLabel: '1',
+            statusMs: NOW - 5_000,
+          }),
+          // L22: remote terminal with bare space label '1' must resolve to vps/1, NOT local 1
+          makeTerminal({
+            address: 'vps/t2',
+            name: 'Remote Agent',
+            status: 'working',
+            spaceLabel: '1',
+            statusMs: NOW - 4_000,
+          }),
+        ],
+      }),
+      NOW,
+    );
+
+    const localBody = snap.bodies.find((b) => b.address === 't1');
+    const remoteBody = snap.bodies.find((b) => b.address === 'vps/t2');
+    expect(localBody?.status).toBe('working');
+    expect(localBody?.blockedKind).toBeNull();
+    expect(localBody?.systemId).toBe('sys:1');
+
+    expect(remoteBody?.systemId).toBe('sys:vps/1');
+    expect(remoteBody?.systemName).toBe('Remote One');
+  });
 });
