@@ -35,6 +35,16 @@ export type Built = Map<string, Uint8Array>;
 export type Drift = { missing: string[]; stale: string[]; leftover: string[] };
 
 const outputOf = (name: string) => `mods/${name}/mods/${name}`;
+const FLATTENED_ASSET_PREFIXES = ['assets/icons/', 'assets/art/'] as const;
+
+function outputAssetRelativePath(file: string): string {
+  for (const prefix of FLATTENED_ASSET_PREFIXES) {
+    if (file.startsWith(prefix)) {
+      return file.slice(prefix.length);
+    }
+  }
+  return file;
+}
 
 function filesUnder(dir: string): string[] {
   if (!existsSync(dir)) return [];
@@ -86,15 +96,26 @@ export async function build(root: string): Promise<Built> {
     const entries = ENTRIES.filter((entry) => files.includes(`${entry}.ts`));
     if (entries.length === 0) throw new Error(`src/mods/${name}: needs a main.ts or a link.ts`);
     if (!files.includes('mod.json')) throw new Error(`src/mods/${name}: needs a mod.json`);
+    const seenOutputs = new Map<string, string>();
     for (const entry of entries) {
-      built.set(`${outputOf(name)}/${entry}.js`, await compile(root, name, entry));
+      const target = `${outputOf(name)}/${entry}.js`;
+      seenOutputs.set(target, `${entry}.ts`);
+      built.set(target, await compile(root, name, entry));
     }
     for (const file of files) {
       if (file.endsWith('.ts')) continue;
       // It would be copied without ever being type-checked.
       if (/\.[cm]?jsx?$/.test(file))
         throw new Error(`src/mods/${name}/${file}: write it in TypeScript`);
-      built.set(`${outputOf(name)}/${file}`, readFileSync(join(dir, file)));
+      const target = `${outputOf(name)}/${outputAssetRelativePath(file)}`;
+      const existing = seenOutputs.get(target);
+      if (existing !== undefined) {
+        throw new Error(
+          `src/mods/${name}/${file}: collides with src/mods/${name}/${existing} at ${target}`,
+        );
+      }
+      seenOutputs.set(target, file);
+      built.set(target, readFileSync(join(dir, file)));
     }
   }
   return built;

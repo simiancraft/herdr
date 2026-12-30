@@ -1,7 +1,7 @@
 /**
  * Pure filesystem path wording helpers for Simian Space.
  * Imports zero `herdr` or `gpui-kit` dependencies so every helper runs under `bun test`.
- * Visual start-truncation is delegated to GPUI's native `text_ellipsis_start()` via `ui/parts/chrome.ts` (`tailLine`).
+ * Visual start-truncation is delegated to GPUI's native `text_ellipsis_start()` via `ui/text.ts` (`tailLine`).
  */
 
 /**

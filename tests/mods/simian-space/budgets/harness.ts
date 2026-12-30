@@ -89,7 +89,7 @@ export const { v_flex, v_virtual_list } = (await import('gpui-base' as string)) 
   ) => ChainableNode;
 };
 
-const { uiTokens } = await importMod<{ uiTokens: () => Record<string, string> }>('ui/theme.ts');
+const { uiTokens } = await importMod<{ uiTokens: () => Record<string, string> }>('ui/tokens.ts');
 const { computeCanvasBudget, computeSkyCover, workspaceLayout } = await importMod<{
   computeCanvasBudget: (
     w: number,
@@ -101,13 +101,13 @@ const { computeCanvasBudget, computeSkyCover, workspaceLayout } = await importMo
     h: number,
   ) => { left: number; top: number; width: number; height: number };
   workspaceLayout: (props: Record<string, unknown>) => RecordedNode;
-}>('ui/layout.ts');
+}>('views/shell/layout.ts');
 const { renderTopBar } = await importMod<{
   renderTopBar: (props: Record<string, unknown>) => RecordedNode;
-}>('ui/shell/top-bar.ts');
+}>('views/shell/top-bar.ts');
 export const { renderLeftRail } = await importMod<{
   renderLeftRail: (props: Record<string, unknown>) => RecordedNode;
-}>('ui/shell/rail.ts');
+}>('views/shell/rail.ts');
 const { renderActionNoticeBar, renderBottomBar } = await importMod<{
   renderActionNoticeBar: (
     t: Record<string, string>,
@@ -115,15 +115,15 @@ const { renderActionNoticeBar, renderBottomBar } = await importMod<{
     onDismiss: () => void,
   ) => RecordedNode;
   renderBottomBar: (props: Record<string, unknown>) => RecordedNode;
-}>('ui/shell/bottom-bar.ts');
+}>('views/shell/bottom-bar.ts');
 
 export { renderActionNoticeBar, renderBottomBar };
 export const { renderUniverseCanvas } = await importMod<{
   renderUniverseCanvas: (props: Record<string, unknown>) => RecordedNode;
-}>('ui/universe/index.ts');
+}>('views/universe/index.ts');
 export const { renderFactoryCanvas } = await importMod<{
   renderFactoryCanvas: (props: Record<string, unknown>) => RecordedNode;
-}>('ui/factory/index.ts');
+}>('views/factory/index.ts');
 export const { renderAgentsTab } = await importMod<{
   renderAgentsTab: (props: {
     t: Record<string, string>;
@@ -134,7 +134,7 @@ export const { renderAgentsTab } = await importMod<{
     canvasWidth: number;
     canvasHeight: number;
   }) => RecordedNode;
-}>('ui/agents.ts');
+}>('views/agents/index.ts');
 export const { renderEventsTab } = await importMod<{
   renderEventsTab: (props: {
     t: Record<string, string>;
@@ -147,10 +147,10 @@ export const { renderEventsTab } = await importMod<{
     canvasWidth: number;
     canvasHeight: number;
   }) => RecordedNode;
-}>('ui/events.ts');
+}>('views/events/index.ts');
 const { renderInspector } = await importMod<{
   renderInspector: (props: Record<string, unknown>) => RecordedNode | null;
-}>('ui/inspector/index.ts');
+}>('views/inspector/index.ts');
 
 export const FACTORY_NOW_MS = Date.parse('2026-10-10T12:00:00Z');
 export const LIVE_NOW_MS = 1_760_000_000_000;

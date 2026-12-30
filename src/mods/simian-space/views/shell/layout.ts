@@ -1,0 +1,135 @@
+import { h_flex, v_flex } from 'gpui-base';
+import type { Context, MouseButtonEvent, NativeElement } from 'gpui-kit';
+import { div } from 'gpui-kit';
+import type { UiTokens } from '../../ui/tokens.ts';
+
+function stopPointer(_event: unknown, cx: Context): void {
+  cx.stop_propagation();
+}
+
+export const RAIL_W = 232;
+export const RAIL_NARROW_W = 196;
+export const INSPECTOR_W = 372;
+export const INSPECTOR_BORDER_L = 1;
+export const INSPECTOR_BODY_PAD = 16;
+export const TOP_BAR_H = 46;
+export const BOTTOM_BAR_H = 40;
+const NARROW_BREAKPOINT_W = 960;
+const SKY_ASPECT = 1920 / 1080;
+
+interface CanvasBudget {
+  narrowWindow: boolean;
+  railWidth: number;
+  inspectorWidth: number;
+  canvasWidth: number;
+  canvasHeight: number;
+}
+
+export function computeCanvasBudget(
+  viewportWidth: number,
+  viewportHeight: number,
+  inspectorOpen: boolean,
+): CanvasBudget {
+  const narrowWindow = viewportWidth < NARROW_BREAKPOINT_W;
+  const railWidth = narrowWindow ? RAIL_NARROW_W : RAIL_W;
+  const inspectorWidth = inspectorOpen && !narrowWindow ? INSPECTOR_W : 0;
+  const canvasWidth = Math.max(320, viewportWidth - railWidth - inspectorWidth);
+  const canvasHeight = Math.max(240, viewportHeight - TOP_BAR_H - BOTTOM_BAR_H);
+  return { narrowWindow, railWidth, inspectorWidth, canvasWidth, canvasHeight };
+}
+
+interface SkyCoverRect {
+  left: number;
+  top: number;
+  width: number;
+  height: number;
+}
+
+export function computeSkyCover(viewportWidth: number, viewportHeight: number): SkyCoverRect {
+  const width = Math.max(viewportWidth, Math.ceil(viewportHeight * SKY_ASPECT));
+  const height = Math.max(viewportHeight, Math.ceil(viewportWidth / SKY_ASPECT));
+  return {
+    left: Math.round((viewportWidth - width) / 2),
+    top: Math.round((viewportHeight - height) / 2),
+    width,
+    height,
+  };
+}
+
+interface WorkspaceZones {
+  t: UiTokens;
+  narrowWindow: boolean;
+  skyZone: NativeElement;
+  topBarZone: NativeElement;
+  railZone: NativeElement;
+  canvasZone: NativeElement;
+  inspectorZone: NativeElement | null;
+  actionNoticeZone: NativeElement | null;
+  focusHintZone?: NativeElement | null;
+  bottomBarZone: NativeElement;
+  onInspectorMouseDown?: (event: MouseButtonEvent, cx: Context) => void;
+}
+
+/** Named-zone shell layout: sky backdrop, top bar, rail + canvas + inspector row, bottom bar. */
+export function workspaceLayout(zones: WorkspaceZones): NativeElement {
+  const { t, narrowWindow, inspectorZone } = zones;
+  const outerStack = v_flex()
+    .relative()
+    .size_full()
+    .child(zones.topBarZone)
+    .child(
+      h_flex()
+        .w_full()
+        .flex_1()
+        .min_h(0)
+        .items_stretch()
+        .relative()
+        .child(zones.railZone)
+        .child(v_flex().flex_1().min_w(0).h_full().child(zones.canvasZone))
+        .when(inspectorZone !== null, (el) =>
+          inspectorZone
+            ? el.child(
+                narrowWindow
+                  ? div()
+                      .id('narrow-inspector-overlay')
+                      .absolute()
+                      .top(0)
+                      .bottom(0)
+                      .right(0)
+                      .w(INSPECTOR_W)
+                      .bg(t.panelDenseBg)
+                      .on_mouse_down('left', (e, cx) => {
+                        zones.onInspectorMouseDown?.(e, cx);
+                        cx.stop_propagation();
+                      })
+                      .on_mouse_down('right', stopPointer)
+                      .on_mouse_down('middle', stopPointer)
+                      .on_mouse_up('left', stopPointer)
+                      .on_mouse_up('right', stopPointer)
+                      .on_mouse_up('middle', stopPointer)
+                      .on_click(stopPointer)
+                      .on_scroll_wheel(stopPointer)
+                      .child(inspectorZone)
+                  : inspectorZone,
+              )
+            : el,
+        ),
+    )
+    .when(zones.actionNoticeZone !== null, (el) =>
+      zones.actionNoticeZone ? el.child(zones.actionNoticeZone) : el,
+    );
+  if (zones.focusHintZone) {
+    outerStack.child(zones.focusHintZone);
+  }
+  outerStack.child(zones.bottomBarZone);
+  return div()
+    .relative()
+    .size_full()
+    .overflow_hidden()
+    .bg(t.canvasBg)
+    .border(1)
+    .border_color(t.borderStrong)
+    .child(zones.skyZone)
+    .child(div().absolute().inset_0().bg(t.skyVignette))
+    .child(outerStack);
+}
