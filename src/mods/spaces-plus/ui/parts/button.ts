@@ -111,7 +111,10 @@ export function toggleChip(
     .hover((st) =>
       active ? st.bg(t.cyanFill) : st.bg(t.hoverBg).border_color(t.borderStrong).text_color(t.text),
     )
-    .on_click((_e, cx) => options.onClick(cx))
+    .on_click((_e, cx) => {
+      cx.stop_propagation();
+      options.onClick(cx);
+    })
     .when(icon !== null, (el) =>
       icon !== null
         ? el.child(

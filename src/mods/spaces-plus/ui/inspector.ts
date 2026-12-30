@@ -187,7 +187,10 @@ function inspectorHeader(props: InspectorProps, title: string, subtitle: string)
         .cursor_pointer()
         .tooltip('Close inspector (Esc)')
         .hover((s) => s.bg(t.hoverBg))
-        .on_click((_e, cx) => handlers.onCloseInspector(cx))
+        .on_click((_e, cx) => {
+          cx.stop_propagation();
+          handlers.onCloseInspector(cx);
+        })
         .child(svg(ICONS.close).size(15).flex_none().text_color(t.textMuted)),
     );
 }
@@ -292,7 +295,10 @@ function renderPlanetInspector(props: InspectorProps, planet: Body): NativeEleme
                 .text_color(t.text)
                 .cursor_pointer()
                 .hover((s) => s.bg(t.hoverBg).border_color(t.borderStrong))
-                .on_click((_e, cx) => handlers.onZoomPlanet(planet.id, cx))
+                .on_click((_e, cx) => {
+                  cx.stop_propagation();
+                  handlers.onZoomPlanet(planet.id, cx);
+                })
                 .child('Zoom'),
             ),
           ),
@@ -410,6 +416,7 @@ function renderPlanetInspector(props: InspectorProps, planet: Body): NativeEleme
               .cursor_pointer()
               .hover((s) => s.bg(t.hoverBg))
               .on_click((_e, cx) => {
+                cx.stop_propagation();
                 if (parent) handlers.onSelectPlanet(parent.id, cx);
               })
               .child(
@@ -434,7 +441,10 @@ function renderPlanetInspector(props: InspectorProps, planet: Body): NativeEleme
               .when(m.status === 'blocked', (mEl) => mEl.border_l(2).border_color(t.blocked))
               .cursor_pointer()
               .hover((s) => s.bg(t.hoverBg))
-              .on_click((_e, cx) => handlers.onSelectPlanet(m.id, cx))
+              .on_click((_e, cx) => {
+                cx.stop_propagation();
+                handlers.onSelectPlanet(m.id, cx);
+              })
               .child(div().text_size(12.5).font_medium().text_color(t.text).child(bodyLabel(m)))
               .child(statusBadge(t, m.status, { compact: true })),
           ),
@@ -529,6 +539,7 @@ function renderPlanetInspector(props: InspectorProps, planet: Body): NativeEleme
               .cursor_pointer()
               .hover((s) => s.bg(t.hoverBg))
               .on_click((_e, cx) => {
+                cx.stop_propagation();
                 if (planet.factoryId && planet.cardNumber !== null) {
                   handlers.onJumpToIssue(planet.factoryId, planet.cardNumber, cx);
                 }
@@ -557,6 +568,7 @@ function renderPlanetInspector(props: InspectorProps, planet: Body): NativeEleme
               .cursor_pointer()
               .hover((s) => s.bg(t.hoverBg))
               .on_click((_e, cx) => {
+                cx.stop_propagation();
                 if (ws) handlers.onSelectWorkstation(ws.id, cx);
               })
               .child(
@@ -580,7 +592,10 @@ function renderPlanetInspector(props: InspectorProps, planet: Body): NativeEleme
               .bg(t.cardBg)
               .cursor_pointer()
               .hover((s) => s.bg(t.hoverBg))
-              .on_click((_e, cx) => handlers.onSelectExchange(ex.id, cx))
+              .on_click((_e, cx) => {
+                cx.stop_propagation();
+                handlers.onSelectExchange(ex.id, cx);
+              })
               .child(
                 div()
                   .text_size(11.5)
@@ -727,7 +742,10 @@ function renderMachineInspector(props: InspectorProps, machine: Machine): Native
             .when(sys.attentionCount > 0, (el) => el.border_l(2).border_color(t.blocked))
             .cursor_pointer()
             .hover((s) => s.bg(t.hoverBg))
-            .on_click((_e, cx) => handlers.onZoomSystem(sys.id, cx))
+            .on_click((_e, cx) => {
+              cx.stop_propagation();
+              handlers.onZoomSystem(sys.id, cx);
+            })
             .child(
               v_flex()
                 .min_w(0)
@@ -810,7 +828,10 @@ function renderSystemInspector(props: InspectorProps, sys: System): NativeElemen
             .when(p.status === 'blocked', (el) => el.border_l(2).border_color(t.blocked))
             .cursor_pointer()
             .hover((s) => s.bg(t.hoverBg))
-            .on_click((_e, cx) => handlers.onSelectPlanet(p.id, cx))
+            .on_click((_e, cx) => {
+              cx.stop_propagation();
+              handlers.onSelectPlanet(p.id, cx);
+            })
             .child(
               v_flex()
                 .min_w(0)
@@ -960,7 +981,10 @@ function renderWorkstationInspector(props: InspectorProps, ws: WorkstationItem):
             .bg(t.cardBg)
             .cursor_pointer()
             .hover((s) => s.bg(t.hoverBg))
-            .on_click((_e, cx) => handlers.onSelectPlanet(p.id, cx))
+            .on_click((_e, cx) => {
+              cx.stop_propagation();
+              handlers.onSelectPlanet(p.id, cx);
+            })
             .child(div().text_size(12.5).font_medium().text_color(t.text).child(bodyLabel(p)))
             .child(statusBadge(t, p.status, { compact: true })),
         ),
@@ -1192,9 +1216,10 @@ function renderStationInspector(
                     .when(laneScrollHandle !== null, (el) =>
                       laneScrollHandle ? el.track_scroll(laneScrollHandle) : el,
                     )
-                    .on_item_click((cardId, cx) =>
-                      handlers.onSelectIssue(factory.id, cardId, fromStationId, cx),
-                    ),
+                    .on_item_click((cardId, cx) => {
+                      cx.stop_propagation();
+                      handlers.onSelectIssue(factory.id, cardId, fromStationId, cx);
+                    }),
                 )
                 .child(Scrollbar.vertical('station-lane-rows').absolute().inset_0())
             : div().text_size(12.5).text_color(t.textDim).child(emptyLaneText),
@@ -1316,7 +1341,10 @@ function renderIssueInspector(
         .text_color(t.textMuted)
         .cursor_pointer()
         .hover((s) => s.bg(t.hoverBg).text_color(t.text))
-        .on_click((_e, cx) => handlers.onBackToStation(factory.id, fromStation.id, card.id, cx))
+        .on_click((_e, cx) => {
+          cx.stop_propagation();
+          handlers.onBackToStation(factory.id, fromStation.id, card.id, cx);
+        })
         .child(svg(ICONS.back).size(15).flex_none().text_color(t.textMuted))
         .child(`Back to ${fromStation.label} station`),
     );
@@ -1375,7 +1403,10 @@ function renderIssueInspector(
         .border_color(t.familyHighlight)
         .cursor_pointer()
         .hover((s) => s.bg(t.hoverBg))
-        .on_click((_e, cx) => handlers.onSelectIssue(factory.id, parentCard.id, null, cx))
+        .on_click((_e, cx) => {
+          cx.stop_propagation();
+          handlers.onSelectIssue(factory.id, parentCard.id, null, cx);
+        })
         .child(
           div()
             .text_size(12.5)
