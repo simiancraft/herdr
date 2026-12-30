@@ -15111,6 +15111,18 @@ function resolveRenderEnvironment(ctx) {
     reducedMotion: ctx?.reducedMotion === true
   };
 }
+function mountPrimitive(primitive, options, env, explicitInstance) {
+  const instance = explicitInstance ?? (env.host !== void 0 ? env.host.use(primitive, options) : primitive.create(options));
+  if (explicitInstance !== void 0) {
+    instance.setOptions(options);
+  }
+  instance.beginRenderPass();
+  return instance;
+}
+function renderSlotPendingMark(env, query) {
+  const style = resolvePartStyle(env.skin, env.tokens, query, NEUTRAL_SKIN);
+  return renderSkinPendingIndicator(style, env.tokens, env.reducedMotion);
+}
 function renderPart(options) {
   const { instance, part } = options;
   if (!part.present) {
@@ -15169,6 +15181,12 @@ function renderPart(options) {
     });
   }
   wirePartEvents(el, instance, part, partAddress, env.host);
+  if (options.glyphOrientation !== void 0 && options.children === void 0) {
+    el.child(renderSkinGlyph(resolvedStyle, options.glyphOrientation));
+  }
+  if (options.pendingIndicator === true && options.children === void 0) {
+    el.child(renderSkinPendingIndicator(resolvedStyle, env.tokens, effectiveReducedMotion));
+  }
   if (options.children !== void 0) {
     for (const child of options.children) {
       if (child !== null && child !== void 0) {
@@ -15431,9 +15449,9 @@ function notifyIfChangedOrPending(instance, revBefore, cx) {
   if (stateNow.pending === true && typeof cx.spawn === "function") {
     cx.spawn(async (asyncCx) => {
       await new Promise((resolve) => {
-        const unsub = instance.subscribe((next) => {
+        const unsub = instance.subscribe(() => {
           asyncCx.notify();
-          if (next.pending !== true) {
+          if (instance.getState().pending !== true) {
             unsub();
             resolve();
           }
@@ -16500,6 +16518,16 @@ function validateControlledTransition(componentName, instanceId, controlledKeys,
 }
 
 // src/lib/simian-herdr-ui/components/accordion/accordion.ts
+var ACCORDION_SUB_PROPS_SCHEMA = {
+  value: "string",
+  disabled: "boolean",
+  selected: "boolean",
+  pending: "boolean",
+  hasIdentity: "boolean",
+  hasCount: "boolean",
+  hasStatus: "boolean",
+  keepMounted: "boolean"
+};
 var accordionPrimitive = definePrimitive({
   name: "accordion",
   options: {
@@ -16553,14 +16581,10 @@ var accordionPrimitive = definePrimitive({
   },
   slots: (slot) => ({
     root: slot({
-      state: (storeState) => ({
-        value: storeState.value,
-        multiple: storeState.multiple,
-        disabled: storeState.disabled
-      }),
-      attrs: (storeState) => ({
-        ...storeState.disabled ? { "data-disabled": "" } : {},
-        ...storeState.multiple ? { "data-multiple": "" } : {}
+      state: (s) => ({ value: s.value, multiple: s.multiple, disabled: s.disabled }),
+      attrs: (s) => ({
+        ...s.disabled ? { "data-disabled": "" } : {},
+        ...s.multiple ? { "data-multiple": "" } : {}
       })
     }),
     item: slot({
@@ -16571,9 +16595,9 @@ var accordionPrimitive = definePrimitive({
         pending: "boolean",
         onOpenChange: "callback"
       },
-      state: (storeState, { key, props: props2, api }) => buildItemPartState(storeState, key, api, props2),
-      attrs: (storeState, { key, props: props2, api }) => {
-        const open = storeState.value.includes(key);
+      state: projectAccordionItemState,
+      attrs: (s, { key, props: props2, api }) => {
+        const open = s.value.includes(key);
         const disabled = api.isItemDisabled(key, props2.disabled);
         return {
           "data-state": open ? "open" : "closed",
@@ -16585,34 +16609,14 @@ var accordionPrimitive = definePrimitive({
     }),
     header: slot({
       role: "heading",
-      props: {
-        value: "string",
-        disabled: "boolean",
-        selected: "boolean",
-        pending: "boolean",
-        hasIdentity: "boolean",
-        hasCount: "boolean",
-        hasStatus: "boolean",
-        keepMounted: "boolean"
-      },
-      state: (storeState, { key, props: props2, api }) => buildItemPartState(storeState, key, api, props2),
-      attrs: (storeState) => ({
-        "aria-level": String(storeState.headingLevel)
-      })
+      props: ACCORDION_SUB_PROPS_SCHEMA,
+      state: projectAccordionItemState,
+      attrs: (s) => ({ "aria-level": String(s.headingLevel) })
     }),
     trigger: slot({
       role: "button",
       focus: "tab-stop",
-      props: {
-        value: "string",
-        disabled: "boolean",
-        selected: "boolean",
-        pending: "boolean",
-        hasIdentity: "boolean",
-        hasCount: "boolean",
-        hasStatus: "boolean",
-        keepMounted: "boolean"
-      },
+      props: ACCORDION_SUB_PROPS_SCHEMA,
       keys: ["ArrowDown", "ArrowUp", "Home", "End"],
       on: {
         keyDown: (event, { key, api }) => {
@@ -16622,12 +16626,12 @@ var accordionPrimitive = definePrimitive({
           api.roving.handleItemFocus(key);
         }
       },
-      state: (storeState, { key, props: props2, api }) => buildItemPartState(storeState, key, api, props2),
-      attrs: (storeState, { id, key, props: props2, api }) => {
-        const open = storeState.value.includes(key);
+      state: projectAccordionItemState,
+      attrs: (s, { id, key, props: props2, api }) => {
+        const open = s.value.includes(key);
         const disabled = api.isItemDisabled(key, props2.disabled);
         const locked = api.isLockedOpen(key);
-        const panelMounted = open || (props2.keepMounted ?? storeState.keepMounted);
+        const panelMounted = open || (props2.keepMounted ?? s.keepMounted);
         return {
           id: `${id}-trigger-${sanitizeKey(key)}`,
           "aria-expanded": open ? "true" : "false",
@@ -16646,106 +16650,43 @@ var accordionPrimitive = definePrimitive({
     }),
     indicator: slot({
       role: "presentation",
-      props: {
-        value: "string",
-        disabled: "boolean",
-        selected: "boolean",
-        pending: "boolean",
-        hasIdentity: "boolean",
-        hasCount: "boolean",
-        hasStatus: "boolean",
-        keepMounted: "boolean"
-      },
-      present: (storeState) => storeState.showIndicator,
-      state: (storeState, { key, props: props2, api }) => buildItemPartState(storeState, key, api, props2)
+      props: ACCORDION_SUB_PROPS_SCHEMA,
+      present: (s) => s.showIndicator,
+      state: projectAccordionItemState
     }),
     identity: slot({
       role: "presentation",
-      props: {
-        value: "string",
-        disabled: "boolean",
-        selected: "boolean",
-        pending: "boolean",
-        hasIdentity: "boolean",
-        hasCount: "boolean",
-        hasStatus: "boolean",
-        keepMounted: "boolean"
-      },
-      present: (_storeState, { props: props2 }) => props2.hasIdentity === true,
-      state: (storeState, { key, props: props2, api }) => buildItemPartState(storeState, key, api, props2)
+      props: ACCORDION_SUB_PROPS_SCHEMA,
+      present: (_s, { props: props2 }) => props2.hasIdentity === true,
+      state: projectAccordionItemState
     }),
     title: slot({
-      props: {
-        value: "string",
-        disabled: "boolean",
-        selected: "boolean",
-        pending: "boolean",
-        hasIdentity: "boolean",
-        hasCount: "boolean",
-        hasStatus: "boolean",
-        keepMounted: "boolean"
-      },
-      state: (storeState, { key, props: props2, api }) => buildItemPartState(storeState, key, api, props2)
+      props: ACCORDION_SUB_PROPS_SCHEMA,
+      state: projectAccordionItemState
     }),
     count: slot({
-      props: {
-        value: "string",
-        disabled: "boolean",
-        selected: "boolean",
-        pending: "boolean",
-        hasIdentity: "boolean",
-        hasCount: "boolean",
-        hasStatus: "boolean",
-        keepMounted: "boolean"
-      },
-      present: (_storeState, { props: props2 }) => props2.hasCount === true,
-      state: (storeState, { key, props: props2, api }) => buildItemPartState(storeState, key, api, props2)
+      props: ACCORDION_SUB_PROPS_SCHEMA,
+      present: (_s, { props: props2 }) => props2.hasCount === true,
+      state: projectAccordionItemState
     }),
     status: slot({
-      props: {
-        value: "string",
-        disabled: "boolean",
-        selected: "boolean",
-        pending: "boolean",
-        hasIdentity: "boolean",
-        hasCount: "boolean",
-        hasStatus: "boolean",
-        keepMounted: "boolean"
-      },
-      present: (_storeState, { props: props2 }) => props2.hasStatus === true,
-      state: (storeState, { key, props: props2, api }) => buildItemPartState(storeState, key, api, props2)
+      props: ACCORDION_SUB_PROPS_SCHEMA,
+      present: (_s, { props: props2 }) => props2.hasStatus === true,
+      state: projectAccordionItemState
     }),
     spinner: slot({
       role: "presentation",
-      props: {
-        value: "string",
-        disabled: "boolean",
-        selected: "boolean",
-        pending: "boolean",
-        hasIdentity: "boolean",
-        hasCount: "boolean",
-        hasStatus: "boolean",
-        keepMounted: "boolean"
-      },
-      present: (_storeState, { props: props2 }) => props2.pending === true,
-      state: (storeState, { key, props: props2, api }) => buildItemPartState(storeState, key, api, props2)
+      props: ACCORDION_SUB_PROPS_SCHEMA,
+      present: (_s, { props: props2 }) => props2.pending === true,
+      state: projectAccordionItemState
     }),
     panel: slot({
       role: "region",
-      props: {
-        value: "string",
-        disabled: "boolean",
-        selected: "boolean",
-        pending: "boolean",
-        hasIdentity: "boolean",
-        hasCount: "boolean",
-        hasStatus: "boolean",
-        keepMounted: "boolean"
-      },
-      present: (storeState, { key, props: props2 }) => storeState.value.includes(key) || (props2.keepMounted ?? storeState.keepMounted),
-      state: (storeState, { key, props: props2, api }) => buildItemPartState(storeState, key, api, props2),
-      attrs: (storeState, { id, key }) => {
-        const open = storeState.value.includes(key);
+      props: ACCORDION_SUB_PROPS_SCHEMA,
+      present: (s, { key, props: props2 }) => s.value.includes(key) || (props2.keepMounted ?? s.keepMounted),
+      state: projectAccordionItemState,
+      attrs: (s, { id, key }) => {
+        const open = s.value.includes(key);
         return {
           id: `${id}-panel-${sanitizeKey(key)}`,
           "aria-labelledby": `${id}-trigger-${sanitizeKey(key)}`,
@@ -16761,204 +16702,130 @@ var accordionPrimitive = definePrimitive({
 });
 function renderAccordion(context, options) {
   const env = resolveRenderEnvironment(context);
-  const primitiveOpts = {
-    id: options.id,
-    ...options.value !== void 0 ? { value: options.value } : {},
-    ...options.defaultValue !== void 0 ? { defaultValue: options.defaultValue } : {},
-    onValueChange: options.onValueChange,
-    multiple: options.multiple,
-    collapsible: options.collapsible,
-    disabled: options.disabled,
-    keepMounted: options.keepMounted,
-    loop: options.loop,
-    headingLevel: options.headingLevel,
-    showIndicator: options.showIndicator,
-    controller: options.controller
-  };
-  const instance = options.instance ?? (env.host !== void 0 ? env.host.use(accordionPrimitive, primitiveOpts) : accordionPrimitive.create(primitiveOpts));
-  if (options.instance !== void 0) {
-    instance.setOptions(primitiveOpts);
-  }
-  instance.beginRenderPass();
+  const instance = mountPrimitive(
+    accordionPrimitive,
+    {
+      id: options.id,
+      ...options.value !== void 0 ? { value: options.value } : {},
+      ...options.defaultValue !== void 0 ? { defaultValue: options.defaultValue } : {},
+      onValueChange: options.onValueChange,
+      multiple: options.multiple,
+      collapsible: options.collapsible,
+      disabled: options.disabled,
+      keepMounted: options.keepMounted,
+      loop: options.loop,
+      headingLevel: options.headingLevel,
+      showIndicator: options.showIndicator,
+      controller: options.controller
+    },
+    env,
+    options.instance
+  );
   for (const item of options.items) {
-    instance.part("item", {
-      value: item.value,
-      disabled: item.disabled,
-      selected: item.selected,
-      pending: item.pending,
-      onOpenChange: item.onOpenChange
-    });
+    instance.part("item", toItemSlotProps(item));
     instance.part("trigger", buildSubSlotProps(item));
   }
-  const genericInstance = instance;
   const effectiveDensity = options.density ?? env.density;
   const identitySize = effectiveDensity === "compact" ? env.tokens.density.compact.glyph : env.tokens.density.regular.glyph;
-  const renderedItems = [];
-  for (const item of options.items) {
-    const subProps = buildSubSlotProps(item);
-    const indicatorPart = instance.part("indicator", subProps);
-    const indicatorStyle = resolvePartStyle(
-      env.skin,
-      env.tokens,
-      {
-        component: "accordion",
-        part: "indicator",
-        variant: options.variant,
-        density: effectiveDensity,
-        size: options.size,
-        states: [
-          indicatorPart.state.open ? "open" : "closed",
-          ...indicatorPart.state.disabled ? ["disabled"] : []
-        ]
-      },
-      NEUTRAL_SKIN
-    );
-    const indicatorGlyph = renderSkinGlyph(
-      indicatorStyle,
-      indicatorPart.state.open ? "down" : "right"
-    );
-    const indicatorEl = renderPart({
-      instance: genericInstance,
-      part: indicatorPart,
-      context,
-      variant: options.variant,
-      density: options.density,
-      size: options.size,
-      children: [indicatorGlyph]
-    });
-    const identityNode = item.identityIcon !== void 0 ? svg10(item.identityIcon).size(identitySize) : item.identityText;
-    const identityEl = renderPart({
-      instance: genericInstance,
-      part: instance.part("identity", subProps),
-      context,
-      container: "row",
-      variant: options.variant,
-      density: options.density,
-      size: options.size,
-      children: identityNode !== void 0 ? [identityNode] : []
-    });
-    const titleContent = item.titleZone ?? item.title;
-    const titleEl = renderPart({
-      instance: genericInstance,
-      part: instance.part("title", subProps),
-      context,
-      variant: options.variant,
-      density: options.density,
-      size: options.size,
-      children: titleContent !== void 0 ? [titleContent] : []
-    });
-    const spinnerStyle = resolvePartStyle(
-      env.skin,
-      env.tokens,
-      {
-        component: "accordion",
-        part: "spinner",
-        variant: options.variant,
-        density: effectiveDensity,
-        size: options.size,
-        states: item.pending === true ? ["busy"] : []
-      },
-      NEUTRAL_SKIN
-    );
-    const spinnerEl = renderPart({
-      instance: genericInstance,
-      part: instance.part("spinner", subProps),
-      context,
-      variant: options.variant,
-      density: options.density,
-      size: options.size,
-      children: [renderSkinPendingIndicator(spinnerStyle, env.tokens, env.reducedMotion)]
-    });
-    const countEl = renderPart({
-      instance: genericInstance,
-      part: instance.part("count", subProps),
-      context,
-      variant: options.variant,
-      density: options.density,
-      size: options.size,
-      children: item.count !== void 0 ? [String(item.count)] : []
-    });
-    const statusEl = renderPart({
-      instance: genericInstance,
-      part: instance.part("status", subProps),
-      context,
-      variant: options.variant,
-      tone: item.statusTone,
-      density: options.density,
-      size: options.size,
-      children: item.statusMark !== void 0 ? [item.statusMark] : []
-    });
-    const leadChildren = [indicatorEl, identityEl, titleEl].filter(
-      (child) => child !== null
-    );
-    const leadGroup = h_flex53().gap(env.tokens.space.s6).items_center().flex_1().min_w(env.tokens.space.s0).children(leadChildren);
-    const trailChildren = [spinnerEl, countEl, statusEl].filter(
-      (child) => child !== null
-    );
-    const trailGroup = trailChildren.length > 0 ? h_flex53().gap(env.tokens.space.s6).items_center().flex_none().children(trailChildren) : null;
-    const triggerPart = instance.part("trigger", subProps);
-    const triggerEl = renderPart({
-      instance: genericInstance,
-      part: triggerPart,
-      context,
-      container: "row",
-      variant: options.variant,
-      density: options.density,
-      size: options.size,
-      focused: item.focused,
-      tooltip: item.tooltip,
-      children: [leadGroup, trailGroup]
-    });
-    const headerEl = renderPart({
-      instance: genericInstance,
-      part: instance.part("header", subProps),
-      context,
-      container: "column",
-      variant: options.variant,
-      density: options.density,
-      size: options.size,
-      children: [triggerEl]
-    });
-    const bodyNode = item.contentZone ?? (item.content !== void 0 ? div67().child(item.content) : null);
-    const panelEl = renderPart({
-      instance: genericInstance,
-      part: instance.part("panel", subProps),
-      context,
-      container: "column",
-      variant: options.variant,
-      density: options.density,
-      size: options.size,
-      children: [bodyNode]
-    });
-    const itemEl = renderPart({
-      instance: genericInstance,
-      part: instance.part("item", {
-        value: item.value,
-        disabled: item.disabled,
-        selected: item.selected,
-        pending: item.pending,
-        onOpenChange: item.onOpenChange
-      }),
-      context,
-      container: "column",
-      variant: options.variant,
-      density: options.density,
-      size: options.size,
-      children: [headerEl, panelEl]
-    });
-    renderedItems.push(itemEl);
-  }
-  const rootEl = renderPart({
-    instance: genericInstance,
-    part: instance.part("root"),
+  const shared = {
+    instance,
     context,
-    container: "column",
     variant: options.variant,
     density: options.density,
-    size: options.size,
+    size: options.size
+  };
+  const renderedItems = options.items.map(
+    (item) => renderSingleAccordionItem(item, instance, shared, identitySize, env.tokens.space)
+  );
+  const rootEl = renderPart({
+    ...shared,
+    part: instance.part("root"),
+    container: "column",
     children: renderedItems
   });
   return rootEl ?? div67().id(options.id);
+}
+function renderSingleAccordionItem(item, instance, shared, identitySize, space) {
+  const subProps = buildSubSlotProps(item);
+  const indicatorPart = instance.part("indicator", subProps);
+  const indicatorEl = renderPart({
+    ...shared,
+    part: indicatorPart,
+    glyphOrientation: indicatorPart.state.open ? "down" : "right"
+  });
+  const identityNode = item.identityIcon !== void 0 ? svg10(item.identityIcon).size(identitySize) : item.identityText;
+  const identityEl = renderPart({
+    ...shared,
+    part: instance.part("identity", subProps),
+    container: "row",
+    children: identityNode !== void 0 ? [identityNode] : []
+  });
+  const titleContent = item.titleZone ?? item.title;
+  const titleEl = renderPart({
+    ...shared,
+    part: instance.part("title", subProps),
+    children: titleContent !== void 0 ? [titleContent] : []
+  });
+  const spinnerEl = renderPart({
+    ...shared,
+    part: instance.part("spinner", subProps),
+    pendingIndicator: true
+  });
+  const countEl = renderPart({
+    ...shared,
+    part: instance.part("count", subProps),
+    children: item.count !== void 0 ? [String(item.count)] : []
+  });
+  const statusEl = renderPart({
+    ...shared,
+    part: instance.part("status", subProps),
+    tone: item.statusTone,
+    children: item.statusMark !== void 0 ? [item.statusMark] : []
+  });
+  const leadChildren = [indicatorEl, identityEl, titleEl].filter(
+    (child) => child !== null
+  );
+  const leadGroup = h_flex53().gap(space.s6).items_center().flex_1().min_w(space.s0).children(leadChildren);
+  const trailChildren = [spinnerEl, countEl, statusEl].filter(
+    (child) => child !== null
+  );
+  const trailGroup = trailChildren.length > 0 ? h_flex53().gap(space.s6).items_center().flex_none().children(trailChildren) : null;
+  const triggerEl = renderPart({
+    ...shared,
+    part: instance.part("trigger", subProps),
+    container: "row",
+    focused: item.focused,
+    tooltip: item.tooltip,
+    children: [leadGroup, trailGroup]
+  });
+  const headerEl = renderPart({
+    ...shared,
+    part: instance.part("header", subProps),
+    container: "column",
+    children: [triggerEl]
+  });
+  const bodyNode = item.contentZone ?? (item.content !== void 0 ? div67().child(item.content) : null);
+  const panelEl = renderPart({
+    ...shared,
+    part: instance.part("panel", subProps),
+    container: "column",
+    children: [bodyNode]
+  });
+  return renderPart({
+    ...shared,
+    part: instance.part("item", toItemSlotProps(item)),
+    container: "column",
+    children: [headerEl, panelEl]
+  });
+}
+function toItemSlotProps(item) {
+  return {
+    value: item.value,
+    disabled: item.disabled,
+    selected: item.selected,
+    pending: item.pending,
+    onOpenChange: item.onOpenChange
+  };
 }
 function buildSubSlotProps(item) {
   return {
@@ -16972,14 +16839,14 @@ function buildSubSlotProps(item) {
     keepMounted: item.keepMounted
   };
 }
-function buildItemPartState(storeState, key, api, props2) {
+function projectAccordionItemState(storeState, ctx) {
   return {
-    open: storeState.value.includes(key),
-    selected: props2.selected === true,
-    pending: props2.pending === true,
-    disabled: api.isItemDisabled(key, props2.disabled),
-    locked: api.isLockedOpen(key),
-    focused: storeState.focusedKey === key
+    open: storeState.value.includes(ctx.key),
+    selected: ctx.props.selected === true,
+    pending: ctx.props.pending === true,
+    disabled: ctx.api.isItemDisabled(ctx.key, ctx.props.disabled),
+    locked: ctx.api.isLockedOpen(ctx.key),
+    focused: storeState.focusedKey === ctx.key
   };
 }
 function sanitizeKey(raw) {
@@ -17281,15 +17148,14 @@ var buttonPrimitive = definePrimitive({
       role: "button",
       focus: "tab-stop",
       state: projectButtonPartState,
-      attrs: (storeState) => ({
-        ...storeState.ariaLabel !== void 0 ? { "aria-label": storeState.ariaLabel } : {},
-        ...storeState.selected !== void 0 ? { "aria-pressed": storeState.selected ? "true" : "false" } : {},
-        ...storeState.pending ? { "aria-busy": "true" } : {},
-        ...storeState.pending || storeState.disabled && storeState.focusableWhenDisabled ? { "aria-disabled": "true" } : {},
-        ...storeState.disabled ? { "data-disabled": "" } : {},
-        ...storeState.pending ? { "data-pending": "" } : {},
-        ...storeState.selected === true ? { "data-selected": "" } : {},
-        ...storeState.label.length === 0 && !storeState.hasTrailing ? { "data-icon-only": "" } : {}
+      attrs: (s) => ({
+        ...s.ariaLabel !== void 0 ? { "aria-label": s.ariaLabel } : {},
+        ...s.selected !== void 0 ? { "aria-pressed": s.selected ? "true" : "false" } : {},
+        ...s.pending ? { "aria-busy": "true", "data-pending": "" } : {},
+        ...s.pending || s.disabled && s.focusableWhenDisabled ? { "aria-disabled": "true" } : {},
+        ...s.disabled ? { "data-disabled": "" } : {},
+        ...s.selected === true ? { "data-selected": "" } : {},
+        ...s.label.length === 0 && !s.hasTrailing ? { "data-icon-only": "" } : {}
       }),
       press: ({ api }, event) => {
         api.press(event);
@@ -17297,21 +17163,21 @@ var buttonPrimitive = definePrimitive({
     }),
     leading: slot({
       role: "presentation",
-      present: (storeState) => storeState.hasLeading,
+      present: (s) => s.hasLeading,
       state: projectButtonPartState
     }),
     label: slot({
-      present: (storeState) => storeState.label.length > 0,
+      present: (s) => s.label.length > 0,
       state: projectButtonPartState
     }),
     trailing: slot({
       role: "presentation",
-      present: (storeState) => storeState.hasTrailing,
+      present: (s) => s.hasTrailing,
       state: projectButtonPartState
     }),
     spinner: slot({
       role: "presentation",
-      present: (storeState) => storeState.pending && !storeState.hasLeading || !storeState.hasLeading && storeState.reservePendingSpace,
+      present: (s) => s.pending && !s.hasLeading || !s.hasLeading && s.reservePendingSpace,
       state: projectButtonPartState
     })
   }),
@@ -17321,115 +17187,90 @@ var buttonPrimitive = definePrimitive({
 });
 function renderButton(context, options) {
   const env = resolveRenderEnvironment(context);
-  const hasLeading = options.leadingZone !== void 0 && options.leadingZone !== null ? true : options.leadingIcon !== void 0 || options.leadingText !== void 0;
-  const hasTrailing = options.trailingZone !== void 0 && options.trailingZone !== null ? true : options.trailingIcon !== void 0 || options.trailingText !== void 0;
-  const primitiveOpts = {
-    id: options.id,
-    label: options.label,
-    ariaLabel: options.ariaLabel,
-    selected: options.selected,
-    disabled: options.disabled,
-    focusableWhenDisabled: options.focusableWhenDisabled,
-    hasLeading,
-    hasTrailing,
-    reservePendingSpace: options.reservePendingSpace,
-    onPress: options.onPress,
-    controller: options.controller
-  };
-  const instance = options.instance ?? (env.host !== void 0 ? env.host.use(buttonPrimitive, primitiveOpts) : buttonPrimitive.create(primitiveOpts));
-  if (options.instance !== void 0) {
-    instance.setOptions(primitiveOpts);
-  }
-  instance.beginRenderPass();
+  const hasLeading = options.leadingZone !== void 0 && options.leadingZone !== null || options.leadingIcon !== void 0 || options.leadingText !== void 0;
+  const hasTrailing = options.trailingZone !== void 0 && options.trailingZone !== null || options.trailingIcon !== void 0 || options.trailingText !== void 0;
+  const instance = mountPrimitive(
+    buttonPrimitive,
+    {
+      id: options.id,
+      label: options.label,
+      ariaLabel: options.ariaLabel,
+      selected: options.selected,
+      disabled: options.disabled,
+      focusableWhenDisabled: options.focusableWhenDisabled,
+      hasLeading,
+      hasTrailing,
+      reservePendingSpace: options.reservePendingSpace,
+      onPress: options.onPress,
+      controller: options.controller
+    },
+    env,
+    options.instance
+  );
   const effectiveDensity = options.density ?? env.density;
   const iconSize = resolveIconDimension(env.tokens, options.size, effectiveDensity);
-  const genericInstance = instance;
   const isPending = instance.getState().pending;
-  const spinnerStyle = resolvePartStyle(
-    env.skin,
-    env.tokens,
-    {
-      component: "button",
-      part: "spinner",
-      variant: options.variant,
-      tone: options.tone,
-      density: effectiveDensity,
-      size: options.size,
-      states: isPending ? ["busy"] : []
-    },
-    NEUTRAL_SKIN
-  );
-  const pendingNode = isPending ? renderSkinPendingIndicator(spinnerStyle, env.tokens, env.reducedMotion) : null;
-  const spinnerPart = instance.part("spinner");
+  const shared = {
+    instance,
+    context,
+    variant: options.variant,
+    tone: options.tone,
+    density: options.density,
+    size: options.size
+  };
+  const pendingMark = isPending ? renderSlotPendingMark(env, {
+    component: "button",
+    part: "spinner",
+    variant: options.variant,
+    tone: options.tone,
+    density: effectiveDensity,
+    size: options.size,
+    states: ["busy"]
+  }) : null;
   const spinnerEl = renderPart({
-    instance: genericInstance,
-    part: spinnerPart,
-    context,
+    ...shared,
+    part: instance.part("spinner"),
     container: "row",
-    variant: options.variant,
-    tone: options.tone,
-    density: options.density,
-    size: options.size,
-    children: pendingNode !== null ? [pendingNode] : []
+    children: pendingMark !== null ? [pendingMark] : []
   });
-  const leadingContent = isPending && hasLeading && pendingNode !== null ? pendingNode : options.leadingZone ?? (options.leadingIcon !== void 0 ? svg11(options.leadingIcon).size(iconSize) : options.leadingText);
+  const leadingContent = isPending && hasLeading && pendingMark !== null ? pendingMark : options.leadingZone ?? (options.leadingIcon !== void 0 ? svg11(options.leadingIcon).size(iconSize) : options.leadingText);
   const leadingEl = renderPart({
-    instance: genericInstance,
+    ...shared,
     part: instance.part("leading"),
-    context,
     container: "row",
-    variant: options.variant,
-    tone: options.tone,
-    density: options.density,
-    size: options.size,
     children: leadingContent !== void 0 ? [leadingContent] : []
   });
   const labelEl = renderPart({
-    instance: genericInstance,
+    ...shared,
     part: instance.part("label"),
-    context,
-    variant: options.variant,
-    tone: options.tone,
-    density: options.density,
-    size: options.size,
     children: options.label !== void 0 ? [options.label] : []
   });
   const trailingContent = options.trailingZone ?? (options.trailingIcon !== void 0 ? svg11(options.trailingIcon).size(iconSize) : options.trailingText);
   const trailingEl = renderPart({
-    instance: genericInstance,
+    ...shared,
     part: instance.part("trailing"),
-    context,
     container: "row",
-    variant: options.variant,
-    tone: options.tone,
-    density: options.density,
-    size: options.size,
     children: trailingContent !== void 0 ? [trailingContent] : []
   });
   const rootEl = renderPart({
-    instance: genericInstance,
+    ...shared,
     part: instance.part("root"),
-    context,
     container: "row",
-    variant: options.variant,
-    tone: options.tone,
-    density: options.density,
-    size: options.size,
     focused: options.focused,
     tooltip: options.tooltip,
     children: [leadingEl, labelEl, trailingEl, spinnerEl]
   });
   return rootEl ?? div68().id(options.id);
 }
-function projectButtonPartState(storeState) {
+function projectButtonPartState(s) {
   return {
-    disabled: storeState.disabled,
-    focusableWhenDisabled: storeState.focusableWhenDisabled,
-    pending: storeState.pending,
-    selected: storeState.selected === true,
-    iconOnly: storeState.label.length === 0 && !storeState.hasTrailing,
-    hasError: storeState.error !== null,
-    pressCount: storeState.pressCount
+    disabled: s.disabled,
+    focusableWhenDisabled: s.focusableWhenDisabled,
+    pending: s.pending,
+    selected: s.selected === true,
+    iconOnly: s.label.length === 0 && !s.hasTrailing,
+    hasError: s.error !== null,
+    pressCount: s.pressCount
   };
 }
 function resolveIconDimension(tokens, size, density) {
@@ -17445,10 +17286,7 @@ function resolveIconDimension(tokens, size, density) {
         return tokens.control.iconMd;
     }
   }
-  if (density === "compact") {
-    return tokens.density.compact.glyph;
-  }
-  return tokens.density.regular.glyph;
+  return density === "compact" ? tokens.density.compact.glyph : tokens.density.regular.glyph;
 }
 
 // src/lib/simian-herdr-ui/components/button/scene.ts
@@ -17716,13 +17554,13 @@ var switchPrimitive = definePrimitive({
     pending: options.pending === true
   }),
   api: (context) => {
-    const toggleBehavior = createToggle(context);
+    const toggle = createToggle(context);
     return {
-      getChecked: toggleBehavior.getChecked,
-      isChecked: toggleBehavior.isChecked,
-      setChecked: toggleBehavior.setChecked,
-      toggle: toggleBehavior.toggle,
-      reset: toggleBehavior.reset
+      getChecked: toggle.getChecked,
+      isChecked: toggle.isChecked,
+      setChecked: toggle.setChecked,
+      toggle: toggle.toggle,
+      reset: toggle.reset
     };
   },
   slots: (slot) => ({
@@ -17730,14 +17568,14 @@ var switchPrimitive = definePrimitive({
       role: "switch",
       focus: "tab-stop",
       state: projectSwitchPartState,
-      attrs: (storeState) => ({
-        "aria-checked": formatAriaChecked(storeState.checked),
-        ...storeState.ariaLabel !== void 0 ? { "aria-label": storeState.ariaLabel } : {},
-        ...storeState.disabled ? { "aria-disabled": "true", "data-disabled": "" } : {},
-        ...storeState.readOnly ? { "aria-readonly": "true", "data-readonly": "" } : {},
-        ...storeState.required ? { "aria-required": "true", "data-required": "" } : {},
-        ...storeState.pending ? { "aria-busy": "true", "data-pending": "" } : {},
-        "data-state": storeState.checked ? "checked" : "unchecked"
+      attrs: (s) => ({
+        "aria-checked": formatAriaChecked(s.checked),
+        ...s.ariaLabel !== void 0 ? { "aria-label": s.ariaLabel } : {},
+        ...s.disabled ? { "aria-disabled": "true", "data-disabled": "" } : {},
+        ...s.readOnly ? { "aria-readonly": "true", "data-readonly": "" } : {},
+        ...s.required ? { "aria-required": "true", "data-required": "" } : {},
+        ...s.pending ? { "aria-busy": "true", "data-pending": "" } : {},
+        "data-state": s.checked ? "checked" : "unchecked"
       }),
       press: ({ api }, event) => {
         api.toggle({ reason: "press", source: event?.source });
@@ -17746,28 +17584,24 @@ var switchPrimitive = definePrimitive({
     track: slot({
       role: "presentation",
       state: projectSwitchPartState,
-      attrs: (storeState) => ({
-        "data-state": storeState.checked ? "checked" : "unchecked"
-      })
+      attrs: (s) => ({ "data-state": s.checked ? "checked" : "unchecked" })
     }),
     thumb: slot({
       role: "presentation",
       state: projectSwitchPartState,
-      attrs: (storeState) => ({
-        "data-state": storeState.checked ? "checked" : "unchecked"
-      })
+      attrs: (s) => ({ "data-state": s.checked ? "checked" : "unchecked" })
     }),
     label: slot({
-      present: (storeState) => storeState.label.length > 0,
+      present: (s) => s.label.length > 0,
       state: projectSwitchPartState
     }),
     description: slot({
-      present: (storeState) => storeState.description.length > 0,
+      present: (s) => s.description.length > 0,
       state: projectSwitchPartState
     }),
     spinner: slot({
       role: "presentation",
-      present: (storeState) => storeState.pending,
+      present: (s) => s.pending,
       state: projectSwitchPartState
     })
   }),
@@ -17777,106 +17611,67 @@ var switchPrimitive = definePrimitive({
 });
 function renderSwitch(context, options) {
   const env = resolveRenderEnvironment(context);
-  const primitiveOpts = {
-    id: options.id,
-    ...options.checked !== void 0 ? { checked: options.checked } : {},
-    ...options.defaultChecked !== void 0 ? { defaultChecked: options.defaultChecked } : {},
-    onCheckedChange: options.onCheckedChange,
-    disabled: options.disabled,
-    readOnly: options.readOnly,
-    required: options.required,
-    pending: options.pending,
-    label: options.label,
-    description: options.description,
-    ariaLabel: options.ariaLabel,
-    controller: options.controller
-  };
-  const instance = options.instance ?? (env.host !== void 0 ? env.host.use(switchPrimitive, primitiveOpts) : switchPrimitive.create(primitiveOpts));
-  if (options.instance !== void 0) {
-    instance.setOptions(primitiveOpts);
-  }
-  instance.beginRenderPass();
-  const genericInstance = instance;
-  const effectiveDensity = options.density ?? env.density;
-  const thumbEl = renderPart({
-    instance: genericInstance,
-    part: instance.part("thumb"),
+  const instance = mountPrimitive(
+    switchPrimitive,
+    {
+      id: options.id,
+      ...options.checked !== void 0 ? { checked: options.checked } : {},
+      ...options.defaultChecked !== void 0 ? { defaultChecked: options.defaultChecked } : {},
+      onCheckedChange: options.onCheckedChange,
+      disabled: options.disabled,
+      readOnly: options.readOnly,
+      required: options.required,
+      pending: options.pending,
+      label: options.label,
+      description: options.description,
+      ariaLabel: options.ariaLabel,
+      controller: options.controller
+    },
+    env,
+    options.instance
+  );
+  const shared = {
+    instance,
     context,
     tone: options.tone,
     density: options.density,
     size: options.size
-  });
-  const trackEl = renderPart({
-    instance: genericInstance,
-    part: instance.part("track"),
-    context,
-    tone: options.tone,
-    density: options.density,
-    size: options.size,
-    children: [thumbEl]
-  });
+  };
+  const thumbEl = renderPart({ ...shared, part: instance.part("thumb") });
+  const trackEl = renderPart({ ...shared, part: instance.part("track"), children: [thumbEl] });
   const labelEl = renderPart({
-    instance: genericInstance,
+    ...shared,
     part: instance.part("label"),
-    context,
-    tone: options.tone,
-    density: options.density,
-    size: options.size,
     children: options.label !== void 0 ? [options.label] : []
   });
   const descEl = renderPart({
-    instance: genericInstance,
+    ...shared,
     part: instance.part("description"),
-    context,
-    tone: options.tone,
-    density: options.density,
-    size: options.size,
     children: options.description !== void 0 ? [options.description] : []
   });
-  const textColumn = labelEl !== null && descEl !== null ? v_flex46().gap(env.tokens.space.s2).children([labelEl, descEl]) : labelEl ?? descEl;
-  const spinnerStyle = resolvePartStyle(
-    env.skin,
-    env.tokens,
-    {
-      component: "switch",
-      part: "spinner",
-      tone: options.tone,
-      density: effectiveDensity,
-      size: options.size,
-      states: options.pending === true ? ["busy"] : []
-    },
-    NEUTRAL_SKIN
-  );
   const spinnerEl = renderPart({
-    instance: genericInstance,
+    ...shared,
     part: instance.part("spinner"),
-    context,
-    tone: options.tone,
-    density: options.density,
-    size: options.size,
-    children: [renderSkinPendingIndicator(spinnerStyle, env.tokens, env.reducedMotion)]
+    pendingIndicator: true
   });
+  const textColumn = labelEl !== null && descEl !== null ? v_flex46().gap(env.tokens.space.s2).children([labelEl, descEl]) : labelEl ?? descEl;
   const rootEl = renderPart({
-    instance: genericInstance,
+    ...shared,
     part: instance.part("root"),
-    context,
     container: "row",
-    tone: options.tone,
-    density: options.density,
-    size: options.size,
     focused: options.focused,
     tooltip: options.tooltip,
     children: [trackEl, textColumn, spinnerEl]
   });
   return rootEl ?? div69().id(options.id);
 }
-function projectSwitchPartState(storeState) {
+function projectSwitchPartState(s) {
   return {
-    checked: storeState.checked,
-    disabled: storeState.disabled,
-    readOnly: storeState.readOnly,
-    required: storeState.required,
-    pending: storeState.pending
+    checked: s.checked,
+    disabled: s.disabled,
+    readOnly: s.readOnly,
+    required: s.required,
+    pending: s.pending
   };
 }
 

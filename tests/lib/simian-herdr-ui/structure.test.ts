@@ -109,9 +109,10 @@ describe('simian-herdr-ui architecture and catalogue invariants', () => {
     expect(offenders).toEqual([]);
   });
 
-  test('behaviors/, define-primitive.ts, roles.ts, and store.ts are pure TypeScript with zero host or UI-layer imports', () => {
+  test('behaviors/, primitive-types.ts, define-primitive.ts, roles.ts, and store.ts are pure TypeScript with zero host or UI-layer imports', () => {
     const isPureFile = (rel: string): boolean =>
       rel.startsWith('behaviors/') ||
+      rel === 'primitive-types.ts' ||
       rel === 'define-primitive.ts' ||
       rel === 'roles.ts' ||
       rel === 'store.ts';
