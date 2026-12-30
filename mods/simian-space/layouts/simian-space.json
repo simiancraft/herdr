@@ -92,6 +92,17 @@
       ]
     },
     {
+      "id": "map",
+      "type": "block",
+      "size": {
+        "weight": 1
+      },
+      "min": 640,
+      "content": {
+        "mod": "simian-space"
+      }
+    },
+    {
       "id": "conversation",
       "type": "column",
       "size": {
@@ -139,62 +150,49 @@
                 "height": 32
               }
             }
-          },
-          "size": {
-            "weight": 2
           }
-        },
-        {
-          "id": "panel",
-          "type": "column",
-          "hidden": true,
-          "size": {
-            "weight": 1
-          },
-          "min": 120,
-          "children": [
-            {
-              "id": "panel-body",
-              "type": "stack",
-              "active": "files",
-              "children": [
-                {
-                  "id": "files",
-                  "type": "block",
-                  "content": {
-                    "mod": "files",
-                    "props": {
-                      "bare": true
-                    }
-                  }
-                },
-                {
-                  "id": "changes",
-                  "type": "block",
-                  "content": {
-                    "mod": "changes",
-                    "props": {
-                      "bare": true
-                    }
-                  }
-                }
-              ]
-            }
-          ],
-          "padding": [1, 0]
         }
       ]
     },
     {
-      "id": "map",
-      "type": "block",
+      "id": "panel",
+      "type": "column",
+      "hidden": true,
       "size": {
-        "weight": 1
+        "px": 368
       },
-      "min": 640,
-      "content": {
-        "mod": "simian-space"
-      }
+      "min": 280,
+      "max": 900,
+      "children": [
+        {
+          "id": "panel-body",
+          "type": "stack",
+          "active": "files",
+          "children": [
+            {
+              "id": "files",
+              "type": "block",
+              "content": {
+                "mod": "files",
+                "props": {
+                  "bare": true
+                }
+              }
+            },
+            {
+              "id": "changes",
+              "type": "block",
+              "content": {
+                "mod": "changes",
+                "props": {
+                  "bare": true
+                }
+              }
+            }
+          ]
+        }
+      ],
+      "padding": [1, 0]
     }
   ]
 }
