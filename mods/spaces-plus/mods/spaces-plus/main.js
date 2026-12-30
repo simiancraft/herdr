@@ -1199,18 +1199,20 @@ function parseRawAgentAddress(entry) {
   }
   return address;
 }
-function isTerminalLiveInInput(address, rawTerminals, rawAgents) {
+function classifyTerminalInInput(address, rawTerminals, rawAgents) {
   for (const term of rawTerminals) {
     if (term.address === address) {
-      return isLiveTerminalState(term.state);
+      if (isLiveTerminalState(term.state)) return "live";
+      if (term.state === "finished") return "finished";
+      return "unrecognized-state";
     }
   }
   for (const agent of rawAgents) {
     if (agent.address === address) {
-      return true;
+      return "live";
     }
   }
-  return false;
+  return "not-listed";
 }
 function parseStringArray2(value) {
   if (!Array.isArray(value)) return [];
@@ -1960,6 +1962,13 @@ var HTTP_URL_PREFIX = /^https?:\/\//i;
 var ERROR_PIN_UNAVAILABLE = "Pinned state unavailable for this terminal";
 var ERROR_INVALID_URL = "URL must start with http:// or https://";
 var ERROR_TERMINAL_NOT_RUNNING = "This terminal is no longer running.";
+var ERROR_TERMINAL_STATE_UNRECOGNIZED = "Terminal state unrecognized. Nothing ran.";
+var ERROR_TERMINAL_NOT_LISTED = "Herdr no longer lists this terminal.";
+var PRECHECK_ERROR_MESSAGE = {
+  finished: ERROR_TERMINAL_NOT_RUNNING,
+  "unrecognized-state": ERROR_TERMINAL_STATE_UNRECOGNIZED,
+  "not-listed": ERROR_TERMINAL_NOT_LISTED
+};
 function errorMessage(err) {
   if (err instanceof Error && err.message.length > 0) return err.message;
   if (typeof err === "string" && err.length > 0) return err;
@@ -1970,7 +1979,7 @@ function closeIfPresent(overlayId, closeFn) {
     closeFn(overlayId);
   }
 }
-function isTerminalRunning(address, readTerminals, readAgents) {
+function checkTerminalStatus(address, readTerminals, readAgents) {
   const parsedTerminals = [];
   let seenInTerminals = false;
   for (const entry of readTerminals()) {
@@ -1983,7 +1992,7 @@ function isTerminalRunning(address, readTerminals, readAgents) {
     }
   }
   if (seenInTerminals) {
-    return isTerminalLiveInInput(address, parsedTerminals, []);
+    return classifyTerminalInInput(address, parsedTerminals, []);
   }
   const parsedAgents = [];
   for (const entry of readAgents()) {
@@ -1992,10 +2001,15 @@ function isTerminalRunning(address, readTerminals, readAgents) {
       parsedAgents.push({ address: addr });
     }
   }
-  return isTerminalLiveInInput(address, parsedTerminals, parsedAgents);
+  return classifyTerminalInInput(address, parsedTerminals, parsedAgents);
 }
-function terminalNotRunningResult() {
-  return { data: null, error: ERROR_TERMINAL_NOT_RUNNING, standalone: true };
+function precheckFailureResult(reason) {
+  return {
+    data: null,
+    error: PRECHECK_ERROR_MESSAGE[reason],
+    standalone: true,
+    precheckFailure: reason
+  };
 }
 function formatCommandErrorNotice(actionLabel, result) {
   if (result.error === null) return null;
@@ -2014,8 +2028,13 @@ function closeModOverlay(overlayId, deps) {
 }
 function peekTerminal(body, overlayId, deps) {
   try {
-    if (!isTerminalRunning(body.address, deps?.terminals ?? terminals, deps?.agents ?? agents)) {
-      return terminalNotRunningResult();
+    const status = checkTerminalStatus(
+      body.address,
+      deps?.terminals ?? terminals,
+      deps?.agents ?? agents
+    );
+    if (status !== "live") {
+      return precheckFailureResult(status);
     }
     (deps?.run ?? run)("terminal.peek", { terminal: body.address });
     closeIfPresent(overlayId, deps?.closeOverlay ?? closeOverlay);
@@ -2026,8 +2045,13 @@ function peekTerminal(body, overlayId, deps) {
 }
 function assistTerminal(body, overlayId, viewport, deps) {
   try {
-    if (!isTerminalRunning(body.address, deps?.terminals ?? terminals, deps?.agents ?? agents)) {
-      return terminalNotRunningResult();
+    const status = checkTerminalStatus(
+      body.address,
+      deps?.terminals ?? terminals,
+      deps?.agents ?? agents
+    );
+    if (status !== "live") {
+      return precheckFailureResult(status);
     }
     const { width, height } = computeAssistOverlaySize(viewport);
     (deps?.openOverlay ?? openOverlay)({
@@ -2058,8 +2082,13 @@ function assistTerminal(body, overlayId, viewport, deps) {
 }
 function focusTerminal(body, overlayId, deps) {
   try {
-    if (!isTerminalRunning(body.address, deps?.terminals ?? terminals, deps?.agents ?? agents)) {
-      return terminalNotRunningResult();
+    const status = checkTerminalStatus(
+      body.address,
+      deps?.terminals ?? terminals,
+      deps?.agents ?? agents
+    );
+    if (status !== "live") {
+      return precheckFailureResult(status);
     }
     const runFn = deps?.run ?? run;
     if (body.paneId !== null) {
@@ -2078,8 +2107,13 @@ function pinTerminal(body, deps) {
     return { data: null, error: ERROR_PIN_UNAVAILABLE };
   }
   try {
-    if (!isTerminalRunning(body.address, deps?.terminals ?? terminals, deps?.agents ?? agents)) {
-      return terminalNotRunningResult();
+    const status = checkTerminalStatus(
+      body.address,
+      deps?.terminals ?? terminals,
+      deps?.agents ?? agents
+    );
+    if (status !== "live") {
+      return precheckFailureResult(status);
     }
     (deps?.run ?? run)("terminal.pin", { terminal: body.address, pinned: !body.pinned });
     return { data: true, error: null };

@@ -98,29 +98,33 @@ export function parseRawAgentAddress(entry: unknown): string | null {
   return address;
 }
 
+export type TerminalPrecheckStatus = 'live' | 'finished' | 'unrecognized-state' | 'not-listed';
+
 /**
- * Single source of truth for whether `address` is still running under the same rule as
- * `buildLiveSnapshot`:
- * - If `terminals` lists `address`: running iff its first entry is `'live'`.
- * - If `terminals` does not list `address`: running iff `agents` still lists `address`
- *   (the defensive fallback path).
+ * Classifies `address` under the same store precedence as `buildLiveSnapshot`:
+ * - If `terminals` lists `address`: first matching entry decides (`'live'`, `'finished'`,
+ *   or `'unrecognized-state'` for missing/unfamiliar state words).
+ * - If `terminals` does not list `address`: `'live'` if `agents` still lists `address`
+ *   (the defensive fallback path), otherwise `'not-listed'`.
  */
-export function isTerminalLiveInInput(
+export function classifyTerminalInInput(
   address: string,
   rawTerminals: readonly Pick<RawTerminal, 'address' | 'state'>[],
   rawAgents: readonly Pick<RawAgent, 'address'>[],
-): boolean {
+): TerminalPrecheckStatus {
   for (const term of rawTerminals) {
     if (term.address === address) {
-      return isLiveTerminalState(term.state);
+      if (isLiveTerminalState(term.state)) return 'live';
+      if (term.state === 'finished') return 'finished';
+      return 'unrecognized-state';
     }
   }
   for (const agent of rawAgents) {
     if (agent.address === address) {
-      return true;
+      return 'live';
     }
   }
-  return false;
+  return 'not-listed';
 }
 
 function parseStringArray(value: unknown): string[] {

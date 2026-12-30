@@ -6,14 +6,19 @@
 
 import { agents, closeOverlay, openOverlay, run, terminals } from 'herdr';
 import { computeAssistOverlaySize } from '../model/geometry.ts';
-import { isTerminalLiveInInput, parseRawAgentAddress, parseRawTerminal } from '../model/live.ts';
+import type { TerminalPrecheckStatus } from '../model/live.ts';
+import { classifyTerminalInInput, parseRawAgentAddress, parseRawTerminal } from '../model/live.ts';
 import type { Body, RawTerminal } from '../model/types.ts';
+
+type TerminalPrecheckFailure = Exclude<TerminalPrecheckStatus, 'live'>;
 
 interface CommandResult<T = boolean> {
   data: T | null;
   error: string | null;
   /** When true, `error` is a standalone user-facing sentence shown without an action prefix. */
   standalone?: boolean;
+  /** Which of the three pre-check refusal states prevented the command from running. */
+  precheckFailure?: TerminalPrecheckFailure;
 }
 
 export interface CommandDeps {
@@ -28,6 +33,14 @@ const HTTP_URL_PREFIX = /^https?:\/\//i;
 const ERROR_PIN_UNAVAILABLE = 'Pinned state unavailable for this terminal';
 const ERROR_INVALID_URL = 'URL must start with http:// or https://';
 export const ERROR_TERMINAL_NOT_RUNNING = 'This terminal is no longer running.';
+export const ERROR_TERMINAL_STATE_UNRECOGNIZED = 'Terminal state unrecognized. Nothing ran.';
+export const ERROR_TERMINAL_NOT_LISTED = 'Herdr no longer lists this terminal.';
+
+const PRECHECK_ERROR_MESSAGE: Record<TerminalPrecheckFailure, string> = {
+  finished: ERROR_TERMINAL_NOT_RUNNING,
+  'unrecognized-state': ERROR_TERMINAL_STATE_UNRECOGNIZED,
+  'not-listed': ERROR_TERMINAL_NOT_LISTED,
+};
 
 function errorMessage(err: unknown): string {
   if (err instanceof Error && err.message.length > 0) return err.message;
@@ -43,13 +56,13 @@ function closeIfPresent(overlayId: string | null, closeFn: typeof closeOverlay):
 
 /**
  * Reads `terminals()` once (and `agents()` at most once when `address` is absent from `terminals()`)
- * and applies `isTerminalLiveInInput` so the pre-check matches `buildLiveSnapshot`'s exact rule.
+ * and classifies `address` via `classifyTerminalInInput`.
  */
-function isTerminalRunning(
+function checkTerminalStatus(
   address: string,
   readTerminals: () => readonly unknown[],
   readAgents: () => readonly unknown[],
-): boolean {
+): TerminalPrecheckStatus {
   const parsedTerminals: RawTerminal[] = [];
   let seenInTerminals = false;
   for (const entry of readTerminals()) {
@@ -62,7 +75,7 @@ function isTerminalRunning(
     }
   }
   if (seenInTerminals) {
-    return isTerminalLiveInInput(address, parsedTerminals, []);
+    return classifyTerminalInInput(address, parsedTerminals, []);
   }
   const parsedAgents: { address: string }[] = [];
   for (const entry of readAgents()) {
@@ -71,11 +84,16 @@ function isTerminalRunning(
       parsedAgents.push({ address: addr });
     }
   }
-  return isTerminalLiveInInput(address, parsedTerminals, parsedAgents);
+  return classifyTerminalInInput(address, parsedTerminals, parsedAgents);
 }
 
-function terminalNotRunningResult(): CommandResult {
-  return { data: null, error: ERROR_TERMINAL_NOT_RUNNING, standalone: true };
+function precheckFailureResult(reason: TerminalPrecheckFailure): CommandResult {
+  return {
+    data: null,
+    error: PRECHECK_ERROR_MESSAGE[reason],
+    standalone: true,
+    precheckFailure: reason,
+  };
 }
 
 /**
@@ -111,8 +129,13 @@ export function peekTerminal(
   deps?: CommandDeps,
 ): CommandResult {
   try {
-    if (!isTerminalRunning(body.address, deps?.terminals ?? terminals, deps?.agents ?? agents)) {
-      return terminalNotRunningResult();
+    const status = checkTerminalStatus(
+      body.address,
+      deps?.terminals ?? terminals,
+      deps?.agents ?? agents,
+    );
+    if (status !== 'live') {
+      return precheckFailureResult(status);
     }
     (deps?.run ?? run)('terminal.peek', { terminal: body.address });
     closeIfPresent(overlayId, deps?.closeOverlay ?? closeOverlay);
@@ -130,8 +153,13 @@ export function assistTerminal(
   deps?: CommandDeps,
 ): CommandResult {
   try {
-    if (!isTerminalRunning(body.address, deps?.terminals ?? terminals, deps?.agents ?? agents)) {
-      return terminalNotRunningResult();
+    const status = checkTerminalStatus(
+      body.address,
+      deps?.terminals ?? terminals,
+      deps?.agents ?? agents,
+    );
+    if (status !== 'live') {
+      return precheckFailureResult(status);
     }
     const { width, height } = computeAssistOverlaySize(viewport);
     (deps?.openOverlay ?? openOverlay)({
@@ -168,8 +196,13 @@ export function focusTerminal(
   deps?: CommandDeps,
 ): CommandResult {
   try {
-    if (!isTerminalRunning(body.address, deps?.terminals ?? terminals, deps?.agents ?? agents)) {
-      return terminalNotRunningResult();
+    const status = checkTerminalStatus(
+      body.address,
+      deps?.terminals ?? terminals,
+      deps?.agents ?? agents,
+    );
+    if (status !== 'live') {
+      return precheckFailureResult(status);
     }
     const runFn = deps?.run ?? run;
     if (body.paneId !== null) {
@@ -193,8 +226,13 @@ export function pinTerminal(
     return { data: null, error: ERROR_PIN_UNAVAILABLE };
   }
   try {
-    if (!isTerminalRunning(body.address, deps?.terminals ?? terminals, deps?.agents ?? agents)) {
-      return terminalNotRunningResult();
+    const status = checkTerminalStatus(
+      body.address,
+      deps?.terminals ?? terminals,
+      deps?.agents ?? agents,
+    );
+    if (status !== 'live') {
+      return precheckFailureResult(status);
     }
     (deps?.run ?? run)('terminal.pin', { terminal: body.address, pinned: !body.pinned });
     return { data: true, error: null };

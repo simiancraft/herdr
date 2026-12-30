@@ -2,8 +2,8 @@ import { describe, expect, test } from 'bun:test';
 import { formatSystemWorkingPill } from '../../../src/mods/spaces-plus/model/format.ts';
 import {
   buildLiveSnapshot,
+  classifyTerminalInInput,
   extractModelFromArgv,
-  isTerminalLiveInInput,
   parseRawTerminal,
 } from '../../../src/mods/spaces-plus/model/live.ts';
 import {
@@ -1932,7 +1932,7 @@ describe('buildLiveSnapshot', () => {
     expect(snap.events[snap.events.length - 1]?.bodyId).toBe('planet:t0');
   });
 
-  test('Review 8 step 8: isTerminalLiveInInput agrees with buildLiveSnapshot across live, finished-with-agent, fallback-agent, and absent addresses', () => {
+  test('Review 9 step 3: classifyTerminalInInput distinguishes live, finished, unrecognized-state, and not-listed and agrees with buildLiveSnapshot', () => {
     const input = makeInput({
       machines: [{ name: null, layout: 'ready' }],
       spaces: [makeSpace({ id: 'sp-a', name: 'Alpha', machine: null, active: true })],
@@ -1966,8 +1966,16 @@ describe('buildLiveSnapshot', () => {
     const snap = buildLiveSnapshot(input, NOW);
     const bodyAddresses = new Set(snap.bodies.map((b) => b.address));
 
+    expect(classifyTerminalInInput('t-live', input.terminals, input.agents)).toBe('live');
+    expect(classifyTerminalInInput('t-finished', input.terminals, input.agents)).toBe('finished');
+    expect(classifyTerminalInInput('t-unknown-state', input.terminals, input.agents)).toBe(
+      'unrecognized-state',
+    );
+    expect(classifyTerminalInInput('t-fallback', input.terminals, input.agents)).toBe('live');
+    expect(classifyTerminalInInput('t-absent', input.terminals, input.agents)).toBe('not-listed');
+
     for (const addr of ['t-live', 't-finished', 't-unknown-state', 't-fallback', 't-absent']) {
-      expect(isTerminalLiveInInput(addr, input.terminals, input.agents)).toBe(
+      expect(classifyTerminalInInput(addr, input.terminals, input.agents) === 'live').toBe(
         bodyAddresses.has(addr),
       );
     }

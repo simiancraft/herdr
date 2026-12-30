@@ -35,7 +35,9 @@ await mock.module('herdr', () => ({
 const {
   assistTerminal,
   closeModOverlay,
+  ERROR_TERMINAL_NOT_LISTED,
   ERROR_TERMINAL_NOT_RUNNING,
+  ERROR_TERMINAL_STATE_UNRECOGNIZED,
   focusTerminal,
   formatCommandErrorNotice,
   openExternalUrl,
@@ -1405,7 +1407,7 @@ describe('io/commands overlay failure ordering', () => {
     expect(closedOnFailure).toEqual([]);
   });
 
-  test('Review 8 step 8 (M1): live-terminal pre-check mirrors buildLiveSnapshot (terminals() live, fallback agents()-only, finished beats agents(), absent from both)', () => {
+  test('Review 9 step 3 (S2): pre-check distinguishes finished, unrecognized/missing state, and not-listed with exact standalone sentences, precheckFailure tag, and zero calls across all four actions', () => {
     const calls: string[] = [];
     let terminalReads = 0;
     let agentReads = 0;
@@ -1435,71 +1437,115 @@ describe('io/commands overlay failure ordering', () => {
       },
     });
 
-    // Absent from BOTH terminals() and agents(): refused with zero command/close calls
-    const missingDeps = makeCheckedDeps(
+    expect(ERROR_TERMINAL_NOT_RUNNING).toBe('This terminal is no longer running.');
+    expect(ERROR_TERMINAL_STATE_UNRECOGNIZED).toBe('Terminal state unrecognized. Nothing ran.');
+    expect(ERROR_TERMINAL_NOT_LISTED).toBe('Herdr no longer lists this terminal.');
+
+    // 1. Absent from BOTH terminals() and agents() -> 'not-listed'
+    const notListedDeps = makeCheckedDeps(
       [{ address: 'other/t1', state: 'live' }],
       [{ address: 'other/t1', status: 'working' }],
     );
-    const expectedMissing = {
+    const expectedNotListed = {
       data: null,
-      error: 'This terminal is no longer running.',
+      error: 'Herdr no longer lists this terminal.',
       standalone: true,
+      precheckFailure: 'not-listed' as const,
     };
-    expect(ERROR_TERMINAL_NOT_RUNNING).toBe('This terminal is no longer running.');
 
-    const peekMissing = peekTerminal({ address: 't7' }, 'ov-1', missingDeps);
-    const assistMissing = assistTerminal({ address: 't7' }, 'ov-2', null, missingDeps);
-    const focusPaneMissing = focusTerminal({ address: 't7', paneId: 'p1' }, 'ov-3', missingDeps);
-    const focusPanelessMissing = focusTerminal(
+    const peekNotListed = peekTerminal({ address: 't7' }, 'ov-1', notListedDeps);
+    const assistNotListed = assistTerminal({ address: 't7' }, 'ov-2', null, notListedDeps);
+    const focusPaneNotListed = focusTerminal(
+      { address: 't7', paneId: 'p1' },
+      'ov-3',
+      notListedDeps,
+    );
+    const focusPanelessNotListed = focusTerminal(
       { address: 't7', paneId: null },
       'ov-4',
-      missingDeps,
+      notListedDeps,
     );
-    const pinMissing = pinTerminal({ address: 't7', pinned: false }, missingDeps);
+    const pinNotListed = pinTerminal({ address: 't7', pinned: false }, notListedDeps);
 
-    expect(peekMissing).toEqual(expectedMissing);
-    expect(assistMissing).toEqual(expectedMissing);
-    expect(focusPaneMissing).toEqual(expectedMissing);
-    expect(focusPanelessMissing).toEqual(expectedMissing);
-    expect(pinMissing).toEqual(expectedMissing);
+    expect(peekNotListed).toEqual(expectedNotListed);
+    expect(assistNotListed).toEqual(expectedNotListed);
+    expect(focusPaneNotListed).toEqual(expectedNotListed);
+    expect(focusPanelessNotListed).toEqual(expectedNotListed);
+    expect(pinNotListed).toEqual(expectedNotListed);
     expect(calls).toEqual([]);
     expect(terminalReads).toBe(5);
     expect(agentReads).toBe(5);
 
-    // Standalone notice renders without an action prefix; non-standalone errors keep the action prefix
-    expect(formatCommandErrorNotice('Peek', peekMissing)).toBe(
-      'This terminal is no longer running.',
+    // Standalone notices render verbatim without an action prefix; raw throws keep the prefix
+    expect(formatCommandErrorNotice('Peek', peekNotListed)).toBe(
+      'Herdr no longer lists this terminal.',
     );
-    expect(formatCommandErrorNotice('Assist', assistMissing)).toBe(
-      'This terminal is no longer running.',
-    );
-    expect(formatCommandErrorNotice('Focus', focusPaneMissing)).toBe(
-      'This terminal is no longer running.',
-    );
-    expect(formatCommandErrorNotice('Pin', pinMissing)).toBe('This terminal is no longer running.');
     expect(formatCommandErrorNotice('Peek', { error: 'host error' })).toBe(
       'Peek failed: host error',
     );
     expect(formatCommandErrorNotice('Peek', { error: null })).toBeNull();
 
-    // Listed as finished in terminals() EVEN THOUGH agents() still has it: refused (never revives)
+    // 2. Listed as 'finished' in terminals() EVEN THOUGH agents() still has it -> 'finished'
     terminalReads = 0;
     agentReads = 0;
     const finishedDeps = makeCheckedDeps(
       [{ address: 'vps/t7', state: 'finished' }],
       [{ address: 'vps/t7', status: 'working' }],
     );
-    expect(peekTerminal({ address: 'vps/t7' }, 'ov-5', finishedDeps)).toEqual(expectedMissing);
+    const expectedFinished = {
+      data: null,
+      error: 'This terminal is no longer running.',
+      standalone: true,
+      precheckFailure: 'finished' as const,
+    };
+    expect(peekTerminal({ address: 'vps/t7' }, 'ov-5', finishedDeps)).toEqual(expectedFinished);
     expect(assistTerminal({ address: 'vps/t7' }, 'ov-6', null, finishedDeps)).toEqual(
-      expectedMissing,
+      expectedFinished,
     );
     expect(focusTerminal({ address: 'vps/t7', paneId: 'p1' }, 'ov-7', finishedDeps)).toEqual(
-      expectedMissing,
+      expectedFinished,
     );
-    expect(pinTerminal({ address: 'vps/t7', pinned: true }, finishedDeps)).toEqual(expectedMissing);
+    expect(pinTerminal({ address: 'vps/t7', pinned: true }, finishedDeps)).toEqual(
+      expectedFinished,
+    );
+    expect(formatCommandErrorNotice('Focus', expectedFinished)).toBe(
+      'This terminal is no longer running.',
+    );
     expect(calls).toEqual([]);
     expect(terminalReads).toBe(4);
     expect(agentReads).toBe(0);
+
+    // 3. Listed with an unrecognized state ('suspended') OR missing state key -> 'unrecognized-state'
+    const expectedUnrecognized = {
+      data: null,
+      error: 'Terminal state unrecognized. Nothing ran.',
+      standalone: true,
+      precheckFailure: 'unrecognized-state' as const,
+    };
+    for (const entry of [
+      { address: 't4', state: 'suspended', status: 'working' },
+      { address: 't4', status: 'working' },
+    ]) {
+      terminalReads = 0;
+      agentReads = 0;
+      const unrecDeps = makeCheckedDeps([entry], [{ address: 't4', status: 'working' }]);
+      expect(peekTerminal({ address: 't4' }, 'ov-u1', unrecDeps)).toEqual(expectedUnrecognized);
+      expect(assistTerminal({ address: 't4' }, 'ov-u2', null, unrecDeps)).toEqual(
+        expectedUnrecognized,
+      );
+      expect(focusTerminal({ address: 't4', paneId: 'p1' }, 'ov-u3', unrecDeps)).toEqual(
+        expectedUnrecognized,
+      );
+      expect(pinTerminal({ address: 't4', pinned: false }, unrecDeps)).toEqual(
+        expectedUnrecognized,
+      );
+      expect(formatCommandErrorNotice('Assist', expectedUnrecognized)).toBe(
+        'Terminal state unrecognized. Nothing ran.',
+      );
+      expect(calls).toEqual([]);
+      expect(terminalReads).toBe(4);
+      expect(agentReads).toBe(0);
+    }
 
     // Fallback body present in agents() only (absent from terminals()): command runs normally
     terminalReads = 0;
