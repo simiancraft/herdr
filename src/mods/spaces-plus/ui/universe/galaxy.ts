@@ -448,7 +448,11 @@ function renderSystemSummaryCard(props: UniverseCanvasProps, sys: System): Nativ
                 t.text,
               ),
             )
-            .child(metricPill(t, '◈', workingPill.value, workingPill.label, t.working))
+            .child(
+              metricPill(t, '◈', workingPill.value, workingPill.label, t.working, {
+                secondary: workingPill.secondary,
+              }),
+            )
             .child(
               metricPill(
                 t,

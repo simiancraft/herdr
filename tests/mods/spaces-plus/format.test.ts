@@ -819,20 +819,23 @@ describe('Review 8 step 5 helper subtree tooltip, attention badges, and working 
       secondary: null,
     });
 
-    // System working pill and activity line (Review 9 step 2b)
+    // System working pill and activity line (Review 9 step 2b + 2e two-line Last known)
     expect(formatSystemWorkingPill({ live: 0, lastKnown: 2 })).toEqual({
       value: '2',
-      label: 'working · Last known',
+      label: 'working',
+      secondary: 'Last known',
       text: '2 working · Last known',
     });
     expect(formatSystemWorkingPill({ live: 1, lastKnown: 1 })).toEqual({
       value: '1',
       label: 'working',
+      secondary: null,
       text: '1 working',
     });
     expect(formatSystemWorkingPill({ live: 0, lastKnown: 0 })).toEqual({
       value: '0',
       label: 'working',
+      secondary: null,
       text: '0 working',
     });
 

@@ -387,14 +387,16 @@ export function formatMachineWorkingValue(
 interface SystemWorkingPillText {
   readonly value: string;
   readonly label: string;
+  readonly secondary: string | null;
   readonly text: string;
 }
 
 /**
  * Formats a system's Working pill text from live (non-offline host) and last-known (offline host) counts:
- * - `live > 0` -> `'N working'` (live only)
- * - `live === 0 && lastKnown > 0` -> `'N working · Last known'`
- * - both 0 -> `'0 working'`
+ * - `live > 0` -> `'N working'` (live only, `secondary: null`)
+ * - `live === 0 && lastKnown > 0` -> `'N working'` + `secondary: 'Last known'` (two lines on cards;
+ *   one-line `text: 'N working · Last known'` for the machine inspector activity line)
+ * - both 0 -> `'0 working'` (`secondary: null`)
  */
 export function formatSystemWorkingPill(counts: {
   readonly live: number;
@@ -402,13 +404,18 @@ export function formatSystemWorkingPill(counts: {
 }): SystemWorkingPillText {
   if (counts.live > 0) {
     const value = String(counts.live);
-    return { value, label: 'working', text: `${value} working` };
+    return { value, label: 'working', secondary: null, text: `${value} working` };
   }
   if (counts.lastKnown > 0) {
     const value = String(counts.lastKnown);
-    return { value, label: 'working · Last known', text: `${value} working · Last known` };
+    return {
+      value,
+      label: 'working',
+      secondary: 'Last known',
+      text: `${value} working · Last known`,
+    };
   }
-  return { value: '0', label: 'working', text: '0 working' };
+  return { value: '0', label: 'working', secondary: null, text: '0 working' };
 }
 
 /**

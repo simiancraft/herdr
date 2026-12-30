@@ -841,13 +841,18 @@ function formatMachineWorkingValue(workingCount, connection) {
 function formatSystemWorkingPill(counts) {
   if (counts.live > 0) {
     const value = String(counts.live);
-    return { value, label: "working", text: `${value} working` };
+    return { value, label: "working", secondary: null, text: `${value} working` };
   }
   if (counts.lastKnown > 0) {
     const value = String(counts.lastKnown);
-    return { value, label: "working · Last known", text: `${value} working · Last known` };
+    return {
+      value,
+      label: "working",
+      secondary: "Last known",
+      text: `${value} working · Last known`
+    };
   }
-  return { value: "0", label: "working", text: "0 working" };
+  return { value: "0", label: "working", secondary: null, text: "0 working" };
 }
 function formatSystemActivityLine(opts) {
   if (opts.attentionCount > 0) {
@@ -8032,11 +8037,16 @@ function blockedKindBadge(t, kind) {
   return div().px(6).py(1).border(1).border_color(t.blocked).text_size(10.5).font_semibold().text_color(t.blocked).child(kind.toUpperCase());
 }
 function metricPill(t, glyph, value, label, accent, options) {
-  return h_flex().when(Boolean(options?.id), (el) => el.id(options?.id ?? "")).when(Boolean(options?.tooltip), (el) => el.tooltip(options?.tooltip ?? "")).items_center().gap(4).text_size(12).child(
+  const row = h_flex().items_center().gap(4).text_size(12).child(
     div().text_color(accent ?? t.textDim).child(glyph)
   ).child(
     div().font_semibold().text_color(accent ?? t.text).child(value)
   ).child(div().text_size(11).text_color(t.textDim).child(label));
+  const secondary = options?.secondary ?? null;
+  if (secondary !== null) {
+    return v_flex().when(Boolean(options?.id), (el) => el.id(options?.id ?? "")).when(Boolean(options?.tooltip), (el) => el.tooltip(options?.tooltip ?? "")).gap(1).child(row).child(div().text_size(10).text_color(t.textDim).child(secondary));
+  }
+  return row.when(Boolean(options?.id), (el) => el.id(options?.id ?? "")).when(Boolean(options?.tooltip), (el) => el.tooltip(options?.tooltip ?? ""));
 }
 function contextMeter(t, used, capacity, compact = false) {
   const band = contextBand(used, capacity);
@@ -11169,7 +11179,11 @@ function renderSystemSummaryCard(props2, sys) {
           peers.length === 1 ? "planet" : "planets",
           t.text
         )
-      ).child(metricPill(t, "◈", workingPill.value, workingPill.label, t.working)).child(
+      ).child(
+        metricPill(t, "◈", workingPill.value, workingPill.label, t.working, {
+          secondary: workingPill.secondary
+        })
+      ).child(
         metricPill(
           t,
           "☾",

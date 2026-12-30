@@ -60,18 +60,16 @@ export function blockedKindBadge(t: UiTokens, kind: BlockedKind): NativeElement 
     .child(kind.toUpperCase());
 }
 
-/** Compact aligned metric row (12px value + muted label). */
+/** Compact aligned metric row (12px value + muted label, optional second-line qualifier). */
 export function metricPill(
   t: UiTokens,
   glyph: string,
   value: string,
   label: string,
   accent?: Color,
-  options?: { id?: string; tooltip?: string },
+  options?: { id?: string; tooltip?: string; secondary?: string | null },
 ): NativeElement {
-  return h_flex()
-    .when(Boolean(options?.id), (el) => el.id(options?.id ?? ''))
-    .when(Boolean(options?.tooltip), (el) => el.tooltip(options?.tooltip ?? ''))
+  const row = h_flex()
     .items_center()
     .gap(4)
     .text_size(12)
@@ -87,6 +85,20 @@ export function metricPill(
         .child(value),
     )
     .child(div().text_size(11).text_color(t.textDim).child(label));
+
+  const secondary = options?.secondary ?? null;
+  if (secondary !== null) {
+    return v_flex()
+      .when(Boolean(options?.id), (el) => el.id(options?.id ?? ''))
+      .when(Boolean(options?.tooltip), (el) => el.tooltip(options?.tooltip ?? ''))
+      .gap(1)
+      .child(row)
+      .child(div().text_size(10).text_color(t.textDim).child(secondary));
+  }
+
+  return row
+    .when(Boolean(options?.id), (el) => el.id(options?.id ?? ''))
+    .when(Boolean(options?.tooltip), (el) => el.tooltip(options?.tooltip ?? ''));
 }
 
 /** Segmented context capacity indicator; explicitly renders unknown when capacity is missing. */
