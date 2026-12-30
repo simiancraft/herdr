@@ -5871,11 +5871,16 @@ function phaseToColumn(phaseKey) {
 }
 function indexBlueprintLanes(lanes) {
   const byKey = /* @__PURE__ */ new Map();
+  const byExactLabel = /* @__PURE__ */ new Map();
   const byLabel = /* @__PURE__ */ new Map();
   const byName = /* @__PURE__ */ new Map();
   const byStripped = /* @__PURE__ */ new Map();
   for (const lane of lanes) {
     byKey.set(lane.key, lane);
+    const exactLabel = lane.label.trim();
+    if (exactLabel.length > 0 && !byExactLabel.has(exactLabel)) {
+      byExactLabel.set(exactLabel, lane);
+    }
     const labelKey = normalizeStatusKey(lane.label);
     if (labelKey.length > 0 && !byLabel.has(labelKey)) {
       byLabel.set(labelKey, lane);
@@ -5893,7 +5898,7 @@ function indexBlueprintLanes(lanes) {
       byStripped.set(strippedLabel, lane);
     }
   }
-  return { byKey, byLabel, byName, byStripped };
+  return { byKey, byExactLabel, byLabel, byName, byStripped };
 }
 function matchBlueprintLane(optionName, index, matchedKeys) {
   const normalized = normalizeStatusKey(optionName);
@@ -5962,11 +5967,32 @@ function buildFactorySnapshot(pages, blueprint, fetchedAtMs, options) {
   const boardStationByExactStatus = /* @__PURE__ */ new Map();
   const boardOnlyLabels = [];
   const blueprintOnlyLabels = [];
-  for (const optionName of boardStatusOptions) {
+  const laneByOptionIndex = /* @__PURE__ */ new Map();
+  for (let i = 0; i < boardStatusOptions.length; i += 1) {
+    const optionName = boardStatusOptions[i];
+    if (optionName === void 0) continue;
+    const exactLane = laneIndex.byExactLabel.get(optionName);
+    if (exactLane !== void 0 && !matchedLaneKeys.has(exactLane.key)) {
+      matchedLaneKeys.add(exactLane.key);
+      laneByOptionIndex.set(i, exactLane);
+    }
+  }
+  for (let i = 0; i < boardStatusOptions.length; i += 1) {
+    if (laneByOptionIndex.has(i)) continue;
+    const optionName = boardStatusOptions[i];
+    if (optionName === void 0) continue;
     const matchedLane = matchBlueprintLane(optionName, laneIndex, matchedLaneKeys);
-    let station;
     if (matchedLane !== null) {
       matchedLaneKeys.add(matchedLane.key);
+      laneByOptionIndex.set(i, matchedLane);
+    }
+  }
+  for (let i = 0; i < boardStatusOptions.length; i += 1) {
+    const optionName = boardStatusOptions[i];
+    if (optionName === void 0) continue;
+    const matchedLane = laneByOptionIndex.get(i) ?? null;
+    let station;
+    if (matchedLane !== null) {
       usedStationIds.add(matchedLane.key);
       const exits = blueprint.edges.filter((edge) => edge.from === matchedLane.key).map((edge) => ({
         toStationId: edge.to,

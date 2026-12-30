@@ -3205,7 +3205,7 @@ describe('Factory deterministic diagram routing (orderedDiagramPhases & selectDi
     expect(boardReadyEmojiFirst?.cardIds).toEqual(['card-plain-ready']);
     expect(emojiFirst.unclassifiedCardIds).toEqual([]);
 
-    // Order 2: plain option first, emoji option second
+    // Order 2: plain option first, exact blueprint label second (M2: exact label '🟢 Ready' still claims B1)
     const plainFirst = buildFactorySnapshot(
       [wrapOrgPage(['Ready', '🟢 Ready'], items.map(makeGraphqlItem))],
       BURNDOWN_BLUEPRINT,
@@ -3214,10 +3214,10 @@ describe('Factory deterministic diagram routing (orderedDiagramPhases & selectDi
     const b1PlainFirst = plainFirst.stations.find((s) => s.id === 'B1');
     const boardReadyPlainFirst = plainFirst.stations.find((s) => s.id === 'board:ready');
     expect(b1PlainFirst?.presence).toBe('board-and-blueprint');
-    expect(b1PlainFirst?.cardIds).toEqual(['card-plain-ready']);
+    expect(b1PlainFirst?.cardIds).toEqual(['card-emoji-ready']);
     expect(boardReadyPlainFirst?.presence).toBe('board-only');
     expect(boardReadyPlainFirst?.role).toBe('unknown');
-    expect(boardReadyPlainFirst?.cardIds).toEqual(['card-emoji-ready']);
+    expect(boardReadyPlainFirst?.cardIds).toEqual(['card-plain-ready']);
     expect(plainFirst.unclassifiedCardIds).toEqual([]);
 
     // Same invariant for Inbox pair (`📏 Inbox` then `Inbox`)
@@ -3381,5 +3381,113 @@ describe('Factory deterministic diagram routing (orderedDiagramPhases & selectDi
     expect(budget.footerHeight).toBe(BOARD_CONFIG_FOOTER_H);
     expect(budget.bodyHeight).toBeGreaterThan(40);
     expect(budget.cardHeight + budget.outerPadY * 2).toBeLessThanOrEqual(remainingH);
+  });
+
+  test('Review 8 step 4 (M2 + gaps 4 & 12): exact blueprint label claims lane before normalized match, case-distinct options stay separate, and card placement refuses case-insensitive fallback', () => {
+    // M2: 'MERGED' appears before exact blueprint label '✅ Merged'; '✅ Merged' must claim T1 (role 'done')
+    // while 'MERGED' becomes board-only (role 'unknown') with no false discrepancy on its open card.
+    const m2Items: SyntheticItemSpec[] = [
+      {
+        id: 'open-in-merged-upper',
+        statusName: 'MERGED',
+        statusUpdatedAt: '2026-10-10T08:00:00Z',
+        content: makeIssueContent({
+          number: 401,
+          title: 'feat: open in board-only MERGED',
+          state: 'OPEN',
+        }),
+      },
+      {
+        id: 'closed-in-exact-merged',
+        statusName: '✅ Merged',
+        statusUpdatedAt: '2026-10-10T08:30:00Z',
+        content: makeIssueContent({
+          number: 402,
+          title: 'feat: closed in exact Merged',
+          state: 'CLOSED',
+        }),
+      },
+      {
+        id: 'open-in-exact-merged',
+        statusName: '✅ Merged',
+        statusUpdatedAt: '2026-10-10T09:00:00Z',
+        content: makeIssueContent({
+          number: 403,
+          title: 'fix: open in exact Merged',
+          state: 'OPEN',
+        }),
+      },
+    ];
+    const m2Snap = buildFactorySnapshot(
+      [wrapOrgPage(['MERGED', '✅ Merged'], m2Items.map(makeGraphqlItem))],
+      BURNDOWN_BLUEPRINT,
+      NOW,
+    );
+    const t1 = m2Snap.stations.find((s) => s.id === 'T1');
+    const boardMerged = m2Snap.stations.find((s) => s.id === 'board:merged');
+    expect(t1?.presence).toBe('board-and-blueprint');
+    expect(t1?.role).toBe('done');
+    expect(t1?.cardIds).toEqual(['closed-in-exact-merged', 'open-in-exact-merged']);
+    expect(boardMerged?.presence).toBe('board-only');
+    expect(boardMerged?.role).toBe('unknown');
+    expect(boardMerged?.cardIds).toEqual(['open-in-merged-upper']);
+
+    expect(m2Snap.cards.find((c) => c.id === 'open-in-merged-upper')?.discrepancy).toBeNull();
+    expect(m2Snap.cards.find((c) => c.id === 'closed-in-exact-merged')?.discrepancy).toBeNull();
+    expect(m2Snap.cards.find((c) => c.id === 'open-in-exact-merged')?.discrepancy).toBe(
+      'Open in tracker while recorded in Done',
+    );
+    expect(m2Snap.discrepancyCount).toBe(1);
+
+    // Gap 4: case-distinct options ('Ready' and 'ready') stay separate in parseBoardPages and both receive their cards
+    const caseItems: SyntheticItemSpec[] = [
+      {
+        id: 'card-upper-ready',
+        statusName: 'Ready',
+        statusUpdatedAt: '2026-10-10T08:00:00Z',
+        content: makeIssueContent({ number: 410, title: 'feat: upper Ready', state: 'OPEN' }),
+      },
+      {
+        id: 'card-lower-ready',
+        statusName: 'ready',
+        statusUpdatedAt: '2026-10-10T09:00:00Z',
+        content: makeIssueContent({ number: 411, title: 'feat: lower ready', state: 'OPEN' }),
+      },
+    ];
+    const caseSnap = buildFactorySnapshot(
+      [wrapOrgPage(['Ready', 'ready'], caseItems.map(makeGraphqlItem))],
+      BURNDOWN_BLUEPRINT,
+      NOW,
+    );
+    expect(caseSnap.stations.find((s) => s.id === 'B1')?.cardIds).toEqual(['card-upper-ready']);
+    expect(caseSnap.stations.find((s) => s.id === 'board:ready')?.cardIds).toEqual([
+      'card-lower-ready',
+    ]);
+    expect(caseSnap.unclassifiedCardIds).toEqual([]);
+
+    // Gap 12: card placement uses exact status option ONLY (no .toLowerCase() fallback)
+    const strictCaseSnap = buildFactorySnapshot(
+      [
+        wrapOrgPage(
+          ['ready'],
+          [
+            makeGraphqlItem({
+              id: 'card-mismatch-case',
+              statusName: 'Ready',
+              statusUpdatedAt: '2026-10-10T09:00:00Z',
+              content: makeIssueContent({
+                number: 412,
+                title: 'feat: mismatched case',
+                state: 'OPEN',
+              }),
+            }),
+          ],
+        ),
+      ],
+      BURNDOWN_BLUEPRINT,
+      NOW,
+    );
+    expect(strictCaseSnap.stations.find((s) => s.id === 'B1')?.cardIds).toEqual([]);
+    expect(strictCaseSnap.unclassifiedCardIds).toEqual(['card-mismatch-case']);
   });
 });

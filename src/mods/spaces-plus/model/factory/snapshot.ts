@@ -73,6 +73,7 @@ function phaseToColumn(phaseKey: string): FactoryColumn {
 
 interface BlueprintLaneIndex {
   byKey: Map<string, BlueprintLane>;
+  byExactLabel: Map<string, BlueprintLane>;
   byLabel: Map<string, BlueprintLane>;
   byName: Map<string, BlueprintLane>;
   byStripped: Map<string, BlueprintLane>;
@@ -80,12 +81,17 @@ interface BlueprintLaneIndex {
 
 function indexBlueprintLanes(lanes: readonly BlueprintLane[]): BlueprintLaneIndex {
   const byKey = new Map<string, BlueprintLane>();
+  const byExactLabel = new Map<string, BlueprintLane>();
   const byLabel = new Map<string, BlueprintLane>();
   const byName = new Map<string, BlueprintLane>();
   const byStripped = new Map<string, BlueprintLane>();
 
   for (const lane of lanes) {
     byKey.set(lane.key, lane);
+    const exactLabel = lane.label.trim();
+    if (exactLabel.length > 0 && !byExactLabel.has(exactLabel)) {
+      byExactLabel.set(exactLabel, lane);
+    }
     const labelKey = normalizeStatusKey(lane.label);
     if (labelKey.length > 0 && !byLabel.has(labelKey)) {
       byLabel.set(labelKey, lane);
@@ -104,7 +110,7 @@ function indexBlueprintLanes(lanes: readonly BlueprintLane[]): BlueprintLaneInde
     }
   }
 
-  return { byKey, byLabel, byName, byStripped };
+  return { byKey, byExactLabel, byLabel, byName, byStripped };
 }
 
 function matchBlueprintLane(
@@ -200,12 +206,38 @@ export function buildFactorySnapshot(
   const boardOnlyLabels: string[] = [];
   const blueprintOnlyLabels: string[] = [];
 
-  for (const optionName of boardStatusOptions) {
+  // 1a. Exact-label pass: an option spelled identically to a blueprint lane label claims that lane
+  // before any normalized or emoji-stripped match can take it (Review 8 M2).
+  const laneByOptionIndex = new Map<number, BlueprintLane>();
+  for (let i = 0; i < boardStatusOptions.length; i += 1) {
+    const optionName = boardStatusOptions[i];
+    if (optionName === undefined) continue;
+    const exactLane = laneIndex.byExactLabel.get(optionName);
+    if (exactLane !== undefined && !matchedLaneKeys.has(exactLane.key)) {
+      matchedLaneKeys.add(exactLane.key);
+      laneByOptionIndex.set(i, exactLane);
+    }
+  }
+
+  // 1b. Normalized / emoji-stripped pass for remaining unmatched options.
+  for (let i = 0; i < boardStatusOptions.length; i += 1) {
+    if (laneByOptionIndex.has(i)) continue;
+    const optionName = boardStatusOptions[i];
+    if (optionName === undefined) continue;
     const matchedLane = matchBlueprintLane(optionName, laneIndex, matchedLaneKeys);
+    if (matchedLane !== null) {
+      matchedLaneKeys.add(matchedLane.key);
+      laneByOptionIndex.set(i, matchedLane);
+    }
+  }
+
+  for (let i = 0; i < boardStatusOptions.length; i += 1) {
+    const optionName = boardStatusOptions[i];
+    if (optionName === undefined) continue;
+    const matchedLane = laneByOptionIndex.get(i) ?? null;
     let station: Station;
 
     if (matchedLane !== null) {
-      matchedLaneKeys.add(matchedLane.key);
       usedStationIds.add(matchedLane.key);
       const exits = blueprint.edges
         .filter((edge) => edge.from === matchedLane.key)
