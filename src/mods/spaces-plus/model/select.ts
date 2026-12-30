@@ -254,7 +254,13 @@ export function scanEmphasis(scan: ScanMode, body: Body, hasBlockedMoon: boolean
 }
 
 function buildCardSearchText(card: Card): string {
-  const parts: string[] = [card.number !== null ? `#${card.number}` : 'draft', card.title];
+  const parts: string[] = [];
+  if (card.number !== null) {
+    parts.push(`#${card.number}`);
+  } else if (card.itemType === 'draft') {
+    parts.push('draft');
+  }
+  parts.push(card.title);
   if (card.waitReason !== null) parts.push(card.waitReason);
   if (card.discrepancy !== null) parts.push(card.discrepancy);
   return parts.join(' ').toLowerCase();

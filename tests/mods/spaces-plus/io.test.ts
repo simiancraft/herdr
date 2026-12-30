@@ -141,6 +141,7 @@ function makeSampleFactory(): Factory {
     cards: [
       {
         id: 'item-1',
+        itemType: 'issue',
         number: 101,
         title: 'Add example fixture',
         kind: 'feature',
@@ -166,6 +167,7 @@ function makeSampleFactory(): Factory {
       },
       {
         id: 'item-draft',
+        itemType: 'draft',
         number: null,
         title: 'Draft planning card',
         kind: 'unknown',

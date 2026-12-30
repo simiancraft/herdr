@@ -10,7 +10,7 @@
  * `session`, or `subagent`) in user-visible strings.
  */
 
-import type { Body, ConnectionState, StationPresence } from './types.ts';
+import type { Body, Card, CardItemType, ConnectionState, StationPresence } from './types.ts';
 
 /**
  * Formats an elapsed duration from `sinceMs` to `nowMs`, or returns `null` when
@@ -156,9 +156,47 @@ export function formatSoftwareLine(
   return `${software} · ${formatModel(body)}`;
 }
 
-/** Formats a board card number (`'#101'`) or `'Draft'` when unnumbered. */
-export function formatCardNumber(num: number | null): string {
-  return num !== null ? `#${num}` : 'Draft';
+/** Formats a board card number (`'#101'`), `'Not visible'` for redacted items, or `'Draft'` for drafts. */
+export function formatCardNumber(num: number | null, itemType?: CardItemType): string {
+  if (num !== null) return `#${num}`;
+  return itemType === 'redacted' ? 'Not visible' : 'Draft';
+}
+
+export const CARD_AGENT_UNAVAILABLE_TOOLTIP = 'Agent link unavailable in this version';
+
+/** Formats a card's seat value without inventing "unassigned" when not reported. */
+export function formatCardSeat(seatLabel: string | null): { text: string; muted: boolean } {
+  return seatLabel !== null ? { text: seatLabel, muted: false } : { text: 'Unknown', muted: true };
+}
+
+/** Formats a card's worktree value without inventing "none" when not reported. */
+export function formatCardWorktree(worktreePath: string | null): { text: string; muted: boolean } {
+  return worktreePath !== null
+    ? { text: worktreePath, muted: false }
+    : { text: 'Unknown', muted: true };
+}
+
+/**
+ * Formats a card's linked pull request honestly:
+ * - Linked PR present -> `#N`
+ * - Issue with no linked PR returned -> `None linked`
+ * - Redacted item (not readable) -> `Unknown`
+ * - Pull request card or draft (not an issue) -> `Not applicable`
+ */
+export function formatCardPullRequest(card: Pick<Card, 'itemType' | 'prNumber'>): {
+  text: string;
+  muted: boolean;
+} {
+  if (card.prNumber !== null) {
+    return { text: `#${card.prNumber}`, muted: false };
+  }
+  if (card.itemType === 'issue') {
+    return { text: 'None linked', muted: true };
+  }
+  if (card.itemType === 'redacted') {
+    return { text: 'Unknown', muted: true };
+  }
+  return { text: 'Not applicable', muted: true };
 }
 
 /** Formats a machine / system / terminal address location line. */

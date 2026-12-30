@@ -810,6 +810,7 @@ describe('buildFactorySnapshot: Walkthrough B & Architecture Rules', () => {
     expect(snapshot.cards).toHaveLength(3);
 
     const draft = snapshot.cards.find((c) => c.id === 'PVTI_draft');
+    expect(draft?.itemType).toBe('draft');
     expect(draft?.number).toBeNull();
     expect(draft?.title).toBe('docs: draft release checklist');
     expect(draft?.url).toBeNull();
@@ -819,6 +820,7 @@ describe('buildFactorySnapshot: Walkthrough B & Architecture Rules', () => {
     expect(draft?.stationId).toBe('A1');
 
     const pr = snapshot.cards.find((c) => c.id === 'PVTI_pr_merged');
+    expect(pr?.itemType).toBe('pull-request');
     expect(pr?.number).toBe(712);
     expect(pr?.url).toBe(`https://github.com/${BASE_REPO}/pull/712`);
     expect(pr?.trackerState).toBe('closed');
@@ -827,11 +829,17 @@ describe('buildFactorySnapshot: Walkthrough B & Architecture Rules', () => {
     expect(pr?.discrepancy).toBeNull();
 
     const nullCard = snapshot.cards.find((c) => c.id === 'PVTI_null_content');
+    expect(nullCard?.itemType).toBe('redacted');
     expect(nullCard?.number).toBeNull();
-    expect(nullCard?.title).toBe('Draft item');
+    expect(nullCard?.title).toBe('Not visible to this account');
     expect(nullCard?.url).toBeNull();
     expect(nullCard?.trackerState).toBe('unknown');
     expect(nullCard?.stationId).toBe('A1');
+    // A redacted item must NOT match a lane search for "draft"
+    expect(filterLane(snapshot.cards, 'draft').map((c) => c.id)).toEqual(['PVTI_draft']);
+    expect(filterLane(snapshot.cards, 'not visible').map((c) => c.id)).toEqual([
+      'PVTI_null_content',
+    ]);
   });
 
   test('Rule 6: parses placedAtMs from Status updatedAt and computes oldestPlacedAtMs per station', () => {
@@ -1236,6 +1244,7 @@ describe('Factory pure UI-support helpers', () => {
   test('findLaneAnchorIndex locates last card in 172-card lane, filtered matches, and missing anchors', () => {
     const cards = Array.from({ length: 172 }, (_, idx) => ({
       id: `card-${idx + 1}`,
+      itemType: 'issue' as const,
       number: 5183 + idx,
       title: idx === 171 ? 'Final ticket in long lane' : `Task ${idx + 1}`,
       url: null,
@@ -2040,6 +2049,7 @@ describe('Factory deterministic diagram routing (orderedDiagramPhases & selectDi
     // Synthesize 4 cards in A1 where the 4th card belongs to a highlighted family
     const cards: Card[] = [1, 2, 3, 4].map((n) => ({
       id: `c-${n}`,
+      itemType: 'issue',
       number: n,
       title: `Card ${n}`,
       kind: 'feature',

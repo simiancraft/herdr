@@ -9,6 +9,7 @@ import type { FamilySummary } from './family.ts';
 import { classifyIssueKind } from './kind.ts';
 import type {
   Card,
+  CardItemType,
   Factory,
   FactoryColumn,
   Phase,
@@ -559,9 +560,11 @@ export function buildFactorySnapshot(
 
     const content = isRecord(item.content) ? item.content : null;
     const typename = content ? asString(content.__typename) : null;
+    const rawItemType = asNonEmptyString(item.type)?.toUpperCase() ?? null;
 
+    let itemType: CardItemType = 'redacted';
     let number: number | null = null;
-    let title = 'Draft item';
+    let title = 'Not visible to this account';
     let url: string | null = null;
     let trackerState: 'open' | 'closed' | 'unknown' = 'unknown';
     let issueType: string | null = null;
@@ -573,6 +576,7 @@ export function buildFactorySnapshot(
     let prUrl: string | null = null;
 
     if (content !== null && typename === 'Issue') {
+      itemType = 'issue';
       number = asFiniteNumber(content.number);
       title =
         asNonEmptyString(content.title) ??
@@ -590,6 +594,7 @@ export function buildFactorySnapshot(
       prNumber = linkedPr.prNumber;
       prUrl = linkedPr.prUrl;
     } else if (content !== null && typename === 'PullRequest') {
+      itemType = 'pull-request';
       number = asFiniteNumber(content.number);
       title =
         asNonEmptyString(content.title) ??
@@ -597,9 +602,13 @@ export function buildFactorySnapshot(
       url = asNonEmptyString(content.url);
       trackerState = parseTrackerState(content.state, true);
       labels = extractLabelNames(content.labels);
-    } else if (content !== null) {
-      // DraftIssue or unrecognized content object
+    } else if (content !== null && (typename === 'DraftIssue' || rawItemType === 'DRAFT_ISSUE')) {
+      itemType = 'draft';
       title = asNonEmptyString(content.title) ?? 'Draft item';
+    } else {
+      // Null content or REDACTED item: never invent "Draft"; mark plainly as not visible.
+      itemType = 'redacted';
+      title = 'Not visible to this account';
     }
 
     const kindResult = classifyIssueKind({ issueType, labels, title });
@@ -635,6 +644,7 @@ export function buildFactorySnapshot(
 
     cards.push({
       id: itemId,
+      itemType,
       number,
       title,
       kind: kindResult.kind,
@@ -921,9 +931,10 @@ export function filterLane(
       continue;
     }
 
-    const numText = card.number !== null ? `#${card.number}` : 'draft';
+    const numText =
+      card.number !== null ? `#${card.number}` : card.itemType === 'draft' ? 'draft' : '';
     if (
-      numText.includes(normalized) ||
+      (numText.length > 0 && numText.includes(normalized)) ||
       card.title.toLowerCase().includes(normalized) ||
       (card.waitReason?.toLowerCase().includes(normalized) ?? false)
     ) {

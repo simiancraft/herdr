@@ -2,7 +2,14 @@ import { h_flex, v_flex } from 'gpui-base';
 import type { NativeElement } from 'gpui-kit';
 import { div, svg } from 'gpui-kit';
 import { ICONS } from '../../model/assets.ts';
-import { formatAgeAgo, formatCardNumber } from '../../model/format.ts';
+import {
+  CARD_AGENT_UNAVAILABLE_TOOLTIP,
+  formatAgeAgo,
+  formatCardNumber,
+  formatCardPullRequest,
+  formatCardSeat,
+  formatCardWorktree,
+} from '../../model/format.ts';
 import { actionTooltip } from '../../model/mode.ts';
 import type { FactoryIndex } from '../../model/select.ts';
 import type { Card, Factory, Station } from '../../model/types.ts';
@@ -77,6 +84,10 @@ export function renderCardInspector(
     );
   }
 
+  const seatField = formatCardSeat(card.seatLabel);
+  const worktreeField = formatCardWorktree(card.worktreePath);
+  const prField = formatCardPullRequest(card);
+
   body.push(
     v_flex()
       .gap(7)
@@ -85,16 +96,9 @@ export function renderCardInspector(
       .child(kvRow(t, 'Tracker state', TRACKER_STATE_LABEL[card.trackerState]))
       .child(kvRow(t, 'Kind', kindValue, card.kind === 'unknown'))
       .child(kvRow(t, 'Placed', placedAgo ?? 'Unknown', placedAgo === null))
-      .child(kvRow(t, 'Seat', card.seatLabel ?? 'unassigned', card.seatLabel === null))
-      .child(kvRow(t, 'Worktree', card.worktreePath ?? 'none', card.worktreePath === null))
-      .child(
-        kvRow(
-          t,
-          'Pull request',
-          card.prNumber !== null ? `#${card.prNumber}` : 'none',
-          card.prNumber === null,
-        ),
-      ),
+      .child(kvRow(t, 'Seat', seatField.text, seatField.muted))
+      .child(kvRow(t, 'Worktree', worktreeField.text, worktreeField.muted))
+      .child(kvRow(t, 'Pull request', prField.text, prField.muted)),
   );
 
   if (parentCard) {
@@ -120,7 +124,9 @@ export function renderCardInspector(
             .text_size(12.5)
             .text_color(t.familyHighlight)
             .truncate()
-            .child(`Parent ${formatCardNumber(parentCard.number)} · ${parentCard.title}`),
+            .child(
+              `Parent ${formatCardNumber(parentCard.number, parentCard.itemType)} · ${parentCard.title}`,
+            ),
         )
         .child(div().flex_none().text_size(12).text_color(t.textMuted).child('Open')),
     );
@@ -176,8 +182,7 @@ export function renderCardInspector(
         id: 'iss-locate-agent',
         label: 'Locate agent',
         disabled: card.bodyId === null,
-        tooltip:
-          card.bodyId === null ? 'No live agent assigned to this card' : 'Visit agent planet',
+        tooltip: card.bodyId === null ? CARD_AGENT_UNAVAILABLE_TOOLTIP : 'Visit agent planet',
         onClick: (cx) => {
           if (card.bodyId) handlers.onZoomPlanet(card.bodyId, cx);
         },
@@ -197,7 +202,7 @@ export function renderCardInspector(
 
   return inspectorFrame(
     props,
-    formatCardNumber(card.number),
+    formatCardNumber(card.number, card.itemType),
     `${factory.repository} · ${station?.label ?? 'Unclassified'}`,
     body,
     footer,

@@ -10,6 +10,7 @@ import { appHome, checking, readTextFile, writeTextFile } from "herdr";
 var DATA_SUBDIR = "data/spaces-plus";
 var BOARD_CONFIG_FILE = "board-config.json";
 var FACTORY_CACHE_FILE = "factory-cache.json";
+var CARD_ITEM_TYPES = /* @__PURE__ */ new Set(["issue", "pull-request", "draft", "redacted"]);
 var ISSUE_KINDS = /* @__PURE__ */ new Set(["feature", "fix", "test", "refactor", "docs", "unknown"]);
 var KIND_SOURCES = /* @__PURE__ */ new Set(["issue-type", "label", "title-prefix"]);
 var TRACKER_STATES = /* @__PURE__ */ new Set(["open", "closed", "unknown"]);
@@ -134,6 +135,8 @@ function parseCard(raw) {
   if (!isRecord(raw)) return null;
   if (typeof raw.id !== "string" || typeof raw.title !== "string") return null;
   if (!isNullableFiniteNumber(raw.number)) return null;
+  const itemType = parseEnum(raw.itemType, CARD_ITEM_TYPES);
+  if (itemType === null) return null;
   const kind = parseEnum(raw.kind, ISSUE_KINDS);
   if (kind === null) return null;
   let kindSource;
@@ -152,6 +155,7 @@ function parseCard(raw) {
   }
   return {
     id: raw.id,
+    itemType,
     number: raw.number,
     title: raw.title,
     kind,
@@ -499,6 +503,7 @@ var PROJECT_V2_SELECTION = `projectV2(number: $n) {
     }
     nodes {
       id
+      type
       status: fieldValueByName(name: "Status") {
         ... on ProjectV2ItemFieldSingleSelectValue {
           name
@@ -819,8 +824,28 @@ function formatSoftwareLine(body) {
   if (!hasModel) return `${software} · model unknown`;
   return `${software} · ${formatModel(body)}`;
 }
-function formatCardNumber(num) {
-  return num !== null ? `#${num}` : "Draft";
+function formatCardNumber(num, itemType) {
+  if (num !== null) return `#${num}`;
+  return itemType === "redacted" ? "Not visible" : "Draft";
+}
+var CARD_AGENT_UNAVAILABLE_TOOLTIP = "Agent link unavailable in this version";
+function formatCardSeat(seatLabel) {
+  return seatLabel !== null ? { text: seatLabel, muted: false } : { text: "Unknown", muted: true };
+}
+function formatCardWorktree(worktreePath) {
+  return worktreePath !== null ? { text: worktreePath, muted: false } : { text: "Unknown", muted: true };
+}
+function formatCardPullRequest(card) {
+  if (card.prNumber !== null) {
+    return { text: `#${card.prNumber}`, muted: false };
+  }
+  if (card.itemType === "issue") {
+    return { text: "None linked", muted: true };
+  }
+  if (card.itemType === "redacted") {
+    return { text: "Unknown", muted: true };
+  }
+  return { text: "Not applicable", muted: true };
 }
 function formatLocation(body) {
   return `${body.machineName} / ${body.systemName} / ${body.address}`;
@@ -2576,7 +2601,13 @@ function scanEmphasis(scan, body, hasBlockedMoon) {
   }
 }
 function buildCardSearchText(card) {
-  const parts = [card.number !== null ? `#${card.number}` : "draft", card.title];
+  const parts = [];
+  if (card.number !== null) {
+    parts.push(`#${card.number}`);
+  } else if (card.itemType === "draft") {
+    parts.push("draft");
+  }
+  parts.push(card.title);
   if (card.waitReason !== null) parts.push(card.waitReason);
   if (card.discrepancy !== null) parts.push(card.discrepancy);
   return parts.join(" ").toLowerCase();
@@ -3490,6 +3521,7 @@ function buildSynthetic100Factory(nowMs) {
     const prNumber = spec.prNumber ?? null;
     const card = {
       id: `iss-${num}`,
+      itemType: "issue",
       number: num,
       title: spec.title,
       kind: spec.kind,
@@ -4698,8 +4730,10 @@ function buildFactorySnapshot(pages, blueprint, fetchedAtMs, options) {
     }
     const content = isRecord4(item.content) ? item.content : null;
     const typename = content ? asString(content.__typename) : null;
+    const rawItemType = asNonEmptyString(item.type)?.toUpperCase() ?? null;
+    let itemType = "redacted";
     let number = null;
-    let title = "Draft item";
+    let title = "Not visible to this account";
     let url = null;
     let trackerState = "unknown";
     let issueType = null;
@@ -4710,6 +4744,7 @@ function buildFactorySnapshot(pages, blueprint, fetchedAtMs, options) {
     let prNumber = null;
     let prUrl = null;
     if (content !== null && typename === "Issue") {
+      itemType = "issue";
       number = asFiniteNumber(content.number);
       title = asNonEmptyString(content.title) ?? (number !== null ? `Issue #${number}` : "Untitled issue");
       url = asNonEmptyString(content.url);
@@ -4723,13 +4758,18 @@ function buildFactorySnapshot(pages, blueprint, fetchedAtMs, options) {
       prNumber = linkedPr.prNumber;
       prUrl = linkedPr.prUrl;
     } else if (content !== null && typename === "PullRequest") {
+      itemType = "pull-request";
       number = asFiniteNumber(content.number);
       title = asNonEmptyString(content.title) ?? (number !== null ? `PR #${number}` : "Untitled pull request");
       url = asNonEmptyString(content.url);
       trackerState = parseTrackerState(content.state, true);
       labels = extractLabelNames(content.labels);
-    } else if (content !== null) {
+    } else if (content !== null && (typename === "DraftIssue" || rawItemType === "DRAFT_ISSUE")) {
+      itemType = "draft";
       title = asNonEmptyString(content.title) ?? "Draft item";
+    } else {
+      itemType = "redacted";
+      title = "Not visible to this account";
     }
     const kindResult = classifyIssueKind({ issueType, labels, title });
     const targetStation = stationId !== null ? stationById.get(stationId) : void 0;
@@ -4753,6 +4793,7 @@ function buildFactorySnapshot(pages, blueprint, fetchedAtMs, options) {
     const urgent = discrepancy !== null || targetStation !== void 0 && (targetStation.role === "decision" || targetStation.role === "dlq");
     cards.push({
       id: itemId,
+      itemType,
       number,
       title,
       kind: kindResult.kind,
@@ -4977,8 +5018,8 @@ function filterLane(cards, query, searchTextById) {
       }
       continue;
     }
-    const numText = card.number !== null ? `#${card.number}` : "draft";
-    if (numText.includes(normalized) || card.title.toLowerCase().includes(normalized) || (card.waitReason?.toLowerCase().includes(normalized) ?? false)) {
+    const numText = card.number !== null ? `#${card.number}` : card.itemType === "draft" ? "draft" : "";
+    if (numText.length > 0 && numText.includes(normalized) || card.title.toLowerCase().includes(normalized) || (card.waitReason?.toLowerCase().includes(normalized) ?? false)) {
       out.push(card);
     }
   }
@@ -6347,7 +6388,7 @@ function issueGlyphChip(t, issue, options) {
   const bg = options.selected ? t.cyanFill : options.highlighted ? t.familyFill : t.cardBg;
   const border = options.selected ? t.cyan : options.highlighted ? t.familyHighlight : issue.urgent ? t.urgent : t.hairline;
   return h_flex().id(`glyph-${issue.id}`).h(20).px(5).gap(3).items_center().bg(bg).border(1).border_color(border).text_size(11).text_color(color).cursor_pointer().when(options.dimmed, (el) => el.opacity(0.28)).hover((s) => s.border_color(t.cyan).bg(t.hoverBg)).tooltip(
-    `${formatCardNumber(issue.number)} ${issue.title} (${meta.label}${issue.kindSource !== null ? ` · ${issue.kindSource}` : ""})`
+    `${formatCardNumber(issue.number, issue.itemType)} ${issue.title} (${meta.label}${issue.kindSource !== null ? ` · ${issue.kindSource}` : ""})`
   ).on_click((_e, cx) => {
     cx.stop_propagation();
     options.onClick(cx);
@@ -6807,7 +6848,7 @@ function renderInlineCardGlyphs(t, factoryId, stationId, shown, remainder, opts)
       const inFamily = opts.familyCardIds?.has(card.id) ?? false;
       const dimmed = opts.familyCardIds !== null && !inFamily;
       const color = card.discrepancy !== null ? t.discrepancy : card.urgent ? t.urgent : inFamily ? t.familyHighlight : meta.color(t);
-      const tip = `${formatCardNumber(card.number)} · ${card.title}${card.urgent ? " [URGENT]" : ""}`;
+      const tip = `${formatCardNumber(card.number, card.itemType)} · ${card.title}${card.urgent ? " [URGENT]" : ""}`;
       return div5().id(`fg-${card.id}`).w(16).h(18).flex().items_center().justify_center().text_size(11.5).text_color(color).cursor_pointer().tooltip(tip).when(inFamily, (el) => el.bg(t.familyFill)).when(selected && !inFamily, (el) => el.bg(t.cyanFill)).when(selected, (el) => el.border(1).border_color(t.cyan)).when(dimmed, (el) => el.opacity(0.32)).hover((s) => s.bg(t.hoverBg)).on_click((_e, cx) => {
         cx.stop_propagation();
         opts.onSelectIssue(factoryId, card.id, stationId, cx);
@@ -8117,15 +8158,11 @@ function renderCardInspector(props2, factory, factoryIndex, card, fromStation) {
       ).child(div16().text_size(12.5).text_color(t.text).child(card.discrepancy))
     );
   }
+  const seatField = formatCardSeat(card.seatLabel);
+  const worktreeField = formatCardWorktree(card.worktreePath);
+  const prField = formatCardPullRequest(card);
   body.push(
-    v_flex15().gap(7).child(div16().text_size(15).font_semibold().text_color(t.text).child(card.title)).child(kvRow(t, "Station", stationLabel, card.stationId === null)).child(kvRow(t, "Tracker state", TRACKER_STATE_LABEL[card.trackerState])).child(kvRow(t, "Kind", kindValue, card.kind === "unknown")).child(kvRow(t, "Placed", placedAgo ?? "Unknown", placedAgo === null)).child(kvRow(t, "Seat", card.seatLabel ?? "unassigned", card.seatLabel === null)).child(kvRow(t, "Worktree", card.worktreePath ?? "none", card.worktreePath === null)).child(
-      kvRow(
-        t,
-        "Pull request",
-        card.prNumber !== null ? `#${card.prNumber}` : "none",
-        card.prNumber === null
-      )
-    )
+    v_flex15().gap(7).child(div16().text_size(15).font_semibold().text_color(t.text).child(card.title)).child(kvRow(t, "Station", stationLabel, card.stationId === null)).child(kvRow(t, "Tracker state", TRACKER_STATE_LABEL[card.trackerState])).child(kvRow(t, "Kind", kindValue, card.kind === "unknown")).child(kvRow(t, "Placed", placedAgo ?? "Unknown", placedAgo === null)).child(kvRow(t, "Seat", seatField.text, seatField.muted)).child(kvRow(t, "Worktree", worktreeField.text, worktreeField.muted)).child(kvRow(t, "Pull request", prField.text, prField.muted))
   );
   if (parentCard) {
     body.push(
@@ -8134,7 +8171,9 @@ function renderCardInspector(props2, factory, factoryIndex, card, fromStation) {
         cx.stop_propagation();
         handlers.onSelectIssue(factory.id, parentCard.id, null, cx);
       }).child(
-        div16().text_size(12.5).text_color(t.familyHighlight).truncate().child(`Parent ${formatCardNumber(parentCard.number)} · ${parentCard.title}`)
+        div16().text_size(12.5).text_color(t.familyHighlight).truncate().child(
+          `Parent ${formatCardNumber(parentCard.number, parentCard.itemType)} · ${parentCard.title}`
+        )
       ).child(div16().flex_none().text_size(12).text_color(t.textMuted).child("Open"))
     );
   }
@@ -8169,7 +8208,7 @@ function renderCardInspector(props2, factory, factoryIndex, card, fromStation) {
       id: "iss-locate-agent",
       label: "Locate agent",
       disabled: card.bodyId === null,
-      tooltip: card.bodyId === null ? "No live agent assigned to this card" : "Visit agent planet",
+      tooltip: card.bodyId === null ? CARD_AGENT_UNAVAILABLE_TOOLTIP : "Visit agent planet",
       onClick: (cx) => {
         if (card.bodyId) handlers.onZoomPlanet(card.bodyId, cx);
       }
@@ -8187,7 +8226,7 @@ function renderCardInspector(props2, factory, factoryIndex, card, fromStation) {
   );
   return inspectorFrame(
     props2,
-    formatCardNumber(card.number),
+    formatCardNumber(card.number, card.itemType),
     `${factory.repository} · ${station?.label ?? "Unclassified"}`,
     body,
     footer
@@ -8428,7 +8467,7 @@ function renderLaneRow(t, card, rowHeight, familyIdSet, nowMs) {
     ).when(dimmed, (el) => el.opacity(0.42)).cursor_pointer().hover((s) => s.bg(t.hoverBg)).child(
       h_flex19().w_full().items_center().justify_between().gap(6).child(
         h_flex19().items_center().gap(6).min_w(0).child(div19().text_size(12).text_color(meta.color(t)).child(meta.glyph)).child(
-          div19().flex_none().text_size(12).font_semibold().text_color(t.textMuted).child(formatCardNumber(card.number))
+          div19().flex_none().text_size(12).font_semibold().text_color(t.textMuted).child(formatCardNumber(card.number, card.itemType))
         ).child(div19().text_size(13).text_color(t.text).truncate().child(card.title))
       ).when(
         card.placedAtMs !== null,

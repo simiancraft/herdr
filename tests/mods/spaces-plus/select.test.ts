@@ -81,6 +81,7 @@ function makeBody(overrides: Partial<Body> & Pick<Body, 'id' | 'address'>): Body
 
 function makeCard(overrides: Partial<Card> & Pick<Card, 'id' | 'title'>): Card {
   return {
+    itemType: overrides.number !== undefined && overrides.number !== null ? 'issue' : 'draft',
     number: null,
     kind: 'feature',
     kindSource: 'label',

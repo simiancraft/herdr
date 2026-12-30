@@ -753,6 +753,7 @@ function buildSynthetic100Factory(nowMs: number): SyntheticFactoryResult {
     const prNumber = spec.prNumber ?? null;
     const card: Card = {
       id: `iss-${num}`,
+      itemType: 'issue',
       number: num,
       title: spec.title,
       kind: spec.kind,

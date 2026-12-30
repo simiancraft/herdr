@@ -164,7 +164,7 @@ export function issueGlyphChip(
     .when(options.dimmed, (el) => el.opacity(0.28))
     .hover((s) => s.border_color(t.cyan).bg(t.hoverBg))
     .tooltip(
-      `${formatCardNumber(issue.number)} ${issue.title} (${meta.label}${issue.kindSource !== null ? ` · ${issue.kindSource}` : ''})`,
+      `${formatCardNumber(issue.number, issue.itemType)} ${issue.title} (${meta.label}${issue.kindSource !== null ? ` · ${issue.kindSource}` : ''})`,
     )
     .on_click((_e, cx) => {
       cx.stop_propagation();

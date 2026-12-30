@@ -7,6 +7,7 @@
 import { appHome, checking, readTextFile, writeTextFile } from 'herdr';
 import type {
   Card,
+  CardItemType,
   Factory,
   FactoryColumn,
   IssueKind,
@@ -40,6 +41,7 @@ const DATA_SUBDIR = 'data/spaces-plus';
 const BOARD_CONFIG_FILE = 'board-config.json';
 const FACTORY_CACHE_FILE = 'factory-cache.json';
 
+const CARD_ITEM_TYPES = new Set<CardItemType>(['issue', 'pull-request', 'draft', 'redacted']);
 const ISSUE_KINDS = new Set<IssueKind>(['feature', 'fix', 'test', 'refactor', 'docs', 'unknown']);
 const KIND_SOURCES = new Set<Exclude<KindSource, null>>(['issue-type', 'label', 'title-prefix']);
 const TRACKER_STATES = new Set<Card['trackerState']>(['open', 'closed', 'unknown']);
@@ -201,6 +203,9 @@ function parseCard(raw: unknown): Card | null {
   if (typeof raw.id !== 'string' || typeof raw.title !== 'string') return null;
   if (!isNullableFiniteNumber(raw.number)) return null;
 
+  const itemType = parseEnum(raw.itemType, CARD_ITEM_TYPES);
+  if (itemType === null) return null;
+
   const kind = parseEnum(raw.kind, ISSUE_KINDS);
   if (kind === null) return null;
 
@@ -242,6 +247,7 @@ function parseCard(raw: unknown): Card | null {
 
   return {
     id: raw.id,
+    itemType,
     number: raw.number,
     title: raw.title,
     kind,
