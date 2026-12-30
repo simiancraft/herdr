@@ -931,6 +931,10 @@ describe('Inspector and Factory views call-site pins (Review 9 step 6)', () => {
     const noPathRoot = renderBodyInspector(props, bodyNoPath);
     expect(findById(noPathRoot, `body-req-dir-${bodyNoPath.id}`)).toBeNull();
     expect(findById(noPathRoot, `insp-body-dir-${bodyNoPath.id}`)).toBeNull();
+    // P7: unknown model stays explicitly stated in the Body inspector
+    const noPathTexts = collectText(noPathRoot);
+    expect(noPathTexts).toContain('Model');
+    expect(noPathTexts).toContain('unknown');
 
     // 3. System inspector Folder row keeps end and has full-path tooltip
     const sys = snap.systems.find((s) => s.id === 'sys:sp-1');

@@ -9,6 +9,7 @@ import {
   formatShortAge,
   pathCharBudget,
   planetCardPresentation,
+  shouldReservePlanetModelSlot,
 } from '../../model/format.ts';
 import { computeSystemPeerLayout } from '../../model/geometry.ts';
 import {
@@ -28,6 +29,8 @@ import type { UiTokens } from '../theme.ts';
 import type { UniverseCanvasProps, UniverseViewHandlers } from './layout.ts';
 
 const MAX_SYSTEM_PEERS = 12;
+const PLATE_HEADER_COMPACT_H = 42;
+const PLATE_HEADER_WIDE_H = 44;
 
 export function renderSystemScale(props: UniverseCanvasProps): NativeElement {
   const { t, snapshot, index, systemId, selection, scan, reducedMotion, nowMs, handlers } = props;
@@ -82,6 +85,7 @@ export function renderSystemScale(props: UniverseCanvasProps): NativeElement {
   });
   const wrappedPeers =
     gridLayout.wrappedCount > 0 ? visiblePeers.slice(gridLayout.columnsPerRow) : [];
+  const reserveModelSlot = shouldReservePlanetModelSlot(visiblePeers, scan);
 
   return (
     v_flex()
@@ -180,6 +184,7 @@ export function renderSystemScale(props: UniverseCanvasProps): NativeElement {
                       frameSize: gridLayout.frameSize,
                       cardWidth: gridLayout.cardWidth,
                       compactCard: gridLayout.compactCard,
+                      reserveModelSlot,
                       selected,
                       selectedMoonId,
                       scan,
@@ -408,6 +413,7 @@ function renderPeerColumn(
     frameSize: number;
     cardWidth: number;
     compactCard: boolean;
+    reserveModelSlot: boolean;
     blockedMoons: readonly Body[];
     blockedMoonsLastKnown: boolean;
     hasWaiting: boolean;
@@ -484,48 +490,59 @@ function renderPeerColumn(
               .child(cardText.subtitle),
           ),
       )
-      // Aligned compact metrics strip (model/ownership only; software is shown beneath heading)
+      // Aligned compact metrics strip (reserves model-slot height across mixed systems; compact when all-unknown)
       .child(
-        v_flex()
-          .w_full()
-          .gap(5)
-          .px(10)
-          .py(6)
-          .bg(t.scrimPlate)
-          .child(
-            div()
-              .text_size(opts.compactCard ? 12 : 13)
-              .text_color(opts.scan === 'ownership' ? t.cyanMuted : t.textMuted)
-              .truncate()
-              .child(
-                opts.scan === 'ownership'
-                  ? (planet.account ?? 'account unknown')
-                  : cardText.modelLine,
-              ),
-          )
-          .child(
-            h_flex()
-              .w_full()
-              .justify_between()
-              .text_size(11)
-              .child(
-                div()
-                  .text_color(opts.scan === 'consumption' ? t.cyan : t.textDim)
+        (() => {
+          const topPlateLine =
+            opts.scan === 'ownership' ? (planet.account ?? 'account unknown') : cardText.modelLine;
+          const ageRow = h_flex()
+            .w_full()
+            .justify_between()
+            .text_size(11)
+            .child(
+              div()
+                .text_color(opts.scan === 'consumption' ? t.cyan : t.textDim)
+                .truncate()
+                .child(
+                  planet.rateLabel ??
+                    (planet.sinceSource === 'terminal' ? 'Terminal status' : 'In this state'),
+                ),
+            )
+            .child(
+              div()
+                .text_color(t.textDim)
+                .child(formatAgeLabel(planet.sinceMs, opts.nowMs, planet.sinceSource)),
+            );
+          const modelRow =
+            topPlateLine !== null
+              ? div()
+                  .id(`planet-model-${planet.id}`)
+                  .text_size(opts.compactCard ? 12 : 13)
+                  .text_color(opts.scan === 'ownership' ? t.cyanMuted : t.textMuted)
                   .truncate()
-                  .child(
-                    planet.rateLabel ??
-                      (planet.sinceSource === 'terminal' ? 'Terminal status' : 'In this state'),
-                  ),
-              )
-              .child(
-                div()
-                  .text_color(t.textDim)
-                  .child(formatAgeLabel(planet.sinceMs, opts.nowMs, planet.sinceSource)),
-              ),
-          )
-          .when(planet.contextCapacity !== null || opts.scan === 'context', (el) =>
-            el.child(contextMeter(t, planet.contextUsed, planet.contextCapacity, true)),
-          ),
+                  .child(topPlateLine)
+              : null;
+          const headerBlock = opts.reserveModelSlot
+            ? v_flex()
+                .id(`planet-plate-header-${planet.id}`)
+                .w_full()
+                .h(opts.compactCard ? PLATE_HEADER_COMPACT_H : PLATE_HEADER_WIDE_H)
+                .justify_center()
+                .gap(5)
+                .when(modelRow !== null, (el) => (modelRow !== null ? el.child(modelRow) : el))
+                .child(ageRow)
+            : ageRow;
+          return v_flex()
+            .w_full()
+            .gap(5)
+            .px(10)
+            .py(6)
+            .bg(t.scrimPlate)
+            .child(headerBlock)
+            .when(planet.contextCapacity !== null || opts.scan === 'context', (el) =>
+              el.child(contextMeter(t, planet.contextUsed, planet.contextCapacity, true)),
+            );
+        })(),
       )
       // Planet artwork + moon / attention markers
       .child(
@@ -544,15 +561,19 @@ function renderPeerColumn(
           onSelectMoon: (moonId, cx) => opts.handlers.onSelectPlanet(moonId, cx),
         }),
       )
-      // Current task (2-line bounded area)
+      // Current task (2-line bounded area; quiet 'No task reported' when no task text is reported)
       .child(
-        div()
-          .w_full()
-          .h(44)
-          .overflow_hidden()
-          .text_size(13)
-          .text_color(t.text)
-          .child(formatPlanetCardTask(planet)),
+        (() => {
+          const taskPreview = formatPlanetCardTask(planet);
+          return div()
+            .id(`planet-task-${planet.id}`)
+            .w_full()
+            .h(44)
+            .overflow_hidden()
+            .text_size(13)
+            .text_color(taskPreview.quiet ? t.textDim : t.text)
+            .child(taskPreview.text);
+        })(),
       )
       // Status row + explicit Zoom trigger
       .child(

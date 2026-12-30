@@ -971,8 +971,12 @@ function planetCardPresentation(planet) {
   }
   const subtitle = subtitleParts.length > 0 ? subtitleParts.join(" · ") : "planet";
   const hasModel = (planet.modelName?.trim() ?? "").length > 0;
-  const modelLine = hasModel ? formatModel(planet) : "Model unknown";
+  const modelLine = hasModel ? formatModel(planet) : null;
   return { heading, subtitle, modelLine };
+}
+function shouldReservePlanetModelSlot(peers, scan) {
+  if (scan === "ownership") return true;
+  return peers.some((p) => (p.modelName?.trim() ?? "").length > 0);
 }
 function formatCardNumber(num, itemType) {
   if (num !== null) return `#${num}`;
@@ -1380,7 +1384,12 @@ function formatRequestDirectory(path, maxChars = pathCharBudget(296, 11.5)) {
   if (base === null) return null;
   return formatPathEnd(base, maxChars);
 }
-function formatReportedRequest(request, fallback = "No message reported") {
+var NO_MESSAGE_REPORTED = "No message reported";
+var NO_TASK_REPORTED = "No task reported";
+function isWaitingOnPerson(body) {
+  return body.status === "blocked";
+}
+function formatReportedRequest(request, fallback = NO_MESSAGE_REPORTED) {
   if (request !== null) {
     const trimmed = request.trim();
     if (trimmed.length > 0) {
@@ -1390,14 +1399,23 @@ function formatReportedRequest(request, fallback = "No message reported") {
   return { text: fallback, known: false };
 }
 function formatPlanetCardTask(body) {
-  if (body.blockedRequest !== null) {
-    return body.blockedRequest;
+  const req = formatReportedRequest(body.blockedRequest);
+  if (req.known && body.blockedRequest !== null) {
+    return { text: body.blockedRequest, quiet: false };
   }
-  const preview = body.currentTask ?? body.lastAction;
-  return preview !== null ? cleanPreviewBold(preview) : "";
+  if (body.currentTask !== null && body.currentTask.trim().length > 0) {
+    return { text: cleanPreviewBold(body.currentTask), quiet: false };
+  }
+  if (body.lastAction !== null && body.lastAction.trim().length > 0) {
+    return { text: cleanPreviewBold(body.lastAction), quiet: false };
+  }
+  if (isWaitingOnPerson(body)) {
+    return { text: req.text, quiet: true };
+  }
+  return { text: NO_TASK_REPORTED, quiet: true };
 }
 function formatAgentNowCell(body) {
-  if (body.status === "blocked") {
+  if (isWaitingOnPerson(body)) {
     const kindPrefix = body.blockedKind !== null ? `[${body.blockedKind}] ` : "";
     const req = formatReportedRequest(body.blockedRequest);
     return { text: `${kindPrefix}${req.text}`, muted: !req.known };
@@ -1415,6 +1433,32 @@ function formatAgentNowCell(body) {
 }
 function formatEventDisplay(ev) {
   return { title: ev.title, detail: ev.detail };
+}
+var EVENTS_COMPACT_BREAKPOINT_W = 900;
+function formatShortTerminalId(address) {
+  if (address === null || address === void 0) return null;
+  const trimmed = address.trim();
+  if (trimmed.length === 0) return null;
+  const slash = trimmed.lastIndexOf("/");
+  const tail = slash >= 0 ? trimmed.slice(slash + 1).trim() : trimmed;
+  return tail.length > 0 ? tail : trimmed;
+}
+function formatEventRowHeader(ev, bodyAddress, compact) {
+  const display = formatEventDisplay(ev);
+  let shortTerminalId = null;
+  if (compact) {
+    const trimmedAddr = bodyAddress?.trim() ?? "";
+    const shortId = formatShortTerminalId(trimmedAddr);
+    const titleLower = display.title.trim().toLowerCase();
+    if (shortId !== null && shortId.toLowerCase() !== titleLower && trimmedAddr.toLowerCase() !== titleLower) {
+      shortTerminalId = shortId;
+    }
+  }
+  return {
+    shortTerminalId,
+    title: display.title,
+    titleTooltip: display.title
+  };
 }
 
 // src/mods/spaces-plus/model/live.ts
@@ -8724,24 +8768,34 @@ function toneColor(t, tone) {
       return EVENT_KIND_META[tone].color(t);
   }
 }
-function renderEventRow(t, ev, index, selection, nowMs, presentation) {
+function renderEventRow(t, ev, index, selection, nowMs, presentation, compact) {
   const selected = selection.kind === "event" && selection.eventId === ev.id;
-  const bodyStatus = ev.bodyId !== null ? index.bodyById.get(ev.bodyId)?.status ?? null : null;
+  const body = ev.bodyId !== null ? index.bodyById.get(ev.bodyId) ?? null : null;
+  const bodyStatus = body?.status ?? null;
   const badge = eventBadgePresentation(ev, bodyStatus, presentation);
   const badgeColor = toneColor(t, badge.tone);
   const timeText = formatEventRowTime(ev.atMs, nowMs, presentation.timePrefix);
   const eventText = formatEventDisplay(ev);
-  return v_flex3().w_full().h(EVENT_ROW_H).flex_none().justify_center().px(14).gap(5).border_b(1).border_color(t.hairline).when(selected, (el) => el.bg(t.cyanFill).border_l(2).border_color(t.cyan)).when(!selected, (el) => el.border_l(2).border_color(t.transparent)).cursor_pointer().hover((s) => selected ? s.bg(t.cyanFill) : s.bg(t.hoverBg)).child(
-    h_flex5().w_full().items_center().justify_between().gap(12).child(
-      h_flex5().items_center().gap(8).min_w(0).child(
-        div4().flex_none().px(6).py(1).border(1).border_color(badgeColor).text_size(10.5).font_semibold().text_color(badgeColor).child(badge.label)
-      ).child(
-        div4().text_size(14).font_semibold().text_color(selected ? t.cyan : t.text).truncate().child(eventText.title)
-      )
-    ).child(div4().flex_none().text_size(12).text_color(t.textDim).child(timeText))
-  ).child(div4().text_size(13).text_color(t.textMuted).truncate().child(eventText.detail));
+  const header = formatEventRowHeader(ev, body?.address ?? null, compact);
+  return v_flex3().w_full().h(EVENT_ROW_H).flex_none().border_b(1).border_color(t.hairline).when(selected, (el) => el.bg(t.cyanFill).border_l(2).border_color(t.cyan)).when(!selected, (el) => el.border_l(2).border_color(t.transparent)).cursor_pointer().hover((s) => selected ? s.bg(t.cyanFill) : s.bg(t.hoverBg)).child(
+    v_flex3().id(`ev-row-${ev.id}`).w_full().flex_1().justify_center().px(compact ? 10 : 14).gap(5).tooltip(header.titleTooltip).child(
+      h_flex5().w_full().items_center().justify_between().gap(compact ? 8 : 12).child(
+        h_flex5().items_center().gap(compact ? 6 : 8).min_w(0).child(
+          div4().flex_none().px(6).py(1).border(1).border_color(badgeColor).text_size(10.5).font_semibold().text_color(badgeColor).child(badge.label)
+        ).when(
+          header.shortTerminalId !== null,
+          (el) => el.child(
+            div4().id(`ev-term-${ev.id}`).flex_none().text_size(11.5).font_semibold().text_color(t.cyanMuted).child(header.shortTerminalId ?? "")
+          )
+        ).child(
+          div4().text_size(compact ? 13.5 : 14).font_semibold().text_color(selected ? t.cyan : t.text).truncate().child(header.title)
+        )
+      ).child(div4().flex_none().text_size(12).text_color(t.textDim).child(timeText))
+    ).child(div4().text_size(13).text_color(t.textMuted).truncate().child(eventText.detail))
+  );
 }
-function renderEventsTab(t, index, selection, filterKind, presentation, nowMs, handlers, canvasHeight) {
+function renderEventsTab(t, index, selection, filterKind, presentation, nowMs, handlers, canvasWidth, canvasHeight) {
+  const compact = canvasWidth < EVENTS_COMPACT_BREAKPOINT_W;
   const allEvents = index.eventsDesc;
   const effectiveFilter = presentation.filters.some((f) => f.id === filterKind) ? filterKind : "all";
   const items = allEvents.filter((ev) => {
@@ -8755,7 +8809,7 @@ function renderEventsTab(t, index, selection, filterKind, presentation, nowMs, h
     presentation
   );
   const listHeight = Math.max(160, canvasHeight - 178);
-  return v_flex3().w_full().flex_1().min_h(0).px(24).py(20).gap(12).child(sectionEyebrow(t, presentation.heading, countLabel)).child(
+  return v_flex3().w_full().flex_1().min_h(0).px(compact ? 14 : 24).py(20).gap(12).child(sectionEyebrow(t, presentation.heading, countLabel)).child(
     div4().w_full().min_w(0).whitespace_normal().text_size(12).text_color(t.textDim).child(presentation.uncollectedNote)
   ).child(
     h_flex5().gap(6).flex_wrap().children(
@@ -8776,7 +8830,9 @@ function renderEventsTab(t, index, selection, filterKind, presentation, nowMs, h
           items.length,
           EVENT_ROW_H,
           (idx) => items[idx]?.id ?? String(idx),
-          (range) => items.slice(range.start, range.end).map((ev) => renderEventRow(t, ev, index, selection, nowMs, presentation))
+          (range) => items.slice(range.start, range.end).map(
+            (ev) => renderEventRow(t, ev, index, selection, nowMs, presentation, compact)
+          )
         ).size_full().on_item_click((eventId, cx) => handlers.onSelectEvent(eventId, cx))
       ).child(Scrollbar2.vertical("events-list").absolute().inset_0()) : div4().p(18).text_size(13.5).text_color(t.textDim).child(presentation.emptyListText)
     )
@@ -12002,6 +12058,8 @@ function renderShuttleLink(t, ex, reverse, selected, emphasized, nowMs, handlers
 
 // src/mods/spaces-plus/ui/universe/system.ts
 var MAX_SYSTEM_PEERS = 12;
+var PLATE_HEADER_COMPACT_H = 42;
+var PLATE_HEADER_WIDE_H = 44;
 function renderSystemScale(props2) {
   const { t, snapshot, index, systemId, selection, scan, reducedMotion, nowMs, handlers } = props2;
   const sys = systemId !== null ? index.systemById.get(systemId) : void 0;
@@ -12041,6 +12099,7 @@ function renderSystemScale(props2) {
     shuttleCount: shuttleByPeerIdx.size
   });
   const wrappedPeers = gridLayout.wrappedCount > 0 ? visiblePeers.slice(gridLayout.columnsPerRow) : [];
+  const reserveModelSlot = shouldReservePlanetModelSlot(visiblePeers, scan);
   return v_flex26().w_full().flex_1().min_h(0).overflow_y_scrollbar().px(gridLayout.padX).py(14).gap(14).when(
     wrappedPeers.length > 0,
     (el) => el.child(
@@ -12081,6 +12140,7 @@ function renderSystemScale(props2) {
             frameSize: gridLayout.frameSize,
             cardWidth: gridLayout.cardWidth,
             compactCard: gridLayout.compactCard,
+            reserveModelSlot,
             selected,
             selectedMoonId,
             scan,
@@ -12202,22 +12262,22 @@ function renderPeerColumn(t, planet, opts) {
       div29().max_w_full().text_size(11.5).text_color(t.textDim).truncate().child(cardText.subtitle)
     )
   ).child(
-    v_flex26().w_full().gap(5).px(10).py(6).bg(t.scrimPlate).child(
-      div29().text_size(opts.compactCard ? 12 : 13).text_color(opts.scan === "ownership" ? t.cyanMuted : t.textMuted).truncate().child(
-        opts.scan === "ownership" ? planet.account ?? "account unknown" : cardText.modelLine
-      )
-    ).child(
-      h_flex28().w_full().justify_between().text_size(11).child(
+    (() => {
+      const topPlateLine = opts.scan === "ownership" ? planet.account ?? "account unknown" : cardText.modelLine;
+      const ageRow = h_flex28().w_full().justify_between().text_size(11).child(
         div29().text_color(opts.scan === "consumption" ? t.cyan : t.textDim).truncate().child(
           planet.rateLabel ?? (planet.sinceSource === "terminal" ? "Terminal status" : "In this state")
         )
       ).child(
         div29().text_color(t.textDim).child(formatAgeLabel(planet.sinceMs, opts.nowMs, planet.sinceSource))
-      )
-    ).when(
-      planet.contextCapacity !== null || opts.scan === "context",
-      (el) => el.child(contextMeter(t, planet.contextUsed, planet.contextCapacity, true))
-    )
+      );
+      const modelRow = topPlateLine !== null ? div29().id(`planet-model-${planet.id}`).text_size(opts.compactCard ? 12 : 13).text_color(opts.scan === "ownership" ? t.cyanMuted : t.textMuted).truncate().child(topPlateLine) : null;
+      const headerBlock = opts.reserveModelSlot ? v_flex26().id(`planet-plate-header-${planet.id}`).w_full().h(opts.compactCard ? PLATE_HEADER_COMPACT_H : PLATE_HEADER_WIDE_H).justify_center().gap(5).when(modelRow !== null, (el) => modelRow !== null ? el.child(modelRow) : el).child(ageRow) : ageRow;
+      return v_flex26().w_full().gap(5).px(10).py(6).bg(t.scrimPlate).child(headerBlock).when(
+        planet.contextCapacity !== null || opts.scan === "context",
+        (el) => el.child(contextMeter(t, planet.contextUsed, planet.contextCapacity, true))
+      );
+    })()
   ).child(
     planetVisual(t, planet, {
       scale: "card",
@@ -12234,7 +12294,10 @@ function renderPeerColumn(t, planet, opts) {
       onSelectMoon: (moonId, cx) => opts.handlers.onSelectPlanet(moonId, cx)
     })
   ).child(
-    div29().w_full().h(44).overflow_hidden().text_size(13).text_color(t.text).child(formatPlanetCardTask(planet))
+    (() => {
+      const taskPreview = formatPlanetCardTask(planet);
+      return div29().id(`planet-task-${planet.id}`).w_full().h(44).overflow_hidden().text_size(13).text_color(taskPreview.quiet ? t.textDim : t.text).child(taskPreview.text);
+    })()
   ).child(
     h_flex28().w_full().items_center().justify_between().gap(4).child(
       statusBadge(t, planet.status, {
@@ -12903,6 +12966,7 @@ var SpacesPlus = class extends View {
       eventsPresentation,
       this.nowMs,
       this.secondaryHandlers,
+      canvasWidth,
       canvasHeight
     );
     const inspector = this.laneSearchInput !== null ? renderInspector({

@@ -16,6 +16,7 @@ import type {
   CardFlag,
   CardItemType,
   ConnectionState,
+  ScanMode,
   Station,
   StationPresence,
   System,
@@ -205,14 +206,15 @@ export function formatSoftwareLine(
 interface PlanetCardPresentation {
   readonly heading: string;
   readonly subtitle: string;
-  readonly modelLine: string;
+  readonly modelLine: string | null;
 }
 
 /**
- * Formats the heading, software/address subtitle, and model line for a planet card:
+ * Formats the heading, software/address subtitle, and optional model line for a planet card:
  * - Shows the agent's title (or role/name) as heading when available, with software beneath it.
  * - Never repeats software in the subtitle or metrics plate.
- * - Keeps the model row concise ('Model unknown' when unreported) so it never clips on narrow cards.
+ * - Shows a model label only when a model is known (`null` when unreported; the inspector states
+ *   `Model: unknown`).
  */
 export function planetCardPresentation(
   planet: Pick<
@@ -252,9 +254,24 @@ export function planetCardPresentation(
   const subtitle = subtitleParts.length > 0 ? subtitleParts.join(' · ') : 'planet';
 
   const hasModel = (planet.modelName?.trim() ?? '').length > 0;
-  const modelLine = hasModel ? formatModel(planet) : 'Model unknown';
+  const modelLine = hasModel ? formatModel(planet) : null;
 
   return { heading, subtitle, modelLine };
+}
+
+/**
+ * True when planet cards drawn in the same system should reserve the model/ownership line height
+ * so sibling cards in a row stay aligned (D2):
+ * - Always true under `'ownership'` scan (every card renders its account line).
+ * - Otherwise true iff at least one drawn peer in the system has a known model label.
+ * - False when no drawn peer has a known model (keeps the compact all-unknown plate).
+ */
+export function shouldReservePlanetModelSlot(
+  peers: readonly Pick<Body, 'modelName'>[],
+  scan: ScanMode,
+): boolean {
+  if (scan === 'ownership') return true;
+  return peers.some((p) => (p.modelName?.trim() ?? '').length > 0);
 }
 
 /** Formats a board card number (`'#101'`), `'Not visible'` for redacted items, `'Draft'` for drafts, or `'Unnumbered'` otherwise. */
@@ -966,13 +983,21 @@ export function formatRequestDirectory(
   return formatPathEnd(base, maxChars);
 }
 
+export const NO_MESSAGE_REPORTED = 'No message reported';
+export const NO_TASK_REPORTED = 'No task reported';
+
+/** True when a body is explicitly waiting on a person (shared by Agents row and planet card). */
+export function isWaitingOnPerson(body: Pick<Body, 'status'>): boolean {
+  return body.status === 'blocked';
+}
+
 /**
  * Formats an agent's blocked request verbatim for every view (Needs you list,
  * body inspector). Requests are what a person approves and are never cleaned.
  */
 export function formatReportedRequest(
   request: string | null,
-  fallback = 'No message reported',
+  fallback = NO_MESSAGE_REPORTED,
 ): { text: string; known: boolean } {
   if (request !== null) {
     const trimmed = request.trim();
@@ -983,19 +1008,37 @@ export function formatReportedRequest(
   return { text: fallback, known: false };
 }
 
+interface PlanetCardTaskPreview {
+  readonly text: string;
+  readonly quiet: boolean;
+}
+
 /**
- * Formats the compact task preview on a planet card:
- * - Blocked requests are shown verbatim (never cleaned).
- * - Non-request task/action previews clean word-boundary bold markers only.
+ * Formats the compact task preview on a planet card (P7 / D2):
+ * - Blocked requests are shown verbatim (never cleaned, `quiet: false`).
+ * - Non-request task/action previews clean word-boundary bold markers only (`quiet: false`).
+ * - When request, task, and last action are all null or blank:
+ *   - Waiting on a person (`isWaitingOnPerson`): `{ text: 'No message reported', quiet: true }`
+ *     (shared with Agents row via `formatReportedRequest`).
+ *   - Otherwise: `{ text: 'No task reported', quiet: true }`.
  */
 export function formatPlanetCardTask(
-  body: Pick<Body, 'blockedRequest' | 'currentTask' | 'lastAction'>,
-): string {
-  if (body.blockedRequest !== null) {
-    return body.blockedRequest;
+  body: Pick<Body, 'status' | 'blockedRequest' | 'currentTask' | 'lastAction'>,
+): PlanetCardTaskPreview {
+  const req = formatReportedRequest(body.blockedRequest);
+  if (req.known && body.blockedRequest !== null) {
+    return { text: body.blockedRequest, quiet: false };
   }
-  const preview = body.currentTask ?? body.lastAction;
-  return preview !== null ? cleanPreviewBold(preview) : '';
+  if (body.currentTask !== null && body.currentTask.trim().length > 0) {
+    return { text: cleanPreviewBold(body.currentTask), quiet: false };
+  }
+  if (body.lastAction !== null && body.lastAction.trim().length > 0) {
+    return { text: cleanPreviewBold(body.lastAction), quiet: false };
+  }
+  if (isWaitingOnPerson(body)) {
+    return { text: req.text, quiet: true };
+  }
+  return { text: NO_TASK_REPORTED, quiet: true };
 }
 
 /**
@@ -1006,7 +1049,7 @@ export function formatPlanetCardTask(
 export function formatAgentNowCell(
   body: Pick<Body, 'status' | 'blockedKind' | 'blockedRequest' | 'currentTask' | 'title'>,
 ): { text: string; muted: boolean } {
-  if (body.status === 'blocked') {
+  if (isWaitingOnPerson(body)) {
     const kindPrefix = body.blockedKind !== null ? `[${body.blockedKind}] ` : '';
     const req = formatReportedRequest(body.blockedRequest);
     return { text: `${kindPrefix}${req.text}`, muted: !req.known };
@@ -1032,4 +1075,58 @@ export function formatEventDisplay(ev: Pick<TimelineEvent, 'title' | 'detail'>):
   detail: string;
 } {
   return { title: ev.title, detail: ev.detail };
+}
+
+export const EVENTS_COMPACT_BREAKPOINT_W = 900;
+
+/**
+ * Extracts the short terminal id from a Herdr address (`'t6qd'` -> `'t6qd'`, `'ash/t3'` -> `'t3'`,
+ * `'long-workstation-07/t14'` -> `'t14'`). Returns `null` when address is absent or blank.
+ */
+export function formatShortTerminalId(address: string | null | undefined): string | null {
+  if (address === null || address === undefined) return null;
+  const trimmed = address.trim();
+  if (trimmed.length === 0) return null;
+  const slash = trimmed.lastIndexOf('/');
+  const tail = slash >= 0 ? trimmed.slice(slash + 1).trim() : trimmed;
+  return tail.length > 0 ? tail : trimmed;
+}
+
+interface EventRowHeader {
+  readonly shortTerminalId: string | null;
+  readonly title: string;
+  readonly titleTooltip: string;
+}
+
+/**
+ * Formats an Events row's header fields from a `TimelineEvent` and optional body address (P5):
+ * - Keeps `title` and `titleTooltip` verbatim via `formatEventDisplay`.
+ * - On compact rows (`canvasWidth < EVENTS_COMPACT_BREAKPOINT_W`), places the short terminal id
+ *   beside the state badge unless it would duplicate an address-only title.
+ * - On wide rows (`!compact`) or when no body address is attached, `shortTerminalId` is `null`.
+ */
+export function formatEventRowHeader(
+  ev: Pick<TimelineEvent, 'title' | 'detail'>,
+  bodyAddress: string | null | undefined,
+  compact: boolean,
+): EventRowHeader {
+  const display = formatEventDisplay(ev);
+  let shortTerminalId: string | null = null;
+  if (compact) {
+    const trimmedAddr = bodyAddress?.trim() ?? '';
+    const shortId = formatShortTerminalId(trimmedAddr);
+    const titleLower = display.title.trim().toLowerCase();
+    if (
+      shortId !== null &&
+      shortId.toLowerCase() !== titleLower &&
+      trimmedAddr.toLowerCase() !== titleLower
+    ) {
+      shortTerminalId = shortId;
+    }
+  }
+  return {
+    shortTerminalId,
+    title: display.title,
+    titleTooltip: display.title,
+  };
 }

@@ -4,6 +4,7 @@ import {
   CARD_AGENT_UNAVAILABLE_TOOLTIP,
   cleanPreviewBold,
   describeBodyLocation,
+  EVENTS_COMPACT_BREAKPOINT_W,
   formatAge,
   formatAgeAgo,
   formatAgeLabel,
@@ -23,6 +24,7 @@ import {
   formatCountNoun,
   formatEventDisplay,
   formatEventInspectorTime,
+  formatEventRowHeader,
   formatEventRowTime,
   formatHelperSubtreeTooltip,
   formatLocation,
@@ -41,6 +43,7 @@ import {
   formatRequestDirectory,
   formatRoleHeading,
   formatShortAge,
+  formatShortTerminalId,
   formatSoftwareLine,
   formatSystemActivityLine,
   formatSystemWorkingPill,
@@ -48,11 +51,15 @@ import {
   formatUnavailableLine,
   formatUnclassifiedTrayHeading,
   hasReportedContext,
+  isWaitingOnPerson,
   messageLine,
+  NO_MESSAGE_REPORTED,
+  NO_TASK_REPORTED,
   OFFLINE_LAST_KNOWN_LABEL,
   pathCharBudget,
   planetCardPresentation,
   shouldHideQueueCardPrefix,
+  shouldReservePlanetModelSlot,
   summarizeBodyMeasurements,
   summarizeCardExecutionFields,
   summarizeStationMetrics,
@@ -776,8 +783,8 @@ describe('formatEventRowTime and formatEventInspectorTime', () => {
 });
 
 describe('planetCardPresentation', () => {
-  test('shows agent title with software beneath, never repeats software, and keeps Model unknown concise', () => {
-    // Live planet with terminal title and unknown model
+  test('shows agent title with software beneath, never repeats software, and shows modelLine only when model is known (P7)', () => {
+    // Live planet with terminal title and unknown model -> omits modelLine on card
     expect(
       planetCardPresentation({
         label: 'release-docs',
@@ -792,7 +799,7 @@ describe('planetCardPresentation', () => {
     ).toEqual({
       heading: 'release-docs',
       subtitle: 'claude-code · t1',
-      modelLine: 'Model unknown',
+      modelLine: null,
     });
 
     // Named/role planet with reported model
@@ -813,7 +820,7 @@ describe('planetCardPresentation', () => {
       modelLine: 'Coder-M · 32B active',
     });
 
-    // Title identical to software does not repeat software in subtitle or modelLine
+    // Title identical to software does not repeat software in subtitle; blank modelName still omits modelLine
     expect(
       planetCardPresentation({
         label: 'codex',
@@ -821,14 +828,14 @@ describe('planetCardPresentation', () => {
         title: 'codex',
         software: 'codex',
         address: 't3',
-        modelName: null,
+        modelName: '   ',
         modelSource: null,
         modelSizeLabel: null,
       }),
     ).toEqual({
       heading: 'codex',
       subtitle: 't3',
-      modelLine: 'Model unknown',
+      modelLine: null,
     });
 
     // Address-only fallback with software uses software once as heading
@@ -864,8 +871,27 @@ describe('planetCardPresentation', () => {
     ).toEqual({
       heading: 't10',
       subtitle: 'planet',
-      modelLine: 'Model unknown',
+      modelLine: null,
     });
+  });
+
+  test('D2: shouldReservePlanetModelSlot reserves model line height across mixed systems and ownership scan, compact when all unknown', () => {
+    const known = { modelName: 'Coder-M' };
+    const unknown = { modelName: null };
+    const blank = { modelName: '   ' };
+
+    // All-unknown system stays compact under non-ownership scans
+    expect(shouldReservePlanetModelSlot([unknown, blank], 'activity')).toBe(false);
+    expect(shouldReservePlanetModelSlot([], 'activity')).toBe(false);
+    expect(shouldReservePlanetModelSlot([unknown], 'attention')).toBe(false);
+
+    // Mixed system (any drawn peer has a known model) reserves height on every card
+    expect(shouldReservePlanetModelSlot([unknown, known], 'activity')).toBe(true);
+    expect(shouldReservePlanetModelSlot([known, known], 'consumption')).toBe(true);
+
+    // Ownership scan always shows account line on every card
+    expect(shouldReservePlanetModelSlot([unknown, blank], 'ownership')).toBe(true);
+    expect(shouldReservePlanetModelSlot([], 'ownership')).toBe(true);
   });
 });
 
@@ -1171,31 +1197,94 @@ describe('Review 9 step 1: cleanPreviewBold and view-text selectors (requests, i
       '**Guard false positives.** When',
     );
 
-    // Planet card task: blockedRequest verbatim; non-request currentTask/lastAction cleans bold only
+    // Planet card task (P7 / D2): blockedRequest verbatim; non-request currentTask/lastAction cleans bold only;
+    // blank waiting planet uses shared 'No message reported' (quiet); non-waiting uses 'No task reported' (quiet)
+    expect(NO_MESSAGE_REPORTED).toBe('No message reported');
+    expect(NO_TASK_REPORTED).toBe('No task reported');
+    expect(isWaitingOnPerson({ status: 'blocked' })).toBe(true);
+    expect(isWaitingOnPerson({ status: 'working' })).toBe(false);
+    expect(isWaitingOnPerson({ status: 'idle' })).toBe(false);
+    expect(isWaitingOnPerson({ status: 'done' })).toBe(false);
+    expect(isWaitingOnPerson({ status: 'error' })).toBe(false);
+    expect(isWaitingOnPerson({ status: 'unknown' })).toBe(false);
+
     expect(
       formatPlanetCardTask({
+        status: 'blocked',
         blockedRequest: rawRequest,
         currentTask: '**Ignored while blocked**',
         lastAction: null,
       }),
-    ).toBe(rawRequest);
+    ).toEqual({ text: rawRequest, quiet: false });
     expect(
       formatPlanetCardTask({
+        status: 'working',
         blockedRequest: null,
         currentTask: '**Guard false positives.** Run `bun run gate` on src/**/*.ts',
         lastAction: null,
       }),
-    ).toBe('Guard false positives. Run `bun run gate` on src/**/*.ts');
+    ).toEqual({
+      text: 'Guard false positives. Run `bun run gate` on src/**/*.ts',
+      quiet: false,
+    });
     expect(
       formatPlanetCardTask({
+        status: 'working',
         blockedRequest: null,
         currentTask: null,
         lastAction: '**Finished** check',
       }),
-    ).toBe('Finished check');
+    ).toEqual({ text: 'Finished check', quiet: false });
     expect(
-      formatPlanetCardTask({ blockedRequest: null, currentTask: null, lastAction: null }),
-    ).toBe('');
+      formatPlanetCardTask({
+        status: 'working',
+        blockedRequest: null,
+        currentTask: '   ',
+        lastAction: '**Fallback** action',
+      }),
+    ).toEqual({ text: 'Fallback action', quiet: false });
+    expect(
+      formatPlanetCardTask({
+        status: 'working',
+        blockedRequest: null,
+        currentTask: null,
+        lastAction: null,
+      }),
+    ).toEqual({ text: 'No task reported', quiet: true });
+    expect(
+      formatPlanetCardTask({
+        status: 'idle',
+        blockedRequest: '  ',
+        currentTask: '',
+        lastAction: ' \t ',
+      }),
+    ).toEqual({ text: 'No task reported', quiet: true });
+    // D2: Waiting on a person with request, task, and lastAction all blank reads 'No message reported' (quiet)
+    expect(
+      formatPlanetCardTask({
+        status: 'blocked',
+        blockedRequest: null,
+        currentTask: null,
+        lastAction: null,
+      }),
+    ).toEqual({ text: 'No message reported', quiet: true });
+    expect(
+      formatPlanetCardTask({
+        status: 'blocked',
+        blockedRequest: '  ',
+        currentTask: '',
+        lastAction: ' ',
+      }),
+    ).toEqual({ text: 'No message reported', quiet: true });
+    // Blocked planet with blank request but non-blank currentTask still shows the reported task
+    expect(
+      formatPlanetCardTask({
+        status: 'blocked',
+        blockedRequest: null,
+        currentTask: 'Waiting on **review**',
+        lastAction: null,
+      }),
+    ).toEqual({ text: 'Waiting on review', quiet: false });
 
     // Agents "now" cell: blockedRequest and title verbatim; non-request currentTask cleans bold only
     expect(
@@ -1244,6 +1333,73 @@ describe('Review 9 step 1: cleanPreviewBold and view-text selectors (requests, i
     ).toEqual({
       title: '# 2 reviewer',
       detail: 'This computer / Alpha / t2',
+    });
+  });
+
+  test('Polish P5: formatShortTerminalId and formatEventRowHeader put short terminal id beside state on compact rows with verbatim title tooltip', () => {
+    expect(EVENTS_COMPACT_BREAKPOINT_W).toBe(900);
+    expect(formatShortTerminalId('t6')).toBe('t6');
+    expect(formatShortTerminalId('t6qd')).toBe('t6qd');
+    expect(formatShortTerminalId('ash/t3')).toBe('t3');
+    expect(formatShortTerminalId('  long-workstation-07/t14  ')).toBe('t14');
+    expect(formatShortTerminalId('machine/')).toBe('machine/');
+    expect(formatShortTerminalId(null)).toBeNull();
+    expect(formatShortTerminalId(undefined)).toBeNull();
+    expect(formatShortTerminalId('')).toBeNull();
+    expect(formatShortTerminalId('   ')).toBeNull();
+
+    const sharedEv = {
+      title: 'Shared clipped prefix: **review** src/**/a.ts',
+      detail: 'This computer / Alpha / ash/t3',
+    };
+
+    // Compact row with remote address -> short terminal id 't3', verbatim title & tooltip
+    expect(formatEventRowHeader(sharedEv, 'ash/t3', true)).toEqual({
+      shortTerminalId: 't3',
+      title: sharedEv.title,
+      titleTooltip: sharedEv.title,
+    });
+
+    // Compact row with local address -> short terminal id 't6qd'
+    expect(formatEventRowHeader(sharedEv, 't6qd', true)).toEqual({
+      shortTerminalId: 't6qd',
+      title: sharedEv.title,
+      titleTooltip: sharedEv.title,
+    });
+
+    // Wide row omits shortTerminalId while keeping verbatim title & tooltip
+    expect(formatEventRowHeader(sharedEv, 'ash/t3', false)).toEqual({
+      shortTerminalId: null,
+      title: sharedEv.title,
+      titleTooltip: sharedEv.title,
+    });
+
+    // Missing body address or address-only title omits duplicate shortTerminalId
+    expect(formatEventRowHeader(sharedEv, null, true)).toEqual({
+      shortTerminalId: null,
+      title: sharedEv.title,
+      titleTooltip: sharedEv.title,
+    });
+    expect(formatEventRowHeader({ title: 't6', detail: 'loc' }, 't6', true)).toEqual({
+      shortTerminalId: null,
+      title: 't6',
+      titleTooltip: 't6',
+    });
+    expect(formatEventRowHeader({ title: 'ash/t3', detail: 'loc' }, 'ash/t3', true)).toEqual({
+      shortTerminalId: null,
+      title: 'ash/t3',
+      titleTooltip: 'ash/t3',
+    });
+    // Remote address whose title is already the bare short id (case-insensitive) omits duplicate chip
+    expect(formatEventRowHeader({ title: 't3', detail: 'loc' }, 'ash/t3', true)).toEqual({
+      shortTerminalId: null,
+      title: 't3',
+      titleTooltip: 't3',
+    });
+    expect(formatEventRowHeader({ title: 'T3', detail: 'loc' }, 'ash/t3', true)).toEqual({
+      shortTerminalId: null,
+      title: 'T3',
+      titleTooltip: 'T3',
     });
   });
 });

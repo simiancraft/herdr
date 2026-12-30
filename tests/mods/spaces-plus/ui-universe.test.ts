@@ -1051,4 +1051,145 @@ describe('Universe views call-site pins (Review 9 step 6)', () => {
     );
     expect(wideWsCard?.tooltipText).toBe(winWorktree);
   });
+
+  test('Polish P7 & D2: mixed systems reserve aligned model-slot height (centering age on model-less cards), all-unknown systems stay compact, ownership keeps account line, and blank waiting cards read "No message reported"', () => {
+    const mixedInput: LiveInput = {
+      machines: [{ name: null, layout: 'ready' }],
+      spaces: [makeSpace({ id: 'sp-1', name: 'Alpha', machine: null, active: true })],
+      agents: [],
+      panes: [],
+      terminals: [
+        // Working planet with no reported task and unknown model
+        makeTerminal({
+          address: 't1',
+          name: 'QuietWorker',
+          status: 'working',
+          statusMessage: null,
+          spaceLabel: 'sp-1',
+        }),
+        // Working planet with real task and known model (via launch argv)
+        makeTerminal({
+          address: 't2',
+          name: 'NamedWorker',
+          status: 'working',
+          statusMessage: 'Checking **build** output',
+          argv: ['claude', '--model', 'claude-sonnet-4'],
+          spaceLabel: 'sp-1',
+        }),
+        // Blocked planet with blank request/task/lastAction and unknown model
+        makeTerminal({
+          address: 't3',
+          name: 'SilentWaiter',
+          status: 'blocked',
+          blockedKind: 'question',
+          statusMessage: null,
+          spaceLabel: 'sp-1',
+        }),
+      ],
+    };
+    const mixedSnap = buildLiveSnapshot(mixedInput, NOW);
+    const t = uiTokens();
+
+    // 1. Mixed system at wide (1600x960 -> canvas 1368x874): every card gets matched #planet-plate-header (h=44, justify_center),
+    // model-less cards omit #planet-model and never draw "Model unknown"
+    const mixedWideRoot = renderSystemScale(
+      makeUniverseProps(mixedSnap, {
+        scale: 'system',
+        machineId: 'machine:local',
+        systemId: 'sys:sp-1',
+        canvasWidth: 1368,
+        canvasHeight: 874,
+      }),
+    );
+    expect(collectText(mixedWideRoot)).not.toContain('Model unknown');
+    expect(findById(mixedWideRoot, 'planet-model-planet:t1')).toBeNull();
+    const knownModelWide = findById(mixedWideRoot, 'planet-model-planet:t2');
+    expect(knownModelWide).not.toBeNull();
+    expect(collectText(knownModelWide as RecordedNode)).toEqual(['claude-sonnet-4 (launch)']);
+
+    const hdr1Wide = findById(mixedWideRoot, 'planet-plate-header-planet:t1');
+    const hdr2Wide = findById(mixedWideRoot, 'planet-plate-header-planet:t2');
+    const hdr3Wide = findById(mixedWideRoot, 'planet-plate-header-planet:t3');
+    expect(hdr1Wide).not.toBeNull();
+    expect(hdr2Wide).not.toBeNull();
+    expect(hdr3Wide).not.toBeNull();
+    expect(lastCallArg(hdr1Wide as RecordedNode, 'h')).toBe(44);
+    expect(lastCallArg(hdr2Wide as RecordedNode, 'h')).toBe(44);
+    expect(lastCallArg(hdr3Wide as RecordedNode, 'h')).toBe(44);
+    expect((hdr1Wide as RecordedNode).calls.some((c) => c.method === 'justify_center')).toBe(true);
+
+    // Non-blocked empty task reads quiet "No task reported"; blocked empty card reads quiet "No message reported"
+    const emptyTask = findById(mixedWideRoot, 'planet-task-planet:t1');
+    expect(emptyTask).not.toBeNull();
+    expect(collectText(emptyTask as RecordedNode)).toEqual(['No task reported']);
+    expect(lastCallArg(emptyTask as RecordedNode, 'text_color')).toBe(t.textDim);
+
+    const realTask = findById(mixedWideRoot, 'planet-task-planet:t2');
+    expect(realTask).not.toBeNull();
+    expect(collectText(realTask as RecordedNode)).toEqual(['Checking build output']);
+    expect(lastCallArg(realTask as RecordedNode, 'text_color')).toBe(t.text);
+
+    const waitingBlankTask = findById(mixedWideRoot, 'planet-task-planet:t3');
+    expect(waitingBlankTask).not.toBeNull();
+    expect(collectText(waitingBlankTask as RecordedNode)).toEqual(['No message reported']);
+    expect(lastCallArg(waitingBlankTask as RecordedNode, 'text_color')).toBe(t.textDim);
+
+    // 2. Mixed system at compact (650x535 -> canvas 454x449): matched compact plate header height (h=42)
+    const mixedCompactRoot = renderSystemScale(
+      makeUniverseProps(mixedSnap, {
+        scale: 'system',
+        machineId: 'machine:local',
+        systemId: 'sys:sp-1',
+        canvasWidth: 454,
+        canvasHeight: 449,
+      }),
+    );
+    const hdr1Compact = findById(mixedCompactRoot, 'planet-plate-header-planet:t1');
+    const hdr2Compact = findById(mixedCompactRoot, 'planet-plate-header-planet:t2');
+    expect(lastCallArg(hdr1Compact as RecordedNode, 'h')).toBe(42);
+    expect(lastCallArg(hdr2Compact as RecordedNode, 'h')).toBe(42);
+    expect(findById(mixedCompactRoot, 'planet-model-planet:t1')).toBeNull();
+
+    // 3. All-unknown system (no visible peer has a model): keeps compact layout (no reserved header wrapper or model row)
+    const allUnknownSnap = buildLiveSnapshot(
+      {
+        machines: [{ name: null, layout: 'ready' }],
+        spaces: [makeSpace({ id: 'sp-1', name: 'Alpha', machine: null, active: true })],
+        agents: [],
+        panes: [],
+        terminals: [
+          makeTerminal({ address: 't1', name: 'One', status: 'working', spaceLabel: 'sp-1' }),
+          makeTerminal({ address: 't2', name: 'Two', status: 'working', spaceLabel: 'sp-1' }),
+        ],
+      },
+      NOW,
+    );
+    const allUnknownRoot = renderSystemScale(
+      makeUniverseProps(allUnknownSnap, {
+        scale: 'system',
+        machineId: 'machine:local',
+        systemId: 'sys:sp-1',
+        canvasWidth: 1368,
+        canvasHeight: 874,
+      }),
+    );
+    expect(findById(allUnknownRoot, 'planet-plate-header-planet:t1')).toBeNull();
+    expect(findById(allUnknownRoot, 'planet-plate-header-planet:t2')).toBeNull();
+    expect(findById(allUnknownRoot, 'planet-model-planet:t1')).toBeNull();
+    expect(collectText(allUnknownRoot)).not.toContain('Model unknown');
+
+    // 4. Ownership scan on all-unknown system: reserves header and renders account unknown on every card
+    const ownershipRoot = renderSystemScale(
+      makeUniverseProps(allUnknownSnap, {
+        scale: 'system',
+        machineId: 'machine:local',
+        systemId: 'sys:sp-1',
+        scan: 'ownership',
+      }),
+    );
+    expect(findById(ownershipRoot, 'planet-plate-header-planet:t1')).not.toBeNull();
+    const ownerRow = findById(ownershipRoot, 'planet-model-planet:t1');
+    expect(ownerRow).not.toBeNull();
+    expect(collectText(ownerRow as RecordedNode)).toEqual(['account unknown']);
+  });
 });
