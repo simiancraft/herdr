@@ -976,4 +976,35 @@ describe('resolveEscape, attention, replay, and toggle-demo', () => {
     );
     expect(selectionSubjectKey(differentBody.selection)).not.toBe(keyBefore);
   });
+
+  test('narrowFactoryBranch switches via select-factory-branch, follows selected stations, and restores on back', () => {
+    const { snapshot, index } = makeFixture();
+    let state = createInitialNavState({ demo: true, initialTab: 'factories', initialScale: null });
+    expect(state.narrowFactoryBranch).toBe('delivery');
+
+    state = navigate(state, { type: 'select-factory-branch', branch: 'carving' }, snapshot, index);
+    expect(state.narrowFactoryBranch).toBe('carving');
+
+    // Selecting a station in the decisions column auto-switches narrowFactoryBranch
+    state = navigate(
+      state,
+      { type: 'select-station', factoryId: 'fac-1', stationId: 'st-human-1' },
+      snapshot,
+      index,
+    );
+    expect(state.narrowFactoryBranch).toBe('decisions');
+
+    // Drill into a card, change branch, then Back restores previous branch
+    state = navigate(
+      state,
+      { type: 'select-card', factoryId: 'fac-1', cardId: 'card-42', fromStationId: 'st-human-1' },
+      snapshot,
+      index,
+    );
+    state = navigate(state, { type: 'select-factory-branch', branch: 'delivery' }, snapshot, index);
+    expect(state.narrowFactoryBranch).toBe('delivery');
+
+    const back = navigate(state, { type: 'back' }, snapshot, index);
+    expect(back.narrowFactoryBranch).toBe('decisions');
+  });
 });

@@ -1616,6 +1616,47 @@ describe('Factory deterministic diagram routing (orderedDiagramPhases & selectDi
     ]);
   });
 
+  test('Rule 4 (delivery-to-delivery subdued): consecutive delivery route is subdued when all pairs hit blueprint-only, not subdued when any pair is available', () => {
+    const phases: Factory['phases'] = [
+      {
+        id: 'd1',
+        label: 'D1',
+        column: 'delivery',
+        stationIds: ['a1', 'a2'],
+        collapsedByDefault: false,
+      },
+      {
+        id: 'd2',
+        label: 'D2',
+        column: 'delivery',
+        stationIds: ['b1', 'b2'],
+        collapsedByDefault: false,
+      },
+    ];
+
+    // All target stations in d2 are blueprint-only (Unavailable) -> delivery connector must be subdued
+    const allUnavailable = makeSyntheticFactory(phases, [
+      makeStation('a1', 'd1', 'delivery', [{ toStationId: 'b1', label: 'B1', condition: 'NEXT' }]),
+      makeStation('a2', 'd1', 'delivery', [{ toStationId: 'b2', label: 'B2', condition: 'NEXT' }]),
+      makeStation('b1', 'd2', 'delivery', [], 'blueprint-only'),
+      makeStation('b2', 'd2', 'delivery', [], 'blueprint-only'),
+    ]);
+    expect(selectDiagramEdges(allUnavailable)).toEqual([
+      { from: 'd1', to: 'd2', stationPairs: 2, subdued: true },
+    ]);
+
+    // A single available (board-and-blueprint) station pair alongside a blueprint-only pair makes it not subdued
+    const mixed = makeSyntheticFactory(phases, [
+      makeStation('a1', 'd1', 'delivery', [{ toStationId: 'b1', label: 'B1', condition: 'NEXT' }]),
+      makeStation('a2', 'd1', 'delivery', [{ toStationId: 'b2', label: 'B2', condition: 'NEXT' }]),
+      makeStation('b1', 'd2', 'delivery', [], 'blueprint-only'),
+      makeStation('b2', 'd2', 'delivery', [], 'board-and-blueprint'),
+    ]);
+    expect(selectDiagramEdges(mixed)).toEqual([
+      { from: 'd1', to: 'd2', stationPairs: 2, subdued: false },
+    ]);
+  });
+
   test('Rule 4-5: routes stay invariant across card counts; phase focus shows all phase exits; station focus restricts to that station only', () => {
     const emptyBoard = buildFactorySnapshot(
       [
