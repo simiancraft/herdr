@@ -1053,15 +1053,86 @@ describe('io/factory-loader contract', () => {
     await h.flush();
     expect(h.loader.snapshot().configNotice).toBeNull();
 
-    // Unreadable prior board-config.json on startInit surfaces startup notice immediately
+    // Unreadable prior board-config.json on startInit surfaces startup notice immediately AND notifies (Review 9 row 19)
     const hUnreadableInit = createHarness({
       loadConfigDetailed: () => Promise.resolve({ config: null, unreadable: true }),
     });
+    expect(hUnreadableInit.notifyCount()).toBe(0);
     hUnreadableInit.loader.startInit(hUnreadableInit.host);
     await hUnreadableInit.flush();
     expect(hUnreadableInit.loader.snapshot().loadState).toEqual({ kind: 'never-loaded' });
     expect(hUnreadableInit.loader.snapshot().configNotice).toBe(
       'Cannot read data/spaces-plus/board-config.json in your Herdr home. Move it aside, then save your settings again.',
+    );
+    expect(hUnreadableInit.notifyCount()).toBe(1);
+
+    // Review 9 row 20: a thrown/rejected saveConfig during an active save sets the ordinary settings notice and notifies
+    const hThrownSave = createHarness({
+      saveConfig: (): Promise<void> => Promise.reject(new Error('disk full')),
+    });
+    hThrownSave.setDemoMode(true); // prevent startRefresh from masking catch-block notify()
+    hThrownSave.loader.openConfig();
+    hThrownSave.loader.setUrlDraft(BOARD_A_URL);
+    const notifiesBeforeSave = hThrownSave.notifyCount();
+    expect(hThrownSave.loader.saveConfig(hThrownSave.host)).toBe(true);
+    const notifiesAfterStart = hThrownSave.notifyCount();
+    expect(notifiesAfterStart).toBeGreaterThan(notifiesBeforeSave);
+    await hThrownSave.flush();
+    expect(hThrownSave.loader.snapshot().configNotice).toBe(
+      'Could not save board settings this time. Changes apply only to this session.',
+    );
+    expect(hThrownSave.notifyCount()).toBeGreaterThan(notifiesAfterStart);
+
+    // Review 9 row 21: a superseded init resolving { config: null, unreadable: true } after saveConfig
+    // never overwrites the newer save's configNotice (tested with no-op cancel so generation guard is pinned).
+    const staleInitGate = deferred<{ config: BoardConfig | null; unreadable: boolean }>();
+    const pendingTasks: Promise<void>[] = [];
+    const noOpCancelHost: FactoryLoaderHost = {
+      spawn: (run) => {
+        pendingTasks.push(run(noOpCancelHost));
+        return { cancel: () => {} };
+      },
+      notify: () => {},
+    };
+    const flushNoOp = async (): Promise<void> => {
+      for (let i = 0; i < 6; i += 1) {
+        await Promise.resolve();
+        const batch = pendingTasks.splice(0, pendingTasks.length);
+        if (batch.length > 0) await Promise.allSettled(batch);
+      }
+    };
+    const loaderSuperseded = new FactoryLoader({
+      fetchPages: () => Promise.resolve([makeBoardPage('Saved B', 2)]),
+      loadConfig: () => Promise.resolve(null),
+      loadConfigDetailed: () => staleInitGate.promise,
+      saveConfig: () => Promise.resolve({ saved: false, reason: 'write-failed', message: 'busy' }),
+      loadCache: () => Promise.resolve(null),
+      saveCache: () => Promise.resolve({ saved: true, bytes: 128 }),
+      formatCacheNotice,
+      formatConfigSaveNotice,
+      formatUnreadableConfigNotice,
+      buildSnapshot: (pages, fetchedAtMs) =>
+        buildFactorySnapshot(pages, BURNDOWN_BLUEPRINT, fetchedAtMs),
+      now: () => 2_000_000,
+      isChecking: () => false,
+      isVisible: () => true,
+      isDemoMode: () => false,
+    });
+    loaderSuperseded.startInit(noOpCancelHost);
+    loaderSuperseded.openConfig();
+    loaderSuperseded.setUrlDraft(BOARD_B_URL);
+    expect(loaderSuperseded.saveConfig(noOpCancelHost)).toBe(true);
+    for (let i = 0; i < 8; i += 1) {
+      await Promise.resolve();
+    }
+    expect(loaderSuperseded.snapshot().configNotice).toBe(
+      'Could not save board settings this time. Changes apply only to this session.',
+    );
+    // Now the stale init resolves unreadable: true -> MUST NOT overwrite the save's notice
+    staleInitGate.resolve({ config: null, unreadable: true });
+    await flushNoOp();
+    expect(loaderSuperseded.snapshot().configNotice).toBe(
+      'Could not save board settings this time. Changes apply only to this session.',
     );
 
     // Rejected saveConfig from an older generation (after close) does not set configNotice

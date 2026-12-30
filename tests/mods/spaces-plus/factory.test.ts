@@ -3439,6 +3439,49 @@ describe('Factory deterministic diagram routing (orderedDiagramPhases & selectDi
     );
     expect(m2Snap.discrepancyCount).toBe(1);
 
+    // Review 9 row 15: exact-label pass is strictly case-sensitive ('✅ MERGED' listed before
+    // '✅ Merged' must NOT steal blueprint lane T1; only exact '✅ Merged' claims T1).
+    const exactCaseSnap = buildFactorySnapshot(
+      [
+        wrapOrgPage(
+          ['✅ MERGED', '✅ Merged'],
+          [
+            makeGraphqlItem({
+              id: 'open-in-upper-emoji-merged',
+              statusName: '✅ MERGED',
+              statusUpdatedAt: '2026-10-10T08:00:00Z',
+              content: makeIssueContent({
+                number: 404,
+                title: 'feat: open in uppercase emoji MERGED',
+                state: 'OPEN',
+              }),
+            }),
+            makeGraphqlItem({
+              id: 'closed-in-exact-emoji-merged',
+              statusName: '✅ Merged',
+              statusUpdatedAt: '2026-10-10T08:30:00Z',
+              content: makeIssueContent({
+                number: 405,
+                title: 'feat: closed in exact emoji Merged',
+                state: 'CLOSED',
+              }),
+            }),
+          ],
+        ),
+      ],
+      BURNDOWN_BLUEPRINT,
+      NOW,
+    );
+    const exactCaseT1 = exactCaseSnap.stations.find((s) => s.id === 'T1');
+    const exactCaseBoardOnly = exactCaseSnap.stations.find((s) => s.id === 'board:merged');
+    expect(exactCaseT1?.presence).toBe('board-and-blueprint');
+    expect(exactCaseT1?.role).toBe('done');
+    expect(exactCaseT1?.cardIds).toEqual(['closed-in-exact-emoji-merged']);
+    expect(exactCaseBoardOnly?.presence).toBe('board-only');
+    expect(exactCaseBoardOnly?.role).toBe('unknown');
+    expect(exactCaseBoardOnly?.cardIds).toEqual(['open-in-upper-emoji-merged']);
+    expect(exactCaseSnap.discrepancyCount).toBe(0);
+
     // Gap 4: case-distinct options ('Ready' and 'ready') stay separate in parseBoardPages and both receive their cards
     const caseItems: SyntheticItemSpec[] = [
       {

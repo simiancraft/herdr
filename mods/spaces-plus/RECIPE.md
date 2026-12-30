@@ -25,7 +25,13 @@ Click a planet or moon to inspect it. Choose **Zoom** for a closer view. Use **B
 
 **Peek** shows the terminal. **Assist** opens it for interaction and leaves the answer to you. **Focus** takes you to its pane when available. **Pin** changes its pinned state. These four terminal actions are disabled while inspecting an event and in **Demo**.
 
-If the terminal has stopped, Spaces Plus keeps your selection and shows **“This terminal is no longer running.”** No command runs. If Herdr refuses a command after this check, look for Herdr’s own notification, even if the temporary map has closed.
+Before acting, Spaces Plus checks whether Herdr still lists the terminal as running. If the check fails, no command runs. Your selection stays open. Choose **Dismiss** to clear the notice.
+
+- **“This terminal is no longer running.”** Herdr lists the terminal as finished.
+- **“Terminal state unrecognized. Nothing ran.”** Herdr lists the terminal but supplies no state or a state this version doesn’t recognize.
+- **“Herdr no longer lists this terminal.”** The address appears in neither the terminal list nor the agent list. The terminal may still be running.
+
+If Herdr refuses a command after this check, look for Herdr’s own notification, even if the temporary map has closed.
 
 A real card’s **GitHub** button opens the current page, even when you are inspecting the latest reported state. Demo links are disabled.
 

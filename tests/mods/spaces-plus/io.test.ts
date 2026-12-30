@@ -11,6 +11,7 @@ import type {
   FetchBoardOptions,
 } from '../../../src/mods/spaces-plus/io/github.ts';
 import type { HerdrReaderDeps } from '../../../src/mods/spaces-plus/io/herdr.ts';
+import { buildLiveSnapshot } from '../../../src/mods/spaces-plus/model/live.ts';
 import type { Factory } from '../../../src/mods/spaces-plus/model/types.ts';
 
 // Mock Herdr's runtime-only `'herdr'` module before dynamically importing IO modules.
@@ -35,7 +36,9 @@ await mock.module('herdr', () => ({
 const {
   assistTerminal,
   closeModOverlay,
+  ERROR_TERMINAL_NOT_LISTED,
   ERROR_TERMINAL_NOT_RUNNING,
+  ERROR_TERMINAL_STATE_UNRECOGNIZED,
   focusTerminal,
   formatCommandErrorNotice,
   openExternalUrl,
@@ -1026,6 +1029,42 @@ describe('cache', () => {
     // 4. Unreadable prior board-config.json on load and on replacement save:
     const loadedConfig = await loadBoardConfigDetailed(honestCasUnreadableDeps);
     expect(loadedConfig).toEqual({ config: null, unreadable: true });
+
+    // Review 9 step 5 (rows 16, 17, 18): absent, corrupt JSON, and schema-invalid JSON
+    // board-config.json are NOT unreadable (only a thrown readTextFile sets unreadable: true).
+    const absentStore = makeMemoryCache();
+    expect(await loadBoardConfigDetailed(absentStore.deps)).toEqual({
+      config: null,
+      unreadable: false,
+    });
+    const corruptConfigStore = makeMemoryCache({ [BOARD_CONFIG_PATH]: '{broken-json' });
+    expect(await loadBoardConfigDetailed(corruptConfigStore.deps)).toEqual({
+      config: null,
+      unreadable: false,
+    });
+    const schemaInvalidConfigStore = makeMemoryCache({
+      [BOARD_CONFIG_PATH]: JSON.stringify({
+        version: BOARD_CONFIG_VERSION,
+        url: '',
+        machine: null,
+      }),
+    });
+    expect(await loadBoardConfigDetailed(schemaInvalidConfigStore.deps)).toEqual({
+      config: null,
+      unreadable: false,
+    });
+    const validConfigStore = makeMemoryCache({
+      [BOARD_CONFIG_PATH]: JSON.stringify({
+        version: BOARD_CONFIG_VERSION,
+        url: boardUrl,
+        machine: 'desk',
+      }),
+    });
+    expect(await loadBoardConfigDetailed(validConfigStore.deps)).toEqual({
+      config: { url: boardUrl, machine: 'desk' },
+      unreadable: false,
+    });
+
     expect(formatUnreadableConfigNotice()).toBe(
       'Cannot read data/spaces-plus/board-config.json in your Herdr home. Move it aside, then save your settings again.',
     );
@@ -1405,7 +1444,7 @@ describe('io/commands overlay failure ordering', () => {
     expect(closedOnFailure).toEqual([]);
   });
 
-  test('Review 8 step 8 (M1): live-terminal pre-check mirrors buildLiveSnapshot (terminals() live, fallback agents()-only, finished beats agents(), absent from both)', () => {
+  test('Review 9 step 3 (S2): pre-check distinguishes finished, unrecognized/missing state, and not-listed with exact standalone sentences, precheckFailure tag, and zero calls across all four actions', () => {
     const calls: string[] = [];
     let terminalReads = 0;
     let agentReads = 0;
@@ -1435,71 +1474,115 @@ describe('io/commands overlay failure ordering', () => {
       },
     });
 
-    // Absent from BOTH terminals() and agents(): refused with zero command/close calls
-    const missingDeps = makeCheckedDeps(
+    expect(ERROR_TERMINAL_NOT_RUNNING).toBe('This terminal is no longer running.');
+    expect(ERROR_TERMINAL_STATE_UNRECOGNIZED).toBe('Terminal state unrecognized. Nothing ran.');
+    expect(ERROR_TERMINAL_NOT_LISTED).toBe('Herdr no longer lists this terminal.');
+
+    // 1. Absent from BOTH terminals() and agents() -> 'not-listed'
+    const notListedDeps = makeCheckedDeps(
       [{ address: 'other/t1', state: 'live' }],
       [{ address: 'other/t1', status: 'working' }],
     );
-    const expectedMissing = {
+    const expectedNotListed = {
       data: null,
-      error: 'This terminal is no longer running.',
+      error: 'Herdr no longer lists this terminal.',
       standalone: true,
+      precheckFailure: 'not-listed' as const,
     };
-    expect(ERROR_TERMINAL_NOT_RUNNING).toBe('This terminal is no longer running.');
 
-    const peekMissing = peekTerminal({ address: 't7' }, 'ov-1', missingDeps);
-    const assistMissing = assistTerminal({ address: 't7' }, 'ov-2', null, missingDeps);
-    const focusPaneMissing = focusTerminal({ address: 't7', paneId: 'p1' }, 'ov-3', missingDeps);
-    const focusPanelessMissing = focusTerminal(
+    const peekNotListed = peekTerminal({ address: 't7' }, 'ov-1', notListedDeps);
+    const assistNotListed = assistTerminal({ address: 't7' }, 'ov-2', null, notListedDeps);
+    const focusPaneNotListed = focusTerminal(
+      { address: 't7', paneId: 'p1' },
+      'ov-3',
+      notListedDeps,
+    );
+    const focusPanelessNotListed = focusTerminal(
       { address: 't7', paneId: null },
       'ov-4',
-      missingDeps,
+      notListedDeps,
     );
-    const pinMissing = pinTerminal({ address: 't7', pinned: false }, missingDeps);
+    const pinNotListed = pinTerminal({ address: 't7', pinned: false }, notListedDeps);
 
-    expect(peekMissing).toEqual(expectedMissing);
-    expect(assistMissing).toEqual(expectedMissing);
-    expect(focusPaneMissing).toEqual(expectedMissing);
-    expect(focusPanelessMissing).toEqual(expectedMissing);
-    expect(pinMissing).toEqual(expectedMissing);
+    expect(peekNotListed).toEqual(expectedNotListed);
+    expect(assistNotListed).toEqual(expectedNotListed);
+    expect(focusPaneNotListed).toEqual(expectedNotListed);
+    expect(focusPanelessNotListed).toEqual(expectedNotListed);
+    expect(pinNotListed).toEqual(expectedNotListed);
     expect(calls).toEqual([]);
     expect(terminalReads).toBe(5);
     expect(agentReads).toBe(5);
 
-    // Standalone notice renders without an action prefix; non-standalone errors keep the action prefix
-    expect(formatCommandErrorNotice('Peek', peekMissing)).toBe(
-      'This terminal is no longer running.',
+    // Standalone notices render verbatim without an action prefix; raw throws keep the prefix
+    expect(formatCommandErrorNotice('Peek', peekNotListed)).toBe(
+      'Herdr no longer lists this terminal.',
     );
-    expect(formatCommandErrorNotice('Assist', assistMissing)).toBe(
-      'This terminal is no longer running.',
-    );
-    expect(formatCommandErrorNotice('Focus', focusPaneMissing)).toBe(
-      'This terminal is no longer running.',
-    );
-    expect(formatCommandErrorNotice('Pin', pinMissing)).toBe('This terminal is no longer running.');
     expect(formatCommandErrorNotice('Peek', { error: 'host error' })).toBe(
       'Peek failed: host error',
     );
     expect(formatCommandErrorNotice('Peek', { error: null })).toBeNull();
 
-    // Listed as finished in terminals() EVEN THOUGH agents() still has it: refused (never revives)
+    // 2. Listed as 'finished' in terminals() EVEN THOUGH agents() still has it -> 'finished'
     terminalReads = 0;
     agentReads = 0;
     const finishedDeps = makeCheckedDeps(
       [{ address: 'vps/t7', state: 'finished' }],
       [{ address: 'vps/t7', status: 'working' }],
     );
-    expect(peekTerminal({ address: 'vps/t7' }, 'ov-5', finishedDeps)).toEqual(expectedMissing);
+    const expectedFinished = {
+      data: null,
+      error: 'This terminal is no longer running.',
+      standalone: true,
+      precheckFailure: 'finished' as const,
+    };
+    expect(peekTerminal({ address: 'vps/t7' }, 'ov-5', finishedDeps)).toEqual(expectedFinished);
     expect(assistTerminal({ address: 'vps/t7' }, 'ov-6', null, finishedDeps)).toEqual(
-      expectedMissing,
+      expectedFinished,
     );
     expect(focusTerminal({ address: 'vps/t7', paneId: 'p1' }, 'ov-7', finishedDeps)).toEqual(
-      expectedMissing,
+      expectedFinished,
     );
-    expect(pinTerminal({ address: 'vps/t7', pinned: true }, finishedDeps)).toEqual(expectedMissing);
+    expect(pinTerminal({ address: 'vps/t7', pinned: true }, finishedDeps)).toEqual(
+      expectedFinished,
+    );
+    expect(formatCommandErrorNotice('Focus', expectedFinished)).toBe(
+      'This terminal is no longer running.',
+    );
     expect(calls).toEqual([]);
     expect(terminalReads).toBe(4);
     expect(agentReads).toBe(0);
+
+    // 3. Listed with an unrecognized state ('suspended') OR missing state key -> 'unrecognized-state'
+    const expectedUnrecognized = {
+      data: null,
+      error: 'Terminal state unrecognized. Nothing ran.',
+      standalone: true,
+      precheckFailure: 'unrecognized-state' as const,
+    };
+    for (const entry of [
+      { address: 't4', state: 'suspended', status: 'working' },
+      { address: 't4', status: 'working' },
+    ]) {
+      terminalReads = 0;
+      agentReads = 0;
+      const unrecDeps = makeCheckedDeps([entry], [{ address: 't4', status: 'working' }]);
+      expect(peekTerminal({ address: 't4' }, 'ov-u1', unrecDeps)).toEqual(expectedUnrecognized);
+      expect(assistTerminal({ address: 't4' }, 'ov-u2', null, unrecDeps)).toEqual(
+        expectedUnrecognized,
+      );
+      expect(focusTerminal({ address: 't4', paneId: 'p1' }, 'ov-u3', unrecDeps)).toEqual(
+        expectedUnrecognized,
+      );
+      expect(pinTerminal({ address: 't4', pinned: false }, unrecDeps)).toEqual(
+        expectedUnrecognized,
+      );
+      expect(formatCommandErrorNotice('Assist', expectedUnrecognized)).toBe(
+        'Terminal state unrecognized. Nothing ran.',
+      );
+      expect(calls).toEqual([]);
+      expect(terminalReads).toBe(4);
+      expect(agentReads).toBe(0);
+    }
 
     // Fallback body present in agents() only (absent from terminals()): command runs normally
     terminalReads = 0;
@@ -1843,5 +1926,95 @@ describe('io/herdr reader', () => {
     ]);
     expect(input.terminals).toHaveLength(1);
     expect(input.terminals[0]?.address).toBe('t1');
+  });
+
+  test('Review 9 step 4 (M1, M5): readHerdrInput and command pre-check agree on missing status, padded addresses, and skip non-string addresses without throwing', () => {
+    const rawAgents: readonly unknown[] = [
+      // M1 Case A: missing or undefined status key -> skipped by reader AND refused by pre-check
+      { address: 't-no-status' },
+      { address: 't-undef-status', status: undefined },
+      // M1 Case B: padded address -> trimmed by BOTH reader and pre-check
+      {
+        address: '  t9  ',
+        pane: 'p9',
+        space: 'sp-1',
+        space_name: 'Alpha',
+        tab: 'tab-1',
+        status: 'working',
+        since: 1_760_000_000_000,
+        app: 'claude',
+        program: { name: 'claude' },
+        title: 'Fallback',
+        pane_name: null,
+        pinned: false,
+        focused: false,
+      },
+      // M5: non-string or blank address -> skipped cleanly without throwing in buildLiveSnapshot
+      { address: 7, status: 'working' },
+      { address: null, status: 'working' },
+      { address: '   ', status: 'working' },
+      null,
+    ];
+
+    const input = readHerdrInput({
+      machines: () => [{ name: null, layout: 'ready' } as never],
+      spaces: () => [
+        {
+          id: 'sp-1',
+          name: 'Alpha',
+          named: true,
+          folder: '/work/alpha',
+          machine: null,
+          branch: null,
+          active: true,
+        } as never,
+      ],
+      agents: () => rawAgents as never,
+      panes: () => [],
+      terminals: () => [],
+    });
+
+    expect(input.agents).toHaveLength(1);
+    expect(input.agents[0]?.address).toBe('t9');
+
+    // buildLiveSnapshot handles the parsed input without throwing and builds the trimmed fallback body
+    const snap = buildLiveSnapshot(input, 1_760_000_010_000);
+    expect(snap.bodies.map((b) => b.address)).toEqual(['t9']);
+
+    const calls: string[] = [];
+    const cmdDeps: CommandDeps = {
+      terminals: () => [],
+      agents: () => rawAgents,
+      run: (cmd, args) => {
+        calls.push(`${cmd}:${JSON.stringify(args)}`);
+        return null;
+      },
+      closeOverlay: (id) => {
+        calls.push(`close:${id}`);
+        return null;
+      },
+    };
+
+    // Missing/undefined status rows are refused as not-listed, matching readHerdrInput
+    expect(peekTerminal({ address: 't-no-status' }, 'ov-1', cmdDeps)).toEqual({
+      data: null,
+      error: ERROR_TERMINAL_NOT_LISTED,
+      standalone: true,
+      precheckFailure: 'not-listed',
+    });
+    expect(peekTerminal({ address: 't-undef-status' }, 'ov-2', cmdDeps)).toEqual({
+      data: null,
+      error: ERROR_TERMINAL_NOT_LISTED,
+      standalone: true,
+      precheckFailure: 'not-listed',
+    });
+    expect(calls).toEqual([]);
+
+    // Padded "  t9  " row matches trimmed body address 't9' in pre-check too
+    expect(peekTerminal({ address: 't9' }, 'ov-3', cmdDeps)).toEqual({
+      data: true,
+      error: null,
+    });
+    expect(calls).toEqual(['terminal.peek:{"terminal":"t9"}', 'close:ov-3']);
   });
 });

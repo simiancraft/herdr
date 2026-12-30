@@ -2,8 +2,9 @@ import { describe, expect, test } from 'bun:test';
 import { formatSystemWorkingPill } from '../../../src/mods/spaces-plus/model/format.ts';
 import {
   buildLiveSnapshot,
+  classifyTerminalInInput,
   extractModelFromArgv,
-  isTerminalLiveInInput,
+  parseRawAgent,
   parseRawTerminal,
 } from '../../../src/mods/spaces-plus/model/live.ts';
 import {
@@ -1932,7 +1933,7 @@ describe('buildLiveSnapshot', () => {
     expect(snap.events[snap.events.length - 1]?.bodyId).toBe('planet:t0');
   });
 
-  test('Review 8 step 8: isTerminalLiveInInput agrees with buildLiveSnapshot across live, finished-with-agent, fallback-agent, and absent addresses', () => {
+  test('Review 9 step 3: classifyTerminalInInput distinguishes live, finished, unrecognized-state, and not-listed and agrees with buildLiveSnapshot', () => {
     const input = makeInput({
       machines: [{ name: null, layout: 'ready' }],
       spaces: [makeSpace({ id: 'sp-a', name: 'Alpha', machine: null, active: true })],
@@ -1966,11 +1967,104 @@ describe('buildLiveSnapshot', () => {
     const snap = buildLiveSnapshot(input, NOW);
     const bodyAddresses = new Set(snap.bodies.map((b) => b.address));
 
+    expect(classifyTerminalInInput('t-live', input.terminals, input.agents)).toBe('live');
+    expect(classifyTerminalInInput('t-finished', input.terminals, input.agents)).toBe('finished');
+    expect(classifyTerminalInInput('t-unknown-state', input.terminals, input.agents)).toBe(
+      'unrecognized-state',
+    );
+    expect(classifyTerminalInInput('t-fallback', input.terminals, input.agents)).toBe('live');
+    expect(classifyTerminalInInput('t-absent', input.terminals, input.agents)).toBe('not-listed');
+
     for (const addr of ['t-live', 't-finished', 't-unknown-state', 't-fallback', 't-absent']) {
-      expect(isTerminalLiveInInput(addr, input.terminals, input.agents)).toBe(
+      expect(classifyTerminalInInput(addr, input.terminals, input.agents) === 'live').toBe(
         bodyAddresses.has(addr),
       );
     }
+
+    // Review 9 step 4 (gap 3): duplicate terminals() entries follow first-entry-wins, matching buildLiveSnapshot
+    const dupLiveFirst = makeInput({
+      machines: [{ name: null, layout: 'ready' }],
+      spaces: [makeSpace({ id: 'sp-a', name: 'Alpha', machine: null, active: true })],
+      terminals: [
+        makeTerminal({ address: 't-dup', state: 'live', status: 'working', spaceLabel: 'sp-a' }),
+        makeTerminal({
+          address: 't-dup',
+          state: 'finished',
+          status: 'working',
+          spaceLabel: 'sp-a',
+        }),
+      ],
+    });
+    expect(classifyTerminalInInput('t-dup', dupLiveFirst.terminals, dupLiveFirst.agents)).toBe(
+      'live',
+    );
+    expect(buildLiveSnapshot(dupLiveFirst, NOW).bodies.some((b) => b.address === 't-dup')).toBe(
+      true,
+    );
+
+    const dupFinishedFirst = makeInput({
+      machines: [{ name: null, layout: 'ready' }],
+      spaces: [makeSpace({ id: 'sp-a', name: 'Alpha', machine: null, active: true })],
+      terminals: [
+        makeTerminal({
+          address: 't-dup',
+          state: 'finished',
+          status: 'working',
+          spaceLabel: 'sp-a',
+        }),
+        makeTerminal({ address: 't-dup', state: 'live', status: 'working', spaceLabel: 'sp-a' }),
+      ],
+    });
+    expect(
+      classifyTerminalInInput('t-dup', dupFinishedFirst.terminals, dupFinishedFirst.agents),
+    ).toBe('finished');
+    expect(buildLiveSnapshot(dupFinishedFirst, NOW).bodies.some((b) => b.address === 't-dup')).toBe(
+      false,
+    );
+  });
+
+  test('Review 9 step 4 (M1, M5, gaps 1, 2, 4): parseRawAgent trims address, skips non-string or blank addresses, and rejects missing or blank status', () => {
+    expect(parseRawAgent(null)).toBeNull();
+    expect(parseRawAgent({ address: 7, status: 'working' })).toBeNull();
+    expect(parseRawAgent({ address: null, status: 'working' })).toBeNull();
+    expect(parseRawAgent({ address: '   ', status: 'working' })).toBeNull();
+    expect(parseRawAgent({ status: 'working' })).toBeNull();
+    expect(parseRawAgent({ address: 't9' })).toBeNull();
+    expect(parseRawAgent({ address: 't9', status: undefined })).toBeNull();
+    expect(parseRawAgent({ address: 't9', status: '   ' })).toBeNull();
+    expect(parseRawAgent({ address: 't9', status: 42 })).toBeNull();
+
+    expect(
+      parseRawAgent({
+        address: '  t9  ',
+        pane: ' p9 ',
+        space: ' sp-1 ',
+        space_name: ' Alpha ',
+        tab: ' tab-1 ',
+        status: 'working',
+        since: 1_760_000_000_000,
+        app: ' claude ',
+        program: { name: 'claude' },
+        title: ' Runner ',
+        pane_name: ' Lead ',
+        pinned: true,
+        focused: false,
+      }),
+    ).toEqual({
+      address: 't9',
+      pane: 'p9',
+      space: 'sp-1',
+      spaceName: 'Alpha',
+      tab: 'tab-1',
+      status: 'working',
+      sinceMs: 1_760_000_000_000,
+      app: 'claude',
+      programName: 'claude',
+      title: 'Runner',
+      paneName: 'Lead',
+      pinned: true,
+      focused: false,
+    });
   });
 
   test('Review 9 step 2b: system Working pill and recentActivity reflect live vs last-known working and offline requests consistently', () => {

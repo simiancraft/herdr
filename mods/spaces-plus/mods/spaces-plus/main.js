@@ -1190,27 +1190,42 @@ function parseTerminalState(value) {
 function isLiveTerminalState(state) {
   return state === "live";
 }
-function parseRawAgentAddress(entry) {
+function parseRawAgent(entry) {
   if (!isRecord2(entry)) return null;
   const address = readTrimmedString(entry, "address");
   if (address === null) return null;
-  if ("status" in entry && entry.status !== void 0 && parseAgentStatus(entry.status) === null) {
-    return null;
-  }
-  return address;
+  const status = parseAgentStatus(entry.status);
+  if (status === null) return null;
+  return {
+    address,
+    pane: readTrimmedString(entry, "pane"),
+    space: readTrimmedString(entry, "space"),
+    spaceName: readTrimmedString(entry, "space_name"),
+    tab: readTrimmedString(entry, "tab"),
+    status,
+    sinceMs: readFiniteNumber(entry, "since"),
+    app: readTrimmedString(entry, "app"),
+    programName: extractProgramName(entry.program),
+    title: readTrimmedString(entry, "title"),
+    paneName: readTrimmedString(entry, "pane_name"),
+    pinned: entry.pinned === true,
+    focused: entry.focused === true
+  };
 }
-function isTerminalLiveInInput(address, rawTerminals, rawAgents) {
+function classifyTerminalInInput(address, rawTerminals, rawAgents) {
   for (const term of rawTerminals) {
     if (term.address === address) {
-      return isLiveTerminalState(term.state);
+      if (isLiveTerminalState(term.state)) return "live";
+      if (term.state === "finished") return "finished";
+      return "unrecognized-state";
     }
   }
   for (const agent of rawAgents) {
     if (agent.address === address) {
-      return true;
+      return "live";
     }
   }
-  return false;
+  return "not-listed";
 }
 function parseStringArray2(value) {
   if (!Array.isArray(value)) return [];
@@ -1960,6 +1975,13 @@ var HTTP_URL_PREFIX = /^https?:\/\//i;
 var ERROR_PIN_UNAVAILABLE = "Pinned state unavailable for this terminal";
 var ERROR_INVALID_URL = "URL must start with http:// or https://";
 var ERROR_TERMINAL_NOT_RUNNING = "This terminal is no longer running.";
+var ERROR_TERMINAL_STATE_UNRECOGNIZED = "Terminal state unrecognized. Nothing ran.";
+var ERROR_TERMINAL_NOT_LISTED = "Herdr no longer lists this terminal.";
+var PRECHECK_ERROR_MESSAGE = {
+  finished: ERROR_TERMINAL_NOT_RUNNING,
+  "unrecognized-state": ERROR_TERMINAL_STATE_UNRECOGNIZED,
+  "not-listed": ERROR_TERMINAL_NOT_LISTED
+};
 function errorMessage(err) {
   if (err instanceof Error && err.message.length > 0) return err.message;
   if (typeof err === "string" && err.length > 0) return err;
@@ -1970,7 +1992,7 @@ function closeIfPresent(overlayId, closeFn) {
     closeFn(overlayId);
   }
 }
-function isTerminalRunning(address, readTerminals, readAgents) {
+function checkTerminalStatus(address, readTerminals, readAgents) {
   const parsedTerminals = [];
   let seenInTerminals = false;
   for (const entry of readTerminals()) {
@@ -1983,19 +2005,24 @@ function isTerminalRunning(address, readTerminals, readAgents) {
     }
   }
   if (seenInTerminals) {
-    return isTerminalLiveInInput(address, parsedTerminals, []);
+    return classifyTerminalInInput(address, parsedTerminals, []);
   }
   const parsedAgents = [];
   for (const entry of readAgents()) {
-    const addr = parseRawAgentAddress(entry);
-    if (addr !== null) {
-      parsedAgents.push({ address: addr });
+    const parsed = parseRawAgent(entry);
+    if (parsed !== null) {
+      parsedAgents.push(parsed);
     }
   }
-  return isTerminalLiveInInput(address, parsedTerminals, parsedAgents);
+  return classifyTerminalInInput(address, parsedTerminals, parsedAgents);
 }
-function terminalNotRunningResult() {
-  return { data: null, error: ERROR_TERMINAL_NOT_RUNNING, standalone: true };
+function precheckFailureResult(reason) {
+  return {
+    data: null,
+    error: PRECHECK_ERROR_MESSAGE[reason],
+    standalone: true,
+    precheckFailure: reason
+  };
 }
 function formatCommandErrorNotice(actionLabel, result) {
   if (result.error === null) return null;
@@ -2014,8 +2041,13 @@ function closeModOverlay(overlayId, deps) {
 }
 function peekTerminal(body, overlayId, deps) {
   try {
-    if (!isTerminalRunning(body.address, deps?.terminals ?? terminals, deps?.agents ?? agents)) {
-      return terminalNotRunningResult();
+    const status = checkTerminalStatus(
+      body.address,
+      deps?.terminals ?? terminals,
+      deps?.agents ?? agents
+    );
+    if (status !== "live") {
+      return precheckFailureResult(status);
     }
     (deps?.run ?? run)("terminal.peek", { terminal: body.address });
     closeIfPresent(overlayId, deps?.closeOverlay ?? closeOverlay);
@@ -2026,8 +2058,13 @@ function peekTerminal(body, overlayId, deps) {
 }
 function assistTerminal(body, overlayId, viewport, deps) {
   try {
-    if (!isTerminalRunning(body.address, deps?.terminals ?? terminals, deps?.agents ?? agents)) {
-      return terminalNotRunningResult();
+    const status = checkTerminalStatus(
+      body.address,
+      deps?.terminals ?? terminals,
+      deps?.agents ?? agents
+    );
+    if (status !== "live") {
+      return precheckFailureResult(status);
     }
     const { width, height } = computeAssistOverlaySize(viewport);
     (deps?.openOverlay ?? openOverlay)({
@@ -2058,8 +2095,13 @@ function assistTerminal(body, overlayId, viewport, deps) {
 }
 function focusTerminal(body, overlayId, deps) {
   try {
-    if (!isTerminalRunning(body.address, deps?.terminals ?? terminals, deps?.agents ?? agents)) {
-      return terminalNotRunningResult();
+    const status = checkTerminalStatus(
+      body.address,
+      deps?.terminals ?? terminals,
+      deps?.agents ?? agents
+    );
+    if (status !== "live") {
+      return precheckFailureResult(status);
     }
     const runFn = deps?.run ?? run;
     if (body.paneId !== null) {
@@ -2078,8 +2120,13 @@ function pinTerminal(body, deps) {
     return { data: null, error: ERROR_PIN_UNAVAILABLE };
   }
   try {
-    if (!isTerminalRunning(body.address, deps?.terminals ?? terminals, deps?.agents ?? agents)) {
-      return terminalNotRunningResult();
+    const status = checkTerminalStatus(
+      body.address,
+      deps?.terminals ?? terminals,
+      deps?.agents ?? agents
+    );
+    if (status !== "live") {
+      return precheckFailureResult(status);
     }
     (deps?.run ?? run)("terminal.pin", { terminal: body.address, pinned: !body.pinned });
     return { data: true, error: null };
@@ -2826,24 +2873,12 @@ function readHerdrInput(deps) {
     active: s.active
   }));
   const rawAgents = [];
-  for (const a of readAgents()) {
-    const status = parseAgentStatus(a.status);
-    if (status === null) continue;
-    rawAgents.push({
-      address: a.address,
-      pane: trimToNull(a.pane),
-      space: trimToNull(a.space),
-      spaceName: trimToNull(a.space_name),
-      tab: trimToNull(a.tab),
-      status,
-      sinceMs: typeof a.since === "number" && Number.isFinite(a.since) ? a.since : null,
-      app: trimToNull(a.app),
-      programName: extractProgramName(a.program),
-      title: trimToNull(a.title),
-      paneName: trimToNull(a.pane_name),
-      pinned: a.pinned,
-      focused: a.focused
-    });
+  const agentEntries = readAgents();
+  for (const entry of agentEntries) {
+    const parsed = parseRawAgent(entry);
+    if (parsed !== null) {
+      rawAgents.push(parsed);
+    }
   }
   const rawPanes = readPanes().map((p) => ({
     pane: p.pane,
@@ -11781,6 +11816,7 @@ var SpacesPlus = class extends View {
   });
   viewportWidth = 1600;
   viewportHeight = 960;
+  measuredViewport = null;
   nowMs = Date.now();
   cachedLiveInput = null;
   cachedLiveFactory = null;
@@ -11983,10 +12019,7 @@ var SpacesPlus = class extends View {
       if (!bodyActions(body, this.currentMode(), this.isReplaying()).assist.available) return;
       this.recordCommandResult(
         "Assist",
-        assistTerminal(body, this.modProps.overlay, {
-          width: this.viewportWidth,
-          height: this.viewportHeight
-        }),
+        assistTerminal(body, this.modProps.overlay, this.measuredViewport),
         cx
       );
     }),
@@ -12233,8 +12266,9 @@ var SpacesPlus = class extends View {
     }
   }
   handleResize(rawW, rawH, cx) {
-    if (rawW <= 0 || rawH <= 0) return;
+    if (!(Number.isFinite(rawW) && Number.isFinite(rawH)) || rawW <= 0 || rawH <= 0) return;
     const { width: nextW, height: nextH } = quantizeViewport(rawW, rawH);
+    this.measuredViewport = { width: nextW, height: nextH };
     if (nextW !== this.viewportWidth || nextH !== this.viewportHeight) {
       this.viewportWidth = nextW;
       this.viewportHeight = nextH;

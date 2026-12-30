@@ -984,10 +984,16 @@ describe('Review 9 step 1: cleanPreviewBold and view-text selectors (requests, i
     expect(cleanPreviewBold('# of failing tests: 3')).toBe('# of failing tests: 3');
     expect(cleanPreviewBold('## Heading stays')).toBe('## Heading stays');
 
-    // Unpaired, whitespace-flanked, asterisk-containing, and intraword cases stay untouched
+    // Unpaired, whitespace-flanked (including tab/CR/LF), asterisk-containing, and intraword cases stay untouched
     expect(cleanPreviewBold('a ** b')).toBe('a ** b');
     expect(cleanPreviewBold('**a ** b')).toBe('**a ** b');
+    expect(cleanPreviewBold('**a\t** b')).toBe('**a\t** b');
+    expect(cleanPreviewBold('**a\n** b')).toBe('**a\n** b');
+    expect(cleanPreviewBold('**a\r** b')).toBe('**a\r** b');
     expect(cleanPreviewBold('** x**')).toBe('** x**');
+    expect(cleanPreviewBold('**\nx**')).toBe('**\nx**');
+    expect(cleanPreviewBold('line1\n**bold**\nnext')).toBe('line1\nbold\nnext');
+    expect(cleanPreviewBold('col1\t**bold**\r\nnext')).toBe('col1\tbold\r\nnext');
     expect(cleanPreviewBold('**a * b**')).toBe('**a * b**');
     expect(cleanPreviewBold('**a *** b**')).toBe('**a *** b**');
     expect(cleanPreviewBold('***triple***')).toBe('***triple***');

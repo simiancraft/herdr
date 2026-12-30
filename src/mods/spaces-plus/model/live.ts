@@ -49,7 +49,7 @@ function readFiniteNumber(record: Record<string, unknown>, key: string): number 
  * Any unrecognized non-empty string word maps to `'unknown'` so live agents reporting a
  * status word this build does not recognize remain on the map with their helpers attached.
  */
-export function parseAgentStatus(value: unknown): AgentStatus | null {
+function parseAgentStatus(value: unknown): AgentStatus | null {
   if (typeof value !== 'string') return null;
   const trimmed = value.trim();
   if (trimmed.length === 0) return null;
@@ -85,42 +85,62 @@ function isLiveTerminalState(state: RawTerminal['state']): boolean {
 }
 
 /**
- * Extracts a valid agent address from an untyped `agents()` entry, rejecting rows whose
- * explicitly reported status parses to `null` (matching `readHerdrInput`).
+ * Pure `unknown`-checked parser for one agent record from Herdr's `agents()`.
+ * Shared by `io/herdr.ts` and `io/commands.ts` so the snapshot builder and the
+ * command pre-check apply the exact same validation and trimming rules:
+ * - requires a non-empty string `address` (trimmed); non-string or blank addresses are skipped
+ * - requires a non-empty `status` word parsed via `parseAgentStatus`; absent or blank statuses are skipped
  */
-export function parseRawAgentAddress(entry: unknown): string | null {
+export function parseRawAgent(entry: unknown): RawAgent | null {
   if (!isRecord(entry)) return null;
   const address = readTrimmedString(entry, 'address');
   if (address === null) return null;
-  if ('status' in entry && entry.status !== undefined && parseAgentStatus(entry.status) === null) {
-    return null;
-  }
-  return address;
+  const status = parseAgentStatus(entry.status);
+  if (status === null) return null;
+  return {
+    address,
+    pane: readTrimmedString(entry, 'pane'),
+    space: readTrimmedString(entry, 'space'),
+    spaceName: readTrimmedString(entry, 'space_name'),
+    tab: readTrimmedString(entry, 'tab'),
+    status,
+    sinceMs: readFiniteNumber(entry, 'since'),
+    app: readTrimmedString(entry, 'app'),
+    programName: extractProgramName(entry.program),
+    title: readTrimmedString(entry, 'title'),
+    paneName: readTrimmedString(entry, 'pane_name'),
+    pinned: entry.pinned === true,
+    focused: entry.focused === true,
+  };
 }
 
+export type TerminalPrecheckStatus = 'live' | 'finished' | 'unrecognized-state' | 'not-listed';
+
 /**
- * Single source of truth for whether `address` is still running under the same rule as
- * `buildLiveSnapshot`:
- * - If `terminals` lists `address`: running iff its first entry is `'live'`.
- * - If `terminals` does not list `address`: running iff `agents` still lists `address`
- *   (the defensive fallback path).
+ * Classifies `address` under the same store precedence as `buildLiveSnapshot`:
+ * - If `terminals` lists `address`: first matching entry decides (`'live'`, `'finished'`,
+ *   or `'unrecognized-state'` for missing/unfamiliar state words).
+ * - If `terminals` does not list `address`: `'live'` if `agents` still lists `address`
+ *   (the defensive fallback path), otherwise `'not-listed'`.
  */
-export function isTerminalLiveInInput(
+export function classifyTerminalInInput(
   address: string,
   rawTerminals: readonly Pick<RawTerminal, 'address' | 'state'>[],
   rawAgents: readonly Pick<RawAgent, 'address'>[],
-): boolean {
+): TerminalPrecheckStatus {
   for (const term of rawTerminals) {
     if (term.address === address) {
-      return isLiveTerminalState(term.state);
+      if (isLiveTerminalState(term.state)) return 'live';
+      if (term.state === 'finished') return 'finished';
+      return 'unrecognized-state';
     }
   }
   for (const agent of rawAgents) {
     if (agent.address === address) {
-      return true;
+      return 'live';
     }
   }
-  return false;
+  return 'not-listed';
 }
 
 function parseStringArray(value: unknown): string[] {
@@ -150,7 +170,7 @@ function extractLabel(labels: unknown, targetKey: string): string | null {
   return null;
 }
 
-export function extractProgramName(program: unknown): string | null {
+function extractProgramName(program: unknown): string | null {
   if (!isRecord(program)) return null;
   return readTrimmedString(program, 'name');
 }
