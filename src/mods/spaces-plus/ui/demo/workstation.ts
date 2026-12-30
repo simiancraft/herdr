@@ -7,7 +7,7 @@ import type { Body, WorkstationItem } from '../../model/types.ts';
 import type { InspectorProps } from '../inspector/layout.ts';
 import { inspectorFrame } from '../inspector/layout.ts';
 import { statusBadge } from '../parts/badge.ts';
-import { hairlineH, kvPathRow, kvRow, pathLine, sectionEyebrow } from '../parts/chrome.ts';
+import { hairlineH, kvRow, kvTailRow, sectionEyebrow, tailLine } from '../parts/chrome.ts';
 
 export function renderWorkstationInspector(
   props: InspectorProps,
@@ -26,13 +26,13 @@ export function renderWorkstationInspector(
       .gap(6)
       .child(kvRow(t, 'Machine', ws.machineName))
       .child(
-        kvPathRow(t, 'Repository', ws.repository, {
+        kvTailRow(t, 'Repository', ws.repository, {
           id: `insp-ws-repo-${ws.id}`,
           tooltip: ws.repository,
         }),
       )
       .child(
-        kvPathRow(t, 'Path', ws.path, {
+        kvTailRow(t, 'Path', ws.path, {
           id: `insp-ws-path-${ws.id}`,
           tooltip: ws.path,
         }),
@@ -96,7 +96,7 @@ export function renderWorkstationInspector(
 
   return inspectorFrame(
     props,
-    pathLine(t, ws.repository, {
+    tailLine(t, ws.repository, {
       id: `insp-ws-title-${ws.id}`,
       tooltip: ws.repository,
       size: 17,

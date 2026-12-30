@@ -10,7 +10,7 @@ import {
 import type { System } from '../../model/types.ts';
 import { statusBadge } from '../parts/badge.ts';
 import { actionButton } from '../parts/button.ts';
-import { hairlineH, kvPathRow, kvRow, sectionEyebrow } from '../parts/chrome.ts';
+import { hairlineH, kvRow, kvTailRow, sectionEyebrow } from '../parts/chrome.ts';
 import type { InspectorProps } from './layout.ts';
 import { inspectorFrame, MAX_INSPECTOR_ROWS } from './layout.ts';
 
@@ -37,7 +37,7 @@ export function renderSystemInspector(props: InspectorProps, sys: System): Nativ
         const trimmedFolder = sys.folder?.trim() ?? '';
         return trimmedFolder.length > 0
           ? el.child(
-              kvPathRow(t, 'Folder', trimmedFolder, {
+              kvTailRow(t, 'Folder', trimmedFolder, {
                 id: `insp-sys-folder-${sys.id}`,
                 tooltip: sys.folder ?? '',
               }),

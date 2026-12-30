@@ -24,11 +24,11 @@ import { blockedKindBadge, contextMeter, statusBadge } from '../parts/badge.ts';
 import { actionButton } from '../parts/button.ts';
 import {
   hairlineH,
-  kvPathRow,
   kvRow,
-  pathLine,
+  kvTailRow,
   reportedMessage,
   sectionEyebrow,
+  tailLine,
 } from '../parts/chrome.ts';
 import type { InspectorProps } from './layout.ts';
 import { inspectorFrame, MAX_INSPECTOR_ROWS } from './layout.ts';
@@ -153,7 +153,7 @@ export function renderBodyInspector(props: InspectorProps, planet: Body): Native
             )
             .when(requestDir !== null, (dirEl) =>
               dirEl.child(
-                pathLine(t, requestDir ?? '', {
+                tailLine(t, requestDir ?? '', {
                   id: `body-req-dir-${planet.id}`,
                   tooltip: planet.cwd ?? '',
                   size: BODY_REQUEST_DIR_FONT_PX,
@@ -197,7 +197,7 @@ export function renderBodyInspector(props: InspectorProps, planet: Body): Native
       )
       .when(fullDir !== null, (el) =>
         el.child(
-          kvPathRow(t, 'Directory', fullDir ?? '', {
+          kvTailRow(t, 'Directory', fullDir ?? '', {
             id: `insp-body-dir-${planet.id}`,
             tooltip: planet.cwd ?? '',
           }),
@@ -369,7 +369,7 @@ export function renderBodyInspector(props: InspectorProps, planet: Body): Native
                     )
                     .when(proc.cwd !== null && proc.cwd.length > 0, (cwdEl) =>
                       cwdEl.child(
-                        pathLine(t, proc.cwd ?? '', {
+                        tailLine(t, proc.cwd ?? '', {
                           id: `insp-proc-cwd-${proc.address}`,
                           tooltip: proc.cwd ?? '',
                           size: PROCESS_CWD_FONT_PX,
@@ -459,7 +459,7 @@ export function renderBodyInspector(props: InspectorProps, planet: Body): Native
                       .child('Worktree ·'),
                   )
                   .child(
-                    pathLine(t, wsTarget, {
+                    tailLine(t, wsTarget, {
                       id: 'insp-ws-link-value',
                       tooltip: wsTarget,
                       size: 12.5,

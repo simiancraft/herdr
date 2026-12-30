@@ -21,7 +21,7 @@ import {
 } from '../../model/select/fleet.ts';
 import type { Body, Machine, System } from '../../model/types.ts';
 import { metricPill, statusBadge } from '../parts/badge.ts';
-import { pathLine } from '../parts/chrome.ts';
+import { tailLine } from '../parts/chrome.ts';
 import type { UiTokens } from '../theme.ts';
 import type { UniverseCanvasProps, UniverseViewHandlers } from './layout.ts';
 import { drillButton, requestMark, universeScene } from './layout.ts';
@@ -398,7 +398,7 @@ function renderSystemSummaryCard(props: UniverseCanvasProps, sys: System): Nativ
     .child(
       (() => {
         if (sys.branch === null && sys.folder !== null && sys.folder.trim().length > 0) {
-          return pathLine(t, sys.folder.trim(), {
+          return tailLine(t, sys.folder.trim(), {
             id: `sys-folder-sub-${sys.id}`,
             tooltip: sys.folder,
             size: SYSTEM_CARD_SUBLINE_FONT_PX,

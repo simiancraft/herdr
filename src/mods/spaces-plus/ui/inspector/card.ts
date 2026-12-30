@@ -22,7 +22,7 @@ import type { FactoryIndex } from '../../model/select/snapshot-index.ts';
 import type { Card, Factory, Station } from '../../model/types.ts';
 import { ISSUE_GLYPH_META, KIND_SOURCE_LABEL, TRACKER_STATE_LABEL } from '../meta.ts';
 import { actionButton } from '../parts/button.ts';
-import { hairlineH, kvPathRow, kvRow, pathLine, sectionEyebrow } from '../parts/chrome.ts';
+import { hairlineH, kvRow, kvTailRow, sectionEyebrow, tailLine } from '../parts/chrome.ts';
 import type { InspectorProps } from './layout.ts';
 import { inspectorFrame } from './layout.ts';
 
@@ -109,7 +109,7 @@ export function renderCardInspector(
       .when(execFields.seat !== null, (el) => el.child(kvRow(t, 'Seat', execFields.seat ?? '')))
       .when(execFields.worktree !== null, (el) =>
         el.child(
-          kvPathRow(t, 'Worktree', execFields.worktree ?? '', {
+          kvTailRow(t, 'Worktree', execFields.worktree ?? '', {
             id: `insp-card-worktree-${card.id}`,
             tooltip: execFields.worktree ?? '',
           }),
@@ -327,7 +327,7 @@ export function renderCardInspector(
     .text_size(12)
     .text_color(t.textDim)
     .child(
-      pathLine(t, repoText, {
+      tailLine(t, repoText, {
         id: `insp-card-repo-${card.id}`,
         ...(card.repository !== null ? { tooltip: repoText } : {}),
         color: t.textDim,

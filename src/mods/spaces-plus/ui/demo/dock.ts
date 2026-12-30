@@ -4,7 +4,7 @@ import { div } from 'gpui-kit';
 import { formatCardNumber } from '../../model/format/card.ts';
 import { formatAgeAgo, formatAgeLabel } from '../../model/format/time.ts';
 import type { Body, ExchangeItem, SelectionTarget, WorkstationItem } from '../../model/types.ts';
-import { pathLine, sectionEyebrow } from '../parts/chrome.ts';
+import { sectionEyebrow, tailLine } from '../parts/chrome.ts';
 import type { UiTokens } from '../theme.ts';
 import type { UniverseViewHandlers } from '../universe/layout.ts';
 
@@ -216,7 +216,7 @@ export function renderSystemDemoDock(props: SystemDemoDockProps): NativeElement 
                     .hover((s) => s.border_color(t.cyan).bg(t.panelDenseBg))
                     .on_click((_e, cx) => handlers.onSelectWorkstation(ws.id, cx))
                     .child(
-                      pathLine(t, ws.repository, {
+                      tailLine(t, ws.repository, {
                         id: `dock-ws-repo-${ws.id}`,
                         tooltip: ws.repository,
                         size: 11.5,
@@ -234,7 +234,7 @@ export function renderSystemDemoDock(props: SystemDemoDockProps): NativeElement 
                           .child(ws.branch ?? ''),
                       ),
                     )
-                    .child(pathLine(t, ws.path, { size: 11.5, color: t.textDim }))
+                    .child(tailLine(t, ws.path, { size: 11.5, color: t.textDim }))
                     .when(ws.changedFiles !== null, (el) =>
                       el.child(
                         div()

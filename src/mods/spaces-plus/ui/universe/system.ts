@@ -20,7 +20,7 @@ import {
 import type { Body, ScanMode } from '../../model/types.ts';
 import { renderShuttleLink, renderSystemDemoDock } from '../demo/dock.ts';
 import { contextMeter, statusBadge } from '../parts/badge.ts';
-import { hairlineH, pathLine, sectionEyebrow } from '../parts/chrome.ts';
+import { hairlineH, sectionEyebrow, tailLine } from '../parts/chrome.ts';
 import { planetVisual } from '../parts/planet-visual.ts';
 import type { UiTokens } from '../theme.ts';
 import type { UniverseCanvasProps, UniverseViewHandlers } from './layout.ts';
@@ -380,7 +380,7 @@ function renderDirectories(
               )
               .child(
                 trimmedPath.length > 0
-                  ? pathLine(t, trimmedPath, { size: 13, color: t.text })
+                  ? tailLine(t, trimmedPath, { size: 13, color: t.text })
                   : div()
                       .text_size(13)
                       .text_color(t.text)

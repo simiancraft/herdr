@@ -13,7 +13,7 @@ import { isAttentionItemHostOffline } from '../../model/select/fleet.ts';
 import type { AttentionItem } from '../../model/types.ts';
 import { blockedKindBadge } from '../parts/badge.ts';
 import { actionButton } from '../parts/button.ts';
-import { pathLine } from '../parts/chrome.ts';
+import { tailLine } from '../parts/chrome.ts';
 import type { InspectorProps } from './layout.ts';
 import { inspectorFrame } from './layout.ts';
 
@@ -110,7 +110,7 @@ export function renderAttentionInspector(
             )
             .when(requestDir !== null, (el) =>
               el.child(
-                pathLine(t, requestDir ?? '', {
+                tailLine(t, requestDir ?? '', {
                   id: `needs-dir-${item.id}`,
                   tooltip: planet?.cwd ?? '',
                   size: ATTENTION_DIR_FONT_PX,

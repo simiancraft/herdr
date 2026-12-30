@@ -8821,7 +8821,7 @@ function sectionEyebrow(t, title, rightText) {
 }
 var KV_ROW_GAP = 12;
 var KV_ROW_FONT_PX = 12;
-function pathLine(t, text, options) {
+function tailLine(t, text, options) {
   let el = div2().min_w(0).overflow_hidden().whitespace_nowrap().text_ellipsis_start().text_color(options?.color ?? t.textMuted);
   if (options?.id) el = el.id(options.id);
   if (options?.tooltip) el = el.tooltip(options.tooltip);
@@ -8839,8 +8839,8 @@ function kvRow(t, label, value, muted = false, options) {
     options
   );
 }
-function kvPathRow(t, label, path, options) {
-  return kvRowLayout(t, label, pathLine(t, path, { color: t.textMuted }), options);
+function kvTailRow(t, label, value, options) {
+  return kvRowLayout(t, label, tailLine(t, value, { color: t.textMuted }), options);
 }
 function reportedMessage(t, value, fallback, options) {
   const known = value !== null && value.trim().length > 0;
@@ -10172,12 +10172,12 @@ function renderWorkstationInspector(props2, ws) {
   const conflictsLabel = ws.hasConflicts === null ? "Unknown" : ws.hasConflicts ? "Yes" : "None";
   const body = [
     v_flex12().gap(6).child(kvRow(t, "Machine", ws.machineName)).child(
-      kvPathRow(t, "Repository", ws.repository, {
+      kvTailRow(t, "Repository", ws.repository, {
         id: `insp-ws-repo-${ws.id}`,
         tooltip: ws.repository
       })
     ).child(
-      kvPathRow(t, "Path", ws.path, {
+      kvTailRow(t, "Path", ws.path, {
         id: `insp-ws-path-${ws.id}`,
         tooltip: ws.path
       })
@@ -10214,7 +10214,7 @@ function renderWorkstationInspector(props2, ws) {
   ];
   return inspectorFrame(
     props2,
-    pathLine(t, ws.repository, {
+    tailLine(t, ws.repository, {
       id: `insp-ws-title-${ws.id}`,
       tooltip: ws.repository,
       size: 17,
@@ -10292,7 +10292,7 @@ function renderAttentionInspector(props2, items) {
       ).when(
         requestDir !== null,
         (el) => el.child(
-          pathLine(t, requestDir ?? "", {
+          tailLine(t, requestDir ?? "", {
             id: `needs-dir-${item.id}`,
             tooltip: planet?.cwd ?? "",
             size: ATTENTION_DIR_FONT_PX,
@@ -10406,7 +10406,7 @@ function renderBodyInspector(props2, planet) {
         ).when(
           requestDir !== null,
           (dirEl) => dirEl.child(
-            pathLine(t, requestDir ?? "", {
+            tailLine(t, requestDir ?? "", {
               id: `body-req-dir-${planet.id}`,
               tooltip: planet.cwd ?? "",
               size: BODY_REQUEST_DIR_FONT_PX,
@@ -10443,7 +10443,7 @@ function renderBodyInspector(props2, planet) {
     ).when(
       fullDir !== null,
       (el) => el.child(
-        kvPathRow(t, "Directory", fullDir ?? "", {
+        kvTailRow(t, "Directory", fullDir ?? "", {
           id: `insp-body-dir-${planet.id}`,
           tooltip: planet.cwd ?? ""
         })
@@ -10538,7 +10538,7 @@ function renderBodyInspector(props2, planet) {
               ).when(
                 proc.cwd !== null && proc.cwd.length > 0,
                 (cwdEl) => cwdEl.child(
-                  pathLine(t, proc.cwd ?? "", {
+                  tailLine(t, proc.cwd ?? "", {
                     id: `insp-proc-cwd-${proc.address}`,
                     tooltip: proc.cwd ?? "",
                     size: PROCESS_CWD_FONT_PX,
@@ -10582,7 +10582,7 @@ function renderBodyInspector(props2, planet) {
             h_flex16().flex_1().min_w(0).items_center().gap(4).child(
               div15().id("insp-ws-link-prefix").flex_none().text_size(12.5).text_color(t.textMuted).child("Worktree ·")
             ).child(
-              pathLine(t, wsTarget, {
+              tailLine(t, wsTarget, {
                 id: "insp-ws-link-value",
                 tooltip: wsTarget,
                 size: 12.5,
@@ -10704,7 +10704,7 @@ function renderCardInspector(props2, factory, factoryIndex, card, fromStation) {
     v_flex15().gap(7).child(div16().text_size(15).font_semibold().text_color(t.text).child(card.title)).child(kvRow(t, "Station", stationLabel, card.stationId === null)).child(kvRow(t, "Tracker state", TRACKER_STATE_LABEL[card.trackerState])).child(kvRow(t, "Kind", kindValue, card.kind === "unknown")).child(kvRow(t, "Placed", placedAgo ?? "Unknown", placedAgo === null)).child(kvRow(t, "Pull request", prField.text, prField.muted)).when(execFields.seat !== null, (el) => el.child(kvRow(t, "Seat", execFields.seat ?? ""))).when(
       execFields.worktree !== null,
       (el) => el.child(
-        kvPathRow(t, "Worktree", execFields.worktree ?? "", {
+        kvTailRow(t, "Worktree", execFields.worktree ?? "", {
           id: `insp-card-worktree-${card.id}`,
           tooltip: execFields.worktree ?? ""
         })
@@ -10823,7 +10823,7 @@ function renderCardInspector(props2, factory, factoryIndex, card, fromStation) {
   const repoText = formatCardRepository(card);
   const stationSubtitle = station?.label ?? "Unclassified";
   const subtitle = h_flex17().w_full().min_w(0).items_center().gap(4).text_size(12).text_color(t.textDim).child(
-    pathLine(t, repoText, {
+    tailLine(t, repoText, {
       id: `insp-card-repo-${card.id}`,
       ...card.repository !== null ? { tooltip: repoText } : {},
       color: t.textDim
@@ -11301,7 +11301,7 @@ function renderSystemInspector(props2, sys) {
     v_flex20().gap(6).child(kvRow(t, "Machine", sys.machineName)).when(sys.folder !== null, (el) => {
       const trimmedFolder = sys.folder?.trim() ?? "";
       return trimmedFolder.length > 0 ? el.child(
-        kvPathRow(t, "Folder", trimmedFolder, {
+        kvTailRow(t, "Folder", trimmedFolder, {
           id: `insp-sys-folder-${sys.id}`,
           tooltip: sys.folder ?? ""
         })
@@ -11629,7 +11629,7 @@ function renderFactoryRailCard(t, factories, active, nowMs, handlers) {
         return v_flex21().id(`rail-fac-${f.id}`).px(8).py(6).gap(2).when(selected, (el) => el.bg(t.cyanFill).border_l(2).border_color(t.cyan)).when(!selected, (el) => el.border_l(2).border_color(t.transparent)).cursor_pointer().hover((s) => selected ? s.bg(t.cyanFill) : s.bg(t.hoverBg)).on_click((_e, cx) => handlers.onSelectFactory(f.id, cx)).child(
           div24().text_size(12.5).font_semibold().text_color(selected ? t.cyan : t.text).truncate().child(f.name)
         ).child(
-          pathLine(t, f.repository, {
+          tailLine(t, f.repository, {
             id: `rail-fac-repo-${f.id}`,
             tooltip: f.repository,
             size: 11.5,
@@ -12088,7 +12088,7 @@ function renderSystemSummaryCard(props2, sys) {
   }).child(div27().text_size(17).text_color(t.text).truncate().child(sys.name)).child(
     (() => {
       if (sys.branch === null && sys.folder !== null && sys.folder.trim().length > 0) {
-        return pathLine(t, sys.folder.trim(), {
+        return tailLine(t, sys.folder.trim(), {
           id: `sys-folder-sub-${sys.id}`,
           tooltip: sys.folder,
           size: SYSTEM_CARD_SUBLINE_FONT_PX,
@@ -12386,7 +12386,7 @@ function renderSystemDemoDock(props2) {
         ...visibleWorkstations.map((ws) => {
           const sel = selection.kind === "workstation" && selection.workstationId === ws.id;
           return v_flex25().id(`dock-ws-${ws.id}`).p(8).gap(3).bg(t.panelBg).border(1).border_color(sel ? t.cyan : t.hairline).cursor_pointer().tooltip(ws.path).hover((s) => s.border_color(t.cyan).bg(t.panelDenseBg)).on_click((_e, cx) => handlers.onSelectWorkstation(ws.id, cx)).child(
-            pathLine(t, ws.repository, {
+            tailLine(t, ws.repository, {
               id: `dock-ws-repo-${ws.id}`,
               tooltip: ws.repository,
               size: 11.5,
@@ -12397,7 +12397,7 @@ function renderSystemDemoDock(props2) {
             (el) => el.child(
               div30().id(`dock-ws-branch-${ws.id}`).min_w(0).text_size(11).text_color(t.cyanMuted).truncate().child(ws.branch ?? "")
             )
-          ).child(pathLine(t, ws.path, { size: 11.5, color: t.textDim })).when(
+          ).child(tailLine(t, ws.path, { size: 11.5, color: t.textDim })).when(
             ws.changedFiles !== null,
             (el) => el.child(
               div30().text_size(11).text_color(t.textDim).child(`${ws.changedFiles} changed`)
@@ -12608,7 +12608,7 @@ function renderDirectories(t, peers, handlers) {
         return v_flex26().id(`directory-${p.id}`).min_w(0).w(244).flex_grow(1).gap(4).px(10).py(8).bg(t.panelBg).border(1).border_color(t.hairline).cursor_pointer().hover((st) => st.bg(t.hoverBg).border_color(t.cyan)).tooltip([p.cwd ?? "", p.branch].filter(Boolean).join(" · ")).on_click((_e, cx) => handlers.onSelectPlanet(p.id, cx)).child(
           div31().text_size(12).text_color(t.cyanMuted).truncate().child([p.address, p.branch].filter(Boolean).join(" · "))
         ).child(
-          trimmedPath.length > 0 ? pathLine(t, trimmedPath, { size: 13, color: t.text }) : div31().text_size(13).text_color(t.text).truncate().child("Directory unavailable")
+          trimmedPath.length > 0 ? tailLine(t, trimmedPath, { size: 13, color: t.text }) : div31().text_size(13).text_color(t.text).truncate().child("Directory unavailable")
         );
       })
     )

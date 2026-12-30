@@ -23,7 +23,7 @@ describe('Polish P1 & P10: formatPathBasename and formatRequestDirectory', () =>
     expect(formatPathBasename('   ')).toBeNull();
   });
 
-  test('formatRequestDirectory returns the full final folder name unshortened (GPUI pathLine clips at draw time)', () => {
+  test('formatRequestDirectory returns the full final folder name unshortened (GPUI tailLine clips at draw time)', () => {
     expect(formatRequestDirectory('/home/me/workspace/organization/service-alpha/')).toBe(
       'service-alpha',
     );

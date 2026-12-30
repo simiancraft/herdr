@@ -470,18 +470,20 @@ describe('Inspector and Factory views call-site pins (Review 9 step 6)', () => {
     if (!fIdx) return;
 
     const draftRoot = renderCardInspector(props, factory, fIdx, draftCard, null);
-    expect(collectText(findById(draftRoot, 'insp-card-repo-draft-1') as RecordedNode)).toEqual([
-      'No repository',
-    ]);
+    const draftRepoNode = findById(draftRoot, 'insp-card-repo-draft-1');
+    expect(draftRepoNode).not.toBeNull();
+    expect(collectText(draftRepoNode as RecordedNode)).toEqual(['No repository']);
+    expect(draftRepoNode?.tooltipText).toBeNull();
     expect(
       collectText(findById(draftRoot, 'insp-card-station-sub-draft-1') as RecordedNode),
     ).toEqual(['Ready']);
     expect(collectText(draftRoot)).not.toContain('Not reported');
 
     const issueRoot = renderCardInspector(props, factory, fIdx, missingRepoIssue, null);
-    expect(collectText(findById(issueRoot, 'insp-card-repo-issue-1') as RecordedNode)).toEqual([
-      'Not reported',
-    ]);
+    const issueRepoNode = findById(issueRoot, 'insp-card-repo-issue-1');
+    expect(issueRepoNode).not.toBeNull();
+    expect(collectText(issueRepoNode as RecordedNode)).toEqual(['Not reported']);
+    expect(issueRepoNode?.tooltipText).toBeNull();
     expect(
       collectText(findById(issueRoot, 'insp-card-station-sub-issue-1') as RecordedNode),
     ).toEqual(['Ready']);
@@ -926,8 +928,8 @@ describe('Inspector and Factory views call-site pins (Review 9 step 6)', () => {
     expect(dirLong?.tooltipText).toBe(pathLongSingle);
     expect(collectText(needsRoot)).toContain(rawRequest);
 
-    // 2. Body inspector: final component under verbatim request, Directory passes full path to pathLine with tooltip;
-    // no-path body omits both; long single component passes full folder name to pathLine
+    // 2. Body inspector: final component under verbatim request, Directory passes full path to tailLine with tooltip;
+    // no-path body omits both; long single component passes full folder name to tailLine
     const bodyA = snap.bodies.find((b) => b.address === 't1');
     const bodyNoPath = snap.bodies.find((b) => b.address === 't3');
     const bodyLong = snap.bodies.find((b) => b.address === 't4');
@@ -981,7 +983,7 @@ describe('Inspector and Factory views call-site pins (Review 9 step 6)', () => {
     expect(noPathTexts).toContain('Model');
     expect(noPathTexts).toContain('unknown');
 
-    // 3. System inspector Folder row passes full path to pathLine with full-path tooltip
+    // 3. System inspector Folder row passes full path to tailLine with full-path tooltip
     const sys = snap.systems.find((s) => s.id === 'sys:sp-1');
     expect(sys).toBeDefined();
     if (!sys) return;
@@ -991,7 +993,7 @@ describe('Inspector and Factory views call-site pins (Review 9 step 6)', () => {
     expect(collectText(folderRow as RecordedNode)).toContain(pathAlpha);
     expect(folderRow?.tooltipText).toBe(pathAlpha);
 
-    // 4. Card Worktree and Workstation Path rows pass full path to pathLine with full-path tooltip
+    // 4. Card Worktree and Workstation Path rows pass full path to tailLine with full-path tooltip
     const wtCard = makeCard({ id: 'c-wt', title: 'Worktree card', worktreePath: pathBeta });
     const fac = makeFactory([wtCard]);
     const facProps = makeInspectorProps({ ...snap, factories: [fac] });
@@ -1652,7 +1654,7 @@ describe('Inspector and Factory views call-site pins (Review 9 step 6)', () => {
     expect(findById(singleMissingRoot, 'station-exits-range')).toBeNull();
   });
 
-  test('P10: all ten path sites hand the full unshortened path to pathLine with text_ellipsis_start', () => {
+  test('P10: all ten path sites hand the full unshortened path to tailLine with text_ellipsis_start', () => {
     const findPathLineNode = (root: RecordedNode, expectedText: string): RecordedNode | null => {
       if (
         root.texts.includes(expectedText) &&
@@ -1729,7 +1731,7 @@ describe('Inspector and Factory views call-site pins (Review 9 step 6)', () => {
       onToggleExpandedList: () => {},
     };
 
-    // Sites 1, 2, 3: ui/inspector/body.ts (Directory kvPathRow, request dir, process proc.cwd)
+    // Sites 1, 2, 3: ui/inspector/body.ts (Directory kvTailRow, request dir, process proc.cwd)
     const bodyWithProc: Body = {
       ...body,
       processes: [{ address: 't9', label: 'watcher', cwd: widePath }],
@@ -1747,11 +1749,11 @@ describe('Inspector and Factory views call-site pins (Review 9 step 6)', () => {
       assertStartEllipsisPath(findById(needsRoot, `needs-dir-${firstAtt.id}`), wideFolderName);
     }
 
-    // Site 5: ui/inspector/system.ts (Folder kvPathRow)
+    // Site 5: ui/inspector/system.ts (Folder kvTailRow)
     const sysRoot = renderSystemInspector(props, sys);
     assertStartEllipsisPath(findById(sysRoot, `insp-sys-folder-${sys.id}`), widePath);
 
-    // Site 6: ui/demo/workstation.ts (Path kvPathRow)
+    // Site 6: ui/demo/workstation.ts (Path kvTailRow)
     const ws: WorkstationItem = {
       id: 'ws-p10',
       machineName: 'laptop',
@@ -1767,7 +1769,7 @@ describe('Inspector and Factory views call-site pins (Review 9 step 6)', () => {
     const wsRoot = renderWorkstationInspector(props, ws);
     assertStartEllipsisPath(findById(wsRoot, 'insp-ws-path-ws-p10'), widePath);
 
-    // Site 7: ui/inspector/card.ts (Worktree kvPathRow)
+    // Site 7: ui/inspector/card.ts (Worktree kvTailRow)
     const card = makeCard({ id: 'card-p10', title: 'Check worktree', worktreePath: widePath });
     const fac = makeFactory([card]);
     const facSnap: SpacesPlusSnapshot = { ...snap, factories: [fac] };
@@ -1872,7 +1874,7 @@ describe('Inspector and Factory views call-site pins (Review 9 step 6)', () => {
     expect(lastCallArg(remoteRow as RecordedNode, 'border_color')).toBe(t.blocked);
   });
 
-  test('P11: five repository sites and Related Work worktree value preserve their end via pathLine with full tooltips; card subtitle station stays end-cut and dock repo gets its own line above branch', () => {
+  test('P11: five repository sites and Related Work worktree value preserve their end via tailLine with full tooltips; card subtitle station stays end-cut and dock repo gets its own line above branch', () => {
     const findStartEllipsisNode = (
       root: RecordedNode,
       expectedText: string,
