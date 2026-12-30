@@ -47,6 +47,12 @@ const NAV_ITEMS: readonly { id: TopTab; icon: string; label: string; tip: string
     label: 'Events',
     tip: 'Latest reported agent states (4)',
   },
+  {
+    id: 'debug',
+    icon: ICONS.activity,
+    label: 'Debug',
+    tip: 'Procedural body renderer lab (5)',
+  },
 ];
 
 /**
@@ -156,6 +162,7 @@ export function renderLeftRail(props: ShellProps): NativeElement {
                   .child(
                     h_flex().w_full().gap(4).children(NAV_ITEMS.slice(2, 4).map(renderNavButton)),
                   )
+                  .children(NAV_ITEMS.slice(4).map(renderNavButton))
               : h_flex().w_full().gap(4).children(NAV_ITEMS.map(renderNavButton)),
           )
           .child(hairlineH(t))

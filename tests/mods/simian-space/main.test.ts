@@ -1062,4 +1062,43 @@ describe('SimianSpace main.ts integration behavior', () => {
     }
     expect(trackedHandle?.released).toBe(true);
   });
+
+  test('Debug tab is accessible in Live and Demo modes and switches across Bodies, Motion, and Stress sections', () => {
+    seedLiveLead('live');
+    herdrMock.checking = () => true;
+    const cx = makeFakeContext();
+    const view = new SimianSpace();
+    view.init({}, cx);
+    try {
+      let root = view.render();
+      const debugNav = findById(root, 'nav-debug');
+      expect(debugNav?.onClick).not.toBeNull();
+      debugNav?.onClick?.({ click_count: 1 }, cx);
+      root = view.render();
+
+      expect(collectText(root)).toContain('Body Renderer Debug');
+      expect(findById(root, 'debug-sec-bodies')).not.toBeNull();
+      expect(findById(root, 'debug-sec-motion')).not.toBeNull();
+      expect(findById(root, 'debug-sec-stress')).not.toBeNull();
+
+      // Switch to Motion & Orbits
+      findById(root, 'debug-sec-motion')?.onClick?.({ click_count: 1 }, cx);
+      root = view.render();
+      expect(collectText(root)).toContain('ORBITAL RING & GENERATED MOONS');
+
+      // Switch to Stress & FPS
+      findById(root, 'debug-sec-stress')?.onClick?.({ click_count: 1 }, cx);
+      root = view.render();
+      expect(collectText(root)).toContain('HOST GENERATION TIMINGS (COMPUTED PIXELS)');
+
+      // Toggle Demo mode and confirm Debug tab is also accessible in Demo
+      findById(root, 'top-demo-toggle')?.onClick?.({ click_count: 1 }, cx);
+      root = view.render();
+      findById(root, 'nav-debug')?.onClick?.({ click_count: 1 }, cx);
+      root = view.render();
+      expect(collectText(root)).toContain('Body Renderer Debug');
+    } finally {
+      view.close(cx);
+    }
+  });
 });

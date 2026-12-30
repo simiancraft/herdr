@@ -385,6 +385,10 @@ export async function installKitStandin(): Promise<void> {
         renderCounters.hostCalls += 1;
         return new MockPathBuilder();
       };
+      static fill = () => {
+        renderCounters.hostCalls += 1;
+        return new MockPathBuilder();
+      };
       dash_array = (values: readonly number[]) => {
         renderCounters.hostCalls += 1;
         this.dashed = [...values];
@@ -395,6 +399,14 @@ export async function installKitStandin(): Promise<void> {
         return this;
       };
       line_to = () => {
+        renderCounters.hostCalls += 1;
+        return this;
+      };
+      arc_to = () => {
+        renderCounters.hostCalls += 1;
+        return this;
+      };
+      close = () => {
         renderCounters.hostCalls += 1;
         return this;
       };
@@ -421,6 +433,9 @@ export async function installKitStandin(): Promise<void> {
       },
     };
   });
+  await mock.module('gpui-fps', () => ({
+    fps_monitor: mk('fps_monitor'),
+  }));
   await mock.module('gpui-base', () => ({
     h_flex: mk('h_flex'),
     v_flex: mk('v_flex'),
