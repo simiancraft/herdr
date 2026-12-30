@@ -23,7 +23,7 @@ export type KindSource = 'issue-type' | 'label' | 'title-prefix' | null;
 
 export type StationPresence = 'board-and-blueprint' | 'board-only' | 'blueprint-only';
 
-export type StationRole = 'work' | 'decision' | 'parked' | 'dlq' | 'done';
+export type StationRole = 'work' | 'decision' | 'parked' | 'dlq' | 'done' | 'unknown';
 
 export type FactoryColumn = 'carving' | 'delivery' | 'decisions';
 
@@ -282,7 +282,7 @@ export interface Factory {
 
 export interface TimelineEvent {
   id: string;
-  atMs: number;
+  atMs: number | null;
   kind: 'attention' | 'completion' | 'exchange' | 'transition' | 'gap';
   title: string;
   detail: string;

@@ -104,6 +104,37 @@ export function formatClock(atMs: number): string {
   return `${hh}:${mm}`;
 }
 
+/** Formats an Events row timestamp, showing "Time not reported" when `atMs` is absent. */
+export function formatEventRowTime(atMs: number | null, nowMs: number, prefix: string): string {
+  if (atMs === null) return `${prefix}: not reported`;
+  const ago = formatAgeAgo(atMs, nowMs);
+  return ago !== null
+    ? `${prefix} ${formatClock(atMs)} · ${ago}`
+    : `${prefix} ${formatClock(atMs)}`;
+}
+
+/** Formats the Event inspector time field and subtitle honestly when `atMs` is null. */
+export function formatEventInspectorTime(
+  atMs: number | null,
+  nowMs: number,
+  subtitleKind: string,
+): { value: string; muted: boolean; subtitle: string } {
+  if (atMs === null) {
+    return {
+      value: 'Not reported',
+      muted: true,
+      subtitle: `${subtitleKind} · Time not reported`,
+    };
+  }
+  const evAgo = formatAgeAgo(atMs, nowMs);
+  const clock = formatClock(atMs);
+  return {
+    value: evAgo !== null ? `${clock} (${evAgo})` : clock,
+    muted: false,
+    subtitle: `${subtitleKind} · ${clock}`,
+  };
+}
+
 /**
  * Formats a token count compactly (`1.2M`, `168k`, `512`), clamping negatives
  * to `'0'`.
@@ -452,7 +483,8 @@ export function formatPresenceNote(
     case 'board-only':
       return {
         title: 'UNMATCHED BY BLUEPRINT',
-        detail: 'This station exists on the board but is not defined in the current blueprint.',
+        detail:
+          'This station exists on the board but is not defined in the current blueprint. Its role is unknown, so no discrepancy checks are applied.',
       };
     case 'blueprint-only':
       return {

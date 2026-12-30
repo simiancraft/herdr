@@ -4,6 +4,11 @@ import {
   extractModelFromArgv,
   parseRawTerminal,
 } from '../../../src/mods/spaces-plus/model/live.ts';
+import {
+  eventsModePresentation,
+  matchesEventFilter,
+} from '../../../src/mods/spaces-plus/model/mode.ts';
+import { indexSnapshot } from '../../../src/mods/spaces-plus/model/select.ts';
 import type {
   LiveInput,
   RawAgent,
@@ -775,10 +780,15 @@ describe('buildLiveSnapshot', () => {
     expect(t2?.software).toBeNull();
     expect(t2?.pinned).toBeNull();
 
-    // Defensive agent fallback is present and has no fabricated event timestamp.
+    // Defensive agent fallback is present; every reporting body has an Events entry and
+    // bodies without a reported timestamp keep `atMs: null` sorted last (no fabricated timestamp).
     const t99 = snap.bodies.find((b) => b.address === 't99');
     expect(t99).toBeDefined();
-    expect(snap.events.map((e) => e.bodyId)).toEqual(['planet:t1']);
+    expect(snap.events.map((e) => [e.bodyId, e.atMs])).toEqual([
+      ['planet:t1', t1?.sinceMs ?? -1],
+      ['planet:t2', null],
+      ['planet:t99', null],
+    ]);
   });
 
   test('prefers agents().since over stale terminals().status_ms and falls back to status_ms for paneless helpers', () => {
@@ -1290,14 +1300,15 @@ describe('buildLiveSnapshot', () => {
     expect(snap.events[2]?.title).not.toContain('(working)');
   });
 
-  test('caps live timeline events at 50 newest entries and formats detail with formatLocation', () => {
-    const terminals: RawTerminal[] = Array.from({ length: 75 }, (_, i) =>
+  test('MF2: emits one live event per reporting agent with no 50 cap so oldest blocked agents are never dropped', () => {
+    // 60 live agents; the two oldest (t001 and t002) are blocked
+    const terminals: RawTerminal[] = Array.from({ length: 60 }, (_, i) =>
       makeTerminal({
         address: `t${String(i + 1).padStart(3, '0')}`,
         name: `Worker ${i + 1}`,
-        status: 'working',
+        status: i < 2 ? 'blocked' : 'working',
         spaceLabel: 'sp-1',
-        statusMs: NOW - (75 - i) * 1_000,
+        statusMs: NOW - (60 - i) * 1_000,
       }),
     );
 
@@ -1309,13 +1320,73 @@ describe('buildLiveSnapshot', () => {
       }),
       NOW,
     );
+    const index = indexSnapshot(snap);
+    const livePresentation = eventsModePresentation('live');
 
-    expect(snap.bodies.length).toBe(75);
-    expect(snap.events.length).toBe(50);
-    // Newest entry is t075, oldest retained is t026
-    expect(snap.events[0]?.bodyId).toBe('planet:t075');
-    expect(snap.events[0]?.detail).toBe('This computer / Harbor / t075');
-    expect(snap.events[49]?.bodyId).toBe('planet:t026');
+    expect(snap.bodies.length).toBe(60);
+    expect(snap.events.length).toBe(60);
+    expect(index.eventsDesc.length).toBe(60);
+    expect(snap.attentionQueue.length).toBe(2);
+
+    // Newest entry is t060; oldest two (blocked t002, t001) are preserved at the end
+    expect(snap.events[0]?.bodyId).toBe('planet:t060');
+    expect(snap.events[0]?.detail).toBe('This computer / Harbor / t060');
+    expect(snap.events[58]?.bodyId).toBe('planet:t002');
+    expect(snap.events[59]?.bodyId).toBe('planet:t001');
+
+    // Attention ("Needs you") filter in Events matches attentionQueue count (2 === 2)
+    const blockedEvents = index.eventsDesc.filter((ev) => {
+      const status = ev.bodyId !== null ? (index.bodyById.get(ev.bodyId)?.status ?? null) : null;
+      return matchesEventFilter(ev, status, 'blocked', livePresentation);
+    });
+    expect(blockedEvents).toHaveLength(2);
+    expect(blockedEvents.map((e) => e.bodyId)).toEqual(['planet:t002', 'planet:t001']);
+  });
+
+  test('MF2: a live body with no timestamp still gets an Events entry with atMs null sorted last', () => {
+    const snap = buildLiveSnapshot(
+      makeInput({
+        machines: [{ name: null, layout: 'ready' }],
+        spaces: [makeSpace({ id: 'sp-1', name: 'Harbor', active: true })],
+        terminals: [
+          makeTerminal({
+            address: 't1',
+            name: 'No Timestamp Agent',
+            status: 'working',
+            spaceLabel: 'sp-1',
+            statusMs: null,
+          }),
+          makeTerminal({
+            address: 't2',
+            name: 'Timestamped Agent',
+            status: 'working',
+            spaceLabel: 'sp-1',
+            statusMs: NOW - 30_000,
+          }),
+          makeTerminal({
+            address: 't3',
+            name: 'Blocked Without Time',
+            status: 'blocked',
+            spaceLabel: 'sp-1',
+            statusMs: null,
+          }),
+        ],
+      }),
+      NOW,
+    );
+    const index = indexSnapshot(snap);
+
+    expect(snap.bodies.length).toBe(3);
+    expect(snap.events.length).toBe(3);
+    // Timestamped event comes first; null timestamps are sorted last (alphabetical by address)
+    expect(snap.events.map((e) => [e.bodyId, e.atMs])).toEqual([
+      ['planet:t2', NOW - 30_000],
+      ['planet:t1', null],
+      ['planet:t3', null],
+    ]);
+    expect(index.eventsDesc.map((e) => e.bodyId)).toEqual(['planet:t2', 'planet:t1', 'planet:t3']);
+    // eventsAsc places null timestamps before timed events so footer .slice(-6) prefers timed ones
+    expect(index.eventsAsc.map((e) => e.bodyId)).toEqual(['planet:t1', 'planet:t3', 'planet:t2']);
   });
 
   test('parseRawTerminal reads report.state, report.message fallback, and key=value array labels', () => {

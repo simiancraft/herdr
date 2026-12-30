@@ -10,6 +10,7 @@ export interface FactoryTotals {
   totalCards: number;
   placedCards: number;
   unclassifiedCount: number;
+  boardOnlyCards: number;
   closedCards: number;
   doneCards: number;
   decisionCount: number;
@@ -18,6 +19,7 @@ export interface FactoryTotals {
 
 export function factoryTotals(factory: Factory): FactoryTotals {
   let placedCards = 0;
+  let boardOnlyCards = 0;
   let doneCards = 0;
   let decisionCount = 0;
 
@@ -28,6 +30,8 @@ export function factoryTotals(factory: Factory): FactoryTotals {
       doneCards += count;
     } else if (station.role === 'decision') {
       decisionCount += count;
+    } else if (station.role === 'unknown') {
+      boardOnlyCards += count;
     }
   }
 
@@ -46,6 +50,7 @@ export function factoryTotals(factory: Factory): FactoryTotals {
     totalCards: factory.cards.length,
     placedCards,
     unclassifiedCount: factory.unclassifiedCardIds.length,
+    boardOnlyCards,
     closedCards,
     doneCards,
     decisionCount,

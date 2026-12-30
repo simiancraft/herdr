@@ -440,12 +440,18 @@ export function indexSnapshot(snapshot: SpacesPlusSnapshot): SnapshotIndex {
   }
 
   const sortedBodies = orderedBodies(snapshot.bodies);
-  const eventsDesc = [...snapshot.events].sort(
-    (a, b) => b.atMs - a.atMs || a.id.localeCompare(b.id),
-  );
-  const eventsAsc = [...snapshot.events].sort(
-    (a, b) => a.atMs - b.atMs || a.id.localeCompare(b.id),
-  );
+  const eventsDesc = [...snapshot.events].sort((a, b) => {
+    if (a.atMs === null && b.atMs === null) return a.id.localeCompare(b.id);
+    if (a.atMs === null) return 1;
+    if (b.atMs === null) return -1;
+    return b.atMs - a.atMs || a.id.localeCompare(b.id);
+  });
+  const eventsAsc = [...snapshot.events].sort((a, b) => {
+    if (a.atMs === null && b.atMs === null) return a.id.localeCompare(b.id);
+    if (a.atMs === null) return -1;
+    if (b.atMs === null) return 1;
+    return a.atMs - b.atMs || a.id.localeCompare(b.id);
+  });
 
   return {
     machineById,

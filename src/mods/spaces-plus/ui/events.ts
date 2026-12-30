@@ -1,7 +1,7 @@
 import { h_flex, Scrollbar, v_flex, v_virtual_list } from 'gpui-base';
 import type { Color, Context, NativeElement } from 'gpui-kit';
 import { div } from 'gpui-kit';
-import { formatAgeAgo, formatClock } from '../model/format.ts';
+import { formatEventRowTime } from '../model/format.ts';
 import type { EventBadgeTone, EventsModePresentation } from '../model/mode.ts';
 import {
   eventBadgePresentation,
@@ -52,11 +52,7 @@ function renderEventRow(
   const bodyStatus = ev.bodyId !== null ? (index.bodyById.get(ev.bodyId)?.status ?? null) : null;
   const badge = eventBadgePresentation(ev, bodyStatus, presentation);
   const badgeColor = toneColor(t, badge.tone);
-  const ago = formatAgeAgo(ev.atMs, nowMs);
-  const timeText =
-    ago !== null
-      ? `${presentation.timePrefix} ${formatClock(ev.atMs)} · ${ago}`
-      : `${presentation.timePrefix} ${formatClock(ev.atMs)}`;
+  const timeText = formatEventRowTime(ev.atMs, nowMs, presentation.timePrefix);
 
   return v_flex()
     .w_full()

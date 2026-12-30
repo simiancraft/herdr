@@ -7,9 +7,12 @@ Find the agent that needs a hand without losing your place in a conversation. Op
 ## What you see
 
 - **Universe** shows each machine as a galaxy. Open a machine to see its systems. Open a system to see its agents. Each planet represents an agent. Each moon represents a helper with its own status. Other child processes appear in the inspector.
+- If a helper runs on another machine, that machine counts it and lists it under **Helpers of agents elsewhere**. Its request for attention appears with its parent agent.
 - **Needs you** counts blocked planets and moons. Choose **Attention** to dim other activity, then select a waiting agent to read its request.
 - **Agents** lists the same planets and moons. **Events** shows each agent’s latest reported state and when it began. The map stays current during inspection.
 - **Factories** maps a GitHub project onto the workflow. Select a station to see its cards, or choose **Exits** on a phase to trace possible routes. **Decisions** counts cards waiting for human decisions or help. Parked cards and blocked terminals have separate counts.
+
+The **Factories** view is built for boards whose statuses match the lanes in the [burndown blueprint](https://github.com/simiancraft/simiancraft-skills/tree/HEAD/skills/burn-down-github-issues). Each unmatched status appears as a **board-only station**. Spaces Plus skips discrepancy checks there because it cannot infer what that status means.
 
 In the Factory, hover a card symbol to see why it is marked. Rose means the card needs a decision or is in a dead-letter queue. Lilac means its tracker state conflicts with its station. These colors describe the workflow and do not indicate GitHub priority.
 
@@ -36,12 +39,13 @@ herdr-app do layout.switch '{"name":"spaces-plus"}'
 ### Connect a board
 
 1. Open **Factories** in **Live**. Paste the HTTPS URL of a GitHub Projects v2 project owned by an organization or user. A project view URL works too. The mod reads the entire project, including cards hidden by the view’s filters.
-2. Choose **This machine** or another connected machine where GitHub CLI (`gh`) is installed and signed in with permission to read the project. Choose **Save & load**. Use **Board** to change the URL or machine later.
-3. Select **Refresh** for a new read. **Refreshed** shows when the last complete read finished. **Board updated** shows when GitHub recorded a project change.
+2. Choose **This machine** or another connected machine where GitHub CLI (`gh`) is installed and signed in with permission to read the project. Choose **Save & load** or press **Enter** in the address box.
+3. Use **Board** to change the URL or machine later. To cancel edits from the address box, press **Escape** twice. The first press leaves the field and the second discards your changes.
+4. Select **Refresh** for a new read. **Refreshed** shows when the last complete read finished. **Board updated** shows when GitHub recorded a project change.
 
 With a board configured, opening Spaces Plus in Live runs `gh api graphql` through Herdr on the chosen machine. The command uses that machine’s GitHub sign-in and contacts GitHub over the network. **Spaces Plus only reads GitHub. It never writes to the project or its issues.** Live checks for updates every five minutes while the window is visible, even on other tabs. Returning from Demo resumes refreshes when due. Demo starts no board requests.
 
-Settings and the last complete board snapshot are stored in `data/spaces-plus/` under the Herdr app home. Treat `board-config.json` and `factory-cache.json` as private. They can contain the project URL, machine name, card titles, issue relationships, and links.
+Spaces Plus stores settings and caches the last complete board snapshot when it fits. Both files live in `data/spaces-plus/` under the Herdr app home. Treat `board-config.json` and `factory-cache.json` as private. They can contain the project URL, machine name, card titles, issue relationships, and links.
 
 If the first read fails, use **Retry** or **Board settings**. If a later refresh fails, the previous complete board stays visible with a warning and its age. Check the selected machine’s GitHub access before retrying.
 
@@ -53,6 +57,10 @@ The TypeScript source lives in `src/mods/spaces-plus/`. Herdr supplies machines,
 
 - **Demo** uses fictional data throughout. The preview uses a limited fixture. Only the demo offers Communication, Consumption, Context, and Ownership scans. Herdr does not currently supply message history, token rates, context usage, or account ownership. Live mode leaves unavailable measurements unknown. A terminal title can identify an agent even when the agent has supplied no activity message.
 - Herdr can show a helper as a moon only when it has its own reported terminal and a known parent. Helpers running entirely inside another program are invisible to the map.
+- If Herdr sends a status this version doesn’t recognize, the agent stays on the map as **Unknown**.
+- **(launch)** means Spaces Plus read the model name from the launch command. **(process)** means it came from the running process’s command line. Herdr doesn’t report the model directly.
+- For each card, Spaces Plus reads the first 10 blockers, the first 15 labels, and the first 3 linked pull requests. **Blocked by** lists up to 10 blockers and shows the exact total GitHub reports.
+- If a board snapshot exceeds 1 MiB, Spaces Plus shows a notice and skips caching that snapshot. Each time you open the mod in Live, it reads the board again from GitHub.
 - Live keeps one current state per reporting agent. Only Demo has a scripted timeline with exchanges and gaps.
 - Live screens can include private names, directories, tasks, and terminal output. Use Demo for public screenshots. Before sharing any screenshot, check the whole frame, even in Demo. Herdr notices and other panes can appear over the mod and reveal real session names.
 

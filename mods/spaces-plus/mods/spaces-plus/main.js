@@ -11,7 +11,7 @@ var DATA_SUBDIR = "data/spaces-plus";
 var BOARD_CONFIG_FILE = "board-config.json";
 var FACTORY_CACHE_FILE = "factory-cache.json";
 var BOARD_CONFIG_VERSION = 1;
-var FACTORY_CACHE_VERSION = 2;
+var FACTORY_CACHE_VERSION = 3;
 var MAX_CACHE_BYTES = 1048576;
 function utf8ByteLength(text) {
   let bytes = 0;
@@ -59,7 +59,14 @@ var STATION_PRESENCES = /* @__PURE__ */ new Set([
   "board-only",
   "blueprint-only"
 ]);
-var STATION_ROLES = /* @__PURE__ */ new Set(["work", "decision", "parked", "dlq", "done"]);
+var STATION_ROLES = /* @__PURE__ */ new Set([
+  "work",
+  "decision",
+  "parked",
+  "dlq",
+  "done",
+  "unknown"
+]);
 var LINE_STATES = /* @__PURE__ */ new Set(["active", "paused", "finishing", "unknown"]);
 function isRecord(value) {
   return typeof value === "object" && value !== null && !Array.isArray(value);
@@ -1177,6 +1184,27 @@ function formatClock(atMs) {
   const mm = String(d.getMinutes()).padStart(2, "0");
   return `${hh}:${mm}`;
 }
+function formatEventRowTime(atMs, nowMs, prefix) {
+  if (atMs === null) return `${prefix}: not reported`;
+  const ago = formatAgeAgo(atMs, nowMs);
+  return ago !== null ? `${prefix} ${formatClock(atMs)} · ${ago}` : `${prefix} ${formatClock(atMs)}`;
+}
+function formatEventInspectorTime(atMs, nowMs, subtitleKind) {
+  if (atMs === null) {
+    return {
+      value: "Not reported",
+      muted: true,
+      subtitle: `${subtitleKind} · Time not reported`
+    };
+  }
+  const evAgo = formatAgeAgo(atMs, nowMs);
+  const clock = formatClock(atMs);
+  return {
+    value: evAgo !== null ? `${clock} (${evAgo})` : clock,
+    muted: false,
+    subtitle: `${subtitleKind} · ${clock}`
+  };
+}
 function formatTokens(count) {
   const clamped = Math.max(0, count);
   if (clamped >= 1e6) return `${(clamped / 1e6).toFixed(1)}M`;
@@ -1378,7 +1406,7 @@ function formatPresenceNote(presence) {
     case "board-only":
       return {
         title: "UNMATCHED BY BLUEPRINT",
-        detail: "This station exists on the board but is not defined in the current blueprint."
+        detail: "This station exists on the board but is not defined in the current blueprint. Its role is unknown, so no discrepancy checks are applied."
       };
     case "blueprint-only":
       return {
@@ -1501,7 +1529,6 @@ function parseRawTerminal(entry) {
   };
 }
 var BARE_TERMINAL_ID_RE = /^t\d[0-9a-z]*$/i;
-var MAX_LIVE_EVENTS = 50;
 function machineKeyFromAddress(address) {
   const slash = address.indexOf("/");
   return slash > 0 ? address.slice(0, slash) : null;
@@ -2092,10 +2119,13 @@ function buildLiveSnapshot(input, nowMs) {
       lastExchange: null
     };
   });
-  const events = allBodies.filter((b) => b.sinceMs !== null).sort((a, b) => {
+  const events = [...allBodies].sort((a, b) => {
+    if (a.sinceMs === null && b.sinceMs === null) return a.address.localeCompare(b.address);
+    if (a.sinceMs === null) return 1;
+    if (b.sinceMs === null) return -1;
     if (b.sinceMs !== a.sinceMs) return b.sinceMs - a.sinceMs;
     return a.address.localeCompare(b.address);
-  }).slice(0, MAX_LIVE_EVENTS).map((b) => ({
+  }).map((b) => ({
     id: `live-ev-${b.id}`,
     atMs: b.sinceMs,
     kind: b.status === "blocked" ? "attention" : b.status === "done" ? "completion" : "transition",
@@ -3378,6 +3408,7 @@ function resolveStationExitTarget(exit, stationById) {
 // src/mods/spaces-plus/model/factory/totals.ts
 function factoryTotals(factory) {
   let placedCards = 0;
+  let boardOnlyCards = 0;
   let doneCards = 0;
   let decisionCount = 0;
   for (const station of factory.stations) {
@@ -3387,6 +3418,8 @@ function factoryTotals(factory) {
       doneCards += count;
     } else if (station.role === "decision") {
       decisionCount += count;
+    } else if (station.role === "unknown") {
+      boardOnlyCards += count;
     }
   }
   let closedCards = 0;
@@ -3403,6 +3436,7 @@ function factoryTotals(factory) {
     totalCards: factory.cards.length,
     placedCards,
     unclassifiedCount: factory.unclassifiedCardIds.length,
+    boardOnlyCards,
     closedCards,
     doneCards,
     decisionCount,
@@ -3726,12 +3760,18 @@ function indexSnapshot(snapshot) {
     eventById.set(event.id, event);
   }
   const sortedBodies = orderedBodies(snapshot.bodies);
-  const eventsDesc = [...snapshot.events].sort(
-    (a, b) => b.atMs - a.atMs || a.id.localeCompare(b.id)
-  );
-  const eventsAsc = [...snapshot.events].sort(
-    (a, b) => a.atMs - b.atMs || a.id.localeCompare(b.id)
-  );
+  const eventsDesc = [...snapshot.events].sort((a, b) => {
+    if (a.atMs === null && b.atMs === null) return a.id.localeCompare(b.id);
+    if (a.atMs === null) return 1;
+    if (b.atMs === null) return -1;
+    return b.atMs - a.atMs || a.id.localeCompare(b.id);
+  });
+  const eventsAsc = [...snapshot.events].sort((a, b) => {
+    if (a.atMs === null && b.atMs === null) return a.id.localeCompare(b.id);
+    if (a.atMs === null) return -1;
+    if (b.atMs === null) return 1;
+    return a.atMs - b.atMs || a.id.localeCompare(b.id);
+  });
   return {
     machineById,
     systemById,
@@ -5489,7 +5529,7 @@ function parseBoardPages(pages) {
   let boardUpdatedAtMs = null;
   let lastTotalCount = null;
   const boardStatusOptions = [];
-  const seenOptionKeys = /* @__PURE__ */ new Set();
+  const seenOptionNames = /* @__PURE__ */ new Set();
   const rawItems = [];
   const seenItemIds = /* @__PURE__ */ new Set();
   for (let pageIdx = 0; pageIdx < pages.length; pageIdx += 1) {
@@ -5522,9 +5562,8 @@ function parseBoardPages(pages) {
           if (!isRecord4(opt)) continue;
           const optName = asNonEmptyString(opt.name);
           if (optName === null) continue;
-          const key = normalizeStatusKey(optName);
-          if (!seenOptionKeys.has(key)) {
-            seenOptionKeys.add(key);
+          if (!seenOptionNames.has(optName)) {
+            seenOptionNames.add(optName);
             boardStatusOptions.push(optName);
           }
         }
@@ -5773,8 +5812,7 @@ function buildFactorySnapshot(pages, blueprint, fetchedAtMs, options) {
   const usedStationIds = /* @__PURE__ */ new Set();
   const stations = [];
   const stationById = /* @__PURE__ */ new Map();
-  const boardStationLookup = /* @__PURE__ */ new Map();
-  const boardStationStrippedLookup = /* @__PURE__ */ new Map();
+  const boardStationByExactStatus = /* @__PURE__ */ new Map();
   const boardOnlyLabels = [];
   const blueprintOnlyLabels = [];
   for (const optionName of boardStatusOptions) {
@@ -5819,7 +5857,7 @@ function buildFactorySnapshot(pages, blueprint, fetchedAtMs, options) {
         phaseId: "phase-board-only",
         column: "decisions",
         presence,
-        role: "work",
+        role: "unknown",
         cardIds: [],
         oldestPlacedAtMs: null,
         exits: [],
@@ -5828,17 +5866,8 @@ function buildFactorySnapshot(pages, blueprint, fetchedAtMs, options) {
     }
     stations.push(station);
     stationById.set(station.id, station);
-    const normalizedOption = normalizeStatusKey(optionName);
-    if (normalizedOption.length > 0 && !boardStationLookup.has(normalizedOption)) {
-      boardStationLookup.set(normalizedOption, station.id);
-    }
-    const normalizedLabel = normalizeStatusKey(station.label);
-    if (normalizedLabel.length > 0 && !boardStationLookup.has(normalizedLabel)) {
-      boardStationLookup.set(normalizedLabel, station.id);
-    }
-    const strippedOption = stripLeadingEmoji(optionName);
-    if (strippedOption.length > 0 && !boardStationStrippedLookup.has(strippedOption)) {
-      boardStationStrippedLookup.set(strippedOption, station.id);
+    if (!boardStationByExactStatus.has(optionName)) {
+      boardStationByExactStatus.set(optionName, station.id);
     }
   }
   for (const lane of blueprint.lanes) {
@@ -5866,19 +5895,7 @@ function buildFactorySnapshot(pages, blueprint, fetchedAtMs, options) {
     const item = rawItems[idx];
     if (!item) continue;
     const parsed = parseBoardItem(item, idx);
-    let stationId = null;
-    if (parsed.statusName !== null) {
-      const normalized = normalizeStatusKey(parsed.statusName);
-      const exactMatch = boardStationLookup.get(normalized);
-      if (exactMatch !== void 0) {
-        stationId = exactMatch;
-      } else {
-        const stripped = stripLeadingEmoji(parsed.statusName);
-        if (stripped.length > 0) {
-          stationId = boardStationStrippedLookup.get(stripped) ?? null;
-        }
-      }
-    }
+    let stationId = parsed.statusName !== null ? boardStationByExactStatus.get(parsed.statusName) ?? null : null;
     const kindResult = classifyIssueKind({
       issueType: parsed.issueType,
       labels: parsed.labels,
@@ -5893,10 +5910,12 @@ function buildFactorySnapshot(pages, blueprint, fetchedAtMs, options) {
           targetStation.oldestPlacedAtMs = parsed.placedAtMs;
         }
       }
-      if (parsed.trackerState === "closed" && targetStation.role !== "done") {
-        discrepancy = "Closed in tracker while recorded outside Done";
-      } else if (parsed.trackerState === "open" && targetStation.role === "done") {
-        discrepancy = "Open in tracker while recorded in Done";
+      if (targetStation.role !== "unknown") {
+        if (parsed.trackerState === "closed" && targetStation.role !== "done") {
+          discrepancy = "Closed in tracker while recorded outside Done";
+        } else if (parsed.trackerState === "open" && targetStation.role === "done") {
+          discrepancy = "Open in tracker while recorded in Done";
+        }
       }
     } else {
       stationId = null;
@@ -7666,8 +7685,7 @@ function renderEventRow(t, ev, index, selection, nowMs, presentation) {
   const bodyStatus = ev.bodyId !== null ? index.bodyById.get(ev.bodyId)?.status ?? null : null;
   const badge = eventBadgePresentation(ev, bodyStatus, presentation);
   const badgeColor = toneColor(t, badge.tone);
-  const ago = formatAgeAgo(ev.atMs, nowMs);
-  const timeText = ago !== null ? `${presentation.timePrefix} ${formatClock(ev.atMs)} · ${ago}` : `${presentation.timePrefix} ${formatClock(ev.atMs)}`;
+  const timeText = formatEventRowTime(ev.atMs, nowMs, presentation.timePrefix);
   return v_flex3().w_full().h(EVENT_ROW_H).flex_none().justify_center().px(14).gap(5).border_b(1).border_color(t.hairline).when(selected, (el) => el.bg(t.cyanFill).border_l(2).border_color(t.cyan)).when(!selected, (el) => el.border_l(2).border_color(t.transparent)).cursor_pointer().hover((s) => selected ? s.bg(t.cyanFill) : s.bg(t.hoverBg)).child(
     h_flex5().w_full().items_center().justify_between().gap(12).child(
       h_flex5().items_center().gap(8).min_w(0).child(
@@ -8118,6 +8136,7 @@ function stationCountColor(t, station) {
       return t.textDim;
     case "work":
     case "done":
+    case "unknown":
       return t.text;
   }
 }
@@ -8242,7 +8261,7 @@ function renderPhaseBlock(props2) {
             ).when(
               isBoardOnly,
               (left) => left.child(
-                div8().flex_none().px(4).py(1).bg(t.discrepancyFill).border(1).border_color(t.discrepancy).text_size(9.5).font_semibold().text_color(t.discrepancy).child("board-only")
+                div8().flex_none().px(4).py(1).bg(t.cardBg).border(1).border_color(t.borderStrong).text_size(9.5).font_semibold().text_color(t.textMuted).child("board-only")
               )
             )
           ).child(
@@ -8530,6 +8549,13 @@ function renderReadyFactory(props2, factory, fetchedAtMs, statusBannerZone) {
   const headerZone = h_flex10().w_full().flex_wrap().items_center().justify_between().gap(10).pb(4).child(
     h_flex10().flex_wrap().items_center().gap(12).child(div9().text_size(17).font_semibold().text_color(t.text).child("Production flow")).child(
       div9().text_size(12).font_medium().text_color(t.cyanMuted).child(`${totals.totalCards} cards`)
+    ).when(
+      totals.boardOnlyCards > 0,
+      (el) => el.child(
+        div9().text_size(12).font_medium().text_color(t.textMuted).tooltip(
+          "Cards in board-only statuses outside the blueprint; no role or discrepancy checks applied."
+        ).child(`${totals.boardOnlyCards} in board-only statuses`)
+      )
     ).when(
       totals.discrepancyCount > 0,
       (el) => el.child(
@@ -9377,12 +9403,15 @@ import { v_flex as v_flex17 } from "gpui-base";
 import { div as div18 } from "gpui-kit";
 function renderEventInspector(props2, ev) {
   const { t, index, nowMs, handlers, eventsPresentation } = props2;
-  const evAgo = formatAgeAgo(ev.atMs, nowMs);
-  const obsText = evAgo !== null ? `${formatClock(ev.atMs)} (${evAgo})` : formatClock(ev.atMs);
+  const timeInfo = formatEventInspectorTime(
+    ev.atMs,
+    nowMs,
+    eventsPresentation.inspectorSubtitleKind
+  );
   const bodyStatus = ev.bodyId !== null ? index.bodyById.get(ev.bodyId)?.status ?? null : null;
   const badge = eventBadgePresentation(ev, bodyStatus, eventsPresentation);
   const body = [
-    v_flex17().gap(6).child(kvRow(t, eventsPresentation.inspectorKindLabel, badge.label, badge.tone === "unknown")).child(kvRow(t, eventsPresentation.inspectorTimeLabel, obsText)),
+    v_flex17().gap(6).child(kvRow(t, eventsPresentation.inspectorKindLabel, badge.label, badge.tone === "unknown")).child(kvRow(t, eventsPresentation.inspectorTimeLabel, timeInfo.value, timeInfo.muted)),
     hairlineH(t),
     div18().text_size(14).text_color(t.text).child(ev.detail)
   ];
@@ -9393,13 +9422,7 @@ function renderEventInspector(props2, ev) {
       if (ev.bodyId) handlers.onSelectPlanet(ev.bodyId, cx);
     }
   }) : void 0;
-  return inspectorFrame(
-    props2,
-    ev.title,
-    `${eventsPresentation.inspectorSubtitleKind} · ${formatClock(ev.atMs)}`,
-    body,
-    footer
-  );
+  return inspectorFrame(props2, ev.title, timeInfo.subtitle, body, footer);
 }
 
 // src/mods/spaces-plus/ui/inspector/machine.ts
@@ -9505,8 +9528,8 @@ function renderStationInspector(props2, factory, factoryIndex, station, allLaneC
   if (station) {
     if (presenceNote !== null) {
       summaryParts.push(
-        v_flex19().p(8).gap(3).bg(station.presence === "board-only" ? t.discrepancyFill : t.cardBg).border_l(2).border_color(station.presence === "board-only" ? t.discrepancy : t.borderStrong).child(
-          div20().text_size(11).font_semibold().text_color(station.presence === "board-only" ? t.discrepancy : t.textMuted).child(presenceNote.title)
+        v_flex19().p(8).gap(3).bg(t.cardBg).border_l(2).border_color(t.borderStrong).child(
+          div20().text_size(11).font_semibold().text_color(t.textMuted).child(presenceNote.title)
         ).child(div20().text_size(12).text_color(t.text).child(presenceNote.detail))
       );
     }
@@ -10110,7 +10133,7 @@ function renderBottomBar(props2) {
       h_flex22().h(26).px(8).gap(5).items_center().bg(isInspectingEvent ? t.eventInspection : t.workingFill).border(1).border_color(isInspectingEvent ? t.eventInspection : t.working).text_size(11.5).font_semibold().text_color(isInspectingEvent ? t.onAccent : t.working).child(
         svg6(isInspectingEvent ? ICONS.replay : ICONS.live).size(14).flex_none().text_color(isInspectingEvent ? t.onAccent : t.working)
       ).child(
-        isInspectingEvent ? replayEvent !== null ? `INSPECTING EVENT · ${formatClock(replayEvent.atMs)}` : "INSPECTING EVENT" : props2.modePresentation.modeBadgeLabel
+        isInspectingEvent ? replayEvent !== null && replayEvent.atMs !== null ? `INSPECTING EVENT · ${formatClock(replayEvent.atMs)}` : "INSPECTING EVENT" : props2.modePresentation.modeBadgeLabel
       )
     ).when(
       isInspectingEvent,
@@ -10124,7 +10147,7 @@ function renderBottomBar(props2) {
         const selected = replayEventId === ev.id;
         const dotColor = EVENT_KIND_META[ev.kind].color(t);
         return h_flex22().id(`tl-pip-${ev.id}`).h(26).px(8).gap(6).items_center().when(selected, (el) => el.bg(t.cyanFill).border(1).border_color(t.cyan)).when(!selected, (el) => el.border(1).border_color(t.transparent)).text_size(11.5).text_color(selected ? t.cyan : t.textMuted).cursor_pointer().tooltip(
-          `${props2.modePresentation.footerTimePrefix} ${formatClock(ev.atMs)} · ${ev.title}`
+          ev.atMs !== null ? `${props2.modePresentation.footerTimePrefix} ${formatClock(ev.atMs)} · ${ev.title}` : `${props2.modePresentation.footerTimePrefix}: not reported · ${ev.title}`
         ).hover(
           (s) => selected ? s.bg(t.cyanFill) : s.bg(t.hoverBg).text_color(t.text)
         ).on_click((_e, cx) => handlers.onSelectReplayEvent(ev.id, cx)).child(div23().w(6).h(6).rounded(3).flex_none().bg(dotColor)).child(div23().max_w(140).truncate().child(ev.title));

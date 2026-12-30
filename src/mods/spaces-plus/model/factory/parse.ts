@@ -166,7 +166,7 @@ export function parseBoardPages(pages: readonly unknown[]): ParsedBoardPages {
   let lastTotalCount: number | null = null;
 
   const boardStatusOptions: string[] = [];
-  const seenOptionKeys = new Set<string>();
+  const seenOptionNames = new Set<string>();
   const rawItems: Record<string, unknown>[] = [];
   const seenItemIds = new Set<string>();
 
@@ -204,9 +204,8 @@ export function parseBoardPages(pages: readonly unknown[]): ParsedBoardPages {
           if (!isRecord(opt)) continue;
           const optName = asNonEmptyString(opt.name);
           if (optName === null) continue;
-          const key = normalizeStatusKey(optName);
-          if (!seenOptionKeys.has(key)) {
-            seenOptionKeys.add(key);
+          if (!seenOptionNames.has(optName)) {
+            seenOptionNames.add(optName);
             boardStatusOptions.push(optName);
           }
         }
