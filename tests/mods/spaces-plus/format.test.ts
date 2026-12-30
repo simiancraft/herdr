@@ -776,8 +776,8 @@ describe('formatEventRowTime and formatEventInspectorTime', () => {
 });
 
 describe('planetCardPresentation', () => {
-  test('shows agent title with software beneath, never repeats software, and keeps Model unknown concise', () => {
-    // Live planet with terminal title and unknown model
+  test('shows agent title with software beneath, never repeats software, and shows modelLine only when model is known (P7)', () => {
+    // Live planet with terminal title and unknown model -> omits modelLine on card
     expect(
       planetCardPresentation({
         label: 'release-docs',
@@ -792,7 +792,7 @@ describe('planetCardPresentation', () => {
     ).toEqual({
       heading: 'release-docs',
       subtitle: 'claude-code · t1',
-      modelLine: 'Model unknown',
+      modelLine: null,
     });
 
     // Named/role planet with reported model
@@ -813,7 +813,7 @@ describe('planetCardPresentation', () => {
       modelLine: 'Coder-M · 32B active',
     });
 
-    // Title identical to software does not repeat software in subtitle or modelLine
+    // Title identical to software does not repeat software in subtitle; blank modelName still omits modelLine
     expect(
       planetCardPresentation({
         label: 'codex',
@@ -821,14 +821,14 @@ describe('planetCardPresentation', () => {
         title: 'codex',
         software: 'codex',
         address: 't3',
-        modelName: null,
+        modelName: '   ',
         modelSource: null,
         modelSizeLabel: null,
       }),
     ).toEqual({
       heading: 'codex',
       subtitle: 't3',
-      modelLine: 'Model unknown',
+      modelLine: null,
     });
 
     // Address-only fallback with software uses software once as heading
@@ -864,7 +864,7 @@ describe('planetCardPresentation', () => {
     ).toEqual({
       heading: 't10',
       subtitle: 'planet',
-      modelLine: 'Model unknown',
+      modelLine: null,
     });
   });
 });
@@ -1171,31 +1171,45 @@ describe('Review 9 step 1: cleanPreviewBold and view-text selectors (requests, i
       '**Guard false positives.** When',
     );
 
-    // Planet card task: blockedRequest verbatim; non-request currentTask/lastAction cleans bold only
+    // Planet card task (P7): blockedRequest verbatim; non-request currentTask/lastAction cleans bold only;
+    // empty/blank task slot returns quiet 'No task reported'
     expect(
       formatPlanetCardTask({
         blockedRequest: rawRequest,
         currentTask: '**Ignored while blocked**',
         lastAction: null,
       }),
-    ).toBe(rawRequest);
+    ).toEqual({ text: rawRequest, quiet: false });
     expect(
       formatPlanetCardTask({
         blockedRequest: null,
         currentTask: '**Guard false positives.** Run `bun run gate` on src/**/*.ts',
         lastAction: null,
       }),
-    ).toBe('Guard false positives. Run `bun run gate` on src/**/*.ts');
+    ).toEqual({
+      text: 'Guard false positives. Run `bun run gate` on src/**/*.ts',
+      quiet: false,
+    });
     expect(
       formatPlanetCardTask({
         blockedRequest: null,
         currentTask: null,
         lastAction: '**Finished** check',
       }),
-    ).toBe('Finished check');
+    ).toEqual({ text: 'Finished check', quiet: false });
+    expect(
+      formatPlanetCardTask({
+        blockedRequest: null,
+        currentTask: '   ',
+        lastAction: '**Fallback** action',
+      }),
+    ).toEqual({ text: 'Fallback action', quiet: false });
     expect(
       formatPlanetCardTask({ blockedRequest: null, currentTask: null, lastAction: null }),
-    ).toBe('');
+    ).toEqual({ text: 'No task reported', quiet: true });
+    expect(
+      formatPlanetCardTask({ blockedRequest: '  ', currentTask: '', lastAction: ' \t ' }),
+    ).toEqual({ text: 'No task reported', quiet: true });
 
     // Agents "now" cell: blockedRequest and title verbatim; non-request currentTask cleans bold only
     expect(

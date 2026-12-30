@@ -205,14 +205,15 @@ export function formatSoftwareLine(
 interface PlanetCardPresentation {
   readonly heading: string;
   readonly subtitle: string;
-  readonly modelLine: string;
+  readonly modelLine: string | null;
 }
 
 /**
- * Formats the heading, software/address subtitle, and model line for a planet card:
+ * Formats the heading, software/address subtitle, and optional model line for a planet card:
  * - Shows the agent's title (or role/name) as heading when available, with software beneath it.
  * - Never repeats software in the subtitle or metrics plate.
- * - Keeps the model row concise ('Model unknown' when unreported) so it never clips on narrow cards.
+ * - Shows a model label only when a model is known (`null` when unreported; the inspector states
+ *   `Model: unknown`).
  */
 export function planetCardPresentation(
   planet: Pick<
@@ -252,7 +253,7 @@ export function planetCardPresentation(
   const subtitle = subtitleParts.length > 0 ? subtitleParts.join(' · ') : 'planet';
 
   const hasModel = (planet.modelName?.trim() ?? '').length > 0;
-  const modelLine = hasModel ? formatModel(planet) : 'Model unknown';
+  const modelLine = hasModel ? formatModel(planet) : null;
 
   return { heading, subtitle, modelLine };
 }
@@ -983,19 +984,30 @@ export function formatReportedRequest(
   return { text: fallback, known: false };
 }
 
+interface PlanetCardTaskPreview {
+  readonly text: string;
+  readonly quiet: boolean;
+}
+
 /**
- * Formats the compact task preview on a planet card:
- * - Blocked requests are shown verbatim (never cleaned).
- * - Non-request task/action previews clean word-boundary bold markers only.
+ * Formats the compact task preview on a planet card (P7):
+ * - Blocked requests are shown verbatim (never cleaned, `quiet: false`).
+ * - Non-request task/action previews clean word-boundary bold markers only (`quiet: false`).
+ * - When no task text is reported (null or blank), returns `{ text: 'No task reported', quiet: true }`.
  */
 export function formatPlanetCardTask(
   body: Pick<Body, 'blockedRequest' | 'currentTask' | 'lastAction'>,
-): string {
-  if (body.blockedRequest !== null) {
-    return body.blockedRequest;
+): PlanetCardTaskPreview {
+  if (body.blockedRequest !== null && body.blockedRequest.trim().length > 0) {
+    return { text: body.blockedRequest, quiet: false };
   }
-  const preview = body.currentTask ?? body.lastAction;
-  return preview !== null ? cleanPreviewBold(preview) : '';
+  if (body.currentTask !== null && body.currentTask.trim().length > 0) {
+    return { text: cleanPreviewBold(body.currentTask), quiet: false };
+  }
+  if (body.lastAction !== null && body.lastAction.trim().length > 0) {
+    return { text: cleanPreviewBold(body.lastAction), quiet: false };
+  }
+  return { text: 'No task reported', quiet: true };
 }
 
 /**

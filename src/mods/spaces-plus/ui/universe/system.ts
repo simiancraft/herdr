@@ -484,48 +484,51 @@ function renderPeerColumn(
               .child(cardText.subtitle),
           ),
       )
-      // Aligned compact metrics strip (model/ownership only; software is shown beneath heading)
+      // Aligned compact metrics strip (known model or ownership scan; unreported model stays in inspector)
       .child(
-        v_flex()
-          .w_full()
-          .gap(5)
-          .px(10)
-          .py(6)
-          .bg(t.scrimPlate)
-          .child(
-            div()
-              .text_size(opts.compactCard ? 12 : 13)
-              .text_color(opts.scan === 'ownership' ? t.cyanMuted : t.textMuted)
-              .truncate()
-              .child(
-                opts.scan === 'ownership'
-                  ? (planet.account ?? 'account unknown')
-                  : cardText.modelLine,
-              ),
-          )
-          .child(
-            h_flex()
-              .w_full()
-              .justify_between()
-              .text_size(11)
-              .child(
+        (() => {
+          const topPlateLine =
+            opts.scan === 'ownership' ? (planet.account ?? 'account unknown') : cardText.modelLine;
+          return v_flex()
+            .w_full()
+            .gap(5)
+            .px(10)
+            .py(6)
+            .bg(t.scrimPlate)
+            .when(topPlateLine !== null, (el) =>
+              el.child(
                 div()
-                  .text_color(opts.scan === 'consumption' ? t.cyan : t.textDim)
+                  .id(`planet-model-${planet.id}`)
+                  .text_size(opts.compactCard ? 12 : 13)
+                  .text_color(opts.scan === 'ownership' ? t.cyanMuted : t.textMuted)
                   .truncate()
-                  .child(
-                    planet.rateLabel ??
-                      (planet.sinceSource === 'terminal' ? 'Terminal status' : 'In this state'),
-                  ),
-              )
-              .child(
-                div()
-                  .text_color(t.textDim)
-                  .child(formatAgeLabel(planet.sinceMs, opts.nowMs, planet.sinceSource)),
+                  .child(topPlateLine ?? ''),
               ),
-          )
-          .when(planet.contextCapacity !== null || opts.scan === 'context', (el) =>
-            el.child(contextMeter(t, planet.contextUsed, planet.contextCapacity, true)),
-          ),
+            )
+            .child(
+              h_flex()
+                .w_full()
+                .justify_between()
+                .text_size(11)
+                .child(
+                  div()
+                    .text_color(opts.scan === 'consumption' ? t.cyan : t.textDim)
+                    .truncate()
+                    .child(
+                      planet.rateLabel ??
+                        (planet.sinceSource === 'terminal' ? 'Terminal status' : 'In this state'),
+                    ),
+                )
+                .child(
+                  div()
+                    .text_color(t.textDim)
+                    .child(formatAgeLabel(planet.sinceMs, opts.nowMs, planet.sinceSource)),
+                ),
+            )
+            .when(planet.contextCapacity !== null || opts.scan === 'context', (el) =>
+              el.child(contextMeter(t, planet.contextUsed, planet.contextCapacity, true)),
+            );
+        })(),
       )
       // Planet artwork + moon / attention markers
       .child(
@@ -544,15 +547,19 @@ function renderPeerColumn(
           onSelectMoon: (moonId, cx) => opts.handlers.onSelectPlanet(moonId, cx),
         }),
       )
-      // Current task (2-line bounded area)
+      // Current task (2-line bounded area; quiet 'No task reported' when no task text is reported)
       .child(
-        div()
-          .w_full()
-          .h(44)
-          .overflow_hidden()
-          .text_size(13)
-          .text_color(t.text)
-          .child(formatPlanetCardTask(planet)),
+        (() => {
+          const taskPreview = formatPlanetCardTask(planet);
+          return div()
+            .id(`planet-task-${planet.id}`)
+            .w_full()
+            .h(44)
+            .overflow_hidden()
+            .text_size(13)
+            .text_color(taskPreview.quiet ? t.textDim : t.text)
+            .child(taskPreview.text);
+        })(),
       )
       // Status row + explicit Zoom trigger
       .child(

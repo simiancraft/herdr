@@ -971,7 +971,7 @@ function planetCardPresentation(planet) {
   }
   const subtitle = subtitleParts.length > 0 ? subtitleParts.join(" · ") : "planet";
   const hasModel = (planet.modelName?.trim() ?? "").length > 0;
-  const modelLine = hasModel ? formatModel(planet) : "Model unknown";
+  const modelLine = hasModel ? formatModel(planet) : null;
   return { heading, subtitle, modelLine };
 }
 function formatCardNumber(num, itemType) {
@@ -1390,11 +1390,16 @@ function formatReportedRequest(request, fallback = "No message reported") {
   return { text: fallback, known: false };
 }
 function formatPlanetCardTask(body) {
-  if (body.blockedRequest !== null) {
-    return body.blockedRequest;
+  if (body.blockedRequest !== null && body.blockedRequest.trim().length > 0) {
+    return { text: body.blockedRequest, quiet: false };
   }
-  const preview = body.currentTask ?? body.lastAction;
-  return preview !== null ? cleanPreviewBold(preview) : "";
+  if (body.currentTask !== null && body.currentTask.trim().length > 0) {
+    return { text: cleanPreviewBold(body.currentTask), quiet: false };
+  }
+  if (body.lastAction !== null && body.lastAction.trim().length > 0) {
+    return { text: cleanPreviewBold(body.lastAction), quiet: false };
+  }
+  return { text: "No task reported", quiet: true };
 }
 function formatAgentNowCell(body) {
   if (body.status === "blocked") {
@@ -12202,22 +12207,26 @@ function renderPeerColumn(t, planet, opts) {
       div29().max_w_full().text_size(11.5).text_color(t.textDim).truncate().child(cardText.subtitle)
     )
   ).child(
-    v_flex26().w_full().gap(5).px(10).py(6).bg(t.scrimPlate).child(
-      div29().text_size(opts.compactCard ? 12 : 13).text_color(opts.scan === "ownership" ? t.cyanMuted : t.textMuted).truncate().child(
-        opts.scan === "ownership" ? planet.account ?? "account unknown" : cardText.modelLine
-      )
-    ).child(
-      h_flex28().w_full().justify_between().text_size(11).child(
-        div29().text_color(opts.scan === "consumption" ? t.cyan : t.textDim).truncate().child(
-          planet.rateLabel ?? (planet.sinceSource === "terminal" ? "Terminal status" : "In this state")
+    (() => {
+      const topPlateLine = opts.scan === "ownership" ? planet.account ?? "account unknown" : cardText.modelLine;
+      return v_flex26().w_full().gap(5).px(10).py(6).bg(t.scrimPlate).when(
+        topPlateLine !== null,
+        (el) => el.child(
+          div29().id(`planet-model-${planet.id}`).text_size(opts.compactCard ? 12 : 13).text_color(opts.scan === "ownership" ? t.cyanMuted : t.textMuted).truncate().child(topPlateLine ?? "")
         )
       ).child(
-        div29().text_color(t.textDim).child(formatAgeLabel(planet.sinceMs, opts.nowMs, planet.sinceSource))
-      )
-    ).when(
-      planet.contextCapacity !== null || opts.scan === "context",
-      (el) => el.child(contextMeter(t, planet.contextUsed, planet.contextCapacity, true))
-    )
+        h_flex28().w_full().justify_between().text_size(11).child(
+          div29().text_color(opts.scan === "consumption" ? t.cyan : t.textDim).truncate().child(
+            planet.rateLabel ?? (planet.sinceSource === "terminal" ? "Terminal status" : "In this state")
+          )
+        ).child(
+          div29().text_color(t.textDim).child(formatAgeLabel(planet.sinceMs, opts.nowMs, planet.sinceSource))
+        )
+      ).when(
+        planet.contextCapacity !== null || opts.scan === "context",
+        (el) => el.child(contextMeter(t, planet.contextUsed, planet.contextCapacity, true))
+      );
+    })()
   ).child(
     planetVisual(t, planet, {
       scale: "card",
@@ -12234,7 +12243,10 @@ function renderPeerColumn(t, planet, opts) {
       onSelectMoon: (moonId, cx) => opts.handlers.onSelectPlanet(moonId, cx)
     })
   ).child(
-    div29().w_full().h(44).overflow_hidden().text_size(13).text_color(t.text).child(formatPlanetCardTask(planet))
+    (() => {
+      const taskPreview = formatPlanetCardTask(planet);
+      return div29().id(`planet-task-${planet.id}`).w_full().h(44).overflow_hidden().text_size(13).text_color(taskPreview.quiet ? t.textDim : t.text).child(taskPreview.text);
+    })()
   ).child(
     h_flex28().w_full().items_center().justify_between().gap(4).child(
       statusBadge(t, planet.status, {

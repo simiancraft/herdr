@@ -1051,4 +1051,72 @@ describe('Universe views call-site pins (Review 9 step 6)', () => {
     );
     expect(wideWsCard?.tooltipText).toBe(winWorktree);
   });
+
+  test('Polish P7: planet card shows quiet "No task reported" when task is absent and shows model label only when known', () => {
+    const input: LiveInput = {
+      machines: [{ name: null, layout: 'ready' }],
+      spaces: [makeSpace({ id: 'sp-1', name: 'Alpha', machine: null, active: true })],
+      agents: [],
+      panes: [],
+      terminals: [
+        // Working planet with no reported task and unknown model
+        makeTerminal({
+          address: 't1',
+          name: 'QuietWorker',
+          status: 'working',
+          statusMessage: null,
+          spaceLabel: 'sp-1',
+        }),
+        // Working planet with real task and known model (via launch argv)
+        makeTerminal({
+          address: 't2',
+          name: 'NamedWorker',
+          status: 'working',
+          statusMessage: 'Checking **build** output',
+          argv: ['claude', '--model', 'claude-sonnet-4'],
+          spaceLabel: 'sp-1',
+        }),
+      ],
+    };
+    const snap = buildLiveSnapshot(input, NOW);
+    const t = uiTokens();
+    const root = renderSystemScale(
+      makeUniverseProps(snap, {
+        scale: 'system',
+        machineId: 'machine:local',
+        systemId: 'sys:sp-1',
+      }),
+    );
+
+    // 1. Unknown-model / empty-task planet: omits model row (never draws "Model unknown"),
+    // shows "No task reported" in quiet textDim color
+    expect(findById(root, 'planet-model-planet:t1')).toBeNull();
+    expect(collectText(root)).not.toContain('Model unknown');
+    const emptyTask = findById(root, 'planet-task-planet:t1');
+    expect(emptyTask).not.toBeNull();
+    expect(collectText(emptyTask as RecordedNode)).toEqual(['No task reported']);
+    expect(lastCallArg(emptyTask as RecordedNode, 'text_color')).toBe(t.textDim);
+
+    // 2. Known-model / real-task planet: renders model label and real task in normal t.text color
+    const knownModel = findById(root, 'planet-model-planet:t2');
+    expect(knownModel).not.toBeNull();
+    expect(collectText(knownModel as RecordedNode)).toEqual(['claude-sonnet-4 (launch)']);
+    const realTask = findById(root, 'planet-task-planet:t2');
+    expect(realTask).not.toBeNull();
+    expect(collectText(realTask as RecordedNode)).toEqual(['Checking build output']);
+    expect(lastCallArg(realTask as RecordedNode, 'text_color')).toBe(t.text);
+
+    // 3. Ownership scan still shows account unknown even when model is unreported
+    const ownershipRoot = renderSystemScale(
+      makeUniverseProps(snap, {
+        scale: 'system',
+        machineId: 'machine:local',
+        systemId: 'sys:sp-1',
+        scan: 'ownership',
+      }),
+    );
+    const ownerRow = findById(ownershipRoot, 'planet-model-planet:t1');
+    expect(ownerRow).not.toBeNull();
+    expect(collectText(ownerRow as RecordedNode)).toEqual(['account unknown']);
+  });
 });
