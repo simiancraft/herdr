@@ -4,7 +4,7 @@ import { div } from 'gpui-kit';
 import { factoryTotals, stationView } from '../model/factory.ts';
 import type { FamilySummary } from '../model/family.ts';
 import { computeFamily } from '../model/family.ts';
-import { formatAgeAgo } from '../model/format.ts';
+import { formatAgeAgo, formatPauseBanner } from '../model/format.ts';
 import type { FactoryIndex, SnapshotIndex } from '../model/select.ts';
 import { sampleWithPriority } from '../model/select.ts';
 import type { Factory, FactoryColumn, Phase, SelectionTarget, Station } from '../model/types.ts';
@@ -133,7 +133,7 @@ export function renderFactoryCanvas(props: FactoryCanvasProps): NativeElement {
                 .text_size(12.5)
                 .font_semibold()
                 .text_color(t.paused)
-                .child(`⏸ LINE PAUSED · ${factory.pauseReason ?? 'Dispatch halted by operator'}`),
+                .child(formatPauseBanner(factory.pauseReason)),
             )
             .child(
               div()
@@ -306,7 +306,7 @@ export function renderFactoryCanvas(props: FactoryCanvasProps): NativeElement {
             .w_full()
             .bg(t.panelBg)
             .border(unclassifiedSelected ? 2 : 1)
-            .border_color(unclassifiedSelected ? t.cyan : t.blocked)
+            .border_color(unclassifiedSelected ? t.cyan : t.discrepancy)
             .p(10)
             .gap(8)
             .child(
@@ -318,9 +318,9 @@ export function renderFactoryCanvas(props: FactoryCanvasProps): NativeElement {
                   div()
                     .text_size(12)
                     .font_semibold()
-                    .text_color(t.blocked)
+                    .text_color(t.discrepancy)
                     .child(
-                      `STATION: UNCLASSIFIED · ${unclassifiedCards.length} cards with no status or phase`,
+                      `◆ STATION: UNCLASSIFIED · ${unclassifiedCards.length} cards with no status or phase`,
                     ),
                 )
                 .child(
@@ -676,7 +676,13 @@ function renderStationCard(
               .child(placedAgo !== null ? `placed ${placedAgo}` : ''),
           )
           .when(view.discrepancies > 0, (d) =>
-            d.child(div().text_color(t.blocked).child(`${view.discrepancies} closed in tracker`)),
+            d.child(
+              div()
+                .text_color(t.discrepancy)
+                .child(
+                  `◆ ${view.discrepancies} ${view.discrepancies === 1 ? 'discrepancy' : 'discrepancies'}`,
+                ),
+            ),
           ),
       ),
     );

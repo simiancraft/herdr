@@ -88,7 +88,7 @@ export function contextMeter(
     band === 'unknown'
       ? t.textDim
       : band === 'full'
-        ? t.blocked
+        ? t.contextFull
         : band === 'warm'
           ? t.cyan
           : t.working;

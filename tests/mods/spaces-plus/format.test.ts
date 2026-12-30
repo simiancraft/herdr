@@ -9,6 +9,7 @@ import {
   formatConnection,
   formatLocation,
   formatModel,
+  formatPauseBanner,
   formatPresenceNote,
   formatRoleHeading,
   formatSoftwareLine,
@@ -222,6 +223,18 @@ describe('formatConnection', () => {
     expect(formatConnection('offline', null, NOW)).not.toContain('unknown ago');
     expect(formatConnection('loading', null, NOW)).toBe('Loading layout…');
     expect(formatConnection('unknown', null, NOW)).toBe('Unknown');
+  });
+});
+
+describe('formatPauseBanner', () => {
+  test('returns plain LINE PAUSED with no invented reason when reason is null or blank', () => {
+    expect(formatPauseBanner(null)).toBe('⏸ LINE PAUSED');
+    expect(formatPauseBanner('')).toBe('⏸ LINE PAUSED');
+    expect(formatPauseBanner('   ')).toBe('⏸ LINE PAUSED');
+  });
+
+  test('appends trimmed reason when supplied', () => {
+    expect(formatPauseBanner('  Deploy freeze  ')).toBe('⏸ LINE PAUSED · Deploy freeze');
   });
 });
 

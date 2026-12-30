@@ -95,6 +95,11 @@ function formatConnection(connection, lastSeenMs, nowMs) {
       return "Unknown";
   }
 }
+function formatPauseBanner(reason) {
+  if (reason === null) return "⏸ LINE PAUSED";
+  const trimmed = reason.trim();
+  return trimmed.length > 0 ? `⏸ LINE PAUSED · ${trimmed}` : "⏸ LINE PAUSED";
+}
 function formatPresenceNote(presence) {
   switch (presence) {
     case "board-and-blueprint":
@@ -2989,7 +2994,7 @@ function contextMeter(t, used, capacity, compact = false) {
   const ratio = known ? Math.min(1, Math.max(0, used / capacity)) : 0;
   const segments = compact ? 6 : 10;
   const filled = known ? Math.round(ratio * segments) : 0;
-  const barColor = band === "unknown" ? t.textDim : band === "full" ? t.blocked : band === "warm" ? t.cyan : t.working;
+  const barColor = band === "unknown" ? t.textDim : band === "full" ? t.contextFull : band === "warm" ? t.cyan : t.working;
   const label = known ? `${formatTokens(used)} / ${formatTokens(capacity)}` : "unknown";
   const segNodes = [];
   for (let i = 0; i < segments; i += 1) {
@@ -3084,7 +3089,7 @@ function renderFactoryCanvas(props2) {
     factory.lineState === "paused",
     (el) => el.child(
       h_flex3().w_full().px(12).py(8).bg(t.pausedFill).border(1).border_color(t.paused).items_center().justify_between().child(
-        div3().text_size(12.5).font_semibold().text_color(t.paused).child(`⏸ LINE PAUSED · ${factory.pauseReason ?? "Dispatch halted by operator"}`)
+        div3().text_size(12.5).font_semibold().text_color(t.paused).child(formatPauseBanner(factory.pauseReason))
       ).child(
         div3().text_size(11.5).text_color(t.textMuted).child("Recorded station placements preserved")
       )
@@ -3172,10 +3177,10 @@ function renderFactoryCanvas(props2) {
   ).when(
     unclassifiedCards.length > 0,
     (el) => el.child(hairlineH(t)).child(
-      v_flex2().w_full().bg(t.panelBg).border(unclassifiedSelected ? 2 : 1).border_color(unclassifiedSelected ? t.cyan : t.blocked).p(10).gap(8).child(
+      v_flex2().w_full().bg(t.panelBg).border(unclassifiedSelected ? 2 : 1).border_color(unclassifiedSelected ? t.cyan : t.discrepancy).p(10).gap(8).child(
         h_flex3().w_full().items_center().justify_between().child(
-          div3().text_size(12).font_semibold().text_color(t.blocked).child(
-            `STATION: UNCLASSIFIED · ${unclassifiedCards.length} cards with no status or phase`
+          div3().text_size(12).font_semibold().text_color(t.discrepancy).child(
+            `◆ STATION: UNCLASSIFIED · ${unclassifiedCards.length} cards with no status or phase`
           )
         ).child(
           div3().id("select-unclassified-tray").px(8).py(2).border(1).border_color(unclassifiedSelected ? t.cyan : t.hairline).text_size(11).text_color(unclassifiedSelected ? t.cyan : t.textMuted).cursor_pointer().hover((s) => s.border_color(t.borderStrong).text_color(t.text)).on_click((_e, cx) => handlers.onSelectUnclassified(factory.id, cx)).child("Inspect tray")
@@ -3331,7 +3336,11 @@ function renderStationCard(t, factory, fIdx, station, selection, family, familyC
         div3().text_color(t.textDim).child(placedAgo !== null ? `placed ${placedAgo}` : "")
       ).when(
         view.discrepancies > 0,
-        (d) => d.child(div3().text_color(t.blocked).child(`${view.discrepancies} closed in tracker`))
+        (d) => d.child(
+          div3().text_color(t.discrepancy).child(
+            `◆ ${view.discrepancies} ${view.discrepancies === 1 ? "discrepancy" : "discrepancies"}`
+          )
+        )
       )
     )
   );
@@ -3605,12 +3614,12 @@ function renderPlanetInspector(props2, planet) {
       ).when(
         planet.cardNumber !== null && planet.factoryId !== null,
         (el) => el.child(
-          h_flex6().id("insp-issue-link").px(8).py(7).justify_between().items_center().bg(t.cardBg).border_l(2).border_color(t.familyHighlight).cursor_pointer().hover((s) => s.bg(t.hoverBg)).on_click((_e, cx) => {
+          h_flex6().id("insp-issue-link").px(8).py(7).justify_between().items_center().bg(t.cardBg).border_l(2).border_color(t.link).cursor_pointer().hover((s) => s.bg(t.hoverBg)).on_click((_e, cx) => {
             if (planet.factoryId && planet.cardNumber !== null) {
               handlers.onJumpToIssue(planet.factoryId, planet.cardNumber, cx);
             }
           }).child(
-            div5().text_size(12.5).text_color(t.familyHighlight).truncate().child(
+            div5().text_size(12.5).text_color(t.link).truncate().child(
               `Factory ${formatCardNumber(planet.cardNumber)} · ${planet.cardTitle ?? ""}`
             )
           ).child(div5().flex_none().text_size(12).text_color(t.textMuted).child("Open"))
@@ -3846,8 +3855,8 @@ function renderStationInspector(props2, factory, factoryIndex, station, allLaneC
     const presenceNote = formatPresenceNote(station.presence);
     if (presenceNote !== null) {
       body.push(
-        v_flex4().p(10).gap(4).bg(station.presence === "board-only" ? t.blockedFill : t.cardBg).border_l(2).border_color(station.presence === "board-only" ? t.blocked : t.borderStrong).child(
-          div5().text_size(11).font_semibold().text_color(station.presence === "board-only" ? t.blocked : t.textMuted).child(presenceNote.title)
+        v_flex4().p(10).gap(4).bg(station.presence === "board-only" ? t.discrepancyFill : t.cardBg).border_l(2).border_color(station.presence === "board-only" ? t.discrepancy : t.borderStrong).child(
+          div5().text_size(11).font_semibold().text_color(station.presence === "board-only" ? t.discrepancy : t.textMuted).child(presenceNote.title)
         ).child(div5().text_size(12.5).text_color(t.text).child(presenceNote.detail))
       );
     }
@@ -4607,6 +4616,7 @@ function uiTokens() {
   const eventInspection = "#a9befd";
   const familyHighlight = "#f5d26b";
   const kindRefactor = "#a4d8c0";
+  const contextFull = "#ff9668";
   cachedThemeKey = key;
   cachedTokens = {
     canvasBg: "#060913",
@@ -4654,7 +4664,8 @@ function uiTokens() {
     eventInspectionFill: withAlpha(eventInspection, "24"),
     familyHighlight,
     familyFill: withAlpha(familyHighlight, "26"),
-    kindRefactor
+    kindRefactor,
+    contextFull
   };
   return cachedTokens;
 }
@@ -4975,7 +4986,7 @@ function renderSystemScale(props2) {
             }
           }).child(
             h_flex10().justify_between().text_size(11.5).child(
-              div9().font_semibold().text_color(t.familyHighlight).child(formatCardNumber(p.cardNumber))
+              div9().font_semibold().text_color(t.link).child(formatCardNumber(p.cardNumber))
             ).child(div9().text_color(t.textDim).child(p.label))
           ).child(
             div9().text_size(12).text_color(t.textMuted).truncate().child(p.cardTitle ?? "Assigned work order")

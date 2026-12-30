@@ -630,7 +630,7 @@ function renderSystemScale(props: UniverseCanvasProps): NativeElement {
                                 .child(
                                   div()
                                     .font_semibold()
-                                    .text_color(t.familyHighlight)
+                                    .text_color(t.link)
                                     .child(formatCardNumber(p.cardNumber)),
                                 )
                                 .child(div().text_color(t.textDim).child(p.label)),

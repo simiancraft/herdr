@@ -459,7 +459,7 @@ function renderPlanetInspector(props: InspectorProps, planet: Body): NativeEleme
               .items_center()
               .bg(t.cardBg)
               .border_l(2)
-              .border_color(t.familyHighlight)
+              .border_color(t.link)
               .cursor_pointer()
               .hover((s) => s.bg(t.hoverBg))
               .on_click((_e, cx) => {
@@ -470,7 +470,7 @@ function renderPlanetInspector(props: InspectorProps, planet: Body): NativeEleme
               .child(
                 div()
                   .text_size(12.5)
-                  .text_color(t.familyHighlight)
+                  .text_color(t.link)
                   .truncate()
                   .child(
                     `Factory ${formatCardNumber(planet.cardNumber)} · ${planet.cardTitle ?? ''}`,
@@ -907,14 +907,14 @@ function renderStationInspector(
         v_flex()
           .p(10)
           .gap(4)
-          .bg(station.presence === 'board-only' ? t.blockedFill : t.cardBg)
+          .bg(station.presence === 'board-only' ? t.discrepancyFill : t.cardBg)
           .border_l(2)
-          .border_color(station.presence === 'board-only' ? t.blocked : t.borderStrong)
+          .border_color(station.presence === 'board-only' ? t.discrepancy : t.borderStrong)
           .child(
             div()
               .text_size(11)
               .font_semibold()
-              .text_color(station.presence === 'board-only' ? t.blocked : t.textMuted)
+              .text_color(station.presence === 'board-only' ? t.discrepancy : t.textMuted)
               .child(presenceNote.title),
           )
           .child(div().text_size(12.5).text_color(t.text).child(presenceNote.detail)),

@@ -78,6 +78,8 @@ export interface UiTokens {
   familyFill: Color;
   /** Refactor card kind hollow ring accent. */
   kindRefactor: Color;
+  /** High context window usage (>= 85%) accent, distinct from agent attention. */
+  contextFull: Color;
 }
 
 function asHex(value: string | undefined, fallback: Color): Color {
@@ -115,6 +117,7 @@ export function uiTokens(): UiTokens {
   const eventInspection: Color = '#a9befd';
   const familyHighlight: Color = '#f5d26b';
   const kindRefactor: Color = '#a4d8c0';
+  const contextFull: Color = '#ff9668';
 
   cachedThemeKey = key;
   cachedTokens = {
@@ -164,6 +167,7 @@ export function uiTokens(): UiTokens {
     familyHighlight,
     familyFill: withAlpha(familyHighlight, '26'),
     kindRefactor,
+    contextFull,
   };
   return cachedTokens;
 }
