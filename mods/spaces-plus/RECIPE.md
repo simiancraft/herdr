@@ -25,6 +25,8 @@ Click a planet or moon to inspect it. Choose **Zoom** for a closer view. Use **B
 
 **Peek** shows the terminal. **Assist** opens it for interaction and leaves the answer to you. **Focus** takes you to its pane when available. **Pin** changes its pinned state. These four terminal actions are disabled while inspecting an event and in **Demo**.
 
+**Assist** normally fits inside the Spaces Plus pane, up to 780 × 520 px. If space is tight, it can use 90% of the whole window’s width or height. Before Herdr measures the pane, Assist uses 90% of each dimension. In a narrow pane inside a wide window, Assist can exceed 780 px in width.
+
 Before acting, Spaces Plus checks whether Herdr still lists the terminal as running. If the check fails, no command runs. Your selection stays open. Choose **Dismiss** to clear the notice.
 
 - **“This terminal is no longer running.”** Herdr lists the terminal as finished.

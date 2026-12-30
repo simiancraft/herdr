@@ -1,100 +1,14 @@
-import { describe, expect, mock, test } from 'bun:test';
+import { describe, expect, test } from 'bun:test';
 import { join } from 'node:path';
+import { createNode, installKitStandin, type RecordedNode } from './kit-standin.ts';
 
 interface FakeContext {
   stop_propagation: () => void;
 }
 
-type RecordedHandler = (event: unknown, cx: FakeContext) => void;
+type MockElement = RecordedNode;
 
-interface MockElement {
-  kind: string;
-  idName: string | null;
-  isAbsolute: boolean;
-  mouseDown: Map<string, RecordedHandler>;
-  mouseUp: Map<string, RecordedHandler>;
-  click: RecordedHandler | null;
-  scrollWheel: RecordedHandler | null;
-  children: MockElement[];
-}
-
-function makeMockElement(kind: string): MockElement & Record<string, unknown> {
-  const node: MockElement = {
-    kind,
-    idName: null,
-    isAbsolute: false,
-    mouseDown: new Map(),
-    mouseUp: new Map(),
-    click: null,
-    scrollWheel: null,
-    children: [],
-  };
-
-  const proxy: Record<string, unknown> = new Proxy(node as unknown as Record<string, unknown>, {
-    get(target, prop) {
-      if (prop in target) return target[prop as string];
-      if (prop === 'id') {
-        return (name: string) => {
-          node.idName = name;
-          return proxy;
-        };
-      }
-      if (prop === 'absolute') {
-        return () => {
-          node.isAbsolute = true;
-          return proxy;
-        };
-      }
-      if (prop === 'on_mouse_down') {
-        return (button: string, handler: RecordedHandler) => {
-          node.mouseDown.set(button, handler);
-          return proxy;
-        };
-      }
-      if (prop === 'on_mouse_up') {
-        return (button: string, handler: RecordedHandler) => {
-          node.mouseUp.set(button, handler);
-          return proxy;
-        };
-      }
-      if (prop === 'on_click') {
-        return (handler: RecordedHandler) => {
-          node.click = handler;
-          return proxy;
-        };
-      }
-      if (prop === 'on_scroll_wheel') {
-        return (handler: RecordedHandler) => {
-          node.scrollWheel = handler;
-          return proxy;
-        };
-      }
-      if (prop === 'child') {
-        return (child: unknown) => {
-          if (child && typeof child === 'object') {
-            node.children.push(child as MockElement);
-          }
-          return proxy;
-        };
-      }
-      if (prop === 'when') {
-        return (cond: unknown, branch: (el: unknown) => unknown) => (cond ? branch(proxy) : proxy);
-      }
-      return () => proxy;
-    },
-  });
-
-  return proxy as MockElement & Record<string, unknown>;
-}
-
-mock.module('gpui-kit', () => ({
-  div: () => makeMockElement('div'),
-}));
-
-mock.module('gpui-base', () => ({
-  h_flex: () => makeMockElement('h_flex'),
-  v_flex: () => makeMockElement('v_flex'),
-}));
+await installKitStandin();
 
 interface LayoutModule {
   RAIL_W: number;
@@ -140,7 +54,7 @@ const {
 
 function findById(root: MockElement, id: string): MockElement | null {
   if (root.idName === id) return root;
-  for (const child of root.children) {
+  for (const child of root.childNodes) {
     const found = findById(child, id);
     if (found !== null) return found;
   }
@@ -155,7 +69,7 @@ const FAKE_TOKENS: Record<string, string> = {
 };
 
 function makeZone(id: string): MockElement {
-  const el = makeMockElement('div');
+  const el = createNode('div');
   el.idName = id;
   return el;
 }
@@ -181,7 +95,7 @@ describe('ui/layout narrow inspector overlay occlusion', () => {
     const overlay = findById(root, 'narrow-inspector-overlay');
     expect(overlay).not.toBeNull();
     expect(overlay?.isAbsolute).toBe(true);
-    expect(overlay?.children.map((c) => c.idName)).toEqual(['test-inspector']);
+    expect(overlay?.childNodes.map((c) => c.idName)).toEqual(['test-inspector']);
 
     let stopped = 0;
     const fakeCx: FakeContext = {

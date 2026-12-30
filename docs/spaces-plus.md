@@ -181,6 +181,8 @@ Show the terminal address and software. A model name marked **(launch)** comes f
 
 **Walkthrough A.** Open **Needs you**, select the waiting moon, and check its parent and terminal address. Choose **Assist** to open that terminal. The operator answers there. Clear the warning when the agent reports a new state.
 
+**Assist size.** Size the terminal from the Spaces Plus view. Subtract 48 px from each dimension and cap the result at 780 px wide and 520 px high. If the remaining width is below 480 px, use 90% of the Herdr window’s width instead. Apply the same rule independently to height below 300 px. Before the first size measurement, use 90% of the window in both dimensions. This keeps the terminal usable in a small pane, but in a wide window it can span neighboring panes and exceed 780 px.
+
 Peek is temporary. Focus takes the operator to an existing pane. An agent without a pane can still be a planet. Before Peek, Assist, Focus, or Pin, check the terminal list. If the address is absent, check the agent list. If the check fails, run no command. Keep the map, overlay, and selection in place. Show the applicable notice above the bottom bar with **Dismiss**.
 
 - **“This terminal is no longer running.”** Herdr lists the terminal as finished.
