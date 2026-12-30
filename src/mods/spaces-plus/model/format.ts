@@ -73,11 +73,11 @@ export function formatShortAge(
     if (mins < 60) {
       unit = `${mins}m`;
     } else {
-      const roundedHours = Math.round(mins / 60);
-      if (roundedHours < 24) {
-        unit = `${roundedHours}h`;
+      const hours = Math.floor(mins / 60);
+      if (hours < 24) {
+        unit = `${hours}h`;
       } else {
-        unit = `${Math.max(1, Math.round(roundedHours / 24))}d`;
+        unit = `${Math.floor(hours / 24)}d`;
       }
     }
   }
@@ -255,18 +255,22 @@ export function planetCardPresentation(
   return { heading, subtitle, modelLine };
 }
 
-/** Formats a board card number (`'#101'`), `'Not visible'` for redacted items, or `'Draft'` for drafts. */
+/** Formats a board card number (`'#101'`), `'Not visible'` for redacted items, `'Draft'` for drafts, or `'Unnumbered'` otherwise. */
 export function formatCardNumber(num: number | null, itemType?: CardItemType): string {
   if (num !== null) return `#${num}`;
-  return itemType === 'redacted' ? 'Not visible' : 'Draft';
+  if (itemType === 'redacted') return 'Not visible';
+  if (itemType === 'draft') return 'Draft';
+  return 'Unnumbered';
 }
 
-/** Formats the card inspector header title, distinguishing pull requests (`'PR #42'`). */
+/** Formats the card inspector header title, distinguishing pull requests (`'PR #42'`) and never mislabelling non-drafts as Draft. */
 export function formatCardHeaderTitle(num: number | null, itemType?: CardItemType): string {
   if (num !== null) {
     return itemType === 'pull-request' ? `PR #${num}` : `#${num}`;
   }
-  return itemType === 'redacted' ? 'Not visible' : 'Draft';
+  if (itemType === 'redacted') return 'Not visible';
+  if (itemType === 'draft') return 'Draft';
+  return itemType === 'pull-request' ? 'PR' : 'Unnumbered';
 }
 
 /**

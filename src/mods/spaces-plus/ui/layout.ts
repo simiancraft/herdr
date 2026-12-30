@@ -62,6 +62,7 @@ interface WorkspaceZones {
   railZone: NativeElement;
   canvasZone: NativeElement;
   inspectorZone: NativeElement | null;
+  actionNoticeZone: NativeElement | null;
   bottomBarZone: NativeElement;
   onInspectorMouseDown?: (event: MouseButtonEvent, cx: Context) => void;
 }
@@ -120,6 +121,9 @@ export function workspaceLayout(zones: WorkspaceZones): NativeElement {
                   )
                 : el,
             ),
+        )
+        .when(zones.actionNoticeZone !== null, (el) =>
+          zones.actionNoticeZone ? el.child(zones.actionNoticeZone) : el,
         )
         .child(zones.bottomBarZone),
     );

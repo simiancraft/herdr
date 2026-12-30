@@ -2,7 +2,7 @@ import { h_flex, v_flex } from 'gpui-base';
 import type { NativeElement } from 'gpui-kit';
 import { div } from 'gpui-kit';
 import { formatCardRefLabel } from '../../model/family.ts';
-import { formatCardFlagTag, formatCardNumber } from '../../model/format.ts';
+import { formatCardFlagTag, formatCardNumber, formatCountNoun } from '../../model/format.ts';
 import { sampleWithPriority } from '../../model/select.ts';
 import type { Card, Factory } from '../../model/types.ts';
 import { factoryCardColor, ISSUE_GLYPH_META } from '../meta.ts';
@@ -101,7 +101,7 @@ export function renderUnclassifiedTray(
     { isSelected: (card) => opts.selectedCardId !== null && card.id === opts.selectedCardId },
   );
 
-  const countWord = unclassifiedCards.length === 1 ? 'card' : 'cards';
+  const countLabel = formatCountNoun(unclassifiedCards.length, 'card', 'cards');
 
   return v_flex()
     .id(`station-unclassified-${factory.id}`)
@@ -128,9 +128,7 @@ export function renderUnclassifiedTray(
             .text_size(12)
             .font_semibold()
             .text_color(t.discrepancy)
-            .child(
-              `◆ STATION: UNCLASSIFIED · ${unclassifiedCards.length} ${countWord} with no status`,
-            ),
+            .child(`◆ STATION: UNCLASSIFIED · ${countLabel} with no status`),
         )
         .child(
           div()

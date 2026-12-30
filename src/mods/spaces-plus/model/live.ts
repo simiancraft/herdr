@@ -483,7 +483,7 @@ function createDraftFromTerminal(
     sinceMs,
     sinceSource,
     pinned: agent !== undefined ? agent.pinned : null,
-    focused: agent?.focused ?? pane?.focused ?? false,
+    focused: agent?.focused ?? pane?.focused ?? null,
     unreadCompletion,
     currentTask: !isBlocked ? statusMsg : null,
     lastAction: null,

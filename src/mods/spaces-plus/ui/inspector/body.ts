@@ -117,7 +117,9 @@ export function renderBodyInspector(props: InspectorProps, planet: Body): Native
                     ),
                 )
                 .when(planet.blockedKind !== null, (badgeEl) =>
-                  badgeEl.child(blockedKindBadge(t, planet.blockedKind ?? 'question')),
+                  planet.blockedKind !== null
+                    ? badgeEl.child(blockedKindBadge(t, planet.blockedKind))
+                    : badgeEl,
                 ),
             )
             .child(

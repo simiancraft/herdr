@@ -59,7 +59,9 @@ export function renderAttentionInspector(
                         .child(bodyLabel({ label: item.name, role: item.role })),
                     )
                     .when(item.blockedKind !== null, (badgeEl) =>
-                      badgeEl.child(blockedKindBadge(t, item.blockedKind ?? 'question')),
+                      item.blockedKind !== null
+                        ? badgeEl.child(blockedKindBadge(t, item.blockedKind))
+                        : badgeEl,
                     ),
                 )
                 .child(

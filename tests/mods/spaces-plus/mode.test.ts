@@ -14,7 +14,11 @@ import {
 
 describe('model/mode bodyActions', () => {
   test('live mode with pane enables Peek, Assist, Focus, and Pin/Unpin', () => {
-    const unpinned = bodyActions({ paneId: 'pane-1', pinned: false }, 'live', false);
+    const unpinned = bodyActions(
+      { paneId: 'pane-1', pinned: false, role: 'planet' },
+      'live',
+      false,
+    );
     expect(unpinned.peek).toEqual({
       available: true,
       tooltip: 'Temporarily peek at this live terminal',
@@ -33,21 +37,21 @@ describe('model/mode bodyActions', () => {
       availability: { available: true, tooltip: 'Pin agent to top of agent lists' },
     });
 
-    const pinned = bodyActions({ paneId: 'pane-1', pinned: true }, 'live', false);
+    const pinned = bodyActions({ paneId: 'pane-1', pinned: true, role: 'planet' }, 'live', false);
     expect(pinned.pin.label).toBe('Unpin');
     expect(pinned.pin.active).toBe(true);
     expect(pinned.pin.availability.available).toBe(true);
   });
 
-  test('live mode paneless helper keeps Peek/Assist available and disables Focus/Pin with reasons', () => {
-    const actions = bodyActions({ paneId: null, pinned: null }, 'live', false);
-    expect(actions.peek.available).toBe(true);
-    expect(actions.assist.available).toBe(true);
-    expect(actions.focus).toEqual({
+  test('live mode paneless bodies keep Peek/Assist available and distinguish moon vs planet in Focus reason', () => {
+    const moonActions = bodyActions({ paneId: null, pinned: null, role: 'moon' }, 'live', false);
+    expect(moonActions.peek.available).toBe(true);
+    expect(moonActions.assist.available).toBe(true);
+    expect(moonActions.focus).toEqual({
       available: false,
       reason: 'Moon has no pane; use Peek or Assist',
     });
-    expect(actions.pin).toEqual({
+    expect(moonActions.pin).toEqual({
       label: 'Pin',
       active: false,
       availability: {
@@ -55,10 +59,28 @@ describe('model/mode bodyActions', () => {
         reason: 'Pin is unavailable for agents without a pane',
       },
     });
+
+    // A planet without a pane is never called a moon
+    const planetActions = bodyActions(
+      { paneId: null, pinned: null, role: 'planet' },
+      'live',
+      false,
+    );
+    expect(planetActions.focus).toEqual({
+      available: false,
+      reason: 'Agent has no pane; use Peek or Assist',
+    });
+    expect(
+      planetActions.focus.available ? '' : planetActions.focus.reason.toLowerCase(),
+    ).not.toContain('moon');
   });
 
   test('live mode during event inspection (replay) disables all four actions with return-to-live reasons', () => {
-    const paneBacked = bodyActions({ paneId: 'pane-1', pinned: false }, 'live', true);
+    const paneBacked = bodyActions(
+      { paneId: 'pane-1', pinned: false, role: 'planet' },
+      'live',
+      true,
+    );
     expect(paneBacked.peek).toEqual({
       available: false,
       reason: 'Return to Live before peeking at a terminal',
@@ -76,7 +98,7 @@ describe('model/mode bodyActions', () => {
       reason: 'Return to Live before pinning an agent',
     });
 
-    const paneless = bodyActions({ paneId: null, pinned: null }, 'live', true);
+    const paneless = bodyActions({ paneId: null, pinned: null, role: 'moon' }, 'live', true);
     expect(paneless.peek).toEqual({
       available: false,
       reason: 'Return to Live before peeking at a terminal',
@@ -98,7 +120,11 @@ describe('model/mode bodyActions', () => {
   test('demo mode and demo replay disable all four actions with demo reason taking precedence over replay', () => {
     const demoReason = 'Unavailable in synthetic demo mode';
     for (const isReplay of [false, true]) {
-      const actions = bodyActions({ paneId: 'pane-1', pinned: true }, 'demo', isReplay);
+      const actions = bodyActions(
+        { paneId: 'pane-1', pinned: true, role: 'planet' },
+        'demo',
+        isReplay,
+      );
       expect(actions.peek).toEqual({ available: false, reason: demoReason });
       expect(actions.assist).toEqual({ available: false, reason: demoReason });
       expect(actions.focus).toEqual({ available: false, reason: demoReason });

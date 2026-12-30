@@ -6,6 +6,7 @@ import {
   bodyLabel,
   formatAgeAgo,
   formatClock,
+  formatCountNoun,
   formatRoleHeading,
   formatSoftwareLine,
   formatUnavailableLine,
@@ -707,7 +708,7 @@ function renderFactoryRailCard(
     .border_color(t.hairline)
     .p(12)
     .gap(10)
-    .child(sectionEyebrow(t, 'Factory Scope', `${factories.length} board`))
+    .child(sectionEyebrow(t, 'Factory Scope', formatCountNoun(factories.length, 'board', 'boards')))
     .child(
       v_flex()
         .gap(4)
@@ -825,6 +826,48 @@ function renderFactoryRailCard(
         .text_color(t.textDim)
         .child('◆ feat · ● fix · ▲ test')
         .child('⬡ refactor · ▤ docs · ○ unknown · ⑂ parent'),
+    );
+}
+
+/** Dismissible shell banner shown when a terminal action (Peek, Assist, Focus, Pin) fails. */
+export function renderActionNoticeBar(
+  t: UiTokens,
+  message: string,
+  onDismiss: (cx: Context) => void,
+): NativeElement {
+  return h_flex()
+    .id('action-notice-bar')
+    .w_full()
+    .flex_none()
+    .px(14)
+    .py(6)
+    .gap(10)
+    .items_center()
+    .justify_between()
+    .bg(t.errorFill)
+    .border_t(1)
+    .border_color(t.error)
+    .child(
+      div().min_w(0).flex_1().whitespace_normal().text_size(12).text_color(t.error).child(message),
+    )
+    .child(
+      div()
+        .id('action-notice-dismiss')
+        .flex_none()
+        .px(8)
+        .py(2)
+        .bg(t.panelBg)
+        .border(1)
+        .border_color(t.borderStrong)
+        .text_size(11.5)
+        .text_color(t.text)
+        .cursor_pointer()
+        .hover((s) => s.bg(t.hoverBg).border_color(t.cyan).text_color(t.cyan))
+        .on_click((_e, cx) => {
+          cx.stop_propagation();
+          onDismiss(cx);
+        })
+        .child('Dismiss'),
     );
 }
 

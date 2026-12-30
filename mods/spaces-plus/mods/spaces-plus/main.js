@@ -608,6 +608,7 @@ var FactoryLoader = class {
   deps;
   boardConfig = null;
   loadState = { kind: "never-loaded" };
+  configNotice = null;
   cacheNotice = null;
   editingConfig = false;
   urlDraft = "";
@@ -627,6 +628,7 @@ var FactoryLoader = class {
       boardConfig: this.boardConfig,
       loadState: this.loadState,
       activeFactory: activeLoadedFactory(this.loadState),
+      configNotice: this.configNotice,
       cacheNotice: this.cacheNotice,
       editingConfig: this.editingConfig,
       urlDraft: this.urlDraft,
@@ -771,6 +773,7 @@ var FactoryLoader = class {
       this.refreshInFlight = false;
       this.refreshGeneration += 1;
     }
+    this.configNotice = null;
     if (urlChanged) {
       this.loadState = { kind: "never-loaded" };
       this.cacheNotice = null;
@@ -781,7 +784,14 @@ var FactoryLoader = class {
       try {
         try {
           await this.deps.saveConfig(nextConfig);
+          if (saveGen === this.configSaveGeneration) {
+            this.configNotice = null;
+          }
         } catch {
+          if (saveGen === this.configSaveGeneration) {
+            this.configNotice = "Could not save board settings; this board is loaded for this session only.";
+            asyncHost.notify();
+          }
         }
         if (saveGen !== this.configSaveGeneration) return;
         if (urlChanged) {
@@ -1164,11 +1174,11 @@ function formatShortAge(sinceMs, nowMs, source) {
     if (mins < 60) {
       unit = `${mins}m`;
     } else {
-      const roundedHours = Math.round(mins / 60);
-      if (roundedHours < 24) {
-        unit = `${roundedHours}h`;
+      const hours = Math.floor(mins / 60);
+      if (hours < 24) {
+        unit = `${hours}h`;
       } else {
-        unit = `${Math.max(1, Math.round(roundedHours / 24))}d`;
+        unit = `${Math.floor(hours / 24)}d`;
       }
     }
   }
@@ -1269,13 +1279,17 @@ function planetCardPresentation(planet) {
 }
 function formatCardNumber(num, itemType) {
   if (num !== null) return `#${num}`;
-  return itemType === "redacted" ? "Not visible" : "Draft";
+  if (itemType === "redacted") return "Not visible";
+  if (itemType === "draft") return "Draft";
+  return "Unnumbered";
 }
 function formatCardHeaderTitle(num, itemType) {
   if (num !== null) {
     return itemType === "pull-request" ? `PR #${num}` : `#${num}`;
   }
-  return itemType === "redacted" ? "Not visible" : "Draft";
+  if (itemType === "redacted") return "Not visible";
+  if (itemType === "draft") return "Draft";
+  return itemType === "pull-request" ? "PR" : "Unnumbered";
 }
 function shouldHideQueueCardPrefix(card) {
   if (card.number !== null) return false;
@@ -1729,7 +1743,7 @@ function createDraftFromTerminal(term, agent, pane) {
     sinceMs,
     sinceSource,
     pinned: agent !== void 0 ? agent.pinned : null,
-    focused: agent?.focused ?? pane?.focused ?? false,
+    focused: agent?.focused ?? pane?.focused ?? null,
     unreadCompletion,
     currentTask: !isBlocked ? statusMsg : null,
     lastAction: null,
@@ -3429,25 +3443,18 @@ function resolveStationExitTarget(exit, stationById) {
 function factoryTotals(factory) {
   let placedCards = 0;
   let boardOnlyCards = 0;
-  let doneCards = 0;
   let decisionCount = 0;
   for (const station of factory.stations) {
     const count = station.cardIds.length;
     placedCards += count;
-    if (station.role === "done") {
-      doneCards += count;
-    } else if (station.role === "decision") {
+    if (station.role === "decision") {
       decisionCount += count;
     } else if (station.role === "unknown") {
       boardOnlyCards += count;
     }
   }
-  let closedCards = 0;
   let discrepancyCount = 0;
   for (const card of factory.cards) {
-    if (card.trackerState === "closed") {
-      closedCards += 1;
-    }
     if (card.discrepancy !== null) {
       discrepancyCount += 1;
     }
@@ -3457,8 +3464,6 @@ function factoryTotals(factory) {
     placedCards,
     unclassifiedCount: factory.unclassifiedCardIds.length,
     boardOnlyCards,
-    closedCards,
-    doneCards,
     decisionCount,
     discrepancyCount
   };
@@ -6415,7 +6420,10 @@ function bodyActions(body, mode, isReplay) {
   const isDemo = mode === "demo";
   const peek = isDemo ? { available: false, reason: DEMO_UNAVAILABLE_REASON } : isReplay ? { available: false, reason: "Return to Live before peeking at a terminal" } : { available: true, tooltip: "Temporarily peek at this live terminal" };
   const assist = isDemo ? { available: false, reason: DEMO_UNAVAILABLE_REASON } : isReplay ? { available: false, reason: "Return to Live before assisting a terminal" } : { available: true, tooltip: "Open live terminal window over scene to respond" };
-  const focus = isDemo ? { available: false, reason: DEMO_UNAVAILABLE_REASON } : isReplay ? { available: false, reason: "Return to Live before focusing an agent" } : body.paneId === null ? { available: false, reason: "Moon has no pane; use Peek or Assist" } : { available: true, tooltip: "Focus this agent in its workspace" };
+  const focus = isDemo ? { available: false, reason: DEMO_UNAVAILABLE_REASON } : isReplay ? { available: false, reason: "Return to Live before focusing an agent" } : body.paneId === null ? {
+    available: false,
+    reason: body.role === "moon" ? "Moon has no pane; use Peek or Assist" : "Agent has no pane; use Peek or Assist"
+  } : { available: true, tooltip: "Focus this agent in its workspace" };
   const pinAvailability = isDemo ? { available: false, reason: DEMO_UNAVAILABLE_REASON } : isReplay ? { available: false, reason: "Return to Live before pinning an agent" } : body.pinned === null ? { available: false, reason: "Pin is unavailable for agents without a pane" } : { available: true, tooltip: "Pin agent to top of agent lists" };
   return {
     peek,
@@ -7919,15 +7927,13 @@ function renderUnclassifiedTray(t, factory, unclassifiedCards, opts) {
     (card) => opts.familyCardIds?.has(card.id) ?? false,
     { isSelected: (card) => opts.selectedCardId !== null && card.id === opts.selectedCardId }
   );
-  const countWord = unclassifiedCards.length === 1 ? "card" : "cards";
+  const countLabel = formatCountNoun(unclassifiedCards.length, "card", "cards");
   return v_flex4().id(`station-unclassified-${factory.id}`).w_full().bg(t.panelBg).border(opts.selected ? 2 : 1).border_color(opts.selected ? t.cyan : t.discrepancy).p(10).gap(8).cursor_pointer().hover((s) => s.bg(t.panelDenseBg)).on_click((_e, cx) => {
     cx.stop_propagation();
     opts.handlers.onSelectUnclassified(factory.id, cx);
   }).child(
     h_flex6().w_full().items_center().justify_between().gap(8).child(
-      div5().text_size(12).font_semibold().text_color(t.discrepancy).child(
-        `◆ STATION: UNCLASSIFIED · ${unclassifiedCards.length} ${countWord} with no status`
-      )
+      div5().text_size(12).font_semibold().text_color(t.discrepancy).child(`◆ STATION: UNCLASSIFIED · ${countLabel} with no status`)
     ).child(
       div5().id(`inspect-unclassified-${factory.id}`).flex_none().px(8).py(2).border(1).border_color(opts.selected ? t.cyan : t.hairline).text_size(11).text_color(opts.selected ? t.cyan : t.textMuted).cursor_pointer().hover((s) => s.border_color(t.borderStrong).text_color(t.text)).on_click((_e, cx) => {
         cx.stop_propagation();
@@ -8574,7 +8580,7 @@ function renderReadyFactory(props2, factory, fetchedAtMs, statusBannerZone) {
   const boardUpdatedAge = formatAgeAgo(factory.boardUpdatedAtMs, nowMs) ?? "Unknown";
   const headerZone = h_flex10().w_full().flex_wrap().items_center().justify_between().gap(10).pb(4).child(
     h_flex10().flex_wrap().items_center().gap(12).child(div9().text_size(17).font_semibold().text_color(t.text).child("Production flow")).child(
-      div9().text_size(12).font_medium().text_color(t.cyanMuted).child(`${totals.totalCards} cards`)
+      div9().text_size(12).font_medium().text_color(t.cyanMuted).child(formatCountNoun(totals.totalCards, "card", "cards"))
     ).when(
       totals.boardOnlyCards > 0,
       (el) => el.child(
@@ -8585,7 +8591,7 @@ function renderReadyFactory(props2, factory, fetchedAtMs, statusBannerZone) {
     ).when(
       totals.discrepancyCount > 0,
       (el) => el.child(
-        div9().text_size(12).font_medium().text_color(t.discrepancy).child(`${totals.discrepancyCount} discrepancies`)
+        div9().text_size(12).font_medium().text_color(t.discrepancy).child(formatCountNoun(totals.discrepancyCount, "discrepancy", "discrepancies"))
       )
     ).when(
       totals.unclassifiedCount > 0,
@@ -8778,6 +8784,9 @@ function workspaceLayout(zones) {
           }).on_mouse_down("right", stopPointer).on_mouse_down("middle", stopPointer).on_mouse_up("left", stopPointer).on_mouse_up("right", stopPointer).on_mouse_up("middle", stopPointer).on_click(stopPointer).on_scroll_wheel(stopPointer).child(inspectorZone) : inspectorZone
         ) : el
       )
+    ).when(
+      zones.actionNoticeZone !== null,
+      (el) => zones.actionNoticeZone ? el.child(zones.actionNoticeZone) : el
     ).child(zones.bottomBarZone)
   );
 }
@@ -8908,7 +8917,7 @@ function renderAttentionInspector(props2, items) {
             div14().text_size(14).font_semibold().text_color(t.text).truncate().child(bodyLabel({ label: item.name, role: item.role }))
           ).when(
             item.blockedKind !== null,
-            (badgeEl) => badgeEl.child(blockedKindBadge(t, item.blockedKind ?? "question"))
+            (badgeEl) => item.blockedKind !== null ? badgeEl.child(blockedKindBadge(t, item.blockedKind)) : badgeEl
           )
         ).child(
           div14().flex_none().text_size(11.5).font_semibold().text_color(t.blocked).child(`waiting ${formatAgeLabel(item.waitingSinceMs, nowMs)}`)
@@ -9011,7 +9020,7 @@ function renderBodyInspector(props2, planet) {
             )
           ).when(
             planet.blockedKind !== null,
-            (badgeEl) => badgeEl.child(blockedKindBadge(t, planet.blockedKind ?? "question"))
+            (badgeEl) => planet.blockedKind !== null ? badgeEl.child(blockedKindBadge(t, planet.blockedKind)) : badgeEl
           )
         ).child(
           reportedMessage(t, planet.blockedRequest, "No message reported", {
@@ -9377,7 +9386,7 @@ function renderCardInspector(props2, factory, factoryIndex, card, fromStation) {
   return inspectorFrame(
     props2,
     formatCardHeaderTitle(card.number, card.itemType),
-    `${card.repository ?? factory.repository} · ${station?.label ?? "Unclassified"}`,
+    `${card.repository ?? "Not reported"} · ${station?.label ?? "Unclassified"}`,
     body,
     footer,
     { bodyGap: 0 }
@@ -9638,7 +9647,7 @@ function renderStationInspector(props2, factory, factoryIndex, station, allLaneC
     totalContentHeight: totalLaneHeight
   });
   const laneScrollHandle = props2.laneScrollHandle ?? null;
-  const subtitle = station?.presence === "blueprint-only" ? `${factory.name} · Unavailable on board` : `${factory.name} · ${allLaneCards.length} recorded cards`;
+  const subtitle = station?.presence === "blueprint-only" ? `${factory.name} · Unavailable on board` : `${factory.name} · ${formatCountNoun(allLaneCards.length, "recorded card", "recorded cards")}`;
   return v_flex19().w(INSPECTOR_W).h_full().flex_none().bg(t.panelDenseBg).border_l(1).border_color(t.hairline).child(
     inspectorHeader(
       props2,
@@ -10105,7 +10114,7 @@ function renderFactoryRailCard(t, factories, active, nowMs, handlers) {
   if (!hasLineState) railAbsent.push("line state");
   if (!hasWorkforce) railAbsent.push("workforce");
   const railUnavailable = formatUnavailableLine(railAbsent);
-  return v_flex21().w_full().bg(t.panelBg).border(1).border_color(t.hairline).p(12).gap(10).child(sectionEyebrow(t, "Factory Scope", `${factories.length} board`)).child(
+  return v_flex21().w_full().bg(t.panelBg).border(1).border_color(t.hairline).p(12).gap(10).child(sectionEyebrow(t, "Factory Scope", formatCountNoun(factories.length, "board", "boards"))).child(
     v_flex21().gap(4).children(
       factories.map((f) => {
         const selected = f.id === active.id;
@@ -10152,6 +10161,16 @@ function renderFactoryRailCard(t, factories, active, nowMs, handlers) {
     )
   ).child(hairlineH(t)).child(
     v_flex21().gap(3).text_size(11.5).text_color(t.textDim).child("◆ feat · ● fix · ▲ test").child("⬡ refactor · ▤ docs · ○ unknown · ⑂ parent")
+  );
+}
+function renderActionNoticeBar(t, message, onDismiss) {
+  return h_flex22().id("action-notice-bar").w_full().flex_none().px(14).py(6).gap(10).items_center().justify_between().bg(t.errorFill).border_t(1).border_color(t.error).child(
+    div23().min_w(0).flex_1().whitespace_normal().text_size(12).text_color(t.error).child(message)
+  ).child(
+    div23().id("action-notice-dismiss").flex_none().px(8).py(2).bg(t.panelBg).border(1).border_color(t.borderStrong).text_size(11.5).text_color(t.text).cursor_pointer().hover((s) => s.bg(t.hoverBg).border_color(t.cyan).text_color(t.cyan)).on_click((_e, cx) => {
+      cx.stop_propagation();
+      onDismiss(cx);
+    }).child("Dismiss")
   );
 }
 function renderBottomBar(props2) {
@@ -11026,6 +11045,7 @@ var SpacesPlus = class extends View {
   clockTask = null;
   syncingFilterInput = false;
   syncingBoardUrlInput = false;
+  actionNotice = null;
   factoryLoader = new FactoryLoader({
     fetchPages: (target, options) => fetchBoardPages(target, options),
     loadConfig: () => loadBoardConfig(),
@@ -11239,28 +11259,33 @@ var SpacesPlus = class extends View {
     onShowFamily: this.guardClick(
       (familyKey, cx) => this.dispatch({ type: "toggle-family", familyKey }, cx)
     ),
-    onPeekAgent: this.guardClick((body, _cx) => {
+    onPeekAgent: this.guardClick((body, cx) => {
       if (!bodyActions(body, this.currentMode(), this.isReplaying()).peek.available) return;
-      peekTerminal(body, this.modProps.overlay);
+      this.recordCommandResult("Peek", peekTerminal(body, this.modProps.overlay), cx);
     }),
-    onAssistAgent: this.guardClick((body, _cx) => {
+    onAssistAgent: this.guardClick((body, cx) => {
       if (!bodyActions(body, this.currentMode(), this.isReplaying()).assist.available) return;
-      assistTerminal(body, this.modProps.overlay);
+      this.recordCommandResult("Assist", assistTerminal(body, this.modProps.overlay), cx);
     }),
-    onFocusAgent: this.guardClick((body, _cx) => {
+    onFocusAgent: this.guardClick((body, cx) => {
       if (!bodyActions(body, this.currentMode(), this.isReplaying()).focus.available) return;
-      focusTerminal(body, this.modProps.overlay);
+      this.recordCommandResult("Focus", focusTerminal(body, this.modProps.overlay), cx);
     }),
     onTogglePinAgent: this.guardClick((body, cx) => {
       if (!bodyActions(body, this.currentMode(), this.isReplaying()).pin.availability.available) {
         return;
       }
       const result = pinTerminal(body);
-      if (result.error === null) cx.notify();
+      if (result.error !== null) {
+        this.recordCommandResult("Pin", result, cx);
+      } else {
+        this.actionNotice = null;
+        cx.notify();
+      }
     }),
     onOpenExternalUrl: this.guardClick((url, cx) => {
       if (!externalUrlAction(url, this.currentMode(), this.isReplaying()).available) return;
-      openExternalUrl(url, cx);
+      this.recordCommandResult("Open link", openExternalUrl(url, cx), cx);
     }),
     onToggleExpandedList: this.guardClick(
       (key, cx) => this.dispatch({ type: "toggle-expanded-list", key }, cx)
@@ -11368,6 +11393,15 @@ var SpacesPlus = class extends View {
   currentMode() {
     return this.nav.demoMode ? "demo" : "live";
   }
+  recordCommandResult(actionLabel, result, cx) {
+    if (result.error !== null) {
+      this.actionNotice = `${actionLabel} failed: ${result.error}`;
+      cx.notify();
+    } else if (this.actionNotice !== null) {
+      this.actionNotice = null;
+      cx.notify();
+    }
+  }
   isReplaying() {
     return this.nav.replayEventId !== null;
   }
@@ -11415,6 +11449,7 @@ var SpacesPlus = class extends View {
     const prev = this.nav;
     const next = navigate(prev, action, snapshot, index);
     if (next === prev) return;
+    this.actionNotice = null;
     if (action.type === "switch-tab" || action.type === "back" || action.type === "close-inspector" || action.type === "zoom-machine" || action.type === "zoom-system" || action.type === "zoom-body" || action.type === "toggle-demo") {
       this.lastEntityClick = null;
     }
@@ -11550,7 +11585,7 @@ var SpacesPlus = class extends View {
           fetchedAtMs: currentFactory.refreshedAtMs
         }
       } : { kind: "never-loaded" } : loader.loadState,
-      cacheNotice: this.nav.demoMode ? null : loader.cacheNotice,
+      cacheNotice: this.nav.demoMode ? null : [loader.configNotice, loader.cacheNotice].filter((note) => note !== null).join(" ") || null,
       boardConfigControls: !this.nav.demoMode && this.boardUrlInput !== null ? {
         configuredUrl: loader.boardConfig?.url ?? null,
         configuredMachine: loader.boardConfig?.machine ?? null,
@@ -11618,6 +11653,10 @@ var SpacesPlus = class extends View {
       railZone: renderLeftRail(shellProps),
       canvasZone: mainCanvas,
       inspectorZone: inspector,
+      actionNoticeZone: this.actionNotice !== null ? renderActionNoticeBar(t, this.actionNotice, (cx) => {
+        this.actionNotice = null;
+        cx.notify();
+      }) : null,
       bottomBarZone: renderBottomBar(shellProps),
       onInspectorMouseDown: (e, cx) => this.handleRootMouseDown(e, cx)
     }).id("spaces-plus-root").when(

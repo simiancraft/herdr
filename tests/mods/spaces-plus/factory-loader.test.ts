@@ -939,4 +939,46 @@ describe('io/factory-loader contract', () => {
     expect(h3.loader.snapshot().loadState).toEqual({ kind: 'never-loaded' });
     expect(h3.notifyCount()).toBe(notifiesAfterClose3);
   });
+
+  test('failed saveConfig surfaces configNotice while still loading the board, and clears on a subsequent successful save', async () => {
+    let shouldFailSave = true;
+    const h = createHarness({
+      saveConfig: () =>
+        shouldFailSave ? Promise.reject(new Error('disk full')) : Promise.resolve(),
+    });
+
+    h.loader.openConfig();
+    h.loader.setUrlDraft(BOARD_A_URL);
+    expect(h.loader.saveConfig(h.host)).toBe(true);
+    await h.flush();
+
+    // Board loaded and cache succeeded, yet configNotice stays visible so the user knows settings were not persisted
+    expect(h.loader.snapshot().loadState.kind).toBe('ready');
+    expect(h.loader.snapshot().cacheNotice).toBeNull();
+    expect(h.loader.snapshot().configNotice).toBe(
+      'Could not save board settings; this board is loaded for this session only.',
+    );
+
+    // Subsequent successful save clears configNotice
+    shouldFailSave = false;
+    h.loader.openConfig();
+    h.loader.setMachineDraft('vps');
+    expect(h.loader.saveConfig(h.host)).toBe(true);
+    await h.flush();
+
+    expect(h.loader.snapshot().configNotice).toBeNull();
+
+    // Rejected saveConfig from an older generation (after close) does not set configNotice
+    const lateReject = deferred<void>();
+    const h2 = createHarness({
+      saveConfig: () => lateReject.promise,
+    });
+    h2.loader.openConfig();
+    h2.loader.setUrlDraft(BOARD_A_URL);
+    expect(h2.loader.saveConfig(h2.host)).toBe(true);
+    h2.loader.close();
+    lateReject.reject(new Error('stale write error'));
+    await h2.flush();
+    expect(h2.loader.snapshot().configNotice).toBeNull();
+  });
 });
