@@ -16,6 +16,7 @@ export function makeBody(overrides: Partial<Body> & Pick<Body, 'id' | 'address'>
   return {
     machineId: 'mach-local',
     machineName: 'laptop',
+    placedMachineId: overrides.machineId ?? 'mach-local',
     systemId: 'sys-alpha',
     systemName: 'Alpha',
     ownSpaceName: null,
@@ -23,6 +24,7 @@ export function makeBody(overrides: Partial<Body> & Pick<Body, 'id' | 'address'>
     tabId: 'tab-1',
     role: 'planet',
     parentId: null,
+    rootPlanetId: overrides.parentId ?? overrides.id,
     label: overrides.id,
     labelKind: 'name',
     title: null,
@@ -359,6 +361,7 @@ export function makeSnapshot(): SpacesPlusSnapshot {
       parentName: null,
       machineId: 'mach-local',
       machineName: 'laptop',
+      placedMachineId: 'mach-local',
       systemId: 'sys-alpha',
       systemName: 'Alpha',
       waitingSinceMs: 2_000,

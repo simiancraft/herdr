@@ -760,7 +760,7 @@ describe('hasWaitingInSubtree and blockedHelpersBelow', () => {
     );
 
     // S1 mirror case: Host unavailable, placed on CONNECTED machine/system -> Last known on item, machine, AND system!
-    const hostUnavailableOnOnline = { machineId: 'm-unavailable', systemId: 'sys-online' };
+    const hostUnavailableOnOnline = { machineId: 'm-unavailable', placedMachineId: 'm-online' };
     expect(isHostUnavailable(hostUnavailableOnOnline, idx)).toBe(true);
     expect(isMachineAttentionLastKnown(onlineMachine, [hostUnavailableOnOnline], idx)).toBe(true);
     expect(isSystemAttentionLastKnown(sysOnline)).toBe(true);
@@ -774,7 +774,7 @@ describe('hasWaitingInSubtree and blockedHelpersBelow', () => {
     });
 
     // Case 2: Host connected, placed system on unavailable machine -> LIVE on item, plain on unavailable machine + system
-    const hostOnlineOnUnavailable = { machineId: 'm-online', systemId: 'sys-unavailable' };
+    const hostOnlineOnUnavailable = { machineId: 'm-online', placedMachineId: 'm-unavailable' };
     expect(isHostUnavailable(hostOnlineOnUnavailable, idx)).toBe(false);
     expect(isMachineAttentionLastKnown(unavailableMachine, [hostOnlineOnUnavailable], idx)).toBe(
       false,
@@ -784,7 +784,7 @@ describe('hasWaitingInSubtree and blockedHelpersBelow', () => {
     );
 
     // Case 3: Both host and placed system unavailable -> Last known on item, machine, and system
-    const bothUnavailable = { machineId: 'm-unavailable', systemId: 'sys-unavailable' };
+    const bothUnavailable = { machineId: 'm-unavailable', placedMachineId: 'm-unavailable' };
     expect(isHostUnavailable(bothUnavailable, idx)).toBe(true);
     expect(isMachineAttentionLastKnown(unavailableMachine, [bothUnavailable], idx)).toBe(true);
     expect(isSystemAttentionLastKnown(sysUnavailable)).toBe(true);
@@ -793,7 +793,7 @@ describe('hasWaitingInSubtree and blockedHelpersBelow', () => {
     const mixedQueue = [
       bothUnavailable,
       hostOnlineOnUnavailable,
-      { machineId: 'm-loading', systemId: 'sys-unavailable' },
+      { machineId: 'm-loading', placedMachineId: 'm-unavailable' },
     ];
     expect(
       summarizeMachineAttentionUnavailable(
@@ -833,15 +833,15 @@ describe('hasWaitingInSubtree and blockedHelpersBelow', () => {
     expect(isSystemAttentionLastKnown(sysUnavailableB)).toBe(false);
 
     // Host online, placed system on unknown machine -> live on item and plain on unknown machine
-    const hostOnlineOnUnknown = { machineId: 'm-online', systemId: 'sys-unknown' };
+    const hostOnlineOnUnknown = { machineId: 'm-online', placedMachineId: 'm-unknown' };
     expect(isHostUnavailable(hostOnlineOnUnknown, idx)).toBe(false);
     expect(isMachineAttentionLastKnown(unknownMachine, [hostOnlineOnUnknown], idx)).toBe(false);
 
     // Loading and unknown hosts are NOT unavailable / NOT Last known
-    const hostLoading = { machineId: 'm-loading', systemId: 'sys-loading' };
-    const hostUnknown = { machineId: 'm-unknown', systemId: 'sys-unknown' };
-    const hostLoadingOnUnavailable = { machineId: 'm-loading', systemId: 'sys-unavailable' };
-    const hostUnknownOnUnavailable = { machineId: 'm-unknown', systemId: 'sys-unavailable' };
+    const hostLoading = { machineId: 'm-loading', placedMachineId: 'm-loading' };
+    const hostUnknown = { machineId: 'm-unknown', placedMachineId: 'm-unknown' };
+    const hostLoadingOnUnavailable = { machineId: 'm-loading', placedMachineId: 'm-unavailable' };
+    const hostUnknownOnUnavailable = { machineId: 'm-unknown', placedMachineId: 'm-unavailable' };
     expect(isHostUnavailable(hostLoading, idx)).toBe(false);
     expect(isHostUnavailable(hostUnknown, idx)).toBe(false);
     expect(isHostUnavailable(hostLoadingOnUnavailable, idx)).toBe(false);

@@ -1,4 +1,5 @@
 import { cardIdentityKey, cardRefKey } from './family.ts';
+import { resolvePlacedMachineId } from './live/draft.ts';
 import { summarizeBodies } from './select/fleet.ts';
 import type {
   AttentionItem,
@@ -26,11 +27,13 @@ type DemoBodyInput = Partial<Body> &
 
 function demoBody(partial: DemoBodyInput): Body {
   return {
+    placedMachineId: partial.machineId,
     ownSpaceName: null,
     paneId: null,
     tabId: null,
     role: 'planet',
     parentId: null,
+    rootPlanetId: partial.parentId ?? partial.id,
     labelKind: 'role',
     title: null,
     software: null,
@@ -526,6 +529,23 @@ export function buildDemoSnapshot(nowMs: number): SpacesPlusSnapshot {
     };
   });
 
+  const systemMachineIdBySystemId = new Map(systems.map((sys) => [sys.id, sys.machineId]));
+  const demoBodyById = new Map(bodies.map((body) => [body.id, body]));
+  for (const body of bodies) {
+    let rootPlanet = body;
+    while (rootPlanet.role === 'moon' && rootPlanet.parentId !== null) {
+      const parent = demoBodyById.get(rootPlanet.parentId);
+      if (parent === undefined || parent === rootPlanet) break;
+      rootPlanet = parent;
+    }
+    body.rootPlanetId = rootPlanet.id;
+    body.placedMachineId = resolvePlacedMachineId(
+      body.systemId,
+      rootPlanet.machineId,
+      systemMachineIdBySystemId,
+    );
+  }
+
   const machines: Machine[] = machineSpecs.map((spec) => {
     const machineBodies = bodies.filter((body) => body.machineId === spec.id);
     const summary = summarizeBodies(machineBodies);
@@ -638,6 +658,7 @@ export function buildDemoSnapshot(nowMs: number): SpacesPlusSnapshot {
       parentName: 'Architect',
       machineId: 'mach-orbital',
       machineName: 'orbital-west',
+      placedMachineId: moonSchema.placedMachineId,
       systemId: 'sys-nav',
       systemName: 'Navigation Core',
       waitingSinceMs: mins(4),

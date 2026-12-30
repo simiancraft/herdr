@@ -36,6 +36,7 @@ function makeBody(overrides: Partial<Body> & Pick<Body, 'id' | 'address'>): Body
   return {
     machineId: 'mach-1',
     machineName: 'laptop',
+    placedMachineId: overrides.machineId ?? 'mach-1',
     systemId: 'sys-1',
     systemName: 'Alpha',
     ownSpaceName: null,
@@ -43,6 +44,7 @@ function makeBody(overrides: Partial<Body> & Pick<Body, 'id' | 'address'>): Body
     tabId: 'tab-1',
     role: 'planet',
     parentId: null,
+    rootPlanetId: overrides.parentId ?? overrides.id,
     label: overrides.id,
     labelKind: 'name',
     title: null,
@@ -718,6 +720,7 @@ describe('universe navigation, crumbs, and step-peer', () => {
       address: 'vps/t8',
       machineId: 'mach-2',
       machineName: 'vps',
+      placedMachineId: 'mach-1',
       systemId: 'sys-1',
       systemName: 'Alpha',
     });
@@ -1804,6 +1807,7 @@ describe('Polish P2 & P3: Needs you scroll anchor and unified list Back rule', (
       parentName: null,
       machineId: 'mach-1',
       machineName: 'laptop',
+      placedMachineId: 'mach-1',
       systemId: 'sys-1',
       systemName: 'Alpha',
       waitingSinceMs: 1_000 + i * 1_000,

@@ -240,6 +240,19 @@ export function resolveInheritedSpace(
   return null;
 }
 
+/**
+ * Single source of truth for which machine a body is placed on:
+ * the owning machine of `systemId` when that system is known, falling back to
+ * `rootPlanetMachineId` when the system record is missing.
+ */
+export function resolvePlacedMachineId(
+  systemId: string,
+  rootPlanetMachineId: string,
+  systemMachineIdBySystemId: ReadonlyMap<string, string>,
+): string {
+  return systemMachineIdBySystemId.get(systemId) ?? rootPlanetMachineId;
+}
+
 export function connectionStateOf(rawMachine: RawMachine | undefined): ConnectionState {
   if (rawMachine === undefined) return 'unknown';
   switch (rawMachine.layout) {
@@ -319,11 +332,13 @@ export function createDraftFromTerminal(
             ? false
             : null;
 
+  const id = `planet:${term.address}`;
   const body: Body = {
-    id: `planet:${term.address}`,
+    id,
     address: term.address,
     machineId,
     machineName,
+    placedMachineId: machineId,
     systemId: unassignedSystemIdOf(machineId),
     systemName: 'Unassigned',
     ownSpaceName: null,
@@ -331,6 +346,7 @@ export function createDraftFromTerminal(
     tabId: agent?.tab ?? pane?.tab ?? term.tabLabel ?? null,
     role: 'planet',
     parentId: null,
+    rootPlanetId: id,
     label,
     labelKind,
     title,
@@ -395,11 +411,13 @@ export function createDraftFromAgentFallback(
   );
   const software = agent.app ?? agent.programName ?? null;
 
+  const id = `planet:${agent.address}`;
   const body: Body = {
-    id: `planet:${agent.address}`,
+    id,
     address: agent.address,
     machineId,
     machineName,
+    placedMachineId: machineId,
     systemId: unassignedSystemIdOf(machineId),
     systemName: 'Unassigned',
     ownSpaceName: null,
@@ -407,6 +425,7 @@ export function createDraftFromAgentFallback(
     tabId: agent.tab ?? pane?.tab ?? null,
     role: 'planet',
     parentId: null,
+    rootPlanetId: id,
     label,
     labelKind,
     title,

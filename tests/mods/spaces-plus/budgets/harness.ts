@@ -372,6 +372,7 @@ function buildScaledListsFixture(): {
       parentName: null,
       machineId: b.machineId,
       machineName: b.machineName,
+      placedMachineId: b.placedMachineId,
       systemId: b.systemId,
       systemName: b.systemName,
       cwd: '/work/repo',

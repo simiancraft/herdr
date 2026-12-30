@@ -30,6 +30,7 @@ import {
   resolveDirectSpaceFields,
   resolveInheritedSpace,
   resolveParentAddress,
+  resolvePlacedMachineId,
   spaceSystemIdOf,
   unassignedSystemIdOf,
 } from './draft.ts';
@@ -200,12 +201,19 @@ export function buildLiveSnapshot(input: LiveInput, nowMs: number): SpacesPlusSn
     return current;
   };
 
+  const rootPlanetByBodyId = new Map<string, Body>();
+  for (const body of allBodies) {
+    const rootPlanet = rootPlanetOf(body);
+    rootPlanetByBodyId.set(body.id, rootPlanet);
+    body.rootPlanetId = rootPlanet.id;
+  }
+
   // Resolve systems for root planets first (direct space, else inherit through live parent chain,
   // else per-machine Unassigned). Then bind every helper (moon) to its root planet's system for
   // all counts and drawing while keeping any distinct own reported space on `ownSpaceName` (Amendment 4).
   const unassignedMachines = new Set<string | null>();
   for (const draft of bodyMap.values()) {
-    if (rootPlanetOf(draft.body) !== draft.body) continue;
+    if (rootPlanetByBodyId.get(draft.body.id) !== draft.body) continue;
     const resolvedSpace = resolveInheritedSpace(
       draft.body.address,
       spaceParentByAddress,
@@ -223,7 +231,7 @@ export function buildLiveSnapshot(input: LiveInput, nowMs: number): SpacesPlusSn
   }
 
   for (const draft of bodyMap.values()) {
-    const rootPlanet = rootPlanetOf(draft.body);
+    const rootPlanet = rootPlanetByBodyId.get(draft.body.id) ?? draft.body;
     if (rootPlanet === draft.body) continue;
     draft.body.systemId = rootPlanet.systemId;
     draft.body.systemName = rootPlanet.systemName;
@@ -234,7 +242,8 @@ export function buildLiveSnapshot(input: LiveInput, nowMs: number): SpacesPlusSn
         : null;
   }
 
-  // Map every system id (real spaces and per-machine Unassigned systems) to the machine that owns it.
+  // Map every system id (real spaces and per-machine Unassigned systems) to the machine that owns it,
+  // then stamp `placedMachineId` once on every body so downstream indexes and selectors read it directly.
   const systemMachineIdBySystemId = new Map<string, string>();
   for (const space of input.spaces) {
     systemMachineIdBySystemId.set(spaceSystemIdOf(space.id), machineIdOf(space.machine));
@@ -242,6 +251,14 @@ export function buildLiveSnapshot(input: LiveInput, nowMs: number): SpacesPlusSn
   for (const machineKey of unassignedMachines) {
     const mid = machineIdOf(machineKey);
     systemMachineIdBySystemId.set(unassignedSystemIdOf(mid), mid);
+  }
+  for (const body of allBodies) {
+    const rootPlanet = rootPlanetByBodyId.get(body.id) ?? body;
+    body.placedMachineId = resolvePlacedMachineId(
+      body.systemId,
+      rootPlanet.machineId,
+      systemMachineIdBySystemId,
+    );
   }
 
   // Aggregate per-system and per-machine body counts in one single pass over allBodies.
@@ -346,8 +363,7 @@ export function buildLiveSnapshot(input: LiveInput, nowMs: number): SpacesPlusSn
       if (hostUnavailable) {
         sc.unavailableAttentionCount += 1;
       }
-      const placedMachineId = systemMachineIdBySystemId.get(b.systemId) ?? b.machineId;
-      ensureMachineCounts(placedMachineId).attentionCount += 1;
+      ensureMachineCounts(b.placedMachineId).attentionCount += 1;
     }
   }
 
@@ -457,6 +473,7 @@ export function buildLiveSnapshot(input: LiveInput, nowMs: number): SpacesPlusSn
         parentName: parent?.label ?? null,
         machineId: b.machineId,
         machineName: b.machineName,
+        placedMachineId: b.placedMachineId,
         systemId: b.systemId,
         systemName: b.systemName,
         waitingSinceMs: b.sinceMs,

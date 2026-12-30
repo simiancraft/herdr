@@ -7,6 +7,7 @@ import {
   machineIdOf,
   resolveDirectSpaceFields,
   resolveParentAddress,
+  resolvePlacedMachineId,
   spaceSystemIdOf,
   unassignedSystemIdOf,
 } from '../../../../src/mods/spaces-plus/model/live/draft.ts';
@@ -562,5 +563,56 @@ describe('live draft assembly and argv model extraction', () => {
     expect(idEv?.atMs).toBe(agentSince);
     expect(wbEv?.kind).toBe('transition');
     expect(wbEv?.atMs).toBeNull();
+  });
+
+  test('G3 (S2): resolvePlacedMachineId pins the single missing-system fallback and buildLiveSnapshot stamps placedMachineId and rootPlanetId across multi-hop chains', () => {
+    const systemMachines = new Map<string, string>([['sys:alpha/sp-1', 'machine:alpha']]);
+
+    // Known system uses system's owning machine even when root planet is hosted elsewhere
+    expect(resolvePlacedMachineId('sys:alpha/sp-1', 'machine:beta', systemMachines)).toBe(
+      'machine:alpha',
+    );
+    // Missing system falls back once to rootPlanetMachineId
+    expect(resolvePlacedMachineId('sys:missing', 'machine:beta', systemMachines)).toBe(
+      'machine:beta',
+    );
+
+    // Multi-hop cross-machine chain: planet on local: in alpha's space -> moon on beta -> blocked grandchild on gamma
+    const snap = buildLiveSnapshot(
+      makeInput({
+        machines: [
+          { name: null, layout: 'ready' },
+          { name: 'alpha', layout: 'ready' },
+          { name: 'beta', layout: 'ready' },
+          { name: 'gamma', layout: 'ready' },
+        ],
+        spaces: [makeSpace({ id: 'alpha/sp-1', name: 'Alpha Space', machine: 'alpha' })],
+        terminals: [
+          makeTerminal({ address: 't1', status: 'working', spaceLabel: 'alpha/sp-1' }),
+          makeTerminal({ address: 'beta/t2', parent: 't1', status: 'working' }),
+          makeTerminal({
+            address: 'gamma/t3',
+            parent: 'beta/t2',
+            status: 'blocked',
+            blockedKind: 'question',
+            statusMessage: 'Confirm?',
+          }),
+        ],
+      }),
+      NOW,
+    );
+
+    const root = snap.bodies.find((b) => b.address === 't1');
+    const mid = snap.bodies.find((b) => b.address === 'beta/t2');
+    const leaf = snap.bodies.find((b) => b.address === 'gamma/t3');
+    const att = snap.attentionQueue.find((a) => a.address === 'gamma/t3');
+
+    expect(root?.rootPlanetId).toBe('planet:t1');
+    expect(root?.placedMachineId).toBe('machine:alpha');
+    expect(mid?.rootPlanetId).toBe('planet:t1');
+    expect(mid?.placedMachineId).toBe('machine:alpha');
+    expect(leaf?.rootPlanetId).toBe('planet:t1');
+    expect(leaf?.placedMachineId).toBe('machine:alpha');
+    expect(att?.placedMachineId).toBe('machine:alpha');
   });
 });

@@ -2988,6 +2988,315 @@ function computeFamily(factory, familyKey) {
   };
 }
 
+// src/mods/spaces-plus/model/live/draft.ts
+var BARE_TERMINAL_ID_RE = /^t\d[0-9a-z]*$/i;
+var LOCAL_MACHINE_ID = "local:";
+var REMOTE_MACHINE_ID_PREFIX = "machine:";
+var SPACE_SYSTEM_ID_PREFIX = "sys:";
+var UNASSIGNED_SYSTEM_ID_PREFIX = "unassigned:";
+function machineKeyFromAddress(address) {
+  const slash = address.indexOf("/");
+  return slash > 0 ? address.slice(0, slash) : null;
+}
+function machineIdOf(machineKey) {
+  return machineKey === null ? LOCAL_MACHINE_ID : `${REMOTE_MACHINE_ID_PREFIX}${machineKey}`;
+}
+function machineLabelOf(machineKey) {
+  return machineKey === null ? "This computer" : machineKey;
+}
+function spaceSystemIdOf(spaceId) {
+  return `${SPACE_SYSTEM_ID_PREFIX}${spaceId}`;
+}
+function unassignedSystemIdOf(machineId) {
+  return `${UNASSIGNED_SYSTEM_ID_PREFIX}${machineId}`;
+}
+function cleanTerminalTitle(title, address) {
+  if (title === null) return null;
+  const trimmed = title.trim();
+  if (trimmed.length === 0) return null;
+  if (trimmed === address) return null;
+  const slash = address.indexOf("/");
+  const localPart = slash > 0 ? address.slice(slash + 1) : address;
+  if (trimmed === localPart) return null;
+  if (BARE_TERMINAL_ID_RE.test(trimmed)) return null;
+  return trimmed;
+}
+function chooseLabel(paneName, hcName, template, title, address) {
+  const explicitName = paneName ?? hcName;
+  if (explicitName !== null && explicitName.length > 0) {
+    return { label: explicitName, labelKind: "name" };
+  }
+  if (template !== null && template.length > 0) {
+    return { label: template, labelKind: "role" };
+  }
+  if (title !== null && title.length > 0) {
+    return { label: title, labelKind: "title" };
+  }
+  return { label: address, labelKind: "address" };
+}
+function extractModelFromArgv(argv) {
+  for (let i = 0; i < argv.length; i += 1) {
+    const arg = argv[i];
+    if (arg === void 0) continue;
+    if (arg === "--model") {
+      const next = argv[i + 1];
+      if (typeof next === "string") {
+        const trimmed = next.trim();
+        if (trimmed.length > 0 && !trimmed.startsWith("-")) {
+          return trimmed;
+        }
+      }
+    } else if (arg.startsWith("--model=")) {
+      const val = arg.slice("--model=".length).trim();
+      if (val.length > 0 && !val.startsWith("-")) {
+        return val;
+      }
+    }
+  }
+  return null;
+}
+function resolveParentAddress(childAddress, rawParent, candidates) {
+  if (rawParent === null || rawParent.length === 0) return null;
+  if (rawParent === childAddress) return null;
+  if (candidates.has(rawParent)) {
+    return rawParent;
+  }
+  if (!rawParent.includes("/")) {
+    const childMachine = machineKeyFromAddress(childAddress);
+    if (childMachine !== null) {
+      const qualified = `${childMachine}/${rawParent}`;
+      if (qualified !== childAddress && candidates.has(qualified)) {
+        return qualified;
+      }
+    }
+  }
+  return null;
+}
+function createsCycle(childAddress, candidateParent, bodyMap) {
+  const visited = /* @__PURE__ */ new Set([childAddress]);
+  let current = candidateParent;
+  while (current !== null) {
+    if (visited.has(current)) return true;
+    visited.add(current);
+    const node = bodyMap.get(current);
+    current = node?.parentAddress ?? null;
+  }
+  return false;
+}
+function resolveSpaceRef(machineKey, ref, spaceById) {
+  if (ref === null || ref.length === 0) return null;
+  if (ref.includes("/")) {
+    return spaceById.get(ref) ?? null;
+  }
+  if (machineKey !== null) {
+    const prefixed = spaceById.get(`${machineKey}/${ref}`);
+    if (prefixed !== void 0 && prefixed.machine === machineKey) {
+      return prefixed;
+    }
+    const unprefixed = spaceById.get(ref);
+    if (unprefixed !== void 0 && unprefixed.machine === machineKey) {
+      return unprefixed;
+    }
+    return null;
+  }
+  const localSpace = spaceById.get(ref);
+  return localSpace !== void 0 && localSpace.machine === null ? localSpace : null;
+}
+function resolveDirectSpaceFields(machineKey, agentSpace, spaceLabel, spaceById) {
+  return resolveSpaceRef(machineKey, agentSpace, spaceById) ?? resolveSpaceRef(machineKey, spaceLabel, spaceById);
+}
+function resolveInheritedSpace(address, spaceParentByAddress, directSpaceByAddress) {
+  const direct = directSpaceByAddress.get(address) ?? null;
+  if (direct !== null) return direct;
+  const visited = /* @__PURE__ */ new Set([address]);
+  let parentAddr = spaceParentByAddress.get(address) ?? null;
+  while (parentAddr !== null) {
+    if (visited.has(parentAddr)) break;
+    visited.add(parentAddr);
+    const ancestorSpace = directSpaceByAddress.get(parentAddr) ?? null;
+    if (ancestorSpace !== null) return ancestorSpace;
+    parentAddr = spaceParentByAddress.get(parentAddr) ?? null;
+  }
+  return null;
+}
+function resolvePlacedMachineId(systemId, rootPlanetMachineId, systemMachineIdBySystemId) {
+  return systemMachineIdBySystemId.get(systemId) ?? rootPlanetMachineId;
+}
+function connectionStateOf(rawMachine) {
+  if (rawMachine === void 0) return "unknown";
+  switch (rawMachine.layout) {
+    case "ready":
+      return "connected";
+    case "loading":
+      return "loading";
+    case "unavailable":
+      return "unavailable";
+  }
+}
+function createDraftFromTerminal(term, agent, pane) {
+  const termStatus = term.status;
+  if (termStatus === null) {
+    throw new Error("Expected terminal with non-null agent status");
+  }
+  const status = termStatus === "idle" && agent?.status === "done" ? "done" : termStatus;
+  const agentMatchesDisplayedStatus = agent === void 0 || agent.status === status || status === "done" && agent.status === "idle";
+  const machineKey = machineKeyFromAddress(term.address);
+  const machineId = machineIdOf(machineKey);
+  const machineName = machineLabelOf(machineKey);
+  const title = cleanTerminalTitle(term.title ?? agent?.title ?? pane?.title ?? null, term.address);
+  const { label, labelKind } = chooseLabel(
+    agent?.paneName ?? pane?.name ?? null,
+    term.name,
+    term.template,
+    title,
+    term.address
+  );
+  const software = term.app ?? agent?.app ?? term.programName ?? agent?.programName ?? null;
+  const launchModel = extractModelFromArgv(term.argv);
+  const foregroundModel = launchModel === null ? extractModelFromArgv(term.foregroundArgv) : null;
+  const modelName = launchModel ?? foregroundModel;
+  const modelSource = launchModel !== null ? "launch-command" : foregroundModel !== null ? "foreground-command" : null;
+  const agentSince = agentMatchesDisplayedStatus ? agent?.sinceMs ?? null : null;
+  const termSince = agentMatchesDisplayedStatus ? term.statusMs : null;
+  const sinceMs = agentSince ?? termSince;
+  const sinceSource = agentSince !== null ? "agent" : termSince !== null ? "terminal" : null;
+  const isBlocked = status === "blocked";
+  const statusMsg = term.statusMessage !== null && term.statusMessage.trim().length > 0 ? term.statusMessage.trim() : null;
+  const unreadCompletion = status !== "done" ? false : agent === void 0 ? null : agent.status === "done" ? true : agent.status === "idle" ? false : null;
+  const id = `planet:${term.address}`;
+  const body = {
+    id,
+    address: term.address,
+    machineId,
+    machineName,
+    placedMachineId: machineId,
+    systemId: unassignedSystemIdOf(machineId),
+    systemName: "Unassigned",
+    ownSpaceName: null,
+    paneId: agent?.pane ?? pane?.pane ?? null,
+    tabId: agent?.tab ?? pane?.tab ?? term.tabLabel ?? null,
+    role: "planet",
+    parentId: null,
+    rootPlanetId: id,
+    label,
+    labelKind,
+    title,
+    software,
+    modelName,
+    modelSource,
+    modelSizeLabel: null,
+    sizeBand: "unknown",
+    account: null,
+    accountInferred: false,
+    status,
+    sinceMs,
+    sinceSource,
+    pinned: agent !== void 0 ? agent.pinned : null,
+    focused: agent?.focused ?? pane?.focused ?? null,
+    unreadCompletion,
+    currentTask: !isBlocked ? statusMsg : null,
+    lastAction: null,
+    lastActionAtMs: null,
+    blockedKind: isBlocked ? term.blockedKind : null,
+    blockedRequest: isBlocked ? statusMsg : null,
+    rateLabel: null,
+    intensity: null,
+    contextUsed: null,
+    contextCapacity: null,
+    cwd: term.foregroundCwd ?? pane?.cwd ?? term.cwd ?? null,
+    branch: pane?.branch ?? null,
+    workstationId: null,
+    cardKey: null,
+    cardNumber: null,
+    cardTitle: null,
+    factoryId: null,
+    moonIds: [],
+    processes: [],
+    history: []
+  };
+  return {
+    body,
+    parentAddress: null,
+    machineKey,
+    rawParent: term.parent,
+    agentSpace: agent?.space ?? null,
+    spaceLabel: term.spaceLabel
+  };
+}
+function createDraftFromAgentFallback(agent, pane) {
+  const machineKey = machineKeyFromAddress(agent.address);
+  const machineId = machineIdOf(machineKey);
+  const machineName = machineLabelOf(machineKey);
+  const title = cleanTerminalTitle(agent.title ?? pane?.title ?? null, agent.address);
+  const { label, labelKind } = chooseLabel(
+    agent.paneName ?? pane?.name ?? null,
+    null,
+    null,
+    title,
+    agent.address
+  );
+  const software = agent.app ?? agent.programName ?? null;
+  const id = `planet:${agent.address}`;
+  const body = {
+    id,
+    address: agent.address,
+    machineId,
+    machineName,
+    placedMachineId: machineId,
+    systemId: unassignedSystemIdOf(machineId),
+    systemName: "Unassigned",
+    ownSpaceName: null,
+    paneId: agent.pane ?? pane?.pane ?? null,
+    tabId: agent.tab ?? pane?.tab ?? null,
+    role: "planet",
+    parentId: null,
+    rootPlanetId: id,
+    label,
+    labelKind,
+    title,
+    software,
+    modelName: null,
+    modelSource: null,
+    modelSizeLabel: null,
+    sizeBand: "unknown",
+    account: null,
+    accountInferred: false,
+    status: agent.status,
+    sinceMs: agent.sinceMs,
+    sinceSource: agent.sinceMs !== null ? "agent" : null,
+    pinned: agent.pinned,
+    focused: agent.focused,
+    unreadCompletion: agent.status === "done",
+    currentTask: null,
+    lastAction: null,
+    lastActionAtMs: null,
+    blockedKind: null,
+    blockedRequest: null,
+    rateLabel: null,
+    intensity: null,
+    contextUsed: null,
+    contextCapacity: null,
+    cwd: pane?.cwd ?? null,
+    branch: pane?.branch ?? null,
+    workstationId: null,
+    cardKey: null,
+    cardNumber: null,
+    cardTitle: null,
+    factoryId: null,
+    moonIds: [],
+    processes: [],
+    history: []
+  };
+  return {
+    body,
+    parentAddress: null,
+    machineKey,
+    rawParent: null,
+    agentSpace: agent.space,
+    spaceLabel: null
+  };
+}
+
 // src/mods/spaces-plus/model/select/fleet.ts
 function summarizeBodies(bodies) {
   let working = 0;
@@ -3101,8 +3410,7 @@ function summarizeMachineAttentionUnavailable(machine, attentionQueue, index) {
   let counted = 0;
   let unavailableHostCount = 0;
   for (const item of attentionQueue) {
-    const placedMachineId = index.systemById.get(item.systemId)?.machineId ?? item.machineId;
-    if (placedMachineId !== machine.id) continue;
+    if (item.placedMachineId !== machine.id) continue;
     counted += 1;
     if (isHostUnavailable(item, index)) {
       unavailableHostCount += 1;
@@ -3168,11 +3476,13 @@ function scanEmphasis(scan, body, hasBlockedMoon) {
 // src/mods/spaces-plus/model/demo.ts
 function demoBody(partial) {
   return {
+    placedMachineId: partial.machineId,
     ownSpaceName: null,
     paneId: null,
     tabId: null,
     role: "planet",
     parentId: null,
+    rootPlanetId: partial.parentId ?? partial.id,
     labelKind: "role",
     title: null,
     software: null,
@@ -3622,6 +3932,22 @@ function buildDemoSnapshot(nowMs) {
       unavailableAttentionCount
     };
   });
+  const systemMachineIdBySystemId = new Map(systems.map((sys) => [sys.id, sys.machineId]));
+  const demoBodyById = new Map(bodies.map((body) => [body.id, body]));
+  for (const body of bodies) {
+    let rootPlanet = body;
+    while (rootPlanet.role === "moon" && rootPlanet.parentId !== null) {
+      const parent = demoBodyById.get(rootPlanet.parentId);
+      if (parent === void 0 || parent === rootPlanet) break;
+      rootPlanet = parent;
+    }
+    body.rootPlanetId = rootPlanet.id;
+    body.placedMachineId = resolvePlacedMachineId(
+      body.systemId,
+      rootPlanet.machineId,
+      systemMachineIdBySystemId
+    );
+  }
   const machines2 = machineSpecs.map((spec) => {
     const machineBodies = bodies.filter((body) => body.machineId === spec.id);
     const summary = summarizeBodies(machineBodies);
@@ -3730,6 +4056,7 @@ function buildDemoSnapshot(nowMs) {
       parentName: "Architect",
       machineId: "mach-orbital",
       machineName: "orbital-west",
+      placedMachineId: moonSchema.placedMachineId,
       systemId: "sys-nav",
       systemName: "Navigation Core",
       waitingSinceMs: mins(4),
@@ -5451,306 +5778,6 @@ function sameLiveInput(a, b) {
   return sameArray(a.machines, b.machines, sameMachine) && sameArray(a.spaces, b.spaces, sameSpace) && sameArray(a.agents, b.agents, sameAgent) && sameArray(a.panes, b.panes, samePane) && sameArray(a.terminals, b.terminals, sameTerminal);
 }
 
-// src/mods/spaces-plus/model/live/draft.ts
-var BARE_TERMINAL_ID_RE = /^t\d[0-9a-z]*$/i;
-var LOCAL_MACHINE_ID = "local:";
-var REMOTE_MACHINE_ID_PREFIX = "machine:";
-var SPACE_SYSTEM_ID_PREFIX = "sys:";
-var UNASSIGNED_SYSTEM_ID_PREFIX = "unassigned:";
-function machineKeyFromAddress(address) {
-  const slash = address.indexOf("/");
-  return slash > 0 ? address.slice(0, slash) : null;
-}
-function machineIdOf(machineKey) {
-  return machineKey === null ? LOCAL_MACHINE_ID : `${REMOTE_MACHINE_ID_PREFIX}${machineKey}`;
-}
-function machineLabelOf(machineKey) {
-  return machineKey === null ? "This computer" : machineKey;
-}
-function spaceSystemIdOf(spaceId) {
-  return `${SPACE_SYSTEM_ID_PREFIX}${spaceId}`;
-}
-function unassignedSystemIdOf(machineId) {
-  return `${UNASSIGNED_SYSTEM_ID_PREFIX}${machineId}`;
-}
-function cleanTerminalTitle(title, address) {
-  if (title === null) return null;
-  const trimmed = title.trim();
-  if (trimmed.length === 0) return null;
-  if (trimmed === address) return null;
-  const slash = address.indexOf("/");
-  const localPart = slash > 0 ? address.slice(slash + 1) : address;
-  if (trimmed === localPart) return null;
-  if (BARE_TERMINAL_ID_RE.test(trimmed)) return null;
-  return trimmed;
-}
-function chooseLabel(paneName, hcName, template, title, address) {
-  const explicitName = paneName ?? hcName;
-  if (explicitName !== null && explicitName.length > 0) {
-    return { label: explicitName, labelKind: "name" };
-  }
-  if (template !== null && template.length > 0) {
-    return { label: template, labelKind: "role" };
-  }
-  if (title !== null && title.length > 0) {
-    return { label: title, labelKind: "title" };
-  }
-  return { label: address, labelKind: "address" };
-}
-function extractModelFromArgv(argv) {
-  for (let i = 0; i < argv.length; i += 1) {
-    const arg = argv[i];
-    if (arg === void 0) continue;
-    if (arg === "--model") {
-      const next = argv[i + 1];
-      if (typeof next === "string") {
-        const trimmed = next.trim();
-        if (trimmed.length > 0 && !trimmed.startsWith("-")) {
-          return trimmed;
-        }
-      }
-    } else if (arg.startsWith("--model=")) {
-      const val = arg.slice("--model=".length).trim();
-      if (val.length > 0 && !val.startsWith("-")) {
-        return val;
-      }
-    }
-  }
-  return null;
-}
-function resolveParentAddress(childAddress, rawParent, candidates) {
-  if (rawParent === null || rawParent.length === 0) return null;
-  if (rawParent === childAddress) return null;
-  if (candidates.has(rawParent)) {
-    return rawParent;
-  }
-  if (!rawParent.includes("/")) {
-    const childMachine = machineKeyFromAddress(childAddress);
-    if (childMachine !== null) {
-      const qualified = `${childMachine}/${rawParent}`;
-      if (qualified !== childAddress && candidates.has(qualified)) {
-        return qualified;
-      }
-    }
-  }
-  return null;
-}
-function createsCycle(childAddress, candidateParent, bodyMap) {
-  const visited = /* @__PURE__ */ new Set([childAddress]);
-  let current = candidateParent;
-  while (current !== null) {
-    if (visited.has(current)) return true;
-    visited.add(current);
-    const node = bodyMap.get(current);
-    current = node?.parentAddress ?? null;
-  }
-  return false;
-}
-function resolveSpaceRef(machineKey, ref, spaceById) {
-  if (ref === null || ref.length === 0) return null;
-  if (ref.includes("/")) {
-    return spaceById.get(ref) ?? null;
-  }
-  if (machineKey !== null) {
-    const prefixed = spaceById.get(`${machineKey}/${ref}`);
-    if (prefixed !== void 0 && prefixed.machine === machineKey) {
-      return prefixed;
-    }
-    const unprefixed = spaceById.get(ref);
-    if (unprefixed !== void 0 && unprefixed.machine === machineKey) {
-      return unprefixed;
-    }
-    return null;
-  }
-  const localSpace = spaceById.get(ref);
-  return localSpace !== void 0 && localSpace.machine === null ? localSpace : null;
-}
-function resolveDirectSpaceFields(machineKey, agentSpace, spaceLabel, spaceById) {
-  return resolveSpaceRef(machineKey, agentSpace, spaceById) ?? resolveSpaceRef(machineKey, spaceLabel, spaceById);
-}
-function resolveInheritedSpace(address, spaceParentByAddress, directSpaceByAddress) {
-  const direct = directSpaceByAddress.get(address) ?? null;
-  if (direct !== null) return direct;
-  const visited = /* @__PURE__ */ new Set([address]);
-  let parentAddr = spaceParentByAddress.get(address) ?? null;
-  while (parentAddr !== null) {
-    if (visited.has(parentAddr)) break;
-    visited.add(parentAddr);
-    const ancestorSpace = directSpaceByAddress.get(parentAddr) ?? null;
-    if (ancestorSpace !== null) return ancestorSpace;
-    parentAddr = spaceParentByAddress.get(parentAddr) ?? null;
-  }
-  return null;
-}
-function connectionStateOf(rawMachine) {
-  if (rawMachine === void 0) return "unknown";
-  switch (rawMachine.layout) {
-    case "ready":
-      return "connected";
-    case "loading":
-      return "loading";
-    case "unavailable":
-      return "unavailable";
-  }
-}
-function createDraftFromTerminal(term, agent, pane) {
-  const termStatus = term.status;
-  if (termStatus === null) {
-    throw new Error("Expected terminal with non-null agent status");
-  }
-  const status = termStatus === "idle" && agent?.status === "done" ? "done" : termStatus;
-  const agentMatchesDisplayedStatus = agent === void 0 || agent.status === status || status === "done" && agent.status === "idle";
-  const machineKey = machineKeyFromAddress(term.address);
-  const machineId = machineIdOf(machineKey);
-  const machineName = machineLabelOf(machineKey);
-  const title = cleanTerminalTitle(term.title ?? agent?.title ?? pane?.title ?? null, term.address);
-  const { label, labelKind } = chooseLabel(
-    agent?.paneName ?? pane?.name ?? null,
-    term.name,
-    term.template,
-    title,
-    term.address
-  );
-  const software = term.app ?? agent?.app ?? term.programName ?? agent?.programName ?? null;
-  const launchModel = extractModelFromArgv(term.argv);
-  const foregroundModel = launchModel === null ? extractModelFromArgv(term.foregroundArgv) : null;
-  const modelName = launchModel ?? foregroundModel;
-  const modelSource = launchModel !== null ? "launch-command" : foregroundModel !== null ? "foreground-command" : null;
-  const agentSince = agentMatchesDisplayedStatus ? agent?.sinceMs ?? null : null;
-  const termSince = agentMatchesDisplayedStatus ? term.statusMs : null;
-  const sinceMs = agentSince ?? termSince;
-  const sinceSource = agentSince !== null ? "agent" : termSince !== null ? "terminal" : null;
-  const isBlocked = status === "blocked";
-  const statusMsg = term.statusMessage !== null && term.statusMessage.trim().length > 0 ? term.statusMessage.trim() : null;
-  const unreadCompletion = status !== "done" ? false : agent === void 0 ? null : agent.status === "done" ? true : agent.status === "idle" ? false : null;
-  const body = {
-    id: `planet:${term.address}`,
-    address: term.address,
-    machineId,
-    machineName,
-    systemId: unassignedSystemIdOf(machineId),
-    systemName: "Unassigned",
-    ownSpaceName: null,
-    paneId: agent?.pane ?? pane?.pane ?? null,
-    tabId: agent?.tab ?? pane?.tab ?? term.tabLabel ?? null,
-    role: "planet",
-    parentId: null,
-    label,
-    labelKind,
-    title,
-    software,
-    modelName,
-    modelSource,
-    modelSizeLabel: null,
-    sizeBand: "unknown",
-    account: null,
-    accountInferred: false,
-    status,
-    sinceMs,
-    sinceSource,
-    pinned: agent !== void 0 ? agent.pinned : null,
-    focused: agent?.focused ?? pane?.focused ?? null,
-    unreadCompletion,
-    currentTask: !isBlocked ? statusMsg : null,
-    lastAction: null,
-    lastActionAtMs: null,
-    blockedKind: isBlocked ? term.blockedKind : null,
-    blockedRequest: isBlocked ? statusMsg : null,
-    rateLabel: null,
-    intensity: null,
-    contextUsed: null,
-    contextCapacity: null,
-    cwd: term.foregroundCwd ?? pane?.cwd ?? term.cwd ?? null,
-    branch: pane?.branch ?? null,
-    workstationId: null,
-    cardKey: null,
-    cardNumber: null,
-    cardTitle: null,
-    factoryId: null,
-    moonIds: [],
-    processes: [],
-    history: []
-  };
-  return {
-    body,
-    parentAddress: null,
-    machineKey,
-    rawParent: term.parent,
-    agentSpace: agent?.space ?? null,
-    spaceLabel: term.spaceLabel
-  };
-}
-function createDraftFromAgentFallback(agent, pane) {
-  const machineKey = machineKeyFromAddress(agent.address);
-  const machineId = machineIdOf(machineKey);
-  const machineName = machineLabelOf(machineKey);
-  const title = cleanTerminalTitle(agent.title ?? pane?.title ?? null, agent.address);
-  const { label, labelKind } = chooseLabel(
-    agent.paneName ?? pane?.name ?? null,
-    null,
-    null,
-    title,
-    agent.address
-  );
-  const software = agent.app ?? agent.programName ?? null;
-  const body = {
-    id: `planet:${agent.address}`,
-    address: agent.address,
-    machineId,
-    machineName,
-    systemId: unassignedSystemIdOf(machineId),
-    systemName: "Unassigned",
-    ownSpaceName: null,
-    paneId: agent.pane ?? pane?.pane ?? null,
-    tabId: agent.tab ?? pane?.tab ?? null,
-    role: "planet",
-    parentId: null,
-    label,
-    labelKind,
-    title,
-    software,
-    modelName: null,
-    modelSource: null,
-    modelSizeLabel: null,
-    sizeBand: "unknown",
-    account: null,
-    accountInferred: false,
-    status: agent.status,
-    sinceMs: agent.sinceMs,
-    sinceSource: agent.sinceMs !== null ? "agent" : null,
-    pinned: agent.pinned,
-    focused: agent.focused,
-    unreadCompletion: agent.status === "done",
-    currentTask: null,
-    lastAction: null,
-    lastActionAtMs: null,
-    blockedKind: null,
-    blockedRequest: null,
-    rateLabel: null,
-    intensity: null,
-    contextUsed: null,
-    contextCapacity: null,
-    cwd: pane?.cwd ?? null,
-    branch: pane?.branch ?? null,
-    workstationId: null,
-    cardKey: null,
-    cardNumber: null,
-    cardTitle: null,
-    factoryId: null,
-    moonIds: [],
-    processes: [],
-    history: []
-  };
-  return {
-    body,
-    parentAddress: null,
-    machineKey,
-    rawParent: null,
-    agentSpace: agent.space,
-    spaceLabel: null
-  };
-}
-
 // src/mods/spaces-plus/model/live/snapshot.ts
 function buildLiveSnapshot(input, nowMs) {
   const paneByTerminal = /* @__PURE__ */ new Map();
@@ -5879,9 +5906,15 @@ function buildLiveSnapshot(input, nowMs) {
     }
     return current;
   };
+  const rootPlanetByBodyId = /* @__PURE__ */ new Map();
+  for (const body of allBodies) {
+    const rootPlanet = rootPlanetOf(body);
+    rootPlanetByBodyId.set(body.id, rootPlanet);
+    body.rootPlanetId = rootPlanet.id;
+  }
   const unassignedMachines = /* @__PURE__ */ new Set();
   for (const draft of bodyMap.values()) {
-    if (rootPlanetOf(draft.body) !== draft.body) continue;
+    if (rootPlanetByBodyId.get(draft.body.id) !== draft.body) continue;
     const resolvedSpace = resolveInheritedSpace(
       draft.body.address,
       spaceParentByAddress,
@@ -5898,7 +5931,7 @@ function buildLiveSnapshot(input, nowMs) {
     draft.body.ownSpaceName = null;
   }
   for (const draft of bodyMap.values()) {
-    const rootPlanet = rootPlanetOf(draft.body);
+    const rootPlanet = rootPlanetByBodyId.get(draft.body.id) ?? draft.body;
     if (rootPlanet === draft.body) continue;
     draft.body.systemId = rootPlanet.systemId;
     draft.body.systemName = rootPlanet.systemName;
@@ -5912,6 +5945,14 @@ function buildLiveSnapshot(input, nowMs) {
   for (const machineKey of unassignedMachines) {
     const mid = machineIdOf(machineKey);
     systemMachineIdBySystemId.set(unassignedSystemIdOf(mid), mid);
+  }
+  for (const body of allBodies) {
+    const rootPlanet = rootPlanetByBodyId.get(body.id) ?? body;
+    body.placedMachineId = resolvePlacedMachineId(
+      body.systemId,
+      rootPlanet.machineId,
+      systemMachineIdBySystemId
+    );
   }
   const systemCounts = /* @__PURE__ */ new Map();
   const machineCounts = /* @__PURE__ */ new Map();
@@ -5987,8 +6028,7 @@ function buildLiveSnapshot(input, nowMs) {
       if (hostUnavailable) {
         sc.unavailableAttentionCount += 1;
       }
-      const placedMachineId = systemMachineIdBySystemId.get(b.systemId) ?? b.machineId;
-      ensureMachineCounts(placedMachineId).attentionCount += 1;
+      ensureMachineCounts(b.placedMachineId).attentionCount += 1;
     }
   }
   const systems = input.spaces.map((space) => {
@@ -6083,6 +6123,7 @@ function buildLiveSnapshot(input, nowMs) {
       parentName: parent?.label ?? null,
       machineId: b.machineId,
       machineName: b.machineName,
+      placedMachineId: b.placedMachineId,
       systemId: b.systemId,
       systemName: b.systemName,
       waitingSinceMs: b.sinceMs,
@@ -7511,7 +7552,7 @@ function reduceNav(state, action, snapshot, index) {
     case "zoom-body": {
       const body = index.bodyById.get(action.bodyId);
       const systemId = body?.systemId ?? currentSystemId(state.camera);
-      const machineId = (systemId !== null ? index.systemById.get(systemId)?.machineId : void 0) ?? body?.machineId ?? currentMachineId(state.camera);
+      const machineId = body?.placedMachineId ?? (systemId !== null ? index.systemById.get(systemId)?.machineId : void 0) ?? currentMachineId(state.camera);
       const attentionExpanded = state.expandedLists.includes("attention");
       const attentionVisibleCount = attentionExpanded ? snapshot.attentionQueue.length : Math.min(snapshot.attentionQueue.length, MAX_ATTENTION_ITEMS);
       const attentionAnchor = state.selection.kind === "attention" ? action.attentionScrollAnchor ?? captureAttentionScrollAnchor(
@@ -7556,7 +7597,7 @@ function reduceNav(state, action, snapshot, index) {
       if (next === void 0) {
         return state;
       }
-      const nextMachineId = index.systemById.get(next.systemId)?.machineId ?? next.machineId;
+      const nextMachineId = next.placedMachineId;
       return {
         ...state,
         camera: {
@@ -8012,20 +8053,9 @@ function indexSnapshot(snapshot) {
   }
   const remoteHelpersByMachine = /* @__PURE__ */ new Map();
   for (const body of snapshot.bodies) {
-    let rootPlanet = body;
-    if (body.role === "moon" && body.parentId !== null) {
-      const visited = /* @__PURE__ */ new Set([body.id]);
-      while (rootPlanet.role === "moon" && rootPlanet.parentId !== null) {
-        if (visited.has(rootPlanet.parentId)) break;
-        visited.add(rootPlanet.parentId);
-        const parent = bodyById.get(rootPlanet.parentId);
-        if (parent === void 0) break;
-        rootPlanet = parent;
-      }
-    }
-    const placedSystem = systemById.get(body.systemId) ?? null;
-    const placedMachineId = placedSystem?.machineId ?? rootPlanet.machineId;
-    if (placedMachineId !== body.machineId) {
+    if (body.placedMachineId !== body.machineId) {
+      const placedSystem = systemById.get(body.systemId) ?? null;
+      const rootPlanet = bodyById.get(body.rootPlanetId) ?? body;
       const entry = { helper: body, planet: rootPlanet, system: placedSystem };
       const list = remoteHelpersByMachine.get(body.machineId);
       if (list !== void 0) {

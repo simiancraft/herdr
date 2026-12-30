@@ -214,8 +214,8 @@ function reduceNav(
       const body = index.bodyById.get(action.bodyId);
       const systemId = body?.systemId ?? currentSystemId(state.camera);
       const machineId =
+        body?.placedMachineId ??
         (systemId !== null ? index.systemById.get(systemId)?.machineId : undefined) ??
-        body?.machineId ??
         currentMachineId(state.camera);
       const attentionExpanded = state.expandedLists.includes('attention');
       const attentionVisibleCount = attentionExpanded
@@ -274,7 +274,7 @@ function reduceNav(
       if (next === undefined) {
         return state;
       }
-      const nextMachineId = index.systemById.get(next.systemId)?.machineId ?? next.machineId;
+      const nextMachineId = next.placedMachineId;
       return {
         ...state,
         camera: {

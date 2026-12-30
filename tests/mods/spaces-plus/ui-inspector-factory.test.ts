@@ -834,6 +834,43 @@ describe('Inspector and Factory views call-site pins (Review 9 step 6)', () => {
       lastKnownWorkingCount: 0,
     });
     expect(collectText(zeroAshRoot)).toContain('0 · Last known');
+
+    // G2 owed pin: machine inspector bodyCount includes moonCount (moons-only system reads 'quiet', NOT 'no agents', beside a 0-body system reading 'no agents')
+    const moonsOnlySys: System = {
+      id: 'sys-moons-only',
+      machineId: 'local:',
+      machineName: 'This computer',
+      name: 'MoonsOnly',
+      named: true,
+      unassigned: false,
+      folder: null,
+      branch: null,
+      active: false,
+      planetIds: [],
+      moonCount: 2,
+      liveWorkingCount: 0,
+      lastKnownWorkingCount: 0,
+      attentionCount: 0,
+      unavailableAttentionCount: 0,
+    };
+    const emptySys: System = {
+      ...moonsOnlySys,
+      id: 'sys-truly-empty',
+      name: 'TrulyEmpty',
+      moonCount: 0,
+    };
+    const moonsSnap: SpacesPlusSnapshot = {
+      ...snap,
+      systems: [...snap.systems, moonsOnlySys, emptySys],
+    };
+    const moonsRoot = renderMachineInspector(makeInspectorProps(moonsSnap), localMachine);
+    const moonsRow = findById(moonsRoot, 'insp-m-sys-sys-moons-only');
+    const emptyRow = findById(moonsRoot, 'insp-m-sys-sys-truly-empty');
+    expect(moonsRow).not.toBeNull();
+    expect(emptyRow).not.toBeNull();
+    expect(collectText(moonsRow as RecordedNode)).toContain('quiet');
+    expect(collectText(moonsRow as RecordedNode)).not.toContain('no agents');
+    expect(collectText(emptyRow as RecordedNode)).toContain('no agents');
   });
 
   test('X24: Workstation inspector marks unavailable-hosted associated agent badge as Last known', () => {

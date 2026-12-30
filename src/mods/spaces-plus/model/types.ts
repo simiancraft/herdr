@@ -51,6 +51,8 @@ export interface AttentionItem {
   parentName: string | null;
   machineId: string;
   machineName: string;
+  /** Canonical machine id of the system this request is placed in (copied from `Body.placedMachineId`). */
+  placedMachineId: string;
   systemId: string;
   systemName: string;
   waitingSinceMs: number | null;
@@ -98,6 +100,8 @@ export interface Body {
   address: string;
   machineId: string;
   machineName: string;
+  /** Canonical machine id of the system this body is placed in (derived once by the builder). */
+  placedMachineId: string;
   systemId: string;
   systemName: string;
   /** Helper's own reported Herdr space name when it differs from its root planet's system, or null. */
@@ -106,6 +110,8 @@ export interface Body {
   tabId: string | null;
   role: BodyRole;
   parentId: string | null;
+  /** Canonical body id of the root planet at the top of this body's parent chain (self for planets). */
+  rootPlanetId: string;
   /** Name, role, title, or address fallback. */
   label: string;
   labelKind: 'role' | 'name' | 'title' | 'address';
