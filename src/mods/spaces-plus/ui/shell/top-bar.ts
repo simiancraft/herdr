@@ -9,6 +9,7 @@ import type { ScanMode } from '../../model/types.ts';
 import { TOP_BAR_H } from '../layout.ts';
 import { SCAN_MODES, viewTitleFor } from '../meta.ts';
 import { toggleChip } from '../parts/button.ts';
+import { applyKeyboardFocusMark } from '../parts/focus.ts';
 import type { ShellProps } from './types.ts';
 
 function scanIconPath(scanId: ScanMode): string | null {
@@ -32,6 +33,7 @@ export function renderTopBar(props: ShellProps): NativeElement {
     canGoBack,
     handlers,
   } = props;
+  const focusedId = props.focusedMemberId ?? null;
   const machine = machineId !== null ? (index.machineById.get(machineId) ?? null) : null;
   const sys = systemId !== null ? (index.systemById.get(systemId) ?? null) : null;
   const planet = planetId !== null ? (index.bodyById.get(planetId) ?? null) : null;
@@ -76,32 +78,36 @@ export function renderTopBar(props: ShellProps): NativeElement {
           .min_w(0)
           .overflow_hidden()
           .child(
-            h_flex()
-              .id('top-back')
-              .flex_none()
-              .h(28)
-              .px(8)
-              .gap(5)
-              .items_center()
-              .border(1)
-              .border_color(t.hairline)
-              .text_size(12)
-              .text_color(canGoBack ? t.text : t.textDim)
-              .when(canGoBack, (el) =>
-                el
-                  .cursor_pointer()
-                  .hover((s) => s.bg(t.hoverBg).border_color(t.borderStrong))
-                  .on_click((_e, cx) => handlers.onBack(cx)),
-              )
-              .when(!canGoBack, (el) => el.opacity(0.4))
-              .child(
-                svg(ICONS.back)
-                  .size(15)
-                  .flex_none()
-                  .text_color(canGoBack ? t.text : t.textDim),
-              )
-              .tooltip('Back')
-              .when(!props.narrowWindow, (el) => el.child('Back')),
+            applyKeyboardFocusMark(
+              h_flex()
+                .id('top-back')
+                .flex_none()
+                .h(28)
+                .px(8)
+                .gap(5)
+                .items_center()
+                .border(1)
+                .border_color(t.hairline)
+                .text_size(12)
+                .text_color(canGoBack ? t.text : t.textDim)
+                .when(canGoBack, (el) =>
+                  el
+                    .cursor_pointer()
+                    .hover((s) => s.bg(t.hoverBg).border_color(t.borderStrong))
+                    .on_click((_e, cx) => handlers.onBack(cx)),
+                )
+                .when(!canGoBack, (el) => el.opacity(0.4))
+                .child(
+                  svg(ICONS.back)
+                    .size(15)
+                    .flex_none()
+                    .text_color(canGoBack ? t.text : t.textDim),
+                )
+                .tooltip('Back')
+                .when(!props.narrowWindow, (el) => el.child('Back')),
+              t,
+              focusedId === 'top-back',
+            ),
           )
           .child(
             div().flex_none().text_size(13).font_semibold().text_color(t.text).child(viewTitle),
@@ -127,40 +133,55 @@ export function renderTopBar(props: ShellProps): NativeElement {
                 .text_size(12)
                 .text_color(t.textMuted)
                 .child(
-                  div()
-                    .id('crumb-universe')
-                    .flex_none()
-                    .cursor_pointer()
-                    .hover((s) => s.text_color(t.text))
-                    .on_click((_e, cx) => handlers.onCrumbUniverse(cx))
-                    .child('All'),
+                  applyKeyboardFocusMark(
+                    div()
+                      .id('crumb-universe')
+                      .flex_none()
+                      .cursor_pointer()
+                      .hover((s) => s.text_color(t.text))
+                      .on_click((_e, cx) => handlers.onCrumbUniverse(cx))
+                      .child('All'),
+                    t,
+                    focusedId === 'crumb-universe',
+                    'link',
+                  ),
                 )
                 .when(machine !== null && scale !== 'all', (mEl) =>
                   mEl.child(div().flex_none().text_color(t.textDim).child('/')).child(
-                    div()
-                      .id('crumb-machine')
-                      .min_w(0)
-                      .truncate()
-                      .cursor_pointer()
-                      .hover((s) => s.text_color(t.text))
-                      .on_click((_e, cx) => {
-                        if (machine) handlers.onCrumbMachine(machine.id, cx);
-                      })
-                      .child(machine?.displayName ?? ''),
+                    applyKeyboardFocusMark(
+                      div()
+                        .id('crumb-machine')
+                        .min_w(0)
+                        .truncate()
+                        .cursor_pointer()
+                        .hover((s) => s.text_color(t.text))
+                        .on_click((_e, cx) => {
+                          if (machine) handlers.onCrumbMachine(machine.id, cx);
+                        })
+                        .child(machine?.displayName ?? ''),
+                      t,
+                      focusedId === 'crumb-machine',
+                      'link',
+                    ),
                   ),
                 )
                 .when(sys !== null && (scale === 'system' || scale === 'planet'), (sEl) =>
                   sEl.child(div().flex_none().text_color(t.textDim).child('/')).child(
-                    div()
-                      .id('crumb-system')
-                      .min_w(0)
-                      .truncate()
-                      .cursor_pointer()
-                      .hover((s) => s.text_color(t.text))
-                      .on_click((_e, cx) => {
-                        if (sys) handlers.onCrumbSystem(sys.id, cx);
-                      })
-                      .child(sys?.name ?? ''),
+                    applyKeyboardFocusMark(
+                      div()
+                        .id('crumb-system')
+                        .min_w(0)
+                        .truncate()
+                        .cursor_pointer()
+                        .hover((s) => s.text_color(t.text))
+                        .on_click((_e, cx) => {
+                          if (sys) handlers.onCrumbSystem(sys.id, cx);
+                        })
+                        .child(sys?.name ?? ''),
+                      t,
+                      focusedId === 'crumb-system',
+                      'link',
+                    ),
                   ),
                 )
                 .when(planet !== null && scale === 'planet', (pEl) =>
@@ -195,6 +216,7 @@ export function renderTopBar(props: ShellProps): NativeElement {
                     active: scan === s.id,
                     icon: scanIconPath(s.id),
                     compact: true,
+                    focused: focusedId === `scan-${s.id}`,
                     tooltip: cycleScans ? `Next scan · ${nextScan?.label ?? ''}` : s.legend,
                     onClick: (cx) =>
                       handlers.onSelectScan(cycleScans && nextScan ? nextScan.id : s.id, cx),
@@ -210,103 +232,123 @@ export function renderTopBar(props: ShellProps): NativeElement {
           .gap(8)
           .flex_none()
           .child(
-            h_flex()
-              .id('top-needs-you')
-              .w(props.narrowWindow ? 59 : 122)
-              .h(28)
-              .px(8)
-              .gap(6)
-              .items_center()
-              .justify_center()
-              .bg(needsCount > 0 ? t.blockedFill : t.panelBg)
-              .border(1)
-              .border_color(needsCount > 0 ? t.blocked : t.hairline)
-              .text_size(12)
-              .font_semibold()
-              .text_color(needsCount > 0 ? t.blocked : t.textMuted)
-              .cursor_pointer()
-              .tooltip('Distinct agents waiting on your input (oldest first)')
-              .hover((s) =>
-                s.bg(needsCount > 0 ? t.blockedFill : t.hoverBg).border_color(t.blocked),
-              )
-              .on_click((_e, cx) => handlers.onOpenNeedsYou(cx))
-              .child(
-                svg(ICONS.attention)
-                  .size(15)
-                  .flex_none()
-                  .text_color(needsCount > 0 ? t.blocked : t.textMuted),
-              )
-              .child(props.narrowWindow ? String(needsCount) : `Needs you ${needsCount}`),
+            applyKeyboardFocusMark(
+              h_flex()
+                .id('top-needs-you')
+                .w(props.narrowWindow ? 59 : 122)
+                .h(28)
+                .px(8)
+                .gap(6)
+                .items_center()
+                .justify_center()
+                .bg(needsCount > 0 ? t.blockedFill : t.panelBg)
+                .border(1)
+                .border_color(needsCount > 0 ? t.blocked : t.hairline)
+                .text_size(12)
+                .font_semibold()
+                .text_color(needsCount > 0 ? t.blocked : t.textMuted)
+                .cursor_pointer()
+                .tooltip('Distinct agents waiting on your input (oldest first)')
+                .hover((s) =>
+                  s.bg(needsCount > 0 ? t.blockedFill : t.hoverBg).border_color(t.blocked),
+                )
+                .on_click((_e, cx) => handlers.onOpenNeedsYou(cx))
+                .child(
+                  svg(ICONS.attention)
+                    .size(15)
+                    .flex_none()
+                    .text_color(needsCount > 0 ? t.blocked : t.textMuted),
+                )
+                .child(props.narrowWindow ? String(needsCount) : `Needs you ${needsCount}`),
+              t,
+              focusedId === 'top-needs-you',
+            ),
           )
           .child(
             snapshot.factories.length > 0
-              ? h_flex()
-                  .id('top-factory-decisions')
-                  .w(props.narrowWindow ? 62 : 118)
-                  .h(28)
-                  .px(8)
-                  .gap(5)
-                  .items_center()
-                  .justify_center()
-                  .bg(decisionCount > 0 ? t.decisionFill : t.panelBg)
-                  .border(1)
-                  .border_color(decisionCount > 0 ? t.decision : t.hairline)
-                  .text_size(11.5)
-                  .text_color(decisionCount > 0 ? t.decision : t.textDim)
-                  .cursor_pointer()
-                  .tooltip('Factory cards awaiting decision (kept separate from live agent alerts)')
-                  .hover((s) => s.bg(t.hoverBg).border_color(t.decision))
-                  .on_click((_e, cx) => handlers.onOpenFactoryDecisions(cx))
-                  .child(
-                    svg(ICONS.factory)
-                      .size(14)
-                      .flex_none()
-                      .text_color(decisionCount > 0 ? t.decision : t.textDim),
-                  )
-                  .child(props.narrowWindow ? String(decisionCount) : `Decisions ${decisionCount}`)
+              ? applyKeyboardFocusMark(
+                  h_flex()
+                    .id('top-factory-decisions')
+                    .w(props.narrowWindow ? 62 : 118)
+                    .h(28)
+                    .px(8)
+                    .gap(5)
+                    .items_center()
+                    .justify_center()
+                    .bg(decisionCount > 0 ? t.decisionFill : t.panelBg)
+                    .border(1)
+                    .border_color(decisionCount > 0 ? t.decision : t.hairline)
+                    .text_size(11.5)
+                    .text_color(decisionCount > 0 ? t.decision : t.textDim)
+                    .cursor_pointer()
+                    .tooltip(
+                      'Factory cards awaiting decision (kept separate from live agent alerts)',
+                    )
+                    .hover((s) => s.bg(t.hoverBg).border_color(t.decision))
+                    .on_click((_e, cx) => handlers.onOpenFactoryDecisions(cx))
+                    .child(
+                      svg(ICONS.factory)
+                        .size(14)
+                        .flex_none()
+                        .text_color(decisionCount > 0 ? t.decision : t.textDim),
+                    )
+                    .child(
+                      props.narrowWindow ? String(decisionCount) : `Decisions ${decisionCount}`,
+                    ),
+                  t,
+                  focusedId === 'top-factory-decisions',
+                )
               : div()
                   .w(props.narrowWindow ? 62 : 118)
                   .h(28)
                   .flex_none(),
           )
           .child(
-            h_flex()
-              .id('top-demo-toggle')
-              .w(66)
-              .h(28)
-              .items_center()
-              .justify_center()
-              .bg(props.modePresentation.modeToggleActive ? t.cyanFill : t.panelBg)
-              .border(1)
-              .border_color(props.modePresentation.modeToggleActive ? t.cyan : t.hairline)
-              .text_size(11.5)
-              .font_semibold()
-              .text_color(props.modePresentation.modeToggleActive ? t.cyan : t.textMuted)
-              .cursor_pointer()
-              .tooltip('Switch between live Herdr data and private-free synthetic demo')
-              .hover((s) =>
-                props.modePresentation.modeToggleActive
-                  ? s.bg(t.cyanFill)
-                  : s.bg(t.hoverBg).border_color(t.borderStrong).text_color(t.text),
-              )
-              .on_click((_e, cx) => handlers.onToggleDemo(cx))
-              .child(props.modePresentation.modeBadgeLabel),
-          )
-          .when(props.isOverlay, (el) =>
-            el.child(
+            applyKeyboardFocusMark(
               h_flex()
-                .id('top-close-overlay')
-                .w(28)
+                .id('top-demo-toggle')
+                .w(66)
                 .h(28)
                 .items_center()
                 .justify_center()
+                .bg(props.modePresentation.modeToggleActive ? t.cyanFill : t.panelBg)
                 .border(1)
-                .border_color(t.hairline)
+                .border_color(props.modePresentation.modeToggleActive ? t.cyan : t.hairline)
+                .text_size(11.5)
+                .font_semibold()
+                .text_color(props.modePresentation.modeToggleActive ? t.cyan : t.textMuted)
                 .cursor_pointer()
-                .tooltip('Close Spaces Plus overlay (Esc)')
-                .hover((s) => s.bg(t.hoverBg).border_color(t.borderStrong))
-                .on_click((_e, cx) => handlers.onCloseOverlay(cx))
-                .child(svg(ICONS.close).size(15).flex_none().text_color(t.textMuted)),
+                .tooltip('Switch between live Herdr data and private-free synthetic demo')
+                .hover((s) =>
+                  props.modePresentation.modeToggleActive
+                    ? s.bg(t.cyanFill)
+                    : s.bg(t.hoverBg).border_color(t.borderStrong).text_color(t.text),
+                )
+                .on_click((_e, cx) => handlers.onToggleDemo(cx))
+                .child(props.modePresentation.modeBadgeLabel),
+              t,
+              focusedId === 'top-demo-toggle',
+            ),
+          )
+          .when(props.isOverlay, (el) =>
+            el.child(
+              applyKeyboardFocusMark(
+                h_flex()
+                  .id('top-close-overlay')
+                  .w(28)
+                  .h(28)
+                  .items_center()
+                  .justify_center()
+                  .border(1)
+                  .border_color(t.hairline)
+                  .cursor_pointer()
+                  .tooltip('Close Spaces Plus overlay (Esc)')
+                  .hover((s) => s.bg(t.hoverBg).border_color(t.borderStrong))
+                  .on_click((_e, cx) => handlers.onCloseOverlay(cx))
+                  .child(svg(ICONS.close).size(15).flex_none().text_color(t.textMuted)),
+                t,
+                focusedId === 'top-close-overlay',
+              ),
             ),
           ),
       )

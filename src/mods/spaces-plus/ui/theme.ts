@@ -80,6 +80,9 @@ export interface UiTokens {
   kindRefactor: Color;
   /** High context window usage (>= 85%) accent, distinct from agent attention. */
   contextFull: Color;
+  /** Keyboard focus 2 px warm-white inset frame (#FFF7D8) and 1 px dark separator. */
+  focusRing: Color;
+  focusSep: Color;
 }
 
 function asHex(value: string | undefined, fallback: Color): Color {
@@ -168,6 +171,8 @@ export function uiTokens(): UiTokens {
     familyFill: withAlpha(familyHighlight, '26'),
     kindRefactor,
     contextFull,
+    focusRing: '#fff7d8',
+    focusSep: '#060913',
   };
   return cachedTokens;
 }

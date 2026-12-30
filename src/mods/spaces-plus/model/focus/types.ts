@@ -1,0 +1,125 @@
+/**
+ * Canonical pure types for Spaces Plus keyboard navigation (Focus Path + Stops).
+ * Imports ONLY canonical model types from `../types.ts` (zero `io/` or `ui/` imports).
+ */
+
+import type { ScanMode, TopTab } from '../types.ts';
+
+type FocusScope = 'shell' | 'narrow-inspector' | 'board-settings';
+
+type FocusOrientation = 'single' | 'horizontal' | 'vertical' | 'grid' | 'input';
+
+export type FocusStopId =
+  | 'shell:tabs'
+  | 'shell:needs-you'
+  | 'shell:decisions'
+  | 'shell:mode'
+  | 'shell:close-overlay'
+  | 'shell:back-crumbs'
+  | 'shell:scans'
+  | 'shell:rail-actions'
+  | 'canvas:agents-roster'
+  | 'shell:notice'
+  | 'shell:return-to-live'
+  | 'shell:footer-events'
+  | 'shell:motion';
+
+/** Stable element/entity identifier (never a positional array index). */
+export type FocusMemberId = string;
+
+export type FocusTarget =
+  | { readonly kind: 'tab'; readonly tab: TopTab }
+  | { readonly kind: 'needs-you' }
+  | { readonly kind: 'decisions' }
+  | { readonly kind: 'toggle-demo' }
+  | { readonly kind: 'close-overlay' }
+  | { readonly kind: 'back' }
+  | { readonly kind: 'crumb-all' }
+  | { readonly kind: 'crumb-machine'; readonly machineId: string }
+  | { readonly kind: 'crumb-system'; readonly systemId: string }
+  | { readonly kind: 'scan'; readonly scan: ScanMode }
+  | { readonly kind: 'peer-step'; readonly delta: -1 | 1 }
+  | { readonly kind: 'select-factory'; readonly factoryId: string }
+  | { readonly kind: 'body'; readonly bodyId: string }
+  | { readonly kind: 'notice-dismiss' }
+  | { readonly kind: 'return-to-live' }
+  | { readonly kind: 'replay-event'; readonly eventId: string }
+  | { readonly kind: 'motion' };
+
+export interface FocusMember {
+  /** Exact DOM/recorded element id in the rendered tree (or virtual-list item key for Agents rows). */
+  readonly id: FocusMemberId;
+  readonly target: FocusTarget;
+  /** Optional 2D grid coordinates for `orientation: 'grid'` stops. */
+  readonly grid?: { readonly col: number; readonly row: number };
+  /** Disabled controls stay focusable to expose their reason, but never activate. */
+  readonly disabled?: boolean;
+  /** Full hint/tooltip text exposed on keyboard focus (null when none). */
+  readonly hint: string | null;
+  /** Optional scroll item index for reveal-on-focus in virtualized or scrollable lists. */
+  readonly scrollIndex?: number;
+}
+
+export interface FocusStop {
+  readonly id: FocusStopId;
+  readonly orientation: FocusOrientation;
+  readonly members: readonly FocusMember[];
+  /** Number of visible rows per page for PageUp / PageDown movement on long lists. */
+  readonly pageSize?: number;
+}
+
+export interface FocusPath {
+  readonly scope: FocusScope;
+  /** True for temporary overlays and covering panels; false lets docked maps exit to Herdr. */
+  readonly wrapAtEnds: boolean;
+  readonly stops: readonly FocusStop[];
+}
+
+interface FocusInvoker {
+  readonly stopId: FocusStopId;
+  readonly memberId: FocusMemberId;
+}
+
+/**
+ * Keyboard focus state kept beside `NavState` (separate from `selection` and `history`).
+ * Uses `ReadonlyMap` (never `Record<string, ...>`) because member/stop keys may derive from outside IDs.
+ */
+export interface FocusState {
+  readonly visible: boolean;
+  readonly activeStopId: FocusStopId | null;
+  readonly activeMemberId: FocusMemberId | null;
+  readonly rememberedByStop: ReadonlyMap<FocusStopId, FocusMemberId>;
+  readonly lastOrderByStop: ReadonlyMap<FocusStopId, readonly FocusMemberId[]>;
+  readonly invokerStack: readonly FocusInvoker[];
+  readonly hintDismissedFor: FocusMemberId | null;
+}
+
+export type FocusAction =
+  | { readonly type: 'enter-keyboard'; readonly defaultTab: TopTab }
+  | { readonly type: 'tab-next' }
+  | { readonly type: 'tab-prev' }
+  | { readonly type: 'arrow'; readonly direction: 'up' | 'down' | 'left' | 'right' }
+  | { readonly type: 'home' }
+  | { readonly type: 'end' }
+  | { readonly type: 'page'; readonly direction: 'up' | 'down' }
+  | { readonly type: 'activate'; readonly isHeld: boolean }
+  | { readonly type: 'escape-hint' }
+  | {
+      readonly type: 'pointer-adopt';
+      readonly stopId: FocusStopId;
+      readonly memberId: FocusMemberId;
+    }
+  | { readonly type: 'hide-mark' }
+  | { readonly type: 'sync-tab'; readonly tab: TopTab }
+  | { readonly type: 'reconcile' };
+
+export type FocusEffect =
+  | { readonly kind: 'none' }
+  | { readonly kind: 'leave-host'; readonly direction: 'next' | 'prev' }
+  | { readonly kind: 'activate'; readonly target: FocusTarget }
+  | { readonly kind: 'reveal'; readonly stopId: FocusStopId; readonly scrollIndex: number };
+
+export interface FocusReduceResult {
+  readonly state: FocusState;
+  readonly effect: FocusEffect;
+}

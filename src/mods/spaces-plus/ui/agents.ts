@@ -1,3 +1,4 @@
+import type { VirtualListScrollHandle } from 'gpui-base';
 import { h_flex, Scrollbar, v_flex, v_virtual_list } from 'gpui-base';
 import type { Context, NativeElement } from 'gpui-kit';
 import { div, svg } from 'gpui-kit';
@@ -18,6 +19,7 @@ import { countAgentsSummary } from '../model/select/snapshot-index.ts';
 import type { Body, SelectionTarget, System } from '../model/types.ts';
 import { contextMeter, statusBadge } from './parts/badge.ts';
 import { hairlineH, sectionEyebrow } from './parts/chrome.ts';
+import { applyKeyboardFocusMark } from './parts/focus.ts';
 import type { UiTokens } from './theme.ts';
 
 type AgentRowLayout = 'card' | 'row';
@@ -36,6 +38,8 @@ interface AgentsTabProps {
   t: UiTokens;
   index: SnapshotIndex;
   selection: SelectionTarget;
+  focusedBodyId?: string | null;
+  scrollHandle?: VirtualListScrollHandle | null;
   nowMs: number;
   handlers: AgentsTabHandlers;
   canvasWidth: number;
@@ -48,6 +52,7 @@ interface AgentRowProps {
   placedSystem: System | null;
   hostUnavailable: boolean;
   selection: SelectionTarget;
+  focused: boolean;
   nowMs: number;
   layout: AgentRowLayout;
   showContextCol: boolean;
@@ -60,6 +65,7 @@ function renderAgentRow(props: AgentRowProps): NativeElement {
     placedSystem,
     hostUnavailable,
     selection,
+    focused,
     nowMs,
     layout,
     showContextCol,
@@ -155,51 +161,65 @@ function renderAgentRow(props: AgentRowProps): NativeElement {
     .child(nowCell.text);
 
   if (isCard) {
-    return row.child(
-      v_flex()
-        .w_full()
-        .gap(5)
-        .child(h_flex().w_full().items_center().gap(8).child(name).child(badge))
-        .child(now),
+    return applyKeyboardFocusMark(
+      row.child(
+        v_flex()
+          .w_full()
+          .gap(5)
+          .child(h_flex().w_full().items_center().gap(8).child(name).child(badge))
+          .child(now),
+      ),
+      t,
+      focused,
+      'row',
     );
   }
 
-  return row
-    .child(name)
-    .child(
-      v_flex()
-        .id(`agent-loc-wide-${p.id}`)
-        .w(160)
-        .min_w(0)
-        .gap(2)
-        .tooltip(loc.inline)
-        .child(div().text_size(12.5).text_color(t.textMuted).truncate().child(loc.placedSystemName))
-        .child(
+  return applyKeyboardFocusMark(
+    row
+      .child(name)
+      .child(
+        v_flex()
+          .id(`agent-loc-wide-${p.id}`)
+          .w(160)
+          .min_w(0)
+          .gap(2)
+          .tooltip(loc.inline)
+          .child(
+            div().text_size(12.5).text_color(t.textMuted).truncate().child(loc.placedSystemName),
+          )
+          .child(
+            div()
+              .text_size(11.5)
+              .text_color(t.textDim)
+              .truncate()
+              .child(
+                loc.separateHostMachine !== null
+                  ? `${loc.placedMachineName} · host: ${loc.separateHostMachine}`
+                  : loc.placedMachineName,
+              ),
+          ),
+      )
+      .child(badge)
+      .when(showContextCol, (el) =>
+        el.child(
           div()
-            .text_size(11.5)
-            .text_color(t.textDim)
-            .truncate()
-            .child(
-              loc.separateHostMachine !== null
-                ? `${loc.placedMachineName} · host: ${loc.separateHostMachine}`
-                : loc.placedMachineName,
-            ),
+            .w(130)
+            .child(contextMeter(t, p.contextUsed, p.contextCapacity, true)),
         ),
-    )
-    .child(badge)
-    .when(showContextCol, (el) =>
-      el.child(
-        div()
-          .w(130)
-          .child(contextMeter(t, p.contextUsed, p.contextCapacity, true)),
-      ),
-    )
-    .child(now);
+      )
+      .child(now),
+    t,
+    focused,
+    'row',
+  );
 }
 
 /** Virtualized Agents priority table (pinned first, then blocked > error > working > unseen/unreported done > seen done/idle > unknown). */
 export function renderAgentsTab(props: AgentsTabProps): NativeElement {
   const { t, index, selection, nowMs, handlers, canvasWidth, canvasHeight } = props;
+  const focusedBodyId = props.focusedBodyId ?? null;
+  const scrollHandle = props.scrollHandle ?? null;
   const layout: AgentRowLayout = canvasWidth < AGENTS_COMPACT_BREAKPOINT_W ? 'card' : 'row';
   const compact = layout === 'card';
   const rowHeight = AGENT_ROW_HEIGHT[layout];
@@ -267,27 +287,34 @@ export function renderAgentsTab(props: AgentsTabProps): NativeElement {
                 .w_full()
                 .h(listHeight)
                 .child(
-                  v_virtual_list(
-                    'agents-list',
-                    sorted.length,
-                    rowHeight,
-                    (idx) => sorted[idx]?.id ?? String(idx),
-                    (range) =>
-                      sorted.slice(range.start, range.end).map((p) =>
-                        renderAgentRow({
-                          t,
-                          body: p,
-                          placedSystem: index.systemById.get(p.systemId) ?? null,
-                          hostUnavailable: isHostUnavailable(p, index),
-                          selection,
-                          nowMs,
-                          layout,
-                          showContextCol,
-                        }),
-                      ),
-                  )
-                    .size_full()
-                    .on_item_click((bodyId, cx) => handlers.onClickAgentRow(bodyId, cx)),
+                  (() => {
+                    const list = v_virtual_list(
+                      'agents-list',
+                      sorted.length,
+                      rowHeight,
+                      (idx) => sorted[idx]?.id ?? String(idx),
+                      (range) =>
+                        sorted.slice(range.start, range.end).map((p) =>
+                          renderAgentRow({
+                            t,
+                            body: p,
+                            placedSystem: index.systemById.get(p.systemId) ?? null,
+                            hostUnavailable: isHostUnavailable(p, index),
+                            selection,
+                            focused: focusedBodyId === p.id,
+                            nowMs,
+                            layout,
+                            showContextCol,
+                          }),
+                        ),
+                    )
+                      .size_full()
+                      .on_item_click((bodyId, cx) => handlers.onClickAgentRow(bodyId, cx));
+                    if (scrollHandle !== null) {
+                      list.track_scroll(scrollHandle);
+                    }
+                    return list;
+                  })(),
                 )
                 .child(Scrollbar.vertical('agents-list').absolute().inset_0())
             : div().p(18).text_size(13.5).text_color(t.textMuted).child('No live agents detected.'),

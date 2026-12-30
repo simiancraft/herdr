@@ -65,6 +65,7 @@ interface WorkspaceZones {
   canvasZone: NativeElement;
   inspectorZone: NativeElement | null;
   actionNoticeZone: NativeElement | null;
+  focusHintZone?: NativeElement | null;
   bottomBarZone: NativeElement;
   onInspectorMouseDown?: (event: MouseButtonEvent, cx: Context) => void;
 }
@@ -72,6 +73,55 @@ interface WorkspaceZones {
 /** Named-zone shell layout: sky backdrop, top bar, rail + canvas + inspector row, bottom bar. */
 export function workspaceLayout(zones: WorkspaceZones): NativeElement {
   const { t, narrowWindow, inspectorZone } = zones;
+  const outerStack = v_flex()
+    .relative()
+    .size_full()
+    .child(zones.topBarZone)
+    .child(
+      h_flex()
+        .w_full()
+        .flex_1()
+        .min_h(0)
+        .items_stretch()
+        .relative()
+        .child(zones.railZone)
+        .child(v_flex().flex_1().min_w(0).h_full().child(zones.canvasZone))
+        .when(inspectorZone !== null, (el) =>
+          inspectorZone
+            ? el.child(
+                narrowWindow
+                  ? div()
+                      .id('narrow-inspector-overlay')
+                      .absolute()
+                      .top(0)
+                      .bottom(0)
+                      .right(0)
+                      .w(INSPECTOR_W)
+                      .bg(t.panelDenseBg)
+                      .on_mouse_down('left', (e, cx) => {
+                        zones.onInspectorMouseDown?.(e, cx);
+                        cx.stop_propagation();
+                      })
+                      .on_mouse_down('right', stopPointer)
+                      .on_mouse_down('middle', stopPointer)
+                      .on_mouse_up('left', stopPointer)
+                      .on_mouse_up('right', stopPointer)
+                      .on_mouse_up('middle', stopPointer)
+                      .on_click(stopPointer)
+                      .on_scroll_wheel(stopPointer)
+                      .child(inspectorZone)
+                  : inspectorZone,
+              )
+            : el,
+        ),
+    )
+    .when(zones.actionNoticeZone !== null, (el) =>
+      zones.actionNoticeZone ? el.child(zones.actionNoticeZone) : el,
+    );
+  if (zones.focusHintZone) {
+    outerStack.child(zones.focusHintZone);
+  }
+  outerStack.child(zones.bottomBarZone);
   return div()
     .relative()
     .size_full()
@@ -81,52 +131,5 @@ export function workspaceLayout(zones: WorkspaceZones): NativeElement {
     .border_color(t.borderStrong)
     .child(zones.skyZone)
     .child(div().absolute().inset_0().bg(t.skyVignette))
-    .child(
-      v_flex()
-        .relative()
-        .size_full()
-        .child(zones.topBarZone)
-        .child(
-          h_flex()
-            .w_full()
-            .flex_1()
-            .min_h(0)
-            .items_stretch()
-            .relative()
-            .child(zones.railZone)
-            .child(v_flex().flex_1().min_w(0).h_full().child(zones.canvasZone))
-            .when(inspectorZone !== null, (el) =>
-              inspectorZone
-                ? el.child(
-                    narrowWindow
-                      ? div()
-                          .id('narrow-inspector-overlay')
-                          .absolute()
-                          .top(0)
-                          .bottom(0)
-                          .right(0)
-                          .w(INSPECTOR_W)
-                          .bg(t.panelDenseBg)
-                          .on_mouse_down('left', (e, cx) => {
-                            zones.onInspectorMouseDown?.(e, cx);
-                            cx.stop_propagation();
-                          })
-                          .on_mouse_down('right', stopPointer)
-                          .on_mouse_down('middle', stopPointer)
-                          .on_mouse_up('left', stopPointer)
-                          .on_mouse_up('right', stopPointer)
-                          .on_mouse_up('middle', stopPointer)
-                          .on_click(stopPointer)
-                          .on_scroll_wheel(stopPointer)
-                          .child(inspectorZone)
-                      : inspectorZone,
-                  )
-                : el,
-            ),
-        )
-        .when(zones.actionNoticeZone !== null, (el) =>
-          zones.actionNoticeZone ? el.child(zones.actionNoticeZone) : el,
-        )
-        .child(zones.bottomBarZone),
-    );
+    .child(outerStack);
 }
