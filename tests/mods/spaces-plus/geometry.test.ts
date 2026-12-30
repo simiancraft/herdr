@@ -495,5 +495,30 @@ describe('model/geometry layoutFactoryDiagram', () => {
       width: 0.9,
       height: 0.9,
     });
+    expect(computeAssistOverlaySize({ width: 650, height: 0 })).toEqual({
+      width: 0.9,
+      height: 0.9,
+    });
+    expect(computeAssistOverlaySize({ width: -10, height: 600 })).toEqual({
+      width: 0.9,
+      height: 0.9,
+    });
+    // Review 9 row 14: non-finite width or height sends BOTH dimensions to the 0.9 share
+    expect(computeAssistOverlaySize({ width: Number.NaN, height: 600 })).toEqual({
+      width: 0.9,
+      height: 0.9,
+    });
+    expect(computeAssistOverlaySize({ width: 650, height: Number.NaN })).toEqual({
+      width: 0.9,
+      height: 0.9,
+    });
+    expect(computeAssistOverlaySize({ width: Number.POSITIVE_INFINITY, height: 600 })).toEqual({
+      width: 0.9,
+      height: 0.9,
+    });
+    expect(computeAssistOverlaySize({ width: 650, height: Number.POSITIVE_INFINITY })).toEqual({
+      width: 0.9,
+      height: 0.9,
+    });
   });
 });

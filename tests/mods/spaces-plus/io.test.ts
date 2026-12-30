@@ -1029,6 +1029,42 @@ describe('cache', () => {
     // 4. Unreadable prior board-config.json on load and on replacement save:
     const loadedConfig = await loadBoardConfigDetailed(honestCasUnreadableDeps);
     expect(loadedConfig).toEqual({ config: null, unreadable: true });
+
+    // Review 9 step 5 (rows 16, 17, 18): absent, corrupt JSON, and schema-invalid JSON
+    // board-config.json are NOT unreadable (only a thrown readTextFile sets unreadable: true).
+    const absentStore = makeMemoryCache();
+    expect(await loadBoardConfigDetailed(absentStore.deps)).toEqual({
+      config: null,
+      unreadable: false,
+    });
+    const corruptConfigStore = makeMemoryCache({ [BOARD_CONFIG_PATH]: '{broken-json' });
+    expect(await loadBoardConfigDetailed(corruptConfigStore.deps)).toEqual({
+      config: null,
+      unreadable: false,
+    });
+    const schemaInvalidConfigStore = makeMemoryCache({
+      [BOARD_CONFIG_PATH]: JSON.stringify({
+        version: BOARD_CONFIG_VERSION,
+        url: '',
+        machine: null,
+      }),
+    });
+    expect(await loadBoardConfigDetailed(schemaInvalidConfigStore.deps)).toEqual({
+      config: null,
+      unreadable: false,
+    });
+    const validConfigStore = makeMemoryCache({
+      [BOARD_CONFIG_PATH]: JSON.stringify({
+        version: BOARD_CONFIG_VERSION,
+        url: boardUrl,
+        machine: 'desk',
+      }),
+    });
+    expect(await loadBoardConfigDetailed(validConfigStore.deps)).toEqual({
+      config: { url: boardUrl, machine: 'desk' },
+      unreadable: false,
+    });
+
     expect(formatUnreadableConfigNotice()).toBe(
       'Cannot read data/spaces-plus/board-config.json in your Herdr home. Move it aside, then save your settings again.',
     );

@@ -50,7 +50,8 @@ function importSpecifiers(source: string): string[] {
     const spec = match[1];
     if (spec !== undefined) specs.push(spec);
   }
-  const dynamicRegex = /\bimport\s*\(\s*['"`]([^'"`${}]+)['"`]\s*\)/g;
+  const dynamicRegex =
+    /\bimport\s*\((?:\s|\/\*[\s\S]*?\*\/|\/\/[^\n]*\n)*['"`]([^'"`${}]+)['"`](?:\s|\/\*[\s\S]*?\*\/|\/\/[^\n]*\n)*(?:,|\))/g;
   for (const match of source.matchAll(dynamicRegex)) {
     const spec = match[1];
     if (spec !== undefined) specs.push(spec);
@@ -115,14 +116,35 @@ describe('Spaces Plus architecture boundaries', () => {
     expect(modelOffenders).toEqual([]);
   });
 
-  test('importSpecifiers catches static, side-effect, and dynamic import() expressions (Review 8 gap 13)', () => {
+  test('importSpecifiers catches static, side-effect, and dynamic import() forms including comments, multiline trailing commas, and options args (Review 8 gap 13 & Review 9 forms 1-3)', () => {
+    // Forms 1-3 (inline/line comments, multiline + trailing comma, second options argument) are
+    // plain static specifiers caught here. Forms 4-5 (computed string concatenation like
+    // `import('../io/' + 'props.ts')` and variable specifiers like `import(p)`) are beyond a
+    // static text scan.
     expect(
       importSpecifiers(`
         import { foo } from '../io/props.ts';
         import '../io/cache.ts';
-        const lazy = () => import('../io/github.ts');
+        const lazy1 = () => import('../io/github.ts');
+        const lazy2 = () => import(/* note */ '../io/props.ts');
+        const lazy3 = () => import(
+          '../io/herdr.ts',
+        );
+        const lazy4 = () => import('../io/commands.ts', { with: { type: 'x' } });
+        const lazy5 = () => import(
+          // line comment
+          '../io/factory-loader.ts'
+        );
       `),
-    ).toEqual(['../io/props.ts', '../io/cache.ts', '../io/github.ts']);
+    ).toEqual([
+      '../io/props.ts',
+      '../io/cache.ts',
+      '../io/github.ts',
+      '../io/props.ts',
+      '../io/herdr.ts',
+      '../io/commands.ts',
+      '../io/factory-loader.ts',
+    ]);
   });
 
   test('no inline hex color literals outside ui/theme.ts', () => {
