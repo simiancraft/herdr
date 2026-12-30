@@ -2,7 +2,10 @@ import { h_flex } from 'gpui-base';
 import type { Context, NativeElement } from 'gpui-kit';
 import { div, image, svg } from 'gpui-kit';
 import { ART, planetArtPath, planetThumbPath, stableHash } from '../../model/assets.ts';
-import { formatHelperSubtreeTooltip } from '../../model/format/agent.ts';
+import {
+  formatHelperSubtreeTooltip,
+  formatMoonSatelliteTooltip,
+} from '../../model/format/agent.ts';
 import { formatAttentionBadge } from '../../model/format/fleet.ts';
 import { formatCountNoun } from '../../model/format/grammar.ts';
 import {
@@ -25,6 +28,7 @@ export function planetVisual(
     blockedMoons: readonly Body[];
     blockedMoonsLastKnown?: boolean;
     isMoonWaiting: (moon: Body) => boolean;
+    moonWaitingCount?: (moon: Body) => number;
     moons?: readonly Body[];
     totalMoons: number;
     directMoons?: number;
@@ -151,7 +155,13 @@ export function planetVisual(
         .border_color(moonSelected ? t.cyan : t.transparent)
         .cursor_pointer()
         .hover((s) => s.border_color(t.cyan).bg(t.hoverBg))
-        .tooltip(`${moon.label} · ${STATUS_META[moon.status].label}`)
+        .tooltip(
+          formatMoonSatelliteTooltip(
+            moon.label,
+            STATUS_META[moon.status].label,
+            options.moonWaitingCount?.(moon) ?? 0,
+          ),
+        )
         .on_click((_, cx) => {
           cx.stop_propagation();
           options.onSelectMoon?.(moon.id, cx);

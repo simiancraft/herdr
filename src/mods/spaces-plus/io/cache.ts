@@ -5,6 +5,8 @@
  */
 
 import { appHome, checking, readTextFile, writeTextFile } from 'herdr';
+import { BURNDOWN_BLUEPRINT } from '../model/blueprint.data.ts';
+import { formatBlueprintVersion } from '../model/factory/snapshot.ts';
 import { isValidEpochMs } from '../model/time.ts';
 import type {
   Card,
@@ -39,6 +41,8 @@ export interface CacheDeps {
   writeTextFile?: (path: string, text: string, expected: string | null) => Promise<null>;
   /** Optional byte-limit override for tests (defaults to `MAX_CACHE_BYTES`, Herdr's 1 MiB read limit). */
   maxBytes?: number;
+  /** Optional blueprint version override for tests (defaults to `formatBlueprintVersion(BURNDOWN_BLUEPRINT)`). */
+  expectedBlueprintVersion?: string;
 }
 
 export type SaveCacheResult =
@@ -58,7 +62,7 @@ const BOARD_CONFIG_FILE = 'board-config.json';
 const FACTORY_CACHE_FILE = 'factory-cache.json';
 
 export const BOARD_CONFIG_VERSION = 1;
-export const FACTORY_CACHE_VERSION = 3;
+export const FACTORY_CACHE_VERSION = 4;
 /** Herdr's `readTextFile` cap (1 MiB); refuse to write a cache file larger than this limit. */
 export const MAX_CACHE_BYTES = 1_048_576;
 
@@ -588,7 +592,7 @@ export function saveBoardConfig(config: BoardConfig, deps?: CacheDeps): Promise<
 
 /**
  * Loads the cached Factory for `url` and `machine`, or returns null on missing,
- * unreadable, corrupt, version-mismatched, or URL/machine-mismatched data.
+ * unreadable, corrupt, version-mismatched, blueprint-version-mismatched, or URL/machine-mismatched data.
  */
 export async function loadCachedFactory(
   url: string,
@@ -599,7 +603,14 @@ export async function loadCachedFactory(
   const parsed = await readJsonFile(path, deps);
   const entry = parseCachedFactory(parsed);
   const normalizedMachine = machine !== null && machine.trim().length > 0 ? machine.trim() : null;
-  if (entry === null || entry.url !== url.trim() || entry.machine !== normalizedMachine) {
+  const expectedBlueprint =
+    deps?.expectedBlueprintVersion ?? formatBlueprintVersion(BURNDOWN_BLUEPRINT);
+  if (
+    entry === null ||
+    entry.url !== url.trim() ||
+    entry.machine !== normalizedMachine ||
+    entry.factory.blueprintVersion !== expectedBlueprint
+  ) {
     return null;
   }
   return entry;

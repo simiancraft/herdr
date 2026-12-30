@@ -8,2178 +8,13 @@ import { image as image3, View } from "gpui-kit";
 // src/mods/spaces-plus/io/cache.ts
 import { appHome, checking, readTextFile, writeTextFile } from "herdr";
 
-// src/mods/spaces-plus/model/time.ts
-var MAX_VALID_EPOCH_MS = 864e13;
-function isValidEpochMs(value) {
-  return typeof value === "number" && Number.isFinite(value) && value >= 0 && value <= MAX_VALID_EPOCH_MS;
-}
-
-// src/mods/spaces-plus/io/cache.ts
-var DATA_SUBDIR = "data/spaces-plus";
-var BOARD_CONFIG_FILE = "board-config.json";
-var FACTORY_CACHE_FILE = "factory-cache.json";
-var BOARD_CONFIG_VERSION = 1;
-var FACTORY_CACHE_VERSION = 3;
-var MAX_CACHE_BYTES = 1048576;
-function utf8ByteLength(text) {
-  let bytes = 0;
-  for (let i = 0; i < text.length; i += 1) {
-    const code = text.charCodeAt(i);
-    if (code < 128) {
-      bytes += 1;
-    } else if (code < 2048) {
-      bytes += 2;
-    } else if (code >= 55296 && code <= 56319 && i + 1 < text.length) {
-      const next = text.charCodeAt(i + 1);
-      if (next >= 56320 && next <= 57343) {
-        bytes += 4;
-        i += 1;
-      } else {
-        bytes += 3;
-      }
-    } else {
-      bytes += 3;
-    }
-  }
-  return bytes;
-}
-function formatMiB(bytes) {
-  const mib = bytes / 1048576;
-  return `${mib.toFixed(mib >= 10 ? 1 : 2)} MiB`;
-}
-function formatCacheNotice(result) {
-  if (result.saved || result.reason === "checking") {
-    return null;
-  }
-  if (result.reason === "too-large") {
-    return `Board too large to cache locally (${formatMiB(result.bytes)} exceeds ${formatMiB(result.maxBytes)} limit); live refreshes still work.`;
-  }
-  if (result.reason === "unreadable-prior") {
-    return `Cache save failed. Remove ${DATA_SUBDIR}/${FACTORY_CACHE_FILE} from your Herdr home to let caching resume. Live refreshes still work.`;
-  }
-  return "Could not save the board cache this time. Live refreshes still work.";
-}
-function formatUnreadableConfigNotice() {
-  return `Cannot read ${DATA_SUBDIR}/${BOARD_CONFIG_FILE} in your Herdr home. Move it aside, then save your settings again.`;
-}
-function formatConfigSaveNotice(result) {
-  if (result.saved || result.reason === "checking") {
-    return null;
-  }
-  if (result.reason === "unreadable-prior") {
-    return `Settings apply only to this session. Move ${DATA_SUBDIR}/${BOARD_CONFIG_FILE} aside in your Herdr home, then save again.`;
-  }
-  return "Could not save board settings this time. Changes apply only to this session.";
-}
-var CARD_ITEM_TYPES = /* @__PURE__ */ new Set(["issue", "pull-request", "draft", "redacted"]);
-var CARD_FLAGS = /* @__PURE__ */ new Set(["discrepancy", "decision", "dead-letter"]);
-var ISSUE_KINDS = /* @__PURE__ */ new Set(["feature", "fix", "test", "refactor", "docs", "unknown"]);
-var KIND_SOURCES = /* @__PURE__ */ new Set(["issue-type", "label", "title-prefix"]);
-var TRACKER_STATES = /* @__PURE__ */ new Set(["open", "closed", "unknown"]);
-var STATION_COLUMNS = /* @__PURE__ */ new Set(["carving", "delivery", "decisions"]);
-var STATION_PRESENCES = /* @__PURE__ */ new Set([
-  "board-and-blueprint",
-  "board-only",
-  "blueprint-only"
-]);
-var STATION_ROLES = /* @__PURE__ */ new Set([
-  "work",
-  "decision",
-  "parked",
-  "dlq",
-  "done",
-  "unknown"
-]);
-var LINE_STATES = /* @__PURE__ */ new Set(["active", "paused", "finishing", "unknown"]);
-function hasControlChar(value) {
-  for (let i = 0; i < value.length; i += 1) {
-    const code = value.charCodeAt(i);
-    if (code <= 31 || code === 127) return true;
-  }
-  return false;
-}
-function isRecord(value) {
-  return typeof value === "object" && value !== null && !Array.isArray(value);
-}
-function isNullableValidEpochMs(value) {
-  return value === null || isValidEpochMs(value);
-}
-function isNonNegativeSafeInt(value) {
-  return typeof value === "number" && Number.isSafeInteger(value) && value >= 0;
-}
-function isNullableNonNegativeSafeInt(value) {
-  return value === null || isNonNegativeSafeInt(value);
-}
-function isNullablePositiveSafeInt(value) {
-  return value === null || typeof value === "number" && Number.isSafeInteger(value) && value > 0;
-}
-function isNullableString(value) {
-  return value === null || typeof value === "string";
-}
-function parseStringArray(value) {
-  if (!Array.isArray(value)) return null;
-  const out = [];
-  for (const item of value) {
-    if (typeof item !== "string") return null;
-    out.push(item);
-  }
-  return out;
-}
-function parseEnum(value, allowed) {
-  if (typeof value !== "string") return null;
-  for (const candidate of allowed) {
-    if (candidate === value) return candidate;
-  }
-  return null;
-}
-function parsePhase(raw) {
-  if (!isRecord(raw)) return null;
-  if (typeof raw.id !== "string" || typeof raw.label !== "string") return null;
-  const column = parseEnum(raw.column, STATION_COLUMNS);
-  const stationIds = parseStringArray(raw.stationIds);
-  if (column === null || stationIds === null || typeof raw.collapsedByDefault !== "boolean") {
-    return null;
-  }
-  return {
-    id: raw.id,
-    label: raw.label,
-    column,
-    stationIds,
-    collapsedByDefault: raw.collapsedByDefault
-  };
-}
-function parseStationExits(raw) {
-  if (!Array.isArray(raw)) return null;
-  const out = [];
-  for (const entry of raw) {
-    if (!isRecord(entry)) return null;
-    if (typeof entry.toStationId !== "string" || typeof entry.label !== "string" || typeof entry.condition !== "string") {
-      return null;
-    }
-    out.push({
-      toStationId: entry.toStationId,
-      label: entry.label,
-      condition: entry.condition
-    });
-  }
-  return out;
-}
-function parseStationMetrics(raw) {
-  if (!isRecord(raw)) return null;
-  if (!(isNullableNonNegativeSafeInt(raw.arrivals) && isNullableNonNegativeSafeInt(raw.departures) && isNullableNonNegativeSafeInt(raw.retries) && isNullableString(raw.waitingShare))) {
-    return null;
-  }
-  return {
-    arrivals: raw.arrivals,
-    departures: raw.departures,
-    retries: raw.retries,
-    waitingShare: raw.waitingShare
-  };
-}
-function parseStation(raw) {
-  if (!isRecord(raw)) return null;
-  if (typeof raw.id !== "string" || typeof raw.code !== "string" || typeof raw.label !== "string" || typeof raw.phaseId !== "string") {
-    return null;
-  }
-  const column = parseEnum(raw.column, STATION_COLUMNS);
-  const presence = parseEnum(raw.presence, STATION_PRESENCES);
-  const role = parseEnum(raw.role, STATION_ROLES);
-  const cardIds = parseStringArray(raw.cardIds);
-  const exits = parseStationExits(raw.exits);
-  const metrics = parseStationMetrics(raw.metrics);
-  if (column === null || presence === null || role === null || cardIds === null || exits === null || metrics === null || !isNullableValidEpochMs(raw.oldestPlacedAtMs)) {
-    return null;
-  }
-  return {
-    id: raw.id,
-    code: raw.code,
-    label: raw.label,
-    phaseId: raw.phaseId,
-    column,
-    presence,
-    role,
-    cardIds,
-    oldestPlacedAtMs: raw.oldestPlacedAtMs,
-    exits,
-    metrics
-  };
-}
-function parseCard(raw) {
-  if (!isRecord(raw)) return null;
-  if (typeof raw.id !== "string" || typeof raw.title !== "string") return null;
-  if (!isNullablePositiveSafeInt(raw.number)) return null;
-  const itemType = parseEnum(raw.itemType, CARD_ITEM_TYPES);
-  if (itemType === null) return null;
-  const kind = parseEnum(raw.kind, ISSUE_KINDS);
-  if (kind === null) return null;
-  let kindSource;
-  if (raw.kindSource === null) {
-    kindSource = null;
-  } else {
-    const parsedSource = parseEnum(raw.kindSource, KIND_SOURCES);
-    if (parsedSource === null) return null;
-    kindSource = parsedSource;
-  }
-  const trackerState = parseEnum(raw.trackerState, TRACKER_STATES);
-  let flag;
-  if (raw.flag === null) {
-    flag = null;
-  } else {
-    const parsedFlag = parseEnum(raw.flag, CARD_FLAGS);
-    flag = parsedFlag !== null ? parsedFlag : void 0;
-  }
-  const childKeys = parseStringArray(raw.childKeys);
-  const blockedByKeys = parseStringArray(raw.blockedByKeys);
-  let blockedByTotal;
-  if (raw.blockedByTotal === null) {
-    blockedByTotal = null;
-  } else if (isNonNegativeSafeInt(raw.blockedByTotal)) {
-    blockedByTotal = raw.blockedByTotal;
-  }
-  if (trackerState === null || childKeys === null || blockedByKeys === null || blockedByTotal === void 0 || !isNullableString(raw.repository) || !isNullableString(raw.stationId) || !isNullableString(raw.discrepancy) || flag === void 0 || typeof raw.isParent !== "boolean" || !isNullableString(raw.parentRepository) || !isNullablePositiveSafeInt(raw.parentNumber) || !isNullableNonNegativeSafeInt(raw.childrenReported) || !isNullableString(raw.waitReason) || !isNullableValidEpochMs(raw.placedAtMs) || !isNullableString(raw.seatLabel) || !isNullableString(raw.bodyId) || !isNullableString(raw.worktreePath) || !isNullablePositiveSafeInt(raw.prNumber) || !isNullableString(raw.prUrl) || !isNullableString(raw.url) || !isNullableString(raw.latestEvidence)) {
-    return null;
-  }
-  return {
-    id: raw.id,
-    itemType,
-    repository: raw.repository,
-    number: raw.number,
-    title: raw.title,
-    kind,
-    kindSource,
-    stationId: raw.stationId,
-    trackerState,
-    discrepancy: raw.discrepancy,
-    flag,
-    isParent: raw.isParent,
-    parentRepository: raw.parentRepository,
-    parentNumber: raw.parentNumber,
-    childKeys,
-    childrenReported: raw.childrenReported,
-    blockedByKeys,
-    blockedByTotal,
-    waitReason: raw.waitReason,
-    placedAtMs: raw.placedAtMs,
-    seatLabel: raw.seatLabel,
-    bodyId: raw.bodyId,
-    worktreePath: raw.worktreePath,
-    prNumber: raw.prNumber,
-    prUrl: raw.prUrl,
-    url: raw.url,
-    latestEvidence: raw.latestEvidence
-  };
-}
-function parseFactory(raw) {
-  if (!isRecord(raw)) return null;
-  if (typeof raw.id !== "string" || typeof raw.name !== "string" || typeof raw.repository !== "string" || typeof raw.boardLabel !== "string" || typeof raw.blueprintVersion !== "string" || !isNullableString(raw.blueprintMismatchNote) || typeof raw.sourceLabel !== "string" || !isValidEpochMs(raw.refreshedAtMs) || !isNullableValidEpochMs(raw.boardUpdatedAtMs) || !isNullableString(raw.staleError) || !isNullableString(raw.pauseReason) || !isNullableString(raw.driverLabel) || !isNullableNonNegativeSafeInt(raw.workforceOccupied) || !isNullableNonNegativeSafeInt(raw.workforceCapacity) || !isNonNegativeSafeInt(raw.decisionCount) || !isNonNegativeSafeInt(raw.discrepancyCount)) {
-    return null;
-  }
-  const lineState = parseEnum(raw.lineState, LINE_STATES);
-  const unclassifiedCardIds = parseStringArray(raw.unclassifiedCardIds);
-  if (lineState === null || unclassifiedCardIds === null) return null;
-  if (!(Array.isArray(raw.phases) && Array.isArray(raw.stations) && Array.isArray(raw.cards))) {
-    return null;
-  }
-  const phases = [];
-  for (const item of raw.phases) {
-    const parsed = parsePhase(item);
-    if (parsed === null) return null;
-    phases.push(parsed);
-  }
-  const stations = [];
-  for (const item of raw.stations) {
-    const parsed = parseStation(item);
-    if (parsed === null) return null;
-    stations.push(parsed);
-  }
-  const cards = [];
-  for (const item of raw.cards) {
-    const parsed = parseCard(item);
-    if (parsed === null) return null;
-    cards.push(parsed);
-  }
-  return {
-    id: raw.id,
-    name: raw.name,
-    repository: raw.repository,
-    boardLabel: raw.boardLabel,
-    blueprintVersion: raw.blueprintVersion,
-    blueprintMismatchNote: raw.blueprintMismatchNote,
-    sourceLabel: raw.sourceLabel,
-    refreshedAtMs: raw.refreshedAtMs,
-    boardUpdatedAtMs: raw.boardUpdatedAtMs,
-    staleError: raw.staleError,
-    lineState,
-    pauseReason: raw.pauseReason,
-    driverLabel: raw.driverLabel,
-    workforceOccupied: raw.workforceOccupied,
-    workforceCapacity: raw.workforceCapacity,
-    phases,
-    stations,
-    cards,
-    unclassifiedCardIds,
-    decisionCount: raw.decisionCount,
-    discrepancyCount: raw.discrepancyCount
-  };
-}
-function parseBoardConfig(raw) {
-  if (!isRecord(raw)) return null;
-  if (raw.version !== void 0 && raw.version !== BOARD_CONFIG_VERSION) return null;
-  if (typeof raw.url !== "string") return null;
-  const url = raw.url.trim();
-  if (url.length === 0 || hasControlChar(url)) return null;
-  if (!isNullableString(raw.machine)) return null;
-  const machine = raw.machine === null ? null : raw.machine.trim();
-  if (machine !== null && (machine.length === 0 || hasControlChar(machine))) return null;
-  return {
-    url,
-    machine
-  };
-}
-function parseCachedFactory(raw) {
-  if (!isRecord(raw)) return null;
-  if (raw.version !== FACTORY_CACHE_VERSION) return null;
-  if (typeof raw.url !== "string") return null;
-  const url = raw.url.trim();
-  if (url.length === 0 || hasControlChar(url)) return null;
-  if (!isNullableString(raw.machine)) return null;
-  if (!isValidEpochMs(raw.fetchedAtMs)) return null;
-  const factory = parseFactory(raw.factory);
-  if (factory === null) return null;
-  const machine = raw.machine === null ? null : raw.machine.trim();
-  if (machine !== null && (machine.length === 0 || hasControlChar(machine))) return null;
-  return {
-    url,
-    machine,
-    fetchedAtMs: raw.fetchedAtMs,
-    factory
-  };
-}
-function resolveDataFile(fileName, deps) {
-  const homeDir = (deps?.appHome ?? appHome)();
-  const normalizedHome = homeDir.replace(/[\\/]+$/, "");
-  return `${normalizedHome}/${DATA_SUBDIR}/${fileName}`;
-}
-async function readJsonFileDetailed(path, deps) {
-  const read = deps?.readTextFile ?? readTextFile;
-  let text;
-  try {
-    text = await read(path);
-  } catch {
-    return { parsed: null, unreadable: true };
-  }
-  if (text === null) return { parsed: null, unreadable: false };
-  try {
-    return { parsed: JSON.parse(text), unreadable: false };
-  } catch {
-    return { parsed: null, unreadable: false };
-  }
-}
-async function readJsonFile(path, deps) {
-  return (await readJsonFileDetailed(path, deps)).parsed;
-}
-async function writeCompactJsonFile(path, payload, deps) {
-  const isChecking2 = deps?.checking ?? checking;
-  if (isChecking2()) return { saved: false, reason: "checking" };
-  const serialized = JSON.stringify(payload);
-  const bytes = utf8ByteLength(serialized);
-  const maxBytes = deps?.maxBytes ?? MAX_CACHE_BYTES;
-  if (bytes > maxBytes) {
-    return { saved: false, reason: "too-large", bytes, maxBytes };
-  }
-  const read = deps?.readTextFile ?? readTextFile;
-  const write = deps?.writeTextFile ?? writeTextFile;
-  let expected = null;
-  let priorUnreadable = false;
-  try {
-    expected = await read(path);
-  } catch {
-    priorUnreadable = true;
-    expected = null;
-  }
-  try {
-    await write(path, serialized, expected);
-    return { saved: true, bytes };
-  } catch (error) {
-    const message = error instanceof Error ? error.message : String(error);
-    if (priorUnreadable) {
-      return { saved: false, reason: "unreadable-prior", message };
-    }
-    return { saved: false, reason: "write-failed", message };
-  }
-}
-async function loadBoardConfigDetailed(deps) {
-  const path = resolveDataFile(BOARD_CONFIG_FILE, deps);
-  const { parsed, unreadable } = await readJsonFileDetailed(path, deps);
-  return { config: parseBoardConfig(parsed), unreadable };
-}
-async function loadBoardConfig(deps) {
-  return (await loadBoardConfigDetailed(deps)).config;
-}
-function saveBoardConfig(config, deps) {
-  const path = resolveDataFile(BOARD_CONFIG_FILE, deps);
-  return writeCompactJsonFile(path, { version: BOARD_CONFIG_VERSION, ...config }, deps);
-}
-async function loadCachedFactory(url, machine, deps) {
-  const path = resolveDataFile(FACTORY_CACHE_FILE, deps);
-  const parsed = await readJsonFile(path, deps);
-  const entry = parseCachedFactory(parsed);
-  const normalizedMachine = machine !== null && machine.trim().length > 0 ? machine.trim() : null;
-  if (entry === null || entry.url !== url.trim() || entry.machine !== normalizedMachine) {
-    return null;
-  }
-  return entry;
-}
-function saveCachedFactory(entry, deps) {
-  const path = resolveDataFile(FACTORY_CACHE_FILE, deps);
-  return writeCompactJsonFile(path, { version: FACTORY_CACHE_VERSION, ...entry }, deps);
-}
-
-// src/mods/spaces-plus/io/commands.ts
-import { agents as agents2, closeOverlay, openOverlay, run, terminals as terminals2 } from "herdr";
-
-// src/mods/spaces-plus/model/geometry.ts
-var COLUMNS = ["carving", "delivery", "decisions"];
-var MARGIN = 18;
-var GAP = 34;
-var FACTORY_DIAGRAM_PAD_X = 40;
-var NARROW_DIAGRAM_BREAKPOINT_W = 760;
-var STATION_LABEL_MIN_BUDGET_W = 220;
-var STATION_GLYPH_SLOT_W = 20;
-var MAX_STATION_GLYPHS = 7;
-var VIEWPORT_BUCKET_PX = 32;
-var EXACT_VIEWPORT_WIDTH_MAX = 1080;
-var EXACT_VIEWPORT_HEIGHT_MAX = 560;
-var RAIL_NAV_MIN_SLOT_W = 60;
-var ASSIST_MAX_WIDTH = 780;
-var ASSIST_MAX_HEIGHT = 520;
-var ASSIST_MARGIN_X = 48;
-var ASSIST_MARGIN_Y = 48;
-var ASSIST_MIN_WIDTH = 480;
-var ASSIST_MIN_HEIGHT = 300;
-var ASSIST_WINDOW_SHARE = 0.9;
-function isValidViewportSize(size) {
-  return size !== null && size !== void 0 && Number.isFinite(size.width) && Number.isFinite(size.height) && size.width > 0 && size.height > 0;
-}
-function computeAssistOverlaySize(windowSize, paneSize) {
-  if (isValidViewportSize(windowSize)) {
-    const availW2 = Math.floor(windowSize.width) - ASSIST_MARGIN_X;
-    const availH2 = Math.floor(windowSize.height) - ASSIST_MARGIN_Y;
-    return {
-      width: availW2 > 1 ? Math.min(ASSIST_MAX_WIDTH, availW2) : ASSIST_WINDOW_SHARE,
-      height: availH2 > 1 ? Math.min(ASSIST_MAX_HEIGHT, availH2) : ASSIST_WINDOW_SHARE
-    };
-  }
-  if (!isValidViewportSize(paneSize)) {
-    return { width: ASSIST_WINDOW_SHARE, height: ASSIST_WINDOW_SHARE };
-  }
-  const availW = Math.floor(paneSize.width) - ASSIST_MARGIN_X;
-  const availH = Math.floor(paneSize.height) - ASSIST_MARGIN_Y;
-  const width = availW >= ASSIST_MIN_WIDTH ? Math.min(ASSIST_MAX_WIDTH, availW) : ASSIST_WINDOW_SHARE;
-  const height = availH >= ASSIST_MIN_HEIGHT ? Math.min(ASSIST_MAX_HEIGHT, availH) : ASSIST_WINDOW_SHARE;
-  return { width, height };
-}
-function railNavLayout(railWidth) {
-  const inner = Math.max(0, Math.floor(railWidth) - 48);
-  const fourSlot = Math.floor((inner - 12) / 4);
-  if (fourSlot >= RAIL_NAV_MIN_SLOT_W) {
-    return { columns: 4, slotWidth: fourSlot };
-  }
-  return { columns: 2, slotWidth: Math.floor((inner - 4) / 2) };
-}
-function quantizeViewport(rawW, rawH) {
-  const safeW = Math.max(VIEWPORT_BUCKET_PX, Math.floor(rawW));
-  const safeH = Math.max(VIEWPORT_BUCKET_PX, Math.floor(rawH));
-  return {
-    width: safeW < EXACT_VIEWPORT_WIDTH_MAX ? safeW : Math.floor(safeW / VIEWPORT_BUCKET_PX) * VIEWPORT_BUCKET_PX,
-    height: safeH < EXACT_VIEWPORT_HEIGHT_MAX ? safeH : Math.floor(safeH / VIEWPORT_BUCKET_PX) * VIEWPORT_BUCKET_PX
-  };
-}
-var SYSTEM_CARD_CHROME_W = 54;
-var SYSTEM_MIN_FRAME_SIZE = 120;
-var SYSTEM_MAX_FRAME_SIZE = 320;
-var SYSTEM_MIN_CARD_W = SYSTEM_MIN_FRAME_SIZE + SYSTEM_CARD_CHROME_W;
-var SYSTEM_ROW_SAFETY_MARGIN_W = 24;
-var SYSTEM_INLINE_SHUTTLE_MIN_W = 900;
-var SYSTEM_SHUTTLE_SLOT_W = 84;
-function computeSystemPeerLayout(opts) {
-  const peerCount = Math.max(0, Math.floor(opts.peerCount));
-  const shuttleCount = Math.max(0, Math.floor(opts.shuttleCount ?? 0));
-  const narrow = opts.canvasWidth < 740;
-  const padX = narrow ? 16 : 20;
-  const gap = narrow ? 10 : 14;
-  const inlineShuttles = shuttleCount > 0 && opts.canvasWidth >= SYSTEM_INLINE_SHUTTLE_MIN_W;
-  const effectiveShuttles = inlineShuttles ? shuttleCount : 0;
-  const innerWidth = Math.max(
-    SYSTEM_MIN_CARD_W,
-    Math.floor(opts.canvasWidth) - padX * 2 - SYSTEM_ROW_SAFETY_MARGIN_W
-  );
-  if (peerCount === 0) {
-    return {
-      frameSize: 180,
-      cardWidth: 180 + SYSTEM_CARD_CHROME_W,
-      padX,
-      gap,
-      compactCard: false,
-      inlineShuttles: false,
-      columnsPerRow: 1,
-      wrappedCount: 0
-    };
-  }
-  const maxRowTarget = Math.min(4, peerCount);
-  let columnsPerRow = 1;
-  for (let cols = maxRowTarget; cols >= 1; cols -= 1) {
-    const rowShuttles2 = Math.min(effectiveShuttles, Math.max(0, cols - 1));
-    const neededMin = cols * SYSTEM_MIN_CARD_W + Math.max(0, cols - 1) * gap + rowShuttles2 * SYSTEM_SHUTTLE_SLOT_W;
-    if (neededMin <= innerWidth) {
-      columnsPerRow = cols;
-      break;
-    }
-  }
-  const rowShuttles = Math.min(effectiveShuttles, Math.max(0, columnsPerRow - 1));
-  const widthForCards = innerWidth - Math.max(0, columnsPerRow - 1) * gap - rowShuttles * SYSTEM_SHUTTLE_SLOT_W;
-  const maxCardWByWidth = Math.floor(widthForCards / columnsPerRow);
-  const maxFrameByWidth = maxCardWByWidth - SYSTEM_CARD_CHROME_W;
-  const maxFrameByHeight = Math.floor(opts.canvasHeight - 280);
-  const frameSize = Math.max(
-    SYSTEM_MIN_FRAME_SIZE,
-    Math.min(
-      SYSTEM_MAX_FRAME_SIZE,
-      maxFrameByWidth,
-      Math.max(SYSTEM_MIN_FRAME_SIZE, maxFrameByHeight)
-    )
-  );
-  const cardWidth = frameSize + SYSTEM_CARD_CHROME_W;
-  const wrappedCount = Math.max(0, peerCount - columnsPerRow);
-  return {
-    frameSize,
-    cardWidth,
-    padX,
-    gap,
-    compactCard: frameSize < 150,
-    inlineShuttles,
-    columnsPerRow,
-    wrappedCount
-  };
-}
-function computeDiagramWidth(canvasWidth) {
-  return Math.max(300, Math.floor(canvasWidth) - FACTORY_DIAGRAM_PAD_X);
-}
-function isNarrowDiagram(diagramWidth) {
-  return diagramWidth < NARROW_DIAGRAM_BREAKPOINT_W;
-}
-function stationGlyphLimit(boxWidth) {
-  if (boxWidth < STATION_LABEL_MIN_BUDGET_W) {
-    return 0;
-  }
-  const extra = Math.floor((boxWidth - STATION_LABEL_MIN_BUDGET_W) / STATION_GLYPH_SLOT_W);
-  return Math.min(MAX_STATION_GLYPHS, Math.max(0, extra));
-}
-function span(items) {
-  return items.reduce((h, block) => h + block.height, 0) + Math.max(0, items.length - 1) * GAP;
-}
-function layoutFactoryDiagram(blocks, width, edges, requestedBranch) {
-  const branch = requestedBranch ?? (isNarrowDiagram(width) ? "delivery" : void 0);
-  const visible = branch !== void 0 ? [branch] : COLUMNS;
-  const groups = visible.map((column) => blocks.filter((b) => b.column === column));
-  const gutter = Math.round(Math.min(84, Math.max(40, width * 0.055)));
-  const boxWidth = Math.floor(
-    (width - 2 * MARGIN - gutter * (visible.length - 1)) / visible.length
-  );
-  const height = Math.max(0, ...groups.map(span)) + 2 * MARGIN;
-  const boxes = /* @__PURE__ */ new Map();
-  for (const [i, items] of groups.entries()) {
-    const air = height - 2 * MARGIN - span(items);
-    const extra = Math.floor(air / Math.max(1, items.length + 1));
-    let top = MARGIN + Math.min(extra, i === 1 ? 0 : GAP);
-    for (const block of items) {
-      boxes.set(block.id, {
-        ...block,
-        top,
-        left: MARGIN + i * (boxWidth + gutter),
-        width: boxWidth
-      });
-      top += block.height + GAP + extra;
-    }
-  }
-  const routes = [];
-  for (const { from, to } of edges) {
-    if (from === to) continue;
-    const a = boxes.get(from);
-    const b = boxes.get(to);
-    if (a !== void 0 && b !== void 0) {
-      routes.push({ from, to, points: waypoints(a, b, boxes, gutter) });
-    }
-  }
-  return { boxes, routes, width, height };
-}
-function waypoints(a, b, boxes, gutter) {
-  const ax = a.left;
-  const bx = b.left;
-  const ay = a.top + 11;
-  const by = b.top + 22;
-  const w = a.width;
-  if (ax === bx) {
-    const bottom = a.top + a.height;
-    const adjacent = bottom < b.top && ![...boxes.values()].some((o) => o.left === ax && o.top > bottom && o.top < b.top);
-    if (adjacent) {
-      return [
-        [ax + w / 2, bottom],
-        [ax + w / 2, b.top - 3]
-      ];
-    }
-    const bBottom = b.top + b.height;
-    if (a.top > bBottom) {
-      const uphillX = ax + Math.round(w * 0.72);
-      const adjacentUp = ![...boxes.values()].some(
-        (o) => o.left === ax && o.top >= bBottom && o.top + o.height <= a.top
-      );
-      if (adjacentUp) {
-        return [
-          [uphillX, a.top],
-          [uphillX, bBottom + 3]
-        ];
-      }
-      const sign2 = a.column === "decisions" ? -1 : 1;
-      const x3 = ax + (sign2 > 0 ? w : 0);
-      const lane3 = x3 + sign2 * 12;
-      const gapY = bBottom + Math.min(12, Math.floor(GAP / 2));
-      return [
-        [x3, ay],
-        [lane3, ay],
-        [lane3, gapY],
-        [uphillX, gapY],
-        [uphillX, bBottom + 3]
-      ];
-    }
-    const sign = a.column === "decisions" ? -1 : 1;
-    const x2 = ax + (sign > 0 ? w : 0);
-    const lane2 = x2 + sign * 12;
-    return [
-      [x2, ay],
-      [lane2, ay],
-      [lane2, by],
-      [x2 + 3 * sign, by]
-    ];
-  }
-  const dir = Math.sign(bx - ax);
-  const x = ax + (dir > 0 ? w : 0);
-  const end = bx + (dir > 0 ? 0 : w);
-  if (Math.abs(bx - ax) > w + gutter) {
-    const startLane = x + dir * gutter / 2;
-    const endLane = end - dir * gutter / 2;
-    return [
-      [x, ay],
-      [startLane, ay],
-      [startLane, 8],
-      [endLane, 8],
-      [endLane, by],
-      [end - 3 * dir, by]
-    ];
-  }
-  const lane = x + dir * gutter * 0.4;
-  if (ay === by) {
-    return [
-      [x, ay],
-      [end - 3 * dir, by]
-    ];
-  }
-  return [
-    [x, ay],
-    [lane, ay],
-    [lane, by],
-    [end - 3 * dir, by]
-  ];
-}
-var MOON_BASE_THETA = -0.66;
-var MOON_DIAMETER_CARD = 26;
-var MOON_DIAMETER_ZOOM = 46;
-var MOON_MARK_OVERHANG_PX = 4;
-var MOON_CLEARANCE_PX = 4;
-var HELPER_PILL_HEIGHT_PX = 21;
-var HELPER_PILL_RESERVED_WIDTH_PX = 184;
-var MOON_LAYOUT_CACHE_MAX = 128;
-var MAX_ORBITAL_MOONS = 10;
-var MOON_BADGE_RADIUS_PX = 7;
-var MOON_BADGE_INSET_PX = 3;
-var FULL_CIRCLE = Math.PI * 2;
-var ARC_SAMPLES = 720;
-var ROTATION_STEP_RAD = Math.PI / 360;
-var moonLayoutCache = /* @__PURE__ */ new Map();
-function freezeMoonLayout(layout) {
-  const frozenPill = layout.pillRect !== null ? Object.freeze({ ...layout.pillRect }) : null;
-  const frozenPositions = Object.freeze(layout.positions.map((p) => Object.freeze({ ...p })));
-  return Object.freeze({
-    diameter: layout.diameter,
-    pillRect: frozenPill,
-    positions: frozenPositions,
-    mode: layout.mode
-  });
-}
-function computeHelperPillRect(frameSize) {
-  const safeFrame = Math.max(0, Math.round(frameSize));
-  const width = Math.min(safeFrame, HELPER_PILL_RESERVED_WIDTH_PX);
-  const height = Math.min(safeFrame, HELPER_PILL_HEIGHT_PX);
-  return {
-    left: safeFrame - width,
-    top: safeFrame - height,
-    right: safeFrame,
-    bottom: safeFrame
-  };
-}
-function moonPositionAt(frameSize, diameter, theta) {
-  const radius = Math.max(0, (frameSize - diameter) / 2);
-  return {
-    left: Math.round(radius * (1 + Math.cos(theta))),
-    top: Math.round(radius * (1 + Math.sin(theta))),
-    theta
-  };
-}
-function isMoonClearOfPill(pos, diameter, pill) {
-  const horizClear = pos.left + diameter + MOON_MARK_OVERHANG_PX + MOON_CLEARANCE_PX <= pill.left || pos.left >= pill.right + MOON_CLEARANCE_PX;
-  const vertClear = pos.top + diameter + MOON_CLEARANCE_PX <= pill.top || pos.top - MOON_MARK_OVERHANG_PX >= pill.bottom + MOON_CLEARANCE_PX;
-  return horizClear || vertClear;
-}
-function areMoonsClearOfEachOther(a, b, diameter) {
-  const half = diameter / 2;
-  const ax = a.left + half;
-  const ay = a.top + half;
-  const bx = b.left + half;
-  const by = b.top + half;
-  if (Math.hypot(ax - bx, ay - by) < diameter + MOON_CLEARANCE_PX) {
-    return false;
-  }
-  const aBadgeX = a.left + diameter - MOON_BADGE_INSET_PX;
-  const aBadgeY = a.top + MOON_BADGE_INSET_PX;
-  const bBadgeX = b.left + diameter - MOON_BADGE_INSET_PX;
-  const bBadgeY = b.top + MOON_BADGE_INSET_PX;
-  const badgeToMoonMin = MOON_BADGE_RADIUS_PX + half + MOON_CLEARANCE_PX;
-  if (Math.hypot(aBadgeX - bx, aBadgeY - by) < badgeToMoonMin) {
-    return false;
-  }
-  if (Math.hypot(bBadgeX - ax, bBadgeY - ay) < badgeToMoonMin) {
-    return false;
-  }
-  if (Math.hypot(aBadgeX - bBadgeX, aBadgeY - bBadgeY) < MOON_BADGE_RADIUS_PX * 2 + MOON_CLEARANCE_PX) {
-    return false;
-  }
-  return true;
-}
-function allPairsClear(positions, diameter) {
-  for (let i = 0; i < positions.length; i += 1) {
-    const a = positions[i];
-    if (!a) continue;
-    for (let j = i + 1; j < positions.length; j += 1) {
-      const b = positions[j];
-      if (b && !areMoonsClearOfEachOther(a, b, diameter)) {
-        return false;
-      }
-    }
-  }
-  return true;
-}
-function positionsFit(positions, diameter, pill) {
-  if (pill !== null) {
-    for (const pos of positions) {
-      if (!isMoonClearOfPill(pos, diameter, pill)) {
-        return false;
-      }
-    }
-  }
-  return allPairsClear(positions, diameter);
-}
-function layoutPlanetMoons(opts) {
-  const diameter = opts.scale === "zoom" ? MOON_DIAMETER_ZOOM : MOON_DIAMETER_CARD;
-  const count = Math.min(MAX_ORBITAL_MOONS, Math.max(0, Math.floor(opts.moonCount)));
-  const frameSize = count === 0 ? 0 : Math.max(diameter, Math.round(opts.frameSize));
-  const hasPill = opts.hasHelperPill !== false;
-  const cacheKey = `${frameSize}:${opts.scale}:${count}:${hasPill ? 1 : 0}`;
-  const cached = moonLayoutCache.get(cacheKey);
-  if (cached !== void 0) {
-    return cached;
-  }
-  const computed = computePlanetMoons(frameSize, diameter, count, hasPill);
-  const frozen = freezeMoonLayout(computed);
-  if (moonLayoutCache.size >= MOON_LAYOUT_CACHE_MAX) {
-    const oldestKey = moonLayoutCache.keys().next().value;
-    if (oldestKey !== void 0) {
-      moonLayoutCache.delete(oldestKey);
-    }
-  }
-  moonLayoutCache.set(cacheKey, frozen);
-  return frozen;
-}
-function computePlanetMoons(frameSize, diameter, count, hasPill) {
-  if (count === 0) {
-    return { diameter, pillRect: null, positions: [], mode: "default" };
-  }
-  const pillRect = hasPill ? computeHelperPillRect(frameSize) : null;
-  const maxDelta = Math.PI / count;
-  const maxSteps = Math.ceil(maxDelta / ROTATION_STEP_RAD);
-  for (let step = 0; step <= maxSteps; step += 1) {
-    const absDelta = Math.min(maxDelta, step * ROTATION_STEP_RAD);
-    const deltas = step === 0 ? [0] : [-absDelta, absDelta];
-    for (const delta of deltas) {
-      const positions = [];
-      for (let i = 0; i < count; i += 1) {
-        positions.push(
-          moonPositionAt(frameSize, diameter, MOON_BASE_THETA + delta + i * FULL_CIRCLE / count)
-        );
-      }
-      if (positionsFit(positions, diameter, pillRect)) {
-        return {
-          diameter,
-          pillRect,
-          positions,
-          mode: step === 0 ? "default" : "rotated"
-        };
-      }
-    }
-  }
-  const clearFlags = [];
-  for (let i = 0; i < ARC_SAMPLES; i += 1) {
-    const theta = i * FULL_CIRCLE / ARC_SAMPLES;
-    const pos = moonPositionAt(frameSize, diameter, theta);
-    clearFlags.push(pillRect === null || isMoonClearOfPill(pos, diameter, pillRect));
-  }
-  let bestStart = -1;
-  let bestLen = 0;
-  for (let i = 0; i < ARC_SAMPLES; i += 1) {
-    if (clearFlags[i] && !clearFlags[(i - 1 + ARC_SAMPLES) % ARC_SAMPLES]) {
-      let len = 0;
-      while (len < ARC_SAMPLES && clearFlags[(i + len) % ARC_SAMPLES]) {
-        len += 1;
-      }
-      if (len > bestLen) {
-        bestLen = len;
-        bestStart = i;
-      }
-    }
-  }
-  if (bestLen === 0 && clearFlags[0]) {
-    bestStart = 0;
-    bestLen = ARC_SAMPLES;
-  }
-  if (bestLen > 0) {
-    const startRad = bestStart * FULL_CIRCLE / ARC_SAMPLES;
-    const spanRad = (bestLen - 1) * FULL_CIRCLE / ARC_SAMPLES;
-    for (let k = count; k >= 1; k -= 1) {
-      const positions = [];
-      for (let i = 0; i < k; i += 1) {
-        const theta = k === 1 ? startRad + spanRad / 2 : startRad + i * spanRad / (k - 1);
-        positions.push(moonPositionAt(frameSize, diameter, theta));
-      }
-      if (positionsFit(positions, diameter, pillRect)) {
-        return { diameter, pillRect, positions, mode: "arc" };
-      }
-    }
-  }
-  return { diameter, pillRect, positions: [], mode: "arc" };
-}
-function selectOrbitalMoons(moons, maxCount, isPriority, isSelected) {
-  const limit = Math.max(0, Math.floor(maxCount));
-  if (limit === 0 || moons.length === 0) return [];
-  if (moons.length <= limit) return [...moons];
-  const picked = /* @__PURE__ */ new Set();
-  const addMatching = (pred) => {
-    for (let i = 0; i < moons.length && picked.size < limit; i += 1) {
-      if (picked.has(i)) continue;
-      const item = moons[i];
-      if (item !== void 0 && pred(item)) {
-        picked.add(i);
-      }
-    }
-  };
-  if (isSelected) addMatching(isSelected);
-  addMatching(isPriority);
-  addMatching(() => true);
-  const orderedIndices = [...picked].sort((a, b) => a - b);
-  const result = [];
-  for (const idx of orderedIndices) {
-    const item = moons[idx];
-    if (item !== void 0) result.push(item);
-  }
-  return result;
-}
-
-// src/mods/spaces-plus/model/live/parse.ts
-function isRecord2(value) {
-  return typeof value === "object" && value !== null && !Array.isArray(value);
-}
-function readNonBlankString(record, key) {
-  const value = record[key];
-  return typeof value === "string" && value.trim().length > 0 ? value : null;
-}
-function readTrimmedString(record, key) {
-  const value = record[key];
-  if (typeof value !== "string") return null;
-  const trimmed = value.trim();
-  return trimmed.length > 0 ? trimmed : null;
-}
-function readEpochMs(record, key) {
-  const value = record[key];
-  return isValidEpochMs(value) ? value : null;
-}
-function parseAgentStatus(value) {
-  if (typeof value !== "string") return null;
-  const trimmed = value.trim();
-  if (trimmed.length === 0) return null;
-  if (trimmed === "working" || trimmed === "blocked" || trimmed === "done" || trimmed === "idle" || trimmed === "error" || trimmed === "unknown") {
-    return trimmed;
-  }
-  return "unknown";
-}
-function parseBlockedKind(value) {
-  if (value === "permission" || value === "question" || value === "auth") {
-    return value;
-  }
-  return null;
-}
-function parseTerminalState(value) {
-  if (typeof value !== "string") return "unknown";
-  const trimmed = value.trim();
-  if (trimmed === "live" || trimmed === "finished") {
-    return trimmed;
-  }
-  return "unknown";
-}
-function isLiveTerminalState(state) {
-  return state === "live";
-}
-function parseRawMachine(entry) {
-  if (!isRecord2(entry)) return null;
-  const rawLayout = readTrimmedString(entry, "layout");
-  if (rawLayout === null) return null;
-  const layout = rawLayout === "loading" || rawLayout === "ready" || rawLayout === "unavailable" ? rawLayout : "unknown";
-  const rawName = entry.name;
-  let name;
-  if (rawName === null || rawName === void 0) {
-    name = null;
-  } else if (typeof rawName === "string") {
-    const trimmed = rawName.trim();
-    name = trimmed.length > 0 ? trimmed : null;
-  } else {
-    return null;
-  }
-  return { name, layout };
-}
-function parseRawSpace(entry) {
-  if (!isRecord2(entry)) return null;
-  const id = readTrimmedString(entry, "id");
-  if (id === null) return null;
-  const rawMachine = entry.machine;
-  let machine;
-  if (rawMachine === null || rawMachine === void 0) {
-    machine = null;
-  } else if (typeof rawMachine === "string") {
-    const trimmed = rawMachine.trim();
-    machine = trimmed.length > 0 ? trimmed : null;
-  } else {
-    return null;
-  }
-  return {
-    id,
-    name: readTrimmedString(entry, "name") ?? id,
-    named: entry.named === true,
-    folder: readNonBlankString(entry, "folder"),
-    machine,
-    branch: readTrimmedString(entry, "branch"),
-    active: entry.active === true
-  };
-}
-function parseRawPane(entry) {
-  if (!isRecord2(entry)) return null;
-  const pane = readTrimmedString(entry, "pane");
-  if (pane === null) return null;
-  return {
-    pane,
-    terminal: readTrimmedString(entry, "terminal"),
-    tab: readTrimmedString(entry, "tab") ?? "",
-    title: readTrimmedString(entry, "title"),
-    name: readTrimmedString(entry, "name"),
-    cwd: readNonBlankString(entry, "cwd"),
-    branch: readTrimmedString(entry, "branch"),
-    focused: entry.focused === true
-  };
-}
-function parseRawAgent(entry) {
-  if (!isRecord2(entry)) return null;
-  const address = readTrimmedString(entry, "address");
-  if (address === null) return null;
-  const status = parseAgentStatus(entry.status);
-  if (status === null) return null;
-  return {
-    address,
-    pane: readTrimmedString(entry, "pane"),
-    space: readTrimmedString(entry, "space"),
-    tab: readTrimmedString(entry, "tab"),
-    status,
-    sinceMs: readEpochMs(entry, "since"),
-    app: readTrimmedString(entry, "app"),
-    programName: extractProgramName(entry.program),
-    title: readTrimmedString(entry, "title"),
-    paneName: readTrimmedString(entry, "pane_name"),
-    pinned: entry.pinned === true,
-    focused: entry.focused === true
-  };
-}
-function classifyTerminalInInput(address, rawTerminals, rawAgents) {
-  for (const term of rawTerminals) {
-    if (term.address === address) {
-      if (isLiveTerminalState(term.state)) return "live";
-      if (term.state === "finished") return "finished";
-      return "unrecognized-state";
-    }
-  }
-  for (const agent of rawAgents) {
-    if (agent.address === address) {
-      return "live";
-    }
-  }
-  return "not-listed";
-}
-function parseStringArray2(value) {
-  if (!Array.isArray(value)) return [];
-  const args = [];
-  for (const item of value) {
-    if (typeof item === "string") {
-      args.push(item);
-    }
-  }
-  return args;
-}
-function extractLabel(labels, targetKey) {
-  if (isRecord2(labels)) {
-    return readTrimmedString(labels, targetKey);
-  }
-  if (Array.isArray(labels)) {
-    const prefix = `${targetKey}=`;
-    for (const item of labels) {
-      if (typeof item === "string" && item.startsWith(prefix)) {
-        const val = item.slice(prefix.length).trim();
-        if (val.length > 0) return val;
-      }
-    }
-  }
-  return null;
-}
-function extractProgramName(program) {
-  if (!isRecord2(program)) return null;
-  return readTrimmedString(program, "name");
-}
-function parseRawTerminal(entry) {
-  if (!isRecord2(entry)) return null;
-  const address = readTrimmedString(entry, "address");
-  if (address === null) return null;
-  const reportObj = isRecord2(entry.report) ? entry.report : null;
-  const foregroundObj = isRecord2(entry.foreground) ? entry.foreground : null;
-  const status = parseAgentStatus(entry.status) ?? (reportObj !== null ? parseAgentStatus(reportObj.state) : null);
-  const app = reportObj !== null ? readTrimmedString(reportObj, "app") : null;
-  const statusMessage = reportObj !== null ? readTrimmedString(reportObj, "msg") : null;
-  const blockedKind = reportObj !== null ? parseBlockedKind(reportObj.kind) : null;
-  const statusMs = readEpochMs(entry, "status_ms");
-  const reportedTitle = reportObj !== null ? readTrimmedString(reportObj, "title") : null;
-  const argv = parseStringArray2(entry.argv);
-  const foregroundArgv = foregroundObj !== null ? parseStringArray2(foregroundObj.argv) : [];
-  const cwd = readNonBlankString(entry, "cwd");
-  const foregroundCwd = foregroundObj !== null ? readNonBlankString(foregroundObj, "cwd") : null;
-  return {
-    address,
-    state: parseTerminalState(entry.state),
-    name: readTrimmedString(entry, "name"),
-    template: readTrimmedString(entry, "template"),
-    title: reportedTitle ?? readTrimmedString(entry, "title"),
-    parent: readTrimmedString(entry, "parent"),
-    cwd,
-    foregroundCwd,
-    status,
-    app,
-    statusMessage,
-    blockedKind,
-    statusMs,
-    programName: extractProgramName(entry.program),
-    spaceLabel: extractLabel(entry.labels, "herdr.space"),
-    argv,
-    foregroundArgv
-  };
-}
-
-// src/mods/spaces-plus/io/herdr.ts
-import { agents, checking as checking2, window as herdrWindow, machines, panes, spaces, terminals } from "herdr";
-function collectParsed(rawStore, parse) {
-  if (!Array.isArray(rawStore)) return [];
-  const out = [];
-  for (const entry of rawStore) {
-    const parsed = parse(entry);
-    if (parsed !== null) {
-      out.push(parsed);
-    }
-  }
-  return out;
-}
-function isChecking(deps) {
-  return (deps?.checking ?? checking2)();
-}
-function isWindowVisible(deps) {
-  return (deps?.window ?? herdrWindow)()?.visible !== false;
-}
-function readWindowViewportSize(hostWindow = globalThis.window) {
-  if (hostWindow === null || typeof hostWindow !== "object") return null;
-  const viewportSizeFn = hostWindow.viewport_size;
-  if (typeof viewportSizeFn !== "function") return null;
-  let raw;
-  try {
-    raw = viewportSizeFn.call(hostWindow);
-  } catch {
-    return null;
-  }
-  if (raw === null || typeof raw !== "object") return null;
-  const width = raw.width;
-  const height = raw.height;
-  if (typeof width !== "number" || typeof height !== "number" || !Number.isFinite(width) || !Number.isFinite(height) || width <= 0 || height <= 0) {
-    return null;
-  }
-  return { width, height };
-}
-function readHerdrInput(deps) {
-  const readMachines = deps?.machines ?? machines;
-  const readSpaces = deps?.spaces ?? spaces;
-  const readAgents = deps?.agents ?? agents;
-  const readPanes = deps?.panes ?? panes;
-  const readTerminals = deps?.terminals ?? terminals;
-  return {
-    machines: collectParsed(readMachines(), parseRawMachine),
-    spaces: collectParsed(readSpaces(), parseRawSpace),
-    agents: collectParsed(readAgents(), parseRawAgent),
-    panes: collectParsed(readPanes(), parseRawPane),
-    terminals: collectParsed(readTerminals(), parseRawTerminal)
-  };
-}
-
-// src/mods/spaces-plus/io/commands.ts
-var HTTP_URL_PREFIX = /^https?:\/\//i;
-var ERROR_PIN_UNAVAILABLE = "Pinned state unavailable for this terminal";
-var ERROR_INVALID_URL = "URL must start with http:// or https://";
-var ERROR_TERMINAL_NOT_RUNNING = "This terminal is no longer running.";
-var ERROR_TERMINAL_STATE_UNRECOGNIZED = "Terminal state unrecognized. Nothing ran.";
-var ERROR_TERMINAL_NOT_LISTED = "Herdr no longer lists this terminal.";
-var PRECHECK_ERROR_MESSAGE = {
-  finished: ERROR_TERMINAL_NOT_RUNNING,
-  "unrecognized-state": ERROR_TERMINAL_STATE_UNRECOGNIZED,
-  "not-listed": ERROR_TERMINAL_NOT_LISTED
-};
-function errorMessage(err) {
-  if (err instanceof Error && err.message.length > 0) return err.message;
-  if (typeof err === "string" && err.length > 0) return err;
-  return String(err);
-}
-function closeIfPresent(overlayId, closeFn) {
-  if (overlayId !== null && overlayId.length > 0) {
-    closeFn(overlayId);
-  }
-}
-function checkTerminalStatus(address, readTerminals, readAgents) {
-  const parsedTerminals = [];
-  let seenInTerminals = false;
-  for (const entry of readTerminals()) {
-    const parsed = parseRawTerminal(entry);
-    if (parsed !== null) {
-      parsedTerminals.push(parsed);
-      if (parsed.address === address) {
-        seenInTerminals = true;
-      }
-    }
-  }
-  if (seenInTerminals) {
-    return classifyTerminalInInput(address, parsedTerminals, []);
-  }
-  const parsedAgents = [];
-  for (const entry of readAgents()) {
-    const parsed = parseRawAgent(entry);
-    if (parsed !== null) {
-      parsedAgents.push(parsed);
-    }
-  }
-  return classifyTerminalInInput(address, parsedTerminals, parsedAgents);
-}
-function precheckFailureResult(reason) {
-  return {
-    data: null,
-    error: PRECHECK_ERROR_MESSAGE[reason],
-    standalone: true,
-    precheckFailure: reason
-  };
-}
-function formatCommandErrorNotice(actionLabel, result) {
-  if (result.error === null) return null;
-  return result.standalone === true ? result.error : `${actionLabel} failed: ${result.error}`;
-}
-function closeModOverlay(overlayId, deps) {
-  if (overlayId === null || overlayId.length === 0) {
-    return { data: false, error: null };
-  }
-  try {
-    (deps?.closeOverlay ?? closeOverlay)(overlayId);
-    return { data: true, error: null };
-  } catch (err) {
-    return { data: null, error: errorMessage(err) };
-  }
-}
-function peekTerminal(body, overlayId, deps) {
-  try {
-    const status = checkTerminalStatus(
-      body.address,
-      deps?.terminals ?? terminals2,
-      deps?.agents ?? agents2
-    );
-    if (status !== "live") {
-      return precheckFailureResult(status);
-    }
-    (deps?.run ?? run)("terminal.peek", { terminal: body.address });
-    closeIfPresent(overlayId, deps?.closeOverlay ?? closeOverlay);
-    return { data: true, error: null };
-  } catch (err) {
-    return { data: null, error: errorMessage(err) };
-  }
-}
-function assistTerminal(body, overlayId, viewport, deps) {
-  try {
-    const status = checkTerminalStatus(
-      body.address,
-      deps?.terminals ?? terminals2,
-      deps?.agents ?? agents2
-    );
-    if (status !== "live") {
-      return precheckFailureResult(status);
-    }
-    const windowSize = (deps?.readWindowViewport ?? readWindowViewportSize)();
-    const { width, height } = computeAssistOverlaySize(windowSize, viewport);
-    (deps?.openOverlay ?? openOverlay)({
-      kind: "window",
-      key: `spaces-plus-assist-${body.address}`,
-      width,
-      height,
-      layout: {
-        type: "column",
-        children: [
-          {
-            type: "block",
-            size: { px: 32 },
-            content: { mod: "peek", props: { terminal: body.address } }
-          },
-          {
-            type: "block",
-            content: { terminal: body.address }
-          }
-        ]
-      }
-    });
-    closeIfPresent(overlayId, deps?.closeOverlay ?? closeOverlay);
-    return { data: true, error: null };
-  } catch (err) {
-    return { data: null, error: errorMessage(err) };
-  }
-}
-function focusTerminal(body, overlayId, deps) {
-  try {
-    const status = checkTerminalStatus(
-      body.address,
-      deps?.terminals ?? terminals2,
-      deps?.agents ?? agents2
-    );
-    if (status !== "live") {
-      return precheckFailureResult(status);
-    }
-    const runFn = deps?.run ?? run;
-    if (body.paneId !== null) {
-      runFn("agent.focus", { terminal: body.address });
-    } else {
-      runFn("terminal.peek", { terminal: body.address });
-    }
-    closeIfPresent(overlayId, deps?.closeOverlay ?? closeOverlay);
-    return { data: true, error: null };
-  } catch (err) {
-    return { data: null, error: errorMessage(err) };
-  }
-}
-function pinTerminal(body, deps) {
-  if (body.pinned === null) {
-    return { data: null, error: ERROR_PIN_UNAVAILABLE };
-  }
-  try {
-    const status = checkTerminalStatus(
-      body.address,
-      deps?.terminals ?? terminals2,
-      deps?.agents ?? agents2
-    );
-    if (status !== "live") {
-      return precheckFailureResult(status);
-    }
-    (deps?.run ?? run)("terminal.pin", { terminal: body.address, pinned: !body.pinned });
-    return { data: true, error: null };
-  } catch (err) {
-    return { data: null, error: errorMessage(err) };
-  }
-}
-function openExternalUrl(url, cx) {
-  if (!HTTP_URL_PREFIX.test(url)) {
-    return { data: null, error: ERROR_INVALID_URL };
-  }
-  try {
-    cx.open_url(url);
-    return { data: true, error: null };
-  } catch (err) {
-    return { data: null, error: errorMessage(err) };
-  }
-}
-
-// src/mods/spaces-plus/model/board-url.ts
-var GITHUB_HTTPS_PREFIX = /^https:\/\/github\.com\/(.*)$/i;
-var GITHUB_LOGIN_PATTERN = /^[A-Za-z0-9-]+$/;
-var POSITIVE_INT_PATTERN = /^[1-9]\d*$/;
-function stripQueryAndFragment(pathWithSuffix) {
-  const queryIndex = pathWithSuffix.indexOf("?");
-  const hashIndex = pathWithSuffix.indexOf("#");
-  let end = pathWithSuffix.length;
-  if (queryIndex !== -1 && queryIndex < end) end = queryIndex;
-  if (hashIndex !== -1 && hashIndex < end) end = hashIndex;
-  return pathWithSuffix.slice(0, end);
-}
-function parseBoardUrl(rawUrl) {
-  const trimmed = rawUrl.trim();
-  if (trimmed.length === 0 || /\s/.test(trimmed)) return null;
-  const prefixMatch = GITHUB_HTTPS_PREFIX.exec(trimmed);
-  if (prefixMatch === null) return null;
-  const rest = prefixMatch[1];
-  if (rest === void 0) return null;
-  const pathWithoutSuffix = stripQueryAndFragment(rest);
-  const path = pathWithoutSuffix.endsWith("/") ? pathWithoutSuffix.slice(0, -1) : pathWithoutSuffix;
-  if (path.length === 0) return null;
-  const segments = path.split("/");
-  if (segments.length !== 4 && segments.length !== 6) return null;
-  const scope = segments[0];
-  const owner = segments[1];
-  const projectsLiteral = segments[2];
-  const numberSegment = segments[3];
-  if (scope === void 0 || owner === void 0 || projectsLiteral === void 0 || numberSegment === void 0) {
-    return null;
-  }
-  let ownerType;
-  if (scope === "orgs") {
-    ownerType = "org";
-  } else if (scope === "users") {
-    ownerType = "user";
-  } else {
-    return null;
-  }
-  if (projectsLiteral !== "projects") return null;
-  if (!GITHUB_LOGIN_PATTERN.test(owner)) return null;
-  if (!POSITIVE_INT_PATTERN.test(numberSegment)) return null;
-  if (segments.length === 6) {
-    const viewsLiteral = segments[4];
-    const viewNumber = segments[5];
-    if (viewsLiteral !== "views" || viewNumber === void 0) return null;
-    if (!POSITIVE_INT_PATTERN.test(viewNumber)) return null;
-  }
-  const parsedNumber = Number.parseInt(numberSegment, 10);
-  if (!Number.isSafeInteger(parsedNumber) || parsedNumber <= 0) return null;
-  return {
-    ownerType,
-    owner,
-    number: parsedNumber,
-    url: `https://github.com/${scope}/${owner}/projects/${parsedNumber}`
-  };
-}
-
-// src/mods/spaces-plus/model/factory/load.ts
-function beginFactoryLoad(state) {
-  switch (state.kind) {
-    case "never-loaded":
-    case "failed":
-      return { kind: "loading", previous: null };
-    case "loading":
-      return { kind: "loading", previous: state.previous };
-    case "ready":
-    case "stale":
-      return { kind: "loading", previous: state.current };
-  }
-}
-function completeFactoryLoad(factory, fetchedAtMs) {
-  return {
-    kind: "ready",
-    current: { factory, fetchedAtMs }
-  };
-}
-function failFactoryLoad(state, failure) {
-  switch (state.kind) {
-    case "ready":
-    case "stale":
-      return { kind: "stale", current: state.current, failure };
-    case "loading":
-      if (state.previous !== null) {
-        return { kind: "stale", current: state.previous, failure };
-      }
-      return { kind: "failed", failure };
-    case "never-loaded":
-    case "failed":
-      return { kind: "failed", failure };
-  }
-}
-var FACTORY_REFRESH_INTERVAL_MS = 5 * 60 * 1e3;
-function activeLoadedFactory(state) {
-  switch (state.kind) {
-    case "ready":
-    case "stale":
-      return state.current.factory;
-    case "loading":
-      return state.previous?.factory ?? null;
-    case "never-loaded":
-    case "failed":
-      return null;
-  }
-}
-function shouldAutoRefreshFactory(opts) {
-  if (!opts.hasConfig || opts.demoMode || opts.isChecking || !opts.isVisible || opts.inFlight) {
-    return false;
-  }
-  if (opts.lastAttemptAtMs === null) {
-    return true;
-  }
-  return opts.nowMs - opts.lastAttemptAtMs >= FACTORY_REFRESH_INTERVAL_MS;
-}
-function canStartManualFactoryRefresh(opts) {
-  return opts.hasConfig && !opts.demoMode && !opts.isChecking && !opts.inFlight;
-}
-
-// src/mods/spaces-plus/io/factory-loader.ts
-var FactoryLoader = class {
-  deps;
-  boardConfig = null;
-  loadState = { kind: "never-loaded" };
-  configNotice = null;
-  cacheNotice = null;
-  editingConfig = false;
-  urlDraft = "";
-  machineDraft = null;
-  refreshInFlight = false;
-  lastAttemptAtMs = null;
-  refreshGeneration = 0;
-  configSaveGeneration = 0;
-  initGeneration = 0;
-  initTask = null;
-  refreshTask = null;
-  configSaveTask = null;
-  constructor(deps) {
-    this.deps = deps;
-  }
-  snapshot() {
-    return {
-      boardConfig: this.boardConfig,
-      loadState: this.loadState,
-      activeFactory: activeLoadedFactory(this.loadState),
-      configNotice: this.configNotice,
-      cacheNotice: this.cacheNotice,
-      editingConfig: this.editingConfig,
-      urlDraft: this.urlDraft,
-      machineDraft: this.machineDraft,
-      savingOrLoading: this.refreshInFlight || this.loadState.kind === "loading"
-    };
-  }
-  startInit(host) {
-    if (this.deps.isChecking()) return;
-    const initGen = ++this.initGeneration;
-    const saveGenAtStart = this.configSaveGeneration;
-    this.initTask = host.spawn(async (asyncHost) => {
-      try {
-        const loaded = this.deps.loadConfigDetailed ? await this.deps.loadConfigDetailed() : { config: await this.deps.loadConfig(), unreadable: false };
-        if (initGen !== this.initGeneration || saveGenAtStart !== this.configSaveGeneration) {
-          return;
-        }
-        if (loaded.unreadable) {
-          this.configNotice = this.deps.formatUnreadableConfigNotice?.() ?? "Cannot read data/spaces-plus/board-config.json in your Herdr home. Move it aside, then save your settings again.";
-          asyncHost.notify();
-        }
-        const config = loaded.config;
-        if (config === null) return;
-        this.boardConfig = config;
-        this.urlDraft = config.url;
-        this.machineDraft = config.machine;
-        this.deps.onSyncUrlDraft?.(config.url);
-        const cached = await this.deps.loadCache(config.url, config.machine);
-        if (initGen !== this.initGeneration || saveGenAtStart !== this.configSaveGeneration) {
-          return;
-        }
-        if (cached !== null) {
-          this.loadState = completeFactoryLoad(cached.factory, cached.fetchedAtMs);
-          asyncHost.notify();
-        }
-        if (!this.deps.isDemoMode()) {
-          this.startRefresh(asyncHost);
-        }
-      } finally {
-        if (initGen === this.initGeneration) {
-          this.initTask = null;
-        }
-      }
-    });
-  }
-  startRefresh(host) {
-    const config = this.boardConfig;
-    if (config === null || !canStartManualFactoryRefresh({
-      hasConfig: true,
-      demoMode: this.deps.isDemoMode(),
-      isChecking: this.deps.isChecking(),
-      inFlight: this.refreshInFlight
-    })) {
-      return;
-    }
-    const target = parseBoardUrl(config.url);
-    if (target === null) {
-      this.loadState = failFactoryLoad(
-        this.loadState,
-        "Saved board URL is not a valid GitHub org or user project URL."
-      );
-      host.notify();
-      return;
-    }
-    this.refreshInFlight = true;
-    this.lastAttemptAtMs = this.deps.now();
-    this.loadState = beginFactoryLoad(this.loadState);
-    const generation = ++this.refreshGeneration;
-    host.notify();
-    this.refreshTask = host.spawn(async (asyncHost) => {
-      try {
-        const pages = await this.deps.fetchPages(target, { machine: config.machine });
-        if (generation !== this.refreshGeneration) return;
-        const fetchedAtMs = this.deps.now();
-        const factory = this.deps.buildSnapshot(pages, fetchedAtMs);
-        this.loadState = completeFactoryLoad(factory, fetchedAtMs);
-        this.deps.onSnapshotFetchedAt?.(fetchedAtMs);
-        const saveResult = await this.deps.saveCache({
-          url: target.url,
-          machine: config.machine,
-          fetchedAtMs,
-          factory
-        });
-        if (generation === this.refreshGeneration) {
-          this.cacheNotice = this.deps.formatCacheNotice(saveResult);
-        }
-      } catch (error) {
-        if (generation !== this.refreshGeneration) return;
-        const message = error instanceof Error ? error.message : String(error);
-        this.loadState = failFactoryLoad(this.loadState, message);
-      } finally {
-        if (generation === this.refreshGeneration) {
-          this.refreshInFlight = false;
-          this.refreshTask = null;
-          asyncHost.notify();
-        }
-      }
-    });
-  }
-  maybeAutoRefresh(host, nowMs) {
-    if (!shouldAutoRefreshFactory({
-      hasConfig: this.boardConfig !== null,
-      demoMode: this.deps.isDemoMode(),
-      isChecking: this.deps.isChecking(),
-      isVisible: this.deps.isVisible(),
-      inFlight: this.refreshInFlight,
-      lastAttemptAtMs: this.lastAttemptAtMs,
-      nowMs
-    })) {
-      return false;
-    }
-    this.startRefresh(host);
-    return true;
-  }
-  openConfig() {
-    this.editingConfig = true;
-    this.urlDraft = this.boardConfig?.url ?? this.urlDraft;
-    this.machineDraft = this.boardConfig?.machine ?? null;
-    this.deps.onSyncUrlDraft?.(this.urlDraft);
-  }
-  setUrlDraft(nextUrl) {
-    if (nextUrl === this.urlDraft) return false;
-    this.urlDraft = nextUrl;
-    return true;
-  }
-  setMachineDraft(machine) {
-    if (machine === this.machineDraft) return false;
-    this.machineDraft = machine;
-    return true;
-  }
-  cancelConfig() {
-    if (this.boardConfig === null) return false;
-    this.editingConfig = false;
-    this.urlDraft = this.boardConfig.url;
-    this.machineDraft = this.boardConfig.machine;
-    this.deps.onSyncUrlDraft?.(this.boardConfig.url);
-    return true;
-  }
-  saveConfig(host) {
-    const parsed = parseBoardUrl(this.urlDraft);
-    if (parsed === null || this.deps.isChecking()) return false;
-    const nextConfig = {
-      url: parsed.url,
-      machine: this.machineDraft
-    };
-    const urlChanged = this.boardConfig?.url !== nextConfig.url;
-    const machineChanged = this.boardConfig?.machine !== nextConfig.machine;
-    const targetChanged = urlChanged || machineChanged;
-    this.boardConfig = nextConfig;
-    this.urlDraft = nextConfig.url;
-    this.deps.onSyncUrlDraft?.(nextConfig.url);
-    this.editingConfig = false;
-    if (this.initTask !== null) {
-      this.initTask.cancel();
-      this.initTask = null;
-    }
-    this.initGeneration += 1;
-    if (this.configSaveTask !== null) {
-      this.configSaveTask.cancel();
-      this.configSaveTask = null;
-    }
-    if (targetChanged) {
-      if (this.refreshTask !== null) {
-        this.refreshTask.cancel();
-        this.refreshTask = null;
-      }
-      this.refreshInFlight = false;
-      this.refreshGeneration += 1;
-      this.loadState = { kind: "never-loaded" };
-      this.cacheNotice = null;
-    }
-    const saveGen = ++this.configSaveGeneration;
-    host.notify();
-    this.configSaveTask = host.spawn(async (asyncHost) => {
-      try {
-        try {
-          const saveResult = await this.deps.saveConfig(nextConfig);
-          if (saveGen === this.configSaveGeneration) {
-            if (saveResult !== void 0) {
-              this.configNotice = this.deps.formatConfigSaveNotice?.(saveResult) ?? (saveResult.saved || saveResult.reason === "checking" ? null : saveResult.reason === "unreadable-prior" ? "Settings apply only to this session. Move data/spaces-plus/board-config.json aside in your Herdr home, then save again." : "Could not save board settings this time. Changes apply only to this session.");
-            } else {
-              this.configNotice = null;
-            }
-            asyncHost.notify();
-          }
-        } catch (error) {
-          if (saveGen === this.configSaveGeneration) {
-            const fallbackResult = {
-              saved: false,
-              reason: "write-failed",
-              message: error instanceof Error ? error.message : String(error)
-            };
-            this.configNotice = this.deps.formatConfigSaveNotice?.(fallbackResult) ?? "Could not save board settings this time. Changes apply only to this session.";
-            asyncHost.notify();
-          }
-        }
-        if (saveGen !== this.configSaveGeneration) return;
-        if (targetChanged) {
-          const cached = await this.deps.loadCache(nextConfig.url, nextConfig.machine);
-          if (saveGen !== this.configSaveGeneration) return;
-          if (cached !== null && this.boardConfig?.url === nextConfig.url && this.boardConfig?.machine === nextConfig.machine) {
-            this.loadState = completeFactoryLoad(cached.factory, cached.fetchedAtMs);
-            asyncHost.notify();
-          }
-        }
-        this.startRefresh(asyncHost);
-      } finally {
-        if (saveGen === this.configSaveGeneration) {
-          this.configSaveTask = null;
-        }
-      }
-    });
-    return true;
-  }
-  close() {
-    this.refreshGeneration += 1;
-    this.configSaveGeneration += 1;
-    this.initGeneration += 1;
-    this.refreshInFlight = false;
-    if (this.initTask !== null) {
-      this.initTask.cancel();
-      this.initTask = null;
-    }
-    if (this.refreshTask !== null) {
-      this.refreshTask.cancel();
-      this.refreshTask = null;
-    }
-    if (this.configSaveTask !== null) {
-      this.configSaveTask.cancel();
-      this.configSaveTask = null;
-    }
-  }
-};
-
-// src/mods/spaces-plus/io/github.ts
-import { checking as checking3, exec } from "herdr";
-var DEFAULT_MAX_PAGES = 25;
-var DEFAULT_TIMEOUT_MS = 6e4;
-var ERROR_CHECKING = "Skipped GitHub board fetch during herdr-app check";
-function formatHostLabel(machine) {
-  const trimmed = machine?.trim() ?? "";
-  return trimmed.length > 0 ? `machine "${trimmed}"` : "this machine";
-}
-var PROJECT_V2_SELECTION = `projectV2(number: $n) {
-  title
-  url
-  updatedAt
-  fields(first: 40) {
-    nodes {
-      ... on ProjectV2SingleSelectField {
-        name
-        options {
-          id
-          name
-          color
-        }
-      }
-    }
-  }
-  items(first: 100, after: $after) {
-    totalCount
-    pageInfo {
-      hasNextPage
-      endCursor
-    }
-    nodes {
-      id
-      type
-      status: fieldValueByName(name: "Status") {
-        ... on ProjectV2ItemFieldSingleSelectValue {
-          name
-          updatedAt
-        }
-      }
-      content {
-        __typename
-        ... on Issue {
-          number
-          title
-          url
-          repository {
-            nameWithOwner
-          }
-          state
-          stateReason
-          issueType {
-            name
-          }
-          labels(first: 15) {
-            nodes {
-              name
-            }
-          }
-          parent {
-            number
-            repository {
-              nameWithOwner
-            }
-          }
-          subIssuesSummary {
-            total
-            completed
-          }
-          blockedBy(first: 10) {
-            totalCount
-            nodes {
-              number
-              state
-              repository {
-                nameWithOwner
-              }
-            }
-          }
-          closedByPullRequestsReferences(first: 3) {
-            nodes {
-              number
-              url
-              state
-            }
-          }
-        }
-        ... on PullRequest {
-          number
-          title
-          url
-          repository {
-            nameWithOwner
-          }
-          state
-          labels(first: 15) {
-            nodes {
-              name
-            }
-          }
-        }
-        ... on DraftIssue {
-          title
-          body
-        }
-      }
-    }
-  }
-}`;
-var ORG_BOARD_QUERY = `query($owner: String!, $n: Int!, $after: String) {
-  organization(login: $owner) {
-    ${PROJECT_V2_SELECTION}
-  }
-}`;
-var USER_BOARD_QUERY = `query($owner: String!, $n: Int!, $after: String) {
-  user(login: $owner) {
-    ${PROJECT_V2_SELECTION}
-  }
-}`;
-function isRecord3(value) {
-  return typeof value === "object" && value !== null && !Array.isArray(value);
-}
-function classifyCliFailure(text, machine, exitCode) {
-  const host = formatHostLabel(machine);
-  if (/read:project|INSUFFICIENT_SCOPES/i.test(text)) {
-    return new Error(
-      `GitHub CLI (gh) on ${host} needs the read:project scope. Run "gh auth refresh -s read:project" on ${host}.`
-    );
-  }
-  if (/not logged into|\b401\b|authentication|bad credentials|gh auth login/i.test(text)) {
-    return new Error(
-      `GitHub CLI (gh) is not signed in on ${host}. Run "gh auth login" on ${host}.`
-    );
-  }
-  if (exitCode === 127 || /enoent|command not found/i.test(text) || /\bnot found\b/i.test(text) && !/\b404\b|projectv2|could not resolve/i.test(text)) {
-    return new Error(`GitHub CLI (gh) is not installed on ${host}.`);
-  }
-  return null;
-}
-function mapExecRejection(error, machine) {
-  const message = error instanceof Error ? error.message : String(error);
-  const classified = classifyCliFailure(message, machine);
-  if (classified !== null) return classified;
-  return new Error(`Failed to execute GitHub CLI (gh) on ${formatHostLabel(machine)}: ${message}`);
-}
-function tryParseJson(text) {
-  try {
-    return { ok: true, value: JSON.parse(text) };
-  } catch {
-    return { ok: false };
-  }
-}
-function extractGraphqlErrors(payload, machine) {
-  if (!isRecord3(payload)) return null;
-  const errors = payload.errors;
-  if (!Array.isArray(errors) || errors.length === 0) return null;
-  const messages = [];
-  const types = [];
-  for (const entry of errors) {
-    if (isRecord3(entry)) {
-      if (typeof entry.type === "string" && entry.type.trim().length > 0) {
-        types.push(entry.type.trim());
-      }
-      if (typeof entry.message === "string" && entry.message.trim().length > 0) {
-        messages.push(entry.message.trim());
-      }
-    }
-  }
-  const combined = [...types, ...messages].join(" ");
-  const classified = classifyCliFailure(combined, machine);
-  if (classified !== null) return classified;
-  const firstMessage = messages[0] ?? "Unknown GraphQL error";
-  return new Error(`GitHub GraphQL error: ${firstMessage}`);
-}
-function validateBoardPage(payload, target, machine) {
-  const graphqlError = extractGraphqlErrors(payload, machine);
-  if (graphqlError !== null) throw graphqlError;
-  if (!isRecord3(payload)) {
-    throw new Error("GitHub GraphQL response was not a JSON object.");
-  }
-  const data = payload.data;
-  if (!isRecord3(data)) {
-    throw new Error(`GitHub GraphQL response is missing data for ${target.url}.`);
-  }
-  const rootKey = target.ownerType === "org" ? "organization" : "user";
-  const ownerNode = data[rootKey];
-  if (!isRecord3(ownerNode)) {
-    throw new Error(
-      `GitHub GraphQL response is missing ${rootKey} "${target.owner}" for ${target.url}.`
-    );
-  }
-  const projectV2 = ownerNode.projectV2;
-  if (!isRecord3(projectV2)) {
-    throw new Error(`GitHub GraphQL response is missing projectV2 for ${target.url}.`);
-  }
-  const items = projectV2.items;
-  if (!isRecord3(items)) {
-    throw new Error(`GitHub GraphQL response is missing items for ${target.url}.`);
-  }
-  if (typeof items.totalCount !== "number" || !Number.isInteger(items.totalCount) || items.totalCount < 0) {
-    throw new Error(
-      `Incomplete board read: page is missing a valid items.totalCount for ${target.url}.`
-    );
-  }
-  if (!Array.isArray(items.nodes)) {
-    throw new Error(`Incomplete board read: page items.nodes is not an array for ${target.url}.`);
-  }
-  const nodes = [];
-  for (const node of items.nodes) {
-    if (!isRecord3(node)) {
-      throw new Error(
-        `Incomplete board read: page items.nodes contains a null or malformed item for ${target.url}.`
-      );
-    }
-    nodes.push(node);
-  }
-  const pageInfo = items.pageInfo;
-  if (!isRecord3(pageInfo) || typeof pageInfo.hasNextPage !== "boolean") {
-    throw new Error(`GitHub GraphQL response is missing valid pageInfo for ${target.url}.`);
-  }
-  const endCursor = typeof pageInfo.endCursor === "string" && pageInfo.endCursor.length > 0 ? pageInfo.endCursor : null;
-  return {
-    hasNextPage: pageInfo.hasNextPage,
-    endCursor,
-    totalCount: items.totalCount,
-    nodes
-  };
-}
-async function fetchBoardPages(target, options) {
-  const isChecking2 = options?.isChecking ?? checking3;
-  if (isChecking2()) {
-    throw new Error(ERROR_CHECKING);
-  }
-  const maxPages = options?.maxPages ?? DEFAULT_MAX_PAGES;
-  if (!Number.isInteger(maxPages) || maxPages < 1) {
-    throw new Error("maxPages must be a positive integer.");
-  }
-  const execFn = options?.execFn ?? exec;
-  const machine = options?.machine ?? null;
-  const timeout = options?.timeoutMs ?? DEFAULT_TIMEOUT_MS;
-  const query = target.ownerType === "org" ? ORG_BOARD_QUERY : USER_BOARD_QUERY;
-  const pages = [];
-  const seenItemIds = /* @__PURE__ */ new Set();
-  let unkeyedItemCount = 0;
-  let after = null;
-  for (let pageIndex = 0; pageIndex < maxPages; pageIndex += 1) {
-    const args = [
-      "api",
-      "graphql",
-      "-f",
-      `query=${query}`,
-      "-f",
-      `owner=${target.owner}`,
-      "-F",
-      `n=${target.number}`
-    ];
-    if (after !== null) {
-      args.push("-f", `after=${after}`);
-    }
-    let result;
-    try {
-      result = await execFn("gh", args, { on: machine, timeout });
-    } catch (error) {
-      throw mapExecRejection(error, machine);
-    }
-    const parsedJson = result.stdout.trim().length > 0 ? tryParseJson(result.stdout) : null;
-    if (result.code !== 0) {
-      if (parsedJson?.ok) {
-        const graphqlError = extractGraphqlErrors(parsedJson.value, machine);
-        if (graphqlError !== null) throw graphqlError;
-      }
-      const combinedOutput = [result.stderr.trim(), result.stdout.trim()].filter((part) => part.length > 0).join("\n");
-      const classified = classifyCliFailure(combinedOutput, machine, result.code);
-      if (classified !== null) throw classified;
-      const detail = combinedOutput.length > 0 ? combinedOutput : `exit code ${result.code}`;
-      throw new Error(`GitHub CLI (gh) failed on ${formatHostLabel(machine)}: ${detail}`);
-    }
-    if (parsedJson === null || !parsedJson.ok) {
-      throw new Error(`GitHub CLI (gh) on ${formatHostLabel(machine)} returned invalid JSON.`);
-    }
-    const cursor = validateBoardPage(parsedJson.value, target, machine);
-    for (const node of cursor.nodes) {
-      const id = typeof node.id === "string" && node.id.trim().length > 0 ? node.id.trim() : null;
-      if (id !== null) {
-        seenItemIds.add(id);
-      } else {
-        unkeyedItemCount += 1;
-      }
-    }
-    pages.push(parsedJson.value);
-    if (!cursor.hasNextPage) {
-      const uniqueReadCount = seenItemIds.size + unkeyedItemCount;
-      if (uniqueReadCount !== cursor.totalCount) {
-        throw new Error(
-          `Incomplete board read: received ${uniqueReadCount} items but GitHub reported totalCount ${cursor.totalCount}.`
-        );
-      }
-      return pages;
-    }
-    if (cursor.endCursor === null) {
-      throw new Error("GitHub pagination reported hasNextPage without a valid endCursor.");
-    }
-    if (cursor.endCursor === after) {
-      throw new Error("GitHub pagination cursor did not advance.");
-    }
-    after = cursor.endCursor;
-  }
-  throw new Error(
-    `GitHub board fetch exceeded the ${maxPages}-page limit before reaching the end of the board.`
-  );
-}
-
-// src/mods/spaces-plus/io/props.ts
-import * as herdr from "herdr";
-var DEFAULT_MOD_PROPS = {
-  demo: false,
-  overlay: null,
-  initialTab: null,
-  initialScale: null
-};
-function parseTopTab(raw) {
-  if (raw === "universe" || raw === "factories" || raw === "agents" || raw === "events") {
-    return raw;
-  }
-  return null;
-}
-function parseUniverseScale(raw) {
-  if (raw === "all" || raw === "universe") {
-    return "all";
-  }
-  if (raw === "galaxy" || raw === "system" || raw === "planet") {
-    return raw;
-  }
-  return null;
-}
-function parseModProps(raw) {
-  if (typeof raw !== "object" || raw === null || Array.isArray(raw)) {
-    return { ...DEFAULT_MOD_PROPS };
-  }
-  const rec = raw;
-  const demo = rec.demo === true;
-  const overlay = typeof rec.overlay === "string" && rec.overlay.trim().length > 0 ? rec.overlay : null;
-  const initialTab = parseTopTab(rec.tab);
-  const initialScale = parseUniverseScale(rec.scale);
-  return { demo, overlay, initialTab, initialScale };
-}
-function readModProps() {
-  return parseModProps(herdr.props());
-}
-
-// src/mods/spaces-plus/model/actions.ts
-var DEMO_UNAVAILABLE_REASON = "Unavailable in synthetic demo mode";
-function actionTooltip(state) {
-  return state.available ? state.tooltip : state.reason;
-}
-function bodyActions(body, mode, isReplay) {
-  const isDemo = mode === "demo";
-  const peek = isDemo ? { available: false, reason: DEMO_UNAVAILABLE_REASON } : isReplay ? { available: false, reason: "Return to Live before peeking at a terminal" } : { available: true, tooltip: "Temporarily peek at this live terminal" };
-  const assist = isDemo ? { available: false, reason: DEMO_UNAVAILABLE_REASON } : isReplay ? { available: false, reason: "Return to Live before assisting a terminal" } : { available: true, tooltip: "Open live terminal window over scene to respond" };
-  const focus = isDemo ? { available: false, reason: DEMO_UNAVAILABLE_REASON } : isReplay ? { available: false, reason: "Return to Live before focusing an agent" } : body.paneId === null ? {
-    available: false,
-    reason: body.role === "moon" ? "Moon has no pane; use Peek or Assist" : "Agent has no pane; use Peek or Assist"
-  } : { available: true, tooltip: "Focus this agent in its workspace" };
-  const pinAvailability = isDemo ? { available: false, reason: DEMO_UNAVAILABLE_REASON } : isReplay ? { available: false, reason: "Return to Live before pinning an agent" } : body.pinned === null ? { available: false, reason: "Pin state not reported by Herdr." } : { available: true, tooltip: "Pin agent to top of agent lists" };
-  return {
-    peek,
-    assist,
-    focus,
-    pin: {
-      label: body.pinned === true ? "Unpin" : "Pin",
-      active: body.pinned === true,
-      availability: pinAvailability
-    }
-  };
-}
-var GITHUB_HTTPS_URL = /^https:\/\/github\.com\/[^\s/?#][^\s]*$/i;
-function isValidGithubHttpsUrl(raw) {
-  return GITHUB_HTTPS_URL.test(raw);
-}
-function externalUrlAction(url, mode, isReplay) {
-  if (mode === "demo") {
-    return { available: false, reason: DEMO_UNAVAILABLE_REASON };
-  }
-  if (url === null) {
-    return { available: false, reason: "No URL recorded" };
-  }
-  if (!isValidGithubHttpsUrl(url)) {
-    return { available: false, reason: "Invalid GitHub URL" };
-  }
-  if (isReplay) {
-    return {
-      available: true,
-      tooltip: "Opens the current GitHub page. The card may have changed since this event."
-    };
-  }
-  return { available: true, tooltip: url };
-}
-function attentionAssistAction(bodyPresent, mode, isReplay) {
-  if (mode === "demo") {
-    return { available: false, reason: DEMO_UNAVAILABLE_REASON };
-  }
-  if (isReplay) {
-    return { available: false, reason: "Return to Live first" };
-  }
-  if (!bodyPresent) {
-    return { available: false, reason: "Open live terminal to answer" };
-  }
-  return { available: true, tooltip: "Open live terminal to answer" };
-}
-
-// src/mods/spaces-plus/model/assets.ts
-var ART = {
-  sky: "mods/spaces-plus/sky.jpg",
-  galaxy: "mods/spaces-plus/galaxy.webp",
-  system: "mods/spaces-plus/system.png",
-  orbit: "mods/spaces-plus/orbit.svg",
-  orbitDashed: "mods/spaces-plus/orbit-dashed.svg",
-  galaxyVariants: [
-    "mods/spaces-plus/galaxy.webp",
-    "mods/spaces-plus/galaxy-14.webp",
-    "mods/spaces-plus/galaxy-15.webp",
-    "mods/spaces-plus/galaxy-16.webp"
-  ],
-  clouds: [
-    "mods/spaces-plus/clouds-11.webp",
-    "mods/spaces-plus/clouds-12.webp",
-    "mods/spaces-plus/clouds-13.webp"
-  ],
-  rings: ["mods/spaces-plus/rings-9.png", "mods/spaces-plus/rings-10.png"]
-};
-var ICONS = {
-  universe: "mods/spaces-plus/universe.svg",
-  agents: "mods/spaces-plus/agents.svg",
-  factory: "mods/spaces-plus/factory.svg",
-  activity: "mods/spaces-plus/activity.svg",
-  attention: "mods/spaces-plus/attention.svg",
-  back: "mods/spaces-plus/back.svg",
-  close: "mods/spaces-plus/close.svg",
-  pin: "mods/spaces-plus/pin.svg",
-  peek: "mods/spaces-plus/peek.svg",
-  focus: "mods/spaces-plus/focus.svg",
-  assist: "mods/spaces-plus/assist.svg",
-  replay: "mods/spaces-plus/replay.svg",
-  live: "mods/spaces-plus/live.svg"
-};
-var PLANET_COUNT = 6;
-function stableHash(seed) {
-  let hash = 2166136261;
-  for (let i = 0; i < seed.length; i += 1) {
-    hash ^= seed.charCodeAt(i);
-    hash = Math.imul(hash, 16777619);
-  }
-  return hash >>> 0;
-}
-function planetArtPath(seed) {
-  const index = stableHash(seed) % PLANET_COUNT;
-  return `mods/spaces-plus/planet-${index}.webp`;
-}
-function planetThumbPath(seed) {
-  return `mods/spaces-plus/thumb-${stableHash(seed) % PLANET_COUNT}.png`;
-}
-
 // src/mods/spaces-plus/model/blueprint.data.ts
 var BURNDOWN_BLUEPRINT = {
   source: {
     machine: "0c6ff6f6f2cfc0e940ba591a2baec3f6139370dd",
     lanes: "1f221aa4e5c2d509478272b0f1f4b9021072aecb"
   },
+  contentDigest: "93f19fe1abadd5d21ed2e456b41f4ecae7c93df058614a57562003db55fc8a79",
   phases: [
     { key: "appraisal", label: "Appraisal", emoji: "📏", color: "BLUE" },
     { key: "ready", label: "Ready", emoji: "🟢", color: "GREEN" },
@@ -3124,6 +959,3227 @@ function computeFamily(factory, familyKey) {
     blockingKeys,
     byStation
   };
+}
+
+// src/mods/spaces-plus/model/kind.ts
+var ISSUE_TYPE_ENTRIES = [
+  ["feature", "feature"],
+  ["enhancement", "feature"],
+  ["story", "feature"],
+  ["epic", "feature"],
+  ["bug", "fix"],
+  ["fix", "fix"],
+  ["defect", "fix"],
+  ["incident", "fix"],
+  ["regression", "fix"],
+  ["test", "test"],
+  ["tests", "test"],
+  ["testing", "test"],
+  ["qa", "test"],
+  ["refactor", "refactor"],
+  ["refactoring", "refactor"],
+  ["cleanup", "refactor"],
+  ["tech-debt", "refactor"],
+  ["tech debt", "refactor"],
+  ["docs", "docs"],
+  ["doc", "docs"],
+  ["documentation", "docs"]
+];
+var ISSUE_TYPE_MAP = new Map(ISSUE_TYPE_ENTRIES);
+var LABEL_TERM_MAP = new Map([
+  ...ISSUE_TYPE_ENTRIES,
+  ["feat", "feature"],
+  ["bugfix", "fix"],
+  ["hotfix", "fix"]
+]);
+var TITLE_PREFIX_MAP = /* @__PURE__ */ new Map([
+  ["feat", "feature"],
+  ["feature", "feature"],
+  ["fix", "fix"],
+  ["bug", "fix"],
+  ["bugfix", "fix"],
+  ["hotfix", "fix"],
+  ["test", "test"],
+  ["tests", "test"],
+  ["refactor", "refactor"],
+  ["docs", "docs"],
+  ["doc", "docs"]
+]);
+var LABEL_PREFIX_PATTERN = /^(?:type|kind|category|issue-type)\s*[:/]\s*(.+)$/i;
+var TITLE_PREFIX_PATTERN = /^([a-z]+)(?:\([^)\r\n]+\))?!?:/i;
+function normalizeToken(raw) {
+  return raw.trim().toLowerCase().replace(/\s+/g, " ");
+}
+function classifyIssueType(issueType) {
+  if (typeof issueType !== "string") return null;
+  const normalized = normalizeToken(issueType);
+  if (normalized.length === 0) return null;
+  return ISSUE_TYPE_MAP.get(normalized) ?? null;
+}
+function classifySingleLabel(rawLabel) {
+  const trimmed = rawLabel.trim();
+  if (trimmed.length === 0) return null;
+  const prefixed = LABEL_PREFIX_PATTERN.exec(trimmed);
+  const candidate = prefixed?.[1] ?? trimmed;
+  const normalized = normalizeToken(candidate);
+  return LABEL_TERM_MAP.get(normalized) ?? null;
+}
+function classifyLabels(labels) {
+  if (!labels || labels.length === 0) {
+    return { kind: null, conflict: false };
+  }
+  const found = /* @__PURE__ */ new Set();
+  for (const label of labels) {
+    const kind = classifySingleLabel(label);
+    if (kind !== null) {
+      found.add(kind);
+    }
+  }
+  if (found.size === 0) {
+    return { kind: null, conflict: false };
+  }
+  if (found.size > 1) {
+    return { kind: null, conflict: true };
+  }
+  const [only] = found;
+  return { kind: only ?? null, conflict: false };
+}
+function classifyTitle(title) {
+  if (typeof title !== "string") return null;
+  const trimmed = title.trimStart();
+  if (trimmed.length === 0) return null;
+  const match = TITLE_PREFIX_PATTERN.exec(trimmed);
+  const prefix = match?.[1];
+  if (!prefix) return null;
+  return TITLE_PREFIX_MAP.get(prefix.toLowerCase()) ?? null;
+}
+function classifyIssueKind(input) {
+  const labelOutcome = classifyLabels(input.labels);
+  if (labelOutcome.conflict) {
+    return { kind: "unknown", kindSource: null, conflict: true };
+  }
+  const issueTypeKind = classifyIssueType(input.issueType);
+  const labelKind = labelOutcome.kind;
+  const titleKind = classifyTitle(input.title);
+  const candidates = [];
+  if (issueTypeKind !== null) {
+    candidates.push({ kind: issueTypeKind, source: "issue-type" });
+  }
+  if (labelKind !== null) {
+    candidates.push({ kind: labelKind, source: "label" });
+  }
+  if (titleKind !== null) {
+    candidates.push({ kind: titleKind, source: "title-prefix" });
+  }
+  const first = candidates[0];
+  if (!first) {
+    return { kind: "unknown", kindSource: null, conflict: false };
+  }
+  for (let i = 1; i < candidates.length; i += 1) {
+    const candidate = candidates[i];
+    if (candidate && candidate.kind !== first.kind) {
+      return { kind: "unknown", kindSource: null, conflict: true };
+    }
+  }
+  return { kind: first.kind, kindSource: first.source, conflict: false };
+}
+
+// src/mods/spaces-plus/model/time.ts
+var MAX_VALID_EPOCH_MS = 864e13;
+function isValidEpochMs(value) {
+  return typeof value === "number" && Number.isFinite(value) && value >= 0 && value <= MAX_VALID_EPOCH_MS;
+}
+
+// src/mods/spaces-plus/model/factory/parse.ts
+function isRecord(value) {
+  return typeof value === "object" && value !== null && !Array.isArray(value);
+}
+function asString(value) {
+  return typeof value === "string" ? value : null;
+}
+function asNonEmptyString(value) {
+  if (typeof value !== "string") return null;
+  const trimmed = value.trim();
+  return trimmed.length > 0 ? trimmed : null;
+}
+function asPositiveSafeInt(value) {
+  return typeof value === "number" && Number.isSafeInteger(value) && value > 0 ? value : null;
+}
+function asNonNegativeSafeInt(value) {
+  return typeof value === "number" && Number.isSafeInteger(value) && value >= 0 ? value : null;
+}
+function asArray(value) {
+  return Array.isArray(value) ? value : [];
+}
+function parseTimestampMs(value) {
+  if (typeof value === "number") {
+    return isValidEpochMs(value) ? value : null;
+  }
+  if (typeof value === "string") {
+    const trimmed = value.trim();
+    if (trimmed.length === 0) return null;
+    const parsed = Date.parse(trimmed);
+    return isValidEpochMs(parsed) ? parsed : null;
+  }
+  return null;
+}
+function extractProjectV2(page) {
+  if (!isRecord(page)) return null;
+  if (isRecord(page.projectV2)) {
+    return page.projectV2;
+  }
+  const root = isRecord(page.data) ? page.data : page;
+  if (isRecord(root.projectV2)) {
+    return root.projectV2;
+  }
+  if (isRecord(root.organization) && isRecord(root.organization.projectV2)) {
+    return root.organization.projectV2;
+  }
+  if (isRecord(root.user) && isRecord(root.user.projectV2)) {
+    return root.user.projectV2;
+  }
+  return null;
+}
+function normalizeStatusKey(raw) {
+  return raw.trim().replace(/\s+/g, " ").toLowerCase();
+}
+function parseTrackerState(raw, isPullRequest) {
+  const str = asNonEmptyString(raw);
+  if (str === null) return "unknown";
+  const upper = str.toUpperCase();
+  if (upper === "OPEN") return "open";
+  if (upper === "CLOSED") return "closed";
+  if (isPullRequest && upper === "MERGED") return "closed";
+  return "unknown";
+}
+function extractLabelNames(labelsField) {
+  if (!isRecord(labelsField)) return [];
+  const names = [];
+  for (const node of asArray(labelsField.nodes)) {
+    if (!isRecord(node)) continue;
+    const name = asNonEmptyString(node.name);
+    if (name !== null) {
+      names.push(name);
+    }
+  }
+  return names;
+}
+function extractBlockedBy(blockedByField) {
+  if (!isRecord(blockedByField)) return { keys: [], total: null };
+  const seen = /* @__PURE__ */ new Set();
+  const keys = [];
+  for (const node of asArray(blockedByField.nodes)) {
+    if (!isRecord(node)) continue;
+    const num = asPositiveSafeInt(node.number);
+    const repo = isRecord(node.repository) ? asNonEmptyString(node.repository.nameWithOwner) : null;
+    if (num === null || repo === null) continue;
+    const key = cardRefKey(repo, num);
+    if (key !== null && !seen.has(key)) {
+      seen.add(key);
+      keys.push(key);
+    }
+  }
+  const total = asNonNegativeSafeInt(blockedByField.totalCount);
+  return { keys, total };
+}
+function extractLinkedPr(prRefsField) {
+  if (!isRecord(prRefsField)) {
+    return { prNumber: null, prUrl: null };
+  }
+  for (const node of asArray(prRefsField.nodes)) {
+    if (!isRecord(node)) continue;
+    const num = asPositiveSafeInt(node.number);
+    if (num !== null) {
+      return { prNumber: num, prUrl: asNonEmptyString(node.url) };
+    }
+  }
+  return { prNumber: null, prUrl: null };
+}
+function extractRepoFromUrl(url) {
+  const match = /^https?:\/\/[^/]+\/([^/]+\/[^/]+)\/(?:issues|pull)\/\d+/i.exec(url);
+  return match?.[1] ?? null;
+}
+function parseBoardPages(pages) {
+  if (!Array.isArray(pages) || pages.length === 0) {
+    throw new Error("Incomplete board read: no pages received.");
+  }
+  let boardTitle = "GitHub Project";
+  let hasBoardTitle = false;
+  let boardUrl = "";
+  let boardUpdatedAtMs = null;
+  let lastTotalCount = null;
+  const boardStatusOptions = [];
+  const seenOptionNames = /* @__PURE__ */ new Set();
+  const rawItems = [];
+  const seenItemIds = /* @__PURE__ */ new Set();
+  for (let pageIdx = 0; pageIdx < pages.length; pageIdx += 1) {
+    const page = pages[pageIdx];
+    const projectV2 = extractProjectV2(page);
+    if (!projectV2) {
+      throw new Error(`Incomplete board read: page ${pageIdx + 1} is missing projectV2 data.`);
+    }
+    if (!hasBoardTitle) {
+      const title = asNonEmptyString(projectV2.title);
+      if (title !== null) {
+        boardTitle = title;
+        hasBoardTitle = true;
+      }
+    }
+    if (boardUrl.length === 0) {
+      const url = asNonEmptyString(projectV2.url);
+      if (url !== null) {
+        boardUrl = url;
+      }
+    }
+    if (boardUpdatedAtMs === null) {
+      boardUpdatedAtMs = parseTimestampMs(projectV2.updatedAt);
+    }
+    if (isRecord(projectV2.fields)) {
+      for (const fieldNode of asArray(projectV2.fields.nodes)) {
+        if (!isRecord(fieldNode)) continue;
+        if (asNonEmptyString(fieldNode.name) !== "Status") continue;
+        for (const opt of asArray(fieldNode.options)) {
+          if (!isRecord(opt)) continue;
+          const optName = asNonEmptyString(opt.name);
+          if (optName === null) continue;
+          if (!seenOptionNames.has(optName)) {
+            seenOptionNames.add(optName);
+            boardStatusOptions.push(optName);
+          }
+        }
+      }
+    }
+    if (!isRecord(projectV2.items)) {
+      throw new Error(`Incomplete board read: page ${pageIdx + 1} is missing items.`);
+    }
+    const pageTotal = asNonNegativeSafeInt(projectV2.items.totalCount);
+    if (pageTotal === null) {
+      throw new Error(
+        `Incomplete board read: page ${pageIdx + 1} is missing a valid items.totalCount.`
+      );
+    }
+    lastTotalCount = pageTotal;
+    if (!Array.isArray(projectV2.items.nodes)) {
+      throw new Error(`Incomplete board read: page ${pageIdx + 1} items.nodes is not an array.`);
+    }
+    for (const itemNode of projectV2.items.nodes) {
+      if (!isRecord(itemNode)) {
+        throw new Error(
+          `Incomplete board read: page ${pageIdx + 1} contains a null or malformed item.`
+        );
+      }
+      const itemId = asNonEmptyString(itemNode.id);
+      if (itemId !== null) {
+        if (seenItemIds.has(itemId)) continue;
+        seenItemIds.add(itemId);
+      }
+      rawItems.push(itemNode);
+    }
+  }
+  if (lastTotalCount === null || rawItems.length !== lastTotalCount) {
+    throw new Error(
+      `Incomplete board read: received ${rawItems.length} cards, expected totalCount ${String(lastTotalCount)}.`
+    );
+  }
+  return {
+    boardTitle,
+    boardUrl,
+    boardUpdatedAtMs,
+    boardStatusOptions,
+    rawItems
+  };
+}
+function parseBoardItem(item, fallbackIndex) {
+  const itemId = asNonEmptyString(item.id) ?? `item-${fallbackIndex + 1}`;
+  const statusObj = isRecord(item.status) ? item.status : isRecord(item.fieldValueByName) ? item.fieldValueByName : null;
+  const statusName = statusObj ? asNonEmptyString(statusObj.name) : null;
+  const placedAtMs = statusObj ? parseTimestampMs(statusObj.updatedAt) : null;
+  const content = isRecord(item.content) ? item.content : null;
+  const typename = content ? asString(content.__typename) : null;
+  const rawItemType = asNonEmptyString(item.type)?.toUpperCase() ?? null;
+  let itemType = "redacted";
+  let repository = null;
+  let number = null;
+  let title = "Not visible to this account";
+  let url = null;
+  let trackerState = "unknown";
+  let issueType = null;
+  let labels = [];
+  let parentRepository = null;
+  let parentNumber = null;
+  let childrenReported = null;
+  let blockedByKeys = [];
+  let blockedByTotal = null;
+  let prNumber = null;
+  let prUrl = null;
+  if (content !== null && typename === "Issue") {
+    itemType = "issue";
+    number = asPositiveSafeInt(content.number);
+    title = asNonEmptyString(content.title) ?? (number !== null ? `Issue #${number}` : "Untitled issue");
+    url = asNonEmptyString(content.url);
+    repository = (isRecord(content.repository) ? asNonEmptyString(content.repository.nameWithOwner) : null) ?? (url !== null ? extractRepoFromUrl(url) : null);
+    trackerState = parseTrackerState(content.state, false);
+    issueType = isRecord(content.issueType) ? asNonEmptyString(content.issueType.name) : null;
+    labels = extractLabelNames(content.labels);
+    if (isRecord(content.parent)) {
+      const reportedParentNum = asPositiveSafeInt(content.parent.number);
+      const reportedParentRepo = isRecord(content.parent.repository) ? asNonEmptyString(content.parent.repository.nameWithOwner) : null;
+      if (reportedParentNum !== null && reportedParentRepo !== null) {
+        parentNumber = reportedParentNum;
+        parentRepository = reportedParentRepo;
+      }
+    }
+    childrenReported = isRecord(content.subIssuesSummary) ? asNonNegativeSafeInt(content.subIssuesSummary.total) : null;
+    const blockedBy = extractBlockedBy(content.blockedBy);
+    blockedByKeys = blockedBy.keys;
+    blockedByTotal = blockedBy.total;
+    const linkedPr = extractLinkedPr(content.closedByPullRequestsReferences);
+    prNumber = linkedPr.prNumber;
+    prUrl = linkedPr.prUrl;
+  } else if (content !== null && typename === "PullRequest") {
+    itemType = "pull-request";
+    number = asPositiveSafeInt(content.number);
+    title = asNonEmptyString(content.title) ?? (number !== null ? `PR #${number}` : "Untitled pull request");
+    url = asNonEmptyString(content.url);
+    repository = (isRecord(content.repository) ? asNonEmptyString(content.repository.nameWithOwner) : null) ?? (url !== null ? extractRepoFromUrl(url) : null);
+    trackerState = parseTrackerState(content.state, true);
+    labels = extractLabelNames(content.labels);
+  } else if (content !== null && (typename === "DraftIssue" || rawItemType === "DRAFT_ISSUE")) {
+    itemType = "draft";
+    title = asNonEmptyString(content.title) ?? "Draft item";
+  } else {
+    itemType = "redacted";
+    title = "Not visible to this account";
+  }
+  return {
+    itemId,
+    statusName,
+    placedAtMs,
+    itemType,
+    repository,
+    number,
+    title,
+    url,
+    trackerState,
+    issueType,
+    labels,
+    parentRepository,
+    parentNumber,
+    childrenReported,
+    blockedByKeys,
+    blockedByTotal,
+    prNumber,
+    prUrl
+  };
+}
+
+// src/mods/spaces-plus/model/factory/routes.ts
+var VALID_STATION_ROLES = /* @__PURE__ */ new Set([
+  "work",
+  "decision",
+  "parked",
+  "dlq",
+  "done",
+  "unknown"
+]);
+function isBlueprintRecord(value) {
+  return typeof value === "object" && value !== null && !Array.isArray(value);
+}
+function readBlueprintString(value) {
+  if (typeof value !== "string") return null;
+  const trimmed = value.trim();
+  return trimmed.length > 0 ? trimmed : null;
+}
+function parseBlueprintRole(value) {
+  return typeof value === "string" && VALID_STATION_ROLES.has(value) ? value : "unknown";
+}
+function sanitizeBlueprintEdges(raw) {
+  if (!Array.isArray(raw)) return [];
+  const out = [];
+  for (const entry of raw) {
+    if (!isBlueprintRecord(entry)) continue;
+    const from = readBlueprintString(entry.from);
+    const to = readBlueprintString(entry.to);
+    const event = readBlueprintString(entry.event);
+    if (from === null || to === null || event === null) continue;
+    const guard = readBlueprintString(entry.guard);
+    out.push({ from, to, event, guard });
+  }
+  return out;
+}
+function sanitizeBlueprint(raw) {
+  if (!isBlueprintRecord(raw)) {
+    return {
+      source: { machine: "", lanes: "" },
+      contentDigest: "",
+      phases: [],
+      lanes: [],
+      edges: [],
+      globalEdges: []
+    };
+  }
+  const rawSource = isBlueprintRecord(raw.source) ? raw.source : null;
+  const source = {
+    machine: rawSource !== null && typeof rawSource.machine === "string" ? rawSource.machine : "",
+    lanes: rawSource !== null && typeof rawSource.lanes === "string" ? rawSource.lanes : ""
+  };
+  const contentDigest = typeof raw.contentDigest === "string" ? raw.contentDigest : "";
+  const phases = [];
+  const seenPhaseKeys = /* @__PURE__ */ new Set();
+  if (Array.isArray(raw.phases)) {
+    for (const entry of raw.phases) {
+      if (!isBlueprintRecord(entry)) continue;
+      const key = readBlueprintString(entry.key);
+      if (key === null || seenPhaseKeys.has(key)) continue;
+      seenPhaseKeys.add(key);
+      phases.push({
+        key,
+        label: readBlueprintString(entry.label) ?? key,
+        emoji: typeof entry.emoji === "string" ? entry.emoji : "",
+        color: typeof entry.color === "string" ? entry.color : ""
+      });
+    }
+  }
+  const lanes = [];
+  const seenLaneKeys = /* @__PURE__ */ new Set();
+  if (Array.isArray(raw.lanes)) {
+    for (const entry of raw.lanes) {
+      if (!isBlueprintRecord(entry)) continue;
+      const key = readBlueprintString(entry.key);
+      const phase = readBlueprintString(entry.phase);
+      const name = readBlueprintString(entry.name);
+      if (key === null || phase === null || name === null || seenLaneKeys.has(key)) continue;
+      seenLaneKeys.add(key);
+      lanes.push({
+        key,
+        phase,
+        name,
+        label: readBlueprintString(entry.label) ?? name,
+        state: typeof entry.state === "string" ? entry.state : "",
+        role: parseBlueprintRole(entry.role)
+      });
+    }
+  }
+  return {
+    source,
+    contentDigest,
+    phases,
+    lanes,
+    edges: sanitizeBlueprintEdges(raw.edges),
+    globalEdges: sanitizeBlueprintEdges(raw.globalEdges)
+  };
+}
+function defaultCollapsedPhases(factory) {
+  const collapsed = /* @__PURE__ */ new Set();
+  for (const phase of factory.phases) {
+    if (phase.collapsedByDefault) {
+      collapsed.add(phase.id);
+    }
+  }
+  return collapsed;
+}
+function isReviewReworkExit(fromPhaseId, toPhaseId) {
+  return fromPhaseId === "phase-review" && (toPhaseId === "phase-work" || toPhaseId === "phase-build");
+}
+var RIGHT_COLUMN_ORDER = /* @__PURE__ */ new Map([
+  ["phase-human", 0],
+  ["phase-panel", 1],
+  ["phase-dead-letters", 2]
+]);
+function orderedDiagramPhases(factory) {
+  const carving = [];
+  const delivery = [];
+  const decisions = [];
+  for (const phase of factory.phases) {
+    if (phase.column === "carving") carving.push(phase);
+    else if (phase.column === "delivery") delivery.push(phase);
+    else decisions.push(phase);
+  }
+  decisions.sort((a, b) => {
+    const rankA = RIGHT_COLUMN_ORDER.get(a.id) ?? 100;
+    const rankB = RIGHT_COLUMN_ORDER.get(b.id) ?? 100;
+    return rankA - rankB;
+  });
+  return [...carving, ...delivery, ...decisions];
+}
+function collectInterPhaseStationPairs(stations, stationById) {
+  const seenPairs = /* @__PURE__ */ new Set();
+  const buckets = /* @__PURE__ */ new Map();
+  for (const source of stations) {
+    for (const exit of source.exits) {
+      const target = stationById.get(exit.toStationId);
+      if (target === void 0) continue;
+      if (source.id === target.id) continue;
+      if (source.phaseId === target.phaseId) continue;
+      const pairKey = `${source.id}->${target.id}`;
+      if (seenPairs.has(pairKey)) continue;
+      seenPairs.add(pairKey);
+      const unavailable = source.presence === "blueprint-only" || target.presence === "blueprint-only";
+      const phaseKey = `${source.phaseId}->${target.phaseId}`;
+      const existing = buckets.get(phaseKey);
+      if (existing === void 0) {
+        buckets.set(phaseKey, {
+          from: source.phaseId,
+          to: target.phaseId,
+          stationPairs: 1,
+          allUnavailable: unavailable
+        });
+      } else {
+        existing.stationPairs += 1;
+        existing.allUnavailable = existing.allUnavailable && unavailable;
+      }
+    }
+  }
+  return buckets;
+}
+function selectDiagramEdges(factory, options) {
+  const stationById = /* @__PURE__ */ new Map();
+  for (const station of factory.stations) {
+    stationById.set(station.id, station);
+  }
+  const focusStationId = options?.focusStationId ?? null;
+  if (focusStationId !== null) {
+    const station = stationById.get(focusStationId);
+    if (station === void 0) return [];
+    const buckets2 = collectInterPhaseStationPairs([station], stationById);
+    return [...buckets2.values()].map((b) => ({
+      from: b.from,
+      to: b.to,
+      stationPairs: b.stationPairs,
+      subdued: b.allUnavailable,
+      ...isReviewReworkExit(b.from, b.to) ? { rework: true } : {}
+    }));
+  }
+  const focusPhaseId = options?.focusPhaseId ?? null;
+  if (focusPhaseId !== null) {
+    const phaseStations = factory.stations.filter((s) => s.phaseId === focusPhaseId);
+    const buckets2 = collectInterPhaseStationPairs(phaseStations, stationById);
+    return [...buckets2.values()].map((b) => ({
+      from: b.from,
+      to: b.to,
+      stationPairs: b.stationPairs,
+      subdued: b.allUnavailable,
+      ...isReviewReworkExit(b.from, b.to) ? { rework: true } : {}
+    }));
+  }
+  const buckets = collectInterPhaseStationPairs(factory.stations, stationById);
+  const phases = orderedDiagramPhases(factory);
+  const deliveryPhases = phases.filter((p) => p.column === "delivery");
+  const sidePhases = phases.filter((p) => p.column !== "delivery");
+  const edges = [];
+  for (let i = 0; i < deliveryPhases.length - 1; i += 1) {
+    const current = deliveryPhases[i];
+    const next = deliveryPhases[i + 1];
+    if (current === void 0 || next === void 0) continue;
+    const agg = buckets.get(`${current.id}->${next.id}`);
+    if (agg !== void 0) {
+      edges.push({
+        from: agg.from,
+        to: agg.to,
+        stationPairs: agg.stationPairs,
+        subdued: agg.allUnavailable
+      });
+    }
+  }
+  for (const side of sidePhases) {
+    let bestIn = null;
+    let bestOut = null;
+    for (const del of deliveryPhases) {
+      const incoming = buckets.get(`${del.id}->${side.id}`);
+      if (incoming !== void 0 && (bestIn === null || incoming.stationPairs > bestIn.stationPairs)) {
+        bestIn = incoming;
+      }
+      const outgoing = buckets.get(`${side.id}->${del.id}`);
+      if (outgoing !== void 0 && (bestOut === null || outgoing.stationPairs > bestOut.stationPairs)) {
+        bestOut = outgoing;
+      }
+    }
+    if (bestIn !== null) {
+      edges.push({
+        from: bestIn.from,
+        to: bestIn.to,
+        stationPairs: bestIn.stationPairs,
+        subdued: bestIn.allUnavailable
+      });
+    }
+    if (bestOut !== null) {
+      edges.push({
+        from: bestOut.from,
+        to: bestOut.to,
+        stationPairs: bestOut.stationPairs,
+        subdued: bestOut.allUnavailable
+      });
+    }
+  }
+  return edges;
+}
+function resolveStationExitTarget(exit, stationById) {
+  const target = stationById.get(exit.toStationId);
+  if (target === void 0) {
+    return { kind: "routing-step", targetId: exit.toStationId };
+  }
+  if (target.presence === "blueprint-only") {
+    return { kind: "unavailable", station: target };
+  }
+  return { kind: "station", station: target };
+}
+
+// src/mods/spaces-plus/model/factory/snapshot.ts
+function stripLeadingEmoji(raw) {
+  return raw.replace(/^[^\p{L}\p{N}]+/u, "").trim().replace(/\s+/g, " ").toLowerCase();
+}
+function slugify(raw) {
+  const slug = raw.trim().toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/^-+|-+$/g, "");
+  return slug.length > 0 ? slug : "status";
+}
+function phaseToColumn(phaseKey) {
+  switch (phaseKey) {
+    case "carving":
+    case "waits":
+      return "carving";
+    case "panel":
+    case "human":
+    case "dead-letters":
+    case "board-only":
+      return "decisions";
+    case "appraisal":
+    case "ready":
+    case "work":
+    case "review":
+    case "landing":
+    case "terminal":
+      return "delivery";
+    default:
+      return "delivery";
+  }
+}
+function indexBlueprintLanes(lanes) {
+  const byKey = /* @__PURE__ */ new Map();
+  const byExactLabel = /* @__PURE__ */ new Map();
+  const byLabel = /* @__PURE__ */ new Map();
+  const byName = /* @__PURE__ */ new Map();
+  const byStripped = /* @__PURE__ */ new Map();
+  for (const lane of lanes) {
+    byKey.set(lane.key, lane);
+    const exactLabel = lane.label.trim();
+    if (exactLabel.length > 0 && !byExactLabel.has(exactLabel)) {
+      byExactLabel.set(exactLabel, lane);
+    }
+    const labelKey = normalizeStatusKey(lane.label);
+    if (labelKey.length > 0 && !byLabel.has(labelKey)) {
+      byLabel.set(labelKey, lane);
+    }
+    const nameKey = normalizeStatusKey(lane.name);
+    if (nameKey.length > 0 && !byName.has(nameKey)) {
+      byName.set(nameKey, lane);
+    }
+    const strippedName = stripLeadingEmoji(lane.name);
+    if (strippedName.length > 0 && !byStripped.has(strippedName)) {
+      byStripped.set(strippedName, lane);
+    }
+    const strippedLabel = stripLeadingEmoji(lane.label);
+    if (strippedLabel.length > 0 && !byStripped.has(strippedLabel)) {
+      byStripped.set(strippedLabel, lane);
+    }
+  }
+  return { byKey, byExactLabel, byLabel, byName, byStripped };
+}
+function matchBlueprintLane(optionName, index, matchedKeys) {
+  const normalized = normalizeStatusKey(optionName);
+  if (normalized.length === 0) return null;
+  const byLabel = index.byLabel.get(normalized);
+  if (byLabel && !matchedKeys.has(byLabel.key)) {
+    return byLabel;
+  }
+  const byName = index.byName.get(normalized);
+  if (byName && !matchedKeys.has(byName.key)) {
+    return byName;
+  }
+  const stripped = stripLeadingEmoji(optionName);
+  if (stripped.length > 0) {
+    const byStripped = index.byStripped.get(stripped);
+    if (byStripped && !matchedKeys.has(byStripped.key)) {
+      return byStripped;
+    }
+  }
+  return null;
+}
+function extractBoardOwner(url) {
+  const match = /^https?:\/\/[^/]+\/(?:orgs|users)\/([^/]+)\/projects\/(\d+)/i.exec(url);
+  if (match?.[1] && match[2]) {
+    return `${match[1]}/projects/${match[2]}`;
+  }
+  return null;
+}
+function deriveFactoryId(boardUrl, boardTitle) {
+  const ownerProj = extractBoardOwner(boardUrl);
+  if (ownerProj !== null) {
+    return `factory:${ownerProj}`;
+  }
+  return `factory:${slugify(boardTitle)}`;
+}
+function deriveRepository(cards, boardUrl, boardTitle) {
+  const repos = /* @__PURE__ */ new Set();
+  for (const card of cards) {
+    const repo = card.repository ?? (card.url !== null ? extractRepoFromUrl(card.url) : null);
+    if (repo !== null) {
+      repos.add(repo);
+    }
+  }
+  if (repos.size === 1) {
+    const [only] = repos;
+    if (only) return only;
+  }
+  const ownerMatch = /^https?:\/\/[^/]+\/(?:orgs|users)\/([^/]+)\/projects\/\d+/i.exec(boardUrl);
+  if (ownerMatch?.[1]) {
+    return repos.size > 1 ? `${ownerMatch[1]} (${repos.size} repos)` : ownerMatch[1];
+  }
+  return boardTitle;
+}
+function formatBlueprintVersion(blueprint) {
+  const machine = blueprint.source.machine.slice(0, 8);
+  const lanes = blueprint.source.lanes.slice(0, 8);
+  const digest = blueprint.contentDigest.slice(0, 12);
+  return digest.length > 0 ? `burndown (${machine}/${lanes}#${digest})` : `burndown (${machine}/${lanes})`;
+}
+function buildFactorySnapshot(pages, rawBlueprint, fetchedAtMs, options) {
+  const blueprint = sanitizeBlueprint(rawBlueprint);
+  const { boardTitle, boardUrl, boardUpdatedAtMs, boardStatusOptions, rawItems } = parseBoardPages(pages);
+  const laneIndex = indexBlueprintLanes(blueprint.lanes);
+  const matchedLaneKeys = /* @__PURE__ */ new Set();
+  const usedStationIds = /* @__PURE__ */ new Set();
+  const stations = [];
+  const stationById = /* @__PURE__ */ new Map();
+  const boardStationByExactStatus = /* @__PURE__ */ new Map();
+  const boardOnlyLabels = [];
+  const blueprintOnlyLabels = [];
+  const laneByOptionIndex = /* @__PURE__ */ new Map();
+  for (let i = 0; i < boardStatusOptions.length; i += 1) {
+    const optionName = boardStatusOptions[i];
+    if (optionName === void 0) continue;
+    const exactLane = laneIndex.byExactLabel.get(optionName);
+    if (exactLane !== void 0 && !matchedLaneKeys.has(exactLane.key)) {
+      matchedLaneKeys.add(exactLane.key);
+      laneByOptionIndex.set(i, exactLane);
+    }
+  }
+  for (let i = 0; i < boardStatusOptions.length; i += 1) {
+    if (laneByOptionIndex.has(i)) continue;
+    const optionName = boardStatusOptions[i];
+    if (optionName === void 0) continue;
+    const matchedLane = matchBlueprintLane(optionName, laneIndex, matchedLaneKeys);
+    if (matchedLane !== null) {
+      matchedLaneKeys.add(matchedLane.key);
+      laneByOptionIndex.set(i, matchedLane);
+    }
+  }
+  for (let i = 0; i < boardStatusOptions.length; i += 1) {
+    const optionName = boardStatusOptions[i];
+    if (optionName === void 0) continue;
+    const matchedLane = laneByOptionIndex.get(i) ?? null;
+    let station;
+    if (matchedLane !== null) {
+      usedStationIds.add(matchedLane.key);
+      const exits = blueprint.edges.filter((edge) => edge.from === matchedLane.key).map((edge) => ({
+        toStationId: edge.to,
+        label: laneIndex.byKey.get(edge.to)?.name ?? edge.to,
+        condition: edge.guard !== null && edge.guard.length > 0 ? `${edge.event} (${edge.guard})` : edge.event
+      }));
+      station = {
+        id: matchedLane.key,
+        code: matchedLane.key,
+        label: matchedLane.name,
+        phaseId: `phase-${matchedLane.phase}`,
+        column: phaseToColumn(matchedLane.phase),
+        presence: "board-and-blueprint",
+        role: matchedLane.role,
+        cardIds: [],
+        oldestPlacedAtMs: null,
+        exits,
+        metrics: { arrivals: null, departures: null, retries: null, waitingShare: null }
+      };
+    } else {
+      const baseSlug = slugify(optionName);
+      let candidateId = `board:${baseSlug}`;
+      let suffix = 2;
+      while (usedStationIds.has(candidateId)) {
+        candidateId = `board:${baseSlug}-${suffix}`;
+        suffix += 1;
+      }
+      usedStationIds.add(candidateId);
+      boardOnlyLabels.push(optionName);
+      const presence = "board-only";
+      station = {
+        id: candidateId,
+        code: "B",
+        label: optionName,
+        phaseId: "phase-board-only",
+        column: "decisions",
+        presence,
+        role: "unknown",
+        cardIds: [],
+        oldestPlacedAtMs: null,
+        exits: [],
+        metrics: { arrivals: null, departures: null, retries: null, waitingShare: null }
+      };
+    }
+    stations.push(station);
+    stationById.set(station.id, station);
+    if (!boardStationByExactStatus.has(optionName)) {
+      boardStationByExactStatus.set(optionName, station.id);
+    }
+  }
+  for (const lane of blueprint.lanes) {
+    if (matchedLaneKeys.has(lane.key)) continue;
+    blueprintOnlyLabels.push(lane.name);
+    const station = {
+      id: lane.key,
+      code: lane.key,
+      label: lane.name,
+      phaseId: `phase-${lane.phase}`,
+      column: phaseToColumn(lane.phase),
+      presence: "blueprint-only",
+      role: lane.role,
+      cardIds: [],
+      oldestPlacedAtMs: null,
+      exits: [],
+      metrics: { arrivals: null, departures: null, retries: null, waitingShare: null }
+    };
+    stations.push(station);
+    stationById.set(station.id, station);
+  }
+  const cards = [];
+  const unclassifiedCardIds = [];
+  for (let idx = 0; idx < rawItems.length; idx += 1) {
+    const item = rawItems[idx];
+    if (!item) continue;
+    const parsed = parseBoardItem(item, idx);
+    let stationId = parsed.statusName !== null ? boardStationByExactStatus.get(parsed.statusName) ?? null : null;
+    const kindResult = classifyIssueKind({
+      issueType: parsed.issueType,
+      labels: parsed.labels,
+      title: parsed.title
+    });
+    const targetStation = stationId !== null ? stationById.get(stationId) : void 0;
+    let discrepancy = null;
+    if (targetStation !== void 0) {
+      targetStation.cardIds.push(parsed.itemId);
+      if (parsed.placedAtMs !== null) {
+        if (targetStation.oldestPlacedAtMs === null || parsed.placedAtMs < targetStation.oldestPlacedAtMs) {
+          targetStation.oldestPlacedAtMs = parsed.placedAtMs;
+        }
+      }
+      if (targetStation.role !== "unknown") {
+        if (parsed.trackerState === "closed" && targetStation.role !== "done") {
+          discrepancy = "Closed in tracker while recorded outside Done";
+        } else if (parsed.trackerState === "open" && targetStation.role === "done") {
+          discrepancy = "Open in tracker while recorded in Done";
+        }
+      }
+    } else {
+      stationId = null;
+      unclassifiedCardIds.push(parsed.itemId);
+    }
+    const flag = discrepancy !== null ? "discrepancy" : targetStation?.role === "decision" ? "decision" : targetStation?.role === "dlq" ? "dead-letter" : null;
+    cards.push({
+      id: parsed.itemId,
+      itemType: parsed.itemType,
+      repository: parsed.repository,
+      number: parsed.number,
+      title: parsed.title,
+      kind: kindResult.kind,
+      kindSource: kindResult.kindSource,
+      stationId,
+      trackerState: parsed.trackerState,
+      discrepancy,
+      flag,
+      isParent: false,
+      parentRepository: parsed.parentRepository,
+      parentNumber: parsed.parentNumber,
+      childKeys: [],
+      childrenReported: parsed.childrenReported,
+      blockedByKeys: parsed.blockedByKeys,
+      blockedByTotal: parsed.blockedByTotal,
+      waitReason: null,
+      placedAtMs: parsed.placedAtMs,
+      seatLabel: null,
+      bodyId: null,
+      worktreePath: null,
+      prNumber: parsed.prNumber,
+      prUrl: parsed.prUrl,
+      url: parsed.url,
+      latestEvidence: null
+    });
+  }
+  const childrenByParent = /* @__PURE__ */ new Map();
+  const childSetByParent = /* @__PURE__ */ new Map();
+  for (const card of cards) {
+    const parentKey = cardParentKey(card);
+    const childKey = cardIdentityKey(card);
+    if (parentKey === null || childKey === null || childKey === parentKey) continue;
+    let list = childrenByParent.get(parentKey);
+    let seen = childSetByParent.get(parentKey);
+    if (!(list && seen)) {
+      list = [];
+      seen = /* @__PURE__ */ new Set();
+      childrenByParent.set(parentKey, list);
+      childSetByParent.set(parentKey, seen);
+    }
+    if (!seen.has(childKey)) {
+      seen.add(childKey);
+      list.push(childKey);
+    }
+  }
+  for (const card of cards) {
+    const selfKey = cardIdentityKey(card);
+    if (selfKey !== null) {
+      const linked = childrenByParent.get(selfKey);
+      if (linked) {
+        card.childKeys = [...linked];
+      }
+    }
+    card.isParent = card.childKeys.length > 0 || card.childrenReported !== null && card.childrenReported > 0;
+  }
+  const phases = [];
+  const coveredPhaseIds = /* @__PURE__ */ new Set();
+  for (const bpPhase of blueprint.phases) {
+    const phaseId = `phase-${bpPhase.key}`;
+    coveredPhaseIds.add(phaseId);
+    const stationIds = stations.filter((s) => s.phaseId === phaseId).map((s) => s.id);
+    phases.push({
+      id: phaseId,
+      label: bpPhase.key === "dead-letters" ? "Recovery" : bpPhase.label,
+      column: phaseToColumn(bpPhase.key),
+      stationIds,
+      collapsedByDefault: bpPhase.key === "terminal"
+    });
+  }
+  const boardOnlyStationIds = stations.filter((s) => s.phaseId === "phase-board-only").map((s) => s.id);
+  if (boardOnlyStationIds.length > 0) {
+    coveredPhaseIds.add("phase-board-only");
+    phases.push({
+      id: "phase-board-only",
+      label: "Board-only statuses",
+      column: "decisions",
+      stationIds: boardOnlyStationIds,
+      collapsedByDefault: false
+    });
+  }
+  for (const station of stations) {
+    if (coveredPhaseIds.has(station.phaseId)) continue;
+    coveredPhaseIds.add(station.phaseId);
+    phases.push({
+      id: station.phaseId,
+      label: station.phaseId.replace(/^phase-/, ""),
+      column: station.column,
+      stationIds: stations.filter((s) => s.phaseId === station.phaseId).map((s) => s.id),
+      collapsedByDefault: false
+    });
+  }
+  let decisionCount = 0;
+  for (const station of stations) {
+    if (station.role === "decision") {
+      decisionCount += station.cardIds.length;
+    }
+  }
+  let discrepancyCount = 0;
+  for (const card of cards) {
+    if (card.discrepancy !== null) {
+      discrepancyCount += 1;
+    }
+  }
+  let blueprintMismatchNote = null;
+  if (blueprintOnlyLabels.length > 0 && boardOnlyLabels.length > 0) {
+    blueprintMismatchNote = `Board lacks blueprint lane(s): ${blueprintOnlyLabels.join(", ")}; board-only status(es): ${boardOnlyLabels.join(", ")}`;
+  } else if (blueprintOnlyLabels.length > 0) {
+    blueprintMismatchNote = `Board lacks blueprint lane(s): ${blueprintOnlyLabels.join(", ")}`;
+  } else if (boardOnlyLabels.length > 0) {
+    blueprintMismatchNote = `Board has extra status(es) not in blueprint: ${boardOnlyLabels.join(", ")}`;
+  }
+  return {
+    id: options?.id ?? deriveFactoryId(boardUrl, boardTitle),
+    name: boardTitle,
+    repository: deriveRepository(cards, boardUrl, boardTitle),
+    boardLabel: boardUrl.length > 0 ? boardUrl : boardTitle,
+    blueprintVersion: formatBlueprintVersion(blueprint),
+    blueprintMismatchNote,
+    sourceLabel: options?.sourceLabel ?? "GitHub Projects v2",
+    refreshedAtMs: fetchedAtMs,
+    boardUpdatedAtMs,
+    staleError: null,
+    lineState: "unknown",
+    pauseReason: null,
+    driverLabel: null,
+    workforceOccupied: null,
+    workforceCapacity: null,
+    phases,
+    stations,
+    cards,
+    unclassifiedCardIds,
+    decisionCount,
+    discrepancyCount
+  };
+}
+
+// src/mods/spaces-plus/io/cache.ts
+var DATA_SUBDIR = "data/spaces-plus";
+var BOARD_CONFIG_FILE = "board-config.json";
+var FACTORY_CACHE_FILE = "factory-cache.json";
+var BOARD_CONFIG_VERSION = 1;
+var FACTORY_CACHE_VERSION = 4;
+var MAX_CACHE_BYTES = 1048576;
+function utf8ByteLength(text) {
+  let bytes = 0;
+  for (let i = 0; i < text.length; i += 1) {
+    const code = text.charCodeAt(i);
+    if (code < 128) {
+      bytes += 1;
+    } else if (code < 2048) {
+      bytes += 2;
+    } else if (code >= 55296 && code <= 56319 && i + 1 < text.length) {
+      const next = text.charCodeAt(i + 1);
+      if (next >= 56320 && next <= 57343) {
+        bytes += 4;
+        i += 1;
+      } else {
+        bytes += 3;
+      }
+    } else {
+      bytes += 3;
+    }
+  }
+  return bytes;
+}
+function formatMiB(bytes) {
+  const mib = bytes / 1048576;
+  return `${mib.toFixed(mib >= 10 ? 1 : 2)} MiB`;
+}
+function formatCacheNotice(result) {
+  if (result.saved || result.reason === "checking") {
+    return null;
+  }
+  if (result.reason === "too-large") {
+    return `Board too large to cache locally (${formatMiB(result.bytes)} exceeds ${formatMiB(result.maxBytes)} limit); live refreshes still work.`;
+  }
+  if (result.reason === "unreadable-prior") {
+    return `Cache save failed. Remove ${DATA_SUBDIR}/${FACTORY_CACHE_FILE} from your Herdr home to let caching resume. Live refreshes still work.`;
+  }
+  return "Could not save the board cache this time. Live refreshes still work.";
+}
+function formatUnreadableConfigNotice() {
+  return `Cannot read ${DATA_SUBDIR}/${BOARD_CONFIG_FILE} in your Herdr home. Move it aside, then save your settings again.`;
+}
+function formatConfigSaveNotice(result) {
+  if (result.saved || result.reason === "checking") {
+    return null;
+  }
+  if (result.reason === "unreadable-prior") {
+    return `Settings apply only to this session. Move ${DATA_SUBDIR}/${BOARD_CONFIG_FILE} aside in your Herdr home, then save again.`;
+  }
+  return "Could not save board settings this time. Changes apply only to this session.";
+}
+var CARD_ITEM_TYPES = /* @__PURE__ */ new Set(["issue", "pull-request", "draft", "redacted"]);
+var CARD_FLAGS = /* @__PURE__ */ new Set(["discrepancy", "decision", "dead-letter"]);
+var ISSUE_KINDS = /* @__PURE__ */ new Set(["feature", "fix", "test", "refactor", "docs", "unknown"]);
+var KIND_SOURCES = /* @__PURE__ */ new Set(["issue-type", "label", "title-prefix"]);
+var TRACKER_STATES = /* @__PURE__ */ new Set(["open", "closed", "unknown"]);
+var STATION_COLUMNS = /* @__PURE__ */ new Set(["carving", "delivery", "decisions"]);
+var STATION_PRESENCES = /* @__PURE__ */ new Set([
+  "board-and-blueprint",
+  "board-only",
+  "blueprint-only"
+]);
+var STATION_ROLES = /* @__PURE__ */ new Set([
+  "work",
+  "decision",
+  "parked",
+  "dlq",
+  "done",
+  "unknown"
+]);
+var LINE_STATES = /* @__PURE__ */ new Set(["active", "paused", "finishing", "unknown"]);
+function hasControlChar(value) {
+  for (let i = 0; i < value.length; i += 1) {
+    const code = value.charCodeAt(i);
+    if (code <= 31 || code === 127) return true;
+  }
+  return false;
+}
+function isRecord2(value) {
+  return typeof value === "object" && value !== null && !Array.isArray(value);
+}
+function isNullableValidEpochMs(value) {
+  return value === null || isValidEpochMs(value);
+}
+function isNonNegativeSafeInt(value) {
+  return typeof value === "number" && Number.isSafeInteger(value) && value >= 0;
+}
+function isNullableNonNegativeSafeInt(value) {
+  return value === null || isNonNegativeSafeInt(value);
+}
+function isNullablePositiveSafeInt(value) {
+  return value === null || typeof value === "number" && Number.isSafeInteger(value) && value > 0;
+}
+function isNullableString(value) {
+  return value === null || typeof value === "string";
+}
+function parseStringArray(value) {
+  if (!Array.isArray(value)) return null;
+  const out = [];
+  for (const item of value) {
+    if (typeof item !== "string") return null;
+    out.push(item);
+  }
+  return out;
+}
+function parseEnum(value, allowed) {
+  if (typeof value !== "string") return null;
+  for (const candidate of allowed) {
+    if (candidate === value) return candidate;
+  }
+  return null;
+}
+function parsePhase(raw) {
+  if (!isRecord2(raw)) return null;
+  if (typeof raw.id !== "string" || typeof raw.label !== "string") return null;
+  const column = parseEnum(raw.column, STATION_COLUMNS);
+  const stationIds = parseStringArray(raw.stationIds);
+  if (column === null || stationIds === null || typeof raw.collapsedByDefault !== "boolean") {
+    return null;
+  }
+  return {
+    id: raw.id,
+    label: raw.label,
+    column,
+    stationIds,
+    collapsedByDefault: raw.collapsedByDefault
+  };
+}
+function parseStationExits(raw) {
+  if (!Array.isArray(raw)) return null;
+  const out = [];
+  for (const entry of raw) {
+    if (!isRecord2(entry)) return null;
+    if (typeof entry.toStationId !== "string" || typeof entry.label !== "string" || typeof entry.condition !== "string") {
+      return null;
+    }
+    out.push({
+      toStationId: entry.toStationId,
+      label: entry.label,
+      condition: entry.condition
+    });
+  }
+  return out;
+}
+function parseStationMetrics(raw) {
+  if (!isRecord2(raw)) return null;
+  if (!(isNullableNonNegativeSafeInt(raw.arrivals) && isNullableNonNegativeSafeInt(raw.departures) && isNullableNonNegativeSafeInt(raw.retries) && isNullableString(raw.waitingShare))) {
+    return null;
+  }
+  return {
+    arrivals: raw.arrivals,
+    departures: raw.departures,
+    retries: raw.retries,
+    waitingShare: raw.waitingShare
+  };
+}
+function parseStation(raw) {
+  if (!isRecord2(raw)) return null;
+  if (typeof raw.id !== "string" || typeof raw.code !== "string" || typeof raw.label !== "string" || typeof raw.phaseId !== "string") {
+    return null;
+  }
+  const column = parseEnum(raw.column, STATION_COLUMNS);
+  const presence = parseEnum(raw.presence, STATION_PRESENCES);
+  const role = parseEnum(raw.role, STATION_ROLES);
+  const cardIds = parseStringArray(raw.cardIds);
+  const exits = parseStationExits(raw.exits);
+  const metrics = parseStationMetrics(raw.metrics);
+  if (column === null || presence === null || role === null || cardIds === null || exits === null || metrics === null || !isNullableValidEpochMs(raw.oldestPlacedAtMs)) {
+    return null;
+  }
+  return {
+    id: raw.id,
+    code: raw.code,
+    label: raw.label,
+    phaseId: raw.phaseId,
+    column,
+    presence,
+    role,
+    cardIds,
+    oldestPlacedAtMs: raw.oldestPlacedAtMs,
+    exits,
+    metrics
+  };
+}
+function parseCard(raw) {
+  if (!isRecord2(raw)) return null;
+  if (typeof raw.id !== "string" || typeof raw.title !== "string") return null;
+  if (!isNullablePositiveSafeInt(raw.number)) return null;
+  const itemType = parseEnum(raw.itemType, CARD_ITEM_TYPES);
+  if (itemType === null) return null;
+  const kind = parseEnum(raw.kind, ISSUE_KINDS);
+  if (kind === null) return null;
+  let kindSource;
+  if (raw.kindSource === null) {
+    kindSource = null;
+  } else {
+    const parsedSource = parseEnum(raw.kindSource, KIND_SOURCES);
+    if (parsedSource === null) return null;
+    kindSource = parsedSource;
+  }
+  const trackerState = parseEnum(raw.trackerState, TRACKER_STATES);
+  let flag;
+  if (raw.flag === null) {
+    flag = null;
+  } else {
+    const parsedFlag = parseEnum(raw.flag, CARD_FLAGS);
+    flag = parsedFlag !== null ? parsedFlag : void 0;
+  }
+  const childKeys = parseStringArray(raw.childKeys);
+  const blockedByKeys = parseStringArray(raw.blockedByKeys);
+  let blockedByTotal;
+  if (raw.blockedByTotal === null) {
+    blockedByTotal = null;
+  } else if (isNonNegativeSafeInt(raw.blockedByTotal)) {
+    blockedByTotal = raw.blockedByTotal;
+  }
+  if (trackerState === null || childKeys === null || blockedByKeys === null || blockedByTotal === void 0 || !isNullableString(raw.repository) || !isNullableString(raw.stationId) || !isNullableString(raw.discrepancy) || flag === void 0 || typeof raw.isParent !== "boolean" || !isNullableString(raw.parentRepository) || !isNullablePositiveSafeInt(raw.parentNumber) || !isNullableNonNegativeSafeInt(raw.childrenReported) || !isNullableString(raw.waitReason) || !isNullableValidEpochMs(raw.placedAtMs) || !isNullableString(raw.seatLabel) || !isNullableString(raw.bodyId) || !isNullableString(raw.worktreePath) || !isNullablePositiveSafeInt(raw.prNumber) || !isNullableString(raw.prUrl) || !isNullableString(raw.url) || !isNullableString(raw.latestEvidence)) {
+    return null;
+  }
+  return {
+    id: raw.id,
+    itemType,
+    repository: raw.repository,
+    number: raw.number,
+    title: raw.title,
+    kind,
+    kindSource,
+    stationId: raw.stationId,
+    trackerState,
+    discrepancy: raw.discrepancy,
+    flag,
+    isParent: raw.isParent,
+    parentRepository: raw.parentRepository,
+    parentNumber: raw.parentNumber,
+    childKeys,
+    childrenReported: raw.childrenReported,
+    blockedByKeys,
+    blockedByTotal,
+    waitReason: raw.waitReason,
+    placedAtMs: raw.placedAtMs,
+    seatLabel: raw.seatLabel,
+    bodyId: raw.bodyId,
+    worktreePath: raw.worktreePath,
+    prNumber: raw.prNumber,
+    prUrl: raw.prUrl,
+    url: raw.url,
+    latestEvidence: raw.latestEvidence
+  };
+}
+function parseFactory(raw) {
+  if (!isRecord2(raw)) return null;
+  if (typeof raw.id !== "string" || typeof raw.name !== "string" || typeof raw.repository !== "string" || typeof raw.boardLabel !== "string" || typeof raw.blueprintVersion !== "string" || !isNullableString(raw.blueprintMismatchNote) || typeof raw.sourceLabel !== "string" || !isValidEpochMs(raw.refreshedAtMs) || !isNullableValidEpochMs(raw.boardUpdatedAtMs) || !isNullableString(raw.staleError) || !isNullableString(raw.pauseReason) || !isNullableString(raw.driverLabel) || !isNullableNonNegativeSafeInt(raw.workforceOccupied) || !isNullableNonNegativeSafeInt(raw.workforceCapacity) || !isNonNegativeSafeInt(raw.decisionCount) || !isNonNegativeSafeInt(raw.discrepancyCount)) {
+    return null;
+  }
+  const lineState = parseEnum(raw.lineState, LINE_STATES);
+  const unclassifiedCardIds = parseStringArray(raw.unclassifiedCardIds);
+  if (lineState === null || unclassifiedCardIds === null) return null;
+  if (!(Array.isArray(raw.phases) && Array.isArray(raw.stations) && Array.isArray(raw.cards))) {
+    return null;
+  }
+  const phases = [];
+  for (const item of raw.phases) {
+    const parsed = parsePhase(item);
+    if (parsed === null) return null;
+    phases.push(parsed);
+  }
+  const stations = [];
+  for (const item of raw.stations) {
+    const parsed = parseStation(item);
+    if (parsed === null) return null;
+    stations.push(parsed);
+  }
+  const cards = [];
+  for (const item of raw.cards) {
+    const parsed = parseCard(item);
+    if (parsed === null) return null;
+    cards.push(parsed);
+  }
+  return {
+    id: raw.id,
+    name: raw.name,
+    repository: raw.repository,
+    boardLabel: raw.boardLabel,
+    blueprintVersion: raw.blueprintVersion,
+    blueprintMismatchNote: raw.blueprintMismatchNote,
+    sourceLabel: raw.sourceLabel,
+    refreshedAtMs: raw.refreshedAtMs,
+    boardUpdatedAtMs: raw.boardUpdatedAtMs,
+    staleError: raw.staleError,
+    lineState,
+    pauseReason: raw.pauseReason,
+    driverLabel: raw.driverLabel,
+    workforceOccupied: raw.workforceOccupied,
+    workforceCapacity: raw.workforceCapacity,
+    phases,
+    stations,
+    cards,
+    unclassifiedCardIds,
+    decisionCount: raw.decisionCount,
+    discrepancyCount: raw.discrepancyCount
+  };
+}
+function parseBoardConfig(raw) {
+  if (!isRecord2(raw)) return null;
+  if (raw.version !== void 0 && raw.version !== BOARD_CONFIG_VERSION) return null;
+  if (typeof raw.url !== "string") return null;
+  const url = raw.url.trim();
+  if (url.length === 0 || hasControlChar(url)) return null;
+  if (!isNullableString(raw.machine)) return null;
+  const machine = raw.machine === null ? null : raw.machine.trim();
+  if (machine !== null && (machine.length === 0 || hasControlChar(machine))) return null;
+  return {
+    url,
+    machine
+  };
+}
+function parseCachedFactory(raw) {
+  if (!isRecord2(raw)) return null;
+  if (raw.version !== FACTORY_CACHE_VERSION) return null;
+  if (typeof raw.url !== "string") return null;
+  const url = raw.url.trim();
+  if (url.length === 0 || hasControlChar(url)) return null;
+  if (!isNullableString(raw.machine)) return null;
+  if (!isValidEpochMs(raw.fetchedAtMs)) return null;
+  const factory = parseFactory(raw.factory);
+  if (factory === null) return null;
+  const machine = raw.machine === null ? null : raw.machine.trim();
+  if (machine !== null && (machine.length === 0 || hasControlChar(machine))) return null;
+  return {
+    url,
+    machine,
+    fetchedAtMs: raw.fetchedAtMs,
+    factory
+  };
+}
+function resolveDataFile(fileName, deps) {
+  const homeDir = (deps?.appHome ?? appHome)();
+  const normalizedHome = homeDir.replace(/[\\/]+$/, "");
+  return `${normalizedHome}/${DATA_SUBDIR}/${fileName}`;
+}
+async function readJsonFileDetailed(path, deps) {
+  const read = deps?.readTextFile ?? readTextFile;
+  let text;
+  try {
+    text = await read(path);
+  } catch {
+    return { parsed: null, unreadable: true };
+  }
+  if (text === null) return { parsed: null, unreadable: false };
+  try {
+    return { parsed: JSON.parse(text), unreadable: false };
+  } catch {
+    return { parsed: null, unreadable: false };
+  }
+}
+async function readJsonFile(path, deps) {
+  return (await readJsonFileDetailed(path, deps)).parsed;
+}
+async function writeCompactJsonFile(path, payload, deps) {
+  const isChecking2 = deps?.checking ?? checking;
+  if (isChecking2()) return { saved: false, reason: "checking" };
+  const serialized = JSON.stringify(payload);
+  const bytes = utf8ByteLength(serialized);
+  const maxBytes = deps?.maxBytes ?? MAX_CACHE_BYTES;
+  if (bytes > maxBytes) {
+    return { saved: false, reason: "too-large", bytes, maxBytes };
+  }
+  const read = deps?.readTextFile ?? readTextFile;
+  const write = deps?.writeTextFile ?? writeTextFile;
+  let expected = null;
+  let priorUnreadable = false;
+  try {
+    expected = await read(path);
+  } catch {
+    priorUnreadable = true;
+    expected = null;
+  }
+  try {
+    await write(path, serialized, expected);
+    return { saved: true, bytes };
+  } catch (error) {
+    const message = error instanceof Error ? error.message : String(error);
+    if (priorUnreadable) {
+      return { saved: false, reason: "unreadable-prior", message };
+    }
+    return { saved: false, reason: "write-failed", message };
+  }
+}
+async function loadBoardConfigDetailed(deps) {
+  const path = resolveDataFile(BOARD_CONFIG_FILE, deps);
+  const { parsed, unreadable } = await readJsonFileDetailed(path, deps);
+  return { config: parseBoardConfig(parsed), unreadable };
+}
+async function loadBoardConfig(deps) {
+  return (await loadBoardConfigDetailed(deps)).config;
+}
+function saveBoardConfig(config, deps) {
+  const path = resolveDataFile(BOARD_CONFIG_FILE, deps);
+  return writeCompactJsonFile(path, { version: BOARD_CONFIG_VERSION, ...config }, deps);
+}
+async function loadCachedFactory(url, machine, deps) {
+  const path = resolveDataFile(FACTORY_CACHE_FILE, deps);
+  const parsed = await readJsonFile(path, deps);
+  const entry = parseCachedFactory(parsed);
+  const normalizedMachine = machine !== null && machine.trim().length > 0 ? machine.trim() : null;
+  const expectedBlueprint = deps?.expectedBlueprintVersion ?? formatBlueprintVersion(BURNDOWN_BLUEPRINT);
+  if (entry === null || entry.url !== url.trim() || entry.machine !== normalizedMachine || entry.factory.blueprintVersion !== expectedBlueprint) {
+    return null;
+  }
+  return entry;
+}
+function saveCachedFactory(entry, deps) {
+  const path = resolveDataFile(FACTORY_CACHE_FILE, deps);
+  return writeCompactJsonFile(path, { version: FACTORY_CACHE_VERSION, ...entry }, deps);
+}
+
+// src/mods/spaces-plus/io/commands.ts
+import { agents as agents2, closeOverlay, openOverlay, run, terminals as terminals2 } from "herdr";
+
+// src/mods/spaces-plus/model/geometry.ts
+var COLUMNS = ["carving", "delivery", "decisions"];
+var MARGIN = 18;
+var GAP = 34;
+var FACTORY_DIAGRAM_PAD_X = 40;
+var NARROW_DIAGRAM_BREAKPOINT_W = 760;
+var STATION_LABEL_MIN_BUDGET_W = 220;
+var STATION_GLYPH_SLOT_W = 20;
+var MAX_STATION_GLYPHS = 7;
+var VIEWPORT_BUCKET_PX = 32;
+var EXACT_VIEWPORT_WIDTH_MAX = 1080;
+var EXACT_VIEWPORT_HEIGHT_MAX = 560;
+var RAIL_NAV_MIN_SLOT_W = 60;
+var ASSIST_MAX_WIDTH = 780;
+var ASSIST_MAX_HEIGHT = 520;
+var ASSIST_MARGIN_X = 48;
+var ASSIST_MARGIN_Y = 48;
+var ASSIST_MIN_WIDTH = 480;
+var ASSIST_MIN_HEIGHT = 300;
+var ASSIST_WINDOW_SHARE = 0.9;
+function isValidViewportSize(size) {
+  return size !== null && size !== void 0 && Number.isFinite(size.width) && Number.isFinite(size.height) && size.width > 0 && size.height > 0;
+}
+function computeAssistOverlaySize(windowSize, paneSize) {
+  if (isValidViewportSize(windowSize)) {
+    const availW2 = Math.floor(windowSize.width) - ASSIST_MARGIN_X;
+    const availH2 = Math.floor(windowSize.height) - ASSIST_MARGIN_Y;
+    return {
+      width: availW2 > 1 ? Math.min(ASSIST_MAX_WIDTH, availW2) : ASSIST_WINDOW_SHARE,
+      height: availH2 > 1 ? Math.min(ASSIST_MAX_HEIGHT, availH2) : ASSIST_WINDOW_SHARE
+    };
+  }
+  if (!isValidViewportSize(paneSize)) {
+    return { width: ASSIST_WINDOW_SHARE, height: ASSIST_WINDOW_SHARE };
+  }
+  const availW = Math.floor(paneSize.width) - ASSIST_MARGIN_X;
+  const availH = Math.floor(paneSize.height) - ASSIST_MARGIN_Y;
+  const width = availW >= ASSIST_MIN_WIDTH ? Math.min(ASSIST_MAX_WIDTH, availW) : ASSIST_WINDOW_SHARE;
+  const height = availH >= ASSIST_MIN_HEIGHT ? Math.min(ASSIST_MAX_HEIGHT, availH) : ASSIST_WINDOW_SHARE;
+  return { width, height };
+}
+function railNavLayout(railWidth) {
+  const inner = Math.max(0, Math.floor(railWidth) - 48);
+  const fourSlot = Math.floor((inner - 12) / 4);
+  if (fourSlot >= RAIL_NAV_MIN_SLOT_W) {
+    return { columns: 4, slotWidth: fourSlot };
+  }
+  return { columns: 2, slotWidth: Math.floor((inner - 4) / 2) };
+}
+function quantizeViewport(rawW, rawH) {
+  const safeW = Math.max(VIEWPORT_BUCKET_PX, Math.floor(rawW));
+  const safeH = Math.max(VIEWPORT_BUCKET_PX, Math.floor(rawH));
+  return {
+    width: safeW < EXACT_VIEWPORT_WIDTH_MAX ? safeW : Math.floor(safeW / VIEWPORT_BUCKET_PX) * VIEWPORT_BUCKET_PX,
+    height: safeH < EXACT_VIEWPORT_HEIGHT_MAX ? safeH : Math.floor(safeH / VIEWPORT_BUCKET_PX) * VIEWPORT_BUCKET_PX
+  };
+}
+var SYSTEM_CARD_CHROME_W = 54;
+var SYSTEM_MIN_FRAME_SIZE = 120;
+var SYSTEM_MAX_FRAME_SIZE = 320;
+var SYSTEM_MIN_CARD_W = SYSTEM_MIN_FRAME_SIZE + SYSTEM_CARD_CHROME_W;
+var SYSTEM_ROW_SAFETY_MARGIN_W = 24;
+var SYSTEM_INLINE_SHUTTLE_MIN_W = 900;
+var SYSTEM_SHUTTLE_SLOT_W = 84;
+function computeSystemPeerLayout(opts) {
+  const peerCount = Math.max(0, Math.floor(opts.peerCount));
+  const shuttleCount = Math.max(0, Math.floor(opts.shuttleCount ?? 0));
+  const narrow = opts.canvasWidth < 740;
+  const padX = narrow ? 16 : 20;
+  const gap = narrow ? 10 : 14;
+  const inlineShuttles = shuttleCount > 0 && opts.canvasWidth >= SYSTEM_INLINE_SHUTTLE_MIN_W;
+  const effectiveShuttles = inlineShuttles ? shuttleCount : 0;
+  const innerWidth = Math.max(
+    SYSTEM_MIN_CARD_W,
+    Math.floor(opts.canvasWidth) - padX * 2 - SYSTEM_ROW_SAFETY_MARGIN_W
+  );
+  if (peerCount === 0) {
+    return {
+      frameSize: 180,
+      cardWidth: 180 + SYSTEM_CARD_CHROME_W,
+      padX,
+      gap,
+      compactCard: false,
+      inlineShuttles: false,
+      columnsPerRow: 1,
+      wrappedCount: 0
+    };
+  }
+  const maxRowTarget = Math.min(4, peerCount);
+  let columnsPerRow = 1;
+  for (let cols = maxRowTarget; cols >= 1; cols -= 1) {
+    const rowShuttles2 = Math.min(effectiveShuttles, Math.max(0, cols - 1));
+    const neededMin = cols * SYSTEM_MIN_CARD_W + Math.max(0, cols - 1) * gap + rowShuttles2 * SYSTEM_SHUTTLE_SLOT_W;
+    if (neededMin <= innerWidth) {
+      columnsPerRow = cols;
+      break;
+    }
+  }
+  const rowShuttles = Math.min(effectiveShuttles, Math.max(0, columnsPerRow - 1));
+  const widthForCards = innerWidth - Math.max(0, columnsPerRow - 1) * gap - rowShuttles * SYSTEM_SHUTTLE_SLOT_W;
+  const maxCardWByWidth = Math.floor(widthForCards / columnsPerRow);
+  const maxFrameByWidth = maxCardWByWidth - SYSTEM_CARD_CHROME_W;
+  const maxFrameByHeight = Math.floor(opts.canvasHeight - 280);
+  const frameSize = Math.max(
+    SYSTEM_MIN_FRAME_SIZE,
+    Math.min(
+      SYSTEM_MAX_FRAME_SIZE,
+      maxFrameByWidth,
+      Math.max(SYSTEM_MIN_FRAME_SIZE, maxFrameByHeight)
+    )
+  );
+  const cardWidth = frameSize + SYSTEM_CARD_CHROME_W;
+  const wrappedCount = Math.max(0, peerCount - columnsPerRow);
+  return {
+    frameSize,
+    cardWidth,
+    padX,
+    gap,
+    compactCard: frameSize < 150,
+    inlineShuttles,
+    columnsPerRow,
+    wrappedCount
+  };
+}
+function computeDiagramWidth(canvasWidth) {
+  return Math.max(300, Math.floor(canvasWidth) - FACTORY_DIAGRAM_PAD_X);
+}
+function isNarrowDiagram(diagramWidth) {
+  return diagramWidth < NARROW_DIAGRAM_BREAKPOINT_W;
+}
+function stationGlyphLimit(boxWidth) {
+  if (boxWidth < STATION_LABEL_MIN_BUDGET_W) {
+    return 0;
+  }
+  const extra = Math.floor((boxWidth - STATION_LABEL_MIN_BUDGET_W) / STATION_GLYPH_SLOT_W);
+  return Math.min(MAX_STATION_GLYPHS, Math.max(0, extra));
+}
+function span(items) {
+  return items.reduce((h, block) => h + block.height, 0) + Math.max(0, items.length - 1) * GAP;
+}
+function layoutFactoryDiagram(blocks, width, edges, requestedBranch) {
+  const branch = requestedBranch ?? (isNarrowDiagram(width) ? "delivery" : void 0);
+  const visible = branch !== void 0 ? [branch] : COLUMNS;
+  const groups = visible.map((column) => blocks.filter((b) => b.column === column));
+  const gutter = Math.round(Math.min(84, Math.max(40, width * 0.055)));
+  const boxWidth = Math.floor(
+    (width - 2 * MARGIN - gutter * (visible.length - 1)) / visible.length
+  );
+  const height = Math.max(0, ...groups.map(span)) + 2 * MARGIN;
+  const boxes = /* @__PURE__ */ new Map();
+  for (const [i, items] of groups.entries()) {
+    const air = height - 2 * MARGIN - span(items);
+    const extra = Math.floor(air / Math.max(1, items.length + 1));
+    let top = MARGIN + Math.min(extra, i === 1 ? 0 : GAP);
+    for (const block of items) {
+      boxes.set(block.id, {
+        ...block,
+        top,
+        left: MARGIN + i * (boxWidth + gutter),
+        width: boxWidth
+      });
+      top += block.height + GAP + extra;
+    }
+  }
+  const routes = [];
+  for (const { from, to } of edges) {
+    if (from === to) continue;
+    const a = boxes.get(from);
+    const b = boxes.get(to);
+    if (a !== void 0 && b !== void 0) {
+      routes.push({ from, to, points: waypoints(a, b, boxes, gutter) });
+    }
+  }
+  return { boxes, routes, width, height };
+}
+function waypoints(a, b, boxes, gutter) {
+  const ax = a.left;
+  const bx = b.left;
+  const ay = a.top + 11;
+  const by = b.top + 22;
+  const w = a.width;
+  if (ax === bx) {
+    const bottom = a.top + a.height;
+    const adjacent = bottom < b.top && ![...boxes.values()].some((o) => o.left === ax && o.top > bottom && o.top < b.top);
+    if (adjacent) {
+      return [
+        [ax + w / 2, bottom],
+        [ax + w / 2, b.top - 3]
+      ];
+    }
+    const bBottom = b.top + b.height;
+    if (a.top > bBottom) {
+      const uphillX = ax + Math.round(w * 0.72);
+      const adjacentUp = ![...boxes.values()].some(
+        (o) => o.left === ax && o.top >= bBottom && o.top + o.height <= a.top
+      );
+      if (adjacentUp) {
+        return [
+          [uphillX, a.top],
+          [uphillX, bBottom + 3]
+        ];
+      }
+      const sign2 = a.column === "decisions" ? -1 : 1;
+      const x3 = ax + (sign2 > 0 ? w : 0);
+      const lane3 = x3 + sign2 * 12;
+      const gapY = bBottom + Math.min(12, Math.floor(GAP / 2));
+      return [
+        [x3, ay],
+        [lane3, ay],
+        [lane3, gapY],
+        [uphillX, gapY],
+        [uphillX, bBottom + 3]
+      ];
+    }
+    const sign = a.column === "decisions" ? -1 : 1;
+    const x2 = ax + (sign > 0 ? w : 0);
+    const lane2 = x2 + sign * 12;
+    return [
+      [x2, ay],
+      [lane2, ay],
+      [lane2, by],
+      [x2 + 3 * sign, by]
+    ];
+  }
+  const dir = Math.sign(bx - ax);
+  const x = ax + (dir > 0 ? w : 0);
+  const end = bx + (dir > 0 ? 0 : w);
+  if (Math.abs(bx - ax) > w + gutter) {
+    const startLane = x + dir * gutter / 2;
+    const endLane = end - dir * gutter / 2;
+    return [
+      [x, ay],
+      [startLane, ay],
+      [startLane, 8],
+      [endLane, 8],
+      [endLane, by],
+      [end - 3 * dir, by]
+    ];
+  }
+  const lane = x + dir * gutter * 0.4;
+  if (ay === by) {
+    return [
+      [x, ay],
+      [end - 3 * dir, by]
+    ];
+  }
+  return [
+    [x, ay],
+    [lane, ay],
+    [lane, by],
+    [end - 3 * dir, by]
+  ];
+}
+var MOON_BASE_THETA = -0.66;
+var MOON_DIAMETER_CARD = 26;
+var MOON_DIAMETER_ZOOM = 46;
+var MOON_MARK_OVERHANG_PX = 4;
+var MOON_CLEARANCE_PX = 4;
+var HELPER_PILL_HEIGHT_PX = 21;
+var HELPER_PILL_RESERVED_WIDTH_PX = 184;
+var MOON_LAYOUT_CACHE_MAX = 128;
+var MAX_ORBITAL_MOONS = 10;
+var MOON_BADGE_RADIUS_PX = 7;
+var MOON_BADGE_INSET_PX = 3;
+var FULL_CIRCLE = Math.PI * 2;
+var ARC_SAMPLES = 720;
+var ROTATION_STEP_RAD = Math.PI / 360;
+var moonLayoutCache = /* @__PURE__ */ new Map();
+function freezeMoonLayout(layout) {
+  const frozenPill = layout.pillRect !== null ? Object.freeze({ ...layout.pillRect }) : null;
+  const frozenPositions = Object.freeze(layout.positions.map((p) => Object.freeze({ ...p })));
+  return Object.freeze({
+    diameter: layout.diameter,
+    pillRect: frozenPill,
+    positions: frozenPositions,
+    mode: layout.mode
+  });
+}
+function computeHelperPillRect(frameSize) {
+  const safeFrame = Math.max(0, Math.round(frameSize));
+  const width = Math.min(safeFrame, HELPER_PILL_RESERVED_WIDTH_PX);
+  const height = Math.min(safeFrame, HELPER_PILL_HEIGHT_PX);
+  return {
+    left: safeFrame - width,
+    top: safeFrame - height,
+    right: safeFrame,
+    bottom: safeFrame
+  };
+}
+function moonPositionAt(frameSize, diameter, theta) {
+  const radius = Math.max(0, (frameSize - diameter) / 2);
+  return {
+    left: Math.round(radius * (1 + Math.cos(theta))),
+    top: Math.round(radius * (1 + Math.sin(theta))),
+    theta
+  };
+}
+function isMoonClearOfPill(pos, diameter, pill) {
+  const horizClear = pos.left + diameter + MOON_MARK_OVERHANG_PX + MOON_CLEARANCE_PX <= pill.left || pos.left >= pill.right + MOON_CLEARANCE_PX;
+  const vertClear = pos.top + diameter + MOON_CLEARANCE_PX <= pill.top || pos.top - MOON_MARK_OVERHANG_PX >= pill.bottom + MOON_CLEARANCE_PX;
+  return horizClear || vertClear;
+}
+function areMoonsClearOfEachOther(a, b, diameter) {
+  const half = diameter / 2;
+  const ax = a.left + half;
+  const ay = a.top + half;
+  const bx = b.left + half;
+  const by = b.top + half;
+  if (Math.hypot(ax - bx, ay - by) < diameter + MOON_CLEARANCE_PX) {
+    return false;
+  }
+  const aBadgeX = a.left + diameter - MOON_BADGE_INSET_PX;
+  const aBadgeY = a.top + MOON_BADGE_INSET_PX;
+  const bBadgeX = b.left + diameter - MOON_BADGE_INSET_PX;
+  const bBadgeY = b.top + MOON_BADGE_INSET_PX;
+  const badgeToMoonMin = MOON_BADGE_RADIUS_PX + half + MOON_CLEARANCE_PX;
+  if (Math.hypot(aBadgeX - bx, aBadgeY - by) < badgeToMoonMin) {
+    return false;
+  }
+  if (Math.hypot(bBadgeX - ax, bBadgeY - ay) < badgeToMoonMin) {
+    return false;
+  }
+  if (Math.hypot(aBadgeX - bBadgeX, aBadgeY - bBadgeY) < MOON_BADGE_RADIUS_PX * 2 + MOON_CLEARANCE_PX) {
+    return false;
+  }
+  return true;
+}
+function allPairsClear(positions, diameter) {
+  for (let i = 0; i < positions.length; i += 1) {
+    const a = positions[i];
+    if (!a) continue;
+    for (let j = i + 1; j < positions.length; j += 1) {
+      const b = positions[j];
+      if (b && !areMoonsClearOfEachOther(a, b, diameter)) {
+        return false;
+      }
+    }
+  }
+  return true;
+}
+function positionsFit(positions, diameter, pill) {
+  if (pill !== null) {
+    for (const pos of positions) {
+      if (!isMoonClearOfPill(pos, diameter, pill)) {
+        return false;
+      }
+    }
+  }
+  return allPairsClear(positions, diameter);
+}
+function layoutPlanetMoons(opts) {
+  const diameter = opts.scale === "zoom" ? MOON_DIAMETER_ZOOM : MOON_DIAMETER_CARD;
+  const count = Math.min(MAX_ORBITAL_MOONS, Math.max(0, Math.floor(opts.moonCount)));
+  const frameSize = count === 0 ? 0 : Math.max(diameter, Math.round(opts.frameSize));
+  const hasPill = opts.hasHelperPill !== false;
+  const cacheKey = `${frameSize}:${opts.scale}:${count}:${hasPill ? 1 : 0}`;
+  const cached = moonLayoutCache.get(cacheKey);
+  if (cached !== void 0) {
+    return cached;
+  }
+  const computed = computePlanetMoons(frameSize, diameter, count, hasPill);
+  const frozen = freezeMoonLayout(computed);
+  if (moonLayoutCache.size >= MOON_LAYOUT_CACHE_MAX) {
+    const oldestKey = moonLayoutCache.keys().next().value;
+    if (oldestKey !== void 0) {
+      moonLayoutCache.delete(oldestKey);
+    }
+  }
+  moonLayoutCache.set(cacheKey, frozen);
+  return frozen;
+}
+function computePlanetMoons(frameSize, diameter, count, hasPill) {
+  if (count === 0) {
+    return { diameter, pillRect: null, positions: [], mode: "default" };
+  }
+  const pillRect = hasPill ? computeHelperPillRect(frameSize) : null;
+  const maxDelta = Math.PI / count;
+  const maxSteps = Math.ceil(maxDelta / ROTATION_STEP_RAD);
+  for (let step = 0; step <= maxSteps; step += 1) {
+    const absDelta = Math.min(maxDelta, step * ROTATION_STEP_RAD);
+    const deltas = step === 0 ? [0] : [-absDelta, absDelta];
+    for (const delta of deltas) {
+      const positions = [];
+      for (let i = 0; i < count; i += 1) {
+        positions.push(
+          moonPositionAt(frameSize, diameter, MOON_BASE_THETA + delta + i * FULL_CIRCLE / count)
+        );
+      }
+      if (positionsFit(positions, diameter, pillRect)) {
+        return {
+          diameter,
+          pillRect,
+          positions,
+          mode: step === 0 ? "default" : "rotated"
+        };
+      }
+    }
+  }
+  const clearFlags = [];
+  for (let i = 0; i < ARC_SAMPLES; i += 1) {
+    const theta = i * FULL_CIRCLE / ARC_SAMPLES;
+    const pos = moonPositionAt(frameSize, diameter, theta);
+    clearFlags.push(pillRect === null || isMoonClearOfPill(pos, diameter, pillRect));
+  }
+  let bestStart = -1;
+  let bestLen = 0;
+  for (let i = 0; i < ARC_SAMPLES; i += 1) {
+    if (clearFlags[i] && !clearFlags[(i - 1 + ARC_SAMPLES) % ARC_SAMPLES]) {
+      let len = 0;
+      while (len < ARC_SAMPLES && clearFlags[(i + len) % ARC_SAMPLES]) {
+        len += 1;
+      }
+      if (len > bestLen) {
+        bestLen = len;
+        bestStart = i;
+      }
+    }
+  }
+  if (bestLen === 0 && clearFlags[0]) {
+    bestStart = 0;
+    bestLen = ARC_SAMPLES;
+  }
+  if (bestLen > 0) {
+    const startRad = bestStart * FULL_CIRCLE / ARC_SAMPLES;
+    const spanRad = (bestLen - 1) * FULL_CIRCLE / ARC_SAMPLES;
+    for (let k = count; k >= 1; k -= 1) {
+      const positions = [];
+      for (let i = 0; i < k; i += 1) {
+        const theta = k === 1 ? startRad + spanRad / 2 : startRad + i * spanRad / (k - 1);
+        positions.push(moonPositionAt(frameSize, diameter, theta));
+      }
+      if (positionsFit(positions, diameter, pillRect)) {
+        return { diameter, pillRect, positions, mode: "arc" };
+      }
+    }
+  }
+  return { diameter, pillRect, positions: [], mode: "arc" };
+}
+function selectOrbitalMoons(moons, maxCount, isPriority, isSelected) {
+  const limit = Math.max(0, Math.floor(maxCount));
+  if (limit === 0 || moons.length === 0) return [];
+  if (moons.length <= limit) return [...moons];
+  const picked = /* @__PURE__ */ new Set();
+  const addMatching = (pred) => {
+    for (let i = 0; i < moons.length && picked.size < limit; i += 1) {
+      if (picked.has(i)) continue;
+      const item = moons[i];
+      if (item !== void 0 && pred(item)) {
+        picked.add(i);
+      }
+    }
+  };
+  if (isSelected) addMatching(isSelected);
+  addMatching(isPriority);
+  addMatching(() => true);
+  const orderedIndices = [...picked].sort((a, b) => a - b);
+  const result = [];
+  for (const idx of orderedIndices) {
+    const item = moons[idx];
+    if (item !== void 0) result.push(item);
+  }
+  return result;
+}
+
+// src/mods/spaces-plus/model/live/parse.ts
+function isRecord3(value) {
+  return typeof value === "object" && value !== null && !Array.isArray(value);
+}
+function readNonBlankString(record, key) {
+  const value = record[key];
+  return typeof value === "string" && value.trim().length > 0 ? value : null;
+}
+function readTrimmedString(record, key) {
+  const value = record[key];
+  if (typeof value !== "string") return null;
+  const trimmed = value.trim();
+  return trimmed.length > 0 ? trimmed : null;
+}
+function readEpochMs(record, key) {
+  const value = record[key];
+  return isValidEpochMs(value) ? value : null;
+}
+function parseAgentStatus(value) {
+  if (typeof value !== "string") return null;
+  const trimmed = value.trim();
+  if (trimmed.length === 0) return null;
+  if (trimmed === "working" || trimmed === "blocked" || trimmed === "done" || trimmed === "idle" || trimmed === "error" || trimmed === "unknown") {
+    return trimmed;
+  }
+  return "unknown";
+}
+function parseBlockedKind(value) {
+  if (value === "permission" || value === "question" || value === "auth") {
+    return value;
+  }
+  return null;
+}
+function parseTerminalState(value) {
+  if (typeof value !== "string") return "unknown";
+  const trimmed = value.trim();
+  if (trimmed === "live" || trimmed === "finished") {
+    return trimmed;
+  }
+  return "unknown";
+}
+function isLiveTerminalState(state) {
+  return state === "live";
+}
+function parseRawMachine(entry) {
+  if (!isRecord3(entry)) return null;
+  const rawLayout = readTrimmedString(entry, "layout");
+  if (rawLayout === null) return null;
+  const layout = rawLayout === "loading" || rawLayout === "ready" || rawLayout === "unavailable" ? rawLayout : "unknown";
+  const rawName = entry.name;
+  let name;
+  if (rawName === null || rawName === void 0) {
+    name = null;
+  } else if (typeof rawName === "string") {
+    const trimmed = rawName.trim();
+    name = trimmed.length > 0 ? trimmed : null;
+  } else {
+    return null;
+  }
+  return { name, layout };
+}
+function parseRawSpace(entry) {
+  if (!isRecord3(entry)) return null;
+  const id = readTrimmedString(entry, "id");
+  if (id === null) return null;
+  const rawMachine = entry.machine;
+  let machine;
+  if (rawMachine === null || rawMachine === void 0) {
+    machine = null;
+  } else if (typeof rawMachine === "string") {
+    const trimmed = rawMachine.trim();
+    machine = trimmed.length > 0 ? trimmed : null;
+  } else {
+    return null;
+  }
+  return {
+    id,
+    name: readTrimmedString(entry, "name") ?? id,
+    named: entry.named === true,
+    folder: readNonBlankString(entry, "folder"),
+    machine,
+    branch: readTrimmedString(entry, "branch"),
+    active: entry.active === true
+  };
+}
+function parseRawPane(entry) {
+  if (!isRecord3(entry)) return null;
+  const pane = readTrimmedString(entry, "pane");
+  if (pane === null) return null;
+  return {
+    pane,
+    terminal: readTrimmedString(entry, "terminal"),
+    tab: readTrimmedString(entry, "tab") ?? "",
+    title: readTrimmedString(entry, "title"),
+    name: readTrimmedString(entry, "name"),
+    cwd: readNonBlankString(entry, "cwd"),
+    branch: readTrimmedString(entry, "branch"),
+    focused: entry.focused === true
+  };
+}
+function parseRawAgent(entry) {
+  if (!isRecord3(entry)) return null;
+  const address = readTrimmedString(entry, "address");
+  if (address === null) return null;
+  const status = parseAgentStatus(entry.status);
+  if (status === null) return null;
+  return {
+    address,
+    pane: readTrimmedString(entry, "pane"),
+    space: readTrimmedString(entry, "space"),
+    tab: readTrimmedString(entry, "tab"),
+    status,
+    sinceMs: readEpochMs(entry, "since"),
+    app: readTrimmedString(entry, "app"),
+    programName: extractProgramName(entry.program),
+    title: readTrimmedString(entry, "title"),
+    paneName: readTrimmedString(entry, "pane_name"),
+    pinned: entry.pinned === true,
+    focused: entry.focused === true
+  };
+}
+function classifyTerminalInInput(address, rawTerminals, rawAgents) {
+  for (const term of rawTerminals) {
+    if (term.address === address) {
+      if (isLiveTerminalState(term.state)) return "live";
+      if (term.state === "finished") return "finished";
+      return "unrecognized-state";
+    }
+  }
+  for (const agent of rawAgents) {
+    if (agent.address === address) {
+      return "live";
+    }
+  }
+  return "not-listed";
+}
+function parseStringArray2(value) {
+  if (!Array.isArray(value)) return [];
+  const args = [];
+  for (const item of value) {
+    if (typeof item === "string") {
+      args.push(item);
+    }
+  }
+  return args;
+}
+function extractLabel(labels, targetKey) {
+  if (isRecord3(labels)) {
+    return readTrimmedString(labels, targetKey);
+  }
+  if (Array.isArray(labels)) {
+    const prefix = `${targetKey}=`;
+    for (const item of labels) {
+      if (typeof item === "string" && item.startsWith(prefix)) {
+        const val = item.slice(prefix.length).trim();
+        if (val.length > 0) return val;
+      }
+    }
+  }
+  return null;
+}
+function extractProgramName(program) {
+  if (!isRecord3(program)) return null;
+  return readTrimmedString(program, "name");
+}
+function parseRawTerminal(entry) {
+  if (!isRecord3(entry)) return null;
+  const address = readTrimmedString(entry, "address");
+  if (address === null) return null;
+  const reportObj = isRecord3(entry.report) ? entry.report : null;
+  const foregroundObj = isRecord3(entry.foreground) ? entry.foreground : null;
+  const status = parseAgentStatus(entry.status) ?? (reportObj !== null ? parseAgentStatus(reportObj.state) : null);
+  const app = reportObj !== null ? readTrimmedString(reportObj, "app") : null;
+  const statusMessage = reportObj !== null ? readTrimmedString(reportObj, "msg") : null;
+  const blockedKind = reportObj !== null ? parseBlockedKind(reportObj.kind) : null;
+  const statusMs = readEpochMs(entry, "status_ms");
+  const reportedTitle = reportObj !== null ? readTrimmedString(reportObj, "title") : null;
+  const argv = parseStringArray2(entry.argv);
+  const foregroundArgv = foregroundObj !== null ? parseStringArray2(foregroundObj.argv) : [];
+  const cwd = readNonBlankString(entry, "cwd");
+  const foregroundCwd = foregroundObj !== null ? readNonBlankString(foregroundObj, "cwd") : null;
+  return {
+    address,
+    state: parseTerminalState(entry.state),
+    name: readTrimmedString(entry, "name"),
+    template: readTrimmedString(entry, "template"),
+    title: reportedTitle ?? readTrimmedString(entry, "title"),
+    parent: readTrimmedString(entry, "parent"),
+    cwd,
+    foregroundCwd,
+    status,
+    app,
+    statusMessage,
+    blockedKind,
+    statusMs,
+    programName: extractProgramName(entry.program),
+    spaceLabel: extractLabel(entry.labels, "herdr.space"),
+    argv,
+    foregroundArgv
+  };
+}
+
+// src/mods/spaces-plus/io/herdr.ts
+import { agents, checking as checking2, window as herdrWindow, machines, panes, spaces, terminals } from "herdr";
+function collectParsed(rawStore, parse) {
+  if (!Array.isArray(rawStore)) return [];
+  const out = [];
+  for (const entry of rawStore) {
+    const parsed = parse(entry);
+    if (parsed !== null) {
+      out.push(parsed);
+    }
+  }
+  return out;
+}
+function isChecking(deps) {
+  return (deps?.checking ?? checking2)();
+}
+function isWindowVisible(deps) {
+  return (deps?.window ?? herdrWindow)()?.visible !== false;
+}
+function readWindowViewportSize(hostWindow = globalThis.window) {
+  if (hostWindow === null || typeof hostWindow !== "object") return null;
+  const viewportSizeFn = hostWindow.viewport_size;
+  if (typeof viewportSizeFn !== "function") return null;
+  let raw;
+  try {
+    raw = viewportSizeFn.call(hostWindow);
+  } catch {
+    return null;
+  }
+  if (raw === null || typeof raw !== "object") return null;
+  const width = raw.width;
+  const height = raw.height;
+  if (typeof width !== "number" || typeof height !== "number" || !Number.isFinite(width) || !Number.isFinite(height) || width <= 0 || height <= 0) {
+    return null;
+  }
+  return { width, height };
+}
+function readHerdrInput(deps) {
+  const readMachines = deps?.machines ?? machines;
+  const readSpaces = deps?.spaces ?? spaces;
+  const readAgents = deps?.agents ?? agents;
+  const readPanes = deps?.panes ?? panes;
+  const readTerminals = deps?.terminals ?? terminals;
+  return {
+    machines: collectParsed(readMachines(), parseRawMachine),
+    spaces: collectParsed(readSpaces(), parseRawSpace),
+    agents: collectParsed(readAgents(), parseRawAgent),
+    panes: collectParsed(readPanes(), parseRawPane),
+    terminals: collectParsed(readTerminals(), parseRawTerminal)
+  };
+}
+
+// src/mods/spaces-plus/io/commands.ts
+var HTTP_URL_PREFIX = /^https?:\/\//i;
+var ERROR_PIN_UNAVAILABLE = "Pinned state unavailable for this terminal";
+var ERROR_INVALID_URL = "URL must start with http:// or https://";
+var ERROR_TERMINAL_NOT_RUNNING = "This terminal is no longer running.";
+var ERROR_TERMINAL_STATE_UNRECOGNIZED = "Terminal state unrecognized. Nothing ran.";
+var ERROR_TERMINAL_NOT_LISTED = "Herdr no longer lists this terminal.";
+var PRECHECK_ERROR_MESSAGE = {
+  finished: ERROR_TERMINAL_NOT_RUNNING,
+  "unrecognized-state": ERROR_TERMINAL_STATE_UNRECOGNIZED,
+  "not-listed": ERROR_TERMINAL_NOT_LISTED
+};
+function errorMessage(err) {
+  if (err instanceof Error && err.message.length > 0) return err.message;
+  if (typeof err === "string" && err.length > 0) return err;
+  return String(err);
+}
+function closeIfPresent(overlayId, closeFn) {
+  if (overlayId !== null && overlayId.length > 0) {
+    closeFn(overlayId);
+  }
+}
+function checkTerminalStatus(address, readTerminals, readAgents) {
+  const parsedTerminals = [];
+  let seenInTerminals = false;
+  for (const entry of readTerminals()) {
+    const parsed = parseRawTerminal(entry);
+    if (parsed !== null) {
+      parsedTerminals.push(parsed);
+      if (parsed.address === address) {
+        seenInTerminals = true;
+      }
+    }
+  }
+  if (seenInTerminals) {
+    return classifyTerminalInInput(address, parsedTerminals, []);
+  }
+  const parsedAgents = [];
+  for (const entry of readAgents()) {
+    const parsed = parseRawAgent(entry);
+    if (parsed !== null) {
+      parsedAgents.push(parsed);
+    }
+  }
+  return classifyTerminalInInput(address, parsedTerminals, parsedAgents);
+}
+function precheckFailureResult(reason) {
+  return {
+    data: null,
+    error: PRECHECK_ERROR_MESSAGE[reason],
+    standalone: true,
+    precheckFailure: reason
+  };
+}
+function formatCommandErrorNotice(actionLabel, result) {
+  if (result.error === null) return null;
+  return result.standalone === true ? result.error : `${actionLabel} failed: ${result.error}`;
+}
+function closeModOverlay(overlayId, deps) {
+  if (overlayId === null || overlayId.length === 0) {
+    return { data: false, error: null };
+  }
+  try {
+    (deps?.closeOverlay ?? closeOverlay)(overlayId);
+    return { data: true, error: null };
+  } catch (err) {
+    return { data: null, error: errorMessage(err) };
+  }
+}
+function peekTerminal(body, overlayId, deps) {
+  try {
+    const status = checkTerminalStatus(
+      body.address,
+      deps?.terminals ?? terminals2,
+      deps?.agents ?? agents2
+    );
+    if (status !== "live") {
+      return precheckFailureResult(status);
+    }
+    (deps?.run ?? run)("terminal.peek", { terminal: body.address });
+    closeIfPresent(overlayId, deps?.closeOverlay ?? closeOverlay);
+    return { data: true, error: null };
+  } catch (err) {
+    return { data: null, error: errorMessage(err) };
+  }
+}
+function assistTerminal(body, overlayId, viewport, deps) {
+  try {
+    const status = checkTerminalStatus(
+      body.address,
+      deps?.terminals ?? terminals2,
+      deps?.agents ?? agents2
+    );
+    if (status !== "live") {
+      return precheckFailureResult(status);
+    }
+    const windowSize = (deps?.readWindowViewport ?? readWindowViewportSize)();
+    const { width, height } = computeAssistOverlaySize(windowSize, viewport);
+    (deps?.openOverlay ?? openOverlay)({
+      kind: "window",
+      key: `spaces-plus-assist-${body.address}`,
+      width,
+      height,
+      layout: {
+        type: "column",
+        children: [
+          {
+            type: "block",
+            size: { px: 32 },
+            content: { mod: "peek", props: { terminal: body.address } }
+          },
+          {
+            type: "block",
+            content: { terminal: body.address }
+          }
+        ]
+      }
+    });
+    closeIfPresent(overlayId, deps?.closeOverlay ?? closeOverlay);
+    return { data: true, error: null };
+  } catch (err) {
+    return { data: null, error: errorMessage(err) };
+  }
+}
+function focusTerminal(body, overlayId, deps) {
+  try {
+    const status = checkTerminalStatus(
+      body.address,
+      deps?.terminals ?? terminals2,
+      deps?.agents ?? agents2
+    );
+    if (status !== "live") {
+      return precheckFailureResult(status);
+    }
+    const runFn = deps?.run ?? run;
+    if (body.paneId !== null) {
+      runFn("agent.focus", { terminal: body.address });
+    } else {
+      runFn("terminal.peek", { terminal: body.address });
+    }
+    closeIfPresent(overlayId, deps?.closeOverlay ?? closeOverlay);
+    return { data: true, error: null };
+  } catch (err) {
+    return { data: null, error: errorMessage(err) };
+  }
+}
+function pinTerminal(body, deps) {
+  if (body.pinned === null) {
+    return { data: null, error: ERROR_PIN_UNAVAILABLE };
+  }
+  try {
+    const status = checkTerminalStatus(
+      body.address,
+      deps?.terminals ?? terminals2,
+      deps?.agents ?? agents2
+    );
+    if (status !== "live") {
+      return precheckFailureResult(status);
+    }
+    (deps?.run ?? run)("terminal.pin", { terminal: body.address, pinned: !body.pinned });
+    return { data: true, error: null };
+  } catch (err) {
+    return { data: null, error: errorMessage(err) };
+  }
+}
+function openExternalUrl(url, cx) {
+  if (!HTTP_URL_PREFIX.test(url)) {
+    return { data: null, error: ERROR_INVALID_URL };
+  }
+  try {
+    cx.open_url(url);
+    return { data: true, error: null };
+  } catch (err) {
+    return { data: null, error: errorMessage(err) };
+  }
+}
+
+// src/mods/spaces-plus/model/board-url.ts
+var GITHUB_HTTPS_PREFIX = /^https:\/\/github\.com\/(.*)$/i;
+var GITHUB_LOGIN_PATTERN = /^[A-Za-z0-9-]+$/;
+var POSITIVE_INT_PATTERN = /^[1-9]\d*$/;
+function stripQueryAndFragment(pathWithSuffix) {
+  const queryIndex = pathWithSuffix.indexOf("?");
+  const hashIndex = pathWithSuffix.indexOf("#");
+  let end = pathWithSuffix.length;
+  if (queryIndex !== -1 && queryIndex < end) end = queryIndex;
+  if (hashIndex !== -1 && hashIndex < end) end = hashIndex;
+  return pathWithSuffix.slice(0, end);
+}
+function parseBoardUrl(rawUrl) {
+  const trimmed = rawUrl.trim();
+  if (trimmed.length === 0 || /\s/.test(trimmed)) return null;
+  const prefixMatch = GITHUB_HTTPS_PREFIX.exec(trimmed);
+  if (prefixMatch === null) return null;
+  const rest = prefixMatch[1];
+  if (rest === void 0) return null;
+  const pathWithoutSuffix = stripQueryAndFragment(rest);
+  const path = pathWithoutSuffix.endsWith("/") ? pathWithoutSuffix.slice(0, -1) : pathWithoutSuffix;
+  if (path.length === 0) return null;
+  const segments = path.split("/");
+  if (segments.length !== 4 && segments.length !== 6) return null;
+  const scope = segments[0];
+  const owner = segments[1];
+  const projectsLiteral = segments[2];
+  const numberSegment = segments[3];
+  if (scope === void 0 || owner === void 0 || projectsLiteral === void 0 || numberSegment === void 0) {
+    return null;
+  }
+  let ownerType;
+  if (scope === "orgs") {
+    ownerType = "org";
+  } else if (scope === "users") {
+    ownerType = "user";
+  } else {
+    return null;
+  }
+  if (projectsLiteral !== "projects") return null;
+  if (!GITHUB_LOGIN_PATTERN.test(owner)) return null;
+  if (!POSITIVE_INT_PATTERN.test(numberSegment)) return null;
+  if (segments.length === 6) {
+    const viewsLiteral = segments[4];
+    const viewNumber = segments[5];
+    if (viewsLiteral !== "views" || viewNumber === void 0) return null;
+    if (!POSITIVE_INT_PATTERN.test(viewNumber)) return null;
+  }
+  const parsedNumber = Number.parseInt(numberSegment, 10);
+  if (!Number.isSafeInteger(parsedNumber) || parsedNumber <= 0) return null;
+  return {
+    ownerType,
+    owner,
+    number: parsedNumber,
+    url: `https://github.com/${scope}/${owner}/projects/${parsedNumber}`
+  };
+}
+
+// src/mods/spaces-plus/model/factory/load.ts
+function beginFactoryLoad(state) {
+  switch (state.kind) {
+    case "never-loaded":
+    case "failed":
+      return { kind: "loading", previous: null };
+    case "loading":
+      return { kind: "loading", previous: state.previous };
+    case "ready":
+    case "stale":
+      return { kind: "loading", previous: state.current };
+  }
+}
+function completeFactoryLoad(factory, fetchedAtMs) {
+  return {
+    kind: "ready",
+    current: { factory, fetchedAtMs }
+  };
+}
+function failFactoryLoad(state, failure) {
+  switch (state.kind) {
+    case "ready":
+    case "stale":
+      return { kind: "stale", current: state.current, failure };
+    case "loading":
+      if (state.previous !== null) {
+        return { kind: "stale", current: state.previous, failure };
+      }
+      return { kind: "failed", failure };
+    case "never-loaded":
+    case "failed":
+      return { kind: "failed", failure };
+  }
+}
+var FACTORY_REFRESH_INTERVAL_MS = 5 * 60 * 1e3;
+function activeLoadedFactory(state) {
+  switch (state.kind) {
+    case "ready":
+    case "stale":
+      return state.current.factory;
+    case "loading":
+      return state.previous?.factory ?? null;
+    case "never-loaded":
+    case "failed":
+      return null;
+  }
+}
+function shouldAutoRefreshFactory(opts) {
+  if (!opts.hasConfig || opts.demoMode || opts.isChecking || !opts.isVisible || opts.inFlight) {
+    return false;
+  }
+  if (opts.lastAttemptAtMs === null) {
+    return true;
+  }
+  return opts.nowMs - opts.lastAttemptAtMs >= FACTORY_REFRESH_INTERVAL_MS;
+}
+function canStartManualFactoryRefresh(opts) {
+  return opts.hasConfig && !opts.demoMode && !opts.isChecking && !opts.inFlight;
+}
+
+// src/mods/spaces-plus/io/factory-loader.ts
+var FactoryLoader = class {
+  deps;
+  boardConfig = null;
+  loadState = { kind: "never-loaded" };
+  configNotice = null;
+  cacheNotice = null;
+  editingConfig = false;
+  urlDraft = "";
+  machineDraft = null;
+  refreshInFlight = false;
+  lastAttemptAtMs = null;
+  refreshGeneration = 0;
+  configSaveGeneration = 0;
+  initGeneration = 0;
+  initTask = null;
+  refreshTask = null;
+  configSaveTask = null;
+  constructor(deps) {
+    this.deps = deps;
+  }
+  snapshot() {
+    return {
+      boardConfig: this.boardConfig,
+      loadState: this.loadState,
+      activeFactory: activeLoadedFactory(this.loadState),
+      configNotice: this.configNotice,
+      cacheNotice: this.cacheNotice,
+      editingConfig: this.editingConfig,
+      urlDraft: this.urlDraft,
+      machineDraft: this.machineDraft,
+      savingOrLoading: this.refreshInFlight || this.loadState.kind === "loading"
+    };
+  }
+  startInit(host) {
+    if (this.deps.isChecking()) return;
+    const initGen = ++this.initGeneration;
+    const saveGenAtStart = this.configSaveGeneration;
+    this.initTask = host.spawn(async (asyncHost) => {
+      try {
+        const loaded = this.deps.loadConfigDetailed ? await this.deps.loadConfigDetailed() : { config: await this.deps.loadConfig(), unreadable: false };
+        if (initGen !== this.initGeneration || saveGenAtStart !== this.configSaveGeneration) {
+          return;
+        }
+        if (loaded.unreadable) {
+          this.configNotice = this.deps.formatUnreadableConfigNotice?.() ?? "Cannot read data/spaces-plus/board-config.json in your Herdr home. Move it aside, then save your settings again.";
+          asyncHost.notify();
+        }
+        const config = loaded.config;
+        if (config === null) return;
+        this.boardConfig = config;
+        this.urlDraft = config.url;
+        this.machineDraft = config.machine;
+        this.deps.onSyncUrlDraft?.(config.url);
+        const cached = await this.deps.loadCache(config.url, config.machine);
+        if (initGen !== this.initGeneration || saveGenAtStart !== this.configSaveGeneration) {
+          return;
+        }
+        if (cached !== null) {
+          this.loadState = completeFactoryLoad(cached.factory, cached.fetchedAtMs);
+          asyncHost.notify();
+        }
+        if (!this.deps.isDemoMode()) {
+          this.startRefresh(asyncHost);
+        }
+      } finally {
+        if (initGen === this.initGeneration) {
+          this.initTask = null;
+        }
+      }
+    });
+  }
+  startRefresh(host) {
+    const config = this.boardConfig;
+    if (config === null || !canStartManualFactoryRefresh({
+      hasConfig: true,
+      demoMode: this.deps.isDemoMode(),
+      isChecking: this.deps.isChecking(),
+      inFlight: this.refreshInFlight
+    })) {
+      return;
+    }
+    const target = parseBoardUrl(config.url);
+    if (target === null) {
+      this.loadState = failFactoryLoad(
+        this.loadState,
+        "Saved board URL is not a valid GitHub org or user project URL."
+      );
+      host.notify();
+      return;
+    }
+    this.refreshInFlight = true;
+    this.lastAttemptAtMs = this.deps.now();
+    this.loadState = beginFactoryLoad(this.loadState);
+    const generation = ++this.refreshGeneration;
+    host.notify();
+    this.refreshTask = host.spawn(async (asyncHost) => {
+      try {
+        const pages = await this.deps.fetchPages(target, { machine: config.machine });
+        if (generation !== this.refreshGeneration) return;
+        const fetchedAtMs = this.deps.now();
+        const factory = this.deps.buildSnapshot(pages, fetchedAtMs);
+        this.loadState = completeFactoryLoad(factory, fetchedAtMs);
+        this.deps.onSnapshotFetchedAt?.(fetchedAtMs);
+        const saveResult = await this.deps.saveCache({
+          url: target.url,
+          machine: config.machine,
+          fetchedAtMs,
+          factory
+        });
+        if (generation === this.refreshGeneration) {
+          this.cacheNotice = this.deps.formatCacheNotice(saveResult);
+        }
+      } catch (error) {
+        if (generation !== this.refreshGeneration) return;
+        const message = error instanceof Error ? error.message : String(error);
+        this.loadState = failFactoryLoad(this.loadState, message);
+      } finally {
+        if (generation === this.refreshGeneration) {
+          this.refreshInFlight = false;
+          this.refreshTask = null;
+          asyncHost.notify();
+        }
+      }
+    });
+  }
+  maybeAutoRefresh(host, nowMs) {
+    if (!shouldAutoRefreshFactory({
+      hasConfig: this.boardConfig !== null,
+      demoMode: this.deps.isDemoMode(),
+      isChecking: this.deps.isChecking(),
+      isVisible: this.deps.isVisible(),
+      inFlight: this.refreshInFlight,
+      lastAttemptAtMs: this.lastAttemptAtMs,
+      nowMs
+    })) {
+      return false;
+    }
+    this.startRefresh(host);
+    return true;
+  }
+  openConfig() {
+    this.editingConfig = true;
+    this.urlDraft = this.boardConfig?.url ?? this.urlDraft;
+    this.machineDraft = this.boardConfig?.machine ?? null;
+    this.deps.onSyncUrlDraft?.(this.urlDraft);
+  }
+  setUrlDraft(nextUrl) {
+    if (nextUrl === this.urlDraft) return false;
+    this.urlDraft = nextUrl;
+    return true;
+  }
+  setMachineDraft(machine) {
+    if (machine === this.machineDraft) return false;
+    this.machineDraft = machine;
+    return true;
+  }
+  cancelConfig() {
+    if (this.boardConfig === null) return false;
+    this.editingConfig = false;
+    this.urlDraft = this.boardConfig.url;
+    this.machineDraft = this.boardConfig.machine;
+    this.deps.onSyncUrlDraft?.(this.boardConfig.url);
+    return true;
+  }
+  saveConfig(host) {
+    const parsed = parseBoardUrl(this.urlDraft);
+    if (parsed === null || this.deps.isChecking()) return false;
+    const nextConfig = {
+      url: parsed.url,
+      machine: this.machineDraft
+    };
+    const urlChanged = this.boardConfig?.url !== nextConfig.url;
+    const machineChanged = this.boardConfig?.machine !== nextConfig.machine;
+    const targetChanged = urlChanged || machineChanged;
+    this.boardConfig = nextConfig;
+    this.urlDraft = nextConfig.url;
+    this.deps.onSyncUrlDraft?.(nextConfig.url);
+    this.editingConfig = false;
+    if (this.initTask !== null) {
+      this.initTask.cancel();
+      this.initTask = null;
+    }
+    this.initGeneration += 1;
+    if (this.configSaveTask !== null) {
+      this.configSaveTask.cancel();
+      this.configSaveTask = null;
+    }
+    if (targetChanged) {
+      if (this.refreshTask !== null) {
+        this.refreshTask.cancel();
+        this.refreshTask = null;
+      }
+      this.refreshInFlight = false;
+      this.refreshGeneration += 1;
+      this.loadState = { kind: "never-loaded" };
+      this.cacheNotice = null;
+    }
+    const saveGen = ++this.configSaveGeneration;
+    host.notify();
+    this.configSaveTask = host.spawn(async (asyncHost) => {
+      try {
+        try {
+          const saveResult = await this.deps.saveConfig(nextConfig);
+          if (saveGen === this.configSaveGeneration) {
+            if (saveResult !== void 0) {
+              this.configNotice = this.deps.formatConfigSaveNotice?.(saveResult) ?? (saveResult.saved || saveResult.reason === "checking" ? null : saveResult.reason === "unreadable-prior" ? "Settings apply only to this session. Move data/spaces-plus/board-config.json aside in your Herdr home, then save again." : "Could not save board settings this time. Changes apply only to this session.");
+            } else {
+              this.configNotice = null;
+            }
+            asyncHost.notify();
+          }
+        } catch (error) {
+          if (saveGen === this.configSaveGeneration) {
+            const fallbackResult = {
+              saved: false,
+              reason: "write-failed",
+              message: error instanceof Error ? error.message : String(error)
+            };
+            this.configNotice = this.deps.formatConfigSaveNotice?.(fallbackResult) ?? "Could not save board settings this time. Changes apply only to this session.";
+            asyncHost.notify();
+          }
+        }
+        if (saveGen !== this.configSaveGeneration) return;
+        if (targetChanged) {
+          const cached = await this.deps.loadCache(nextConfig.url, nextConfig.machine);
+          if (saveGen !== this.configSaveGeneration) return;
+          if (cached !== null && this.boardConfig?.url === nextConfig.url && this.boardConfig?.machine === nextConfig.machine) {
+            this.loadState = completeFactoryLoad(cached.factory, cached.fetchedAtMs);
+            asyncHost.notify();
+          }
+        }
+        this.startRefresh(asyncHost);
+      } finally {
+        if (saveGen === this.configSaveGeneration) {
+          this.configSaveTask = null;
+        }
+      }
+    });
+    return true;
+  }
+  close() {
+    this.refreshGeneration += 1;
+    this.configSaveGeneration += 1;
+    this.initGeneration += 1;
+    this.refreshInFlight = false;
+    if (this.initTask !== null) {
+      this.initTask.cancel();
+      this.initTask = null;
+    }
+    if (this.refreshTask !== null) {
+      this.refreshTask.cancel();
+      this.refreshTask = null;
+    }
+    if (this.configSaveTask !== null) {
+      this.configSaveTask.cancel();
+      this.configSaveTask = null;
+    }
+  }
+};
+
+// src/mods/spaces-plus/io/github.ts
+import { checking as checking3, exec } from "herdr";
+var DEFAULT_MAX_PAGES = 25;
+var DEFAULT_TIMEOUT_MS = 6e4;
+var ERROR_CHECKING = "Skipped GitHub board fetch during herdr-app check";
+function formatHostLabel(machine) {
+  const trimmed = machine?.trim() ?? "";
+  return trimmed.length > 0 ? `machine "${trimmed}"` : "this machine";
+}
+var PROJECT_V2_SELECTION = `projectV2(number: $n) {
+  title
+  url
+  updatedAt
+  fields(first: 40) {
+    nodes {
+      ... on ProjectV2SingleSelectField {
+        name
+        options {
+          id
+          name
+          color
+        }
+      }
+    }
+  }
+  items(first: 100, after: $after) {
+    totalCount
+    pageInfo {
+      hasNextPage
+      endCursor
+    }
+    nodes {
+      id
+      type
+      status: fieldValueByName(name: "Status") {
+        ... on ProjectV2ItemFieldSingleSelectValue {
+          name
+          updatedAt
+        }
+      }
+      content {
+        __typename
+        ... on Issue {
+          number
+          title
+          url
+          repository {
+            nameWithOwner
+          }
+          state
+          stateReason
+          issueType {
+            name
+          }
+          labels(first: 15) {
+            nodes {
+              name
+            }
+          }
+          parent {
+            number
+            repository {
+              nameWithOwner
+            }
+          }
+          subIssuesSummary {
+            total
+            completed
+          }
+          blockedBy(first: 10) {
+            totalCount
+            nodes {
+              number
+              state
+              repository {
+                nameWithOwner
+              }
+            }
+          }
+          closedByPullRequestsReferences(first: 3) {
+            nodes {
+              number
+              url
+              state
+            }
+          }
+        }
+        ... on PullRequest {
+          number
+          title
+          url
+          repository {
+            nameWithOwner
+          }
+          state
+          labels(first: 15) {
+            nodes {
+              name
+            }
+          }
+        }
+        ... on DraftIssue {
+          title
+          body
+        }
+      }
+    }
+  }
+}`;
+var ORG_BOARD_QUERY = `query($owner: String!, $n: Int!, $after: String) {
+  organization(login: $owner) {
+    ${PROJECT_V2_SELECTION}
+  }
+}`;
+var USER_BOARD_QUERY = `query($owner: String!, $n: Int!, $after: String) {
+  user(login: $owner) {
+    ${PROJECT_V2_SELECTION}
+  }
+}`;
+function isRecord4(value) {
+  return typeof value === "object" && value !== null && !Array.isArray(value);
+}
+function classifyCliFailure(text, machine, exitCode) {
+  const host = formatHostLabel(machine);
+  if (/read:project|INSUFFICIENT_SCOPES/i.test(text)) {
+    return new Error(
+      `GitHub CLI (gh) on ${host} needs the read:project scope. Run "gh auth refresh -s read:project" on ${host}.`
+    );
+  }
+  if (/not logged into|\b401\b|authentication|bad credentials|gh auth login/i.test(text)) {
+    return new Error(
+      `GitHub CLI (gh) is not signed in on ${host}. Run "gh auth login" on ${host}.`
+    );
+  }
+  if (exitCode === 127 || /enoent|command not found/i.test(text) || /\bnot found\b/i.test(text) && !/\b404\b|projectv2|could not resolve/i.test(text)) {
+    return new Error(`GitHub CLI (gh) is not installed on ${host}.`);
+  }
+  return null;
+}
+function mapExecRejection(error, machine) {
+  const message = error instanceof Error ? error.message : String(error);
+  const classified = classifyCliFailure(message, machine);
+  if (classified !== null) return classified;
+  return new Error(`Failed to execute GitHub CLI (gh) on ${formatHostLabel(machine)}: ${message}`);
+}
+function tryParseJson(text) {
+  try {
+    return { ok: true, value: JSON.parse(text) };
+  } catch {
+    return { ok: false };
+  }
+}
+function extractGraphqlErrors(payload, machine) {
+  if (!isRecord4(payload)) return null;
+  const errors = payload.errors;
+  if (!Array.isArray(errors) || errors.length === 0) return null;
+  const messages = [];
+  const types = [];
+  for (const entry of errors) {
+    if (isRecord4(entry)) {
+      if (typeof entry.type === "string" && entry.type.trim().length > 0) {
+        types.push(entry.type.trim());
+      }
+      if (typeof entry.message === "string" && entry.message.trim().length > 0) {
+        messages.push(entry.message.trim());
+      }
+    }
+  }
+  const combined = [...types, ...messages].join(" ");
+  const classified = classifyCliFailure(combined, machine);
+  if (classified !== null) return classified;
+  const firstMessage = messages[0] ?? "Unknown GraphQL error";
+  return new Error(`GitHub GraphQL error: ${firstMessage}`);
+}
+function validateBoardPage(payload, target, machine) {
+  const graphqlError = extractGraphqlErrors(payload, machine);
+  if (graphqlError !== null) throw graphqlError;
+  if (!isRecord4(payload)) {
+    throw new Error("GitHub GraphQL response was not a JSON object.");
+  }
+  const data = payload.data;
+  if (!isRecord4(data)) {
+    throw new Error(`GitHub GraphQL response is missing data for ${target.url}.`);
+  }
+  const rootKey = target.ownerType === "org" ? "organization" : "user";
+  const ownerNode = data[rootKey];
+  if (!isRecord4(ownerNode)) {
+    throw new Error(
+      `GitHub GraphQL response is missing ${rootKey} "${target.owner}" for ${target.url}.`
+    );
+  }
+  const projectV2 = ownerNode.projectV2;
+  if (!isRecord4(projectV2)) {
+    throw new Error(`GitHub GraphQL response is missing projectV2 for ${target.url}.`);
+  }
+  const items = projectV2.items;
+  if (!isRecord4(items)) {
+    throw new Error(`GitHub GraphQL response is missing items for ${target.url}.`);
+  }
+  if (typeof items.totalCount !== "number" || !Number.isInteger(items.totalCount) || items.totalCount < 0) {
+    throw new Error(
+      `Incomplete board read: page is missing a valid items.totalCount for ${target.url}.`
+    );
+  }
+  if (!Array.isArray(items.nodes)) {
+    throw new Error(`Incomplete board read: page items.nodes is not an array for ${target.url}.`);
+  }
+  const nodes = [];
+  for (const node of items.nodes) {
+    if (!isRecord4(node)) {
+      throw new Error(
+        `Incomplete board read: page items.nodes contains a null or malformed item for ${target.url}.`
+      );
+    }
+    nodes.push(node);
+  }
+  const pageInfo = items.pageInfo;
+  if (!isRecord4(pageInfo) || typeof pageInfo.hasNextPage !== "boolean") {
+    throw new Error(`GitHub GraphQL response is missing valid pageInfo for ${target.url}.`);
+  }
+  const endCursor = typeof pageInfo.endCursor === "string" && pageInfo.endCursor.length > 0 ? pageInfo.endCursor : null;
+  return {
+    hasNextPage: pageInfo.hasNextPage,
+    endCursor,
+    totalCount: items.totalCount,
+    nodes
+  };
+}
+async function fetchBoardPages(target, options) {
+  const isChecking2 = options?.isChecking ?? checking3;
+  if (isChecking2()) {
+    throw new Error(ERROR_CHECKING);
+  }
+  const maxPages = options?.maxPages ?? DEFAULT_MAX_PAGES;
+  if (!Number.isInteger(maxPages) || maxPages < 1) {
+    throw new Error("maxPages must be a positive integer.");
+  }
+  const execFn = options?.execFn ?? exec;
+  const machine = options?.machine ?? null;
+  const timeout = options?.timeoutMs ?? DEFAULT_TIMEOUT_MS;
+  const query = target.ownerType === "org" ? ORG_BOARD_QUERY : USER_BOARD_QUERY;
+  const pages = [];
+  const seenItemIds = /* @__PURE__ */ new Set();
+  let unkeyedItemCount = 0;
+  let after = null;
+  for (let pageIndex = 0; pageIndex < maxPages; pageIndex += 1) {
+    const args = [
+      "api",
+      "graphql",
+      "-f",
+      `query=${query}`,
+      "-f",
+      `owner=${target.owner}`,
+      "-F",
+      `n=${target.number}`
+    ];
+    if (after !== null) {
+      args.push("-f", `after=${after}`);
+    }
+    let result;
+    try {
+      result = await execFn("gh", args, { on: machine, timeout });
+    } catch (error) {
+      throw mapExecRejection(error, machine);
+    }
+    const parsedJson = result.stdout.trim().length > 0 ? tryParseJson(result.stdout) : null;
+    if (result.code !== 0) {
+      if (parsedJson?.ok) {
+        const graphqlError = extractGraphqlErrors(parsedJson.value, machine);
+        if (graphqlError !== null) throw graphqlError;
+      }
+      const combinedOutput = [result.stderr.trim(), result.stdout.trim()].filter((part) => part.length > 0).join("\n");
+      const classified = classifyCliFailure(combinedOutput, machine, result.code);
+      if (classified !== null) throw classified;
+      const detail = combinedOutput.length > 0 ? combinedOutput : `exit code ${result.code}`;
+      throw new Error(`GitHub CLI (gh) failed on ${formatHostLabel(machine)}: ${detail}`);
+    }
+    if (parsedJson === null || !parsedJson.ok) {
+      throw new Error(`GitHub CLI (gh) on ${formatHostLabel(machine)} returned invalid JSON.`);
+    }
+    const cursor = validateBoardPage(parsedJson.value, target, machine);
+    for (const node of cursor.nodes) {
+      const id = typeof node.id === "string" && node.id.trim().length > 0 ? node.id.trim() : null;
+      if (id !== null) {
+        seenItemIds.add(id);
+      } else {
+        unkeyedItemCount += 1;
+      }
+    }
+    pages.push(parsedJson.value);
+    if (!cursor.hasNextPage) {
+      const uniqueReadCount = seenItemIds.size + unkeyedItemCount;
+      if (uniqueReadCount !== cursor.totalCount) {
+        throw new Error(
+          `Incomplete board read: received ${uniqueReadCount} items but GitHub reported totalCount ${cursor.totalCount}.`
+        );
+      }
+      return pages;
+    }
+    if (cursor.endCursor === null) {
+      throw new Error("GitHub pagination reported hasNextPage without a valid endCursor.");
+    }
+    if (cursor.endCursor === after) {
+      throw new Error("GitHub pagination cursor did not advance.");
+    }
+    after = cursor.endCursor;
+  }
+  throw new Error(
+    `GitHub board fetch exceeded the ${maxPages}-page limit before reaching the end of the board.`
+  );
+}
+
+// src/mods/spaces-plus/io/props.ts
+import * as herdr from "herdr";
+var DEFAULT_MOD_PROPS = {
+  demo: false,
+  overlay: null,
+  initialTab: null,
+  initialScale: null
+};
+function parseTopTab(raw) {
+  if (raw === "universe" || raw === "factories" || raw === "agents" || raw === "events") {
+    return raw;
+  }
+  return null;
+}
+function parseUniverseScale(raw) {
+  if (raw === "all" || raw === "universe") {
+    return "all";
+  }
+  if (raw === "galaxy" || raw === "system" || raw === "planet") {
+    return raw;
+  }
+  return null;
+}
+function parseModProps(raw) {
+  if (typeof raw !== "object" || raw === null || Array.isArray(raw)) {
+    return { ...DEFAULT_MOD_PROPS };
+  }
+  const rec = raw;
+  const demo = rec.demo === true;
+  const overlay = typeof rec.overlay === "string" && rec.overlay.trim().length > 0 ? rec.overlay : null;
+  const initialTab = parseTopTab(rec.tab);
+  const initialScale = parseUniverseScale(rec.scale);
+  return { demo, overlay, initialTab, initialScale };
+}
+function readModProps() {
+  return parseModProps(herdr.props());
+}
+
+// src/mods/spaces-plus/model/actions.ts
+var DEMO_UNAVAILABLE_REASON = "Unavailable in synthetic demo mode";
+function actionTooltip(state) {
+  return state.available ? state.tooltip : state.reason;
+}
+function bodyActions(body, mode, isReplay) {
+  const isDemo = mode === "demo";
+  const peek = isDemo ? { available: false, reason: DEMO_UNAVAILABLE_REASON } : isReplay ? { available: false, reason: "Return to Live before peeking at a terminal" } : { available: true, tooltip: "Temporarily peek at this live terminal" };
+  const assist = isDemo ? { available: false, reason: DEMO_UNAVAILABLE_REASON } : isReplay ? { available: false, reason: "Return to Live before assisting a terminal" } : { available: true, tooltip: "Open live terminal window over scene to respond" };
+  const focus = isDemo ? { available: false, reason: DEMO_UNAVAILABLE_REASON } : isReplay ? { available: false, reason: "Return to Live before focusing an agent" } : body.paneId === null ? {
+    available: false,
+    reason: body.role === "moon" ? "Moon has no pane; use Peek or Assist" : "Agent has no pane; use Peek or Assist"
+  } : { available: true, tooltip: "Focus this agent in its workspace" };
+  const pinAvailability = isDemo ? { available: false, reason: DEMO_UNAVAILABLE_REASON } : isReplay ? { available: false, reason: "Return to Live before pinning an agent" } : body.pinned === null ? { available: false, reason: "Pin state not reported by Herdr." } : { available: true, tooltip: "Pin agent to top of agent lists" };
+  return {
+    peek,
+    assist,
+    focus,
+    pin: {
+      label: body.pinned === true ? "Unpin" : "Pin",
+      active: body.pinned === true,
+      availability: pinAvailability
+    }
+  };
+}
+var GITHUB_HTTPS_URL = /^https:\/\/github\.com\/[^\s/?#][^\s]*$/i;
+function isValidGithubHttpsUrl(raw) {
+  return GITHUB_HTTPS_URL.test(raw);
+}
+function externalUrlAction(url, mode, isReplay) {
+  if (mode === "demo") {
+    return { available: false, reason: DEMO_UNAVAILABLE_REASON };
+  }
+  if (url === null) {
+    return { available: false, reason: "No URL recorded" };
+  }
+  if (!isValidGithubHttpsUrl(url)) {
+    return { available: false, reason: "Invalid GitHub URL" };
+  }
+  if (isReplay) {
+    return {
+      available: true,
+      tooltip: "Opens the current GitHub page. The card may have changed since this event."
+    };
+  }
+  return { available: true, tooltip: url };
+}
+function attentionAssistAction(bodyPresent, mode, isReplay) {
+  if (mode === "demo") {
+    return { available: false, reason: DEMO_UNAVAILABLE_REASON };
+  }
+  if (isReplay) {
+    return { available: false, reason: "Return to Live first" };
+  }
+  if (!bodyPresent) {
+    return { available: false, reason: "Open live terminal to answer" };
+  }
+  return { available: true, tooltip: "Open live terminal to answer" };
+}
+
+// src/mods/spaces-plus/model/assets.ts
+var ART = {
+  sky: "mods/spaces-plus/sky.jpg",
+  galaxy: "mods/spaces-plus/galaxy.webp",
+  system: "mods/spaces-plus/system.png",
+  orbit: "mods/spaces-plus/orbit.svg",
+  orbitDashed: "mods/spaces-plus/orbit-dashed.svg",
+  galaxyVariants: [
+    "mods/spaces-plus/galaxy.webp",
+    "mods/spaces-plus/galaxy-14.webp",
+    "mods/spaces-plus/galaxy-15.webp",
+    "mods/spaces-plus/galaxy-16.webp"
+  ],
+  clouds: [
+    "mods/spaces-plus/clouds-11.webp",
+    "mods/spaces-plus/clouds-12.webp",
+    "mods/spaces-plus/clouds-13.webp"
+  ],
+  rings: ["mods/spaces-plus/rings-9.png", "mods/spaces-plus/rings-10.png"]
+};
+var ICONS = {
+  universe: "mods/spaces-plus/universe.svg",
+  agents: "mods/spaces-plus/agents.svg",
+  factory: "mods/spaces-plus/factory.svg",
+  activity: "mods/spaces-plus/activity.svg",
+  attention: "mods/spaces-plus/attention.svg",
+  back: "mods/spaces-plus/back.svg",
+  close: "mods/spaces-plus/close.svg",
+  pin: "mods/spaces-plus/pin.svg",
+  peek: "mods/spaces-plus/peek.svg",
+  focus: "mods/spaces-plus/focus.svg",
+  assist: "mods/spaces-plus/assist.svg",
+  replay: "mods/spaces-plus/replay.svg",
+  live: "mods/spaces-plus/live.svg"
+};
+var PLANET_COUNT = 6;
+function stableHash(seed) {
+  let hash = 2166136261;
+  for (let i = 0; i < seed.length; i += 1) {
+    hash ^= seed.charCodeAt(i);
+    hash = Math.imul(hash, 16777619);
+  }
+  return hash >>> 0;
+}
+function planetArtPath(seed) {
+  const index = stableHash(seed) % PLANET_COUNT;
+  return `mods/spaces-plus/planet-${index}.webp`;
+}
+function planetThumbPath(seed) {
+  return `mods/spaces-plus/thumb-${stableHash(seed) % PLANET_COUNT}.png`;
 }
 
 // src/mods/spaces-plus/model/live/draft.ts
@@ -4786,1056 +5842,6 @@ function buildSynthetic100Factory(nowMs) {
   };
 }
 
-// src/mods/spaces-plus/model/kind.ts
-var ISSUE_TYPE_ENTRIES = [
-  ["feature", "feature"],
-  ["enhancement", "feature"],
-  ["story", "feature"],
-  ["epic", "feature"],
-  ["bug", "fix"],
-  ["fix", "fix"],
-  ["defect", "fix"],
-  ["incident", "fix"],
-  ["regression", "fix"],
-  ["test", "test"],
-  ["tests", "test"],
-  ["testing", "test"],
-  ["qa", "test"],
-  ["refactor", "refactor"],
-  ["refactoring", "refactor"],
-  ["cleanup", "refactor"],
-  ["tech-debt", "refactor"],
-  ["tech debt", "refactor"],
-  ["docs", "docs"],
-  ["doc", "docs"],
-  ["documentation", "docs"]
-];
-var ISSUE_TYPE_MAP = new Map(ISSUE_TYPE_ENTRIES);
-var LABEL_TERM_MAP = new Map([
-  ...ISSUE_TYPE_ENTRIES,
-  ["feat", "feature"],
-  ["bugfix", "fix"],
-  ["hotfix", "fix"]
-]);
-var TITLE_PREFIX_MAP = /* @__PURE__ */ new Map([
-  ["feat", "feature"],
-  ["feature", "feature"],
-  ["fix", "fix"],
-  ["bug", "fix"],
-  ["bugfix", "fix"],
-  ["hotfix", "fix"],
-  ["test", "test"],
-  ["tests", "test"],
-  ["refactor", "refactor"],
-  ["docs", "docs"],
-  ["doc", "docs"]
-]);
-var LABEL_PREFIX_PATTERN = /^(?:type|kind|category|issue-type)\s*[:/]\s*(.+)$/i;
-var TITLE_PREFIX_PATTERN = /^([a-z]+)(?:\([^)\r\n]+\))?!?:/i;
-function normalizeToken(raw) {
-  return raw.trim().toLowerCase().replace(/\s+/g, " ");
-}
-function classifyIssueType(issueType) {
-  if (typeof issueType !== "string") return null;
-  const normalized = normalizeToken(issueType);
-  if (normalized.length === 0) return null;
-  return ISSUE_TYPE_MAP.get(normalized) ?? null;
-}
-function classifySingleLabel(rawLabel) {
-  const trimmed = rawLabel.trim();
-  if (trimmed.length === 0) return null;
-  const prefixed = LABEL_PREFIX_PATTERN.exec(trimmed);
-  const candidate = prefixed?.[1] ?? trimmed;
-  const normalized = normalizeToken(candidate);
-  return LABEL_TERM_MAP.get(normalized) ?? null;
-}
-function classifyLabels(labels) {
-  if (!labels || labels.length === 0) {
-    return { kind: null, conflict: false };
-  }
-  const found = /* @__PURE__ */ new Set();
-  for (const label of labels) {
-    const kind = classifySingleLabel(label);
-    if (kind !== null) {
-      found.add(kind);
-    }
-  }
-  if (found.size === 0) {
-    return { kind: null, conflict: false };
-  }
-  if (found.size > 1) {
-    return { kind: null, conflict: true };
-  }
-  const [only] = found;
-  return { kind: only ?? null, conflict: false };
-}
-function classifyTitle(title) {
-  if (typeof title !== "string") return null;
-  const trimmed = title.trimStart();
-  if (trimmed.length === 0) return null;
-  const match = TITLE_PREFIX_PATTERN.exec(trimmed);
-  const prefix = match?.[1];
-  if (!prefix) return null;
-  return TITLE_PREFIX_MAP.get(prefix.toLowerCase()) ?? null;
-}
-function classifyIssueKind(input) {
-  const labelOutcome = classifyLabels(input.labels);
-  if (labelOutcome.conflict) {
-    return { kind: "unknown", kindSource: null, conflict: true };
-  }
-  const issueTypeKind = classifyIssueType(input.issueType);
-  const labelKind = labelOutcome.kind;
-  const titleKind = classifyTitle(input.title);
-  const candidates = [];
-  if (issueTypeKind !== null) {
-    candidates.push({ kind: issueTypeKind, source: "issue-type" });
-  }
-  if (labelKind !== null) {
-    candidates.push({ kind: labelKind, source: "label" });
-  }
-  if (titleKind !== null) {
-    candidates.push({ kind: titleKind, source: "title-prefix" });
-  }
-  const first = candidates[0];
-  if (!first) {
-    return { kind: "unknown", kindSource: null, conflict: false };
-  }
-  for (let i = 1; i < candidates.length; i += 1) {
-    const candidate = candidates[i];
-    if (candidate && candidate.kind !== first.kind) {
-      return { kind: "unknown", kindSource: null, conflict: true };
-    }
-  }
-  return { kind: first.kind, kindSource: first.source, conflict: false };
-}
-
-// src/mods/spaces-plus/model/factory/parse.ts
-function isRecord4(value) {
-  return typeof value === "object" && value !== null && !Array.isArray(value);
-}
-function asString(value) {
-  return typeof value === "string" ? value : null;
-}
-function asNonEmptyString(value) {
-  if (typeof value !== "string") return null;
-  const trimmed = value.trim();
-  return trimmed.length > 0 ? trimmed : null;
-}
-function asPositiveSafeInt(value) {
-  return typeof value === "number" && Number.isSafeInteger(value) && value > 0 ? value : null;
-}
-function asNonNegativeSafeInt(value) {
-  return typeof value === "number" && Number.isSafeInteger(value) && value >= 0 ? value : null;
-}
-function asArray(value) {
-  return Array.isArray(value) ? value : [];
-}
-function parseTimestampMs(value) {
-  if (typeof value === "number") {
-    return isValidEpochMs(value) ? value : null;
-  }
-  if (typeof value === "string") {
-    const trimmed = value.trim();
-    if (trimmed.length === 0) return null;
-    const parsed = Date.parse(trimmed);
-    return isValidEpochMs(parsed) ? parsed : null;
-  }
-  return null;
-}
-function extractProjectV2(page) {
-  if (!isRecord4(page)) return null;
-  if (isRecord4(page.projectV2)) {
-    return page.projectV2;
-  }
-  const root = isRecord4(page.data) ? page.data : page;
-  if (isRecord4(root.projectV2)) {
-    return root.projectV2;
-  }
-  if (isRecord4(root.organization) && isRecord4(root.organization.projectV2)) {
-    return root.organization.projectV2;
-  }
-  if (isRecord4(root.user) && isRecord4(root.user.projectV2)) {
-    return root.user.projectV2;
-  }
-  return null;
-}
-function normalizeStatusKey(raw) {
-  return raw.trim().replace(/\s+/g, " ").toLowerCase();
-}
-function parseTrackerState(raw, isPullRequest) {
-  const str = asNonEmptyString(raw);
-  if (str === null) return "unknown";
-  const upper = str.toUpperCase();
-  if (upper === "OPEN") return "open";
-  if (upper === "CLOSED") return "closed";
-  if (isPullRequest && upper === "MERGED") return "closed";
-  return "unknown";
-}
-function extractLabelNames(labelsField) {
-  if (!isRecord4(labelsField)) return [];
-  const names = [];
-  for (const node of asArray(labelsField.nodes)) {
-    if (!isRecord4(node)) continue;
-    const name = asNonEmptyString(node.name);
-    if (name !== null) {
-      names.push(name);
-    }
-  }
-  return names;
-}
-function extractBlockedBy(blockedByField) {
-  if (!isRecord4(blockedByField)) return { keys: [], total: null };
-  const seen = /* @__PURE__ */ new Set();
-  const keys = [];
-  for (const node of asArray(blockedByField.nodes)) {
-    if (!isRecord4(node)) continue;
-    const num = asPositiveSafeInt(node.number);
-    const repo = isRecord4(node.repository) ? asNonEmptyString(node.repository.nameWithOwner) : null;
-    if (num === null || repo === null) continue;
-    const key = cardRefKey(repo, num);
-    if (key !== null && !seen.has(key)) {
-      seen.add(key);
-      keys.push(key);
-    }
-  }
-  const total = asNonNegativeSafeInt(blockedByField.totalCount);
-  return { keys, total };
-}
-function extractLinkedPr(prRefsField) {
-  if (!isRecord4(prRefsField)) {
-    return { prNumber: null, prUrl: null };
-  }
-  for (const node of asArray(prRefsField.nodes)) {
-    if (!isRecord4(node)) continue;
-    const num = asPositiveSafeInt(node.number);
-    if (num !== null) {
-      return { prNumber: num, prUrl: asNonEmptyString(node.url) };
-    }
-  }
-  return { prNumber: null, prUrl: null };
-}
-function extractRepoFromUrl(url) {
-  const match = /^https?:\/\/[^/]+\/([^/]+\/[^/]+)\/(?:issues|pull)\/\d+/i.exec(url);
-  return match?.[1] ?? null;
-}
-function parseBoardPages(pages) {
-  if (!Array.isArray(pages) || pages.length === 0) {
-    throw new Error("Incomplete board read: no pages received.");
-  }
-  let boardTitle = "GitHub Project";
-  let hasBoardTitle = false;
-  let boardUrl = "";
-  let boardUpdatedAtMs = null;
-  let lastTotalCount = null;
-  const boardStatusOptions = [];
-  const seenOptionNames = /* @__PURE__ */ new Set();
-  const rawItems = [];
-  const seenItemIds = /* @__PURE__ */ new Set();
-  for (let pageIdx = 0; pageIdx < pages.length; pageIdx += 1) {
-    const page = pages[pageIdx];
-    const projectV2 = extractProjectV2(page);
-    if (!projectV2) {
-      throw new Error(`Incomplete board read: page ${pageIdx + 1} is missing projectV2 data.`);
-    }
-    if (!hasBoardTitle) {
-      const title = asNonEmptyString(projectV2.title);
-      if (title !== null) {
-        boardTitle = title;
-        hasBoardTitle = true;
-      }
-    }
-    if (boardUrl.length === 0) {
-      const url = asNonEmptyString(projectV2.url);
-      if (url !== null) {
-        boardUrl = url;
-      }
-    }
-    if (boardUpdatedAtMs === null) {
-      boardUpdatedAtMs = parseTimestampMs(projectV2.updatedAt);
-    }
-    if (isRecord4(projectV2.fields)) {
-      for (const fieldNode of asArray(projectV2.fields.nodes)) {
-        if (!isRecord4(fieldNode)) continue;
-        if (asNonEmptyString(fieldNode.name) !== "Status") continue;
-        for (const opt of asArray(fieldNode.options)) {
-          if (!isRecord4(opt)) continue;
-          const optName = asNonEmptyString(opt.name);
-          if (optName === null) continue;
-          if (!seenOptionNames.has(optName)) {
-            seenOptionNames.add(optName);
-            boardStatusOptions.push(optName);
-          }
-        }
-      }
-    }
-    if (!isRecord4(projectV2.items)) {
-      throw new Error(`Incomplete board read: page ${pageIdx + 1} is missing items.`);
-    }
-    const pageTotal = asNonNegativeSafeInt(projectV2.items.totalCount);
-    if (pageTotal === null) {
-      throw new Error(
-        `Incomplete board read: page ${pageIdx + 1} is missing a valid items.totalCount.`
-      );
-    }
-    lastTotalCount = pageTotal;
-    if (!Array.isArray(projectV2.items.nodes)) {
-      throw new Error(`Incomplete board read: page ${pageIdx + 1} items.nodes is not an array.`);
-    }
-    for (const itemNode of projectV2.items.nodes) {
-      if (!isRecord4(itemNode)) {
-        throw new Error(
-          `Incomplete board read: page ${pageIdx + 1} contains a null or malformed item.`
-        );
-      }
-      const itemId = asNonEmptyString(itemNode.id);
-      if (itemId !== null) {
-        if (seenItemIds.has(itemId)) continue;
-        seenItemIds.add(itemId);
-      }
-      rawItems.push(itemNode);
-    }
-  }
-  if (lastTotalCount === null || rawItems.length !== lastTotalCount) {
-    throw new Error(
-      `Incomplete board read: received ${rawItems.length} cards, expected totalCount ${String(lastTotalCount)}.`
-    );
-  }
-  return {
-    boardTitle,
-    boardUrl,
-    boardUpdatedAtMs,
-    boardStatusOptions,
-    rawItems
-  };
-}
-function parseBoardItem(item, fallbackIndex) {
-  const itemId = asNonEmptyString(item.id) ?? `item-${fallbackIndex + 1}`;
-  const statusObj = isRecord4(item.status) ? item.status : isRecord4(item.fieldValueByName) ? item.fieldValueByName : null;
-  const statusName = statusObj ? asNonEmptyString(statusObj.name) : null;
-  const placedAtMs = statusObj ? parseTimestampMs(statusObj.updatedAt) : null;
-  const content = isRecord4(item.content) ? item.content : null;
-  const typename = content ? asString(content.__typename) : null;
-  const rawItemType = asNonEmptyString(item.type)?.toUpperCase() ?? null;
-  let itemType = "redacted";
-  let repository = null;
-  let number = null;
-  let title = "Not visible to this account";
-  let url = null;
-  let trackerState = "unknown";
-  let issueType = null;
-  let labels = [];
-  let parentRepository = null;
-  let parentNumber = null;
-  let childrenReported = null;
-  let blockedByKeys = [];
-  let blockedByTotal = null;
-  let prNumber = null;
-  let prUrl = null;
-  if (content !== null && typename === "Issue") {
-    itemType = "issue";
-    number = asPositiveSafeInt(content.number);
-    title = asNonEmptyString(content.title) ?? (number !== null ? `Issue #${number}` : "Untitled issue");
-    url = asNonEmptyString(content.url);
-    repository = (isRecord4(content.repository) ? asNonEmptyString(content.repository.nameWithOwner) : null) ?? (url !== null ? extractRepoFromUrl(url) : null);
-    trackerState = parseTrackerState(content.state, false);
-    issueType = isRecord4(content.issueType) ? asNonEmptyString(content.issueType.name) : null;
-    labels = extractLabelNames(content.labels);
-    if (isRecord4(content.parent)) {
-      const reportedParentNum = asPositiveSafeInt(content.parent.number);
-      const reportedParentRepo = isRecord4(content.parent.repository) ? asNonEmptyString(content.parent.repository.nameWithOwner) : null;
-      if (reportedParentNum !== null && reportedParentRepo !== null) {
-        parentNumber = reportedParentNum;
-        parentRepository = reportedParentRepo;
-      }
-    }
-    childrenReported = isRecord4(content.subIssuesSummary) ? asNonNegativeSafeInt(content.subIssuesSummary.total) : null;
-    const blockedBy = extractBlockedBy(content.blockedBy);
-    blockedByKeys = blockedBy.keys;
-    blockedByTotal = blockedBy.total;
-    const linkedPr = extractLinkedPr(content.closedByPullRequestsReferences);
-    prNumber = linkedPr.prNumber;
-    prUrl = linkedPr.prUrl;
-  } else if (content !== null && typename === "PullRequest") {
-    itemType = "pull-request";
-    number = asPositiveSafeInt(content.number);
-    title = asNonEmptyString(content.title) ?? (number !== null ? `PR #${number}` : "Untitled pull request");
-    url = asNonEmptyString(content.url);
-    repository = (isRecord4(content.repository) ? asNonEmptyString(content.repository.nameWithOwner) : null) ?? (url !== null ? extractRepoFromUrl(url) : null);
-    trackerState = parseTrackerState(content.state, true);
-    labels = extractLabelNames(content.labels);
-  } else if (content !== null && (typename === "DraftIssue" || rawItemType === "DRAFT_ISSUE")) {
-    itemType = "draft";
-    title = asNonEmptyString(content.title) ?? "Draft item";
-  } else {
-    itemType = "redacted";
-    title = "Not visible to this account";
-  }
-  return {
-    itemId,
-    statusName,
-    placedAtMs,
-    itemType,
-    repository,
-    number,
-    title,
-    url,
-    trackerState,
-    issueType,
-    labels,
-    parentRepository,
-    parentNumber,
-    childrenReported,
-    blockedByKeys,
-    blockedByTotal,
-    prNumber,
-    prUrl
-  };
-}
-
-// src/mods/spaces-plus/model/factory/routes.ts
-var VALID_STATION_ROLES = /* @__PURE__ */ new Set([
-  "work",
-  "decision",
-  "parked",
-  "dlq",
-  "done",
-  "unknown"
-]);
-function isBlueprintRecord(value) {
-  return typeof value === "object" && value !== null && !Array.isArray(value);
-}
-function readBlueprintString(value) {
-  if (typeof value !== "string") return null;
-  const trimmed = value.trim();
-  return trimmed.length > 0 ? trimmed : null;
-}
-function parseBlueprintRole(value) {
-  return typeof value === "string" && VALID_STATION_ROLES.has(value) ? value : "unknown";
-}
-function sanitizeBlueprintEdges(raw) {
-  if (!Array.isArray(raw)) return [];
-  const out = [];
-  for (const entry of raw) {
-    if (!isBlueprintRecord(entry)) continue;
-    const from = readBlueprintString(entry.from);
-    const to = readBlueprintString(entry.to);
-    const event = readBlueprintString(entry.event);
-    if (from === null || to === null || event === null) continue;
-    const guard = readBlueprintString(entry.guard);
-    out.push({ from, to, event, guard });
-  }
-  return out;
-}
-function sanitizeBlueprint(raw) {
-  if (!isBlueprintRecord(raw)) {
-    return {
-      source: { machine: "", lanes: "" },
-      phases: [],
-      lanes: [],
-      edges: [],
-      globalEdges: []
-    };
-  }
-  const rawSource = isBlueprintRecord(raw.source) ? raw.source : null;
-  const source = {
-    machine: rawSource !== null && typeof rawSource.machine === "string" ? rawSource.machine : "",
-    lanes: rawSource !== null && typeof rawSource.lanes === "string" ? rawSource.lanes : ""
-  };
-  const phases = [];
-  const seenPhaseKeys = /* @__PURE__ */ new Set();
-  if (Array.isArray(raw.phases)) {
-    for (const entry of raw.phases) {
-      if (!isBlueprintRecord(entry)) continue;
-      const key = readBlueprintString(entry.key);
-      if (key === null || seenPhaseKeys.has(key)) continue;
-      seenPhaseKeys.add(key);
-      phases.push({
-        key,
-        label: readBlueprintString(entry.label) ?? key,
-        emoji: typeof entry.emoji === "string" ? entry.emoji : "",
-        color: typeof entry.color === "string" ? entry.color : ""
-      });
-    }
-  }
-  const lanes = [];
-  const seenLaneKeys = /* @__PURE__ */ new Set();
-  if (Array.isArray(raw.lanes)) {
-    for (const entry of raw.lanes) {
-      if (!isBlueprintRecord(entry)) continue;
-      const key = readBlueprintString(entry.key);
-      const phase = readBlueprintString(entry.phase);
-      const name = readBlueprintString(entry.name);
-      if (key === null || phase === null || name === null || seenLaneKeys.has(key)) continue;
-      seenLaneKeys.add(key);
-      lanes.push({
-        key,
-        phase,
-        name,
-        label: readBlueprintString(entry.label) ?? name,
-        state: typeof entry.state === "string" ? entry.state : "",
-        role: parseBlueprintRole(entry.role)
-      });
-    }
-  }
-  return {
-    source,
-    phases,
-    lanes,
-    edges: sanitizeBlueprintEdges(raw.edges),
-    globalEdges: sanitizeBlueprintEdges(raw.globalEdges)
-  };
-}
-function defaultCollapsedPhases(factory) {
-  const collapsed = /* @__PURE__ */ new Set();
-  for (const phase of factory.phases) {
-    if (phase.collapsedByDefault) {
-      collapsed.add(phase.id);
-    }
-  }
-  return collapsed;
-}
-function isReviewReworkExit(fromPhaseId, toPhaseId) {
-  return fromPhaseId === "phase-review" && (toPhaseId === "phase-work" || toPhaseId === "phase-build");
-}
-var RIGHT_COLUMN_ORDER = /* @__PURE__ */ new Map([
-  ["phase-human", 0],
-  ["phase-panel", 1],
-  ["phase-dead-letters", 2]
-]);
-function orderedDiagramPhases(factory) {
-  const carving = [];
-  const delivery = [];
-  const decisions = [];
-  for (const phase of factory.phases) {
-    if (phase.column === "carving") carving.push(phase);
-    else if (phase.column === "delivery") delivery.push(phase);
-    else decisions.push(phase);
-  }
-  decisions.sort((a, b) => {
-    const rankA = RIGHT_COLUMN_ORDER.get(a.id) ?? 100;
-    const rankB = RIGHT_COLUMN_ORDER.get(b.id) ?? 100;
-    return rankA - rankB;
-  });
-  return [...carving, ...delivery, ...decisions];
-}
-function collectInterPhaseStationPairs(stations, stationById) {
-  const seenPairs = /* @__PURE__ */ new Set();
-  const buckets = /* @__PURE__ */ new Map();
-  for (const source of stations) {
-    for (const exit of source.exits) {
-      const target = stationById.get(exit.toStationId);
-      if (target === void 0) continue;
-      if (source.id === target.id) continue;
-      if (source.phaseId === target.phaseId) continue;
-      const pairKey = `${source.id}->${target.id}`;
-      if (seenPairs.has(pairKey)) continue;
-      seenPairs.add(pairKey);
-      const unavailable = source.presence === "blueprint-only" || target.presence === "blueprint-only";
-      const phaseKey = `${source.phaseId}->${target.phaseId}`;
-      const existing = buckets.get(phaseKey);
-      if (existing === void 0) {
-        buckets.set(phaseKey, {
-          from: source.phaseId,
-          to: target.phaseId,
-          stationPairs: 1,
-          allUnavailable: unavailable
-        });
-      } else {
-        existing.stationPairs += 1;
-        existing.allUnavailable = existing.allUnavailable && unavailable;
-      }
-    }
-  }
-  return buckets;
-}
-function selectDiagramEdges(factory, options) {
-  const stationById = /* @__PURE__ */ new Map();
-  for (const station of factory.stations) {
-    stationById.set(station.id, station);
-  }
-  const focusStationId = options?.focusStationId ?? null;
-  if (focusStationId !== null) {
-    const station = stationById.get(focusStationId);
-    if (station === void 0) return [];
-    const buckets2 = collectInterPhaseStationPairs([station], stationById);
-    return [...buckets2.values()].map((b) => ({
-      from: b.from,
-      to: b.to,
-      stationPairs: b.stationPairs,
-      subdued: b.allUnavailable,
-      ...isReviewReworkExit(b.from, b.to) ? { rework: true } : {}
-    }));
-  }
-  const focusPhaseId = options?.focusPhaseId ?? null;
-  if (focusPhaseId !== null) {
-    const phaseStations = factory.stations.filter((s) => s.phaseId === focusPhaseId);
-    const buckets2 = collectInterPhaseStationPairs(phaseStations, stationById);
-    return [...buckets2.values()].map((b) => ({
-      from: b.from,
-      to: b.to,
-      stationPairs: b.stationPairs,
-      subdued: b.allUnavailable,
-      ...isReviewReworkExit(b.from, b.to) ? { rework: true } : {}
-    }));
-  }
-  const buckets = collectInterPhaseStationPairs(factory.stations, stationById);
-  const phases = orderedDiagramPhases(factory);
-  const deliveryPhases = phases.filter((p) => p.column === "delivery");
-  const sidePhases = phases.filter((p) => p.column !== "delivery");
-  const edges = [];
-  for (let i = 0; i < deliveryPhases.length - 1; i += 1) {
-    const current = deliveryPhases[i];
-    const next = deliveryPhases[i + 1];
-    if (current === void 0 || next === void 0) continue;
-    const agg = buckets.get(`${current.id}->${next.id}`);
-    if (agg !== void 0) {
-      edges.push({
-        from: agg.from,
-        to: agg.to,
-        stationPairs: agg.stationPairs,
-        subdued: agg.allUnavailable
-      });
-    }
-  }
-  for (const side of sidePhases) {
-    let bestIn = null;
-    let bestOut = null;
-    for (const del of deliveryPhases) {
-      const incoming = buckets.get(`${del.id}->${side.id}`);
-      if (incoming !== void 0 && (bestIn === null || incoming.stationPairs > bestIn.stationPairs)) {
-        bestIn = incoming;
-      }
-      const outgoing = buckets.get(`${side.id}->${del.id}`);
-      if (outgoing !== void 0 && (bestOut === null || outgoing.stationPairs > bestOut.stationPairs)) {
-        bestOut = outgoing;
-      }
-    }
-    if (bestIn !== null) {
-      edges.push({
-        from: bestIn.from,
-        to: bestIn.to,
-        stationPairs: bestIn.stationPairs,
-        subdued: bestIn.allUnavailable
-      });
-    }
-    if (bestOut !== null) {
-      edges.push({
-        from: bestOut.from,
-        to: bestOut.to,
-        stationPairs: bestOut.stationPairs,
-        subdued: bestOut.allUnavailable
-      });
-    }
-  }
-  return edges;
-}
-function resolveStationExitTarget(exit, stationById) {
-  const target = stationById.get(exit.toStationId);
-  if (target === void 0) {
-    return { kind: "routing-step", targetId: exit.toStationId };
-  }
-  if (target.presence === "blueprint-only") {
-    return { kind: "unavailable", station: target };
-  }
-  return { kind: "station", station: target };
-}
-
-// src/mods/spaces-plus/model/factory/snapshot.ts
-function stripLeadingEmoji(raw) {
-  return raw.replace(/^[^\p{L}\p{N}]+/u, "").trim().replace(/\s+/g, " ").toLowerCase();
-}
-function slugify(raw) {
-  const slug = raw.trim().toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/^-+|-+$/g, "");
-  return slug.length > 0 ? slug : "status";
-}
-function phaseToColumn(phaseKey) {
-  switch (phaseKey) {
-    case "carving":
-    case "waits":
-      return "carving";
-    case "panel":
-    case "human":
-    case "dead-letters":
-    case "board-only":
-      return "decisions";
-    case "appraisal":
-    case "ready":
-    case "work":
-    case "review":
-    case "landing":
-    case "terminal":
-      return "delivery";
-    default:
-      return "delivery";
-  }
-}
-function indexBlueprintLanes(lanes) {
-  const byKey = /* @__PURE__ */ new Map();
-  const byExactLabel = /* @__PURE__ */ new Map();
-  const byLabel = /* @__PURE__ */ new Map();
-  const byName = /* @__PURE__ */ new Map();
-  const byStripped = /* @__PURE__ */ new Map();
-  for (const lane of lanes) {
-    byKey.set(lane.key, lane);
-    const exactLabel = lane.label.trim();
-    if (exactLabel.length > 0 && !byExactLabel.has(exactLabel)) {
-      byExactLabel.set(exactLabel, lane);
-    }
-    const labelKey = normalizeStatusKey(lane.label);
-    if (labelKey.length > 0 && !byLabel.has(labelKey)) {
-      byLabel.set(labelKey, lane);
-    }
-    const nameKey = normalizeStatusKey(lane.name);
-    if (nameKey.length > 0 && !byName.has(nameKey)) {
-      byName.set(nameKey, lane);
-    }
-    const strippedName = stripLeadingEmoji(lane.name);
-    if (strippedName.length > 0 && !byStripped.has(strippedName)) {
-      byStripped.set(strippedName, lane);
-    }
-    const strippedLabel = stripLeadingEmoji(lane.label);
-    if (strippedLabel.length > 0 && !byStripped.has(strippedLabel)) {
-      byStripped.set(strippedLabel, lane);
-    }
-  }
-  return { byKey, byExactLabel, byLabel, byName, byStripped };
-}
-function matchBlueprintLane(optionName, index, matchedKeys) {
-  const normalized = normalizeStatusKey(optionName);
-  if (normalized.length === 0) return null;
-  const byLabel = index.byLabel.get(normalized);
-  if (byLabel && !matchedKeys.has(byLabel.key)) {
-    return byLabel;
-  }
-  const byName = index.byName.get(normalized);
-  if (byName && !matchedKeys.has(byName.key)) {
-    return byName;
-  }
-  const stripped = stripLeadingEmoji(optionName);
-  if (stripped.length > 0) {
-    const byStripped = index.byStripped.get(stripped);
-    if (byStripped && !matchedKeys.has(byStripped.key)) {
-      return byStripped;
-    }
-  }
-  return null;
-}
-function extractBoardOwner(url) {
-  const match = /^https?:\/\/[^/]+\/(?:orgs|users)\/([^/]+)\/projects\/(\d+)/i.exec(url);
-  if (match?.[1] && match[2]) {
-    return `${match[1]}/projects/${match[2]}`;
-  }
-  return null;
-}
-function deriveFactoryId(boardUrl, boardTitle) {
-  const ownerProj = extractBoardOwner(boardUrl);
-  if (ownerProj !== null) {
-    return `factory:${ownerProj}`;
-  }
-  return `factory:${slugify(boardTitle)}`;
-}
-function deriveRepository(cards, boardUrl, boardTitle) {
-  const repos = /* @__PURE__ */ new Set();
-  for (const card of cards) {
-    const repo = card.repository ?? (card.url !== null ? extractRepoFromUrl(card.url) : null);
-    if (repo !== null) {
-      repos.add(repo);
-    }
-  }
-  if (repos.size === 1) {
-    const [only] = repos;
-    if (only) return only;
-  }
-  const ownerMatch = /^https?:\/\/[^/]+\/(?:orgs|users)\/([^/]+)\/projects\/\d+/i.exec(boardUrl);
-  if (ownerMatch?.[1]) {
-    return repos.size > 1 ? `${ownerMatch[1]} (${repos.size} repos)` : ownerMatch[1];
-  }
-  return boardTitle;
-}
-function formatBlueprintVersion(blueprint) {
-  const machine = blueprint.source.machine.slice(0, 8);
-  const lanes = blueprint.source.lanes.slice(0, 8);
-  return `burndown (${machine}/${lanes})`;
-}
-function buildFactorySnapshot(pages, rawBlueprint, fetchedAtMs, options) {
-  const blueprint = sanitizeBlueprint(rawBlueprint);
-  const { boardTitle, boardUrl, boardUpdatedAtMs, boardStatusOptions, rawItems } = parseBoardPages(pages);
-  const laneIndex = indexBlueprintLanes(blueprint.lanes);
-  const matchedLaneKeys = /* @__PURE__ */ new Set();
-  const usedStationIds = /* @__PURE__ */ new Set();
-  const stations = [];
-  const stationById = /* @__PURE__ */ new Map();
-  const boardStationByExactStatus = /* @__PURE__ */ new Map();
-  const boardOnlyLabels = [];
-  const blueprintOnlyLabels = [];
-  const laneByOptionIndex = /* @__PURE__ */ new Map();
-  for (let i = 0; i < boardStatusOptions.length; i += 1) {
-    const optionName = boardStatusOptions[i];
-    if (optionName === void 0) continue;
-    const exactLane = laneIndex.byExactLabel.get(optionName);
-    if (exactLane !== void 0 && !matchedLaneKeys.has(exactLane.key)) {
-      matchedLaneKeys.add(exactLane.key);
-      laneByOptionIndex.set(i, exactLane);
-    }
-  }
-  for (let i = 0; i < boardStatusOptions.length; i += 1) {
-    if (laneByOptionIndex.has(i)) continue;
-    const optionName = boardStatusOptions[i];
-    if (optionName === void 0) continue;
-    const matchedLane = matchBlueprintLane(optionName, laneIndex, matchedLaneKeys);
-    if (matchedLane !== null) {
-      matchedLaneKeys.add(matchedLane.key);
-      laneByOptionIndex.set(i, matchedLane);
-    }
-  }
-  for (let i = 0; i < boardStatusOptions.length; i += 1) {
-    const optionName = boardStatusOptions[i];
-    if (optionName === void 0) continue;
-    const matchedLane = laneByOptionIndex.get(i) ?? null;
-    let station;
-    if (matchedLane !== null) {
-      usedStationIds.add(matchedLane.key);
-      const exits = blueprint.edges.filter((edge) => edge.from === matchedLane.key).map((edge) => ({
-        toStationId: edge.to,
-        label: laneIndex.byKey.get(edge.to)?.name ?? edge.to,
-        condition: edge.guard !== null && edge.guard.length > 0 ? `${edge.event} (${edge.guard})` : edge.event
-      }));
-      station = {
-        id: matchedLane.key,
-        code: matchedLane.key,
-        label: matchedLane.name,
-        phaseId: `phase-${matchedLane.phase}`,
-        column: phaseToColumn(matchedLane.phase),
-        presence: "board-and-blueprint",
-        role: matchedLane.role,
-        cardIds: [],
-        oldestPlacedAtMs: null,
-        exits,
-        metrics: { arrivals: null, departures: null, retries: null, waitingShare: null }
-      };
-    } else {
-      const baseSlug = slugify(optionName);
-      let candidateId = `board:${baseSlug}`;
-      let suffix = 2;
-      while (usedStationIds.has(candidateId)) {
-        candidateId = `board:${baseSlug}-${suffix}`;
-        suffix += 1;
-      }
-      usedStationIds.add(candidateId);
-      boardOnlyLabels.push(optionName);
-      const presence = "board-only";
-      station = {
-        id: candidateId,
-        code: "B",
-        label: optionName,
-        phaseId: "phase-board-only",
-        column: "decisions",
-        presence,
-        role: "unknown",
-        cardIds: [],
-        oldestPlacedAtMs: null,
-        exits: [],
-        metrics: { arrivals: null, departures: null, retries: null, waitingShare: null }
-      };
-    }
-    stations.push(station);
-    stationById.set(station.id, station);
-    if (!boardStationByExactStatus.has(optionName)) {
-      boardStationByExactStatus.set(optionName, station.id);
-    }
-  }
-  for (const lane of blueprint.lanes) {
-    if (matchedLaneKeys.has(lane.key)) continue;
-    blueprintOnlyLabels.push(lane.name);
-    const station = {
-      id: lane.key,
-      code: lane.key,
-      label: lane.name,
-      phaseId: `phase-${lane.phase}`,
-      column: phaseToColumn(lane.phase),
-      presence: "blueprint-only",
-      role: lane.role,
-      cardIds: [],
-      oldestPlacedAtMs: null,
-      exits: [],
-      metrics: { arrivals: null, departures: null, retries: null, waitingShare: null }
-    };
-    stations.push(station);
-    stationById.set(station.id, station);
-  }
-  const cards = [];
-  const unclassifiedCardIds = [];
-  for (let idx = 0; idx < rawItems.length; idx += 1) {
-    const item = rawItems[idx];
-    if (!item) continue;
-    const parsed = parseBoardItem(item, idx);
-    let stationId = parsed.statusName !== null ? boardStationByExactStatus.get(parsed.statusName) ?? null : null;
-    const kindResult = classifyIssueKind({
-      issueType: parsed.issueType,
-      labels: parsed.labels,
-      title: parsed.title
-    });
-    const targetStation = stationId !== null ? stationById.get(stationId) : void 0;
-    let discrepancy = null;
-    if (targetStation !== void 0) {
-      targetStation.cardIds.push(parsed.itemId);
-      if (parsed.placedAtMs !== null) {
-        if (targetStation.oldestPlacedAtMs === null || parsed.placedAtMs < targetStation.oldestPlacedAtMs) {
-          targetStation.oldestPlacedAtMs = parsed.placedAtMs;
-        }
-      }
-      if (targetStation.role !== "unknown") {
-        if (parsed.trackerState === "closed" && targetStation.role !== "done") {
-          discrepancy = "Closed in tracker while recorded outside Done";
-        } else if (parsed.trackerState === "open" && targetStation.role === "done") {
-          discrepancy = "Open in tracker while recorded in Done";
-        }
-      }
-    } else {
-      stationId = null;
-      unclassifiedCardIds.push(parsed.itemId);
-    }
-    const flag = discrepancy !== null ? "discrepancy" : targetStation?.role === "decision" ? "decision" : targetStation?.role === "dlq" ? "dead-letter" : null;
-    cards.push({
-      id: parsed.itemId,
-      itemType: parsed.itemType,
-      repository: parsed.repository,
-      number: parsed.number,
-      title: parsed.title,
-      kind: kindResult.kind,
-      kindSource: kindResult.kindSource,
-      stationId,
-      trackerState: parsed.trackerState,
-      discrepancy,
-      flag,
-      isParent: false,
-      parentRepository: parsed.parentRepository,
-      parentNumber: parsed.parentNumber,
-      childKeys: [],
-      childrenReported: parsed.childrenReported,
-      blockedByKeys: parsed.blockedByKeys,
-      blockedByTotal: parsed.blockedByTotal,
-      waitReason: null,
-      placedAtMs: parsed.placedAtMs,
-      seatLabel: null,
-      bodyId: null,
-      worktreePath: null,
-      prNumber: parsed.prNumber,
-      prUrl: parsed.prUrl,
-      url: parsed.url,
-      latestEvidence: null
-    });
-  }
-  const childrenByParent = /* @__PURE__ */ new Map();
-  const childSetByParent = /* @__PURE__ */ new Map();
-  for (const card of cards) {
-    const parentKey = cardParentKey(card);
-    const childKey = cardIdentityKey(card);
-    if (parentKey === null || childKey === null || childKey === parentKey) continue;
-    let list = childrenByParent.get(parentKey);
-    let seen = childSetByParent.get(parentKey);
-    if (!(list && seen)) {
-      list = [];
-      seen = /* @__PURE__ */ new Set();
-      childrenByParent.set(parentKey, list);
-      childSetByParent.set(parentKey, seen);
-    }
-    if (!seen.has(childKey)) {
-      seen.add(childKey);
-      list.push(childKey);
-    }
-  }
-  for (const card of cards) {
-    const selfKey = cardIdentityKey(card);
-    if (selfKey !== null) {
-      const linked = childrenByParent.get(selfKey);
-      if (linked) {
-        card.childKeys = [...linked];
-      }
-    }
-    card.isParent = card.childKeys.length > 0 || card.childrenReported !== null && card.childrenReported > 0;
-  }
-  const phases = [];
-  const coveredPhaseIds = /* @__PURE__ */ new Set();
-  for (const bpPhase of blueprint.phases) {
-    const phaseId = `phase-${bpPhase.key}`;
-    coveredPhaseIds.add(phaseId);
-    const stationIds = stations.filter((s) => s.phaseId === phaseId).map((s) => s.id);
-    phases.push({
-      id: phaseId,
-      label: bpPhase.key === "dead-letters" ? "Recovery" : bpPhase.label,
-      column: phaseToColumn(bpPhase.key),
-      stationIds,
-      collapsedByDefault: bpPhase.key === "terminal"
-    });
-  }
-  const boardOnlyStationIds = stations.filter((s) => s.phaseId === "phase-board-only").map((s) => s.id);
-  if (boardOnlyStationIds.length > 0) {
-    coveredPhaseIds.add("phase-board-only");
-    phases.push({
-      id: "phase-board-only",
-      label: "Board-only statuses",
-      column: "decisions",
-      stationIds: boardOnlyStationIds,
-      collapsedByDefault: false
-    });
-  }
-  for (const station of stations) {
-    if (coveredPhaseIds.has(station.phaseId)) continue;
-    coveredPhaseIds.add(station.phaseId);
-    phases.push({
-      id: station.phaseId,
-      label: station.phaseId.replace(/^phase-/, ""),
-      column: station.column,
-      stationIds: stations.filter((s) => s.phaseId === station.phaseId).map((s) => s.id),
-      collapsedByDefault: false
-    });
-  }
-  let decisionCount = 0;
-  for (const station of stations) {
-    if (station.role === "decision") {
-      decisionCount += station.cardIds.length;
-    }
-  }
-  let discrepancyCount = 0;
-  for (const card of cards) {
-    if (card.discrepancy !== null) {
-      discrepancyCount += 1;
-    }
-  }
-  let blueprintMismatchNote = null;
-  if (blueprintOnlyLabels.length > 0 && boardOnlyLabels.length > 0) {
-    blueprintMismatchNote = `Board lacks blueprint lane(s): ${blueprintOnlyLabels.join(", ")}; board-only status(es): ${boardOnlyLabels.join(", ")}`;
-  } else if (blueprintOnlyLabels.length > 0) {
-    blueprintMismatchNote = `Board lacks blueprint lane(s): ${blueprintOnlyLabels.join(", ")}`;
-  } else if (boardOnlyLabels.length > 0) {
-    blueprintMismatchNote = `Board has extra status(es) not in blueprint: ${boardOnlyLabels.join(", ")}`;
-  }
-  return {
-    id: options?.id ?? deriveFactoryId(boardUrl, boardTitle),
-    name: boardTitle,
-    repository: deriveRepository(cards, boardUrl, boardTitle),
-    boardLabel: boardUrl.length > 0 ? boardUrl : boardTitle,
-    blueprintVersion: formatBlueprintVersion(blueprint),
-    blueprintMismatchNote,
-    sourceLabel: options?.sourceLabel ?? "GitHub Projects v2",
-    refreshedAtMs: fetchedAtMs,
-    boardUpdatedAtMs,
-    staleError: null,
-    lineState: "unknown",
-    pauseReason: null,
-    driverLabel: null,
-    workforceOccupied: null,
-    workforceCapacity: null,
-    phases,
-    stations,
-    cards,
-    unclassifiedCardIds,
-    decisionCount,
-    discrepancyCount
-  };
-}
-
 // src/mods/spaces-plus/model/factory/station.ts
 function stationView(factory, station, options) {
   let cards;
@@ -6910,7 +6916,7 @@ function summarizeNarrowBranches(factory, family = null) {
   const deliveryLabel = deliveryDone > 0 ? `Delivery (${deliveryActive} · ${deliveryDone} Done)` : `Delivery (${deliveryActive})`;
   const deliveryTooltip = `${deliveryActive} active · ${deliveryDone} Done`;
   const total = decisions + parked + deadLetters + panel + other;
-  const decisionsLabel = other > 0 ? `Decisions, parked, recovery + other (${total})` : `Decisions, parked + recovery (${total})`;
+  const decisionsLabel = panel > 0 && other > 0 ? `Decisions, panel, parked, recovery + other (${total})` : panel > 0 ? `Decisions, panel, parked + recovery (${total})` : other > 0 ? `Decisions, parked, recovery + other (${total})` : `Decisions, parked + recovery (${total})`;
   const tooltipParts = [
     `${decisions} ${decisions === 1 ? "decision" : "decisions"}`,
     `${parked} parked`,
@@ -8704,6 +8710,14 @@ function formatAgentNowCell(body) {
   }
   return { text: "No status reported", muted: true };
 }
+function formatMoonWaitingDescendants(waitingDescendants) {
+  if (waitingDescendants <= 0) return null;
+  return waitingDescendants === 1 ? "1 helper needs you" : `${waitingDescendants} helpers need you`;
+}
+function formatMoonSatelliteTooltip(label, statusLabel, waitingDescendants) {
+  const waiting = formatMoonWaitingDescendants(waitingDescendants);
+  return waiting !== null ? `${label} · ${statusLabel} · ${waiting}` : `${label} · ${statusLabel}`;
+}
 
 // src/mods/spaces-plus/model/select/availability.ts
 function isHostUnavailable(item, index) {
@@ -9431,6 +9445,22 @@ function formatOldestPlacement(oldestPlacedAtMs, cardCount, nowMs) {
   if (cardCount <= 0) return null;
   const age = formatShortAge(oldestPlacedAtMs, nowMs);
   return age !== null ? `Oldest placement ${age}` : "Oldest placement unknown";
+}
+function formatStationInspectorSubtitle(input) {
+  const { boardName, cardCount, oldestPlacedAtMs, nowMs, unavailable } = input;
+  if (unavailable) {
+    return {
+      text: "Unavailable on board",
+      tooltip: `${boardName} · Unavailable on board`
+    };
+  }
+  const countText = formatCountNoun(cardCount, "card", "cards");
+  const oldest = formatOldestPlacement(oldestPlacedAtMs, cardCount, nowMs);
+  const text = oldest !== null ? `${countText} · ${oldest}` : countText;
+  return {
+    text,
+    tooltip: `${boardName} · ${text}`
+  };
 }
 function summarizeStationMetrics(metrics) {
   const hasFlow = metrics.arrivals !== null && metrics.departures !== null;
@@ -11845,13 +11875,19 @@ function renderStationInspector(props2, factory, factoryIndex, station, allLaneC
     }
   }
   const laneScrollHandle = props2.laneScrollHandle ?? null;
-  const oldestPlacement = station !== null && station.presence !== "blueprint-only" ? formatOldestPlacement(station.oldestPlacedAtMs, allLaneCards.length, nowMs) : null;
-  const subtitle = station?.presence === "blueprint-only" ? `${factory.name} · Unavailable on board` : oldestPlacement !== null ? `${factory.name} · ${formatCountNoun(allLaneCards.length, "recorded card", "recorded cards")} · ${oldestPlacement}` : `${factory.name} · ${formatCountNoun(allLaneCards.length, "recorded card", "recorded cards")}`;
+  const subtitleInfo = formatStationInspectorSubtitle({
+    boardName: factory.name,
+    cardCount: allLaneCards.length,
+    oldestPlacedAtMs: station?.oldestPlacedAtMs ?? null,
+    nowMs,
+    unavailable: station?.presence === "blueprint-only"
+  });
+  const subtitleEl = div21().id("station-inspector-subtitle").text_size(12).text_color(t.textDim).truncate().tooltip(subtitleInfo.tooltip).child(subtitleInfo.text);
   return v_flex19().w(INSPECTOR_W).h_full().flex_none().bg(t.panelDenseBg).border_l(1).border_color(t.hairline).child(
     inspectorHeader(
       props2,
       isUnclassified ? "Station: Unclassified" : `${station?.code ?? ""} · ${station?.label ?? ""}`,
-      subtitle
+      subtitleEl
     )
   ).child(hairlineH(t)).when(
     summaryParts.length > 0 && summaryLayout.mode !== "none",
@@ -12896,7 +12932,13 @@ function planetVisual(t, planet, options) {
     const innerDiameter = diameter - 6;
     const statusBorderWidth = ready ? 2 : 1;
     group.child(
-      div29().id(`satellite-${planet.id}-${moon.id}`).absolute().left(pos.left).top(pos.top).size(diameter).rounded(diameter / 2).p(1).border(2).border_color(moonSelected ? t.cyan : t.transparent).cursor_pointer().hover((s) => s.border_color(t.cyan).bg(t.hoverBg)).tooltip(`${moon.label} · ${STATUS_META[moon.status].label}`).on_click((_, cx) => {
+      div29().id(`satellite-${planet.id}-${moon.id}`).absolute().left(pos.left).top(pos.top).size(diameter).rounded(diameter / 2).p(1).border(2).border_color(moonSelected ? t.cyan : t.transparent).cursor_pointer().hover((s) => s.border_color(t.cyan).bg(t.hoverBg)).tooltip(
+        formatMoonSatelliteTooltip(
+          moon.label,
+          STATUS_META[moon.status].label,
+          options.moonWaitingCount?.(moon) ?? 0
+        )
+      ).on_click((_, cx) => {
         cx.stop_propagation();
         options.onSelectMoon?.(moon.id, cx);
       }).child(
@@ -12960,6 +13002,7 @@ function renderPlanetScale(props2) {
       blockedMoons: helperSubtree.blocked,
       blockedMoonsLastKnown: areAllHostsUnavailable(helperSubtree.blocked, index),
       isMoonWaiting: (moon) => hasWaitingInSubtree(moon, index),
+      moonWaitingCount: (moon) => summarizeHelpersBelow(moon.id, index).blocked.length,
       totalMoons: helperSubtree.total,
       directMoons: helperSubtree.direct,
       selectedMoonId: props2.selection.kind === "body" ? props2.selection.bodyId : null,
@@ -12981,7 +13024,9 @@ function renderPlanetScale(props2) {
         h_flex28().gap(10).flex_wrap().justify_center().children(
           moons.map((m) => {
             const moonSelected = props2.selection.kind === "body" && props2.selection.bodyId === m.id;
-            const statusBorder = hasWaitingInSubtree(m, index) ? t.blocked : m.status === "error" ? t.error : m.status === "working" ? t.working : t.hairline;
+            const waitingBelow = summarizeHelpersBelow(m.id, index).blocked.length;
+            const statusBorder = m.status === "error" ? t.error : hasWaitingInSubtree(m, index) ? t.blocked : m.status === "working" ? t.working : t.hairline;
+            const badgeSuffix = m.status === "blocked" && m.sinceMs !== null ? formatAgeLabel(m.sinceMs, nowMs, m.sinceSource) : m.status === "error" ? formatMoonWaitingDescendants(waitingBelow) ?? void 0 : void 0;
             return div30().id(`orbit-moon-${m.id}`).p(2).border(2).border_color(moonSelected ? t.cyan : t.transparent).cursor_pointer().hover((s) => s.border_color(t.cyan)).on_click((_e, cx) => handlers.onZoomPlanet(m.id, cx)).child(
               h_flex28().px(10).py(6).gap(8).items_center().bg(moonSelected ? t.cyanFill : t.panelDenseBg).border(1).border_color(statusBorder).child(
                 div30().text_size(12.5).font_semibold().text_color(t.text).child(bodyLabel(m))
@@ -12989,7 +13034,7 @@ function renderPlanetScale(props2) {
                 statusBadge(t, m.status, {
                   compact: true,
                   lastKnown: isHostUnavailable(m, index),
-                  ...m.status === "blocked" && m.sinceMs !== null ? { suffix: formatAgeLabel(m.sinceMs, nowMs, m.sinceSource) } : {}
+                  ...badgeSuffix !== void 0 ? { suffix: badgeSuffix } : {}
                 })
               )
             );
@@ -13239,6 +13284,7 @@ function renderSystemScale(props2) {
             hasWaiting,
             hostUnavailable: isHostUnavailable(peer, index),
             isMoonWaiting: (moon) => hasWaitingInSubtree(moon, index),
+            moonWaitingCount: (moon) => summarizeHelpersBelow(moon.id, index).blocked.length,
             nowMs,
             handlers
           });
@@ -13366,6 +13412,7 @@ function renderPeerColumn(t, planet, opts) {
       blockedMoons: opts.blockedMoons,
       blockedMoonsLastKnown: opts.blockedMoonsLastKnown,
       isMoonWaiting: opts.isMoonWaiting,
+      moonWaitingCount: opts.moonWaitingCount,
       totalMoons: opts.totalMoons,
       directMoons: opts.directMoons,
       selectedMoonId: opts.selectedMoonId,

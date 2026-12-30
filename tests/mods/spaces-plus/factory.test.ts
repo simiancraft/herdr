@@ -4582,10 +4582,33 @@ describe('Factory deterministic diagram routing (orderedDiagramPhases & selectDi
     expect(branches.decisions.decisions).toBe(3);
     expect(branches.decisions.parked).toBe(1);
     expect(branches.decisions.deadLetters).toBe(1);
+    expect(branches.decisions.panel).toBe(3);
     expect(branches.decisions.other).toBe(2);
     expect(branches.decisions.total).toBe(10);
+    expect(branches.decisions.label).toBe('Decisions, panel, parked, recovery + other (10)');
     expect(branches.decisions.tooltip).toBe(
       '3 decisions · 1 parked · 1 dead letter · 3 panel · 2 other',
+    );
+
+    // H13b (item 6): when Panel review holds cards and there are no board-only statuses,
+    // the narrow branch tab reads "Decisions, panel, parked + recovery (N)"; unchanged when Panel is empty.
+    const pagePanelOnly = wrapOrgPage(allLaneLabels, [
+      mkItem('PVTI_p1_a', 301, labelOf('P1')),
+      mkItem('PVTI_p1_b', 302, labelOf('P1')),
+      mkItem('PVTI_p1_c', 303, labelOf('P1')),
+      mkItem('PVTI_h1_a', 304, labelOf('H1')),
+      mkItem('PVTI_h2_a', 305, labelOf('H2')),
+      mkItem('PVTI_h2_b', 306, labelOf('H2')),
+    ]);
+    const panelOnlyBranches = summarizeNarrowBranches(
+      buildFactorySnapshot([pagePanelOnly], BURNDOWN_BLUEPRINT, NOW),
+    );
+    expect(panelOnlyBranches.decisions.decisions).toBe(3);
+    expect(panelOnlyBranches.decisions.panel).toBe(3);
+    expect(panelOnlyBranches.decisions.total).toBe(6);
+    expect(panelOnlyBranches.decisions.label).toBe('Decisions, panel, parked + recovery (6)');
+    expect(panelOnlyBranches.decisions.tooltip).toBe(
+      '3 decisions · 0 parked · 0 dead letters · 3 panel',
     );
   });
 });

@@ -193,9 +193,13 @@ export function summarizeNarrowBranches(
 
   const total = decisions + parked + deadLetters + panel + other;
   const decisionsLabel =
-    other > 0
-      ? `Decisions, parked, recovery + other (${total})`
-      : `Decisions, parked + recovery (${total})`;
+    panel > 0 && other > 0
+      ? `Decisions, panel, parked, recovery + other (${total})`
+      : panel > 0
+        ? `Decisions, panel, parked + recovery (${total})`
+        : other > 0
+          ? `Decisions, parked, recovery + other (${total})`
+          : `Decisions, parked + recovery (${total})`;
 
   const tooltipParts = [
     `${decisions} ${decisions === 1 ? 'decision' : 'decisions'}`,

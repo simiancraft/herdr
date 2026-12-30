@@ -104,10 +104,25 @@ interface BlueprintEdgeData {
 
 interface BlueprintData {
   source: { machine: string; lanes: string };
+  contentDigest: string;
   phases: BlueprintPhaseData[];
   lanes: BlueprintLaneData[];
   edges: BlueprintEdgeData[];
   globalEdges: BlueprintEdgeData[];
+}
+
+export function computeBlueprintContentDigest(data: Omit<BlueprintData, 'contentDigest'>): string {
+  return createHash('sha256')
+    .update(
+      JSON.stringify({
+        source: data.source,
+        phases: data.phases,
+        lanes: data.lanes,
+        edges: data.edges,
+        globalEdges: data.globalEdges,
+      }),
+    )
+    .digest('hex');
 }
 
 function isRecord(value: unknown): value is Record<string, unknown> {
@@ -256,6 +271,7 @@ export function renderBlueprintFile(data: BlueprintData): string {
     '',
     'export interface Blueprint {',
     '  source: { machine: string; lanes: string };',
+    '  contentDigest: string;',
     '  phases: readonly BlueprintPhase[];',
     '  lanes: readonly BlueprintLane[];',
     '  edges: readonly BlueprintEdge[];',
@@ -267,6 +283,7 @@ export function renderBlueprintFile(data: BlueprintData): string {
     `    machine: ${quote(data.source.machine)},`,
     `    lanes: ${quote(data.source.lanes)},`,
     '  },',
+    `  contentDigest: ${quote(data.contentDigest)},`,
     '  phases: [',
     ...data.phases.map((phase) =>
       formatObjectLine('    ', [
@@ -402,7 +419,7 @@ export async function extractBlueprint(skillDir: string): Promise<BlueprintData>
     }
   }
 
-  return {
+  const body = {
     source: {
       machine: machineBlob,
       lanes: lanesBlob,
@@ -411,6 +428,10 @@ export async function extractBlueprint(skillDir: string): Promise<BlueprintData>
     lanes,
     edges,
     globalEdges,
+  };
+  return {
+    ...body,
+    contentDigest: computeBlueprintContentDigest(body),
   };
 }
 

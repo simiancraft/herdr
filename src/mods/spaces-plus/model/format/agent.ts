@@ -402,3 +402,19 @@ export function formatAgentNowCell(
   }
   return { text: 'No status reported', muted: true };
 }
+
+/** Formats the descendant-waiting count phrase for a moon whose helpers need input, or null when zero. */
+export function formatMoonWaitingDescendants(waitingDescendants: number): string | null {
+  if (waitingDescendants <= 0) return null;
+  return waitingDescendants === 1 ? '1 helper needs you' : `${waitingDescendants} helpers need you`;
+}
+
+/** Formats an orbiting moon satellite's hover tooltip, naming both its own status and any waiting descendants. */
+export function formatMoonSatelliteTooltip(
+  label: string,
+  statusLabel: string,
+  waitingDescendants: number,
+): string {
+  const waiting = formatMoonWaitingDescendants(waitingDescendants);
+  return waiting !== null ? `${label} · ${statusLabel} · ${waiting}` : `${label} · ${statusLabel}`;
+}

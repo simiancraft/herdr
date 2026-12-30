@@ -11,9 +11,14 @@ import { describe, expect, test } from 'bun:test';
 import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join, resolve } from 'node:path';
-import { extractBlueprint, renderBlueprintFile } from '../../../scripts/blueprint.ts';
+import {
+  computeBlueprintContentDigest,
+  extractBlueprint,
+  renderBlueprintFile,
+} from '../../../scripts/blueprint.ts';
 import { BURNDOWN_BLUEPRINT } from '../../../src/mods/spaces-plus/model/blueprint.data.ts';
 import type { BoardTarget } from '../../../src/mods/spaces-plus/model/board-url.ts';
+import { formatBlueprintVersion } from '../../../src/mods/spaces-plus/model/factory/snapshot.ts';
 import { importMod, installKitStandin } from './kit-standin.ts';
 
 await installKitStandin();
@@ -229,16 +234,39 @@ describe('Non-UI contracts (H14 group 6)', () => {
       expect(extracted.globalEdges).toEqual([...BURNDOWN_BLUEPRINT.globalEdges]);
       expect(extracted.source.machine).toMatch(/^[0-9a-f]{40}$/);
       expect(extracted.source.lanes).toMatch(/^[0-9a-f]{40}$/);
+      expect(extracted.contentDigest).toMatch(/^[0-9a-f]{64}$/);
+      expect(BURNDOWN_BLUEPRINT.contentDigest).toMatch(/^[0-9a-f]{64}$/);
 
-      const rendered = renderBlueprintFile({
+      const withCommittedSource = {
         ...extracted,
         source: BURNDOWN_BLUEPRINT.source,
+      };
+      const expectedDigest = computeBlueprintContentDigest(withCommittedSource);
+      expect(BURNDOWN_BLUEPRINT.contentDigest).toBe(expectedDigest);
+
+      const rendered = renderBlueprintFile({
+        ...withCommittedSource,
+        contentDigest: expectedDigest,
       });
       const committed = readFileSync(
         join(REPO_ROOT, 'src', 'mods', 'spaces-plus', 'model', 'blueprint.data.ts'),
         'utf8',
       );
       expect(rendered).toBe(committed);
+
+      // H13b (item 2): changing a derived lane role changes contentDigest and blueprintVersion
+      // even when upstream source.machine and source.lanes hashes stay identical
+      const alteredRoleData = {
+        ...withCommittedSource,
+        lanes: withCommittedSource.lanes.map((lane) =>
+          lane.key === 'P1' ? { ...lane, role: 'decision' as const } : lane,
+        ),
+      };
+      const alteredDigest = computeBlueprintContentDigest(alteredRoleData);
+      expect(alteredDigest).not.toBe(BURNDOWN_BLUEPRINT.contentDigest);
+      expect(formatBlueprintVersion({ ...alteredRoleData, contentDigest: alteredDigest })).not.toBe(
+        formatBlueprintVersion(BURNDOWN_BLUEPRINT),
+      );
     } finally {
       rmSync(tmpDir, { recursive: true, force: true });
     }

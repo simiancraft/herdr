@@ -36,6 +36,7 @@ interface BlueprintEdge {
 
 export interface Blueprint {
   source: { machine: string; lanes: string };
+  contentDigest: string;
   phases: readonly BlueprintPhase[];
   lanes: readonly BlueprintLane[];
   edges: readonly BlueprintEdge[];
@@ -47,6 +48,7 @@ export const BURNDOWN_BLUEPRINT: Blueprint = {
     machine: '0c6ff6f6f2cfc0e940ba591a2baec3f6139370dd',
     lanes: '1f221aa4e5c2d509478272b0f1f4b9021072aecb',
   },
+  contentDigest: '93f19fe1abadd5d21ed2e456b41f4ecae7c93df058614a57562003db55fc8a79',
   phases: [
     { key: 'appraisal', label: 'Appraisal', emoji: '📏', color: 'BLUE' },
     { key: 'ready', label: 'Ready', emoji: '🟢', color: 'GREEN' },

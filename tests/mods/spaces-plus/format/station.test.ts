@@ -10,6 +10,7 @@ import {
   formatOldestPlacement,
   formatPauseBanner,
   formatPresenceNote,
+  formatStationInspectorSubtitle,
   formatStationMetricCells,
   formatStationQueueSummary,
   summarizeStationMetrics,
@@ -303,5 +304,60 @@ describe('H9: formatExitCondition', () => {
     expect(formatOldestPlacement(now - 90 * 60_000, 2, now)).toBe('Oldest placement 1h');
     expect(formatOldestPlacement(null, 2, now)).toBe('Oldest placement unknown');
     expect(formatOldestPlacement(Number.NaN, 1, now)).toBe('Oldest placement unknown');
+  });
+
+  test('H13b (item 4): formatStationInspectorSubtitle leads with card count and oldest placement and puts board name in hover', () => {
+    const now = Date.UTC(2026, 4, 10, 12, 0, 0);
+    expect(
+      formatStationInspectorSubtitle({
+        boardName: 'Very Long Factory Board Title',
+        cardCount: 10,
+        oldestPlacedAtMs: now - 3 * 86_400_000,
+        nowMs: now,
+        unavailable: false,
+      }),
+    ).toEqual({
+      text: '10 cards · Oldest placement 3d',
+      tooltip: 'Very Long Factory Board Title · 10 cards · Oldest placement 3d',
+    });
+
+    expect(
+      formatStationInspectorSubtitle({
+        boardName: 'Very Long Factory Board Title',
+        cardCount: 1,
+        oldestPlacedAtMs: null,
+        nowMs: now,
+        unavailable: false,
+      }),
+    ).toEqual({
+      text: '1 card · Oldest placement unknown',
+      tooltip: 'Very Long Factory Board Title · 1 card · Oldest placement unknown',
+    });
+
+    expect(
+      formatStationInspectorSubtitle({
+        boardName: 'Very Long Factory Board Title',
+        cardCount: 0,
+        oldestPlacedAtMs: null,
+        nowMs: now,
+        unavailable: false,
+      }),
+    ).toEqual({
+      text: '0 cards',
+      tooltip: 'Very Long Factory Board Title · 0 cards',
+    });
+
+    expect(
+      formatStationInspectorSubtitle({
+        boardName: 'Very Long Factory Board Title',
+        cardCount: 0,
+        oldestPlacedAtMs: null,
+        nowMs: now,
+        unavailable: true,
+      }),
+    ).toEqual({
+      text: 'Unavailable on board',
+      tooltip: 'Very Long Factory Board Title · Unavailable on board',
+    });
   });
 });

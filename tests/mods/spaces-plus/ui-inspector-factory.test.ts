@@ -3432,13 +3432,24 @@ describe('Inspector and Factory views call-site pins (Review 9 step 6)', () => {
     };
 
     const agedInsp = renderStationInspector(inspBase, fac, fIdx, stAged, [cardAged], false);
-    expect(collectText(agedInsp).join(' ')).toContain('Oldest placement 3d');
+    const agedSub = findById(agedInsp, 'station-inspector-subtitle') as RecordedNode;
+    expect(agedSub).not.toBeNull();
+    expect(collectText(agedSub)).toEqual(['1 card · Oldest placement 3d']);
+    expect(collectText(agedSub)[0]?.startsWith('1 card · Oldest placement 3d')).toBe(true);
+    expect(agedSub.tooltipText).toContain(fac.name);
 
     const noTimeInsp = renderStationInspector(inspBase, fac, fIdx, stNoTime, [cardNoTime], false);
-    expect(collectText(noTimeInsp).join(' ')).toContain('Oldest placement unknown');
+    const noTimeSub = findById(noTimeInsp, 'station-inspector-subtitle') as RecordedNode;
+    expect(noTimeSub).not.toBeNull();
+    expect(collectText(noTimeSub)).toEqual(['1 card · Oldest placement unknown']);
+    expect(noTimeSub.tooltipText).toContain(fac.name);
 
     const emptyInsp = renderStationInspector(inspBase, fac, fIdx, stEmpty, [], false);
-    expect(collectText(emptyInsp).join(' ')).not.toContain('Oldest placement');
+    const emptySub = findById(emptyInsp, 'station-inspector-subtitle') as RecordedNode;
+    expect(emptySub).not.toBeNull();
+    expect(collectText(emptySub)).toEqual(['0 cards']);
+    expect(collectText(emptySub).join(' ')).not.toContain('Oldest placement');
+    expect(emptySub.tooltipText).toContain(fac.name);
 
     // Diagram rows: hover carries Oldest placement for nonempty queues, omitted for empty, and row text has no age
     const canvasRoot = renderFactoryCanvas({
@@ -3605,5 +3616,101 @@ describe('Inspector and Factory views call-site pins (Review 9 step 6)', () => {
     if (approvedRow !== null) {
       expect(collectText(approvedRow)).not.toContain('Rework');
     }
+  });
+
+  test('H13b (item 6): narrow factory branch tab names panel when Panel review holds cards and stays unchanged when Panel is empty', async () => {
+    const { buildFactorySnapshot } = await import(
+      '../../../src/mods/spaces-plus/model/factory/snapshot.ts'
+    );
+    const { BURNDOWN_BLUEPRINT } = await import(
+      '../../../src/mods/spaces-plus/model/blueprint.data.ts'
+    );
+    const t = uiTokens();
+    const labelOf = (key: string): string =>
+      BURNDOWN_BLUEPRINT.lanes.find((l) => l.key === key)?.label ?? key;
+    const mkItem = (id: string, num: number, statusName: string) => ({
+      id,
+      status: { name: statusName, updatedAt: '2026-10-09T12:00:00Z' },
+      content: {
+        __typename: 'Issue',
+        number: num,
+        title: `feat: item ${num}`,
+        url: `https://github.com/example/app/issues/${num}`,
+        state: 'OPEN',
+        labels: { nodes: [] },
+      },
+    });
+    const makeCanvas = (items: unknown[]) => {
+      const page = {
+        data: {
+          organization: {
+            projectV2: {
+              title: 'Panel Branch Board',
+              url: 'https://github.com/orgs/example/projects/1',
+              updatedAt: '2026-10-10T10:00:00Z',
+              fields: {
+                nodes: [
+                  {
+                    name: 'Status',
+                    options: BURNDOWN_BLUEPRINT.lanes.map((l) => ({ id: l.key, name: l.label })),
+                  },
+                ],
+              },
+              items: {
+                totalCount: items.length,
+                pageInfo: { hasNextPage: false, endCursor: null },
+                nodes: items,
+              },
+            },
+          },
+        },
+      };
+      const fac = buildFactorySnapshot([page], BURNDOWN_BLUEPRINT, NOW);
+      const emptyLive = buildLiveSnapshot(
+        { machines: [], spaces: [], agents: [], panes: [], terminals: [] },
+        NOW,
+      );
+      const snap: SpacesPlusSnapshot = { ...emptyLive, factories: [fac] };
+      return renderFactoryCanvas({
+        t,
+        loadState: { kind: 'ready', current: { factory: fac, fetchedAtMs: NOW } },
+        configNotice: null,
+        cacheNotice: null,
+        boardConfigControls: null,
+        index: indexSnapshot(snap),
+        selection: { kind: 'none' },
+        collapsedPhases: new Set(),
+        focusedPhaseId: null,
+        narrowBranch: 'decisions',
+        family: null,
+        canvasWidth: 674,
+        canvasHeight: 760,
+        nowMs: NOW,
+        handlers: NOOP_FACTORY_HANDLERS,
+      });
+    };
+
+    // Populated Panel review (3) + Decisions (3) = 6 -> names panel in tab label
+    const withPanel = makeCanvas([
+      mkItem('p1', 1, labelOf('P1')),
+      mkItem('p2', 2, labelOf('P1')),
+      mkItem('p3', 3, labelOf('P1')),
+      mkItem('h1', 4, labelOf('H1')),
+      mkItem('h2', 5, labelOf('H2')),
+      mkItem('h3', 6, labelOf('H2')),
+    ]);
+    const tabWithPanel = findById(withPanel, 'branch-tab-decisions') as RecordedNode;
+    expect(tabWithPanel).not.toBeNull();
+    expect(collectText(tabWithPanel)).toEqual(['Decisions, panel, parked + recovery (6)']);
+
+    // Empty Panel review + Decisions (3) -> unchanged wording without panel
+    const withoutPanel = makeCanvas([
+      mkItem('h1', 4, labelOf('H1')),
+      mkItem('h2', 5, labelOf('H2')),
+      mkItem('h3', 6, labelOf('H2')),
+    ]);
+    const tabWithoutPanel = findById(withoutPanel, 'branch-tab-decisions') as RecordedNode;
+    expect(tabWithoutPanel).not.toBeNull();
+    expect(collectText(tabWithoutPanel)).toEqual(['Decisions, parked + recovery (3)']);
   });
 });

@@ -31,12 +31,11 @@ import {
   formatCardRowTooltip,
   shouldHideQueueCardPrefix,
 } from '../../model/format/card.ts';
-import { formatCountNoun } from '../../model/format/grammar.ts';
 import {
   formatExitCondition,
   formatExitConditionTooltip,
-  formatOldestPlacement,
   formatPresenceNote,
+  formatStationInspectorSubtitle,
   formatStationMetricCells,
   formatStationQueueSummary,
   summarizeStationMetrics,
@@ -468,16 +467,20 @@ export function renderStationInspector(
   }
 
   const laneScrollHandle = props.laneScrollHandle ?? null;
-  const oldestPlacement =
-    station !== null && station.presence !== 'blueprint-only'
-      ? formatOldestPlacement(station.oldestPlacedAtMs, allLaneCards.length, nowMs)
-      : null;
-  const subtitle =
-    station?.presence === 'blueprint-only'
-      ? `${factory.name} · Unavailable on board`
-      : oldestPlacement !== null
-        ? `${factory.name} · ${formatCountNoun(allLaneCards.length, 'recorded card', 'recorded cards')} · ${oldestPlacement}`
-        : `${factory.name} · ${formatCountNoun(allLaneCards.length, 'recorded card', 'recorded cards')}`;
+  const subtitleInfo = formatStationInspectorSubtitle({
+    boardName: factory.name,
+    cardCount: allLaneCards.length,
+    oldestPlacedAtMs: station?.oldestPlacedAtMs ?? null,
+    nowMs,
+    unavailable: station?.presence === 'blueprint-only',
+  });
+  const subtitleEl = div()
+    .id('station-inspector-subtitle')
+    .text_size(12)
+    .text_color(t.textDim)
+    .truncate()
+    .tooltip(subtitleInfo.tooltip)
+    .child(subtitleInfo.text);
 
   return v_flex()
     .w(INSPECTOR_W)
@@ -492,7 +495,7 @@ export function renderStationInspector(
         isUnclassified
           ? 'Station: Unclassified'
           : `${station?.code ?? ''} · ${station?.label ?? ''}`,
-        subtitle,
+        subtitleEl,
       ),
     )
     .child(hairlineH(t))
