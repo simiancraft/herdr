@@ -5,14 +5,14 @@ Design record · Live and Demo
 
 **Come back after twenty minutes away. Where is work moving, and who needs you?** The first screen should answer both questions at a glance. One selection should put the request within reach.
 
-Start with two views of the same work. **Universe** shows agents and their relationships. **Factories** follows cards through a production process. Demo links assignments to agents. A live board can stand on its own, even with every agent offline.
+Start with two views of the same work. **Universe** shows agents and their relationships. **Factories** follows cards through a production process. Demo links assignments to agents. A live board can stand on its own, even when no agent is running.
 
 All workspace and issue examples are fictional. The factory view uses the public [Simiancraft burndown skill](https://github.com/simiancraft/simiancraft-skills/tree/HEAD/skills/burn-down-github-issues).
 
 ### Two walkthroughs for review
 
 1. **Help a moon.** Start with all machines visible. A subordinate in a shared workspace needs a decision. Find the exact terminal, see what led to the request, assist it, and resume watching the system. The parent is still working.
-2. **Explain a queue.** Open a factory. Find the children of a selected epic, inspect what is ready, and open one issue on GitHub. Decide whether the evidence warrants adding workers. Repeat with every agent offline.
+2. **Explain a queue.** Open a factory. Find the children of a selected epic, inspect what is ready, and open one issue on GitHub. Decide whether the evidence warrants adding workers. Repeat with no agents running.
 
 ## 1 · What belongs where
 
@@ -131,9 +131,9 @@ In the Factory, the glyph shape identifies the card kind. Its color can also fla
 
 At the widest scale, each machine has a name, connection indicator, working count, and attention count. Inside a galaxy, systems have stable positions. Summarize each with its name, active agents, subordinate count, and recent activity. Keep quiet systems visible. Selecting a machine reveals its systems in place. Zooming into one reveals individual agents.
 
-Mark an agent’s status **Last known** when its host is offline. Exclude those agents from **Working** in both the rail and the system, even when the system’s machine is online. In an offline machine’s inspector, mark the **Working agents** count **Last known**, even at zero.
+Show **Unavailable** when Herdr cannot supply a machine’s layout. Mark the status of each agent it hosts **Last known**. Exclude those agents from live **Working** counts in the rail and the system, even when the system’s own machine is connected. The rail tooltip reads “Agents reporting Working, excluding unavailable machines”. In an unavailable machine’s inspector, mark **Working agents** as **Last known**, even at zero.
 
-**Needs you** includes every machine. Keep request counts visible while loading or when the connection is unknown. Mark each request from an offline host **Offline · Last known**. A machine or system badge and the inspector’s **Needs you** row read **Last known** only when they count at least one request and every request comes from an offline host. For a mixed count, leave the number plain and show how many requests come from offline hosts in the tooltip.
+**Needs you** includes every machine. Keep request counts visible while loading or when the connection is unknown. Mark each request from an unavailable host **Unavailable · Last known**. A machine or system badge and the inspector’s **Needs you** row read **Last known** only when they count at least one request and every request comes from an unavailable host. For a mixed count, leave the number plain and explain the split on hover, for example “1 of 2 requests from unavailable hosts”.
 
 Raise **Needs you** once per blocked planet or moon globally, in its placed system, and on that system’s machine. A blocked moon leaves its parent’s own status intact. If the moon runs on a different machine, its host lists the request without adding it to the host’s attention count.
 
@@ -183,7 +183,7 @@ Show the terminal address and software. A model name marked **(launch)** comes f
 - **Resources.** Group missing measurements under **Not reported**. Demo illustrates context, token rates, model size, and account.
 - **Related work.** Show the parent, moons, and other child processes. Demo adds assignments, worktrees, and exchanges.
 - **History.** Keep scripted history in Demo. Live shows the latest report.
-- **Footer.** Peek, Assist, Focus, and Pin. Keep actions in fixed slots. Explain unavailable actions.
+- **Footer.** Peek, Assist, Focus, and Pin. Keep actions in fixed slots. Explain unavailable actions. When the pin state is missing, disable **Pin** and show “Pin state not reported by Herdr.”
 
 **Planet cards.** Show a model line only when known. If any drawn planet has one, reserve its height across the system and center the age on plates without a model. Otherwise shorten every plate. Keep **Unknown** in the inspector for a missing model. The **Ownership** scan uses the account line instead.
 
@@ -215,7 +215,9 @@ Select a row or a footer mark to inspect the same report. The map stays current.
 
 ## 6 · Agents | Find a terminal
 
-List planets and moons together across machines. Keep blocked requests near the top. Hide the context column when no agent reports it. At narrow widths stack the name, location, and current task. Select a row to inspect the agent and double-click to zoom.
+List planets and moons together across machines. Put pinned agents first. Within each group, show requests, errors, unseen completions, working agents, idle agents, and unknown states in that order. Keep completions with no reported read status alongside unseen ones. A seen completion keeps its **Finished** label and sorts alongside **Idle**. Within a rank, show the oldest state first, missing times last, and break ties by terminal address.
+
+Hide the context column when no agent reports it. At narrow widths stack the name, location, and current task. Select a row to inspect the agent and double-click to zoom.
 
 
 ## 7 · Factory | Follow the work
@@ -348,7 +350,7 @@ Preserve stable identities across views. Link assignments by issue and run, work
 
 ### Review sequence
 
-1. **Comprehension.** At a glance, can a reviewer distinguish a hot agent, a full context, a blocked moon, and an offline machine? With no movement or color, can they still find the request?
+1. **Comprehension.** At a glance, can a reviewer distinguish a hot agent, a full context, a blocked moon, and an unavailable machine? With no movement or color, can they still find the request?
 2. **Continuity.** Can they inspect a message, assist the exact session, and return without losing place? Can they tell whether they are looking at the past?
 3. **Accounting.** Can they recover all 100 cards, trace the ten children, and explain why the six ready cards alone do not prove a capacity shortage?
 4. **Evolution.** Can an unfamiliar lane, a missing agent, or a changed blueprint appear without corrupting counts or inventing history?
