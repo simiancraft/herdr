@@ -30,6 +30,7 @@ export interface RecordedNode {
   click: Handler | null;
   onItemClick: Handler | null;
   onSizeChange: Handler | null;
+  onKeyDown: Handler | null;
   mouseDown: Map<string, Handler>;
   mouseUp: Map<string, Handler>;
   scrollWheel: Handler | null;
@@ -62,6 +63,7 @@ export function createNode(kind: string): RecordedNode & Record<string, unknown>
     click: null,
     onItemClick: null,
     onSizeChange: null,
+    onKeyDown: null,
     mouseDown: new Map(),
     mouseUp: new Map(),
     scrollWheel: null,
@@ -95,6 +97,7 @@ export function createNode(kind: string): RecordedNode & Record<string, unknown>
     }),
     on_item_click: put('onItemClick', (fn) => fn as Handler),
     on_size_change: put('onSizeChange', (fn) => fn as Handler),
+    on_key_down: put('onKeyDown', (fn) => fn as Handler),
     on_mouse_down: chain((btn, fn) => node.mouseDown.set(String(btn), fn as Handler)),
     on_mouse_up: chain((btn, fn) => node.mouseUp.set(String(btn), fn as Handler)),
     on_scroll_wheel: put('scrollWheel', (fn) => fn as Handler),
@@ -264,7 +267,7 @@ export function makeFakeContext() {
   const cx = {
     notify: () => {},
     stop_propagation: () => {},
-    focus_handle: () => ({ focus: () => {}, blur: () => {} }),
+    focus_handle: () => ({ focus: () => {}, blur: () => {}, is_focused: () => true }),
     spawn: (run: (asyncCx: unknown) => Promise<void>) => {
       run(cx).catch(() => {});
       return { cancel: () => {} };

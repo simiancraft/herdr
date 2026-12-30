@@ -1484,6 +1484,19 @@ describe('Polish P2 & P3: Needs you scroll anchor and unified list Back rule', (
       previousAddresses: addrs,
     });
 
+    // Survivor N11: when scroll estimate lands PAST the clicked card (e.g. earlier cards taller
+    // than average, estimate = index 2 't3' while clicked = index 1 't2'), anchor clamps to 't2'
+    expect(
+      captureAttentionScrollAnchor(addrs, 't2', {
+        offsetY: 394,
+        contentHeight: 74 + 5 * 160,
+        viewportHeight: 370,
+      }),
+    ).toEqual({
+      anchorAddress: 't2',
+      previousAddresses: addrs,
+    });
+
     // Empty queue returns null
     expect(captureAttentionScrollAnchor([], null, null)).toBeNull();
   });

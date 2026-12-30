@@ -5,6 +5,7 @@ import {
   herdrMock,
   importMod,
   installKitStandin,
+  lastCallArg,
   makeFakeContext,
   type RecordedNode,
   resetHerdrMock,
@@ -359,6 +360,49 @@ describe('SpacesPlus main.ts call-site pins (Review 9 step 6)', () => {
       root = view.render();
       expect(findById(root, 'agents-list')).toBeNull();
       expect(findById(root, 'machine-card-machine:local')).not.toBeNull();
+    } finally {
+      view.close(cx);
+    }
+  });
+
+  test('N8 & N9: with an empty history on Agents tab, Back button and Backspace activate while a row inspector is open and close it', () => {
+    seedLiveLead('live');
+    herdrMock.props = () => ({ overlay: 'ov-test', tab: 'agents' });
+    const cx = makeFakeContext();
+    const view = new SpacesPlus();
+    view.init({}, cx);
+    try {
+      // Nothing selected + empty history -> Back button is disabled (no onClick, dimmed opacity 0.4)
+      let root = view.render();
+      const backDisabled = findById(root, 'top-back');
+      expect(backDisabled).not.toBeNull();
+      expect(backDisabled?.onClick).toBeNull();
+      expect(lastCallArg(backDisabled as RecordedNode, 'opacity')).toBe(0.4);
+
+      // Select row in Agents (history is still empty) -> Back button becomes enabled (N8)
+      findById(root, 'agents-list')?.onItemClick?.('planet:t1', cx);
+      root = view.render();
+      expect(findById(root, 'act-peek')).not.toBeNull();
+      const backEnabled = findById(root, 'top-back');
+      expect(backEnabled?.onClick).not.toBeNull();
+      expect(lastCallArg(backEnabled as RecordedNode, 'opacity')).toBeUndefined();
+
+      // Clicking enabled Back button closes row inspector and disables Back again
+      backEnabled?.onClick?.({ click_count: 1 }, cx);
+      root = view.render();
+      expect(findById(root, 'act-peek')).toBeNull();
+      expect(findById(root, 'agents-list')).not.toBeNull();
+      expect(findById(root, 'top-back')?.onClick).toBeNull();
+
+      // Re-open row inspector with empty history -> Backspace closes it (N9)
+      findById(root, 'agents-list')?.onItemClick?.('planet:t1', cx);
+      root = view.render();
+      expect(findById(root, 'act-peek')).not.toBeNull();
+      expect(root.onKeyDown).not.toBeNull();
+      root.onKeyDown?.({ key: 'backspace' }, cx);
+      root = view.render();
+      expect(findById(root, 'act-peek')).toBeNull();
+      expect(findById(root, 'agents-list')).not.toBeNull();
     } finally {
       view.close(cx);
     }
