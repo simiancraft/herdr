@@ -242,7 +242,7 @@ Hide the context column when no agent reports it. In that case, append **Context
 
 **Canvas.** Read production from top to bottom. Put the main delivery path in the center, carving and dependencies on one side, and human decisions and recovery on the other. Reserve separate return paths for rework. Keep the production line still as counts change. At fit-to-window scale, group phases and retain branches, totals, and every exception. Expand a phase in place to expose individual stations.
 
-When three columns no longer fit, use **Delivery**, **Carving**, and **Decisions, parked + recovery**. Include other statuses in the last branch when present. Give the breakdown on hover. Following an exit switches branches when needed.
+When three columns no longer fit, use **Delivery**, **Carving**, and **Decisions, parked + recovery**. Show the active count first on **Delivery** and list **Done** separately when nonzero. Include other statuses in the last branch when present. Give the breakdown on hover. Following an exit switches branches when needed.
 
 **Place by exact status name.** Keep case and leading emoji distinct. A card in **🟢 Ready** stays separate from one in **Ready**. Matching a station to a blueprint lane is a separate step.
 
@@ -292,7 +292,7 @@ Keep the station name, count, and queue filter visible. Put **Arrivals / exits**
 
 Show the summary at its natural height when it fits. For up to three exits, let the summary grow if the queue retains at least 132 px, enough for two detailed rows. For four or more, cap the summary at 240 px or less as space permits. When destinations overflow, show only whole rows. Put the visible range, **Prev**, and **Next** beside **Legal exits**. Keep the last page full and dim controls at the ends.
 
-The wheel over an exit moves the paged list one row. In a very short window, scroll the summary to reach the exits, one at a time when several exist. Scroll over the heading to return to the metrics. Keep the queue position independent. Hover a shortened condition to read it in full. A refresh of the same station keeps the exit position. Choosing a different station resets it.
+The wheel over an exit moves the paged list one row. In a very short window, scroll the summary to reach the exits, one at a time when several exist. Scroll over the heading to return to the metrics. Keep the queue position independent. Use plain language for known exit conditions. Keep unfamiliar expressions intact. Hover over the condition to see the exact blueprint expression. A refresh of the same station keeps the exit position. Choosing a different station resets it.
 
 ### From one glyph to GitHub
 
@@ -300,7 +300,7 @@ The wheel over an exit moves the paged list one row. In a very short window, scr
 2. **Glyph.** Shape gives the kind and color flags a workflow condition. Use ◆ for features, ● for fixes, ▲ for tests, ⬡ for refactors, ▤ for docs, and ○ for unknown kinds. Add a branch mark for a parent.
 3. **Select a station.** Open a translucent, searchable list of cards. Each row shows a kind icon, a title, and any known reference and wait reason. Hover anywhere on the row or its diagram glyph for the same reference and full title. Show the draft or redacted label only once and reveal no hidden details. Show the filtered and total counts. Preserve the complete list even when the diagram samples it.
 4. **Select an issue.** Show recorded lane, tracker state, dependency and parent links, responsible seats, worktree, PR, latest evidence, and history as available. Use **Show family** to trace children and **GitHub** to open the live item. Keep **Locate agent** disabled without an assignment link. Back restores the station and row. While the search field owns focus, typing a number must never change views.
-5. **Show family.** Highlight related glyphs across stations. Dim unrelated work, keep station totals visible, and separate parentage from blocking dependencies. If the parent itself matches, count it separately from its children.
+5. **Show family.** Highlight related glyphs across stations. On narrow layouts, give each matching branch a gold badge. Count the parent separately from its children. Keep station totals visible. In a mixed queue, dim unrelated rows. When no visible card matches, say **0 family matches**, dim only the marks, and keep titles readable. Blocking dependencies stay separate from family links.
 
 ### Walkthrough B · A synthetic factory
 
