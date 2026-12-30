@@ -10,23 +10,41 @@ import type {
   ExecFn,
   FetchBoardOptions,
 } from '../../../src/mods/spaces-plus/io/github.ts';
+import type { HerdrReaderDeps } from '../../../src/mods/spaces-plus/io/herdr.ts';
 import type { Factory } from '../../../src/mods/spaces-plus/model/types.ts';
 
 // Mock Herdr's runtime-only `'herdr'` module before dynamically importing IO modules.
 await mock.module('herdr', () => ({
+  agents: () => [],
   appHome: () => '/home/me/.config/herdr-app',
   checking: () => false,
   closeOverlay: () => null,
   exec: async () => ({ code: 1, stdout: '', stderr: 'unexpected default exec call' }),
+  machines: () => [],
   openOverlay: () => 'overlay-default',
+  panes: () => [],
+  props: () => ({}),
   readTextFile: async () => null,
   run: () => null,
+  spaces: () => [],
+  terminals: () => [],
+  window: () => ({ visible: true }),
   writeTextFile: async () => null,
 }));
 
-const { assistTerminal, focusTerminal, peekTerminal } = await import(
-  '../../../src/mods/spaces-plus/io/commands.ts'
-);
+const {
+  assistTerminal,
+  closeModOverlay,
+  focusTerminal,
+  openExternalUrl,
+  peekTerminal,
+  pinTerminal,
+} = await import('../../../src/mods/spaces-plus/io/commands.ts');
+const {
+  isChecking: herdrIsChecking,
+  isWindowVisible,
+  readHerdrInput,
+} = await import('../../../src/mods/spaces-plus/io/herdr.ts');
 
 const { fetchBoardPages, parseBoardUrl } = await import(
   '../../../src/mods/spaces-plus/io/github.ts'
@@ -795,6 +813,35 @@ describe('fetchBoardPages', () => {
       isChecking: () => false,
     });
     expect(exactPages).toHaveLength(2);
+
+    // H15: exit code 127 without "not found" text still reports gh is not installed on that machine
+    const exit127Exec: ExecFn = () =>
+      Promise.resolve({ code: 127, stdout: '', stderr: 'exec error' });
+    await expect(
+      fetchBoardPages(orgTarget, {
+        execFn: exit127Exec,
+        machine: 'vps',
+        isChecking: () => false,
+      }),
+    ).rejects.toThrow('GitHub CLI (gh) is not installed on machine "vps".');
+
+    // M2 negative totalCount survivor: totalCount < 0 is rejected as incomplete
+    const negTotalExec: ExecFn = () =>
+      Promise.resolve({
+        code: 0,
+        stdout: JSON.stringify(
+          makePageResponse('org', {
+            hasNextPage: false,
+            endCursor: null,
+            itemIds: [],
+            totalCount: -1,
+          }),
+        ),
+        stderr: '',
+      });
+    await expect(
+      fetchBoardPages(orgTarget, { execFn: negTotalExec, isChecking: () => false }),
+    ).rejects.toThrow('missing a valid items.totalCount');
   });
 });
 
@@ -1028,6 +1075,22 @@ describe('cache', () => {
       ),
     ).toBeNull();
 
+    // C16: a corrupt station alongside valid stations rejects the entire cache
+    const corruptStationEntry = {
+      ...validEntry,
+      factory: {
+        ...validEntry.factory,
+        stations: [...validEntry.factory.stations, { id: 'bad-st', role: 'bogus' }],
+      },
+    };
+    expect(
+      await loadCachedFactory(
+        boardUrl,
+        'desk',
+        makeMemoryCache({ [FACTORY_CACHE_PATH]: JSON.stringify(corruptStationEntry) }).deps,
+      ),
+    ).toBeNull();
+
     // C05: missing or non-finite fetchedAtMs is rejected
     for (const badTime of [undefined, null, '1760000000000']) {
       const payload: Record<string, unknown> = { ...validEntry, fetchedAtMs: badTime };
@@ -1254,5 +1317,249 @@ describe('io/commands overlay failure ordering', () => {
       error: 'terminal gone',
     });
     expect(closedOnFailure).toEqual([]);
+  });
+
+  test('CM1-CM3: closeModOverlay, focusTerminal paneless fallback, pinTerminal, and openExternalUrl enforce guards and report errors', () => {
+    const calls: string[] = [];
+    const deps: CommandDeps = {
+      run: (cmd, args) => {
+        calls.push(`${cmd}:${JSON.stringify(args)}`);
+        return null;
+      },
+      closeOverlay: (id) => {
+        calls.push(`close:${id}`);
+        return null;
+      },
+    };
+
+    // closeModOverlay: null/empty is a no-op returning data: false; non-empty closes; throws return error
+    expect(closeModOverlay(null, deps)).toEqual({ data: false, error: null });
+    expect(closeModOverlay('', deps)).toEqual({ data: false, error: null });
+    expect(closeModOverlay('ov-9', deps)).toEqual({ data: true, error: null });
+    expect(calls).toEqual(['close:ov-9']);
+    expect(
+      closeModOverlay('ov-err', {
+        closeOverlay: () => {
+          throw new Error('close failed');
+        },
+      }),
+    ).toEqual({ data: null, error: 'close failed' });
+
+    // focusTerminal paneless fallback invokes terminal.peek
+    calls.length = 0;
+    expect(focusTerminal({ address: 't9', paneId: null }, 'ov-10', deps)).toEqual({
+      data: true,
+      error: null,
+    });
+    expect(calls).toEqual(['terminal.peek:{"terminal":"t9"}', 'close:ov-10']);
+
+    // pinTerminal refuses null pinned state, toggles boolean pinned state, and captures throws
+    calls.length = 0;
+    expect(pinTerminal({ address: 't9', pinned: null }, deps)).toEqual({
+      data: null,
+      error: 'Pinned state unavailable for this terminal',
+    });
+    expect(pinTerminal({ address: 't9', pinned: false }, deps)).toEqual({
+      data: true,
+      error: null,
+    });
+    expect(pinTerminal({ address: 't9', pinned: true }, deps)).toEqual({
+      data: true,
+      error: null,
+    });
+    expect(calls).toEqual([
+      'terminal.pin:{"terminal":"t9","pinned":true}',
+      'terminal.pin:{"terminal":"t9","pinned":false}',
+    ]);
+    expect(
+      pinTerminal(
+        { address: 't9', pinned: false },
+        {
+          run: () => {
+            throw new Error('pin denied');
+          },
+        },
+      ),
+    ).toEqual({ data: null, error: 'pin denied' });
+
+    // openExternalUrl accepts http(s), rejects non-http(s), and catches opener errors
+    const opened: string[] = [];
+    const okCx = {
+      open_url: (url: string) => {
+        opened.push(url);
+      },
+    };
+    expect(openExternalUrl('javascript:alert(1)', okCx)).toEqual({
+      data: null,
+      error: 'URL must start with http:// or https://',
+    });
+    expect(openExternalUrl('file:///etc/passwd', okCx)).toEqual({
+      data: null,
+      error: 'URL must start with http:// or https://',
+    });
+    expect(openExternalUrl('https://github.com/example-org/example-repo/issues/1', okCx)).toEqual({
+      data: true,
+      error: null,
+    });
+    expect(opened).toEqual(['https://github.com/example-org/example-repo/issues/1']);
+    expect(
+      openExternalUrl('https://github.com/example-org/example-repo/issues/1', {
+        open_url: () => {
+          throw new Error('no browser');
+        },
+      }),
+    ).toEqual({ data: null, error: 'no browser' });
+  });
+});
+
+describe('io/herdr reader', () => {
+  test('HE1: isChecking, isWindowVisible, and readHerdrInput normalize and validate Herdr store rows via injected fakes', () => {
+    expect(herdrIsChecking({ checking: () => true })).toBe(true);
+    expect(herdrIsChecking({ checking: () => false })).toBe(false);
+
+    // isWindowVisible is false ONLY when window().visible === false
+    expect(isWindowVisible({ window: () => ({ visible: true }) as never })).toBe(true);
+    expect(isWindowVisible({ window: () => null })).toBe(true);
+    expect(isWindowVisible({ window: () => ({ visible: false }) as never })).toBe(false);
+
+    const fakeDeps: HerdrReaderDeps = {
+      machines: () => [
+        { name: '  ', layout: 'ready' } as never,
+        { name: ' vps ', layout: 'unavailable' } as never,
+      ],
+      spaces: () => [
+        {
+          id: 'sp-1',
+          name: 'Alpha',
+          named: true,
+          folder: '/work/alpha',
+          machine: '  ',
+          branch: ' main ',
+          active: true,
+        } as never,
+        {
+          id: 'vps/sp-2',
+          name: 'Remote',
+          named: false,
+          folder: '',
+          machine: 'vps',
+          branch: '',
+          active: false,
+        } as never,
+      ],
+      agents: () => [
+        {
+          address: 't1',
+          pane: ' p1 ',
+          space: ' sp-1 ',
+          space_name: ' Alpha ',
+          tab: ' tab-1 ',
+          status: 'working',
+          since: 1_760_000_000_000,
+          app: ' claude ',
+          program: { name: 'claude' },
+          title: ' Runner ',
+          pane_name: ' Lead ',
+          pinned: true,
+          focused: true,
+        } as never,
+        // Empty status is skipped (not an agent)
+        {
+          address: 't-empty',
+          pane: null,
+          space: null,
+          space_name: null,
+          tab: null,
+          status: '   ',
+          since: Number.NaN,
+          app: null,
+          program: null,
+          title: null,
+          pane_name: null,
+          pinned: false,
+          focused: false,
+        } as never,
+      ],
+      panes: () => [
+        {
+          pane: 'p1',
+          terminal: ' t1 ',
+          tab: 'tab-1',
+          title: '  ',
+          name: ' Lead ',
+          cwd: '/work/alpha',
+          branch: ' feat/x ',
+          focused: true,
+        } as never,
+      ],
+      terminals: () => [
+        {
+          address: 't1',
+          state: 'live',
+          status: 'working',
+          status_ms: 1_760_000_000_000,
+          name: 'Lead',
+          cwd: '/work/alpha',
+        } as never,
+        null as never,
+      ],
+    };
+
+    const input = readHerdrInput(fakeDeps);
+    expect(input.machines).toEqual([
+      { name: null, layout: 'ready' },
+      { name: 'vps', layout: 'unavailable' },
+    ]);
+    expect(input.spaces).toEqual([
+      {
+        id: 'sp-1',
+        name: 'Alpha',
+        named: true,
+        folder: '/work/alpha',
+        machine: null,
+        branch: 'main',
+        active: true,
+      },
+      {
+        id: 'vps/sp-2',
+        name: 'Remote',
+        named: false,
+        folder: null,
+        machine: 'vps',
+        branch: null,
+        active: false,
+      },
+    ]);
+    expect(input.agents).toEqual([
+      {
+        address: 't1',
+        pane: 'p1',
+        space: 'sp-1',
+        spaceName: 'Alpha',
+        tab: 'tab-1',
+        status: 'working',
+        sinceMs: 1_760_000_000_000,
+        app: 'claude',
+        programName: 'claude',
+        title: 'Runner',
+        paneName: 'Lead',
+        pinned: true,
+        focused: true,
+      },
+    ]);
+    expect(input.panes).toEqual([
+      {
+        pane: 'p1',
+        terminal: 't1',
+        tab: 'tab-1',
+        title: null,
+        name: 'Lead',
+        cwd: '/work/alpha',
+        branch: 'feat/x',
+        focused: true,
+      },
+    ]);
+    expect(input.terminals).toHaveLength(1);
+    expect(input.terminals[0]?.address).toBe('t1');
   });
 });

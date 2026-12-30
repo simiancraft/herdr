@@ -17,10 +17,20 @@ import type { Factory } from '../../../src/mods/spaces-plus/model/types.ts';
 
 // Mock Herdr's runtime-only `'herdr'` module before dynamically importing cache.ts for formatCacheNotice.
 await mock.module('herdr', () => ({
+  agents: () => [],
   appHome: () => '/home/me/.config/herdr-app',
   checking: () => false,
+  closeOverlay: () => null,
   exec: async () => ({ code: 1, stdout: '', stderr: 'unexpected default exec call' }),
+  machines: () => [],
+  openOverlay: () => 'overlay-id',
+  panes: () => [],
+  props: () => ({}),
   readTextFile: async () => null,
+  run: () => null,
+  spaces: () => [],
+  terminals: () => [],
+  window: () => ({ visible: true }),
   writeTextFile: async () => null,
 }));
 
