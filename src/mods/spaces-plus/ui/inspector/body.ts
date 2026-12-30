@@ -14,7 +14,7 @@ import {
   summarizeBodyMeasurements,
 } from '../../model/format.ts';
 import { actionTooltip } from '../../model/mode.ts';
-import { sampleBodiesWithCap } from '../../model/select.ts';
+import { hasWaitingInSubtree, sampleBodiesWithCap } from '../../model/select.ts';
 import type { Body } from '../../model/types.ts';
 import { blockedKindBadge, contextMeter, statusBadge } from '../parts/badge.ts';
 import { actionButton } from '../parts/button.ts';
@@ -197,7 +197,7 @@ export function renderBodyInspector(props: InspectorProps, planet: Body): Native
   const selectedBodyId = props.selection.kind === 'body' ? props.selection.bodyId : null;
   const moonsSample = showAllMoons
     ? { shown: moons, remainder: 0 }
-    : sampleBodiesWithCap(moons, MAX_INSPECTOR_ROWS, selectedBodyId);
+    : sampleBodiesWithCap(moons, MAX_INSPECTOR_ROWS, selectedBodyId, index);
   const visibleProcesses = showAllProcesses
     ? planet.processes
     : planet.processes.slice(0, MAX_INSPECTOR_ROWS);
@@ -244,7 +244,7 @@ export function renderBodyInspector(props: InspectorProps, planet: Body): Native
               .justify_between()
               .items_center()
               .bg(t.cardBg)
-              .when(m.status === 'blocked', (mEl) => mEl.border_l(2).border_color(t.blocked))
+              .when(hasWaitingInSubtree(m, index), (mEl) => mEl.border_l(2).border_color(t.blocked))
               .cursor_pointer()
               .hover((s) => s.bg(t.hoverBg))
               .on_click((_e, cx) => {

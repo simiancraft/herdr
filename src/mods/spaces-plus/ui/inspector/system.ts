@@ -2,7 +2,7 @@ import { h_flex, v_flex } from 'gpui-base';
 import type { NativeElement } from 'gpui-kit';
 import { div } from 'gpui-kit';
 import { formatUnavailableLine } from '../../model/format.ts';
-import { sampleBodiesWithCap } from '../../model/select.ts';
+import { hasWaitingInSubtree, sampleBodiesWithCap } from '../../model/select.ts';
 import type { System } from '../../model/types.ts';
 import { statusBadge } from '../parts/badge.ts';
 import { actionButton } from '../parts/button.ts';
@@ -18,7 +18,7 @@ export function renderSystemInspector(props: InspectorProps, sys: System): Nativ
   const selectedBodyId = props.selection.kind === 'body' ? props.selection.bodyId : null;
   const peersSample = showAllSystemPeers
     ? { shown: peers, remainder: 0 }
-    : sampleBodiesWithCap(peers, MAX_INSPECTOR_ROWS, selectedBodyId);
+    : sampleBodiesWithCap(peers, MAX_INSPECTOR_ROWS, selectedBodyId, index);
 
   const absentMeta: string[] = [];
   if (sys.folder === null) absentMeta.push('folder');
@@ -53,7 +53,7 @@ export function renderSystemInspector(props: InspectorProps, sys: System): Nativ
             .justify_between()
             .items_center()
             .bg(t.cardBg)
-            .when(p.status === 'blocked', (el) => el.border_l(2).border_color(t.blocked))
+            .when(hasWaitingInSubtree(p, index), (el) => el.border_l(2).border_color(t.blocked))
             .cursor_pointer()
             .hover((s) => s.bg(t.hoverBg))
             .on_click((_e, cx) => {

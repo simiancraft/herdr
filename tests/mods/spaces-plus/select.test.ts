@@ -1,7 +1,9 @@
 import { describe, expect, test } from 'bun:test';
 import {
   activeFactory,
+  blockedHelpersBelow,
   contextBand,
+  hasWaitingInSubtree,
   indexSnapshot,
   orderedBodies,
   resolveColdStartSystem,
@@ -1411,5 +1413,109 @@ describe('sameLiveInput', () => {
 
     // 2 + 7 + 13 + 8 + 18 = 48 fields across all five Raw* interfaces
     expect(fieldsChecked).toBe(48);
+  });
+});
+
+describe('hasWaitingInSubtree and blockedHelpersBelow', () => {
+  test('turns the waiting mark on for a planet when a helper of a helper (or any descendant) is blocked, and off when none are blocked', () => {
+    const planet = makeBody({ id: 'p-1', address: 't1', role: 'planet', status: 'working' });
+    const helper = makeBody({
+      id: 'm-1',
+      address: 't2',
+      role: 'moon',
+      parentId: 'p-1',
+      status: 'working',
+    });
+    const grandchildBlocked = makeBody({
+      id: 'm-2',
+      address: 't3',
+      role: 'moon',
+      parentId: 'm-1',
+      status: 'blocked',
+    });
+    const quietPlanet = makeBody({ id: 'p-2', address: 't4', role: 'planet', status: 'working' });
+    const quietHelper = makeBody({
+      id: 'm-3',
+      address: 't5',
+      role: 'moon',
+      parentId: 'p-2',
+      status: 'working',
+    });
+    const quietGrandchild = makeBody({
+      id: 'm-4',
+      address: 't6',
+      role: 'moon',
+      parentId: 'm-3',
+      status: 'idle',
+    });
+    const blockedPlanetAlone = makeBody({
+      id: 'p-3',
+      address: 't7',
+      role: 'planet',
+      status: 'blocked',
+    });
+
+    const snap = {
+      ...makeSnapshot(),
+      bodies: [
+        planet,
+        helper,
+        grandchildBlocked,
+        quietPlanet,
+        quietHelper,
+        quietGrandchild,
+        blockedPlanetAlone,
+      ],
+    };
+    const idx = indexSnapshot(snap);
+
+    // Grandchild blocked: planet, intermediate helper, and grandchild all report waiting = true
+    expect(hasWaitingInSubtree(planet, idx)).toBe(true);
+    expect(hasWaitingInSubtree(helper, idx)).toBe(true);
+    expect(hasWaitingInSubtree(grandchildBlocked, idx)).toBe(true);
+    expect(blockedHelpersBelow(planet.id, idx).map((b) => b.id)).toEqual(['m-2']);
+    expect(blockedHelpersBelow(helper.id, idx).map((b) => b.id)).toEqual(['m-2']);
+    expect(blockedHelpersBelow(grandchildBlocked.id, idx)).toEqual([]);
+
+    // None blocked in subtree: mark off at every level
+    expect(hasWaitingInSubtree(quietPlanet, idx)).toBe(false);
+    expect(hasWaitingInSubtree(quietHelper, idx)).toBe(false);
+    expect(hasWaitingInSubtree(quietGrandchild, idx)).toBe(false);
+    expect(blockedHelpersBelow(quietPlanet.id, idx)).toEqual([]);
+
+    // Blocked planet with no helpers: mark on, no blocked helpers below
+    expect(hasWaitingInSubtree(blockedPlanetAlone, idx)).toBe(true);
+    expect(blockedHelpersBelow(blockedPlanetAlone.id, idx)).toEqual([]);
+
+    // sampleBodiesWithCap protects a working planet past the cap when its grandchild helper is blocked
+    const filler = Array.from({ length: 14 }, (_, i) =>
+      makeBody({ id: `fill-${i}`, address: `tf-${i}`, role: 'planet', status: 'working' }),
+    );
+    const capped = sampleBodiesWithCap([...filler, planet], 12, null, idx);
+    expect(capped.shown.some((b) => b.id === 'p-1')).toBe(true);
+
+    // Cycle safety: cyclic moonsByParent terminates cleanly without infinite loop
+    const cycleA = makeBody({
+      id: 'cyc-a',
+      address: 'tc-a',
+      role: 'moon',
+      parentId: 'cyc-b',
+      status: 'working',
+    });
+    const cycleB = makeBody({
+      id: 'cyc-b',
+      address: 'tc-b',
+      role: 'moon',
+      parentId: 'cyc-a',
+      status: 'working',
+    });
+    const cycleIdx = {
+      moonsByParent: new Map<string, readonly Body[]>([
+        ['cyc-a', [cycleB]],
+        ['cyc-b', [cycleA]],
+      ]),
+    };
+    expect(hasWaitingInSubtree(cycleA, cycleIdx)).toBe(false);
+    expect(blockedHelpersBelow('cyc-a', cycleIdx)).toEqual([]);
   });
 });

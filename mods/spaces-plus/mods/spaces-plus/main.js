@@ -3642,11 +3642,35 @@ function sampleWithPriority(items, limit, isPriority, options) {
     remainder: items.length - shown.length
   };
 }
-function sampleBodiesWithCap(bodies, limit, selectedBodyId) {
+function blockedHelpersBelow(bodyId, index) {
+  const result = [];
+  const visited = /* @__PURE__ */ new Set([bodyId]);
+  const queue = [bodyId];
+  for (let i = 0; i < queue.length; i += 1) {
+    const currentId = queue[i];
+    if (currentId === void 0) continue;
+    const children = index.moonsByParent.get(currentId);
+    if (children === void 0) continue;
+    for (const child of children) {
+      if (visited.has(child.id)) continue;
+      visited.add(child.id);
+      if (child.status === "blocked") {
+        result.push(child);
+      }
+      queue.push(child.id);
+    }
+  }
+  return result;
+}
+function hasWaitingInSubtree(body, index) {
+  if (body.status === "blocked") return true;
+  return blockedHelpersBelow(body.id, index).length > 0;
+}
+function sampleBodiesWithCap(bodies, limit, selectedBodyId, index) {
   return sampleWithPriority(
     bodies,
     limit,
-    (body) => body.status === "blocked" || body.status === "error",
+    (body) => body.status === "blocked" || body.status === "error" || index !== void 0 && hasWaitingInSubtree(body, index),
     {
       isSelected: (body) => selectedBodyId !== null && body.id === selectedBodyId
     }
@@ -9127,7 +9151,7 @@ function renderBodyInspector(props2, planet) {
   const showAllMoons = props2.expandedLists.has("insp-moons");
   const showAllProcesses = props2.expandedLists.has("insp-processes");
   const selectedBodyId = props2.selection.kind === "body" ? props2.selection.bodyId : null;
-  const moonsSample = showAllMoons ? { shown: moons, remainder: 0 } : sampleBodiesWithCap(moons, MAX_INSPECTOR_ROWS, selectedBodyId);
+  const moonsSample = showAllMoons ? { shown: moons, remainder: 0 } : sampleBodiesWithCap(moons, MAX_INSPECTOR_ROWS, selectedBodyId, index);
   const visibleProcesses = showAllProcesses ? planet.processes : planet.processes.slice(0, MAX_INSPECTOR_ROWS);
   const hiddenProcesses = planet.processes.length - visibleProcesses.length;
   if (hasRelatedWork) {
@@ -9145,7 +9169,7 @@ function renderBodyInspector(props2, planet) {
         )
       ).children(
         moonsSample.shown.map(
-          (m) => h_flex16().id(`insp-moon-${m.id}`).px(8).py(7).justify_between().items_center().bg(t.cardBg).when(m.status === "blocked", (mEl) => mEl.border_l(2).border_color(t.blocked)).cursor_pointer().hover((s) => s.bg(t.hoverBg)).on_click((_e, cx) => {
+          (m) => h_flex16().id(`insp-moon-${m.id}`).px(8).py(7).justify_between().items_center().bg(t.cardBg).when(hasWaitingInSubtree(m, index), (mEl) => mEl.border_l(2).border_color(t.blocked)).cursor_pointer().hover((s) => s.bg(t.hoverBg)).on_click((_e, cx) => {
             cx.stop_propagation();
             handlers.onSelectPlanet(m.id, cx);
           }).child(div15().text_size(12.5).font_medium().text_color(t.text).child(bodyLabel(m))).child(statusBadge(t, m.status, { compact: true }))
@@ -9791,7 +9815,7 @@ function renderSystemInspector(props2, sys) {
   const peers = index.peersBySystem.get(sys.id) ?? [];
   const showAllSystemPeers = props2.expandedLists.has("insp-system-peers");
   const selectedBodyId = props2.selection.kind === "body" ? props2.selection.bodyId : null;
-  const peersSample = showAllSystemPeers ? { shown: peers, remainder: 0 } : sampleBodiesWithCap(peers, MAX_INSPECTOR_ROWS, selectedBodyId);
+  const peersSample = showAllSystemPeers ? { shown: peers, remainder: 0 } : sampleBodiesWithCap(peers, MAX_INSPECTOR_ROWS, selectedBodyId, index);
   const absentMeta = [];
   if (sys.folder === null) absentMeta.push("folder");
   if (sys.branch === null) absentMeta.push("branch");
@@ -9806,7 +9830,7 @@ function renderSystemInspector(props2, sys) {
     hairlineH(t),
     v_flex20().gap(6).child(sectionEyebrow(t, "Planets", String(peers.length))).children(
       peersSample.shown.map(
-        (p) => h_flex21().id(`insp-s-peer-${p.id}`).px(8).py(8).justify_between().items_center().bg(t.cardBg).when(p.status === "blocked", (el) => el.border_l(2).border_color(t.blocked)).cursor_pointer().hover((s) => s.bg(t.hoverBg)).on_click((_e, cx) => {
+        (p) => h_flex21().id(`insp-s-peer-${p.id}`).px(8).py(8).justify_between().items_center().bg(t.cardBg).when(hasWaitingInSubtree(p, index), (el) => el.border_l(2).border_color(t.blocked)).cursor_pointer().hover((s) => s.bg(t.hoverBg)).on_click((_e, cx) => {
           cx.stop_propagation();
           handlers.onSelectPlanet(p.id, cx);
         }).child(
@@ -10529,7 +10553,7 @@ function renderSystemSummaryCard(props2, sys) {
   const zoom = (cx) => handlers.onZoomSystem(sys.id, cx);
   const peers = index.peersBySystem.get(sys.id) ?? [];
   const selectedBodyId = selection.kind === "body" ? selection.bodyId : null;
-  const { shown: orbitSample } = sampleBodiesWithCap(peers, 9, selectedBodyId);
+  const { shown: orbitSample } = sampleBodiesWithCap(peers, 9, selectedBodyId, index);
   return v_flex23().id(`system-card-${sys.id}`).w(264).flex_none().p(10).gap(6).border(1).border_color(selected ? t.cyan : t.hairline).bg(selected ? t.cyanFill : t.scrimCard).cursor_pointer().when(scan === "attention" && !sys.attentionCount, (el) => el.opacity(0.48)).hover((s) => s.border_color(t.cyan).bg(t.scrimCardHover)).on_click((e, cx) => {
     handlers.onClickSystem(sys.id, e.click_count, cx);
   }).child(div25().text_size(17).text_color(t.text).truncate().child(sys.name)).child(
@@ -10541,7 +10565,7 @@ function renderSystemSummaryCard(props2, sys) {
       ).children(
         orbitSample.map((planet, i) => {
           const angle = i * 2 * Math.PI / orbitSample.length - 0.64;
-          const borderColor = planet.status === "blocked" ? t.blocked : planet.status === "error" ? t.error : t.borderStrong;
+          const borderColor = hasWaitingInSubtree(planet, index) ? t.blocked : planet.status === "error" ? t.error : t.borderStrong;
           return div25().absolute().left(50 + 43 * Math.cos(angle)).top(50 + 43 * Math.sin(angle)).size(18).rounded(9).border(1).border_color(borderColor).child(image(planetThumbPath(planet.id)).size(16));
         })
       )
@@ -10610,15 +10634,17 @@ function planetVisual(t, planet, options) {
     const theta = -0.66 + index * 2 * Math.PI / visible.length;
     const diameter = zoom ? 46 : 26;
     const radius = (frame - diameter) / 2;
-    const ready = moon.status === "blocked" || moon.status === "error";
+    const moonWaiting = options.isMoonWaiting ? options.isMoonWaiting(moon) : moon.status === "blocked";
+    const ready = moonWaiting || moon.status === "error";
+    const satelliteColor = moonWaiting ? t.blocked : STATUS_META[moon.status].color(t);
     group.child(
-      div26().id(`satellite-${planet.id}-${moon.id}`).absolute().left(Math.round(radius * (1 + Math.cos(theta)))).top(Math.round(radius * (1 + Math.sin(theta)))).size(diameter).rounded(diameter / 2).bg(t.canvasBg).border(ready ? 2 : 1).border_color(STATUS_META[moon.status].color(t)).cursor_pointer().hover((s) => s.border_color(t.cyan).bg(t.hoverBg)).tooltip(`${moon.label} · ${STATUS_META[moon.status].label}`).on_click((_, cx) => {
+      div26().id(`satellite-${planet.id}-${moon.id}`).absolute().left(Math.round(radius * (1 + Math.cos(theta)))).top(Math.round(radius * (1 + Math.sin(theta)))).size(diameter).rounded(diameter / 2).bg(t.canvasBg).border(ready ? 2 : 1).border_color(satelliteColor).cursor_pointer().hover((s) => s.border_color(t.cyan).bg(t.hoverBg)).tooltip(`${moon.label} · ${STATUS_META[moon.status].label}`).on_click((_, cx) => {
         cx.stop_propagation();
         options.onSelectMoon?.(moon.id, cx);
       }).child(image2(planetThumbPath(moon.id)).size(diameter - (ready ? 4 : 2))).when(
         ready,
         (el) => el.child(
-          div26().absolute().right(-4).top(-4).size(14).rounded(7).bg(STATUS_META[moon.status].color(t)).text_color(t.canvasBg).flex().items_center().justify_center().text_size(11).font_bold().child("!")
+          div26().absolute().right(-4).top(-4).size(14).rounded(7).bg(satelliteColor).text_color(t.canvasBg).flex().items_center().justify_center().text_size(11).font_bold().child("!")
         )
       )
     );
@@ -10645,7 +10671,7 @@ function renderPlanetScale(props2) {
     return v_flex24().size_full().items_center().justify_center().child(div27().text_size(14).text_color(t.textMuted).child("No planet selected."));
   }
   const moons = index.moonsByParent.get(planet.id) ?? [];
-  const blockedMoons = moons.filter((m) => m.status === "blocked");
+  const blockedMoons = blockedHelpersBelow(planet.id, index);
   const parent = planet.parentId !== null ? index.bodyById.get(planet.parentId) ?? null : null;
   const softwareSubtitle = planet.account ? `${formatSoftwareLine(planet)} · ${planet.account}` : formatSoftwareLine(planet);
   return v_flex24().w_full().flex_1().min_h(0).overflow_y_scrollbar().items_center().p(24).gap(18).child(
@@ -10661,6 +10687,7 @@ function renderPlanetScale(props2) {
       reducedMotion,
       moons,
       blockedMoons,
+      isMoonWaiting: (moon) => hasWaitingInSubtree(moon, index),
       totalMoons: moons.length,
       onSelectMoon: (moonId, cx) => handlers.onZoomPlanet(moonId, cx)
     })
@@ -10679,7 +10706,7 @@ function renderPlanetScale(props2) {
       ).child(
         h_flex26().gap(10).flex_wrap().justify_center().children(
           moons.map(
-            (m) => h_flex26().id(`orbit-moon-${m.id}`).px(10).py(6).gap(8).items_center().bg(t.panelDenseBg).border(1).border_color(m.status === "blocked" ? t.blocked : t.hairline).cursor_pointer().hover((s) => s.border_color(t.cyan)).on_click((_e, cx) => handlers.onZoomPlanet(m.id, cx)).child(
+            (m) => h_flex26().id(`orbit-moon-${m.id}`).px(10).py(6).gap(8).items_center().bg(t.panelDenseBg).border(1).border_color(hasWaitingInSubtree(m, index) ? t.blocked : t.hairline).cursor_pointer().hover((s) => s.border_color(t.cyan)).on_click((_e, cx) => handlers.onZoomPlanet(m.id, cx)).child(
               div27().text_size(12.5).font_semibold().text_color(t.text).child(bodyLabel(m))
             ).child(
               statusBadge(t, m.status, {
@@ -10844,7 +10871,7 @@ function renderSystemScale(props2) {
   const assignedPeers = peers.filter((p) => p.cardNumber !== null && p.factoryId !== null);
   const selectedBodyId = selection.kind === "body" ? selection.bodyId : null;
   const showAllPeers = props2.expandedLists?.has("system-peers") === true;
-  const { shown: visiblePeers, remainder: hiddenPeers } = showAllPeers ? { shown: peers, remainder: 0 } : sampleBodiesWithCap(peers, MAX_SYSTEM_PEERS, selectedBodyId);
+  const { shown: visiblePeers, remainder: hiddenPeers } = showAllPeers ? { shown: peers, remainder: 0 } : sampleBodiesWithCap(peers, MAX_SYSTEM_PEERS, selectedBodyId, index);
   const shuttleByPeerIdx = /* @__PURE__ */ new Map();
   for (let idx = 0; idx < visiblePeers.length - 1; idx += 1) {
     const peer = visiblePeers[idx];
@@ -10876,7 +10903,7 @@ function renderSystemScale(props2) {
           wrappedPeers.slice(0, 3).map((peer) => {
             const isSel = selection.kind === "body" && selection.bodyId === peer.id;
             return div29().id(`system-below-jump-${peer.id}`).px(7).py(2).bg(isSel ? t.cyanFill : t.cardBg).border(1).border_color(
-              isSel ? t.cyan : peer.status === "blocked" ? t.blocked : t.hairline
+              isSel ? t.cyan : hasWaitingInSubtree(peer, index) ? t.blocked : t.hairline
             ).text_size(11).text_color(isSel ? t.cyan : t.link).cursor_pointer().hover((s) => s.border_color(t.cyan).bg(t.hoverBg)).on_click((_e, cx) => {
               cx.stop_propagation();
               handlers.onSelectPlanet(peer.id, cx);
@@ -10895,7 +10922,8 @@ function renderSystemScale(props2) {
       visiblePeers.length > 0 ? [
         ...visiblePeers.map((peer, idx) => {
           const moons = index.moonsByParent.get(peer.id) ?? [];
-          const blockedMoons = moons.filter((m) => m.status === "blocked");
+          const blockedMoons = blockedHelpersBelow(peer.id, index);
+          const hasWaiting = hasWaitingInSubtree(peer, index);
           const selected = selection.kind === "body" && selection.bodyId === peer.id;
           const shuttleBetween = shuttleByPeerIdx.get(idx);
           const card = renderPeerColumn(t, peer, {
@@ -10907,6 +10935,8 @@ function renderSystemScale(props2) {
             reducedMotion,
             moons,
             blockedMoons,
+            hasWaiting,
+            isMoonWaiting: (moon) => hasWaitingInSubtree(moon, index),
             nowMs,
             handlers
           });
@@ -10995,8 +11025,8 @@ function renderDirectories(t, peers, handlers) {
   );
 }
 function renderPeerColumn(t, planet, opts) {
-  const opacity = scanEmphasis(opts.scan, planet, opts.blockedMoons.length > 0);
-  const borderColor = opts.selected ? t.cyan : planet.status === "blocked" ? t.blocked : planet.status === "error" ? t.error : t.transparent;
+  const opacity = scanEmphasis(opts.scan, planet, opts.hasWaiting);
+  const borderColor = opts.selected ? t.cyan : opts.hasWaiting ? t.blocked : planet.status === "error" ? t.error : t.transparent;
   const cardText = planetCardPresentation(planet);
   const blockedSuffix = planet.status === "blocked" && planet.sinceMs !== null ? opts.compactCard ? formatShortAge(planet.sinceMs, opts.nowMs, planet.sinceSource) ?? formatAgeLabel(planet.sinceMs, opts.nowMs, planet.sinceSource) : formatAgeLabel(planet.sinceMs, opts.nowMs, planet.sinceSource) : null;
   return v_flex26().id(`peer-col-${planet.id}`).w(opts.cardWidth).bg(opts.selected ? t.scrimPlanetSelected : t.scrimSoft).border(1).border_color(borderColor).p(opts.compactCard ? 10 : 12).gap(opts.compactCard ? 7 : 10).items_center().cursor_pointer().opacity(opacity).hover((s) => s.border_color(t.cyan).bg(t.panelDenseBg)).on_click((e, cx) => {
@@ -11037,6 +11067,7 @@ function renderPeerColumn(t, planet, opts) {
       reducedMotion: opts.reducedMotion,
       moons: opts.moons,
       blockedMoons: opts.blockedMoons,
+      isMoonWaiting: opts.isMoonWaiting,
       totalMoons: opts.moons.length,
       onSelectMoon: (moonId, cx) => opts.handlers.onSelectPlanet(moonId, cx)
     })

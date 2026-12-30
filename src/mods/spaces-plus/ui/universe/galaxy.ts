@@ -8,7 +8,11 @@ import {
   formatCountNoun,
   formatMachineSummary,
 } from '../../model/format.ts';
-import { sampleBodiesWithCap, sampleWithPriority } from '../../model/select.ts';
+import {
+  hasWaitingInSubtree,
+  sampleBodiesWithCap,
+  sampleWithPriority,
+} from '../../model/select.ts';
 import type { Body, Machine, System } from '../../model/types.ts';
 import { metricPill, statusBadge } from '../parts/badge.ts';
 import type { UiTokens } from '../theme.ts';
@@ -339,7 +343,7 @@ function renderSystemSummaryCard(props: UniverseCanvasProps, sys: System): Nativ
   const zoom = (cx: Context) => handlers.onZoomSystem(sys.id, cx);
   const peers = index.peersBySystem.get(sys.id) ?? [];
   const selectedBodyId = selection.kind === 'body' ? selection.bodyId : null;
-  const { shown: orbitSample } = sampleBodiesWithCap(peers, 9, selectedBodyId);
+  const { shown: orbitSample } = sampleBodiesWithCap(peers, 9, selectedBodyId, index);
   return v_flex()
     .id(`system-card-${sys.id}`)
     .w(264)
@@ -386,12 +390,11 @@ function renderSystemSummaryCard(props: UniverseCanvasProps, sys: System): Nativ
             .children(
               orbitSample.map((planet, i) => {
                 const angle = (i * 2 * Math.PI) / orbitSample.length - 0.64;
-                const borderColor =
-                  planet.status === 'blocked'
-                    ? t.blocked
-                    : planet.status === 'error'
-                      ? t.error
-                      : t.borderStrong;
+                const borderColor = hasWaitingInSubtree(planet, index)
+                  ? t.blocked
+                  : planet.status === 'error'
+                    ? t.error
+                    : t.borderStrong;
                 return div()
                   .absolute()
                   .left(50 + 43 * Math.cos(angle))

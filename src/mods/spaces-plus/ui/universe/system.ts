@@ -8,7 +8,12 @@ import {
   planetCardPresentation,
 } from '../../model/format.ts';
 import { computeSystemPeerLayout } from '../../model/geometry.ts';
-import { sampleBodiesWithCap, scanEmphasis } from '../../model/select.ts';
+import {
+  blockedHelpersBelow,
+  hasWaitingInSubtree,
+  sampleBodiesWithCap,
+  scanEmphasis,
+} from '../../model/select.ts';
 import type { Body, ScanMode } from '../../model/types.ts';
 import { renderShuttleLink, renderSystemDemoDock } from '../demo/dock.ts';
 import { contextMeter, statusBadge } from '../parts/badge.ts';
@@ -47,7 +52,7 @@ export function renderSystemScale(props: UniverseCanvasProps): NativeElement {
 
   const { shown: visiblePeers, remainder: hiddenPeers } = showAllPeers
     ? { shown: peers, remainder: 0 }
-    : sampleBodiesWithCap(peers, MAX_SYSTEM_PEERS, selectedBodyId);
+    : sampleBodiesWithCap(peers, MAX_SYSTEM_PEERS, selectedBodyId, index);
 
   const shuttleByPeerIdx = new Map<number, (typeof sysExchanges)[number]>();
   for (let idx = 0; idx < visiblePeers.length - 1; idx += 1) {
@@ -121,7 +126,7 @@ export function renderSystemScale(props: UniverseCanvasProps): NativeElement {
                       .bg(isSel ? t.cyanFill : t.cardBg)
                       .border(1)
                       .border_color(
-                        isSel ? t.cyan : peer.status === 'blocked' ? t.blocked : t.hairline,
+                        isSel ? t.cyan : hasWaitingInSubtree(peer, index) ? t.blocked : t.hairline,
                       )
                       .text_size(11)
                       .text_color(isSel ? t.cyan : t.link)
@@ -161,7 +166,8 @@ export function renderSystemScale(props: UniverseCanvasProps): NativeElement {
               ? [
                   ...visiblePeers.map((peer, idx) => {
                     const moons = index.moonsByParent.get(peer.id) ?? [];
-                    const blockedMoons = moons.filter((m) => m.status === 'blocked');
+                    const blockedMoons = blockedHelpersBelow(peer.id, index);
+                    const hasWaiting = hasWaitingInSubtree(peer, index);
                     const selected = selection.kind === 'body' && selection.bodyId === peer.id;
                     const shuttleBetween = shuttleByPeerIdx.get(idx);
                     const card = renderPeerColumn(t, peer, {
@@ -173,6 +179,8 @@ export function renderSystemScale(props: UniverseCanvasProps): NativeElement {
                       reducedMotion,
                       moons,
                       blockedMoons,
+                      hasWaiting,
+                      isMoonWaiting: (moon) => hasWaitingInSubtree(moon, index),
                       nowMs,
                       handlers,
                     });
@@ -383,14 +391,16 @@ function renderPeerColumn(
     cardWidth: number;
     compactCard: boolean;
     blockedMoons: readonly Body[];
+    hasWaiting: boolean;
+    isMoonWaiting: (moon: Body) => boolean;
     nowMs: number;
     handlers: UniverseViewHandlers;
   },
 ): NativeElement {
-  const opacity = scanEmphasis(opts.scan, planet, opts.blockedMoons.length > 0);
+  const opacity = scanEmphasis(opts.scan, planet, opts.hasWaiting);
   const borderColor = opts.selected
     ? t.cyan
-    : planet.status === 'blocked'
+    : opts.hasWaiting
       ? t.blocked
       : planet.status === 'error'
         ? t.error
@@ -506,6 +516,7 @@ function renderPeerColumn(
           reducedMotion: opts.reducedMotion,
           moons: opts.moons,
           blockedMoons: opts.blockedMoons,
+          isMoonWaiting: opts.isMoonWaiting,
           totalMoons: opts.moons.length,
           onSelectMoon: (moonId, cx) => opts.handlers.onSelectPlanet(moonId, cx),
         }),
