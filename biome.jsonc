@@ -6,8 +6,8 @@
     "useIgnoreFile": true
   },
   "files": {
-    // types/ is Herdr's, copied as it is.
-    "includes": ["**", "!types"]
+    // types/ is Herdr's, copied as it is; mods/*/mods/ is what scripts/build.ts writes.
+    "includes": ["**", "!types", "!mods/*/mods"]
   },
   "formatter": {
     "enabled": true,

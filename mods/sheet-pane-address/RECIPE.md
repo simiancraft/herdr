@@ -26,8 +26,8 @@ The copied line is `hc terminal <address> ("<title>")`:
 
 ## Built from
 
-- `mods/sheet-pane-address/main.js`: a modified copy of the `sheet-pane` mod from Herdr 0.1.21. It uses the icons of the shipped `pane` and `workspace-chrome` mods.
-- `mods/sheet-pane-address/target.js`: the copied line, as plain functions, tested in `tests/`.
+- `mods/sheet-pane-address/main.js`, compiled from TypeScript (`src/mods/sheet-pane-address/` in the repository; edit it there): a modified copy of the `sheet-pane` mod from Herdr 0.1.21. It uses the icons of the shipped `pane` and `workspace-chrome` mods.
+- The copied line comes from plain functions in `target.ts`, tested in `tests/mods/sheet-pane-address/`.
 - From the `herdr` module: `panes`, `props`, `terminals`, `settings`, `theme`, `home`, `run`, and `hc`. The clipboard is `cx.write_to_clipboard`.
 - **It runs a program:** each click runs `hc server status` (this core's name) and `hc machine ls` (the other machines' names). Neither changes anything. If `hc` can't answer, the address is copied as shown.
 - It reads no files outside its folder and does not reach the network itself.

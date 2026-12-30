@@ -4,3 +4,6 @@
 
 # Copied from Herdr by `bun run types`.
 types/*.d.ts linguist-generated=true
+
+# Built from src/ by `bun run build`: review the source instead.
+mods/*/mods/** linguist-generated=true

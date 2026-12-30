@@ -69,7 +69,7 @@ async function compile(root: string, name: string, entry: string): Promise<Uint8
     // Keeps `/*! ... */` where it stands: the notices a modified file must carry.
     legalComments: 'inline',
     banner: {
-      js: `// Built from TypeScript: edit ${source}, not this file.\n// https://github.com/simiancraft/herdr\n`,
+      js: `// Built from TypeScript: edit ${source}, not this file.\n// https://github.com/simiancraft/herdr`,
     },
     logLevel: 'silent',
   });
@@ -111,7 +111,7 @@ export function compare(root: string, built: Built): Drift {
   for (const name of findSources(root)) {
     for (const file of filesUnder(join(root, outputOf(name)))) {
       const path = `${outputOf(name)}/${file}`;
-      if (!built.has(path) && !HERDR_WRITES.has(file)) drift.leftover.push(path);
+      if (!(built.has(path) || HERDR_WRITES.has(file))) drift.leftover.push(path);
     }
   }
   return drift;
