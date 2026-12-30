@@ -15,12 +15,19 @@ import {
   noop,
   registerBudgetSuite,
   renderActionNoticeBar,
+  renderBottomBar,
   renderFactoryCanvas,
   renderLeftRail,
   routedFactory,
   SHELL_HANDLERS,
+  scaledLists,
   t,
 } from './harness.ts';
+
+const replayEvent0 = scaledLists.snapshot.events[0];
+if (!replayEvent0) {
+  throw new Error('Scaled lists fixture missing expected replay event');
+}
 
 const FACTORY_AND_SHELL_BUDGETS: readonly BudgetRow[] = [
   {
@@ -132,6 +139,38 @@ const FACTORY_AND_SHELL_BUDGETS: readonly BudgetRow[] = [
     ceilingHostCalls: 36,
     virtualViewport: null,
     render: () => renderActionNoticeBar(t, 'This terminal is no longer running.', noop),
+  },
+  {
+    name: 'Shell bottom bar while viewing history (return to live)',
+    scene: 'Bottom bar inspecting a timeline event drawing the return-to-live button',
+    measuredElements: 28,
+    ceilingElements: 31,
+    measuredHostCalls: 233,
+    ceilingHostCalls: 257,
+    virtualViewport: null,
+    render: () =>
+      renderBottomBar({
+        t,
+        snapshot: scaledLists.snapshot,
+        index: scaledLists.index,
+        tab: 'events',
+        scale: 'all',
+        scan: 'activity',
+        machineId: null,
+        systemId: null,
+        planetId: null,
+        factoryId: null,
+        canGoBack: false,
+        isOverlay: false,
+        narrowWindow: false,
+        inspectorOpen: true,
+        factoryBoardConfigured: false,
+        replayEventId: replayEvent0.id,
+        reducedMotion: false,
+        modePresentation: shellModePresentation('live'),
+        nowMs: LIST_NOW_MS,
+        handlers: SHELL_HANDLERS,
+      }),
   },
   {
     name: 'Left rail Factory card (wide)',

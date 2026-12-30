@@ -27,8 +27,9 @@ import {
 const demoSys0 = demoFixture.snapshot.systems[0];
 const demoEx0 = demoFixture.snapshot.exchanges[0];
 const demoWs0 = demoFixture.snapshot.workstations[0];
-if (!(demoSys0 && demoEx0 && demoWs0)) {
-  throw new Error('Demo fixture missing expected system, exchange, or workstation');
+const liveMoon0 = liveFleet.snapshot.bodies.find((b) => b.role === 'moon' && b.parentId !== null);
+if (!(demoSys0 && demoEx0 && demoWs0 && liveMoon0)) {
+  throw new Error('Demo or live fixture missing expected system, exchange, workstation, or moon');
 }
 
 const UNIVERSE_BUDGETS: readonly BudgetRow[] = [
@@ -48,7 +49,7 @@ const UNIVERSE_BUDGETS: readonly BudgetRow[] = [
     scene: 'Local machine zoomed to system cards (system-card-*), full shell + Galaxy canvas',
     measuredElements: 190,
     ceilingElements: 209,
-    measuredHostCalls: 1128,
+    measuredHostCalls: 1125,
     ceilingHostCalls: 1241,
     virtualViewport: null,
     render: () => renderLiveWorkspace('galaxy', null),
@@ -58,7 +59,7 @@ const UNIVERSE_BUDGETS: readonly BudgetRow[] = [
     scene: '4 machines, 12 systems, 48 agents, full shell + System canvas on Space 0',
     measuredElements: 171,
     ceilingElements: 189,
-    measuredHostCalls: 1221,
+    measuredHostCalls: 1230,
     ceilingHostCalls: 1344,
     virtualViewport: null,
     render: () => renderLiveWorkspace('system', liveFleet.snapshot.systems[0]?.id ?? null),
@@ -68,7 +69,7 @@ const UNIVERSE_BUDGETS: readonly BudgetRow[] = [
     scene: 'Space 0 planets reporting contextUsed/contextCapacity under Context scan',
     measuredElements: 201,
     ceilingElements: 222,
-    measuredHostCalls: 1349,
+    measuredHostCalls: 1358,
     ceilingHostCalls: 1484,
     virtualViewport: null,
     render: () =>
@@ -92,11 +93,24 @@ const UNIVERSE_BUDGETS: readonly BudgetRow[] = [
       }),
   },
   {
+    name: 'Zoomed Moon workspace (870x535, jump to parent)',
+    scene: 'Space 0 helper moon zoomed drawing the jump-parent-planet control',
+    measuredElements: 103,
+    ceilingElements: 114,
+    measuredHostCalls: 743,
+    ceilingHostCalls: 818,
+    virtualViewport: null,
+    render: () =>
+      renderLiveWorkspace('planet', liveFleet.snapshot.systems[0]?.id ?? null, {
+        planetId: liveMoon0.id,
+      }),
+  },
+  {
     name: 'Demo dock open (System dock + Exchange & Workstation inspectors)',
     scene: 'Demo System canvas with dock & shuttles plus Exchange and Workstation inspectors',
     measuredElements: 245,
     ceilingElements: 270,
-    measuredHostCalls: 1434,
+    measuredHostCalls: 1443,
     ceilingHostCalls: 1578,
     virtualViewport: null,
     render: () =>

@@ -935,7 +935,16 @@ describe('Universe views call-site pins (Review 9 step 6)', () => {
     expect(drawnCardSatIds).toContain(cardMoon10?.id ?? '');
   });
 
-  test('Polish P1: Galaxy system folder subline and System working directories keep the path end with full-path tooltips', () => {
+  test('Polish P1 & P10: Galaxy system folder subline, System working directories, and Demo workstation dock hand full paths to text_ellipsis_start with full-path tooltips', () => {
+    const hasStartEllipsis = (node: RecordedNode): boolean =>
+      node.calls.some((c) => c.method === 'text_ellipsis_start') &&
+      node.calls.some((c) => c.method === 'overflow_hidden') &&
+      node.calls.some((c) => c.method === 'whitespace_nowrap') &&
+      node.calls.some((c) => c.method === 'min_w' && c.args[0] === 0);
+    const findStartEllipsisWithText = (node: RecordedNode, text: string): boolean =>
+      (hasStartEllipsis(node) && collectText(node).includes(text)) ||
+      node.childNodes.some((c) => findStartEllipsisWithText(c, text));
+
     const longPath = '/home/me/workspace/organization/service-alpha';
     const input: LiveInput = {
       machines: [{ name: null, layout: 'ready' }],
@@ -968,7 +977,8 @@ describe('Universe views call-site pins (Review 9 step 6)', () => {
     );
     const folderSub = findById(galaxyRoot, 'sys-folder-sub-sys:sp-1');
     expect(folderSub).not.toBeNull();
-    expect(collectText(folderSub as RecordedNode)).toEqual(['…/organization/service-alpha']);
+    expect(collectText(folderSub as RecordedNode)).toEqual([longPath]);
+    expect(hasStartEllipsis(folderSub as RecordedNode)).toBe(true);
     expect(folderSub?.tooltipText).toBe(longPath);
 
     const sysRoot = renderSystemScale(
@@ -981,10 +991,10 @@ describe('Universe views call-site pins (Review 9 step 6)', () => {
     );
     const dirCard = findById(sysRoot, 'directory-planet:t1');
     expect(dirCard).not.toBeNull();
-    expect(collectText(dirCard as RecordedNode)).toContain('…/organization/service-alpha');
+    expect(findStartEllipsisWithText(dirCard as RecordedNode, longPath)).toBe(true);
     expect(dirCard?.tooltipText).toBe(longPath);
 
-    // Narrow 2-column Working directories (canvasWidth 540 -> 2x ~250px cards -> ~25-char budget) drops organization
+    // Narrow 2-column Working directories still hands the full path to GPUI's native start ellipsis
     const narrowDirRoot = renderSystemScale(
       makeUniverseProps(snap, {
         scale: 'system',
@@ -996,12 +1006,11 @@ describe('Universe views call-site pins (Review 9 step 6)', () => {
     );
     const narrowDirCard = findById(narrowDirRoot, 'directory-planet:t1');
     expect(narrowDirCard).not.toBeNull();
-    expect(collectText(narrowDirCard as RecordedNode)).toContain('…/service-alpha');
+    expect(findStartEllipsisWithText(narrowDirCard as RecordedNode, longPath)).toBe(true);
     expect(narrowDirCard?.tooltipText).toBe(longPath);
 
-    // Demo workstation dock derives path budget from canvasWidth:
-    // At 650 (canvasWidth 454), R:\Projects\...\review-ledger-build-2026 fits inside 14 chars keeping the end;
-    // at 1600 (canvasWidth 1368), it shows more trailing components. Changed count sits on its own line.
+    // Demo workstation dock hands the full Windows path to text_ellipsis_start at both 650 and 1600,
+    // with changed count on its own line and the full path in the tooltip.
     const winWorktree = 'R:\\Projects\\Navigation\\shared\\worktrees\\review-ledger-build-2026';
     const dockSnap: SpacesPlusSnapshot = {
       ...snap,
@@ -1031,7 +1040,7 @@ describe('Universe views call-site pins (Review 9 step 6)', () => {
     );
     const compactWsCard = findById(compactDockRoot, 'dock-ws-ws-p1');
     expect(compactWsCard).not.toBeNull();
-    expect(collectText(compactWsCard as RecordedNode)).toContain('…er-build-2026');
+    expect(findStartEllipsisWithText(compactWsCard as RecordedNode, winWorktree)).toBe(true);
     expect(collectText(compactWsCard as RecordedNode)).toContain('2 changed');
     expect(compactWsCard?.tooltipText).toBe(winWorktree);
 
@@ -1046,9 +1055,7 @@ describe('Universe views call-site pins (Review 9 step 6)', () => {
     );
     const wideWsCard = findById(wideDockRoot, 'dock-ws-ws-p1');
     expect(wideWsCard).not.toBeNull();
-    expect(collectText(wideWsCard as RecordedNode)).toContain(
-      '…\\shared\\worktrees\\review-ledger-build-2026',
-    );
+    expect(findStartEllipsisWithText(wideWsCard as RecordedNode, winWorktree)).toBe(true);
     expect(wideWsCard?.tooltipText).toBe(winWorktree);
   });
 

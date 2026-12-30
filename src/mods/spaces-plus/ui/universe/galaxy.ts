@@ -10,7 +10,6 @@ import {
   formatSystemWorkingPill,
 } from '../../model/format/fleet.ts';
 import { formatCountNoun } from '../../model/format/grammar.ts';
-import { formatPathEnd, pathCharBudget } from '../../model/format/path.ts';
 import {
   hasWaitingInSubtree,
   isHostOffline,
@@ -22,6 +21,7 @@ import {
 } from '../../model/select/fleet.ts';
 import type { Body, Machine, System } from '../../model/types.ts';
 import { metricPill, statusBadge } from '../parts/badge.ts';
+import { pathLine } from '../parts/chrome.ts';
 import type { UiTokens } from '../theme.ts';
 import type { UniverseCanvasProps, UniverseViewHandlers } from './layout.ts';
 import { drillButton, requestMark, universeScene } from './layout.ts';
@@ -30,7 +30,6 @@ const SYSTEM_CARD_W = 264;
 const SYSTEM_CARD_PAD = 10;
 const SYSTEM_CARD_BORDER = 1;
 const SYSTEM_CARD_SUBLINE_FONT_PX = 12;
-const SYSTEM_CARD_CONTENT_W = SYSTEM_CARD_W - SYSTEM_CARD_PAD * 2 - SYSTEM_CARD_BORDER * 2;
 
 export function renderUniverseScale(props: UniverseCanvasProps): NativeElement {
   const { t, snapshot, index } = props;
@@ -398,21 +397,19 @@ function renderSystemSummaryCard(props: UniverseCanvasProps, sys: System): Nativ
     .child(div().text_size(17).text_color(t.text).truncate().child(sys.name))
     .child(
       (() => {
-        const folderBudget = pathCharBudget(SYSTEM_CARD_CONTENT_W, SYSTEM_CARD_SUBLINE_FONT_PX);
-        const subline =
-          sys.branch ??
-          (sys.folder !== null
-            ? (formatPathEnd(sys.folder, folderBudget) ?? sys.folder)
-            : sys.machineName);
-        const folderTooltip = sys.branch === null && sys.folder !== null ? sys.folder : null;
+        if (sys.branch === null && sys.folder !== null && sys.folder.trim().length > 0) {
+          return pathLine(t, sys.folder.trim(), {
+            id: `sys-folder-sub-${sys.id}`,
+            tooltip: sys.folder,
+            size: SYSTEM_CARD_SUBLINE_FONT_PX,
+            color: t.textMuted,
+          });
+        }
         return div()
-          .when(folderTooltip !== null, (el) =>
-            el.id(`sys-folder-sub-${sys.id}`).tooltip(folderTooltip ?? ''),
-          )
           .text_size(SYSTEM_CARD_SUBLINE_FONT_PX)
           .text_color(t.textMuted)
           .truncate()
-          .child(subline);
+          .child(sys.branch ?? sys.machineName);
       })(),
     )
     .child(

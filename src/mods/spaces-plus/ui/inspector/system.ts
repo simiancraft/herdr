@@ -2,23 +2,15 @@ import { h_flex, v_flex } from 'gpui-base';
 import type { NativeElement } from 'gpui-kit';
 import { div } from 'gpui-kit';
 import { formatUnavailableLine } from '../../model/format/grammar.ts';
-import { formatPathEnd, pathCharBudget } from '../../model/format/path.ts';
 import {
   hasWaitingInSubtree,
   isHostOffline,
   sampleBodiesWithCap,
 } from '../../model/select/fleet.ts';
 import type { System } from '../../model/types.ts';
-import { INSPECTOR_CONTENT_W } from '../layout.ts';
 import { statusBadge } from '../parts/badge.ts';
 import { actionButton } from '../parts/button.ts';
-import {
-  hairlineH,
-  KV_ROW_FONT_PX,
-  kvRow,
-  kvValueWidthPx,
-  sectionEyebrow,
-} from '../parts/chrome.ts';
+import { hairlineH, kvPathRow, kvRow, sectionEyebrow } from '../parts/chrome.ts';
 import type { InspectorProps } from './layout.ts';
 import { inspectorFrame, MAX_INSPECTOR_ROWS } from './layout.ts';
 
@@ -42,13 +34,10 @@ export function renderSystemInspector(props: InspectorProps, sys: System): Nativ
       .gap(6)
       .child(kvRow(t, 'Machine', sys.machineName))
       .when(sys.folder !== null, (el) => {
-        const shortFolder = formatPathEnd(
-          sys.folder,
-          pathCharBudget(kvValueWidthPx(INSPECTOR_CONTENT_W, 'Folder'), KV_ROW_FONT_PX),
-        );
-        return shortFolder !== null
+        const trimmedFolder = sys.folder?.trim() ?? '';
+        return trimmedFolder.length > 0
           ? el.child(
-              kvRow(t, 'Folder', shortFolder, false, {
+              kvPathRow(t, 'Folder', trimmedFolder, {
                 id: `insp-sys-folder-${sys.id}`,
                 tooltip: sys.folder ?? '',
               }),
