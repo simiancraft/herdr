@@ -16,24 +16,33 @@ This proposal describes interactions for review. All workspace and issue example
 
 ## 1 · What belongs where
 
-| Visual object | Meaning | What persists |
+### On-screen glossary
+
+Use the same noun in the map, inspector, filters, empty states, and actions. The Universe view starts at **All**. A typical path reads **All / Machine / System / Planet**. Use actual names after All. The **Agents** view and totals include both planets and moons. Name the selected role in the inspector. When the role is unknown, use **Selection**.
+
+| Label | Meaning | What persists |
 | --- | --- | --- |
 | Universe | All connected machines | Last known positions when a machine drops out |
-| Galaxy | One machine hosting sessions | Machine identity and connection state |
-| Solar system | A named group of work, called a stack here | Its name and arrangement as agents change state |
+| Machine | One host, drawn as a galaxy | Machine identity and connection state |
+| System | A Herdr space on one machine | Its name and arrangement as agents change state |
 | Planet | One agent session | Identity through changes of task, model, and role |
 | Moon | A subordinate agent with a known parent | Its own state, history, and ability to request help |
 | Shuttle | A message with a sender and destination | An inspectable event when history is available |
-| Factory | A repository and operator’s burndown | Its board and blueprint across runs |
-| Station | A state or a collapsed group of states | A stable place on the diagram, even when empty |
-| Work order | A GitHub issue | Its identity across retries, worktrees, and handoffs |
+| Factory | One GitHub project running a workflow | Its board and blueprint across runs |
+| Phase | A collapsible group of stations | Its member stations and combined count |
+| Station | One workflow state | A stable place on the diagram, even when empty |
+| Card | One project item, including an issue, draft, or pull request | Its identity across retries, worktrees, and handoffs |
 | Workstation | A checkout or worktree used for an assignment | Machine, repository, path, branch, and revision |
+
+Preserve titles and status names from GitHub. Use **Recorded station** for the card’s location and **Placed** for the date it entered that station. Use **Waiting** for an agent requesting input. Name a card’s GitHub kind when it changes the action, such as **Open pull request**. Use **Inspecting event** while reading a single observation. Reserve **Replay** for a view that can reconstruct past state.
+
+Use **Unknown** for a missing measurement. A board snapshot alone cannot tell us how often a card retried or how much time it spent waiting. Use **Unavailable** when a station exists in the blueprint and the board has no matching status. Use **Empty** only after a complete read confirms zero cards at a station. **Refreshed** dates the last complete read. **Board updated** dates a change on GitHub.
 
 **Keep three relationships distinct.** An agent belongs somewhere, reports to someone when it has a parent, and may work on an issue. An issue can have children of its own. Creating ten child issues creates zero moons until subordinate agents actually exist. A build process gets a row under its workstation. A terminal running a build doesn’t automatically become a planet.
 
 Use the machine hosting the terminal as its home. A model served elsewhere appears as a service dependency. A pinned moon remains one agent even if it has its own pane. A subagent on a second machine gets a link at its parent and one counted home. If the relationship is unknown, leave it unassigned.
 
-**Mapping to confirm.** Herdr exposes spaces, tabs, panes, and terminals. Its layout language also uses “stack” for a UI container. Use a named working group for the solar system. Start with a space as the candidate grouping, preserve the tab and pane for navigation, and verify with a multi-tab space before committing to that mapping.
+Keep the tab and pane for navigation within a system. A layout stack only arranges the interface. Changing that layout must leave system membership unchanged.
 
 ## 2 · A common frame
 
@@ -57,6 +66,12 @@ Use the machine hosting the terminal as its home. A model served elsewhere appea
 - **Inspector.** A single click selects and opens a translucent overlay. A second, explicit Zoom action changes scale. Back restores the previous camera, selection, filter, and scroll position. On narrow windows, the inspector covers the lower rail and leaves global navigation accessible.
 - **Bottom.** Time controls stay in one place. When the selected task needs a dock, use separate columns of small cards above the timeline.
 
+### Beside the terminal
+
+The optional split gives the focused terminal an initial width of 812 logical pixels. Keep that width steady as the window grows so the map gets the extra room. Let the operator drag the divider. Font and zoom determine the actual column count.
+
+At 640 logical pixels of map width, preserve Back, the current view, the scan control, both alert counts, and the mode switch. Shorten the breadcrumb first. Open the inspector over the right side without squeezing the remaining planets into a sliver. Keep the subject, close control, and action footer visible while the evidence scrolls.
+
 ### Visual grammar
 
 From [Endless Space 2](https://interfaceingame.com/games/endless-space-2/), carry forward the way information sits over a scene. Use original artwork and recognizable desktop interactions.
@@ -74,9 +89,26 @@ Use square corners and hairline rules. Reserve circles for controls, progress, a
 
 Keep selection separate from urgency. A selected blocked agent retains both signals. Give every color a shape or label equivalent. Provide keyboard traversal, visible focus, and a static alternative to motion. Never move a live control under the pointer when a count, title, or queue changes.
 
-## 3 · Universe, Galaxy, and System
+### Color and shape
 
-### Universe and Galaxy | Find the exception
+A selected blocked moon keeps its alert badge and cyan outline. Selecting an urgent card in a family preserves its flag and family bracket. These marks occupy different parts of the card. Use a tinted fill only to reinforce the mark.
+
+| Token | Signal | Visual cue |
+| --- | --- | --- |
+| `selection` | Current selection | Cyan outline |
+| `attention` | A planet or moon needs input | Theme blocked color, warning triangle, and Needs you |
+| `decision` | Board decision | Apricot factory icon and matching counts in the rail and header |
+| `urgent` | Card priority | Rose flag |
+| `discrepancy` | Tracker state conflicts with board placement | Lilac diamond and explanation |
+| `paused` | Confirmed workflow pause | Gray pause bars |
+| `eventInspection` | Reading an event | Periwinkle clock and timestamp |
+| `family` | Related cards | Gold bracket |
+| `link` | Navigable text | Pale blue text with a destination |
+| `kindRefactor` | Refactor card | Mint hollow ring |
+
+## 3 · Universe, Machine, and System
+
+### Universe and Machine | Find the exception
 
 At the widest scale, each machine has a name, connection indicator, working count, and attention count. Inside a galaxy, systems have stable positions. Summarize each with its name, active agents, subordinate count, and recent activity. Keep quiet systems visible. Selecting a machine reveals its systems in place. Zooming into one reveals individual agents.
 
@@ -164,6 +196,22 @@ Keep ordinary Spaces and Agents available. The map adds another route into exist
 
 **Canvas.** Read production from top to bottom. Put the main delivery path in the center, carving and dependencies on one side, and human decisions and recovery on the other. Reserve separate return paths for rework. Keep the production line still as counts change. At fit-to-window scale, group phases and retain branches, totals, and every exception. Expand a phase in place to expose individual stations.
 
+When three columns no longer fit, use a single column with branch selectors for Delivery, Carving, and Decisions and recovery. Keep the other branches’ counts visible. Activating an exit opens its destination even when that requires switching branches. A selected family keeps a visible match count on collapsed phases.
+
+Keep the **Unclassified** count within reach above the diagram. A card with a recorded station and no known kind belongs in its station with an unknown glyph. A card with no recorded station belongs in Unclassified, even if its kind is known. **Decisions** combines Needs decision and Needs human. A parked card stays visible under Parked until it moves.
+
+### Which arrows appear
+
+Arrows describe possible transitions. They show neither traffic volume nor a card’s history. Use the blueprint for transitions and phase order. Within each phase preserve the board’s status order, even when station codes appear out of numerical order. Append blueprint-only stations in blueprint order and mark them unavailable.
+
+1. Resolve direct blueprint edges between distinct stations. Ignore internal routing steps, self-loops, and transitions within a phase for the overview. Count each directed station pair once, regardless of how many events or guards permit it.
+2. Read the delivery phases in workflow order. Draw a forward arrow between each consecutive pair only when a direct edge connects them in that direction. Never bridge a gap.
+3. For each side phase, draw at most one entry from delivery and one return to delivery. Choose each independently. The phase pair with the most distinct directed station pairs wins. Break ties by the earliest delivery phase in workflow order. Omit a direction with no candidates. A return can point back to the same phase that supplied the entry.
+4. This preserves the vertical reading order and shows where each branch connects to the most stations. Keep routes stable across resizes, queue changes, and family selection. Make routes to unavailable stations visibly subdued. Keep other alternatives, including side-to-side routes, available on inspection.
+5. On phase selection, show every distinct outgoing phase destination for that phase. On station selection, use only exits from that station. Show the complete destination and condition list in the inspector, including same-phase exits and internal routing steps. Never draw a line through a card.
+
+For example, three guards from A to B count as one pair. Two different stations feeding B count as two. A phase with five hundred cards follows the same routing rules as one with none.
+
 The following sketch shows selected routes. Solid arrows move the same issue. The dotted arrow creates a relationship to other issues. The production diagram should come from the skill’s versioned statechart. The sketch omits guards, recovery paths, and several lanes.
 
 ```mermaid
@@ -190,10 +238,10 @@ flowchart TD
 
 ### From one glyph to GitHub
 
-1. **Station.** Heading, exact count, packed issue glyphs, and oldest known wait. Small queues show one glyph per issue. Large queues use a bounded sample and an explicit remainder, for example 12 visible and +28. A collapsed phase counts each issue once.
+1. **Station.** Heading, exact count, packed card glyphs, and oldest known placement. A timestamp on the status field records its last update. Rewriting the same value can reset that time. Small queues show one glyph per issue. Large queues use a bounded sample and an explicit remainder, for example 12 visible and +28. A collapsed phase counts each issue once.
 2. **Glyph.** Use shape for kind and a separate marker for urgency. Use ◆ for features, ● for fixes, ▲ for tests, ⬡ for refactors, ▤ for docs, and ○ for unknown kinds. Add a small branch mark for a parent. Prefer meaningful explicit issue types and repository labels, then recognized title prefixes. Explain the source on hover or keyboard focus. Leave conflicts unclassified.
-3. **Select a station.** Open a translucent, searchable lane list. Each row has a kind icon, issue number, title, and any known wait reason. Show the filtered and total counts. Preserve the complete list even when the diagram samples it.
-4. **Select an issue.** Show recorded lane, tracker state, dependency and parent links, responsible seats, worktree, PR, latest evidence, and history as available. Offer **Show family**, **Locate agent**, and **Open on GitHub**. Go to the issue’s actual URL. Back restores the lane and row.
+3. **Select a station.** Open a translucent, searchable list of cards. Each row has a kind icon, issue number, title, and any known wait reason. Show the filtered and total counts. Preserve the complete list even when the diagram samples it.
+4. **Select an issue.** Show recorded lane, tracker state, dependency and parent links, responsible seats, worktree, PR, latest evidence, and history as available. Offer **Show family**, **Locate agent**, and **Open on GitHub**. Go to the issue’s actual URL. Back restores the station and row. While the search field owns focus, typing a number must never change views.
 5. **Show family.** Highlight related glyphs across stations. Dim unrelated work, keep station totals visible, and separate parentage from blocking dependencies. If the parent itself matches, count it separately from its children.
 
 ### Walkthrough B · A synthetic factory
