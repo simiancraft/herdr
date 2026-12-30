@@ -427,12 +427,14 @@ export function renderBodyInspector(props: InspectorProps, planet: Body): Native
               .child(div().flex_none().text_size(12).text_color(t.textMuted).child('Open')),
           ),
         )
-        .when(ws !== null, (el) =>
-          el.child(
+        .when(ws !== null, (el) => {
+          const wsTarget = ws?.branch ?? ws?.path ?? '';
+          return el.child(
             h_flex()
               .id('insp-ws-link')
               .px(8)
               .py(7)
+              .gap(8)
               .justify_between()
               .items_center()
               .bg(t.cardBg)
@@ -443,15 +445,38 @@ export function renderBodyInspector(props: InspectorProps, planet: Body): Native
                 if (ws) handlers.onSelectWorkstation(ws.id, cx);
               })
               .child(
-                div()
-                  .text_size(12.5)
-                  .text_color(t.textMuted)
-                  .truncate()
-                  .child(`Worktree · ${ws?.branch ?? ws?.path ?? ''}`),
+                h_flex()
+                  .flex_1()
+                  .min_w(0)
+                  .items_center()
+                  .gap(4)
+                  .child(
+                    div()
+                      .id('insp-ws-link-prefix')
+                      .flex_none()
+                      .text_size(12.5)
+                      .text_color(t.textMuted)
+                      .child('Worktree ·'),
+                  )
+                  .child(
+                    pathLine(t, wsTarget, {
+                      id: 'insp-ws-link-value',
+                      tooltip: wsTarget,
+                      size: 12.5,
+                      color: t.textMuted,
+                    }),
+                  ),
               )
-              .child(div().flex_none().text_size(12).text_color(t.textMuted).child('Details')),
-          ),
-        )
+              .child(
+                div()
+                  .id('insp-ws-link-action')
+                  .flex_none()
+                  .text_size(12)
+                  .text_color(t.textMuted)
+                  .child('Details'),
+              ),
+          );
+        })
         .children(
           recentExchanges.slice(0, 2).map((ex) => {
             const exAgo = formatAgeAgo(ex.atMs, nowMs);

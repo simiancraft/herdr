@@ -10097,7 +10097,11 @@ var MAX_INSPECTOR_ROWS = 16;
 function inspectorHeader(props2, title, subtitle) {
   const { t, handlers } = props2;
   return h_flex12().w_full().h(64).flex_none().px(16).items_center().justify_between().gap(10).child(
-    v_flex10().flex_1().min_w(0).gap(3).child(div11().text_size(17).font_semibold().text_color(t.text).truncate().child(title)).child(div11().text_size(12).text_color(t.textDim).truncate().child(subtitle))
+    v_flex10().flex_1().min_w(0).gap(3).child(
+      typeof title === "string" ? div11().text_size(17).font_semibold().text_color(t.text).truncate().child(title) : title
+    ).child(
+      typeof subtitle === "string" ? div11().text_size(12).text_color(t.textDim).truncate().child(subtitle) : subtitle
+    )
   ).child(
     h_flex12().id("inspector-close").w(28).h(28).items_center().justify_center().cursor_pointer().tooltip("Close inspector (Esc)").hover((s) => s.bg(t.hoverBg)).on_click((_e, cx) => {
       cx.stop_propagation();
@@ -10167,7 +10171,12 @@ function renderWorkstationInspector(props2, ws) {
   }
   const conflictsLabel = ws.hasConflicts === null ? "Unknown" : ws.hasConflicts ? "Yes" : "None";
   const body = [
-    v_flex12().gap(6).child(kvRow(t, "Machine", ws.machineName)).child(kvRow(t, "Repository", ws.repository)).child(
+    v_flex12().gap(6).child(kvRow(t, "Machine", ws.machineName)).child(
+      kvPathRow(t, "Repository", ws.repository, {
+        id: `insp-ws-repo-${ws.id}`,
+        tooltip: ws.repository
+      })
+    ).child(
       kvPathRow(t, "Path", ws.path, {
         id: `insp-ws-path-${ws.id}`,
         tooltip: ws.path
@@ -10203,7 +10212,17 @@ function renderWorkstationInspector(props2, ws) {
       )
     )
   ];
-  return inspectorFrame(props2, ws.repository, `Workstation · ${ws.branch ?? "detached"}`, body);
+  return inspectorFrame(
+    props2,
+    pathLine(t, ws.repository, {
+      id: `insp-ws-title-${ws.id}`,
+      tooltip: ws.repository,
+      size: 17,
+      color: t.text
+    }).font_semibold(),
+    `Workstation · ${ws.branch ?? "detached"}`,
+    body
+  );
 }
 
 // src/mods/spaces-plus/ui/inspector/attention.ts
@@ -10553,17 +10572,28 @@ function renderBodyInspector(props2, planet) {
             )
           ).child(div15().flex_none().text_size(12).text_color(t.textMuted).child("Open"))
         )
-      ).when(
-        ws !== null,
-        (el) => el.child(
-          h_flex16().id("insp-ws-link").px(8).py(7).justify_between().items_center().bg(t.cardBg).cursor_pointer().hover((s) => s.bg(t.hoverBg)).on_click((_e, cx) => {
+      ).when(ws !== null, (el) => {
+        const wsTarget = ws?.branch ?? ws?.path ?? "";
+        return el.child(
+          h_flex16().id("insp-ws-link").px(8).py(7).gap(8).justify_between().items_center().bg(t.cardBg).cursor_pointer().hover((s) => s.bg(t.hoverBg)).on_click((_e, cx) => {
             cx.stop_propagation();
             if (ws) handlers.onSelectWorkstation(ws.id, cx);
           }).child(
-            div15().text_size(12.5).text_color(t.textMuted).truncate().child(`Worktree · ${ws?.branch ?? ws?.path ?? ""}`)
-          ).child(div15().flex_none().text_size(12).text_color(t.textMuted).child("Details"))
-        )
-      ).children(
+            h_flex16().flex_1().min_w(0).items_center().gap(4).child(
+              div15().id("insp-ws-link-prefix").flex_none().text_size(12.5).text_color(t.textMuted).child("Worktree ·")
+            ).child(
+              pathLine(t, wsTarget, {
+                id: "insp-ws-link-value",
+                tooltip: wsTarget,
+                size: 12.5,
+                color: t.textMuted
+              })
+            )
+          ).child(
+            div15().id("insp-ws-link-action").flex_none().text_size(12).text_color(t.textMuted).child("Details")
+          )
+        );
+      }).children(
         recentExchanges.slice(0, 2).map((ex) => {
           const exAgo = formatAgeAgo(ex.atMs, nowMs);
           return v_flex14().id(`insp-ex-${ex.id}`).px(8).py(7).gap(3).bg(t.cardBg).cursor_pointer().hover((s) => s.bg(t.hoverBg)).on_click((_e, cx) => {
@@ -10790,10 +10820,21 @@ function renderCardInspector(props2, factory, factoryIndex, card, fromStation) {
       }
     })
   );
+  const repoText = formatCardRepository(card);
+  const stationSubtitle = station?.label ?? "Unclassified";
+  const subtitle = h_flex17().w_full().min_w(0).items_center().gap(4).text_size(12).text_color(t.textDim).child(
+    pathLine(t, repoText, {
+      id: `insp-card-repo-${card.id}`,
+      ...card.repository !== null ? { tooltip: repoText } : {},
+      color: t.textDim
+    }).flex_shrink(1)
+  ).child(div16().flex_none().child("·")).child(
+    div16().id(`insp-card-station-sub-${card.id}`).flex_shrink(0).min_w(0).max_w(160).truncate().child(stationSubtitle)
+  );
   return inspectorFrame(
     props2,
     formatCardHeaderTitle(card.number, card.itemType),
-    `${formatCardRepository(card)} · ${station?.label ?? "Unclassified"}`,
+    subtitle,
     body,
     footer,
     { bodyGap: 0 }
@@ -11587,7 +11628,14 @@ function renderFactoryRailCard(t, factories, active, nowMs, handlers) {
         const selected = f.id === active.id;
         return v_flex21().id(`rail-fac-${f.id}`).px(8).py(6).gap(2).when(selected, (el) => el.bg(t.cyanFill).border_l(2).border_color(t.cyan)).when(!selected, (el) => el.border_l(2).border_color(t.transparent)).cursor_pointer().hover((s) => selected ? s.bg(t.cyanFill) : s.bg(t.hoverBg)).on_click((_e, cx) => handlers.onSelectFactory(f.id, cx)).child(
           div24().text_size(12.5).font_semibold().text_color(selected ? t.cyan : t.text).truncate().child(f.name)
-        ).child(div24().text_size(11.5).text_color(t.textDim).truncate().child(f.repository));
+        ).child(
+          pathLine(t, f.repository, {
+            id: `rail-fac-repo-${f.id}`,
+            tooltip: f.repository,
+            size: 11.5,
+            color: t.textDim
+          })
+        );
       })
     )
   ).child(hairlineH(t)).child(
@@ -12338,10 +12386,16 @@ function renderSystemDemoDock(props2) {
         ...visibleWorkstations.map((ws) => {
           const sel = selection.kind === "workstation" && selection.workstationId === ws.id;
           return v_flex25().id(`dock-ws-${ws.id}`).p(8).gap(3).bg(t.panelBg).border(1).border_color(sel ? t.cyan : t.hairline).cursor_pointer().tooltip(ws.path).hover((s) => s.border_color(t.cyan).bg(t.panelDenseBg)).on_click((_e, cx) => handlers.onSelectWorkstation(ws.id, cx)).child(
-            h_flex29().justify_between().text_size(11.5).child(
-              div30().font_semibold().text_color(t.text).truncate().child(ws.repository)
-            ).child(
-              div30().text_color(t.cyanMuted).child(ws.branch ?? "")
+            pathLine(t, ws.repository, {
+              id: `dock-ws-repo-${ws.id}`,
+              tooltip: ws.repository,
+              size: 11.5,
+              color: t.text
+            }).font_semibold()
+          ).when(
+            ws.branch !== null && ws.branch.length > 0,
+            (el) => el.child(
+              div30().id(`dock-ws-branch-${ws.id}`).min_w(0).text_size(11).text_color(t.cyanMuted).truncate().child(ws.branch ?? "")
             )
           ).child(pathLine(t, ws.path, { size: 11.5, color: t.textDim })).when(
             ws.changedFiles !== null,

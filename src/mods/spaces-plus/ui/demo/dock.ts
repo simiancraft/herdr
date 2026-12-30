@@ -216,17 +216,23 @@ export function renderSystemDemoDock(props: SystemDemoDockProps): NativeElement 
                     .hover((s) => s.border_color(t.cyan).bg(t.panelDenseBg))
                     .on_click((_e, cx) => handlers.onSelectWorkstation(ws.id, cx))
                     .child(
-                      h_flex()
-                        .justify_between()
-                        .text_size(11.5)
-                        .child(
-                          div().font_semibold().text_color(t.text).truncate().child(ws.repository),
-                        )
-                        .child(
-                          div()
-                            .text_color(t.cyanMuted)
-                            .child(ws.branch ?? ''),
-                        ),
+                      pathLine(t, ws.repository, {
+                        id: `dock-ws-repo-${ws.id}`,
+                        tooltip: ws.repository,
+                        size: 11.5,
+                        color: t.text,
+                      }).font_semibold(),
+                    )
+                    .when(ws.branch !== null && ws.branch.length > 0, (el) =>
+                      el.child(
+                        div()
+                          .id(`dock-ws-branch-${ws.id}`)
+                          .min_w(0)
+                          .text_size(11)
+                          .text_color(t.cyanMuted)
+                          .truncate()
+                          .child(ws.branch ?? ''),
+                      ),
                     )
                     .child(pathLine(t, ws.path, { size: 11.5, color: t.textDim }))
                     .when(ws.changedFiles !== null, (el) =>

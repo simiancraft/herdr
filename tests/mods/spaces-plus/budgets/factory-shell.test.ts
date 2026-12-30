@@ -177,7 +177,7 @@ const FACTORY_AND_SHELL_BUDGETS: readonly BudgetRow[] = [
     scene: 'Left navigation rail on Factories tab showing multi-board Factory Scope card',
     measuredElements: 58,
     ceilingElements: 64,
-    measuredHostCalls: 306,
+    measuredHostCalls: 311,
     ceilingHostCalls: 337,
     virtualViewport: null,
     render: () =>

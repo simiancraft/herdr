@@ -22,7 +22,7 @@ import type { FactoryIndex } from '../../model/select/snapshot-index.ts';
 import type { Card, Factory, Station } from '../../model/types.ts';
 import { ISSUE_GLYPH_META, KIND_SOURCE_LABEL, TRACKER_STATE_LABEL } from '../meta.ts';
 import { actionButton } from '../parts/button.ts';
-import { hairlineH, kvPathRow, kvRow, sectionEyebrow } from '../parts/chrome.ts';
+import { hairlineH, kvPathRow, kvRow, pathLine, sectionEyebrow } from '../parts/chrome.ts';
 import type { InspectorProps } from './layout.ts';
 import { inspectorFrame } from './layout.ts';
 
@@ -317,10 +317,37 @@ export function renderCardInspector(
       }),
     );
 
+  const repoText = formatCardRepository(card);
+  const stationSubtitle = station?.label ?? 'Unclassified';
+  const subtitle = h_flex()
+    .w_full()
+    .min_w(0)
+    .items_center()
+    .gap(4)
+    .text_size(12)
+    .text_color(t.textDim)
+    .child(
+      pathLine(t, repoText, {
+        id: `insp-card-repo-${card.id}`,
+        ...(card.repository !== null ? { tooltip: repoText } : {}),
+        color: t.textDim,
+      }).flex_shrink(1),
+    )
+    .child(div().flex_none().child('·'))
+    .child(
+      div()
+        .id(`insp-card-station-sub-${card.id}`)
+        .flex_shrink(0)
+        .min_w(0)
+        .max_w(160)
+        .truncate()
+        .child(stationSubtitle),
+    );
+
   return inspectorFrame(
     props,
     formatCardHeaderTitle(card.number, card.itemType),
-    `${formatCardRepository(card)} · ${station?.label ?? 'Unclassified'}`,
+    subtitle,
     body,
     footer,
     { bodyGap: 0 },

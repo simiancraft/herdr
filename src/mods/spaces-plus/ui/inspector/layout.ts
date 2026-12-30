@@ -81,8 +81,8 @@ export interface InspectorProps {
 
 export function inspectorHeader(
   props: InspectorProps,
-  title: string,
-  subtitle: string,
+  title: string | NativeElement,
+  subtitle: string | NativeElement,
 ): NativeElement {
   const { t, handlers } = props;
   return h_flex()
@@ -98,8 +98,16 @@ export function inspectorHeader(
         .flex_1()
         .min_w(0)
         .gap(3)
-        .child(div().text_size(17).font_semibold().text_color(t.text).truncate().child(title))
-        .child(div().text_size(12).text_color(t.textDim).truncate().child(subtitle)),
+        .child(
+          typeof title === 'string'
+            ? div().text_size(17).font_semibold().text_color(t.text).truncate().child(title)
+            : title,
+        )
+        .child(
+          typeof subtitle === 'string'
+            ? div().text_size(12).text_color(t.textDim).truncate().child(subtitle)
+            : subtitle,
+        ),
     )
     .child(
       h_flex()
@@ -121,8 +129,8 @@ export function inspectorHeader(
 
 export function inspectorFrame(
   props: InspectorProps,
-  title: string,
-  subtitle: string,
+  title: string | NativeElement,
+  subtitle: string | NativeElement,
   body: NativeElement[],
   footer?: NativeElement,
   options?: { bodyGap?: number },
