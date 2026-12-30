@@ -1,5 +1,5 @@
 /**
- * Pure unit tests for Order K1b:
+ * Pure unit tests for keyboard mapping, repeat-key gating, Escape ladder, and focus auto-entry:
  * - Table-driven `keyToIntent(key, isHeld, context)` across every key spelling,
  *   held-key suppression, text-field focus guard, canGoBack guard, and prototype keys.
  * - Ordered `resolveEscapeLadder` with one test per rung and priority verification.
@@ -35,7 +35,7 @@ const BASE_CTX: KeyIntentContext = {
   activeTab: 'agents',
 };
 
-describe('Order K1b: pure key map (model/focus/keys.ts)', () => {
+describe('pure key map (model/focus/keys.ts)', () => {
   test('SCOPED_KEY_BINDINGS binds tab, shift-tab, and escape strictly to FOCUS_KEY_CONTEXT', () => {
     expect(SCOPED_KEY_BINDINGS).toEqual([
       { keystroke: 'tab', action: ACTION_FOCUS_NEXT, context: FOCUS_KEY_CONTEXT },
@@ -157,7 +157,7 @@ describe('Order K1b: pure key map (model/focus/keys.ts)', () => {
       { key: 'm', expected: { kind: 'shortcut', target: { kind: 'motion' } } },
       { key: '[', expected: { kind: 'shortcut', target: { kind: 'peer-step', delta: -1 } } },
       { key: ']', expected: { kind: 'shortcut', target: { kind: 'peer-step', delta: 1 } } },
-      // Unknown and Object.prototype names must return none (finding A1)
+      // Unknown and Object.prototype names must return none
       { key: '', expected: { kind: 'none' } },
       { key: 'x', expected: { kind: 'none' } },
       { key: 'tab', expected: { kind: 'none' } },
@@ -185,7 +185,7 @@ describe('Order K1b: pure key map (model/focus/keys.ts)', () => {
     expect(activationKeyToken('down')).toBeNull();
     expect(activationKeyToken('constructor')).toBeNull();
 
-    // Per-key gate blocks repeat downs even when the host reports isHeld === false (W2)
+    // Per-key gate blocks repeat downs even when the host reports isHeld === false
     const spaceHeldCtx: KeyIntentContext = {
       ...BASE_CTX,
       heldActivationKeys: new Set(['space']),
@@ -252,7 +252,7 @@ describe('Order K1b: pure key map (model/focus/keys.ts)', () => {
   });
 });
 
-describe('Order K1b: ordered Escape ladder (resolveEscapeLadder)', () => {
+describe('ordered Escape ladder (resolveEscapeLadder)', () => {
   function makeNav(overrides: Partial<NavState> = {}): NavState {
     return {
       ...createInitialNavState({
@@ -345,7 +345,7 @@ describe('Order K1b: ordered Escape ladder (resolveEscapeLadder)', () => {
   });
 });
 
-describe('Order K1b: reducer auto-entry when no stop is active', () => {
+describe('reducer auto-entry when no stop is active', () => {
   const TABS_AND_ROSTER_PATH: FocusPath = {
     scope: 'shell',
     wrapAtEnds: false,

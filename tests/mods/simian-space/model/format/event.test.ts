@@ -7,11 +7,11 @@ import {
   formatShortTerminalId,
 } from '../../../../../src/mods/simian-space/model/format/event.ts';
 
-describe('Polish P5: formatShortTerminalId and formatEventRowHeader', () => {
-  test('Polish P5: formatShortTerminalId and formatEventRowHeader put short terminal id beside state on compact rows with verbatim title tooltip', () => {
+describe('formatShortTerminalId and formatEventRowHeader', () => {
+  test('formatShortTerminalId and formatEventRowHeader put short terminal id beside state on compact rows with verbatim title tooltip', () => {
     expect(EVENTS_COMPACT_BREAKPOINT_W).toBe(900);
     expect(formatShortTerminalId('t6')).toBe('t6');
-    expect(formatShortTerminalId('t6qd')).toBe('t6qd');
+    expect(formatShortTerminalId('t9ab')).toBe('t9ab');
     expect(formatShortTerminalId('ash/t3')).toBe('t3');
     expect(formatShortTerminalId('  long-workstation-07/t14  ')).toBe('t14');
     expect(formatShortTerminalId('machine/')).toBe('machine/');
@@ -32,9 +32,9 @@ describe('Polish P5: formatShortTerminalId and formatEventRowHeader', () => {
       titleTooltip: sharedEv.title,
     });
 
-    // Compact row with local address -> short terminal id 't6qd'
-    expect(formatEventRowHeader(sharedEv, 't6qd', true)).toEqual({
-      shortTerminalId: 't6qd',
+    // Compact row with local address -> short terminal id 't9ab'
+    expect(formatEventRowHeader(sharedEv, 't9ab', true)).toEqual({
+      shortTerminalId: 't9ab',
       title: sharedEv.title,
       titleTooltip: sharedEv.title,
     });
@@ -75,7 +75,7 @@ describe('Polish P5: formatShortTerminalId and formatEventRowHeader', () => {
     });
   });
 
-  test('G2 & H4: formatEventTitle returns title verbatim; formatEventDisplay requires body, keeps explicit detail verbatim, and formats linked body location when detail is null', () => {
+  test('formatEventTitle returns title verbatim; formatEventDisplay requires body, keeps explicit detail verbatim, and formats linked body location when detail is null', () => {
     expect(formatEventTitle({ title: 'Demo ev · **bold**' })).toBe('Demo ev · **bold**');
     expect(formatEventDisplay({ title: 'Demo ev', detail: 'Explicit note' }, null)).toEqual({
       title: 'Demo ev',

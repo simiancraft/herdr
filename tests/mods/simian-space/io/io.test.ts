@@ -605,8 +605,8 @@ describe('fetchBoardPages', () => {
     ).rejects.toThrow('exceeded the 2-page limit');
   });
 
-  test('M2 completeness: rejects totalCount mismatch, non-array nodes, null node, and missing totalCount', async () => {
-    // E1a: page 2 has nodes: null
+  test('rejects totalCount mismatch, non-array nodes, null node, and missing totalCount', async () => {
+    // Page 2 has nodes: null
     let e1aCall = 0;
     const nullNodesArrayExec: ExecFn = () => {
       e1aCall += 1;
@@ -648,7 +648,7 @@ describe('fetchBoardPages', () => {
       fetchBoardPages(orgTarget, { execFn: nullNodesArrayExec, isChecking: () => false }),
     ).rejects.toThrow('items.nodes is not an array');
 
-    // E1b: single page reports totalCount 250 while returning only 2 items
+    // Single page reports totalCount 250 while returning only 2 items
     const shortBoardExec: ExecFn = () =>
       Promise.resolve({
         code: 0,
@@ -666,7 +666,7 @@ describe('fetchBoardPages', () => {
       fetchBoardPages(orgTarget, { execFn: shortBoardExec, isChecking: () => false }),
     ).rejects.toThrow('received 2 items but GitHub reported totalCount 250');
 
-    // E1c: null element inside items.nodes
+    // Null element inside items.nodes
     const nullNodeEntryExec: ExecFn = () =>
       Promise.resolve({
         code: 0,
@@ -734,8 +734,8 @@ describe('fetchBoardPages', () => {
     ).rejects.toThrow('missing a valid items.totalCount');
   });
 
-  test('S7 pagination guards: rejects hasNextPage without cursor, missing pageInfo, stuck cursor, non-zero exit with JSON stdout, and enforces exact maxPages boundary', async () => {
-    // H06: hasNextPage true with null endCursor must fail
+  test('pagination guards reject hasNextPage without cursor, missing pageInfo, stuck cursor, non-zero exit with JSON stdout, and enforce exact maxPages boundary', async () => {
+    // HasNextPage true with null endCursor must fail
     const noCursorExec: ExecFn = () =>
       Promise.resolve({
         code: 0,
@@ -753,7 +753,7 @@ describe('fetchBoardPages', () => {
       fetchBoardPages(orgTarget, { execFn: noCursorExec, isChecking: () => false }),
     ).rejects.toThrow('hasNextPage without a valid endCursor');
 
-    // H08: missing pageInfo must fail
+    // Missing pageInfo must fail
     const missingPageInfoExec: ExecFn = () =>
       Promise.resolve({
         code: 0,
@@ -774,7 +774,7 @@ describe('fetchBoardPages', () => {
       fetchBoardPages(orgTarget, { execFn: missingPageInfoExec, isChecking: () => false }),
     ).rejects.toThrow('missing valid pageInfo');
 
-    // H04: stuck cursor (same endCursor repeated) must fail
+    // Stuck cursor (same endCursor repeated) must fail
     const stuckCursorExec: ExecFn = () =>
       Promise.resolve({
         code: 0,
@@ -792,7 +792,7 @@ describe('fetchBoardPages', () => {
       fetchBoardPages(orgTarget, { execFn: stuckCursorExec, isChecking: () => false }),
     ).rejects.toThrow('cursor did not advance');
 
-    // H02: non-zero exit code with valid JSON stdout (and no GraphQL errors array) still fails
+    // Non-zero exit code with valid JSON stdout (and no GraphQL errors array) still fails
     const nonZeroJsonExec: ExecFn = () =>
       Promise.resolve({
         code: 1,
@@ -809,7 +809,7 @@ describe('fetchBoardPages', () => {
       fetchBoardPages(orgTarget, { execFn: nonZeroJsonExec, isChecking: () => false }),
     ).rejects.toThrow('GitHub CLI (gh) failed on this machine: unexpected CLI failure');
 
-    // H05: exact maxPages boundary succeeds when the maxPages-th page ends the board
+    // Exact maxPages boundary succeeds when the maxPages-th page ends the board
     let boundaryCalls = 0;
     const exactBoundaryExec: ExecFn = () => {
       boundaryCalls += 1;
@@ -834,7 +834,7 @@ describe('fetchBoardPages', () => {
     });
     expect(exactPages).toHaveLength(2);
 
-    // H15: exit code 127 without "not found" text still reports gh is not installed on that machine
+    // Exit code 127 without "not found" text still reports gh is not installed on that machine
     const exit127Exec: ExecFn = () =>
       Promise.resolve({ code: 127, stdout: '', stderr: 'exec error' });
     await expect(
@@ -845,7 +845,7 @@ describe('fetchBoardPages', () => {
       }),
     ).rejects.toThrow('GitHub CLI (gh) is not installed on machine "vps".');
 
-    // M2 negative totalCount survivor: totalCount < 0 is rejected as incomplete
+    // Negative totalCount is rejected as incomplete
     const negTotalExec: ExecFn = () =>
       Promise.resolve({
         code: 0,
@@ -917,7 +917,7 @@ describe('cache', () => {
     expect(writes[0]?.expected).toBeNull();
 
     expect(await loadCachedFactory(boardUrl, 'desk', deps)).toEqual(entry);
-    // Gap 9: trims surrounding whitespace on machine name when matching cache
+    // Trims surrounding whitespace on machine name when matching cache
     expect(await loadCachedFactory(boardUrl, '  desk  ', deps)).toEqual(entry);
     // Rejects URL mismatch
     expect(
@@ -975,7 +975,7 @@ describe('cache', () => {
     expect(await loadCachedFactory(boardUrl, null, invalidFactory.deps)).toBeNull();
   });
 
-  test('S4 cache & settings edge cases: cut/corrupt readable files overwrite cleanly, unreadable prior files reject on CAS host and name the file to remove/move aside, transient failures name no file remedy', async () => {
+  test('cache and settings edge cases overwrite readable corrupt files, reject unreadable prior files on CAS host with filename remedy, and omit file remedy on transient failures', async () => {
     const boardUrl = 'https://github.com/orgs/example-org/projects/42';
     const freshEntry: CachedFactory = {
       url: boardUrl,
@@ -1042,7 +1042,7 @@ describe('cache', () => {
     const loadedConfig = await loadBoardConfigDetailed(honestCasUnreadableDeps);
     expect(loadedConfig).toEqual({ config: null, unreadable: true });
 
-    // Review 9 step 5 (rows 16, 17, 18): absent, corrupt JSON, and schema-invalid JSON
+    // Absent, corrupt JSON, and schema-invalid JSON
     // board-config.json are NOT unreadable (only a thrown readTextFile sets unreadable: true).
     const absentStore = makeMemoryCache();
     expect(await loadBoardConfigDetailed(absentStore.deps)).toEqual({
@@ -1135,7 +1135,7 @@ describe('cache', () => {
     expect(writes).toHaveLength(0);
   });
 
-  test('S8: cache schema version rejects missing/mismatched versions and corrupt cards, missing fetchedAtMs, bad field types, or empty config URL', async () => {
+  test('cache schema version rejects missing/mismatched versions and corrupt cards, missing fetchedAtMs, bad field types, or empty config URL', async () => {
     const boardUrl = 'https://github.com/orgs/example-org/projects/42';
     const validEntry = {
       version: FACTORY_CACHE_VERSION,
@@ -1169,7 +1169,7 @@ describe('cache', () => {
       ).toBeNull();
     }
 
-    // C06: a single corrupt card alongside valid cards rejects the entire cache (never skips silently)
+    // A single corrupt card alongside valid cards rejects the entire cache (never skips silently)
     const corruptCardEntry = {
       ...validEntry,
       factory: {
@@ -1185,7 +1185,7 @@ describe('cache', () => {
       ),
     ).toBeNull();
 
-    // C16: a corrupt station alongside valid stations rejects the entire cache
+    // A corrupt station alongside valid stations rejects the entire cache
     const corruptStationEntry = {
       ...validEntry,
       factory: {
@@ -1201,7 +1201,7 @@ describe('cache', () => {
       ),
     ).toBeNull();
 
-    // C05: missing or non-finite fetchedAtMs is rejected
+    // Missing or non-finite fetchedAtMs is rejected
     for (const badTime of [undefined, null, '1760000000000']) {
       const payload: Record<string, unknown> = { ...validEntry, fetchedAtMs: badTime };
       if (badTime === undefined) delete payload.fetchedAtMs;
@@ -1214,7 +1214,7 @@ describe('cache', () => {
       ).toBeNull();
     }
 
-    // C04 & C09: invalid field types on Card and Factory are rejected
+    // Invalid field types on Card and Factory are rejected
     const badCardOverrides: Record<string, unknown>[] = [
       { kind: 'not-a-kind' },
       { itemType: 'unknown-type' },
@@ -1264,7 +1264,7 @@ describe('cache', () => {
       ).toBeNull();
     }
 
-    // C07: empty/whitespace config URL and explicit wrong config version rejected; legacy unversioned config still accepted
+    // Empty/whitespace config URL and explicit wrong config version rejected; legacy unversioned config still accepted
     for (const badConfig of [
       { version: BOARD_CONFIG_VERSION, url: '', machine: null },
       { version: BOARD_CONFIG_VERSION, url: '   ', machine: null },
@@ -1286,7 +1286,7 @@ describe('cache', () => {
     ).toEqual({ url: boardUrl, machine: null });
   });
 
-  test('S9: writes compact JSON, refuses to write past the 1 MiB read limit, and formats a visible on-screen notice', async () => {
+  test('writes compact JSON, refuses to write past the 1 MiB read limit, and formats a visible on-screen notice', async () => {
     expect(utf8ByteLength('abc')).toBe(3);
     expect(utf8ByteLength('é')).toBe(2);
     expect(utf8ByteLength('◆')).toBe(3);
@@ -1413,7 +1413,7 @@ describe('io/commands overlay failure ordering', () => {
     });
     expect(events).toEqual(['openOverlay:simian-space-assist-t7:0.9x0.9', 'closeOverlay:ov-2d']);
 
-    // Q1b: when host window viewport_size is known, narrow pane and null pane both size from the window (780x520)
+    // When host window viewport_size is known, narrow pane and null pane both size from the window (780x520)
     const wideWinDeps: CommandDeps = {
       ...okDeps,
       readWindowViewport: () => ({ width: 1600, height: 960 }),
@@ -1431,7 +1431,7 @@ describe('io/commands overlay failure ordering', () => {
     });
     expect(events).toEqual(['openOverlay:simian-space-assist-t7:780x520', 'closeOverlay:ov-2f']);
 
-    // Q1b: checked reader readWindowViewportSize accepts finite positive sizes and rejects all bad inputs
+    // Checked reader readWindowViewportSize accepts finite positive sizes and rejects all bad inputs
     expect(readWindowViewportSize({ viewport_size: () => ({ width: 1600, height: 960 }) })).toEqual(
       { width: 1600, height: 960 },
     );
@@ -1514,7 +1514,7 @@ describe('io/commands overlay failure ordering', () => {
     expect(closedOnFailure).toEqual([]);
   });
 
-  test('Review 9 step 3 (S2): pre-check distinguishes finished, unrecognized/missing state, and not-listed with exact standalone sentences, precheckFailure tag, and zero calls across all four actions', () => {
+  test('pre-check distinguishes finished, unrecognized/missing state, and not-listed with exact standalone sentences, precheckFailure tag, and zero calls across all four actions', () => {
     const calls: string[] = [];
     let terminalReads = 0;
     let agentReads = 0;
@@ -1720,7 +1720,7 @@ describe('io/commands overlay failure ordering', () => {
     ]);
   });
 
-  test('CM1-CM3: closeModOverlay, focusTerminal paneless fallback, pinTerminal, and openExternalUrl enforce guards and report errors', () => {
+  test('closeModOverlay, focusTerminal paneless fallback, pinTerminal, and openExternalUrl enforce guards and report errors', () => {
     const calls: string[] = [];
     const liveT9 = () => [{ address: 't9', state: 'live' }];
     const deps: CommandDeps = {
@@ -1817,7 +1817,7 @@ describe('io/commands overlay failure ordering', () => {
 });
 
 describe('io/herdr reader', () => {
-  test('HE1: isChecking, isWindowVisible, and readHerdrInput normalize and validate Herdr store rows via injected fakes', () => {
+  test('isChecking, isWindowVisible, and readHerdrInput normalize and validate Herdr store rows via injected fakes', () => {
     expect(herdrIsChecking({ checking: () => true })).toBe(true);
     expect(herdrIsChecking({ checking: () => false })).toBe(false);
 
@@ -1867,7 +1867,7 @@ describe('io/herdr reader', () => {
           pinned: true,
           focused: true,
         } as never,
-        // Review 8 step 7 (gap 11): unrecognized non-empty status word stays preserved as 'unknown'
+        // Unrecognized non-empty status word stays preserved as 'unknown'
         {
           address: 't-unknown',
           pane: ' p2 ',
@@ -1996,12 +1996,12 @@ describe('io/herdr reader', () => {
     expect(input.terminals[0]?.address).toBe('t1');
   });
 
-  test('Review 9 step 4 (M1, M5): readHerdrInput and command pre-check agree on missing status, padded addresses, and skip non-string addresses without throwing', () => {
+  test('readHerdrInput and command pre-check agree on missing status, padded addresses, and skip non-string addresses without throwing', () => {
     const rawAgents: readonly unknown[] = [
-      // M1 Case A: missing or undefined status key -> skipped by reader AND refused by pre-check
+      // Case A: missing or undefined status key -> skipped by reader and refused by pre-check
       { address: 't-no-status' },
       { address: 't-undef-status', status: undefined },
-      // M1 Case B: padded address -> trimmed by BOTH reader and pre-check
+      // Case B: padded address -> trimmed by both reader and pre-check
       {
         address: '  t9  ',
         pane: 'p9',
@@ -2017,7 +2017,7 @@ describe('io/herdr reader', () => {
         pinned: false,
         focused: false,
       },
-      // M5: non-string or blank address -> skipped cleanly without throwing in buildLiveSnapshot
+      // Non-string or blank address -> skipped cleanly without throwing in buildLiveSnapshot
       { address: 7, status: 'working' },
       { address: null, status: 'working' },
       { address: '   ', status: 'working' },
@@ -2087,7 +2087,7 @@ describe('io/herdr reader', () => {
   });
 });
 
-describe('H13b: factory cache version 4, blueprintVersion check, and derived cache-shape digest guard', () => {
+describe('factory cache version 4, blueprintVersion check, and derived cache-shape digest guard', () => {
   const BOARD_URL = 'https://github.com/orgs/example-org/projects/42';
   const FIXED_NOW = 1_760_000_000_000;
 
@@ -2174,7 +2174,7 @@ describe('H13b: factory cache version 4, blueprintVersion check, and derived cac
     };
   }
 
-  test('H13b (item 1): FACTORY_CACHE_VERSION is 4; version 3 entry with old Panel decision role and "Dead letters" heading is refused and triggers fresh load', async () => {
+  test('FACTORY_CACHE_VERSION is 4; version 3 entry with old Panel decision role and "Dead letters" heading is refused and triggers fresh load', async () => {
     expect(FACTORY_CACHE_VERSION).toBe(4);
     const freshFactory = buildFactorySnapshot(
       [makeFixedBoardPage()],
@@ -2249,7 +2249,7 @@ describe('H13b: factory cache version 4, blueprintVersion check, and derived cac
     expect(rewritten.version).toBe(4);
   });
 
-  test('H13b (item 2): loadCachedFactory refuses a version 4 cache entry whose blueprintVersion does not match the current blueprint digest', async () => {
+  test('loadCachedFactory refuses a version 4 cache entry whose blueprintVersion does not match the current blueprint digest', async () => {
     const freshFactory = buildFactorySnapshot(
       [makeFixedBoardPage()],
       BURNDOWN_BLUEPRINT,
@@ -2289,7 +2289,7 @@ describe('H13b: factory cache version 4, blueprintVersion check, and derived cac
     }
   });
 
-  test('H13b (item 3): derived factory cache-shape digest guard fails whenever cached output changes without raising FACTORY_CACHE_VERSION', async () => {
+  test('derived factory cache-shape digest guard fails whenever cached output changes without raising FACTORY_CACHE_VERSION', async () => {
     const RECORDED_CACHE_SHAPE = {
       cacheVersion: 4,
       digest: '5df67c493e56d35917d2e8c882cb7f079ae2b4e79a2644a895dcbe436eb8e307',

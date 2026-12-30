@@ -27,9 +27,9 @@ describe('messageLine', () => {
   });
 });
 
-describe('Review 9 step 1: cleanPreviewBold and view-text selectors (requests, inspectors, events verbatim)', () => {
+describe('cleanPreviewBold and view-text selectors (requests, inspectors, and events verbatim)', () => {
   test('cleanPreviewBold strips only word-boundary bold markers and leaves globs, quotes, backticks, headings, and unpaired markers untouched', () => {
-    // MF1 glob sentences stay verbatim
+    // Glob sentences stay verbatim
     expect(cleanPreviewBold('Approve write to src/**/index.ts and src/**/types.ts?')).toBe(
       'Approve write to src/**/index.ts and src/**/types.ts?',
     );
@@ -90,7 +90,7 @@ describe('Review 9 step 1: cleanPreviewBold and view-text selectors (requests, i
     expect(cleanPreviewBold('2*3 and *italic* and _under_')).toBe('2*3 and *italic* and _under_');
     expect(cleanPreviewBold('')).toBe('');
 
-    // M4: an earlier invalid opener does not disable cleaning of a later valid bold span
+    // An earlier invalid opener does not disable cleaning of a later valid bold span
     expect(cleanPreviewBold('**a ** b **real bold**')).toBe('**a ** b real bold');
 
     // Idempotent
@@ -119,7 +119,7 @@ describe('Review 9 step 1: cleanPreviewBold and view-text selectors (requests, i
       '**Guard false positives.** When',
     );
 
-    // Planet card task (P7 / D2): blockedRequest verbatim; non-request currentTask/lastAction cleans bold only;
+    // Planet card task: blockedRequest verbatim; non-request currentTask/lastAction cleans bold only;
     // blank waiting planet uses shared 'No message reported' (quiet); non-waiting uses 'No task reported' (quiet)
     expect(NO_MESSAGE_REPORTED).toBe('No message reported');
     expect(NO_TASK_REPORTED).toBe('No task reported');
@@ -181,7 +181,7 @@ describe('Review 9 step 1: cleanPreviewBold and view-text selectors (requests, i
         lastAction: ' \t ',
       }),
     ).toEqual({ text: 'No task reported', quiet: true });
-    // D2: Waiting on a person with request, task, and lastAction all blank reads 'No message reported' (quiet)
+    // Waiting on a person with request, task, and lastAction all blank reads 'No message reported' (quiet)
     expect(
       formatPlanetCardTask({
         status: 'blocked',
@@ -237,7 +237,7 @@ describe('Review 9 step 1: cleanPreviewBold and view-text selectors (requests, i
       }),
     ).toEqual({ text: 'Title: **Lead** # 2 reviewer', muted: true });
 
-    // MF2: Event title and detail come back verbatim (never cleaned)
+    // Event title and detail come back verbatim (never cleaned)
     expect(
       formatEventDisplay(
         {

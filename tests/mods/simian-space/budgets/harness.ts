@@ -6,7 +6,7 @@
  *   updated in the same commit, so every commit that changes a view's draw cost shows it as a
  *   one-line diff a reviewer reads.
  * - `ceiling`: hard limit written as a literal (`ceil(measured * 1.1)`). It does not move when
- *   `measured` moves. Raising a ceiling is the architect's decision and never part of a feature
+ *   `measured` moves. Raising a ceiling requires an explicit budget review and is never part of a routine feature
  *   commit.
  */
 
@@ -841,7 +841,7 @@ export function registerBudgetSuite(title: string, rows: readonly BudgetRow[]): 
         // Ledger: exact match catches any silent growth or dropped when() branch
         expect(elements).toBe(row.measuredElements);
         expect(hostCalls).toBe(row.measuredHostCalls);
-        // Hard ceiling: +10% limit raised only by architect decision
+        // Hard ceiling: +10% limit raised only on explicit budget review
         expect(elements).toBeLessThanOrEqual(row.ceilingElements);
         expect(hostCalls).toBeLessThanOrEqual(row.ceilingHostCalls);
       });

@@ -106,12 +106,12 @@ function mountAndSelectLead() {
   return { view, cx, root };
 }
 
-describe('SimianSpace main.ts call-site pins (Review 9 step 6)', () => {
+describe('SimianSpace main.ts integration behavior', () => {
   afterEach(() => {
     resetHerdrMock();
   });
 
-  test('U9: Assist uses 0.9 window share before first on_size_change and measured viewport size after', () => {
+  test('Assist uses 0.9 window share before first on_size_change and measured viewport size after', () => {
     seedLiveLead('live');
     const openedSpecs: Array<{ width?: number; height?: number }> = [];
     herdrMock.openOverlay = (spec) => {
@@ -145,7 +145,7 @@ describe('SimianSpace main.ts call-site pins (Review 9 step 6)', () => {
     }
   });
 
-  test('U10: standalone pre-check notice renders without action prefix while ordinary host errors keep action prefix', () => {
+  test('standalone pre-check notice renders without action prefix while ordinary host errors keep action prefix', () => {
     seedLiveLead('live');
     const { view, cx, root } = mountAndSelectLead();
     try {
@@ -184,7 +184,7 @@ describe('SimianSpace main.ts call-site pins (Review 9 step 6)', () => {
     }
   });
 
-  test('U20: Pin records and renders the standalone pre-check notice when the terminal is no longer running', () => {
+  test('Pin records and renders the standalone pre-check notice when the terminal is no longer running', () => {
     seedLiveLead('live');
     const { view, cx, root } = mountAndSelectLead();
     try {
@@ -205,7 +205,7 @@ describe('SimianSpace main.ts call-site pins (Review 9 step 6)', () => {
     }
   });
 
-  test('P3 draw test: Back button closes Agents and Events row inspectors first, keeping the list mounted, before returning to Universe', () => {
+  test('Back button closes Agents and Events row inspectors first, keeping the list mounted, before returning to Universe', () => {
     seedLiveLead('live');
     const cx = makeFakeContext();
     const view = new SimianSpace();
@@ -232,7 +232,7 @@ describe('SimianSpace main.ts call-site pins (Review 9 step 6)', () => {
       // 2. Events tab: Universe -> Events -> select event row -> #top-back closes event inspector keeping #events-list -> #top-back returns to Universe
       findById(root, 'nav-events')?.onClick?.({ click_count: 1 }, cx);
       root = view.render();
-      // P5: wide Events omits compact #ev-term; narrow 650x535 passes canvasWidth < 900 and shows it
+      // Wide Events omits compact #ev-term; narrow 650x535 passes canvasWidth < 900 and shows it
       expect(findById(root, 'ev-term-live-ev-planet:t1')).toBeNull();
       root.onSizeChange?.({ width: 650, height: 535 }, cx);
       root = view.render();
@@ -258,7 +258,7 @@ describe('SimianSpace main.ts call-site pins (Review 9 step 6)', () => {
     }
   });
 
-  test('P2 & P3 draw test: Back from an inspected Needs you request restores scroll to the anchored address (including new arrival and cleared fallbacks), then closes Needs you', () => {
+  test('Back from an inspected Needs you request restores scroll to the anchored address (including new arrival and cleared fallbacks), then closes Needs you', () => {
     const makeBlockedTerminals = (specs: Array<{ addr: string; ageSec: number }>) =>
       specs.map(({ addr, ageSec }) => ({
         address: addr,
@@ -324,7 +324,7 @@ describe('SimianSpace main.ts call-site pins (Review 9 step 6)', () => {
       expect(findById(root, 'act-peek')).not.toBeNull();
 
       // Case 1: A new oldest request t0 arrives while inspecting -> t2 shifts from index 1 to index 2,
-      // and with saved visibleSpan 1 (t2..t3 visible), A2 reveals t3 (index 3 -> direct child index 4)
+      // and with saved visibleSpan 1 (t2..t3 visible), restore reveals t3 (index 3 -> direct child index 4)
       herdrMock.terminals = () =>
         makeBlockedTerminals([
           { addr: 't0', ageSec: 500 },
@@ -359,7 +359,7 @@ describe('SimianSpace main.ts call-site pins (Review 9 step 6)', () => {
       root = view.render();
       expect(scrollMock.inspectorScrollToCalls).toEqual([4]);
 
-      // Case 3 (A2 Codex 1600 measured case): 12 requests, offset 1169, content 1976, viewport 807,
+      // Case 3 (wide 1600px viewport): 12 requests, offset 1169, content 1976, viewport 807,
       // inspect 10th -> Back reveals child 12 (request 12, last child), NOT 8
       herdrMock.terminals = () =>
         makeBlockedTerminals(
@@ -379,7 +379,7 @@ describe('SimianSpace main.ts call-site pins (Review 9 step 6)', () => {
       root = view.render();
       expect(scrollMock.inspectorScrollToCalls).toEqual([12]);
 
-      // Case 4 (A2 Codex expanded-20 at-end case): expand 20 requests, inspect 18th at end ->
+      // Case 4 (wide viewport expanded to 20 at end): expand 20 requests, inspect 18th at end ->
       // Back stays expanded and reveals child 21 (Show top 12 button at the very end)
       herdrMock.terminals = () =>
         makeBlockedTerminals(
@@ -403,7 +403,7 @@ describe('SimianSpace main.ts call-site pins (Review 9 step 6)', () => {
       expect(findById(root, 'needs-show-less')).not.toBeNull();
       expect(scrollMock.inspectorScrollToCalls).toEqual([21]);
 
-      // Second Back closes Needs you inspector, staying on Agents tab (P3)
+      // Second Back closes Needs you inspector, staying on Agents tab
       findById(root, 'top-back')?.onClick?.({ click_count: 1 }, cx);
       root = view.render();
       expect(findById(root, 'needs-inspect-att:planet:t3')).toBeNull();
@@ -419,7 +419,7 @@ describe('SimianSpace main.ts call-site pins (Review 9 step 6)', () => {
     }
   });
 
-  test('N8 & N9: with an empty history on Agents tab, Back button and Backspace activate while a row inspector is open and close it', () => {
+  test('with an empty history on Agents tab, Back button and Backspace activate while a row inspector is open and close it', () => {
     seedLiveLead('live');
     herdrMock.props = () => ({ overlay: 'ov-test', tab: 'agents' });
     const cx = makeFakeContext();
@@ -433,7 +433,7 @@ describe('SimianSpace main.ts call-site pins (Review 9 step 6)', () => {
       expect(backDisabled?.onClick).toBeNull();
       expect(lastCallArg(backDisabled as RecordedNode, 'opacity')).toBe(0.4);
 
-      // Select row in Agents (history is still empty) -> Back button becomes enabled (N8)
+      // Select row in Agents (history is still empty) -> Back button becomes enabled
       findById(root, 'agents-list')?.onItemClick?.('planet:t1', cx);
       root = view.render();
       expect(findById(root, 'act-peek')).not.toBeNull();
@@ -448,7 +448,7 @@ describe('SimianSpace main.ts call-site pins (Review 9 step 6)', () => {
       expect(findById(root, 'agents-list')).not.toBeNull();
       expect(findById(root, 'top-back')?.onClick).toBeNull();
 
-      // Re-open row inspector with empty history -> Backspace closes it (N9)
+      // Re-open row inspector with empty history -> Backspace closes it
       findById(root, 'agents-list')?.onItemClick?.('planet:t1', cx);
       root = view.render();
       expect(findById(root, 'act-peek')).not.toBeNull();
@@ -462,7 +462,7 @@ describe('SimianSpace main.ts call-site pins (Review 9 step 6)', () => {
     }
   });
 
-  test('F2 main.ts wiring: paged Station Inspector exits step via Next/Prev and wheel, and reset when changing station', () => {
+  test('paged Station Inspector exits step via Next/Prev and wheel and reset when changing station', () => {
     herdrMock.props = () => ({ overlay: 'ov-test', tab: 'factories', demo: true });
     const cx = makeFakeContext();
     const view = new SimianSpace();
@@ -523,7 +523,7 @@ describe('SimianSpace main.ts call-site pins (Review 9 step 6)', () => {
     }
   });
 
-  test('Q1b: Assist sizes from globalThis.window.viewport_size() when available even in a narrow 400px pane or before first resize', () => {
+  test('Assist sizes from globalThis.window.viewport_size() when available even in a narrow 400px pane or before first resize', () => {
     seedLiveLead('live');
     const openedSpecs: Array<{ width?: number; height?: number }> = [];
     herdrMock.openOverlay = (spec) => {
@@ -558,7 +558,7 @@ describe('SimianSpace main.ts call-site pins (Review 9 step 6)', () => {
     }
   });
 
-  test('D1c: hidden clock ticks advance nowMs without redrawing or starting board auto-refresh, and ages stay current on return', async () => {
+  test('hidden clock ticks advance nowMs without redrawing or starting board auto-refresh, and ages stay current on return', async () => {
     const origDateNow = Date.now;
     let fakeNow = NOW;
     Date.now = () => fakeNow;
@@ -673,7 +673,7 @@ describe('SimianSpace main.ts call-site pins (Review 9 step 6)', () => {
     }
   });
 
-  test('E3 T1: main.ts caches live & demo snapshots, invalidates when factory loads while terminals are quiet, cancels clockTask on close, and blocks double-click zoom on unavailable machines', async () => {
+  test('main.ts caches live and demo snapshots, invalidates when factory loads while terminals are quiet, cancels clockTask on close, and blocks double-click zoom on unavailable machines', async () => {
     const flush = () => new Promise<void>((resolve) => setTimeout(resolve, 0));
     let clockCancelCount = 0;
     let resolveBoardExec: ((res: { code: number; stdout: string; stderr: string }) => void) | null =
@@ -799,7 +799,7 @@ describe('SimianSpace main.ts call-site pins (Review 9 step 6)', () => {
     expect(clockCancelCount).toBe(2);
   });
 
-  test('E5 (F7): store-driven live rebuild between 15s ticks refreshes nowMs so new states show their real non-zero age immediately', () => {
+  test('store-driven live rebuild between 15s ticks refreshes nowMs so new states show their real non-zero age immediately', () => {
     const origDateNow = Date.now;
     let fakeNow = NOW;
     Date.now = () => fakeNow;
@@ -870,7 +870,7 @@ describe('SimianSpace main.ts call-site pins (Review 9 step 6)', () => {
     }
   });
 
-  test('H3 & H4: main caches active FamilySummary once per (factory, familyKey), shares it across board and station inspector, and invalidates when factory is replaced under the same key', () => {
+  test('main caches active FamilySummary once per (factory, familyKey), shares it across board and station inspector, and invalidates when factory is replaced under the same key', () => {
     herdrMock.props = () => ({ demo: true, tab: 'factories' });
     const cx = makeFakeContext();
     const view = new SimianSpace();
@@ -956,7 +956,7 @@ describe('SimianSpace main.ts call-site pins (Review 9 step 6)', () => {
         });
       }
 
-      // H4: replacing the factory with a NEW object adding one child under the SAME familyKey
+      // Replacing the factory with a NEW object adding one child under the SAME familyKey
       // invalidates the cache and draws the updated family (11 children, not stale 10 children)
       if (demoSnap && demoFactory) {
         const templateChild = demoFactory.cards.find(
@@ -965,15 +965,15 @@ describe('SimianSpace main.ts call-site pins (Review 9 step 6)', () => {
         expect(templateChild).toBeDefined();
         const extraChild = {
           ...templateChild,
-          id: 'card-extra-h4',
+          id: 'card-extra-family-child',
           number: 9991,
-          title: 'Extra H4 family child',
+          title: 'Extra family child',
         };
         const refreshedFactory = {
           ...demoFactory,
           cards: [...demoFactory.cards, extraChild],
           stations: demoFactory.stations.map((st) =>
-            st.id === 'A1' ? { ...st, cardIds: [...st.cardIds, 'card-extra-h4'] } : st,
+            st.id === 'A1' ? { ...st, cardIds: [...st.cardIds, 'card-extra-family-child'] } : st,
           ),
         };
         const refreshedSnap = {
@@ -1010,7 +1010,7 @@ describe('SimianSpace main.ts call-site pins (Review 9 step 6)', () => {
     }
   });
 
-  test('H15: narrow (650px) Factory canvas keeps its persistent scroll handle when clicking Exits on Review, and resets scroll only when switching branches', () => {
+  test('narrow (650px) Factory canvas keeps its persistent scroll handle when clicking Exits on Review, and resets scroll only when switching branches', () => {
     herdrMock.props = () => ({ demo: true });
     const cx = makeFakeContext();
     const view = new SimianSpace();

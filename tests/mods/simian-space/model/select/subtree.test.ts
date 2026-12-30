@@ -106,7 +106,7 @@ describe('hasWaitingInSubtree and summarizeHelpersBelow', () => {
     const capped = sampleBodiesWithCap([...filler, planet], 12, null, idx);
     expect(capped.shown.some((b) => b.id === 'p-1')).toBe(true);
 
-    // Cycle safety (E3 T4.10): bounded lookup map fails immediately instead of hanging if visited guard is removed
+    // Cycle safety: bounded lookup map fails immediately instead of hanging if visited guard is removed
     const cycleA = makeBody({
       id: 'cyc-a',
       address: 'tc-a',
@@ -174,7 +174,7 @@ describe('hasWaitingInSubtree and summarizeHelpersBelow', () => {
       blocked: [cycleBlockedB],
     });
 
-    // Owed E3 pin (self-loop and duplicate direct moon guard in buildHelperSummaries):
+    // Self-loop and duplicate direct moon guard in buildHelperSummaries:
     // a body listed among its own direct moons, or a direct moon listed twice under one parent,
     // is counted at most once in direct, total, and blocked.
     const selfParent = makeBody({
@@ -202,7 +202,7 @@ describe('hasWaitingInSubtree and summarizeHelpersBelow', () => {
     });
   });
 
-  test('Review 8 step 5 (S5): summarizeHelpersBelow counts every descendant once for planets and intermediate moons so planet totals sum to system moonCount', () => {
+  test('summarizeHelpersBelow counts every descendant once for planets and intermediate moons so planet totals sum to system moonCount', () => {
     const planetA = makeBody({ id: 'p-a', address: 't1', role: 'planet', status: 'working' });
     const moonA1 = makeBody({
       id: 'm-a1',

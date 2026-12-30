@@ -713,7 +713,7 @@ describe('universe navigation, crumbs, and step-peer', () => {
     const solo = navigate(state, { type: 'step-peer', delta: 1 }, snapshot, index);
     expect(solo).toBe(state);
 
-    // SF2: zooming a remote body placed in a local system sets camera.machineId to the placed system's machine
+    // Zooming a remote body placed in a local system sets camera.machineId to the placed system's machine
     const remotePlaced = makeBody({
       id: 'remote-in-sys1',
       address: 'vps/t8',
@@ -742,7 +742,7 @@ describe('universe navigation, crumbs, and step-peer', () => {
       bodyId: 'remote-in-sys1',
     });
 
-    // Review 8 gap 6: step-peer onto a cross-machine planet in sys-1 keeps camera.machineId === 'mach-1'
+    // Step-peer onto a cross-machine planet in sys-1 keeps camera.machineId === 'mach-1'
     const atP3 = navigate(state, { type: 'zoom-body', bodyId: 'p3' }, crossSnap, crossIndex);
     const steppedToRemote = navigate(atP3, { type: 'step-peer', delta: 1 }, crossSnap, crossIndex);
     expect(steppedToRemote.camera).toEqual({
@@ -1451,8 +1451,8 @@ describe('resolveEscape, attention, replay, and toggle-demo', () => {
   });
 });
 
-describe('Polish P2 & P3: Needs you scroll anchor and unified list Back rule', () => {
-  test('P2: captureAttentionScrollAnchor selects first visible address, visible span, and exact atEnd from scroll metrics', () => {
+describe('Needs you scroll anchor and unified list Back rule', () => {
+  test('captureAttentionScrollAnchor selects first visible address, visible span, and exact atEnd from scroll metrics', () => {
     const addrs = ['t1', 't2', 't3', 't4', 't5'];
 
     // Unmeasured scroll (contentHeight = 0) falls back to clicked address with zero span and atEnd = false
@@ -1504,7 +1504,7 @@ describe('Polish P2 & P3: Needs you scroll anchor and unified list Back rule', (
       expanded: false,
     });
 
-    // Survivor N11: when scroll estimate lands PAST the clicked card (e.g. earlier cards taller
+    // When scroll estimate lands past the clicked card (e.g. earlier cards are taller
     // than average, estimate = index 2 't3' while clicked = index 1 't2'), anchor clamps to 't2'
     expect(
       captureAttentionScrollAnchor(addrs, 't2', {
@@ -1573,7 +1573,7 @@ describe('Polish P2 & P3: Needs you scroll anchor and unified list Back rule', (
     expect(captureAttentionScrollAnchor([], null, null)).toBeNull();
   });
 
-  test('P2: resolveAttentionAnchorIndex keeps surviving anchor despite new arrivals, falls back to next surviving in previous order, or nearest preceding survivor at the end', () => {
+  test('resolveAttentionAnchorIndex keeps surviving anchor despite new arrivals, falls back to next surviving in previous order, or nearest preceding survivor at the end', () => {
     const prev = ['t1', 't2', 't3', 't4'];
     const makeAnchor = (anchorAddress: string) => ({
       anchorAddress,
@@ -1603,11 +1603,11 @@ describe('Polish P2 & P3: Needs you scroll anchor and unified list Back rule', (
     expect(attentionCardChildIndex(2)).toBe(3);
   });
 
-  test('A2: resolveAttentionScrollRestore reveals last fully visible / end child (Codex measured 1600 and 650 cases, lower bound, span across clears and arrivals)', () => {
+  test('resolveAttentionScrollRestore reveals last fully visible or end child across wide and narrow viewports, lower bound, and span across clears and arrivals', () => {
     const addrs12 = Array.from({ length: 12 }, (_, i) => `t${String(i + 1).padStart(2, '0')}`);
     const addrs20 = Array.from({ length: 20 }, (_, i) => `t${String(i + 1).padStart(2, '0')}`);
 
-    // 1. Codex measured 1600 case: 12 requests, 08 first in view, 10 inspected,
+    // 1. Wide 1600px viewport: 12 requests, 08 first in view, 10 inspected,
     // offsetY = 1169, contentHeight = 1976, viewportHeight = 807 -> reveals child 12 (t12 / last child), NOT 8 (t08)
     const codex1600Anchor = captureAttentionScrollAnchor(
       addrs12,
@@ -1629,7 +1629,7 @@ describe('Polish P2 & P3: Needs you scroll anchor and unified list Back rule', (
       expandAttention: false,
     });
 
-    // 2. Codex measured 650 case: 3 requests, scrolled to end, inspected 3rd -> reveals child 3 (last child)
+    // 2. Narrow 650px viewport: 3 requests, scrolled to end, inspected 3rd -> reveals child 3 (last child)
     const addrs3 = ['t01', 't02', 't03'];
     const codex650ThreeAnchor = captureAttentionScrollAnchor(
       addrs3,
@@ -1644,7 +1644,7 @@ describe('Polish P2 & P3: Needs you scroll anchor and unified list Back rule', (
       expandAttention: false,
     });
 
-    // 3. Codex 650 expanded 20 at end: 19 and 20 fully in view at end (Show top 12 button at child 21) ->
+    // 3. Narrow 650px viewport expanded to 20 at end: 19 and 20 fully in view at end (Show top 12 button at child 21) ->
     // reveals child 21 and stays expanded so 19 and 20 remain in view
     const codex650ExpandedAnchor = captureAttentionScrollAnchor(
       addrs20,
@@ -1660,7 +1660,7 @@ describe('Polish P2 & P3: Needs you scroll anchor and unified list Back rule', (
       expandAttention: true,
     });
 
-    // 4. Codex 1600 expanded 20 at end: 16..20 in view, 18 inspected ->
+    // 4. Wide 1600px viewport expanded to 20 at end: 16..20 in view, 18 inspected ->
     // reveals child 21 (Show top 12 button after 20) and stays expanded, leaving 18 in view
     const codex1600ExpandedAnchor = captureAttentionScrollAnchor(
       addrs20,
@@ -1690,7 +1690,7 @@ describe('Polish P2 & P3: Needs you scroll anchor and unified list Back rule', (
       expandAttention: false,
     });
 
-    // 5. Codex 650 mid-list: 04 first in view, 05 inspected, NOT at end
+    // 5. Narrow 650px viewport mid-list: 04 first in view, 05 inspected, not at end
     // Assumed geometry: 12 requests at 160px avg + 74px intro = 1994px content, 360px viewport, offsetY = 554px
     const codex650MidAnchor = captureAttentionScrollAnchor(
       addrs12,
@@ -1795,7 +1795,7 @@ describe('Polish P2 & P3: Needs you scroll anchor and unified list Back rule', (
     expect(resolveAttentionScrollRestore(codex1600Anchor, [])).toBeNull();
   });
 
-  test('P2: Back from an inspected Needs you request restores Needs you at the resolved anchor child index and re-expands past MAX_ATTENTION_ITEMS', () => {
+  test('Back from an inspected Needs you request restores Needs you at the resolved anchor child index and re-expands past MAX_ATTENTION_ITEMS', () => {
     const { snapshot: base } = makeFixture();
     const makeAtt = (addr: string, i: number) => ({
       id: `att-${addr}`,
@@ -1860,7 +1860,7 @@ describe('Polish P2 & P3: Needs you scroll anchor and unified list Back rule', (
     expect(backState.expandedLists).toContain('attention');
   });
 
-  test('P3: Back closes a row/list inspector first in Agents, Events, and Needs you before popping prior tabs', () => {
+  test('Back closes a row/list inspector first in Agents, Events, and Needs you before popping prior tabs', () => {
     const { snapshot, index } = makeFixture();
 
     // 1. Agents list: Universe -> Agents -> select row -> Back #1 closes body inspector (stays on Agents) -> Back #2 returns to Universe
@@ -1952,7 +1952,7 @@ describe('Polish P2 & P3: Needs you scroll anchor and unified list Back rule', (
     expect(needsBack3.camera).toEqual({ tab: 'universe', scale: 'all' });
   });
 
-  test('F2: step-station-exits steps by page (Prev/Next) or row (wheel), clamps at ends, and resets to 0 when station changes or Escape closes it', () => {
+  test('step-station-exits steps by page (Prev/Next) or row (wheel), clamps at ends, and resets to 0 when station changes or Escape closes it', () => {
     const { snapshot, index } = makeFixture();
     let state = createInitialNavState({ demo: true, initialTab: 'factories', initialScale: null });
 
@@ -2090,7 +2090,7 @@ describe('Polish P2 & P3: Needs you scroll anchor and unified list Back rule', (
     expect(resolveEscape(stepped).nextState.stationExitStart).toBe(0);
   });
 
-  test('A1: collapsedPhasesFor and toggle-phase treat Object.prototype factory ids as own keys without throwing', () => {
+  test('collapsedPhasesFor and toggle-phase treat Object.prototype factory ids as own keys without throwing', () => {
     const prototypeIds = [
       'constructor',
       '__proto__',

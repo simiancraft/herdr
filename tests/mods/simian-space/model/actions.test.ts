@@ -54,7 +54,7 @@ describe('model/actions bodyActions', () => {
       },
     });
 
-    // F6: a body WITH a paneId whose pinned state is null (not listed by agents()) keeps Focus available
+    // A body WITH a paneId whose pinned state is null (not listed by agents()) keeps Focus available
     // while reporting the honest Pin reason rather than blaming a missing pane
     const paneNoPin = bodyActions(
       { paneId: 'pane-9', pinned: null, role: 'planet' },

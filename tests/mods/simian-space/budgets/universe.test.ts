@@ -1,6 +1,6 @@
 /**
  * Render budget ledger for Universe views, Demo dock (`ui/demo/*`), and stand-in metering pins.
- * See `harness.ts` for ledger and ceiling policy (ceilings are raised only by architect decision).
+ * See `harness.ts` for ledger and ceiling policy (ceilings are raised only on deliberate budget review).
  */
 
 import { describe, expect, test } from 'bun:test';

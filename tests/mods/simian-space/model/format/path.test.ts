@@ -4,7 +4,7 @@ import {
   formatRequestDirectory,
 } from '../../../../../src/mods/simian-space/model/format/path.ts';
 
-describe('Polish P1 & P10: formatPathBasename and formatRequestDirectory', () => {
+describe('formatPathBasename and formatRequestDirectory', () => {
   test('formatPathBasename returns final directory component or null when absent', () => {
     expect(formatPathBasename('/home/me/workspace/organization/service-alpha')).toBe(
       'service-alpha',

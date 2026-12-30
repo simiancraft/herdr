@@ -1,11 +1,11 @@
 /**
- * Order W-B0: Golden full-tree hashes for every render-budget scene (all 29 scenes).
+ * Golden full-tree hashes for every render-budget scene (all 29 scenes).
  *
  * Captures a deterministic SHA-256 digest of the complete recorded element tree for each
  * scene (every node, text, tooltip, id, handler registration, builder call + argument,
  * and nested `.hover`/`.active`/`.focus` style callback).
  *
- * Later refactor phases (B1 moves, B2 primitives, B3 adoption) must keep every hash
+ * Refactors must keep every hash unchanged unless a wrapper removal or id addition is explicitly recorded
  * identical, or explicitly list each changed scene and prove the diff is strictly a
  * removed wrapper or an added id.
  */
@@ -245,7 +245,7 @@ const GOLDEN_HASHES: ReadonlyMap<string, string> = new Map<string, string>([
   ],
 ]);
 
-describe('Order W-B0: golden element-tree hashes (all 29 budget scenes)', () => {
+describe('golden element-tree hashes (all 29 budget scenes)', () => {
   test('every budget scene has a recorded golden hash', () => {
     expect(GOLDEN_HASHES.size).toBe(ALL_BUDGET_SCENES.length);
   });

@@ -1,11 +1,11 @@
 /**
- * Pure unit tests for the K1 keyboard focus engine (`model/focus/`):
+ * Pure unit tests for the keyboard focus engine (`model/focus/`):
  * - Table-driven Tab / Shift+Tab, 1D/2D arrows, Home & End, PageUp & PageDown
  * - Docked boundary exit vs overlay wrap
  * - Activation guards (isHeld, disabled, disappeared target never transferring activation)
  * - Escape-hint dismissal & pointer adoption
  * - Reconcile survivor fallback (including prototype-key IDs under ReadonlyMap)
- * - Unimplemented canvases (Universe, Factories, Events) passed over cleanly in K1
+ * - Non-list canvases (Universe, Factories, Events) passed over cleanly in the focus cycle
  */
 
 import { describe, expect, test } from 'bun:test';
@@ -111,7 +111,7 @@ function makeAgentsPath(
   };
 }
 
-describe('K1 focus reducer (model/focus/reduce.ts)', () => {
+describe('focus reducer (model/focus/reduce.ts)', () => {
   test('Tab and Shift+Tab traverse every stop in both directions, wrap in overlays, and exit host when docked', () => {
     const dockedPath = makeAgentsPath(['a1', 'a2'], { wrapAtEnds: false });
     const overlayPath = makeAgentsPath(['a1', 'a2'], { wrapAtEnds: true });
@@ -354,7 +354,7 @@ describe('K1 focus reducer (model/focus/reduce.ts)', () => {
     expect(resolveVisibleFocusHint(state, path)).toBeNull();
   });
 
-  test('buildFocusPath passes over Universe, Factories, and Events canvases in K1 and maps every FocusTarget canonically', () => {
+  test('buildFocusPath passes over Universe, Factories, and Events canvases and maps every FocusTarget canonically', () => {
     const snap = buildDemoSnapshot(NOW);
     const index = indexSnapshot(snap);
     const base = {

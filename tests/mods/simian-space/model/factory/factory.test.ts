@@ -197,7 +197,7 @@ function wrapOrgPage(
 /**
  * Generates the fictional 100-card synthetic factory from `docs/simian-space.md` Walkthrough B,
  * split across 2 GraphQL pages (60 + 40 items) and using 36 board Status options (omitting
- * `Panel review` to exercise Architecture Rule 3 `blueprint-only`).
+ * `Panel review` to exercise blueprint-only lane handling).
  */
 function buildWalkthroughBPages(opts?: {
   extraStatuses?: readonly string[];
@@ -477,7 +477,7 @@ function stationCount(snapshot: Factory, stationId: string): number {
 }
 
 describe('buildFactorySnapshot: Walkthrough B & Architecture Rules', () => {
-  test('Rule 1: reconciles all 100 cards across 2 pages (98 placed + 2 unclassified) with exact lane counts', () => {
+  test('reconciles all 100 cards across 2 pages (98 placed + 2 unclassified) with exact lane counts', () => {
     const pages = buildWalkthroughBPages();
     const snapshot = buildFactorySnapshot(pages, BURNDOWN_BLUEPRINT, NOW);
 
@@ -524,7 +524,7 @@ describe('buildFactorySnapshot: Walkthrough B & Architecture Rules', () => {
     expect(donePhase?.collapsedByDefault).toBe(true);
   });
 
-  test('Rule 1: preserves the board own Status option order before appending blueprint-only lanes', () => {
+  test('preserves the board own Status option order before appending blueprint-only lanes', () => {
     const customBoardOptions = ['🙋 Parked', '🟢 Ready', '📏 Inbox', '✅ Merged'];
     const pages = [
       wrapOrgPage(customBoardOptions, [
@@ -545,7 +545,7 @@ describe('buildFactorySnapshot: Walkthrough B & Architecture Rules', () => {
     expect(snapshot.stations.slice(4).every((s) => s.presence === 'blueprint-only')).toBe(true);
   });
 
-  test('Rule 1: supports user.projectV2, unwrapped projectV2, and deduplicates overlapping item IDs', () => {
+  test('supports user.projectV2, unwrapped projectV2, and deduplicates overlapping item IDs', () => {
     const duplicateItem = makeGraphqlItem({
       id: 'PVTI_dup_1',
       statusName: 'Inbox',
@@ -578,7 +578,7 @@ describe('buildFactorySnapshot: Walkthrough B & Architecture Rules', () => {
     expect(stationCount(snapshot, 'A1')).toBe(1);
   });
 
-  test('Rule 2: closed cards outside Done stay in their recorded station as discrepancies (57 closed, 55 in Done, 2 in Parked)', () => {
+  test('closed cards outside Done stay in their recorded station as discrepancies (57 closed, 55 in Done, 2 in Parked)', () => {
     const pages = buildWalkthroughBPages();
     const snapshot = buildFactorySnapshot(pages, BURNDOWN_BLUEPRINT, NOW);
 
@@ -609,7 +609,7 @@ describe('buildFactorySnapshot: Walkthrough B & Architecture Rules', () => {
     }
   });
 
-  test('Rule 2: flags open issues recorded in Done as open-in-done discrepancies', () => {
+  test('flags open issues recorded in Done as open-in-done discrepancies', () => {
     const pages = [
       wrapOrgPage(
         ['✅ Merged', '✅ Closed without code'],
@@ -635,7 +635,7 @@ describe('buildFactorySnapshot: Walkthrough B & Architecture Rules', () => {
     expect(card?.discrepancy).toBe('Open in tracker while recorded in Done');
   });
 
-  test('Rule 3: marks missing Panel review as blueprint-only (distinct from empty) and retains board-only statuses & cards', () => {
+  test('marks missing Panel review as blueprint-only (distinct from empty) and retains board-only statuses & cards', () => {
     const pages = buildWalkthroughBPages({
       extraStatuses: ['🧪 QA Staging'],
       extraStatusItems: [
@@ -892,7 +892,7 @@ describe('buildFactorySnapshot: Walkthrough B & Architecture Rules', () => {
     ]);
   });
 
-  test('Rule 6: parses placedAtMs from Status updatedAt and computes oldestPlacedAtMs per station', () => {
+  test('parses placedAtMs from Status updatedAt and computes oldestPlacedAtMs per station', () => {
     const tOldest = '2026-10-08T06:00:00.000Z';
     const tNewer = '2026-10-10T06:00:00.000Z';
 
@@ -934,7 +934,7 @@ describe('buildFactorySnapshot: Walkthrough B & Architecture Rules', () => {
     expect(inbox?.oldestPlacedAtMs).toBeNull();
   });
 
-  test('Rule 5 (FactoryLoadState): preserves last complete snapshot as stale on refresh failure; distinguishes first-load failure from empty factory', () => {
+  test('FactoryLoadState preserves last complete snapshot as stale on refresh failure and distinguishes first-load failure from empty factory', () => {
     let state: FactoryLoadState = { kind: 'never-loaded' };
 
     // First load fails -> `failed`, distinct from an empty `ready` factory
@@ -988,7 +988,7 @@ describe('buildFactorySnapshot: Walkthrough B & Architecture Rules', () => {
     }
   });
 
-  test('Amendment 1: zero invented live fields on Factory, stations, and cards', () => {
+  test('live factory snapshot invents zero unreported fields on Factory, stations, and cards', () => {
     const snapshot = buildFactorySnapshot(buildWalkthroughBPages(), BURNDOWN_BLUEPRINT, NOW);
 
     expect(snapshot.lineState).toBe('unknown');
@@ -1016,7 +1016,7 @@ describe('buildFactorySnapshot: Walkthrough B & Architecture Rules', () => {
     }
   });
 
-  test('H3 Parked regression: Parked has role parked and is excluded from decisionCount (5, not 12)', () => {
+  test('Parked station has role parked and is excluded from decisionCount (5, not 12)', () => {
     const snapshot = buildFactorySnapshot(buildWalkthroughBPages(), BURNDOWN_BLUEPRINT, NOW);
 
     const h1 = snapshot.stations.find((s) => s.id === 'H1');
@@ -1627,7 +1627,7 @@ describe('Factory deterministic diagram routing (orderedDiagramPhases & selectDi
     });
   });
 
-  test('Rule 1-3: dedups multi-guard station pairs, never bridges delivery gaps, breaks ties by earliest delivery phase, allows same-phase return', () => {
+  test('dedups multi-guard station pairs, never bridges delivery gaps, breaks ties by earliest delivery phase, allows same-phase return', () => {
     const phases: Factory['phases'] = [
       {
         id: 'd1',
@@ -1708,7 +1708,7 @@ describe('Factory deterministic diagram routing (orderedDiagramPhases & selectDi
     ]);
   });
 
-  test('Rule 4 (delivery-to-delivery subdued): consecutive delivery route is subdued when all pairs hit blueprint-only, not subdued when any pair is available', () => {
+  test('consecutive delivery route is subdued when all pairs hit blueprint-only, not subdued when any pair is available', () => {
     const phases: Factory['phases'] = [
       {
         id: 'd1',
@@ -1749,7 +1749,7 @@ describe('Factory deterministic diagram routing (orderedDiagramPhases & selectDi
     ]);
   });
 
-  test('Rule 4-5: routes stay invariant across card counts; phase focus shows all phase exits; station focus restricts to that station only', () => {
+  test('routes stay invariant across card counts; phase focus shows all phase exits; station focus restricts to that station only', () => {
     const emptyBoard = buildFactorySnapshot(
       [
         wrapOrgPage(
@@ -2181,7 +2181,7 @@ describe('Factory deterministic diagram routing (orderedDiagramPhases & selectDi
     expect(view.shown.map((c) => c.id)).toEqual(['c-4', 'c-1']);
     expect(view.familyCount).toBe(1);
 
-    // H3: stationView and partitionPhaseStations read family.childIssueIdSet directly without rebuilding a Set
+    // StationView and partitionPhaseStations read family.childIssueIdSet directly without rebuilding a Set
     const setOnlyFamily = {
       ...family,
       parentStationId: null,
@@ -2233,7 +2233,7 @@ describe('Factory deterministic diagram routing (orderedDiagramPhases & selectDi
     expect(fourExits.summaryCap).toBe(STATION_SUMMARY_MANY_EXITS_MAX_H);
   });
 
-  test('Polish P6, P8 & F2: computeStationSummaryLayout uses exact measured block heights, pages overflowing exits into whole rows, and demo recovery phase reads "Recovery"', () => {
+  test('computeStationSummaryLayout uses exact measured block heights, pages overflowing exits into whole rows, and demo recovery phase reads "Recovery"', () => {
     // Pin single-source exported block heights matching real-window measurements
     expect([
       STATION_METRICS_ROW_H,
@@ -2402,7 +2402,7 @@ describe('Factory deterministic diagram routing (orderedDiagramPhases & selectDi
       }),
     ).toEqual({ mode: 'paged-exits', visibleExitRows: 6, naturalHeight: 384 });
 
-    // 4. F3 scroll-all rule: whole summary scrolls, and when exits > 1 visibleExitRows is capped to 1
+    // 4. Scroll-all rule: whole summary scrolls, and when exits > 1 visibleExitRows is capped to 1
     // so computeStationExitWindow pages exits 1 whole row at a time (both at 870x390 cap 60 with 13 exits
     // and any scroll-all overflow with multiple exits, e.g. note + metrics + 2 exits at cap 156);
     // single exit in scroll-all keeps visibleExitRows 1 (unpaged in computeStationExitWindow)
@@ -2494,7 +2494,7 @@ describe('Factory deterministic diagram routing (orderedDiagramPhases & selectDi
       }),
     ).toEqual({ mode: 'scroll-all', visibleExitRows: 1, naturalHeight: 64 });
 
-    // 8. Pure exit window & stepping (F2): 13 exits at 1 row and 6 rows (first, middle, last, clamped)
+    // 8. Pure exit window and stepping: 13 exits at 1 row and 6 rows (first, middle, last, clamped)
     expect(computeStationExitWindow(0, 1, 13)).toEqual({
       start: 0,
       end: 1,
@@ -2608,13 +2608,13 @@ describe('Factory deterministic diagram routing (orderedDiagramPhases & selectDi
     expect(stepStationExitStart(10, -1, 'row', 6, 13)).toBe(6); // clamped from 10 -> 7 before stepping -1 -> 6
     expect(stepStationExitStart(0, 1, 'row', 1, 0)).toBe(0);
 
-    // P8: Demo recovery phase is labeled 'Recovery' (not 'Recovery (DLQ)')
+    // Demo recovery phase is labeled 'Recovery' (not 'Recovery (DLQ)')
     const demo = buildDemoSnapshot(1_760_000_000_000);
     const dlqPhase = demo.factories[0]?.phases.find((p) => p.id === 'phase-dlq');
     expect(dlqPhase?.label).toBe('Recovery');
   });
 
-  test('F4 cap-raise rule: resolveStationInspectorLayout raises cap to naturalHeight for non-exit-overflow summaries when >= 132px (2 detail rows) remains for queue, and never grows cap for paged exits', () => {
+  test('resolveStationInspectorLayout raises cap to naturalHeight for non-exit-overflow summaries when >= 132px (2 detail rows) remains for queue, and never grows cap for paged exits', () => {
     expect(STATION_QUEUE_DETAIL_ROW_H).toBe(66);
     expect(STATION_QUEUE_TWO_DETAIL_ROWS_H).toBe(132);
 
@@ -2970,7 +2970,7 @@ describe('Factory deterministic diagram routing (orderedDiagramPhases & selectDi
     }
   });
 
-  test('M2 completeness: buildFactorySnapshot rejects incomplete reads and never replaces a valid board', () => {
+  test('buildFactorySnapshot rejects incomplete reads and never replaces a valid board', () => {
     // Empty pages array
     expect(() => buildFactorySnapshot([], BURNDOWN_BLUEPRINT, NOW)).toThrow('no pages received');
 
@@ -3071,7 +3071,7 @@ describe('Factory deterministic diagram routing (orderedDiagramPhases & selectDi
     }
   });
 
-  test('M1 multi-repo identity: two repositories sharing #7 keep separate families, parent links, cardByKey entries, and cross-repo sub-issues', () => {
+  test('two repositories sharing #7 keep separate families, parent links, cardByKey entries, and cross-repo sub-issues', () => {
     const repoA = `${BASE_ORG}/repo-a`;
     const repoB = `${BASE_ORG}/repo-b`;
     const page = {
@@ -3266,7 +3266,7 @@ describe('Factory deterministic diagram routing (orderedDiagramPhases & selectDi
     );
   });
 
-  test('M1b: cross-repo blockers stay repo-qualified (never collide with local issue #10) and missing parent repository is never guessed as local', () => {
+  test('cross-repo blockers stay repo-qualified (never collide with local issue #10) and missing parent repository is never guessed as local', () => {
     const repoA = `${BASE_ORG}/repo-a`;
     const repoB = `${BASE_ORG}/repo-b`;
     const page = {
@@ -3579,7 +3579,7 @@ describe('Factory deterministic diagram routing (orderedDiagramPhases & selectDi
     expect(hiddenOnly?.truncated).toBe(true);
   });
 
-  test('S10 (F13 & F08): two board statuses cannot claim one blueprint lane, and subIssuesSummary.total === 0 with no children is not a parent', () => {
+  test('two board statuses cannot claim one blueprint lane, and subIssuesSummary.total === 0 with no children is not a parent', () => {
     const page = {
       data: {
         organization: {
@@ -3649,7 +3649,7 @@ describe('Factory deterministic diagram routing (orderedDiagramPhases & selectDi
 
     const factory = buildFactorySnapshot([page], BURNDOWN_BLUEPRINT, NOW);
 
-    // F13: every station has a unique id; first Inbox claims A1, second becomes a distinct board-only station
+    // Every station has a unique id; first Inbox claims A1, second becomes a distinct board-only station
     const stationIds = factory.stations.map((s) => s.id);
     expect(new Set(stationIds).size).toBe(stationIds.length);
     const a1Stations = factory.stations.filter((s) => s.id === 'A1');
@@ -3662,7 +3662,7 @@ describe('Factory deterministic diagram routing (orderedDiagramPhases & selectDi
     expect(boardOnlyInbox[0]?.id).not.toBe('A1');
     expect(boardOnlyInbox[0]?.cardIds).toEqual(['item-second-inbox']);
 
-    // F08: subIssuesSummary.total === 0 with no children is NOT a parent; total === 1 IS a parent
+    // SubIssuesSummary.total === 0 with no children is NOT a parent; total === 1 IS a parent
     const cardZero = factory.cards.find((c) => c.id === 'item-first-inbox');
     const cardOne = factory.cards.find((c) => c.id === 'item-second-inbox');
     const cardNone = factory.cards.find((c) => c.id === 'item-no-summary');
@@ -3831,7 +3831,7 @@ describe('Factory deterministic diagram routing (orderedDiagramPhases & selectDi
     ).toBe(summaryWithOther.decisions.total);
   });
 
-  test('H9: summarizeNarrowBranches keeps Delivery Done share visible in label/tooltip and reports family child counts separately from parent per branch', () => {
+  test('summarizeNarrowBranches keeps Delivery Done share visible in label/tooltip and reports family child counts separately from parent per branch', () => {
     const page = wrapOrgPage(
       [
         '📏 Inbox',
@@ -3998,7 +3998,7 @@ describe('Factory deterministic diagram routing (orderedDiagramPhases & selectDi
     expect(sameSummary.delivery.familyBadge).toBe('⑂ parent + 2');
   });
 
-  test('MF1: ordinary Todo / In Progress / Done board gives unknown roles, 0 discrepancies, and reports board-only card count', () => {
+  test('ordinary Todo / In Progress / Done board gives unknown roles, 0 discrepancies, and reports board-only card count', () => {
     const items: SyntheticItemSpec[] = [
       {
         id: 'todo-1',
@@ -4061,7 +4061,7 @@ describe('Factory deterministic diagram routing (orderedDiagramPhases & selectDi
     expect(narrow.decisions.tooltip).toBe('0 decisions · 0 parked · 0 dead letters · 42 other');
   });
 
-  test('MF1: mixed board still flags closed cards in blueprint work lanes while leaving board-only cards unmarked', () => {
+  test('mixed board still flags closed cards in blueprint work lanes while leaving board-only cards unmarked', () => {
     const items: SyntheticItemSpec[] = [
       {
         id: 'bp-closed-in-work',
@@ -4114,7 +4114,7 @@ describe('Factory deterministic diagram routing (orderedDiagramPhases & selectDi
     });
   });
 
-  test('SF1: places each card by its exact status option so emoji Ready and plain Ready never steal each other in either order', () => {
+  test('places each card by its exact status option so emoji Ready and plain Ready never steal each other in either order', () => {
     const items: SyntheticItemSpec[] = [
       {
         id: 'card-emoji-ready',
@@ -4130,7 +4130,7 @@ describe('Factory deterministic diagram routing (orderedDiagramPhases & selectDi
       },
     ];
 
-    // Order 1: emoji option first, plain option second
+    // Forward option order: emoji option first, plain option second
     const emojiFirst = buildFactorySnapshot(
       [wrapOrgPage(['🟢 Ready', 'Ready'], items.map(makeGraphqlItem))],
       BURNDOWN_BLUEPRINT,
@@ -4145,7 +4145,7 @@ describe('Factory deterministic diagram routing (orderedDiagramPhases & selectDi
     expect(boardReadyEmojiFirst?.cardIds).toEqual(['card-plain-ready']);
     expect(emojiFirst.unclassifiedCardIds).toEqual([]);
 
-    // Order 2: plain option first, exact blueprint label second (M2: exact label '🟢 Ready' still claims B1)
+    // Reverse option order: plain option first, exact blueprint label second (exact label '🟢 Ready' still claims B1)
     const plainFirst = buildFactorySnapshot(
       [wrapOrgPage(['Ready', '🟢 Ready'], items.map(makeGraphqlItem))],
       BURNDOWN_BLUEPRINT,
@@ -4211,8 +4211,8 @@ describe('Factory deterministic diagram routing (orderedDiagramPhases & selectDi
     expect(orphanSnap.unclassifiedCardIds).toEqual(['card-unlisted-plain']);
   });
 
-  test('SF5 (P09, LY1, F16, ST5): ignores non-Status single-select fields, keeps mixed available/unavailable phases open, and gives discrepancy precedence over decision role', () => {
-    // P09: second single-select field ("Priority") options must never become stations
+  test('ignores non-Status single-select fields, keeps mixed available/unavailable phases open, and gives discrepancy precedence over decision role', () => {
+    // Second single-select field ("Priority") options must never become stations
     const pageWithPriority = {
       data: {
         organization: {
@@ -4270,13 +4270,13 @@ describe('Factory deterministic diagram routing (orderedDiagramPhases & selectDi
 
     const snap = buildFactorySnapshot([pageWithPriority], BURNDOWN_BLUEPRINT, NOW);
 
-    // P09: Priority options did NOT become board-only stations
+    // Priority options did NOT become board-only stations
     expect(snap.stations.some((s) => s.label === 'P0 Critical' || s.label === 'P1 Normal')).toBe(
       false,
     );
     expect(snap.stations.filter((s) => s.presence === 'board-only')).toEqual([]);
 
-    // F16: closed card in H1 (role 'decision') gets flag 'discrepancy', taking precedence over 'decision'
+    // Closed card in H1 (role 'decision') gets flag 'discrepancy', taking precedence over 'decision'
     const closedDecision = snap.cards.find((c) => c.id === 'card-closed-decision');
     const openDecision = snap.cards.find((c) => c.id === 'card-open-decision');
     expect(closedDecision?.discrepancy).toBe('Closed in tracker while recorded outside Done');
@@ -4284,7 +4284,7 @@ describe('Factory deterministic diagram routing (orderedDiagramPhases & selectDi
     expect(openDecision?.discrepancy).toBeNull();
     expect(openDecision?.flag).toBe('decision');
 
-    // ST5: stationView reports discrepancies === 1 on H1
+    // StationView reports discrepancies === 1 on H1
     const h1 = snap.stations.find((s) => s.id === 'H1');
     const h2 = snap.stations.find((s) => s.id === 'H2');
     expect(h1).toBeDefined();
@@ -4296,14 +4296,14 @@ describe('Factory deterministic diagram routing (orderedDiagramPhases & selectDi
     expect(view.discrepancies).toBe(1);
     expect(view.cards).toHaveLength(2);
 
-    // LY1: phase containing both a blueprint-only station (H2) and a populated station (H1) is NOT allUnavailable
+    // Phase containing both a blueprint-only station (H2) and a populated station (H1) is NOT allUnavailable
     const partition = partitionPhaseStations([h1, h2], undefined, { kind: 'none' }, null);
     expect(partition.allUnavailable).toBe(false);
     expect(partition.fullStations.map((s) => s.id)).toEqual(['H1', 'H2']);
     expect(partition.emptyStations).toEqual([]);
   });
 
-  test('S3: estimateConfigNoticeHeight deducts wrapped notice height at 650x340 while keeping Board settings Save & load reachable', () => {
+  test('estimateConfigNoticeHeight deducts wrapped notice height at 650x340 while keeping Board settings Save & load reachable', () => {
     expect(estimateConfigNoticeHeight(null, 454)).toBe(0);
     expect(estimateConfigNoticeHeight('   ', 454)).toBe(0);
 
@@ -4323,8 +4323,8 @@ describe('Factory deterministic diagram routing (orderedDiagramPhases & selectDi
     expect(budget.cardHeight + budget.outerPadY * 2).toBeLessThanOrEqual(remainingH);
   });
 
-  test('Review 8 step 4 (M2 + gaps 4 & 12): exact blueprint label claims lane before normalized match, case-distinct options stay separate, and card placement refuses case-insensitive fallback', () => {
-    // M2: 'MERGED' appears before exact blueprint label '✅ Merged'; '✅ Merged' must claim T1 (role 'done')
+  test('exact blueprint label claims lane before normalized match, case-distinct options stay separate, and card placement refuses case-insensitive fallback', () => {
+    // 'MERGED' appears before exact blueprint label '✅ Merged'; '✅ Merged' must claim T1 (role 'done')
     // while 'MERGED' becomes board-only (role 'unknown') with no false discrepancy on its open card.
     const m2Items: SyntheticItemSpec[] = [
       {
@@ -4379,7 +4379,7 @@ describe('Factory deterministic diagram routing (orderedDiagramPhases & selectDi
     );
     expect(m2Snap.discrepancyCount).toBe(1);
 
-    // Review 9 row 15: exact-label pass is strictly case-sensitive ('✅ MERGED' listed before
+    // Exact-label pass is strictly case-sensitive ('✅ MERGED' listed before
     // '✅ Merged' must NOT steal blueprint lane T1; only exact '✅ Merged' claims T1).
     const exactCaseSnap = buildFactorySnapshot(
       [
@@ -4422,7 +4422,7 @@ describe('Factory deterministic diagram routing (orderedDiagramPhases & selectDi
     expect(exactCaseBoardOnly?.cardIds).toEqual(['open-in-upper-emoji-merged']);
     expect(exactCaseSnap.discrepancyCount).toBe(0);
 
-    // Gap 4: case-distinct options ('Ready' and 'ready') stay separate in parseBoardPages and both receive their cards
+    // Case-distinct options ('Ready' and 'ready') stay separate in parseBoardPages and both receive their cards
     const caseItems: SyntheticItemSpec[] = [
       {
         id: 'card-upper-ready',
@@ -4448,7 +4448,7 @@ describe('Factory deterministic diagram routing (orderedDiagramPhases & selectDi
     ]);
     expect(caseSnap.unclassifiedCardIds).toEqual([]);
 
-    // Gap 12: card placement uses exact status option ONLY (no .toLowerCase() fallback)
+    // Card placement uses exact status option ONLY (no .toLowerCase() fallback)
     const strictCaseSnap = buildFactorySnapshot(
       [
         wrapOrgPage(
@@ -4474,7 +4474,7 @@ describe('Factory deterministic diagram routing (orderedDiagramPhases & selectDi
     expect(strictCaseSnap.unclassifiedCardIds).toEqual(['card-mismatch-case']);
   });
 
-  test('A1: orderedDiagramPhases treats Object.prototype property names as unranked decision phases', () => {
+  test('orderedDiagramPhases treats Object.prototype property names as unranked decision phases', () => {
     const prototypeIds = [
       'constructor',
       '__proto__',
@@ -4532,7 +4532,7 @@ describe('Factory deterministic diagram routing (orderedDiagramPhases & selectDi
     ]);
   });
 
-  test('H13 (B4): Panel review (P1) is work in Live, excluded from Decisions, kept in its branch total with separate Panel subtotal in tooltip alongside board-only work', () => {
+  test('Panel review (P1) is work in Live, excluded from Decisions, kept in its branch total with separate Panel subtotal in tooltip alongside board-only work', () => {
     const allLaneLabels = BURNDOWN_BLUEPRINT.lanes.map((l) => l.label);
     const labelOf = (key: string): string => {
       const found = BURNDOWN_BLUEPRINT.lanes.find((l) => l.key === key);
@@ -4590,7 +4590,7 @@ describe('Factory deterministic diagram routing (orderedDiagramPhases & selectDi
       '3 decisions · 1 parked · 1 dead letter · 3 panel · 2 other',
     );
 
-    // H13b (item 6): when Panel review holds cards and there are no board-only statuses,
+    // When Panel review holds cards and there are no board-only statuses,
     // the narrow branch tab reads "Decisions, panel, parked + recovery (N)"; unchanged when Panel is empty.
     const pagePanelOnly = wrapOrgPage(allLaneLabels, [
       mkItem('PVTI_p1_a', 301, labelOf('P1')),

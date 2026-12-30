@@ -217,7 +217,7 @@ describe('classifyIssueKind', () => {
     });
   });
 
-  describe('cross-source conflict detection (Architecture Rule 4)', () => {
+  describe('cross-source conflict detection', () => {
     test('issueType vs label disagreement yields unknown conflict', () => {
       expect(
         classifyIssueKind({
@@ -320,7 +320,7 @@ describe('classifyIssueKind', () => {
     });
   });
 
-  test('A1: Object.prototype property names never classify as a recognized kind via title prefix, issueType, or label', () => {
+  test('Object.prototype property names never classify as a recognized kind via title prefix, issueType, or label', () => {
     const prototypeNames = [
       'constructor',
       '__proto__',

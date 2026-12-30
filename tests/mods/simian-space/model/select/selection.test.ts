@@ -48,7 +48,7 @@ describe('resolveColdStartSystem', () => {
     expect(betaPick?.system.id).toBe('sys-beta');
     expect(betaPick?.machineName).toBe(betaPick?.system.machineName);
 
-    // S6 + SF2 + G3: indexSnapshot lists cross-machine moons, planets, and missing-system bodies using builder-stamped placedMachineId & rootPlanetId
+    // IndexSnapshot lists cross-machine moons, planets, and missing-system bodies using builder-stamped placedMachineId & rootPlanetId
     const remoteMoon = makeBody({
       id: 'body-remote-moon',
       address: 'desk/t9',
@@ -113,7 +113,7 @@ describe('resolveColdStartSystem', () => {
     expect(resolveColdStartSystem({ ...snapshot, systems: emptySystems })).toBeNull();
   });
 
-  test('E3 T4.8: resolveColdStartSystem picks the first active system when multiple are active, and breaks inactive ties by liveWorkingCount then total bodies', () => {
+  test('resolveColdStartSystem picks the first active system when multiple are active, and breaks inactive ties by liveWorkingCount then total bodies', () => {
     const base = makeSnapshot();
     const first = base.systems[0];
     const second = base.systems[1];

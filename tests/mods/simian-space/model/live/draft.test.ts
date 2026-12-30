@@ -157,7 +157,7 @@ describe('live draft assembly and argv model extraction', () => {
     expect(bRemoteReal?.labelKind).toBe('title');
   });
 
-  test('D1b & H2: resolveDirectSpaceFields resolves remote bare labels only to M/<ref>, never across machines or to malformed bare-id remote spaces', () => {
+  test('resolveDirectSpaceFields resolves remote bare labels only to M/<ref>, never across machines or to malformed bare-id remote spaces', () => {
     const localThree = makeSpace({ id: 's3', name: 'Local Three', machine: null });
     const vpsOne = makeSpace({ id: 'vps/s1', name: 'VPS One', machine: 'vps' });
     const vpsThree = makeSpace({ id: 'vps/s3', name: 'VPS Three', machine: 'vps' });
@@ -184,7 +184,7 @@ describe('live draft assembly and argv model extraction', () => {
     expect(resolveDirectSpaceFields('vps', 's3', null, allSpaces)).toBe(vpsThree);
     expect(resolveDirectSpaceFields('vps', 's3', null, withoutVpsThree)).toBeNull();
 
-    // H2: a remote bare ref NEVER matches a malformed remote space whose own id is bare
+    // A remote bare ref NEVER matches a malformed remote space whose own id is bare
     expect(resolveDirectSpaceFields('vps', 'bare-vps', null, allSpaces)).toBeNull();
     expect(resolveDirectSpaceFields('vps', null, 'bare-vps', allSpaces)).toBeNull();
 
@@ -194,17 +194,17 @@ describe('live draft assembly and argv model extraction', () => {
     expect(resolveDirectSpaceFields(null, 'bare-vps', null, allSpaces)).toBeNull();
     expect(resolveDirectSpaceFields(null, null, 'bare-vps', allSpaces)).toBeNull();
 
-    // Observed remote agentSpace ('vps/s3') and any machine-qualified ref resolve directly, including cross-machine (X5)
+    // Observed remote agentSpace ('vps/s3') and any machine-qualified ref resolve directly, including cross-machine
     expect(resolveDirectSpaceFields('vps', 'vps/s3', null, allSpaces)).toBe(vpsThree);
     expect(resolveDirectSpaceFields('vps', null, 'vps/s3', allSpaces)).toBe(vpsThree);
     expect(resolveDirectSpaceFields(null, 'vps/s3', null, allSpaces)).toBe(vpsThree);
     expect(resolveDirectSpaceFields(null, null, 'vps/s3', allSpaces)).toBe(vpsThree);
     expect(resolveDirectSpaceFields('vps', 'other/s3', null, allSpaces)).toBe(otherThree);
 
-    // When both agentSpace and spaceLabel resolve to DIFFERENT spaces, agentSpace wins over spaceLabel (X7)
+    // When both agentSpace and spaceLabel resolve to DIFFERENT spaces, agentSpace wins over spaceLabel
     expect(resolveDirectSpaceFields('vps', 'vps/s1', 's3', allSpaces)).toBe(vpsOne);
 
-    // Prefixed lookup rejects a malformed space whose id prefix disagrees with its machine field (X3)
+    // Prefixed lookup rejects a malformed space whose id prefix disagrees with its machine field
     const malformedPrefixed = makeSpace({
       id: 'vps/mismatched',
       name: 'Mismatched',
@@ -223,7 +223,7 @@ describe('live draft assembly and argv model extraction', () => {
     expect(resolveDirectSpaceFields('vps', 'vps/missing', 's3', allSpaces)).toBe(vpsThree);
   });
 
-  test('E1: machineIdOf, isLocalMachineId, spaceSystemIdOf, and unassignedSystemIdOf prevent name collisions across machines and systems', () => {
+  test('machineIdOf, isLocalMachineId, spaceSystemIdOf, and unassignedSystemIdOf prevent name collisions across machines and systems', () => {
     const localId = machineIdOf(null);
     expect(localId).toBe('local:');
     expect(isLocalMachineId(localId)).toBe(true);
@@ -249,7 +249,7 @@ describe('live draft assembly and argv model extraction', () => {
     );
   });
 
-  test('E3 T2: createDraftFromAgentFallback preserves unreadCompletion, sinceSource, cwd, branch, pane title, and pane name', () => {
+  test('createDraftFromAgentFallback preserves unreadCompletion, sinceSource, cwd, branch, pane title, and pane name', () => {
     const baseAgent: RawAgent = {
       address: 't1',
       pane: 'p-agent',
@@ -306,7 +306,7 @@ describe('live draft assembly and argv model extraction', () => {
     expect(workingDraft.body.placedMachineId).toBe('local:');
   });
 
-  test('E3 T3 & T4.7: createDraftFromTerminal pins live branch and every precedence chain (label, title, software, paneId, focused, cwd), and resolveParentAddress rejects both self-parent forms', () => {
+  test('createDraftFromTerminal preserves live branch and every precedence chain (label, title, software, paneId, focused, and cwd), and resolveParentAddress rejects both self-parent forms', () => {
     const baseAgent: RawAgent = {
       address: 't1',
       pane: 'agent-pane',
@@ -398,7 +398,7 @@ describe('live draft assembly and argv model extraction', () => {
     expect(dNoAgent.body.labelKind).toBe('title');
     expect(dNoAgent.body.focused).toBe(true); // falls back to pane.focused
 
-    // T4.7: resolveParentAddress rejects BOTH direct self-parent and remote-qualified self-parent
+    // ResolveParentAddress rejects BOTH direct self-parent and remote-qualified self-parent
     const candidates = new Map<string, true>([
       ['t1', true],
       ['vps/t1', true],
@@ -408,7 +408,7 @@ describe('live draft assembly and argv model extraction', () => {
     expect(resolveParentAddress('vps/t1', 't1', new Map([['vps/t1', true]]))).toBeNull();
   });
 
-  test('E5: reconciles done/idle across terminals() and agents(), and reports age Unknown on other disagreements', () => {
+  test('reconciles done/idle across terminals() and agents(), and reports age Unknown on other disagreements', () => {
     const agentSince = NOW - 30_000;
     const termSince = NOW - 120_000;
 
@@ -557,7 +557,7 @@ describe('live draft assembly and argv model extraction', () => {
     expect(wbEv?.atMs).toBeNull();
   });
 
-  test('G3 (S2): resolvePlacedMachineId pins the single missing-system fallback and buildLiveSnapshot stamps placedMachineId and rootPlanetId across multi-hop chains', () => {
+  test('resolvePlacedMachineId uses the missing-system fallback and buildLiveSnapshot stamps placedMachineId and rootPlanetId across multi-hop chains', () => {
     const systemMachines = new Map<string, string>([['sys:alpha/sp-1', 'machine:alpha']]);
 
     // Known system uses system's owning machine even when root planet is hosted elsewhere
@@ -608,7 +608,7 @@ describe('live draft assembly and argv model extraction', () => {
     expect(att?.placedMachineId).toBe('machine:alpha');
   });
 
-  test('H7: agents()-only body carries null for every field agents() does not report (table-driven)', () => {
+  test('agents()-only body carries null for every field agents() does not report (table-driven)', () => {
     const ALWAYS_NULL_ON_AGENT_FALLBACK: readonly (keyof Body)[] = [
       // Terminal/report-only fields never reported by agents()
       'modelName',
@@ -762,7 +762,7 @@ describe('live draft assembly and argv model extraction', () => {
     }
   });
 
-  test('H7: terminal-backed body with no report carries null for every report and unreported field (table-driven)', () => {
+  test('terminal-backed body with no report carries null for every report and unreported field (table-driven)', () => {
     const REPORT_ONLY_FIELDS: readonly (keyof Body)[] = [
       'currentTask',
       'blockedKind',

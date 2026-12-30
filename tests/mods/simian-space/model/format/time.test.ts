@@ -33,7 +33,7 @@ describe('formatAge', () => {
     expect(formatAge(NOW - 1 * HOUR, NOW)).toBe('1h 0m');
     expect(formatAge(NOW - (23 * HOUR + 59 * MIN), NOW)).toBe('23h 59m');
     expect(formatAge(NOW - 1 * DAY, NOW)).toBe('1d');
-    // Review 8 step 7 (gap 10): floor days, never round 36h or 47h up to 2d
+    // Floor days, never round 36h or 47h up to 2d
     expect(formatAge(NOW - 36 * HOUR, NOW)).toBe('1d');
     expect(formatAge(NOW - 47 * HOUR, NOW)).toBe('1d');
     expect(formatAge(NOW - 48 * HOUR, NOW)).toBe('2d');
@@ -110,7 +110,7 @@ describe('formatClock', () => {
     expect(formatClock(morning)).toMatch(/^\d{2}:\d{2}$/);
   });
 
-  test('H10: invalid timestamps (NaN, Infinity, negative, 1e21) never render NaN:NaN or false ages', () => {
+  test('invalid timestamps (NaN, Infinity, negative, 1e21) never render NaN:NaN or false ages', () => {
     for (const bad of [
       Number.NaN,
       Number.POSITIVE_INFINITY,

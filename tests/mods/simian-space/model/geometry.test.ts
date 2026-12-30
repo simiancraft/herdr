@@ -336,8 +336,8 @@ describe('model/geometry layoutFactoryDiagram', () => {
     expect(extraWide.slotWidth).toBeGreaterThanOrEqual(60);
   });
 
-  test('SF6 (G04, G11-G16): pins system grid cap, thresholds, height quantization, middle-column top offset, decision connector side, and frame height budget', () => {
-    // G04: system grid caps columnsPerRow at 4 even on a 2000px wide canvas with 6 peers
+  test('enforces system grid cap, layout thresholds, height quantization, middle-column top offset, decision connector side, and frame height budget', () => {
+    // System grid caps columnsPerRow at 4 even on a 2000px wide canvas with 6 peers
     const wideSix = computeSystemPeerLayout({
       canvasWidth: 2000,
       canvasHeight: 900,
@@ -347,7 +347,7 @@ describe('model/geometry layoutFactoryDiagram', () => {
     expect(wideSix.columnsPerRow).toBe(4);
     expect(wideSix.wrappedCount).toBe(2);
 
-    // G12 & G13: exact 740px narrow padX/gap threshold, 900px inlineShuttles threshold, and 150px compactCard threshold
+    // Exact 740px narrow padX/gap threshold, 900px inlineShuttles threshold, and 150px compactCard threshold
     const at739 = computeSystemPeerLayout({ canvasWidth: 739, canvasHeight: 600, peerCount: 3 });
     const at740 = computeSystemPeerLayout({ canvasWidth: 740, canvasHeight: 600, peerCount: 3 });
     expect(at739.padX).toBe(16);
@@ -393,7 +393,7 @@ describe('model/geometry layoutFactoryDiagram', () => {
     expect(frame150.frameSize).toBe(150);
     expect(frame150.compactCard).toBe(false);
 
-    // G16: planet frame height budget constrains frameSize to canvasHeight - 280 on short wide windows
+    // Planet frame height budget constrains frameSize to canvasHeight - 280 on short wide windows
     const shortWide = computeSystemPeerLayout({
       canvasWidth: 1600,
       canvasHeight: 440,
@@ -402,14 +402,14 @@ describe('model/geometry layoutFactoryDiagram', () => {
     expect(shortWide.frameSize).toBe(160);
     expect(shortWide.cardWidth).toBe(214);
 
-    // G14: quantizeViewport keeps exact height below 560px and quantizes to 32px multiples at/above 560px
+    // QuantizeViewport keeps exact height below 560px and quantizes to 32px multiples at/above 560px
     expect(quantizeViewport(1000, 559)).toEqual({ width: 1000, height: 559 });
     expect(quantizeViewport(1000, 560)).toEqual({ width: 1000, height: 544 });
     expect(quantizeViewport(1000, 580)).toEqual({ width: 1000, height: 576 });
     expect(quantizeViewport(1000, 610)).toEqual({ width: 1000, height: 608 });
     expect(quantizeViewport(1110, 610)).toEqual({ width: 1088, height: 608 });
 
-    // G15: middle column ('delivery', index 1) stays pinned at top === MARGIN (18) even when shorter than side columns,
+    // Middle column ('delivery', index 1) stays pinned at top === MARGIN (18) even when shorter than side columns,
     // while shorter side columns ('carving' index 0, 'decisions' index 2) offset downward
     const tallCarvingBlocks: DiagramBlock[] = [
       { id: 'c1', column: 'carving', height: 220 },
@@ -421,7 +421,7 @@ describe('model/geometry layoutFactoryDiagram', () => {
     expect(aligned.boxes.get('d1')?.top).toBe(18);
     expect(aligned.boxes.get('h1')?.top).toBeGreaterThan(18);
 
-    // G11: non-adjacent same-column connector in 'decisions' exits LEFT (x === left, lane === left - 12),
+    // Non-adjacent same-column connector in 'decisions' exits LEFT (x === left, lane === left - 12),
     // while non-adjacent same-column connector in 'carving' exits RIGHT (x === left + width, lane === left + width + 12)
     const sideBlocks: DiagramBlock[] = [
       { id: 'c0', column: 'carving', height: 80 },
@@ -448,7 +448,7 @@ describe('model/geometry layoutFactoryDiagram', () => {
     expect(decisionRoute?.points[1]?.[0]).toBe(h0Box.left - 12);
   });
 
-  test('computeAssistOverlaySize sizes from the window when known and falls back to the pane when window size is unknown (Q1b)', () => {
+  test('computeAssistOverlaySize sizes from the window when known and falls back to the pane when window size is unknown', () => {
     // Pin exported sizing constants to their exact literals
     expect([
       ASSIST_MAX_WIDTH,
@@ -585,7 +585,7 @@ describe('model/geometry layoutFactoryDiagram', () => {
       width: 0.9,
       height: 0.9,
     });
-    // Review 9 row 14: non-finite pane width or height sends BOTH dimensions to the 0.9 share
+    // Non-finite pane width or height sends BOTH dimensions to the 0.9 share
     expect(computeAssistOverlaySize(null, { width: Number.NaN, height: 600 })).toEqual({
       width: 0.9,
       height: 0.9,
@@ -732,8 +732,8 @@ describe('layoutPlanetMoons', () => {
     expect(cardMinSix.mode).toBe('arc');
   });
 
-  test('breaks rotation-step ties counter-clockwise (-absDelta) deterministically (G3)', () => {
-    // Survivor G3: when both -absDelta and +absDelta clear at the same rotation step
+  test('breaks rotation-step ties counter-clockwise (-absDelta) deterministically', () => {
+    // When both -absDelta and +absDelta clear at the same rotation step
     // (card frame 318, n=3 ties at 26.0deg), counter-clockwise (-absDelta) wins deterministically.
     const tieLayout = layoutPlanetMoons({
       frameSize: 318,

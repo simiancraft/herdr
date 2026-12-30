@@ -46,11 +46,13 @@ export function targetText({ terminal, title, self = null, machines = [] }: Targ
   return `hc terminal ${address}${notes.length > 0 ? ` (${notes.join('; ')})` : ''}`;
 }
 
+function isRecord(value: unknown): value is Record<string, unknown> {
+  return typeof value === 'object' && value !== null && !Array.isArray(value);
+}
+
 /** A field of something parsed from JSON, which can be any shape. */
 function field(value: unknown, key: string): unknown {
-  return typeof value === 'object' && value !== null
-    ? (value as Record<string, unknown>)[key]
-    : undefined;
+  return isRecord(value) ? value[key] : undefined;
 }
 
 const textOrNull = (value: unknown): string | null =>

@@ -101,7 +101,7 @@ describe('sameLiveInput', () => {
     expect(sameLiveInput(base, diffLen)).toBe(false);
   });
 
-  test('SF4 (S04): detects when any of the five LiveInput lists grows by one item', () => {
+  test('detects when any of the five LiveInput lists grows by one item', () => {
     const base = makeLiveInput();
 
     const moreMachines = makeLiveInput();
@@ -233,7 +233,7 @@ describe('sameLiveInput', () => {
     expect(sameLiveInput(base, diffFgArgv)).toBe(false);
   });
 
-  test('S3: table-driven field sweep flips every key of every Raw* record and asserts sameLiveInput returns false', () => {
+  test('table-driven field sweep flips every key of every Raw* record and asserts sameLiveInput returns false', () => {
     const baseMachine: RawMachine = { name: 'node-a', layout: 'ready' };
     const altMachine: RawMachine = { name: 'node-b', layout: 'unavailable' };
 

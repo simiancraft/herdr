@@ -25,7 +25,7 @@ describe('card formatters', () => {
     expect(formatCardNumber(42, 'pull-request')).toBe('#42');
   });
 
-  test('Polish P4: formatCardRowTooltip combines reference and full title without duplicating hidden prefixes', () => {
+  test('formatCardRowTooltip combines reference and full title without duplicating hidden prefixes', () => {
     expect(
       formatCardRowTooltip(
         {
@@ -149,7 +149,7 @@ describe('card formatters', () => {
 
     expect(CARD_AGENT_UNAVAILABLE_TOOLTIP.toLowerCase()).not.toContain('assigned');
 
-    // S2: derived board-lane flags use honest labels, never "urgent"
+    // Derived board-lane flags use honest labels, never "urgent"
     expect(formatCardFlagTag('decision')).toBe('needs a decision');
     expect(formatCardFlagTag('discrepancy')).toBe('discrepancy');
     expect(formatCardFlagTag('dead-letter')).toBe('dead letter');
@@ -160,13 +160,13 @@ describe('card formatters', () => {
   });
 
   test('formats Unclassified tray heading, card repository for drafts vs non-drafts, and agreeing needs-you count', () => {
-    // M3: Unclassified tray heading
+    // Unclassified tray heading
     expect(formatUnclassifiedTrayHeading(1)).toBe('Unclassified · 1 card with no matching station');
     expect(formatUnclassifiedTrayHeading(5)).toBe(
       'Unclassified · 5 cards with no matching station',
     );
 
-    // M4: Draft has no repository; missing non-draft is Not reported
+    // Draft has no repository; missing non-draft is Not reported
     expect(formatCardRepository({ itemType: 'draft', repository: null })).toBe('No repository');
     expect(formatCardRepository({ itemType: 'draft', repository: '   ' })).toBe('No repository');
     expect(formatCardRepository({ itemType: 'issue', repository: null })).toBe('Not reported');
@@ -176,7 +176,7 @@ describe('card formatters', () => {
     expect(formatCardRepository({ itemType: 'redacted', repository: null })).toBe('Not reported');
     expect(formatCardRepository({ itemType: 'issue', repository: 'acme/app' })).toBe('acme/app');
 
-    // M5: Agreeing needs-you count
+    // Agreeing needs-you count
     expect(formatNeedsYouCount(0)).toBe('0 need you');
     expect(formatNeedsYouCount(1)).toBe('1 needs you');
     expect(formatNeedsYouCount(2)).toBe('2 need you');

@@ -494,7 +494,7 @@ describe('Simian Space demo snapshot integrity', () => {
     }
   });
 
-  it('H13 (B13): uses unknown sizeBand (88px) for undisclosed parameter counts while preserving "undisclosed" text', () => {
+  it('uses unknown sizeBand (88px) for undisclosed parameter counts while preserving "undisclosed" text', () => {
     const demo = buildDemoSnapshot(NOW_MS);
     const undisclosedBodies = demo.bodies.filter((b) => b.modelSizeLabel === 'undisclosed');
     expect(undisclosedBodies.length).toBeGreaterThanOrEqual(3);

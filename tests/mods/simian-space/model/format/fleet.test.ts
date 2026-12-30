@@ -48,7 +48,7 @@ describe('formatMachineSummary', () => {
   });
 });
 
-describe('Review 8 step 5 attention badges and working tooltip', () => {
+describe('attention badges and working tooltip', () => {
   test('formats attention badge for online and unavailable machines and keeps exact unavailable/working copy', () => {
     expect(formatAttentionBadge(0, false)).toBeNull();
     expect(formatAttentionBadge(0, true)).toBeNull();
@@ -67,7 +67,7 @@ describe('Review 8 step 5 attention badges and working tooltip', () => {
     );
   });
 
-  test('E6: formatAgentsSummary formats wide and compact Agents summary lines with N unseen and zero-unseen', () => {
+  test('formatAgentsSummary formats wide and compact Agents summary lines with N unseen and zero-unseen', () => {
     expect(
       formatAgentsSummary({
         total: 48,
@@ -132,7 +132,7 @@ describe('Review 8 step 5 attention badges and working tooltip', () => {
     });
   });
 
-  test('Review 9 step 2: formats unavailable machine Working/Needs-you rows and unavailable-host body status badges', () => {
+  test('formats unavailable machine Working/Needs-you rows and unavailable-host body status badges', () => {
     // Machine inspector Working agents: always 'N · Last known' on unavailable machines (including 0)
     expect(
       formatMachineWorkingValue({
@@ -213,7 +213,7 @@ describe('Review 8 step 5 attention badges and working tooltip', () => {
       secondary: null,
     });
 
-    // System working pill and activity line (Review 9 step 2b + 2e two-line Last known)
+    // System working pill and activity line (two-line Last known)
     expect(formatSystemWorkingPill({ live: 0, lastKnown: 2 })).toEqual({
       value: '2',
       label: 'working',
@@ -278,7 +278,7 @@ describe('Review 8 step 5 attention badges and working tooltip', () => {
         machineConnection: 'unavailable',
       }),
     ).toBe('quiet');
-    // E7: zero bodies reads 'no agents reported' ONLY on an unavailable machine; all other states keep 'no agents'
+    // Zero bodies reads 'no agents reported' ONLY on an unavailable machine; all other states keep 'no agents'
     expect(
       formatSystemActivityLine({
         attentionCount: 0,

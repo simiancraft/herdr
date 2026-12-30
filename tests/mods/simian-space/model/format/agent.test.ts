@@ -43,7 +43,7 @@ describe('bodyLabel and formatRoleHeading', () => {
     expect(formatRoleHeading('moon')).toBe('Selected moon');
   });
 
-  test('H12 (B10): formatRoleHeading falls back to "Selection" only for missing (null) role and keeps known roles', () => {
+  test('formatRoleHeading falls back to "Selection" only for missing (null) role and keeps known roles', () => {
     expect(formatRoleHeading(null)).toBe('Selection');
     expect(formatRoleHeading('planet')).toBe('Selected planet');
     expect(formatRoleHeading('moon')).toBe('Selected moon');
@@ -143,7 +143,7 @@ describe('formatModel and formatSoftwareLine', () => {
 });
 
 describe('planetCardPresentation', () => {
-  test('shows agent title with software beneath, never repeats software, and shows modelLine only when model is known (P7)', () => {
+  test('shows agent title with software beneath, never repeats software, and shows modelLine only when model is known', () => {
     // Live planet with terminal title and unknown model -> omits modelLine on card
     expect(
       planetCardPresentation({
@@ -235,7 +235,7 @@ describe('planetCardPresentation', () => {
     });
   });
 
-  test('D2: shouldReservePlanetModelSlot reserves model line height across mixed systems and ownership scan, compact when all unknown', () => {
+  test('shouldReservePlanetModelSlot reserves model line height across mixed systems and ownership scan, compact when all unknown', () => {
     const known = { modelName: 'Coder-M' };
     const unknown = { modelName: null };
     const blank = { modelName: '   ' };
@@ -301,7 +301,7 @@ describe('agent locations and helper subtree tooltip', () => {
       { label: 'Location', value: 'vps / Remote Space / vps/t8' },
     ]);
 
-    // S1: describeBodyLocation & formatLocation always pair placed system with its owning machine
+    // DescribeBodyLocation & formatLocation always pair placed system with its owning machine
     // and surface host separately only when it differs (never "beta / S")
     const crossHelper = {
       machineId: 'machine:beta',
@@ -390,7 +390,7 @@ describe('agent locations and helper subtree tooltip', () => {
     expect(localLoc.inline).toBe('This computer / Alpha / t1');
   });
 
-  test('H13b (item 5): moon waiting descendants and satellite tooltip name both error status and waiting helpers', () => {
+  test('moon waiting descendants and satellite tooltip name both error status and waiting helpers', () => {
     expect(formatMoonWaitingDescendants(0)).toBeNull();
     expect(formatMoonWaitingDescendants(1)).toBe('1 helper needs you');
     expect(formatMoonWaitingDescendants(2)).toBe('2 helpers need you');

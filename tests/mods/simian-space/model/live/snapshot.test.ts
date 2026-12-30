@@ -282,7 +282,7 @@ describe('buildLiveSnapshot', () => {
     }
   });
 
-  test('Rule 3 parent lookup: parent as given, else <same machine>/<parent>, else unassigned planet', () => {
+  test('parent lookup resolves parent as given, else <same machine>/<parent>, else unassigned planet', () => {
     const input = makeInput({
       machines: [
         { name: null, layout: 'ready' },
@@ -633,7 +633,7 @@ describe('buildLiveSnapshot', () => {
     expect(orbiter?.totalAgents).toBe(1);
   });
 
-  test('enforces Amendment 1 strict zero-invented-values contract across live snapshot', () => {
+  test('enforces strict zero-invented-values contract across live snapshot', () => {
     const input = makeInput({
       machines: [{ name: null, layout: 'ready' }],
       spaces: [makeSpace({ id: 'sp-1', name: 'Studio', folder: '/home/demo/app' })],
@@ -812,7 +812,7 @@ describe('buildLiveSnapshot', () => {
     expect(silent?.sinceSource).toBeNull();
   });
 
-  test('S4: unrecognized status words map to status unknown and stay on the map with helpers attached; absent status or missing state produce no body', () => {
+  test('unrecognized status words map to status unknown and stay on the map with helpers attached; absent status or missing state produce no body', () => {
     const unrecognizedWord = parseRawTerminal({
       address: 't-paused',
       state: 'live',
@@ -1132,7 +1132,7 @@ describe('buildLiveSnapshot', () => {
     expect(snap.events[2]?.title).not.toContain('(working)');
   });
 
-  test('MF2: emits one live event per reporting agent with no 50 cap so oldest blocked agents are never dropped', () => {
+  test('emits one live event per reporting agent with no 50 cap so oldest blocked agents are never dropped', () => {
     // 60 live agents; the two oldest (t001 and t002) are blocked
     const terminals: RawTerminal[] = Array.from({ length: 60 }, (_, i) =>
       makeTerminal({
@@ -1182,7 +1182,7 @@ describe('buildLiveSnapshot', () => {
     expect(blockedEvents.map((e) => e.bodyId)).toEqual(['planet:t002', 'planet:t001']);
   });
 
-  test('MF2: a live body with no timestamp still gets an Events entry with atMs null sorted last', () => {
+  test('a live body with no timestamp still gets an Events entry with atMs null sorted last', () => {
     const snap = buildLiveSnapshot(
       makeInput({
         machines: [{ name: null, layout: 'ready' }],
@@ -1292,7 +1292,7 @@ describe('buildLiveSnapshot', () => {
     }
   });
 
-  test('S5: body without its own space inherits space from a live statusless parent terminal (and multi-hop statusless chain), never from a finished terminal', () => {
+  test('body without its own space inherits space from a live statusless parent terminal (and multi-hop statusless chain), never from a finished terminal', () => {
     const snap = buildLiveSnapshot(
       makeInput({
         machines: [
@@ -1346,7 +1346,7 @@ describe('buildLiveSnapshot', () => {
     expect(b8?.systemId).toBe('unassigned:local:');
   });
 
-  test('S6: remote blocked helper is counted once at its own machine while attention is attributed to its planet system and machine', () => {
+  test('remote blocked helper is counted once at its own machine while attention is attributed to its planet system and machine', () => {
     const snap = buildLiveSnapshot(
       makeInput({
         machines: [
@@ -1409,7 +1409,7 @@ describe('buildLiveSnapshot', () => {
     expect(snap.attentionQueue.map((item) => item.address)).toEqual(['vps/t8']);
   });
 
-  test('S10 (L10): an agents() row cannot revive a finished or statusless terminal into a body', () => {
+  test('an agents() row cannot revive a finished or statusless terminal into a body', () => {
     const snap = buildLiveSnapshot(
       makeInput({
         machines: [{ name: null, layout: 'ready' }],
@@ -1441,7 +1441,7 @@ describe('buildLiveSnapshot', () => {
     expect(snap.attentionQueue).toEqual([]);
   });
 
-  test('SF2 (Amendment 4): remote planet placed in a local system attributes attention to the placed system and its machine, and is listed on its own machine', () => {
+  test('remote planet placed in a local system attributes attention to the placed system and its machine, and is listed on its own machine', () => {
     const snap = buildLiveSnapshot(
       makeInput({
         machines: [
@@ -1510,7 +1510,7 @@ describe('buildLiveSnapshot', () => {
     expect(index.remoteHelpersByMachine.get('local:')).toBeUndefined();
   });
 
-  test('SF3 (Amendment 4): helper with its own space belongs to its root planet system for all counts and preserves ownSpaceName for inspector', () => {
+  test('helper with its own space belongs to its root planet system for all counts and preserves ownSpaceName for inspector', () => {
     const snap = buildLiveSnapshot(
       makeInput({
         machines: [{ name: null, layout: 'ready' }],
@@ -1579,7 +1579,7 @@ describe('buildLiveSnapshot', () => {
     expect(betaSys?.attentionCount).toBe(0);
   });
 
-  test('L17 & L22: non-blocked bodies clear blockedKind to null and remote bare space labels match only the remote machine space', () => {
+  test('non-blocked bodies clear blockedKind to null and remote bare space labels match only the remote machine space', () => {
     const snap = buildLiveSnapshot(
       makeInput({
         machines: [
@@ -1591,7 +1591,7 @@ describe('buildLiveSnapshot', () => {
           makeSpace({ id: 'vps/1', name: 'Remote One', machine: 'vps', active: false }),
         ],
         terminals: [
-          // L17: working terminal still carrying stale blockedKind must expose blockedKind: null
+          // Working terminal still carrying stale blockedKind must expose blockedKind: null
           makeTerminal({
             address: 't1',
             name: 'Recovered Agent',
@@ -1600,7 +1600,7 @@ describe('buildLiveSnapshot', () => {
             spaceLabel: '1',
             statusMs: NOW - 5_000,
           }),
-          // L22: remote terminal with bare space label '1' must resolve to vps/1, NOT local 1
+          // Remote terminal with bare space label '1' must resolve to vps/1, NOT local 1
           makeTerminal({
             address: 'vps/t2',
             name: 'Remote Agent',
@@ -1623,7 +1623,7 @@ describe('buildLiveSnapshot', () => {
     expect(remoteBody?.systemName).toBe('Remote One');
   });
 
-  test('D1b & H2: observed space forms resolve remote bare labels via M/<ref>, never cross machines, and never match malformed bare-id remote spaces', () => {
+  test('observed space forms resolve remote bare labels via M/<ref>, never cross machines, and never match malformed bare-id remote spaces', () => {
     // 1. Observed forms: remote space id `m/s3`, remote agent space `m/s3`, remote terminal label `s3`, local bare `s3`
     const withRemoteSpace = buildLiveSnapshot(
       makeInput({
@@ -1733,7 +1733,7 @@ describe('buildLiveSnapshot', () => {
     expect(vpsUnassigned?.planetIds).toEqual(['planet:vps/t4', 'planet:vps/t6']);
   });
 
-  test('H2: duplicate space.id rows resolve first-row-wins across spaceById, systemMachineIdBySystemId, and systems', () => {
+  test('duplicate space.id rows resolve first-row-wins across spaceById, systemMachineIdBySystemId, and systems', () => {
     const snap = buildLiveSnapshot(
       makeInput({
         machines: [
@@ -1784,8 +1784,8 @@ describe('buildLiveSnapshot', () => {
     expect(idx.systemById.get('sys:alpha/s1')?.name).toBe('First Space');
   });
 
-  test('Review 8 step 2 (S1 + gaps 2, 3, 8): Events detail separates cross-machine host, Unassigned parent attributes attention without creating helper Unassigned, and same-space helper keeps ownSpaceName null', () => {
-    // S1 + gap 8: planet alpha/t1 in alpha/s1 (S); cross-machine helper beta/t2; same-space helper alpha/t3
+  test('Events detail separates cross-machine host, Unassigned parent attributes attention without creating helper Unassigned, and same-space helper keeps ownSpaceName null', () => {
+    // Planet alpha/t1 in alpha/s1 (S); cross-machine helper beta/t2; same-space helper alpha/t3
     const snap = buildLiveSnapshot(
       makeInput({
         machines: [
@@ -1810,7 +1810,7 @@ describe('buildLiveSnapshot', () => {
             statusMessage: 'Need answer',
             statusMs: NOW - 4_000,
           }),
-          // Gap 8: helper whose own direct space IS the same space as its planet -> ownSpaceName stays null
+          // Helper whose own direct space IS the same space as its planet -> ownSpaceName stays null
           makeTerminal({
             address: 'alpha/t3',
             name: 'Same Space Helper',
@@ -1852,7 +1852,7 @@ describe('buildLiveSnapshot', () => {
     expect(sameSpaceHelper?.systemId).toBe('sys:alpha/s1');
     expect(sameSpaceHelper?.ownSpaceName).toBeNull();
 
-    // Gaps 2 & 3: blocked helper on beta under an UNASSIGNED planet on alpha attributes attention
+    // Blocked helper on beta under an UNASSIGNED planet on alpha attributes attention
     // to alpha (not beta) and does NOT create an empty Unassigned system on beta
     const unassignedSnap = buildLiveSnapshot(
       makeInput({
@@ -1891,7 +1891,7 @@ describe('buildLiveSnapshot', () => {
     expect(unassignedSnap.systems.map((s) => s.id)).toEqual(['unassigned:machine:alpha']);
   });
 
-  test('Review 8 step 7 (gap 7): live Events emits every reporting agent past 200 (250 agents, two oldest blocked)', () => {
+  test('live Events emits every reporting agent past 200 (250 agents, two oldest blocked)', () => {
     const terminals: RawTerminal[] = Array.from({ length: 250 }, (_, idx) =>
       makeTerminal({
         address: `t${idx}`,
@@ -1920,7 +1920,7 @@ describe('buildLiveSnapshot', () => {
     expect(snap.events[snap.events.length - 1]?.bodyId).toBe('planet:t0');
   });
 
-  test('Review 9 step 2b: system Working pill and recentActivity reflect live vs last-known working and unavailable requests consistently', () => {
+  test('system Working pill and recentActivity reflect live vs last-known working and unavailable requests consistently', () => {
     // 1. Unavailable beta/s9 with 2 bodies hosted on beta, both working -> '2 working · Last known' on pill AND activity line; rail total = 0
     const unavailableSnap = buildLiveSnapshot(
       makeInput({
@@ -2105,8 +2105,8 @@ describe('buildLiveSnapshot', () => {
     ).toBe('quiet');
   });
 
-  test('E1 (F1): a remote machine named "local" stays distinct from this computer, tricky machine names and colliding space ids never collide, and stale old ids drop cleanly', () => {
-    // 1. Review 10 F1 probe: null row ready + remote row named 'local' unavailable,
+  test('a remote machine named "local" stays distinct from this computer, tricky machine names and colliding space ids never collide, and stale old ids drop cleanly', () => {
+    // 1. Local machine ready with a remote machine also named 'local' unavailable,
     // 1 local working agent + 2 agents on remote machine named 'local' (1 working, 1 blocked)
     const snap = buildLiveSnapshot(
       makeInput({
@@ -2241,7 +2241,7 @@ describe('buildLiveSnapshot', () => {
       'unassigned:machine:rack:01',
     );
 
-    // 3. A stale selection holding the pre-E1 'machine:local' id drops cleanly when only this computer exists
+    // 3. A stale selection holding the legacy 'machine:local' id drops cleanly when only this computer exists
     const localOnlySnap = buildLiveSnapshot(
       makeInput({ machines: [{ name: null, layout: 'ready' }] }),
       NOW,
@@ -2255,7 +2255,7 @@ describe('buildLiveSnapshot', () => {
     ).toEqual({ kind: 'gone', what: 'Machine' });
   });
 
-  test('E2 (F3): an agent listed by agents() is never dropped for an unrecognized or missing terminal state; without an agents() row, unrecognized/missing states stay dropped while trimmed " live" stays live', () => {
+  test('an agent listed by agents() is never dropped for an unrecognized or missing terminal state; without an agents() row, unrecognized/missing states stay dropped while trimmed " live" stays live', () => {
     const rawStates: ReadonlyArray<{ label: string; state: unknown; trimmedIsLive: boolean }> = [
       { label: 'starting', state: 'starting', trimmedIsLive: false },
       { label: 'running', state: 'running', trimmedIsLive: false },
@@ -2363,8 +2363,8 @@ describe('buildLiveSnapshot', () => {
     }
   });
 
-  test('E3 T3.5 & T4: pins process cwd precedence, first-wins duplicate rows, space-only machines, local-first machine order, Unassigned active=false, live event systemId, and deterministic address tie-breaks', () => {
-    // 1. T3.5: Process row cwd precedence: foregroundCwd > pane.cwd > term.cwd
+  test('preserves process cwd precedence, first-wins duplicate rows, space-only machines, local-first machine order, Unassigned active=false, live event systemId, and deterministic address tie-breaks', () => {
+    // 1. Process row cwd precedence: foregroundCwd > pane.cwd > term.cwd
     const procSnap = buildLiveSnapshot(
       makeInput({
         machines: [{ name: null, layout: 'ready' }],
@@ -2407,7 +2407,7 @@ describe('buildLiveSnapshot', () => {
       ['t4', '/work/term-4'],
     ]);
 
-    // 2. T4.1: First-wins (NOT last-wins) on duplicate panes, agents, spaces, and machines
+    // 2. First-wins (NOT last-wins) on duplicate panes, agents, spaces, and machines
     const dupSnap = buildLiveSnapshot(
       makeInput({
         machines: [
@@ -2419,7 +2419,7 @@ describe('buildLiveSnapshot', () => {
         spaces: [
           makeSpace({ id: 'sp-dup', name: 'First Space', folder: '/work/first', machine: null }),
           makeSpace({ id: 'sp-dup', name: 'Second Space', folder: '/work/second', machine: null }),
-          // T4.2: machine 'solo' appears ONLY in spaces(), absent from machines() and terminals()
+          // Machine 'solo' appears ONLY in spaces(), absent from machines() and terminals()
           makeSpace({ id: 'solo/sp-solo', name: 'Solo Space', machine: 'solo' }),
         ],
         panes: [
@@ -2460,18 +2460,18 @@ describe('buildLiveSnapshot', () => {
       NOW,
     );
 
-    // T4.3: local machine listed FIRST even though 'vps' appeared before null in input.machines
+    // Local machine listed FIRST even though 'vps' appeared before null in input.machines
     expect(isLocalMachineId(dupSnap.machines[0]?.id ?? '')).toBe(true);
-    // T4.1: first-wins machine layout
+    // First-wins machine layout
     expect(dupSnap.machines.find((m) => m.id === 'local:')?.connection).toBe('connected');
     expect(dupSnap.machines.find((m) => m.id === 'machine:vps')?.connection).toBe('connected');
-    // T4.2: space-only machine 'solo' is included in snap.machines with its system
+    // Space-only machine 'solo' is included in snap.machines with its system
     const soloMach = dupSnap.machines.find((m) => m.id === 'machine:solo');
     expect(soloMach).toBeDefined();
     expect(soloMach?.connection).toBe('unknown');
     expect(soloMach?.systemIds).toEqual(['sys:solo/sp-solo']);
 
-    // T4.1: first-wins space, pane, and agent
+    // First-wins space, pane, and agent
     const dupBody = dupSnap.bodies.find((b) => b.address === 't1');
     expect(dupBody?.label).toBe('First Agent Name');
     expect(dupBody?.sinceMs).toBe(NOW - 10_000);
@@ -2479,16 +2479,16 @@ describe('buildLiveSnapshot', () => {
     expect(dupBody?.branch).toBe('branch-first');
     expect(dupBody?.systemName).toBe('First Space');
 
-    // T4.4: Unassigned system is NEVER active: true
+    // Unassigned system is NEVER active: true
     const unassignedSys = dupSnap.systems.find((s) => s.id === 'unassigned:local:');
     expect(unassignedSys).toBeDefined();
     expect(unassignedSys?.active).toBe(false);
 
-    // T4.5: live events carry non-null systemId matching the body's system
+    // Live events carry non-null systemId matching the body's system
     const t1Event = dupSnap.events.find((e) => e.bodyId === 'planet:t1');
     expect(t1Event?.systemId).toBe('sys:sp-dup');
 
-    // 3. T4.6: attentionQueue and live events break equal-time AND both-null ties by address ascending
+    // 3. AttentionQueue and live events break equal-time AND both-null ties by address ascending
     const tieSnap = buildLiveSnapshot(
       makeInput({
         machines: [{ name: null, layout: 'ready' }],

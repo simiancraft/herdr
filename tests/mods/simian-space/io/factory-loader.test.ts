@@ -372,7 +372,7 @@ describe('io/factory-loader contract', () => {
     expect(hErr.loader.snapshot().activeFactory?.name).toBe('Board B Desk');
   });
 
-  test('failed refresh after a good load becomes stale preserving the last complete board (including M2 incomplete reads)', async () => {
+  test('failed refresh after a good load becomes stale preserving the last complete board (including incomplete reads)', async () => {
     let attempt = 0;
     const h = createHarness({
       loadConfig: async () => ({ url: BOARD_A_URL, machine: null }),
@@ -380,7 +380,7 @@ describe('io/factory-loader contract', () => {
         attempt += 1;
         if (attempt === 1) return Promise.resolve([makeBoardPage('Good Board', 4)]);
         if (attempt === 2) return Promise.reject(new Error('gh auth required on desk'));
-        // Attempt 3: M2 incomplete board read (totalCount 10 but only 2 nodes returned)
+        // Attempt 3: incomplete board read (totalCount 10 but only 2 nodes returned)
         return Promise.resolve([makeBoardPage('Short Board', 2, 10)]);
       },
     });
@@ -406,7 +406,7 @@ describe('io/factory-loader contract', () => {
       expect(stale1.failure).toContain('gh auth required on desk');
     }
 
-    // Attempt 3: M2 incomplete read -> still stale with previous complete board preserved, never ready
+    // Attempt 3: incomplete read -> still stale with previous complete board preserved, never ready
     h.setNow(1_600_000);
     h.loader.startRefresh(h.host);
     await h.flush();
@@ -639,7 +639,7 @@ describe('io/factory-loader contract', () => {
     await h2.flush();
   });
 
-  test('S2: saving a new board URL or changing the machine clears the old board immediately and never shows another machine snapshot on failure', async () => {
+  test('saving a new board URL or changing the machine clears the old board immediately and never shows another machine snapshot on failure', async () => {
     const saveGate = deferred<void>();
     const fetchB = deferred<unknown[]>();
     let fetchCount = 0;
@@ -661,7 +661,7 @@ describe('io/factory-loader contract', () => {
     expect(h.loader.snapshot().activeFactory?.name).toBe('Old Board A');
     expect(h.loader.snapshot().activeFactory?.cards).toHaveLength(4);
 
-    // S2 + gap 5: changing ONLY the machine resets loadState immediately, checks cache with the new
+    // Changing ONLY the machine resets loadState immediately, checks cache with the new
     // machine name (never null), and if the new machine's fetch fails enters `failed` (never `stale`
     // showing the previous machine's account snapshot).
     const sameUrlSave = deferred<void>();
@@ -692,7 +692,7 @@ describe('io/factory-loader contract', () => {
 
     sameUrlSave.resolve();
     await hMachine.flush();
-    // Gap 5: saveConfig queried cache with the new machine ('beta'), not null
+    // SaveConfig queried cache with the new machine ('beta'), not null
     expect(machineCacheLookups).toEqual([
       [BOARD_A_URL, 'alpha'],
       [BOARD_A_URL, 'beta'],
@@ -1001,7 +1001,7 @@ describe('io/factory-loader contract', () => {
     expect(h3.notifyCount()).toBe(notifiesAfterClose3);
   });
 
-  test('S3 + S4: configNotice splits ordinary vs unreadable-prior failures, stays visible across failed or ready fetches, and clears only on successful save', async () => {
+  test('configNotice splits ordinary vs unreadable-prior failures, stays visible across failed or ready fetches, and clears only on successful save', async () => {
     let nextConfigSave: SaveCacheResult = {
       saved: false,
       reason: 'write-failed',
@@ -1054,7 +1054,7 @@ describe('io/factory-loader contract', () => {
     await h.flush();
     expect(h.loader.snapshot().configNotice).toBeNull();
 
-    // Unreadable prior board-config.json on startInit surfaces startup notice immediately AND notifies (Review 9 row 19)
+    // Unreadable prior board-config.json on startInit surfaces startup notice immediately and notifies
     const hUnreadableInit = createHarness({
       loadConfigDetailed: () => Promise.resolve({ config: null, unreadable: true }),
     });
@@ -1067,7 +1067,7 @@ describe('io/factory-loader contract', () => {
     );
     expect(hUnreadableInit.notifyCount()).toBe(1);
 
-    // Review 9 row 20: a thrown/rejected saveConfig during an active save sets the ordinary settings notice and notifies
+    // A thrown/rejected saveConfig during an active save sets the ordinary settings notice and notifies
     const hThrownSave = createHarness({
       saveConfig: (): Promise<void> => Promise.reject(new Error('disk full')),
     });
@@ -1084,7 +1084,7 @@ describe('io/factory-loader contract', () => {
     );
     expect(hThrownSave.notifyCount()).toBeGreaterThan(notifiesAfterStart);
 
-    // Review 9 row 21: a superseded init resolving { config: null, unreadable: true } after saveConfig
+    // A superseded init resolving { config: null, unreadable: true } after saveConfig
     // never overwrites the newer save's configNotice (tested with no-op cancel so generation guard is pinned).
     const staleInitGate = deferred<{ config: BoardConfig | null; unreadable: boolean }>();
     const pendingTasks: Promise<void>[] = [];
@@ -1225,7 +1225,7 @@ describe('io/factory-loader contract', () => {
     expect(initCacheCalls).toBe(0);
     expect(fetchedUrls1).toEqual([BOARD_B_URL]);
 
-    // 3. Gap 1: saveConfig during pending loadCache() in startInit is never overwritten when old cache resolves late
+    // 3. saveConfig during pending loadCache() in startInit is never overwritten when old cache resolves late
     // Use a rejected/pending Board B fetch so stale Cached A cannot be masked by a fast Board B re-fetch.
     const initCacheGate = deferred<CachedFactory | null>();
     const fetchBGate = deferred<unknown[]>();
@@ -1279,7 +1279,7 @@ describe('io/factory-loader contract', () => {
     for (let i = 0; i < 6; i += 1) {
       await Promise.resolve();
     }
-    // Gap 5: saveConfig forwarded machine 'desk' to loadCache on URL change
+    // saveConfig forwarded machine 'desk' to loadCache on URL change
     expect(saveCacheLookups).toEqual([[BOARD_B_URL, 'desk']]);
     expect(loader2.snapshot().loadState.kind).toBe('loading');
     expect(loader2.snapshot().activeFactory).toBeNull();

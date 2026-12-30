@@ -133,7 +133,7 @@ describe('station metrics and unavailable lines', () => {
       unavailableLine: null,
     });
 
-    // P6 / P8: compact side-by-side station metric cells use 'Arrivals / exits' (never 'Flow (arr / exit)')
+    // Compact side-by-side station metric cells use 'Arrivals / exits' (never 'Flow (arr / exit)')
     expect(
       formatStationMetricCells({
         arrivals: 4,
@@ -165,7 +165,7 @@ describe('station metrics and unavailable lines', () => {
   });
 });
 
-describe('H9: formatStationQueueSummary', () => {
+describe('formatStationQueueSummary', () => {
   test('reports zero family matches explicitly when a family is active and no shown rows match', () => {
     expect(
       formatStationQueueSummary({ shown: 10, total: 10, familyActive: true, familyMatches: 0 }),
@@ -188,7 +188,7 @@ describe('H9: formatStationQueueSummary', () => {
   });
 });
 
-describe('H9: formatExitCondition', () => {
+describe('formatExitCondition', () => {
   test('humanizes known blueprint events and compound guard expressions', () => {
     expect(formatExitCondition('CODED')).toBe('Coded');
     expect(formatExitCondition('PROOF_ONLY')).toBe('Proof only');
@@ -212,7 +212,7 @@ describe('H9: formatExitCondition', () => {
         'KNIFE_VERDICT (verdictIndivisible or verdictSmallEnough or verdictNothingLeft)',
       ),
     ).toBe('Knife verdict · indivisible or small enough or nothing left');
-    // H9b: proposal/bypass close guards never claim an unconfirmed closure already happened
+    // Proposal/bypass close guards never claim an unconfirmed closure already happened
     expect(formatExitCondition('APPRAISED (verdictIsClose and closesUnconfirmed)')).toBe(
       'Appraised · close verdict and no confirmation required',
     );
@@ -235,7 +235,7 @@ describe('H9: formatExitCondition', () => {
     expect(formatExitCondition('')).toBe('');
   });
 
-  test('A1: Object.prototype property names return unchanged strings for both event and guard positions', () => {
+  test('Object.prototype property names return unchanged strings for both event and guard positions', () => {
     const prototypeNames = [
       'constructor',
       '__proto__',
@@ -285,7 +285,7 @@ describe('H9: formatExitCondition', () => {
     }
   });
 
-  test('H12 (exit hover): formatExitConditionTooltip puts full wording before raw expression and avoids duplicating unknown expressions', () => {
+  test('formatExitConditionTooltip puts full wording before raw expression and avoids duplicating unknown expressions', () => {
     expect(formatExitConditionTooltip('APPRAISED (verdictIsClose and closesUnconfirmed)')).toBe(
       'Appraised · close verdict and no confirmation required\nAPPRAISED (verdictIsClose and closesUnconfirmed)',
     );
@@ -296,7 +296,7 @@ describe('H9: formatExitCondition', () => {
     expect(formatExitConditionTooltip('')).toBe('');
   });
 
-  test('H13 (A3): formatOldestPlacement omits empty queues, formats short age, and shows unknown when timestamp is absent', () => {
+  test('formatOldestPlacement omits empty queues, formats short age, and shows unknown when timestamp is absent', () => {
     const now = Date.UTC(2026, 4, 10, 12, 0, 0);
     expect(formatOldestPlacement(now - 3 * 86_400_000, 0, now)).toBeNull();
     expect(formatOldestPlacement(null, 0, now)).toBeNull();
@@ -306,7 +306,7 @@ describe('H9: formatExitCondition', () => {
     expect(formatOldestPlacement(Number.NaN, 1, now)).toBe('Oldest placement unknown');
   });
 
-  test('H13b (item 4): formatStationInspectorSubtitle leads with card count and oldest placement and puts board name in hover', () => {
+  test('formatStationInspectorSubtitle leads with card count and oldest placement and puts board name in hover', () => {
     const now = Date.UTC(2026, 4, 10, 12, 0, 0);
     expect(
       formatStationInspectorSubtitle({

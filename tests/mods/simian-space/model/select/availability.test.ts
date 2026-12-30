@@ -12,7 +12,7 @@ import type { Body, Machine, System } from '../../../../../src/mods/simian-space
 import { makeBody, makeSnapshot } from './fixtures.ts';
 
 describe('host availability predicates', () => {
-  test('Review 9 step 2 (S1 + M3) & G2: isSystemAttentionLastKnown reads system counts directly, and Last known follows host everywhere regardless of badge machine state', () => {
+  test('isSystemAttentionLastKnown reads system counts directly, and Last known follows host everywhere regardless of badge machine state', () => {
     const onlineMachine: Machine = {
       id: 'm-online',
       machineKey: null,
@@ -192,7 +192,7 @@ describe('host availability predicates', () => {
     expect(isHostUnavailable({ machineId: 'm-online' }, idx)).toBe(false);
     expect(isHostUnavailable({ machineId: 'm-unavailable' }, idx)).toBe(true);
 
-    // Step 2d: areAllHostsUnavailable for planet helper pill (all unavailable -> true; mixed or empty -> false)
+    // areAllHostsUnavailable for planet helper pill (all unavailable -> true; mixed or empty -> false)
     expect(areAllHostsUnavailable([], idx)).toBe(false);
     expect(areAllHostsUnavailable([{ machineId: 'm-unavailable' }], idx)).toBe(true);
     expect(
@@ -201,7 +201,7 @@ describe('host availability predicates', () => {
     expect(areAllHostsUnavailable([{ machineId: 'm-loading' }], idx)).toBe(false);
     expect(areAllHostsUnavailable([{ machineId: 'm-unknown' }], idx)).toBe(false);
 
-    // G2: isSystemAttentionLastKnown reads system counts directly (zero queue scan)
+    // IsSystemAttentionLastKnown reads system counts directly (zero queue scan)
     expect(isSystemAttentionLastKnown({ attentionCount: 0, unavailableAttentionCount: 0 })).toBe(
       false,
     );
@@ -215,7 +215,7 @@ describe('host availability predicates', () => {
       false,
     );
 
-    // S1 mirror case: Host unavailable, placed on CONNECTED machine/system -> Last known on item, machine, AND system!
+    // Host unavailable, placed on CONNECTED machine/system -> Last known on item, machine, AND system!
     const hostUnavailableOnOnline = { machineId: 'm-unavailable', placedMachineId: 'm-online' };
     expect(isHostUnavailable(hostUnavailableOnOnline, idx)).toBe(true);
     expect(isMachineAttentionLastKnown(onlineMachine, [hostUnavailableOnOnline], idx)).toBe(true);
@@ -284,7 +284,7 @@ describe('host availability predicates', () => {
       mixed: false,
     });
 
-    // Review 9 gap 5: a live-hosted request in sys-unavailable-b must NOT flip sys-unavailable's Last known off
+    // A live-hosted request in sys-unavailable-b must NOT flip sys-unavailable's Last known off
     expect(isSystemAttentionLastKnown(sysUnavailable)).toBe(true);
     expect(isSystemAttentionLastKnown(sysUnavailableB)).toBe(false);
 
@@ -313,7 +313,7 @@ describe('host availability predicates', () => {
     expect(isSystemAttentionLastKnown(sysLoading)).toBe(false);
     expect(isSystemAttentionLastKnown(sysUnknown)).toBe(false);
 
-    // H12 (B1): summarizeSystemAttentionUnavailable handles zero, all-unavailable, mixed, and clamps out-of-range counts
+    // SummarizeSystemAttentionUnavailable handles zero, all-unavailable, mixed, and clamps out-of-range counts
     expect(
       summarizeSystemAttentionUnavailable({ attentionCount: 0, unavailableAttentionCount: 0 }),
     ).toEqual({

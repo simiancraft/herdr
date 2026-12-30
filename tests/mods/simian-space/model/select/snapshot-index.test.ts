@@ -65,7 +65,7 @@ describe('orderedBodies', () => {
     // Input array is not mutated.
     expect(input[0]?.id).toBe('idle-b');
 
-    // E3 T4.9: idle ranks above unknown
+    // Idle ranks above unknown
     const idleVsUnknown = orderedBodies([
       makeBody({ id: 'unk-1', address: 't1', status: 'unknown', sinceMs: 50 }),
       makeBody({ id: 'idle-1', address: 't2', status: 'idle', sinceMs: 500 }),
@@ -73,7 +73,7 @@ describe('orderedBodies', () => {
     expect(idleVsUnknown.map((b) => b.id)).toEqual(['idle-1', 'unk-1']);
   });
 
-  test('E4 (F5) & E6: working ranks above unseen/unreported completions (newest first, missing time last), while seen completions rank with idle (oldest first)', () => {
+  test('working ranks above unseen or unreported completions (newest first, missing time last), while seen completions rank with idle (oldest first)', () => {
     const working = makeBody({ id: 'work', address: 't3', status: 'working', sinceMs: 300 });
     const idleOlder = makeBody({ id: 'idle-old', address: 't1', status: 'idle', sinceMs: 100 });
     const idleNewer = makeBody({ id: 'idle-new', address: 't5', status: 'idle', sinceMs: 500 });
@@ -173,7 +173,7 @@ describe('orderedBodies', () => {
       'unk',
     ]);
 
-    // Designer's live-store shape: 2 blocked requests, 21 unseen completions, working after -> first working at row 3 (index 2)
+    // Realistic mixed roster: 2 blocked requests, 21 unseen completions, working after -> first working at row 3 (index 2)
     const fleet: Body[] = [
       makeBody({ id: 'req-1', address: 't1', status: 'blocked', sinceMs: 100 }),
       makeBody({ id: 'req-2', address: 't2', status: 'blocked', sinceMs: 200 }),
@@ -217,7 +217,7 @@ describe('orderedBodies', () => {
     ]);
   });
 
-  test('E6 invariant: indexSnapshot preserves map planet positions, attentionQueue order, and Events chronology', () => {
+  test('indexSnapshot preserves map planet positions, attentionQueue order, and Events chronology', () => {
     const base = makeSnapshot();
     const snap = {
       ...base,
@@ -320,7 +320,7 @@ describe('indexSnapshot', () => {
     expect(index.hasUnknownStatus).toBe(false);
   });
 
-  test('H3: buildHelperSummaries precomputes BFS helper summaries (nearest level first), handles cycles/self-loops/duplicates/diamonds safely, and SnapshotIndex exposes helperSummaryByBody and hasUnknownStatus', () => {
+  test('buildHelperSummaries precomputes BFS helper summaries (nearest level first), handles cycles/self-loops/duplicates/diamonds safely, and SnapshotIndex exposes helperSummaryByBody and hasUnknownStatus', () => {
     const makeBoundedMoonsMap = (
       entries: readonly [string, readonly Body[]][],
       maxGets = 20,
@@ -434,7 +434,7 @@ describe('indexSnapshot', () => {
       'L3A1a',
     ]);
 
-    // 3. E3 cycle pin moved to the one pass: bounded map fails instead of hanging if guard breaks
+    // 3. Cycle guard in helper summary pass: bounded map fails instead of hanging if guard breaks
     const cycleA = makeBody({
       id: 'cyc-a',
       address: 'tc-a',
@@ -469,7 +469,7 @@ describe('indexSnapshot', () => {
       blocked: [cycleBlockedB],
     });
 
-    // 4. E4 self-loop & duplicate direct moon pin moved to the one pass
+    // 4. Self-loop and duplicate direct moon guard in helper summary pass
     const selfParent = makeBody({
       id: 'p-self',
       address: 't-self',
@@ -514,7 +514,7 @@ describe('indexSnapshot', () => {
     });
   });
 
-  test('H3: recentEventsAsc derives the footer strip latest-6 in oldest-to-newest order from eventsDesc', () => {
+  test('recentEventsAsc derives the footer strip latest-6 in oldest-to-newest order from eventsDesc', () => {
     const mkEv = (id: string, atMs: number | null) => ({
       id,
       atMs,
@@ -545,7 +545,7 @@ describe('indexSnapshot', () => {
   });
 });
 
-describe('countAgentsSummary (E6)', () => {
+describe('countAgentsSummary', () => {
   test('counts total, blocked, unseen (only done with unreadCompletion === true, pinned included), and pinned in one pass', () => {
     const bodies: Body[] = [
       makeBody({ id: 'blk-1', address: 't1', status: 'blocked', pinned: false }),

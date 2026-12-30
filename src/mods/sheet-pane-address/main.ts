@@ -127,25 +127,25 @@ export default class Pane extends View {
     title: string | null,
   ): NativeElement {
     const shown = hcName ? `${hcName} · ${terminal}` : terminal;
-    return (
-      div()
-        .id(`ph-address-${p.pane}`)
-        .flex_none()
-        .px(4)
-        .rounded(4)
-        .font_family(String(settings().font_family))
-        .text_size(11.5)
-        .text_color(p.focused ? t.muted : t.dim)
-        .cursor_pointer()
-        .hover((s) => s.bg(t.hover).text_color(t.foreground))
-        .tooltip('Copy for another agent')
-        .on_click((_e, cx) => {
-          cx.stop_propagation();
-          this.copy(cx, terminal, p.name || hcName || title);
-        })
-        // Longer, never shorter: shrinking would also slide close under a second click.
-        .child(this.copied ? `copied · ${shown}` : shown)
-    );
+    const rawFont: unknown = settings().font_family;
+    const font = typeof rawFont === 'string' && rawFont !== '' ? rawFont : null;
+    const el = div()
+      .id(`ph-address-${p.pane}`)
+      .flex_none()
+      .px(4)
+      .rounded(4)
+      .text_size(11.5)
+      .text_color(p.focused ? t.muted : t.dim)
+      .cursor_pointer()
+      .hover((s) => s.bg(t.hover).text_color(t.foreground))
+      .tooltip('Copy for another agent')
+      .on_click((_e, cx) => {
+        cx.stop_propagation();
+        this.copy(cx, terminal, p.name || hcName || title);
+      })
+      // Longer, never shorter: shrinking would also slide close under a second click.
+      .child(this.copied ? `copied · ${shown}` : shown);
+    return font !== null ? el.font_family(font) : el;
   }
 
   render(): NativeElement {
