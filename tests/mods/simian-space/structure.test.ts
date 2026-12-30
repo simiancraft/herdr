@@ -120,7 +120,7 @@ describe('Simian Space architecture boundaries', () => {
     expect(offenders).toEqual([]);
   });
 
-  test('marks/ import only gpui-kit, gpui-base, and files inside marks/, model/, or ui/', () => {
+  test('marks/ import only gpui-kit, gpui-base, and files inside marks/, bodies/, model/, or ui/', () => {
     const offenders: string[] = [];
     for (const file of files) {
       const rel = relative(MOD_ROOT, file);
@@ -131,6 +131,7 @@ describe('Simian Space architecture boundaries', () => {
           const resolvedRel = relative(MOD_ROOT, resolve(dirname(file), spec));
           const allowed =
             resolvedRel.startsWith('marks/') ||
+            resolvedRel.startsWith('bodies/') ||
             resolvedRel.startsWith('model/') ||
             resolvedRel.startsWith('ui/');
           if (!allowed) offenders.push(`${rel} -> ${resolvedRel}`);
@@ -142,7 +143,7 @@ describe('Simian Space architecture boundaries', () => {
     expect(offenders).toEqual([]);
   });
 
-  test('bodies/ import only gpui-kit, gpui-base, and files inside bodies/, marks/, ui/, or model/', () => {
+  test('bodies/ import only gpui-kit, gpui-base, and files inside bodies/, ui/, or model/', () => {
     const offenders: string[] = [];
     for (const file of files) {
       const rel = relative(MOD_ROOT, file);
@@ -153,7 +154,6 @@ describe('Simian Space architecture boundaries', () => {
           const resolvedRel = relative(MOD_ROOT, resolve(dirname(file), spec));
           const allowed =
             resolvedRel.startsWith('bodies/') ||
-            resolvedRel.startsWith('marks/') ||
             resolvedRel.startsWith('ui/') ||
             resolvedRel.startsWith('model/');
           if (!allowed) offenders.push(`${rel} -> ${resolvedRel}`);
@@ -604,5 +604,42 @@ describe('Simian Space architecture boundaries', () => {
     expect(audit.missingFromGallery).toEqual([]);
     expect(audit.staleInGallery).toEqual([]);
     expect(audit.multiFunctionPrimitives).toEqual([]);
+  });
+
+  test('views/ use named tokens only, with zero bare font-size, gap, padding, margin, border, radius, or opacity literals', () => {
+    const bareStyleCall =
+      /\.(?:text_size|gap|px|py|p|pt|pb|pl|pr|mt|border|border_t|border_b|border_l|border_r|rounded|opacity)\(\s*-?\d/;
+    const offenders: string[] = [];
+    for (const file of files) {
+      const rel = relative(MOD_ROOT, file);
+      if (!rel.startsWith('views/')) continue;
+      const lines = readFileSync(file, 'utf8').split('\n');
+      for (let i = 0; i < lines.length; i += 1) {
+        if (bareStyleCall.test(lines[i] ?? '')) {
+          offenders.push(`${rel}:${i + 1}`);
+        }
+      }
+    }
+    expect(offenders).toEqual([]);
+  });
+
+  test('no process-language order, review, round, or local-terminal labels in src/, tests/, docs/, or scripts/', () => {
+    const processLabel =
+      /\b(?:Order\s+[A-Z][0-9A-Za-z-]*|W-B[0-4]|Review\s+(?:[1-9]|10)\b|H1[0-5]\b|K1[bc]?\b|finding\s+A[0-9]|window-check\s+defects?|t6qd)\b/;
+    const offenders: string[] = [];
+    const selfPath = 'tests/mods/simian-space/structure.test.ts';
+    for (const root of ['src', 'tests', 'docs', 'scripts']) {
+      for (const file of listTextFiles(join(REPO_ROOT, root))) {
+        const rel = relative(REPO_ROOT, file).replace(/\\/g, '/');
+        if (rel === selfPath) continue;
+        const lines = readFileSync(file, 'utf8').split('\n');
+        for (let i = 0; i < lines.length; i += 1) {
+          if (processLabel.test(lines[i] ?? '')) {
+            offenders.push(`${rel}:${i + 1}`);
+          }
+        }
+      }
+    }
+    expect(offenders).toEqual([]);
   });
 });

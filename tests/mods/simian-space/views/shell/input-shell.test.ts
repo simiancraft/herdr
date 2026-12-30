@@ -1,5 +1,5 @@
 /**
- * Behavioral tests for Input and Shell contracts (H14 group 5):
+ * Behavioral tests for input handling and shell contracts:
  * - `Backspace` and `1`–`4` ignored while a text field has focus (`is_focused() === false`)
  * - Return to Live triggers an overdue board refresh (and skips when not overdue)
  * - Selection kept during `loading` while refreshing a board
@@ -202,7 +202,7 @@ function findNodes(root: RecordedNode, pred: (n: RecordedNode) => boolean): Reco
   return out;
 }
 
-describe('Input and shell behavioral tests (H14 group 5)', () => {
+describe('Input and shell behavioral tests', () => {
   afterEach(() => {
     resetHerdrMock();
   });

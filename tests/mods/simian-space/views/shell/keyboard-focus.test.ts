@@ -1,9 +1,9 @@
 /**
- * Order K1 UI, host wiring, accessibility, and pointer/keyboard PARITY tests:
- * - Parity test (condition b): every member in FocusPath exists in the rendered tree by id
+ * Keyboard navigation UI, host wiring, accessibility, and pointer/keyboard parity tests:
+ * - Parity: every member in FocusPath exists in the rendered tree by id
  *   (or virtual list itemKeys); every clickable shell/Agents id is in the path or explicitly
  *   excluded with a reason; clicking and keyboard activating the same member dispatch the same action.
- * - Condition (c): focused member carries `role(...)` + `aria_active_descendant()`.
+ * - Accessibility: focused member carries `role(...)` and `aria_active_descendant()`.
  * - Single visible focus mark (#keyboard-focus-mark), selection unchanged while moving,
  *   one activation per press (is_held ignored), Escape dismisses hint first, pointer hides mark.
  * - Host wiring: docked map never takes focus on mount/resize/refresh and leaves host at ends;
@@ -82,12 +82,12 @@ function seedLiveFleet(addresses: readonly string[]): void {
     }));
 }
 
-describe('Order K1: keyboard navigation, host wiring, and parity tests', () => {
+describe('keyboard navigation, host wiring, and pointer parity', () => {
   afterEach(() => {
     resetHerdrMock();
   });
 
-  test('PARITY (condition b): every FocusPath member exists in the rendered tree, every clickable shell/Agents id is covered, and click vs activate produce identical results', () => {
+  test('every FocusPath member exists in the rendered tree, every clickable shell/Agents id is covered, and click vs activate produce identical results', () => {
     herdrMock.props = () => ({ demo: true, overlay: 'ov-parity' });
     const cx = makeFakeContext();
     const view = new SimianSpace();

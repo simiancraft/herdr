@@ -3,7 +3,7 @@
 
 // src/mods/simian-space/main.ts
 import { InputState, ScrollHandle, VirtualListScrollHandle } from "gpui-base";
-import { image as image3, View } from "gpui-kit";
+import { View } from "gpui-kit";
 
 // src/mods/simian-space/io/commands.ts
 import { agents as agents2, closeOverlay, openOverlay, run, terminals as terminals2 } from "herdr";
@@ -5057,58 +5057,6 @@ function parseModProps(raw) {
 }
 function readModProps() {
   return parseModProps(herdr.props());
-}
-
-// src/mods/simian-space/model/assets.ts
-var ART = {
-  sky: "mods/simian-space/sky.jpg",
-  galaxy: "mods/simian-space/galaxy.webp",
-  system: "mods/simian-space/system.png",
-  orbit: "mods/simian-space/orbit.svg",
-  orbitDashed: "mods/simian-space/orbit-dashed.svg",
-  galaxyVariants: [
-    "mods/simian-space/galaxy.webp",
-    "mods/simian-space/galaxy-14.webp",
-    "mods/simian-space/galaxy-15.webp",
-    "mods/simian-space/galaxy-16.webp"
-  ],
-  clouds: [
-    "mods/simian-space/clouds-11.webp",
-    "mods/simian-space/clouds-12.webp",
-    "mods/simian-space/clouds-13.webp"
-  ],
-  rings: ["mods/simian-space/rings-9.png", "mods/simian-space/rings-10.png"]
-};
-var ICONS = {
-  universe: "mods/simian-space/universe.svg",
-  agents: "mods/simian-space/agents.svg",
-  factory: "mods/simian-space/factory.svg",
-  activity: "mods/simian-space/activity.svg",
-  attention: "mods/simian-space/attention.svg",
-  back: "mods/simian-space/back.svg",
-  close: "mods/simian-space/close.svg",
-  pin: "mods/simian-space/pin.svg",
-  peek: "mods/simian-space/peek.svg",
-  focus: "mods/simian-space/focus.svg",
-  assist: "mods/simian-space/assist.svg",
-  replay: "mods/simian-space/replay.svg",
-  live: "mods/simian-space/live.svg"
-};
-var PLANET_COUNT = 6;
-function stableHash(seed) {
-  let hash = 2166136261;
-  for (let i = 0; i < seed.length; i += 1) {
-    hash ^= seed.charCodeAt(i);
-    hash = Math.imul(hash, 16777619);
-  }
-  return hash >>> 0;
-}
-function planetArtPath(seed) {
-  const index = stableHash(seed) % PLANET_COUNT;
-  return `mods/simian-space/planet-${index}.webp`;
-}
-function planetThumbPath(seed) {
-  return `mods/simian-space/thumb-${stableHash(seed) % PLANET_COUNT}.png`;
 }
 
 // src/mods/simian-space/model/demo/factory-data.ts
@@ -10655,6 +10603,58 @@ function statusBadge(t, status, options) {
   );
 }
 
+// src/mods/simian-space/model/assets.ts
+var ART = {
+  sky: "mods/simian-space/sky.jpg",
+  galaxy: "mods/simian-space/galaxy.webp",
+  system: "mods/simian-space/system.png",
+  orbit: "mods/simian-space/orbit.svg",
+  orbitDashed: "mods/simian-space/orbit-dashed.svg",
+  galaxyVariants: [
+    "mods/simian-space/galaxy.webp",
+    "mods/simian-space/galaxy-14.webp",
+    "mods/simian-space/galaxy-15.webp",
+    "mods/simian-space/galaxy-16.webp"
+  ],
+  clouds: [
+    "mods/simian-space/clouds-11.webp",
+    "mods/simian-space/clouds-12.webp",
+    "mods/simian-space/clouds-13.webp"
+  ],
+  rings: ["mods/simian-space/rings-9.png", "mods/simian-space/rings-10.png"]
+};
+var ICONS = {
+  universe: "mods/simian-space/universe.svg",
+  agents: "mods/simian-space/agents.svg",
+  factory: "mods/simian-space/factory.svg",
+  activity: "mods/simian-space/activity.svg",
+  attention: "mods/simian-space/attention.svg",
+  back: "mods/simian-space/back.svg",
+  close: "mods/simian-space/close.svg",
+  pin: "mods/simian-space/pin.svg",
+  peek: "mods/simian-space/peek.svg",
+  focus: "mods/simian-space/focus.svg",
+  assist: "mods/simian-space/assist.svg",
+  replay: "mods/simian-space/replay.svg",
+  live: "mods/simian-space/live.svg"
+};
+var PLANET_COUNT = 6;
+function stableHash(seed) {
+  let hash = 2166136261;
+  for (let i = 0; i < seed.length; i += 1) {
+    hash ^= seed.charCodeAt(i);
+    hash = Math.imul(hash, 16777619);
+  }
+  return hash >>> 0;
+}
+function planetArtPath(seed) {
+  const index = stableHash(seed) % PLANET_COUNT;
+  return `mods/simian-space/planet-${index}.webp`;
+}
+function planetThumbPath(seed) {
+  return `mods/simian-space/thumb-${stableHash(seed) % PLANET_COUNT}.png`;
+}
+
 // src/mods/simian-space/ui/focus.ts
 import { div as div6 } from "gpui-kit";
 var FOCUS_MARK_ID = "keyboard-focus-mark";
@@ -12980,10 +12980,10 @@ function stopPointer(_event, cx) {
 var RAIL_W = 232;
 var RAIL_NARROW_W = 196;
 var INSPECTOR_W = 372;
-var INSPECTOR_BORDER_L = 1;
-var INSPECTOR_BODY_PAD = 16;
-var TOP_BAR_H = 46;
-var BOTTOM_BAR_H = 40;
+var INSPECTOR_BORDER_L = RULE.hairline;
+var INSPECTOR_BODY_PAD = SPACE.s16;
+var TOP_BAR_H = CONTROL.topBarH;
+var BOTTOM_BAR_H = CONTROL.bottomBarH;
 var NARROW_BREAKPOINT_W = 960;
 var SKY_ASPECT = 1920 / 1080;
 function computeCanvasBudget(viewportWidth, viewportHeight, inspectorOpen) {
@@ -13007,10 +13007,10 @@ function computeSkyCover(viewportWidth, viewportHeight) {
 function workspaceLayout(zones) {
   const { t, narrowWindow, inspectorZone } = zones;
   const outerStack = v_flex19().relative().size_full().child(zones.topBarZone).child(
-    h_flex23().w_full().flex_1().min_h(0).items_stretch().relative().child(zones.railZone).child(v_flex19().flex_1().min_w(0).h_full().child(zones.canvasZone)).when(
+    h_flex23().w_full().flex_1().min_h(SPACE.s0).items_stretch().relative().child(zones.railZone).child(v_flex19().flex_1().min_w(SPACE.s0).h_full().child(zones.canvasZone)).when(
       inspectorZone !== null,
       (el) => inspectorZone ? el.child(
-        narrowWindow ? div25().id("narrow-inspector-overlay").absolute().top(0).bottom(0).right(0).w(INSPECTOR_W).bg(t.panelDenseBg).on_mouse_down("left", (e, cx) => {
+        narrowWindow ? div25().id("narrow-inspector-overlay").absolute().top(SPACE.s0).bottom(SPACE.s0).right(SPACE.s0).w(INSPECTOR_W).bg(t.panelDenseBg).on_mouse_down("left", (e, cx) => {
           zones.onInspectorMouseDown?.(e, cx);
           cx.stop_propagation();
         }).on_mouse_down("right", stopPointer).on_mouse_down("middle", stopPointer).on_mouse_up("left", stopPointer).on_mouse_up("right", stopPointer).on_mouse_up("middle", stopPointer).on_click(stopPointer).on_scroll_wheel(stopPointer).child(inspectorZone) : inspectorZone
@@ -13024,7 +13024,7 @@ function workspaceLayout(zones) {
     outerStack.child(zones.focusHintZone);
   }
   outerStack.child(zones.bottomBarZone);
-  return div25().relative().size_full().overflow_hidden().bg(t.canvasBg).border(1).border_color(t.borderStrong).child(zones.skyZone).child(div25().absolute().inset_0().bg(t.skyVignette)).child(outerStack);
+  return div25().relative().size_full().overflow_hidden().bg(t.canvasBg).border(RULE.hairline).border_color(t.borderStrong).child(zones.skyZone).child(div25().absolute().inset_0().bg(t.skyVignette)).child(outerStack);
 }
 
 // src/mods/simian-space/views/inspector/layout.ts
@@ -14707,15 +14707,71 @@ function renderInspector(props2) {
   }
 }
 
+// src/mods/simian-space/views/shell/index.ts
+import { image } from "gpui-kit";
+
 // src/mods/simian-space/views/shell/bottom-bar.ts
 import { h_flex as h_flex39 } from "gpui-base";
-import { div as div46, svg as svg7 } from "gpui-kit";
+import { div as div47, svg as svg7 } from "gpui-kit";
+
+// src/mods/simian-space/ui/dot.ts
+import { div as div46 } from "gpui-kit";
+var DOT_TONE_COLOR = {
+  neutral: (t) => t.text,
+  muted: (t) => t.textMuted,
+  cyan: (t) => t.cyan,
+  link: (t) => t.link,
+  working: (t) => t.working,
+  blocked: (t) => t.blocked,
+  done: (t) => t.done,
+  idle: (t) => t.idle,
+  error: (t) => t.error,
+  decision: (t) => t.decision,
+  flag: (t) => t.cardFlag,
+  discrepancy: (t) => t.discrepancy,
+  paused: (t) => t.paused,
+  inspection: (t) => t.eventInspection,
+  family: (t) => t.familyHighlight
+};
+var DOT_SIZE_SPEC = {
+  xs: { diameter: SPACE.s4, radius: RADIUS.swatch, borderWidth: RULE.hairline },
+  sm: { diameter: CONTROL.dotSize, radius: RADIUS.dot, borderWidth: RULE.hairline },
+  md: { diameter: SPACE.s8, radius: SPACE.s4, borderWidth: RULE.strong }
+};
+function dot(t, options) {
+  const sizeSpec = DOT_SIZE_SPEC[options.size ?? "sm"];
+  const color = DOT_TONE_COLOR[options.tone](t);
+  const hollow = options.hollow === true;
+  let el = div46().w(sizeSpec.diameter).h(sizeSpec.diameter).rounded(sizeSpec.radius).flex_none();
+  if (hollow) {
+    el = el.border(sizeSpec.borderWidth).border_color(color);
+  } else {
+    el = el.bg(color);
+  }
+  if (options.id !== void 0) el = el.id(options.id);
+  if (options.tooltip !== void 0 && options.tooltip.length > 0) {
+    el = el.tooltip(options.tooltip);
+  }
+  return el;
+}
+
+// src/mods/simian-space/views/shell/bottom-bar.ts
+var MOTION_TOGGLE_W = 64;
+var EVENT_PIP_MAX_W = 140;
+var FOOTER_EVENT_LIMIT = 6;
+var EVENT_PIP_DOT_TONE = {
+  attention: "blocked",
+  completion: "done",
+  exchange: "link",
+  transition: "muted",
+  gap: "error"
+};
 function renderActionNoticeBar(t, message, onDismiss, focused = false) {
-  return h_flex39().id("action-notice-bar").w_full().flex_none().px(14).py(6).gap(10).items_center().justify_between().bg(t.errorFill).border_t(1).border_color(t.error).child(
-    div46().min_w(0).flex_1().whitespace_normal().text_size(12).text_color(t.error).child(message)
+  return h_flex39().id("action-notice-bar").w_full().flex_none().px(SPACE.s14).py(SPACE.s6).gap(SPACE.s10).items_center().justify_between().bg(t.errorFill).border_t(RULE.hairline).border_color(t.error).child(
+    div47().min_w(SPACE.s0).flex_1().whitespace_normal().text_size(TEXT_SIZE.body).text_color(t.error).child(message)
   ).child(
     applyKeyboardFocusMark(
-      div46().id("action-notice-dismiss").flex_none().px(8).py(2).bg(t.panelBg).border(1).border_color(t.borderStrong).text_size(11.5).text_color(t.text).cursor_pointer().hover((s) => s.bg(t.hoverBg).border_color(t.cyan).text_color(t.cyan)).on_click((_e, cx) => {
+      div47().id("action-notice-dismiss").flex_none().px(SPACE.s8).py(SPACE.s2).bg(t.panelBg).border(RULE.hairline).border_color(t.borderStrong).text_size(TEXT_SIZE.compact).text_color(t.text).cursor_pointer().hover((s) => s.bg(t.hoverBg).border_color(t.cyan).text_color(t.cyan)).on_click((_e, cx) => {
         cx.stop_propagation();
         onDismiss(cx);
       }).child("Dismiss"),
@@ -14725,77 +14781,82 @@ function renderActionNoticeBar(t, message, onDismiss, focused = false) {
   );
 }
 function renderBottomBar(props2) {
-  const { t, index, replayEventId, reducedMotion, nowMs, handlers } = props2;
+  const { t, index, replayEventId } = props2;
   const focusedId = props2.focusedMemberId ?? null;
   const replayEvent = replayEventId !== null ? index.eventById.get(replayEventId) ?? null : null;
   const isInspectingEvent = replayEventId !== null;
-  const footerEvents = recentEventsAsc(index.eventsDesc, 6);
-  return h_flex39().w_full().h(BOTTOM_BAR_H).flex_none().px(14).gap(12).items_center().justify_between().bg(isInspectingEvent ? t.eventInspectionFill : t.panelDenseBg).border_t(1).border_color(isInspectingEvent ? t.eventInspection : t.hairline).child(
-    h_flex39().items_center().gap(8).flex_none().child(
-      h_flex39().h(26).px(8).gap(5).items_center().bg(isInspectingEvent ? t.eventInspection : t.workingFill).border(1).border_color(isInspectingEvent ? t.eventInspection : t.working).text_size(11.5).font_semibold().text_color(isInspectingEvent ? t.onAccent : t.working).child(
-        svg7(isInspectingEvent ? ICONS.replay : ICONS.live).size(14).flex_none().text_color(isInspectingEvent ? t.onAccent : t.working)
-      ).child(
-        isInspectingEvent ? replayEvent !== null && replayEvent.atMs !== null ? `INSPECTING EVENT · ${formatClock(replayEvent.atMs)}` : "INSPECTING EVENT" : props2.modePresentation.modeBadgeLabel
-      )
-    ).when(
-      isInspectingEvent,
-      (el) => el.child(
-        applyKeyboardFocusMark(
-          h_flex39().id("return-to-live").h(26).px(8).gap(5).items_center().bg(t.panelDenseBg).border(1).border_color(t.borderStrong).text_size(11.5).font_medium().text_color(t.text).cursor_pointer().hover((s) => s.bg(t.hoverBg).border_color(t.text)).on_click((_e, cx) => handlers.onReturnToLive(cx)).child(svg7(ICONS.live).size(14).flex_none().text_color(t.working)).child(props2.modePresentation.returnFromEventLabel),
-          t,
-          focusedId === "return-to-live"
-        )
-      )
+  return h_flex39().w_full().h(BOTTOM_BAR_H).flex_none().px(SPACE.s14).gap(SPACE.s12).items_center().justify_between().bg(isInspectingEvent ? t.eventInspectionFill : t.panelDenseBg).border_t(RULE.hairline).border_color(isInspectingEvent ? t.eventInspection : t.hairline).child(renderObservationBadge(props2, replayEvent, isInspectingEvent, focusedId)).child(renderTimelineStrip(props2, focusedId)).child(renderFooterControls(props2, focusedId));
+}
+function renderObservationBadge(props2, replayEvent, isInspectingEvent, focusedId) {
+  const { t, modePresentation, handlers } = props2;
+  return h_flex39().items_center().gap(SPACE.s8).flex_none().child(
+    h_flex39().h(CONTROL.buttonSmH).px(SPACE.s8).gap(SPACE.s5).items_center().bg(isInspectingEvent ? t.eventInspection : t.workingFill).border(RULE.hairline).border_color(isInspectingEvent ? t.eventInspection : t.working).text_size(TEXT_SIZE.compact).font_semibold().text_color(isInspectingEvent ? t.onAccent : t.working).child(
+      svg7(isInspectingEvent ? ICONS.replay : ICONS.live).size(ICON_SIZE.sm).flex_none().text_color(isInspectingEvent ? t.onAccent : t.working)
+    ).child(
+      isInspectingEvent ? replayEvent !== null && replayEvent.atMs !== null ? `INSPECTING EVENT · ${formatClock(replayEvent.atMs)}` : "INSPECTING EVENT" : modePresentation.modeBadgeLabel
     )
-  ).child(
-    h_flex39().flex_1().min_w(0).items_center().gap(6).overflow_hidden().children(
-      footerEvents.length > 0 ? footerEvents.map((ev) => {
-        const selected = replayEventId === ev.id;
-        const dotColor = toneColor(t, EVENT_KIND_PRESENTATION[ev.kind].tone);
-        const eventTitle = formatEventTitle(ev);
-        return applyKeyboardFocusMark(
-          h_flex39().id(`tl-pip-${ev.id}`).h(26).px(8).gap(6).items_center().when(selected, (el) => el.bg(t.cyanFill).border(1).border_color(t.cyan)).when(!selected, (el) => el.border(1).border_color(t.transparent)).text_size(11.5).text_color(selected ? t.cyan : t.textMuted).cursor_pointer().tooltip(
-            ev.atMs !== null ? `${props2.modePresentation.footerTimePrefix} ${formatClock(ev.atMs)} · ${eventTitle}` : `${props2.modePresentation.footerTimePrefix}: not reported · ${eventTitle}`
-          ).hover(
-            (s) => selected ? s.bg(t.cyanFill) : s.bg(t.hoverBg).text_color(t.text)
-          ).on_click((_e, cx) => handlers.onSelectReplayEvent(ev.id, cx)).child(div46().w(6).h(6).rounded(3).flex_none().bg(dotColor)).child(div46().max_w(140).truncate().child(eventTitle)),
-          t,
-          focusedId === `tl-pip-${ev.id}`
-        );
-      }) : [
-        div46().text_size(11.5).text_color(t.textDim).child(props2.modePresentation.footerEmptyText)
-      ]
-    )
-  ).child(
-    h_flex39().items_center().gap(10).flex_none().child(
+  ).when(
+    isInspectingEvent,
+    (el) => el.child(
       applyKeyboardFocusMark(
-        h_flex39().id("toggle-reduced-motion").w(64).h(26).items_center().justify_center().bg(reducedMotion ? t.cyanFill : t.panelBg).border(1).border_color(reducedMotion ? t.cyan : t.hairline).text_size(11.5).text_color(reducedMotion ? t.cyan : t.textDim).cursor_pointer().tooltip("Toggle static alternative to motion (M)").hover(
-          (s) => reducedMotion ? s.bg(t.cyanFill) : s.bg(t.hoverBg).border_color(t.borderStrong).text_color(t.textMuted)
-        ).on_click((_e, cx) => handlers.onToggleReducedMotion(cx)).child(reducedMotion ? "Static" : "Motion"),
+        h_flex39().id("return-to-live").h(CONTROL.buttonSmH).px(SPACE.s8).gap(SPACE.s5).items_center().bg(t.panelDenseBg).border(RULE.hairline).border_color(t.borderStrong).text_size(TEXT_SIZE.compact).font_medium().text_color(t.text).cursor_pointer().hover((s) => s.bg(t.hoverBg).border_color(t.text)).on_click((_e, cx) => handlers.onReturnToLive(cx)).child(svg7(ICONS.live).size(ICON_SIZE.sm).flex_none().text_color(t.working)).child(modePresentation.returnFromEventLabel),
         t,
-        focusedId === "toggle-reduced-motion"
+        focusedId === "return-to-live"
       )
-    ).child(div46().text_size(11.5).text_color(t.textDim).child(formatClock(nowMs)))
+    )
   );
+}
+function renderTimelineStrip(props2, focusedId) {
+  const { t, index, modePresentation } = props2;
+  const footerEvents = recentEventsAsc(index.eventsDesc, FOOTER_EVENT_LIMIT);
+  return h_flex39().flex_1().min_w(SPACE.s0).items_center().gap(SPACE.s6).overflow_hidden().children(
+    footerEvents.length > 0 ? footerEvents.map((ev) => renderTimelinePip(props2, ev, focusedId)) : [
+      div47().text_size(TEXT_SIZE.compact).text_color(t.textDim).child(modePresentation.footerEmptyText)
+    ]
+  );
+}
+function renderTimelinePip(props2, ev, focusedId) {
+  const { t, replayEventId, modePresentation, handlers } = props2;
+  const selected = replayEventId === ev.id;
+  const eventTitle = formatEventTitle(ev);
+  return applyKeyboardFocusMark(
+    h_flex39().id(`tl-pip-${ev.id}`).h(CONTROL.buttonSmH).px(SPACE.s8).gap(SPACE.s6).items_center().when(selected, (el) => el.bg(t.cyanFill).border(RULE.hairline).border_color(t.cyan)).when(!selected, (el) => el.border(RULE.hairline).border_color(t.transparent)).text_size(TEXT_SIZE.compact).text_color(selected ? t.cyan : t.textMuted).cursor_pointer().tooltip(
+      ev.atMs !== null ? `${modePresentation.footerTimePrefix} ${formatClock(ev.atMs)} · ${eventTitle}` : `${modePresentation.footerTimePrefix}: not reported · ${eventTitle}`
+    ).hover((s) => selected ? s.bg(t.cyanFill) : s.bg(t.hoverBg).text_color(t.text)).on_click((_e, cx) => handlers.onSelectReplayEvent(ev.id, cx)).child(dot(t, { tone: EVENT_PIP_DOT_TONE[ev.kind] })).child(div47().max_w(EVENT_PIP_MAX_W).truncate().child(eventTitle)),
+    t,
+    focusedId === `tl-pip-${ev.id}`
+  );
+}
+function renderFooterControls(props2, focusedId) {
+  const { t, reducedMotion, nowMs, handlers } = props2;
+  return h_flex39().items_center().gap(SPACE.s10).flex_none().child(
+    applyKeyboardFocusMark(
+      h_flex39().id("toggle-reduced-motion").w(MOTION_TOGGLE_W).h(CONTROL.buttonSmH).items_center().justify_center().bg(reducedMotion ? t.cyanFill : t.panelBg).border(RULE.hairline).border_color(reducedMotion ? t.cyan : t.hairline).text_size(TEXT_SIZE.compact).text_color(reducedMotion ? t.cyan : t.textDim).cursor_pointer().tooltip("Toggle static alternative to motion (M)").hover(
+        (s) => reducedMotion ? s.bg(t.cyanFill) : s.bg(t.hoverBg).border_color(t.borderStrong).text_color(t.textMuted)
+      ).on_click((_e, cx) => handlers.onToggleReducedMotion(cx)).child(reducedMotion ? "Static" : "Motion"),
+      t,
+      focusedId === "toggle-reduced-motion"
+    )
+  ).child(div47().text_size(TEXT_SIZE.compact).text_color(t.textDim).child(formatClock(nowMs)));
 }
 
 // src/mods/simian-space/views/shell/parts/focus-hint-bar.ts
 import { h_flex as h_flex40 } from "gpui-base";
-import { div as div47 } from "gpui-kit";
+import { div as div48 } from "gpui-kit";
 var FOCUS_HINT_ID = "keyboard-focus-hint";
 function renderFocusHintBar(t, hint) {
-  return h_flex40().id(FOCUS_HINT_ID).w_full().flex_none().px(14).py(5).bg(t.panelDenseBg).border_t(1).border_color(t.hairline).child(
-    div47().min_w(0).flex_1().whitespace_normal().text_size(11.5).text_color(t.textMuted).child(hint)
+  return h_flex40().id(FOCUS_HINT_ID).w_full().flex_none().px(SPACE.s14).py(SPACE.s5).bg(t.panelDenseBg).border_t(RULE.hairline).border_color(t.hairline).child(
+    div48().min_w(SPACE.s0).flex_1().whitespace_normal().text_size(TEXT_SIZE.compact).text_color(t.textMuted).child(hint)
   );
 }
 
 // src/mods/simian-space/views/shell/rail.ts
 import { h_flex as h_flex42, v_flex as v_flex36 } from "gpui-base";
-import { div as div49, svg as svg8 } from "gpui-kit";
+import { div as div50, svg as svg8 } from "gpui-kit";
 
 // src/mods/simian-space/ui/metric-pill.ts
 import { h_flex as h_flex41, v_flex as v_flex35 } from "gpui-base";
-import { div as div48 } from "gpui-kit";
+import { div as div49 } from "gpui-kit";
 var METRIC_TONE_COLORS = {
   neutral: (t) => ({ glyph: t.textDim, value: t.text }),
   muted: (t) => ({ glyph: t.textDim, value: t.textDim }),
@@ -14810,10 +14871,10 @@ function metricPill(t, options) {
   const toneColors = METRIC_TONE_COLORS[options.tone ?? "neutral"](t);
   const glyphColor = options.accent ?? toneColors.glyph;
   const valueColor = options.accent ?? toneColors.value;
-  const row = h_flex41().items_center().gap(SPACE.s4).text_size(TEXT_SIZE.body).child(div48().text_color(glyphColor).child(options.glyph)).child(div48().font_semibold().text_color(valueColor).child(options.value)).child(div48().text_size(TEXT_SIZE.caption).text_color(t.textDim).child(options.label));
+  const row = h_flex41().items_center().gap(SPACE.s4).text_size(TEXT_SIZE.body).child(div49().text_color(glyphColor).child(options.glyph)).child(div49().font_semibold().text_color(valueColor).child(options.value)).child(div49().text_size(TEXT_SIZE.caption).text_color(t.textDim).child(options.label));
   const secondary = options.secondary ?? null;
   if (secondary !== null) {
-    return v_flex35().when(Boolean(options.id), (el) => el.id(options.id ?? "")).when(Boolean(options.tooltip), (el) => el.tooltip(options.tooltip ?? "")).gap(SPACE.s1).child(row).child(div48().text_size(TEXT_SIZE.mini).text_color(t.textDim).child(secondary));
+    return v_flex35().when(Boolean(options.id), (el) => el.id(options.id ?? "")).when(Boolean(options.tooltip), (el) => el.tooltip(options.tooltip ?? "")).gap(SPACE.s1).child(row).child(div49().text_size(TEXT_SIZE.mini).text_color(t.textDim).child(secondary));
   }
   return row.when(Boolean(options.id), (el) => el.id(options.id ?? "")).when(Boolean(options.tooltip), (el) => el.tooltip(options.tooltip ?? ""));
 }
@@ -14859,97 +14920,30 @@ function renderLeftRail(props2) {
     nowMs,
     handlers
   } = props2;
-  const connectedMachines = snapshot.machines.filter((m) => m.connection === "connected");
-  const unknownMachines = snapshot.machines.filter((m) => m.connection === "unknown");
-  const loadingMachines = snapshot.machines.filter((m) => m.connection === "loading");
-  const workingTotal = snapshot.machines.reduce((sum, m) => sum + m.liveWorkingCount, 0);
-  const attentionTotal = snapshot.attentionQueue.length;
   const currentFactory = activeFactory(snapshot, index, factoryId);
-  const { hasUnknownStatus } = index;
-  const machineCountLabel = unknownMachines.length > 0 ? `online · ${unknownMachines.length} unknown` : loadingMachines.length > 0 ? `online · ${loadingMachines.length} loading` : connectedMachines.length === 1 ? "online machine" : "online machines";
   const focusedId = props2.focusedMemberId ?? null;
   const coldStartSystem = tab === "universe" && scale === "all" ? resolveColdStartSystem(snapshot) : null;
   const showLowerCards = !(narrowWindow && inspectorOpen);
   const railWidth = narrowWindow ? RAIL_NARROW_W : RAIL_W;
-  const navGrid = railNavLayout(railWidth);
-  const cardPad = narrowWindow ? 10 : 12;
-  const renderNavButton = (item) => {
-    const active = tab === item.id;
-    return applyKeyboardFocusMark(
-      v_flex36().id(`nav-${item.id}`).flex_1().min_w(0).py(narrowWindow ? 4 : 6).px(2).items_center().gap(3).when(active, (el) => el.bg(t.cyanFill).border_b(1).border_color(t.cyan)).when(!active, (el) => el.border(1).border_color(t.transparent)).cursor_pointer().tooltip(item.tip).hover((s) => active ? s.bg(t.cyanFill) : s.bg(t.hoverBg)).on_click((_e, cx) => handlers.onSelectTab(item.id, cx)).child(
-        svg8(item.icon).size(narrowWindow ? 16 : 18).flex_none().text_color(active ? t.cyan : t.textMuted)
-      ).child(
-        div49().text_size(10.5).font_medium().text_color(active ? t.cyan : t.textDim).child(item.label)
-      ),
-      t,
-      focusedId === `nav-${item.id}`
-    );
-  };
-  return v_flex36().w(railWidth).h_full().flex_none().overflow_y_scrollbar().p(narrowWindow ? 10 : 12).gap(0).child(
-    v_flex36().w_full().bg(t.panelDenseBg).border(1).border_color(t.hairline).p(cardPad).gap(narrowWindow ? 8 : 10).child(
-      navGrid.columns === 2 ? v_flex36().w_full().gap(4).child(
-        h_flex42().w_full().gap(4).children(NAV_ITEMS.slice(0, 2).map(renderNavButton))
-      ).child(
-        h_flex42().w_full().gap(4).children(NAV_ITEMS.slice(2, 4).map(renderNavButton))
-      ) : h_flex42().w_full().gap(4).children(NAV_ITEMS.map(renderNavButton))
-    ).child(separator(t)).child(
-      v_flex36().gap(narrowWindow ? 4 : 6).child(
-        metricPill(t, {
-          glyph: "◎",
-          value: String(connectedMachines.length),
-          label: machineCountLabel,
-          accent: connectedMachines.length > 0 ? t.text : t.textMuted
-        })
-      ).child(
-        metricPill(t, {
-          glyph: "◈",
-          value: String(workingTotal),
-          label: workingTotal === 1 ? "working agent" : "working agents",
-          accent: t.working,
-          id: "rail-working-total",
-          tooltip: WORKING_TOTAL_TOOLTIP
-        })
-      ).child(
-        metricPill(t, {
-          glyph: "!",
-          value: String(attentionTotal),
-          label: attentionTotal === 1 ? "needs you" : "need you",
-          accent: attentionTotal > 0 ? t.blocked : t.textDim
-        })
-      )
-    )
-  ).when(
+  const cardPad = narrowWindow ? SPACE.s10 : SPACE.s12;
+  return v_flex36().w(railWidth).h_full().flex_none().overflow_y_scrollbar().p(cardPad).gap(SPACE.s0).child(renderFleetSummaryCard(props2, railWidth, cardPad, focusedId)).when(
     tab === "universe" && scale === "all" && coldStartSystem !== null,
-    (el) => el.child(
-      applyKeyboardFocusMark(
-        v_flex36().id("current-system").p(cardPad).gap(3).bg(t.panelBg).border(1).border_color(t.hairline).cursor_pointer().hover((s) => s.bg(t.hoverBg).border_color(t.cyan)).on_click((_, cx) => {
-          if (coldStartSystem) handlers.onCrumbSystem(coldStartSystem.system.id, cx);
-        }).child(sectionEyebrow(t, coldStartSystem?.heading ?? "Current system")).child(
-          div49().text_size(13.5).font_medium().text_color(t.text).truncate().child(coldStartSystem?.system.name ?? "")
-        ).child(
-          div49().text_size(11.5).text_color(t.textDim).truncate().child(coldStartSystem?.machineName ?? "")
-        ).child(div49().pt(1).text_size(12).text_color(t.link).child("Open system  →")),
-        t,
-        focusedId === "current-system"
-      )
-    )
+    (el) => coldStartSystem !== null ? el.child(renderColdStartCard(t, coldStartSystem, cardPad, focusedId, handlers)) : el
   ).when(
     tab === "universe" && !props2.factoryBoardConfigured && showLowerCards,
-    (el) => el.child(
-      applyKeyboardFocusMark(
-        v_flex36().id("rail-board-setup").p(cardPad).gap(3).bg(t.panelBg).border(1).border_color(t.hairline).cursor_pointer().hover((s) => s.bg(t.hoverBg).border_color(t.cyan)).on_click((_, cx) => handlers.onSelectTab("factories", cx)).child(sectionEyebrow(t, "Factory board")).child(
-          div49().text_size(12.5).font_medium().text_color(t.link).child("Set up board  →")
-        ).child(
-          div49().text_size(11).text_color(t.textDim).truncate().child("Connect GitHub Projects")
-        ),
-        t,
-        focusedId === "rail-board-setup"
-      )
-    )
+    (el) => el.child(renderBoardSetupCard(t, cardPad, focusedId, handlers))
   ).when(
     showLowerCards && tab === "universe",
     (el) => el.child(
-      renderUniverseRailCard(t, index, scale, planetId, hasUnknownStatus, focusedId, handlers)
+      renderUniverseRailCard(
+        t,
+        index,
+        scale,
+        planetId,
+        index.hasUnknownStatus,
+        focusedId,
+        handlers
+      )
     )
   ).when(
     showLowerCards && tab === "factories" && currentFactory !== null,
@@ -14965,284 +14959,468 @@ function renderLeftRail(props2) {
     )
   );
 }
+function renderNavButton(props2, item, focusedId) {
+  const { t, tab, narrowWindow, handlers } = props2;
+  const active = tab === item.id;
+  return applyKeyboardFocusMark(
+    v_flex36().id(`nav-${item.id}`).flex_1().min_w(SPACE.s0).py(narrowWindow ? SPACE.s4 : SPACE.s6).px(SPACE.s2).items_center().gap(SPACE.s3).when(active, (el) => el.bg(t.cyanFill).border_b(RULE.hairline).border_color(t.cyan)).when(!active, (el) => el.border(RULE.hairline).border_color(t.transparent)).cursor_pointer().tooltip(item.tip).hover((s) => active ? s.bg(t.cyanFill) : s.bg(t.hoverBg)).on_click((_e, cx) => handlers.onSelectTab(item.id, cx)).child(
+      svg8(item.icon).size(narrowWindow ? ICON_SIZE.lg : ICON_SIZE.xl).flex_none().text_color(active ? t.cyan : t.textMuted)
+    ).child(
+      div50().text_size(TEXT_SIZE.tag).font_medium().text_color(active ? t.cyan : t.textDim).child(item.label)
+    ),
+    t,
+    focusedId === `nav-${item.id}`
+  );
+}
+function renderFleetSummaryCard(props2, railWidth, cardPad, focusedId) {
+  const { t, snapshot, narrowWindow } = props2;
+  const connectedMachines = snapshot.machines.filter((m) => m.connection === "connected");
+  const unknownMachines = snapshot.machines.filter((m) => m.connection === "unknown");
+  const loadingMachines = snapshot.machines.filter((m) => m.connection === "loading");
+  const workingTotal = snapshot.machines.reduce((sum, m) => sum + m.liveWorkingCount, 0);
+  const attentionTotal = snapshot.attentionQueue.length;
+  const machineCountLabel = unknownMachines.length > 0 ? `online · ${unknownMachines.length} unknown` : loadingMachines.length > 0 ? `online · ${loadingMachines.length} loading` : connectedMachines.length === 1 ? "online machine" : "online machines";
+  const navGrid = railNavLayout(railWidth);
+  const navBtn = (item) => renderNavButton(props2, item, focusedId);
+  return v_flex36().w_full().bg(t.panelDenseBg).border(RULE.hairline).border_color(t.hairline).p(cardPad).gap(narrowWindow ? SPACE.s8 : SPACE.s10).child(
+    navGrid.columns === 2 ? v_flex36().w_full().gap(SPACE.s4).child(h_flex42().w_full().gap(SPACE.s4).children(NAV_ITEMS.slice(0, 2).map(navBtn))).child(h_flex42().w_full().gap(SPACE.s4).children(NAV_ITEMS.slice(2, 4).map(navBtn))) : h_flex42().w_full().gap(SPACE.s4).children(NAV_ITEMS.map(navBtn))
+  ).child(separator(t)).child(
+    v_flex36().gap(narrowWindow ? SPACE.s4 : SPACE.s6).child(
+      metricPill(t, {
+        glyph: "◎",
+        value: String(connectedMachines.length),
+        label: machineCountLabel,
+        accent: connectedMachines.length > 0 ? t.text : t.textMuted
+      })
+    ).child(
+      metricPill(t, {
+        glyph: "◈",
+        value: String(workingTotal),
+        label: workingTotal === 1 ? "working agent" : "working agents",
+        accent: t.working,
+        id: "rail-working-total",
+        tooltip: WORKING_TOTAL_TOOLTIP
+      })
+    ).child(
+      metricPill(t, {
+        glyph: "!",
+        value: String(attentionTotal),
+        label: attentionTotal === 1 ? "needs you" : "need you",
+        accent: attentionTotal > 0 ? t.blocked : t.textDim
+      })
+    )
+  );
+}
+function renderColdStartCard(t, coldStartSystem, cardPad, focusedId, handlers) {
+  return applyKeyboardFocusMark(
+    v_flex36().id("current-system").p(cardPad).gap(SPACE.s3).bg(t.panelBg).border(RULE.hairline).border_color(t.hairline).cursor_pointer().hover((s) => s.bg(t.hoverBg).border_color(t.cyan)).on_click((_, cx) => {
+      handlers.onCrumbSystem(coldStartSystem.system.id, cx);
+    }).child(sectionEyebrow(t, coldStartSystem.heading)).child(
+      div50().text_size(TEXT_SIZE.leadLg).font_medium().text_color(t.text).truncate().child(coldStartSystem.system.name)
+    ).child(
+      div50().text_size(TEXT_SIZE.compact).text_color(t.textDim).truncate().child(coldStartSystem.machineName)
+    ).child(
+      div50().pt(SPACE.s1).text_size(TEXT_SIZE.body).text_color(t.link).child("Open system  →")
+    ),
+    t,
+    focusedId === "current-system"
+  );
+}
+function renderBoardSetupCard(t, cardPad, focusedId, handlers) {
+  return applyKeyboardFocusMark(
+    v_flex36().id("rail-board-setup").p(cardPad).gap(SPACE.s3).bg(t.panelBg).border(RULE.hairline).border_color(t.hairline).cursor_pointer().hover((s) => s.bg(t.hoverBg).border_color(t.cyan)).on_click((_, cx) => handlers.onSelectTab("factories", cx)).child(sectionEyebrow(t, "Factory board")).child(
+      div50().text_size(TEXT_SIZE.bodyLg).font_medium().text_color(t.link).child("Set up board  →")
+    ).child(
+      div50().text_size(TEXT_SIZE.caption).text_color(t.textDim).truncate().child("Connect GitHub Projects")
+    ),
+    t,
+    focusedId === "rail-board-setup"
+  );
+}
 function renderUniverseRailCard(t, index, scale, planetId, hasUnknownStatus, focusedId, handlers) {
   const activePlanet = planetId !== null ? index.bodyById.get(planetId) ?? null : null;
   if (scale === "planet" && activePlanet) {
-    return v_flex36().w_full().bg(t.panelBg).border(1).border_color(t.hairline).p(12).gap(10).child(sectionEyebrow(t, formatRoleHeading(activePlanet.role))).child(
-      v_flex36().gap(3).child(
-        div49().text_size(14).font_semibold().text_color(t.text).truncate().child(bodyLabel(activePlanet))
-      ).child(
-        div49().text_size(12).text_color(t.textMuted).truncate().child(formatSoftwareLine(activePlanet))
-      )
-    ).child(separator(t)).child(
-      h_flex42().w_full().gap(6).child(
-        applyKeyboardFocusMark(
-          h_flex42().id("rail-peer-prev").flex_1().h(28).items_center().justify_center().border(1).border_color(t.hairline).text_size(12).text_color(t.text).cursor_pointer().hover((s) => s.bg(t.hoverBg).border_color(t.borderStrong)).on_click((_e, cx) => handlers.onPeerPrev(cx)).child("Prev"),
-          t,
-          focusedId === "rail-peer-prev"
-        )
-      ).child(
-        applyKeyboardFocusMark(
-          h_flex42().id("rail-peer-next").flex_1().h(28).items_center().justify_center().border(1).border_color(t.hairline).text_size(12).text_color(t.text).cursor_pointer().hover((s) => s.bg(t.hoverBg).border_color(t.borderStrong)).on_click((_e, cx) => handlers.onPeerNext(cx)).child("Next"),
-          t,
-          focusedId === "rail-peer-next"
-        )
-      )
-    );
+    return renderPlanetPeerCard(t, activePlanet, focusedId, handlers);
   }
-  return v_flex36().w_full().bg(t.panelBg).border(1).border_color(t.hairline).p(12).gap(7).child(sectionEyebrow(t, "Legend & Signals")).child(div49().text_size(12).text_color(t.working).child("◈ Working")).child(div49().text_size(12).text_color(t.blocked).child("! Waiting for you")).child(div49().text_size(12).text_color(t.done).child("● Finished · unseen result")).when(
+  return renderUniverseLegendCard(t, hasUnknownStatus);
+}
+function renderPlanetPeerCard(t, activePlanet, focusedId, handlers) {
+  return v_flex36().w_full().bg(t.panelBg).border(RULE.hairline).border_color(t.hairline).p(SPACE.s12).gap(SPACE.s10).child(sectionEyebrow(t, formatRoleHeading(activePlanet.role))).child(
+    v_flex36().gap(SPACE.s3).child(
+      div50().text_size(TEXT_SIZE.subhead).font_semibold().text_color(t.text).truncate().child(bodyLabel(activePlanet))
+    ).child(
+      div50().text_size(TEXT_SIZE.body).text_color(t.textMuted).truncate().child(formatSoftwareLine(activePlanet))
+    )
+  ).child(separator(t)).child(
+    h_flex42().w_full().gap(SPACE.s6).child(
+      applyKeyboardFocusMark(
+        h_flex42().id("rail-peer-prev").flex_1().h(CONTROL.buttonH).items_center().justify_center().border(RULE.hairline).border_color(t.hairline).text_size(TEXT_SIZE.body).text_color(t.text).cursor_pointer().hover((s) => s.bg(t.hoverBg).border_color(t.borderStrong)).on_click((_e, cx) => handlers.onPeerPrev(cx)).child("Prev"),
+        t,
+        focusedId === "rail-peer-prev"
+      )
+    ).child(
+      applyKeyboardFocusMark(
+        h_flex42().id("rail-peer-next").flex_1().h(CONTROL.buttonH).items_center().justify_center().border(RULE.hairline).border_color(t.hairline).text_size(TEXT_SIZE.body).text_color(t.text).cursor_pointer().hover((s) => s.bg(t.hoverBg).border_color(t.borderStrong)).on_click((_e, cx) => handlers.onPeerNext(cx)).child("Next"),
+        t,
+        focusedId === "rail-peer-next"
+      )
+    )
+  );
+}
+function renderUniverseLegendCard(t, hasUnknownStatus) {
+  return v_flex36().w_full().bg(t.panelBg).border(RULE.hairline).border_color(t.hairline).p(SPACE.s12).gap(SPACE.s7).child(sectionEyebrow(t, "Legend & Signals")).child(div50().text_size(TEXT_SIZE.body).text_color(t.working).child("◈ Working")).child(div50().text_size(TEXT_SIZE.body).text_color(t.blocked).child("! Waiting for you")).child(div50().text_size(TEXT_SIZE.body).text_color(t.done).child("● Finished · unseen result")).when(
     hasUnknownStatus,
-    (el) => el.child(div49().text_size(12).text_color(t.textDim).child("? Unknown status"))
-  ).child(div49().text_size(12).text_color(t.textDim).child("☾ Moon · child agent")).child(separator(t)).child(
-    div49().text_size(11.5).text_color(t.textDim).child("Planet surfaces identify agents. Click to inspect or double-click to zoom.")
+    (el) => el.child(div50().text_size(TEXT_SIZE.body).text_color(t.textDim).child("? Unknown status"))
+  ).child(div50().text_size(TEXT_SIZE.body).text_color(t.textDim).child("☾ Moon · child agent")).child(separator(t)).child(
+    div50().text_size(TEXT_SIZE.compact).text_color(t.textDim).child("Planet surfaces identify agents. Click to inspect or double-click to zoom.")
   );
 }
 function renderFactoryRailCard(t, factories, active, nowMs, focusedId, handlers) {
+  return v_flex36().w_full().bg(t.panelBg).border(RULE.hairline).border_color(t.hairline).p(SPACE.s12).gap(SPACE.s10).child(sectionEyebrow(t, "Factory Scope", formatCountNoun(factories.length, "board", "boards"))).child(renderFactoryBoardList(t, factories, active, focusedId, handlers)).child(separator(t)).child(renderFactoryMetricsList(t, active, nowMs, focusedId, handlers)).child(separator(t)).child(renderFactoryGlyphKey(t));
+}
+function renderFactoryBoardList(t, factories, active, focusedId, handlers) {
+  return v_flex36().gap(SPACE.s4).children(
+    factories.map((f) => {
+      const selected = f.id === active.id;
+      return applyKeyboardFocusMark(
+        v_flex36().id(`rail-fac-${f.id}`).px(SPACE.s8).py(SPACE.s6).gap(SPACE.s2).when(selected, (el) => el.bg(t.cyanFill).border_l(RULE.accent).border_color(t.cyan)).when(!selected, (el) => el.border_l(RULE.accent).border_color(t.transparent)).cursor_pointer().tooltip(`${f.name} · ${f.sourceLabel}`).hover((s) => selected ? s.bg(t.cyanFill) : s.bg(t.hoverBg)).on_click((_e, cx) => handlers.onSelectFactory(f.id, cx)).child(
+          div50().text_size(TEXT_SIZE.bodyLg).font_semibold().text_color(selected ? t.cyan : t.text).truncate().child(f.name)
+        ).child(
+          tailLine(t, f.repository, {
+            id: `rail-fac-repo-${f.id}`,
+            tooltip: f.repository,
+            size: TEXT_SIZE.compact,
+            color: t.textDim
+          })
+        ),
+        t,
+        focusedId === `rail-fac-${f.id}`
+      );
+    })
+  );
+}
+function renderFactoryMetricsList(t, active, nowMs, focusedId, handlers) {
   const hasLineState = active.lineState !== "unknown";
   const hasWorkforce = active.workforceOccupied !== null && active.workforceCapacity !== null;
   const railAbsent = [];
   if (!hasLineState) railAbsent.push("line state");
   if (!hasWorkforce) railAbsent.push("workforce");
   const railUnavailable = formatUnavailableLine(railAbsent);
-  return v_flex36().w_full().bg(t.panelBg).border(1).border_color(t.hairline).p(12).gap(10).child(sectionEyebrow(t, "Factory Scope", formatCountNoun(factories.length, "board", "boards"))).child(
-    v_flex36().gap(4).children(
-      factories.map((f) => {
-        const selected = f.id === active.id;
-        return applyKeyboardFocusMark(
-          v_flex36().id(`rail-fac-${f.id}`).px(8).py(6).gap(2).when(selected, (el) => el.bg(t.cyanFill).border_l(2).border_color(t.cyan)).when(!selected, (el) => el.border_l(2).border_color(t.transparent)).cursor_pointer().tooltip(`${f.name} · ${f.sourceLabel}`).hover((s) => selected ? s.bg(t.cyanFill) : s.bg(t.hoverBg)).on_click((_e, cx) => handlers.onSelectFactory(f.id, cx)).child(
-            div49().text_size(12.5).font_semibold().text_color(selected ? t.cyan : t.text).truncate().child(f.name)
-          ).child(
-            tailLine(t, f.repository, {
-              id: `rail-fac-repo-${f.id}`,
-              tooltip: f.repository,
-              size: 11.5,
-              color: t.textDim
-            })
-          ),
-          t,
-          focusedId === `rail-fac-${f.id}`
-        );
-      })
-    )
-  ).child(separator(t)).child(
-    v_flex36().gap(5).text_size(12).when(
-      hasLineState,
-      (el) => el.child(
-        h_flex42().justify_between().child(div49().text_color(t.textDim).child("Line state")).child(
-          div49().font_semibold().text_color(toneColor(t, LINE_STATE_PRESENTATION[active.lineState].tone)).child(LINE_STATE_PRESENTATION[active.lineState].label)
-        )
-      )
-    ).when(
-      hasWorkforce,
-      (el) => el.child(
-        h_flex42().justify_between().child(div49().text_color(t.textDim).child("Workforce")).child(
-          div49().text_color(t.textMuted).child(`${active.workforceOccupied} / ${active.workforceCapacity} WIP`)
-        )
-      )
-    ).child(
-      applyKeyboardFocusMark(
-        h_flex42().id("rail-factory-decisions").justify_between().cursor_pointer().hover((s) => s.bg(t.hoverBg)).on_click((_e, cx) => {
-          cx.stop_propagation();
-          handlers.onOpenFactoryDecisions(cx);
-        }).child(div49().text_color(t.textDim).child("Decisions")).child(
-          div49().text_color(active.decisionCount > 0 ? t.decision : t.textDim).child(String(active.decisionCount))
-        ),
-        t,
-        focusedId === "rail-factory-decisions"
-      )
-    ).child(
-      h_flex42().justify_between().gap(6).child(div49().flex_none().text_color(t.textDim).child("Refreshed")).child(
-        div49().text_color(t.textDim).truncate().child(formatAgeAgo(active.refreshedAtMs, nowMs) ?? "Unknown")
-      )
-    ).child(
-      h_flex42().justify_between().gap(6).child(div49().flex_none().text_color(t.textDim).child("Board updated")).child(
-        div49().text_color(t.textDim).truncate().child(formatAgeAgo(active.boardUpdatedAtMs, nowMs) ?? "Unknown")
-      )
-    ).when(
-      railUnavailable !== null,
-      (el) => el.child(
-        div49().pt(2).text_size(11).text_color(t.textDim).child(railUnavailable ?? "")
+  return v_flex36().gap(SPACE.s5).text_size(TEXT_SIZE.body).when(
+    hasLineState,
+    (el) => el.child(
+      h_flex42().justify_between().child(div50().text_color(t.textDim).child("Line state")).child(
+        div50().font_semibold().text_color(toneColor(t, LINE_STATE_PRESENTATION[active.lineState].tone)).child(LINE_STATE_PRESENTATION[active.lineState].label)
       )
     )
-  ).child(separator(t)).child(
-    v_flex36().gap(3).text_size(11.5).text_color(t.textDim).child("◆ feat · ● fix · ▲ test").child("⬡ refactor · ▤ docs · ○ unknown · ⑂ parent")
+  ).when(
+    hasWorkforce,
+    (el) => el.child(
+      h_flex42().justify_between().child(div50().text_color(t.textDim).child("Workforce")).child(
+        div50().text_color(t.textMuted).child(`${active.workforceOccupied} / ${active.workforceCapacity} WIP`)
+      )
+    )
+  ).child(
+    applyKeyboardFocusMark(
+      h_flex42().id("rail-factory-decisions").justify_between().cursor_pointer().hover((s) => s.bg(t.hoverBg)).on_click((_e, cx) => {
+        cx.stop_propagation();
+        handlers.onOpenFactoryDecisions(cx);
+      }).child(div50().text_color(t.textDim).child("Decisions")).child(
+        div50().text_color(active.decisionCount > 0 ? t.decision : t.textDim).child(String(active.decisionCount))
+      ),
+      t,
+      focusedId === "rail-factory-decisions"
+    )
+  ).child(
+    h_flex42().justify_between().gap(SPACE.s6).child(div50().flex_none().text_color(t.textDim).child("Refreshed")).child(
+      div50().text_color(t.textDim).truncate().child(formatAgeAgo(active.refreshedAtMs, nowMs) ?? "Unknown")
+    )
+  ).child(
+    h_flex42().justify_between().gap(SPACE.s6).child(div50().flex_none().text_color(t.textDim).child("Board updated")).child(
+      div50().text_color(t.textDim).truncate().child(formatAgeAgo(active.boardUpdatedAtMs, nowMs) ?? "Unknown")
+    )
+  ).when(
+    railUnavailable !== null,
+    (el) => el.child(
+      div50().pt(SPACE.s2).text_size(TEXT_SIZE.caption).text_color(t.textDim).child(railUnavailable ?? "")
+    )
   );
+}
+function renderFactoryGlyphKey(t) {
+  return v_flex36().gap(SPACE.s3).text_size(TEXT_SIZE.compact).text_color(t.textDim).child("◆ feat · ● fix · ▲ test").child("⬡ refactor · ▤ docs · ○ unknown · ⑂ parent");
 }
 
 // src/mods/simian-space/views/shell/top-bar.ts
 import { h_flex as h_flex43 } from "gpui-base";
-import { div as div50, svg as svg9 } from "gpui-kit";
+import { div as div51, svg as svg9 } from "gpui-kit";
+var NEEDS_YOU_WIDE_W = 122;
+var NEEDS_YOU_NARROW_W = 59;
+var DECISIONS_WIDE_W = 118;
+var DECISIONS_NARROW_W = 62;
+var MODE_TOGGLE_W = 66;
+function renderTopBar(props2) {
+  const { t, index, tab, machineId, systemId, planetId } = props2;
+  const focusedId = props2.focusedMemberId ?? null;
+  const machine = machineId !== null ? index.machineById.get(machineId) ?? null : null;
+  const sys = systemId !== null ? index.systemById.get(systemId) ?? null : null;
+  const planet = planetId !== null ? index.bodyById.get(planetId) ?? null : null;
+  return h_flex43().w_full().h(TOP_BAR_H).flex_none().px(SPACE.s14).gap(SPACE.s12).items_center().justify_between().bg(t.panelDenseBg).border_b(RULE.hairline).border_color(t.hairline).child(renderLeftCluster(props2, machine, sys, planet, focusedId)).when(tab === "universe", (el) => el.child(renderScanCluster(props2, focusedId))).child(renderUtilityCluster(props2, focusedId));
+}
 function scanIconPath(scanId) {
   if (scanId === "activity") return ICONS.activity;
   if (scanId === "attention") return ICONS.attention;
   return null;
 }
-function renderTopBar(props2) {
-  const {
+function renderLeftCluster(props2, machine, sys, planet, focusedId) {
+  const { t, tab, scale } = props2;
+  const viewTitle = viewTitleFor(tab, scale);
+  const narrowUniverseContext = tab === "universe" && props2.narrowWindow ? scale === "galaxy" && machine !== null ? machine.displayName : scale === "system" && sys !== null ? `${sys.machineName} / ${sys.name}` : scale === "planet" && planet !== null ? formatNarrowPlanetContext(planet, sys) : null : null;
+  return h_flex43().flex_1().items_center().gap(SPACE.s10).min_w(SPACE.s0).overflow_hidden().child(renderBackButton(props2, focusedId)).child(
+    div51().flex_none().text_size(TEXT_SIZE.lead).font_semibold().text_color(t.text).child(viewTitle)
+  ).when(
+    narrowUniverseContext !== null,
+    (el) => el.child(
+      div51().min_w(SPACE.s0).text_size(TEXT_SIZE.body).text_color(t.textMuted).truncate().child(narrowUniverseContext ?? "")
+    )
+  ).when(
+    tab === "universe" && !props2.narrowWindow,
+    (el) => el.child(renderBreadcrumbTrail(props2, machine, sys, planet, focusedId))
+  );
+}
+function renderBackButton(props2, focusedId) {
+  const { t, canGoBack, narrowWindow, handlers } = props2;
+  return applyKeyboardFocusMark(
+    h_flex43().id("top-back").flex_none().h(CONTROL.buttonH).px(SPACE.s8).gap(SPACE.s5).items_center().border(RULE.hairline).border_color(t.hairline).text_size(TEXT_SIZE.body).text_color(canGoBack ? t.text : t.textDim).when(
+      canGoBack,
+      (el) => el.cursor_pointer().hover((s) => s.bg(t.hoverBg).border_color(t.borderStrong)).on_click((_e, cx) => handlers.onBack(cx))
+    ).when(!canGoBack, (el) => el.opacity(OPACITY.disabled)).child(
+      svg9(ICONS.back).size(ICON_SIZE.md).flex_none().text_color(canGoBack ? t.text : t.textDim)
+    ).tooltip("Back").when(!narrowWindow, (el) => el.child("Back")),
     t,
-    snapshot,
-    index,
-    tab,
-    scale,
-    scan,
-    machineId,
-    systemId,
-    planetId,
-    canGoBack,
-    handlers
-  } = props2;
-  const focusedId = props2.focusedMemberId ?? null;
-  const machine = machineId !== null ? index.machineById.get(machineId) ?? null : null;
-  const sys = systemId !== null ? index.systemById.get(systemId) ?? null : null;
-  const planet = planetId !== null ? index.bodyById.get(planetId) ?? null : null;
-  const needsCount = snapshot.attentionQueue.length;
-  const decisionCount = snapshot.factories.reduce((sum, f) => sum + f.decisionCount, 0);
+    focusedId === "top-back"
+  );
+}
+function renderBreadcrumbTrail(props2, machine, sys, planet, focusedId) {
+  const { t, scale, handlers } = props2;
+  return h_flex43().flex_1().min_w(SPACE.s0).overflow_hidden().items_center().gap(SPACE.s6).text_size(TEXT_SIZE.body).text_color(t.textMuted).child(
+    applyKeyboardFocusMark(
+      div51().id("crumb-universe").flex_none().cursor_pointer().hover((s) => s.text_color(t.text)).on_click((_e, cx) => handlers.onCrumbUniverse(cx)).child("All"),
+      t,
+      focusedId === "crumb-universe",
+      "link"
+    )
+  ).when(
+    machine !== null && scale !== "all",
+    (mEl) => mEl.child(div51().flex_none().text_color(t.textDim).child("/")).child(
+      applyKeyboardFocusMark(
+        div51().id("crumb-machine").min_w(SPACE.s0).truncate().cursor_pointer().hover((s) => s.text_color(t.text)).on_click((_e, cx) => {
+          if (machine) handlers.onCrumbMachine(machine.id, cx);
+        }).child(machine?.displayName ?? ""),
+        t,
+        focusedId === "crumb-machine",
+        "link"
+      )
+    )
+  ).when(
+    sys !== null && (scale === "system" || scale === "planet"),
+    (sEl) => sEl.child(div51().flex_none().text_color(t.textDim).child("/")).child(
+      applyKeyboardFocusMark(
+        div51().id("crumb-system").min_w(SPACE.s0).truncate().cursor_pointer().hover((s) => s.text_color(t.text)).on_click((_e, cx) => {
+          if (sys) handlers.onCrumbSystem(sys.id, cx);
+        }).child(sys?.name ?? ""),
+        t,
+        focusedId === "crumb-system",
+        "link"
+      )
+    )
+  ).when(
+    planet !== null && scale === "planet",
+    (pEl) => pEl.child(div51().flex_none().text_color(t.textDim).child("/")).child(
+      div51().min_w(SPACE.s0).truncate().text_color(t.text).font_medium().child(planet ? bodyLabel(planet) : "")
+    )
+  );
+}
+function renderScanCluster(props2, focusedId) {
+  const { t, scan, handlers } = props2;
   const visibleScans = SCAN_MODES.filter((s) => props2.modePresentation.allowedScanIds.has(s.id));
   const activeScan = visibleScans.find((s) => s.id === scan) ?? visibleScans[0];
   const cycleScans = props2.modePresentation.cycleScansOnNarrow && props2.narrowWindow;
   const nextScan = visibleScans[(visibleScans.findIndex((s) => s.id === scan) + 1) % visibleScans.length];
-  const viewTitle = viewTitleFor(tab, scale);
-  const narrowUniverseContext = tab === "universe" && props2.narrowWindow ? scale === "galaxy" && machine !== null ? machine.displayName : scale === "system" && sys !== null ? `${sys.machineName} / ${sys.name}` : scale === "planet" && planet !== null ? formatNarrowPlanetContext(planet, sys) : null : null;
-  return h_flex43().w_full().h(TOP_BAR_H).flex_none().px(14).gap(12).items_center().justify_between().bg(t.panelDenseBg).border_b(1).border_color(t.hairline).child(
-    h_flex43().flex_1().items_center().gap(10).min_w(0).overflow_hidden().child(
-      applyKeyboardFocusMark(
-        h_flex43().id("top-back").flex_none().h(28).px(8).gap(5).items_center().border(1).border_color(t.hairline).text_size(12).text_color(canGoBack ? t.text : t.textDim).when(
-          canGoBack,
-          (el) => el.cursor_pointer().hover((s) => s.bg(t.hoverBg).border_color(t.borderStrong)).on_click((_e, cx) => handlers.onBack(cx))
-        ).when(!canGoBack, (el) => el.opacity(0.4)).child(
-          svg9(ICONS.back).size(15).flex_none().text_color(canGoBack ? t.text : t.textDim)
-        ).tooltip("Back").when(!props2.narrowWindow, (el) => el.child("Back")),
-        t,
-        focusedId === "top-back"
-      )
-    ).child(
-      div50().flex_none().text_size(13).font_semibold().text_color(t.text).child(viewTitle)
-    ).when(
-      narrowUniverseContext !== null,
-      (el) => el.child(
-        div50().min_w(0).text_size(12).text_color(t.textMuted).truncate().child(narrowUniverseContext ?? "")
-      )
-    ).when(
-      tab === "universe" && !props2.narrowWindow,
-      (el) => el.child(
-        h_flex43().flex_1().min_w(0).overflow_hidden().items_center().gap(6).text_size(12).text_color(t.textMuted).child(
-          applyKeyboardFocusMark(
-            div50().id("crumb-universe").flex_none().cursor_pointer().hover((s) => s.text_color(t.text)).on_click((_e, cx) => handlers.onCrumbUniverse(cx)).child("All"),
-            t,
-            focusedId === "crumb-universe",
-            "link"
-          )
-        ).when(
-          machine !== null && scale !== "all",
-          (mEl) => mEl.child(div50().flex_none().text_color(t.textDim).child("/")).child(
-            applyKeyboardFocusMark(
-              div50().id("crumb-machine").min_w(0).truncate().cursor_pointer().hover((s) => s.text_color(t.text)).on_click((_e, cx) => {
-                if (machine) handlers.onCrumbMachine(machine.id, cx);
-              }).child(machine?.displayName ?? ""),
-              t,
-              focusedId === "crumb-machine",
-              "link"
-            )
-          )
-        ).when(
-          sys !== null && (scale === "system" || scale === "planet"),
-          (sEl) => sEl.child(div50().flex_none().text_color(t.textDim).child("/")).child(
-            applyKeyboardFocusMark(
-              div50().id("crumb-system").min_w(0).truncate().cursor_pointer().hover((s) => s.text_color(t.text)).on_click((_e, cx) => {
-                if (sys) handlers.onCrumbSystem(sys.id, cx);
-              }).child(sys?.name ?? ""),
-              t,
-              focusedId === "crumb-system",
-              "link"
-            )
-          )
-        ).when(
-          planet !== null && scale === "planet",
-          (pEl) => pEl.child(div50().flex_none().text_color(t.textDim).child("/")).child(
-            div50().min_w(0).truncate().text_color(t.text).font_medium().child(planet ? bodyLabel(planet) : "")
-          )
-        )
-      )
-    )
-  ).when(
-    tab === "universe",
-    (el) => el.child(
-      h_flex43().id("top-scan-cluster").flex_none().items_center().gap(4).tooltip(activeScan?.legend ?? "").children(
-        visibleScans.filter((s) => !cycleScans || s.id === activeScan?.id).map(
-          (s) => toggleChip(t, {
-            id: `scan-${s.id}`,
-            label: cycleScans ? `${s.label} ›` : s.label,
-            active: scan === s.id,
-            icon: scanIconPath(s.id),
-            compact: true,
-            focused: focusedId === `scan-${s.id}`,
-            tooltip: cycleScans ? `Next scan · ${nextScan?.label ?? ""}` : s.legend,
-            onClick: (cx) => handlers.onSelectScan(cycleScans && nextScan ? nextScan.id : s.id, cx)
-          })
-        )
-      )
-    )
-  ).child(
-    h_flex43().items_center().gap(8).flex_none().child(
-      applyKeyboardFocusMark(
-        h_flex43().id("top-needs-you").w(props2.narrowWindow ? 59 : 122).h(28).px(8).gap(6).items_center().justify_center().bg(needsCount > 0 ? t.blockedFill : t.panelBg).border(1).border_color(needsCount > 0 ? t.blocked : t.hairline).text_size(12).font_semibold().text_color(needsCount > 0 ? t.blocked : t.textMuted).cursor_pointer().tooltip("Distinct agents waiting on your input (oldest first)").hover(
-          (s) => s.bg(needsCount > 0 ? t.blockedFill : t.hoverBg).border_color(t.blocked)
-        ).on_click((_e, cx) => handlers.onOpenNeedsYou(cx)).child(
-          svg9(ICONS.attention).size(15).flex_none().text_color(needsCount > 0 ? t.blocked : t.textMuted)
-        ).child(props2.narrowWindow ? String(needsCount) : `Needs you ${needsCount}`),
-        t,
-        focusedId === "top-needs-you"
-      )
-    ).child(
-      snapshot.factories.length > 0 ? applyKeyboardFocusMark(
-        h_flex43().id("top-factory-decisions").w(props2.narrowWindow ? 62 : 118).h(28).px(8).gap(5).items_center().justify_center().bg(decisionCount > 0 ? t.decisionFill : t.panelBg).border(1).border_color(decisionCount > 0 ? t.decision : t.hairline).text_size(11.5).text_color(decisionCount > 0 ? t.decision : t.textDim).cursor_pointer().tooltip(
-          "Factory cards awaiting decision (kept separate from live agent alerts)"
-        ).hover((s) => s.bg(t.hoverBg).border_color(t.decision)).on_click((_e, cx) => handlers.onOpenFactoryDecisions(cx)).child(
-          svg9(ICONS.factory).size(14).flex_none().text_color(decisionCount > 0 ? t.decision : t.textDim)
-        ).child(
-          props2.narrowWindow ? String(decisionCount) : `Decisions ${decisionCount}`
-        ),
-        t,
-        focusedId === "top-factory-decisions"
-      ) : div50().w(props2.narrowWindow ? 62 : 118).h(28).flex_none()
-    ).child(
-      applyKeyboardFocusMark(
-        h_flex43().id("top-demo-toggle").w(66).h(28).items_center().justify_center().bg(props2.modePresentation.modeToggleActive ? t.cyanFill : t.panelBg).border(1).border_color(props2.modePresentation.modeToggleActive ? t.cyan : t.hairline).text_size(11.5).font_semibold().text_color(props2.modePresentation.modeToggleActive ? t.cyan : t.textMuted).cursor_pointer().tooltip("Switch between live Herdr data and private-free synthetic demo").hover(
-          (s) => props2.modePresentation.modeToggleActive ? s.bg(t.cyanFill) : s.bg(t.hoverBg).border_color(t.borderStrong).text_color(t.text)
-        ).on_click((_e, cx) => handlers.onToggleDemo(cx)).child(props2.modePresentation.modeBadgeLabel),
-        t,
-        focusedId === "top-demo-toggle"
-      )
-    ).when(
-      props2.isOverlay,
-      (el) => el.child(
-        applyKeyboardFocusMark(
-          h_flex43().id("top-close-overlay").w(28).h(28).items_center().justify_center().border(1).border_color(t.hairline).cursor_pointer().tooltip("Close Simian Space overlay (Esc)").hover((s) => s.bg(t.hoverBg).border_color(t.borderStrong)).on_click((_e, cx) => handlers.onCloseOverlay(cx)).child(svg9(ICONS.close).size(15).flex_none().text_color(t.textMuted)),
-          t,
-          focusedId === "top-close-overlay"
-        )
-      )
+  return h_flex43().id("top-scan-cluster").flex_none().items_center().gap(SPACE.s4).tooltip(activeScan?.legend ?? "").children(
+    visibleScans.filter((s) => !cycleScans || s.id === activeScan?.id).map(
+      (s) => toggleChip(t, {
+        id: `scan-${s.id}`,
+        label: cycleScans ? `${s.label} ›` : s.label,
+        active: scan === s.id,
+        icon: scanIconPath(s.id),
+        compact: true,
+        focused: focusedId === `scan-${s.id}`,
+        tooltip: cycleScans ? `Next scan · ${nextScan?.label ?? ""}` : s.legend,
+        onClick: (cx) => handlers.onSelectScan(cycleScans && nextScan ? nextScan.id : s.id, cx)
+      })
     )
   );
+}
+function renderUtilityCluster(props2, focusedId) {
+  return h_flex43().items_center().gap(SPACE.s8).flex_none().child(renderNeedsYouButton(props2, focusedId)).child(renderDecisionsSlot(props2, focusedId)).child(renderModeToggle(props2, focusedId)).when(props2.isOverlay, (el) => el.child(renderCloseOverlayButton(props2, focusedId)));
+}
+function renderNeedsYouButton(props2, focusedId) {
+  const { t, snapshot, narrowWindow, handlers } = props2;
+  const needsCount = snapshot.attentionQueue.length;
+  return applyKeyboardFocusMark(
+    h_flex43().id("top-needs-you").w(narrowWindow ? NEEDS_YOU_NARROW_W : NEEDS_YOU_WIDE_W).h(CONTROL.buttonH).px(SPACE.s8).gap(SPACE.s6).items_center().justify_center().bg(needsCount > 0 ? t.blockedFill : t.panelBg).border(RULE.hairline).border_color(needsCount > 0 ? t.blocked : t.hairline).text_size(TEXT_SIZE.body).font_semibold().text_color(needsCount > 0 ? t.blocked : t.textMuted).cursor_pointer().tooltip("Distinct agents waiting on your input (oldest first)").hover((s) => s.bg(needsCount > 0 ? t.blockedFill : t.hoverBg).border_color(t.blocked)).on_click((_e, cx) => handlers.onOpenNeedsYou(cx)).child(
+      svg9(ICONS.attention).size(ICON_SIZE.md).flex_none().text_color(needsCount > 0 ? t.blocked : t.textMuted)
+    ).child(narrowWindow ? String(needsCount) : `Needs you ${needsCount}`),
+    t,
+    focusedId === "top-needs-you"
+  );
+}
+function renderDecisionsSlot(props2, focusedId) {
+  const { t, snapshot, narrowWindow, handlers } = props2;
+  const slotWidth = narrowWindow ? DECISIONS_NARROW_W : DECISIONS_WIDE_W;
+  if (snapshot.factories.length === 0) {
+    return div51().w(slotWidth).h(CONTROL.buttonH).flex_none();
+  }
+  const decisionCount = snapshot.factories.reduce((sum, f) => sum + f.decisionCount, 0);
+  return applyKeyboardFocusMark(
+    h_flex43().id("top-factory-decisions").w(slotWidth).h(CONTROL.buttonH).px(SPACE.s8).gap(SPACE.s5).items_center().justify_center().bg(decisionCount > 0 ? t.decisionFill : t.panelBg).border(RULE.hairline).border_color(decisionCount > 0 ? t.decision : t.hairline).text_size(TEXT_SIZE.compact).text_color(decisionCount > 0 ? t.decision : t.textDim).cursor_pointer().tooltip("Factory cards awaiting decision (kept separate from live agent alerts)").hover((s) => s.bg(t.hoverBg).border_color(t.decision)).on_click((_e, cx) => handlers.onOpenFactoryDecisions(cx)).child(
+      svg9(ICONS.factory).size(ICON_SIZE.sm).flex_none().text_color(decisionCount > 0 ? t.decision : t.textDim)
+    ).child(narrowWindow ? String(decisionCount) : `Decisions ${decisionCount}`),
+    t,
+    focusedId === "top-factory-decisions"
+  );
+}
+function renderModeToggle(props2, focusedId) {
+  const { t, modePresentation, handlers } = props2;
+  return applyKeyboardFocusMark(
+    h_flex43().id("top-demo-toggle").w(MODE_TOGGLE_W).h(CONTROL.buttonH).items_center().justify_center().bg(modePresentation.modeToggleActive ? t.cyanFill : t.panelBg).border(RULE.hairline).border_color(modePresentation.modeToggleActive ? t.cyan : t.hairline).text_size(TEXT_SIZE.compact).font_semibold().text_color(modePresentation.modeToggleActive ? t.cyan : t.textMuted).cursor_pointer().tooltip("Switch between live Herdr data and private-free synthetic demo").hover(
+      (s) => modePresentation.modeToggleActive ? s.bg(t.cyanFill) : s.bg(t.hoverBg).border_color(t.borderStrong).text_color(t.text)
+    ).on_click((_e, cx) => handlers.onToggleDemo(cx)).child(modePresentation.modeBadgeLabel),
+    t,
+    focusedId === "top-demo-toggle"
+  );
+}
+function renderCloseOverlayButton(props2, focusedId) {
+  const { t, handlers } = props2;
+  return applyKeyboardFocusMark(
+    h_flex43().id("top-close-overlay").w(CONTROL.iconButtonSize).h(CONTROL.iconButtonSize).items_center().justify_center().border(RULE.hairline).border_color(t.hairline).cursor_pointer().tooltip("Close Simian Space overlay (Esc)").hover((s) => s.bg(t.hoverBg).border_color(t.borderStrong)).on_click((_e, cx) => handlers.onCloseOverlay(cx)).child(svg9(ICONS.close).size(ICON_SIZE.md).flex_none().text_color(t.textMuted)),
+    t,
+    focusedId === "top-close-overlay"
+  );
+}
+
+// src/mods/simian-space/views/shell/index.ts
+function renderWorkspaceShell(props2) {
+  const { shellProps, viewportWidth, viewportHeight } = props2;
+  const { t, narrowWindow } = shellProps;
+  const focusedMemberId = shellProps.focusedMemberId ?? null;
+  const sky = computeSkyCover(viewportWidth, viewportHeight);
+  const skyZone = image(ART.sky).absolute().left(sky.left).top(sky.top).w(sky.width).h(sky.height);
+  const actionNoticeZone = props2.actionNotice !== null ? renderActionNoticeBar(
+    t,
+    props2.actionNotice,
+    props2.onDismissActionNotice,
+    focusedMemberId === "action-notice-dismiss"
+  ) : null;
+  const focusHintZone = props2.focusHintText !== null ? renderFocusHintBar(t, props2.focusHintText) : null;
+  return workspaceLayout({
+    t,
+    narrowWindow,
+    skyZone,
+    topBarZone: renderTopBar(shellProps),
+    railZone: renderLeftRail(shellProps),
+    canvasZone: props2.canvasZone,
+    inspectorZone: props2.inspectorZone,
+    actionNoticeZone,
+    focusHintZone,
+    bottomBarZone: renderBottomBar(shellProps),
+    onInspectorMouseDown: props2.onInspectorMouseDown
+  });
 }
 
 // src/mods/simian-space/views/universe/galaxy.ts
-import { h_flex as h_flex45, v_flex as v_flex38 } from "gpui-base";
-import { div as div52, image, svg as svg11 } from "gpui-kit";
+import { div as div57 } from "gpui-kit";
 
 // src/mods/simian-space/views/universe/layout.ts
 import { h_flex as h_flex44, v_flex as v_flex37 } from "gpui-base";
-import { div as div51, svg as svg10 } from "gpui-kit";
-function universeScene(t, title, detail, cards, empty) {
-  return v_flex37().w_full().flex_1().min_h(0).overflow_y_scrollbar().px(20).py(18).gap(12).child(
-    h_flex44().w_full().items_center().justify_between().pb(9).gap(10).border_b(1).border_color(t.hairline).child(div51().flex_1().min_w(0).text_size(20).text_color(t.text).truncate().child(title)).child(div51().text_size(13).text_color(t.textMuted).child(detail))
+function universeScene(t, zones) {
+  return v_flex37().w_full().flex_1().min_h(SPACE.s0).overflow_y_scrollbar().px(SPACE.s20).py(SPACE.s18).gap(SPACE.s12).child(
+    h_flex44().w_full().items_center().justify_between().pb(SPACE.s9).gap(SPACE.s10).border_b(RULE.hairline).border_color(t.hairline).child(zones.titleZone).child(zones.detailZone)
   ).child(
-    h_flex44().w_full().flex_wrap().flex_grow(1).flex_shrink(0).justify_center().items_center().gap(16).children(cards.length ? cards : [div51().text_color(t.textMuted).child(empty)])
+    h_flex44().w_full().flex_wrap().flex_grow(1).flex_shrink(0).justify_center().items_center().gap(SPACE.s16).children(zones.contentZones)
   );
 }
+
+// src/mods/simian-space/views/universe/parts/machine-card.ts
+import { h_flex as h_flex46, v_flex as v_flex38 } from "gpui-base";
+import { div as div54 } from "gpui-kit";
+
+// src/mods/simian-space/bodies/galaxy.ts
+import { div as div52, image as image2, svg as svg10 } from "gpui-kit";
+var GALAXY_TONE_COLOR = {
+  working: (t) => t.working,
+  blocked: (t) => t.blocked,
+  done: (t) => t.done,
+  idle: (t) => t.idle,
+  error: (t) => t.error,
+  muted: (t) => t.textMuted
+};
+var GALAXY_DISC_OPACITY = {
+  default: OPACITY.full,
+  dimmed: OPACITY.dimmed
+};
+var GALAXY_RING_OPACITY = {
+  default: OPACITY.ringIdle,
+  selected: OPACITY.ringActive
+};
+function galaxyBody(t, props2) {
+  const tone = props2.tone ?? "muted";
+  const selected = props2.selected === true;
+  const dimmed = props2.dimmed === true;
+  const disabled = props2.disabled === true;
+  const onClick = props2.onClick;
+  const interactive = !disabled && onClick !== void 0;
+  const discOpacity = GALAXY_DISC_OPACITY[dimmed ? "dimmed" : "default"];
+  const ringColor = selected ? t.cyan : GALAXY_TONE_COLOR[tone](t);
+  const ringOpacity = GALAXY_RING_OPACITY[selected ? "selected" : "default"];
+  const disc = div52();
+  if (props2.id !== void 0) disc.id(props2.id);
+  disc.relative().size(props2.diameter).flex_none();
+  if (disabled) {
+    disc.opacity(OPACITY.disabledIcon);
+  }
+  if (interactive) {
+    disc.cursor_pointer().hover((s) => s.bg(t.scrimHover)).on_click((_e, cx) => {
+      cx.stop_propagation();
+      onClick(cx);
+    });
+  }
+  if (props2.tooltip !== void 0 && props2.tooltip.length > 0) {
+    disc.tooltip(props2.tooltip);
+  }
+  disc.child(image2(props2.discSrc).size(props2.diameter).opacity(discOpacity));
+  if (props2.orbitSrc !== void 0) {
+    disc.child(
+      svg10(props2.orbitSrc).absolute().inset_0().size(props2.diameter).text_color(ringColor).opacity(ringOpacity)
+    );
+  }
+  if (props2.overlayZone !== void 0) {
+    disc.child(props2.overlayZone.absolute().inset_0());
+  }
+  return applyKeyboardFocusMark(
+    disc,
+    t,
+    props2.focused === true,
+    onClick !== void 0 ? "button" : "image"
+  );
+}
+
+// src/mods/simian-space/views/universe/parts/action-controls.ts
+import { h_flex as h_flex45 } from "gpui-base";
+import { div as div53, svg as svg11 } from "gpui-kit";
 function requestMark(t, count, unavailable = false, options) {
   const label = formatAttentionBadge(count, unavailable);
-  const el = div51().bg(t.blockedFill).px(7).py(3).text_size(12).text_color(t.blocked).child(label ?? "");
+  const el = div53().bg(t.blockedFill).px(SPACE.s7).py(SPACE.s3).text_size(TEXT_SIZE.body).text_color(t.blocked).child(label ?? "");
   if (options?.id !== void 0) el.id(options.id);
   if (options?.tooltip !== null && options?.tooltip !== void 0) {
     el.tooltip(options.tooltip);
@@ -15250,30 +15428,23 @@ function requestMark(t, count, unavailable = false, options) {
   return el;
 }
 function drillButton(t, id, what, action) {
-  return h_flex44().id(id).items_center().justify_center().py(5).px(9).gap(6).cursor_pointer().text_color(t.text).hover((s) => s.bg(t.cyanFill).text_color(t.cyan)).on_click((_, cx) => {
+  return h_flex45().id(id).items_center().justify_center().py(SPACE.s5).px(SPACE.s9).gap(SPACE.s6).cursor_pointer().text_color(t.text).hover((s) => s.bg(t.cyanFill).text_color(t.cyan)).on_click((_, cx) => {
     cx.stop_propagation();
     action(cx);
-  }).child(svg10("mods/simian-space/focus.svg").size(16)).child(div51().text_size(13).child(what));
+  }).child(svg11(ICONS.focus).size(ICON_SIZE.lg)).child(div53().text_size(TEXT_SIZE.lead).child(what));
 }
 
-// src/mods/simian-space/views/universe/galaxy.ts
-var SYSTEM_CARD_W = 264;
-var SYSTEM_CARD_PAD = 10;
-var SYSTEM_CARD_BORDER = 1;
-var SYSTEM_CARD_SUBLINE_FONT_PX = 12;
-function renderUniverseScale(props2) {
-  const { t, snapshot, index } = props2;
-  const online = snapshot.machines.filter((m) => m.connection === "connected").length;
-  return universeScene(
-    t,
-    "Universe",
-    `${online} of ${formatCountNoun(snapshot.machines.length, "machine", "machines")} online`,
-    snapshot.machines.map(
-      (machine, idx) => renderMachineCard(props2, machine, index.systemsByMachine.get(machine.id) ?? [], idx)
-    ),
-    "Waiting for Herdr to report a machine."
-  );
-}
+// src/mods/simian-space/views/universe/parts/machine-card.ts
+var MAX_MACHINE_COLUMNS = 4;
+var PREVIEW_SYSTEM_LIMIT = 3;
+var MACHINE_CANVAS_GUTTER_PX = 42;
+var MACHINE_CARD_CHROME_PX = 54;
+var MACHINE_DISC_MIN_AVAIL_PX = 176;
+var MACHINE_DISC_MAX_PX = 350;
+var MACHINE_DISC_FALLBACK_PX = 240;
+var MACHINE_CARD_EXTRA_W_PX = 38;
+var MACHINE_CAPTION_MIN_H_PX = 24;
+var MACHINE_PREVIEW_LIST_H_PX = 90;
 function renderMachineCard(props2, machine, systems, index) {
   const { t, selection, handlers, scan, nowMs } = props2;
   const remoteHelpers = props2.index.remoteHelpersByMachine.get(machine.id) ?? [];
@@ -15292,144 +15463,239 @@ function renderMachineCard(props2, machine, systems, index) {
   const caption = formatConnection(machine.connection, machine.lastSeenMs, nowMs);
   const previewSystems = sampleWithPriority(
     systems,
-    3,
+    PREVIEW_SYSTEM_LIMIT,
     (sys) => sys.attentionCount > 0 || sys.active
-  ).shown.slice(0, 3);
-  const columns = Math.min(4, Math.max(1, props2.snapshot.machines.length));
-  const available = Math.floor((props2.canvasWidth - 42) / columns) - 54;
-  const side = available >= 176 ? Math.min(350, available) : 240;
-  return v_flex38().id(`machine-card-${machine.id}`).w(side + 38).flex_none().items_center().p(10).gap(5).bg(active ? t.scrimSelected : t.transparent).border(1).border_color(active ? t.cyan : t.transparent).when(scan === "attention" && machine.attentionCount === 0, (el) => el.opacity(0.54)).cursor_pointer().hover((s) => s.border_color(t.borderStrong).bg(t.scrimHover)).on_click((event, cx) => {
+  ).shown.slice(0, PREVIEW_SYSTEM_LIMIT);
+  const columns = Math.min(MAX_MACHINE_COLUMNS, Math.max(1, props2.snapshot.machines.length));
+  const available = Math.floor((props2.canvasWidth - MACHINE_CANVAS_GUTTER_PX) / columns) - MACHINE_CARD_CHROME_PX;
+  const side = available >= MACHINE_DISC_MIN_AVAIL_PX ? Math.min(MACHINE_DISC_MAX_PX, available) : MACHINE_DISC_FALLBACK_PX;
+  return v_flex38().id(`machine-card-${machine.id}`).w(side + MACHINE_CARD_EXTRA_W_PX).flex_none().items_center().p(SPACE.s10).gap(SPACE.s5).bg(active ? t.scrimSelected : t.transparent).border(RULE.hairline).border_color(active ? t.cyan : t.transparent).when(
+    scan === "attention" && machine.attentionCount === 0,
+    (el) => el.opacity(OPACITY.quietTile)
+  ).cursor_pointer().hover((s) => s.border_color(t.borderStrong).bg(t.scrimHover)).on_click((event, cx) => {
     handlers.onClickMachine(machine.id, event.click_count, cx);
-  }).child(div52().max_w(side).truncate().text_size(21).text_color(t.text).child(machine.displayName)).child(
-    h_flex45().w_full().min_h(24).flex_wrap().justify_center().items_center().gap(6).text_size(12).text_color(t.textMuted).child(caption).when(
-      machine.attentionCount > 0,
-      (el) => el.child(
-        requestMark(
-          t,
-          machine.attentionCount,
-          attentionSummary.allUnavailable,
-          attentionTooltip !== null ? { id: `machine-req-${machine.id}`, tooltip: attentionTooltip } : void 0
-        )
+  }).child(
+    div54().max_w(side).truncate().text_size(TEXT_SIZE.display).text_color(t.text).child(machine.displayName)
+  ).child(
+    renderMachineCaptionRow(
+      t,
+      machine,
+      caption,
+      attentionSummary.allUnavailable,
+      attentionTooltip
+    )
+  ).child(
+    galaxyBody(t, {
+      diameter: side,
+      discSrc: ART.galaxyVariants[index % ART.galaxyVariants.length] ?? ART.galaxy,
+      orbitSrc: ART.orbit,
+      selected: active,
+      dimmed: unavailable
+    })
+  ).child(renderMachineMetricsRow(t, machine, systems.length, unavailable)).child(
+    renderMachinePreviewList(t, machine, previewSystems, remoteHelpers.length, zoom, handlers)
+  ).child(renderMachineFooter(t, machine, systems.length, zoom));
+}
+function renderMachineCaptionRow(t, machine, caption, allUnavailable, attentionTooltip) {
+  return h_flex46().w_full().min_h(MACHINE_CAPTION_MIN_H_PX).flex_wrap().justify_center().items_center().gap(SPACE.s6).text_size(TEXT_SIZE.body).text_color(t.textMuted).child(caption).when(
+    machine.attentionCount > 0,
+    (el) => el.child(
+      requestMark(
+        t,
+        machine.attentionCount,
+        allUnavailable,
+        attentionTooltip !== null ? { id: `machine-req-${machine.id}`, tooltip: attentionTooltip } : void 0
       )
     )
-  ).child(
-    div52().relative().size(side).flex_none().child(
-      image(ART.galaxyVariants[index % ART.galaxyVariants.length] ?? ART.galaxy).size(side).opacity(unavailable ? 0.32 : 1)
-    ).child(
-      svg11(ART.orbit).absolute().inset_0().size(side).text_color(active ? t.cyan : t.textMuted).opacity(active ? 0.77 : 0.36)
-    )
-  ).child(
-    h_flex45().w_full().flex_wrap().justify_center().items_center().gap(10).child(
-      metricPill(t, {
-        glyph: "◎",
-        value: String(systems.length),
-        label: systems.length === 1 ? "system" : "systems",
-        accent: t.textMuted
-      })
-    ).child(
-      metricPill(t, {
-        glyph: "●",
-        value: String(machine.totalAgents),
-        label: machine.totalAgents === 1 ? "agent" : "agents",
-        accent: t.text
-      })
-    ).when(
-      !unavailable,
-      (el) => el.child(
-        metricPill(t, {
-          glyph: "◈",
-          value: String(machine.liveWorkingCount),
-          label: "working",
-          accent: t.working
-        })
-      )
-    )
-  ).child(
-    v_flex38().w_full().h(90).gap(1).mt(8).children(
-      previewSystems.length > 0 ? previewSystems.map((sys) => systemRow(t, sys, handlers)) : remoteHelpers.length > 0 ? [
-        h_flex45().id(`m-remote-${machine.id}`).w_full().h(29).items_center().gap(7).px(7).bg(t.panelBg).text_size(12.5).text_color(t.textMuted).cursor_pointer().hover((s) => s.bg(t.hoverBg).text_color(t.cyan)).on_click((_, cx) => {
-          cx.stop_propagation();
-          zoom(cx);
-        }).child(div52().flex_1().min_w(0).truncate().child("Hosted here, shown elsewhere")).child(div52().text_color(t.textMuted).child(String(remoteHelpers.length)))
-      ] : []
-    )
-  ).child(
-    h_flex45().w_full().h(32).justify_between().items_center().border_t(1).border_color(t.hairline).child(
-      systems.length > 3 ? div52().id(`machine-more-${machine.id}`).text_size(12).text_color(t.link).cursor_pointer().hover((s) => s.text_color(t.cyan)).on_click((_e, cx) => {
-        cx.stop_propagation();
-        zoom(cx);
-      }).child(`+${systems.length - 3} more`) : div52().text_size(12).text_color(t.textMuted).child(machine.gpuUtilization ?? "")
-    ).child(drillButton(t, `zoom-${machine.id}`, "View machine", zoom))
   );
 }
-function systemRow(t, sys, handlers) {
+function renderMachineMetricsRow(t, machine, systemCount, unavailable) {
+  return h_flex46().w_full().flex_wrap().justify_center().items_center().gap(SPACE.s10).child(
+    metricPill(t, {
+      glyph: "◎",
+      value: String(systemCount),
+      label: systemCount === 1 ? "system" : "systems",
+      accent: t.textMuted
+    })
+  ).child(
+    metricPill(t, {
+      glyph: "●",
+      value: String(machine.totalAgents),
+      label: machine.totalAgents === 1 ? "agent" : "agents",
+      accent: t.text
+    })
+  ).when(
+    !unavailable,
+    (el) => el.child(
+      metricPill(t, {
+        glyph: "◈",
+        value: String(machine.liveWorkingCount),
+        label: "working",
+        accent: t.working
+      })
+    )
+  );
+}
+function renderMachinePreviewList(t, machine, previewSystems, remoteHelperCount, zoom, handlers) {
+  return v_flex38().w_full().h(MACHINE_PREVIEW_LIST_H_PX).gap(SPACE.s1).mt(SPACE.s8).children(
+    previewSystems.length > 0 ? previewSystems.map((sys) => renderSystemPreviewRow(t, sys, handlers)) : remoteHelperCount > 0 ? [renderRemotePreviewRow(t, machine.id, remoteHelperCount, zoom)] : []
+  );
+}
+function renderRemotePreviewRow(t, machineId, count, zoom) {
+  return h_flex46().id(`m-remote-${machineId}`).w_full().h(CONTROL.rowCompactH).items_center().gap(SPACE.s7).px(SPACE.s7).bg(t.panelBg).text_size(TEXT_SIZE.bodyLg).text_color(t.textMuted).cursor_pointer().hover((s) => s.bg(t.hoverBg).text_color(t.cyan)).on_click((_, cx) => {
+    cx.stop_propagation();
+    zoom(cx);
+  }).child(div54().flex_1().min_w(SPACE.s0).truncate().child("Hosted here, shown elsewhere")).child(div54().text_color(t.textMuted).child(String(count)));
+}
+function renderSystemPreviewRow(t, sys, handlers) {
   const attentionSummary = summarizeSystemAttentionUnavailable(sys);
   const attentionTooltip = formatMachineNeedsYouRow(sys.attentionCount, attentionSummary).tooltip;
   const attentionText = formatAttentionBadge(sys.attentionCount, attentionSummary.allUnavailable, {
     compact: true
   });
-  return h_flex45().id(`m-sys-${sys.id}`).w_full().h(29).items_center().gap(7).px(7).bg(t.panelBg).text_size(13).text_color(t.text).cursor_pointer().hover((s) => s.bg(t.hoverBg).text_color(t.cyan)).on_click((_, cx) => {
+  return h_flex46().id(`m-sys-${sys.id}`).w_full().h(CONTROL.rowCompactH).items_center().gap(SPACE.s7).px(SPACE.s7).bg(t.panelBg).text_size(TEXT_SIZE.lead).text_color(t.text).cursor_pointer().hover((s) => s.bg(t.hoverBg).text_color(t.cyan)).on_click((_, cx) => {
     cx.stop_propagation();
     handlers.onZoomSystem(sys.id, cx);
-  }).child(div52().flex_1().min_w(0).truncate().child(sys.name)).when(attentionText !== null, (el) => {
-    const badge = div52().flex_none().text_size(12).text_color(t.blocked).child(attentionText ?? "");
+  }).child(div54().flex_1().min_w(SPACE.s0).truncate().child(sys.name)).when(attentionText !== null, (el) => {
+    const badge = div54().flex_none().text_size(TEXT_SIZE.body).text_color(t.blocked).child(attentionText ?? "");
     if (attentionTooltip !== null) {
       badge.id(`m-sys-req-${sys.id}`).tooltip(attentionTooltip);
     }
     return el.child(badge);
-  }).child(div52().flex_none().text_color(t.textMuted).child(String(sys.planetIds.length)));
+  }).child(div54().flex_none().text_color(t.textMuted).child(String(sys.planetIds.length)));
 }
-function renderGalaxyScale(props2) {
-  const { index, machineId, t } = props2;
-  const machine = machineId !== null ? index.machineById.get(machineId) : void 0;
-  if (!machine) return universeScene(t, "Machine", "", [], "Select a machine in Universe.");
-  const systems = index.systemsByMachine.get(machine.id) ?? [];
-  const remoteHelpers = index.remoteHelpersByMachine.get(machine.id) ?? [];
-  const cards = systems.map((sys) => renderSystemSummaryCard(props2, sys));
-  if (remoteHelpers.length > 0) {
-    cards.push(renderRemoteHelpersCard(props2, remoteHelpers));
+function renderMachineFooter(t, machine, systemCount, zoom) {
+  return h_flex46().w_full().h(CONTROL.actionButtonIconH).justify_between().items_center().border_t(RULE.hairline).border_color(t.hairline).child(
+    systemCount > PREVIEW_SYSTEM_LIMIT ? div54().id(`machine-more-${machine.id}`).text_size(TEXT_SIZE.body).text_color(t.link).cursor_pointer().hover((s) => s.text_color(t.cyan)).on_click((_e, cx) => {
+      cx.stop_propagation();
+      zoom(cx);
+    }).child(`+${systemCount - PREVIEW_SYSTEM_LIMIT} more`) : div54().text_size(TEXT_SIZE.body).text_color(t.textMuted).child(machine.gpuUtilization ?? "")
+  ).child(drillButton(t, `zoom-${machine.id}`, "View machine", zoom));
+}
+
+// src/mods/simian-space/views/universe/parts/system-card.ts
+import { h_flex as h_flex48, v_flex as v_flex39 } from "gpui-base";
+import { div as div56, image as image3 } from "gpui-kit";
+
+// src/mods/simian-space/bodies/orbital.ts
+import { h_flex as h_flex47 } from "gpui-base";
+import { div as div55, svg as svg12 } from "gpui-kit";
+var ORBITAL_TONE_COLOR = {
+  working: (t) => t.working,
+  blocked: (t) => t.blocked,
+  done: (t) => t.done,
+  idle: (t) => t.idle,
+  error: (t) => t.error,
+  muted: (t) => t.textMuted,
+  subtle: (t) => t.borderStrong,
+  accent: (t) => t.cyan
+};
+var ORBITAL_TRACK_OPACITY = {
+  default: OPACITY.ringSubtle,
+  emphasized: OPACITY.full
+};
+var PULSE_OPACITY_ANIMATION = {
+  from: OPACITY.disabledIcon,
+  to: OPACITY.full,
+  period: 2600
+};
+var OVERFLOW_PILL_HEIGHT_PX = SPACE.s20 + SPACE.s1;
+function orbitalRing(t, props2) {
+  const tone = props2.tone ?? "muted";
+  const trackColor = ORBITAL_TONE_COLOR[tone](t);
+  const trackOpacity = ORBITAL_TRACK_OPACITY[props2.emphasized === true ? "emphasized" : "default"];
+  const pulsing = props2.pulsing === true;
+  const reducedMotion = props2.reducedMotion === true;
+  const selected = props2.selected === true;
+  const slots = props2.slots ?? [];
+  const effectiveCapacity = props2.capacity !== void 0 ? Math.max(0, Math.floor(props2.capacity)) : slots.length;
+  const visibleSlots = slots.slice(0, effectiveCapacity);
+  const hiddenCount = Math.max(0, slots.length - visibleSlots.length);
+  const trackOffset = (props2.frameSize - props2.trackDiameter) / 2;
+  let trackElement;
+  if (props2.orbitSrc !== void 0) {
+    trackElement = svg12(props2.orbitSrc).size(props2.trackDiameter).absolute().left(trackOffset).top(trackOffset).text_color(trackColor).opacity(trackOpacity);
+    if (!reducedMotion && pulsing) {
+      trackElement.loop("opacity", PULSE_OPACITY_ANIMATION);
+    }
+  } else {
+    trackElement = div55().absolute().top(trackOffset).left(trackOffset).size(props2.trackDiameter).rounded(props2.trackDiameter / 2).border(RULE.hairline).border_color(trackColor);
   }
-  const subtitle = formatMachineSummary(systems.length, remoteHelpers.length);
-  return universeScene(
+  let frame;
+  if (props2.frameZone !== void 0) {
+    frame = props2.frameZone;
+  } else {
+    frame = div55().relative().size(props2.frameSize).flex_none();
+    if (props2.centerZone !== void 0) {
+      frame.child(props2.centerZone);
+    }
+  }
+  if (props2.selectionRimDiameter !== void 0) {
+    const rim = props2.selectionRimDiameter;
+    const rimOffset = (props2.frameSize - rim) / 2;
+    frame.child(
+      div55().absolute().left(rimOffset).top(rimOffset).size(rim).rounded(rim / 2).border(RULE.strong).border_color(selected ? t.cyan : t.transparent)
+    );
+  }
+  frame.child(trackElement);
+  if (props2.badgeZone !== void 0) {
+    frame.child(props2.badgeZone);
+  }
+  for (const slot of visibleSlots) {
+    const placedMoon = slot.left !== void 0 && slot.top !== void 0 ? slot.moonZone.absolute().left(slot.left).top(slot.top) : slot.moonZone;
+    frame.child(placedMoon);
+  }
+  if (props2.overflowZone !== void 0) {
+    frame.child(props2.overflowZone.absolute().bottom(SPACE.s0).right(SPACE.s0));
+  } else if (props2.overflow !== void 0) {
+    frame.child(renderOverflowPill(t, props2.overflow));
+  } else if (hiddenCount > 0) {
+    frame.child(renderOverflowPill(t, { label: `+${hiddenCount}`, tone: "muted" }));
+  }
+  return frame;
+}
+function renderOverflowPill(t, props2) {
+  const tone = props2.tone ?? "muted";
+  const disabled = props2.disabled === true;
+  const focused = props2.focused === true;
+  const onClick = props2.onClick;
+  const interactive = !disabled && onClick !== void 0;
+  const pill = h_flex47();
+  if (props2.id !== void 0) pill.id(props2.id);
+  pill.absolute().bottom(SPACE.s0).right(SPACE.s0).px(SPACE.s5).h(OVERFLOW_PILL_HEIGHT_PX).bg(t.panelDenseBg).items_center().gap(SPACE.s4).text_size(TEXT_SIZE.caption).text_color(ORBITAL_TONE_COLOR[tone](t));
+  if (props2.tooltip !== void 0 && props2.tooltip.length > 0) {
+    pill.tooltip(props2.tooltip);
+  }
+  pill.child(props2.label);
+  if (props2.badgeText !== void 0 && props2.badgeText.length > 0) {
+    pill.child(props2.badgeText);
+  }
+  if (disabled) {
+    pill.opacity(OPACITY.disabledIcon);
+  }
+  if (interactive) {
+    pill.cursor_pointer().hover((s) => s.bg(t.hoverBg)).on_click((_e, cx) => {
+      cx.stop_propagation();
+      onClick(cx);
+    });
+  }
+  const marked = applyKeyboardFocusMark(
+    pill,
     t,
-    machine.displayName,
-    subtitle,
-    cards,
-    "No systems reported on this machine."
+    focused,
+    onClick !== void 0 ? "button" : "label"
   );
+  return focused ? marked.absolute() : marked;
 }
-function renderRemoteHelpersCard(props2, remoteHelpers) {
-  const { t, handlers } = props2;
-  return v_flex38().id("galaxy-remote-helpers").w(264).flex_none().p(10).gap(8).border(1).border_color(t.hairline).bg(t.scrimCard).child(
-    div52().text_size(15).font_semibold().text_color(t.text).child("Hosted here, shown elsewhere")
-  ).child(
-    div52().text_size(11.5).text_color(t.textDim).child("These agents run here. Their systems show who needs you.")
-  ).child(
-    v_flex38().gap(5).children(
-      remoteHelpers.map(({ helper, planet, system }) => {
-        const placedMachineName = system?.machineName ?? planet.machineName;
-        const targetSummary = helper.role === "moon" ? `${planet.label} (${placedMachineName})` : `${system?.name ?? helper.systemName} (${placedMachineName})`;
-        return v_flex38().id(`galaxy-remote-${helper.id}`).px(8).py(6).gap(4).bg(t.panelBg).border_l(2).border_color(hasWaitingInSubtree(helper, props2.index) ? t.blocked : t.hairline).cursor_pointer().hover((s) => s.bg(t.hoverBg)).on_click((_e, cx) => {
-          cx.stop_propagation();
-          handlers.onZoomPlanet(planet.id, cx);
-        }).child(
-          h_flex45().w_full().justify_between().items_center().gap(6).child(
-            div52().min_w(0).text_size(12.5).font_semibold().text_color(t.text).truncate().child(bodyLabel(helper))
-          ).child(
-            statusBadge(t, helper.status, {
-              compact: true,
-              lastKnown: isHostUnavailable(helper, props2.index)
-            })
-          )
-        ).child(
-          h_flex45().w_full().justify_between().items_center().gap(6).child(
-            div52().min_w(0).text_size(11).text_color(t.textDim).truncate().child(targetSummary)
-          ).child(div52().flex_none().text_size(11).text_color(t.link).child("Open planet"))
-        );
-      })
-    )
-  );
-}
+
+// src/mods/simian-space/views/universe/parts/system-card.ts
+var SYSTEM_CARD_W = 264;
+var SYSTEM_ORBIT_FRAME_PX = 118;
+var SYSTEM_ORBIT_TRACK_PX = 86;
+var SYSTEM_ORBIT_CENTER_OFFSET_PX = 50;
+var SYSTEM_ORBIT_RADIUS_PX = 43;
+var SYSTEM_ORBIT_BASE_ANGLE = -0.64;
+var SYSTEM_ORBIT_SAMPLE_CAP = 9;
 function renderSystemSummaryCard(props2, sys) {
   const { selection, handlers, t, scan, index } = props2;
   const selected = selection.kind === "system" && selection.systemId === sys.id;
@@ -15445,91 +15711,347 @@ function renderSystemSummaryCard(props2, sys) {
   const zoom = (cx) => handlers.onZoomSystem(sys.id, cx);
   const peers = index.peersBySystem.get(sys.id) ?? [];
   const selectedBodyId = selection.kind === "body" ? selection.bodyId : null;
-  const { shown: orbitSample } = sampleBodiesWithCap(peers, 9, selectedBodyId, index);
-  return v_flex38().id(`system-card-${sys.id}`).w(SYSTEM_CARD_W).flex_none().p(SYSTEM_CARD_PAD).gap(6).border(SYSTEM_CARD_BORDER).border_color(selected ? t.cyan : t.hairline).bg(selected ? t.cyanFill : t.scrimCard).cursor_pointer().when(scan === "attention" && !sys.attentionCount, (el) => el.opacity(0.48)).hover((s) => s.border_color(t.cyan).bg(t.scrimCardHover)).on_click((e, cx) => {
+  const { shown: orbitSample } = sampleBodiesWithCap(
+    peers,
+    SYSTEM_ORBIT_SAMPLE_CAP,
+    selectedBodyId,
+    index
+  );
+  return v_flex39().id(`system-card-${sys.id}`).w(SYSTEM_CARD_W).flex_none().p(SPACE.s10).gap(SPACE.s6).border(RULE.hairline).border_color(selected ? t.cyan : t.hairline).bg(selected ? t.cyanFill : t.scrimCard).cursor_pointer().when(scan === "attention" && !sys.attentionCount, (el) => el.opacity(OPACITY.quietCard)).hover((s) => s.border_color(t.cyan).bg(t.scrimCardHover)).on_click((e, cx) => {
     handlers.onClickSystem(sys.id, e.click_count, cx);
-  }).child(div52().text_size(17).text_color(t.text).truncate().child(sys.name)).child(
-    (() => {
-      if (sys.branch === null && sys.folder !== null && sys.folder.trim().length > 0) {
-        return tailLine(t, sys.folder.trim(), {
-          id: `sys-folder-sub-${sys.id}`,
-          tooltip: sys.folder,
-          size: SYSTEM_CARD_SUBLINE_FONT_PX,
-          color: t.textMuted
-        });
-      }
-      return div52().text_size(SYSTEM_CARD_SUBLINE_FONT_PX).text_color(t.textMuted).truncate().child(sys.branch ?? sys.machineName);
-    })()
+  }).child(div56().text_size(TEXT_SIZE.title).text_color(t.text).truncate().child(sys.name)).child(renderSystemCardSubline(t, sys)).child(
+    h_flex48().items_center().gap(SPACE.s8).child(renderSystemOrbitDisc(t, orbitSample, index)).child(renderSystemMetricsColumn(t, peers.length, sys.moonCount, workingPill))
   ).child(
-    h_flex45().items_center().gap(8).child(
-      div52().relative().size(118).flex_none().child(image(ART.system).size(118)).child(
-        div52().absolute().top(16).left(16).size(86).rounded(43).border(1).border_color(t.borderStrong)
-      ).children(
-        orbitSample.map((planet, i) => {
-          const angle = i * 2 * Math.PI / orbitSample.length - 0.64;
-          const borderColor = hasWaitingInSubtree(planet, index) ? t.blocked : planet.status === "error" ? t.error : t.borderStrong;
-          return div52().absolute().left(50 + 43 * Math.cos(angle)).top(50 + 43 * Math.sin(angle)).size(18).rounded(9).border(1).border_color(borderColor).child(image(planetThumbPath(planet.id)).size(16));
-        })
-      )
-    ).child(
-      v_flex38().gap(7).child(
-        metricPill(t, {
-          glyph: "●",
-          value: String(peers.length),
-          label: peers.length === 1 ? "planet" : "planets",
-          accent: t.text
-        })
-      ).child(
-        metricPill(t, {
-          glyph: "◈",
-          value: workingPill.value,
-          label: workingPill.label,
-          accent: t.working,
-          secondary: workingPill.secondary
-        })
-      ).child(
-        metricPill(t, {
-          glyph: "☾",
-          value: String(sys.moonCount),
-          label: sys.moonCount === 1 ? "moon" : "moons",
-          accent: t.textMuted
-        })
-      )
-    )
-  ).child(
-    h_flex45().items_center().justify_between().w_full().border_t(1).border_color(t.hairline).child(
+    h_flex48().items_center().justify_between().w_full().border_t(RULE.hairline).border_color(t.hairline).child(
       sys.attentionCount ? requestMark(
         t,
         sys.attentionCount,
         sysAttentionSummary.allUnavailable,
         sysAttentionTooltip !== null ? { id: `sys-req-${sys.id}`, tooltip: sysAttentionTooltip } : void 0
-      ) : div52()
+      ) : div56()
     ).child(drillButton(t, `zoom-${sys.id}`, "Open system", zoom))
   );
 }
+function renderRemoteHelpersCard(props2, remoteHelpers) {
+  const { t, handlers } = props2;
+  return v_flex39().id("galaxy-remote-helpers").w(SYSTEM_CARD_W).flex_none().p(SPACE.s10).gap(SPACE.s8).border(RULE.hairline).border_color(t.hairline).bg(t.scrimCard).child(
+    div56().text_size(TEXT_SIZE.titleXs).font_semibold().text_color(t.text).child("Hosted here, shown elsewhere")
+  ).child(
+    div56().text_size(TEXT_SIZE.compact).text_color(t.textDim).child("These agents run here. Their systems show who needs you.")
+  ).child(
+    v_flex39().gap(SPACE.s5).children(
+      remoteHelpers.map(
+        ({ helper, planet, system }) => renderRemoteHelperRow(props2, helper, planet, system, handlers.onZoomPlanet)
+      )
+    )
+  );
+}
+function renderSystemCardSubline(t, sys) {
+  if (sys.branch === null && sys.folder !== null && sys.folder.trim().length > 0) {
+    return tailLine(t, sys.folder.trim(), {
+      id: `sys-folder-sub-${sys.id}`,
+      tooltip: sys.folder,
+      size: TEXT_SIZE.body,
+      color: t.textMuted
+    });
+  }
+  return div56().text_size(TEXT_SIZE.body).text_color(t.textMuted).truncate().child(sys.branch ?? sys.machineName);
+}
+function renderSystemOrbitDisc(t, orbitSample, index) {
+  const slots = orbitSample.map((planet, i) => {
+    const angle = i * 2 * Math.PI / orbitSample.length + SYSTEM_ORBIT_BASE_ANGLE;
+    const borderColor = hasWaitingInSubtree(planet, index) ? t.blocked : planet.status === "error" ? t.error : t.borderStrong;
+    return {
+      moonZone: div56().absolute().left(SYSTEM_ORBIT_CENTER_OFFSET_PX + SYSTEM_ORBIT_RADIUS_PX * Math.cos(angle)).top(SYSTEM_ORBIT_CENTER_OFFSET_PX + SYSTEM_ORBIT_RADIUS_PX * Math.sin(angle)).size(CONTROL.glyphSlotH).rounded(RADIUS.thumb).border(RULE.hairline).border_color(borderColor).child(image3(planetThumbPath(planet.id)).size(CONTROL.glyphSlotW))
+    };
+  });
+  return orbitalRing(t, {
+    frameSize: SYSTEM_ORBIT_FRAME_PX,
+    trackDiameter: SYSTEM_ORBIT_TRACK_PX,
+    tone: "subtle",
+    centerZone: image3(ART.system).size(SYSTEM_ORBIT_FRAME_PX),
+    slots
+  });
+}
+function renderSystemMetricsColumn(t, peerCount, moonCount, workingPill) {
+  return v_flex39().gap(SPACE.s7).child(
+    metricPill(t, {
+      glyph: "●",
+      value: String(peerCount),
+      label: peerCount === 1 ? "planet" : "planets",
+      accent: t.text
+    })
+  ).child(
+    metricPill(t, {
+      glyph: "◈",
+      value: workingPill.value,
+      label: workingPill.label,
+      accent: t.working,
+      secondary: workingPill.secondary
+    })
+  ).child(
+    metricPill(t, {
+      glyph: "☾",
+      value: String(moonCount),
+      label: moonCount === 1 ? "moon" : "moons",
+      accent: t.textMuted
+    })
+  );
+}
+function renderRemoteHelperRow(props2, helper, planet, system, onZoomPlanet) {
+  const { t, index } = props2;
+  const placedMachineName = system?.machineName ?? planet.machineName;
+  const targetSummary = helper.role === "moon" ? `${planet.label} (${placedMachineName})` : `${system?.name ?? helper.systemName} (${placedMachineName})`;
+  return v_flex39().id(`galaxy-remote-${helper.id}`).px(SPACE.s8).py(SPACE.s6).gap(SPACE.s4).bg(t.panelBg).border_l(RULE.accent).border_color(hasWaitingInSubtree(helper, index) ? t.blocked : t.hairline).cursor_pointer().hover((s) => s.bg(t.hoverBg)).on_click((_e, cx) => {
+    cx.stop_propagation();
+    onZoomPlanet(planet.id, cx);
+  }).child(
+    h_flex48().w_full().justify_between().items_center().gap(SPACE.s6).child(
+      div56().min_w(SPACE.s0).text_size(TEXT_SIZE.bodyLg).font_semibold().text_color(t.text).truncate().child(bodyLabel(helper))
+    ).child(
+      statusBadge(t, helper.status, {
+        compact: true,
+        lastKnown: isHostUnavailable(helper, index)
+      })
+    )
+  ).child(
+    h_flex48().w_full().justify_between().items_center().gap(SPACE.s6).child(
+      div56().min_w(SPACE.s0).text_size(TEXT_SIZE.caption).text_color(t.textDim).truncate().child(targetSummary)
+    ).child(
+      div56().flex_none().text_size(TEXT_SIZE.caption).text_color(t.link).child("Open planet")
+    )
+  );
+}
+
+// src/mods/simian-space/views/universe/galaxy.ts
+function renderUniverseScale(props2) {
+  const { t, snapshot, index } = props2;
+  const online = snapshot.machines.filter((m) => m.connection === "connected").length;
+  const detail = `${online} of ${formatCountNoun(snapshot.machines.length, "machine", "machines")} online`;
+  const cards = snapshot.machines.map(
+    (machine, idx) => renderMachineCard(props2, machine, index.systemsByMachine.get(machine.id) ?? [], idx)
+  );
+  return buildUniverseScene(t, "Universe", detail, cards, "Waiting for Herdr to report a machine.");
+}
+function renderGalaxyScale(props2) {
+  const { index, machineId, t } = props2;
+  const machine = machineId !== null ? index.machineById.get(machineId) : void 0;
+  if (!machine) {
+    return buildUniverseScene(t, "Machine", "", [], "Select a machine in Universe.");
+  }
+  const systems = index.systemsByMachine.get(machine.id) ?? [];
+  const remoteHelpers = index.remoteHelpersByMachine.get(machine.id) ?? [];
+  const cards = systems.map((sys) => renderSystemSummaryCard(props2, sys));
+  if (remoteHelpers.length > 0) {
+    cards.push(renderRemoteHelpersCard(props2, remoteHelpers));
+  }
+  const subtitle = formatMachineSummary(systems.length, remoteHelpers.length);
+  return buildUniverseScene(
+    t,
+    machine.displayName,
+    subtitle,
+    cards,
+    "No systems reported on this machine."
+  );
+}
+function buildUniverseScene(t, title, detail, cardZones, emptyText) {
+  return universeScene(t, {
+    titleZone: div57().flex_1().min_w(SPACE.s0).text_size(TEXT_SIZE.displaySm).text_color(t.text).truncate().child(title),
+    detailZone: div57().text_size(TEXT_SIZE.lead).text_color(t.textMuted).child(detail),
+    contentZones: cardZones.length > 0 ? cardZones : [div57().text_color(t.textMuted).child(emptyText)]
+  });
+}
 
 // src/mods/simian-space/views/universe/planet.ts
-import { h_flex as h_flex47, v_flex as v_flex39 } from "gpui-base";
-import { div as div54 } from "gpui-kit";
+import { v_flex as v_flex41 } from "gpui-base";
+import { div as div61 } from "gpui-kit";
+
+// src/mods/simian-space/bodies/moon.ts
+import { div as div58, image as image4 } from "gpui-kit";
+var MOON_TONE_COLOR = {
+  working: (t) => t.working,
+  blocked: (t) => t.blocked,
+  done: (t) => t.done,
+  idle: (t) => t.idle,
+  error: (t) => t.error,
+  muted: (t) => t.textDim
+};
+var MOON_ALERT_SPEC = {
+  none: { borderWidth: RULE.hairline, glyph: null },
+  attention: { borderWidth: RULE.strong, glyph: "!" },
+  error: { borderWidth: RULE.strong, glyph: "×" }
+};
+var MOON_RING_INSET_PX = SPACE.s6;
+var MOON_MIN_INNER_DIAMETER_PX = SPACE.s4;
+var MOON_MIN_THUMB_SIZE_PX = SPACE.s2;
+function moonBody(t, props2) {
+  const alertKind = props2.alertKind ?? "none";
+  const alertSpec = MOON_ALERT_SPEC[alertKind];
+  const ringColor = MOON_TONE_COLOR[props2.tone](t);
+  const selected = props2.selected === true;
+  const disabled = props2.disabled === true;
+  const focused = props2.focused === true;
+  const onClick = props2.onClick;
+  const interactive = !disabled && onClick !== void 0;
+  const hasPosition = props2.left !== void 0 && props2.top !== void 0;
+  const innerDiameter = Math.max(MOON_MIN_INNER_DIAMETER_PX, props2.diameter - MOON_RING_INSET_PX);
+  const thumbSize = Math.max(MOON_MIN_THUMB_SIZE_PX, innerDiameter - alertSpec.borderWidth * 2);
+  const root = div58();
+  if (props2.id !== void 0) root.id(props2.id);
+  if (hasPosition) {
+    root.absolute().left(props2.left ?? SPACE.s0).top(props2.top ?? SPACE.s0);
+  }
+  root.size(props2.diameter).rounded(props2.diameter / 2).p(SPACE.s1).border(RULE.strong).border_color(selected ? t.cyan : t.transparent);
+  if (disabled) {
+    root.opacity(OPACITY.disabledIcon);
+  }
+  if (interactive) {
+    root.cursor_pointer().hover((s) => s.border_color(t.cyan).bg(t.hoverBg)).on_click((_e, cx) => {
+      cx.stop_propagation();
+      onClick(cx);
+    });
+  }
+  if (props2.tooltip !== void 0 && props2.tooltip.length > 0) {
+    root.tooltip(props2.tooltip);
+  }
+  root.child(
+    div58().size(innerDiameter).rounded(innerDiameter / 2).bg(t.canvasBg).border(alertSpec.borderWidth).border_color(ringColor).child(image4(props2.thumbSrc).size(thumbSize))
+  );
+  if (alertSpec.glyph !== null) {
+    root.child(
+      div58().absolute().right(-SPACE.s4).top(-SPACE.s4).size(CONTROL.alertBadgeSmSize).rounded(RADIUS.indicatorSm).bg(ringColor).text_color(t.canvasBg).flex().items_center().justify_center().text_size(TEXT_SIZE.caption).font_bold().child(alertSpec.glyph)
+    );
+  }
+  const marked = applyKeyboardFocusMark(
+    root,
+    t,
+    focused,
+    onClick !== void 0 ? "button" : "image"
+  );
+  return focused && hasPosition ? marked.absolute() : marked;
+}
+
+// src/mods/simian-space/bodies/planet.ts
+import { div as div59, image as image5 } from "gpui-kit";
+var PLANET_TONE_COLOR = {
+  working: (t) => t.working,
+  blocked: (t) => t.blocked,
+  done: (t) => t.done,
+  idle: (t) => t.idle,
+  error: (t) => t.error,
+  muted: (t) => t.textDim
+};
+var PLANET_ALERT_SPEC = {
+  none: { visible: false, size: SPACE.s0, glyph: "" },
+  unread: { visible: true, size: CONTROL.unreadDotSize, glyph: "" },
+  attention: { visible: true, size: CONTROL.alertBadgeSize, glyph: "!" },
+  error: { visible: true, size: CONTROL.alertBadgeSize, glyph: "×" }
+};
+var RING_DIAMETER_MULTIPLIER = 1.8;
+function planetBody(t, props2) {
+  const alertMark = props2.alertMark ?? "none";
+  const alertSpec = PLANET_ALERT_SPEC[alertMark];
+  const accent = PLANET_TONE_COLOR[props2.tone](t);
+  const selected = props2.selected === true;
+  const disabled = props2.disabled === true;
+  const onClick = props2.onClick;
+  const interactive = !disabled && onClick !== void 0;
+  const frame = div59();
+  if (props2.id !== void 0) frame.id(props2.id);
+  frame.relative().size(props2.frameSize).flex_none();
+  if (disabled) {
+    frame.opacity(OPACITY.disabledIcon);
+  }
+  if (interactive) {
+    frame.cursor_pointer().hover((s) => s.bg(t.scrimHover)).on_click((_e, cx) => {
+      cx.stop_propagation();
+      onClick(cx);
+    });
+  }
+  if (props2.tooltip !== void 0 && props2.tooltip.length > 0) {
+    frame.tooltip(props2.tooltip);
+  }
+  frame.child(centeredArt(props2.surfaceSrc, props2.diameter, props2.frameSize));
+  if (props2.cloudSrc !== void 0) {
+    frame.child(centeredArt(props2.cloudSrc, props2.diameter, props2.frameSize));
+  }
+  if (props2.ringSrc !== void 0) {
+    frame.child(
+      centeredArt(props2.ringSrc, props2.diameter * RING_DIAMETER_MULTIPLIER, props2.frameSize)
+    );
+  }
+  if (props2.selectionRimDiameter !== void 0) {
+    const rim = props2.selectionRimDiameter;
+    const offset = (props2.frameSize - rim) / 2;
+    frame.child(
+      div59().absolute().left(offset).top(offset).size(rim).rounded(rim / 2).border(RULE.strong).border_color(selected ? t.cyan : t.transparent)
+    );
+  }
+  const alertBadge = alertSpec.visible ? renderAlertBadge(t, accent, alertSpec) : void 0;
+  if (props2.orbital !== void 0) {
+    orbitalRing(t, {
+      ...props2.orbital,
+      frameSize: props2.frameSize,
+      frameZone: frame,
+      badgeZone: props2.orbital.badgeZone ?? alertBadge
+    });
+  } else {
+    if (alertBadge !== void 0) {
+      frame.child(alertBadge);
+    }
+    if (props2.orbitalZone !== void 0) {
+      frame.child(props2.orbitalZone.absolute().inset_0());
+    }
+  }
+  return applyKeyboardFocusMark(
+    frame,
+    t,
+    props2.focused === true,
+    onClick !== void 0 ? "button" : "image"
+  );
+}
+function centeredArt(path, width, frameSize) {
+  const offset = (frameSize - width) / 2;
+  return image5(path).size(width).absolute().top(offset).left(offset);
+}
+function renderAlertBadge(t, accent, spec) {
+  return div59().absolute().top(SPACE.s5).left(SPACE.s5).size(spec.size).rounded(RADIUS.indicator).bg(accent).flex().items_center().justify_center().text_size(TEXT_SIZE.subhead).font_bold().text_color(t.canvasBg).child(spec.glyph);
+}
 
 // src/mods/simian-space/marks/body.ts
-import { h_flex as h_flex46 } from "gpui-base";
-import { div as div53, image as image2, svg as svg12 } from "gpui-kit";
+var STATUS_TO_BODY_TONE = {
+  working: "working",
+  blocked: "blocked",
+  done: "done",
+  idle: "idle",
+  error: "error",
+  unknown: "muted"
+};
+var BASE_PLANET_DIAMETER_PX = 88;
+var DEFAULT_CARD_FRAME_PX = 192;
+var DEFAULT_ZOOM_FRAME_PX = 520;
+var CARD_BODY_SCALE = 0.71;
+var ZOOM_BODY_SCALE = 0.83;
+var ORBIT_TRACK_MULTIPLIER = 1.13;
+var DASHED_ORBIT_MIN_TRACK_PX = 80;
+var SELECTION_RIM_OUTSET_PX = 12;
 function planetVisual(t, planet, options) {
   const zoom = options.scale === "zoom";
-  const ratio = planetDiameter(planet.sizeBand) / 88;
-  const frame = options.frameSize ?? (zoom ? 520 : 192);
-  const size = Math.round(frame * (zoom ? 0.83 : 0.71) * Math.sqrt(ratio));
+  const ratio = planetDiameter(planet.sizeBand) / BASE_PLANET_DIAMETER_PX;
+  const frame = options.frameSize ?? (zoom ? DEFAULT_ZOOM_FRAME_PX : DEFAULT_CARD_FRAME_PX);
+  const size = Math.round(frame * (zoom ? ZOOM_BODY_SCALE : CARD_BODY_SCALE) * Math.sqrt(ratio));
   const seed = stableHash(planet.id);
   const cloud = (seed >>> 8) % 4;
   const rings = (seed >>> 11) % 5;
-  const cloudArt = cloud !== 0 ? ART.clouds[cloud - 1] : void 0;
-  const ringArt = rings === 0 ? ART.rings[0] : rings === 4 ? ART.rings[1] : void 0;
+  const cloudSrc = cloud !== 0 ? ART.clouds[cloud - 1] : void 0;
+  const ringSrc = rings === 0 ? ART.rings[0] : rings === 4 ? ART.rings[1] : void 0;
   const isError = planet.status === "error";
   const alert = planet.status === "blocked" || isError;
-  const accent = toneColor(t, STATUS_PRESENTATION[planet.status].tone);
-  const track = Math.round(size * 1.13);
-  const orbitAsset = isError && track >= 80 ? ART.orbitDashed : ART.orbit;
+  const tone = STATUS_TO_BODY_TONE[planet.status];
+  const alertMark = isError ? "error" : planet.status === "blocked" ? "attention" : planet.unreadCompletion === true ? "unread" : "none";
+  const track = Math.round(size * ORBIT_TRACK_MULTIPLIER);
+  const orbitSrc = isError && track >= DASHED_ORBIT_MIN_TRACK_PX ? ART.orbitDashed : ART.orbit;
+  const orbitTone = alert || planet.status === "working" || planet.unreadCompletion === true ? tone : "muted";
   const satellites = options.moons ?? options.blockedMoons;
   const moonLayout = layoutPlanetMoons({
     frameSize: frame,
@@ -15543,103 +16065,161 @@ function planetVisual(t, planet, options) {
     (moon) => options.isMoonWaiting(moon) || moon.status === "error",
     (moon) => options.selectedMoonId !== null && options.selectedMoonId === moon.id
   );
-  const blocked = options.blockedMoons[0];
-  const art = (path, width) => image2(path).size(width).absolute().top((frame - width) / 2).left((frame - width) / 2);
-  const orbitColor = alert || planet.status === "working" || planet.unreadCompletion === true ? accent : t.textMuted;
-  const selectionRim = track + 12;
-  const group = div53().relative().size(frame).flex_none().child(art(planetArtPath(planet.id), size)).when(cloudArt !== void 0, (el) => cloudArt ? el.child(art(cloudArt, size)) : el).when(ringArt !== void 0, (el) => ringArt ? el.child(art(ringArt, size * 1.8)) : el).when(
-    zoom,
-    (el) => el.child(
-      div53().absolute().left((frame - selectionRim) / 2).top((frame - selectionRim) / 2).size(selectionRim).rounded(selectionRim / 2).border(2).border_color(options.selected ? t.cyan : t.transparent)
-    )
-  ).child(
-    svg12(orbitAsset).size(track).absolute().left((frame - track) / 2).top((frame - track) / 2).text_color(orbitColor).opacity(alert ? 1 : 0.65).when(
-      !options.reducedMotion && planet.status === "working",
-      (el) => el.loop("opacity", { from: 0.45, to: 1, period: 2600 })
-    )
-  ).when(
-    alert || planet.unreadCompletion === true,
-    (el) => el.child(
-      div53().absolute().top(5).left(5).size(alert ? 22 : 9).rounded(12).bg(accent).flex().items_center().justify_center().text_size(14).font_bold().text_color(t.canvasBg).child(isError ? "×" : alert ? "!" : "")
-    )
-  );
-  for (let index = 0; index < visible.length; index += 1) {
-    const moon = visible[index];
+  const slots = buildOrbitalMoonSlots(t, planet.id, visible, moonLayout, options);
+  const overflow = buildMoonOverflowPill(planet.id, options);
+  return planetBody(t, {
+    frameSize: frame,
+    diameter: size,
+    surfaceSrc: planetArtPath(planet.id),
+    cloudSrc,
+    ringSrc,
+    selectionRimDiameter: zoom ? track + SELECTION_RIM_OUTSET_PX : void 0,
+    selected: options.selected,
+    alertMark,
+    tone,
+    orbital: {
+      trackDiameter: track,
+      orbitSrc,
+      tone: orbitTone,
+      emphasized: alert,
+      pulsing: planet.status === "working",
+      reducedMotion: options.reducedMotion,
+      capacity: moonLayout.positions.length,
+      slots,
+      overflow
+    }
+  });
+}
+function buildOrbitalMoonSlots(t, planetId, visibleMoons, moonLayout, options) {
+  const slots = [];
+  for (let index = 0; index < visibleMoons.length; index += 1) {
+    const moon = visibleMoons[index];
     const pos = moonLayout.positions[index];
     if (!(moon && pos)) continue;
-    const diameter = moonLayout.diameter;
     const moonWaiting = options.isMoonWaiting(moon);
     const moonError = moon.status === "error";
-    const ready = moonWaiting || moonError;
+    const moonTone = moonError ? "error" : moonWaiting ? "blocked" : STATUS_TO_BODY_TONE[moon.status];
+    const alertKind = moonError ? "error" : moonWaiting ? "attention" : "none";
     const moonSelected = options.selectedMoonId !== null && options.selectedMoonId !== void 0 && options.selectedMoonId === moon.id;
-    const satelliteColor = moonError ? t.error : moonWaiting ? t.blocked : toneColor(t, STATUS_PRESENTATION[moon.status].tone);
-    const innerDiameter = diameter - 6;
-    const statusBorderWidth = ready ? 2 : 1;
-    group.child(
-      div53().id(`satellite-${planet.id}-${moon.id}`).absolute().left(pos.left).top(pos.top).size(diameter).rounded(diameter / 2).p(1).border(2).border_color(moonSelected ? t.cyan : t.transparent).cursor_pointer().hover((s) => s.border_color(t.cyan).bg(t.hoverBg)).tooltip(
-        formatMoonSatelliteTooltip(
+    slots.push({
+      moonZone: moonBody(t, {
+        id: `satellite-${planetId}-${moon.id}`,
+        thumbSrc: planetThumbPath(moon.id),
+        diameter: moonLayout.diameter,
+        tone: moonTone,
+        alertKind,
+        selected: moonSelected,
+        left: pos.left,
+        top: pos.top,
+        tooltip: formatMoonSatelliteTooltip(
           moon.label,
           STATUS_PRESENTATION[moon.status].label,
           options.moonWaitingCount?.(moon) ?? 0
-        )
-      ).on_click((_, cx) => {
-        cx.stop_propagation();
-        options.onSelectMoon?.(moon.id, cx);
-      }).child(
-        div53().size(innerDiameter).rounded(innerDiameter / 2).bg(t.canvasBg).border(statusBorderWidth).border_color(satelliteColor).child(image2(planetThumbPath(moon.id)).size(innerDiameter - statusBorderWidth * 2))
-      ).when(
-        ready,
-        (el) => el.child(
-          div53().absolute().right(-4).top(-4).size(14).rounded(7).bg(satelliteColor).text_color(t.canvasBg).flex().items_center().justify_center().text_size(11).font_bold().child(moonError ? "×" : "!")
-        )
-      )
-    );
-  }
-  if (options.totalMoons > 0) {
-    const directCount = options.directMoons ?? options.moons?.length ?? options.totalMoons;
-    const blockedLastKnown = options.blockedMoonsLastKnown === true;
-    const pillTip = formatHelperSubtreeTooltip(
-      options.totalMoons,
-      directCount,
-      options.blockedMoons.length,
-      blockedLastKnown
-    );
-    const blockedBadge = formatAttentionBadge(options.blockedMoons.length, blockedLastKnown, {
-      compact: true
+        ),
+        onClick: (cx) => options.onSelectMoon?.(moon.id, cx)
+      })
     });
-    group.child(
-      h_flex46().id(`moon-request-${planet.id}`).absolute().bottom(0).right(0).px(5).h(HELPER_PILL_HEIGHT_PX).bg(t.panelDenseBg).items_center().gap(4).text_size(11).text_color(blocked ? t.blocked : t.textMuted).tooltip(pillTip).child(formatCountNoun(options.totalMoons, "moon", "moons")).when(
-        Boolean(blocked) && blockedBadge !== null,
-        (el) => el.child(blockedBadge ?? "").cursor_pointer().hover((s) => s.bg(t.hoverBg)).on_click((_, cx) => {
-          cx.stop_propagation();
-          if (blocked) options.onSelectMoon?.(blocked.id, cx);
-        })
-      )
-    );
   }
-  return group;
+  return slots;
+}
+function buildMoonOverflowPill(planetId, options) {
+  if (options.totalMoons <= 0) return void 0;
+  const blocked = options.blockedMoons[0];
+  const directCount = options.directMoons ?? options.moons?.length ?? options.totalMoons;
+  const blockedLastKnown = options.blockedMoonsLastKnown === true;
+  const pillTip = formatHelperSubtreeTooltip(
+    options.totalMoons,
+    directCount,
+    options.blockedMoons.length,
+    blockedLastKnown
+  );
+  const blockedBadge = formatAttentionBadge(options.blockedMoons.length, blockedLastKnown, {
+    compact: true
+  });
+  const hasBlockedClick = Boolean(blocked) && blockedBadge !== null;
+  return {
+    id: `moon-request-${planetId}`,
+    label: formatCountNoun(options.totalMoons, "moon", "moons"),
+    badgeText: hasBlockedClick ? blockedBadge ?? void 0 : void 0,
+    tone: blocked ? "blocked" : "muted",
+    tooltip: pillTip,
+    onClick: hasBlockedClick ? (cx) => {
+      if (blocked) options.onSelectMoon?.(blocked.id, cx);
+    } : void 0
+  };
+}
+
+// src/mods/simian-space/views/universe/parts/planet-moons.ts
+import { h_flex as h_flex49, v_flex as v_flex40 } from "gpui-base";
+import { div as div60 } from "gpui-kit";
+function renderParentJumpLink(t, parent, onZoomPlanet) {
+  return h_flex49().id("jump-parent-planet").px(SPACE.s10).py(SPACE.s5).gap(SPACE.s6).bg(t.panelBg).border(RULE.hairline).border_color(t.borderStrong).text_size(TEXT_SIZE.body).text_color(t.cyanMuted).cursor_pointer().hover((s) => s.border_color(t.cyan).bg(t.cyanFill)).on_click((_e, cx) => {
+    onZoomPlanet(parent.id, cx);
+  }).child(`Parent planet: ${parent.label} (${parent.address}) ->`);
+}
+function renderDirectMoonsSection2(opts) {
+  const { t, moons, selection, index, nowMs, onZoomPlanet } = opts;
+  return v_flex40().items_center().gap(SPACE.s6).child(
+    div60().text_size(TEXT_SIZE.caption).font_semibold().text_color(t.textMuted).child(`Direct moons (${moons.length})`)
+  ).child(
+    h_flex49().gap(SPACE.s10).flex_wrap().justify_center().children(
+      moons.map((m) => renderDirectMoonChip(t, m, selection, index, nowMs, onZoomPlanet))
+    )
+  );
+}
+function renderDirectMoonChip(t, moon, selection, index, nowMs, onZoomPlanet) {
+  const moonSelected = selection.kind === "body" && selection.bodyId === moon.id;
+  const waitingBelow = summarizeHelpersBelow(moon.id, index).blocked.length;
+  const statusBorder = moon.status === "error" ? t.error : hasWaitingInSubtree(moon, index) ? t.blocked : moon.status === "working" ? t.working : t.hairline;
+  const badgeSuffix = moon.status === "blocked" && moon.sinceMs !== null ? formatAgeLabel(moon.sinceMs, nowMs, moon.sinceSource) : moon.status === "error" ? formatMoonWaitingDescendants(waitingBelow) ?? void 0 : void 0;
+  return div60().id(`orbit-moon-${moon.id}`).p(SPACE.s2).border(RULE.strong).border_color(moonSelected ? t.cyan : t.transparent).cursor_pointer().hover((s) => s.border_color(t.cyan)).on_click((_e, cx) => onZoomPlanet(moon.id, cx)).child(
+    h_flex49().px(SPACE.s10).py(SPACE.s6).gap(SPACE.s8).items_center().bg(moonSelected ? t.cyanFill : t.panelDenseBg).border(RULE.hairline).border_color(statusBorder).child(
+      div60().text_size(TEXT_SIZE.bodyLg).font_semibold().text_color(t.text).child(bodyLabel(moon))
+    ).child(
+      statusBadge(t, moon.status, {
+        compact: true,
+        lastKnown: isHostUnavailable(moon, index),
+        ...badgeSuffix !== void 0 ? { suffix: badgeSuffix } : {}
+      })
+    )
+  );
 }
 
 // src/mods/simian-space/views/universe/planet.ts
+var ZOOM_FRAME_MIN_PX = 220;
+var ZOOM_FRAME_MAX_PX = 820;
+var ZOOM_FRAME_WIDTH_SHARE = 0.76;
+var ZOOM_FRAME_CHROME_H_PX = 210;
 function renderPlanetScale(props2) {
   const { t, index, planetId, reducedMotion, nowMs, handlers } = props2;
   const planet = planetId !== null ? index.bodyById.get(planetId) : void 0;
   if (!planet) {
-    return v_flex39().size_full().items_center().justify_center().child(div54().text_size(14).text_color(t.textMuted).child("No planet selected."));
+    return v_flex41().size_full().items_center().justify_center().child(
+      div61().text_size(TEXT_SIZE.subhead).text_color(t.textMuted).child("No planet selected.")
+    );
   }
   const moons = index.moonsByParent.get(planet.id) ?? [];
   const helperSubtree = summarizeHelpersBelow(planet.id, index);
   const parent = planet.parentId !== null ? index.bodyById.get(planet.parentId) ?? null : null;
   const placedSystem = index.systemById.get(planet.systemId) ?? null;
   const softwareSubtitle = planet.account ? `${formatSoftwareLine(planet)} · ${planet.account}` : formatSoftwareLine(planet);
-  return v_flex39().w_full().flex_1().min_h(0).overflow_y_scrollbar().items_center().p(24).gap(18).child(
-    v_flex39().items_center().gap(4).child(div54().text_size(22).font_semibold().text_color(t.text).child(bodyLabel(planet))).child(div54().text_size(12.5).text_color(t.textMuted).child(softwareSubtitle)).child(
-      div54().text_size(12).text_color(t.textDim).child(formatLocation(planet, placedSystem))
+  return v_flex41().w_full().flex_1().min_h(SPACE.s0).overflow_y_scrollbar().items_center().p(SPACE.s24).gap(SPACE.s18).child(
+    v_flex41().items_center().gap(SPACE.s4).child(
+      div61().text_size(TEXT_SIZE.displayLg).font_semibold().text_color(t.text).child(bodyLabel(planet))
+    ).child(div61().text_size(TEXT_SIZE.bodyLg).text_color(t.textMuted).child(softwareSubtitle)).child(
+      div61().text_size(TEXT_SIZE.body).text_color(t.textDim).child(formatLocation(planet, placedSystem))
     )
   ).child(
     planetVisual(t, planet, {
       scale: "zoom",
-      frameSize: Math.max(220, Math.min(820, props2.canvasWidth * 0.76, props2.canvasHeight - 210)),
+      frameSize: Math.max(
+        ZOOM_FRAME_MIN_PX,
+        Math.min(
+          ZOOM_FRAME_MAX_PX,
+          props2.canvasWidth * ZOOM_FRAME_WIDTH_SHARE,
+          props2.canvasHeight - ZOOM_FRAME_CHROME_H_PX
+        )
+      ),
       selected: true,
       reducedMotion,
       moons,
@@ -15654,66 +16234,47 @@ function renderPlanetScale(props2) {
     })
   ).when(
     parent !== null,
-    (el) => el.child(
-      h_flex47().id("jump-parent-planet").px(10).py(5).gap(6).bg(t.panelBg).border(1).border_color(t.borderStrong).text_size(12).text_color(t.cyanMuted).cursor_pointer().hover((s) => s.border_color(t.cyan).bg(t.cyanFill)).on_click((_e, cx) => {
-        if (parent) handlers.onZoomPlanet(parent.id, cx);
-      }).child(`Parent planet: ${parent?.label ?? ""} (${parent?.address ?? ""}) ->`)
-    )
+    (el) => parent !== null ? el.child(renderParentJumpLink(t, parent, handlers.onZoomPlanet)) : el
   ).when(
     moons.length > 0,
     (el) => el.child(
-      v_flex39().items_center().gap(6).child(
-        div54().text_size(11).font_semibold().text_color(t.textMuted).child(`Direct moons (${moons.length})`)
-      ).child(
-        h_flex47().gap(10).flex_wrap().justify_center().children(
-          moons.map((m) => {
-            const moonSelected = props2.selection.kind === "body" && props2.selection.bodyId === m.id;
-            const waitingBelow = summarizeHelpersBelow(m.id, index).blocked.length;
-            const statusBorder = m.status === "error" ? t.error : hasWaitingInSubtree(m, index) ? t.blocked : m.status === "working" ? t.working : t.hairline;
-            const badgeSuffix = m.status === "blocked" && m.sinceMs !== null ? formatAgeLabel(m.sinceMs, nowMs, m.sinceSource) : m.status === "error" ? formatMoonWaitingDescendants(waitingBelow) ?? void 0 : void 0;
-            return div54().id(`orbit-moon-${m.id}`).p(2).border(2).border_color(moonSelected ? t.cyan : t.transparent).cursor_pointer().hover((s) => s.border_color(t.cyan)).on_click((_e, cx) => handlers.onZoomPlanet(m.id, cx)).child(
-              h_flex47().px(10).py(6).gap(8).items_center().bg(moonSelected ? t.cyanFill : t.panelDenseBg).border(1).border_color(statusBorder).child(
-                div54().text_size(12.5).font_semibold().text_color(t.text).child(bodyLabel(m))
-              ).child(
-                statusBadge(t, m.status, {
-                  compact: true,
-                  lastKnown: isHostUnavailable(m, index),
-                  ...badgeSuffix !== void 0 ? { suffix: badgeSuffix } : {}
-                })
-              )
-            );
-          })
-        )
-      )
+      renderDirectMoonsSection2({
+        t,
+        moons,
+        selection: props2.selection,
+        index,
+        nowMs,
+        onZoomPlanet: handlers.onZoomPlanet
+      })
     )
   );
 }
 
 // src/mods/simian-space/views/universe/system.ts
-import { h_flex as h_flex53, v_flex as v_flex45 } from "gpui-base";
-import { div as div61 } from "gpui-kit";
+import { h_flex as h_flex58, v_flex as v_flex50 } from "gpui-base";
+import { div as div71 } from "gpui-kit";
 
 // src/mods/simian-space/views/demo/dock.ts
-import { h_flex as h_flex52, v_flex as v_flex44 } from "gpui-base";
-import { div as div60 } from "gpui-kit";
+import { h_flex as h_flex54, v_flex as v_flex46 } from "gpui-base";
+import { div as div67 } from "gpui-kit";
 
 // src/mods/simian-space/views/demo/layout.ts
-import { h_flex as h_flex48 } from "gpui-base";
+import { h_flex as h_flex50 } from "gpui-base";
 function demoDockLayout(zones) {
-  return h_flex48().w_full().items_start().gap(SPACE.s14).child(zones.exchangesZone).child(zones.assignmentsZone).child(zones.workstationsZone);
+  return h_flex50().w_full().items_start().gap(SPACE.s14).child(zones.exchangesZone).child(zones.assignmentsZone).child(zones.workstationsZone);
 }
 
 // src/mods/simian-space/views/demo/parts/assignment-list.ts
-import { h_flex as h_flex50, v_flex as v_flex41 } from "gpui-base";
-import { div as div57 } from "gpui-kit";
+import { h_flex as h_flex52, v_flex as v_flex43 } from "gpui-base";
+import { div as div64 } from "gpui-kit";
 
 // src/mods/simian-space/views/demo/parts/dock-column.ts
-import { v_flex as v_flex40 } from "gpui-base";
-import { div as div56 } from "gpui-kit";
+import { v_flex as v_flex42 } from "gpui-base";
+import { div as div63 } from "gpui-kit";
 
 // src/mods/simian-space/ui/disclosure.ts
-import { h_flex as h_flex49 } from "gpui-base";
-import { div as div55 } from "gpui-kit";
+import { h_flex as h_flex51 } from "gpui-base";
+import { div as div62 } from "gpui-kit";
 function disclosureToggle(t, options) {
   const variant = options.variant ?? "button";
   const tone = options.tone ?? "link";
@@ -15722,7 +16283,7 @@ function disclosureToggle(t, options) {
   const showChevron = options.showChevron === true;
   const variantStyle = DISCLOSURE_VARIANT_META[variant];
   const textColor = disabled ? t.textDim : DISCLOSURE_TONE_COLOR[tone](t);
-  let el = variantStyle.applyBase(h_flex49().id(options.id).items_center().gap(SPACE.s5), t).text_color(textColor);
+  let el = variantStyle.applyBase(h_flex51().id(options.id).items_center().gap(SPACE.s5), t).text_color(textColor);
   if (options.tooltip !== void 0 && options.tooltip.length > 0) {
     el = el.tooltip(options.tooltip);
   }
@@ -15736,7 +16297,7 @@ function disclosureToggle(t, options) {
   }
   if (showChevron) {
     el = el.child(
-      div55().flex_none().text_size(TEXT_SIZE.tag).text_color(textColor).child(DISCLOSURE_CHEVRON[options.expanded ? "expanded" : "collapsed"])
+      div62().flex_none().text_size(TEXT_SIZE.tag).text_color(textColor).child(DISCLOSURE_CHEVRON[options.expanded ? "expanded" : "collapsed"])
     );
   }
   el = el.child(options.label);
@@ -15783,10 +16344,10 @@ function renderDockColumn(t, options) {
       })
     ] : []
   ] : [renderDockEmptyCard(t, options.emptyText)];
-  return v_flex40().flex_1().min_w(SPACE.s0).gap(SPACE.s6).child(sectionEyebrow(t, options.title, String(options.totalCount))).children(bodyNodes);
+  return v_flex42().flex_1().min_w(SPACE.s0).gap(SPACE.s6).child(sectionEyebrow(t, options.title, String(options.totalCount))).children(bodyNodes);
 }
 function renderDockEmptyCard(t, message) {
-  return div56().p(SPACE.s8).bg(t.panelBg).border(RULE.hairline).border_color(t.hairline).text_size(TEXT_SIZE.body).text_color(t.textDim).child(message);
+  return div63().p(SPACE.s8).bg(t.panelBg).border(RULE.hairline).border_color(t.hairline).text_size(TEXT_SIZE.body).text_color(t.textDim).child(message);
 }
 
 // src/mods/simian-space/views/demo/parts/assignment-list.ts
@@ -15806,21 +16367,21 @@ function renderAssignmentColumn(props2) {
   });
 }
 function renderAssignmentCard(t, peer, onJumpToIssue) {
-  return v_flex41().id(`dock-asgn-${peer.id}`).p(SPACE.s8).gap(SPACE.s3).bg(t.panelBg).border(RULE.hairline).border_color(t.hairline).cursor_pointer().hover((s) => s.border_color(t.cyan).bg(t.panelDenseBg)).on_click((_e, cx) => {
+  return v_flex43().id(`dock-asgn-${peer.id}`).p(SPACE.s8).gap(SPACE.s3).bg(t.panelBg).border(RULE.hairline).border_color(t.hairline).cursor_pointer().hover((s) => s.border_color(t.cyan).bg(t.panelDenseBg)).on_click((_e, cx) => {
     cx.stop_propagation();
     if (peer.factoryId && peer.cardKey !== null) {
       onJumpToIssue(peer.factoryId, peer.cardKey, cx);
     }
   }).child(
-    h_flex50().justify_between().text_size(TEXT_SIZE.compact).child(div57().font_semibold().text_color(t.link).child(formatCardNumber(peer.cardNumber))).child(div57().text_color(t.textDim).child(peer.label))
+    h_flex52().justify_between().text_size(TEXT_SIZE.compact).child(div64().font_semibold().text_color(t.link).child(formatCardNumber(peer.cardNumber))).child(div64().text_color(t.textDim).child(peer.label))
   ).child(
-    div57().text_size(TEXT_SIZE.body).text_color(t.textMuted).truncate().child(peer.cardTitle ?? "Assigned card")
+    div64().text_size(TEXT_SIZE.body).text_color(t.textMuted).truncate().child(peer.cardTitle ?? "Assigned card")
   );
 }
 
 // src/mods/simian-space/views/demo/parts/exchange-list.ts
-import { h_flex as h_flex51, v_flex as v_flex42 } from "gpui-base";
-import { div as div58 } from "gpui-kit";
+import { h_flex as h_flex53, v_flex as v_flex44 } from "gpui-base";
+import { div as div65 } from "gpui-kit";
 var MAX_DOCK_EXCHANGES = 3;
 function renderExchangeColumn(props2) {
   const { t, exchanges, expanded, selection, nowMs, onSelectExchange, onToggleExpand } = props2;
@@ -15845,21 +16406,21 @@ function renderExchangeColumn(props2) {
   });
 }
 function renderExchangeCard(t, ex, selected, nowMs, onSelectExchange) {
-  return v_flex42().id(`dock-ex-${ex.id}`).p(SPACE.s8).gap(SPACE.s3).bg(t.panelBg).border(RULE.hairline).border_color(selected ? t.cyan : t.hairline).cursor_pointer().hover((s) => s.border_color(t.cyan).bg(t.panelDenseBg)).on_click((_e, cx) => {
+  return v_flex44().id(`dock-ex-${ex.id}`).p(SPACE.s8).gap(SPACE.s3).bg(t.panelBg).border(RULE.hairline).border_color(selected ? t.cyan : t.hairline).cursor_pointer().hover((s) => s.border_color(t.cyan).bg(t.panelDenseBg)).on_click((_e, cx) => {
     cx.stop_propagation();
     onSelectExchange(ex.id, cx);
   }).child(
-    h_flex51().justify_between().text_size(TEXT_SIZE.compact).child(
-      div58().font_semibold().text_color(t.cyanMuted).truncate().child(`${ex.fromLabel} -> ${ex.toLabel}`)
+    h_flex53().justify_between().text_size(TEXT_SIZE.compact).child(
+      div65().font_semibold().text_color(t.cyanMuted).truncate().child(`${ex.fromLabel} -> ${ex.toLabel}`)
     ).child(
-      div58().text_color(t.textDim).child(formatAgeAgo(ex.atMs, nowMs) ?? "Unknown")
+      div65().text_color(t.textDim).child(formatAgeAgo(ex.atMs, nowMs) ?? "Unknown")
     )
-  ).child(div58().text_size(TEXT_SIZE.body).text_color(t.textMuted).truncate().child(ex.summary));
+  ).child(div65().text_size(TEXT_SIZE.body).text_color(t.textMuted).truncate().child(ex.summary));
 }
 
 // src/mods/simian-space/views/demo/parts/workstation-list.ts
-import { v_flex as v_flex43 } from "gpui-base";
-import { div as div59 } from "gpui-kit";
+import { v_flex as v_flex45 } from "gpui-base";
+import { div as div66 } from "gpui-kit";
 var MAX_DOCK_WORKSTATIONS = 6;
 function renderWorkstationColumn(props2) {
   const { t, workstations, expanded, selection, onSelectWorkstation, onToggleExpand } = props2;
@@ -15883,7 +16444,7 @@ function renderWorkstationColumn(props2) {
   });
 }
 function renderWorkstationCard(t, ws, selected, onSelectWorkstation) {
-  return v_flex43().id(`dock-ws-${ws.id}`).p(SPACE.s8).gap(SPACE.s3).bg(t.panelBg).border(RULE.hairline).border_color(selected ? t.cyan : t.hairline).cursor_pointer().tooltip(ws.path).hover((s) => s.border_color(t.cyan).bg(t.panelDenseBg)).on_click((_e, cx) => {
+  return v_flex45().id(`dock-ws-${ws.id}`).p(SPACE.s8).gap(SPACE.s3).bg(t.panelBg).border(RULE.hairline).border_color(selected ? t.cyan : t.hairline).cursor_pointer().tooltip(ws.path).hover((s) => s.border_color(t.cyan).bg(t.panelDenseBg)).on_click((_e, cx) => {
     cx.stop_propagation();
     onSelectWorkstation(ws.id, cx);
   }).child(
@@ -15896,12 +16457,12 @@ function renderWorkstationCard(t, ws, selected, onSelectWorkstation) {
   ).when(
     ws.branch !== null && ws.branch.length > 0,
     (el) => el.child(
-      div59().id(`dock-ws-branch-${ws.id}`).min_w(SPACE.s0).text_size(TEXT_SIZE.caption).text_color(t.cyanMuted).truncate().child(ws.branch ?? "")
+      div66().id(`dock-ws-branch-${ws.id}`).min_w(SPACE.s0).text_size(TEXT_SIZE.caption).text_color(t.cyanMuted).truncate().child(ws.branch ?? "")
     )
   ).child(tailLine(t, ws.path, { size: TEXT_SIZE.compact, color: t.textDim })).when(
     ws.changedFiles !== null,
     (el) => el.child(
-      div59().text_size(TEXT_SIZE.caption).text_color(t.textDim).child(`${ws.changedFiles} changed`)
+      div66().text_size(TEXT_SIZE.caption).text_color(t.textDim).child(`${ws.changedFiles} changed`)
     )
   );
 }
@@ -15953,250 +16514,73 @@ function renderShuttleLink(props2) {
 }
 function renderStripShuttleLink(props2) {
   const { t, exchange: ex, selected, emphasized, nowMs, handlers } = props2;
-  return h_flex52().id(`shuttle-${ex.id}`).px(SPACE.s8).py(SPACE.s3).items_center().gap(SPACE.s6).bg(selected || emphasized ? t.cyanFill : t.panelBg).border(RULE.hairline).border_color(selected || emphasized ? t.cyan : t.hairline).cursor_pointer().tooltip(`${ex.fromLabel} -> ${ex.toLabel}: ${ex.summary}`).hover((s) => s.border_color(t.cyan)).on_click((_e, cx) => {
+  return h_flex54().id(`shuttle-${ex.id}`).px(SPACE.s8).py(SPACE.s3).items_center().gap(SPACE.s6).bg(selected || emphasized ? t.cyanFill : t.panelBg).border(RULE.hairline).border_color(selected || emphasized ? t.cyan : t.hairline).cursor_pointer().tooltip(`${ex.fromLabel} -> ${ex.toLabel}: ${ex.summary}`).hover((s) => s.border_color(t.cyan)).on_click((_e, cx) => {
     cx.stop_propagation();
     handlers.onSelectExchange(ex.id, cx);
   }).child(
-    div60().text_size(TEXT_SIZE.caption).text_color(t.cyanMuted).child(`${ex.fromLabel} -> ${ex.toLabel}`)
+    div67().text_size(TEXT_SIZE.caption).text_color(t.cyanMuted).child(`${ex.fromLabel} -> ${ex.toLabel}`)
   ).child(
-    div60().text_size(TEXT_SIZE.tag).text_color(t.textDim).child(formatAgeLabel(ex.atMs, nowMs))
+    div67().text_size(TEXT_SIZE.tag).text_color(t.textDim).child(formatAgeLabel(ex.atMs, nowMs))
   );
 }
 function renderInlineShuttleLink(props2) {
   const { t, exchange: ex, selected, emphasized, nowMs, handlers } = props2;
   const reverse = props2.direction === "reverse";
-  return v_flex44().id(`shuttle-${ex.id}`).px(SPACE.s6).py(SPACE.s4).items_center().gap(SPACE.s2).bg(selected || emphasized ? t.cyanFill : t.panelBg).border(RULE.hairline).border_color(selected || emphasized ? t.cyan : t.hairline).cursor_pointer().tooltip(`${ex.fromLabel} -> ${ex.toLabel}: ${ex.summary}`).hover((s) => s.border_color(t.cyan)).on_click((_e, cx) => {
+  return v_flex46().id(`shuttle-${ex.id}`).px(SPACE.s6).py(SPACE.s4).items_center().gap(SPACE.s2).bg(selected || emphasized ? t.cyanFill : t.panelBg).border(RULE.hairline).border_color(selected || emphasized ? t.cyan : t.hairline).cursor_pointer().tooltip(`${ex.fromLabel} -> ${ex.toLabel}: ${ex.summary}`).hover((s) => s.border_color(t.cyan)).on_click((_e, cx) => {
     cx.stop_propagation();
     handlers.onSelectExchange(ex.id, cx);
   }).child(
-    div60().text_size(TEXT_SIZE.lead).text_color(t.cyanMuted).child(reverse ? "◁ · ·" : "· · ▷")
+    div67().text_size(TEXT_SIZE.lead).text_color(t.cyanMuted).child(reverse ? "◁ · ·" : "· · ▷")
   ).child(
-    div60().text_size(TEXT_SIZE.mini).text_color(t.textDim).child(formatAgeLabel(ex.atMs, nowMs))
+    div67().text_size(TEXT_SIZE.mini).text_color(t.textDim).child(formatAgeLabel(ex.atMs, nowMs))
   );
 }
 
-// src/mods/simian-space/views/universe/system.ts
-var MAX_SYSTEM_PEERS = 12;
-var PLATE_HEADER_COMPACT_H = 42;
-var PLATE_HEADER_WIDE_H = 44;
-var SCAN_EMPHASIS_OPACITY = {
-  normal: 1,
-  unknown: 0.55,
-  low: 0.5,
-  quiet: 0.34
-};
-function renderSystemScale(props2) {
-  const { t, snapshot, index, systemId, selection, scan, reducedMotion, nowMs, handlers } = props2;
-  const sys = systemId !== null ? index.systemById.get(systemId) : void 0;
-  if (!sys) {
-    return v_flex45().size_full().items_center().justify_center().child(
-      div61().text_size(14).text_color(t.textMuted).child("Select a system to inspect its agents.")
-    );
-  }
-  const peers = index.peersBySystem.get(sys.id) ?? [];
-  const width = props2.canvasWidth;
-  const height = props2.canvasHeight;
-  const peerIds = new Set(peers.map((p) => p.id));
-  const sysExchanges = snapshot.exchanges.filter((e) => e.systemId === sys.id);
-  const sysWorkstations = snapshot.workstations.filter(
-    (ws) => ws.bodyIds.some((bid) => peerIds.has(bid))
-  );
-  const assignedPeers = peers.filter((p) => p.cardNumber !== null && p.factoryId !== null);
-  const selectedBodyId = selection.kind === "body" ? selection.bodyId : null;
-  const showAllPeers = props2.expandedLists.has("system-peers");
-  const { shown: visiblePeers, remainder: hiddenPeers } = showAllPeers ? { shown: peers, remainder: 0 } : sampleBodiesWithCap(peers, MAX_SYSTEM_PEERS, selectedBodyId, index);
-  const shuttleByPeerIdx = /* @__PURE__ */ new Map();
-  for (let idx = 0; idx < visiblePeers.length - 1; idx += 1) {
-    const peer = visiblePeers[idx];
-    const nextPeer = visiblePeers[idx + 1];
-    if (!(peer && nextPeer)) continue;
-    const shuttleBetween = sysExchanges.find(
-      (ex) => ex.fromId === peer.id && ex.toId === nextPeer.id || ex.fromId === nextPeer.id && ex.toId === peer.id
-    );
-    if (shuttleBetween !== void 0) {
-      shuttleByPeerIdx.set(idx, shuttleBetween);
-    }
-  }
-  const gridLayout = computeSystemPeerLayout({
-    canvasWidth: width,
-    canvasHeight: height,
-    peerCount: visiblePeers.length,
-    shuttleCount: shuttleByPeerIdx.size
-  });
-  const wrappedPeers = gridLayout.wrappedCount > 0 ? visiblePeers.slice(gridLayout.columnsPerRow) : [];
-  const reserveModelSlot = shouldReservePlanetModelSlot(visiblePeers, scan);
-  return v_flex45().w_full().flex_1().min_h(0).overflow_y_scrollbar().px(gridLayout.padX).py(14).gap(14).when(
-    wrappedPeers.length > 0,
-    (el) => el.child(
-      h_flex53().id("system-below-fold-cue").w_full().flex_none().flex_wrap().items_center().justify_between().gap(8).px(10).py(6).bg(t.panelDenseBg).border(1).border_color(t.hairline).child(
-        div61().text_size(12).text_color(t.textMuted).child(
-          `${formatCountNoun(peers.length, "planet", "planets")} · ${gridLayout.columnsPerRow} in first row · ↓ ${wrappedPeers.length} more below (scroll)`
-        )
-      ).child(
-        h_flex53().flex_wrap().items_center().gap(6).children(
-          wrappedPeers.slice(0, 3).map((peer) => {
-            const isSel = selection.kind === "body" && selection.bodyId === peer.id;
-            return div61().id(`system-below-jump-${peer.id}`).px(7).py(2).bg(isSel ? t.cyanFill : t.cardBg).border(1).border_color(
-              isSel ? t.cyan : hasWaitingInSubtree(peer, index) ? t.blocked : t.hairline
-            ).text_size(11).text_color(isSel ? t.cyan : t.link).cursor_pointer().hover((s) => s.border_color(t.cyan).bg(t.hoverBg)).on_click((_e, cx) => {
-              cx.stop_propagation();
-              handlers.onSelectPlanet(peer.id, cx);
-            }).child(peer.label);
-          })
-        ).when(
-          wrappedPeers.length > 3,
-          (more) => more.child(
-            div61().text_size(11).text_color(t.textDim).child(`+${wrappedPeers.length - 3}`)
-          )
-        )
-      )
-    )
-  ).child(
-    h_flex53().w_full().when(wrappedPeers.length === 0, (el) => el.items_center()).when(wrappedPeers.length > 0, (el) => el.items_start()).justify_center().flex_grow(1).flex_shrink(0).flex_wrap().gap(gridLayout.gap).children(
-      visiblePeers.length > 0 ? [
-        ...visiblePeers.map((peer, idx) => {
-          const moons = index.moonsByParent.get(peer.id) ?? [];
-          const helperSubtree = summarizeHelpersBelow(peer.id, index);
-          const hasWaiting = hasWaitingInSubtree(peer, index);
-          const selected = selection.kind === "body" && selection.bodyId === peer.id;
-          const selectedMoonId = selection.kind === "body" ? selection.bodyId : null;
-          const shuttleBetween = shuttleByPeerIdx.get(idx);
-          const card = renderPeerColumn(t, peer, {
-            frameSize: gridLayout.frameSize,
-            cardWidth: gridLayout.cardWidth,
-            compactCard: gridLayout.compactCard,
-            reserveModelSlot,
-            selected,
-            selectedMoonId,
-            scan,
-            reducedMotion,
-            moons,
-            totalMoons: helperSubtree.total,
-            directMoons: helperSubtree.direct,
-            blockedMoons: helperSubtree.blocked,
-            blockedMoonsLastKnown: areAllHostsUnavailable(helperSubtree.blocked, index),
-            hasWaiting,
-            hostUnavailable: isHostUnavailable(peer, index),
-            isMoonWaiting: (moon) => hasWaitingInSubtree(moon, index),
-            moonWaitingCount: (moon) => summarizeHelpersBelow(moon.id, index).blocked.length,
-            nowMs,
-            handlers
-          });
-          if (gridLayout.inlineShuttles && shuttleBetween) {
-            return h_flex53().items_center().gap(10).child(card).child(
-              renderShuttleLink({
-                t,
-                exchange: shuttleBetween,
-                direction: shuttleBetween.toId === peer.id ? "reverse" : "forward",
-                selected: selection.kind === "exchange" && selection.exchangeId === shuttleBetween.id,
-                emphasized: scan === "communication",
-                nowMs,
-                handlers,
-                variant: "inline"
-              })
-            );
-          }
-          return card;
-        }),
-        ...hiddenPeers > 0 ? [
-          v_flex45().id("system-peers-more").w(gridLayout.cardWidth).py(28).px(16).gap(6).items_center().justify_center().bg(t.panelBg).border(1).border_color(t.hairline).cursor_pointer().hover((s) => s.border_color(t.cyan).bg(t.hoverBg)).on_click((_e, cx) => handlers.onToggleExpandedList("system-peers", cx)).child(
-            div61().text_size(22).font_semibold().text_color(t.link).child(`+${hiddenPeers}`)
-          ).child(
-            div61().text_size(12.5).text_color(t.textMuted).child(`Show all ${peers.length} agents`)
-          )
-        ] : showAllPeers && peers.length > MAX_SYSTEM_PEERS ? [
-          v_flex45().id("system-peers-fewer").px(14).py(10).items_center().justify_center().bg(t.panelBg).border(1).border_color(t.hairline).cursor_pointer().hover((s) => s.border_color(t.cyan).bg(t.hoverBg)).on_click((_e, cx) => handlers.onToggleExpandedList("system-peers", cx)).child(
-            div61().text_size(12).text_color(t.textMuted).child(`Show top ${MAX_SYSTEM_PEERS}`)
-          )
-        ] : []
-      ] : [
-        div61().p(20).bg(t.panelBg).border(1).border_color(t.hairline).text_size(13).text_color(t.textMuted).child("No active agents in this system.")
-      ]
-    )
-  ).when(
-    !gridLayout.inlineShuttles && shuttleByPeerIdx.size > 0,
-    (el) => el.child(
-      h_flex53().id("system-shuttle-strip").w_full().flex_none().flex_wrap().items_center().justify_center().gap(8).children(
-        [...shuttleByPeerIdx.values()].map(
-          (ex) => renderShuttleLink({
-            t,
-            exchange: ex,
-            selected: selection.kind === "exchange" && selection.exchangeId === ex.id,
-            emphasized: scan === "communication",
-            nowMs,
-            handlers,
-            variant: "strip"
-          })
-        )
-      )
-    )
-  ).child(separator(t)).child(
-    props2.preferDirectoriesWhenEmpty && !sysExchanges.length && !assignedPeers.length && !sysWorkstations.length ? renderDirectories(t, visiblePeers, handlers) : renderSystemDemoDock({
-      t,
-      sysExchanges,
-      assignedPeers,
-      sysWorkstations,
-      expandedLists: props2.expandedLists,
-      selection,
-      nowMs,
-      handlers
-    })
-  );
-}
+// src/mods/simian-space/views/universe/parts/directories-panel.ts
+import { h_flex as h_flex55, v_flex as v_flex47 } from "gpui-base";
+import { div as div68 } from "gpui-kit";
+var DIRECTORY_TILE_W_PX = 244;
 function renderDirectories(t, peers, handlers) {
   const located = peers.filter((p) => p.cwd || p.branch);
-  return v_flex45().w_full().gap(7).child(sectionEyebrow(t, "Working directories", String(located.length))).when(
+  return v_flex47().w_full().gap(SPACE.s7).child(sectionEyebrow(t, "Working directories", String(located.length))).when(
     !located.length,
-    (el) => el.child(div61().text_size(12).text_color(t.textDim).child("No directory reported"))
+    (el) => el.child(
+      div68().text_size(TEXT_SIZE.body).text_color(t.textDim).child("No directory reported")
+    )
   ).child(
-    h_flex53().w_full().flex_wrap().gap(8).children(
+    h_flex55().w_full().flex_wrap().gap(SPACE.s8).children(
       located.map((p) => {
         const trimmedPath = p.cwd?.trim() ?? "";
-        return v_flex45().id(`directory-${p.id}`).min_w(0).w(244).flex_grow(1).gap(4).px(10).py(8).bg(t.panelBg).border(1).border_color(t.hairline).cursor_pointer().hover((st) => st.bg(t.hoverBg).border_color(t.cyan)).tooltip([p.cwd ?? "", p.branch].filter(Boolean).join(" · ")).on_click((_e, cx) => handlers.onSelectPlanet(p.id, cx)).child(
-          div61().text_size(12).text_color(t.cyanMuted).truncate().child([p.address, p.branch].filter(Boolean).join(" · "))
+        return v_flex47().id(`directory-${p.id}`).min_w(SPACE.s0).w(DIRECTORY_TILE_W_PX).flex_grow(1).gap(SPACE.s4).px(SPACE.s10).py(SPACE.s8).bg(t.panelBg).border(RULE.hairline).border_color(t.hairline).cursor_pointer().hover((st) => st.bg(t.hoverBg).border_color(t.cyan)).tooltip([p.cwd ?? "", p.branch].filter(Boolean).join(" · ")).on_click((_e, cx) => handlers.onSelectPlanet(p.id, cx)).child(
+          div68().text_size(TEXT_SIZE.body).text_color(t.cyanMuted).truncate().child([p.address, p.branch].filter(Boolean).join(" · "))
         ).child(
-          trimmedPath.length > 0 ? tailLine(t, trimmedPath, { size: 13, color: t.text }) : div61().text_size(13).text_color(t.text).truncate().child("Directory unavailable")
+          trimmedPath.length > 0 ? tailLine(t, trimmedPath, { size: TEXT_SIZE.lead, color: t.text }) : div68().text_size(TEXT_SIZE.lead).text_color(t.text).truncate().child("Directory unavailable")
         );
       })
     )
   );
 }
+
+// src/mods/simian-space/views/universe/parts/peer-card.ts
+import { h_flex as h_flex56, v_flex as v_flex48 } from "gpui-base";
+import { div as div69 } from "gpui-kit";
+var PLATE_HEADER_COMPACT_H = 42;
+var PLATE_HEADER_WIDE_H = 44;
+var TASK_PREVIEW_H_PX = 44;
+var SCAN_EMPHASIS_OPACITY = {
+  normal: OPACITY.full,
+  unknown: OPACITY.emphasisUnknown,
+  low: OPACITY.emphasisLow,
+  quiet: OPACITY.emphasisQuiet
+};
 function renderPeerColumn(t, planet, opts) {
   const opacity = SCAN_EMPHASIS_OPACITY[scanEmphasis(opts.scan, planet, opts.hasWaiting)];
   const borderColor = opts.selected ? t.cyan : opts.hasWaiting ? t.blocked : planet.status === "error" ? t.error : t.transparent;
   const cardText = planetCardPresentation(planet);
   const blockedSuffix = planet.status === "blocked" && planet.sinceMs !== null ? opts.compactCard ? formatShortAge(planet.sinceMs, opts.nowMs, planet.sinceSource) ?? formatAgeLabel(planet.sinceMs, opts.nowMs, planet.sinceSource) : formatAgeLabel(planet.sinceMs, opts.nowMs, planet.sinceSource) : null;
-  return v_flex45().id(`peer-col-${planet.id}`).w(opts.cardWidth).bg(opts.selected ? t.scrimPlanetSelected : t.scrimSoft).border(1).border_color(borderColor).p(opts.compactCard ? 10 : 12).gap(opts.compactCard ? 7 : 10).items_center().cursor_pointer().opacity(opacity).hover((s) => s.border_color(t.cyan).bg(t.panelDenseBg)).on_click((e, cx) => {
+  return v_flex48().id(`peer-col-${planet.id}`).w(opts.cardWidth).bg(opts.selected ? t.scrimPlanetSelected : t.scrimSoft).border(RULE.hairline).border_color(borderColor).p(opts.compactCard ? SPACE.s10 : SPACE.s12).gap(opts.compactCard ? SPACE.s7 : SPACE.s10).items_center().cursor_pointer().opacity(opacity).hover((s) => s.border_color(t.cyan).bg(t.panelDenseBg)).on_click((e, cx) => {
     opts.handlers.onClickPlanet(planet.id, e.click_count, cx);
-  }).child(
-    v_flex45().w_full().items_center().gap(2).child(
-      h_flex53().max_w_full().items_center().gap(5).child(
-        div61().min_w(0).text_size(opts.compactCard ? 16 : 19).text_color(t.text).truncate().tooltip(cardText.heading).child(cardText.heading)
-      ).when(
-        planet.pinned === true,
-        (el) => el.child(div61().flex_none().text_size(11).text_color(t.cyan).child("★"))
-      )
-    ).child(
-      div61().max_w_full().text_size(11.5).text_color(t.textDim).truncate().child(cardText.subtitle)
-    )
-  ).child(
-    (() => {
-      const topPlateLine = opts.scan === "ownership" ? planet.account ?? "account unknown" : cardText.modelLine;
-      const ageRow = h_flex53().w_full().justify_between().text_size(11).child(
-        div61().text_color(opts.scan === "consumption" ? t.cyan : t.textDim).truncate().child(
-          planet.rateLabel ?? (planet.sinceSource === "terminal" ? "Terminal status" : "In this state")
-        )
-      ).child(
-        div61().text_color(t.textDim).child(formatAgeLabel(planet.sinceMs, opts.nowMs, planet.sinceSource))
-      );
-      const modelRow = topPlateLine !== null ? div61().id(`planet-model-${planet.id}`).text_size(opts.compactCard ? 12 : 13).text_color(opts.scan === "ownership" ? t.cyanMuted : t.textMuted).truncate().child(topPlateLine) : null;
-      const headerBlock = opts.reserveModelSlot ? v_flex45().id(`planet-plate-header-${planet.id}`).w_full().h(opts.compactCard ? PLATE_HEADER_COMPACT_H : PLATE_HEADER_WIDE_H).justify_center().gap(5).when(modelRow !== null, (el) => modelRow !== null ? el.child(modelRow) : el).child(ageRow) : ageRow;
-      return v_flex45().w_full().gap(5).px(10).py(6).bg(t.scrimPlate).child(headerBlock).when(
-        planet.contextCapacity !== null || opts.scan === "context",
-        (el) => el.child(contextMeter(t, planet.contextUsed, planet.contextCapacity, true))
-      );
-    })()
-  ).child(
+  }).child(renderPeerHeading(t, planet, cardText.heading, cardText.subtitle, opts.compactCard)).child(renderPeerMetricsPlate(t, planet, cardText.modelLine, opts)).child(
     planetVisual(t, planet, {
       scale: "card",
       frameSize: opts.frameSize,
@@ -16212,31 +16596,283 @@ function renderPeerColumn(t, planet, opts) {
       selectedMoonId: opts.selectedMoonId,
       onSelectMoon: (moonId, cx) => opts.handlers.onSelectPlanet(moonId, cx)
     })
+  ).child(renderPeerTaskPreview(t, planet)).child(renderPeerFooter(t, planet, blockedSuffix, opts.hostUnavailable, opts.handlers));
+}
+function renderPeerHeading(t, planet, heading, subtitle, compactCard) {
+  return v_flex48().w_full().items_center().gap(SPACE.s2).child(
+    h_flex56().max_w_full().items_center().gap(SPACE.s5).child(
+      div69().min_w(SPACE.s0).text_size(compactCard ? TEXT_SIZE.titleSm : TEXT_SIZE.titleLg).text_color(t.text).truncate().tooltip(heading).child(heading)
+    ).when(
+      planet.pinned === true,
+      (el) => el.child(div69().flex_none().text_size(TEXT_SIZE.caption).text_color(t.cyan).child("★"))
+    )
   ).child(
-    (() => {
-      const taskPreview = formatPlanetCardTask(planet);
-      return div61().id(`planet-task-${planet.id}`).w_full().h(44).overflow_hidden().text_size(13).text_color(taskPreview.quiet ? t.textDim : t.text).child(taskPreview.text);
-    })()
+    div69().max_w_full().text_size(TEXT_SIZE.compact).text_color(t.textDim).truncate().child(subtitle)
+  );
+}
+function renderPeerMetricsPlate(t, planet, modelLine, opts) {
+  const topPlateLine = opts.scan === "ownership" ? planet.account ?? "account unknown" : modelLine;
+  const ageRow = h_flex56().w_full().justify_between().text_size(TEXT_SIZE.caption).child(
+    div69().text_color(opts.scan === "consumption" ? t.cyan : t.textDim).truncate().child(
+      planet.rateLabel ?? (planet.sinceSource === "terminal" ? "Terminal status" : "In this state")
+    )
   ).child(
-    h_flex53().w_full().items_center().justify_between().gap(4).child(
-      statusBadge(t, planet.status, {
-        compact: true,
-        lastKnown: opts.hostUnavailable,
-        ...blockedSuffix !== null ? { suffix: blockedSuffix } : {}
+    div69().text_color(t.textDim).child(formatAgeLabel(planet.sinceMs, opts.nowMs, planet.sinceSource))
+  );
+  const modelRow = topPlateLine !== null ? div69().id(`planet-model-${planet.id}`).text_size(opts.compactCard ? TEXT_SIZE.body : TEXT_SIZE.lead).text_color(opts.scan === "ownership" ? t.cyanMuted : t.textMuted).truncate().child(topPlateLine) : null;
+  const headerBlock = opts.reserveModelSlot ? v_flex48().id(`planet-plate-header-${planet.id}`).w_full().h(opts.compactCard ? PLATE_HEADER_COMPACT_H : PLATE_HEADER_WIDE_H).justify_center().gap(SPACE.s5).when(modelRow !== null, (el) => modelRow !== null ? el.child(modelRow) : el).child(ageRow) : ageRow;
+  return v_flex48().w_full().gap(SPACE.s5).px(SPACE.s10).py(SPACE.s6).bg(t.scrimPlate).child(headerBlock).when(
+    planet.contextCapacity !== null || opts.scan === "context",
+    (el) => el.child(contextMeter(t, planet.contextUsed, planet.contextCapacity, true))
+  );
+}
+function renderPeerTaskPreview(t, planet) {
+  const taskPreview = formatPlanetCardTask(planet);
+  return div69().id(`planet-task-${planet.id}`).w_full().h(TASK_PREVIEW_H_PX).overflow_hidden().text_size(TEXT_SIZE.lead).text_color(taskPreview.quiet ? t.textDim : t.text).child(taskPreview.text);
+}
+function renderPeerFooter(t, planet, blockedSuffix, hostUnavailable, handlers) {
+  return h_flex56().w_full().items_center().justify_between().gap(SPACE.s4).child(
+    statusBadge(t, planet.status, {
+      compact: true,
+      lastKnown: hostUnavailable,
+      ...blockedSuffix !== null ? { suffix: blockedSuffix } : {}
+    })
+  ).child(
+    div69().id(`zoom-planet-${planet.id}`).px(SPACE.s6).py(SPACE.s2).border(RULE.hairline).border_color(t.borderStrong).text_size(TEXT_SIZE.caption).text_color(t.cyanMuted).hover((s) => s.border_color(t.cyan).bg(t.cyanFill)).on_click((_e, cx) => {
+      cx.stop_propagation();
+      handlers.onZoomPlanet(planet.id, cx);
+    }).child("Zoom")
+  );
+}
+
+// src/mods/simian-space/views/universe/parts/system-cue.ts
+import { h_flex as h_flex57, v_flex as v_flex49 } from "gpui-base";
+import { div as div70 } from "gpui-kit";
+var BELOW_FOLD_JUMP_CAP = 3;
+function renderBelowFoldCue(opts) {
+  const { t, totalPeers, columnsPerRow, wrappedPeers, selection, index, handlers } = opts;
+  return h_flex57().id("system-below-fold-cue").w_full().flex_none().flex_wrap().items_center().justify_between().gap(SPACE.s8).px(SPACE.s10).py(SPACE.s6).bg(t.panelDenseBg).border(RULE.hairline).border_color(t.hairline).child(
+    div70().text_size(TEXT_SIZE.body).text_color(t.textMuted).child(
+      `${formatCountNoun(totalPeers, "planet", "planets")} · ${columnsPerRow} in first row · ↓ ${wrappedPeers.length} more below (scroll)`
+    )
+  ).child(
+    h_flex57().flex_wrap().items_center().gap(SPACE.s6).children(
+      wrappedPeers.slice(0, BELOW_FOLD_JUMP_CAP).map((peer) => {
+        const isSel = selection.kind === "body" && selection.bodyId === peer.id;
+        return div70().id(`system-below-jump-${peer.id}`).px(SPACE.s7).py(SPACE.s2).bg(isSel ? t.cyanFill : t.cardBg).border(RULE.hairline).border_color(
+          isSel ? t.cyan : hasWaitingInSubtree(peer, index) ? t.blocked : t.hairline
+        ).text_size(TEXT_SIZE.caption).text_color(isSel ? t.cyan : t.link).cursor_pointer().hover((s) => s.border_color(t.cyan).bg(t.hoverBg)).on_click((_e, cx) => {
+          cx.stop_propagation();
+          handlers.onSelectPlanet(peer.id, cx);
+        }).child(peer.label);
       })
-    ).child(
-      div61().id(`zoom-planet-${planet.id}`).px(6).py(2).border(1).border_color(t.borderStrong).text_size(11).text_color(t.cyanMuted).hover((s) => s.border_color(t.cyan).bg(t.cyanFill)).on_click((_e, cx) => {
-        cx.stop_propagation();
-        opts.handlers.onZoomPlanet(planet.id, cx);
-      }).child("Zoom")
+    ).when(
+      wrappedPeers.length > BELOW_FOLD_JUMP_CAP,
+      (more) => more.child(
+        div70().text_size(TEXT_SIZE.caption).text_color(t.textDim).child(`+${wrappedPeers.length - BELOW_FOLD_JUMP_CAP}`)
+      )
+    )
+  );
+}
+function renderPeerExpansionCards(opts) {
+  const { t, hiddenPeers, showAllPeers, totalPeers, maxVisiblePeers, cardWidth, handlers } = opts;
+  if (hiddenPeers > 0) {
+    return [
+      v_flex49().id("system-peers-more").w(cardWidth).py(SPACE.s28).px(SPACE.s16).gap(SPACE.s6).items_center().justify_center().bg(t.panelBg).border(RULE.hairline).border_color(t.hairline).cursor_pointer().hover((s) => s.border_color(t.cyan).bg(t.hoverBg)).on_click((_e, cx) => handlers.onToggleExpandedList("system-peers", cx)).child(
+        div70().text_size(TEXT_SIZE.displayLg).font_semibold().text_color(t.link).child(`+${hiddenPeers}`)
+      ).child(
+        div70().text_size(TEXT_SIZE.bodyLg).text_color(t.textMuted).child(`Show all ${totalPeers} agents`)
+      )
+    ];
+  }
+  if (showAllPeers && totalPeers > maxVisiblePeers) {
+    return [
+      v_flex49().id("system-peers-fewer").px(SPACE.s14).py(SPACE.s10).items_center().justify_center().bg(t.panelBg).border(RULE.hairline).border_color(t.hairline).cursor_pointer().hover((s) => s.border_color(t.cyan).bg(t.hoverBg)).on_click((_e, cx) => handlers.onToggleExpandedList("system-peers", cx)).child(
+        div70().text_size(TEXT_SIZE.body).text_color(t.textMuted).child(`Show top ${maxVisiblePeers}`)
+      )
+    ];
+  }
+  return [];
+}
+function renderShuttleStrip(opts) {
+  const { t, exchanges, selection, scan, nowMs, handlers } = opts;
+  return h_flex57().id("system-shuttle-strip").w_full().flex_none().flex_wrap().items_center().justify_center().gap(SPACE.s8).children(
+    exchanges.map(
+      (ex) => renderShuttleLink({
+        t,
+        exchange: ex,
+        selected: selection.kind === "exchange" && selection.exchangeId === ex.id,
+        emphasized: scan === "communication",
+        nowMs,
+        handlers,
+        variant: "strip"
+      })
     )
   );
 }
 
+// src/mods/simian-space/views/universe/system.ts
+var MAX_SYSTEM_PEERS = 12;
+function renderSystemScale(props2) {
+  const { t, snapshot, index, systemId, selection, scan, nowMs, handlers } = props2;
+  const sys = systemId !== null ? index.systemById.get(systemId) : void 0;
+  if (!sys) {
+    return v_flex50().size_full().items_center().justify_center().child(
+      div71().text_size(TEXT_SIZE.subhead).text_color(t.textMuted).child("Select a system to inspect its agents.")
+    );
+  }
+  const peers = index.peersBySystem.get(sys.id) ?? [];
+  const peerIds = new Set(peers.map((p) => p.id));
+  const sysExchanges = snapshot.exchanges.filter((e) => e.systemId === sys.id);
+  const sysWorkstations = snapshot.workstations.filter(
+    (ws) => ws.bodyIds.some((bid) => peerIds.has(bid))
+  );
+  const assignedPeers = peers.filter((p) => p.cardNumber !== null && p.factoryId !== null);
+  const selectedBodyId = selection.kind === "body" ? selection.bodyId : null;
+  const showAllPeers = props2.expandedLists.has("system-peers");
+  const { shown: visiblePeers, remainder: hiddenPeers } = showAllPeers ? { shown: peers, remainder: 0 } : sampleBodiesWithCap(peers, MAX_SYSTEM_PEERS, selectedBodyId, index);
+  const shuttleByPeerIdx = indexAdjacentShuttles(visiblePeers, sysExchanges);
+  const gridLayout = computeSystemPeerLayout({
+    canvasWidth: props2.canvasWidth,
+    canvasHeight: props2.canvasHeight,
+    peerCount: visiblePeers.length,
+    shuttleCount: shuttleByPeerIdx.size
+  });
+  const wrappedPeers = gridLayout.wrappedCount > 0 ? visiblePeers.slice(gridLayout.columnsPerRow) : [];
+  const reserveModelSlot = shouldReservePlanetModelSlot(visiblePeers, scan);
+  const peerItems = buildPeerGridItems(
+    props2,
+    visiblePeers,
+    hiddenPeers,
+    showAllPeers,
+    peers.length,
+    shuttleByPeerIdx,
+    gridLayout,
+    reserveModelSlot
+  );
+  return v_flex50().w_full().flex_1().min_h(SPACE.s0).overflow_y_scrollbar().px(gridLayout.padX).py(SPACE.s14).gap(SPACE.s14).when(
+    wrappedPeers.length > 0,
+    (el) => el.child(
+      renderBelowFoldCue({
+        t,
+        totalPeers: peers.length,
+        columnsPerRow: gridLayout.columnsPerRow,
+        wrappedPeers,
+        selection,
+        index,
+        handlers
+      })
+    )
+  ).child(
+    h_flex58().w_full().when(wrappedPeers.length === 0, (el) => el.items_center()).when(wrappedPeers.length > 0, (el) => el.items_start()).justify_center().flex_grow(1).flex_shrink(0).flex_wrap().gap(gridLayout.gap).children(peerItems)
+  ).when(
+    !gridLayout.inlineShuttles && shuttleByPeerIdx.size > 0,
+    (el) => el.child(
+      renderShuttleStrip({
+        t,
+        exchanges: [...shuttleByPeerIdx.values()],
+        selection,
+        scan,
+        nowMs,
+        handlers
+      })
+    )
+  ).child(separator(t)).child(
+    props2.preferDirectoriesWhenEmpty && !sysExchanges.length && !assignedPeers.length && !sysWorkstations.length ? renderDirectories(t, visiblePeers, handlers) : renderSystemDemoDock({
+      t,
+      sysExchanges,
+      assignedPeers,
+      sysWorkstations,
+      expandedLists: props2.expandedLists,
+      selection,
+      nowMs,
+      handlers
+    })
+  );
+}
+function indexAdjacentShuttles(visiblePeers, sysExchanges) {
+  const shuttleByPeerIdx = /* @__PURE__ */ new Map();
+  for (let idx = 0; idx < visiblePeers.length - 1; idx += 1) {
+    const peer = visiblePeers[idx];
+    const nextPeer = visiblePeers[idx + 1];
+    if (!(peer && nextPeer)) continue;
+    const shuttleBetween = sysExchanges.find(
+      (ex) => ex.fromId === peer.id && ex.toId === nextPeer.id || ex.fromId === nextPeer.id && ex.toId === peer.id
+    );
+    if (shuttleBetween !== void 0) {
+      shuttleByPeerIdx.set(idx, shuttleBetween);
+    }
+  }
+  return shuttleByPeerIdx;
+}
+function buildPeerGridItems(props2, visiblePeers, hiddenPeers, showAllPeers, totalPeers, shuttleByPeerIdx, gridLayout, reserveModelSlot) {
+  const { t, index, selection, scan, reducedMotion, nowMs, handlers } = props2;
+  if (visiblePeers.length === 0) {
+    return [
+      div71().p(SPACE.s20).bg(t.panelBg).border(RULE.hairline).border_color(t.hairline).text_size(TEXT_SIZE.lead).text_color(t.textMuted).child("No active agents in this system.")
+    ];
+  }
+  const cards = visiblePeers.map((peer, idx) => {
+    const moons = index.moonsByParent.get(peer.id) ?? [];
+    const helperSubtree = summarizeHelpersBelow(peer.id, index);
+    const hasWaiting = hasWaitingInSubtree(peer, index);
+    const selected = selection.kind === "body" && selection.bodyId === peer.id;
+    const selectedMoonId = selection.kind === "body" ? selection.bodyId : null;
+    const shuttleBetween = shuttleByPeerIdx.get(idx);
+    const card = renderPeerColumn(t, peer, {
+      frameSize: gridLayout.frameSize,
+      cardWidth: gridLayout.cardWidth,
+      compactCard: gridLayout.compactCard,
+      reserveModelSlot,
+      selected,
+      selectedMoonId,
+      scan,
+      reducedMotion,
+      moons,
+      totalMoons: helperSubtree.total,
+      directMoons: helperSubtree.direct,
+      blockedMoons: helperSubtree.blocked,
+      blockedMoonsLastKnown: areAllHostsUnavailable(helperSubtree.blocked, index),
+      hasWaiting,
+      hostUnavailable: isHostUnavailable(peer, index),
+      isMoonWaiting: (moon) => hasWaitingInSubtree(moon, index),
+      moonWaitingCount: (moon) => summarizeHelpersBelow(moon.id, index).blocked.length,
+      nowMs,
+      handlers
+    });
+    if (gridLayout.inlineShuttles && shuttleBetween) {
+      return h_flex58().items_center().gap(SPACE.s10).child(card).child(
+        renderShuttleLink({
+          t,
+          exchange: shuttleBetween,
+          direction: shuttleBetween.toId === peer.id ? "reverse" : "forward",
+          selected: selection.kind === "exchange" && selection.exchangeId === shuttleBetween.id,
+          emphasized: scan === "communication",
+          nowMs,
+          handlers,
+          variant: "inline"
+        })
+      );
+    }
+    return card;
+  });
+  return [
+    ...cards,
+    ...renderPeerExpansionCards({
+      t,
+      hiddenPeers,
+      showAllPeers,
+      totalPeers,
+      maxVisiblePeers: MAX_SYSTEM_PEERS,
+      cardWidth: gridLayout.cardWidth,
+      handlers
+    })
+  ];
+}
+
 // src/mods/simian-space/views/universe/index.ts
 function renderUniverseCanvas(props2) {
-  const { scale } = props2;
-  switch (scale) {
+  switch (props2.scale) {
     case "all":
       return renderUniverseScale(props2);
     case "galaxy":
@@ -16682,9 +17318,9 @@ var SimianSpace = class extends View {
     return this.focusedInput !== null || this.focusHandle?.is_focused() === true || this.modalFocusHandle?.is_focused() === true;
   }
   /**
-   * Detects focus gain and focus loss on the root handle (W3) since `gpui-kit`
+   * Detects focus gain and focus loss on the root handle since `gpui-kit`
    * declares no `on_focus`/`on_blur` listener on `FocusHandle` or `View`.
-   * - On loss: clears held-key gate (W2) and hides mark/hint while retaining active IDs.
+   * - On loss: clears held-key gate and hides focus mark and hint while retaining active IDs.
    * - On keyboard gain (not preceded by mouse-down): enters keyboard mode on the active tab or retained ID.
    */
   syncFocusOwnership(cx) {
@@ -16960,47 +17596,7 @@ var SimianSpace = class extends View {
     this.cachedFamily = { factory, familyKey, summary };
     return summary;
   }
-  render() {
-    const t = uiTokens();
-    const loader = this.factoryLoader.snapshot();
-    const { snapshot, index } = this.currentData();
-    const cam = cameraFields(this.nav.camera);
-    const currentFactory = activeFactory(snapshot, index, cam.factoryId);
-    const collapsedPhases = collapsedPhasesFor(this.nav, currentFactory);
-    const expandedSet = new Set(this.nav.expandedLists);
-    const isReplay = this.isReplaying();
-    const { hasUnknownStatus } = index;
-    const modePresentation = shellModePresentation(snapshot.mode);
-    const eventsPresentation = eventsModePresentation(snapshot.mode, { hasUnknownStatus });
-    const bodyActionsFor = (body) => bodyActions(body, snapshot.mode, isReplay);
-    const attentionAssistFor = (bodyPresent) => attentionAssistAction(bodyPresent, snapshot.mode, isReplay);
-    const externalUrlActionFor = (url) => externalUrlAction(url, snapshot.mode, isReplay);
-    const inspectorOpen = this.nav.selection.kind !== "none";
-    const budget = computeCanvasBudget(this.viewportWidth, this.viewportHeight, inspectorOpen);
-    const { narrowWindow, canvasWidth, canvasHeight } = budget;
-    const sky = computeSkyCover(this.viewportWidth, this.viewportHeight);
-    const focusPath = buildFocusPath({
-      snapshot,
-      index,
-      tab: cam.tab,
-      scale: cam.scale,
-      scan: this.nav.scan,
-      machineId: cam.machineId,
-      systemId: cam.systemId,
-      planetId: cam.planetId,
-      factoryId: currentFactory?.id ?? null,
-      canGoBack: canNavigateBack(this.nav),
-      isOverlay: this.modProps.overlay !== null,
-      narrowWindow,
-      inspectorOpen,
-      factoryBoardConfigured: this.nav.demoMode || loader.boardConfig !== null || currentFactory !== null,
-      replayEventId: this.nav.replayEventId,
-      actionNotice: this.actionNotice,
-      modePresentation,
-      railWidth: budget.railWidth,
-      canvasWidth,
-      canvasHeight
-    });
+  syncFocusForRender(focusPath, defaultTab) {
     const rootFocused = this.ownsKeyboardFocus();
     if (rootFocused !== this.lastRootFocused) {
       this.lastRootFocused = rootFocused;
@@ -17015,12 +17611,183 @@ var SimianSpace = class extends View {
       } else if (!this.focus.visible) {
         this.focus = reduceFocus(
           this.focus,
-          { type: "enter-keyboard", defaultTab: cam.tab },
+          { type: "enter-keyboard", defaultTab },
           focusPath
         ).state;
       }
     }
     this.focus = reconcileFocus(this.focus, focusPath);
+  }
+  renderCanvasZone(params) {
+    const {
+      t,
+      snapshot,
+      index,
+      currentFactory,
+      loader,
+      expandedSet,
+      modePresentation,
+      eventsPresentation,
+      focusedAgentId,
+      canvasWidth,
+      canvasHeight
+    } = params;
+    const cam = cameraFields(this.nav.camera);
+    if (cam.tab === "universe") {
+      return renderUniverseCanvas({
+        canvasWidth,
+        canvasHeight,
+        expandedLists: expandedSet,
+        t,
+        snapshot,
+        index,
+        scale: cam.scale,
+        scan: this.nav.scan,
+        machineId: cam.machineId,
+        systemId: cam.systemId,
+        planetId: cam.planetId,
+        selection: this.nav.selection,
+        reducedMotion: this.nav.reducedMotion,
+        preferDirectoriesWhenEmpty: modePresentation.preferDirectoriesWhenEmpty,
+        nowMs: this.nowMs,
+        handlers: this.handlers.universe
+      });
+    }
+    if (cam.tab === "factories") {
+      const collapsedPhases = collapsedPhasesFor(this.nav, currentFactory);
+      const factoryLoadState = this.nav.demoMode ? currentFactory !== null ? {
+        kind: "ready",
+        current: {
+          factory: currentFactory,
+          fetchedAtMs: currentFactory.refreshedAtMs
+        }
+      } : { kind: "never-loaded" } : loader.loadState;
+      const boardFactory = factoryLoadState.kind === "ready" || factoryLoadState.kind === "stale" ? factoryLoadState.current.factory : factoryLoadState.kind === "loading" ? factoryLoadState.previous?.factory ?? null : null;
+      const boardFamily = this.resolveFamily(boardFactory, this.nav.familyKey);
+      const boardConfigControls = !this.nav.demoMode && this.boardUrlInput !== null ? {
+        configuredUrl: loader.boardConfig?.url ?? null,
+        configuredMachine: loader.boardConfig?.machine ?? null,
+        editing: loader.editingConfig,
+        canCancel: loader.boardConfig !== null,
+        urlDraft: loader.urlDraft,
+        urlInput: this.boardUrlInput,
+        machineDraft: loader.machineDraft,
+        availableMachines: snapshot.machines.map((m) => m.machineKey).filter((k) => k !== null && k.length > 0),
+        savingOrLoading: loader.savingOrLoading
+      } : null;
+      return renderFactoryCanvas({
+        t,
+        loadState: factoryLoadState,
+        configNotice: this.nav.demoMode ? null : loader.configNotice,
+        cacheNotice: this.nav.demoMode ? null : loader.cacheNotice,
+        boardConfigControls,
+        index,
+        selection: this.nav.selection,
+        collapsedPhases,
+        focusedPhaseId: this.nav.focusedPhaseId,
+        narrowBranch: this.nav.narrowFactoryBranch,
+        family: boardFamily,
+        canvasWidth,
+        canvasHeight,
+        scrollHandle: this.factoryScrollHandle,
+        nowMs: this.nowMs,
+        handlers: this.handlers.factory
+      });
+    }
+    if (cam.tab === "agents") {
+      return renderAgentsTab({
+        t,
+        index,
+        selection: this.nav.selection,
+        focusedBodyId: focusedAgentId,
+        scrollHandle: this.agentsScrollHandle,
+        nowMs: this.nowMs,
+        handlers: this.handlers.secondary,
+        canvasWidth,
+        canvasHeight
+      });
+    }
+    return renderEventsTab({
+      t,
+      index,
+      selection: this.nav.selection,
+      filterKind: this.nav.eventFilter,
+      presentation: eventsPresentation,
+      nowMs: this.nowMs,
+      handlers: this.handlers.secondary,
+      canvasWidth,
+      canvasHeight
+    });
+  }
+  renderInspectorZone(params) {
+    if (this.laneSearchInput === null) return null;
+    const { t, snapshot, index, expandedSet, eventsPresentation, canvasHeight } = params;
+    const cam = cameraFields(this.nav.camera);
+    const isReplay = this.isReplaying();
+    const isZoomedPlanet = cam.scale === "planet" && this.nav.selection.kind === "body" && this.nav.selection.bodyId === cam.planetId;
+    const inspectorFactory = this.nav.selection.kind === "station" || this.nav.selection.kind === "unclassified" ? index.factoryById.get(this.nav.selection.factoryId) ?? null : null;
+    const inspectorFamily = this.resolveFamily(inspectorFactory, this.nav.familyKey);
+    return renderInspector({
+      t,
+      snapshot,
+      index,
+      selection: this.nav.selection,
+      bodyActionsFor: (body) => bodyActions(body, snapshot.mode, isReplay),
+      attentionAssistFor: (bodyPresent) => attentionAssistAction(bodyPresent, snapshot.mode, isReplay),
+      externalUrlActionFor: (url) => externalUrlAction(url, snapshot.mode, isReplay),
+      eventsPresentation,
+      isZoomed: isZoomedPlanet,
+      nowMs: this.nowMs,
+      canvasHeight,
+      expandedLists: expandedSet,
+      laneFilter: this.nav.laneFilter,
+      laneSearchInput: this.laneSearchInput,
+      stationExitStart: this.nav.stationExitStart,
+      inspectorScrollHandle: this.inspectorScrollHandle,
+      laneScrollHandle: this.laneScrollHandle,
+      familyKey: this.nav.familyKey,
+      family: inspectorFamily,
+      handlers: this.handlers.inspector
+    });
+  }
+  render() {
+    const t = uiTokens();
+    const loader = this.factoryLoader.snapshot();
+    const { snapshot, index } = this.currentData();
+    const cam = cameraFields(this.nav.camera);
+    const currentFactory = activeFactory(snapshot, index, cam.factoryId);
+    const expandedSet = new Set(this.nav.expandedLists);
+    const modePresentation = shellModePresentation(snapshot.mode);
+    const eventsPresentation = eventsModePresentation(snapshot.mode, {
+      hasUnknownStatus: index.hasUnknownStatus
+    });
+    const inspectorOpen = this.nav.selection.kind !== "none";
+    const budget = computeCanvasBudget(this.viewportWidth, this.viewportHeight, inspectorOpen);
+    const { narrowWindow, canvasWidth, canvasHeight } = budget;
+    const factoryBoardConfigured = this.nav.demoMode || loader.boardConfig !== null || currentFactory !== null;
+    const focusPath = buildFocusPath({
+      snapshot,
+      index,
+      tab: cam.tab,
+      scale: cam.scale,
+      scan: this.nav.scan,
+      machineId: cam.machineId,
+      systemId: cam.systemId,
+      planetId: cam.planetId,
+      factoryId: currentFactory?.id ?? null,
+      canGoBack: canNavigateBack(this.nav),
+      isOverlay: this.modProps.overlay !== null,
+      narrowWindow,
+      inspectorOpen,
+      factoryBoardConfigured,
+      replayEventId: this.nav.replayEventId,
+      actionNotice: this.actionNotice,
+      modePresentation,
+      railWidth: budget.railWidth,
+      canvasWidth,
+      canvasHeight
+    });
+    this.syncFocusForRender(focusPath, cam.tab);
     const focusedMemberId = this.focus.visible ? this.focus.activeMemberId : null;
     const focusedAgentId = this.focus.visible && this.focus.activeStopId === "canvas:agents-roster" ? this.focus.activeMemberId : null;
     const focusHintText = resolveVisibleFocusHint(this.focus, focusPath);
@@ -17039,7 +17806,7 @@ var SimianSpace = class extends View {
       isOverlay: this.modProps.overlay !== null,
       narrowWindow,
       inspectorOpen,
-      factoryBoardConfigured: this.nav.demoMode || loader.boardConfig !== null || currentFactory !== null,
+      factoryBoardConfigured,
       replayEventId: this.nav.replayEventId,
       reducedMotion: this.nav.reducedMotion,
       modePresentation,
@@ -17047,126 +17814,41 @@ var SimianSpace = class extends View {
       nowMs: this.nowMs,
       handlers: this.handlers.shell
     };
-    const isZoomedPlanet = cam.scale === "planet" && this.nav.selection.kind === "body" && this.nav.selection.bodyId === cam.planetId;
-    const factoryLoadState = this.nav.demoMode ? currentFactory !== null ? {
-      kind: "ready",
-      current: {
-        factory: currentFactory,
-        fetchedAtMs: currentFactory.refreshedAtMs
-      }
-    } : { kind: "never-loaded" } : loader.loadState;
-    const boardFactory = factoryLoadState.kind === "ready" || factoryLoadState.kind === "stale" ? factoryLoadState.current.factory : factoryLoadState.kind === "loading" ? factoryLoadState.previous?.factory ?? null : null;
-    const boardFamily = cam.tab === "factories" ? this.resolveFamily(boardFactory, this.nav.familyKey) : null;
-    const inspectorFactory = this.nav.selection.kind === "station" || this.nav.selection.kind === "unclassified" ? index.factoryById.get(this.nav.selection.factoryId) ?? null : null;
-    const inspectorFamily = this.resolveFamily(inspectorFactory, this.nav.familyKey);
-    const mainCanvas = cam.tab === "universe" ? renderUniverseCanvas({
-      canvasWidth,
-      canvasHeight,
-      expandedLists: expandedSet,
+    const canvasZone = this.renderCanvasZone({
       t,
       snapshot,
       index,
-      scale: cam.scale,
-      scan: this.nav.scan,
-      machineId: cam.machineId,
-      systemId: cam.systemId,
-      planetId: cam.planetId,
-      selection: this.nav.selection,
-      reducedMotion: this.nav.reducedMotion,
-      preferDirectoriesWhenEmpty: modePresentation.preferDirectoriesWhenEmpty,
-      nowMs: this.nowMs,
-      handlers: this.handlers.universe
-    }) : cam.tab === "factories" ? renderFactoryCanvas({
-      t,
-      loadState: factoryLoadState,
-      configNotice: this.nav.demoMode ? null : loader.configNotice,
-      cacheNotice: this.nav.demoMode ? null : loader.cacheNotice,
-      boardConfigControls: !this.nav.demoMode && this.boardUrlInput !== null ? {
-        configuredUrl: loader.boardConfig?.url ?? null,
-        configuredMachine: loader.boardConfig?.machine ?? null,
-        editing: loader.editingConfig,
-        canCancel: loader.boardConfig !== null,
-        urlDraft: loader.urlDraft,
-        urlInput: this.boardUrlInput,
-        machineDraft: loader.machineDraft,
-        availableMachines: snapshot.machines.map((m) => m.machineKey).filter((k) => k !== null && k.length > 0),
-        savingOrLoading: loader.savingOrLoading
-      } : null,
-      index,
-      selection: this.nav.selection,
-      collapsedPhases,
-      focusedPhaseId: this.nav.focusedPhaseId,
-      narrowBranch: this.nav.narrowFactoryBranch,
-      family: boardFamily,
-      canvasWidth,
-      canvasHeight,
-      scrollHandle: this.factoryScrollHandle,
-      nowMs: this.nowMs,
-      handlers: this.handlers.factory
-    }) : cam.tab === "agents" ? renderAgentsTab({
-      t,
-      index,
-      selection: this.nav.selection,
-      focusedBodyId: focusedAgentId,
-      scrollHandle: this.agentsScrollHandle,
-      nowMs: this.nowMs,
-      handlers: this.handlers.secondary,
-      canvasWidth,
-      canvasHeight
-    }) : renderEventsTab({
-      t,
-      index,
-      selection: this.nav.selection,
-      filterKind: this.nav.eventFilter,
-      presentation: eventsPresentation,
-      nowMs: this.nowMs,
-      handlers: this.handlers.secondary,
+      currentFactory,
+      loader,
+      expandedSet,
+      modePresentation,
+      eventsPresentation,
+      focusedAgentId,
       canvasWidth,
       canvasHeight
     });
-    const inspector = this.laneSearchInput !== null ? renderInspector({
+    const inspectorZone = this.renderInspectorZone({
       t,
       snapshot,
       index,
-      selection: this.nav.selection,
-      bodyActionsFor,
-      attentionAssistFor,
-      externalUrlActionFor,
+      expandedSet,
       eventsPresentation,
-      isZoomed: isZoomedPlanet,
-      nowMs: this.nowMs,
-      canvasHeight,
-      expandedLists: expandedSet,
-      laneFilter: this.nav.laneFilter,
-      laneSearchInput: this.laneSearchInput,
-      stationExitStart: this.nav.stationExitStart,
-      inspectorScrollHandle: this.inspectorScrollHandle,
-      laneScrollHandle: this.laneScrollHandle,
-      familyKey: this.nav.familyKey,
-      family: inspectorFamily,
-      handlers: this.handlers.inspector
-    }) : null;
-    return workspaceLayout({
-      t,
-      narrowWindow,
-      skyZone: image3(ART.sky).absolute().left(sky.left).top(sky.top).w(sky.width).h(sky.height),
-      topBarZone: renderTopBar(shellProps),
-      railZone: renderLeftRail(shellProps),
-      canvasZone: mainCanvas,
-      inspectorZone: inspector,
-      actionNoticeZone: this.actionNotice !== null ? renderActionNoticeBar(
-        t,
-        this.actionNotice,
-        (cx) => {
-          this.activateFocusTarget({ kind: "notice-dismiss" }, "pointer", cx, {
-            stopId: "shell:notice",
-            memberId: "action-notice-dismiss"
-          });
-        },
-        focusedMemberId === "action-notice-dismiss"
-      ) : null,
-      focusHintZone: focusHintText !== null ? renderFocusHintBar(t, focusHintText) : null,
-      bottomBarZone: renderBottomBar(shellProps),
+      canvasHeight
+    });
+    return renderWorkspaceShell({
+      shellProps,
+      viewportWidth: this.viewportWidth,
+      viewportHeight: this.viewportHeight,
+      canvasZone,
+      inspectorZone,
+      actionNotice: this.actionNotice,
+      onDismissActionNotice: (cx) => {
+        this.activateFocusTarget({ kind: "notice-dismiss" }, "pointer", cx, {
+          stopId: "shell:notice",
+          memberId: "action-notice-dismiss"
+        });
+      },
+      focusHintText,
       onInspectorMouseDown: (e, cx) => this.handleRootMouseDown(e, cx)
     }).id("simian-space-root").key_context(FOCUS_KEY_CONTEXT).tab_index(0).when(
       this.focusHandle !== null,

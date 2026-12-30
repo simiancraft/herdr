@@ -123,8 +123,8 @@ function makeUniverseProps(
   };
 }
 
-describe('Universe views call-site pins (Review 9 step 6)', () => {
-  test('U1: machine attention badge renders in every connection state (connected, unavailable, loading, unknown)', () => {
+describe('Universe views', () => {
+  test('machine attention badge renders in every connection state (connected, unavailable, loading, unknown)', () => {
     const input: LiveInput = {
       machines: [
         { name: null, layout: 'ready' },
@@ -189,7 +189,7 @@ describe('Universe views call-site pins (Review 9 step 6)', () => {
     }
   });
 
-  test('U2: machine attention badge renders "! 1 · Last known" when all counted requests are unavailable-hosted', () => {
+  test('machine attention badge renders "! 1 · Last known" when all counted requests are unavailable-hosted', () => {
     const input: LiveInput = {
       machines: [
         { name: null, layout: 'ready' },
@@ -218,7 +218,7 @@ describe('Universe views call-site pins (Review 9 step 6)', () => {
     expect(collectText(localCard as RecordedNode)).not.toContain('! 1 needs you');
   });
 
-  test('U3: system card attention badge renders "! 1 · Last known" when all counted requests are unavailable-hosted', () => {
+  test('system card attention badge renders "! 1 · Last known" when all counted requests are unavailable-hosted', () => {
     const input: LiveInput = {
       machines: [
         { name: null, layout: 'ready' },
@@ -249,7 +249,7 @@ describe('Universe views call-site pins (Review 9 step 6)', () => {
     expect(collectText(sysCard as RecordedNode)).not.toContain('! 1 needs you');
   });
 
-  test('U6: system planet card helper pill counts every descendant moon at depth 2+', () => {
+  test('system planet card helper pill counts every descendant moon at depth 2+', () => {
     const input: LiveInput = {
       machines: [{ name: null, layout: 'ready' }],
       spaces: [makeSpace({ id: 'sp-1', name: 'Alpha', machine: null, active: true })],
@@ -283,7 +283,7 @@ describe('Universe views call-site pins (Review 9 step 6)', () => {
     expect(pill?.tooltipText).toBe('2 moons total · 1 direct · 1 needs you');
   });
 
-  test('U6b: zoomed planet view helper pill counts every descendant moon at depth 2+', () => {
+  test('zoomed planet view helper pill counts every descendant moon at depth 2+', () => {
     const input: LiveInput = {
       machines: [{ name: null, layout: 'ready' }],
       spaces: [makeSpace({ id: 'sp-1', name: 'Alpha', machine: null, active: true })],
@@ -318,7 +318,7 @@ describe('Universe views call-site pins (Review 9 step 6)', () => {
     expect(pill?.tooltipText).toBe('2 moons total · 1 direct · 1 needs you');
   });
 
-  test('U14: zoomed planet header location uses placed system machine and separates differing host', () => {
+  test('zoomed planet header location uses placed system machine and separates differing host', () => {
     const input: LiveInput = {
       machines: [
         { name: null, layout: 'ready' },
@@ -348,7 +348,7 @@ describe('Universe views call-site pins (Review 9 step 6)', () => {
     expect(texts).not.toContain('vps / Alpha / vps/t8');
   });
 
-  test('U19: system planet waiting mark and intermediate moon badge turn on for a blocked grandchild moon', () => {
+  test('system planet waiting mark and intermediate moon badge turn on for a blocked grandchild moon', () => {
     const input: LiveInput = {
       machines: [{ name: null, layout: 'ready' }],
       spaces: [makeSpace({ id: 'sp-1', name: 'Alpha', machine: null, active: true })],
@@ -390,7 +390,7 @@ describe('Universe views call-site pins (Review 9 step 6)', () => {
     expect(collectText(directMoonSatellite as RecordedNode)).toContain('!');
   });
 
-  test('X1: system planet card helper pill marks unavailable-only blocked helpers as Last known', () => {
+  test('system planet card helper pill marks unavailable-only blocked helpers as Last known', () => {
     const input: LiveInput = {
       machines: [
         { name: null, layout: 'ready' },
@@ -425,7 +425,7 @@ describe('Universe views call-site pins (Review 9 step 6)', () => {
     expect(pill?.tooltipText).toBe('1 moon total · 1 direct · 1 needs you · Last known');
   });
 
-  test('X2: zoomed planet view helper pill marks unavailable-only blocked helpers as Last known', () => {
+  test('zoomed planet view helper pill marks unavailable-only blocked helpers as Last known', () => {
     const input: LiveInput = {
       machines: [
         { name: null, layout: 'ready' },
@@ -461,7 +461,7 @@ describe('Universe views call-site pins (Review 9 step 6)', () => {
     expect(pill?.tooltipText).toBe('1 moon total · 1 direct · 1 needs you · Last known');
   });
 
-  test('X3: galaxy system card working pill renders Last known secondary line for unavailable-only workers and excludes unavailable from mixed live count', () => {
+  test('galaxy system card working pill renders Last known secondary line for unavailable-only workers and excludes unavailable from mixed live count', () => {
     const input: LiveInput = {
       machines: [
         { name: null, layout: 'ready' },
@@ -518,7 +518,7 @@ describe('Universe views call-site pins (Review 9 step 6)', () => {
     expect(localTexts).not.toContain('Last known');
   });
 
-  test('X6 & X12: zoomed planet direct moon badges show Last known for unavailable host and deep waiting marks for blocked grandchildren', () => {
+  test('zoomed planet direct moon badges show Last known for unavailable host and deep waiting marks for blocked grandchildren', () => {
     const input: LiveInput = {
       machines: [
         { name: null, layout: 'ready' },
@@ -571,7 +571,7 @@ describe('Universe views call-site pins (Review 9 step 6)', () => {
     expect(collectText(satellite as RecordedNode)).toContain('!');
   });
 
-  test('X7: Universe machine card miniature systemRow renders "! 1 · Last known" for unavailable-only requests', () => {
+  test('Universe machine card miniature systemRow renders "! 1 · Last known" for unavailable-only requests', () => {
     const input: LiveInput = {
       machines: [
         { name: null, layout: 'ready' },
@@ -600,7 +600,7 @@ describe('Universe views call-site pins (Review 9 step 6)', () => {
     expect(collectText(miniRow as RecordedNode)).not.toContain('! 1');
   });
 
-  test('X8: galaxy remote helpers card marks unavailable-hosted helper status badge as Last known', () => {
+  test('galaxy remote helpers card marks unavailable-hosted helper status badge as Last known', () => {
     const input: LiveInput = {
       machines: [
         { name: null, layout: 'ready' },
@@ -630,7 +630,7 @@ describe('Universe views call-site pins (Review 9 step 6)', () => {
     expect(collectText(row as RecordedNode)).toContain('Last known');
   });
 
-  test('X9 & X10: system planet card shows Last known for unavailable host, cleans non-request bold preview, and keeps blocked requests verbatim', () => {
+  test('system planet card shows Last known for unavailable host, cleans non-request bold preview, and keeps blocked requests verbatim', () => {
     const rawRequest = '**Approve** write to src/**/a.ts and src/**/b.ts?';
     const input: LiveInput = {
       machines: [
@@ -701,7 +701,7 @@ describe('Universe views call-site pins (Review 9 step 6)', () => {
     expect(collectText(ashCol as RecordedNode)).toContain('Last known');
   });
 
-  test('X11 & X12b: galaxy orbit dot and system wrapped-peer jump chip highlight blocked grandchildren via hasWaitingInSubtree', () => {
+  test('galaxy orbit dot and system wrapped-peer jump chip highlight blocked grandchildren via hasWaitingInSubtree', () => {
     const input: LiveInput = {
       machines: [{ name: null, layout: 'ready' }],
       spaces: [makeSpace({ id: 'sp-1', name: 'Alpha', machine: null, active: true })],
@@ -727,7 +727,7 @@ describe('Universe views call-site pins (Review 9 step 6)', () => {
     const snap = buildLiveSnapshot(input, NOW);
     const t = uiTokens();
 
-    // X11: Galaxy system card orbit dot has t.blocked border when a planet's grandchild moon is blocked
+    // Galaxy system card orbit dot has t.blocked border when a planet's grandchild moon is blocked
     const hasBorderColor = (node: RecordedNode, color: string): boolean =>
       lastCallArg(node, 'border_color') === color ||
       node.childNodes.some((c) => hasBorderColor(c, color));
@@ -738,7 +738,7 @@ describe('Universe views call-site pins (Review 9 step 6)', () => {
     expect(sysCard).not.toBeNull();
     expect(hasBorderColor(sysCard as RecordedNode, t.blocked ?? '')).toBe(true);
 
-    // X12b: Narrow system view wraps planets; the wrapped jump chip for the planet with a blocked grandchild gets t.blocked border
+    // Narrow system view wraps planets; the wrapped jump chip for the planet with a blocked grandchild gets t.blocked border
     // Put the waiting planet into the wrapped tail by making earlier planets directly blocked (higher sort priority)
     const wrappedInput: LiveInput = {
       machines: [{ name: null, layout: 'ready' }],
@@ -910,7 +910,7 @@ describe('Universe views call-site pins (Review 9 step 6)', () => {
     expect(collectText(pill as RecordedNode)).toContain('10 moons');
     expect(collectText(zoomRoot)).toContain('Direct moons (10)');
 
-    // 3. Survivor V2: System card at 650x535 (2 planets -> frameSize = 140, cap = 7) with 10 working
+    // 3. System card at 650x535 (2 planets -> frameSize = 140, cap = 7) with 10 working
     // direct moons keeps the selected moon (#10) among the 7 drawn orbital satellites.
     const cardTenTerminals: RawTerminal[] = [
       makeTerminal({ address: 't1', name: 'Lead', status: 'working', spaceLabel: 'sp-1' }),
@@ -960,7 +960,7 @@ describe('Universe views call-site pins (Review 9 step 6)', () => {
     expect(drawnCardSatIds).toContain(cardMoon10?.id ?? '');
   });
 
-  test('Polish P1 & P10: Galaxy system folder subline, System working directories, and Demo workstation dock hand full paths to text_ellipsis_start with full-path tooltips', () => {
+  test('Galaxy system folder subline, System working directories, and Demo workstation dock hand full paths to text_ellipsis_start with full-path tooltips', () => {
     const hasStartEllipsis = (node: RecordedNode): boolean =>
       node.calls.some((c) => c.method === 'text_ellipsis_start') &&
       node.calls.some((c) => c.method === 'overflow_hidden') &&
@@ -1084,7 +1084,7 @@ describe('Universe views call-site pins (Review 9 step 6)', () => {
     expect(wideWsCard?.tooltipText).toBe(winWorktree);
   });
 
-  test('Polish P7 & D2: mixed systems reserve aligned model-slot height (centering age on model-less cards), all-unknown systems stay compact, ownership keeps account line, and blank waiting cards read "No message reported"', () => {
+  test('mixed systems reserve aligned model-slot height (centering age on model-less cards), all-unknown systems stay compact, ownership keeps account line, and blank waiting cards read "No message reported"', () => {
     const mixedInput: LiveInput = {
       machines: [{ name: null, layout: 'ready' }],
       spaces: [makeSpace({ id: 'sp-1', name: 'Alpha', machine: null, active: true })],
@@ -1225,7 +1225,7 @@ describe('Universe views call-site pins (Review 9 step 6)', () => {
     expect(collectText(ownerRow as RecordedNode)).toEqual(['account unknown']);
   });
 
-  test('D1a: three-deep blocked grandchild marks system planet card, moon summary pill, direct moon satellite, and galaxy remote helper row; quiet planet with no moons stays unmarked', () => {
+  test('three-deep blocked grandchild marks system planet card, moon summary pill, direct moon satellite, and galaxy remote helper row; quiet planet with no moons stays unmarked', () => {
     const t = uiTokens();
     const sysInput: LiveInput = {
       machines: [
@@ -1292,7 +1292,7 @@ describe('Universe views call-site pins (Review 9 step 6)', () => {
     expect(lastCallArg(remoteRow as RecordedNode, 'border_color')).toBe(t.blocked);
   });
 
-  test('E4 pin: unavailable machine card dims its galaxy image (opacity 0.32 vs 1) and hides its working pill', () => {
+  test('unavailable machine card dims its galaxy image (opacity 0.32 vs 1) and hides its working pill', () => {
     const findFirstImage = (node: RecordedNode): RecordedNode | null => {
       if (node.kind === 'image') return node;
       for (const child of node.childNodes) {
@@ -1354,7 +1354,7 @@ describe('Universe views call-site pins (Review 9 step 6)', () => {
     expect(unavailableTexts).not.toContain('working');
   });
 
-  test('H3: planet visual features the nearest-level blocked helper first (BFS order [B, A1] and three-level [L2A2, L2B1, L3A1a])', () => {
+  test('planet visual features the nearest-level blocked helper first (BFS order [B, A1] and three-level [L2A2, L2B1, L3A1a])', () => {
     // 1. Two-level case: P -> [A (working), B (blocked)], A -> [A1 (blocked)] -> featured helper is B, not A1
     const twoLevelSnap = buildLiveSnapshot(
       {
@@ -1458,7 +1458,7 @@ describe('Universe views call-site pins (Review 9 step 6)', () => {
     expect(selectedFromThreeLevel).toEqual(['planet:t-a2']);
   });
 
-  test('H4 & H5: shuttle strip always writes "from -> to" for both directions, inline shuttle reverses arrow when pointing at peer, and galaxy machine cards size from canvasWidth', () => {
+  test('shuttle strip always writes "from -> to" for both directions, inline shuttle reverses arrow when pointing at peer, and galaxy machine cards size from canvasWidth', () => {
     const demoSnap = buildDemoSnapshot(NOW);
     const sys0 = demoSnap.systems[0];
     expect(sys0).toBeDefined();
@@ -1599,7 +1599,7 @@ describe('Universe views call-site pins (Review 9 step 6)', () => {
     expect(narrowW).toBeLessThan(wideW);
   });
 
-  test('H6 (S4): system planet columns map scanEmphasis levels to exact UI opacity values (1, 0.55, 0.5, 0.34)', () => {
+  test('system planet columns map scanEmphasis levels to exact UI opacity values (1, 0.55, 0.5, 0.34)', () => {
     const demoSnap = buildDemoSnapshot(NOW);
     const sys0 = demoSnap.systems[0];
     expect(sys0).toBeDefined();
@@ -1679,7 +1679,7 @@ describe('Universe views call-site pins (Review 9 step 6)', () => {
     ).toBe(0.55);
   });
 
-  test('H12 (A4): selected blocked and working moons keep their status ring inside an outer cyan selection rim at system and planet scale, and zoomed bodies show both without shifting', () => {
+  test('selected blocked and working moons keep their status ring inside an outer cyan selection rim at system and planet scale, and zoomed bodies show both without shifting', () => {
     const t = uiTokens();
     const snap = buildLiveSnapshot(
       {
@@ -1924,7 +1924,7 @@ describe('Universe views call-site pins (Review 9 step 6)', () => {
     );
   });
 
-  test('H12 (B1): mixed unavailable/live request marks explain the split on hover across Machine card, System row, and System card', () => {
+  test('mixed unavailable/live request marks explain the split on hover across Machine card, System row, and System card', () => {
     const snap = buildLiveSnapshot(
       {
         machines: [
@@ -1988,7 +1988,7 @@ describe('Universe views call-site pins (Review 9 step 6)', () => {
     expect(sysCardReq?.tooltipText).toBe(expectedTip);
   });
 
-  test('H12 (B14): empty system says "system" not "working group" and Demo dock says "Assigned card" and "Unknown"', async () => {
+  test('empty system says "system" not "working group" and Demo dock says "Assigned card" and "Unknown"', async () => {
     const { renderSystemDemoDock } = await importMod<{
       renderSystemDemoDock: (props: Record<string, unknown>) => RecordedNode;
     }>('views/demo/dock.ts');
@@ -2059,7 +2059,7 @@ describe('Universe views call-site pins (Review 9 step 6)', () => {
     expect(dockTexts).not.toContain('unknown');
   });
 
-  test('H13 (A5): error uses dashed orbit SVG at >=80px and × badge (solid rim + × below 80px), blocked keeps solid orbit + !, and failed parent keeps blocked-descendant ! count separate', async () => {
+  test('error uses dashed orbit SVG at >=80px and × badge (solid rim + × below 80px), blocked keeps solid orbit + !, and failed parent keeps blocked-descendant ! count separate', async () => {
     const { planetVisual } = await importMod<{
       planetVisual: (
         tokens: Record<string, string>,
@@ -2206,7 +2206,7 @@ describe('Universe views call-site pins (Review 9 step 6)', () => {
     expect(smallBadge).toBeDefined();
   });
 
-  test('H13b (item 5): failed moon with waiting descendants keeps × mark, preserves ancestor ! count, and names both in satellite tooltip and direct chip detail', () => {
+  test('failed moon with waiting descendants keeps × mark, preserves ancestor ! count, and names both in satellite tooltip and direct chip detail', () => {
     const t = uiTokens();
     const input: LiveInput = {
       machines: [{ name: null, layout: 'ready' }],

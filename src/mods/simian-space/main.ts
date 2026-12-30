@@ -8,7 +8,7 @@ import type {
   NativeElement,
   Task,
 } from 'gpui-kit';
-import { image, View } from 'gpui-kit';
+import { View } from 'gpui-kit';
 import { createSurfaceHandlers } from './handlers.ts';
 import {
   formatCacheNotice,
@@ -28,7 +28,6 @@ import { isChecking, isWindowVisible, readHerdrInput } from './io/herdr.ts';
 import type { ParsedModProps } from './io/props.ts';
 import { readModProps } from './io/props.ts';
 import { attentionAssistAction, bodyActions, externalUrlAction } from './model/actions.ts';
-import { ART } from './model/assets.ts';
 import { BURNDOWN_BLUEPRINT } from './model/blueprint.data.ts';
 import { buildDemoSnapshot } from './model/demo.ts';
 import type { FactoryLoadState } from './model/factory/load.ts';
@@ -85,18 +84,15 @@ import {
 import { activeFactory } from './model/select/selection.ts';
 import type { SnapshotIndex } from './model/select/snapshot-index.ts';
 import { indexSnapshot } from './model/select/snapshot-index.ts';
-import type { Body, Factory, LiveInput, SimianSpaceSnapshot } from './model/types.ts';
-import { uiTokens } from './ui/tokens.ts';
+import type { Body, Factory, LiveInput, SimianSpaceSnapshot, TopTab } from './model/types.ts';
+import { type UiTokens, uiTokens } from './ui/tokens.ts';
 import { renderAgentsTab } from './views/agents/index.ts';
 import { renderEventsTab } from './views/events/index.ts';
 import { renderFactoryCanvas } from './views/factory/index.ts';
 import type { FactoryConfigControls } from './views/factory/layout.ts';
 import { renderInspector } from './views/inspector/index.ts';
-import { renderActionNoticeBar, renderBottomBar } from './views/shell/bottom-bar.ts';
-import { computeCanvasBudget, computeSkyCover, workspaceLayout } from './views/shell/layout.ts';
-import { renderFocusHintBar } from './views/shell/parts/focus-hint-bar.ts';
-import { renderLeftRail } from './views/shell/rail.ts';
-import { renderTopBar } from './views/shell/top-bar.ts';
+import { renderWorkspaceShell } from './views/shell/index.ts';
+import { computeCanvasBudget } from './views/shell/layout.ts';
 import { renderUniverseCanvas } from './views/universe/index.ts';
 
 const DOUBLE_CLICK_MS = 350;
@@ -638,9 +634,9 @@ export default class SimianSpace extends View {
   }
 
   /**
-   * Detects focus gain and focus loss on the root handle (W3) since `gpui-kit`
+   * Detects focus gain and focus loss on the root handle since `gpui-kit`
    * declares no `on_focus`/`on_blur` listener on `FocusHandle` or `View`.
-   * - On loss: clears held-key gate (W2) and hides mark/hint while retaining active IDs.
+   * - On loss: clears held-key gate and hides focus mark and hint while retaining active IDs.
    * - On keyboard gain (not preceded by mouse-down): enters keyboard mode on the active tab or retained ID.
    */
   private syncFocusOwnership(cx: Context): boolean {
@@ -938,28 +934,225 @@ export default class SimianSpace extends View {
     return summary;
   }
 
+  private syncFocusForRender(focusPath: FocusPath, defaultTab: TopTab): void {
+    const rootFocused = this.ownsKeyboardFocus();
+    if (rootFocused !== this.lastRootFocused) {
+      this.lastRootFocused = rootFocused;
+      if (!rootFocused) {
+        this.pointerFocused = false;
+        this.heldActivationKeys.clear();
+        if (this.focus.visible) {
+          this.focus = { ...this.focus, visible: false, hintDismissedFor: null };
+        }
+      } else if (this.pointerFocused) {
+        this.pointerFocused = false;
+      } else if (!this.focus.visible) {
+        this.focus = reduceFocus(
+          this.focus,
+          { type: 'enter-keyboard', defaultTab },
+          focusPath,
+        ).state;
+      }
+    }
+    this.focus = reconcileFocus(this.focus, focusPath);
+  }
+
+  private renderCanvasZone(params: {
+    t: UiTokens;
+    snapshot: SimianSpaceSnapshot;
+    index: SnapshotIndex;
+    currentFactory: Factory | null;
+    loader: ReturnType<FactoryLoader['snapshot']>;
+    expandedSet: ReadonlySet<string>;
+    modePresentation: ReturnType<typeof shellModePresentation>;
+    eventsPresentation: ReturnType<typeof eventsModePresentation>;
+    focusedAgentId: string | null;
+    canvasWidth: number;
+    canvasHeight: number;
+  }): NativeElement {
+    const {
+      t,
+      snapshot,
+      index,
+      currentFactory,
+      loader,
+      expandedSet,
+      modePresentation,
+      eventsPresentation,
+      focusedAgentId,
+      canvasWidth,
+      canvasHeight,
+    } = params;
+    const cam = cameraFields(this.nav.camera);
+
+    if (cam.tab === 'universe') {
+      return renderUniverseCanvas({
+        canvasWidth,
+        canvasHeight,
+        expandedLists: expandedSet,
+        t,
+        snapshot,
+        index,
+        scale: cam.scale,
+        scan: this.nav.scan,
+        machineId: cam.machineId,
+        systemId: cam.systemId,
+        planetId: cam.planetId,
+        selection: this.nav.selection,
+        reducedMotion: this.nav.reducedMotion,
+        preferDirectoriesWhenEmpty: modePresentation.preferDirectoriesWhenEmpty,
+        nowMs: this.nowMs,
+        handlers: this.handlers.universe,
+      });
+    }
+
+    if (cam.tab === 'factories') {
+      const collapsedPhases = collapsedPhasesFor(this.nav, currentFactory);
+      const factoryLoadState: FactoryLoadState = this.nav.demoMode
+        ? currentFactory !== null
+          ? {
+              kind: 'ready',
+              current: {
+                factory: currentFactory,
+                fetchedAtMs: currentFactory.refreshedAtMs,
+              },
+            }
+          : { kind: 'never-loaded' }
+        : loader.loadState;
+      const boardFactory: Factory | null =
+        factoryLoadState.kind === 'ready' || factoryLoadState.kind === 'stale'
+          ? factoryLoadState.current.factory
+          : factoryLoadState.kind === 'loading'
+            ? (factoryLoadState.previous?.factory ?? null)
+            : null;
+      const boardFamily = this.resolveFamily(boardFactory, this.nav.familyKey);
+      const boardConfigControls: FactoryConfigControls | null =
+        !this.nav.demoMode && this.boardUrlInput !== null
+          ? {
+              configuredUrl: loader.boardConfig?.url ?? null,
+              configuredMachine: loader.boardConfig?.machine ?? null,
+              editing: loader.editingConfig,
+              canCancel: loader.boardConfig !== null,
+              urlDraft: loader.urlDraft,
+              urlInput: this.boardUrlInput,
+              machineDraft: loader.machineDraft,
+              availableMachines: snapshot.machines
+                .map((m) => m.machineKey)
+                .filter((k): k is string => k !== null && k.length > 0),
+              savingOrLoading: loader.savingOrLoading,
+            }
+          : null;
+
+      return renderFactoryCanvas({
+        t,
+        loadState: factoryLoadState,
+        configNotice: this.nav.demoMode ? null : loader.configNotice,
+        cacheNotice: this.nav.demoMode ? null : loader.cacheNotice,
+        boardConfigControls,
+        index,
+        selection: this.nav.selection,
+        collapsedPhases,
+        focusedPhaseId: this.nav.focusedPhaseId,
+        narrowBranch: this.nav.narrowFactoryBranch,
+        family: boardFamily,
+        canvasWidth,
+        canvasHeight,
+        scrollHandle: this.factoryScrollHandle,
+        nowMs: this.nowMs,
+        handlers: this.handlers.factory,
+      });
+    }
+
+    if (cam.tab === 'agents') {
+      return renderAgentsTab({
+        t,
+        index,
+        selection: this.nav.selection,
+        focusedBodyId: focusedAgentId,
+        scrollHandle: this.agentsScrollHandle,
+        nowMs: this.nowMs,
+        handlers: this.handlers.secondary,
+        canvasWidth,
+        canvasHeight,
+      });
+    }
+
+    return renderEventsTab({
+      t,
+      index,
+      selection: this.nav.selection,
+      filterKind: this.nav.eventFilter,
+      presentation: eventsPresentation,
+      nowMs: this.nowMs,
+      handlers: this.handlers.secondary,
+      canvasWidth,
+      canvasHeight,
+    });
+  }
+
+  private renderInspectorZone(params: {
+    t: UiTokens;
+    snapshot: SimianSpaceSnapshot;
+    index: SnapshotIndex;
+    expandedSet: ReadonlySet<string>;
+    eventsPresentation: ReturnType<typeof eventsModePresentation>;
+    canvasHeight: number;
+  }): NativeElement | null {
+    if (this.laneSearchInput === null) return null;
+    const { t, snapshot, index, expandedSet, eventsPresentation, canvasHeight } = params;
+    const cam = cameraFields(this.nav.camera);
+    const isReplay = this.isReplaying();
+    const isZoomedPlanet =
+      cam.scale === 'planet' &&
+      this.nav.selection.kind === 'body' &&
+      this.nav.selection.bodyId === cam.planetId;
+    const inspectorFactory: Factory | null =
+      this.nav.selection.kind === 'station' || this.nav.selection.kind === 'unclassified'
+        ? (index.factoryById.get(this.nav.selection.factoryId) ?? null)
+        : null;
+    const inspectorFamily = this.resolveFamily(inspectorFactory, this.nav.familyKey);
+
+    return renderInspector({
+      t,
+      snapshot,
+      index,
+      selection: this.nav.selection,
+      bodyActionsFor: (body: Body) => bodyActions(body, snapshot.mode, isReplay),
+      attentionAssistFor: (bodyPresent: boolean) =>
+        attentionAssistAction(bodyPresent, snapshot.mode, isReplay),
+      externalUrlActionFor: (url: string | null) => externalUrlAction(url, snapshot.mode, isReplay),
+      eventsPresentation,
+      isZoomed: isZoomedPlanet,
+      nowMs: this.nowMs,
+      canvasHeight,
+      expandedLists: expandedSet,
+      laneFilter: this.nav.laneFilter,
+      laneSearchInput: this.laneSearchInput,
+      stationExitStart: this.nav.stationExitStart,
+      inspectorScrollHandle: this.inspectorScrollHandle,
+      laneScrollHandle: this.laneScrollHandle,
+      familyKey: this.nav.familyKey,
+      family: inspectorFamily,
+      handlers: this.handlers.inspector,
+    });
+  }
+
   override render(): NativeElement {
     const t = uiTokens();
     const loader = this.factoryLoader.snapshot();
     const { snapshot, index } = this.currentData();
     const cam = cameraFields(this.nav.camera);
     const currentFactory = activeFactory(snapshot, index, cam.factoryId);
-    const collapsedPhases = collapsedPhasesFor(this.nav, currentFactory);
     const expandedSet: ReadonlySet<string> = new Set(this.nav.expandedLists);
-
-    const isReplay = this.isReplaying();
-    const { hasUnknownStatus } = index;
     const modePresentation = shellModePresentation(snapshot.mode);
-    const eventsPresentation = eventsModePresentation(snapshot.mode, { hasUnknownStatus });
-    const bodyActionsFor = (body: Body) => bodyActions(body, snapshot.mode, isReplay);
-    const attentionAssistFor = (bodyPresent: boolean) =>
-      attentionAssistAction(bodyPresent, snapshot.mode, isReplay);
-    const externalUrlActionFor = (url: string | null) =>
-      externalUrlAction(url, snapshot.mode, isReplay);
+    const eventsPresentation = eventsModePresentation(snapshot.mode, {
+      hasUnknownStatus: index.hasUnknownStatus,
+    });
     const inspectorOpen = this.nav.selection.kind !== 'none';
     const budget = computeCanvasBudget(this.viewportWidth, this.viewportHeight, inspectorOpen);
     const { narrowWindow, canvasWidth, canvasHeight } = budget;
-    const sky = computeSkyCover(this.viewportWidth, this.viewportHeight);
+    const factoryBoardConfigured =
+      this.nav.demoMode || loader.boardConfig !== null || currentFactory !== null;
 
     const focusPath = buildFocusPath({
       snapshot,
@@ -975,8 +1168,7 @@ export default class SimianSpace extends View {
       isOverlay: this.modProps.overlay !== null,
       narrowWindow,
       inspectorOpen,
-      factoryBoardConfigured:
-        this.nav.demoMode || loader.boardConfig !== null || currentFactory !== null,
+      factoryBoardConfigured,
       replayEventId: this.nav.replayEventId,
       actionNotice: this.actionNotice,
       modePresentation,
@@ -984,26 +1176,8 @@ export default class SimianSpace extends View {
       canvasWidth,
       canvasHeight,
     });
-    const rootFocused = this.ownsKeyboardFocus();
-    if (rootFocused !== this.lastRootFocused) {
-      this.lastRootFocused = rootFocused;
-      if (!rootFocused) {
-        this.pointerFocused = false;
-        this.heldActivationKeys.clear();
-        if (this.focus.visible) {
-          this.focus = { ...this.focus, visible: false, hintDismissedFor: null };
-        }
-      } else if (this.pointerFocused) {
-        this.pointerFocused = false;
-      } else if (!this.focus.visible) {
-        this.focus = reduceFocus(
-          this.focus,
-          { type: 'enter-keyboard', defaultTab: cam.tab },
-          focusPath,
-        ).state;
-      }
-    }
-    this.focus = reconcileFocus(this.focus, focusPath);
+    this.syncFocusForRender(focusPath, cam.tab);
+
     const focusedMemberId = this.focus.visible ? this.focus.activeMemberId : null;
     const focusedAgentId =
       this.focus.visible && this.focus.activeStopId === 'canvas:agents-roster'
@@ -1026,8 +1200,7 @@ export default class SimianSpace extends View {
       isOverlay: this.modProps.overlay !== null,
       narrowWindow,
       inspectorOpen,
-      factoryBoardConfigured:
-        this.nav.demoMode || loader.boardConfig !== null || currentFactory !== null,
+      factoryBoardConfigured,
       replayEventId: this.nav.replayEventId,
       reducedMotion: this.nav.reducedMotion,
       modePresentation,
@@ -1036,166 +1209,42 @@ export default class SimianSpace extends View {
       handlers: this.handlers.shell,
     };
 
-    const isZoomedPlanet =
-      cam.scale === 'planet' &&
-      this.nav.selection.kind === 'body' &&
-      this.nav.selection.bodyId === cam.planetId;
-
-    const factoryLoadState: FactoryLoadState = this.nav.demoMode
-      ? currentFactory !== null
-        ? {
-            kind: 'ready',
-            current: {
-              factory: currentFactory,
-              fetchedAtMs: currentFactory.refreshedAtMs,
-            },
-          }
-        : { kind: 'never-loaded' }
-      : loader.loadState;
-
-    const boardFactory: Factory | null =
-      factoryLoadState.kind === 'ready' || factoryLoadState.kind === 'stale'
-        ? factoryLoadState.current.factory
-        : factoryLoadState.kind === 'loading'
-          ? (factoryLoadState.previous?.factory ?? null)
-          : null;
-    const boardFamily =
-      cam.tab === 'factories' ? this.resolveFamily(boardFactory, this.nav.familyKey) : null;
-
-    const inspectorFactory: Factory | null =
-      this.nav.selection.kind === 'station' || this.nav.selection.kind === 'unclassified'
-        ? (index.factoryById.get(this.nav.selection.factoryId) ?? null)
-        : null;
-    const inspectorFamily = this.resolveFamily(inspectorFactory, this.nav.familyKey);
-
-    const mainCanvas: NativeElement =
-      cam.tab === 'universe'
-        ? renderUniverseCanvas({
-            canvasWidth,
-            canvasHeight,
-            expandedLists: expandedSet,
-            t,
-            snapshot,
-            index,
-            scale: cam.scale,
-            scan: this.nav.scan,
-            machineId: cam.machineId,
-            systemId: cam.systemId,
-            planetId: cam.planetId,
-            selection: this.nav.selection,
-            reducedMotion: this.nav.reducedMotion,
-            preferDirectoriesWhenEmpty: modePresentation.preferDirectoriesWhenEmpty,
-            nowMs: this.nowMs,
-            handlers: this.handlers.universe,
-          })
-        : cam.tab === 'factories'
-          ? renderFactoryCanvas({
-              t,
-              loadState: factoryLoadState,
-              configNotice: this.nav.demoMode ? null : loader.configNotice,
-              cacheNotice: this.nav.demoMode ? null : loader.cacheNotice,
-              boardConfigControls:
-                !this.nav.demoMode && this.boardUrlInput !== null
-                  ? ({
-                      configuredUrl: loader.boardConfig?.url ?? null,
-                      configuredMachine: loader.boardConfig?.machine ?? null,
-                      editing: loader.editingConfig,
-                      canCancel: loader.boardConfig !== null,
-                      urlDraft: loader.urlDraft,
-                      urlInput: this.boardUrlInput,
-                      machineDraft: loader.machineDraft,
-                      availableMachines: snapshot.machines
-                        .map((m) => m.machineKey)
-                        .filter((k): k is string => k !== null && k.length > 0),
-                      savingOrLoading: loader.savingOrLoading,
-                    } satisfies FactoryConfigControls)
-                  : null,
-              index,
-              selection: this.nav.selection,
-              collapsedPhases,
-              focusedPhaseId: this.nav.focusedPhaseId,
-              narrowBranch: this.nav.narrowFactoryBranch,
-              family: boardFamily,
-              canvasWidth,
-              canvasHeight,
-              scrollHandle: this.factoryScrollHandle,
-              nowMs: this.nowMs,
-              handlers: this.handlers.factory,
-            })
-          : cam.tab === 'agents'
-            ? renderAgentsTab({
-                t,
-                index,
-                selection: this.nav.selection,
-                focusedBodyId: focusedAgentId,
-                scrollHandle: this.agentsScrollHandle,
-                nowMs: this.nowMs,
-                handlers: this.handlers.secondary,
-                canvasWidth,
-                canvasHeight,
-              })
-            : renderEventsTab({
-                t,
-                index,
-                selection: this.nav.selection,
-                filterKind: this.nav.eventFilter,
-                presentation: eventsPresentation,
-                nowMs: this.nowMs,
-                handlers: this.handlers.secondary,
-                canvasWidth,
-                canvasHeight,
-              });
-
-    const inspector =
-      this.laneSearchInput !== null
-        ? renderInspector({
-            t,
-            snapshot,
-            index,
-            selection: this.nav.selection,
-            bodyActionsFor,
-            attentionAssistFor,
-            externalUrlActionFor,
-            eventsPresentation,
-            isZoomed: isZoomedPlanet,
-            nowMs: this.nowMs,
-            canvasHeight,
-            expandedLists: expandedSet,
-            laneFilter: this.nav.laneFilter,
-            laneSearchInput: this.laneSearchInput,
-            stationExitStart: this.nav.stationExitStart,
-            inspectorScrollHandle: this.inspectorScrollHandle,
-            laneScrollHandle: this.laneScrollHandle,
-            familyKey: this.nav.familyKey,
-            family: inspectorFamily,
-            handlers: this.handlers.inspector,
-          })
-        : null;
-
-    return workspaceLayout({
+    const canvasZone = this.renderCanvasZone({
       t,
-      narrowWindow,
-      skyZone: image(ART.sky).absolute().left(sky.left).top(sky.top).w(sky.width).h(sky.height),
-      topBarZone: renderTopBar(shellProps),
-      railZone: renderLeftRail(shellProps),
-      canvasZone: mainCanvas,
-      inspectorZone: inspector,
-      actionNoticeZone:
-        this.actionNotice !== null
-          ? renderActionNoticeBar(
-              t,
-              this.actionNotice,
-              (cx) => {
-                this.activateFocusTarget({ kind: 'notice-dismiss' }, 'pointer', cx, {
-                  stopId: 'shell:notice',
-                  memberId: 'action-notice-dismiss',
-                });
-              },
-              focusedMemberId === 'action-notice-dismiss',
-            )
-          : null,
-      focusHintZone: focusHintText !== null ? renderFocusHintBar(t, focusHintText) : null,
-      bottomBarZone: renderBottomBar(shellProps),
+      snapshot,
+      index,
+      currentFactory,
+      loader,
+      expandedSet,
+      modePresentation,
+      eventsPresentation,
+      focusedAgentId,
+      canvasWidth,
+      canvasHeight,
+    });
+    const inspectorZone = this.renderInspectorZone({
+      t,
+      snapshot,
+      index,
+      expandedSet,
+      eventsPresentation,
+      canvasHeight,
+    });
+
+    return renderWorkspaceShell({
+      shellProps,
+      viewportWidth: this.viewportWidth,
+      viewportHeight: this.viewportHeight,
+      canvasZone,
+      inspectorZone,
+      actionNotice: this.actionNotice,
+      onDismissActionNotice: (cx) => {
+        this.activateFocusTarget({ kind: 'notice-dismiss' }, 'pointer', cx, {
+          stopId: 'shell:notice',
+          memberId: 'action-notice-dismiss',
+        });
+      },
+      focusHintText,
       onInspectorMouseDown: (e, cx) => this.handleRootMouseDown(e, cx),
     })
       .id('simian-space-root')
