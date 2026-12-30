@@ -669,9 +669,9 @@ export const DEBUG_BUDGETS: readonly BudgetRow[] = [
     name: 'Debug screen: Bodies & Not Reported (1280px)',
     scene:
       'Debug screen controls, computed-pixel bodies at 16/32/96/256px, and 5-card Not reported row',
-    measuredElements: 159,
+    measuredElements: 160,
     ceilingElements: 175,
-    measuredHostCalls: 1240,
+    measuredHostCalls: 1244,
     ceilingHostCalls: 1523,
     virtualViewport: null,
     render: () =>
@@ -696,9 +696,9 @@ export const DEBUG_BUDGETS: readonly BudgetRow[] = [
     name: 'Debug screen: Motion & Orbits (6 moons, 1280px)',
     scene:
       'Debug screen with occluded orbital ring, 6 distinct generated moons, and 3-way token-rate legend',
-    measuredElements: 134,
+    measuredElements: 135,
     ceilingElements: 148,
-    measuredHostCalls: 1155,
+    measuredHostCalls: 1181,
     ceilingHostCalls: 1429,
     virtualViewport: null,
     render: () =>
@@ -723,9 +723,9 @@ export const DEBUG_BUDGETS: readonly BudgetRow[] = [
   {
     name: 'Debug screen: Stress 20 bodies (1280px)',
     scene: 'Debug screen stress benchmark with 20 computed-pixel bodies and timings table',
-    measuredElements: 168,
+    measuredElements: 169,
     ceilingElements: 185,
-    measuredHostCalls: 1241,
+    measuredHostCalls: 1246,
     ceilingHostCalls: 1542,
     virtualViewport: null,
     render: () =>

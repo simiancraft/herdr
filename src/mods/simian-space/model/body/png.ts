@@ -20,29 +20,6 @@ const CRC_TABLE = (() => {
   return table;
 })();
 
-function crc32(bytes: Uint8Array): number {
-  let c = 0xffffffff;
-  for (let i = 0; i < bytes.length; i += 1) {
-    const byte = bytes[i] ?? 0;
-    const entry = CRC_TABLE[(c ^ byte) & 0xff] ?? 0;
-    c = (c >>> 8) ^ entry;
-  }
-  return (c ^ 0xffffffff) >>> 0;
-}
-
-function makeChunk(type: string, data: Uint8Array): Uint8Array {
-  const chunk = new Uint8Array(12 + data.length);
-  const view = new DataView(chunk.buffer);
-  view.setUint32(0, data.length, false);
-  for (let i = 0; i < 4; i += 1) {
-    chunk[4 + i] = type.charCodeAt(i);
-  }
-  chunk.set(data, 8);
-  const crc = crc32(chunk.subarray(4, 8 + data.length));
-  view.setUint32(8 + data.length, crc, false);
-  return chunk;
-}
-
 /** Encodes a packed RGBA pixel buffer (`width * height * 4` bytes) into a valid PNG byte array. */
 export function encodeRgbaPng(width: number, height: number, rgba: Uint8Array): Uint8Array {
   if (width <= 0 || height <= 0 || rgba.length !== width * height * 4) {
@@ -88,4 +65,27 @@ export function encodeRgbaPng(width: number, height: number, rgba: Uint8Array): 
     offset += part.length;
   }
   return out;
+}
+
+function crc32(bytes: Uint8Array): number {
+  let c = 0xffffffff;
+  for (let i = 0; i < bytes.length; i += 1) {
+    const byte = bytes[i] ?? 0;
+    const entry = CRC_TABLE[(c ^ byte) & 0xff] ?? 0;
+    c = (c >>> 8) ^ entry;
+  }
+  return (c ^ 0xffffffff) >>> 0;
+}
+
+function makeChunk(type: string, data: Uint8Array): Uint8Array {
+  const chunk = new Uint8Array(12 + data.length);
+  const view = new DataView(chunk.buffer);
+  view.setUint32(0, data.length, false);
+  for (let i = 0; i < 4; i += 1) {
+    chunk[4 + i] = type.charCodeAt(i);
+  }
+  chunk.set(data, 8);
+  const crc = crc32(chunk.subarray(4, 8 + data.length));
+  view.setUint32(8 + data.length, crc, false);
+  return chunk;
 }

@@ -29,44 +29,6 @@ export interface GeneratedBodyOptions {
   readonly id?: string;
 }
 
-function buildNotReportedOverlays(
-  t: UiTokens,
-  slot: number,
-  diameter: number,
-  spec: GeneratedBodySpec,
-): NativeElement[] {
-  const overlays: NativeElement[] = [];
-  const paint = globalThis.window.paint_path.bind(globalThis.window);
-  const cx = slot * 0.5;
-  const cy = slot * 0.5;
-  const r = diameter * SPHERE_RADIUS_FRAC;
-
-  if (spec.contextShare === null) {
-    const dash = Math.max(2, Math.round(r * 0.2));
-    const eqPath = PathBuilder.stroke(Math.max(1.2, r * 0.055))
-      .dash_array([dash, dash * 0.8])
-      .move_to(cx - r * 0.92, cy)
-      .arc_to(r * 0.92, r * 0.34, 0, false, false, cx + r * 0.92, cy)
-      .build();
-    overlays.push(paint(eqPath, t.blocked).absolute().inset_0().opacity(OPACITY.ringFront));
-  }
-
-  if (spec.modelSize === null) {
-    const dash = Math.max(2, Math.round(r * 0.16));
-    const caliperR = r * 1.12;
-    const caliper = PathBuilder.stroke(Math.max(1, r * 0.04))
-      .dash_array([dash, dash * 0.9])
-      .move_to(cx - caliperR, cy)
-      .arc_to(caliperR, caliperR, 0, true, true, cx + caliperR, cy)
-      .arc_to(caliperR, caliperR, 0, true, true, cx - caliperR, cy)
-      .close()
-      .build();
-    overlays.push(paint(caliper, t.textDim).absolute().inset_0().opacity(OPACITY.caliperCue));
-  }
-
-  return overlays;
-}
-
 /** Renders a runtime-generated planet or moon from computed-pixel PNG layers. */
 export function generatedBody(
   t: UiTokens,
@@ -147,4 +109,42 @@ export function generatedBody(
     .w(slot)
     .h(slot)
     .children(layers);
+}
+
+function buildNotReportedOverlays(
+  t: UiTokens,
+  slot: number,
+  diameter: number,
+  spec: GeneratedBodySpec,
+): NativeElement[] {
+  const overlays: NativeElement[] = [];
+  const paint = globalThis.window.paint_path.bind(globalThis.window);
+  const cx = slot * 0.5;
+  const cy = slot * 0.5;
+  const r = diameter * SPHERE_RADIUS_FRAC;
+
+  if (spec.contextShare === null) {
+    const dash = Math.max(2, Math.round(r * 0.2));
+    const eqPath = PathBuilder.stroke(Math.max(1.2, r * 0.055))
+      .dash_array([dash, dash * 0.8])
+      .move_to(cx - r * 0.92, cy)
+      .arc_to(r * 0.92, r * 0.34, 0, false, false, cx + r * 0.92, cy)
+      .build();
+    overlays.push(paint(eqPath, t.blocked).absolute().inset_0().opacity(OPACITY.ringFront));
+  }
+
+  if (spec.modelSize === null) {
+    const dash = Math.max(2, Math.round(r * 0.16));
+    const caliperR = r * 1.12;
+    const caliper = PathBuilder.stroke(Math.max(1, r * 0.04))
+      .dash_array([dash, dash * 0.9])
+      .move_to(cx - caliperR, cy)
+      .arc_to(caliperR, caliperR, 0, true, true, cx + caliperR, cy)
+      .arc_to(caliperR, caliperR, 0, true, true, cx - caliperR, cy)
+      .close()
+      .build();
+    overlays.push(paint(caliper, t.textDim).absolute().inset_0().opacity(OPACITY.caliperCue));
+  }
+
+  return overlays;
 }

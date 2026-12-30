@@ -23,7 +23,7 @@ export type PanelTone =
   | 'paused';
 
 export type PanelPadding = 'none' | 'xs' | 'sm' | 'md' | 'lg' | 'xl';
-export type PanelGap = 'none' | 'xs' | 'sm' | 'md' | 'lg';
+export type PanelGap = 'none' | 'xs' | 'sm' | 'compact' | 'md' | 'lg';
 
 export interface PanelOptions {
   id?: string | undefined;
@@ -35,6 +35,7 @@ export interface PanelOptions {
   height?: number | undefined;
   flexNone?: boolean | undefined;
   padding?: PanelPadding | undefined;
+  paddingRight?: number | undefined;
   gap?: PanelGap | undefined;
   dimmed?: boolean | undefined;
   tooltip?: string | undefined;
@@ -78,6 +79,9 @@ export function panel(t: UiTokens, options: PanelOptions): NativeElement {
   const paddingPx = PANEL_PADDING_PX[padding];
   if (paddingPx > SPACE.s0) {
     el = el.p(paddingPx);
+  }
+  if (options.paddingRight !== undefined) {
+    el = el.pr(options.paddingRight);
   }
 
   const gapPx = PANEL_GAP_PX[gap];
@@ -181,6 +185,7 @@ const PANEL_GAP_PX: Record<PanelGap, number> = {
   none: SPACE.s0,
   xs: SPACE.s4,
   sm: SPACE.s6,
+  compact: SPACE.s8,
   md: SPACE.s10,
   lg: SPACE.s14,
 };

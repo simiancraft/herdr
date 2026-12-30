@@ -25,7 +25,8 @@ export type CardTone =
   | 'paused';
 
 export type CardPadding = 'none' | 'xs' | 'sm' | 'compact' | 'tight' | 'inset' | 'md' | 'lg';
-export type CardGap = 'none' | 'xs' | 'sm' | 'snug' | 'compact' | 'md' | 'lg';
+export type CardGap = 'none' | 'tiny' | 'xs' | 'tight' | 'sm' | 'snug' | 'compact' | 'md' | 'lg';
+export type CardAlign = 'stretch' | 'center';
 
 export interface CardOptions {
   id?: string | undefined;
@@ -34,7 +35,9 @@ export interface CardOptions {
   tone?: CardTone | undefined;
   accentBar?: boolean | undefined;
   height?: number | undefined;
+  minWidth?: number | undefined;
   fullWidth?: boolean | undefined;
+  align?: CardAlign | undefined;
   padding?: CardPadding | undefined;
   gap?: CardGap | undefined;
   selected?: boolean | undefined;
@@ -277,7 +280,9 @@ const CARD_PADDING_PX: Record<CardPadding, number> = {
 
 const CARD_GAP_PX: Record<CardGap, number> = {
   none: SPACE.s0,
+  tiny: SPACE.s3,
   xs: SPACE.s4,
+  tight: SPACE.s5,
   sm: SPACE.s6,
   snug: SPACE.s7,
   compact: SPACE.s8,
@@ -315,6 +320,12 @@ function buildStackShell(
   }
   if (fullWidth) {
     el = el.w_full();
+  }
+  if (options.minWidth !== undefined) {
+    el = el.min_w(options.minWidth);
+  }
+  if (options.align === 'center') {
+    el = el.items_center();
   }
   if (options.surface === 'tray') {
     if (bgColor !== null) {
@@ -357,6 +368,12 @@ function buildRowShell(
   }
   if (fullWidth) {
     el = el.w_full();
+  }
+  if (options.minWidth !== undefined) {
+    el = el.min_w(options.minWidth);
+  }
+  if (options.align === 'center') {
+    el = el.items_center();
   }
   if (options.height !== undefined) {
     el = el.h(options.height).flex_none();

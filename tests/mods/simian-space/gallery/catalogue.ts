@@ -112,6 +112,9 @@ const { separator } = (await import(
     options?: { orientation?: 'horizontal' | 'vertical'; tone?: 'hairline' | 'strong' },
   ) => RecordedNode;
 };
+const { numericStepper } = (await import(
+  '../../../../src/mods/simian-space/ui/stepper.ts'
+)) as unknown as { numericStepper: TokenFn };
 const { tabTrigger } = (await import(
   '../../../../src/mods/simian-space/ui/tab-trigger.ts'
 )) as unknown as { tabTrigger: TokenFn };
@@ -1189,6 +1192,74 @@ export const PRIMITIVE_GALLERY: readonly PrimitiveGalleryEntry[] = [
       {
         label: 'vertical hairline',
         render: (tokens) => separator(tokens, { orientation: 'vertical', tone: 'hairline' }),
+      },
+    ],
+  },
+  {
+    file: 'ui/stepper.ts',
+    tier: 'ui',
+    name: 'numericStepper',
+    variants: [
+      {
+        label: 'small neutral',
+        render: (tokens) =>
+          numericStepper(tokens, {
+            id: 'gal-stepper-sm',
+            decId: 'gal-stepper-sm-dec',
+            incId: 'gal-stepper-sm-inc',
+            valueLabel: '#42',
+            decrementLabel: '-1',
+            incrementLabel: '+1',
+            size: 'sm',
+            tone: 'neutral',
+            onDecrement: noop,
+            onIncrement: noop,
+          }),
+      },
+      {
+        label: 'medium cyan',
+        render: (tokens) =>
+          numericStepper(tokens, {
+            id: 'gal-stepper-md',
+            valueLabel: '6 moons',
+            size: 'md',
+            tone: 'cyan',
+            onDecrement: noop,
+            onIncrement: noop,
+          }),
+      },
+      {
+        label: 'at lower bound',
+        render: (tokens) =>
+          numericStepper(tokens, {
+            id: 'gal-stepper-min',
+            valueLabel: '0',
+            canDecrement: false,
+            onDecrement: noop,
+            onIncrement: noop,
+          }),
+      },
+      {
+        label: 'disabled',
+        render: (tokens) =>
+          numericStepper(tokens, {
+            id: 'gal-stepper-disabled',
+            valueLabel: '#42',
+            disabled: true,
+            onDecrement: noop,
+            onIncrement: noop,
+          }),
+      },
+      {
+        label: 'focused increment',
+        render: (tokens) =>
+          numericStepper(tokens, {
+            id: 'gal-stepper-focused',
+            valueLabel: '#42',
+            focusedTarget: 'increment',
+            onDecrement: noop,
+            onIncrement: noop,
+          }),
       },
     ],
   },

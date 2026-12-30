@@ -1,16 +1,18 @@
 import { describe, expect, test } from 'bun:test';
+import { sampleBiome } from '../../../../../src/mods/simian-space/model/body/biome-sample.ts';
 import {
   generatePixelBodyPngs,
-  renderRingsRgba,
-  renderSphereCloudsRgba,
-  renderSphereSurfaceRgba,
+  generatePixelBodyPngsAsync,
 } from '../../../../../src/mods/simian-space/model/body/pixels.ts';
+import { renderRingsRgba } from '../../../../../src/mods/simian-space/model/body/planetary-rings.ts';
 import { encodeRgbaPng } from '../../../../../src/mods/simian-space/model/body/png.ts';
 import {
   GENERATED_BIOMES,
   RING_WIDTH_FRAC,
   SPHERE_RADIUS_FRAC,
 } from '../../../../../src/mods/simian-space/model/body/spec.ts';
+import { renderSphereCloudsRgba } from '../../../../../src/mods/simian-space/model/body/sphere-clouds.ts';
+import { renderSphereSurfaceRgba } from '../../../../../src/mods/simian-space/model/body/sphere-surface.ts';
 
 function lumaAt(rgba: Uint8Array, size: number, x: number, y: number): number {
   const idx = (y * size + x) * 4;
@@ -28,6 +30,20 @@ describe('computed-pixel PNG encoder and ray-sphere shader', () => {
     expect(png[24]).toBe(8);
     expect(png[25]).toBe(6);
     expect(() => encodeRgbaPng(4, 4, new Uint8Array(12))).toThrow();
+  });
+
+  test('sampleBiome returns bounded RGB channels and specular masks for every biome', () => {
+    for (const biome of GENERATED_BIOMES) {
+      const sample = sampleBiome(biome, 0.25, -0.15, 0.95, 42, 3);
+      expect(sample.r).toBeGreaterThanOrEqual(0);
+      expect(sample.r).toBeLessThanOrEqual(255);
+      expect(sample.g).toBeGreaterThanOrEqual(0);
+      expect(sample.g).toBeLessThanOrEqual(255);
+      expect(sample.b).toBeGreaterThanOrEqual(0);
+      expect(sample.b).toBeLessThanOrEqual(255);
+      expect(sample.specularMask).toBeGreaterThanOrEqual(0);
+      expect(sample.specularMask).toBeLessThanOrEqual(1);
+    }
   });
 
   test('every biome lights the upper-left limb brighter than the lower-right night side', () => {
@@ -75,5 +91,27 @@ describe('computed-pixel PNG encoder and ray-sphere shader', () => {
     expect(packed.ringBackPng).not.toBeNull();
     expect(packed.ringFrontPng).not.toBeNull();
     expect(packed.surfacePng.length).toBeGreaterThan(100);
+  });
+
+  test('async generator matches synchronous PNG bytes identically while yielding cooperatively', async () => {
+    let yieldCount = 0;
+    const spec = { seed: 42, biome: 'verdant' as const, rings: true };
+    const syncLayers = generatePixelBodyPngs(spec, 32, 0.25);
+    const asyncLayers = await generatePixelBodyPngsAsync(
+      spec,
+      32,
+      () => {
+        yieldCount += 1;
+        return Promise.resolve();
+      },
+      0.25,
+    );
+
+    expect(yieldCount).toBeGreaterThanOrEqual(4);
+    expect(asyncLayers.surfacePng).toEqual(syncLayers.surfacePng);
+    expect(asyncLayers.cumulusPng).toEqual(syncLayers.cumulusPng);
+    expect(asyncLayers.overcastPng).toEqual(syncLayers.overcastPng);
+    expect(asyncLayers.ringBackPng).toEqual(syncLayers.ringBackPng);
+    expect(asyncLayers.ringFrontPng).toEqual(syncLayers.ringFrontPng);
   });
 });

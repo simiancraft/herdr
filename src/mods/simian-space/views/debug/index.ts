@@ -14,7 +14,8 @@ import {
   formatTokenRate,
   type GeneratedBodyBundle,
 } from '../../model/body/spec.ts';
-import { RULE, SPACE, TEXT_SIZE, type UiTokens } from '../../ui/tokens.ts';
+import { alert } from '../../ui/alert.ts';
+import { SPACE, TEXT_SIZE, type UiTokens } from '../../ui/tokens.ts';
 import { debugScreenLayout, FPS_HUD_CLEARANCE_PX } from './layout.ts';
 import { renderDebugControls } from './parts/controls.ts';
 import { renderDebugOrbitStage } from './parts/orbit-stage.ts';
@@ -36,26 +37,57 @@ export interface DebugTabProps {
 
 /** Renders the Debug screen: computed-pixel bodies, moons on orbit, and stress benchmark. */
 export function renderDebugTab(props: DebugTabProps): NativeElement {
-  const {
+  const { t, state, loading, error, surfaceGenCount, fpsMonitorZone, onDispatch } = props;
+
+  const headerZone = renderDebugHeader(t, state, fpsMonitorZone !== null);
+  const errorZone =
+    error !== null
+      ? alert(t, {
+          id: 'debug-error-alert',
+          tone: 'error',
+          variant: 'card',
+          contentZone: div()
+            .w_full()
+            .min_w(SPACE.s0)
+            .whitespace_normal()
+            .text_size(TEXT_SIZE.compact)
+            .text_color(t.text)
+            .child(error),
+        })
+      : null;
+
+  const controlsZone = renderDebugControls({
     t,
     state,
-    bundle,
-    stressSurfacePaths,
     loading,
-    error,
     surfaceGenCount,
-    reducedMotion,
-    fpsMonitorZone,
     onDispatch,
-  } = props;
-  const { spec } = state;
+  });
 
-  const headerZone = h_flex()
+  const contentZone = renderDebugSection(props);
+
+  return debugScreenLayout({
+    t,
+    headerZone,
+    errorZone,
+    controlsZone,
+    contentZone,
+    fpsMonitorZone,
+  });
+}
+
+function renderDebugHeader(
+  t: UiTokens,
+  state: DebugScreenState,
+  reserveFpsClearance: boolean,
+): NativeElement {
+  const { spec } = state;
+  return h_flex()
     .justify_between()
     .items_center()
     .gap(SPACE.s8)
     .flex_wrap()
-    .when(fpsMonitorZone !== null, (el) => el.pr(FPS_HUD_CLEARANCE_PX))
+    .when(reserveFpsClearance, (el) => el.pr(FPS_HUD_CLEARANCE_PX))
     .child(
       div()
         .text_size(TEXT_SIZE.titleSm)
@@ -71,53 +103,29 @@ export function renderDebugTab(props: DebugTabProps): NativeElement {
           `seed #${spec.seed} · ${GENERATED_BIOME_PALETTES[spec.biome].label} · ctx ${formatContextShare(spec.contextShare)} · model ${formatModelSize(spec.modelSize)} · rate ${formatTokenRate(spec.tokenRate)} · rings ${spec.rings ? 'on' : 'off'}`,
         ),
     );
+}
 
-  const errorZone =
-    error !== null
-      ? div()
-          .p(SPACE.s8)
-          .bg(t.errorFill)
-          .border(RULE.hairline)
-          .border_color(t.error)
-          .text_size(TEXT_SIZE.compact)
-          .text_color(t.text)
-          .child(error)
-      : null;
+function renderDebugSection(props: DebugTabProps): NativeElement {
+  const { t, state, bundle, stressSurfacePaths, reducedMotion, onDispatch } = props;
 
-  const controlsZone = renderDebugControls({
+  if (state.section === 'bodies') {
+    return renderDebugShowcase({ t, spec: state.spec, bundle });
+  }
+  if (state.section === 'motion') {
+    return renderDebugOrbitStage({
+      t,
+      spec: state.spec,
+      moonCount: state.moonCount,
+      bundle,
+      reducedMotion,
+    });
+  }
+  return renderDebugStress({
     t,
     state,
-    loading,
-    surfaceGenCount,
+    bundle,
+    stressSurfacePaths,
+    reducedMotion,
     onDispatch,
-  });
-
-  const contentZone =
-    state.section === 'bodies'
-      ? renderDebugShowcase({ t, spec, bundle })
-      : state.section === 'motion'
-        ? renderDebugOrbitStage({
-            t,
-            spec,
-            moonCount: state.moonCount,
-            bundle,
-            reducedMotion,
-          })
-        : renderDebugStress({
-            t,
-            state,
-            bundle,
-            stressSurfacePaths,
-            reducedMotion,
-            onDispatch,
-          });
-
-  return debugScreenLayout({
-    t,
-    headerZone,
-    errorZone,
-    controlsZone,
-    contentZone,
-    fpsMonitorZone,
   });
 }
