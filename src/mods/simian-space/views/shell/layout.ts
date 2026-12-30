@@ -2,6 +2,7 @@ import { h_flex, v_flex } from 'gpui-base';
 import type { Context, MouseButtonEvent, NativeElement } from 'gpui-kit';
 import { div } from 'gpui-kit';
 import type { UiTokens } from '../../ui/tokens.ts';
+import { CONTROL, RULE, SPACE } from '../../ui/tokens.ts';
 
 function stopPointer(_event: unknown, cx: Context): void {
   cx.stop_propagation();
@@ -10,10 +11,10 @@ function stopPointer(_event: unknown, cx: Context): void {
 export const RAIL_W = 232;
 export const RAIL_NARROW_W = 196;
 export const INSPECTOR_W = 372;
-export const INSPECTOR_BORDER_L = 1;
-export const INSPECTOR_BODY_PAD = 16;
-export const TOP_BAR_H = 46;
-export const BOTTOM_BAR_H = 40;
+export const INSPECTOR_BORDER_L = RULE.hairline;
+export const INSPECTOR_BODY_PAD = SPACE.s16;
+export const TOP_BAR_H = CONTROL.topBarH;
+export const BOTTOM_BAR_H = CONTROL.bottomBarH;
 const NARROW_BREAKPOINT_W = 960;
 const SKY_ASPECT = 1920 / 1080;
 
@@ -81,11 +82,11 @@ export function workspaceLayout(zones: WorkspaceZones): NativeElement {
       h_flex()
         .w_full()
         .flex_1()
-        .min_h(0)
+        .min_h(SPACE.s0)
         .items_stretch()
         .relative()
         .child(zones.railZone)
-        .child(v_flex().flex_1().min_w(0).h_full().child(zones.canvasZone))
+        .child(v_flex().flex_1().min_w(SPACE.s0).h_full().child(zones.canvasZone))
         .when(inspectorZone !== null, (el) =>
           inspectorZone
             ? el.child(
@@ -93,9 +94,9 @@ export function workspaceLayout(zones: WorkspaceZones): NativeElement {
                   ? div()
                       .id('narrow-inspector-overlay')
                       .absolute()
-                      .top(0)
-                      .bottom(0)
-                      .right(0)
+                      .top(SPACE.s0)
+                      .bottom(SPACE.s0)
+                      .right(SPACE.s0)
                       .w(INSPECTOR_W)
                       .bg(t.panelDenseBg)
                       .on_mouse_down('left', (e, cx) => {
@@ -127,7 +128,7 @@ export function workspaceLayout(zones: WorkspaceZones): NativeElement {
     .size_full()
     .overflow_hidden()
     .bg(t.canvasBg)
-    .border(1)
+    .border(RULE.hairline)
     .border_color(t.borderStrong)
     .child(zones.skyZone)
     .child(div().absolute().inset_0().bg(t.skyVignette))

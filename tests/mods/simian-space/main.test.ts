@@ -712,10 +712,12 @@ describe('SimianSpace main.ts integration behavior', () => {
 
     const view = new SimianSpace();
     const internal = view as unknown as {
-      cachedLiveSnapshot: unknown;
-      cachedLiveIndex: unknown;
-      cachedDemoSnapshot: unknown;
-      cachedDemoIndex: unknown;
+      snapshots: {
+        cachedLiveSnapshot: unknown;
+        cachedLiveIndex: unknown;
+        cachedDemoSnapshot: unknown;
+        cachedDemoIndex: unknown;
+      };
     };
 
     try {
@@ -724,14 +726,14 @@ describe('SimianSpace main.ts integration behavior', () => {
 
       // 1. Live snapshot cache hit: two consecutive renders with identical inputs reuse the exact same snapshot & index objects
       const firstRoot = view.render();
-      const snap1 = internal.cachedLiveSnapshot;
-      const idx1 = internal.cachedLiveIndex;
+      const snap1 = internal.snapshots.cachedLiveSnapshot;
+      const idx1 = internal.snapshots.cachedLiveIndex;
       expect(snap1).not.toBeNull();
       expect(idx1).not.toBeNull();
 
       view.render();
-      expect(internal.cachedLiveSnapshot).toBe(snap1);
-      expect(internal.cachedLiveIndex).toBe(idx1);
+      expect(internal.snapshots.cachedLiveSnapshot).toBe(snap1);
+      expect(internal.snapshots.cachedLiveIndex).toBe(idx1);
 
       // 2. Double-clicking an UNAVAILABLE machine card does NOT zoom into Galaxy, while double-clicking a connected one DOES
       const ashCard = findById(firstRoot, 'machine-card-machine:ash');
@@ -749,7 +751,7 @@ describe('SimianSpace main.ts integration behavior', () => {
       // 3. Factory finishes loading while herdr terminals stay completely quiet: cachedLiveFactory invalidates cache and board renders
       findById(afterOnlineDbl, 'nav-factories')?.onClick?.({ click_count: 1 }, baseCx);
       const beforeLoadRoot = view.render();
-      const snapBeforeBoard = internal.cachedLiveSnapshot;
+      const snapBeforeBoard = internal.snapshots.cachedLiveSnapshot;
       expect(collectText(beforeLoadRoot)).not.toContain('Loaded Live Board');
 
       const boardPage = {
@@ -779,19 +781,19 @@ describe('SimianSpace main.ts integration behavior', () => {
       await flush();
 
       const afterLoadRoot = view.render();
-      expect(internal.cachedLiveSnapshot).not.toBe(snapBeforeBoard);
+      expect(internal.snapshots.cachedLiveSnapshot).not.toBe(snapBeforeBoard);
       expect(collectText(afterLoadRoot)).toContain('Loaded Live Board');
 
       // 4. Demo snapshot cache hit: two consecutive renders in demo mode reuse the exact same cachedDemoSnapshot & cachedDemoIndex
       findById(afterLoadRoot, 'top-demo-toggle')?.onClick?.({ click_count: 1 }, baseCx);
       view.render();
-      const demoSnap1 = internal.cachedDemoSnapshot;
-      const demoIdx1 = internal.cachedDemoIndex;
+      const demoSnap1 = internal.snapshots.cachedDemoSnapshot;
+      const demoIdx1 = internal.snapshots.cachedDemoIndex;
       expect(demoSnap1).not.toBeNull();
       expect(demoIdx1).not.toBeNull();
       view.render();
-      expect(internal.cachedDemoSnapshot).toBe(demoSnap1);
-      expect(internal.cachedDemoIndex).toBe(demoIdx1);
+      expect(internal.snapshots.cachedDemoSnapshot).toBe(demoSnap1);
+      expect(internal.snapshots.cachedDemoIndex).toBe(demoIdx1);
     } finally {
       // 5. close() cancels both the 15s clockTask and the 100ms focusWatchTask so no timers outlive the view
       view.close(initCx);
@@ -808,7 +810,9 @@ describe('SimianSpace main.ts integration behavior', () => {
     const cx = makeFakeContext();
     const view = new SimianSpace();
     const internal = view as unknown as {
-      cachedLiveSnapshot: { capturedAtMs: number } | null;
+      snapshots: {
+        cachedLiveSnapshot: { capturedAtMs: number } | null;
+      };
     };
 
     try {
@@ -818,7 +822,7 @@ describe('SimianSpace main.ts integration behavior', () => {
       findById(root, 'm-sys-sys:sp-1')?.onClick?.({ click_count: 2 }, cx);
       root = view.render();
       expect(collectText(findById(root, 'peer-col-planet:t1') as RecordedNode)).toContain('5s');
-      expect(internal.cachedLiveSnapshot?.capturedAtMs).toBe(NOW);
+      expect(internal.snapshots.cachedLiveSnapshot?.capturedAtMs).toBe(NOW);
 
       // Advance wall clock by 10s WITHOUT firing the 15s tick, then change store state (since = NOW + 3s -> 7s old)
       fakeNow = NOW + 10_000;
@@ -858,12 +862,12 @@ describe('SimianSpace main.ts integration behavior', () => {
       const leadTexts = collectText(findById(rebuiltRoot, 'peer-col-planet:t1') as RecordedNode);
       expect(leadTexts).toContain('7s');
       expect(leadTexts).not.toContain('0s');
-      expect(internal.cachedLiveSnapshot?.capturedAtMs).toBe(NOW + 10_000);
+      expect(internal.snapshots.cachedLiveSnapshot?.capturedAtMs).toBe(NOW + 10_000);
 
       // Quiet render with unchanged stores keeps cached snapshot and does not churn capturedAtMs
       fakeNow = NOW + 14_000;
       view.render();
-      expect(internal.cachedLiveSnapshot?.capturedAtMs).toBe(NOW + 10_000);
+      expect(internal.snapshots.cachedLiveSnapshot?.capturedAtMs).toBe(NOW + 10_000);
     } finally {
       Date.now = origDateNow;
       view.close(cx);
@@ -875,31 +879,33 @@ describe('SimianSpace main.ts integration behavior', () => {
     const cx = makeFakeContext();
     const view = new SimianSpace();
     const internal = view as unknown as {
-      cachedFamily: {
-        factory: unknown;
-        familyKey: string;
-        summary: {
+      snapshots: {
+        cachedFamily: {
+          factory: unknown;
           familyKey: string;
-          childIssueIds: string[];
-          childIssueIdSet: ReadonlySet<string>;
-        };
-      } | null;
-      cachedDemoSnapshot: {
-        factories: Array<{
-          id: string;
-          repository: string;
-          cards: Record<string, unknown>[];
-          stations: { id: string; cardIds: string[] }[];
-        }>;
-      } | null;
-      cachedDemoIndex: unknown;
+          summary: {
+            familyKey: string;
+            childIssueIds: string[];
+            childIssueIdSet: ReadonlySet<string>;
+          };
+        } | null;
+        cachedDemoSnapshot: {
+          factories: Array<{
+            id: string;
+            repository: string;
+            cards: Record<string, unknown>[];
+            stations: { id: string; cardIds: string[] }[];
+          }>;
+        } | null;
+        cachedDemoIndex: unknown;
+      };
       nav: { familyKey: string | null };
     };
 
     try {
       view.init({}, cx);
       let root = view.render();
-      expect(internal.cachedFamily).toBeNull();
+      expect(internal.snapshots.cachedFamily).toBeNull();
 
       // Open the Inbox station (A1) so both board and station inspector render simultaneously
       const firstStationBtn = findById(root, 'station-A1');
@@ -910,7 +916,7 @@ describe('SimianSpace main.ts integration behavior', () => {
       // Measure baseline factory.cards reads with no family active, then activate Demo epic #101:
       // first render computes computeFamily ONCE (+2 reads shared by board + station inspector),
       // second render with the same (factory, familyKey) computes ZERO times (baseline reads only).
-      const demoSnap = internal.cachedDemoSnapshot;
+      const demoSnap = internal.snapshots.cachedDemoSnapshot;
       const demoFactory = demoSnap?.factories[0];
       expect(demoFactory).toBeDefined();
       const origCards = demoFactory?.cards ?? [];
@@ -934,7 +940,7 @@ describe('SimianSpace main.ts integration behavior', () => {
 
       cardsReads = 0;
       root = view.render();
-      const firstCached = internal.cachedFamily;
+      const firstCached = internal.snapshots.cachedFamily;
       expect(firstCached).not.toBeNull();
       expect(firstCached?.familyKey).toBe(famKey);
       expect(firstCached?.summary.childIssueIds.length).toBe(10);
@@ -945,8 +951,8 @@ describe('SimianSpace main.ts integration behavior', () => {
       // Second render with the SAME factory and SAME familyKey reuses cached FamilySummary (zero computeFamily reads)
       cardsReads = 0;
       view.render();
-      expect(internal.cachedFamily).toBe(firstCached);
-      expect(internal.cachedFamily?.summary).toBe(firstCached?.summary);
+      expect(internal.snapshots.cachedFamily).toBe(firstCached);
+      expect(internal.snapshots.cachedFamily?.summary).toBe(firstCached?.summary);
       expect(cardsReads).toBe(baselineReads);
       if (demoFactory) {
         Object.defineProperty(demoFactory, 'cards', {
@@ -980,31 +986,31 @@ describe('SimianSpace main.ts integration behavior', () => {
           ...demoSnap,
           factories: [refreshedFactory, ...demoSnap.factories.slice(1)],
         };
-        internal.cachedDemoSnapshot = refreshedSnap;
-        internal.cachedDemoIndex = indexSnapshot(refreshedSnap as never);
+        internal.snapshots.cachedDemoSnapshot = refreshedSnap;
+        internal.snapshots.cachedDemoIndex = indexSnapshot(refreshedSnap as never);
 
         const refreshedRoot = view.render();
-        expect(internal.cachedFamily).not.toBe(firstCached);
-        expect(internal.cachedFamily?.factory).toBe(refreshedFactory);
-        expect(internal.cachedFamily?.familyKey).toBe(famKey);
-        expect(internal.cachedFamily?.summary.childIssueIds.length).toBe(11);
+        expect(internal.snapshots.cachedFamily).not.toBe(firstCached);
+        expect(internal.snapshots.cachedFamily?.factory).toBe(refreshedFactory);
+        expect(internal.snapshots.cachedFamily?.familyKey).toBe(famKey);
+        expect(internal.snapshots.cachedFamily?.summary.childIssueIds.length).toBe(11);
         const refreshedTexts = collectText(refreshedRoot);
         expect(refreshedTexts.some((s) => s.includes('11 children'))).toBe(true);
         expect(refreshedTexts.some((s) => s.includes('10 children'))).toBe(false);
       }
 
       // Changing familyKey recomputes; clearing familyKey clears cachedFamily
-      const beforeKeyChange = internal.cachedFamily;
+      const beforeKeyChange = internal.snapshots.cachedFamily;
       internal.nav.familyKey = `${demoFactory?.repository ?? ''}#999999`.toLowerCase();
       view.render();
-      expect(internal.cachedFamily).not.toBe(beforeKeyChange);
-      expect(internal.cachedFamily?.familyKey).toBe(
+      expect(internal.snapshots.cachedFamily).not.toBe(beforeKeyChange);
+      expect(internal.snapshots.cachedFamily?.familyKey).toBe(
         `${demoFactory?.repository ?? ''}#999999`.toLowerCase(),
       );
 
       internal.nav.familyKey = null;
       view.render();
-      expect(internal.cachedFamily).toBeNull();
+      expect(internal.snapshots.cachedFamily).toBeNull();
     } finally {
       view.close(cx);
     }

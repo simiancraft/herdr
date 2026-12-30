@@ -1,15 +1,15 @@
 /**
- * Order K1c window-check defect tests (W1, W2, W3, W4):
- * - W1: Focus hint strip is a non-absolute flex sibling in the outer workspace column,
+ * Keyboard focus layout, repeat-key gating, focus transitions, and scoped Escape tests:
+ * - Focus hint strip is a non-absolute flex sibling in the outer workspace column,
  *   the Agents table card and list viewport use `flex_1().min_h(0)` (never a hardcoded `.h(...)`
  *   that paints under a 1-line or 2-line hint), and End reveals the last row.
- * - W2: Real host auto-repeat shape (14 key-downs ALL with `is_held: false`, then one `on_key_up`)
+ * - Host auto-repeat shape (14 key-downs all with `is_held: false`, then one `on_key_up`)
  *   triggers exactly one activation per press, blocks activation across focus moves while held,
  *   re-enables after key-up, and clears on focus loss and on close.
- * - W3: Native Tab focus gain (`is_focused()` false -> true) immediately enters keyboard mode
+ * - Native Tab focus gain (`is_focused()` false -> true) immediately enters keyboard mode
  *   and draws the mark without a second Tab; focus loss (`true -> false`) hides the mark and hint
  *   while retaining the active ID for return; mouse click does not show the keyboard mark.
- * - W4: Context-scoped `simian-space:escape` action runs the entire Escape ladder (blur input,
+ * - Context-scoped `simian-space:escape` action runs the entire Escape ladder (blur input,
  *   dismiss hint, cancel board settings, nav escape, close overlay, docked no-op) in overlays too.
  */
 
@@ -123,14 +123,14 @@ function makeWatcherContext() {
   };
 }
 
-describe('Order K1c: window-check defects (W1, W2, W3, W4)', () => {
+describe('keyboard focus layout, repeat-key gating, focus transitions, and scoped Escape', () => {
   afterEach(() => {
     resetHerdrMock();
   });
 
-  test('W1: hint strip is a non-absolute flex sibling in the outer column, Agents list uses flex_1().min_h(0) with no fixed pixel height, and End reveals the last row', () => {
+  test('hint strip is a non-absolute flex sibling in the outer column, Agents list uses flex_1().min_h(0) with no fixed pixel height, and End reveals the last row', () => {
     seedLiveFleet(8);
-    herdrMock.props = () => ({ overlay: 'ov-w1', tab: 'agents' });
+    herdrMock.props = () => ({ overlay: 'ov-hint-layout', tab: 'agents' });
     const cx = makeFakeContext();
     const view = new SimianSpace();
     view.init({}, cx);
@@ -193,9 +193,9 @@ describe('Order K1c: window-check defects (W1, W2, W3, W4)', () => {
     }
   });
 
-  test('W2: 14 key-downs with is_held=false then key-up activate once, stay blocked across focus moves while held, re-enable after key-up, and clear on focus loss', () => {
+  test('14 key-downs with is_held=false then key-up activate once, stay blocked across focus moves while held, re-enable after key-up, and clear on focus loss', () => {
     seedLiveFleet(3);
-    herdrMock.props = () => ({ overlay: 'ov-w2', tab: 'universe' });
+    herdrMock.props = () => ({ overlay: 'ov-repeat-gate', tab: 'universe' });
     const { cx, fireFocusWatch } = makeWatcherContext();
     const view = new SimianSpace();
     view.init({}, cx);
@@ -265,7 +265,7 @@ describe('Order K1c: window-check defects (W1, W2, W3, W4)', () => {
     }
   });
 
-  test('W3: docked map enters keyboard on native focus gain without a second Tab, hides mark and hint on focus loss while retaining ID, restores on return, and ignores mouse focus', () => {
+  test('docked map enters keyboard on native focus gain without a second Tab, hides mark and hint on focus loss while retaining ID, restores on return, and ignores mouse focus', () => {
     seedLiveFleet(3);
     focusMock.focused = false;
     herdrMock.props = () => ({ tab: 'agents' });
@@ -341,14 +341,14 @@ describe('Order K1c: window-check defects (W1, W2, W3, W4)', () => {
     }
   });
 
-  test('W4: scoped simian-space:escape action runs every rung of the Escape ladder in an overlay without prematurely closing the dialog', () => {
+  test('scoped simian-space:escape action runs every rung of the Escape ladder in an overlay without prematurely closing the dialog', () => {
     seedLiveFleet(2);
     let closeCalls = 0;
     herdrMock.closeOverlay = () => {
       closeCalls += 1;
       return null;
     };
-    herdrMock.props = () => ({ overlay: 'ov-w4', tab: 'universe' });
+    herdrMock.props = () => ({ overlay: 'ov-escape-ladder', tab: 'universe' });
     const cx = makeFakeContext();
     const view = new SimianSpace();
     view.init({}, cx);
@@ -401,7 +401,7 @@ describe('Order K1c: window-check defects (W1, W2, W3, W4)', () => {
     }
   });
 
-  test('W4 rung 3 & rung 6: scoped Escape cancels board settings editing in overlay, and is a no-op when docked at top level', async () => {
+  test('scoped Escape cancels board settings editing in overlay and is a no-op when docked at top level', async () => {
     let closeCalls = 0;
     herdrMock.closeOverlay = () => {
       closeCalls += 1;

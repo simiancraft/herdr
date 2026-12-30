@@ -111,7 +111,7 @@ function makeProps(
   };
 }
 
-describe('Top bar behavioral tests (H14 group 1)', () => {
+describe('Top bar behavioral tests', () => {
   test('renders All crumb at universe scale and full All / Machine / System / Planet path with real names and clickable crumbs', () => {
     const snap = buildLiveSnapshot(
       {

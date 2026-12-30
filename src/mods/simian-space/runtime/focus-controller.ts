@@ -1,0 +1,502 @@
+import type { InputState, VirtualListScrollHandle } from 'gpui-base';
+import type { AsyncContext, Context, FocusHandle, KeyEvent } from 'gpui-kit';
+import { closeModOverlay } from '../io/commands.ts';
+import type { FactoryLoader } from '../io/factory-loader.ts';
+import { isChecking } from '../io/herdr.ts';
+import type { ActivationKeyToken } from '../model/focus/keys.ts';
+import {
+  activationKeyToken,
+  keyToIntent,
+  resolveEscapeLadder,
+  SCOPED_KEY_BINDINGS,
+} from '../model/focus/keys.ts';
+import { buildFocusPath, focusTargetToNavAction } from '../model/focus/path.ts';
+import {
+  createInitialFocusState,
+  reconcileFocus,
+  reduceFocus,
+  resolveVisibleFocusHint,
+} from '../model/focus/reduce.ts';
+import type {
+  FocusAction,
+  FocusEffect,
+  FocusMemberId,
+  FocusPath,
+  FocusState,
+  FocusStopId,
+  FocusTarget,
+} from '../model/focus/types.ts';
+import { shellModePresentation } from '../model/mode.ts';
+import type { NavAction, NavState } from '../model/nav/state.ts';
+import { cameraFields, canNavigateBack } from '../model/nav/state.ts';
+import { activeFactory } from '../model/select/selection.ts';
+import type { SnapshotIndex } from '../model/select/snapshot-index.ts';
+import type { SimianSpaceSnapshot, TopTab } from '../model/types.ts';
+import { computeCanvasBudget } from '../views/shell/layout.ts';
+
+const KEYS_BOUND_SESSION_KEY = 'simian-space:keys-bound:v1';
+const KEYS_BOUND_SESSION_VALUE = 'bound';
+
+let moduleKeysBound = false;
+
+interface HostWindowFocusBridge {
+  sessionStorage?: {
+    getItem?: (key: string) => string | null;
+    setItem?: (key: string, value: string) => void;
+  };
+  focus_next?: () => void;
+  focus_prev?: () => void;
+}
+
+function hostWindowBridge(): HostWindowFocusBridge | undefined {
+  return (globalThis as { window?: HostWindowFocusBridge }).window;
+}
+
+/** Installs scoped keyboard actions once per host window lifetime. */
+function ensureScopedKeyBindings(cx: AsyncContext): void {
+  if (moduleKeysBound) return;
+  const win = hostWindowBridge();
+  try {
+    if (win?.sessionStorage?.getItem?.(KEYS_BOUND_SESSION_KEY) === KEYS_BOUND_SESSION_VALUE) {
+      moduleKeysBound = true;
+      return;
+    }
+  } catch {
+    // sessionStorage may be absent in unit-test stand-ins; fall back to module guard.
+  }
+  cx.bind_keys(SCOPED_KEY_BINDINGS.map((binding) => ({ ...binding })));
+  moduleKeysBound = true;
+  try {
+    win?.sessionStorage?.setItem?.(KEYS_BOUND_SESSION_KEY, KEYS_BOUND_SESSION_VALUE);
+  } catch {
+    // ignore storage write failures
+  }
+}
+
+export interface FocusControllerDeps {
+  getNav: () => NavState;
+  setNav: (next: NavState) => void;
+  getOverlayId: () => string | null;
+  getViewport: () => { width: number; height: number };
+  getActionNotice: () => string | null;
+  clearActionNotice: () => void;
+  getFactoryLoader: () => FactoryLoader;
+  currentData: () => { snapshot: SimianSpaceSnapshot; index: SnapshotIndex };
+  getInputs: () => { laneSearch: InputState | null; boardUrl: InputState | null };
+  getAgentsScrollHandle: () => VirtualListScrollHandle | null;
+  dispatch: (action: NavAction, cx: Context) => void;
+  onResetClickSuppression: () => void;
+}
+
+/**
+ * Coordinates keyboard focus ownership, key-repeat gating, Escape ladder progression,
+ * and pointer/keyboard focus parity for the root Simian Space view.
+ */
+export class FocusController {
+  private readonly deps: FocusControllerDeps;
+  private state: FocusState = createInitialFocusState({ isOverlay: false, initialTab: 'universe' });
+  private focusHandle: FocusHandle | null = null;
+  private modalFocusHandle: FocusHandle | null = null;
+  private focusedInput: 'lane-search' | 'board-url' | null = null;
+  private lastRootFocused = false;
+  private pointerFocused = false;
+  private readonly heldActivationKeys = new Set<ActivationKeyToken>();
+
+  constructor(deps: FocusControllerDeps) {
+    this.deps = deps;
+  }
+
+  init(cx: AsyncContext, options: { isOverlay: boolean; initialTab: TopTab }): void {
+    this.state = createInitialFocusState(options);
+    this.focusHandle = cx.focus_handle();
+    this.modalFocusHandle = cx.focus_handle();
+    this.heldActivationKeys.clear();
+    this.pointerFocused = false;
+    if (!isChecking()) {
+      ensureScopedKeyBindings(cx);
+      if (options.isOverlay) {
+        this.focusHandle.focus();
+      }
+    }
+    this.lastRootFocused = this.ownsKeyboardFocus();
+  }
+
+  close(): void {
+    this.heldActivationKeys.clear();
+    this.lastRootFocused = false;
+    this.pointerFocused = false;
+    this.focusHandle?.release();
+    this.focusHandle = null;
+    this.modalFocusHandle?.release();
+    this.modalFocusHandle = null;
+    this.focusedInput = null;
+  }
+
+  getRootHandle(): FocusHandle | null {
+    return this.focusHandle;
+  }
+
+  focusRoot(): void {
+    this.focusHandle?.focus();
+  }
+
+  onInputFocus(kind: 'lane-search' | 'board-url'): void {
+    this.focusedInput = kind;
+    this.heldActivationKeys.clear();
+  }
+
+  onInputBlur(kind: 'lane-search' | 'board-url'): void {
+    if (this.focusedInput === kind) this.focusedInput = null;
+    this.heldActivationKeys.clear();
+  }
+
+  onPointerDown(): boolean {
+    this.pointerFocused = true;
+    this.heldActivationKeys.clear();
+    const hidMark = this.state.visible;
+    if (hidMark) {
+      this.state = { ...this.state, visible: false, hintDismissedFor: null };
+    }
+    return hidMark;
+  }
+
+  adoptPointer(stopId: FocusStopId, memberId: FocusMemberId): void {
+    const path = this.buildPath();
+    this.state = reduceFocus(this.state, { type: 'pointer-adopt', stopId, memberId }, path).state;
+  }
+
+  focusedMemberId(): string | null {
+    return this.state.visible ? this.state.activeMemberId : null;
+  }
+
+  focusedAgentId(): string | null {
+    return this.state.visible && this.state.activeStopId === 'canvas:agents-roster'
+      ? this.state.activeMemberId
+      : null;
+  }
+
+  resolveHint(focusPath: FocusPath): string | null {
+    return resolveVisibleFocusHint(this.state, focusPath);
+  }
+
+  buildPath(precomputed?: {
+    snapshot: SimianSpaceSnapshot;
+    index: SnapshotIndex;
+    currentFactory: ReturnType<typeof activeFactory>;
+    loader: ReturnType<FactoryLoader['snapshot']>;
+    modePresentation: ReturnType<typeof shellModePresentation>;
+    budget: ReturnType<typeof computeCanvasBudget>;
+  }): FocusPath {
+    const nav = this.deps.getNav();
+    const cam = cameraFields(nav.camera);
+    const inspectorOpen = nav.selection.kind !== 'none';
+    const loader = precomputed?.loader ?? this.deps.getFactoryLoader().snapshot();
+    const { snapshot, index } = precomputed ?? this.deps.currentData();
+    const currentFactory = precomputed
+      ? precomputed.currentFactory
+      : activeFactory(snapshot, index, cam.factoryId);
+    const budget =
+      precomputed?.budget ??
+      computeCanvasBudget(
+        this.deps.getViewport().width,
+        this.deps.getViewport().height,
+        inspectorOpen,
+      );
+    const modePresentation = precomputed?.modePresentation ?? shellModePresentation(snapshot.mode);
+    return buildFocusPath({
+      snapshot,
+      index,
+      tab: cam.tab,
+      scale: cam.scale,
+      scan: nav.scan,
+      machineId: cam.machineId,
+      systemId: cam.systemId,
+      planetId: cam.planetId,
+      factoryId: currentFactory?.id ?? null,
+      canGoBack: canNavigateBack(nav),
+      isOverlay: this.deps.getOverlayId() !== null,
+      narrowWindow: budget.narrowWindow,
+      inspectorOpen,
+      factoryBoardConfigured:
+        nav.demoMode || loader.boardConfig !== null || currentFactory !== null,
+      replayEventId: nav.replayEventId,
+      actionNotice: this.deps.getActionNotice(),
+      modePresentation,
+      railWidth: budget.railWidth,
+      canvasWidth: budget.canvasWidth,
+      canvasHeight: budget.canvasHeight,
+    });
+  }
+
+  /**
+   * Detects focus gain and focus loss on the root handle since `gpui-kit`
+   * declares no `on_focus`/`on_blur` listener on `FocusHandle` or `View`.
+   */
+  syncOwnership(cx: Context): boolean {
+    const rootFocused = this.ownsKeyboardFocus();
+    if (rootFocused === this.lastRootFocused) return false;
+    this.lastRootFocused = rootFocused;
+    if (!rootFocused) {
+      this.pointerFocused = false;
+      this.heldActivationKeys.clear();
+      if (this.state.visible) {
+        this.state = { ...this.state, visible: false, hintDismissedFor: null };
+        cx.notify();
+        return true;
+      }
+      return false;
+    }
+    if (this.pointerFocused) {
+      this.pointerFocused = false;
+      return false;
+    }
+    if (!this.state.visible) {
+      const path = this.buildPath();
+      const { state, effect } = reduceFocus(
+        this.state,
+        { type: 'enter-keyboard', defaultTab: cameraFields(this.deps.getNav().camera).tab },
+        path,
+      );
+      this.state = state;
+      this.applyEffect(effect, cx);
+      cx.notify();
+      return true;
+    }
+    return false;
+  }
+
+  syncForRender(focusPath: FocusPath, defaultTab: TopTab): void {
+    const rootFocused = this.ownsKeyboardFocus();
+    if (rootFocused !== this.lastRootFocused) {
+      this.lastRootFocused = rootFocused;
+      if (!rootFocused) {
+        this.pointerFocused = false;
+        this.heldActivationKeys.clear();
+        if (this.state.visible) {
+          this.state = { ...this.state, visible: false, hintDismissedFor: null };
+        }
+      } else if (this.pointerFocused) {
+        this.pointerFocused = false;
+      } else if (!this.state.visible) {
+        this.state = reduceFocus(
+          this.state,
+          { type: 'enter-keyboard', defaultTab },
+          focusPath,
+        ).state;
+      }
+    }
+    this.state = reconcileFocus(this.state, focusPath);
+  }
+
+  activateTarget(
+    target: FocusTarget,
+    source: 'pointer' | 'keyboard',
+    cx: Context,
+    pointerAdopt?: { readonly stopId: FocusStopId; readonly memberId: FocusMemberId },
+  ): void {
+    if (source === 'pointer' && pointerAdopt !== undefined) {
+      this.adoptPointer(pointerAdopt.stopId, pointerAdopt.memberId);
+    }
+    if (target.kind === 'close-overlay') {
+      closeModOverlay(this.deps.getOverlayId());
+      return;
+    }
+    if (target.kind === 'notice-dismiss') {
+      if (this.deps.getActionNotice() !== null) {
+        this.deps.clearActionNotice();
+        this.state = reconcileFocus(this.state, this.buildPath());
+        cx.notify();
+      }
+      return;
+    }
+    const navAction = focusTargetToNavAction(target);
+    if (navAction !== null) {
+      this.deps.dispatch(navAction, cx);
+      if (navAction.type === 'switch-tab') {
+        this.state = reduceFocus(
+          this.state,
+          { type: 'sync-tab', tab: navAction.tab },
+          this.buildPath(),
+        ).state;
+      }
+    }
+  }
+
+  handleTabAction(direction: 'next' | 'prev', cx: Context): void {
+    if (!this.ownsKeyboardFocus()) return;
+    this.lastRootFocused = true;
+    this.pointerFocused = false;
+    this.deps.onResetClickSuppression();
+    if (this.focusedInput !== null) {
+      const inputs = this.deps.getInputs();
+      inputs.laneSearch?.blur();
+      inputs.boardUrl?.blur();
+      this.focusedInput = null;
+      this.focusHandle?.focus();
+    }
+    const defaultTab = cameraFields(this.deps.getNav().camera).tab;
+    this.performAction(
+      { type: direction === 'next' ? 'tab-next' : 'tab-prev', defaultTab },
+      this.buildPath(),
+      cx,
+    );
+  }
+
+  handleEscapeAction(cx: Context): void {
+    if (!this.ownsKeyboardFocus()) return;
+    this.deps.onResetClickSuppression();
+    this.performEscape(this.isTextFieldFocused(), cx);
+  }
+
+  handleKeyUp(event: KeyEvent): void {
+    const token = activationKeyToken(event.key);
+    if (token !== null) {
+      this.heldActivationKeys.delete(token);
+    }
+  }
+
+  handleKeyDown(event: KeyEvent, cx: Context): void {
+    this.deps.onResetClickSuppression();
+    const textFieldFocused = this.isTextFieldFocused();
+    if (!textFieldFocused) {
+      this.lastRootFocused = true;
+      this.pointerFocused = false;
+    }
+    const nav = this.deps.getNav();
+    const intent = keyToIntent(event.key, event.is_held === true, {
+      textFieldFocused,
+      canGoBack: canNavigateBack(nav),
+      activeTab: cameraFields(nav.camera).tab,
+      heldActivationKeys: this.heldActivationKeys,
+    });
+    switch (intent.kind) {
+      case 'none':
+        return;
+      case 'consume':
+        cx.stop_propagation();
+        return;
+      case 'escape-ladder':
+        this.performEscape(textFieldFocused, cx);
+        return;
+      case 'focus-action':
+        if (intent.activationKey !== undefined) {
+          this.heldActivationKeys.add(intent.activationKey);
+        }
+        this.performAction(intent.action, this.buildPath(), cx);
+        return;
+      case 'back':
+        this.deps.dispatch({ type: 'back' }, cx);
+        this.state = reconcileFocus(this.state, this.buildPath());
+        cx.stop_propagation();
+        return;
+      case 'shortcut':
+        this.activateTarget(intent.target, 'keyboard', cx);
+        cx.stop_propagation();
+        return;
+    }
+  }
+
+  private isTextFieldFocused(): boolean {
+    return this.focusedInput !== null || !this.focusHandle?.is_focused();
+  }
+
+  private ownsKeyboardFocus(): boolean {
+    return (
+      this.focusedInput !== null ||
+      this.focusHandle?.is_focused() === true ||
+      this.modalFocusHandle?.is_focused() === true
+    );
+  }
+
+  private applyEffect(effect: FocusEffect, cx: Context): void {
+    if (effect.kind === 'none') return;
+    if (effect.kind === 'reveal') {
+      if (effect.stopId === 'canvas:agents-roster') {
+        this.deps.getAgentsScrollHandle()?.scroll_to_item(effect.scrollIndex);
+      }
+      return;
+    }
+    if (effect.kind === 'leave-host') {
+      this.heldActivationKeys.clear();
+      this.pointerFocused = false;
+      const win = hostWindowBridge();
+      if (effect.direction === 'next') {
+        win?.focus_next?.();
+      } else {
+        win?.focus_prev?.();
+      }
+      return;
+    }
+    if (effect.kind === 'activate') {
+      this.activateTarget(effect.target, 'keyboard', cx);
+    }
+  }
+
+  private performAction(action: FocusAction, path: FocusPath, cx: Context): void {
+    const prevFocus = this.state;
+    const { state, effect } = reduceFocus(prevFocus, action, path);
+    this.state = state;
+    if (effect.kind !== 'none') {
+      this.applyEffect(effect, cx);
+      cx.stop_propagation();
+      if (effect.kind !== 'activate' || state !== prevFocus) {
+        cx.notify();
+      }
+      return;
+    }
+    if (action.type !== 'activate' || state !== prevFocus) {
+      cx.stop_propagation();
+      cx.notify();
+    }
+  }
+
+  private performEscape(textFieldFocused: boolean, cx: Context): void {
+    const path = textFieldFocused ? null : this.buildPath();
+    const loader = this.deps.getFactoryLoader().snapshot();
+    const step = resolveEscapeLadder({
+      textFieldFocused,
+      hasVisibleHint: path !== null && resolveVisibleFocusHint(this.state, path) !== null,
+      canCancelBoardConfig: loader.editingConfig && loader.boardConfig !== null,
+      isOverlay: this.deps.getOverlayId() !== null,
+      nav: this.deps.getNav(),
+    });
+    switch (step.kind) {
+      case 'none':
+        return;
+      case 'blur-input': {
+        const inputs = this.deps.getInputs();
+        inputs.laneSearch?.blur();
+        inputs.boardUrl?.blur();
+        this.focusedInput = null;
+        this.focusHandle?.focus();
+        cx.stop_propagation();
+        cx.notify();
+        return;
+      }
+      case 'dismiss-hint':
+        if (path !== null) {
+          this.state = reduceFocus(this.state, { type: 'escape-hint' }, path).state;
+        }
+        cx.stop_propagation();
+        cx.notify();
+        return;
+      case 'cancel-board-config':
+        if (this.deps.getFactoryLoader().cancelConfig()) {
+          this.state = reconcileFocus(this.state, this.buildPath());
+          cx.stop_propagation();
+          cx.notify();
+        }
+        return;
+      case 'nav-escape':
+        this.deps.setNav(step.nextState);
+        this.state = reconcileFocus(this.state, this.buildPath());
+        cx.stop_propagation();
+        cx.notify();
+        return;
+      case 'close-overlay':
+        cx.stop_propagation();
+        closeModOverlay(this.deps.getOverlayId());
+        return;
+    }
+  }
+}

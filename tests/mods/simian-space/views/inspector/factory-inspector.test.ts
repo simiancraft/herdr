@@ -66,7 +66,7 @@ const { renderAttentionInspector } = await importMod<{
     props: Record<string, unknown>,
     items: readonly AttentionItem[],
   ) => RecordedNode;
-}>('views/inspector/attention.ts');
+}>('views/inspector/subjects/attention.ts');
 const { renderCardInspector } = await importMod<{
   renderCardInspector: (
     props: Record<string, unknown>,
@@ -75,8 +75,8 @@ const { renderCardInspector } = await importMod<{
     card: Card,
     fromStation: Station | null,
   ) => RecordedNode;
-}>('views/inspector/card.ts');
-const { renderInlineCardGlyphs, renderUnclassifiedTray } = await importMod<{
+}>('views/inspector/subjects/card.ts');
+const { renderInlineCardGlyphs } = await importMod<{
   renderInlineCardGlyphs: (
     t: Record<string, string>,
     factoryId: string,
@@ -85,13 +85,15 @@ const { renderInlineCardGlyphs, renderUnclassifiedTray } = await importMod<{
     remainder: number,
     opts: Record<string, unknown>,
   ) => RecordedNode;
+}>('views/factory/stations/inline-glyphs.ts');
+const { renderUnclassifiedTray } = await importMod<{
   renderUnclassifiedTray: (
     t: Record<string, string>,
     factory: Factory,
     unclassifiedCards: readonly Card[],
     opts: Record<string, unknown>,
   ) => RecordedNode;
-}>('views/factory/card.ts');
+}>('views/factory/stations/unclassified-tray.ts');
 const { renderStationInspector } = await importMod<{
   renderStationInspector: (
     props: Record<string, unknown>,
@@ -101,13 +103,13 @@ const { renderStationInspector } = await importMod<{
     allLaneCards: readonly Card[],
     isUnclassified: boolean,
   ) => RecordedNode;
-}>('views/inspector/station.ts');
+}>('views/inspector/subjects/station.ts');
 const { renderFactoryCanvas } = await importMod<{
   renderFactoryCanvas: (props: Record<string, unknown>) => RecordedNode;
 }>('views/factory/index.ts');
 const { renderBodyInspector } = await importMod<{
   renderBodyInspector: (props: Record<string, unknown>, planet: Body) => RecordedNode;
-}>('views/inspector/body.ts');
+}>('views/inspector/subjects/body.ts');
 const { renderGalaxyScale } = await importMod<{
   renderGalaxyScale: (props: Record<string, unknown>) => RecordedNode;
 }>('views/universe/galaxy.ts');
@@ -119,16 +121,16 @@ const { renderSystemDemoDock } = await importMod<{
 }>('views/demo/dock.ts');
 const { renderSystemInspector } = await importMod<{
   renderSystemInspector: (props: Record<string, unknown>, sys: System) => RecordedNode;
-}>('views/inspector/system.ts');
+}>('views/inspector/subjects/system.ts');
 const { renderMachineInspector } = await importMod<{
   renderMachineInspector: (props: Record<string, unknown>, machine: Machine) => RecordedNode;
-}>('views/inspector/machine.ts');
+}>('views/inspector/subjects/machine.ts');
 const { renderLeftRail } = await importMod<{
   renderLeftRail: (props: Record<string, unknown>) => RecordedNode;
 }>('views/shell/rail.ts');
 const { renderEventInspector } = await importMod<{
   renderEventInspector: (props: Record<string, unknown>, ev: TimelineEvent) => RecordedNode;
-}>('views/inspector/event.ts');
+}>('views/inspector/subjects/event.ts');
 const { renderWorkstationInspector } = await importMod<{
   renderWorkstationInspector: (props: Record<string, unknown>, ws: WorkstationItem) => RecordedNode;
 }>('views/demo/workstation.ts');
@@ -309,8 +311,8 @@ function makeInspectorProps(snapshot: SimianSpaceSnapshot) {
   };
 }
 
-describe('Inspector and Factory views call-site pins (Review 9 step 6)', () => {
-  test('U4: Needs you inspector shows "Unavailable · Last known" only on unavailable-hosted request cards', () => {
+describe('Inspector and Factory views', () => {
+  test('Needs you inspector shows "Unavailable · Last known" only on unavailable-hosted request cards', () => {
     const input: LiveInput = {
       machines: [
         { name: null, layout: 'ready' },
@@ -353,7 +355,7 @@ describe('Inspector and Factory views call-site pins (Review 9 step 6)', () => {
     expect(collectText(localCard as RecordedNode)).not.toContain(UNAVAILABLE_LAST_KNOWN_LABEL);
   });
 
-  test('U8: Factory canvas renders #factory-config-notice in every load state and editing state', () => {
+  test('Factory canvas renders #factory-config-notice in every load state and editing state', () => {
     const factory = makeFactory([makeCard({ id: 'c1', title: 'Card 1' })]);
     const snap: SimianSpaceSnapshot = {
       mode: 'live',
@@ -439,7 +441,7 @@ describe('Inspector and Factory views call-site pins (Review 9 step 6)', () => {
     }
   });
 
-  test('U12: Card inspector shows "No repository" for draft cards and "Not reported" for non-draft cards with missing repo', () => {
+  test('Card inspector shows "No repository" for draft cards and "Not reported" for non-draft cards with missing repo', () => {
     const draftCard = makeCard({
       id: 'draft-1',
       itemType: 'draft',
@@ -494,7 +496,7 @@ describe('Inspector and Factory views call-site pins (Review 9 step 6)', () => {
     expect(collectText(issueRoot)).not.toContain('No repository');
   });
 
-  test('U13: Unclassified tray heading uses "Unclassified · 1 card with no matching station" and plural form', () => {
+  test('Unclassified tray heading uses "Unclassified · 1 card with no matching station" and plural form', () => {
     const c1 = makeCard({ id: 'u1', title: 'Unclassified 1', stationId: null });
     const c2 = makeCard({ id: 'u2', title: 'Unclassified 2', stationId: null });
     const fac = makeFactory([c1, c2], ['u1', 'u2']);
@@ -518,7 +520,7 @@ describe('Inspector and Factory views call-site pins (Review 9 step 6)', () => {
     expect(collectText(twoRoot)).toContain('Unclassified · 2 cards with no matching station');
   });
 
-  test('U15: Needs you inspector location line uses placed system machine and separates differing host', () => {
+  test('Needs you inspector location line uses placed system machine and separates differing host', () => {
     const input: LiveInput = {
       machines: [
         { name: null, layout: 'ready' },
@@ -550,7 +552,7 @@ describe('Inspector and Factory views call-site pins (Review 9 step 6)', () => {
     );
   });
 
-  test('X4, X17 & X19: Body inspector marks unavailable planet and direct moon as Last known, keeps blockedRequest verbatim with null fallback, and highlights deep waiting moons', () => {
+  test('Body inspector marks unavailable planet and direct moon as Last known, keeps blockedRequest verbatim with null fallback, and highlights deep waiting moons', () => {
     const rawRequest = '**Approve** write to src/**/a.ts and src/**/b.ts?';
     const input: LiveInput = {
       machines: [
@@ -596,7 +598,7 @@ describe('Inspector and Factory views call-site pins (Review 9 step 6)', () => {
     expect(deep).toBeDefined();
     if (!(lead && relay && deep)) return;
 
-    // X4: unavailable host badge -> 'Needs you · Last known'; X17: verbatim request; X19: direct moon Last known + deep waiting border
+    // Unavailable host badge -> 'Needs you · Last known'; verbatim request; direct moon Last known and deep waiting border
     const leadRoot = renderBodyInspector(props, lead);
     const leadTexts = collectText(leadRoot);
     expect(leadTexts.some((txt) => txt.includes('Needs you · Last known'))).toBe(true);
@@ -607,12 +609,12 @@ describe('Inspector and Factory views call-site pins (Review 9 step 6)', () => {
     expect(collectText(moonRow as RecordedNode)).toContain('Last known');
     expect(lastCallArg(moonRow as RecordedNode, 'border_color')).toBe(t.blocked);
 
-    // X17 null fallback: blocked body with null blockedRequest renders 'No message reported'
+    // Null blockedRequest fallback renders 'No message reported'
     const deepRoot = renderBodyInspector(props, deep);
     expect(collectText(deepRoot)).toContain('No message reported');
   });
 
-  test('X5 & X5b: System inspector marks unavailable-hosted planet as Last known and highlights planets with blocked grandchildren', () => {
+  test('System inspector marks unavailable-hosted planet as Last known and highlights planets with blocked grandchildren', () => {
     const input: LiveInput = {
       machines: [
         { name: null, layout: 'ready' },
@@ -652,7 +654,7 @@ describe('Inspector and Factory views call-site pins (Review 9 step 6)', () => {
     expect(lastCallArg(peerRow as RecordedNode, 'border_color')).toBe(t.blocked);
   });
 
-  test('X16: Event inspector keeps event title and detail verbatim via formatEventDisplay', () => {
+  test('Event inspector keeps event title and detail verbatim via formatEventDisplay', () => {
     const rawTitle = '**Lead** checking `src/**/a.ts` and src/**/b.ts';
     const rawDetail = 'This computer / **Alpha** / `t1`';
     const ev: TimelineEvent = {
@@ -682,7 +684,7 @@ describe('Inspector and Factory views call-site pins (Review 9 step 6)', () => {
     expect(texts).toContain(rawTitle);
     expect(texts).toContain(rawDetail);
 
-    // G2: live event with detail: null formats linked body location where drawn
+    // Live event with detail: null formats linked body location where drawn
     const liveSnap = buildLiveSnapshot(
       {
         machines: [{ name: null, layout: 'ready' }],
@@ -708,7 +710,7 @@ describe('Inspector and Factory views call-site pins (Review 9 step 6)', () => {
     }
   });
 
-  test('X18: Needs you inspector keeps requestSummary verbatim and uses "No message reported" when null', () => {
+  test('Needs you inspector keeps requestSummary verbatim and uses "No message reported" when null', () => {
     const rawRequest = '**Approve** write to src/**/a.ts and src/**/b.ts?';
     const input: LiveInput = {
       machines: [{ name: null, layout: 'ready' }],
@@ -741,7 +743,7 @@ describe('Inspector and Factory views call-site pins (Review 9 step 6)', () => {
     expect(texts).toContain('No message reported');
   });
 
-  test('X20, X21, X22 & X23: Machine inspector renders unavailable Working/Needs you values, mixed tooltip, system activity fallback, and remote helper Last known', () => {
+  test('Machine inspector renders unavailable Working/Needs you values, mixed tooltip, system activity fallback, and remote helper Last known', () => {
     const input: LiveInput = {
       machines: [
         { name: null, layout: 'ready' },
@@ -804,7 +806,7 @@ describe('Inspector and Factory views call-site pins (Review 9 step 6)', () => {
     expect(ashMachine).toBeDefined();
     if (!(localMachine && ashMachine)) return;
 
-    // X20, X21 (all-unavailable), X22 (activity fallback), X23 (remote helper Last known) on unavailable ash machine
+    // Unavailable ash machine: all-unavailable Working and Needs you rows, activity fallback, and remote helper Last known
     const ashRoot = renderMachineInspector(props, ashMachine);
     const ashTexts = collectText(ashRoot);
     expect(ashTexts).toContain('2 · Last known'); // Working agents on unavailable machine
@@ -823,7 +825,7 @@ describe('Inspector and Factory views call-site pins (Review 9 step 6)', () => {
     expect(remoteRow).not.toBeNull();
     expect(collectText(remoteRow as RecordedNode)).toContain('Last known');
 
-    // X21 (mixed): online local machine has 1 live + 1 unavailable request -> plain '2' with mixed tooltip
+    // Mixed hosts: connected local machine has 1 live and 1 unavailable request -> plain '2' with mixed tooltip
     const localRoot = renderMachineInspector(props, localMachine);
     const needsRow = findById(localRoot, 'insp-machine-needs-local:');
     expect(needsRow).not.toBeNull();
@@ -831,7 +833,7 @@ describe('Inspector and Factory views call-site pins (Review 9 step 6)', () => {
     expect(collectText(needsRow as RecordedNode)).not.toContain('2 · Last known');
     expect(needsRow?.tooltipText).toBe('1 of 2 requests from unavailable hosts');
 
-    // X20 zero-working on unavailable machine still carries '0 · Last known'
+    // Zero working agents on unavailable machine still carries '0 · Last known'
     const zeroAshRoot = renderMachineInspector(props, {
       ...ashMachine,
       liveWorkingCount: 0,
@@ -839,7 +841,7 @@ describe('Inspector and Factory views call-site pins (Review 9 step 6)', () => {
     });
     expect(collectText(zeroAshRoot)).toContain('0 · Last known');
 
-    // G2 owed pin: machine inspector bodyCount includes moonCount (moons-only system reads 'quiet', NOT 'no agents', beside a 0-body system reading 'no agents')
+    // Machine inspector bodyCount includes moonCount (moons-only system reads 'quiet', not 'no agents', beside a 0-body system reading 'no agents')
     const moonsOnlySys: System = {
       id: 'sys-moons-only',
       machineId: 'local:',
@@ -876,7 +878,7 @@ describe('Inspector and Factory views call-site pins (Review 9 step 6)', () => {
     expect(collectText(moonsRow as RecordedNode)).not.toContain('no agents');
     expect(collectText(emptyRow as RecordedNode)).toContain('no agents');
 
-    // E7: empty system on an unavailable machine reads 'no agents reported' (without repeating timestamp), while connected keeps 'no agents'
+    // Empty system on an unavailable machine reads 'no agents reported' (without repeating timestamp), while connected keeps 'no agents'
     const emptyUnavailableSys: System = {
       ...emptySys,
       id: 'sys-empty-ash',
@@ -899,7 +901,7 @@ describe('Inspector and Factory views call-site pins (Review 9 step 6)', () => {
     expect(collectText(e7AshRoot)).toContain('Unavailable · 42m ago');
   });
 
-  test('X24: Workstation inspector marks unavailable-hosted associated agent badge as Last known', () => {
+  test('Workstation inspector marks unavailable-hosted associated agent badge as Last known', () => {
     const input: LiveInput = {
       machines: [{ name: 'ash', layout: 'unavailable' }],
       spaces: [makeSpace({ id: 'ash/sp-ash', name: 'AshSys', machine: 'ash' })],
@@ -933,7 +935,7 @@ describe('Inspector and Factory views call-site pins (Review 9 step 6)', () => {
     expect(collectText(row as RecordedNode)).toContain('Last known');
   });
 
-  test('Polish P1: requests show final directory component when path reported (none when absent), and Directory keeps the end with a full-path tooltip', () => {
+  test('requests show final directory component when path reported (none when absent), and Directory keeps the end with a full-path tooltip', () => {
     const pathAlpha = '/home/me/workspace/organization/service-alpha';
     const pathBeta = '/home/me/workspace/organization/service-beta';
     const pathLongSingle = '/work/review-project-shared-infrastructure-2026-maintenance-branch-042';
@@ -1065,7 +1067,7 @@ describe('Inspector and Factory views call-site pins (Review 9 step 6)', () => {
     const noPathRoot = renderBodyInspector(props, bodyNoPath);
     expect(findById(noPathRoot, `body-req-dir-${bodyNoPath.id}`)).toBeNull();
     expect(findById(noPathRoot, `insp-body-dir-${bodyNoPath.id}`)).toBeNull();
-    // P7: Unknown model stays explicitly stated in the Body inspector
+    // Unknown model stays explicitly stated in the Body inspector
     const noPathTexts = collectText(noPathRoot);
     expect(noPathTexts).toContain('Model');
     expect(noPathTexts).toContain('Unknown');
@@ -1112,7 +1114,7 @@ describe('Inspector and Factory views call-site pins (Review 9 step 6)', () => {
     expect(wsPathRow?.tooltipText).toBe(pathAlpha);
   });
 
-  test('Polish P4: Factory Decisions / Station Queue rows carry full reference and title tooltips without changing virtual row heights', () => {
+  test('Factory Decisions / Station Queue rows carry full reference and title tooltips without changing virtual row heights', () => {
     const c1 = makeCard({
       id: 'dec-1',
       number: 101,
@@ -1216,7 +1218,7 @@ describe('Inspector and Factory views call-site pins (Review 9 step 6)', () => {
     );
   });
 
-  test('Polish P6, P8 & F2: Station inspector sets single-source block heights, uses whole-row paged exits (1 row & 6 rows; first/middle/last; wheel & buttons) with no exit scroll container, and keeps scroll-all floor at 390', () => {
+  test('Station inspector sets single-source block heights, uses whole-row paged exits (1 row & 6 rows; first/middle/last; wheel & buttons) with no exit scroll container, and keeps scroll-all floor at 390', () => {
     const cards = [makeCard({ id: 'c1', number: 101, title: 'Decision card 1' })];
     const baseFac = makeFactory(cards);
     const baseSt = baseFac.stations[0];
@@ -1527,7 +1529,7 @@ describe('Inspector and Factory views call-site pins (Review 9 step 6)', () => {
     expect(findById(sixLast, 'station-exits-prev')?.onClick).not.toBeNull();
     expect(findById(sixLast, 'station-exits-next')?.onClick).toBeNull();
 
-    // 5. F3 scroll-all at 870x390 (canvasHeight = 304, summaryCap = 60):
+    // 5. Scroll-all at 870x390 (canvasHeight = 304, summaryCap = 60):
     // 5a. 13 exits: whole summary scrolls (so metrics stay reachable), while exits are paged at 1 whole row with range/controls/wheel
     const short390Many = renderStationInspector(
       { ...propsMany650, canvasHeight: 304, stationExitStart: 0 },
@@ -1579,7 +1581,7 @@ describe('Inspector and Factory views call-site pins (Review 9 step 6)', () => {
     expect(shortOneList?.childNodes).toHaveLength(1);
     expect(shortOneList?.scrollWheel).toBeNull();
 
-    // 5c. F5: board-only presence note + 3 metrics + 2 exits at 1600x960 (natural 246, 469px left for queue)
+    // 5c. Board-only presence note, 3 metrics, and 2 exits at 1600x960 (natural 246, 469px left for queue)
     // raises cap to fit both exits with no range, no Prev/Next controls, and no wheel handler;
     // at 650x535 (only 44px left < 132) it stays in scroll-all fallback with 1 exit paged
     const stNoteTwoExits: Station = {
@@ -1631,7 +1633,7 @@ describe('Inspector and Factory views call-site pins (Review 9 step 6)', () => {
     expect(findById(noteTwoShortRoot, 'station-exits-list')?.childNodes).toHaveLength(1);
     expect(findById(noteTwoShortRoot, 'station-exits-list')?.scrollWheel).not.toBeNull();
 
-    // 5d. F5: 4 exits (at many-exits threshold) with tall note + metrics at 1600x960 stays paged (1 of 4, controls + wheel present)
+    // 5d. 4 exits (at many-exits threshold) with tall note and metrics at 1600x960 stays paged (1 of 4, controls and wheel present)
     const stNoteFourExits: Station = {
       ...stOneExit,
       presence: 'board-only',
@@ -1663,7 +1665,7 @@ describe('Inspector and Factory views call-site pins (Review 9 step 6)', () => {
     expect(findById(noteFourRoot, 'station-exits-list')?.childNodes).toHaveLength(1);
     expect(findById(noteFourRoot, 'station-exits-list')?.scrollWheel).not.toBeNull();
 
-    // 6. F3 cap-raise draw pins: tall note + metrics (161), tall note + partial metrics + missing line (184),
+    // 6. Cap-raise draw behavior: tall note and metrics (161), tall note, partial metrics, and missing line (184),
     // and 650x535 single exit + partial metrics + missing line (145) all render in fit mode with no summary scroll
     const stTallMetrics: Station = {
       ...baseSt,
@@ -1741,7 +1743,7 @@ describe('Inspector and Factory views call-site pins (Review 9 step 6)', () => {
     expect(findById(singleMissingRoot, 'station-exits-range')).toBeNull();
   });
 
-  test('P10: all ten path sites hand the full unshortened path to tailLine with text_ellipsis_start', () => {
+  test('all ten path sites hand the full unshortened path to tailLine with text_ellipsis_start', () => {
     const findPathLineNode = (root: RecordedNode, expectedText: string): RecordedNode | null => {
       if (
         root.texts.includes(expectedText) &&
@@ -1924,7 +1926,7 @@ describe('Inspector and Factory views call-site pins (Review 9 step 6)', () => {
     assertStartEllipsisPath(findById(dockRoot, 'dock-ws-ws-p10'), widePath);
   });
 
-  test('D1a: machine inspector remote helper row marks a working helper when its descendant helper is blocked', () => {
+  test('machine inspector remote helper row marks a working helper when its descendant helper is blocked', () => {
     const t = uiTokens();
     const raw: LiveInput = {
       machines: [
@@ -1961,7 +1963,7 @@ describe('Inspector and Factory views call-site pins (Review 9 step 6)', () => {
     expect(lastCallArg(remoteRow as RecordedNode, 'border_color')).toBe(t.blocked);
   });
 
-  test('P11: five repository sites and Related Work worktree value preserve their end via tailLine with full tooltips; card subtitle station stays end-cut and dock repo gets its own line above branch', () => {
+  test('five repository sites and Related Work worktree value preserve their end via tailLine with full tooltips; card subtitle station stays end-cut and dock repo gets its own line above branch', () => {
     const findStartEllipsisNode = (
       root: RecordedNode,
       expectedText: string,
@@ -2197,7 +2199,7 @@ describe('Inspector and Factory views call-site pins (Review 9 step 6)', () => {
     }
   });
 
-  test('H9: narrow branch tabs show Done share and gold family badges, zero-match station keeps titles readable while dimming marks, and same-dest exits humanize with raw tooltip', () => {
+  test('narrow branch tabs show Done share and gold family badges, zero-match station keeps titles readable while dimming marks, and same-dest exits humanize with raw tooltip', () => {
     const t = uiTokens();
     const mkCard = (
       id: string,
@@ -2588,7 +2590,7 @@ describe('Inspector and Factory views call-site pins (Review 9 step 6)', () => {
     expect(exit2Cond.tooltipText).toBe('CUSTOM_UNKNOWN_CODE (rawGuard)');
   });
 
-  test('H12 (B1): System inspector shows Needs you row with plain, Last known, and mixed hover split matching Machine inspector', () => {
+  test('System inspector shows Needs you row with plain, Last known, and mixed hover split matching Machine inspector', () => {
     const t = uiTokens();
     const liveSnap = buildLiveSnapshot(
       {
@@ -2692,7 +2694,7 @@ describe('Inspector and Factory views call-site pins (Review 9 step 6)', () => {
     expect(collectText(zeroSysRoot)).toContain('Needs you');
   });
 
-  test('H12 (B2): parent mark (⑂) renders on station inline glyphs and station queue rows, not only the Unclassified tray', () => {
+  test('parent mark (⑂) renders on station inline glyphs and station queue rows, not only the Unclassified tray', () => {
     const t = uiTokens();
     const parentCard: Card = {
       id: 'card-parent',
@@ -2833,7 +2835,7 @@ describe('Inspector and Factory views call-site pins (Review 9 step 6)', () => {
     );
   });
 
-  test('H12 (B6): selected flagged and discrepancy cards in Unclassified tray keep their status color inside the cyan border', () => {
+  test('selected flagged and discrepancy cards in Unclassified tray keep their status color inside the cyan border', () => {
     const t = uiTokens();
     const baseCard: Card = {
       id: 'card-flag',
@@ -2917,7 +2919,7 @@ describe('Inspector and Factory views call-site pins (Review 9 step 6)', () => {
     expect(lastCallArg(selDiscChip, 'text_color')).toBe(t.discrepancy);
   });
 
-  test('H12 (B14): glossary casing for Needs you, Unknown (kind/model/context), and Not reported (Events row)', async () => {
+  test('glossary casing for Needs you, Unknown (kind/model/context), and Not reported (Events row)', async () => {
     const t = uiTokens();
     const { contextMeter } = await importMod<{
       contextMeter: (
@@ -3057,7 +3059,7 @@ describe('Inspector and Factory views call-site pins (Review 9 step 6)', () => {
     expect(formatEventRowTime(null, NOW, 'State since')).toBe('State since: Not reported');
   });
 
-  test('H12 (exit hover): exit condition hover carries full wording then exact raw expression (unknown kept verbatim once)', () => {
+  test('exit condition hover carries full wording then exact raw expression (unknown kept verbatim once)', () => {
     const t = uiTokens();
     const stA2: Station = {
       id: 'A2',
@@ -3196,7 +3198,7 @@ describe('Inspector and Factory views call-site pins (Review 9 step 6)', () => {
     );
   });
 
-  test('H13 (B3): dead-letter phase heading reads Recovery in Live and Demo with "Dead letters" tooltip while preserving blueprint ids and station names', async () => {
+  test('dead-letter phase heading reads Recovery in Live and Demo with "Dead letters" tooltip while preserving blueprint ids and station names', async () => {
     const { buildFactorySnapshot } = await import(
       '../../../../../src/mods/simian-space/model/factory/snapshot.ts'
     );
@@ -3305,7 +3307,7 @@ describe('Inspector and Factory views call-site pins (Review 9 step 6)', () => {
     expect(demoHeader.tooltipText).toBe('Dead letters');
   });
 
-  test('H13 (A3): oldest placement appears beside count in station inspector and in station hover, shows unknown when missing timestamp, omits for empty, and keeps small diagram rows free of age text', () => {
+  test('oldest placement appears beside count in station inspector and in station hover, shows unknown when missing timestamp, omits for empty, and keeps small diagram rows free of age text', () => {
     const t = uiTokens();
     const cardAged: Card = {
       id: 'card-aged',
@@ -3483,7 +3485,7 @@ describe('Inspector and Factory views call-site pins (Review 9 step 6)', () => {
     expect(rowEmpty.tooltipText ?? '').not.toContain('Oldest placement');
   });
 
-  test('H13 (A2): overview stays forward-only; Review focus draws dashed cyan uphill return for real Review->Work edge (never inferred) and labels destination "Rework" in exit list', async () => {
+  test('overview stays forward-only; Review focus draws dashed cyan uphill return for real Review->Work edge (never inferred) and labels destination "Rework" in exit list', async () => {
     const { buildFactorySnapshot } = await import(
       '../../../../../src/mods/simian-space/model/factory/snapshot.ts'
     );
@@ -3504,7 +3506,7 @@ describe('Inspector and Factory views call-site pins (Review 9 step 6)', () => {
         phaseById: ReadonlyMap<string, unknown>,
         focused: boolean,
       ) => RecordedNode[];
-    }>('views/factory/connectors.ts');
+    }>('views/factory/parts/connectors.ts');
     const t = uiTokens();
 
     const livePage = {
@@ -3620,7 +3622,7 @@ describe('Inspector and Factory views call-site pins (Review 9 step 6)', () => {
     }
   });
 
-  test('H13b (item 6): narrow factory branch tab names panel when Panel review holds cards and stays unchanged when Panel is empty', async () => {
+  test('narrow factory branch tab names panel when Panel review holds cards and stays unchanged when Panel is empty', async () => {
     const { buildFactorySnapshot } = await import(
       '../../../../../src/mods/simian-space/model/factory/snapshot.ts'
     );

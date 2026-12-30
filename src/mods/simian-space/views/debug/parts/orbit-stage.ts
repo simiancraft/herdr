@@ -4,9 +4,9 @@
  * plus a labelled 3-way token-rate treatment comparison (Active vs Idle vs Not reported).
  */
 
-import { h_flex, v_flex } from 'gpui-base';
+import { h_flex } from 'gpui-base';
 import type { NativeElement } from 'gpui-kit';
-import { div, PathBuilder, svg } from 'gpui-kit';
+import { div, svg } from 'gpui-kit';
 import { generatedBody } from '../../../bodies/generated-body.ts';
 import { GENERATED_BIOME_PALETTES } from '../../../model/body/palettes.ts';
 import {
@@ -18,8 +18,22 @@ import {
   type GeneratedBodySpec,
   orbitalPeriodMs,
 } from '../../../model/body/spec.ts';
+import { badge } from '../../../ui/badge.ts';
+import { panel } from '../../../ui/panel.ts';
 import { sectionEyebrow } from '../../../ui/section.ts';
-import type { UiTokens } from '../../../ui/tokens.ts';
+import { OPACITY, RULE, SPACE, TEXT_SIZE, type UiTokens } from '../../../ui/tokens.ts';
+import { buildEllipseArc } from './orbit-arc.ts';
+import { renderRateLegendCard } from './rate-legend-card.ts';
+
+const ORBIT_STAGE_W = 360;
+const ORBIT_STAGE_H = 224;
+const ORBIT_PLANET_SLOT = 96;
+const ORBIT_RX = 138;
+const ORBIT_RY = 50;
+const ORBIT_SPIN_RING_SIZE = 158;
+const MOON_THETA_PHASE = 0.35;
+const MOON_BADGE_OFFSET = -4;
+const MOON_BADGE_SIZE = 12;
 
 export interface DebugOrbitProps {
   readonly t: UiTokens;
@@ -30,163 +44,110 @@ export interface DebugOrbitProps {
   readonly reducedMotion: boolean;
 }
 
-function buildEllipseArc(
-  cx: number,
-  cy: number,
-  rx: number,
-  ry: number,
-  half: 'back' | 'front',
-  dashed: boolean,
-) {
-  const builder = PathBuilder.stroke(dashed ? 1.5 : 1.25);
-  if (dashed) {
-    builder.dash_array([5, 4]);
-  }
-  return builder
-    .move_to(cx - rx, cy)
-    .arc_to(rx, ry, 0, false, half === 'back', cx + rx, cy)
-    .build();
-}
-
-function buildRateLegendCard(
-  t: UiTokens,
-  title: string,
-  subtitle: string,
-  kind: 'active' | 'idle' | 'not-reported',
-  orbitSpinSvg: string | null,
-  reducedMotion: boolean,
-): NativeElement {
-  const paint = globalThis.window.paint_path.bind(globalThis.window);
-  const w = 96;
-  const h = 44;
-  const cx = w * 0.5;
-  const cy = h * 0.5;
-  const rx = 38;
-  const ry = 14;
-  const dashed = kind === 'not-reported';
-  const trackColor = kind === 'active' ? t.cyan : kind === 'idle' ? t.idle : t.blocked;
-
-  const marker =
-    kind === 'active'
-      ? div()
-          .w(10)
-          .h(10)
-          .rounded_full()
-          .bg(t.cyan)
-          .absolute()
-          .left(cx + rx - 5)
-          .top(cy - 5)
-      : kind === 'idle'
-        ? div()
-            .w(10)
-            .h(10)
-            .rounded_full()
-            .bg(t.idle)
-            .border(1)
-            .border_color(t.textMuted)
-            .absolute()
-            .left(cx + rx - 5)
-            .top(cy - 5)
-        : div()
-            .w(14)
-            .h(14)
-            .rounded_full()
-            .bg(t.canvasBg)
-            .border(1.5)
-            .border_color(t.blocked)
-            .flex()
-            .items_center()
-            .justify_center()
-            .text_size(9)
-            .font_semibold()
-            .text_color(t.blocked)
-            .absolute()
-            .left(cx + rx - 7)
-            .top(cy - 7)
-            .child('?');
-
-  const stage = div()
-    .relative()
-    .w(w)
-    .h(h)
-    .bg(t.canvasBg)
-    .child(
-      paint(buildEllipseArc(cx, cy, rx, ry, 'back', dashed), trackColor)
-        .absolute()
-        .inset_0()
-        .opacity(0.65),
-    )
-    .child(
-      div()
-        .w(16)
-        .h(16)
-        .rounded_full()
-        .bg(t.working)
-        .border(1)
-        .border_color(t.cyan)
-        .absolute()
-        .left(cx - 8)
-        .top(cy - 8),
-    )
-    .child(
-      paint(buildEllipseArc(cx, cy, rx, ry, 'front', dashed), trackColor)
-        .absolute()
-        .inset_0()
-        .opacity(0.9),
-    )
-    .when(kind === 'active' && orbitSpinSvg !== null && !reducedMotion, (el) =>
-      el.child(
-        svg(orbitSpinSvg ?? '')
-          .w(36)
-          .h(36)
-          .absolute()
-          .left(cx - 18)
-          .top(cy - 18)
-          .text_color(t.cyan)
-          .spin(2400),
-      ),
-    )
-    .child(marker);
-
-  return v_flex()
-    .gap(3)
-    .p(8)
-    .bg(t.panelBg)
-    .border(1)
-    .border_color(kind === 'not-reported' ? t.blocked : t.hairline)
-    .child(div().text_size(11).font_semibold().text_color(t.text).child(title))
-    .child(stage)
-    .child(div().text_size(10).text_color(t.textDim).child(subtitle));
+interface OrbitMoonLayers {
+  readonly backLayers: NativeElement[];
+  readonly frontLayers: NativeElement[];
+  readonly moonLabels: NativeElement[];
 }
 
 /** Renders the orbital ring stage, per-moon badges, and labelled token-rate comparison cards. */
 export function renderDebugOrbitStage(props: DebugOrbitProps): NativeElement {
   const { t, spec, moonCount, bundle, error, reducedMotion } = props;
-  const stageW = 360;
-  const stageH = 224;
-  const cx = stageW * 0.5;
-  const cy = stageH * 0.5;
-  const planetSlot = 96;
-  const rx = 138;
-  const ry = 50;
-
+  const cx = ORBIT_STAGE_W * 0.5;
+  const cy = ORBIT_STAGE_H * 0.5;
   const periodMs = orbitalPeriodMs(spec.tokenRate);
   const rateNotReported = spec.tokenRate === null;
   const isIdle = spec.tokenRate !== null && spec.tokenRate <= 0;
+
+  const { backLayers, frontLayers, moonLabels } = buildOrbitMoonLayers(
+    props,
+    cx,
+    cy,
+    rateNotReported,
+    isIdle,
+  );
+  const spinOverlay = renderSpinOverlay(
+    t,
+    bundle,
+    moonCount,
+    cx,
+    cy,
+    periodMs,
+    rateNotReported,
+    isIdle,
+    reducedMotion,
+  );
+  if (spinOverlay !== null) {
+    frontLayers.push(spinOverlay);
+  }
+
+  const planetEl = div()
+    .absolute()
+    .left(Math.round(cx - ORBIT_PLANET_SLOT * 0.5))
+    .top(Math.round(cy - ORBIT_PLANET_SLOT * 0.5))
+    .child(
+      generatedBody(
+        t,
+        { ...spec, size: ORBIT_PLANET_SLOT, role: 'planet' },
+        {
+          pixels: bundle?.pixels[ORBIT_PLANET_SLOT] ?? null,
+          failureReason: error,
+          animateClouds: true,
+          pulseGlow: !reducedMotion,
+        },
+      ),
+    );
+
+  const stage = div()
+    .id('debug-orbit-stage')
+    .relative()
+    .w(ORBIT_STAGE_W)
+    .h(ORBIT_STAGE_H)
+    .bg(t.canvasBg)
+    .border(RULE.hairline)
+    .border_color(t.hairline)
+    .overflow_hidden()
+    .children(backLayers)
+    .child(planetEl)
+    .children(frontLayers);
+
+  const statusSummary = formatOrbitStatusSummary(spec.tokenRate, rateNotReported, isIdle, periodMs);
+  const legendRow = renderRateLegendRow(t, bundle?.orbitSpinSvg ?? null, reducedMotion);
+
+  return panel(t, {
+    surface: 'dense',
+    tone: 'neutral',
+    padding: 'md',
+    gap: 'md',
+    headerZone: sectionEyebrow(t, 'Orbital ring & generated moons', statusSummary),
+    contentZone: h_flex().gap(SPACE.s12).items_start().flex_wrap().child(stage).child(legendRow),
+    footerZone:
+      moonLabels.length > 0 ? h_flex().gap(SPACE.s6).flex_wrap().children(moonLabels) : null,
+  });
+}
+
+function buildOrbitMoonLayers(
+  props: DebugOrbitProps,
+  cx: number,
+  cy: number,
+  rateNotReported: boolean,
+  isIdle: boolean,
+): OrbitMoonLayers {
+  const { t, spec, moonCount, bundle, error } = props;
   const paint = globalThis.window.paint_path.bind(globalThis.window);
   const trackColor = rateNotReported ? t.blocked : isIdle ? t.idle : t.cyan;
 
   const backLayers: NativeElement[] = [
-    paint(buildEllipseArc(cx, cy, rx, ry, 'back', rateNotReported), trackColor)
+    paint(buildEllipseArc(cx, cy, ORBIT_RX, ORBIT_RY, 'back', rateNotReported), trackColor)
       .absolute()
       .inset_0()
-      .opacity(0.55),
+      .opacity(OPACITY.emphasisUnknown),
   ];
   const frontLayers: NativeElement[] = [
-    paint(buildEllipseArc(cx, cy, rx, ry, 'front', rateNotReported), trackColor)
+    paint(buildEllipseArc(cx, cy, ORBIT_RX, ORBIT_RY, 'front', rateNotReported), trackColor)
       .absolute()
       .inset_0()
-      .opacity(0.85),
+      .opacity(OPACITY.ringFront),
   ];
   const moonLabels: NativeElement[] = [];
 
@@ -194,7 +155,7 @@ export function renderDebugOrbitStage(props: DebugOrbitProps): NativeElement {
     const profile = GENERATED_MOON_PROFILES[i % GENERATED_MOON_PROFILES.length];
     if (profile === undefined) continue;
     const moonAsset = bundle?.moons[i % (bundle.moons.length || 1)] ?? null;
-    const theta = (i / Math.max(1, moonCount)) * Math.PI * 2 + 0.35;
+    const theta = (i / Math.max(1, moonCount)) * Math.PI * 2 + MOON_THETA_PHASE;
     const moonSpec: GeneratedBodySpec = {
       seed: spec.seed + profile.seedOffset,
       size: profile.slotSize,
@@ -206,45 +167,15 @@ export function renderDebugOrbitStage(props: DebugOrbitProps): NativeElement {
       tokenRate: spec.tokenRate,
     };
 
-    const mx = Math.round(cx + Math.cos(theta) * rx - profile.slotSize * 0.5);
-    const my = Math.round(cy + Math.sin(theta) * ry - profile.slotSize * 0.5);
-
-    const moonEl = div()
-      .absolute()
-      .left(mx)
-      .top(my)
-      .w(profile.slotSize)
-      .h(profile.slotSize)
-      .child(
-        generatedBody(t, moonSpec, {
-          pixels: moonAsset?.pixels ?? bundle?.pixels[32] ?? null,
-          failureReason: error,
-        }),
-      )
-      .when(rateNotReported, (el) =>
-        el
-          .child(div().absolute().inset_0().rounded_full().border(1.5).border_color(t.blocked))
-          .child(
-            div()
-              .absolute()
-              .right(-4)
-              .top(-4)
-              .w(12)
-              .h(12)
-              .rounded_full()
-              .bg(t.canvasBg)
-              .border(1)
-              .border_color(t.blocked)
-              .flex()
-              .items_center()
-              .justify_center()
-              .text_size(8.5)
-              .font_semibold()
-              .text_color(t.blocked)
-              .child('?'),
-          ),
-      );
-
+    const moonEl = renderOrbitMoon(
+      t,
+      moonSpec,
+      moonAsset?.pixels ?? bundle?.pixels[32] ?? null,
+      error,
+      Math.round(cx + Math.cos(theta) * ORBIT_RX - profile.slotSize * 0.5),
+      Math.round(cy + Math.sin(theta) * ORBIT_RY - profile.slotSize * 0.5),
+      rateNotReported,
+    );
     if (Math.sin(theta) < 0) {
       backLayers.push(moonEl);
     } else {
@@ -253,123 +184,139 @@ export function renderDebugOrbitStage(props: DebugOrbitProps): NativeElement {
 
     const renderedPx = effectiveDiameterPx(moonSpec);
     moonLabels.push(
-      div()
-        .px(7)
-        .py(3)
-        .bg(t.panelBg)
-        .border(1)
-        .border_color(t.hairline)
-        .text_size(10.5)
-        .text_color(t.textMuted)
-        .child(
-          `${profile.id.toUpperCase()}: ${renderedPx}px · ${GENERATED_BIOME_PALETTES[profile.biome].label} · ctx ${formatContextShare(profile.contextShare)}`,
-        ),
+      badge(t, {
+        tone: 'muted',
+        variant: 'subtle',
+        size: 'xs',
+        label: `${profile.id.toUpperCase()}: ${renderedPx}px · ${GENERATED_BIOME_PALETTES[profile.biome].label} · ctx ${formatContextShare(profile.contextShare)}`,
+      }),
     );
   }
 
-  const spinRingSize = 158;
-  if (bundle !== null && moonCount > 0) {
-    const orbitIcon = svg(bundle.orbitSpinSvg)
-      .w(spinRingSize)
-      .h(spinRingSize)
-      .absolute()
-      .left(Math.round(cx - spinRingSize * 0.5))
-      .top(Math.round(cy - spinRingSize * 0.5))
-      .text_color(rateNotReported ? t.blocked : isIdle ? t.idle : t.cyan);
+  return { backLayers, frontLayers, moonLabels };
+}
 
-    if (periodMs !== null && !reducedMotion) {
-      frontLayers.push(orbitIcon.spin(periodMs));
-    } else if (!rateNotReported) {
-      frontLayers.push(orbitIcon.opacity(0.45));
-    }
-  }
-
-  const planetEl = div()
+function renderOrbitMoon(
+  t: UiTokens,
+  moonSpec: GeneratedBodySpec,
+  pixels: GeneratedBodyBundle['pixels'][32] | null,
+  error: string | null,
+  left: number,
+  top: number,
+  rateNotReported: boolean,
+): NativeElement {
+  return div()
     .absolute()
-    .left(Math.round(cx - planetSlot * 0.5))
-    .top(Math.round(cy - planetSlot * 0.5))
-    .child(
-      generatedBody(
-        t,
-        { ...spec, size: planetSlot, role: 'planet' },
-        {
-          pixels: bundle?.pixels[96] ?? null,
-          failureReason: error,
-          animateClouds: true,
-          pulseGlow: !reducedMotion,
-        },
-      ),
-    );
-
-  const stage = div()
-    .id('debug-orbit-stage')
-    .relative()
-    .w(stageW)
-    .h(stageH)
-    .bg(t.canvasBg)
-    .border(1)
-    .border_color(t.hairline)
-    .overflow_hidden()
-    .children(backLayers)
-    .child(planetEl)
-    .children(frontLayers);
-
-  const statusSummary = rateNotReported
-    ? 'Token rate: Not reported (dashed amber track + hollow ? moon badge, still)'
-    : isIdle
-      ? 'Token rate: Idle 0 tok/s (solid slate track + calm filled moons, still)'
-      : `Token rate: ${formatTokenRate(spec.tokenRate)} (native svg.spin period ${periodMs ?? 0} ms; light fixed)`;
-
-  return v_flex()
-    .gap(10)
-    .p(12)
-    .bg(t.panelDenseBg)
-    .border(1)
-    .border_color(t.hairline)
-    .child(sectionEyebrow(t, 'Orbital ring & generated moons', statusSummary))
-    .child(
-      h_flex()
-        .gap(12)
-        .items_start()
-        .flex_wrap()
-        .child(stage)
+    .left(left)
+    .top(top)
+    .w(moonSpec.size)
+    .h(moonSpec.size)
+    .child(generatedBody(t, moonSpec, { pixels, failureReason: error }))
+    .when(rateNotReported, (el) =>
+      el
         .child(
-          h_flex()
-            .gap(8)
-            .flex_wrap()
-            .child(
-              buildRateLegendCard(
-                t,
-                'Active (> 0 tok/s)',
-                'Solid cyan track · native spin',
-                'active',
-                bundle?.orbitSpinSvg ?? null,
-                reducedMotion,
-              ),
-            )
-            .child(
-              buildRateLegendCard(
-                t,
-                'Idle (0 tok/s)',
-                'Solid slate track · calm filled, still',
-                'idle',
-                bundle?.orbitSpinSvg ?? null,
-                reducedMotion,
-              ),
-            )
-            .child(
-              buildRateLegendCard(
-                t,
-                'Not reported',
-                'Dashed amber track · hollow ?, still',
-                'not-reported',
-                bundle?.orbitSpinSvg ?? null,
-                reducedMotion,
-              ),
-            ),
+          div().absolute().inset_0().rounded_full().border(RULE.medium).border_color(t.blocked),
+        )
+        .child(
+          div()
+            .absolute()
+            .right(MOON_BADGE_OFFSET)
+            .top(MOON_BADGE_OFFSET)
+            .w(MOON_BADGE_SIZE)
+            .h(MOON_BADGE_SIZE)
+            .rounded_full()
+            .bg(t.canvasBg)
+            .border(RULE.hairline)
+            .border_color(t.blocked)
+            .flex()
+            .items_center()
+            .justify_center()
+            .text_size(TEXT_SIZE.nano)
+            .font_semibold()
+            .text_color(t.blocked)
+            .child('?'),
         ),
-    )
-    .when(moonLabels.length > 0, (el) =>
-      el.child(h_flex().gap(6).flex_wrap().children(moonLabels)),
     );
+}
+
+function renderSpinOverlay(
+  t: UiTokens,
+  bundle: GeneratedBodyBundle | null,
+  moonCount: number,
+  cx: number,
+  cy: number,
+  periodMs: number | null,
+  rateNotReported: boolean,
+  isIdle: boolean,
+  reducedMotion: boolean,
+): NativeElement | null {
+  if (bundle === null || moonCount <= 0) return null;
+
+  const orbitIcon = svg(bundle.orbitSpinSvg)
+    .w(ORBIT_SPIN_RING_SIZE)
+    .h(ORBIT_SPIN_RING_SIZE)
+    .absolute()
+    .left(Math.round(cx - ORBIT_SPIN_RING_SIZE * 0.5))
+    .top(Math.round(cy - ORBIT_SPIN_RING_SIZE * 0.5))
+    .text_color(rateNotReported ? t.blocked : isIdle ? t.idle : t.cyan);
+
+  if (periodMs !== null && !reducedMotion) {
+    return orbitIcon.spin(periodMs);
+  }
+  if (!rateNotReported) {
+    return orbitIcon.opacity(OPACITY.disabledIcon);
+  }
+  return null;
+}
+
+function renderRateLegendRow(
+  t: UiTokens,
+  orbitSpinSvg: string | null,
+  reducedMotion: boolean,
+): NativeElement {
+  return h_flex()
+    .gap(SPACE.s8)
+    .flex_wrap()
+    .child(
+      renderRateLegendCard(t, {
+        title: 'Active (> 0 tok/s)',
+        subtitle: 'Solid cyan track · native spin',
+        kind: 'active',
+        orbitSpinSvg,
+        reducedMotion,
+      }),
+    )
+    .child(
+      renderRateLegendCard(t, {
+        title: 'Idle (0 tok/s)',
+        subtitle: 'Solid slate track · calm filled, still',
+        kind: 'idle',
+        orbitSpinSvg,
+        reducedMotion,
+      }),
+    )
+    .child(
+      renderRateLegendCard(t, {
+        title: 'Not reported',
+        subtitle: 'Dashed amber track · hollow ?, still',
+        kind: 'not-reported',
+        orbitSpinSvg,
+        reducedMotion,
+      }),
+    );
+}
+
+function formatOrbitStatusSummary(
+  tokenRate: number | null,
+  rateNotReported: boolean,
+  isIdle: boolean,
+  periodMs: number | null,
+): string {
+  if (rateNotReported) {
+    return 'Token rate: Not reported (dashed amber track + hollow ? moon badge, still)';
+  }
+  if (isIdle) {
+    return 'Token rate: Idle 0 tok/s (solid slate track + calm filled moons, still)';
+  }
+  return `Token rate: ${formatTokenRate(tokenRate)} (native svg.spin period ${periodMs ?? 0} ms; light fixed)`;
 }

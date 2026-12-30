@@ -1,6 +1,7 @@
 /**
- * Behavioral UI tests for the Factory canvas (`ui/factory/index.ts`, `ui/factory/station.ts`,
- * `ui/factory/card.ts`, `ui/factory/layout.ts`, `ui/inspector/decisions.ts`):
+ * Behavioral UI tests for the Factory canvas (`views/factory/index.ts`,
+ * `views/factory/stations/phase-block.ts`, `views/factory/stations/inline-glyphs.ts`,
+ * `views/factory/layout.ts`, `views/inspector/subjects/decisions.ts`):
  * - Unavailable vs Empty station text and faint hairline outline on empty chips
  * - Board-only header total and hover tooltip
  * - Pause banner rendered above the diagram while keeping recorded station placements
@@ -52,7 +53,7 @@ const { renderInlineCardGlyphs } = await importMod<{
     remainder: number,
     opts: Record<string, unknown>,
   ) => RecordedNode;
-}>('views/factory/card.ts');
+}>('views/factory/stations/inline-glyphs.ts');
 const { renderStationInspector } = await importMod<{
   renderStationInspector: (
     props: Record<string, unknown>,
@@ -62,7 +63,7 @@ const { renderStationInspector } = await importMod<{
     allLaneCards: readonly Card[],
     isUnclassified: boolean,
   ) => RecordedNode;
-}>('views/inspector/station.ts');
+}>('views/inspector/subjects/station.ts');
 const { renderCardInspector } = await importMod<{
   renderCardInspector: (
     props: Record<string, unknown>,
@@ -71,14 +72,14 @@ const { renderCardInspector } = await importMod<{
     card: Card,
     fromStation: Station | null,
   ) => RecordedNode;
-}>('views/inspector/card.ts');
+}>('views/inspector/subjects/card.ts');
 const { renderDecisionsInspector } = await importMod<{
   renderDecisionsInspector: (
     props: Record<string, unknown>,
     factory: Factory,
     stations: readonly Station[],
   ) => RecordedNode;
-}>('views/inspector/decisions.ts');
+}>('views/inspector/subjects/decisions.ts');
 
 const NOW = 1_760_000_000_000;
 
@@ -159,7 +160,7 @@ function makeCard(id: string, num: number, kind: IssueKind, overrides: Partial<C
   };
 }
 
-describe('Factory canvas behavioral tests (H14 group 3)', () => {
+describe('Factory canvas behavioral tests', () => {
   test('distinguishes Unavailable vs Empty station text, renders faint hairline outline on empty chips, and shows board-only header total with tooltip', () => {
     const t = uiTokens();
     // Omit P1 so Panel phase is all-unavailable ('Unavailable'), omit A3 so Appraisal has an

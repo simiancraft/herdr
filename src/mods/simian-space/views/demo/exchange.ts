@@ -3,13 +3,15 @@ import type { NativeElement } from 'gpui-kit';
 import { div } from 'gpui-kit';
 import { formatAgeAgo, formatClock } from '../../model/format/time.ts';
 import type { ExchangeItem } from '../../model/types.ts';
-import { actionButton } from '../../ui/button.ts';
-import { kvRow } from '../../ui/key-value-row.ts';
+import { button } from '../../ui/button.ts';
+import { labelValue } from '../../ui/label-value.ts';
 import { sectionEyebrow } from '../../ui/section.ts';
-import { hairlineH } from '../../ui/separator.ts';
+import { separator } from '../../ui/separator.ts';
+import { SPACE, TEXT_SIZE } from '../../ui/tokens.ts';
 import type { InspectorProps } from '../inspector/layout.ts';
 import { inspectorFrame } from '../inspector/layout.ts';
 
+/** Renders the inspector panel for an observed inter-agent shuttle exchange. */
 export function renderExchangeInspector(props: InspectorProps, ex: ExchangeItem): NativeElement {
   const { t, nowMs, handlers } = props;
   const obsAgo = formatAgeAgo(ex.atMs, nowMs);
@@ -17,22 +19,22 @@ export function renderExchangeInspector(props: InspectorProps, ex: ExchangeItem)
 
   const body: NativeElement[] = [
     v_flex()
-      .gap(6)
-      .child(kvRow(t, 'From', ex.fromLabel))
-      .child(kvRow(t, 'To', ex.toLabel))
-      .child(kvRow(t, 'Observed', obsText)),
-    hairlineH(t),
+      .gap(SPACE.s6)
+      .child(labelValue(t, { label: 'From', value: ex.fromLabel }))
+      .child(labelValue(t, { label: 'To', value: ex.toLabel }))
+      .child(labelValue(t, { label: 'Observed', value: obsText })),
+    separator(t),
     v_flex()
-      .gap(6)
+      .gap(SPACE.s6)
       .child(sectionEyebrow(t, 'Summary'))
-      .child(div().text_size(14).text_color(t.text).child(ex.summary)),
-    hairlineH(t),
+      .child(div().text_size(TEXT_SIZE.subhead).text_color(t.text).child(ex.summary)),
+    separator(t),
     v_flex()
-      .gap(6)
+      .gap(SPACE.s6)
       .child(sectionEyebrow(t, 'Payload'))
       .child(
         div()
-          .text_size(13)
+          .text_size(TEXT_SIZE.lead)
           .text_color(ex.body ? t.textMuted : t.textDim)
           .child(ex.body ?? 'Message body not retained under current recording policy.'),
       ),
@@ -40,16 +42,18 @@ export function renderExchangeInspector(props: InspectorProps, ex: ExchangeItem)
 
   const footer = h_flex()
     .w_full()
-    .gap(6)
+    .gap(SPACE.s6)
     .child(
-      actionButton(t, {
+      button(t, {
+        variant: 'action',
         id: 'ex-goto-from',
         label: 'Sender',
         onClick: (cx) => handlers.onSelectPlanet(ex.fromId, cx),
       }),
     )
     .child(
-      actionButton(t, {
+      button(t, {
+        variant: 'action',
         id: 'ex-goto-to',
         label: 'Recipient',
         onClick: (cx) => handlers.onSelectPlanet(ex.toId, cx),

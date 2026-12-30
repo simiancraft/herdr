@@ -1,0 +1,62 @@
+import { v_flex } from 'gpui-base';
+import type { NativeElement } from 'gpui-kit';
+import { div } from 'gpui-kit';
+import { formatEventDisplay } from '../../../model/format/event.ts';
+import { formatEventInspectorTime } from '../../../model/format/time.ts';
+import { eventBadgePresentation } from '../../../model/mode.ts';
+import type { TimelineEvent } from '../../../model/types.ts';
+import { button } from '../../../ui/button.ts';
+import { labelValue } from '../../../ui/label-value.ts';
+import { separator } from '../../../ui/separator.ts';
+import { SPACE, TEXT_SIZE } from '../../../ui/tokens.ts';
+import type { InspectorProps } from '../layout.ts';
+import { inspectorFrame } from '../layout.ts';
+
+export function renderEventInspector(props: InspectorProps, ev: TimelineEvent): NativeElement {
+  const { t, index, nowMs, handlers, eventsPresentation } = props;
+  const timeInfo = formatEventInspectorTime(
+    ev.atMs,
+    nowMs,
+    eventsPresentation.inspectorSubtitleKind,
+  );
+  const linkedBody = ev.bodyId !== null ? (index.bodyById.get(ev.bodyId) ?? null) : null;
+  const placedSystem = ev.systemId !== null ? (index.systemById.get(ev.systemId) ?? null) : null;
+  const bodyStatus = linkedBody?.status ?? null;
+  const badge = eventBadgePresentation(ev, bodyStatus, eventsPresentation);
+  const eventText = formatEventDisplay(ev, linkedBody, placedSystem);
+
+  const body: NativeElement[] = [
+    v_flex()
+      .gap(SPACE.s6)
+      .child(
+        labelValue(t, {
+          label: eventsPresentation.inspectorKindLabel,
+          value: badge.label,
+          muted: badge.tone === 'unknown',
+        }),
+      )
+      .child(
+        labelValue(t, {
+          label: eventsPresentation.inspectorTimeLabel,
+          value: timeInfo.value,
+          muted: timeInfo.muted,
+        }),
+      ),
+    separator(t),
+    div().text_size(TEXT_SIZE.subhead).text_color(t.text).child(eventText.detail),
+  ];
+
+  const footer =
+    ev.bodyId !== null
+      ? button(t, {
+          variant: 'action',
+          id: 'ev-goto-agent',
+          label: 'Inspect agent',
+          onClick: (cx) => {
+            if (ev.bodyId) handlers.onSelectPlanet(ev.bodyId, cx);
+          },
+        })
+      : undefined;
+
+  return inspectorFrame(props, eventText.title, timeInfo.subtitle, body, footer);
+}

@@ -1,82 +1,393 @@
+/**
+ * Pressable button primitive supporting both standard toolbar/inline buttons and
+ * fixed-slot square action buttons via independent closed lookup tables.
+ */
+
 import { h_flex } from 'gpui-base';
-import type { Context, NativeElement } from 'gpui-kit';
+import type { Color, Context, NativeElement } from 'gpui-kit';
 import { svg } from 'gpui-kit';
+import { applyKeyboardFocusMark } from './focus.ts';
 import type { UiTokens } from './tokens.ts';
+import { CONTROL, ICON_SIZE, OPACITY, RULE, SPACE, TEXT_SIZE } from './tokens.ts';
+import { withTooltip } from './tooltip.ts';
+
+export type ButtonVariant = 'standard' | 'action';
+export type ButtonTone = 'default' | 'accent' | 'attention' | 'danger' | 'quiet' | 'ghost';
+export type ButtonSize = 'xs' | 'sm' | 'md' | 'toolbar' | 'icon';
+export type ButtonLayout = 'auto' | 'fill';
+export type ButtonAlign = 'center' | 'start';
+
+export interface ButtonOptions {
+  id: string;
+  variant?: ButtonVariant;
+  label?: string;
+  icon?: string;
+  trailingZone?: NativeElement | null;
+  tone?: ButtonTone;
+  size?: ButtonSize;
+  layout?: ButtonLayout;
+  align?: ButtonAlign;
+  width?: number;
+  selected?: boolean;
+  active?: boolean;
+  danger?: boolean;
+  disabled?: boolean;
+  focused?: boolean;
+  tooltip?: string;
+  onClick?: (cx: Context) => void;
+}
+
+interface ButtonToneStyle {
+  bg: ((t: UiTokens) => Color) | null;
+  border: (t: UiTokens) => Color;
+  text: (t: UiTokens) => Color;
+  selectedBg: (t: UiTokens) => Color;
+  selectedBorder: (t: UiTokens) => Color;
+  selectedText: (t: UiTokens) => Color;
+  hoverBg: (t: UiTokens) => Color;
+  hoverBorder: (t: UiTokens) => Color;
+  hoverText: (t: UiTokens) => Color | null;
+  medium: boolean;
+}
+
+interface ButtonSizeMetrics {
+  width: number | null;
+  height: number | null;
+  px: number;
+  py: number | null;
+  gap: number;
+  textSize: number;
+  iconSize: number;
+}
+
+type ActionSlotKind = 'text' | 'icon';
+type ActionVisualState = 'disabled' | 'active' | 'danger' | 'default';
+
+interface ActionSlotMetrics {
+  height: number;
+  px: number;
+  disabledOpacity: number;
+}
+
+interface ActionVisualSpec {
+  bg: (t: UiTokens, slot: ActionSlotKind) => Color;
+  border: (t: UiTokens, slot: ActionSlotKind) => Color;
+  text: (t: UiTokens) => Color;
+  applyHover: (s: NativeElement, t: UiTokens, slot: ActionSlotKind) => NativeElement;
+}
+
+const BUTTON_TONE_TABLE: Readonly<Record<ButtonTone, ButtonToneStyle>> = {
+  default: {
+    bg: (t) => t.cardBg,
+    border: (t) => t.borderStrong,
+    text: (t) => t.text,
+    selectedBg: (t) => t.cyanFill,
+    selectedBorder: (t) => t.cyan,
+    selectedText: (t) => t.cyan,
+    hoverBg: (t) => t.hoverBg,
+    hoverBorder: (t) => t.cyan,
+    hoverText: () => null,
+    medium: true,
+  },
+  accent: {
+    bg: (t) => t.cyanFill,
+    border: (t) => t.cyan,
+    text: (t) => t.cyan,
+    selectedBg: (t) => t.cyanFill,
+    selectedBorder: (t) => t.cyan,
+    selectedText: (t) => t.cyan,
+    hoverBg: (t) => t.cyanFill,
+    hoverBorder: (t) => t.cyan,
+    hoverText: () => null,
+    medium: true,
+  },
+  attention: {
+    bg: (t) => t.blockedFill,
+    border: (t) => t.blocked,
+    text: (t) => t.blocked,
+    selectedBg: (t) => t.blockedFill,
+    selectedBorder: (t) => t.blocked,
+    selectedText: (t) => t.blocked,
+    hoverBg: (t) => t.blockedFill,
+    hoverBorder: (t) => t.blocked,
+    hoverText: () => null,
+    medium: true,
+  },
+  danger: {
+    bg: (t) => t.errorFill,
+    border: (t) => t.error,
+    text: (t) => t.error,
+    selectedBg: (t) => t.errorFill,
+    selectedBorder: (t) => t.error,
+    selectedText: (t) => t.error,
+    hoverBg: (t) => t.errorFill,
+    hoverBorder: (t) => t.error,
+    hoverText: () => null,
+    medium: true,
+  },
+  quiet: {
+    bg: (t) => t.transparent,
+    border: (t) => t.hairline,
+    text: (t) => t.textMuted,
+    selectedBg: (t) => t.cyanFill,
+    selectedBorder: (t) => t.cyan,
+    selectedText: (t) => t.cyan,
+    hoverBg: (t) => t.hoverBg,
+    hoverBorder: (t) => t.borderStrong,
+    hoverText: (t) => t.text,
+    medium: true,
+  },
+  ghost: {
+    bg: null,
+    border: (t) => t.hairline,
+    text: (t) => t.text,
+    selectedBg: (t) => t.cyanFill,
+    selectedBorder: (t) => t.cyan,
+    selectedText: (t) => t.cyan,
+    hoverBg: (t) => t.hoverBg,
+    hoverBorder: (t) => t.borderStrong,
+    hoverText: () => null,
+    medium: false,
+  },
+};
+
+const BUTTON_SIZE_TABLE: Readonly<Record<ButtonSize, ButtonSizeMetrics>> = {
+  xs: {
+    width: null,
+    height: null,
+    px: SPACE.s5,
+    py: SPACE.s1,
+    gap: SPACE.s4,
+    textSize: TEXT_SIZE.tag,
+    iconSize: ICON_SIZE.xs,
+  },
+  sm: {
+    width: null,
+    height: CONTROL.buttonSmH,
+    px: SPACE.s8,
+    py: null,
+    gap: SPACE.s5,
+    textSize: TEXT_SIZE.compact,
+    iconSize: ICON_SIZE.sm,
+  },
+  md: {
+    width: null,
+    height: CONTROL.actionButtonH,
+    px: SPACE.s8,
+    py: null,
+    gap: SPACE.s5,
+    textSize: TEXT_SIZE.body,
+    iconSize: ICON_SIZE.md,
+  },
+  toolbar: {
+    width: null,
+    height: CONTROL.buttonH,
+    px: SPACE.s8,
+    py: null,
+    gap: SPACE.s5,
+    textSize: TEXT_SIZE.body,
+    iconSize: ICON_SIZE.md,
+  },
+  icon: {
+    width: CONTROL.iconButtonSize,
+    height: CONTROL.iconButtonSize,
+    px: SPACE.s0,
+    py: null,
+    gap: SPACE.s0,
+    textSize: TEXT_SIZE.body,
+    iconSize: ICON_SIZE.md,
+  },
+};
+
+const BUTTON_LAYOUT_TABLE: Readonly<Record<ButtonLayout, (el: NativeElement) => NativeElement>> = {
+  auto: (el) => el.flex_none(),
+  fill: (el) => el.flex_1(),
+};
+
+const ACTION_SLOT_TABLE: Readonly<Record<ActionSlotKind, ActionSlotMetrics>> = {
+  text: {
+    height: CONTROL.actionButtonH,
+    px: SPACE.s8,
+    disabledOpacity: OPACITY.disabledText,
+  },
+  icon: {
+    height: CONTROL.actionButtonIconH,
+    px: SPACE.s6,
+    disabledOpacity: OPACITY.disabledIcon,
+  },
+};
+
+const ACTION_VISUAL_TABLE: Readonly<Record<ActionVisualState, ActionVisualSpec>> = {
+  disabled: {
+    bg: (t) => t.panelBg,
+    border: (t) => t.hairline,
+    text: (t) => t.textDim,
+    applyHover: (s) => s,
+  },
+  active: {
+    bg: (t) => t.cyanFill,
+    border: (t) => t.cyan,
+    text: (t) => t.cyan,
+    applyHover: (s, t) => s.bg(t.cyanFill),
+  },
+  danger: {
+    bg: (t, slot) => (slot === 'icon' ? t.blockedFill : t.cardBg),
+    border: (t) => t.blocked,
+    text: (t) => t.blocked,
+    applyHover: (s, t, slot) =>
+      s.bg(slot === 'icon' ? t.blockedFill : t.hoverBg).border_color(t.blocked),
+  },
+  default: {
+    bg: (t) => t.cardBg,
+    border: (t, slot) => (slot === 'icon' ? t.hairline : t.borderStrong),
+    text: (t) => t.text,
+    applyHover: (s, t, slot) =>
+      s.bg(t.hoverBg).border_color(slot === 'icon' ? t.borderStrong : t.cyan),
+  },
+};
 
 /**
- * Fixed-slot square action button that never shifts under the pointer.
- * Supports optional leading SVG icon mask (unifying text and icon action buttons).
+ * Domain-free button primitive supporting standard buttons and fixed-slot action buttons
+ * via independent tone, size, layout, state, tooltip, and keyboard focus mark axes.
  */
-export function actionButton(
-  t: UiTokens,
-  options: {
-    id: string;
-    label: string;
-    icon?: string;
-    active?: boolean;
-    danger?: boolean;
-    disabled?: boolean;
-    tooltip?: string;
-    onClick: (cx: Context) => void;
-  },
-): NativeElement {
-  const hasIcon = options.icon !== undefined;
-  const disabled = options.disabled ?? false;
-  const active = options.active ?? false;
-  const danger = options.danger ?? false;
-  const borderColor = disabled
-    ? t.hairline
-    : active
-      ? t.cyan
-      : danger
-        ? t.blocked
-        : hasIcon
-          ? t.hairline
-          : t.borderStrong;
-  const textColor = disabled ? t.textDim : active ? t.cyan : danger ? t.blocked : t.text;
-  const bgColor = disabled
-    ? t.panelBg
-    : active
-      ? t.cyanFill
-      : danger && hasIcon
-        ? t.blockedFill
-        : t.cardBg;
+export function button(t: UiTokens, options: ButtonOptions): NativeElement {
+  if (options.variant === 'action') {
+    return renderActionButton(t, options);
+  }
+  return renderStandardButton(t, options);
+}
 
-  return h_flex()
+function resolveActionVisualState(options: ButtonOptions): ActionVisualState {
+  if (options.disabled === true) return 'disabled';
+  if (options.active === true || options.selected === true) return 'active';
+  if (options.danger === true) return 'danger';
+  return 'default';
+}
+
+function renderActionButton(t: UiTokens, options: ButtonOptions): NativeElement {
+  const slot: ActionSlotKind = options.icon !== undefined ? 'icon' : 'text';
+  const slotMetrics = ACTION_SLOT_TABLE[slot];
+  const state = resolveActionVisualState(options);
+  const visual = ACTION_VISUAL_TABLE[state];
+  const disabled = state === 'disabled';
+
+  const bgColor = visual.bg(t, slot);
+  const borderColor = visual.border(t, slot);
+  const textColor = visual.text(t);
+
+  const el = h_flex()
     .id(options.id)
     .flex_1()
-    .h(hasIcon ? 32 : 30)
-    .px(hasIcon ? 6 : 8)
-    .gap(5)
+    .h(slotMetrics.height)
+    .px(slotMetrics.px)
+    .gap(SPACE.s5)
     .items_center()
     .justify_center()
     .bg(bgColor)
-    .border(1)
+    .border(RULE.hairline)
     .border_color(borderColor)
-    .text_size(12)
+    .text_size(TEXT_SIZE.body)
     .font_medium()
-    .text_color(textColor)
-    .when(Boolean(options.tooltip), (el) => el.tooltip(options.tooltip ?? ''))
-    .when(!disabled, (el) =>
-      el
-        .cursor_pointer()
-        .hover((s) =>
-          active
-            ? s.bg(t.cyanFill)
-            : danger
-              ? s.bg(hasIcon ? t.blockedFill : t.hoverBg).border_color(t.blocked)
-              : s.bg(t.hoverBg).border_color(hasIcon ? t.borderStrong : t.cyan),
-        )
-        .on_click((_e, cx) => {
-          cx.stop_propagation();
-          options.onClick(cx);
-        }),
-    )
-    .when(disabled, (el) => el.opacity(hasIcon ? 0.45 : 0.55))
-    .when(hasIcon, (el) =>
-      options.icon !== undefined
-        ? el.child(svg(options.icon).size(15).flex_none().text_color(textColor))
-        : el,
-    )
-    .child(options.label);
+    .text_color(textColor);
+
+  withTooltip(el, options.tooltip);
+
+  if (!disabled && options.onClick !== undefined) {
+    const onClick = options.onClick;
+    el.cursor_pointer()
+      .hover((s) => visual.applyHover(s, t, slot))
+      .on_click((_e, cx) => {
+        cx.stop_propagation();
+        onClick(cx);
+      });
+  } else if (disabled) {
+    el.opacity(slotMetrics.disabledOpacity);
+  }
+
+  if (options.icon !== undefined) {
+    el.child(svg(options.icon).size(ICON_SIZE.md).flex_none().text_color(textColor));
+  }
+  if (options.label !== undefined && options.label.length > 0) {
+    el.child(options.label);
+  }
+
+  return applyKeyboardFocusMark(el, t, options.focused === true, 'button');
+}
+
+function renderStandardButton(t: UiTokens, options: ButtonOptions): NativeElement {
+  const tone = options.tone ?? 'default';
+  const size = options.size ?? 'md';
+  const layout = options.layout ?? 'auto';
+  const selected = options.selected === true || options.active === true;
+  const disabled = options.disabled === true;
+  const toneSpec = BUTTON_TONE_TABLE[tone];
+  const sizeSpec = BUTTON_SIZE_TABLE[size];
+  const interactive = !disabled && options.onClick !== undefined;
+
+  const bgColor: Color | null = disabled
+    ? toneSpec.bg === null
+      ? null
+      : t.panelBg
+    : selected
+      ? toneSpec.selectedBg(t)
+      : toneSpec.bg !== null
+        ? toneSpec.bg(t)
+        : null;
+  const borderColor = disabled
+    ? t.hairline
+    : selected
+      ? toneSpec.selectedBorder(t)
+      : toneSpec.border(t);
+  const textColor = disabled ? t.textDim : selected ? toneSpec.selectedText(t) : toneSpec.text(t);
+
+  const el = h_flex().id(options.id);
+  BUTTON_LAYOUT_TABLE[layout](el);
+  if (options.width !== undefined) {
+    el.w(options.width);
+  } else if (sizeSpec.width !== null) {
+    el.w(sizeSpec.width);
+  }
+  if (sizeSpec.height !== null) el.h(sizeSpec.height);
+  if (sizeSpec.px > SPACE.s0) el.px(sizeSpec.px);
+  if (sizeSpec.py !== null) el.py(sizeSpec.py);
+  if (sizeSpec.gap > SPACE.s0) el.gap(sizeSpec.gap);
+  el.items_center();
+  if (options.align !== 'start') el.justify_center();
+  if (bgColor !== null) el.bg(bgColor);
+  el.border(RULE.hairline).border_color(borderColor).text_size(sizeSpec.textSize);
+  if (toneSpec.medium) el.font_medium();
+  el.text_color(textColor);
+
+  withTooltip(el, options.tooltip);
+
+  if (interactive) {
+    const onClick = options.onClick;
+    const hoverBg = selected ? toneSpec.selectedBg(t) : toneSpec.hoverBg(t);
+    const hoverBorder = selected ? toneSpec.selectedBorder(t) : toneSpec.hoverBorder(t);
+    const hoverText = selected ? null : toneSpec.hoverText(t);
+    el.cursor_pointer()
+      .hover((s) => {
+        s.bg(hoverBg).border_color(hoverBorder);
+        if (hoverText !== null) s.text_color(hoverText);
+        return s;
+      })
+      .on_click((_e, cx) => {
+        cx.stop_propagation();
+        onClick?.(cx);
+      });
+  } else if (disabled) {
+    el.opacity(OPACITY.disabled);
+  }
+
+  if (options.icon !== undefined) {
+    el.child(svg(options.icon).size(sizeSpec.iconSize).flex_none().text_color(textColor));
+  }
+  if (options.label !== undefined && options.label.length > 0) {
+    el.child(options.label);
+  }
+  if (options.trailingZone !== undefined && options.trailingZone !== null) {
+    el.child(options.trailingZone);
+  }
+
+  return applyKeyboardFocusMark(el, t, options.focused === true, 'button');
 }

@@ -1,13 +1,12 @@
 import type { NativeElement } from 'gpui-kit';
 import { renderGalaxyScale, renderUniverseScale } from './galaxy.ts';
-import type { UniverseCanvasProps } from './layout.ts';
 import { renderPlanetScale } from './planet.ts';
 import { renderSystemScale } from './system.ts';
+import type { UniverseCanvasProps } from './types.ts';
 
-/** Main Universe / Galaxy / System / Planet canvas renderer. */
+/** Main Universe, Galaxy, System, and Planet canvas chassis. */
 export function renderUniverseCanvas(props: UniverseCanvasProps): NativeElement {
-  const { scale } = props;
-  switch (scale) {
+  switch (props.scale) {
     case 'all':
       return renderUniverseScale(props);
     case 'galaxy':

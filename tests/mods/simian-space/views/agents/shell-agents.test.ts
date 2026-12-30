@@ -120,8 +120,8 @@ function makeTerminal(overrides: Partial<RawTerminal> & { address: string }): Ra
   };
 }
 
-describe('Shell and Agents views call-site pins (Review 9 step 6)', () => {
-  test('U5: Agents tab header uses singular "1 needs you" and plural "2 need you"', () => {
+describe('Shell and Agents views', () => {
+  test('Agents tab header uses singular "1 needs you" and plural "2 need you"', () => {
     const baseSpaces = [makeSpace({ id: 'sp-1', name: 'Alpha', machine: null, active: true })];
 
     const oneSnap = buildLiveSnapshot(
@@ -195,7 +195,7 @@ describe('Shell and Agents views call-site pins (Review 9 step 6)', () => {
     expect(twoText).not.toContain('2 needs you');
   });
 
-  test('U7: left rail Working total excludes unavailable-hosted working agents and carries its tooltip', () => {
+  test('left rail Working total excludes unavailable-hosted working agents and carries its tooltip', () => {
     const input: LiveInput = {
       machines: [
         { name: null, layout: 'ready' },
@@ -260,7 +260,7 @@ describe('Shell and Agents views call-site pins (Review 9 step 6)', () => {
     expect(workingPill?.tooltipText).toBe(WORKING_TOTAL_TOOLTIP);
   });
 
-  test('U16: Agents tab wide and compact rows pass placed system to describeBodyLocation with full tooltip', () => {
+  test('Agents tab wide and compact rows pass placed system to describeBodyLocation with full tooltip', () => {
     const input: LiveInput = {
       machines: [
         { name: null, layout: 'ready' },
@@ -310,7 +310,7 @@ describe('Shell and Agents views call-site pins (Review 9 step 6)', () => {
     expect(collectTooltips(compactRoot)).toContain('This computer / Alpha · host: vps · vps/t8');
   });
 
-  test('U18: Agents tab NOW cell cleans bold on non-request currentTask while keeping blocked requests verbatim', () => {
+  test('Agents tab NOW cell cleans bold on non-request currentTask while keeping blocked requests verbatim', () => {
     const rawRequest = 'Approve write to src/**/index.ts and **keep** `code`?';
     const input: LiveInput = {
       machines: [{ name: null, layout: 'ready' }],
@@ -351,7 +351,7 @@ describe('Shell and Agents views call-site pins (Review 9 step 6)', () => {
     expect(texts).toContain(`[permission] ${rawRequest}`);
   });
 
-  test('X13: Agents tab row marks unavailable-hosted agent status badge as Last known', () => {
+  test('Agents tab row marks unavailable-hosted agent status badge as Last known', () => {
     const input: LiveInput = {
       machines: [
         { name: null, layout: 'ready' },
@@ -382,7 +382,7 @@ describe('Shell and Agents views call-site pins (Review 9 step 6)', () => {
     expect(collectText(root)).toContain('Last known');
   });
 
-  test('X14 & X15: Events tab and bottom bar pips keep event title and detail verbatim via formatEventDisplay', () => {
+  test('Events tab and bottom bar pips keep event title and detail verbatim via formatEventDisplay', () => {
     const rawTitle = '**Lead** checking `src/**/a.ts` and src/**/b.ts';
     const rawDetail = 'This computer / **Alpha** / `t1`';
     const snap: SimianSpaceSnapshot = {
@@ -410,7 +410,7 @@ describe('Shell and Agents views call-site pins (Review 9 step 6)', () => {
     };
     const idx = indexSnapshot(snap);
 
-    // X14: Events tab renders title and detail verbatim
+    // Events tab renders title and detail verbatim
     const eventsRoot = renderEventsTab({
       t: uiTokens(),
       index: idx,
@@ -426,7 +426,7 @@ describe('Shell and Agents views call-site pins (Review 9 step 6)', () => {
     expect(eventTexts).toContain(rawTitle);
     expect(eventTexts).toContain(rawDetail);
 
-    // X15: Bottom bar pip renders title verbatim in both label and tooltip
+    // Bottom bar pip renders title verbatim in both label and tooltip
     const bottomRoot = renderBottomBar({
       t: uiTokens(),
       snapshot: snap,
@@ -455,7 +455,7 @@ describe('Shell and Agents views call-site pins (Review 9 step 6)', () => {
     expect(pip?.tooltipText).toContain(rawTitle);
   });
 
-  test('Polish P5: compact Events rows show short terminal id beside state, title after it, and full title tooltip; wide rows omit extra id', () => {
+  test('compact Events rows show short terminal id beside state, title after it, and full title tooltip; wide rows omit extra id', () => {
     const sharedTitle = 'Long shared prefix for review pass #1 - worker';
     const sharedTitle2 = 'Long shared prefix for review pass #2 - verifier';
     const input: LiveInput = {
@@ -471,7 +471,7 @@ describe('Shell and Agents views call-site pins (Review 9 step 6)', () => {
       panes: [],
       terminals: [
         makeTerminal({
-          address: 't6qd',
+          address: 't9ab',
           name: sharedTitle,
           status: 'working',
           spaceLabel: 'sp-1',
@@ -487,7 +487,7 @@ describe('Shell and Agents views call-site pins (Review 9 step 6)', () => {
       ],
     };
     const baseSnap = buildLiveSnapshot(input, NOW);
-    // Also add an event with no bodyId (e.g. demo/factory event) to pin omission of #ev-term
+    // Also add an event with no bodyId (e.g. demo/factory event) to verify omission of #ev-term
     const snap: SimianSpaceSnapshot = {
       ...baseSnap,
       events: [
@@ -521,22 +521,22 @@ describe('Shell and Agents views call-site pins (Review 9 step 6)', () => {
       canvasHeight: 535,
     });
 
-    const rowLocal = findById(compactRoot, 'ev-row-live-ev-planet:t6qd');
-    const termLocal = findById(compactRoot, 'ev-term-live-ev-planet:t6qd');
+    const rowLocal = findById(compactRoot, 'ev-row-live-ev-planet:t9ab');
+    const termLocal = findById(compactRoot, 'ev-term-live-ev-planet:t9ab');
     expect(rowLocal).not.toBeNull();
     expect(termLocal).not.toBeNull();
-    expect(collectText(termLocal as RecordedNode)).toEqual(['t6qd']);
+    expect(collectText(termLocal as RecordedNode)).toEqual(['t9ab']);
     expect(rowLocal?.tooltipText).toBe(sharedTitle);
     // Verify order inside header: state badge -> short terminal id -> title
     const localTexts = collectText(rowLocal as RecordedNode);
     const idxBadge = localTexts.indexOf('Working');
-    const idxTerm = localTexts.indexOf('t6qd');
+    const idxTerm = localTexts.indexOf('t9ab');
     const idxTitle = localTexts.indexOf(sharedTitle);
     expect(idxBadge).toBeGreaterThanOrEqual(0);
     expect(idxTerm).toBeGreaterThan(idxBadge);
     expect(idxTitle).toBeGreaterThan(idxTerm);
-    // G2: live event with detail: null formats its location where drawn
-    expect(localTexts).toContain('This computer / Alpha / t6qd');
+    // Live event with detail: null formats its location where drawn
+    expect(localTexts).toContain('This computer / Alpha / t9ab');
 
     const rowRemote = findById(compactRoot, 'ev-row-live-ev-planet:ash/t3');
     const termRemote = findById(compactRoot, 'ev-term-live-ev-planet:ash/t3');
@@ -561,7 +561,7 @@ describe('Shell and Agents views call-site pins (Review 9 step 6)', () => {
       canvasWidth: 899,
       canvasHeight: 720,
     });
-    expect(findById(boundaryCompact, 'ev-term-live-ev-planet:t6qd')).not.toBeNull();
+    expect(findById(boundaryCompact, 'ev-term-live-ev-planet:t9ab')).not.toBeNull();
 
     const wideRoot = renderEventsTab({
       t: uiTokens(),
@@ -574,12 +574,12 @@ describe('Shell and Agents views call-site pins (Review 9 step 6)', () => {
       canvasWidth: 900,
       canvasHeight: 720,
     });
-    expect(findById(wideRoot, 'ev-term-live-ev-planet:t6qd')).toBeNull();
+    expect(findById(wideRoot, 'ev-term-live-ev-planet:t9ab')).toBeNull();
     expect(findById(wideRoot, 'ev-term-live-ev-planet:ash/t3')).toBeNull();
-    expect(findById(wideRoot, 'ev-row-live-ev-planet:t6qd')?.tooltipText).toBe(sharedTitle);
+    expect(findById(wideRoot, 'ev-row-live-ev-planet:t9ab')?.tooltipText).toBe(sharedTitle);
   });
 
-  test('E6: Agents tab draws N unseen with tooltip between needs-you and pinned (wide keeps Context note, compact omits it, zero prints 0 unseen) and orders working above unseen completions newest-first', () => {
+  test('Agents tab draws N unseen with tooltip between needs-you and pinned (wide keeps Context note, compact omits it, zero prints 0 unseen) and orders working above unseen completions newest-first', () => {
     const input: LiveInput = {
       machines: [{ name: null, layout: 'ready' }],
       spaces: [makeSpace({ id: 'sp-1', name: 'Alpha', active: true })],
@@ -772,7 +772,7 @@ describe('Shell and Agents views call-site pins (Review 9 step 6)', () => {
     expect(findById(zeroRoot, 'agents-summary-unseen')?.tooltipText).toBe(AGENTS_UNSEEN_TOOLTIP);
   });
 
-  test('H3: left rail reads index.hasUnknownStatus and runs resolveColdStartSystem only when tab=universe and scale=all', () => {
+  test('left rail reads index.hasUnknownStatus and runs resolveColdStartSystem only when tab=universe and scale=all', () => {
     const snap = buildLiveSnapshot(
       {
         machines: [{ name: null, layout: 'ready' }],
@@ -868,7 +868,7 @@ describe('Shell and Agents views call-site pins (Review 9 step 6)', () => {
     expect(collectText(withUnknownRoot)).toContain('? Unknown status');
   });
 
-  test('H12 (B14 & B5): left rail uses "cards" not "work orders" and "Board updated" not "Changed"', async () => {
+  test('left rail uses "cards" not "work orders" and "Board updated" not "Changed"', async () => {
     const { buildDemoSnapshot } = await import(
       '../../../../../src/mods/simian-space/model/demo.ts'
     );
@@ -903,7 +903,7 @@ describe('Shell and Agents views call-site pins (Review 9 step 6)', () => {
     expect(texts).not.toContain('Changed');
   });
 
-  test('H13 (B5): Factory left rail keeps identity, repo, Refreshed, Board updated, Not reported, puts source in board hover, and keeps exceptions in header only', async () => {
+  test('Factory left rail keeps identity, repo, Refreshed, Board updated, Not reported, puts source in board hover, and keeps exceptions in header only', async () => {
     const { buildDemoSnapshot } = await import(
       '../../../../../src/mods/simian-space/model/demo.ts'
     );
@@ -955,7 +955,7 @@ describe('Shell and Agents views call-site pins (Review 9 step 6)', () => {
     expect(text.toLowerCase()).not.toContain('unclassified');
   });
 
-  test('H13 (B16): top bar anchors scan cluster independently of breadcrumbs, reserves Decisions slot without invisible hit target, and keeps button centers equal before and after refresh', async () => {
+  test('top bar anchors scan cluster independently of breadcrumbs, reserves Decisions slot without invisible hit target, and keeps button centers equal before and after refresh', async () => {
     const { renderTopBar } = await importMod<{
       renderTopBar: (props: Record<string, unknown>) => RecordedNode;
     }>('views/shell/top-bar.ts');

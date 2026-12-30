@@ -1,5 +1,5 @@
 /**
- * Behavioral UI tests for Inspectors (H14 group 4):
+ * Behavioral UI tests for Inspectors:
  * - `inspectorFrame`: header, close button, and footer stay fixed outside `#inspector-body-scroll`
  * - `renderBodyInspector`: section order (status/now -> identity/location -> resources -> related work -> history),
  *   `Own space`, `Host machine` / `Placed system`, `Software`, Resources `"Not reported"` line,
@@ -54,7 +54,7 @@ const { inspectorFrame } = await importMod<{
 }>('views/inspector/layout.ts');
 const { renderBodyInspector } = await importMod<{
   renderBodyInspector: (props: Record<string, unknown>, body: Body) => RecordedNode;
-}>('views/inspector/body.ts');
+}>('views/inspector/subjects/body.ts');
 const { renderCardInspector } = await importMod<{
   renderCardInspector: (
     props: Record<string, unknown>,
@@ -63,7 +63,7 @@ const { renderCardInspector } = await importMod<{
     card: Card,
     fromStation: Station | null,
   ) => RecordedNode;
-}>('views/inspector/card.ts');
+}>('views/inspector/subjects/card.ts');
 const { renderStationInspector } = await importMod<{
   renderStationInspector: (
     props: Record<string, unknown>,
@@ -73,10 +73,10 @@ const { renderStationInspector } = await importMod<{
     allLaneCards: readonly Card[],
     isUnclassified: boolean,
   ) => RecordedNode;
-}>('views/inspector/station.ts');
+}>('views/inspector/subjects/station.ts');
 const { renderMachineInspector } = await importMod<{
   renderMachineInspector: (props: Record<string, unknown>, machine: Machine) => RecordedNode;
-}>('views/inspector/machine.ts');
+}>('views/inspector/subjects/machine.ts');
 const { renderGalaxyScale } = await importMod<{
   renderGalaxyScale: (props: Record<string, unknown>) => RecordedNode;
 }>('views/universe/galaxy.ts');
@@ -296,7 +296,7 @@ function makeBaseProps(
   };
 }
 
-describe('Inspectors behavioral tests (H14 group 4)', () => {
+describe('Inspectors behavioral tests', () => {
   test('inspectorFrame keeps header, #inspector-close, and footer fixed outside #inspector-body-scroll', () => {
     const { snapshot } = makeCrossHostSnapshot();
     const { calls, handlers } = makeInspectorHandlers();

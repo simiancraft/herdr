@@ -20,7 +20,7 @@ import {
   RING_WIDTH_FRAC,
   SPHERE_RADIUS_FRAC,
 } from '../model/body/spec.ts';
-import type { UiTokens } from '../ui/tokens.ts';
+import { OPACITY, RULE, SPACE, TEXT_SIZE, type UiTokens } from '../ui/tokens.ts';
 
 export interface GeneratedBodyOptions {
   readonly pixels: GeneratedBodyPixelPaths | null;
@@ -28,91 +28,6 @@ export interface GeneratedBodyOptions {
   readonly animateClouds?: boolean;
   readonly pulseGlow?: boolean;
   readonly id?: string;
-}
-
-function buildFailureBody(t: UiTokens, slot: number, reason: string, id?: string): NativeElement {
-  const paint = globalThis.window.paint_path.bind(globalThis.window);
-  const cx = slot * 0.5;
-  const cy = slot * 0.5;
-  const r = Math.max(4, slot * SPHERE_RADIUS_FRAC);
-  const layers: NativeElement[] = [];
-
-  if (slot >= 32) {
-    const dash = Math.max(2, Math.round(r * 0.18));
-    const ring = PathBuilder.stroke(Math.max(1.2, r * 0.055))
-      .dash_array([dash, dash * 0.8])
-      .move_to(cx - r, cy)
-      .arc_to(r, r, 0, true, true, cx + r, cy)
-      .arc_to(r, r, 0, true, true, cx - r, cy)
-      .close()
-      .build();
-    layers.push(paint(ring, t.error).absolute().inset_0().opacity(0.9));
-  }
-
-  const glyphSize = slot >= 96 ? 18 : slot >= 32 ? 12 : 10;
-  const centerBox = div()
-    .absolute()
-    .inset_0()
-    .flex()
-    .flex_col()
-    .items_center()
-    .justify_center()
-    .gap(2)
-    .child(div().text_size(glyphSize).font_semibold().text_color(t.error).child('×'))
-    .when(slot >= 96, (el) =>
-      el.child(div().text_size(10).font_medium().text_color(t.error).child('Render failed')),
-    );
-  layers.push(centerBox);
-
-  return div()
-    .when(id !== undefined, (el) => el.id(id ?? ''))
-    .relative()
-    .w(slot)
-    .h(slot)
-    .rounded_full()
-    .bg(t.errorFill)
-    .border(1)
-    .border_color(t.error)
-    .tooltip(reason)
-    .children(layers);
-}
-
-function buildNotReportedOverlays(
-  t: UiTokens,
-  slot: number,
-  diameter: number,
-  spec: GeneratedBodySpec,
-): NativeElement[] {
-  const overlays: NativeElement[] = [];
-  const paint = globalThis.window.paint_path.bind(globalThis.window);
-  const cx = slot * 0.5;
-  const cy = slot * 0.5;
-  const r = diameter * SPHERE_RADIUS_FRAC;
-
-  if (spec.contextShare === null) {
-    const dash = Math.max(2, Math.round(r * 0.2));
-    const eqPath = PathBuilder.stroke(Math.max(1.2, r * 0.055))
-      .dash_array([dash, dash * 0.8])
-      .move_to(cx - r * 0.92, cy)
-      .arc_to(r * 0.92, r * 0.34, 0, false, false, cx + r * 0.92, cy)
-      .build();
-    overlays.push(paint(eqPath, t.blocked).absolute().inset_0().opacity(0.85));
-  }
-
-  if (spec.modelSize === null) {
-    const dash = Math.max(2, Math.round(r * 0.16));
-    const caliperR = r * 1.12;
-    const caliper = PathBuilder.stroke(Math.max(1, r * 0.04))
-      .dash_array([dash, dash * 0.9])
-      .move_to(cx - caliperR, cy)
-      .arc_to(caliperR, caliperR, 0, true, true, cx + caliperR, cy)
-      .arc_to(caliperR, caliperR, 0, true, true, cx - caliperR, cy)
-      .close()
-      .build();
-    overlays.push(paint(caliper, t.textDim).absolute().inset_0().opacity(0.7));
-  }
-
-  return overlays;
 }
 
 /** Renders a runtime-generated planet or moon from computed-pixel PNG layers. */
@@ -134,7 +49,7 @@ export function generatedBody(
       .h(slot)
       .rounded_full()
       .bg(t.cardBg)
-      .border(1)
+      .border(RULE.hairline)
       .border_color(t.hairline);
   }
 
@@ -155,7 +70,12 @@ export function generatedBody(
   const surfaceEl = image(px.surface).w(diameter).h(diameter).absolute().left(inset).top(inset);
   layers.push(
     pulseGlow
-      ? surfaceEl.loop('opacity', { from: 0.88, to: 1, period: 2600, easing: 'ease-in-out' })
+      ? surfaceEl.loop('opacity', {
+          from: 0.88,
+          to: OPACITY.full,
+          period: 2600,
+          easing: 'ease-in-out',
+        })
       : surfaceEl,
   );
 
@@ -199,4 +119,91 @@ export function generatedBody(
     .w(slot)
     .h(slot)
     .children(layers);
+}
+
+function buildFailureBody(t: UiTokens, slot: number, reason: string, id?: string): NativeElement {
+  const paint = globalThis.window.paint_path.bind(globalThis.window);
+  const cx = slot * 0.5;
+  const cy = slot * 0.5;
+  const r = Math.max(4, slot * SPHERE_RADIUS_FRAC);
+  const layers: NativeElement[] = [];
+
+  if (slot >= 32) {
+    const dash = Math.max(2, Math.round(r * 0.18));
+    const ring = PathBuilder.stroke(Math.max(1.2, r * 0.055))
+      .dash_array([dash, dash * 0.8])
+      .move_to(cx - r, cy)
+      .arc_to(r, r, 0, true, true, cx + r, cy)
+      .arc_to(r, r, 0, true, true, cx - r, cy)
+      .close()
+      .build();
+    layers.push(paint(ring, t.error).absolute().inset_0().opacity(OPACITY.ringLegendFront));
+  }
+
+  const glyphSize = slot >= 96 ? TEXT_SIZE.titleMd : slot >= 32 ? TEXT_SIZE.body : TEXT_SIZE.mini;
+  const centerBox = div()
+    .absolute()
+    .inset_0()
+    .flex()
+    .flex_col()
+    .items_center()
+    .justify_center()
+    .gap(SPACE.s2)
+    .child(div().text_size(glyphSize).font_semibold().text_color(t.error).child('×'))
+    .when(slot >= 96, (el) =>
+      el.child(
+        div().text_size(TEXT_SIZE.mini).font_medium().text_color(t.error).child('Render failed'),
+      ),
+    );
+  layers.push(centerBox);
+
+  return div()
+    .when(id !== undefined, (el) => el.id(id ?? ''))
+    .relative()
+    .w(slot)
+    .h(slot)
+    .rounded_full()
+    .bg(t.errorFill)
+    .border(RULE.hairline)
+    .border_color(t.error)
+    .tooltip(reason)
+    .children(layers);
+}
+
+function buildNotReportedOverlays(
+  t: UiTokens,
+  slot: number,
+  diameter: number,
+  spec: GeneratedBodySpec,
+): NativeElement[] {
+  const overlays: NativeElement[] = [];
+  const paint = globalThis.window.paint_path.bind(globalThis.window);
+  const cx = slot * 0.5;
+  const cy = slot * 0.5;
+  const r = diameter * SPHERE_RADIUS_FRAC;
+
+  if (spec.contextShare === null) {
+    const dash = Math.max(2, Math.round(r * 0.2));
+    const eqPath = PathBuilder.stroke(Math.max(1.2, r * 0.055))
+      .dash_array([dash, dash * 0.8])
+      .move_to(cx - r * 0.92, cy)
+      .arc_to(r * 0.92, r * 0.34, 0, false, false, cx + r * 0.92, cy)
+      .build();
+    overlays.push(paint(eqPath, t.blocked).absolute().inset_0().opacity(OPACITY.ringFront));
+  }
+
+  if (spec.modelSize === null) {
+    const dash = Math.max(2, Math.round(r * 0.16));
+    const caliperR = r * 1.12;
+    const caliper = PathBuilder.stroke(Math.max(1, r * 0.04))
+      .dash_array([dash, dash * 0.9])
+      .move_to(cx - caliperR, cy)
+      .arc_to(caliperR, caliperR, 0, true, true, cx + caliperR, cy)
+      .arc_to(caliperR, caliperR, 0, true, true, cx - caliperR, cy)
+      .close()
+      .build();
+    overlays.push(paint(caliper, t.textDim).absolute().inset_0().opacity(OPACITY.caliperCue));
+  }
+
+  return overlays;
 }
