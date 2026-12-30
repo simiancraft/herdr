@@ -1284,4 +1284,91 @@ describe('buildLiveSnapshot', () => {
     expect(snap.events[0]?.detail).toBe('This computer / Harbor / t075');
     expect(snap.events[49]?.bodyId).toBe('planet:t026');
   });
+
+  test('parseRawTerminal reads report.state, report.message fallback, and key=value array labels', () => {
+    const parsed = parseRawTerminal({
+      address: 't88',
+      state: 'live',
+      labels: ['other=1', 'herdr.space=sp-arr', 'herdr.tab=tab-arr'],
+      report: {
+        state: 'blocked',
+        message: 'Confirm schema migration',
+        kind: 'question',
+        app: 'codex',
+      },
+    });
+    expect(parsed).not.toBeNull();
+    expect(parsed?.status).toBe('blocked');
+    expect(parsed?.statusMessage).toBe('Confirm schema migration');
+    expect(parsed?.spaceLabel).toBe('sp-arr');
+    expect(parsed?.tabLabel).toBe('tab-arr');
+  });
+
+  test('cleanTerminalTitle ignores bare terminal IDs and remote local-part titles', () => {
+    const snap = buildLiveSnapshot(
+      makeInput({
+        machines: [
+          { name: null, layout: 'ready' },
+          { name: 'rig', layout: 'ready' },
+        ],
+        terminals: [
+          makeTerminal({ address: 't1', title: 't99', status: 'working' }),
+          makeTerminal({ address: 'rig/worker-1', title: 'worker-1', status: 'working' }),
+          makeTerminal({ address: 'rig/worker-2', title: 'Real task title', status: 'working' }),
+        ],
+      }),
+      NOW,
+    );
+
+    const bLocal = snap.bodies.find((b) => b.address === 't1');
+    const bRemoteMatch = snap.bodies.find((b) => b.address === 'rig/worker-1');
+    const bRemoteReal = snap.bodies.find((b) => b.address === 'rig/worker-2');
+
+    expect(bLocal?.title).toBeNull();
+    expect(bLocal?.label).toBe('t1');
+    expect(bLocal?.labelKind).toBe('address');
+
+    expect(bRemoteMatch?.title).toBeNull();
+    expect(bRemoteMatch?.label).toBe('rig/worker-1');
+
+    expect(bRemoteReal?.title).toBe('Real task title');
+    expect(bRemoteReal?.labelKind).toBe('title');
+  });
+
+  test('direct space resolution prefixes remote agent.space and blocks local bodies from matching remote spaces', () => {
+    const snap = buildLiveSnapshot(
+      makeInput({
+        machines: [
+          { name: null, layout: 'ready' },
+          { name: 'rig', layout: 'ready' },
+        ],
+        spaces: [
+          makeSpace({ id: 'rig/ws-1', name: 'Rig Bench', machine: 'rig' }),
+          makeSpace({ id: 'remote-only', name: 'Remote Only', machine: 'rig' }),
+          makeSpace({ id: 'empty-local', name: 'Empty Dock', machine: null }),
+        ],
+        agents: [makeAgent({ address: 'rig/t7', space: 'ws-1', status: 'working' })],
+        terminals: [
+          makeTerminal({ address: 'rig/t7', status: 'working' }),
+          // Duplicate terminal entry for rig/t7 must be ignored (counted once)
+          makeTerminal({ address: 'rig/t7', status: 'blocked', name: 'Duplicate' }),
+          // Local body carrying a bare label that matches only a remote space must stay Unassigned
+          makeTerminal({ address: 't1', status: 'idle', spaceLabel: 'remote-only' }),
+        ],
+      }),
+      NOW,
+    );
+
+    expect(snap.bodies).toHaveLength(2);
+    const remoteBody = snap.bodies.find((b) => b.address === 'rig/t7');
+    const localBody = snap.bodies.find((b) => b.address === 't1');
+    expect(remoteBody?.systemId).toBe('sys:rig/ws-1');
+    expect(remoteBody?.status).toBe('working');
+    expect(localBody?.systemId).toBe('sys:unassigned:machine:local');
+
+    const emptySys = snap.systems.find((s) => s.id === 'sys:empty-local');
+    const unassignedLocal = snap.systems.find((s) => s.id === 'sys:unassigned:machine:local');
+    expect(emptySys?.recentActivity).toBe('no agents');
+    expect(unassignedLocal?.recentActivity).toBe('quiet');
+  });
 });

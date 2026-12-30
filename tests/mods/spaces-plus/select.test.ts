@@ -642,6 +642,17 @@ describe('sampleWithPriority', () => {
     expect(bounded.shown.slice(1, 4).map((b) => b.id)).toEqual(['s-16', 's-14', 's-12']);
   });
 
+  test('sampleBodiesWithCap places blocked/error bodies with null sinceMs after those with known timestamps', () => {
+    const bodies: Body[] = [
+      makeBody({ id: 'b-null', address: 't0', status: 'blocked', sinceMs: null }),
+      makeBody({ id: 'b-newer', address: 't1', status: 'blocked', sinceMs: 20_000 }),
+      makeBody({ id: 'b-older', address: 't2', status: 'error', sinceMs: 10_000 }),
+    ];
+
+    const res = sampleBodiesWithCap(bodies, 5, null);
+    expect(res.shown.map((b) => b.id)).toEqual(['b-older', 'b-newer', 'b-null']);
+  });
+
   test('preserves original order when all items fit within limit', () => {
     const items = ['a', 'b', 'c', 'd'];
     const { shown, remainder } = sampleWithPriority(items, 10, (x) => x === 'd');

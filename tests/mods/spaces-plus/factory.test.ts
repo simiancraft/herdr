@@ -1934,4 +1934,179 @@ describe('Factory deterministic diagram routing (orderedDiagramPhases & selectDi
       }),
     ).toBe(snap);
   });
+
+  test('matches leading-emoji variants, fieldValueByName fallback, colliding board-only slugs, multi-repo derivation, subIssuesSummary parent flag, and deduped blockers', () => {
+    const page = {
+      data: {
+        organization: {
+          projectV2: {
+            title: 'Multi Repo Board',
+            url: BOARD_URL,
+            updatedAt: '2026-12-29T12:00:00Z',
+            fields: {
+              nodes: [
+                {
+                  name: 'Status',
+                  options: [
+                    // Leading emoji differs from blueprint label; matched via stripLeadingEmoji
+                    { id: 'o1', name: '🚀 Inbox', color: 'BLUE' },
+                    // Two distinct board-only statuses that normalize to the same slug
+                    { id: 'o2', name: 'Hotfix!', color: 'RED' },
+                    { id: 'o3', name: 'Hotfix?', color: 'ORANGE' },
+                  ],
+                },
+              ],
+            },
+            items: {
+              nodes: [
+                {
+                  id: 'item-1',
+                  // Uses fieldValueByName fallback (no status alias)
+                  fieldValueByName: { name: '🚀 Inbox', updatedAt: '2026-12-29T10:00:00Z' },
+                  content: {
+                    __typename: 'Issue',
+                    number: 10,
+                    title: 'Parent with external children',
+                    url: `https://github.com/${BASE_ORG}/repo-a/issues/10`,
+                    state: 'OPEN',
+                    subIssuesSummary: { total: 3, completed: 1 },
+                    blockedBy: {
+                      nodes: [
+                        { number: 99, state: 'OPEN' },
+                        { number: 99, state: 'OPEN' },
+                        { number: 100, state: 'OPEN' },
+                      ],
+                    },
+                  },
+                },
+                {
+                  id: 'item-2',
+                  status: { name: 'Hotfix!', updatedAt: '2026-12-29T11:00:00Z' },
+                  content: {
+                    __typename: 'Issue',
+                    number: 11,
+                    title: 'Second repo card',
+                    url: `https://github.com/${BASE_ORG}/repo-b/issues/11`,
+                    state: 'OPEN',
+                  },
+                },
+                {
+                  id: 'item-3',
+                  status: { name: 'Hotfix?', updatedAt: '2026-12-29T11:30:00Z' },
+                  content: { __typename: 'DraftIssue', title: 'Draft in colliding status' },
+                },
+              ],
+            },
+          },
+        },
+      },
+    };
+
+    const factory = buildFactorySnapshot([page], BURNDOWN_BLUEPRINT, NOW);
+
+    // Stripped emoji matched blueprint lane A1 (Inbox)
+    const a1 = factory.stations.find((s) => s.id === 'A1');
+    expect(a1?.presence).toBe('board-and-blueprint');
+    expect(a1?.cardIds).toEqual(['item-1']);
+
+    // Board-only slug collision disambiguated cleanly
+    const boardOnly = factory.stations.filter((s) => s.presence === 'board-only');
+    expect(boardOnly.map((s) => s.id)).toEqual(['board:hotfix', 'board:hotfix-2']);
+    expect(boardOnly[0]?.cardIds).toEqual(['item-2']);
+    expect(boardOnly[1]?.cardIds).toEqual(['item-3']);
+
+    // Multi-repo count formatting
+    expect(factory.repository).toBe(`${BASE_ORG} (2 repos)`);
+
+    // subIssuesSummary.total > 0 marks isParent even when no children are on this board
+    const card1 = factory.cards.find((c) => c.id === 'item-1');
+    expect(card1?.isParent).toBe(true);
+    expect(card1?.childNumbers).toEqual([]);
+    expect(card1?.blockedByNumbers).toEqual([99, 100]);
+  });
+
+  test('stationView prioritizes family cards within limit, partitionPhaseStations promotes empty parent station, and computeStationQueueHeight applies many-exits cap at exactly 4 exits', () => {
+    const snap = buildFactorySnapshot(buildWalkthroughBPages(), BURNDOWN_BLUEPRINT, NOW);
+    const a1 = snap.stations.find((s) => s.id === 'A1');
+    const a2 = snap.stations.find((s) => s.id === 'A2');
+    expect(a1).toBeDefined();
+    expect(a2).toBeDefined();
+    if (!(a1 && a2)) return;
+
+    // Synthesize 4 cards in A1 where the 4th card belongs to a highlighted family
+    const cards: Card[] = [1, 2, 3, 4].map((n) => ({
+      id: `c-${n}`,
+      number: n,
+      title: `Card ${n}`,
+      kind: 'feature',
+      kindSource: null,
+      stationId: a1.id,
+      trackerState: 'open',
+      discrepancy: null,
+      urgent: false,
+      isParent: false,
+      parentNumber: n === 4 ? 900 : null,
+      childNumbers: [],
+      childrenReported: null,
+      blockedByNumbers: [],
+      waitReason: null,
+      placedAtMs: NOW,
+      seatLabel: null,
+      bodyId: null,
+      worktreePath: null,
+      prNumber: null,
+      prUrl: null,
+      url: null,
+      latestEvidence: null,
+    }));
+    const stationWith4 = { ...a1, cardIds: cards.map((c) => c.id) };
+    const family = {
+      epicNumber: 900,
+      parentIssueId: null,
+      parentStationId: a2.id,
+      childIssueIds: ['c-4'],
+      childrenTotal: 1,
+      childrenDone: 0,
+      childrenFound: 1,
+      blockingNumbers: [],
+      byStation: [],
+    };
+
+    // With limit=2, family child c-4 is prioritized ahead of unrelated cards
+    const view = stationView({ ...snap, cards, stations: [stationWith4] }, stationWith4, {
+      limit: 2,
+      family,
+    });
+    expect(view.shown.map((c) => c.id)).toEqual(['c-4', 'c-1']);
+    expect(view.familyCount).toBe(1);
+
+    // Empty station A2 is promoted to fullStations when family.parentStationId matches it
+    const emptyA2 = { ...a2, presence: 'board-and-blueprint' as const, cardIds: [] };
+    const part = partitionPhaseStations(
+      [emptyA2],
+      new Map([[emptyA2.id, []]]),
+      { kind: 'none' },
+      family,
+    );
+    expect(part.fullStations.map((s) => s.id)).toEqual([emptyA2.id]);
+    expect(part.emptyStations).toEqual([]);
+
+    // Exact boundary: exitCount === 4 triggers many-exits 240px summary cap (3 stays 156px)
+    const threeExits = computeStationQueueHeight({
+      canvasHeight: 900,
+      hasStation: true,
+      hasPresenceNote: false,
+      exitCount: 3,
+      totalContentHeight: 400,
+    });
+    const fourExits = computeStationQueueHeight({
+      canvasHeight: 900,
+      hasStation: true,
+      hasPresenceNote: false,
+      exitCount: 4,
+      totalContentHeight: 400,
+    });
+    expect(threeExits.summaryCap).toBe(156);
+    expect(fourExits.summaryCap).toBe(STATION_SUMMARY_MANY_EXITS_MAX_H);
+  });
 });
