@@ -1,8 +1,8 @@
 import { describe, expect, test } from 'bun:test';
-import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join, resolve } from 'node:path';
-import { cleanTerms, collectFiles, scan, scanTarget } from './private.ts';
+import { cleanGitEnv, cleanTerms, collectFiles, scan, scanTarget } from './private.ts';
 
 const found = (text: string, terms: string[] = []) => scan(text, terms).map((f) => f.text);
 // Put together here, so that this file does not hold what the check refuses.
@@ -42,29 +42,32 @@ describe('cleanTerms', () => {
 });
 
 describe('collectFiles', () => {
+  const runGit = (cwd: string, env: Record<string, string | undefined>, ...args: string[]) => {
+    const result = Bun.spawnSync(['git', ...args], {
+      cwd,
+      env: cleanGitEnv(env),
+      stdout: 'pipe',
+      stderr: 'pipe',
+    });
+    expect(result.exitCode).toBe(0);
+    return result.stdout.toString();
+  };
+
   test('collects tracked and untracked non-ignored files, excludes gitignored, skips binary content', () => {
     const dir = mkdtempSync(join(tmpdir(), 'private-test-'));
     try {
-      const git = (...args: string[]) => {
-        const result = Bun.spawnSync(['git', ...args], {
-          cwd: dir,
-          stdout: 'ignore',
-          stderr: 'ignore',
-        });
-        expect(result.exitCode).toBe(0);
-      };
-
-      git('init');
+      const env = cleanGitEnv(process.env);
+      runGit(dir, env, 'init');
       writeFileSync(join(dir, '.gitignore'), 'ignored.txt\n');
       writeFileSync(join(dir, 'tracked.txt'), 'tracked content\n');
-      git('add', '.gitignore', 'tracked.txt');
+      runGit(dir, env, 'add', '.gitignore', 'tracked.txt');
 
       const privateLine = `cd ${path('', 'home', 'ann', 'code')}\n`;
       writeFileSync(join(dir, 'untracked.txt'), privateLine);
       writeFileSync(join(dir, 'ignored.txt'), privateLine);
       writeFileSync(join(dir, 'binary.bin'), Buffer.from([0, 1, 2]));
 
-      const files = collectFiles(dir);
+      const files = collectFiles(dir, { env });
       const byPath = new Map(files.map((file) => [file.path, file.text]));
 
       expect(byPath.get('tracked.txt')).toBe('tracked content\n');
@@ -75,6 +78,108 @@ describe('collectFiles', () => {
       expect(byPath.get('binary.bin')).toBe('');
     } finally {
       rmSync(dir, { recursive: true, force: true });
+    }
+  });
+
+  test('scans the working copy of a modified tracked file alongside its indexed copy', () => {
+    const dir = mkdtempSync(join(tmpdir(), 'private-workcopy-'));
+    try {
+      const env = cleanGitEnv(process.env);
+      runGit(dir, env, 'init');
+
+      const secretLine = `cd ${path('', 'home', 'ann', 'secret')}\n`;
+      writeFileSync(join(dir, 'unchanged.txt'), 'clean unchanged\n');
+      writeFileSync(join(dir, 'modified.txt'), 'clean staged\n');
+      writeFileSync(join(dir, 'staged-secret.txt'), secretLine);
+      writeFileSync(join(dir, 'deleted.txt'), 'will be deleted on disk\n');
+      runGit(dir, env, 'add', 'unchanged.txt', 'modified.txt', 'staged-secret.txt', 'deleted.txt');
+
+      // Modify tracked file on disk WITHOUT staging: working-copy secret must be collected
+      writeFileSync(join(dir, 'modified.txt'), `clean staged\n${secretLine}`);
+      // Clean a staged secret on disk WITHOUT re-staging: staged secret must still be collected
+      writeFileSync(join(dir, 'staged-secret.txt'), 'cleaned on disk only\n');
+      // Delete a tracked file on disk without git rm: must not throw
+      rmSync(join(dir, 'deleted.txt'));
+
+      const files = collectFiles(dir, { env });
+
+      // Unchanged tracked file appears once (no duplicate)
+      expect(files.filter((f) => f.path === 'unchanged.txt')).toEqual([
+        { path: 'unchanged.txt', text: 'clean unchanged\n' },
+      ]);
+
+      // Modified tracked file yields both indexed and differing working-copy texts, catching the disk secret
+      const modEntries = files.filter((f) => f.path === 'modified.txt');
+      expect(modEntries).toEqual([
+        { path: 'modified.txt', text: 'clean staged\n' },
+        { path: 'modified.txt', text: `clean staged\n${secretLine}` },
+      ]);
+      expect(modEntries.flatMap((entry) => found(entry.text))).toEqual([path('', 'home', 'ann')]);
+
+      // Staged secret cleaned only on disk is still caught via the indexed copy
+      const stagedEntries = files.filter((f) => f.path === 'staged-secret.txt');
+      expect(stagedEntries.flatMap((entry) => found(entry.text))).toEqual([
+        path('', 'home', 'ann'),
+      ]);
+
+      // Deleted on disk still returns its indexed entry without throwing
+      expect(files.filter((f) => f.path === 'deleted.txt')).toEqual([
+        { path: 'deleted.txt', text: 'will be deleted on disk\n' },
+      ]);
+    } finally {
+      rmSync(dir, { recursive: true, force: true });
+    }
+  });
+
+  test('cleanGitEnv clears GIT_DIR, GIT_INDEX_FILE, GIT_WORK_TREE, and GIT_PREFIX so spawned git init does not touch an outer repository', () => {
+    const base = mkdtempSync(join(tmpdir(), 'private-gitenv-'));
+    try {
+      const outerDir = join(base, 'outer');
+      const innerDir = join(base, 'inner');
+      mkdirSync(outerDir, { recursive: true });
+      mkdirSync(innerDir, { recursive: true });
+
+      runGit(outerDir, process.env, 'init');
+      writeFileSync(join(outerDir, 'outer.txt'), 'outer content\n');
+      runGit(outerDir, process.env, 'add', 'outer.txt');
+      const outerConfigBefore = readFileSync(join(outerDir, '.git', 'config'), 'utf8');
+      expect(outerConfigBefore).toContain('bare = false');
+
+      // Simulate the environment a git commit hook sets when running inside a repository/worktree
+      const hookEnv: Record<string, string | undefined> = {
+        ...process.env,
+        GIT_DIR: join(outerDir, '.git'),
+        GIT_INDEX_FILE: join(outerDir, '.git', 'index'),
+        GIT_WORK_TREE: outerDir,
+        GIT_PREFIX: 'nested/',
+        KEEP_ME: 'preserved',
+      };
+      const cleaned = cleanGitEnv(hookEnv);
+      expect(cleaned.GIT_DIR).toBeUndefined();
+      expect(cleaned.GIT_INDEX_FILE).toBeUndefined();
+      expect(cleaned.GIT_WORK_TREE).toBeUndefined();
+      expect(cleaned.GIT_PREFIX).toBeUndefined();
+      expect(cleaned.KEEP_ME).toBe('preserved');
+
+      // Spawning git init + git add inside innerDir under hookEnv (cleaned) must not touch outerDir
+      runGit(innerDir, hookEnv, 'init');
+      writeFileSync(join(innerDir, 'inner.txt'), 'inner content\n');
+      runGit(innerDir, hookEnv, 'add', 'inner.txt');
+
+      expect(existsSync(join(innerDir, '.git', 'config'))).toBe(true);
+      const outerConfigAfter = readFileSync(join(outerDir, '.git', 'config'), 'utf8');
+      expect(outerConfigAfter).toContain('bare = false');
+      expect(outerConfigAfter).not.toContain('bare = true');
+
+      // Outer repository index must still contain only outer.txt (not inner.txt)
+      const outerTracked = runGit(outerDir, process.env, 'ls-files').trim().split('\n');
+      expect(outerTracked).toEqual(['outer.txt']);
+
+      // collectFiles with cleaned env reads innerDir, not outerDir
+      const innerFiles = collectFiles(innerDir, { env: cleaned });
+      expect(innerFiles).toEqual([{ path: 'inner.txt', text: 'inner content\n' }]);
+    } finally {
+      rmSync(base, { recursive: true, force: true });
     }
   });
 });
@@ -134,13 +239,13 @@ describe('scanTarget and --file in linked worktrees', () => {
 
       writeFileSync(msgFile, "Merge branch 'main' into feat/example\n");
       const cleanRun = Bun.spawnSync(['bun', script, '--file', msgFile], {
-        env: { ...process.env, CI: '1' },
+        env: { ...cleanGitEnv(process.env), CI: '1' },
       });
       expect(cleanRun.exitCode).toBe(0);
 
       writeFileSync(msgFile, `Merge note with ${path('', 'home', 'ann', 'secret')}\n`);
       const dirtyRun = Bun.spawnSync(['bun', script, '--file', msgFile], {
-        env: { ...process.env, CI: '1' },
+        env: { ...cleanGitEnv(process.env), CI: '1' },
       });
       expect(dirtyRun.exitCode).toBe(1);
     } finally {
