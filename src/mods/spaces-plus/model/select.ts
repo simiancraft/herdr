@@ -286,21 +286,42 @@ export function isHostOffline(
   return index.machineById.get(item.machineId)?.connection === 'offline';
 }
 
+interface WorkingBodyCounts {
+  /** Working bodies whose HOST machine is not offline. */
+  readonly live: number;
+  /** Working bodies whose HOST machine is offline (last known). */
+  readonly lastKnown: number;
+}
+
 /**
- * Counts working bodies whose HOST machine is not offline.
+ * Counts working bodies split into live (host not offline) and last-known (host offline).
  * Single source of truth shared by the rail Working total and every system's Working pill.
+ */
+export function summarizeWorkingBodies(
+  bodies: readonly Pick<Body, 'status' | 'machineId'>[],
+  index: Pick<SnapshotIndex, 'machineById'>,
+): WorkingBodyCounts {
+  let live = 0;
+  let lastKnown = 0;
+  for (const body of bodies) {
+    if (body.status !== 'working') continue;
+    if (isHostOffline(body, index)) {
+      lastKnown += 1;
+    } else {
+      live += 1;
+    }
+  }
+  return { live, lastKnown };
+}
+
+/**
+ * Counts working bodies whose HOST machine is not offline (rail Working total).
  */
 export function countLiveWorkingBodies(
   bodies: readonly Pick<Body, 'status' | 'machineId'>[],
   index: Pick<SnapshotIndex, 'machineById'>,
 ): number {
-  let total = 0;
-  for (const body of bodies) {
-    if (body.status !== 'working') continue;
-    if (isHostOffline(body, index)) continue;
-    total += 1;
-  }
-  return total;
+  return summarizeWorkingBodies(bodies, index).live;
 }
 
 /**
@@ -346,13 +367,7 @@ export function summarizeMachineAttentionOffline(
     }
   }
   if (counted === 0) {
-    const fallbackOffline = machine.connection === 'offline';
-    return {
-      counted: 0,
-      offlineHostCount: fallbackOffline ? machine.attentionCount : 0,
-      allOffline: fallbackOffline,
-      mixed: false,
-    };
+    return { counted: 0, offlineHostCount: 0, allOffline: false, mixed: false };
   }
   return {
     counted,
@@ -382,7 +397,7 @@ export function isMachineAttentionLastKnown(
  * system is hosted on an offline machine, regardless of the system's machine's state.
  */
 export function isSystemAttentionLastKnown(
-  system: Pick<System, 'id' | 'machineId' | 'attentionCount'>,
+  system: Pick<System, 'id' | 'attentionCount'>,
   attentionQueue: readonly Pick<AttentionItem, 'machineId' | 'systemId'>[],
   index: Pick<SnapshotIndex, 'machineById'>,
 ): boolean {
@@ -398,10 +413,7 @@ export function isSystemAttentionLastKnown(
       offlineHostCount += 1;
     }
   }
-  if (counted === 0) {
-    return index.machineById.get(system.machineId)?.connection === 'offline';
-  }
-  return offlineHostCount === counted;
+  return counted > 0 && offlineHostCount === counted;
 }
 
 /**

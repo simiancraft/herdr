@@ -38,6 +38,8 @@ import {
   formatRoleHeading,
   formatShortAge,
   formatSoftwareLine,
+  formatSystemActivityLine,
+  formatSystemWorkingPill,
   formatTokens,
   formatUnavailableLine,
   formatUnclassifiedTrayHeading,
@@ -804,6 +806,72 @@ describe('Review 8 step 5 helper subtree tooltip, attention badges, and working 
       primary: 'Needs you · 5m',
       secondary: null,
     });
+
+    // System working pill and activity line (Review 9 step 2b)
+    expect(formatSystemWorkingPill({ live: 0, lastKnown: 2 })).toEqual({
+      value: '2',
+      label: 'working · Last known',
+      text: '2 working · Last known',
+    });
+    expect(formatSystemWorkingPill({ live: 1, lastKnown: 1 })).toEqual({
+      value: '1',
+      label: 'working',
+      text: '1 working',
+    });
+    expect(formatSystemWorkingPill({ live: 0, lastKnown: 0 })).toEqual({
+      value: '0',
+      label: 'working',
+      text: '0 working',
+    });
+
+    expect(
+      formatSystemActivityLine({
+        attentionCount: 0,
+        attentionLastKnown: false,
+        working: { live: 0, lastKnown: 2 },
+        bodyCount: 2,
+      }),
+    ).toBe('2 working · Last known');
+    expect(
+      formatSystemActivityLine({
+        attentionCount: 0,
+        attentionLastKnown: false,
+        working: { live: 1, lastKnown: 1 },
+        bodyCount: 2,
+      }),
+    ).toBe('1 working');
+    expect(
+      formatSystemActivityLine({
+        attentionCount: 1,
+        attentionLastKnown: true,
+        working: { live: 0, lastKnown: 1 },
+        bodyCount: 2,
+      }),
+    ).toBe('1 needing input · Last known');
+    expect(
+      formatSystemActivityLine({
+        attentionCount: 2,
+        attentionLastKnown: false,
+        working: { live: 1, lastKnown: 0 },
+        bodyCount: 3,
+      }),
+    ).toBe('2 needing input');
+    expect(
+      formatSystemActivityLine({
+        attentionCount: 0,
+        attentionLastKnown: false,
+        working: { live: 0, lastKnown: 0 },
+        bodyCount: 2,
+      }),
+    ).toBe('quiet');
+    expect(
+      formatSystemActivityLine({
+        attentionCount: 0,
+        attentionLastKnown: false,
+        working: { live: 0, lastKnown: 0 },
+        bodyCount: 0,
+      }),
+    ).toBe('no agents');
   });
 });
 

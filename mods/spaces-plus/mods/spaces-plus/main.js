@@ -836,6 +836,29 @@ function formatAttentionBadge(count, offline = false) {
 function formatMachineWorkingValue(workingCount, connection) {
   return connection === "offline" ? `${workingCount} · Last known` : String(workingCount);
 }
+function formatSystemWorkingPill(counts) {
+  if (counts.live > 0) {
+    const value = String(counts.live);
+    return { value, label: "working", text: `${value} working` };
+  }
+  if (counts.lastKnown > 0) {
+    const value = String(counts.lastKnown);
+    return { value, label: "working · Last known", text: `${value} working · Last known` };
+  }
+  return { value: "0", label: "working", text: "0 working" };
+}
+function formatSystemActivityLine(opts) {
+  if (opts.attentionCount > 0) {
+    return opts.attentionLastKnown ? `${opts.attentionCount} needing input · Last known` : `${opts.attentionCount} needing input`;
+  }
+  if (opts.working.live > 0 || opts.working.lastKnown > 0) {
+    return formatSystemWorkingPill(opts.working).text;
+  }
+  if (opts.bodyCount > 0) {
+    return "quiet";
+  }
+  return "no agents";
+}
 function formatMachineNeedsYouRow(attentionCount, summary) {
   if (summary.allOffline && attentionCount > 0) {
     return { value: `${attentionCount} · Last known`, tooltip: null };
@@ -1391,12 +1414,6 @@ function connectionStateOf(rawMachine) {
       return "offline";
   }
 }
-function buildRecentActivity(attentionCount, workingCount, bodyCount) {
-  if (attentionCount > 0) return `${attentionCount} needing input`;
-  if (workingCount > 0) return `${workingCount} working`;
-  if (bodyCount > 0) return "quiet";
-  return "no agents";
-}
 function createDraftFromTerminal(term, agent, pane) {
   const status = term.status;
   if (status === null) {
@@ -1710,7 +1727,15 @@ function buildLiveSnapshot(input, nowMs) {
   const ensureSystemCounts = (systemId) => {
     let sc = systemCounts.get(systemId);
     if (sc === void 0) {
-      sc = { planetIds: [], moonCount: 0, workingCount: 0, attentionCount: 0, totalCount: 0 };
+      sc = {
+        planetIds: [],
+        moonCount: 0,
+        workingCount: 0,
+        lastKnownWorkingCount: 0,
+        attentionCount: 0,
+        offlineAttentionCount: 0,
+        totalCount: 0
+      };
       systemCounts.set(systemId, sc);
     }
     return sc;
@@ -1723,24 +1748,6 @@ function buildLiveSnapshot(input, nowMs) {
     }
     return mc;
   };
-  for (const b of allBodies) {
-    const sc = ensureSystemCounts(b.systemId);
-    sc.totalCount += 1;
-    if (b.role === "planet") {
-      sc.planetIds.push(b.id);
-    } else {
-      sc.moonCount += 1;
-    }
-    if (b.status === "working") sc.workingCount += 1;
-    const ownMachine = ensureMachineCounts(b.machineId);
-    ownMachine.totalAgents += 1;
-    if (b.status === "working") ownMachine.workingCount += 1;
-    if (b.status === "blocked") {
-      sc.attentionCount += 1;
-      const placedMachineId = systemMachineIdBySystemId.get(b.systemId) ?? b.machineId;
-      ensureMachineCounts(placedMachineId).attentionCount += 1;
-    }
-  }
   const discoveredMachineKeys = /* @__PURE__ */ new Set();
   for (const m of input.machines) discoveredMachineKeys.add(m.name);
   for (const s of input.spaces) discoveredMachineKeys.add(s.machine);
@@ -1754,6 +1761,41 @@ function buildLiveSnapshot(input, nowMs) {
       orderedMachineKeys.push(key);
     }
   }
+  const connectionByMachineId = /* @__PURE__ */ new Map();
+  for (const machineKey of orderedMachineKeys) {
+    connectionByMachineId.set(
+      machineIdOf(machineKey),
+      connectionStateOf(machineByKey.get(machineKey))
+    );
+  }
+  for (const b of allBodies) {
+    const sc = ensureSystemCounts(b.systemId);
+    sc.totalCount += 1;
+    if (b.role === "planet") {
+      sc.planetIds.push(b.id);
+    } else {
+      sc.moonCount += 1;
+    }
+    const hostOffline = connectionByMachineId.get(b.machineId) === "offline";
+    if (b.status === "working") {
+      if (hostOffline) {
+        sc.lastKnownWorkingCount += 1;
+      } else {
+        sc.workingCount += 1;
+      }
+    }
+    const ownMachine = ensureMachineCounts(b.machineId);
+    ownMachine.totalAgents += 1;
+    if (b.status === "working") ownMachine.workingCount += 1;
+    if (b.status === "blocked") {
+      sc.attentionCount += 1;
+      if (hostOffline) {
+        sc.offlineAttentionCount += 1;
+      }
+      const placedMachineId = systemMachineIdBySystemId.get(b.systemId) ?? b.machineId;
+      ensureMachineCounts(placedMachineId).attentionCount += 1;
+    }
+  }
   const systems = input.spaces.map((space) => {
     const sysId = `sys:${space.id}`;
     const machineId = machineIdOf(space.machine);
@@ -1762,7 +1804,9 @@ function buildLiveSnapshot(input, nowMs) {
     const planetIds = counts?.planetIds ?? [];
     const moonCount = counts?.moonCount ?? 0;
     const workingCount = counts?.workingCount ?? 0;
+    const lastKnownWorkingCount = counts?.lastKnownWorkingCount ?? 0;
     const attentionCount = counts?.attentionCount ?? 0;
+    const offlineAttentionCount = counts?.offlineAttentionCount ?? 0;
     const totalCount = counts?.totalCount ?? 0;
     const folder = space.folder !== null && space.folder.length > 0 ? space.folder : null;
     return {
@@ -1779,7 +1823,12 @@ function buildLiveSnapshot(input, nowMs) {
       moonCount,
       workingCount,
       attentionCount,
-      recentActivity: buildRecentActivity(attentionCount, workingCount, totalCount)
+      recentActivity: formatSystemActivityLine({
+        attentionCount,
+        attentionLastKnown: attentionCount > 0 && offlineAttentionCount === attentionCount,
+        working: { live: workingCount, lastKnown: lastKnownWorkingCount },
+        bodyCount: totalCount
+      })
     };
   });
   for (const machineKey of orderedMachineKeys) {
@@ -1791,7 +1840,9 @@ function buildLiveSnapshot(input, nowMs) {
     const planetIds = counts?.planetIds ?? [];
     const moonCount = counts?.moonCount ?? 0;
     const workingCount = counts?.workingCount ?? 0;
+    const lastKnownWorkingCount = counts?.lastKnownWorkingCount ?? 0;
     const attentionCount = counts?.attentionCount ?? 0;
+    const offlineAttentionCount = counts?.offlineAttentionCount ?? 0;
     const totalCount = counts?.totalCount ?? 0;
     systems.push({
       id: sysId,
@@ -1807,7 +1858,12 @@ function buildLiveSnapshot(input, nowMs) {
       moonCount,
       workingCount,
       attentionCount,
-      recentActivity: buildRecentActivity(attentionCount, workingCount, totalCount)
+      recentActivity: formatSystemActivityLine({
+        attentionCount,
+        attentionLastKnown: attentionCount > 0 && offlineAttentionCount === attentionCount,
+        working: { live: workingCount, lastKnown: lastKnownWorkingCount },
+        bodyCount: totalCount
+      })
     });
   }
   const systemIdsByMachine = /* @__PURE__ */ new Map();
@@ -1821,7 +1877,7 @@ function buildLiveSnapshot(input, nowMs) {
   }
   const machinesOut = orderedMachineKeys.map((machineKey) => {
     const machineId = machineIdOf(machineKey);
-    const connection = connectionStateOf(machineByKey.get(machineKey));
+    const connection = connectionByMachineId.get(machineId) ?? "unknown";
     const counts = machineCounts.get(machineId);
     return {
       id: machineId,
@@ -4185,14 +4241,21 @@ function blockedHelpersBelow(bodyId, index) {
 function isHostOffline(item, index) {
   return index.machineById.get(item.machineId)?.connection === "offline";
 }
-function countLiveWorkingBodies(bodies, index) {
-  let total = 0;
+function summarizeWorkingBodies(bodies, index) {
+  let live = 0;
+  let lastKnown = 0;
   for (const body of bodies) {
     if (body.status !== "working") continue;
-    if (isHostOffline(body, index)) continue;
-    total += 1;
+    if (isHostOffline(body, index)) {
+      lastKnown += 1;
+    } else {
+      live += 1;
+    }
   }
-  return total;
+  return { live, lastKnown };
+}
+function countLiveWorkingBodies(bodies, index) {
+  return summarizeWorkingBodies(bodies, index).live;
 }
 function isAttentionItemHostOffline(item, index) {
   return isHostOffline(item, index);
@@ -4212,13 +4275,7 @@ function summarizeMachineAttentionOffline(machine, attentionQueue, index) {
     }
   }
   if (counted === 0) {
-    const fallbackOffline = machine.connection === "offline";
-    return {
-      counted: 0,
-      offlineHostCount: fallbackOffline ? machine.attentionCount : 0,
-      allOffline: fallbackOffline,
-      mixed: false
-    };
+    return { counted: 0, offlineHostCount: 0, allOffline: false, mixed: false };
   }
   return {
     counted,
@@ -4243,10 +4300,7 @@ function isSystemAttentionLastKnown(system, attentionQueue, index) {
       offlineHostCount += 1;
     }
   }
-  if (counted === 0) {
-    return index.machineById.get(system.machineId)?.connection === "offline";
-  }
-  return offlineHostCount === counted;
+  return counted > 0 && offlineHostCount === counted;
 }
 function hasWaitingInSubtree(body, index) {
   if (body.status === "blocked") return true;
@@ -10057,7 +10111,21 @@ function renderMachineInspector(props2, machine) {
           v_flex18().min_w(0).gap(2).child(
             div19().text_size(13).font_semibold().text_color(t.text).truncate().child(sys.name)
           ).child(
-            div19().text_size(11.5).text_color(t.textDim).truncate().child(sys.recentActivity ?? "Quiet")
+            div19().text_size(11.5).text_color(t.textDim).truncate().child(
+              sys.recentActivity ?? formatSystemActivityLine({
+                attentionCount: sys.attentionCount,
+                attentionLastKnown: isSystemAttentionLastKnown(
+                  sys,
+                  snapshot.attentionQueue,
+                  index
+                ),
+                working: summarizeWorkingBodies(
+                  index.bodiesBySystem.get(sys.id) ?? [],
+                  index
+                ),
+                bodyCount: (index.bodiesBySystem.get(sys.id) ?? []).length
+              })
+            )
           )
         ).child(div19().flex_none().text_size(12).text_color(t.textMuted).child("Open"))
       )
@@ -11049,7 +11117,9 @@ function renderSystemSummaryCard(props2, sys) {
   const { selection, handlers, t, scan, index, snapshot } = props2;
   const selected = selection.kind === "system" && selection.systemId === sys.id;
   const systemAttentionLastKnown = isSystemAttentionLastKnown(sys, snapshot.attentionQueue, index);
-  const liveWorkingCount = countLiveWorkingBodies(index.bodiesBySystem.get(sys.id) ?? [], index);
+  const workingPill = formatSystemWorkingPill(
+    summarizeWorkingBodies(index.bodiesBySystem.get(sys.id) ?? [], index)
+  );
   const zoom = (cx) => handlers.onZoomSystem(sys.id, cx);
   const peers = index.peersBySystem.get(sys.id) ?? [];
   const selectedBodyId = selection.kind === "body" ? selection.bodyId : null;
@@ -11078,7 +11148,7 @@ function renderSystemSummaryCard(props2, sys) {
           peers.length === 1 ? "planet" : "planets",
           t.text
         )
-      ).child(metricPill(t, "◈", String(liveWorkingCount), "working", t.working)).child(
+      ).child(metricPill(t, "◈", workingPill.value, workingPill.label, t.working)).child(
         metricPill(
           t,
           "☾",

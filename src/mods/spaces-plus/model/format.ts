@@ -369,6 +369,59 @@ export function formatMachineWorkingValue(
   return connection === 'offline' ? `${workingCount} · Last known` : String(workingCount);
 }
 
+interface SystemWorkingPillText {
+  readonly value: string;
+  readonly label: string;
+  readonly text: string;
+}
+
+/**
+ * Formats a system's Working pill text from live (non-offline host) and last-known (offline host) counts:
+ * - `live > 0` -> `'N working'` (live only)
+ * - `live === 0 && lastKnown > 0` -> `'N working · Last known'`
+ * - both 0 -> `'0 working'`
+ */
+export function formatSystemWorkingPill(counts: {
+  readonly live: number;
+  readonly lastKnown: number;
+}): SystemWorkingPillText {
+  if (counts.live > 0) {
+    const value = String(counts.live);
+    return { value, label: 'working', text: `${value} working` };
+  }
+  if (counts.lastKnown > 0) {
+    const value = String(counts.lastKnown);
+    return { value, label: 'working · Last known', text: `${value} working · Last known` };
+  }
+  return { value: '0', label: 'working', text: '0 working' };
+}
+
+/**
+ * Formats a system's activity summary line using the same host-based rule as the system card:
+ * 1. Requests first: `'N needing input'`, with `' · Last known'` when every counted request is offline-hosted.
+ * 2. Otherwise working via `formatSystemWorkingPill`.
+ * 3. Otherwise `'quiet'` when bodies exist, or `'no agents'`.
+ */
+export function formatSystemActivityLine(opts: {
+  readonly attentionCount: number;
+  readonly attentionLastKnown: boolean;
+  readonly working: { readonly live: number; readonly lastKnown: number };
+  readonly bodyCount: number;
+}): string {
+  if (opts.attentionCount > 0) {
+    return opts.attentionLastKnown
+      ? `${opts.attentionCount} needing input · Last known`
+      : `${opts.attentionCount} needing input`;
+  }
+  if (opts.working.live > 0 || opts.working.lastKnown > 0) {
+    return formatSystemWorkingPill(opts.working).text;
+  }
+  if (opts.bodyCount > 0) {
+    return 'quiet';
+  }
+  return 'no agents';
+}
+
 /**
  * Formats the machine inspector's `'Needs you'` row to match the machine badge rule:
  * - Nonzero count entirely from offline hosts -> `'N · Last known'`.

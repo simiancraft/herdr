@@ -7,12 +7,15 @@ import {
   formatMachineNeedsYouRow,
   formatMachineSummary,
   formatMachineWorkingValue,
+  formatSystemActivityLine,
   formatUnavailableLine,
 } from '../../model/format.ts';
 import {
   isHostOffline,
+  isSystemAttentionLastKnown,
   sampleWithPriority,
   summarizeMachineAttentionOffline,
+  summarizeWorkingBodies,
 } from '../../model/select.ts';
 import type { Machine } from '../../model/types.ts';
 import { statusBadge } from '../parts/badge.ts';
@@ -104,7 +107,22 @@ export function renderMachineInspector(props: InspectorProps, machine: Machine):
                     .text_size(11.5)
                     .text_color(t.textDim)
                     .truncate()
-                    .child(sys.recentActivity ?? 'Quiet'),
+                    .child(
+                      sys.recentActivity ??
+                        formatSystemActivityLine({
+                          attentionCount: sys.attentionCount,
+                          attentionLastKnown: isSystemAttentionLastKnown(
+                            sys,
+                            snapshot.attentionQueue,
+                            index,
+                          ),
+                          working: summarizeWorkingBodies(
+                            index.bodiesBySystem.get(sys.id) ?? [],
+                            index,
+                          ),
+                          bodyCount: (index.bodiesBySystem.get(sys.id) ?? []).length,
+                        }),
+                    ),
                 ),
             )
             .child(div().flex_none().text_size(12).text_color(t.textMuted).child('Open')),

@@ -4,7 +4,7 @@
  * every counting, hierarchy, assignment, attention, and zero-invented-value invariant.
  */
 
-import { formatLocation } from './format.ts';
+import { formatLocation, formatSystemActivityLine } from './format.ts';
 import type {
   AgentStatus,
   AttentionItem,
@@ -445,17 +445,6 @@ function connectionStateOf(rawMachine: RawMachine | undefined): ConnectionState 
   }
 }
 
-function buildRecentActivity(
-  attentionCount: number,
-  workingCount: number,
-  bodyCount: number,
-): string {
-  if (attentionCount > 0) return `${attentionCount} needing input`;
-  if (workingCount > 0) return `${workingCount} working`;
-  if (bodyCount > 0) return 'quiet';
-  return 'no agents';
-}
-
 function createDraftFromTerminal(
   term: RawTerminal,
   agent: RawAgent | undefined,
@@ -833,7 +822,9 @@ export function buildLiveSnapshot(input: LiveInput, nowMs: number): SpacesPlusSn
     planetIds: string[];
     moonCount: number;
     workingCount: number;
+    lastKnownWorkingCount: number;
     attentionCount: number;
+    offlineAttentionCount: number;
     totalCount: number;
   }
   interface MachineCounts {
@@ -846,7 +837,15 @@ export function buildLiveSnapshot(input: LiveInput, nowMs: number): SpacesPlusSn
   const ensureSystemCounts = (systemId: string): SystemCounts => {
     let sc = systemCounts.get(systemId);
     if (sc === undefined) {
-      sc = { planetIds: [], moonCount: 0, workingCount: 0, attentionCount: 0, totalCount: 0 };
+      sc = {
+        planetIds: [],
+        moonCount: 0,
+        workingCount: 0,
+        lastKnownWorkingCount: 0,
+        attentionCount: 0,
+        offlineAttentionCount: 0,
+        totalCount: 0,
+      };
       systemCounts.set(systemId, sc);
     }
     return sc;
@@ -860,28 +859,8 @@ export function buildLiveSnapshot(input: LiveInput, nowMs: number): SpacesPlusSn
     return mc;
   };
 
-  for (const b of allBodies) {
-    const sc = ensureSystemCounts(b.systemId);
-    sc.totalCount += 1;
-    if (b.role === 'planet') {
-      sc.planetIds.push(b.id);
-    } else {
-      sc.moonCount += 1;
-    }
-    if (b.status === 'working') sc.workingCount += 1;
-
-    const ownMachine = ensureMachineCounts(b.machineId);
-    ownMachine.totalAgents += 1;
-    if (b.status === 'working') ownMachine.workingCount += 1;
-
-    if (b.status === 'blocked') {
-      sc.attentionCount += 1;
-      const placedMachineId = systemMachineIdBySystemId.get(b.systemId) ?? b.machineId;
-      ensureMachineCounts(placedMachineId).attentionCount += 1;
-    }
-  }
-
-  // Collect all machines (local first, then remaining in discovery order).
+  // Collect all machines (local first, then remaining in discovery order) and resolve their
+  // connection state up front so system live-working counts and recentActivity exclude offline hosts.
   const discoveredMachineKeys = new Set<string | null>();
   for (const m of input.machines) discoveredMachineKeys.add(m.name);
   for (const s of input.spaces) discoveredMachineKeys.add(s.machine);
@@ -897,6 +876,45 @@ export function buildLiveSnapshot(input: LiveInput, nowMs: number): SpacesPlusSn
     }
   }
 
+  const connectionByMachineId = new Map<string, ConnectionState>();
+  for (const machineKey of orderedMachineKeys) {
+    connectionByMachineId.set(
+      machineIdOf(machineKey),
+      connectionStateOf(machineByKey.get(machineKey)),
+    );
+  }
+
+  for (const b of allBodies) {
+    const sc = ensureSystemCounts(b.systemId);
+    sc.totalCount += 1;
+    if (b.role === 'planet') {
+      sc.planetIds.push(b.id);
+    } else {
+      sc.moonCount += 1;
+    }
+    const hostOffline = connectionByMachineId.get(b.machineId) === 'offline';
+    if (b.status === 'working') {
+      if (hostOffline) {
+        sc.lastKnownWorkingCount += 1;
+      } else {
+        sc.workingCount += 1;
+      }
+    }
+
+    const ownMachine = ensureMachineCounts(b.machineId);
+    ownMachine.totalAgents += 1;
+    if (b.status === 'working') ownMachine.workingCount += 1;
+
+    if (b.status === 'blocked') {
+      sc.attentionCount += 1;
+      if (hostOffline) {
+        sc.offlineAttentionCount += 1;
+      }
+      const placedMachineId = systemMachineIdBySystemId.get(b.systemId) ?? b.machineId;
+      ensureMachineCounts(placedMachineId).attentionCount += 1;
+    }
+  }
+
   // Build Systems: real Herdr spaces first, then per-machine Unassigned systems when needed.
   const systems: System[] = input.spaces.map((space) => {
     const sysId = `sys:${space.id}`;
@@ -906,7 +924,9 @@ export function buildLiveSnapshot(input: LiveInput, nowMs: number): SpacesPlusSn
     const planetIds = counts?.planetIds ?? [];
     const moonCount = counts?.moonCount ?? 0;
     const workingCount = counts?.workingCount ?? 0;
+    const lastKnownWorkingCount = counts?.lastKnownWorkingCount ?? 0;
     const attentionCount = counts?.attentionCount ?? 0;
+    const offlineAttentionCount = counts?.offlineAttentionCount ?? 0;
     const totalCount = counts?.totalCount ?? 0;
     const folder = space.folder !== null && space.folder.length > 0 ? space.folder : null;
 
@@ -924,7 +944,12 @@ export function buildLiveSnapshot(input: LiveInput, nowMs: number): SpacesPlusSn
       moonCount,
       workingCount,
       attentionCount,
-      recentActivity: buildRecentActivity(attentionCount, workingCount, totalCount),
+      recentActivity: formatSystemActivityLine({
+        attentionCount,
+        attentionLastKnown: attentionCount > 0 && offlineAttentionCount === attentionCount,
+        working: { live: workingCount, lastKnown: lastKnownWorkingCount },
+        bodyCount: totalCount,
+      }),
     };
   });
 
@@ -937,7 +962,9 @@ export function buildLiveSnapshot(input: LiveInput, nowMs: number): SpacesPlusSn
     const planetIds = counts?.planetIds ?? [];
     const moonCount = counts?.moonCount ?? 0;
     const workingCount = counts?.workingCount ?? 0;
+    const lastKnownWorkingCount = counts?.lastKnownWorkingCount ?? 0;
     const attentionCount = counts?.attentionCount ?? 0;
+    const offlineAttentionCount = counts?.offlineAttentionCount ?? 0;
     const totalCount = counts?.totalCount ?? 0;
 
     systems.push({
@@ -954,7 +981,12 @@ export function buildLiveSnapshot(input: LiveInput, nowMs: number): SpacesPlusSn
       moonCount,
       workingCount,
       attentionCount,
-      recentActivity: buildRecentActivity(attentionCount, workingCount, totalCount),
+      recentActivity: formatSystemActivityLine({
+        attentionCount,
+        attentionLastKnown: attentionCount > 0 && offlineAttentionCount === attentionCount,
+        working: { live: workingCount, lastKnown: lastKnownWorkingCount },
+        bodyCount: totalCount,
+      }),
     });
   }
 
@@ -972,7 +1004,7 @@ export function buildLiveSnapshot(input: LiveInput, nowMs: number): SpacesPlusSn
   // Build Machines: every body counted ONCE at the machine in its own address.
   const machinesOut: Machine[] = orderedMachineKeys.map((machineKey) => {
     const machineId = machineIdOf(machineKey);
-    const connection = connectionStateOf(machineByKey.get(machineKey));
+    const connection = connectionByMachineId.get(machineId) ?? 'unknown';
     const counts = machineCounts.get(machineId);
 
     return {
