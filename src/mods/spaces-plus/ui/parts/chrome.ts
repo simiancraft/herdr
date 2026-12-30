@@ -27,6 +27,18 @@ export function sectionEyebrow(t: UiTokens, title: string, rightText?: string): 
     );
 }
 
+const KV_ROW_GAP = 12;
+export const KV_ROW_FONT_PX = 12;
+
+/**
+ * Available horizontal pixel width for the value column of a `kvRow` inside `containerWidthPx`,
+ * subtracting the row's gap and a conservative estimate of the label's natural width (`0.7 * fontSize`).
+ */
+export function kvValueWidthPx(containerWidthPx: number, label: string): number {
+  const labelPx = Math.ceil(label.length * KV_ROW_FONT_PX * 0.7);
+  return Math.max(0, containerWidthPx - KV_ROW_GAP - labelPx);
+}
+
 /** Aligned key/value metadata row; renders dim text when `muted` (e.g., unknown values). */
 export function kvRow(
   t: UiTokens,
@@ -40,8 +52,8 @@ export function kvRow(
     .when(Boolean(options?.tooltip), (el) => el.tooltip(options?.tooltip ?? ''))
     .w_full()
     .justify_between()
-    .gap(12)
-    .text_size(12)
+    .gap(KV_ROW_GAP)
+    .text_size(KV_ROW_FONT_PX)
     .child(div().flex_none().text_color(t.textDim).child(label))
     .child(
       div()

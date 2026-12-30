@@ -50,28 +50,46 @@ export const ASSIST_MIN_WIDTH = 480;
 export const ASSIST_MIN_HEIGHT = 300;
 export const ASSIST_WINDOW_SHARE = 0.9;
 
+function isValidViewportSize(
+  size: { width: number; height: number } | null | undefined,
+): size is { width: number; height: number } {
+  return (
+    size !== null &&
+    size !== undefined &&
+    Number.isFinite(size.width) &&
+    Number.isFinite(size.height) &&
+    size.width > 0 &&
+    size.height > 0
+  );
+}
+
 /**
  * Sizes the Assist overlay window per dimension for Herdr's `OverlaySpec`:
- * - When `viewport - margin` is at least the usable minimum (`480` wide, `300` high),
- *   returns pixels capped at `780x520` (`min(max, viewport - margin)`).
- * - Otherwise (narrow pane, short window, or unknown viewport), returns `0.9` (a 90% share
- *   of the host window) so the overlay never shrinks below usable size or runs off screen.
+ * - When the host OS window's drawable size (`windowSize`) is known, sizes directly from the
+ *   window: `min(780, windowW - 48)` by `min(520, windowH - 48)` in pixels (falling back to
+ *   `0.9` only if `window - margin <= 1` px so `OverlaySpec` never gets a `<= 1` value that
+ *   Herdr would interpret as a window share). Never exceeds `780x520` and has no pane cliff.
+ * - When `windowSize` is unknown, falls back to the mod pane's measured size (`paneSize`):
+ *   `min(max, pane - margin)` pixels when at least the usable minimum (`480` wide, `300` high),
+ *   else `0.9` (a 90% share of the host window).
  */
 export function computeAssistOverlaySize(
-  viewport: { width: number; height: number } | null | undefined,
+  windowSize: { width: number; height: number } | null | undefined,
+  paneSize?: { width: number; height: number } | null,
 ): { width: number; height: number } {
-  if (
-    viewport === null ||
-    viewport === undefined ||
-    !Number.isFinite(viewport.width) ||
-    !Number.isFinite(viewport.height) ||
-    viewport.width <= 0 ||
-    viewport.height <= 0
-  ) {
+  if (isValidViewportSize(windowSize)) {
+    const availW = Math.floor(windowSize.width) - ASSIST_MARGIN_X;
+    const availH = Math.floor(windowSize.height) - ASSIST_MARGIN_Y;
+    return {
+      width: availW > 1 ? Math.min(ASSIST_MAX_WIDTH, availW) : ASSIST_WINDOW_SHARE,
+      height: availH > 1 ? Math.min(ASSIST_MAX_HEIGHT, availH) : ASSIST_WINDOW_SHARE,
+    };
+  }
+  if (!isValidViewportSize(paneSize)) {
     return { width: ASSIST_WINDOW_SHARE, height: ASSIST_WINDOW_SHARE };
   }
-  const availW = Math.floor(viewport.width) - ASSIST_MARGIN_X;
-  const availH = Math.floor(viewport.height) - ASSIST_MARGIN_Y;
+  const availW = Math.floor(paneSize.width) - ASSIST_MARGIN_X;
+  const availH = Math.floor(paneSize.height) - ASSIST_MARGIN_Y;
   const width =
     availW >= ASSIST_MIN_WIDTH ? Math.min(ASSIST_MAX_WIDTH, availW) : ASSIST_WINDOW_SHARE;
   const height =

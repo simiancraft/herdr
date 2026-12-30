@@ -9,6 +9,7 @@ import { computeAssistOverlaySize } from '../model/geometry.ts';
 import type { TerminalPrecheckStatus } from '../model/live/parse.ts';
 import { classifyTerminalInInput, parseRawAgent, parseRawTerminal } from '../model/live/parse.ts';
 import type { Body, RawAgent, RawTerminal } from '../model/types.ts';
+import { readWindowViewportSize } from './herdr.ts';
 
 type TerminalPrecheckFailure = Exclude<TerminalPrecheckStatus, 'live'>;
 
@@ -27,6 +28,7 @@ export interface CommandDeps {
   closeOverlay?: typeof closeOverlay;
   terminals?: () => readonly unknown[];
   agents?: () => readonly unknown[];
+  readWindowViewport?: () => { width: number; height: number } | null;
 }
 
 const HTTP_URL_PREFIX = /^https?:\/\//i;
@@ -161,7 +163,8 @@ export function assistTerminal(
     if (status !== 'live') {
       return precheckFailureResult(status);
     }
-    const { width, height } = computeAssistOverlaySize(viewport);
+    const windowSize = (deps?.readWindowViewport ?? readWindowViewportSize)();
+    const { width, height } = computeAssistOverlaySize(windowSize, viewport);
     (deps?.openOverlay ?? openOverlay)({
       kind: 'window',
       key: `spaces-plus-assist-${body.address}`,

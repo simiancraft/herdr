@@ -70,12 +70,12 @@ export function formatPathEnd(path: string | null | undefined, maxChars = 32): s
 
 /**
  * Formats the directory line shown under an agent's blocked request: takes the final directory
- * component and keeps its distinguishing end within the narrowest request-card budget so
- * unusually long single folder names are never right-truncated. Returns `null` when absent.
+ * component and keeps its distinguishing end within the caller's layout-derived character budget
+ * so unusually long single folder names are never right-truncated. Returns `null` when absent.
  */
 export function formatRequestDirectory(
   path: string | null | undefined,
-  maxChars = pathCharBudget(296, 11.5),
+  maxChars: number,
 ): string | null {
   const base = formatPathBasename(path);
   if (base === null) return null;

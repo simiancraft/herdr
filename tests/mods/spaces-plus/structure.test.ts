@@ -199,6 +199,23 @@ describe('Spaces Plus architecture boundaries', () => {
     expect(offenders).toEqual([]);
   });
 
+  test('no pathCharBudget call under ui/ or model/ passes a numeric literal as its first argument (P9)', () => {
+    const literalWidth = /\bpathCharBudget\s*\(\s*(?:\d|\.\d)/;
+    const offenders: string[] = [];
+    for (const file of files) {
+      const rel = relative(MOD_ROOT, file);
+      if (!(rel.startsWith('ui/') || rel.startsWith('model/'))) continue;
+      const lines = readFileSync(file, 'utf8').split('\n');
+      for (let i = 0; i < lines.length; i += 1) {
+        const line = lines[i] ?? '';
+        if (literalWidth.test(line)) {
+          offenders.push(`${rel}:${i + 1}`);
+        }
+      }
+    }
+    expect(offenders).toEqual([]);
+  });
+
   test('no em dashes (U+2014) in any text file under src/, tests/, or docs/', () => {
     const offenders: string[] = [];
     for (const root of ['src', 'tests', 'docs']) {

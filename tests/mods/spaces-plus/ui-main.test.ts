@@ -521,4 +521,39 @@ describe('SpacesPlus main.ts call-site pins (Review 9 step 6)', () => {
       view.close(cx);
     }
   });
+
+  test('Q1b: Assist sizes from globalThis.window.viewport_size() when available even in a narrow 400px pane or before first resize', () => {
+    seedLiveLead('live');
+    const openedSpecs: Array<{ width?: number; height?: number }> = [];
+    herdrMock.openOverlay = (spec) => {
+      openedSpecs.push(spec as { width?: number; height?: number });
+      return 'assist-ov';
+    };
+    const g = globalThis as unknown as { window?: Record<string, unknown> };
+    const prevWindow = g.window;
+    g.window = {
+      ...(prevWindow ?? {}),
+      viewport_size: () => ({ width: 1600, height: 960 }),
+    };
+
+    const { view, cx, root } = mountAndSelectLead();
+    try {
+      // Before first on_size_change: window.viewport_size() yields 780x520 (not 0.9x0.9)
+      findById(root, 'act-assist')?.onClick?.({ click_count: 1 }, cx);
+      expect(openedSpecs).toHaveLength(1);
+      expect(openedSpecs[0]?.width).toBe(780);
+      expect(openedSpecs[0]?.height).toBe(520);
+
+      // Narrow 400x900 pane inside 1600x960 window: still 780x520 (not 0.9 share = 1440px!)
+      root.onSizeChange?.({ width: 400, height: 900 }, cx);
+      const afterResizeRoot = view.render();
+      findById(afterResizeRoot, 'act-assist')?.onClick?.({ click_count: 1 }, cx);
+      expect(openedSpecs).toHaveLength(2);
+      expect(openedSpecs[1]?.width).toBe(780);
+      expect(openedSpecs[1]?.height).toBe(520);
+    } finally {
+      g.window = prevWindow;
+      view.close(cx);
+    }
+  });
 });

@@ -4,17 +4,24 @@ import { div } from 'gpui-kit';
 import { ICONS } from '../../model/assets.ts';
 import { bodyLabel, describeBodyLocation } from '../../model/format/agent.ts';
 import { OFFLINE_LAST_KNOWN_LABEL } from '../../model/format/fleet.ts';
-import { formatRequestDirectory } from '../../model/format/path.ts';
+import { formatRequestDirectory, pathCharBudget } from '../../model/format/path.ts';
 import { formatReportedRequest } from '../../model/format/request.ts';
 import { formatAgeLabel } from '../../model/format/time.ts';
 import { actionTooltip } from '../../model/mode.ts';
 import { MAX_ATTENTION_ITEMS } from '../../model/nav/state.ts';
 import { isAttentionItemHostOffline } from '../../model/select/fleet.ts';
 import type { AttentionItem } from '../../model/types.ts';
+import { INSPECTOR_CONTENT_W } from '../layout.ts';
 import { blockedKindBadge } from '../parts/badge.ts';
 import { actionButton } from '../parts/button.ts';
 import type { InspectorProps } from './layout.ts';
 import { inspectorFrame } from './layout.ts';
+
+const ATTENTION_CARD_PAD = 11;
+const ATTENTION_CARD_BORDER_L = 2;
+const ATTENTION_DIR_FONT_PX = 11.5;
+const ATTENTION_REQUEST_DIR_W =
+  INSPECTOR_CONTENT_W - ATTENTION_CARD_PAD * 2 - ATTENTION_CARD_BORDER_L;
 
 export function renderAttentionInspector(
   props: InspectorProps,
@@ -37,13 +44,16 @@ export function renderAttentionInspector(
           const planet = index.bodyById.get(item.bodyId);
           const assist = props.attentionAssistFor(planet !== undefined);
           const offline = isAttentionItemHostOffline(item, index);
-          const requestDir = formatRequestDirectory(planet?.cwd ?? null);
+          const requestDir = formatRequestDirectory(
+            planet?.cwd ?? null,
+            pathCharBudget(ATTENTION_REQUEST_DIR_W, ATTENTION_DIR_FONT_PX),
+          );
           return v_flex()
             .id(`needs-item-${item.id}`)
-            .p(11)
+            .p(ATTENTION_CARD_PAD)
             .gap(7)
             .bg(t.cardBg)
-            .border_l(2)
+            .border_l(ATTENTION_CARD_BORDER_L)
             .border_color(t.blocked)
             .child(
               h_flex()
@@ -107,7 +117,7 @@ export function renderAttentionInspector(
               el.child(
                 div()
                   .id(`needs-dir-${item.id}`)
-                  .text_size(11.5)
+                  .text_size(ATTENTION_DIR_FONT_PX)
                   .text_color(t.textDim)
                   .truncate()
                   .tooltip(planet?.cwd ?? '')

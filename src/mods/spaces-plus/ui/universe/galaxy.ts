@@ -26,6 +26,12 @@ import type { UiTokens } from '../theme.ts';
 import type { UniverseCanvasProps, UniverseViewHandlers } from './layout.ts';
 import { drillButton, requestMark, universeScene } from './layout.ts';
 
+const SYSTEM_CARD_W = 264;
+const SYSTEM_CARD_PAD = 10;
+const SYSTEM_CARD_BORDER = 1;
+const SYSTEM_CARD_SUBLINE_FONT_PX = 12;
+const SYSTEM_CARD_CONTENT_W = SYSTEM_CARD_W - SYSTEM_CARD_PAD * 2 - SYSTEM_CARD_BORDER * 2;
+
 export function renderUniverseScale(props: UniverseCanvasProps): NativeElement {
   const { t, snapshot, index } = props;
   const online = snapshot.machines.filter((m) => m.connection === 'connected').length;
@@ -376,11 +382,11 @@ function renderSystemSummaryCard(props: UniverseCanvasProps, sys: System): Nativ
   const { shown: orbitSample } = sampleBodiesWithCap(peers, 9, selectedBodyId, index);
   return v_flex()
     .id(`system-card-${sys.id}`)
-    .w(264)
+    .w(SYSTEM_CARD_W)
     .flex_none()
-    .p(10)
+    .p(SYSTEM_CARD_PAD)
     .gap(6)
-    .border(1)
+    .border(SYSTEM_CARD_BORDER)
     .border_color(selected ? t.cyan : t.hairline)
     .bg(selected ? t.cyanFill : t.scrimCard)
     .cursor_pointer()
@@ -392,8 +398,7 @@ function renderSystemSummaryCard(props: UniverseCanvasProps, sys: System): Nativ
     .child(div().text_size(17).text_color(t.text).truncate().child(sys.name))
     .child(
       (() => {
-        // System summary card is fixed 264px wide minus p(10) + border(1) = 22px -> 242px text width
-        const folderBudget = pathCharBudget(242, 12);
+        const folderBudget = pathCharBudget(SYSTEM_CARD_CONTENT_W, SYSTEM_CARD_SUBLINE_FONT_PX);
         const subline =
           sys.branch ??
           (sys.folder !== null
@@ -404,7 +409,7 @@ function renderSystemSummaryCard(props: UniverseCanvasProps, sys: System): Nativ
           .when(folderTooltip !== null, (el) =>
             el.id(`sys-folder-sub-${sys.id}`).tooltip(folderTooltip ?? ''),
           )
-          .text_size(12)
+          .text_size(SYSTEM_CARD_SUBLINE_FONT_PX)
           .text_color(t.textMuted)
           .truncate()
           .child(subline);

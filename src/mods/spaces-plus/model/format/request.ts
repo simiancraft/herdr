@@ -6,7 +6,8 @@
 import type { Body } from '../types.ts';
 
 const LETTER_OR_DIGIT = /^[\p{L}\p{N}]$/u;
-const BOLD_CLOSE_AFTER = new Set(['.', ',', ';', ':', '!', '?', ')', ']']);
+const BOLD_OPEN_BEFORE = new Set(['(', '[', '{', '"', "'", '\u201C', '\u2018']);
+const BOLD_CLOSE_AFTER = new Set(['.', ',', ';', ':', '!', '?', ')', ']', '-']);
 
 function isWhitespaceChar(ch: string | undefined): boolean {
   return ch === ' ' || ch === '\t' || ch === '\n' || ch === '\r';
@@ -17,6 +18,10 @@ function isLetterOrDigitAt(text: string, idx: number): boolean {
   return cp !== undefined && LETTER_OR_DIGIT.test(String.fromCodePoint(cp));
 }
 
+function isValidBoldOpenerPrecede(ch: string | undefined): boolean {
+  return ch === undefined || isWhitespaceChar(ch) || BOLD_OPEN_BEFORE.has(ch);
+}
+
 function isValidBoldCloserFollow(ch: string | undefined): boolean {
   return ch === undefined || isWhitespaceChar(ch) || BOLD_CLOSE_AFTER.has(ch);
 }
@@ -24,10 +29,11 @@ function isValidBoldCloserFollow(ch: string | undefined): boolean {
 /**
  * Removes paired `**bold**` markers at word boundaries for compact non-request previews only.
  * Strictly O(n) linear time and idempotent:
- * - Opener `**` must be at the start or after whitespace, and followed by a letter or digit.
+ * - Opener `**` must be at the start, after whitespace, or after one of `( [ { " ' “ ‘`,
+ *   and followed by a letter or digit.
  * - Inner text may contain no `*`; its last character may not be whitespace, `/` or `\`.
- * - Closer `**` must be followed by the end, whitespace, or one of `. , ; : ! ? ) ]`.
- * - Never strips backticks, headings, globs, quoted strings, or unpaired markers.
+ * - Closer `**` must be at the end, before whitespace, or before one of `. , ; : ! ? ) ] -`.
+ * - Never strips backticks, headings, globs, quoted literals like `"**TODO**"`, or unpaired markers.
  */
 export function cleanPreviewBold(text: string): string {
   if (text.length < 5) return text;
@@ -44,10 +50,7 @@ export function cleanPreviewBold(text: string): string {
         continue;
       }
       const beforeOpen = i > 0 ? text[i - 1] : undefined;
-      if (
-        (beforeOpen === undefined || isWhitespaceChar(beforeOpen)) &&
-        isLetterOrDigitAt(text, i + 2)
-      ) {
+      if (isValidBoldOpenerPrecede(beforeOpen) && isLetterOrDigitAt(text, i + 2)) {
         const k = text.indexOf('*', i + 2);
         if (k === -1) break;
         if (text[k + 1] === '*' && text[k + 2] !== '*') {
