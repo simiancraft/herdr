@@ -435,6 +435,17 @@ describe('model/geometry layoutFactoryDiagram', () => {
   });
 
   test('computeAssistOverlaySize caps Assist window to viewport minus margins, keeps 780x520 max, and uses 0.9 window share below usable minimums or without viewport', () => {
+    // Pin exported sizing constants to their exact literals
+    expect([
+      ASSIST_MAX_WIDTH,
+      ASSIST_MAX_HEIGHT,
+      ASSIST_MARGIN_X,
+      ASSIST_MARGIN_Y,
+      ASSIST_MIN_WIDTH,
+      ASSIST_MIN_HEIGHT,
+      ASSIST_WINDOW_SHARE,
+    ]).toEqual([780, 520, 48, 48, 480, 300, 0.9]);
+
     // 650x535 compact window: both dimensions capped in pixels inside window minus margins
     expect(computeAssistOverlaySize({ width: 650, height: 535 })).toEqual({
       width: 602,
@@ -444,53 +455,45 @@ describe('model/geometry layoutFactoryDiagram', () => {
     // 650x340 short window: 602px wide, 0.9 share high (340 - 48 = 292 < 300)
     expect(computeAssistOverlaySize({ width: 650, height: 340 })).toEqual({
       width: 602,
-      height: ASSIST_WINDOW_SHARE,
+      height: 0.9,
     });
 
     // 400x900 narrow pane in tall window: 0.9 share wide (400 - 48 = 352 < 480), 520px max high
     expect(computeAssistOverlaySize({ width: 400, height: 900 })).toEqual({
-      width: ASSIST_WINDOW_SHARE,
-      height: ASSIST_MAX_HEIGHT,
+      width: 0.9,
+      height: 520,
     });
 
     // 1600x960 wide window: capped at maximum 780x520
     expect(computeAssistOverlaySize({ width: 1600, height: 960 })).toEqual({
-      width: ASSIST_MAX_WIDTH,
-      height: ASSIST_MAX_HEIGHT,
+      width: 780,
+      height: 520,
     });
 
-    // Exact max+margin and min+margin boundaries
-    expect(
-      computeAssistOverlaySize({
-        width: ASSIST_MAX_WIDTH + ASSIST_MARGIN_X,
-        height: ASSIST_MAX_HEIGHT + ASSIST_MARGIN_Y,
-      }),
-    ).toEqual({ width: ASSIST_MAX_WIDTH, height: ASSIST_MAX_HEIGHT });
-    expect(
-      computeAssistOverlaySize({
-        width: ASSIST_MIN_WIDTH + ASSIST_MARGIN_X,
-        height: ASSIST_MIN_HEIGHT + ASSIST_MARGIN_Y,
-      }),
-    ).toEqual({ width: ASSIST_MIN_WIDTH, height: ASSIST_MIN_HEIGHT });
-    expect(
-      computeAssistOverlaySize({
-        width: ASSIST_MIN_WIDTH + ASSIST_MARGIN_X - 1,
-        height: ASSIST_MIN_HEIGHT + ASSIST_MARGIN_Y - 1,
-      }),
-    ).toEqual({ width: ASSIST_WINDOW_SHARE, height: ASSIST_WINDOW_SHARE });
+    // Literal boundary pins (independent of exported constants)
+    expect(computeAssistOverlaySize({ width: 828, height: 568 })).toEqual({
+      width: 780,
+      height: 520,
+    });
+    expect(computeAssistOverlaySize({ width: 827, height: 567 })).toEqual({
+      width: 779,
+      height: 519,
+    });
+    expect(computeAssistOverlaySize({ width: 528, height: 348 })).toEqual({
+      width: 480,
+      height: 300,
+    });
+    expect(computeAssistOverlaySize({ width: 527, height: 347 })).toEqual({
+      width: 0.9,
+      height: 0.9,
+    });
 
     // Missing or invalid viewport uses 0.9 window share in both dimensions (never fixed 780x520)
-    expect(computeAssistOverlaySize(null)).toEqual({
-      width: ASSIST_WINDOW_SHARE,
-      height: ASSIST_WINDOW_SHARE,
-    });
-    expect(computeAssistOverlaySize(undefined)).toEqual({
-      width: ASSIST_WINDOW_SHARE,
-      height: ASSIST_WINDOW_SHARE,
-    });
+    expect(computeAssistOverlaySize(null)).toEqual({ width: 0.9, height: 0.9 });
+    expect(computeAssistOverlaySize(undefined)).toEqual({ width: 0.9, height: 0.9 });
     expect(computeAssistOverlaySize({ width: 0, height: 535 })).toEqual({
-      width: ASSIST_WINDOW_SHARE,
-      height: ASSIST_WINDOW_SHARE,
+      width: 0.9,
+      height: 0.9,
     });
   });
 });
