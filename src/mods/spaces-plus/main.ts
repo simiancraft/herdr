@@ -117,7 +117,7 @@ export default class SpacesPlus extends View {
     fetchPages: (target, options) => fetchBoardPages(target, options),
     loadConfig: () => loadBoardConfig(),
     saveConfig: (config) => saveBoardConfig(config),
-    loadCache: (url) => loadCachedFactory(url),
+    loadCache: (url, machine) => loadCachedFactory(url, machine),
     saveCache: (entry) => saveCachedFactory(entry),
     formatCacheNotice,
     buildSnapshot: (pages, fetchedAtMs) =>

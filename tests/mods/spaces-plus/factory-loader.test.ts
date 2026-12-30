@@ -981,4 +981,130 @@ describe('io/factory-loader contract', () => {
     await h2.flush();
     expect(h2.loader.snapshot().configNotice).toBeNull();
   });
+
+  test('startInit matches cache by both URL and machine and cannot overwrite a saveConfig made while init awaits', async () => {
+    // 1. loadCache receives both url and machine
+    const cacheLookups: [string, string | null][] = [];
+    const hMachine = createHarness({
+      loadConfig: () => Promise.resolve({ url: BOARD_A_URL, machine: 'vps' }),
+      loadCache: (url, machine) => {
+        cacheLookups.push([url, machine]);
+        return Promise.resolve(null);
+      },
+    });
+    hMachine.loader.startInit(hMachine.host);
+    await hMachine.flush();
+    expect(cacheLookups).toEqual([[BOARD_A_URL, 'vps']]);
+
+    // 2. saveConfig during pending loadConfig() is never overwritten when loadConfig() resolves late
+    const makeNoOpCancelRunner = () => {
+      const pending: Promise<void>[] = [];
+      const host: FactoryLoaderHost = {
+        spawn: (run) => {
+          pending.push(run(host));
+          return { cancel: () => {} };
+        },
+        notify: () => {},
+      };
+      const flush = async (): Promise<void> => {
+        for (let i = 0; i < 6; i += 1) {
+          await Promise.resolve();
+          const batch = pending.splice(0, pending.length);
+          if (batch.length > 0) await Promise.allSettled(batch);
+        }
+      };
+      return { host, flush };
+    };
+
+    const initConfigGate = deferred<BoardConfig | null>();
+    let initCacheCalls = 0;
+    const fetchedUrls1: string[] = [];
+    const runner1 = makeNoOpCancelRunner();
+    const loader1 = new FactoryLoader({
+      fetchPages: (target) => {
+        fetchedUrls1.push(target.url);
+        return Promise.resolve([makeBoardPage('Saved B', 2)]);
+      },
+      loadConfig: () => initConfigGate.promise,
+      saveConfig: () => Promise.resolve(),
+      loadCache: (url) => {
+        if (url === BOARD_A_URL) initCacheCalls += 1;
+        return Promise.resolve(null);
+      },
+      saveCache: () => Promise.resolve({ saved: true, bytes: 128 }),
+      formatCacheNotice,
+      buildSnapshot: (pages, fetchedAtMs) =>
+        buildFactorySnapshot(pages, BURNDOWN_BLUEPRINT, fetchedAtMs),
+      now: () => 2_000_000,
+      isChecking: () => false,
+      isVisible: () => true,
+      isDemoMode: () => false,
+    });
+
+    loader1.startInit(runner1.host);
+    // User saves Board B while startInit is still awaiting loadConfig()
+    loader1.openConfig();
+    loader1.setUrlDraft(BOARD_B_URL);
+    loader1.setMachineDraft('desk');
+    expect(loader1.saveConfig(runner1.host)).toBe(true);
+
+    // Now the stale loadConfig() resolves with old Board A
+    initConfigGate.resolve({ url: BOARD_A_URL, machine: null });
+    await runner1.flush();
+
+    expect(loader1.snapshot().boardConfig).toEqual({ url: BOARD_B_URL, machine: 'desk' });
+    expect(loader1.snapshot().activeFactory?.name).toBe('Saved B');
+    expect(initCacheCalls).toBe(0);
+    expect(fetchedUrls1).toEqual([BOARD_B_URL]);
+
+    // 3. saveConfig during pending loadCache() in startInit is never overwritten when old cache resolves late
+    const initCacheGate = deferred<CachedFactory | null>();
+    const staleCachedA: CachedFactory = {
+      url: BOARD_A_URL,
+      machine: null,
+      fetchedAtMs: 1_000_000,
+      factory: buildFactorySnapshot(
+        [makeBoardPage('Stale Cached A', 5)],
+        BURNDOWN_BLUEPRINT,
+        1_000_000,
+      ),
+    };
+    const runner2 = makeNoOpCancelRunner();
+    const loader2 = new FactoryLoader({
+      fetchPages: () => Promise.resolve([makeBoardPage('Fresh B', 1)]),
+      loadConfig: () => Promise.resolve({ url: BOARD_A_URL, machine: null }),
+      saveConfig: () => Promise.resolve(),
+      loadCache: (url) => (url === BOARD_A_URL ? initCacheGate.promise : Promise.resolve(null)),
+      saveCache: () => Promise.resolve({ saved: true, bytes: 128 }),
+      formatCacheNotice,
+      buildSnapshot: (pages, fetchedAtMs) =>
+        buildFactorySnapshot(pages, BURNDOWN_BLUEPRINT, fetchedAtMs),
+      now: () => 2_000_000,
+      isChecking: () => false,
+      isVisible: () => true,
+      isDemoMode: () => false,
+    });
+
+    loader2.startInit(runner2.host);
+    // Let loadConfig resolve so startInit parks at loadCache(BOARD_A_URL)
+    await Promise.resolve();
+    await Promise.resolve();
+
+    // User saves Board B while startInit is awaiting loadCache()
+    loader2.openConfig();
+    loader2.setUrlDraft(BOARD_B_URL);
+    expect(loader2.saveConfig(runner2.host)).toBe(true);
+    // Let saveConfig + Board B's fetch settle via microtasks (without awaiting initCacheGate yet)
+    for (let i = 0; i < 8; i += 1) {
+      await Promise.resolve();
+    }
+    expect(loader2.snapshot().activeFactory?.name).toBe('Fresh B');
+
+    // Now the stale loadCache() resolves with Stale Cached A -> MUST NOT overwrite Fresh B
+    initCacheGate.resolve(staleCachedA);
+    await runner2.flush();
+
+    expect(loader2.snapshot().boardConfig).toEqual({ url: BOARD_B_URL, machine: null });
+    expect(loader2.snapshot().activeFactory?.name).toBe('Fresh B');
+  });
 });

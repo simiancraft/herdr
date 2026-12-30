@@ -4,6 +4,7 @@ import type {
   CacheDeps,
   CachedFactory,
 } from '../../../src/mods/spaces-plus/io/cache.ts';
+import type { CommandDeps } from '../../../src/mods/spaces-plus/io/commands.ts';
 import type {
   BoardTarget,
   ExecFn,
@@ -15,10 +16,17 @@ import type { Factory } from '../../../src/mods/spaces-plus/model/types.ts';
 await mock.module('herdr', () => ({
   appHome: () => '/home/me/.config/herdr-app',
   checking: () => false,
+  closeOverlay: () => null,
   exec: async () => ({ code: 1, stdout: '', stderr: 'unexpected default exec call' }),
+  openOverlay: () => 'overlay-default',
   readTextFile: async () => null,
+  run: () => null,
   writeTextFile: async () => null,
 }));
+
+const { assistTerminal, focusTerminal, peekTerminal } = await import(
+  '../../../src/mods/spaces-plus/io/commands.ts'
+);
 
 const { fetchBoardPages, parseBoardUrl } = await import(
   '../../../src/mods/spaces-plus/io/github.ts'
@@ -841,10 +849,14 @@ describe('cache', () => {
     expect(writes[0]?.path).toBe(FACTORY_CACHE_PATH);
     expect(writes[0]?.expected).toBeNull();
 
-    expect(await loadCachedFactory(boardUrl, deps)).toEqual(entry);
+    expect(await loadCachedFactory(boardUrl, 'desk', deps)).toEqual(entry);
+    // Rejects URL mismatch
     expect(
-      await loadCachedFactory('https://github.com/orgs/example-org/projects/99', deps),
+      await loadCachedFactory('https://github.com/orgs/example-org/projects/99', 'desk', deps),
     ).toBeNull();
+    // Rejects machine mismatch (different machine or local null)
+    expect(await loadCachedFactory(boardUrl, null, deps)).toBeNull();
+    expect(await loadCachedFactory(boardUrl, 'vps', deps)).toBeNull();
 
     // Board-only stations with role 'unknown' also round-trip through the cache schema
     const factoryWithUnknownRole = makeSampleFactory();
@@ -871,10 +883,16 @@ describe('cache', () => {
       factory: factoryWithUnknownRole,
     };
     await saveCachedFactory(unknownEntry, deps);
-    expect(await loadCachedFactory(boardUrl, deps)).toEqual(unknownEntry);
+    expect(await loadCachedFactory(boardUrl, 'desk', deps)).toEqual(unknownEntry);
+
+    // Local (machine: null) entry matches null and rejects named machines
+    const localEntry: CachedFactory = { ...entry, machine: null };
+    await saveCachedFactory(localEntry, deps);
+    expect(await loadCachedFactory(boardUrl, null, deps)).toEqual(localEntry);
+    expect(await loadCachedFactory(boardUrl, 'desk', deps)).toBeNull();
 
     const corrupt = makeMemoryCache({ [FACTORY_CACHE_PATH]: '{broken' });
-    expect(await loadCachedFactory(boardUrl, corrupt.deps)).toBeNull();
+    expect(await loadCachedFactory(boardUrl, 'desk', corrupt.deps)).toBeNull();
 
     const invalidFactory = makeMemoryCache({
       [FACTORY_CACHE_PATH]: JSON.stringify({
@@ -884,7 +902,60 @@ describe('cache', () => {
         factory: { id: 'incomplete' },
       }),
     });
-    expect(await loadCachedFactory(boardUrl, invalidFactory.deps)).toBeNull();
+    expect(await loadCachedFactory(boardUrl, null, invalidFactory.deps)).toBeNull();
+  });
+
+  test('cache edge cases: unreadable (too large), cut, or corrupt cache counts as no cache and is overwritten by the next save', async () => {
+    const boardUrl = 'https://github.com/orgs/example-org/projects/42';
+    const freshEntry: CachedFactory = {
+      url: boardUrl,
+      machine: 'desk',
+      fetchedAtMs: 1_760_000_002_000,
+      factory: makeSampleFactory(),
+    };
+
+    // 1. Cut/truncated JSON on disk counts as no cache and is cleanly overwritten on next save
+    const cutStore = makeMemoryCache({
+      [FACTORY_CACHE_PATH]: '{"version":3,"url":"https://github.com/orgs/example-org',
+    });
+    expect(await loadCachedFactory(boardUrl, 'desk', cutStore.deps)).toBeNull();
+    const cutSave = await saveCachedFactory(freshEntry, cutStore.deps);
+    expect(cutSave.saved).toBe(true);
+    expect(await loadCachedFactory(boardUrl, 'desk', cutStore.deps)).toEqual(freshEntry);
+
+    // 2. Corrupt JSON on disk counts as no cache and is cleanly overwritten on next save
+    const corruptStore = makeMemoryCache({ [FACTORY_CACHE_PATH]: 'not-json!!!' });
+    expect(await loadCachedFactory(boardUrl, 'desk', corruptStore.deps)).toBeNull();
+    const corruptSave = await saveCachedFactory(freshEntry, corruptStore.deps);
+    expect(corruptSave.saved).toBe(true);
+    expect(await loadCachedFactory(boardUrl, 'desk', corruptStore.deps)).toEqual(freshEntry);
+
+    // 3. Unreadable / oversized (> 1 MiB) file where readTextFile throws counts as no cache
+    // and next save falls back to expected=null to overwrite cleanly
+    let unreadableOnDisk = true;
+    let storedText: string | null = null;
+    const seenExpected: (string | null)[] = [];
+    const unreadableDeps: CacheDeps = {
+      appHome: () => TEST_HOME,
+      checking: () => false,
+      readTextFile: () => {
+        if (unreadableOnDisk) {
+          return Promise.reject(new Error('file exceeds 1 MiB read limit'));
+        }
+        return Promise.resolve(storedText);
+      },
+      writeTextFile: (_path, text, expected) => {
+        seenExpected.push(expected);
+        unreadableOnDisk = false;
+        storedText = text;
+        return Promise.resolve(null);
+      },
+    };
+    expect(await loadCachedFactory(boardUrl, 'desk', unreadableDeps)).toBeNull();
+    const overwriteResult = await saveCachedFactory(freshEntry, unreadableDeps);
+    expect(overwriteResult.saved).toBe(true);
+    expect(seenExpected).toEqual([null]);
+    expect(await loadCachedFactory(boardUrl, 'desk', unreadableDeps)).toEqual(freshEntry);
   });
 
   test('never writes config or cache files when checking() is true', async () => {
@@ -921,6 +992,7 @@ describe('cache', () => {
     expect(
       await loadCachedFactory(
         boardUrl,
+        'desk',
         makeMemoryCache({ [FACTORY_CACHE_PATH]: JSON.stringify(validEntry) }).deps,
       ),
     ).not.toBeNull();
@@ -934,6 +1006,7 @@ describe('cache', () => {
       expect(
         await loadCachedFactory(
           boardUrl,
+          'desk',
           makeMemoryCache({ [FACTORY_CACHE_PATH]: JSON.stringify(payload) }).deps,
         ),
       ).toBeNull();
@@ -950,6 +1023,7 @@ describe('cache', () => {
     expect(
       await loadCachedFactory(
         boardUrl,
+        'desk',
         makeMemoryCache({ [FACTORY_CACHE_PATH]: JSON.stringify(corruptCardEntry) }).deps,
       ),
     ).toBeNull();
@@ -961,6 +1035,7 @@ describe('cache', () => {
       expect(
         await loadCachedFactory(
           boardUrl,
+          'desk',
           makeMemoryCache({ [FACTORY_CACHE_PATH]: JSON.stringify(payload) }).deps,
         ),
       ).toBeNull();
@@ -990,6 +1065,7 @@ describe('cache', () => {
       expect(
         await loadCachedFactory(
           boardUrl,
+          'desk',
           makeMemoryCache({ [FACTORY_CACHE_PATH]: JSON.stringify(badEntry) }).deps,
         ),
       ).toBeNull();
@@ -1009,6 +1085,7 @@ describe('cache', () => {
       expect(
         await loadCachedFactory(
           boardUrl,
+          'desk',
           makeMemoryCache({ [FACTORY_CACHE_PATH]: JSON.stringify(badEntry) }).deps,
         ),
       ).toBeNull();
@@ -1109,5 +1186,73 @@ describe('cache', () => {
     expect(formatCacheNotice(failedRes)).toBe(
       'Could not save local board cache; live refreshes still work.',
     );
+  });
+});
+
+describe('io/commands overlay failure ordering', () => {
+  test('peekTerminal, assistTerminal, and focusTerminal run the command first and close the overlay only on success', () => {
+    const events: string[] = [];
+    const okDeps: CommandDeps = {
+      run: (cmd, args) => {
+        events.push(`run:${cmd}:${String((args as { terminal?: string } | undefined)?.terminal)}`);
+        return null;
+      },
+      openOverlay: (opts) => {
+        events.push(`openOverlay:${opts.key ?? ''}`);
+        return 'win-1';
+      },
+      closeOverlay: (id) => {
+        events.push(`closeOverlay:${id}`);
+        return null;
+      },
+    };
+
+    expect(peekTerminal({ address: 't7' }, 'ov-1', okDeps)).toEqual({ data: true, error: null });
+    expect(events).toEqual(['run:terminal.peek:t7', 'closeOverlay:ov-1']);
+
+    events.length = 0;
+    expect(assistTerminal({ address: 't7' }, 'ov-2', okDeps)).toEqual({ data: true, error: null });
+    expect(events).toEqual(['openOverlay:spaces-plus-assist-t7', 'closeOverlay:ov-2']);
+
+    events.length = 0;
+    expect(focusTerminal({ address: 't7', paneId: 'pane-1' }, 'ov-3', okDeps)).toEqual({
+      data: true,
+      error: null,
+    });
+    expect(events).toEqual(['run:agent.focus:t7', 'closeOverlay:ov-3']);
+
+    // Docked mode (overlayId null) never calls closeOverlay
+    events.length = 0;
+    expect(peekTerminal({ address: 't7' }, null, okDeps)).toEqual({ data: true, error: null });
+    expect(events).toEqual(['run:terminal.peek:t7']);
+
+    // Failure path: when run() or openOverlay() throws, closeOverlay is NEVER called so the overlay and selection remain
+    const closedOnFailure: string[] = [];
+    const failDeps: CommandDeps = {
+      run: () => {
+        throw new Error('terminal gone');
+      },
+      openOverlay: () => {
+        throw new Error('overlay refused');
+      },
+      closeOverlay: (id) => {
+        closedOnFailure.push(id);
+        return null;
+      },
+    };
+
+    expect(peekTerminal({ address: 't7' }, 'ov-stay', failDeps)).toEqual({
+      data: null,
+      error: 'terminal gone',
+    });
+    expect(assistTerminal({ address: 't7' }, 'ov-stay', failDeps)).toEqual({
+      data: null,
+      error: 'overlay refused',
+    });
+    expect(focusTerminal({ address: 't7', paneId: 'pane-1' }, 'ov-stay', failDeps)).toEqual({
+      data: null,
+      error: 'terminal gone',
+    });
+    expect(closedOnFailure).toEqual([]);
   });
 });
