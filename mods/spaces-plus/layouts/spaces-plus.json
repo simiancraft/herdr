@@ -95,7 +95,7 @@
       "id": "conversation",
       "type": "block",
       "size": {
-        "px": 812
+        "weight": 1
       },
       "min": 300,
       "content": {
