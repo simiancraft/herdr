@@ -21,7 +21,7 @@ Hover a card symbol or a station queue row for the card reference and full title
 
 ## How it behaves
 
-Click a planet or moon to inspect it. Choose **Zoom** for a closer view. In a system, select a working directory to inspect its agent. Shortened paths keep their ending. Hover to read the full path.
+Click a planet or moon to inspect it. Choose **Zoom** for a closer view. In a system, select a working directory to inspect its agent. A leading ellipsis means the path was shortened to fit. Hover for the full path. If the tooltip runs off the edge, widen the window.
 
 A planet shows its model when known. Check the inspector if the model is missing. **No task reported** means the agent hasn’t supplied task text. A waiting agent with nothing to display reads **No message reported**.
 
@@ -31,7 +31,7 @@ In a station, **Legal exits** lists possible next steps. Hover a shortened condi
 
 **Peek** shows the terminal. **Assist** opens it for interaction and leaves the answer to you. **Focus** takes you to its pane when available. **Pin** changes its pinned state. These four terminal actions are disabled while inspecting an event and in **Demo**.
 
-**Assist** normally fits inside the Spaces Plus pane, up to 780 × 520 px. If space is tight, it can use 90% of the whole window’s width or height. Before Herdr measures the pane, Assist uses 90% of each dimension. In a narrow pane inside a wide window, Assist can exceed 780 px in width.
+**Assist** opens over the Herdr window and can span neighboring panes. Its width and height are each 48 px smaller than the window, up to 780 × 520 px. Spaces Plus uses the pane size as a fallback only when it can’t read the window size.
 
 Before acting, Spaces Plus checks whether Herdr still lists the terminal as running. If the check fails, no command runs. Your selection stays open. Choose **Dismiss** to clear the notice.
 
