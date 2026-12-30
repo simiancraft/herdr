@@ -177,6 +177,7 @@ describe('Order K1: keyboard navigation, host wiring, and parity tests', () => {
 
       // Pointer adopted toggle-reduced-motion when clicked; press Space/Enter to activate via keyboard
       root.onKeyDown?.({ key: 'enter' }, cx);
+      root.onKeyUp?.({ key: 'enter' }, cx);
       root = view.render();
       expect(collectText(findById(root, 'toggle-reduced-motion') as RecordedNode)).toEqual([
         'Motion',
@@ -348,6 +349,7 @@ describe('Order K1: keyboard navigation, host wiring, and parity tests', () => {
       // and focus reconciles cleanly to 't3'
       seedLiveFleet(['t1', 't3']);
       root.onKeyDown?.({ key: 'enter' }, cx);
+      root.onKeyUp?.({ key: 'enter' }, cx);
       root = view.render();
       expect(findById(root, 'act-peek')).toBeNull();
       expect(
@@ -365,14 +367,16 @@ describe('Order K1: keyboard navigation, host wiring, and parity tests', () => {
   });
 
   test('scoped key bindings are installed once per host lifetime and never multiply across view mounts', () => {
-    // Previous tests in this module already triggered ensureScopedKeyBindings once; mounting
-    // two more SpacesPlus instances must never call cx.bind_keys again.
-    windowMock.boundKeys.length = 0;
     const cx = makeFakeContext();
     const v1 = new SpacesPlus();
     const v2 = new SpacesPlus();
+    const v3 = new SpacesPlus();
     v1.init({}, cx);
+    // Once mounted, subsequent SpacesPlus instances must never call cx.bind_keys again,
+    // regardless of test execution order under --randomize.
+    windowMock.boundKeys.length = 0;
     v2.init({}, cx);
+    v3.init({}, cx);
     try {
       expect(windowMock.boundKeys).toHaveLength(0);
       const r1 = v1.render();
@@ -382,6 +386,7 @@ describe('Order K1: keyboard navigation, host wiring, and parity tests', () => {
     } finally {
       v1.close(cx);
       v2.close(cx);
+      v3.close(cx);
     }
   });
 });

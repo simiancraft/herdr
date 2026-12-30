@@ -277,6 +277,37 @@ export function reconcileFocus(state: FocusState, path: FocusPath): FocusState {
   return focusOn(state, fallbackStop, fallbackMember, path, { visible: state.visible }).state;
 }
 
+function enterKeyboardState(
+  rawState: FocusState,
+  defaultTab: TopTab | undefined,
+  path: FocusPath,
+  nonEmptyStops: readonly FocusStop[],
+): FocusReduceResult {
+  if (nonEmptyStops.length === 0) return { state: rawState, effect: { kind: 'none' } };
+  // Restore last visible target if still present in path
+  const active = resolveActiveFocusMember(rawState, path);
+  if (active !== null) {
+    return focusOn(rawState, active.stop, active.member, path, {
+      visible: true,
+      reveal: true,
+    });
+  }
+  // Otherwise start on the active view tab when present
+  if (defaultTab !== undefined) {
+    const tabsStop = findStop(path, 'shell:tabs');
+    const tabMember = tabsStop ? findMember(tabsStop, `nav-${defaultTab}`) : null;
+    if (tabsStop !== null && tabMember !== null) {
+      return focusOn(rawState, tabsStop, tabMember, path, { visible: true });
+    }
+  }
+  const firstStop = nonEmptyStops[0];
+  const firstMember = firstStop ? resolveMemberForStop(rawState, firstStop) : null;
+  if (firstStop && firstMember) {
+    return focusOn(rawState, firstStop, firstMember, path, { visible: true, reveal: true });
+  }
+  return { state: rawState, effect: { kind: 'none' } };
+}
+
 export function reduceFocus(
   rawState: FocusState,
   action: FocusAction,
@@ -338,33 +369,15 @@ export function reduceFocus(
     case 'reconcile':
       return { state: reconcileFocus(rawState, path), effect: { kind: 'none' } };
 
-    case 'enter-keyboard': {
-      if (nonEmptyStops.length === 0) return { state: rawState, effect: { kind: 'none' } };
-      // Restore last visible target if still present in path
-      const active = resolveActiveFocusMember(rawState, path);
-      if (active !== null) {
-        return focusOn(rawState, active.stop, active.member, path, {
-          visible: true,
-          reveal: true,
-        });
-      }
-      // Otherwise start on the active view tab
-      const tabsStop = findStop(path, 'shell:tabs');
-      const tabMember = tabsStop ? findMember(tabsStop, `nav-${action.defaultTab}`) : null;
-      if (tabsStop !== null && tabMember !== null) {
-        return focusOn(rawState, tabsStop, tabMember, path, { visible: true });
-      }
-      const firstStop = nonEmptyStops[0];
-      const firstMember = firstStop ? resolveMemberForStop(rawState, firstStop) : null;
-      if (firstStop && firstMember) {
-        return focusOn(rawState, firstStop, firstMember, path, { visible: true, reveal: true });
-      }
-      return { state: rawState, effect: { kind: 'none' } };
-    }
+    case 'enter-keyboard':
+      return enterKeyboardState(rawState, action.defaultTab, path, nonEmptyStops);
 
     case 'tab-next':
     case 'tab-prev': {
       if (nonEmptyStops.length === 0) return { state: rawState, effect: { kind: 'none' } };
+      if (rawState.activeStopId === null && action.defaultTab !== undefined) {
+        return enterKeyboardState(rawState, action.defaultTab, path, nonEmptyStops);
+      }
       const state = reconcileFocus(rawState, path);
       const currentIdx = findStopIndex(path, state.activeStopId);
       const step = action.type === 'tab-next' ? 1 : -1;
@@ -407,7 +420,11 @@ export function reduceFocus(
     }
 
     case 'arrow': {
-      const state = reconcileFocus(rawState, path);
+      const entered =
+        rawState.activeStopId === null
+          ? enterKeyboardState(rawState, action.defaultTab, path, nonEmptyStops).state
+          : rawState;
+      const state = reconcileFocus(entered, path);
       const active = resolveActiveFocusMember(state, path);
       if (active === null) return { state, effect: { kind: 'none' } };
       const { stop, member } = active;
@@ -429,13 +446,17 @@ export function reduceFocus(
       if (!targetMember) return { state, effect: { kind: 'none' } };
       return focusOn(state, stop, targetMember, path, {
         visible: true,
-        reveal: nextIdx !== idx || !state.visible,
+        reveal: nextIdx !== idx || !rawState.visible,
       });
     }
 
     case 'home':
     case 'end': {
-      const state = reconcileFocus(rawState, path);
+      const entered =
+        rawState.activeStopId === null
+          ? enterKeyboardState(rawState, action.defaultTab, path, nonEmptyStops).state
+          : rawState;
+      const state = reconcileFocus(entered, path);
       const active = resolveActiveFocusMember(state, path);
       if (active === null || active.stop.members.length === 0) {
         return { state, effect: { kind: 'none' } };
@@ -449,7 +470,11 @@ export function reduceFocus(
     }
 
     case 'page': {
-      const state = reconcileFocus(rawState, path);
+      const entered =
+        rawState.activeStopId === null
+          ? enterKeyboardState(rawState, action.defaultTab, path, nonEmptyStops).state
+          : rawState;
+      const state = reconcileFocus(entered, path);
       const active = resolveActiveFocusMember(state, path);
       if (active === null || active.stop.members.length === 0) {
         return { state, effect: { kind: 'none' } };

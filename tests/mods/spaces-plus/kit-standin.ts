@@ -36,6 +36,7 @@ export interface RecordedNode {
   onItemClick: Handler | null;
   onSizeChange: Handler | null;
   onKeyDown: Handler | null;
+  onKeyUp: Handler | null;
   onActions: Map<string, Handler>;
   mouseDown: Map<string, Handler>;
   mouseUp: Map<string, Handler>;
@@ -174,6 +175,7 @@ export function createNode(
     onItemClick: null,
     onSizeChange: null,
     onKeyDown: null,
+    onKeyUp: null,
     onActions: new Map(),
     mouseDown: new Map(),
     mouseUp: new Map(),
@@ -210,6 +212,7 @@ export function createNode(
     on_item_click: put('onItemClick', (fn) => fn as Handler),
     on_size_change: put('onSizeChange', (fn) => fn as Handler),
     on_key_down: put('onKeyDown', (fn) => fn as Handler),
+    on_key_up: put('onKeyUp', (fn) => fn as Handler),
     on_action: chain((action, fn) => node.onActions.set(String(action), fn as Handler)),
     on_mouse_down: chain((btn, fn) => node.mouseDown.set(String(btn), fn as Handler)),
     on_mouse_up: chain((btn, fn) => node.mouseUp.set(String(btn), fn as Handler)),

@@ -597,8 +597,10 @@ describe('SpacesPlus main.ts call-site pins (Review 9 step 6)', () => {
       ...baseCx,
       timer: {
         every: (ms: number, fn: (c: unknown) => void) => {
-          captured.intervalMs = ms;
-          captured.tickFn = fn;
+          if (ms === 15_000) {
+            captured.intervalMs = ms;
+            captured.tickFn = fn;
+          }
           return { cancel: () => {} };
         },
       },
@@ -791,10 +793,10 @@ describe('SpacesPlus main.ts call-site pins (Review 9 step 6)', () => {
       expect(internal.cachedDemoSnapshot).toBe(demoSnap1);
       expect(internal.cachedDemoIndex).toBe(demoIdx1);
     } finally {
-      // 5. close() cancels the 15s clockTask so timers do not outlive the view
+      // 5. close() cancels both the 15s clockTask and the 100ms focusWatchTask so no timers outlive the view
       view.close(initCx);
     }
-    expect(clockCancelCount).toBe(1);
+    expect(clockCancelCount).toBe(2);
   });
 
   test('E5 (F7): store-driven live rebuild between 15s ticks refreshes nowMs so new states show their real non-zero age immediately', () => {

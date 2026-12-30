@@ -5,8 +5,2303 @@
 import { InputState, ScrollHandle, VirtualListScrollHandle } from "gpui-base";
 import { image as image3, View } from "gpui-kit";
 
+// src/mods/spaces-plus/io/commands.ts
+import { agents as agents2, closeOverlay, openOverlay, run, terminals as terminals2 } from "herdr";
+
+// src/mods/spaces-plus/model/geometry.ts
+var COLUMNS = ["carving", "delivery", "decisions"];
+var MARGIN = 18;
+var GAP = 34;
+var FACTORY_DIAGRAM_PAD_X = 40;
+var NARROW_DIAGRAM_BREAKPOINT_W = 760;
+var STATION_LABEL_MIN_BUDGET_W = 220;
+var STATION_GLYPH_SLOT_W = 20;
+var MAX_STATION_GLYPHS = 7;
+var VIEWPORT_BUCKET_PX = 32;
+var EXACT_VIEWPORT_WIDTH_MAX = 1080;
+var EXACT_VIEWPORT_HEIGHT_MAX = 560;
+var RAIL_NAV_MIN_SLOT_W = 60;
+var ASSIST_MAX_WIDTH = 780;
+var ASSIST_MAX_HEIGHT = 520;
+var ASSIST_MARGIN_X = 48;
+var ASSIST_MARGIN_Y = 48;
+var ASSIST_MIN_WIDTH = 480;
+var ASSIST_MIN_HEIGHT = 300;
+var ASSIST_WINDOW_SHARE = 0.9;
+function isValidViewportSize(size) {
+  return size !== null && size !== void 0 && Number.isFinite(size.width) && Number.isFinite(size.height) && size.width > 0 && size.height > 0;
+}
+function computeAssistOverlaySize(windowSize, paneSize) {
+  if (isValidViewportSize(windowSize)) {
+    const availW2 = Math.floor(windowSize.width) - ASSIST_MARGIN_X;
+    const availH2 = Math.floor(windowSize.height) - ASSIST_MARGIN_Y;
+    return {
+      width: availW2 > 1 ? Math.min(ASSIST_MAX_WIDTH, availW2) : ASSIST_WINDOW_SHARE,
+      height: availH2 > 1 ? Math.min(ASSIST_MAX_HEIGHT, availH2) : ASSIST_WINDOW_SHARE
+    };
+  }
+  if (!isValidViewportSize(paneSize)) {
+    return { width: ASSIST_WINDOW_SHARE, height: ASSIST_WINDOW_SHARE };
+  }
+  const availW = Math.floor(paneSize.width) - ASSIST_MARGIN_X;
+  const availH = Math.floor(paneSize.height) - ASSIST_MARGIN_Y;
+  const width = availW >= ASSIST_MIN_WIDTH ? Math.min(ASSIST_MAX_WIDTH, availW) : ASSIST_WINDOW_SHARE;
+  const height = availH >= ASSIST_MIN_HEIGHT ? Math.min(ASSIST_MAX_HEIGHT, availH) : ASSIST_WINDOW_SHARE;
+  return { width, height };
+}
+function railNavLayout(railWidth) {
+  const inner = Math.max(0, Math.floor(railWidth) - 48);
+  const fourSlot = Math.floor((inner - 12) / 4);
+  if (fourSlot >= RAIL_NAV_MIN_SLOT_W) {
+    return { columns: 4, slotWidth: fourSlot };
+  }
+  return { columns: 2, slotWidth: Math.floor((inner - 4) / 2) };
+}
+function quantizeViewport(rawW, rawH) {
+  const safeW = Math.max(VIEWPORT_BUCKET_PX, Math.floor(rawW));
+  const safeH = Math.max(VIEWPORT_BUCKET_PX, Math.floor(rawH));
+  return {
+    width: safeW < EXACT_VIEWPORT_WIDTH_MAX ? safeW : Math.floor(safeW / VIEWPORT_BUCKET_PX) * VIEWPORT_BUCKET_PX,
+    height: safeH < EXACT_VIEWPORT_HEIGHT_MAX ? safeH : Math.floor(safeH / VIEWPORT_BUCKET_PX) * VIEWPORT_BUCKET_PX
+  };
+}
+var SYSTEM_CARD_CHROME_W = 54;
+var SYSTEM_MIN_FRAME_SIZE = 120;
+var SYSTEM_MAX_FRAME_SIZE = 320;
+var SYSTEM_MIN_CARD_W = SYSTEM_MIN_FRAME_SIZE + SYSTEM_CARD_CHROME_W;
+var SYSTEM_ROW_SAFETY_MARGIN_W = 24;
+var SYSTEM_INLINE_SHUTTLE_MIN_W = 900;
+var SYSTEM_SHUTTLE_SLOT_W = 84;
+function computeSystemPeerLayout(opts) {
+  const peerCount = Math.max(0, Math.floor(opts.peerCount));
+  const shuttleCount = Math.max(0, Math.floor(opts.shuttleCount ?? 0));
+  const narrow = opts.canvasWidth < 740;
+  const padX = narrow ? 16 : 20;
+  const gap = narrow ? 10 : 14;
+  const inlineShuttles = shuttleCount > 0 && opts.canvasWidth >= SYSTEM_INLINE_SHUTTLE_MIN_W;
+  const effectiveShuttles = inlineShuttles ? shuttleCount : 0;
+  const innerWidth = Math.max(
+    SYSTEM_MIN_CARD_W,
+    Math.floor(opts.canvasWidth) - padX * 2 - SYSTEM_ROW_SAFETY_MARGIN_W
+  );
+  if (peerCount === 0) {
+    return {
+      frameSize: 180,
+      cardWidth: 180 + SYSTEM_CARD_CHROME_W,
+      padX,
+      gap,
+      compactCard: false,
+      inlineShuttles: false,
+      columnsPerRow: 1,
+      wrappedCount: 0
+    };
+  }
+  const maxRowTarget = Math.min(4, peerCount);
+  let columnsPerRow = 1;
+  for (let cols = maxRowTarget; cols >= 1; cols -= 1) {
+    const rowShuttles2 = Math.min(effectiveShuttles, Math.max(0, cols - 1));
+    const neededMin = cols * SYSTEM_MIN_CARD_W + Math.max(0, cols - 1) * gap + rowShuttles2 * SYSTEM_SHUTTLE_SLOT_W;
+    if (neededMin <= innerWidth) {
+      columnsPerRow = cols;
+      break;
+    }
+  }
+  const rowShuttles = Math.min(effectiveShuttles, Math.max(0, columnsPerRow - 1));
+  const widthForCards = innerWidth - Math.max(0, columnsPerRow - 1) * gap - rowShuttles * SYSTEM_SHUTTLE_SLOT_W;
+  const maxCardWByWidth = Math.floor(widthForCards / columnsPerRow);
+  const maxFrameByWidth = maxCardWByWidth - SYSTEM_CARD_CHROME_W;
+  const maxFrameByHeight = Math.floor(opts.canvasHeight - 280);
+  const frameSize = Math.max(
+    SYSTEM_MIN_FRAME_SIZE,
+    Math.min(
+      SYSTEM_MAX_FRAME_SIZE,
+      maxFrameByWidth,
+      Math.max(SYSTEM_MIN_FRAME_SIZE, maxFrameByHeight)
+    )
+  );
+  const cardWidth = frameSize + SYSTEM_CARD_CHROME_W;
+  const wrappedCount = Math.max(0, peerCount - columnsPerRow);
+  return {
+    frameSize,
+    cardWidth,
+    padX,
+    gap,
+    compactCard: frameSize < 150,
+    inlineShuttles,
+    columnsPerRow,
+    wrappedCount
+  };
+}
+function computeDiagramWidth(canvasWidth) {
+  return Math.max(300, Math.floor(canvasWidth) - FACTORY_DIAGRAM_PAD_X);
+}
+function isNarrowDiagram(diagramWidth) {
+  return diagramWidth < NARROW_DIAGRAM_BREAKPOINT_W;
+}
+function stationGlyphLimit(boxWidth) {
+  if (boxWidth < STATION_LABEL_MIN_BUDGET_W) {
+    return 0;
+  }
+  const extra = Math.floor((boxWidth - STATION_LABEL_MIN_BUDGET_W) / STATION_GLYPH_SLOT_W);
+  return Math.min(MAX_STATION_GLYPHS, Math.max(0, extra));
+}
+function span(items) {
+  return items.reduce((h, block) => h + block.height, 0) + Math.max(0, items.length - 1) * GAP;
+}
+function layoutFactoryDiagram(blocks, width, edges, requestedBranch) {
+  const branch = requestedBranch ?? (isNarrowDiagram(width) ? "delivery" : void 0);
+  const visible = branch !== void 0 ? [branch] : COLUMNS;
+  const groups = visible.map((column) => blocks.filter((b) => b.column === column));
+  const gutter = Math.round(Math.min(84, Math.max(40, width * 0.055)));
+  const boxWidth = Math.floor(
+    (width - 2 * MARGIN - gutter * (visible.length - 1)) / visible.length
+  );
+  const height = Math.max(0, ...groups.map(span)) + 2 * MARGIN;
+  const boxes = /* @__PURE__ */ new Map();
+  for (const [i, items] of groups.entries()) {
+    const air = height - 2 * MARGIN - span(items);
+    const extra = Math.floor(air / Math.max(1, items.length + 1));
+    let top = MARGIN + Math.min(extra, i === 1 ? 0 : GAP);
+    for (const block of items) {
+      boxes.set(block.id, {
+        ...block,
+        top,
+        left: MARGIN + i * (boxWidth + gutter),
+        width: boxWidth
+      });
+      top += block.height + GAP + extra;
+    }
+  }
+  const routes = [];
+  for (const { from, to } of edges) {
+    if (from === to) continue;
+    const a = boxes.get(from);
+    const b = boxes.get(to);
+    if (a !== void 0 && b !== void 0) {
+      routes.push({ from, to, points: waypoints(a, b, boxes, gutter) });
+    }
+  }
+  return { boxes, routes, width, height };
+}
+function waypoints(a, b, boxes, gutter) {
+  const ax = a.left;
+  const bx = b.left;
+  const ay = a.top + 11;
+  const by = b.top + 22;
+  const w = a.width;
+  if (ax === bx) {
+    const bottom = a.top + a.height;
+    const adjacent = bottom < b.top && ![...boxes.values()].some((o) => o.left === ax && o.top > bottom && o.top < b.top);
+    if (adjacent) {
+      return [
+        [ax + w / 2, bottom],
+        [ax + w / 2, b.top - 3]
+      ];
+    }
+    const bBottom = b.top + b.height;
+    if (a.top > bBottom) {
+      const uphillX = ax + Math.round(w * 0.72);
+      const adjacentUp = ![...boxes.values()].some(
+        (o) => o.left === ax && o.top >= bBottom && o.top + o.height <= a.top
+      );
+      if (adjacentUp) {
+        return [
+          [uphillX, a.top],
+          [uphillX, bBottom + 3]
+        ];
+      }
+      const sign2 = a.column === "decisions" ? -1 : 1;
+      const x3 = ax + (sign2 > 0 ? w : 0);
+      const lane3 = x3 + sign2 * 12;
+      const gapY = bBottom + Math.min(12, Math.floor(GAP / 2));
+      return [
+        [x3, ay],
+        [lane3, ay],
+        [lane3, gapY],
+        [uphillX, gapY],
+        [uphillX, bBottom + 3]
+      ];
+    }
+    const sign = a.column === "decisions" ? -1 : 1;
+    const x2 = ax + (sign > 0 ? w : 0);
+    const lane2 = x2 + sign * 12;
+    return [
+      [x2, ay],
+      [lane2, ay],
+      [lane2, by],
+      [x2 + 3 * sign, by]
+    ];
+  }
+  const dir = Math.sign(bx - ax);
+  const x = ax + (dir > 0 ? w : 0);
+  const end = bx + (dir > 0 ? 0 : w);
+  if (Math.abs(bx - ax) > w + gutter) {
+    const startLane = x + dir * gutter / 2;
+    const endLane = end - dir * gutter / 2;
+    return [
+      [x, ay],
+      [startLane, ay],
+      [startLane, 8],
+      [endLane, 8],
+      [endLane, by],
+      [end - 3 * dir, by]
+    ];
+  }
+  const lane = x + dir * gutter * 0.4;
+  if (ay === by) {
+    return [
+      [x, ay],
+      [end - 3 * dir, by]
+    ];
+  }
+  return [
+    [x, ay],
+    [lane, ay],
+    [lane, by],
+    [end - 3 * dir, by]
+  ];
+}
+var MOON_BASE_THETA = -0.66;
+var MOON_DIAMETER_CARD = 26;
+var MOON_DIAMETER_ZOOM = 46;
+var MOON_MARK_OVERHANG_PX = 4;
+var MOON_CLEARANCE_PX = 4;
+var HELPER_PILL_HEIGHT_PX = 21;
+var HELPER_PILL_RESERVED_WIDTH_PX = 184;
+var MOON_LAYOUT_CACHE_MAX = 128;
+var MAX_ORBITAL_MOONS = 10;
+var MOON_BADGE_RADIUS_PX = 7;
+var MOON_BADGE_INSET_PX = 3;
+var FULL_CIRCLE = Math.PI * 2;
+var ARC_SAMPLES = 720;
+var ROTATION_STEP_RAD = Math.PI / 360;
+var moonLayoutCache = /* @__PURE__ */ new Map();
+function freezeMoonLayout(layout) {
+  const frozenPill = layout.pillRect !== null ? Object.freeze({ ...layout.pillRect }) : null;
+  const frozenPositions = Object.freeze(layout.positions.map((p) => Object.freeze({ ...p })));
+  return Object.freeze({
+    diameter: layout.diameter,
+    pillRect: frozenPill,
+    positions: frozenPositions,
+    mode: layout.mode
+  });
+}
+function computeHelperPillRect(frameSize) {
+  const safeFrame = Math.max(0, Math.round(frameSize));
+  const width = Math.min(safeFrame, HELPER_PILL_RESERVED_WIDTH_PX);
+  const height = Math.min(safeFrame, HELPER_PILL_HEIGHT_PX);
+  return {
+    left: safeFrame - width,
+    top: safeFrame - height,
+    right: safeFrame,
+    bottom: safeFrame
+  };
+}
+function moonPositionAt(frameSize, diameter, theta) {
+  const radius = Math.max(0, (frameSize - diameter) / 2);
+  return {
+    left: Math.round(radius * (1 + Math.cos(theta))),
+    top: Math.round(radius * (1 + Math.sin(theta))),
+    theta
+  };
+}
+function isMoonClearOfPill(pos, diameter, pill) {
+  const horizClear = pos.left + diameter + MOON_MARK_OVERHANG_PX + MOON_CLEARANCE_PX <= pill.left || pos.left >= pill.right + MOON_CLEARANCE_PX;
+  const vertClear = pos.top + diameter + MOON_CLEARANCE_PX <= pill.top || pos.top - MOON_MARK_OVERHANG_PX >= pill.bottom + MOON_CLEARANCE_PX;
+  return horizClear || vertClear;
+}
+function areMoonsClearOfEachOther(a, b, diameter) {
+  const half = diameter / 2;
+  const ax = a.left + half;
+  const ay = a.top + half;
+  const bx = b.left + half;
+  const by = b.top + half;
+  if (Math.hypot(ax - bx, ay - by) < diameter + MOON_CLEARANCE_PX) {
+    return false;
+  }
+  const aBadgeX = a.left + diameter - MOON_BADGE_INSET_PX;
+  const aBadgeY = a.top + MOON_BADGE_INSET_PX;
+  const bBadgeX = b.left + diameter - MOON_BADGE_INSET_PX;
+  const bBadgeY = b.top + MOON_BADGE_INSET_PX;
+  const badgeToMoonMin = MOON_BADGE_RADIUS_PX + half + MOON_CLEARANCE_PX;
+  if (Math.hypot(aBadgeX - bx, aBadgeY - by) < badgeToMoonMin) {
+    return false;
+  }
+  if (Math.hypot(bBadgeX - ax, bBadgeY - ay) < badgeToMoonMin) {
+    return false;
+  }
+  if (Math.hypot(aBadgeX - bBadgeX, aBadgeY - bBadgeY) < MOON_BADGE_RADIUS_PX * 2 + MOON_CLEARANCE_PX) {
+    return false;
+  }
+  return true;
+}
+function allPairsClear(positions, diameter) {
+  for (let i = 0; i < positions.length; i += 1) {
+    const a = positions[i];
+    if (!a) continue;
+    for (let j = i + 1; j < positions.length; j += 1) {
+      const b = positions[j];
+      if (b && !areMoonsClearOfEachOther(a, b, diameter)) {
+        return false;
+      }
+    }
+  }
+  return true;
+}
+function positionsFit(positions, diameter, pill) {
+  if (pill !== null) {
+    for (const pos of positions) {
+      if (!isMoonClearOfPill(pos, diameter, pill)) {
+        return false;
+      }
+    }
+  }
+  return allPairsClear(positions, diameter);
+}
+function layoutPlanetMoons(opts) {
+  const diameter = opts.scale === "zoom" ? MOON_DIAMETER_ZOOM : MOON_DIAMETER_CARD;
+  const count = Math.min(MAX_ORBITAL_MOONS, Math.max(0, Math.floor(opts.moonCount)));
+  const frameSize = count === 0 ? 0 : Math.max(diameter, Math.round(opts.frameSize));
+  const hasPill = opts.hasHelperPill !== false;
+  const cacheKey = `${frameSize}:${opts.scale}:${count}:${hasPill ? 1 : 0}`;
+  const cached = moonLayoutCache.get(cacheKey);
+  if (cached !== void 0) {
+    return cached;
+  }
+  const computed = computePlanetMoons(frameSize, diameter, count, hasPill);
+  const frozen = freezeMoonLayout(computed);
+  if (moonLayoutCache.size >= MOON_LAYOUT_CACHE_MAX) {
+    const oldestKey = moonLayoutCache.keys().next().value;
+    if (oldestKey !== void 0) {
+      moonLayoutCache.delete(oldestKey);
+    }
+  }
+  moonLayoutCache.set(cacheKey, frozen);
+  return frozen;
+}
+function computePlanetMoons(frameSize, diameter, count, hasPill) {
+  if (count === 0) {
+    return { diameter, pillRect: null, positions: [], mode: "default" };
+  }
+  const pillRect = hasPill ? computeHelperPillRect(frameSize) : null;
+  const maxDelta = Math.PI / count;
+  const maxSteps = Math.ceil(maxDelta / ROTATION_STEP_RAD);
+  for (let step = 0; step <= maxSteps; step += 1) {
+    const absDelta = Math.min(maxDelta, step * ROTATION_STEP_RAD);
+    const deltas = step === 0 ? [0] : [-absDelta, absDelta];
+    for (const delta of deltas) {
+      const positions = [];
+      for (let i = 0; i < count; i += 1) {
+        positions.push(
+          moonPositionAt(frameSize, diameter, MOON_BASE_THETA + delta + i * FULL_CIRCLE / count)
+        );
+      }
+      if (positionsFit(positions, diameter, pillRect)) {
+        return {
+          diameter,
+          pillRect,
+          positions,
+          mode: step === 0 ? "default" : "rotated"
+        };
+      }
+    }
+  }
+  const clearFlags = [];
+  for (let i = 0; i < ARC_SAMPLES; i += 1) {
+    const theta = i * FULL_CIRCLE / ARC_SAMPLES;
+    const pos = moonPositionAt(frameSize, diameter, theta);
+    clearFlags.push(pillRect === null || isMoonClearOfPill(pos, diameter, pillRect));
+  }
+  let bestStart = -1;
+  let bestLen = 0;
+  for (let i = 0; i < ARC_SAMPLES; i += 1) {
+    if (clearFlags[i] && !clearFlags[(i - 1 + ARC_SAMPLES) % ARC_SAMPLES]) {
+      let len = 0;
+      while (len < ARC_SAMPLES && clearFlags[(i + len) % ARC_SAMPLES]) {
+        len += 1;
+      }
+      if (len > bestLen) {
+        bestLen = len;
+        bestStart = i;
+      }
+    }
+  }
+  if (bestLen === 0 && clearFlags[0]) {
+    bestStart = 0;
+    bestLen = ARC_SAMPLES;
+  }
+  if (bestLen > 0) {
+    const startRad = bestStart * FULL_CIRCLE / ARC_SAMPLES;
+    const spanRad = (bestLen - 1) * FULL_CIRCLE / ARC_SAMPLES;
+    for (let k = count; k >= 1; k -= 1) {
+      const positions = [];
+      for (let i = 0; i < k; i += 1) {
+        const theta = k === 1 ? startRad + spanRad / 2 : startRad + i * spanRad / (k - 1);
+        positions.push(moonPositionAt(frameSize, diameter, theta));
+      }
+      if (positionsFit(positions, diameter, pillRect)) {
+        return { diameter, pillRect, positions, mode: "arc" };
+      }
+    }
+  }
+  return { diameter, pillRect, positions: [], mode: "arc" };
+}
+function selectOrbitalMoons(moons, maxCount, isPriority, isSelected) {
+  const limit = Math.max(0, Math.floor(maxCount));
+  if (limit === 0 || moons.length === 0) return [];
+  if (moons.length <= limit) return [...moons];
+  const picked = /* @__PURE__ */ new Set();
+  const addMatching = (pred) => {
+    for (let i = 0; i < moons.length && picked.size < limit; i += 1) {
+      if (picked.has(i)) continue;
+      const item = moons[i];
+      if (item !== void 0 && pred(item)) {
+        picked.add(i);
+      }
+    }
+  };
+  if (isSelected) addMatching(isSelected);
+  addMatching(isPriority);
+  addMatching(() => true);
+  const orderedIndices = [...picked].sort((a, b) => a - b);
+  const result = [];
+  for (const idx of orderedIndices) {
+    const item = moons[idx];
+    if (item !== void 0) result.push(item);
+  }
+  return result;
+}
+
+// src/mods/spaces-plus/model/time.ts
+var MAX_VALID_EPOCH_MS = 864e13;
+function isValidEpochMs(value) {
+  return typeof value === "number" && Number.isFinite(value) && value >= 0 && value <= MAX_VALID_EPOCH_MS;
+}
+
+// src/mods/spaces-plus/model/live/parse.ts
+function isRecord(value) {
+  return typeof value === "object" && value !== null && !Array.isArray(value);
+}
+function readNonBlankString(record, key) {
+  const value = record[key];
+  return typeof value === "string" && value.trim().length > 0 ? value : null;
+}
+function readTrimmedString(record, key) {
+  const value = record[key];
+  if (typeof value !== "string") return null;
+  const trimmed = value.trim();
+  return trimmed.length > 0 ? trimmed : null;
+}
+function readEpochMs(record, key) {
+  const value = record[key];
+  return isValidEpochMs(value) ? value : null;
+}
+function parseAgentStatus(value) {
+  if (typeof value !== "string") return null;
+  const trimmed = value.trim();
+  if (trimmed.length === 0) return null;
+  if (trimmed === "working" || trimmed === "blocked" || trimmed === "done" || trimmed === "idle" || trimmed === "error" || trimmed === "unknown") {
+    return trimmed;
+  }
+  return "unknown";
+}
+function parseBlockedKind(value) {
+  if (value === "permission" || value === "question" || value === "auth") {
+    return value;
+  }
+  return null;
+}
+function parseTerminalState(value) {
+  if (typeof value !== "string") return "unknown";
+  const trimmed = value.trim();
+  if (trimmed === "live" || trimmed === "finished") {
+    return trimmed;
+  }
+  return "unknown";
+}
+function isLiveTerminalState(state) {
+  return state === "live";
+}
+function parseRawMachine(entry) {
+  if (!isRecord(entry)) return null;
+  const rawLayout = readTrimmedString(entry, "layout");
+  if (rawLayout === null) return null;
+  const layout = rawLayout === "loading" || rawLayout === "ready" || rawLayout === "unavailable" ? rawLayout : "unknown";
+  const rawName = entry.name;
+  let name;
+  if (rawName === null || rawName === void 0) {
+    name = null;
+  } else if (typeof rawName === "string") {
+    const trimmed = rawName.trim();
+    name = trimmed.length > 0 ? trimmed : null;
+  } else {
+    return null;
+  }
+  return { name, layout };
+}
+function parseRawSpace(entry) {
+  if (!isRecord(entry)) return null;
+  const id = readTrimmedString(entry, "id");
+  if (id === null) return null;
+  const rawMachine = entry.machine;
+  let machine;
+  if (rawMachine === null || rawMachine === void 0) {
+    machine = null;
+  } else if (typeof rawMachine === "string") {
+    const trimmed = rawMachine.trim();
+    machine = trimmed.length > 0 ? trimmed : null;
+  } else {
+    return null;
+  }
+  return {
+    id,
+    name: readTrimmedString(entry, "name") ?? id,
+    named: entry.named === true,
+    folder: readNonBlankString(entry, "folder"),
+    machine,
+    branch: readTrimmedString(entry, "branch"),
+    active: entry.active === true
+  };
+}
+function parseRawPane(entry) {
+  if (!isRecord(entry)) return null;
+  const pane = readTrimmedString(entry, "pane");
+  if (pane === null) return null;
+  return {
+    pane,
+    terminal: readTrimmedString(entry, "terminal"),
+    tab: readTrimmedString(entry, "tab") ?? "",
+    title: readTrimmedString(entry, "title"),
+    name: readTrimmedString(entry, "name"),
+    cwd: readNonBlankString(entry, "cwd"),
+    branch: readTrimmedString(entry, "branch"),
+    focused: entry.focused === true
+  };
+}
+function parseRawAgent(entry) {
+  if (!isRecord(entry)) return null;
+  const address = readTrimmedString(entry, "address");
+  if (address === null) return null;
+  const status = parseAgentStatus(entry.status);
+  if (status === null) return null;
+  return {
+    address,
+    pane: readTrimmedString(entry, "pane"),
+    space: readTrimmedString(entry, "space"),
+    tab: readTrimmedString(entry, "tab"),
+    status,
+    sinceMs: readEpochMs(entry, "since"),
+    app: readTrimmedString(entry, "app"),
+    programName: extractProgramName(entry.program),
+    title: readTrimmedString(entry, "title"),
+    paneName: readTrimmedString(entry, "pane_name"),
+    pinned: entry.pinned === true,
+    focused: entry.focused === true
+  };
+}
+function classifyTerminalInInput(address, rawTerminals, rawAgents) {
+  for (const term of rawTerminals) {
+    if (term.address === address) {
+      if (isLiveTerminalState(term.state)) return "live";
+      if (term.state === "finished") return "finished";
+      return "unrecognized-state";
+    }
+  }
+  for (const agent of rawAgents) {
+    if (agent.address === address) {
+      return "live";
+    }
+  }
+  return "not-listed";
+}
+function parseStringArray(value) {
+  if (!Array.isArray(value)) return [];
+  const args = [];
+  for (const item of value) {
+    if (typeof item === "string") {
+      args.push(item);
+    }
+  }
+  return args;
+}
+function extractLabel(labels, targetKey) {
+  if (isRecord(labels)) {
+    return readTrimmedString(labels, targetKey);
+  }
+  if (Array.isArray(labels)) {
+    const prefix = `${targetKey}=`;
+    for (const item of labels) {
+      if (typeof item === "string" && item.startsWith(prefix)) {
+        const val = item.slice(prefix.length).trim();
+        if (val.length > 0) return val;
+      }
+    }
+  }
+  return null;
+}
+function extractProgramName(program) {
+  if (!isRecord(program)) return null;
+  return readTrimmedString(program, "name");
+}
+function parseRawTerminal(entry) {
+  if (!isRecord(entry)) return null;
+  const address = readTrimmedString(entry, "address");
+  if (address === null) return null;
+  const reportObj = isRecord(entry.report) ? entry.report : null;
+  const foregroundObj = isRecord(entry.foreground) ? entry.foreground : null;
+  const status = parseAgentStatus(entry.status) ?? (reportObj !== null ? parseAgentStatus(reportObj.state) : null);
+  const app = reportObj !== null ? readTrimmedString(reportObj, "app") : null;
+  const statusMessage = reportObj !== null ? readTrimmedString(reportObj, "msg") : null;
+  const blockedKind = reportObj !== null ? parseBlockedKind(reportObj.kind) : null;
+  const statusMs = readEpochMs(entry, "status_ms");
+  const reportedTitle = reportObj !== null ? readTrimmedString(reportObj, "title") : null;
+  const argv = parseStringArray(entry.argv);
+  const foregroundArgv = foregroundObj !== null ? parseStringArray(foregroundObj.argv) : [];
+  const cwd = readNonBlankString(entry, "cwd");
+  const foregroundCwd = foregroundObj !== null ? readNonBlankString(foregroundObj, "cwd") : null;
+  return {
+    address,
+    state: parseTerminalState(entry.state),
+    name: readTrimmedString(entry, "name"),
+    template: readTrimmedString(entry, "template"),
+    title: reportedTitle ?? readTrimmedString(entry, "title"),
+    parent: readTrimmedString(entry, "parent"),
+    cwd,
+    foregroundCwd,
+    status,
+    app,
+    statusMessage,
+    blockedKind,
+    statusMs,
+    programName: extractProgramName(entry.program),
+    spaceLabel: extractLabel(entry.labels, "herdr.space"),
+    argv,
+    foregroundArgv
+  };
+}
+
+// src/mods/spaces-plus/io/herdr.ts
+import { agents, checking, window as herdrWindow, machines, panes, spaces, terminals } from "herdr";
+function collectParsed(rawStore, parse) {
+  if (!Array.isArray(rawStore)) return [];
+  const out = [];
+  for (const entry of rawStore) {
+    const parsed = parse(entry);
+    if (parsed !== null) {
+      out.push(parsed);
+    }
+  }
+  return out;
+}
+function isChecking(deps) {
+  return (deps?.checking ?? checking)();
+}
+function isWindowVisible(deps) {
+  return (deps?.window ?? herdrWindow)()?.visible !== false;
+}
+function readWindowViewportSize(hostWindow = globalThis.window) {
+  if (hostWindow === null || typeof hostWindow !== "object") return null;
+  const viewportSizeFn = hostWindow.viewport_size;
+  if (typeof viewportSizeFn !== "function") return null;
+  let raw;
+  try {
+    raw = viewportSizeFn.call(hostWindow);
+  } catch {
+    return null;
+  }
+  if (raw === null || typeof raw !== "object") return null;
+  const width = raw.width;
+  const height = raw.height;
+  if (typeof width !== "number" || typeof height !== "number" || !Number.isFinite(width) || !Number.isFinite(height) || width <= 0 || height <= 0) {
+    return null;
+  }
+  return { width, height };
+}
+function readHerdrInput(deps) {
+  const readMachines = deps?.machines ?? machines;
+  const readSpaces = deps?.spaces ?? spaces;
+  const readAgents = deps?.agents ?? agents;
+  const readPanes = deps?.panes ?? panes;
+  const readTerminals = deps?.terminals ?? terminals;
+  return {
+    machines: collectParsed(readMachines(), parseRawMachine),
+    spaces: collectParsed(readSpaces(), parseRawSpace),
+    agents: collectParsed(readAgents(), parseRawAgent),
+    panes: collectParsed(readPanes(), parseRawPane),
+    terminals: collectParsed(readTerminals(), parseRawTerminal)
+  };
+}
+
+// src/mods/spaces-plus/io/commands.ts
+var HTTP_URL_PREFIX = /^https?:\/\//i;
+var ERROR_PIN_UNAVAILABLE = "Pinned state unavailable for this terminal";
+var ERROR_INVALID_URL = "URL must start with http:// or https://";
+var ERROR_TERMINAL_NOT_RUNNING = "This terminal is no longer running.";
+var ERROR_TERMINAL_STATE_UNRECOGNIZED = "Terminal state unrecognized. Nothing ran.";
+var ERROR_TERMINAL_NOT_LISTED = "Herdr no longer lists this terminal.";
+var PRECHECK_ERROR_MESSAGE = {
+  finished: ERROR_TERMINAL_NOT_RUNNING,
+  "unrecognized-state": ERROR_TERMINAL_STATE_UNRECOGNIZED,
+  "not-listed": ERROR_TERMINAL_NOT_LISTED
+};
+function errorMessage(err) {
+  if (err instanceof Error && err.message.length > 0) return err.message;
+  if (typeof err === "string" && err.length > 0) return err;
+  return String(err);
+}
+function closeIfPresent(overlayId, closeFn) {
+  if (overlayId !== null && overlayId.length > 0) {
+    closeFn(overlayId);
+  }
+}
+function checkTerminalStatus(address, readTerminals, readAgents) {
+  const parsedTerminals = [];
+  let seenInTerminals = false;
+  for (const entry of readTerminals()) {
+    const parsed = parseRawTerminal(entry);
+    if (parsed !== null) {
+      parsedTerminals.push(parsed);
+      if (parsed.address === address) {
+        seenInTerminals = true;
+      }
+    }
+  }
+  if (seenInTerminals) {
+    return classifyTerminalInInput(address, parsedTerminals, []);
+  }
+  const parsedAgents = [];
+  for (const entry of readAgents()) {
+    const parsed = parseRawAgent(entry);
+    if (parsed !== null) {
+      parsedAgents.push(parsed);
+    }
+  }
+  return classifyTerminalInInput(address, parsedTerminals, parsedAgents);
+}
+function precheckFailureResult(reason) {
+  return {
+    data: null,
+    error: PRECHECK_ERROR_MESSAGE[reason],
+    standalone: true,
+    precheckFailure: reason
+  };
+}
+function formatCommandErrorNotice(actionLabel, result) {
+  if (result.error === null) return null;
+  return result.standalone === true ? result.error : `${actionLabel} failed: ${result.error}`;
+}
+function closeModOverlay(overlayId, deps) {
+  if (overlayId === null || overlayId.length === 0) {
+    return { data: false, error: null };
+  }
+  try {
+    (deps?.closeOverlay ?? closeOverlay)(overlayId);
+    return { data: true, error: null };
+  } catch (err) {
+    return { data: null, error: errorMessage(err) };
+  }
+}
+function peekTerminal(body, overlayId, deps) {
+  try {
+    const status = checkTerminalStatus(
+      body.address,
+      deps?.terminals ?? terminals2,
+      deps?.agents ?? agents2
+    );
+    if (status !== "live") {
+      return precheckFailureResult(status);
+    }
+    (deps?.run ?? run)("terminal.peek", { terminal: body.address });
+    closeIfPresent(overlayId, deps?.closeOverlay ?? closeOverlay);
+    return { data: true, error: null };
+  } catch (err) {
+    return { data: null, error: errorMessage(err) };
+  }
+}
+function assistTerminal(body, overlayId, viewport, deps) {
+  try {
+    const status = checkTerminalStatus(
+      body.address,
+      deps?.terminals ?? terminals2,
+      deps?.agents ?? agents2
+    );
+    if (status !== "live") {
+      return precheckFailureResult(status);
+    }
+    const windowSize = (deps?.readWindowViewport ?? readWindowViewportSize)();
+    const { width, height } = computeAssistOverlaySize(windowSize, viewport);
+    (deps?.openOverlay ?? openOverlay)({
+      kind: "window",
+      key: `spaces-plus-assist-${body.address}`,
+      width,
+      height,
+      layout: {
+        type: "column",
+        children: [
+          {
+            type: "block",
+            size: { px: 32 },
+            content: { mod: "peek", props: { terminal: body.address } }
+          },
+          {
+            type: "block",
+            content: { terminal: body.address }
+          }
+        ]
+      }
+    });
+    closeIfPresent(overlayId, deps?.closeOverlay ?? closeOverlay);
+    return { data: true, error: null };
+  } catch (err) {
+    return { data: null, error: errorMessage(err) };
+  }
+}
+function focusTerminal(body, overlayId, deps) {
+  try {
+    const status = checkTerminalStatus(
+      body.address,
+      deps?.terminals ?? terminals2,
+      deps?.agents ?? agents2
+    );
+    if (status !== "live") {
+      return precheckFailureResult(status);
+    }
+    const runFn = deps?.run ?? run;
+    if (body.paneId !== null) {
+      runFn("agent.focus", { terminal: body.address });
+    } else {
+      runFn("terminal.peek", { terminal: body.address });
+    }
+    closeIfPresent(overlayId, deps?.closeOverlay ?? closeOverlay);
+    return { data: true, error: null };
+  } catch (err) {
+    return { data: null, error: errorMessage(err) };
+  }
+}
+function pinTerminal(body, deps) {
+  if (body.pinned === null) {
+    return { data: null, error: ERROR_PIN_UNAVAILABLE };
+  }
+  try {
+    const status = checkTerminalStatus(
+      body.address,
+      deps?.terminals ?? terminals2,
+      deps?.agents ?? agents2
+    );
+    if (status !== "live") {
+      return precheckFailureResult(status);
+    }
+    (deps?.run ?? run)("terminal.pin", { terminal: body.address, pinned: !body.pinned });
+    return { data: true, error: null };
+  } catch (err) {
+    return { data: null, error: errorMessage(err) };
+  }
+}
+function openExternalUrl(url, cx) {
+  if (!HTTP_URL_PREFIX.test(url)) {
+    return { data: null, error: ERROR_INVALID_URL };
+  }
+  try {
+    cx.open_url(url);
+    return { data: true, error: null };
+  } catch (err) {
+    return { data: null, error: errorMessage(err) };
+  }
+}
+
+// src/mods/spaces-plus/model/actions.ts
+var DEMO_UNAVAILABLE_REASON = "Unavailable in synthetic demo mode";
+function actionTooltip(state) {
+  return state.available ? state.tooltip : state.reason;
+}
+function bodyActions(body, mode, isReplay) {
+  const isDemo = mode === "demo";
+  const peek = isDemo ? { available: false, reason: DEMO_UNAVAILABLE_REASON } : isReplay ? { available: false, reason: "Return to Live before peeking at a terminal" } : { available: true, tooltip: "Temporarily peek at this live terminal" };
+  const assist = isDemo ? { available: false, reason: DEMO_UNAVAILABLE_REASON } : isReplay ? { available: false, reason: "Return to Live before assisting a terminal" } : { available: true, tooltip: "Open live terminal window over scene to respond" };
+  const focus = isDemo ? { available: false, reason: DEMO_UNAVAILABLE_REASON } : isReplay ? { available: false, reason: "Return to Live before focusing an agent" } : body.paneId === null ? {
+    available: false,
+    reason: body.role === "moon" ? "Moon has no pane; use Peek or Assist" : "Agent has no pane; use Peek or Assist"
+  } : { available: true, tooltip: "Focus this agent in its workspace" };
+  const pinAvailability = isDemo ? { available: false, reason: DEMO_UNAVAILABLE_REASON } : isReplay ? { available: false, reason: "Return to Live before pinning an agent" } : body.pinned === null ? { available: false, reason: "Pin state not reported by Herdr." } : { available: true, tooltip: "Pin agent to top of agent lists" };
+  return {
+    peek,
+    assist,
+    focus,
+    pin: {
+      label: body.pinned === true ? "Unpin" : "Pin",
+      active: body.pinned === true,
+      availability: pinAvailability
+    }
+  };
+}
+var GITHUB_HTTPS_URL = /^https:\/\/github\.com\/[^\s/?#][^\s]*$/i;
+function isValidGithubHttpsUrl(raw) {
+  return GITHUB_HTTPS_URL.test(raw);
+}
+function externalUrlAction(url, mode, isReplay) {
+  if (mode === "demo") {
+    return { available: false, reason: DEMO_UNAVAILABLE_REASON };
+  }
+  if (url === null) {
+    return { available: false, reason: "No URL recorded" };
+  }
+  if (!isValidGithubHttpsUrl(url)) {
+    return { available: false, reason: "Invalid GitHub URL" };
+  }
+  if (isReplay) {
+    return {
+      available: true,
+      tooltip: "Opens the current GitHub page. The card may have changed since this event."
+    };
+  }
+  return { available: true, tooltip: url };
+}
+function attentionAssistAction(bodyPresent, mode, isReplay) {
+  if (mode === "demo") {
+    return { available: false, reason: DEMO_UNAVAILABLE_REASON };
+  }
+  if (isReplay) {
+    return { available: false, reason: "Return to Live first" };
+  }
+  if (!bodyPresent) {
+    return { available: false, reason: "Open live terminal to answer" };
+  }
+  return { available: true, tooltip: "Open live terminal to answer" };
+}
+
+// src/mods/spaces-plus/model/factory/routes.ts
+var VALID_STATION_ROLES = /* @__PURE__ */ new Set([
+  "work",
+  "decision",
+  "parked",
+  "dlq",
+  "done",
+  "unknown"
+]);
+function isBlueprintRecord(value) {
+  return typeof value === "object" && value !== null && !Array.isArray(value);
+}
+function readBlueprintString(value) {
+  if (typeof value !== "string") return null;
+  const trimmed = value.trim();
+  return trimmed.length > 0 ? trimmed : null;
+}
+function parseBlueprintRole(value) {
+  return typeof value === "string" && VALID_STATION_ROLES.has(value) ? value : "unknown";
+}
+function sanitizeBlueprintEdges(raw) {
+  if (!Array.isArray(raw)) return [];
+  const out = [];
+  for (const entry of raw) {
+    if (!isBlueprintRecord(entry)) continue;
+    const from = readBlueprintString(entry.from);
+    const to = readBlueprintString(entry.to);
+    const event = readBlueprintString(entry.event);
+    if (from === null || to === null || event === null) continue;
+    const guard = readBlueprintString(entry.guard);
+    out.push({ from, to, event, guard });
+  }
+  return out;
+}
+function sanitizeBlueprint(raw) {
+  if (!isBlueprintRecord(raw)) {
+    return {
+      source: { machine: "", lanes: "" },
+      contentDigest: "",
+      phases: [],
+      lanes: [],
+      edges: [],
+      globalEdges: []
+    };
+  }
+  const rawSource = isBlueprintRecord(raw.source) ? raw.source : null;
+  const source = {
+    machine: rawSource !== null && typeof rawSource.machine === "string" ? rawSource.machine : "",
+    lanes: rawSource !== null && typeof rawSource.lanes === "string" ? rawSource.lanes : ""
+  };
+  const contentDigest = typeof raw.contentDigest === "string" ? raw.contentDigest : "";
+  const phases = [];
+  const seenPhaseKeys = /* @__PURE__ */ new Set();
+  if (Array.isArray(raw.phases)) {
+    for (const entry of raw.phases) {
+      if (!isBlueprintRecord(entry)) continue;
+      const key = readBlueprintString(entry.key);
+      if (key === null || seenPhaseKeys.has(key)) continue;
+      seenPhaseKeys.add(key);
+      phases.push({
+        key,
+        label: readBlueprintString(entry.label) ?? key,
+        emoji: typeof entry.emoji === "string" ? entry.emoji : "",
+        color: typeof entry.color === "string" ? entry.color : ""
+      });
+    }
+  }
+  const lanes = [];
+  const seenLaneKeys = /* @__PURE__ */ new Set();
+  if (Array.isArray(raw.lanes)) {
+    for (const entry of raw.lanes) {
+      if (!isBlueprintRecord(entry)) continue;
+      const key = readBlueprintString(entry.key);
+      const phase = readBlueprintString(entry.phase);
+      const name = readBlueprintString(entry.name);
+      if (key === null || phase === null || name === null || seenLaneKeys.has(key)) continue;
+      seenLaneKeys.add(key);
+      lanes.push({
+        key,
+        phase,
+        name,
+        label: readBlueprintString(entry.label) ?? name,
+        state: typeof entry.state === "string" ? entry.state : "",
+        role: parseBlueprintRole(entry.role)
+      });
+    }
+  }
+  return {
+    source,
+    contentDigest,
+    phases,
+    lanes,
+    edges: sanitizeBlueprintEdges(raw.edges),
+    globalEdges: sanitizeBlueprintEdges(raw.globalEdges)
+  };
+}
+function defaultCollapsedPhases(factory) {
+  const collapsed = /* @__PURE__ */ new Set();
+  for (const phase of factory.phases) {
+    if (phase.collapsedByDefault) {
+      collapsed.add(phase.id);
+    }
+  }
+  return collapsed;
+}
+function isReviewReworkExit(fromPhaseId, toPhaseId) {
+  return fromPhaseId === "phase-review" && (toPhaseId === "phase-work" || toPhaseId === "phase-build");
+}
+var RIGHT_COLUMN_ORDER = /* @__PURE__ */ new Map([
+  ["phase-human", 0],
+  ["phase-panel", 1],
+  ["phase-dead-letters", 2]
+]);
+function orderedDiagramPhases(factory) {
+  const carving = [];
+  const delivery = [];
+  const decisions = [];
+  for (const phase of factory.phases) {
+    if (phase.column === "carving") carving.push(phase);
+    else if (phase.column === "delivery") delivery.push(phase);
+    else decisions.push(phase);
+  }
+  decisions.sort((a, b) => {
+    const rankA = RIGHT_COLUMN_ORDER.get(a.id) ?? 100;
+    const rankB = RIGHT_COLUMN_ORDER.get(b.id) ?? 100;
+    return rankA - rankB;
+  });
+  return [...carving, ...delivery, ...decisions];
+}
+function collectInterPhaseStationPairs(stations, stationById) {
+  const seenPairs = /* @__PURE__ */ new Set();
+  const buckets = /* @__PURE__ */ new Map();
+  for (const source of stations) {
+    for (const exit of source.exits) {
+      const target = stationById.get(exit.toStationId);
+      if (target === void 0) continue;
+      if (source.id === target.id) continue;
+      if (source.phaseId === target.phaseId) continue;
+      const pairKey = `${source.id}->${target.id}`;
+      if (seenPairs.has(pairKey)) continue;
+      seenPairs.add(pairKey);
+      const unavailable = source.presence === "blueprint-only" || target.presence === "blueprint-only";
+      const phaseKey = `${source.phaseId}->${target.phaseId}`;
+      const existing = buckets.get(phaseKey);
+      if (existing === void 0) {
+        buckets.set(phaseKey, {
+          from: source.phaseId,
+          to: target.phaseId,
+          stationPairs: 1,
+          allUnavailable: unavailable
+        });
+      } else {
+        existing.stationPairs += 1;
+        existing.allUnavailable = existing.allUnavailable && unavailable;
+      }
+    }
+  }
+  return buckets;
+}
+function selectDiagramEdges(factory, options) {
+  const stationById = /* @__PURE__ */ new Map();
+  for (const station of factory.stations) {
+    stationById.set(station.id, station);
+  }
+  const focusStationId = options?.focusStationId ?? null;
+  if (focusStationId !== null) {
+    const station = stationById.get(focusStationId);
+    if (station === void 0) return [];
+    const buckets2 = collectInterPhaseStationPairs([station], stationById);
+    return [...buckets2.values()].map((b) => ({
+      from: b.from,
+      to: b.to,
+      stationPairs: b.stationPairs,
+      subdued: b.allUnavailable,
+      ...isReviewReworkExit(b.from, b.to) ? { rework: true } : {}
+    }));
+  }
+  const focusPhaseId = options?.focusPhaseId ?? null;
+  if (focusPhaseId !== null) {
+    const phaseStations = factory.stations.filter((s) => s.phaseId === focusPhaseId);
+    const buckets2 = collectInterPhaseStationPairs(phaseStations, stationById);
+    return [...buckets2.values()].map((b) => ({
+      from: b.from,
+      to: b.to,
+      stationPairs: b.stationPairs,
+      subdued: b.allUnavailable,
+      ...isReviewReworkExit(b.from, b.to) ? { rework: true } : {}
+    }));
+  }
+  const buckets = collectInterPhaseStationPairs(factory.stations, stationById);
+  const phases = orderedDiagramPhases(factory);
+  const deliveryPhases = phases.filter((p) => p.column === "delivery");
+  const sidePhases = phases.filter((p) => p.column !== "delivery");
+  const edges = [];
+  for (let i = 0; i < deliveryPhases.length - 1; i += 1) {
+    const current = deliveryPhases[i];
+    const next = deliveryPhases[i + 1];
+    if (current === void 0 || next === void 0) continue;
+    const agg = buckets.get(`${current.id}->${next.id}`);
+    if (agg !== void 0) {
+      edges.push({
+        from: agg.from,
+        to: agg.to,
+        stationPairs: agg.stationPairs,
+        subdued: agg.allUnavailable
+      });
+    }
+  }
+  for (const side of sidePhases) {
+    let bestIn = null;
+    let bestOut = null;
+    for (const del of deliveryPhases) {
+      const incoming = buckets.get(`${del.id}->${side.id}`);
+      if (incoming !== void 0 && (bestIn === null || incoming.stationPairs > bestIn.stationPairs)) {
+        bestIn = incoming;
+      }
+      const outgoing = buckets.get(`${side.id}->${del.id}`);
+      if (outgoing !== void 0 && (bestOut === null || outgoing.stationPairs > bestOut.stationPairs)) {
+        bestOut = outgoing;
+      }
+    }
+    if (bestIn !== null) {
+      edges.push({
+        from: bestIn.from,
+        to: bestIn.to,
+        stationPairs: bestIn.stationPairs,
+        subdued: bestIn.allUnavailable
+      });
+    }
+    if (bestOut !== null) {
+      edges.push({
+        from: bestOut.from,
+        to: bestOut.to,
+        stationPairs: bestOut.stationPairs,
+        subdued: bestOut.allUnavailable
+      });
+    }
+  }
+  return edges;
+}
+function resolveStationExitTarget(exit, stationById) {
+  const target = stationById.get(exit.toStationId);
+  if (target === void 0) {
+    return { kind: "routing-step", targetId: exit.toStationId };
+  }
+  if (target.presence === "blueprint-only") {
+    return { kind: "unavailable", station: target };
+  }
+  return { kind: "station", station: target };
+}
+
+// src/mods/spaces-plus/model/nav/state.ts
+var MAX_HISTORY_ENTRIES = 40;
+var MAX_ATTENTION_ITEMS = 12;
+var ATTENTION_INTRO_OVERHEAD_PX = 74;
+var EMPTY_PHASE_SET = /* @__PURE__ */ new Set();
+function readCollapsedPhases(byFactory, factoryId) {
+  return Object.hasOwn(byFactory, factoryId) ? byFactory[factoryId] : void 0;
+}
+function cloneCollapsedPhases(byFactory) {
+  const copy = {};
+  for (const [factoryId, phaseIds] of Object.entries(byFactory)) {
+    Object.defineProperty(copy, factoryId, {
+      value: [...phaseIds],
+      enumerable: true,
+      writable: true,
+      configurable: true
+    });
+  }
+  return copy;
+}
+function makeHistoryEntry(state, laneScrollAnchorOverride, inspectorScrollIndexOverride, attentionScrollAnchorOverride) {
+  return {
+    camera: state.camera,
+    scan: state.scan,
+    selection: state.selection,
+    familyKey: state.familyKey,
+    laneFilter: state.laneFilter,
+    laneScrollAnchorId: laneScrollAnchorOverride !== void 0 ? laneScrollAnchorOverride : state.laneScrollAnchorId,
+    inspectorScrollIndex: inspectorScrollIndexOverride !== void 0 ? inspectorScrollIndexOverride : state.inspectorScrollIndex,
+    attentionScrollAnchor: attentionScrollAnchorOverride !== void 0 ? attentionScrollAnchorOverride : null,
+    narrowFactoryBranch: state.narrowFactoryBranch,
+    focusedPhaseId: state.focusedPhaseId,
+    eventFilter: state.eventFilter,
+    collapsedPhasesByFactory: cloneCollapsedPhases(state.collapsedPhasesByFactory)
+  };
+}
+function pushHistory(state, laneScrollAnchorOverride, inspectorScrollIndexOverride, attentionScrollAnchorOverride) {
+  const next = [
+    ...state.history,
+    makeHistoryEntry(
+      state,
+      laneScrollAnchorOverride,
+      inspectorScrollIndexOverride,
+      attentionScrollAnchorOverride
+    )
+  ];
+  if (next.length > MAX_HISTORY_ENTRIES) {
+    return next.slice(next.length - MAX_HISTORY_ENTRIES);
+  }
+  return next;
+}
+function captureAttentionScrollAnchor(addresses, clickedAddress, scroll, visibleCount, expanded = false) {
+  if (addresses.length === 0) return null;
+  const renderedCount = Math.min(
+    addresses.length,
+    Math.max(1, visibleCount !== void 0 ? Math.floor(visibleCount) : addresses.length)
+  );
+  const clickedIdx = clickedAddress !== null ? addresses.indexOf(clickedAddress) : -1;
+  let anchorIdx = Math.max(clickedIdx, 0);
+  let visibleSpan = 0;
+  let atEnd = false;
+  if (scroll !== null && scroll.contentHeight > 0 && Number.isFinite(scroll.offsetY)) {
+    const hasViewport = Number.isFinite(scroll.viewportHeight) && scroll.viewportHeight > 0;
+    atEnd = hasViewport && scroll.offsetY + scroll.viewportHeight >= scroll.contentHeight - 1;
+    const listHeight = Math.max(1, scroll.contentHeight - ATTENTION_INTRO_OVERHEAD_PX);
+    const avgCardHeight = listHeight / renderedCount;
+    const scrolledPastIntro = Math.max(0, scroll.offsetY - ATTENTION_INTRO_OVERHEAD_PX);
+    const estimatedFirst = Math.min(
+      renderedCount - 1,
+      Math.max(0, Math.floor((scrolledPastIntro + avgCardHeight * 0.25) / avgCardHeight))
+    );
+    anchorIdx = clickedIdx >= 0 ? Math.min(estimatedFirst, clickedIdx) : estimatedFirst;
+    if (hasViewport) {
+      const bottomPastIntro = Math.max(
+        0,
+        scroll.offsetY + scroll.viewportHeight - ATTENTION_INTRO_OVERHEAD_PX
+      );
+      const estimatedLastFull = Math.min(
+        renderedCount - 1,
+        Math.max(anchorIdx, Math.floor(bottomPastIntro / avgCardHeight) - 1)
+      );
+      const effectiveLast = clickedIdx >= 0 ? Math.max(estimatedLastFull, clickedIdx) : estimatedLastFull;
+      visibleSpan = Math.max(0, effectiveLast - anchorIdx);
+    }
+  }
+  const anchorAddress = addresses[anchorIdx];
+  if (anchorAddress === void 0) return null;
+  return {
+    anchorAddress,
+    previousAddresses: [...addresses],
+    inspectedAddress: clickedAddress,
+    visibleSpan,
+    atEnd,
+    expanded: expanded || renderedCount > MAX_ATTENTION_ITEMS
+  };
+}
+function resolveAttentionAnchorIndex(anchor, currentAddresses) {
+  if (anchor === null || currentAddresses.length === 0) return null;
+  const currentIndexByAddress = /* @__PURE__ */ new Map();
+  for (let i = 0; i < currentAddresses.length; i += 1) {
+    const addr = currentAddresses[i];
+    if (addr !== void 0 && !currentIndexByAddress.has(addr)) {
+      currentIndexByAddress.set(addr, i);
+    }
+  }
+  const direct = currentIndexByAddress.get(anchor.anchorAddress);
+  if (direct !== void 0) return direct;
+  const anchorPrevIdx = anchor.previousAddresses.indexOf(anchor.anchorAddress);
+  if (anchorPrevIdx < 0) return null;
+  for (let i = anchorPrevIdx + 1; i < anchor.previousAddresses.length; i += 1) {
+    const candidate = anchor.previousAddresses[i];
+    if (candidate === void 0) continue;
+    const found = currentIndexByAddress.get(candidate);
+    if (found !== void 0) return found;
+  }
+  for (let i = anchorPrevIdx - 1; i >= 0; i -= 1) {
+    const candidate = anchor.previousAddresses[i];
+    if (candidate === void 0) continue;
+    const found = currentIndexByAddress.get(candidate);
+    if (found !== void 0) return found;
+  }
+  return null;
+}
+function attentionCardChildIndex(itemIndex) {
+  return itemIndex <= 0 ? 0 : itemIndex + 1;
+}
+function resolveAttentionScrollRestore(anchor, currentAddresses) {
+  if (anchor === null || currentAddresses.length === 0) return null;
+  const anchorIdx = resolveAttentionAnchorIndex(anchor, currentAddresses);
+  if (anchorIdx === null) return null;
+  const inspectedIdx = anchor.inspectedAddress !== null ? currentAddresses.indexOf(anchor.inspectedAddress) : -1;
+  const maxItemIdx = currentAddresses.length - 1;
+  let revealItemIdx = Math.min(maxItemIdx, anchorIdx + Math.max(0, anchor.visibleSpan));
+  if (inspectedIdx >= 0 && revealItemIdx < inspectedIdx) {
+    revealItemIdx = inspectedIdx;
+  }
+  const hasToggle = currentAddresses.length > MAX_ATTENTION_ITEMS;
+  const expandAttention = hasToggle && (anchor.expanded || anchorIdx >= MAX_ATTENTION_ITEMS || revealItemIdx >= MAX_ATTENTION_ITEMS);
+  const visibleCount = expandAttention ? currentAddresses.length : Math.min(currentAddresses.length, MAX_ATTENTION_ITEMS);
+  if (anchor.atEnd && (anchor.expanded || !expandAttention)) {
+    return {
+      childIndex: hasToggle ? visibleCount + 1 : visibleCount,
+      expandAttention
+    };
+  }
+  return {
+    childIndex: attentionCardChildIndex(revealItemIdx),
+    expandAttention
+  };
+}
+function isListInspectorOpen(state) {
+  if (state.camera.tab === "agents" && state.selection.kind === "body") return true;
+  if (state.camera.tab === "events" && state.selection.kind === "event") return true;
+  if (state.selection.kind === "attention") return true;
+  return false;
+}
+function canNavigateBack(state) {
+  return isListInspectorOpen(state) || state.history.length > 0;
+}
+function defaultCameraForTab(tab) {
+  switch (tab) {
+    case "universe":
+      return { tab: "universe", scale: "all" };
+    case "factories":
+      return { tab: "factories", factoryId: null };
+    case "agents":
+      return { tab: "agents" };
+    case "events":
+      return { tab: "events" };
+  }
+}
+function currentMachineId(camera) {
+  if (camera.tab !== "universe") return null;
+  switch (camera.scale) {
+    case "all":
+      return null;
+    case "galaxy":
+    case "system":
+    case "planet":
+      return camera.machineId;
+  }
+}
+function currentSystemId(camera) {
+  if (camera.tab !== "universe") return null;
+  switch (camera.scale) {
+    case "all":
+    case "galaxy":
+      return null;
+    case "system":
+    case "planet":
+      return camera.systemId;
+  }
+}
+function currentFactoryId(camera) {
+  return camera.tab === "factories" ? camera.factoryId : null;
+}
+function isInspectorExpandedKey(key) {
+  return key.startsWith("insp-") || key === "attention";
+}
+function createInitialNavState(opts) {
+  const tab = opts.initialTab ?? "universe";
+  const camera = tab === "universe" && opts.initialScale !== null ? { tab: "universe", scale: "all" } : defaultCameraForTab(tab);
+  return {
+    demoMode: opts.demo,
+    camera,
+    scan: "activity",
+    selection: { kind: "none" },
+    familyKey: null,
+    laneFilter: "",
+    laneScrollAnchorId: null,
+    inspectorScrollIndex: null,
+    stationExitStart: 0,
+    narrowFactoryBranch: "delivery",
+    focusedPhaseId: null,
+    eventFilter: "all",
+    replayEventId: null,
+    reducedMotion: false,
+    expandedLists: [],
+    collapsedPhasesByFactory: {},
+    history: []
+  };
+}
+function universeCameraFields(camera) {
+  switch (camera.scale) {
+    case "all":
+      return {
+        tab: "universe",
+        scale: "all",
+        machineId: null,
+        systemId: null,
+        planetId: null,
+        factoryId: null
+      };
+    case "galaxy":
+      return {
+        tab: "universe",
+        scale: "galaxy",
+        machineId: camera.machineId,
+        systemId: null,
+        planetId: null,
+        factoryId: null
+      };
+    case "system":
+      return {
+        tab: "universe",
+        scale: "system",
+        machineId: camera.machineId,
+        systemId: camera.systemId,
+        planetId: null,
+        factoryId: null
+      };
+    case "planet":
+      return {
+        tab: "universe",
+        scale: "planet",
+        machineId: camera.machineId,
+        systemId: camera.systemId,
+        planetId: camera.bodyId,
+        factoryId: null
+      };
+  }
+}
+function selectionSubjectKey(selection) {
+  switch (selection.kind) {
+    case "none":
+      return "none";
+    case "machine":
+      return `machine:${selection.machineId}`;
+    case "system":
+      return `system:${selection.systemId}`;
+    case "body":
+      return `body:${selection.bodyId}`;
+    case "exchange":
+      return `exchange:${selection.exchangeId}`;
+    case "workstation":
+      return `workstation:${selection.workstationId}`;
+    case "station":
+      return `station:${selection.factoryId}:${selection.stationId}`;
+    case "unclassified":
+      return `unclassified:${selection.factoryId}`;
+    case "decisions":
+      return `decisions:${selection.factoryId}`;
+    case "card":
+      return `card:${selection.factoryId}:${selection.cardId}`;
+    case "attention":
+      return "attention";
+    case "event":
+      return `event:${selection.eventId}`;
+  }
+}
+function cameraFields(camera) {
+  switch (camera.tab) {
+    case "universe":
+      return universeCameraFields(camera);
+    case "factories":
+      return {
+        tab: "factories",
+        scale: "all",
+        machineId: null,
+        systemId: null,
+        planetId: null,
+        factoryId: camera.factoryId
+      };
+    case "agents":
+      return {
+        tab: "agents",
+        scale: "all",
+        machineId: null,
+        systemId: null,
+        planetId: null,
+        factoryId: null
+      };
+    case "events":
+      return {
+        tab: "events",
+        scale: "all",
+        machineId: null,
+        systemId: null,
+        planetId: null,
+        factoryId: null
+      };
+  }
+}
+function collapsedPhasesFor(state, factory) {
+  if (factory === null) {
+    return EMPTY_PHASE_SET;
+  }
+  const recorded = readCollapsedPhases(state.collapsedPhasesByFactory, factory.id);
+  if (recorded !== void 0) {
+    return new Set(recorded);
+  }
+  return defaultCollapsedPhases(factory);
+}
+function resolveEscape(state) {
+  if (state.replayEventId !== null) {
+    const closingEvent = state.selection.kind === "event";
+    return {
+      nextState: {
+        ...state,
+        replayEventId: null,
+        selection: closingEvent ? { kind: "none" } : state.selection,
+        expandedLists: closingEvent ? state.expandedLists.filter((key) => !isInspectorExpandedKey(key)) : state.expandedLists
+      },
+      shouldCloseOverlay: false
+    };
+  }
+  if (state.selection.kind !== "none") {
+    return {
+      nextState: {
+        ...state,
+        selection: { kind: "none" },
+        stationExitStart: 0,
+        expandedLists: state.expandedLists.filter((key) => !isInspectorExpandedKey(key))
+      },
+      shouldCloseOverlay: false
+    };
+  }
+  if (state.focusedPhaseId !== null) {
+    return {
+      nextState: { ...state, focusedPhaseId: null },
+      shouldCloseOverlay: false
+    };
+  }
+  return {
+    nextState: state,
+    shouldCloseOverlay: true
+  };
+}
+
+// src/mods/spaces-plus/model/family.ts
+function cardRefKey(repository, number) {
+  if (number === null) return null;
+  const repo = repository?.trim().toLowerCase() ?? "";
+  return repo.length > 0 ? `${repo}#${number}` : `#${number}`;
+}
+function cardIdentityKey(card) {
+  return cardRefKey(card.repository, card.number);
+}
+function cardParentKey(card) {
+  return cardRefKey(card.parentRepository, card.parentNumber);
+}
+function parseCardRefKey(key) {
+  const trimmed = key.trim();
+  const hash = trimmed.lastIndexOf("#");
+  if (hash < 0) return { repository: null, number: null };
+  const repoPart = trimmed.slice(0, hash).trim();
+  const numPart = Number(trimmed.slice(hash + 1));
+  return {
+    repository: repoPart.length > 0 ? repoPart : null,
+    number: Number.isInteger(numPart) ? numPart : null
+  };
+}
+function formatCardRefLabel(key, currentRepository, ambiguousNumbers) {
+  const { repository, number } = parseCardRefKey(key);
+  if (number === null) return key;
+  const current = currentRepository?.trim().toLowerCase() ?? "";
+  if (repository !== null && (repository.toLowerCase() !== current || (ambiguousNumbers?.has(number) ?? false))) {
+    return `${repository}#${number}`;
+  }
+  return `#${number}`;
+}
+var COMPACT_FAMILY_BANNER_MAX_W = 600;
+function isCompactFamilyBanner(canvasWidth) {
+  return canvasWidth < COMPACT_FAMILY_BANNER_MAX_W;
+}
+function formatFamilyBannerText(family, currentRepository, ambiguousNumbers, compact = false) {
+  const count = family.childIssueIds.length;
+  const childWord = count === 1 ? "child" : "children";
+  const ref = formatCardRefLabel(family.familyKey, currentRepository, ambiguousNumbers);
+  if (compact) {
+    return `⑂ Parent ${ref} · ${count} ${childWord}`;
+  }
+  return `⑂ Family filter · Parent ${ref} (${count} ${childWord} highlighted; unrelated work dimmed)`;
+}
+function formatFamilyBadgeText(hasParent, childCount) {
+  if (!hasParent && childCount <= 0) return null;
+  if (hasParent && childCount > 0) return `⑂ parent + ${childCount}`;
+  if (hasParent) return "⑂ parent";
+  return `⑂ ${childCount}`;
+}
+function resolveCardBlockers(card, cardByKey, ambiguousNumbers) {
+  const shownCount = card.blockedByKeys.length;
+  const totalReported = card.blockedByTotal !== null && Number.isInteger(card.blockedByTotal) && card.blockedByTotal >= 0 ? card.blockedByTotal : null;
+  if (shownCount === 0 && (totalReported === null || totalReported === 0)) {
+    return null;
+  }
+  const entries = card.blockedByKeys.map((key) => {
+    const normalized = key.trim().toLowerCase();
+    const blockerCard = cardByKey.get(normalized) ?? null;
+    if (blockerCard !== null) {
+      const displayKey = blockerCard.number !== null && blockerCard.repository !== null ? `${blockerCard.repository}#${blockerCard.number}` : key;
+      const stateLabel = blockerCard.trackerState === "open" ? "Open" : blockerCard.trackerState === "closed" ? "Closed" : null;
+      return {
+        kind: "card",
+        key: normalized,
+        label: formatCardRefLabel(displayKey, card.repository, ambiguousNumbers),
+        card: blockerCard,
+        stateLabel
+      };
+    }
+    return {
+      kind: "off-board",
+      key: normalized,
+      label: formatCardRefLabel(key, card.repository, ambiguousNumbers)
+    };
+  });
+  const truncated = totalReported !== null && totalReported > shownCount;
+  let countLabel;
+  if (truncated) {
+    countLabel = `showing ${shownCount} of ${totalReported}`;
+  } else if (totalReported !== null && totalReported === shownCount) {
+    countLabel = String(totalReported);
+  } else {
+    countLabel = `${shownCount} shown`;
+  }
+  return {
+    entries,
+    countLabel,
+    truncated,
+    totalReported
+  };
+}
+function computeFamily(factory, familyKey) {
+  const normalizedKey = familyKey.trim().toLowerCase();
+  const parsedRef = parseCardRefKey(normalizedKey);
+  const parentCard = factory.cards.find((card) => cardIdentityKey(card) === normalizedKey) ?? null;
+  const parentIssueId = parentCard ? parentCard.id : null;
+  const parentStationId = parentCard ? parentCard.stationId : null;
+  const parentChildKeys = new Set(
+    parentCard ? parentCard.childKeys.map((k) => k.trim().toLowerCase()) : []
+  );
+  const childIssueIds = [];
+  const childIssueIdSet = /* @__PURE__ */ new Set();
+  const childCards = [];
+  for (const card of factory.cards) {
+    const key = cardIdentityKey(card);
+    if (parentCard !== null && card.id === parentCard.id) continue;
+    if (key !== null && key === normalizedKey) continue;
+    const matchesByParentField = cardParentKey(card) === normalizedKey;
+    const matchesByParentList = key !== null && parentChildKeys.has(key);
+    if ((matchesByParentField || matchesByParentList) && !childIssueIdSet.has(card.id)) {
+      childIssueIdSet.add(card.id);
+      childIssueIds.push(card.id);
+      childCards.push(card);
+    }
+  }
+  const blockingSet = /* @__PURE__ */ new Set();
+  if (parentCard !== null) {
+    for (const blocker of parentCard.blockedByKeys) {
+      blockingSet.add(blocker);
+    }
+  }
+  for (const child of childCards) {
+    for (const blocker of child.blockedByKeys) {
+      blockingSet.add(blocker);
+    }
+  }
+  const blockingKeys = [...blockingSet].sort((a, b) => a.localeCompare(b));
+  const byStation = [];
+  for (const station of factory.stations) {
+    let highlighted = 0;
+    for (const cardId of station.cardIds) {
+      if (childIssueIdSet.has(cardId)) {
+        highlighted += 1;
+      }
+    }
+    const containsParent = parentCard !== null && parentStationId === station.id;
+    if (highlighted > 0 || containsParent) {
+      byStation.push({
+        stationId: station.id,
+        stationLabel: station.label,
+        highlighted,
+        total: station.cardIds.length,
+        containsParent
+      });
+    }
+  }
+  let unclassifiedHighlighted = 0;
+  for (const cardId of factory.unclassifiedCardIds) {
+    if (childIssueIdSet.has(cardId)) {
+      unclassifiedHighlighted += 1;
+    }
+  }
+  const unclassifiedContainsParent = parentCard !== null && parentStationId === null && factory.unclassifiedCardIds.includes(parentCard.id);
+  if (unclassifiedHighlighted > 0 || unclassifiedContainsParent) {
+    byStation.push({
+      stationId: null,
+      stationLabel: "Unclassified",
+      highlighted: unclassifiedHighlighted,
+      total: factory.unclassifiedCardIds.length,
+      containsParent: unclassifiedContainsParent
+    });
+  }
+  const memberIssueIdSet = new Set(childIssueIdSet);
+  if (parentIssueId !== null) {
+    memberIssueIdSet.add(parentIssueId);
+  }
+  return {
+    familyKey: normalizedKey,
+    epicNumber: parentCard?.number ?? parsedRef.number,
+    epicRepository: parentCard?.repository ?? parsedRef.repository,
+    parentIssueId,
+    parentStationId,
+    childIssueIds,
+    childIssueIdSet,
+    memberIssueIdSet,
+    blockingKeys,
+    byStation
+  };
+}
+
+// src/mods/spaces-plus/model/factory/totals.ts
+function factoryTotals(factory) {
+  let placedCards = 0;
+  let boardOnlyCards = 0;
+  let decisionCount = 0;
+  for (const station of factory.stations) {
+    const count = station.cardIds.length;
+    placedCards += count;
+    if (station.role === "decision") {
+      decisionCount += count;
+    } else if (station.role === "unknown") {
+      boardOnlyCards += count;
+    }
+  }
+  let discrepancyCount = 0;
+  for (const card of factory.cards) {
+    if (card.discrepancy !== null) {
+      discrepancyCount += 1;
+    }
+  }
+  return {
+    totalCards: factory.cards.length,
+    placedCards,
+    unclassifiedCount: factory.unclassifiedCardIds.length,
+    boardOnlyCards,
+    decisionCount,
+    discrepancyCount
+  };
+}
+function decisionStations(factory) {
+  return factory.stations.filter((station) => station.role === "decision");
+}
+function accumulateBranchFamily(counter, cardIds, family) {
+  if (family === null) return;
+  const parentIssueId = family.parentIssueId;
+  for (const cardId of cardIds) {
+    if (parentIssueId !== null && cardId === parentIssueId) {
+      counter.hasParent = true;
+    } else if (family.childIssueIdSet.has(cardId)) {
+      counter.childCount += 1;
+    }
+  }
+}
+function finishBranchFamily(counter) {
+  return {
+    familyChildCount: counter.childCount,
+    hasFamilyParent: counter.hasParent,
+    familyBadge: formatFamilyBadgeText(counter.hasParent, counter.childCount)
+  };
+}
+function summarizeNarrowBranches(factory, family = null) {
+  const stationById = new Map(factory.stations.map((s) => [s.id, s]));
+  const phases = orderedDiagramPhases(factory);
+  let deliveryActive = 0;
+  let deliveryDone = 0;
+  let carvingCount = 0;
+  let decisions = 0;
+  let parked = 0;
+  let deadLetters = 0;
+  let panel = 0;
+  let other = 0;
+  const deliveryFamily = { childCount: 0, hasParent: false };
+  const carvingFamily = { childCount: 0, hasParent: false };
+  const decisionsFamily = { childCount: 0, hasParent: false };
+  for (const phase of phases) {
+    for (const stationId of phase.stationIds) {
+      const station = stationById.get(stationId);
+      if (station === void 0) continue;
+      const count = station.cardIds.length;
+      if (phase.column === "delivery") {
+        if (station.role === "done") {
+          deliveryDone += count;
+        } else {
+          deliveryActive += count;
+        }
+        accumulateBranchFamily(deliveryFamily, station.cardIds, family);
+      } else if (phase.column === "carving") {
+        carvingCount += count;
+        accumulateBranchFamily(carvingFamily, station.cardIds, family);
+      } else {
+        if (station.role === "decision") {
+          decisions += count;
+        } else if (station.role === "parked") {
+          parked += count;
+        } else if (station.role === "dlq") {
+          deadLetters += count;
+        } else if (phase.id === "phase-panel") {
+          panel += count;
+        } else {
+          other += count;
+        }
+        accumulateBranchFamily(decisionsFamily, station.cardIds, family);
+      }
+    }
+  }
+  const deliveryCount = deliveryActive + deliveryDone;
+  const deliveryLabel = deliveryDone > 0 ? `Delivery (${deliveryActive} · ${deliveryDone} Done)` : `Delivery (${deliveryActive})`;
+  const deliveryTooltip = `${deliveryActive} active · ${deliveryDone} Done`;
+  const total = decisions + parked + deadLetters + panel + other;
+  const decisionsLabel = panel > 0 && other > 0 ? `Decisions, panel, parked, recovery + other (${total})` : panel > 0 ? `Decisions, panel, parked + recovery (${total})` : other > 0 ? `Decisions, parked, recovery + other (${total})` : `Decisions, parked + recovery (${total})`;
+  const tooltipParts = [
+    `${decisions} ${decisions === 1 ? "decision" : "decisions"}`,
+    `${parked} parked`,
+    `${deadLetters} ${deadLetters === 1 ? "dead letter" : "dead letters"}`
+  ];
+  if (panel > 0) {
+    tooltipParts.push(`${panel} panel`);
+  }
+  if (other > 0) {
+    tooltipParts.push(`${other} other`);
+  }
+  return {
+    delivery: {
+      active: deliveryActive,
+      done: deliveryDone,
+      count: deliveryCount,
+      label: deliveryLabel,
+      tooltip: deliveryTooltip,
+      ...finishBranchFamily(deliveryFamily)
+    },
+    carving: {
+      count: carvingCount,
+      label: `Carving (${carvingCount})`,
+      ...finishBranchFamily(carvingFamily)
+    },
+    decisions: {
+      decisions,
+      parked,
+      deadLetters,
+      panel,
+      other,
+      total,
+      label: decisionsLabel,
+      tooltip: tooltipParts.join(" · "),
+      ...finishBranchFamily(decisionsFamily)
+    }
+  };
+}
+
+// src/mods/spaces-plus/model/select/selection.ts
+function activeFactory(snapshot, index, factoryId) {
+  if (factoryId !== null) {
+    const found = index.factoryById.get(factoryId);
+    if (found !== void 0) return found;
+  }
+  return snapshot.factories[0] ?? null;
+}
+function resolveColdStartSystem(snapshot) {
+  const active = snapshot.systems.find((s) => s.active);
+  if (active !== void 0) {
+    return {
+      heading: "Current system",
+      system: active,
+      machineName: active.machineName
+    };
+  }
+  let best = null;
+  for (const sys of snapshot.systems) {
+    const total = sys.planetIds.length + sys.moonCount;
+    if (total === 0) continue;
+    const bestTotal = best !== null ? best.planetIds.length + best.moonCount : -1;
+    if (best === null || sys.attentionCount > best.attentionCount || sys.attentionCount === best.attentionCount && sys.liveWorkingCount > best.liveWorkingCount || sys.attentionCount === best.attentionCount && sys.liveWorkingCount === best.liveWorkingCount && total > bestTotal) {
+      best = sys;
+    }
+  }
+  if (best === null) return null;
+  return {
+    heading: "System with agents",
+    system: best,
+    machineName: best.machineName
+  };
+}
+function resolveSelection(selection, snapshot, index) {
+  switch (selection.kind) {
+    case "none":
+      return { kind: "none" };
+    case "machine": {
+      const machine = index.machineById.get(selection.machineId);
+      return machine !== void 0 ? { kind: "machine", machine } : { kind: "gone", what: "Machine" };
+    }
+    case "system": {
+      const system = index.systemById.get(selection.systemId);
+      return system !== void 0 ? { kind: "system", system } : { kind: "gone", what: "System" };
+    }
+    case "body": {
+      const body = index.bodyById.get(selection.bodyId);
+      return body !== void 0 ? { kind: "body", body } : { kind: "gone", what: "Agent" };
+    }
+    case "exchange": {
+      const exchange = index.exchangeById.get(selection.exchangeId);
+      return exchange !== void 0 ? { kind: "exchange", exchange } : { kind: "gone", what: "Exchange" };
+    }
+    case "workstation": {
+      const workstation = index.workstationById.get(selection.workstationId);
+      return workstation !== void 0 ? { kind: "workstation", workstation } : { kind: "gone", what: "Workstation" };
+    }
+    case "station": {
+      const factory = index.factoryById.get(selection.factoryId);
+      const factoryIndex = index.factoryIndexById.get(selection.factoryId);
+      if (factory === void 0 || factoryIndex === void 0) {
+        return { kind: "gone", what: "Station" };
+      }
+      if (selection.stationId === "UNCLASSIFIED") {
+        return {
+          kind: "station",
+          factory,
+          factoryIndex,
+          station: null,
+          cards: factoryIndex.unclassifiedCards,
+          unclassified: true
+        };
+      }
+      const station = factoryIndex.stationById.get(selection.stationId);
+      if (station === void 0) {
+        return { kind: "gone", what: "Station" };
+      }
+      return {
+        kind: "station",
+        factory,
+        factoryIndex,
+        station,
+        cards: factoryIndex.cardsByStation.get(station.id) ?? [],
+        unclassified: false
+      };
+    }
+    case "unclassified": {
+      const factory = index.factoryById.get(selection.factoryId);
+      const factoryIndex = index.factoryIndexById.get(selection.factoryId);
+      if (factory === void 0 || factoryIndex === void 0) {
+        return { kind: "gone", what: "Factory" };
+      }
+      return {
+        kind: "unclassified",
+        factory,
+        factoryIndex,
+        cards: factoryIndex.unclassifiedCards
+      };
+    }
+    case "decisions": {
+      const factory = index.factoryById.get(selection.factoryId);
+      if (factory === void 0) {
+        return { kind: "gone", what: "Factory" };
+      }
+      return {
+        kind: "decisions",
+        factory,
+        stations: decisionStations(factory)
+      };
+    }
+    case "card": {
+      const factory = index.factoryById.get(selection.factoryId);
+      const factoryIndex = index.factoryIndexById.get(selection.factoryId);
+      if (factory === void 0 || factoryIndex === void 0) {
+        return { kind: "gone", what: "Card" };
+      }
+      const card = factoryIndex.cardById.get(selection.cardId);
+      if (card === void 0) {
+        return { kind: "gone", what: "Card" };
+      }
+      const fromStation = selection.fromStationId !== null ? factoryIndex.stationById.get(selection.fromStationId) ?? null : null;
+      return {
+        kind: "card",
+        factory,
+        factoryIndex,
+        card,
+        fromStation
+      };
+    }
+    case "attention":
+      return { kind: "attention", items: snapshot.attentionQueue };
+    case "event": {
+      const event = index.eventById.get(selection.eventId);
+      return event !== void 0 ? { kind: "event", event } : { kind: "gone", what: "Event" };
+    }
+  }
+}
+
+// src/mods/spaces-plus/handlers.ts
+function buildUniverseHandlers(host) {
+  return {
+    onClickMachine: (machineId, clickCount, cx) => host.handleEntityClick("machine", machineId, clickCount, cx),
+    onZoomMachine: host.guardClick(
+      (machineId, cx) => host.dispatch({ type: "zoom-machine", machineId }, cx)
+    ),
+    onClickSystem: (systemId, clickCount, cx) => host.handleEntityClick("system", systemId, clickCount, cx),
+    onZoomSystem: host.guardClick(
+      (systemId, cx) => host.dispatch({ type: "zoom-system", systemId }, cx)
+    ),
+    onClickPlanet: (bodyId, clickCount, cx) => host.handleEntityClick("body", bodyId, clickCount, cx),
+    onSelectPlanet: host.guardClick(
+      (bodyId, cx) => host.dispatch({ type: "select-body", bodyId }, cx)
+    ),
+    onZoomPlanet: host.guardClick(
+      (bodyId, cx) => host.dispatch({ type: "zoom-body", bodyId }, cx)
+    ),
+    onSelectExchange: host.guardClick(
+      (exchangeId, cx) => host.dispatch({ type: "select-exchange", exchangeId }, cx)
+    ),
+    onSelectWorkstation: host.guardClick(
+      (workstationId, cx) => host.dispatch({ type: "select-workstation", workstationId }, cx)
+    ),
+    onJumpToIssue: host.guardClick(
+      (factoryId, cardKey, cx) => host.dispatch({ type: "jump-to-card", factoryId, cardKey }, cx)
+    ),
+    onToggleExpandedList: host.guardClick(
+      (key, cx) => host.dispatch({ type: "toggle-expanded-list", key }, cx)
+    )
+  };
+}
+function buildFactoryHandlers(host) {
+  return {
+    onSelectStation: (factoryId, stationId, cx) => host.dispatch({ type: "select-station", factoryId, stationId }, cx),
+    onSelectUnclassified: (factoryId, cx) => host.dispatch({ type: "select-unclassified", factoryId }, cx),
+    onSelectIssue: (factoryId, cardId, fromStationId, cx, sourceScrollIndex) => host.dispatch(
+      {
+        type: "select-card",
+        factoryId,
+        cardId,
+        fromStationId,
+        ...sourceScrollIndex !== void 0 ? { sourceScrollIndex } : {}
+      },
+      cx
+    ),
+    onTogglePhase: (phaseId, cx) => {
+      const { snapshot, index } = host.currentData();
+      const fac = activeFactory(snapshot, index, cameraFields(host.getNav().camera).factoryId);
+      if (fac === null) return;
+      host.dispatch({ type: "toggle-phase", factoryId: fac.id, phaseId }, cx);
+    },
+    onFocusPhase: (phaseId, cx) => {
+      const { snapshot, index } = host.currentData();
+      const fac = activeFactory(snapshot, index, cameraFields(host.getNav().camera).factoryId);
+      if (fac === null) return;
+      host.dispatch({ type: "focus-phase", factoryId: fac.id, phaseId }, cx);
+    },
+    onSelectBranch: (branch, cx) => host.dispatch({ type: "select-factory-branch", branch }, cx),
+    onClearFamily: (cx) => host.dispatch({ type: "clear-family" }, cx),
+    onRefreshBoard: (cx) => host.getFactoryLoader().startRefresh(host.loaderHost(cx)),
+    onOpenBoardConfig: (cx) => {
+      host.getFactoryLoader().openConfig();
+      cx.notify();
+    },
+    onSelectConfigMachine: (machine, cx) => {
+      if (host.getFactoryLoader().setMachineDraft(machine)) {
+        cx.notify();
+      }
+    },
+    onSaveBoardConfig: (cx) => host.saveBoardConfiguration(cx),
+    onCancelBoardConfig: (cx) => host.cancelBoardConfiguration(cx)
+  };
+}
+function buildShellHandlers(host) {
+  return {
+    onSelectTab: (tab, cx) => host.activateFocusTarget({ kind: "tab", tab }, "pointer", cx, {
+      stopId: "shell:tabs",
+      memberId: `nav-${tab}`
+    }),
+    onSelectScan: (scan, cx) => host.activateFocusTarget({ kind: "scan", scan }, "pointer", cx, {
+      stopId: "shell:scans",
+      memberId: `scan-${scan}`
+    }),
+    onBack: (cx) => host.activateFocusTarget({ kind: "back" }, "pointer", cx, {
+      stopId: "shell:back-crumbs",
+      memberId: "top-back"
+    }),
+    onCrumbUniverse: (cx) => host.activateFocusTarget({ kind: "crumb-all" }, "pointer", cx, {
+      stopId: "shell:back-crumbs",
+      memberId: "crumb-universe"
+    }),
+    onCrumbMachine: (machineId, cx) => host.activateFocusTarget({ kind: "crumb-machine", machineId }, "pointer", cx, {
+      stopId: "shell:back-crumbs",
+      memberId: "crumb-machine"
+    }),
+    onCrumbSystem: (systemId, cx) => host.activateFocusTarget({ kind: "crumb-system", systemId }, "pointer", cx, {
+      stopId: "shell:back-crumbs",
+      memberId: "crumb-system"
+    }),
+    onOpenNeedsYou: (cx) => host.activateFocusTarget({ kind: "needs-you" }, "pointer", cx, {
+      stopId: "shell:needs-you",
+      memberId: "top-needs-you"
+    }),
+    onOpenFactoryDecisions: (cx) => host.activateFocusTarget({ kind: "decisions" }, "pointer", cx, {
+      stopId: "shell:decisions",
+      memberId: "top-factory-decisions"
+    }),
+    onToggleDemo: (cx) => host.activateFocusTarget({ kind: "toggle-demo" }, "pointer", cx, {
+      stopId: "shell:mode",
+      memberId: "top-demo-toggle"
+    }),
+    onCloseOverlay: (cx) => host.activateFocusTarget({ kind: "close-overlay" }, "pointer", cx, {
+      stopId: "shell:close-overlay",
+      memberId: "top-close-overlay"
+    }),
+    onPeerPrev: (cx) => host.activateFocusTarget({ kind: "peer-step", delta: -1 }, "pointer", cx, {
+      stopId: "shell:rail-actions",
+      memberId: "rail-peer-prev"
+    }),
+    onPeerNext: (cx) => host.activateFocusTarget({ kind: "peer-step", delta: 1 }, "pointer", cx, {
+      stopId: "shell:rail-actions",
+      memberId: "rail-peer-next"
+    }),
+    onSelectFactory: (factoryId, cx) => host.activateFocusTarget({ kind: "select-factory", factoryId }, "pointer", cx, {
+      stopId: "shell:rail-actions",
+      memberId: `rail-fac-${factoryId}`
+    }),
+    onSelectReplayEvent: (eventId, cx) => host.activateFocusTarget({ kind: "replay-event", eventId }, "pointer", cx, {
+      stopId: "shell:footer-events",
+      memberId: `tl-pip-${eventId}`
+    }),
+    onReturnToLive: (cx) => host.activateFocusTarget({ kind: "return-to-live" }, "pointer", cx, {
+      stopId: "shell:return-to-live",
+      memberId: "return-to-live"
+    }),
+    onToggleReducedMotion: (cx) => host.activateFocusTarget({ kind: "motion" }, "pointer", cx, {
+      stopId: "shell:motion",
+      memberId: "toggle-reduced-motion"
+    })
+  };
+}
+function buildInspectorHandlers(host, universe, factory) {
+  return {
+    onCloseInspector: host.guardClick(
+      (cx) => host.dispatch({ type: "close-inspector" }, cx)
+    ),
+    onZoomMachine: universe.onZoomMachine,
+    onZoomSystem: universe.onZoomSystem,
+    onZoomPlanet: host.guardClick((bodyId, cx) => {
+      const nav = host.getNav();
+      if (nav.selection.kind === "attention") {
+        const { snapshot } = host.currentData();
+        const addresses = snapshot.attentionQueue.map((item) => item.address);
+        const clickedAddress = snapshot.attentionQueue.find((item) => item.bodyId === bodyId)?.address ?? null;
+        const expanded = nav.expandedLists.includes("attention");
+        const visibleCount = expanded ? addresses.length : Math.min(addresses.length, MAX_ATTENTION_ITEMS);
+        const handle = host.getInspectorScrollHandle();
+        const scroll = handle !== null ? {
+          offsetY: handle.offset().y,
+          contentHeight: handle.content_size().height,
+          viewportHeight: handle.viewport_size().height
+        } : null;
+        const attentionScrollAnchor = captureAttentionScrollAnchor(
+          addresses,
+          clickedAddress,
+          scroll,
+          visibleCount,
+          expanded
+        );
+        host.dispatch({ type: "zoom-body", bodyId, attentionScrollAnchor }, cx);
+        return;
+      }
+      host.dispatch({ type: "zoom-body", bodyId }, cx);
+    }),
+    onSelectPlanet: universe.onSelectPlanet,
+    onSelectExchange: universe.onSelectExchange,
+    onSelectWorkstation: universe.onSelectWorkstation,
+    onSelectIssue: host.guardClick(
+      (factoryId, cardId, fromStationId, cx, sourceScrollIndex) => factory.onSelectIssue(factoryId, cardId, fromStationId, cx, sourceScrollIndex)
+    ),
+    onFollowStationExit: host.guardClick(
+      (factoryId, stationId, cx) => host.dispatch({ type: "follow-station-exit", factoryId, stationId }, cx)
+    ),
+    onStepStationExits: (direction, step, visibleCount, totalExits, cx) => {
+      host.dispatch({ type: "step-station-exits", direction, step, visibleCount, totalExits }, cx);
+    },
+    onBackToStation: host.guardClick(
+      (factoryId, stationId, anchorCardId, cx) => host.dispatch({ type: "back-to-station", factoryId, stationId, anchorCardId }, cx)
+    ),
+    onJumpToIssue: universe.onJumpToIssue,
+    onShowFamily: host.guardClick(
+      (familyKey, cx) => host.dispatch({ type: "toggle-family", familyKey }, cx)
+    ),
+    onPeekAgent: host.guardClick((body, cx) => {
+      if (!bodyActions(body, host.currentMode(), host.isReplaying()).peek.available) return;
+      host.recordCommandResult("Peek", peekTerminal(body, host.getOverlayId()), cx);
+    }),
+    onAssistAgent: host.guardClick((body, cx) => {
+      if (!bodyActions(body, host.currentMode(), host.isReplaying()).assist.available) return;
+      host.recordCommandResult(
+        "Assist",
+        assistTerminal(body, host.getOverlayId(), host.getMeasuredViewport()),
+        cx
+      );
+    }),
+    onFocusAgent: host.guardClick((body, cx) => {
+      if (!bodyActions(body, host.currentMode(), host.isReplaying()).focus.available) return;
+      host.recordCommandResult("Focus", focusTerminal(body, host.getOverlayId()), cx);
+    }),
+    onTogglePinAgent: host.guardClick((body, cx) => {
+      if (!bodyActions(body, host.currentMode(), host.isReplaying()).pin.availability.available) {
+        return;
+      }
+      const result = pinTerminal(body);
+      if (result.error !== null) {
+        host.recordCommandResult("Pin", result, cx);
+      } else {
+        host.clearActionNotice(cx);
+      }
+    }),
+    onOpenExternalUrl: host.guardClick((url, cx) => {
+      if (!externalUrlAction(url, host.currentMode(), host.isReplaying()).available) return;
+      host.recordCommandResult("Open link", openExternalUrl(url, cx), cx);
+    }),
+    onToggleExpandedList: host.guardClick(
+      (key, cx) => host.dispatch({ type: "toggle-expanded-list", key }, cx)
+    )
+  };
+}
+function buildSecondaryHandlers(host) {
+  return {
+    onClickAgentRow: (bodyId, cx) => {
+      host.adoptPointerFocus("canvas:agents-roster", bodyId);
+      host.handleEntityClick("body", bodyId, 1, cx);
+    },
+    onSelectEvent: (eventId, cx) => host.dispatch({ type: "select-event", eventId }, cx),
+    onFilterEventKind: (kind, cx) => host.dispatch({ type: "filter-event-kind", kind }, cx)
+  };
+}
+function createSurfaceHandlers(host) {
+  const universe = buildUniverseHandlers(host);
+  const factory = buildFactoryHandlers(host);
+  return {
+    universe,
+    factory,
+    shell: buildShellHandlers(host),
+    inspector: buildInspectorHandlers(host, universe, factory),
+    secondary: buildSecondaryHandlers(host)
+  };
+}
+
 // src/mods/spaces-plus/io/cache.ts
-import { appHome, checking, readTextFile, writeTextFile } from "herdr";
+import { appHome, checking as checking2, readTextFile, writeTextFile } from "herdr";
 
 // src/mods/spaces-plus/model/blueprint.data.ts
 var BURNDOWN_BLUEPRINT = {
@@ -779,188 +3074,6 @@ var BURNDOWN_BLUEPRINT = {
   ]
 };
 
-// src/mods/spaces-plus/model/family.ts
-function cardRefKey(repository, number) {
-  if (number === null) return null;
-  const repo = repository?.trim().toLowerCase() ?? "";
-  return repo.length > 0 ? `${repo}#${number}` : `#${number}`;
-}
-function cardIdentityKey(card) {
-  return cardRefKey(card.repository, card.number);
-}
-function cardParentKey(card) {
-  return cardRefKey(card.parentRepository, card.parentNumber);
-}
-function parseCardRefKey(key) {
-  const trimmed = key.trim();
-  const hash = trimmed.lastIndexOf("#");
-  if (hash < 0) return { repository: null, number: null };
-  const repoPart = trimmed.slice(0, hash).trim();
-  const numPart = Number(trimmed.slice(hash + 1));
-  return {
-    repository: repoPart.length > 0 ? repoPart : null,
-    number: Number.isInteger(numPart) ? numPart : null
-  };
-}
-function formatCardRefLabel(key, currentRepository, ambiguousNumbers) {
-  const { repository, number } = parseCardRefKey(key);
-  if (number === null) return key;
-  const current = currentRepository?.trim().toLowerCase() ?? "";
-  if (repository !== null && (repository.toLowerCase() !== current || (ambiguousNumbers?.has(number) ?? false))) {
-    return `${repository}#${number}`;
-  }
-  return `#${number}`;
-}
-var COMPACT_FAMILY_BANNER_MAX_W = 600;
-function isCompactFamilyBanner(canvasWidth) {
-  return canvasWidth < COMPACT_FAMILY_BANNER_MAX_W;
-}
-function formatFamilyBannerText(family, currentRepository, ambiguousNumbers, compact = false) {
-  const count = family.childIssueIds.length;
-  const childWord = count === 1 ? "child" : "children";
-  const ref = formatCardRefLabel(family.familyKey, currentRepository, ambiguousNumbers);
-  if (compact) {
-    return `⑂ Parent ${ref} · ${count} ${childWord}`;
-  }
-  return `⑂ Family filter · Parent ${ref} (${count} ${childWord} highlighted; unrelated work dimmed)`;
-}
-function formatFamilyBadgeText(hasParent, childCount) {
-  if (!hasParent && childCount <= 0) return null;
-  if (hasParent && childCount > 0) return `⑂ parent + ${childCount}`;
-  if (hasParent) return "⑂ parent";
-  return `⑂ ${childCount}`;
-}
-function resolveCardBlockers(card, cardByKey, ambiguousNumbers) {
-  const shownCount = card.blockedByKeys.length;
-  const totalReported = card.blockedByTotal !== null && Number.isInteger(card.blockedByTotal) && card.blockedByTotal >= 0 ? card.blockedByTotal : null;
-  if (shownCount === 0 && (totalReported === null || totalReported === 0)) {
-    return null;
-  }
-  const entries = card.blockedByKeys.map((key) => {
-    const normalized = key.trim().toLowerCase();
-    const blockerCard = cardByKey.get(normalized) ?? null;
-    if (blockerCard !== null) {
-      const displayKey = blockerCard.number !== null && blockerCard.repository !== null ? `${blockerCard.repository}#${blockerCard.number}` : key;
-      const stateLabel = blockerCard.trackerState === "open" ? "Open" : blockerCard.trackerState === "closed" ? "Closed" : null;
-      return {
-        kind: "card",
-        key: normalized,
-        label: formatCardRefLabel(displayKey, card.repository, ambiguousNumbers),
-        card: blockerCard,
-        stateLabel
-      };
-    }
-    return {
-      kind: "off-board",
-      key: normalized,
-      label: formatCardRefLabel(key, card.repository, ambiguousNumbers)
-    };
-  });
-  const truncated = totalReported !== null && totalReported > shownCount;
-  let countLabel;
-  if (truncated) {
-    countLabel = `showing ${shownCount} of ${totalReported}`;
-  } else if (totalReported !== null && totalReported === shownCount) {
-    countLabel = String(totalReported);
-  } else {
-    countLabel = `${shownCount} shown`;
-  }
-  return {
-    entries,
-    countLabel,
-    truncated,
-    totalReported
-  };
-}
-function computeFamily(factory, familyKey) {
-  const normalizedKey = familyKey.trim().toLowerCase();
-  const parsedRef = parseCardRefKey(normalizedKey);
-  const parentCard = factory.cards.find((card) => cardIdentityKey(card) === normalizedKey) ?? null;
-  const parentIssueId = parentCard ? parentCard.id : null;
-  const parentStationId = parentCard ? parentCard.stationId : null;
-  const parentChildKeys = new Set(
-    parentCard ? parentCard.childKeys.map((k) => k.trim().toLowerCase()) : []
-  );
-  const childIssueIds = [];
-  const childIssueIdSet = /* @__PURE__ */ new Set();
-  const childCards = [];
-  for (const card of factory.cards) {
-    const key = cardIdentityKey(card);
-    if (parentCard !== null && card.id === parentCard.id) continue;
-    if (key !== null && key === normalizedKey) continue;
-    const matchesByParentField = cardParentKey(card) === normalizedKey;
-    const matchesByParentList = key !== null && parentChildKeys.has(key);
-    if ((matchesByParentField || matchesByParentList) && !childIssueIdSet.has(card.id)) {
-      childIssueIdSet.add(card.id);
-      childIssueIds.push(card.id);
-      childCards.push(card);
-    }
-  }
-  const blockingSet = /* @__PURE__ */ new Set();
-  if (parentCard !== null) {
-    for (const blocker of parentCard.blockedByKeys) {
-      blockingSet.add(blocker);
-    }
-  }
-  for (const child of childCards) {
-    for (const blocker of child.blockedByKeys) {
-      blockingSet.add(blocker);
-    }
-  }
-  const blockingKeys = [...blockingSet].sort((a, b) => a.localeCompare(b));
-  const byStation = [];
-  for (const station of factory.stations) {
-    let highlighted = 0;
-    for (const cardId of station.cardIds) {
-      if (childIssueIdSet.has(cardId)) {
-        highlighted += 1;
-      }
-    }
-    const containsParent = parentCard !== null && parentStationId === station.id;
-    if (highlighted > 0 || containsParent) {
-      byStation.push({
-        stationId: station.id,
-        stationLabel: station.label,
-        highlighted,
-        total: station.cardIds.length,
-        containsParent
-      });
-    }
-  }
-  let unclassifiedHighlighted = 0;
-  for (const cardId of factory.unclassifiedCardIds) {
-    if (childIssueIdSet.has(cardId)) {
-      unclassifiedHighlighted += 1;
-    }
-  }
-  const unclassifiedContainsParent = parentCard !== null && parentStationId === null && factory.unclassifiedCardIds.includes(parentCard.id);
-  if (unclassifiedHighlighted > 0 || unclassifiedContainsParent) {
-    byStation.push({
-      stationId: null,
-      stationLabel: "Unclassified",
-      highlighted: unclassifiedHighlighted,
-      total: factory.unclassifiedCardIds.length,
-      containsParent: unclassifiedContainsParent
-    });
-  }
-  const memberIssueIdSet = new Set(childIssueIdSet);
-  if (parentIssueId !== null) {
-    memberIssueIdSet.add(parentIssueId);
-  }
-  return {
-    familyKey: normalizedKey,
-    epicNumber: parentCard?.number ?? parsedRef.number,
-    epicRepository: parentCard?.repository ?? parsedRef.repository,
-    parentIssueId,
-    parentStationId,
-    childIssueIds,
-    childIssueIdSet,
-    memberIssueIdSet,
-    blockingKeys,
-    byStation
-  };
-}
-
 // src/mods/spaces-plus/model/kind.ts
 var ISSUE_TYPE_ENTRIES = [
   ["feature", "feature"],
@@ -1084,14 +3197,8 @@ function classifyIssueKind(input) {
   return { kind: first.kind, kindSource: first.source, conflict: false };
 }
 
-// src/mods/spaces-plus/model/time.ts
-var MAX_VALID_EPOCH_MS = 864e13;
-function isValidEpochMs(value) {
-  return typeof value === "number" && Number.isFinite(value) && value >= 0 && value <= MAX_VALID_EPOCH_MS;
-}
-
 // src/mods/spaces-plus/model/factory/parse.ts
-function isRecord(value) {
+function isRecord2(value) {
   return typeof value === "object" && value !== null && !Array.isArray(value);
 }
 function asString(value) {
@@ -1124,18 +3231,18 @@ function parseTimestampMs(value) {
   return null;
 }
 function extractProjectV2(page) {
-  if (!isRecord(page)) return null;
-  if (isRecord(page.projectV2)) {
+  if (!isRecord2(page)) return null;
+  if (isRecord2(page.projectV2)) {
     return page.projectV2;
   }
-  const root = isRecord(page.data) ? page.data : page;
-  if (isRecord(root.projectV2)) {
+  const root = isRecord2(page.data) ? page.data : page;
+  if (isRecord2(root.projectV2)) {
     return root.projectV2;
   }
-  if (isRecord(root.organization) && isRecord(root.organization.projectV2)) {
+  if (isRecord2(root.organization) && isRecord2(root.organization.projectV2)) {
     return root.organization.projectV2;
   }
-  if (isRecord(root.user) && isRecord(root.user.projectV2)) {
+  if (isRecord2(root.user) && isRecord2(root.user.projectV2)) {
     return root.user.projectV2;
   }
   return null;
@@ -1153,10 +3260,10 @@ function parseTrackerState(raw, isPullRequest) {
   return "unknown";
 }
 function extractLabelNames(labelsField) {
-  if (!isRecord(labelsField)) return [];
+  if (!isRecord2(labelsField)) return [];
   const names = [];
   for (const node of asArray(labelsField.nodes)) {
-    if (!isRecord(node)) continue;
+    if (!isRecord2(node)) continue;
     const name = asNonEmptyString(node.name);
     if (name !== null) {
       names.push(name);
@@ -1165,13 +3272,13 @@ function extractLabelNames(labelsField) {
   return names;
 }
 function extractBlockedBy(blockedByField) {
-  if (!isRecord(blockedByField)) return { keys: [], total: null };
+  if (!isRecord2(blockedByField)) return { keys: [], total: null };
   const seen = /* @__PURE__ */ new Set();
   const keys = [];
   for (const node of asArray(blockedByField.nodes)) {
-    if (!isRecord(node)) continue;
+    if (!isRecord2(node)) continue;
     const num = asPositiveSafeInt(node.number);
-    const repo = isRecord(node.repository) ? asNonEmptyString(node.repository.nameWithOwner) : null;
+    const repo = isRecord2(node.repository) ? asNonEmptyString(node.repository.nameWithOwner) : null;
     if (num === null || repo === null) continue;
     const key = cardRefKey(repo, num);
     if (key !== null && !seen.has(key)) {
@@ -1183,11 +3290,11 @@ function extractBlockedBy(blockedByField) {
   return { keys, total };
 }
 function extractLinkedPr(prRefsField) {
-  if (!isRecord(prRefsField)) {
+  if (!isRecord2(prRefsField)) {
     return { prNumber: null, prUrl: null };
   }
   for (const node of asArray(prRefsField.nodes)) {
-    if (!isRecord(node)) continue;
+    if (!isRecord2(node)) continue;
     const num = asPositiveSafeInt(node.number);
     if (num !== null) {
       return { prNumber: num, prUrl: asNonEmptyString(node.url) };
@@ -1234,12 +3341,12 @@ function parseBoardPages(pages) {
     if (boardUpdatedAtMs === null) {
       boardUpdatedAtMs = parseTimestampMs(projectV2.updatedAt);
     }
-    if (isRecord(projectV2.fields)) {
+    if (isRecord2(projectV2.fields)) {
       for (const fieldNode of asArray(projectV2.fields.nodes)) {
-        if (!isRecord(fieldNode)) continue;
+        if (!isRecord2(fieldNode)) continue;
         if (asNonEmptyString(fieldNode.name) !== "Status") continue;
         for (const opt of asArray(fieldNode.options)) {
-          if (!isRecord(opt)) continue;
+          if (!isRecord2(opt)) continue;
           const optName = asNonEmptyString(opt.name);
           if (optName === null) continue;
           if (!seenOptionNames.has(optName)) {
@@ -1249,7 +3356,7 @@ function parseBoardPages(pages) {
         }
       }
     }
-    if (!isRecord(projectV2.items)) {
+    if (!isRecord2(projectV2.items)) {
       throw new Error(`Incomplete board read: page ${pageIdx + 1} is missing items.`);
     }
     const pageTotal = asNonNegativeSafeInt(projectV2.items.totalCount);
@@ -1263,7 +3370,7 @@ function parseBoardPages(pages) {
       throw new Error(`Incomplete board read: page ${pageIdx + 1} items.nodes is not an array.`);
     }
     for (const itemNode of projectV2.items.nodes) {
-      if (!isRecord(itemNode)) {
+      if (!isRecord2(itemNode)) {
         throw new Error(
           `Incomplete board read: page ${pageIdx + 1} contains a null or malformed item.`
         );
@@ -1291,10 +3398,10 @@ function parseBoardPages(pages) {
 }
 function parseBoardItem(item, fallbackIndex) {
   const itemId = asNonEmptyString(item.id) ?? `item-${fallbackIndex + 1}`;
-  const statusObj = isRecord(item.status) ? item.status : isRecord(item.fieldValueByName) ? item.fieldValueByName : null;
+  const statusObj = isRecord2(item.status) ? item.status : isRecord2(item.fieldValueByName) ? item.fieldValueByName : null;
   const statusName = statusObj ? asNonEmptyString(statusObj.name) : null;
   const placedAtMs = statusObj ? parseTimestampMs(statusObj.updatedAt) : null;
-  const content = isRecord(item.content) ? item.content : null;
+  const content = isRecord2(item.content) ? item.content : null;
   const typename = content ? asString(content.__typename) : null;
   const rawItemType = asNonEmptyString(item.type)?.toUpperCase() ?? null;
   let itemType = "redacted";
@@ -1317,19 +3424,19 @@ function parseBoardItem(item, fallbackIndex) {
     number = asPositiveSafeInt(content.number);
     title = asNonEmptyString(content.title) ?? (number !== null ? `Issue #${number}` : "Untitled issue");
     url = asNonEmptyString(content.url);
-    repository = (isRecord(content.repository) ? asNonEmptyString(content.repository.nameWithOwner) : null) ?? (url !== null ? extractRepoFromUrl(url) : null);
+    repository = (isRecord2(content.repository) ? asNonEmptyString(content.repository.nameWithOwner) : null) ?? (url !== null ? extractRepoFromUrl(url) : null);
     trackerState = parseTrackerState(content.state, false);
-    issueType = isRecord(content.issueType) ? asNonEmptyString(content.issueType.name) : null;
+    issueType = isRecord2(content.issueType) ? asNonEmptyString(content.issueType.name) : null;
     labels = extractLabelNames(content.labels);
-    if (isRecord(content.parent)) {
+    if (isRecord2(content.parent)) {
       const reportedParentNum = asPositiveSafeInt(content.parent.number);
-      const reportedParentRepo = isRecord(content.parent.repository) ? asNonEmptyString(content.parent.repository.nameWithOwner) : null;
+      const reportedParentRepo = isRecord2(content.parent.repository) ? asNonEmptyString(content.parent.repository.nameWithOwner) : null;
       if (reportedParentNum !== null && reportedParentRepo !== null) {
         parentNumber = reportedParentNum;
         parentRepository = reportedParentRepo;
       }
     }
-    childrenReported = isRecord(content.subIssuesSummary) ? asNonNegativeSafeInt(content.subIssuesSummary.total) : null;
+    childrenReported = isRecord2(content.subIssuesSummary) ? asNonNegativeSafeInt(content.subIssuesSummary.total) : null;
     const blockedBy = extractBlockedBy(content.blockedBy);
     blockedByKeys = blockedBy.keys;
     blockedByTotal = blockedBy.total;
@@ -1341,7 +3448,7 @@ function parseBoardItem(item, fallbackIndex) {
     number = asPositiveSafeInt(content.number);
     title = asNonEmptyString(content.title) ?? (number !== null ? `PR #${number}` : "Untitled pull request");
     url = asNonEmptyString(content.url);
-    repository = (isRecord(content.repository) ? asNonEmptyString(content.repository.nameWithOwner) : null) ?? (url !== null ? extractRepoFromUrl(url) : null);
+    repository = (isRecord2(content.repository) ? asNonEmptyString(content.repository.nameWithOwner) : null) ?? (url !== null ? extractRepoFromUrl(url) : null);
     trackerState = parseTrackerState(content.state, true);
     labels = extractLabelNames(content.labels);
   } else if (content !== null && (typename === "DraftIssue" || rawItemType === "DRAFT_ISSUE")) {
@@ -1371,257 +3478,6 @@ function parseBoardItem(item, fallbackIndex) {
     prNumber,
     prUrl
   };
-}
-
-// src/mods/spaces-plus/model/factory/routes.ts
-var VALID_STATION_ROLES = /* @__PURE__ */ new Set([
-  "work",
-  "decision",
-  "parked",
-  "dlq",
-  "done",
-  "unknown"
-]);
-function isBlueprintRecord(value) {
-  return typeof value === "object" && value !== null && !Array.isArray(value);
-}
-function readBlueprintString(value) {
-  if (typeof value !== "string") return null;
-  const trimmed = value.trim();
-  return trimmed.length > 0 ? trimmed : null;
-}
-function parseBlueprintRole(value) {
-  return typeof value === "string" && VALID_STATION_ROLES.has(value) ? value : "unknown";
-}
-function sanitizeBlueprintEdges(raw) {
-  if (!Array.isArray(raw)) return [];
-  const out = [];
-  for (const entry of raw) {
-    if (!isBlueprintRecord(entry)) continue;
-    const from = readBlueprintString(entry.from);
-    const to = readBlueprintString(entry.to);
-    const event = readBlueprintString(entry.event);
-    if (from === null || to === null || event === null) continue;
-    const guard = readBlueprintString(entry.guard);
-    out.push({ from, to, event, guard });
-  }
-  return out;
-}
-function sanitizeBlueprint(raw) {
-  if (!isBlueprintRecord(raw)) {
-    return {
-      source: { machine: "", lanes: "" },
-      contentDigest: "",
-      phases: [],
-      lanes: [],
-      edges: [],
-      globalEdges: []
-    };
-  }
-  const rawSource = isBlueprintRecord(raw.source) ? raw.source : null;
-  const source = {
-    machine: rawSource !== null && typeof rawSource.machine === "string" ? rawSource.machine : "",
-    lanes: rawSource !== null && typeof rawSource.lanes === "string" ? rawSource.lanes : ""
-  };
-  const contentDigest = typeof raw.contentDigest === "string" ? raw.contentDigest : "";
-  const phases = [];
-  const seenPhaseKeys = /* @__PURE__ */ new Set();
-  if (Array.isArray(raw.phases)) {
-    for (const entry of raw.phases) {
-      if (!isBlueprintRecord(entry)) continue;
-      const key = readBlueprintString(entry.key);
-      if (key === null || seenPhaseKeys.has(key)) continue;
-      seenPhaseKeys.add(key);
-      phases.push({
-        key,
-        label: readBlueprintString(entry.label) ?? key,
-        emoji: typeof entry.emoji === "string" ? entry.emoji : "",
-        color: typeof entry.color === "string" ? entry.color : ""
-      });
-    }
-  }
-  const lanes = [];
-  const seenLaneKeys = /* @__PURE__ */ new Set();
-  if (Array.isArray(raw.lanes)) {
-    for (const entry of raw.lanes) {
-      if (!isBlueprintRecord(entry)) continue;
-      const key = readBlueprintString(entry.key);
-      const phase = readBlueprintString(entry.phase);
-      const name = readBlueprintString(entry.name);
-      if (key === null || phase === null || name === null || seenLaneKeys.has(key)) continue;
-      seenLaneKeys.add(key);
-      lanes.push({
-        key,
-        phase,
-        name,
-        label: readBlueprintString(entry.label) ?? name,
-        state: typeof entry.state === "string" ? entry.state : "",
-        role: parseBlueprintRole(entry.role)
-      });
-    }
-  }
-  return {
-    source,
-    contentDigest,
-    phases,
-    lanes,
-    edges: sanitizeBlueprintEdges(raw.edges),
-    globalEdges: sanitizeBlueprintEdges(raw.globalEdges)
-  };
-}
-function defaultCollapsedPhases(factory) {
-  const collapsed = /* @__PURE__ */ new Set();
-  for (const phase of factory.phases) {
-    if (phase.collapsedByDefault) {
-      collapsed.add(phase.id);
-    }
-  }
-  return collapsed;
-}
-function isReviewReworkExit(fromPhaseId, toPhaseId) {
-  return fromPhaseId === "phase-review" && (toPhaseId === "phase-work" || toPhaseId === "phase-build");
-}
-var RIGHT_COLUMN_ORDER = /* @__PURE__ */ new Map([
-  ["phase-human", 0],
-  ["phase-panel", 1],
-  ["phase-dead-letters", 2]
-]);
-function orderedDiagramPhases(factory) {
-  const carving = [];
-  const delivery = [];
-  const decisions = [];
-  for (const phase of factory.phases) {
-    if (phase.column === "carving") carving.push(phase);
-    else if (phase.column === "delivery") delivery.push(phase);
-    else decisions.push(phase);
-  }
-  decisions.sort((a, b) => {
-    const rankA = RIGHT_COLUMN_ORDER.get(a.id) ?? 100;
-    const rankB = RIGHT_COLUMN_ORDER.get(b.id) ?? 100;
-    return rankA - rankB;
-  });
-  return [...carving, ...delivery, ...decisions];
-}
-function collectInterPhaseStationPairs(stations, stationById) {
-  const seenPairs = /* @__PURE__ */ new Set();
-  const buckets = /* @__PURE__ */ new Map();
-  for (const source of stations) {
-    for (const exit of source.exits) {
-      const target = stationById.get(exit.toStationId);
-      if (target === void 0) continue;
-      if (source.id === target.id) continue;
-      if (source.phaseId === target.phaseId) continue;
-      const pairKey = `${source.id}->${target.id}`;
-      if (seenPairs.has(pairKey)) continue;
-      seenPairs.add(pairKey);
-      const unavailable = source.presence === "blueprint-only" || target.presence === "blueprint-only";
-      const phaseKey = `${source.phaseId}->${target.phaseId}`;
-      const existing = buckets.get(phaseKey);
-      if (existing === void 0) {
-        buckets.set(phaseKey, {
-          from: source.phaseId,
-          to: target.phaseId,
-          stationPairs: 1,
-          allUnavailable: unavailable
-        });
-      } else {
-        existing.stationPairs += 1;
-        existing.allUnavailable = existing.allUnavailable && unavailable;
-      }
-    }
-  }
-  return buckets;
-}
-function selectDiagramEdges(factory, options) {
-  const stationById = /* @__PURE__ */ new Map();
-  for (const station of factory.stations) {
-    stationById.set(station.id, station);
-  }
-  const focusStationId = options?.focusStationId ?? null;
-  if (focusStationId !== null) {
-    const station = stationById.get(focusStationId);
-    if (station === void 0) return [];
-    const buckets2 = collectInterPhaseStationPairs([station], stationById);
-    return [...buckets2.values()].map((b) => ({
-      from: b.from,
-      to: b.to,
-      stationPairs: b.stationPairs,
-      subdued: b.allUnavailable,
-      ...isReviewReworkExit(b.from, b.to) ? { rework: true } : {}
-    }));
-  }
-  const focusPhaseId = options?.focusPhaseId ?? null;
-  if (focusPhaseId !== null) {
-    const phaseStations = factory.stations.filter((s) => s.phaseId === focusPhaseId);
-    const buckets2 = collectInterPhaseStationPairs(phaseStations, stationById);
-    return [...buckets2.values()].map((b) => ({
-      from: b.from,
-      to: b.to,
-      stationPairs: b.stationPairs,
-      subdued: b.allUnavailable,
-      ...isReviewReworkExit(b.from, b.to) ? { rework: true } : {}
-    }));
-  }
-  const buckets = collectInterPhaseStationPairs(factory.stations, stationById);
-  const phases = orderedDiagramPhases(factory);
-  const deliveryPhases = phases.filter((p) => p.column === "delivery");
-  const sidePhases = phases.filter((p) => p.column !== "delivery");
-  const edges = [];
-  for (let i = 0; i < deliveryPhases.length - 1; i += 1) {
-    const current = deliveryPhases[i];
-    const next = deliveryPhases[i + 1];
-    if (current === void 0 || next === void 0) continue;
-    const agg = buckets.get(`${current.id}->${next.id}`);
-    if (agg !== void 0) {
-      edges.push({
-        from: agg.from,
-        to: agg.to,
-        stationPairs: agg.stationPairs,
-        subdued: agg.allUnavailable
-      });
-    }
-  }
-  for (const side of sidePhases) {
-    let bestIn = null;
-    let bestOut = null;
-    for (const del of deliveryPhases) {
-      const incoming = buckets.get(`${del.id}->${side.id}`);
-      if (incoming !== void 0 && (bestIn === null || incoming.stationPairs > bestIn.stationPairs)) {
-        bestIn = incoming;
-      }
-      const outgoing = buckets.get(`${side.id}->${del.id}`);
-      if (outgoing !== void 0 && (bestOut === null || outgoing.stationPairs > bestOut.stationPairs)) {
-        bestOut = outgoing;
-      }
-    }
-    if (bestIn !== null) {
-      edges.push({
-        from: bestIn.from,
-        to: bestIn.to,
-        stationPairs: bestIn.stationPairs,
-        subdued: bestIn.allUnavailable
-      });
-    }
-    if (bestOut !== null) {
-      edges.push({
-        from: bestOut.from,
-        to: bestOut.to,
-        stationPairs: bestOut.stationPairs,
-        subdued: bestOut.allUnavailable
-      });
-    }
-  }
-  return edges;
-}
-function resolveStationExitTarget(exit, stationById) {
-  const target = stationById.get(exit.toStationId);
-  if (target === void 0) {
-    return { kind: "routing-step", targetId: exit.toStationId };
-  }
-  if (target.presence === "blueprint-only") {
-    return { kind: "unavailable", station: target };
-  }
-  return { kind: "station", station: target };
 }
 
 // src/mods/spaces-plus/model/factory/snapshot.ts
@@ -2105,7 +3961,7 @@ function hasControlChar(value) {
   }
   return false;
 }
-function isRecord2(value) {
+function isRecord3(value) {
   return typeof value === "object" && value !== null && !Array.isArray(value);
 }
 function isNullableValidEpochMs(value) {
@@ -2123,7 +3979,7 @@ function isNullablePositiveSafeInt(value) {
 function isNullableString(value) {
   return value === null || typeof value === "string";
 }
-function parseStringArray(value) {
+function parseStringArray2(value) {
   if (!Array.isArray(value)) return null;
   const out = [];
   for (const item of value) {
@@ -2140,10 +3996,10 @@ function parseEnum(value, allowed) {
   return null;
 }
 function parsePhase(raw) {
-  if (!isRecord2(raw)) return null;
+  if (!isRecord3(raw)) return null;
   if (typeof raw.id !== "string" || typeof raw.label !== "string") return null;
   const column = parseEnum(raw.column, STATION_COLUMNS);
-  const stationIds = parseStringArray(raw.stationIds);
+  const stationIds = parseStringArray2(raw.stationIds);
   if (column === null || stationIds === null || typeof raw.collapsedByDefault !== "boolean") {
     return null;
   }
@@ -2159,7 +4015,7 @@ function parseStationExits(raw) {
   if (!Array.isArray(raw)) return null;
   const out = [];
   for (const entry of raw) {
-    if (!isRecord2(entry)) return null;
+    if (!isRecord3(entry)) return null;
     if (typeof entry.toStationId !== "string" || typeof entry.label !== "string" || typeof entry.condition !== "string") {
       return null;
     }
@@ -2172,7 +4028,7 @@ function parseStationExits(raw) {
   return out;
 }
 function parseStationMetrics(raw) {
-  if (!isRecord2(raw)) return null;
+  if (!isRecord3(raw)) return null;
   if (!(isNullableNonNegativeSafeInt(raw.arrivals) && isNullableNonNegativeSafeInt(raw.departures) && isNullableNonNegativeSafeInt(raw.retries) && isNullableString(raw.waitingShare))) {
     return null;
   }
@@ -2184,14 +4040,14 @@ function parseStationMetrics(raw) {
   };
 }
 function parseStation(raw) {
-  if (!isRecord2(raw)) return null;
+  if (!isRecord3(raw)) return null;
   if (typeof raw.id !== "string" || typeof raw.code !== "string" || typeof raw.label !== "string" || typeof raw.phaseId !== "string") {
     return null;
   }
   const column = parseEnum(raw.column, STATION_COLUMNS);
   const presence = parseEnum(raw.presence, STATION_PRESENCES);
   const role = parseEnum(raw.role, STATION_ROLES);
-  const cardIds = parseStringArray(raw.cardIds);
+  const cardIds = parseStringArray2(raw.cardIds);
   const exits = parseStationExits(raw.exits);
   const metrics = parseStationMetrics(raw.metrics);
   if (column === null || presence === null || role === null || cardIds === null || exits === null || metrics === null || !isNullableValidEpochMs(raw.oldestPlacedAtMs)) {
@@ -2212,7 +4068,7 @@ function parseStation(raw) {
   };
 }
 function parseCard(raw) {
-  if (!isRecord2(raw)) return null;
+  if (!isRecord3(raw)) return null;
   if (typeof raw.id !== "string" || typeof raw.title !== "string") return null;
   if (!isNullablePositiveSafeInt(raw.number)) return null;
   const itemType = parseEnum(raw.itemType, CARD_ITEM_TYPES);
@@ -2235,8 +4091,8 @@ function parseCard(raw) {
     const parsedFlag = parseEnum(raw.flag, CARD_FLAGS);
     flag = parsedFlag !== null ? parsedFlag : void 0;
   }
-  const childKeys = parseStringArray(raw.childKeys);
-  const blockedByKeys = parseStringArray(raw.blockedByKeys);
+  const childKeys = parseStringArray2(raw.childKeys);
+  const blockedByKeys = parseStringArray2(raw.blockedByKeys);
   let blockedByTotal;
   if (raw.blockedByTotal === null) {
     blockedByTotal = null;
@@ -2277,12 +4133,12 @@ function parseCard(raw) {
   };
 }
 function parseFactory(raw) {
-  if (!isRecord2(raw)) return null;
+  if (!isRecord3(raw)) return null;
   if (typeof raw.id !== "string" || typeof raw.name !== "string" || typeof raw.repository !== "string" || typeof raw.boardLabel !== "string" || typeof raw.blueprintVersion !== "string" || !isNullableString(raw.blueprintMismatchNote) || typeof raw.sourceLabel !== "string" || !isValidEpochMs(raw.refreshedAtMs) || !isNullableValidEpochMs(raw.boardUpdatedAtMs) || !isNullableString(raw.staleError) || !isNullableString(raw.pauseReason) || !isNullableString(raw.driverLabel) || !isNullableNonNegativeSafeInt(raw.workforceOccupied) || !isNullableNonNegativeSafeInt(raw.workforceCapacity) || !isNonNegativeSafeInt(raw.decisionCount) || !isNonNegativeSafeInt(raw.discrepancyCount)) {
     return null;
   }
   const lineState = parseEnum(raw.lineState, LINE_STATES);
-  const unclassifiedCardIds = parseStringArray(raw.unclassifiedCardIds);
+  const unclassifiedCardIds = parseStringArray2(raw.unclassifiedCardIds);
   if (lineState === null || unclassifiedCardIds === null) return null;
   if (!(Array.isArray(raw.phases) && Array.isArray(raw.stations) && Array.isArray(raw.cards))) {
     return null;
@@ -2330,7 +4186,7 @@ function parseFactory(raw) {
   };
 }
 function parseBoardConfig(raw) {
-  if (!isRecord2(raw)) return null;
+  if (!isRecord3(raw)) return null;
   if (raw.version !== void 0 && raw.version !== BOARD_CONFIG_VERSION) return null;
   if (typeof raw.url !== "string") return null;
   const url = raw.url.trim();
@@ -2344,7 +4200,7 @@ function parseBoardConfig(raw) {
   };
 }
 function parseCachedFactory(raw) {
-  if (!isRecord2(raw)) return null;
+  if (!isRecord3(raw)) return null;
   if (raw.version !== FACTORY_CACHE_VERSION) return null;
   if (typeof raw.url !== "string") return null;
   const url = raw.url.trim();
@@ -2386,7 +4242,7 @@ async function readJsonFile(path, deps) {
   return (await readJsonFileDetailed(path, deps)).parsed;
 }
 async function writeCompactJsonFile(path, payload, deps) {
-  const isChecking2 = deps?.checking ?? checking;
+  const isChecking2 = deps?.checking ?? checking2;
   if (isChecking2()) return { saved: false, reason: "checking" };
   const serialized = JSON.stringify(payload);
   const bytes = utf8ByteLength(serialized);
@@ -2441,904 +4297,6 @@ async function loadCachedFactory(url, machine, deps) {
 function saveCachedFactory(entry, deps) {
   const path = resolveDataFile(FACTORY_CACHE_FILE, deps);
   return writeCompactJsonFile(path, { version: FACTORY_CACHE_VERSION, ...entry }, deps);
-}
-
-// src/mods/spaces-plus/io/commands.ts
-import { agents as agents2, closeOverlay, openOverlay, run, terminals as terminals2 } from "herdr";
-
-// src/mods/spaces-plus/model/geometry.ts
-var COLUMNS = ["carving", "delivery", "decisions"];
-var MARGIN = 18;
-var GAP = 34;
-var FACTORY_DIAGRAM_PAD_X = 40;
-var NARROW_DIAGRAM_BREAKPOINT_W = 760;
-var STATION_LABEL_MIN_BUDGET_W = 220;
-var STATION_GLYPH_SLOT_W = 20;
-var MAX_STATION_GLYPHS = 7;
-var VIEWPORT_BUCKET_PX = 32;
-var EXACT_VIEWPORT_WIDTH_MAX = 1080;
-var EXACT_VIEWPORT_HEIGHT_MAX = 560;
-var RAIL_NAV_MIN_SLOT_W = 60;
-var ASSIST_MAX_WIDTH = 780;
-var ASSIST_MAX_HEIGHT = 520;
-var ASSIST_MARGIN_X = 48;
-var ASSIST_MARGIN_Y = 48;
-var ASSIST_MIN_WIDTH = 480;
-var ASSIST_MIN_HEIGHT = 300;
-var ASSIST_WINDOW_SHARE = 0.9;
-function isValidViewportSize(size) {
-  return size !== null && size !== void 0 && Number.isFinite(size.width) && Number.isFinite(size.height) && size.width > 0 && size.height > 0;
-}
-function computeAssistOverlaySize(windowSize, paneSize) {
-  if (isValidViewportSize(windowSize)) {
-    const availW2 = Math.floor(windowSize.width) - ASSIST_MARGIN_X;
-    const availH2 = Math.floor(windowSize.height) - ASSIST_MARGIN_Y;
-    return {
-      width: availW2 > 1 ? Math.min(ASSIST_MAX_WIDTH, availW2) : ASSIST_WINDOW_SHARE,
-      height: availH2 > 1 ? Math.min(ASSIST_MAX_HEIGHT, availH2) : ASSIST_WINDOW_SHARE
-    };
-  }
-  if (!isValidViewportSize(paneSize)) {
-    return { width: ASSIST_WINDOW_SHARE, height: ASSIST_WINDOW_SHARE };
-  }
-  const availW = Math.floor(paneSize.width) - ASSIST_MARGIN_X;
-  const availH = Math.floor(paneSize.height) - ASSIST_MARGIN_Y;
-  const width = availW >= ASSIST_MIN_WIDTH ? Math.min(ASSIST_MAX_WIDTH, availW) : ASSIST_WINDOW_SHARE;
-  const height = availH >= ASSIST_MIN_HEIGHT ? Math.min(ASSIST_MAX_HEIGHT, availH) : ASSIST_WINDOW_SHARE;
-  return { width, height };
-}
-function railNavLayout(railWidth) {
-  const inner = Math.max(0, Math.floor(railWidth) - 48);
-  const fourSlot = Math.floor((inner - 12) / 4);
-  if (fourSlot >= RAIL_NAV_MIN_SLOT_W) {
-    return { columns: 4, slotWidth: fourSlot };
-  }
-  return { columns: 2, slotWidth: Math.floor((inner - 4) / 2) };
-}
-function quantizeViewport(rawW, rawH) {
-  const safeW = Math.max(VIEWPORT_BUCKET_PX, Math.floor(rawW));
-  const safeH = Math.max(VIEWPORT_BUCKET_PX, Math.floor(rawH));
-  return {
-    width: safeW < EXACT_VIEWPORT_WIDTH_MAX ? safeW : Math.floor(safeW / VIEWPORT_BUCKET_PX) * VIEWPORT_BUCKET_PX,
-    height: safeH < EXACT_VIEWPORT_HEIGHT_MAX ? safeH : Math.floor(safeH / VIEWPORT_BUCKET_PX) * VIEWPORT_BUCKET_PX
-  };
-}
-var SYSTEM_CARD_CHROME_W = 54;
-var SYSTEM_MIN_FRAME_SIZE = 120;
-var SYSTEM_MAX_FRAME_SIZE = 320;
-var SYSTEM_MIN_CARD_W = SYSTEM_MIN_FRAME_SIZE + SYSTEM_CARD_CHROME_W;
-var SYSTEM_ROW_SAFETY_MARGIN_W = 24;
-var SYSTEM_INLINE_SHUTTLE_MIN_W = 900;
-var SYSTEM_SHUTTLE_SLOT_W = 84;
-function computeSystemPeerLayout(opts) {
-  const peerCount = Math.max(0, Math.floor(opts.peerCount));
-  const shuttleCount = Math.max(0, Math.floor(opts.shuttleCount ?? 0));
-  const narrow = opts.canvasWidth < 740;
-  const padX = narrow ? 16 : 20;
-  const gap = narrow ? 10 : 14;
-  const inlineShuttles = shuttleCount > 0 && opts.canvasWidth >= SYSTEM_INLINE_SHUTTLE_MIN_W;
-  const effectiveShuttles = inlineShuttles ? shuttleCount : 0;
-  const innerWidth = Math.max(
-    SYSTEM_MIN_CARD_W,
-    Math.floor(opts.canvasWidth) - padX * 2 - SYSTEM_ROW_SAFETY_MARGIN_W
-  );
-  if (peerCount === 0) {
-    return {
-      frameSize: 180,
-      cardWidth: 180 + SYSTEM_CARD_CHROME_W,
-      padX,
-      gap,
-      compactCard: false,
-      inlineShuttles: false,
-      columnsPerRow: 1,
-      wrappedCount: 0
-    };
-  }
-  const maxRowTarget = Math.min(4, peerCount);
-  let columnsPerRow = 1;
-  for (let cols = maxRowTarget; cols >= 1; cols -= 1) {
-    const rowShuttles2 = Math.min(effectiveShuttles, Math.max(0, cols - 1));
-    const neededMin = cols * SYSTEM_MIN_CARD_W + Math.max(0, cols - 1) * gap + rowShuttles2 * SYSTEM_SHUTTLE_SLOT_W;
-    if (neededMin <= innerWidth) {
-      columnsPerRow = cols;
-      break;
-    }
-  }
-  const rowShuttles = Math.min(effectiveShuttles, Math.max(0, columnsPerRow - 1));
-  const widthForCards = innerWidth - Math.max(0, columnsPerRow - 1) * gap - rowShuttles * SYSTEM_SHUTTLE_SLOT_W;
-  const maxCardWByWidth = Math.floor(widthForCards / columnsPerRow);
-  const maxFrameByWidth = maxCardWByWidth - SYSTEM_CARD_CHROME_W;
-  const maxFrameByHeight = Math.floor(opts.canvasHeight - 280);
-  const frameSize = Math.max(
-    SYSTEM_MIN_FRAME_SIZE,
-    Math.min(
-      SYSTEM_MAX_FRAME_SIZE,
-      maxFrameByWidth,
-      Math.max(SYSTEM_MIN_FRAME_SIZE, maxFrameByHeight)
-    )
-  );
-  const cardWidth = frameSize + SYSTEM_CARD_CHROME_W;
-  const wrappedCount = Math.max(0, peerCount - columnsPerRow);
-  return {
-    frameSize,
-    cardWidth,
-    padX,
-    gap,
-    compactCard: frameSize < 150,
-    inlineShuttles,
-    columnsPerRow,
-    wrappedCount
-  };
-}
-function computeDiagramWidth(canvasWidth) {
-  return Math.max(300, Math.floor(canvasWidth) - FACTORY_DIAGRAM_PAD_X);
-}
-function isNarrowDiagram(diagramWidth) {
-  return diagramWidth < NARROW_DIAGRAM_BREAKPOINT_W;
-}
-function stationGlyphLimit(boxWidth) {
-  if (boxWidth < STATION_LABEL_MIN_BUDGET_W) {
-    return 0;
-  }
-  const extra = Math.floor((boxWidth - STATION_LABEL_MIN_BUDGET_W) / STATION_GLYPH_SLOT_W);
-  return Math.min(MAX_STATION_GLYPHS, Math.max(0, extra));
-}
-function span(items) {
-  return items.reduce((h, block) => h + block.height, 0) + Math.max(0, items.length - 1) * GAP;
-}
-function layoutFactoryDiagram(blocks, width, edges, requestedBranch) {
-  const branch = requestedBranch ?? (isNarrowDiagram(width) ? "delivery" : void 0);
-  const visible = branch !== void 0 ? [branch] : COLUMNS;
-  const groups = visible.map((column) => blocks.filter((b) => b.column === column));
-  const gutter = Math.round(Math.min(84, Math.max(40, width * 0.055)));
-  const boxWidth = Math.floor(
-    (width - 2 * MARGIN - gutter * (visible.length - 1)) / visible.length
-  );
-  const height = Math.max(0, ...groups.map(span)) + 2 * MARGIN;
-  const boxes = /* @__PURE__ */ new Map();
-  for (const [i, items] of groups.entries()) {
-    const air = height - 2 * MARGIN - span(items);
-    const extra = Math.floor(air / Math.max(1, items.length + 1));
-    let top = MARGIN + Math.min(extra, i === 1 ? 0 : GAP);
-    for (const block of items) {
-      boxes.set(block.id, {
-        ...block,
-        top,
-        left: MARGIN + i * (boxWidth + gutter),
-        width: boxWidth
-      });
-      top += block.height + GAP + extra;
-    }
-  }
-  const routes = [];
-  for (const { from, to } of edges) {
-    if (from === to) continue;
-    const a = boxes.get(from);
-    const b = boxes.get(to);
-    if (a !== void 0 && b !== void 0) {
-      routes.push({ from, to, points: waypoints(a, b, boxes, gutter) });
-    }
-  }
-  return { boxes, routes, width, height };
-}
-function waypoints(a, b, boxes, gutter) {
-  const ax = a.left;
-  const bx = b.left;
-  const ay = a.top + 11;
-  const by = b.top + 22;
-  const w = a.width;
-  if (ax === bx) {
-    const bottom = a.top + a.height;
-    const adjacent = bottom < b.top && ![...boxes.values()].some((o) => o.left === ax && o.top > bottom && o.top < b.top);
-    if (adjacent) {
-      return [
-        [ax + w / 2, bottom],
-        [ax + w / 2, b.top - 3]
-      ];
-    }
-    const bBottom = b.top + b.height;
-    if (a.top > bBottom) {
-      const uphillX = ax + Math.round(w * 0.72);
-      const adjacentUp = ![...boxes.values()].some(
-        (o) => o.left === ax && o.top >= bBottom && o.top + o.height <= a.top
-      );
-      if (adjacentUp) {
-        return [
-          [uphillX, a.top],
-          [uphillX, bBottom + 3]
-        ];
-      }
-      const sign2 = a.column === "decisions" ? -1 : 1;
-      const x3 = ax + (sign2 > 0 ? w : 0);
-      const lane3 = x3 + sign2 * 12;
-      const gapY = bBottom + Math.min(12, Math.floor(GAP / 2));
-      return [
-        [x3, ay],
-        [lane3, ay],
-        [lane3, gapY],
-        [uphillX, gapY],
-        [uphillX, bBottom + 3]
-      ];
-    }
-    const sign = a.column === "decisions" ? -1 : 1;
-    const x2 = ax + (sign > 0 ? w : 0);
-    const lane2 = x2 + sign * 12;
-    return [
-      [x2, ay],
-      [lane2, ay],
-      [lane2, by],
-      [x2 + 3 * sign, by]
-    ];
-  }
-  const dir = Math.sign(bx - ax);
-  const x = ax + (dir > 0 ? w : 0);
-  const end = bx + (dir > 0 ? 0 : w);
-  if (Math.abs(bx - ax) > w + gutter) {
-    const startLane = x + dir * gutter / 2;
-    const endLane = end - dir * gutter / 2;
-    return [
-      [x, ay],
-      [startLane, ay],
-      [startLane, 8],
-      [endLane, 8],
-      [endLane, by],
-      [end - 3 * dir, by]
-    ];
-  }
-  const lane = x + dir * gutter * 0.4;
-  if (ay === by) {
-    return [
-      [x, ay],
-      [end - 3 * dir, by]
-    ];
-  }
-  return [
-    [x, ay],
-    [lane, ay],
-    [lane, by],
-    [end - 3 * dir, by]
-  ];
-}
-var MOON_BASE_THETA = -0.66;
-var MOON_DIAMETER_CARD = 26;
-var MOON_DIAMETER_ZOOM = 46;
-var MOON_MARK_OVERHANG_PX = 4;
-var MOON_CLEARANCE_PX = 4;
-var HELPER_PILL_HEIGHT_PX = 21;
-var HELPER_PILL_RESERVED_WIDTH_PX = 184;
-var MOON_LAYOUT_CACHE_MAX = 128;
-var MAX_ORBITAL_MOONS = 10;
-var MOON_BADGE_RADIUS_PX = 7;
-var MOON_BADGE_INSET_PX = 3;
-var FULL_CIRCLE = Math.PI * 2;
-var ARC_SAMPLES = 720;
-var ROTATION_STEP_RAD = Math.PI / 360;
-var moonLayoutCache = /* @__PURE__ */ new Map();
-function freezeMoonLayout(layout) {
-  const frozenPill = layout.pillRect !== null ? Object.freeze({ ...layout.pillRect }) : null;
-  const frozenPositions = Object.freeze(layout.positions.map((p) => Object.freeze({ ...p })));
-  return Object.freeze({
-    diameter: layout.diameter,
-    pillRect: frozenPill,
-    positions: frozenPositions,
-    mode: layout.mode
-  });
-}
-function computeHelperPillRect(frameSize) {
-  const safeFrame = Math.max(0, Math.round(frameSize));
-  const width = Math.min(safeFrame, HELPER_PILL_RESERVED_WIDTH_PX);
-  const height = Math.min(safeFrame, HELPER_PILL_HEIGHT_PX);
-  return {
-    left: safeFrame - width,
-    top: safeFrame - height,
-    right: safeFrame,
-    bottom: safeFrame
-  };
-}
-function moonPositionAt(frameSize, diameter, theta) {
-  const radius = Math.max(0, (frameSize - diameter) / 2);
-  return {
-    left: Math.round(radius * (1 + Math.cos(theta))),
-    top: Math.round(radius * (1 + Math.sin(theta))),
-    theta
-  };
-}
-function isMoonClearOfPill(pos, diameter, pill) {
-  const horizClear = pos.left + diameter + MOON_MARK_OVERHANG_PX + MOON_CLEARANCE_PX <= pill.left || pos.left >= pill.right + MOON_CLEARANCE_PX;
-  const vertClear = pos.top + diameter + MOON_CLEARANCE_PX <= pill.top || pos.top - MOON_MARK_OVERHANG_PX >= pill.bottom + MOON_CLEARANCE_PX;
-  return horizClear || vertClear;
-}
-function areMoonsClearOfEachOther(a, b, diameter) {
-  const half = diameter / 2;
-  const ax = a.left + half;
-  const ay = a.top + half;
-  const bx = b.left + half;
-  const by = b.top + half;
-  if (Math.hypot(ax - bx, ay - by) < diameter + MOON_CLEARANCE_PX) {
-    return false;
-  }
-  const aBadgeX = a.left + diameter - MOON_BADGE_INSET_PX;
-  const aBadgeY = a.top + MOON_BADGE_INSET_PX;
-  const bBadgeX = b.left + diameter - MOON_BADGE_INSET_PX;
-  const bBadgeY = b.top + MOON_BADGE_INSET_PX;
-  const badgeToMoonMin = MOON_BADGE_RADIUS_PX + half + MOON_CLEARANCE_PX;
-  if (Math.hypot(aBadgeX - bx, aBadgeY - by) < badgeToMoonMin) {
-    return false;
-  }
-  if (Math.hypot(bBadgeX - ax, bBadgeY - ay) < badgeToMoonMin) {
-    return false;
-  }
-  if (Math.hypot(aBadgeX - bBadgeX, aBadgeY - bBadgeY) < MOON_BADGE_RADIUS_PX * 2 + MOON_CLEARANCE_PX) {
-    return false;
-  }
-  return true;
-}
-function allPairsClear(positions, diameter) {
-  for (let i = 0; i < positions.length; i += 1) {
-    const a = positions[i];
-    if (!a) continue;
-    for (let j = i + 1; j < positions.length; j += 1) {
-      const b = positions[j];
-      if (b && !areMoonsClearOfEachOther(a, b, diameter)) {
-        return false;
-      }
-    }
-  }
-  return true;
-}
-function positionsFit(positions, diameter, pill) {
-  if (pill !== null) {
-    for (const pos of positions) {
-      if (!isMoonClearOfPill(pos, diameter, pill)) {
-        return false;
-      }
-    }
-  }
-  return allPairsClear(positions, diameter);
-}
-function layoutPlanetMoons(opts) {
-  const diameter = opts.scale === "zoom" ? MOON_DIAMETER_ZOOM : MOON_DIAMETER_CARD;
-  const count = Math.min(MAX_ORBITAL_MOONS, Math.max(0, Math.floor(opts.moonCount)));
-  const frameSize = count === 0 ? 0 : Math.max(diameter, Math.round(opts.frameSize));
-  const hasPill = opts.hasHelperPill !== false;
-  const cacheKey = `${frameSize}:${opts.scale}:${count}:${hasPill ? 1 : 0}`;
-  const cached = moonLayoutCache.get(cacheKey);
-  if (cached !== void 0) {
-    return cached;
-  }
-  const computed = computePlanetMoons(frameSize, diameter, count, hasPill);
-  const frozen = freezeMoonLayout(computed);
-  if (moonLayoutCache.size >= MOON_LAYOUT_CACHE_MAX) {
-    const oldestKey = moonLayoutCache.keys().next().value;
-    if (oldestKey !== void 0) {
-      moonLayoutCache.delete(oldestKey);
-    }
-  }
-  moonLayoutCache.set(cacheKey, frozen);
-  return frozen;
-}
-function computePlanetMoons(frameSize, diameter, count, hasPill) {
-  if (count === 0) {
-    return { diameter, pillRect: null, positions: [], mode: "default" };
-  }
-  const pillRect = hasPill ? computeHelperPillRect(frameSize) : null;
-  const maxDelta = Math.PI / count;
-  const maxSteps = Math.ceil(maxDelta / ROTATION_STEP_RAD);
-  for (let step = 0; step <= maxSteps; step += 1) {
-    const absDelta = Math.min(maxDelta, step * ROTATION_STEP_RAD);
-    const deltas = step === 0 ? [0] : [-absDelta, absDelta];
-    for (const delta of deltas) {
-      const positions = [];
-      for (let i = 0; i < count; i += 1) {
-        positions.push(
-          moonPositionAt(frameSize, diameter, MOON_BASE_THETA + delta + i * FULL_CIRCLE / count)
-        );
-      }
-      if (positionsFit(positions, diameter, pillRect)) {
-        return {
-          diameter,
-          pillRect,
-          positions,
-          mode: step === 0 ? "default" : "rotated"
-        };
-      }
-    }
-  }
-  const clearFlags = [];
-  for (let i = 0; i < ARC_SAMPLES; i += 1) {
-    const theta = i * FULL_CIRCLE / ARC_SAMPLES;
-    const pos = moonPositionAt(frameSize, diameter, theta);
-    clearFlags.push(pillRect === null || isMoonClearOfPill(pos, diameter, pillRect));
-  }
-  let bestStart = -1;
-  let bestLen = 0;
-  for (let i = 0; i < ARC_SAMPLES; i += 1) {
-    if (clearFlags[i] && !clearFlags[(i - 1 + ARC_SAMPLES) % ARC_SAMPLES]) {
-      let len = 0;
-      while (len < ARC_SAMPLES && clearFlags[(i + len) % ARC_SAMPLES]) {
-        len += 1;
-      }
-      if (len > bestLen) {
-        bestLen = len;
-        bestStart = i;
-      }
-    }
-  }
-  if (bestLen === 0 && clearFlags[0]) {
-    bestStart = 0;
-    bestLen = ARC_SAMPLES;
-  }
-  if (bestLen > 0) {
-    const startRad = bestStart * FULL_CIRCLE / ARC_SAMPLES;
-    const spanRad = (bestLen - 1) * FULL_CIRCLE / ARC_SAMPLES;
-    for (let k = count; k >= 1; k -= 1) {
-      const positions = [];
-      for (let i = 0; i < k; i += 1) {
-        const theta = k === 1 ? startRad + spanRad / 2 : startRad + i * spanRad / (k - 1);
-        positions.push(moonPositionAt(frameSize, diameter, theta));
-      }
-      if (positionsFit(positions, diameter, pillRect)) {
-        return { diameter, pillRect, positions, mode: "arc" };
-      }
-    }
-  }
-  return { diameter, pillRect, positions: [], mode: "arc" };
-}
-function selectOrbitalMoons(moons, maxCount, isPriority, isSelected) {
-  const limit = Math.max(0, Math.floor(maxCount));
-  if (limit === 0 || moons.length === 0) return [];
-  if (moons.length <= limit) return [...moons];
-  const picked = /* @__PURE__ */ new Set();
-  const addMatching = (pred) => {
-    for (let i = 0; i < moons.length && picked.size < limit; i += 1) {
-      if (picked.has(i)) continue;
-      const item = moons[i];
-      if (item !== void 0 && pred(item)) {
-        picked.add(i);
-      }
-    }
-  };
-  if (isSelected) addMatching(isSelected);
-  addMatching(isPriority);
-  addMatching(() => true);
-  const orderedIndices = [...picked].sort((a, b) => a - b);
-  const result = [];
-  for (const idx of orderedIndices) {
-    const item = moons[idx];
-    if (item !== void 0) result.push(item);
-  }
-  return result;
-}
-
-// src/mods/spaces-plus/model/live/parse.ts
-function isRecord3(value) {
-  return typeof value === "object" && value !== null && !Array.isArray(value);
-}
-function readNonBlankString(record, key) {
-  const value = record[key];
-  return typeof value === "string" && value.trim().length > 0 ? value : null;
-}
-function readTrimmedString(record, key) {
-  const value = record[key];
-  if (typeof value !== "string") return null;
-  const trimmed = value.trim();
-  return trimmed.length > 0 ? trimmed : null;
-}
-function readEpochMs(record, key) {
-  const value = record[key];
-  return isValidEpochMs(value) ? value : null;
-}
-function parseAgentStatus(value) {
-  if (typeof value !== "string") return null;
-  const trimmed = value.trim();
-  if (trimmed.length === 0) return null;
-  if (trimmed === "working" || trimmed === "blocked" || trimmed === "done" || trimmed === "idle" || trimmed === "error" || trimmed === "unknown") {
-    return trimmed;
-  }
-  return "unknown";
-}
-function parseBlockedKind(value) {
-  if (value === "permission" || value === "question" || value === "auth") {
-    return value;
-  }
-  return null;
-}
-function parseTerminalState(value) {
-  if (typeof value !== "string") return "unknown";
-  const trimmed = value.trim();
-  if (trimmed === "live" || trimmed === "finished") {
-    return trimmed;
-  }
-  return "unknown";
-}
-function isLiveTerminalState(state) {
-  return state === "live";
-}
-function parseRawMachine(entry) {
-  if (!isRecord3(entry)) return null;
-  const rawLayout = readTrimmedString(entry, "layout");
-  if (rawLayout === null) return null;
-  const layout = rawLayout === "loading" || rawLayout === "ready" || rawLayout === "unavailable" ? rawLayout : "unknown";
-  const rawName = entry.name;
-  let name;
-  if (rawName === null || rawName === void 0) {
-    name = null;
-  } else if (typeof rawName === "string") {
-    const trimmed = rawName.trim();
-    name = trimmed.length > 0 ? trimmed : null;
-  } else {
-    return null;
-  }
-  return { name, layout };
-}
-function parseRawSpace(entry) {
-  if (!isRecord3(entry)) return null;
-  const id = readTrimmedString(entry, "id");
-  if (id === null) return null;
-  const rawMachine = entry.machine;
-  let machine;
-  if (rawMachine === null || rawMachine === void 0) {
-    machine = null;
-  } else if (typeof rawMachine === "string") {
-    const trimmed = rawMachine.trim();
-    machine = trimmed.length > 0 ? trimmed : null;
-  } else {
-    return null;
-  }
-  return {
-    id,
-    name: readTrimmedString(entry, "name") ?? id,
-    named: entry.named === true,
-    folder: readNonBlankString(entry, "folder"),
-    machine,
-    branch: readTrimmedString(entry, "branch"),
-    active: entry.active === true
-  };
-}
-function parseRawPane(entry) {
-  if (!isRecord3(entry)) return null;
-  const pane = readTrimmedString(entry, "pane");
-  if (pane === null) return null;
-  return {
-    pane,
-    terminal: readTrimmedString(entry, "terminal"),
-    tab: readTrimmedString(entry, "tab") ?? "",
-    title: readTrimmedString(entry, "title"),
-    name: readTrimmedString(entry, "name"),
-    cwd: readNonBlankString(entry, "cwd"),
-    branch: readTrimmedString(entry, "branch"),
-    focused: entry.focused === true
-  };
-}
-function parseRawAgent(entry) {
-  if (!isRecord3(entry)) return null;
-  const address = readTrimmedString(entry, "address");
-  if (address === null) return null;
-  const status = parseAgentStatus(entry.status);
-  if (status === null) return null;
-  return {
-    address,
-    pane: readTrimmedString(entry, "pane"),
-    space: readTrimmedString(entry, "space"),
-    tab: readTrimmedString(entry, "tab"),
-    status,
-    sinceMs: readEpochMs(entry, "since"),
-    app: readTrimmedString(entry, "app"),
-    programName: extractProgramName(entry.program),
-    title: readTrimmedString(entry, "title"),
-    paneName: readTrimmedString(entry, "pane_name"),
-    pinned: entry.pinned === true,
-    focused: entry.focused === true
-  };
-}
-function classifyTerminalInInput(address, rawTerminals, rawAgents) {
-  for (const term of rawTerminals) {
-    if (term.address === address) {
-      if (isLiveTerminalState(term.state)) return "live";
-      if (term.state === "finished") return "finished";
-      return "unrecognized-state";
-    }
-  }
-  for (const agent of rawAgents) {
-    if (agent.address === address) {
-      return "live";
-    }
-  }
-  return "not-listed";
-}
-function parseStringArray2(value) {
-  if (!Array.isArray(value)) return [];
-  const args = [];
-  for (const item of value) {
-    if (typeof item === "string") {
-      args.push(item);
-    }
-  }
-  return args;
-}
-function extractLabel(labels, targetKey) {
-  if (isRecord3(labels)) {
-    return readTrimmedString(labels, targetKey);
-  }
-  if (Array.isArray(labels)) {
-    const prefix = `${targetKey}=`;
-    for (const item of labels) {
-      if (typeof item === "string" && item.startsWith(prefix)) {
-        const val = item.slice(prefix.length).trim();
-        if (val.length > 0) return val;
-      }
-    }
-  }
-  return null;
-}
-function extractProgramName(program) {
-  if (!isRecord3(program)) return null;
-  return readTrimmedString(program, "name");
-}
-function parseRawTerminal(entry) {
-  if (!isRecord3(entry)) return null;
-  const address = readTrimmedString(entry, "address");
-  if (address === null) return null;
-  const reportObj = isRecord3(entry.report) ? entry.report : null;
-  const foregroundObj = isRecord3(entry.foreground) ? entry.foreground : null;
-  const status = parseAgentStatus(entry.status) ?? (reportObj !== null ? parseAgentStatus(reportObj.state) : null);
-  const app = reportObj !== null ? readTrimmedString(reportObj, "app") : null;
-  const statusMessage = reportObj !== null ? readTrimmedString(reportObj, "msg") : null;
-  const blockedKind = reportObj !== null ? parseBlockedKind(reportObj.kind) : null;
-  const statusMs = readEpochMs(entry, "status_ms");
-  const reportedTitle = reportObj !== null ? readTrimmedString(reportObj, "title") : null;
-  const argv = parseStringArray2(entry.argv);
-  const foregroundArgv = foregroundObj !== null ? parseStringArray2(foregroundObj.argv) : [];
-  const cwd = readNonBlankString(entry, "cwd");
-  const foregroundCwd = foregroundObj !== null ? readNonBlankString(foregroundObj, "cwd") : null;
-  return {
-    address,
-    state: parseTerminalState(entry.state),
-    name: readTrimmedString(entry, "name"),
-    template: readTrimmedString(entry, "template"),
-    title: reportedTitle ?? readTrimmedString(entry, "title"),
-    parent: readTrimmedString(entry, "parent"),
-    cwd,
-    foregroundCwd,
-    status,
-    app,
-    statusMessage,
-    blockedKind,
-    statusMs,
-    programName: extractProgramName(entry.program),
-    spaceLabel: extractLabel(entry.labels, "herdr.space"),
-    argv,
-    foregroundArgv
-  };
-}
-
-// src/mods/spaces-plus/io/herdr.ts
-import { agents, checking as checking2, window as herdrWindow, machines, panes, spaces, terminals } from "herdr";
-function collectParsed(rawStore, parse) {
-  if (!Array.isArray(rawStore)) return [];
-  const out = [];
-  for (const entry of rawStore) {
-    const parsed = parse(entry);
-    if (parsed !== null) {
-      out.push(parsed);
-    }
-  }
-  return out;
-}
-function isChecking(deps) {
-  return (deps?.checking ?? checking2)();
-}
-function isWindowVisible(deps) {
-  return (deps?.window ?? herdrWindow)()?.visible !== false;
-}
-function readWindowViewportSize(hostWindow = globalThis.window) {
-  if (hostWindow === null || typeof hostWindow !== "object") return null;
-  const viewportSizeFn = hostWindow.viewport_size;
-  if (typeof viewportSizeFn !== "function") return null;
-  let raw;
-  try {
-    raw = viewportSizeFn.call(hostWindow);
-  } catch {
-    return null;
-  }
-  if (raw === null || typeof raw !== "object") return null;
-  const width = raw.width;
-  const height = raw.height;
-  if (typeof width !== "number" || typeof height !== "number" || !Number.isFinite(width) || !Number.isFinite(height) || width <= 0 || height <= 0) {
-    return null;
-  }
-  return { width, height };
-}
-function readHerdrInput(deps) {
-  const readMachines = deps?.machines ?? machines;
-  const readSpaces = deps?.spaces ?? spaces;
-  const readAgents = deps?.agents ?? agents;
-  const readPanes = deps?.panes ?? panes;
-  const readTerminals = deps?.terminals ?? terminals;
-  return {
-    machines: collectParsed(readMachines(), parseRawMachine),
-    spaces: collectParsed(readSpaces(), parseRawSpace),
-    agents: collectParsed(readAgents(), parseRawAgent),
-    panes: collectParsed(readPanes(), parseRawPane),
-    terminals: collectParsed(readTerminals(), parseRawTerminal)
-  };
-}
-
-// src/mods/spaces-plus/io/commands.ts
-var HTTP_URL_PREFIX = /^https?:\/\//i;
-var ERROR_PIN_UNAVAILABLE = "Pinned state unavailable for this terminal";
-var ERROR_INVALID_URL = "URL must start with http:// or https://";
-var ERROR_TERMINAL_NOT_RUNNING = "This terminal is no longer running.";
-var ERROR_TERMINAL_STATE_UNRECOGNIZED = "Terminal state unrecognized. Nothing ran.";
-var ERROR_TERMINAL_NOT_LISTED = "Herdr no longer lists this terminal.";
-var PRECHECK_ERROR_MESSAGE = {
-  finished: ERROR_TERMINAL_NOT_RUNNING,
-  "unrecognized-state": ERROR_TERMINAL_STATE_UNRECOGNIZED,
-  "not-listed": ERROR_TERMINAL_NOT_LISTED
-};
-function errorMessage(err) {
-  if (err instanceof Error && err.message.length > 0) return err.message;
-  if (typeof err === "string" && err.length > 0) return err;
-  return String(err);
-}
-function closeIfPresent(overlayId, closeFn) {
-  if (overlayId !== null && overlayId.length > 0) {
-    closeFn(overlayId);
-  }
-}
-function checkTerminalStatus(address, readTerminals, readAgents) {
-  const parsedTerminals = [];
-  let seenInTerminals = false;
-  for (const entry of readTerminals()) {
-    const parsed = parseRawTerminal(entry);
-    if (parsed !== null) {
-      parsedTerminals.push(parsed);
-      if (parsed.address === address) {
-        seenInTerminals = true;
-      }
-    }
-  }
-  if (seenInTerminals) {
-    return classifyTerminalInInput(address, parsedTerminals, []);
-  }
-  const parsedAgents = [];
-  for (const entry of readAgents()) {
-    const parsed = parseRawAgent(entry);
-    if (parsed !== null) {
-      parsedAgents.push(parsed);
-    }
-  }
-  return classifyTerminalInInput(address, parsedTerminals, parsedAgents);
-}
-function precheckFailureResult(reason) {
-  return {
-    data: null,
-    error: PRECHECK_ERROR_MESSAGE[reason],
-    standalone: true,
-    precheckFailure: reason
-  };
-}
-function formatCommandErrorNotice(actionLabel, result) {
-  if (result.error === null) return null;
-  return result.standalone === true ? result.error : `${actionLabel} failed: ${result.error}`;
-}
-function closeModOverlay(overlayId, deps) {
-  if (overlayId === null || overlayId.length === 0) {
-    return { data: false, error: null };
-  }
-  try {
-    (deps?.closeOverlay ?? closeOverlay)(overlayId);
-    return { data: true, error: null };
-  } catch (err) {
-    return { data: null, error: errorMessage(err) };
-  }
-}
-function peekTerminal(body, overlayId, deps) {
-  try {
-    const status = checkTerminalStatus(
-      body.address,
-      deps?.terminals ?? terminals2,
-      deps?.agents ?? agents2
-    );
-    if (status !== "live") {
-      return precheckFailureResult(status);
-    }
-    (deps?.run ?? run)("terminal.peek", { terminal: body.address });
-    closeIfPresent(overlayId, deps?.closeOverlay ?? closeOverlay);
-    return { data: true, error: null };
-  } catch (err) {
-    return { data: null, error: errorMessage(err) };
-  }
-}
-function assistTerminal(body, overlayId, viewport, deps) {
-  try {
-    const status = checkTerminalStatus(
-      body.address,
-      deps?.terminals ?? terminals2,
-      deps?.agents ?? agents2
-    );
-    if (status !== "live") {
-      return precheckFailureResult(status);
-    }
-    const windowSize = (deps?.readWindowViewport ?? readWindowViewportSize)();
-    const { width, height } = computeAssistOverlaySize(windowSize, viewport);
-    (deps?.openOverlay ?? openOverlay)({
-      kind: "window",
-      key: `spaces-plus-assist-${body.address}`,
-      width,
-      height,
-      layout: {
-        type: "column",
-        children: [
-          {
-            type: "block",
-            size: { px: 32 },
-            content: { mod: "peek", props: { terminal: body.address } }
-          },
-          {
-            type: "block",
-            content: { terminal: body.address }
-          }
-        ]
-      }
-    });
-    closeIfPresent(overlayId, deps?.closeOverlay ?? closeOverlay);
-    return { data: true, error: null };
-  } catch (err) {
-    return { data: null, error: errorMessage(err) };
-  }
-}
-function focusTerminal(body, overlayId, deps) {
-  try {
-    const status = checkTerminalStatus(
-      body.address,
-      deps?.terminals ?? terminals2,
-      deps?.agents ?? agents2
-    );
-    if (status !== "live") {
-      return precheckFailureResult(status);
-    }
-    const runFn = deps?.run ?? run;
-    if (body.paneId !== null) {
-      runFn("agent.focus", { terminal: body.address });
-    } else {
-      runFn("terminal.peek", { terminal: body.address });
-    }
-    closeIfPresent(overlayId, deps?.closeOverlay ?? closeOverlay);
-    return { data: true, error: null };
-  } catch (err) {
-    return { data: null, error: errorMessage(err) };
-  }
-}
-function pinTerminal(body, deps) {
-  if (body.pinned === null) {
-    return { data: null, error: ERROR_PIN_UNAVAILABLE };
-  }
-  try {
-    const status = checkTerminalStatus(
-      body.address,
-      deps?.terminals ?? terminals2,
-      deps?.agents ?? agents2
-    );
-    if (status !== "live") {
-      return precheckFailureResult(status);
-    }
-    (deps?.run ?? run)("terminal.pin", { terminal: body.address, pinned: !body.pinned });
-    return { data: true, error: null };
-  } catch (err) {
-    return { data: null, error: errorMessage(err) };
-  }
-}
-function openExternalUrl(url, cx) {
-  if (!HTTP_URL_PREFIX.test(url)) {
-    return { data: null, error: ERROR_INVALID_URL };
-  }
-  try {
-    cx.open_url(url);
-    return { data: true, error: null };
-  } catch (err) {
-    return { data: null, error: errorMessage(err) };
-  }
 }
 
 // src/mods/spaces-plus/model/board-url.ts
@@ -4068,66 +5026,6 @@ function parseModProps(raw) {
 }
 function readModProps() {
   return parseModProps(herdr.props());
-}
-
-// src/mods/spaces-plus/model/actions.ts
-var DEMO_UNAVAILABLE_REASON = "Unavailable in synthetic demo mode";
-function actionTooltip(state) {
-  return state.available ? state.tooltip : state.reason;
-}
-function bodyActions(body, mode, isReplay) {
-  const isDemo = mode === "demo";
-  const peek = isDemo ? { available: false, reason: DEMO_UNAVAILABLE_REASON } : isReplay ? { available: false, reason: "Return to Live before peeking at a terminal" } : { available: true, tooltip: "Temporarily peek at this live terminal" };
-  const assist = isDemo ? { available: false, reason: DEMO_UNAVAILABLE_REASON } : isReplay ? { available: false, reason: "Return to Live before assisting a terminal" } : { available: true, tooltip: "Open live terminal window over scene to respond" };
-  const focus = isDemo ? { available: false, reason: DEMO_UNAVAILABLE_REASON } : isReplay ? { available: false, reason: "Return to Live before focusing an agent" } : body.paneId === null ? {
-    available: false,
-    reason: body.role === "moon" ? "Moon has no pane; use Peek or Assist" : "Agent has no pane; use Peek or Assist"
-  } : { available: true, tooltip: "Focus this agent in its workspace" };
-  const pinAvailability = isDemo ? { available: false, reason: DEMO_UNAVAILABLE_REASON } : isReplay ? { available: false, reason: "Return to Live before pinning an agent" } : body.pinned === null ? { available: false, reason: "Pin state not reported by Herdr." } : { available: true, tooltip: "Pin agent to top of agent lists" };
-  return {
-    peek,
-    assist,
-    focus,
-    pin: {
-      label: body.pinned === true ? "Unpin" : "Pin",
-      active: body.pinned === true,
-      availability: pinAvailability
-    }
-  };
-}
-var GITHUB_HTTPS_URL = /^https:\/\/github\.com\/[^\s/?#][^\s]*$/i;
-function isValidGithubHttpsUrl(raw) {
-  return GITHUB_HTTPS_URL.test(raw);
-}
-function externalUrlAction(url, mode, isReplay) {
-  if (mode === "demo") {
-    return { available: false, reason: DEMO_UNAVAILABLE_REASON };
-  }
-  if (url === null) {
-    return { available: false, reason: "No URL recorded" };
-  }
-  if (!isValidGithubHttpsUrl(url)) {
-    return { available: false, reason: "Invalid GitHub URL" };
-  }
-  if (isReplay) {
-    return {
-      available: true,
-      tooltip: "Opens the current GitHub page. The card may have changed since this event."
-    };
-  }
-  return { available: true, tooltip: url };
-}
-function attentionAssistAction(bodyPresent, mode, isReplay) {
-  if (mode === "demo") {
-    return { available: false, reason: DEMO_UNAVAILABLE_REASON };
-  }
-  if (isReplay) {
-    return { available: false, reason: "Return to Live first" };
-  }
-  if (!bodyPresent) {
-    return { available: false, reason: "Open live terminal to answer" };
-  }
-  return { available: true, tooltip: "Open live terminal to answer" };
 }
 
 // src/mods/spaces-plus/model/assets.ts
@@ -5950,6 +6848,113 @@ function findLaneAnchorIndex(cards, query, anchorCardId, searchTextById) {
   return filtered.findIndex((card) => card.id === anchorCardId);
 }
 
+// src/mods/spaces-plus/model/focus/keys.ts
+var FOCUS_KEY_CONTEXT = "SpacesPlus";
+var ACTION_FOCUS_NEXT = "spaces-plus:focus-next";
+var ACTION_FOCUS_PREV = "spaces-plus:focus-prev";
+var ACTION_ESCAPE = "spaces-plus:escape";
+var SCOPED_KEY_BINDINGS = [
+  { keystroke: "tab", action: ACTION_FOCUS_NEXT, context: FOCUS_KEY_CONTEXT },
+  { keystroke: "shift-tab", action: ACTION_FOCUS_PREV, context: FOCUS_KEY_CONTEXT },
+  { keystroke: "escape", action: ACTION_ESCAPE, context: FOCUS_KEY_CONTEXT }
+];
+var KEY_INTENT_TABLE = /* @__PURE__ */ new Map([
+  ["escape", { kind: "escape" }],
+  ["backspace", { kind: "back" }],
+  ["enter", { kind: "activate" }],
+  ["space", { kind: "activate" }],
+  [" ", { kind: "activate" }],
+  ["up", { kind: "arrow", direction: "up" }],
+  ["arrowup", { kind: "arrow", direction: "up" }],
+  ["down", { kind: "arrow", direction: "down" }],
+  ["arrowdown", { kind: "arrow", direction: "down" }],
+  ["left", { kind: "arrow", direction: "left" }],
+  ["arrowleft", { kind: "arrow", direction: "left" }],
+  ["right", { kind: "arrow", direction: "right" }],
+  ["arrowright", { kind: "arrow", direction: "right" }],
+  ["home", { kind: "home" }],
+  ["end", { kind: "end" }],
+  ["pageup", { kind: "page", direction: "up" }],
+  ["pagedown", { kind: "page", direction: "down" }],
+  ["1", { kind: "shortcut", target: { kind: "tab", tab: "universe" } }],
+  ["2", { kind: "shortcut", target: { kind: "tab", tab: "factories" } }],
+  ["3", { kind: "shortcut", target: { kind: "tab", tab: "agents" } }],
+  ["4", { kind: "shortcut", target: { kind: "tab", tab: "events" } }],
+  ["m", { kind: "shortcut", target: { kind: "motion" } }],
+  ["[", { kind: "shortcut", target: { kind: "peer-step", delta: -1 } }],
+  ["]", { kind: "shortcut", target: { kind: "peer-step", delta: 1 } }]
+]);
+function activationKeyToken(key) {
+  const entry = KEY_INTENT_TABLE.get(key);
+  if (entry === void 0 || entry.kind !== "activate") return null;
+  return key === "enter" ? "enter" : "space";
+}
+function keyToIntent(key, isHeld, context) {
+  const entry = KEY_INTENT_TABLE.get(key);
+  if (entry === void 0) return { kind: "none" };
+  if (context.textFieldFocused) {
+    return entry.kind === "escape" ? { kind: "escape-ladder" } : { kind: "none" };
+  }
+  switch (entry.kind) {
+    case "escape":
+      return { kind: "escape-ladder" };
+    case "back":
+      return context.canGoBack ? { kind: "back" } : { kind: "none" };
+    case "activate": {
+      const token = key === "enter" ? "enter" : "space";
+      if (isHeld || context.heldActivationKeys?.has(token) === true) {
+        return { kind: "consume" };
+      }
+      return {
+        kind: "focus-action",
+        action: { type: "activate", isHeld: false },
+        activationKey: token
+      };
+    }
+    case "arrow":
+      return {
+        kind: "focus-action",
+        action: { type: "arrow", direction: entry.direction, defaultTab: context.activeTab }
+      };
+    case "home":
+      return {
+        kind: "focus-action",
+        action: { type: "home", defaultTab: context.activeTab }
+      };
+    case "end":
+      return {
+        kind: "focus-action",
+        action: { type: "end", defaultTab: context.activeTab }
+      };
+    case "page":
+      return {
+        kind: "focus-action",
+        action: { type: "page", direction: entry.direction, defaultTab: context.activeTab }
+      };
+    case "shortcut":
+      return { kind: "shortcut", target: entry.target };
+  }
+}
+function resolveEscapeLadder(input) {
+  if (input.textFieldFocused) {
+    return { kind: "blur-input" };
+  }
+  if (input.hasVisibleHint) {
+    return { kind: "dismiss-hint" };
+  }
+  if (input.canCancelBoardConfig) {
+    return { kind: "cancel-board-config" };
+  }
+  const { nextState, shouldCloseOverlay } = resolveEscape(input.nav);
+  if (nextState !== input.nav) {
+    return { kind: "nav-escape", nextState };
+  }
+  if (shouldCloseOverlay && input.isOverlay) {
+    return { kind: "close-overlay" };
+  }
+  return { kind: "none" };
+}
+
 // src/mods/spaces-plus/model/format/grammar.ts
 function formatCountNoun(count, singular, plural) {
   return `${count} ${count === 1 ? singular : plural}`;
@@ -6438,283 +7443,6 @@ function formatEventRowHeader(ev, bodyAddress, compact) {
   };
 }
 
-// src/mods/spaces-plus/model/factory/totals.ts
-function factoryTotals(factory) {
-  let placedCards = 0;
-  let boardOnlyCards = 0;
-  let decisionCount = 0;
-  for (const station of factory.stations) {
-    const count = station.cardIds.length;
-    placedCards += count;
-    if (station.role === "decision") {
-      decisionCount += count;
-    } else if (station.role === "unknown") {
-      boardOnlyCards += count;
-    }
-  }
-  let discrepancyCount = 0;
-  for (const card of factory.cards) {
-    if (card.discrepancy !== null) {
-      discrepancyCount += 1;
-    }
-  }
-  return {
-    totalCards: factory.cards.length,
-    placedCards,
-    unclassifiedCount: factory.unclassifiedCardIds.length,
-    boardOnlyCards,
-    decisionCount,
-    discrepancyCount
-  };
-}
-function decisionStations(factory) {
-  return factory.stations.filter((station) => station.role === "decision");
-}
-function accumulateBranchFamily(counter, cardIds, family) {
-  if (family === null) return;
-  const parentIssueId = family.parentIssueId;
-  for (const cardId of cardIds) {
-    if (parentIssueId !== null && cardId === parentIssueId) {
-      counter.hasParent = true;
-    } else if (family.childIssueIdSet.has(cardId)) {
-      counter.childCount += 1;
-    }
-  }
-}
-function finishBranchFamily(counter) {
-  return {
-    familyChildCount: counter.childCount,
-    hasFamilyParent: counter.hasParent,
-    familyBadge: formatFamilyBadgeText(counter.hasParent, counter.childCount)
-  };
-}
-function summarizeNarrowBranches(factory, family = null) {
-  const stationById = new Map(factory.stations.map((s) => [s.id, s]));
-  const phases = orderedDiagramPhases(factory);
-  let deliveryActive = 0;
-  let deliveryDone = 0;
-  let carvingCount = 0;
-  let decisions = 0;
-  let parked = 0;
-  let deadLetters = 0;
-  let panel = 0;
-  let other = 0;
-  const deliveryFamily = { childCount: 0, hasParent: false };
-  const carvingFamily = { childCount: 0, hasParent: false };
-  const decisionsFamily = { childCount: 0, hasParent: false };
-  for (const phase of phases) {
-    for (const stationId of phase.stationIds) {
-      const station = stationById.get(stationId);
-      if (station === void 0) continue;
-      const count = station.cardIds.length;
-      if (phase.column === "delivery") {
-        if (station.role === "done") {
-          deliveryDone += count;
-        } else {
-          deliveryActive += count;
-        }
-        accumulateBranchFamily(deliveryFamily, station.cardIds, family);
-      } else if (phase.column === "carving") {
-        carvingCount += count;
-        accumulateBranchFamily(carvingFamily, station.cardIds, family);
-      } else {
-        if (station.role === "decision") {
-          decisions += count;
-        } else if (station.role === "parked") {
-          parked += count;
-        } else if (station.role === "dlq") {
-          deadLetters += count;
-        } else if (phase.id === "phase-panel") {
-          panel += count;
-        } else {
-          other += count;
-        }
-        accumulateBranchFamily(decisionsFamily, station.cardIds, family);
-      }
-    }
-  }
-  const deliveryCount = deliveryActive + deliveryDone;
-  const deliveryLabel = deliveryDone > 0 ? `Delivery (${deliveryActive} · ${deliveryDone} Done)` : `Delivery (${deliveryActive})`;
-  const deliveryTooltip = `${deliveryActive} active · ${deliveryDone} Done`;
-  const total = decisions + parked + deadLetters + panel + other;
-  const decisionsLabel = panel > 0 && other > 0 ? `Decisions, panel, parked, recovery + other (${total})` : panel > 0 ? `Decisions, panel, parked + recovery (${total})` : other > 0 ? `Decisions, parked, recovery + other (${total})` : `Decisions, parked + recovery (${total})`;
-  const tooltipParts = [
-    `${decisions} ${decisions === 1 ? "decision" : "decisions"}`,
-    `${parked} parked`,
-    `${deadLetters} ${deadLetters === 1 ? "dead letter" : "dead letters"}`
-  ];
-  if (panel > 0) {
-    tooltipParts.push(`${panel} panel`);
-  }
-  if (other > 0) {
-    tooltipParts.push(`${other} other`);
-  }
-  return {
-    delivery: {
-      active: deliveryActive,
-      done: deliveryDone,
-      count: deliveryCount,
-      label: deliveryLabel,
-      tooltip: deliveryTooltip,
-      ...finishBranchFamily(deliveryFamily)
-    },
-    carving: {
-      count: carvingCount,
-      label: `Carving (${carvingCount})`,
-      ...finishBranchFamily(carvingFamily)
-    },
-    decisions: {
-      decisions,
-      parked,
-      deadLetters,
-      panel,
-      other,
-      total,
-      label: decisionsLabel,
-      tooltip: tooltipParts.join(" · "),
-      ...finishBranchFamily(decisionsFamily)
-    }
-  };
-}
-
-// src/mods/spaces-plus/model/select/selection.ts
-function activeFactory(snapshot, index, factoryId) {
-  if (factoryId !== null) {
-    const found = index.factoryById.get(factoryId);
-    if (found !== void 0) return found;
-  }
-  return snapshot.factories[0] ?? null;
-}
-function resolveColdStartSystem(snapshot) {
-  const active = snapshot.systems.find((s) => s.active);
-  if (active !== void 0) {
-    return {
-      heading: "Current system",
-      system: active,
-      machineName: active.machineName
-    };
-  }
-  let best = null;
-  for (const sys of snapshot.systems) {
-    const total = sys.planetIds.length + sys.moonCount;
-    if (total === 0) continue;
-    const bestTotal = best !== null ? best.planetIds.length + best.moonCount : -1;
-    if (best === null || sys.attentionCount > best.attentionCount || sys.attentionCount === best.attentionCount && sys.liveWorkingCount > best.liveWorkingCount || sys.attentionCount === best.attentionCount && sys.liveWorkingCount === best.liveWorkingCount && total > bestTotal) {
-      best = sys;
-    }
-  }
-  if (best === null) return null;
-  return {
-    heading: "System with agents",
-    system: best,
-    machineName: best.machineName
-  };
-}
-function resolveSelection(selection, snapshot, index) {
-  switch (selection.kind) {
-    case "none":
-      return { kind: "none" };
-    case "machine": {
-      const machine = index.machineById.get(selection.machineId);
-      return machine !== void 0 ? { kind: "machine", machine } : { kind: "gone", what: "Machine" };
-    }
-    case "system": {
-      const system = index.systemById.get(selection.systemId);
-      return system !== void 0 ? { kind: "system", system } : { kind: "gone", what: "System" };
-    }
-    case "body": {
-      const body = index.bodyById.get(selection.bodyId);
-      return body !== void 0 ? { kind: "body", body } : { kind: "gone", what: "Agent" };
-    }
-    case "exchange": {
-      const exchange = index.exchangeById.get(selection.exchangeId);
-      return exchange !== void 0 ? { kind: "exchange", exchange } : { kind: "gone", what: "Exchange" };
-    }
-    case "workstation": {
-      const workstation = index.workstationById.get(selection.workstationId);
-      return workstation !== void 0 ? { kind: "workstation", workstation } : { kind: "gone", what: "Workstation" };
-    }
-    case "station": {
-      const factory = index.factoryById.get(selection.factoryId);
-      const factoryIndex = index.factoryIndexById.get(selection.factoryId);
-      if (factory === void 0 || factoryIndex === void 0) {
-        return { kind: "gone", what: "Station" };
-      }
-      if (selection.stationId === "UNCLASSIFIED") {
-        return {
-          kind: "station",
-          factory,
-          factoryIndex,
-          station: null,
-          cards: factoryIndex.unclassifiedCards,
-          unclassified: true
-        };
-      }
-      const station = factoryIndex.stationById.get(selection.stationId);
-      if (station === void 0) {
-        return { kind: "gone", what: "Station" };
-      }
-      return {
-        kind: "station",
-        factory,
-        factoryIndex,
-        station,
-        cards: factoryIndex.cardsByStation.get(station.id) ?? [],
-        unclassified: false
-      };
-    }
-    case "unclassified": {
-      const factory = index.factoryById.get(selection.factoryId);
-      const factoryIndex = index.factoryIndexById.get(selection.factoryId);
-      if (factory === void 0 || factoryIndex === void 0) {
-        return { kind: "gone", what: "Factory" };
-      }
-      return {
-        kind: "unclassified",
-        factory,
-        factoryIndex,
-        cards: factoryIndex.unclassifiedCards
-      };
-    }
-    case "decisions": {
-      const factory = index.factoryById.get(selection.factoryId);
-      if (factory === void 0) {
-        return { kind: "gone", what: "Factory" };
-      }
-      return {
-        kind: "decisions",
-        factory,
-        stations: decisionStations(factory)
-      };
-    }
-    case "card": {
-      const factory = index.factoryById.get(selection.factoryId);
-      const factoryIndex = index.factoryIndexById.get(selection.factoryId);
-      if (factory === void 0 || factoryIndex === void 0) {
-        return { kind: "gone", what: "Card" };
-      }
-      const card = factoryIndex.cardById.get(selection.cardId);
-      if (card === void 0) {
-        return { kind: "gone", what: "Card" };
-      }
-      const fromStation = selection.fromStationId !== null ? factoryIndex.stationById.get(selection.fromStationId) ?? null : null;
-      return {
-        kind: "card",
-        factory,
-        factoryIndex,
-        card,
-        fromStation
-      };
-    }
-    case "attention":
-      return { kind: "attention", items: snapshot.attentionQueue };
-    case "event": {
-      const event = index.eventById.get(selection.eventId);
-      return event !== void 0 ? { kind: "event", event } : { kind: "gone", what: "Event" };
-    }
-  }
-}
-
 // src/mods/spaces-plus/model/select/snapshot-index.ts
 var STATUS_PRIORITY = {
   blocked: 0,
@@ -7005,7 +7733,7 @@ function buildAgentsRosterStop(index, canvasWidth, canvasHeight) {
   if (sorted.length === 0) return null;
   const compact = canvasWidth < AGENTS_COMPACT_BREAKPOINT_W;
   const rowHeight = compact ? AGENT_ROW_H_CARD : AGENT_ROW_H_WIDE;
-  const listHeight = Math.max(200, canvasHeight - (compact ? 96 : 132));
+  const listHeight = Math.max(160, canvasHeight - (compact ? 116 : 152));
   const pageSize = Math.max(1, Math.floor(listHeight / rowHeight));
   const members = sorted.map((body, idx) => {
     const placedSystem = index.systemById.get(body.systemId) ?? null;
@@ -7543,6 +8271,29 @@ function reconcileFocus(state, path) {
   if (fallbackMember === null) return state;
   return focusOn(state, fallbackStop, fallbackMember, path, { visible: state.visible }).state;
 }
+function enterKeyboardState(rawState, defaultTab, path, nonEmptyStops) {
+  if (nonEmptyStops.length === 0) return { state: rawState, effect: { kind: "none" } };
+  const active = resolveActiveFocusMember(rawState, path);
+  if (active !== null) {
+    return focusOn(rawState, active.stop, active.member, path, {
+      visible: true,
+      reveal: true
+    });
+  }
+  if (defaultTab !== void 0) {
+    const tabsStop = findStop(path, "shell:tabs");
+    const tabMember = tabsStop ? findMember(tabsStop, `nav-${defaultTab}`) : null;
+    if (tabsStop !== null && tabMember !== null) {
+      return focusOn(rawState, tabsStop, tabMember, path, { visible: true });
+    }
+  }
+  const firstStop = nonEmptyStops[0];
+  const firstMember = firstStop ? resolveMemberForStop(rawState, firstStop) : null;
+  if (firstStop && firstMember) {
+    return focusOn(rawState, firstStop, firstMember, path, { visible: true, reveal: true });
+  }
+  return { state: rawState, effect: { kind: "none" } };
+}
 function reduceFocus(rawState, action, path) {
   const nonEmptyStops = path.stops.filter((s) => s.members.length > 0);
   switch (action.type) {
@@ -7593,30 +8344,14 @@ function reduceFocus(rawState, action, path) {
     }
     case "reconcile":
       return { state: reconcileFocus(rawState, path), effect: { kind: "none" } };
-    case "enter-keyboard": {
-      if (nonEmptyStops.length === 0) return { state: rawState, effect: { kind: "none" } };
-      const active = resolveActiveFocusMember(rawState, path);
-      if (active !== null) {
-        return focusOn(rawState, active.stop, active.member, path, {
-          visible: true,
-          reveal: true
-        });
-      }
-      const tabsStop = findStop(path, "shell:tabs");
-      const tabMember = tabsStop ? findMember(tabsStop, `nav-${action.defaultTab}`) : null;
-      if (tabsStop !== null && tabMember !== null) {
-        return focusOn(rawState, tabsStop, tabMember, path, { visible: true });
-      }
-      const firstStop = nonEmptyStops[0];
-      const firstMember = firstStop ? resolveMemberForStop(rawState, firstStop) : null;
-      if (firstStop && firstMember) {
-        return focusOn(rawState, firstStop, firstMember, path, { visible: true, reveal: true });
-      }
-      return { state: rawState, effect: { kind: "none" } };
-    }
+    case "enter-keyboard":
+      return enterKeyboardState(rawState, action.defaultTab, path, nonEmptyStops);
     case "tab-next":
     case "tab-prev": {
       if (nonEmptyStops.length === 0) return { state: rawState, effect: { kind: "none" } };
+      if (rawState.activeStopId === null && action.defaultTab !== void 0) {
+        return enterKeyboardState(rawState, action.defaultTab, path, nonEmptyStops);
+      }
       const state = reconcileFocus(rawState, path);
       const currentIdx = findStopIndex(path, state.activeStopId);
       const step = action.type === "tab-next" ? 1 : -1;
@@ -7653,7 +8388,8 @@ function reduceFocus(rawState, action, path) {
       return { state, effect: { kind: "none" } };
     }
     case "arrow": {
-      const state = reconcileFocus(rawState, path);
+      const entered = rawState.activeStopId === null ? enterKeyboardState(rawState, action.defaultTab, path, nonEmptyStops).state : rawState;
+      const state = reconcileFocus(entered, path);
       const active = resolveActiveFocusMember(state, path);
       if (active === null) return { state, effect: { kind: "none" } };
       const { stop, member } = active;
@@ -7673,12 +8409,13 @@ function reduceFocus(rawState, action, path) {
       if (!targetMember) return { state, effect: { kind: "none" } };
       return focusOn(state, stop, targetMember, path, {
         visible: true,
-        reveal: nextIdx !== idx || !state.visible
+        reveal: nextIdx !== idx || !rawState.visible
       });
     }
     case "home":
     case "end": {
-      const state = reconcileFocus(rawState, path);
+      const entered = rawState.activeStopId === null ? enterKeyboardState(rawState, action.defaultTab, path, nonEmptyStops).state : rawState;
+      const state = reconcileFocus(entered, path);
       const active = resolveActiveFocusMember(state, path);
       if (active === null || active.stop.members.length === 0) {
         return { state, effect: { kind: "none" } };
@@ -7688,7 +8425,8 @@ function reduceFocus(rawState, action, path) {
       return focusOn(state, active.stop, targetMember, path, { visible: true, reveal: true });
     }
     case "page": {
-      const state = reconcileFocus(rawState, path);
+      const entered = rawState.activeStopId === null ? enterKeyboardState(rawState, action.defaultTab, path, nonEmptyStops).state : rawState;
+      const state = reconcileFocus(entered, path);
       const active = resolveActiveFocusMember(state, path);
       if (active === null || active.stop.members.length === 0) {
         return { state, effect: { kind: "none" } };
@@ -8598,375 +9336,6 @@ function estimatePhaseBlockHeight(stations, cardsByStation, opts) {
     return headerPlusBorder;
   }
   return headerPlusBorder + PHASE_BODY_PAD_Y + fullStations.length * STATION_ROW_H + (emptyStations.length > 0 ? EMPTY_STRIP_H : 0);
-}
-
-// src/mods/spaces-plus/model/nav/state.ts
-var MAX_HISTORY_ENTRIES = 40;
-var MAX_ATTENTION_ITEMS = 12;
-var ATTENTION_INTRO_OVERHEAD_PX = 74;
-var EMPTY_PHASE_SET = /* @__PURE__ */ new Set();
-function readCollapsedPhases(byFactory, factoryId) {
-  return Object.hasOwn(byFactory, factoryId) ? byFactory[factoryId] : void 0;
-}
-function cloneCollapsedPhases(byFactory) {
-  const copy = {};
-  for (const [factoryId, phaseIds] of Object.entries(byFactory)) {
-    Object.defineProperty(copy, factoryId, {
-      value: [...phaseIds],
-      enumerable: true,
-      writable: true,
-      configurable: true
-    });
-  }
-  return copy;
-}
-function makeHistoryEntry(state, laneScrollAnchorOverride, inspectorScrollIndexOverride, attentionScrollAnchorOverride) {
-  return {
-    camera: state.camera,
-    scan: state.scan,
-    selection: state.selection,
-    familyKey: state.familyKey,
-    laneFilter: state.laneFilter,
-    laneScrollAnchorId: laneScrollAnchorOverride !== void 0 ? laneScrollAnchorOverride : state.laneScrollAnchorId,
-    inspectorScrollIndex: inspectorScrollIndexOverride !== void 0 ? inspectorScrollIndexOverride : state.inspectorScrollIndex,
-    attentionScrollAnchor: attentionScrollAnchorOverride !== void 0 ? attentionScrollAnchorOverride : null,
-    narrowFactoryBranch: state.narrowFactoryBranch,
-    focusedPhaseId: state.focusedPhaseId,
-    eventFilter: state.eventFilter,
-    collapsedPhasesByFactory: cloneCollapsedPhases(state.collapsedPhasesByFactory)
-  };
-}
-function pushHistory(state, laneScrollAnchorOverride, inspectorScrollIndexOverride, attentionScrollAnchorOverride) {
-  const next = [
-    ...state.history,
-    makeHistoryEntry(
-      state,
-      laneScrollAnchorOverride,
-      inspectorScrollIndexOverride,
-      attentionScrollAnchorOverride
-    )
-  ];
-  if (next.length > MAX_HISTORY_ENTRIES) {
-    return next.slice(next.length - MAX_HISTORY_ENTRIES);
-  }
-  return next;
-}
-function captureAttentionScrollAnchor(addresses, clickedAddress, scroll, visibleCount, expanded = false) {
-  if (addresses.length === 0) return null;
-  const renderedCount = Math.min(
-    addresses.length,
-    Math.max(1, visibleCount !== void 0 ? Math.floor(visibleCount) : addresses.length)
-  );
-  const clickedIdx = clickedAddress !== null ? addresses.indexOf(clickedAddress) : -1;
-  let anchorIdx = Math.max(clickedIdx, 0);
-  let visibleSpan = 0;
-  let atEnd = false;
-  if (scroll !== null && scroll.contentHeight > 0 && Number.isFinite(scroll.offsetY)) {
-    const hasViewport = Number.isFinite(scroll.viewportHeight) && scroll.viewportHeight > 0;
-    atEnd = hasViewport && scroll.offsetY + scroll.viewportHeight >= scroll.contentHeight - 1;
-    const listHeight = Math.max(1, scroll.contentHeight - ATTENTION_INTRO_OVERHEAD_PX);
-    const avgCardHeight = listHeight / renderedCount;
-    const scrolledPastIntro = Math.max(0, scroll.offsetY - ATTENTION_INTRO_OVERHEAD_PX);
-    const estimatedFirst = Math.min(
-      renderedCount - 1,
-      Math.max(0, Math.floor((scrolledPastIntro + avgCardHeight * 0.25) / avgCardHeight))
-    );
-    anchorIdx = clickedIdx >= 0 ? Math.min(estimatedFirst, clickedIdx) : estimatedFirst;
-    if (hasViewport) {
-      const bottomPastIntro = Math.max(
-        0,
-        scroll.offsetY + scroll.viewportHeight - ATTENTION_INTRO_OVERHEAD_PX
-      );
-      const estimatedLastFull = Math.min(
-        renderedCount - 1,
-        Math.max(anchorIdx, Math.floor(bottomPastIntro / avgCardHeight) - 1)
-      );
-      const effectiveLast = clickedIdx >= 0 ? Math.max(estimatedLastFull, clickedIdx) : estimatedLastFull;
-      visibleSpan = Math.max(0, effectiveLast - anchorIdx);
-    }
-  }
-  const anchorAddress = addresses[anchorIdx];
-  if (anchorAddress === void 0) return null;
-  return {
-    anchorAddress,
-    previousAddresses: [...addresses],
-    inspectedAddress: clickedAddress,
-    visibleSpan,
-    atEnd,
-    expanded: expanded || renderedCount > MAX_ATTENTION_ITEMS
-  };
-}
-function resolveAttentionAnchorIndex(anchor, currentAddresses) {
-  if (anchor === null || currentAddresses.length === 0) return null;
-  const currentIndexByAddress = /* @__PURE__ */ new Map();
-  for (let i = 0; i < currentAddresses.length; i += 1) {
-    const addr = currentAddresses[i];
-    if (addr !== void 0 && !currentIndexByAddress.has(addr)) {
-      currentIndexByAddress.set(addr, i);
-    }
-  }
-  const direct = currentIndexByAddress.get(anchor.anchorAddress);
-  if (direct !== void 0) return direct;
-  const anchorPrevIdx = anchor.previousAddresses.indexOf(anchor.anchorAddress);
-  if (anchorPrevIdx < 0) return null;
-  for (let i = anchorPrevIdx + 1; i < anchor.previousAddresses.length; i += 1) {
-    const candidate = anchor.previousAddresses[i];
-    if (candidate === void 0) continue;
-    const found = currentIndexByAddress.get(candidate);
-    if (found !== void 0) return found;
-  }
-  for (let i = anchorPrevIdx - 1; i >= 0; i -= 1) {
-    const candidate = anchor.previousAddresses[i];
-    if (candidate === void 0) continue;
-    const found = currentIndexByAddress.get(candidate);
-    if (found !== void 0) return found;
-  }
-  return null;
-}
-function attentionCardChildIndex(itemIndex) {
-  return itemIndex <= 0 ? 0 : itemIndex + 1;
-}
-function resolveAttentionScrollRestore(anchor, currentAddresses) {
-  if (anchor === null || currentAddresses.length === 0) return null;
-  const anchorIdx = resolveAttentionAnchorIndex(anchor, currentAddresses);
-  if (anchorIdx === null) return null;
-  const inspectedIdx = anchor.inspectedAddress !== null ? currentAddresses.indexOf(anchor.inspectedAddress) : -1;
-  const maxItemIdx = currentAddresses.length - 1;
-  let revealItemIdx = Math.min(maxItemIdx, anchorIdx + Math.max(0, anchor.visibleSpan));
-  if (inspectedIdx >= 0 && revealItemIdx < inspectedIdx) {
-    revealItemIdx = inspectedIdx;
-  }
-  const hasToggle = currentAddresses.length > MAX_ATTENTION_ITEMS;
-  const expandAttention = hasToggle && (anchor.expanded || anchorIdx >= MAX_ATTENTION_ITEMS || revealItemIdx >= MAX_ATTENTION_ITEMS);
-  const visibleCount = expandAttention ? currentAddresses.length : Math.min(currentAddresses.length, MAX_ATTENTION_ITEMS);
-  if (anchor.atEnd && (anchor.expanded || !expandAttention)) {
-    return {
-      childIndex: hasToggle ? visibleCount + 1 : visibleCount,
-      expandAttention
-    };
-  }
-  return {
-    childIndex: attentionCardChildIndex(revealItemIdx),
-    expandAttention
-  };
-}
-function isListInspectorOpen(state) {
-  if (state.camera.tab === "agents" && state.selection.kind === "body") return true;
-  if (state.camera.tab === "events" && state.selection.kind === "event") return true;
-  if (state.selection.kind === "attention") return true;
-  return false;
-}
-function canNavigateBack(state) {
-  return isListInspectorOpen(state) || state.history.length > 0;
-}
-function defaultCameraForTab(tab) {
-  switch (tab) {
-    case "universe":
-      return { tab: "universe", scale: "all" };
-    case "factories":
-      return { tab: "factories", factoryId: null };
-    case "agents":
-      return { tab: "agents" };
-    case "events":
-      return { tab: "events" };
-  }
-}
-function currentMachineId(camera) {
-  if (camera.tab !== "universe") return null;
-  switch (camera.scale) {
-    case "all":
-      return null;
-    case "galaxy":
-    case "system":
-    case "planet":
-      return camera.machineId;
-  }
-}
-function currentSystemId(camera) {
-  if (camera.tab !== "universe") return null;
-  switch (camera.scale) {
-    case "all":
-    case "galaxy":
-      return null;
-    case "system":
-    case "planet":
-      return camera.systemId;
-  }
-}
-function currentFactoryId(camera) {
-  return camera.tab === "factories" ? camera.factoryId : null;
-}
-function isInspectorExpandedKey(key) {
-  return key.startsWith("insp-") || key === "attention";
-}
-function createInitialNavState(opts) {
-  const tab = opts.initialTab ?? "universe";
-  const camera = tab === "universe" && opts.initialScale !== null ? { tab: "universe", scale: "all" } : defaultCameraForTab(tab);
-  return {
-    demoMode: opts.demo,
-    camera,
-    scan: "activity",
-    selection: { kind: "none" },
-    familyKey: null,
-    laneFilter: "",
-    laneScrollAnchorId: null,
-    inspectorScrollIndex: null,
-    stationExitStart: 0,
-    narrowFactoryBranch: "delivery",
-    focusedPhaseId: null,
-    eventFilter: "all",
-    replayEventId: null,
-    reducedMotion: false,
-    expandedLists: [],
-    collapsedPhasesByFactory: {},
-    history: []
-  };
-}
-function universeCameraFields(camera) {
-  switch (camera.scale) {
-    case "all":
-      return {
-        tab: "universe",
-        scale: "all",
-        machineId: null,
-        systemId: null,
-        planetId: null,
-        factoryId: null
-      };
-    case "galaxy":
-      return {
-        tab: "universe",
-        scale: "galaxy",
-        machineId: camera.machineId,
-        systemId: null,
-        planetId: null,
-        factoryId: null
-      };
-    case "system":
-      return {
-        tab: "universe",
-        scale: "system",
-        machineId: camera.machineId,
-        systemId: camera.systemId,
-        planetId: null,
-        factoryId: null
-      };
-    case "planet":
-      return {
-        tab: "universe",
-        scale: "planet",
-        machineId: camera.machineId,
-        systemId: camera.systemId,
-        planetId: camera.bodyId,
-        factoryId: null
-      };
-  }
-}
-function selectionSubjectKey(selection) {
-  switch (selection.kind) {
-    case "none":
-      return "none";
-    case "machine":
-      return `machine:${selection.machineId}`;
-    case "system":
-      return `system:${selection.systemId}`;
-    case "body":
-      return `body:${selection.bodyId}`;
-    case "exchange":
-      return `exchange:${selection.exchangeId}`;
-    case "workstation":
-      return `workstation:${selection.workstationId}`;
-    case "station":
-      return `station:${selection.factoryId}:${selection.stationId}`;
-    case "unclassified":
-      return `unclassified:${selection.factoryId}`;
-    case "decisions":
-      return `decisions:${selection.factoryId}`;
-    case "card":
-      return `card:${selection.factoryId}:${selection.cardId}`;
-    case "attention":
-      return "attention";
-    case "event":
-      return `event:${selection.eventId}`;
-  }
-}
-function cameraFields(camera) {
-  switch (camera.tab) {
-    case "universe":
-      return universeCameraFields(camera);
-    case "factories":
-      return {
-        tab: "factories",
-        scale: "all",
-        machineId: null,
-        systemId: null,
-        planetId: null,
-        factoryId: camera.factoryId
-      };
-    case "agents":
-      return {
-        tab: "agents",
-        scale: "all",
-        machineId: null,
-        systemId: null,
-        planetId: null,
-        factoryId: null
-      };
-    case "events":
-      return {
-        tab: "events",
-        scale: "all",
-        machineId: null,
-        systemId: null,
-        planetId: null,
-        factoryId: null
-      };
-  }
-}
-function collapsedPhasesFor(state, factory) {
-  if (factory === null) {
-    return EMPTY_PHASE_SET;
-  }
-  const recorded = readCollapsedPhases(state.collapsedPhasesByFactory, factory.id);
-  if (recorded !== void 0) {
-    return new Set(recorded);
-  }
-  return defaultCollapsedPhases(factory);
-}
-function resolveEscape(state) {
-  if (state.replayEventId !== null) {
-    const closingEvent = state.selection.kind === "event";
-    return {
-      nextState: {
-        ...state,
-        replayEventId: null,
-        selection: closingEvent ? { kind: "none" } : state.selection,
-        expandedLists: closingEvent ? state.expandedLists.filter((key) => !isInspectorExpandedKey(key)) : state.expandedLists
-      },
-      shouldCloseOverlay: false
-    };
-  }
-  if (state.selection.kind !== "none") {
-    return {
-      nextState: {
-        ...state,
-        selection: { kind: "none" },
-        stationExitStart: 0,
-        expandedLists: state.expandedLists.filter((key) => !isInspectorExpandedKey(key))
-      },
-      shouldCloseOverlay: false
-    };
-  }
-  if (state.focusedPhaseId !== null) {
-    return {
-      nextState: { ...state, focusedPhaseId: null },
-      shouldCloseOverlay: false
-    };
-  }
-  return {
-    nextState: state,
-    shouldCloseOverlay: true
-  };
 }
 
 // src/mods/spaces-plus/model/nav/reduce.ts
@@ -9992,7 +10361,7 @@ function renderAgentRow(props2) {
   );
 }
 function renderAgentsTab(props2) {
-  const { t, index, selection, nowMs, handlers, canvasWidth, canvasHeight } = props2;
+  const { t, index, selection, nowMs, handlers, canvasWidth } = props2;
   const focusedBodyId = props2.focusedBodyId ?? null;
   const scrollHandle = props2.scrollHandle ?? null;
   const layout = canvasWidth < AGENTS_COMPACT_BREAKPOINT_W2 ? "card" : "row";
@@ -10001,7 +10370,6 @@ function renderAgentsTab(props2) {
   const sorted = index.orderedBodies;
   const showContextCol = hasReportedContext(sorted);
   const counts = countAgentsSummary(sorted);
-  const listHeight = Math.max(200, canvasHeight - (compact ? 96 : 132));
   const summaryParts = formatAgentsSummary({
     ...counts,
     showContextCol,
@@ -10011,13 +10379,13 @@ function renderAgentsTab(props2) {
     div4().id("agents-summary-unseen").tooltip(AGENTS_UNSEEN_TOOLTIP).child(summaryParts.unseen)
   ).child(div4().child("·")).child(div4().child(summaryParts.trailing));
   return v_flex2().w_full().flex_1().min_h(0).px(24).py(20).gap(14).child(sectionEyebrow(t, "Agents", summaryRight)).child(
-    v_flex2().w_full().bg(t.panelDenseBg).border(1).border_color(t.hairline).when(
+    (sorted.length > 0 ? v_flex2().id("agents-table-card").w_full().flex_1().min_h(0).overflow_hidden() : v_flex2().id("agents-table-card").w_full()).bg(t.panelDenseBg).border(1).border_color(t.hairline).when(
       !compact,
       (el) => el.child(
         h_flex4().w_full().px(14).py(8).gap(12).text_size(11).font_semibold().text_color(t.textDim).child(div4().w(210).child("AGENT / ADDRESS")).child(div4().w(160).child("LOCATION")).child(div4().w(140).child("STATUS")).when(showContextCol, (hdr) => hdr.child(div4().w(130).child("CONTEXT"))).child(div4().flex_1().child("NOW"))
       ).child(hairlineH(t))
     ).child(
-      sorted.length > 0 ? v_flex2().relative().w_full().h(listHeight).child(
+      sorted.length > 0 ? v_flex2().id("agents-list-viewport").relative().w_full().flex_1().min_h(0).child(
         (() => {
           const list = v_virtual_list(
             "agents-list",
@@ -14340,10 +14708,9 @@ function renderUniverseCanvas(props2) {
 
 // src/mods/spaces-plus/main.ts
 var DOUBLE_CLICK_MS = 350;
-var FOCUS_KEY_CONTEXT = "SpacesPlus";
-var ACTION_FOCUS_NEXT = "spaces-plus:focus-next";
-var ACTION_FOCUS_PREV = "spaces-plus:focus-prev";
-var KEYS_BOUND_SESSION_KEY = "spaces-plus:keys-bound:v1";
+var FOCUS_WATCH_INTERVAL_MS = 100;
+var KEYS_BOUND_SESSION_KEY = "spaces-plus:keys-bound:v2";
+var KEYS_BOUND_SESSION_VALUE = "bound";
 var moduleKeysBound = false;
 function hostWindowBridge() {
   return globalThis.window;
@@ -14352,19 +14719,16 @@ function ensureScopedKeyBindings(cx) {
   if (moduleKeysBound) return;
   const win = hostWindowBridge();
   try {
-    if (win?.sessionStorage?.getItem?.(KEYS_BOUND_SESSION_KEY) === "1") {
+    if (win?.sessionStorage?.getItem?.(KEYS_BOUND_SESSION_KEY) === KEYS_BOUND_SESSION_VALUE) {
       moduleKeysBound = true;
       return;
     }
   } catch {
   }
-  cx.bind_keys([
-    { keystroke: "tab", action: ACTION_FOCUS_NEXT, context: FOCUS_KEY_CONTEXT },
-    { keystroke: "shift-tab", action: ACTION_FOCUS_PREV, context: FOCUS_KEY_CONTEXT }
-  ]);
+  cx.bind_keys(SCOPED_KEY_BINDINGS.map((binding) => ({ ...binding })));
   moduleKeysBound = true;
   try {
-    win?.sessionStorage?.setItem?.(KEYS_BOUND_SESSION_KEY, "1");
+    win?.sessionStorage?.setItem?.(KEYS_BOUND_SESSION_KEY, KEYS_BOUND_SESSION_VALUE);
   } catch {
   }
 }
@@ -14386,6 +14750,9 @@ var SpacesPlus = class extends View {
   focusHandle = null;
   modalFocusHandle = null;
   focusedInput = null;
+  lastRootFocused = false;
+  pointerFocused = false;
+  heldActivationKeys = /* @__PURE__ */ new Set();
   laneSearchInput = null;
   boardUrlInput = null;
   inspectorScrollHandle = null;
@@ -14393,6 +14760,7 @@ var SpacesPlus = class extends View {
   agentsScrollHandle = null;
   laneScrollHandle = null;
   clockTask = null;
+  focusWatchTask = null;
   syncingFilterInput = false;
   syncingBoardUrlInput = false;
   actionNotice = null;
@@ -14457,7 +14825,10 @@ var SpacesPlus = class extends View {
     const pos = { x: event.position.x, y: event.position.y };
     this.lastPointerDown = pos;
     this.suppressNextClick = false;
-    if (this.focus.visible) {
+    this.pointerFocused = true;
+    this.heldActivationKeys.clear();
+    const hidMark = this.focus.visible;
+    if (hidMark) {
       this.focus = { ...this.focus, visible: false, hintDismissedFor: null };
     }
     const matched = matchSamePositionDoubleClick(
@@ -14472,6 +14843,10 @@ var SpacesPlus = class extends View {
       this.suppressNextClick = true;
       cx.stop_propagation();
       this.zoomCapturedEntity(matched.kind, matched.targetId, cx);
+      return;
+    }
+    if (hidMark) {
+      cx.notify();
     }
   }
   handleEntityClick(kind, clickedId, clickCount, cx) {
@@ -14500,245 +14875,32 @@ var SpacesPlus = class extends View {
     }
     this.dispatch({ type: "select-body", bodyId: outcome.targetId }, cx);
   }
-  universeHandlers = {
-    onClickMachine: (machineId, clickCount, cx) => this.handleEntityClick("machine", machineId, clickCount, cx),
-    onZoomMachine: this.guardClick(
-      (machineId, cx) => this.dispatch({ type: "zoom-machine", machineId }, cx)
-    ),
-    onClickSystem: (systemId, clickCount, cx) => this.handleEntityClick("system", systemId, clickCount, cx),
-    onZoomSystem: this.guardClick(
-      (systemId, cx) => this.dispatch({ type: "zoom-system", systemId }, cx)
-    ),
-    onClickPlanet: (bodyId, clickCount, cx) => this.handleEntityClick("body", bodyId, clickCount, cx),
-    onSelectPlanet: this.guardClick(
-      (bodyId, cx) => this.dispatch({ type: "select-body", bodyId }, cx)
-    ),
-    onZoomPlanet: this.guardClick(
-      (bodyId, cx) => this.dispatch({ type: "zoom-body", bodyId }, cx)
-    ),
-    onSelectExchange: this.guardClick(
-      (exchangeId, cx) => this.dispatch({ type: "select-exchange", exchangeId }, cx)
-    ),
-    onSelectWorkstation: this.guardClick(
-      (workstationId, cx) => this.dispatch({ type: "select-workstation", workstationId }, cx)
-    ),
-    onJumpToIssue: this.guardClick(
-      (factoryId, cardKey, cx) => this.dispatch({ type: "jump-to-card", factoryId, cardKey }, cx)
-    ),
-    onToggleExpandedList: this.guardClick(
-      (key, cx) => this.dispatch({ type: "toggle-expanded-list", key }, cx)
-    )
-  };
-  factoryHandlers = {
-    onSelectStation: (factoryId, stationId, cx) => this.dispatch({ type: "select-station", factoryId, stationId }, cx),
-    onSelectUnclassified: (factoryId, cx) => this.dispatch({ type: "select-unclassified", factoryId }, cx),
-    onSelectIssue: (factoryId, cardId, fromStationId, cx, sourceScrollIndex) => this.dispatch(
-      {
-        type: "select-card",
-        factoryId,
-        cardId,
-        fromStationId,
-        ...sourceScrollIndex !== void 0 ? { sourceScrollIndex } : {}
-      },
-      cx
-    ),
-    onTogglePhase: (phaseId, cx) => {
-      const { snapshot, index } = this.currentData();
-      const fac = activeFactory(snapshot, index, cameraFields(this.nav.camera).factoryId);
-      if (fac === null) return;
-      this.dispatch({ type: "toggle-phase", factoryId: fac.id, phaseId }, cx);
-    },
-    onFocusPhase: (phaseId, cx) => {
-      const { snapshot, index } = this.currentData();
-      const fac = activeFactory(snapshot, index, cameraFields(this.nav.camera).factoryId);
-      if (fac === null) return;
-      this.dispatch({ type: "focus-phase", factoryId: fac.id, phaseId }, cx);
-    },
-    onSelectBranch: (branch, cx) => this.dispatch({ type: "select-factory-branch", branch }, cx),
-    onClearFamily: (cx) => this.dispatch({ type: "clear-family" }, cx),
-    onRefreshBoard: (cx) => this.factoryLoader.startRefresh(loaderHost(cx)),
-    onOpenBoardConfig: (cx) => {
-      this.factoryLoader.openConfig();
-      cx.notify();
-    },
-    onSelectConfigMachine: (machine, cx) => {
-      if (this.factoryLoader.setMachineDraft(machine)) {
-        cx.notify();
-      }
-    },
-    onSaveBoardConfig: (cx) => this.saveBoardConfiguration(cx),
-    onCancelBoardConfig: (cx) => {
-      if (!this.factoryLoader.cancelConfig()) return;
-      this.boardUrlInput?.blur();
-      this.focusHandle?.focus();
-      cx.notify();
-    }
-  };
-  shellHandlers = {
-    onSelectTab: (tab, cx) => this.activateFocusTarget({ kind: "tab", tab }, "pointer", cx, {
-      stopId: "shell:tabs",
-      memberId: `nav-${tab}`
-    }),
-    onSelectScan: (scan, cx) => this.activateFocusTarget({ kind: "scan", scan }, "pointer", cx, {
-      stopId: "shell:scans",
-      memberId: `scan-${scan}`
-    }),
-    onBack: (cx) => this.activateFocusTarget({ kind: "back" }, "pointer", cx, {
-      stopId: "shell:back-crumbs",
-      memberId: "top-back"
-    }),
-    onCrumbUniverse: (cx) => this.activateFocusTarget({ kind: "crumb-all" }, "pointer", cx, {
-      stopId: "shell:back-crumbs",
-      memberId: "crumb-universe"
-    }),
-    onCrumbMachine: (machineId, cx) => this.activateFocusTarget({ kind: "crumb-machine", machineId }, "pointer", cx, {
-      stopId: "shell:back-crumbs",
-      memberId: "crumb-machine"
-    }),
-    onCrumbSystem: (systemId, cx) => this.activateFocusTarget({ kind: "crumb-system", systemId }, "pointer", cx, {
-      stopId: "shell:back-crumbs",
-      memberId: "crumb-system"
-    }),
-    onOpenNeedsYou: (cx) => this.activateFocusTarget({ kind: "needs-you" }, "pointer", cx, {
-      stopId: "shell:needs-you",
-      memberId: "top-needs-you"
-    }),
-    onOpenFactoryDecisions: (cx) => this.activateFocusTarget({ kind: "decisions" }, "pointer", cx, {
-      stopId: "shell:decisions",
-      memberId: "top-factory-decisions"
-    }),
-    onToggleDemo: (cx) => this.activateFocusTarget({ kind: "toggle-demo" }, "pointer", cx, {
-      stopId: "shell:mode",
-      memberId: "top-demo-toggle"
-    }),
-    onCloseOverlay: (cx) => this.activateFocusTarget({ kind: "close-overlay" }, "pointer", cx, {
-      stopId: "shell:close-overlay",
-      memberId: "top-close-overlay"
-    }),
-    onPeerPrev: (cx) => this.activateFocusTarget({ kind: "peer-step", delta: -1 }, "pointer", cx, {
-      stopId: "shell:rail-actions",
-      memberId: "rail-peer-prev"
-    }),
-    onPeerNext: (cx) => this.activateFocusTarget({ kind: "peer-step", delta: 1 }, "pointer", cx, {
-      stopId: "shell:rail-actions",
-      memberId: "rail-peer-next"
-    }),
-    onSelectFactory: (factoryId, cx) => this.activateFocusTarget({ kind: "select-factory", factoryId }, "pointer", cx, {
-      stopId: "shell:rail-actions",
-      memberId: `rail-fac-${factoryId}`
-    }),
-    onSelectReplayEvent: (eventId, cx) => this.activateFocusTarget({ kind: "replay-event", eventId }, "pointer", cx, {
-      stopId: "shell:footer-events",
-      memberId: `tl-pip-${eventId}`
-    }),
-    onReturnToLive: (cx) => this.activateFocusTarget({ kind: "return-to-live" }, "pointer", cx, {
-      stopId: "shell:return-to-live",
-      memberId: "return-to-live"
-    }),
-    onToggleReducedMotion: (cx) => this.activateFocusTarget({ kind: "motion" }, "pointer", cx, {
-      stopId: "shell:motion",
-      memberId: "toggle-reduced-motion"
-    })
-  };
-  inspectorHandlers = {
-    onCloseInspector: this.guardClick(
-      (cx) => this.dispatch({ type: "close-inspector" }, cx)
-    ),
-    onZoomMachine: this.universeHandlers.onZoomMachine,
-    onZoomSystem: this.universeHandlers.onZoomSystem,
-    onZoomPlanet: this.guardClick((bodyId, cx) => {
-      if (this.nav.selection.kind === "attention") {
-        const { snapshot } = this.currentData();
-        const addresses = snapshot.attentionQueue.map((item) => item.address);
-        const clickedAddress = snapshot.attentionQueue.find((item) => item.bodyId === bodyId)?.address ?? null;
-        const expanded = this.nav.expandedLists.includes("attention");
-        const visibleCount = expanded ? addresses.length : Math.min(addresses.length, MAX_ATTENTION_ITEMS);
-        const handle = this.inspectorScrollHandle;
-        const scroll = handle !== null ? {
-          offsetY: handle.offset().y,
-          contentHeight: handle.content_size().height,
-          viewportHeight: handle.viewport_size().height
-        } : null;
-        const attentionScrollAnchor = captureAttentionScrollAnchor(
-          addresses,
-          clickedAddress,
-          scroll,
-          visibleCount,
-          expanded
-        );
-        this.dispatch({ type: "zoom-body", bodyId, attentionScrollAnchor }, cx);
-        return;
-      }
-      this.dispatch({ type: "zoom-body", bodyId }, cx);
-    }),
-    onSelectPlanet: this.universeHandlers.onSelectPlanet,
-    onSelectExchange: this.universeHandlers.onSelectExchange,
-    onSelectWorkstation: this.universeHandlers.onSelectWorkstation,
-    onSelectIssue: this.guardClick(
-      (factoryId, cardId, fromStationId, cx, sourceScrollIndex) => this.factoryHandlers.onSelectIssue(factoryId, cardId, fromStationId, cx, sourceScrollIndex)
-    ),
-    onFollowStationExit: this.guardClick(
-      (factoryId, stationId, cx) => this.dispatch({ type: "follow-station-exit", factoryId, stationId }, cx)
-    ),
-    onStepStationExits: (direction, step, visibleCount, totalExits, cx) => {
-      this.dispatch({ type: "step-station-exits", direction, step, visibleCount, totalExits }, cx);
-    },
-    onBackToStation: this.guardClick(
-      (factoryId, stationId, anchorCardId, cx) => this.dispatch({ type: "back-to-station", factoryId, stationId, anchorCardId }, cx)
-    ),
-    onJumpToIssue: this.universeHandlers.onJumpToIssue,
-    onShowFamily: this.guardClick(
-      (familyKey, cx) => this.dispatch({ type: "toggle-family", familyKey }, cx)
-    ),
-    onPeekAgent: this.guardClick((body, cx) => {
-      if (!bodyActions(body, this.currentMode(), this.isReplaying()).peek.available) return;
-      this.recordCommandResult("Peek", peekTerminal(body, this.modProps.overlay), cx);
-    }),
-    onAssistAgent: this.guardClick((body, cx) => {
-      if (!bodyActions(body, this.currentMode(), this.isReplaying()).assist.available) return;
-      this.recordCommandResult(
-        "Assist",
-        assistTerminal(body, this.modProps.overlay, this.measuredViewport),
-        cx
-      );
-    }),
-    onFocusAgent: this.guardClick((body, cx) => {
-      if (!bodyActions(body, this.currentMode(), this.isReplaying()).focus.available) return;
-      this.recordCommandResult("Focus", focusTerminal(body, this.modProps.overlay), cx);
-    }),
-    onTogglePinAgent: this.guardClick((body, cx) => {
-      if (!bodyActions(body, this.currentMode(), this.isReplaying()).pin.availability.available) {
-        return;
-      }
-      const result = pinTerminal(body);
-      if (result.error !== null) {
-        this.recordCommandResult("Pin", result, cx);
-      } else {
-        this.actionNotice = null;
-        cx.notify();
-      }
-    }),
-    onOpenExternalUrl: this.guardClick((url, cx) => {
-      if (!externalUrlAction(url, this.currentMode(), this.isReplaying()).available) return;
-      this.recordCommandResult("Open link", openExternalUrl(url, cx), cx);
-    }),
-    onToggleExpandedList: this.guardClick(
-      (key, cx) => this.dispatch({ type: "toggle-expanded-list", key }, cx)
-    )
-  };
-  secondaryHandlers = {
-    onClickAgentRow: (bodyId, cx) => {
+  handlers = createSurfaceHandlers({
+    guardClick: (fn) => this.guardClick(fn),
+    dispatch: (action, cx) => this.dispatch(action, cx),
+    handleEntityClick: (kind, clickedId, clickCount, cx) => this.handleEntityClick(kind, clickedId, clickCount, cx),
+    activateFocusTarget: (target, source, cx, pointerAdopt) => this.activateFocusTarget(target, source, cx, pointerAdopt),
+    adoptPointerFocus: (stopId, memberId) => {
       const path = this.buildCurrentFocusPath();
-      this.focus = reduceFocus(
-        this.focus,
-        { type: "pointer-adopt", stopId: "canvas:agents-roster", memberId: bodyId },
-        path
-      ).state;
-      this.handleEntityClick("body", bodyId, 1, cx);
+      this.focus = reduceFocus(this.focus, { type: "pointer-adopt", stopId, memberId }, path).state;
     },
-    onSelectEvent: (eventId, cx) => this.dispatch({ type: "select-event", eventId }, cx),
-    onFilterEventKind: (kind, cx) => this.dispatch({ type: "filter-event-kind", kind }, cx)
-  };
+    currentData: () => this.currentData(),
+    currentMode: () => this.currentMode(),
+    isReplaying: () => this.isReplaying(),
+    getNav: () => this.nav,
+    getOverlayId: () => this.modProps.overlay,
+    getMeasuredViewport: () => this.measuredViewport,
+    getInspectorScrollHandle: () => this.inspectorScrollHandle,
+    recordCommandResult: (actionLabel, result, cx) => this.recordCommandResult(actionLabel, result, cx),
+    clearActionNotice: (cx) => {
+      this.actionNotice = null;
+      cx.notify();
+    },
+    getFactoryLoader: () => this.factoryLoader,
+    loaderHost: (cx) => loaderHost(cx),
+    saveBoardConfiguration: (cx) => this.saveBoardConfiguration(cx),
+    cancelBoardConfiguration: (cx) => this.cancelBoardConfiguration(cx)
+  });
   init(_props, cx) {
     this.modProps = readModProps();
     this.nav = createInitialNavState(this.modProps);
@@ -14748,12 +14910,15 @@ var SpacesPlus = class extends View {
     });
     this.focusHandle = cx.focus_handle();
     this.modalFocusHandle = cx.focus_handle();
+    this.heldActivationKeys.clear();
+    this.pointerFocused = false;
     if (!isChecking()) {
       ensureScopedKeyBindings(cx);
       if (this.modProps.overlay !== null) {
         this.focusHandle.focus();
       }
     }
+    this.lastRootFocused = this.ownsKeyboardFocus();
     this.inspectorScrollHandle = ScrollHandle.new();
     this.factoryScrollHandle = ScrollHandle.new();
     this.agentsScrollHandle = VirtualListScrollHandle.new();
@@ -14761,9 +14926,11 @@ var SpacesPlus = class extends View {
     this.laneSearchInput = InputState.new({ placeholder: "Filter cards by #, title, or wait..." });
     this.laneSearchInput.on("focus", () => {
       this.focusedInput = "lane-search";
+      this.heldActivationKeys.clear();
     });
     this.laneSearchInput.on("blur", () => {
       if (this.focusedInput === "lane-search") this.focusedInput = null;
+      this.heldActivationKeys.clear();
     });
     this.laneSearchInput.on("change", (_e, innerCx) => {
       if (this.syncingFilterInput) return;
@@ -14775,9 +14942,11 @@ var SpacesPlus = class extends View {
     });
     this.boardUrlInput.on("focus", () => {
       this.focusedInput = "board-url";
+      this.heldActivationKeys.clear();
     });
     this.boardUrlInput.on("blur", () => {
       if (this.focusedInput === "board-url") this.focusedInput = null;
+      this.heldActivationKeys.clear();
     });
     this.boardUrlInput.on("change", (_e, innerCx) => {
       if (this.syncingBoardUrlInput) return;
@@ -14798,6 +14967,10 @@ var SpacesPlus = class extends View {
           tickCx.notify();
         }
       });
+      this.focusWatchTask = cx.timer.every(FOCUS_WATCH_INTERVAL_MS, (tickCx) => {
+        if (!isWindowVisible()) return;
+        this.syncFocusOwnership(tickCx);
+      });
     }
   }
   close(_cx) {
@@ -14805,7 +14978,14 @@ var SpacesPlus = class extends View {
       this.clockTask.cancel();
       this.clockTask = null;
     }
+    if (this.focusWatchTask !== null) {
+      this.focusWatchTask.cancel();
+      this.focusWatchTask = null;
+    }
     this.factoryLoader.close();
+    this.heldActivationKeys.clear();
+    this.lastRootFocused = false;
+    this.pointerFocused = false;
     this.focusHandle?.release();
     this.focusHandle = null;
     this.modalFocusHandle?.release();
@@ -14836,6 +15016,12 @@ var SpacesPlus = class extends View {
     if (!this.factoryLoader.saveConfig(loaderHost(cx))) return;
     this.boardUrlInput?.blur();
     this.focusHandle?.focus();
+  }
+  cancelBoardConfiguration(cx) {
+    if (!this.factoryLoader.cancelConfig()) return;
+    this.boardUrlInput?.blur();
+    this.focusHandle?.focus();
+    cx.notify();
   }
   currentData() {
     if (this.nav.demoMode) {
@@ -14953,6 +15139,44 @@ var SpacesPlus = class extends View {
   ownsKeyboardFocus() {
     return this.focusedInput !== null || this.focusHandle?.is_focused() === true || this.modalFocusHandle?.is_focused() === true;
   }
+  /**
+   * Detects focus gain and focus loss on the root handle (W3) since `gpui-kit`
+   * declares no `on_focus`/`on_blur` listener on `FocusHandle` or `View`.
+   * - On loss: clears held-key gate (W2) and hides mark/hint while retaining active IDs.
+   * - On keyboard gain (not preceded by mouse-down): enters keyboard mode on the active tab or retained ID.
+   */
+  syncFocusOwnership(cx) {
+    const rootFocused = this.ownsKeyboardFocus();
+    if (rootFocused === this.lastRootFocused) return false;
+    this.lastRootFocused = rootFocused;
+    if (!rootFocused) {
+      this.pointerFocused = false;
+      this.heldActivationKeys.clear();
+      if (this.focus.visible) {
+        this.focus = { ...this.focus, visible: false, hintDismissedFor: null };
+        cx.notify();
+        return true;
+      }
+      return false;
+    }
+    if (this.pointerFocused) {
+      this.pointerFocused = false;
+      return false;
+    }
+    if (!this.focus.visible) {
+      const path = this.buildCurrentFocusPath();
+      const { state, effect } = reduceFocus(
+        this.focus,
+        { type: "enter-keyboard", defaultTab: cameraFields(this.nav.camera).tab },
+        path
+      );
+      this.focus = state;
+      this.applyFocusEffect(effect, cx);
+      cx.notify();
+      return true;
+    }
+    return false;
+  }
   buildCurrentFocusPath() {
     const loader = this.factoryLoader.snapshot();
     const { snapshot, index } = this.currentData();
@@ -14992,6 +15216,8 @@ var SpacesPlus = class extends View {
       return;
     }
     if (effect.kind === "leave-host") {
+      this.heldActivationKeys.clear();
+      this.pointerFocused = false;
       const win = hostWindowBridge();
       if (effect.direction === "next") {
         win?.focus_next?.();
@@ -15037,8 +15263,74 @@ var SpacesPlus = class extends View {
       }
     }
   }
+  performFocusAction(action, path, cx) {
+    const prevFocus = this.focus;
+    const { state, effect } = reduceFocus(prevFocus, action, path);
+    this.focus = state;
+    if (effect.kind !== "none") {
+      this.applyFocusEffect(effect, cx);
+      cx.stop_propagation();
+      if (effect.kind !== "activate" || state !== prevFocus) {
+        cx.notify();
+      }
+      return;
+    }
+    if (action.type !== "activate" || state !== prevFocus) {
+      cx.stop_propagation();
+      cx.notify();
+    }
+  }
+  performEscape(textFieldFocused, cx) {
+    const path = textFieldFocused ? null : this.buildCurrentFocusPath();
+    const loader = this.factoryLoader.snapshot();
+    const step = resolveEscapeLadder({
+      textFieldFocused,
+      hasVisibleHint: path !== null && resolveVisibleFocusHint(this.focus, path) !== null,
+      canCancelBoardConfig: loader.editingConfig && loader.boardConfig !== null,
+      isOverlay: this.modProps.overlay !== null,
+      nav: this.nav
+    });
+    switch (step.kind) {
+      case "none":
+        return;
+      case "blur-input":
+        this.laneSearchInput?.blur();
+        this.boardUrlInput?.blur();
+        this.focusedInput = null;
+        this.activeFocusHandle()?.focus();
+        cx.stop_propagation();
+        cx.notify();
+        return;
+      case "dismiss-hint":
+        if (path !== null) {
+          this.focus = reduceFocus(this.focus, { type: "escape-hint" }, path).state;
+        }
+        cx.stop_propagation();
+        cx.notify();
+        return;
+      case "cancel-board-config":
+        if (this.factoryLoader.cancelConfig()) {
+          this.focus = reconcileFocus(this.focus, this.buildCurrentFocusPath());
+          cx.stop_propagation();
+          cx.notify();
+        }
+        return;
+      case "nav-escape":
+        this.nav = step.nextState;
+        this.focus = reconcileFocus(this.focus, this.buildCurrentFocusPath());
+        cx.stop_propagation();
+        cx.notify();
+        return;
+      case "close-overlay":
+        cx.stop_propagation();
+        closeModOverlay(this.modProps.overlay);
+        return;
+    }
+  }
   handleTabAction(direction, cx) {
     if (!this.ownsKeyboardFocus()) return;
+    this.lastRootFocused = true;
+    this.pointerFocused = false;
     this.suppressNextClick = false;
     if (this.focusedInput !== null) {
       this.laneSearchInput?.blur();
@@ -15046,150 +15338,61 @@ var SpacesPlus = class extends View {
       this.focusedInput = null;
       this.activeFocusHandle()?.focus();
     }
-    const path = this.buildCurrentFocusPath();
-    const action = this.focus.activeStopId === null ? { type: "enter-keyboard", defaultTab: cameraFields(this.nav.camera).tab } : { type: direction === "next" ? "tab-next" : "tab-prev" };
-    const { state, effect } = reduceFocus(this.focus, action, path);
-    this.focus = state;
-    this.applyFocusEffect(effect, cx);
-    cx.stop_propagation();
-    cx.notify();
+    const defaultTab = cameraFields(this.nav.camera).tab;
+    this.performFocusAction(
+      { type: direction === "next" ? "tab-next" : "tab-prev", defaultTab },
+      this.buildCurrentFocusPath(),
+      cx
+    );
+  }
+  handleEscapeAction(cx) {
+    if (!this.ownsKeyboardFocus()) return;
+    this.suppressNextClick = false;
+    this.performEscape(this.isTextFieldFocused(), cx);
+  }
+  handleKeyUp(event) {
+    const token = activationKeyToken(event.key);
+    if (token !== null) {
+      this.heldActivationKeys.delete(token);
+    }
   }
   handleKeyDown(event, cx) {
     this.suppressNextClick = false;
-    if (this.isTextFieldFocused()) {
-      if (event.key === "escape") {
-        this.laneSearchInput?.blur();
-        this.boardUrlInput?.blur();
-        this.focusedInput = null;
-        this.activeFocusHandle()?.focus();
-        cx.stop_propagation();
-        cx.notify();
-      }
-      return;
+    const textFieldFocused = this.isTextFieldFocused();
+    if (!textFieldFocused) {
+      this.lastRootFocused = true;
+      this.pointerFocused = false;
     }
-    const path = this.buildCurrentFocusPath();
-    if (event.key === "escape") {
-      if (resolveVisibleFocusHint(this.focus, path) !== null) {
-        this.focus = reduceFocus(this.focus, { type: "escape-hint" }, path).state;
-        cx.stop_propagation();
-        cx.notify();
+    const intent = keyToIntent(event.key, event.is_held === true, {
+      textFieldFocused,
+      canGoBack: canNavigateBack(this.nav),
+      activeTab: cameraFields(this.nav.camera).tab,
+      heldActivationKeys: this.heldActivationKeys
+    });
+    switch (intent.kind) {
+      case "none":
         return;
-      }
-      if (this.factoryLoader.snapshot().editingConfig && this.factoryLoader.cancelConfig()) {
+      case "consume":
+        cx.stop_propagation();
+        return;
+      case "escape-ladder":
+        this.performEscape(textFieldFocused, cx);
+        return;
+      case "focus-action":
+        if (intent.activationKey !== void 0) {
+          this.heldActivationKeys.add(intent.activationKey);
+        }
+        this.performFocusAction(intent.action, this.buildCurrentFocusPath(), cx);
+        return;
+      case "back":
+        this.dispatch({ type: "back" }, cx);
         this.focus = reconcileFocus(this.focus, this.buildCurrentFocusPath());
         cx.stop_propagation();
-        cx.notify();
         return;
-      }
-      const { nextState, shouldCloseOverlay } = resolveEscape(this.nav);
-      if (nextState !== this.nav) {
-        this.nav = nextState;
-        this.focus = reconcileFocus(this.focus, this.buildCurrentFocusPath());
-        cx.stop_propagation();
-        cx.notify();
-      } else if (shouldCloseOverlay) {
-        cx.stop_propagation();
-        closeModOverlay(this.modProps.overlay);
-      }
-      return;
-    }
-    const arrowDir = event.key === "up" || event.key === "arrowup" ? "up" : event.key === "down" || event.key === "arrowdown" ? "down" : event.key === "left" || event.key === "arrowleft" ? "left" : event.key === "right" || event.key === "arrowright" ? "right" : null;
-    if (arrowDir !== null) {
-      let state = this.focus;
-      if (state.activeStopId === null) {
-        state = reduceFocus(
-          state,
-          { type: "enter-keyboard", defaultTab: cameraFields(this.nav.camera).tab },
-          path
-        ).state;
-      }
-      const res = reduceFocus(state, { type: "arrow", direction: arrowDir }, path);
-      this.focus = res.state;
-      this.applyFocusEffect(res.effect, cx);
-      cx.stop_propagation();
-      cx.notify();
-      return;
-    }
-    if (event.key === "home" || event.key === "end") {
-      let state = this.focus;
-      if (state.activeStopId === null) {
-        state = reduceFocus(
-          state,
-          { type: "enter-keyboard", defaultTab: cameraFields(this.nav.camera).tab },
-          path
-        ).state;
-      }
-      const res = reduceFocus(state, { type: event.key }, path);
-      this.focus = res.state;
-      this.applyFocusEffect(res.effect, cx);
-      cx.stop_propagation();
-      cx.notify();
-      return;
-    }
-    if (event.key === "pageup" || event.key === "pagedown") {
-      let state = this.focus;
-      if (state.activeStopId === null) {
-        state = reduceFocus(
-          state,
-          { type: "enter-keyboard", defaultTab: cameraFields(this.nav.camera).tab },
-          path
-        ).state;
-      }
-      const res = reduceFocus(
-        state,
-        { type: "page", direction: event.key === "pageup" ? "up" : "down" },
-        path
-      );
-      this.focus = res.state;
-      this.applyFocusEffect(res.effect, cx);
-      cx.stop_propagation();
-      cx.notify();
-      return;
-    }
-    if (event.key === "enter" || event.key === "space" || event.key === " ") {
-      if (event.is_held === true) {
+      case "shortcut":
+        this.activateFocusTarget(intent.target, "keyboard", cx);
         cx.stop_propagation();
         return;
-      }
-      const prevFocus = this.focus;
-      const res = reduceFocus(prevFocus, { type: "activate", isHeld: false }, path);
-      this.focus = res.state;
-      if (res.effect.kind !== "none") {
-        this.applyFocusEffect(res.effect, cx);
-        cx.stop_propagation();
-      } else if (res.state !== prevFocus) {
-        cx.stop_propagation();
-        cx.notify();
-      }
-      return;
-    }
-    if (event.key === "backspace" && canNavigateBack(this.nav)) {
-      this.dispatch({ type: "back" }, cx);
-      this.focus = reconcileFocus(this.focus, this.buildCurrentFocusPath());
-      cx.stop_propagation();
-      return;
-    }
-    if (event.key === "1") {
-      this.activateFocusTarget({ kind: "tab", tab: "universe" }, "keyboard", cx);
-      cx.stop_propagation();
-    } else if (event.key === "2") {
-      this.activateFocusTarget({ kind: "tab", tab: "factories" }, "keyboard", cx);
-      cx.stop_propagation();
-    } else if (event.key === "3") {
-      this.activateFocusTarget({ kind: "tab", tab: "agents" }, "keyboard", cx);
-      cx.stop_propagation();
-    } else if (event.key === "4") {
-      this.activateFocusTarget({ kind: "tab", tab: "events" }, "keyboard", cx);
-      cx.stop_propagation();
-    } else if (event.key === "m") {
-      this.activateFocusTarget({ kind: "motion" }, "keyboard", cx);
-      cx.stop_propagation();
-    } else if (event.key === "[") {
-      this.activateFocusTarget({ kind: "peer-step", delta: -1 }, "keyboard", cx);
-      cx.stop_propagation();
-    } else if (event.key === "]") {
-      this.activateFocusTarget({ kind: "peer-step", delta: 1 }, "keyboard", cx);
-      cx.stop_propagation();
     }
   }
   handleResize(rawW, rawH, cx) {
@@ -15256,6 +15459,25 @@ var SpacesPlus = class extends View {
       canvasWidth,
       canvasHeight
     });
+    const rootFocused = this.ownsKeyboardFocus();
+    if (rootFocused !== this.lastRootFocused) {
+      this.lastRootFocused = rootFocused;
+      if (!rootFocused) {
+        this.pointerFocused = false;
+        this.heldActivationKeys.clear();
+        if (this.focus.visible) {
+          this.focus = { ...this.focus, visible: false, hintDismissedFor: null };
+        }
+      } else if (this.pointerFocused) {
+        this.pointerFocused = false;
+      } else if (!this.focus.visible) {
+        this.focus = reduceFocus(
+          this.focus,
+          { type: "enter-keyboard", defaultTab: cam.tab },
+          focusPath
+        ).state;
+      }
+    }
     this.focus = reconcileFocus(this.focus, focusPath);
     const focusedMemberId = this.focus.visible ? this.focus.activeMemberId : null;
     const focusedAgentId = this.focus.visible && this.focus.activeStopId === "canvas:agents-roster" ? this.focus.activeMemberId : null;
@@ -15281,7 +15503,7 @@ var SpacesPlus = class extends View {
       modePresentation,
       focusedMemberId,
       nowMs: this.nowMs,
-      handlers: this.shellHandlers
+      handlers: this.handlers.shell
     };
     const isZoomedPlanet = cam.scale === "planet" && this.nav.selection.kind === "body" && this.nav.selection.bodyId === cam.planetId;
     const factoryLoadState = this.nav.demoMode ? currentFactory !== null ? {
@@ -15311,7 +15533,7 @@ var SpacesPlus = class extends View {
       reducedMotion: this.nav.reducedMotion,
       preferDirectoriesWhenEmpty: modePresentation.preferDirectoriesWhenEmpty,
       nowMs: this.nowMs,
-      handlers: this.universeHandlers
+      handlers: this.handlers.universe
     }) : cam.tab === "factories" ? renderFactoryCanvas({
       t,
       loadState: factoryLoadState,
@@ -15338,7 +15560,7 @@ var SpacesPlus = class extends View {
       canvasHeight,
       scrollHandle: this.factoryScrollHandle,
       nowMs: this.nowMs,
-      handlers: this.factoryHandlers
+      handlers: this.handlers.factory
     }) : cam.tab === "agents" ? renderAgentsTab({
       t,
       index,
@@ -15346,7 +15568,7 @@ var SpacesPlus = class extends View {
       focusedBodyId: focusedAgentId,
       scrollHandle: this.agentsScrollHandle,
       nowMs: this.nowMs,
-      handlers: this.secondaryHandlers,
+      handlers: this.handlers.secondary,
       canvasWidth,
       canvasHeight
     }) : renderEventsTab({
@@ -15356,7 +15578,7 @@ var SpacesPlus = class extends View {
       filterKind: this.nav.eventFilter,
       presentation: eventsPresentation,
       nowMs: this.nowMs,
-      handlers: this.secondaryHandlers,
+      handlers: this.handlers.secondary,
       canvasWidth,
       canvasHeight
     });
@@ -15380,7 +15602,7 @@ var SpacesPlus = class extends View {
       laneScrollHandle: this.laneScrollHandle,
       familyKey: this.nav.familyKey,
       family: inspectorFamily,
-      handlers: this.inspectorHandlers
+      handlers: this.handlers.inspector
     }) : null;
     return workspaceLayout({
       t,
@@ -15407,7 +15629,7 @@ var SpacesPlus = class extends View {
     }).id("spaces-plus-root").key_context(FOCUS_KEY_CONTEXT).tab_index(0).when(
       this.focusHandle !== null,
       (el) => this.focusHandle ? el.track_focus(this.focusHandle) : el
-    ).on_action(ACTION_FOCUS_NEXT, (_e, cx) => this.handleTabAction("next", cx)).on_action(ACTION_FOCUS_PREV, (_e, cx) => this.handleTabAction("prev", cx)).on_mouse_down("left", (e, cx) => this.handleRootMouseDown(e, cx)).on_key_down((e, cx) => this.handleKeyDown(e, cx)).on_size_change((size, cx) => this.handleResize(size.width, size.height, cx));
+    ).on_action(ACTION_FOCUS_NEXT, (_e, cx) => this.handleTabAction("next", cx)).on_action(ACTION_FOCUS_PREV, (_e, cx) => this.handleTabAction("prev", cx)).on_action(ACTION_ESCAPE, (_e, cx) => this.handleEscapeAction(cx)).on_mouse_down("left", (e, cx) => this.handleRootMouseDown(e, cx)).on_key_down((e, cx) => this.handleKeyDown(e, cx)).on_key_up((e) => this.handleKeyUp(e)).on_size_change((size, cx) => this.handleResize(size.width, size.height, cx));
   }
 };
 export {

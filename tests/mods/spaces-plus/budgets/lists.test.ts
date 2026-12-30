@@ -22,7 +22,7 @@ const LIST_BUDGETS: readonly BudgetRow[] = [
     scene: '48 synthetic bodies (30 blocked, 18 working, 3 pinned), virtualized 760px + 2 overscan',
     measuredElements: 345,
     ceilingElements: 374,
-    measuredHostCalls: 2011,
+    measuredHostCalls: 2017,
     ceilingHostCalls: 2197,
     virtualViewport: LIST_VIEWPORT,
     render: () =>
@@ -41,7 +41,7 @@ const LIST_BUDGETS: readonly BudgetRow[] = [
     scene: '48 synthetic bodies at compact 760px width, virtualized 760px + 2 overscan',
     measuredElements: 126,
     ceilingElements: 134,
-    measuredHostCalls: 867,
+    measuredHostCalls: 873,
     ceilingHostCalls: 939,
     virtualViewport: LIST_VIEWPORT,
     render: () =>

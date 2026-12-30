@@ -96,12 +96,16 @@ export interface FocusState {
 
 export type FocusAction =
   | { readonly type: 'enter-keyboard'; readonly defaultTab: TopTab }
-  | { readonly type: 'tab-next' }
-  | { readonly type: 'tab-prev' }
-  | { readonly type: 'arrow'; readonly direction: 'up' | 'down' | 'left' | 'right' }
-  | { readonly type: 'home' }
-  | { readonly type: 'end' }
-  | { readonly type: 'page'; readonly direction: 'up' | 'down' }
+  | { readonly type: 'tab-next'; readonly defaultTab?: TopTab }
+  | { readonly type: 'tab-prev'; readonly defaultTab?: TopTab }
+  | {
+      readonly type: 'arrow';
+      readonly direction: 'up' | 'down' | 'left' | 'right';
+      readonly defaultTab?: TopTab;
+    }
+  | { readonly type: 'home'; readonly defaultTab?: TopTab }
+  | { readonly type: 'end'; readonly defaultTab?: TopTab }
+  | { readonly type: 'page'; readonly direction: 'up' | 'down'; readonly defaultTab?: TopTab }
   | { readonly type: 'activate'; readonly isHeld: boolean }
   | { readonly type: 'escape-hint' }
   | {

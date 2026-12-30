@@ -27,7 +27,8 @@ export function buildAgentsRosterStop(
 
   const compact = canvasWidth < AGENTS_COMPACT_BREAKPOINT_W;
   const rowHeight = compact ? AGENT_ROW_H_CARD : AGENT_ROW_H_WIDE;
-  const listHeight = Math.max(200, canvasHeight - (compact ? 96 : 132));
+  // Reserve headroom for the focus hint strip so PageUp / PageDown never skip past visible rows.
+  const listHeight = Math.max(160, canvasHeight - (compact ? 116 : 152));
   const pageSize = Math.max(1, Math.floor(listHeight / rowHeight));
 
   const members: FocusMember[] = sorted.map((body, idx) => {

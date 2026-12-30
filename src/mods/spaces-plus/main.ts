@@ -9,6 +9,7 @@ import type {
   Task,
 } from 'gpui-kit';
 import { image, View } from 'gpui-kit';
+import { createSurfaceHandlers } from './handlers.ts';
 import {
   formatCacheNotice,
   formatConfigSaveNotice,
@@ -19,15 +20,7 @@ import {
   saveBoardConfig,
   saveCachedFactory,
 } from './io/cache.ts';
-import {
-  assistTerminal,
-  closeModOverlay,
-  focusTerminal,
-  formatCommandErrorNotice,
-  openExternalUrl,
-  peekTerminal,
-  pinTerminal,
-} from './io/commands.ts';
+import { closeModOverlay, formatCommandErrorNotice } from './io/commands.ts';
 import type { FactoryLoaderHost } from './io/factory-loader.ts';
 import { FactoryLoader } from './io/factory-loader.ts';
 import { fetchBoardPages } from './io/github.ts';
@@ -38,12 +31,22 @@ import { attentionAssistAction, bodyActions, externalUrlAction } from './model/a
 import { ART } from './model/assets.ts';
 import { BURNDOWN_BLUEPRINT } from './model/blueprint.data.ts';
 import { buildDemoSnapshot } from './model/demo.ts';
-import type { StationExitStepKind } from './model/factory/layout.ts';
 import type { FactoryLoadState } from './model/factory/load.ts';
 import { buildFactorySnapshot } from './model/factory/snapshot.ts';
 import { findLaneAnchorIndex } from './model/factory/station.ts';
 import type { FamilySummary } from './model/family.ts';
 import { computeFamily } from './model/family.ts';
+import type { ActivationKeyToken } from './model/focus/keys.ts';
+import {
+  ACTION_ESCAPE,
+  ACTION_FOCUS_NEXT,
+  ACTION_FOCUS_PREV,
+  activationKeyToken,
+  FOCUS_KEY_CONTEXT,
+  keyToIntent,
+  resolveEscapeLadder,
+  SCOPED_KEY_BINDINGS,
+} from './model/focus/keys.ts';
 import { buildFocusPath, focusTargetToNavAction } from './model/focus/path.ts';
 import {
   createInitialFocusState,
@@ -52,6 +55,7 @@ import {
   resolveVisibleFocusHint,
 } from './model/focus/reduce.ts';
 import type {
+  FocusAction,
   FocusEffect,
   FocusMemberId,
   FocusPath,
@@ -74,26 +78,14 @@ import type { NavAction, NavState } from './model/nav/state.ts';
 import {
   cameraFields,
   canNavigateBack,
-  captureAttentionScrollAnchor,
   collapsedPhasesFor,
   createInitialNavState,
-  MAX_ATTENTION_ITEMS,
-  resolveEscape,
   selectionSubjectKey,
 } from './model/nav/state.ts';
 import { activeFactory } from './model/select/selection.ts';
 import type { SnapshotIndex } from './model/select/snapshot-index.ts';
 import { indexSnapshot } from './model/select/snapshot-index.ts';
-import type {
-  Body,
-  EventFilter,
-  Factory,
-  FactoryColumn,
-  LiveInput,
-  ScanMode,
-  SpacesPlusSnapshot,
-  TopTab,
-} from './model/types.ts';
+import type { Body, Factory, LiveInput, SpacesPlusSnapshot } from './model/types.ts';
 import { renderAgentsTab } from './ui/agents.ts';
 import { renderEventsTab } from './ui/events.ts';
 import { renderFactoryCanvas } from './ui/factory/index.ts';
@@ -108,10 +100,9 @@ import { uiTokens } from './ui/theme.ts';
 import { renderUniverseCanvas } from './ui/universe/index.ts';
 
 const DOUBLE_CLICK_MS = 350;
-const FOCUS_KEY_CONTEXT = 'SpacesPlus';
-const ACTION_FOCUS_NEXT = 'spaces-plus:focus-next';
-const ACTION_FOCUS_PREV = 'spaces-plus:focus-prev';
-const KEYS_BOUND_SESSION_KEY = 'spaces-plus:keys-bound:v1';
+const FOCUS_WATCH_INTERVAL_MS = 100;
+const KEYS_BOUND_SESSION_KEY = 'spaces-plus:keys-bound:v2';
+const KEYS_BOUND_SESSION_VALUE = 'bound';
 
 let moduleKeysBound = false;
 
@@ -132,20 +123,17 @@ function ensureScopedKeyBindings(cx: AsyncContext): void {
   if (moduleKeysBound) return;
   const win = hostWindowBridge();
   try {
-    if (win?.sessionStorage?.getItem?.(KEYS_BOUND_SESSION_KEY) === '1') {
+    if (win?.sessionStorage?.getItem?.(KEYS_BOUND_SESSION_KEY) === KEYS_BOUND_SESSION_VALUE) {
       moduleKeysBound = true;
       return;
     }
   } catch {
     // sessionStorage may be absent in unit-test stand-ins; fall back to module guard.
   }
-  cx.bind_keys([
-    { keystroke: 'tab', action: ACTION_FOCUS_NEXT, context: FOCUS_KEY_CONTEXT },
-    { keystroke: 'shift-tab', action: ACTION_FOCUS_PREV, context: FOCUS_KEY_CONTEXT },
-  ]);
+  cx.bind_keys(SCOPED_KEY_BINDINGS.map((binding) => ({ ...binding })));
   moduleKeysBound = true;
   try {
-    win?.sessionStorage?.setItem?.(KEYS_BOUND_SESSION_KEY, '1');
+    win?.sessionStorage?.setItem?.(KEYS_BOUND_SESSION_KEY, KEYS_BOUND_SESSION_VALUE);
   } catch {
     // ignore storage write failures
   }
@@ -170,6 +158,9 @@ export default class SpacesPlus extends View {
   private focusHandle: FocusHandle | null = null;
   private modalFocusHandle: FocusHandle | null = null;
   private focusedInput: 'lane-search' | 'board-url' | null = null;
+  private lastRootFocused = false;
+  private pointerFocused = false;
+  private readonly heldActivationKeys = new Set<ActivationKeyToken>();
   private laneSearchInput: InputState | null = null;
   private boardUrlInput: InputState | null = null;
   private inspectorScrollHandle: ScrollHandle | null = null;
@@ -177,6 +168,7 @@ export default class SpacesPlus extends View {
   private agentsScrollHandle: VirtualListScrollHandle | null = null;
   private laneScrollHandle: VirtualListScrollHandle | null = null;
   private clockTask: Task | null = null;
+  private focusWatchTask: Task | null = null;
   private syncingFilterInput = false;
   private syncingBoardUrlInput = false;
   private actionNotice: string | null = null;
@@ -249,7 +241,10 @@ export default class SpacesPlus extends View {
     const pos: PointerPoint = { x: event.position.x, y: event.position.y };
     this.lastPointerDown = pos;
     this.suppressNextClick = false;
-    if (this.focus.visible) {
+    this.pointerFocused = true;
+    this.heldActivationKeys.clear();
+    const hidMark = this.focus.visible;
+    if (hidMark) {
       this.focus = { ...this.focus, visible: false, hintDismissedFor: null };
     }
 
@@ -265,6 +260,10 @@ export default class SpacesPlus extends View {
       this.suppressNextClick = true;
       cx.stop_propagation();
       this.zoomCapturedEntity(matched.kind, matched.targetId, cx);
+      return;
+    }
+    if (hidMark) {
+      cx.notify();
     }
   }
 
@@ -302,300 +301,35 @@ export default class SpacesPlus extends View {
     this.dispatch({ type: 'select-body', bodyId: outcome.targetId }, cx);
   }
 
-  private readonly universeHandlers = {
-    onClickMachine: (machineId: string, clickCount: number, cx: Context) =>
-      this.handleEntityClick('machine', machineId, clickCount, cx),
-    onZoomMachine: this.guardClick((machineId: string, cx: Context) =>
-      this.dispatch({ type: 'zoom-machine', machineId }, cx),
-    ),
-    onClickSystem: (systemId: string, clickCount: number, cx: Context) =>
-      this.handleEntityClick('system', systemId, clickCount, cx),
-    onZoomSystem: this.guardClick((systemId: string, cx: Context) =>
-      this.dispatch({ type: 'zoom-system', systemId }, cx),
-    ),
-    onClickPlanet: (bodyId: string, clickCount: number, cx: Context) =>
-      this.handleEntityClick('body', bodyId, clickCount, cx),
-    onSelectPlanet: this.guardClick((bodyId: string, cx: Context) =>
-      this.dispatch({ type: 'select-body', bodyId }, cx),
-    ),
-    onZoomPlanet: this.guardClick((bodyId: string, cx: Context) =>
-      this.dispatch({ type: 'zoom-body', bodyId }, cx),
-    ),
-    onSelectExchange: this.guardClick((exchangeId: string, cx: Context) =>
-      this.dispatch({ type: 'select-exchange', exchangeId }, cx),
-    ),
-    onSelectWorkstation: this.guardClick((workstationId: string, cx: Context) =>
-      this.dispatch({ type: 'select-workstation', workstationId }, cx),
-    ),
-    onJumpToIssue: this.guardClick((factoryId: string, cardKey: string, cx: Context) =>
-      this.dispatch({ type: 'jump-to-card', factoryId, cardKey }, cx),
-    ),
-    onToggleExpandedList: this.guardClick((key: string, cx: Context) =>
-      this.dispatch({ type: 'toggle-expanded-list', key }, cx),
-    ),
-  };
-
-  private readonly factoryHandlers = {
-    onSelectStation: (factoryId: string, stationId: string, cx: Context) =>
-      this.dispatch({ type: 'select-station', factoryId, stationId }, cx),
-    onSelectUnclassified: (factoryId: string, cx: Context) =>
-      this.dispatch({ type: 'select-unclassified', factoryId }, cx),
-    onSelectIssue: (
-      factoryId: string,
-      cardId: string,
-      fromStationId: string | null,
-      cx: Context,
-      sourceScrollIndex?: number | null,
-    ) =>
-      this.dispatch(
-        {
-          type: 'select-card',
-          factoryId,
-          cardId,
-          fromStationId,
-          ...(sourceScrollIndex !== undefined ? { sourceScrollIndex } : {}),
-        },
-        cx,
-      ),
-    onTogglePhase: (phaseId: string, cx: Context) => {
-      const { snapshot, index } = this.currentData();
-      const fac = activeFactory(snapshot, index, cameraFields(this.nav.camera).factoryId);
-      if (fac === null) return;
-      this.dispatch({ type: 'toggle-phase', factoryId: fac.id, phaseId }, cx);
-    },
-    onFocusPhase: (phaseId: string, cx: Context) => {
-      const { snapshot, index } = this.currentData();
-      const fac = activeFactory(snapshot, index, cameraFields(this.nav.camera).factoryId);
-      if (fac === null) return;
-      this.dispatch({ type: 'focus-phase', factoryId: fac.id, phaseId }, cx);
-    },
-    onSelectBranch: (branch: FactoryColumn, cx: Context) =>
-      this.dispatch({ type: 'select-factory-branch', branch }, cx),
-    onClearFamily: (cx: Context) => this.dispatch({ type: 'clear-family' }, cx),
-    onRefreshBoard: (cx: Context) => this.factoryLoader.startRefresh(loaderHost(cx)),
-    onOpenBoardConfig: (cx: Context) => {
-      this.factoryLoader.openConfig();
-      cx.notify();
-    },
-    onSelectConfigMachine: (machine: string | null, cx: Context) => {
-      if (this.factoryLoader.setMachineDraft(machine)) {
-        cx.notify();
-      }
-    },
-    onSaveBoardConfig: (cx: Context) => this.saveBoardConfiguration(cx),
-    onCancelBoardConfig: (cx: Context) => {
-      if (!this.factoryLoader.cancelConfig()) return;
-      this.boardUrlInput?.blur();
-      this.focusHandle?.focus();
-      cx.notify();
-    },
-  };
-
-  private readonly shellHandlers = {
-    onSelectTab: (tab: TopTab, cx: Context) =>
-      this.activateFocusTarget({ kind: 'tab', tab }, 'pointer', cx, {
-        stopId: 'shell:tabs',
-        memberId: `nav-${tab}`,
-      }),
-    onSelectScan: (scan: ScanMode, cx: Context) =>
-      this.activateFocusTarget({ kind: 'scan', scan }, 'pointer', cx, {
-        stopId: 'shell:scans',
-        memberId: `scan-${scan}`,
-      }),
-    onBack: (cx: Context) =>
-      this.activateFocusTarget({ kind: 'back' }, 'pointer', cx, {
-        stopId: 'shell:back-crumbs',
-        memberId: 'top-back',
-      }),
-    onCrumbUniverse: (cx: Context) =>
-      this.activateFocusTarget({ kind: 'crumb-all' }, 'pointer', cx, {
-        stopId: 'shell:back-crumbs',
-        memberId: 'crumb-universe',
-      }),
-    onCrumbMachine: (machineId: string, cx: Context) =>
-      this.activateFocusTarget({ kind: 'crumb-machine', machineId }, 'pointer', cx, {
-        stopId: 'shell:back-crumbs',
-        memberId: 'crumb-machine',
-      }),
-    onCrumbSystem: (systemId: string, cx: Context) =>
-      this.activateFocusTarget({ kind: 'crumb-system', systemId }, 'pointer', cx, {
-        stopId: 'shell:back-crumbs',
-        memberId: 'crumb-system',
-      }),
-    onOpenNeedsYou: (cx: Context) =>
-      this.activateFocusTarget({ kind: 'needs-you' }, 'pointer', cx, {
-        stopId: 'shell:needs-you',
-        memberId: 'top-needs-you',
-      }),
-    onOpenFactoryDecisions: (cx: Context) =>
-      this.activateFocusTarget({ kind: 'decisions' }, 'pointer', cx, {
-        stopId: 'shell:decisions',
-        memberId: 'top-factory-decisions',
-      }),
-    onToggleDemo: (cx: Context) =>
-      this.activateFocusTarget({ kind: 'toggle-demo' }, 'pointer', cx, {
-        stopId: 'shell:mode',
-        memberId: 'top-demo-toggle',
-      }),
-    onCloseOverlay: (cx: Context) =>
-      this.activateFocusTarget({ kind: 'close-overlay' }, 'pointer', cx, {
-        stopId: 'shell:close-overlay',
-        memberId: 'top-close-overlay',
-      }),
-    onPeerPrev: (cx: Context) =>
-      this.activateFocusTarget({ kind: 'peer-step', delta: -1 }, 'pointer', cx, {
-        stopId: 'shell:rail-actions',
-        memberId: 'rail-peer-prev',
-      }),
-    onPeerNext: (cx: Context) =>
-      this.activateFocusTarget({ kind: 'peer-step', delta: 1 }, 'pointer', cx, {
-        stopId: 'shell:rail-actions',
-        memberId: 'rail-peer-next',
-      }),
-    onSelectFactory: (factoryId: string, cx: Context) =>
-      this.activateFocusTarget({ kind: 'select-factory', factoryId }, 'pointer', cx, {
-        stopId: 'shell:rail-actions',
-        memberId: `rail-fac-${factoryId}`,
-      }),
-    onSelectReplayEvent: (eventId: string, cx: Context) =>
-      this.activateFocusTarget({ kind: 'replay-event', eventId }, 'pointer', cx, {
-        stopId: 'shell:footer-events',
-        memberId: `tl-pip-${eventId}`,
-      }),
-    onReturnToLive: (cx: Context) =>
-      this.activateFocusTarget({ kind: 'return-to-live' }, 'pointer', cx, {
-        stopId: 'shell:return-to-live',
-        memberId: 'return-to-live',
-      }),
-    onToggleReducedMotion: (cx: Context) =>
-      this.activateFocusTarget({ kind: 'motion' }, 'pointer', cx, {
-        stopId: 'shell:motion',
-        memberId: 'toggle-reduced-motion',
-      }),
-  };
-
-  private readonly inspectorHandlers = {
-    onCloseInspector: this.guardClick((cx: Context) =>
-      this.dispatch({ type: 'close-inspector' }, cx),
-    ),
-    onZoomMachine: this.universeHandlers.onZoomMachine,
-    onZoomSystem: this.universeHandlers.onZoomSystem,
-    onZoomPlanet: this.guardClick((bodyId: string, cx: Context) => {
-      if (this.nav.selection.kind === 'attention') {
-        const { snapshot } = this.currentData();
-        const addresses = snapshot.attentionQueue.map((item) => item.address);
-        const clickedAddress =
-          snapshot.attentionQueue.find((item) => item.bodyId === bodyId)?.address ?? null;
-        const expanded = this.nav.expandedLists.includes('attention');
-        const visibleCount = expanded
-          ? addresses.length
-          : Math.min(addresses.length, MAX_ATTENTION_ITEMS);
-        const handle = this.inspectorScrollHandle;
-        const scroll =
-          handle !== null
-            ? {
-                offsetY: handle.offset().y,
-                contentHeight: handle.content_size().height,
-                viewportHeight: handle.viewport_size().height,
-              }
-            : null;
-        const attentionScrollAnchor = captureAttentionScrollAnchor(
-          addresses,
-          clickedAddress,
-          scroll,
-          visibleCount,
-          expanded,
-        );
-        this.dispatch({ type: 'zoom-body', bodyId, attentionScrollAnchor }, cx);
-        return;
-      }
-      this.dispatch({ type: 'zoom-body', bodyId }, cx);
-    }),
-    onSelectPlanet: this.universeHandlers.onSelectPlanet,
-    onSelectExchange: this.universeHandlers.onSelectExchange,
-    onSelectWorkstation: this.universeHandlers.onSelectWorkstation,
-    onSelectIssue: this.guardClick(
-      (
-        factoryId: string,
-        cardId: string,
-        fromStationId: string | null,
-        cx: Context,
-        sourceScrollIndex?: number | null,
-      ) =>
-        this.factoryHandlers.onSelectIssue(factoryId, cardId, fromStationId, cx, sourceScrollIndex),
-    ),
-    onFollowStationExit: this.guardClick((factoryId: string, stationId: string, cx: Context) =>
-      this.dispatch({ type: 'follow-station-exit', factoryId, stationId }, cx),
-    ),
-    onStepStationExits: (
-      direction: -1 | 1,
-      step: StationExitStepKind,
-      visibleCount: number,
-      totalExits: number,
-      cx: Context,
-    ) => {
-      this.dispatch({ type: 'step-station-exits', direction, step, visibleCount, totalExits }, cx);
-    },
-    onBackToStation: this.guardClick(
-      (factoryId: string, stationId: string, anchorCardId: string, cx: Context) =>
-        this.dispatch({ type: 'back-to-station', factoryId, stationId, anchorCardId }, cx),
-    ),
-    onJumpToIssue: this.universeHandlers.onJumpToIssue,
-    onShowFamily: this.guardClick((familyKey: string, cx: Context) =>
-      this.dispatch({ type: 'toggle-family', familyKey }, cx),
-    ),
-    onPeekAgent: this.guardClick((body: Body, cx: Context) => {
-      if (!bodyActions(body, this.currentMode(), this.isReplaying()).peek.available) return;
-      this.recordCommandResult('Peek', peekTerminal(body, this.modProps.overlay), cx);
-    }),
-    onAssistAgent: this.guardClick((body: Body, cx: Context) => {
-      if (!bodyActions(body, this.currentMode(), this.isReplaying()).assist.available) return;
-      this.recordCommandResult(
-        'Assist',
-        assistTerminal(body, this.modProps.overlay, this.measuredViewport),
-        cx,
-      );
-    }),
-    onFocusAgent: this.guardClick((body: Body, cx: Context) => {
-      if (!bodyActions(body, this.currentMode(), this.isReplaying()).focus.available) return;
-      this.recordCommandResult('Focus', focusTerminal(body, this.modProps.overlay), cx);
-    }),
-    onTogglePinAgent: this.guardClick((body: Body, cx: Context) => {
-      if (!bodyActions(body, this.currentMode(), this.isReplaying()).pin.availability.available) {
-        return;
-      }
-      const result = pinTerminal(body);
-      if (result.error !== null) {
-        this.recordCommandResult('Pin', result, cx);
-      } else {
-        this.actionNotice = null;
-        cx.notify();
-      }
-    }),
-    onOpenExternalUrl: this.guardClick((url: string, cx: Context) => {
-      if (!externalUrlAction(url, this.currentMode(), this.isReplaying()).available) return;
-      this.recordCommandResult('Open link', openExternalUrl(url, cx), cx);
-    }),
-    onToggleExpandedList: this.guardClick((key: string, cx: Context) =>
-      this.dispatch({ type: 'toggle-expanded-list', key }, cx),
-    ),
-  };
-
-  private readonly secondaryHandlers = {
-    onClickAgentRow: (bodyId: string, cx: Context) => {
+  private readonly handlers = createSurfaceHandlers({
+    guardClick: (fn) => this.guardClick(fn),
+    dispatch: (action, cx) => this.dispatch(action, cx),
+    handleEntityClick: (kind, clickedId, clickCount, cx) =>
+      this.handleEntityClick(kind, clickedId, clickCount, cx),
+    activateFocusTarget: (target, source, cx, pointerAdopt) =>
+      this.activateFocusTarget(target, source, cx, pointerAdopt),
+    adoptPointerFocus: (stopId, memberId) => {
       const path = this.buildCurrentFocusPath();
-      this.focus = reduceFocus(
-        this.focus,
-        { type: 'pointer-adopt', stopId: 'canvas:agents-roster', memberId: bodyId },
-        path,
-      ).state;
-      this.handleEntityClick('body', bodyId, 1, cx);
+      this.focus = reduceFocus(this.focus, { type: 'pointer-adopt', stopId, memberId }, path).state;
     },
-    onSelectEvent: (eventId: string, cx: Context) =>
-      this.dispatch({ type: 'select-event', eventId }, cx),
-    onFilterEventKind: (kind: EventFilter, cx: Context) =>
-      this.dispatch({ type: 'filter-event-kind', kind }, cx),
-  };
+    currentData: () => this.currentData(),
+    currentMode: () => this.currentMode(),
+    isReplaying: () => this.isReplaying(),
+    getNav: () => this.nav,
+    getOverlayId: () => this.modProps.overlay,
+    getMeasuredViewport: () => this.measuredViewport,
+    getInspectorScrollHandle: () => this.inspectorScrollHandle,
+    recordCommandResult: (actionLabel, result, cx) =>
+      this.recordCommandResult(actionLabel, result, cx),
+    clearActionNotice: (cx) => {
+      this.actionNotice = null;
+      cx.notify();
+    },
+    getFactoryLoader: () => this.factoryLoader,
+    loaderHost: (cx) => loaderHost(cx),
+    saveBoardConfiguration: (cx) => this.saveBoardConfiguration(cx),
+    cancelBoardConfiguration: (cx) => this.cancelBoardConfiguration(cx),
+  });
 
   override init(_props: unknown, cx: AsyncContext): void {
     this.modProps = readModProps();
@@ -606,12 +340,15 @@ export default class SpacesPlus extends View {
     });
     this.focusHandle = cx.focus_handle();
     this.modalFocusHandle = cx.focus_handle();
+    this.heldActivationKeys.clear();
+    this.pointerFocused = false;
     if (!isChecking()) {
       ensureScopedKeyBindings(cx);
       if (this.modProps.overlay !== null) {
         this.focusHandle.focus();
       }
     }
+    this.lastRootFocused = this.ownsKeyboardFocus();
 
     this.inspectorScrollHandle = ScrollHandle.new();
     this.factoryScrollHandle = ScrollHandle.new();
@@ -621,9 +358,11 @@ export default class SpacesPlus extends View {
     this.laneSearchInput = InputState.new({ placeholder: 'Filter cards by #, title, or wait...' });
     this.laneSearchInput.on('focus', () => {
       this.focusedInput = 'lane-search';
+      this.heldActivationKeys.clear();
     });
     this.laneSearchInput.on('blur', () => {
       if (this.focusedInput === 'lane-search') this.focusedInput = null;
+      this.heldActivationKeys.clear();
     });
     this.laneSearchInput.on('change', (_e, innerCx) => {
       if (this.syncingFilterInput) return;
@@ -636,9 +375,11 @@ export default class SpacesPlus extends View {
     });
     this.boardUrlInput.on('focus', () => {
       this.focusedInput = 'board-url';
+      this.heldActivationKeys.clear();
     });
     this.boardUrlInput.on('blur', () => {
       if (this.focusedInput === 'board-url') this.focusedInput = null;
+      this.heldActivationKeys.clear();
     });
     this.boardUrlInput.on('change', (_e, innerCx) => {
       if (this.syncingBoardUrlInput) return;
@@ -661,6 +402,11 @@ export default class SpacesPlus extends View {
           tickCx.notify();
         }
       });
+
+      this.focusWatchTask = cx.timer.every(FOCUS_WATCH_INTERVAL_MS, (tickCx) => {
+        if (!isWindowVisible()) return;
+        this.syncFocusOwnership(tickCx);
+      });
     }
   }
 
@@ -669,7 +415,14 @@ export default class SpacesPlus extends View {
       this.clockTask.cancel();
       this.clockTask = null;
     }
+    if (this.focusWatchTask !== null) {
+      this.focusWatchTask.cancel();
+      this.focusWatchTask = null;
+    }
     this.factoryLoader.close();
+    this.heldActivationKeys.clear();
+    this.lastRootFocused = false;
+    this.pointerFocused = false;
     this.focusHandle?.release();
     this.focusHandle = null;
     this.modalFocusHandle?.release();
@@ -702,6 +455,13 @@ export default class SpacesPlus extends View {
     if (!this.factoryLoader.saveConfig(loaderHost(cx))) return;
     this.boardUrlInput?.blur();
     this.focusHandle?.focus();
+  }
+
+  private cancelBoardConfiguration(cx: Context): void {
+    if (!this.factoryLoader.cancelConfig()) return;
+    this.boardUrlInput?.blur();
+    this.focusHandle?.focus();
+    cx.notify();
   }
 
   private currentData(): { snapshot: SpacesPlusSnapshot; index: SnapshotIndex } {
@@ -877,6 +637,45 @@ export default class SpacesPlus extends View {
     );
   }
 
+  /**
+   * Detects focus gain and focus loss on the root handle (W3) since `gpui-kit`
+   * declares no `on_focus`/`on_blur` listener on `FocusHandle` or `View`.
+   * - On loss: clears held-key gate (W2) and hides mark/hint while retaining active IDs.
+   * - On keyboard gain (not preceded by mouse-down): enters keyboard mode on the active tab or retained ID.
+   */
+  private syncFocusOwnership(cx: Context): boolean {
+    const rootFocused = this.ownsKeyboardFocus();
+    if (rootFocused === this.lastRootFocused) return false;
+    this.lastRootFocused = rootFocused;
+    if (!rootFocused) {
+      this.pointerFocused = false;
+      this.heldActivationKeys.clear();
+      if (this.focus.visible) {
+        this.focus = { ...this.focus, visible: false, hintDismissedFor: null };
+        cx.notify();
+        return true;
+      }
+      return false;
+    }
+    if (this.pointerFocused) {
+      this.pointerFocused = false;
+      return false;
+    }
+    if (!this.focus.visible) {
+      const path = this.buildCurrentFocusPath();
+      const { state, effect } = reduceFocus(
+        this.focus,
+        { type: 'enter-keyboard', defaultTab: cameraFields(this.nav.camera).tab },
+        path,
+      );
+      this.focus = state;
+      this.applyFocusEffect(effect, cx);
+      cx.notify();
+      return true;
+    }
+    return false;
+  }
+
   private buildCurrentFocusPath(): FocusPath {
     const loader = this.factoryLoader.snapshot();
     const { snapshot, index } = this.currentData();
@@ -918,6 +717,8 @@ export default class SpacesPlus extends View {
       return;
     }
     if (effect.kind === 'leave-host') {
+      this.heldActivationKeys.clear();
+      this.pointerFocused = false;
       const win = hostWindowBridge();
       if (effect.direction === 'next') {
         win?.focus_next?.();
@@ -970,8 +771,76 @@ export default class SpacesPlus extends View {
     }
   }
 
+  private performFocusAction(action: FocusAction, path: FocusPath, cx: Context): void {
+    const prevFocus = this.focus;
+    const { state, effect } = reduceFocus(prevFocus, action, path);
+    this.focus = state;
+    if (effect.kind !== 'none') {
+      this.applyFocusEffect(effect, cx);
+      cx.stop_propagation();
+      if (effect.kind !== 'activate' || state !== prevFocus) {
+        cx.notify();
+      }
+      return;
+    }
+    if (action.type !== 'activate' || state !== prevFocus) {
+      cx.stop_propagation();
+      cx.notify();
+    }
+  }
+
+  private performEscape(textFieldFocused: boolean, cx: Context): void {
+    const path = textFieldFocused ? null : this.buildCurrentFocusPath();
+    const loader = this.factoryLoader.snapshot();
+    const step = resolveEscapeLadder({
+      textFieldFocused,
+      hasVisibleHint: path !== null && resolveVisibleFocusHint(this.focus, path) !== null,
+      canCancelBoardConfig: loader.editingConfig && loader.boardConfig !== null,
+      isOverlay: this.modProps.overlay !== null,
+      nav: this.nav,
+    });
+    switch (step.kind) {
+      case 'none':
+        return;
+      case 'blur-input':
+        this.laneSearchInput?.blur();
+        this.boardUrlInput?.blur();
+        this.focusedInput = null;
+        this.activeFocusHandle()?.focus();
+        cx.stop_propagation();
+        cx.notify();
+        return;
+      case 'dismiss-hint':
+        if (path !== null) {
+          this.focus = reduceFocus(this.focus, { type: 'escape-hint' }, path).state;
+        }
+        cx.stop_propagation();
+        cx.notify();
+        return;
+      case 'cancel-board-config':
+        if (this.factoryLoader.cancelConfig()) {
+          this.focus = reconcileFocus(this.focus, this.buildCurrentFocusPath());
+          cx.stop_propagation();
+          cx.notify();
+        }
+        return;
+      case 'nav-escape':
+        this.nav = step.nextState;
+        this.focus = reconcileFocus(this.focus, this.buildCurrentFocusPath());
+        cx.stop_propagation();
+        cx.notify();
+        return;
+      case 'close-overlay':
+        cx.stop_propagation();
+        closeModOverlay(this.modProps.overlay);
+        return;
+    }
+  }
+
   private handleTabAction(direction: 'next' | 'prev', cx: Context): void {
     if (!this.ownsKeyboardFocus()) return;
+    this.lastRootFocused = true;
+    this.pointerFocused = false;
     this.suppressNextClick = false;
     if (this.focusedInput !== null) {
       this.laneSearchInput?.blur();
@@ -979,172 +848,64 @@ export default class SpacesPlus extends View {
       this.focusedInput = null;
       this.activeFocusHandle()?.focus();
     }
-    const path = this.buildCurrentFocusPath();
-    const action =
-      this.focus.activeStopId === null
-        ? ({ type: 'enter-keyboard', defaultTab: cameraFields(this.nav.camera).tab } as const)
-        : ({ type: direction === 'next' ? 'tab-next' : 'tab-prev' } as const);
-    const { state, effect } = reduceFocus(this.focus, action, path);
-    this.focus = state;
-    this.applyFocusEffect(effect, cx);
-    cx.stop_propagation();
-    cx.notify();
+    const defaultTab = cameraFields(this.nav.camera).tab;
+    this.performFocusAction(
+      { type: direction === 'next' ? 'tab-next' : 'tab-prev', defaultTab },
+      this.buildCurrentFocusPath(),
+      cx,
+    );
+  }
+
+  private handleEscapeAction(cx: Context): void {
+    if (!this.ownsKeyboardFocus()) return;
+    this.suppressNextClick = false;
+    this.performEscape(this.isTextFieldFocused(), cx);
+  }
+
+  private handleKeyUp(event: KeyEvent): void {
+    const token = activationKeyToken(event.key);
+    if (token !== null) {
+      this.heldActivationKeys.delete(token);
+    }
   }
 
   private handleKeyDown(event: KeyEvent, cx: Context): void {
     this.suppressNextClick = false;
-    if (this.isTextFieldFocused()) {
-      if (event.key === 'escape') {
-        this.laneSearchInput?.blur();
-        this.boardUrlInput?.blur();
-        this.focusedInput = null;
-        this.activeFocusHandle()?.focus();
-        cx.stop_propagation();
-        cx.notify();
-      }
-      return;
+    const textFieldFocused = this.isTextFieldFocused();
+    if (!textFieldFocused) {
+      this.lastRootFocused = true;
+      this.pointerFocused = false;
     }
-
-    const path = this.buildCurrentFocusPath();
-
-    if (event.key === 'escape') {
-      if (resolveVisibleFocusHint(this.focus, path) !== null) {
-        this.focus = reduceFocus(this.focus, { type: 'escape-hint' }, path).state;
-        cx.stop_propagation();
-        cx.notify();
+    const intent = keyToIntent(event.key, event.is_held === true, {
+      textFieldFocused,
+      canGoBack: canNavigateBack(this.nav),
+      activeTab: cameraFields(this.nav.camera).tab,
+      heldActivationKeys: this.heldActivationKeys,
+    });
+    switch (intent.kind) {
+      case 'none':
         return;
-      }
-      if (this.factoryLoader.snapshot().editingConfig && this.factoryLoader.cancelConfig()) {
+      case 'consume':
+        cx.stop_propagation();
+        return;
+      case 'escape-ladder':
+        this.performEscape(textFieldFocused, cx);
+        return;
+      case 'focus-action':
+        if (intent.activationKey !== undefined) {
+          this.heldActivationKeys.add(intent.activationKey);
+        }
+        this.performFocusAction(intent.action, this.buildCurrentFocusPath(), cx);
+        return;
+      case 'back':
+        this.dispatch({ type: 'back' }, cx);
         this.focus = reconcileFocus(this.focus, this.buildCurrentFocusPath());
         cx.stop_propagation();
-        cx.notify();
         return;
-      }
-      const { nextState, shouldCloseOverlay } = resolveEscape(this.nav);
-      if (nextState !== this.nav) {
-        this.nav = nextState;
-        this.focus = reconcileFocus(this.focus, this.buildCurrentFocusPath());
-        cx.stop_propagation();
-        cx.notify();
-      } else if (shouldCloseOverlay) {
-        cx.stop_propagation();
-        closeModOverlay(this.modProps.overlay);
-      }
-      return;
-    }
-
-    // Arrow / Home / End / Page navigation (repeats allowed)
-    const arrowDir =
-      event.key === 'up' || event.key === 'arrowup'
-        ? 'up'
-        : event.key === 'down' || event.key === 'arrowdown'
-          ? 'down'
-          : event.key === 'left' || event.key === 'arrowleft'
-            ? 'left'
-            : event.key === 'right' || event.key === 'arrowright'
-              ? 'right'
-              : null;
-    if (arrowDir !== null) {
-      let state = this.focus;
-      if (state.activeStopId === null) {
-        state = reduceFocus(
-          state,
-          { type: 'enter-keyboard', defaultTab: cameraFields(this.nav.camera).tab },
-          path,
-        ).state;
-      }
-      const res = reduceFocus(state, { type: 'arrow', direction: arrowDir }, path);
-      this.focus = res.state;
-      this.applyFocusEffect(res.effect, cx);
-      cx.stop_propagation();
-      cx.notify();
-      return;
-    }
-
-    if (event.key === 'home' || event.key === 'end') {
-      let state = this.focus;
-      if (state.activeStopId === null) {
-        state = reduceFocus(
-          state,
-          { type: 'enter-keyboard', defaultTab: cameraFields(this.nav.camera).tab },
-          path,
-        ).state;
-      }
-      const res = reduceFocus(state, { type: event.key }, path);
-      this.focus = res.state;
-      this.applyFocusEffect(res.effect, cx);
-      cx.stop_propagation();
-      cx.notify();
-      return;
-    }
-
-    if (event.key === 'pageup' || event.key === 'pagedown') {
-      let state = this.focus;
-      if (state.activeStopId === null) {
-        state = reduceFocus(
-          state,
-          { type: 'enter-keyboard', defaultTab: cameraFields(this.nav.camera).tab },
-          path,
-        ).state;
-      }
-      const res = reduceFocus(
-        state,
-        { type: 'page', direction: event.key === 'pageup' ? 'up' : 'down' },
-        path,
-      );
-      this.focus = res.state;
-      this.applyFocusEffect(res.effect, cx);
-      cx.stop_propagation();
-      cx.notify();
-      return;
-    }
-
-    if (event.key === 'enter' || event.key === 'space' || event.key === ' ') {
-      if (event.is_held === true) {
+      case 'shortcut':
+        this.activateFocusTarget(intent.target, 'keyboard', cx);
         cx.stop_propagation();
         return;
-      }
-      const prevFocus = this.focus;
-      const res = reduceFocus(prevFocus, { type: 'activate', isHeld: false }, path);
-      this.focus = res.state;
-      if (res.effect.kind !== 'none') {
-        this.applyFocusEffect(res.effect, cx);
-        cx.stop_propagation();
-      } else if (res.state !== prevFocus) {
-        cx.stop_propagation();
-        cx.notify();
-      }
-      return;
-    }
-
-    if (event.key === 'backspace' && canNavigateBack(this.nav)) {
-      this.dispatch({ type: 'back' }, cx);
-      this.focus = reconcileFocus(this.focus, this.buildCurrentFocusPath());
-      cx.stop_propagation();
-      return;
-    }
-
-    if (event.key === '1') {
-      this.activateFocusTarget({ kind: 'tab', tab: 'universe' }, 'keyboard', cx);
-      cx.stop_propagation();
-    } else if (event.key === '2') {
-      this.activateFocusTarget({ kind: 'tab', tab: 'factories' }, 'keyboard', cx);
-      cx.stop_propagation();
-    } else if (event.key === '3') {
-      this.activateFocusTarget({ kind: 'tab', tab: 'agents' }, 'keyboard', cx);
-      cx.stop_propagation();
-    } else if (event.key === '4') {
-      this.activateFocusTarget({ kind: 'tab', tab: 'events' }, 'keyboard', cx);
-      cx.stop_propagation();
-    } else if (event.key === 'm') {
-      this.activateFocusTarget({ kind: 'motion' }, 'keyboard', cx);
-      cx.stop_propagation();
-    } else if (event.key === '[') {
-      this.activateFocusTarget({ kind: 'peer-step', delta: -1 }, 'keyboard', cx);
-      cx.stop_propagation();
-    } else if (event.key === ']') {
-      this.activateFocusTarget({ kind: 'peer-step', delta: 1 }, 'keyboard', cx);
-      cx.stop_propagation();
     }
   }
 
@@ -1223,6 +984,25 @@ export default class SpacesPlus extends View {
       canvasWidth,
       canvasHeight,
     });
+    const rootFocused = this.ownsKeyboardFocus();
+    if (rootFocused !== this.lastRootFocused) {
+      this.lastRootFocused = rootFocused;
+      if (!rootFocused) {
+        this.pointerFocused = false;
+        this.heldActivationKeys.clear();
+        if (this.focus.visible) {
+          this.focus = { ...this.focus, visible: false, hintDismissedFor: null };
+        }
+      } else if (this.pointerFocused) {
+        this.pointerFocused = false;
+      } else if (!this.focus.visible) {
+        this.focus = reduceFocus(
+          this.focus,
+          { type: 'enter-keyboard', defaultTab: cam.tab },
+          focusPath,
+        ).state;
+      }
+    }
     this.focus = reconcileFocus(this.focus, focusPath);
     const focusedMemberId = this.focus.visible ? this.focus.activeMemberId : null;
     const focusedAgentId =
@@ -1253,7 +1033,7 @@ export default class SpacesPlus extends View {
       modePresentation,
       focusedMemberId,
       nowMs: this.nowMs,
-      handlers: this.shellHandlers,
+      handlers: this.handlers.shell,
     };
 
     const isZoomedPlanet =
@@ -1306,7 +1086,7 @@ export default class SpacesPlus extends View {
             reducedMotion: this.nav.reducedMotion,
             preferDirectoriesWhenEmpty: modePresentation.preferDirectoriesWhenEmpty,
             nowMs: this.nowMs,
-            handlers: this.universeHandlers,
+            handlers: this.handlers.universe,
           })
         : cam.tab === 'factories'
           ? renderFactoryCanvas({
@@ -1340,7 +1120,7 @@ export default class SpacesPlus extends View {
               canvasHeight,
               scrollHandle: this.factoryScrollHandle,
               nowMs: this.nowMs,
-              handlers: this.factoryHandlers,
+              handlers: this.handlers.factory,
             })
           : cam.tab === 'agents'
             ? renderAgentsTab({
@@ -1350,7 +1130,7 @@ export default class SpacesPlus extends View {
                 focusedBodyId: focusedAgentId,
                 scrollHandle: this.agentsScrollHandle,
                 nowMs: this.nowMs,
-                handlers: this.secondaryHandlers,
+                handlers: this.handlers.secondary,
                 canvasWidth,
                 canvasHeight,
               })
@@ -1361,7 +1141,7 @@ export default class SpacesPlus extends View {
                 filterKind: this.nav.eventFilter,
                 presentation: eventsPresentation,
                 nowMs: this.nowMs,
-                handlers: this.secondaryHandlers,
+                handlers: this.handlers.secondary,
                 canvasWidth,
                 canvasHeight,
               });
@@ -1388,7 +1168,7 @@ export default class SpacesPlus extends View {
             laneScrollHandle: this.laneScrollHandle,
             familyKey: this.nav.familyKey,
             family: inspectorFamily,
-            handlers: this.inspectorHandlers,
+            handlers: this.handlers.inspector,
           })
         : null;
 
@@ -1426,8 +1206,10 @@ export default class SpacesPlus extends View {
       )
       .on_action(ACTION_FOCUS_NEXT, (_e, cx) => this.handleTabAction('next', cx))
       .on_action(ACTION_FOCUS_PREV, (_e, cx) => this.handleTabAction('prev', cx))
+      .on_action(ACTION_ESCAPE, (_e, cx) => this.handleEscapeAction(cx))
       .on_mouse_down('left', (e, cx) => this.handleRootMouseDown(e, cx))
       .on_key_down((e, cx) => this.handleKeyDown(e, cx))
+      .on_key_up((e) => this.handleKeyUp(e))
       .on_size_change((size, cx) => this.handleResize(size.width, size.height, cx));
   }
 }

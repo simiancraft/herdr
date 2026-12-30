@@ -217,7 +217,7 @@ function renderAgentRow(props: AgentRowProps): NativeElement {
 
 /** Virtualized Agents priority table (pinned first, then blocked > error > working > unseen/unreported done > seen done/idle > unknown). */
 export function renderAgentsTab(props: AgentsTabProps): NativeElement {
-  const { t, index, selection, nowMs, handlers, canvasWidth, canvasHeight } = props;
+  const { t, index, selection, nowMs, handlers, canvasWidth } = props;
   const focusedBodyId = props.focusedBodyId ?? null;
   const scrollHandle = props.scrollHandle ?? null;
   const layout: AgentRowLayout = canvasWidth < AGENTS_COMPACT_BREAKPOINT_W ? 'card' : 'row';
@@ -227,7 +227,6 @@ export function renderAgentsTab(props: AgentsTabProps): NativeElement {
   const showContextCol = hasReportedContext(sorted);
   const counts = countAgentsSummary(sorted);
 
-  const listHeight = Math.max(200, canvasHeight - (compact ? 96 : 132));
   const summaryParts = formatAgentsSummary({
     ...counts,
     showContextCol,
@@ -256,8 +255,10 @@ export function renderAgentsTab(props: AgentsTabProps): NativeElement {
     .gap(14)
     .child(sectionEyebrow(t, 'Agents', summaryRight))
     .child(
-      v_flex()
-        .w_full()
+      (sorted.length > 0
+        ? v_flex().id('agents-table-card').w_full().flex_1().min_h(0).overflow_hidden()
+        : v_flex().id('agents-table-card').w_full()
+      )
         .bg(t.panelDenseBg)
         .border(1)
         .border_color(t.hairline)
@@ -283,9 +284,11 @@ export function renderAgentsTab(props: AgentsTabProps): NativeElement {
         .child(
           sorted.length > 0
             ? v_flex()
+                .id('agents-list-viewport')
                 .relative()
                 .w_full()
-                .h(listHeight)
+                .flex_1()
+                .min_h(0)
                 .child(
                   (() => {
                     const list = v_virtual_list(
