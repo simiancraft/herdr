@@ -5,11 +5,11 @@ import { statusBadge } from '../../marks/status-badge.ts';
 import { bodyLabel } from '../../model/format/agent.ts';
 import { isHostUnavailable } from '../../model/select/availability.ts';
 import type { Body, WorkstationItem } from '../../model/types.ts';
+import { sectionEyebrow } from '../../ui/eyebrow.ts';
 import { kvRow } from '../../ui/key-value-row.ts';
 import { kvTailRow } from '../../ui/key-value-tail-row.ts';
-import { sectionEyebrow } from '../../ui/section.ts';
-import { hairlineH } from '../../ui/separator.ts';
-import { tailLine } from '../../ui/text.ts';
+import { separator } from '../../ui/separator.ts';
+import { tailLine } from '../../ui/tail-line.ts';
 import type { InspectorProps } from '../inspector/layout.ts';
 import { inspectorFrame } from '../inspector/layout.ts';
 
@@ -52,7 +52,7 @@ export function renderWorkstationInspector(
         ),
       )
       .child(kvRow(t, 'Conflicts', conflictsLabel, ws.hasConflicts === null)),
-    hairlineH(t),
+    separator(t),
     v_flex()
       .gap(6)
       .child(sectionEyebrow(t, 'Active Processes (Non-Agent)', String(ws.activeProcesses.length)))
@@ -68,7 +68,7 @@ export function renderWorkstationInspector(
                 .child('No background build processes observed'),
             ],
       ),
-    hairlineH(t),
+    separator(t),
     v_flex()
       .gap(6)
       .child(sectionEyebrow(t, 'Associated Agents', String(associated.length)))

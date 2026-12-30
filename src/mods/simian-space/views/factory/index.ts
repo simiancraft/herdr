@@ -20,9 +20,9 @@ import {
 } from '../../model/geometry.ts';
 import { FACTORY_KIND_ORDER, ISSUE_KIND_PRESENTATION } from '../../model/presentation.ts';
 import type { Card, Factory, Phase, Station } from '../../model/types.ts';
-import { actionButton } from '../../ui/button.ts';
-import { hairlineH } from '../../ui/separator.ts';
-import { toggleChip } from '../../ui/toggle.ts';
+import { actionButton } from '../../ui/action-button.ts';
+import { separator } from '../../ui/separator.ts';
+import { toggleChip } from '../../ui/toggle-chip.ts';
 import { toneColor, type UiTokens } from '../../ui/tokens.ts';
 import { renderUnclassifiedTray } from './card.ts';
 import { renderBoardConfigForm } from './config.ts';
@@ -781,7 +781,7 @@ function renderReadyFactory(
     .w_full()
     .gap(8)
     .pt(4)
-    .child(hairlineH(t))
+    .child(separator(t))
     .child(
       h_flex()
         .w_full()

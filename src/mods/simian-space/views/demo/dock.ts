@@ -4,8 +4,8 @@ import { div } from 'gpui-kit';
 import { formatCardNumber } from '../../model/format/card.ts';
 import { formatAgeAgo, formatAgeLabel } from '../../model/format/time.ts';
 import type { Body, ExchangeItem, SelectionTarget, WorkstationItem } from '../../model/types.ts';
-import { sectionEyebrow } from '../../ui/section.ts';
-import { tailLine } from '../../ui/text.ts';
+import { sectionEyebrow } from '../../ui/eyebrow.ts';
+import { tailLine } from '../../ui/tail-line.ts';
 import type { UiTokens } from '../../ui/tokens.ts';
 import type { UniverseViewHandlers } from '../universe/layout.ts';
 

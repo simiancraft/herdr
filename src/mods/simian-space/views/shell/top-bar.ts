@@ -8,7 +8,7 @@ import { bodyLabel, formatNarrowPlanetContext } from '../../model/format/agent.t
 import { SCAN_MODES, viewTitleFor } from '../../model/presentation.ts';
 import type { ScanMode } from '../../model/types.ts';
 import { applyKeyboardFocusMark } from '../../ui/focus.ts';
-import { toggleChip } from '../../ui/toggle.ts';
+import { toggleChip } from '../../ui/toggle-chip.ts';
 import { TOP_BAR_H } from './layout.ts';
 import type { ShellProps } from './types.ts';
 

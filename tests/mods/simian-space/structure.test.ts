@@ -1,6 +1,8 @@
 import { describe, expect, test } from 'bun:test';
 import { readdirSync, readFileSync, statSync } from 'node:fs';
 import { dirname, join, relative, resolve } from 'node:path';
+import { PRIMITIVE_GALLERY_BY_FILE } from './gallery/catalogue.ts';
+import { findUncataloguedPrimitives } from './gallery/enforce.ts';
 
 const REPO_ROOT = join(import.meta.dir, '../../..');
 const MOD_ROOT = join(REPO_ROOT, 'src/mods/simian-space');
@@ -595,5 +597,12 @@ describe('Simian Space architecture boundaries', () => {
 
     const mainSource = readFileSync(join(MOD_ROOT, 'main.ts'), 'utf8');
     expect(findKeyNameLiterals(mainSource)).toEqual([]);
+  });
+
+  test('every Tier 1 (ui/) and Tier 2 (bodies/, marks/) primitive file has a gallery entry and exports one primitive', () => {
+    const audit = findUncataloguedPrimitives(MOD_ROOT, new Set(PRIMITIVE_GALLERY_BY_FILE.keys()));
+    expect(audit.missingFromGallery).toEqual([]);
+    expect(audit.staleInGallery).toEqual([]);
+    expect(audit.multiFunctionPrimitives).toEqual([]);
   });
 });

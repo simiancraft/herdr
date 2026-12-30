@@ -3,10 +3,10 @@ import type { NativeElement } from 'gpui-kit';
 import { div } from 'gpui-kit';
 import { formatAgeAgo, formatClock } from '../../model/format/time.ts';
 import type { ExchangeItem } from '../../model/types.ts';
-import { actionButton } from '../../ui/button.ts';
+import { actionButton } from '../../ui/action-button.ts';
+import { sectionEyebrow } from '../../ui/eyebrow.ts';
 import { kvRow } from '../../ui/key-value-row.ts';
-import { sectionEyebrow } from '../../ui/section.ts';
-import { hairlineH } from '../../ui/separator.ts';
+import { separator } from '../../ui/separator.ts';
 import type { InspectorProps } from '../inspector/layout.ts';
 import { inspectorFrame } from '../inspector/layout.ts';
 
@@ -21,12 +21,12 @@ export function renderExchangeInspector(props: InspectorProps, ex: ExchangeItem)
       .child(kvRow(t, 'From', ex.fromLabel))
       .child(kvRow(t, 'To', ex.toLabel))
       .child(kvRow(t, 'Observed', obsText)),
-    hairlineH(t),
+    separator(t),
     v_flex()
       .gap(6)
       .child(sectionEyebrow(t, 'Summary'))
       .child(div().text_size(14).text_color(t.text).child(ex.summary)),
-    hairlineH(t),
+    separator(t),
     v_flex()
       .gap(6)
       .child(sectionEyebrow(t, 'Payload'))

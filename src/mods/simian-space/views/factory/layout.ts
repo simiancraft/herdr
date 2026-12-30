@@ -7,7 +7,7 @@ import type { FactoryLoadState } from '../../model/factory/load.ts';
 import type { FamilySummary } from '../../model/family.ts';
 import type { SnapshotIndex } from '../../model/select/snapshot-index.ts';
 import type { FactoryColumn, SelectionTarget } from '../../model/types.ts';
-import { hairlineH } from '../../ui/separator.ts';
+import { separator } from '../../ui/separator.ts';
 import type { UiTokens } from '../../ui/tokens.ts';
 
 export interface FactoryConfigControls {
@@ -152,7 +152,7 @@ export function boardConfigCardLayout(zones: BoardConfigCardZones): NativeElemen
             .items_center()
             .child(headerZone),
         )
-        .child(hairlineH(t))
+        .child(separator(t))
         .when(budget.bodyHeight > 0, (el) =>
           el.child(
             v_flex()
@@ -166,7 +166,7 @@ export function boardConfigCardLayout(zones: BoardConfigCardZones): NativeElemen
               .child(bodyZone),
           ),
         )
-        .child(hairlineH(t))
+        .child(separator(t))
         .child(
           h_flex()
             .w_full()

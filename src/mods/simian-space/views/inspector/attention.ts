@@ -12,8 +12,8 @@ import { formatAgeLabel } from '../../model/format/time.ts';
 import { MAX_ATTENTION_ITEMS } from '../../model/nav/state.ts';
 import { isHostUnavailable } from '../../model/select/availability.ts';
 import type { AttentionItem } from '../../model/types.ts';
-import { actionButton } from '../../ui/button.ts';
-import { tailLine } from '../../ui/text.ts';
+import { actionButton } from '../../ui/action-button.ts';
+import { tailLine } from '../../ui/tail-line.ts';
 import type { InspectorProps } from './layout.ts';
 import { inspectorFrame } from './layout.ts';
 

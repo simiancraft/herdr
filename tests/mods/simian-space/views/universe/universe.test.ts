@@ -2066,7 +2066,7 @@ describe('Universe views call-site pins (Review 9 step 6)', () => {
         planet: Record<string, unknown>,
         opts: Record<string, unknown>,
       ) => RecordedNode;
-    }>('bodies/planet.ts');
+    }>('marks/body.ts');
     const t = uiTokens();
     const snap = buildLiveSnapshot(
       {

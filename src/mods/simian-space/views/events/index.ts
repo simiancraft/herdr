@@ -16,8 +16,8 @@ import {
 import { EVENT_KIND_PRESENTATION, STATUS_PRESENTATION } from '../../model/presentation.ts';
 import type { SnapshotIndex } from '../../model/select/snapshot-index.ts';
 import type { EventFilter, SelectionTarget, TimelineEvent } from '../../model/types.ts';
-import { sectionEyebrow } from '../../ui/section.ts';
-import { toggleChip } from '../../ui/toggle.ts';
+import { sectionEyebrow } from '../../ui/eyebrow.ts';
+import { toggleChip } from '../../ui/toggle-chip.ts';
 import { toneColor, type UiTokens } from '../../ui/tokens.ts';
 
 const EVENT_ROW_H = 74;

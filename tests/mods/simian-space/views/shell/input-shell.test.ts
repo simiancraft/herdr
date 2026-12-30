@@ -61,7 +61,7 @@ const { planetVisual } = await importMod<{
     planet: Body,
     opts: Record<string, unknown>,
   ) => RecordedNode;
-}>('bodies/planet.ts');
+}>('marks/body.ts');
 
 const NOW = 1_760_000_000_000;
 

@@ -19,10 +19,10 @@ import {
 import { sampleWithPriority } from '../../model/select/sample.ts';
 import { hasWaitingInSubtree } from '../../model/select/subtree.ts';
 import type { Machine } from '../../model/types.ts';
-import { actionButton } from '../../ui/button.ts';
+import { actionButton } from '../../ui/action-button.ts';
+import { sectionEyebrow } from '../../ui/eyebrow.ts';
 import { kvRow } from '../../ui/key-value-row.ts';
-import { sectionEyebrow } from '../../ui/section.ts';
-import { hairlineH } from '../../ui/separator.ts';
+import { separator } from '../../ui/separator.ts';
 import type { InspectorProps } from './layout.ts';
 import { inspectorFrame, MAX_INSPECTOR_ROWS } from './layout.ts';
 
@@ -77,7 +77,7 @@ export function renderMachineInspector(props: InspectorProps, machine: Machine):
             .child(gpuAbsentLine ?? ''),
         ),
       ),
-    hairlineH(t),
+    separator(t),
     v_flex()
       .gap(6)
       .child(sectionEyebrow(t, 'Systems on Machine', String(systems.length)))
@@ -144,7 +144,7 @@ export function renderMachineInspector(props: InspectorProps, machine: Machine):
 
   if (remoteHelpers.length > 0) {
     body.push(
-      hairlineH(t),
+      separator(t),
       v_flex()
         .gap(6)
         .child(sectionEyebrow(t, 'Hosted here, shown elsewhere', String(remoteHelpers.length)))

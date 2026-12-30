@@ -11,11 +11,11 @@ import {
 import { sampleBodiesWithCap } from '../../model/select/sample.ts';
 import { hasWaitingInSubtree } from '../../model/select/subtree.ts';
 import type { System } from '../../model/types.ts';
-import { actionButton } from '../../ui/button.ts';
+import { actionButton } from '../../ui/action-button.ts';
+import { sectionEyebrow } from '../../ui/eyebrow.ts';
 import { kvRow } from '../../ui/key-value-row.ts';
 import { kvTailRow } from '../../ui/key-value-tail-row.ts';
-import { sectionEyebrow } from '../../ui/section.ts';
-import { hairlineH } from '../../ui/separator.ts';
+import { separator } from '../../ui/separator.ts';
 import type { InspectorProps } from './layout.ts';
 import { inspectorFrame, MAX_INSPECTOR_ROWS } from './layout.ts';
 
@@ -72,7 +72,7 @@ export function renderSystemInspector(props: InspectorProps, sys: System): Nativ
             .child(unavailableLine ?? ''),
         ),
       ),
-    hairlineH(t),
+    separator(t),
     v_flex()
       .gap(6)
       .child(sectionEyebrow(t, 'Planets', String(peers.length)))

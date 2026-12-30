@@ -1,7 +1,7 @@
 import { h_flex, v_flex } from 'gpui-base';
 import type { NativeElement } from 'gpui-kit';
 import { div } from 'gpui-kit';
-import { planetVisual } from '../../bodies/planet.ts';
+import { planetVisual } from '../../marks/body.ts';
 import { contextMeter } from '../../marks/context-meter.ts';
 import { statusBadge } from '../../marks/status-badge.ts';
 import {
@@ -18,9 +18,9 @@ import type { ScanEmphasisLevel } from '../../model/select/scan.ts';
 import { scanEmphasis } from '../../model/select/scan.ts';
 import { hasWaitingInSubtree, summarizeHelpersBelow } from '../../model/select/subtree.ts';
 import type { Body, ScanMode } from '../../model/types.ts';
-import { sectionEyebrow } from '../../ui/section.ts';
-import { hairlineH } from '../../ui/separator.ts';
-import { tailLine } from '../../ui/text.ts';
+import { sectionEyebrow } from '../../ui/eyebrow.ts';
+import { separator } from '../../ui/separator.ts';
+import { tailLine } from '../../ui/tail-line.ts';
 import type { UiTokens } from '../../ui/tokens.ts';
 import { renderShuttleLink, renderSystemDemoDock } from '../demo/dock.ts';
 import type { UniverseCanvasProps, UniverseViewHandlers } from './layout.ts';
@@ -320,7 +320,7 @@ export function renderSystemScale(props: UniverseCanvasProps): NativeElement {
         ),
       )
       // Prefer reported directories when cross-system links are unavailable.
-      .child(hairlineH(t))
+      .child(separator(t))
       .child(
         props.preferDirectoriesWhenEmpty &&
           !sysExchanges.length &&

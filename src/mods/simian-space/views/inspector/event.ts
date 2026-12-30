@@ -5,9 +5,9 @@ import { formatEventDisplay } from '../../model/format/event.ts';
 import { formatEventInspectorTime } from '../../model/format/time.ts';
 import { eventBadgePresentation } from '../../model/mode.ts';
 import type { TimelineEvent } from '../../model/types.ts';
-import { actionButton } from '../../ui/button.ts';
+import { actionButton } from '../../ui/action-button.ts';
 import { kvRow } from '../../ui/key-value-row.ts';
-import { hairlineH } from '../../ui/separator.ts';
+import { separator } from '../../ui/separator.ts';
 import type { InspectorProps } from './layout.ts';
 import { inspectorFrame } from './layout.ts';
 
@@ -29,7 +29,7 @@ export function renderEventInspector(props: InspectorProps, ev: TimelineEvent): 
       .gap(6)
       .child(kvRow(t, eventsPresentation.inspectorKindLabel, badge.label, badge.tone === 'unknown'))
       .child(kvRow(t, eventsPresentation.inspectorTimeLabel, timeInfo.value, timeInfo.muted)),
-    hairlineH(t),
+    separator(t),
     div().text_size(14).text_color(t.text).child(eventText.detail),
   ];
 

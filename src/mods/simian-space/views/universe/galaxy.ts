@@ -21,7 +21,7 @@ import { sampleBodiesWithCap, sampleWithPriority } from '../../model/select/samp
 import { hasWaitingInSubtree } from '../../model/select/subtree.ts';
 import type { Body, Machine, System } from '../../model/types.ts';
 import { metricPill } from '../../ui/metric-pill.ts';
-import { tailLine } from '../../ui/text.ts';
+import { tailLine } from '../../ui/tail-line.ts';
 import type { UiTokens } from '../../ui/tokens.ts';
 import type { UniverseCanvasProps, UniverseViewHandlers } from './layout.ts';
 import { drillButton, requestMark, universeScene } from './layout.ts';
@@ -142,25 +142,30 @@ function renderMachineCard(
         .items_center()
         .gap(10)
         .child(
-          metricPill(
-            t,
-            '◎',
-            String(systems.length),
-            systems.length === 1 ? 'system' : 'systems',
-            t.textMuted,
-          ),
+          metricPill(t, {
+            glyph: '◎',
+            value: String(systems.length),
+            label: systems.length === 1 ? 'system' : 'systems',
+            accent: t.textMuted,
+          }),
         )
         .child(
-          metricPill(
-            t,
-            '●',
-            String(machine.totalAgents),
-            machine.totalAgents === 1 ? 'agent' : 'agents',
-            t.text,
-          ),
+          metricPill(t, {
+            glyph: '●',
+            value: String(machine.totalAgents),
+            label: machine.totalAgents === 1 ? 'agent' : 'agents',
+            accent: t.text,
+          }),
         )
         .when(!unavailable, (el) =>
-          el.child(metricPill(t, '◈', String(machine.liveWorkingCount), 'working', t.working)),
+          el.child(
+            metricPill(t, {
+              glyph: '◈',
+              value: String(machine.liveWorkingCount),
+              label: 'working',
+              accent: t.working,
+            }),
+          ),
         ),
     )
     .child(
@@ -466,27 +471,29 @@ function renderSystemSummaryCard(props: UniverseCanvasProps, sys: System): Nativ
           v_flex()
             .gap(7)
             .child(
-              metricPill(
-                t,
-                '●',
-                String(peers.length),
-                peers.length === 1 ? 'planet' : 'planets',
-                t.text,
-              ),
+              metricPill(t, {
+                glyph: '●',
+                value: String(peers.length),
+                label: peers.length === 1 ? 'planet' : 'planets',
+                accent: t.text,
+              }),
             )
             .child(
-              metricPill(t, '◈', workingPill.value, workingPill.label, t.working, {
+              metricPill(t, {
+                glyph: '◈',
+                value: workingPill.value,
+                label: workingPill.label,
+                accent: t.working,
                 secondary: workingPill.secondary,
               }),
             )
             .child(
-              metricPill(
-                t,
-                '☾',
-                String(sys.moonCount),
-                sys.moonCount === 1 ? 'moon' : 'moons',
-                t.textMuted,
-              ),
+              metricPill(t, {
+                glyph: '☾',
+                value: String(sys.moonCount),
+                label: sys.moonCount === 1 ? 'moon' : 'moons',
+                accent: t.textMuted,
+              }),
             ),
         ),
     )

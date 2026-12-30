@@ -19,9 +19,9 @@ import { isHostUnavailable } from '../../model/select/availability.ts';
 import type { SnapshotIndex } from '../../model/select/snapshot-index.ts';
 import { countAgentsSummary } from '../../model/select/snapshot-index.ts';
 import type { Body, SelectionTarget, System } from '../../model/types.ts';
+import { sectionEyebrow } from '../../ui/eyebrow.ts';
 import { applyKeyboardFocusMark } from '../../ui/focus.ts';
-import { sectionEyebrow } from '../../ui/section.ts';
-import { hairlineH } from '../../ui/separator.ts';
+import { separator } from '../../ui/separator.ts';
 import type { UiTokens } from '../../ui/tokens.ts';
 
 type AgentRowLayout = 'card' | 'row';
@@ -281,7 +281,7 @@ export function renderAgentsTab(props: AgentsTabProps): NativeElement {
                 .when(showContextCol, (hdr) => hdr.child(div().w(130).child('CONTEXT')))
                 .child(div().flex_1().child('NOW')),
             )
-            .child(hairlineH(t)),
+            .child(separator(t)),
         )
         .child(
           sorted.length > 0

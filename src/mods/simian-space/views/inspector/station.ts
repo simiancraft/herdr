@@ -44,8 +44,8 @@ import { formatAgeLabel } from '../../model/format/time.ts';
 import { ISSUE_KIND_PRESENTATION } from '../../model/presentation.ts';
 import type { FactoryIndex } from '../../model/select/snapshot-index.ts';
 import type { Card, Factory, Station } from '../../model/types.ts';
-import { sectionEyebrow } from '../../ui/section.ts';
-import { hairlineH } from '../../ui/separator.ts';
+import { sectionEyebrow } from '../../ui/eyebrow.ts';
+import { separator } from '../../ui/separator.ts';
 import { toneColor, type UiTokens } from '../../ui/tokens.ts';
 import { INSPECTOR_W } from '../shell/layout.ts';
 import type { InspectorProps } from './layout.ts';
@@ -499,7 +499,7 @@ export function renderStationInspector(
         subtitleEl,
       ),
     )
-    .child(hairlineH(t))
+    .child(separator(t))
     .when(summaryParts.length > 0 && summaryLayout.mode !== 'none', (el) =>
       el
         .child(
@@ -523,7 +523,7 @@ export function renderStationInspector(
                 .gap(STATION_SUMMARY_BLOCK_GAP)
                 .children(summaryParts),
         )
-        .child(hairlineH(t)),
+        .child(separator(t)),
     )
     .child(
       v_flex()
@@ -547,7 +547,7 @@ export function renderStationInspector(
             .child(Input.new(laneSearchInput)),
         ),
     )
-    .child(hairlineH(t))
+    .child(separator(t))
     .child(
       v_flex()
         .w_full()

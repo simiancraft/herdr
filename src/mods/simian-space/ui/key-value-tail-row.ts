@@ -1,7 +1,7 @@
 import { h_flex } from 'gpui-base';
 import type { NativeElement } from 'gpui-kit';
 import { div } from 'gpui-kit';
-import { tailLine } from './text.ts';
+import { tailLine } from './tail-line.ts';
 import type { UiTokens } from './tokens.ts';
 
 const KV_ROW_GAP = 12;

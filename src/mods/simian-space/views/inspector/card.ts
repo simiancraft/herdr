@@ -25,12 +25,12 @@ import {
 } from '../../model/presentation.ts';
 import type { FactoryIndex } from '../../model/select/snapshot-index.ts';
 import type { Card, Factory, Station } from '../../model/types.ts';
-import { actionButton } from '../../ui/button.ts';
+import { actionButton } from '../../ui/action-button.ts';
+import { sectionEyebrow } from '../../ui/eyebrow.ts';
 import { kvRow } from '../../ui/key-value-row.ts';
 import { kvTailRow } from '../../ui/key-value-tail-row.ts';
-import { sectionEyebrow } from '../../ui/section.ts';
-import { hairlineH } from '../../ui/separator.ts';
-import { tailLine } from '../../ui/text.ts';
+import { separator } from '../../ui/separator.ts';
+import { tailLine } from '../../ui/tail-line.ts';
 import type { InspectorProps } from './layout.ts';
 import { inspectorFrame } from './layout.ts';
 
@@ -144,7 +144,7 @@ export function renderCardInspector(
             factoryIndex.ambiguousNumbers,
           )
         : formatCardNumber(parentCard.number, parentCard.itemType);
-    pushSection(hairlineH(t));
+    pushSection(separator(t));
     const parentScrollIndex = body.length;
     pushSection(
       h_flex()
@@ -174,7 +174,7 @@ export function renderCardInspector(
   }
 
   if (card.childKeys.length > 0) {
-    pushSection(hairlineH(t));
+    pushSection(separator(t));
     pushSection(
       v_flex()
         .gap(5)
@@ -194,7 +194,7 @@ export function renderCardInspector(
 
   const blockers = resolveCardBlockers(card, factoryIndex.cardByKey, factoryIndex.ambiguousNumbers);
   if (blockers !== null) {
-    pushSection(hairlineH(t));
+    pushSection(separator(t));
     pushSection(sectionEyebrow(t, 'Blocked by', blockers.countLabel));
     if (blockers.entries.length > 0) {
       for (let idx = 0; idx < blockers.entries.length; idx += 1) {
@@ -273,7 +273,7 @@ export function renderCardInspector(
   }
 
   if (card.latestEvidence) {
-    pushSection(hairlineH(t));
+    pushSection(separator(t));
     pushSection(
       v_flex()
         .gap(5)

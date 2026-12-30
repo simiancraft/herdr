@@ -13,11 +13,11 @@ import { LINE_STATE_PRESENTATION } from '../../model/presentation.ts';
 import { activeFactory, resolveColdStartSystem } from '../../model/select/selection.ts';
 import type { SnapshotIndex } from '../../model/select/snapshot-index.ts';
 import type { Factory, TopTab, UniverseScale } from '../../model/types.ts';
+import { sectionEyebrow } from '../../ui/eyebrow.ts';
 import { applyKeyboardFocusMark } from '../../ui/focus.ts';
 import { metricPill } from '../../ui/metric-pill.ts';
-import { sectionEyebrow } from '../../ui/section.ts';
-import { hairlineH } from '../../ui/separator.ts';
-import { tailLine } from '../../ui/text.ts';
+import { separator } from '../../ui/separator.ts';
+import { tailLine } from '../../ui/tail-line.ts';
 import { toneColor, type UiTokens } from '../../ui/tokens.ts';
 import { RAIL_NARROW_W, RAIL_W } from './layout.ts';
 import type { ShellHandlers, ShellProps } from './types.ts';
@@ -158,40 +158,35 @@ export function renderLeftRail(props: ShellProps): NativeElement {
                   )
               : h_flex().w_full().gap(4).children(NAV_ITEMS.map(renderNavButton)),
           )
-          .child(hairlineH(t))
+          .child(separator(t))
           .child(
             v_flex()
               .gap(narrowWindow ? 4 : 6)
               .child(
-                metricPill(
-                  t,
-                  '◎',
-                  String(connectedMachines.length),
-                  machineCountLabel,
-                  connectedMachines.length > 0 ? t.text : t.textMuted,
-                ),
+                metricPill(t, {
+                  glyph: '◎',
+                  value: String(connectedMachines.length),
+                  label: machineCountLabel,
+                  accent: connectedMachines.length > 0 ? t.text : t.textMuted,
+                }),
               )
               .child(
-                metricPill(
-                  t,
-                  '◈',
-                  String(workingTotal),
-                  workingTotal === 1 ? 'working agent' : 'working agents',
-                  t.working,
-                  {
-                    id: 'rail-working-total',
-                    tooltip: WORKING_TOTAL_TOOLTIP,
-                  },
-                ),
+                metricPill(t, {
+                  glyph: '◈',
+                  value: String(workingTotal),
+                  label: workingTotal === 1 ? 'working agent' : 'working agents',
+                  accent: t.working,
+                  id: 'rail-working-total',
+                  tooltip: WORKING_TOTAL_TOOLTIP,
+                }),
               )
               .child(
-                metricPill(
-                  t,
-                  '!',
-                  String(attentionTotal),
-                  attentionTotal === 1 ? 'needs you' : 'need you',
-                  attentionTotal > 0 ? t.blocked : t.textDim,
-                ),
+                metricPill(t, {
+                  glyph: '!',
+                  value: String(attentionTotal),
+                  label: attentionTotal === 1 ? 'needs you' : 'need you',
+                  accent: attentionTotal > 0 ? t.blocked : t.textDim,
+                }),
               ),
           ),
       )
@@ -321,7 +316,7 @@ function renderUniverseRailCard(
               .child(formatSoftwareLine(activePlanet)),
           ),
       )
-      .child(hairlineH(t))
+      .child(separator(t))
       .child(
         h_flex()
           .w_full()
@@ -384,7 +379,7 @@ function renderUniverseRailCard(
       el.child(div().text_size(12).text_color(t.textDim).child('? Unknown status')),
     )
     .child(div().text_size(12).text_color(t.textDim).child('☾ Moon · child agent'))
-    .child(hairlineH(t))
+    .child(separator(t))
     .child(
       div()
         .text_size(11.5)
@@ -456,7 +451,7 @@ function renderFactoryRailCard(
           }),
         ),
     )
-    .child(hairlineH(t))
+    .child(separator(t))
     .child(
       v_flex()
         .gap(5)
@@ -541,7 +536,7 @@ function renderFactoryRailCard(
           ),
         ),
     )
-    .child(hairlineH(t))
+    .child(separator(t))
     .child(
       v_flex()
         .gap(3)

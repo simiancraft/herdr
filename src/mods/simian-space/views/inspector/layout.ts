@@ -9,7 +9,7 @@ import type { FamilySummary } from '../../model/family.ts';
 import type { EventsModePresentation } from '../../model/mode.ts';
 import type { SnapshotIndex } from '../../model/select/snapshot-index.ts';
 import type { Body, SelectionTarget, SimianSpaceSnapshot } from '../../model/types.ts';
-import { hairlineH } from '../../ui/separator.ts';
+import { separator } from '../../ui/separator.ts';
 import type { UiTokens } from '../../ui/tokens.ts';
 import { INSPECTOR_BODY_PAD, INSPECTOR_BORDER_L, INSPECTOR_W } from '../shell/layout.ts';
 
@@ -145,7 +145,7 @@ export function inspectorFrame(
     .border_l(INSPECTOR_BORDER_L)
     .border_color(t.hairline)
     .child(inspectorHeader(props, title, subtitle))
-    .child(hairlineH(t))
+    .child(separator(t))
     .child(
       v_flex()
         .id('inspector-body-scroll')
@@ -159,7 +159,7 @@ export function inspectorFrame(
         .children(body),
     )
     .when(footer !== undefined, (el) =>
-      el.child(hairlineH(t)).child(
+      el.child(separator(t)).child(
         div()
           .w_full()
           .p(12)

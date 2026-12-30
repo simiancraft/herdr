@@ -2,11 +2,13 @@ import type { Color } from 'gpui-kit';
 import { theme } from 'herdr';
 
 /**
- * Endless Space 2-inspired visual tokens grounded on a dark stellar canvas.
- * Tokens only; pure presentation lookup tables live in `model/presentation.ts`, assets in `model/assets.ts`.
+ * Visual design tokens grounded on a dark stellar canvas.
  * Adapts status accents from Herdr's active theme while reserving cyan for active selection,
- * amber attention strictly for Needs you + blocked agents, and distinct semantic channels
+ * amber attention strictly for Needs you and blocked agents, and distinct semantic channels
  * for decisions, flagged cards, discrepancies, pause state, event inspection, and families.
+ *
+ * Numeric scales name the exact existing pixel and opacity values without rounding so views
+ * can adopt tokens with zero visual or element-tree drift.
  */
 export interface UiTokens {
   /** Deep space canvas fallback beneath sky.jpg. */
@@ -47,7 +49,7 @@ export interface UiTokens {
   text: Color;
   textMuted: Color;
   textDim: Color;
-  /** Semantic status accents (always paired with shape + text labels). */
+  /** Semantic status accents (always paired with shape and text labels). */
   working: Color;
   workingFill: Color;
   /** Attention accent: reserved ONLY for Needs you and blocked agents. */
@@ -84,6 +86,200 @@ export interface UiTokens {
   focusRing: Color;
   focusSep: Color;
 }
+
+/**
+ * Exact typography scale (in px), strictly ordered from smallest to largest.
+ * Preserves every existing font size without rounding.
+ */
+export const TEXT_SIZE = {
+  /** 9.5 px: micro marks and secondary badge qualifiers. */
+  micro: 9.5,
+  /** 10 px: mini annotations and tertiary qualifiers. */
+  mini: 10,
+  /** 10.5 px: dense tags, codes, and compact chip counters. */
+  tag: 10.5,
+  /** 11 px: eyebrows, timestamps, metric labels, and pill copy. */
+  caption: 11,
+  /** 11.5 px: compact UI copy, badges, hints, and dense metadata. */
+  compact: 11.5,
+  /** 12 px: base body text, buttons, key-value rows, and subtitles. */
+  body: 12,
+  /** 12.5 px: emphasized body text and prominent row labels. */
+  bodyLg: 12.5,
+  /** 13 px: lead copy and primary item titles. */
+  lead: 13,
+  /** 13.5 px: prominent lead copy and empty-state text. */
+  leadLg: 13.5,
+  /** 14 px: subheadings, callout messages, and alert glyphs. */
+  subhead: 14,
+  /** 15 px: extra-small headings and nested card titles. */
+  titleXs: 15,
+  /** 16 px: small headings, modal headers, and compact card titles. */
+  titleSm: 16,
+  /** 17 px: standard view and panel header titles. */
+  title: 17,
+  /** 19 px: large card and plate titles. */
+  titleLg: 19,
+  /** 20 px: small display headings. */
+  displaySm: 20,
+  /** 21 px: medium display headings. */
+  display: 21,
+  /** 22 px: large display and hero titles. */
+  displayLg: 22,
+} as const;
+
+/**
+ * Exact spacing scale (in px) for gap, padding, and margin calls.
+ * Covers every existing step in views and primitives without rounding.
+ */
+export const SPACE = {
+  s0: 0,
+  s1: 1,
+  s2: 2,
+  s3: 3,
+  s4: 4,
+  s5: 5,
+  s6: 6,
+  s7: 7,
+  s8: 8,
+  s9: 9,
+  s10: 10,
+  s11: 11,
+  s12: 12,
+  s14: 14,
+  s16: 16,
+  s18: 18,
+  s20: 20,
+  s24: 24,
+  s28: 28,
+} as const;
+
+/** Named border, divider, accent-bar, and focus-frame widths (in px). */
+export const RULE = {
+  /** 1 px hairline divider and resting square border. */
+  hairline: 1,
+  /** 1 px dark separator outside the keyboard focus ring. */
+  focusSep: 1,
+  /** 2 px left accent bar on rows, cards, and callouts. */
+  accent: 2,
+  /** 2 px inset warm-white keyboard focus frame. */
+  focusFrame: 2,
+  /** 2 px emphasized border for selected cards and circular rims. */
+  strong: 2,
+} as const;
+
+/**
+ * Named corner radii (in px).
+ * Chrome remains square (`none: 0`); roundness is reserved for swatches, dots, and circular marks.
+ */
+export const RADIUS = {
+  /** 0 px: square chrome (panels, cards, buttons, and badges). */
+  none: 0,
+  /** 2 px: subtle square swatch softening (7 px legend swatch). */
+  swatch: 2,
+  /** 3 px: circular 6 px status or timeline dot. */
+  dot: 3,
+  /** 7 px: circular 14 px compact alert indicator. */
+  indicatorSm: 7,
+  /** 9 px: circular 18 px thumbnail badge. */
+  thumb: 9,
+  /** 12 px: circular 22 px alert indicator. */
+  indicator: 12,
+  /** 43 px: circular 86 px preview ring track. */
+  ringPreview: 43,
+} as const;
+
+/** Named standard control heights, hit targets, indicator dimensions, and bar heights (in px). */
+export const CONTROL = {
+  /** 4 px: compact segmented meter bar height. */
+  meterBarCompactH: 4,
+  /** 5 px: standard segmented meter bar height. */
+  meterBarH: 5,
+  /** 6 px: small circular status or timeline dot diameter. */
+  dotSize: 6,
+  /** 7 px: legend color swatch side length. */
+  swatchSize: 7,
+  /** 9 px: quiet circular completion indicator dot diameter. */
+  unreadDotSize: 9,
+  /** 14 px: compact circular alert badge diameter. */
+  alertBadgeSmSize: 14,
+  /** 16 px: compact inline glyph slot width. */
+  glyphSlotW: 16,
+  /** 18 px: compact inline glyph slot height. */
+  glyphSlotH: 18,
+  /** 20 px: dense inline chip and helper pill height. */
+  chipH: 20,
+  /** 22 px: standard circular alert badge diameter. */
+  alertBadgeSize: 22,
+  /** 26 px: compact button, toggle chip, and footer control height (and wide glyph slot width). */
+  buttonSmH: 26,
+  /** 28 px: standard toolbar and rail button height. */
+  buttonH: 28,
+  /** 28 px: square icon button hit target (28 x 28). */
+  iconButtonSize: 28,
+  /** 29 px: compact preview list row height. */
+  rowCompactH: 29,
+  /** 30 px: text-only action button height. */
+  actionButtonH: 30,
+  /** 32 px: icon-and-label action button and card footer row height. */
+  actionButtonIconH: 32,
+  /** 34 px: single-line text input container height. */
+  inputH: 34,
+  /** 40 px: bottom status and timeline bar height. */
+  bottomBarH: 40,
+  /** 46 px: top navigation bar height. */
+  topBarH: 46,
+  /** 64 px: panel header bar height. */
+  headerH: 64,
+} as const;
+
+/** Named SVG icon dimensions (in px), strictly ordered from smallest to largest. */
+export const ICON_SIZE = {
+  /** 13 px: inline marker icons inside dense list rows. */
+  xs: 13,
+  /** 14 px: toggle chip, footer, and compact button icons. */
+  sm: 14,
+  /** 15 px: standard action button, close, back, and alert icons. */
+  md: 15,
+  /** 16 px: compact navigation rail and inline header icons. */
+  lg: 16,
+  /** 18 px: standard navigation rail icons. */
+  xl: 18,
+} as const;
+
+/** Named opacity levels for disabled controls, dimmed items, emphasis filters, and ring tracks. */
+export const OPACITY = {
+  /** 0.28: strongly dimmed inline chips outside the active filter. */
+  dimmedChip: 0.28,
+  /** 0.32: dimmed glyphs and unavailable surface art. */
+  dimmed: 0.32,
+  /** 0.34: quiet items under a spotlight filter. */
+  emphasisQuiet: 0.34,
+  /** 0.36: inactive circular track ring. */
+  ringIdle: 0.36,
+  /** 0.4: disabled toolbar, navigation, and pager controls. */
+  disabled: 0.4,
+  /** 0.42: muted list rows and secondary marks outside a family filter. */
+  mutedRow: 0.42,
+  /** 0.45: disabled icon action buttons and pulse minimum. */
+  disabledIcon: 0.45,
+  /** 0.48: quiet summary cards under an attention filter. */
+  quietCard: 0.48,
+  /** 0.5: low-emphasis items under a spotlight filter. */
+  emphasisLow: 0.5,
+  /** 0.54: quiet overview tiles under an attention filter. */
+  quietTile: 0.54,
+  /** 0.55: disabled text action buttons. */
+  disabledText: 0.55,
+  /** 0.55: unknown-emphasis items under a spotlight filter. */
+  emphasisUnknown: 0.55,
+  /** 0.65: subtle resting ring track. */
+  ringSubtle: 0.65,
+  /** 0.77: active ring track. */
+  ringActive: 0.77,
+  /** 1: full opacity. */
+  full: 1,
+} as const;
 
 function asHex(value: string | undefined, fallback: Color): Color {
   if (typeof value === 'string' && /^#[0-9a-fA-F]{6}([0-9a-fA-F]{2})?$/.test(value)) {
@@ -198,7 +394,7 @@ type UiTone =
 
 type UiFillTone = 'working' | 'blocked' | 'done' | 'error' | 'card';
 
-/** Resolves a semantic tone key to its concrete foreground/border color token. */
+/** Resolves a semantic tone key to its concrete foreground or border color token. */
 export function toneColor(t: UiTokens, tone: UiTone): Color {
   switch (tone) {
     case 'working':
@@ -238,7 +434,7 @@ export function toneColor(t: UiTokens, tone: UiTone): Color {
   }
 }
 
-/** Resolves a semantic fill tone key to its concrete fill/background color token. */
+/** Resolves a semantic fill tone key to its concrete fill or background color token. */
 export function toneFillColor(t: UiTokens, tone: UiFillTone): Color {
   switch (tone) {
     case 'working':
