@@ -7428,6 +7428,8 @@ function matchSamePositionDoubleClick(prev, position, nowMs, windowMs, radiusPx 
 
 // src/mods/spaces-plus/model/nav/state.ts
 var MAX_HISTORY_ENTRIES = 40;
+var MAX_ATTENTION_ITEMS = 12;
+var ATTENTION_INTRO_OVERHEAD_PX = 74;
 var EMPTY_PHASE_SET = /* @__PURE__ */ new Set();
 function cloneCollapsedPhases(byFactory) {
   const copy = {};
@@ -7436,7 +7438,7 @@ function cloneCollapsedPhases(byFactory) {
   }
   return copy;
 }
-function makeHistoryEntry(state, laneScrollAnchorOverride, inspectorScrollIndexOverride) {
+function makeHistoryEntry(state, laneScrollAnchorOverride, inspectorScrollIndexOverride, attentionScrollAnchorOverride) {
   return {
     camera: state.camera,
     scan: state.scan,
@@ -7445,21 +7447,91 @@ function makeHistoryEntry(state, laneScrollAnchorOverride, inspectorScrollIndexO
     laneFilter: state.laneFilter,
     laneScrollAnchorId: laneScrollAnchorOverride !== void 0 ? laneScrollAnchorOverride : state.laneScrollAnchorId,
     inspectorScrollIndex: inspectorScrollIndexOverride !== void 0 ? inspectorScrollIndexOverride : state.inspectorScrollIndex,
+    attentionScrollAnchor: attentionScrollAnchorOverride !== void 0 ? attentionScrollAnchorOverride : null,
     narrowFactoryBranch: state.narrowFactoryBranch,
     focusedPhaseId: state.focusedPhaseId,
     eventFilter: state.eventFilter,
     collapsedPhasesByFactory: cloneCollapsedPhases(state.collapsedPhasesByFactory)
   };
 }
-function pushHistory(state, laneScrollAnchorOverride, inspectorScrollIndexOverride) {
+function pushHistory(state, laneScrollAnchorOverride, inspectorScrollIndexOverride, attentionScrollAnchorOverride) {
   const next = [
     ...state.history,
-    makeHistoryEntry(state, laneScrollAnchorOverride, inspectorScrollIndexOverride)
+    makeHistoryEntry(
+      state,
+      laneScrollAnchorOverride,
+      inspectorScrollIndexOverride,
+      attentionScrollAnchorOverride
+    )
   ];
   if (next.length > MAX_HISTORY_ENTRIES) {
     return next.slice(next.length - MAX_HISTORY_ENTRIES);
   }
   return next;
+}
+function captureAttentionScrollAnchor(addresses, clickedAddress, scroll, visibleCount) {
+  if (addresses.length === 0) return null;
+  const renderedCount = Math.min(
+    addresses.length,
+    Math.max(1, visibleCount !== void 0 ? Math.floor(visibleCount) : addresses.length)
+  );
+  const clickedIdx = clickedAddress !== null ? addresses.indexOf(clickedAddress) : -1;
+  let anchorIdx = Math.max(clickedIdx, 0);
+  if (scroll !== null && scroll.contentHeight > 0 && Number.isFinite(scroll.offsetY)) {
+    const listHeight = Math.max(1, scroll.contentHeight - ATTENTION_INTRO_OVERHEAD_PX);
+    const avgCardHeight = listHeight / renderedCount;
+    const scrolledPastIntro = Math.max(0, scroll.offsetY - ATTENTION_INTRO_OVERHEAD_PX);
+    const estimatedFirst = Math.min(
+      renderedCount - 1,
+      Math.max(0, Math.floor((scrolledPastIntro + avgCardHeight * 0.25) / avgCardHeight))
+    );
+    anchorIdx = clickedIdx >= 0 ? Math.min(estimatedFirst, clickedIdx) : estimatedFirst;
+  }
+  const anchorAddress = addresses[anchorIdx];
+  if (anchorAddress === void 0) return null;
+  return {
+    anchorAddress,
+    previousAddresses: [...addresses]
+  };
+}
+function resolveAttentionAnchorIndex(anchor, currentAddresses) {
+  if (anchor === null || currentAddresses.length === 0) return null;
+  const currentIndexByAddress = /* @__PURE__ */ new Map();
+  for (let i = 0; i < currentAddresses.length; i += 1) {
+    const addr = currentAddresses[i];
+    if (addr !== void 0 && !currentIndexByAddress.has(addr)) {
+      currentIndexByAddress.set(addr, i);
+    }
+  }
+  const direct = currentIndexByAddress.get(anchor.anchorAddress);
+  if (direct !== void 0) return direct;
+  const anchorPrevIdx = anchor.previousAddresses.indexOf(anchor.anchorAddress);
+  if (anchorPrevIdx < 0) return null;
+  for (let i = anchorPrevIdx + 1; i < anchor.previousAddresses.length; i += 1) {
+    const candidate = anchor.previousAddresses[i];
+    if (candidate === void 0) continue;
+    const found = currentIndexByAddress.get(candidate);
+    if (found !== void 0) return found;
+  }
+  for (let i = anchorPrevIdx - 1; i >= 0; i -= 1) {
+    const candidate = anchor.previousAddresses[i];
+    if (candidate === void 0) continue;
+    const found = currentIndexByAddress.get(candidate);
+    if (found !== void 0) return found;
+  }
+  return null;
+}
+function attentionCardChildIndex(itemIndex) {
+  return itemIndex <= 0 ? 0 : itemIndex + 1;
+}
+function isListInspectorOpen(state) {
+  if (state.camera.tab === "agents" && state.selection.kind === "body") return true;
+  if (state.camera.tab === "events" && state.selection.kind === "event") return true;
+  if (state.selection.kind === "attention") return true;
+  return false;
+}
+function canNavigateBack(state) {
+  return isListInspectorOpen(state) || state.history.length > 0;
 }
 function defaultCameraForTab(tab) {
   switch (tab) {
@@ -7701,12 +7773,35 @@ function reduceNav(state, action, snapshot, index) {
       return { ...state, scan: action.scan };
     }
     case "back": {
+      if (isListInspectorOpen(state)) {
+        const expandedLists2 = state.expandedLists.filter((key) => !isInspectorExpandedKey(key));
+        const clearingEventInspection = state.selection.kind === "event" && state.replayEventId !== null;
+        return {
+          ...state,
+          selection: { kind: "none" },
+          inspectorScrollIndex: null,
+          replayEventId: clearingEventInspection ? null : state.replayEventId,
+          expandedLists: expandedLists2
+        };
+      }
       if (state.history.length === 0) {
         return state;
       }
       const prev = state.history[state.history.length - 1];
       if (prev === void 0) {
         return state;
+      }
+      let inspectorScrollIndex = prev.inspectorScrollIndex;
+      let expandedLists = [];
+      if (prev.selection.kind === "attention" && prev.attentionScrollAnchor !== null) {
+        const resolvedIdx = resolveAttentionAnchorIndex(
+          prev.attentionScrollAnchor,
+          snapshot.attentionQueue.map((item) => item.address)
+        );
+        inspectorScrollIndex = resolvedIdx !== null ? attentionCardChildIndex(resolvedIdx) : 0;
+        if (resolvedIdx !== null && resolvedIdx >= MAX_ATTENTION_ITEMS) {
+          expandedLists = ["attention"];
+        }
       }
       return {
         ...state,
@@ -7716,12 +7811,12 @@ function reduceNav(state, action, snapshot, index) {
         familyKey: prev.familyKey,
         laneFilter: prev.laneFilter,
         laneScrollAnchorId: prev.laneScrollAnchorId,
-        inspectorScrollIndex: prev.inspectorScrollIndex,
+        inspectorScrollIndex,
         narrowFactoryBranch: prev.narrowFactoryBranch,
         focusedPhaseId: prev.focusedPhaseId,
         eventFilter: prev.eventFilter,
         collapsedPhasesByFactory: cloneCollapsedPhases(prev.collapsedPhasesByFactory),
-        expandedLists: [],
+        expandedLists,
         history: state.history.slice(0, -1)
       };
     }
@@ -7803,6 +7898,11 @@ function reduceNav(state, action, snapshot, index) {
       const body = index.bodyById.get(action.bodyId);
       const systemId = body?.systemId ?? currentSystemId(state.camera);
       const machineId = (systemId !== null ? index.systemById.get(systemId)?.machineId : void 0) ?? body?.machineId ?? currentMachineId(state.camera);
+      const attentionAnchor = state.selection.kind === "attention" ? action.attentionScrollAnchor ?? captureAttentionScrollAnchor(
+        snapshot.attentionQueue.map((item) => item.address),
+        snapshot.attentionQueue.find((item) => item.bodyId === action.bodyId)?.address ?? null,
+        null
+      ) : null;
       return {
         ...state,
         camera: {
@@ -7814,7 +7914,7 @@ function reduceNav(state, action, snapshot, index) {
         },
         selection: { kind: "body", bodyId: action.bodyId },
         expandedLists: [],
-        history: pushHistory(state)
+        history: pushHistory(state, void 0, void 0, attentionAnchor)
       };
     }
     case "step-peer": {
@@ -9728,7 +9828,6 @@ function renderWorkstationInspector(props2, ws) {
 // src/mods/spaces-plus/ui/inspector/attention.ts
 import { h_flex as h_flex15, v_flex as v_flex13 } from "gpui-base";
 import { div as div14 } from "gpui-kit";
-var MAX_ATTENTION_ITEMS = 12;
 function renderAttentionInspector(props2, items) {
   const { t, index, nowMs, expandedLists, handlers } = props2;
   const showAllAttention = expandedLists.has("attention");
@@ -12220,7 +12319,29 @@ var SpacesPlus = class extends View {
     ),
     onZoomMachine: this.universeHandlers.onZoomMachine,
     onZoomSystem: this.universeHandlers.onZoomSystem,
-    onZoomPlanet: this.universeHandlers.onZoomPlanet,
+    onZoomPlanet: this.guardClick((bodyId, cx) => {
+      if (this.nav.selection.kind === "attention") {
+        const { snapshot } = this.currentData();
+        const addresses = snapshot.attentionQueue.map((item) => item.address);
+        const clickedAddress = snapshot.attentionQueue.find((item) => item.bodyId === bodyId)?.address ?? null;
+        const visibleCount = this.nav.expandedLists.includes("attention") ? addresses.length : Math.min(addresses.length, MAX_ATTENTION_ITEMS);
+        const handle = this.inspectorScrollHandle;
+        const scroll = handle !== null ? {
+          offsetY: handle.offset().y,
+          contentHeight: handle.content_size().height,
+          viewportHeight: handle.viewport_size().height
+        } : null;
+        const attentionScrollAnchor = captureAttentionScrollAnchor(
+          addresses,
+          clickedAddress,
+          scroll,
+          visibleCount
+        );
+        this.dispatch({ type: "zoom-body", bodyId, attentionScrollAnchor }, cx);
+        return;
+      }
+      this.dispatch({ type: "zoom-body", bodyId }, cx);
+    }),
     onSelectPlanet: this.universeHandlers.onSelectPlanet,
     onSelectExchange: this.universeHandlers.onSelectExchange,
     onSelectWorkstation: this.universeHandlers.onSelectWorkstation,
@@ -12471,7 +12592,7 @@ var SpacesPlus = class extends View {
       }
       return;
     }
-    if (event.key === "backspace" && this.nav.history.length > 0) {
+    if (event.key === "backspace" && canNavigateBack(this.nav)) {
       this.dispatch({ type: "back" }, cx);
       return;
     }
@@ -12531,7 +12652,7 @@ var SpacesPlus = class extends View {
       systemId: cam.systemId,
       planetId: cam.planetId,
       factoryId: currentFactory?.id ?? null,
-      canGoBack: this.nav.history.length > 0,
+      canGoBack: canNavigateBack(this.nav),
       isOverlay: this.modProps.overlay !== null,
       narrowWindow,
       inspectorOpen,

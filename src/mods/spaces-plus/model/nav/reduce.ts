@@ -10,13 +10,18 @@ import { activeFactory } from '../select.ts';
 import type { SpacesPlusSnapshot } from '../types.ts';
 import type { Camera, NavAction, NavState } from './state.ts';
 import {
+  attentionCardChildIndex,
+  captureAttentionScrollAnchor,
   cloneCollapsedPhases,
   currentFactoryId,
   currentMachineId,
   currentSystemId,
   defaultCameraForTab,
   isInspectorExpandedKey,
+  isListInspectorOpen,
+  MAX_ATTENTION_ITEMS,
   pushHistory,
+  resolveAttentionAnchorIndex,
   selectionSubjectKey,
 } from './state.ts';
 
@@ -68,12 +73,38 @@ function reduceNav(
     }
 
     case 'back': {
+      // P3: In Agents, Events, and Needs you, Back first closes the list-opened inspector
+      // (keeping the list view and its scroll) before popping prior tab/camera history.
+      if (isListInspectorOpen(state)) {
+        const expandedLists = state.expandedLists.filter((key) => !isInspectorExpandedKey(key));
+        const clearingEventInspection =
+          state.selection.kind === 'event' && state.replayEventId !== null;
+        return {
+          ...state,
+          selection: { kind: 'none' },
+          inspectorScrollIndex: null,
+          replayEventId: clearingEventInspection ? null : state.replayEventId,
+          expandedLists,
+        };
+      }
       if (state.history.length === 0) {
         return state;
       }
       const prev = state.history[state.history.length - 1];
       if (prev === undefined) {
         return state;
+      }
+      let inspectorScrollIndex = prev.inspectorScrollIndex;
+      let expandedLists: string[] = [];
+      if (prev.selection.kind === 'attention' && prev.attentionScrollAnchor !== null) {
+        const resolvedIdx = resolveAttentionAnchorIndex(
+          prev.attentionScrollAnchor,
+          snapshot.attentionQueue.map((item) => item.address),
+        );
+        inspectorScrollIndex = resolvedIdx !== null ? attentionCardChildIndex(resolvedIdx) : 0;
+        if (resolvedIdx !== null && resolvedIdx >= MAX_ATTENTION_ITEMS) {
+          expandedLists = ['attention'];
+        }
       }
       return {
         ...state,
@@ -83,12 +114,12 @@ function reduceNav(
         familyKey: prev.familyKey,
         laneFilter: prev.laneFilter,
         laneScrollAnchorId: prev.laneScrollAnchorId,
-        inspectorScrollIndex: prev.inspectorScrollIndex,
+        inspectorScrollIndex,
         narrowFactoryBranch: prev.narrowFactoryBranch,
         focusedPhaseId: prev.focusedPhaseId,
         eventFilter: prev.eventFilter,
         collapsedPhasesByFactory: cloneCollapsedPhases(prev.collapsedPhasesByFactory),
-        expandedLists: [],
+        expandedLists,
         history: state.history.slice(0, -1),
       };
     }
@@ -183,6 +214,16 @@ function reduceNav(
         (systemId !== null ? index.systemById.get(systemId)?.machineId : undefined) ??
         body?.machineId ??
         currentMachineId(state.camera);
+      const attentionAnchor =
+        state.selection.kind === 'attention'
+          ? (action.attentionScrollAnchor ??
+            captureAttentionScrollAnchor(
+              snapshot.attentionQueue.map((item) => item.address),
+              snapshot.attentionQueue.find((item) => item.bodyId === action.bodyId)?.address ??
+                null,
+              null,
+            ))
+          : null;
       return {
         ...state,
         camera: {
@@ -194,7 +235,7 @@ function reduceNav(
         },
         selection: { kind: 'body', bodyId: action.bodyId },
         expandedLists: [],
-        history: pushHistory(state),
+        history: pushHistory(state, undefined, undefined, attentionAnchor),
       };
     }
 

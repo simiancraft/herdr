@@ -10,14 +10,13 @@ import {
   OFFLINE_LAST_KNOWN_LABEL,
 } from '../../model/format.ts';
 import { actionTooltip } from '../../model/mode.ts';
+import { MAX_ATTENTION_ITEMS } from '../../model/nav/state.ts';
 import { isAttentionItemHostOffline } from '../../model/select.ts';
 import type { AttentionItem } from '../../model/types.ts';
 import { blockedKindBadge } from '../parts/badge.ts';
 import { actionButton } from '../parts/button.ts';
 import type { InspectorProps } from './layout.ts';
 import { inspectorFrame } from './layout.ts';
-
-const MAX_ATTENTION_ITEMS = 12;
 
 export function renderAttentionInspector(
   props: InspectorProps,

@@ -135,8 +135,18 @@ const defaultHerdrMock = () => ({
 
 export type HerdrMockState = ReturnType<typeof defaultHerdrMock>;
 export const herdrMock: HerdrMockState = defaultHerdrMock();
+export const scrollMock = {
+  offsetY: 0,
+  contentHeight: 0,
+  viewportHeight: 0,
+  inspectorScrollToCalls: [] as number[],
+};
 export const resetHerdrMock = (): void => {
   Object.assign(herdrMock, defaultHerdrMock());
+  scrollMock.offsetY = 0;
+  scrollMock.contentHeight = 0;
+  scrollMock.viewportHeight = 0;
+  scrollMock.inspectorScrollToCalls.length = 0;
 };
 
 export function makeFakeInputState() {
@@ -154,7 +164,23 @@ export function makeFakeInputState() {
 
 export async function installKitStandin(): Promise<void> {
   const mk = (kind: string) => () => createNode(kind);
-  const noopHandle = () => ({ scroll_to_item: () => {}, release: () => {} });
+  const noopHandle = () => ({
+    offset: () => ({ x: 0, y: 0 }),
+    content_size: () => ({ width: 0, height: 0 }),
+    viewport_size: () => ({ width: 0, height: 0 }),
+    scroll_to_item: () => {},
+    scroll_to_bottom: () => {},
+    release: () => true,
+  });
+  const makeScrollHandle = () => ({
+    offset: () => ({ x: 0, y: scrollMock.offsetY }),
+    content_size: () => ({ width: 372, height: scrollMock.contentHeight }),
+    viewport_size: () => ({ width: 372, height: scrollMock.viewportHeight }),
+    scroll_to_item: (index: number) => {
+      scrollMock.inspectorScrollToCalls.push(index);
+    },
+    release: () => true,
+  });
   await mock.module('gpui-kit', () => ({
     div: mk('div'),
     svg: mk('svg'),
@@ -192,7 +218,7 @@ export async function installKitStandin(): Promise<void> {
       return node;
     },
     InputState: { new: makeFakeInputState },
-    ScrollHandle: { new: noopHandle },
+    ScrollHandle: { new: makeScrollHandle },
     VirtualListScrollHandle: { new: noopHandle },
   }));
   await mock.module('herdr', () =>

@@ -6,9 +6,15 @@ import {
 } from '../../../src/mods/spaces-plus/model/nav/click.ts';
 import { navigate } from '../../../src/mods/spaces-plus/model/nav/reduce.ts';
 import {
+  attentionCardChildIndex,
   cameraFields,
+  canNavigateBack,
+  captureAttentionScrollAnchor,
   collapsedPhasesFor,
   createInitialNavState,
+  isListInspectorOpen,
+  MAX_ATTENTION_ITEMS,
+  resolveAttentionAnchorIndex,
   resolveEscape,
   selectionSubjectKey,
 } from '../../../src/mods/spaces-plus/model/nav/state.ts';
@@ -1435,5 +1441,259 @@ describe('resolveEscape, attention, replay, and toggle-demo', () => {
       index,
     );
     expect(switched.inspectorScrollIndex).toBeNull();
+  });
+});
+
+describe('Polish P2 & P3: Needs you scroll anchor and unified list Back rule', () => {
+  test('P2: captureAttentionScrollAnchor selects first visible address from scroll metrics and falls back to clicked address when unmeasured', () => {
+    const addrs = ['t1', 't2', 't3', 't4', 't5'];
+
+    // Unmeasured scroll (contentHeight = 0) falls back to clicked address
+    expect(
+      captureAttentionScrollAnchor(addrs, 't4', {
+        offsetY: 0,
+        contentHeight: 0,
+        viewportHeight: 0,
+      }),
+    ).toEqual({
+      anchorAddress: 't4',
+      previousAddresses: addrs,
+    });
+
+    // Scrolled down past intro (74px) + 2 cards (320px) so t3 sits at the top of viewport (clicked t4)
+    expect(
+      captureAttentionScrollAnchor(addrs, 't4', {
+        offsetY: 394,
+        contentHeight: 74 + 5 * 160,
+        viewportHeight: 370,
+      }),
+    ).toEqual({
+      anchorAddress: 't3',
+      previousAddresses: addrs,
+    });
+
+    // At top (offsetY = 0), first visible is t1 even if user clicked t2
+    expect(
+      captureAttentionScrollAnchor(addrs, 't2', {
+        offsetY: 0,
+        contentHeight: 74 + 5 * 160,
+        viewportHeight: 370,
+      }),
+    ).toEqual({
+      anchorAddress: 't1',
+      previousAddresses: addrs,
+    });
+
+    // Empty queue returns null
+    expect(captureAttentionScrollAnchor([], null, null)).toBeNull();
+  });
+
+  test('P2: resolveAttentionAnchorIndex keeps surviving anchor despite new arrivals, falls back to next surviving in previous order, or nearest preceding survivor at the end', () => {
+    const prev = ['t1', 't2', 't3', 't4'];
+
+    // Case 1: Anchor survives, and a newly arrived request 't0' at index 0 MUST NOT displace it
+    expect(
+      resolveAttentionAnchorIndex({ anchorAddress: 't2', previousAddresses: prev }, [
+        't0',
+        't1',
+        't2',
+        't3',
+        't4',
+      ]),
+    ).toBe(2);
+
+    // Case 2: Anchored request 't2' cleared -> next surviving address in PREVIOUS queue order ('t3'),
+    // even when a brand-new 't9' arrived at the front and 't3' also cleared -> picks 't4'
+    expect(
+      resolveAttentionAnchorIndex({ anchorAddress: 't2', previousAddresses: prev }, [
+        't9',
+        't1',
+        't3',
+        't4',
+      ]),
+    ).toBe(2);
+    expect(
+      resolveAttentionAnchorIndex({ anchorAddress: 't2', previousAddresses: prev }, [
+        't9',
+        't1',
+        't4',
+      ]),
+    ).toBe(2);
+
+    // Case 3: Anchored request 't4' was at the end and cleared -> nearest preceding survivor ('t3', or 't2' if 't3' also cleared)
+    expect(
+      resolveAttentionAnchorIndex({ anchorAddress: 't4', previousAddresses: prev }, [
+        't9',
+        't1',
+        't2',
+        't3',
+      ]),
+    ).toBe(3);
+    expect(
+      resolveAttentionAnchorIndex({ anchorAddress: 't4', previousAddresses: prev }, [
+        't9',
+        't1',
+        't2',
+      ]),
+    ).toBe(2);
+
+    // Case 4: Every previous request cleared -> null (caller falls back to top index 0)
+    expect(
+      resolveAttentionAnchorIndex({ anchorAddress: 't2', previousAddresses: prev }, ['t9', 't10']),
+    ).toBeNull();
+    expect(
+      resolveAttentionAnchorIndex({ anchorAddress: 't2', previousAddresses: prev }, []),
+    ).toBeNull();
+    expect(attentionCardChildIndex(0)).toBe(0);
+    expect(attentionCardChildIndex(2)).toBe(3);
+  });
+
+  test('P2: Back from an inspected Needs you request restores Needs you at the resolved anchor child index and re-expands past MAX_ATTENTION_ITEMS', () => {
+    const { snapshot: base } = makeFixture();
+    const makeAtt = (addr: string, i: number) => ({
+      id: `att-${addr}`,
+      bodyId: `b-${addr}`,
+      address: addr,
+      name: `Agent ${addr}`,
+      role: 'planet' as const,
+      parentName: null,
+      machineId: 'mach-1',
+      machineName: 'laptop',
+      systemId: 'sys-1',
+      systemName: 'Alpha',
+      waitingSinceMs: 1_000 + i * 1_000,
+      blockedKind: 'question' as const,
+      requestSummary: `Question ${addr}?`,
+      lastExchange: null,
+    });
+
+    const addrs15 = Array.from({ length: 15 }, (_, i) => `t${i + 1}`);
+    const snap15: SpacesPlusSnapshot = {
+      ...base,
+      attentionQueue: addrs15.map((addr, i) => makeAtt(addr, i)),
+    };
+    const idx15 = indexSnapshot(snap15);
+
+    let state = createInitialNavState({ demo: false, initialTab: 'universe', initialScale: null });
+    state = navigate(state, { type: 'open-needs-you' }, snap15, idx15);
+    state = navigate(
+      state,
+      {
+        type: 'zoom-body',
+        bodyId: 'b-t14',
+        attentionScrollAnchor: { anchorAddress: 't14', previousAddresses: addrs15 },
+      },
+      snap15,
+      idx15,
+    );
+    expect(state.selection).toEqual({ kind: 'body', bodyId: 'b-t14' });
+
+    // t14 cleared, t15 survives at index 13 (>= MAX_ATTENTION_ITEMS = 12) -> child index 14 and 'attention' re-expanded
+    const snapAfterClear: SpacesPlusSnapshot = {
+      ...base,
+      attentionQueue: addrs15.filter((a) => a !== 't14').map((addr, i) => makeAtt(addr, i)),
+    };
+    const backState = navigate(
+      state,
+      { type: 'back' },
+      snapAfterClear,
+      indexSnapshot(snapAfterClear),
+    );
+    expect(backState.selection).toEqual({ kind: 'attention' });
+    expect(backState.inspectorScrollIndex).toBe(14);
+    expect(13 >= MAX_ATTENTION_ITEMS).toBe(true);
+    expect(backState.expandedLists).toContain('attention');
+  });
+
+  test('P3: Back closes a row/list inspector first in Agents, Events, and Needs you before popping prior tabs', () => {
+    const { snapshot, index } = makeFixture();
+
+    // 1. Agents list: Universe -> Agents -> select row -> Back #1 closes body inspector (stays on Agents) -> Back #2 returns to Universe
+    let agentsState = createInitialNavState({
+      demo: false,
+      initialTab: 'universe',
+      initialScale: null,
+    });
+    agentsState = navigate(agentsState, { type: 'switch-tab', tab: 'agents' }, snapshot, index);
+    agentsState = navigate(agentsState, { type: 'select-body', bodyId: 'p1' }, snapshot, index);
+    expect(isListInspectorOpen(agentsState)).toBe(true);
+    expect(canNavigateBack(agentsState)).toBe(true);
+
+    const agentsBack1 = navigate(agentsState, { type: 'back' }, snapshot, index);
+    expect(agentsBack1.camera).toEqual({ tab: 'agents' });
+    expect(agentsBack1.selection).toEqual({ kind: 'none' });
+    expect(agentsBack1.history).toHaveLength(1);
+    expect(isListInspectorOpen(agentsBack1)).toBe(false);
+    expect(canNavigateBack(agentsBack1)).toBe(true);
+
+    const agentsBack2 = navigate(agentsBack1, { type: 'back' }, snapshot, index);
+    expect(agentsBack2.camera).toEqual({ tab: 'universe', scale: 'all' });
+    expect(agentsBack2.history).toHaveLength(0);
+
+    // Agents list with empty history: Back is STILL enabled while row inspector is open, then disabled once closed
+    let agentsDirect = createInitialNavState({
+      demo: false,
+      initialTab: 'agents',
+      initialScale: null,
+    });
+    expect(canNavigateBack(agentsDirect)).toBe(false);
+    agentsDirect = navigate(agentsDirect, { type: 'select-body', bodyId: 'p1' }, snapshot, index);
+    expect(canNavigateBack(agentsDirect)).toBe(true);
+    agentsDirect = navigate(agentsDirect, { type: 'back' }, snapshot, index);
+    expect(agentsDirect.camera).toEqual({ tab: 'agents' });
+    expect(agentsDirect.selection).toEqual({ kind: 'none' });
+    expect(canNavigateBack(agentsDirect)).toBe(false);
+
+    // 2. Events list: Universe -> Events -> filter + select event -> Back #1 closes event inspector & clears replayEventId (keeps Events & filter) -> Back #2 returns to Universe
+    let eventsState = createInitialNavState({
+      demo: false,
+      initialTab: 'universe',
+      initialScale: null,
+    });
+    eventsState = navigate(eventsState, { type: 'switch-tab', tab: 'events' }, snapshot, index);
+    eventsState = navigate(
+      eventsState,
+      { type: 'filter-event-kind', kind: 'attention' },
+      snapshot,
+      index,
+    );
+    eventsState = navigate(eventsState, { type: 'select-event', eventId: 'ev-1' }, snapshot, index);
+    expect(isListInspectorOpen(eventsState)).toBe(true);
+    expect(eventsState.replayEventId).toBe('ev-1');
+
+    const eventsBack1 = navigate(eventsState, { type: 'back' }, snapshot, index);
+    expect(eventsBack1.camera).toEqual({ tab: 'events' });
+    expect(eventsBack1.selection).toEqual({ kind: 'none' });
+    expect(eventsBack1.replayEventId).toBeNull();
+    expect(eventsBack1.eventFilter).toBe('attention');
+    expect(eventsBack1.history).toHaveLength(1);
+
+    const eventsBack2 = navigate(eventsBack1, { type: 'back' }, snapshot, index);
+    expect(eventsBack2.camera).toEqual({ tab: 'universe', scale: 'all' });
+
+    // 3. Needs you: Universe -> Agents -> open Needs you -> Inspect request -> Back #1 returns to Needs you -> Back #2 closes Needs you (stays on Agents) -> Back #3 returns to Universe
+    let needsState = createInitialNavState({
+      demo: false,
+      initialTab: 'universe',
+      initialScale: null,
+    });
+    needsState = navigate(needsState, { type: 'switch-tab', tab: 'agents' }, snapshot, index);
+    needsState = navigate(needsState, { type: 'open-needs-you' }, snapshot, index);
+    expect(isListInspectorOpen(needsState)).toBe(true);
+    needsState = navigate(needsState, { type: 'zoom-body', bodyId: 'p1' }, snapshot, index);
+    expect(isListInspectorOpen(needsState)).toBe(false);
+
+    const needsBack1 = navigate(needsState, { type: 'back' }, snapshot, index);
+    expect(needsBack1.camera).toEqual({ tab: 'agents' });
+    expect(needsBack1.selection).toEqual({ kind: 'attention' });
+    expect(isListInspectorOpen(needsBack1)).toBe(true);
+
+    const needsBack2 = navigate(needsBack1, { type: 'back' }, snapshot, index);
+    expect(needsBack2.camera).toEqual({ tab: 'agents' });
+    expect(needsBack2.selection).toEqual({ kind: 'none' });
+    expect(needsBack2.history).toHaveLength(1);
+
+    const needsBack3 = navigate(needsBack2, { type: 'back' }, snapshot, index);
+    expect(needsBack3.camera).toEqual({ tab: 'universe', scale: 'all' });
   });
 });

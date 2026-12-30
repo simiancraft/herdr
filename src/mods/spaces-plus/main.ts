@@ -59,8 +59,11 @@ import { navigate } from './model/nav/reduce.ts';
 import type { NavAction, NavState } from './model/nav/state.ts';
 import {
   cameraFields,
+  canNavigateBack,
+  captureAttentionScrollAnchor,
   collapsedPhasesFor,
   createInitialNavState,
+  MAX_ATTENTION_ITEMS,
   resolveEscape,
   selectionSubjectKey,
 } from './model/nav/state.ts';
@@ -351,7 +354,35 @@ export default class SpacesPlus extends View {
     ),
     onZoomMachine: this.universeHandlers.onZoomMachine,
     onZoomSystem: this.universeHandlers.onZoomSystem,
-    onZoomPlanet: this.universeHandlers.onZoomPlanet,
+    onZoomPlanet: this.guardClick((bodyId: string, cx: Context) => {
+      if (this.nav.selection.kind === 'attention') {
+        const { snapshot } = this.currentData();
+        const addresses = snapshot.attentionQueue.map((item) => item.address);
+        const clickedAddress =
+          snapshot.attentionQueue.find((item) => item.bodyId === bodyId)?.address ?? null;
+        const visibleCount = this.nav.expandedLists.includes('attention')
+          ? addresses.length
+          : Math.min(addresses.length, MAX_ATTENTION_ITEMS);
+        const handle = this.inspectorScrollHandle;
+        const scroll =
+          handle !== null
+            ? {
+                offsetY: handle.offset().y,
+                contentHeight: handle.content_size().height,
+                viewportHeight: handle.viewport_size().height,
+              }
+            : null;
+        const attentionScrollAnchor = captureAttentionScrollAnchor(
+          addresses,
+          clickedAddress,
+          scroll,
+          visibleCount,
+        );
+        this.dispatch({ type: 'zoom-body', bodyId, attentionScrollAnchor }, cx);
+        return;
+      }
+      this.dispatch({ type: 'zoom-body', bodyId }, cx);
+    }),
     onSelectPlanet: this.universeHandlers.onSelectPlanet,
     onSelectExchange: this.universeHandlers.onSelectExchange,
     onSelectWorkstation: this.universeHandlers.onSelectWorkstation,
@@ -665,7 +696,7 @@ export default class SpacesPlus extends View {
       return;
     }
 
-    if (event.key === 'backspace' && this.nav.history.length > 0) {
+    if (event.key === 'backspace' && canNavigateBack(this.nav)) {
       this.dispatch({ type: 'back' }, cx);
       return;
     }
@@ -732,7 +763,7 @@ export default class SpacesPlus extends View {
       systemId: cam.systemId,
       planetId: cam.planetId,
       factoryId: currentFactory?.id ?? null,
-      canGoBack: this.nav.history.length > 0,
+      canGoBack: canNavigateBack(this.nav),
       isOverlay: this.modProps.overlay !== null,
       narrowWindow,
       inspectorOpen,
