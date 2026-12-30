@@ -564,6 +564,7 @@ export default class SpacesPlus extends View {
     ) {
       return { snapshot: this.cachedLiveSnapshot, index: this.cachedLiveIndex };
     }
+    this.nowMs = Date.now();
     const baseLive = buildLiveSnapshot(input, this.nowMs);
     const nextLive: SpacesPlusSnapshot =
       liveFactory !== null ? { ...baseLive, factories: [liveFactory] } : baseLive;

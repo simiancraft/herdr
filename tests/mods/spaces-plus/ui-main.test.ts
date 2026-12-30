@@ -795,4 +795,75 @@ describe('SpacesPlus main.ts call-site pins (Review 9 step 6)', () => {
     }
     expect(clockCancelCount).toBe(1);
   });
+
+  test('E5 (F7): store-driven live rebuild between 15s ticks refreshes nowMs so new states show their real non-zero age immediately', () => {
+    const origDateNow = Date.now;
+    let fakeNow = NOW;
+    Date.now = () => fakeNow;
+
+    seedLiveLead('live');
+    const cx = makeFakeContext();
+    const view = new SpacesPlus();
+    const internal = view as unknown as {
+      cachedLiveSnapshot: { capturedAtMs: number } | null;
+    };
+
+    try {
+      view.init({}, cx);
+      // Zoom into active system sp-1 where Lead planet's age ('5s') is drawn
+      let root = view.render();
+      findById(root, 'm-sys-sys:sp-1')?.onClick?.({ click_count: 2 }, cx);
+      root = view.render();
+      expect(collectText(findById(root, 'peer-col-planet:t1') as RecordedNode)).toContain('5s');
+      expect(internal.cachedLiveSnapshot?.capturedAtMs).toBe(NOW);
+
+      // Advance wall clock by 10s WITHOUT firing the 15s tick, then change store state (since = NOW + 3s -> 7s old)
+      fakeNow = NOW + 10_000;
+      herdrMock.terminals = () => [
+        {
+          address: 't1',
+          state: 'live',
+          status: 'blocked',
+          name: 'Lead',
+          title: 'Lead',
+          cwd: '/work/alpha',
+          labels: { 'herdr.space': 'sp-1' },
+          report: { app: 'claude', state: 'blocked', kind: 'permission', msg: 'Approve?' },
+          status_ms: NOW + 3_000,
+        },
+      ];
+      herdrMock.agents = () => [
+        {
+          address: 't1',
+          pane: 'p1',
+          space: 'sp-1',
+          space_name: 'Alpha',
+          tab: 'tab-1',
+          status: 'blocked',
+          since: NOW + 3_000,
+          app: 'claude',
+          program: { name: 'claude' },
+          title: 'Lead',
+          pane_name: 'Lead',
+          pinned: false,
+          focused: true,
+        },
+      ];
+
+      // Rebuild triggered by the store change takes Date.now() -> age reads '7s', NOT '0s'
+      const rebuiltRoot = view.render();
+      const leadTexts = collectText(findById(rebuiltRoot, 'peer-col-planet:t1') as RecordedNode);
+      expect(leadTexts).toContain('7s');
+      expect(leadTexts).not.toContain('0s');
+      expect(internal.cachedLiveSnapshot?.capturedAtMs).toBe(NOW + 10_000);
+
+      // Quiet render with unchanged stores keeps cached snapshot and does not churn capturedAtMs
+      fakeNow = NOW + 14_000;
+      view.render();
+      expect(internal.cachedLiveSnapshot?.capturedAtMs).toBe(NOW + 10_000);
+    } finally {
+      Date.now = origDateNow;
+      view.close(cx);
+    }
+  });
 });

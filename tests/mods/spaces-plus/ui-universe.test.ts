@@ -1264,4 +1264,64 @@ describe('Universe views call-site pins (Review 9 step 6)', () => {
     expect(remoteRow).not.toBeNull();
     expect(lastCallArg(remoteRow as RecordedNode, 'border_color')).toBe(t.blocked);
   });
+
+  test('E4 pin: unavailable machine card dims its galaxy image (opacity 0.32 vs 1) and hides its working pill', () => {
+    const findFirstImage = (node: RecordedNode): RecordedNode | null => {
+      if (node.kind === 'image') return node;
+      for (const child of node.childNodes) {
+        const found = findFirstImage(child);
+        if (found !== null) return found;
+      }
+      return null;
+    };
+
+    const input: LiveInput = {
+      machines: [
+        { name: null, layout: 'ready' },
+        { name: 'ash', layout: 'unavailable' },
+      ],
+      spaces: [
+        makeSpace({ id: 'sp-local', name: 'LocalSys', machine: null, active: true }),
+        makeSpace({ id: 'ash/sp-ash', name: 'AshSys', machine: 'ash' }),
+      ],
+      agents: [],
+      panes: [],
+      terminals: [
+        makeTerminal({
+          address: 't1',
+          name: 'LocalWorker',
+          status: 'working',
+          spaceLabel: 'sp-local',
+        }),
+        makeTerminal({
+          address: 'ash/t1',
+          name: 'AshWorker',
+          status: 'working',
+          spaceLabel: 'sp-ash',
+        }),
+      ],
+    };
+    const snap = buildLiveSnapshot(input, NOW);
+    const root = renderUniverseScale(makeUniverseProps(snap));
+
+    const connectedCard = findById(root, 'machine-card-local:');
+    const unavailableCard = findById(root, 'machine-card-machine:ash');
+    expect(connectedCard).not.toBeNull();
+    expect(unavailableCard).not.toBeNull();
+
+    const connectedImg = findFirstImage(connectedCard as RecordedNode);
+    const unavailableImg = findFirstImage(unavailableCard as RecordedNode);
+    expect(connectedImg).not.toBeNull();
+    expect(unavailableImg).not.toBeNull();
+
+    expect(lastCallArg(connectedImg as RecordedNode, 'opacity')).toBe(1);
+    expect(lastCallArg(unavailableImg as RecordedNode, 'opacity')).toBe(0.32);
+
+    const connectedTexts = collectText(connectedCard as RecordedNode);
+    const unavailableTexts = collectText(unavailableCard as RecordedNode);
+    expect(connectedTexts).toContain('Connected');
+    expect(connectedTexts).toContain('working');
+    expect(unavailableTexts).toContain('Unavailable');
+    expect(unavailableTexts).not.toContain('working');
+  });
 });
