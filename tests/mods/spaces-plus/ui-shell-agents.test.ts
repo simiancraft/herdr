@@ -1,13 +1,18 @@
 import { describe, expect, test } from 'bun:test';
 import { WORKING_TOTAL_TOOLTIP } from '../../../src/mods/spaces-plus/model/format.ts';
 import { buildLiveSnapshot } from '../../../src/mods/spaces-plus/model/live.ts';
-import { shellModePresentation } from '../../../src/mods/spaces-plus/model/mode.ts';
+import {
+  eventsModePresentation,
+  shellModePresentation,
+} from '../../../src/mods/spaces-plus/model/mode.ts';
 import { indexSnapshot, type SnapshotIndex } from '../../../src/mods/spaces-plus/model/select.ts';
 import type {
+  EventFilter,
   LiveInput,
   RawSpace,
   RawTerminal,
   SelectionTarget,
+  SpacesPlusSnapshot,
 } from '../../../src/mods/spaces-plus/model/types.ts';
 import {
   collectText,
@@ -32,9 +37,22 @@ const { renderAgentsTab } = await importMod<{
     canvasHeight: number,
   ) => RecordedNode;
 }>('ui/agents.ts');
-const { renderLeftRail } = await importMod<{
+const { renderLeftRail, renderBottomBar } = await importMod<{
   renderLeftRail: (props: Record<string, unknown>) => RecordedNode;
+  renderBottomBar: (props: Record<string, unknown>) => RecordedNode;
 }>('ui/shell.ts');
+const { renderEventsTab } = await importMod<{
+  renderEventsTab: (
+    t: Record<string, string>,
+    index: SnapshotIndex,
+    selection: SelectionTarget,
+    eventFilter: EventFilter,
+    presentation: ReturnType<typeof eventsModePresentation>,
+    nowMs: number,
+    handlers: { onSelectEvent: () => void; onFilterEventKind: () => void },
+    canvasHeight: number,
+  ) => RecordedNode;
+}>('ui/events.ts');
 
 const NOW = 1_760_000_000_000;
 
@@ -324,5 +342,108 @@ describe('Shell and Agents views call-site pins (Review 9 step 6)', () => {
     expect(texts).toContain('Guard false positives. Checking src/**/*.ts');
     expect(texts).not.toContain('**Guard false positives.** Checking src/**/*.ts');
     expect(texts).toContain(`[permission] ${rawRequest}`);
+  });
+
+  test('X13: Agents tab row marks offline-hosted agent status badge as Last known', () => {
+    const input: LiveInput = {
+      machines: [
+        { name: null, layout: 'ready' },
+        { name: 'ash', layout: 'unavailable' },
+      ],
+      spaces: [makeSpace({ id: 'ash/sp-ash', name: 'AshSys', machine: 'ash' })],
+      agents: [],
+      panes: [],
+      terminals: [
+        makeTerminal({
+          address: 'ash/t1',
+          name: 'OfflineWorker',
+          status: 'working',
+          spaceLabel: 'sp-ash',
+        }),
+      ],
+    };
+    const snap = buildLiveSnapshot(input, NOW);
+    const root = renderAgentsTab(
+      uiTokens(),
+      indexSnapshot(snap),
+      { kind: 'none' },
+      NOW,
+      NOOP_AGENT_HANDLERS,
+      1280,
+      720,
+    );
+    expect(collectText(root)).toContain('Last known');
+  });
+
+  test('X14 & X15: Events tab and bottom bar pips keep event title and detail verbatim via formatEventDisplay', () => {
+    const rawTitle = '**Lead** checking `src/**/a.ts` and src/**/b.ts';
+    const rawDetail = 'This computer / **Alpha** / `t1`';
+    const snap: SpacesPlusSnapshot = {
+      mode: 'live',
+      capturedAtMs: NOW,
+      machines: [],
+      systems: [],
+      bodies: [],
+      exchanges: [],
+      workstations: [],
+      attentionQueue: [],
+      factories: [],
+      events: [
+        {
+          id: 'ev-1',
+          atMs: NOW - 5_000,
+          kind: 'transition',
+          title: rawTitle,
+          detail: rawDetail,
+          bodyId: null,
+          cardNumber: null,
+          systemId: null,
+        },
+      ],
+    };
+    const idx = indexSnapshot(snap);
+
+    // X14: Events tab renders title and detail verbatim
+    const eventsRoot = renderEventsTab(
+      uiTokens(),
+      idx,
+      { kind: 'none' },
+      'all',
+      eventsModePresentation('live', { hasUnknownStatus: false }),
+      NOW,
+      { onSelectEvent: () => {}, onFilterEventKind: () => {} },
+      720,
+    );
+    const eventTexts = collectText(eventsRoot);
+    expect(eventTexts).toContain(rawTitle);
+    expect(eventTexts).toContain(rawDetail);
+
+    // X15: Bottom bar pip renders title verbatim in both label and tooltip
+    const bottomRoot = renderBottomBar({
+      t: uiTokens(),
+      snapshot: snap,
+      index: idx,
+      tab: 'universe',
+      scale: 'all',
+      scan: 'activity',
+      machineId: null,
+      systemId: null,
+      planetId: null,
+      factoryId: null,
+      canGoBack: false,
+      isOverlay: false,
+      narrowWindow: false,
+      inspectorOpen: false,
+      factoryBoardConfigured: false,
+      replayEventId: null,
+      reducedMotion: true,
+      modePresentation: shellModePresentation('live'),
+      nowMs: NOW,
+      handlers: NOOP_SHELL_HANDLERS,
+    });
+    const pip = findById(bottomRoot, 'tl-pip-ev-1');
+    expect(pip).not.toBeNull();
+    expect(collectText(pip as RecordedNode)).toContain(rawTitle);
+    expect(pip?.tooltipText).toContain(rawTitle);
   });
 });
