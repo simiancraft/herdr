@@ -1,0 +1,94 @@
+import { describe, expect, test } from 'bun:test';
+import { readdirSync, readFileSync, statSync } from 'node:fs';
+import { join, relative } from 'node:path';
+
+const MOD_ROOT = join(import.meta.dir, '../../../src/mods/spaces-plus');
+
+function listTsFiles(dir: string): string[] {
+  const results: string[] = [];
+  for (const entry of readdirSync(dir)) {
+    const full = join(dir, entry);
+    const stat = statSync(full);
+    if (stat.isDirectory()) {
+      results.push(...listTsFiles(full));
+    } else if (entry.endsWith('.ts')) {
+      results.push(full);
+    }
+  }
+  return results.sort();
+}
+
+function importSpecifiers(source: string): string[] {
+  const specs: string[] = [];
+  const regex = /(?:import|export)\s+(?:type\s+)?[\s\S]*?\s+from\s+['"]([^'"]+)['"]/g;
+  for (const match of source.matchAll(regex)) {
+    const spec = match[1];
+    if (spec !== undefined) specs.push(spec);
+  }
+  return specs;
+}
+
+describe('Spaces Plus architecture boundaries', () => {
+  const files = listTsFiles(MOD_ROOT);
+
+  test('only io/ and ui/theme.ts import herdr', () => {
+    const offenders: string[] = [];
+    for (const file of files) {
+      const rel = relative(MOD_ROOT, file);
+      const specs = importSpecifiers(readFileSync(file, 'utf8'));
+      if (!specs.includes('herdr')) continue;
+      const allowed = rel.startsWith('io/') || rel === 'ui/theme.ts';
+      if (!allowed) offenders.push(rel);
+    }
+    expect(offenders).toEqual([]);
+  });
+
+  test('model/ imports neither herdr nor gpui modules', () => {
+    const forbidden = new Set(['herdr', 'gpui', 'gpui-kit', 'gpui-base', 'gpui-fps', 'gpui-shell']);
+    const offenders: string[] = [];
+    for (const file of files) {
+      const rel = relative(MOD_ROOT, file);
+      if (!rel.startsWith('model/')) continue;
+      const specs = importSpecifiers(readFileSync(file, 'utf8'));
+      for (const spec of specs) {
+        if (forbidden.has(spec)) {
+          offenders.push(`${rel} -> ${spec}`);
+        }
+      }
+    }
+    expect(offenders).toEqual([]);
+  });
+
+  test('no inline hex color literals outside ui/theme.ts', () => {
+    const hexLiteral = /['"]#[0-9a-fA-F]{3,8}['"]/g;
+    const offenders: string[] = [];
+    for (const file of files) {
+      const rel = relative(MOD_ROOT, file);
+      if (rel === 'ui/theme.ts' || rel.startsWith('model/') || rel.startsWith('io/')) continue;
+      const lines = readFileSync(file, 'utf8').split('\n');
+      for (let i = 0; i < lines.length; i += 1) {
+        const line = lines[i] ?? '';
+        if (hexLiteral.test(line)) {
+          offenders.push(`${rel}:${i + 1}`);
+        }
+        hexLiteral.lastIndex = 0;
+      }
+    }
+    expect(offenders).toEqual([]);
+  });
+
+  test('no barrel index.ts in ui/parts/ and no console calls in src/mods/spaces-plus/', () => {
+    const rels = files.map((f) => relative(MOD_ROOT, f));
+    expect(rels).not.toContain('ui/parts/index.ts');
+
+    const consoleOffenders: string[] = [];
+    for (const file of files) {
+      const rel = relative(MOD_ROOT, file);
+      const src = readFileSync(file, 'utf8');
+      if (/\bconsole\.(log|warn|error|info|debug)\s*\(/.test(src)) {
+        consoleOffenders.push(rel);
+      }
+    }
+    expect(consoleOffenders).toEqual([]);
+  });
+});

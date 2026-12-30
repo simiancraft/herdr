@@ -1,4 +1,4 @@
-import type { InputState } from 'gpui-base';
+import type { InputState, ScrollHandle, VirtualListScrollHandle } from 'gpui-base';
 import { h_flex, Input, Scrollbar, v_flex, v_virtual_list } from 'gpui-base';
 import type { Context, NativeElement } from 'gpui-kit';
 import { div, svg } from 'gpui-kit';
@@ -60,6 +60,12 @@ interface InspectorHandlers {
     cx: Context,
   ) => void;
   onSelectStation: (factoryId: string, stationId: string, cx: Context) => void;
+  onBackToStation: (
+    factoryId: string,
+    stationId: string,
+    anchorCardId: string,
+    cx: Context,
+  ) => void;
   onJumpToIssue: (factoryId: string, cardNumber: number, cx: Context) => void;
   onShowFamily: (epicNumber: number, cx: Context) => void;
   onPeekAgent: (body: Body, cx: Context) => void;
@@ -88,32 +94,28 @@ export interface InspectorProps {
   expandedLists: ReadonlySet<string>;
   laneFilter: string;
   laneSearchInput: InputState;
+  inspectorScrollHandle?: ScrollHandle | null;
+  laneScrollHandle?: VirtualListScrollHandle | null;
   familyEpicNumber: number | null;
   handlers: InspectorHandlers;
 }
 
 export function renderInspector(props: InspectorProps): NativeElement | null {
-  const { t, selection, snapshot, index, handlers } = props;
+  const { t, selection, snapshot, index } = props;
   const resolved = resolveSelection(selection, snapshot, index);
 
   switch (resolved.kind) {
     case 'none':
       return null;
     case 'gone':
-      return inspectorFrame(
-        t,
-        `${resolved.what} unavailable`,
-        'No longer present',
-        handlers.onCloseInspector,
-        [
-          div()
-            .text_size(13.5)
-            .text_color(t.textMuted)
-            .child(
-              `This ${resolved.what.toLowerCase()} is no longer present in the current snapshot.`,
-            ),
-        ],
-      );
+      return inspectorFrame(props, `${resolved.what} unavailable`, 'No longer present', [
+        div()
+          .text_size(13.5)
+          .text_color(t.textMuted)
+          .child(
+            `This ${resolved.what.toLowerCase()} is no longer present in the current snapshot.`,
+          ),
+      ]);
     case 'machine':
       return renderMachineInspector(props, resolved.machine);
     case 'system':
@@ -158,13 +160,14 @@ export function renderInspector(props: InspectorProps): NativeElement | null {
 }
 
 function inspectorFrame(
-  t: UiTokens,
+  props: InspectorProps,
   title: string,
   subtitle: string,
-  onClose: (cx: Context) => void,
   body: NativeElement[],
   footer?: NativeElement,
 ): NativeElement {
+  const { t, handlers } = props;
+  const scrollHandle = props.inspectorScrollHandle ?? null;
   return v_flex()
     .w(INSPECTOR_W)
     .h_full()
@@ -198,12 +201,23 @@ function inspectorFrame(
             .cursor_pointer()
             .tooltip('Close inspector (Esc)')
             .hover((s) => s.bg(t.hoverBg))
-            .on_click((_e, cx) => onClose(cx))
+            .on_click((_e, cx) => handlers.onCloseInspector(cx))
             .child(svg(ICONS.close).size(15).flex_none().text_color(t.textMuted)),
         ),
     )
     .child(hairlineH(t))
-    .child(v_flex().w_full().flex_1().min_h(0).overflow_y_scrollbar().p(16).gap(14).children(body))
+    .child(
+      v_flex()
+        .id('inspector-body-scroll')
+        .w_full()
+        .flex_1()
+        .min_h(0)
+        .overflow_y_scrollbar()
+        .when(scrollHandle !== null, (el) => (scrollHandle ? el.track_scroll(scrollHandle) : el))
+        .p(16)
+        .gap(14)
+        .children(body),
+    )
     .when(footer !== undefined, (el) =>
       el.child(hairlineH(t)).child(
         div()
@@ -664,10 +678,9 @@ function renderPlanetInspector(props: InspectorProps, planet: Body): NativeEleme
     );
 
   return inspectorFrame(
-    t,
+    props,
     bodyLabel(planet),
     `${formatRoleHeading(planet.role)} · ${planet.address}`,
-    handlers.onCloseInspector,
     body,
     footer,
   );
@@ -752,10 +765,9 @@ function renderMachineInspector(props: InspectorProps, machine: Machine): Native
   });
 
   return inspectorFrame(
-    t,
+    props,
     machine.displayName,
     `Machine · ${systems.length} ${systems.length === 1 ? 'system' : 'systems'}`,
-    handlers.onCloseInspector,
     body,
     footer,
   );
@@ -829,14 +841,7 @@ function renderSystemInspector(props: InspectorProps, sys: System): NativeElemen
     onClick: (cx) => handlers.onZoomSystem(sys.id, cx),
   });
 
-  return inspectorFrame(
-    t,
-    sys.name,
-    `System · ${sys.machineName}`,
-    handlers.onCloseInspector,
-    body,
-    footer,
-  );
+  return inspectorFrame(props, sys.name, `System · ${sys.machineName}`, body, footer);
 }
 
 function renderExchangeInspector(props: InspectorProps, ex: ExchangeItem): NativeElement {
@@ -886,10 +891,9 @@ function renderExchangeInspector(props: InspectorProps, ex: ExchangeItem): Nativ
     );
 
   return inspectorFrame(
-    t,
+    props,
     'Observed Shuttle',
     `${ex.fromLabel} -> ${ex.toLabel}`,
-    handlers.onCloseInspector,
     body,
     footer,
   );
@@ -959,13 +963,7 @@ function renderWorkstationInspector(props: InspectorProps, ws: WorkstationItem):
       ),
   ];
 
-  return inspectorFrame(
-    t,
-    ws.repository,
-    `Workstation · ${ws.branch ?? 'detached'}`,
-    handlers.onCloseInspector,
-    body,
-  );
+  return inspectorFrame(props, ws.repository, `Workstation · ${ws.branch ?? 'detached'}`, body);
 }
 
 function renderStationInspector(
@@ -1101,6 +1099,8 @@ function renderStationInspector(
   const maxListHeight = Math.max(220, props.canvasHeight - 280);
   const laneListHeight = Math.min(maxListHeight, Math.max(64, totalLaneHeight));
 
+  const laneScrollHandle = props.laneScrollHandle ?? null;
+
   body.push(
     hairlineH(t),
     filtered.length > 0
@@ -1128,6 +1128,9 @@ function renderStationInspector(
                   ),
             )
               .size_full()
+              .when(laneScrollHandle !== null, (el) =>
+                laneScrollHandle ? el.track_scroll(laneScrollHandle) : el,
+              )
               .on_item_click((cardId, cx) =>
                 handlers.onSelectIssue(factory.id, cardId, fromStationId, cx),
               ),
@@ -1142,10 +1145,9 @@ function renderStationInspector(
       : `${factory.name} · ${allLaneCards.length} recorded cards`;
 
   return inspectorFrame(
-    t,
+    props,
     isUnclassified ? 'Station: Unclassified' : `${station?.code ?? ''} · ${station?.label ?? ''}`,
     subtitle,
-    handlers.onCloseInspector,
     body,
   );
 }
@@ -1264,7 +1266,7 @@ function renderIssueInspector(
         .text_color(t.textMuted)
         .cursor_pointer()
         .hover((s) => s.bg(t.hoverBg).text_color(t.text))
-        .on_click((_e, cx) => handlers.onSelectStation(factory.id, fromStation.id, cx))
+        .on_click((_e, cx) => handlers.onBackToStation(factory.id, fromStation.id, card.id, cx))
         .child(svg(ICONS.back).size(15).flex_none().text_color(t.textMuted))
         .child(`Back to ${fromStation.label} station`),
     );
@@ -1403,10 +1405,9 @@ function renderIssueInspector(
     );
 
   return inspectorFrame(
-    t,
+    props,
     formatCardNumber(card.number),
     `${factory.repository} · ${station?.label ?? 'Unclassified'}`,
-    handlers.onCloseInspector,
     body,
     footer,
   );
@@ -1548,13 +1549,7 @@ function renderNeedsYouInspector(
         : []),
   ];
 
-  return inspectorFrame(
-    t,
-    `Needs You (${items.length})`,
-    'Oldest agent requests first',
-    handlers.onCloseInspector,
-    body,
-  );
+  return inspectorFrame(props, `Needs You (${items.length})`, 'Oldest agent requests first', body);
 }
 
 function renderEventInspector(props: InspectorProps, ev: TimelineEvent): NativeElement {
@@ -1582,12 +1577,5 @@ function renderEventInspector(props: InspectorProps, ev: TimelineEvent): NativeE
         })
       : undefined;
 
-  return inspectorFrame(
-    t,
-    ev.title,
-    `Timeline Event · ${formatClock(ev.atMs)}`,
-    handlers.onCloseInspector,
-    body,
-    footer,
-  );
+  return inspectorFrame(props, ev.title, `Timeline Event · ${formatClock(ev.atMs)}`, body, footer);
 }

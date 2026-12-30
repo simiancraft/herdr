@@ -5,7 +5,7 @@
  * `LiveInput` for `buildLiveSnapshot`.
  */
 
-import { agents, machines, panes, spaces, terminals } from 'herdr';
+import { agents, checking, window as herdrWindow, machines, panes, spaces, terminals } from 'herdr';
 import { extractProgramName, parseAgentStatus, parseRawTerminal } from '../model/live.ts';
 import type {
   LiveInput,
@@ -24,6 +24,16 @@ function trimToNull(value: string | null | undefined): string | null {
 
 function nonEmptyToNull(value: string | null | undefined): string | null {
   return typeof value === 'string' && value.length > 0 ? value : null;
+}
+
+/** Returns true while Herdr is running headless `herdr-app check`. */
+export function isChecking(): boolean {
+  return checking();
+}
+
+/** Returns false only when Herdr reports the host window is hidden. */
+export function isWindowVisible(): boolean {
+  return herdrWindow()?.visible !== false;
 }
 
 /** Reads Herdr's reactive stores and returns a validated `LiveInput` snapshot. */

@@ -305,17 +305,6 @@ export type SelectionTarget =
   | { kind: 'attention' }
   | { kind: 'event'; eventId: string };
 
-export interface NavSnapshot {
-  tab: TopTab;
-  scale: UniverseScale;
-  machineId: string | null;
-  systemId: string | null;
-  planetId: string | null;
-  factoryId: string | null;
-  selection: SelectionTarget;
-  familyEpicNumber: number | null;
-}
-
 /** Pure, `unknown`-validated input gathered by `io/herdr.ts` and consumed by `model/live.ts`. */
 export interface RawMachine {
   name: string | null;

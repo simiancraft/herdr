@@ -9,6 +9,7 @@ import {
   factoryTotals,
   failFactoryLoad,
   filterLane,
+  findLaneAnchorIndex,
   firstDecisionStationId,
   phaseRoutes,
   stationView,
@@ -1207,5 +1208,40 @@ describe('Factory pure UI-support helpers', () => {
     expect(summary.fromReconcile.some((r) => r.toPhase === 'appraisal')).toBe(true);
     expect(summary.fromReconcile.some((r) => r.toPhase === 'human')).toBe(true);
     expect(summary.fromReconcile.some((r) => r.toPhase === 'terminal')).toBe(true);
+  });
+
+  test('findLaneAnchorIndex locates last card in 172-card lane, filtered matches, and missing anchors', () => {
+    const cards = Array.from({ length: 172 }, (_, idx) => ({
+      id: `card-${idx + 1}`,
+      number: 5183 + idx,
+      title: idx === 171 ? 'Final ticket in long lane' : `Task ${idx + 1}`,
+      url: null,
+      kind: 'feature' as const,
+      kindSource: 'label' as const,
+      trackerState: 'open' as const,
+      stationId: 'A1',
+      placedAtMs: NOW - idx * 1000,
+      parentNumber: null,
+      isParent: false,
+      childNumbers: [],
+      childrenReported: null,
+      blockedByNumbers: [],
+      waitReason: null,
+      urgent: false,
+      discrepancy: null,
+      bodyId: null,
+      seatLabel: null,
+      worktreePath: null,
+      prNumber: null,
+      prUrl: null,
+      latestEvidence: null,
+      labels: [],
+    }));
+
+    expect(findLaneAnchorIndex(cards, '', 'card-172')).toBe(171);
+    expect(findLaneAnchorIndex(cards, 'final ticket', 'card-172')).toBe(0);
+    expect(findLaneAnchorIndex(cards, '5354', 'card-172')).toBe(0);
+    expect(findLaneAnchorIndex(cards, 'nonexistent', 'card-172')).toBe(-1);
+    expect(findLaneAnchorIndex(cards, '', null)).toBe(-1);
   });
 });
