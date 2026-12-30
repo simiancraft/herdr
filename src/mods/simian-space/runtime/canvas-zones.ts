@@ -18,6 +18,7 @@ import { renderInspector } from '../views/inspector/index.ts';
 import type { renderWorkspaceShell } from '../views/shell/index.ts';
 import { computeCanvasBudget } from '../views/shell/layout.ts';
 import { renderUniverseCanvas } from '../views/universe/index.ts';
+import type { ComponentsController } from './components-controller.ts';
 import type { DebugController } from './debug-controller.ts';
 import type { SnapshotStore } from './snapshot-store.ts';
 import type { ViewHandles } from './view-handles.ts';
@@ -128,6 +129,7 @@ export function renderActiveCanvasZone(
     handles: ViewHandles;
     snapshots: SnapshotStore;
     debug: DebugController;
+    components: ComponentsController;
     handlers: ActiveZoneHandlers;
   },
 ): NativeElement {
@@ -173,6 +175,9 @@ export function renderActiveCanvasZone(
 
     case 'debug':
       return deps.debug.renderCanvas(t, nav.reducedMotion);
+
+    case 'components':
+      return deps.components.renderCanvas(nav.reducedMotion);
 
     case 'events':
       return renderEventsTab({

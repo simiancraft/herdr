@@ -1,0 +1,702 @@
+/**
+ * Host GPUI adapter (`renderPart`): turns an `EvaluatedPart` from a
+ * `PrimitiveInstance` into a styled, accessible, focus-tracked GPUI
+ * `NativeElement` (`div`, `h_flex`, or `v_flex`) with event listeners.
+ */
+
+import { h_flex, v_flex } from 'gpui-base';
+import {
+  type ClickEvent,
+  type Context,
+  div,
+  type Role as GpuiRole,
+  type KeyEvent,
+  type Modifiers,
+  type MouseButtonEvent,
+  type MouseMoveEvent,
+  type NativeElement,
+  type ScrollWheelEvent,
+} from 'gpui-kit';
+import type {
+  EvaluatedPart,
+  KitKeyEvent,
+  KitModifiers,
+  KitPointerEvent,
+  KitWheelEvent,
+  PrimitiveInstance,
+} from '../define-primitive.ts';
+import type { KitRole } from '../roles.ts';
+import {
+  type KitDensity,
+  type KitSize,
+  type KitSkin,
+  type KitTone,
+  resolvePartStyle,
+  type SkinPartStyle,
+  type SkinStateKey,
+} from '../skins/contract.ts';
+import { NEUTRAL_SKIN } from '../skins/neutral.ts';
+import { type KitTokens, resolveKitTokens } from '../skins/tokens.ts';
+import { applySkinStyle } from './apply-skin.ts';
+import { formatPartAddress, type KitHost } from './host.ts';
+import { attachPartMeta } from './meta.ts';
+
+type PartLayoutContainer = 'div' | 'row' | 'column';
+
+export interface KitRenderContext {
+  readonly tokens?: KitTokens | undefined;
+  readonly skin?: KitSkin | undefined;
+  readonly host?: KitHost | undefined;
+  readonly density?: KitDensity | undefined;
+  readonly reducedMotion?: boolean | undefined;
+}
+
+export interface RenderPartOptions {
+  readonly instance: PrimitiveInstance;
+  readonly part: EvaluatedPart<object, object>;
+  readonly context?: KitRenderContext | undefined;
+  readonly container?: PartLayoutContainer | undefined;
+  readonly variant?: string | undefined;
+  readonly tone?: KitTone | undefined;
+  readonly density?: KitDensity | undefined;
+  readonly size?: KitSize | undefined;
+  readonly reducedMotion?: boolean | undefined;
+  readonly tabIndex?: number | undefined;
+  readonly focused?: boolean | undefined;
+  readonly extraStates?: readonly SkinStateKey[] | undefined;
+  readonly styleOverride?: SkinPartStyle | undefined;
+  readonly tooltip?: string | undefined;
+  readonly children?: readonly (NativeElement | string | null | undefined)[] | undefined;
+}
+
+export const KIT_ROLE_TO_GPUI_ROLE: Readonly<Record<KitRole, GpuiRole | null>> = {
+  alert: 'alert',
+  alertdialog: 'alert_dialog',
+  application: 'application',
+  article: 'article',
+  banner: 'banner',
+  blockquote: 'blockquote',
+  button: 'button',
+  caption: 'caption',
+  cell: 'cell',
+  checkbox: 'check_box',
+  code: 'code',
+  columnheader: 'column_header',
+  combobox: 'combo_box',
+  complementary: 'complementary',
+  contentinfo: 'content_info',
+  definition: 'definition',
+  deletion: 'content_deletion',
+  dialog: 'dialog',
+  document: 'document',
+  emphasis: 'emphasis',
+  feed: 'feed',
+  figure: 'figure',
+  form: 'form',
+  generic: null,
+  grid: 'grid',
+  gridcell: 'grid_cell',
+  group: 'group',
+  heading: 'heading',
+  img: 'image',
+  insertion: 'content_insertion',
+  link: 'link',
+  list: 'list',
+  listbox: 'list_box',
+  listitem: 'list_item',
+  log: 'log',
+  main: 'main',
+  marquee: 'marquee',
+  math: 'math',
+  menu: 'menu',
+  menubar: 'menu_bar',
+  menuitem: 'menu_item',
+  menuitemcheckbox: 'menu_item_check_box',
+  menuitemradio: 'menu_item_radio',
+  meter: 'meter',
+  navigation: 'navigation',
+  none: null,
+  note: 'note',
+  option: 'list_box_option',
+  paragraph: 'paragraph',
+  presentation: null,
+  progressbar: 'progress_indicator',
+  radio: 'radio_button',
+  radiogroup: 'radio_group',
+  region: 'region',
+  row: 'row',
+  rowgroup: 'row_group',
+  rowheader: 'row_header',
+  scrollbar: 'scroll_bar',
+  search: 'search',
+  searchbox: 'search_input',
+  separator: null,
+  slider: 'slider',
+  spinbutton: 'spin_button',
+  status: 'status',
+  strong: 'strong',
+  subscript: 'text_run',
+  superscript: 'text_run',
+  switch: 'switch',
+  tab: 'tab',
+  table: 'table',
+  tablist: 'tab_list',
+  tabpanel: 'tab_panel',
+  term: 'term',
+  textbox: 'text_input',
+  time: 'time',
+  timer: 'timer',
+  toolbar: 'toolbar',
+  tooltip: 'tooltip',
+  tree: 'tree',
+  treegrid: 'tree_grid',
+  treeitem: 'tree_item',
+};
+
+const SPACE_ONLY_PRESS_ROLES: ReadonlySet<string> = new Set(['switch', 'checkbox', 'radio']);
+
+/**
+ * Resolves `KitTokens` and `KitSkin` from an optional `KitRenderContext`.
+ */
+export function resolveRenderEnvironment(ctx?: KitRenderContext): {
+  readonly tokens: KitTokens;
+  readonly skin: KitSkin;
+  readonly host: KitHost | undefined;
+  readonly density: KitDensity | undefined;
+  readonly reducedMotion: boolean;
+} {
+  return {
+    tokens: ctx?.tokens ?? resolveKitTokens(),
+    skin: ctx?.skin ?? NEUTRAL_SKIN,
+    host: ctx?.host,
+    density: ctx?.density,
+    reducedMotion: ctx?.reducedMotion === true,
+  };
+}
+
+/**
+ * Renders one evaluated primitive slot as a GPUI `NativeElement`, or returns `null`
+ * when the slot's `present` predicate evaluates to `false`.
+ */
+export function renderPart(options: RenderPartOptions): NativeElement | null {
+  const { instance, part } = options;
+  if (!part.present) {
+    return null;
+  }
+
+  const env = resolveRenderEnvironment(options.context);
+  const container: PartLayoutContainer = options.container ?? 'div';
+  const el: NativeElement =
+    container === 'row' ? h_flex() : container === 'column' ? v_flex() : div();
+
+  const domId = resolvePartDomId(part);
+  el.id(domId);
+
+  const gpuiRole: GpuiRole | null =
+    part.role !== undefined ? (KIT_ROLE_TO_GPUI_ROLE[part.role] ?? null) : null;
+  if (gpuiRole !== null) {
+    el.role(gpuiRole);
+  }
+
+  const partAddress = formatPartAddress(part.instanceId, part.slot, part.key);
+  const stateRecord = part.state as Readonly<Record<string, unknown>>;
+  const isNativeDisabled = stateRecord.disabled === true && part.attrs['aria-disabled'] !== 'true';
+  const isSemanticallyDisabled =
+    stateRecord.disabled === true || part.attrs['aria-disabled'] === 'true';
+
+  const isFocused =
+    options.focused === true ||
+    stateRecord.focused === true ||
+    (env.host?.isPartFocused(partAddress) ?? false);
+
+  const resolvedTabOrder = resolveTabOrder(part, options.tabIndex, isNativeDisabled);
+  if (resolvedTabOrder.tabIndex !== null) {
+    el.tab_index(resolvedTabOrder.tabIndex);
+    el.tab_stop(resolvedTabOrder.tabStop);
+  } else if (isNativeDisabled && part.focusMode !== undefined) {
+    el.tab_stop(false);
+  }
+
+  const existingHandle = env.host?.getFocusHandle(partAddress);
+  if (existingHandle !== undefined) {
+    el.track_focus(existingHandle);
+  }
+
+  applyAriaSemanticsToElement(el, part, isFocused, isSemanticallyDisabled);
+
+  if (options.tooltip !== undefined && options.tooltip.length > 0) {
+    el.tooltip(options.tooltip);
+  }
+
+  const effectiveDensity = options.density ?? env.density;
+  const effectiveReducedMotion = options.reducedMotion ?? env.reducedMotion;
+  const skinStates = deriveSkinStates(part, stateRecord, isFocused, options.extraStates);
+  const resolvedStyle = resolvePartStyle(
+    env.skin,
+    env.tokens,
+    {
+      component: part.component,
+      part: part.slot,
+      variant: options.variant,
+      tone: options.tone,
+      density: effectiveDensity,
+      size: options.size,
+      states: skinStates,
+    },
+    NEUTRAL_SKIN,
+  );
+
+  applySkinStyle(el, resolvedStyle, domId, { reducedMotion: effectiveReducedMotion });
+  if (options.styleOverride !== undefined) {
+    applySkinStyle(el, options.styleOverride, `${domId}-override`, {
+      reducedMotion: effectiveReducedMotion,
+    });
+  }
+
+  wirePartEvents(el, instance, part, partAddress, env.host);
+
+  if (options.children !== undefined) {
+    for (const child of options.children) {
+      if (child !== null && child !== undefined) {
+        el.child(child);
+      }
+    }
+  }
+
+  attachPartMeta(el, {
+    component: part.component,
+    instanceId: part.instanceId,
+    slot: part.slot,
+    dataSlot: part.dataSlot,
+    domId,
+    key: part.key,
+    role: part.role,
+    gpuiRole,
+    focusMode: part.focusMode,
+    tabIndex: resolvedTabOrder.tabIndex,
+    tabStop: resolvedTabOrder.tabStop,
+    focused: isFocused,
+    disabled: isSemanticallyDisabled,
+    attrs: part.attrs,
+    state: stateRecord,
+    skinStates,
+    handledKeys: part.handledKeys,
+  });
+
+  return el;
+}
+
+function resolvePartDomId(part: EvaluatedPart<object, object>): string {
+  const explicitAttrId = part.attrs.id;
+  if (typeof explicitAttrId === 'string' && explicitAttrId.length > 0) {
+    return explicitAttrId;
+  }
+  const base = part.slot === 'root' ? part.instanceId : `${part.instanceId}-${part.slot}`;
+  return part.key.length > 0 ? `${base}-${part.key}` : base;
+}
+
+function resolveTabOrder(
+  part: EvaluatedPart<object, object>,
+  explicitTabIndex: number | undefined,
+  isNativeDisabled: boolean,
+): { readonly tabIndex: number | null; readonly tabStop: boolean } {
+  if (isNativeDisabled) {
+    return { tabIndex: null, tabStop: false };
+  }
+  if (explicitTabIndex !== undefined) {
+    return { tabIndex: explicitTabIndex, tabStop: explicitTabIndex >= 0 };
+  }
+  if (part.focusMode === 'tab-stop') {
+    return { tabIndex: 0, tabStop: true };
+  }
+  if (part.focusMode === 'roving') {
+    const attrTab = part.attrs.tabindex;
+    const parsed = attrTab !== undefined ? Number.parseInt(attrTab, 10) : 0;
+    const idx = Number.isNaN(parsed) ? 0 : parsed;
+    return { tabIndex: idx, tabStop: idx >= 0 };
+  }
+  return { tabIndex: null, tabStop: false };
+}
+
+function applyAriaSemanticsToElement(
+  el: NativeElement,
+  part: EvaluatedPart<object, object>,
+  isFocused: boolean,
+  isDisabled: boolean,
+): void {
+  const attrs = part.attrs;
+  if (typeof attrs['aria-label'] === 'string' && attrs['aria-label'].length > 0) {
+    el.accessibility_label(attrs['aria-label']);
+  }
+
+  if (typeof attrs['aria-level'] === 'string') {
+    const level = Number.parseInt(attrs['aria-level'], 10);
+    if (!Number.isNaN(level) && level >= 1) {
+      el.aria_level(level);
+    }
+  }
+
+  if (isDisabled) {
+    el.disabled(true);
+  }
+
+  if (attrs['aria-checked'] === 'true') {
+    el.checked(true);
+  } else if (attrs['aria-checked'] === 'false') {
+    el.checked(false);
+  } else if (attrs['aria-checked'] === 'mixed') {
+    el.indeterminate(true);
+  }
+
+  if (attrs['aria-selected'] === 'true') {
+    el.selected(true);
+    el.aria_selected(true);
+  } else if (attrs['aria-selected'] === 'false') {
+    el.aria_selected(false);
+  }
+
+  if (attrs['aria-pressed'] === 'true') {
+    el.pressed(true);
+  } else if (attrs['aria-pressed'] === 'false') {
+    el.pressed(false);
+  }
+
+  if (typeof attrs['aria-posinset'] === 'string' && typeof attrs['aria-setsize'] === 'string') {
+    const pos = Number.parseInt(attrs['aria-posinset'], 10);
+    const total = Number.parseInt(attrs['aria-setsize'], 10);
+    if (!(Number.isNaN(pos) || Number.isNaN(total)) && pos >= 1 && total >= pos) {
+      el.set_position(pos, total);
+    }
+  }
+
+  if (part.focusMode === 'active-descendant' && isFocused) {
+    el.aria_active_descendant();
+  }
+}
+
+function deriveSkinStates(
+  part: EvaluatedPart<object, object>,
+  stateRecord: Readonly<Record<string, unknown>>,
+  isFocused: boolean,
+  extraStates: readonly SkinStateKey[] | undefined,
+): SkinStateKey[] {
+  const states = new Set<SkinStateKey>(extraStates ?? []);
+  const attrs = part.attrs;
+
+  if (stateRecord.iconOnly === true || attrs['data-icon-only'] !== undefined) {
+    states.add('icon-only');
+  }
+
+  if (stateRecord.open === true || attrs['aria-expanded'] === 'true') {
+    states.add('open');
+  } else if (stateRecord.open === false || attrs['aria-expanded'] === 'false') {
+    states.add('closed');
+  }
+
+  if (attrs['aria-checked'] === 'mixed' || stateRecord.indeterminate === true) {
+    states.add('indeterminate');
+  } else if (stateRecord.checked === true || attrs['aria-checked'] === 'true') {
+    states.add('checked');
+  } else if (stateRecord.checked === false || attrs['aria-checked'] === 'false') {
+    states.add('unchecked');
+  }
+
+  if (
+    stateRecord.selected === true ||
+    attrs['aria-selected'] === 'true' ||
+    attrs['data-selected'] !== undefined
+  ) {
+    states.add('selected');
+  }
+  if (stateRecord.pressed === true || attrs['aria-pressed'] === 'true') {
+    states.add('pressed');
+  }
+  if (stateRecord.active === true) {
+    states.add('active');
+  }
+  if (stateRecord.highlighted === true) {
+    states.add('highlighted');
+  }
+  if (stateRecord.readOnly === true || attrs['aria-readonly'] === 'true') {
+    states.add('readonly');
+  }
+  if (stateRecord.invalid === true || attrs['aria-invalid'] === 'true') {
+    states.add('invalid');
+  }
+  if (stateRecord.pending === true || stateRecord.busy === true || attrs['aria-busy'] === 'true') {
+    states.add('busy');
+  }
+  if (isFocused) {
+    states.add('focused');
+  }
+  if (stateRecord.disabled === true || attrs['aria-disabled'] === 'true') {
+    states.add('disabled');
+  }
+
+  return [...states];
+}
+
+function wirePartEvents(
+  el: NativeElement,
+  instance: PrimitiveInstance,
+  part: EvaluatedPart<object, object>,
+  partAddress: string,
+  host: KitHost | undefined,
+): void {
+  const needsKeyHandler =
+    part.onKeyDown !== undefined || (part.hasPress && part.focusMode !== undefined);
+
+  if (part.hasPress) {
+    el.on_click((clickEv: ClickEvent, cx: Context) => {
+      cx.stop_propagation();
+      if (part.focusMode !== undefined) {
+        host?.focusPart(partAddress, cx);
+        part.onFocus?.();
+      }
+      host?.recordInteraction(partAddress, 'pointer');
+      const revBefore = instance.store.version();
+      part.press({
+        source: 'pointer',
+        clickCount: clickEv.click_count,
+        modifiers: toKitModifiers(clickEv.modifiers),
+        stopPropagation: () => cx.stop_propagation(),
+      });
+      notifyIfChangedOrPending(instance, revBefore, cx);
+    });
+  }
+
+  if (needsKeyHandler) {
+    el.on_key_down((keyEv: KeyEvent, cx: Context) => {
+      const kitEv = toKitKeyEvent(keyEv, cx);
+      const revBefore = instance.store.version();
+      const prevFocusedKey = readInstanceFocusedKey(instance);
+
+      part.onKeyDown?.(kitEv);
+
+      if (!kitEv.isPropagationStopped() && part.hasPress && shouldPressOnKey(part.role, keyEv)) {
+        cx.stop_propagation();
+        if (keyEv.is_held !== true) {
+          host?.focusPart(partAddress, cx);
+          host?.recordInteraction(partAddress, 'keyboard');
+          part.press({
+            source: 'keyboard',
+            clickCount: 1,
+            modifiers: kitEv.modifiers,
+            stopPropagation: () => cx.stop_propagation(),
+          });
+        }
+      }
+
+      const nextFocusedKey = readInstanceFocusedKey(instance);
+      if (nextFocusedKey !== null && nextFocusedKey !== prevFocusedKey) {
+        const movedAddress = formatPartAddress(part.instanceId, part.slot, nextFocusedKey);
+        host?.focusPart(movedAddress, cx);
+        host?.recordInteraction(movedAddress, 'keyboard');
+      }
+
+      notifyIfChangedOrPending(instance, revBefore, cx);
+    });
+  }
+
+  if (part.onKeyUp !== undefined) {
+    const keyUpFn = part.onKeyUp;
+    el.on_key_up((keyEv: KeyEvent, cx: Context) => {
+      const revBefore = instance.store.version();
+      keyUpFn(toKitKeyEvent(keyEv, cx));
+      notifyIfChangedOrPending(instance, revBefore, cx);
+    });
+  }
+
+  if (part.onPointerDown !== undefined) {
+    const ptrDownFn = part.onPointerDown;
+    el.on_mouse_down('left', (ev: MouseButtonEvent, cx: Context) => {
+      const revBefore = instance.store.version();
+      ptrDownFn(toKitPointerButtonEvent(ev, cx));
+      notifyIfChangedOrPending(instance, revBefore, cx);
+    });
+  }
+
+  if (part.onPointerUp !== undefined) {
+    const ptrUpFn = part.onPointerUp;
+    el.on_mouse_up('left', (ev: MouseButtonEvent, cx: Context) => {
+      const revBefore = instance.store.version();
+      ptrUpFn(toKitPointerButtonEvent(ev, cx));
+      notifyIfChangedOrPending(instance, revBefore, cx);
+    });
+  }
+
+  if (part.onPointerMove !== undefined) {
+    const ptrMoveFn = part.onPointerMove;
+    el.on_mouse_move((ev: MouseMoveEvent, cx: Context) => {
+      const revBefore = instance.store.version();
+      ptrMoveFn(toKitPointerMoveEvent(ev, cx));
+      notifyIfChangedOrPending(instance, revBefore, cx);
+    });
+  }
+
+  if (part.onHoverChange !== undefined) {
+    const hoverFn = part.onHoverChange;
+    el.on_hover((hovered: boolean, cx: Context) => {
+      const revBefore = instance.store.version();
+      hoverFn(hovered);
+      notifyIfChangedOrPending(instance, revBefore, cx);
+    });
+  }
+
+  if (part.onWheel !== undefined) {
+    const wheelFn = part.onWheel;
+    el.on_scroll_wheel((ev: ScrollWheelEvent, cx: Context) => {
+      const revBefore = instance.store.version();
+      wheelFn(toKitWheelEvent(ev, cx));
+      notifyIfChangedOrPending(instance, revBefore, cx);
+    });
+  }
+}
+
+function shouldPressOnKey(role: KitRole | undefined, keyEv: KeyEvent): boolean {
+  const normalized = keyEv.key.toLowerCase();
+  const isSpace = normalized === 'space' || normalized === ' ';
+  const isEnter = normalized === 'enter' || normalized === 'return';
+  if (role !== undefined && SPACE_ONLY_PRESS_ROLES.has(role)) {
+    return isSpace;
+  }
+  return isSpace || isEnter;
+}
+
+function readInstanceFocusedKey(instance: PrimitiveInstance): string | null {
+  const state = instance.getState() as Record<string, unknown>;
+  if (typeof state.focusedKey === 'string') return state.focusedKey;
+  if (typeof state.focusedValue === 'string') return state.focusedValue;
+  return null;
+}
+
+function notifyIfChangedOrPending(
+  instance: PrimitiveInstance,
+  revBefore: number,
+  cx: Context,
+): void {
+  const changedNow = instance.store.version() !== revBefore;
+  const stateNow = instance.getState() as { pending?: unknown };
+  if (stateNow.pending === true && typeof cx.spawn === 'function') {
+    cx.spawn(async (asyncCx) => {
+      await new Promise<void>((resolve) => {
+        const unsub = instance.subscribe((next) => {
+          asyncCx.notify();
+          if ((next as { pending?: unknown }).pending !== true) {
+            unsub();
+            resolve();
+          }
+        });
+      });
+    });
+  }
+  if (changedNow && typeof cx.notify === 'function') {
+    cx.notify();
+  }
+}
+
+function toKitModifiers(mods: Modifiers | undefined): KitModifiers {
+  return {
+    shift: mods?.shift === true,
+    control: mods?.control === true,
+    alt: mods?.alt === true,
+    platform: mods?.platform === true,
+  };
+}
+
+function toKitKeyEvent(ev: KeyEvent, cx: Context): KitKeyEvent {
+  let stopped = false;
+  return {
+    key: canonicalizeKeyName(ev.key),
+    keystroke: ev.keystroke,
+    keyChar: ev.key_char,
+    isHeld: ev.is_held === true,
+    modifiers: toKitModifiers(ev.modifiers),
+    stopPropagation: () => {
+      stopped = true;
+      cx.stop_propagation();
+    },
+    isPropagationStopped: () => stopped,
+  };
+}
+
+function canonicalizeKeyName(rawKey: string): string {
+  const lower = rawKey.toLowerCase();
+  switch (lower) {
+    case 'up':
+    case 'arrowup':
+      return 'ArrowUp';
+    case 'down':
+    case 'arrowdown':
+      return 'ArrowDown';
+    case 'left':
+    case 'arrowleft':
+      return 'ArrowLeft';
+    case 'right':
+    case 'arrowright':
+      return 'ArrowRight';
+    case 'home':
+      return 'Home';
+    case 'end':
+      return 'End';
+    case 'pageup':
+    case 'page_up':
+      return 'PageUp';
+    case 'pagedown':
+    case 'page_down':
+      return 'PageDown';
+    case 'enter':
+    case 'return':
+      return 'Enter';
+    case 'space':
+    case ' ':
+      return 'Space';
+    case 'escape':
+    case 'esc':
+      return 'Escape';
+    case 'tab':
+      return 'Tab';
+    case 'backspace':
+      return 'Backspace';
+    case 'delete':
+      return 'Delete';
+    default:
+      return rawKey;
+  }
+}
+
+function toKitPointerButtonEvent(ev: MouseButtonEvent, cx: Context): KitPointerEvent {
+  return {
+    button: ev.button,
+    clickCount: ev.click_count,
+    x: ev.position.x,
+    y: ev.position.y,
+    localX: ev.local_position?.x,
+    localY: ev.local_position?.y,
+    modifiers: toKitModifiers(ev.modifiers),
+    stopPropagation: () => cx.stop_propagation(),
+  };
+}
+
+function toKitPointerMoveEvent(ev: MouseMoveEvent, cx: Context): KitPointerEvent {
+  return {
+    button: ev.pressed_button,
+    x: ev.position.x,
+    y: ev.position.y,
+    localX: ev.local_position.x,
+    localY: ev.local_position.y,
+    modifiers: toKitModifiers(ev.modifiers),
+    stopPropagation: () => cx.stop_propagation(),
+  };
+}
+
+function toKitWheelEvent(ev: ScrollWheelEvent, cx: Context): KitWheelEvent {
+  return {
+    deltaX: ev.delta.x,
+    deltaY: ev.delta.y,
+    x: ev.position.x,
+    y: ev.position.y,
+    modifiers: toKitModifiers(ev.modifiers),
+    stopPropagation: () => cx.stop_propagation(),
+  };
+}

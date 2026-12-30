@@ -89,9 +89,9 @@ export const UNIVERSE_BUDGETS: readonly BudgetRow[] = [
     name: 'Live narrow Universe workspace (870x535)',
     scene:
       '4 machines, 12 systems, 48 agents (36 planets + 12 moons), full shell + Universe canvas',
-    measuredElements: 252,
+    measuredElements: 256,
     ceilingElements: 271,
-    measuredHostCalls: 1584,
+    measuredHostCalls: 1609,
     ceilingHostCalls: 1726,
     virtualViewport: null,
     render: () => renderLiveWorkspace('all', null),
@@ -99,9 +99,9 @@ export const UNIVERSE_BUDGETS: readonly BudgetRow[] = [
   {
     name: 'Live narrow Galaxy workspace (870x535)',
     scene: 'Local machine zoomed to system cards (system-card-*), full shell + Galaxy canvas',
-    measuredElements: 196,
+    measuredElements: 200,
     ceilingElements: 209,
-    measuredHostCalls: 1147,
+    measuredHostCalls: 1172,
     ceilingHostCalls: 1241,
     virtualViewport: null,
     render: () => renderLiveWorkspace('galaxy', null),
@@ -109,9 +109,9 @@ export const UNIVERSE_BUDGETS: readonly BudgetRow[] = [
   {
     name: 'Live narrow System workspace (870x535)',
     scene: '4 machines, 12 systems, 48 agents, full shell + System canvas on Space 0',
-    measuredElements: 180,
+    measuredElements: 184,
     ceilingElements: 189,
-    measuredHostCalls: 1242,
+    measuredHostCalls: 1267,
     ceilingHostCalls: 1344,
     virtualViewport: null,
     render: () => renderLiveWorkspace('system', liveFleet.snapshot.systems[0]?.id ?? null),
@@ -119,9 +119,9 @@ export const UNIVERSE_BUDGETS: readonly BudgetRow[] = [
   {
     name: 'System workspace under Context scan (870x535)',
     scene: 'Space 0 planets reporting contextUsed/contextCapacity under Context scan',
-    measuredElements: 210,
+    measuredElements: 214,
     ceilingElements: 222,
-    measuredHostCalls: 1374,
+    measuredHostCalls: 1399,
     ceilingHostCalls: 1484,
     virtualViewport: null,
     render: () =>
@@ -134,9 +134,9 @@ export const UNIVERSE_BUDGETS: readonly BudgetRow[] = [
   {
     name: 'Zoomed Planet workspace (870x535)',
     scene: 'Space 0 first planet zoomed with orbiting moons + planet-scale left rail card',
-    measuredElements: 136,
-    ceilingElements: 136,
-    measuredHostCalls: 964,
+    measuredElements: 140,
+    ceilingElements: 140,
+    measuredHostCalls: 989,
     ceilingHostCalls: 1011,
     virtualViewport: null,
     render: () =>
@@ -147,9 +147,9 @@ export const UNIVERSE_BUDGETS: readonly BudgetRow[] = [
   {
     name: 'Zoomed Moon workspace (870x535, jump to parent)',
     scene: 'Space 0 helper moon zoomed drawing the jump-parent-planet control',
-    measuredElements: 110,
-    ceilingElements: 114,
-    measuredHostCalls: 765,
+    measuredElements: 114,
+    ceilingElements: 118,
+    measuredHostCalls: 790,
     ceilingHostCalls: 818,
     virtualViewport: null,
     render: () =>
@@ -412,10 +412,10 @@ export const FACTORY_AND_SHELL_BUDGETS: readonly BudgetRow[] = [
   {
     name: 'Left rail Factory card (wide)',
     scene: 'Left navigation rail on Factories tab showing multi-board Factory Scope card',
-    measuredElements: 61,
-    ceilingElements: 64,
-    measuredHostCalls: 318,
-    ceilingHostCalls: 337,
+    measuredElements: 65,
+    ceilingElements: 68,
+    measuredHostCalls: 343,
+    ceilingHostCalls: 362,
     virtualViewport: null,
     render: () =>
       renderLeftRail({

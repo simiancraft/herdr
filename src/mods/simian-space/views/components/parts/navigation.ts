@@ -1,0 +1,217 @@
+/**
+ * Category grouping, density switch, jump-to-component pills, and pagination controls
+ * for the Components catalogue screen.
+ */
+
+import { h_flex } from 'gpui-base';
+import { div, type NativeElement } from 'gpui-kit';
+import type { KitRenderContext } from '../../../../../lib/simian-herdr-ui/adapter/render-part.ts';
+import { renderButton } from '../../../../../lib/simian-herdr-ui/components/button/button.ts';
+import {
+  KIT_CATEGORY_LABELS,
+  KIT_COMPONENT_CATEGORIES,
+  type KitCatalogueEntry,
+  type KitComponentCategory,
+} from '../../../../../lib/simian-herdr-ui/components/scene-types.ts';
+import type { KitDensity } from '../../../../../lib/simian-herdr-ui/skins/contract.ts';
+import type { KitTokens } from '../../../../../lib/simian-herdr-ui/skins/tokens.ts';
+
+export interface ComponentsToolbarProps {
+  readonly ctx: KitRenderContext;
+  readonly tokens: KitTokens;
+  readonly entries: readonly KitCatalogueEntry[];
+  readonly activeCategory: KitComponentCategory | 'all';
+  readonly activeDensity: KitDensity;
+  readonly onSelectCategory: ((category: KitComponentCategory | 'all') => void) | undefined;
+  readonly onDensityChange: ((density: KitDensity) => void) | undefined;
+}
+
+export interface ComponentsJumpBarProps {
+  readonly ctx: KitRenderContext;
+  readonly tokens: KitTokens;
+  readonly categoryEntries: readonly KitCatalogueEntry[];
+  readonly selectedId: string | null;
+  readonly onSelectComponent: ((componentId: string | null) => void) | undefined;
+}
+
+export interface ComponentsPaginationProps {
+  readonly ctx: KitRenderContext;
+  readonly tokens: KitTokens;
+  readonly pageIndex: number;
+  readonly totalPages: number;
+  readonly mountedCount: number;
+  readonly totalMatching: number;
+  readonly onPageChange: ((page: number) => void) | undefined;
+}
+
+/** Renders the kind filter tabs and the Regular/Compact density toggle. */
+export function renderComponentsToolbar(props: ComponentsToolbarProps): NativeElement {
+  const { ctx, tokens: t, entries, activeCategory, activeDensity } = props;
+  const populatedCategories = KIT_COMPONENT_CATEGORIES.filter((cat) =>
+    entries.some((entry) => entry.category === cat),
+  );
+
+  return h_flex()
+    .id('components-toolbar')
+    .w_full()
+    .justify_between()
+    .items_center()
+    .gap(t.space.s8)
+    .flex_wrap()
+    .child(
+      h_flex()
+        .gap(t.space.s6)
+        .items_center()
+        .flex_wrap()
+        .child(
+          renderButton(ctx, {
+            id: 'components-cat-all',
+            label: `All kinds (${entries.length})`,
+            size: 'xs',
+            variant: 'subtle',
+            selected: activeCategory === 'all',
+            onPress:
+              props.onSelectCategory !== undefined
+                ? () => props.onSelectCategory?.('all')
+                : undefined,
+          }),
+        )
+        .children(
+          populatedCategories.map((cat) => {
+            const count = entries.filter((entry) => entry.category === cat).length;
+            return renderButton(ctx, {
+              id: `components-cat-${cat}`,
+              label: `${KIT_CATEGORY_LABELS[cat]} (${count})`,
+              size: 'xs',
+              variant: 'subtle',
+              selected: activeCategory === cat,
+              onPress:
+                props.onSelectCategory !== undefined
+                  ? () => props.onSelectCategory?.(cat)
+                  : undefined,
+            });
+          }),
+        ),
+    )
+    .child(
+      h_flex()
+        .gap(t.space.s4)
+        .items_center()
+        .children([
+          renderButton(ctx, {
+            id: 'components-density-regular',
+            label: 'Regular',
+            size: 'xs',
+            variant: 'outline',
+            selected: activeDensity === 'regular',
+            onPress:
+              props.onDensityChange !== undefined
+                ? () => props.onDensityChange?.('regular')
+                : undefined,
+          }),
+          renderButton(ctx, {
+            id: 'components-density-compact',
+            label: 'Compact',
+            size: 'xs',
+            variant: 'outline',
+            selected: activeDensity === 'compact',
+            onPress:
+              props.onDensityChange !== undefined
+                ? () => props.onDensityChange?.('compact')
+                : undefined,
+          }),
+        ]),
+    );
+}
+
+/** Renders the direct jump-to-component pill bar for the active kind. */
+export function renderComponentsJumpBar(props: ComponentsJumpBarProps): NativeElement {
+  const { ctx, tokens: t, categoryEntries, selectedId, onSelectComponent } = props;
+
+  return h_flex()
+    .id('components-jump-bar')
+    .w_full()
+    .gap(t.space.s6)
+    .items_center()
+    .flex_wrap()
+    .child(
+      renderButton(ctx, {
+        id: 'components-jump-paged',
+        label: `Paged view (${categoryEntries.length})`,
+        size: 'sm',
+        variant: 'subtle',
+        selected: selectedId === null,
+        onPress: onSelectComponent !== undefined ? () => onSelectComponent(null) : undefined,
+      }),
+    )
+    .children(
+      categoryEntries.map((entry) =>
+        renderButton(ctx, {
+          id: `components-jump-${entry.id}`,
+          label: `${entry.title} (${entry.scenes.length})`,
+          size: 'sm',
+          variant: 'subtle',
+          selected: selectedId === entry.id,
+          onPress: onSelectComponent !== undefined ? () => onSelectComponent(entry.id) : undefined,
+        }),
+      ),
+    );
+}
+
+/** Renders the bounded page stepper when the active filter exceeds one page. */
+export function renderComponentsPagination(props: ComponentsPaginationProps): NativeElement {
+  const {
+    ctx,
+    tokens: t,
+    pageIndex,
+    totalPages,
+    mountedCount,
+    totalMatching,
+    onPageChange,
+  } = props;
+
+  return h_flex()
+    .id('components-pagination')
+    .w_full()
+    .justify_between()
+    .items_center()
+    .gap(t.space.s8)
+    .child(
+      div()
+        .id('components-page-summary')
+        .text_size(t.fontSize.xs)
+        .text_color(t.colors.muted)
+        .child(
+          `Page ${pageIndex + 1} of ${totalPages} · showing ${mountedCount} of ${totalMatching} components`,
+        ),
+    )
+    .child(
+      h_flex()
+        .gap(t.space.s6)
+        .items_center()
+        .children([
+          renderButton(ctx, {
+            id: 'components-page-prev',
+            label: 'Prev',
+            size: 'xs',
+            variant: 'outline',
+            disabled: pageIndex <= 0,
+            onPress:
+              onPageChange !== undefined && pageIndex > 0
+                ? () => onPageChange(pageIndex - 1)
+                : undefined,
+          }),
+          renderButton(ctx, {
+            id: 'components-page-next',
+            label: 'Next',
+            size: 'xs',
+            variant: 'outline',
+            disabled: pageIndex >= totalPages - 1,
+            onPress:
+              onPageChange !== undefined && pageIndex < totalPages - 1
+                ? () => onPageChange(pageIndex + 1)
+                : undefined,
+          }),
+        ]),
+    );
+}

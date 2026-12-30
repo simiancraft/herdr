@@ -164,7 +164,7 @@ describe('Simian Space architecture boundaries', () => {
     expect(offenders).toEqual([]);
   });
 
-  test('views/ import only gpui-kit, gpui-base, and files inside views/, bodies/, marks/, ui/, or model/', () => {
+  test('views/ import only gpui-kit, gpui-base, and files inside views/, bodies/, marks/, ui/, model/, or src/lib/simian-herdr-ui/', () => {
     const offenders: string[] = [];
     for (const file of files) {
       const rel = relative(MOD_ROOT, file);
@@ -172,13 +172,14 @@ describe('Simian Space architecture boundaries', () => {
       const specs = importSpecifiers(readFileSync(file, 'utf8'));
       for (const spec of specs) {
         if (spec.startsWith('.')) {
-          const resolvedRel = relative(MOD_ROOT, resolve(dirname(file), spec));
+          const resolvedRel = relative(MOD_ROOT, resolve(dirname(file), spec)).replace(/\\/g, '/');
           const allowed =
             resolvedRel.startsWith('views/') ||
             resolvedRel.startsWith('bodies/') ||
             resolvedRel.startsWith('marks/') ||
             resolvedRel.startsWith('ui/') ||
-            resolvedRel.startsWith('model/');
+            resolvedRel.startsWith('model/') ||
+            resolvedRel.startsWith('../../lib/simian-herdr-ui/');
           if (!allowed) offenders.push(`${rel} -> ${resolvedRel}`);
         } else if (!UI_EXTERNAL_ALLOWED.has(spec)) {
           offenders.push(`${rel} -> ${spec}`);
@@ -225,7 +226,7 @@ describe('Simian Space architecture boundaries', () => {
     expect(offenders).toEqual([]);
   });
 
-  test('runtime/ imports only gpui-kit, gpui-base, gpui-fps, and files inside runtime/, io/, model/, views/, or ui/', () => {
+  test('runtime/ imports only gpui-kit, gpui-base, gpui-fps, and files inside runtime/, io/, model/, views/, ui/, or src/lib/simian-herdr-ui/', () => {
     const RUNTIME_EXTERNAL_ALLOWED = new Set(['gpui-kit', 'gpui-base', 'gpui-fps']);
     const offenders: string[] = [];
     for (const file of files) {
@@ -234,13 +235,14 @@ describe('Simian Space architecture boundaries', () => {
       const specs = importSpecifiers(readFileSync(file, 'utf8'));
       for (const spec of specs) {
         if (spec.startsWith('.')) {
-          const resolvedRel = relative(MOD_ROOT, resolve(dirname(file), spec));
+          const resolvedRel = relative(MOD_ROOT, resolve(dirname(file), spec)).replace(/\\/g, '/');
           const allowed =
             resolvedRel.startsWith('runtime/') ||
             resolvedRel.startsWith('io/') ||
             resolvedRel.startsWith('model/') ||
             resolvedRel.startsWith('views/') ||
-            resolvedRel.startsWith('ui/');
+            resolvedRel.startsWith('ui/') ||
+            resolvedRel.startsWith('../../lib/simian-herdr-ui/');
           if (!allowed) offenders.push(`${rel} -> ${resolvedRel}`);
         } else if (!RUNTIME_EXTERNAL_ALLOWED.has(spec)) {
           offenders.push(`${rel} -> ${spec}`);
