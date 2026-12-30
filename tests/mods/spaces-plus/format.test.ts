@@ -12,6 +12,7 @@ import {
   formatPauseBanner,
   formatPresenceNote,
   formatRoleHeading,
+  formatShortAge,
   formatSoftwareLine,
   formatTokens,
   messageLine,
@@ -62,6 +63,27 @@ describe('formatAgeLabel', () => {
     expect(formatAgeLabel(NOW - 4 * MIN, NOW, 'agent')).toBe('4m');
     expect(formatAgeLabel(NOW - 4 * MIN, NOW, null)).toBe('4m');
     expect(formatAgeLabel(NOW - 4 * MIN, NOW)).toBe('4m');
+  });
+});
+
+describe('formatShortAge', () => {
+  test('returns null when sinceMs is null', () => {
+    expect(formatShortAge(null, NOW)).toBeNull();
+    expect(formatShortAge(null, NOW, 'terminal')).toBeNull();
+  });
+
+  test('formats compact single-unit ages and rounds hours cleanly', () => {
+    expect(formatShortAge(NOW - 45_000, NOW)).toBe('45s');
+    expect(formatShortAge(NOW - 18 * 60_000, NOW)).toBe('18m');
+    expect(formatShortAge(NOW - (2 * 60 + 10) * 60_000, NOW)).toBe('2h');
+    expect(formatShortAge(NOW - (8 * 60 + 59) * 60_000, NOW)).toBe('9h');
+    expect(formatShortAge(NOW - (23 * 60 + 40) * 60_000, NOW)).toBe('1d');
+    expect(formatShortAge(NOW - 50 * 3_600_000, NOW)).toBe('2d');
+  });
+
+  test('prefixes ~ for terminal-sourced estimates without long (est.) suffix', () => {
+    expect(formatShortAge(NOW - (8 * 60 + 59) * 60_000, NOW, 'terminal')).toBe('~9h');
+    expect(formatShortAge(NOW - (8 * 60 + 59) * 60_000, NOW, 'agent')).toBe('9h');
   });
 });
 

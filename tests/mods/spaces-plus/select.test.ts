@@ -6,6 +6,7 @@ import {
   orderedBodies,
   resolveSelection,
   sameLiveInput,
+  sampleBodiesWithCap,
   sampleWithPriority,
   scanEmphasis,
   summarizeBodies,
@@ -589,15 +590,56 @@ describe('sampleWithPriority', () => {
     expect(shown.length + remainder).toBe(items.length);
   });
 
-  test('never drops priority items unless priority count alone exceeds limit', () => {
+  test('grows cap to keep all protected items when selected + priority exceed limit', () => {
     const items = Array.from({ length: 12 }, (_, idx) => ({
       id: idx,
       priority: idx >= 2 && idx <= 9,
+      selected: idx === 11,
     }));
 
-    const { shown, remainder } = sampleWithPriority(items, 5, (item) => item.priority);
-    expect(shown.map((i) => i.id)).toEqual([2, 3, 4, 5, 6]);
-    expect(remainder).toBe(7);
+    const { shown, remainder } = sampleWithPriority(items, 5, (item) => item.priority, {
+      isSelected: (item) => item.selected,
+    });
+    expect(shown.map((i) => i.id)).toEqual([11, 2, 3, 4, 5, 6, 7, 8, 9]);
+    expect(remainder).toBe(3);
+    expect(shown.length + remainder).toBe(items.length);
+  });
+
+  test('sampleBodiesWithCap protects selected first, then blocked/error oldest-first, growing past cap when needed', () => {
+    const bodies: Body[] = Array.from({ length: 22 }, (_, idx) =>
+      makeBody({
+        id: `b-${idx}`,
+        address: `t${idx}`,
+        status: idx < 15 ? 'blocked' : idx === 15 ? 'error' : 'working',
+        sinceMs: 10_000 + (22 - idx) * 1_000,
+      }),
+    );
+
+    // Selected working body at index 20 with 16 blocked/error bodies and cap 12:
+    // cap grows to 17 so neither selected nor any blocked/error body is dropped.
+    const overflow = sampleBodiesWithCap(bodies, 12, 'b-20');
+    expect(overflow.shown[0]?.id).toBe('b-20');
+    expect(overflow.shown).toHaveLength(17);
+    expect(overflow.remainder).toBe(5);
+    // Priority slice (after selected) is ordered oldest sinceMs first: b-15 (17_000) .. b-0 (32_000)
+    expect(overflow.shown.slice(1).map((b) => b.id)).toEqual(
+      Array.from({ length: 16 }, (_, k) => `b-${15 - k}`),
+    );
+
+    // Within cap: 3 blocked + 1 selected working body + regular bodies up to limit 12.
+    const subset: Body[] = Array.from({ length: 20 }, (_, idx) =>
+      makeBody({
+        id: `s-${idx}`,
+        address: `u${idx}`,
+        status: idx === 12 || idx === 14 || idx === 16 ? 'blocked' : 'working',
+        sinceMs: 10_000 + (20 - idx) * 1_000,
+      }),
+    );
+    const bounded = sampleBodiesWithCap(subset, 12, 's-19');
+    expect(bounded.shown).toHaveLength(12);
+    expect(bounded.remainder).toBe(8);
+    expect(bounded.shown[0]?.id).toBe('s-19');
+    expect(bounded.shown.slice(1, 4).map((b) => b.id)).toEqual(['s-16', 's-14', 's-12']);
   });
 
   test('preserves original order when all items fit within limit', () => {

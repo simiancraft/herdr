@@ -27,6 +27,27 @@ function formatAgeLabel(sinceMs, nowMs, source) {
   if (source === "terminal") return `~${age} (est.)`;
   return age;
 }
+function formatShortAge(sinceMs, nowMs, source) {
+  if (sinceMs === null) return null;
+  const diffSec = Math.max(0, Math.floor((nowMs - sinceMs) / 1e3));
+  let unit;
+  if (diffSec < 60) {
+    unit = `${diffSec}s`;
+  } else {
+    const mins = Math.floor(diffSec / 60);
+    if (mins < 60) {
+      unit = `${mins}m`;
+    } else {
+      const roundedHours = Math.round(mins / 60);
+      if (roundedHours < 24) {
+        unit = `${roundedHours}h`;
+      } else {
+        unit = `${Math.max(1, Math.round(roundedHours / 24))}d`;
+      }
+    }
+  }
+  return source === "terminal" ? `~${unit}` : unit;
+}
 function formatAgeAgo(sinceMs, nowMs) {
   const age = formatAge(sinceMs, nowMs);
   return age === null ? null : `${age} ago`;
@@ -950,25 +971,27 @@ function orderedBodies(bodies) {
     return a.address.localeCompare(b.address);
   });
 }
-function sampleWithPriority(items, limit, isPriority) {
+function sampleWithPriority(items, limit, isPriority, options) {
   const cap = Math.max(0, Math.floor(limit));
   if (cap === 0 || items.length === 0) {
     return { shown: [], remainder: items.length };
   }
+  const selected = [];
   const priority = [];
   const regular = [];
   for (const item of items) {
-    if (isPriority(item)) {
+    if (options?.isSelected?.(item) === true) {
+      selected.push(item);
+    } else if (isPriority(item)) {
       priority.push(item);
     } else {
       regular.push(item);
     }
   }
-  const shown = [];
-  for (const item of priority) {
-    if (shown.length >= cap) break;
-    shown.push(item);
+  if (options?.comparePriority && priority.length > 1) {
+    priority.sort(options.comparePriority);
   }
+  const shown = [...selected, ...priority];
   for (const item of regular) {
     if (shown.length >= cap) break;
     shown.push(item);
@@ -977,6 +1000,17 @@ function sampleWithPriority(items, limit, isPriority) {
     shown,
     remainder: items.length - shown.length
   };
+}
+function sampleBodiesWithCap(bodies, limit, selectedBodyId) {
+  return sampleWithPriority(
+    bodies,
+    limit,
+    (body) => body.status === "blocked" || body.status === "error",
+    {
+      isSelected: (body) => selectedBodyId !== null && body.id === selectedBodyId,
+      comparePriority: (a, b) => (a.sinceMs ?? Number.MAX_SAFE_INTEGER) - (b.sinceMs ?? Number.MAX_SAFE_INTEGER)
+    }
+  );
 }
 function contextBand(used, capacity) {
   if (used === null || capacity === null || !Number.isFinite(used) || !Number.isFinite(capacity) || capacity <= 0 || used < 0) {
@@ -2976,7 +3010,7 @@ function statusBadge(t, status, options) {
   const color = meta.color(t);
   const fill = meta.fill(t);
   const text = options?.suffix ? `${meta.label} · ${options.suffix}` : meta.label;
-  return h_flex().flex_none().items_center().gap(5).px(options?.compact ? 5 : 7).py(2).bg(fill).border(1).border_color(color).text_size(11.5).font_semibold().text_color(color).child(meta.glyph).child(text);
+  return h_flex().flex_none().items_center().gap(5).px(options?.compact ? 5 : 7).py(2).bg(fill).border(1).border_color(color).text_size(11.5).font_semibold().text_color(color).when(Boolean(options?.tooltip), (el) => el.tooltip(options?.tooltip ?? "")).child(meta.glyph).child(text);
 }
 function blockedKindBadge(t, kind) {
   return div().px(6).py(1).border(1).border_color(t.blocked).text_size(10.5).font_semibold().text_color(t.blocked).child(kind.toUpperCase());
@@ -3082,7 +3116,8 @@ function renderFactoryCanvas(props2) {
   const { shown: unclassifiedShown, remainder: unclassifiedRemainder } = sampleWithPriority(
     unclassifiedCards,
     MAX_GLYPHS_PER_STATION,
-    (card) => card.id === selectedCardId || (familyCardIds?.has(card.id) ?? false)
+    (card) => familyCardIds?.has(card.id) ?? false,
+    { isSelected: (card) => card.id === selectedCardId }
   );
   const unclassifiedSelected = selection.kind === "unclassified" && selection.factoryId === factory.id;
   return v_flex2().w_full().flex_1().min_h(0).overflow_y_scrollbar().px(18).py(14).gap(12).when(
@@ -3199,7 +3234,7 @@ function renderFactoryCanvas(props2) {
         ).when(
           unclassifiedRemainder > 0,
           (rem) => rem.child(
-            div3().px(5).h(20).flex().items_center().bg(t.panelDenseBg).border(1).border_color(t.hairline).text_size(11).text_color(t.textMuted).child(`+${unclassifiedRemainder}`)
+            div3().id("unclassified-more-chip").px(5).h(20).flex().items_center().bg(t.panelDenseBg).border(1).border_color(t.hairline).text_size(11).text_color(t.link).cursor_pointer().hover((s) => s.border_color(t.cyan).bg(t.hoverBg)).on_click((_e, cx) => handlers.onSelectUnclassified(factory.id, cx)).child(`+${unclassifiedRemainder}`)
           )
         )
       )
@@ -3579,12 +3614,11 @@ function renderPlanetInspector(props2, planet) {
       kvRow(t, "Model size", planet.modelSizeLabel ?? "Unknown", planet.modelSizeLabel === null)
     )
   ];
-  const moonsSample = sampleWithPriority(
-    moons,
-    MAX_INSPECTOR_ROWS,
-    (m) => m.status === "blocked" || m.status === "error"
-  );
-  const visibleProcesses = planet.processes.slice(0, MAX_INSPECTOR_ROWS);
+  const showAllMoons = props2.expandedLists.has("insp-moons");
+  const showAllProcesses = props2.expandedLists.has("insp-processes");
+  const selectedBodyId = props2.selection.kind === "body" ? props2.selection.bodyId : null;
+  const moonsSample = showAllMoons ? { shown: moons, remainder: 0 } : sampleBodiesWithCap(moons, MAX_INSPECTOR_ROWS, selectedBodyId);
+  const visibleProcesses = showAllProcesses ? planet.processes : planet.processes.slice(0, MAX_INSPECTOR_ROWS);
   const hiddenProcesses = planet.processes.length - visibleProcesses.length;
   if (hasRelatedWork) {
     body.push(
@@ -3603,9 +3637,13 @@ function renderPlanetInspector(props2, planet) {
           (m) => h_flex6().id(`insp-moon-${m.id}`).px(8).py(7).justify_between().items_center().bg(t.cardBg).when(m.status === "blocked", (mEl) => mEl.border_l(2).border_color(t.blocked)).cursor_pointer().hover((s) => s.bg(t.hoverBg)).on_click((_e, cx) => handlers.onSelectPlanet(m.id, cx)).child(div5().text_size(12.5).font_medium().text_color(t.text).child(bodyLabel(m))).child(statusBadge(t, m.status, { compact: true }))
         )
       ).when(
-        moonsSample.remainder > 0,
+        moonsSample.remainder > 0 || showAllMoons && moons.length > MAX_INSPECTOR_ROWS,
         (el) => el.child(
-          div5().px(8).text_size(11.5).text_color(t.textDim).child(`+${moonsSample.remainder} more moons`)
+          actionButton(t, {
+            id: "insp-moons-toggle",
+            label: moonsSample.remainder > 0 ? `+${moonsSample.remainder} more · Show all ${moons.length} moons` : `Show top ${MAX_INSPECTOR_ROWS} moons`,
+            onClick: (cx) => handlers.onToggleExpandedList("insp-moons", cx)
+          })
         )
       ).when(
         planet.processes.length > 0,
@@ -3626,9 +3664,13 @@ function renderPlanetInspector(props2, planet) {
               )
             )
           ).when(
-            hiddenProcesses > 0,
+            hiddenProcesses > 0 || showAllProcesses && planet.processes.length > MAX_INSPECTOR_ROWS,
             (moreEl) => moreEl.child(
-              div5().px(8).text_size(11.5).text_color(t.textDim).child(`+${hiddenProcesses} more processes`)
+              actionButton(t, {
+                id: "insp-processes-toggle",
+                label: hiddenProcesses > 0 ? `+${hiddenProcesses} more · Show all ${planet.processes.length}` : `Show top ${MAX_INSPECTOR_ROWS} processes`,
+                onClick: (cx) => handlers.onToggleExpandedList("insp-processes", cx)
+              })
             )
           )
         )
@@ -3729,11 +3771,11 @@ function renderMachineInspector(props2, machine) {
   const systems = index.systemsByMachine.get(machine.id) ?? [];
   const connLabel = formatConnection(machine.connection, machine.lastSeenMs, nowMs);
   const connMuted = machine.connection !== "connected";
-  const systemsSample = sampleWithPriority(
-    systems,
-    MAX_INSPECTOR_ROWS,
-    (sys) => sys.attentionCount > 0
-  );
+  const showAllSystems = props2.expandedLists.has("insp-machine-systems");
+  const selectedSystemId = props2.selection.kind === "system" ? props2.selection.systemId : null;
+  const systemsSample = showAllSystems ? { shown: systems, remainder: 0 } : sampleWithPriority(systems, MAX_INSPECTOR_ROWS, (sys) => sys.attentionCount > 0, {
+    isSelected: (sys) => selectedSystemId !== null && sys.id === selectedSystemId
+  });
   const body = [
     v_flex4().gap(6).child(kvRow(t, "Connection", connLabel, connMuted)).child(kvRow(t, "Working agents", String(machine.workingCount))).child(kvRow(t, "Needs you", String(machine.attentionCount))).child(kvRow(t, "GPU", machine.gpuUtilization ?? "Unknown", machine.gpuUtilization === null)),
     hairlineH(t),
@@ -3748,9 +3790,13 @@ function renderMachineInspector(props2, machine) {
         ).child(div5().flex_none().text_size(12).text_color(t.textMuted).child("Open"))
       )
     ).when(
-      systemsSample.remainder > 0,
+      systemsSample.remainder > 0 || showAllSystems && systems.length > MAX_INSPECTOR_ROWS,
       (el) => el.child(
-        div5().px(8).text_size(11.5).text_color(t.textDim).child(`+${systemsSample.remainder} more systems`)
+        actionButton(t, {
+          id: "insp-systems-toggle",
+          label: systemsSample.remainder > 0 ? `+${systemsSample.remainder} more · Show all ${systems.length} systems` : `Show top ${MAX_INSPECTOR_ROWS} systems`,
+          onClick: (cx) => handlers.onToggleExpandedList("insp-machine-systems", cx)
+        })
       )
     )
   ];
@@ -3771,11 +3817,9 @@ function renderMachineInspector(props2, machine) {
 function renderSystemInspector(props2, sys) {
   const { t, index, handlers } = props2;
   const peers = index.peersBySystem.get(sys.id) ?? [];
-  const peersSample = sampleWithPriority(
-    peers,
-    MAX_INSPECTOR_ROWS,
-    (p) => p.status === "blocked" || p.status === "error"
-  );
+  const showAllSystemPeers = props2.expandedLists.has("insp-system-peers");
+  const selectedBodyId = props2.selection.kind === "body" ? props2.selection.bodyId : null;
+  const peersSample = showAllSystemPeers ? { shown: peers, remainder: 0 } : sampleBodiesWithCap(peers, MAX_INSPECTOR_ROWS, selectedBodyId);
   const body = [
     v_flex4().gap(6).child(kvRow(t, "Machine", sys.machineName)).child(kvRow(t, "Folder", sys.folder ?? "Unknown", sys.folder === null)).child(kvRow(t, "Branch", sys.branch ?? "none", sys.branch === null)).child(kvRow(t, "Moons", String(sys.moonCount))),
     hairlineH(t),
@@ -3788,9 +3832,13 @@ function renderSystemInspector(props2, sys) {
         ).child(statusBadge(t, p.status, { compact: true }))
       )
     ).when(
-      peersSample.remainder > 0,
+      peersSample.remainder > 0 || showAllSystemPeers && peers.length > MAX_INSPECTOR_ROWS,
       (el) => el.child(
-        div5().px(8).text_size(11.5).text_color(t.textDim).child(`+${peersSample.remainder} more planets`)
+        actionButton(t, {
+          id: "insp-peers-toggle",
+          label: peersSample.remainder > 0 ? `+${peersSample.remainder} more · Show all ${peers.length} planets` : `Show top ${MAX_INSPECTOR_ROWS} planets`,
+          onClick: (cx) => handlers.onToggleExpandedList("insp-system-peers", cx)
+        })
       )
     )
   ];
@@ -4110,7 +4158,8 @@ function renderIssueInspector(props2, factory, factoryIndex, card, fromStation) 
   );
 }
 function renderNeedsYouInspector(props2, items) {
-  const { t, snapshot, index, nowMs, isReplay, showAllAttention, handlers } = props2;
+  const { t, snapshot, index, nowMs, isReplay, expandedLists, handlers } = props2;
+  const showAllAttention = expandedLists.has("attention");
   const visibleItems = showAllAttention ? items : items.slice(0, MAX_ATTENTION_ITEMS);
   const hiddenCount = items.length - visibleItems.length;
   const body = [
@@ -4172,13 +4221,13 @@ function renderNeedsYouInspector(props2, items) {
       actionButton(t, {
         id: "needs-show-all",
         label: `+${hiddenCount} more waiting · Show all`,
-        onClick: (cx) => handlers.onToggleShowAllAttention(cx)
+        onClick: (cx) => handlers.onToggleExpandedList("attention", cx)
       })
     ] : showAllAttention && items.length > MAX_ATTENTION_ITEMS ? [
       actionButton(t, {
         id: "needs-show-less",
         label: `Show top ${MAX_ATTENTION_ITEMS} oldest`,
-        onClick: (cx) => handlers.onToggleShowAllAttention(cx)
+        onClick: (cx) => handlers.onToggleExpandedList("attention", cx)
       })
     ] : []
   ];
@@ -4561,10 +4610,13 @@ function renderAgentRow(t, p, selection, nowMs, compact, rowHeight) {
   ).child(
     div7().text_size(11.5).text_color(t.textDim).truncate().child(`${p.address} · ${compact ? p.systemName : formatSoftwareLine(p)}`)
   );
-  const badge = div7().flex_none().w(134).child(
+  const shortAge = p.status === "blocked" ? formatShortAge(p.sinceMs, nowMs, p.sinceSource) : null;
+  const fullAge = p.status === "blocked" && p.sinceMs !== null ? formatAgeLabel(p.sinceMs, nowMs, p.sinceSource) : null;
+  const badge = div7().flex_none().w(140).overflow_hidden().child(
     statusBadge(t, p.status, {
       compact: true,
-      ...p.status === "blocked" && p.sinceMs !== null ? { suffix: formatAgeLabel(p.sinceMs, nowMs, p.sinceSource) } : {}
+      ...shortAge !== null ? { suffix: shortAge } : {},
+      ...fullAge !== null ? { tooltip: `Needs you · ${fullAge}` } : {}
     })
   );
   const now = div7().when(!compact, (el) => el.flex_1()).min_w(0).text_size(13).text_color(
@@ -4602,7 +4654,7 @@ function renderAgentsTab(t, index, selection, nowMs, handlers, canvasWidth, canv
     v_flex6().w_full().bg(t.panelDenseBg).border(1).border_color(t.hairline).when(
       !compact,
       (el) => el.child(
-        h_flex8().w_full().px(14).py(8).gap(12).text_size(11).font_semibold().text_color(t.textDim).child(div7().w(210).child("AGENT / ADDRESS")).child(div7().w(160).child("LOCATION")).child(div7().w(134).child("STATUS")).child(div7().w(130).child("CONTEXT")).child(div7().flex_1().child("NOW"))
+        h_flex8().w_full().px(14).py(8).gap(12).text_size(11).font_semibold().text_color(t.textDim).child(div7().w(210).child("AGENT / ADDRESS")).child(div7().w(160).child("LOCATION")).child(div7().w(140).child("STATUS")).child(div7().w(130).child("CONTEXT")).child(div7().flex_1().child("NOW"))
       ).child(hairlineH(t))
     ).child(
       sorted.length > 0 ? v_flex6().relative().w_full().h(listHeight).child(
@@ -4827,6 +4879,7 @@ function planetVisual(t, planet, options) {
 // src/mods/spaces-plus/ui/universe.ts
 var MAX_SYSTEM_PEERS = 12;
 var MAX_DOCK_ITEMS = 6;
+var MAX_DOCK_EXCHANGES = 3;
 function renderUniverseCanvas(props2) {
   const { scale } = props2;
   switch (scale) {
@@ -4920,7 +4973,10 @@ function renderMachineCard(props2, machine, systems, index) {
     v_flex7().w_full().h(90).gap(1).mt(8).children(highlighted.slice(0, 3).map((sys) => systemRow(t, sys, handlers, connected)))
   ).child(
     h_flex10().w_full().h(32).justify_between().items_center().border_t(1).border_color(t.hairline).child(
-      div9().text_size(12).text_color(t.textMuted).child(
+      systems.length > 3 && connected ? div9().id(`machine-more-${machine.id}`).text_size(12).text_color(t.link).cursor_pointer().hover((s) => s.text_color(t.cyan)).on_click((_e, cx) => {
+        cx.stop_propagation();
+        zoom(cx);
+      }).child(`+${systems.length - 3} more`) : div9().text_size(12).text_color(t.textMuted).child(
         systems.length > 3 ? `+${systems.length - 3} more` : machine.gpuUtilization ?? ""
       )
     ).when(
@@ -4959,11 +5015,8 @@ function renderSystemSummaryCard(props2, sys) {
   const selected = selection.kind === "system" && selection.systemId === sys.id;
   const zoom = (cx) => handlers.onZoomSystem(sys.id, cx);
   const peers = index.peersBySystem.get(sys.id) ?? [];
-  const { shown: orbitSample } = sampleWithPriority(
-    peers,
-    9,
-    (p) => p.status === "blocked" || p.status === "error"
-  );
+  const selectedBodyId = selection.kind === "body" ? selection.bodyId : null;
+  const { shown: orbitSample } = sampleBodiesWithCap(peers, 9, selectedBodyId);
   return v_flex7().id(`system-card-${sys.id}`).w(264).flex_none().p(10).gap(6).border(1).border_color(selected ? t.cyan : t.hairline).bg(selected ? t.cyanFill : t.scrimCard).cursor_pointer().when(scan === "attention" && !sys.attentionCount, (el) => el.opacity(0.48)).hover((s) => s.border_color(t.cyan).bg(t.scrimCardHover)).on_click((e, cx) => {
     if (e.click_count >= 2) zoom(cx);
     else handlers.onSelectSystem(sys.id, cx);
@@ -5009,11 +5062,17 @@ function renderSystemScale(props2) {
   );
   const assignedPeers = peers.filter((p) => p.cardNumber !== null && p.factoryId !== null);
   const selectedBodyId = selection.kind === "body" ? selection.bodyId : null;
-  const { shown: visiblePeers, remainder: hiddenPeers } = props2.showAllPeers ? { shown: peers, remainder: 0 } : sampleWithPriority(
-    peers,
-    MAX_SYSTEM_PEERS,
-    (p) => p.id === selectedBodyId || p.status === "blocked" || p.status === "error"
-  );
+  const showAllPeers = props2.expandedLists?.has("system-peers") === true;
+  const showAllExchanges = props2.expandedLists?.has("dock-exchanges") === true;
+  const showAllAssignments = props2.expandedLists?.has("dock-assignments") === true;
+  const showAllWorkstations = props2.expandedLists?.has("dock-workstations") === true;
+  const { shown: visiblePeers, remainder: hiddenPeers } = showAllPeers ? { shown: peers, remainder: 0 } : sampleBodiesWithCap(peers, MAX_SYSTEM_PEERS, selectedBodyId);
+  const visibleExchanges = showAllExchanges ? sysExchanges : sysExchanges.slice(0, MAX_DOCK_EXCHANGES);
+  const hiddenExchanges = sysExchanges.length - visibleExchanges.length;
+  const visibleAssignments = showAllAssignments ? assignedPeers : assignedPeers.slice(0, MAX_DOCK_ITEMS);
+  const hiddenAssignments = assignedPeers.length - visibleAssignments.length;
+  const visibleWorkstations = showAllWorkstations ? sysWorkstations : sysWorkstations.slice(0, MAX_DOCK_ITEMS);
+  const hiddenWorkstations = sysWorkstations.length - visibleWorkstations.length;
   return v_flex7().w_full().flex_1().min_h(0).overflow_y_scrollbar().px(20).py(14).gap(16).child(
     h_flex10().w_full().items_center().justify_center().flex_grow(1).flex_shrink(0).flex_wrap().gap(14).children(
       visiblePeers.length > 0 ? [
@@ -5052,13 +5111,15 @@ function renderSystemScale(props2) {
           );
         }),
         ...hiddenPeers > 0 ? [
-          v_flex7().id("system-peers-more").w(frameSize + 54).py(28).px(16).gap(6).items_center().justify_center().bg(t.panelBg).border(1).border_color(t.hairline).cursor_pointer().hover((s) => s.border_color(t.cyan).bg(t.hoverBg)).on_click((_e, cx) => handlers.onToggleShowAllPeers?.(cx)).child(
+          v_flex7().id("system-peers-more").w(frameSize + 54).py(28).px(16).gap(6).items_center().justify_center().bg(t.panelBg).border(1).border_color(t.hairline).cursor_pointer().hover((s) => s.border_color(t.cyan).bg(t.hoverBg)).on_click((_e, cx) => handlers.onToggleExpandedList?.("system-peers", cx)).child(
             div9().text_size(22).font_semibold().text_color(t.link).child(`+${hiddenPeers}`)
           ).child(
             div9().text_size(12.5).text_color(t.textMuted).child(`Show all ${peers.length} agents`)
           )
-        ] : props2.showAllPeers && peers.length > MAX_SYSTEM_PEERS ? [
-          v_flex7().id("system-peers-fewer").px(14).py(10).items_center().justify_center().bg(t.panelBg).border(1).border_color(t.hairline).cursor_pointer().hover((s) => s.border_color(t.cyan).bg(t.hoverBg)).on_click((_e, cx) => handlers.onToggleShowAllPeers?.(cx)).child(
+        ] : showAllPeers && peers.length > MAX_SYSTEM_PEERS ? [
+          v_flex7().id("system-peers-fewer").px(14).py(10).items_center().justify_center().bg(t.panelBg).border(1).border_color(t.hairline).cursor_pointer().hover((s) => s.border_color(t.cyan).bg(t.hoverBg)).on_click(
+            (_e, cx) => handlers.onToggleExpandedList?.("system-peers", cx)
+          ).child(
             div9().text_size(12).text_color(t.textMuted).child(`Show top ${MAX_SYSTEM_PEERS}`)
           )
         ] : []
@@ -5069,25 +5130,35 @@ function renderSystemScale(props2) {
   ).child(hairlineH(t)).child(
     snapshot.mode === "live" && !sysExchanges.length && !assignedPeers.length && !sysWorkstations.length ? renderDirectories(t, visiblePeers, handlers) : h_flex10().w_full().items_start().gap(14).child(
       v_flex7().flex_1().min_w(0).gap(6).child(sectionEyebrow(t, "Recent Exchanges", String(sysExchanges.length))).children(
-        sysExchanges.length > 0 ? sysExchanges.slice(0, 3).map((ex) => {
-          const sel = selection.kind === "exchange" && selection.exchangeId === ex.id;
-          return v_flex7().id(`dock-ex-${ex.id}`).p(8).gap(3).bg(t.panelBg).border(1).border_color(sel ? t.cyan : t.hairline).cursor_pointer().hover((s) => s.border_color(t.cyan).bg(t.panelDenseBg)).on_click((_e, cx) => handlers.onSelectExchange(ex.id, cx)).child(
-            h_flex10().justify_between().text_size(11.5).child(
-              div9().font_semibold().text_color(t.cyanMuted).truncate().child(`${ex.fromLabel} -> ${ex.toLabel}`)
+        sysExchanges.length > 0 ? [
+          ...visibleExchanges.map((ex) => {
+            const sel = selection.kind === "exchange" && selection.exchangeId === ex.id;
+            return v_flex7().id(`dock-ex-${ex.id}`).p(8).gap(3).bg(t.panelBg).border(1).border_color(sel ? t.cyan : t.hairline).cursor_pointer().hover((s) => s.border_color(t.cyan).bg(t.panelDenseBg)).on_click((_e, cx) => handlers.onSelectExchange(ex.id, cx)).child(
+              h_flex10().justify_between().text_size(11.5).child(
+                div9().font_semibold().text_color(t.cyanMuted).truncate().child(`${ex.fromLabel} -> ${ex.toLabel}`)
+              ).child(
+                div9().text_color(t.textDim).child(formatAgeAgo(ex.atMs, nowMs) ?? "unknown")
+              )
             ).child(
-              div9().text_color(t.textDim).child(formatAgeAgo(ex.atMs, nowMs) ?? "unknown")
+              div9().text_size(12).text_color(t.textMuted).truncate().child(ex.summary)
+            );
+          }),
+          ...hiddenExchanges > 0 || showAllExchanges && sysExchanges.length > MAX_DOCK_EXCHANGES ? [
+            dockExpandButton(
+              t,
+              "dock-ex-toggle",
+              hiddenExchanges > 0 ? `+${hiddenExchanges} more · Show all ${sysExchanges.length}` : `Show top ${MAX_DOCK_EXCHANGES}`,
+              (cx) => handlers.onToggleExpandedList?.("dock-exchanges", cx)
             )
-          ).child(
-            div9().text_size(12).text_color(t.textMuted).truncate().child(ex.summary)
-          );
-        }) : [
+          ] : []
+        ] : [
           div9().p(8).bg(t.panelBg).border(1).border_color(t.hairline).text_size(12).text_color(t.textDim).child("No observed exchanges yet")
         ]
       )
     ).child(
       v_flex7().flex_1().min_w(0).gap(6).child(sectionEyebrow(t, "Assignments", String(assignedPeers.length))).children(
         assignedPeers.length > 0 ? [
-          ...assignedPeers.slice(0, MAX_DOCK_ITEMS).map(
+          ...visibleAssignments.map(
             (p) => v_flex7().id(`dock-asgn-${p.id}`).p(8).gap(3).bg(t.panelBg).border(1).border_color(t.hairline).cursor_pointer().hover((s) => s.border_color(t.cyan).bg(t.panelDenseBg)).on_click((_e, cx) => {
               if (p.factoryId && p.cardNumber !== null) {
                 handlers.onJumpToIssue(p.factoryId, p.cardNumber, cx);
@@ -5100,8 +5171,13 @@ function renderSystemScale(props2) {
               div9().text_size(12).text_color(t.textMuted).truncate().child(p.cardTitle ?? "Assigned work order")
             )
           ),
-          ...assignedPeers.length > MAX_DOCK_ITEMS ? [
-            div9().px(8).text_size(11.5).text_color(t.textDim).child(`+${assignedPeers.length - MAX_DOCK_ITEMS} more`)
+          ...hiddenAssignments > 0 || showAllAssignments && assignedPeers.length > MAX_DOCK_ITEMS ? [
+            dockExpandButton(
+              t,
+              "dock-asgn-toggle",
+              hiddenAssignments > 0 ? `+${hiddenAssignments} more · Show all ${assignedPeers.length}` : `Show top ${MAX_DOCK_ITEMS}`,
+              (cx) => handlers.onToggleExpandedList?.("dock-assignments", cx)
+            )
           ] : []
         ] : [
           div9().p(8).bg(t.panelBg).border(1).border_color(t.hairline).text_size(12).text_color(t.textDim).child("No linked factory assignments")
@@ -5109,25 +5185,38 @@ function renderSystemScale(props2) {
       )
     ).child(
       v_flex7().flex_1().min_w(0).gap(6).child(sectionEyebrow(t, "Workstations", String(sysWorkstations.length))).children(
-        sysWorkstations.length > 0 ? sysWorkstations.slice(0, MAX_DOCK_ITEMS).map((ws) => {
-          const sel = selection.kind === "workstation" && selection.workstationId === ws.id;
-          return v_flex7().id(`dock-ws-${ws.id}`).p(8).gap(3).bg(t.panelBg).border(1).border_color(sel ? t.cyan : t.hairline).cursor_pointer().hover((s) => s.border_color(t.cyan).bg(t.panelDenseBg)).on_click((_e, cx) => handlers.onSelectWorkstation(ws.id, cx)).child(
-            h_flex10().justify_between().text_size(11.5).child(
-              div9().font_semibold().text_color(t.text).truncate().child(ws.repository)
+        sysWorkstations.length > 0 ? [
+          ...visibleWorkstations.map((ws) => {
+            const sel = selection.kind === "workstation" && selection.workstationId === ws.id;
+            return v_flex7().id(`dock-ws-${ws.id}`).p(8).gap(3).bg(t.panelBg).border(1).border_color(sel ? t.cyan : t.hairline).cursor_pointer().hover((s) => s.border_color(t.cyan).bg(t.panelDenseBg)).on_click((_e, cx) => handlers.onSelectWorkstation(ws.id, cx)).child(
+              h_flex10().justify_between().text_size(11.5).child(
+                div9().font_semibold().text_color(t.text).truncate().child(ws.repository)
+              ).child(
+                div9().text_color(t.cyanMuted).child(ws.branch ?? "")
+              )
             ).child(
-              div9().text_color(t.cyanMuted).child(ws.branch ?? "")
+              div9().text_size(11.5).text_color(t.textDim).truncate().child(
+                `${ws.path}${ws.changedFiles !== null ? ` · ${ws.changedFiles} changed` : ""}`
+              )
+            );
+          }),
+          ...hiddenWorkstations > 0 || showAllWorkstations && sysWorkstations.length > MAX_DOCK_ITEMS ? [
+            dockExpandButton(
+              t,
+              "dock-ws-toggle",
+              hiddenWorkstations > 0 ? `+${hiddenWorkstations} more · Show all ${sysWorkstations.length}` : `Show top ${MAX_DOCK_ITEMS}`,
+              (cx) => handlers.onToggleExpandedList?.("dock-workstations", cx)
             )
-          ).child(
-            div9().text_size(11.5).text_color(t.textDim).truncate().child(
-              `${ws.path}${ws.changedFiles !== null ? ` · ${ws.changedFiles} changed` : ""}`
-            )
-          );
-        }) : [
+          ] : []
+        ] : [
           div9().p(8).bg(t.panelBg).border(1).border_color(t.hairline).text_size(12).text_color(t.textDim).child("No checkout data reported")
         ]
       )
     )
   );
+}
+function dockExpandButton(t, id, label, onClick) {
+  return div9().id(id).px(8).py(5).bg(t.panelBg).border(1).border_color(t.hairline).text_size(11.5).text_color(t.link).cursor_pointer().hover((s) => s.border_color(t.cyan).bg(t.hoverBg)).on_click((_e, cx) => onClick(cx)).child(label);
 }
 function renderDirectories(t, peers, handlers) {
   const located = peers.filter((p) => p.cwd || p.branch);
@@ -5318,8 +5407,7 @@ var SpacesPlus = class extends View {
   cachedDemoSnapshot = null;
   cachedDemoIndex = null;
   lastAgentClick = null;
-  showAllPeers = false;
-  showAllAttention = false;
+  expandedLists = /* @__PURE__ */ new Set();
   init(_props, cx) {
     const parsed = readModProps();
     this.demoMode = parsed.demo;
@@ -5371,13 +5459,20 @@ var SpacesPlus = class extends View {
   canRunLiveActions() {
     return !this.demoMode && this.replayEventId === null;
   }
+  toggleExpandedList(key, cx) {
+    if (this.expandedLists.has(key)) {
+      this.expandedLists.delete(key);
+    } else {
+      this.expandedLists.add(key);
+    }
+    cx.notify();
+  }
   switchTab(nextTab, cx) {
     if (this.tab === nextTab) return;
     this.pushHistory();
     this.tab = nextTab;
     this.selection = { kind: "none" };
-    this.showAllPeers = false;
-    this.showAllAttention = false;
+    this.expandedLists.clear();
     cx.notify();
   }
   pushHistory() {
@@ -5537,7 +5632,7 @@ var SpacesPlus = class extends View {
         this.systemId = systemId;
         this.scale = "system";
         this.selection = { kind: "none" };
-        this.showAllPeers = false;
+        this.expandedLists.clear();
         cx.notify();
       },
       onSelectPlanet: (bodyId, cx) => {
@@ -5576,10 +5671,7 @@ var SpacesPlus = class extends View {
         this.selection = { kind: "card", factoryId: fac.id, cardId: card.id, fromStationId: null };
         cx.notify();
       },
-      onToggleShowAllPeers: (cx) => {
-        this.showAllPeers = !this.showAllPeers;
-        cx.notify();
-      }
+      onToggleExpandedList: (key, cx) => this.toggleExpandedList(key, cx)
     };
     const factoryHandlers = {
       onSelectStation: (factoryId, stationId, cx) => {
@@ -5665,8 +5757,7 @@ var SpacesPlus = class extends View {
         this.selection = { kind: "none" };
         this.familyEpicNumber = null;
         this.replayEventId = null;
-        this.showAllPeers = false;
-        this.showAllAttention = false;
+        this.expandedLists.clear();
         this.history = [];
         this.collapsedPhasesByFactory.clear();
         cx.notify();
@@ -5741,10 +5832,7 @@ var SpacesPlus = class extends View {
         if (!this.canRunLiveActions()) return;
         cx.open_url(url);
       },
-      onToggleShowAllAttention: (cx) => {
-        this.showAllAttention = !this.showAllAttention;
-        cx.notify();
-      }
+      onToggleExpandedList: (key, cx) => this.toggleExpandedList(key, cx)
     };
     const secondaryHandlers = {
       onClickAgentRow: (bodyId, cx) => {
@@ -5790,7 +5878,7 @@ var SpacesPlus = class extends View {
     const mainCanvas = this.tab === "universe" ? renderUniverseCanvas({
       canvasWidth,
       canvasHeight,
-      showAllPeers: this.showAllPeers,
+      expandedLists: this.expandedLists,
       t,
       snapshot,
       index,
@@ -5838,7 +5926,7 @@ var SpacesPlus = class extends View {
       isZoomed: isZoomedPlanet,
       nowMs: this.nowMs,
       canvasHeight,
-      showAllAttention: this.showAllAttention,
+      expandedLists: this.expandedLists,
       laneFilter: this.laneFilter,
       laneSearchInput: this.laneSearchInput,
       familyEpicNumber: this.familyEpicNumber,

@@ -11,7 +11,7 @@ import type { UiTokens } from '../theme.ts';
 export function statusBadge(
   t: UiTokens,
   status: AgentStatus,
-  options?: { compact?: boolean; suffix?: string },
+  options?: { compact?: boolean; suffix?: string; tooltip?: string },
 ): NativeElement {
   const meta = STATUS_META[status];
   const color = meta.color(t);
@@ -29,6 +29,7 @@ export function statusBadge(
     .text_size(11.5)
     .font_semibold()
     .text_color(color)
+    .when(Boolean(options?.tooltip), (el) => el.tooltip(options?.tooltip ?? ''))
     .child(meta.glyph)
     .child(text);
 }

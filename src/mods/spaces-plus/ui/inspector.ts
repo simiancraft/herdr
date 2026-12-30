@@ -18,7 +18,7 @@ import {
   formatRoleHeading,
 } from '../model/format.ts';
 import type { FactoryIndex, SnapshotIndex } from '../model/select.ts';
-import { resolveSelection, sampleWithPriority } from '../model/select.ts';
+import { resolveSelection, sampleBodiesWithCap, sampleWithPriority } from '../model/select.ts';
 import type {
   AttentionItem,
   Body,
@@ -67,7 +67,7 @@ interface InspectorHandlers {
   onFocusAgent: (body: Body, cx: Context) => void;
   onTogglePinAgent: (body: Body, cx: Context) => void;
   onOpenExternalUrl: (url: string, cx: Context) => void;
-  onToggleShowAllAttention: (cx: Context) => void;
+  onToggleExpandedList: (key: string, cx: Context) => void;
 }
 
 const MAX_ATTENTION_ITEMS = 12;
@@ -85,7 +85,7 @@ export interface InspectorProps {
   isZoomed?: boolean;
   nowMs: number;
   canvasHeight: number;
-  showAllAttention: boolean;
+  expandedLists: ReadonlySet<string>;
   laneFilter: string;
   laneSearchInput: InputState;
   familyEpicNumber: number | null;
@@ -362,12 +362,15 @@ function renderPlanetInspector(props: InspectorProps, planet: Body): NativeEleme
       ),
   ];
 
-  const moonsSample = sampleWithPriority(
-    moons,
-    MAX_INSPECTOR_ROWS,
-    (m) => m.status === 'blocked' || m.status === 'error',
-  );
-  const visibleProcesses = planet.processes.slice(0, MAX_INSPECTOR_ROWS);
+  const showAllMoons = props.expandedLists.has('insp-moons');
+  const showAllProcesses = props.expandedLists.has('insp-processes');
+  const selectedBodyId = props.selection.kind === 'body' ? props.selection.bodyId : null;
+  const moonsSample = showAllMoons
+    ? { shown: moons, remainder: 0 }
+    : sampleBodiesWithCap(moons, MAX_INSPECTOR_ROWS, selectedBodyId);
+  const visibleProcesses = showAllProcesses
+    ? planet.processes
+    : planet.processes.slice(0, MAX_INSPECTOR_ROWS);
   const hiddenProcesses = planet.processes.length - visibleProcesses.length;
 
   // Related work (parent, moons, non-agent processes, card link, workstation, exchanges)
@@ -418,14 +421,19 @@ function renderPlanetInspector(props: InspectorProps, planet: Body): NativeEleme
               .child(statusBadge(t, m.status, { compact: true })),
           ),
         )
-        .when(moonsSample.remainder > 0, (el) =>
-          el.child(
-            div()
-              .px(8)
-              .text_size(11.5)
-              .text_color(t.textDim)
-              .child(`+${moonsSample.remainder} more moons`),
-          ),
+        .when(
+          moonsSample.remainder > 0 || (showAllMoons && moons.length > MAX_INSPECTOR_ROWS),
+          (el) =>
+            el.child(
+              actionButton(t, {
+                id: 'insp-moons-toggle',
+                label:
+                  moonsSample.remainder > 0
+                    ? `+${moonsSample.remainder} more · Show all ${moons.length} moons`
+                    : `Show top ${MAX_INSPECTOR_ROWS} moons`,
+                onClick: (cx) => handlers.onToggleExpandedList('insp-moons', cx),
+              }),
+            ),
         )
         .when(planet.processes.length > 0, (el) =>
           el.child(
@@ -472,14 +480,20 @@ function renderPlanetInspector(props: InspectorProps, planet: Body): NativeEleme
                     ),
                 ),
               )
-              .when(hiddenProcesses > 0, (moreEl) =>
-                moreEl.child(
-                  div()
-                    .px(8)
-                    .text_size(11.5)
-                    .text_color(t.textDim)
-                    .child(`+${hiddenProcesses} more processes`),
-                ),
+              .when(
+                hiddenProcesses > 0 ||
+                  (showAllProcesses && planet.processes.length > MAX_INSPECTOR_ROWS),
+                (moreEl) =>
+                  moreEl.child(
+                    actionButton(t, {
+                      id: 'insp-processes-toggle',
+                      label:
+                        hiddenProcesses > 0
+                          ? `+${hiddenProcesses} more · Show all ${planet.processes.length}`
+                          : `Show top ${MAX_INSPECTOR_ROWS} processes`,
+                      onClick: (cx) => handlers.onToggleExpandedList('insp-processes', cx),
+                    }),
+                  ),
               ),
           ),
         )
@@ -665,11 +679,13 @@ function renderMachineInspector(props: InspectorProps, machine: Machine): Native
   const connLabel = formatConnection(machine.connection, machine.lastSeenMs, nowMs);
   const connMuted = machine.connection !== 'connected';
 
-  const systemsSample = sampleWithPriority(
-    systems,
-    MAX_INSPECTOR_ROWS,
-    (sys) => sys.attentionCount > 0,
-  );
+  const showAllSystems = props.expandedLists.has('insp-machine-systems');
+  const selectedSystemId = props.selection.kind === 'system' ? props.selection.systemId : null;
+  const systemsSample = showAllSystems
+    ? { shown: systems, remainder: 0 }
+    : sampleWithPriority(systems, MAX_INSPECTOR_ROWS, (sys) => sys.attentionCount > 0, {
+        isSelected: (sys) => selectedSystemId !== null && sys.id === selectedSystemId,
+      });
 
   const body: NativeElement[] = [
     v_flex()
@@ -713,14 +729,19 @@ function renderMachineInspector(props: InspectorProps, machine: Machine): Native
             .child(div().flex_none().text_size(12).text_color(t.textMuted).child('Open')),
         ),
       )
-      .when(systemsSample.remainder > 0, (el) =>
-        el.child(
-          div()
-            .px(8)
-            .text_size(11.5)
-            .text_color(t.textDim)
-            .child(`+${systemsSample.remainder} more systems`),
-        ),
+      .when(
+        systemsSample.remainder > 0 || (showAllSystems && systems.length > MAX_INSPECTOR_ROWS),
+        (el) =>
+          el.child(
+            actionButton(t, {
+              id: 'insp-systems-toggle',
+              label:
+                systemsSample.remainder > 0
+                  ? `+${systemsSample.remainder} more · Show all ${systems.length} systems`
+                  : `Show top ${MAX_INSPECTOR_ROWS} systems`,
+              onClick: (cx) => handlers.onToggleExpandedList('insp-machine-systems', cx),
+            }),
+          ),
       ),
   ];
 
@@ -744,11 +765,11 @@ function renderSystemInspector(props: InspectorProps, sys: System): NativeElemen
   const { t, index, handlers } = props;
   const peers = index.peersBySystem.get(sys.id) ?? [];
 
-  const peersSample = sampleWithPriority(
-    peers,
-    MAX_INSPECTOR_ROWS,
-    (p) => p.status === 'blocked' || p.status === 'error',
-  );
+  const showAllSystemPeers = props.expandedLists.has('insp-system-peers');
+  const selectedBodyId = props.selection.kind === 'body' ? props.selection.bodyId : null;
+  const peersSample = showAllSystemPeers
+    ? { shown: peers, remainder: 0 }
+    : sampleBodiesWithCap(peers, MAX_INSPECTOR_ROWS, selectedBodyId);
 
   const body: NativeElement[] = [
     v_flex()
@@ -786,14 +807,19 @@ function renderSystemInspector(props: InspectorProps, sys: System): NativeElemen
             .child(statusBadge(t, p.status, { compact: true })),
         ),
       )
-      .when(peersSample.remainder > 0, (el) =>
-        el.child(
-          div()
-            .px(8)
-            .text_size(11.5)
-            .text_color(t.textDim)
-            .child(`+${peersSample.remainder} more planets`),
-        ),
+      .when(
+        peersSample.remainder > 0 || (showAllSystemPeers && peers.length > MAX_INSPECTOR_ROWS),
+        (el) =>
+          el.child(
+            actionButton(t, {
+              id: 'insp-peers-toggle',
+              label:
+                peersSample.remainder > 0
+                  ? `+${peersSample.remainder} more · Show all ${peers.length} planets`
+                  : `Show top ${MAX_INSPECTOR_ROWS} planets`,
+              onClick: (cx) => handlers.onToggleExpandedList('insp-system-peers', cx),
+            }),
+          ),
       ),
   ];
 
@@ -1390,7 +1416,8 @@ function renderNeedsYouInspector(
   props: InspectorProps,
   items: readonly AttentionItem[],
 ): NativeElement {
-  const { t, snapshot, index, nowMs, isReplay, showAllAttention, handlers } = props;
+  const { t, snapshot, index, nowMs, isReplay, expandedLists, handlers } = props;
+  const showAllAttention = expandedLists.has('attention');
   const visibleItems = showAllAttention ? items : items.slice(0, MAX_ATTENTION_ITEMS);
   const hiddenCount = items.length - visibleItems.length;
 
@@ -1507,7 +1534,7 @@ function renderNeedsYouInspector(
           actionButton(t, {
             id: 'needs-show-all',
             label: `+${hiddenCount} more waiting · Show all`,
-            onClick: (cx) => handlers.onToggleShowAllAttention(cx),
+            onClick: (cx) => handlers.onToggleExpandedList('attention', cx),
           }),
         ]
       : showAllAttention && items.length > MAX_ATTENTION_ITEMS
@@ -1515,7 +1542,7 @@ function renderNeedsYouInspector(
             actionButton(t, {
               id: 'needs-show-less',
               label: `Show top ${MAX_ATTENTION_ITEMS} oldest`,
-              onClick: (cx) => handlers.onToggleShowAllAttention(cx),
+              onClick: (cx) => handlers.onToggleExpandedList('attention', cx),
             }),
           ]
         : []),

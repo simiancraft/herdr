@@ -88,8 +88,7 @@ export default class SpacesPlus extends View {
   private cachedDemoSnapshot: SpacesPlusSnapshot | null = null;
   private cachedDemoIndex: SnapshotIndex | null = null;
   private lastAgentClick: { id: string; atMs: number } | null = null;
-  private showAllPeers = false;
-  private showAllAttention = false;
+  private expandedLists = new Set<string>();
 
   override init(_props: unknown, cx: AsyncContext): void {
     const parsed = readModProps();
@@ -153,13 +152,21 @@ export default class SpacesPlus extends View {
     return !this.demoMode && this.replayEventId === null;
   }
 
+  private toggleExpandedList(key: string, cx: Context): void {
+    if (this.expandedLists.has(key)) {
+      this.expandedLists.delete(key);
+    } else {
+      this.expandedLists.add(key);
+    }
+    cx.notify();
+  }
+
   private switchTab(nextTab: TopTab, cx: Context): void {
     if (this.tab === nextTab) return;
     this.pushHistory();
     this.tab = nextTab;
     this.selection = { kind: 'none' };
-    this.showAllPeers = false;
-    this.showAllAttention = false;
+    this.expandedLists.clear();
     cx.notify();
   }
 
@@ -336,7 +343,7 @@ export default class SpacesPlus extends View {
         this.systemId = systemId;
         this.scale = 'system';
         this.selection = { kind: 'none' };
-        this.showAllPeers = false;
+        this.expandedLists.clear();
         cx.notify();
       },
       onSelectPlanet: (bodyId: string, cx: Context) => {
@@ -375,10 +382,7 @@ export default class SpacesPlus extends View {
         this.selection = { kind: 'card', factoryId: fac.id, cardId: card.id, fromStationId: null };
         cx.notify();
       },
-      onToggleShowAllPeers: (cx: Context) => {
-        this.showAllPeers = !this.showAllPeers;
-        cx.notify();
-      },
+      onToggleExpandedList: (key: string, cx: Context) => this.toggleExpandedList(key, cx),
     };
 
     const factoryHandlers = {
@@ -475,8 +479,7 @@ export default class SpacesPlus extends View {
         this.selection = { kind: 'none' };
         this.familyEpicNumber = null;
         this.replayEventId = null;
-        this.showAllPeers = false;
-        this.showAllAttention = false;
+        this.expandedLists.clear();
         this.history = [];
         this.collapsedPhasesByFactory.clear();
         cx.notify();
@@ -552,10 +555,7 @@ export default class SpacesPlus extends View {
         if (!this.canRunLiveActions()) return;
         cx.open_url(url);
       },
-      onToggleShowAllAttention: (cx: Context) => {
-        this.showAllAttention = !this.showAllAttention;
-        cx.notify();
-      },
+      onToggleExpandedList: (key: string, cx: Context) => this.toggleExpandedList(key, cx),
     };
 
     const secondaryHandlers = {
@@ -614,7 +614,7 @@ export default class SpacesPlus extends View {
         ? renderUniverseCanvas({
             canvasWidth,
             canvasHeight,
-            showAllPeers: this.showAllPeers,
+            expandedLists: this.expandedLists,
             t,
             snapshot,
             index,
@@ -670,7 +670,7 @@ export default class SpacesPlus extends View {
             isZoomed: isZoomedPlanet,
             nowMs: this.nowMs,
             canvasHeight,
-            showAllAttention: this.showAllAttention,
+            expandedLists: this.expandedLists,
             laneFilter: this.laneFilter,
             laneSearchInput: this.laneSearchInput,
             familyEpicNumber: this.familyEpicNumber,

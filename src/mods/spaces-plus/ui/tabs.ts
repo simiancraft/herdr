@@ -7,6 +7,7 @@ import {
   formatAgeAgo,
   formatAgeLabel,
   formatClock,
+  formatShortAge,
   formatSoftwareLine,
 } from '../model/format.ts';
 import type { SnapshotIndex } from '../model/select.ts';
@@ -100,15 +101,21 @@ function renderAgentRow(
         .child(`${p.address} · ${compact ? p.systemName : formatSoftwareLine(p)}`),
     );
 
+  const shortAge = p.status === 'blocked' ? formatShortAge(p.sinceMs, nowMs, p.sinceSource) : null;
+  const fullAge =
+    p.status === 'blocked' && p.sinceMs !== null
+      ? formatAgeLabel(p.sinceMs, nowMs, p.sinceSource)
+      : null;
+
   const badge = div()
     .flex_none()
-    .w(134)
+    .w(140)
+    .overflow_hidden()
     .child(
       statusBadge(t, p.status, {
         compact: true,
-        ...(p.status === 'blocked' && p.sinceMs !== null
-          ? { suffix: formatAgeLabel(p.sinceMs, nowMs, p.sinceSource) }
-          : {}),
+        ...(shortAge !== null ? { suffix: shortAge } : {}),
+        ...(fullAge !== null ? { tooltip: `Needs you · ${fullAge}` } : {}),
       }),
     );
 
@@ -212,7 +219,7 @@ export function renderAgentsTab(
                 .text_color(t.textDim)
                 .child(div().w(210).child('AGENT / ADDRESS'))
                 .child(div().w(160).child('LOCATION'))
-                .child(div().w(134).child('STATUS'))
+                .child(div().w(140).child('STATUS'))
                 .child(div().w(130).child('CONTEXT'))
                 .child(div().flex_1().child('NOW')),
             )
