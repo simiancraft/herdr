@@ -10964,7 +10964,10 @@ function renderMachineInspector(props2, machine) {
         remoteHelpers.map(({ helper, planet, system }) => {
           const placedMachineName = system?.machineName ?? planet.machineName;
           const targetSummary = helper.role === "moon" ? `Planet: ${planet.label} (${placedMachineName})` : `System: ${system?.name ?? helper.systemName} (${placedMachineName})`;
-          return v_flex18().id(`insp-m-remote-${helper.id}`).px(8).py(7).gap(4).bg(t.cardBg).when(helper.status === "blocked", (el) => el.border_l(2).border_color(t.blocked)).cursor_pointer().hover((s) => s.bg(t.hoverBg)).on_click((_e, cx) => {
+          return v_flex18().id(`insp-m-remote-${helper.id}`).px(8).py(7).gap(4).bg(t.cardBg).when(
+            hasWaitingInSubtree(helper, index),
+            (el) => el.border_l(2).border_color(t.blocked)
+          ).cursor_pointer().hover((s) => s.bg(t.hoverBg)).on_click((_e, cx) => {
             cx.stop_propagation();
             handlers.onZoomPlanet(planet.id, cx);
           }).child(
@@ -12007,7 +12010,7 @@ function renderRemoteHelpersCard(props2, remoteHelpers) {
       remoteHelpers.map(({ helper, planet, system }) => {
         const placedMachineName = system?.machineName ?? planet.machineName;
         const targetSummary = helper.role === "moon" ? `${planet.label} (${placedMachineName})` : `${system?.name ?? helper.systemName} (${placedMachineName})`;
-        return v_flex23().id(`galaxy-remote-${helper.id}`).px(8).py(6).gap(4).bg(t.panelBg).border_l(2).border_color(helper.status === "blocked" ? t.blocked : t.hairline).cursor_pointer().hover((s) => s.bg(t.hoverBg)).on_click((_e, cx) => {
+        return v_flex23().id(`galaxy-remote-${helper.id}`).px(8).py(6).gap(4).bg(t.panelBg).border_l(2).border_color(hasWaitingInSubtree(helper, props2.index) ? t.blocked : t.hairline).cursor_pointer().hover((s) => s.bg(t.hoverBg)).on_click((_e, cx) => {
           cx.stop_propagation();
           handlers.onZoomPlanet(planet.id, cx);
         }).child(
@@ -12124,7 +12127,7 @@ function planetVisual(t, planet, options) {
   const visible = selectOrbitalMoons(
     satellites,
     moonLayout.positions.length,
-    (moon) => (options.isMoonWaiting ? options.isMoonWaiting(moon) : moon.status === "blocked") || moon.status === "error",
+    (moon) => options.isMoonWaiting(moon) || moon.status === "error",
     (moon) => options.selectedMoonId !== null && options.selectedMoonId === moon.id
   );
   const blocked = options.blockedMoons[0];
@@ -12147,7 +12150,7 @@ function planetVisual(t, planet, options) {
     const pos = moonLayout.positions[index];
     if (!(moon && pos)) continue;
     const diameter = moonLayout.diameter;
-    const moonWaiting = options.isMoonWaiting ? options.isMoonWaiting(moon) : moon.status === "blocked";
+    const moonWaiting = options.isMoonWaiting(moon);
     const ready = moonWaiting || moon.status === "error";
     const satelliteColor = moonWaiting ? t.blocked : STATUS_META[moon.status].color(t);
     group.child(

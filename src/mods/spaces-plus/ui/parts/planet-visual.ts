@@ -24,7 +24,7 @@ export function planetVisual(
     reducedMotion: boolean;
     blockedMoons: readonly Body[];
     blockedMoonsLastKnown?: boolean;
-    isMoonWaiting?: (moon: Body) => boolean;
+    isMoonWaiting: (moon: Body) => boolean;
     moons?: readonly Body[];
     totalMoons: number;
     directMoons?: number;
@@ -55,9 +55,7 @@ export function planetVisual(
   const visible = selectOrbitalMoons(
     satellites,
     moonLayout.positions.length,
-    (moon) =>
-      (options.isMoonWaiting ? options.isMoonWaiting(moon) : moon.status === 'blocked') ||
-      moon.status === 'error',
+    (moon) => options.isMoonWaiting(moon) || moon.status === 'error',
     (moon) => options.selectedMoonId !== null && options.selectedMoonId === moon.id,
   );
   const blocked = options.blockedMoons[0];
@@ -115,9 +113,7 @@ export function planetVisual(
     const pos = moonLayout.positions[index];
     if (!(moon && pos)) continue;
     const diameter = moonLayout.diameter;
-    const moonWaiting = options.isMoonWaiting
-      ? options.isMoonWaiting(moon)
-      : moon.status === 'blocked';
+    const moonWaiting = options.isMoonWaiting(moon);
     const ready = moonWaiting || moon.status === 'error';
     const satelliteColor = moonWaiting ? t.blocked : STATUS_META[moon.status].color(t);
     group.child(
