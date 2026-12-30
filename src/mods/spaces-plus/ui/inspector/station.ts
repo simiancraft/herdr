@@ -3,8 +3,7 @@ import type { NativeElement } from 'gpui-kit';
 import { div } from 'gpui-kit';
 import {
   computeStationExitWindow,
-  computeStationQueueHeight,
-  computeStationSummaryLayout,
+  resolveStationInspectorLayout,
   STATION_EXIT_ROW_GAP_H,
   STATION_EXIT_ROW_H,
   STATION_EXITS_HEADER_GAP_H,
@@ -16,6 +15,8 @@ import {
   STATION_PRESENCE_NOTE_H,
   STATION_PRESENCE_NOTE_PAD_Y,
   STATION_PRESENCE_NOTE_TITLE_H,
+  STATION_QUEUE_DETAIL_ROW_H,
+  STATION_QUEUE_ONE_ROW_H,
   STATION_SUMMARY_BLOCK_GAP,
   STATION_SUMMARY_DIVIDER_H,
   STATION_SUMMARY_PAD_Y,
@@ -44,8 +45,8 @@ import type { UiTokens } from '../theme.ts';
 import type { InspectorProps } from './layout.ts';
 import { inspectorHeader } from './layout.ts';
 
-const LANE_ROW_COMPACT_H = 48;
-const LANE_ROW_DETAIL_H = 66;
+const LANE_ROW_COMPACT_H = STATION_QUEUE_ONE_ROW_H;
+const LANE_ROW_DETAIL_H = STATION_QUEUE_DETAIL_ROW_H;
 
 export function renderStationInspector(
   props: InspectorProps,
@@ -84,20 +85,18 @@ export function renderStationInspector(
   let totalLaneHeight = 0;
   for (const h of rowHeights) totalLaneHeight += h;
 
-  const { summaryCap, listHeight: laneListHeight } = computeStationQueueHeight({
+  const {
+    summaryCap,
+    listHeight: laneListHeight,
+    summaryLayout,
+  } = resolveStationInspectorLayout({
     canvasHeight: props.canvasHeight,
     hasStation: station !== null,
     hasPresenceNote: presenceNote !== null,
+    hasMetricCells: metricCells.length > 0,
+    hasUnavailableLine: metricsSummary !== null && metricsSummary.unavailableLine !== null,
     exitCount: station?.exits.length ?? 0,
     totalContentHeight: totalLaneHeight,
-  });
-
-  const summaryLayout = computeStationSummaryLayout({
-    summaryCap,
-    hasPresenceNote: presenceNote !== null,
-    hasMetricCells: metricCells.length > 0,
-    hasUnavailableLine: metricsSummary?.unavailableLine !== null && metricsSummary !== null,
-    exitCount: station?.exits.length ?? 0,
   });
 
   const summaryParts: NativeElement[] = [];

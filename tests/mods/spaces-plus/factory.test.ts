@@ -15,6 +15,7 @@ import {
   PHASE_BODY_PAD_Y,
   PHASE_HEADER_H,
   partitionPhaseStations,
+  resolveStationInspectorLayout,
   STATION_EXIT_ROW_H,
   STATION_EXITS_HEADER_H,
   STATION_METRICS_ROW_H,
@@ -23,8 +24,10 @@ import {
   STATION_PRESENCE_NOTE_BODY_LINES,
   STATION_PRESENCE_NOTE_H,
   STATION_PRESENCE_NOTE_TITLE_H,
+  STATION_QUEUE_DETAIL_ROW_H,
   STATION_QUEUE_ONE_ROW_H,
   STATION_QUEUE_TARGET_H,
+  STATION_QUEUE_TWO_DETAIL_ROWS_H,
   STATION_ROW_H,
   STATION_SUMMARY_MANY_EXITS_MAX_H,
   STATION_SUMMARY_MIN_H,
@@ -2582,6 +2585,199 @@ describe('Factory deterministic diagram routing (orderedDiagramPhases & selectDi
     const demo = buildDemoSnapshot(1_760_000_000_000);
     const dlqPhase = demo.factories[0]?.phases.find((p) => p.id === 'phase-dlq');
     expect(dlqPhase?.label).toBe('Recovery');
+  });
+
+  test('F3 cap-raise rule: resolveStationInspectorLayout raises cap to naturalHeight for non-exit-overflow summaries when >= 132px (2 detail rows) remains for queue, and never grows cap for paged exits', () => {
+    expect(STATION_QUEUE_DETAIL_ROW_H).toBe(66);
+    expect(STATION_QUEUE_TWO_DETAIL_ROWS_H).toBe(132);
+
+    // 1. Tall board-only note + metrics (natural 161 vs 156 cap at 1600x960, canvasHeight = 874) -> raises to 161, fit
+    const tallNote = resolveStationInspectorLayout({
+      canvasHeight: 874,
+      hasStation: true,
+      hasPresenceNote: true,
+      hasMetricCells: true,
+      hasUnavailableLine: false,
+      exitCount: 0,
+      totalContentHeight: 1000,
+    });
+    expect(tallNote.summaryCap).toBe(161);
+    expect(tallNote.availableHeight).toBe(874 - 158 - 161 - 1);
+    expect(tallNote.listHeight).toBe(554);
+    expect(tallNote.summaryLayout).toEqual({
+      mode: 'fit',
+      visibleExitRows: 0,
+      paged: false,
+      naturalHeight: 161,
+    });
+
+    // 2. Tall board-only note + metrics + missing line (natural 184 vs 156 cap at 1600x960) -> raises to 184, fit
+    const tallNoteMissing = resolveStationInspectorLayout({
+      canvasHeight: 874,
+      hasStation: true,
+      hasPresenceNote: true,
+      hasMetricCells: true,
+      hasUnavailableLine: true,
+      exitCount: 0,
+      totalContentHeight: 1000,
+    });
+    expect(tallNoteMissing.summaryCap).toBe(184);
+    expect(tallNoteMissing.availableHeight).toBe(874 - 158 - 184 - 1);
+    expect(tallNoteMissing.summaryLayout).toEqual({
+      mode: 'fit',
+      visibleExitRows: 0,
+      paged: false,
+      naturalHeight: 184,
+    });
+
+    // 3. 650x535 (canvasHeight = 449, room = 291, baseCap = 130): 1 exit + partial metrics + missing line
+    // needs 145 -> leaves 291 - 145 - 1 = 145 >= 132 for the queue -> raises to 145, fit
+    const narrowSingleMissing = resolveStationInspectorLayout({
+      canvasHeight: 449,
+      hasStation: true,
+      hasPresenceNote: false,
+      hasMetricCells: true,
+      hasUnavailableLine: true,
+      exitCount: 1,
+      totalContentHeight: 1000,
+    });
+    expect(narrowSingleMissing.summaryCap).toBe(145);
+    expect(narrowSingleMissing.availableHeight).toBe(145);
+    expect(narrowSingleMissing.listHeight).toBe(145);
+    expect(narrowSingleMissing.summaryLayout).toEqual({
+      mode: 'fit',
+      visibleExitRows: 1,
+      paged: false,
+      naturalHeight: 145,
+    });
+    // Short lane content inside raised cap still honors STATION_QUEUE_SHORT_FLOOR_H (64)
+    const narrowShortLane = resolveStationInspectorLayout({
+      canvasHeight: 449,
+      hasStation: true,
+      hasPresenceNote: false,
+      hasMetricCells: true,
+      hasUnavailableLine: true,
+      exitCount: 1,
+      totalContentHeight: 0,
+    });
+    expect(narrowShortLane.listHeight).toBe(64);
+
+    // 4. Exact 132 / 131 queue-room boundary (naturalHeight = 145: canvasHeight 436 -> queue room 132 raises; 435 -> 131 does not)
+    const atBoundary132 = resolveStationInspectorLayout({
+      canvasHeight: 436,
+      hasStation: true,
+      hasPresenceNote: false,
+      hasMetricCells: true,
+      hasUnavailableLine: true,
+      exitCount: 1,
+      totalContentHeight: 1000,
+    });
+    expect(atBoundary132.summaryCap).toBe(145);
+    expect(atBoundary132.availableHeight).toBe(132);
+    expect(atBoundary132.listHeight).toBe(132);
+    expect(atBoundary132.summaryLayout.mode).toBe('fit');
+
+    const belowBoundary131 = resolveStationInspectorLayout({
+      canvasHeight: 435,
+      hasStation: true,
+      hasPresenceNote: false,
+      hasMetricCells: true,
+      hasUnavailableLine: true,
+      exitCount: 1,
+      totalContentHeight: 1000,
+    });
+    expect(belowBoundary131.summaryCap).toBe(116);
+    expect(belowBoundary131.availableHeight).toBe(160);
+    expect(belowBoundary131.summaryLayout).toEqual({
+      mode: 'scroll-all',
+      visibleExitRows: 1,
+      paged: false,
+      naturalHeight: 145,
+    });
+
+    // 5. Never raises cap for exit-overflow summaries:
+    // 5a. 13-exit station at 1600x960 stays at 240 cap, paged-exits (5 rows)
+    const thirteenWide = resolveStationInspectorLayout({
+      canvasHeight: 874,
+      hasStation: true,
+      hasPresenceNote: false,
+      hasMetricCells: true,
+      hasUnavailableLine: false,
+      exitCount: 13,
+      totalContentHeight: 1000,
+    });
+    expect(thirteenWide.summaryCap).toBe(240);
+    expect(thirteenWide.summaryLayout).toEqual({
+      mode: 'paged-exits',
+      visibleExitRows: 5,
+      paged: true,
+      naturalHeight: 410,
+    });
+
+    // 5b. 13-exit station with tall note + partial metrics + missing line at 1600x960 (natural 533,
+    // leaves 182 >= 132, base mode scroll-all with paged = true) MUST NOT grow cap to 533
+    const thirteenNoteWide = resolveStationInspectorLayout({
+      canvasHeight: 874,
+      hasStation: true,
+      hasPresenceNote: true,
+      hasMetricCells: true,
+      hasUnavailableLine: true,
+      exitCount: 13,
+      totalContentHeight: 1000,
+    });
+    expect(thirteenNoteWide.summaryCap).toBe(240);
+    expect(thirteenNoteWide.summaryLayout).toEqual({
+      mode: 'scroll-all',
+      visibleExitRows: 1,
+      paged: true,
+      naturalHeight: 533,
+    });
+
+    // 5c. 6 exits at 1600x960 (natural 242 vs 240 cap) keeps paging 5 rows at 240
+    const sixWide = resolveStationInspectorLayout({
+      canvasHeight: 874,
+      hasStation: true,
+      hasPresenceNote: false,
+      hasMetricCells: true,
+      hasUnavailableLine: false,
+      exitCount: 6,
+      totalContentHeight: 1000,
+    });
+    expect(sixWide.summaryCap).toBe(240);
+    expect(sixWide.summaryLayout).toEqual({
+      mode: 'paged-exits',
+      visibleExitRows: 5,
+      paged: true,
+      naturalHeight: 242,
+    });
+
+    // 5d. Already-fitting station (Demo H1 1 exit, natural 122 vs cap 130) keeps base cap 130;
+    // Unclassified (!hasStation) keeps summaryCap 0 and full room
+    const demoFit = resolveStationInspectorLayout({
+      canvasHeight: 449,
+      hasStation: true,
+      hasPresenceNote: false,
+      hasMetricCells: true,
+      hasUnavailableLine: false,
+      exitCount: 1,
+      totalContentHeight: 1000,
+    });
+    expect(demoFit.summaryCap).toBe(130);
+    expect(demoFit.availableHeight).toBe(160);
+    expect(demoFit.summaryLayout.mode).toBe('fit');
+
+    const unclassified = resolveStationInspectorLayout({
+      canvasHeight: 449,
+      hasStation: false,
+      hasPresenceNote: false,
+      hasMetricCells: false,
+      hasUnavailableLine: false,
+      exitCount: 0,
+      totalContentHeight: 1000,
+    });
+    expect(unclassified.summaryCap).toBe(0);
+    expect(unclassified.availableHeight).toBe(291);
+    expect(unclassified.summaryLayout.mode).toBe('none');
   });
 
   test('computeBoardConfigLayout bounds card strictly between bars across all heights including 870x390 and 650x340', () => {

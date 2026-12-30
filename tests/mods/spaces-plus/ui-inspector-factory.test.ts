@@ -1495,5 +1495,82 @@ describe('Inspector and Factory views call-site pins (Review 9 step 6)', () => {
     ]);
     expect(findById(noteTwoRoot, 'station-exits-list')?.childNodes).toHaveLength(1);
     expect(findById(noteTwoRoot, 'station-exits-list')?.scrollWheel).not.toBeNull();
+
+    // 6. F3 cap-raise draw pins: tall note + metrics (161), tall note + partial metrics + missing line (184),
+    // and 650x535 single exit + partial metrics + missing line (145) all render in fit mode with no summary scroll
+    const stTallMetrics: Station = {
+      ...baseSt,
+      presence: 'board-only',
+      exits: [],
+      metrics: { arrivals: 4, departures: 1, retries: 0, waitingShare: '100% wait' },
+    };
+    const facTallMetrics: Factory = { ...baseFac, stations: [stTallMetrics] };
+    const propsTallMetrics = {
+      ...makeInspectorProps({ ...snapOne, factories: [facTallMetrics] }),
+      canvasHeight: 874,
+    };
+    const fIdxTallMetrics = propsTallMetrics.index.factoryIndexById.get(facTallMetrics.id);
+    expect(fIdxTallMetrics).toBeDefined();
+    if (!fIdxTallMetrics) return;
+    const tallMetricsRoot = renderStationInspector(
+      propsTallMetrics,
+      facTallMetrics,
+      fIdxTallMetrics,
+      stTallMetrics,
+      cards,
+      false,
+    );
+    expect(findById(tallMetricsRoot, 'station-summary-fit')).not.toBeNull();
+    expect(findById(tallMetricsRoot, 'station-summary-scroll')).toBeNull();
+
+    const stTallMissing: Station = {
+      ...baseSt,
+      presence: 'board-only',
+      exits: [],
+      metrics: { arrivals: 4, departures: 1, retries: null, waitingShare: null },
+    };
+    const facTallMissing: Factory = { ...baseFac, stations: [stTallMissing] };
+    const propsTallMissing = {
+      ...makeInspectorProps({ ...snapOne, factories: [facTallMissing] }),
+      canvasHeight: 874,
+    };
+    const fIdxTallMissing = propsTallMissing.index.factoryIndexById.get(facTallMissing.id);
+    expect(fIdxTallMissing).toBeDefined();
+    if (!fIdxTallMissing) return;
+    const tallMissingRoot = renderStationInspector(
+      propsTallMissing,
+      facTallMissing,
+      fIdxTallMissing,
+      stTallMissing,
+      cards,
+      false,
+    );
+    expect(findById(tallMissingRoot, 'station-summary-fit')).not.toBeNull();
+    expect(findById(tallMissingRoot, 'station-summary-scroll')).toBeNull();
+
+    const stSingleMissing: Station = {
+      ...baseSt,
+      exits: makeExits(1),
+      metrics: { arrivals: 4, departures: 1, retries: null, waitingShare: null },
+    };
+    const facSingleMissing: Factory = { ...baseFac, stations: [stSingleMissing] };
+    const propsSingleMissing650 = {
+      ...makeInspectorProps({ ...snapOne, factories: [facSingleMissing] }),
+      canvasHeight: 449,
+    };
+    const fIdxSingleMissing = propsSingleMissing650.index.factoryIndexById.get(facSingleMissing.id);
+    expect(fIdxSingleMissing).toBeDefined();
+    if (!fIdxSingleMissing) return;
+    const singleMissingRoot = renderStationInspector(
+      propsSingleMissing650,
+      facSingleMissing,
+      fIdxSingleMissing,
+      stSingleMissing,
+      cards,
+      false,
+    );
+    expect(findById(singleMissingRoot, 'station-summary-fit')).not.toBeNull();
+    expect(findById(singleMissingRoot, 'station-summary-scroll')).toBeNull();
+    expect(findById(singleMissingRoot, 'station-exits-range')).toBeNull();
   });
 });

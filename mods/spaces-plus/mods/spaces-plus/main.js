@@ -7558,6 +7558,8 @@ function matchSamePositionDoubleClick(prev, position, nowMs, windowMs, radiusPx 
 // src/mods/spaces-plus/model/factory/layout.ts
 var STATION_QUEUE_TARGET_H = 160;
 var STATION_QUEUE_ONE_ROW_H = 48;
+var STATION_QUEUE_DETAIL_ROW_H = 66;
+var STATION_QUEUE_TWO_DETAIL_ROWS_H = STATION_QUEUE_DETAIL_ROW_H * 2;
 var STATION_QUEUE_SHORT_FLOOR_H = 64;
 var STATION_HEADER_H = 65;
 var STATION_SUMMARY_MIN_H = 60;
@@ -7704,6 +7706,50 @@ function computeStationQueueHeight(input) {
     summaryCap,
     availableHeight,
     listHeight
+  };
+}
+function resolveStationInspectorLayout(input) {
+  const baseQueue = computeStationQueueHeight({
+    canvasHeight: input.canvasHeight,
+    hasStation: input.hasStation,
+    hasPresenceNote: input.hasPresenceNote,
+    exitCount: input.exitCount,
+    totalContentHeight: input.totalContentHeight
+  });
+  const baseSummary = computeStationSummaryLayout({
+    summaryCap: baseQueue.summaryCap,
+    hasPresenceNote: input.hasPresenceNote,
+    hasMetricCells: input.hasMetricCells,
+    hasUnavailableLine: input.hasUnavailableLine,
+    exitCount: input.exitCount
+  });
+  if (baseSummary.mode === "scroll-all" && !baseSummary.paged) {
+    const room = Math.floor(input.canvasHeight) - baseQueue.fixedHeight;
+    const raisedQueueRoom = room - baseSummary.naturalHeight - STATION_SUMMARY_DIVIDER_H;
+    if (raisedQueueRoom >= STATION_QUEUE_TWO_DETAIL_ROWS_H) {
+      const raisedCap = baseSummary.naturalHeight;
+      const listHeight = Math.min(
+        raisedQueueRoom,
+        Math.max(STATION_QUEUE_SHORT_FLOOR_H, input.totalContentHeight)
+      );
+      return {
+        fixedHeight: baseQueue.fixedHeight,
+        summaryCap: raisedCap,
+        availableHeight: raisedQueueRoom,
+        listHeight,
+        summaryLayout: computeStationSummaryLayout({
+          summaryCap: raisedCap,
+          hasPresenceNote: input.hasPresenceNote,
+          hasMetricCells: input.hasMetricCells,
+          hasUnavailableLine: input.hasUnavailableLine,
+          exitCount: input.exitCount
+        })
+      };
+    }
+  }
+  return {
+    ...baseQueue,
+    summaryLayout: baseSummary
   };
 }
 var BOARD_CONFIG_HEADER_H = 46;
@@ -10899,8 +10945,8 @@ function renderMachineInspector(props2, machine) {
 // src/mods/spaces-plus/ui/inspector/station.ts
 import { h_flex as h_flex20, Input as Input2, Scrollbar as Scrollbar3, v_flex as v_flex19, v_virtual_list as v_virtual_list3 } from "gpui-base";
 import { div as div20 } from "gpui-kit";
-var LANE_ROW_COMPACT_H = 48;
-var LANE_ROW_DETAIL_H = 66;
+var LANE_ROW_COMPACT_H = STATION_QUEUE_ONE_ROW_H;
+var LANE_ROW_DETAIL_H = STATION_QUEUE_DETAIL_ROW_H;
 function renderStationInspector(props2, factory, factoryIndex, station, allLaneCards, isUnclassified) {
   const { t, laneFilter, laneSearchInput, familyKey, nowMs, handlers } = props2;
   const filtered = filterLane(allLaneCards, laneFilter, factoryIndex.cardSearchText);
@@ -10919,19 +10965,18 @@ function renderStationInspector(props2, factory, factoryIndex, station, allLaneC
   );
   let totalLaneHeight = 0;
   for (const h of rowHeights) totalLaneHeight += h;
-  const { summaryCap, listHeight: laneListHeight } = computeStationQueueHeight({
+  const {
+    summaryCap,
+    listHeight: laneListHeight,
+    summaryLayout
+  } = resolveStationInspectorLayout({
     canvasHeight: props2.canvasHeight,
     hasStation: station !== null,
     hasPresenceNote: presenceNote !== null,
+    hasMetricCells: metricCells.length > 0,
+    hasUnavailableLine: metricsSummary !== null && metricsSummary.unavailableLine !== null,
     exitCount: station?.exits.length ?? 0,
     totalContentHeight: totalLaneHeight
-  });
-  const summaryLayout = computeStationSummaryLayout({
-    summaryCap,
-    hasPresenceNote: presenceNote !== null,
-    hasMetricCells: metricCells.length > 0,
-    hasUnavailableLine: metricsSummary?.unavailableLine !== null && metricsSummary !== null,
-    exitCount: station?.exits.length ?? 0
   });
   const summaryParts = [];
   if (station && summaryLayout.mode !== "none") {

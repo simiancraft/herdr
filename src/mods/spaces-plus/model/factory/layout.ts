@@ -8,6 +8,8 @@ import type { Card, SelectionTarget, Station } from '../types.ts';
 
 export const STATION_QUEUE_TARGET_H = 160;
 export const STATION_QUEUE_ONE_ROW_H = 48;
+export const STATION_QUEUE_DETAIL_ROW_H = 66;
+export const STATION_QUEUE_TWO_DETAIL_ROWS_H = STATION_QUEUE_DETAIL_ROW_H * 2;
 const STATION_QUEUE_SHORT_FLOOR_H = 64;
 const STATION_HEADER_H = 65;
 export const STATION_SUMMARY_MIN_H = 60;
@@ -288,6 +290,80 @@ export function computeStationQueueHeight(
     summaryCap,
     availableHeight,
     listHeight,
+  };
+}
+
+interface StationInspectorLayoutInput {
+  canvasHeight: number;
+  hasStation: boolean;
+  hasPresenceNote: boolean;
+  hasMetricCells: boolean;
+  hasUnavailableLine: boolean;
+  exitCount: number;
+  totalContentHeight: number;
+}
+
+interface StationInspectorLayoutResult {
+  readonly fixedHeight: number;
+  readonly summaryCap: number;
+  readonly availableHeight: number;
+  readonly listHeight: number;
+  readonly summaryLayout: StationSummaryLayout;
+}
+
+/**
+ * Resolves the Station Inspector summary cap, queue height, and summary layout together (F3):
+ * when a station's summary falls into `'scroll-all'` with no exit overflow of its own (`!paged`)
+ * and fits at its natural height while leaving at least `STATION_QUEUE_TWO_DETAIL_ROWS_H` (132px,
+ * two full 66px detail rows) for the queue, raises `summaryCap` to `naturalHeight` so the summary
+ * renders in `'fit'` mode with zero summary scroll; otherwise keeps the base cap and fallback.
+ */
+export function resolveStationInspectorLayout(
+  input: StationInspectorLayoutInput,
+): StationInspectorLayoutResult {
+  const baseQueue = computeStationQueueHeight({
+    canvasHeight: input.canvasHeight,
+    hasStation: input.hasStation,
+    hasPresenceNote: input.hasPresenceNote,
+    exitCount: input.exitCount,
+    totalContentHeight: input.totalContentHeight,
+  });
+  const baseSummary = computeStationSummaryLayout({
+    summaryCap: baseQueue.summaryCap,
+    hasPresenceNote: input.hasPresenceNote,
+    hasMetricCells: input.hasMetricCells,
+    hasUnavailableLine: input.hasUnavailableLine,
+    exitCount: input.exitCount,
+  });
+
+  if (baseSummary.mode === 'scroll-all' && !baseSummary.paged) {
+    const room = Math.floor(input.canvasHeight) - baseQueue.fixedHeight;
+    const raisedQueueRoom = room - baseSummary.naturalHeight - STATION_SUMMARY_DIVIDER_H;
+    if (raisedQueueRoom >= STATION_QUEUE_TWO_DETAIL_ROWS_H) {
+      const raisedCap = baseSummary.naturalHeight;
+      const listHeight = Math.min(
+        raisedQueueRoom,
+        Math.max(STATION_QUEUE_SHORT_FLOOR_H, input.totalContentHeight),
+      );
+      return {
+        fixedHeight: baseQueue.fixedHeight,
+        summaryCap: raisedCap,
+        availableHeight: raisedQueueRoom,
+        listHeight,
+        summaryLayout: computeStationSummaryLayout({
+          summaryCap: raisedCap,
+          hasPresenceNote: input.hasPresenceNote,
+          hasMetricCells: input.hasMetricCells,
+          hasUnavailableLine: input.hasUnavailableLine,
+          exitCount: input.exitCount,
+        }),
+      };
+    }
+  }
+
+  return {
+    ...baseQueue,
+    summaryLayout: baseSummary,
   };
 }
 
