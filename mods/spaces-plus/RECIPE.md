@@ -7,7 +7,8 @@ Find the agent that needs a hand without losing your place in a conversation. Op
 ## What you see
 
 - **Universe** shows each machine as a galaxy. Open a machine to see its systems. Open a system to see its agents. Each planet represents an agent. Each moon represents a helper with its own status. Other child processes appear in the inspector.
-- If a helper runs on another machine, that machine counts it and lists it under **Helpers of agents elsewhere**. Its request for attention appears with its parent agent.
+- A helper appears in its parent agent’s system. If it has a different space, the inspector shows **Own space**.
+- Each machine counts the agents and helpers it runs. Those mapped to a system on another machine appear under **Hosted here, shown elsewhere**. Their requests for attention appear with that system and its machine.
 - **Needs you** counts blocked planets and moons. Choose **Attention** to dim other activity, then select a waiting agent to read its request.
 - **Agents** lists the same planets and moons. **Events** shows each agent’s latest reported state and when it began. The map stays current during inspection.
 - **Factories** maps a GitHub project onto the workflow. Select a station to see its cards, or choose **Exits** on a phase to trace possible routes. **Decisions** counts cards waiting for human decisions or help. Parked cards and blocked terminals have separate counts.

@@ -1190,7 +1190,7 @@ describe('buildLiveSnapshot', () => {
 
     expect(t4?.paneId).toBeNull();
     expect(t4?.pinned).toBeNull();
-    expect(t4?.focused).toBe(false);
+    expect(t4?.focused).toBeNull();
   });
 
   test('prefers foreground.cwd over pane.cwd and launch cwd, and keeps launch argv separate from foreground.argv', () => {

@@ -18,6 +18,7 @@ import type {
   ConnectionState,
   Station,
   StationPresence,
+  System,
 } from './types.ts';
 
 /**
@@ -73,11 +74,11 @@ export function formatShortAge(
     if (mins < 60) {
       unit = `${mins}m`;
     } else {
-      const roundedHours = Math.round(mins / 60);
-      if (roundedHours < 24) {
-        unit = `${roundedHours}h`;
+      const hours = Math.floor(mins / 60);
+      if (hours < 24) {
+        unit = `${hours}h`;
       } else {
-        unit = `${Math.max(1, Math.round(roundedHours / 24))}d`;
+        unit = `${Math.floor(hours / 24)}d`;
       }
     }
   }
@@ -255,18 +256,22 @@ export function planetCardPresentation(
   return { heading, subtitle, modelLine };
 }
 
-/** Formats a board card number (`'#101'`), `'Not visible'` for redacted items, or `'Draft'` for drafts. */
+/** Formats a board card number (`'#101'`), `'Not visible'` for redacted items, `'Draft'` for drafts, or `'Unnumbered'` otherwise. */
 export function formatCardNumber(num: number | null, itemType?: CardItemType): string {
   if (num !== null) return `#${num}`;
-  return itemType === 'redacted' ? 'Not visible' : 'Draft';
+  if (itemType === 'redacted') return 'Not visible';
+  if (itemType === 'draft') return 'Draft';
+  return 'Unnumbered';
 }
 
-/** Formats the card inspector header title, distinguishing pull requests (`'PR #42'`). */
+/** Formats the card inspector header title, distinguishing pull requests (`'PR #42'`) and never mislabelling non-drafts as Draft. */
 export function formatCardHeaderTitle(num: number | null, itemType?: CardItemType): string {
   if (num !== null) {
     return itemType === 'pull-request' ? `PR #${num}` : `#${num}`;
   }
-  return itemType === 'redacted' ? 'Not visible' : 'Draft';
+  if (itemType === 'redacted') return 'Not visible';
+  if (itemType === 'draft') return 'Draft';
+  return itemType === 'pull-request' ? 'PR' : 'Unnumbered';
 }
 
 /**
@@ -309,11 +314,36 @@ export function formatCountNoun(count: number, singular: string, plural: string)
   return `${count} ${count === 1 ? singular : plural}`;
 }
 
-/** Formats a machine's system and hosted-helper counts with singular/plural nouns. */
-export function formatMachineSummary(systemCount: number, hostedHelperCount: number): string {
+/** Formats a machine's system count and any agents mapped into other machines' systems. */
+export function formatMachineSummary(systemCount: number, mappedElsewhereCount: number): string {
   const systemsText = formatCountNoun(systemCount, 'system', 'systems');
-  if (hostedHelperCount <= 0) return systemsText;
-  return `${systemsText} · ${formatCountNoun(hostedHelperCount, 'hosted helper', 'hosted helpers')}`;
+  if (mappedElsewhereCount <= 0) return systemsText;
+  return `${systemsText} · ${mappedElsewhereCount} mapped elsewhere`;
+}
+
+/** Formats the narrow-window Universe breadcrumb label for a zoomed planet or moon. */
+export function formatNarrowPlanetContext(
+  body: Pick<Body, 'systemName' | 'label' | 'role'>,
+  placedSystem: Pick<System, 'name'> | null,
+): string {
+  return `${placedSystem?.name ?? body.systemName} / ${bodyLabel(body)}`;
+}
+
+/**
+ * Formats body location rows for the inspector, separating Host machine and Placed system
+ * whenever the body runs on a different machine than the system it is placed in.
+ */
+export function formatBodyLocationRows(
+  body: Pick<Body, 'machineId' | 'machineName' | 'systemName' | 'address'>,
+  placedSystem: Pick<System, 'machineId' | 'machineName' | 'name'> | null,
+): readonly { readonly label: string; readonly value: string }[] {
+  if (placedSystem !== null && placedSystem.machineId !== body.machineId) {
+    return [
+      { label: 'Host machine', value: `${body.machineName} · ${body.address}` },
+      { label: 'Placed system', value: `${placedSystem.machineName} / ${placedSystem.name}` },
+    ];
+  }
+  return [{ label: 'Location', value: formatLocation(body) }];
 }
 
 /** Collapses one or more wholly absent measurement names into one availability line. */

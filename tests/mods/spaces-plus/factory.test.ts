@@ -1204,8 +1204,6 @@ describe('Factory pure UI-support helpers', () => {
       placedCards: 98,
       unclassifiedCount: 2,
       boardOnlyCards: 0,
-      closedCards: 57,
-      doneCards: 55,
       decisionCount: 5,
       discrepancyCount: 2,
     });
@@ -3112,8 +3110,6 @@ describe('Factory deterministic diagram routing (orderedDiagramPhases & selectDi
       placedCards: 42,
       unclassifiedCount: 0,
       boardOnlyCards: 42,
-      closedCards: 40,
-      doneCards: 0,
       decisionCount: 0,
       discrepancyCount: 0,
     });
@@ -3172,8 +3168,6 @@ describe('Factory deterministic diagram routing (orderedDiagramPhases & selectDi
       placedCards: 3,
       unclassifiedCount: 0,
       boardOnlyCards: 2,
-      closedCards: 2,
-      doneCards: 0,
       decisionCount: 0,
       discrepancyCount: 1,
     });

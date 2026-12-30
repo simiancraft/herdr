@@ -125,7 +125,7 @@ export interface Body {
   /** Which Herdr store supplied `sinceMs`: `'agent'` (`agents().since`, authoritative) or `'terminal'` (`terminals().status_ms`, fallback for paneless helpers). */
   sinceSource: 'agent' | 'terminal' | null;
   pinned: boolean | null;
-  focused: boolean;
+  focused: boolean | null;
   unreadCompletion: boolean | null;
   /** Agent's own status message when working/reporting, or null if unreported. */
   currentTask: string | null;

@@ -48,6 +48,7 @@ interface FactoryLoaderSnapshot {
   readonly boardConfig: BoardConfig | null;
   readonly loadState: FactoryLoadState;
   readonly activeFactory: Factory | null;
+  readonly configNotice: string | null;
   readonly cacheNotice: string | null;
   readonly editingConfig: boolean;
   readonly urlDraft: string;
@@ -59,6 +60,7 @@ export class FactoryLoader {
   private readonly deps: FactoryLoaderDeps;
   private boardConfig: BoardConfig | null = null;
   private loadState: FactoryLoadState = { kind: 'never-loaded' };
+  private configNotice: string | null = null;
   private cacheNotice: string | null = null;
   private editingConfig = false;
   private urlDraft = '';
@@ -80,6 +82,7 @@ export class FactoryLoader {
       boardConfig: this.boardConfig,
       loadState: this.loadState,
       activeFactory: activeLoadedFactory(this.loadState),
+      configNotice: this.configNotice,
       cacheNotice: this.cacheNotice,
       editingConfig: this.editingConfig,
       urlDraft: this.urlDraft,
@@ -245,6 +248,7 @@ export class FactoryLoader {
       this.refreshInFlight = false;
       this.refreshGeneration += 1;
     }
+    this.configNotice = null;
     if (urlChanged) {
       this.loadState = { kind: 'never-loaded' };
       this.cacheNotice = null;
@@ -256,8 +260,15 @@ export class FactoryLoader {
       try {
         try {
           await this.deps.saveConfig(nextConfig);
+          if (saveGen === this.configSaveGeneration) {
+            this.configNotice = null;
+          }
         } catch {
-          // Proceed with loading even if persistence fails.
+          if (saveGen === this.configSaveGeneration) {
+            this.configNotice =
+              'Could not save board settings; this board is loaded for this session only.';
+            asyncHost.notify();
+          }
         }
         if (saveGen !== this.configSaveGeneration) return;
         if (urlChanged) {

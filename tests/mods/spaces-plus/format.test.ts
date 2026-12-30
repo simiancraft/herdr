@@ -5,6 +5,7 @@ import {
   formatAge,
   formatAgeAgo,
   formatAgeLabel,
+  formatBodyLocationRows,
   formatCardFlagTag,
   formatCardHeaderTitle,
   formatCardNumber,
@@ -17,6 +18,7 @@ import {
   formatLocation,
   formatMachineSummary,
   formatModel,
+  formatNarrowPlanetContext,
   formatPauseBanner,
   formatPresenceNote,
   formatRoleHeading,
@@ -87,18 +89,20 @@ describe('formatShortAge', () => {
     expect(formatShortAge(null, NOW, 'terminal')).toBeNull();
   });
 
-  test('formats compact single-unit ages and rounds hours cleanly', () => {
+  test('formats compact single-unit ages without rounding up (90m -> 1h, 36h -> 1d)', () => {
     expect(formatShortAge(NOW - 45_000, NOW)).toBe('45s');
     expect(formatShortAge(NOW - 18 * 60_000, NOW)).toBe('18m');
+    expect(formatShortAge(NOW - 90 * 60_000, NOW)).toBe('1h');
     expect(formatShortAge(NOW - (2 * 60 + 10) * 60_000, NOW)).toBe('2h');
-    expect(formatShortAge(NOW - (8 * 60 + 59) * 60_000, NOW)).toBe('9h');
-    expect(formatShortAge(NOW - (23 * 60 + 40) * 60_000, NOW)).toBe('1d');
+    expect(formatShortAge(NOW - (8 * 60 + 59) * 60_000, NOW)).toBe('8h');
+    expect(formatShortAge(NOW - (23 * 60 + 40) * 60_000, NOW)).toBe('23h');
+    expect(formatShortAge(NOW - 36 * 3_600_000, NOW)).toBe('1d');
     expect(formatShortAge(NOW - 50 * 3_600_000, NOW)).toBe('2d');
   });
 
   test('prefixes ~ for terminal-sourced estimates without long (est.) suffix', () => {
-    expect(formatShortAge(NOW - (8 * 60 + 59) * 60_000, NOW, 'terminal')).toBe('~9h');
-    expect(formatShortAge(NOW - (8 * 60 + 59) * 60_000, NOW, 'agent')).toBe('9h');
+    expect(formatShortAge(NOW - (8 * 60 + 59) * 60_000, NOW, 'terminal')).toBe('~8h');
+    expect(formatShortAge(NOW - (8 * 60 + 59) * 60_000, NOW, 'agent')).toBe('8h');
   });
 });
 
@@ -252,7 +256,9 @@ describe('formatCardNumber and formatLocation', () => {
   test('formats numbered cards, drafts, and redacted items without calling redacted items Draft', () => {
     expect(formatCardNumber(101)).toBe('#101');
     expect(formatCardNumber(0)).toBe('#0');
-    expect(formatCardNumber(null)).toBe('Draft');
+    expect(formatCardNumber(null)).toBe('Unnumbered');
+    expect(formatCardNumber(null, 'issue')).toBe('Unnumbered');
+    expect(formatCardNumber(null, 'pull-request')).toBe('Unnumbered');
     expect(formatCardNumber(null, 'draft')).toBe('Draft');
     expect(formatCardNumber(null, 'redacted')).toBe('Not visible');
     expect(formatCardNumber(42, 'pull-request')).toBe('#42');
@@ -279,6 +285,8 @@ describe('formatCardNumber and formatLocation', () => {
 
     expect(formatCardHeaderTitle(42, 'issue')).toBe('#42');
     expect(formatCardHeaderTitle(42, 'pull-request')).toBe('PR #42');
+    expect(formatCardHeaderTitle(null, 'issue')).toBe('Unnumbered');
+    expect(formatCardHeaderTitle(null, 'pull-request')).toBe('PR');
     expect(formatCardHeaderTitle(null, 'draft')).toBe('Draft');
     expect(formatCardHeaderTitle(null, 'redacted')).toBe('Not visible');
 
@@ -494,21 +502,57 @@ describe('messageLine', () => {
   });
 });
 
-describe('formatCountNoun and formatMachineSummary', () => {
-  test('uses singular nouns for counts of one and hosted helper wording for machine summaries', () => {
+describe('formatCountNoun, formatMachineSummary, narrow planet context, and body location rows', () => {
+  test('uses singular nouns for counts of one and mapped elsewhere wording for machine summaries', () => {
     expect(formatCountNoun(0, 'system', 'systems')).toBe('0 systems');
     expect(formatCountNoun(1, 'system', 'systems')).toBe('1 system');
     expect(formatCountNoun(2, 'system', 'systems')).toBe('2 systems');
     expect(formatCountNoun(1, 'planet', 'planets')).toBe('1 planet');
     expect(formatCountNoun(3, 'planet', 'planets')).toBe('3 planets');
-    expect(formatCountNoun(1, 'hosted helper', 'hosted helpers')).toBe('1 hosted helper');
+    expect(formatCountNoun(1, 'recorded card', 'recorded cards')).toBe('1 recorded card');
+    expect(formatCountNoun(2, 'recorded card', 'recorded cards')).toBe('2 recorded cards');
 
     expect(formatMachineSummary(0, 0)).toBe('0 systems');
     expect(formatMachineSummary(1, 0)).toBe('1 system');
     expect(formatMachineSummary(2, 0)).toBe('2 systems');
-    expect(formatMachineSummary(0, 1)).toBe('0 systems · 1 hosted helper');
-    expect(formatMachineSummary(1, 1)).toBe('1 system · 1 hosted helper');
-    expect(formatMachineSummary(2, 3)).toBe('2 systems · 3 hosted helpers');
+    expect(formatMachineSummary(0, 1)).toBe('0 systems · 1 mapped elsewhere');
+    expect(formatMachineSummary(1, 1)).toBe('1 system · 1 mapped elsewhere');
+    expect(formatMachineSummary(2, 3)).toBe('2 systems · 3 mapped elsewhere');
+  });
+
+  test('formats narrow planet breadcrumb with placed system name and separates host vs placed system in inspector', () => {
+    const remotePlanet = {
+      machineId: 'machine:vps',
+      machineName: 'vps',
+      systemName: 'Alpha',
+      address: 'vps/t8',
+      label: 'Runner',
+      role: 'planet' as const,
+    };
+    const localSystem = {
+      machineId: 'machine:local',
+      machineName: 'This computer',
+      name: 'Alpha',
+    };
+    const vpsSystem = {
+      machineId: 'machine:vps',
+      machineName: 'vps',
+      name: 'Remote Space',
+    };
+
+    expect(formatNarrowPlanetContext(remotePlanet, localSystem)).toBe('Alpha / Runner');
+    expect(formatNarrowPlanetContext(remotePlanet, null)).toBe('Alpha / Runner');
+
+    // Cross-machine placement separates Host machine and Placed system
+    expect(formatBodyLocationRows(remotePlanet, localSystem)).toEqual([
+      { label: 'Host machine', value: 'vps · vps/t8' },
+      { label: 'Placed system', value: 'This computer / Alpha' },
+    ]);
+
+    // Same-machine placement keeps compact single Location row
+    expect(formatBodyLocationRows(remotePlanet, vpsSystem)).toEqual([
+      { label: 'Location', value: 'vps / Alpha / vps/t8' },
+    ]);
   });
 });
 

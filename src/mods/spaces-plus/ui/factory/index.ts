@@ -11,7 +11,7 @@ import {
   formatFamilyBannerText,
   isCompactFamilyBanner,
 } from '../../model/family.ts';
-import { formatAgeAgo, formatPauseBanner } from '../../model/format.ts';
+import { formatAgeAgo, formatCountNoun, formatPauseBanner } from '../../model/format.ts';
 import type { DiagramBlock } from '../../model/geometry.ts';
 import {
   computeDiagramWidth,
@@ -478,7 +478,7 @@ function renderReadyFactory(
             .text_size(12)
             .font_medium()
             .text_color(t.cyanMuted)
-            .child(`${totals.totalCards} cards`),
+            .child(formatCountNoun(totals.totalCards, 'card', 'cards')),
         )
         .when(totals.boardOnlyCards > 0, (el) =>
           el.child(
@@ -498,7 +498,7 @@ function renderReadyFactory(
               .text_size(12)
               .font_medium()
               .text_color(t.discrepancy)
-              .child(`${totals.discrepancyCount} discrepancies`),
+              .child(formatCountNoun(totals.discrepancyCount, 'discrepancy', 'discrepancies')),
           ),
         )
         .when(totals.unclassifiedCount > 0, (el) =>

@@ -8,6 +8,7 @@ import { computeFamily, formatCardRefLabel } from '../../model/family.ts';
 import {
   formatAgeLabel,
   formatCardNumber,
+  formatCountNoun,
   formatPresenceNote,
   shouldHideQueueCardPrefix,
   summarizeStationMetrics,
@@ -201,7 +202,7 @@ export function renderStationInspector(
   const subtitle =
     station?.presence === 'blueprint-only'
       ? `${factory.name} · Unavailable on board`
-      : `${factory.name} · ${allLaneCards.length} recorded cards`;
+      : `${factory.name} · ${formatCountNoun(allLaneCards.length, 'recorded card', 'recorded cards')}`;
 
   return v_flex()
     .w(INSPECTOR_W)

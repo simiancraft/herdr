@@ -80,7 +80,7 @@ export function actionTooltip(state: ActionAvailability): string {
 }
 
 export function bodyActions(
-  body: Pick<Body, 'paneId' | 'pinned'>,
+  body: Pick<Body, 'paneId' | 'pinned' | 'role'>,
   mode: SnapshotMode,
   isReplay: boolean,
 ): BodyActionSet {
@@ -103,7 +103,13 @@ export function bodyActions(
     : isReplay
       ? { available: false, reason: 'Return to Live before focusing an agent' }
       : body.paneId === null
-        ? { available: false, reason: 'Moon has no pane; use Peek or Assist' }
+        ? {
+            available: false,
+            reason:
+              body.role === 'moon'
+                ? 'Moon has no pane; use Peek or Assist'
+                : 'Agent has no pane; use Peek or Assist',
+          }
         : { available: true, tooltip: 'Focus this agent in its workspace' };
 
   const pinAvailability: ActionAvailability = isDemo

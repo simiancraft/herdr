@@ -314,7 +314,7 @@ export function renderCardInspector(
   return inspectorFrame(
     props,
     formatCardHeaderTitle(card.number, card.itemType),
-    `${card.repository ?? factory.repository} · ${station?.label ?? 'Unclassified'}`,
+    `${card.repository ?? 'Not reported'} · ${station?.label ?? 'Unclassified'}`,
     body,
     footer,
     { bodyGap: 0 },

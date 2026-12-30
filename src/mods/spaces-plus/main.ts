@@ -78,7 +78,12 @@ import { renderFactoryCanvas } from './ui/factory/index.ts';
 import type { FactoryConfigControls } from './ui/factory/layout.ts';
 import { renderInspector } from './ui/inspector/index.ts';
 import { computeCanvasBudget, computeSkyCover, workspaceLayout } from './ui/layout.ts';
-import { renderBottomBar, renderLeftRail, renderTopBar } from './ui/shell.ts';
+import {
+  renderActionNoticeBar,
+  renderBottomBar,
+  renderLeftRail,
+  renderTopBar,
+} from './ui/shell.ts';
 import { uiTokens } from './ui/theme.ts';
 import { renderUniverseCanvas } from './ui/universe/index.ts';
 
@@ -107,6 +112,7 @@ export default class SpacesPlus extends View {
   private clockTask: Task | null = null;
   private syncingFilterInput = false;
   private syncingBoardUrlInput = false;
+  private actionNotice: string | null = null;
   private readonly factoryLoader = new FactoryLoader({
     fetchPages: (target, options) => fetchBoardPages(target, options),
     loadConfig: () => loadBoardConfig(),
@@ -362,28 +368,33 @@ export default class SpacesPlus extends View {
     onShowFamily: this.guardClick((familyKey: string, cx: Context) =>
       this.dispatch({ type: 'toggle-family', familyKey }, cx),
     ),
-    onPeekAgent: this.guardClick((body: Body, _cx: Context) => {
+    onPeekAgent: this.guardClick((body: Body, cx: Context) => {
       if (!bodyActions(body, this.currentMode(), this.isReplaying()).peek.available) return;
-      peekTerminal(body, this.modProps.overlay);
+      this.recordCommandResult('Peek', peekTerminal(body, this.modProps.overlay), cx);
     }),
-    onAssistAgent: this.guardClick((body: Body, _cx: Context) => {
+    onAssistAgent: this.guardClick((body: Body, cx: Context) => {
       if (!bodyActions(body, this.currentMode(), this.isReplaying()).assist.available) return;
-      assistTerminal(body, this.modProps.overlay);
+      this.recordCommandResult('Assist', assistTerminal(body, this.modProps.overlay), cx);
     }),
-    onFocusAgent: this.guardClick((body: Body, _cx: Context) => {
+    onFocusAgent: this.guardClick((body: Body, cx: Context) => {
       if (!bodyActions(body, this.currentMode(), this.isReplaying()).focus.available) return;
-      focusTerminal(body, this.modProps.overlay);
+      this.recordCommandResult('Focus', focusTerminal(body, this.modProps.overlay), cx);
     }),
     onTogglePinAgent: this.guardClick((body: Body, cx: Context) => {
       if (!bodyActions(body, this.currentMode(), this.isReplaying()).pin.availability.available) {
         return;
       }
       const result = pinTerminal(body);
-      if (result.error === null) cx.notify();
+      if (result.error !== null) {
+        this.recordCommandResult('Pin', result, cx);
+      } else {
+        this.actionNotice = null;
+        cx.notify();
+      }
     }),
     onOpenExternalUrl: this.guardClick((url: string, cx: Context) => {
       if (!externalUrlAction(url, this.currentMode(), this.isReplaying()).available) return;
-      openExternalUrl(url, cx);
+      this.recordCommandResult('Open link', openExternalUrl(url, cx), cx);
     }),
     onToggleExpandedList: this.guardClick((key: string, cx: Context) =>
       this.dispatch({ type: 'toggle-expanded-list', key }, cx),
@@ -514,6 +525,20 @@ export default class SpacesPlus extends View {
     return this.nav.demoMode ? 'demo' : 'live';
   }
 
+  private recordCommandResult(
+    actionLabel: string,
+    result: { error: string | null },
+    cx: Context,
+  ): void {
+    if (result.error !== null) {
+      this.actionNotice = `${actionLabel} failed: ${result.error}`;
+      cx.notify();
+    } else if (this.actionNotice !== null) {
+      this.actionNotice = null;
+      cx.notify();
+    }
+  }
+
   private isReplaying(): boolean {
     return this.nav.replayEventId !== null;
   }
@@ -573,6 +598,7 @@ export default class SpacesPlus extends View {
     const prev = this.nav;
     const next = navigate(prev, action, snapshot, index);
     if (next === prev) return;
+    this.actionNotice = null;
     if (
       action.type === 'switch-tab' ||
       action.type === 'back' ||
@@ -744,7 +770,11 @@ export default class SpacesPlus extends View {
                     } satisfies FactoryLoadState)
                   : { kind: 'never-loaded' }
                 : loader.loadState,
-              cacheNotice: this.nav.demoMode ? null : loader.cacheNotice,
+              cacheNotice: this.nav.demoMode
+                ? null
+                : [loader.configNotice, loader.cacheNotice]
+                    .filter((note): note is string => note !== null)
+                    .join(' ') || null,
               boardConfigControls:
                 !this.nav.demoMode && this.boardUrlInput !== null
                   ? ({
@@ -825,6 +855,13 @@ export default class SpacesPlus extends View {
       railZone: renderLeftRail(shellProps),
       canvasZone: mainCanvas,
       inspectorZone: inspector,
+      actionNoticeZone:
+        this.actionNotice !== null
+          ? renderActionNoticeBar(t, this.actionNotice, (cx) => {
+              this.actionNotice = null;
+              cx.notify();
+            })
+          : null,
       bottomBarZone: renderBottomBar(shellProps),
       onInspectorMouseDown: (e, cx) => this.handleRootMouseDown(e, cx),
     })
