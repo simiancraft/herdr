@@ -5817,6 +5817,24 @@ function navigate(state, action, snapshot, index) {
         laneScrollAnchorId: sameStation ? state.laneScrollAnchorId : null
       };
     }
+    case "follow-station-exit": {
+      const sameStation = state.selection.kind === "station" && state.selection.factoryId === action.factoryId && state.selection.stationId === action.stationId;
+      if (sameStation) {
+        return state;
+      }
+      const camera = state.camera.tab === "factories" ? { tab: "factories", factoryId: action.factoryId } : state.camera;
+      const targetStation = index.factoryIndexById.get(action.factoryId)?.stationById.get(action.stationId);
+      return {
+        ...state,
+        camera,
+        narrowFactoryBranch: targetStation?.column ?? state.narrowFactoryBranch,
+        focusedPhaseId: null,
+        selection: { kind: "station", factoryId: action.factoryId, stationId: action.stationId },
+        laneFilter: "",
+        laneScrollAnchorId: null,
+        history: pushHistory(state)
+      };
+    }
     case "back-to-station": {
       const camera = state.camera.tab === "factories" ? { tab: "factories", factoryId: action.factoryId } : state.camera;
       const targetStation = index.factoryIndexById.get(action.factoryId)?.stationById.get(action.stationId);
@@ -8117,7 +8135,7 @@ function renderStationInspector(props2, factory, factoryIndex, station, allLaneC
             if (target.kind === "station") {
               return h_flex19().id(`exit-link-${station.id}-${idx}`).py(2).px(4).justify_between().gap(8).text_size(11.5).cursor_pointer().hover((s) => s.bg(t.hoverBg)).on_click((_e, cx) => {
                 cx.stop_propagation();
-                handlers.onSelectStation(factory.id, target.station.id, cx);
+                handlers.onFollowStationExit(factory.id, target.station.id, cx);
               }).child(div19().flex_none().text_color(t.link).child(`-> ${ex.label}`)).child(
                 div19().min_w(0).text_color(t.textDim).truncate().tooltip(ex.condition).child(ex.condition)
               );
@@ -9449,7 +9467,7 @@ var SpacesPlus = class extends View {
     onSelectExchange: this.universeHandlers.onSelectExchange,
     onSelectWorkstation: this.universeHandlers.onSelectWorkstation,
     onSelectIssue: this.factoryHandlers.onSelectIssue,
-    onSelectStation: this.factoryHandlers.onSelectStation,
+    onFollowStationExit: (factoryId, stationId, cx) => this.dispatch({ type: "follow-station-exit", factoryId, stationId }, cx),
     onBackToStation: (factoryId, stationId, anchorCardId, cx) => this.dispatch({ type: "back-to-station", factoryId, stationId, anchorCardId }, cx),
     onJumpToIssue: this.universeHandlers.onJumpToIssue,
     onShowFamily: (epicNumber, cx) => this.dispatch({ type: "toggle-family", epicNumber }, cx),

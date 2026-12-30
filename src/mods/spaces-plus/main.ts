@@ -224,7 +224,8 @@ export default class SpacesPlus extends View {
     onSelectExchange: this.universeHandlers.onSelectExchange,
     onSelectWorkstation: this.universeHandlers.onSelectWorkstation,
     onSelectIssue: this.factoryHandlers.onSelectIssue,
-    onSelectStation: this.factoryHandlers.onSelectStation,
+    onFollowStationExit: (factoryId: string, stationId: string, cx: Context) =>
+      this.dispatch({ type: 'follow-station-exit', factoryId, stationId }, cx),
     onBackToStation: (factoryId: string, stationId: string, anchorCardId: string, cx: Context) =>
       this.dispatch({ type: 'back-to-station', factoryId, stationId, anchorCardId }, cx),
     onJumpToIssue: this.universeHandlers.onJumpToIssue,

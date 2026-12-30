@@ -26,7 +26,7 @@ interface InspectorHandlers {
     fromStationId: string | null,
     cx: Context,
   ) => void;
-  onSelectStation: (factoryId: string, stationId: string, cx: Context) => void;
+  onFollowStationExit: (factoryId: string, stationId: string, cx: Context) => void;
   onBackToStation: (
     factoryId: string,
     stationId: string,

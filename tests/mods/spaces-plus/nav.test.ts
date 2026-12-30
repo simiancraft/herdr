@@ -1058,4 +1058,58 @@ describe('resolveEscape, attention, replay, and toggle-demo', () => {
     );
     expect(toggledOff.focusedPhaseId).toBeNull();
   });
+
+  test('follow-station-exit pushes source station onto history so Back returns to it, while select-station does not', () => {
+    const { snapshot, index } = makeFixture();
+    let state = createInitialNavState({ demo: true, initialTab: 'factories', initialScale: null });
+
+    // Ordinary station clicks do not push history
+    state = navigate(
+      state,
+      { type: 'select-station', factoryId: 'fac-1', stationId: 'st-human-1' },
+      snapshot,
+      index,
+    );
+    expect(state.history).toHaveLength(0);
+    expect(state.narrowFactoryBranch).toBe('decisions');
+
+    state = navigate(state, { type: 'set-lane-filter', value: 'urgent' }, snapshot, index);
+
+    // Following an exit link pushes the source station (with branch and filter) and switches target
+    const followed = navigate(
+      state,
+      { type: 'follow-station-exit', factoryId: 'fac-1', stationId: 'st-parked' },
+      snapshot,
+      index,
+    );
+    expect(followed.selection).toEqual({
+      kind: 'station',
+      factoryId: 'fac-1',
+      stationId: 'st-parked',
+    });
+    expect(followed.narrowFactoryBranch).toBe('carving');
+    expect(followed.laneFilter).toBe('');
+    expect(followed.history).toHaveLength(1);
+
+    // Following to the currently selected station is a no-op
+    expect(
+      navigate(
+        followed,
+        { type: 'follow-station-exit', factoryId: 'fac-1', stationId: 'st-parked' },
+        snapshot,
+        index,
+      ),
+    ).toBe(followed);
+
+    // Back returns to the source station with its branch and filter intact
+    const back = navigate(followed, { type: 'back' }, snapshot, index);
+    expect(back.selection).toEqual({
+      kind: 'station',
+      factoryId: 'fac-1',
+      stationId: 'st-human-1',
+    });
+    expect(back.narrowFactoryBranch).toBe('decisions');
+    expect(back.laneFilter).toBe('urgent');
+    expect(back.history).toHaveLength(0);
+  });
 });
