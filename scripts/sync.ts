@@ -26,7 +26,7 @@ import { basename, dirname, join, parse, resolve } from 'node:path';
 export const LEDGER = '.simiancraft-herdr.json';
 
 /** Files Herdr writes into a mod folder itself: never copied, never reported as stale. */
-const HERDR_WRITES = new Set(['jsconfig.json', 'herdr.d.ts', 'gpui-kit.d.ts']);
+export const HERDR_WRITES = new Set(['jsconfig.json', 'herdr.d.ts', 'gpui-kit.d.ts']);
 
 /** The folders of a piece that mirror the home, and what each holds. */
 const KINDS = { mods: 'mod', layouts: 'layout', themes: 'theme' } as const;

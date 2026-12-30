@@ -4,16 +4,18 @@
   "type": "module",
   "scripts": {
     "prepare": "git config core.hooksPath .githooks",
-    "sync": "bun scripts/sync.ts",
+    "build": "tsc -p src && bun scripts/build.ts",
+    "sync": "bun run build && bun scripts/sync.ts",
     "types": "bun scripts/types.ts",
-    "check": "tsc --noEmit -p .",
+    "check": "tsc -p . && tsc -p src",
     "lint": "biome check --error-on-warnings .",
     "lint:fix": "biome check --write .",
-    "gate": "biome ci --error-on-warnings . && tsc --noEmit -p . && bun test"
+    "gate": "biome ci --error-on-warnings . && bun run check && bun scripts/build.ts --check && bun test"
   },
   "devDependencies": {
     "@biomejs/biome": "2.6.12",
     "@types/bun": "^1.5.0",
+    "esbuild": "0.28.2",
     "typescript": "^7.1.2"
   }
 }
