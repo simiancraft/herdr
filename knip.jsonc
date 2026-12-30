@@ -1,0 +1,8 @@
+{
+  "$schema": "https://unpkg.com/knip@6/schema.json",
+  // main.ts and link.ts are the files Herdr loads by name; see scripts/build.ts.
+  "entry": ["src/mods/*/{main,link}.ts", "scripts/*.ts"],
+  "project": ["{src,scripts,tests}/**/*.ts"],
+  // Provided by Herdr at run time and declared in types/, not installed.
+  "ignoreDependencies": ["gpui-kit", "gpui-base"]
+}

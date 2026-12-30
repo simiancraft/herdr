@@ -81,7 +81,7 @@ function visible(dir: string, kind: 'file' | 'dir'): string[] {
 /** What one piece puts into the home: each mod folder, each layout file, each theme file. */
 export function targetsOf(root: string, piece: string, home: string): Target[] {
   const out: Target[] = [];
-  for (const [dir, kind] of Object.entries(KINDS) as Array<[keyof typeof KINDS, Kind]>) {
+  for (const [dir, kind] of Object.entries(KINDS) as [keyof typeof KINDS, Kind][]) {
     const from = join(root, piece, dir);
     if (!existsSync(from)) continue;
     const names = kind === 'mod' ? visible(from, 'dir') : visible(from, 'file');

@@ -10,12 +10,13 @@
     "check": "tsc -p . && tsc -p src",
     "lint": "biome check --error-on-warnings .",
     "lint:fix": "biome check --write .",
-    "gate": "biome ci --error-on-warnings . && bun run check && bun scripts/build.ts --check && bun test"
+    "gate": "biome ci --error-on-warnings . && bun run check && bun scripts/build.ts --check && knip && bun test"
   },
   "devDependencies": {
     "@biomejs/biome": "2.6.12",
     "@types/bun": "^1.5.0",
     "esbuild": "0.28.2",
+    "knip": "^6.59.0",
     "typescript": "^7.1.2"
   }
 }
