@@ -1,34 +1,41 @@
 <svg xmlns="http://www.w3.org/2000/svg" width="360" height="216" viewBox="0 0 360 216">
-  <title>Herdr sidebar, active tab with pane controls, and Simian Space map</title>
+  <title>Herdr sidebar, Simian Space map, active terminal, and optional Files or Changes column</title>
   <path fill="#101521" d="M0 0h360v216H0z"/>
   <path fill="#192434" d="M6 7h45v202H6z"/>
   <path fill="#25455b" d="M9 13h31v8H9zM8 48h41v13H8zM9 196h39v9H9z"/>
-  <path stroke="#41536a" d="M9 105h39M9 192h39M55 7v202M202 7v202"/>
+  <path stroke="#41536a" d="M9 105h39M9 192h39M55 7v202M196 7v202M275 7v202"/>
   <path stroke="#92abbd" stroke-width="2.5" d="M11 32h19M19 42h22M19 68h25M19 81h18M11 115h18M19 127h22M19 140h26M19 153h19M19 166h23M19 179h17"/>
   <path fill="#52daee" d="M43 13h4v8h-4zM8 48h2v13H8zM12 53h4v4h-4zM19 53h25v3H19zM12 125h4v4h-4zM12 151h4v4h-4zM12 199h16v3H12z"/>
   <path fill="#deb376" d="M12 138h4v4h-4z"/>
   <path fill="#708ca1" d="M12 40h4v4h-4zM12 66h4v4h-4zM12 79h4v4h-4zM12 164h4v4h-4zM12 177h4v4h-4z"/>
-  <path fill="#192434" d="M59 7h139v16H59z"/>
-  <path fill="#25455b" d="M62 10h47v13H62z"/>
-  <path stroke="#52daee" stroke-width="2" d="M67 16h30M62 22h47M154 16h6m-3-3v6"/>
-  <path stroke="#95b4c7" stroke-width="2" d="M115 16h26M169 16h9M182 16h12M64 32h49"/>
-  <path fill="none" stroke="#b3c6dc" d="M149 29h7v6h-7zM152.5 29v6M161 29h7v6h-7zM161 32h7M174 35l6-6m-4 0h4v4M187 29l6 6m-6 0l6-6"/>
-  <path stroke="#41536a" d="M59 40h139"/>
-  <path stroke="#95b4c7" stroke-width="3" d="M63 52h83M63 61h121M63 70h61M63 96h123M63 105h63M63 114h81M63 143h74M63 152h104M63 161h118M63 170h80"/>
-  <path stroke="#52daee" stroke-width="3" d="M63 82h21M63 128h21M63 190h11"/>
-  <g transform="translate(30 0) scale(0.915 1)">
-  <path fill="#10243c" d="M192 7h162v202H192z"/>
-  <path fill="#182f49" d="M192 7h162v19H192zM192 193h162v16H192zM192 27h36v165H192z"/>
-  <path stroke="#52daee" stroke-width="3" d="M198 37h10m5 0h9M198 48h10m5 0h9M236 17h35M336 17h12M198 201h18"/>
-  <path stroke="#95b4c7" stroke-width="2" d="M198 65h23M198 73h15M198 99h20M198 107h24M198 115h16M224 201h42M272 201h31"/>
-  <path stroke="#deb376" stroke-width="3" d="M198 81h21M311 17h14"/>
+  <path fill="#10243c" d="M59 7h133v202H59z"/>
+  <path fill="#182f49" d="M59 7h133v19H59zM59 193h133v16H59zM59 27h30v165H59z"/>
+  <path stroke="#52daee" stroke-width="3" d="M64 37h8m4 0h8M64 48h8m4 0h8M96 17h30M176 17h10M64 201h15"/>
+  <path stroke="#95b4c7" stroke-width="2" d="M64 65h20M64 73h12M64 99h17M64 107h20M64 115h14M86 201h33M125 201h25"/>
+  <path stroke="#deb376" stroke-width="3" d="M64 81h17M155 17h12"/>
   <g fill="none" stroke="#487194">
-    <circle cx="250" cy="115" r="17"/><circle cx="293" cy="115" r="21"/><circle cx="334" cy="115" r="13"/>
+    <circle cx="108" cy="115" r="14"/>
+    <circle cx="143" cy="115" r="17"/>
+    <circle cx="176" cy="115" r="11"/>
   </g>
-  <circle cx="250" cy="115" r="13" fill="#668ea5"/>
-  <circle cx="293" cy="115" r="16" fill="#deb376"/>
-  <circle cx="334" cy="115" r="9" fill="#5c999c"/>
-  <circle cx="308" cy="100" r="3" fill="#ede0c5"/>
-  <path stroke="#ede0c5" stroke-width="2" d="M238 77h24M279 77h28M325 77h18M238 154h24M279 154h28M325 154h18"/>
-  </g>
+  <circle cx="108" cy="115" r="10" fill="#668ea5"/>
+  <circle cx="143" cy="115" r="13" fill="#deb376"/>
+  <circle cx="176" cy="115" r="8" fill="#5c999c"/>
+  <circle cx="155" cy="103" r="3" fill="#ede0c5"/>
+  <path stroke="#ede0c5" stroke-width="2" d="M98 81h20M131 81h24M168 81h16M98 149h20M131 149h24M168 149h16"/>
+  <path fill="#192434" d="M200 7h71v16h-71z"/>
+  <path fill="#25455b" d="M202 10h32v13h-32z"/>
+  <path stroke="#52daee" stroke-width="2" d="M206 16h22M202 22h32M252 16h6m-3-3v6"/>
+  <path stroke="#95b4c7" stroke-width="2" d="M238 16h9M262 16h6M203 32h24"/>
+  <path fill="none" stroke="#b3c6dc" d="M236 29h7v6h-7zM239.5 29v6M248 29h7v6h-7zM248 32h7M261 29l6 6m-6 0l6-6"/>
+  <path stroke="#41536a" d="M200 40h71"/>
+  <path stroke="#95b4c7" stroke-width="3" d="M203 52h46M203 61h63M203 70h33M203 96h64M203 105h32M203 114h42M203 143h39M203 152h55M203 161h61M203 170h42"/>
+  <path stroke="#52daee" stroke-width="3" d="M203 82h14M203 128h14M203 190h9"/>
+  <path fill="#192434" d="M279 7h75v202h-75z"/>
+  <path fill="#25455b" d="M281 78h71v13h-71z"/>
+  <path stroke="#ede0c5" stroke-width="3" d="M285 16h23"/>
+  <path fill="#deb376" d="M285 32h4l2 2h5v6h-11zM295 48h4l2 2h5v6h-11zM285 128h4l2 2h5v6h-11z"/>
+  <path fill="none" stroke="#95b4c7" d="M296 64h5v7h-5zM296 98h5v7h-5zM296 114h5v7h-5zM286 146h5v7h-5zM286 162h5v7h-5z"/>
+  <path stroke="#95b4c7" stroke-width="2.5" d="M300 37h26M310 53h31M306 68h26M306 102h36M306 118h30M300 133h35M296 150h46M296 166h22"/>
+  <path stroke="#52daee" stroke-width="3" d="M295 85h7M306 85h39"/>
 </svg>
