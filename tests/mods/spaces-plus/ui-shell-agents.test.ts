@@ -50,6 +50,7 @@ const { renderEventsTab } = await importMod<{
     presentation: ReturnType<typeof eventsModePresentation>,
     nowMs: number,
     handlers: { onSelectEvent: () => void; onFilterEventKind: () => void },
+    canvasWidth: number,
     canvasHeight: number,
   ) => RecordedNode;
 }>('ui/events.ts');
@@ -412,6 +413,7 @@ describe('Shell and Agents views call-site pins (Review 9 step 6)', () => {
       eventsModePresentation('live', { hasUnknownStatus: false }),
       NOW,
       { onSelectEvent: () => {}, onFilterEventKind: () => {} },
+      1200,
       720,
     );
     const eventTexts = collectText(eventsRoot);
@@ -445,5 +447,127 @@ describe('Shell and Agents views call-site pins (Review 9 step 6)', () => {
     expect(pip).not.toBeNull();
     expect(collectText(pip as RecordedNode)).toContain(rawTitle);
     expect(pip?.tooltipText).toContain(rawTitle);
+  });
+
+  test('Polish P5: compact Events rows show short terminal id beside state, title after it, and full title tooltip; wide rows omit extra id', () => {
+    const sharedTitle = 'Long shared prefix for review pass #1 - worker';
+    const sharedTitle2 = 'Long shared prefix for review pass #2 - verifier';
+    const input: LiveInput = {
+      machines: [
+        { name: null, layout: 'ready' },
+        { name: 'ash', layout: 'ready' },
+      ],
+      spaces: [
+        makeSpace({ id: 'sp-1', name: 'Alpha', machine: null, active: true }),
+        makeSpace({ id: 'ash/sp-2', name: 'Beta', machine: 'ash' }),
+      ],
+      agents: [],
+      panes: [],
+      terminals: [
+        makeTerminal({
+          address: 't6qd',
+          name: sharedTitle,
+          status: 'working',
+          spaceLabel: 'sp-1',
+        }),
+        makeTerminal({
+          address: 'ash/t3',
+          name: sharedTitle2,
+          status: 'blocked',
+          blockedKind: 'question',
+          statusMessage: 'Continue?',
+          spaceLabel: 'sp-2',
+        }),
+      ],
+    };
+    const baseSnap = buildLiveSnapshot(input, NOW);
+    // Also add an event with no bodyId (e.g. demo/factory event) to pin omission of #ev-term
+    const snap: SpacesPlusSnapshot = {
+      ...baseSnap,
+      events: [
+        ...baseSnap.events,
+        {
+          id: 'ev-nobody',
+          atMs: NOW - 1_000,
+          kind: 'transition',
+          title: 'Board refreshed',
+          detail: 'Factory',
+          bodyId: null,
+          cardNumber: null,
+          systemId: null,
+        },
+      ],
+    };
+    const idx = indexSnapshot(snap);
+    const presentation = eventsModePresentation('live', { hasUnknownStatus: false });
+    const handlers = { onSelectEvent: () => {}, onFilterEventKind: () => {} };
+
+    // 1. Compact width (650 window -> canvasWidth 454; also test exact 899 boundary)
+    const compactRoot = renderEventsTab(
+      uiTokens(),
+      idx,
+      { kind: 'none' },
+      'all',
+      presentation,
+      NOW,
+      handlers,
+      454,
+      535,
+    );
+
+    const rowLocal = findById(compactRoot, 'ev-row-live-ev-planet:t6qd');
+    const termLocal = findById(compactRoot, 'ev-term-live-ev-planet:t6qd');
+    expect(rowLocal).not.toBeNull();
+    expect(termLocal).not.toBeNull();
+    expect(collectText(termLocal as RecordedNode)).toEqual(['t6qd']);
+    expect(rowLocal?.tooltipText).toBe(sharedTitle);
+    // Verify order inside header: state badge -> short terminal id -> title
+    const localTexts = collectText(rowLocal as RecordedNode);
+    const idxBadge = localTexts.indexOf('Working');
+    const idxTerm = localTexts.indexOf('t6qd');
+    const idxTitle = localTexts.indexOf(sharedTitle);
+    expect(idxBadge).toBeGreaterThanOrEqual(0);
+    expect(idxTerm).toBeGreaterThan(idxBadge);
+    expect(idxTitle).toBeGreaterThan(idxTerm);
+
+    const rowRemote = findById(compactRoot, 'ev-row-live-ev-planet:ash/t3');
+    const termRemote = findById(compactRoot, 'ev-term-live-ev-planet:ash/t3');
+    expect(rowRemote).not.toBeNull();
+    expect(termRemote).not.toBeNull();
+    expect(collectText(termRemote as RecordedNode)).toEqual(['t3']);
+    expect(rowRemote?.tooltipText).toBe(sharedTitle2);
+
+    // Event without bodyId has no terminal id chip
+    expect(findById(compactRoot, 'ev-term-ev-nobody')).toBeNull();
+    expect(findById(compactRoot, 'ev-row-ev-nobody')?.tooltipText).toBe('Board refreshed');
+
+    // Exact breakpoint boundary: 899 is compact (shows #ev-term), 900 is wide (omits #ev-term)
+    const boundaryCompact = renderEventsTab(
+      uiTokens(),
+      idx,
+      { kind: 'none' },
+      'all',
+      presentation,
+      NOW,
+      handlers,
+      899,
+      720,
+    );
+    expect(findById(boundaryCompact, 'ev-term-live-ev-planet:t6qd')).not.toBeNull();
+
+    const wideRoot = renderEventsTab(
+      uiTokens(),
+      idx,
+      { kind: 'none' },
+      'all',
+      presentation,
+      NOW,
+      handlers,
+      900,
+      720,
+    );
+    expect(findById(wideRoot, 'ev-term-live-ev-planet:t6qd')).toBeNull();
+    expect(findById(wideRoot, 'ev-term-live-ev-planet:ash/t3')).toBeNull();
+    expect(findById(wideRoot, 'ev-row-live-ev-planet:t6qd')?.tooltipText).toBe(sharedTitle);
   });
 });

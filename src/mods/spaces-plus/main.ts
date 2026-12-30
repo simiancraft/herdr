@@ -864,6 +864,7 @@ export default class SpacesPlus extends View {
                 eventsPresentation,
                 this.nowMs,
                 this.secondaryHandlers,
+                canvasWidth,
                 canvasHeight,
               );
 

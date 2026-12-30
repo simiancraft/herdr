@@ -1421,6 +1421,32 @@ function formatAgentNowCell(body) {
 function formatEventDisplay(ev) {
   return { title: ev.title, detail: ev.detail };
 }
+var EVENTS_COMPACT_BREAKPOINT_W = 900;
+function formatShortTerminalId(address) {
+  if (address === null || address === void 0) return null;
+  const trimmed = address.trim();
+  if (trimmed.length === 0) return null;
+  const slash = trimmed.lastIndexOf("/");
+  const tail = slash >= 0 ? trimmed.slice(slash + 1).trim() : trimmed;
+  return tail.length > 0 ? tail : trimmed;
+}
+function formatEventRowHeader(ev, bodyAddress, compact) {
+  const display = formatEventDisplay(ev);
+  let shortTerminalId = null;
+  if (compact) {
+    const trimmedAddr = bodyAddress?.trim() ?? "";
+    const shortId = formatShortTerminalId(trimmedAddr);
+    const titleLower = display.title.trim().toLowerCase();
+    if (shortId !== null && shortId.toLowerCase() !== titleLower && trimmedAddr.toLowerCase() !== titleLower) {
+      shortTerminalId = shortId;
+    }
+  }
+  return {
+    shortTerminalId,
+    title: display.title,
+    titleTooltip: display.title
+  };
+}
 
 // src/mods/spaces-plus/model/live.ts
 function isRecord2(value) {
@@ -8729,24 +8755,34 @@ function toneColor(t, tone) {
       return EVENT_KIND_META[tone].color(t);
   }
 }
-function renderEventRow(t, ev, index, selection, nowMs, presentation) {
+function renderEventRow(t, ev, index, selection, nowMs, presentation, compact) {
   const selected = selection.kind === "event" && selection.eventId === ev.id;
-  const bodyStatus = ev.bodyId !== null ? index.bodyById.get(ev.bodyId)?.status ?? null : null;
+  const body = ev.bodyId !== null ? index.bodyById.get(ev.bodyId) ?? null : null;
+  const bodyStatus = body?.status ?? null;
   const badge = eventBadgePresentation(ev, bodyStatus, presentation);
   const badgeColor = toneColor(t, badge.tone);
   const timeText = formatEventRowTime(ev.atMs, nowMs, presentation.timePrefix);
   const eventText = formatEventDisplay(ev);
-  return v_flex3().w_full().h(EVENT_ROW_H).flex_none().justify_center().px(14).gap(5).border_b(1).border_color(t.hairline).when(selected, (el) => el.bg(t.cyanFill).border_l(2).border_color(t.cyan)).when(!selected, (el) => el.border_l(2).border_color(t.transparent)).cursor_pointer().hover((s) => selected ? s.bg(t.cyanFill) : s.bg(t.hoverBg)).child(
-    h_flex5().w_full().items_center().justify_between().gap(12).child(
-      h_flex5().items_center().gap(8).min_w(0).child(
-        div4().flex_none().px(6).py(1).border(1).border_color(badgeColor).text_size(10.5).font_semibold().text_color(badgeColor).child(badge.label)
-      ).child(
-        div4().text_size(14).font_semibold().text_color(selected ? t.cyan : t.text).truncate().child(eventText.title)
-      )
-    ).child(div4().flex_none().text_size(12).text_color(t.textDim).child(timeText))
-  ).child(div4().text_size(13).text_color(t.textMuted).truncate().child(eventText.detail));
+  const header = formatEventRowHeader(ev, body?.address ?? null, compact);
+  return v_flex3().w_full().h(EVENT_ROW_H).flex_none().border_b(1).border_color(t.hairline).when(selected, (el) => el.bg(t.cyanFill).border_l(2).border_color(t.cyan)).when(!selected, (el) => el.border_l(2).border_color(t.transparent)).cursor_pointer().hover((s) => selected ? s.bg(t.cyanFill) : s.bg(t.hoverBg)).child(
+    v_flex3().id(`ev-row-${ev.id}`).w_full().flex_1().justify_center().px(compact ? 10 : 14).gap(5).tooltip(header.titleTooltip).child(
+      h_flex5().w_full().items_center().justify_between().gap(compact ? 8 : 12).child(
+        h_flex5().items_center().gap(compact ? 6 : 8).min_w(0).child(
+          div4().flex_none().px(6).py(1).border(1).border_color(badgeColor).text_size(10.5).font_semibold().text_color(badgeColor).child(badge.label)
+        ).when(
+          header.shortTerminalId !== null,
+          (el) => el.child(
+            div4().id(`ev-term-${ev.id}`).flex_none().text_size(11.5).font_semibold().text_color(t.cyanMuted).child(header.shortTerminalId ?? "")
+          )
+        ).child(
+          div4().text_size(compact ? 13.5 : 14).font_semibold().text_color(selected ? t.cyan : t.text).truncate().child(header.title)
+        )
+      ).child(div4().flex_none().text_size(12).text_color(t.textDim).child(timeText))
+    ).child(div4().text_size(13).text_color(t.textMuted).truncate().child(eventText.detail))
+  );
 }
-function renderEventsTab(t, index, selection, filterKind, presentation, nowMs, handlers, canvasHeight) {
+function renderEventsTab(t, index, selection, filterKind, presentation, nowMs, handlers, canvasWidth, canvasHeight) {
+  const compact = canvasWidth < EVENTS_COMPACT_BREAKPOINT_W;
   const allEvents = index.eventsDesc;
   const effectiveFilter = presentation.filters.some((f) => f.id === filterKind) ? filterKind : "all";
   const items = allEvents.filter((ev) => {
@@ -8760,7 +8796,7 @@ function renderEventsTab(t, index, selection, filterKind, presentation, nowMs, h
     presentation
   );
   const listHeight = Math.max(160, canvasHeight - 178);
-  return v_flex3().w_full().flex_1().min_h(0).px(24).py(20).gap(12).child(sectionEyebrow(t, presentation.heading, countLabel)).child(
+  return v_flex3().w_full().flex_1().min_h(0).px(compact ? 14 : 24).py(20).gap(12).child(sectionEyebrow(t, presentation.heading, countLabel)).child(
     div4().w_full().min_w(0).whitespace_normal().text_size(12).text_color(t.textDim).child(presentation.uncollectedNote)
   ).child(
     h_flex5().gap(6).flex_wrap().children(
@@ -8781,7 +8817,9 @@ function renderEventsTab(t, index, selection, filterKind, presentation, nowMs, h
           items.length,
           EVENT_ROW_H,
           (idx) => items[idx]?.id ?? String(idx),
-          (range) => items.slice(range.start, range.end).map((ev) => renderEventRow(t, ev, index, selection, nowMs, presentation))
+          (range) => items.slice(range.start, range.end).map(
+            (ev) => renderEventRow(t, ev, index, selection, nowMs, presentation, compact)
+          )
         ).size_full().on_item_click((eventId, cx) => handlers.onSelectEvent(eventId, cx))
       ).child(Scrollbar2.vertical("events-list").absolute().inset_0()) : div4().p(18).text_size(13.5).text_color(t.textDim).child(presentation.emptyListText)
     )
@@ -12915,6 +12953,7 @@ var SpacesPlus = class extends View {
       eventsPresentation,
       this.nowMs,
       this.secondaryHandlers,
+      canvasWidth,
       canvasHeight
     );
     const inspector = this.laneSearchInput !== null ? renderInspector({

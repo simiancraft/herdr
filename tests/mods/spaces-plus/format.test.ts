@@ -4,6 +4,7 @@ import {
   CARD_AGENT_UNAVAILABLE_TOOLTIP,
   cleanPreviewBold,
   describeBodyLocation,
+  EVENTS_COMPACT_BREAKPOINT_W,
   formatAge,
   formatAgeAgo,
   formatAgeLabel,
@@ -23,6 +24,7 @@ import {
   formatCountNoun,
   formatEventDisplay,
   formatEventInspectorTime,
+  formatEventRowHeader,
   formatEventRowTime,
   formatHelperSubtreeTooltip,
   formatLocation,
@@ -41,6 +43,7 @@ import {
   formatRequestDirectory,
   formatRoleHeading,
   formatShortAge,
+  formatShortTerminalId,
   formatSoftwareLine,
   formatSystemActivityLine,
   formatSystemWorkingPill,
@@ -1258,6 +1261,73 @@ describe('Review 9 step 1: cleanPreviewBold and view-text selectors (requests, i
     ).toEqual({
       title: '# 2 reviewer',
       detail: 'This computer / Alpha / t2',
+    });
+  });
+
+  test('Polish P5: formatShortTerminalId and formatEventRowHeader put short terminal id beside state on compact rows with verbatim title tooltip', () => {
+    expect(EVENTS_COMPACT_BREAKPOINT_W).toBe(900);
+    expect(formatShortTerminalId('t6')).toBe('t6');
+    expect(formatShortTerminalId('t6qd')).toBe('t6qd');
+    expect(formatShortTerminalId('ash/t3')).toBe('t3');
+    expect(formatShortTerminalId('  long-workstation-07/t14  ')).toBe('t14');
+    expect(formatShortTerminalId('machine/')).toBe('machine/');
+    expect(formatShortTerminalId(null)).toBeNull();
+    expect(formatShortTerminalId(undefined)).toBeNull();
+    expect(formatShortTerminalId('')).toBeNull();
+    expect(formatShortTerminalId('   ')).toBeNull();
+
+    const sharedEv = {
+      title: 'Shared clipped prefix: **review** src/**/a.ts',
+      detail: 'This computer / Alpha / ash/t3',
+    };
+
+    // Compact row with remote address -> short terminal id 't3', verbatim title & tooltip
+    expect(formatEventRowHeader(sharedEv, 'ash/t3', true)).toEqual({
+      shortTerminalId: 't3',
+      title: sharedEv.title,
+      titleTooltip: sharedEv.title,
+    });
+
+    // Compact row with local address -> short terminal id 't6qd'
+    expect(formatEventRowHeader(sharedEv, 't6qd', true)).toEqual({
+      shortTerminalId: 't6qd',
+      title: sharedEv.title,
+      titleTooltip: sharedEv.title,
+    });
+
+    // Wide row omits shortTerminalId while keeping verbatim title & tooltip
+    expect(formatEventRowHeader(sharedEv, 'ash/t3', false)).toEqual({
+      shortTerminalId: null,
+      title: sharedEv.title,
+      titleTooltip: sharedEv.title,
+    });
+
+    // Missing body address or address-only title omits duplicate shortTerminalId
+    expect(formatEventRowHeader(sharedEv, null, true)).toEqual({
+      shortTerminalId: null,
+      title: sharedEv.title,
+      titleTooltip: sharedEv.title,
+    });
+    expect(formatEventRowHeader({ title: 't6', detail: 'loc' }, 't6', true)).toEqual({
+      shortTerminalId: null,
+      title: 't6',
+      titleTooltip: 't6',
+    });
+    expect(formatEventRowHeader({ title: 'ash/t3', detail: 'loc' }, 'ash/t3', true)).toEqual({
+      shortTerminalId: null,
+      title: 'ash/t3',
+      titleTooltip: 'ash/t3',
+    });
+    // Remote address whose title is already the bare short id (case-insensitive) omits duplicate chip
+    expect(formatEventRowHeader({ title: 't3', detail: 'loc' }, 'ash/t3', true)).toEqual({
+      shortTerminalId: null,
+      title: 't3',
+      titleTooltip: 't3',
+    });
+    expect(formatEventRowHeader({ title: 'T3', detail: 'loc' }, 'ash/t3', true)).toEqual({
+      shortTerminalId: null,
+      title: 'T3',
+      titleTooltip: 'T3',
     });
   });
 });

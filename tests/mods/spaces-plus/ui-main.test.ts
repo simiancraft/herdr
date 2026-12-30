@@ -231,6 +231,13 @@ describe('SpacesPlus main.ts call-site pins (Review 9 step 6)', () => {
       // 2. Events tab: Universe -> Events -> select event row -> #top-back closes event inspector keeping #events-list -> #top-back returns to Universe
       findById(root, 'nav-events')?.onClick?.({ click_count: 1 }, cx);
       root = view.render();
+      // P5: wide Events omits compact #ev-term; narrow 650x535 passes canvasWidth < 900 and shows it
+      expect(findById(root, 'ev-term-live-ev-planet:t1')).toBeNull();
+      root.onSizeChange?.({ width: 650, height: 535 }, cx);
+      root = view.render();
+      expect(findById(root, 'ev-term-live-ev-planet:t1')).not.toBeNull();
+      root.onSizeChange?.({ width: 1280, height: 720 }, cx);
+      root = view.render();
       findById(root, 'events-list')?.onItemClick?.('live-ev-planet:t1', cx);
       root = view.render();
       expect(findById(root, 'ev-goto-agent')).not.toBeNull();
