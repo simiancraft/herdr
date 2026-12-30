@@ -861,7 +861,7 @@ function formatModel(body) {
   if (modelName.length === 0) return "unknown";
   const size = body.modelSizeLabel?.trim() ?? "";
   const sizePart = size.length > 0 ? ` · ${size}` : "";
-  const sourcePart = body.modelSource === "launch-command" ? " (launch)" : "";
+  const sourcePart = body.modelSource === "launch-command" ? " (launch)" : body.modelSource === "foreground-command" ? " (process)" : "";
   return `${modelName}${sizePart}${sourcePart}`;
 }
 function formatSoftwareLine(body) {
@@ -1281,7 +1281,7 @@ function createDraftFromTerminal(term, agent, pane) {
   const launchModel = extractModelFromArgv(term.argv);
   const foregroundModel = launchModel === null ? extractModelFromArgv(term.foregroundArgv) : null;
   const modelName = launchModel ?? foregroundModel;
-  const modelSource = launchModel !== null ? "launch-command" : foregroundModel !== null ? "reported" : null;
+  const modelSource = launchModel !== null ? "launch-command" : foregroundModel !== null ? "foreground-command" : null;
   const agentSince = agent?.sinceMs ?? null;
   const termSince = term.statusMs;
   const sinceMs = agentSince ?? termSince;

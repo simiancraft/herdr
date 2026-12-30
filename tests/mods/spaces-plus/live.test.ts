@@ -951,7 +951,7 @@ describe('buildLiveSnapshot', () => {
     expect(p1?.tabId).toBe('tb-1');
     expect(p1?.sinceMs).toBe(NOW - 360_000);
     expect(p1?.modelName).toBe('claude-opus-4');
-    expect(p1?.modelSource).toBe('reported');
+    expect(p1?.modelSource).toBe('foreground-command');
     expect(p1?.cwd).toBe('/work/demo');
 
     expect(p2?.blockedRequest).toBe('Allow running test suite?');

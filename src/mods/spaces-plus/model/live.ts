@@ -440,7 +440,11 @@ function createDraftFromTerminal(
   const foregroundModel = launchModel === null ? extractModelFromArgv(term.foregroundArgv) : null;
   const modelName = launchModel ?? foregroundModel;
   const modelSource =
-    launchModel !== null ? 'launch-command' : foregroundModel !== null ? 'reported' : null;
+    launchModel !== null
+      ? 'launch-command'
+      : foregroundModel !== null
+        ? 'foreground-command'
+        : null;
   const agentSince = agent?.sinceMs ?? null;
   const termSince = term.statusMs;
   const sinceMs = agentSince ?? termSince;

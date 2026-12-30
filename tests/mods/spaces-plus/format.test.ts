@@ -178,6 +178,20 @@ describe('formatModel and formatSoftwareLine', () => {
         modelSizeLabel: '7B total',
       }),
     ).toBe('Local-7B · 7B total (launch)');
+    expect(
+      formatModel({
+        modelName: 'Coder-M',
+        modelSource: 'foreground-command',
+        modelSizeLabel: null,
+      }),
+    ).toBe('Coder-M (process)');
+    expect(
+      formatModel({
+        modelName: 'Coder-M',
+        modelSource: 'foreground-command',
+        modelSizeLabel: '32B active',
+      }),
+    ).toBe('Coder-M · 32B active (process)');
   });
 
   test('formats unified software/model line across all presence combinations', () => {
