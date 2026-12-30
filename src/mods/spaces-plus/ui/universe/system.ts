@@ -4,8 +4,10 @@ import { div } from 'gpui-kit';
 import {
   formatAgeLabel,
   formatCountNoun,
+  formatPathEnd,
   formatPlanetCardTask,
   formatShortAge,
+  pathCharBudget,
   planetCardPresentation,
 } from '../../model/format.ts';
 import { computeSystemPeerLayout } from '../../model/geometry.ts';
@@ -316,12 +318,13 @@ export function renderSystemScale(props: UniverseCanvasProps): NativeElement {
           !sysExchanges.length &&
           !assignedPeers.length &&
           !sysWorkstations.length
-          ? renderDirectories(t, visiblePeers, handlers)
+          ? renderDirectories(t, visiblePeers, Math.max(0, width - gridLayout.padX * 2), handlers)
           : renderSystemDemoDock({
               t,
               sysExchanges,
               assignedPeers,
               sysWorkstations,
+              dockWidth: Math.max(0, width - gridLayout.padX * 2),
               expandedLists: props.expandedLists,
               selection,
               nowMs,
@@ -334,9 +337,13 @@ export function renderSystemScale(props: UniverseCanvasProps): NativeElement {
 function renderDirectories(
   t: UiTokens,
   peers: readonly Body[],
+  innerWidth: number,
   handlers: UniverseViewHandlers,
 ): NativeElement {
   const located = peers.filter((p) => p.cwd || p.branch);
+  const maxCols = Math.max(1, Math.floor((innerWidth + 8) / (244 + 8)));
+  const cardPx = Math.floor((innerWidth - (maxCols - 1) * 8) / maxCols);
+  const dirPathBudget = pathCharBudget(cardPx - 22, 13);
   return v_flex()
     .w_full()
     .gap(7)
@@ -352,8 +359,7 @@ function renderDirectories(
         .children(
           located.map((p) => {
             const path = p.cwd ?? '';
-            const parts = path.split(/[\\/]/).filter(Boolean);
-            const short = parts.length > 2 ? `…/${parts.slice(-2).join('/')}` : path;
+            const short = formatPathEnd(p.cwd, dirPathBudget) ?? '';
             return v_flex()
               .id(`directory-${p.id}`)
               .min_w(0)

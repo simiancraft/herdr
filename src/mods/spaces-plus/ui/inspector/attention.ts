@@ -7,6 +7,7 @@ import {
   describeBodyLocation,
   formatAgeLabel,
   formatReportedRequest,
+  formatRequestDirectory,
   OFFLINE_LAST_KNOWN_LABEL,
 } from '../../model/format.ts';
 import { actionTooltip } from '../../model/mode.ts';
@@ -39,6 +40,7 @@ export function renderAttentionInspector(
           const planet = index.bodyById.get(item.bodyId);
           const assist = props.attentionAssistFor(planet !== undefined);
           const offline = isAttentionItemHostOffline(item, index);
+          const requestDir = formatRequestDirectory(planet?.cwd ?? null);
           return v_flex()
             .id(`needs-item-${item.id}`)
             .p(11)
@@ -103,6 +105,17 @@ export function renderAttentionInspector(
                   .text_color(req.known ? t.text : t.textMuted)
                   .child(req.text);
               })(),
+            )
+            .when(requestDir !== null, (el) =>
+              el.child(
+                div()
+                  .id(`needs-dir-${item.id}`)
+                  .text_size(11.5)
+                  .text_color(t.textDim)
+                  .truncate()
+                  .tooltip(planet?.cwd ?? '')
+                  .child(requestDir ?? ''),
+              ),
             )
             .when(item.lastExchange !== null, (el) =>
               el.child(

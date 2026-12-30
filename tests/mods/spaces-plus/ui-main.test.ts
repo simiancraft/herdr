@@ -315,7 +315,8 @@ describe('SpacesPlus main.ts call-site pins (Review 9 step 6)', () => {
       root = view.render();
       expect(findById(root, 'act-peek')).not.toBeNull();
 
-      // Case 1: A new oldest request t0 arrives while inspecting -> t2 shifts from index 1 to index 2 (child 3)
+      // Case 1: A new oldest request t0 arrives while inspecting -> t2 shifts from index 1 to index 2,
+      // and with saved visibleSpan 1 (t2..t3 visible), A2 reveals t3 (index 3 -> direct child index 4)
       herdrMock.terminals = () =>
         makeBlockedTerminals([
           { addr: 't0', ageSec: 500 },
@@ -326,13 +327,14 @@ describe('SpacesPlus main.ts call-site pins (Review 9 step 6)', () => {
         ]);
       scrollMock.inspectorScrollToCalls.length = 0;
 
-      // First Back returns to Needs you scrolled to t2 (index 2 -> direct child index 3)
+      // First Back returns to Needs you scrolled to reveal t3 (index 3 -> direct child index 4)
       findById(root, 'top-back')?.onClick?.({ click_count: 1 }, cx);
       root = view.render();
       expect(findById(root, 'needs-inspect-att:planet:t2')).not.toBeNull();
-      expect(scrollMock.inspectorScrollToCalls).toEqual([3]);
+      expect(scrollMock.inspectorScrollToCalls).toEqual([4]);
 
-      // Case 2: Inspect t3 with t2 anchored, then t2 clears -> falls back to next surviving address t3 (index 2 -> child 3)
+      // Case 2: Inspect t3 with t2 anchored (span 1: t2..t3), then t2 clears -> anchor resolves to t3 (index 2),
+      // + span 1 reveals t4 (index 3 -> direct child index 4)
       scrollMock.offsetY = 394; // intro 74 + 2 cards 320 -> t2 at index 2 of 5-item queue
       scrollMock.contentHeight = 74 + 5 * 160;
       findById(root, 'needs-inspect-att:planet:t3')?.onClick?.({ click_count: 1 }, cx);
@@ -347,7 +349,51 @@ describe('SpacesPlus main.ts call-site pins (Review 9 step 6)', () => {
       scrollMock.inspectorScrollToCalls.length = 0;
       findById(root, 'top-back')?.onClick?.({ click_count: 1 }, cx);
       root = view.render();
-      expect(scrollMock.inspectorScrollToCalls).toEqual([3]);
+      expect(scrollMock.inspectorScrollToCalls).toEqual([4]);
+
+      // Case 3 (A2 Codex 1600 measured case): 12 requests, offset 1169, content 1976, viewport 807,
+      // inspect 10th -> Back reveals child 12 (request 12, last child), NOT 8
+      herdrMock.terminals = () =>
+        makeBlockedTerminals(
+          Array.from({ length: 12 }, (_, i) => ({
+            addr: `r${String(i + 1).padStart(2, '0')}`,
+            ageSec: 1200 - i * 50,
+          })),
+        );
+      root = view.render();
+      scrollMock.offsetY = 1169;
+      scrollMock.contentHeight = 1976;
+      scrollMock.viewportHeight = 807;
+      findById(root, 'needs-inspect-att:planet:r10')?.onClick?.({ click_count: 1 }, cx);
+      root = view.render();
+      scrollMock.inspectorScrollToCalls.length = 0;
+      findById(root, 'top-back')?.onClick?.({ click_count: 1 }, cx);
+      root = view.render();
+      expect(scrollMock.inspectorScrollToCalls).toEqual([12]);
+
+      // Case 4 (A2 Codex expanded-20 at-end case): expand 20 requests, inspect 18th at end ->
+      // Back stays expanded and reveals child 21 (Show top 12 button at the very end)
+      herdrMock.terminals = () =>
+        makeBlockedTerminals(
+          Array.from({ length: 20 }, (_, i) => ({
+            addr: `e${String(i + 1).padStart(2, '0')}`,
+            ageSec: 2000 - i * 50,
+          })),
+        );
+      root = view.render();
+      findById(root, 'needs-show-all')?.onClick?.({ click_count: 1 }, cx);
+      root = view.render();
+      expect(findById(root, 'needs-show-less')).not.toBeNull();
+      scrollMock.offsetY = 2507;
+      scrollMock.contentHeight = 3314;
+      scrollMock.viewportHeight = 807;
+      findById(root, 'needs-inspect-att:planet:e18')?.onClick?.({ click_count: 1 }, cx);
+      root = view.render();
+      scrollMock.inspectorScrollToCalls.length = 0;
+      findById(root, 'top-back')?.onClick?.({ click_count: 1 }, cx);
+      root = view.render();
+      expect(findById(root, 'needs-show-less')).not.toBeNull();
+      expect(scrollMock.inspectorScrollToCalls).toEqual([21]);
 
       // Second Back closes Needs you inspector, staying on Agents tab (P3)
       findById(root, 'top-back')?.onClick?.({ click_count: 1 }, cx);

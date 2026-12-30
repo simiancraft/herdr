@@ -360,7 +360,8 @@ export default class SpacesPlus extends View {
         const addresses = snapshot.attentionQueue.map((item) => item.address);
         const clickedAddress =
           snapshot.attentionQueue.find((item) => item.bodyId === bodyId)?.address ?? null;
-        const visibleCount = this.nav.expandedLists.includes('attention')
+        const expanded = this.nav.expandedLists.includes('attention');
+        const visibleCount = expanded
           ? addresses.length
           : Math.min(addresses.length, MAX_ATTENTION_ITEMS);
         const handle = this.inspectorScrollHandle;
@@ -377,6 +378,7 @@ export default class SpacesPlus extends View {
           clickedAddress,
           scroll,
           visibleCount,
+          expanded,
         );
         this.dispatch({ type: 'zoom-body', bodyId, attentionScrollAnchor }, cx);
         return;

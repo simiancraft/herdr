@@ -15,6 +15,7 @@ import {
   isListInspectorOpen,
   MAX_ATTENTION_ITEMS,
   resolveAttentionAnchorIndex,
+  resolveAttentionScrollRestore,
   resolveEscape,
   selectionSubjectKey,
 } from '../../../src/mods/spaces-plus/model/nav/state.ts';
@@ -1445,10 +1446,10 @@ describe('resolveEscape, attention, replay, and toggle-demo', () => {
 });
 
 describe('Polish P2 & P3: Needs you scroll anchor and unified list Back rule', () => {
-  test('P2: captureAttentionScrollAnchor selects first visible address from scroll metrics and falls back to clicked address when unmeasured', () => {
+  test('P2: captureAttentionScrollAnchor selects first visible address, visible span, and exact atEnd from scroll metrics', () => {
     const addrs = ['t1', 't2', 't3', 't4', 't5'];
 
-    // Unmeasured scroll (contentHeight = 0) falls back to clicked address
+    // Unmeasured scroll (contentHeight = 0) falls back to clicked address with zero span and atEnd = false
     expect(
       captureAttentionScrollAnchor(addrs, 't4', {
         offsetY: 0,
@@ -1458,9 +1459,14 @@ describe('Polish P2 & P3: Needs you scroll anchor and unified list Back rule', (
     ).toEqual({
       anchorAddress: 't4',
       previousAddresses: addrs,
+      inspectedAddress: 't4',
+      visibleSpan: 0,
+      atEnd: false,
+      expanded: false,
     });
 
-    // Scrolled down past intro (74px) + 2 cards (320px) so t3 sits at the top of viewport (clicked t4)
+    // Scrolled down past intro (74px) + 2 cards (320px) so t3 sits at top and t4 is fully in view
+    // (offsetY 394 + viewport 370 = 764 < contentHeight 874 - 1 = 873 -> not at end)
     expect(
       captureAttentionScrollAnchor(addrs, 't4', {
         offsetY: 394,
@@ -1470,9 +1476,13 @@ describe('Polish P2 & P3: Needs you scroll anchor and unified list Back rule', (
     ).toEqual({
       anchorAddress: 't3',
       previousAddresses: addrs,
+      inspectedAddress: 't4',
+      visibleSpan: 1,
+      atEnd: false,
+      expanded: false,
     });
 
-    // At top (offsetY = 0), first visible is t1 even if user clicked t2
+    // At top (offsetY = 0), first visible is t1 and t1..t2 fit in 370px (span 1)
     expect(
       captureAttentionScrollAnchor(addrs, 't2', {
         offsetY: 0,
@@ -1482,6 +1492,10 @@ describe('Polish P2 & P3: Needs you scroll anchor and unified list Back rule', (
     ).toEqual({
       anchorAddress: 't1',
       previousAddresses: addrs,
+      inspectedAddress: 't2',
+      visibleSpan: 1,
+      atEnd: false,
+      expanded: false,
     });
 
     // Survivor N11: when scroll estimate lands PAST the clicked card (e.g. earlier cards taller
@@ -1495,6 +1509,58 @@ describe('Polish P2 & P3: Needs you scroll anchor and unified list Back rule', (
     ).toEqual({
       anchorAddress: 't2',
       previousAddresses: addrs,
+      inspectedAddress: 't2',
+      visibleSpan: 2,
+      atEnd: false,
+      expanded: false,
+    });
+
+    // Exact atEnd boundary: offsetY + viewportHeight >= contentHeight - 1 is true; -2 is false;
+    // unmeasured viewportHeight = 0 never claims atEnd and yields visibleSpan = 0
+    expect(
+      captureAttentionScrollAnchor(addrs, 't5', {
+        offsetY: 503,
+        contentHeight: 874,
+        viewportHeight: 370,
+      })?.atEnd,
+    ).toBe(true);
+    expect(
+      captureAttentionScrollAnchor(addrs, 't5', {
+        offsetY: 502,
+        contentHeight: 874,
+        viewportHeight: 370,
+      })?.atEnd,
+    ).toBe(false);
+    expect(
+      captureAttentionScrollAnchor(addrs, 't5', {
+        offsetY: 874,
+        contentHeight: 874,
+        viewportHeight: 0,
+      }),
+    ).toEqual({
+      anchorAddress: 't5',
+      previousAddresses: addrs,
+      inspectedAddress: 't5',
+      visibleSpan: 0,
+      atEnd: false,
+      expanded: false,
+    });
+
+    // When viewport height estimate lands short of clickedIdx (e.g. compact cards below),
+    // visibleSpan still extends to clickedIdx to err toward keeping the inspected card in view
+    expect(
+      captureAttentionScrollAnchor(addrs, 't5', {
+        offsetY: 394,
+        contentHeight: 74 + 5 * 160,
+        viewportHeight: 120,
+      }),
+    ).toEqual({
+      anchorAddress: 't3',
+      previousAddresses: addrs,
+      inspectedAddress: 't5',
+      visibleSpan: 2,
+      atEnd: false,
+      expanded: false,
     });
 
     // Empty queue returns null
@@ -1503,62 +1569,224 @@ describe('Polish P2 & P3: Needs you scroll anchor and unified list Back rule', (
 
   test('P2: resolveAttentionAnchorIndex keeps surviving anchor despite new arrivals, falls back to next surviving in previous order, or nearest preceding survivor at the end', () => {
     const prev = ['t1', 't2', 't3', 't4'];
+    const makeAnchor = (anchorAddress: string) => ({
+      anchorAddress,
+      previousAddresses: prev,
+      inspectedAddress: null,
+      visibleSpan: 0,
+      atEnd: false,
+      expanded: false,
+    });
 
     // Case 1: Anchor survives, and a newly arrived request 't0' at index 0 MUST NOT displace it
-    expect(
-      resolveAttentionAnchorIndex({ anchorAddress: 't2', previousAddresses: prev }, [
-        't0',
-        't1',
-        't2',
-        't3',
-        't4',
-      ]),
-    ).toBe(2);
+    expect(resolveAttentionAnchorIndex(makeAnchor('t2'), ['t0', 't1', 't2', 't3', 't4'])).toBe(2);
 
     // Case 2: Anchored request 't2' cleared -> next surviving address in PREVIOUS queue order ('t3'),
     // even when a brand-new 't9' arrived at the front and 't3' also cleared -> picks 't4'
-    expect(
-      resolveAttentionAnchorIndex({ anchorAddress: 't2', previousAddresses: prev }, [
-        't9',
-        't1',
-        't3',
-        't4',
-      ]),
-    ).toBe(2);
-    expect(
-      resolveAttentionAnchorIndex({ anchorAddress: 't2', previousAddresses: prev }, [
-        't9',
-        't1',
-        't4',
-      ]),
-    ).toBe(2);
+    expect(resolveAttentionAnchorIndex(makeAnchor('t2'), ['t9', 't1', 't3', 't4'])).toBe(2);
+    expect(resolveAttentionAnchorIndex(makeAnchor('t2'), ['t9', 't1', 't4'])).toBe(2);
 
     // Case 3: Anchored request 't4' was at the end and cleared -> nearest preceding survivor ('t3', or 't2' if 't3' also cleared)
-    expect(
-      resolveAttentionAnchorIndex({ anchorAddress: 't4', previousAddresses: prev }, [
-        't9',
-        't1',
-        't2',
-        't3',
-      ]),
-    ).toBe(3);
-    expect(
-      resolveAttentionAnchorIndex({ anchorAddress: 't4', previousAddresses: prev }, [
-        't9',
-        't1',
-        't2',
-      ]),
-    ).toBe(2);
+    expect(resolveAttentionAnchorIndex(makeAnchor('t4'), ['t9', 't1', 't2', 't3'])).toBe(3);
+    expect(resolveAttentionAnchorIndex(makeAnchor('t4'), ['t9', 't1', 't2'])).toBe(2);
 
     // Case 4: Every previous request cleared -> null (caller falls back to top index 0)
-    expect(
-      resolveAttentionAnchorIndex({ anchorAddress: 't2', previousAddresses: prev }, ['t9', 't10']),
-    ).toBeNull();
-    expect(
-      resolveAttentionAnchorIndex({ anchorAddress: 't2', previousAddresses: prev }, []),
-    ).toBeNull();
+    expect(resolveAttentionAnchorIndex(makeAnchor('t2'), ['t9', 't10'])).toBeNull();
+    expect(resolveAttentionAnchorIndex(makeAnchor('t2'), [])).toBeNull();
     expect(attentionCardChildIndex(0)).toBe(0);
     expect(attentionCardChildIndex(2)).toBe(3);
+  });
+
+  test('A2: resolveAttentionScrollRestore reveals last fully visible / end child (Codex measured 1600 and 650 cases, lower bound, span across clears and arrivals)', () => {
+    const addrs12 = Array.from({ length: 12 }, (_, i) => `t${String(i + 1).padStart(2, '0')}`);
+    const addrs20 = Array.from({ length: 20 }, (_, i) => `t${String(i + 1).padStart(2, '0')}`);
+
+    // 1. Codex measured 1600 case: 12 requests, 08 first in view, 10 inspected,
+    // offsetY = 1169, contentHeight = 1976, viewportHeight = 807 -> reveals child 12 (t12 / last child), NOT 8 (t08)
+    const codex1600Anchor = captureAttentionScrollAnchor(
+      addrs12,
+      't10',
+      { offsetY: 1169, contentHeight: 1976, viewportHeight: 807 },
+      12,
+      false,
+    );
+    expect(codex1600Anchor).toEqual({
+      anchorAddress: 't08',
+      previousAddresses: addrs12,
+      inspectedAddress: 't10',
+      visibleSpan: 4,
+      atEnd: true,
+      expanded: false,
+    });
+    expect(resolveAttentionScrollRestore(codex1600Anchor, addrs12)).toEqual({
+      childIndex: 12,
+      expandAttention: false,
+    });
+
+    // 2. Codex measured 650 case: 3 requests, scrolled to end, inspected 3rd -> reveals child 3 (last child)
+    const addrs3 = ['t01', 't02', 't03'];
+    const codex650ThreeAnchor = captureAttentionScrollAnchor(
+      addrs3,
+      't03',
+      { offsetY: 220, contentHeight: 580, viewportHeight: 360 },
+      3,
+      false,
+    );
+    expect(codex650ThreeAnchor?.atEnd).toBe(true);
+    expect(resolveAttentionScrollRestore(codex650ThreeAnchor, addrs3)).toEqual({
+      childIndex: 3,
+      expandAttention: false,
+    });
+
+    // 3. Codex 650 expanded 20 at end: 19 and 20 fully in view at end (Show top 12 button at child 21) ->
+    // reveals child 21 and stays expanded so 19 and 20 remain in view
+    const codex650ExpandedAnchor = captureAttentionScrollAnchor(
+      addrs20,
+      't20',
+      { offsetY: 2954, contentHeight: 3314, viewportHeight: 360 },
+      20,
+      true,
+    );
+    expect(codex650ExpandedAnchor?.atEnd).toBe(true);
+    expect(codex650ExpandedAnchor?.expanded).toBe(true);
+    expect(resolveAttentionScrollRestore(codex650ExpandedAnchor, addrs20)).toEqual({
+      childIndex: 21,
+      expandAttention: true,
+    });
+
+    // 4. Codex 1600 expanded 20 at end: 16..20 in view, 18 inspected ->
+    // reveals child 21 (Show top 12 button after 20) and stays expanded, leaving 18 in view
+    const codex1600ExpandedAnchor = captureAttentionScrollAnchor(
+      addrs20,
+      't18',
+      { offsetY: 2507, contentHeight: 3314, viewportHeight: 807 },
+      20,
+      true,
+    );
+    expect(codex1600ExpandedAnchor?.atEnd).toBe(true);
+    expect(resolveAttentionScrollRestore(codex1600ExpandedAnchor, addrs20)).toEqual({
+      childIndex: 21,
+      expandAttention: true,
+    });
+
+    // Collapsed 20-item list at end (showing 1..12 + Show all at child 13) reveals child 13 without expanding
+    const collapsed20EndAnchor = captureAttentionScrollAnchor(
+      addrs20,
+      't12',
+      { offsetY: 1654, contentHeight: 2014, viewportHeight: 360 },
+      12,
+      false,
+    );
+    expect(collapsed20EndAnchor?.atEnd).toBe(true);
+    expect(collapsed20EndAnchor?.expanded).toBe(false);
+    expect(resolveAttentionScrollRestore(collapsed20EndAnchor, addrs20)).toEqual({
+      childIndex: 13,
+      expandAttention: false,
+    });
+
+    // 5. Codex 650 mid-list: 04 first in view, 05 inspected, NOT at end
+    // Assumed geometry: 12 requests at 160px avg + 74px intro = 1994px content, 360px viewport, offsetY = 554px
+    const codex650MidAnchor = captureAttentionScrollAnchor(
+      addrs12,
+      't05',
+      { offsetY: 554, contentHeight: 1994, viewportHeight: 360 },
+      12,
+      false,
+    );
+    expect(codex650MidAnchor).toEqual({
+      anchorAddress: 't04',
+      previousAddresses: addrs12,
+      inspectedAddress: 't05',
+      visibleSpan: 1,
+      atEnd: false,
+      expanded: false,
+    });
+    expect(resolveAttentionScrollRestore(codex650MidAnchor, addrs12)).toEqual({
+      childIndex: 5, // request t05 (index 4 -> child 5), leaving t05 in view
+      expandAttention: false,
+    });
+
+    // 6. Lower bound: when inspected request survives past anchor + visibleSpan, reveal never drops below inspected
+    const tightSpanAnchor = {
+      anchorAddress: 't04',
+      previousAddresses: addrs12,
+      inspectedAddress: 't06',
+      visibleSpan: 1,
+      atEnd: false,
+      expanded: false,
+    };
+    expect(resolveAttentionScrollRestore(tightSpanAnchor, addrs12)).toEqual({
+      childIndex: 6, // t06 (index 5 -> child 6) wins over anchor(3) + span(1) = 4
+      expandAttention: false,
+    });
+    // When inspected t06 cleared while away, lower bound does not apply -> uses anchor(3) + span(1) = 4 (child 5)
+    expect(
+      resolveAttentionScrollRestore(
+        tightSpanAnchor,
+        addrs12.filter((a) => a !== 't06'),
+      ),
+    ).toEqual({
+      childIndex: 5,
+      expandAttention: false,
+    });
+
+    // 7. Cleared anchor with a span: t04 clears -> next surviving anchor is t05 (index 3), + span 2 -> index 5 (child 6)
+    const spanAnchor = {
+      anchorAddress: 't04',
+      previousAddresses: addrs12,
+      inspectedAddress: 't05',
+      visibleSpan: 2,
+      atEnd: false,
+      expanded: false,
+    };
+    expect(
+      resolveAttentionScrollRestore(
+        spanAnchor,
+        addrs12.filter((a) => a !== 't04'),
+      ),
+    ).toEqual({
+      childIndex: 6,
+      expandAttention: false,
+    });
+
+    // 8. New arrival ahead of anchor with a span: t00 arrives at front -> t04 shifts to index 4, + span 1 -> index 5 (child 6)
+    expect(resolveAttentionScrollRestore(codex650MidAnchor, ['t00', ...addrs12])).toEqual({
+      childIndex: 6,
+      expandAttention: false,
+    });
+
+    // 9. Collapsed-at-end anchor pushed past MAX_ATTENTION_ITEMS by new arrivals auto-expands to the anchored span (not the unseen tail)
+    const newFront = ['n1', 'n2', 'n3', 'n4', 'n5'];
+    expect(resolveAttentionScrollRestore(collapsed20EndAnchor, [...newFront, ...addrs20])).toEqual({
+      childIndex: 17, // anchor t10 (idx 9+5=14) + span 2 = idx 16 -> child 17 (t12), NOT child 26
+      expandAttention: true,
+    });
+
+    // 10. Anchor below MAX_ATTENTION_ITEMS whose span reaches past MAX_ATTENTION_ITEMS auto-expands so the revealed card is mounted
+    const crossCapAnchor = {
+      anchorAddress: 't11',
+      previousAddresses: addrs20,
+      inspectedAddress: 't11',
+      visibleSpan: 3,
+      atEnd: false,
+      expanded: false,
+    };
+    expect(resolveAttentionScrollRestore(crossCapAnchor, addrs20)).toEqual({
+      childIndex: 14, // anchor idx 10 + span 3 = idx 13 -> child 14
+      expandAttention: true,
+    });
+
+    // 11. Explicit expanded = true on a 12-item list is preserved if the list grows past 12 while away
+    const expandedAt12 = captureAttentionScrollAnchor(addrs12, 't05', null, 12, true);
+    expect(expandedAt12?.expanded).toBe(true);
+    expect(resolveAttentionScrollRestore(expandedAt12, [...addrs12, 't13'])).toEqual({
+      childIndex: 5,
+      expandAttention: true,
+    });
+
+    // 12. All previous items cleared -> null (caller scrolls to 0)
+    expect(resolveAttentionScrollRestore(codex1600Anchor, ['brand-new'])).toBeNull();
+    expect(resolveAttentionScrollRestore(codex1600Anchor, [])).toBeNull();
   });
 
   test('P2: Back from an inspected Needs you request restores Needs you at the resolved anchor child index and re-expands past MAX_ATTENTION_ITEMS', () => {
@@ -1594,7 +1822,14 @@ describe('Polish P2 & P3: Needs you scroll anchor and unified list Back rule', (
       {
         type: 'zoom-body',
         bodyId: 'b-t14',
-        attentionScrollAnchor: { anchorAddress: 't14', previousAddresses: addrs15 },
+        attentionScrollAnchor: {
+          anchorAddress: 't14',
+          previousAddresses: addrs15,
+          inspectedAddress: 't14',
+          visibleSpan: 0,
+          atEnd: false,
+          expanded: true,
+        },
       },
       snap15,
       idx15,

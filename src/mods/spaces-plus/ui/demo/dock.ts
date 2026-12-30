@@ -1,7 +1,13 @@
 import { h_flex, v_flex } from 'gpui-base';
 import type { Context, NativeElement } from 'gpui-kit';
 import { div } from 'gpui-kit';
-import { formatAgeAgo, formatAgeLabel, formatCardNumber } from '../../model/format.ts';
+import {
+  formatAgeAgo,
+  formatAgeLabel,
+  formatCardNumber,
+  formatPathEnd,
+  pathCharBudget,
+} from '../../model/format.ts';
 import type { Body, ExchangeItem, SelectionTarget, WorkstationItem } from '../../model/types.ts';
 import { sectionEyebrow } from '../parts/chrome.ts';
 import type { UiTokens } from '../theme.ts';
@@ -15,6 +21,7 @@ interface SystemDemoDockProps {
   sysExchanges: readonly ExchangeItem[];
   assignedPeers: readonly Body[];
   sysWorkstations: readonly WorkstationItem[];
+  dockWidth?: number;
   expandedLists?: ReadonlySet<string> | undefined;
   selection: SelectionTarget;
   nowMs: number;
@@ -27,11 +34,14 @@ export function renderSystemDemoDock(props: SystemDemoDockProps): NativeElement 
     sysExchanges,
     assignedPeers,
     sysWorkstations,
+    dockWidth = 1100,
     expandedLists,
     selection,
     nowMs,
     handlers,
   } = props;
+  // Three equal `.flex_1()` columns separated by two 14px gaps, minus card p(8) + border(1) = 18px
+  const workstationPathBudget = pathCharBudget(Math.floor((dockWidth - 28) / 3) - 18, 11.5);
 
   const showAllExchanges = expandedLists?.has('dock-exchanges') === true;
   const showAllAssignments = expandedLists?.has('dock-assignments') === true;
@@ -211,6 +221,7 @@ export function renderSystemDemoDock(props: SystemDemoDockProps): NativeElement 
                     .border(1)
                     .border_color(sel ? t.cyan : t.hairline)
                     .cursor_pointer()
+                    .tooltip(ws.path)
                     .hover((s) => s.border_color(t.cyan).bg(t.panelDenseBg))
                     .on_click((_e, cx) => handlers.onSelectWorkstation(ws.id, cx))
                     .child(
@@ -231,9 +242,15 @@ export function renderSystemDemoDock(props: SystemDemoDockProps): NativeElement 
                         .text_size(11.5)
                         .text_color(t.textDim)
                         .truncate()
-                        .child(
-                          `${ws.path}${ws.changedFiles !== null ? ` · ${ws.changedFiles} changed` : ''}`,
-                        ),
+                        .child(formatPathEnd(ws.path, workstationPathBudget) ?? ws.path),
+                    )
+                    .when(ws.changedFiles !== null, (el) =>
+                      el.child(
+                        div()
+                          .text_size(11)
+                          .text_color(t.textDim)
+                          .child(`${ws.changedFiles} changed`),
+                      ),
                     );
                 }),
                 ...(hiddenWorkstations > 0 ||

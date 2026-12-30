@@ -10,8 +10,11 @@ import {
   formatCardNumber,
   formatClock,
   formatModel,
+  formatPathEnd,
   formatReportedRequest,
+  formatRequestDirectory,
   formatRoleHeading,
+  pathCharBudget,
   summarizeBodyMeasurements,
 } from '../../model/format.ts';
 import { actionTooltip } from '../../model/mode.ts';
@@ -52,6 +55,8 @@ export function renderBodyInspector(props: InspectorProps, planet: Body): Native
       : `Last action: ${planet.lastAction ?? ''}`;
 
   const measurements = summarizeBodyMeasurements(planet);
+  const requestDir = formatRequestDirectory(planet.cwd);
+  const shortDir = formatPathEnd(planet.cwd, pathCharBudget(251, 12));
 
   const body: NativeElement[] = [
     // Status & Now first so live status and current task stay immediately prominent
@@ -132,6 +137,17 @@ export function renderBodyInspector(props: InspectorProps, planet: Body): Native
                   .text_color(req.known ? t.text : t.textMuted)
                   .child(req.text);
               })(),
+            )
+            .when(requestDir !== null, (dirEl) =>
+              dirEl.child(
+                div()
+                  .id(`body-req-dir-${planet.id}`)
+                  .text_size(11.5)
+                  .text_color(t.textDim)
+                  .truncate()
+                  .tooltip(planet.cwd ?? '')
+                  .child(requestDir ?? ''),
+              ),
             ),
         ),
       )
@@ -167,7 +183,14 @@ export function renderBodyInspector(props: InspectorProps, planet: Body): Native
       .when(planet.ownSpaceName !== null, (el) =>
         el.child(kvRow(t, 'Own space', planet.ownSpaceName ?? '')),
       )
-      .when(planet.cwd !== null, (el) => el.child(kvRow(t, 'Directory', planet.cwd ?? ''))),
+      .when(shortDir !== null, (el) =>
+        el.child(
+          kvRow(t, 'Directory', shortDir ?? '', false, {
+            id: `insp-body-dir-${planet.id}`,
+            tooltip: planet.cwd ?? '',
+          }),
+        ),
+      ),
   ];
 
   if (measurements.hasAnyResource) {
@@ -335,10 +358,14 @@ export function renderBodyInspector(props: InspectorProps, planet: Body): Native
                     .when(proc.cwd !== null && proc.cwd.length > 0, (cwdEl) =>
                       cwdEl.child(
                         div()
+                          .id(`insp-proc-cwd-${proc.address}`)
                           .text_size(11.5)
                           .text_color(t.textMuted)
                           .truncate()
-                          .child(proc.cwd ?? ''),
+                          .tooltip(proc.cwd ?? '')
+                          .child(
+                            formatPathEnd(proc.cwd, pathCharBudget(309, 11.5)) ?? proc.cwd ?? '',
+                          ),
                       ),
                     ),
                 ),

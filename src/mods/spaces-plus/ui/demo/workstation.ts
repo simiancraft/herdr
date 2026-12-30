@@ -1,7 +1,7 @@
 import { h_flex, v_flex } from 'gpui-base';
 import type { NativeElement } from 'gpui-kit';
 import { div } from 'gpui-kit';
-import { bodyLabel } from '../../model/format.ts';
+import { bodyLabel, formatPathEnd, pathCharBudget } from '../../model/format.ts';
 import { isHostOffline } from '../../model/select.ts';
 import type { Body, WorkstationItem } from '../../model/types.ts';
 import type { InspectorProps } from '../inspector/layout.ts';
@@ -26,7 +26,12 @@ export function renderWorkstationInspector(
       .gap(6)
       .child(kvRow(t, 'Machine', ws.machineName))
       .child(kvRow(t, 'Repository', ws.repository))
-      .child(kvRow(t, 'Path', ws.path))
+      .child(
+        kvRow(t, 'Path', formatPathEnd(ws.path, pathCharBudget(284, 12)) ?? ws.path, false, {
+          id: `insp-ws-path-${ws.id}`,
+          tooltip: ws.path,
+        }),
+      )
       .child(kvRow(t, 'Branch', ws.branch ?? 'detached', ws.branch === null))
       .child(kvRow(t, 'Revision', ws.revision ?? 'Unknown', ws.revision === null))
       .child(

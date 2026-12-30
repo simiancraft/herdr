@@ -15,6 +15,8 @@ import {
   formatCardNumber,
   formatCardPullRequest,
   formatCardRepository,
+  formatPathEnd,
+  pathCharBudget,
   summarizeCardExecutionFields,
 } from '../../model/format.ts';
 import { actionTooltip } from '../../model/mode.ts';
@@ -108,7 +110,20 @@ export function renderCardInspector(
       .child(kvRow(t, 'Pull request', prField.text, prField.muted))
       .when(execFields.seat !== null, (el) => el.child(kvRow(t, 'Seat', execFields.seat ?? '')))
       .when(execFields.worktree !== null, (el) =>
-        el.child(kvRow(t, 'Worktree', execFields.worktree ?? '')),
+        el.child(
+          kvRow(
+            t,
+            'Worktree',
+            formatPathEnd(execFields.worktree, pathCharBudget(251, 12)) ??
+              execFields.worktree ??
+              '',
+            false,
+            {
+              id: `insp-card-worktree-${card.id}`,
+              tooltip: execFields.worktree ?? '',
+            },
+          ),
+        ),
       )
       .when(execFields.unavailableLine !== null, (el) =>
         el.child(

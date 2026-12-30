@@ -1321,6 +1321,56 @@ function messageLine(message, fallback) {
   const trimmed = message.trim();
   return trimmed.length > 0 ? trimmed : fallback;
 }
+function formatPathBasename(path) {
+  if (path === null || path === void 0) return null;
+  const trimmed = path.trim();
+  if (trimmed.length === 0) return null;
+  const segments = trimmed.split(/[\\/]+/).filter((part) => part.length > 0);
+  if (segments.length === 0) {
+    return trimmed[0] === "\\" ? "\\" : "/";
+  }
+  return segments[segments.length - 1] ?? null;
+}
+function pathCharBudget(availablePx, fontSizePx = 12) {
+  if (!(Number.isFinite(availablePx) && Number.isFinite(fontSizePx)) || fontSizePx <= 0) {
+    return 12;
+  }
+  const safeCharPx = fontSizePx * 0.7;
+  return Math.max(8, Math.floor(Math.max(0, availablePx) / safeCharPx));
+}
+function formatPathEnd(path, maxChars = 32) {
+  if (path === null || path === void 0) return null;
+  const trimmed = path.trim();
+  if (trimmed.length === 0) return null;
+  const limit = Math.max(4, Math.floor(maxChars));
+  if (trimmed.length <= limit) return trimmed;
+  const sep = trimmed.includes("\\") && !trimmed.includes("/") ? "\\" : "/";
+  const segments = trimmed.split(/[\\/]+/).filter((part) => part.length > 0);
+  if (segments.length === 0) {
+    return trimmed.slice(-limit);
+  }
+  const last = segments[segments.length - 1] ?? "";
+  const prefix = `…${sep}`;
+  if (prefix.length + last.length > limit) {
+    return `…${last.slice(-(limit - 1))}`;
+  }
+  const kept = [last];
+  let currentLen = prefix.length + last.length;
+  for (let i = segments.length - 2; i >= 0; i -= 1) {
+    const seg = segments[i];
+    if (seg === void 0) continue;
+    const nextLen = currentLen + 1 + seg.length;
+    if (nextLen > limit) break;
+    kept.unshift(seg);
+    currentLen = nextLen;
+  }
+  return `${prefix}${kept.join(sep)}`;
+}
+function formatRequestDirectory(path, maxChars = pathCharBudget(296, 11.5)) {
+  const base = formatPathBasename(path);
+  if (base === null) return null;
+  return formatPathEnd(base, maxChars);
+}
 function formatReportedRequest(request, fallback = "No message reported") {
   if (request !== null) {
     const trimmed = request.trim();
@@ -7469,7 +7519,7 @@ function pushHistory(state, laneScrollAnchorOverride, inspectorScrollIndexOverri
   }
   return next;
 }
-function captureAttentionScrollAnchor(addresses, clickedAddress, scroll, visibleCount) {
+function captureAttentionScrollAnchor(addresses, clickedAddress, scroll, visibleCount, expanded = false) {
   if (addresses.length === 0) return null;
   const renderedCount = Math.min(
     addresses.length,
@@ -7477,7 +7527,11 @@ function captureAttentionScrollAnchor(addresses, clickedAddress, scroll, visible
   );
   const clickedIdx = clickedAddress !== null ? addresses.indexOf(clickedAddress) : -1;
   let anchorIdx = Math.max(clickedIdx, 0);
+  let visibleSpan = 0;
+  let atEnd = false;
   if (scroll !== null && scroll.contentHeight > 0 && Number.isFinite(scroll.offsetY)) {
+    const hasViewport = Number.isFinite(scroll.viewportHeight) && scroll.viewportHeight > 0;
+    atEnd = hasViewport && scroll.offsetY + scroll.viewportHeight >= scroll.contentHeight - 1;
     const listHeight = Math.max(1, scroll.contentHeight - ATTENTION_INTRO_OVERHEAD_PX);
     const avgCardHeight = listHeight / renderedCount;
     const scrolledPastIntro = Math.max(0, scroll.offsetY - ATTENTION_INTRO_OVERHEAD_PX);
@@ -7486,12 +7540,28 @@ function captureAttentionScrollAnchor(addresses, clickedAddress, scroll, visible
       Math.max(0, Math.floor((scrolledPastIntro + avgCardHeight * 0.25) / avgCardHeight))
     );
     anchorIdx = clickedIdx >= 0 ? Math.min(estimatedFirst, clickedIdx) : estimatedFirst;
+    if (hasViewport) {
+      const bottomPastIntro = Math.max(
+        0,
+        scroll.offsetY + scroll.viewportHeight - ATTENTION_INTRO_OVERHEAD_PX
+      );
+      const estimatedLastFull = Math.min(
+        renderedCount - 1,
+        Math.max(anchorIdx, Math.floor(bottomPastIntro / avgCardHeight) - 1)
+      );
+      const effectiveLast = clickedIdx >= 0 ? Math.max(estimatedLastFull, clickedIdx) : estimatedLastFull;
+      visibleSpan = Math.max(0, effectiveLast - anchorIdx);
+    }
   }
   const anchorAddress = addresses[anchorIdx];
   if (anchorAddress === void 0) return null;
   return {
     anchorAddress,
-    previousAddresses: [...addresses]
+    previousAddresses: [...addresses],
+    inspectedAddress: clickedAddress,
+    visibleSpan,
+    atEnd,
+    expanded: expanded || renderedCount > MAX_ATTENTION_ITEMS
   };
 }
 function resolveAttentionAnchorIndex(anchor, currentAddresses) {
@@ -7523,6 +7593,30 @@ function resolveAttentionAnchorIndex(anchor, currentAddresses) {
 }
 function attentionCardChildIndex(itemIndex) {
   return itemIndex <= 0 ? 0 : itemIndex + 1;
+}
+function resolveAttentionScrollRestore(anchor, currentAddresses) {
+  if (anchor === null || currentAddresses.length === 0) return null;
+  const anchorIdx = resolveAttentionAnchorIndex(anchor, currentAddresses);
+  if (anchorIdx === null) return null;
+  const inspectedIdx = anchor.inspectedAddress !== null ? currentAddresses.indexOf(anchor.inspectedAddress) : -1;
+  const maxItemIdx = currentAddresses.length - 1;
+  let revealItemIdx = Math.min(maxItemIdx, anchorIdx + Math.max(0, anchor.visibleSpan));
+  if (inspectedIdx >= 0 && revealItemIdx < inspectedIdx) {
+    revealItemIdx = inspectedIdx;
+  }
+  const hasToggle = currentAddresses.length > MAX_ATTENTION_ITEMS;
+  const expandAttention = hasToggle && (anchor.expanded || anchorIdx >= MAX_ATTENTION_ITEMS || revealItemIdx >= MAX_ATTENTION_ITEMS);
+  const visibleCount = expandAttention ? currentAddresses.length : Math.min(currentAddresses.length, MAX_ATTENTION_ITEMS);
+  if (anchor.atEnd && (anchor.expanded || !expandAttention)) {
+    return {
+      childIndex: hasToggle ? visibleCount + 1 : visibleCount,
+      expandAttention
+    };
+  }
+  return {
+    childIndex: attentionCardChildIndex(revealItemIdx),
+    expandAttention
+  };
 }
 function isListInspectorOpen(state) {
   if (state.camera.tab === "agents" && state.selection.kind === "body") return true;
@@ -7794,12 +7888,12 @@ function reduceNav(state, action, snapshot, index) {
       let inspectorScrollIndex = prev.inspectorScrollIndex;
       let expandedLists = [];
       if (prev.selection.kind === "attention" && prev.attentionScrollAnchor !== null) {
-        const resolvedIdx = resolveAttentionAnchorIndex(
+        const restore = resolveAttentionScrollRestore(
           prev.attentionScrollAnchor,
           snapshot.attentionQueue.map((item) => item.address)
         );
-        inspectorScrollIndex = resolvedIdx !== null ? attentionCardChildIndex(resolvedIdx) : 0;
-        if (resolvedIdx !== null && resolvedIdx >= MAX_ATTENTION_ITEMS) {
+        inspectorScrollIndex = restore !== null ? restore.childIndex : 0;
+        if (restore?.expandAttention) {
           expandedLists = ["attention"];
         }
       }
@@ -7898,10 +7992,14 @@ function reduceNav(state, action, snapshot, index) {
       const body = index.bodyById.get(action.bodyId);
       const systemId = body?.systemId ?? currentSystemId(state.camera);
       const machineId = (systemId !== null ? index.systemById.get(systemId)?.machineId : void 0) ?? body?.machineId ?? currentMachineId(state.camera);
+      const attentionExpanded = state.expandedLists.includes("attention");
+      const attentionVisibleCount = attentionExpanded ? snapshot.attentionQueue.length : Math.min(snapshot.attentionQueue.length, MAX_ATTENTION_ITEMS);
       const attentionAnchor = state.selection.kind === "attention" ? action.attentionScrollAnchor ?? captureAttentionScrollAnchor(
         snapshot.attentionQueue.map((item) => item.address),
         snapshot.attentionQueue.find((item) => item.bodyId === action.bodyId)?.address ?? null,
-        null
+        null,
+        attentionVisibleCount,
+        attentionExpanded
       ) : null;
       return {
         ...state,
@@ -9791,7 +9889,12 @@ function renderWorkstationInspector(props2, ws) {
   }
   const conflictsLabel = ws.hasConflicts === null ? "Unknown" : ws.hasConflicts ? "Yes" : "None";
   const body = [
-    v_flex12().gap(6).child(kvRow(t, "Machine", ws.machineName)).child(kvRow(t, "Repository", ws.repository)).child(kvRow(t, "Path", ws.path)).child(kvRow(t, "Branch", ws.branch ?? "detached", ws.branch === null)).child(kvRow(t, "Revision", ws.revision ?? "Unknown", ws.revision === null)).child(
+    v_flex12().gap(6).child(kvRow(t, "Machine", ws.machineName)).child(kvRow(t, "Repository", ws.repository)).child(
+      kvRow(t, "Path", formatPathEnd(ws.path, pathCharBudget(284, 12)) ?? ws.path, false, {
+        id: `insp-ws-path-${ws.id}`,
+        tooltip: ws.path
+      })
+    ).child(kvRow(t, "Branch", ws.branch ?? "detached", ws.branch === null)).child(kvRow(t, "Revision", ws.revision ?? "Unknown", ws.revision === null)).child(
       kvRow(
         t,
         "Changed files",
@@ -9841,6 +9944,7 @@ function renderAttentionInspector(props2, items) {
       const planet = index.bodyById.get(item.bodyId);
       const assist = props2.attentionAssistFor(planet !== void 0);
       const offline = isAttentionItemHostOffline(item, index);
+      const requestDir = formatRequestDirectory(planet?.cwd ?? null);
       return v_flex13().id(`needs-item-${item.id}`).p(11).gap(7).bg(t.cardBg).border_l(2).border_color(t.blocked).child(
         h_flex15().justify_between().items_center().gap(8).child(
           h_flex15().items_center().gap(6).min_w(0).child(
@@ -9868,6 +9972,11 @@ function renderAttentionInspector(props2, items) {
           const req = formatReportedRequest(item.requestSummary);
           return div14().text_size(13.5).text_color(req.known ? t.text : t.textMuted).child(req.text);
         })()
+      ).when(
+        requestDir !== null,
+        (el) => el.child(
+          div14().id(`needs-dir-${item.id}`).text_size(11.5).text_color(t.textDim).truncate().tooltip(planet?.cwd ?? "").child(requestDir ?? "")
+        )
       ).when(
         item.lastExchange !== null,
         (el) => el.child(
@@ -9931,6 +10040,8 @@ function renderBodyInspector(props2, planet) {
   const lastActionAgo = formatAgeAgo(planet.lastActionAtMs, nowMs);
   const lastActionLabel = lastActionAgo !== null ? `Last action (${lastActionAgo}): ${planet.lastAction ?? ""}` : `Last action: ${planet.lastAction ?? ""}`;
   const measurements = summarizeBodyMeasurements(planet);
+  const requestDir = formatRequestDirectory(planet.cwd);
+  const shortDir = formatPathEnd(planet.cwd, pathCharBudget(251, 12));
   const body = [
     // Status & Now first so live status and current task stay immediately prominent
     v_flex14().gap(8).child(
@@ -9965,6 +10076,11 @@ function renderBodyInspector(props2, planet) {
             const req = formatReportedRequest(planet.blockedRequest);
             return div15().text_size(14).text_color(req.known ? t.text : t.textMuted).child(req.text);
           })()
+        ).when(
+          requestDir !== null,
+          (dirEl) => dirEl.child(
+            div15().id(`body-req-dir-${planet.id}`).text_size(11.5).text_color(t.textDim).truncate().tooltip(planet.cwd ?? "").child(requestDir ?? "")
+          )
         )
       )
     ).when(
@@ -9992,7 +10108,15 @@ function renderBodyInspector(props2, planet) {
     ).when(
       planet.ownSpaceName !== null,
       (el) => el.child(kvRow(t, "Own space", planet.ownSpaceName ?? ""))
-    ).when(planet.cwd !== null, (el) => el.child(kvRow(t, "Directory", planet.cwd ?? "")))
+    ).when(
+      shortDir !== null,
+      (el) => el.child(
+        kvRow(t, "Directory", shortDir ?? "", false, {
+          id: `insp-body-dir-${planet.id}`,
+          tooltip: planet.cwd ?? ""
+        })
+      )
+    )
   ];
   if (measurements.hasAnyResource) {
     body.push(
@@ -10082,7 +10206,9 @@ function renderBodyInspector(props2, planet) {
               ).when(
                 proc.cwd !== null && proc.cwd.length > 0,
                 (cwdEl) => cwdEl.child(
-                  div15().text_size(11.5).text_color(t.textMuted).truncate().child(proc.cwd ?? "")
+                  div15().id(`insp-proc-cwd-${proc.address}`).text_size(11.5).text_color(t.textMuted).truncate().tooltip(proc.cwd ?? "").child(
+                    formatPathEnd(proc.cwd, pathCharBudget(309, 11.5)) ?? proc.cwd ?? ""
+                  )
                 )
               )
             )
@@ -10231,7 +10357,18 @@ function renderCardInspector(props2, factory, factoryIndex, card, fromStation) {
   pushSection(
     v_flex15().gap(7).child(div16().text_size(15).font_semibold().text_color(t.text).child(card.title)).child(kvRow(t, "Station", stationLabel, card.stationId === null)).child(kvRow(t, "Tracker state", TRACKER_STATE_LABEL[card.trackerState])).child(kvRow(t, "Kind", kindValue, card.kind === "unknown")).child(kvRow(t, "Placed", placedAgo ?? "Unknown", placedAgo === null)).child(kvRow(t, "Pull request", prField.text, prField.muted)).when(execFields.seat !== null, (el) => el.child(kvRow(t, "Seat", execFields.seat ?? ""))).when(
       execFields.worktree !== null,
-      (el) => el.child(kvRow(t, "Worktree", execFields.worktree ?? ""))
+      (el) => el.child(
+        kvRow(
+          t,
+          "Worktree",
+          formatPathEnd(execFields.worktree, pathCharBudget(251, 12)) ?? execFields.worktree ?? "",
+          false,
+          {
+            id: `insp-card-worktree-${card.id}`,
+            tooltip: execFields.worktree ?? ""
+          }
+        )
+      )
     ).when(
       execFields.unavailableLine !== null,
       (el) => el.child(
@@ -10741,7 +10878,15 @@ function renderSystemInspector(props2, sys) {
   if (sys.branch === null) absentMeta.push("branch");
   const unavailableLine = formatUnavailableLine(absentMeta);
   const body = [
-    v_flex20().gap(6).child(kvRow(t, "Machine", sys.machineName)).when(sys.folder !== null, (el) => el.child(kvRow(t, "Folder", sys.folder ?? ""))).when(sys.branch !== null, (el) => el.child(kvRow(t, "Branch", sys.branch ?? ""))).child(kvRow(t, "Moons", String(sys.moonCount))).when(
+    v_flex20().gap(6).child(kvRow(t, "Machine", sys.machineName)).when(sys.folder !== null, (el) => {
+      const shortFolder = formatPathEnd(sys.folder, pathCharBudget(271, 12));
+      return shortFolder !== null ? el.child(
+        kvRow(t, "Folder", shortFolder, false, {
+          id: `insp-sys-folder-${sys.id}`,
+          tooltip: sys.folder ?? ""
+        })
+      ) : el;
+    }).when(sys.branch !== null, (el) => el.child(kvRow(t, "Branch", sys.branch ?? ""))).child(kvRow(t, "Moons", String(sys.moonCount))).when(
       unavailableLine !== null,
       (el) => el.child(
         div21().text_size(11.5).text_color(t.textDim).child(unavailableLine ?? "")
@@ -11502,7 +11647,15 @@ function renderSystemSummaryCard(props2, sys) {
   return v_flex23().id(`system-card-${sys.id}`).w(264).flex_none().p(10).gap(6).border(1).border_color(selected ? t.cyan : t.hairline).bg(selected ? t.cyanFill : t.scrimCard).cursor_pointer().when(scan === "attention" && !sys.attentionCount, (el) => el.opacity(0.48)).hover((s) => s.border_color(t.cyan).bg(t.scrimCardHover)).on_click((e, cx) => {
     handlers.onClickSystem(sys.id, e.click_count, cx);
   }).child(div25().text_size(17).text_color(t.text).truncate().child(sys.name)).child(
-    div25().text_size(12).text_color(t.textMuted).truncate().child(sys.branch ?? sys.folder ?? sys.machineName)
+    (() => {
+      const folderBudget = pathCharBudget(242, 12);
+      const subline = sys.branch ?? (sys.folder !== null ? formatPathEnd(sys.folder, folderBudget) ?? sys.folder : sys.machineName);
+      const folderTooltip = sys.branch === null && sys.folder !== null ? sys.folder : null;
+      return div25().when(
+        folderTooltip !== null,
+        (el) => el.id(`sys-folder-sub-${sys.id}`).tooltip(folderTooltip ?? "")
+      ).text_size(12).text_color(t.textMuted).truncate().child(subline);
+    })()
   ).child(
     h_flex24().items_center().gap(8).child(
       div25().relative().size(118).flex_none().child(image(ART.system).size(118)).child(
@@ -11717,11 +11870,13 @@ function renderSystemDemoDock(props2) {
     sysExchanges,
     assignedPeers,
     sysWorkstations,
+    dockWidth = 1100,
     expandedLists,
     selection,
     nowMs,
     handlers
   } = props2;
+  const workstationPathBudget = pathCharBudget(Math.floor((dockWidth - 28) / 3) - 18, 11.5);
   const showAllExchanges = expandedLists?.has("dock-exchanges") === true;
   const showAllAssignments = expandedLists?.has("dock-assignments") === true;
   const showAllWorkstations = expandedLists?.has("dock-workstations") === true;
@@ -11791,15 +11946,18 @@ function renderSystemDemoDock(props2) {
       sysWorkstations.length > 0 ? [
         ...visibleWorkstations.map((ws) => {
           const sel = selection.kind === "workstation" && selection.workstationId === ws.id;
-          return v_flex25().id(`dock-ws-${ws.id}`).p(8).gap(3).bg(t.panelBg).border(1).border_color(sel ? t.cyan : t.hairline).cursor_pointer().hover((s) => s.border_color(t.cyan).bg(t.panelDenseBg)).on_click((_e, cx) => handlers.onSelectWorkstation(ws.id, cx)).child(
+          return v_flex25().id(`dock-ws-${ws.id}`).p(8).gap(3).bg(t.panelBg).border(1).border_color(sel ? t.cyan : t.hairline).cursor_pointer().tooltip(ws.path).hover((s) => s.border_color(t.cyan).bg(t.panelDenseBg)).on_click((_e, cx) => handlers.onSelectWorkstation(ws.id, cx)).child(
             h_flex27().justify_between().text_size(11.5).child(
               div28().font_semibold().text_color(t.text).truncate().child(ws.repository)
             ).child(
               div28().text_color(t.cyanMuted).child(ws.branch ?? "")
             )
           ).child(
-            div28().text_size(11.5).text_color(t.textDim).truncate().child(
-              `${ws.path}${ws.changedFiles !== null ? ` · ${ws.changedFiles} changed` : ""}`
+            div28().text_size(11.5).text_color(t.textDim).truncate().child(formatPathEnd(ws.path, workstationPathBudget) ?? ws.path)
+          ).when(
+            ws.changedFiles !== null,
+            (el) => el.child(
+              div28().text_size(11).text_color(t.textDim).child(`${ws.changedFiles} changed`)
             )
           );
         }),
@@ -11979,11 +12137,12 @@ function renderSystemScale(props2) {
       )
     )
   ).child(hairlineH(t)).child(
-    props2.preferDirectoriesWhenEmpty && !sysExchanges.length && !assignedPeers.length && !sysWorkstations.length ? renderDirectories(t, visiblePeers, handlers) : renderSystemDemoDock({
+    props2.preferDirectoriesWhenEmpty && !sysExchanges.length && !assignedPeers.length && !sysWorkstations.length ? renderDirectories(t, visiblePeers, Math.max(0, width - gridLayout.padX * 2), handlers) : renderSystemDemoDock({
       t,
       sysExchanges,
       assignedPeers,
       sysWorkstations,
+      dockWidth: Math.max(0, width - gridLayout.padX * 2),
       expandedLists: props2.expandedLists,
       selection,
       nowMs,
@@ -11991,8 +12150,11 @@ function renderSystemScale(props2) {
     })
   );
 }
-function renderDirectories(t, peers, handlers) {
+function renderDirectories(t, peers, innerWidth, handlers) {
   const located = peers.filter((p) => p.cwd || p.branch);
+  const maxCols = Math.max(1, Math.floor((innerWidth + 8) / (244 + 8)));
+  const cardPx = Math.floor((innerWidth - (maxCols - 1) * 8) / maxCols);
+  const dirPathBudget = pathCharBudget(cardPx - 22, 13);
   return v_flex26().w_full().gap(7).child(sectionEyebrow(t, "Working directories", String(located.length))).when(
     !located.length,
     (el) => el.child(div29().text_size(12).text_color(t.textDim).child("No directory reported"))
@@ -12000,8 +12162,7 @@ function renderDirectories(t, peers, handlers) {
     h_flex28().w_full().flex_wrap().gap(8).children(
       located.map((p) => {
         const path = p.cwd ?? "";
-        const parts = path.split(/[\\/]/).filter(Boolean);
-        const short = parts.length > 2 ? `…/${parts.slice(-2).join("/")}` : path;
+        const short = formatPathEnd(p.cwd, dirPathBudget) ?? "";
         return v_flex26().id(`directory-${p.id}`).min_w(0).w(244).flex_grow(1).gap(4).px(10).py(8).bg(t.panelBg).border(1).border_color(t.hairline).cursor_pointer().hover((st) => st.bg(t.hoverBg).border_color(t.cyan)).tooltip([path, p.branch].filter(Boolean).join(" · ")).on_click((_e, cx) => handlers.onSelectPlanet(p.id, cx)).child(
           div29().text_size(12).text_color(t.cyanMuted).truncate().child([p.address, p.branch].filter(Boolean).join(" · "))
         ).child(
@@ -12324,7 +12485,8 @@ var SpacesPlus = class extends View {
         const { snapshot } = this.currentData();
         const addresses = snapshot.attentionQueue.map((item) => item.address);
         const clickedAddress = snapshot.attentionQueue.find((item) => item.bodyId === bodyId)?.address ?? null;
-        const visibleCount = this.nav.expandedLists.includes("attention") ? addresses.length : Math.min(addresses.length, MAX_ATTENTION_ITEMS);
+        const expanded = this.nav.expandedLists.includes("attention");
+        const visibleCount = expanded ? addresses.length : Math.min(addresses.length, MAX_ATTENTION_ITEMS);
         const handle = this.inspectorScrollHandle;
         const scroll = handle !== null ? {
           offsetY: handle.offset().y,
@@ -12335,7 +12497,8 @@ var SpacesPlus = class extends View {
           addresses,
           clickedAddress,
           scroll,
-          visibleCount
+          visibleCount,
+          expanded
         );
         this.dispatch({ type: "zoom-body", bodyId, attentionScrollAnchor }, cx);
         return;

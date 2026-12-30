@@ -782,4 +782,177 @@ describe('Inspector and Factory views call-site pins (Review 9 step 6)', () => {
     expect(row).not.toBeNull();
     expect(collectText(row as RecordedNode)).toContain('Last known');
   });
+
+  test('Polish P1: requests show final directory component when path reported (none when absent), and Directory keeps the end with a full-path tooltip', () => {
+    const pathAlpha = '/home/me/workspace/organization/service-alpha';
+    const pathBeta = '/home/me/workspace/organization/service-beta';
+    const pathLongSingle = '/work/review-project-shared-infrastructure-2026-maintenance-branch-042';
+    const rawRequest = 'Trust this folder? **Keep** `src/**/a.ts`';
+
+    const input: LiveInput = {
+      machines: [{ name: null, layout: 'ready' }],
+      spaces: [
+        makeSpace({
+          id: 'sp-1',
+          name: 'Alpha',
+          folder: pathAlpha,
+          machine: null,
+          active: true,
+        }),
+      ],
+      agents: [],
+      panes: [],
+      terminals: [
+        makeTerminal({
+          address: 't1',
+          name: 'AgentA',
+          cwd: pathAlpha,
+          status: 'blocked',
+          blockedKind: 'permission',
+          statusMessage: rawRequest,
+          spaceLabel: 'sp-1',
+        }),
+        makeTerminal({
+          address: 't2',
+          name: 'AgentB',
+          cwd: pathBeta,
+          status: 'blocked',
+          blockedKind: 'permission',
+          statusMessage: rawRequest,
+          spaceLabel: 'sp-1',
+        }),
+        makeTerminal({
+          address: 't3',
+          name: 'AgentNoPath',
+          cwd: null,
+          status: 'blocked',
+          blockedKind: 'permission',
+          statusMessage: rawRequest,
+          spaceLabel: 'sp-1',
+        }),
+        makeTerminal({
+          address: 't4',
+          name: 'AgentLongDir',
+          cwd: pathLongSingle,
+          status: 'blocked',
+          blockedKind: 'permission',
+          statusMessage: rawRequest,
+          spaceLabel: 'sp-1',
+        }),
+      ],
+    };
+    const snap = buildLiveSnapshot(input, NOW);
+    const props = makeInspectorProps(snap);
+
+    // 1. Needs you inspector: final directory component under each verbatim request, tooltip with full path,
+    // NO line when cwd is null, and long single component keeps its distinguishing end
+    const needsRoot = renderAttentionInspector(props, snap.attentionQueue);
+    const dirA = findById(needsRoot, 'needs-dir-att:planet:t1');
+    const dirB = findById(needsRoot, 'needs-dir-att:planet:t2');
+    const dirNone = findById(needsRoot, 'needs-dir-att:planet:t3');
+    const dirLong = findById(needsRoot, 'needs-dir-att:planet:t4');
+    expect(dirA).not.toBeNull();
+    expect(dirB).not.toBeNull();
+    expect(dirNone).toBeNull();
+    expect(dirLong).not.toBeNull();
+    expect(collectText(dirA as RecordedNode)).toEqual(['service-alpha']);
+    expect(dirA?.tooltipText).toBe(pathAlpha);
+    expect(collectText(dirB as RecordedNode)).toEqual(['service-beta']);
+    expect(dirB?.tooltipText).toBe(pathBeta);
+    expect(collectText(dirLong as RecordedNode)).toEqual(['…ructure-2026-maintenance-branch-042']);
+    expect(dirLong?.tooltipText).toBe(pathLongSingle);
+    expect(collectText(needsRoot)).toContain(rawRequest);
+
+    // 2. Body inspector: final component under verbatim request, Directory keeps end with full-path tooltip;
+    // no-path body omits both; long single component keeps its end under the request too
+    const bodyA = snap.bodies.find((b) => b.address === 't1');
+    const bodyNoPath = snap.bodies.find((b) => b.address === 't3');
+    const bodyLong = snap.bodies.find((b) => b.address === 't4');
+    expect(bodyA).toBeDefined();
+    expect(bodyNoPath).toBeDefined();
+    expect(bodyLong).toBeDefined();
+    if (!(bodyA && bodyNoPath && bodyLong)) return;
+
+    const bodyLongRoot = renderBodyInspector(props, bodyLong);
+    const bodyLongReqDir = findById(bodyLongRoot, `body-req-dir-${bodyLong.id}`);
+    expect(bodyLongReqDir).not.toBeNull();
+    expect(collectText(bodyLongReqDir as RecordedNode)).toEqual([
+      '…ructure-2026-maintenance-branch-042',
+    ]);
+    expect(bodyLongReqDir?.tooltipText).toBe(pathLongSingle);
+
+    const bodyAWithProc: Body = {
+      ...bodyA,
+      processes: [
+        {
+          address: 't9',
+          label: 'dev-server',
+          cwd: '/home/me/workspace/organization/very-deep/service-alpha',
+        },
+      ],
+    };
+    const bodyARoot = renderBodyInspector(props, bodyAWithProc);
+    const bodyReqDir = findById(bodyARoot, `body-req-dir-${bodyA.id}`);
+    expect(bodyReqDir).not.toBeNull();
+    expect(collectText(bodyReqDir as RecordedNode)).toEqual(['service-alpha']);
+    expect(bodyReqDir?.tooltipText).toBe(pathAlpha);
+    expect(collectText(bodyARoot)).toContain(rawRequest);
+
+    const dirRow = findById(bodyARoot, `insp-body-dir-${bodyA.id}`);
+    expect(dirRow).not.toBeNull();
+    expect(collectText(dirRow as RecordedNode)).toContain('…/organization/service-alpha');
+    expect(dirRow?.tooltipText).toBe(pathAlpha);
+
+    const procCwd = findById(bodyARoot, 'insp-proc-cwd-t9');
+    expect(procCwd).not.toBeNull();
+    expect(collectText(procCwd as RecordedNode)).toEqual([
+      '…/organization/very-deep/service-alpha',
+    ]);
+    expect(procCwd?.tooltipText).toBe('/home/me/workspace/organization/very-deep/service-alpha');
+
+    const noPathRoot = renderBodyInspector(props, bodyNoPath);
+    expect(findById(noPathRoot, `body-req-dir-${bodyNoPath.id}`)).toBeNull();
+    expect(findById(noPathRoot, `insp-body-dir-${bodyNoPath.id}`)).toBeNull();
+
+    // 3. System inspector Folder row keeps end and has full-path tooltip
+    const sys = snap.systems.find((s) => s.id === 'sys:sp-1');
+    expect(sys).toBeDefined();
+    if (!sys) return;
+    const sysRoot = renderSystemInspector(props, sys);
+    const folderRow = findById(sysRoot, 'insp-sys-folder-sys:sp-1');
+    expect(folderRow).not.toBeNull();
+    expect(collectText(folderRow as RecordedNode)).toContain('…/organization/service-alpha');
+    expect(folderRow?.tooltipText).toBe(pathAlpha);
+
+    // 4. Card Worktree and Workstation Path rows keep end with full-path tooltip
+    const wtCard = makeCard({ id: 'c-wt', title: 'Worktree card', worktreePath: pathBeta });
+    const fac = makeFactory([wtCard]);
+    const facProps = makeInspectorProps({ ...snap, factories: [fac] });
+    const fIdx = facProps.index.factoryIndexById.get(fac.id);
+    expect(fIdx).toBeDefined();
+    if (!fIdx) return;
+    const cardRoot = renderCardInspector(facProps, fac, fIdx, wtCard, null);
+    const wtRow = findById(cardRoot, 'insp-card-worktree-c-wt');
+    expect(wtRow).not.toBeNull();
+    expect(collectText(wtRow as RecordedNode)).toContain('…/organization/service-beta');
+    expect(wtRow?.tooltipText).toBe(pathBeta);
+
+    const ws: WorkstationItem = {
+      id: 'ws-p1',
+      machineName: 'This computer',
+      repository: 'example-org/example-repo',
+      path: pathAlpha,
+      branch: 'main',
+      revision: 'abc1234',
+      changedFiles: 0,
+      hasConflicts: false,
+      activeProcesses: [],
+      bodyIds: [],
+    };
+    const wsRoot = renderWorkstationInspector(props, ws);
+    const wsPathRow = findById(wsRoot, 'insp-ws-path-ws-p1');
+    expect(wsPathRow).not.toBeNull();
+    expect(collectText(wsPathRow as RecordedNode)).toContain('…/organization/service-alpha');
+    expect(wsPathRow?.tooltipText).toBe(pathAlpha);
+  });
 });

@@ -10,7 +10,6 @@ import { activeFactory } from '../select.ts';
 import type { SpacesPlusSnapshot } from '../types.ts';
 import type { Camera, NavAction, NavState } from './state.ts';
 import {
-  attentionCardChildIndex,
   captureAttentionScrollAnchor,
   cloneCollapsedPhases,
   currentFactoryId,
@@ -21,7 +20,7 @@ import {
   isListInspectorOpen,
   MAX_ATTENTION_ITEMS,
   pushHistory,
-  resolveAttentionAnchorIndex,
+  resolveAttentionScrollRestore,
   selectionSubjectKey,
 } from './state.ts';
 
@@ -97,12 +96,12 @@ function reduceNav(
       let inspectorScrollIndex = prev.inspectorScrollIndex;
       let expandedLists: string[] = [];
       if (prev.selection.kind === 'attention' && prev.attentionScrollAnchor !== null) {
-        const resolvedIdx = resolveAttentionAnchorIndex(
+        const restore = resolveAttentionScrollRestore(
           prev.attentionScrollAnchor,
           snapshot.attentionQueue.map((item) => item.address),
         );
-        inspectorScrollIndex = resolvedIdx !== null ? attentionCardChildIndex(resolvedIdx) : 0;
-        if (resolvedIdx !== null && resolvedIdx >= MAX_ATTENTION_ITEMS) {
+        inspectorScrollIndex = restore !== null ? restore.childIndex : 0;
+        if (restore?.expandAttention) {
           expandedLists = ['attention'];
         }
       }
@@ -214,6 +213,10 @@ function reduceNav(
         (systemId !== null ? index.systemById.get(systemId)?.machineId : undefined) ??
         body?.machineId ??
         currentMachineId(state.camera);
+      const attentionExpanded = state.expandedLists.includes('attention');
+      const attentionVisibleCount = attentionExpanded
+        ? snapshot.attentionQueue.length
+        : Math.min(snapshot.attentionQueue.length, MAX_ATTENTION_ITEMS);
       const attentionAnchor =
         state.selection.kind === 'attention'
           ? (action.attentionScrollAnchor ??
@@ -222,6 +225,8 @@ function reduceNav(
               snapshot.attentionQueue.find((item) => item.bodyId === action.bodyId)?.address ??
                 null,
               null,
+              attentionVisibleCount,
+              attentionExpanded,
             ))
           : null;
       return {

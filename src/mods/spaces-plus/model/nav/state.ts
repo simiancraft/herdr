@@ -25,6 +25,21 @@ export interface AttentionScrollAnchor {
   readonly anchorAddress: string;
   /** Snapshot of request addresses in queue order when leaving Needs you. */
   readonly previousAddresses: readonly string[];
+  /** Inspected (clicked) request's address, used as a reveal lower bound when it survives. */
+  readonly inspectedAddress: string | null;
+  /** Estimated index span from the first visible request to the last fully visible one (`>= 0`). */
+  readonly visibleSpan: number;
+  /** True when the scroll area was at its end (`offsetY + viewportHeight >= contentHeight - 1`). */
+  readonly atEnd: boolean;
+  /** True when Needs you was expanded past `MAX_ATTENTION_ITEMS` when leaving. */
+  readonly expanded: boolean;
+}
+
+export interface AttentionScrollRestore {
+  /** Direct child index in `#inspector-body-scroll` to pass to `scroll_to_item`. */
+  readonly childIndex: number;
+  /** Whether `'attention'` should be in `expandedLists` so the restored item is mounted. */
+  readonly expandAttention: boolean;
 }
 
 interface ScrollMetrics {
@@ -191,16 +206,21 @@ export function pushHistory(
 }
 
 /**
- * Captures the first visible request's address in Needs you when leaving to inspect a request.
- * Uses measured scroll geometry (`offsetY`, `contentHeight`) when available (`contentHeight > 0`),
- * clamped to `<= clickedIndex` since the clicked card is visible; falls back to the clicked
- * request's address when scroll geometry is unavailable (e.g. before layout).
+ * Captures the first visible request's address, visible span, and end-of-list state in Needs you
+ * when leaving to inspect a request (P2 / A2).
+ *
+ * `ScrollHandle` reports only aggregate `offsetY`, `contentHeight`, and `viewportHeight` (no
+ * per-child rects), so mid-list first-in-view and last-fully-in-view indices are estimates from
+ * average card height. To err toward keeping the inspected request in view, `anchorIdx` is
+ * clamped to `<= clickedIdx` and the last-visible estimate is bounded below by `clickedIdx`.
+ * End-of-list detection (`offsetY + viewportHeight >= contentHeight - 1`) is exact.
  */
 export function captureAttentionScrollAnchor(
   addresses: readonly string[],
   clickedAddress: string | null,
   scroll: ScrollMetrics | null,
   visibleCount?: number,
+  expanded = false,
 ): AttentionScrollAnchor | null {
   if (addresses.length === 0) return null;
   const renderedCount = Math.min(
@@ -209,8 +229,12 @@ export function captureAttentionScrollAnchor(
   );
   const clickedIdx = clickedAddress !== null ? addresses.indexOf(clickedAddress) : -1;
   let anchorIdx = Math.max(clickedIdx, 0);
+  let visibleSpan = 0;
+  let atEnd = false;
 
   if (scroll !== null && scroll.contentHeight > 0 && Number.isFinite(scroll.offsetY)) {
+    const hasViewport = Number.isFinite(scroll.viewportHeight) && scroll.viewportHeight > 0;
+    atEnd = hasViewport && scroll.offsetY + scroll.viewportHeight >= scroll.contentHeight - 1;
     const listHeight = Math.max(1, scroll.contentHeight - ATTENTION_INTRO_OVERHEAD_PX);
     const avgCardHeight = listHeight / renderedCount;
     const scrolledPastIntro = Math.max(0, scroll.offsetY - ATTENTION_INTRO_OVERHEAD_PX);
@@ -219,6 +243,20 @@ export function captureAttentionScrollAnchor(
       Math.max(0, Math.floor((scrolledPastIntro + avgCardHeight * 0.25) / avgCardHeight)),
     );
     anchorIdx = clickedIdx >= 0 ? Math.min(estimatedFirst, clickedIdx) : estimatedFirst;
+
+    if (hasViewport) {
+      const bottomPastIntro = Math.max(
+        0,
+        scroll.offsetY + scroll.viewportHeight - ATTENTION_INTRO_OVERHEAD_PX,
+      );
+      const estimatedLastFull = Math.min(
+        renderedCount - 1,
+        Math.max(anchorIdx, Math.floor(bottomPastIntro / avgCardHeight) - 1),
+      );
+      const effectiveLast =
+        clickedIdx >= 0 ? Math.max(estimatedLastFull, clickedIdx) : estimatedLastFull;
+      visibleSpan = Math.max(0, effectiveLast - anchorIdx);
+    }
   }
 
   const anchorAddress = addresses[anchorIdx];
@@ -226,6 +264,10 @@ export function captureAttentionScrollAnchor(
   return {
     anchorAddress,
     previousAddresses: [...addresses],
+    inspectedAddress: clickedAddress,
+    visibleSpan,
+    atEnd,
+    expanded: expanded || renderedCount > MAX_ATTENTION_ITEMS,
   };
 }
 
@@ -275,6 +317,56 @@ export function resolveAttentionAnchorIndex(
 /** Maps a 0-based Needs you request index to its direct child index in `#inspector-body-scroll`. */
 export function attentionCardChildIndex(itemIndex: number): number {
   return itemIndex <= 0 ? 0 : itemIndex + 1;
+}
+
+/**
+ * Resolves the `#inspector-body-scroll` direct child index to reveal on Back into Needs you (P2 / A2):
+ * - Resolves the surviving first-in-view anchor index via `resolveAttentionAnchorIndex`.
+ * - Computes `revealItemIdx = anchorIdx + visibleSpan`, clamped to the current list, and never
+ *   less than the inspected request's current index when it survives (since `scroll_to_item`
+ *   from the top lands the revealed child at the bottom of the viewport).
+ * - Preserves `'attention'` expansion when Needs you was expanded on leave or when the resolved
+ *   anchor/reveal sits at or past `MAX_ATTENTION_ITEMS`.
+ * - When the view was at its end (`anchor.atEnd`) without newly auto-expanding past previously
+ *   hidden items, reveals the last direct child of `#inspector-body-scroll` (the Show all /
+ *   Show top control when `currentAddresses.length > MAX_ATTENTION_ITEMS`, else the last request).
+ * - Returns `null` when the queue is empty or no prior address survives.
+ */
+export function resolveAttentionScrollRestore(
+  anchor: AttentionScrollAnchor | null,
+  currentAddresses: readonly string[],
+): AttentionScrollRestore | null {
+  if (anchor === null || currentAddresses.length === 0) return null;
+  const anchorIdx = resolveAttentionAnchorIndex(anchor, currentAddresses);
+  if (anchorIdx === null) return null;
+
+  const inspectedIdx =
+    anchor.inspectedAddress !== null ? currentAddresses.indexOf(anchor.inspectedAddress) : -1;
+  const maxItemIdx = currentAddresses.length - 1;
+  let revealItemIdx = Math.min(maxItemIdx, anchorIdx + Math.max(0, anchor.visibleSpan));
+  if (inspectedIdx >= 0 && revealItemIdx < inspectedIdx) {
+    revealItemIdx = inspectedIdx;
+  }
+
+  const hasToggle = currentAddresses.length > MAX_ATTENTION_ITEMS;
+  const expandAttention =
+    hasToggle &&
+    (anchor.expanded || anchorIdx >= MAX_ATTENTION_ITEMS || revealItemIdx >= MAX_ATTENTION_ITEMS);
+  const visibleCount = expandAttention
+    ? currentAddresses.length
+    : Math.min(currentAddresses.length, MAX_ATTENTION_ITEMS);
+
+  if (anchor.atEnd && (anchor.expanded || !expandAttention)) {
+    return {
+      childIndex: hasToggle ? visibleCount + 1 : visibleCount,
+      expandAttention,
+    };
+  }
+
+  return {
+    childIndex: attentionCardChildIndex(revealItemIdx),
+    expandAttention,
+  };
 }
 
 /**
