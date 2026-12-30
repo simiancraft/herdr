@@ -926,8 +926,10 @@ export function filterLane(
 }
 
 export const STATION_QUEUE_TARGET_H = 160;
+export const STATION_QUEUE_ONE_ROW_H = 48;
 const STATION_QUEUE_SHORT_FLOOR_H = 64;
 const STATION_HEADER_H = 65;
+export const STATION_SUMMARY_MIN_H = 60;
 const STATION_SUMMARY_COMPACT_H = 84;
 const STATION_SUMMARY_FEW_EXITS_H = 156;
 export const STATION_SUMMARY_MANY_EXITS_MAX_H = 240;
@@ -955,11 +957,13 @@ interface StationQueueHeightResult {
  * Pure vertical budget for the single-scroll Station Inspector queue.
  * - Fixed chrome: title header (65), search bar (77), queue padding (16) = 158px.
  * - Summary strip (when `hasStation`): up to 240px for many exits (>= 4), 156px for
- *   presence note or 1–3 exits, 84px compact; shrinks BEFORE the queue so the queue
- *   keeps its 160px target (~3 rows) whenever possible (~130px summary at 870x535,
- *   240px at 1600x960).
- * - Below the 160px target, the queue takes the actual remaining room (never negative,
- *   never exceeding `canvasHeight` so the last card is never clipped).
+ *   presence note or 1–3 exits, 84px compact; shrinks BEFORE the queue down to a
+ *   60px scrollable minimum so the queue keeps its 160px target (~3 rows) whenever
+ *   possible (~130px summary at 870x535, 240px at 1600x960).
+ * - At very short heights (e.g. 870x390), the summary holds its 60px scrollable floor
+ *   and the queue shrinks below its 160px target to fit. Summary drops to 0 only for
+ *   Unclassified (`!hasStation`) or when remaining room is less than 60 + 1 + 48 px
+ *   (minimum summary + divider + one compact queue row).
  */
 export function computeStationQueueHeight(
   input: StationQueueHeightInput,
@@ -979,11 +983,16 @@ export function computeStationQueueHeight(
     }
   }
 
+  const minSummaryRoom =
+    STATION_SUMMARY_MIN_H + STATION_SUMMARY_DIVIDER_H + STATION_QUEUE_ONE_ROW_H;
   const maxSummaryPreservingTarget = Math.max(
     0,
     room - STATION_SUMMARY_DIVIDER_H - STATION_QUEUE_TARGET_H,
   );
-  const summaryCap = desiredSummary > 0 ? Math.min(desiredSummary, maxSummaryPreservingTarget) : 0;
+  const summaryCap =
+    desiredSummary > 0 && room >= minSummaryRoom
+      ? Math.min(desiredSummary, Math.max(STATION_SUMMARY_MIN_H, maxSummaryPreservingTarget))
+      : 0;
   const dividerH = summaryCap > 0 ? STATION_SUMMARY_DIVIDER_H : 0;
   const availableHeight = Math.max(0, room - summaryCap - dividerH);
   const listHeight =
