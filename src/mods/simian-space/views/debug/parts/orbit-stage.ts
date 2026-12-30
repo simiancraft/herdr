@@ -40,6 +40,7 @@ export interface DebugOrbitProps {
   readonly spec: GeneratedBodySpec;
   readonly moonCount: number;
   readonly bundle: GeneratedBodyBundle | null;
+  readonly error: string | null;
   readonly reducedMotion: boolean;
 }
 
@@ -51,7 +52,7 @@ interface OrbitMoonLayers {
 
 /** Renders the orbital ring stage, per-moon badges, and labelled token-rate comparison cards. */
 export function renderDebugOrbitStage(props: DebugOrbitProps): NativeElement {
-  const { t, spec, moonCount, bundle, reducedMotion } = props;
+  const { t, spec, moonCount, bundle, error, reducedMotion } = props;
   const cx = ORBIT_STAGE_W * 0.5;
   const cy = ORBIT_STAGE_H * 0.5;
   const periodMs = orbitalPeriodMs(spec.tokenRate);
@@ -90,6 +91,7 @@ export function renderDebugOrbitStage(props: DebugOrbitProps): NativeElement {
         { ...spec, size: ORBIT_PLANET_SLOT, role: 'planet' },
         {
           pixels: bundle?.pixels[ORBIT_PLANET_SLOT] ?? null,
+          failureReason: error,
           animateClouds: true,
           pulseGlow: !reducedMotion,
         },
@@ -131,7 +133,7 @@ function buildOrbitMoonLayers(
   rateNotReported: boolean,
   isIdle: boolean,
 ): OrbitMoonLayers {
-  const { t, spec, moonCount, bundle } = props;
+  const { t, spec, moonCount, bundle, error } = props;
   const paint = globalThis.window.paint_path.bind(globalThis.window);
   const trackColor = rateNotReported ? t.blocked : isIdle ? t.idle : t.cyan;
 
@@ -169,6 +171,7 @@ function buildOrbitMoonLayers(
       t,
       moonSpec,
       moonAsset?.pixels ?? bundle?.pixels[32] ?? null,
+      error,
       Math.round(cx + Math.cos(theta) * ORBIT_RX - profile.slotSize * 0.5),
       Math.round(cy + Math.sin(theta) * ORBIT_RY - profile.slotSize * 0.5),
       rateNotReported,
@@ -197,6 +200,7 @@ function renderOrbitMoon(
   t: UiTokens,
   moonSpec: GeneratedBodySpec,
   pixels: GeneratedBodyBundle['pixels'][32] | null,
+  error: string | null,
   left: number,
   top: number,
   rateNotReported: boolean,
@@ -207,7 +211,7 @@ function renderOrbitMoon(
     .top(top)
     .w(moonSpec.size)
     .h(moonSpec.size)
-    .child(generatedBody(t, moonSpec, { pixels }))
+    .child(generatedBody(t, moonSpec, { pixels, failureReason: error }))
     .when(rateNotReported, (el) =>
       el
         .child(

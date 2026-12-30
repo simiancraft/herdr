@@ -20,10 +20,11 @@ import {
   RING_WIDTH_FRAC,
   SPHERE_RADIUS_FRAC,
 } from '../model/body/spec.ts';
-import { OPACITY, RULE, type UiTokens } from '../ui/tokens.ts';
+import { OPACITY, RULE, SPACE, TEXT_SIZE, type UiTokens } from '../ui/tokens.ts';
 
 export interface GeneratedBodyOptions {
   readonly pixels: GeneratedBodyPixelPaths | null;
+  readonly failureReason?: string | null;
   readonly animateClouds?: boolean;
   readonly pulseGlow?: boolean;
   readonly id?: string;
@@ -36,6 +37,10 @@ export function generatedBody(
   options: GeneratedBodyOptions,
 ): NativeElement {
   const slot = spec.size;
+  const failure = options.failureReason ?? null;
+  if (failure !== null && failure.length > 0) {
+    return buildFailureBody(t, slot, failure, options.id);
+  }
   const px = options.pixels;
   if (px === null) {
     return div()
@@ -65,7 +70,12 @@ export function generatedBody(
   const surfaceEl = image(px.surface).w(diameter).h(diameter).absolute().left(inset).top(inset);
   layers.push(
     pulseGlow
-      ? surfaceEl.loop('opacity', { from: 0.88, to: 1, period: 2600, easing: 'ease-in-out' })
+      ? surfaceEl.loop('opacity', {
+          from: 0.88,
+          to: OPACITY.full,
+          period: 2600,
+          easing: 'ease-in-out',
+        })
       : surfaceEl,
   );
 
@@ -108,6 +118,55 @@ export function generatedBody(
     .relative()
     .w(slot)
     .h(slot)
+    .children(layers);
+}
+
+function buildFailureBody(t: UiTokens, slot: number, reason: string, id?: string): NativeElement {
+  const paint = globalThis.window.paint_path.bind(globalThis.window);
+  const cx = slot * 0.5;
+  const cy = slot * 0.5;
+  const r = Math.max(4, slot * SPHERE_RADIUS_FRAC);
+  const layers: NativeElement[] = [];
+
+  if (slot >= 32) {
+    const dash = Math.max(2, Math.round(r * 0.18));
+    const ring = PathBuilder.stroke(Math.max(1.2, r * 0.055))
+      .dash_array([dash, dash * 0.8])
+      .move_to(cx - r, cy)
+      .arc_to(r, r, 0, true, true, cx + r, cy)
+      .arc_to(r, r, 0, true, true, cx - r, cy)
+      .close()
+      .build();
+    layers.push(paint(ring, t.error).absolute().inset_0().opacity(OPACITY.ringLegendFront));
+  }
+
+  const glyphSize = slot >= 96 ? TEXT_SIZE.titleMd : slot >= 32 ? TEXT_SIZE.body : TEXT_SIZE.mini;
+  const centerBox = div()
+    .absolute()
+    .inset_0()
+    .flex()
+    .flex_col()
+    .items_center()
+    .justify_center()
+    .gap(SPACE.s2)
+    .child(div().text_size(glyphSize).font_semibold().text_color(t.error).child('×'))
+    .when(slot >= 96, (el) =>
+      el.child(
+        div().text_size(TEXT_SIZE.mini).font_medium().text_color(t.error).child('Render failed'),
+      ),
+    );
+  layers.push(centerBox);
+
+  return div()
+    .when(id !== undefined, (el) => el.id(id ?? ''))
+    .relative()
+    .w(slot)
+    .h(slot)
+    .rounded_full()
+    .bg(t.errorFill)
+    .border(RULE.hairline)
+    .border_color(t.error)
+    .tooltip(reason)
     .children(layers);
 }
 

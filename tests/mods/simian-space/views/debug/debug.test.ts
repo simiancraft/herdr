@@ -151,6 +151,7 @@ describe('views/debug screen', () => {
         stressSurfacePaths: [],
         loading: false,
         error: 'PNG generation failed',
+        encoderSummary: 'PNG encoder: stored',
         surfaceGenCount: 2,
         reducedMotion: false,
         fpsMonitorZone: null,
@@ -198,6 +199,7 @@ describe('views/debug screen', () => {
         stressSurfacePaths: [],
         loading: false,
         error: null,
+        encoderSummary: 'PNG encoder: stored',
         surfaceGenCount: 1,
         reducedMotion: false,
         fpsMonitorZone: null,
@@ -216,6 +218,7 @@ describe('views/debug screen', () => {
         stressSurfacePaths: [bundle.pixels[32].surface],
         loading: false,
         error: null,
+        encoderSummary: 'PNG encoder: stored',
         surfaceGenCount: 1,
         reducedMotion: false,
         fpsMonitorZone: null,
@@ -242,6 +245,7 @@ describe('views/debug screen', () => {
         t,
         spec: { ...DEFAULT_GENERATED_BODY_SPEC, rings: true },
         bundle,
+        error: null,
       }),
     ).result;
 
@@ -272,6 +276,7 @@ describe('views/debug screen', () => {
         spec: { ...DEFAULT_GENERATED_BODY_SPEC, tokenRate: 80 },
         moonCount: 2,
         bundle,
+        error: null,
         reducedMotion: false,
       }),
     ).result;
@@ -288,6 +293,7 @@ describe('views/debug screen', () => {
         spec: { ...DEFAULT_GENERATED_BODY_SPEC, tokenRate: 80 },
         moonCount: 2,
         bundle,
+        error: null,
         reducedMotion: true,
       }),
     ).result;
@@ -303,6 +309,7 @@ describe('views/debug screen', () => {
         spec: { ...DEFAULT_GENERATED_BODY_SPEC, tokenRate: 0 },
         moonCount: 2,
         bundle,
+        error: null,
         reducedMotion: false,
       }),
     ).result;
@@ -314,6 +321,7 @@ describe('views/debug screen', () => {
         spec: { ...DEFAULT_GENERATED_BODY_SPEC, tokenRate: null },
         moonCount: 2,
         bundle,
+        error: null,
         reducedMotion: false,
       }),
     ).result;

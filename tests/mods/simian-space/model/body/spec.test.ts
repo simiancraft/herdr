@@ -7,6 +7,7 @@ import {
 } from '../../../../../src/mods/simian-space/model/body/noise.ts';
 import { GENERATED_BIOME_PALETTES } from '../../../../../src/mods/simian-space/model/body/palettes.ts';
 import {
+  BODY_PNG_ENCODER_VERSION,
   clampUnit,
   cloudCacheKey,
   cloudOpacities,
@@ -78,14 +79,15 @@ describe('generated body spec and noise', () => {
     expect(cloudOpacities(0.45).cumulusOpacity).toBeGreaterThan(0.5);
   });
 
-  test('cache keys are deterministic and exclude contextShare and tokenRate', () => {
+  test('cache keys are deterministic, include encoder version, and exclude contextShare and tokenRate', () => {
+    expect(BODY_PNG_ENCODER_VERSION).toBe('v2');
     expect(surfaceCacheKey({ seed: 42, biome: 'verdant', rings: true }, 256)).toBe(
-      'verdant_s42_256_r1',
+      `verdant_s42_256_r1_${BODY_PNG_ENCODER_VERSION}`,
     );
     expect(surfaceCacheKey({ seed: 42, biome: 'verdant', rings: false }, 256)).toBe(
-      'verdant_s42_256_r0',
+      `verdant_s42_256_r0_${BODY_PNG_ENCODER_VERSION}`,
     );
-    expect(cloudCacheKey(42, 256)).toBe('clouds_s42_256');
+    expect(cloudCacheKey(42, 256)).toBe(`clouds_s42_256_${BODY_PNG_ENCODER_VERSION}`);
   });
 
   test('formatters emit explicit literal labels for reported and not-reported values', () => {

@@ -179,12 +179,12 @@ describe('uiTokens color tokens, caching, and fallbacks', () => {
 });
 
 describe('TEXT_SIZE typography scale', () => {
-  test('is strictly monotonic and preserves all 19 exact pixel sizes without rounding', () => {
+  test('is strictly monotonic and preserves all 20 exact pixel sizes without rounding', () => {
     const values = Object.values(TEXT_SIZE);
-    expect(values).toHaveLength(19);
+    expect(values).toHaveLength(20);
     expectStrictlyIncreasing(values);
     expect(values).toEqual([
-      8.5, 9, 9.5, 10, 10.5, 11, 11.5, 12, 12.5, 13, 13.5, 14, 15, 16, 17, 19, 20, 21, 22,
+      8.5, 9, 9.5, 10, 10.5, 11, 11.5, 12, 12.5, 13, 13.5, 14, 15, 16, 17, 18, 19, 20, 21, 22,
     ]);
   });
 
@@ -205,6 +205,7 @@ describe('TEXT_SIZE typography scale', () => {
       titleXs: 15,
       titleSm: 16,
       title: 17,
+      titleMd: 18,
       titleLg: 19,
       displaySm: 20,
       display: 21,

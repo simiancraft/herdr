@@ -9,6 +9,7 @@ import {
   needsSurfaceRegen,
   reduceDebugState,
 } from '../model/body/debug-state.ts';
+import { formatPngEncoderSummary, getPngEncoderDiagnostics } from '../model/body/png.ts';
 import { GENERATED_BIOMES, type GeneratedBodyBundle } from '../model/body/spec.ts';
 import type { UiTokens } from '../ui/tokens.ts';
 import { renderDebugTab } from '../views/debug/index.ts';
@@ -91,6 +92,7 @@ export class DebugController {
       stressSurfacePaths: this.stressPaths,
       loading: this.loading,
       error: this.error,
+      encoderSummary: formatPngEncoderSummary(getPngEncoderDiagnostics()),
       surfaceGenCount: this.surfaceGenCount,
       reducedMotion,
       fpsMonitorZone: this.state.showFps ? fps_monitor() : null,

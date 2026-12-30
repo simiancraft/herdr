@@ -29,6 +29,7 @@ export interface DebugTabProps {
   readonly stressSurfacePaths: readonly string[];
   readonly loading: boolean;
   readonly error: string | null;
+  readonly encoderSummary: string;
   readonly surfaceGenCount: number;
   readonly reducedMotion: boolean;
   readonly fpsMonitorZone: NativeElement | null;
@@ -37,7 +38,8 @@ export interface DebugTabProps {
 
 /** Renders the Debug screen: computed-pixel bodies, moons on orbit, and stress benchmark. */
 export function renderDebugTab(props: DebugTabProps): NativeElement {
-  const { t, state, loading, error, surfaceGenCount, fpsMonitorZone, onDispatch } = props;
+  const { t, state, loading, error, encoderSummary, surfaceGenCount, fpsMonitorZone, onDispatch } =
+    props;
 
   const headerZone = renderDebugHeader(t, state, fpsMonitorZone !== null);
   const errorZone =
@@ -60,6 +62,7 @@ export function renderDebugTab(props: DebugTabProps): NativeElement {
     t,
     state,
     loading,
+    encoderSummary,
     surfaceGenCount,
     onDispatch,
   });
@@ -106,10 +109,10 @@ function renderDebugHeader(
 }
 
 function renderDebugSection(props: DebugTabProps): NativeElement {
-  const { t, state, bundle, stressSurfacePaths, reducedMotion, onDispatch } = props;
+  const { t, state, bundle, error, stressSurfacePaths, reducedMotion, onDispatch } = props;
 
   if (state.section === 'bodies') {
-    return renderDebugShowcase({ t, spec: state.spec, bundle });
+    return renderDebugShowcase({ t, spec: state.spec, bundle, error });
   }
   if (state.section === 'motion') {
     return renderDebugOrbitStage({
@@ -117,6 +120,7 @@ function renderDebugSection(props: DebugTabProps): NativeElement {
       spec: state.spec,
       moonCount: state.moonCount,
       bundle,
+      error,
       reducedMotion,
     });
   }
@@ -124,6 +128,7 @@ function renderDebugSection(props: DebugTabProps): NativeElement {
     t,
     state,
     bundle,
+    error,
     stressSurfacePaths,
     reducedMotion,
     onDispatch,

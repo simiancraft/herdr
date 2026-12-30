@@ -31,6 +31,7 @@ export interface DebugControlsProps {
   readonly t: UiTokens;
   readonly state: DebugScreenState;
   readonly loading: boolean;
+  readonly encoderSummary: string;
   readonly surfaceGenCount: number;
   readonly onDispatch: (action: DebugAction, cx: Context) => void;
 }
@@ -45,7 +46,7 @@ type ChipBuilder = (
 
 /** Renders the Debug screen section switcher and live body specification controls. */
 export function renderDebugControls(props: DebugControlsProps): NativeElement {
-  const { t, state, onDispatch } = props;
+  const { t, state, encoderSummary, onDispatch } = props;
   const chip: ChipBuilder = (id, label, active, action, tip) =>
     toggleChip(t, {
       id,
@@ -64,6 +65,11 @@ export function renderDebugControls(props: DebugControlsProps): NativeElement {
     ...(state.showFps ? { paddingRight: FPS_HUD_CLEARANCE_PX } : {}),
     itemZones: [
       renderSectionRow(props, chip),
+      div()
+        .id('debug-encoder-status')
+        .text_size(TEXT_SIZE.tag)
+        .text_color(t.textMuted)
+        .child(encoderSummary),
       renderSeedBiomeRow(props, chip),
       renderContextModelRow(t, state, chip),
       renderRateMoonsRow(t, state, chip),

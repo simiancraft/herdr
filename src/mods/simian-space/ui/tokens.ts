@@ -122,6 +122,8 @@ export const TEXT_SIZE = {
   titleSm: 16,
   /** 17 px: standard view and panel header titles. */
   title: 17,
+  /** 18 px: large status and failure indicator glyphs. */
+  titleMd: 18,
   /** 19 px: large card and plate titles. */
   titleLg: 19,
   /** 20 px: small display headings. */

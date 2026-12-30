@@ -40,6 +40,7 @@ declare module 'gpui-kit' {
     size(px: number): this;
     size_full(): this;
     flex(): this;
+    flex_col(): this;
     flex_1(): this;
     flex_none(): this;
     flex_wrap(): this;

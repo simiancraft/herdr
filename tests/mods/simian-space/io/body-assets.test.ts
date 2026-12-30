@@ -71,7 +71,7 @@ describe('GeneratedBodyAssetStore', () => {
     expect(yields).toBeGreaterThan(0);
     if (first === null) return;
 
-    expect(first.specKey).toBe('arid_s7_0_r1');
+    expect(first.specKey).toBe('arid_s7_0_r1_v2');
     expect(first.timings).toHaveLength(GENERATED_BODY_SIZES.length);
     expect(first.moons).toHaveLength(GENERATED_MOON_PROFILES.length);
     expect(first.orbitSpinSvg).toBe('data/simian-space/bodies/orbit-spin.svg');
@@ -117,7 +117,7 @@ describe('GeneratedBodyAssetStore', () => {
     }
 
     const firstStress = await store.ensureStressSurface({ seed: 99, biome: 'gas' }, 32);
-    expect(firstStress).toBe('data/simian-space/bodies/stress-gas-s99-32.png');
+    expect(firstStress).toBe('data/simian-space/bodies/stress-gas-s99-32-v2.png');
     if (firstStress === null) return;
 
     const absStress = join(home, firstStress);

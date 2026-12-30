@@ -37,6 +37,7 @@ export interface DebugStressProps {
   readonly t: UiTokens;
   readonly state: DebugScreenState;
   readonly bundle: GeneratedBodyBundle | null;
+  readonly error: string | null;
   readonly stressSurfacePaths: readonly string[];
   readonly reducedMotion: boolean;
   readonly onDispatch: (action: DebugAction, cx: Context) => void;
@@ -82,7 +83,7 @@ export function renderDebugStress(props: DebugStressProps): NativeElement {
 }
 
 function buildStressBodies(props: DebugStressProps): NativeElement[] {
-  const { t, state, bundle, stressSurfacePaths } = props;
+  const { t, state, bundle, error, stressSurfacePaths } = props;
   const itemSize: GeneratedBodySizePx = state.stressCount === 1 ? 96 : 32;
   const items: NativeElement[] = [];
 
@@ -107,7 +108,7 @@ function buildStressBodies(props: DebugStressProps): NativeElement[] {
           }
         : basePixels;
 
-    items.push(generatedBody(t, itemSpec, { pixels }));
+    items.push(generatedBody(t, itemSpec, { pixels, failureReason: error }));
   }
 
   return items;

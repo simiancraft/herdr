@@ -41,6 +41,9 @@ export const SPHERE_RADIUS_FRAC = 0.37;
 /** Width multiplier for tilted planetary ring PNGs relative to sphere slot size. */
 export const RING_WIDTH_FRAC = 1.0;
 
+/** Content-key version for generated body PNGs; bump whenever PNG encoding changes. */
+export const BODY_PNG_ENCODER_VERSION = 'v2';
+
 export interface GeneratedBodySpec {
   /** Deterministic identity seed driving terrain, clouds, and storm placement. */
   readonly seed: number;
@@ -219,13 +222,13 @@ export function surfaceCacheKey(
 ): string {
   const s = Math.trunc(spec.seed) >>> 0;
   const r = spec.rings ? 'r1' : 'r0';
-  return `${spec.biome}_s${s}_${size}_${r}${extra ? `_${extra}` : ''}`;
+  return `${spec.biome}_s${s}_${size}_${r}_${BODY_PNG_ENCODER_VERSION}${extra ? `_${extra}` : ''}`;
 }
 
 /** Stable cache key for the cloud pair (depends only on seed and pixel size). */
 export function cloudCacheKey(seed: number, size: number): string {
   const s = Math.trunc(seed) >>> 0;
-  return `clouds_s${s}_${size}`;
+  return `clouds_s${s}_${size}_${BODY_PNG_ENCODER_VERSION}`;
 }
 
 /** Human-readable label for a model size band. */

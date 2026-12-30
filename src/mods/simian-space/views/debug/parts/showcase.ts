@@ -30,6 +30,7 @@ export interface DebugShowcaseProps {
   readonly t: UiTokens;
   readonly spec: GeneratedBodySpec;
   readonly bundle: GeneratedBodyBundle | null;
+  readonly error: string | null;
 }
 
 interface NotReportedCase {
@@ -41,12 +42,12 @@ interface NotReportedCase {
 
 /** Renders the 4-size computed-pixel strip and the 5-card "Not reported" showcase row. */
 export function renderDebugShowcase(props: DebugShowcaseProps): NativeElement {
-  const { t, spec, bundle } = props;
+  const { t, spec, bundle, error } = props;
   const sizeCards = [...GENERATED_BODY_SIZES]
     .reverse()
-    .map((size) => renderSizeCard(t, spec, bundle, size));
+    .map((size) => renderSizeCard(t, spec, bundle, error, size));
   const notReportedCards = buildNotReportedCases(spec).map((item) =>
-    renderNotReportedCard(t, item, bundle),
+    renderNotReportedCard(t, item, bundle, error),
   );
 
   return v_flex()
@@ -85,13 +86,16 @@ function renderSizeCard(
   t: UiTokens,
   spec: GeneratedBodySpec,
   bundle: GeneratedBodyBundle | null,
+  error: string | null,
   size: GeneratedBodySizePx,
 ): NativeElement {
   const timing = bundle?.timings.find((entry) => entry.size === size) ?? null;
   const costText =
-    timing !== null
-      ? `surf ${formatMs(timing.surfaceMs)} · cld ${formatMs(timing.cloudMs)} · ${formatKb(timing.totalBytes)}`
-      : 'generating...';
+    error !== null
+      ? 'failed'
+      : timing !== null
+        ? `surf ${formatMs(timing.surfaceMs)} · cld ${formatMs(timing.cloudMs)} · ${formatKb(timing.totalBytes)}`
+        : 'generating...';
 
   return card(t, {
     id: `debug-size-${size}`,
@@ -122,6 +126,7 @@ function renderSizeCard(
           { ...spec, size },
           {
             pixels: bundle?.pixels[size] ?? null,
+            failureReason: error,
             animateClouds: true,
           },
         ),
@@ -133,6 +138,7 @@ function renderNotReportedCard(
   t: UiTokens,
   item: NotReportedCase,
   bundle: GeneratedBodyBundle | null,
+  error: string | null,
 ): NativeElement {
   return card(t, {
     id: item.id,
@@ -160,6 +166,7 @@ function renderNotReportedCard(
       .child(
         generatedBody(t, item.spec, {
           pixels: bundle?.pixels[NOT_REPORTED_SIZE] ?? null,
+          failureReason: error,
         }),
       ),
     footerZone: div().text_size(TEXT_SIZE.tag).text_color(t.textDim).child(item.detail),
