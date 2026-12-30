@@ -1258,6 +1258,8 @@ describe('Factory pure UI-support helpers', () => {
     expect(tallWithExits.summaryCap).toBe(156);
     expect(tallWithExits.availableHeight).toBe(559);
     expect(tallWithExits.listHeight).toBe(559);
+    // Fixed header (65) + fixed summary (summaryCap + 1 hairline) + search (77) + padding (16) + queue === canvasHeight
+    expect(65 + (tallWithExits.summaryCap + 1) + 77 + 16 + tallWithExits.availableHeight).toBe(874);
 
     // Tall window + station without exits/details gets more queue room
     const tallCompact = computeStationQueueHeight({
@@ -1269,6 +1271,7 @@ describe('Factory pure UI-support helpers', () => {
     expect(tallCompact.summaryCap).toBe(84);
     expect(tallCompact.availableHeight).toBe(631);
     expect(tallCompact.listHeight).toBe(631);
+    expect(65 + (tallCompact.summaryCap + 1) + 77 + 16 + tallCompact.availableHeight).toBe(874);
 
     // Short lane clamps down snugly to content height (with 64px floor)
     const shortLane = computeStationQueueHeight({

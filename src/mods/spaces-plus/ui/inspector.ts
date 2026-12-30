@@ -1114,7 +1114,7 @@ function renderStationInspector(
             .id('station-summary-scroll')
             .w_full()
             .flex_none()
-            .max_h(summaryCap)
+            .h(summaryCap)
             .overflow_y_scrollbar()
             .px(16)
             .py(10)

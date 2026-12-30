@@ -4754,7 +4754,7 @@ function renderStationInspector(props2, factory, factoryIndex, station, allLaneC
   ).child(hairlineH(t)).when(
     summaryParts.length > 0,
     (el) => el.child(
-      v_flex4().id("station-summary-scroll").w_full().flex_none().max_h(summaryCap).overflow_y_scrollbar().px(16).py(10).gap(8).children(summaryParts)
+      v_flex4().id("station-summary-scroll").w_full().flex_none().h(summaryCap).overflow_y_scrollbar().px(16).py(10).gap(8).children(summaryParts)
     ).child(hairlineH(t))
   ).child(
     v_flex4().w_full().h(76).flex_none().justify_center().px(16).gap(6).child(
