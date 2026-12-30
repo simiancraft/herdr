@@ -1,6 +1,7 @@
 # Working in this repository
 
-Mods and layouts for the Herdr desktop app, one folder per piece. The repository is public:
+Mods and layouts for the Herdr desktop app, one folder per piece, in `mods/`
+and `layouts/`. The repository is public:
 never commit machine names, addresses, accounts, tokens, or personal paths, and ask before
 pushing, since a push publishes.
 
@@ -14,7 +15,7 @@ ships in place.
 
 ## A piece
 
-- A top-level folder laid out like the Herdr home: `mods/<name>/`, plus `layouts/<name>.json`
+- A folder in `mods/` or `layouts/`, itself laid out like the Herdr home: `mods/<name>/`, plus `layouts/<name>.json`
   for a layout, `themes/` for its own themes, and `keys.json` for the keys it expects.
 - A mod's name is its folder's name, and it must not be one Herdr ships (`installed.json` in the
   home lists them; `bun run sync` refuses them). To start from a shipped mod, clone it in the

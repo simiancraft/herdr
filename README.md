@@ -10,13 +10,13 @@ Simiancraft's mods and layouts for the [Herdr](https://herdr.dev) desktop app.
 
 | Piece | Kind | What it does |
 |---|---|---|
-| [`sheet-pane-address`](sheet-pane-address/RECIPE.md) | mod | Shows each terminal's `hc` address in its pane header; click it to copy a line that tells another agent which terminal you mean. |
+| [`sheet-pane-address`](mods/sheet-pane-address/RECIPE.md) | mod | Shows each terminal's `hc` address in its pane header; click it to copy a line that tells another agent which terminal you mean. |
 
-![The sheet-pane-address header, just clicked](sheet-pane-address/preview.png)
+![The sheet-pane-address header, just clicked](mods/sheet-pane-address/preview.png)
 
 ## What a piece looks like
 
-Each top-level folder is one piece, laid out like the Herdr home (`~/.config/herdr-app`) so its files copy straight in:
+Each folder in `mods/` and `layouts/` is one piece, laid out like the Herdr home (`~/.config/herdr-app`) so its files copy straight in:
 
 ```
 <piece>/
