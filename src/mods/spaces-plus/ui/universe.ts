@@ -12,7 +12,7 @@ import {
   formatSoftwareLine,
 } from '../model/format.ts';
 import type { SnapshotIndex } from '../model/select.ts';
-import { sampleWithPriority, scanEmphasis } from '../model/select.ts';
+import { sampleBodiesWithCap, scanEmphasis } from '../model/select.ts';
 import type {
   Body,
   ExchangeItem,
@@ -38,11 +38,17 @@ interface UniverseViewHandlers {
   onSelectExchange: (exchangeId: string, cx: Context) => void;
   onSelectWorkstation: (workstationId: string, cx: Context) => void;
   onJumpToIssue: (factoryId: string, issueNumber: number, cx: Context) => void;
+  onToggleExpandedList?: (key: string, cx: Context) => void;
 }
+
+const MAX_SYSTEM_PEERS = 12;
+const MAX_DOCK_ITEMS = 6;
+const MAX_DOCK_EXCHANGES = 3;
 
 export interface UniverseCanvasProps {
   canvasWidth?: number;
   canvasHeight?: number;
+  expandedLists?: ReadonlySet<string>;
   t: UiTokens;
   snapshot: SpacesPlusSnapshot;
   index: SnapshotIndex;
@@ -274,12 +280,26 @@ function renderMachineCard(
         .border_t(1)
         .border_color(t.hairline)
         .child(
-          div()
-            .text_size(12)
-            .text_color(t.textMuted)
-            .child(
-              systems.length > 3 ? `+${systems.length - 3} more` : (machine.gpuUtilization ?? ''),
-            ),
+          systems.length > 3 && connected
+            ? div()
+                .id(`machine-more-${machine.id}`)
+                .text_size(12)
+                .text_color(t.link)
+                .cursor_pointer()
+                .hover((s) => s.text_color(t.cyan))
+                .on_click((_e, cx) => {
+                  cx.stop_propagation();
+                  zoom(cx);
+                })
+                .child(`+${systems.length - 3} more`)
+            : div()
+                .text_size(12)
+                .text_color(t.textMuted)
+                .child(
+                  systems.length > 3
+                    ? `+${systems.length - 3} more`
+                    : (machine.gpuUtilization ?? ''),
+                ),
         )
         .when(connected, (el) =>
           el.child(drillButton(t, `zoom-${machine.id}`, 'View machine', zoom)),
@@ -337,11 +357,8 @@ function renderSystemSummaryCard(props: UniverseCanvasProps, sys: System): Nativ
   const selected = selection.kind === 'system' && selection.systemId === sys.id;
   const zoom = (cx: Context) => handlers.onZoomSystem(sys.id, cx);
   const peers = index.peersBySystem.get(sys.id) ?? [];
-  const { shown: orbitSample } = sampleWithPriority(
-    peers,
-    9,
-    (p) => p.status === 'blocked' || p.status === 'error',
-  );
+  const selectedBodyId = selection.kind === 'body' ? selection.bodyId : null;
+  const { shown: orbitSample } = sampleBodiesWithCap(peers, 9, selectedBodyId);
   return v_flex()
     .id(`system-card-${sys.id}`)
     .w(264)
@@ -454,6 +471,29 @@ function renderSystemScale(props: UniverseCanvasProps): NativeElement {
   );
   const assignedPeers = peers.filter((p) => p.cardNumber !== null && p.factoryId !== null);
 
+  const selectedBodyId = selection.kind === 'body' ? selection.bodyId : null;
+  const showAllPeers = props.expandedLists?.has('system-peers') === true;
+  const showAllExchanges = props.expandedLists?.has('dock-exchanges') === true;
+  const showAllAssignments = props.expandedLists?.has('dock-assignments') === true;
+  const showAllWorkstations = props.expandedLists?.has('dock-workstations') === true;
+
+  const { shown: visiblePeers, remainder: hiddenPeers } = showAllPeers
+    ? { shown: peers, remainder: 0 }
+    : sampleBodiesWithCap(peers, MAX_SYSTEM_PEERS, selectedBodyId);
+
+  const visibleExchanges = showAllExchanges
+    ? sysExchanges
+    : sysExchanges.slice(0, MAX_DOCK_EXCHANGES);
+  const hiddenExchanges = sysExchanges.length - visibleExchanges.length;
+  const visibleAssignments = showAllAssignments
+    ? assignedPeers
+    : assignedPeers.slice(0, MAX_DOCK_ITEMS);
+  const hiddenAssignments = assignedPeers.length - visibleAssignments.length;
+  const visibleWorkstations = showAllWorkstations
+    ? sysWorkstations
+    : sysWorkstations.slice(0, MAX_DOCK_ITEMS);
+  const hiddenWorkstations = sysWorkstations.length - visibleWorkstations.length;
+
   return (
     v_flex()
       .w_full()
@@ -474,50 +514,106 @@ function renderSystemScale(props: UniverseCanvasProps): NativeElement {
           .flex_wrap()
           .gap(14)
           .children(
-            peers.length > 0
-              ? peers.map((peer, idx) => {
-                  const moons = index.moonsByParent.get(peer.id) ?? [];
-                  const blockedMoons = moons.filter((m) => m.status === 'blocked');
-                  const selected = selection.kind === 'body' && selection.bodyId === peer.id;
-                  const nextPeer = peers[idx + 1];
-                  const shuttleBetween = nextPeer
-                    ? sysExchanges.find(
-                        (ex) =>
-                          (ex.fromId === peer.id && ex.toId === nextPeer.id) ||
-                          (ex.fromId === nextPeer.id && ex.toId === peer.id),
-                      )
-                    : undefined;
+            visiblePeers.length > 0
+              ? [
+                  ...visiblePeers.map((peer, idx) => {
+                    const moons = index.moonsByParent.get(peer.id) ?? [];
+                    const blockedMoons = moons.filter((m) => m.status === 'blocked');
+                    const selected = selection.kind === 'body' && selection.bodyId === peer.id;
+                    const nextPeer = visiblePeers[idx + 1];
+                    const shuttleBetween = nextPeer
+                      ? sysExchanges.find(
+                          (ex) =>
+                            (ex.fromId === peer.id && ex.toId === nextPeer.id) ||
+                            (ex.fromId === nextPeer.id && ex.toId === peer.id),
+                        )
+                      : undefined;
 
-                  return h_flex()
-                    .items_center()
-                    .gap(10)
-                    .child(
-                      renderPeerColumn(t, peer, {
-                        frameSize,
-                        selected,
-                        scan,
-                        reducedMotion,
-                        moons,
-                        blockedMoons,
-                        nowMs,
-                        handlers,
-                      }),
-                    )
-                    .when(shuttleBetween !== undefined, (el) =>
-                      el.child(
-                        renderShuttleLink(
-                          t,
-                          shuttleBetween as ExchangeItem,
-                          shuttleBetween?.toId === peer.id,
-                          selection.kind === 'exchange' &&
-                            selection.exchangeId === shuttleBetween?.id,
-                          scan === 'communication',
+                    return h_flex()
+                      .items_center()
+                      .gap(10)
+                      .child(
+                        renderPeerColumn(t, peer, {
+                          frameSize,
+                          selected,
+                          scan,
+                          reducedMotion,
+                          moons,
+                          blockedMoons,
                           nowMs,
                           handlers,
+                        }),
+                      )
+                      .when(shuttleBetween !== undefined, (el) =>
+                        el.child(
+                          renderShuttleLink(
+                            t,
+                            shuttleBetween as ExchangeItem,
+                            shuttleBetween?.toId === peer.id,
+                            selection.kind === 'exchange' &&
+                              selection.exchangeId === shuttleBetween?.id,
+                            scan === 'communication',
+                            nowMs,
+                            handlers,
+                          ),
                         ),
-                      ),
-                    );
-                })
+                      );
+                  }),
+                  ...(hiddenPeers > 0
+                    ? [
+                        v_flex()
+                          .id('system-peers-more')
+                          .w(frameSize + 54)
+                          .py(28)
+                          .px(16)
+                          .gap(6)
+                          .items_center()
+                          .justify_center()
+                          .bg(t.panelBg)
+                          .border(1)
+                          .border_color(t.hairline)
+                          .cursor_pointer()
+                          .hover((s) => s.border_color(t.cyan).bg(t.hoverBg))
+                          .on_click((_e, cx) => handlers.onToggleExpandedList?.('system-peers', cx))
+                          .child(
+                            div()
+                              .text_size(22)
+                              .font_semibold()
+                              .text_color(t.link)
+                              .child(`+${hiddenPeers}`),
+                          )
+                          .child(
+                            div()
+                              .text_size(12.5)
+                              .text_color(t.textMuted)
+                              .child(`Show all ${peers.length} agents`),
+                          ),
+                      ]
+                    : showAllPeers && peers.length > MAX_SYSTEM_PEERS
+                      ? [
+                          v_flex()
+                            .id('system-peers-fewer')
+                            .px(14)
+                            .py(10)
+                            .items_center()
+                            .justify_center()
+                            .bg(t.panelBg)
+                            .border(1)
+                            .border_color(t.hairline)
+                            .cursor_pointer()
+                            .hover((s) => s.border_color(t.cyan).bg(t.hoverBg))
+                            .on_click((_e, cx) =>
+                              handlers.onToggleExpandedList?.('system-peers', cx),
+                            )
+                            .child(
+                              div()
+                                .text_size(12)
+                                .text_color(t.textMuted)
+                                .child(`Show top ${MAX_SYSTEM_PEERS}`),
+                            ),
+                        ]
+                      : []),
+                ]
               : [
                   div()
                     .p(20)
@@ -537,7 +633,7 @@ function renderSystemScale(props: UniverseCanvasProps): NativeElement {
           !sysExchanges.length &&
           !assignedPeers.length &&
           !sysWorkstations.length
-          ? renderDirectories(t, peers, handlers)
+          ? renderDirectories(t, visiblePeers, handlers)
           : h_flex()
               .w_full()
               .items_start()
@@ -550,44 +646,59 @@ function renderSystemScale(props: UniverseCanvasProps): NativeElement {
                   .child(sectionEyebrow(t, 'Recent Exchanges', String(sysExchanges.length)))
                   .children(
                     sysExchanges.length > 0
-                      ? sysExchanges.slice(0, 3).map((ex) => {
-                          const sel =
-                            selection.kind === 'exchange' && selection.exchangeId === ex.id;
-                          return v_flex()
-                            .id(`dock-ex-${ex.id}`)
-                            .p(8)
-                            .gap(3)
-                            .bg(t.panelBg)
-                            .border(1)
-                            .border_color(sel ? t.cyan : t.hairline)
-                            .cursor_pointer()
-                            .hover((s) => s.border_color(t.cyan).bg(t.panelDenseBg))
-                            .on_click((_e, cx) => handlers.onSelectExchange(ex.id, cx))
-                            .child(
-                              h_flex()
-                                .justify_between()
-                                .text_size(11.5)
-                                .child(
-                                  div()
-                                    .font_semibold()
-                                    .text_color(t.cyanMuted)
-                                    .truncate()
-                                    .child(`${ex.fromLabel} -> ${ex.toLabel}`),
-                                )
-                                .child(
-                                  div()
-                                    .text_color(t.textDim)
-                                    .child(formatAgeAgo(ex.atMs, nowMs) ?? 'unknown'),
+                      ? [
+                          ...visibleExchanges.map((ex) => {
+                            const sel =
+                              selection.kind === 'exchange' && selection.exchangeId === ex.id;
+                            return v_flex()
+                              .id(`dock-ex-${ex.id}`)
+                              .p(8)
+                              .gap(3)
+                              .bg(t.panelBg)
+                              .border(1)
+                              .border_color(sel ? t.cyan : t.hairline)
+                              .cursor_pointer()
+                              .hover((s) => s.border_color(t.cyan).bg(t.panelDenseBg))
+                              .on_click((_e, cx) => handlers.onSelectExchange(ex.id, cx))
+                              .child(
+                                h_flex()
+                                  .justify_between()
+                                  .text_size(11.5)
+                                  .child(
+                                    div()
+                                      .font_semibold()
+                                      .text_color(t.cyanMuted)
+                                      .truncate()
+                                      .child(`${ex.fromLabel} -> ${ex.toLabel}`),
+                                  )
+                                  .child(
+                                    div()
+                                      .text_color(t.textDim)
+                                      .child(formatAgeAgo(ex.atMs, nowMs) ?? 'unknown'),
+                                  ),
+                              )
+                              .child(
+                                div()
+                                  .text_size(12)
+                                  .text_color(t.textMuted)
+                                  .truncate()
+                                  .child(ex.summary),
+                              );
+                          }),
+                          ...(hiddenExchanges > 0 ||
+                          (showAllExchanges && sysExchanges.length > MAX_DOCK_EXCHANGES)
+                            ? [
+                                dockExpandButton(
+                                  t,
+                                  'dock-ex-toggle',
+                                  hiddenExchanges > 0
+                                    ? `+${hiddenExchanges} more · Show all ${sysExchanges.length}`
+                                    : `Show top ${MAX_DOCK_EXCHANGES}`,
+                                  (cx) => handlers.onToggleExpandedList?.('dock-exchanges', cx),
                                 ),
-                            )
-                            .child(
-                              div()
-                                .text_size(12)
-                                .text_color(t.textMuted)
-                                .truncate()
-                                .child(ex.summary),
-                            );
-                        })
+                              ]
+                            : []),
+                        ]
                       : [
                           div()
                             .p(8)
@@ -608,41 +719,56 @@ function renderSystemScale(props: UniverseCanvasProps): NativeElement {
                   .child(sectionEyebrow(t, 'Assignments', String(assignedPeers.length)))
                   .children(
                     assignedPeers.length > 0
-                      ? assignedPeers.map((p) =>
-                          v_flex()
-                            .id(`dock-asgn-${p.id}`)
-                            .p(8)
-                            .gap(3)
-                            .bg(t.panelBg)
-                            .border(1)
-                            .border_color(t.hairline)
-                            .cursor_pointer()
-                            .hover((s) => s.border_color(t.cyan).bg(t.panelDenseBg))
-                            .on_click((_e, cx) => {
-                              if (p.factoryId && p.cardNumber !== null) {
-                                handlers.onJumpToIssue(p.factoryId, p.cardNumber, cx);
-                              }
-                            })
-                            .child(
-                              h_flex()
-                                .justify_between()
-                                .text_size(11.5)
-                                .child(
-                                  div()
-                                    .font_semibold()
-                                    .text_color(t.link)
-                                    .child(formatCardNumber(p.cardNumber)),
-                                )
-                                .child(div().text_color(t.textDim).child(p.label)),
-                            )
-                            .child(
-                              div()
-                                .text_size(12)
-                                .text_color(t.textMuted)
-                                .truncate()
-                                .child(p.cardTitle ?? 'Assigned work order'),
-                            ),
-                        )
+                      ? [
+                          ...visibleAssignments.map((p) =>
+                            v_flex()
+                              .id(`dock-asgn-${p.id}`)
+                              .p(8)
+                              .gap(3)
+                              .bg(t.panelBg)
+                              .border(1)
+                              .border_color(t.hairline)
+                              .cursor_pointer()
+                              .hover((s) => s.border_color(t.cyan).bg(t.panelDenseBg))
+                              .on_click((_e, cx) => {
+                                if (p.factoryId && p.cardNumber !== null) {
+                                  handlers.onJumpToIssue(p.factoryId, p.cardNumber, cx);
+                                }
+                              })
+                              .child(
+                                h_flex()
+                                  .justify_between()
+                                  .text_size(11.5)
+                                  .child(
+                                    div()
+                                      .font_semibold()
+                                      .text_color(t.link)
+                                      .child(formatCardNumber(p.cardNumber)),
+                                  )
+                                  .child(div().text_color(t.textDim).child(p.label)),
+                              )
+                              .child(
+                                div()
+                                  .text_size(12)
+                                  .text_color(t.textMuted)
+                                  .truncate()
+                                  .child(p.cardTitle ?? 'Assigned work order'),
+                              ),
+                          ),
+                          ...(hiddenAssignments > 0 ||
+                          (showAllAssignments && assignedPeers.length > MAX_DOCK_ITEMS)
+                            ? [
+                                dockExpandButton(
+                                  t,
+                                  'dock-asgn-toggle',
+                                  hiddenAssignments > 0
+                                    ? `+${hiddenAssignments} more · Show all ${assignedPeers.length}`
+                                    : `Show top ${MAX_DOCK_ITEMS}`,
+                                  (cx) => handlers.onToggleExpandedList?.('dock-assignments', cx),
+                                ),
+                              ]
+                            : []),
+                        ]
                       : [
                           div()
                             .p(8)
@@ -663,46 +789,61 @@ function renderSystemScale(props: UniverseCanvasProps): NativeElement {
                   .child(sectionEyebrow(t, 'Workstations', String(sysWorkstations.length)))
                   .children(
                     sysWorkstations.length > 0
-                      ? sysWorkstations.map((ws) => {
-                          const sel =
-                            selection.kind === 'workstation' && selection.workstationId === ws.id;
-                          return v_flex()
-                            .id(`dock-ws-${ws.id}`)
-                            .p(8)
-                            .gap(3)
-                            .bg(t.panelBg)
-                            .border(1)
-                            .border_color(sel ? t.cyan : t.hairline)
-                            .cursor_pointer()
-                            .hover((s) => s.border_color(t.cyan).bg(t.panelDenseBg))
-                            .on_click((_e, cx) => handlers.onSelectWorkstation(ws.id, cx))
-                            .child(
-                              h_flex()
-                                .justify_between()
-                                .text_size(11.5)
-                                .child(
-                                  div()
-                                    .font_semibold()
-                                    .text_color(t.text)
-                                    .truncate()
-                                    .child(ws.repository),
-                                )
-                                .child(
-                                  div()
-                                    .text_color(t.cyanMuted)
-                                    .child(ws.branch ?? ''),
+                      ? [
+                          ...visibleWorkstations.map((ws) => {
+                            const sel =
+                              selection.kind === 'workstation' && selection.workstationId === ws.id;
+                            return v_flex()
+                              .id(`dock-ws-${ws.id}`)
+                              .p(8)
+                              .gap(3)
+                              .bg(t.panelBg)
+                              .border(1)
+                              .border_color(sel ? t.cyan : t.hairline)
+                              .cursor_pointer()
+                              .hover((s) => s.border_color(t.cyan).bg(t.panelDenseBg))
+                              .on_click((_e, cx) => handlers.onSelectWorkstation(ws.id, cx))
+                              .child(
+                                h_flex()
+                                  .justify_between()
+                                  .text_size(11.5)
+                                  .child(
+                                    div()
+                                      .font_semibold()
+                                      .text_color(t.text)
+                                      .truncate()
+                                      .child(ws.repository),
+                                  )
+                                  .child(
+                                    div()
+                                      .text_color(t.cyanMuted)
+                                      .child(ws.branch ?? ''),
+                                  ),
+                              )
+                              .child(
+                                div()
+                                  .text_size(11.5)
+                                  .text_color(t.textDim)
+                                  .truncate()
+                                  .child(
+                                    `${ws.path}${ws.changedFiles !== null ? ` · ${ws.changedFiles} changed` : ''}`,
+                                  ),
+                              );
+                          }),
+                          ...(hiddenWorkstations > 0 ||
+                          (showAllWorkstations && sysWorkstations.length > MAX_DOCK_ITEMS)
+                            ? [
+                                dockExpandButton(
+                                  t,
+                                  'dock-ws-toggle',
+                                  hiddenWorkstations > 0
+                                    ? `+${hiddenWorkstations} more · Show all ${sysWorkstations.length}`
+                                    : `Show top ${MAX_DOCK_ITEMS}`,
+                                  (cx) => handlers.onToggleExpandedList?.('dock-workstations', cx),
                                 ),
-                            )
-                            .child(
-                              div()
-                                .text_size(11.5)
-                                .text_color(t.textDim)
-                                .truncate()
-                                .child(
-                                  `${ws.path}${ws.changedFiles !== null ? ` · ${ws.changedFiles} changed` : ''}`,
-                                ),
-                            );
-                        })
+                              ]
+                            : []),
+                        ]
                       : [
                           div()
                             .p(8)
@@ -717,6 +858,27 @@ function renderSystemScale(props: UniverseCanvasProps): NativeElement {
               ),
       )
   );
+}
+
+function dockExpandButton(
+  t: UiTokens,
+  id: string,
+  label: string,
+  onClick: (cx: Context) => void,
+): NativeElement {
+  return div()
+    .id(id)
+    .px(8)
+    .py(5)
+    .bg(t.panelBg)
+    .border(1)
+    .border_color(t.hairline)
+    .text_size(11.5)
+    .text_color(t.link)
+    .cursor_pointer()
+    .hover((s) => s.border_color(t.cyan).bg(t.hoverBg))
+    .on_click((_e, cx) => onClick(cx))
+    .child(label);
 }
 
 function renderDirectories(

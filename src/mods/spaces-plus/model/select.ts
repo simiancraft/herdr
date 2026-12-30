@@ -141,34 +141,45 @@ export function orderedBodies(bodies: readonly Body[]): Body[] {
   });
 }
 
+interface SamplePriorityOptions<T> {
+  /** Selected item(s) — placed first and NEVER dropped by the cap. */
+  isSelected?: (item: T) => boolean;
+  /** Optional sort order applied within the non-selected priority bucket (e.g., oldest first). */
+  comparePriority?: (a: T, b: T) => number;
+}
+
 /**
- * Bounded sample that places priority items in `shown` BEFORE filling remaining slots up to
- * `limit`, preserving relative order within priority and non-priority groups.
- * Never drops a priority item into `remainder` unless priority items alone exceed `limit`.
+ * Bounded sample that preserves protected items (selected first, then priority items
+ * optionally ordered by `comparePriority`), then fills remaining slots up to `limit`
+ * with regular items. If protected items alone exceed `limit`, the cap grows to fit
+ * every protected item rather than hiding a selected or blocked row.
  */
 export function sampleWithPriority<T>(
   items: readonly T[],
   limit: number,
   isPriority: (item: T) => boolean,
+  options?: SamplePriorityOptions<T>,
 ): { shown: T[]; remainder: number } {
   const cap = Math.max(0, Math.floor(limit));
   if (cap === 0 || items.length === 0) {
     return { shown: [], remainder: items.length };
   }
+  const selected: T[] = [];
   const priority: T[] = [];
   const regular: T[] = [];
   for (const item of items) {
-    if (isPriority(item)) {
+    if (options?.isSelected?.(item) === true) {
+      selected.push(item);
+    } else if (isPriority(item)) {
       priority.push(item);
     } else {
       regular.push(item);
     }
   }
-  const shown: T[] = [];
-  for (const item of priority) {
-    if (shown.length >= cap) break;
-    shown.push(item);
+  if (options?.comparePriority && priority.length > 1) {
+    priority.sort(options.comparePriority);
   }
+  const shown: T[] = [...selected, ...priority];
   for (const item of regular) {
     if (shown.length >= cap) break;
     shown.push(item);
@@ -177,6 +188,28 @@ export function sampleWithPriority<T>(
     shown,
     remainder: items.length - shown.length,
   };
+}
+
+/**
+ * Priority-preserving body cap: selected body always first, then blocked and error
+ * bodies oldest-first, then remaining bodies up to `limit` (growing past `limit`
+ * if selected + blocked/error alone exceed `limit`).
+ */
+export function sampleBodiesWithCap(
+  bodies: readonly Body[],
+  limit: number,
+  selectedBodyId: string | null,
+): { shown: Body[]; remainder: number } {
+  return sampleWithPriority(
+    bodies,
+    limit,
+    (body) => body.status === 'blocked' || body.status === 'error',
+    {
+      isSelected: (body) => selectedBodyId !== null && body.id === selectedBodyId,
+      comparePriority: (a, b) =>
+        (a.sinceMs ?? Number.MAX_SAFE_INTEGER) - (b.sinceMs ?? Number.MAX_SAFE_INTEGER),
+    },
+  );
 }
 
 /** Classifies context utilization into ok / warm / full / unknown bands. */

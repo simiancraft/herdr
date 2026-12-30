@@ -101,7 +101,8 @@ export function renderFactoryCanvas(props: FactoryCanvasProps): NativeElement {
   const { shown: unclassifiedShown, remainder: unclassifiedRemainder } = sampleWithPriority(
     unclassifiedCards,
     MAX_GLYPHS_PER_STATION,
-    (card) => card.id === selectedCardId || (familyCardIds?.has(card.id) ?? false),
+    (card) => familyCardIds?.has(card.id) ?? false,
+    { isSelected: (card) => card.id === selectedCardId },
   );
 
   const unclassifiedSelected =
@@ -357,6 +358,7 @@ export function renderFactoryCanvas(props: FactoryCanvasProps): NativeElement {
                 .when(unclassifiedRemainder > 0, (rem) =>
                   rem.child(
                     div()
+                      .id('unclassified-more-chip')
                       .px(5)
                       .h(20)
                       .flex()
@@ -365,7 +367,10 @@ export function renderFactoryCanvas(props: FactoryCanvasProps): NativeElement {
                       .border(1)
                       .border_color(t.hairline)
                       .text_size(11)
-                      .text_color(t.textMuted)
+                      .text_color(t.link)
+                      .cursor_pointer()
+                      .hover((s) => s.border_color(t.cyan).bg(t.hoverBg))
+                      .on_click((_e, cx) => handlers.onSelectUnclassified(factory.id, cx))
                       .child(`+${unclassifiedRemainder}`),
                   ),
                 ),

@@ -1,5 +1,5 @@
 import type { InputState } from 'gpui-base';
-import { h_flex, Input, v_flex } from 'gpui-base';
+import { h_flex, Input, Scrollbar, v_flex, v_virtual_list } from 'gpui-base';
 import type { Context, NativeElement } from 'gpui-kit';
 import { div, svg } from 'gpui-kit';
 import { ICONS } from '../model/assets.ts';
@@ -18,7 +18,7 @@ import {
   formatRoleHeading,
 } from '../model/format.ts';
 import type { FactoryIndex, SnapshotIndex } from '../model/select.ts';
-import { resolveSelection } from '../model/select.ts';
+import { resolveSelection, sampleBodiesWithCap, sampleWithPriority } from '../model/select.ts';
 import type {
   AttentionItem,
   Body,
@@ -67,7 +67,13 @@ interface InspectorHandlers {
   onFocusAgent: (body: Body, cx: Context) => void;
   onTogglePinAgent: (body: Body, cx: Context) => void;
   onOpenExternalUrl: (url: string, cx: Context) => void;
+  onToggleExpandedList: (key: string, cx: Context) => void;
 }
+
+const MAX_ATTENTION_ITEMS = 12;
+const MAX_INSPECTOR_ROWS = 16;
+const LANE_ROW_COMPACT_H = 48;
+const LANE_ROW_DETAIL_H = 66;
 
 export interface InspectorProps {
   t: UiTokens;
@@ -78,6 +84,8 @@ export interface InspectorProps {
   /** When true on a planet inspector, hides the redundant Zoom button. */
   isZoomed?: boolean;
   nowMs: number;
+  canvasHeight: number;
+  expandedLists: ReadonlySet<string>;
   laneFilter: string;
   laneSearchInput: InputState;
   familyEpicNumber: number | null;
@@ -354,6 +362,17 @@ function renderPlanetInspector(props: InspectorProps, planet: Body): NativeEleme
       ),
   ];
 
+  const showAllMoons = props.expandedLists.has('insp-moons');
+  const showAllProcesses = props.expandedLists.has('insp-processes');
+  const selectedBodyId = props.selection.kind === 'body' ? props.selection.bodyId : null;
+  const moonsSample = showAllMoons
+    ? { shown: moons, remainder: 0 }
+    : sampleBodiesWithCap(moons, MAX_INSPECTOR_ROWS, selectedBodyId);
+  const visibleProcesses = showAllProcesses
+    ? planet.processes
+    : planet.processes.slice(0, MAX_INSPECTOR_ROWS);
+  const hiddenProcesses = planet.processes.length - visibleProcesses.length;
+
   // Related work (parent, moons, non-agent processes, card link, workstation, exchanges)
   if (hasRelatedWork) {
     body.push(
@@ -386,7 +405,7 @@ function renderPlanetInspector(props: InspectorProps, planet: Body): NativeEleme
           ),
         )
         .children(
-          moons.map((m) =>
+          moonsSample.shown.map((m) =>
             h_flex()
               .id(`insp-moon-${m.id}`)
               .px(8)
@@ -402,6 +421,20 @@ function renderPlanetInspector(props: InspectorProps, planet: Body): NativeEleme
               .child(statusBadge(t, m.status, { compact: true })),
           ),
         )
+        .when(
+          moonsSample.remainder > 0 || (showAllMoons && moons.length > MAX_INSPECTOR_ROWS),
+          (el) =>
+            el.child(
+              actionButton(t, {
+                id: 'insp-moons-toggle',
+                label:
+                  moonsSample.remainder > 0
+                    ? `+${moonsSample.remainder} more · Show all ${moons.length} moons`
+                    : `Show top ${MAX_INSPECTOR_ROWS} moons`,
+                onClick: (cx) => handlers.onToggleExpandedList('insp-moons', cx),
+              }),
+            ),
+        )
         .when(planet.processes.length > 0, (el) =>
           el.child(
             v_flex()
@@ -409,7 +442,7 @@ function renderPlanetInspector(props: InspectorProps, planet: Body): NativeEleme
               .pt(2)
               .child(sectionEyebrow(t, 'Processes (Non-Agent)', String(planet.processes.length)))
               .children(
-                planet.processes.map((proc) =>
+                visibleProcesses.map((proc) =>
                   v_flex()
                     .px(8)
                     .py(6)
@@ -446,6 +479,21 @@ function renderPlanetInspector(props: InspectorProps, planet: Body): NativeEleme
                       ),
                     ),
                 ),
+              )
+              .when(
+                hiddenProcesses > 0 ||
+                  (showAllProcesses && planet.processes.length > MAX_INSPECTOR_ROWS),
+                (moreEl) =>
+                  moreEl.child(
+                    actionButton(t, {
+                      id: 'insp-processes-toggle',
+                      label:
+                        hiddenProcesses > 0
+                          ? `+${hiddenProcesses} more · Show all ${planet.processes.length}`
+                          : `Show top ${MAX_INSPECTOR_ROWS} processes`,
+                      onClick: (cx) => handlers.onToggleExpandedList('insp-processes', cx),
+                    }),
+                  ),
               ),
           ),
         )
@@ -631,6 +679,14 @@ function renderMachineInspector(props: InspectorProps, machine: Machine): Native
   const connLabel = formatConnection(machine.connection, machine.lastSeenMs, nowMs);
   const connMuted = machine.connection !== 'connected';
 
+  const showAllSystems = props.expandedLists.has('insp-machine-systems');
+  const selectedSystemId = props.selection.kind === 'system' ? props.selection.systemId : null;
+  const systemsSample = showAllSystems
+    ? { shown: systems, remainder: 0 }
+    : sampleWithPriority(systems, MAX_INSPECTOR_ROWS, (sys) => sys.attentionCount > 0, {
+        isSelected: (sys) => selectedSystemId !== null && sys.id === selectedSystemId,
+      });
+
   const body: NativeElement[] = [
     v_flex()
       .gap(6)
@@ -643,7 +699,7 @@ function renderMachineInspector(props: InspectorProps, machine: Machine): Native
       .gap(6)
       .child(sectionEyebrow(t, 'Systems on Machine', String(systems.length)))
       .children(
-        systems.map((sys) =>
+        systemsSample.shown.map((sys) =>
           h_flex()
             .id(`insp-m-sys-${sys.id}`)
             .px(8)
@@ -672,6 +728,20 @@ function renderMachineInspector(props: InspectorProps, machine: Machine): Native
             )
             .child(div().flex_none().text_size(12).text_color(t.textMuted).child('Open')),
         ),
+      )
+      .when(
+        systemsSample.remainder > 0 || (showAllSystems && systems.length > MAX_INSPECTOR_ROWS),
+        (el) =>
+          el.child(
+            actionButton(t, {
+              id: 'insp-systems-toggle',
+              label:
+                systemsSample.remainder > 0
+                  ? `+${systemsSample.remainder} more · Show all ${systems.length} systems`
+                  : `Show top ${MAX_INSPECTOR_ROWS} systems`,
+              onClick: (cx) => handlers.onToggleExpandedList('insp-machine-systems', cx),
+            }),
+          ),
       ),
   ];
 
@@ -695,6 +765,12 @@ function renderSystemInspector(props: InspectorProps, sys: System): NativeElemen
   const { t, index, handlers } = props;
   const peers = index.peersBySystem.get(sys.id) ?? [];
 
+  const showAllSystemPeers = props.expandedLists.has('insp-system-peers');
+  const selectedBodyId = props.selection.kind === 'body' ? props.selection.bodyId : null;
+  const peersSample = showAllSystemPeers
+    ? { shown: peers, remainder: 0 }
+    : sampleBodiesWithCap(peers, MAX_INSPECTOR_ROWS, selectedBodyId);
+
   const body: NativeElement[] = [
     v_flex()
       .gap(6)
@@ -707,7 +783,7 @@ function renderSystemInspector(props: InspectorProps, sys: System): NativeElemen
       .gap(6)
       .child(sectionEyebrow(t, 'Planets', String(peers.length)))
       .children(
-        peers.map((p) =>
+        peersSample.shown.map((p) =>
           h_flex()
             .id(`insp-s-peer-${p.id}`)
             .px(8)
@@ -730,6 +806,20 @@ function renderSystemInspector(props: InspectorProps, sys: System): NativeElemen
             )
             .child(statusBadge(t, p.status, { compact: true })),
         ),
+      )
+      .when(
+        peersSample.remainder > 0 || (showAllSystemPeers && peers.length > MAX_INSPECTOR_ROWS),
+        (el) =>
+          el.child(
+            actionButton(t, {
+              id: 'insp-peers-toggle',
+              label:
+                peersSample.remainder > 0
+                  ? `+${peersSample.remainder} more · Show all ${peers.length} planets`
+                  : `Show top ${MAX_INSPECTOR_ROWS} planets`,
+              onClick: (cx) => handlers.onToggleExpandedList('insp-system-peers', cx),
+            }),
+          ),
       ),
   ];
 
@@ -996,87 +1086,54 @@ function renderStationInspector(
     }
   }
 
-  // Full lane list rows
+  // Virtualized lane list rows (handles 172+ card stations smoothly with definite height)
   const fromStationId = station?.id ?? null;
   const emptyLaneText =
     station?.presence === 'blueprint-only'
       ? 'Unavailable on this board.'
       : 'No cards match the filter.';
 
+  const rowHeights = filtered.map((card) =>
+    card.waitReason !== null || card.discrepancy !== null ? LANE_ROW_DETAIL_H : LANE_ROW_COMPACT_H,
+  );
+  let totalLaneHeight = 0;
+  for (const h of rowHeights) totalLaneHeight += h;
+  const maxListHeight = Math.max(220, props.canvasHeight - 280);
+  const laneListHeight = Math.min(maxListHeight, Math.max(64, totalLaneHeight));
+
   body.push(
     hairlineH(t),
-    v_flex()
-      .gap(6)
-      .children(
-        filtered.length > 0
-          ? filtered.map((card) => {
-              const meta = ISSUE_GLYPH_META[card.kind];
-              const inFamily = familyIdSet?.has(card.id) ?? false;
-              const dimmed = familyIdSet !== null && !inFamily;
-              const hasDiscrepancy = card.discrepancy !== null;
-              return v_flex()
-                .id(`lane-row-${card.id}`)
-                .px(9)
-                .py(8)
-                .gap(3)
-                .bg(inFamily ? t.familyFill : t.cardBg)
-                .when(inFamily, (el) => el.border_l(2).border_color(t.familyHighlight))
-                .when(!inFamily && hasDiscrepancy, (el) =>
-                  el.border_l(2).border_color(t.discrepancy),
-                )
-                .when(!(inFamily || hasDiscrepancy) && card.urgent, (el) =>
-                  el.border_l(2).border_color(t.urgent),
-                )
-                .when(dimmed, (el) => el.opacity(0.42))
-                .cursor_pointer()
-                .hover((s) => s.bg(t.hoverBg))
-                .on_click((_e, cx) =>
-                  handlers.onSelectIssue(factory.id, card.id, fromStationId, cx),
-                )
-                .child(
-                  h_flex()
-                    .w_full()
-                    .items_center()
-                    .justify_between()
-                    .gap(6)
-                    .child(
-                      h_flex()
-                        .items_center()
-                        .gap(6)
-                        .min_w(0)
-                        .child(div().text_size(12).text_color(meta.color(t)).child(meta.glyph))
-                        .child(
-                          div()
-                            .flex_none()
-                            .text_size(12)
-                            .font_semibold()
-                            .text_color(t.textMuted)
-                            .child(formatCardNumber(card.number)),
-                        )
-                        .child(div().text_size(13).text_color(t.text).truncate().child(card.title)),
-                    )
-                    .when(card.placedAtMs !== null, (w) =>
-                      w.child(
-                        div()
-                          .flex_none()
-                          .text_size(11)
-                          .text_color(t.textDim)
-                          .child(`Placed ${formatAgeLabel(card.placedAtMs, nowMs)}`),
-                      ),
+    filtered.length > 0
+      ? v_flex()
+          .relative()
+          .w_full()
+          .h(laneListHeight)
+          .child(
+            v_virtual_list(
+              'station-lane-rows',
+              filtered.length,
+              rowHeights,
+              (idx) => filtered[idx]?.id ?? String(idx),
+              (range) =>
+                filtered
+                  .slice(range.start, range.end)
+                  .map((card, offset) =>
+                    renderLaneRow(
+                      t,
+                      card,
+                      rowHeights[range.start + offset] ?? LANE_ROW_COMPACT_H,
+                      familyIdSet,
+                      nowMs,
                     ),
-                )
-                .when(card.waitReason !== null || hasDiscrepancy, (w) =>
-                  w.child(
-                    div()
-                      .text_size(11.5)
-                      .text_color(hasDiscrepancy ? t.discrepancy : t.textDim)
-                      .truncate()
-                      .child(card.waitReason ?? '◆ Board discrepancy'),
                   ),
-                );
-            })
-          : [div().text_size(12.5).text_color(t.textDim).child(emptyLaneText)],
-      ),
+            )
+              .size_full()
+              .on_item_click((cardId, cx) =>
+                handlers.onSelectIssue(factory.id, cardId, fromStationId, cx),
+              ),
+          )
+          .child(Scrollbar.vertical('station-lane-rows').absolute().inset_0())
+      : div().text_size(12.5).text_color(t.textDim).child(emptyLaneText),
   );
 
   const subtitle =
@@ -1091,6 +1148,83 @@ function renderStationInspector(
     handlers.onCloseInspector,
     body,
   );
+}
+
+function renderLaneRow(
+  t: UiTokens,
+  card: Card,
+  rowHeight: number,
+  familyIdSet: ReadonlySet<string> | null,
+  nowMs: number,
+): NativeElement {
+  const meta = ISSUE_GLYPH_META[card.kind];
+  const inFamily = familyIdSet?.has(card.id) ?? false;
+  const dimmed = familyIdSet !== null && !inFamily;
+  const hasDiscrepancy = card.discrepancy !== null;
+
+  return v_flex()
+    .w_full()
+    .h(rowHeight)
+    .flex_none()
+    .pb(6)
+    .child(
+      v_flex()
+        .w_full()
+        .flex_1()
+        .justify_center()
+        .px(9)
+        .gap(3)
+        .bg(inFamily ? t.familyFill : t.cardBg)
+        .when(inFamily, (el) => el.border_l(2).border_color(t.familyHighlight))
+        .when(!inFamily && hasDiscrepancy, (el) => el.border_l(2).border_color(t.discrepancy))
+        .when(!(inFamily || hasDiscrepancy) && card.urgent, (el) =>
+          el.border_l(2).border_color(t.urgent),
+        )
+        .when(dimmed, (el) => el.opacity(0.42))
+        .cursor_pointer()
+        .hover((s) => s.bg(t.hoverBg))
+        .child(
+          h_flex()
+            .w_full()
+            .items_center()
+            .justify_between()
+            .gap(6)
+            .child(
+              h_flex()
+                .items_center()
+                .gap(6)
+                .min_w(0)
+                .child(div().text_size(12).text_color(meta.color(t)).child(meta.glyph))
+                .child(
+                  div()
+                    .flex_none()
+                    .text_size(12)
+                    .font_semibold()
+                    .text_color(t.textMuted)
+                    .child(formatCardNumber(card.number)),
+                )
+                .child(div().text_size(13).text_color(t.text).truncate().child(card.title)),
+            )
+            .when(card.placedAtMs !== null, (w) =>
+              w.child(
+                div()
+                  .flex_none()
+                  .text_size(11)
+                  .text_color(t.textDim)
+                  .child(`Placed ${formatAgeLabel(card.placedAtMs, nowMs)}`),
+              ),
+            ),
+        )
+        .when(card.waitReason !== null || hasDiscrepancy, (w) =>
+          w.child(
+            div()
+              .text_size(11.5)
+              .text_color(hasDiscrepancy ? t.discrepancy : t.textDim)
+              .truncate()
+              .child(card.waitReason ?? '◆ Board discrepancy'),
+          ),
+        ),
+    );
 }
 
 function renderIssueInspector(
@@ -1282,7 +1416,10 @@ function renderNeedsYouInspector(
   props: InspectorProps,
   items: readonly AttentionItem[],
 ): NativeElement {
-  const { t, snapshot, index, nowMs, isReplay, handlers } = props;
+  const { t, snapshot, index, nowMs, isReplay, expandedLists, handlers } = props;
+  const showAllAttention = expandedLists.has('attention');
+  const visibleItems = showAllAttention ? items : items.slice(0, MAX_ATTENTION_ITEMS);
+  const hiddenCount = items.length - visibleItems.length;
 
   const body: NativeElement[] = [
     div()
@@ -1291,8 +1428,8 @@ function renderNeedsYouInspector(
       .child(
         'Distinct agents explicitly requesting input, ordered oldest first. Factory decisions are tracked separately.',
       ),
-    ...(items.length > 0
-      ? items.map((item) => {
+    ...(visibleItems.length > 0
+      ? visibleItems.map((item) => {
           const planet = index.bodyById.get(item.bodyId);
           return v_flex()
             .id(`needs-item-${item.id}`)
@@ -1392,6 +1529,23 @@ function renderNeedsYouInspector(
             .text_color(t.working)
             .child('All quiet. No agents are waiting on you right now.'),
         ]),
+    ...(hiddenCount > 0
+      ? [
+          actionButton(t, {
+            id: 'needs-show-all',
+            label: `+${hiddenCount} more waiting · Show all`,
+            onClick: (cx) => handlers.onToggleExpandedList('attention', cx),
+          }),
+        ]
+      : showAllAttention && items.length > MAX_ATTENTION_ITEMS
+        ? [
+            actionButton(t, {
+              id: 'needs-show-less',
+              label: `Show top ${MAX_ATTENTION_ITEMS} oldest`,
+              onClick: (cx) => handlers.onToggleExpandedList('attention', cx),
+            }),
+          ]
+        : []),
   ];
 
   return inspectorFrame(

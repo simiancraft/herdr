@@ -46,6 +46,37 @@ export function formatAgeLabel(
 }
 
 /**
+ * Formats a compact single-unit age suitable for narrow badges (`42s`, `18m`,
+ * `9h`, `2d`), prefixing `~` when backed by the terminal fallback (`source === 'terminal'`).
+ * Pair with `formatAgeLabel` in a tooltip for the full estimate.
+ */
+export function formatShortAge(
+  sinceMs: number | null,
+  nowMs: number,
+  source?: 'agent' | 'terminal' | null,
+): string | null {
+  if (sinceMs === null) return null;
+  const diffSec = Math.max(0, Math.floor((nowMs - sinceMs) / 1000));
+  let unit: string;
+  if (diffSec < 60) {
+    unit = `${diffSec}s`;
+  } else {
+    const mins = Math.floor(diffSec / 60);
+    if (mins < 60) {
+      unit = `${mins}m`;
+    } else {
+      const roundedHours = Math.round(mins / 60);
+      if (roundedHours < 24) {
+        unit = `${roundedHours}h`;
+      } else {
+        unit = `${Math.max(1, Math.round(roundedHours / 24))}d`;
+      }
+    }
+  }
+  return source === 'terminal' ? `~${unit}` : unit;
+}
+
+/**
  * Formats a relative past duration (`'<age> ago'`), or returns `null` when
  * `sinceMs === null` so callers never render `'unknown ago'`.
  */
