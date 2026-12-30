@@ -23,6 +23,8 @@ import {
   STATION_UNAVAILABLE_LINE_H,
 } from '../../../src/mods/spaces-plus/model/factory/layout.ts';
 import type { FactoryLoadState } from '../../../src/mods/spaces-plus/model/factory/load.ts';
+import { defaultCollapsedPhases } from '../../../src/mods/spaces-plus/model/factory/routes.ts';
+import { computeFamily } from '../../../src/mods/spaces-plus/model/family.ts';
 import { UNAVAILABLE_LAST_KNOWN_LABEL } from '../../../src/mods/spaces-plus/model/format/fleet.ts';
 import { buildLiveSnapshot } from '../../../src/mods/spaces-plus/model/live/snapshot.ts';
 import {
@@ -2193,5 +2195,392 @@ describe('Inspector and Factory views call-site pins (Review 9 step 6)', () => {
       const bodyPathRoot = renderBodyInspector(props, bodyWithPathWs);
       assertStartEllipsis(findById(bodyPathRoot, 'insp-ws-link-value'), longPath, longPath);
     }
+  });
+
+  test('H9: narrow branch tabs show Done share and gold family badges, zero-match station keeps titles readable while dimming marks, and same-dest exits humanize with raw tooltip', () => {
+    const t = uiTokens();
+    const mkCard = (
+      id: string,
+      number: number,
+      stationId: string,
+      overrides: Partial<Card> = {},
+    ): Card => ({
+      id,
+      itemType: 'issue',
+      repository: 'example/fictional',
+      number,
+      title: `Fictional work item ${number}`,
+      kind: 'feature',
+      kindSource: 'title-prefix',
+      stationId,
+      trackerState: 'open',
+      discrepancy: null,
+      flag: null,
+      isParent: false,
+      parentRepository: null,
+      parentNumber: null,
+      childKeys: [],
+      childrenReported: null,
+      blockedByKeys: [],
+      blockedByTotal: null,
+      waitReason: null,
+      placedAtMs: NOW - 300_000,
+      seatLabel: null,
+      bodyId: null,
+      worktreePath: null,
+      prNumber: null,
+      prUrl: null,
+      url: null,
+      latestEvidence: null,
+      ...overrides,
+    });
+
+    const parentCard = mkCard('card-parent', 400, 'C5', {
+      isParent: true,
+      childKeys: [
+        'example/fictional#401',
+        'example/fictional#402',
+        'example/fictional#403',
+        'example/fictional#404',
+      ],
+    });
+    const doneFamilyCards = Array.from({ length: 4 }, (_, i) =>
+      mkCard(`card-fam-done-${i}`, 401 + i, 'T1', {
+        trackerState: 'closed',
+        parentRepository: 'example/fictional',
+        parentNumber: 400,
+      }),
+    );
+    const doneOtherCards = Array.from({ length: 8 }, (_, i) =>
+      mkCard(`card-other-done-${i}`, 420 + i, 'T1', { trackerState: 'closed' }),
+    );
+    const inboxCards = Array.from({ length: 10 }, (_, i) =>
+      mkCard(`card-inbox-${i}`, 500 + i, 'A1', {
+        ...(i === 0
+          ? {
+              discrepancy: 'Closed issue in work lane',
+              flag: 'discrepancy' as const,
+            }
+          : {}),
+      }),
+    );
+    const decisionCard = mkCard('card-dec-1', 600, 'H1', { flag: 'decision' });
+
+    const stInbox: Station = {
+      id: 'A1',
+      code: 'A1',
+      label: 'Inbox',
+      phaseId: 'phase-appraisal',
+      column: 'delivery',
+      presence: 'board-and-blueprint',
+      role: 'work',
+      cardIds: inboxCards.map((c) => c.id),
+      oldestPlacedAtMs: NOW - 300_000,
+      exits: [],
+      metrics: { arrivals: null, departures: null, retries: null, waitingShare: null },
+    };
+    const stCarve: Station = {
+      id: 'C5',
+      code: 'C5',
+      label: 'Epic: children in flight',
+      phaseId: 'phase-carving',
+      column: 'carving',
+      presence: 'board-and-blueprint',
+      role: 'work',
+      cardIds: [parentCard.id],
+      oldestPlacedAtMs: NOW - 300_000,
+      exits: [
+        { toStationId: 'C6', label: 'Revisiting', condition: 'FINGERPRINT_CHANGED (lineActive)' },
+        { toStationId: 'C6', label: 'Revisiting', condition: 'ALL_CHILDREN_CLOSED (lineActive)' },
+        { toStationId: 'P1', label: 'Panel review', condition: 'CUSTOM_UNKNOWN_CODE (rawGuard)' },
+      ],
+      metrics: { arrivals: null, departures: null, retries: null, waitingShare: null },
+    };
+    const stRevisit: Station = {
+      id: 'C6',
+      code: 'C6',
+      label: 'Revisiting',
+      phaseId: 'phase-carving',
+      column: 'carving',
+      presence: 'board-and-blueprint',
+      role: 'work',
+      cardIds: [],
+      oldestPlacedAtMs: null,
+      exits: [],
+      metrics: { arrivals: null, departures: null, retries: null, waitingShare: null },
+    };
+    const stPanel: Station = {
+      id: 'P1',
+      code: 'P1',
+      label: 'Panel review',
+      phaseId: 'phase-panel',
+      column: 'decisions',
+      presence: 'blueprint-only',
+      role: 'decision',
+      cardIds: [],
+      oldestPlacedAtMs: null,
+      exits: [],
+      metrics: { arrivals: null, departures: null, retries: null, waitingShare: null },
+    };
+    const stDecision: Station = {
+      id: 'H1',
+      code: 'H1',
+      label: 'Needs decision',
+      phaseId: 'phase-human',
+      column: 'decisions',
+      presence: 'board-and-blueprint',
+      role: 'decision',
+      cardIds: [decisionCard.id],
+      oldestPlacedAtMs: NOW - 300_000,
+      exits: [],
+      metrics: { arrivals: null, departures: null, retries: null, waitingShare: null },
+    };
+    const stMerged: Station = {
+      id: 'T1',
+      code: 'T1',
+      label: 'Merged',
+      phaseId: 'phase-terminal',
+      column: 'delivery',
+      presence: 'board-and-blueprint',
+      role: 'done',
+      cardIds: [...doneFamilyCards, ...doneOtherCards].map((c) => c.id),
+      oldestPlacedAtMs: NOW - 300_000,
+      exits: [],
+      metrics: { arrivals: null, departures: null, retries: null, waitingShare: null },
+    };
+
+    const allCards = [
+      parentCard,
+      ...doneFamilyCards,
+      ...doneOtherCards,
+      ...inboxCards,
+      decisionCard,
+    ];
+    const fac: Factory = {
+      id: 'fac:h9',
+      name: 'Fictional Line',
+      repository: 'example/fictional',
+      boardLabel: 'Fictional Board',
+      blueprintVersion: 'burndown (test)',
+      blueprintMismatchNote: null,
+      sourceLabel: 'GitHub',
+      refreshedAtMs: NOW,
+      boardUpdatedAtMs: NOW,
+      staleError: null,
+      lineState: 'active',
+      pauseReason: null,
+      driverLabel: null,
+      workforceOccupied: null,
+      workforceCapacity: null,
+      phases: [
+        {
+          id: 'phase-appraisal',
+          label: 'Appraisal',
+          column: 'delivery',
+          stationIds: ['A1'],
+          collapsedByDefault: false,
+        },
+        {
+          id: 'phase-carving',
+          label: 'Carving',
+          column: 'carving',
+          stationIds: ['C5', 'C6'],
+          collapsedByDefault: false,
+        },
+        {
+          id: 'phase-panel',
+          label: 'Panel',
+          column: 'decisions',
+          stationIds: ['P1'],
+          collapsedByDefault: false,
+        },
+        {
+          id: 'phase-human',
+          label: 'Human',
+          column: 'decisions',
+          stationIds: ['H1'],
+          collapsedByDefault: false,
+        },
+        {
+          id: 'phase-terminal',
+          label: 'Done',
+          column: 'delivery',
+          stationIds: ['T1'],
+          collapsedByDefault: true,
+        },
+      ],
+      stations: [stInbox, stCarve, stRevisit, stPanel, stDecision, stMerged],
+      cards: allCards,
+      unclassifiedCardIds: [],
+      decisionCount: 1,
+      discrepancyCount: 1,
+    };
+
+    const snap: SpacesPlusSnapshot = {
+      mode: 'live',
+      capturedAtMs: NOW,
+      machines: [],
+      systems: [],
+      bodies: [],
+      exchanges: [],
+      workstations: [],
+      attentionQueue: [],
+      factories: [fac],
+      events: [],
+    };
+    const index = indexSnapshot(snap);
+    const fIdx = index.factoryIndexById.get(fac.id);
+    expect(fIdx).toBeDefined();
+    if (!fIdx) return;
+
+    const family = computeFamily(fac, 'example/fictional#400');
+    expect(family).not.toBeNull();
+    if (!family) return;
+
+    // 1 & 3: Narrow branch tabs show Delivery Done share (label + tooltip) and gold family badges
+    const narrowWithFamily = renderFactoryCanvas({
+      t,
+      loadState: { kind: 'ready', current: { factory: fac, fetchedAtMs: NOW } },
+      configNotice: null,
+      cacheNotice: null,
+      boardConfigControls: null,
+      index,
+      selection: { kind: 'none' },
+      collapsedPhases: defaultCollapsedPhases(fac),
+      focusedPhaseId: null,
+      narrowBranch: 'delivery',
+      family,
+      canvasWidth: 640,
+      canvasHeight: 700,
+      nowMs: NOW,
+      handlers: NOOP_FACTORY_HANDLERS,
+    });
+
+    const deliveryTab = findById(narrowWithFamily, 'branch-tab-delivery');
+    expect(deliveryTab).not.toBeNull();
+    expect(collectText(deliveryTab as RecordedNode)).toContain('Delivery (10 · 12 Done)');
+    expect(deliveryTab?.tooltipText).toBe('10 active · 12 Done');
+
+    const deliveryFamilyBadge = findById(narrowWithFamily, 'branch-tab-delivery-family');
+    expect(deliveryFamilyBadge).not.toBeNull();
+    expect(collectText(deliveryFamilyBadge as RecordedNode)).toEqual(['⑂ 4']);
+    expect(lastCallArg(deliveryFamilyBadge as RecordedNode, 'text_color')).toBe(t.familyHighlight);
+    expect(lastCallArg(deliveryFamilyBadge as RecordedNode, 'bg')).toBe(t.familyFill);
+
+    const carvingFamilyBadge = findById(narrowWithFamily, 'branch-tab-carving-family');
+    expect(carvingFamilyBadge).not.toBeNull();
+    expect(collectText(carvingFamilyBadge as RecordedNode)).toEqual(['⑂ parent']);
+    expect(lastCallArg(carvingFamilyBadge as RecordedNode, 'text_color')).toBe(t.familyHighlight);
+
+    // Decisions has zero family matches -> no badge drawn
+    expect(findById(narrowWithFamily, 'branch-tab-decisions-family')).toBeNull();
+
+    // Without a family active, no family badges appear while Delivery Done share stays visible
+    const narrowNoFamily = renderFactoryCanvas({
+      t,
+      loadState: { kind: 'ready', current: { factory: fac, fetchedAtMs: NOW } },
+      configNotice: null,
+      cacheNotice: null,
+      boardConfigControls: null,
+      index,
+      selection: { kind: 'none' },
+      collapsedPhases: defaultCollapsedPhases(fac),
+      focusedPhaseId: null,
+      narrowBranch: 'delivery',
+      family: null,
+      canvasWidth: 640,
+      canvasHeight: 700,
+      nowMs: NOW,
+      handlers: NOOP_FACTORY_HANDLERS,
+    });
+    expect(findById(narrowNoFamily, 'branch-tab-delivery-family')).toBeNull();
+    expect(findById(narrowNoFamily, 'branch-tab-carving-family')).toBeNull();
+    expect(findById(narrowNoFamily, 'branch-tab-decisions-family')).toBeNull();
+    expect(findById(narrowNoFamily, 'branch-tab-delivery')?.tooltipText).toBe(
+      '10 active · 12 Done',
+    );
+
+    // 2: Zero-match station with family shown: header says '0 family matches · 10 shown',
+    // row titles stay readable (no row opacity(0.42)), and only marks dim
+    const baseProps = makeInspectorProps(snap);
+    const zeroMatchRoot = renderStationInspector(
+      { ...baseProps, family, canvasHeight: 874 },
+      fac,
+      fIdx,
+      stInbox,
+      inboxCards,
+      false,
+    );
+    expect(collectText(zeroMatchRoot)).toContain('0 family matches · 10 shown');
+
+    const row0 = findById(zeroMatchRoot, 'lane-row-card-inbox-0') as RecordedNode;
+    expect(row0).not.toBeNull();
+    // Row container itself is NOT dimmed (readable contrast)
+    expect(lastCallArg(row0, 'opacity')).toBeUndefined();
+    // Left discrepancy border dims to hairline instead of bright discrepancy accent
+    expect(lastCallArg(row0, 'border_color')).toBe(t.hairline);
+    // Title node stays at t.text with no opacity dim, while glyph & discrepancy mark dim to 0.42
+    const findTextNode = (node: RecordedNode, text: string): RecordedNode | null => {
+      if (node.texts.includes(text)) return node;
+      for (const ch of node.childNodes) {
+        const hit = findTextNode(ch, text);
+        if (hit) return hit;
+      }
+      return null;
+    };
+    const titleNode = findTextNode(row0, 'Fictional work item 500');
+    expect(titleNode).not.toBeNull();
+    expect(lastCallArg(titleNode as RecordedNode, 'text_color')).toBe(t.text);
+    expect(lastCallArg(titleNode as RecordedNode, 'opacity')).toBeUndefined();
+    const glyphNode = findTextNode(row0, '◆');
+    expect(glyphNode).not.toBeNull();
+    expect(lastCallArg(glyphNode as RecordedNode, 'opacity')).toBe(0.42);
+    const discrepancyNode = findTextNode(row0, '◆ Board discrepancy');
+    expect(discrepancyNode).not.toBeNull();
+    expect(lastCallArg(discrepancyNode as RecordedNode, 'opacity')).toBe(0.42);
+
+    // Mixed-match station (Merged: 4 family children + 8 unrelated): normal header, unrelated rows dim
+    const mixedRoot = renderStationInspector(
+      { ...baseProps, family, canvasHeight: 874 },
+      fac,
+      fIdx,
+      stMerged,
+      [...doneFamilyCards, ...doneOtherCards],
+      false,
+    );
+    expect(collectText(mixedRoot)).toContain('12 of 12 shown');
+    expect(collectText(mixedRoot)).not.toContain('0 family matches');
+    const matchRow = findById(mixedRoot, 'lane-row-card-fam-done-0') as RecordedNode;
+    const unrelatedRow = findById(mixedRoot, 'lane-row-card-other-done-0') as RecordedNode;
+    expect(lastCallArg(matchRow, 'opacity')).toBeUndefined();
+    expect(lastCallArg(matchRow, 'bg')).toBe(t.familyFill);
+    expect(lastCallArg(unrelatedRow, 'opacity')).toBe(0.42);
+
+    // 4: Exits to one destination show humanized condition visibly and preserve exact raw expression on hover;
+    // unknown codes stay verbatim (never invented)
+    const exitsRoot = renderStationInspector(
+      { ...baseProps, canvasHeight: 874 },
+      fac,
+      fIdx,
+      stCarve,
+      [parentCard],
+      false,
+    );
+    const exit0 = findById(exitsRoot, 'exit-link-C5-0') as RecordedNode;
+    const exit1 = findById(exitsRoot, 'exit-link-C5-1') as RecordedNode;
+    const exit2 = findById(exitsRoot, 'exit-link-C5-2') as RecordedNode;
+    expect(exit0).not.toBeNull();
+    expect(exit1).not.toBeNull();
+    expect(exit2).not.toBeNull();
+
+    const exit0Cond = exit0.childNodes[1] as RecordedNode;
+    const exit1Cond = exit1.childNodes[1] as RecordedNode;
+    const exit2Cond = exit2.childNodes[1] as RecordedNode;
+    expect(collectText(exit0Cond)).toEqual(['Fingerprint changed · line active']);
+    expect(exit0Cond.tooltipText).toBe('FINGERPRINT_CHANGED (lineActive)');
+    expect(collectText(exit1Cond)).toEqual(['All children closed · line active']);
+    expect(exit1Cond.tooltipText).toBe('ALL_CHILDREN_CLOSED (lineActive)');
+    expect(collectText(exit2Cond)).toEqual(['CUSTOM_UNKNOWN_CODE (rawGuard)']);
+    expect(exit2Cond.tooltipText).toBe('CUSTOM_UNKNOWN_CODE (rawGuard)');
   });
 });

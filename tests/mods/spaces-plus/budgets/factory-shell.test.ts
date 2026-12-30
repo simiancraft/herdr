@@ -65,7 +65,7 @@ const FACTORY_AND_SHELL_BUDGETS: readonly BudgetRow[] = [
     scene: '415 synthetic board items stacked on Delivery branch at narrow 674x874 width',
     measuredElements: 177,
     ceilingElements: 195,
-    measuredHostCalls: 1556,
+    measuredHostCalls: 1557,
     ceilingHostCalls: 1712,
     virtualViewport: null,
     render: () =>

@@ -102,3 +102,235 @@ export function formatPresenceNote(
       };
   }
 }
+
+/**
+ * Formats the Station Queue header summary.
+ * When a family filter is active and zero shown cards belong to the family, explicitly says
+ * `"0 family matches · N shown"` (or `"0 family matches · M of N shown"` when search-filtered)
+ * instead of implying all rows matched the active family.
+ */
+export function formatStationQueueSummary(input: {
+  shown: number;
+  total: number;
+  familyActive: boolean;
+  familyMatches: number;
+}): string {
+  const { shown, total, familyActive, familyMatches } = input;
+  if (familyActive && familyMatches === 0) {
+    return shown === total
+      ? `0 family matches · ${shown} shown`
+      : `0 family matches · ${shown} of ${total} shown`;
+  }
+  return `${shown} of ${total} shown`;
+}
+
+const KNOWN_EXIT_EVENTS: ReadonlyMap<string, string> = new Map([
+  ['AGENT_FAILED', 'Agent failed'],
+  ['ALL_CHILDREN_CLOSED', 'All children closed'],
+  ['APPRAISED', 'Appraised'],
+  ['APPRAISER_DISPATCHED', 'Appraiser dispatched'],
+  ['BASE_MOVED_WHILE_WAITING', 'Base moved while waiting'],
+  ['BLOCKER_CLOSED', 'Blocker closed'],
+  ['BLOCKER_OPENED', 'Blocker opened'],
+  ['BOUNDARY_REFUSED', 'Boundary refused'],
+  ['CAP_REACHED', 'Cap reached'],
+  ['CAUGHT_UP', 'Caught up'],
+  ['CHECKS', 'Checks'],
+  ['CLAIM_EXPIRED', 'Claim expired'],
+  ['CLAIM_RELEASED', 'Claim released'],
+  ['CODED', 'Coded'],
+  ['CONFIRMED', 'Confirmed'],
+  ['CONFLICT', 'Conflict'],
+  ['CUT_CONFIRMED', 'Cut confirmed'],
+  ['CUT_DISPUTED', 'Cut disputed'],
+  ['CUT_PROPOSED', 'Cut proposed'],
+  ['DISPATCHED', 'Dispatched'],
+  ['DISPUTED', 'Disputed'],
+  ['FINGERPRINT_CHANGED', 'Fingerprint changed'],
+  ['FRONT_OF_QUEUE', 'Front of queue'],
+  ['HEAD_MOVED', 'Head moved'],
+  ['HOLD_REMOVED', 'Hold removed'],
+  ['ISSUE_CHANGED_UNDER_REVIEW', 'Issue changed under review'],
+  ['KNIFE_DISPATCHED', 'Knife dispatched'],
+  ['KNIFE_VERDICT', 'Knife verdict'],
+  ['LANDED_BY_HAND', 'Landed by hand'],
+  ['LINE_GAVE_UP', 'Line gave up'],
+  ['MERGED', 'Merged'],
+  ['MERGE_UNREPORTED', 'Merge unreported'],
+  ['OPINION_CONFIRMED', 'Opinion confirmed'],
+  ['PANEL_HOLD', 'Panel hold'],
+  ['PANEL_PROCEED', 'Panel proceed'],
+  ['PAUSED_BY_TRUNK', 'Paused by trunk'],
+  ['PAUSE_LIFTED', 'Pause lifted'],
+  ['PERSON_DISPATCHED', 'Person dispatched'],
+  ['PROOF_ONLY', 'Proof only'],
+  ['PROOF_REFUSED', 'Proof refused'],
+  ['PROVED', 'Proved'],
+  ['PR_READY', 'PR ready'],
+  ['PR_TO_DRAFT', 'PR to draft'],
+  ['REDRIVEN', 'Redriven'],
+  ['REOPENED', 'Reopened'],
+  ['RESUMED', 'Resumed'],
+  ['REVIEWED', 'Reviewed'],
+  ['REVIEWER_DISPATCHED', 'Reviewer dispatched'],
+  ['REVISITED', 'Revisited'],
+  ['ROLLED_UP', 'Rolled up'],
+  ['RUN_DIED', 'Run died'],
+  ['SMOKE', 'Smoke'],
+  ['SPAWN_COMPLETE', 'Spawn complete'],
+  ['TRIAGED', 'Triaged'],
+  ['UNDECLARED_WORK', 'Undeclared work'],
+  ['WALKED', 'Walked'],
+  ['WORKER_VERDICT', 'Worker verdict'],
+  ['always', 'Always'],
+]);
+
+const KNOWN_EXIT_GUARDS: ReadonlyMap<string, string> = new Map([
+  ['applyingRecord', 'applying record'],
+  ['appraisalsUnderCap', 'appraisals under cap'],
+  ['approvalStandsAtHead', 'approval stands at head'],
+  ['attemptsUnderCap', 'attempts under cap'],
+  ['behindBase', 'behind base'],
+  ['blockerCompleted', 'blocker completed'],
+  ['blockerOpen', 'blocker open'],
+  ['carveRoundsUnderCap', 'carve rounds under cap'],
+  ['carvesUnderCap', 'carves under cap'],
+  ['checksGreen', 'checks green'],
+  ['childlessRecord', 'childless record'],
+  ['closeByAppraiser', 'closed by appraiser'],
+  ['closeByWorker', 'closed by worker'],
+  ['closesUnconfirmed', 'closes unconfirmed'],
+  ['deadClaim', 'dead claim'],
+  ['decisionDesignObjection', 'design objection'],
+  ['decisionGatherMore', 'gather more evidence'],
+  ['decisionMerge', 'merge decision'],
+  ['decisionOversize', 'oversize decision'],
+  ['decisionRerunReviewer', 'rerun reviewer'],
+  ['decisionResolveConflict', 'resolve conflict'],
+  ['decisionRetry', 'retry'],
+  ['draftPr', 'draft PR'],
+  ['firstCarving', 'first carving'],
+  ['firstDisputedClose', 'first disputed close'],
+  ['foreignClaimLive', 'foreign claim live'],
+  ['hasOpenParent', 'has open parent'],
+  ['isTrunk', 'is trunk'],
+  ['issueClosed', 'issue closed'],
+  ['issueClosedByMerge', 'issue closed by merge'],
+  ['labelDeliberating', 'deliberating label'],
+  ['labelDlqAppraise', 'appraisal DLQ label'],
+  ['labelDlqCarve', 'carve DLQ label'],
+  ['labelDlqLand', 'landing DLQ label'],
+  ['labelDlqReview', 'review DLQ label'],
+  ['labelDlqWork', 'work DLQ label'],
+  ['labelNeedsDecision', 'needs decision label'],
+  ['labelNeedsHuman', 'needs human label'],
+  ['labelParked', 'parked label'],
+  ['lineActive', 'line active'],
+  ['liveRecord', 'live record'],
+  ['movementOutsideClosure', 'movement outside closure'],
+  ['netChangeIntact', 'net change intact'],
+  ['noOpenPr', 'no open PR'],
+  ['noVerdictYet', 'no verdict yet'],
+  ['nothingRemains', 'nothing remains'],
+  ['openChild', 'open child'],
+  ['oversizedNoRecord', 'oversized without record'],
+  ['ownClaimLive', 'own claim live'],
+  ['panelAvailable', 'panel available'],
+  ['panelStale', 'panel stale'],
+  ['panelsUnderCap', 'panels under cap'],
+  ['pausedByAncestor', 'paused by ancestor'],
+  ['prExists', 'PR exists'],
+  ['prMergedIssueOpen', 'PR merged, issue open'],
+  ['readyPr', 'ready PR'],
+  ['redrivesUnderCap', 'redrives under cap'],
+  ['refreshesUnderCap', 'refreshes under cap'],
+  ['releasedLabel', 'released label'],
+  ['resuming', 'resuming'],
+  ['reviewRoundsUnderCap', 'review rounds under cap'],
+  ['sizedOverCeiling', 'sized over ceiling'],
+  ['sizedWithinCeiling', 'sized within ceiling'],
+  ['smokeConfigured', 'smoke configured'],
+  ['smokePassed', 'smoke passed'],
+  ['standingVerdictGatherMore', 'standing gather-more verdict'],
+  ['standingVerdictMerge', 'standing merge verdict'],
+  ['standingVerdictRejection', 'standing rejection verdict'],
+  ['trunkFingerprintMoved', 'trunk fingerprint moved'],
+  ['trustedVerdict', 'trusted verdict'],
+  ['verdictAmend', 'amend verdict'],
+  ['verdictExhausted', 'exhausted verdict'],
+  ['verdictIndivisible', 'indivisible'],
+  ['verdictIsClose', 'close verdict'],
+  ['verdictMerge', 'merge verdict'],
+  ['verdictNeedsDecision', 'needs decision'],
+  ['verdictNeedsHuman', 'needs human'],
+  ['verdictNothingLeft', 'nothing left'],
+  ['verdictOutOfBandOverCeiling', 'out of band over ceiling'],
+  ['verdictQuestion', 'question verdict'],
+  ['verdictSmallEnough', 'small enough'],
+  ['verdictStillGood', 'still good'],
+  ['verdictTooUncertain', 'too uncertain'],
+  ['walkPassed', 'walk passed'],
+]);
+
+function humanizeGuardExpression(guardExpr: string): string | null {
+  const tokens = guardExpr.trim().split(/\s+(and|or)\s+/);
+  if (tokens.length === 0) return null;
+
+  const atoms: string[] = [];
+  const ops: string[] = [];
+  for (let i = 0; i < tokens.length; i += 1) {
+    const token = tokens[i];
+    if (token === undefined) return null;
+    if (i % 2 === 0) {
+      const worded = KNOWN_EXIT_GUARDS.get(token);
+      if (worded === undefined) return null;
+      atoms.push(worded);
+    } else {
+      if (token !== 'and' && token !== 'or') return null;
+      ops.push(token);
+    }
+  }
+
+  if (atoms.length === 1) return atoms[0] ?? null;
+  if (ops.every((op) => op === 'and')) {
+    return atoms.length === 2 ? `${atoms[0]} and ${atoms[1]}` : atoms.join(', ');
+  }
+  if (ops.every((op) => op === 'or')) {
+    return atoms.join(' or ');
+  }
+
+  let out = atoms[0] ?? '';
+  for (let i = 0; i < ops.length; i += 1) {
+    out += ` ${ops[i]} ${atoms[i + 1]}`;
+  }
+  return out;
+}
+
+/**
+ * Humanizes a known blueprint exit condition (`EVENT` or `EVENT (guard1 and guard2)`) for display
+ * while preserving the exact raw expression for hover tooltips.
+ * Never invents wording: any event or guard code without a known entry returns `condition` as it is.
+ */
+export function formatExitCondition(condition: string): string {
+  const trimmed = condition.trim();
+  if (trimmed.length === 0) return condition;
+
+  const match = /^([A-Za-z0-9_]+)(?:\s*\(([^()]+)\))?$/.exec(trimmed);
+  if (!match) return condition;
+
+  const eventCode = match[1];
+  if (eventCode === undefined) return condition;
+  const eventLabel = KNOWN_EXIT_EVENTS.get(eventCode);
+  if (eventLabel === undefined) return condition;
+
+  const guardExpr = match[2];
+  if (guardExpr === undefined) {
+    return eventLabel;
+  }
+
+  const guardLabel = humanizeGuardExpression(guardExpr);
+  if (guardLabel === null) {
+    return condition;
+  }
+  return `${eventLabel} · ${guardLabel}`;
+}

@@ -2089,4 +2089,56 @@ describe('Polish P2 & P3: Needs you scroll anchor and unified list Back rule', (
     expect(stepped.stationExitStart).toBe(1);
     expect(resolveEscape(stepped).nextState.stationExitStart).toBe(0);
   });
+
+  test('A1: collapsedPhasesFor and toggle-phase treat Object.prototype factory ids as own keys without throwing', () => {
+    const prototypeIds = [
+      'constructor',
+      '__proto__',
+      'toString',
+      'valueOf',
+      'hasOwnProperty',
+    ] as const;
+    const { snapshot: baseSnapshot } = makeFixture();
+    const templateFactory = baseSnapshot.factories[0];
+    expect(templateFactory).toBeDefined();
+    if (!templateFactory) return;
+
+    for (const protoId of prototypeIds) {
+      const factory: Factory = { ...templateFactory, id: protoId };
+      const snapshot: SpacesPlusSnapshot = { ...baseSnapshot, factories: [factory] };
+      const index = indexSnapshot(snapshot);
+      const initial = createInitialNavState({
+        demo: true,
+        initialTab: 'factories',
+        initialScale: null,
+      });
+
+      // Reading before any toggle falls back cleanly to default collapsed phases (never inherits prototype)
+      expect([...collapsedPhasesFor(initial, factory)].sort()).toEqual(
+        factory.phases
+          .filter((p) => p.collapsedByDefault)
+          .map((p) => p.id)
+          .sort(),
+      );
+
+      // Toggling a phase records it as an own property without mutating Object.prototype
+      const toggled = navigate(
+        initial,
+        { type: 'toggle-phase', factoryId: protoId, phaseId: 'phase-carving' },
+        snapshot,
+        index,
+      );
+      expect(collapsedPhasesFor(toggled, factory).has('phase-carving')).toBe(true);
+      expect(Object.hasOwn(toggled.collapsedPhasesByFactory, protoId)).toBe(true);
+
+      // Toggling back removes it cleanly
+      const restored = navigate(
+        toggled,
+        { type: 'toggle-phase', factoryId: protoId, phaseId: 'phase-carving' },
+        snapshot,
+        index,
+      );
+      expect(collapsedPhasesFor(restored, factory).has('phase-carving')).toBe(false);
+    }
+  });
 });

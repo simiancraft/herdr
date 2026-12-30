@@ -10,6 +10,7 @@ import {
 import type { StationViewResult } from '../../model/factory/station.ts';
 import { stationView } from '../../model/factory/station.ts';
 import type { FamilySummary } from '../../model/family.ts';
+import { formatFamilyBadgeText } from '../../model/family.ts';
 import type { DiagramBox } from '../../model/geometry.ts';
 import { stationGlyphLimit } from '../../model/geometry.ts';
 import type { FactoryIndex } from '../../model/select/snapshot-index.ts';
@@ -145,13 +146,8 @@ export function renderPhaseBlock(props: PhaseBlockProps): NativeElement {
           ? t.decision
           : t.text;
 
-  const familyBadgeText = hasFamilyInPhase
-    ? phaseHasParent && phaseFamilyTotal > 0
-      ? `⑂ parent + ${phaseFamilyTotal}`
-      : phaseHasParent
-        ? '⑂ parent'
-        : `⑂ ${phaseFamilyTotal}`
-    : null;
+  const familyBadgeText =
+    family !== null ? formatFamilyBadgeText(phaseHasParent, phaseFamilyTotal) : null;
 
   const showBody = !(collapsed || allUnavailable) && stations.length > 0;
 

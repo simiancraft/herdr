@@ -117,11 +117,11 @@ export interface SelectDiagramEdgesOptions {
   focusStationId?: string | null;
 }
 
-const RIGHT_COLUMN_ORDER: Readonly<Record<string, number>> = {
-  'phase-human': 0,
-  'phase-panel': 1,
-  'phase-dead-letters': 2,
-};
+const RIGHT_COLUMN_ORDER: ReadonlyMap<string, number> = new Map([
+  ['phase-human', 0],
+  ['phase-panel', 1],
+  ['phase-dead-letters', 2],
+]);
 
 /**
  * Returns factory phases in diagram reading order:
@@ -141,8 +141,8 @@ export function orderedDiagramPhases(factory: Factory): Phase[] {
   }
 
   decisions.sort((a, b) => {
-    const rankA = RIGHT_COLUMN_ORDER[a.id] ?? 100;
-    const rankB = RIGHT_COLUMN_ORDER[b.id] ?? 100;
+    const rankA = RIGHT_COLUMN_ORDER.get(a.id) ?? 100;
+    const rankB = RIGHT_COLUMN_ORDER.get(b.id) ?? 100;
     return rankA - rankB;
   });
 
