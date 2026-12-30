@@ -6,8 +6,8 @@
 
 import { agents, closeOverlay, openOverlay, run, terminals } from 'herdr';
 import { computeAssistOverlaySize } from '../model/geometry.ts';
-import type { TerminalPrecheckStatus } from '../model/live.ts';
-import { classifyTerminalInInput, parseRawAgent, parseRawTerminal } from '../model/live.ts';
+import type { TerminalPrecheckStatus } from '../model/live/parse.ts';
+import { classifyTerminalInInput, parseRawAgent, parseRawTerminal } from '../model/live/parse.ts';
 import type { Body, RawAgent, RawTerminal } from '../model/types.ts';
 
 type TerminalPrecheckFailure = Exclude<TerminalPrecheckStatus, 'live'>;

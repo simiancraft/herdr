@@ -6,7 +6,7 @@ import {
   MOON_DIAMETER_CARD,
   MOON_DIAMETER_ZOOM,
 } from '../../../src/mods/spaces-plus/model/geometry.ts';
-import { buildLiveSnapshot } from '../../../src/mods/spaces-plus/model/live.ts';
+import { buildLiveSnapshot } from '../../../src/mods/spaces-plus/model/live/snapshot.ts';
 import { indexSnapshot } from '../../../src/mods/spaces-plus/model/select.ts';
 import type {
   LiveInput,

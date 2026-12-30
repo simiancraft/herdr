@@ -1,6 +1,6 @@
 import { describe, expect, test } from 'bun:test';
 import { WORKING_TOTAL_TOOLTIP } from '../../../src/mods/spaces-plus/model/format/fleet.ts';
-import { buildLiveSnapshot } from '../../../src/mods/spaces-plus/model/live.ts';
+import { buildLiveSnapshot } from '../../../src/mods/spaces-plus/model/live/snapshot.ts';
 import {
   eventsModePresentation,
   shellModePresentation,

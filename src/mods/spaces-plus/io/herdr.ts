@@ -6,7 +6,7 @@
  */
 
 import { agents, checking, window as herdrWindow, machines, panes, spaces, terminals } from 'herdr';
-import { parseRawAgent, parseRawTerminal } from '../model/live.ts';
+import { parseRawAgent, parseRawTerminal } from '../model/live/parse.ts';
 import type {
   LiveInput,
   RawAgent,

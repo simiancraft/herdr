@@ -42,7 +42,8 @@ import type { FactoryLoadState } from './model/factory/load.ts';
 import { buildFactorySnapshot } from './model/factory/snapshot.ts';
 import { findLaneAnchorIndex } from './model/factory/station.ts';
 import { quantizeViewport } from './model/geometry.ts';
-import { buildLiveSnapshot } from './model/live.ts';
+import { sameLiveInput } from './model/live/equal.ts';
+import { buildLiveSnapshot } from './model/live/snapshot.ts';
 import {
   attentionAssistAction,
   bodyActions,
@@ -69,7 +70,7 @@ import {
   selectionSubjectKey,
 } from './model/nav/state.ts';
 import type { SnapshotIndex } from './model/select.ts';
-import { activeFactory, indexSnapshot, sameLiveInput } from './model/select.ts';
+import { activeFactory, indexSnapshot } from './model/select.ts';
 import type {
   Body,
   EventFilter,
