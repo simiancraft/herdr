@@ -196,8 +196,7 @@ export function buildFactorySnapshot(
   const usedStationIds = new Set<string>();
   const stations: Station[] = [];
   const stationById = new Map<string, Station>();
-  const boardStationLookup = new Map<string, string>();
-  const boardStationStrippedLookup = new Map<string, string>();
+  const boardStationByExactStatus = new Map<string, string>();
   const boardOnlyLabels: string[] = [];
   const blueprintOnlyLabels: string[] = [];
 
@@ -262,17 +261,10 @@ export function buildFactorySnapshot(
     stations.push(station);
     stationById.set(station.id, station);
 
-    const normalizedOption = normalizeStatusKey(optionName);
-    if (normalizedOption.length > 0 && !boardStationLookup.has(normalizedOption)) {
-      boardStationLookup.set(normalizedOption, station.id);
-    }
-    const normalizedLabel = normalizeStatusKey(station.label);
-    if (normalizedLabel.length > 0 && !boardStationLookup.has(normalizedLabel)) {
-      boardStationLookup.set(normalizedLabel, station.id);
-    }
-    const strippedOption = stripLeadingEmoji(optionName);
-    if (strippedOption.length > 0 && !boardStationStrippedLookup.has(strippedOption)) {
-      boardStationStrippedLookup.set(strippedOption, station.id);
+    // Cards are placed strictly by their exact board Status option name.
+    // Normalized/stripped names are used only above to match options to blueprint lanes.
+    if (!boardStationByExactStatus.has(optionName)) {
+      boardStationByExactStatus.set(optionName, station.id);
     }
   }
 
@@ -306,19 +298,10 @@ export function buildFactorySnapshot(
 
     const parsed = parseBoardItem(item, idx);
 
-    let stationId: string | null = null;
-    if (parsed.statusName !== null) {
-      const normalized = normalizeStatusKey(parsed.statusName);
-      const exactMatch = boardStationLookup.get(normalized);
-      if (exactMatch !== undefined) {
-        stationId = exactMatch;
-      } else {
-        const stripped = stripLeadingEmoji(parsed.statusName);
-        if (stripped.length > 0) {
-          stationId = boardStationStrippedLookup.get(stripped) ?? null;
-        }
-      }
-    }
+    let stationId: string | null =
+      parsed.statusName !== null
+        ? (boardStationByExactStatus.get(parsed.statusName) ?? null)
+        : null;
 
     const kindResult = classifyIssueKind({
       issueType: parsed.issueType,

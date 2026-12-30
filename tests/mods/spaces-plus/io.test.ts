@@ -926,7 +926,7 @@ describe('cache', () => {
     ).not.toBeNull();
 
     // Missing or mismatched cache version is rejected
-    for (const badVersion of [undefined, 1, FACTORY_CACHE_VERSION + 1, '2', null]) {
+    for (const badVersion of [undefined, 1, 2, FACTORY_CACHE_VERSION + 1, '3', null]) {
       const payload = { ...validEntry, version: badVersion };
       if (badVersion === undefined) {
         delete (payload as Record<string, unknown>).version;

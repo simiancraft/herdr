@@ -11,7 +11,7 @@ var DATA_SUBDIR = "data/spaces-plus";
 var BOARD_CONFIG_FILE = "board-config.json";
 var FACTORY_CACHE_FILE = "factory-cache.json";
 var BOARD_CONFIG_VERSION = 1;
-var FACTORY_CACHE_VERSION = 2;
+var FACTORY_CACHE_VERSION = 3;
 var MAX_CACHE_BYTES = 1048576;
 function utf8ByteLength(text) {
   let bytes = 0;
@@ -5529,7 +5529,7 @@ function parseBoardPages(pages) {
   let boardUpdatedAtMs = null;
   let lastTotalCount = null;
   const boardStatusOptions = [];
-  const seenOptionKeys = /* @__PURE__ */ new Set();
+  const seenOptionNames = /* @__PURE__ */ new Set();
   const rawItems = [];
   const seenItemIds = /* @__PURE__ */ new Set();
   for (let pageIdx = 0; pageIdx < pages.length; pageIdx += 1) {
@@ -5562,9 +5562,8 @@ function parseBoardPages(pages) {
           if (!isRecord4(opt)) continue;
           const optName = asNonEmptyString(opt.name);
           if (optName === null) continue;
-          const key = normalizeStatusKey(optName);
-          if (!seenOptionKeys.has(key)) {
-            seenOptionKeys.add(key);
+          if (!seenOptionNames.has(optName)) {
+            seenOptionNames.add(optName);
             boardStatusOptions.push(optName);
           }
         }
@@ -5813,8 +5812,7 @@ function buildFactorySnapshot(pages, blueprint, fetchedAtMs, options) {
   const usedStationIds = /* @__PURE__ */ new Set();
   const stations = [];
   const stationById = /* @__PURE__ */ new Map();
-  const boardStationLookup = /* @__PURE__ */ new Map();
-  const boardStationStrippedLookup = /* @__PURE__ */ new Map();
+  const boardStationByExactStatus = /* @__PURE__ */ new Map();
   const boardOnlyLabels = [];
   const blueprintOnlyLabels = [];
   for (const optionName of boardStatusOptions) {
@@ -5868,17 +5866,8 @@ function buildFactorySnapshot(pages, blueprint, fetchedAtMs, options) {
     }
     stations.push(station);
     stationById.set(station.id, station);
-    const normalizedOption = normalizeStatusKey(optionName);
-    if (normalizedOption.length > 0 && !boardStationLookup.has(normalizedOption)) {
-      boardStationLookup.set(normalizedOption, station.id);
-    }
-    const normalizedLabel = normalizeStatusKey(station.label);
-    if (normalizedLabel.length > 0 && !boardStationLookup.has(normalizedLabel)) {
-      boardStationLookup.set(normalizedLabel, station.id);
-    }
-    const strippedOption = stripLeadingEmoji(optionName);
-    if (strippedOption.length > 0 && !boardStationStrippedLookup.has(strippedOption)) {
-      boardStationStrippedLookup.set(strippedOption, station.id);
+    if (!boardStationByExactStatus.has(optionName)) {
+      boardStationByExactStatus.set(optionName, station.id);
     }
   }
   for (const lane of blueprint.lanes) {
@@ -5906,19 +5895,7 @@ function buildFactorySnapshot(pages, blueprint, fetchedAtMs, options) {
     const item = rawItems[idx];
     if (!item) continue;
     const parsed = parseBoardItem(item, idx);
-    let stationId = null;
-    if (parsed.statusName !== null) {
-      const normalized = normalizeStatusKey(parsed.statusName);
-      const exactMatch = boardStationLookup.get(normalized);
-      if (exactMatch !== void 0) {
-        stationId = exactMatch;
-      } else {
-        const stripped = stripLeadingEmoji(parsed.statusName);
-        if (stripped.length > 0) {
-          stationId = boardStationStrippedLookup.get(stripped) ?? null;
-        }
-      }
-    }
+    let stationId = parsed.statusName !== null ? boardStationByExactStatus.get(parsed.statusName) ?? null : null;
     const kindResult = classifyIssueKind({
       issueType: parsed.issueType,
       labels: parsed.labels,

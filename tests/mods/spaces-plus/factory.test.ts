@@ -3178,4 +3178,101 @@ describe('Factory deterministic diagram routing (orderedDiagramPhases & selectDi
       discrepancyCount: 1,
     });
   });
+
+  test('SF1: places each card by its exact status option so emoji Ready and plain Ready never steal each other in either order', () => {
+    const items: SyntheticItemSpec[] = [
+      {
+        id: 'card-emoji-ready',
+        statusName: '🟢 Ready',
+        statusUpdatedAt: '2026-10-10T08:00:00Z',
+        content: makeIssueContent({ number: 201, title: 'feat: emoji ready card', state: 'OPEN' }),
+      },
+      {
+        id: 'card-plain-ready',
+        statusName: 'Ready',
+        statusUpdatedAt: '2026-10-10T09:00:00Z',
+        content: makeIssueContent({ number: 202, title: 'feat: plain ready card', state: 'OPEN' }),
+      },
+    ];
+
+    // Order 1: emoji option first, plain option second
+    const emojiFirst = buildFactorySnapshot(
+      [wrapOrgPage(['🟢 Ready', 'Ready'], items.map(makeGraphqlItem))],
+      BURNDOWN_BLUEPRINT,
+      NOW,
+    );
+    const b1EmojiFirst = emojiFirst.stations.find((s) => s.id === 'B1');
+    const boardReadyEmojiFirst = emojiFirst.stations.find((s) => s.id === 'board:ready');
+    expect(b1EmojiFirst?.presence).toBe('board-and-blueprint');
+    expect(b1EmojiFirst?.cardIds).toEqual(['card-emoji-ready']);
+    expect(boardReadyEmojiFirst?.presence).toBe('board-only');
+    expect(boardReadyEmojiFirst?.role).toBe('unknown');
+    expect(boardReadyEmojiFirst?.cardIds).toEqual(['card-plain-ready']);
+    expect(emojiFirst.unclassifiedCardIds).toEqual([]);
+
+    // Order 2: plain option first, emoji option second
+    const plainFirst = buildFactorySnapshot(
+      [wrapOrgPage(['Ready', '🟢 Ready'], items.map(makeGraphqlItem))],
+      BURNDOWN_BLUEPRINT,
+      NOW,
+    );
+    const b1PlainFirst = plainFirst.stations.find((s) => s.id === 'B1');
+    const boardReadyPlainFirst = plainFirst.stations.find((s) => s.id === 'board:ready');
+    expect(b1PlainFirst?.presence).toBe('board-and-blueprint');
+    expect(b1PlainFirst?.cardIds).toEqual(['card-plain-ready']);
+    expect(boardReadyPlainFirst?.presence).toBe('board-only');
+    expect(boardReadyPlainFirst?.role).toBe('unknown');
+    expect(boardReadyPlainFirst?.cardIds).toEqual(['card-emoji-ready']);
+    expect(plainFirst.unclassifiedCardIds).toEqual([]);
+
+    // Same invariant for Inbox pair (`📏 Inbox` then `Inbox`)
+    const inboxItems: SyntheticItemSpec[] = [
+      {
+        id: 'card-emoji-inbox',
+        statusName: '📏 Inbox',
+        statusUpdatedAt: '2026-10-10T08:00:00Z',
+        content: makeIssueContent({ number: 203, title: 'feat: emoji inbox card', state: 'OPEN' }),
+      },
+      {
+        id: 'card-plain-inbox',
+        statusName: 'Inbox',
+        statusUpdatedAt: '2026-10-10T09:00:00Z',
+        content: makeIssueContent({ number: 204, title: 'feat: plain inbox card', state: 'OPEN' }),
+      },
+    ];
+    const inboxSnap = buildFactorySnapshot(
+      [wrapOrgPage(['📏 Inbox', 'Inbox'], inboxItems.map(makeGraphqlItem))],
+      BURNDOWN_BLUEPRINT,
+      NOW,
+    );
+    expect(inboxSnap.stations.find((s) => s.id === 'A1')?.cardIds).toEqual(['card-emoji-inbox']);
+    expect(inboxSnap.stations.find((s) => s.id === 'board:inbox')?.cardIds).toEqual([
+      'card-plain-inbox',
+    ]);
+
+    // A card whose status string does not match any exact board Status option is unclassified
+    const orphanSnap = buildFactorySnapshot(
+      [
+        wrapOrgPage(
+          ['🟢 Ready'],
+          [
+            makeGraphqlItem({
+              id: 'card-unlisted-plain',
+              statusName: 'Ready',
+              statusUpdatedAt: '2026-10-10T09:00:00Z',
+              content: makeIssueContent({
+                number: 205,
+                title: 'feat: stale status',
+                state: 'OPEN',
+              }),
+            }),
+          ],
+        ),
+      ],
+      BURNDOWN_BLUEPRINT,
+      NOW,
+    );
+    expect(orphanSnap.stations.find((s) => s.id === 'B1')?.cardIds).toEqual([]);
+    expect(orphanSnap.unclassifiedCardIds).toEqual(['card-unlisted-plain']);
+  });
 });

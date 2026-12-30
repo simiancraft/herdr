@@ -51,7 +51,7 @@ const BOARD_CONFIG_FILE = 'board-config.json';
 const FACTORY_CACHE_FILE = 'factory-cache.json';
 
 export const BOARD_CONFIG_VERSION = 1;
-export const FACTORY_CACHE_VERSION = 2;
+export const FACTORY_CACHE_VERSION = 3;
 /** Herdr's `readTextFile` cap (1 MiB); refuse to write a cache file larger than this limit. */
 export const MAX_CACHE_BYTES = 1_048_576;
 
