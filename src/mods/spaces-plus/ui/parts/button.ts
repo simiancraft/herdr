@@ -2,6 +2,7 @@ import { h_flex } from 'gpui-base';
 import type { Color, Context, NativeElement } from 'gpui-kit';
 import { div, svg } from 'gpui-kit';
 import type { UiTokens } from '../theme.ts';
+import { applyKeyboardFocusMark } from './focus.ts';
 
 /**
  * Fixed-slot square action button that never shifts under the pointer.
@@ -98,6 +99,7 @@ export function toggleChip(
       border: Color;
     } | null;
     compact?: boolean;
+    focused?: boolean;
     onClick: (cx: Context) => void;
   },
 ): NativeElement {
@@ -150,5 +152,5 @@ export function toggleChip(
     }
     chip.child(badgeEl);
   }
-  return chip;
+  return applyKeyboardFocusMark(chip, t, options.focused === true, 'button');
 }

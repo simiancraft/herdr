@@ -165,11 +165,12 @@ describe('Spaces Plus architecture boundaries', () => {
     expect(offenders).toEqual([]);
   });
 
-  test('no barrel index.ts in ui/parts/, ui/shell/, model/factory/, model/format/, model/live/, model/nav/, or model/select/ and no console calls in src/mods/spaces-plus/', () => {
+  test('no barrel index.ts in ui/parts/, ui/shell/, model/factory/, model/focus/, model/format/, model/live/, model/nav/, or model/select/ and no console calls in src/mods/spaces-plus/', () => {
     const rels = files.map((f) => relative(MOD_ROOT, f));
     expect(rels).not.toContain('ui/parts/index.ts');
     expect(rels).not.toContain('ui/shell/index.ts');
     expect(rels).not.toContain('model/factory/index.ts');
+    expect(rels).not.toContain('model/focus/index.ts');
     expect(rels).not.toContain('model/format/index.ts');
     expect(rels).not.toContain('model/live/index.ts');
     expect(rels).not.toContain('model/nav/index.ts');
@@ -366,5 +367,77 @@ describe('Spaces Plus architecture boundaries', () => {
       }
     }
     expect(offenders).toEqual([]);
+  });
+
+  test('main.ts holds no key-name string literals (K1b)', () => {
+    const FORBIDDEN_KEY_NAMES = new Set([
+      'tab',
+      'shift-tab',
+      'escape',
+      'backspace',
+      'enter',
+      'space',
+      ' ',
+      'up',
+      'arrowup',
+      'down',
+      'arrowdown',
+      'left',
+      'arrowleft',
+      'right',
+      'arrowright',
+      'home',
+      'end',
+      'pageup',
+      'pagedown',
+      '1',
+      '2',
+      '3',
+      '4',
+      'm',
+      '[',
+      ']',
+    ]);
+
+    const findKeyNameLiterals = (source: string): string[] => {
+      const hits: string[] = [];
+      const lines = source.split('\n');
+      const stringLiteral = /'([^'\\]*)'|"([^"\\]*)"/g;
+      for (let i = 0; i < lines.length; i += 1) {
+        // Allow GPUI MouseButton `'left'` inside `.on_mouse_down('left', ...)` only.
+        const line = (lines[i] ?? '').replace(
+          /\.on_mouse_down\(\s*['"]left['"]\s*,/g,
+          '.on_mouse_down(<btn>,',
+        );
+        for (const match of line.matchAll(stringLiteral)) {
+          const val = match[1] ?? match[2] ?? '';
+          if (FORBIDDEN_KEY_NAMES.has(val.toLowerCase())) {
+            hits.push(`line ${i + 1}: ${JSON.stringify(val)}`);
+          }
+        }
+      }
+      return hits;
+    };
+
+    // Pin the detector itself: catches key literals while permitting `.on_mouse_down('left', ...)`
+    expect(
+      findKeyNameLiterals(`
+        if (event.key === 'escape') return;
+        if (event.key === 'left' || event.key === 'arrowup') return;
+        if (event.key === '1' || event.key === ' ') return;
+        cx.bind_keys([{ keystroke: 'shift-tab', action: 'x', context: 'c' }]);
+        el.on_mouse_down('left', handler);
+      `),
+    ).toEqual([
+      'line 2: "escape"',
+      'line 3: "left"',
+      'line 3: "arrowup"',
+      'line 4: "1"',
+      'line 4: " "',
+      'line 5: "shift-tab"',
+    ]);
+
+    const mainSource = readFileSync(join(MOD_ROOT, 'main.ts'), 'utf8');
+    expect(findKeyNameLiterals(mainSource)).toEqual([]);
   });
 });

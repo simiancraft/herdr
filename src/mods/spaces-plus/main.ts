@@ -9,6 +9,7 @@ import type {
   Task,
 } from 'gpui-kit';
 import { image, View } from 'gpui-kit';
+import { createSurfaceHandlers } from './handlers.ts';
 import {
   formatCacheNotice,
   formatConfigSaveNotice,
@@ -19,15 +20,7 @@ import {
   saveBoardConfig,
   saveCachedFactory,
 } from './io/cache.ts';
-import {
-  assistTerminal,
-  closeModOverlay,
-  focusTerminal,
-  formatCommandErrorNotice,
-  openExternalUrl,
-  peekTerminal,
-  pinTerminal,
-} from './io/commands.ts';
+import { closeModOverlay, formatCommandErrorNotice } from './io/commands.ts';
 import type { FactoryLoaderHost } from './io/factory-loader.ts';
 import { FactoryLoader } from './io/factory-loader.ts';
 import { fetchBoardPages } from './io/github.ts';
@@ -38,12 +31,38 @@ import { attentionAssistAction, bodyActions, externalUrlAction } from './model/a
 import { ART } from './model/assets.ts';
 import { BURNDOWN_BLUEPRINT } from './model/blueprint.data.ts';
 import { buildDemoSnapshot } from './model/demo.ts';
-import type { StationExitStepKind } from './model/factory/layout.ts';
 import type { FactoryLoadState } from './model/factory/load.ts';
 import { buildFactorySnapshot } from './model/factory/snapshot.ts';
 import { findLaneAnchorIndex } from './model/factory/station.ts';
 import type { FamilySummary } from './model/family.ts';
 import { computeFamily } from './model/family.ts';
+import type { ActivationKeyToken } from './model/focus/keys.ts';
+import {
+  ACTION_ESCAPE,
+  ACTION_FOCUS_NEXT,
+  ACTION_FOCUS_PREV,
+  activationKeyToken,
+  FOCUS_KEY_CONTEXT,
+  keyToIntent,
+  resolveEscapeLadder,
+  SCOPED_KEY_BINDINGS,
+} from './model/focus/keys.ts';
+import { buildFocusPath, focusTargetToNavAction } from './model/focus/path.ts';
+import {
+  createInitialFocusState,
+  reconcileFocus,
+  reduceFocus,
+  resolveVisibleFocusHint,
+} from './model/focus/reduce.ts';
+import type {
+  FocusAction,
+  FocusEffect,
+  FocusMemberId,
+  FocusPath,
+  FocusState,
+  FocusStopId,
+  FocusTarget,
+} from './model/focus/types.ts';
 import { quantizeViewport } from './model/geometry.ts';
 import { sameLiveInput } from './model/live/equal.ts';
 import { buildLiveSnapshot } from './model/live/snapshot.ts';
@@ -59,32 +78,21 @@ import type { NavAction, NavState } from './model/nav/state.ts';
 import {
   cameraFields,
   canNavigateBack,
-  captureAttentionScrollAnchor,
   collapsedPhasesFor,
   createInitialNavState,
-  MAX_ATTENTION_ITEMS,
-  resolveEscape,
   selectionSubjectKey,
 } from './model/nav/state.ts';
 import { activeFactory } from './model/select/selection.ts';
 import type { SnapshotIndex } from './model/select/snapshot-index.ts';
 import { indexSnapshot } from './model/select/snapshot-index.ts';
-import type {
-  Body,
-  EventFilter,
-  Factory,
-  FactoryColumn,
-  LiveInput,
-  ScanMode,
-  SpacesPlusSnapshot,
-  TopTab,
-} from './model/types.ts';
+import type { Body, Factory, LiveInput, SpacesPlusSnapshot } from './model/types.ts';
 import { renderAgentsTab } from './ui/agents.ts';
 import { renderEventsTab } from './ui/events.ts';
 import { renderFactoryCanvas } from './ui/factory/index.ts';
 import type { FactoryConfigControls } from './ui/factory/layout.ts';
 import { renderInspector } from './ui/inspector/index.ts';
 import { computeCanvasBudget, computeSkyCover, workspaceLayout } from './ui/layout.ts';
+import { renderFocusHintBar } from './ui/parts/focus.ts';
 import { renderActionNoticeBar, renderBottomBar } from './ui/shell/bottom-bar.ts';
 import { renderLeftRail } from './ui/shell/rail.ts';
 import { renderTopBar } from './ui/shell/top-bar.ts';
@@ -92,6 +100,44 @@ import { uiTokens } from './ui/theme.ts';
 import { renderUniverseCanvas } from './ui/universe/index.ts';
 
 const DOUBLE_CLICK_MS = 350;
+const FOCUS_WATCH_INTERVAL_MS = 100;
+const KEYS_BOUND_SESSION_KEY = 'spaces-plus:keys-bound:v2';
+const KEYS_BOUND_SESSION_VALUE = 'bound';
+
+let moduleKeysBound = false;
+
+interface HostWindowFocusBridge {
+  sessionStorage?: {
+    getItem?: (key: string) => string | null;
+    setItem?: (key: string, value: string) => void;
+  };
+  focus_next?: () => void;
+  focus_prev?: () => void;
+}
+
+function hostWindowBridge(): HostWindowFocusBridge | undefined {
+  return (globalThis as { window?: HostWindowFocusBridge }).window;
+}
+
+function ensureScopedKeyBindings(cx: AsyncContext): void {
+  if (moduleKeysBound) return;
+  const win = hostWindowBridge();
+  try {
+    if (win?.sessionStorage?.getItem?.(KEYS_BOUND_SESSION_KEY) === KEYS_BOUND_SESSION_VALUE) {
+      moduleKeysBound = true;
+      return;
+    }
+  } catch {
+    // sessionStorage may be absent in unit-test stand-ins; fall back to module guard.
+  }
+  cx.bind_keys(SCOPED_KEY_BINDINGS.map((binding) => ({ ...binding })));
+  moduleKeysBound = true;
+  try {
+    win?.sessionStorage?.setItem?.(KEYS_BOUND_SESSION_KEY, KEYS_BOUND_SESSION_VALUE);
+  } catch {
+    // ignore storage write failures
+  }
+}
 
 function loaderHost(cx: Context | AsyncContext): FactoryLoaderHost {
   return {
@@ -108,13 +154,21 @@ export default class SpacesPlus extends View {
     initialScale: null,
   };
   private nav: NavState = createInitialNavState(this.modProps);
+  private focus: FocusState = createInitialFocusState({ isOverlay: false, initialTab: 'universe' });
   private focusHandle: FocusHandle | null = null;
+  private modalFocusHandle: FocusHandle | null = null;
+  private focusedInput: 'lane-search' | 'board-url' | null = null;
+  private lastRootFocused = false;
+  private pointerFocused = false;
+  private readonly heldActivationKeys = new Set<ActivationKeyToken>();
   private laneSearchInput: InputState | null = null;
   private boardUrlInput: InputState | null = null;
   private inspectorScrollHandle: ScrollHandle | null = null;
   private factoryScrollHandle: ScrollHandle | null = null;
+  private agentsScrollHandle: VirtualListScrollHandle | null = null;
   private laneScrollHandle: VirtualListScrollHandle | null = null;
   private clockTask: Task | null = null;
+  private focusWatchTask: Task | null = null;
   private syncingFilterInput = false;
   private syncingBoardUrlInput = false;
   private actionNotice: string | null = null;
@@ -187,6 +241,12 @@ export default class SpacesPlus extends View {
     const pos: PointerPoint = { x: event.position.x, y: event.position.y };
     this.lastPointerDown = pos;
     this.suppressNextClick = false;
+    this.pointerFocused = true;
+    this.heldActivationKeys.clear();
+    const hidMark = this.focus.visible;
+    if (hidMark) {
+      this.focus = { ...this.focus, visible: false, hintDismissedFor: null };
+    }
 
     const matched = matchSamePositionDoubleClick(
       this.lastEntityClick,
@@ -200,6 +260,10 @@ export default class SpacesPlus extends View {
       this.suppressNextClick = true;
       cx.stop_propagation();
       this.zoomCapturedEntity(matched.kind, matched.targetId, cx);
+      return;
+    }
+    if (hidMark) {
+      cx.notify();
     }
   }
 
@@ -237,250 +301,69 @@ export default class SpacesPlus extends View {
     this.dispatch({ type: 'select-body', bodyId: outcome.targetId }, cx);
   }
 
-  private readonly universeHandlers = {
-    onClickMachine: (machineId: string, clickCount: number, cx: Context) =>
-      this.handleEntityClick('machine', machineId, clickCount, cx),
-    onZoomMachine: this.guardClick((machineId: string, cx: Context) =>
-      this.dispatch({ type: 'zoom-machine', machineId }, cx),
-    ),
-    onClickSystem: (systemId: string, clickCount: number, cx: Context) =>
-      this.handleEntityClick('system', systemId, clickCount, cx),
-    onZoomSystem: this.guardClick((systemId: string, cx: Context) =>
-      this.dispatch({ type: 'zoom-system', systemId }, cx),
-    ),
-    onClickPlanet: (bodyId: string, clickCount: number, cx: Context) =>
-      this.handleEntityClick('body', bodyId, clickCount, cx),
-    onSelectPlanet: this.guardClick((bodyId: string, cx: Context) =>
-      this.dispatch({ type: 'select-body', bodyId }, cx),
-    ),
-    onZoomPlanet: this.guardClick((bodyId: string, cx: Context) =>
-      this.dispatch({ type: 'zoom-body', bodyId }, cx),
-    ),
-    onSelectExchange: this.guardClick((exchangeId: string, cx: Context) =>
-      this.dispatch({ type: 'select-exchange', exchangeId }, cx),
-    ),
-    onSelectWorkstation: this.guardClick((workstationId: string, cx: Context) =>
-      this.dispatch({ type: 'select-workstation', workstationId }, cx),
-    ),
-    onJumpToIssue: this.guardClick((factoryId: string, cardKey: string, cx: Context) =>
-      this.dispatch({ type: 'jump-to-card', factoryId, cardKey }, cx),
-    ),
-    onToggleExpandedList: this.guardClick((key: string, cx: Context) =>
-      this.dispatch({ type: 'toggle-expanded-list', key }, cx),
-    ),
-  };
-
-  private readonly factoryHandlers = {
-    onSelectStation: (factoryId: string, stationId: string, cx: Context) =>
-      this.dispatch({ type: 'select-station', factoryId, stationId }, cx),
-    onSelectUnclassified: (factoryId: string, cx: Context) =>
-      this.dispatch({ type: 'select-unclassified', factoryId }, cx),
-    onSelectIssue: (
-      factoryId: string,
-      cardId: string,
-      fromStationId: string | null,
-      cx: Context,
-      sourceScrollIndex?: number | null,
-    ) =>
-      this.dispatch(
-        {
-          type: 'select-card',
-          factoryId,
-          cardId,
-          fromStationId,
-          ...(sourceScrollIndex !== undefined ? { sourceScrollIndex } : {}),
-        },
-        cx,
-      ),
-    onTogglePhase: (phaseId: string, cx: Context) => {
-      const { snapshot, index } = this.currentData();
-      const fac = activeFactory(snapshot, index, cameraFields(this.nav.camera).factoryId);
-      if (fac === null) return;
-      this.dispatch({ type: 'toggle-phase', factoryId: fac.id, phaseId }, cx);
+  private readonly handlers = createSurfaceHandlers({
+    guardClick: (fn) => this.guardClick(fn),
+    dispatch: (action, cx) => this.dispatch(action, cx),
+    handleEntityClick: (kind, clickedId, clickCount, cx) =>
+      this.handleEntityClick(kind, clickedId, clickCount, cx),
+    activateFocusTarget: (target, source, cx, pointerAdopt) =>
+      this.activateFocusTarget(target, source, cx, pointerAdopt),
+    adoptPointerFocus: (stopId, memberId) => {
+      const path = this.buildCurrentFocusPath();
+      this.focus = reduceFocus(this.focus, { type: 'pointer-adopt', stopId, memberId }, path).state;
     },
-    onFocusPhase: (phaseId: string, cx: Context) => {
-      const { snapshot, index } = this.currentData();
-      const fac = activeFactory(snapshot, index, cameraFields(this.nav.camera).factoryId);
-      if (fac === null) return;
-      this.dispatch({ type: 'focus-phase', factoryId: fac.id, phaseId }, cx);
-    },
-    onSelectBranch: (branch: FactoryColumn, cx: Context) =>
-      this.dispatch({ type: 'select-factory-branch', branch }, cx),
-    onClearFamily: (cx: Context) => this.dispatch({ type: 'clear-family' }, cx),
-    onRefreshBoard: (cx: Context) => this.factoryLoader.startRefresh(loaderHost(cx)),
-    onOpenBoardConfig: (cx: Context) => {
-      this.factoryLoader.openConfig();
+    currentData: () => this.currentData(),
+    currentMode: () => this.currentMode(),
+    isReplaying: () => this.isReplaying(),
+    getNav: () => this.nav,
+    getOverlayId: () => this.modProps.overlay,
+    getMeasuredViewport: () => this.measuredViewport,
+    getInspectorScrollHandle: () => this.inspectorScrollHandle,
+    recordCommandResult: (actionLabel, result, cx) =>
+      this.recordCommandResult(actionLabel, result, cx),
+    clearActionNotice: (cx) => {
+      this.actionNotice = null;
       cx.notify();
     },
-    onSelectConfigMachine: (machine: string | null, cx: Context) => {
-      if (this.factoryLoader.setMachineDraft(machine)) {
-        cx.notify();
-      }
-    },
-    onSaveBoardConfig: (cx: Context) => this.saveBoardConfiguration(cx),
-    onCancelBoardConfig: (cx: Context) => {
-      if (!this.factoryLoader.cancelConfig()) return;
-      this.boardUrlInput?.blur();
-      this.focusHandle?.focus();
-      cx.notify();
-    },
-  };
-
-  private readonly shellHandlers = {
-    onSelectTab: (tab: TopTab, cx: Context) => this.dispatch({ type: 'switch-tab', tab }, cx),
-    onSelectScan: (scan: ScanMode, cx: Context) => this.dispatch({ type: 'select-scan', scan }, cx),
-    onBack: (cx: Context) => this.dispatch({ type: 'back' }, cx),
-    onCrumbUniverse: (cx: Context) => this.dispatch({ type: 'crumb-universe' }, cx),
-    onCrumbMachine: (machineId: string, cx: Context) =>
-      this.dispatch({ type: 'crumb-machine', machineId }, cx),
-    onCrumbSystem: (systemId: string, cx: Context) =>
-      this.dispatch({ type: 'crumb-system', systemId }, cx),
-    onOpenNeedsYou: (cx: Context) => this.dispatch({ type: 'open-needs-you' }, cx),
-    onOpenFactoryDecisions: (cx: Context) => this.dispatch({ type: 'open-factory-decisions' }, cx),
-    onToggleDemo: (cx: Context) => this.dispatch({ type: 'toggle-demo' }, cx),
-    onCloseOverlay: (_cx: Context) => {
-      closeModOverlay(this.modProps.overlay);
-    },
-    onPeerPrev: (cx: Context) => this.dispatch({ type: 'step-peer', delta: -1 }, cx),
-    onPeerNext: (cx: Context) => this.dispatch({ type: 'step-peer', delta: 1 }, cx),
-    onSelectFactory: (factoryId: string, cx: Context) =>
-      this.dispatch({ type: 'select-factory', factoryId }, cx),
-    onSelectReplayEvent: (eventId: string, cx: Context) =>
-      this.dispatch({ type: 'toggle-replay-event', eventId }, cx),
-    onReturnToLive: (cx: Context) => this.dispatch({ type: 'return-to-live' }, cx),
-    onToggleReducedMotion: (cx: Context) => this.dispatch({ type: 'toggle-reduced-motion' }, cx),
-  };
-
-  private readonly inspectorHandlers = {
-    onCloseInspector: this.guardClick((cx: Context) =>
-      this.dispatch({ type: 'close-inspector' }, cx),
-    ),
-    onZoomMachine: this.universeHandlers.onZoomMachine,
-    onZoomSystem: this.universeHandlers.onZoomSystem,
-    onZoomPlanet: this.guardClick((bodyId: string, cx: Context) => {
-      if (this.nav.selection.kind === 'attention') {
-        const { snapshot } = this.currentData();
-        const addresses = snapshot.attentionQueue.map((item) => item.address);
-        const clickedAddress =
-          snapshot.attentionQueue.find((item) => item.bodyId === bodyId)?.address ?? null;
-        const expanded = this.nav.expandedLists.includes('attention');
-        const visibleCount = expanded
-          ? addresses.length
-          : Math.min(addresses.length, MAX_ATTENTION_ITEMS);
-        const handle = this.inspectorScrollHandle;
-        const scroll =
-          handle !== null
-            ? {
-                offsetY: handle.offset().y,
-                contentHeight: handle.content_size().height,
-                viewportHeight: handle.viewport_size().height,
-              }
-            : null;
-        const attentionScrollAnchor = captureAttentionScrollAnchor(
-          addresses,
-          clickedAddress,
-          scroll,
-          visibleCount,
-          expanded,
-        );
-        this.dispatch({ type: 'zoom-body', bodyId, attentionScrollAnchor }, cx);
-        return;
-      }
-      this.dispatch({ type: 'zoom-body', bodyId }, cx);
-    }),
-    onSelectPlanet: this.universeHandlers.onSelectPlanet,
-    onSelectExchange: this.universeHandlers.onSelectExchange,
-    onSelectWorkstation: this.universeHandlers.onSelectWorkstation,
-    onSelectIssue: this.guardClick(
-      (
-        factoryId: string,
-        cardId: string,
-        fromStationId: string | null,
-        cx: Context,
-        sourceScrollIndex?: number | null,
-      ) =>
-        this.factoryHandlers.onSelectIssue(factoryId, cardId, fromStationId, cx, sourceScrollIndex),
-    ),
-    onFollowStationExit: this.guardClick((factoryId: string, stationId: string, cx: Context) =>
-      this.dispatch({ type: 'follow-station-exit', factoryId, stationId }, cx),
-    ),
-    onStepStationExits: (
-      direction: -1 | 1,
-      step: StationExitStepKind,
-      visibleCount: number,
-      totalExits: number,
-      cx: Context,
-    ) => {
-      this.dispatch({ type: 'step-station-exits', direction, step, visibleCount, totalExits }, cx);
-    },
-    onBackToStation: this.guardClick(
-      (factoryId: string, stationId: string, anchorCardId: string, cx: Context) =>
-        this.dispatch({ type: 'back-to-station', factoryId, stationId, anchorCardId }, cx),
-    ),
-    onJumpToIssue: this.universeHandlers.onJumpToIssue,
-    onShowFamily: this.guardClick((familyKey: string, cx: Context) =>
-      this.dispatch({ type: 'toggle-family', familyKey }, cx),
-    ),
-    onPeekAgent: this.guardClick((body: Body, cx: Context) => {
-      if (!bodyActions(body, this.currentMode(), this.isReplaying()).peek.available) return;
-      this.recordCommandResult('Peek', peekTerminal(body, this.modProps.overlay), cx);
-    }),
-    onAssistAgent: this.guardClick((body: Body, cx: Context) => {
-      if (!bodyActions(body, this.currentMode(), this.isReplaying()).assist.available) return;
-      this.recordCommandResult(
-        'Assist',
-        assistTerminal(body, this.modProps.overlay, this.measuredViewport),
-        cx,
-      );
-    }),
-    onFocusAgent: this.guardClick((body: Body, cx: Context) => {
-      if (!bodyActions(body, this.currentMode(), this.isReplaying()).focus.available) return;
-      this.recordCommandResult('Focus', focusTerminal(body, this.modProps.overlay), cx);
-    }),
-    onTogglePinAgent: this.guardClick((body: Body, cx: Context) => {
-      if (!bodyActions(body, this.currentMode(), this.isReplaying()).pin.availability.available) {
-        return;
-      }
-      const result = pinTerminal(body);
-      if (result.error !== null) {
-        this.recordCommandResult('Pin', result, cx);
-      } else {
-        this.actionNotice = null;
-        cx.notify();
-      }
-    }),
-    onOpenExternalUrl: this.guardClick((url: string, cx: Context) => {
-      if (!externalUrlAction(url, this.currentMode(), this.isReplaying()).available) return;
-      this.recordCommandResult('Open link', openExternalUrl(url, cx), cx);
-    }),
-    onToggleExpandedList: this.guardClick((key: string, cx: Context) =>
-      this.dispatch({ type: 'toggle-expanded-list', key }, cx),
-    ),
-  };
-
-  private readonly secondaryHandlers = {
-    onClickAgentRow: (bodyId: string, cx: Context) => {
-      this.handleEntityClick('body', bodyId, 1, cx);
-    },
-    onSelectEvent: (eventId: string, cx: Context) =>
-      this.dispatch({ type: 'select-event', eventId }, cx),
-    onFilterEventKind: (kind: EventFilter, cx: Context) =>
-      this.dispatch({ type: 'filter-event-kind', kind }, cx),
-  };
+    getFactoryLoader: () => this.factoryLoader,
+    loaderHost: (cx) => loaderHost(cx),
+    saveBoardConfiguration: (cx) => this.saveBoardConfiguration(cx),
+    cancelBoardConfiguration: (cx) => this.cancelBoardConfiguration(cx),
+  });
 
   override init(_props: unknown, cx: AsyncContext): void {
     this.modProps = readModProps();
     this.nav = createInitialNavState(this.modProps);
+    this.focus = createInitialFocusState({
+      isOverlay: this.modProps.overlay !== null,
+      initialTab: cameraFields(this.nav.camera).tab,
+    });
     this.focusHandle = cx.focus_handle();
-    if (!isChecking() && this.modProps.overlay !== null) {
-      this.focusHandle.focus();
+    this.modalFocusHandle = cx.focus_handle();
+    this.heldActivationKeys.clear();
+    this.pointerFocused = false;
+    if (!isChecking()) {
+      ensureScopedKeyBindings(cx);
+      if (this.modProps.overlay !== null) {
+        this.focusHandle.focus();
+      }
     }
+    this.lastRootFocused = this.ownsKeyboardFocus();
 
     this.inspectorScrollHandle = ScrollHandle.new();
     this.factoryScrollHandle = ScrollHandle.new();
+    this.agentsScrollHandle = VirtualListScrollHandle.new();
     this.laneScrollHandle = VirtualListScrollHandle.new();
 
     this.laneSearchInput = InputState.new({ placeholder: 'Filter cards by #, title, or wait...' });
+    this.laneSearchInput.on('focus', () => {
+      this.focusedInput = 'lane-search';
+      this.heldActivationKeys.clear();
+    });
+    this.laneSearchInput.on('blur', () => {
+      if (this.focusedInput === 'lane-search') this.focusedInput = null;
+      this.heldActivationKeys.clear();
+    });
     this.laneSearchInput.on('change', (_e, innerCx) => {
       if (this.syncingFilterInput) return;
       const value = this.laneSearchInput?.value() ?? '';
@@ -489,6 +372,14 @@ export default class SpacesPlus extends View {
 
     this.boardUrlInput = InputState.new({
       placeholder: 'https://github.com/orgs/<login>/projects/<n>',
+    });
+    this.boardUrlInput.on('focus', () => {
+      this.focusedInput = 'board-url';
+      this.heldActivationKeys.clear();
+    });
+    this.boardUrlInput.on('blur', () => {
+      if (this.focusedInput === 'board-url') this.focusedInput = null;
+      this.heldActivationKeys.clear();
     });
     this.boardUrlInput.on('change', (_e, innerCx) => {
       if (this.syncingBoardUrlInput) return;
@@ -511,6 +402,11 @@ export default class SpacesPlus extends View {
           tickCx.notify();
         }
       });
+
+      this.focusWatchTask = cx.timer.every(FOCUS_WATCH_INTERVAL_MS, (tickCx) => {
+        if (!isWindowVisible()) return;
+        this.syncFocusOwnership(tickCx);
+      });
     }
   }
 
@@ -519,11 +415,25 @@ export default class SpacesPlus extends View {
       this.clockTask.cancel();
       this.clockTask = null;
     }
+    if (this.focusWatchTask !== null) {
+      this.focusWatchTask.cancel();
+      this.focusWatchTask = null;
+    }
     this.factoryLoader.close();
+    this.heldActivationKeys.clear();
+    this.lastRootFocused = false;
+    this.pointerFocused = false;
+    this.focusHandle?.release();
+    this.focusHandle = null;
+    this.modalFocusHandle?.release();
+    this.modalFocusHandle = null;
+    this.focusedInput = null;
     this.inspectorScrollHandle?.release();
     this.inspectorScrollHandle = null;
     this.factoryScrollHandle?.release();
     this.factoryScrollHandle = null;
+    this.agentsScrollHandle?.release();
+    this.agentsScrollHandle = null;
     this.laneScrollHandle?.release();
     this.laneScrollHandle = null;
     this.laneSearchInput = null;
@@ -545,6 +455,13 @@ export default class SpacesPlus extends View {
     if (!this.factoryLoader.saveConfig(loaderHost(cx))) return;
     this.boardUrlInput?.blur();
     this.focusHandle?.focus();
+  }
+
+  private cancelBoardConfiguration(cx: Context): void {
+    if (!this.factoryLoader.cancelConfig()) return;
+    this.boardUrlInput?.blur();
+    this.focusHandle?.focus();
+    cx.notify();
   }
 
   private currentData(): { snapshot: SpacesPlusSnapshot; index: SnapshotIndex } {
@@ -704,52 +621,291 @@ export default class SpacesPlus extends View {
     cx.notify();
   }
 
-  private handleKeyDown(event: KeyEvent, cx: Context): void {
-    this.suppressNextClick = false;
-    if (!this.focusHandle?.is_focused()) {
-      if (event.key === 'escape') {
+  private activeFocusHandle(): FocusHandle | null {
+    return this.focusHandle;
+  }
+
+  private isTextFieldFocused(): boolean {
+    return this.focusedInput !== null || !this.activeFocusHandle()?.is_focused();
+  }
+
+  private ownsKeyboardFocus(): boolean {
+    return (
+      this.focusedInput !== null ||
+      this.focusHandle?.is_focused() === true ||
+      this.modalFocusHandle?.is_focused() === true
+    );
+  }
+
+  /**
+   * Detects focus gain and focus loss on the root handle (W3) since `gpui-kit`
+   * declares no `on_focus`/`on_blur` listener on `FocusHandle` or `View`.
+   * - On loss: clears held-key gate (W2) and hides mark/hint while retaining active IDs.
+   * - On keyboard gain (not preceded by mouse-down): enters keyboard mode on the active tab or retained ID.
+   */
+  private syncFocusOwnership(cx: Context): boolean {
+    const rootFocused = this.ownsKeyboardFocus();
+    if (rootFocused === this.lastRootFocused) return false;
+    this.lastRootFocused = rootFocused;
+    if (!rootFocused) {
+      this.pointerFocused = false;
+      this.heldActivationKeys.clear();
+      if (this.focus.visible) {
+        this.focus = { ...this.focus, visible: false, hintDismissedFor: null };
+        cx.notify();
+        return true;
+      }
+      return false;
+    }
+    if (this.pointerFocused) {
+      this.pointerFocused = false;
+      return false;
+    }
+    if (!this.focus.visible) {
+      const path = this.buildCurrentFocusPath();
+      const { state, effect } = reduceFocus(
+        this.focus,
+        { type: 'enter-keyboard', defaultTab: cameraFields(this.nav.camera).tab },
+        path,
+      );
+      this.focus = state;
+      this.applyFocusEffect(effect, cx);
+      cx.notify();
+      return true;
+    }
+    return false;
+  }
+
+  private buildCurrentFocusPath(): FocusPath {
+    const loader = this.factoryLoader.snapshot();
+    const { snapshot, index } = this.currentData();
+    const cam = cameraFields(this.nav.camera);
+    const currentFactory = activeFactory(snapshot, index, cam.factoryId);
+    const inspectorOpen = this.nav.selection.kind !== 'none';
+    const budget = computeCanvasBudget(this.viewportWidth, this.viewportHeight, inspectorOpen);
+    return buildFocusPath({
+      snapshot,
+      index,
+      tab: cam.tab,
+      scale: cam.scale,
+      scan: this.nav.scan,
+      machineId: cam.machineId,
+      systemId: cam.systemId,
+      planetId: cam.planetId,
+      factoryId: currentFactory?.id ?? null,
+      canGoBack: canNavigateBack(this.nav),
+      isOverlay: this.modProps.overlay !== null,
+      narrowWindow: budget.narrowWindow,
+      inspectorOpen,
+      factoryBoardConfigured:
+        this.nav.demoMode || loader.boardConfig !== null || currentFactory !== null,
+      replayEventId: this.nav.replayEventId,
+      actionNotice: this.actionNotice,
+      modePresentation: shellModePresentation(snapshot.mode),
+      railWidth: budget.railWidth,
+      canvasWidth: budget.canvasWidth,
+      canvasHeight: budget.canvasHeight,
+    });
+  }
+
+  private applyFocusEffect(effect: FocusEffect, cx: Context): void {
+    if (effect.kind === 'none') return;
+    if (effect.kind === 'reveal') {
+      if (effect.stopId === 'canvas:agents-roster') {
+        this.agentsScrollHandle?.scroll_to_item(effect.scrollIndex);
+      }
+      return;
+    }
+    if (effect.kind === 'leave-host') {
+      this.heldActivationKeys.clear();
+      this.pointerFocused = false;
+      const win = hostWindowBridge();
+      if (effect.direction === 'next') {
+        win?.focus_next?.();
+      } else {
+        win?.focus_prev?.();
+      }
+      return;
+    }
+    if (effect.kind === 'activate') {
+      this.activateFocusTarget(effect.target, 'keyboard', cx);
+    }
+  }
+
+  private activateFocusTarget(
+    target: FocusTarget,
+    source: 'pointer' | 'keyboard',
+    cx: Context,
+    pointerAdopt?: { readonly stopId: FocusStopId; readonly memberId: FocusMemberId },
+  ): void {
+    if (source === 'pointer' && pointerAdopt !== undefined) {
+      const path = this.buildCurrentFocusPath();
+      this.focus = reduceFocus(
+        this.focus,
+        { type: 'pointer-adopt', stopId: pointerAdopt.stopId, memberId: pointerAdopt.memberId },
+        path,
+      ).state;
+    }
+    if (target.kind === 'close-overlay') {
+      closeModOverlay(this.modProps.overlay);
+      return;
+    }
+    if (target.kind === 'notice-dismiss') {
+      if (this.actionNotice !== null) {
+        this.actionNotice = null;
+        this.focus = reconcileFocus(this.focus, this.buildCurrentFocusPath());
+        cx.notify();
+      }
+      return;
+    }
+    const navAction = focusTargetToNavAction(target);
+    if (navAction !== null) {
+      this.dispatch(navAction, cx);
+      if (navAction.type === 'switch-tab') {
+        this.focus = reduceFocus(
+          this.focus,
+          { type: 'sync-tab', tab: navAction.tab },
+          this.buildCurrentFocusPath(),
+        ).state;
+      }
+    }
+  }
+
+  private performFocusAction(action: FocusAction, path: FocusPath, cx: Context): void {
+    const prevFocus = this.focus;
+    const { state, effect } = reduceFocus(prevFocus, action, path);
+    this.focus = state;
+    if (effect.kind !== 'none') {
+      this.applyFocusEffect(effect, cx);
+      cx.stop_propagation();
+      if (effect.kind !== 'activate' || state !== prevFocus) {
+        cx.notify();
+      }
+      return;
+    }
+    if (action.type !== 'activate' || state !== prevFocus) {
+      cx.stop_propagation();
+      cx.notify();
+    }
+  }
+
+  private performEscape(textFieldFocused: boolean, cx: Context): void {
+    const path = textFieldFocused ? null : this.buildCurrentFocusPath();
+    const loader = this.factoryLoader.snapshot();
+    const step = resolveEscapeLadder({
+      textFieldFocused,
+      hasVisibleHint: path !== null && resolveVisibleFocusHint(this.focus, path) !== null,
+      canCancelBoardConfig: loader.editingConfig && loader.boardConfig !== null,
+      isOverlay: this.modProps.overlay !== null,
+      nav: this.nav,
+    });
+    switch (step.kind) {
+      case 'none':
+        return;
+      case 'blur-input':
         this.laneSearchInput?.blur();
         this.boardUrlInput?.blur();
-        this.focusHandle?.focus();
+        this.focusedInput = null;
+        this.activeFocusHandle()?.focus();
         cx.stop_propagation();
-      }
-      return;
-    }
-
-    if (event.key === 'escape') {
-      if (this.factoryLoader.snapshot().editingConfig && this.factoryLoader.cancelConfig()) {
         cx.notify();
         return;
-      }
-      const { nextState, shouldCloseOverlay } = resolveEscape(this.nav);
-      if (nextState !== this.nav) {
-        this.nav = nextState;
+      case 'dismiss-hint':
+        if (path !== null) {
+          this.focus = reduceFocus(this.focus, { type: 'escape-hint' }, path).state;
+        }
+        cx.stop_propagation();
         cx.notify();
-      } else if (shouldCloseOverlay) {
+        return;
+      case 'cancel-board-config':
+        if (this.factoryLoader.cancelConfig()) {
+          this.focus = reconcileFocus(this.focus, this.buildCurrentFocusPath());
+          cx.stop_propagation();
+          cx.notify();
+        }
+        return;
+      case 'nav-escape':
+        this.nav = step.nextState;
+        this.focus = reconcileFocus(this.focus, this.buildCurrentFocusPath());
+        cx.stop_propagation();
+        cx.notify();
+        return;
+      case 'close-overlay':
+        cx.stop_propagation();
         closeModOverlay(this.modProps.overlay);
-      }
-      return;
+        return;
     }
+  }
 
-    if (event.key === 'backspace' && canNavigateBack(this.nav)) {
-      this.dispatch({ type: 'back' }, cx);
-      return;
+  private handleTabAction(direction: 'next' | 'prev', cx: Context): void {
+    if (!this.ownsKeyboardFocus()) return;
+    this.lastRootFocused = true;
+    this.pointerFocused = false;
+    this.suppressNextClick = false;
+    if (this.focusedInput !== null) {
+      this.laneSearchInput?.blur();
+      this.boardUrlInput?.blur();
+      this.focusedInput = null;
+      this.activeFocusHandle()?.focus();
     }
+    const defaultTab = cameraFields(this.nav.camera).tab;
+    this.performFocusAction(
+      { type: direction === 'next' ? 'tab-next' : 'tab-prev', defaultTab },
+      this.buildCurrentFocusPath(),
+      cx,
+    );
+  }
 
-    if (event.key === '1') {
-      this.dispatch({ type: 'switch-tab', tab: 'universe' }, cx);
-    } else if (event.key === '2') {
-      this.dispatch({ type: 'switch-tab', tab: 'factories' }, cx);
-    } else if (event.key === '3') {
-      this.dispatch({ type: 'switch-tab', tab: 'agents' }, cx);
-    } else if (event.key === '4') {
-      this.dispatch({ type: 'switch-tab', tab: 'events' }, cx);
-    } else if (event.key === 'm') {
-      this.dispatch({ type: 'toggle-reduced-motion' }, cx);
-    } else if (event.key === '[') {
-      this.dispatch({ type: 'step-peer', delta: -1 }, cx);
-    } else if (event.key === ']') {
-      this.dispatch({ type: 'step-peer', delta: 1 }, cx);
+  private handleEscapeAction(cx: Context): void {
+    if (!this.ownsKeyboardFocus()) return;
+    this.suppressNextClick = false;
+    this.performEscape(this.isTextFieldFocused(), cx);
+  }
+
+  private handleKeyUp(event: KeyEvent): void {
+    const token = activationKeyToken(event.key);
+    if (token !== null) {
+      this.heldActivationKeys.delete(token);
+    }
+  }
+
+  private handleKeyDown(event: KeyEvent, cx: Context): void {
+    this.suppressNextClick = false;
+    const textFieldFocused = this.isTextFieldFocused();
+    if (!textFieldFocused) {
+      this.lastRootFocused = true;
+      this.pointerFocused = false;
+    }
+    const intent = keyToIntent(event.key, event.is_held === true, {
+      textFieldFocused,
+      canGoBack: canNavigateBack(this.nav),
+      activeTab: cameraFields(this.nav.camera).tab,
+      heldActivationKeys: this.heldActivationKeys,
+    });
+    switch (intent.kind) {
+      case 'none':
+        return;
+      case 'consume':
+        cx.stop_propagation();
+        return;
+      case 'escape-ladder':
+        this.performEscape(textFieldFocused, cx);
+        return;
+      case 'focus-action':
+        if (intent.activationKey !== undefined) {
+          this.heldActivationKeys.add(intent.activationKey);
+        }
+        this.performFocusAction(intent.action, this.buildCurrentFocusPath(), cx);
+        return;
+      case 'back':
+        this.dispatch({ type: 'back' }, cx);
+        this.focus = reconcileFocus(this.focus, this.buildCurrentFocusPath());
+        cx.stop_propagation();
+        return;
+      case 'shortcut':
+        this.activateFocusTarget(intent.target, 'keyboard', cx);
+        cx.stop_propagation();
+        return;
     }
   }
 
@@ -805,6 +961,56 @@ export default class SpacesPlus extends View {
     const { narrowWindow, canvasWidth, canvasHeight } = budget;
     const sky = computeSkyCover(this.viewportWidth, this.viewportHeight);
 
+    const focusPath = buildFocusPath({
+      snapshot,
+      index,
+      tab: cam.tab,
+      scale: cam.scale,
+      scan: this.nav.scan,
+      machineId: cam.machineId,
+      systemId: cam.systemId,
+      planetId: cam.planetId,
+      factoryId: currentFactory?.id ?? null,
+      canGoBack: canNavigateBack(this.nav),
+      isOverlay: this.modProps.overlay !== null,
+      narrowWindow,
+      inspectorOpen,
+      factoryBoardConfigured:
+        this.nav.demoMode || loader.boardConfig !== null || currentFactory !== null,
+      replayEventId: this.nav.replayEventId,
+      actionNotice: this.actionNotice,
+      modePresentation,
+      railWidth: budget.railWidth,
+      canvasWidth,
+      canvasHeight,
+    });
+    const rootFocused = this.ownsKeyboardFocus();
+    if (rootFocused !== this.lastRootFocused) {
+      this.lastRootFocused = rootFocused;
+      if (!rootFocused) {
+        this.pointerFocused = false;
+        this.heldActivationKeys.clear();
+        if (this.focus.visible) {
+          this.focus = { ...this.focus, visible: false, hintDismissedFor: null };
+        }
+      } else if (this.pointerFocused) {
+        this.pointerFocused = false;
+      } else if (!this.focus.visible) {
+        this.focus = reduceFocus(
+          this.focus,
+          { type: 'enter-keyboard', defaultTab: cam.tab },
+          focusPath,
+        ).state;
+      }
+    }
+    this.focus = reconcileFocus(this.focus, focusPath);
+    const focusedMemberId = this.focus.visible ? this.focus.activeMemberId : null;
+    const focusedAgentId =
+      this.focus.visible && this.focus.activeStopId === 'canvas:agents-roster'
+        ? this.focus.activeMemberId
+        : null;
+    const focusHintText = resolveVisibleFocusHint(this.focus, focusPath);
+
     const shellProps = {
       t,
       snapshot,
@@ -825,8 +1031,9 @@ export default class SpacesPlus extends View {
       replayEventId: this.nav.replayEventId,
       reducedMotion: this.nav.reducedMotion,
       modePresentation,
+      focusedMemberId,
       nowMs: this.nowMs,
-      handlers: this.shellHandlers,
+      handlers: this.handlers.shell,
     };
 
     const isZoomedPlanet =
@@ -879,7 +1086,7 @@ export default class SpacesPlus extends View {
             reducedMotion: this.nav.reducedMotion,
             preferDirectoriesWhenEmpty: modePresentation.preferDirectoriesWhenEmpty,
             nowMs: this.nowMs,
-            handlers: this.universeHandlers,
+            handlers: this.handlers.universe,
           })
         : cam.tab === 'factories'
           ? renderFactoryCanvas({
@@ -913,15 +1120,17 @@ export default class SpacesPlus extends View {
               canvasHeight,
               scrollHandle: this.factoryScrollHandle,
               nowMs: this.nowMs,
-              handlers: this.factoryHandlers,
+              handlers: this.handlers.factory,
             })
           : cam.tab === 'agents'
             ? renderAgentsTab({
                 t,
                 index,
                 selection: this.nav.selection,
+                focusedBodyId: focusedAgentId,
+                scrollHandle: this.agentsScrollHandle,
                 nowMs: this.nowMs,
-                handlers: this.secondaryHandlers,
+                handlers: this.handlers.secondary,
                 canvasWidth,
                 canvasHeight,
               })
@@ -932,7 +1141,7 @@ export default class SpacesPlus extends View {
                 filterKind: this.nav.eventFilter,
                 presentation: eventsPresentation,
                 nowMs: this.nowMs,
-                handlers: this.secondaryHandlers,
+                handlers: this.handlers.secondary,
                 canvasWidth,
                 canvasHeight,
               });
@@ -959,7 +1168,7 @@ export default class SpacesPlus extends View {
             laneScrollHandle: this.laneScrollHandle,
             familyKey: this.nav.familyKey,
             family: inspectorFamily,
-            handlers: this.inspectorHandlers,
+            handlers: this.handlers.inspector,
           })
         : null;
 
@@ -973,20 +1182,34 @@ export default class SpacesPlus extends View {
       inspectorZone: inspector,
       actionNoticeZone:
         this.actionNotice !== null
-          ? renderActionNoticeBar(t, this.actionNotice, (cx) => {
-              this.actionNotice = null;
-              cx.notify();
-            })
+          ? renderActionNoticeBar(
+              t,
+              this.actionNotice,
+              (cx) => {
+                this.activateFocusTarget({ kind: 'notice-dismiss' }, 'pointer', cx, {
+                  stopId: 'shell:notice',
+                  memberId: 'action-notice-dismiss',
+                });
+              },
+              focusedMemberId === 'action-notice-dismiss',
+            )
           : null,
+      focusHintZone: focusHintText !== null ? renderFocusHintBar(t, focusHintText) : null,
       bottomBarZone: renderBottomBar(shellProps),
       onInspectorMouseDown: (e, cx) => this.handleRootMouseDown(e, cx),
     })
       .id('spaces-plus-root')
+      .key_context(FOCUS_KEY_CONTEXT)
+      .tab_index(0)
       .when(this.focusHandle !== null, (el) =>
         this.focusHandle ? el.track_focus(this.focusHandle) : el,
       )
+      .on_action(ACTION_FOCUS_NEXT, (_e, cx) => this.handleTabAction('next', cx))
+      .on_action(ACTION_FOCUS_PREV, (_e, cx) => this.handleTabAction('prev', cx))
+      .on_action(ACTION_ESCAPE, (_e, cx) => this.handleEscapeAction(cx))
       .on_mouse_down('left', (e, cx) => this.handleRootMouseDown(e, cx))
       .on_key_down((e, cx) => this.handleKeyDown(e, cx))
+      .on_key_up((e) => this.handleKeyUp(e))
       .on_size_change((size, cx) => this.handleResize(size.width, size.height, cx));
   }
 }

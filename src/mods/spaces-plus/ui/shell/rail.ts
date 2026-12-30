@@ -16,6 +16,7 @@ import { RAIL_NARROW_W, RAIL_W } from '../layout.ts';
 import { LINE_STATE_META } from '../meta.ts';
 import { metricPill } from '../parts/badge.ts';
 import { hairlineH, sectionEyebrow, tailLine } from '../parts/chrome.ts';
+import { applyKeyboardFocusMark } from '../parts/focus.ts';
 import type { UiTokens } from '../theme.ts';
 import type { ShellHandlers, ShellProps } from './types.ts';
 
@@ -83,6 +84,7 @@ export function renderLeftRail(props: ShellProps): NativeElement {
           ? 'online machine'
           : 'online machines';
 
+  const focusedId = props.focusedMemberId ?? null;
   const coldStartSystem =
     tab === 'universe' && scale === 'all' ? resolveColdStartSystem(snapshot) : null;
   const showLowerCards = !(narrowWindow && inspectorOpen);
@@ -91,33 +93,37 @@ export function renderLeftRail(props: ShellProps): NativeElement {
   const cardPad = narrowWindow ? 10 : 12;
   const renderNavButton = (item: (typeof NAV_ITEMS)[number]) => {
     const active = tab === item.id;
-    return v_flex()
-      .id(`nav-${item.id}`)
-      .flex_1()
-      .min_w(0)
-      .py(narrowWindow ? 4 : 6)
-      .px(2)
-      .items_center()
-      .gap(3)
-      .when(active, (el) => el.bg(t.cyanFill).border_b(1).border_color(t.cyan))
-      .when(!active, (el) => el.border(1).border_color(t.transparent))
-      .cursor_pointer()
-      .tooltip(item.tip)
-      .hover((s) => (active ? s.bg(t.cyanFill) : s.bg(t.hoverBg)))
-      .on_click((_e, cx) => handlers.onSelectTab(item.id, cx))
-      .child(
-        svg(item.icon)
-          .size(narrowWindow ? 16 : 18)
-          .flex_none()
-          .text_color(active ? t.cyan : t.textMuted),
-      )
-      .child(
-        div()
-          .text_size(10.5)
-          .font_medium()
-          .text_color(active ? t.cyan : t.textDim)
-          .child(item.label),
-      );
+    return applyKeyboardFocusMark(
+      v_flex()
+        .id(`nav-${item.id}`)
+        .flex_1()
+        .min_w(0)
+        .py(narrowWindow ? 4 : 6)
+        .px(2)
+        .items_center()
+        .gap(3)
+        .when(active, (el) => el.bg(t.cyanFill).border_b(1).border_color(t.cyan))
+        .when(!active, (el) => el.border(1).border_color(t.transparent))
+        .cursor_pointer()
+        .tooltip(item.tip)
+        .hover((s) => (active ? s.bg(t.cyanFill) : s.bg(t.hoverBg)))
+        .on_click((_e, cx) => handlers.onSelectTab(item.id, cx))
+        .child(
+          svg(item.icon)
+            .size(narrowWindow ? 16 : 18)
+            .flex_none()
+            .text_color(active ? t.cyan : t.textMuted),
+        )
+        .child(
+          div()
+            .text_size(10.5)
+            .font_medium()
+            .text_color(active ? t.cyan : t.textDim)
+            .child(item.label),
+        ),
+      t,
+      focusedId === `nav-${item.id}`,
+    );
   };
 
   return (
@@ -189,63 +195,86 @@ export function renderLeftRail(props: ShellProps): NativeElement {
       )
       .when(tab === 'universe' && scale === 'all' && coldStartSystem !== null, (el) =>
         el.child(
-          v_flex()
-            .id('current-system')
-            .p(cardPad)
-            .gap(3)
-            .bg(t.panelBg)
-            .border(1)
-            .border_color(t.hairline)
-            .cursor_pointer()
-            .hover((s) => s.bg(t.hoverBg).border_color(t.cyan))
-            .on_click((_, cx) => {
-              if (coldStartSystem) handlers.onCrumbSystem(coldStartSystem.system.id, cx);
-            })
-            .child(sectionEyebrow(t, coldStartSystem?.heading ?? 'Current system'))
-            .child(
-              div()
-                .text_size(13.5)
-                .font_medium()
-                .text_color(t.text)
-                .truncate()
-                .child(coldStartSystem?.system.name ?? ''),
-            )
-            .child(
-              div()
-                .text_size(11.5)
-                .text_color(t.textDim)
-                .truncate()
-                .child(coldStartSystem?.machineName ?? ''),
-            )
-            .child(div().pt(1).text_size(12).text_color(t.link).child('Open system  →')),
+          applyKeyboardFocusMark(
+            v_flex()
+              .id('current-system')
+              .p(cardPad)
+              .gap(3)
+              .bg(t.panelBg)
+              .border(1)
+              .border_color(t.hairline)
+              .cursor_pointer()
+              .hover((s) => s.bg(t.hoverBg).border_color(t.cyan))
+              .on_click((_, cx) => {
+                if (coldStartSystem) handlers.onCrumbSystem(coldStartSystem.system.id, cx);
+              })
+              .child(sectionEyebrow(t, coldStartSystem?.heading ?? 'Current system'))
+              .child(
+                div()
+                  .text_size(13.5)
+                  .font_medium()
+                  .text_color(t.text)
+                  .truncate()
+                  .child(coldStartSystem?.system.name ?? ''),
+              )
+              .child(
+                div()
+                  .text_size(11.5)
+                  .text_color(t.textDim)
+                  .truncate()
+                  .child(coldStartSystem?.machineName ?? ''),
+              )
+              .child(div().pt(1).text_size(12).text_color(t.link).child('Open system  →')),
+            t,
+            focusedId === 'current-system',
+          ),
         ),
       )
       .when(tab === 'universe' && !props.factoryBoardConfigured && showLowerCards, (el) =>
         el.child(
-          v_flex()
-            .id('rail-board-setup')
-            .p(cardPad)
-            .gap(3)
-            .bg(t.panelBg)
-            .border(1)
-            .border_color(t.hairline)
-            .cursor_pointer()
-            .hover((s) => s.bg(t.hoverBg).border_color(t.cyan))
-            .on_click((_, cx) => handlers.onSelectTab('factories', cx))
-            .child(sectionEyebrow(t, 'Factory board'))
-            .child(div().text_size(12.5).font_medium().text_color(t.link).child('Set up board  →'))
-            .child(
-              div().text_size(11).text_color(t.textDim).truncate().child('Connect GitHub Projects'),
-            ),
+          applyKeyboardFocusMark(
+            v_flex()
+              .id('rail-board-setup')
+              .p(cardPad)
+              .gap(3)
+              .bg(t.panelBg)
+              .border(1)
+              .border_color(t.hairline)
+              .cursor_pointer()
+              .hover((s) => s.bg(t.hoverBg).border_color(t.cyan))
+              .on_click((_, cx) => handlers.onSelectTab('factories', cx))
+              .child(sectionEyebrow(t, 'Factory board'))
+              .child(
+                div().text_size(12.5).font_medium().text_color(t.link).child('Set up board  →'),
+              )
+              .child(
+                div()
+                  .text_size(11)
+                  .text_color(t.textDim)
+                  .truncate()
+                  .child('Connect GitHub Projects'),
+              ),
+            t,
+            focusedId === 'rail-board-setup',
+          ),
         ),
       )
       // Contextual lower cards (stacked independently, rail ends with its content)
       .when(showLowerCards && tab === 'universe', (el) =>
-        el.child(renderUniverseRailCard(t, index, scale, planetId, hasUnknownStatus, handlers)),
+        el.child(
+          renderUniverseRailCard(t, index, scale, planetId, hasUnknownStatus, focusedId, handlers),
+        ),
       )
       .when(showLowerCards && tab === 'factories' && currentFactory !== null, (el) =>
         el.child(
-          renderFactoryRailCard(t, snapshot.factories, currentFactory as Factory, nowMs, handlers),
+          renderFactoryRailCard(
+            t,
+            snapshot.factories,
+            currentFactory as Factory,
+            nowMs,
+            focusedId,
+            handlers,
+          ),
         ),
       )
   );
@@ -257,6 +286,7 @@ function renderUniverseRailCard(
   scale: UniverseScale,
   planetId: string | null,
   hasUnknownStatus: boolean,
+  focusedId: string | null,
   handlers: ShellHandlers,
 ): NativeElement {
   const activePlanet = planetId !== null ? (index.bodyById.get(planetId) ?? null) : null;
@@ -295,36 +325,44 @@ function renderUniverseRailCard(
           .w_full()
           .gap(6)
           .child(
-            h_flex()
-              .id('rail-peer-prev')
-              .flex_1()
-              .h(28)
-              .items_center()
-              .justify_center()
-              .border(1)
-              .border_color(t.hairline)
-              .text_size(12)
-              .text_color(t.text)
-              .cursor_pointer()
-              .hover((s) => s.bg(t.hoverBg).border_color(t.borderStrong))
-              .on_click((_e, cx) => handlers.onPeerPrev(cx))
-              .child('Prev'),
+            applyKeyboardFocusMark(
+              h_flex()
+                .id('rail-peer-prev')
+                .flex_1()
+                .h(28)
+                .items_center()
+                .justify_center()
+                .border(1)
+                .border_color(t.hairline)
+                .text_size(12)
+                .text_color(t.text)
+                .cursor_pointer()
+                .hover((s) => s.bg(t.hoverBg).border_color(t.borderStrong))
+                .on_click((_e, cx) => handlers.onPeerPrev(cx))
+                .child('Prev'),
+              t,
+              focusedId === 'rail-peer-prev',
+            ),
           )
           .child(
-            h_flex()
-              .id('rail-peer-next')
-              .flex_1()
-              .h(28)
-              .items_center()
-              .justify_center()
-              .border(1)
-              .border_color(t.hairline)
-              .text_size(12)
-              .text_color(t.text)
-              .cursor_pointer()
-              .hover((s) => s.bg(t.hoverBg).border_color(t.borderStrong))
-              .on_click((_e, cx) => handlers.onPeerNext(cx))
-              .child('Next'),
+            applyKeyboardFocusMark(
+              h_flex()
+                .id('rail-peer-next')
+                .flex_1()
+                .h(28)
+                .items_center()
+                .justify_center()
+                .border(1)
+                .border_color(t.hairline)
+                .text_size(12)
+                .text_color(t.text)
+                .cursor_pointer()
+                .hover((s) => s.bg(t.hoverBg).border_color(t.borderStrong))
+                .on_click((_e, cx) => handlers.onPeerNext(cx))
+                .child('Next'),
+              t,
+              focusedId === 'rail-peer-next',
+            ),
           ),
       );
   }
@@ -358,6 +396,7 @@ function renderFactoryRailCard(
   factories: Factory[],
   active: Factory,
   nowMs: number,
+  focusedId: string | null,
   handlers: ShellHandlers,
 ): NativeElement {
   const hasLineState = active.lineState !== 'unknown';
@@ -381,33 +420,37 @@ function renderFactoryRailCard(
         .children(
           factories.map((f) => {
             const selected = f.id === active.id;
-            return v_flex()
-              .id(`rail-fac-${f.id}`)
-              .px(8)
-              .py(6)
-              .gap(2)
-              .when(selected, (el) => el.bg(t.cyanFill).border_l(2).border_color(t.cyan))
-              .when(!selected, (el) => el.border_l(2).border_color(t.transparent))
-              .cursor_pointer()
-              .tooltip(`${f.name} · ${f.sourceLabel}`)
-              .hover((s) => (selected ? s.bg(t.cyanFill) : s.bg(t.hoverBg)))
-              .on_click((_e, cx) => handlers.onSelectFactory(f.id, cx))
-              .child(
-                div()
-                  .text_size(12.5)
-                  .font_semibold()
-                  .text_color(selected ? t.cyan : t.text)
-                  .truncate()
-                  .child(f.name),
-              )
-              .child(
-                tailLine(t, f.repository, {
-                  id: `rail-fac-repo-${f.id}`,
-                  tooltip: f.repository,
-                  size: 11.5,
-                  color: t.textDim,
-                }),
-              );
+            return applyKeyboardFocusMark(
+              v_flex()
+                .id(`rail-fac-${f.id}`)
+                .px(8)
+                .py(6)
+                .gap(2)
+                .when(selected, (el) => el.bg(t.cyanFill).border_l(2).border_color(t.cyan))
+                .when(!selected, (el) => el.border_l(2).border_color(t.transparent))
+                .cursor_pointer()
+                .tooltip(`${f.name} · ${f.sourceLabel}`)
+                .hover((s) => (selected ? s.bg(t.cyanFill) : s.bg(t.hoverBg)))
+                .on_click((_e, cx) => handlers.onSelectFactory(f.id, cx))
+                .child(
+                  div()
+                    .text_size(12.5)
+                    .font_semibold()
+                    .text_color(selected ? t.cyan : t.text)
+                    .truncate()
+                    .child(f.name),
+                )
+                .child(
+                  tailLine(t, f.repository, {
+                    id: `rail-fac-repo-${f.id}`,
+                    tooltip: f.repository,
+                    size: 11.5,
+                    color: t.textDim,
+                  }),
+                ),
+              t,
+              focusedId === `rail-fac-${f.id}`,
+            );
           }),
         ),
     )
@@ -442,21 +485,25 @@ function renderFactoryRailCard(
           ),
         )
         .child(
-          h_flex()
-            .id('rail-factory-decisions')
-            .justify_between()
-            .cursor_pointer()
-            .hover((s) => s.bg(t.hoverBg))
-            .on_click((_e, cx) => {
-              cx.stop_propagation();
-              handlers.onOpenFactoryDecisions(cx);
-            })
-            .child(div().text_color(t.textDim).child('Decisions'))
-            .child(
-              div()
-                .text_color(active.decisionCount > 0 ? t.decision : t.textDim)
-                .child(String(active.decisionCount)),
-            ),
+          applyKeyboardFocusMark(
+            h_flex()
+              .id('rail-factory-decisions')
+              .justify_between()
+              .cursor_pointer()
+              .hover((s) => s.bg(t.hoverBg))
+              .on_click((_e, cx) => {
+                cx.stop_propagation();
+                handlers.onOpenFactoryDecisions(cx);
+              })
+              .child(div().text_color(t.textDim).child('Decisions'))
+              .child(
+                div()
+                  .text_color(active.decisionCount > 0 ? t.decision : t.textDim)
+                  .child(String(active.decisionCount)),
+              ),
+            t,
+            focusedId === 'rail-factory-decisions',
+          ),
         )
         .child(
           h_flex()

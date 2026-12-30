@@ -24,6 +24,8 @@ export interface RecordedNode {
   paintPathArg: { dashed: number[] } | null;
   paintColor: unknown;
   idName: string | null;
+  keyContext: string | null;
+  itemKeys: string[];
   isAbsolute: boolean;
   texts: string[];
   tooltipText: string | null;
@@ -34,6 +36,8 @@ export interface RecordedNode {
   onItemClick: Handler | null;
   onSizeChange: Handler | null;
   onKeyDown: Handler | null;
+  onKeyUp: Handler | null;
+  onActions: Map<string, Handler>;
   mouseDown: Map<string, Handler>;
   mouseUp: Map<string, Handler>;
   scrollWheel: Handler | null;
@@ -71,7 +75,11 @@ const renderCounters = {
 
 let virtualListViewport: VirtualListViewport | null = null;
 
-function makeStandinWindow(): { paint_path: (...args: unknown[]) => RecordedNode } {
+function makeStandinWindow(): {
+  paint_path: (...args: unknown[]) => RecordedNode;
+  focus_next: () => void;
+  focus_prev: () => void;
+} {
   return {
     paint_path: (...args: unknown[]) => {
       renderCounters.hostCalls += 1;
@@ -79,6 +87,12 @@ function makeStandinWindow(): { paint_path: (...args: unknown[]) => RecordedNode
       node.paintPathArg = (args[0] as { dashed: number[] } | undefined) ?? null;
       node.paintColor = args[1] ?? null;
       return node;
+    },
+    focus_next: () => {
+      windowMock.focusNextCalls += 1;
+    },
+    focus_prev: () => {
+      windowMock.focusPrevCalls += 1;
     },
   };
 }
@@ -149,6 +163,8 @@ export function createNode(
     paintPathArg: null,
     paintColor: null,
     idName: null,
+    keyContext: null,
+    itemKeys: [],
     isAbsolute: false,
     texts: [],
     tooltipText: null,
@@ -159,6 +175,8 @@ export function createNode(
     onItemClick: null,
     onSizeChange: null,
     onKeyDown: null,
+    onKeyUp: null,
+    onActions: new Map(),
     mouseDown: new Map(),
     mouseUp: new Map(),
     scrollWheel: null,
@@ -180,6 +198,7 @@ export function createNode(
   };
   const handlers: Record<string, Handler> = {
     id: put('idName', String),
+    key_context: put('keyContext', String),
     absolute: put('isAbsolute', () => true),
     tooltip: put('tooltipText', (v) => (typeof v === 'string' ? v : String(v))),
     child: chain((v) => appendChild(node, v)),
@@ -193,6 +212,8 @@ export function createNode(
     on_item_click: put('onItemClick', (fn) => fn as Handler),
     on_size_change: put('onSizeChange', (fn) => fn as Handler),
     on_key_down: put('onKeyDown', (fn) => fn as Handler),
+    on_key_up: put('onKeyUp', (fn) => fn as Handler),
+    on_action: chain((action, fn) => node.onActions.set(String(action), fn as Handler)),
     on_mouse_down: chain((btn, fn) => node.mouseDown.set(String(btn), fn as Handler)),
     on_mouse_up: chain((btn, fn) => node.mouseUp.set(String(btn), fn as Handler)),
     on_scroll_wheel: put('scrollWheel', (fn) => fn as Handler),
@@ -251,6 +272,12 @@ export const focusMock = {
   focused: true,
   focusCalls: 0,
   blurCalls: 0,
+  releaseCalls: 0,
+};
+export const windowMock = {
+  focusNextCalls: 0,
+  focusPrevCalls: 0,
+  boundKeys: [] as Array<{ keystroke: string; action: string; context?: string }>,
 };
 export interface FakeInputState {
   placeholder: string;
@@ -276,6 +303,10 @@ export const resetHerdrMock = (): void => {
   focusMock.focused = true;
   focusMock.focusCalls = 0;
   focusMock.blurCalls = 0;
+  focusMock.releaseCalls = 0;
+  windowMock.focusNextCalls = 0;
+  windowMock.focusPrevCalls = 0;
+  windowMock.boundKeys.length = 0;
   inputMock.created.length = 0;
 };
 
@@ -421,7 +452,7 @@ export async function installKitStandin(): Promise<void> {
         end = Math.min(safeCount, 50);
       }
       if (end > 0) {
-        for (let i = 0; i < end; i += 1) getKey(i);
+        for (let i = 0; i < end; i += 1) node.itemKeys.push(getKey(i));
         appendChild(node, renderRange({ start: 0, end }, makeFakeContext()));
       }
       return node;
@@ -473,6 +504,10 @@ export function makeFakeContext() {
   const cx = {
     notify: () => {},
     stop_propagation: () => {},
+    bind_keys: (bindings: Array<{ keystroke: string; action: string; context?: string }>) => {
+      windowMock.boundKeys.push(...bindings);
+      return bindings.length;
+    },
     focus_handle: () => ({
       focus: () => {
         focusMock.focused = true;
@@ -481,6 +516,10 @@ export function makeFakeContext() {
       blur: () => {
         focusMock.focused = false;
         focusMock.blurCalls += 1;
+      },
+      release: () => {
+        focusMock.releaseCalls += 1;
+        return true;
       },
       is_focused: () => focusMock.focused,
     }),

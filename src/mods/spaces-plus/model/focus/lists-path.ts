@@ -1,0 +1,56 @@
+/**
+ * Pure focus stop builders for list surfaces (K1: Agents priority roster).
+ * Imports ONLY from `model/` (zero `io/` or `ui/` imports).
+ */
+
+import {
+  bodyLabel,
+  describeBodyLocation,
+  formatAgentNowCell,
+  formatSoftwareLine,
+} from '../format/agent.ts';
+import type { SnapshotIndex } from '../select/snapshot-index.ts';
+import type { FocusMember, FocusStop } from './types.ts';
+
+const AGENTS_COMPACT_BREAKPOINT_W = 900;
+const AGENT_ROW_H_CARD = 92;
+const AGENT_ROW_H_WIDE = 66;
+
+/** Builds the single vertical `FocusStop` for the Agents priority roster (or null when empty). */
+export function buildAgentsRosterStop(
+  index: SnapshotIndex,
+  canvasWidth: number,
+  canvasHeight: number,
+): FocusStop | null {
+  const sorted = index.orderedBodies;
+  if (sorted.length === 0) return null;
+
+  const compact = canvasWidth < AGENTS_COMPACT_BREAKPOINT_W;
+  const rowHeight = compact ? AGENT_ROW_H_CARD : AGENT_ROW_H_WIDE;
+  // Reserve headroom for the focus hint strip so PageUp / PageDown never skip past visible rows.
+  const listHeight = Math.max(160, canvasHeight - (compact ? 116 : 152));
+  const pageSize = Math.max(1, Math.floor(listHeight / rowHeight));
+
+  const members: FocusMember[] = sorted.map((body, idx) => {
+    const placedSystem = index.systemById.get(body.systemId) ?? null;
+    const loc = describeBodyLocation(body, placedSystem);
+    const nowCell = formatAgentNowCell(body);
+    const hintParts = [bodyLabel(body), loc.inline, formatSoftwareLine(body)];
+    if (!nowCell.muted && nowCell.text.length > 0) {
+      hintParts.push(nowCell.text);
+    }
+    return {
+      id: body.id,
+      target: { kind: 'body', bodyId: body.id },
+      hint: hintParts.join(' · '),
+      scrollIndex: idx,
+    };
+  });
+
+  return {
+    id: 'canvas:agents-roster',
+    orientation: 'vertical',
+    members,
+    pageSize,
+  };
+}

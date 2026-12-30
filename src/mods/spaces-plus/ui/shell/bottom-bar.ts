@@ -10,6 +10,7 @@ import { recentEventsAsc } from '../../model/select/snapshot-index.ts';
 import type { TimelineEvent } from '../../model/types.ts';
 import { BOTTOM_BAR_H } from '../layout.ts';
 import { EVENT_KIND_META } from '../meta.ts';
+import { applyKeyboardFocusMark } from '../parts/focus.ts';
 import type { UiTokens } from '../theme.ts';
 import type { ShellProps } from './types.ts';
 
@@ -18,6 +19,7 @@ export function renderActionNoticeBar(
   t: UiTokens,
   message: string,
   onDismiss: (cx: Context) => void,
+  focused = false,
 ): NativeElement {
   return h_flex()
     .id('action-notice-bar')
@@ -35,29 +37,34 @@ export function renderActionNoticeBar(
       div().min_w(0).flex_1().whitespace_normal().text_size(12).text_color(t.error).child(message),
     )
     .child(
-      div()
-        .id('action-notice-dismiss')
-        .flex_none()
-        .px(8)
-        .py(2)
-        .bg(t.panelBg)
-        .border(1)
-        .border_color(t.borderStrong)
-        .text_size(11.5)
-        .text_color(t.text)
-        .cursor_pointer()
-        .hover((s) => s.bg(t.hoverBg).border_color(t.cyan).text_color(t.cyan))
-        .on_click((_e, cx) => {
-          cx.stop_propagation();
-          onDismiss(cx);
-        })
-        .child('Dismiss'),
+      applyKeyboardFocusMark(
+        div()
+          .id('action-notice-dismiss')
+          .flex_none()
+          .px(8)
+          .py(2)
+          .bg(t.panelBg)
+          .border(1)
+          .border_color(t.borderStrong)
+          .text_size(11.5)
+          .text_color(t.text)
+          .cursor_pointer()
+          .hover((s) => s.bg(t.hoverBg).border_color(t.cyan).text_color(t.cyan))
+          .on_click((_e, cx) => {
+            cx.stop_propagation();
+            onDismiss(cx);
+          })
+          .child('Dismiss'),
+        t,
+        focused,
+      ),
     );
 }
 
 /** Bottom observation & event strip kept in one stable place across every view. */
 export function renderBottomBar(props: ShellProps): NativeElement {
   const { t, index, replayEventId, reducedMotion, nowMs, handlers } = props;
+  const focusedId = props.focusedMemberId ?? null;
   const replayEvent: TimelineEvent | null =
     replayEventId !== null ? (index.eventById.get(replayEventId) ?? null) : null;
   const isInspectingEvent = replayEventId !== null;
@@ -109,23 +116,27 @@ export function renderBottomBar(props: ShellProps): NativeElement {
           )
           .when(isInspectingEvent, (el) =>
             el.child(
-              h_flex()
-                .id('return-to-live')
-                .h(26)
-                .px(8)
-                .gap(5)
-                .items_center()
-                .bg(t.panelDenseBg)
-                .border(1)
-                .border_color(t.borderStrong)
-                .text_size(11.5)
-                .font_medium()
-                .text_color(t.text)
-                .cursor_pointer()
-                .hover((s) => s.bg(t.hoverBg).border_color(t.text))
-                .on_click((_e, cx) => handlers.onReturnToLive(cx))
-                .child(svg(ICONS.live).size(14).flex_none().text_color(t.working))
-                .child(props.modePresentation.returnFromEventLabel),
+              applyKeyboardFocusMark(
+                h_flex()
+                  .id('return-to-live')
+                  .h(26)
+                  .px(8)
+                  .gap(5)
+                  .items_center()
+                  .bg(t.panelDenseBg)
+                  .border(1)
+                  .border_color(t.borderStrong)
+                  .text_size(11.5)
+                  .font_medium()
+                  .text_color(t.text)
+                  .cursor_pointer()
+                  .hover((s) => s.bg(t.hoverBg).border_color(t.text))
+                  .on_click((_e, cx) => handlers.onReturnToLive(cx))
+                  .child(svg(ICONS.live).size(14).flex_none().text_color(t.working))
+                  .child(props.modePresentation.returnFromEventLabel),
+                t,
+                focusedId === 'return-to-live',
+              ),
             ),
           ),
       )
@@ -143,28 +154,32 @@ export function renderBottomBar(props: ShellProps): NativeElement {
                   const selected = replayEventId === ev.id;
                   const dotColor = EVENT_KIND_META[ev.kind].color(t);
                   const eventTitle = formatEventTitle(ev);
-                  return h_flex()
-                    .id(`tl-pip-${ev.id}`)
-                    .h(26)
-                    .px(8)
-                    .gap(6)
-                    .items_center()
-                    .when(selected, (el) => el.bg(t.cyanFill).border(1).border_color(t.cyan))
-                    .when(!selected, (el) => el.border(1).border_color(t.transparent))
-                    .text_size(11.5)
-                    .text_color(selected ? t.cyan : t.textMuted)
-                    .cursor_pointer()
-                    .tooltip(
-                      ev.atMs !== null
-                        ? `${props.modePresentation.footerTimePrefix} ${formatClock(ev.atMs)} · ${eventTitle}`
-                        : `${props.modePresentation.footerTimePrefix}: not reported · ${eventTitle}`,
-                    )
-                    .hover((s) =>
-                      selected ? s.bg(t.cyanFill) : s.bg(t.hoverBg).text_color(t.text),
-                    )
-                    .on_click((_e, cx) => handlers.onSelectReplayEvent(ev.id, cx))
-                    .child(div().w(6).h(6).rounded(3).flex_none().bg(dotColor))
-                    .child(div().max_w(140).truncate().child(eventTitle));
+                  return applyKeyboardFocusMark(
+                    h_flex()
+                      .id(`tl-pip-${ev.id}`)
+                      .h(26)
+                      .px(8)
+                      .gap(6)
+                      .items_center()
+                      .when(selected, (el) => el.bg(t.cyanFill).border(1).border_color(t.cyan))
+                      .when(!selected, (el) => el.border(1).border_color(t.transparent))
+                      .text_size(11.5)
+                      .text_color(selected ? t.cyan : t.textMuted)
+                      .cursor_pointer()
+                      .tooltip(
+                        ev.atMs !== null
+                          ? `${props.modePresentation.footerTimePrefix} ${formatClock(ev.atMs)} · ${eventTitle}`
+                          : `${props.modePresentation.footerTimePrefix}: not reported · ${eventTitle}`,
+                      )
+                      .hover((s) =>
+                        selected ? s.bg(t.cyanFill) : s.bg(t.hoverBg).text_color(t.text),
+                      )
+                      .on_click((_e, cx) => handlers.onSelectReplayEvent(ev.id, cx))
+                      .child(div().w(6).h(6).rounded(3).flex_none().bg(dotColor))
+                      .child(div().max_w(140).truncate().child(eventTitle)),
+                    t,
+                    focusedId === `tl-pip-${ev.id}`,
+                  );
                 })
               : [
                   div()
@@ -181,26 +196,30 @@ export function renderBottomBar(props: ShellProps): NativeElement {
           .gap(10)
           .flex_none()
           .child(
-            h_flex()
-              .id('toggle-reduced-motion')
-              .w(64)
-              .h(26)
-              .items_center()
-              .justify_center()
-              .bg(reducedMotion ? t.cyanFill : t.panelBg)
-              .border(1)
-              .border_color(reducedMotion ? t.cyan : t.hairline)
-              .text_size(11.5)
-              .text_color(reducedMotion ? t.cyan : t.textDim)
-              .cursor_pointer()
-              .tooltip('Toggle static alternative to motion (M)')
-              .hover((s) =>
-                reducedMotion
-                  ? s.bg(t.cyanFill)
-                  : s.bg(t.hoverBg).border_color(t.borderStrong).text_color(t.textMuted),
-              )
-              .on_click((_e, cx) => handlers.onToggleReducedMotion(cx))
-              .child(reducedMotion ? 'Static' : 'Motion'),
+            applyKeyboardFocusMark(
+              h_flex()
+                .id('toggle-reduced-motion')
+                .w(64)
+                .h(26)
+                .items_center()
+                .justify_center()
+                .bg(reducedMotion ? t.cyanFill : t.panelBg)
+                .border(1)
+                .border_color(reducedMotion ? t.cyan : t.hairline)
+                .text_size(11.5)
+                .text_color(reducedMotion ? t.cyan : t.textDim)
+                .cursor_pointer()
+                .tooltip('Toggle static alternative to motion (M)')
+                .hover((s) =>
+                  reducedMotion
+                    ? s.bg(t.cyanFill)
+                    : s.bg(t.hoverBg).border_color(t.borderStrong).text_color(t.textMuted),
+                )
+                .on_click((_e, cx) => handlers.onToggleReducedMotion(cx))
+                .child(reducedMotion ? 'Static' : 'Motion'),
+              t,
+              focusedId === 'toggle-reduced-motion',
+            ),
           )
           .child(div().text_size(11.5).text_color(t.textDim).child(formatClock(nowMs))),
       )

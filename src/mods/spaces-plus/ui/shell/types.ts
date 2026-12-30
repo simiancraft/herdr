@@ -44,6 +44,7 @@ export interface ShellProps {
   replayEventId: string | null;
   reducedMotion: boolean;
   modePresentation: ShellModePresentation;
+  focusedMemberId?: string | null;
   nowMs: number;
   handlers: ShellHandlers;
 }
