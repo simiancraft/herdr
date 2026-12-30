@@ -261,6 +261,49 @@ function universeCameraFields(camera: Extract<Camera, { tab: 'universe' }>): {
 }
 
 /** Projects the discriminated `Camera` union into flat nullable fields for view renderers. */
+export interface InvalidationTargets {
+  root: boolean;
+  canvas: boolean;
+  inspector: boolean;
+}
+
+export type InvalidationChange =
+  | { kind: 'live-data' }
+  | { kind: 'clock-tick' }
+  | { kind: 'resize' }
+  | { kind: 'escape' }
+  | { kind: 'action'; prev: NavState; next: NavState; action: NavAction };
+
+/**
+ * Pure policy deciding which retained views (`root` shell, `canvas`, `inspector`)
+ * must invalidate for a given state or data change.
+ */
+export function invalidationTargetsFor(change: InvalidationChange): InvalidationTargets {
+  switch (change.kind) {
+    case 'live-data':
+      // Root already rendered when Herdr invalidated it; retained children must redraw in the same pass.
+      return { root: false, canvas: true, inspector: true };
+    case 'clock-tick':
+    case 'resize':
+    case 'escape':
+      return { root: true, canvas: true, inspector: true };
+    case 'action': {
+      if (change.next === change.prev) {
+        return { root: false, canvas: false, inspector: false };
+      }
+      if (change.action.type === 'set-lane-filter') {
+        return { root: false, canvas: false, inspector: true };
+      }
+      if (change.action.type === 'toggle-expanded-list') {
+        return isInspectorExpandedKey(change.action.key)
+          ? { root: false, canvas: false, inspector: true }
+          : { root: false, canvas: true, inspector: false };
+      }
+      return { root: true, canvas: true, inspector: true };
+    }
+  }
+}
+
 export function selectionSubjectKey(selection: SelectionTarget): string {
   switch (selection.kind) {
     case 'none':

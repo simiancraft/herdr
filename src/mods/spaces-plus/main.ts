@@ -25,11 +25,12 @@ import { ART } from './model/assets.ts';
 import { buildDemoSnapshot } from './model/demo.ts';
 import { findLaneAnchorIndex } from './model/factory.ts';
 import { buildLiveSnapshot } from './model/live.ts';
-import type { NavAction, NavState } from './model/nav.ts';
+import type { InvalidationTargets, NavAction, NavState } from './model/nav.ts';
 import {
   cameraFields,
   collapsedPhasesFor,
   createInitialNavState,
+  invalidationTargetsFor,
   navigate,
   resolveEscape,
   selectionSubjectKey,
@@ -58,10 +59,6 @@ const DOUBLE_CLICK_MS = 350;
 
 function quantizeSize(px: number): number {
   return Math.max(SIZE_BUCKET_PX, Math.round(px / SIZE_BUCKET_PX) * SIZE_BUCKET_PX);
-}
-
-function isInspectorOnlyListKey(key: string): boolean {
-  return key === 'attention' || key.startsWith('insp-');
 }
 
 interface ViewFactoryContext {
@@ -134,8 +131,10 @@ export default class SpacesPlus extends View implements ChildHost {
   private canvasEntity: Entity | null = null;
   private inspectorEntity: Entity | null = null;
   private clockTask: Task | null = null;
-  private liveWakeTask: Task | null = null;
-  private wakeChildren: (() => void) | null = null;
+  private notifyTask: Task | null = null;
+  private pendingTargets: InvalidationTargets = { root: false, canvas: false, inspector: false };
+  private hasPendingNotify = false;
+  private wakeNotify: (() => void) | null = null;
   private closed = false;
   private syncingFilterInput = false;
   private viewportWidth = 1600;
@@ -241,7 +240,9 @@ export default class SpacesPlus extends View implements ChildHost {
     onTogglePinAgent: (body: Body, cx: Context) => {
       if (!this.canRunLiveActions() || body.pinned === null) return;
       const result = pinTerminal(body);
-      if (result.error === null) this.notifyAll(cx);
+      if (result.error === null) {
+        this.applyInvalidation({ root: true, canvas: true, inspector: true }, cx);
+      }
     },
     onOpenExternalUrl: (url: string, cx: Context) => {
       if (!this.canRunLiveActions()) return;
@@ -293,36 +294,45 @@ export default class SpacesPlus extends View implements ChildHost {
     });
 
     if (!isChecking()) {
-      this.liveWakeTask = cx.spawn(async (asyncCx) => {
+      // Owned by root SpacesPlus: `rootAsyncCx.notify()` redraws root SpacesPlus even when
+      // woken from a click inside retained CanvasHostView or InspectorHostView, and wakes
+      // retained children immediately on live-data changes without calling notify() in render().
+      this.notifyTask = cx.spawn(async (rootAsyncCx) => {
         for (;;) {
-          await new Promise<void>((resolve) => {
-            this.wakeChildren = resolve;
-          });
-          this.wakeChildren = null;
+          if (!this.hasPendingNotify) {
+            await new Promise<void>((resolve) => {
+              this.wakeNotify = resolve;
+            });
+          }
+          this.hasPendingNotify = false;
           if (this.closed) return;
-          if (this.canvasEntity !== null) asyncCx.notify(this.canvasEntity);
-          if (this.inspectorEntity !== null) asyncCx.notify(this.inspectorEntity);
+          const { root, canvas, inspector } = this.pendingTargets;
+          this.pendingTargets = { root: false, canvas: false, inspector: false };
+          if (root) rootAsyncCx.notify();
+          if (canvas && this.canvasEntity !== null) rootAsyncCx.notify(this.canvasEntity);
+          if (inspector && this.inspectorEntity !== null) rootAsyncCx.notify(this.inspectorEntity);
         }
       });
 
       this.clockTask = cx.timer.every(15_000, (tickCx) => {
         if (!isWindowVisible()) return;
         this.nowMs = Date.now();
-        this.notifyAll(tickCx);
+        this.applyInvalidation(invalidationTargetsFor({ kind: 'clock-tick' }), tickCx);
       });
     }
   }
 
   override close(_cx: AsyncContext): void {
     this.closed = true;
-    if (this.wakeChildren !== null) {
-      const wake = this.wakeChildren;
-      this.wakeChildren = null;
+    this.hasPendingNotify = false;
+    if (this.wakeNotify !== null) {
+      const wake = this.wakeNotify;
+      this.wakeNotify = null;
       wake();
     }
-    if (this.liveWakeTask !== null) {
-      this.liveWakeTask.cancel();
-      this.liveWakeTask = null;
+    if (this.notifyTask !== null) {
+      this.notifyTask.cancel();
+      this.notifyTask = null;
     }
     if (this.clockTask !== null) {
       this.clockTask.cancel();
@@ -338,10 +348,33 @@ export default class SpacesPlus extends View implements ChildHost {
     this.inspectorEntity = null;
   }
 
-  private notifyAll(cx: Context): void {
-    cx.notify();
-    if (this.canvasEntity !== null) cx.notify(this.canvasEntity);
-    if (this.inspectorEntity !== null) cx.notify(this.inspectorEntity);
+  private scheduleTargets(targets: InvalidationTargets): void {
+    if (!(targets.root || targets.canvas || targets.inspector)) return;
+    this.pendingTargets.root = this.pendingTargets.root || targets.root;
+    this.pendingTargets.canvas = this.pendingTargets.canvas || targets.canvas;
+    this.pendingTargets.inspector = this.pendingTargets.inspector || targets.inspector;
+    this.hasPendingNotify = true;
+    if (this.wakeNotify !== null) {
+      const wake = this.wakeNotify;
+      this.wakeNotify = null;
+      wake();
+    }
+  }
+
+  private applyInvalidation(targets: InvalidationTargets, cx?: Context): void {
+    if (!(targets.root || targets.canvas || targets.inspector)) return;
+    if (cx !== undefined) {
+      if (targets.canvas && this.canvasEntity !== null) cx.notify(this.canvasEntity);
+      if (targets.inspector && this.inspectorEntity !== null) cx.notify(this.inspectorEntity);
+      if (targets.root) {
+        // Notify current context synchronously (covers root-originated events) and wake root's
+        // spawn task so child-originated clicks always invalidate root SpacesPlus too.
+        cx.notify();
+        this.scheduleTargets({ root: true, canvas: false, inspector: false });
+      }
+      return;
+    }
+    this.scheduleTargets(targets);
   }
 
   private currentData(): { snapshot: SpacesPlusSnapshot; index: SnapshotIndex } {
@@ -373,10 +406,8 @@ export default class SpacesPlus extends View implements ChildHost {
     this.cachedLiveIndex = nextIndex;
     // Propagate live Herdr store changes to retained canvas and inspector views on the
     // next foreground tick without calling host notify() during render().
-    if (hadPreviousLive && this.wakeChildren !== null) {
-      const wake = this.wakeChildren;
-      this.wakeChildren = null;
-      wake();
+    if (hadPreviousLive) {
+      this.applyInvalidation(invalidationTargetsFor({ kind: 'live-data' }));
     }
     return { snapshot: nextLive, index: nextIndex };
   }
@@ -446,23 +477,8 @@ export default class SpacesPlus extends View implements ChildHost {
     }
     this.syncLaneScroll(prev, next, index);
 
-    // Scoped invalidation: lane-search keystrokes and inspector-only list toggles rebuild
-    // ONLY InspectorHostView; canvas-only list toggles rebuild ONLY CanvasHostView.
-    if (action.type === 'set-lane-filter' && this.inspectorEntity !== null) {
-      cx.notify(this.inspectorEntity);
-      return;
-    }
-    if (action.type === 'toggle-expanded-list') {
-      if (isInspectorOnlyListKey(action.key) && this.inspectorEntity !== null) {
-        cx.notify(this.inspectorEntity);
-        return;
-      }
-      if (!isInspectorOnlyListKey(action.key) && this.canvasEntity !== null) {
-        cx.notify(this.canvasEntity);
-        return;
-      }
-    }
-    this.notifyAll(cx);
+    const targets = invalidationTargetsFor({ kind: 'action', prev, next, action });
+    this.applyInvalidation(targets, cx);
   }
 
   private handleKeyDown(event: KeyEvent, cx: Context): void {
@@ -479,7 +495,7 @@ export default class SpacesPlus extends View implements ChildHost {
       const { nextState, shouldCloseOverlay } = resolveEscape(this.nav);
       if (nextState !== this.nav) {
         this.nav = nextState;
-        this.notifyAll(cx);
+        this.applyInvalidation(invalidationTargetsFor({ kind: 'escape' }), cx);
       } else if (shouldCloseOverlay) {
         closeModOverlay(this.modProps.overlay);
       }
@@ -521,7 +537,7 @@ export default class SpacesPlus extends View implements ChildHost {
     ) {
       this.viewportWidth = nextW;
       this.viewportHeight = nextH;
-      this.notifyAll(cx);
+      this.applyInvalidation(invalidationTargetsFor({ kind: 'resize' }), cx);
     }
   }
 

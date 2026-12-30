@@ -3079,6 +3079,28 @@ function universeCameraFields(camera) {
       };
   }
 }
+function invalidationTargetsFor(change) {
+  switch (change.kind) {
+    case "live-data":
+      return { root: false, canvas: true, inspector: true };
+    case "clock-tick":
+    case "resize":
+    case "escape":
+      return { root: true, canvas: true, inspector: true };
+    case "action": {
+      if (change.next === change.prev) {
+        return { root: false, canvas: false, inspector: false };
+      }
+      if (change.action.type === "set-lane-filter") {
+        return { root: false, canvas: false, inspector: true };
+      }
+      if (change.action.type === "toggle-expanded-list") {
+        return isInspectorExpandedKey(change.action.key) ? { root: false, canvas: false, inspector: true } : { root: false, canvas: true, inspector: false };
+      }
+      return { root: true, canvas: true, inspector: true };
+    }
+  }
+}
 function selectionSubjectKey(selection) {
   switch (selection.kind) {
     case "none":
@@ -6084,9 +6106,6 @@ var DOUBLE_CLICK_MS = 350;
 function quantizeSize(px) {
   return Math.max(SIZE_BUCKET_PX, Math.round(px / SIZE_BUCKET_PX) * SIZE_BUCKET_PX);
 }
-function isInspectorOnlyListKey(key) {
-  return key === "attention" || key.startsWith("insp-");
-}
 function createRetainedView(cx, viewClass, props2) {
   return cx.new(viewClass, props2);
 }
@@ -6129,8 +6148,10 @@ var SpacesPlus = class extends View {
   canvasEntity = null;
   inspectorEntity = null;
   clockTask = null;
-  liveWakeTask = null;
-  wakeChildren = null;
+  notifyTask = null;
+  pendingTargets = { root: false, canvas: false, inspector: false };
+  hasPendingNotify = false;
+  wakeNotify = null;
   closed = false;
   syncingFilterInput = false;
   viewportWidth = 1600;
@@ -6214,7 +6235,9 @@ var SpacesPlus = class extends View {
     onTogglePinAgent: (body, cx) => {
       if (!this.canRunLiveActions() || body.pinned === null) return;
       const result = pinTerminal(body);
-      if (result.error === null) this.notifyAll(cx);
+      if (result.error === null) {
+        this.applyInvalidation({ root: true, canvas: true, inspector: true }, cx);
+      }
     },
     onOpenExternalUrl: (url, cx) => {
       if (!this.canRunLiveActions()) return;
@@ -6254,34 +6277,40 @@ var SpacesPlus = class extends View {
       this.dispatch({ type: "set-lane-filter", value }, innerCx);
     });
     if (!isChecking()) {
-      this.liveWakeTask = cx.spawn(async (asyncCx) => {
+      this.notifyTask = cx.spawn(async (rootAsyncCx) => {
         for (; ; ) {
-          await new Promise((resolve) => {
-            this.wakeChildren = resolve;
-          });
-          this.wakeChildren = null;
+          if (!this.hasPendingNotify) {
+            await new Promise((resolve) => {
+              this.wakeNotify = resolve;
+            });
+          }
+          this.hasPendingNotify = false;
           if (this.closed) return;
-          if (this.canvasEntity !== null) asyncCx.notify(this.canvasEntity);
-          if (this.inspectorEntity !== null) asyncCx.notify(this.inspectorEntity);
+          const { root, canvas, inspector } = this.pendingTargets;
+          this.pendingTargets = { root: false, canvas: false, inspector: false };
+          if (root) rootAsyncCx.notify();
+          if (canvas && this.canvasEntity !== null) rootAsyncCx.notify(this.canvasEntity);
+          if (inspector && this.inspectorEntity !== null) rootAsyncCx.notify(this.inspectorEntity);
         }
       });
       this.clockTask = cx.timer.every(15e3, (tickCx) => {
         if (!isWindowVisible()) return;
         this.nowMs = Date.now();
-        this.notifyAll(tickCx);
+        this.applyInvalidation(invalidationTargetsFor({ kind: "clock-tick" }), tickCx);
       });
     }
   }
   close(_cx) {
     this.closed = true;
-    if (this.wakeChildren !== null) {
-      const wake = this.wakeChildren;
-      this.wakeChildren = null;
+    this.hasPendingNotify = false;
+    if (this.wakeNotify !== null) {
+      const wake = this.wakeNotify;
+      this.wakeNotify = null;
       wake();
     }
-    if (this.liveWakeTask !== null) {
-      this.liveWakeTask.cancel();
-      this.liveWakeTask = null;
+    if (this.notifyTask !== null) {
+      this.notifyTask.cancel();
+      this.notifyTask = null;
     }
     if (this.clockTask !== null) {
       this.clockTask.cancel();
@@ -6296,10 +6325,30 @@ var SpacesPlus = class extends View {
     this.inspectorEntity?.release();
     this.inspectorEntity = null;
   }
-  notifyAll(cx) {
-    cx.notify();
-    if (this.canvasEntity !== null) cx.notify(this.canvasEntity);
-    if (this.inspectorEntity !== null) cx.notify(this.inspectorEntity);
+  scheduleTargets(targets) {
+    if (!(targets.root || targets.canvas || targets.inspector)) return;
+    this.pendingTargets.root = this.pendingTargets.root || targets.root;
+    this.pendingTargets.canvas = this.pendingTargets.canvas || targets.canvas;
+    this.pendingTargets.inspector = this.pendingTargets.inspector || targets.inspector;
+    this.hasPendingNotify = true;
+    if (this.wakeNotify !== null) {
+      const wake = this.wakeNotify;
+      this.wakeNotify = null;
+      wake();
+    }
+  }
+  applyInvalidation(targets, cx) {
+    if (!(targets.root || targets.canvas || targets.inspector)) return;
+    if (cx !== void 0) {
+      if (targets.canvas && this.canvasEntity !== null) cx.notify(this.canvasEntity);
+      if (targets.inspector && this.inspectorEntity !== null) cx.notify(this.inspectorEntity);
+      if (targets.root) {
+        cx.notify();
+        this.scheduleTargets({ root: true, canvas: false, inspector: false });
+      }
+      return;
+    }
+    this.scheduleTargets(targets);
   }
   currentData() {
     if (this.nav.demoMode) {
@@ -6322,10 +6371,8 @@ var SpacesPlus = class extends View {
     this.cachedLiveInput = input;
     this.cachedLiveSnapshot = nextLive;
     this.cachedLiveIndex = nextIndex;
-    if (hadPreviousLive && this.wakeChildren !== null) {
-      const wake = this.wakeChildren;
-      this.wakeChildren = null;
-      wake();
+    if (hadPreviousLive) {
+      this.applyInvalidation(invalidationTargetsFor({ kind: "live-data" }));
     }
     return { snapshot: nextLive, index: nextIndex };
   }
@@ -6381,21 +6428,8 @@ var SpacesPlus = class extends View {
       this.syncFilterInput(next.laneFilter);
     }
     this.syncLaneScroll(prev, next, index);
-    if (action.type === "set-lane-filter" && this.inspectorEntity !== null) {
-      cx.notify(this.inspectorEntity);
-      return;
-    }
-    if (action.type === "toggle-expanded-list") {
-      if (isInspectorOnlyListKey(action.key) && this.inspectorEntity !== null) {
-        cx.notify(this.inspectorEntity);
-        return;
-      }
-      if (!isInspectorOnlyListKey(action.key) && this.canvasEntity !== null) {
-        cx.notify(this.canvasEntity);
-        return;
-      }
-    }
-    this.notifyAll(cx);
+    const targets = invalidationTargetsFor({ kind: "action", prev, next, action });
+    this.applyInvalidation(targets, cx);
   }
   handleKeyDown(event, cx) {
     if (!this.focusHandle?.is_focused()) {
@@ -6410,7 +6444,7 @@ var SpacesPlus = class extends View {
       const { nextState, shouldCloseOverlay } = resolveEscape(this.nav);
       if (nextState !== this.nav) {
         this.nav = nextState;
-        this.notifyAll(cx);
+        this.applyInvalidation(invalidationTargetsFor({ kind: "escape" }), cx);
       } else if (shouldCloseOverlay) {
         closeModOverlay(this.modProps.overlay);
       }
@@ -6445,7 +6479,7 @@ var SpacesPlus = class extends View {
     if (nextNarrow !== prevNarrow || nextW !== this.viewportWidth || nextH !== this.viewportHeight) {
       this.viewportWidth = nextW;
       this.viewportHeight = nextH;
-      this.notifyAll(cx);
+      this.applyInvalidation(invalidationTargetsFor({ kind: "resize" }), cx);
     }
   }
   renderCanvasContent() {
