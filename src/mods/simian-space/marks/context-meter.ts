@@ -17,7 +17,7 @@ export function contextMeter(
   const segments = compact ? 6 : 10;
   const filled = known ? Math.round(ratio * segments) : 0;
   const tone: ProgressTone =
-    band === 'unknown' ? 'muted' : band === 'full' ? 'full' : band === 'warm' ? 'cyan' : 'working';
+    band === 'unknown' ? 'muted' : band === 'full' ? 'full' : band === 'warm' ? 'cyan' : 'success';
   const label = known ? `${formatTokens(used)} / ${formatTokens(capacity)}` : 'Unknown';
 
   return segmentedProgress(t, {

@@ -5,8 +5,8 @@ import { formatAgeAgo } from '../../../model/format/time.ts';
 import type { Factory, Station } from '../../../model/types.ts';
 import { card } from '../../../ui/card.ts';
 import { SPACE, TEXT_SIZE } from '../../../ui/tokens.ts';
-import type { InspectorProps } from '../layout.ts';
-import { inspectorFrame } from '../layout.ts';
+import { inspectorFrame } from '../parts/inspector-header.ts';
+import type { InspectorProps } from '../types.ts';
 
 export function renderDecisionsInspector(
   props: InspectorProps,
@@ -110,7 +110,7 @@ function renderDecisionStationCard(
   return card(t, {
     id: `decisions-station-${st.id}`,
     surface: 'card',
-    tone: !isUnavailable && count > 0 ? 'decision' : 'neutral',
+    tone: !isUnavailable && count > 0 ? 'amber' : 'neutral',
     accentBar: true,
     padding: 'inset',
     gap: 'sm',

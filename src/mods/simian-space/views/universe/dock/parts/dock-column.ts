@@ -1,10 +1,10 @@
 import { v_flex } from 'gpui-base';
 import type { Context, NativeElement } from 'gpui-kit';
 import { div } from 'gpui-kit';
-import { disclosureToggle } from '../../../ui/disclosure.ts';
-import { sectionEyebrow } from '../../../ui/section.ts';
-import type { UiTokens } from '../../../ui/tokens.ts';
-import { RULE, SPACE, TEXT_SIZE } from '../../../ui/tokens.ts';
+import { disclosureToggle } from '../../../../ui/disclosure.ts';
+import { sectionEyebrow } from '../../../../ui/section.ts';
+import type { UiTokens } from '../../../../ui/tokens.ts';
+import { RULE, SPACE, TEXT_SIZE } from '../../../../ui/tokens.ts';
 
 interface DockColumnOptions {
   title: string;
@@ -18,7 +18,7 @@ interface DockColumnOptions {
 }
 
 /**
- * Shared system demo dock column shell: uppercase eyebrow, item cards or empty notice,
+ * Shared system dock column shell: uppercase eyebrow, item cards or empty notice,
  * and a disclosure toggle whenever items are truncated or expanded past the default cap.
  */
 export function renderDockColumn(t: UiTokens, options: DockColumnOptions): NativeElement {

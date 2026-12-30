@@ -27,8 +27,9 @@ import { listItem } from '../../../ui/list-item.ts';
 import { sectionEyebrow } from '../../../ui/section.ts';
 import { separator } from '../../../ui/separator.ts';
 import { SPACE, TEXT_SIZE } from '../../../ui/tokens.ts';
-import type { InspectorProps } from '../layout.ts';
-import { inspectorFrame, MAX_INSPECTOR_ROWS } from '../layout.ts';
+import { inspectorFrame } from '../parts/inspector-header.ts';
+import type { InspectorProps } from '../types.ts';
+import { MAX_INSPECTOR_ROWS } from '../types.ts';
 
 interface RemoteHelperEntry {
   helper: Body;
@@ -156,7 +157,7 @@ function renderMachineSystemRow(
     id: `insp-m-sys-${sys.id}`,
     kind: 'row',
     fullWidth: false,
-    tone: 'blocked',
+    tone: 'warning',
     accentBar: sys.attentionCount > 0,
     onClick: (cx) => handlers.onZoomSystem(sys.id, cx),
     titleZone: v_flex()
@@ -219,7 +220,7 @@ function renderMachineRemoteHelperRow(
     id: `insp-m-remote-${helper.id}`,
     kind: 'stacked',
     fullWidth: false,
-    tone: 'blocked',
+    tone: 'warning',
     accentBar: hasWaitingInSubtree(helper, index),
     onClick: (cx) => handlers.onZoomPlanet(planet.id, cx),
     titleZone: h_flex()

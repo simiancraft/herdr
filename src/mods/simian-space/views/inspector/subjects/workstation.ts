@@ -1,17 +1,17 @@
 import { h_flex, v_flex } from 'gpui-base';
 import type { NativeElement } from 'gpui-kit';
 import { div } from 'gpui-kit';
-import { statusBadge } from '../../marks/status-badge.ts';
-import { bodyLabel } from '../../model/format/agent.ts';
-import { isHostUnavailable } from '../../model/select/availability.ts';
-import type { Body, WorkstationItem } from '../../model/types.ts';
-import { labelValue } from '../../ui/label-value.ts';
-import { sectionEyebrow } from '../../ui/section.ts';
-import { separator } from '../../ui/separator.ts';
-import { tailLine } from '../../ui/text.ts';
-import { SPACE, TEXT_SIZE } from '../../ui/tokens.ts';
-import type { InspectorProps } from '../inspector/layout.ts';
-import { inspectorFrame } from '../inspector/layout.ts';
+import { statusBadge } from '../../../marks/status-badge.ts';
+import { bodyLabel } from '../../../model/format/agent.ts';
+import { isHostUnavailable } from '../../../model/select/availability.ts';
+import type { Body, WorkstationItem } from '../../../model/types.ts';
+import { labelValue } from '../../../ui/label-value.ts';
+import { sectionEyebrow } from '../../../ui/section.ts';
+import { separator } from '../../../ui/separator.ts';
+import { tailLine } from '../../../ui/text.ts';
+import { SPACE, TEXT_SIZE } from '../../../ui/tokens.ts';
+import { inspectorFrame } from '../parts/inspector-header.ts';
+import type { InspectorProps } from '../types.ts';
 
 /** Renders the inspector panel for a workstation checkout and its associated agents. */
 export function renderWorkstationInspector(

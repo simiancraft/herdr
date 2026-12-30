@@ -3,7 +3,6 @@ import type { NativeElement } from 'gpui-kit';
 import { scrollArea } from '../../ui/scroll-area.ts';
 import { RULE, SPACE, type UiTokens } from '../../ui/tokens.ts';
 
-export type { UniverseViewHandlers } from './types.ts';
 export interface UniverseSceneZones {
   titleZone: NativeElement;
   detailZone: NativeElement;

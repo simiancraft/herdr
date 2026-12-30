@@ -17,8 +17,8 @@ import { card } from '../../../ui/card.ts';
 import { disclosureToggle } from '../../../ui/disclosure.ts';
 import { tailLine } from '../../../ui/text.ts';
 import { SPACE, TEXT_SIZE } from '../../../ui/tokens.ts';
-import type { InspectorProps } from '../layout.ts';
-import { inspectorFrame } from '../layout.ts';
+import { inspectorFrame } from '../parts/inspector-header.ts';
+import type { InspectorProps } from '../types.ts';
 
 export function renderAttentionInspector(
   props: InspectorProps,
@@ -104,7 +104,7 @@ function renderAttentionCard(props: InspectorProps, item: AttentionItem): Native
   return card(t, {
     id: `needs-item-${item.id}`,
     surface: 'card',
-    tone: 'blocked',
+    tone: 'warning',
     accentBar: true,
     padding: 'inset',
     gap: 'snug',

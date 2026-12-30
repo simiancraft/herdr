@@ -250,7 +250,7 @@ function renderRemoteHelperRow(
   return card(t, {
     id: `galaxy-remote-${helper.id}`,
     surface: 'panel',
-    tone: hasWaitingInSubtree(helper, index) ? 'blocked' : 'neutral',
+    tone: hasWaitingInSubtree(helper, index) ? 'warning' : 'neutral',
     accentBar: true,
     padding: 'xs',
     gap: 'xs',

@@ -11,7 +11,6 @@ import { estimateConfigNoticeHeight } from '../../model/factory/layout.ts';
 import { alert } from '../../ui/alert.ts';
 import type { UiTokens } from '../../ui/tokens.ts';
 import { SPACE, TEXT_SIZE } from '../../ui/tokens.ts';
-import type { FactoryViewProps } from './layout.ts';
 import { renderBoardConfigForm } from './parts/board-config-form.ts';
 import { renderReadyFactory } from './parts/ready-canvas.ts';
 import {
@@ -22,6 +21,7 @@ import {
   renderRefreshingBanner,
   renderStaleBanner,
 } from './parts/state-view.ts';
+import type { FactoryViewProps } from './types.ts';
 
 /** Entry point for the Factory screen canvas. */
 export function renderFactoryCanvas(props: FactoryViewProps): NativeElement {
@@ -105,7 +105,7 @@ function dispatchFactoryState(props: FactoryViewProps, canvasHeight: number): Na
 function renderConfigNoticeBanner(t: UiTokens, configNotice: string): NativeElement {
   return alert(t, {
     id: 'factory-config-notice',
-    tone: 'error',
+    tone: 'danger',
     variant: 'strip',
     contentZone: div()
       .w_full()

@@ -13,7 +13,6 @@ import { div } from 'gpui-kit';
 import { applyKeyboardFocusMark } from './focus.ts';
 import type { UiTokens } from './tokens.ts';
 import { CONTROL, OPACITY, RULE, SPACE, TEXT_SIZE } from './tokens.ts';
-import { withTooltip } from './tooltip.ts';
 
 export type InputSize = 'sm' | 'md';
 export type InputTone = 'default' | 'valid' | 'invalid';
@@ -75,11 +74,6 @@ const INPUT_TONE_TABLE: Readonly<Record<InputTone, InputToneSpec>> = {
   },
 };
 
-function resolveInputTone(options: TextInputOptions): InputTone {
-  if (options.invalid === true) return 'invalid';
-  return options.tone ?? 'default';
-}
-
 /**
  * Domain-free text input primitive wrapping `gpui-base` `Input.new(state)`.
  */
@@ -111,7 +105,9 @@ export function textInput(t: UiTokens, options: TextInputOptions): NativeElement
     if (!disabled && options.stopMouseDown === true) {
       plain.on_mouse_down('left', (_e, cx) => cx.stop_propagation());
     }
-    withTooltip(plain, options.tooltip);
+    if (options.tooltip !== undefined && options.tooltip.trim().length > 0) {
+      plain.tooltip(options.tooltip);
+    }
     if (disabled) {
       plain.opacity(OPACITY.disabledText).child(options.state.value());
     } else {
@@ -127,7 +123,9 @@ export function textInput(t: UiTokens, options: TextInputOptions): NativeElement
   sizeSpec.applyBoxFrame(frame);
   frame.bg(bgColor).border(RULE.hairline).border_color(borderColor).text_color(textColor);
 
-  withTooltip(frame, options.tooltip);
+  if (options.tooltip !== undefined && options.tooltip.trim().length > 0) {
+    frame.tooltip(options.tooltip);
+  }
 
   if (disabled) {
     frame.opacity(OPACITY.disabledText);
@@ -152,4 +150,9 @@ export function textInput(t: UiTokens, options: TextInputOptions): NativeElement
   }
 
   return applyKeyboardFocusMark(frame, t, options.focused === true, 'text_input');
+}
+
+function resolveInputTone(options: TextInputOptions): InputTone {
+  if (options.invalid === true) return 'invalid';
+  return options.tone ?? 'default';
 }

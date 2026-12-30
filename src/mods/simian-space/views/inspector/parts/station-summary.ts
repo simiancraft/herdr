@@ -25,7 +25,7 @@ import { scrollArea } from '../../../ui/scroll-area.ts';
 import { separator } from '../../../ui/separator.ts';
 import type { UiTokens } from '../../../ui/tokens.ts';
 import { RULE, SPACE, TEXT_SIZE } from '../../../ui/tokens.ts';
-import type { InspectorProps } from '../layout.ts';
+import type { InspectorProps } from '../types.ts';
 import { renderStationExitsSection } from './station-exits.ts';
 
 type PresenceNote = NonNullable<ReturnType<typeof formatPresenceNote>>;

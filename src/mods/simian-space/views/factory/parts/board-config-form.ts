@@ -15,8 +15,8 @@ import { sectionEyebrow } from '../../../ui/section.ts';
 import { toggleChip } from '../../../ui/toggle.ts';
 import type { UiTokens } from '../../../ui/tokens.ts';
 import { SPACE, TEXT_SIZE } from '../../../ui/tokens.ts';
-import type { FactoryConfigControls, FactoryViewHandlers } from '../layout.ts';
 import { boardConfigCardLayout } from '../layout.ts';
+import type { FactoryConfigControls, FactoryViewHandlers } from '../types.ts';
 
 /** Renders the bounded factory board settings form card. */
 export function renderBoardConfigForm(

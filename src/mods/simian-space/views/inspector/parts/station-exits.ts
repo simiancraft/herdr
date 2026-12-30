@@ -14,7 +14,7 @@ import type { FactoryIndex } from '../../../model/select/snapshot-index.ts';
 import type { Factory, Station } from '../../../model/types.ts';
 import type { UiTokens } from '../../../ui/tokens.ts';
 import { OPACITY, RULE, SPACE, TEXT_SIZE } from '../../../ui/tokens.ts';
-import type { InspectorProps } from '../layout.ts';
+import type { InspectorProps } from '../types.ts';
 
 type StationExit = Station['exits'][number];
 type ExitWindow = ReturnType<typeof computeStationExitWindow>;

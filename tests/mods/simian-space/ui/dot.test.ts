@@ -18,14 +18,14 @@ describe('ui/dot primitive', () => {
   test('renders solid and hollow indicator dots across xs, sm, and md sizes', () => {
     const t = uiTokens();
 
-    const xs = dot(t, { tone: 'working', size: 'xs' });
+    const xs = dot(t, { tone: 'success', size: 'xs' });
     expect(lastCallArg(xs, 'w')).toBe(4);
     expect(lastCallArg(xs, 'h')).toBe(4);
     expect(lastCallArg(xs, 'rounded')).toBe(2);
     expect(lastCallArg(xs, 'bg')).toBe(t.working);
     expect(lastCallArg(xs, 'border')).toBeUndefined();
 
-    const sm = dot(t, { tone: 'blocked', size: 'sm', id: 'dot-sm', tooltip: 'Needs you' });
+    const sm = dot(t, { tone: 'warning', size: 'sm', id: 'dot-sm', tooltip: 'Needs you' });
     expect(sm.idName).toBe('dot-sm');
     expect(collectTooltips(sm)).toEqual(['Needs you']);
     expect(lastCallArg(sm, 'w')).toBe(6);
@@ -33,7 +33,7 @@ describe('ui/dot primitive', () => {
     expect(lastCallArg(sm, 'rounded')).toBe(3);
     expect(lastCallArg(sm, 'bg')).toBe(t.blocked);
 
-    const mdHollow = dot(t, { tone: 'error', size: 'md', hollow: true });
+    const mdHollow = dot(t, { tone: 'danger', size: 'md', hollow: true });
     expect(lastCallArg(mdHollow, 'w')).toBe(8);
     expect(lastCallArg(mdHollow, 'h')).toBe(8);
     expect(lastCallArg(mdHollow, 'rounded')).toBe(4);

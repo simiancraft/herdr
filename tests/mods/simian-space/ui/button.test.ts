@@ -321,4 +321,27 @@ describe('ui/button primitive', () => {
       expect(parentClicks).toBe(0);
     }
   });
+
+  test('omits tooltip attachment with zero extra host calls for absent or whitespace-only tooltips', () => {
+    const t = uiTokens();
+    for (const variant of ['standard', 'action'] as const) {
+      const bare = measureRender(() =>
+        button(t, { variant, id: 'btn-no-tip', label: 'Plain', onClick: () => {} }),
+      );
+      for (const emptyTip of [undefined, '', '   ']) {
+        const rendered = measureRender(() =>
+          button(t, {
+            variant,
+            id: 'btn-no-tip',
+            label: 'Plain',
+            tooltip: emptyTip,
+            onClick: () => {},
+          }),
+        );
+        expect(rendered.result.tooltipText).toBeNull();
+        expect(rendered.elements).toBe(bare.elements);
+        expect(rendered.hostCalls).toBe(bare.hostCalls);
+      }
+    }
+  });
 });

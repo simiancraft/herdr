@@ -14,15 +14,15 @@ export type CardTone =
   | 'neutral'
   | 'transparent'
   | 'cyan'
-  | 'working'
-  | 'blocked'
-  | 'done'
-  | 'error'
-  | 'decision'
-  | 'family'
-  | 'discrepancy'
-  | 'flag'
-  | 'paused';
+  | 'success'
+  | 'warning'
+  | 'info'
+  | 'danger'
+  | 'amber'
+  | 'gold'
+  | 'violet'
+  | 'rose'
+  | 'slate';
 
 export type CardPadding = 'none' | 'xs' | 'sm' | 'compact' | 'tight' | 'inset' | 'md' | 'lg';
 export type CardGap = 'none' | 'tiny' | 'xs' | 'tight' | 'sm' | 'snug' | 'compact' | 'md' | 'lg';
@@ -55,8 +55,9 @@ export interface CardOptions {
 }
 
 /**
- * Interactive selectable card with independent surface, layout, tone, accent bar,
- * spacing, selection, dimming, disabled, and keyboard focus axes.
+ * Bounded item or specimen card with independent surface, layout, tone, accent bar,
+ * spacing, selection, dimming, disabled, and optional click/focus behavior.
+ * Use `panel()` instead for non-interactive structural layout frames.
  */
 export function card(t: UiTokens, options: CardOptions): NativeElement {
   const layout: CardLayout = options.layout ?? 'stack';
@@ -244,27 +245,27 @@ const CARD_TONE_META: Record<CardTone, CardToneStyle> = {
     fill: (t) => t.transparent,
   },
   cyan: { border: (t) => t.cyan, hoverBorder: (t) => t.cyan, fill: (t) => t.cyanFill },
-  working: { border: (t) => t.working, hoverBorder: (t) => t.working, fill: (t) => t.workingFill },
-  blocked: { border: (t) => t.blocked, hoverBorder: (t) => t.blocked, fill: (t) => t.blockedFill },
-  done: { border: (t) => t.done, hoverBorder: (t) => t.done, fill: (t) => t.doneFill },
-  error: { border: (t) => t.error, hoverBorder: (t) => t.error, fill: (t) => t.errorFill },
-  decision: {
+  success: { border: (t) => t.working, hoverBorder: (t) => t.working, fill: (t) => t.workingFill },
+  warning: { border: (t) => t.blocked, hoverBorder: (t) => t.blocked, fill: (t) => t.blockedFill },
+  info: { border: (t) => t.done, hoverBorder: (t) => t.done, fill: (t) => t.doneFill },
+  danger: { border: (t) => t.error, hoverBorder: (t) => t.error, fill: (t) => t.errorFill },
+  amber: {
     border: (t) => t.decision,
     hoverBorder: (t) => t.decision,
     fill: (t) => t.decisionFill,
   },
-  family: {
+  gold: {
     border: (t) => t.familyHighlight,
     hoverBorder: (t) => t.familyHighlight,
     fill: (t) => t.familyFill,
   },
-  discrepancy: {
+  violet: {
     border: (t) => t.discrepancy,
     hoverBorder: (t) => t.discrepancy,
     fill: (t) => t.discrepancyFill,
   },
-  flag: { border: (t) => t.cardFlag, hoverBorder: (t) => t.cardFlag, fill: (t) => t.cardFlagFill },
-  paused: { border: (t) => t.paused, hoverBorder: (t) => t.paused, fill: (t) => t.pausedFill },
+  rose: { border: (t) => t.cardFlag, hoverBorder: (t) => t.cardFlag, fill: (t) => t.cardFlagFill },
+  slate: { border: (t) => t.paused, hoverBorder: (t) => t.paused, fill: (t) => t.pausedFill },
 };
 
 const CARD_PADDING_PX: Record<CardPadding, number> = {

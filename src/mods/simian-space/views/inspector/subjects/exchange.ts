@@ -1,15 +1,15 @@
 import { h_flex, v_flex } from 'gpui-base';
 import type { NativeElement } from 'gpui-kit';
 import { div } from 'gpui-kit';
-import { formatAgeAgo, formatClock } from '../../model/format/time.ts';
-import type { ExchangeItem } from '../../model/types.ts';
-import { button } from '../../ui/button.ts';
-import { labelValue } from '../../ui/label-value.ts';
-import { sectionEyebrow } from '../../ui/section.ts';
-import { separator } from '../../ui/separator.ts';
-import { SPACE, TEXT_SIZE } from '../../ui/tokens.ts';
-import type { InspectorProps } from '../inspector/layout.ts';
-import { inspectorFrame } from '../inspector/layout.ts';
+import { formatAgeAgo, formatClock } from '../../../model/format/time.ts';
+import type { ExchangeItem } from '../../../model/types.ts';
+import { button } from '../../../ui/button.ts';
+import { labelValue } from '../../../ui/label-value.ts';
+import { sectionEyebrow } from '../../../ui/section.ts';
+import { separator } from '../../../ui/separator.ts';
+import { SPACE, TEXT_SIZE } from '../../../ui/tokens.ts';
+import { inspectorFrame } from '../parts/inspector-header.ts';
+import type { InspectorProps } from '../types.ts';
 
 /** Renders the inspector panel for an observed inter-agent shuttle exchange. */
 export function renderExchangeInspector(props: InspectorProps, ex: ExchangeItem): NativeElement {

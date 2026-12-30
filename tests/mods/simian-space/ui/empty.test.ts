@@ -27,7 +27,7 @@ describe('ui/empty primitive', () => {
     const node = emptyState(t, {
       id: 'empty-card',
       variant: 'card',
-      tone: 'error',
+      tone: 'danger',
       eyebrow: 'factory board',
       title: 'Could not load board',
       description: 'The remote endpoint timed out.',
@@ -91,7 +91,7 @@ describe('ui/empty primitive', () => {
     const t = uiTokens();
     const quiet = emptyState(t, {
       variant: 'inline',
-      tone: 'working',
+      tone: 'success',
       size: 'md',
       title: 'All quiet.',
     });

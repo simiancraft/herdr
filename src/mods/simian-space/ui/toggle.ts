@@ -9,7 +9,6 @@ import { div, svg } from 'gpui-kit';
 import { applyKeyboardFocusMark } from './focus.ts';
 import type { UiTokens } from './tokens.ts';
 import { CONTROL, ICON_SIZE, OPACITY, RULE, SPACE, TEXT_SIZE } from './tokens.ts';
-import { withTooltip } from './tooltip.ts';
 
 type ToggleSize = 'sm' | 'md';
 type ToggleTone = 'cyan' | 'attention' | 'neutral';
@@ -147,7 +146,9 @@ export function toggleChip(t: UiTokens, options: ToggleChipOptions): NativeEleme
     pill.cursor_pointer();
   }
 
-  withTooltip(pill, options.tooltip);
+  if (options.tooltip !== undefined && options.tooltip.trim().length > 0) {
+    pill.tooltip(options.tooltip);
+  }
 
   if (!disabled) {
     pill

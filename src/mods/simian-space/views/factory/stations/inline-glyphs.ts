@@ -16,7 +16,7 @@ import { factoryCardTone, ISSUE_KIND_PRESENTATION } from '../../../model/present
 import type { Card } from '../../../model/types.ts';
 import type { UiTokens } from '../../../ui/tokens.ts';
 import { CONTROL, OPACITY, RULE, SPACE, TEXT_SIZE, toneColor } from '../../../ui/tokens.ts';
-import type { FactoryViewHandlers } from '../layout.ts';
+import type { FactoryViewHandlers } from '../types.ts';
 
 export interface InlineCardGlyphOptions {
   selectedCardId: string | null;

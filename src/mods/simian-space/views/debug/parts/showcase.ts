@@ -8,6 +8,8 @@ import type { NativeElement } from 'gpui-kit';
 import { div } from 'gpui-kit';
 import { generatedBody } from '../../../bodies/generated-body.ts';
 import {
+  formatKb,
+  formatMs,
   GENERATED_BODY_SIZES,
   type GeneratedBodyBundle,
   type GeneratedBodySizePx,
@@ -206,12 +208,4 @@ function buildNotReportedCases(spec: GeneratedBodySpec): readonly NotReportedCas
       spec: { ...spec, size: NOT_REPORTED_SIZE, contextShare: null, modelSize: null },
     },
   ];
-}
-
-function formatMs(ms: number): string {
-  return `${ms.toFixed(ms >= 10 ? 1 : 2)} ms`;
-}
-
-function formatKb(bytes: number): string {
-  return `${(bytes / 1024).toFixed(1)} KB`;
 }

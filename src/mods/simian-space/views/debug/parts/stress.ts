@@ -13,6 +13,8 @@ import {
   type DebugScreenState,
 } from '../../../model/body/debug-state.ts';
 import {
+  formatKb,
+  formatMs,
   GENERATED_BIOMES,
   type GeneratedBodyBundle,
   type GeneratedBodySizePx,
@@ -210,12 +212,4 @@ function renderStressHeader(props: DebugStressProps, pulseActive: boolean): Nati
           }),
         ),
     );
-}
-
-function formatMs(ms: number): string {
-  return `${ms.toFixed(ms >= 10 ? 1 : 2)} ms`;
-}
-
-function formatKb(bytes: number): string {
-  return `${(bytes / 1024).toFixed(1)} KB`;
 }

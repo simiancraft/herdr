@@ -10,7 +10,7 @@ import type { Factory, FactoryColumn } from '../../../model/types.ts';
 import { toggleChip } from '../../../ui/toggle.ts';
 import type { UiTokens } from '../../../ui/tokens.ts';
 import { SPACE } from '../../../ui/tokens.ts';
-import type { FactoryViewHandlers } from '../layout.ts';
+import type { FactoryViewHandlers } from '../types.ts';
 
 /** Renders the narrow-width branch selector bar using toggle chips. */
 export function renderBranchTabs(

@@ -14,8 +14,8 @@ import { listItem } from '../../../ui/list-item.ts';
 import { sectionEyebrow } from '../../../ui/section.ts';
 import { tailLine } from '../../../ui/text.ts';
 import { SPACE, TEXT_SIZE } from '../../../ui/tokens.ts';
-import type { InspectorProps } from '../layout.ts';
-import { MAX_INSPECTOR_ROWS } from '../layout.ts';
+import type { InspectorProps } from '../types.ts';
+import { MAX_INSPECTOR_ROWS } from '../types.ts';
 
 const MAX_RECENT_EXCHANGES = 2;
 
@@ -98,7 +98,7 @@ function renderDirectMoonsSection(props: InspectorProps, moons: readonly Body[])
           kind: 'compact',
           fullWidth: false,
           gap: null,
-          tone: 'blocked',
+          tone: 'warning',
           accentBar: hasWaitingInSubtree(moon, index),
           onClick: (cx) => handlers.onSelectPlanet(moon.id, cx),
           titleZone: div()

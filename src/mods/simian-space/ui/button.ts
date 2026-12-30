@@ -9,19 +9,20 @@ import { svg } from 'gpui-kit';
 import { applyKeyboardFocusMark } from './focus.ts';
 import type { UiTokens } from './tokens.ts';
 import { CONTROL, ICON_SIZE, OPACITY, RULE, SPACE, TEXT_SIZE } from './tokens.ts';
-import { withTooltip } from './tooltip.ts';
 
 export type ButtonVariant = 'standard' | 'action';
 export type ButtonTone = 'default' | 'accent' | 'attention' | 'danger' | 'quiet' | 'ghost';
 export type ButtonSize = 'xs' | 'sm' | 'md' | 'toolbar' | 'icon';
-export type ButtonLayout = 'auto' | 'fill';
+export type ButtonLayout = 'auto' | 'fill' | 'block';
 export type ButtonAlign = 'center' | 'start';
 
 export interface ButtonOptions {
   id: string;
   variant?: ButtonVariant;
   label?: string;
+  labelColor?: Color;
   icon?: string;
+  leadingZone?: NativeElement | null;
   trailingZone?: NativeElement | null;
   tone?: ButtonTone;
   size?: ButtonSize;
@@ -202,6 +203,7 @@ const BUTTON_SIZE_TABLE: Readonly<Record<ButtonSize, ButtonSizeMetrics>> = {
 const BUTTON_LAYOUT_TABLE: Readonly<Record<ButtonLayout, (el: NativeElement) => NativeElement>> = {
   auto: (el) => el.flex_none(),
   fill: (el) => el.flex_1(),
+  block: (el) => el.w_full(),
 };
 
 const ACTION_SLOT_TABLE: Readonly<Record<ActionSlotKind, ActionSlotMetrics>> = {
@@ -273,12 +275,15 @@ function renderActionButton(t: UiTokens, options: ButtonOptions): NativeElement 
 
   const bgColor = visual.bg(t, slot);
   const borderColor = visual.border(t, slot);
-  const textColor = visual.text(t);
+  const textColor = disabled ? visual.text(t) : (options.labelColor ?? visual.text(t));
 
-  const el = h_flex()
-    .id(options.id)
-    .flex_1()
-    .h(slotMetrics.height)
+  const el = h_flex().id(options.id);
+  if (options.layout === 'block') {
+    el.w_full();
+  } else {
+    el.flex_1();
+  }
+  el.h(slotMetrics.height)
     .px(slotMetrics.px)
     .gap(SPACE.s5)
     .items_center()
@@ -290,7 +295,9 @@ function renderActionButton(t: UiTokens, options: ButtonOptions): NativeElement 
     .font_medium()
     .text_color(textColor);
 
-  withTooltip(el, options.tooltip);
+  if (options.tooltip !== undefined && options.tooltip.trim().length > 0) {
+    el.tooltip(options.tooltip);
+  }
 
   if (!disabled && options.onClick !== undefined) {
     const onClick = options.onClick;
@@ -306,6 +313,9 @@ function renderActionButton(t: UiTokens, options: ButtonOptions): NativeElement 
 
   if (options.icon !== undefined) {
     el.child(svg(options.icon).size(ICON_SIZE.md).flex_none().text_color(textColor));
+  }
+  if (options.leadingZone !== undefined && options.leadingZone !== null) {
+    el.child(options.leadingZone);
   }
   if (options.label !== undefined && options.label.length > 0) {
     el.child(options.label);
@@ -338,7 +348,11 @@ function renderStandardButton(t: UiTokens, options: ButtonOptions): NativeElemen
     : selected
       ? toneSpec.selectedBorder(t)
       : toneSpec.border(t);
-  const textColor = disabled ? t.textDim : selected ? toneSpec.selectedText(t) : toneSpec.text(t);
+  const textColor = disabled
+    ? t.textDim
+    : selected
+      ? toneSpec.selectedText(t)
+      : (options.labelColor ?? toneSpec.text(t));
 
   const el = h_flex().id(options.id);
   BUTTON_LAYOUT_TABLE[layout](el);
@@ -358,7 +372,9 @@ function renderStandardButton(t: UiTokens, options: ButtonOptions): NativeElemen
   if (toneSpec.medium) el.font_medium();
   el.text_color(textColor);
 
-  withTooltip(el, options.tooltip);
+  if (options.tooltip !== undefined && options.tooltip.trim().length > 0) {
+    el.tooltip(options.tooltip);
+  }
 
   if (interactive) {
     const onClick = options.onClick;
@@ -381,6 +397,9 @@ function renderStandardButton(t: UiTokens, options: ButtonOptions): NativeElemen
 
   if (options.icon !== undefined) {
     el.child(svg(options.icon).size(sizeSpec.iconSize).flex_none().text_color(textColor));
+  }
+  if (options.leadingZone !== undefined && options.leadingZone !== null) {
+    el.child(options.leadingZone);
   }
   if (options.label !== undefined && options.label.length > 0) {
     el.child(options.label);

@@ -12,8 +12,8 @@ import { alert } from '../../../ui/alert.ts';
 import { button } from '../../../ui/button.ts';
 import type { UiTokens } from '../../../ui/tokens.ts';
 import { RULE, SPACE, TEXT_SIZE } from '../../../ui/tokens.ts';
-import type { FactoryConfigControls, FactoryViewHandlers } from '../layout.ts';
 import { factoryStateCardLayout } from '../layout.ts';
+import type { FactoryConfigControls, FactoryViewHandlers } from '../types.ts';
 
 /** Renders the non-editable `never-loaded` placeholder card. */
 export function renderNeverLoadedState(t: UiTokens, canvasHeight: number): NativeElement {
@@ -188,7 +188,7 @@ export function renderStaleBanner(
 ): NativeElement {
   const snapshotAge = formatAgeAgo(fetchedAtMs, nowMs) ?? 'Unknown';
   return alert(t, {
-    tone: 'error',
+    tone: 'danger',
     variant: 'card',
     titleZone: div()
       .w_full()

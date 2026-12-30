@@ -5,7 +5,7 @@ import { applyKeyboardFocusMark } from './focus.ts';
 import type { UiTokens } from './tokens.ts';
 import { OPACITY, RULE, SPACE, TEXT_SIZE } from './tokens.ts';
 
-export type AccordionTone = 'neutral' | 'muted' | 'cyan' | 'decision' | 'family' | 'discrepancy';
+export type AccordionTone = 'neutral' | 'muted' | 'cyan' | 'amber' | 'gold' | 'violet';
 export type AccordionSurface = 'dense' | 'panel' | 'card' | 'transparent';
 export type AccordionIndicator = 'chevron' | 'none';
 
@@ -154,9 +154,9 @@ const ACCORDION_TONE_BORDER: Record<AccordionTone, (t: UiTokens) => Color> = {
   neutral: (t) => t.borderStrong,
   muted: (t) => t.hairline,
   cyan: (t) => t.cyan,
-  decision: (t) => t.decision,
-  family: (t) => t.familyHighlight,
-  discrepancy: (t) => t.discrepancy,
+  amber: (t) => t.decision,
+  gold: (t) => t.familyHighlight,
+  violet: (t) => t.discrepancy,
 };
 
 const ACCORDION_SURFACE_BG: Record<AccordionSurface, (t: UiTokens) => Color> = {

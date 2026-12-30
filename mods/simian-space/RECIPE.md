@@ -12,6 +12,7 @@ Find the agent that needs a hand without losing your place in a conversation. Op
 - **Needs you** counts blocked planets and moons. Choose **Attention** to dim other activity. If two requests sound alike, check for a folder name under the message. Hover the name to read the full path.
 - **Agents** lists the same planets and moons. **Events** shows each agent’s latest reported state and when it began. In compact Events rows, look beside the state for the short terminal ID. Check the machine on the next line if two IDs match. Hover an event for the full title. The map stays current during inspection.
 - **Factories** maps a GitHub project onto the workflow. Select a station to see its cards, or choose **Exits** on a phase to trace possible routes. **Decisions** includes Needs decision and Needs human. Panel review is work in both Live and Demo. On narrow maps, the last branch names Panel when it has cards. Parked cards and blocked terminals have separate counts.
+- **Debug** previews procedurally generated planets, clouds, rings, and moons across sizes, illustrates missing-data cues, and runs an on-screen stress benchmark with a native FPS readout.
 
 **Unavailable** means Herdr couldn’t load a machine’s layout. Agents on that machine show their last known state and stay out of the live **Working** total. Their requests still count toward **Needs you** and read **Unavailable · Last known**. For a mixed count, hover over the request count on a machine or system, or in either inspector, to see how many requests come from unavailable hosts.
 
@@ -31,7 +32,7 @@ In Demo, exchanges and workstations open in place. An assignment takes you to it
 
 In **Agents**, pinned rows come first. Within each group, requests and errors lead, followed by **Working**, then unseen results, newest first. Results with no reported read status appear alongside unseen results but don’t count toward **unseen** in the header. Hover over the count for the rule. Once you’ve seen a result, it stays labeled **Finished** and sorts with **Idle**.
 
-When the map has focus outside a text field, **1–4** switch views, **M** toggles motion, and `[` and `]` step between peers. The scan controls stay in place as the breadcrumb changes. The empty space beside **Needs you** is reserved for **Decisions** when a board loads. Some controls still require a pointer.
+When the map has focus outside a text field, **1 to 5** switch views (Universe, Factories, Agents, Events, and Debug), **M** toggles motion, and `[` and `]` step between peers. The scan controls stay in place as the breadcrumb changes. The empty space beside **Needs you** is reserved for **Decisions** when a board loads. Some controls still require a pointer.
 
 Use **Back** or **Backspace** outside a text field. In **Agents** and **Events**, the first Back closes the row inspector and keeps your place. Press it again to return to the previous view. After inspecting a request, Back returns to **Needs you** near the request you opened. If you opened a card from a station, Back returns to its row.
 

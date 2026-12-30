@@ -20,7 +20,7 @@ import { accordion } from '../../../ui/accordion.ts';
 import { emptyState } from '../../../ui/empty.ts';
 import type { UiTokens } from '../../../ui/tokens.ts';
 import { RULE, SPACE, TEXT_SIZE } from '../../../ui/tokens.ts';
-import type { FactoryViewHandlers } from '../layout.ts';
+import type { FactoryViewHandlers } from '../types.ts';
 import { renderEmptyStationStrip, renderStationRow } from './station-card.ts';
 
 export interface PhaseBlockProps {
@@ -216,13 +216,13 @@ function resolvePhaseColors(
     summary.selectedInPhase || focusedPhase
       ? 'cyan'
       : hasFamilyInPhase
-        ? 'family'
+        ? 'gold'
         : allUnavailable
           ? 'muted'
           : deadLetter
-            ? 'discrepancy'
+            ? 'violet'
             : decisionOrWait
-              ? 'decision'
+              ? 'amber'
               : 'neutral';
 
   const title: Color = allUnavailable

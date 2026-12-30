@@ -6,7 +6,7 @@ import { RULE, SPACE, TEXT_SIZE } from './tokens.ts';
 
 export type EmptyVariant = 'card' | 'panel' | 'inline';
 
-export type EmptyTone = 'primary' | 'muted' | 'dim' | 'working' | 'error';
+export type EmptyTone = 'primary' | 'muted' | 'dim' | 'success' | 'danger';
 
 export type EmptySize = 'xs' | 'sm' | 'md';
 
@@ -39,8 +39,8 @@ const EMPTY_TONE_COLOR: Record<EmptyTone, (t: UiTokens) => Color> = {
   primary: (t) => t.text,
   muted: (t) => t.textMuted,
   dim: (t) => t.textDim,
-  working: (t) => t.working,
-  error: (t) => t.error,
+  success: (t) => t.working,
+  danger: (t) => t.error,
 };
 
 const EMPTY_SIZE_SPEC: Record<EmptySize, EmptySizeSpec> = {

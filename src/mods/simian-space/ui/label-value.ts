@@ -14,11 +14,11 @@ export type LabelValueTone =
   | 'primary'
   | 'cyan'
   | 'link'
-  | 'working'
-  | 'blocked'
-  | 'done'
-  | 'error'
-  | 'decision';
+  | 'success'
+  | 'warning'
+  | 'info'
+  | 'danger'
+  | 'amber';
 
 export type LabelValueTruncate = 'end' | 'start';
 
@@ -44,11 +44,11 @@ const LABEL_VALUE_TONE_COLOR: Record<LabelValueTone, (t: UiTokens) => Color> = {
   primary: (t) => t.text,
   cyan: (t) => t.cyan,
   link: (t) => t.link,
-  working: (t) => t.working,
-  blocked: (t) => t.blocked,
-  done: (t) => t.done,
-  error: (t) => t.error,
-  decision: (t) => t.decision,
+  success: (t) => t.working,
+  warning: (t) => t.blocked,
+  info: (t) => t.done,
+  danger: (t) => t.error,
+  amber: (t) => t.decision,
 };
 
 const METRIC_TONE_COLORS: Record<LabelValueTone, (t: UiTokens) => { glyph: Color; value: Color }> =
@@ -59,11 +59,11 @@ const METRIC_TONE_COLORS: Record<LabelValueTone, (t: UiTokens) => { glyph: Color
     primary: (t) => ({ glyph: t.text, value: t.text }),
     cyan: (t) => ({ glyph: t.cyan, value: t.cyan }),
     link: (t) => ({ glyph: t.link, value: t.link }),
-    working: (t) => ({ glyph: t.working, value: t.working }),
-    blocked: (t) => ({ glyph: t.blocked, value: t.blocked }),
-    done: (t) => ({ glyph: t.done, value: t.done }),
-    error: (t) => ({ glyph: t.error, value: t.error }),
-    decision: (t) => ({ glyph: t.decision, value: t.decision }),
+    success: (t) => ({ glyph: t.working, value: t.working }),
+    warning: (t) => ({ glyph: t.blocked, value: t.blocked }),
+    info: (t) => ({ glyph: t.done, value: t.done }),
+    danger: (t) => ({ glyph: t.error, value: t.error }),
+    amber: (t) => ({ glyph: t.decision, value: t.decision }),
   };
 
 const BUILD_VALUE_TEXT: Record<

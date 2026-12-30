@@ -5,9 +5,8 @@
  * scene (every node, text, tooltip, id, handler registration, builder call + argument,
  * and nested `.hover`/`.active`/`.focus` style callback).
  *
- * Refactors must keep every hash unchanged unless a wrapper removal or id addition is explicitly recorded
- * identical, or explicitly list each changed scene and prove the diff is strictly a
- * removed wrapper or an added id.
+ * Refactors must keep every hash identical, or explicitly record each changed scene and prove
+ * that the diff is strictly a removed wrapper or an added id.
  */
 
 import { describe, expect, test } from 'bun:test';

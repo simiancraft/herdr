@@ -11,15 +11,15 @@ export type ListItemTone =
   | 'muted'
   | 'cyan'
   | 'link'
-  | 'working'
-  | 'blocked'
-  | 'done'
-  | 'error'
-  | 'decision'
-  | 'family'
-  | 'discrepancy'
-  | 'flag'
-  | 'paused';
+  | 'success'
+  | 'warning'
+  | 'info'
+  | 'danger'
+  | 'amber'
+  | 'gold'
+  | 'violet'
+  | 'rose'
+  | 'slate';
 
 export type ListItemSurface = 'card' | 'plain' | 'tinted';
 
@@ -149,15 +149,15 @@ const TONE_PALETTE: Record<ListItemTone, (t: UiTokens) => TonePalette> = {
   muted: (t) => ({ accent: t.hairline, fill: t.cardBg }),
   cyan: (t) => ({ accent: t.cyan, fill: t.cyanFill }),
   link: (t) => ({ accent: t.link, fill: t.cardBg }),
-  working: (t) => ({ accent: t.working, fill: t.workingFill }),
-  blocked: (t) => ({ accent: t.blocked, fill: t.blockedFill }),
-  done: (t) => ({ accent: t.done, fill: t.doneFill }),
-  error: (t) => ({ accent: t.error, fill: t.errorFill }),
-  decision: (t) => ({ accent: t.decision, fill: t.decisionFill }),
-  family: (t) => ({ accent: t.familyHighlight, fill: t.familyFill }),
-  discrepancy: (t) => ({ accent: t.discrepancy, fill: t.discrepancyFill }),
-  flag: (t) => ({ accent: t.cardFlag, fill: t.cardFlagFill }),
-  paused: (t) => ({ accent: t.paused, fill: t.pausedFill }),
+  success: (t) => ({ accent: t.working, fill: t.workingFill }),
+  warning: (t) => ({ accent: t.blocked, fill: t.blockedFill }),
+  info: (t) => ({ accent: t.done, fill: t.doneFill }),
+  danger: (t) => ({ accent: t.error, fill: t.errorFill }),
+  amber: (t) => ({ accent: t.decision, fill: t.decisionFill }),
+  gold: (t) => ({ accent: t.familyHighlight, fill: t.familyFill }),
+  violet: (t) => ({ accent: t.discrepancy, fill: t.discrepancyFill }),
+  rose: (t) => ({ accent: t.cardFlag, fill: t.cardFlagFill }),
+  slate: (t) => ({ accent: t.paused, fill: t.pausedFill }),
 };
 
 const SURFACE_BG: Record<ListItemSurface, (t: UiTokens, palette: TonePalette) => Color | null> = {

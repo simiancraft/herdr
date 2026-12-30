@@ -1,6 +1,6 @@
 import { h_flex } from 'gpui-base';
 import type { NativeElement } from 'gpui-kit';
-import { SPACE } from '../../ui/tokens.ts';
+import { SPACE } from '../../../ui/tokens.ts';
 
 interface DemoDockZones {
   exchangesZone: NativeElement;
@@ -9,7 +9,7 @@ interface DemoDockZones {
 }
 
 /**
- * Pure named-zone layout for the three-column system demo dock:
+ * Pure named-zone layout for the three-column system dock:
  * recent exchanges, linked assignments, and workstations side by side.
  */
 export function demoDockLayout(zones: DemoDockZones): NativeElement {

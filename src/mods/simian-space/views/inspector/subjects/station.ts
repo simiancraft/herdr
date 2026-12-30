@@ -14,6 +14,7 @@ import {
   formatStationQueueSummary,
   summarizeStationMetrics,
 } from '../../../model/format/station.ts';
+import { INSPECTOR_W } from '../../../model/geometry.ts';
 import type { FactoryIndex } from '../../../model/select/snapshot-index.ts';
 import type { Card, Factory, Station } from '../../../model/types.ts';
 import { textInput } from '../../../ui/input.ts';
@@ -22,11 +23,10 @@ import { separator } from '../../../ui/separator.ts';
 import type { UiTokens } from '../../../ui/tokens.ts';
 import { RULE, SPACE, TEXT_SIZE } from '../../../ui/tokens.ts';
 import { virtualList } from '../../../ui/virtual-list.ts';
-import { INSPECTOR_W } from '../../shell/layout.ts';
-import type { InspectorProps } from '../layout.ts';
-import { inspectorHeader } from '../layout.ts';
+import { inspectorHeader } from '../parts/inspector-header.ts';
 import { renderStationLaneRow } from '../parts/station-lane-row.ts';
 import { renderStationSummarySection } from '../parts/station-summary.ts';
+import type { InspectorProps } from '../types.ts';
 
 const LANE_ROW_COMPACT_H = STATION_QUEUE_ONE_ROW_H;
 const LANE_ROW_DETAIL_H = STATION_QUEUE_DETAIL_ROW_H;

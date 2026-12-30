@@ -13,7 +13,7 @@ import type { Card, Factory } from '../../../model/types.ts';
 import { card } from '../../../ui/card.ts';
 import type { UiTokens } from '../../../ui/tokens.ts';
 import { CONTROL, RULE, SPACE, TEXT_SIZE } from '../../../ui/tokens.ts';
-import type { FactoryViewHandlers } from '../layout.ts';
+import type { FactoryViewHandlers } from '../types.ts';
 
 const UNCLASSIFIED_CHIP_LIMIT = 16;
 
@@ -44,7 +44,7 @@ export function renderUnclassifiedTray(
   return card(t, {
     id: `station-unclassified-${factory.id}`,
     surface: 'tray',
-    tone: 'discrepancy',
+    tone: 'violet',
     padding: 'compact',
     gap: 'compact',
     selected: opts.selected,

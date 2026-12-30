@@ -34,8 +34,8 @@ import { sectionEyebrow } from '../../../ui/section.ts';
 import { separator } from '../../../ui/separator.ts';
 import { tailLine } from '../../../ui/text.ts';
 import { ICON_SIZE, RULE, SPACE, TEXT_SIZE } from '../../../ui/tokens.ts';
-import type { InspectorProps } from '../layout.ts';
-import { inspectorFrame } from '../layout.ts';
+import { inspectorFrame } from '../parts/inspector-header.ts';
+import type { InspectorProps } from '../types.ts';
 
 const SUBTITLE_STATION_MAX_W = 160;
 
@@ -120,7 +120,7 @@ function renderCardDiscrepancyBanner(props: InspectorProps, discrepancy: string)
   const { t } = props;
   return cardPrimitive(t, {
     surface: 'tinted',
-    tone: 'discrepancy',
+    tone: 'violet',
     accentBar: true,
     padding: 'tight',
     gap: 'xs',
@@ -217,7 +217,7 @@ function appendCardRelationsSections(
         id: 'issue-parent-btn',
         kind: 'row',
         fullWidth: false,
-        tone: 'family',
+        tone: 'gold',
         accentBar: true,
         onClick: (cx) =>
           handlers.onSelectIssue(factory.id, parentCard.id, null, cx, parentScrollIndex),

@@ -46,7 +46,7 @@ export function renderDebugTab(props: DebugTabProps): NativeElement {
     error !== null
       ? alert(t, {
           id: 'debug-error-alert',
-          tone: 'error',
+          tone: 'danger',
           variant: 'card',
           contentZone: div()
             .w_full()

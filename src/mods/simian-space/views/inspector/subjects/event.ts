@@ -9,8 +9,8 @@ import { button } from '../../../ui/button.ts';
 import { labelValue } from '../../../ui/label-value.ts';
 import { separator } from '../../../ui/separator.ts';
 import { SPACE, TEXT_SIZE } from '../../../ui/tokens.ts';
-import type { InspectorProps } from '../layout.ts';
-import { inspectorFrame } from '../layout.ts';
+import { inspectorFrame } from '../parts/inspector-header.ts';
+import type { InspectorProps } from '../types.ts';
 
 export function renderEventInspector(props: InspectorProps, ev: TimelineEvent): NativeElement {
   const { t, index, nowMs, handlers, eventsPresentation } = props;

@@ -26,6 +26,7 @@ import type {
   FocusStopId,
   FocusTarget,
 } from '../model/focus/types.ts';
+import { INSPECTOR_W } from '../model/geometry.ts';
 import { shellModePresentation } from '../model/mode.ts';
 import type { NavAction, NavState } from '../model/nav/state.ts';
 import { cameraFields, canNavigateBack } from '../model/nav/state.ts';
@@ -201,6 +202,7 @@ export class FocusController {
         this.deps.getViewport().width,
         this.deps.getViewport().height,
         inspectorOpen,
+        INSPECTOR_W,
       );
     const modePresentation = precomputed?.modePresentation ?? shellModePresentation(snapshot.mode);
     return buildFocusPath({

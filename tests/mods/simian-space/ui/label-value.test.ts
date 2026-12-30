@@ -63,7 +63,7 @@ describe('ui/label-value primitive', () => {
       glyph: '!',
       value: '2',
       label: 'waiting',
-      tone: 'blocked',
+      tone: 'warning',
       secondary: 'last known',
       tooltip: 'Two requests waiting',
     });

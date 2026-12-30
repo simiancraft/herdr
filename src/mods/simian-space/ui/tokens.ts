@@ -295,18 +295,6 @@ export const OPACITY = {
   full: 1,
 } as const;
 
-function asHex(value: string | undefined, fallback: Color): Color {
-  if (typeof value === 'string' && /^#[0-9a-fA-F]{6}([0-9a-fA-F]{2})?$/.test(value)) {
-    return value as Color;
-  }
-  return fallback;
-}
-
-function withAlpha(hex: Color, alphaHex: string): Color {
-  const base = hex.length >= 7 ? hex.slice(0, 7) : hex;
-  return `${base}${alphaHex}` as Color;
-}
-
 let cachedThemeKey = '';
 let cachedTokens: UiTokens | null = null;
 
@@ -462,4 +450,16 @@ export function toneFillColor(t: UiTokens, tone: UiFillTone): Color {
     case 'card':
       return t.cardBg;
   }
+}
+
+function asHex(value: string | undefined, fallback: Color): Color {
+  if (typeof value === 'string' && /^#[0-9a-fA-F]{6}([0-9a-fA-F]{2})?$/.test(value)) {
+    return value as Color;
+  }
+  return fallback;
+}
+
+function withAlpha(hex: Color, alphaHex: string): Color {
+  const base = hex.length >= 7 ? hex.slice(0, 7) : hex;
+  return `${base}${alphaHex}` as Color;
 }

@@ -1,10 +1,10 @@
 import { h_flex, v_flex } from 'gpui-base';
 import type { Context, NativeElement } from 'gpui-kit';
 import { div } from 'gpui-kit';
-import { formatCardNumber } from '../../../model/format/card.ts';
-import type { Body } from '../../../model/types.ts';
-import type { UiTokens } from '../../../ui/tokens.ts';
-import { RULE, SPACE, TEXT_SIZE } from '../../../ui/tokens.ts';
+import { formatCardNumber } from '../../../../model/format/card.ts';
+import type { Body } from '../../../../model/types.ts';
+import type { UiTokens } from '../../../../ui/tokens.ts';
+import { RULE, SPACE, TEXT_SIZE } from '../../../../ui/tokens.ts';
 import { renderDockColumn } from './dock-column.ts';
 
 const MAX_DOCK_ASSIGNMENTS = 6;
@@ -17,7 +17,7 @@ interface AssignmentColumnProps {
   onToggleExpand: (cx: Context) => void;
 }
 
-/** Linked factory assignments column for the system demo dock. */
+/** Linked factory assignments column for the system dock. */
 export function renderAssignmentColumn(props: AssignmentColumnProps): NativeElement {
   const { t, assignedPeers, expanded, onJumpToIssue, onToggleExpand } = props;
   const visible = expanded ? assignedPeers : assignedPeers.slice(0, MAX_DOCK_ASSIGNMENTS);

@@ -6,13 +6,15 @@
 import { describe, expect, test } from 'bun:test';
 import { deflateSync, inflateSync } from 'node:zlib';
 import {
-  adler32,
   encodeRgbaPng,
+  verifyPngBytes,
+} from '../../../../../src/mods/simian-space/model/body/png.ts';
+import {
+  adler32,
   encodeZlibStored,
   formatPngEncoderSummary,
   probePngEncoder,
-  verifyPngBytes,
-} from '../../../../../src/mods/simian-space/model/body/png.ts';
+} from '../../../../../src/mods/simian-space/model/body/zlib-codec.ts';
 
 /** Exact 8-byte zlib stream produced by compressing empty input (observed on Windows). */
 const EMPTY_ZLIB_STREAM = new Uint8Array([0x78, 0x9c, 0x03, 0x00, 0x00, 0x00, 0x00, 0x01]);

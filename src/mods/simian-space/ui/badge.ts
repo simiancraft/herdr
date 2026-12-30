@@ -11,18 +11,18 @@ export type BadgeTone =
   | 'dim'
   | 'cyan'
   | 'link'
-  | 'working'
-  | 'blocked'
-  | 'done'
+  | 'success'
+  | 'warning'
+  | 'info'
   | 'idle'
-  | 'error'
-  | 'decision'
-  | 'flag'
-  | 'discrepancy'
-  | 'paused'
-  | 'inspection'
-  | 'family'
-  | 'refactor';
+  | 'danger'
+  | 'amber'
+  | 'rose'
+  | 'violet'
+  | 'slate'
+  | 'indigo'
+  | 'gold'
+  | 'mint';
 
 export type BadgeVariant = 'subtle' | 'outline' | 'solid' | 'interactive' | 'chip';
 
@@ -77,22 +77,22 @@ const BADGE_TONE_PALETTE: Record<BadgeTone, (t: UiTokens) => TonePalette> = {
   dim: (t) => ({ text: t.textDim, fill: t.cardBg, border: t.textDim }),
   cyan: (t) => ({ text: t.cyan, fill: t.cyanFill, border: t.cyan }),
   link: (t) => ({ text: t.link, fill: t.cardBg, border: t.link }),
-  working: (t) => ({ text: t.working, fill: t.workingFill, border: t.working }),
-  blocked: (t) => ({ text: t.blocked, fill: t.blockedFill, border: t.blocked }),
-  done: (t) => ({ text: t.done, fill: t.doneFill, border: t.done }),
+  success: (t) => ({ text: t.working, fill: t.workingFill, border: t.working }),
+  warning: (t) => ({ text: t.blocked, fill: t.blockedFill, border: t.blocked }),
+  info: (t) => ({ text: t.done, fill: t.doneFill, border: t.done }),
   idle: (t) => ({ text: t.idle, fill: t.cardBg, border: t.idle }),
-  error: (t) => ({ text: t.error, fill: t.errorFill, border: t.error }),
-  decision: (t) => ({ text: t.decision, fill: t.decisionFill, border: t.decision }),
-  flag: (t) => ({ text: t.cardFlag, fill: t.cardFlagFill, border: t.cardFlag }),
-  discrepancy: (t) => ({ text: t.discrepancy, fill: t.discrepancyFill, border: t.discrepancy }),
-  paused: (t) => ({ text: t.paused, fill: t.pausedFill, border: t.paused }),
-  inspection: (t) => ({
+  danger: (t) => ({ text: t.error, fill: t.errorFill, border: t.error }),
+  amber: (t) => ({ text: t.decision, fill: t.decisionFill, border: t.decision }),
+  rose: (t) => ({ text: t.cardFlag, fill: t.cardFlagFill, border: t.cardFlag }),
+  violet: (t) => ({ text: t.discrepancy, fill: t.discrepancyFill, border: t.discrepancy }),
+  slate: (t) => ({ text: t.paused, fill: t.pausedFill, border: t.paused }),
+  indigo: (t) => ({
     text: t.eventInspection,
     fill: t.eventInspectionFill,
     border: t.eventInspection,
   }),
-  family: (t) => ({ text: t.familyHighlight, fill: t.familyFill, border: t.familyHighlight }),
-  refactor: (t) => ({ text: t.kindRefactor, fill: t.cardBg, border: t.kindRefactor }),
+  gold: (t) => ({ text: t.familyHighlight, fill: t.familyFill, border: t.familyHighlight }),
+  mint: (t) => ({ text: t.kindRefactor, fill: t.cardBg, border: t.kindRefactor }),
 };
 
 const BADGE_VARIANT_RESOLVER: Record<

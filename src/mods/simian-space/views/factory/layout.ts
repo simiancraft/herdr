@@ -1,17 +1,12 @@
 /**
- * Named-zone layouts and shared view contracts for the Factory screen.
+ * Pure named-zone layouts for the Factory screen.
  * Layout functions arrange pre-built zones and geometry numbers only, with zero domain values.
  */
 
-import type { InputState, ScrollHandle } from 'gpui-base';
+import type { ScrollHandle } from 'gpui-base';
 import { h_flex, v_flex } from 'gpui-base';
-import type { Context, NativeElement } from 'gpui-kit';
+import type { NativeElement } from 'gpui-kit';
 import { div } from 'gpui-kit';
-import type { BoardConfigLayoutBudget } from '../../model/factory/layout.ts';
-import type { FactoryLoadState } from '../../model/factory/load.ts';
-import type { FamilySummary } from '../../model/family.ts';
-import type { SnapshotIndex } from '../../model/select/snapshot-index.ts';
-import type { FactoryColumn, SelectionTarget } from '../../model/types.ts';
 import { panel } from '../../ui/panel.ts';
 import { scrollArea } from '../../ui/scroll-area.ts';
 import { separator } from '../../ui/separator.ts';
@@ -22,55 +17,12 @@ const FACTORY_CARD_MAX_W = 460;
 const STATE_CARD_COMPACT_H = 360;
 const STATE_CARD_CENTER_H = 400;
 
-export interface FactoryConfigControls {
-  configuredUrl: string | null;
-  configuredMachine: string | null;
-  editing: boolean;
-  canCancel: boolean;
-  urlDraft: string;
-  urlInput: InputState;
-  machineDraft: string | null;
-  availableMachines: readonly string[];
-  savingOrLoading: boolean;
-}
-
-export interface FactoryViewHandlers {
-  onSelectStation: (factoryId: string, stationId: string, cx: Context) => void;
-  onSelectUnclassified: (factoryId: string, cx: Context) => void;
-  onSelectIssue: (
-    factoryId: string,
-    cardId: string,
-    fromStationId: string | null,
-    cx: Context,
-  ) => void;
-  onTogglePhase: (phaseId: string, cx: Context) => void;
-  onFocusPhase: (phaseId: string, cx: Context) => void;
-  onSelectBranch: (branch: FactoryColumn, cx: Context) => void;
-  onClearFamily: (cx: Context) => void;
-  onRefreshBoard: (cx: Context) => void;
-  onOpenBoardConfig: (cx: Context) => void;
-  onSelectConfigMachine: (machine: string | null, cx: Context) => void;
-  onSaveBoardConfig: (cx: Context) => void;
-  onCancelBoardConfig: (cx: Context) => void;
-}
-
-export interface FactoryViewProps {
-  t: UiTokens;
-  loadState: FactoryLoadState;
-  configNotice?: string | null | undefined;
-  cacheNotice?: string | null | undefined;
-  boardConfigControls: FactoryConfigControls | null;
-  index: SnapshotIndex;
-  selection: SelectionTarget;
-  collapsedPhases: ReadonlySet<string>;
-  focusedPhaseId: string | null;
-  narrowBranch: FactoryColumn;
-  family: FamilySummary | null;
-  canvasWidth: number;
-  canvasHeight: number;
-  scrollHandle?: ScrollHandle | null | undefined;
-  nowMs: number;
-  handlers: FactoryViewHandlers;
+interface BoardConfigCardBudget {
+  readonly headerHeight: number;
+  readonly bodyHeight: number;
+  readonly footerHeight: number;
+  readonly outerPadY: number;
+  readonly cardHeight: number;
 }
 
 export interface FactoryWorkspaceZones {
@@ -88,7 +40,7 @@ export interface FactoryWorkspaceZones {
 
 export interface BoardConfigCardZones {
   t: UiTokens;
-  budget: BoardConfigLayoutBudget;
+  budget: BoardConfigCardBudget;
   headerZone: NativeElement;
   bodyZone: NativeElement;
   footerZone: NativeElement;

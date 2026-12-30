@@ -8,17 +8,17 @@ export type DotTone =
   | 'muted'
   | 'cyan'
   | 'link'
-  | 'working'
-  | 'blocked'
-  | 'done'
+  | 'success'
+  | 'warning'
+  | 'info'
   | 'idle'
-  | 'error'
-  | 'decision'
-  | 'flag'
-  | 'discrepancy'
-  | 'paused'
-  | 'inspection'
-  | 'family';
+  | 'danger'
+  | 'amber'
+  | 'rose'
+  | 'violet'
+  | 'slate'
+  | 'indigo'
+  | 'gold';
 
 export type DotSize = 'xs' | 'sm' | 'md';
 
@@ -41,17 +41,17 @@ const DOT_TONE_COLOR: Record<DotTone, (t: UiTokens) => Color> = {
   muted: (t) => t.textMuted,
   cyan: (t) => t.cyan,
   link: (t) => t.link,
-  working: (t) => t.working,
-  blocked: (t) => t.blocked,
-  done: (t) => t.done,
+  success: (t) => t.working,
+  warning: (t) => t.blocked,
+  info: (t) => t.done,
   idle: (t) => t.idle,
-  error: (t) => t.error,
-  decision: (t) => t.decision,
-  flag: (t) => t.cardFlag,
-  discrepancy: (t) => t.discrepancy,
-  paused: (t) => t.paused,
-  inspection: (t) => t.eventInspection,
-  family: (t) => t.familyHighlight,
+  danger: (t) => t.error,
+  amber: (t) => t.decision,
+  rose: (t) => t.cardFlag,
+  violet: (t) => t.discrepancy,
+  slate: (t) => t.paused,
+  indigo: (t) => t.eventInspection,
+  gold: (t) => t.familyHighlight,
 };
 
 const DOT_SIZE_SPEC: Record<DotSize, DotSizeSpec> = {

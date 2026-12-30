@@ -1,10 +1,10 @@
 import { h_flex, v_flex } from 'gpui-base';
 import type { Context, NativeElement } from 'gpui-kit';
 import { div } from 'gpui-kit';
-import { formatAgeAgo } from '../../../model/format/time.ts';
-import type { ExchangeItem, SelectionTarget } from '../../../model/types.ts';
-import type { UiTokens } from '../../../ui/tokens.ts';
-import { RULE, SPACE, TEXT_SIZE } from '../../../ui/tokens.ts';
+import { formatAgeAgo } from '../../../../model/format/time.ts';
+import type { ExchangeItem, SelectionTarget } from '../../../../model/types.ts';
+import type { UiTokens } from '../../../../ui/tokens.ts';
+import { RULE, SPACE, TEXT_SIZE } from '../../../../ui/tokens.ts';
 import { renderDockColumn } from './dock-column.ts';
 
 const MAX_DOCK_EXCHANGES = 3;
@@ -19,7 +19,7 @@ interface ExchangeColumnProps {
   onToggleExpand: (cx: Context) => void;
 }
 
-/** Recent observed exchanges column for the system demo dock. */
+/** Recent observed exchanges column for the system dock. */
 export function renderExchangeColumn(props: ExchangeColumnProps): NativeElement {
   const { t, exchanges, expanded, selection, nowMs, onSelectExchange, onToggleExpand } = props;
   const visible = expanded ? exchanges : exchanges.slice(0, MAX_DOCK_EXCHANGES);

@@ -6,7 +6,7 @@ import type { UiTokens } from './tokens.ts';
 import { ICON_SIZE, OPACITY, RULE, SPACE, TEXT_SIZE } from './tokens.ts';
 
 export type AlertTone =
-  'neutral' | 'cyan' | 'attention' | 'error' | 'decision' | 'family' | 'inspection' | 'paused';
+  'neutral' | 'cyan' | 'attention' | 'danger' | 'amber' | 'gold' | 'indigo' | 'slate';
 
 export type AlertVariant = 'card' | 'strip' | 'accent-left';
 
@@ -128,27 +128,27 @@ const ALERT_TONE_META: Record<AlertTone, AlertToneStyle> = {
     border: (t) => t.blocked,
     accent: (t) => t.blocked,
   },
-  error: {
+  danger: {
     bg: (t) => t.errorFill,
     border: (t) => t.error,
     accent: (t) => t.error,
   },
-  decision: {
+  amber: {
     bg: (t) => t.decisionFill,
     border: (t) => t.decision,
     accent: (t) => t.decision,
   },
-  family: {
+  gold: {
     bg: (t) => t.familyFill,
     border: (t) => t.familyHighlight,
     accent: (t) => t.familyHighlight,
   },
-  inspection: {
+  indigo: {
     bg: (t) => t.eventInspectionFill,
     border: (t) => t.eventInspection,
     accent: (t) => t.eventInspection,
   },
-  paused: {
+  slate: {
     bg: (t) => t.pausedFill,
     border: (t) => t.paused,
     accent: (t) => t.paused,

@@ -120,7 +120,7 @@ describe('Simian Space architecture boundaries', () => {
     expect(offenders).toEqual([]);
   });
 
-  test('marks/ import only gpui-kit, gpui-base, and files inside marks/, bodies/, model/, or ui/', () => {
+  test('marks/ import only gpui-kit, gpui-base, and files inside marks/, model/, or ui/', () => {
     const offenders: string[] = [];
     for (const file of files) {
       const rel = relative(MOD_ROOT, file);
@@ -131,7 +131,6 @@ describe('Simian Space architecture boundaries', () => {
           const resolvedRel = relative(MOD_ROOT, resolve(dirname(file), spec));
           const allowed =
             resolvedRel.startsWith('marks/') ||
-            resolvedRel.startsWith('bodies/') ||
             resolvedRel.startsWith('model/') ||
             resolvedRel.startsWith('ui/');
           if (!allowed) offenders.push(`${rel} -> ${resolvedRel}`);
@@ -183,6 +182,43 @@ describe('Simian Space architecture boundaries', () => {
           if (!allowed) offenders.push(`${rel} -> ${resolvedRel}`);
         } else if (!UI_EXTERNAL_ALLOWED.has(spec)) {
           offenders.push(`${rel} -> ${spec}`);
+        }
+      }
+    }
+    expect(offenders).toEqual([]);
+  });
+
+  test('views/<screenA>/ never imports views/<screenB>/ (strict screen isolation)', () => {
+    const offenders: string[] = [];
+    for (const file of files) {
+      const rel = relative(MOD_ROOT, file).replace(/\\/g, '/');
+      if (!rel.startsWith('views/')) continue;
+      const screenA = rel.split('/')[1];
+      const specs = importSpecifiers(readFileSync(file, 'utf8'));
+      for (const spec of specs) {
+        if (!spec.startsWith('.')) continue;
+        const resolvedRel = relative(MOD_ROOT, resolve(dirname(file), spec)).replace(/\\/g, '/');
+        if (!resolvedRel.startsWith('views/')) continue;
+        const screenB = resolvedRel.split('/')[1];
+        if (screenA !== screenB) {
+          offenders.push(`${rel} -> ${resolvedRel}`);
+        }
+      }
+    }
+    expect(offenders).toEqual([]);
+  });
+
+  test('views/**/layout.ts files are pure zone arrangers with zero model/ imports', () => {
+    const offenders: string[] = [];
+    for (const file of files) {
+      const rel = relative(MOD_ROOT, file).replace(/\\/g, '/');
+      if (!(rel.startsWith('views/') && rel.endsWith('/layout.ts'))) continue;
+      const specs = importSpecifiers(readFileSync(file, 'utf8'));
+      for (const spec of specs) {
+        if (!spec.startsWith('.')) continue;
+        const resolvedRel = relative(MOD_ROOT, resolve(dirname(file), spec)).replace(/\\/g, '/');
+        if (resolvedRel.startsWith('model/')) {
+          offenders.push(`${rel} -> ${resolvedRel}`);
         }
       }
     }
@@ -345,7 +381,7 @@ describe('Simian Space architecture boundaries', () => {
     for (const file of files) {
       const rel = relative(MOD_ROOT, file);
       if (!rel.endsWith('/index.ts') && rel !== 'index.ts') continue;
-      const isViewChassis = /^views\/[^/]+\/index\.ts$/.test(rel);
+      const isViewChassis = /^views\/(?:[^/]+|universe\/dock)\/index\.ts$/.test(rel);
       if (!isViewChassis) {
         barrelOffenders.push(rel);
       }
@@ -671,6 +707,23 @@ describe('Simian Space architecture boundaries', () => {
       const lines = readFileSync(file, 'utf8').split('\n');
       for (let i = 0; i < lines.length; i += 1) {
         if (bareStyleCall.test(lines[i] ?? '')) {
+          offenders.push(`${rel}:${i + 1}`);
+        }
+      }
+    }
+    expect(offenders).toEqual([]);
+  });
+
+  test('ui/ primitives outside ui/tokens.ts contain zero domain board/agent tone literals', () => {
+    const domainToneLiteral =
+      /['"](?:decision|discrepancy|family|flag|refactor|inspection|paused|working|blocked)['"]/;
+    const offenders: string[] = [];
+    for (const file of files) {
+      const rel = relative(MOD_ROOT, file);
+      if (!rel.startsWith('ui/') || rel === 'ui/tokens.ts') continue;
+      const lines = readFileSync(file, 'utf8').split('\n');
+      for (let i = 0; i < lines.length; i += 1) {
+        if (domainToneLiteral.test(lines[i] ?? '')) {
           offenders.push(`${rel}:${i + 1}`);
         }
       }

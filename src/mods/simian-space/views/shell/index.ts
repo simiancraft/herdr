@@ -3,6 +3,7 @@
 import type { Context, MouseButtonEvent, NativeElement } from 'gpui-kit';
 import { image } from 'gpui-kit';
 import { ART } from '../../model/assets.ts';
+import { INSPECTOR_W } from '../../model/geometry.ts';
 import { renderActionNoticeBar, renderBottomBar } from './bottom-bar.ts';
 import { computeSkyCover, workspaceLayout } from './layout.ts';
 import { renderFocusHintBar } from './parts/focus-hint-bar.ts';
@@ -47,6 +48,7 @@ export function renderWorkspaceShell(props: WorkspaceShellProps): NativeElement 
   return workspaceLayout({
     t,
     narrowWindow,
+    inspectorWidth: INSPECTOR_W,
     skyZone,
     topBarZone: renderTopBar(shellProps),
     railZone: renderLeftRail(shellProps),

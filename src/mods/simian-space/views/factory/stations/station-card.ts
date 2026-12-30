@@ -15,7 +15,7 @@ import { card } from '../../../ui/card.ts';
 import { emptyState } from '../../../ui/empty.ts';
 import type { UiTokens } from '../../../ui/tokens.ts';
 import { RULE, SPACE, TEXT_SIZE } from '../../../ui/tokens.ts';
-import type { FactoryViewHandlers } from '../layout.ts';
+import type { FactoryViewHandlers } from '../types.ts';
 import { renderInlineCardGlyphs } from './inline-glyphs.ts';
 
 export interface StationRowProps {
@@ -48,7 +48,7 @@ export function renderStationRow(props: StationRowProps): NativeElement {
     id: `station-${station.id}`,
     layout: 'row',
     surface: 'transparent',
-    tone: isSelected ? 'cyan' : hasFamilyMatch ? 'family' : 'transparent',
+    tone: isSelected ? 'cyan' : hasFamilyMatch ? 'gold' : 'transparent',
     accentBar: true,
     height: STATION_ROW_H,
     padding: 'compact',

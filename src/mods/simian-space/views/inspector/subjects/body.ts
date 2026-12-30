@@ -26,10 +26,10 @@ import { separator } from '../../../ui/separator.ts';
 import { tailLine } from '../../../ui/text.ts';
 import type { UiTokens } from '../../../ui/tokens.ts';
 import { CONTROL, ICON_SIZE, RULE, SPACE, TEXT_SIZE } from '../../../ui/tokens.ts';
-import type { InspectorProps } from '../layout.ts';
-import { inspectorFrame } from '../layout.ts';
 import { renderBodyRelatedSection } from '../parts/body-related.ts';
+import { inspectorFrame } from '../parts/inspector-header.ts';
 import { reportedMessage } from '../parts/reported-message.ts';
+import type { InspectorProps } from '../types.ts';
 
 type BodyMeasurements = ReturnType<typeof summarizeBodyMeasurements>;
 
@@ -196,7 +196,7 @@ function renderBlockedRequestCallout(t: UiTokens, planet: Body): NativeElement {
 
   return card(t, {
     surface: 'tinted',
-    tone: 'blocked',
+    tone: 'warning',
     accentBar: true,
     padding: 'tight',
     gap: 'sm',

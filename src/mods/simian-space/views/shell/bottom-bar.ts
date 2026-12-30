@@ -20,11 +20,11 @@ const EVENT_PIP_MAX_W = 140;
 const FOOTER_EVENT_LIMIT = 6;
 
 const EVENT_PIP_DOT_TONE: Record<TimelineEvent['kind'], DotTone> = {
-  attention: 'blocked',
-  completion: 'done',
+  attention: 'warning',
+  completion: 'info',
   exchange: 'link',
   transition: 'muted',
-  gap: 'error',
+  gap: 'danger',
 };
 
 /** Dismissible shell banner shown when a terminal action (Peek, Assist, Focus, or Pin) fails. */
@@ -36,7 +36,7 @@ export function renderActionNoticeBar(
 ): NativeElement {
   return alert(t, {
     id: 'action-notice-bar',
-    tone: 'error',
+    tone: 'danger',
     variant: 'strip',
     contentZone: div()
       .min_w(SPACE.s0)

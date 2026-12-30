@@ -7,7 +7,7 @@ import { hasWaitingInSubtree } from '../../../model/select/subtree.ts';
 import type { Body, ExchangeItem, ScanMode, SelectionTarget } from '../../../model/types.ts';
 import { disclosureToggle } from '../../../ui/disclosure.ts';
 import { RULE, SPACE, TEXT_SIZE, type UiTokens } from '../../../ui/tokens.ts';
-import { renderShuttleLink } from '../../demo/dock.ts';
+import { renderShuttleLink } from '../dock/shuttle.ts';
 import type { UniverseViewHandlers } from '../types.ts';
 
 const BELOW_FOLD_JUMP_CAP = 3;

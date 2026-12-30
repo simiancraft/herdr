@@ -97,10 +97,11 @@ describe('alert primitive', () => {
       ['neutral', t.panelDenseBg, t.borderStrong, t.textMuted],
       ['cyan', t.cyanFill, t.cyan, t.cyan],
       ['attention', t.blockedFill, t.blocked, t.blocked],
-      ['error', t.errorFill, t.error, t.error],
-      ['decision', t.decisionFill, t.decision, t.decision],
-      ['inspection', t.eventInspectionFill, t.eventInspection, t.eventInspection],
-      ['paused', t.pausedFill, t.paused, t.paused],
+      ['danger', t.errorFill, t.error, t.error],
+      ['amber', t.decisionFill, t.decision, t.decision],
+      ['gold', t.familyFill, t.familyHighlight, t.familyHighlight],
+      ['indigo', t.eventInspectionFill, t.eventInspection, t.eventInspection],
+      ['slate', t.pausedFill, t.paused, t.paused],
     ];
 
     for (const [tone, expectedBg, expectedBorder, expectedAccent] of cases) {
@@ -123,14 +124,14 @@ describe('alert primitive', () => {
     const t = uiTokens();
     const cardAlert = alert(t, {
       variant: 'card',
-      tone: 'error',
+      tone: 'danger',
       contentZone: makeZone('m1', 'Failed'),
     });
     expect(lastCallArg(cardAlert, 'border')).toBe(1);
 
     const stripAlert = alert(t, {
       variant: 'strip',
-      tone: 'error',
+      tone: 'danger',
       contentZone: makeZone('m2', 'Action failed'),
     });
     expect(lastCallArg(stripAlert, 'border_t')).toBe(1);
@@ -163,7 +164,7 @@ describe('alert primitive', () => {
     expect(hasCall(withIcon, 'items_start')).toBe(true);
 
     const withGlyph = alert(t, {
-      tone: 'decision',
+      tone: 'amber',
       glyph: '◆',
       contentZone: makeZone('body', 'Decision waiting'),
     });
@@ -186,7 +187,7 @@ describe('alert primitive', () => {
     let clicks = 0;
     const disabledAlert = alert(t, {
       id: 'disabled-alert',
-      tone: 'error',
+      tone: 'danger',
       disabled: true,
       contentZone: makeZone('body', 'Disabled notice'),
       onClick: () => {
@@ -229,7 +230,7 @@ describe('alert primitive', () => {
 
     const node = alert(t, {
       id: 'interactive-alert',
-      tone: 'error',
+      tone: 'danger',
       variant: 'strip',
       contentZone: makeZone('msg', 'Operation failed'),
       actionZone: actionRow,

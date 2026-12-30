@@ -1,9 +1,10 @@
 import { h_flex } from 'gpui-base';
 import type { Color, Context, NativeElement } from 'gpui-kit';
 import { div } from 'gpui-kit';
+import { button } from './button.ts';
 import { applyKeyboardFocusMark } from './focus.ts';
 import type { UiTokens } from './tokens.ts';
-import { CONTROL, OPACITY, RULE, SPACE, TEXT_SIZE } from './tokens.ts';
+import { OPACITY, RULE, SPACE, TEXT_SIZE } from './tokens.ts';
 
 export type DisclosureVariant = 'button' | 'inline' | 'block' | 'action';
 export type DisclosureTone = 'link' | 'neutral' | 'cyan' | 'primary';
@@ -22,8 +23,9 @@ export interface DisclosureToggleOptions {
 }
 
 /**
- * Compact or full-width disclosure toggle control for expanding and collapsing
+ * Compact, inline, or full-width disclosure toggle control for expanding and collapsing
  * truncated lists (for example, "+N more" and "Show less").
+ * Composes `button()` for `'block'` and `'action'` button-chrome variants.
  */
 export function disclosureToggle(t: UiTokens, options: DisclosureToggleOptions): NativeElement {
   const variant: DisclosureVariant = options.variant ?? 'button';
@@ -31,10 +33,25 @@ export function disclosureToggle(t: UiTokens, options: DisclosureToggleOptions):
   const disabled = options.disabled === true;
   const focused = options.focused === true;
   const showChevron = options.showChevron === true;
-
-  const variantStyle = DISCLOSURE_VARIANT_META[variant];
   const textColor = disabled ? t.textDim : DISCLOSURE_TONE_COLOR[tone](t);
+  const chevron = showChevron ? renderChevron(options.expanded, textColor) : null;
 
+  if (variant === 'block' || variant === 'action') {
+    return button(t, {
+      id: options.id,
+      variant: 'action',
+      layout: variant === 'block' ? 'block' : 'fill',
+      label: options.label,
+      labelColor: textColor,
+      leadingZone: chevron,
+      ...(options.tooltip !== undefined ? { tooltip: options.tooltip } : {}),
+      disabled,
+      focused,
+      onClick: options.onToggle,
+    });
+  }
+
+  const variantStyle = DISCLOSURE_INLINE_META[variant];
   let el = variantStyle.applyBase(h_flex().id(options.id), t).text_color(textColor);
 
   if (options.tooltip !== undefined && options.tooltip.length > 0) {
@@ -53,22 +70,24 @@ export function disclosureToggle(t: UiTokens, options: DisclosureToggleOptions):
       });
   }
 
-  if (showChevron) {
-    el = el.child(
-      div()
-        .flex_none()
-        .text_size(TEXT_SIZE.tag)
-        .text_color(textColor)
-        .child(DISCLOSURE_CHEVRON[options.expanded ? 'expanded' : 'collapsed']),
-    );
+  if (chevron !== null) {
+    el = el.child(chevron);
   }
-
   el = el.child(options.label);
 
   return applyKeyboardFocusMark(el, t, focused, 'button');
 }
 
+function renderChevron(expanded: boolean, textColor: Color): NativeElement {
+  return div()
+    .flex_none()
+    .text_size(TEXT_SIZE.tag)
+    .text_color(textColor)
+    .child(DISCLOSURE_CHEVRON[expanded ? 'expanded' : 'collapsed']);
+}
+
 type ExpandState = 'expanded' | 'collapsed';
+type LightweightDisclosureVariant = 'button' | 'inline';
 
 const DISCLOSURE_CHEVRON: Record<ExpandState, string> = {
   expanded: '▴',
@@ -96,7 +115,7 @@ interface DisclosureVariantStyle {
   ) => S;
 }
 
-const DISCLOSURE_VARIANT_META: Record<DisclosureVariant, DisclosureVariantStyle> = {
+const DISCLOSURE_INLINE_META: Record<LightweightDisclosureVariant, DisclosureVariantStyle> = {
   button: {
     applyBase: (el, t) =>
       el
@@ -113,37 +132,5 @@ const DISCLOSURE_VARIANT_META: Record<DisclosureVariant, DisclosureVariantStyle>
   inline: {
     applyBase: (el) => el.items_center().gap(SPACE.s5).text_size(TEXT_SIZE.body),
     applyHover: (s, t) => s.text_color(t.cyan),
-  },
-  block: {
-    applyBase: (el, t) =>
-      el
-        .items_center()
-        .gap(SPACE.s5)
-        .w_full()
-        .h(CONTROL.actionButtonH)
-        .px(SPACE.s8)
-        .justify_center()
-        .bg(t.cardBg)
-        .border(RULE.hairline)
-        .border_color(t.borderStrong)
-        .text_size(TEXT_SIZE.body)
-        .font_medium(),
-    applyHover: (s, t) => s.bg(t.hoverBg).border_color(t.cyan),
-  },
-  action: {
-    applyBase: (el, t) =>
-      el
-        .flex_1()
-        .h(CONTROL.actionButtonH)
-        .px(SPACE.s8)
-        .gap(SPACE.s5)
-        .items_center()
-        .justify_center()
-        .bg(t.cardBg)
-        .border(RULE.hairline)
-        .border_color(t.borderStrong)
-        .text_size(TEXT_SIZE.body)
-        .font_medium(),
-    applyHover: (s, t) => s.bg(t.hoverBg).border_color(t.cyan),
   },
 };

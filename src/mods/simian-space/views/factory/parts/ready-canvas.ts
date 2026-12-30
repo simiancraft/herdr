@@ -25,10 +25,10 @@ import type { Card, Factory, Phase, Station } from '../../../model/types.ts';
 import { alert } from '../../../ui/alert.ts';
 import type { UiTokens } from '../../../ui/tokens.ts';
 import { RULE, SPACE, TEXT_SIZE } from '../../../ui/tokens.ts';
-import type { FactoryViewProps } from '../layout.ts';
 import { factoryWorkspaceLayout } from '../layout.ts';
 import { renderPhaseBlock } from '../stations/phase-block.ts';
 import { renderUnclassifiedTray } from '../stations/unclassified-tray.ts';
+import type { FactoryViewProps } from '../types.ts';
 import { renderBranchTabs } from './branch-tabs.ts';
 import { renderDiagramConnectors } from './connectors.ts';
 import { renderFactoryLegendBar } from './legend.ts';
@@ -230,7 +230,7 @@ function buildDiagramZone(input: DiagramBuildInput): NativeElement {
 function renderPauseBanner(t: UiTokens, factory: Factory): NativeElement | null {
   if (factory.lineState !== 'paused') return null;
   return alert(t, {
-    tone: 'paused',
+    tone: 'slate',
     variant: 'card',
     titleZone: div()
       .text_size(TEXT_SIZE.bodyLg)
@@ -422,7 +422,7 @@ function renderFamilyBanner(
     : fullFamilyBannerText;
 
   return alert(t, {
-    tone: 'family',
+    tone: 'gold',
     variant: 'card',
     titleZone: div()
       .min_w(SPACE.s0)
@@ -456,7 +456,7 @@ function renderCacheNotice(t: UiTokens, cacheNoticeText: string | null): NativeE
   if (cacheNoticeText === null) return null;
   return alert(t, {
     id: 'factory-cache-notice',
-    tone: 'paused',
+    tone: 'slate',
     variant: 'card',
     contentZone: div()
       .w_full()

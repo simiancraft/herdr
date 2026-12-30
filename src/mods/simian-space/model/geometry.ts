@@ -50,6 +50,10 @@ export const ASSIST_MIN_WIDTH = 480;
 export const ASSIST_MIN_HEIGHT = 300;
 export const ASSIST_WINDOW_SHARE = 0.9;
 
+export const INSPECTOR_W = 372;
+export const INSPECTOR_BORDER_L = 1;
+export const INSPECTOR_BODY_PAD = 16;
+
 function isValidViewportSize(
   size: { width: number; height: number } | null | undefined,
 ): size is { width: number; height: number } {

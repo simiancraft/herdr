@@ -7,23 +7,23 @@ import { type BadgeTone, badge } from '../ui/badge.ts';
 import type { UiTokens } from '../ui/tokens.ts';
 
 const CARD_TONE_TO_BADGE: Record<ReturnType<typeof factoryCardTone>, BadgeTone> = {
-  working: 'working',
-  blocked: 'blocked',
-  done: 'done',
+  working: 'success',
+  blocked: 'warning',
+  done: 'info',
   idle: 'idle',
-  error: 'error',
+  error: 'danger',
   muted: 'muted',
   dim: 'dim',
   cyan: 'cyan',
   link: 'link',
-  decision: 'decision',
-  cardFlag: 'flag',
-  discrepancy: 'discrepancy',
-  paused: 'paused',
-  eventInspection: 'inspection',
-  family: 'family',
-  kindRefactor: 'refactor',
-  contextFull: 'blocked',
+  decision: 'amber',
+  cardFlag: 'rose',
+  discrepancy: 'violet',
+  paused: 'slate',
+  eventInspection: 'indigo',
+  family: 'gold',
+  kindRefactor: 'mint',
+  contextFull: 'warning',
 };
 
 /** Card glyph chip for Factory unclassified tray (shape = kind, branch mark = parent, color = discrepancy/flag). */

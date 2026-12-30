@@ -1,10 +1,10 @@
 import { v_flex } from 'gpui-base';
 import type { Context, NativeElement } from 'gpui-kit';
 import { div } from 'gpui-kit';
-import type { SelectionTarget, WorkstationItem } from '../../../model/types.ts';
-import { tailLine } from '../../../ui/text.ts';
-import type { UiTokens } from '../../../ui/tokens.ts';
-import { RULE, SPACE, TEXT_SIZE } from '../../../ui/tokens.ts';
+import type { SelectionTarget, WorkstationItem } from '../../../../model/types.ts';
+import { tailLine } from '../../../../ui/text.ts';
+import type { UiTokens } from '../../../../ui/tokens.ts';
+import { RULE, SPACE, TEXT_SIZE } from '../../../../ui/tokens.ts';
 import { renderDockColumn } from './dock-column.ts';
 
 const MAX_DOCK_WORKSTATIONS = 6;
@@ -18,7 +18,7 @@ interface WorkstationColumnProps {
   onToggleExpand: (cx: Context) => void;
 }
 
-/** Reported checkouts and workstations column for the system demo dock. */
+/** Reported checkouts and workstations column for the system dock. */
 export function renderWorkstationColumn(props: WorkstationColumnProps): NativeElement {
   const { t, workstations, expanded, selection, onSelectWorkstation, onToggleExpand } = props;
   const visible = expanded ? workstations : workstations.slice(0, MAX_DOCK_WORKSTATIONS);

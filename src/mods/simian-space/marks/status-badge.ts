@@ -6,11 +6,11 @@ import { type BadgeTone, badge } from '../ui/badge.ts';
 import type { UiTokens } from '../ui/tokens.ts';
 
 const STATUS_BADGE_TONE: Record<AgentStatus, BadgeTone> = {
-  working: 'working',
-  blocked: 'blocked',
-  done: 'done',
+  working: 'success',
+  blocked: 'warning',
+  done: 'info',
   idle: 'idle',
-  error: 'error',
+  error: 'danger',
   unknown: 'dim',
 };
 

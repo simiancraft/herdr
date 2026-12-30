@@ -10,7 +10,8 @@ import { emptyState } from '../../ui/empty.ts';
 import { scrollArea } from '../../ui/scroll-area.ts';
 import { separator } from '../../ui/separator.ts';
 import { SPACE } from '../../ui/tokens.ts';
-import { renderShuttleLink, renderSystemDemoDock } from '../demo/dock.ts';
+import { renderSystemDemoDock } from './dock/index.ts';
+import { renderShuttleLink } from './dock/shuttle.ts';
 import { renderDirectories } from './parts/directories-panel.ts';
 import { renderPeerColumn } from './parts/peer-card.ts';
 import {

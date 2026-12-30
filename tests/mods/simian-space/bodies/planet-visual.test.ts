@@ -18,7 +18,7 @@ import {
 await installKitStandin();
 
 const { uiTokens } = await importMod<{ uiTokens: () => Record<string, string> }>('ui/tokens.ts');
-const bodyMod = await importMod<Record<string, unknown>>('marks/body.ts');
+const bodyMod = await importMod<Record<string, unknown>>('bodies/planet-visual.ts');
 const planetVisual = bodyMod.planetVisual as (
   t: Record<string, string>,
   planet: Body,
@@ -104,7 +104,7 @@ function findNodes(
   return out;
 }
 
-describe('marks/body (planetVisual)', () => {
+describe('bodies/planet-visual (planetVisual)', () => {
   test('exports strictly one runtime function', () => {
     const runtimeExports = Object.entries(bodyMod)
       .filter(([, value]) => typeof value === 'function')
