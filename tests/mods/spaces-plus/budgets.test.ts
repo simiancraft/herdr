@@ -1,10 +1,13 @@
 /**
- * Render budgets for Spaces Plus views measured through the in-repository GPUI stand-in.
+ * Render budget ledger for Spaces Plus views measured through the in-repository GPUI stand-in.
  *
- * Each row in `RENDER_BUDGETS` fixes one fictional scene, records its measured element and
- * host-call counts, and pins a literal ceiling (`ceil(measured * 1.05)`). Raising a budget
- * requires editing that literal in review; a floor assertion (`>= floor(measured * 0.9)`)
- * catches views that silently stop drawing part of their tree (such as skipped `when()` paths).
+ * Each row in `RENDER_BUDGETS` fixes one fictional scene and carries two numbers per metric:
+ * - `measured`: exact current cost, asserted with `toBe`. Any change (up or down) fails until
+ *   updated in the same commit, so every commit that changes a view's draw cost shows it as a
+ *   one-line diff a reviewer reads.
+ * - `ceiling`: hard limit written as a literal (`ceil(measured * 1.1)`). It does not move when
+ *   `measured` moves. Raising a ceiling is the architect's decision and never part of a feature
+ *   commit.
  */
 
 import { describe, expect, test } from 'bun:test';
@@ -32,6 +35,7 @@ import type {
   EventFilter,
   Factory,
   LiveInput,
+  ScanMode,
   SelectionTarget,
   SpacesPlusSnapshot,
   TimelineEvent,
@@ -441,7 +445,40 @@ function buildScaledListsFixture(): {
 const t = uiTokens();
 const routedFactory = buildRouted415FactoryFixture();
 const liveFleet = buildLiveFleetFixture();
+const liveContextSnapshot: SpacesPlusSnapshot = {
+  ...liveFleet.snapshot,
+  bodies: liveFleet.snapshot.bodies.map((body, idx) => ({
+    ...body,
+    contextUsed: body.role === 'planet' ? 128_000 + (idx % 3) * 20_000 : null,
+    contextCapacity: body.role === 'planet' ? 200_000 : null,
+  })),
+};
+const liveContextFleet = {
+  snapshot: liveContextSnapshot,
+  index: indexSnapshot(liveContextSnapshot),
+};
 const scaledLists = buildScaledListsFixture();
+const missingMetricsFactory: Factory = {
+  ...scaledLists.factory,
+  stations: scaledLists.factory.stations.map((station) =>
+    station.id === scaledLists.bigStationId
+      ? {
+          ...station,
+          metrics: {
+            arrivals: 14,
+            departures: 11,
+            retries: null,
+            waitingShare: null,
+          },
+        }
+      : station,
+  ),
+};
+const missingMetricsSnapshot: SpacesPlusSnapshot = {
+  ...scaledLists.snapshot,
+  factories: [missingMetricsFactory],
+};
+const missingMetricsIndex = indexSnapshot(missingMetricsSnapshot);
 const evPres = eventsModePresentation('demo', { hasUnknownStatus: false });
 
 const SHELL_HANDLERS = {
@@ -522,17 +559,29 @@ const INSPECTOR_HANDLERS = {
   onToggleExpandedList: noop,
 };
 
-function renderLiveWorkspace(scale: UniverseScale, systemId: string | null): RecordedNode {
+function renderLiveWorkspace(
+  scale: UniverseScale,
+  systemId: string | null,
+  opts?: {
+    fleet?: { snapshot: SpacesPlusSnapshot; index: SnapshotIndex };
+    scan?: ScanMode;
+    mode?: 'live' | 'demo';
+  },
+): RecordedNode {
+  const fleet = opts?.fleet ?? liveFleet;
+  const scan: ScanMode = opts?.scan ?? 'activity';
+  const mode = opts?.mode ?? 'live';
   const budget = computeCanvasBudget(870, 535, false);
   const sky = computeSkyCover(870, 535);
-  const machineId = scale === 'system' ? (liveFleet.snapshot.machines[0]?.id ?? null) : null;
+  const machineId =
+    scale === 'galaxy' || scale === 'system' ? (fleet.snapshot.machines[0]?.id ?? null) : null;
   const shellProps = {
     t,
-    snapshot: liveFleet.snapshot,
-    index: liveFleet.index,
+    snapshot: fleet.snapshot,
+    index: fleet.index,
     tab: 'universe',
     scale,
-    scan: 'activity',
+    scan,
     machineId,
     systemId,
     planetId: null,
@@ -544,7 +593,7 @@ function renderLiveWorkspace(scale: UniverseScale, systemId: string | null): Rec
     factoryBoardConfigured: false,
     replayEventId: null,
     reducedMotion: false,
-    modePresentation: shellModePresentation('live'),
+    modePresentation: shellModePresentation(mode),
     nowMs: LIVE_NOW_MS,
     handlers: SHELL_HANDLERS,
   };
@@ -553,10 +602,10 @@ function renderLiveWorkspace(scale: UniverseScale, systemId: string | null): Rec
     canvasHeight: budget.canvasHeight,
     expandedLists: new Set(),
     t,
-    snapshot: liveFleet.snapshot,
-    index: liveFleet.index,
+    snapshot: fleet.snapshot,
+    index: fleet.index,
     scale,
-    scan: 'activity',
+    scan,
     machineId,
     systemId,
     planetId: null,
@@ -594,9 +643,9 @@ const RENDER_BUDGETS: readonly BudgetRow[] = [
     name: 'Routed Factory canvas (415 cards, wide 1368px)',
     scene: '415 synthetic board items across 15 lanes + 5 unclassified, Done collapsed, 1368x874',
     measuredElements: 344,
-    ceilingElements: 362,
+    ceilingElements: 379,
     measuredHostCalls: 3268,
-    ceilingHostCalls: 3432,
+    ceilingHostCalls: 3595,
     virtualViewport: null,
     render: () =>
       renderFactoryCanvas({
@@ -625,29 +674,54 @@ const RENDER_BUDGETS: readonly BudgetRow[] = [
     scene:
       '4 machines, 12 systems, 48 agents (36 planets + 12 moons), full shell + Universe canvas',
     measuredElements: 246,
-    ceilingElements: 259,
+    ceilingElements: 271,
     measuredHostCalls: 1569,
-    ceilingHostCalls: 1648,
+    ceilingHostCalls: 1726,
     virtualViewport: null,
     render: () => renderLiveWorkspace('all', null),
+  },
+  {
+    name: 'Live narrow Galaxy workspace (870x535)',
+    scene: 'Local machine zoomed to system cards (system-card-*), full shell + Galaxy canvas',
+    measuredElements: 190,
+    ceilingElements: 209,
+    measuredHostCalls: 1128,
+    ceilingHostCalls: 1241,
+    virtualViewport: null,
+    render: () => renderLiveWorkspace('galaxy', null),
   },
   {
     name: 'Live narrow System workspace (870x535)',
     scene: '4 machines, 12 systems, 48 agents, full shell + System canvas on Space 0',
     measuredElements: 171,
-    ceilingElements: 180,
+    ceilingElements: 189,
     measuredHostCalls: 1221,
-    ceilingHostCalls: 1283,
+    ceilingHostCalls: 1344,
     virtualViewport: null,
     render: () => renderLiveWorkspace('system', liveFleet.snapshot.systems[0]?.id ?? null),
+  },
+  {
+    name: 'System workspace under Context scan (870x535)',
+    scene: 'Space 0 planets reporting contextUsed/contextCapacity under Context scan',
+    measuredElements: 201,
+    ceilingElements: 222,
+    measuredHostCalls: 1349,
+    ceilingHostCalls: 1484,
+    virtualViewport: null,
+    render: () =>
+      renderLiveWorkspace('system', liveContextFleet.snapshot.systems[0]?.id ?? null, {
+        fleet: liveContextFleet,
+        scan: 'context',
+        mode: 'demo',
+      }),
   },
   {
     name: 'Agents tab wide (1280px, 48 rows)',
     scene: '48 synthetic bodies (30 blocked, 18 working, 3 pinned), virtualized 760px + 2 overscan',
     measuredElements: 340,
-    ceilingElements: 357,
+    ceilingElements: 374,
     measuredHostCalls: 1997,
-    ceilingHostCalls: 2097,
+    ceilingHostCalls: 2197,
     virtualViewport: LIST_VIEWPORT,
     render: () =>
       renderAgentsTab(
@@ -664,9 +738,9 @@ const RENDER_BUDGETS: readonly BudgetRow[] = [
     name: 'Agents tab compact (760px, 48 rows)',
     scene: '48 synthetic bodies at compact 760px width, virtualized 760px + 2 overscan',
     measuredElements: 121,
-    ceilingElements: 128,
+    ceilingElements: 134,
     measuredHostCalls: 853,
-    ceilingHostCalls: 896,
+    ceilingHostCalls: 939,
     virtualViewport: LIST_VIEWPORT,
     render: () =>
       renderAgentsTab(t, scaledLists.index, { kind: 'none' }, LIST_NOW_MS, LIST_HANDLERS, 760, 874),
@@ -675,9 +749,9 @@ const RENDER_BUDGETS: readonly BudgetRow[] = [
     name: 'Events tab wide (1280px, 50 rows)',
     scene: '50 synthetic events at 1280px width, virtualized 760px + 2 overscan',
     measuredElements: 120,
-    ceilingElements: 126,
+    ceilingElements: 132,
     measuredHostCalls: 877,
-    ceilingHostCalls: 921,
+    ceilingHostCalls: 965,
     virtualViewport: LIST_VIEWPORT,
     render: () =>
       renderEventsTab(
@@ -696,9 +770,9 @@ const RENDER_BUDGETS: readonly BudgetRow[] = [
     name: 'Events tab compact (650px, 50 rows)',
     scene: '50 synthetic events at compact 650px width, virtualized 760px + 2 overscan',
     measuredElements: 133,
-    ceilingElements: 140,
+    ceilingElements: 147,
     measuredHostCalls: 968,
-    ceilingHostCalls: 1017,
+    ceilingHostCalls: 1065,
     virtualViewport: LIST_VIEWPORT,
     render: () =>
       renderEventsTab(
@@ -718,9 +792,9 @@ const RENDER_BUDGETS: readonly BudgetRow[] = [
     scene:
       '172 synthetic cards in one station lane (40 discrepancies), virtualized 760px + 2 overscan',
     measuredElements: 166,
-    ceilingElements: 175,
+    ceilingElements: 183,
     measuredHostCalls: 1048,
-    ceilingHostCalls: 1101,
+    ceilingHostCalls: 1153,
     virtualViewport: LIST_VIEWPORT,
     render: () =>
       renderInspector({
@@ -730,6 +804,39 @@ const RENDER_BUDGETS: readonly BudgetRow[] = [
         selection: {
           kind: 'station',
           factoryId: scaledLists.factory.id,
+          stationId: scaledLists.bigStationId,
+        },
+        bodyActionsFor: (body: Body) => bodyActions(body, 'demo', false),
+        attentionAssistFor: (present: boolean) => attentionAssistAction(present, 'demo', false),
+        externalUrlActionFor: (url: string | null) => externalUrlAction(url, 'demo', false),
+        eventsPresentation: evPres,
+        isZoomed: false,
+        nowMs: LIST_NOW_MS,
+        canvasHeight: 874,
+        expandedLists: new Set(),
+        laneFilter: '',
+        laneSearchInput: makeFakeInputState(),
+        stationExitStart: 0,
+        familyKey: null,
+        handlers: INSPECTOR_HANDLERS,
+      }),
+  },
+  {
+    name: 'Station inspector lane with missing metrics (172 cards)',
+    scene: '172 synthetic cards in station with partial metrics so Not reported line renders',
+    measuredElements: 161,
+    ceilingElements: 178,
+    measuredHostCalls: 1016,
+    ceilingHostCalls: 1118,
+    virtualViewport: LIST_VIEWPORT,
+    render: () =>
+      renderInspector({
+        t,
+        snapshot: missingMetricsSnapshot,
+        index: missingMetricsIndex,
+        selection: {
+          kind: 'station',
+          factoryId: missingMetricsFactory.id,
           stationId: scaledLists.bigStationId,
         },
         bodyActionsFor: (body: Body) => bodyActions(body, 'demo', false),
@@ -808,16 +915,16 @@ describe('kit stand-in render metering', () => {
 
 describe('render budgets', () => {
   for (const row of RENDER_BUDGETS) {
-    test(`${row.name}: stays within ceiling and above floor`, () => {
+    test(`${row.name}: matches ledger and stays within ceiling`, () => {
       const { elements, hostCalls } = measureRender(row.render, {
         virtualViewport: row.virtualViewport,
       });
-      // Ceiling: fails if view grows past measured + 5% (rounded up)
+      // Ledger: exact match catches any silent growth or dropped when() branch
+      expect(elements).toBe(row.measuredElements);
+      expect(hostCalls).toBe(row.measuredHostCalls);
+      // Hard ceiling: +10% limit raised only by architect decision
       expect(elements).toBeLessThanOrEqual(row.ceilingElements);
       expect(hostCalls).toBeLessThanOrEqual(row.ceilingHostCalls);
-      // Floor: fails if view drops more than 10% below measured (catches silently skipped when() trees)
-      expect(elements).toBeGreaterThanOrEqual(row.measuredElements * 0.9);
-      expect(hostCalls).toBeGreaterThanOrEqual(row.measuredHostCalls * 0.9);
     });
   }
 });
