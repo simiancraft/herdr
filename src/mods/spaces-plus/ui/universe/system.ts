@@ -6,7 +6,7 @@ import {
   planetCardPresentation,
   shouldReservePlanetModelSlot,
 } from '../../model/format/agent.ts';
-import { formatCountNoun } from '../../model/format/fleet.ts';
+import { formatCountNoun } from '../../model/format/grammar.ts';
 import { formatPathEnd, pathCharBudget } from '../../model/format/path.ts';
 import { formatAgeLabel, formatShortAge } from '../../model/format/time.ts';
 import { computeSystemPeerLayout } from '../../model/geometry.ts';

@@ -31,7 +31,7 @@ import {
   formatCardRowTooltip,
   shouldHideQueueCardPrefix,
 } from '../../model/format/card.ts';
-import { formatCountNoun } from '../../model/format/fleet.ts';
+import { formatCountNoun } from '../../model/format/grammar.ts';
 import {
   formatPresenceNote,
   formatStationMetricCells,

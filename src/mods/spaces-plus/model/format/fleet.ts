@@ -1,9 +1,11 @@
 /**
- * Pure fleet (machine, system, counts, connection, and attention badge) wording helpers.
- * Imports ONLY canonical types from `../types.ts` and `./time.ts` (zero `herdr` or `gpui-kit` dependencies).
+ * Pure fleet (machine, system, connection, and attention badge) wording helpers.
+ * Imports ONLY canonical types from `../types.ts`, `./grammar.ts`, and `./time.ts`
+ * (zero `herdr` or `gpui-kit` dependencies).
  */
 
 import type { ConnectionState } from '../types.ts';
+import { formatCountNoun } from './grammar.ts';
 import { formatAgeAgo } from './time.ts';
 
 export const WORKING_TOTAL_TOOLTIP = 'Agents reporting Working, excluding offline machines';
@@ -129,21 +131,11 @@ export function formatMachineNeedsYouRow(
   return { value: String(attentionCount), tooltip: null };
 }
 
-/** Formats a count with the exact singular or plural noun (for example "1 system", "2 systems"). */
-export function formatCountNoun(count: number, singular: string, plural: string): string {
-  return `${count} ${count === 1 ? singular : plural}`;
-}
-
 /** Formats a machine's system count and any agents mapped into other machines' systems. */
 export function formatMachineSummary(systemCount: number, mappedElsewhereCount: number): string {
   const systemsText = formatCountNoun(systemCount, 'system', 'systems');
   if (mappedElsewhereCount <= 0) return systemsText;
   return `${systemsText} · ${mappedElsewhereCount} mapped elsewhere`;
-}
-
-/** Collapses one or more wholly absent measurement names into one availability line. */
-export function formatUnavailableLine(labels: readonly string[]): string | null {
-  return labels.length > 0 ? `Not reported: ${labels.join(', ')}` : null;
 }
 
 /**

@@ -7,7 +7,8 @@
  */
 
 import type { Body, ScanMode, System } from '../types.ts';
-import { formatCountNoun, formatNeedsYouCount, formatUnavailableLine } from './fleet.ts';
+import { formatNeedsYouCount } from './fleet.ts';
+import { formatCountNoun, formatUnavailableLine } from './grammar.ts';
 import {
   cleanPreviewBold,
   formatReportedRequest,

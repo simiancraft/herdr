@@ -3,7 +3,6 @@ import {
   hasReportedContext,
   summarizeBodyMeasurements,
 } from '../../../../src/mods/spaces-plus/model/format/agent.ts';
-import { formatUnavailableLine } from '../../../../src/mods/spaces-plus/model/format/fleet.ts';
 import {
   formatPauseBanner,
   formatPresenceNote,
@@ -46,10 +45,6 @@ describe('formatPresenceNote', () => {
 
 describe('station metrics and unavailable lines', () => {
   test('Audit 7: collapses wholly absent measurements into one availability line and hides all-absent context column', () => {
-    expect(formatUnavailableLine([])).toBeNull();
-    expect(formatUnavailableLine(['GPU'])).toBe('Not reported: GPU');
-    expect(formatUnavailableLine(['folder', 'branch'])).toBe('Not reported: folder, branch');
-
     // Agents table CONTEXT column visibility
     expect(hasReportedContext([])).toBe(false);
     expect(

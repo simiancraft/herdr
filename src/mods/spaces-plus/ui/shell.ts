@@ -9,11 +9,8 @@ import {
   formatSoftwareLine,
 } from '../model/format/agent.ts';
 import { formatEventDisplay } from '../model/format/event.ts';
-import {
-  formatCountNoun,
-  formatUnavailableLine,
-  WORKING_TOTAL_TOOLTIP,
-} from '../model/format/fleet.ts';
+import { WORKING_TOTAL_TOOLTIP } from '../model/format/fleet.ts';
+import { formatCountNoun, formatUnavailableLine } from '../model/format/grammar.ts';
 import { formatAgeAgo, formatClock } from '../model/format/time.ts';
 import { railNavLayout } from '../model/geometry.ts';
 import type { ShellModePresentation } from '../model/mode.ts';

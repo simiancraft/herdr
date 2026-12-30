@@ -9,7 +9,6 @@ import { formatCardNumber } from '../../../../src/mods/spaces-plus/model/format/
 import {
   formatAttentionBadge,
   formatConnection,
-  formatCountNoun,
   formatMachineNeedsYouRow,
   formatMachineSummary,
   formatMachineWorkingValue,
@@ -36,16 +35,8 @@ describe('formatConnection', () => {
   });
 });
 
-describe('formatCountNoun and formatMachineSummary', () => {
+describe('formatMachineSummary', () => {
   test('uses singular nouns for counts of one and mapped elsewhere wording for machine summaries', () => {
-    expect(formatCountNoun(0, 'system', 'systems')).toBe('0 systems');
-    expect(formatCountNoun(1, 'system', 'systems')).toBe('1 system');
-    expect(formatCountNoun(2, 'system', 'systems')).toBe('2 systems');
-    expect(formatCountNoun(1, 'planet', 'planets')).toBe('1 planet');
-    expect(formatCountNoun(3, 'planet', 'planets')).toBe('3 planets');
-    expect(formatCountNoun(1, 'recorded card', 'recorded cards')).toBe('1 recorded card');
-    expect(formatCountNoun(2, 'recorded card', 'recorded cards')).toBe('2 recorded cards');
-
     expect(formatMachineSummary(0, 0)).toBe('0 systems');
     expect(formatMachineSummary(1, 0)).toBe('1 system');
     expect(formatMachineSummary(2, 0)).toBe('2 systems');

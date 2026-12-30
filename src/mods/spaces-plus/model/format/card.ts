@@ -1,10 +1,10 @@
 /**
  * Pure Factory board card wording helpers for Spaces Plus.
- * Imports ONLY canonical types from `../types.ts` and `./fleet.ts`.
+ * Imports ONLY canonical types from `../types.ts` and `./grammar.ts`.
  */
 
 import type { Card, CardFlag, CardItemType } from '../types.ts';
-import { formatCountNoun, formatUnavailableLine } from './fleet.ts';
+import { formatCountNoun, formatUnavailableLine } from './grammar.ts';
 
 /** Formats a board card number (`'#101'`), `'Not visible'` for redacted items, `'Draft'` for drafts, or `'Unnumbered'` otherwise. */
 export function formatCardNumber(num: number | null, itemType?: CardItemType): string {

@@ -2,11 +2,11 @@
  * Pure Factory station wording helpers for Spaces Plus: station metrics,
  * compact metric cells, pause banner, and presence notes.
  *
- * Imports ONLY canonical types from `../types.ts` and `./fleet.ts`.
+ * Imports ONLY canonical types from `../types.ts` and `./grammar.ts`.
  */
 
 import type { Station, StationPresence } from '../types.ts';
-import { formatUnavailableLine } from './fleet.ts';
+import { formatUnavailableLine } from './grammar.ts';
 
 /** Separates reported station metrics from wholly absent measurements. */
 export function summarizeStationMetrics(metrics: Station['metrics']): {

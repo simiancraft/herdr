@@ -842,6 +842,14 @@ function selectOrbitalMoons(moons, maxCount, isPriority, isSelected) {
   return result;
 }
 
+// src/mods/spaces-plus/model/format/grammar.ts
+function formatCountNoun(count, singular, plural) {
+  return `${count} ${count === 1 ? singular : plural}`;
+}
+function formatUnavailableLine(labels) {
+  return labels.length > 0 ? `Not reported: ${labels.join(", ")}` : null;
+}
+
 // src/mods/spaces-plus/model/format/time.ts
 function formatAge(sinceMs, nowMs) {
   if (sinceMs === null) return null;
@@ -969,16 +977,10 @@ function formatMachineNeedsYouRow(attentionCount, summary) {
   }
   return { value: String(attentionCount), tooltip: null };
 }
-function formatCountNoun(count, singular, plural) {
-  return `${count} ${count === 1 ? singular : plural}`;
-}
 function formatMachineSummary(systemCount, mappedElsewhereCount) {
   const systemsText = formatCountNoun(systemCount, "system", "systems");
   if (mappedElsewhereCount <= 0) return systemsText;
   return `${systemsText} · ${mappedElsewhereCount} mapped elsewhere`;
-}
-function formatUnavailableLine(labels) {
-  return labels.length > 0 ? `Not reported: ${labels.join(", ")}` : null;
 }
 function formatConnection(connection, lastSeenMs, nowMs) {
   switch (connection) {

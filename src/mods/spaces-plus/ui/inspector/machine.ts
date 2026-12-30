@@ -8,8 +8,8 @@ import {
   formatMachineSummary,
   formatMachineWorkingValue,
   formatSystemActivityLine,
-  formatUnavailableLine,
 } from '../../model/format/fleet.ts';
+import { formatUnavailableLine } from '../../model/format/grammar.ts';
 import {
   isHostOffline,
   isSystemAttentionLastKnown,

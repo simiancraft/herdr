@@ -1,7 +1,7 @@
 import { h_flex, v_flex } from 'gpui-base';
 import type { NativeElement } from 'gpui-kit';
 import { div } from 'gpui-kit';
-import { formatUnavailableLine } from '../../model/format/fleet.ts';
+import { formatUnavailableLine } from '../../model/format/grammar.ts';
 import { formatPathEnd, pathCharBudget } from '../../model/format/path.ts';
 import { hasWaitingInSubtree, isHostOffline, sampleBodiesWithCap } from '../../model/select.ts';
 import type { System } from '../../model/types.ts';

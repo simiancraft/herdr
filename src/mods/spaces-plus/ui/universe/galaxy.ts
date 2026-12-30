@@ -6,10 +6,10 @@ import { bodyLabel } from '../../model/format/agent.ts';
 import {
   formatAttentionBadge,
   formatConnection,
-  formatCountNoun,
   formatMachineSummary,
   formatSystemWorkingPill,
 } from '../../model/format/fleet.ts';
+import { formatCountNoun } from '../../model/format/grammar.ts';
 import { formatPathEnd, pathCharBudget } from '../../model/format/path.ts';
 import {
   hasWaitingInSubtree,
