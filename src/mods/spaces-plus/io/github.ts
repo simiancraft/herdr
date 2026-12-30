@@ -204,6 +204,8 @@ function extractGraphqlErrors(payload: unknown, machine: string | null): Error |
 interface PageCursor {
   hasNextPage: boolean;
   endCursor: string | null;
+  totalCount: number;
+  nodes: readonly Record<string, unknown>[];
 }
 
 function validateBoardPage(
@@ -241,6 +243,30 @@ function validateBoardPage(
     throw new Error(`GitHub GraphQL response is missing items for ${target.url}.`);
   }
 
+  if (
+    typeof items.totalCount !== 'number' ||
+    !Number.isInteger(items.totalCount) ||
+    items.totalCount < 0
+  ) {
+    throw new Error(
+      `Incomplete board read: page is missing a valid items.totalCount for ${target.url}.`,
+    );
+  }
+
+  if (!Array.isArray(items.nodes)) {
+    throw new Error(`Incomplete board read: page items.nodes is not an array for ${target.url}.`);
+  }
+
+  const nodes: Record<string, unknown>[] = [];
+  for (const node of items.nodes) {
+    if (!isRecord(node)) {
+      throw new Error(
+        `Incomplete board read: page items.nodes contains a null or malformed item for ${target.url}.`,
+      );
+    }
+    nodes.push(node);
+  }
+
   const pageInfo = items.pageInfo;
   if (!isRecord(pageInfo) || typeof pageInfo.hasNextPage !== 'boolean') {
     throw new Error(`GitHub GraphQL response is missing valid pageInfo for ${target.url}.`);
@@ -254,12 +280,17 @@ function validateBoardPage(
   return {
     hasNextPage: pageInfo.hasNextPage,
     endCursor,
+    totalCount: items.totalCount,
+    nodes,
   };
 }
 
 /**
  * Fetches every page of a GitHub Projects v2 board atomically via `gh api graphql`.
- * Throws if `checking()` is active, on any CLI/GraphQL failure, or if pagination exceeds `maxPages`.
+ * Throws if `checking()` is active, on any CLI/GraphQL failure, on non-array/null `nodes`,
+ * on a mismatch between unique items read and the final page's `totalCount`, or if pagination
+ * exceeds `maxPages`. Note: `totalCount` proves read cardinality against GitHub's final-page
+ * total, though it cannot detect an equal-count concurrent reorder during pagination.
  */
 export async function fetchBoardPages(
   target: BoardTarget,
@@ -281,6 +312,8 @@ export async function fetchBoardPages(
   const query = target.ownerType === 'org' ? ORG_BOARD_QUERY : USER_BOARD_QUERY;
 
   const pages: unknown[] = [];
+  const seenItemIds = new Set<string>();
+  let unkeyedItemCount = 0;
   let after: string | null = null;
 
   for (let pageIndex = 0; pageIndex < maxPages; pageIndex += 1) {
@@ -328,9 +361,23 @@ export async function fetchBoardPages(
     }
 
     const cursor = validateBoardPage(parsedJson.value, target, machine);
+    for (const node of cursor.nodes) {
+      const id = typeof node.id === 'string' && node.id.trim().length > 0 ? node.id.trim() : null;
+      if (id !== null) {
+        seenItemIds.add(id);
+      } else {
+        unkeyedItemCount += 1;
+      }
+    }
     pages.push(parsedJson.value);
 
     if (!cursor.hasNextPage) {
+      const uniqueReadCount = seenItemIds.size + unkeyedItemCount;
+      if (uniqueReadCount !== cursor.totalCount) {
+        throw new Error(
+          `Incomplete board read: received ${uniqueReadCount} items but GitHub reported totalCount ${cursor.totalCount}.`,
+        );
+      }
       return pages;
     }
 

@@ -519,14 +519,14 @@ describe('buildFactorySnapshot: Walkthrough B & Architecture Rules', () => {
             fields: {
               nodes: [{ name: 'Status', options: [{ id: 'o1', name: 'Inbox' }] }],
             },
-            items: { nodes: [duplicateItem] },
+            items: { totalCount: 1, nodes: [duplicateItem] },
           },
         },
       },
     };
     const unwrappedPage = {
       projectV2: {
-        items: { nodes: [duplicateItem] },
+        items: { totalCount: 1, nodes: [duplicateItem] },
       },
     };
 
@@ -1971,6 +1971,7 @@ describe('Factory deterministic diagram routing (orderedDiagramPhases & selectDi
               ],
             },
             items: {
+              totalCount: 3,
               nodes: [
                 {
                   id: 'item-1',
@@ -2153,6 +2154,107 @@ describe('Factory deterministic diagram routing (orderedDiagramPhases & selectDi
       if (h >= 20) {
         expect(b.outerPadY * 2 + b.cardHeight).toBeLessThanOrEqual(h);
       }
+    }
+  });
+
+  test('M2 completeness: buildFactorySnapshot rejects incomplete reads and never replaces a valid board', () => {
+    // Empty pages array
+    expect(() => buildFactorySnapshot([], BURNDOWN_BLUEPRINT, NOW)).toThrow('no pages received');
+
+    // Page missing projectV2
+    expect(() => buildFactorySnapshot([{ data: {} }], BURNDOWN_BLUEPRINT, NOW)).toThrow(
+      'missing projectV2 data',
+    );
+
+    // Non-array items.nodes
+    const badNodesPage = {
+      data: {
+        organization: {
+          projectV2: {
+            title: 'Short',
+            url: BOARD_URL,
+            items: { totalCount: 2, nodes: null },
+          },
+        },
+      },
+    };
+    expect(() => buildFactorySnapshot([badNodesPage], BURNDOWN_BLUEPRINT, NOW)).toThrow(
+      'items.nodes is not an array',
+    );
+
+    // Null entry inside items.nodes
+    const nullNodePage = {
+      data: {
+        organization: {
+          projectV2: {
+            title: 'Short',
+            url: BOARD_URL,
+            items: {
+              totalCount: 2,
+              nodes: [
+                makeGraphqlItem({
+                  id: 'PVTI_1',
+                  statusName: 'Inbox',
+                  statusUpdatedAt: null,
+                  content: makeIssueContent({ number: 1, title: 'One' }),
+                }),
+                null,
+              ],
+            },
+          },
+        },
+      },
+    };
+    expect(() => buildFactorySnapshot([nullNodePage], BURNDOWN_BLUEPRINT, NOW)).toThrow(
+      'null or malformed item',
+    );
+
+    // Missing totalCount
+    const noTotalPage = {
+      data: {
+        organization: {
+          projectV2: {
+            title: 'Short',
+            url: BOARD_URL,
+            items: { nodes: [] },
+          },
+        },
+      },
+    };
+    expect(() => buildFactorySnapshot([noTotalPage], BURNDOWN_BLUEPRINT, NOW)).toThrow(
+      'missing a valid items.totalCount',
+    );
+
+    // totalCount mismatch (received 1, expected 5) -> throws so reducer falls back to stale/failed
+    const shortReadPage = wrapOrgPage(
+      ['📏 Inbox'],
+      [
+        makeGraphqlItem({
+          id: 'PVTI_1',
+          statusName: '📏 Inbox',
+          statusUpdatedAt: null,
+          content: makeIssueContent({ number: 1, title: 'One' }),
+        }),
+      ],
+      { totalCount: 5 },
+    );
+    expect(() => buildFactorySnapshot([shortReadPage], BURNDOWN_BLUEPRINT, NOW)).toThrow(
+      'received 1 cards, expected totalCount 5',
+    );
+
+    // Verify reducer semantics: a short read during refresh yields stale with previous board, never ready
+    const completeBoard = buildFactorySnapshot(buildWalkthroughBPages(), BURNDOWN_BLUEPRINT, NOW);
+    const loading = beginFactoryLoad(completeFactoryLoad(completeBoard, NOW));
+    let failedState: FactoryLoadState = loading;
+    try {
+      buildFactorySnapshot([shortReadPage], BURNDOWN_BLUEPRINT, NOW + 1_000);
+    } catch (err) {
+      failedState = failFactoryLoad(loading, err instanceof Error ? err.message : String(err));
+    }
+    expect(failedState.kind).toBe('stale');
+    if (failedState.kind === 'stale') {
+      expect(failedState.current.factory).toBe(completeBoard);
+      expect(failedState.failure).toContain('expected totalCount 5');
     }
   });
 });

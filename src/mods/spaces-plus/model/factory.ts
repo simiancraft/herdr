@@ -358,19 +358,27 @@ export function buildFactorySnapshot(
   fetchedAtMs: number,
   options?: BuildFactoryOptions,
 ): Factory {
+  if (pages.length === 0) {
+    throw new Error('Incomplete board read: no pages received.');
+  }
+
   let boardTitle = 'GitHub Project';
   let hasBoardTitle = false;
   let boardUrl = '';
   let boardUpdatedAtMs: number | null = null;
+  let lastTotalCount: number | null = null;
 
   const boardStatusOptions: string[] = [];
   const seenOptionKeys = new Set<string>();
   const rawItems: Record<string, unknown>[] = [];
   const seenItemIds = new Set<string>();
 
-  for (const page of pages) {
+  for (let pageIdx = 0; pageIdx < pages.length; pageIdx += 1) {
+    const page = pages[pageIdx];
     const projectV2 = extractProjectV2(page);
-    if (!projectV2) continue;
+    if (!projectV2) {
+      throw new Error(`Incomplete board read: page ${pageIdx + 1} is missing projectV2 data.`);
+    }
 
     if (!hasBoardTitle) {
       const title = asNonEmptyString(projectV2.title);
@@ -408,17 +416,41 @@ export function buildFactorySnapshot(
       }
     }
 
-    if (isRecord(projectV2.items)) {
-      for (const itemNode of asArray(projectV2.items.nodes)) {
-        if (!isRecord(itemNode)) continue;
-        const itemId = asNonEmptyString(itemNode.id);
-        if (itemId !== null) {
-          if (seenItemIds.has(itemId)) continue;
-          seenItemIds.add(itemId);
-        }
-        rawItems.push(itemNode);
-      }
+    if (!isRecord(projectV2.items)) {
+      throw new Error(`Incomplete board read: page ${pageIdx + 1} is missing items.`);
     }
+    const pageTotal = projectV2.items.totalCount;
+    if (typeof pageTotal !== 'number' || !Number.isInteger(pageTotal) || pageTotal < 0) {
+      throw new Error(
+        `Incomplete board read: page ${pageIdx + 1} is missing a valid items.totalCount.`,
+      );
+    }
+    lastTotalCount = pageTotal;
+
+    if (!Array.isArray(projectV2.items.nodes)) {
+      throw new Error(`Incomplete board read: page ${pageIdx + 1} items.nodes is not an array.`);
+    }
+    for (const itemNode of projectV2.items.nodes) {
+      if (!isRecord(itemNode)) {
+        throw new Error(
+          `Incomplete board read: page ${pageIdx + 1} contains a null or malformed item.`,
+        );
+      }
+      const itemId = asNonEmptyString(itemNode.id);
+      if (itemId !== null) {
+        if (seenItemIds.has(itemId)) continue;
+        seenItemIds.add(itemId);
+      }
+      rawItems.push(itemNode);
+    }
+  }
+
+  // Note: comparing unique cards read against the final page's totalCount catches short reads
+  // and dropped nodes, though it cannot detect an equal-count concurrent reorder during pagination.
+  if (lastTotalCount === null || rawItems.length !== lastTotalCount) {
+    throw new Error(
+      `Incomplete board read: received ${rawItems.length} cards, expected totalCount ${String(lastTotalCount)}.`,
+    );
   }
 
   // 1. Build stations in board Status option order first, then append blueprint-only lanes.
