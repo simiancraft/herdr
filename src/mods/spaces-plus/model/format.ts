@@ -309,6 +309,33 @@ export function formatCardFlagTag(flag: CardFlag | null): string | null {
 
 export const CARD_AGENT_UNAVAILABLE_TOOLTIP = 'Agent link unavailable in this version';
 
+export const WORKING_TOTAL_TOOLTIP = 'Agents reporting Working, excluding offline machines';
+
+export const OFFLINE_LAST_KNOWN_LABEL = 'Offline · Last known';
+
+/**
+ * Formats the planet/moon helper pill tooltip from total descendants, direct children,
+ * and blocked descendants (e.g. `'2 moons total · 1 direct · 1 needs you'`).
+ */
+export function formatHelperSubtreeTooltip(total: number, direct: number, blocked: number): string {
+  const parts = [`${formatCountNoun(total, 'moon', 'moons')} total`, `${direct} direct`];
+  if (blocked > 0) {
+    parts.push(`${blocked} ${blocked === 1 ? 'needs' : 'need'} you`);
+  }
+  return parts.join(' · ');
+}
+
+/**
+ * Formats the machine/system attention badge text, marking offline counts as `'Last known'`.
+ */
+export function formatAttentionBadge(count: number, offline = false): string | null {
+  if (count <= 0) return null;
+  if (offline) {
+    return `! ${count} · Last known`;
+  }
+  return `! ${count} ${count === 1 ? 'needs' : 'need'} you`;
+}
+
 /** Formats a count with the exact singular or plural noun (for example "1 system", "2 systems"). */
 export function formatCountNoun(count: number, singular: string, plural: string): string {
   return `${count} ${count === 1 ? singular : plural}`;

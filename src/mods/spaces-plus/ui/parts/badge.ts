@@ -55,8 +55,11 @@ export function metricPill(
   value: string,
   label: string,
   accent?: Color,
+  options?: { id?: string; tooltip?: string },
 ): NativeElement {
   return h_flex()
+    .when(Boolean(options?.id), (el) => el.id(options?.id ?? ''))
+    .when(Boolean(options?.tooltip), (el) => el.tooltip(options?.tooltip ?? ''))
     .items_center()
     .gap(4)
     .text_size(12)

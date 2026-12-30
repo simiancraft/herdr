@@ -1,6 +1,7 @@
 import { h_flex, v_flex } from 'gpui-base';
 import type { Context, NativeElement } from 'gpui-kit';
 import { div, svg } from 'gpui-kit';
+import { formatAttentionBadge } from '../../model/format.ts';
 import type { SnapshotIndex } from '../../model/select.ts';
 import type {
   ScanMode,
@@ -83,14 +84,15 @@ export function universeScene(
     );
 }
 
-export function requestMark(t: UiTokens, count: number): NativeElement {
+export function requestMark(t: UiTokens, count: number, offline = false): NativeElement {
+  const label = formatAttentionBadge(count, offline);
   return div()
     .bg(t.blockedFill)
     .px(7)
     .py(3)
     .text_size(12)
     .text_color(t.blocked)
-    .child(`!  ${count} ${count === 1 ? 'needs' : 'need'} you`);
+    .child(label ?? '');
 }
 
 export function drillButton(

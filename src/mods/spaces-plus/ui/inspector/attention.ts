@@ -2,8 +2,14 @@ import { h_flex, v_flex } from 'gpui-base';
 import type { NativeElement } from 'gpui-kit';
 import { div } from 'gpui-kit';
 import { ICONS } from '../../model/assets.ts';
-import { bodyLabel, describeBodyLocation, formatAgeLabel } from '../../model/format.ts';
+import {
+  bodyLabel,
+  describeBodyLocation,
+  formatAgeLabel,
+  OFFLINE_LAST_KNOWN_LABEL,
+} from '../../model/format.ts';
 import { actionTooltip } from '../../model/mode.ts';
+import { isAttentionItemHostOffline } from '../../model/select.ts';
 import type { AttentionItem } from '../../model/types.ts';
 import { blockedKindBadge } from '../parts/badge.ts';
 import { actionButton } from '../parts/button.ts';
@@ -33,6 +39,7 @@ export function renderAttentionInspector(
       ? visibleItems.map((item) => {
           const planet = index.bodyById.get(item.bodyId);
           const assist = props.attentionAssistFor(planet !== undefined);
+          const offline = isAttentionItemHostOffline(item, index);
           return v_flex()
             .id(`needs-item-${item.id}`)
             .p(11)
@@ -79,6 +86,15 @@ export function renderAttentionInspector(
                 const metaLine = `${loc.placedSystemLabel}${item.parentName ? ` · parent: ${item.parentName}` : ''}${loc.separateHostMachine !== null ? ` · host: ${loc.separateHostMachine}` : ''} · ${item.address}`;
                 return div().text_size(11.5).text_color(t.textDim).child(metaLine);
               })(),
+            )
+            .when(offline, (el) =>
+              el.child(
+                div()
+                  .text_size(11.5)
+                  .font_medium()
+                  .text_color(t.textMuted)
+                  .child(OFFLINE_LAST_KNOWN_LABEL),
+              ),
             )
             .child(
               reportedMessage(t, item.requestSummary, 'No message reported', {

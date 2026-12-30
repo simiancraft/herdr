@@ -208,17 +208,41 @@ export function sampleWithPriority<T>(
   };
 }
 
+export interface HelperSubtreeSummary {
+  /** Every descendant helper below the body at any depth, counted once (cycle-safe). */
+  readonly total: number;
+  /** Immediate child helpers (`moonsByParent.get(bodyId)`). */
+  readonly direct: number;
+  /** Every blocked descendant helper below the body at any depth, in BFS order. */
+  readonly blocked: readonly Body[];
+}
+
 /**
- * Collects every blocked descendant helper (moon, grandchild moon, etc.) below `bodyId`
- * at any depth, cycle-safe, in breadth-first order.
+ * Counts every descendant helper below `bodyId` at any depth once (cycle-safe),
+ * separating the immediate direct count and collecting blocked descendants in BFS order.
  */
-export function blockedHelpersBelow(
+export function summarizeHelpersBelow(
   bodyId: string,
   index: Pick<SnapshotIndex, 'moonsByParent'>,
-): Body[] {
-  const result: Body[] = [];
+): HelperSubtreeSummary {
+  const directChildren = index.moonsByParent.get(bodyId) ?? [];
+  let direct = 0;
+  let total = 0;
+  const blocked: Body[] = [];
   const visited = new Set<string>([bodyId]);
-  const queue: string[] = [bodyId];
+  const queue: string[] = [];
+
+  for (const child of directChildren) {
+    if (visited.has(child.id)) continue;
+    visited.add(child.id);
+    direct += 1;
+    total += 1;
+    if (child.status === 'blocked') {
+      blocked.push(child);
+    }
+    queue.push(child.id);
+  }
+
   for (let i = 0; i < queue.length; i += 1) {
     const currentId = queue[i];
     if (currentId === undefined) continue;
@@ -227,13 +251,103 @@ export function blockedHelpersBelow(
     for (const child of children) {
       if (visited.has(child.id)) continue;
       visited.add(child.id);
+      total += 1;
       if (child.status === 'blocked') {
-        result.push(child);
+        blocked.push(child);
       }
       queue.push(child.id);
     }
   }
-  return result;
+
+  return { total, direct, blocked };
+}
+
+/**
+ * Collects every blocked descendant helper (moon, grandchild moon, etc.) below `bodyId`
+ * at any depth, cycle-safe, in breadth-first order.
+ */
+export function blockedHelpersBelow(
+  bodyId: string,
+  index: Pick<SnapshotIndex, 'moonsByParent'>,
+): Body[] {
+  return [...summarizeHelpersBelow(bodyId, index).blocked];
+}
+
+/**
+ * Sums reported working agents across machines, excluding offline machines.
+ */
+export function countWorkingAgents(
+  machines: readonly Pick<Machine, 'connection' | 'workingCount'>[],
+): number {
+  let total = 0;
+  for (const machine of machines) {
+    if (machine.connection === 'offline') continue;
+    total += machine.workingCount;
+  }
+  return total;
+}
+
+/**
+ * Returns true if and only if an attention item's HOST machine (`item.machineId`,
+ * where its state report originates) is offline.
+ */
+export function isAttentionItemHostOffline(
+  item: Pick<AttentionItem, 'machineId'>,
+  index: Pick<SnapshotIndex, 'machineById'>,
+): boolean {
+  return index.machineById.get(item.machineId)?.connection === 'offline';
+}
+
+/**
+ * Decides whether a machine's attention badge should read `'! N · Last known'`
+ * rather than plain `'! N needs/need you'`.
+ *
+ * `'Last known'` reflects where the state report originates (the HOST machine).
+ * An offline machine's badge is `'Last known'` only when every request it counts is
+ * hosted on an offline machine; if any counted request is hosted on a reachable machine,
+ * the badge stays plain `'! N needs/need you'`.
+ */
+export function isMachineAttentionLastKnown(
+  machine: Pick<Machine, 'id' | 'connection' | 'attentionCount'>,
+  attentionQueue: readonly Pick<AttentionItem, 'machineId' | 'systemId'>[],
+  index: Pick<SnapshotIndex, 'machineById' | 'systemById'>,
+): boolean {
+  if (machine.connection !== 'offline' || machine.attentionCount <= 0) {
+    return false;
+  }
+  for (const item of attentionQueue) {
+    const placedMachineId = index.systemById.get(item.systemId)?.machineId ?? item.machineId;
+    if (placedMachineId !== machine.id) continue;
+    if (!isAttentionItemHostOffline(item, index)) {
+      return false;
+    }
+  }
+  return true;
+}
+
+/**
+ * Decides whether a system card's attention badge should read `'! N · Last known'`:
+ * true only when the system's machine is offline and every counted request in that
+ * system is hosted on an offline machine.
+ */
+export function isSystemAttentionLastKnown(
+  system: Pick<System, 'id' | 'machineId' | 'attentionCount'>,
+  attentionQueue: readonly Pick<AttentionItem, 'machineId' | 'systemId'>[],
+  index: Pick<SnapshotIndex, 'machineById'>,
+): boolean {
+  if (
+    system.attentionCount <= 0 ||
+    index.machineById.get(system.machineId)?.connection !== 'offline'
+  ) {
+    return false;
+  }
+  for (const item of attentionQueue) {
+    if (item.systemId !== system.id) continue;
+    if (!isAttentionItemHostOffline(item, index)) {
+      return false;
+    }
+  }
+  return true;
 }
 
 /**

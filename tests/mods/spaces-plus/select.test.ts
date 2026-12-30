@@ -3,8 +3,12 @@ import {
   activeFactory,
   blockedHelpersBelow,
   contextBand,
+  countWorkingAgents,
   hasWaitingInSubtree,
   indexSnapshot,
+  isAttentionItemHostOffline,
+  isMachineAttentionLastKnown,
+  isSystemAttentionLastKnown,
   orderedBodies,
   resolveColdStartSystem,
   resolveSelection,
@@ -13,6 +17,7 @@ import {
   sampleWithPriority,
   scanEmphasis,
   summarizeBodies,
+  summarizeHelpersBelow,
 } from '../../../src/mods/spaces-plus/model/select.ts';
 import type {
   AttentionItem,
@@ -1517,5 +1522,215 @@ describe('hasWaitingInSubtree and blockedHelpersBelow', () => {
     };
     expect(hasWaitingInSubtree(cycleA, cycleIdx)).toBe(false);
     expect(blockedHelpersBelow('cyc-a', cycleIdx)).toEqual([]);
+    expect(summarizeHelpersBelow('cyc-a', cycleIdx)).toEqual({
+      total: 1,
+      direct: 1,
+      blocked: [],
+    });
+  });
+
+  test('Review 8 step 5 (S5): summarizeHelpersBelow counts every descendant once for planets and intermediate moons so planet totals sum to system moonCount', () => {
+    const planetA = makeBody({ id: 'p-a', address: 't1', role: 'planet', status: 'working' });
+    const moonA1 = makeBody({
+      id: 'm-a1',
+      address: 't2',
+      role: 'moon',
+      parentId: 'p-a',
+      status: 'working',
+    });
+    const grandchildA2 = makeBody({
+      id: 'm-a2',
+      address: 't3',
+      role: 'moon',
+      parentId: 'm-a1',
+      status: 'blocked',
+    });
+    const greatGrandchildA3 = makeBody({
+      id: 'm-a3',
+      address: 't4',
+      role: 'moon',
+      parentId: 'm-a2',
+      status: 'idle',
+    });
+    const planetB = makeBody({ id: 'p-b', address: 't5', role: 'planet', status: 'idle' });
+    const moonB1 = makeBody({
+      id: 'm-b1',
+      address: 't6',
+      role: 'moon',
+      parentId: 'p-b',
+      status: 'working',
+    });
+
+    const baseSnap = makeSnapshot();
+    const firstSys = baseSnap.systems[0];
+    if (!firstSys) throw new Error('expected base system');
+    const sysAlpha: System = {
+      ...firstSys,
+      planetIds: ['p-a', 'p-b'],
+      moonCount: 4,
+    };
+    const snap: SpacesPlusSnapshot = {
+      ...baseSnap,
+      systems: [sysAlpha],
+      bodies: [planetA, moonA1, grandchildA2, greatGrandchildA3, planetB, moonB1],
+    };
+    const idx = indexSnapshot(snap);
+
+    // Planet A: 3 total descendants (m-a1, m-a2, m-a3), 1 direct (m-a1), 1 blocked (m-a2)
+    const sumA = summarizeHelpersBelow('p-a', idx);
+    expect(sumA.total).toBe(3);
+    expect(sumA.direct).toBe(1);
+    expect(sumA.blocked.map((b) => b.id)).toEqual(['m-a2']);
+
+    // Intermediate moon m-a1: 2 total descendants (m-a2, m-a3), 1 direct (m-a2), 1 blocked (m-a2)
+    const sumA1 = summarizeHelpersBelow('m-a1', idx);
+    expect(sumA1.total).toBe(2);
+    expect(sumA1.direct).toBe(1);
+    expect(sumA1.blocked.map((b) => b.id)).toEqual(['m-a2']);
+
+    // Planet B: 1 total, 1 direct, 0 blocked
+    const sumB = summarizeHelpersBelow('p-b', idx);
+    expect(sumB).toEqual({ total: 1, direct: 1, blocked: [] });
+
+    // Sum of all planets' descendant helper counts equals sys.moonCount
+    const peers = idx.peersBySystem.get(sysAlpha.id) ?? [];
+    const summedMoons = peers.reduce((acc, p) => acc + summarizeHelpersBelow(p.id, idx).total, 0);
+    expect(summedMoons).toBe(sysAlpha.moonCount);
+  });
+
+  test('Review 8 step 5 (M6 + Working total): countWorkingAgents excludes offline machines while Last known follows HOST machine only for items, machines, and systems', () => {
+    expect(
+      countWorkingAgents([
+        { connection: 'connected', workingCount: 3 },
+        { connection: 'loading', workingCount: 1 },
+        { connection: 'unknown', workingCount: 2 },
+        { connection: 'offline', workingCount: 5 },
+      ]),
+    ).toBe(6);
+
+    const onlineMachine: Machine = {
+      id: 'm-online',
+      machineKey: null,
+      displayName: 'Online',
+      connection: 'connected',
+      lastSeenMs: 1000,
+      gpuUtilization: null,
+      systemIds: ['sys-online'],
+      workingCount: 1,
+      attentionCount: 1,
+      totalAgents: 1,
+    };
+    const offlineMachine: Machine = {
+      id: 'm-offline',
+      machineKey: 'offline',
+      displayName: 'Offline',
+      connection: 'offline',
+      lastSeenMs: 500,
+      gpuUtilization: null,
+      systemIds: ['sys-offline'],
+      workingCount: 2,
+      attentionCount: 1,
+      totalAgents: 3,
+    };
+    const unknownMachine: Machine = {
+      id: 'm-unknown',
+      machineKey: 'unknown',
+      displayName: 'Unknown',
+      connection: 'unknown',
+      lastSeenMs: null,
+      gpuUtilization: null,
+      systemIds: ['sys-unknown'],
+      workingCount: 1,
+      attentionCount: 1,
+      totalAgents: 1,
+    };
+    const machines: Machine[] = [onlineMachine, offlineMachine, unknownMachine];
+    const sysOnline: System = {
+      id: 'sys-online',
+      machineId: 'm-online',
+      machineName: 'Online',
+      name: 'OnlineSys',
+      named: true,
+      unassigned: false,
+      folder: null,
+      branch: null,
+      active: true,
+      planetIds: [],
+      moonCount: 0,
+      workingCount: 1,
+      attentionCount: 1,
+      recentActivity: null,
+    };
+    const sysOffline: System = {
+      id: 'sys-offline',
+      machineId: 'm-offline',
+      machineName: 'Offline',
+      name: 'OfflineSys',
+      named: true,
+      unassigned: false,
+      folder: null,
+      branch: null,
+      active: false,
+      planetIds: [],
+      moonCount: 0,
+      workingCount: 0,
+      attentionCount: 1,
+      recentActivity: null,
+    };
+    const sysUnknown: System = {
+      id: 'sys-unknown',
+      machineId: 'm-unknown',
+      machineName: 'Unknown',
+      name: 'UnknownSys',
+      named: true,
+      unassigned: false,
+      folder: null,
+      branch: null,
+      active: false,
+      planetIds: [],
+      moonCount: 0,
+      workingCount: 0,
+      attentionCount: 1,
+      recentActivity: null,
+    };
+    const systems: System[] = [sysOnline, sysOffline, sysUnknown];
+    const idx = indexSnapshot({ ...makeSnapshot(), machines, systems });
+
+    // Case 1: Host offline, placed on online machine -> item is Last known; online machine stays plain
+    const hostOfflineOnOnline = { machineId: 'm-offline', systemId: 'sys-online' };
+    expect(isAttentionItemHostOffline(hostOfflineOnOnline, idx)).toBe(true);
+    expect(isMachineAttentionLastKnown(onlineMachine, [hostOfflineOnOnline], idx)).toBe(false);
+    expect(isSystemAttentionLastKnown(sysOnline, [hostOfflineOnOnline], idx)).toBe(false);
+
+    // Case 2: Host connected, placed system on offline machine -> item is LIVE (not Last known),
+    // and the offline machine + system badges stay plain '! N needs you'
+    const hostOnlineOnOffline = { machineId: 'm-online', systemId: 'sys-offline' };
+    expect(isAttentionItemHostOffline(hostOnlineOnOffline, idx)).toBe(false);
+    expect(isMachineAttentionLastKnown(offlineMachine, [hostOnlineOnOffline], idx)).toBe(false);
+    expect(isSystemAttentionLastKnown(sysOffline, [hostOnlineOnOffline], idx)).toBe(false);
+
+    // Case 3: Both host and placed system offline -> Last known on item, machine, and system
+    const bothOffline = { machineId: 'm-offline', systemId: 'sys-offline' };
+    expect(isAttentionItemHostOffline(bothOffline, idx)).toBe(true);
+    expect(isMachineAttentionLastKnown(offlineMachine, [bothOffline], idx)).toBe(true);
+    expect(isSystemAttentionLastKnown(sysOffline, [bothOffline], idx)).toBe(true);
+
+    // Mixed on offline machine (one offline host + one connected host) -> badge stays plain
+    const mixedOfflineMachine: Machine = { ...offlineMachine, attentionCount: 2 };
+    expect(
+      isMachineAttentionLastKnown(mixedOfflineMachine, [bothOffline, hostOnlineOnOffline], idx),
+    ).toBe(false);
+    expect(
+      isSystemAttentionLastKnown(
+        { ...sysOffline, attentionCount: 2 },
+        [bothOffline, hostOnlineOnOffline],
+        idx,
+      ),
+    ).toBe(false);
+
+    // Host online, placed system on unknown machine -> live on item and plain on unknown machine
+    const hostOnlineOnUnknown = { machineId: 'm-online', systemId: 'sys-unknown' };
+    expect(isAttentionItemHostOffline(hostOnlineOnUnknown, idx)).toBe(false);
+    expect(isMachineAttentionLastKnown(unknownMachine, [hostOnlineOnUnknown], idx)).toBe(false);
   });
 });

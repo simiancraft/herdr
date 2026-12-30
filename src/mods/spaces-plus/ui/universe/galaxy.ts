@@ -10,6 +10,8 @@ import {
 } from '../../model/format.ts';
 import {
   hasWaitingInSubtree,
+  isMachineAttentionLastKnown,
+  isSystemAttentionLastKnown,
   sampleBodiesWithCap,
   sampleWithPriority,
 } from '../../model/select.ts';
@@ -42,7 +44,12 @@ function renderMachineCard(
   const { t, selection, handlers, scan, nowMs } = props;
   const remoteHelpers = props.index.remoteHelpersByMachine.get(machine.id) ?? [];
   const active = selection.kind === 'machine' && selection.machineId === machine.id;
-  const connected = machine.connection === 'connected';
+  const offline = machine.connection === 'offline';
+  const attentionLastKnown = isMachineAttentionLastKnown(
+    machine,
+    props.snapshot.attentionQueue,
+    props.index,
+  );
   const zoom = (cx: Context) => handlers.onZoomMachine(machine.id, cx);
   const caption = formatConnection(machine.connection, machine.lastSeenMs, nowMs);
   const previewSystems = sampleWithPriority(
@@ -72,14 +79,17 @@ function renderMachineCard(
     .child(div().max_w(side).truncate().text_size(21).text_color(t.text).child(machine.displayName))
     .child(
       h_flex()
-        .h(24)
+        .w_full()
+        .min_h(24)
+        .flex_wrap()
+        .justify_center()
         .items_center()
-        .gap(10)
+        .gap(6)
         .text_size(12)
         .text_color(t.textMuted)
         .child(caption)
-        .when(connected && machine.attentionCount > 0, (el) =>
-          el.child(requestMark(t, machine.attentionCount)),
+        .when(machine.attentionCount > 0, (el) =>
+          el.child(requestMark(t, machine.attentionCount, attentionLastKnown)),
         ),
     )
     .child(
@@ -90,7 +100,7 @@ function renderMachineCard(
         .child(
           image(ART.galaxyVariants[index % ART.galaxyVariants.length] ?? ART.galaxy)
             .size(side)
-            .opacity(connected ? 1 : 0.32),
+            .opacity(offline ? 0.32 : 1),
         )
         .child(
           svg(ART.orbit)
@@ -126,7 +136,7 @@ function renderMachineCard(
             t.text,
           ),
         )
-        .when(connected, (el) =>
+        .when(!offline, (el) =>
           el.child(metricPill(t, '◈', String(machine.workingCount), 'working', t.working)),
         ),
     )
@@ -138,7 +148,7 @@ function renderMachineCard(
         .mt(8)
         .children(
           previewSystems.length > 0
-            ? previewSystems.map((sys) => systemRow(t, sys, handlers, connected))
+            ? previewSystems.map((sys) => systemRow(t, sys, handlers))
             : remoteHelpers.length > 0
               ? [
                   h_flex()
@@ -151,14 +161,12 @@ function renderMachineCard(
                     .bg(t.panelBg)
                     .text_size(12.5)
                     .text_color(t.textMuted)
-                    .when(connected, (el) =>
-                      el
-                        .hover((s) => s.bg(t.hoverBg).text_color(t.cyan))
-                        .on_click((_, cx) => {
-                          cx.stop_propagation();
-                          zoom(cx);
-                        }),
-                    )
+                    .cursor_pointer()
+                    .hover((s) => s.bg(t.hoverBg).text_color(t.cyan))
+                    .on_click((_, cx) => {
+                      cx.stop_propagation();
+                      zoom(cx);
+                    })
                     .child(div().flex_1().min_w(0).truncate().child('Hosted here, shown elsewhere'))
                     .child(div().text_color(t.textMuted).child(String(remoteHelpers.length))),
                 ]
@@ -174,7 +182,7 @@ function renderMachineCard(
         .border_t(1)
         .border_color(t.hairline)
         .child(
-          systems.length > 3 && connected
+          systems.length > 3
             ? div()
                 .id(`machine-more-${machine.id}`)
                 .text_size(12)
@@ -189,24 +197,13 @@ function renderMachineCard(
             : div()
                 .text_size(12)
                 .text_color(t.textMuted)
-                .child(
-                  systems.length > 3
-                    ? `+${systems.length - 3} more`
-                    : (machine.gpuUtilization ?? ''),
-                ),
+                .child(machine.gpuUtilization ?? ''),
         )
-        .when(connected, (el) =>
-          el.child(drillButton(t, `zoom-${machine.id}`, 'View machine', zoom)),
-        ),
+        .child(drillButton(t, `zoom-${machine.id}`, 'View machine', zoom)),
     );
 }
 
-function systemRow(
-  t: UiTokens,
-  sys: System,
-  handlers: UniverseViewHandlers,
-  connected: boolean,
-): NativeElement {
+function systemRow(t: UiTokens, sys: System, handlers: UniverseViewHandlers): NativeElement {
   return h_flex()
     .id(`m-sys-${sys.id}`)
     .w_full()
@@ -217,16 +214,14 @@ function systemRow(
     .bg(t.panelBg)
     .text_size(13)
     .text_color(t.text)
-    .when(connected, (el) =>
-      el
-        .hover((s) => s.bg(t.hoverBg).text_color(t.cyan))
-        .on_click((_, cx) => {
-          cx.stop_propagation();
-          handlers.onZoomSystem(sys.id, cx);
-        }),
-    )
+    .cursor_pointer()
+    .hover((s) => s.bg(t.hoverBg).text_color(t.cyan))
+    .on_click((_, cx) => {
+      cx.stop_propagation();
+      handlers.onZoomSystem(sys.id, cx);
+    })
     .child(div().flex_1().min_w(0).truncate().child(sys.name))
-    .when(sys.attentionCount > 0 && connected, (el) =>
+    .when(sys.attentionCount > 0, (el) =>
       el.child(div().text_color(t.blocked).child(`! ${sys.attentionCount}`)),
     )
     .child(div().text_color(t.textMuted).child(String(sys.planetIds.length)));
@@ -338,8 +333,9 @@ function renderRemoteHelpersCard(
 }
 
 function renderSystemSummaryCard(props: UniverseCanvasProps, sys: System): NativeElement {
-  const { selection, handlers, t, scan, index } = props;
+  const { selection, handlers, t, scan, index, snapshot } = props;
   const selected = selection.kind === 'system' && selection.systemId === sys.id;
+  const systemAttentionLastKnown = isSystemAttentionLastKnown(sys, snapshot.attentionQueue, index);
   const zoom = (cx: Context) => handlers.onZoomSystem(sys.id, cx);
   const peers = index.peersBySystem.get(sys.id) ?? [];
   const selectedBodyId = selection.kind === 'body' ? selection.bodyId : null;
@@ -438,7 +434,9 @@ function renderSystemSummaryCard(props: UniverseCanvasProps, sys: System): Nativ
         .w_full()
         .border_t(1)
         .border_color(t.hairline)
-        .child(sys.attentionCount ? requestMark(t, sys.attentionCount) : div())
+        .child(
+          sys.attentionCount ? requestMark(t, sys.attentionCount, systemAttentionLastKnown) : div(),
+        )
         .child(drillButton(t, `zoom-${sys.id}`, 'Open system', zoom)),
     );
 }
