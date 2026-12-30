@@ -183,7 +183,7 @@ export function renderSystemScale(props: UniverseCanvasProps): NativeElement {
       // Prefer reported directories when cross-system links are unavailable.
       .child(hairlineH(t))
       .child(
-        snapshot.mode === 'live' &&
+        props.preferDirectoriesWhenEmpty &&
           !sysExchanges.length &&
           !assignedPeers.length &&
           !sysWorkstations.length

@@ -91,4 +91,21 @@ describe('Spaces Plus architecture boundaries', () => {
     }
     expect(consoleOffenders).toEqual([]);
   });
+
+  test('no file under ui/ reads snapshot.mode or a demo flag (Amendment 2 Rule 3)', () => {
+    const modeCheck = /\b(?:snapshot\.mode\b|isDemo\b|demoMode\b)/;
+    const offenders: string[] = [];
+    for (const file of files) {
+      const rel = relative(MOD_ROOT, file);
+      if (!rel.startsWith('ui/')) continue;
+      const lines = readFileSync(file, 'utf8').split('\n');
+      for (let i = 0; i < lines.length; i += 1) {
+        const line = lines[i] ?? '';
+        if (modeCheck.test(line)) {
+          offenders.push(`${rel}:${i + 1}`);
+        }
+      }
+    }
+    expect(offenders).toEqual([]);
+  });
 });

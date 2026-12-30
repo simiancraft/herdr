@@ -37,6 +37,7 @@ export interface UniverseCanvasProps {
   planetId: string | null;
   selection: SelectionTarget;
   reducedMotion: boolean;
+  preferDirectoriesWhenEmpty: boolean;
   nowMs: number;
   handlers: UniverseViewHandlers;
 }

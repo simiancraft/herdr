@@ -16,6 +16,7 @@ import { ART } from './model/assets.ts';
 import { buildDemoSnapshot } from './model/demo.ts';
 import { findLaneAnchorIndex } from './model/factory.ts';
 import { buildLiveSnapshot } from './model/live.ts';
+import { attentionAssistAction, bodyActions, shellModePresentation } from './model/mode.ts';
 import type { NavAction, NavState } from './model/nav.ts';
 import {
   cameraFields,
@@ -403,6 +404,10 @@ export default class SpacesPlus extends View {
     const expandedSet: ReadonlySet<string> = new Set(this.nav.expandedLists);
 
     const isReplay = this.nav.replayEventId !== null;
+    const modePresentation = shellModePresentation(snapshot.mode);
+    const bodyActionsFor = (body: Body) => bodyActions(body, snapshot.mode, isReplay);
+    const attentionAssistFor = (bodyPresent: boolean) =>
+      attentionAssistAction(bodyPresent, snapshot.mode, isReplay);
     const inspectorOpen = this.nav.selection.kind !== 'none';
     const budget = computeCanvasBudget(this.viewportWidth, this.viewportHeight, inspectorOpen);
     const { narrowWindow, canvasWidth, canvasHeight } = budget;
@@ -425,6 +430,7 @@ export default class SpacesPlus extends View {
       inspectorOpen,
       replayEventId: this.nav.replayEventId,
       reducedMotion: this.nav.reducedMotion,
+      modePresentation,
       nowMs: this.nowMs,
       handlers: this.shellHandlers,
     };
@@ -450,6 +456,7 @@ export default class SpacesPlus extends View {
             planetId: cam.planetId,
             selection: this.nav.selection,
             reducedMotion: this.nav.reducedMotion,
+            preferDirectoriesWhenEmpty: modePresentation.preferDirectoriesWhenEmpty,
             nowMs: this.nowMs,
             handlers: this.universeHandlers,
           })
@@ -491,7 +498,8 @@ export default class SpacesPlus extends View {
             snapshot,
             index,
             selection: this.nav.selection,
-            isReplay,
+            bodyActionsFor,
+            attentionAssistFor,
             isZoomed: isZoomedPlanet,
             nowMs: this.nowMs,
             canvasHeight,

@@ -9,6 +9,7 @@ import {
   formatRoleHeading,
   formatSoftwareLine,
 } from '../model/format.ts';
+import type { ShellModePresentation } from '../model/mode.ts';
 import type { SnapshotIndex } from '../model/select.ts';
 import { activeFactory } from '../model/select.ts';
 import type {
@@ -62,6 +63,7 @@ export interface ShellProps {
   inspectorOpen: boolean;
   replayEventId: string | null;
   reducedMotion: boolean;
+  modePresentation: ShellModePresentation;
   nowMs: number;
   handlers: ShellHandlers;
 }
@@ -119,13 +121,10 @@ export function renderTopBar(props: ShellProps): NativeElement {
   const planet = planetId !== null ? (index.bodyById.get(planetId) ?? null) : null;
   const needsCount = snapshot.attentionQueue.length;
   const decisionCount = snapshot.factories.reduce((sum, f) => sum + f.decisionCount, 0);
-  const visibleScans =
-    snapshot.mode === 'live'
-      ? SCAN_MODES.filter((s) => s.id === 'activity' || s.id === 'attention')
-      : SCAN_MODES;
+  const visibleScans = SCAN_MODES.filter((s) => props.modePresentation.allowedScanIds.has(s.id));
   const activeScan = visibleScans.find((s) => s.id === scan) ?? visibleScans[0];
 
-  const cycleScans = snapshot.mode === 'demo' && props.narrowWindow;
+  const cycleScans = props.modePresentation.cycleScansOnNarrow && props.narrowWindow;
   const nextScan =
     visibleScans[(visibleScans.findIndex((s) => s.id === scan) + 1) % visibleScans.length];
   const viewTitle = viewTitleFor(tab, scale);
@@ -322,21 +321,21 @@ export function renderTopBar(props: ShellProps): NativeElement {
               .h(28)
               .items_center()
               .justify_center()
-              .bg(snapshot.mode === 'demo' ? t.cyanFill : t.panelBg)
+              .bg(props.modePresentation.modeToggleActive ? t.cyanFill : t.panelBg)
               .border(1)
-              .border_color(snapshot.mode === 'demo' ? t.cyan : t.hairline)
+              .border_color(props.modePresentation.modeToggleActive ? t.cyan : t.hairline)
               .text_size(11.5)
               .font_semibold()
-              .text_color(snapshot.mode === 'demo' ? t.cyan : t.textMuted)
+              .text_color(props.modePresentation.modeToggleActive ? t.cyan : t.textMuted)
               .cursor_pointer()
               .tooltip('Switch between live Herdr data and private-free synthetic demo')
               .hover((s) =>
-                snapshot.mode === 'demo'
+                props.modePresentation.modeToggleActive
                   ? s.bg(t.cyanFill)
                   : s.bg(t.hoverBg).border_color(t.borderStrong).text_color(t.text),
               )
               .on_click((_e, cx) => handlers.onToggleDemo(cx))
-              .child(snapshot.mode === 'demo' ? 'DEMO' : 'LIVE'),
+              .child(props.modePresentation.modeBadgeLabel),
           )
           .when(props.isOverlay, (el) =>
             el.child(
@@ -724,7 +723,7 @@ function renderFactoryRailCard(
 
 /** Bottom observation & event strip kept in one stable place across every view. */
 export function renderBottomBar(props: ShellProps): NativeElement {
-  const { t, snapshot, index, replayEventId, reducedMotion, nowMs, handlers } = props;
+  const { t, index, replayEventId, reducedMotion, nowMs, handlers } = props;
   const replayEvent: TimelineEvent | null =
     replayEventId !== null ? (index.eventById.get(replayEventId) ?? null) : null;
   const isInspectingEvent = replayEvent !== null;
@@ -769,9 +768,7 @@ export function renderBottomBar(props: ShellProps): NativeElement {
               .child(
                 isInspectingEvent
                   ? `INSPECTING EVENT · ${formatClock(replayEvent.atMs)}`
-                  : snapshot.mode === 'demo'
-                    ? 'DEMO'
-                    : 'LIVE',
+                  : props.modePresentation.modeBadgeLabel,
               ),
           )
           .when(isInspectingEvent, (el) =>
@@ -792,7 +789,7 @@ export function renderBottomBar(props: ShellProps): NativeElement {
                 .hover((s) => s.bg(t.hoverBg).border_color(t.text))
                 .on_click((_e, cx) => handlers.onReturnToLive(cx))
                 .child(svg(ICONS.live).size(14).flex_none().text_color(t.working))
-                .child(snapshot.mode === 'demo' ? 'Back to demo' : 'Back to live'),
+                .child(props.modePresentation.returnFromEventLabel),
             ),
           ),
       )
