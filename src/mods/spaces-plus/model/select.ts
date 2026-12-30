@@ -111,6 +111,7 @@ const STATUS_PRIORITY: Record<AgentStatus, number> = {
   done: 2,
   working: 3,
   idle: 4,
+  unknown: 5,
 };
 
 /** Single-pass counter shared by live and demo builders. */

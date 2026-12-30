@@ -970,20 +970,32 @@ describe('buildLiveSnapshot', () => {
     expect(p4?.tabId).toBe('tb-2');
   });
 
-  test('parseRawTerminal returns status null for unrecognized or absent status and state unknown when state is missing; none produce live bodies', () => {
+  test('S4: unrecognized status words map to status unknown and stay on the map with helpers attached; absent status or missing state produce no body', () => {
     const unrecognizedWord = parseRawTerminal({
       address: 't-paused',
       state: 'live',
       status: 'paused',
+      labels: { 'herdr.space': 'sp-1' },
     });
     const unrecognizedObj = parseRawTerminal({
       address: 't-paused-obj',
       state: 'live',
-      status: { state: 'paused' },
+      status: { state: 'queued' },
+    });
+    const helperOfUnknown = parseRawTerminal({
+      address: 't-helper',
+      state: 'live',
+      parent: 't-paused',
+      status: 'working',
     });
     const missingStatus = parseRawTerminal({
       address: 't-nostatus',
       state: 'live',
+    });
+    const blankStatus = parseRawTerminal({
+      address: 't-blankstatus',
+      state: 'live',
+      status: '   ',
     });
     const missingState = parseRawTerminal({
       address: 't-nostate',
@@ -991,18 +1003,21 @@ describe('buildLiveSnapshot', () => {
       report: { app: 'codex', state: 'working' },
     });
 
-    expect(unrecognizedWord).not.toBeNull();
-    expect(unrecognizedWord?.status).toBeNull();
-    expect(unrecognizedObj).not.toBeNull();
-    expect(unrecognizedObj?.status).toBeNull();
-    expect(missingStatus).not.toBeNull();
+    expect(unrecognizedWord?.status).toBe('unknown');
+    expect(unrecognizedObj?.status).toBe('unknown');
+    expect(helperOfUnknown?.status).toBe('working');
     expect(missingStatus?.status).toBeNull();
-    expect(missingState).not.toBeNull();
+    expect(blankStatus?.status).toBeNull();
     expect(missingState?.state).toBe('unknown');
 
-    const terminals = [unrecognizedWord, unrecognizedObj, missingStatus, missingState].filter(
-      (item): item is RawTerminal => item !== null,
-    );
+    const terminals = [
+      unrecognizedWord,
+      unrecognizedObj,
+      helperOfUnknown,
+      missingStatus,
+      blankStatus,
+      missingState,
+    ].filter((item): item is RawTerminal => item !== null);
     const snap = buildLiveSnapshot(
       makeInput({
         machines: [{ name: null, layout: 'ready' }],
@@ -1012,7 +1027,22 @@ describe('buildLiveSnapshot', () => {
       NOW,
     );
 
-    expect(snap.bodies).toEqual([]);
+    expect(snap.bodies.map((b) => [b.address, b.status, b.role]).sort()).toEqual([
+      ['t-helper', 'working', 'moon'],
+      ['t-paused', 'unknown', 'planet'],
+      ['t-paused-obj', 'unknown', 'planet'],
+    ]);
+
+    const pausedPlanet = snap.bodies.find((b) => b.address === 't-paused');
+    const helperMoon = snap.bodies.find((b) => b.address === 't-helper');
+    expect(pausedPlanet?.systemId).toBe('sys:sp-1');
+    expect(pausedPlanet?.moonIds).toEqual(['planet:t-helper']);
+    expect(helperMoon?.parentId).toBe('planet:t-paused');
+    expect(helperMoon?.systemId).toBe('sys:sp-1');
+    // Unknown-status body is counted in totalAgents but never in workingCount or attentionCount
+    expect(snap.machines[0]?.totalAgents).toBe(3);
+    expect(snap.machines[0]?.workingCount).toBe(1);
+    expect(snap.machines[0]?.attentionCount).toBe(0);
   });
 
   test('machine and system workingCount count working bodies only, excluding idle, done, blocked, and error', () => {

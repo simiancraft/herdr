@@ -29,6 +29,7 @@ function toneColor(t: UiTokens, tone: EventBadgeTone): Color {
     case 'done':
     case 'idle':
     case 'error':
+    case 'unknown':
       return STATUS_META[tone].color(t);
     case 'attention':
     case 'completion':
@@ -36,8 +37,6 @@ function toneColor(t: UiTokens, tone: EventBadgeTone): Color {
     case 'transition':
     case 'gap':
       return EVENT_KIND_META[tone].color(t);
-    case 'unknown':
-      return t.textDim;
   }
 }
 

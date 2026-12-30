@@ -44,17 +44,26 @@ function readFiniteNumber(record: Record<string, unknown>, key: string): number 
   return typeof value === 'number' && Number.isFinite(value) ? value : null;
 }
 
+/**
+ * Parses a reported status word into `AgentStatus`, or `null` when no status word was reported.
+ * Any unrecognized non-empty string word maps to `'unknown'` so live agents reporting a
+ * status word this build does not recognize remain on the map with their helpers attached.
+ */
 export function parseAgentStatus(value: unknown): AgentStatus | null {
+  if (typeof value !== 'string') return null;
+  const trimmed = value.trim();
+  if (trimmed.length === 0) return null;
   if (
-    value === 'working' ||
-    value === 'blocked' ||
-    value === 'done' ||
-    value === 'idle' ||
-    value === 'error'
+    trimmed === 'working' ||
+    trimmed === 'blocked' ||
+    trimmed === 'done' ||
+    trimmed === 'idle' ||
+    trimmed === 'error' ||
+    trimmed === 'unknown'
   ) {
-    return value;
+    return trimmed;
   }
-  return null;
+  return 'unknown';
 }
 
 function parseBlockedKind(value: unknown): BlockedKind | null {

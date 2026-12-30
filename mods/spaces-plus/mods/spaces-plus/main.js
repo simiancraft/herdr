@@ -1025,10 +1025,13 @@ function readFiniteNumber(record, key) {
   return typeof value === "number" && Number.isFinite(value) ? value : null;
 }
 function parseAgentStatus(value) {
-  if (value === "working" || value === "blocked" || value === "done" || value === "idle" || value === "error") {
-    return value;
+  if (typeof value !== "string") return null;
+  const trimmed = value.trim();
+  if (trimmed.length === 0) return null;
+  if (trimmed === "working" || trimmed === "blocked" || trimmed === "done" || trimmed === "idle" || trimmed === "error" || trimmed === "unknown") {
+    return trimmed;
   }
-  return null;
+  return "unknown";
 }
 function parseBlockedKind(value) {
   if (value === "permission" || value === "question" || value === "auth") {
@@ -3997,7 +4000,8 @@ var STATUS_PRIORITY = {
   error: 1,
   done: 2,
   working: 3,
-  idle: 4
+  idle: 4,
+  unknown: 5
 };
 function summarizeBodies(bodies) {
   let working = 0;
@@ -6015,7 +6019,8 @@ var AGENT_STATUS_LABELS = {
   idle: "Idle",
   done: "Finished",
   blocked: "Needs you",
-  error: "Error"
+  error: "Error",
+  unknown: "Unknown"
 };
 var EVENT_KIND_LABELS = {
   attention: "NEEDS YOU",
@@ -6892,6 +6897,12 @@ var STATUS_META = {
     label: "Error",
     color: (t) => t.error,
     fill: (t) => t.errorFill
+  },
+  unknown: {
+    glyph: "?",
+    label: "Unknown",
+    color: (t) => t.textDim,
+    fill: (t) => t.cardBg
   }
 };
 var ISSUE_GLYPH_META = {
@@ -7197,6 +7208,7 @@ function toneColor(t, tone) {
     case "done":
     case "idle":
     case "error":
+    case "unknown":
       return STATUS_META[tone].color(t);
     case "attention":
     case "completion":
@@ -7204,8 +7216,6 @@ function toneColor(t, tone) {
     case "transition":
     case "gap":
       return EVENT_KIND_META[tone].color(t);
-    case "unknown":
-      return t.textDim;
   }
 }
 function renderEventRow(t, ev, index, selection, nowMs, presentation) {
