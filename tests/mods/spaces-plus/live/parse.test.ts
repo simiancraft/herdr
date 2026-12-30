@@ -76,7 +76,7 @@ function makeInput(overrides: Partial<LiveInput> = {}): LiveInput {
 }
 
 describe('live record parsers and terminal pre-check', () => {
-  test('parseRawTerminal reads report.msg, report.kind, report.app, labels, parent, status_ms, foreground.cwd, and separate foreground.argv across both shapes', () => {
+  test('parseRawTerminal reads report.msg, report.kind, report.app, labels, parent, status_ms, foreground.cwd, and separate foreground.argv', () => {
     const fromModTerminals = parseRawTerminal({
       address: 't1',
       state: 'live',
@@ -95,10 +95,11 @@ describe('live record parsers and terminal pre-check', () => {
       foreground: { argv: ['claude', '--model', 'claude-opus-4'], cwd: '/work/demo' },
     });
 
-    const fromHcJsonBlocked = parseRawTerminal({
+    const fromModBlocked = parseRawTerminal({
       address: 't2',
       state: 'live',
-      status: {
+      status: 'blocked',
+      report: {
         app: 'codex',
         state: 'blocked',
         kind: 'permission',
@@ -140,7 +141,7 @@ describe('live record parsers and terminal pre-check', () => {
     expect(fromModTerminals?.argv).toEqual(['/bin/bash']);
     expect(fromModTerminals?.foregroundArgv).toEqual(['claude', '--model', 'claude-opus-4']);
 
-    expect(fromHcJsonBlocked).not.toBeNull();
+    expect(fromModBlocked).not.toBeNull();
     expect(withoutMsg).not.toBeNull();
 
     expect(fromModBlockedChild).not.toBeNull();
@@ -149,7 +150,7 @@ describe('live record parsers and terminal pre-check', () => {
     expect(fromModBlockedChild?.parent).toBe('t1');
     expect(fromModBlockedChild?.spaceLabel).toBe('sp-1');
 
-    const terminals = [fromModTerminals, fromHcJsonBlocked, withoutMsg, fromModBlockedChild].filter(
+    const terminals = [fromModTerminals, fromModBlocked, withoutMsg, fromModBlockedChild].filter(
       (item): item is RawTerminal => item !== null,
     );
     const snap = buildLiveSnapshot(
@@ -358,9 +359,9 @@ describe('live record parsers and terminal pre-check', () => {
     });
   });
 
-  test('E3 T3: parseRawTerminal pins template, status/app precedence chains, blank cwd, and non-string argv filtering; parseRawAgent pins strict boolean pinned/focused and finite since', () => {
-    // 1. parseRawTerminal template, status precedence (status string > statusObj.state > report.state),
-    // and app precedence (report.app > statusObj.app > entry.agent > entry.app)
+  test('E3 T3 & H1: parseRawTerminal pins template, status/app precedence chains (plain status > report.state; report.app > entry.agent > entry.app), rejects non-string status values, blank cwd, and non-string argv; parseRawAgent pins strict boolean pinned/focused and finite since', () => {
+    // 1. parseRawTerminal template, status precedence (plain status string > report.state),
+    // and app precedence (report.app > entry.agent > entry.app)
     const tAll = parseRawTerminal({
       address: 't1',
       state: 'live',
@@ -374,36 +375,57 @@ describe('live record parsers and terminal pre-check', () => {
       argv: ['sh', undefined, 99, '-c'],
     });
     expect(tAll?.template).toBe('architect');
-    expect(tAll?.status).toBe('working'); // status string beats report.state
+    expect(tAll?.status).toBe('working'); // plain status string beats report.state
     expect(tAll?.app).toBe('report-app'); // report.app beats entry.agent and entry.app
     expect(tAll?.cwd).toBeNull(); // blank cwd -> null
     expect(tAll?.foregroundCwd).toBeNull(); // blank foreground.cwd -> null
     expect(tAll?.argv).toEqual(['sh', '-c']); // non-string argv items dropped
     expect(tAll?.foregroundArgv).toEqual(['claude', '--model', 'opus']);
 
-    // status object state beats report.state; report.app beats statusObj.app
-    const tStatusObj = parseRawTerminal({
+    // H1: non-string, non-null status (object, number, boolean, array) is NOT a status (parsed as missing)
+    const nonStringStatusObj = parseRawTerminal({
       address: 't2',
       state: 'live',
-      status: { state: 'done', app: 'status-obj-app' },
+      status: {
+        state: 'done',
+        app: 'ignored-obj-app',
+        msg: 'ignored-msg',
+        message: 'ignored-message',
+        kind: 'permission',
+        title: 'ignored-title',
+        status_ms: NOW - 1_000,
+      },
+    });
+    expect(nonStringStatusObj?.status).toBeNull();
+    expect(nonStringStatusObj?.app).toBeNull();
+    expect(nonStringStatusObj?.statusMessage).toBeNull();
+    expect(nonStringStatusObj?.blockedKind).toBeNull();
+    expect(nonStringStatusObj?.title).toBeNull();
+    expect(nonStringStatusObj?.statusMs).toBeNull();
+
+    // Non-string status values (number, boolean, array) also parse as status: null, producing no body
+    for (const badStatus of [42, true, ['working'], { state: 'working' }]) {
+      const parsed = parseRawTerminal({
+        address: 't-nonstring',
+        state: 'live',
+        status: badStatus,
+      });
+      expect(parsed?.status).toBeNull();
+    }
+
+    // When status is an ignored object but report is present, report.state and report.app win
+    const objStatusWithReport = parseRawTerminal({
+      address: 't3',
+      state: 'live',
+      status: { state: 'done', app: 'ignored-obj-app' },
       report: { state: 'blocked', app: 'report-app' },
       agent: 'entry-agent',
       app: 'entry-app',
     });
-    expect(tStatusObj?.status).toBe('done');
-    expect(tStatusObj?.app).toBe('report-app');
+    expect(objStatusWithReport?.status).toBe('blocked');
+    expect(objStatusWithReport?.app).toBe('report-app');
 
-    // statusObj.app beats entry.agent and entry.app when report.app is absent
-    const tStatusObjApp = parseRawTerminal({
-      address: 't3',
-      state: 'live',
-      status: { state: 'working', app: 'status-obj-app' },
-      agent: 'entry-agent',
-      app: 'entry-app',
-    });
-    expect(tStatusObjApp?.app).toBe('status-obj-app');
-
-    // entry.agent beats entry.app when report.app and statusObj.app are absent
+    // entry.agent beats entry.app when report.app is absent (and ignored status object does not supply app)
     const tEntryAgent = parseRawTerminal({
       address: 't4',
       state: 'live',
@@ -413,7 +435,7 @@ describe('live record parsers and terminal pre-check', () => {
     });
     expect(tEntryAgent?.app).toBe('entry-agent');
 
-    // entry.app used when report.app, statusObj.app, and entry.agent are absent
+    // entry.app used when report.app and entry.agent are absent
     const tEntryApp = parseRawTerminal({
       address: 't5',
       state: 'live',
@@ -443,22 +465,17 @@ describe('live record parsers and terminal pre-check', () => {
   });
 
   test('G4b: parseRawTerminal reads status time from top-level status_ms only, ignores the seven removed keys, and rejects non-finite or non-number values', () => {
-    // All seven removed places carry finite numbers, top-level status_ms absent -> statusMs is null
+    // Removed time keys carry finite numbers, top-level status_ms absent -> statusMs is null
     const allRemoved = parseRawTerminal({
       address: 't-removed',
       state: 'live',
+      status: 'working',
       since_ms: NOW - 1_000,
       report: {
         state: 'working',
         status_ms: NOW - 2_000,
         since_ms: NOW - 3_000,
         since: NOW - 4_000,
-      },
-      status: {
-        state: 'working',
-        status_ms: NOW - 5_000,
-        since_ms: NOW - 6_000,
-        since: NOW - 7_000,
       },
     });
     expect(allRemoved).not.toBeNull();

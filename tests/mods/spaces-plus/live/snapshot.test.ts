@@ -816,10 +816,10 @@ describe('buildLiveSnapshot', () => {
       status: 'paused',
       labels: { 'herdr.space': 'sp-1' },
     });
-    const unrecognizedObj = parseRawTerminal({
-      address: 't-paused-obj',
+    const unrecognizedReport = parseRawTerminal({
+      address: 't-paused-report',
       state: 'live',
-      status: { state: 'queued' },
+      report: { state: 'queued' },
     });
     const helperOfUnknown = parseRawTerminal({
       address: 't-helper',
@@ -843,7 +843,7 @@ describe('buildLiveSnapshot', () => {
     });
 
     expect(unrecognizedWord?.status).toBe('unknown');
-    expect(unrecognizedObj?.status).toBe('unknown');
+    expect(unrecognizedReport?.status).toBe('unknown');
     expect(helperOfUnknown?.status).toBe('working');
     expect(missingStatus?.status).toBeNull();
     expect(blankStatus?.status).toBeNull();
@@ -851,7 +851,7 @@ describe('buildLiveSnapshot', () => {
 
     const terminals = [
       unrecognizedWord,
-      unrecognizedObj,
+      unrecognizedReport,
       helperOfUnknown,
       missingStatus,
       blankStatus,
@@ -869,7 +869,7 @@ describe('buildLiveSnapshot', () => {
     expect(snap.bodies.map((b) => [b.address, b.status, b.role]).sort()).toEqual([
       ['t-helper', 'working', 'moon'],
       ['t-paused', 'unknown', 'planet'],
-      ['t-paused-obj', 'unknown', 'planet'],
+      ['t-paused-report', 'unknown', 'planet'],
     ]);
 
     const pausedPlanet = snap.bodies.find((b) => b.address === 't-paused');
