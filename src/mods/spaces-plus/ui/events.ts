@@ -1,0 +1,158 @@
+import { h_flex, Scrollbar, v_flex, v_virtual_list } from 'gpui-base';
+import type { Context, NativeElement } from 'gpui-kit';
+import { div } from 'gpui-kit';
+import { formatAgeAgo, formatClock } from '../model/format.ts';
+import type { SnapshotIndex } from '../model/select.ts';
+import type { EventFilter, SelectionTarget, TimelineEvent } from '../model/types.ts';
+import { EVENT_FILTERS, EVENT_KIND_META } from './meta.ts';
+import { toggleChip } from './parts/button.ts';
+import { sectionEyebrow } from './parts/chrome.ts';
+import type { UiTokens } from './theme.ts';
+
+const EVENT_ROW_H = 74;
+
+interface EventsTabHandlers {
+  onSelectEvent: (eventId: string, cx: Context) => void;
+  onFilterEventKind: (kind: EventFilter, cx: Context) => void;
+}
+
+function renderEventRow(
+  t: UiTokens,
+  ev: TimelineEvent,
+  selection: SelectionTarget,
+  nowMs: number,
+): NativeElement {
+  const selected = selection.kind === 'event' && selection.eventId === ev.id;
+  const evMeta = EVENT_KIND_META[ev.kind];
+  const badgeColor = evMeta.color(t);
+  const ago = formatAgeAgo(ev.atMs, nowMs);
+  const timeText = ago !== null ? `${formatClock(ev.atMs)} · ${ago}` : formatClock(ev.atMs);
+
+  return v_flex()
+    .w_full()
+    .h(EVENT_ROW_H)
+    .flex_none()
+    .justify_center()
+    .px(14)
+    .gap(5)
+    .border_b(1)
+    .border_color(t.hairline)
+    .when(selected, (el) => el.bg(t.cyanFill).border_l(2).border_color(t.cyan))
+    .when(!selected, (el) => el.border_l(2).border_color(t.transparent))
+    .cursor_pointer()
+    .hover((s) => (selected ? s.bg(t.cyanFill) : s.bg(t.hoverBg)))
+    .child(
+      h_flex()
+        .w_full()
+        .items_center()
+        .justify_between()
+        .gap(12)
+        .child(
+          h_flex()
+            .items_center()
+            .gap(8)
+            .min_w(0)
+            .child(
+              div()
+                .flex_none()
+                .px(6)
+                .py(1)
+                .border(1)
+                .border_color(badgeColor)
+                .text_size(10.5)
+                .font_semibold()
+                .text_color(badgeColor)
+                .child(evMeta.label),
+            )
+            .child(
+              div()
+                .text_size(14)
+                .font_semibold()
+                .text_color(selected ? t.cyan : t.text)
+                .truncate()
+                .child(ev.title),
+            ),
+        )
+        .child(div().flex_none().text_size(12).text_color(t.textDim).child(timeText)),
+    )
+    .child(div().text_size(13).text_color(t.textMuted).truncate().child(ev.detail));
+}
+
+/** Virtualized Tasks and Events filtered strip: "What changed while I was away?" */
+export function renderEventsTab(
+  t: UiTokens,
+  index: SnapshotIndex,
+  selection: SelectionTarget,
+  filterKind: EventFilter,
+  nowMs: number,
+  handlers: EventsTabHandlers,
+  canvasHeight: number,
+): NativeElement {
+  const allEvents = index.eventsDesc;
+  const items = filterKind === 'all' ? allEvents : allEvents.filter((ev) => ev.kind === filterKind);
+  const listHeight = Math.max(200, canvasHeight - 144);
+
+  return v_flex()
+    .w_full()
+    .flex_1()
+    .min_h(0)
+    .px(24)
+    .py(20)
+    .gap(14)
+    .child(
+      sectionEyebrow(
+        t,
+        'Tasks & Events (What Changed While Away)',
+        `${items.length} of ${allEvents.length} observed`,
+      ),
+    )
+    .child(
+      h_flex()
+        .gap(6)
+        .flex_wrap()
+        .children(
+          EVENT_FILTERS.map((f) =>
+            toggleChip(t, {
+              id: `ev-filter-${f.id}`,
+              label: f.label,
+              active: filterKind === f.id,
+              onClick: (cx) => handlers.onFilterEventKind(f.id, cx),
+            }),
+          ),
+        ),
+    )
+    .child(
+      v_flex()
+        .w_full()
+        .bg(t.panelDenseBg)
+        .border(1)
+        .border_color(t.hairline)
+        .child(
+          items.length > 0
+            ? v_flex()
+                .relative()
+                .w_full()
+                .h(listHeight)
+                .child(
+                  v_virtual_list(
+                    'events-list',
+                    items.length,
+                    EVENT_ROW_H,
+                    (idx) => items[idx]?.id ?? String(idx),
+                    (range) =>
+                      items
+                        .slice(range.start, range.end)
+                        .map((ev) => renderEventRow(t, ev, selection, nowMs)),
+                  )
+                    .size_full()
+                    .on_item_click((eventId, cx) => handlers.onSelectEvent(eventId, cx)),
+                )
+                .child(Scrollbar.vertical('events-list').absolute().inset_0())
+            : div()
+                .p(18)
+                .text_size(13.5)
+                .text_color(t.textDim)
+                .child('No events matching this filter.'),
+        ),
+    );
+}
