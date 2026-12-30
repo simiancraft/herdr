@@ -112,9 +112,9 @@ describe('accordion primitive', () => {
     const toneCases: [string, string | undefined][] = [
       ['neutral', t.borderStrong],
       ['cyan', t.cyan],
-      ['decision', t.decision],
-      ['family', t.familyHighlight],
-      ['discrepancy', t.discrepancy],
+      ['amber', t.decision],
+      ['gold', t.familyHighlight],
+      ['violet', t.discrepancy],
     ];
     for (const [tone, expectedBorder] of toneCases) {
       const node = accordion(t, {

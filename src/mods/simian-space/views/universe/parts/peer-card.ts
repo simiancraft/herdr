@@ -1,7 +1,7 @@
 import { h_flex, v_flex } from 'gpui-base';
 import type { NativeElement } from 'gpui-kit';
 import { div } from 'gpui-kit';
-import { planetVisual } from '../../../marks/body.ts';
+import { planetVisual } from '../../../bodies/planet-visual.ts';
 import { contextMeter } from '../../../marks/context-meter.ts';
 import { statusBadge } from '../../../marks/status-badge.ts';
 import { formatPlanetCardTask, planetCardPresentation } from '../../../model/format/agent.ts';
@@ -9,7 +9,9 @@ import { formatAgeLabel, formatShortAge } from '../../../model/format/time.ts';
 import type { ScanEmphasisLevel } from '../../../model/select/scan.ts';
 import { scanEmphasis } from '../../../model/select/scan.ts';
 import type { Body, ScanMode } from '../../../model/types.ts';
-import { OPACITY, RULE, SPACE, TEXT_SIZE, type UiTokens } from '../../../ui/tokens.ts';
+import { button } from '../../../ui/button.ts';
+import { type CardTone, card } from '../../../ui/card.ts';
+import { OPACITY, SPACE, TEXT_SIZE, type UiTokens } from '../../../ui/tokens.ts';
 import type { UniverseViewHandlers } from '../types.ts';
 
 const PLATE_HEADER_COMPACT_H = 42;
@@ -51,13 +53,11 @@ export function renderPeerColumn(
   opts: PeerColumnOptions,
 ): NativeElement {
   const opacity = SCAN_EMPHASIS_OPACITY[scanEmphasis(opts.scan, planet, opts.hasWaiting)];
-  const borderColor = opts.selected
-    ? t.cyan
-    : opts.hasWaiting
-      ? t.blocked
-      : planet.status === 'error'
-        ? t.error
-        : t.transparent;
+  const tone: CardTone = opts.hasWaiting
+    ? 'warning'
+    : planet.status === 'error'
+      ? 'danger'
+      : 'transparent';
 
   const cardText = planetCardPresentation(planet);
   const blockedSuffix =
@@ -68,24 +68,21 @@ export function renderPeerColumn(
         : formatAgeLabel(planet.sinceMs, opts.nowMs, planet.sinceSource)
       : null;
 
-  return v_flex()
-    .id(`peer-col-${planet.id}`)
-    .w(opts.cardWidth)
-    .bg(opts.selected ? t.scrimPlanetSelected : t.scrimSoft)
-    .border(RULE.hairline)
-    .border_color(borderColor)
-    .p(opts.compactCard ? SPACE.s10 : SPACE.s12)
-    .gap(opts.compactCard ? SPACE.s7 : SPACE.s10)
-    .items_center()
-    .cursor_pointer()
-    .opacity(opacity)
-    .hover((s) => s.border_color(t.cyan).bg(t.panelDenseBg))
-    .on_click((e, cx) => {
-      opts.handlers.onClickPlanet(planet.id, e.click_count, cx);
-    })
-    .child(renderPeerHeading(t, planet, cardText.heading, cardText.subtitle, opts.compactCard))
-    .child(renderPeerMetricsPlate(t, planet, cardText.modelLine, opts))
-    .child(
+  return card(t, {
+    id: `peer-col-${planet.id}`,
+    surface: 'soft',
+    tone,
+    width: opts.cardWidth,
+    fullWidth: false,
+    align: 'center',
+    padding: opts.compactCard ? 'compact' : 'md',
+    gap: opts.compactCard ? 'snug' : 'md',
+    selected: opts.selected,
+    opacity,
+    onClick: (cx, e) => opts.handlers.onClickPlanet(planet.id, e.click_count, cx),
+    itemZones: [
+      renderPeerHeading(t, planet, cardText.heading, cardText.subtitle, opts.compactCard),
+      renderPeerMetricsPlate(t, planet, cardText.modelLine, opts),
       planetVisual(t, planet, {
         scale: 'card',
         frameSize: opts.frameSize,
@@ -101,9 +98,10 @@ export function renderPeerColumn(
         selectedMoonId: opts.selectedMoonId,
         onSelectMoon: (moonId, cx) => opts.handlers.onSelectPlanet(moonId, cx),
       }),
-    )
-    .child(renderPeerTaskPreview(t, planet))
-    .child(renderPeerFooter(t, planet, blockedSuffix, opts.hostUnavailable, opts.handlers));
+      renderPeerTaskPreview(t, planet),
+      renderPeerFooter(t, planet, blockedSuffix, opts.hostUnavailable, opts.handlers),
+    ],
+  });
 }
 
 function renderPeerHeading(
@@ -235,19 +233,13 @@ function renderPeerFooter(
       }),
     )
     .child(
-      div()
-        .id(`zoom-planet-${planet.id}`)
-        .px(SPACE.s6)
-        .py(SPACE.s2)
-        .border(RULE.hairline)
-        .border_color(t.borderStrong)
-        .text_size(TEXT_SIZE.caption)
-        .text_color(t.cyanMuted)
-        .hover((s) => s.border_color(t.cyan).bg(t.cyanFill))
-        .on_click((_e, cx) => {
-          cx.stop_propagation();
-          handlers.onZoomPlanet(planet.id, cx);
-        })
-        .child('Zoom'),
+      button(t, {
+        variant: 'chip',
+        id: `zoom-planet-${planet.id}`,
+        label: 'Zoom',
+        tone: 'ghost',
+        size: 'xs',
+        onClick: (cx) => handlers.onZoomPlanet(planet.id, cx),
+      }),
     );
 }

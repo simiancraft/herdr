@@ -5,7 +5,7 @@ Design record · Live and Demo
 
 **Come back after twenty minutes away. Where is work moving, and who needs you?** The first screen should answer both questions at a glance. One selection should put the request within reach.
 
-Start with two views of the same work. **Universe** shows agents and their relationships. **Factories** follows cards through a production process. Demo links assignments to agents. A live board can stand on its own, even when no agent is running.
+Start with two primary views of the same work. **Universe** shows agents and their relationships. **Factories** follows cards through a production process. **Agents** and **Events** provide flat lists across the fleet, and **Debug** previews procedurally generated celestial bodies and frame timings. Demo links assignments to agents. A live board can stand on its own, even when no agent is running.
 
 All workspace and issue examples are fictional. The factory view uses the public [Simiancraft burndown skill](https://github.com/simiancraft/simiancraft-skills/tree/HEAD/skills/burn-down-github-issues).
 
@@ -108,7 +108,7 @@ Use square corners and hairline rules. Reserve circles for controls, progress, a
 
 Use the status label to distinguish an error from a request. Switch motion off for a static view. At a fixed width, shorten the breadcrumb before moving the scan controls. Reserve the Decisions slot while the board loads. Without a board the slot stays empty and takes no clicks.
 
-With the map focused outside a text field, use **1–4** for Universe, Factories, Agents, and Events, **M** for motion, and `[` and `]` to step between peers. Use the pointer to select cards and controls. Tab does not yet traverse the whole map.
+With the map focused outside a text field, use **1 to 5** for Universe, Factories, Agents, Events, and Debug, **M** for motion, and `[` and `]` to step between peers. Use the pointer to select cards and controls. Tab does not yet traverse the whole map.
 
 ### Color and shape
 

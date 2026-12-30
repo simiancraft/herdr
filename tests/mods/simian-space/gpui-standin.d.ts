@@ -42,6 +42,7 @@ declare module 'gpui-kit' {
     flex(): this;
     flex_col(): this;
     flex_1(): this;
+    flex_grow(value: number): this;
     flex_none(): this;
     flex_wrap(): this;
     items_start(): this;
@@ -51,6 +52,7 @@ declare module 'gpui-kit' {
     justify_between(): this;
     justify_center(): this;
     gap(px: number): this;
+    mt(px: number): this;
     p(px: number): this;
     px(px: number): this;
     py(px: number): this;

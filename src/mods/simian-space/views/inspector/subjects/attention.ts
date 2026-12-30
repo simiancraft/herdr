@@ -1,7 +1,7 @@
 import { h_flex } from 'gpui-base';
 import type { NativeElement } from 'gpui-kit';
 import { div } from 'gpui-kit';
-import { blockedKindBadge } from '../../../marks/request-kind-badge.ts';
+import { requestKindBadge } from '../../../marks/request-kind-badge.ts';
 import { actionTooltip } from '../../../model/actions.ts';
 import { ICONS } from '../../../model/assets.ts';
 import { bodyLabel, describeBodyLocation } from '../../../model/format/agent.ts';
@@ -15,10 +15,11 @@ import type { AttentionItem } from '../../../model/types.ts';
 import { button } from '../../../ui/button.ts';
 import { card } from '../../../ui/card.ts';
 import { disclosureToggle } from '../../../ui/disclosure.ts';
+import { emptyState } from '../../../ui/empty.ts';
 import { tailLine } from '../../../ui/text.ts';
 import { SPACE, TEXT_SIZE } from '../../../ui/tokens.ts';
-import type { InspectorProps } from '../layout.ts';
-import { inspectorFrame } from '../layout.ts';
+import { inspectorFrame } from '../parts/inspector-header.ts';
+import type { InspectorProps } from '../types.ts';
 
 export function renderAttentionInspector(
   props: InspectorProps,
@@ -39,11 +40,12 @@ export function renderAttentionInspector(
     ...(visibleItems.length > 0
       ? visibleItems.map((item) => renderAttentionCard(props, item))
       : [
-          div()
-            .py(SPACE.s14)
-            .text_size(TEXT_SIZE.leadLg)
-            .text_color(t.working)
-            .child('All quiet. No agents are waiting on you right now.'),
+          emptyState(t, {
+            variant: 'inline',
+            tone: 'success',
+            size: 'md',
+            description: 'All quiet. No agents are waiting on you right now.',
+          }).py(SPACE.s14),
         ]),
     ...renderAttentionPagination(props, items.length, hiddenCount, showAllAttention),
   ];
@@ -104,7 +106,7 @@ function renderAttentionCard(props: InspectorProps, item: AttentionItem): Native
   return card(t, {
     id: `needs-item-${item.id}`,
     surface: 'card',
-    tone: 'blocked',
+    tone: 'warning',
     accentBar: true,
     padding: 'inset',
     gap: 'snug',
@@ -134,7 +136,7 @@ function renderAttentionCardHeader(props: InspectorProps, item: AttentionItem): 
         )
         .when(item.blockedKind !== null, (badgeEl) =>
           item.blockedKind !== null
-            ? badgeEl.child(blockedKindBadge(t, item.blockedKind))
+            ? badgeEl.child(requestKindBadge(t, item.blockedKind))
             : badgeEl,
         ),
     )

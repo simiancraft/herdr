@@ -23,18 +23,18 @@ const { contextMeter } = await importMod<{
   ) => RecordedNode;
 }>('marks/context-meter.ts');
 
-const ALL_TONES = ['working', 'cyan', 'full', 'muted', 'done', 'blocked'] as const;
+const ALL_TONES = ['success', 'cyan', 'full', 'muted', 'info', 'warning'] as const;
 
 describe('ui/progress primitive', () => {
   test('renders exact segment count and filled segments across tones', () => {
     const t = uiTokens();
     const expectedToneColor: Record<(typeof ALL_TONES)[number], string | undefined> = {
-      working: t.working,
+      success: t.working,
       cyan: t.cyan,
       full: t.contextFull,
       muted: t.textDim,
-      done: t.done,
-      blocked: t.blocked,
+      info: t.done,
+      warning: t.blocked,
     };
 
     for (const tone of ALL_TONES) {
@@ -98,7 +98,7 @@ describe('ui/progress primitive', () => {
 
   test('clamps out-of-range filled and segments safely', () => {
     const t = uiTokens();
-    const clamped = segmentedProgress(t, { segments: 0, filled: 99, tone: 'working' });
+    const clamped = segmentedProgress(t, { segments: 0, filled: 99, tone: 'success' });
     expect(clamped.childNodes[0]?.childNodes.length).toBe(1);
     expect(lastCallArg(clamped.childNodes[0]?.childNodes[0] as RecordedNode, 'bg')).toBe(t.working);
   });
@@ -108,7 +108,7 @@ describe('ui/progress primitive', () => {
     const next = segmentedProgress(t, {
       segments: 10,
       filled: 5,
-      tone: 'working',
+      tone: 'success',
       size: 'md',
       label: 'CTX',
       valueLabel: '100k / 200k',

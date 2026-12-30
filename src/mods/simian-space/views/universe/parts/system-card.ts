@@ -15,6 +15,7 @@ import { hasWaitingInSubtree } from '../../../model/select/subtree.ts';
 import type { Body, System } from '../../../model/types.ts';
 import { card } from '../../../ui/card.ts';
 import { labelValue } from '../../../ui/label-value.ts';
+import { panel } from '../../../ui/panel.ts';
 import { tailLine } from '../../../ui/text.ts';
 import {
   CONTROL,
@@ -59,31 +60,25 @@ export function renderSystemSummaryCard(props: UniverseCanvasProps, sys: System)
     index,
   );
 
-  return v_flex()
-    .id(`system-card-${sys.id}`)
-    .w(SYSTEM_CARD_W)
-    .flex_none()
-    .p(SPACE.s10)
-    .gap(SPACE.s6)
-    .border(RULE.hairline)
-    .border_color(selected ? t.cyan : t.hairline)
-    .bg(selected ? t.cyanFill : t.scrimCard)
-    .cursor_pointer()
-    .when(scan === 'attention' && !sys.attentionCount, (el) => el.opacity(OPACITY.quietCard))
-    .hover((s) => s.border_color(t.cyan).bg(t.scrimCardHover))
-    .on_click((e, cx) => {
-      handlers.onClickSystem(sys.id, e.click_count, cx);
-    })
-    .child(div().text_size(TEXT_SIZE.title).text_color(t.text).truncate().child(sys.name))
-    .child(renderSystemCardSubline(t, sys))
-    .child(
+  return card(t, {
+    id: `system-card-${sys.id}`,
+    surface: 'scrim',
+    width: SYSTEM_CARD_W,
+    fullWidth: false,
+    flexNone: true,
+    padding: 'compact',
+    gap: 'sm',
+    selected,
+    fade: { active: scan === 'attention' && !sys.attentionCount, opacity: OPACITY.quietCard },
+    onClick: (cx, e) => handlers.onClickSystem(sys.id, e.click_count, cx),
+    itemZones: [
+      div().text_size(TEXT_SIZE.title).text_color(t.text).truncate().child(sys.name),
+      renderSystemCardSubline(t, sys),
       h_flex()
         .items_center()
         .gap(SPACE.s8)
         .child(renderSystemOrbitDisc(t, orbitSample, index))
         .child(renderSystemMetricsColumn(t, peers.length, sys.moonCount, workingPill)),
-    )
-    .child(
       h_flex()
         .items_center()
         .justify_between()
@@ -103,7 +98,8 @@ export function renderSystemSummaryCard(props: UniverseCanvasProps, sys: System)
             : div(),
         )
         .child(drillButton(t, `zoom-${sys.id}`, 'Open system', zoom)),
-    );
+    ],
+  });
 }
 
 /** Renders the Galaxy-scale card listing agents hosted on this machine that appear in systems elsewhere. */
@@ -112,29 +108,24 @@ export function renderRemoteHelpersCard(
   remoteHelpers: readonly { helper: Body; planet: Body; system: System | null }[],
 ): NativeElement {
   const { t, handlers } = props;
-  return v_flex()
-    .id('galaxy-remote-helpers')
-    .w(SYSTEM_CARD_W)
-    .flex_none()
-    .p(SPACE.s10)
-    .gap(SPACE.s8)
-    .border(RULE.hairline)
-    .border_color(t.hairline)
-    .bg(t.scrimCard)
-    .child(
+  return panel(t, {
+    id: 'galaxy-remote-helpers',
+    surface: 'scrim',
+    width: SYSTEM_CARD_W,
+    fullWidth: false,
+    flexNone: true,
+    padding: 'compact',
+    gap: 'compact',
+    itemZones: [
       div()
         .text_size(TEXT_SIZE.titleXs)
         .font_semibold()
         .text_color(t.text)
         .child('Hosted here, shown elsewhere'),
-    )
-    .child(
       div()
         .text_size(TEXT_SIZE.compact)
         .text_color(t.textDim)
         .child('These agents run here. Their systems show who needs you.'),
-    )
-    .child(
       v_flex()
         .gap(SPACE.s5)
         .children(
@@ -142,7 +133,8 @@ export function renderRemoteHelpersCard(
             renderRemoteHelperRow(props, helper, planet, system, handlers.onZoomPlanet),
           ),
         ),
-    );
+    ],
+  });
 }
 
 function renderSystemCardSubline(t: UiTokens, sys: System): NativeElement {
@@ -250,7 +242,7 @@ function renderRemoteHelperRow(
   return card(t, {
     id: `galaxy-remote-${helper.id}`,
     surface: 'panel',
-    tone: hasWaitingInSubtree(helper, index) ? 'blocked' : 'neutral',
+    tone: hasWaitingInSubtree(helper, index) ? 'warning' : 'neutral',
     accentBar: true,
     padding: 'xs',
     gap: 'xs',

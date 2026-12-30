@@ -11,11 +11,13 @@ import type { FamilySummary } from '../../../model/family.ts';
 import { formatOldestPlacement } from '../../../model/format/station.ts';
 import type { FactoryIndex } from '../../../model/select/snapshot-index.ts';
 import type { Factory, SelectionTarget, Station } from '../../../model/types.ts';
+import { badge } from '../../../ui/badge.ts';
+import { button } from '../../../ui/button.ts';
 import { card } from '../../../ui/card.ts';
 import { emptyState } from '../../../ui/empty.ts';
 import type { UiTokens } from '../../../ui/tokens.ts';
-import { RULE, SPACE, TEXT_SIZE } from '../../../ui/tokens.ts';
-import type { FactoryViewHandlers } from '../layout.ts';
+import { SPACE, TEXT_SIZE } from '../../../ui/tokens.ts';
+import type { FactoryViewHandlers } from '../types.ts';
 import { renderInlineCardGlyphs } from './inline-glyphs.ts';
 
 export interface StationRowProps {
@@ -48,7 +50,7 @@ export function renderStationRow(props: StationRowProps): NativeElement {
     id: `station-${station.id}`,
     layout: 'row',
     surface: 'transparent',
-    tone: isSelected ? 'cyan' : hasFamilyMatch ? 'family' : 'transparent',
+    tone: isSelected ? 'cyan' : hasFamilyMatch ? 'gold' : 'transparent',
     accentBar: true,
     height: STATION_ROW_H,
     padding: 'compact',
@@ -82,41 +84,17 @@ export function renderEmptyStationStrip(
     .child(div().flex_none().text_size(TEXT_SIZE.caption).text_color(t.textDim).child('Empty'))
     .children(
       emptyStations.map((st) =>
-        div()
-          .id(`station-${st.id}`)
-          .flex_none()
-          .px(SPACE.s5)
-          .py(SPACE.s1)
-          .bg(t.cardBg)
-          .border(RULE.hairline)
-          .border_color(t.hairline)
-          .text_size(TEXT_SIZE.tag)
-          .text_color(t.textDim)
-          .cursor_pointer()
-          .tooltip(`${st.code} · ${st.label} (Empty)`)
-          .hover((s) => s.bg(t.hoverBg).border_color(t.borderStrong).text_color(t.text))
-          .on_click((_e, cx) => {
-            cx.stop_propagation();
-            onSelectStation(factoryId, st.id, cx);
-          })
-          .child(st.code),
+        button(t, {
+          variant: 'compact',
+          id: `station-${st.id}`,
+          label: st.code,
+          tone: 'muted',
+          size: 'tag',
+          tooltip: `${st.code} · ${st.label} (Empty)`,
+          onClick: (cx) => onSelectStation(factoryId, st.id, cx),
+        }),
       ),
     );
-}
-
-function stationCountColor(t: UiTokens, station: Station): Color {
-  switch (station.role) {
-    case 'decision':
-      return t.decision;
-    case 'dlq':
-      return t.error;
-    case 'parked':
-      return t.textDim;
-    case 'work':
-    case 'done':
-    case 'unknown':
-      return t.text;
-  }
 }
 
 function renderStationIdentity(
@@ -143,17 +121,14 @@ function renderStationIdentity(
     )
     .when(isBoardOnly, (left) =>
       left.child(
-        div()
-          .flex_none()
-          .px(SPACE.s4)
-          .py(SPACE.s1)
-          .bg(t.cardBg)
-          .border(RULE.hairline)
-          .border_color(t.borderStrong)
-          .text_size(TEXT_SIZE.micro)
-          .font_semibold()
-          .text_color(t.textMuted)
-          .child('board-only'),
+        badge(t, {
+          tone: 'muted',
+          variant: 'subtle',
+          size: 'micro-pill',
+          borderTone: 'strong',
+          flexNone: true,
+          label: 'board-only',
+        }),
       ),
     );
 }
@@ -206,4 +181,19 @@ function renderStationMetrics(props: StationRowProps, isUnavailable: boolean): N
             .child(String(cards.length)),
         ),
     );
+}
+
+function stationCountColor(t: UiTokens, station: Station): Color {
+  switch (station.role) {
+    case 'decision':
+      return t.decision;
+    case 'dlq':
+      return t.error;
+    case 'parked':
+      return t.textDim;
+    case 'work':
+    case 'done':
+    case 'unknown':
+      return t.text;
+  }
 }

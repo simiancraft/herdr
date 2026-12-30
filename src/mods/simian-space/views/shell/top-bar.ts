@@ -2,16 +2,15 @@
 
 import { h_flex } from 'gpui-base';
 import type { NativeElement } from 'gpui-kit';
-import { div, svg } from 'gpui-kit';
+import { div } from 'gpui-kit';
 import { ICONS } from '../../model/assets.ts';
 import { bodyLabel, formatNarrowPlanetContext } from '../../model/format/agent.ts';
 import { SCAN_MODES, viewTitleFor } from '../../model/presentation.ts';
 import type { Body, Machine, ScanMode, System } from '../../model/types.ts';
 import { type BreadcrumbItem, breadcrumb } from '../../ui/breadcrumb.ts';
 import { button } from '../../ui/button.ts';
-import { applyKeyboardFocusMark } from '../../ui/focus.ts';
 import { toggleChip } from '../../ui/toggle.ts';
-import { CONTROL, ICON_SIZE, RULE, SPACE, TEXT_SIZE } from '../../ui/tokens.ts';
+import { CONTROL, RULE, SPACE, TEXT_SIZE } from '../../ui/tokens.ts';
 import { TOP_BAR_H } from './layout.ts';
 import type { ShellProps } from './types.ts';
 
@@ -206,35 +205,18 @@ function renderNeedsYouButton(props: ShellProps, focusedId: string | null): Nati
   const { t, snapshot, narrowWindow, handlers } = props;
   const needsCount = snapshot.attentionQueue.length;
 
-  return applyKeyboardFocusMark(
-    h_flex()
-      .id('top-needs-you')
-      .w(narrowWindow ? NEEDS_YOU_NARROW_W : NEEDS_YOU_WIDE_W)
-      .h(CONTROL.buttonH)
-      .px(SPACE.s8)
-      .gap(SPACE.s6)
-      .items_center()
-      .justify_center()
-      .bg(needsCount > 0 ? t.blockedFill : t.panelBg)
-      .border(RULE.hairline)
-      .border_color(needsCount > 0 ? t.blocked : t.hairline)
-      .text_size(TEXT_SIZE.body)
-      .font_semibold()
-      .text_color(needsCount > 0 ? t.blocked : t.textMuted)
-      .cursor_pointer()
-      .tooltip('Distinct agents waiting on your input (oldest first)')
-      .hover((s) => s.bg(needsCount > 0 ? t.blockedFill : t.hoverBg).border_color(t.blocked))
-      .on_click((_e, cx) => handlers.onOpenNeedsYou(cx))
-      .child(
-        svg(ICONS.attention)
-          .size(ICON_SIZE.md)
-          .flex_none()
-          .text_color(needsCount > 0 ? t.blocked : t.textMuted),
-      )
-      .child(narrowWindow ? String(needsCount) : `Needs you ${needsCount}`),
-    t,
-    focusedId === 'top-needs-you',
-  );
+  return toggleChip(t, {
+    id: 'top-needs-you',
+    label: narrowWindow ? String(needsCount) : `Needs you ${needsCount}`,
+    active: needsCount > 0,
+    size: 'toolbar-wide',
+    tone: 'warning',
+    width: narrowWindow ? NEEDS_YOU_NARROW_W : NEEDS_YOU_WIDE_W,
+    icon: ICONS.attention,
+    focused: focusedId === 'top-needs-you',
+    tooltip: 'Distinct agents waiting on your input (oldest first)',
+    onClick: (cx) => handlers.onOpenNeedsYou(cx),
+  });
 }
 
 function renderDecisionsSlot(props: ShellProps, focusedId: string | null): NativeElement {
@@ -245,63 +227,33 @@ function renderDecisionsSlot(props: ShellProps, focusedId: string | null): Nativ
   }
   const decisionCount = snapshot.factories.reduce((sum, f) => sum + f.decisionCount, 0);
 
-  return applyKeyboardFocusMark(
-    h_flex()
-      .id('top-factory-decisions')
-      .w(slotWidth)
-      .h(CONTROL.buttonH)
-      .px(SPACE.s8)
-      .gap(SPACE.s5)
-      .items_center()
-      .justify_center()
-      .bg(decisionCount > 0 ? t.decisionFill : t.panelBg)
-      .border(RULE.hairline)
-      .border_color(decisionCount > 0 ? t.decision : t.hairline)
-      .text_size(TEXT_SIZE.compact)
-      .text_color(decisionCount > 0 ? t.decision : t.textDim)
-      .cursor_pointer()
-      .tooltip('Factory cards awaiting decision (kept separate from live agent alerts)')
-      .hover((s) => s.bg(t.hoverBg).border_color(t.decision))
-      .on_click((_e, cx) => handlers.onOpenFactoryDecisions(cx))
-      .child(
-        svg(ICONS.factory)
-          .size(ICON_SIZE.sm)
-          .flex_none()
-          .text_color(decisionCount > 0 ? t.decision : t.textDim),
-      )
-      .child(narrowWindow ? String(decisionCount) : `Decisions ${decisionCount}`),
-    t,
-    focusedId === 'top-factory-decisions',
-  );
+  return toggleChip(t, {
+    id: 'top-factory-decisions',
+    label: narrowWindow ? String(decisionCount) : `Decisions ${decisionCount}`,
+    active: decisionCount > 0,
+    size: 'toolbar-compact',
+    tone: 'amber',
+    width: slotWidth,
+    icon: ICONS.factory,
+    focused: focusedId === 'top-factory-decisions',
+    tooltip: 'Factory cards awaiting decision (kept separate from live agent alerts)',
+    onClick: (cx) => handlers.onOpenFactoryDecisions(cx),
+  });
 }
 
 function renderModeToggle(props: ShellProps, focusedId: string | null): NativeElement {
   const { t, modePresentation, handlers } = props;
-  return applyKeyboardFocusMark(
-    h_flex()
-      .id('top-demo-toggle')
-      .w(MODE_TOGGLE_W)
-      .h(CONTROL.buttonH)
-      .items_center()
-      .justify_center()
-      .bg(modePresentation.modeToggleActive ? t.cyanFill : t.panelBg)
-      .border(RULE.hairline)
-      .border_color(modePresentation.modeToggleActive ? t.cyan : t.hairline)
-      .text_size(TEXT_SIZE.compact)
-      .font_semibold()
-      .text_color(modePresentation.modeToggleActive ? t.cyan : t.textMuted)
-      .cursor_pointer()
-      .tooltip('Switch between live Herdr data and private-free synthetic demo')
-      .hover((s) =>
-        modePresentation.modeToggleActive
-          ? s.bg(t.cyanFill)
-          : s.bg(t.hoverBg).border_color(t.borderStrong).text_color(t.text),
-      )
-      .on_click((_e, cx) => handlers.onToggleDemo(cx))
-      .child(modePresentation.modeBadgeLabel),
-    t,
-    focusedId === 'top-demo-toggle',
-  );
+  return toggleChip(t, {
+    id: 'top-demo-toggle',
+    label: modePresentation.modeBadgeLabel,
+    active: modePresentation.modeToggleActive,
+    size: 'toolbar-plain',
+    tone: 'cyan',
+    width: MODE_TOGGLE_W,
+    focused: focusedId === 'top-demo-toggle',
+    tooltip: 'Switch between live Herdr data and private-free synthetic demo',
+    onClick: (cx) => handlers.onToggleDemo(cx),
+  });
 }
 
 function renderCloseOverlayButton(props: ShellProps, focusedId: string | null): NativeElement {

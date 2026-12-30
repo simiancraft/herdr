@@ -14,7 +14,9 @@ import {
   DEFAULT_GENERATED_BODY_SPEC,
   effectiveDiameterPx,
   formatContextShare,
+  formatKb,
   formatModelSize,
+  formatMs,
   formatTokenRate,
   GENERATED_BIOMES,
   GENERATED_BODY_SIZES,
@@ -98,6 +100,12 @@ describe('generated body spec and noise', () => {
     expect(formatTokenRate(null)).toBe('Not reported');
     expect(formatTokenRate(0)).toBe('Idle (0 tok/s)');
     expect(formatTokenRate(80)).toBe('80 tok/s');
+    expect(formatMs(0.424)).toBe('0.42 ms');
+    expect(formatMs(9.994)).toBe('9.99 ms');
+    expect(formatMs(10)).toBe('10.0 ms');
+    expect(formatMs(42.36)).toBe('42.4 ms');
+    expect(formatKb(0)).toBe('0.0 KB');
+    expect(formatKb(1536)).toBe('1.5 KB');
     expect(clampUnit(2, 0, 1)).toBe(1);
     expect(clampUnit(-1, 0, 1)).toBe(0);
   });

@@ -30,11 +30,6 @@ const DEFAULT_TIMEOUT_MS = 60_000;
 
 const ERROR_CHECKING = 'Skipped GitHub board fetch during herdr-app check';
 
-function formatHostLabel(machine: string | null): string {
-  const trimmed = machine?.trim() ?? '';
-  return trimmed.length > 0 ? `machine "${trimmed}"` : 'this machine';
-}
-
 const PROJECT_V2_SELECTION = `projectV2(number: $n) {
   title
   url
@@ -148,151 +143,11 @@ const USER_BOARD_QUERY = `query($owner: String!, $n: Int!, $after: String) {
   }
 }`;
 
-function classifyCliFailure(text: string, machine: string | null, exitCode?: number): Error | null {
-  const host = formatHostLabel(machine);
-  if (/read:project|INSUFFICIENT_SCOPES/i.test(text)) {
-    return new Error(
-      `GitHub CLI (gh) on ${host} needs the read:project scope. Run "gh auth refresh -s read:project" on ${host}.`,
-    );
-  }
-  if (/not logged into|\b401\b|authentication|bad credentials|gh auth login/i.test(text)) {
-    return new Error(
-      `GitHub CLI (gh) is not signed in on ${host}. Run "gh auth login" on ${host}.`,
-    );
-  }
-  if (
-    exitCode === 127 ||
-    /enoent|command not found/i.test(text) ||
-    (/\bnot found\b/i.test(text) && !/\b404\b|projectv2|could not resolve/i.test(text))
-  ) {
-    return new Error(`GitHub CLI (gh) is not installed on ${host}.`);
-  }
-  return null;
-}
-
-function mapExecRejection(error: unknown, machine: string | null): Error {
-  const message = error instanceof Error ? error.message : String(error);
-  const classified = classifyCliFailure(message, machine);
-  if (classified !== null) return classified;
-  return new Error(`Failed to execute GitHub CLI (gh) on ${formatHostLabel(machine)}: ${message}`);
-}
-
-function tryParseJson(text: string): { ok: true; value: unknown } | { ok: false } {
-  try {
-    return { ok: true, value: JSON.parse(text) as unknown };
-  } catch {
-    return { ok: false };
-  }
-}
-
-function extractGraphqlErrors(payload: unknown, machine: string | null): Error | null {
-  if (!isRecord(payload)) return null;
-  const errors = payload.errors;
-  if (!Array.isArray(errors) || errors.length === 0) return null;
-
-  const messages: string[] = [];
-  const types: string[] = [];
-  for (const entry of errors) {
-    if (isRecord(entry)) {
-      if (typeof entry.type === 'string' && entry.type.trim().length > 0) {
-        types.push(entry.type.trim());
-      }
-      if (typeof entry.message === 'string' && entry.message.trim().length > 0) {
-        messages.push(entry.message.trim());
-      }
-    }
-  }
-
-  const combined = [...types, ...messages].join(' ');
-  const classified = classifyCliFailure(combined, machine);
-  if (classified !== null) return classified;
-
-  const firstMessage = messages[0] ?? 'Unknown GraphQL error';
-  return new Error(`GitHub GraphQL error: ${firstMessage}`);
-}
-
 interface PageCursor {
   hasNextPage: boolean;
   endCursor: string | null;
   totalCount: number;
   nodes: readonly Record<string, unknown>[];
-}
-
-function validateBoardPage(
-  payload: unknown,
-  target: BoardTarget,
-  machine: string | null,
-): PageCursor {
-  const graphqlError = extractGraphqlErrors(payload, machine);
-  if (graphqlError !== null) throw graphqlError;
-
-  if (!isRecord(payload)) {
-    throw new Error('GitHub GraphQL response was not a JSON object.');
-  }
-
-  const data = payload.data;
-  if (!isRecord(data)) {
-    throw new Error(`GitHub GraphQL response is missing data for ${target.url}.`);
-  }
-
-  const rootKey = target.ownerType === 'org' ? 'organization' : 'user';
-  const ownerNode = data[rootKey];
-  if (!isRecord(ownerNode)) {
-    throw new Error(
-      `GitHub GraphQL response is missing ${rootKey} "${target.owner}" for ${target.url}.`,
-    );
-  }
-
-  const projectV2 = ownerNode.projectV2;
-  if (!isRecord(projectV2)) {
-    throw new Error(`GitHub GraphQL response is missing projectV2 for ${target.url}.`);
-  }
-
-  const items = projectV2.items;
-  if (!isRecord(items)) {
-    throw new Error(`GitHub GraphQL response is missing items for ${target.url}.`);
-  }
-
-  if (
-    typeof items.totalCount !== 'number' ||
-    !Number.isInteger(items.totalCount) ||
-    items.totalCount < 0
-  ) {
-    throw new Error(
-      `Incomplete board read: page is missing a valid items.totalCount for ${target.url}.`,
-    );
-  }
-
-  if (!Array.isArray(items.nodes)) {
-    throw new Error(`Incomplete board read: page items.nodes is not an array for ${target.url}.`);
-  }
-
-  const nodes: Record<string, unknown>[] = [];
-  for (const node of items.nodes) {
-    if (!isRecord(node)) {
-      throw new Error(
-        `Incomplete board read: page items.nodes contains a null or malformed item for ${target.url}.`,
-      );
-    }
-    nodes.push(node);
-  }
-
-  const pageInfo = items.pageInfo;
-  if (!isRecord(pageInfo) || typeof pageInfo.hasNextPage !== 'boolean') {
-    throw new Error(`GitHub GraphQL response is missing valid pageInfo for ${target.url}.`);
-  }
-
-  const endCursor =
-    typeof pageInfo.endCursor === 'string' && pageInfo.endCursor.length > 0
-      ? pageInfo.endCursor
-      : null;
-
-  return {
-    hasNextPage: pageInfo.hasNextPage,
-    endCursor,
-    totalCount: items.totalCount,
-    nodes,
-  };
 }
 
 /**
@@ -403,4 +258,149 @@ export async function fetchBoardPages(
   throw new Error(
     `GitHub board fetch exceeded the ${maxPages}-page limit before reaching the end of the board.`,
   );
+}
+
+function formatHostLabel(machine: string | null): string {
+  const trimmed = machine?.trim() ?? '';
+  return trimmed.length > 0 ? `machine "${trimmed}"` : 'this machine';
+}
+
+function classifyCliFailure(text: string, machine: string | null, exitCode?: number): Error | null {
+  const host = formatHostLabel(machine);
+  if (/read:project|INSUFFICIENT_SCOPES/i.test(text)) {
+    return new Error(
+      `GitHub CLI (gh) on ${host} needs the read:project scope. Run "gh auth refresh -s read:project" on ${host}.`,
+    );
+  }
+  if (/not logged into|\b401\b|authentication|bad credentials|gh auth login/i.test(text)) {
+    return new Error(
+      `GitHub CLI (gh) is not signed in on ${host}. Run "gh auth login" on ${host}.`,
+    );
+  }
+  if (
+    exitCode === 127 ||
+    /enoent|command not found/i.test(text) ||
+    (/\bnot found\b/i.test(text) && !/\b404\b|projectv2|could not resolve/i.test(text))
+  ) {
+    return new Error(`GitHub CLI (gh) is not installed on ${host}.`);
+  }
+  return null;
+}
+
+function mapExecRejection(error: unknown, machine: string | null): Error {
+  const message = error instanceof Error ? error.message : String(error);
+  const classified = classifyCliFailure(message, machine);
+  if (classified !== null) return classified;
+  return new Error(`Failed to execute GitHub CLI (gh) on ${formatHostLabel(machine)}: ${message}`);
+}
+
+function tryParseJson(text: string): { ok: true; value: unknown } | { ok: false } {
+  try {
+    return { ok: true, value: JSON.parse(text) as unknown };
+  } catch {
+    return { ok: false };
+  }
+}
+
+function extractGraphqlErrors(payload: unknown, machine: string | null): Error | null {
+  if (!isRecord(payload)) return null;
+  const errors = payload.errors;
+  if (!Array.isArray(errors) || errors.length === 0) return null;
+
+  const messages: string[] = [];
+  const types: string[] = [];
+  for (const entry of errors) {
+    if (isRecord(entry)) {
+      if (typeof entry.type === 'string' && entry.type.trim().length > 0) {
+        types.push(entry.type.trim());
+      }
+      if (typeof entry.message === 'string' && entry.message.trim().length > 0) {
+        messages.push(entry.message.trim());
+      }
+    }
+  }
+
+  const combined = [...types, ...messages].join(' ');
+  const classified = classifyCliFailure(combined, machine);
+  if (classified !== null) return classified;
+
+  const firstMessage = messages[0] ?? 'Unknown GraphQL error';
+  return new Error(`GitHub GraphQL error: ${firstMessage}`);
+}
+
+function validateBoardPage(
+  payload: unknown,
+  target: BoardTarget,
+  machine: string | null,
+): PageCursor {
+  const graphqlError = extractGraphqlErrors(payload, machine);
+  if (graphqlError !== null) throw graphqlError;
+
+  if (!isRecord(payload)) {
+    throw new Error('GitHub GraphQL response was not a JSON object.');
+  }
+
+  const data = payload.data;
+  if (!isRecord(data)) {
+    throw new Error(`GitHub GraphQL response is missing data for ${target.url}.`);
+  }
+
+  const rootKey = target.ownerType === 'org' ? 'organization' : 'user';
+  const ownerNode = data[rootKey];
+  if (!isRecord(ownerNode)) {
+    throw new Error(
+      `GitHub GraphQL response is missing ${rootKey} "${target.owner}" for ${target.url}.`,
+    );
+  }
+
+  const projectV2 = ownerNode.projectV2;
+  if (!isRecord(projectV2)) {
+    throw new Error(`GitHub GraphQL response is missing projectV2 for ${target.url}.`);
+  }
+
+  const items = projectV2.items;
+  if (!isRecord(items)) {
+    throw new Error(`GitHub GraphQL response is missing items for ${target.url}.`);
+  }
+
+  if (
+    typeof items.totalCount !== 'number' ||
+    !Number.isInteger(items.totalCount) ||
+    items.totalCount < 0
+  ) {
+    throw new Error(
+      `Incomplete board read: page is missing a valid items.totalCount for ${target.url}.`,
+    );
+  }
+
+  if (!Array.isArray(items.nodes)) {
+    throw new Error(`Incomplete board read: page items.nodes is not an array for ${target.url}.`);
+  }
+
+  const nodes: Record<string, unknown>[] = [];
+  for (const node of items.nodes) {
+    if (!isRecord(node)) {
+      throw new Error(
+        `Incomplete board read: page items.nodes contains a null or malformed item for ${target.url}.`,
+      );
+    }
+    nodes.push(node);
+  }
+
+  const pageInfo = items.pageInfo;
+  if (!isRecord(pageInfo) || typeof pageInfo.hasNextPage !== 'boolean') {
+    throw new Error(`GitHub GraphQL response is missing valid pageInfo for ${target.url}.`);
+  }
+
+  const endCursor =
+    typeof pageInfo.endCursor === 'string' && pageInfo.endCursor.length > 0
+      ? pageInfo.endCursor
+      : null;
+
+  return {
+    hasNextPage: pageInfo.hasNextPage,
+    endCursor,
+    totalCount: items.totalCount,
+    nodes,
+  };
 }

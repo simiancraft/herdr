@@ -316,40 +316,6 @@ const KNOWN_EXIT_GUARDS: ReadonlyMap<string, string> = new Map([
   ['walkPassed', 'walk passed'],
 ]);
 
-function humanizeGuardExpression(guardExpr: string): string | null {
-  const tokens = guardExpr.trim().split(/\s+(and|or)\s+/);
-  if (tokens.length === 0) return null;
-
-  const atoms: string[] = [];
-  const ops: string[] = [];
-  for (let i = 0; i < tokens.length; i += 1) {
-    const token = tokens[i];
-    if (token === undefined) return null;
-    if (i % 2 === 0) {
-      const worded = KNOWN_EXIT_GUARDS.get(token);
-      if (worded === undefined) return null;
-      atoms.push(worded);
-    } else {
-      if (token !== 'and' && token !== 'or') return null;
-      ops.push(token);
-    }
-  }
-
-  if (atoms.length === 1) return atoms[0] ?? null;
-  if (ops.every((op) => op === 'and')) {
-    return atoms.length === 2 ? `${atoms[0]} and ${atoms[1]}` : atoms.join(', ');
-  }
-  if (ops.every((op) => op === 'or')) {
-    return atoms.join(' or ');
-  }
-
-  let out = atoms[0] ?? '';
-  for (let i = 0; i < ops.length; i += 1) {
-    out += ` ${ops[i]} ${atoms[i + 1]}`;
-  }
-  return out;
-}
-
 /**
  * Humanizes a known blueprint exit condition (`EVENT` or `EVENT (guard1 and guard2)`) for display
  * while preserving the exact raw expression for hover tooltips.
@@ -388,4 +354,38 @@ export function formatExitCondition(condition: string): string {
 export function formatExitConditionTooltip(condition: string): string {
   const worded = formatExitCondition(condition);
   return worded === condition ? condition : `${worded}\n${condition}`;
+}
+
+function humanizeGuardExpression(guardExpr: string): string | null {
+  const tokens = guardExpr.trim().split(/\s+(and|or)\s+/);
+  if (tokens.length === 0) return null;
+
+  const atoms: string[] = [];
+  const ops: string[] = [];
+  for (let i = 0; i < tokens.length; i += 1) {
+    const token = tokens[i];
+    if (token === undefined) return null;
+    if (i % 2 === 0) {
+      const worded = KNOWN_EXIT_GUARDS.get(token);
+      if (worded === undefined) return null;
+      atoms.push(worded);
+    } else {
+      if (token !== 'and' && token !== 'or') return null;
+      ops.push(token);
+    }
+  }
+
+  if (atoms.length === 1) return atoms[0] ?? null;
+  if (ops.every((op) => op === 'and')) {
+    return atoms.length === 2 ? `${atoms[0]} and ${atoms[1]}` : atoms.join(', ');
+  }
+  if (ops.every((op) => op === 'or')) {
+    return atoms.join(' or ');
+  }
+
+  let out = atoms[0] ?? '';
+  for (let i = 0; i < ops.length; i += 1) {
+    out += ` ${ops[i]} ${atoms[i + 1]}`;
+  }
+  return out;
 }

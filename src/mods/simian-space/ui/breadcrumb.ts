@@ -9,7 +9,6 @@ import { div } from 'gpui-kit';
 import { applyKeyboardFocusMark } from './focus.ts';
 import type { UiTokens } from './tokens.ts';
 import { OPACITY, SPACE, TEXT_SIZE } from './tokens.ts';
-import { withTooltip } from './tooltip.ts';
 
 export type BreadcrumbSize = 'sm' | 'md';
 
@@ -79,6 +78,48 @@ const BREADCRUMB_STATE_TABLE: Readonly<Record<BreadcrumbItemState, BreadcrumbSta
   },
 };
 
+/**
+ * Renders a horizontal breadcrumb navigation trail separated by `separator`
+ * (defaults to `'/'`). Deeper crumbs truncate first so surrounding controls
+ * keep their fixed positions.
+ */
+export function breadcrumb(t: UiTokens, options: BreadcrumbOptions): NativeElement {
+  const size = options.size ?? 'md';
+  const sizeSpec = BREADCRUMB_SIZE_TABLE[size];
+  const separator = options.separator ?? '/';
+
+  const container = h_flex();
+  if (options.role !== null) {
+    container.role(options.role ?? 'navigation');
+  }
+  container
+    .flex_1()
+    .min_w(SPACE.s0)
+    .overflow_hidden()
+    .items_center()
+    .gap(sizeSpec.gap)
+    .text_size(sizeSpec.textSize)
+    .text_color(t.textMuted);
+
+  if (options.id !== undefined) {
+    container.id(options.id);
+  }
+  if (options.tooltip !== undefined && options.tooltip.trim().length > 0) {
+    container.tooltip(options.tooltip);
+  }
+
+  for (let i = 0; i < options.items.length; i += 1) {
+    const item = options.items[i];
+    if (item === undefined) continue;
+    if (i > 0) {
+      container.child(div().flex_none().text_color(t.textDim).child(separator));
+    }
+    container.child(renderCrumbItem(t, item, i));
+  }
+
+  return container;
+}
+
 function resolveCrumbState(item: BreadcrumbItem): BreadcrumbItemState {
   if (item.current === true) return 'current';
   if (item.disabled === true) return 'disabled';
@@ -110,7 +151,9 @@ function renderCrumbItem(t: UiTokens, item: BreadcrumbItem, index: number): Nati
     el.opacity(spec.opacity);
   }
 
-  withTooltip(el, item.tooltip);
+  if (item.tooltip !== undefined && item.tooltip.trim().length > 0) {
+    el.tooltip(item.tooltip);
+  }
 
   if (spec.interactive) {
     const onClick = item.onClick;
@@ -124,44 +167,4 @@ function renderCrumbItem(t: UiTokens, item: BreadcrumbItem, index: number): Nati
 
   el.child(item.label);
   return applyKeyboardFocusMark(el, t, item.focused === true, 'link');
-}
-
-/**
- * Renders a horizontal breadcrumb navigation trail separated by `separator`
- * (defaults to `'/'`). Deeper crumbs truncate first so surrounding controls
- * keep their fixed positions.
- */
-export function breadcrumb(t: UiTokens, options: BreadcrumbOptions): NativeElement {
-  const size = options.size ?? 'md';
-  const sizeSpec = BREADCRUMB_SIZE_TABLE[size];
-  const separator = options.separator ?? '/';
-
-  const container = h_flex();
-  if (options.role !== null) {
-    container.role(options.role ?? 'navigation');
-  }
-  container
-    .flex_1()
-    .min_w(SPACE.s0)
-    .overflow_hidden()
-    .items_center()
-    .gap(sizeSpec.gap)
-    .text_size(sizeSpec.textSize)
-    .text_color(t.textMuted);
-
-  if (options.id !== undefined) {
-    container.id(options.id);
-  }
-  withTooltip(container, options.tooltip);
-
-  for (let i = 0; i < options.items.length; i += 1) {
-    const item = options.items[i];
-    if (item === undefined) continue;
-    if (i > 0) {
-      container.child(div().flex_none().text_color(t.textDim).child(separator));
-    }
-    container.child(renderCrumbItem(t, item, i));
-  }
-
-  return container;
 }

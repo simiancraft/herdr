@@ -1,14 +1,13 @@
 import type { VirtualListScrollHandle } from 'gpui-base';
-import { v_flex } from 'gpui-base';
 import type { Context, NativeElement } from 'gpui-kit';
 import { hasReportedContext } from '../../model/format/agent.ts';
 import type { SnapshotIndex } from '../../model/select/snapshot-index.ts';
 import type { SelectionTarget } from '../../model/types.ts';
 import { emptyState } from '../../ui/empty.ts';
+import { panel } from '../../ui/panel.ts';
 import { sectionEyebrow } from '../../ui/section.ts';
 import { separator } from '../../ui/separator.ts';
 import type { UiTokens } from '../../ui/tokens.ts';
-import { RULE, SPACE } from '../../ui/tokens.ts';
 import { agentsTabLayout } from './layout.ts';
 import type { AgentRowLayout } from './parts/agent-row.ts';
 import {
@@ -84,23 +83,23 @@ function renderEmptyRosterCard(
   compact: boolean,
   showContextCol: boolean,
 ): NativeElement {
-  return v_flex()
-    .id('agents-table-card')
-    .w_full()
-    .bg(t.panelDenseBg)
-    .border(RULE.hairline)
-    .border_color(t.hairline)
-    .when(!compact, (el) =>
-      el.child(renderAgentsColumnHeader(t, showContextCol)).child(separator(t)),
-    )
-    .child(
+  const headerZones = !compact ? [renderAgentsColumnHeader(t, showContextCol), separator(t)] : [];
+  return panel(t, {
+    id: 'agents-table-card',
+    surface: 'dense',
+    tone: 'neutral',
+    padding: 'none',
+    gap: 'none',
+    itemZones: [
+      ...headerZones,
       emptyState(t, {
         variant: 'panel',
         tone: 'muted',
         size: 'md',
         title: 'No live agents detected.',
       }),
-    );
+    ],
+  });
 }
 
 function renderPopulatedRosterCard(
@@ -109,17 +108,14 @@ function renderPopulatedRosterCard(
   showContextCol: boolean,
   listZone: NativeElement,
 ): NativeElement {
-  return v_flex()
-    .id('agents-table-card')
-    .w_full()
-    .flex_1()
-    .min_h(SPACE.s0)
-    .overflow_hidden()
-    .bg(t.panelDenseBg)
-    .border(RULE.hairline)
-    .border_color(t.hairline)
-    .when(!compact, (el) =>
-      el.child(renderAgentsColumnHeader(t, showContextCol)).child(separator(t)),
-    )
-    .child(listZone);
+  const headerZones = !compact ? [renderAgentsColumnHeader(t, showContextCol), separator(t)] : [];
+  return panel(t, {
+    id: 'agents-table-card',
+    surface: 'dense',
+    tone: 'neutral',
+    fill: true,
+    padding: 'none',
+    gap: 'none',
+    itemZones: [...headerZones, listZone],
+  });
 }

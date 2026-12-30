@@ -9,8 +9,8 @@ import {
   needsSurfaceRegen,
   reduceDebugState,
 } from '../model/body/debug-state.ts';
-import { formatPngEncoderSummary, getPngEncoderDiagnostics } from '../model/body/png.ts';
 import { GENERATED_BIOMES, type GeneratedBodyBundle } from '../model/body/spec.ts';
+import { formatPngEncoderSummary, getPngEncoderDiagnostics } from '../model/body/zlib-codec.ts';
 import type { UiTokens } from '../ui/tokens.ts';
 import { renderDebugTab } from '../views/debug/index.ts';
 

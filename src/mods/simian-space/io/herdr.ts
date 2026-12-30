@@ -33,18 +33,6 @@ export interface HerdrReaderDeps {
   terminals?: typeof terminals;
 }
 
-function collectParsed<T>(rawStore: unknown, parse: (entry: unknown) => T | null): T[] {
-  if (!Array.isArray(rawStore)) return [];
-  const out: T[] = [];
-  for (const entry of rawStore) {
-    const parsed = parse(entry);
-    if (parsed !== null) {
-      out.push(parsed);
-    }
-  }
-  return out;
-}
-
 /** Returns true while Herdr is running headless `herdr-app check`. */
 export function isChecking(deps?: Pick<HerdrReaderDeps, 'checking'>): boolean {
   return (deps?.checking ?? checking)();
@@ -53,11 +41,6 @@ export function isChecking(deps?: Pick<HerdrReaderDeps, 'checking'>): boolean {
 /** Returns false only when Herdr reports the host window is hidden. */
 export function isWindowVisible(deps?: Pick<HerdrReaderDeps, 'window'>): boolean {
   return (deps?.window ?? herdrWindow)()?.visible !== false;
-}
-
-function readGlobalHostWindow(): unknown {
-  const root: unknown = globalThis;
-  return isRecord(root) ? root.window : undefined;
 }
 
 /**
@@ -108,4 +91,21 @@ export function readHerdrInput(deps?: HerdrReaderDeps): LiveInput {
     panes: collectParsed<RawPane>(readPanes(), parseRawPane),
     terminals: collectParsed<RawTerminal>(readTerminals(), parseRawTerminal),
   };
+}
+
+function collectParsed<T>(rawStore: unknown, parse: (entry: unknown) => T | null): T[] {
+  if (!Array.isArray(rawStore)) return [];
+  const out: T[] = [];
+  for (const entry of rawStore) {
+    const parsed = parse(entry);
+    if (parsed !== null) {
+      out.push(parsed);
+    }
+  }
+  return out;
+}
+
+function readGlobalHostWindow(): unknown {
+  const root: unknown = globalThis;
+  return isRecord(root) ? root.window : undefined;
 }

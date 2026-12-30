@@ -14,8 +14,8 @@ import { listItem } from '../../../ui/list-item.ts';
 import { sectionEyebrow } from '../../../ui/section.ts';
 import { tailLine } from '../../../ui/text.ts';
 import { SPACE, TEXT_SIZE } from '../../../ui/tokens.ts';
-import type { InspectorProps } from '../layout.ts';
-import { MAX_INSPECTOR_ROWS } from '../layout.ts';
+import type { InspectorProps } from '../types.ts';
+import { MAX_INSPECTOR_ROWS } from '../types.ts';
 
 const MAX_RECENT_EXCHANGES = 2;
 
@@ -98,7 +98,7 @@ function renderDirectMoonsSection(props: InspectorProps, moons: readonly Body[])
           kind: 'compact',
           fullWidth: false,
           gap: null,
-          tone: 'blocked',
+          tone: 'warning',
           accentBar: hasWaitingInSubtree(moon, index),
           onClick: (cx) => handlers.onSelectPlanet(moon.id, cx),
           titleZone: div()
@@ -144,42 +144,39 @@ function renderProcessesSection(props: InspectorProps, planet: Body): NativeElem
     .child(sectionEyebrow(t, 'Processes (Non-Agent)', String(planet.processes.length)))
     .children(
       visibleProcesses.map((proc) =>
-        v_flex()
-          .px(SPACE.s8)
-          .py(SPACE.s6)
-          .gap(SPACE.s2)
-          .bg(t.cardBg)
-          .child(
-            h_flex()
-              .w_full()
-              .justify_between()
-              .gap(SPACE.s8)
-              .child(
-                div()
-                  .text_size(TEXT_SIZE.bodyLg)
-                  .font_medium()
-                  .text_color(t.text)
-                  .truncate()
-                  .child(proc.label),
-              )
-              .child(
-                div()
-                  .flex_none()
-                  .text_size(TEXT_SIZE.compact)
-                  .text_color(t.textDim)
-                  .child(proc.address),
-              ),
-          )
-          .when(proc.cwd !== null && proc.cwd.length > 0, (cwdEl) =>
-            cwdEl.child(
-              tailLine(t, proc.cwd ?? '', {
-                id: `insp-proc-cwd-${proc.address}`,
-                tooltip: proc.cwd ?? '',
-                size: TEXT_SIZE.compact,
-                color: t.textMuted,
-              }),
+        listItem(t, {
+          kind: 'compact-stacked',
+          surface: 'card',
+          fullWidth: false,
+          titleZone: h_flex()
+            .w_full()
+            .justify_between()
+            .gap(SPACE.s8)
+            .child(
+              div()
+                .text_size(TEXT_SIZE.bodyLg)
+                .font_medium()
+                .text_color(t.text)
+                .truncate()
+                .child(proc.label),
+            )
+            .child(
+              div()
+                .flex_none()
+                .text_size(TEXT_SIZE.compact)
+                .text_color(t.textDim)
+                .child(proc.address),
             ),
-          ),
+          subtitleZone:
+            proc.cwd !== null && proc.cwd.length > 0
+              ? tailLine(t, proc.cwd, {
+                  id: `insp-proc-cwd-${proc.address}`,
+                  tooltip: proc.cwd,
+                  size: TEXT_SIZE.compact,
+                  color: t.textMuted,
+                })
+              : null,
+        }),
       ),
     )
     .when(

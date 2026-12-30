@@ -11,7 +11,7 @@
  *   text field keeps its keys; refresh removing focused agent reconciles without transferring activation.
  */
 
-import { afterEach, describe, expect, test } from 'bun:test';
+import { afterEach, beforeEach, describe, expect, test } from 'bun:test';
 import { buildDemoSnapshot } from '../../../../../src/mods/simian-space/model/demo.ts';
 import { buildFocusPath } from '../../../../../src/mods/simian-space/model/focus/path.ts';
 import { shellModePresentation } from '../../../../../src/mods/simian-space/model/mode.ts';
@@ -83,6 +83,10 @@ function seedLiveFleet(addresses: readonly string[]): void {
 }
 
 describe('keyboard navigation, host wiring, and pointer parity', () => {
+  beforeEach(() => {
+    resetHerdrMock();
+  });
+
   afterEach(() => {
     resetHerdrMock();
   });
@@ -332,7 +336,7 @@ describe('keyboard navigation, host wiring, and pointer parity', () => {
       expect(findById(root, 'act-peek')).toBeNull();
 
       // While a text input owns focus, keys (1-4, M, arrows, Enter, Space) never reach the map
-      const searchInput = inputMock.created.find((i) => i.placeholder.includes('Filter'));
+      const searchInput = inputMock.created.findLast((i) => i.placeholder.includes('Filter'));
       expect(searchInput).toBeDefined();
       searchInput?.emit('focus', {}, cx);
       root.onKeyDown?.({ key: 'enter' }, cx);

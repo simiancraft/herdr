@@ -122,11 +122,6 @@ const { tailLine } = (await import('../../../../src/mods/simian-space/ui/text.ts
 const { toggleChip } = (await import(
   '../../../../src/mods/simian-space/ui/toggle.ts'
 )) as unknown as { toggleChip: TokenFn };
-const { withTooltip } = (await import(
-  '../../../../src/mods/simian-space/ui/tooltip.ts'
-)) as unknown as {
-  withTooltip: <E extends RecordedNode>(el: E, text: string | null | undefined) => E;
-};
 const { virtualList } = (await import(
   '../../../../src/mods/simian-space/ui/virtual-list.ts'
 )) as unknown as { virtualList: OptionsOnlyFn };
@@ -158,10 +153,8 @@ const { orbitalRing } = (await import(
 const { planetBody } = (await import(
   '../../../../src/mods/simian-space/bodies/planet.ts'
 )) as unknown as { planetBody: TokenFn };
-
-// Tier 2: marks/ primitives
 const { planetVisual } = (await import(
-  '../../../../src/mods/simian-space/marks/body.ts'
+  '../../../../src/mods/simian-space/bodies/planet-visual.ts'
 )) as unknown as {
   planetVisual: (
     tokens: GalleryTokens,
@@ -200,6 +193,7 @@ const { issueGlyphChip } = (await import(
     tokens: GalleryTokens,
     issue: Card,
     options: {
+      variant?: 'chip' | 'inline';
       highlighted: boolean;
       dimmed: boolean;
       selected: boolean;
@@ -208,10 +202,10 @@ const { issueGlyphChip } = (await import(
     },
   ) => RecordedNode;
 };
-const { blockedKindBadge } = (await import(
+const { requestKindBadge } = (await import(
   '../../../../src/mods/simian-space/marks/request-kind-badge.ts'
 )) as unknown as {
-  blockedKindBadge: (tokens: GalleryTokens, kind: BlockedKind) => RecordedNode;
+  requestKindBadge: (tokens: GalleryTokens, kind: BlockedKind) => RecordedNode;
 };
 const { statusBadge } = (await import(
   '../../../../src/mods/simian-space/marks/status-badge.ts'
@@ -405,7 +399,7 @@ export const PRIMITIVE_GALLERY: readonly PrimitiveGalleryEntry[] = [
             id: 'gal-acc-expanded',
             headerId: 'gal-acc-expanded-hdr',
             expanded: true,
-            tone: 'decision',
+            tone: 'amber',
             surface: 'card',
             headerZone: div().child('Review gates'),
             trailingZone: div().child('3 open'),
@@ -450,7 +444,7 @@ export const PRIMITIVE_GALLERY: readonly PrimitiveGalleryEntry[] = [
         render: (tokens) =>
           alert(tokens, {
             id: 'gal-alert-strip',
-            tone: 'error',
+            tone: 'danger',
             variant: 'strip',
             glyph: '×',
             contentZone: div().child('This terminal is no longer running.'),
@@ -479,10 +473,10 @@ export const PRIMITIVE_GALLERY: readonly PrimitiveGalleryEntry[] = [
     name: 'badge',
     variants: [
       {
-        label: 'subtle working with glyph',
+        label: 'subtle success with glyph',
         render: (tokens) =>
           badge(tokens, {
-            tone: 'working',
+            tone: 'success',
             variant: 'subtle',
             size: 'sm',
             glyph: '◈',
@@ -490,10 +484,10 @@ export const PRIMITIVE_GALLERY: readonly PrimitiveGalleryEntry[] = [
           }),
       },
       {
-        label: 'outline blocked with secondary label',
+        label: 'outline warning with secondary label',
         render: (tokens) =>
           badge(tokens, {
-            tone: 'blocked',
+            tone: 'warning',
             variant: 'outline',
             size: 'md',
             glyph: '!',
@@ -516,7 +510,7 @@ export const PRIMITIVE_GALLERY: readonly PrimitiveGalleryEntry[] = [
         render: (tokens) =>
           badge(tokens, {
             id: 'gal-badge-interactive',
-            tone: 'family',
+            tone: 'gold',
             variant: 'interactive',
             glyph: '◆',
             label: 'Parent',
@@ -678,7 +672,7 @@ export const PRIMITIVE_GALLERY: readonly PrimitiveGalleryEntry[] = [
           card(tokens, {
             id: 'gal-card-selected',
             surface: 'card',
-            tone: 'blocked',
+            tone: 'warning',
             accentBar: true,
             padding: 'sm',
             selected: true,
@@ -696,7 +690,7 @@ export const PRIMITIVE_GALLERY: readonly PrimitiveGalleryEntry[] = [
           card(tokens, {
             id: 'gal-card-dimmed',
             surface: 'scrim',
-            tone: 'paused',
+            tone: 'slate',
             dimmed: true,
             disabled: true,
             contentZone: div().child('Unavailable host'),
@@ -757,15 +751,15 @@ export const PRIMITIVE_GALLERY: readonly PrimitiveGalleryEntry[] = [
     name: 'dot',
     variants: [
       {
-        label: 'solid working small',
-        render: (tokens) => dot(tokens, { tone: 'working', size: 'sm' }),
+        label: 'solid success small',
+        render: (tokens) => dot(tokens, { tone: 'success', size: 'sm' }),
       },
       {
-        label: 'solid blocked medium with tooltip',
+        label: 'solid warning medium with tooltip',
         render: (tokens) =>
           dot(tokens, {
             id: 'gal-dot-blocked',
-            tone: 'blocked',
+            tone: 'warning',
             size: 'md',
             tooltip: 'Waiting for input',
           }),
@@ -794,11 +788,11 @@ export const PRIMITIVE_GALLERY: readonly PrimitiveGalleryEntry[] = [
           }),
       },
       {
-        label: 'panel error tone',
+        label: 'panel danger tone',
         render: (tokens) =>
           emptyState(tokens, {
             variant: 'panel',
-            tone: 'error',
+            tone: 'danger',
             size: 'sm',
             title: 'Board unavailable',
             description: 'Could not reach the configured host.',
@@ -949,7 +943,7 @@ export const PRIMITIVE_GALLERY: readonly PrimitiveGalleryEntry[] = [
           listItem(tokens, {
             id: 'gal-li-default',
             kind: 'default',
-            tone: 'blocked',
+            tone: 'warning',
             accentBar: true,
             selected: true,
             focused: true,
@@ -966,7 +960,7 @@ export const PRIMITIVE_GALLERY: readonly PrimitiveGalleryEntry[] = [
           listItem(tokens, {
             id: 'gal-li-card',
             kind: 'card',
-            tone: 'paused',
+            tone: 'slate',
             surface: 'tinted',
             dimmed: true,
             disabled: true,
@@ -994,13 +988,12 @@ export const PRIMITIVE_GALLERY: readonly PrimitiveGalleryEntry[] = [
           }),
       },
       {
-        label: 'dense accent-bar panel with footer',
+        label: 'dense accent border panel with footer',
         render: (tokens) =>
           panel(tokens, {
             id: 'gal-panel-accent',
             surface: 'dense',
-            tone: 'cyan',
-            accentBar: true,
+            tone: 'accent',
             padding: 'sm',
             headerZone: div().child('Selected scope'),
             contentZone: div().child('Workspace Alpha'),
@@ -1008,12 +1001,12 @@ export const PRIMITIVE_GALLERY: readonly PrimitiveGalleryEntry[] = [
           }),
       },
       {
-        label: 'dimmed plate surface',
+        label: 'row plate surface with strong border',
         render: (tokens) =>
           panel(tokens, {
+            direction: 'row',
             surface: 'plate',
-            tone: 'paused',
-            dimmed: true,
+            tone: 'strong',
             contentZone: div().child('Quiet plate'),
           }),
       },
@@ -1025,12 +1018,12 @@ export const PRIMITIVE_GALLERY: readonly PrimitiveGalleryEntry[] = [
     name: 'segmentedProgress',
     variants: [
       {
-        label: 'working standard',
+        label: 'success standard',
         render: (tokens) =>
           segmentedProgress(tokens, {
             segments: 10,
             filled: 4,
-            tone: 'working',
+            tone: 'success',
             size: 'md',
             label: 'CTX',
             valueLabel: '80k / 200k',
@@ -1348,21 +1341,6 @@ export const PRIMITIVE_GALLERY: readonly PrimitiveGalleryEntry[] = [
             disabled: true,
             onClick: noop,
           }),
-      },
-    ],
-  },
-  {
-    file: 'ui/tooltip.ts',
-    tier: 'ui',
-    name: 'withTooltip',
-    variants: [
-      {
-        label: 'with tooltip text',
-        render: () => withTooltip(div().child('Hover target'), 'Detailed explanation'),
-      },
-      {
-        label: 'without tooltip text',
-        render: () => withTooltip(div().child('Plain target'), null),
       },
     ],
   },
@@ -1691,10 +1669,9 @@ export const PRIMITIVE_GALLERY: readonly PrimitiveGalleryEntry[] = [
     ],
   },
 
-  // Tier 2: marks/
   {
-    file: 'marks/body.ts',
-    tier: 'marks',
+    file: 'bodies/planet-visual.ts',
+    tier: 'bodies',
     name: 'planetVisual',
     variants: [
       {
@@ -1836,24 +1813,35 @@ export const PRIMITIVE_GALLERY: readonly PrimitiveGalleryEntry[] = [
             onClick: noop,
           }),
       },
+      {
+        label: 'inline station glyph',
+        render: (tokens) =>
+          issueGlyphChip(tokens, sampleParentCard, {
+            variant: 'inline',
+            highlighted: false,
+            dimmed: false,
+            selected: false,
+            onClick: noop,
+          }),
+      },
     ],
   },
   {
     file: 'marks/request-kind-badge.ts',
     tier: 'marks',
-    name: 'blockedKindBadge',
+    name: 'requestKindBadge',
     variants: [
       {
         label: 'permission',
-        render: (tokens) => blockedKindBadge(tokens, 'permission'),
+        render: (tokens) => requestKindBadge(tokens, 'permission'),
       },
       {
         label: 'question',
-        render: (tokens) => blockedKindBadge(tokens, 'question'),
+        render: (tokens) => requestKindBadge(tokens, 'question'),
       },
       {
         label: 'auth',
-        render: (tokens) => blockedKindBadge(tokens, 'auth'),
+        render: (tokens) => requestKindBadge(tokens, 'auth'),
       },
     ],
   },

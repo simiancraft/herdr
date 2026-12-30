@@ -11,8 +11,8 @@ import {
 await installKitStandin();
 
 const { uiTokens } = await importMod<{ uiTokens: () => Record<string, string> }>('ui/tokens.ts');
-const { blockedKindBadge } = await importMod<{
-  blockedKindBadge: (t: Record<string, string>, kind: BlockedKind) => RecordedNode;
+const { requestKindBadge } = await importMod<{
+  requestKindBadge: (t: Record<string, string>, kind: BlockedKind) => RecordedNode;
 }>('marks/request-kind-badge.ts');
 
 describe('marks/request-kind-badge', () => {
@@ -24,7 +24,7 @@ describe('marks/request-kind-badge', () => {
       ['auth', 'AUTH'],
     ];
     for (const [kind, label] of cases) {
-      const node = blockedKindBadge(t, kind);
+      const node = requestKindBadge(t, kind);
       expect(collectText(node)).toEqual([label]);
       expect(lastCallArg(node, 'border_color')).toBe(t.blocked);
       expect(lastCallArg(node, 'text_color')).toBe(t.blocked);

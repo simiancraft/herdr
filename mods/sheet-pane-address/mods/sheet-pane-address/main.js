@@ -7,11 +7,6 @@ import { div, image, svg, View } from "gpui-kit";
 import { hc, home, panes, props, run, settings, terminals, theme } from "herdr";
 
 // src/mods/sheet-pane-address/target.ts
-function oneLine(text, max = 60) {
-  const clean = text.replace(/[\p{Cc}\p{Cf}\p{Zl}\p{Zp}]+/gu, " ").replaceAll('"', "'").replace(/\s+/g, " ").trim();
-  const chars = [...clean];
-  return chars.length > max ? `${chars.slice(0, max - 1).join("")}…` : clean;
-}
 function targetText({ terminal, title, self = null, machines = [] }) {
   const slash = terminal.indexOf("/");
   const alias = slash === -1 ? null : terminal.slice(0, slash);
@@ -23,13 +18,6 @@ function targetText({ terminal, title, self = null, machines = [] }) {
   if (host && host !== alias) notes.push(`host ${host}`);
   return `hc terminal ${address}${notes.length > 0 ? ` (${notes.join("; ")})` : ""}`;
 }
-function isRecord(value) {
-  return typeof value === "object" && value !== null && !Array.isArray(value);
-}
-function field(value, key) {
-  return isRecord(value) ? value[key] : void 0;
-}
-var textOrNull = (value) => typeof value === "string" && value !== "" ? value : null;
 async function coreNames(hc2) {
   const ask = async (args) => {
     try {
@@ -49,6 +37,18 @@ async function coreNames(hc2) {
     })
   };
 }
+function oneLine(text, max = 60) {
+  const clean = text.replace(/[\p{Cc}\p{Cf}\p{Zl}\p{Zp}]+/gu, " ").replaceAll('"', "'").replace(/\s+/g, " ").trim();
+  const chars = [...clean];
+  return chars.length > max ? `${chars.slice(0, max - 1).join("")}…` : clean;
+}
+function isRecord(value) {
+  return typeof value === "object" && value !== null && !Array.isArray(value);
+}
+function field(value, key) {
+  return isRecord(value) ? value[key] : void 0;
+}
+var textOrNull = (value) => typeof value === "string" && value !== "" ? value : null;
 
 // src/mods/sheet-pane-address/main.ts
 /*!
@@ -127,21 +127,46 @@ var Pane = class extends View {
     }).child(this.copied ? `copied · ${shown}` : shown);
     return font !== null ? el.font_family(font) : el;
   }
+  zoomPill(t, pane, paneCount) {
+    return h_flex().id(`ph-zoomed-${pane}`).flex_none().h(20).px(7).gap(5).items_center().rounded(6).bg(`${t.accent}24`).text_size(11).font_medium().text_color(t.accent).cursor_pointer().hover((s) => s.bg(`${t.accent}38`)).tooltip("Show all panes").on_click((_e, cx) => {
+      cx.stop_propagation();
+      run("pane.zoom", { pane });
+    }).child(svg("mods/pane/unzoom.svg").size(12)).child(`Zoomed · ${paneCount} panes`);
+  }
+  statusMark(t, status) {
+    if (status === "working") {
+      return svg("mods/workspace-chrome/spinner.svg").size(12).flex_none().text_color(t.working).spin(900);
+    }
+    if (status === "blocked") {
+      return div().flex_none().px(6).h(18).flex().items_center().rounded(5).bg(`${t.blocked}26`).text_size(10.5).font_semibold().text_color(t.blocked).child("Needs you");
+    }
+    if (status === "done") {
+      return div().size(7).flex_none().rounded(4).bg(t.done);
+    }
+    return null;
+  }
+  hoverButtons(t, pane, zoomed) {
+    return [
+      this.button(t, `ph-r-${pane}`, "split-right", "pane.split", { direction: "right", pane }),
+      this.button(t, `ph-d-${pane}`, "split-down", "pane.split", { direction: "down", pane }),
+      this.button(t, `ph-z-${pane}`, zoomed ? "unzoom" : "zoom", "pane.zoom", { pane }),
+      this.button(t, `ph-x-${pane}`, "close", "pane.close", { pane })
+    ];
+  }
   render() {
     const mine = props()?.pane;
     const all = panes();
     const p = all.find((x) => x.pane === mine);
     if (!p) return div();
-    const { pane } = p;
+    const { pane, terminal } = p;
     const program = programOf(p);
     const base = palette();
     const background = p.program_background;
     const t = background ? programInk(base, background) : base;
-    const title = p.title && p.title !== p.terminal && !/^t\d+$/.test(p.title) ? p.title : null;
+    const title = p.title && p.title !== terminal && !/^t\d+$/.test(p.title) ? p.title : null;
     const name = p.name || (program?.agent || program?.shell) && program.name || title || program?.name || "terminal";
     const pic = icon(program, 14, p.focused ? t.foreground : t.dim);
-    const st = p.status;
-    const { terminal } = p;
+    const statusEl = this.statusMark(t, p.status);
     const hcName = terminal ? hcNameOf(terminal) : null;
     return h_flex().id(`pane-head-${pane}`).size_full().px(14).gap(8).items_center().when(!background, (el) => el.bg(t.background)).text_size(12.5).on_hover((hovered, cx) => {
       this.hovered = hovered;
@@ -155,40 +180,10 @@ var Pane = class extends View {
       div().flex_none().truncate().max_w(260).font_medium().text_color(p.focused ? t.foreground : t.muted).child(name)
     ).when(
       p.zoomed,
-      (el) => el.child(
-        h_flex().id(`ph-zoomed-${pane}`).flex_none().h(20).px(7).gap(5).items_center().rounded(6).bg(`${t.accent}24`).text_size(11).font_medium().text_color(t.accent).cursor_pointer().hover((s) => s.bg(`${t.accent}38`)).tooltip("Show all panes").on_click((_e, cx) => {
-          cx.stop_propagation();
-          run("pane.zoom", { pane });
-        }).child(svg("mods/pane/unzoom.svg").size(12)).child(`Zoomed · ${all.filter((o) => o.tab === p.tab).length} panes`)
-      )
+      (el) => el.child(this.zoomPill(t, pane, all.filter((o) => o.tab === p.tab).length))
     ).child(
       div().flex_1().truncate().text_color(t.dim).child(p.branch ? `${folder(p.cwd)} · ${p.branch}` : folder(p.cwd))
-    ).when(
-      st === "working",
-      (el) => el.child(
-        svg("mods/workspace-chrome/spinner.svg").size(12).flex_none().text_color(t.working).spin(900)
-      )
-    ).when(
-      st === "blocked",
-      (el) => el.child(
-        div().flex_none().px(6).h(18).flex().items_center().rounded(5).bg(`${t.blocked}26`).text_size(10.5).font_semibold().text_color(t.blocked).child("Needs you")
-      )
-    ).when(st === "done", (el) => el.child(div().size(7).flex_none().rounded(4).bg(t.done))).when(
-      this.hovered,
-      (el) => el.child(
-        this.button(t, `ph-r-${pane}`, "split-right", "pane.split", {
-          direction: "right",
-          pane
-        })
-      ).child(
-        this.button(t, `ph-d-${pane}`, "split-down", "pane.split", {
-          direction: "down",
-          pane
-        })
-      ).child(
-        this.button(t, `ph-z-${pane}`, p.zoomed ? "unzoom" : "zoom", "pane.zoom", { pane })
-      ).child(this.button(t, `ph-x-${pane}`, "close", "pane.close", { pane }))
-    ).children(terminal ? [this.address(t, p, terminal, hcName, title)] : []);
+    ).children(statusEl ? [statusEl] : []).when(this.hovered, (el) => el.children(this.hoverButtons(t, pane, p.zoomed))).children(terminal ? [this.address(t, p, terminal, hcName, title)] : []);
   }
 };
 export {

@@ -41,40 +41,21 @@ describe('panel primitive', () => {
     }
   });
 
-  test('resolves every tone border token and supports left accent bar mode', () => {
+  test('resolves every structural border tone token', () => {
     const t = uiTokens();
     const cases: [string, string | undefined][] = [
       ['neutral', t.hairline],
       ['strong', t.borderStrong],
-      ['cyan', t.cyan],
-      ['working', t.working],
-      ['blocked', t.blocked],
-      ['done', t.done],
-      ['error', t.error],
-      ['decision', t.decision],
-      ['family', t.familyHighlight],
-      ['discrepancy', t.discrepancy],
-      ['flag', t.cardFlag],
-      ['paused', t.paused],
+      ['accent', t.cyan],
     ];
     for (const [tone, expectedBorder] of cases) {
       const node = panel(t, { tone, contentZone: makeZone('c', tone) });
       expect(lastCallArg(node, 'border')).toBe(1);
       expect(lastCallArg(node, 'border_color')).toBe(expectedBorder);
     }
-
-    const accentPanel = panel(t, {
-      surface: 'card',
-      tone: 'blocked',
-      accentBar: true,
-      contentZone: makeZone('c', 'Notice'),
-    });
-    expect(lastCallArg(accentPanel, 'border_l')).toBe(2);
-    expect(hasCall(accentPanel, 'border')).toBe(false);
-    expect(lastCallArg(accentPanel, 'border_color')).toBe(t.blocked);
   });
 
-  test('resolves padding, gap, dimmed opacity, and tooltip without click handlers', () => {
+  test('resolves padding, gap, dimensions, and tooltip without interactive handlers', () => {
     const t = uiTokens();
     const padCases: [string, number | undefined][] = [
       ['none', undefined],
@@ -82,6 +63,7 @@ describe('panel primitive', () => {
       ['sm', 8],
       ['md', 12],
       ['lg', 16],
+      ['xl', 20],
     ];
     for (const [padding, expectedPx] of padCases) {
       const node = panel(t, { padding, gap: 'none' });
@@ -92,6 +74,7 @@ describe('panel primitive', () => {
       ['none', undefined],
       ['xs', 4],
       ['sm', 6],
+      ['compact', 8],
       ['md', 10],
       ['lg', 14],
     ];
@@ -100,34 +83,35 @@ describe('panel primitive', () => {
       expect(lastCallArg(node, 'gap')).toBe(expectedPx);
     }
 
-    const dimmed = panel(t, {
+    const frame = panel(t, {
       id: 'static-panel',
-      dimmed: true,
+      direction: 'row',
+      maxWidth: 640,
+      height: 220,
+      paddingRight: 24,
+      flexNone: true,
       tooltip: 'Static panel hint',
       contentZone: makeZone('c', 'Content'),
     });
-    expect(dimmed.idName).toBe('static-panel');
-    expect(dimmed.tooltipText).toBe('Static panel hint');
-    expect(lastCallArg(dimmed, 'opacity')).toBe(0.5);
-    expect(hasCall(dimmed, 'cursor_pointer')).toBe(false);
-    expect(dimmed.onClick).toBeNull();
+    expect(frame.idName).toBe('static-panel');
+    expect(frame.kind).toBe('h_flex');
+    expect(lastCallArg(frame, 'max_w')).toBe(640);
+    expect(lastCallArg(frame, 'h')).toBe(220);
+    expect(lastCallArg(frame, 'pr')).toBe(24);
+    expect(hasCall(frame, 'flex_none')).toBe(true);
+    expect(frame.tooltipText).toBe('Static panel hint');
+    expect(hasCall(frame, 'cursor_pointer')).toBe(false);
+    expect(frame.onClick).toBeNull();
   });
 
-  test('arranges named header, content, footer, and action zones in order', () => {
+  test('arranges named header, content, item, and footer zones in order', () => {
     const t = uiTokens();
     const node = panel(t, {
       headerZone: makeZone('h', 'Header'),
-      actionZone: makeZone('a', 'Action'),
       contentZone: makeZone('b', 'Body'),
+      itemZones: [makeZone('i1', 'Item 1'), makeZone('i2', 'Item 2')],
       footerZone: makeZone('f', 'Footer'),
     });
-    expect(collectText(node)).toEqual(['Header', 'Action', 'Body', 'Footer']);
-
-    const footerAction = panel(t, {
-      contentZone: makeZone('b', 'Body'),
-      footerZone: makeZone('f', 'Meta'),
-      actionZone: makeZone('a', 'Open'),
-    });
-    expect(collectText(footerAction)).toEqual(['Body', 'Meta', 'Open']);
+    expect(collectText(node)).toEqual(['Header', 'Body', 'Item 1', 'Item 2', 'Footer']);
   });
 });

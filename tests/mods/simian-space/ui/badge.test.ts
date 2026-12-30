@@ -21,20 +21,21 @@ const { badge } = await importMod<{
 const ALL_TONES = [
   'neutral',
   'muted',
+  'dim',
   'cyan',
   'link',
-  'working',
-  'blocked',
-  'done',
+  'success',
+  'warning',
+  'info',
   'idle',
-  'error',
-  'decision',
-  'flag',
-  'discrepancy',
-  'paused',
-  'inspection',
-  'family',
-  'refactor',
+  'danger',
+  'amber',
+  'rose',
+  'violet',
+  'slate',
+  'indigo',
+  'gold',
+  'mint',
 ] as const;
 
 describe('ui/badge primitive', () => {
@@ -52,18 +53,18 @@ describe('ui/badge primitive', () => {
   test('supports subtle, outline, solid, and interactive variants', () => {
     const t = uiTokens();
 
-    const subtle = badge(t, { tone: 'working', variant: 'subtle', label: 'Working' });
+    const subtle = badge(t, { tone: 'success', variant: 'subtle', label: 'Working' });
     expect(lastCallArg(subtle, 'bg')).toBe(t.workingFill);
     expect(lastCallArg(subtle, 'border_color')).toBe(t.working);
     expect(lastCallArg(subtle, 'text_color')).toBe(t.working);
     expect(subtle.calls.some((c) => c.method === 'font_semibold')).toBe(true);
 
-    const outline = badge(t, { tone: 'blocked', variant: 'outline', label: 'PERMISSION' });
+    const outline = badge(t, { tone: 'warning', variant: 'outline', label: 'PERMISSION' });
     expect(lastCallArg(outline, 'bg')).toBeUndefined();
     expect(lastCallArg(outline, 'border_color')).toBe(t.blocked);
     expect(lastCallArg(outline, 'text_color')).toBe(t.blocked);
 
-    const solid = badge(t, { tone: 'inspection', variant: 'solid', label: 'INSPECTING' });
+    const solid = badge(t, { tone: 'indigo', variant: 'solid', label: 'INSPECTING' });
     expect(lastCallArg(solid, 'bg')).toBe(t.eventInspection);
     expect(lastCallArg(solid, 'text_color')).toBe(t.onAccent);
 
@@ -99,7 +100,7 @@ describe('ui/badge primitive', () => {
       .child('★');
     const node = badge(t, {
       id: 'status-chip',
-      tone: 'blocked',
+      tone: 'warning',
       glyph: '!',
       label: 'Needs you',
       secondaryLabel: 'last known',
@@ -119,7 +120,7 @@ describe('ui/badge primitive', () => {
     const t = uiTokens();
     const node = badge(t, {
       id: 'sel-blocked-chip',
-      tone: 'blocked',
+      tone: 'warning',
       variant: 'interactive',
       selected: true,
       focused: true,
@@ -147,7 +148,7 @@ describe('ui/badge primitive', () => {
 
     const node = badge(t, {
       id: 'chip-1',
-      tone: 'family',
+      tone: 'gold',
       variant: 'interactive',
       dimmed: true,
       glyph: '◆',
@@ -171,7 +172,7 @@ describe('ui/badge primitive', () => {
     let clicked = 0;
     const node = badge(t, {
       id: 'chip-disabled',
-      tone: 'working',
+      tone: 'success',
       variant: 'interactive',
       disabled: true,
       label: 'Paused',

@@ -51,7 +51,7 @@ const { inspectorFrame } = await importMod<{
     body: RecordedNode[],
     footer?: RecordedNode,
   ) => RecordedNode;
-}>('views/inspector/layout.ts');
+}>('views/inspector/parts/inspector-header.ts');
 const { renderBodyInspector } = await importMod<{
   renderBodyInspector: (props: Record<string, unknown>, body: Body) => RecordedNode;
 }>('views/inspector/subjects/body.ts');

@@ -106,15 +106,15 @@ describe('card primitive', () => {
     const cases: [string, string | undefined][] = [
       ['neutral', t.hairline],
       ['cyan', t.cyan],
-      ['working', t.working],
-      ['blocked', t.blocked],
-      ['done', t.done],
-      ['error', t.error],
-      ['decision', t.decision],
-      ['family', t.familyHighlight],
-      ['discrepancy', t.discrepancy],
-      ['flag', t.cardFlag],
-      ['paused', t.paused],
+      ['success', t.working],
+      ['warning', t.blocked],
+      ['info', t.done],
+      ['danger', t.error],
+      ['amber', t.decision],
+      ['gold', t.familyHighlight],
+      ['violet', t.discrepancy],
+      ['rose', t.cardFlag],
+      ['slate', t.paused],
     ];
     for (const [tone, expectedBorder] of cases) {
       const node = card(t, { tone, contentZone: makeZone('c', tone) });
@@ -127,7 +127,7 @@ describe('card primitive', () => {
     const t = uiTokens();
     const node = card(t, {
       surface: 'card',
-      tone: 'blocked',
+      tone: 'warning',
       accentBar: true,
       contentZone: makeZone('c', 'Blocked item'),
     });
@@ -177,7 +177,7 @@ describe('card primitive', () => {
     const selectedBlockedFocused = card(t, {
       id: 'blocked-sel-focused',
       selected: true,
-      tone: 'blocked',
+      tone: 'warning',
       focused: true,
       tooltip: 'Needs attention',
       onClick: () => {},
@@ -209,7 +209,7 @@ describe('card primitive', () => {
     let disabledClicks = 0;
     const disabledNode = card(t, {
       id: 'disabled-card',
-      tone: 'blocked',
+      tone: 'warning',
       disabled: true,
       onClick: () => {
         disabledClicks += 1;

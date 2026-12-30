@@ -1,18 +1,18 @@
 import type { NativeElement } from 'gpui-kit';
 import { resolveSelection } from '../../model/select/selection.ts';
 import { emptyState } from '../../ui/empty.ts';
-import { renderExchangeInspector } from '../demo/exchange.ts';
-import { renderWorkstationInspector } from '../demo/workstation.ts';
-import type { InspectorProps } from './layout.ts';
-import { inspectorFrame } from './layout.ts';
+import { inspectorFrame } from './parts/inspector-header.ts';
 import { renderAttentionInspector } from './subjects/attention.ts';
 import { renderBodyInspector } from './subjects/body.ts';
 import { renderCardInspector } from './subjects/card.ts';
 import { renderDecisionsInspector } from './subjects/decisions.ts';
 import { renderEventInspector } from './subjects/event.ts';
+import { renderExchangeInspector } from './subjects/exchange.ts';
 import { renderMachineInspector } from './subjects/machine.ts';
 import { renderStationInspector } from './subjects/station.ts';
 import { renderSystemInspector } from './subjects/system.ts';
+import { renderWorkstationInspector } from './subjects/workstation.ts';
+import type { InspectorProps } from './types.ts';
 
 export function renderInspector(props: InspectorProps): NativeElement | null {
   const { t, selection, snapshot, index } = props;

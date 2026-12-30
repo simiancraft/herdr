@@ -2,6 +2,7 @@ import type { NativeElement } from 'gpui-kit';
 import type { FactoryLoader } from '../io/factory-loader.ts';
 import { attentionAssistAction, bodyActions, externalUrlAction } from '../model/actions.ts';
 import type { FactoryLoadState } from '../model/factory/load.ts';
+import { INSPECTOR_W } from '../model/geometry.ts';
 import { eventsModePresentation, shellModePresentation } from '../model/mode.ts';
 import type { NavState } from '../model/nav/state.ts';
 import { cameraFields, canNavigateBack, collapsedPhasesFor } from '../model/nav/state.ts';
@@ -12,14 +13,14 @@ import { type UiTokens, uiTokens } from '../ui/tokens.ts';
 import { renderAgentsTab } from '../views/agents/index.ts';
 import { renderEventsTab } from '../views/events/index.ts';
 import { renderFactoryCanvas } from '../views/factory/index.ts';
-import type { FactoryConfigControls } from '../views/factory/layout.ts';
+import type { FactoryConfigControls } from '../views/factory/types.ts';
 import { renderInspector } from '../views/inspector/index.ts';
 import type { renderWorkspaceShell } from '../views/shell/index.ts';
 import { computeCanvasBudget } from '../views/shell/layout.ts';
 import { renderUniverseCanvas } from '../views/universe/index.ts';
 import type { DebugController } from './debug-controller.ts';
-import type { ViewHandles } from './pointer-nav.ts';
 import type { SnapshotStore } from './snapshot-store.ts';
+import type { ViewHandles } from './view-handles.ts';
 
 type ShellProps = Parameters<typeof renderWorkspaceShell>[0]['shellProps'];
 
@@ -35,6 +36,15 @@ interface FrameContext {
   eventsPresentation: ReturnType<typeof eventsModePresentation>;
   budget: ReturnType<typeof computeCanvasBudget>;
   nowMs: number;
+}
+
+interface ActiveZoneHandlers {
+  universe: Parameters<typeof renderUniverseCanvas>[0]['handlers'];
+  factory: Parameters<typeof renderFactoryCanvas>[0]['handlers'];
+  secondary: Parameters<typeof renderAgentsTab>[0]['handlers'] &
+    Parameters<typeof renderEventsTab>[0]['handlers'];
+  inspector: Parameters<typeof renderInspector>[0]['handlers'];
+  shell: ShellProps['handlers'];
 }
 
 /** Derives the shared per-render frame context consumed by shell, canvas, and inspector zones. */
@@ -61,18 +71,14 @@ export function buildFrameContext(params: {
     eventsPresentation: eventsModePresentation(snapshot.mode, {
       hasUnknownStatus: index.hasUnknownStatus,
     }),
-    budget: computeCanvasBudget(viewportWidth, viewportHeight, nav.selection.kind !== 'none'),
+    budget: computeCanvasBudget(
+      viewportWidth,
+      viewportHeight,
+      nav.selection.kind !== 'none',
+      INSPECTOR_W,
+    ),
     nowMs,
   };
-}
-
-interface ActiveZoneHandlers {
-  universe: Parameters<typeof renderUniverseCanvas>[0]['handlers'];
-  factory: Parameters<typeof renderFactoryCanvas>[0]['handlers'];
-  secondary: Parameters<typeof renderAgentsTab>[0]['handlers'] &
-    Parameters<typeof renderEventsTab>[0]['handlers'];
-  inspector: Parameters<typeof renderInspector>[0]['handlers'];
-  shell: ShellProps['handlers'];
 }
 
 /** Builds the shell chrome props for the active frame. */
@@ -181,6 +187,53 @@ export function renderActiveCanvasZone(
   }
 }
 
+/** Renders the right-hand inspector zone when the lane search input is initialized. */
+export function renderActiveInspectorZone(
+  frame: FrameContext,
+  deps: {
+    handles: ViewHandles;
+    snapshots: SnapshotStore;
+    inspectorHandlers: ActiveZoneHandlers['inspector'];
+  },
+): NativeElement | null {
+  if (deps.handles.laneSearchInput === null) return null;
+  const { t, nav, snapshot, index, expandedSet, eventsPresentation, budget, nowMs } = frame;
+  const cam = cameraFields(nav.camera);
+  const isReplay = nav.replayEventId !== null;
+  const isZoomedPlanet =
+    cam.scale === 'planet' &&
+    nav.selection.kind === 'body' &&
+    nav.selection.bodyId === cam.planetId;
+  const inspectorFactory: Factory | null =
+    nav.selection.kind === 'station' || nav.selection.kind === 'unclassified'
+      ? (index.factoryById.get(nav.selection.factoryId) ?? null)
+      : null;
+
+  return renderInspector({
+    t,
+    snapshot,
+    index,
+    selection: nav.selection,
+    bodyActionsFor: (body: Body) => bodyActions(body, snapshot.mode, isReplay),
+    attentionAssistFor: (bodyPresent: boolean) =>
+      attentionAssistAction(bodyPresent, snapshot.mode, isReplay),
+    externalUrlActionFor: (url: string | null) => externalUrlAction(url, snapshot.mode, isReplay),
+    eventsPresentation,
+    isZoomed: isZoomedPlanet,
+    nowMs,
+    canvasHeight: budget.canvasHeight,
+    expandedLists: expandedSet,
+    laneFilter: nav.laneFilter,
+    laneSearchInput: deps.handles.laneSearchInput,
+    stationExitStart: nav.stationExitStart,
+    inspectorScrollHandle: deps.handles.inspectorScroll,
+    laneScrollHandle: deps.handles.laneScroll,
+    familyKey: nav.familyKey,
+    family: deps.snapshots.resolveFamily(inspectorFactory, nav.familyKey),
+    handlers: deps.inspectorHandlers,
+  });
+}
+
 function renderFactoryZone(
   frame: FrameContext,
   deps: {
@@ -240,52 +293,5 @@ function renderFactoryZone(
     scrollHandle: deps.handles.factoryScroll,
     nowMs,
     handlers: deps.handlers.factory,
-  });
-}
-
-/** Renders the right-hand inspector zone when the lane search input is initialized. */
-export function renderActiveInspectorZone(
-  frame: FrameContext,
-  deps: {
-    handles: ViewHandles;
-    snapshots: SnapshotStore;
-    inspectorHandlers: ActiveZoneHandlers['inspector'];
-  },
-): NativeElement | null {
-  if (deps.handles.laneSearchInput === null) return null;
-  const { t, nav, snapshot, index, expandedSet, eventsPresentation, budget, nowMs } = frame;
-  const cam = cameraFields(nav.camera);
-  const isReplay = nav.replayEventId !== null;
-  const isZoomedPlanet =
-    cam.scale === 'planet' &&
-    nav.selection.kind === 'body' &&
-    nav.selection.bodyId === cam.planetId;
-  const inspectorFactory: Factory | null =
-    nav.selection.kind === 'station' || nav.selection.kind === 'unclassified'
-      ? (index.factoryById.get(nav.selection.factoryId) ?? null)
-      : null;
-
-  return renderInspector({
-    t,
-    snapshot,
-    index,
-    selection: nav.selection,
-    bodyActionsFor: (body: Body) => bodyActions(body, snapshot.mode, isReplay),
-    attentionAssistFor: (bodyPresent: boolean) =>
-      attentionAssistAction(bodyPresent, snapshot.mode, isReplay),
-    externalUrlActionFor: (url: string | null) => externalUrlAction(url, snapshot.mode, isReplay),
-    eventsPresentation,
-    isZoomed: isZoomedPlanet,
-    nowMs,
-    canvasHeight: budget.canvasHeight,
-    expandedLists: expandedSet,
-    laneFilter: nav.laneFilter,
-    laneSearchInput: deps.handles.laneSearchInput,
-    stationExitStart: nav.stationExitStart,
-    inspectorScrollHandle: deps.handles.inspectorScroll,
-    laneScrollHandle: deps.handles.laneScroll,
-    familyKey: nav.familyKey,
-    family: deps.snapshots.resolveFamily(inspectorFactory, nav.familyKey),
-    handlers: deps.inspectorHandlers,
   });
 }

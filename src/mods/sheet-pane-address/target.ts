@@ -18,17 +18,6 @@ type Target = Partial<CoreNames> & {
 /** The part of Herdr's `hc` this needs. */
 type Hc = (args: string[]) => Promise<{ code: number; stdout: string }>;
 
-/** A title is whatever the program set, and a newline in it would submit the prompt it is pasted into. */
-function oneLine(text: string, max = 60): string {
-  const clean = text
-    .replace(/[\p{Cc}\p{Cf}\p{Zl}\p{Zp}]+/gu, ' ')
-    .replaceAll('"', "'")
-    .replace(/\s+/g, ' ')
-    .trim();
-  const chars = [...clean];
-  return chars.length > max ? `${chars.slice(0, max - 1).join('')}…` : clean;
-}
-
 /**
  * A bare `t7` means a different terminal on every machine, so it gets `self`, the name this core
  * answers to. A machine's alias is only this computer's word for it, so its own name follows when
@@ -45,18 +34,6 @@ export function targetText({ terminal, title, self = null, machines = [] }: Targ
   if (host && host !== alias) notes.push(`host ${host}`);
   return `hc terminal ${address}${notes.length > 0 ? ` (${notes.join('; ')})` : ''}`;
 }
-
-function isRecord(value: unknown): value is Record<string, unknown> {
-  return typeof value === 'object' && value !== null && !Array.isArray(value);
-}
-
-/** A field of something parsed from JSON, which can be any shape. */
-function field(value: unknown, key: string): unknown {
-  return isRecord(value) ? value[key] : undefined;
-}
-
-const textOrNull = (value: unknown): string | null =>
-  typeof value === 'string' && value !== '' ? value : null;
 
 /** What the cores call themselves, asked of `hc`. An answer it can't give is left out. */
 export async function coreNames(hc: Hc): Promise<CoreNames> {
@@ -78,3 +55,26 @@ export async function coreNames(hc: Hc): Promise<CoreNames> {
     }),
   };
 }
+
+/** A title is whatever the program set, and a newline in it would submit the prompt it is pasted into. */
+function oneLine(text: string, max = 60): string {
+  const clean = text
+    .replace(/[\p{Cc}\p{Cf}\p{Zl}\p{Zp}]+/gu, ' ')
+    .replaceAll('"', "'")
+    .replace(/\s+/g, ' ')
+    .trim();
+  const chars = [...clean];
+  return chars.length > max ? `${chars.slice(0, max - 1).join('')}…` : clean;
+}
+
+function isRecord(value: unknown): value is Record<string, unknown> {
+  return typeof value === 'object' && value !== null && !Array.isArray(value);
+}
+
+/** A field of something parsed from JSON, which can be any shape. */
+function field(value: unknown, key: string): unknown {
+  return isRecord(value) ? value[key] : undefined;
+}
+
+const textOrNull = (value: unknown): string | null =>
+  typeof value === 'string' && value !== '' ? value : null;

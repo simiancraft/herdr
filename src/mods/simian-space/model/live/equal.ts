@@ -5,6 +5,21 @@
 
 import type { LiveInput, RawAgent, RawMachine, RawPane, RawSpace, RawTerminal } from '../types.ts';
 
+/**
+ * Allocation-free field-by-field comparison of two `LiveInput` snapshots.
+ * Replaces per-render `JSON.stringify` cache key generation.
+ */
+export function sameLiveInput(a: LiveInput, b: LiveInput): boolean {
+  if (a === b) return true;
+  return (
+    sameArray(a.machines, b.machines, sameMachine) &&
+    sameArray(a.spaces, b.spaces, sameSpace) &&
+    sameArray(a.agents, b.agents, sameAgent) &&
+    sameArray(a.panes, b.panes, samePane) &&
+    sameArray(a.terminals, b.terminals, sameTerminal)
+  );
+}
+
 function sameStringArray(a: readonly string[], b: readonly string[]): boolean {
   if (a === b) return true;
   if (a.length !== b.length) return false;
@@ -99,20 +114,5 @@ function sameTerminal(a: RawTerminal, b: RawTerminal): boolean {
     a.spaceLabel === b.spaceLabel &&
     sameStringArray(a.argv, b.argv) &&
     sameStringArray(a.foregroundArgv, b.foregroundArgv)
-  );
-}
-
-/**
- * Allocation-free field-by-field comparison of two `LiveInput` snapshots.
- * Replaces per-render `JSON.stringify` cache key generation.
- */
-export function sameLiveInput(a: LiveInput, b: LiveInput): boolean {
-  if (a === b) return true;
-  return (
-    sameArray(a.machines, b.machines, sameMachine) &&
-    sameArray(a.spaces, b.spaces, sameSpace) &&
-    sameArray(a.agents, b.agents, sameAgent) &&
-    sameArray(a.panes, b.panes, samePane) &&
-    sameArray(a.terminals, b.terminals, sameTerminal)
   );
 }

@@ -39,15 +39,15 @@ export function renderStationLaneRow(input: StationLaneRowInput): NativeElement 
 
   const hasFlag = card.flag !== null;
   const accentTone: ListItemTone = inFamily
-    ? 'family'
+    ? 'gold'
     : hasDiscrepancy
       ? dimMarks
         ? 'muted'
-        : 'discrepancy'
+        : 'violet'
       : hasFlag
         ? dimMarks
           ? 'muted'
-          : 'flag'
+          : 'rose'
         : 'neutral';
   const showAccentBar = inFamily || hasDiscrepancy || hasFlag;
 

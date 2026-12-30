@@ -17,27 +17,6 @@ const STATION_ROLE_MAP: ReadonlyMap<string, StationRole> = new Map([
   ['unknown', 'unknown'],
 ]);
 
-function parseBlueprintRole(value: unknown): StationRole {
-  return typeof value === 'string' ? (STATION_ROLE_MAP.get(value) ?? 'unknown') : 'unknown';
-}
-
-function sanitizeBlueprintEdges(
-  raw: unknown,
-): { from: string; to: string; event: string; guard: string | null }[] {
-  if (!Array.isArray(raw)) return [];
-  const out: { from: string; to: string; event: string; guard: string | null }[] = [];
-  for (const entry of raw) {
-    if (!isRecord(entry)) continue;
-    const from = readTrimmedNonEmpty(entry.from);
-    const to = readTrimmedNonEmpty(entry.to);
-    const event = readTrimmedNonEmpty(entry.event);
-    if (from === null || to === null || event === null) continue;
-    const guard = readTrimmedNonEmpty(entry.guard);
-    out.push({ from, to, event, guard });
-  }
-  return out;
-}
-
 /**
  * Validates and normalizes a `Blueprint` value at the boundary so malformed containers,
  * wrong primitive types, or duplicate lane/phase keys never throw or emit duplicate stations.
@@ -267,45 +246,6 @@ interface PhasePairAggregate {
   allUnavailable: boolean;
 }
 
-function collectInterPhaseStationPairs(
-  stations: readonly Station[],
-  stationById: ReadonlyMap<string, Station>,
-): Map<string, PhasePairAggregate> {
-  const seenPairs = new Set<string>();
-  const buckets = new Map<string, PhasePairAggregate>();
-
-  for (const source of stations) {
-    for (const exit of source.exits) {
-      const target = stationById.get(exit.toStationId);
-      if (target === undefined) continue; // Ignore internal routing steps (e.g. ticket.reconcile)
-      if (source.id === target.id) continue; // Ignore self-loops
-      if (source.phaseId === target.phaseId) continue; // Ignore intra-phase transitions
-
-      const pairKey = `${source.id}->${target.id}`;
-      if (seenPairs.has(pairKey)) continue;
-      seenPairs.add(pairKey);
-
-      const unavailable =
-        source.presence === 'blueprint-only' || target.presence === 'blueprint-only';
-      const phaseKey = `${source.phaseId}->${target.phaseId}`;
-      const existing = buckets.get(phaseKey);
-      if (existing === undefined) {
-        buckets.set(phaseKey, {
-          from: source.phaseId,
-          to: target.phaseId,
-          stationPairs: 1,
-          allUnavailable: unavailable,
-        });
-      } else {
-        existing.stationPairs += 1;
-        existing.allUnavailable = existing.allUnavailable && unavailable;
-      }
-    }
-  }
-
-  return buckets;
-}
-
 /**
  * Deterministic diagram arrow selector per `docs/simian-space.md` ("Which arrows appear"):
  * - Station focus: every distinct outgoing inter-phase destination from that station alone.
@@ -440,4 +380,64 @@ export function resolveStationExitTarget(
     return { kind: 'unavailable', station: target };
   }
   return { kind: 'station', station: target };
+}
+
+function parseBlueprintRole(value: unknown): StationRole {
+  return typeof value === 'string' ? (STATION_ROLE_MAP.get(value) ?? 'unknown') : 'unknown';
+}
+
+function sanitizeBlueprintEdges(
+  raw: unknown,
+): { from: string; to: string; event: string; guard: string | null }[] {
+  if (!Array.isArray(raw)) return [];
+  const out: { from: string; to: string; event: string; guard: string | null }[] = [];
+  for (const entry of raw) {
+    if (!isRecord(entry)) continue;
+    const from = readTrimmedNonEmpty(entry.from);
+    const to = readTrimmedNonEmpty(entry.to);
+    const event = readTrimmedNonEmpty(entry.event);
+    if (from === null || to === null || event === null) continue;
+    const guard = readTrimmedNonEmpty(entry.guard);
+    out.push({ from, to, event, guard });
+  }
+  return out;
+}
+
+function collectInterPhaseStationPairs(
+  stations: readonly Station[],
+  stationById: ReadonlyMap<string, Station>,
+): Map<string, PhasePairAggregate> {
+  const seenPairs = new Set<string>();
+  const buckets = new Map<string, PhasePairAggregate>();
+
+  for (const source of stations) {
+    for (const exit of source.exits) {
+      const target = stationById.get(exit.toStationId);
+      if (target === undefined) continue; // Ignore internal routing steps (e.g. ticket.reconcile)
+      if (source.id === target.id) continue; // Ignore self-loops
+      if (source.phaseId === target.phaseId) continue; // Ignore intra-phase transitions
+
+      const pairKey = `${source.id}->${target.id}`;
+      if (seenPairs.has(pairKey)) continue;
+      seenPairs.add(pairKey);
+
+      const unavailable =
+        source.presence === 'blueprint-only' || target.presence === 'blueprint-only';
+      const phaseKey = `${source.phaseId}->${target.phaseId}`;
+      const existing = buckets.get(phaseKey);
+      if (existing === undefined) {
+        buckets.set(phaseKey, {
+          from: source.phaseId,
+          to: target.phaseId,
+          stationPairs: 1,
+          allUnavailable: unavailable,
+        });
+      } else {
+        existing.stationPairs += 1;
+        existing.allUnavailable = existing.allUnavailable && unavailable;
+      }
+    }
+  }
+
+  return buckets;
 }

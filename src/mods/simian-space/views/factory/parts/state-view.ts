@@ -10,10 +10,11 @@ import { formatAgeAgo } from '../../../model/format/time.ts';
 import type { Factory } from '../../../model/types.ts';
 import { alert } from '../../../ui/alert.ts';
 import { button } from '../../../ui/button.ts';
+import { emptyState } from '../../../ui/empty.ts';
 import type { UiTokens } from '../../../ui/tokens.ts';
-import { RULE, SPACE, TEXT_SIZE } from '../../../ui/tokens.ts';
-import type { FactoryConfigControls, FactoryViewHandlers } from '../layout.ts';
+import { SPACE, TEXT_SIZE } from '../../../ui/tokens.ts';
 import { factoryStateCardLayout } from '../layout.ts';
+import type { FactoryConfigControls, FactoryViewHandlers } from '../types.ts';
 
 /** Renders the non-editable `never-loaded` placeholder card. */
 export function renderNeverLoadedState(t: UiTokens, canvasHeight: number): NativeElement {
@@ -188,7 +189,7 @@ export function renderStaleBanner(
 ): NativeElement {
   const snapshotAge = formatAgeAgo(fetchedAtMs, nowMs) ?? 'Unknown';
   return alert(t, {
-    tone: 'error',
+    tone: 'danger',
     variant: 'card',
     titleZone: div()
       .w_full()
@@ -214,41 +215,24 @@ function renderStaleActions(t: UiTokens, handlers: FactoryViewHandlers): NativeE
     .gap(SPACE.s6)
     .flex_none()
     .child(
-      div()
-        .id('factory-stale-retry')
-        .px(SPACE.s8)
-        .py(SPACE.s3)
-        .bg(t.panelDenseBg)
-        .border(RULE.hairline)
-        .border_color(t.error)
-        .text_size(TEXT_SIZE.compact)
-        .font_medium()
-        .text_color(t.text)
-        .cursor_pointer()
-        .hover((s) => s.bg(t.hoverBg))
-        .on_click((_e, cx) => {
-          cx.stop_propagation();
-          handlers.onRefreshBoard(cx);
-        })
-        .child('Retry'),
+      button(t, {
+        variant: 'compact',
+        id: 'factory-stale-retry',
+        label: 'Retry',
+        tone: 'danger',
+        size: 'md',
+        onClick: (cx) => handlers.onRefreshBoard(cx),
+      }),
     )
     .child(
-      div()
-        .id('factory-stale-config')
-        .px(SPACE.s8)
-        .py(SPACE.s3)
-        .bg(t.panelDenseBg)
-        .border(RULE.hairline)
-        .border_color(t.hairline)
-        .text_size(TEXT_SIZE.compact)
-        .text_color(t.textMuted)
-        .cursor_pointer()
-        .hover((s) => s.bg(t.hoverBg).text_color(t.text))
-        .on_click((_e, cx) => {
-          cx.stop_propagation();
-          handlers.onOpenBoardConfig(cx);
-        })
-        .child('Board settings'),
+      button(t, {
+        variant: 'compact',
+        id: 'factory-stale-config',
+        label: 'Board settings',
+        tone: 'default',
+        size: 'md',
+        onClick: (cx) => handlers.onOpenBoardConfig(cx),
+      }),
     );
 }
 
@@ -258,24 +242,11 @@ function renderStateMessage(
   detail: string,
   tone: 'neutral' | 'error' = 'neutral',
 ): NativeElement {
-  return v_flex()
-    .w_full()
-    .min_w(SPACE.s0)
-    .gap(SPACE.s8)
-    .child(
-      div()
-        .text_size(TEXT_SIZE.title)
-        .font_semibold()
-        .text_color(tone === 'error' ? t.error : t.text)
-        .child(title),
-    )
-    .child(
-      div()
-        .w_full()
-        .min_w(SPACE.s0)
-        .whitespace_normal()
-        .text_size(TEXT_SIZE.lead)
-        .text_color(t.textMuted)
-        .child(detail),
-    );
+  return emptyState(t, {
+    variant: 'block',
+    tone: tone === 'error' ? 'danger' : 'primary',
+    size: 'md',
+    title,
+    description: detail,
+  });
 }

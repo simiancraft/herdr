@@ -1,5 +1,6 @@
 import { describe, expect, test } from 'bun:test';
 import { join } from 'node:path';
+import { INSPECTOR_W } from '../../../../../src/mods/simian-space/model/geometry.ts';
 import { createNode, installKitStandin, type RecordedNode } from '../../kit-standin.ts';
 
 interface FakeContext {
@@ -13,11 +14,11 @@ await installKitStandin();
 interface LayoutModule {
   RAIL_W: number;
   RAIL_NARROW_W: number;
-  INSPECTOR_W: number;
   computeCanvasBudget: (
     viewportWidth: number,
     viewportHeight: number,
     inspectorOpen: boolean,
+    panelInspectorWidth: number,
   ) => {
     narrowWindow: boolean;
     railWidth: number;
@@ -32,6 +33,7 @@ interface LayoutModule {
   workspaceLayout: (zones: {
     t: Record<string, string>;
     narrowWindow: boolean;
+    inspectorWidth: number;
     skyZone: MockElement;
     topBarZone: MockElement;
     railZone: MockElement;
@@ -46,14 +48,8 @@ const layoutModulePath = join(
   import.meta.dir,
   '../../../../../src/mods/simian-space/views/shell/layout.ts',
 );
-const {
-  computeCanvasBudget,
-  computeSkyCover,
-  INSPECTOR_W,
-  RAIL_NARROW_W,
-  RAIL_W,
-  workspaceLayout,
-} = (await import(layoutModulePath)) as LayoutModule;
+const { computeCanvasBudget, computeSkyCover, RAIL_NARROW_W, RAIL_W, workspaceLayout } =
+  (await import(layoutModulePath)) as LayoutModule;
 
 function findById(root: MockElement, id: string): MockElement | null {
   if (root.idName === id) return root;
@@ -84,6 +80,7 @@ describe('ui/layout narrow inspector overlay occlusion', () => {
     const root = workspaceLayout({
       t: FAKE_TOKENS,
       narrowWindow: true,
+      inspectorWidth: INSPECTOR_W,
       skyZone: makeZone('sky'),
       topBarZone: makeZone('top'),
       railZone: makeZone('rail'),
@@ -132,6 +129,7 @@ describe('ui/layout narrow inspector overlay occlusion', () => {
     const root = workspaceLayout({
       t: FAKE_TOKENS,
       narrowWindow: false,
+      inspectorWidth: INSPECTOR_W,
       skyZone: makeZone('sky'),
       topBarZone: makeZone('top'),
       railZone: makeZone('rail'),
@@ -148,6 +146,7 @@ describe('ui/layout narrow inspector overlay occlusion', () => {
     const root = workspaceLayout({
       t: FAKE_TOKENS,
       narrowWindow: true,
+      inspectorWidth: INSPECTOR_W,
       skyZone: makeZone('sky'),
       topBarZone: makeZone('top'),
       railZone: makeZone('rail'),
@@ -162,13 +161,13 @@ describe('ui/layout narrow inspector overlay occlusion', () => {
 
 describe('ui/layout budget and sky cover', () => {
   test('computeCanvasBudget reserves inspector width only in wide mode', () => {
-    const wide = computeCanvasBudget(1600, 960, true);
+    const wide = computeCanvasBudget(1600, 960, true, INSPECTOR_W);
     expect(wide.narrowWindow).toBe(false);
     expect(wide.railWidth).toBe(RAIL_W);
     expect(wide.inspectorWidth).toBe(INSPECTOR_W);
     expect(wide.canvasWidth).toBe(1600 - RAIL_W - INSPECTOR_W);
 
-    const narrow = computeCanvasBudget(870, 535, true);
+    const narrow = computeCanvasBudget(870, 535, true, INSPECTOR_W);
     expect(narrow.narrowWindow).toBe(true);
     expect(narrow.railWidth).toBe(RAIL_NARROW_W);
     expect(narrow.inspectorWidth).toBe(0);

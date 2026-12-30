@@ -2,16 +2,19 @@
 
 import { h_flex } from 'gpui-base';
 import type { Context, NativeElement } from 'gpui-kit';
-import { div, svg } from 'gpui-kit';
+import { div } from 'gpui-kit';
 import { ICONS } from '../../model/assets.ts';
 import { formatEventTitle } from '../../model/format/event.ts';
 import { formatClock } from '../../model/format/time.ts';
 import { recentEventsAsc } from '../../model/select/snapshot-index.ts';
 import type { TimelineEvent } from '../../model/types.ts';
 import { alert } from '../../ui/alert.ts';
+import { badge } from '../../ui/badge.ts';
+import { button } from '../../ui/button.ts';
 import { type DotTone, dot } from '../../ui/dot.ts';
-import { applyKeyboardFocusMark } from '../../ui/focus.ts';
-import { CONTROL, ICON_SIZE, RULE, SPACE, TEXT_SIZE, type UiTokens } from '../../ui/tokens.ts';
+import { emptyState } from '../../ui/empty.ts';
+import { toggleChip } from '../../ui/toggle.ts';
+import { RULE, SPACE, TEXT_SIZE, type UiTokens } from '../../ui/tokens.ts';
 import { BOTTOM_BAR_H } from './layout.ts';
 import type { ShellProps } from './types.ts';
 
@@ -20,11 +23,11 @@ const EVENT_PIP_MAX_W = 140;
 const FOOTER_EVENT_LIMIT = 6;
 
 const EVENT_PIP_DOT_TONE: Record<TimelineEvent['kind'], DotTone> = {
-  attention: 'blocked',
-  completion: 'done',
+  attention: 'warning',
+  completion: 'info',
   exchange: 'link',
   transition: 'muted',
-  gap: 'error',
+  gap: 'danger',
 };
 
 /** Dismissible shell banner shown when a terminal action (Peek, Assist, Focus, or Pin) fails. */
@@ -36,7 +39,7 @@ export function renderActionNoticeBar(
 ): NativeElement {
   return alert(t, {
     id: 'action-notice-bar',
-    tone: 'error',
+    tone: 'danger',
     variant: 'strip',
     contentZone: div()
       .min_w(SPACE.s0)
@@ -45,27 +48,14 @@ export function renderActionNoticeBar(
       .text_size(TEXT_SIZE.body)
       .text_color(t.error)
       .child(message),
-    actionZone: applyKeyboardFocusMark(
-      div()
-        .id('action-notice-dismiss')
-        .flex_none()
-        .px(SPACE.s8)
-        .py(SPACE.s2)
-        .bg(t.panelBg)
-        .border(RULE.hairline)
-        .border_color(t.borderStrong)
-        .text_size(TEXT_SIZE.compact)
-        .text_color(t.text)
-        .cursor_pointer()
-        .hover((s) => s.bg(t.hoverBg).border_color(t.cyan).text_color(t.cyan))
-        .on_click((_e, cx) => {
-          cx.stop_propagation();
-          onDismiss(cx);
-        })
-        .child('Dismiss'),
-      t,
+    actionZone: button(t, {
+      id: 'action-notice-dismiss',
+      label: 'Dismiss',
+      tone: 'surface',
+      size: 'pill',
       focused,
-    ),
+      onClick: onDismiss,
+    }),
   });
 }
 
@@ -101,59 +91,39 @@ function renderObservationBadge(
 ): NativeElement {
   const { t, modePresentation, handlers } = props;
 
+  const badgeLabel = isInspectingEvent
+    ? replayEvent !== null && replayEvent.atMs !== null
+      ? `INSPECTING EVENT · ${formatClock(replayEvent.atMs)}`
+      : 'INSPECTING EVENT'
+    : modePresentation.modeBadgeLabel;
+
   return h_flex()
     .items_center()
     .gap(SPACE.s8)
     .flex_none()
     .child(
-      h_flex()
-        .h(CONTROL.buttonSmH)
-        .px(SPACE.s8)
-        .gap(SPACE.s5)
-        .items_center()
-        .bg(isInspectingEvent ? t.eventInspection : t.workingFill)
-        .border(RULE.hairline)
-        .border_color(isInspectingEvent ? t.eventInspection : t.working)
-        .text_size(TEXT_SIZE.compact)
-        .font_semibold()
-        .text_color(isInspectingEvent ? t.onAccent : t.working)
-        .child(
-          svg(isInspectingEvent ? ICONS.replay : ICONS.live)
-            .size(ICON_SIZE.sm)
-            .flex_none()
-            .text_color(isInspectingEvent ? t.onAccent : t.working),
-        )
-        .child(
-          isInspectingEvent
-            ? replayEvent !== null && replayEvent.atMs !== null
-              ? `INSPECTING EVENT · ${formatClock(replayEvent.atMs)}`
-              : 'INSPECTING EVENT'
-            : modePresentation.modeBadgeLabel,
-        ),
+      badge(t, {
+        tone: isInspectingEvent ? 'indigo' : 'success',
+        variant: isInspectingEvent ? 'solid' : 'subtle',
+        size: 'bar',
+        icon: isInspectingEvent ? ICONS.replay : ICONS.live,
+        label: badgeLabel,
+      }),
     )
     .when(isInspectingEvent, (el) =>
       el.child(
-        applyKeyboardFocusMark(
-          h_flex()
-            .id('return-to-live')
-            .h(CONTROL.buttonSmH)
-            .px(SPACE.s8)
-            .gap(SPACE.s5)
-            .items_center()
-            .bg(t.panelDenseBg)
-            .border(RULE.hairline)
-            .border_color(t.borderStrong)
-            .text_size(TEXT_SIZE.compact)
-            .font_medium()
-            .text_color(t.text)
-            .cursor_pointer()
-            .hover((s) => s.bg(t.hoverBg).border_color(t.text))
-            .on_click((_e, cx) => handlers.onReturnToLive(cx))
-            .child(svg(ICONS.live).size(ICON_SIZE.sm).flex_none().text_color(t.working))
-            .child(modePresentation.returnFromEventLabel),
-          t,
-          focusedId === 'return-to-live',
-        ),
+        button(t, {
+          id: 'return-to-live',
+          label: modePresentation.returnFromEventLabel,
+          icon: ICONS.live,
+          iconTone: 'success',
+          tone: 'dense',
+          size: 'sm',
+          layout: 'intrinsic',
+          align: 'start',
+          focused: focusedId === 'return-to-live',
+          onClick: (cx) => handlers.onReturnToLive(cx),
+        }),
       ),
     );
 }
@@ -172,10 +142,12 @@ function renderTimelineStrip(props: ShellProps, focusedId: string | null): Nativ
       footerEvents.length > 0
         ? footerEvents.map((ev) => renderTimelinePip(props, ev, focusedId))
         : [
-            div()
-              .text_size(TEXT_SIZE.compact)
-              .text_color(t.textDim)
-              .child(modePresentation.footerEmptyText),
+            emptyState(t, {
+              variant: 'inline',
+              tone: 'dim',
+              size: 'sm',
+              title: modePresentation.footerEmptyText,
+            }),
           ],
     );
 }
@@ -188,31 +160,24 @@ function renderTimelinePip(
   const { t, replayEventId, modePresentation, handlers } = props;
   const selected = replayEventId === ev.id;
   const eventTitle = formatEventTitle(ev);
+  const id = `tl-pip-${ev.id}`;
 
-  return applyKeyboardFocusMark(
-    h_flex()
-      .id(`tl-pip-${ev.id}`)
-      .h(CONTROL.buttonSmH)
-      .px(SPACE.s8)
-      .gap(SPACE.s6)
-      .items_center()
-      .when(selected, (el) => el.bg(t.cyanFill).border(RULE.hairline).border_color(t.cyan))
-      .when(!selected, (el) => el.border(RULE.hairline).border_color(t.transparent))
-      .text_size(TEXT_SIZE.compact)
-      .text_color(selected ? t.cyan : t.textMuted)
-      .cursor_pointer()
-      .tooltip(
-        ev.atMs !== null
-          ? `${modePresentation.footerTimePrefix} ${formatClock(ev.atMs)} · ${eventTitle}`
-          : `${modePresentation.footerTimePrefix}: not reported · ${eventTitle}`,
-      )
-      .hover((s) => (selected ? s.bg(t.cyanFill) : s.bg(t.hoverBg).text_color(t.text)))
-      .on_click((_e, cx) => handlers.onSelectReplayEvent(ev.id, cx))
-      .child(dot(t, { tone: EVENT_PIP_DOT_TONE[ev.kind] }))
-      .child(div().max_w(EVENT_PIP_MAX_W).truncate().child(eventTitle)),
-    t,
-    focusedId === `tl-pip-${ev.id}`,
-  );
+  return button(t, {
+    id,
+    tone: 'ghost-clear',
+    size: 'pip',
+    layout: 'intrinsic',
+    align: 'start',
+    selected,
+    focused: focusedId === id,
+    tooltip:
+      ev.atMs !== null
+        ? `${modePresentation.footerTimePrefix} ${formatClock(ev.atMs)} · ${eventTitle}`
+        : `${modePresentation.footerTimePrefix}: not reported · ${eventTitle}`,
+    leadingZone: dot(t, { tone: EVENT_PIP_DOT_TONE[ev.kind] }),
+    trailingZone: div().max_w(EVENT_PIP_MAX_W).truncate().child(eventTitle),
+    onClick: (cx) => handlers.onSelectReplayEvent(ev.id, cx),
+  });
 }
 
 function renderFooterControls(props: ShellProps, focusedId: string | null): NativeElement {
@@ -223,30 +188,17 @@ function renderFooterControls(props: ShellProps, focusedId: string | null): Nati
     .gap(SPACE.s10)
     .flex_none()
     .child(
-      applyKeyboardFocusMark(
-        h_flex()
-          .id('toggle-reduced-motion')
-          .w(MOTION_TOGGLE_W)
-          .h(CONTROL.buttonSmH)
-          .items_center()
-          .justify_center()
-          .bg(reducedMotion ? t.cyanFill : t.panelBg)
-          .border(RULE.hairline)
-          .border_color(reducedMotion ? t.cyan : t.hairline)
-          .text_size(TEXT_SIZE.compact)
-          .text_color(reducedMotion ? t.cyan : t.textDim)
-          .cursor_pointer()
-          .tooltip('Toggle static alternative to motion (M)')
-          .hover((s) =>
-            reducedMotion
-              ? s.bg(t.cyanFill)
-              : s.bg(t.hoverBg).border_color(t.borderStrong).text_color(t.textMuted),
-          )
-          .on_click((_e, cx) => handlers.onToggleReducedMotion(cx))
-          .child(reducedMotion ? 'Static' : 'Motion'),
-        t,
-        focusedId === 'toggle-reduced-motion',
-      ),
+      toggleChip(t, {
+        id: 'toggle-reduced-motion',
+        label: reducedMotion ? 'Static' : 'Motion',
+        active: reducedMotion,
+        size: 'sm-plain',
+        tone: 'cyan-dim',
+        width: MOTION_TOGGLE_W,
+        focused: focusedId === 'toggle-reduced-motion',
+        tooltip: 'Toggle static alternative to motion (M)',
+        onClick: (cx) => handlers.onToggleReducedMotion(cx),
+      }),
     )
     .child(div().text_size(TEXT_SIZE.compact).text_color(t.textDim).child(formatClock(nowMs)));
 }

@@ -268,3 +268,13 @@ export function formatTokenRate(tokenRate: number | null): string {
   if (tokenRate <= 0) return 'Idle (0 tok/s)';
   return `${Math.round(tokenRate)} tok/s`;
 }
+
+/** Formats a generation duration in milliseconds (`0.42 ms` under 10 ms, `12.3 ms` at 10 ms or more). */
+export function formatMs(ms: number): string {
+  return `${ms.toFixed(ms >= 10 ? 1 : 2)} ms`;
+}
+
+/** Formats a byte size in kibibytes with one decimal place (`1.5 KB`). */
+export function formatKb(bytes: number): string {
+  return `${(bytes / 1024).toFixed(1)} KB`;
+}

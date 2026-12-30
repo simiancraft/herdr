@@ -31,15 +31,15 @@ const { listItem } = await importMod<{
 type ListItemTone =
   | 'neutral'
   | 'cyan'
-  | 'working'
-  | 'blocked'
-  | 'done'
-  | 'error'
-  | 'decision'
-  | 'family'
-  | 'discrepancy'
-  | 'flag'
-  | 'paused';
+  | 'success'
+  | 'warning'
+  | 'info'
+  | 'danger'
+  | 'amber'
+  | 'gold'
+  | 'violet'
+  | 'rose'
+  | 'slate';
 
 function hasMethod(node: RecordedNode, method: string): boolean {
   return node.calls.some((call) => call.method === method);
@@ -164,15 +164,15 @@ describe('listItem primitive', () => {
     > = {
       neutral: { accent: t.borderStrong, fill: t.cardBg },
       cyan: { accent: t.cyan, fill: t.cyanFill },
-      working: { accent: t.working, fill: t.workingFill },
-      blocked: { accent: t.blocked, fill: t.blockedFill },
-      done: { accent: t.done, fill: t.doneFill },
-      error: { accent: t.error, fill: t.errorFill },
-      decision: { accent: t.decision, fill: t.decisionFill },
-      family: { accent: t.familyHighlight, fill: t.familyFill },
-      discrepancy: { accent: t.discrepancy, fill: t.discrepancyFill },
-      flag: { accent: t.cardFlag, fill: t.cardFlagFill },
-      paused: { accent: t.paused, fill: t.pausedFill },
+      success: { accent: t.working, fill: t.workingFill },
+      warning: { accent: t.blocked, fill: t.blockedFill },
+      info: { accent: t.done, fill: t.doneFill },
+      danger: { accent: t.error, fill: t.errorFill },
+      amber: { accent: t.decision, fill: t.decisionFill },
+      gold: { accent: t.familyHighlight, fill: t.familyFill },
+      violet: { accent: t.discrepancy, fill: t.discrepancyFill },
+      rose: { accent: t.cardFlag, fill: t.cardFlagFill },
+      slate: { accent: t.paused, fill: t.pausedFill },
     };
 
     for (const [tone, expected] of Object.entries(expectedByTone) as [
@@ -206,7 +206,7 @@ describe('listItem primitive', () => {
     // Selected + explicit non-neutral alert accent preserves the alert bar alongside cyan selection fill
     const selectedBlocked = listItem(t, {
       selected: true,
-      tone: 'blocked',
+      tone: 'warning',
       accentBar: true,
       focused: true,
       titleZone: makeDiv().child('Selected blocked'),

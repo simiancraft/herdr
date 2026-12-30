@@ -73,6 +73,18 @@ export interface SurfaceHandlerHost {
   readonly cancelBoardConfiguration: (cx: Context) => void;
 }
 
+export function createSurfaceHandlers(host: SurfaceHandlerHost) {
+  const universe = buildUniverseHandlers(host);
+  const factory = buildFactoryHandlers(host);
+  return {
+    universe,
+    factory,
+    shell: buildShellHandlers(host),
+    inspector: buildInspectorHandlers(host, universe, factory),
+    secondary: buildSecondaryHandlers(host),
+  };
+}
+
 function buildUniverseHandlers(host: SurfaceHandlerHost) {
   return {
     onClickMachine: (machineId: string, clickCount: number, cx: Context) =>
@@ -368,17 +380,5 @@ function buildSecondaryHandlers(host: SurfaceHandlerHost) {
       host.dispatch({ type: 'select-event', eventId }, cx),
     onFilterEventKind: (kind: EventFilter, cx: Context) =>
       host.dispatch({ type: 'filter-event-kind', kind }, cx),
-  };
-}
-
-export function createSurfaceHandlers(host: SurfaceHandlerHost) {
-  const universe = buildUniverseHandlers(host);
-  const factory = buildFactoryHandlers(host);
-  return {
-    universe,
-    factory,
-    shell: buildShellHandlers(host),
-    inspector: buildInspectorHandlers(host, universe, factory),
-    secondary: buildSecondaryHandlers(host),
   };
 }

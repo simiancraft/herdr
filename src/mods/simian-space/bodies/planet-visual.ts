@@ -1,7 +1,4 @@
 import type { Context, NativeElement } from 'gpui-kit';
-import { type MoonAlertKind, type MoonTone, moonBody } from '../bodies/moon.ts';
-import type { OrbitalOverflowProps, OrbitalSlot, OrbitalTone } from '../bodies/orbital.ts';
-import { type PlanetAlertMark, type PlanetTone, planetBody } from '../bodies/planet.ts';
 import { ART, planetArtPath, planetThumbPath, stableHash } from '../model/assets.ts';
 import { formatHelperSubtreeTooltip, formatMoonSatelliteTooltip } from '../model/format/agent.ts';
 import { formatAttentionBadge } from '../model/format/fleet.ts';
@@ -10,6 +7,9 @@ import { layoutPlanetMoons, selectOrbitalMoons } from '../model/geometry.ts';
 import { planetDiameter, STATUS_PRESENTATION } from '../model/presentation.ts';
 import type { AgentStatus, Body } from '../model/types.ts';
 import type { UiTokens } from '../ui/tokens.ts';
+import { type MoonAlertKind, type MoonTone, moonBody } from './moon.ts';
+import type { OrbitalOverflowProps, OrbitalSlot, OrbitalTone } from './orbital.ts';
+import { type PlanetAlertMark, type PlanetTone, planetBody } from './planet.ts';
 
 export interface PlanetVisualOptions {
   scale: 'card' | 'zoom';

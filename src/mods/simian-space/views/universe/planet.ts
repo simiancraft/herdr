@@ -1,7 +1,7 @@
 import { v_flex } from 'gpui-base';
 import type { NativeElement } from 'gpui-kit';
 import { div } from 'gpui-kit';
-import { planetVisual } from '../../marks/body.ts';
+import { planetVisual } from '../../bodies/planet-visual.ts';
 import { bodyLabel, formatLocation, formatSoftwareLine } from '../../model/format/agent.ts';
 import { areAllHostsUnavailable } from '../../model/select/availability.ts';
 import { hasWaitingInSubtree, summarizeHelpersBelow } from '../../model/select/subtree.ts';

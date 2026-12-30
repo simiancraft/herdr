@@ -289,17 +289,6 @@ export function formatBodyLocationRows(
   return [{ label: 'Location', value: loc.inline }];
 }
 
-function isReportedContext(used: number | null, capacity: number | null): boolean {
-  return (
-    used !== null &&
-    capacity !== null &&
-    Number.isFinite(used) &&
-    Number.isFinite(capacity) &&
-    capacity > 0 &&
-    used >= 0
-  );
-}
-
 /** Returns true if at least one body reports context usage; false hides the CONTEXT table column. */
 export function hasReportedContext(
   bodies: readonly Pick<Body, 'contextUsed' | 'contextCapacity'>[],
@@ -417,4 +406,15 @@ export function formatMoonSatelliteTooltip(
 ): string {
   const waiting = formatMoonWaitingDescendants(waitingDescendants);
   return waiting !== null ? `${label} · ${statusLabel} · ${waiting}` : `${label} · ${statusLabel}`;
+}
+
+function isReportedContext(used: number | null, capacity: number | null): boolean {
+  return (
+    used !== null &&
+    capacity !== null &&
+    Number.isFinite(used) &&
+    Number.isFinite(capacity) &&
+    capacity > 0 &&
+    used >= 0
+  );
 }

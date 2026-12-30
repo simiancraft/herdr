@@ -9,7 +9,6 @@ import { div } from 'gpui-kit';
 import { applyKeyboardFocusMark } from './focus.ts';
 import type { UiTokens } from './tokens.ts';
 import { CONTROL, OPACITY, RULE, SPACE, TEXT_SIZE } from './tokens.ts';
-import { withTooltip } from './tooltip.ts';
 
 export type StepperSize = 'sm' | 'md';
 export type StepperTone = 'neutral' | 'cyan';
@@ -147,7 +146,9 @@ export function numericStepper(t: UiTokens, options: NumericStepperOptions): Nat
   if (options.id !== undefined) {
     root.id(options.id);
   }
-  withTooltip(root, options.tooltip);
+  if (options.tooltip !== undefined && options.tooltip.trim().length > 0) {
+    root.tooltip(options.tooltip);
+  }
   return root.child(decButton).child(valueEl).child(incButton);
 }
 
@@ -182,7 +183,9 @@ function renderStepButton(t: UiTokens, cfg: StepButtonConfig): NativeElement {
   if (cfg.id !== undefined) {
     btn.id(cfg.id);
   }
-  withTooltip(btn, cfg.tooltip);
+  if (cfg.tooltip !== undefined && cfg.tooltip.trim().length > 0) {
+    btn.tooltip(cfg.tooltip);
+  }
 
   if (cfg.enabled) {
     btn

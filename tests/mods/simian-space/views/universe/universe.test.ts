@@ -1991,7 +1991,7 @@ describe('Universe views', () => {
   test('empty system says "system" not "working group" and Demo dock says "Assigned card" and "Unknown"', async () => {
     const { renderSystemDemoDock } = await importMod<{
       renderSystemDemoDock: (props: Record<string, unknown>) => RecordedNode;
-    }>('views/demo/dock.ts');
+    }>('views/universe/dock/index.ts');
 
     const emptySnap = buildLiveSnapshot(
       {
@@ -2066,7 +2066,7 @@ describe('Universe views', () => {
         planet: Record<string, unknown>,
         opts: Record<string, unknown>,
       ) => RecordedNode;
-    }>('marks/body.ts');
+    }>('bodies/planet-visual.ts');
     const t = uiTokens();
     const snap = buildLiveSnapshot(
       {

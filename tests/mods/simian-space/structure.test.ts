@@ -120,7 +120,7 @@ describe('Simian Space architecture boundaries', () => {
     expect(offenders).toEqual([]);
   });
 
-  test('marks/ import only gpui-kit, gpui-base, and files inside marks/, bodies/, model/, or ui/', () => {
+  test('marks/ import only gpui-kit, gpui-base, and files inside marks/, model/, or ui/', () => {
     const offenders: string[] = [];
     for (const file of files) {
       const rel = relative(MOD_ROOT, file);
@@ -131,7 +131,6 @@ describe('Simian Space architecture boundaries', () => {
           const resolvedRel = relative(MOD_ROOT, resolve(dirname(file), spec));
           const allowed =
             resolvedRel.startsWith('marks/') ||
-            resolvedRel.startsWith('bodies/') ||
             resolvedRel.startsWith('model/') ||
             resolvedRel.startsWith('ui/');
           if (!allowed) offenders.push(`${rel} -> ${resolvedRel}`);
@@ -183,6 +182,43 @@ describe('Simian Space architecture boundaries', () => {
           if (!allowed) offenders.push(`${rel} -> ${resolvedRel}`);
         } else if (!UI_EXTERNAL_ALLOWED.has(spec)) {
           offenders.push(`${rel} -> ${spec}`);
+        }
+      }
+    }
+    expect(offenders).toEqual([]);
+  });
+
+  test('views/<screenA>/ never imports views/<screenB>/ (strict screen isolation)', () => {
+    const offenders: string[] = [];
+    for (const file of files) {
+      const rel = relative(MOD_ROOT, file).replace(/\\/g, '/');
+      if (!rel.startsWith('views/')) continue;
+      const screenA = rel.split('/')[1];
+      const specs = importSpecifiers(readFileSync(file, 'utf8'));
+      for (const spec of specs) {
+        if (!spec.startsWith('.')) continue;
+        const resolvedRel = relative(MOD_ROOT, resolve(dirname(file), spec)).replace(/\\/g, '/');
+        if (!resolvedRel.startsWith('views/')) continue;
+        const screenB = resolvedRel.split('/')[1];
+        if (screenA !== screenB) {
+          offenders.push(`${rel} -> ${resolvedRel}`);
+        }
+      }
+    }
+    expect(offenders).toEqual([]);
+  });
+
+  test('views/**/layout.ts files are pure zone arrangers with zero model/ imports', () => {
+    const offenders: string[] = [];
+    for (const file of files) {
+      const rel = relative(MOD_ROOT, file).replace(/\\/g, '/');
+      if (!(rel.startsWith('views/') && rel.endsWith('/layout.ts'))) continue;
+      const specs = importSpecifiers(readFileSync(file, 'utf8'));
+      for (const spec of specs) {
+        if (!spec.startsWith('.')) continue;
+        const resolvedRel = relative(MOD_ROOT, resolve(dirname(file), spec)).replace(/\\/g, '/');
+        if (resolvedRel.startsWith('model/')) {
+          offenders.push(`${rel} -> ${resolvedRel}`);
         }
       }
     }
@@ -345,7 +381,7 @@ describe('Simian Space architecture boundaries', () => {
     for (const file of files) {
       const rel = relative(MOD_ROOT, file);
       if (!rel.endsWith('/index.ts') && rel !== 'index.ts') continue;
-      const isViewChassis = /^views\/[^/]+\/index\.ts$/.test(rel);
+      const isViewChassis = /^views\/(?:[^/]+|universe\/dock)\/index\.ts$/.test(rel);
       if (!isViewChassis) {
         barrelOffenders.push(rel);
       }
@@ -678,6 +714,23 @@ describe('Simian Space architecture boundaries', () => {
     expect(offenders).toEqual([]);
   });
 
+  test('ui/ primitives outside ui/tokens.ts contain zero domain board/agent tone literals', () => {
+    const domainToneLiteral =
+      /['"](?:decision|discrepancy|family|flag|refactor|inspection|paused|working|blocked)['"]/;
+    const offenders: string[] = [];
+    for (const file of files) {
+      const rel = relative(MOD_ROOT, file);
+      if (!rel.startsWith('ui/') || rel === 'ui/tokens.ts') continue;
+      const lines = readFileSync(file, 'utf8').split('\n');
+      for (let i = 0; i < lines.length; i += 1) {
+        if (domainToneLiteral.test(lines[i] ?? '')) {
+          offenders.push(`${rel}:${i + 1}`);
+        }
+      }
+    }
+    expect(offenders).toEqual([]);
+  });
+
   test('no process-language order, review, round, or local-terminal labels in src/, tests/, docs/, or scripts/', () => {
     const processLabel =
       /\b(?:Order\s+[A-Z][0-9A-Za-z-]*|W-B[0-4]|Review\s+(?:[1-9]|10)\b|H1[0-5]\b|K1[bc]?\b|finding\s+A[0-9]|window-check\s+defects?|t6qd)\b/;
@@ -693,6 +746,106 @@ describe('Simian Space architecture boundaries', () => {
             offenders.push(`${rel}:${i + 1}`);
           }
         }
+      }
+    }
+    expect(offenders).toEqual([]);
+  });
+
+  test('every file in src/mods/simian-space/ declares exported functions and classes before module-private functions (trunk-to-leaf)', () => {
+    const findOutOfOrderPrivateFunctions = (source: string): string[] => {
+      const lines = source.split('\n');
+      let inBlockComment = false;
+      let lastExportedFnOrClassLine = -1;
+      let firstExportedConstLine = -1;
+      const privateFunctions: { line: number; name: string }[] = [];
+
+      for (let i = 0; i < lines.length; i += 1) {
+        let line = lines[i] ?? '';
+        if (inBlockComment) {
+          const end = line.indexOf('*/');
+          if (end === -1) continue;
+          inBlockComment = false;
+          line = line.slice(end + 2);
+        }
+        while (true) {
+          const start = line.indexOf('/*');
+          if (start === -1) break;
+          const end = line.indexOf('*/', start + 2);
+          if (end === -1) {
+            line = line.slice(0, start);
+            inBlockComment = true;
+            break;
+          }
+          line = `${line.slice(0, start)}${line.slice(end + 2)}`;
+        }
+        if (/^\s*\/\//.test(line)) continue;
+
+        const privMatch = /^(?:async\s+)?function\s+([A-Za-z_$][A-Za-z0-9_$]*)\b/.exec(line);
+        if (privMatch?.[1] !== undefined) {
+          privateFunctions.push({ line: i + 1, name: privMatch[1] });
+          continue;
+        }
+        if (/^export\s+(?:default\s+)?(?:async\s+)?(?:function|class)\b/.test(line)) {
+          lastExportedFnOrClassLine = i + 1;
+          continue;
+        }
+        if (firstExportedConstLine === -1 && /^export\s+(?:const|let|var|enum)\b/.test(line)) {
+          firstExportedConstLine = i + 1;
+        }
+      }
+
+      const boundaryLine =
+        lastExportedFnOrClassLine !== -1 ? lastExportedFnOrClassLine : firstExportedConstLine;
+      if (boundaryLine === -1) return [];
+      return privateFunctions
+        .filter((fn) => fn.line < boundaryLine)
+        .map((fn) => `L${fn.line}: function ${fn.name}`);
+    };
+
+    expect(
+      findOutOfOrderPrivateFunctions(
+        ['function helper() {}', 'export function publicApi() { return helper(); }'].join('\n'),
+      ),
+    ).toEqual(['L1: function helper']);
+
+    expect(
+      findOutOfOrderPrivateFunctions(
+        [
+          'export function first() {}',
+          'function middle() {}',
+          'export async function second() { return middle(); }',
+        ].join('\n'),
+      ),
+    ).toEqual(['L2: function middle']);
+
+    expect(
+      findOutOfOrderPrivateFunctions(
+        ['function helper() {}', 'export default class Widget {}'].join('\n'),
+      ),
+    ).toEqual(['L1: function helper']);
+
+    expect(
+      findOutOfOrderPrivateFunctions(
+        ['function helper() {}', 'export const VALUE = helper();'].join('\n'),
+      ),
+    ).toEqual(['L1: function helper']);
+
+    expect(
+      findOutOfOrderPrivateFunctions(
+        [
+          'export const VALUE = 1;',
+          'export function first() { return helper(); }',
+          'export class Widget {}',
+          'function helper() { return VALUE; }',
+        ].join('\n'),
+      ),
+    ).toEqual([]);
+
+    const offenders: string[] = [];
+    for (const file of files) {
+      const rel = relative(MOD_ROOT, file).replace(/\\/g, '/');
+      for (const hit of findOutOfOrderPrivateFunctions(readFileSync(file, 'utf8'))) {
+        offenders.push(`${rel}:${hit}`);
       }
     }
     expect(offenders).toEqual([]);

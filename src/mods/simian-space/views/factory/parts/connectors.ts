@@ -80,30 +80,6 @@ function routeColor(
   return t.cyanMuted;
 }
 
-function appendRouteSegment(
-  linePath: ReturnType<typeof PathBuilder.stroke>,
-  arrowPath: ReturnType<typeof PathBuilder.stroke>,
-  route: DiagramRoute,
-): boolean {
-  const first = route.points[0];
-  const end = route.points.at(-1);
-  const prior = route.points.at(-2);
-  if (!(first && end && prior)) return false;
-
-  linePath.move_to(first[0], first[1]);
-  for (const [x, y] of route.points.slice(1)) {
-    linePath.line_to(x, y);
-  }
-  const [x, y] = end;
-  const dx = Math.sign(x - prior[0]);
-  const dy = Math.sign(y - prior[1]);
-  arrowPath
-    .move_to(x - dx * ARROW_LEN + dy * ARROW_HALF_W, y - dy * ARROW_LEN + dx * ARROW_HALF_W)
-    .line_to(x, y)
-    .line_to(x - dx * ARROW_LEN - dy * ARROW_HALF_W, y - dy * ARROW_LEN - dx * ARROW_HALF_W);
-  return true;
-}
-
 function paintSolidGroups(
   solidByColor: ReadonlyMap<Color, readonly DiagramRoute[]>,
 ): NativeElement[] {
@@ -142,4 +118,28 @@ function paintDashedGroups(
     }
   }
   return layers;
+}
+
+function appendRouteSegment(
+  linePath: ReturnType<typeof PathBuilder.stroke>,
+  arrowPath: ReturnType<typeof PathBuilder.stroke>,
+  route: DiagramRoute,
+): boolean {
+  const first = route.points[0];
+  const end = route.points.at(-1);
+  const prior = route.points.at(-2);
+  if (!(first && end && prior)) return false;
+
+  linePath.move_to(first[0], first[1]);
+  for (const [x, y] of route.points.slice(1)) {
+    linePath.line_to(x, y);
+  }
+  const [x, y] = end;
+  const dx = Math.sign(x - prior[0]);
+  const dy = Math.sign(y - prior[1]);
+  arrowPath
+    .move_to(x - dx * ARROW_LEN + dy * ARROW_HALF_W, y - dy * ARROW_LEN + dx * ARROW_HALF_W)
+    .line_to(x, y)
+    .line_to(x - dx * ARROW_LEN - dy * ARROW_HALF_W, y - dy * ARROW_LEN - dx * ARROW_HALF_W);
+  return true;
 }

@@ -17,10 +17,12 @@ import type { FactoryIndex } from '../../../model/select/snapshot-index.ts';
 import type { Factory, Phase, SelectionTarget, Station } from '../../../model/types.ts';
 import type { AccordionTone } from '../../../ui/accordion.ts';
 import { accordion } from '../../../ui/accordion.ts';
+import { badge } from '../../../ui/badge.ts';
+import { button } from '../../../ui/button.ts';
 import { emptyState } from '../../../ui/empty.ts';
 import type { UiTokens } from '../../../ui/tokens.ts';
-import { RULE, SPACE, TEXT_SIZE } from '../../../ui/tokens.ts';
-import type { FactoryViewHandlers } from '../layout.ts';
+import { SPACE, TEXT_SIZE } from '../../../ui/tokens.ts';
+import type { FactoryViewHandlers } from '../types.ts';
 import { renderEmptyStationStrip, renderStationRow } from './station-card.ts';
 
 export interface PhaseBlockProps {
@@ -216,13 +218,13 @@ function resolvePhaseColors(
     summary.selectedInPhase || focusedPhase
       ? 'cyan'
       : hasFamilyInPhase
-        ? 'family'
+        ? 'gold'
         : allUnavailable
           ? 'muted'
           : deadLetter
-            ? 'discrepancy'
+            ? 'violet'
             : decisionOrWait
-              ? 'decision'
+              ? 'amber'
               : 'neutral';
 
   const title: Color = allUnavailable
@@ -259,16 +261,12 @@ function buildPhaseTrailingZones(
 
   if (familyBadgeText !== null) {
     zones.push(
-      div()
-        .px(SPACE.s5)
-        .py(SPACE.s1)
-        .bg(t.familyFill)
-        .border(RULE.hairline)
-        .border_color(t.familyHighlight)
-        .text_size(TEXT_SIZE.tag)
-        .font_semibold()
-        .text_color(t.familyHighlight)
-        .child(familyBadgeText),
+      badge(t, {
+        tone: 'gold',
+        variant: 'subtle',
+        size: 'tag',
+        label: familyBadgeText,
+      }),
     );
   }
 
@@ -295,27 +293,18 @@ function renderPhaseFocusButton(
   focusedPhase: boolean,
   onFocusPhase: FactoryViewHandlers['onFocusPhase'],
 ): NativeElement {
-  return div()
-    .id(`phase-focus-${phase.id}`)
-    .px(SPACE.s5)
-    .py(SPACE.s1)
-    .bg(focusedPhase ? t.cyanFill : t.panelBg)
-    .border(RULE.hairline)
-    .border_color(focusedPhase ? t.cyan : t.hairline)
-    .text_size(TEXT_SIZE.mini)
-    .font_medium()
-    .text_color(focusedPhase ? t.cyan : t.textDim)
-    .cursor_pointer()
-    .tooltip(
-      focusedPhase
-        ? 'Clear phase route focus (Esc)'
-        : `Show all outgoing routes from ${phase.label}`,
-    )
-    .hover((s) => s.border_color(t.cyan).text_color(t.cyan).bg(t.cyanFill))
-    .on_mouse_down('left', (_e, cx) => cx.stop_propagation())
-    .on_click((_e, cx) => {
-      cx.stop_propagation();
-      onFocusPhase(phase.id, cx);
-    })
-    .child('Exits');
+  return button(t, {
+    variant: 'compact',
+    id: `phase-focus-${phase.id}`,
+    label: 'Exits',
+    tone: 'panel-dim',
+    size: 'mini',
+    layout: 'intrinsic',
+    selected: focusedPhase,
+    stopMouseDown: true,
+    tooltip: focusedPhase
+      ? 'Clear phase route focus (Esc)'
+      : `Show all outgoing routes from ${phase.label}`,
+    onClick: (cx) => onFocusPhase(phase.id, cx),
+  });
 }

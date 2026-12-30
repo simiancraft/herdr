@@ -91,11 +91,6 @@ export function utf8ByteLength(text: string): number {
   return bytes;
 }
 
-function formatMiB(bytes: number): string {
-  const mib = bytes / 1_048_576;
-  return `${mib.toFixed(mib >= 10 ? 1 : 2)} MiB`;
-}
-
 /** Formats an honest on-screen notice when the board cache could not be written, or null when saved. */
 export function formatCacheNotice(result: SaveCacheResult): string | null {
   if (result.saved || result.reason === 'checking') {
@@ -146,6 +141,68 @@ const STATION_ROLES = new Set<StationRole>([
   'unknown',
 ]);
 const LINE_STATES = new Set<Factory['lineState']>(['active', 'paused', 'finishing', 'unknown']);
+
+/** Loads the saved board configuration and reports whether an existing file could not be read. */
+export async function loadBoardConfigDetailed(deps?: CacheDeps): Promise<LoadedBoardConfig> {
+  const path = resolveDataFile(BOARD_CONFIG_FILE, deps);
+  const { parsed, unreadable } = await readJsonFileDetailed(path, deps);
+  return { config: parseBoardConfig(parsed), unreadable };
+}
+
+/** Loads the saved board configuration from Herdr's app home, or returns null if absent/invalid. */
+export async function loadBoardConfig(deps?: CacheDeps): Promise<BoardConfig | null> {
+  return (await loadBoardConfigDetailed(deps)).config;
+}
+
+/** Persists the board configuration under Herdr's app home, reporting write outcome by cause. No-op during `herdr-app check`. */
+export function saveBoardConfig(config: BoardConfig, deps?: CacheDeps): Promise<SaveCacheResult> {
+  const path = resolveDataFile(BOARD_CONFIG_FILE, deps);
+  return writeCompactJsonFile(path, { version: BOARD_CONFIG_VERSION, ...config }, deps);
+}
+
+/**
+ * Loads the cached Factory for `url` and `machine`, or returns null on missing,
+ * unreadable, corrupt, version-mismatched, blueprint-version-mismatched, or URL/machine-mismatched data.
+ */
+export async function loadCachedFactory(
+  url: string,
+  machine: string | null,
+  deps?: CacheDeps,
+): Promise<CachedFactory | null> {
+  const path = resolveDataFile(FACTORY_CACHE_FILE, deps);
+  const parsed = await readJsonFile(path, deps);
+  const entry = parseCachedFactory(parsed);
+  const normalizedMachine = machine !== null && machine.trim().length > 0 ? machine.trim() : null;
+  const expectedBlueprint =
+    deps?.expectedBlueprintVersion ?? formatBlueprintVersion(BURNDOWN_BLUEPRINT);
+  if (
+    entry === null ||
+    entry.url !== url.trim() ||
+    entry.machine !== normalizedMachine ||
+    entry.factory.blueprintVersion !== expectedBlueprint
+  ) {
+    return null;
+  }
+  return entry;
+}
+
+/**
+ * Persists a versioned, compact JSON Factory cache entry under Herdr's app home.
+ * Refuses to write past `MAX_CACHE_BYTES` (1 MiB) and reports the outcome instead of swallowing.
+ * No-op during `herdr-app check`.
+ */
+export function saveCachedFactory(
+  entry: CachedFactory,
+  deps?: CacheDeps,
+): Promise<SaveCacheResult> {
+  const path = resolveDataFile(FACTORY_CACHE_FILE, deps);
+  return writeCompactJsonFile(path, { version: FACTORY_CACHE_VERSION, ...entry }, deps);
+}
+
+function formatMiB(bytes: number): string {
+  const mib = bytes / 1_048_576;
+  return `${mib.toFixed(mib >= 10 ? 1 : 2)} MiB`;
+}
 
 function hasControlChar(value: string): boolean {
   for (let i = 0; i < value.length; i += 1) {
@@ -563,61 +620,4 @@ async function writeCompactJsonFile(
     }
     return { saved: false, reason: 'write-failed', message };
   }
-}
-
-/** Loads the saved board configuration and reports whether an existing file could not be read. */
-export async function loadBoardConfigDetailed(deps?: CacheDeps): Promise<LoadedBoardConfig> {
-  const path = resolveDataFile(BOARD_CONFIG_FILE, deps);
-  const { parsed, unreadable } = await readJsonFileDetailed(path, deps);
-  return { config: parseBoardConfig(parsed), unreadable };
-}
-
-/** Loads the saved board configuration from Herdr's app home, or returns null if absent/invalid. */
-export async function loadBoardConfig(deps?: CacheDeps): Promise<BoardConfig | null> {
-  return (await loadBoardConfigDetailed(deps)).config;
-}
-
-/** Persists the board configuration under Herdr's app home, reporting write outcome by cause. No-op during `herdr-app check`. */
-export function saveBoardConfig(config: BoardConfig, deps?: CacheDeps): Promise<SaveCacheResult> {
-  const path = resolveDataFile(BOARD_CONFIG_FILE, deps);
-  return writeCompactJsonFile(path, { version: BOARD_CONFIG_VERSION, ...config }, deps);
-}
-
-/**
- * Loads the cached Factory for `url` and `machine`, or returns null on missing,
- * unreadable, corrupt, version-mismatched, blueprint-version-mismatched, or URL/machine-mismatched data.
- */
-export async function loadCachedFactory(
-  url: string,
-  machine: string | null,
-  deps?: CacheDeps,
-): Promise<CachedFactory | null> {
-  const path = resolveDataFile(FACTORY_CACHE_FILE, deps);
-  const parsed = await readJsonFile(path, deps);
-  const entry = parseCachedFactory(parsed);
-  const normalizedMachine = machine !== null && machine.trim().length > 0 ? machine.trim() : null;
-  const expectedBlueprint =
-    deps?.expectedBlueprintVersion ?? formatBlueprintVersion(BURNDOWN_BLUEPRINT);
-  if (
-    entry === null ||
-    entry.url !== url.trim() ||
-    entry.machine !== normalizedMachine ||
-    entry.factory.blueprintVersion !== expectedBlueprint
-  ) {
-    return null;
-  }
-  return entry;
-}
-
-/**
- * Persists a versioned, compact JSON Factory cache entry under Herdr's app home.
- * Refuses to write past `MAX_CACHE_BYTES` (1 MiB) and reports the outcome instead of swallowing.
- * No-op during `herdr-app check`.
- */
-export function saveCachedFactory(
-  entry: CachedFactory,
-  deps?: CacheDeps,
-): Promise<SaveCacheResult> {
-  const path = resolveDataFile(FACTORY_CACHE_FILE, deps);
-  return writeCompactJsonFile(path, { version: FACTORY_CACHE_VERSION, ...entry }, deps);
 }

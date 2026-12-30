@@ -4,9 +4,9 @@ import { badge } from '../ui/badge.ts';
 import type { UiTokens } from '../ui/tokens.ts';
 
 /** Blocked request kind tag (permission, question, or auth). */
-export function blockedKindBadge(t: UiTokens, kind: BlockedKind): NativeElement {
+export function requestKindBadge(t: UiTokens, kind: BlockedKind): NativeElement {
   return badge(t, {
-    tone: 'blocked',
+    tone: 'warning',
     variant: 'outline',
     size: 'xs',
     label: kind.toUpperCase(),

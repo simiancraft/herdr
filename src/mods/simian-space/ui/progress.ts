@@ -4,7 +4,7 @@ import { div } from 'gpui-kit';
 import type { UiTokens } from './tokens.ts';
 import { CONTROL, RULE, SPACE, TEXT_SIZE } from './tokens.ts';
 
-export type ProgressTone = 'working' | 'cyan' | 'full' | 'muted' | 'done' | 'blocked';
+export type ProgressTone = 'success' | 'cyan' | 'full' | 'muted' | 'info' | 'warning';
 
 export type ProgressSize = 'sm' | 'md';
 
@@ -21,12 +21,12 @@ export interface SegmentedProgressOptions {
 }
 
 const PROGRESS_TONE_COLOR: Record<ProgressTone, (t: UiTokens) => Color> = {
-  working: (t) => t.working,
+  success: (t) => t.working,
   cyan: (t) => t.cyan,
   full: (t) => t.contextFull,
   muted: (t) => t.textDim,
-  done: (t) => t.done,
-  blocked: (t) => t.blocked,
+  info: (t) => t.done,
+  warning: (t) => t.blocked,
 };
 
 const PROGRESS_SEGMENT_HEIGHT: Record<ProgressSize, number> = {
@@ -40,7 +40,7 @@ const PROGRESS_SEGMENT_HEIGHT: Record<ProgressSize, number> = {
  */
 export function segmentedProgress(t: UiTokens, options: SegmentedProgressOptions): NativeElement {
   const known = options.known ?? true;
-  const tone = options.tone ?? 'working';
+  const tone = options.tone ?? 'success';
   const size = options.size ?? 'md';
   const segmentCount = Math.max(1, Math.floor(options.segments));
   const filledCount = known ? Math.min(segmentCount, Math.max(0, Math.round(options.filled))) : 0;

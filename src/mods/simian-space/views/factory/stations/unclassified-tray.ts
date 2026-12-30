@@ -10,10 +10,11 @@ import { issueGlyphChip } from '../../../marks/issue-chip.ts';
 import { formatUnclassifiedTrayHeading } from '../../../model/format/card.ts';
 import { sampleWithPriority } from '../../../model/select/sample.ts';
 import type { Card, Factory } from '../../../model/types.ts';
+import { button } from '../../../ui/button.ts';
 import { card } from '../../../ui/card.ts';
 import type { UiTokens } from '../../../ui/tokens.ts';
-import { CONTROL, RULE, SPACE, TEXT_SIZE } from '../../../ui/tokens.ts';
-import type { FactoryViewHandlers } from '../layout.ts';
+import { SPACE, TEXT_SIZE } from '../../../ui/tokens.ts';
+import type { FactoryViewHandlers } from '../types.ts';
 
 const UNCLASSIFIED_CHIP_LIMIT = 16;
 
@@ -44,7 +45,7 @@ export function renderUnclassifiedTray(
   return card(t, {
     id: `station-unclassified-${factory.id}`,
     surface: 'tray',
-    tone: 'discrepancy',
+    tone: 'violet',
     padding: 'compact',
     gap: 'compact',
     selected: opts.selected,
@@ -73,22 +74,15 @@ function renderTrayHeader(
         .child(formatUnclassifiedTrayHeading(count)),
     )
     .child(
-      div()
-        .id(`inspect-unclassified-${factoryId}`)
-        .flex_none()
-        .px(SPACE.s8)
-        .py(SPACE.s2)
-        .border(RULE.hairline)
-        .border_color(opts.selected ? t.cyan : t.hairline)
-        .text_size(TEXT_SIZE.caption)
-        .text_color(opts.selected ? t.cyan : t.textMuted)
-        .cursor_pointer()
-        .hover((s) => s.border_color(t.borderStrong).text_color(t.text))
-        .on_click((_e, cx) => {
-          cx.stop_propagation();
-          opts.handlers.onSelectUnclassified(factoryId, cx);
-        })
-        .child('Inspect tray'),
+      button(t, {
+        variant: 'compact',
+        id: `inspect-unclassified-${factoryId}`,
+        label: 'Inspect tray',
+        tone: 'ghost',
+        size: 'xs',
+        selected: opts.selected,
+        onClick: (cx) => opts.handlers.onSelectUnclassified(factoryId, cx),
+      }),
     );
 }
 
@@ -117,24 +111,14 @@ function renderTrayChips(
     )
     .when(remainder > 0, (el) =>
       el.child(
-        div()
-          .id(`unclassified-more-${factoryId}`)
-          .px(SPACE.s5)
-          .h(CONTROL.chipH)
-          .flex()
-          .items_center()
-          .bg(t.panelDenseBg)
-          .border(RULE.hairline)
-          .border_color(t.hairline)
-          .text_size(TEXT_SIZE.caption)
-          .text_color(t.link)
-          .cursor_pointer()
-          .hover((s) => s.border_color(t.cyan).bg(t.hoverBg))
-          .on_click((_e, cx) => {
-            cx.stop_propagation();
-            opts.handlers.onSelectUnclassified(factoryId, cx);
-          })
-          .child(`+${remainder}`),
+        button(t, {
+          variant: 'chip',
+          id: `unclassified-more-${factoryId}`,
+          label: `+${remainder}`,
+          tone: 'dense',
+          size: 'pill',
+          onClick: (cx) => opts.handlers.onSelectUnclassified(factoryId, cx),
+        }),
       ),
     );
 }

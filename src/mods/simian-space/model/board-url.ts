@@ -15,15 +15,6 @@ const GITHUB_HTTPS_PREFIX = /^https:\/\/github\.com\/(.*)$/i;
 const GITHUB_LOGIN_PATTERN = /^[A-Za-z0-9-]+$/;
 const POSITIVE_INT_PATTERN = /^[1-9]\d*$/;
 
-function stripQueryAndFragment(pathWithSuffix: string): string {
-  const queryIndex = pathWithSuffix.indexOf('?');
-  const hashIndex = pathWithSuffix.indexOf('#');
-  let end = pathWithSuffix.length;
-  if (queryIndex !== -1 && queryIndex < end) end = queryIndex;
-  if (hashIndex !== -1 && hashIndex < end) end = hashIndex;
-  return pathWithSuffix.slice(0, end);
-}
-
 /**
  * Parses and normalizes a GitHub Projects v2 URL for an org or user board.
  * Returns null for non-GitHub hosts, non-HTTPS schemes, or malformed paths.
@@ -88,4 +79,13 @@ export function parseBoardUrl(rawUrl: string): BoardTarget | null {
     number: parsedNumber,
     url: `https://github.com/${scope}/${owner}/projects/${parsedNumber}`,
   };
+}
+
+function stripQueryAndFragment(pathWithSuffix: string): string {
+  const queryIndex = pathWithSuffix.indexOf('?');
+  const hashIndex = pathWithSuffix.indexOf('#');
+  let end = pathWithSuffix.length;
+  if (queryIndex !== -1 && queryIndex < end) end = queryIndex;
+  if (hashIndex !== -1 && hashIndex < end) end = hashIndex;
+  return pathWithSuffix.slice(0, end);
 }

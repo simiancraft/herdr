@@ -1,153 +1,117 @@
 import { h_flex, v_flex } from 'gpui-base';
 import type { Color, NativeElement } from 'gpui-kit';
-import { div } from 'gpui-kit';
 import type { UiTokens } from './tokens.ts';
-import { OPACITY, RULE, SPACE } from './tokens.ts';
+import { RULE, SPACE } from './tokens.ts';
 
 export type PanelSurface = 'panel' | 'dense' | 'card' | 'scrim' | 'plate';
-
 export type PanelDirection = 'column' | 'row';
-
-export type PanelTone =
-  | 'neutral'
-  | 'strong'
-  | 'cyan'
-  | 'working'
-  | 'blocked'
-  | 'done'
-  | 'error'
-  | 'decision'
-  | 'family'
-  | 'discrepancy'
-  | 'flag'
-  | 'paused';
-
-export type PanelPadding = 'none' | 'xs' | 'sm' | 'md' | 'lg' | 'xl';
-export type PanelGap = 'none' | 'xs' | 'sm' | 'compact' | 'md' | 'lg';
+export type PanelTone = 'neutral' | 'strong' | 'accent';
+export type PanelPadding = 'none' | 'xs' | 'sm' | 'compact' | 'md' | 'lg' | 'xl' | 'bar';
+export type PanelGap = 'none' | 'xs' | 'sm' | 'snug' | 'compact' | 'md' | 'lg';
+export type PanelAlign = 'start' | 'center';
+export type PanelJustify = 'start' | 'between';
 
 export interface PanelOptions {
   id?: string | undefined;
   direction?: PanelDirection | undefined;
   surface?: PanelSurface | undefined;
   tone?: PanelTone | undefined;
-  accentBar?: boolean | undefined;
+  width?: number | undefined;
   maxWidth?: number | undefined;
   height?: number | undefined;
+  fullWidth?: boolean | undefined;
+  fill?: boolean | undefined;
   flexNone?: boolean | undefined;
+  wrap?: boolean | undefined;
+  align?: PanelAlign | undefined;
+  justify?: PanelJustify | undefined;
   padding?: PanelPadding | undefined;
   paddingRight?: number | undefined;
   gap?: PanelGap | undefined;
-  dimmed?: boolean | undefined;
   tooltip?: string | undefined;
   headerZone?: NativeElement | null | undefined;
   contentZone?: NativeElement | null | undefined;
   itemZones?: readonly NativeElement[] | undefined;
   footerZone?: NativeElement | null | undefined;
-  actionZone?: NativeElement | null | undefined;
 }
 
 /**
- * Static bordered surface container with independent surface, direction, tone,
- * accent bar, spacing, and dimming axes.
+ * Non-interactive structural frame for layout regions and stacked sections.
+ * Use `card()` instead for bounded item/specimen cards that carry selection,
+ * status accent bars, dimming, or click/focus behavior.
  */
 export function panel(t: UiTokens, options: PanelOptions): NativeElement {
-  const direction: PanelDirection = options.direction ?? 'column';
   const surface: PanelSurface = options.surface ?? 'panel';
   const tone: PanelTone = options.tone ?? 'neutral';
-  const padding: PanelPadding = options.padding ?? 'md';
-  const gap: PanelGap = options.gap ?? 'sm';
-  const accentBar = options.accentBar === true;
-  const dimmed = options.dimmed === true;
+  const paddingSpec = PANEL_PADDING_SPEC[options.padding ?? 'md'];
+  const gapPx = PANEL_GAP_PX[options.gap ?? 'sm'];
 
-  let el = direction === 'row' ? h_flex() : v_flex();
-  if (options.id !== undefined) {
-    el = el.id(options.id);
-  }
-  el = el.w_full();
-  if (options.maxWidth !== undefined) {
-    el = el.max_w(options.maxWidth);
-  }
-  if (options.height !== undefined) {
-    el = el.h(options.height);
-  }
-  if (options.flexNone === true) {
-    el = el.flex_none();
-  }
-  el = el.bg(PANEL_SURFACE_BG[surface](t));
-  el = PANEL_BORDER_STYLE[accentBar ? 'accent-left' : 'all'](el, PANEL_TONE_BORDER[tone](t));
+  let el = (options.direction ?? 'column') === 'row' ? h_flex() : v_flex();
+  if (options.id !== undefined) el = el.id(options.id);
+  if (options.fullWidth !== false) el = el.w_full();
+  if (options.fill === true) el = el.flex_1().min_h(SPACE.s0).overflow_hidden();
+  if (options.width !== undefined) el = el.w(options.width);
+  if (options.maxWidth !== undefined) el = el.max_w(options.maxWidth);
+  if (options.height !== undefined) el = el.h(options.height);
+  if (options.flexNone === true) el = el.flex_none();
+  if (options.wrap === true) el = el.flex_wrap();
+  if (options.align === 'center') el = el.items_center();
+  if (options.justify === 'between') el = el.justify_between();
 
-  const paddingPx = PANEL_PADDING_PX[padding];
-  if (paddingPx > SPACE.s0) {
-    el = el.p(paddingPx);
+  if (surface === 'scrim') {
+    el = applyPanelPadding(el, paddingSpec, options.paddingRight);
+    if (gapPx > SPACE.s0) el = el.gap(gapPx);
+    el = el
+      .border(RULE.hairline)
+      .border_color(PANEL_TONE_BORDER[tone](t))
+      .bg(PANEL_SURFACE_BG[surface](t));
+  } else if (!paddingSpec.uniform) {
+    if (gapPx > SPACE.s0) el = el.gap(gapPx);
+    el = applyPanelPadding(el, paddingSpec, options.paddingRight);
+    el = el
+      .bg(PANEL_SURFACE_BG[surface](t))
+      .border(RULE.hairline)
+      .border_color(PANEL_TONE_BORDER[tone](t));
+  } else {
+    el = el
+      .bg(PANEL_SURFACE_BG[surface](t))
+      .border(RULE.hairline)
+      .border_color(PANEL_TONE_BORDER[tone](t));
+    el = applyPanelPadding(el, paddingSpec, options.paddingRight);
+    if (gapPx > SPACE.s0) el = el.gap(gapPx);
   }
-  if (options.paddingRight !== undefined) {
-    el = el.pr(options.paddingRight);
-  }
+  if (options.tooltip !== undefined && options.tooltip.length > 0) el = el.tooltip(options.tooltip);
 
-  const gapPx = PANEL_GAP_PX[gap];
-  if (gapPx > SPACE.s0) {
-    el = el.gap(gapPx);
-  }
-
-  if (options.tooltip !== undefined && options.tooltip.length > 0) {
-    el = el.tooltip(options.tooltip);
-  }
-
-  if (dimmed) {
-    el = el.opacity(OPACITY.emphasisLow);
-  }
-
-  const headerZone = options.headerZone ?? null;
-  const contentZone = options.contentZone ?? null;
-  const footerZone = options.footerZone ?? null;
-  const actionZone = options.actionZone ?? null;
-  const actionSlot =
-    actionZone !== null
-      ? h_flex().flex_none().items_center().gap(SPACE.s6).child(actionZone)
-      : null;
-
-  if (headerZone !== null && actionSlot !== null) {
-    el = el.child(
-      h_flex()
-        .w_full()
-        .items_center()
-        .justify_between()
-        .gap(SPACE.s8)
-        .child(div().min_w(SPACE.s0).flex_1().child(headerZone))
-        .child(actionSlot),
-    );
-  } else if (headerZone !== null) {
-    el = el.child(headerZone);
-  }
-
-  if (contentZone !== null) {
-    el = el.child(contentZone);
-  }
-
+  if (options.headerZone != null) el = el.child(options.headerZone);
+  if (options.contentZone != null) el = el.child(options.contentZone);
   if (options.itemZones !== undefined && options.itemZones.length > 0) {
     el = el.children([...options.itemZones]);
   }
-
-  if (footerZone !== null && headerZone === null && actionSlot !== null) {
-    el = el.child(
-      h_flex()
-        .w_full()
-        .items_center()
-        .justify_between()
-        .gap(SPACE.s8)
-        .child(div().min_w(SPACE.s0).flex_1().child(footerZone))
-        .child(actionSlot),
-    );
-  } else if (footerZone !== null) {
-    el = el.child(footerZone);
-  } else if (headerZone === null && actionSlot !== null) {
-    el = el.child(actionSlot);
-  }
-
+  if (options.footerZone != null) el = el.child(options.footerZone);
   return el;
 }
 
-type PanelBorderKind = 'all' | 'accent-left';
+interface PanelPaddingSpec {
+  readonly px: number;
+  readonly py: number;
+  readonly uniform: boolean;
+}
+
+function applyPanelPadding(
+  el: NativeElement,
+  spec: PanelPaddingSpec,
+  paddingRight: number | undefined,
+): NativeElement {
+  let next = el;
+  if (spec.uniform) {
+    if (spec.px > SPACE.s0) next = next.p(spec.px);
+  } else {
+    if (spec.px > SPACE.s0) next = next.px(spec.px);
+    if (spec.py > SPACE.s0) next = next.py(spec.py);
+  }
+  if (paddingRight !== undefined) next = next.pr(paddingRight);
+  return next;
+}
 
 const PANEL_SURFACE_BG: Record<PanelSurface, (t: UiTokens) => Color> = {
   panel: (t) => t.panelBg,
@@ -160,40 +124,26 @@ const PANEL_SURFACE_BG: Record<PanelSurface, (t: UiTokens) => Color> = {
 const PANEL_TONE_BORDER: Record<PanelTone, (t: UiTokens) => Color> = {
   neutral: (t) => t.hairline,
   strong: (t) => t.borderStrong,
-  cyan: (t) => t.cyan,
-  working: (t) => t.working,
-  blocked: (t) => t.blocked,
-  done: (t) => t.done,
-  error: (t) => t.error,
-  decision: (t) => t.decision,
-  family: (t) => t.familyHighlight,
-  discrepancy: (t) => t.discrepancy,
-  flag: (t) => t.cardFlag,
-  paused: (t) => t.paused,
+  accent: (t) => t.cyan,
 };
 
-const PANEL_PADDING_PX: Record<PanelPadding, number> = {
-  none: SPACE.s0,
-  xs: SPACE.s6,
-  sm: SPACE.s8,
-  md: SPACE.s12,
-  lg: SPACE.s16,
-  xl: SPACE.s20,
+const PANEL_PADDING_SPEC: Record<PanelPadding, PanelPaddingSpec> = {
+  none: { px: SPACE.s0, py: SPACE.s0, uniform: true },
+  xs: { px: SPACE.s6, py: SPACE.s6, uniform: true },
+  sm: { px: SPACE.s8, py: SPACE.s8, uniform: true },
+  compact: { px: SPACE.s10, py: SPACE.s10, uniform: true },
+  md: { px: SPACE.s12, py: SPACE.s12, uniform: true },
+  lg: { px: SPACE.s16, py: SPACE.s16, uniform: true },
+  xl: { px: SPACE.s20, py: SPACE.s20, uniform: true },
+  bar: { px: SPACE.s10, py: SPACE.s6, uniform: false },
 };
 
 const PANEL_GAP_PX: Record<PanelGap, number> = {
   none: SPACE.s0,
   xs: SPACE.s4,
   sm: SPACE.s6,
+  snug: SPACE.s7,
   compact: SPACE.s8,
   md: SPACE.s10,
   lg: SPACE.s14,
-};
-
-const PANEL_BORDER_STYLE: Record<
-  PanelBorderKind,
-  (el: NativeElement, color: Color) => NativeElement
-> = {
-  all: (el, color) => el.border(RULE.hairline).border_color(color),
-  'accent-left': (el, color) => el.border_l(RULE.accent).border_color(color),
 };

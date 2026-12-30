@@ -1,6 +1,6 @@
 /**
  * Interactive controls panel for the Debug screen, composed from `panel`,
- * `numericStepper`, `toggleChip`, and `ui/tokens.ts`.
+ * `tabs`, `numericStepper`, `toggleChip`, and `ui/tokens.ts`.
  */
 
 import { h_flex } from 'gpui-base';
@@ -21,6 +21,7 @@ import {
 } from '../../../model/body/spec.ts';
 import { panel } from '../../../ui/panel.ts';
 import { numericStepper } from '../../../ui/stepper.ts';
+import { tabs } from '../../../ui/tabs.ts';
 import { toggleChip } from '../../../ui/toggle.ts';
 import { SPACE, TEXT_SIZE, type UiTokens } from '../../../ui/tokens.ts';
 import { FPS_HUD_CLEARANCE_PX } from '../layout.ts';
@@ -78,37 +79,43 @@ export function renderDebugControls(props: DebugControlsProps): NativeElement {
 }
 
 function renderSectionRow(props: DebugControlsProps, chip: ChipBuilder): NativeElement {
-  const { t, state, loading, surfaceGenCount } = props;
+  const { t, state, loading, surfaceGenCount, onDispatch } = props;
   return h_flex()
     .items_center()
     .gap(SPACE.s6)
     .flex_wrap()
     .child(
-      chip(
-        'debug-sec-bodies',
-        '1. Bodies & Not Reported',
-        state.section === 'bodies',
-        { type: 'set-section', section: 'bodies' },
-        'Computed-pixel bodies at 16, 32, 96, and 256 px plus missing-data states',
-      ),
-    )
-    .child(
-      chip(
-        'debug-sec-motion',
-        '2. Motion & Orbits',
-        state.section === 'motion',
-        { type: 'set-section', section: 'motion' },
-        'Planet with generated moons on an occluded orbital ring and token-rate looks',
-      ),
-    )
-    .child(
-      chip(
-        'debug-sec-stress',
-        '3. Stress (1 / 20 / 200)',
-        state.section === 'stress',
-        { type: 'set-section', section: 'stress' },
-        'Frame-rate benchmark and real-host generation timings',
-      ),
+      tabs(t, {
+        id: 'debug-section-tabs',
+        fullWidth: false,
+        wrap: true,
+        items: [
+          {
+            id: 'debug-sec-bodies',
+            label: '1. Bodies & Not Reported',
+            size: 'sm',
+            selected: state.section === 'bodies',
+            tooltip: 'Computed-pixel bodies at 16, 32, 96, and 256 px plus missing-data states',
+            onSelect: (cx) => onDispatch({ type: 'set-section', section: 'bodies' }, cx),
+          },
+          {
+            id: 'debug-sec-motion',
+            label: '2. Motion & Orbits',
+            size: 'sm',
+            selected: state.section === 'motion',
+            tooltip: 'Planet with generated moons on an occluded orbital ring and token-rate looks',
+            onSelect: (cx) => onDispatch({ type: 'set-section', section: 'motion' }, cx),
+          },
+          {
+            id: 'debug-sec-stress',
+            label: '3. Stress (1 / 20 / 200)',
+            size: 'sm',
+            selected: state.section === 'stress',
+            tooltip: 'Frame-rate benchmark and real-host generation timings',
+            onSelect: (cx) => onDispatch({ type: 'set-section', section: 'stress' }, cx),
+          },
+        ],
+      }),
     )
     .child(
       chip(

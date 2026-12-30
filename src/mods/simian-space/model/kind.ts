@@ -73,6 +73,42 @@ const TITLE_PREFIX_MAP: ReadonlyMap<string, RecognizedKind> = new Map([
 const LABEL_PREFIX_PATTERN = /^(?:type|kind|category|issue-type)\s*[:/]\s*(.+)$/i;
 const TITLE_PREFIX_PATTERN = /^([a-z]+)(?:\([^)\r\n]+\))?!?:/i;
 
+export function classifyIssueKind(input: KindInput): KindResult {
+  const labelOutcome = classifyLabels(input.labels);
+  if (labelOutcome.conflict) {
+    return { kind: 'unknown', kindSource: null, conflict: true };
+  }
+
+  const issueTypeKind = classifyIssueType(input.issueType);
+  const labelKind = labelOutcome.kind;
+  const titleKind = classifyTitle(input.title);
+
+  const candidates: { kind: RecognizedKind; source: Exclude<KindSource, null> }[] = [];
+  if (issueTypeKind !== null) {
+    candidates.push({ kind: issueTypeKind, source: 'issue-type' });
+  }
+  if (labelKind !== null) {
+    candidates.push({ kind: labelKind, source: 'label' });
+  }
+  if (titleKind !== null) {
+    candidates.push({ kind: titleKind, source: 'title-prefix' });
+  }
+
+  const first = candidates[0];
+  if (!first) {
+    return { kind: 'unknown', kindSource: null, conflict: false };
+  }
+
+  for (let i = 1; i < candidates.length; i += 1) {
+    const candidate = candidates[i];
+    if (candidate && candidate.kind !== first.kind) {
+      return { kind: 'unknown', kindSource: null, conflict: true };
+    }
+  }
+
+  return { kind: first.kind, kindSource: first.source, conflict: false };
+}
+
 function normalizeToken(raw: string): string {
   return raw.trim().toLowerCase().replace(/\s+/g, ' ');
 }
@@ -125,40 +161,4 @@ function classifyTitle(title: string | null | undefined): RecognizedKind | null 
   const prefix = match?.[1];
   if (!prefix) return null;
   return TITLE_PREFIX_MAP.get(prefix.toLowerCase()) ?? null;
-}
-
-export function classifyIssueKind(input: KindInput): KindResult {
-  const labelOutcome = classifyLabels(input.labels);
-  if (labelOutcome.conflict) {
-    return { kind: 'unknown', kindSource: null, conflict: true };
-  }
-
-  const issueTypeKind = classifyIssueType(input.issueType);
-  const labelKind = labelOutcome.kind;
-  const titleKind = classifyTitle(input.title);
-
-  const candidates: { kind: RecognizedKind; source: Exclude<KindSource, null> }[] = [];
-  if (issueTypeKind !== null) {
-    candidates.push({ kind: issueTypeKind, source: 'issue-type' });
-  }
-  if (labelKind !== null) {
-    candidates.push({ kind: labelKind, source: 'label' });
-  }
-  if (titleKind !== null) {
-    candidates.push({ kind: titleKind, source: 'title-prefix' });
-  }
-
-  const first = candidates[0];
-  if (!first) {
-    return { kind: 'unknown', kindSource: null, conflict: false };
-  }
-
-  for (let i = 1; i < candidates.length; i += 1) {
-    const candidate = candidates[i];
-    if (candidate && candidate.kind !== first.kind) {
-      return { kind: 'unknown', kindSource: null, conflict: true };
-    }
-  }
-
-  return { kind: first.kind, kindSource: first.source, conflict: false };
 }

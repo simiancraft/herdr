@@ -20,6 +20,7 @@ import { ART } from '../../../../src/mods/simian-space/model/assets.ts';
 import { BURNDOWN_BLUEPRINT } from '../../../../src/mods/simian-space/model/blueprint.data.ts';
 import { buildDemoSnapshot } from '../../../../src/mods/simian-space/model/demo.ts';
 import { buildFactorySnapshot } from '../../../../src/mods/simian-space/model/factory/snapshot.ts';
+import { INSPECTOR_W } from '../../../../src/mods/simian-space/model/geometry.ts';
 import { buildLiveSnapshot } from '../../../../src/mods/simian-space/model/live/snapshot.ts';
 import {
   eventsModePresentation,
@@ -95,6 +96,7 @@ const { computeCanvasBudget, computeSkyCover, workspaceLayout } = await importMo
     w: number,
     h: number,
     inspectorOpen: boolean,
+    panelInspectorWidth: number,
   ) => { canvasWidth: number; canvasHeight: number; narrowWindow: boolean };
   computeSkyCover: (
     w: number,
@@ -741,7 +743,7 @@ export function renderLiveWorkspace(
   const scan: ScanMode = opts?.scan ?? 'activity';
   const mode = opts?.mode ?? 'live';
   const planetId = opts?.planetId ?? null;
-  const budget = computeCanvasBudget(870, 535, false);
+  const budget = computeCanvasBudget(870, 535, false, INSPECTOR_W);
   const sky = computeSkyCover(870, 535);
   const machineId =
     scale === 'galaxy' || scale === 'system' || scale === 'planet'
@@ -790,6 +792,7 @@ export function renderLiveWorkspace(
   return workspaceLayout({
     t,
     narrowWindow: budget.narrowWindow,
+    inspectorWidth: INSPECTOR_W,
     skyZone: image(ART.sky).absolute().left(sky.left).top(sky.top).w(sky.width).h(sky.height),
     topBarZone: renderTopBar(shellProps),
     railZone: renderLeftRail(shellProps),

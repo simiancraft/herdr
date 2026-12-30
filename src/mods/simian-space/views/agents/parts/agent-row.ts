@@ -13,9 +13,9 @@ import {
 } from '../../../model/format/agent.ts';
 import { formatAgeLabel, formatShortAge } from '../../../model/format/time.ts';
 import type { Body, SelectionTarget, System } from '../../../model/types.ts';
-import { applyKeyboardFocusMark } from '../../../ui/focus.ts';
+import { listItem } from '../../../ui/list-item.ts';
 import type { UiTokens } from '../../../ui/tokens.ts';
-import { ICON_SIZE, RULE, SPACE, TEXT_SIZE } from '../../../ui/tokens.ts';
+import { ICON_SIZE, SPACE, TEXT_SIZE } from '../../../ui/tokens.ts';
 
 type BodyLocationSummary = ReturnType<typeof describeBodyLocation>;
 
@@ -52,69 +52,50 @@ export function renderAgentRow(props: AgentRowProps): NativeElement {
   const selected = selection.kind === 'body' && selection.bodyId === body.id;
   const loc = describeBodyLocation(body, placedSystem);
 
-  const row = renderAgentRowShell(t, body, selected, AGENT_ROW_HEIGHT[layout]);
   const name = renderAgentNameCell(t, body, loc, selected, isCard);
   const badge = renderAgentStatusCell(t, body, hostUnavailable, nowMs);
   const now = renderAgentNowCell(t, body, isCard);
+  const blockedBar = !selected && body.status === 'blocked';
+
+  const rowOptions = {
+    kind: 'cells' as const,
+    surface: 'plain' as const,
+    tone: blockedBar ? ('warning' as const) : ('neutral' as const),
+    accentBar: blockedBar ? true : ('reserve' as const),
+    divider: true,
+    height: AGENT_ROW_HEIGHT[layout],
+    selected,
+    focused,
+    ariaRole: 'row' as const,
+    interactive: true,
+  };
 
   if (isCard) {
-    return applyKeyboardFocusMark(
-      row.child(
-        v_flex()
-          .w_full()
-          .gap(SPACE.s5)
-          .child(h_flex().w_full().items_center().gap(SPACE.s8).child(name).child(badge))
-          .child(now),
-      ),
-      t,
-      focused,
-      'row',
-    );
+    return listItem(t, {
+      ...rowOptions,
+      titleZone: v_flex()
+        .w_full()
+        .gap(SPACE.s5)
+        .child(h_flex().w_full().items_center().gap(SPACE.s8).child(name).child(badge))
+        .child(now),
+    });
   }
 
-  return applyKeyboardFocusMark(
-    row
-      .child(name)
-      .child(renderAgentLocationCell(t, body.id, loc))
-      .child(badge)
-      .when(props.showContextCol, (el) =>
-        el.child(
-          div()
-            .w(AGENT_COL_WIDTH.context)
-            .child(contextMeter(t, body.contextUsed, body.contextCapacity, true)),
-        ),
-      )
-      .child(now),
-    t,
-    focused,
-    'row',
-  );
-}
+  const cellZones: NativeElement[] = [renderAgentLocationCell(t, body.id, loc), badge];
+  if (props.showContextCol) {
+    cellZones.push(
+      div()
+        .w(AGENT_COL_WIDTH.context)
+        .child(contextMeter(t, body.contextUsed, body.contextCapacity, true)),
+    );
+  }
+  cellZones.push(now);
 
-function renderAgentRowShell(
-  t: UiTokens,
-  body: Body,
-  selected: boolean,
-  rowHeight: number,
-): NativeElement {
-  return h_flex()
-    .w_full()
-    .h(rowHeight)
-    .flex_none()
-    .px(SPACE.s12)
-    .gap(SPACE.s12)
-    .items_center()
-    .border_b(RULE.hairline)
-    .border_color(t.hairline)
-    .when(selected, (el) => el.bg(t.cyanFill).border_l(RULE.accent).border_color(t.cyan))
-    .when(!selected && body.status === 'blocked', (el) =>
-      el.border_l(RULE.accent).border_color(t.blocked),
-    )
-    .when(!selected && body.status !== 'blocked', (el) =>
-      el.border_l(RULE.accent).border_color(t.transparent),
-    )
-    .cursor_pointer()
-    .hover((s) => (selected ? s.bg(t.cyanFill) : s.bg(t.hoverBg)));
+  return listItem(t, {
+    ...rowOptions,
+    titleZone: name,
+    cellZones,
+  });
 }
 
 function renderAgentNameCell(

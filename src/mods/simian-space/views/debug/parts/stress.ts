@@ -13,12 +13,15 @@ import {
   type DebugScreenState,
 } from '../../../model/body/debug-state.ts';
 import {
+  formatKb,
+  formatMs,
   GENERATED_BIOMES,
   type GeneratedBodyBundle,
   type GeneratedBodySizePx,
   type GeneratedBodySpec,
 } from '../../../model/body/spec.ts';
 import { dot } from '../../../ui/dot.ts';
+import { emptyState } from '../../../ui/empty.ts';
 import { panel } from '../../../ui/panel.ts';
 import { sectionEyebrow } from '../../../ui/section.ts';
 import { toggleChip } from '../../../ui/toggle.ts';
@@ -117,10 +120,12 @@ function buildStressBodies(props: DebugStressProps): NativeElement[] {
 function renderTimingRows(t: UiTokens, bundle: GeneratedBodyBundle | null): NativeElement[] {
   if (bundle === null) {
     return [
-      div()
-        .text_size(TEXT_SIZE.compact)
-        .text_color(t.textDim)
-        .child('Measuring real-host timings...'),
+      emptyState(t, {
+        variant: 'inline',
+        tone: 'dim',
+        size: 'sm',
+        description: 'Measuring real-host timings...',
+      }),
     ];
   }
   return bundle.timings.map((row) =>
@@ -210,12 +215,4 @@ function renderStressHeader(props: DebugStressProps, pulseActive: boolean): Nati
           }),
         ),
     );
-}
-
-function formatMs(ms: number): string {
-  return `${ms.toFixed(ms >= 10 ? 1 : 2)} ms`;
-}
-
-function formatKb(bytes: number): string {
-  return `${(bytes / 1024).toFixed(1)} KB`;
 }

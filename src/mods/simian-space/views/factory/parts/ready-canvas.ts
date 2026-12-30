@@ -23,12 +23,13 @@ import {
 import type { FactoryIndex } from '../../../model/select/snapshot-index.ts';
 import type { Card, Factory, Phase, Station } from '../../../model/types.ts';
 import { alert } from '../../../ui/alert.ts';
+import { button } from '../../../ui/button.ts';
 import type { UiTokens } from '../../../ui/tokens.ts';
-import { RULE, SPACE, TEXT_SIZE } from '../../../ui/tokens.ts';
-import type { FactoryViewProps } from '../layout.ts';
+import { SPACE, TEXT_SIZE } from '../../../ui/tokens.ts';
 import { factoryWorkspaceLayout } from '../layout.ts';
 import { renderPhaseBlock } from '../stations/phase-block.ts';
 import { renderUnclassifiedTray } from '../stations/unclassified-tray.ts';
+import type { FactoryViewProps } from '../types.ts';
 import { renderBranchTabs } from './branch-tabs.ts';
 import { renderDiagramConnectors } from './connectors.ts';
 import { renderFactoryLegendBar } from './legend.ts';
@@ -230,7 +231,7 @@ function buildDiagramZone(input: DiagramBuildInput): NativeElement {
 function renderPauseBanner(t: UiTokens, factory: Factory): NativeElement | null {
   if (factory.lineState !== 'paused') return null;
   return alert(t, {
-    tone: 'paused',
+    tone: 'slate',
     variant: 'card',
     titleZone: div()
       .text_size(TEXT_SIZE.bodyLg)
@@ -305,18 +306,14 @@ function renderReadyHeader(
         )
         .when(totals.unclassifiedCount > 0, (el) =>
           el.child(
-            div()
-              .id('top-unclassified-jump')
-              .text_size(TEXT_SIZE.body)
-              .font_medium()
-              .text_color(t.discrepancy)
-              .cursor_pointer()
-              .hover((s) => s.text_color(t.text))
-              .on_click((_e, cx) => {
-                cx.stop_propagation();
-                handlers.onSelectUnclassified(factory.id, cx);
-              })
-              .child(`${totals.unclassifiedCount} unclassified`),
+            button(t, {
+              variant: 'link',
+              id: 'top-unclassified-jump',
+              label: `${totals.unclassifiedCount} unclassified`,
+              tone: 'violet',
+              size: 'md',
+              onClick: (cx) => handlers.onSelectUnclassified(factory.id, cx),
+            }),
           ),
         )
         .child(
@@ -361,43 +358,25 @@ function renderHeaderToolbar(
       const loading = props.boardConfigControls?.savingOrLoading === true;
       return el
         .child(
-          div()
-            .id('factory-header-refresh')
-            .px(SPACE.s8)
-            .py(SPACE.s3)
-            .bg(t.panelBg)
-            .border(RULE.hairline)
-            .border_color(t.hairline)
-            .text_size(TEXT_SIZE.caption)
-            .text_color(loading ? t.textDim : t.textMuted)
-            .when(!loading, (btn) =>
-              btn
-                .cursor_pointer()
-                .hover((s) => s.border_color(t.borderStrong).bg(t.hoverBg).text_color(t.text))
-                .on_click((_e, cx) => {
-                  cx.stop_propagation();
-                  handlers.onRefreshBoard(cx);
-                }),
-            )
-            .child(loading ? 'Refreshing...' : 'Refresh'),
+          button(t, {
+            variant: 'compact',
+            id: 'factory-header-refresh',
+            label: loading ? 'Refreshing...' : 'Refresh',
+            tone: 'quiet',
+            size: 'sm',
+            disabled: loading,
+            onClick: (cx) => handlers.onRefreshBoard(cx),
+          }),
         )
         .child(
-          div()
-            .id('factory-header-config')
-            .px(SPACE.s8)
-            .py(SPACE.s3)
-            .bg(t.panelBg)
-            .border(RULE.hairline)
-            .border_color(t.hairline)
-            .text_size(TEXT_SIZE.caption)
-            .text_color(t.textMuted)
-            .cursor_pointer()
-            .hover((s) => s.border_color(t.borderStrong).bg(t.hoverBg).text_color(t.text))
-            .on_click((_e, cx) => {
-              cx.stop_propagation();
-              handlers.onOpenBoardConfig(cx);
-            })
-            .child('Board'),
+          button(t, {
+            variant: 'compact',
+            id: 'factory-header-config',
+            label: 'Board',
+            tone: 'quiet',
+            size: 'sm',
+            onClick: (cx) => handlers.onOpenBoardConfig(cx),
+          }),
         );
     });
 }
@@ -422,7 +401,7 @@ function renderFamilyBanner(
     : fullFamilyBannerText;
 
   return alert(t, {
-    tone: 'family',
+    tone: 'gold',
     variant: 'card',
     titleZone: div()
       .min_w(SPACE.s0)
@@ -432,23 +411,14 @@ function renderFamilyBanner(
       .truncate()
       .when(compactFamilyBanner, (el) => el.tooltip(fullFamilyBannerText))
       .child(familyBannerText),
-    actionZone: div()
-      .id('clear-family-filter')
-      .flex_none()
-      .px(SPACE.s8)
-      .py(SPACE.s3)
-      .bg(t.panelDenseBg)
-      .border(RULE.hairline)
-      .border_color(t.familyHighlight)
-      .text_size(TEXT_SIZE.compact)
-      .text_color(t.text)
-      .cursor_pointer()
-      .hover((s) => s.bg(t.hoverBg))
-      .on_click((_e, cx) => {
-        cx.stop_propagation();
-        handlers.onClearFamily(cx);
-      })
-      .child('Clear family'),
+    actionZone: button(t, {
+      variant: 'compact',
+      id: 'clear-family-filter',
+      label: 'Clear family',
+      tone: 'gold',
+      size: 'md',
+      onClick: (cx) => handlers.onClearFamily(cx),
+    }),
   });
 }
 
@@ -456,7 +426,7 @@ function renderCacheNotice(t: UiTokens, cacheNoticeText: string | null): NativeE
   if (cacheNoticeText === null) return null;
   return alert(t, {
     id: 'factory-cache-notice',
-    tone: 'paused',
+    tone: 'slate',
     variant: 'card',
     contentZone: div()
       .w_full()

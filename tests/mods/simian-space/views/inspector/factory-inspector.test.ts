@@ -118,7 +118,7 @@ const { renderSystemScale } = await importMod<{
 }>('views/universe/system.ts');
 const { renderSystemDemoDock } = await importMod<{
   renderSystemDemoDock: (props: Record<string, unknown>) => RecordedNode;
-}>('views/demo/dock.ts');
+}>('views/universe/dock/index.ts');
 const { renderSystemInspector } = await importMod<{
   renderSystemInspector: (props: Record<string, unknown>, sys: System) => RecordedNode;
 }>('views/inspector/subjects/system.ts');
@@ -133,7 +133,7 @@ const { renderEventInspector } = await importMod<{
 }>('views/inspector/subjects/event.ts');
 const { renderWorkstationInspector } = await importMod<{
   renderWorkstationInspector: (props: Record<string, unknown>, ws: WorkstationItem) => RecordedNode;
-}>('views/demo/workstation.ts');
+}>('views/inspector/subjects/workstation.ts');
 
 const NOW = 1_760_000_000_000;
 

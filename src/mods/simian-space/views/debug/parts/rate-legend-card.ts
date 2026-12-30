@@ -37,7 +37,7 @@ export function renderRateLegendCard(t: UiTokens, options: RateLegendCardOptions
 
   return card(t, {
     surface: 'panel',
-    tone: kind === 'not-reported' ? 'blocked' : 'neutral',
+    tone: kind === 'not-reported' ? 'warning' : 'neutral',
     fullWidth: false,
     padding: 'sm',
     gap: 'tiny',

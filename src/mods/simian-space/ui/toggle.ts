@@ -9,10 +9,9 @@ import { div, svg } from 'gpui-kit';
 import { applyKeyboardFocusMark } from './focus.ts';
 import type { UiTokens } from './tokens.ts';
 import { CONTROL, ICON_SIZE, OPACITY, RULE, SPACE, TEXT_SIZE } from './tokens.ts';
-import { withTooltip } from './tooltip.ts';
 
-type ToggleSize = 'sm' | 'md';
-type ToggleTone = 'cyan' | 'attention' | 'neutral';
+type ToggleSize = 'sm' | 'md' | 'sm-plain' | 'toolbar-wide' | 'toolbar-compact' | 'toolbar-plain';
+type ToggleTone = 'cyan' | 'cyan-dim' | 'attention' | 'warning' | 'amber' | 'neutral';
 
 interface ToggleChipBadge {
   id?: string;
@@ -51,18 +50,60 @@ interface ToggleToneSpec {
 }
 
 interface ToggleSizeSpec {
-  applyBox: (el: NativeElement) => NativeElement;
+  applyBox: (el: NativeElement, width: number | undefined) => NativeElement;
+  applyTypography: (el: NativeElement) => NativeElement;
   iconSize: number;
 }
 
 const TOGGLE_SIZE_TABLE: Readonly<Record<ToggleSize, ToggleSizeSpec>> = {
   sm: {
-    applyBox: (el) =>
-      el.h(CONTROL.buttonSmH).px(SPACE.s8).gap(SPACE.s5).text_size(TEXT_SIZE.compact),
+    applyBox: (el, width) => {
+      el.h(CONTROL.buttonSmH).px(SPACE.s8).gap(SPACE.s5).text_size(TEXT_SIZE.compact);
+      if (width !== undefined) el.w(width).justify_center();
+      return el.items_center();
+    },
+    applyTypography: (el) => el.font_medium(),
     iconSize: ICON_SIZE.sm,
   },
   md: {
-    applyBox: (el) => el.px(SPACE.s10).py(SPACE.s5).gap(SPACE.s5).text_size(TEXT_SIZE.body),
+    applyBox: (el, width) => {
+      el.px(SPACE.s10).py(SPACE.s5).gap(SPACE.s5).text_size(TEXT_SIZE.body);
+      if (width !== undefined) el.w(width).justify_center();
+      return el.items_center();
+    },
+    applyTypography: (el) => el.font_medium(),
+    iconSize: ICON_SIZE.sm,
+  },
+  'sm-plain': {
+    applyBox: (el, width) => {
+      if (width !== undefined) el.w(width);
+      return el.h(CONTROL.buttonSmH).items_center().justify_center();
+    },
+    applyTypography: (el) => el.text_size(TEXT_SIZE.compact),
+    iconSize: ICON_SIZE.sm,
+  },
+  'toolbar-wide': {
+    applyBox: (el, width) => {
+      if (width !== undefined) el.w(width);
+      return el.h(CONTROL.buttonH).px(SPACE.s8).gap(SPACE.s6).items_center().justify_center();
+    },
+    applyTypography: (el) => el.text_size(TEXT_SIZE.body).font_semibold(),
+    iconSize: ICON_SIZE.md,
+  },
+  'toolbar-compact': {
+    applyBox: (el, width) => {
+      if (width !== undefined) el.w(width);
+      return el.h(CONTROL.buttonH).px(SPACE.s8).gap(SPACE.s5).items_center().justify_center();
+    },
+    applyTypography: (el) => el.text_size(TEXT_SIZE.compact),
+    iconSize: ICON_SIZE.sm,
+  },
+  'toolbar-plain': {
+    applyBox: (el, width) => {
+      if (width !== undefined) el.w(width);
+      return el.h(CONTROL.buttonH).items_center().justify_center();
+    },
+    applyTypography: (el) => el.text_size(TEXT_SIZE.compact).font_semibold(),
     iconSize: ICON_SIZE.sm,
   },
 };
@@ -74,6 +115,20 @@ const TOGGLE_TONE_TABLE: Readonly<Record<ToggleTone, ToggleToneSpec>> = {
       border: (t) => t.hairline,
       text: (t) => t.textMuted,
       applyHover: (st, t) => st.bg(t.hoverBg).border_color(t.borderStrong).text_color(t.text),
+    },
+    pressed: {
+      bg: (t) => t.cyanFill,
+      border: (t) => t.cyan,
+      text: (t) => t.cyan,
+      applyHover: (st, t) => st.bg(t.cyanFill),
+    },
+  },
+  'cyan-dim': {
+    idle: {
+      bg: (t) => t.panelBg,
+      border: (t) => t.hairline,
+      text: (t) => t.textDim,
+      applyHover: (st, t) => st.bg(t.hoverBg).border_color(t.borderStrong).text_color(t.textMuted),
     },
     pressed: {
       bg: (t) => t.cyanFill,
@@ -94,6 +149,34 @@ const TOGGLE_TONE_TABLE: Readonly<Record<ToggleTone, ToggleToneSpec>> = {
       border: (t) => t.blocked,
       text: (t) => t.blocked,
       applyHover: (st, t) => st.bg(t.blockedFill),
+    },
+  },
+  warning: {
+    idle: {
+      bg: (t) => t.panelBg,
+      border: (t) => t.hairline,
+      text: (t) => t.textMuted,
+      applyHover: (st, t) => st.bg(t.hoverBg).border_color(t.blocked),
+    },
+    pressed: {
+      bg: (t) => t.blockedFill,
+      border: (t) => t.blocked,
+      text: (t) => t.blocked,
+      applyHover: (st, t) => st.bg(t.blockedFill).border_color(t.blocked),
+    },
+  },
+  amber: {
+    idle: {
+      bg: (t) => t.panelBg,
+      border: (t) => t.hairline,
+      text: (t) => t.textDim,
+      applyHover: (st, t) => st.bg(t.hoverBg).border_color(t.decision),
+    },
+    pressed: {
+      bg: (t) => t.decisionFill,
+      border: (t) => t.decision,
+      text: (t) => t.decision,
+      applyHover: (st, t) => st.bg(t.hoverBg).border_color(t.decision),
     },
   },
   neutral: {
@@ -131,23 +214,17 @@ export function toggleChip(t: UiTokens, options: ToggleChipOptions): NativeEleme
   const textColor = disabled ? t.textDim : stateColors.text(t);
 
   const pill = h_flex().id(options.id);
-  sizeSpec.applyBox(pill);
-  if (options.width !== undefined) {
-    pill.w(options.width).justify_center();
-  }
-  pill
-    .items_center()
-    .bg(bgColor)
-    .border(RULE.hairline)
-    .border_color(borderColor)
-    .font_medium()
-    .text_color(textColor);
+  sizeSpec.applyBox(pill, options.width);
+  pill.bg(bgColor).border(RULE.hairline).border_color(borderColor);
+  sizeSpec.applyTypography(pill).text_color(textColor);
 
   if (!disabled) {
     pill.cursor_pointer();
   }
 
-  withTooltip(pill, options.tooltip);
+  if (options.tooltip !== undefined && options.tooltip.trim().length > 0) {
+    pill.tooltip(options.tooltip);
+  }
 
   if (!disabled) {
     pill

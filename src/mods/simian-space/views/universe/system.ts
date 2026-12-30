@@ -5,12 +5,13 @@ import { computeSystemPeerLayout } from '../../model/geometry.ts';
 import { areAllHostsUnavailable, isHostUnavailable } from '../../model/select/availability.ts';
 import { sampleBodiesWithCap } from '../../model/select/sample.ts';
 import { hasWaitingInSubtree, summarizeHelpersBelow } from '../../model/select/subtree.ts';
-import type { Body, ExchangeItem } from '../../model/types.ts';
+import type { Body, ExchangeItem, WorkstationItem } from '../../model/types.ts';
 import { emptyState } from '../../ui/empty.ts';
 import { scrollArea } from '../../ui/scroll-area.ts';
 import { separator } from '../../ui/separator.ts';
 import { SPACE } from '../../ui/tokens.ts';
-import { renderShuttleLink, renderSystemDemoDock } from '../demo/dock.ts';
+import { renderSystemDemoDock } from './dock/index.ts';
+import { renderShuttleLink } from './dock/shuttle.ts';
 import { renderDirectories } from './parts/directories-panel.ts';
 import { renderPeerColumn } from './parts/peer-card.ts';
 import {
@@ -116,21 +117,7 @@ export function renderSystemScale(props: UniverseCanvasProps): NativeElement {
   }
   itemZones.push(separator(t));
   itemZones.push(
-    props.preferDirectoriesWhenEmpty &&
-      !sysExchanges.length &&
-      !assignedPeers.length &&
-      !sysWorkstations.length
-      ? renderDirectories(t, visiblePeers, handlers)
-      : renderSystemDemoDock({
-          t,
-          sysExchanges,
-          assignedPeers,
-          sysWorkstations,
-          expandedLists: props.expandedLists,
-          selection,
-          nowMs,
-          handlers,
-        }),
+    renderSystemFooterSection(props, visiblePeers, sysExchanges, assignedPeers, sysWorkstations),
   );
 
   return scrollArea({
@@ -246,4 +233,32 @@ function buildPeerGridItems(
       handlers,
     }),
   ];
+}
+
+function renderSystemFooterSection(
+  props: UniverseCanvasProps,
+  visiblePeers: readonly Body[],
+  sysExchanges: readonly ExchangeItem[],
+  assignedPeers: readonly Body[],
+  sysWorkstations: readonly WorkstationItem[],
+): NativeElement {
+  const { t, selection, nowMs, handlers } = props;
+  const showDirectories =
+    props.preferDirectoriesWhenEmpty &&
+    !sysExchanges.length &&
+    !assignedPeers.length &&
+    !sysWorkstations.length;
+  if (showDirectories) {
+    return renderDirectories(t, visiblePeers, handlers);
+  }
+  return renderSystemDemoDock({
+    t,
+    sysExchanges,
+    assignedPeers,
+    sysWorkstations,
+    expandedLists: props.expandedLists,
+    selection,
+    nowMs,
+    handlers,
+  });
 }
