@@ -3,22 +3,22 @@
 import { h_flex, v_flex } from 'gpui-base';
 import type { NativeElement } from 'gpui-kit';
 import { div, svg } from 'gpui-kit';
-import { LINE_STATE_META } from '../../marks/meta.ts';
 import { ICONS } from '../../model/assets.ts';
 import { bodyLabel, formatRoleHeading, formatSoftwareLine } from '../../model/format/agent.ts';
 import { WORKING_TOTAL_TOOLTIP } from '../../model/format/fleet.ts';
 import { formatCountNoun, formatUnavailableLine } from '../../model/format/grammar.ts';
 import { formatAgeAgo } from '../../model/format/time.ts';
 import { railNavLayout } from '../../model/geometry.ts';
+import { LINE_STATE_PRESENTATION } from '../../model/presentation.ts';
 import { activeFactory, resolveColdStartSystem } from '../../model/select/selection.ts';
 import type { SnapshotIndex } from '../../model/select/snapshot-index.ts';
 import type { Factory, TopTab, UniverseScale } from '../../model/types.ts';
 import { applyKeyboardFocusMark } from '../../ui/focus.ts';
-import { metricPill } from '../../ui/label-value.ts';
+import { metricPill } from '../../ui/metric-pill.ts';
 import { sectionEyebrow } from '../../ui/section.ts';
 import { hairlineH } from '../../ui/separator.ts';
 import { tailLine } from '../../ui/text.ts';
-import type { UiTokens } from '../../ui/tokens.ts';
+import { toneColor, type UiTokens } from '../../ui/tokens.ts';
 import { RAIL_NARROW_W, RAIL_W } from './layout.ts';
 import type { ShellHandlers, ShellProps } from './types.ts';
 
@@ -469,8 +469,8 @@ function renderFactoryRailCard(
               .child(
                 div()
                   .font_semibold()
-                  .text_color(LINE_STATE_META[active.lineState].color(t))
-                  .child(LINE_STATE_META[active.lineState].label),
+                  .text_color(toneColor(t, LINE_STATE_PRESENTATION[active.lineState].tone))
+                  .child(LINE_STATE_PRESENTATION[active.lineState].label),
               ),
           ),
         )

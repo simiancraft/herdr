@@ -20,7 +20,7 @@ import {
 import { sampleBodiesWithCap, sampleWithPriority } from '../../model/select/sample.ts';
 import { hasWaitingInSubtree } from '../../model/select/subtree.ts';
 import type { Body, Machine, System } from '../../model/types.ts';
-import { metricPill } from '../../ui/label-value.ts';
+import { metricPill } from '../../ui/metric-pill.ts';
 import { tailLine } from '../../ui/text.ts';
 import type { UiTokens } from '../../ui/tokens.ts';
 import type { UniverseCanvasProps, UniverseViewHandlers } from './layout.ts';

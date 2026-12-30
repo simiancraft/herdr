@@ -3,9 +3,9 @@
 import { h_flex } from 'gpui-base';
 import type { NativeElement } from 'gpui-kit';
 import { div, svg } from 'gpui-kit';
-import { SCAN_MODES, viewTitleFor } from '../../marks/meta.ts';
 import { ICONS } from '../../model/assets.ts';
 import { bodyLabel, formatNarrowPlanetContext } from '../../model/format/agent.ts';
+import { SCAN_MODES, viewTitleFor } from '../../model/presentation.ts';
 import type { ScanMode } from '../../model/types.ts';
 import { applyKeyboardFocusMark } from '../../ui/focus.ts';
 import { toggleChip } from '../../ui/toggle.ts';

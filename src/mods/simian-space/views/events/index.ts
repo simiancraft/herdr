@@ -1,7 +1,6 @@
 import { h_flex, Scrollbar, v_flex, v_virtual_list } from 'gpui-base';
 import type { Color, Context, NativeElement } from 'gpui-kit';
 import { div } from 'gpui-kit';
-import { EVENT_KIND_META, STATUS_META } from '../../marks/meta.ts';
 import {
   EVENTS_COMPACT_BREAKPOINT_W,
   formatEventDisplay,
@@ -14,11 +13,12 @@ import {
   formatEventsCountLabel,
   matchesEventFilter,
 } from '../../model/mode.ts';
+import { EVENT_KIND_PRESENTATION, STATUS_PRESENTATION } from '../../model/presentation.ts';
 import type { SnapshotIndex } from '../../model/select/snapshot-index.ts';
 import type { EventFilter, SelectionTarget, TimelineEvent } from '../../model/types.ts';
 import { sectionEyebrow } from '../../ui/section.ts';
 import { toggleChip } from '../../ui/toggle.ts';
-import type { UiTokens } from '../../ui/tokens.ts';
+import { toneColor, type UiTokens } from '../../ui/tokens.ts';
 
 const EVENT_ROW_H = 74;
 
@@ -51,7 +51,7 @@ interface EventRowProps {
   layout: EventRowLayout;
 }
 
-function toneColor(t: UiTokens, tone: EventBadgeTone): Color {
+function eventBadgeColor(t: UiTokens, tone: EventBadgeTone): Color {
   switch (tone) {
     case 'working':
     case 'blocked':
@@ -59,13 +59,13 @@ function toneColor(t: UiTokens, tone: EventBadgeTone): Color {
     case 'idle':
     case 'error':
     case 'unknown':
-      return STATUS_META[tone].color(t);
+      return toneColor(t, STATUS_PRESENTATION[tone].tone);
     case 'attention':
     case 'completion':
     case 'exchange':
     case 'transition':
     case 'gap':
-      return EVENT_KIND_META[tone].color(t);
+      return toneColor(t, EVENT_KIND_PRESENTATION[tone].tone);
   }
 }
 
@@ -77,7 +77,7 @@ function renderEventRow(props: EventRowProps): NativeElement {
   const placedSystem = ev.systemId !== null ? (index.systemById.get(ev.systemId) ?? null) : null;
   const bodyStatus = body?.status ?? null;
   const badge = eventBadgePresentation(ev, bodyStatus, presentation);
-  const badgeColor = toneColor(t, badge.tone);
+  const badgeColor = eventBadgeColor(t, badge.tone);
   const timeText = formatEventRowTime(ev.atMs, nowMs, presentation.timePrefix);
   const eventText = formatEventDisplay(ev, body, placedSystem);
   const header = formatEventRowHeader(ev, body?.address ?? null, compact);

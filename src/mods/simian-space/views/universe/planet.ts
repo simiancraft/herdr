@@ -1,7 +1,7 @@
 import { h_flex, v_flex } from 'gpui-base';
 import type { NativeElement } from 'gpui-kit';
 import { div } from 'gpui-kit';
-import { planetVisual } from '../../marks/body.ts';
+import { planetVisual } from '../../bodies/planet.ts';
 import { statusBadge } from '../../marks/status-badge.ts';
 import {
   bodyLabel,

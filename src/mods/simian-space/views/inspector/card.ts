@@ -1,7 +1,6 @@
 import { h_flex, v_flex } from 'gpui-base';
 import type { NativeElement } from 'gpui-kit';
 import { div, svg } from 'gpui-kit';
-import { ISSUE_GLYPH_META, KIND_SOURCE_LABEL, TRACKER_STATE_LABEL } from '../../marks/meta.ts';
 import { actionTooltip } from '../../model/actions.ts';
 import { ICONS } from '../../model/assets.ts';
 import {
@@ -19,10 +18,16 @@ import {
   summarizeCardExecutionFields,
 } from '../../model/format/card.ts';
 import { formatAgeAgo } from '../../model/format/time.ts';
+import {
+  ISSUE_KIND_PRESENTATION,
+  KIND_SOURCE_LABEL,
+  TRACKER_STATE_LABEL,
+} from '../../model/presentation.ts';
 import type { FactoryIndex } from '../../model/select/snapshot-index.ts';
 import type { Card, Factory, Station } from '../../model/types.ts';
 import { actionButton } from '../../ui/button.ts';
-import { kvRow, kvTailRow } from '../../ui/label-value.ts';
+import { kvRow } from '../../ui/key-value-row.ts';
+import { kvTailRow } from '../../ui/key-value-tail-row.ts';
 import { sectionEyebrow } from '../../ui/section.ts';
 import { hairlineH } from '../../ui/separator.ts';
 import { tailLine } from '../../ui/text.ts';
@@ -38,7 +43,7 @@ export function renderCardInspector(
 ): NativeElement {
   const { t, nowMs, handlers } = props;
 
-  const meta = ISSUE_GLYPH_META[card.kind];
+  const meta = ISSUE_KIND_PRESENTATION[card.kind];
   const station =
     card.stationId !== null ? (factoryIndex.stationById.get(card.stationId) ?? null) : null;
   const parentKey = cardParentKey(card);

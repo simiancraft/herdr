@@ -2,9 +2,9 @@ import { h_flex, v_flex } from 'gpui-base';
 import type { NativeElement } from 'gpui-kit';
 import { div } from 'gpui-kit';
 import { formatBodyStatusBadgeText } from '../model/format/agent.ts';
+import { STATUS_PRESENTATION } from '../model/presentation.ts';
 import type { AgentStatus } from '../model/types.ts';
-import type { UiTokens } from '../ui/tokens.ts';
-import { STATUS_META } from './meta.ts';
+import { toneColor, toneFillColor, type UiTokens } from '../ui/tokens.ts';
 
 /** Status badge that always pairs color with a distinct glyph and text label. */
 export function statusBadge(
@@ -12,9 +12,9 @@ export function statusBadge(
   status: AgentStatus,
   options?: { compact?: boolean; suffix?: string; tooltip?: string; lastKnown?: boolean },
 ): NativeElement {
-  const meta = STATUS_META[status];
-  const color = meta.color(t);
-  const fill = meta.fill(t);
+  const meta = STATUS_PRESENTATION[status];
+  const color = toneColor(t, meta.tone);
+  const fill = toneFillColor(t, meta.fillTone);
   const text = formatBodyStatusBadgeText(meta.label, options);
   return h_flex()
     .flex_none()

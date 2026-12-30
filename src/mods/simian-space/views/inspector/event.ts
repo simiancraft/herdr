@@ -6,7 +6,7 @@ import { formatEventInspectorTime } from '../../model/format/time.ts';
 import { eventBadgePresentation } from '../../model/mode.ts';
 import type { TimelineEvent } from '../../model/types.ts';
 import { actionButton } from '../../ui/button.ts';
-import { kvRow } from '../../ui/label-value.ts';
+import { kvRow } from '../../ui/key-value-row.ts';
 import { hairlineH } from '../../ui/separator.ts';
 import type { InspectorProps } from './layout.ts';
 import { inspectorFrame } from './layout.ts';

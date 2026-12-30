@@ -140,7 +140,30 @@ describe('Simian Space architecture boundaries', () => {
     expect(offenders).toEqual([]);
   });
 
-  test('views/ import only gpui-kit, gpui-base, and files inside views/, marks/, ui/, or model/', () => {
+  test('bodies/ import only gpui-kit, gpui-base, and files inside bodies/, marks/, ui/, or model/', () => {
+    const offenders: string[] = [];
+    for (const file of files) {
+      const rel = relative(MOD_ROOT, file);
+      if (!rel.startsWith('bodies/')) continue;
+      const specs = importSpecifiers(readFileSync(file, 'utf8'));
+      for (const spec of specs) {
+        if (spec.startsWith('.')) {
+          const resolvedRel = relative(MOD_ROOT, resolve(dirname(file), spec));
+          const allowed =
+            resolvedRel.startsWith('bodies/') ||
+            resolvedRel.startsWith('marks/') ||
+            resolvedRel.startsWith('ui/') ||
+            resolvedRel.startsWith('model/');
+          if (!allowed) offenders.push(`${rel} -> ${resolvedRel}`);
+        } else if (!UI_EXTERNAL_ALLOWED.has(spec)) {
+          offenders.push(`${rel} -> ${spec}`);
+        }
+      }
+    }
+    expect(offenders).toEqual([]);
+  });
+
+  test('views/ import only gpui-kit, gpui-base, and files inside views/, bodies/, marks/, ui/, or model/', () => {
     const offenders: string[] = [];
     for (const file of files) {
       const rel = relative(MOD_ROOT, file);
@@ -151,6 +174,7 @@ describe('Simian Space architecture boundaries', () => {
           const resolvedRel = relative(MOD_ROOT, resolve(dirname(file), spec));
           const allowed =
             resolvedRel.startsWith('views/') ||
+            resolvedRel.startsWith('bodies/') ||
             resolvedRel.startsWith('marks/') ||
             resolvedRel.startsWith('ui/') ||
             resolvedRel.startsWith('model/');
@@ -158,6 +182,87 @@ describe('Simian Space architecture boundaries', () => {
         } else if (!UI_EXTERNAL_ALLOWED.has(spec)) {
           offenders.push(`${rel} -> ${spec}`);
         }
+      }
+    }
+    expect(offenders).toEqual([]);
+  });
+
+  test('every file in ui/ (except ui/tokens.ts), bodies/, and marks/ exports strictly one runtime primitive with named exports only', () => {
+    const stripComments = (src: string): string =>
+      src.replace(/\/\*[\s\S]*?\*\//g, '').replace(/\/\/[^\n]*/g, '');
+
+    const analyzeExports = (
+      src: string,
+    ): { runtimeExports: string[]; hasDefault: boolean; hasStar: boolean } => {
+      const clean = stripComments(src);
+      const hasDefault = /\bexport\s+default\b/.test(clean);
+      const hasStar = /\bexport\s+\*\s+from\b/.test(clean);
+      const runtimeExports: string[] = [];
+
+      const declRegex =
+        /(?:^|\n)\s*export\s+(?:async\s+)?(?:function|class|const|let|var|enum)\s+([A-Za-z_$][A-Za-z0-9_$]*)/g;
+      for (const match of clean.matchAll(declRegex)) {
+        const name = match[1];
+        if (name !== undefined) runtimeExports.push(name);
+      }
+
+      const listRegex = /(?:^|\n)\s*export\s+(?!type\b)\{([^}]+)\}/g;
+      for (const match of clean.matchAll(listRegex)) {
+        const items = (match[1] ?? '').split(',');
+        for (const rawItem of items) {
+          const trimmed = rawItem.trim();
+          if (trimmed.length === 0 || /^type\s+/.test(trimmed)) continue;
+          const parts = trimmed.split(/\s+as\s+/);
+          const exported = (parts[1] ?? parts[0] ?? '').trim();
+          if (exported.length > 0) runtimeExports.push(exported);
+        }
+      }
+
+      return { runtimeExports, hasDefault, hasStar };
+    };
+
+    expect(
+      analyzeExports(`
+        export interface FooProps { x: number; }
+        export type FooKind = 'a' | 'b';
+        export function foo(p: FooProps) { return p.x; }
+      `),
+    ).toEqual({ runtimeExports: ['foo'], hasDefault: false, hasStar: false });
+
+    expect(
+      analyzeExports(`
+        export function one() {}
+        export const two = 2;
+      `),
+    ).toEqual({ runtimeExports: ['one', 'two'], hasDefault: false, hasStar: false });
+
+    expect(
+      analyzeExports(`
+        export default function bad() {}
+      `).hasDefault,
+    ).toBe(true);
+
+    expect(
+      analyzeExports(`
+        export * from './other.ts';
+      `).hasStar,
+    ).toBe(true);
+
+    const offenders: string[] = [];
+    for (const file of files) {
+      const rel = relative(MOD_ROOT, file);
+      const isPrimitive =
+        (rel.startsWith('ui/') && rel !== 'ui/tokens.ts') ||
+        rel.startsWith('bodies/') ||
+        rel.startsWith('marks/');
+      if (!isPrimitive) continue;
+      const info = analyzeExports(readFileSync(file, 'utf8'));
+      if (info.hasDefault) offenders.push(`${rel}: default export`);
+      if (info.hasStar) offenders.push(`${rel}: star re-export`);
+      if (info.runtimeExports.length !== 1) {
+        offenders.push(
+          `${rel}: expected 1 runtime export, found [${info.runtimeExports.join(', ')}]`,
+        );
       }
     }
     expect(offenders).toEqual([]);
@@ -208,7 +313,7 @@ describe('Simian Space architecture boundaries', () => {
     expect(offenders).toEqual([]);
   });
 
-  test('no barrel index.ts in ui/, marks/, model/, io/, or views/*/parts/ and no console calls in src/mods/simian-space/', () => {
+  test('no barrel index.ts in ui/, bodies/, marks/, model/, io/, or views/*/parts/ and no console calls in src/mods/simian-space/', () => {
     const barrelOffenders: string[] = [];
     for (const file of files) {
       const rel = relative(MOD_ROOT, file);
@@ -231,12 +336,19 @@ describe('Simian Space architecture boundaries', () => {
     expect(consoleOffenders).toEqual([]);
   });
 
-  test('no file under ui/, marks/, or views/ reads snapshot.mode or a demo flag', () => {
+  test('no file under ui/, bodies/, marks/, or views/ reads snapshot.mode or a demo flag', () => {
     const modeCheck = /\b(?:snapshot\.mode\b|isDemo\b|demoMode\b)/;
     const offenders: string[] = [];
     for (const file of files) {
       const rel = relative(MOD_ROOT, file);
-      if (!(rel.startsWith('ui/') || rel.startsWith('marks/') || rel.startsWith('views/'))) {
+      if (
+        !(
+          rel.startsWith('ui/') ||
+          rel.startsWith('bodies/') ||
+          rel.startsWith('marks/') ||
+          rel.startsWith('views/')
+        )
+      ) {
         continue;
       }
       const lines = readFileSync(file, 'utf8').split('\n');
@@ -332,13 +444,18 @@ describe('Simian Space architecture boundaries', () => {
     expect(offenders).toEqual([]);
   });
 
-  test('ui/, marks/, and views/ compute neither family nor helper subtrees, and factory helpers reuse childIssueIdSet', () => {
+  test('ui/, bodies/, marks/, and views/ compute neither family nor helper subtrees, and factory helpers reuse childIssueIdSet', () => {
     const uiOffenders: string[] = [];
     const setRebuildOffenders: string[] = [];
     for (const file of files) {
       const rel = relative(MOD_ROOT, file);
       const src = readFileSync(file, 'utf8');
-      if (rel.startsWith('ui/') || rel.startsWith('marks/') || rel.startsWith('views/')) {
+      if (
+        rel.startsWith('ui/') ||
+        rel.startsWith('bodies/') ||
+        rel.startsWith('marks/') ||
+        rel.startsWith('views/')
+      ) {
         if (/\bcomputeFamily\b|\bbuildHelperSummaries\b/.test(src)) {
           uiOffenders.push(rel);
         }

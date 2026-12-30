@@ -6,9 +6,9 @@ import { formatHelperSubtreeTooltip, formatMoonSatelliteTooltip } from '../model
 import { formatAttentionBadge } from '../model/format/fleet.ts';
 import { formatCountNoun } from '../model/format/grammar.ts';
 import { HELPER_PILL_HEIGHT_PX, layoutPlanetMoons, selectOrbitalMoons } from '../model/geometry.ts';
+import { planetDiameter, STATUS_PRESENTATION } from '../model/presentation.ts';
 import type { Body } from '../model/types.ts';
-import type { UiTokens } from '../ui/tokens.ts';
-import { planetDiameter, STATUS_META } from './meta.ts';
+import { toneColor, type UiTokens } from '../ui/tokens.ts';
 
 /** A stable surface, weather, and ring system. Only the orbital markers encode live state. */
 export function planetVisual(
@@ -41,7 +41,7 @@ export function planetVisual(
   const ringArt = rings === 0 ? ART.rings[0] : rings === 4 ? ART.rings[1] : undefined;
   const isError = planet.status === 'error';
   const alert = planet.status === 'blocked' || isError;
-  const accent = STATUS_META[planet.status].color(t);
+  const accent = toneColor(t, STATUS_PRESENTATION[planet.status].tone);
   const track = Math.round(size * 1.13);
   const orbitAsset = isError && track >= 80 ? ART.orbitDashed : ART.orbit;
   const satellites = options.moons ?? options.blockedMoons;
@@ -132,7 +132,7 @@ export function planetVisual(
       ? t.error
       : moonWaiting
         ? t.blocked
-        : STATUS_META[moon.status].color(t);
+        : toneColor(t, STATUS_PRESENTATION[moon.status].tone);
     const innerDiameter = diameter - 6;
     const statusBorderWidth = ready ? 2 : 1;
     group.child(
@@ -151,7 +151,7 @@ export function planetVisual(
         .tooltip(
           formatMoonSatelliteTooltip(
             moon.label,
-            STATUS_META[moon.status].label,
+            STATUS_PRESENTATION[moon.status].label,
             options.moonWaitingCount?.(moon) ?? 0,
           ),
         )

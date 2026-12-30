@@ -20,7 +20,7 @@ import { sampleWithPriority } from '../../model/select/sample.ts';
 import { hasWaitingInSubtree } from '../../model/select/subtree.ts';
 import type { Machine } from '../../model/types.ts';
 import { actionButton } from '../../ui/button.ts';
-import { kvRow } from '../../ui/label-value.ts';
+import { kvRow } from '../../ui/key-value-row.ts';
 import { sectionEyebrow } from '../../ui/section.ts';
 import { hairlineH } from '../../ui/separator.ts';
 import type { InspectorProps } from './layout.ts';

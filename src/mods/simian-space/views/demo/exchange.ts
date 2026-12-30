@@ -4,7 +4,7 @@ import { div } from 'gpui-kit';
 import { formatAgeAgo, formatClock } from '../../model/format/time.ts';
 import type { ExchangeItem } from '../../model/types.ts';
 import { actionButton } from '../../ui/button.ts';
-import { kvRow } from '../../ui/label-value.ts';
+import { kvRow } from '../../ui/key-value-row.ts';
 import { sectionEyebrow } from '../../ui/section.ts';
 import { hairlineH } from '../../ui/separator.ts';
 import type { InspectorProps } from '../inspector/layout.ts';

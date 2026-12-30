@@ -2,7 +2,6 @@ import { h_flex, v_flex } from 'gpui-base';
 import type { NativeElement } from 'gpui-kit';
 import { div } from 'gpui-kit';
 import { issueGlyphChip } from '../../marks/issue-chip.ts';
-import { factoryCardColor, ISSUE_GLYPH_META } from '../../marks/meta.ts';
 import { formatCardRefLabel } from '../../model/family.ts';
 import {
   formatCardFlagTag,
@@ -10,9 +9,10 @@ import {
   formatCardRowTooltip,
   formatUnclassifiedTrayHeading,
 } from '../../model/format/card.ts';
+import { factoryCardTone, ISSUE_KIND_PRESENTATION } from '../../model/presentation.ts';
 import { sampleWithPriority } from '../../model/select/sample.ts';
 import type { Card, Factory } from '../../model/types.ts';
-import type { UiTokens } from '../../ui/tokens.ts';
+import { toneColor, type UiTokens } from '../../ui/tokens.ts';
 import type { FactoryViewHandlers } from './layout.ts';
 
 const UNCLASSIFIED_CHIP_LIMIT = 16;
@@ -39,11 +39,11 @@ export function renderInlineCardGlyphs(
     .gap(2)
     .children(
       shown.map((card) => {
-        const meta = ISSUE_GLYPH_META[card.kind];
+        const meta = ISSUE_KIND_PRESENTATION[card.kind];
         const selected = opts.selectedCardId === card.id;
         const inFamily = opts.familyCardIds?.has(card.id) ?? false;
         const dimmed = opts.familyCardIds !== null && !inFamily;
-        const color = factoryCardColor(t, card, inFamily);
+        const color = toneColor(t, factoryCardTone(card, inFamily));
         const refLabel =
           card.number !== null
             ? formatCardRefLabel(

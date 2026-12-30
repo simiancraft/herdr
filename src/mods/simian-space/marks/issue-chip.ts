@@ -3,9 +3,9 @@ import type { Context, NativeElement } from 'gpui-kit';
 import { div } from 'gpui-kit';
 import { formatCardRefLabel } from '../model/family.ts';
 import { formatCardFlagTag, formatCardNumber } from '../model/format/card.ts';
+import { factoryCardTone, ISSUE_KIND_PRESENTATION } from '../model/presentation.ts';
 import type { Card } from '../model/types.ts';
-import type { UiTokens } from '../ui/tokens.ts';
-import { factoryCardColor, ISSUE_GLYPH_META } from './meta.ts';
+import { toneColor, type UiTokens } from '../ui/tokens.ts';
 
 /** Card glyph chip for Factory unclassified tray (shape = kind, branch mark = parent, color = discrepancy/flag). */
 export function issueGlyphChip(
@@ -19,8 +19,8 @@ export function issueGlyphChip(
     onClick: (cx: Context) => void;
   },
 ): NativeElement {
-  const meta = ISSUE_GLYPH_META[issue.kind];
-  const color = factoryCardColor(t, issue, options.highlighted);
+  const meta = ISSUE_KIND_PRESENTATION[issue.kind];
+  const color = toneColor(t, factoryCardTone(issue, options.highlighted));
   const bg = options.selected ? t.cyanFill : options.highlighted ? t.familyFill : t.cardBg;
   const border = options.selected
     ? t.cyan

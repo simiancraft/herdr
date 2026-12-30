@@ -3,7 +3,7 @@ import { theme } from 'herdr';
 
 /**
  * Endless Space 2-inspired visual tokens grounded on a dark stellar canvas.
- * Tokens only; lookup tables and labels live in `ui/meta.ts`, assets in `model/assets.ts`.
+ * Tokens only; pure presentation lookup tables live in `model/presentation.ts`, assets in `model/assets.ts`.
  * Adapts status accents from Herdr's active theme while reserving cyan for active selection,
  * amber attention strictly for Needs you + blocked agents, and distinct semantic channels
  * for decisions, flagged cards, discrepancies, pause state, event inspection, and families.
@@ -175,4 +175,81 @@ export function uiTokens(): UiTokens {
     focusSep: '#060913',
   };
   return cachedTokens;
+}
+
+type UiTone =
+  | 'working'
+  | 'blocked'
+  | 'done'
+  | 'idle'
+  | 'error'
+  | 'muted'
+  | 'dim'
+  | 'cyan'
+  | 'link'
+  | 'decision'
+  | 'cardFlag'
+  | 'discrepancy'
+  | 'paused'
+  | 'eventInspection'
+  | 'family'
+  | 'kindRefactor'
+  | 'contextFull';
+
+type UiFillTone = 'working' | 'blocked' | 'done' | 'error' | 'card';
+
+/** Resolves a semantic tone key to its concrete foreground/border color token. */
+export function toneColor(t: UiTokens, tone: UiTone): Color {
+  switch (tone) {
+    case 'working':
+      return t.working;
+    case 'blocked':
+      return t.blocked;
+    case 'done':
+      return t.done;
+    case 'idle':
+      return t.idle;
+    case 'error':
+      return t.error;
+    case 'muted':
+      return t.textMuted;
+    case 'dim':
+      return t.textDim;
+    case 'cyan':
+      return t.cyan;
+    case 'link':
+      return t.link;
+    case 'decision':
+      return t.decision;
+    case 'cardFlag':
+      return t.cardFlag;
+    case 'discrepancy':
+      return t.discrepancy;
+    case 'paused':
+      return t.paused;
+    case 'eventInspection':
+      return t.eventInspection;
+    case 'family':
+      return t.familyHighlight;
+    case 'kindRefactor':
+      return t.kindRefactor;
+    case 'contextFull':
+      return t.contextFull;
+  }
+}
+
+/** Resolves a semantic fill tone key to its concrete fill/background color token. */
+export function toneFillColor(t: UiTokens, tone: UiFillTone): Color {
+  switch (tone) {
+    case 'working':
+      return t.workingFill;
+    case 'blocked':
+      return t.blockedFill;
+    case 'done':
+      return t.doneFill;
+    case 'error':
+      return t.errorFill;
+    case 'card':
+      return t.cardBg;
+  }
 }

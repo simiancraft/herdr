@@ -1,7 +1,6 @@
 import { h_flex, Input, Scrollbar, v_flex, v_virtual_list } from 'gpui-base';
 import type { NativeElement } from 'gpui-kit';
 import { div } from 'gpui-kit';
-import { ISSUE_GLYPH_META } from '../../marks/meta.ts';
 import {
   computeStationExitWindow,
   resolveStationInspectorLayout,
@@ -42,11 +41,12 @@ import {
   summarizeStationMetrics,
 } from '../../model/format/station.ts';
 import { formatAgeLabel } from '../../model/format/time.ts';
+import { ISSUE_KIND_PRESENTATION } from '../../model/presentation.ts';
 import type { FactoryIndex } from '../../model/select/snapshot-index.ts';
 import type { Card, Factory, Station } from '../../model/types.ts';
 import { sectionEyebrow } from '../../ui/section.ts';
 import { hairlineH } from '../../ui/separator.ts';
-import type { UiTokens } from '../../ui/tokens.ts';
+import { toneColor, type UiTokens } from '../../ui/tokens.ts';
 import { INSPECTOR_W } from '../shell/layout.ts';
 import type { InspectorProps } from './layout.ts';
 import { inspectorHeader } from './layout.ts';
@@ -606,7 +606,7 @@ function renderLaneRow(
   ambiguousNumbers: ReadonlySet<number>,
   nowMs: number,
 ): NativeElement {
-  const meta = ISSUE_GLYPH_META[card.kind];
+  const meta = ISSUE_KIND_PRESENTATION[card.kind];
   const inFamily = familyIdSet?.has(card.id) ?? false;
   const dimMode: 'none' | 'marks' | 'row' =
     familyIdSet === null || inFamily ? 'none' : zeroFamilyMatches ? 'marks' : 'row';
@@ -623,7 +623,7 @@ function renderLaneRow(
       : formatCardNumber(card.number, card.itemType);
   const rowTooltip = formatCardRowTooltip(card, refLabel);
 
-  const glyphEl = div().text_size(12).text_color(meta.color(t)).child(meta.glyph);
+  const glyphEl = div().text_size(12).text_color(toneColor(t, meta.tone)).child(meta.glyph);
   if (dimMarks) {
     glyphEl.opacity(0.42);
   }

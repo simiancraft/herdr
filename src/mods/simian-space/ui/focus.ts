@@ -1,5 +1,5 @@
 /**
- * Single keyboard focus mark and bounded focus hint strip for Simian Space (Order K1).
+ * Single keyboard focus mark primitive for Simian Space.
  *
  * - Draws a 2 px warm-white (#FFF7D8) square inset frame with a 1 px dark separator
  *   inside the element's reserved bounds, with zero motion and zero row brightening.
@@ -8,13 +8,11 @@
  * - When `focused` is false, returns the element untouched (+0 elements, +0 host calls).
  */
 
-import { h_flex } from 'gpui-base';
 import type { NativeElement, Role } from 'gpui-kit';
 import { div } from 'gpui-kit';
 import type { UiTokens } from './tokens.ts';
 
 const FOCUS_MARK_ID = 'keyboard-focus-mark';
-const FOCUS_HINT_ID = 'keyboard-focus-hint';
 
 /**
  * Attaches the inset warm-white keyboard focus mark and active-descendant announcement
@@ -39,30 +37,5 @@ export function applyKeyboardFocusMark<E extends NativeElement>(
         .border(1)
         .border_color(t.focusSep)
         .child(div().size_full().border(2).border_color(t.focusRing)),
-    );
-}
-
-/**
- * Bounded, wrapping focus hint strip shown above the footer whenever the keyboard-focused
- * control has a tooltip/explanation and Escape has not dismissed it for the current target.
- */
-export function renderFocusHintBar(t: UiTokens, hint: string): NativeElement {
-  return h_flex()
-    .id(FOCUS_HINT_ID)
-    .w_full()
-    .flex_none()
-    .px(14)
-    .py(5)
-    .bg(t.panelDenseBg)
-    .border_t(1)
-    .border_color(t.hairline)
-    .child(
-      div()
-        .min_w(0)
-        .flex_1()
-        .whitespace_normal()
-        .text_size(11.5)
-        .text_color(t.textMuted)
-        .child(hint),
     );
 }

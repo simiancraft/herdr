@@ -1,7 +1,6 @@
 import { h_flex, v_flex } from 'gpui-base';
 import type { Color, NativeElement } from 'gpui-kit';
 import { div } from 'gpui-kit';
-import { FACTORY_KIND_ORDER, ISSUE_GLYPH_META } from '../../marks/meta.ts';
 import {
   estimateConfigNoticeHeight,
   estimatePhaseBlockHeight,
@@ -19,11 +18,12 @@ import {
   isNarrowDiagram,
   layoutFactoryDiagram,
 } from '../../model/geometry.ts';
+import { FACTORY_KIND_ORDER, ISSUE_KIND_PRESENTATION } from '../../model/presentation.ts';
 import type { Card, Factory, Phase, Station } from '../../model/types.ts';
 import { actionButton } from '../../ui/button.ts';
 import { hairlineH } from '../../ui/separator.ts';
 import { toggleChip } from '../../ui/toggle.ts';
-import type { UiTokens } from '../../ui/tokens.ts';
+import { toneColor, type UiTokens } from '../../ui/tokens.ts';
 import { renderUnclassifiedTray } from './card.ts';
 import { renderBoardConfigForm } from './config.ts';
 import { renderDiagramConnectors } from './connectors.ts';
@@ -46,11 +46,11 @@ function renderFactoryLegend(t: UiTokens): NativeElement {
     .gap(10)
     .children(
       FACTORY_KIND_ORDER.map((kind) => {
-        const meta = ISSUE_GLYPH_META[kind];
+        const meta = ISSUE_KIND_PRESENTATION[kind];
         return h_flex()
           .items_center()
           .gap(3)
-          .child(div().text_size(11).text_color(meta.color(t)).child(meta.glyph))
+          .child(div().text_size(11).text_color(toneColor(t, meta.tone)).child(meta.glyph))
           .child(div().text_size(11).text_color(t.textDim).child(meta.label.toLowerCase()));
       }),
     )

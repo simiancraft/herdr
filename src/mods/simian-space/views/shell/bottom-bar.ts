@@ -3,14 +3,14 @@
 import { h_flex } from 'gpui-base';
 import type { Context, NativeElement } from 'gpui-kit';
 import { div, svg } from 'gpui-kit';
-import { EVENT_KIND_META } from '../../marks/meta.ts';
 import { ICONS } from '../../model/assets.ts';
 import { formatEventTitle } from '../../model/format/event.ts';
 import { formatClock } from '../../model/format/time.ts';
+import { EVENT_KIND_PRESENTATION } from '../../model/presentation.ts';
 import { recentEventsAsc } from '../../model/select/snapshot-index.ts';
 import type { TimelineEvent } from '../../model/types.ts';
 import { applyKeyboardFocusMark } from '../../ui/focus.ts';
-import type { UiTokens } from '../../ui/tokens.ts';
+import { toneColor, type UiTokens } from '../../ui/tokens.ts';
 import { BOTTOM_BAR_H } from './layout.ts';
 import type { ShellProps } from './types.ts';
 
@@ -152,7 +152,7 @@ export function renderBottomBar(props: ShellProps): NativeElement {
             footerEvents.length > 0
               ? footerEvents.map((ev) => {
                   const selected = replayEventId === ev.id;
-                  const dotColor = EVENT_KIND_META[ev.kind].color(t);
+                  const dotColor = toneColor(t, EVENT_KIND_PRESENTATION[ev.kind].tone);
                   const eventTitle = formatEventTitle(ev);
                   return applyKeyboardFocusMark(
                     h_flex()
