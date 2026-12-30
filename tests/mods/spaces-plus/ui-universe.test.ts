@@ -369,4 +369,399 @@ describe('Universe views call-site pins (Review 9 step 6)', () => {
     expect(directMoonSatellite).not.toBeNull();
     expect(collectText(directMoonSatellite as RecordedNode)).toContain('!');
   });
+
+  test('X1: system planet card helper pill marks offline-only blocked helpers as Last known', () => {
+    const input: LiveInput = {
+      machines: [
+        { name: null, layout: 'ready' },
+        { name: 'ash', layout: 'unavailable' },
+      ],
+      spaces: [makeSpace({ id: 'sp-1', name: 'Alpha', machine: null, active: true })],
+      agents: [],
+      panes: [],
+      terminals: [
+        makeTerminal({ address: 't1', name: 'Lead', status: 'working', spaceLabel: 'sp-1' }),
+        makeTerminal({
+          address: 'ash/t2',
+          name: 'OfflineMoon',
+          parent: 't1',
+          status: 'blocked',
+          blockedKind: 'permission',
+          statusMessage: 'Allow write?',
+        }),
+      ],
+    };
+    const snap = buildLiveSnapshot(input, NOW);
+    const root = renderSystemScale(
+      makeUniverseProps(snap, {
+        scale: 'system',
+        machineId: 'machine:local',
+        systemId: 'sys:sp-1',
+      }),
+    );
+    const pill = findById(root, 'moon-request-planet:t1');
+    expect(pill).not.toBeNull();
+    expect(collectText(pill as RecordedNode)).toContain('! 1 · Last known');
+    expect(pill?.tooltipText).toBe('1 moon total · 1 direct · 1 needs you · Last known');
+  });
+
+  test('X2: zoomed planet view helper pill marks offline-only blocked helpers as Last known', () => {
+    const input: LiveInput = {
+      machines: [
+        { name: null, layout: 'ready' },
+        { name: 'ash', layout: 'unavailable' },
+      ],
+      spaces: [makeSpace({ id: 'sp-1', name: 'Alpha', machine: null, active: true })],
+      agents: [],
+      panes: [],
+      terminals: [
+        makeTerminal({ address: 't1', name: 'Lead', status: 'working', spaceLabel: 'sp-1' }),
+        makeTerminal({
+          address: 'ash/t2',
+          name: 'OfflineMoon',
+          parent: 't1',
+          status: 'blocked',
+          blockedKind: 'permission',
+          statusMessage: 'Allow write?',
+        }),
+      ],
+    };
+    const snap = buildLiveSnapshot(input, NOW);
+    const root = renderPlanetScale(
+      makeUniverseProps(snap, {
+        scale: 'planet',
+        machineId: 'machine:local',
+        systemId: 'sys:sp-1',
+        planetId: 'planet:t1',
+      }),
+    );
+    const pill = findById(root, 'moon-request-planet:t1');
+    expect(pill).not.toBeNull();
+    expect(collectText(pill as RecordedNode)).toContain('! 1 · Last known');
+    expect(pill?.tooltipText).toBe('1 moon total · 1 direct · 1 needs you · Last known');
+  });
+
+  test('X3: galaxy system card working pill renders Last known secondary line for offline-only workers and excludes offline from mixed live count', () => {
+    const input: LiveInput = {
+      machines: [
+        { name: null, layout: 'ready' },
+        { name: 'ash', layout: 'unavailable' },
+      ],
+      spaces: [
+        makeSpace({ id: 'sp-local', name: 'LocalSys', machine: null, active: true }),
+        makeSpace({ id: 'ash/sp-ash', name: 'AshSys', machine: 'ash' }),
+      ],
+      agents: [],
+      panes: [],
+      terminals: [
+        makeTerminal({
+          address: 't1',
+          name: 'LiveLead',
+          status: 'working',
+          spaceLabel: 'sp-local',
+        }),
+        makeTerminal({
+          address: 'ash/t2',
+          name: 'OfflineHelper',
+          parent: 't1',
+          status: 'working',
+        }),
+        makeTerminal({
+          address: 'ash/t3',
+          name: 'AshWorker',
+          status: 'working',
+          spaceLabel: 'sp-ash',
+        }),
+      ],
+    };
+    const snap = buildLiveSnapshot(input, NOW);
+
+    const ashGalaxy = renderGalaxyScale(
+      makeUniverseProps(snap, { scale: 'galaxy', machineId: 'machine:ash' }),
+    );
+    const ashCard = findById(ashGalaxy, 'system-card-sys:ash/sp-ash');
+    expect(ashCard).not.toBeNull();
+    const ashTexts = collectText(ashCard as RecordedNode);
+    expect(ashTexts).toContain('1');
+    expect(ashTexts).toContain('working');
+    expect(ashTexts).toContain('Last known');
+
+    const localGalaxy = renderGalaxyScale(
+      makeUniverseProps(snap, { scale: 'galaxy', machineId: 'machine:local' }),
+    );
+    const localCard = findById(localGalaxy, 'system-card-sys:sp-local');
+    expect(localCard).not.toBeNull();
+    const localTexts = collectText(localCard as RecordedNode);
+    expect(localTexts).toContain('1');
+    expect(localTexts).toContain('working');
+    expect(localTexts).not.toContain('2');
+    expect(localTexts).not.toContain('Last known');
+  });
+
+  test('X6 & X12: zoomed planet direct moon badges show Last known for offline host and deep waiting marks for blocked grandchildren', () => {
+    const input: LiveInput = {
+      machines: [
+        { name: null, layout: 'ready' },
+        { name: 'ash', layout: 'unavailable' },
+      ],
+      spaces: [makeSpace({ id: 'sp-1', name: 'Alpha', machine: null, active: true })],
+      agents: [],
+      panes: [],
+      terminals: [
+        makeTerminal({ address: 't1', name: 'Lead', status: 'working', spaceLabel: 'sp-1' }),
+        makeTerminal({ address: 'ash/t2', name: 'OfflineRelay', parent: 't1', status: 'working' }),
+        makeTerminal({
+          address: 't3',
+          name: 'BlockedScout',
+          parent: 'ash/t2',
+          status: 'blocked',
+          blockedKind: 'question',
+          statusMessage: 'Continue?',
+        }),
+      ],
+    };
+    const snap = buildLiveSnapshot(input, NOW);
+    const relay = snap.bodies.find((b) => b.address === 'ash/t2');
+    expect(relay).toBeDefined();
+    const relayId = relay?.id ?? '';
+    const t = uiTokens();
+    const root = renderPlanetScale(
+      makeUniverseProps(snap, {
+        scale: 'planet',
+        machineId: 'machine:local',
+        systemId: 'sys:sp-1',
+        planetId: 'planet:t1',
+      }),
+    );
+
+    const orbitChip = findById(root, `orbit-moon-${relayId}`);
+    expect(orbitChip).not.toBeNull();
+    expect(collectText(orbitChip as RecordedNode)).toContain('Last known');
+    expect(lastCallArg(orbitChip as RecordedNode, 'border_color')).toBe(t.blocked);
+
+    const satellite = findById(root, `satellite-planet:t1-${relayId}`);
+    expect(satellite).not.toBeNull();
+    expect(collectText(satellite as RecordedNode)).toContain('!');
+  });
+
+  test('X7: Universe machine card miniature systemRow renders "! 1 · Last known" for offline-only requests', () => {
+    const input: LiveInput = {
+      machines: [
+        { name: null, layout: 'ready' },
+        { name: 'ash', layout: 'unavailable' },
+      ],
+      spaces: [makeSpace({ id: 'sp-local', name: 'Alpha', machine: null, active: true })],
+      agents: [],
+      panes: [],
+      terminals: [
+        makeTerminal({ address: 't1', name: 'Lead', status: 'working', spaceLabel: 'sp-local' }),
+        makeTerminal({
+          address: 'ash/t2',
+          name: 'OfflineMoon',
+          parent: 't1',
+          status: 'blocked',
+          blockedKind: 'permission',
+          statusMessage: 'Allow?',
+        }),
+      ],
+    };
+    const snap = buildLiveSnapshot(input, NOW);
+    const root = renderUniverseScale(makeUniverseProps(snap));
+    const miniRow = findById(root, 'm-sys-sys:sp-local');
+    expect(miniRow).not.toBeNull();
+    expect(collectText(miniRow as RecordedNode)).toContain('! 1 · Last known');
+    expect(collectText(miniRow as RecordedNode)).not.toContain('! 1');
+  });
+
+  test('X8: galaxy remote helpers card marks offline-hosted helper status badge as Last known', () => {
+    const input: LiveInput = {
+      machines: [
+        { name: null, layout: 'ready' },
+        { name: 'ash', layout: 'unavailable' },
+      ],
+      spaces: [makeSpace({ id: 'sp-local', name: 'Alpha', machine: null, active: true })],
+      agents: [],
+      panes: [],
+      terminals: [
+        makeTerminal({ address: 't1', name: 'Lead', status: 'working', spaceLabel: 'sp-local' }),
+        makeTerminal({ address: 'ash/t2', name: 'OfflineHelper', parent: 't1', status: 'working' }),
+      ],
+    };
+    const snap = buildLiveSnapshot(input, NOW);
+    const helper = snap.bodies.find((b) => b.address === 'ash/t2');
+    expect(helper).toBeDefined();
+    const root = renderGalaxyScale(
+      makeUniverseProps(snap, { scale: 'galaxy', machineId: 'machine:ash' }),
+    );
+    const row = findById(root, `galaxy-remote-${helper?.id ?? ''}`);
+    expect(row).not.toBeNull();
+    expect(collectText(row as RecordedNode)).toContain('Last known');
+  });
+
+  test('X9 & X10: system planet card shows Last known for offline host, cleans non-request bold preview, and keeps blocked requests verbatim', () => {
+    const rawRequest = '**Approve** write to src/**/a.ts and src/**/b.ts?';
+    const input: LiveInput = {
+      machines: [
+        { name: null, layout: 'ready' },
+        { name: 'ash', layout: 'unavailable' },
+      ],
+      spaces: [
+        makeSpace({ id: 'sp-local', name: 'Alpha', machine: null, active: true }),
+        makeSpace({ id: 'ash/sp-ash', name: 'AshSys', machine: 'ash' }),
+      ],
+      agents: [],
+      panes: [],
+      terminals: [
+        makeTerminal({
+          address: 't1',
+          name: 'Worker',
+          status: 'working',
+          statusMessage: '**Guard false positives.** Run `bun test`',
+          spaceLabel: 'sp-local',
+        }),
+        makeTerminal({
+          address: 't2',
+          name: 'Blocked',
+          status: 'blocked',
+          blockedKind: 'permission',
+          statusMessage: rawRequest,
+          spaceLabel: 'sp-local',
+        }),
+        makeTerminal({
+          address: 'ash/t3',
+          name: 'OfflineWorker',
+          status: 'working',
+          statusMessage: 'Building package',
+          spaceLabel: 'sp-ash',
+        }),
+      ],
+    };
+    const snap = buildLiveSnapshot(input, NOW);
+
+    const localRoot = renderSystemScale(
+      makeUniverseProps(snap, {
+        scale: 'system',
+        machineId: 'machine:local',
+        systemId: 'sys:sp-local',
+      }),
+    );
+    const workerCol = findById(localRoot, 'peer-col-planet:t1');
+    const blockedCol = findById(localRoot, 'peer-col-planet:t2');
+    expect(workerCol).not.toBeNull();
+    expect(blockedCol).not.toBeNull();
+    expect(collectText(workerCol as RecordedNode)).toContain(
+      'Guard false positives. Run `bun test`',
+    );
+    expect(collectText(workerCol as RecordedNode)).not.toContain(
+      '**Guard false positives.** Run `bun test`',
+    );
+    expect(collectText(blockedCol as RecordedNode)).toContain(rawRequest);
+
+    const ashRoot = renderSystemScale(
+      makeUniverseProps(snap, {
+        scale: 'system',
+        machineId: 'machine:ash',
+        systemId: 'sys:ash/sp-ash',
+      }),
+    );
+    const ashCol = findById(ashRoot, 'peer-col-planet:ash/t3');
+    expect(ashCol).not.toBeNull();
+    expect(collectText(ashCol as RecordedNode)).toContain('Last known');
+  });
+
+  test('X11 & X12b: galaxy orbit dot and system wrapped-peer jump chip highlight blocked grandchildren via hasWaitingInSubtree', () => {
+    const input: LiveInput = {
+      machines: [{ name: null, layout: 'ready' }],
+      spaces: [makeSpace({ id: 'sp-1', name: 'Alpha', machine: null, active: true })],
+      agents: [],
+      panes: [],
+      terminals: [
+        makeTerminal({ address: 't1', name: 'P1', status: 'working', spaceLabel: 'sp-1' }),
+        makeTerminal({ address: 't2', name: 'P2', status: 'working', spaceLabel: 'sp-1' }),
+        makeTerminal({ address: 't3', name: 'P3', status: 'working', spaceLabel: 'sp-1' }),
+        makeTerminal({ address: 't4', name: 'P4', status: 'working', spaceLabel: 'sp-1' }),
+        makeTerminal({ address: 't5', name: 'P5', status: 'working', spaceLabel: 'sp-1' }),
+        makeTerminal({ address: 't6', name: 'Relay', parent: 't5', status: 'working' }),
+        makeTerminal({
+          address: 't7',
+          name: 'BlockedScout',
+          parent: 't6',
+          status: 'blocked',
+          blockedKind: 'question',
+          statusMessage: 'Go?',
+        }),
+      ],
+    };
+    const snap = buildLiveSnapshot(input, NOW);
+    const t = uiTokens();
+
+    // X11: Galaxy system card orbit dot has t.blocked border when a planet's grandchild moon is blocked
+    const hasBorderColor = (node: RecordedNode, color: string): boolean =>
+      lastCallArg(node, 'border_color') === color ||
+      node.childNodes.some((c) => hasBorderColor(c, color));
+    const galaxyRoot = renderGalaxyScale(
+      makeUniverseProps(snap, { scale: 'galaxy', machineId: 'machine:local' }),
+    );
+    const sysCard = findById(galaxyRoot, 'system-card-sys:sp-1');
+    expect(sysCard).not.toBeNull();
+    expect(hasBorderColor(sysCard as RecordedNode, t.blocked ?? '')).toBe(true);
+
+    // X12b: Narrow system view wraps planets; the wrapped jump chip for the planet with a blocked grandchild gets t.blocked border
+    // Put the waiting planet into the wrapped tail by making earlier planets directly blocked (higher sort priority)
+    const wrappedInput: LiveInput = {
+      machines: [{ name: null, layout: 'ready' }],
+      spaces: [makeSpace({ id: 'sp-1', name: 'Alpha', machine: null, active: true })],
+      agents: [],
+      panes: [],
+      terminals: [
+        makeTerminal({
+          address: 't1',
+          name: 'A1',
+          status: 'blocked',
+          blockedKind: 'question',
+          statusMessage: '1?',
+          spaceLabel: 'sp-1',
+        }),
+        makeTerminal({
+          address: 't2',
+          name: 'A2',
+          status: 'blocked',
+          blockedKind: 'question',
+          statusMessage: '2?',
+          spaceLabel: 'sp-1',
+        }),
+        makeTerminal({
+          address: 't3',
+          name: 'A3',
+          status: 'blocked',
+          blockedKind: 'question',
+          statusMessage: '3?',
+          spaceLabel: 'sp-1',
+        }),
+        makeTerminal({ address: 't4', name: 'A4', status: 'working', spaceLabel: 'sp-1' }),
+        makeTerminal({ address: 't5', name: 'Relay', parent: 't4', status: 'working' }),
+        makeTerminal({
+          address: 't6',
+          name: 'DeepBlocked',
+          parent: 't5',
+          status: 'blocked',
+          blockedKind: 'question',
+          statusMessage: 'Deep?',
+        }),
+      ],
+    };
+    const wrappedSnap = buildLiveSnapshot(wrappedInput, NOW);
+    const narrowSysRoot = renderSystemScale(
+      makeUniverseProps(wrappedSnap, {
+        scale: 'system',
+        machineId: 'machine:local',
+        systemId: 'sys:sp-1',
+        canvasWidth: 650,
+        canvasHeight: 535,
+      }),
+    );
+    const jumpChip = findById(narrowSysRoot, 'system-below-jump-planet:t4');
+    expect(jumpChip).not.toBeNull();
+    expect(lastCallArg(jumpChip as RecordedNode, 'border_color')).toBe(t.blocked);
+  });
 });

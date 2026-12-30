@@ -15,16 +15,21 @@ import type {
   Card,
   Factory,
   LiveInput,
+  Machine,
   RawSpace,
   RawTerminal,
   SpacesPlusSnapshot,
   Station,
+  System,
+  TimelineEvent,
+  WorkstationItem,
 } from '../../../src/mods/spaces-plus/model/types.ts';
 import {
   collectText,
   findById,
   importMod,
   installKitStandin,
+  lastCallArg,
   makeFakeInputState,
   type RecordedNode,
 } from './kit-standin.ts';
@@ -58,6 +63,21 @@ const { renderUnclassifiedTray } = await importMod<{
 const { renderFactoryCanvas } = await importMod<{
   renderFactoryCanvas: (props: Record<string, unknown>) => RecordedNode;
 }>('ui/factory/index.ts');
+const { renderBodyInspector } = await importMod<{
+  renderBodyInspector: (props: Record<string, unknown>, planet: Body) => RecordedNode;
+}>('ui/inspector/body.ts');
+const { renderSystemInspector } = await importMod<{
+  renderSystemInspector: (props: Record<string, unknown>, sys: System) => RecordedNode;
+}>('ui/inspector/system.ts');
+const { renderMachineInspector } = await importMod<{
+  renderMachineInspector: (props: Record<string, unknown>, machine: Machine) => RecordedNode;
+}>('ui/inspector/machine.ts');
+const { renderEventInspector } = await importMod<{
+  renderEventInspector: (props: Record<string, unknown>, ev: TimelineEvent) => RecordedNode;
+}>('ui/inspector/event.ts');
+const { renderWorkstationInspector } = await importMod<{
+  renderWorkstationInspector: (props: Record<string, unknown>, ws: WorkstationItem) => RecordedNode;
+}>('ui/demo/workstation.ts');
 
 const NOW = 1_760_000_000_000;
 
@@ -461,5 +481,305 @@ describe('Inspector and Factory views call-site pins (Review 9 step 6)', () => {
     expect(collectText(card as RecordedNode)).toContain(
       'This computer / Alpha · parent: Lead · host: vps · vps/t8',
     );
+  });
+
+  test('X4, X17 & X19: Body inspector marks offline planet and direct moon as Last known, keeps blockedRequest verbatim with null fallback, and highlights deep waiting moons', () => {
+    const rawRequest = '**Approve** write to src/**/a.ts and src/**/b.ts?';
+    const input: LiveInput = {
+      machines: [
+        { name: null, layout: 'ready' },
+        { name: 'ash', layout: 'unavailable' },
+      ],
+      spaces: [makeSpace({ id: 'ash/sp-ash', name: 'AshSys', machine: 'ash' })],
+      agents: [],
+      panes: [],
+      terminals: [
+        makeTerminal({
+          address: 'ash/t1',
+          name: 'OfflineLead',
+          status: 'blocked',
+          blockedKind: 'permission',
+          statusMessage: rawRequest,
+          spaceLabel: 'sp-ash',
+        }),
+        makeTerminal({
+          address: 'ash/t2',
+          name: 'OfflineRelay',
+          parent: 'ash/t1',
+          status: 'working',
+        }),
+        makeTerminal({
+          address: 't3',
+          name: 'DeepBlocked',
+          parent: 'ash/t2',
+          status: 'blocked',
+          blockedKind: 'question',
+          statusMessage: null,
+        }),
+      ],
+    };
+    const snap = buildLiveSnapshot(input, NOW);
+    const props = makeInspectorProps(snap);
+    const t = uiTokens();
+    const lead = snap.bodies.find((b) => b.address === 'ash/t1');
+    const relay = snap.bodies.find((b) => b.address === 'ash/t2');
+    const deep = snap.bodies.find((b) => b.address === 't3');
+    expect(lead).toBeDefined();
+    expect(relay).toBeDefined();
+    expect(deep).toBeDefined();
+    if (!(lead && relay && deep)) return;
+
+    // X4: offline host badge -> 'Needs you · Last known'; X17: verbatim request; X19: direct moon Last known + deep waiting border
+    const leadRoot = renderBodyInspector(props, lead);
+    const leadTexts = collectText(leadRoot);
+    expect(leadTexts.some((txt) => txt.includes('Needs you · Last known'))).toBe(true);
+    expect(leadTexts).toContain(rawRequest);
+
+    const moonRow = findById(leadRoot, `insp-moon-${relay.id}`);
+    expect(moonRow).not.toBeNull();
+    expect(collectText(moonRow as RecordedNode)).toContain('Last known');
+    expect(lastCallArg(moonRow as RecordedNode, 'border_color')).toBe(t.blocked);
+
+    // X17 null fallback: blocked body with null blockedRequest renders 'No message reported'
+    const deepRoot = renderBodyInspector(props, deep);
+    expect(collectText(deepRoot)).toContain('No message reported');
+  });
+
+  test('X5 & X5b: System inspector marks offline-hosted planet as Last known and highlights planets with blocked grandchildren', () => {
+    const input: LiveInput = {
+      machines: [
+        { name: null, layout: 'ready' },
+        { name: 'ash', layout: 'unavailable' },
+      ],
+      spaces: [makeSpace({ id: 'ash/sp-ash', name: 'AshSys', machine: 'ash' })],
+      agents: [],
+      panes: [],
+      terminals: [
+        makeTerminal({
+          address: 'ash/t1',
+          name: 'OfflineLead',
+          status: 'working',
+          spaceLabel: 'sp-ash',
+        }),
+        makeTerminal({ address: 't2', name: 'Relay', parent: 'ash/t1', status: 'working' }),
+        makeTerminal({
+          address: 't3',
+          name: 'Scout',
+          parent: 't2',
+          status: 'blocked',
+          blockedKind: 'question',
+          statusMessage: 'Confirm?',
+        }),
+      ],
+    };
+    const snap = buildLiveSnapshot(input, NOW);
+    const sys = snap.systems.find((s) => s.id === 'sys:ash/sp-ash');
+    expect(sys).toBeDefined();
+    if (!sys) return;
+
+    const t = uiTokens();
+    const root = renderSystemInspector(makeInspectorProps(snap), sys);
+    const peerRow = findById(root, 'insp-s-peer-planet:ash/t1');
+    expect(peerRow).not.toBeNull();
+    expect(collectText(peerRow as RecordedNode)).toContain('Last known');
+    expect(lastCallArg(peerRow as RecordedNode, 'border_color')).toBe(t.blocked);
+  });
+
+  test('X16: Event inspector keeps event title and detail verbatim via formatEventDisplay', () => {
+    const rawTitle = '**Lead** checking `src/**/a.ts` and src/**/b.ts';
+    const rawDetail = 'This computer / **Alpha** / `t1`';
+    const ev: TimelineEvent = {
+      id: 'ev-1',
+      atMs: NOW - 5_000,
+      kind: 'transition',
+      title: rawTitle,
+      detail: rawDetail,
+      bodyId: null,
+      cardNumber: null,
+      systemId: null,
+    };
+    const snap: SpacesPlusSnapshot = {
+      mode: 'live',
+      capturedAtMs: NOW,
+      machines: [],
+      systems: [],
+      bodies: [],
+      exchanges: [],
+      workstations: [],
+      attentionQueue: [],
+      factories: [],
+      events: [ev],
+    };
+    const root = renderEventInspector(makeInspectorProps(snap), ev);
+    const texts = collectText(root);
+    expect(texts).toContain(rawTitle);
+    expect(texts).toContain(rawDetail);
+  });
+
+  test('X18: Needs you inspector keeps requestSummary verbatim and uses "No message reported" when null', () => {
+    const rawRequest = '**Approve** write to src/**/a.ts and src/**/b.ts?';
+    const input: LiveInput = {
+      machines: [{ name: null, layout: 'ready' }],
+      spaces: [makeSpace({ id: 'sp-1', name: 'Alpha', machine: null, active: true })],
+      agents: [],
+      panes: [],
+      terminals: [
+        makeTerminal({
+          address: 't1',
+          name: 'WithMsg',
+          status: 'blocked',
+          blockedKind: 'permission',
+          statusMessage: rawRequest,
+          spaceLabel: 'sp-1',
+        }),
+        makeTerminal({
+          address: 't2',
+          name: 'NoMsg',
+          status: 'blocked',
+          blockedKind: 'question',
+          statusMessage: null,
+          spaceLabel: 'sp-1',
+        }),
+      ],
+    };
+    const snap = buildLiveSnapshot(input, NOW);
+    const root = renderAttentionInspector(makeInspectorProps(snap), snap.attentionQueue);
+    const texts = collectText(root);
+    expect(texts).toContain(rawRequest);
+    expect(texts).toContain('No message reported');
+  });
+
+  test('X20, X21, X22 & X23: Machine inspector renders offline Working/Needs you values, mixed tooltip, system activity fallback, and remote helper Last known', () => {
+    const input: LiveInput = {
+      machines: [
+        { name: null, layout: 'ready' },
+        { name: 'ash', layout: 'unavailable' },
+      ],
+      spaces: [
+        makeSpace({ id: 'sp-local', name: 'Alpha', machine: null, active: true }),
+        makeSpace({ id: 'ash/sp-ash', name: 'AshSys', machine: 'ash' }),
+        makeSpace({ id: 'ash/sp-req', name: 'AshReq', machine: 'ash' }),
+      ],
+      agents: [],
+      panes: [],
+      terminals: [
+        // Local system has 1 live blocked + 1 offline-hosted blocked helper -> mixed Needs you (1 of 2)
+        makeTerminal({
+          address: 't1',
+          name: 'LocalBlocked',
+          status: 'blocked',
+          blockedKind: 'question',
+          statusMessage: 'Local?',
+          spaceLabel: 'sp-local',
+        }),
+        makeTerminal({
+          address: 'ash/t2',
+          name: 'AshHelper',
+          parent: 't1',
+          status: 'blocked',
+          blockedKind: 'permission',
+          statusMessage: 'Remote?',
+        }),
+        // Ash own system sp-ash has 2 offline working bodies
+        makeTerminal({
+          address: 'ash/t3',
+          name: 'AshW1',
+          status: 'working',
+          spaceLabel: 'sp-ash',
+        }),
+        makeTerminal({
+          address: 'ash/t4',
+          name: 'AshW2',
+          status: 'working',
+          spaceLabel: 'sp-ash',
+        }),
+        // Ash own system sp-req has 1 offline blocked body
+        makeTerminal({
+          address: 'ash/t5',
+          name: 'AshBlocked',
+          status: 'blocked',
+          blockedKind: 'question',
+          statusMessage: 'Ash?',
+          spaceLabel: 'sp-req',
+        }),
+      ],
+    };
+    const baseSnap = buildLiveSnapshot(input, NOW);
+    // Clear recentActivity on systems so the machine inspector's formatSystemActivityLine fallback runs directly
+    const snap: SpacesPlusSnapshot = {
+      ...baseSnap,
+      systems: baseSnap.systems.map((s) => ({ ...s, recentActivity: null })),
+    };
+    const props = makeInspectorProps(snap);
+    const localMachine = snap.machines.find((m) => m.id === 'machine:local');
+    const ashMachine = snap.machines.find((m) => m.id === 'machine:ash');
+    expect(localMachine).toBeDefined();
+    expect(ashMachine).toBeDefined();
+    if (!(localMachine && ashMachine)) return;
+
+    // X20, X21 (all-offline), X22 (activity fallback), X23 (remote helper Last known) on offline ash machine
+    const ashRoot = renderMachineInspector(props, ashMachine);
+    const ashTexts = collectText(ashRoot);
+    expect(ashTexts).toContain('2 · Last known'); // Working agents on offline machine
+    expect(ashTexts).toContain('1 · Last known'); // Needs you (all-offline)
+
+    const ashWorkSys = findById(ashRoot, 'insp-m-sys-sys:ash/sp-ash');
+    const ashReqSys = findById(ashRoot, 'insp-m-sys-sys:ash/sp-req');
+    expect(ashWorkSys).not.toBeNull();
+    expect(ashReqSys).not.toBeNull();
+    expect(collectText(ashWorkSys as RecordedNode)).toContain('2 working · Last known');
+    expect(collectText(ashReqSys as RecordedNode)).toContain('1 needing input · Last known');
+
+    const helper = snap.bodies.find((b) => b.address === 'ash/t2');
+    expect(helper).toBeDefined();
+    const remoteRow = findById(ashRoot, `insp-m-remote-${helper?.id ?? ''}`);
+    expect(remoteRow).not.toBeNull();
+    expect(collectText(remoteRow as RecordedNode)).toContain('Last known');
+
+    // X21 (mixed): online local machine has 1 live + 1 offline request -> plain '2' with mixed tooltip
+    const localRoot = renderMachineInspector(props, localMachine);
+    const needsRow = findById(localRoot, 'insp-machine-needs-machine:local');
+    expect(needsRow).not.toBeNull();
+    expect(collectText(needsRow as RecordedNode)).toContain('2');
+    expect(collectText(needsRow as RecordedNode)).not.toContain('2 · Last known');
+    expect(needsRow?.tooltipText).toBe('1 of 2 requests from offline hosts');
+
+    // X20 zero-working on offline machine still carries '0 · Last known'
+    const zeroAshRoot = renderMachineInspector(props, { ...ashMachine, workingCount: 0 });
+    expect(collectText(zeroAshRoot)).toContain('0 · Last known');
+  });
+
+  test('X24: Workstation inspector marks offline-hosted associated agent badge as Last known', () => {
+    const input: LiveInput = {
+      machines: [{ name: 'ash', layout: 'unavailable' }],
+      spaces: [makeSpace({ id: 'ash/sp-ash', name: 'AshSys', machine: 'ash' })],
+      agents: [],
+      panes: [],
+      terminals: [
+        makeTerminal({
+          address: 'ash/t1',
+          name: 'OfflineWorker',
+          status: 'working',
+          spaceLabel: 'sp-ash',
+        }),
+      ],
+    };
+    const snap = buildLiveSnapshot(input, NOW);
+    const ws: WorkstationItem = {
+      id: 'ws-1',
+      machineName: 'ash',
+      repository: 'example-org/example-repo',
+      path: '/work/repo',
+      branch: 'main',
+      revision: 'abc1234',
+      changedFiles: 2,
+      hasConflicts: false,
+      activeProcesses: [],
+      bodyIds: ['planet:ash/t1'],
+    };
+    const root = renderWorkstationInspector(makeInspectorProps(snap), ws);
+    const row = findById(root, 'ws-agent-planet:ash/t1');
+    expect(row).not.toBeNull();
+    expect(collectText(row as RecordedNode)).toContain('Last known');
   });
 });
