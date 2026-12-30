@@ -87,19 +87,21 @@ From [Endless Space 2](https://interfaceingame.com/games/endless-space-2/), carr
 
 Use square corners and hairline rules. Reserve circles for controls, progress, and relationships. Let the scene show through quiet areas. Increase opacity behind dense text and terminal output. Use warm light text on dark surfaces, cyan for selection, and small semantic accents. Adapt contrast to the active theme. Start at 14 px for reading text, 12 px for compact values, and 20 px for section headings at normal zoom.
 
-Keep selection separate from urgency. A selected blocked agent retains both signals. Give every color a shape or label equivalent. Provide keyboard traversal, visible focus, and a static alternative to motion. Never move a live control under the pointer when a count, title, or queue changes.
+Keep selection separate from alerts. A selected blocked agent retains both signals. Give every color a shape or label equivalent. Provide keyboard traversal, visible focus, and a static alternative to motion. Never move a live control under the pointer when a count, title, or queue changes.
 
 ### Color and shape
 
-A selected blocked moon keeps its alert badge and cyan outline. Selecting an urgent card in a family preserves its flag and family bracket. These marks occupy different parts of the card. Use a tinted fill only to reinforce the mark.
+A selected blocked moon keeps its alert badge and cyan outline. Selecting a flagged card keeps its status color visible inside the cyan outline. A gold highlight shows family membership independently.
+
+In the Factory, the glyph shape identifies the card kind. Its color can also flag a condition derived from the board. A discrepancy takes precedence over the station role. Otherwise a decision station marks its cards as needing a decision, and a dead-letter queue marks its cards as dead letters. Hover the glyph to read the reason. These marks do not indicate GitHub priority or change where a card is counted.
 
 | Token | Signal | Visual cue |
 | --- | --- | --- |
 | `selection` | Current selection | Cyan outline |
 | `attention` | A planet or moon needs input | Theme blocked color, warning triangle, and Needs you |
 | `decision` | Board decision | Apricot factory icon and matching counts in the rail and header |
-| `urgent` | Card priority | Rose flag |
-| `discrepancy` | Tracker state conflicts with board placement | Lilac diamond and explanation |
+| `cardFlag` | Card needs a decision or is in a dead-letter queue | Rose glyph with the reason in its tooltip |
+| `discrepancy` | Tracker state conflicts with board placement | Lilac glyph, diamond beside the station count, and an explanation in the inspector |
 | `paused` | Confirmed workflow pause | Gray pause bars |
 | `eventInspection` | Reading an event | Periwinkle clock and timestamp |
 | `family` | Related cards | Gold bracket |
