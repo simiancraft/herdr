@@ -58,7 +58,6 @@ export interface LoadedBoardConfig {
 }
 
 const DATA_SUBDIR = 'data/simian-space';
-const LEGACY_DATA_SUBDIR = 'data/spaces-plus';
 const BOARD_CONFIG_FILE = 'board-config.json';
 const FACTORY_CACHE_FILE = 'factory-cache.json';
 
@@ -503,28 +502,28 @@ function parseCachedFactory(raw: unknown): CachedFactory | null {
   };
 }
 
-function resolveDataFile(fileName: string, deps?: CacheDeps, subdir = DATA_SUBDIR): string {
+function resolveDataFile(fileName: string, deps?: CacheDeps): string {
   const homeDir = (deps?.appHome ?? appHome)();
   const normalizedHome = homeDir.replace(/[\\/]+$/, '');
-  return `${normalizedHome}/${subdir}/${fileName}`;
+  return `${normalizedHome}/${DATA_SUBDIR}/${fileName}`;
 }
 
 async function readJsonFileDetailed(
   path: string,
   deps?: CacheDeps,
-): Promise<{ exists: boolean; parsed: unknown; unreadable: boolean }> {
+): Promise<{ parsed: unknown; unreadable: boolean }> {
   const read = deps?.readTextFile ?? readTextFile;
   let text: string | null;
   try {
     text = await read(path);
   } catch {
-    return { exists: true, parsed: null, unreadable: true };
+    return { parsed: null, unreadable: true };
   }
-  if (text === null) return { exists: false, parsed: null, unreadable: false };
+  if (text === null) return { parsed: null, unreadable: false };
   try {
-    return { exists: true, parsed: JSON.parse(text) as unknown, unreadable: false };
+    return { parsed: JSON.parse(text) as unknown, unreadable: false };
   } catch {
-    return { exists: true, parsed: null, unreadable: false };
+    return { parsed: null, unreadable: false };
   }
 }
 
@@ -573,27 +572,11 @@ async function writeCompactJsonFile(
   }
 }
 
-/**
- * Loads the saved board configuration and reports whether an existing file could not be read.
- * When the current config file is absent, reads the prior home folder read-only and saves a
- * copy under the current folder without modifying the old file.
- */
+/** Loads the saved board configuration and reports whether an existing file could not be read. */
 export async function loadBoardConfigDetailed(deps?: CacheDeps): Promise<LoadedBoardConfig> {
   const path = resolveDataFile(BOARD_CONFIG_FILE, deps);
-  const current = await readJsonFileDetailed(path, deps);
-  if (current.exists) {
-    return { config: parseBoardConfig(current.parsed), unreadable: current.unreadable };
-  }
-  const legacyPath = resolveDataFile(BOARD_CONFIG_FILE, deps, LEGACY_DATA_SUBDIR);
-  const legacy = await readJsonFileDetailed(legacyPath, deps);
-  if (legacy.unreadable) {
-    return { config: null, unreadable: true };
-  }
-  const migrated = parseBoardConfig(legacy.parsed);
-  if (migrated !== null) {
-    await saveBoardConfig(migrated, deps);
-  }
-  return { config: migrated, unreadable: false };
+  const { parsed, unreadable } = await readJsonFileDetailed(path, deps);
+  return { config: parseBoardConfig(parsed), unreadable };
 }
 
 /** Loads the saved board configuration from Herdr's app home, or returns null if absent/invalid. */
