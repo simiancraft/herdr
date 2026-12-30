@@ -1,7 +1,7 @@
 import { h_flex } from 'gpui-base';
 import type { NativeElement } from 'gpui-kit';
 import { div } from 'gpui-kit';
-import { blockedKindBadge } from '../../../marks/request-kind-badge.ts';
+import { requestKindBadge } from '../../../marks/request-kind-badge.ts';
 import { actionTooltip } from '../../../model/actions.ts';
 import { ICONS } from '../../../model/assets.ts';
 import { bodyLabel, describeBodyLocation } from '../../../model/format/agent.ts';
@@ -136,7 +136,7 @@ function renderAttentionCardHeader(props: InspectorProps, item: AttentionItem): 
         )
         .when(item.blockedKind !== null, (badgeEl) =>
           item.blockedKind !== null
-            ? badgeEl.child(blockedKindBadge(t, item.blockedKind))
+            ? badgeEl.child(requestKindBadge(t, item.blockedKind))
             : badgeEl,
         ),
     )

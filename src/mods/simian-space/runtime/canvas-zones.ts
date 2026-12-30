@@ -19,8 +19,8 @@ import type { renderWorkspaceShell } from '../views/shell/index.ts';
 import { computeCanvasBudget } from '../views/shell/layout.ts';
 import { renderUniverseCanvas } from '../views/universe/index.ts';
 import type { DebugController } from './debug-controller.ts';
-import type { ViewHandles } from './pointer-nav.ts';
 import type { SnapshotStore } from './snapshot-store.ts';
+import type { ViewHandles } from './view-handles.ts';
 
 type ShellProps = Parameters<typeof renderWorkspaceShell>[0]['shellProps'];
 

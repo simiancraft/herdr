@@ -7,11 +7,6 @@ import { div, image, svg, View } from "gpui-kit";
 import { hc, home, panes, props, run, settings, terminals, theme } from "herdr";
 
 // src/mods/sheet-pane-address/target.ts
-function oneLine(text, max = 60) {
-  const clean = text.replace(/[\p{Cc}\p{Cf}\p{Zl}\p{Zp}]+/gu, " ").replaceAll('"', "'").replace(/\s+/g, " ").trim();
-  const chars = [...clean];
-  return chars.length > max ? `${chars.slice(0, max - 1).join("")}…` : clean;
-}
 function targetText({ terminal, title, self = null, machines = [] }) {
   const slash = terminal.indexOf("/");
   const alias = slash === -1 ? null : terminal.slice(0, slash);
@@ -23,13 +18,6 @@ function targetText({ terminal, title, self = null, machines = [] }) {
   if (host && host !== alias) notes.push(`host ${host}`);
   return `hc terminal ${address}${notes.length > 0 ? ` (${notes.join("; ")})` : ""}`;
 }
-function isRecord(value) {
-  return typeof value === "object" && value !== null && !Array.isArray(value);
-}
-function field(value, key) {
-  return isRecord(value) ? value[key] : void 0;
-}
-var textOrNull = (value) => typeof value === "string" && value !== "" ? value : null;
 async function coreNames(hc2) {
   const ask = async (args) => {
     try {
@@ -49,6 +37,18 @@ async function coreNames(hc2) {
     })
   };
 }
+function oneLine(text, max = 60) {
+  const clean = text.replace(/[\p{Cc}\p{Cf}\p{Zl}\p{Zp}]+/gu, " ").replaceAll('"', "'").replace(/\s+/g, " ").trim();
+  const chars = [...clean];
+  return chars.length > max ? `${chars.slice(0, max - 1).join("")}…` : clean;
+}
+function isRecord(value) {
+  return typeof value === "object" && value !== null && !Array.isArray(value);
+}
+function field(value, key) {
+  return isRecord(value) ? value[key] : void 0;
+}
+var textOrNull = (value) => typeof value === "string" && value !== "" ? value : null;
 
 // src/mods/sheet-pane-address/main.ts
 /*!

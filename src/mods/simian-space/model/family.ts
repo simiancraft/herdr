@@ -28,18 +28,6 @@ export function cardParentKey(
   return cardRefKey(card.parentRepository, card.parentNumber);
 }
 
-function parseCardRefKey(key: string): { repository: string | null; number: number | null } {
-  const trimmed = key.trim();
-  const hash = trimmed.lastIndexOf('#');
-  if (hash < 0) return { repository: null, number: null };
-  const repoPart = trimmed.slice(0, hash).trim();
-  const numPart = Number(trimmed.slice(hash + 1));
-  return {
-    repository: repoPart.length > 0 ? repoPart : null,
-    number: Number.isInteger(numPart) ? numPart : null,
-  };
-}
-
 /**
  * Formats a canonical card ref as `#n` when unambiguous within `currentRepository`,
  * or `owner/repo#n` when the reference crosses repositories or its number is shared
@@ -322,5 +310,17 @@ export function computeFamily(factory: Factory, familyKey: string): FamilySummar
     memberIssueIdSet,
     blockingKeys,
     byStation,
+  };
+}
+
+function parseCardRefKey(key: string): { repository: string | null; number: number | null } {
+  const trimmed = key.trim();
+  const hash = trimmed.lastIndexOf('#');
+  if (hash < 0) return { repository: null, number: null };
+  const repoPart = trimmed.slice(0, hash).trim();
+  const numPart = Number(trimmed.slice(hash + 1));
+  return {
+    repository: repoPart.length > 0 ? repoPart : null,
+    number: Number.isInteger(numPart) ? numPart : null,
   };
 }

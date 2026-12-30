@@ -179,33 +179,6 @@ export function cloneCollapsedPhases(
   return copy;
 }
 
-function makeHistoryEntry(
-  state: NavState,
-  laneScrollAnchorOverride?: string | null,
-  inspectorScrollIndexOverride?: number | null,
-  attentionScrollAnchorOverride?: AttentionScrollAnchor | null,
-): NavHistoryEntry {
-  return {
-    camera: state.camera,
-    scan: state.scan,
-    selection: state.selection,
-    familyKey: state.familyKey,
-    laneFilter: state.laneFilter,
-    laneScrollAnchorId:
-      laneScrollAnchorOverride !== undefined ? laneScrollAnchorOverride : state.laneScrollAnchorId,
-    inspectorScrollIndex:
-      inspectorScrollIndexOverride !== undefined
-        ? inspectorScrollIndexOverride
-        : state.inspectorScrollIndex,
-    attentionScrollAnchor:
-      attentionScrollAnchorOverride !== undefined ? attentionScrollAnchorOverride : null,
-    narrowFactoryBranch: state.narrowFactoryBranch,
-    focusedPhaseId: state.focusedPhaseId,
-    eventFilter: state.eventFilter,
-    collapsedPhasesByFactory: cloneCollapsedPhases(state.collapsedPhasesByFactory),
-  };
-}
-
 export function pushHistory(
   state: NavState,
   laneScrollAnchorOverride?: string | null,
@@ -498,54 +471,6 @@ export function createInitialNavState(opts: {
   };
 }
 
-function universeCameraFields(camera: Extract<Camera, { tab: 'universe' }>): {
-  tab: TopTab;
-  scale: UniverseScale;
-  machineId: string | null;
-  systemId: string | null;
-  planetId: string | null;
-  factoryId: string | null;
-} {
-  switch (camera.scale) {
-    case 'all':
-      return {
-        tab: 'universe',
-        scale: 'all',
-        machineId: null,
-        systemId: null,
-        planetId: null,
-        factoryId: null,
-      };
-    case 'galaxy':
-      return {
-        tab: 'universe',
-        scale: 'galaxy',
-        machineId: camera.machineId,
-        systemId: null,
-        planetId: null,
-        factoryId: null,
-      };
-    case 'system':
-      return {
-        tab: 'universe',
-        scale: 'system',
-        machineId: camera.machineId,
-        systemId: camera.systemId,
-        planetId: null,
-        factoryId: null,
-      };
-    case 'planet':
-      return {
-        tab: 'universe',
-        scale: 'planet',
-        machineId: camera.machineId,
-        systemId: camera.systemId,
-        planetId: camera.bodyId,
-        factoryId: null,
-      };
-  }
-}
-
 /** Projects the discriminated `Camera` union into flat nullable fields for view renderers. */
 export function selectionSubjectKey(selection: SelectionTarget): string {
   switch (selection.kind) {
@@ -684,4 +609,79 @@ export function resolveEscape(state: NavState): {
     nextState: state,
     shouldCloseOverlay: true,
   };
+}
+
+function makeHistoryEntry(
+  state: NavState,
+  laneScrollAnchorOverride?: string | null,
+  inspectorScrollIndexOverride?: number | null,
+  attentionScrollAnchorOverride?: AttentionScrollAnchor | null,
+): NavHistoryEntry {
+  return {
+    camera: state.camera,
+    scan: state.scan,
+    selection: state.selection,
+    familyKey: state.familyKey,
+    laneFilter: state.laneFilter,
+    laneScrollAnchorId:
+      laneScrollAnchorOverride !== undefined ? laneScrollAnchorOverride : state.laneScrollAnchorId,
+    inspectorScrollIndex:
+      inspectorScrollIndexOverride !== undefined
+        ? inspectorScrollIndexOverride
+        : state.inspectorScrollIndex,
+    attentionScrollAnchor:
+      attentionScrollAnchorOverride !== undefined ? attentionScrollAnchorOverride : null,
+    narrowFactoryBranch: state.narrowFactoryBranch,
+    focusedPhaseId: state.focusedPhaseId,
+    eventFilter: state.eventFilter,
+    collapsedPhasesByFactory: cloneCollapsedPhases(state.collapsedPhasesByFactory),
+  };
+}
+
+function universeCameraFields(camera: Extract<Camera, { tab: 'universe' }>): {
+  tab: TopTab;
+  scale: UniverseScale;
+  machineId: string | null;
+  systemId: string | null;
+  planetId: string | null;
+  factoryId: string | null;
+} {
+  switch (camera.scale) {
+    case 'all':
+      return {
+        tab: 'universe',
+        scale: 'all',
+        machineId: null,
+        systemId: null,
+        planetId: null,
+        factoryId: null,
+      };
+    case 'galaxy':
+      return {
+        tab: 'universe',
+        scale: 'galaxy',
+        machineId: camera.machineId,
+        systemId: null,
+        planetId: null,
+        factoryId: null,
+      };
+    case 'system':
+      return {
+        tab: 'universe',
+        scale: 'system',
+        machineId: camera.machineId,
+        systemId: camera.systemId,
+        planetId: null,
+        factoryId: null,
+      };
+    case 'planet':
+      return {
+        tab: 'universe',
+        scale: 'planet',
+        machineId: camera.machineId,
+        systemId: camera.systemId,
+        planetId: camera.bodyId,
+        factoryId: null,
+      };
+  }
 }

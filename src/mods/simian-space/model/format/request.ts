@@ -9,23 +9,6 @@ const LETTER_OR_DIGIT = /^[\p{L}\p{N}]$/u;
 const BOLD_OPEN_BEFORE = new Set(['(', '[', '{', '"', "'", '\u201C', '\u2018']);
 const BOLD_CLOSE_AFTER = new Set(['.', ',', ';', ':', '!', '?', ')', ']', '-']);
 
-function isWhitespaceChar(ch: string | undefined): boolean {
-  return ch === ' ' || ch === '\t' || ch === '\n' || ch === '\r';
-}
-
-function isLetterOrDigitAt(text: string, idx: number): boolean {
-  const cp = text.codePointAt(idx);
-  return cp !== undefined && LETTER_OR_DIGIT.test(String.fromCodePoint(cp));
-}
-
-function isValidBoldOpenerPrecede(ch: string | undefined): boolean {
-  return ch === undefined || isWhitespaceChar(ch) || BOLD_OPEN_BEFORE.has(ch);
-}
-
-function isValidBoldCloserFollow(ch: string | undefined): boolean {
-  return ch === undefined || isWhitespaceChar(ch) || BOLD_CLOSE_AFTER.has(ch);
-}
-
 /**
  * Removes paired `**bold**` markers at word boundaries for compact non-request previews only.
  * Strictly O(n) linear time and idempotent:
@@ -123,4 +106,21 @@ export function formatReportedRequest(
     }
   }
   return { text: fallback, known: false };
+}
+
+function isWhitespaceChar(ch: string | undefined): boolean {
+  return ch === ' ' || ch === '\t' || ch === '\n' || ch === '\r';
+}
+
+function isLetterOrDigitAt(text: string, idx: number): boolean {
+  const cp = text.codePointAt(idx);
+  return cp !== undefined && LETTER_OR_DIGIT.test(String.fromCodePoint(cp));
+}
+
+function isValidBoldOpenerPrecede(ch: string | undefined): boolean {
+  return ch === undefined || isWhitespaceChar(ch) || BOLD_OPEN_BEFORE.has(ch);
+}
+
+function isValidBoldCloserFollow(ch: string | undefined): boolean {
+  return ch === undefined || isWhitespaceChar(ch) || BOLD_CLOSE_AFTER.has(ch);
 }

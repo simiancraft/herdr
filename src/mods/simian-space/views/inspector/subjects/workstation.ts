@@ -5,6 +5,7 @@ import { statusBadge } from '../../../marks/status-badge.ts';
 import { bodyLabel } from '../../../model/format/agent.ts';
 import { isHostUnavailable } from '../../../model/select/availability.ts';
 import type { Body, WorkstationItem } from '../../../model/types.ts';
+import { emptyState } from '../../../ui/empty.ts';
 import { labelValue } from '../../../ui/label-value.ts';
 import { listItem } from '../../../ui/list-item.ts';
 import { sectionEyebrow } from '../../../ui/section.ts';
@@ -107,19 +108,20 @@ function renderWorkstationProcesses(props: InspectorProps, ws: WorkstationItem):
     .children(
       ws.activeProcesses.length > 0
         ? ws.activeProcesses.map((proc) =>
-            div()
-              .px(SPACE.s8)
-              .py(SPACE.s6)
-              .bg(t.cardBg)
-              .text_size(TEXT_SIZE.body)
-              .text_color(t.textMuted)
-              .child(proc),
+            listItem(t, {
+              kind: 'text',
+              surface: 'card',
+              fullWidth: false,
+              titleZone: proc,
+            }),
           )
         : [
-            div()
-              .text_size(TEXT_SIZE.body)
-              .text_color(t.textDim)
-              .child('No background build processes observed'),
+            emptyState(t, {
+              variant: 'inline',
+              tone: 'dim',
+              size: 'body',
+              title: 'No background build processes observed',
+            }),
           ],
     );
 }

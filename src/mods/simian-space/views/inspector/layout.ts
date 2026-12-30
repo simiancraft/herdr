@@ -1,4 +1,4 @@
-/** Pure named-zone shell layout for the Inspector panel. */
+/** Pure named-zone shell layouts for the Inspector panel. */
 
 import type { ScrollHandle } from 'gpui-base';
 import { v_flex } from 'gpui-base';
@@ -21,6 +21,16 @@ export interface InspectorShellLayoutZones {
   bodyGap: number;
 }
 
+export interface InspectorPinnedQueueLayoutZones {
+  t: UiTokens;
+  width: number;
+  borderLeft: number;
+  headerZone: NativeElement;
+  summaryZone: NativeElement | null;
+  searchZone: NativeElement;
+  queueZone: NativeElement;
+}
+
 /** Arranges the pinned inspector header, scrollable body, and optional pinned footer. */
 export function inspectorShellLayout(zones: InspectorShellLayoutZones): NativeElement {
   const {
@@ -34,15 +44,7 @@ export function inspectorShellLayout(zones: InspectorShellLayoutZones): NativeEl
     scrollHandle,
     bodyGap,
   } = zones;
-  return v_flex()
-    .w(width)
-    .h_full()
-    .flex_none()
-    .bg(t.panelDenseBg)
-    .border_l(borderLeft)
-    .border_color(t.hairline)
-    .child(headerZone)
-    .child(separator(t))
+  return buildInspectorOuterFrame(t, width, borderLeft, headerZone)
     .child(
       scrollArea({
         id: 'inspector-body-scroll',
@@ -62,4 +64,33 @@ export function inspectorShellLayout(zones: InspectorShellLayoutZones): NativeEl
           .child(footerZone ?? div()),
       ),
     );
+}
+
+/** Arranges the pinned inspector header, optional summary, search bar, and primary queue viewport. */
+export function inspectorPinnedQueueLayout(zones: InspectorPinnedQueueLayoutZones): NativeElement {
+  const { t, width, borderLeft, headerZone, summaryZone, searchZone, queueZone } = zones;
+  return buildInspectorOuterFrame(t, width, borderLeft, headerZone)
+    .when(summaryZone !== null, (el) =>
+      summaryZone !== null ? el.child(summaryZone).child(separator(t)) : el,
+    )
+    .child(searchZone)
+    .child(separator(t))
+    .child(queueZone);
+}
+
+function buildInspectorOuterFrame(
+  t: UiTokens,
+  width: number,
+  borderLeft: number,
+  headerZone: NativeElement,
+): NativeElement {
+  return v_flex()
+    .w(width)
+    .h_full()
+    .flex_none()
+    .bg(t.panelDenseBg)
+    .border_l(borderLeft)
+    .border_color(t.hairline)
+    .child(headerZone)
+    .child(separator(t));
 }

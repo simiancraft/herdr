@@ -49,31 +49,6 @@ interface HostWindowFocusBridge {
   focus_prev?: () => void;
 }
 
-function hostWindowBridge(): HostWindowFocusBridge | undefined {
-  return (globalThis as { window?: HostWindowFocusBridge }).window;
-}
-
-/** Installs scoped keyboard actions once per host window lifetime. */
-function ensureScopedKeyBindings(cx: AsyncContext): void {
-  if (moduleKeysBound) return;
-  const win = hostWindowBridge();
-  try {
-    if (win?.sessionStorage?.getItem?.(KEYS_BOUND_SESSION_KEY) === KEYS_BOUND_SESSION_VALUE) {
-      moduleKeysBound = true;
-      return;
-    }
-  } catch {
-    // sessionStorage may be absent in unit-test stand-ins; fall back to module guard.
-  }
-  cx.bind_keys(SCOPED_KEY_BINDINGS.map((binding) => ({ ...binding })));
-  moduleKeysBound = true;
-  try {
-    win?.sessionStorage?.setItem?.(KEYS_BOUND_SESSION_KEY, KEYS_BOUND_SESSION_VALUE);
-  } catch {
-    // ignore storage write failures
-  }
-}
-
 export interface FocusControllerDeps {
   getNav: () => NavState;
   setNav: (next: NavState) => void;
@@ -235,58 +210,20 @@ export class FocusController {
    * declares no `on_focus`/`on_blur` listener on `FocusHandle` or `View`.
    */
   syncOwnership(cx: Context): boolean {
-    const rootFocused = this.ownsKeyboardFocus();
-    if (rootFocused === this.lastRootFocused) return false;
-    this.lastRootFocused = rootFocused;
-    if (!rootFocused) {
-      this.pointerFocused = false;
-      this.heldActivationKeys.clear();
-      if (this.state.visible) {
-        this.state = { ...this.state, visible: false, hintDismissedFor: null };
-        cx.notify();
-        return true;
-      }
-      return false;
-    }
-    if (this.pointerFocused) {
-      this.pointerFocused = false;
-      return false;
-    }
-    if (!this.state.visible) {
-      const path = this.buildPath();
-      const { state, effect } = reduceFocus(
-        this.state,
-        { type: 'enter-keyboard', defaultTab: cameraFields(this.deps.getNav().camera).tab },
-        path,
-      );
-      this.state = state;
+    const { changed, effect } = this.reconcileRootFocusChange(
+      () => this.buildPath(),
+      cameraFields(this.deps.getNav().camera).tab,
+    );
+    if (!changed) return false;
+    if (effect !== null) {
       this.applyEffect(effect, cx);
-      cx.notify();
-      return true;
     }
-    return false;
+    cx.notify();
+    return true;
   }
 
   syncForRender(focusPath: FocusPath, defaultTab: TopTab): void {
-    const rootFocused = this.ownsKeyboardFocus();
-    if (rootFocused !== this.lastRootFocused) {
-      this.lastRootFocused = rootFocused;
-      if (!rootFocused) {
-        this.pointerFocused = false;
-        this.heldActivationKeys.clear();
-        if (this.state.visible) {
-          this.state = { ...this.state, visible: false, hintDismissedFor: null };
-        }
-      } else if (this.pointerFocused) {
-        this.pointerFocused = false;
-      } else if (!this.state.visible) {
-        this.state = reduceFocus(
-          this.state,
-          { type: 'enter-keyboard', defaultTab },
-          focusPath,
-        ).state;
-      }
-    }
+    this.reconcileRootFocusChange(() => focusPath, defaultTab);
     this.state = reconcileFocus(this.state, focusPath);
   }
 
@@ -398,6 +335,40 @@ export class FocusController {
     }
   }
 
+  private reconcileRootFocusChange(
+    resolvePath: () => FocusPath,
+    defaultTab: TopTab,
+  ): { changed: boolean; effect: FocusEffect | null } {
+    const rootFocused = this.ownsKeyboardFocus();
+    if (rootFocused === this.lastRootFocused) {
+      return { changed: false, effect: null };
+    }
+    this.lastRootFocused = rootFocused;
+    if (!rootFocused) {
+      this.pointerFocused = false;
+      this.heldActivationKeys.clear();
+      if (this.state.visible) {
+        this.state = { ...this.state, visible: false, hintDismissedFor: null };
+        return { changed: true, effect: null };
+      }
+      return { changed: false, effect: null };
+    }
+    if (this.pointerFocused) {
+      this.pointerFocused = false;
+      return { changed: false, effect: null };
+    }
+    if (!this.state.visible) {
+      const { state, effect } = reduceFocus(
+        this.state,
+        { type: 'enter-keyboard', defaultTab },
+        resolvePath(),
+      );
+      this.state = state;
+      return { changed: true, effect };
+    }
+    return { changed: false, effect: null };
+  }
+
   private isTextFieldFocused(): boolean {
     return this.focusedInput !== null || !this.focusHandle?.is_focused();
   }
@@ -500,5 +471,30 @@ export class FocusController {
         closeModOverlay(this.deps.getOverlayId());
         return;
     }
+  }
+}
+
+function hostWindowBridge(): HostWindowFocusBridge | undefined {
+  return (globalThis as { window?: HostWindowFocusBridge }).window;
+}
+
+/** Installs scoped keyboard actions once per host window lifetime. */
+function ensureScopedKeyBindings(cx: AsyncContext): void {
+  if (moduleKeysBound) return;
+  const win = hostWindowBridge();
+  try {
+    if (win?.sessionStorage?.getItem?.(KEYS_BOUND_SESSION_KEY) === KEYS_BOUND_SESSION_VALUE) {
+      moduleKeysBound = true;
+      return;
+    }
+  } catch {
+    // sessionStorage may be absent in unit-test stand-ins; fall back to module guard.
+  }
+  cx.bind_keys(SCOPED_KEY_BINDINGS.map((binding) => ({ ...binding })));
+  moduleKeysBound = true;
+  try {
+    win?.sessionStorage?.setItem?.(KEYS_BOUND_SESSION_KEY, KEYS_BOUND_SESSION_VALUE);
+  } catch {
+    // ignore storage write failures
   }
 }

@@ -17,12 +17,13 @@ import {
 import { INSPECTOR_W } from '../../../model/geometry.ts';
 import type { FactoryIndex } from '../../../model/select/snapshot-index.ts';
 import type { Card, Factory, Station } from '../../../model/types.ts';
+import { emptyState } from '../../../ui/empty.ts';
 import { textInput } from '../../../ui/input.ts';
 import { sectionEyebrow } from '../../../ui/section.ts';
-import { separator } from '../../../ui/separator.ts';
 import type { UiTokens } from '../../../ui/tokens.ts';
 import { RULE, SPACE, TEXT_SIZE } from '../../../ui/tokens.ts';
 import { virtualList } from '../../../ui/virtual-list.ts';
+import { inspectorPinnedQueueLayout } from '../layout.ts';
 import { inspectorHeader } from '../parts/inspector-header.ts';
 import { renderStationLaneRow } from '../parts/station-lane-row.ts';
 import { renderStationSummarySection } from '../parts/station-summary.ts';
@@ -116,29 +117,19 @@ export function renderStationInspector(
     onSelectIssue: handlers.onSelectIssue,
   });
 
-  return v_flex()
-    .w(INSPECTOR_W)
-    .h_full()
-    .flex_none()
-    .bg(t.panelDenseBg)
-    .border_l(RULE.hairline)
-    .border_color(t.hairline)
-    .child(
-      inspectorHeader(
-        props,
-        isUnclassified
-          ? 'Station: Unclassified'
-          : `${station?.code ?? ''} · ${station?.label ?? ''}`,
-        subtitleEl,
-      ),
-    )
-    .child(separator(t))
-    .when(summarySection !== null, (el) =>
-      summarySection !== null ? el.child(summarySection).child(separator(t)) : el,
-    )
-    .child(renderStationQueueSearch(t, queueSummaryText, laneSearchInput))
-    .child(separator(t))
-    .child(queueListEl);
+  return inspectorPinnedQueueLayout({
+    t,
+    width: INSPECTOR_W,
+    borderLeft: RULE.hairline,
+    headerZone: inspectorHeader(
+      props,
+      isUnclassified ? 'Station: Unclassified' : `${station?.code ?? ''} · ${station?.label ?? ''}`,
+      subtitleEl,
+    ),
+    summaryZone: summarySection,
+    searchZone: renderStationQueueSearch(t, queueSummaryText, laneSearchInput),
+    queueZone: queueListEl,
+  });
 }
 
 interface StationQueueListInput {
@@ -174,6 +165,14 @@ function renderStationQueueList(input: StationQueueListInput): NativeElement {
     onSelectIssue,
   } = input;
 
+  const buildEmptyZone = (): NativeElement =>
+    emptyState(t, {
+      variant: 'inline',
+      tone: 'dim',
+      size: 'body-lg',
+      title: emptyLaneText,
+    });
+
   return v_flex()
     .w_full()
     .flex_1()
@@ -181,7 +180,7 @@ function renderStationQueueList(input: StationQueueListInput): NativeElement {
     .px(SPACE.s16)
     .py(SPACE.s8)
     .child(
-      filtered.length > 0 && laneListHeight > 0
+      laneListHeight > 0
         ? virtualList({
             id: 'station-lane-rows',
             items: filtered,
@@ -190,6 +189,7 @@ function renderStationQueueList(input: StationQueueListInput): NativeElement {
             handle: laneScrollHandle ?? null,
             getKey: (card) => card.id,
             onItemClick: (cardId, cx) => onSelectIssue(factoryId, cardId, fromStationId, cx),
+            emptyZone: filtered.length === 0 ? buildEmptyZone() : null,
             renderItem: (card, index) =>
               renderStationLaneRow({
                 t,
@@ -201,7 +201,7 @@ function renderStationQueueList(input: StationQueueListInput): NativeElement {
                 nowMs,
               }),
           })
-        : div().text_size(TEXT_SIZE.bodyLg).text_color(t.textDim).child(emptyLaneText),
+        : buildEmptyZone(),
     );
 }
 

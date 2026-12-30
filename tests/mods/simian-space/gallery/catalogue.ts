@@ -202,10 +202,10 @@ const { issueGlyphChip } = (await import(
     },
   ) => RecordedNode;
 };
-const { blockedKindBadge } = (await import(
+const { requestKindBadge } = (await import(
   '../../../../src/mods/simian-space/marks/request-kind-badge.ts'
 )) as unknown as {
-  blockedKindBadge: (tokens: GalleryTokens, kind: BlockedKind) => RecordedNode;
+  requestKindBadge: (tokens: GalleryTokens, kind: BlockedKind) => RecordedNode;
 };
 const { statusBadge } = (await import(
   '../../../../src/mods/simian-space/marks/status-badge.ts'
@@ -1829,19 +1829,19 @@ export const PRIMITIVE_GALLERY: readonly PrimitiveGalleryEntry[] = [
   {
     file: 'marks/request-kind-badge.ts',
     tier: 'marks',
-    name: 'blockedKindBadge',
+    name: 'requestKindBadge',
     variants: [
       {
         label: 'permission',
-        render: (tokens) => blockedKindBadge(tokens, 'permission'),
+        render: (tokens) => requestKindBadge(tokens, 'permission'),
       },
       {
         label: 'question',
-        render: (tokens) => blockedKindBadge(tokens, 'question'),
+        render: (tokens) => requestKindBadge(tokens, 'question'),
       },
       {
         label: 'auth',
-        render: (tokens) => blockedKindBadge(tokens, 'auth'),
+        render: (tokens) => requestKindBadge(tokens, 'auth'),
       },
     ],
   },

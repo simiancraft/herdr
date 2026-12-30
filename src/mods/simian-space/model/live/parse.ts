@@ -15,58 +15,6 @@ import type {
   RawTerminal,
 } from '../types.ts';
 
-function readNonBlankString(record: Record<string, unknown>, key: string): string | null {
-  const value = record[key];
-  return typeof value === 'string' && value.trim().length > 0 ? value : null;
-}
-
-function readTrimmedString(record: Record<string, unknown>, key: string): string | null {
-  return readTrimmedNonEmpty(record[key]);
-}
-
-function readEpochMs(record: Record<string, unknown>, key: string): number | null {
-  const value = record[key];
-  return isValidEpochMs(value) ? value : null;
-}
-
-/**
- * Parses a reported status word into `AgentStatus`, or `null` when no status word was reported.
- * Any unrecognized non-empty string word maps to `'unknown'` so live agents reporting a
- * status word this build does not recognize remain on the map with their helpers attached.
- */
-function parseAgentStatus(value: unknown): AgentStatus | null {
-  if (typeof value !== 'string') return null;
-  const trimmed = value.trim();
-  if (trimmed.length === 0) return null;
-  if (
-    trimmed === 'working' ||
-    trimmed === 'blocked' ||
-    trimmed === 'done' ||
-    trimmed === 'idle' ||
-    trimmed === 'error' ||
-    trimmed === 'unknown'
-  ) {
-    return trimmed;
-  }
-  return 'unknown';
-}
-
-function parseBlockedKind(value: unknown): BlockedKind | null {
-  if (value === 'permission' || value === 'question' || value === 'auth') {
-    return value;
-  }
-  return null;
-}
-
-function parseTerminalState(value: unknown): 'live' | 'finished' | 'unknown' {
-  if (typeof value !== 'string') return 'unknown';
-  const trimmed = value.trim();
-  if (trimmed === 'live' || trimmed === 'finished') {
-    return trimmed;
-  }
-  return 'unknown';
-}
-
 export function isLiveTerminalState(state: RawTerminal['state']): boolean {
   return state === 'live';
 }
@@ -207,38 +155,6 @@ export function classifyTerminalInInput(
   return 'not-listed';
 }
 
-function parseStringArray(value: unknown): string[] {
-  if (!Array.isArray(value)) return [];
-  const args: string[] = [];
-  for (const item of value) {
-    if (typeof item === 'string') {
-      args.push(item);
-    }
-  }
-  return args;
-}
-
-function extractLabel(labels: unknown, targetKey: string): string | null {
-  if (isRecord(labels)) {
-    return readTrimmedString(labels, targetKey);
-  }
-  if (Array.isArray(labels)) {
-    const prefix = `${targetKey}=`;
-    for (const item of labels) {
-      if (typeof item === 'string' && item.startsWith(prefix)) {
-        const val = item.slice(prefix.length).trim();
-        if (val.length > 0) return val;
-      }
-    }
-  }
-  return null;
-}
-
-function extractProgramName(program: unknown): string | null {
-  if (!isRecord(program)) return null;
-  return readTrimmedString(program, 'name');
-}
-
 /**
  * Pure `unknown`-checked parser for one terminal record from Herdr's `terminals()`.
  * Matches the declared shape: `status` is a plain status word (or null), `report` holds
@@ -288,4 +204,88 @@ export function parseRawTerminal(entry: unknown): RawTerminal | null {
     argv,
     foregroundArgv,
   };
+}
+
+function readNonBlankString(record: Record<string, unknown>, key: string): string | null {
+  const value = record[key];
+  return typeof value === 'string' && value.trim().length > 0 ? value : null;
+}
+
+function readTrimmedString(record: Record<string, unknown>, key: string): string | null {
+  return readTrimmedNonEmpty(record[key]);
+}
+
+function readEpochMs(record: Record<string, unknown>, key: string): number | null {
+  const value = record[key];
+  return isValidEpochMs(value) ? value : null;
+}
+
+/**
+ * Parses a reported status word into `AgentStatus`, or `null` when no status word was reported.
+ * Any unrecognized non-empty string word maps to `'unknown'` so live agents reporting a
+ * status word this build does not recognize remain on the map with their helpers attached.
+ */
+function parseAgentStatus(value: unknown): AgentStatus | null {
+  if (typeof value !== 'string') return null;
+  const trimmed = value.trim();
+  if (trimmed.length === 0) return null;
+  if (
+    trimmed === 'working' ||
+    trimmed === 'blocked' ||
+    trimmed === 'done' ||
+    trimmed === 'idle' ||
+    trimmed === 'error' ||
+    trimmed === 'unknown'
+  ) {
+    return trimmed;
+  }
+  return 'unknown';
+}
+
+function parseBlockedKind(value: unknown): BlockedKind | null {
+  if (value === 'permission' || value === 'question' || value === 'auth') {
+    return value;
+  }
+  return null;
+}
+
+function parseTerminalState(value: unknown): 'live' | 'finished' | 'unknown' {
+  if (typeof value !== 'string') return 'unknown';
+  const trimmed = value.trim();
+  if (trimmed === 'live' || trimmed === 'finished') {
+    return trimmed;
+  }
+  return 'unknown';
+}
+
+function parseStringArray(value: unknown): string[] {
+  if (!Array.isArray(value)) return [];
+  const args: string[] = [];
+  for (const item of value) {
+    if (typeof item === 'string') {
+      args.push(item);
+    }
+  }
+  return args;
+}
+
+function extractLabel(labels: unknown, targetKey: string): string | null {
+  if (isRecord(labels)) {
+    return readTrimmedString(labels, targetKey);
+  }
+  if (Array.isArray(labels)) {
+    const prefix = `${targetKey}=`;
+    for (const item of labels) {
+      if (typeof item === 'string' && item.startsWith(prefix)) {
+        const val = item.slice(prefix.length).trim();
+        if (val.length > 0) return val;
+      }
+    }
+  }
+  return null;
+}
+
+function extractProgramName(program: unknown): string | null {
+  if (!isRecord(program)) return null;
+  return readTrimmedString(program, 'name');
 }

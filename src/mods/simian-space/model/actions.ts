@@ -85,10 +85,6 @@ export function bodyActions(
 
 const GITHUB_HTTPS_URL = /^https:\/\/github\.com\/[^\s/?#][^\s]*$/i;
 
-function isValidGithubHttpsUrl(raw: string): boolean {
-  return GITHUB_HTTPS_URL.test(raw);
-}
-
 export function externalUrlAction(
   url: string | null,
   mode: SnapshotMode,
@@ -127,4 +123,8 @@ export function attentionAssistAction(
     return { available: false, reason: 'Open live terminal to answer' };
   }
   return { available: true, tooltip: 'Open live terminal to answer' };
+}
+
+function isValidGithubHttpsUrl(raw: string): boolean {
+  return GITHUB_HTTPS_URL.test(raw);
 }

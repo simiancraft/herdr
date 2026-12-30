@@ -306,18 +306,14 @@ function renderReadyHeader(
         )
         .when(totals.unclassifiedCount > 0, (el) =>
           el.child(
-            div()
-              .id('top-unclassified-jump')
-              .text_size(TEXT_SIZE.body)
-              .font_medium()
-              .text_color(t.discrepancy)
-              .cursor_pointer()
-              .hover((s) => s.text_color(t.text))
-              .on_click((_e, cx) => {
-                cx.stop_propagation();
-                handlers.onSelectUnclassified(factory.id, cx);
-              })
-              .child(`${totals.unclassifiedCount} unclassified`),
+            button(t, {
+              variant: 'link',
+              id: 'top-unclassified-jump',
+              label: `${totals.unclassifiedCount} unclassified`,
+              tone: 'violet',
+              size: 'md',
+              onClick: (cx) => handlers.onSelectUnclassified(factory.id, cx),
+            }),
           ),
         )
         .child(

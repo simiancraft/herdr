@@ -33,7 +33,7 @@ import { listItem } from '../../../ui/list-item.ts';
 import { sectionEyebrow } from '../../../ui/section.ts';
 import { separator } from '../../../ui/separator.ts';
 import { tailLine } from '../../../ui/text.ts';
-import { RULE, SPACE, TEXT_SIZE } from '../../../ui/tokens.ts';
+import { SPACE, TEXT_SIZE } from '../../../ui/tokens.ts';
 import { inspectorFrame } from '../parts/inspector-header.ts';
 import type { InspectorProps } from '../types.ts';
 
@@ -261,11 +261,13 @@ function appendCardBlockersSection(
 
   if (blockers.entries.length === 0) {
     body.push(
-      div()
-        .mt(SPACE.s5)
-        .text_size(TEXT_SIZE.body)
-        .text_color(t.textDim)
-        .child('Blocker references unavailable for this account.'),
+      emptyState(t, {
+        variant: 'inline',
+        tone: 'dim',
+        size: 'body',
+        marginTop: SPACE.s5,
+        title: 'Blocker references unavailable for this account.',
+      }),
     );
     return;
   }
@@ -287,68 +289,55 @@ function renderCardBlockerRow(
   const { t, handlers } = props;
   if (entry.kind === 'card') {
     const fullLabel = `${entry.label} · ${entry.card.title}`;
-    return h_flex()
-      .id(`issue-blocker-${idx}`)
-      .mt(SPACE.s5)
-      .px(SPACE.s8)
-      .py(SPACE.s7)
-      .justify_between()
-      .items_center()
-      .gap(SPACE.s8)
-      .bg(t.cardBg)
-      .border_l(RULE.accent)
-      .border_color(t.link)
-      .cursor_pointer()
-      .hover((s) => s.bg(t.hoverBg))
-      .tooltip(fullLabel)
-      .on_click((_e, cx) => {
-        cx.stop_propagation();
-        handlers.onSelectIssue(factory.id, entry.card.id, null, cx, rowScrollIndex);
-      })
-      .child(
-        div()
-          .min_w(SPACE.s0)
-          .text_size(TEXT_SIZE.bodyLg)
-          .text_color(t.link)
-          .truncate()
-          .child(fullLabel),
-      )
-      .child(
-        h_flex()
-          .flex_none()
-          .items_center()
-          .gap(SPACE.s6)
-          .when(entry.stateLabel !== null, (s) =>
-            s.child(
-              div()
-                .text_size(TEXT_SIZE.caption)
-                .text_color(t.textDim)
-                .child(entry.stateLabel ?? ''),
-            ),
-          )
-          .child(div().text_size(TEXT_SIZE.body).text_color(t.textMuted).child('Inspect')),
-      );
-  }
-
-  return h_flex()
-    .mt(SPACE.s5)
-    .px(SPACE.s8)
-    .py(SPACE.s6)
-    .justify_between()
-    .items_center()
-    .gap(SPACE.s8)
-    .bg(t.cardBg)
-    .child(
-      div()
+    return listItem(t, {
+      id: `issue-blocker-${idx}`,
+      kind: 'inset',
+      tone: 'link',
+      surface: 'card',
+      accentBar: true,
+      fullWidth: false,
+      marginTop: SPACE.s5,
+      tooltip: fullLabel,
+      onClick: (cx) => handlers.onSelectIssue(factory.id, entry.card.id, null, cx, rowScrollIndex),
+      titleZone: div()
         .min_w(SPACE.s0)
         .text_size(TEXT_SIZE.bodyLg)
-        .text_color(t.textMuted)
+        .text_color(t.link)
         .truncate()
-        .child(entry.label),
-    )
-    .child(
-      div().flex_none().text_size(TEXT_SIZE.caption).text_color(t.textDim).child('Not on board'),
-    );
+        .child(fullLabel),
+      metaZone: h_flex()
+        .flex_none()
+        .items_center()
+        .gap(SPACE.s6)
+        .when(entry.stateLabel !== null, (s) =>
+          s.child(
+            div()
+              .text_size(TEXT_SIZE.caption)
+              .text_color(t.textDim)
+              .child(entry.stateLabel ?? ''),
+          ),
+        )
+        .child(div().text_size(TEXT_SIZE.body).text_color(t.textMuted).child('Inspect')),
+    });
+  }
+
+  return listItem(t, {
+    kind: 'tight',
+    surface: 'card',
+    fullWidth: false,
+    marginTop: SPACE.s5,
+    titleZone: div()
+      .min_w(SPACE.s0)
+      .text_size(TEXT_SIZE.bodyLg)
+      .text_color(t.textMuted)
+      .truncate()
+      .child(entry.label),
+    metaZone: div()
+      .flex_none()
+      .text_size(TEXT_SIZE.caption)
+      .text_color(t.textDim)
+      .child('Not on board'),
+  });
 }
 
 function renderCardActions(

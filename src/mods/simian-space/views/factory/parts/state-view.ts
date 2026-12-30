@@ -10,6 +10,7 @@ import { formatAgeAgo } from '../../../model/format/time.ts';
 import type { Factory } from '../../../model/types.ts';
 import { alert } from '../../../ui/alert.ts';
 import { button } from '../../../ui/button.ts';
+import { emptyState } from '../../../ui/empty.ts';
 import type { UiTokens } from '../../../ui/tokens.ts';
 import { SPACE, TEXT_SIZE } from '../../../ui/tokens.ts';
 import { factoryStateCardLayout } from '../layout.ts';
@@ -241,24 +242,11 @@ function renderStateMessage(
   detail: string,
   tone: 'neutral' | 'error' = 'neutral',
 ): NativeElement {
-  return v_flex()
-    .w_full()
-    .min_w(SPACE.s0)
-    .gap(SPACE.s8)
-    .child(
-      div()
-        .text_size(TEXT_SIZE.title)
-        .font_semibold()
-        .text_color(tone === 'error' ? t.error : t.text)
-        .child(title),
-    )
-    .child(
-      div()
-        .w_full()
-        .min_w(SPACE.s0)
-        .whitespace_normal()
-        .text_size(TEXT_SIZE.lead)
-        .text_color(t.textMuted)
-        .child(detail),
-    );
+  return emptyState(t, {
+    variant: 'block',
+    tone: tone === 'error' ? 'danger' : 'primary',
+    size: 'md',
+    title,
+    description: detail,
+  });
 }

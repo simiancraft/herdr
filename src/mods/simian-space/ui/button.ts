@@ -1,7 +1,7 @@
 /**
  * Pressable button primitive supporting standard toolbar/inline buttons, fixed-slot square
- * action buttons, compact text buttons, borderless inline drill buttons, and link/jump chip
- * buttons via independent closed lookup tables.
+ * action buttons, compact text buttons, borderless inline drill buttons, chip buttons, and
+ * borderless text-link buttons via independent closed lookup tables.
  */
 
 import { h_flex } from 'gpui-base';
@@ -11,7 +11,7 @@ import { applyKeyboardFocusMark } from './focus.ts';
 import type { UiTokens } from './tokens.ts';
 import { CONTROL, ICON_SIZE, OPACITY, RULE, SPACE, TEXT_SIZE } from './tokens.ts';
 
-export type ButtonVariant = 'standard' | 'action' | 'compact' | 'inline' | 'chip';
+export type ButtonVariant = 'standard' | 'action' | 'compact' | 'inline' | 'chip' | 'link';
 export type ButtonTone =
   | 'default'
   | 'accent'
@@ -20,13 +20,27 @@ export type ButtonTone =
   | 'gold'
   | 'quiet'
   | 'ghost'
+  | 'ghost-clear'
   | 'surface'
   | 'dense'
   | 'muted'
+  | 'panel-dim'
   | 'subtle'
+  | 'violet'
   | 'bare';
 export type ButtonSize =
-  'xs' | 'pill' | 'compact' | 'sm' | 'md' | 'toolbar' | 'toolbar-plain' | 'banner' | 'icon';
+  | 'mini'
+  | 'tag'
+  | 'xs'
+  | 'pill'
+  | 'pip'
+  | 'compact'
+  | 'sm'
+  | 'md'
+  | 'toolbar'
+  | 'toolbar-plain'
+  | 'banner'
+  | 'icon';
 export type ButtonLayout = 'auto' | 'fill' | 'block' | 'intrinsic' | 'none';
 export type ButtonAlign = 'center' | 'start';
 export type ButtonIconTone = 'inherit' | 'success';
@@ -50,6 +64,7 @@ export interface ButtonOptions {
   danger?: boolean;
   disabled?: boolean;
   focused?: boolean;
+  stopMouseDown?: boolean;
   tooltip?: string;
   onClick?: (cx: Context) => void;
 }
@@ -66,6 +81,8 @@ interface ButtonToneStyle {
   hoverBorder: ((t: UiTokens) => Color) | null;
   hoverText: (t: UiTokens) => Color | null;
   medium: boolean;
+  useWhenBorder?: boolean;
+  omitSelectedHoverBorder?: boolean;
   omitIconOnlyTextStyle?: boolean;
   cursorBeforeTooltip?: boolean;
 }
@@ -99,6 +116,7 @@ interface ActionVisualSpec {
 
 interface CompactToneStyle {
   bg: ((t: UiTokens) => Color) | null;
+  selectedBg?: (t: UiTokens) => Color;
   border: (t: UiTokens) => Color;
   text: (t: UiTokens) => Color;
   selectedBorder: (t: UiTokens) => Color;
@@ -127,10 +145,18 @@ interface ChipToneStyle {
 interface ChipSizeMetrics {
   container: 'div' | 'h_flex';
   px: number;
-  py: number;
+  py: number | null;
+  height?: number | null;
+  flexCenter?: boolean;
   gap: number;
   textSize: number;
   pointer: boolean;
+}
+
+interface LinkToneStyle {
+  text: (t: UiTokens) => Color;
+  selectedText: (t: UiTokens) => Color;
+  hoverText: (t: UiTokens) => Color;
 }
 
 /**
@@ -151,6 +177,7 @@ const BUTTON_VARIANT_RENDERER: Readonly<
   compact: renderCompactButton,
   inline: renderInlineButton,
   chip: renderChipButton,
+  link: renderLinkButton,
 };
 
 const BUTTON_TONE_TABLE: Readonly<Record<ButtonTone, ButtonToneStyle>> = {
@@ -238,6 +265,21 @@ const BUTTON_TONE_TABLE: Readonly<Record<ButtonTone, ButtonToneStyle>> = {
     hoverText: () => null,
     medium: false,
   },
+  'ghost-clear': {
+    bg: null,
+    border: (t) => t.transparent,
+    text: (t) => t.textMuted,
+    selectedBg: (t) => t.cyanFill,
+    selectedBorder: (t) => t.cyan,
+    selectedText: (t) => t.cyan,
+    hoverBg: (t) => t.hoverBg,
+    hoverBorder: null,
+    hoverText: (t) => t.text,
+    medium: false,
+    useWhenBorder: true,
+    omitSelectedHoverBorder: true,
+    cursorBeforeTooltip: true,
+  },
   surface: {
     bg: (t) => t.panelBg,
     border: (t) => t.borderStrong,
@@ -275,6 +317,18 @@ const BUTTON_TONE_TABLE: Readonly<Record<ButtonTone, ButtonToneStyle>> = {
     hoverText: (t) => t.text,
     medium: false,
   },
+  'panel-dim': {
+    bg: (t) => t.panelBg,
+    border: (t) => t.hairline,
+    text: (t) => t.textDim,
+    selectedBg: (t) => t.cyanFill,
+    selectedBorder: (t) => t.cyan,
+    selectedText: (t) => t.cyan,
+    hoverBg: (t) => t.cyanFill,
+    hoverBorder: (t) => t.cyan,
+    hoverText: (t) => t.cyan,
+    medium: true,
+  },
   subtle: {
     bg: (t) => t.cardBg,
     border: null,
@@ -286,6 +340,18 @@ const BUTTON_TONE_TABLE: Readonly<Record<ButtonTone, ButtonToneStyle>> = {
     hoverBorder: null,
     hoverText: (t) => t.text,
     medium: false,
+  },
+  violet: {
+    bg: (t) => t.discrepancyFill,
+    border: (t) => t.discrepancy,
+    text: (t) => t.discrepancy,
+    selectedBg: (t) => t.cyanFill,
+    selectedBorder: (t) => t.cyan,
+    selectedText: (t) => t.cyan,
+    hoverBg: (t) => t.hoverBg,
+    hoverBorder: (t) => t.discrepancy,
+    hoverText: (t) => t.text,
+    medium: true,
   },
   bare: {
     bg: null,
@@ -304,6 +370,24 @@ const BUTTON_TONE_TABLE: Readonly<Record<ButtonTone, ButtonToneStyle>> = {
 };
 
 const BUTTON_SIZE_TABLE: Readonly<Record<ButtonSize, ButtonSizeMetrics>> = {
+  mini: {
+    width: null,
+    height: null,
+    px: SPACE.s5,
+    py: SPACE.s1,
+    gap: SPACE.s4,
+    textSize: TEXT_SIZE.mini,
+    iconSize: ICON_SIZE.xs,
+  },
+  tag: {
+    width: null,
+    height: null,
+    px: SPACE.s5,
+    py: SPACE.s1,
+    gap: SPACE.s4,
+    textSize: TEXT_SIZE.tag,
+    iconSize: ICON_SIZE.xs,
+  },
   xs: {
     width: null,
     height: null,
@@ -322,6 +406,15 @@ const BUTTON_SIZE_TABLE: Readonly<Record<ButtonSize, ButtonSizeMetrics>> = {
     textSize: TEXT_SIZE.compact,
     iconSize: ICON_SIZE.sm,
     inlineBox: true,
+  },
+  pip: {
+    width: null,
+    height: CONTROL.buttonSmH,
+    px: SPACE.s8,
+    py: null,
+    gap: SPACE.s6,
+    textSize: TEXT_SIZE.compact,
+    iconSize: ICON_SIZE.sm,
   },
   compact: {
     width: null,
@@ -511,6 +604,25 @@ const COMPACT_TONE_TABLE: Readonly<Partial<Record<ButtonTone, CompactToneStyle>>
     applyHover: (s, t) => s.border_color(t.borderStrong).text_color(t.text),
     medium: false,
   },
+  muted: {
+    bg: (t) => t.cardBg,
+    border: (t) => t.hairline,
+    text: (t) => t.textDim,
+    selectedBorder: (t) => t.cyan,
+    selectedText: (t) => t.cyan,
+    applyHover: (s, t) => s.bg(t.hoverBg).border_color(t.borderStrong).text_color(t.text),
+    medium: false,
+  },
+  'panel-dim': {
+    bg: (t) => t.panelBg,
+    selectedBg: (t) => t.cyanFill,
+    border: (t) => t.hairline,
+    text: (t) => t.textDim,
+    selectedBorder: (t) => t.cyan,
+    selectedText: (t) => t.cyan,
+    applyHover: (s, t) => s.border_color(t.cyan).text_color(t.cyan).bg(t.cyanFill),
+    medium: true,
+  },
 };
 
 const COMPACT_DEFAULT_SIZE: CompactSizeMetrics = {
@@ -520,6 +632,8 @@ const COMPACT_DEFAULT_SIZE: CompactSizeMetrics = {
 };
 
 const COMPACT_SIZE_TABLE: Readonly<Partial<Record<ButtonSize, CompactSizeMetrics>>> = {
+  mini: { px: SPACE.s5, py: SPACE.s1, textSize: TEXT_SIZE.mini },
+  tag: { px: SPACE.s5, py: SPACE.s1, textSize: TEXT_SIZE.tag },
   xs: { px: SPACE.s8, py: SPACE.s2, textSize: TEXT_SIZE.caption },
   sm: COMPACT_DEFAULT_SIZE,
   md: { px: SPACE.s8, py: SPACE.s3, textSize: TEXT_SIZE.compact },
@@ -590,6 +704,16 @@ const CHIP_TONE_TABLE: Readonly<Partial<Record<ButtonTone, ChipToneStyle>>> = {
     hoverBg: (t) => t.cyanFill,
     hoverBorder: (t) => t.cyan,
   },
+  dense: {
+    bg: (t) => t.panelDenseBg,
+    border: (t) => t.hairline,
+    text: (t) => t.link,
+    selectedBg: (t) => t.cyanFill,
+    selectedBorder: (t) => t.cyan,
+    selectedText: (t) => t.cyan,
+    hoverBg: (t) => t.hoverBg,
+    hoverBorder: (t) => t.cyan,
+  },
 };
 
 const CHIP_DEFAULT_SIZE: ChipSizeMetrics = {
@@ -609,6 +733,16 @@ const CHIP_SIZE_TABLE: Readonly<Partial<Record<ButtonSize, ChipSizeMetrics>>> = 
     gap: SPACE.s0,
     textSize: TEXT_SIZE.caption,
     pointer: false,
+  },
+  pill: {
+    container: 'div',
+    px: SPACE.s5,
+    py: null,
+    height: CONTROL.chipH,
+    flexCenter: true,
+    gap: SPACE.s0,
+    textSize: TEXT_SIZE.caption,
+    pointer: true,
   },
   sm: CHIP_DEFAULT_SIZE,
   md: {
@@ -635,6 +769,32 @@ const CHIP_SIZE_TABLE: Readonly<Partial<Record<ButtonSize, ChipSizeMetrics>>> = 
     textSize: TEXT_SIZE.caption,
     pointer: true,
   },
+};
+
+const LINK_DEFAULT_TONE: LinkToneStyle = {
+  text: (t) => t.link,
+  selectedText: (t) => t.cyan,
+  hoverText: (t) => t.text,
+};
+
+const LINK_TONE_TABLE: Readonly<Partial<Record<ButtonTone, LinkToneStyle>>> = {
+  default: LINK_DEFAULT_TONE,
+  violet: {
+    text: (t) => t.discrepancy,
+    selectedText: (t) => t.cyan,
+    hoverText: (t) => t.text,
+  },
+  muted: {
+    text: (t) => t.textMuted,
+    selectedText: (t) => t.cyan,
+    hoverText: (t) => t.text,
+  },
+};
+
+const LINK_SIZE_TABLE: Readonly<Partial<Record<ButtonSize, number>>> = {
+  xs: TEXT_SIZE.caption,
+  sm: TEXT_SIZE.compact,
+  md: TEXT_SIZE.body,
 };
 
 function resolveActionVisualState(options: ButtonOptions): ActionVisualState {
@@ -739,6 +899,32 @@ function resolveStandardColors(
   return { bgColor, borderColor, textColor };
 }
 
+function applyStandardSurface(
+  el: NativeElement,
+  t: UiTokens,
+  toneSpec: ButtonToneStyle,
+  bgColor: Color | null,
+  borderColor: Color | null,
+  selected: boolean,
+  disabled: boolean,
+): void {
+  if (toneSpec.useWhenBorder === true && !disabled) {
+    el.when(selected, (node) =>
+      node
+        .bg(toneSpec.selectedBg(t))
+        .border(RULE.hairline)
+        .border_color(toneSpec.selectedBorder(t)),
+    ).when(!selected, (node) =>
+      node
+        .border(RULE.hairline)
+        .border_color(toneSpec.border !== null ? toneSpec.border(t) : t.transparent),
+    );
+    return;
+  }
+  if (bgColor !== null) el.bg(bgColor);
+  if (borderColor !== null) el.border(RULE.hairline).border_color(borderColor);
+}
+
 function renderStandardButton(t: UiTokens, options: ButtonOptions): NativeElement {
   const tone = options.tone ?? 'default';
   const size = options.size ?? 'md';
@@ -778,8 +964,7 @@ function renderStandardButton(t: UiTokens, options: ButtonOptions): NativeElemen
     el.items_center();
     if (options.align !== 'start') el.justify_center();
   }
-  if (bgColor !== null) el.bg(bgColor);
-  if (borderColor !== null) el.border(RULE.hairline).border_color(borderColor);
+  applyStandardSurface(el, t, toneSpec, bgColor, borderColor, selected, disabled);
   if (!omitRootText) {
     el.text_size(sizeSpec.textSize);
     if (toneSpec.medium) el.font_medium();
@@ -797,7 +982,11 @@ function renderStandardButton(t: UiTokens, options: ButtonOptions): NativeElemen
   if (interactive) {
     const onClick = options.onClick;
     const hoverBg = selected ? toneSpec.selectedBg(t) : toneSpec.hoverBg(t);
-    const hoverBorder = selected ? toneSpec.selectedBorder(t) : (toneSpec.hoverBorder?.(t) ?? null);
+    const hoverBorder = selected
+      ? toneSpec.omitSelectedHoverBorder === true
+        ? null
+        : toneSpec.selectedBorder(t)
+      : (toneSpec.hoverBorder?.(t) ?? null);
     const hoverText = selected ? null : toneSpec.hoverText(t);
     if (toneSpec.cursorBeforeTooltip !== true) {
       el.cursor_pointer();
@@ -807,7 +996,11 @@ function renderStandardButton(t: UiTokens, options: ButtonOptions): NativeElemen
       if (hoverBorder !== null) s.border_color(hoverBorder);
       if (hoverText !== null) s.text_color(hoverText);
       return s;
-    }).on_click((_e, cx) => {
+    });
+    if (options.stopMouseDown === true) {
+      el.on_mouse_down('left', (_e, cx) => cx.stop_propagation());
+    }
+    el.on_click((_e, cx) => {
       cx.stop_propagation();
       onClick?.(cx);
     });
@@ -844,7 +1037,14 @@ function renderCompactButton(t: UiTokens, options: ButtonOptions): NativeElement
   const sizeSpec = COMPACT_SIZE_TABLE[size] ?? COMPACT_DEFAULT_SIZE;
   const interactive = !disabled && options.onClick !== undefined;
 
-  const bgColor: Color | null = toneSpec.bg === null ? null : disabled ? t.panelBg : toneSpec.bg(t);
+  const bgColor: Color | null =
+    toneSpec.bg === null
+      ? null
+      : disabled
+        ? t.panelBg
+        : selected && toneSpec.selectedBg !== undefined
+          ? toneSpec.selectedBg(t)
+          : toneSpec.bg(t);
   const borderColor = disabled
     ? t.hairline
     : selected
@@ -870,12 +1070,14 @@ function renderCompactButton(t: UiTokens, options: ButtonOptions): NativeElement
 
   if (interactive) {
     const onClick = options.onClick;
-    el.cursor_pointer()
-      .hover((s) => toneSpec.applyHover(s, t))
-      .on_click((_e, cx) => {
-        cx.stop_propagation();
-        onClick?.(cx);
-      });
+    el.cursor_pointer().hover((s) => toneSpec.applyHover(s, t));
+    if (options.stopMouseDown === true) {
+      el.on_mouse_down('left', (_e, cx) => cx.stop_propagation());
+    }
+    el.on_click((_e, cx) => {
+      cx.stop_propagation();
+      onClick?.(cx);
+    });
   }
 
   if (options.label !== undefined && options.label.length > 0) {
@@ -956,10 +1158,10 @@ function renderChipButton(t: UiTokens, options: ButtonOptions): NativeElement {
       ? toneSpec.selectedText(t)
       : (options.labelColor ?? toneSpec.text(t));
 
-  const el = (sizeSpec.container === 'h_flex' ? h_flex() : div())
-    .id(options.id)
-    .px(sizeSpec.px)
-    .py(sizeSpec.py);
+  const el = (sizeSpec.container === 'h_flex' ? h_flex() : div()).id(options.id).px(sizeSpec.px);
+  if (sizeSpec.py !== null) el.py(sizeSpec.py);
+  if (sizeSpec.height !== undefined && sizeSpec.height !== null) el.h(sizeSpec.height);
+  if (sizeSpec.flexCenter === true) el.flex().items_center();
   if (sizeSpec.gap > SPACE.s0) el.gap(sizeSpec.gap);
   if (bgColor !== null) el.bg(bgColor);
   el.border(RULE.hairline)
@@ -974,12 +1176,14 @@ function renderChipButton(t: UiTokens, options: ButtonOptions): NativeElement {
   if (interactive && options.onClick !== undefined) {
     const onClick = options.onClick;
     if (sizeSpec.pointer) el.cursor_pointer();
-    el.hover((s) => s.border_color(toneSpec.hoverBorder(t)).bg(toneSpec.hoverBg(t))).on_click(
-      (_e, cx) => {
-        cx.stop_propagation();
-        onClick(cx);
-      },
-    );
+    el.hover((s) => s.border_color(toneSpec.hoverBorder(t)).bg(toneSpec.hoverBg(t)));
+    if (options.stopMouseDown === true) {
+      el.on_mouse_down('left', (_e, cx) => cx.stop_propagation());
+    }
+    el.on_click((_e, cx) => {
+      cx.stop_propagation();
+      onClick(cx);
+    });
   } else if (disabled) {
     el.opacity(OPACITY.disabled);
   }
@@ -992,6 +1196,47 @@ function renderChipButton(t: UiTokens, options: ButtonOptions): NativeElement {
   }
   if (options.trailingZone !== undefined && options.trailingZone !== null) {
     el.child(options.trailingZone);
+  }
+
+  return applyKeyboardFocusMark(el, t, options.focused === true, 'button');
+}
+
+function renderLinkButton(t: UiTokens, options: ButtonOptions): NativeElement {
+  const tone = options.tone ?? 'default';
+  const size = options.size ?? 'md';
+  const selected = options.selected === true || options.active === true;
+  const disabled = options.disabled === true;
+  const toneSpec = LINK_TONE_TABLE[tone] ?? LINK_DEFAULT_TONE;
+  const textSize = LINK_SIZE_TABLE[size] ?? TEXT_SIZE.body;
+  const interactive = !disabled && options.onClick !== undefined;
+  const textColor = disabled
+    ? t.textDim
+    : selected
+      ? toneSpec.selectedText(t)
+      : (options.labelColor ?? toneSpec.text(t));
+
+  const el = div().id(options.id).text_size(textSize).font_medium().text_color(textColor);
+
+  if (options.tooltip !== undefined && options.tooltip.trim().length > 0) {
+    el.tooltip(options.tooltip);
+  }
+
+  if (interactive && options.onClick !== undefined) {
+    const onClick = options.onClick;
+    el.cursor_pointer().hover((s) => s.text_color(toneSpec.hoverText(t)));
+    if (options.stopMouseDown === true) {
+      el.on_mouse_down('left', (_e, cx) => cx.stop_propagation());
+    }
+    el.on_click((_e, cx) => {
+      cx.stop_propagation();
+      onClick(cx);
+    });
+  } else if (disabled) {
+    el.opacity(OPACITY.disabled);
+  }
+
+  if (options.label !== undefined && options.label.length > 0) {
+    el.child(options.label);
   }
 
   return applyKeyboardFocusMark(el, t, options.focused === true, 'button');

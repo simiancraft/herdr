@@ -23,8 +23,9 @@ import {
 } from './runtime/canvas-zones.ts';
 import { DebugController } from './runtime/debug-controller.ts';
 import { FocusController } from './runtime/focus-controller.ts';
-import { PointerClickTracker, ViewHandles } from './runtime/pointer-nav.ts';
+import { PointerClickTracker } from './runtime/pointer-nav.ts';
 import { createSimianFactoryLoader, loaderHost, SnapshotStore } from './runtime/snapshot-store.ts';
+import { ViewHandles } from './runtime/view-handles.ts';
 import { renderWorkspaceShell } from './views/shell/index.ts';
 
 const FOCUS_WATCH_INTERVAL_MS = 100;

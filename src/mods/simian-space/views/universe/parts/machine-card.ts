@@ -14,8 +14,10 @@ import {
 } from '../../../model/select/availability.ts';
 import { sampleWithPriority } from '../../../model/select/sample.ts';
 import type { Machine, System } from '../../../model/types.ts';
+import { card } from '../../../ui/card.ts';
 import { disclosureToggle } from '../../../ui/disclosure.ts';
 import { labelValue } from '../../../ui/label-value.ts';
+import { listItem } from '../../../ui/list-item.ts';
 import { CONTROL, OPACITY, RULE, SPACE, TEXT_SIZE, type UiTokens } from '../../../ui/tokens.ts';
 import type { UniverseCanvasProps, UniverseViewHandlers } from '../types.ts';
 import { drillButton, requestMark } from './action-controls.ts';
@@ -66,33 +68,29 @@ export function renderMachineCard(
       ? Math.min(MACHINE_DISC_MAX_PX, available)
       : MACHINE_DISC_FALLBACK_PX;
 
-  return v_flex()
-    .id(`machine-card-${machine.id}`)
-    .w(side + MACHINE_CARD_EXTRA_W_PX)
-    .flex_none()
-    .items_center()
-    .p(SPACE.s10)
-    .gap(SPACE.s5)
-    .bg(active ? t.scrimSelected : t.transparent)
-    .border(RULE.hairline)
-    .border_color(active ? t.cyan : t.transparent)
-    .when(scan === 'attention' && machine.attentionCount === 0, (el) =>
-      el.opacity(OPACITY.quietTile),
-    )
-    .cursor_pointer()
-    .hover((s) => s.border_color(t.borderStrong).bg(t.scrimHover))
-    .on_click((event, cx) => {
-      handlers.onClickMachine(machine.id, event.click_count, cx);
-    })
-    .child(
+  return card(t, {
+    id: `machine-card-${machine.id}`,
+    surface: 'ghost',
+    tone: 'transparent',
+    width: side + MACHINE_CARD_EXTRA_W_PX,
+    fullWidth: false,
+    flexNone: true,
+    align: 'center',
+    padding: 'compact',
+    gap: 'tight',
+    selected: active,
+    fade: {
+      active: scan === 'attention' && machine.attentionCount === 0,
+      opacity: OPACITY.quietTile,
+    },
+    onClick: (cx, event) => handlers.onClickMachine(machine.id, event.click_count, cx),
+    itemZones: [
       div()
         .max_w(side)
         .truncate()
         .text_size(TEXT_SIZE.display)
         .text_color(t.text)
         .child(machine.displayName),
-    )
-    .child(
       renderMachineCaptionRow(
         t,
         machine,
@@ -100,8 +98,6 @@ export function renderMachineCard(
         attentionSummary.allUnavailable,
         attentionTooltip,
       ),
-    )
-    .child(
       galaxyBody(t, {
         diameter: side,
         discSrc: ART.galaxyVariants[index % ART.galaxyVariants.length] ?? ART.galaxy,
@@ -109,12 +105,11 @@ export function renderMachineCard(
         selected: active,
         dimmed: unavailable,
       }),
-    )
-    .child(renderMachineMetricsRow(t, machine, systems.length, unavailable))
-    .child(
+      renderMachineMetricsRow(t, machine, systems.length, unavailable),
       renderMachinePreviewList(t, machine, previewSystems, remoteHelpers.length, zoom, handlers),
-    )
-    .child(renderMachineFooter(t, machine, systems.length, zoom));
+      renderMachineFooter(t, machine, systems.length, zoom),
+    ],
+  });
 }
 
 function renderMachineCaptionRow(
@@ -219,24 +214,18 @@ function renderRemotePreviewRow(
   count: number,
   zoom: (cx: Context) => void,
 ): NativeElement {
-  return h_flex()
-    .id(`m-remote-${machineId}`)
-    .w_full()
-    .h(CONTROL.rowCompactH)
-    .items_center()
-    .gap(SPACE.s7)
-    .px(SPACE.s7)
-    .bg(t.panelBg)
-    .text_size(TEXT_SIZE.bodyLg)
-    .text_color(t.textMuted)
-    .cursor_pointer()
-    .hover((s) => s.bg(t.hoverBg).text_color(t.cyan))
-    .on_click((_, cx) => {
-      cx.stop_propagation();
-      zoom(cx);
-    })
-    .child(div().flex_1().min_w(SPACE.s0).truncate().child('Hosted here, shown elsewhere'))
-    .child(div().text_color(t.textMuted).child(String(count)));
+  return listItem(t, {
+    id: `m-remote-${machineId}`,
+    kind: 'strip',
+    surface: 'panel',
+    height: CONTROL.rowCompactH,
+    textSize: TEXT_SIZE.bodyLg,
+    textTone: 'muted',
+    hoverTextTone: 'accent',
+    onClick: zoom,
+    titleZone: div().flex_1().min_w(SPACE.s0).truncate().child('Hosted here, shown elsewhere'),
+    cellZones: [div().text_color(t.textMuted).child(String(count))],
+  });
 }
 
 function renderSystemPreviewRow(
@@ -249,35 +238,31 @@ function renderSystemPreviewRow(
   const attentionText = formatAttentionBadge(sys.attentionCount, attentionSummary.allUnavailable, {
     compact: true,
   });
-  return h_flex()
-    .id(`m-sys-${sys.id}`)
-    .w_full()
-    .h(CONTROL.rowCompactH)
-    .items_center()
-    .gap(SPACE.s7)
-    .px(SPACE.s7)
-    .bg(t.panelBg)
-    .text_size(TEXT_SIZE.lead)
-    .text_color(t.text)
-    .cursor_pointer()
-    .hover((s) => s.bg(t.hoverBg).text_color(t.cyan))
-    .on_click((_, cx) => {
-      cx.stop_propagation();
-      handlers.onZoomSystem(sys.id, cx);
-    })
-    .child(div().flex_1().min_w(SPACE.s0).truncate().child(sys.name))
-    .when(attentionText !== null, (el) => {
-      const badge = div()
-        .flex_none()
-        .text_size(TEXT_SIZE.body)
-        .text_color(t.blocked)
-        .child(attentionText ?? '');
-      if (attentionTooltip !== null) {
-        badge.id(`m-sys-req-${sys.id}`).tooltip(attentionTooltip);
-      }
-      return el.child(badge);
-    })
-    .child(div().flex_none().text_color(t.textMuted).child(String(sys.planetIds.length)));
+  let attentionBadge: NativeElement | null = null;
+  if (attentionText !== null) {
+    attentionBadge = div()
+      .flex_none()
+      .text_size(TEXT_SIZE.body)
+      .text_color(t.blocked)
+      .child(attentionText);
+    if (attentionTooltip !== null) {
+      attentionBadge.id(`m-sys-req-${sys.id}`).tooltip(attentionTooltip);
+    }
+  }
+
+  return listItem(t, {
+    id: `m-sys-${sys.id}`,
+    kind: 'strip',
+    surface: 'panel',
+    height: CONTROL.rowCompactH,
+    textSize: TEXT_SIZE.lead,
+    textTone: 'primary',
+    hoverTextTone: 'accent',
+    onClick: (cx) => handlers.onZoomSystem(sys.id, cx),
+    titleZone: div().flex_1().min_w(SPACE.s0).truncate().child(sys.name),
+    metaZone: attentionBadge,
+    cellZones: [div().flex_none().text_color(t.textMuted).child(String(sys.planetIds.length))],
+  });
 }
 
 function renderMachineFooter(

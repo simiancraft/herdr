@@ -5,9 +5,7 @@ import {
   STATION_METRICS_ROW_H,
   STATION_PRESENCE_NOTE_BODY_H,
   STATION_PRESENCE_NOTE_BODY_LINE_H,
-  STATION_PRESENCE_NOTE_GAP_H,
   STATION_PRESENCE_NOTE_H,
-  STATION_PRESENCE_NOTE_PAD_Y,
   STATION_PRESENCE_NOTE_TITLE_H,
   STATION_SUMMARY_BLOCK_GAP,
   STATION_SUMMARY_PAD_Y,
@@ -21,10 +19,11 @@ import type {
 } from '../../../model/format/station.ts';
 import type { FactoryIndex } from '../../../model/select/snapshot-index.ts';
 import type { Factory, Station } from '../../../model/types.ts';
+import { card } from '../../../ui/card.ts';
 import { scrollArea } from '../../../ui/scroll-area.ts';
 import { separator } from '../../../ui/separator.ts';
 import type { UiTokens } from '../../../ui/tokens.ts';
-import { RULE, SPACE, TEXT_SIZE } from '../../../ui/tokens.ts';
+import { SPACE, TEXT_SIZE } from '../../../ui/tokens.ts';
 import type { InspectorProps } from '../types.ts';
 import { renderStationExitsSection } from './station-exits.ts';
 
@@ -114,42 +113,36 @@ export function renderStationSummarySection(
 }
 
 function renderPresenceNote(t: UiTokens, presenceNote: PresenceNote): NativeElement {
-  return v_flex()
-    .id('station-presence-note')
-    .w_full()
-    .h(STATION_PRESENCE_NOTE_H)
-    .flex_none()
-    .overflow_hidden()
-    .px(SPACE.s8)
-    .py(STATION_PRESENCE_NOTE_PAD_Y)
-    .gap(STATION_PRESENCE_NOTE_GAP_H)
-    .bg(t.cardBg)
-    .border_l(RULE.accent)
-    .border_color(t.borderStrong)
-    .tooltip(`${presenceNote.title}: ${presenceNote.detail}`)
-    .child(
-      div()
-        .id('station-presence-note-title')
-        .h(STATION_PRESENCE_NOTE_TITLE_H)
-        .flex_none()
-        .text_size(TEXT_SIZE.caption)
-        .font_semibold()
-        .text_color(t.textMuted)
-        .truncate()
-        .child(presenceNote.title),
-    )
-    .child(
-      div()
-        .id('station-presence-note-detail')
-        .w_full()
-        .h(STATION_PRESENCE_NOTE_BODY_H)
-        .flex_none()
-        .overflow_hidden()
-        .text_size(TEXT_SIZE.body)
-        .line_height(`${STATION_PRESENCE_NOTE_BODY_LINE_H}px`)
-        .text_color(t.text)
-        .child(presenceNote.detail),
-    );
+  return card(t, {
+    id: 'station-presence-note',
+    surface: 'card',
+    tone: 'strong',
+    accentBar: true,
+    fixedHeight: STATION_PRESENCE_NOTE_H,
+    overflowHidden: true,
+    padding: 'callout',
+    gap: 'tiny',
+    tooltip: `${presenceNote.title}: ${presenceNote.detail}`,
+    headerZone: div()
+      .id('station-presence-note-title')
+      .h(STATION_PRESENCE_NOTE_TITLE_H)
+      .flex_none()
+      .text_size(TEXT_SIZE.caption)
+      .font_semibold()
+      .text_color(t.textMuted)
+      .truncate()
+      .child(presenceNote.title),
+    contentZone: div()
+      .id('station-presence-note-detail')
+      .w_full()
+      .h(STATION_PRESENCE_NOTE_BODY_H)
+      .flex_none()
+      .overflow_hidden()
+      .text_size(TEXT_SIZE.body)
+      .line_height(`${STATION_PRESENCE_NOTE_BODY_LINE_H}px`)
+      .text_color(t.text)
+      .child(presenceNote.detail),
+  });
 }
 
 function renderMetricsSection(

@@ -71,38 +71,6 @@ export function unassignedSystemIdOf(machineId: string): string {
   return `${UNASSIGNED_SYSTEM_ID_PREFIX}${machineId}`;
 }
 
-function cleanTerminalTitle(title: string | null, address: string): string | null {
-  if (title === null) return null;
-  const trimmed = title.trim();
-  if (trimmed.length === 0) return null;
-  if (trimmed === address) return null;
-  const slash = address.indexOf('/');
-  const localPart = slash > 0 ? address.slice(slash + 1) : address;
-  if (trimmed === localPart) return null;
-  if (BARE_TERMINAL_ID_RE.test(trimmed)) return null;
-  return trimmed;
-}
-
-function chooseLabel(
-  paneName: string | null,
-  hcName: string | null,
-  template: string | null,
-  title: string | null,
-  address: string,
-): { label: string; labelKind: 'role' | 'name' | 'title' | 'address' } {
-  const explicitName = paneName ?? hcName;
-  if (explicitName !== null && explicitName.length > 0) {
-    return { label: explicitName, labelKind: 'name' };
-  }
-  if (template !== null && template.length > 0) {
-    return { label: template, labelKind: 'role' };
-  }
-  if (title !== null && title.length > 0) {
-    return { label: title, labelKind: 'title' };
-  }
-  return { label: address, labelKind: 'address' };
-}
-
 /**
  * Extracts an explicit model name ONLY from literal `--model <val>` or `--model=<val>` flags
  * in a terminal's launch argv. Ignores empty values and flag-like values starting with `-`.
@@ -176,29 +144,6 @@ export function createsCycle(
     current = node?.parentAddress ?? null;
   }
   return false;
-}
-
-/**
- * Resolves a single space reference (`agent.space` or `terminal.spaceLabel`) for a body on
- * `machineKey`. A machine-qualified reference (`machine/id`) matches by exact id; a bare
- * reference on remote machine `M` resolves only to `M/<ref>` (owned by `M`), and a bare
- * reference on this computer resolves only to a local space (`machine === null`).
- */
-function resolveSpaceRef(
-  machineKey: string | null,
-  ref: string | null,
-  spaceById: ReadonlyMap<string, RawSpace>,
-): RawSpace | null {
-  if (ref === null || ref.length === 0) return null;
-  if (ref.includes('/')) {
-    return spaceById.get(ref) ?? null;
-  }
-  if (machineKey !== null) {
-    const prefixed = spaceById.get(`${machineKey}/${ref}`);
-    return prefixed !== undefined && prefixed.machine === machineKey ? prefixed : null;
-  }
-  const localSpace = spaceById.get(ref);
-  return localSpace !== undefined && localSpace.machine === null ? localSpace : null;
 }
 
 export function resolveDirectSpaceFields(
@@ -282,65 +227,6 @@ interface LiveBodyBase {
   blockedRequest: string | null;
   cwd: string | null;
   branch: string | null;
-}
-
-/**
- * Single constructor for live `Body` records (shared by terminal-backed and `agents()`-only
- * drafts) so unobserved fields (reported by neither source) stay defaulted identically in one place.
- */
-function makeBody(base: LiveBodyBase): Body {
-  const id = `planet:${base.address}`;
-  const machineId = machineIdOf(base.machineKey);
-  const machineName = machineLabelOf(base.machineKey);
-  return {
-    id,
-    address: base.address,
-    machineId,
-    machineName,
-    placedMachineId: machineId,
-    systemId: unassignedSystemIdOf(machineId),
-    systemName: 'Unassigned',
-    ownSpaceName: null,
-    paneId: base.paneId,
-    role: 'planet',
-    parentId: null,
-    rootPlanetId: id,
-    label: base.label,
-    labelKind: base.labelKind,
-    title: base.title,
-    software: base.software,
-    modelName: base.modelName,
-    modelSource: base.modelSource,
-    modelSizeLabel: null,
-    sizeBand: 'unknown',
-    account: null,
-    accountInferred: false,
-    status: base.status,
-    sinceMs: base.sinceMs,
-    sinceSource: base.sinceSource,
-    pinned: base.pinned,
-    focused: base.focused,
-    unreadCompletion: base.unreadCompletion,
-    currentTask: base.currentTask,
-    lastAction: null,
-    lastActionAtMs: null,
-    blockedKind: base.blockedKind,
-    blockedRequest: base.blockedRequest,
-    rateLabel: null,
-    intensity: null,
-    contextUsed: null,
-    contextCapacity: null,
-    cwd: base.cwd,
-    branch: base.branch,
-    workstationId: null,
-    cardKey: null,
-    cardNumber: null,
-    cardTitle: null,
-    factoryId: null,
-    moonIds: [],
-    processes: [],
-    history: [],
-  };
 }
 
 export function createDraftFromTerminal(
@@ -486,5 +372,119 @@ export function createDraftFromAgentFallback(
     rawParent: null,
     agentSpace: agent.space,
     spaceLabel: null,
+  };
+}
+
+function cleanTerminalTitle(title: string | null, address: string): string | null {
+  if (title === null) return null;
+  const trimmed = title.trim();
+  if (trimmed.length === 0) return null;
+  if (trimmed === address) return null;
+  const slash = address.indexOf('/');
+  const localPart = slash > 0 ? address.slice(slash + 1) : address;
+  if (trimmed === localPart) return null;
+  if (BARE_TERMINAL_ID_RE.test(trimmed)) return null;
+  return trimmed;
+}
+
+function chooseLabel(
+  paneName: string | null,
+  hcName: string | null,
+  template: string | null,
+  title: string | null,
+  address: string,
+): { label: string; labelKind: 'role' | 'name' | 'title' | 'address' } {
+  const explicitName = paneName ?? hcName;
+  if (explicitName !== null && explicitName.length > 0) {
+    return { label: explicitName, labelKind: 'name' };
+  }
+  if (template !== null && template.length > 0) {
+    return { label: template, labelKind: 'role' };
+  }
+  if (title !== null && title.length > 0) {
+    return { label: title, labelKind: 'title' };
+  }
+  return { label: address, labelKind: 'address' };
+}
+
+/**
+ * Resolves a single space reference (`agent.space` or `terminal.spaceLabel`) for a body on
+ * `machineKey`. A machine-qualified reference (`machine/id`) matches by exact id; a bare
+ * reference on remote machine `M` resolves only to `M/<ref>` (owned by `M`), and a bare
+ * reference on this computer resolves only to a local space (`machine === null`).
+ */
+function resolveSpaceRef(
+  machineKey: string | null,
+  ref: string | null,
+  spaceById: ReadonlyMap<string, RawSpace>,
+): RawSpace | null {
+  if (ref === null || ref.length === 0) return null;
+  if (ref.includes('/')) {
+    return spaceById.get(ref) ?? null;
+  }
+  if (machineKey !== null) {
+    const prefixed = spaceById.get(`${machineKey}/${ref}`);
+    return prefixed !== undefined && prefixed.machine === machineKey ? prefixed : null;
+  }
+  const localSpace = spaceById.get(ref);
+  return localSpace !== undefined && localSpace.machine === null ? localSpace : null;
+}
+
+/**
+ * Single constructor for live `Body` records (shared by terminal-backed and `agents()`-only
+ * drafts) so unobserved fields (reported by neither source) stay defaulted identically in one place.
+ */
+function makeBody(base: LiveBodyBase): Body {
+  const id = `planet:${base.address}`;
+  const machineId = machineIdOf(base.machineKey);
+  const machineName = machineLabelOf(base.machineKey);
+  return {
+    id,
+    address: base.address,
+    machineId,
+    machineName,
+    placedMachineId: machineId,
+    systemId: unassignedSystemIdOf(machineId),
+    systemName: 'Unassigned',
+    ownSpaceName: null,
+    paneId: base.paneId,
+    role: 'planet',
+    parentId: null,
+    rootPlanetId: id,
+    label: base.label,
+    labelKind: base.labelKind,
+    title: base.title,
+    software: base.software,
+    modelName: base.modelName,
+    modelSource: base.modelSource,
+    modelSizeLabel: null,
+    sizeBand: 'unknown',
+    account: null,
+    accountInferred: false,
+    status: base.status,
+    sinceMs: base.sinceMs,
+    sinceSource: base.sinceSource,
+    pinned: base.pinned,
+    focused: base.focused,
+    unreadCompletion: base.unreadCompletion,
+    currentTask: base.currentTask,
+    lastAction: null,
+    lastActionAtMs: null,
+    blockedKind: base.blockedKind,
+    blockedRequest: base.blockedRequest,
+    rateLabel: null,
+    intensity: null,
+    contextUsed: null,
+    contextCapacity: null,
+    cwd: base.cwd,
+    branch: base.branch,
+    workstationId: null,
+    cardKey: null,
+    cardNumber: null,
+    cardTitle: null,
+    factoryId: null,
+    moonIds: [],
+    processes: [],
+    history: [],
   };
 }

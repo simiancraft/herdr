@@ -44,60 +44,6 @@ const PRECHECK_ERROR_MESSAGE: Record<TerminalPrecheckFailure, string> = {
   'not-listed': ERROR_TERMINAL_NOT_LISTED,
 };
 
-function errorMessage(err: unknown): string {
-  if (err instanceof Error && err.message.length > 0) return err.message;
-  if (typeof err === 'string' && err.length > 0) return err;
-  return String(err);
-}
-
-function closeIfPresent(overlayId: string | null, closeFn: typeof closeOverlay): void {
-  if (overlayId !== null && overlayId.length > 0) {
-    closeFn(overlayId);
-  }
-}
-
-/**
- * Reads `terminals()` once (and `agents()` at most once when `address` is absent from `terminals()`)
- * and classifies `address` via `classifyTerminalInInput`.
- */
-function checkTerminalStatus(
-  address: string,
-  readTerminals: () => readonly unknown[],
-  readAgents: () => readonly unknown[],
-): TerminalPrecheckStatus {
-  const parsedTerminals: RawTerminal[] = [];
-  let seenInTerminals = false;
-  for (const entry of readTerminals()) {
-    const parsed = parseRawTerminal(entry);
-    if (parsed !== null) {
-      parsedTerminals.push(parsed);
-      if (parsed.address === address) {
-        seenInTerminals = true;
-      }
-    }
-  }
-  if (seenInTerminals) {
-    return classifyTerminalInInput(address, parsedTerminals, []);
-  }
-  const parsedAgents: RawAgent[] = [];
-  for (const entry of readAgents()) {
-    const parsed = parseRawAgent(entry);
-    if (parsed !== null) {
-      parsedAgents.push(parsed);
-    }
-  }
-  return classifyTerminalInInput(address, parsedTerminals, parsedAgents);
-}
-
-function precheckFailureResult(reason: TerminalPrecheckFailure): CommandResult {
-  return {
-    data: null,
-    error: PRECHECK_ERROR_MESSAGE[reason],
-    standalone: true,
-    precheckFailure: reason,
-  };
-}
-
 /**
  * Formats a command failure for the shell's action notice bar.
  * Standalone notices (e.g. `'This terminal is no longer running.'`) are shown as-is without
@@ -258,4 +204,58 @@ export function openExternalUrl(
   } catch (err) {
     return { data: null, error: errorMessage(err) };
   }
+}
+
+function errorMessage(err: unknown): string {
+  if (err instanceof Error && err.message.length > 0) return err.message;
+  if (typeof err === 'string' && err.length > 0) return err;
+  return String(err);
+}
+
+function closeIfPresent(overlayId: string | null, closeFn: typeof closeOverlay): void {
+  if (overlayId !== null && overlayId.length > 0) {
+    closeFn(overlayId);
+  }
+}
+
+/**
+ * Reads `terminals()` once (and `agents()` at most once when `address` is absent from `terminals()`)
+ * and classifies `address` via `classifyTerminalInInput`.
+ */
+function checkTerminalStatus(
+  address: string,
+  readTerminals: () => readonly unknown[],
+  readAgents: () => readonly unknown[],
+): TerminalPrecheckStatus {
+  const parsedTerminals: RawTerminal[] = [];
+  let seenInTerminals = false;
+  for (const entry of readTerminals()) {
+    const parsed = parseRawTerminal(entry);
+    if (parsed !== null) {
+      parsedTerminals.push(parsed);
+      if (parsed.address === address) {
+        seenInTerminals = true;
+      }
+    }
+  }
+  if (seenInTerminals) {
+    return classifyTerminalInInput(address, parsedTerminals, []);
+  }
+  const parsedAgents: RawAgent[] = [];
+  for (const entry of readAgents()) {
+    const parsed = parseRawAgent(entry);
+    if (parsed !== null) {
+      parsedAgents.push(parsed);
+    }
+  }
+  return classifyTerminalInInput(address, parsedTerminals, parsedAgents);
+}
+
+function precheckFailureResult(reason: TerminalPrecheckFailure): CommandResult {
+  return {
+    data: null,
+    error: PRECHECK_ERROR_MESSAGE[reason],
+    standalone: true,
+    precheckFailure: reason,
+  };
 }

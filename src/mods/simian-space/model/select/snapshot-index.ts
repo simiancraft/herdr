@@ -125,50 +125,6 @@ export const EMPTY_HELPER_SUMMARY: HelperSubtreeSummary = {
   blocked: EMPTY_BLOCKED,
 };
 
-function summarizeHelpersBfs(
-  rootId: string,
-  moonsByParent: ReadonlyMap<string, readonly Body[]>,
-): HelperSubtreeSummary {
-  const directChildren = moonsByParent.get(rootId);
-  if (directChildren === undefined || directChildren.length === 0) {
-    return EMPTY_HELPER_SUMMARY;
-  }
-  let direct = 0;
-  let total = 0;
-  const blocked: Body[] = [];
-  const visited = new Set<string>([rootId]);
-  const queue: string[] = [];
-
-  for (const child of directChildren) {
-    if (visited.has(child.id)) continue;
-    visited.add(child.id);
-    direct += 1;
-    total += 1;
-    if (child.status === 'blocked') {
-      blocked.push(child);
-    }
-    queue.push(child.id);
-  }
-
-  for (let i = 0; i < queue.length; i += 1) {
-    const currentId = queue[i];
-    if (currentId === undefined) continue;
-    const children = moonsByParent.get(currentId);
-    if (children === undefined) continue;
-    for (const child of children) {
-      if (visited.has(child.id)) continue;
-      visited.add(child.id);
-      total += 1;
-      if (child.status === 'blocked') {
-        blocked.push(child);
-      }
-      queue.push(child.id);
-    }
-  }
-
-  return { total, direct, blocked: blocked.length > 0 ? blocked : EMPTY_BLOCKED };
-}
-
 /**
  * Computes `HelperSubtreeSummary` for every parent body once per snapshot via breadth-first
  * traversal (nearest level first in `blocked`, cycle-safe and duplicate-safe).
@@ -219,89 +175,6 @@ export interface SnapshotIndex {
   eventById: ReadonlyMap<string, TimelineEvent>;
   orderedBodies: readonly Body[];
   eventsDesc: readonly TimelineEvent[];
-}
-
-function buildCardSearchText(card: Card): string {
-  const parts: string[] = [];
-  if (card.repository !== null) {
-    parts.push(card.repository);
-  }
-  if (card.number !== null) {
-    parts.push(`#${card.number}`);
-  } else if (card.itemType === 'draft') {
-    parts.push('draft');
-  }
-  parts.push(card.title);
-  if (card.waitReason !== null) parts.push(card.waitReason);
-  if (card.discrepancy !== null) parts.push(card.discrepancy);
-  return parts.join(' ').toLowerCase();
-}
-
-function indexFactory(factory: Factory): FactoryIndex {
-  const stationById = new Map<string, Station>();
-  for (const station of factory.stations) {
-    stationById.set(station.id, station);
-  }
-
-  const cardById = new Map<string, Card>();
-  const cardByKey = new Map<string, Card>();
-  const cardSearchText = new Map<string, string>();
-  const reposByNumber = new Map<number, Set<string>>();
-  for (const card of factory.cards) {
-    cardById.set(card.id, card);
-    const key = cardIdentityKey(card);
-    if (key !== null && !cardByKey.has(key)) {
-      cardByKey.set(key, card);
-    }
-    cardSearchText.set(card.id, buildCardSearchText(card));
-    if (card.number !== null && card.repository !== null) {
-      const repo = card.repository.trim().toLowerCase();
-      if (repo.length > 0) {
-        let repos = reposByNumber.get(card.number);
-        if (repos === undefined) {
-          repos = new Set<string>();
-          reposByNumber.set(card.number, repos);
-        }
-        repos.add(repo);
-      }
-    }
-  }
-  const ambiguousNumbers = new Set<number>();
-  for (const [num, repos] of reposByNumber) {
-    if (repos.size > 1) {
-      ambiguousNumbers.add(num);
-    }
-  }
-
-  const cardsByStation = new Map<string, Card[]>();
-  for (const station of factory.stations) {
-    const resolved: Card[] = [];
-    for (const cardId of station.cardIds) {
-      const card = cardById.get(cardId);
-      if (card !== undefined) {
-        resolved.push(card);
-      }
-    }
-    cardsByStation.set(station.id, resolved);
-  }
-
-  const unclassifiedCards: Card[] = [];
-  for (const cardId of factory.unclassifiedCardIds) {
-    const card = cardById.get(cardId);
-    if (card !== undefined) {
-      unclassifiedCards.push(card);
-    }
-  }
-
-  return {
-    stationById,
-    cardById,
-    cardByKey,
-    cardsByStation,
-    unclassifiedCards,
-    cardSearchText,
-    ambiguousNumbers,
-  };
 }
 
 /** Builds all lookup maps, groupings, and sorted lists in single linear passes (zero quadratic scans). */
@@ -412,5 +285,132 @@ export function indexSnapshot(snapshot: SimianSpaceSnapshot): SnapshotIndex {
     eventById,
     orderedBodies: sortedBodies,
     eventsDesc,
+  };
+}
+
+function summarizeHelpersBfs(
+  rootId: string,
+  moonsByParent: ReadonlyMap<string, readonly Body[]>,
+): HelperSubtreeSummary {
+  const directChildren = moonsByParent.get(rootId);
+  if (directChildren === undefined || directChildren.length === 0) {
+    return EMPTY_HELPER_SUMMARY;
+  }
+  let direct = 0;
+  let total = 0;
+  const blocked: Body[] = [];
+  const visited = new Set<string>([rootId]);
+  const queue: string[] = [];
+
+  for (const child of directChildren) {
+    if (visited.has(child.id)) continue;
+    visited.add(child.id);
+    direct += 1;
+    total += 1;
+    if (child.status === 'blocked') {
+      blocked.push(child);
+    }
+    queue.push(child.id);
+  }
+
+  for (let i = 0; i < queue.length; i += 1) {
+    const currentId = queue[i];
+    if (currentId === undefined) continue;
+    const children = moonsByParent.get(currentId);
+    if (children === undefined) continue;
+    for (const child of children) {
+      if (visited.has(child.id)) continue;
+      visited.add(child.id);
+      total += 1;
+      if (child.status === 'blocked') {
+        blocked.push(child);
+      }
+      queue.push(child.id);
+    }
+  }
+
+  return { total, direct, blocked: blocked.length > 0 ? blocked : EMPTY_BLOCKED };
+}
+
+function buildCardSearchText(card: Card): string {
+  const parts: string[] = [];
+  if (card.repository !== null) {
+    parts.push(card.repository);
+  }
+  if (card.number !== null) {
+    parts.push(`#${card.number}`);
+  } else if (card.itemType === 'draft') {
+    parts.push('draft');
+  }
+  parts.push(card.title);
+  if (card.waitReason !== null) parts.push(card.waitReason);
+  if (card.discrepancy !== null) parts.push(card.discrepancy);
+  return parts.join(' ').toLowerCase();
+}
+
+function indexFactory(factory: Factory): FactoryIndex {
+  const stationById = new Map<string, Station>();
+  for (const station of factory.stations) {
+    stationById.set(station.id, station);
+  }
+
+  const cardById = new Map<string, Card>();
+  const cardByKey = new Map<string, Card>();
+  const cardSearchText = new Map<string, string>();
+  const reposByNumber = new Map<number, Set<string>>();
+  for (const card of factory.cards) {
+    cardById.set(card.id, card);
+    const key = cardIdentityKey(card);
+    if (key !== null && !cardByKey.has(key)) {
+      cardByKey.set(key, card);
+    }
+    cardSearchText.set(card.id, buildCardSearchText(card));
+    if (card.number !== null && card.repository !== null) {
+      const repo = card.repository.trim().toLowerCase();
+      if (repo.length > 0) {
+        let repos = reposByNumber.get(card.number);
+        if (repos === undefined) {
+          repos = new Set<string>();
+          reposByNumber.set(card.number, repos);
+        }
+        repos.add(repo);
+      }
+    }
+  }
+  const ambiguousNumbers = new Set<number>();
+  for (const [num, repos] of reposByNumber) {
+    if (repos.size > 1) {
+      ambiguousNumbers.add(num);
+    }
+  }
+
+  const cardsByStation = new Map<string, Card[]>();
+  for (const station of factory.stations) {
+    const resolved: Card[] = [];
+    for (const cardId of station.cardIds) {
+      const card = cardById.get(cardId);
+      if (card !== undefined) {
+        resolved.push(card);
+      }
+    }
+    cardsByStation.set(station.id, resolved);
+  }
+
+  const unclassifiedCards: Card[] = [];
+  for (const cardId of factory.unclassifiedCardIds) {
+    const card = cardById.get(cardId);
+    if (card !== undefined) {
+      unclassifiedCards.push(card);
+    }
+  }
+
+  return {
+    stationById,
+    cardById,
+    cardByKey,
+    cardsByStation,
+    unclassifiedCards,
+    cardSearchText,
+    ambiguousNumbers,
   };
 }

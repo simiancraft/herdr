@@ -4,6 +4,7 @@ import { div } from 'gpui-kit';
 import { formatAgeAgo } from '../../../model/format/time.ts';
 import type { Factory, Station } from '../../../model/types.ts';
 import { card } from '../../../ui/card.ts';
+import { emptyState } from '../../../ui/empty.ts';
 import { SPACE, TEXT_SIZE } from '../../../ui/tokens.ts';
 import { inspectorFrame } from '../parts/inspector-header.ts';
 import type { InspectorProps } from '../types.ts';
@@ -25,11 +26,13 @@ export function renderDecisionsInspector(
     ...(stations.length > 0
       ? stations.map((st) => renderDecisionStationCard(props, factory, st))
       : [
-          div()
-            .py(SPACE.s14)
-            .text_size(TEXT_SIZE.lead)
-            .text_color(t.textDim)
-            .child('No decision stations are defined on this board.'),
+          emptyState(t, {
+            variant: 'inline',
+            tone: 'dim',
+            size: 'lead',
+            paddingY: SPACE.s14,
+            title: 'No decision stations are defined on this board.',
+          }),
         ]),
   ];
 

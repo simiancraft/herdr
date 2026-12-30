@@ -1,10 +1,10 @@
-import { h_flex, v_flex } from 'gpui-base';
 import type { NativeElement } from 'gpui-kit';
 import { div } from 'gpui-kit';
 import { formatAgeLabel } from '../../../model/format/time.ts';
 import type { ExchangeItem } from '../../../model/types.ts';
+import { card } from '../../../ui/card.ts';
 import type { UiTokens } from '../../../ui/tokens.ts';
-import { RULE, SPACE, TEXT_SIZE } from '../../../ui/tokens.ts';
+import { TEXT_SIZE } from '../../../ui/tokens.ts';
 import type { UniverseViewHandlers } from '../types.ts';
 
 type ShuttleLinkDirection = 'forward' | 'reverse';
@@ -32,31 +32,24 @@ export function renderShuttleLink(props: ShuttleLinkProps): NativeElement {
 
 function renderStripShuttleLink(props: ShuttleLinkBaseProps): NativeElement {
   const { t, exchange: ex, selected, emphasized, nowMs, handlers } = props;
-  return h_flex()
-    .id(`shuttle-${ex.id}`)
-    .px(SPACE.s8)
-    .py(SPACE.s3)
-    .items_center()
-    .gap(SPACE.s6)
-    .bg(selected || emphasized ? t.cyanFill : t.panelBg)
-    .border(RULE.hairline)
-    .border_color(selected || emphasized ? t.cyan : t.hairline)
-    .cursor_pointer()
-    .tooltip(`${ex.fromLabel} -> ${ex.toLabel}: ${ex.summary}`)
-    .hover((s) => s.border_color(t.cyan))
-    .on_click((_e, cx) => {
-      cx.stop_propagation();
-      handlers.onSelectExchange(ex.id, cx);
-    })
-    .child(
+  return card(t, {
+    id: `shuttle-${ex.id}`,
+    layout: 'inline',
+    surface: 'outline',
+    padding: 'chip',
+    gap: 'sm',
+    align: 'center',
+    selected: selected || emphasized,
+    tooltip: `${ex.fromLabel} -> ${ex.toLabel}: ${ex.summary}`,
+    onClick: (cx) => handlers.onSelectExchange(ex.id, cx),
+    itemZones: [
       div()
         .text_size(TEXT_SIZE.caption)
         .text_color(t.cyanMuted)
         .child(`${ex.fromLabel} -> ${ex.toLabel}`),
-    )
-    .child(
       div().text_size(TEXT_SIZE.tag).text_color(t.textDim).child(formatAgeLabel(ex.atMs, nowMs)),
-    );
+    ],
+  });
 }
 
 function renderInlineShuttleLink(
@@ -64,29 +57,23 @@ function renderInlineShuttleLink(
 ): NativeElement {
   const { t, exchange: ex, selected, emphasized, nowMs, handlers } = props;
   const reverse = props.direction === 'reverse';
-  return v_flex()
-    .id(`shuttle-${ex.id}`)
-    .px(SPACE.s6)
-    .py(SPACE.s4)
-    .items_center()
-    .gap(SPACE.s2)
-    .bg(selected || emphasized ? t.cyanFill : t.panelBg)
-    .border(RULE.hairline)
-    .border_color(selected || emphasized ? t.cyan : t.hairline)
-    .cursor_pointer()
-    .tooltip(`${ex.fromLabel} -> ${ex.toLabel}: ${ex.summary}`)
-    .hover((s) => s.border_color(t.cyan))
-    .on_click((_e, cx) => {
-      cx.stop_propagation();
-      handlers.onSelectExchange(ex.id, cx);
-    })
-    .child(
+  return card(t, {
+    id: `shuttle-${ex.id}`,
+    layout: 'stack',
+    surface: 'outline',
+    fullWidth: false,
+    padding: 'badge',
+    gap: 'xxs',
+    align: 'center',
+    selected: selected || emphasized,
+    tooltip: `${ex.fromLabel} -> ${ex.toLabel}: ${ex.summary}`,
+    onClick: (cx) => handlers.onSelectExchange(ex.id, cx),
+    itemZones: [
       div()
         .text_size(TEXT_SIZE.lead)
         .text_color(t.cyanMuted)
         .child(reverse ? '◁ · ·' : '· · ▷'),
-    )
-    .child(
       div().text_size(TEXT_SIZE.mini).text_color(t.textDim).child(formatAgeLabel(ex.atMs, nowMs)),
-    );
+    ],
+  });
 }

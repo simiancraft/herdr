@@ -4,16 +4,18 @@ import { div } from 'gpui-kit';
 import type { UiTokens } from './tokens.ts';
 import { RULE, SPACE, TEXT_SIZE } from './tokens.ts';
 
-export type EmptyVariant = 'card' | 'box' | 'panel' | 'inline';
+export type EmptyVariant = 'card' | 'box' | 'panel' | 'inline' | 'block';
 
 export type EmptyTone = 'primary' | 'muted' | 'dim' | 'success' | 'danger';
 
-export type EmptySize = 'xs' | 'sm' | 'body' | 'md';
+export type EmptySize = 'xs' | 'sm' | 'body' | 'body-lg' | 'lead' | 'md';
 
 export interface EmptyStateOptions {
   variant?: EmptyVariant | undefined;
   tone?: EmptyTone | undefined;
   size?: EmptySize | undefined;
+  marginTop?: number | undefined;
+  paddingY?: number | undefined;
   eyebrow?: string | undefined;
   title?: string | undefined;
   description?: string | undefined;
@@ -33,45 +35,8 @@ interface EmptyVariantSpec {
   padding: number | null;
   gap: number;
   useCardTitleSize: boolean;
+  semiboldBeforeColor?: boolean;
 }
-
-const EMPTY_TONE_COLOR: Record<EmptyTone, (t: UiTokens) => Color> = {
-  primary: (t) => t.text,
-  muted: (t) => t.textMuted,
-  dim: (t) => t.textDim,
-  success: (t) => t.working,
-  danger: (t) => t.error,
-};
-
-const EMPTY_SIZE_SPEC: Record<EmptySize, EmptySizeSpec> = {
-  xs: {
-    inlineTextSize: TEXT_SIZE.caption,
-    titleSize: TEXT_SIZE.body,
-    descriptionSize: TEXT_SIZE.caption,
-  },
-  sm: {
-    inlineTextSize: TEXT_SIZE.compact,
-    titleSize: TEXT_SIZE.leadLg,
-    descriptionSize: TEXT_SIZE.compact,
-  },
-  body: {
-    inlineTextSize: TEXT_SIZE.body,
-    titleSize: TEXT_SIZE.subhead,
-    descriptionSize: TEXT_SIZE.body,
-  },
-  md: {
-    inlineTextSize: TEXT_SIZE.leadLg,
-    titleSize: TEXT_SIZE.title,
-    descriptionSize: TEXT_SIZE.lead,
-  },
-};
-
-const EMPTY_VARIANT_SPEC: Record<EmptyVariant, EmptyVariantSpec> = {
-  card: { bordered: true, padding: SPACE.s20, gap: SPACE.s12, useCardTitleSize: true },
-  box: { bordered: true, padding: SPACE.s8, gap: SPACE.s4, useCardTitleSize: false },
-  panel: { bordered: false, padding: SPACE.s18, gap: SPACE.s8, useCardTitleSize: false },
-  inline: { bordered: false, padding: null, gap: SPACE.s4, useCardTitleSize: false },
-};
 
 /**
  * Domain-free empty or unavailable state primitive.
@@ -88,19 +53,16 @@ export function emptyState(t: UiTokens, options: EmptyStateOptions): NativeEleme
 
   const singleLineText = resolveSingleInlineText(variant, options);
   if (singleLineText !== null) {
-    let line =
-      variant === 'box'
-        ? div()
-            .p(SPACE.s8)
-            .bg(t.panelBg)
-            .border(RULE.hairline)
-            .border_color(t.hairline)
-            .text_size(sizeSpec.inlineTextSize)
-            .text_color(toneColor)
-        : div().text_size(sizeSpec.inlineTextSize).text_color(toneColor);
-    if (options.id !== undefined) line = line.id(options.id);
+    const line = div();
+    if (options.marginTop !== undefined) line.mt(options.marginTop);
+    if (options.paddingY !== undefined) line.py(options.paddingY);
+    if (variant === 'box') {
+      line.p(SPACE.s8).bg(t.panelBg).border(RULE.hairline).border_color(t.hairline);
+    }
+    line.text_size(sizeSpec.inlineTextSize).text_color(toneColor);
+    if (options.id !== undefined) line.id(options.id);
     if (options.tooltip !== undefined && options.tooltip.length > 0) {
-      line = line.tooltip(options.tooltip);
+      line.tooltip(options.tooltip);
     }
     return line.child(singleLineText);
   }
@@ -129,8 +91,13 @@ export function emptyState(t: UiTokens, options: EmptyStateOptions): NativeEleme
 
   if (options.title !== undefined && options.title.length > 0) {
     const titleSize = variantSpec.useCardTitleSize ? sizeSpec.titleSize : sizeSpec.inlineTextSize;
-    let titleEl = div().text_size(titleSize).text_color(toneColor);
-    if (variantSpec.useCardTitleSize) titleEl = titleEl.font_semibold();
+    let titleEl = div().text_size(titleSize);
+    if (variantSpec.useCardTitleSize && variantSpec.semiboldBeforeColor === true) {
+      titleEl = titleEl.font_semibold().text_color(toneColor);
+    } else {
+      titleEl = titleEl.text_color(toneColor);
+      if (variantSpec.useCardTitleSize) titleEl = titleEl.font_semibold();
+    }
     root = root.child(titleEl.child(options.title));
   }
 
@@ -153,6 +120,61 @@ export function emptyState(t: UiTokens, options: EmptyStateOptions): NativeEleme
 
   return root;
 }
+
+const EMPTY_TONE_COLOR: Record<EmptyTone, (t: UiTokens) => Color> = {
+  primary: (t) => t.text,
+  muted: (t) => t.textMuted,
+  dim: (t) => t.textDim,
+  success: (t) => t.working,
+  danger: (t) => t.error,
+};
+
+const EMPTY_SIZE_SPEC: Record<EmptySize, EmptySizeSpec> = {
+  xs: {
+    inlineTextSize: TEXT_SIZE.caption,
+    titleSize: TEXT_SIZE.body,
+    descriptionSize: TEXT_SIZE.caption,
+  },
+  sm: {
+    inlineTextSize: TEXT_SIZE.compact,
+    titleSize: TEXT_SIZE.leadLg,
+    descriptionSize: TEXT_SIZE.compact,
+  },
+  body: {
+    inlineTextSize: TEXT_SIZE.body,
+    titleSize: TEXT_SIZE.subhead,
+    descriptionSize: TEXT_SIZE.body,
+  },
+  'body-lg': {
+    inlineTextSize: TEXT_SIZE.bodyLg,
+    titleSize: TEXT_SIZE.subhead,
+    descriptionSize: TEXT_SIZE.bodyLg,
+  },
+  lead: {
+    inlineTextSize: TEXT_SIZE.lead,
+    titleSize: TEXT_SIZE.title,
+    descriptionSize: TEXT_SIZE.lead,
+  },
+  md: {
+    inlineTextSize: TEXT_SIZE.leadLg,
+    titleSize: TEXT_SIZE.title,
+    descriptionSize: TEXT_SIZE.lead,
+  },
+};
+
+const EMPTY_VARIANT_SPEC: Record<EmptyVariant, EmptyVariantSpec> = {
+  card: { bordered: true, padding: SPACE.s20, gap: SPACE.s12, useCardTitleSize: true },
+  box: { bordered: true, padding: SPACE.s8, gap: SPACE.s4, useCardTitleSize: false },
+  panel: { bordered: false, padding: SPACE.s18, gap: SPACE.s8, useCardTitleSize: false },
+  inline: { bordered: false, padding: null, gap: SPACE.s4, useCardTitleSize: false },
+  block: {
+    bordered: false,
+    padding: null,
+    gap: SPACE.s8,
+    useCardTitleSize: true,
+    semiboldBeforeColor: true,
+  },
+};
 
 function resolveSingleInlineText(variant: EmptyVariant, options: EmptyStateOptions): string | null {
   if (variant !== 'inline' && variant !== 'box') return null;

@@ -98,30 +98,6 @@ interface BranchFamilyCounter {
   hasParent: boolean;
 }
 
-function accumulateBranchFamily(
-  counter: BranchFamilyCounter,
-  cardIds: readonly string[],
-  family: FamilySummary | null,
-): void {
-  if (family === null) return;
-  const parentIssueId = family.parentIssueId;
-  for (const cardId of cardIds) {
-    if (parentIssueId !== null && cardId === parentIssueId) {
-      counter.hasParent = true;
-    } else if (family.childIssueIdSet.has(cardId)) {
-      counter.childCount += 1;
-    }
-  }
-}
-
-function finishBranchFamily(counter: BranchFamilyCounter): NarrowBranchFamilySummary {
-  return {
-    familyChildCount: counter.childCount,
-    hasFamilyParent: counter.hasParent,
-    familyBadge: formatFamilyBadgeText(counter.hasParent, counter.childCount),
-  };
-}
-
 /**
  * Derives the three narrow-view factory branch tab labels, tooltips, counts, and optional family
  * match badges directly from station roles.
@@ -238,5 +214,29 @@ export function summarizeNarrowBranches(
       tooltip: tooltipParts.join(' · '),
       ...finishBranchFamily(decisionsFamily),
     },
+  };
+}
+
+function accumulateBranchFamily(
+  counter: BranchFamilyCounter,
+  cardIds: readonly string[],
+  family: FamilySummary | null,
+): void {
+  if (family === null) return;
+  const parentIssueId = family.parentIssueId;
+  for (const cardId of cardIds) {
+    if (parentIssueId !== null && cardId === parentIssueId) {
+      counter.hasParent = true;
+    } else if (family.childIssueIdSet.has(cardId)) {
+      counter.childCount += 1;
+    }
+  }
+}
+
+function finishBranchFamily(counter: BranchFamilyCounter): NarrowBranchFamilySummary {
+  return {
+    familyChildCount: counter.childCount,
+    hasFamilyParent: counter.hasParent,
+    familyBadge: formatFamilyBadgeText(counter.hasParent, counter.childCount),
   };
 }

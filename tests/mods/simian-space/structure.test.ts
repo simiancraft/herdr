@@ -750,4 +750,104 @@ describe('Simian Space architecture boundaries', () => {
     }
     expect(offenders).toEqual([]);
   });
+
+  test('every file in src/mods/simian-space/ declares exported functions and classes before module-private functions (trunk-to-leaf)', () => {
+    const findOutOfOrderPrivateFunctions = (source: string): string[] => {
+      const lines = source.split('\n');
+      let inBlockComment = false;
+      let lastExportedFnOrClassLine = -1;
+      let firstExportedConstLine = -1;
+      const privateFunctions: { line: number; name: string }[] = [];
+
+      for (let i = 0; i < lines.length; i += 1) {
+        let line = lines[i] ?? '';
+        if (inBlockComment) {
+          const end = line.indexOf('*/');
+          if (end === -1) continue;
+          inBlockComment = false;
+          line = line.slice(end + 2);
+        }
+        while (true) {
+          const start = line.indexOf('/*');
+          if (start === -1) break;
+          const end = line.indexOf('*/', start + 2);
+          if (end === -1) {
+            line = line.slice(0, start);
+            inBlockComment = true;
+            break;
+          }
+          line = `${line.slice(0, start)}${line.slice(end + 2)}`;
+        }
+        if (/^\s*\/\//.test(line)) continue;
+
+        const privMatch = /^(?:async\s+)?function\s+([A-Za-z_$][A-Za-z0-9_$]*)\b/.exec(line);
+        if (privMatch?.[1] !== undefined) {
+          privateFunctions.push({ line: i + 1, name: privMatch[1] });
+          continue;
+        }
+        if (/^export\s+(?:default\s+)?(?:async\s+)?(?:function|class)\b/.test(line)) {
+          lastExportedFnOrClassLine = i + 1;
+          continue;
+        }
+        if (firstExportedConstLine === -1 && /^export\s+(?:const|let|var|enum)\b/.test(line)) {
+          firstExportedConstLine = i + 1;
+        }
+      }
+
+      const boundaryLine =
+        lastExportedFnOrClassLine !== -1 ? lastExportedFnOrClassLine : firstExportedConstLine;
+      if (boundaryLine === -1) return [];
+      return privateFunctions
+        .filter((fn) => fn.line < boundaryLine)
+        .map((fn) => `L${fn.line}: function ${fn.name}`);
+    };
+
+    expect(
+      findOutOfOrderPrivateFunctions(
+        ['function helper() {}', 'export function publicApi() { return helper(); }'].join('\n'),
+      ),
+    ).toEqual(['L1: function helper']);
+
+    expect(
+      findOutOfOrderPrivateFunctions(
+        [
+          'export function first() {}',
+          'function middle() {}',
+          'export async function second() { return middle(); }',
+        ].join('\n'),
+      ),
+    ).toEqual(['L2: function middle']);
+
+    expect(
+      findOutOfOrderPrivateFunctions(
+        ['function helper() {}', 'export default class Widget {}'].join('\n'),
+      ),
+    ).toEqual(['L1: function helper']);
+
+    expect(
+      findOutOfOrderPrivateFunctions(
+        ['function helper() {}', 'export const VALUE = helper();'].join('\n'),
+      ),
+    ).toEqual(['L1: function helper']);
+
+    expect(
+      findOutOfOrderPrivateFunctions(
+        [
+          'export const VALUE = 1;',
+          'export function first() { return helper(); }',
+          'export class Widget {}',
+          'function helper() { return VALUE; }',
+        ].join('\n'),
+      ),
+    ).toEqual([]);
+
+    const offenders: string[] = [];
+    for (const file of files) {
+      const rel = relative(MOD_ROOT, file).replace(/\\/g, '/');
+      for (const hit of findOutOfOrderPrivateFunctions(readFileSync(file, 'utf8'))) {
+        offenders.push(`${rel}:${hit}`);
+      }
+    }
+    expect(offenders).toEqual([]);
+  });
 });

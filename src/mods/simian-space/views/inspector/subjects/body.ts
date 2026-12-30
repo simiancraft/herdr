@@ -2,7 +2,7 @@ import { h_flex, v_flex } from 'gpui-base';
 import type { NativeElement } from 'gpui-kit';
 import { div, svg } from 'gpui-kit';
 import { contextMeter } from '../../../marks/context-meter.ts';
-import { blockedKindBadge } from '../../../marks/request-kind-badge.ts';
+import { requestKindBadge } from '../../../marks/request-kind-badge.ts';
 import { statusBadge } from '../../../marks/status-badge.ts';
 import { actionTooltip } from '../../../model/actions.ts';
 import { ICONS } from '../../../model/assets.ts';
@@ -168,7 +168,7 @@ function renderBlockedRequestCallout(t: UiTokens, planet: Body): NativeElement {
       )
       .when(planet.blockedKind !== null, (badgeEl) =>
         planet.blockedKind !== null
-          ? badgeEl.child(blockedKindBadge(t, planet.blockedKind))
+          ? badgeEl.child(requestKindBadge(t, planet.blockedKind))
           : badgeEl,
       ),
     div()

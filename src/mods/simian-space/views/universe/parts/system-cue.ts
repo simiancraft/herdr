@@ -8,7 +8,8 @@ import type { Body, ExchangeItem, ScanMode, SelectionTarget } from '../../../mod
 import { button } from '../../../ui/button.ts';
 import { card } from '../../../ui/card.ts';
 import { disclosureToggle } from '../../../ui/disclosure.ts';
-import { RULE, SPACE, TEXT_SIZE, type UiTokens } from '../../../ui/tokens.ts';
+import { panel } from '../../../ui/panel.ts';
+import { SPACE, TEXT_SIZE, type UiTokens } from '../../../ui/tokens.ts';
 import { renderShuttleLink } from '../dock/shuttle.ts';
 import type { UniverseViewHandlers } from '../types.ts';
 
@@ -25,28 +26,23 @@ export function renderBelowFoldCue(opts: {
   handlers: UniverseViewHandlers;
 }): NativeElement {
   const { t, totalPeers, columnsPerRow, wrappedPeers, selection, index, handlers } = opts;
-  return h_flex()
-    .id('system-below-fold-cue')
-    .w_full()
-    .flex_none()
-    .flex_wrap()
-    .items_center()
-    .justify_between()
-    .gap(SPACE.s8)
-    .px(SPACE.s10)
-    .py(SPACE.s6)
-    .bg(t.panelDenseBg)
-    .border(RULE.hairline)
-    .border_color(t.hairline)
-    .child(
+  return panel(t, {
+    id: 'system-below-fold-cue',
+    direction: 'row',
+    surface: 'dense',
+    flexNone: true,
+    wrap: true,
+    align: 'center',
+    justify: 'between',
+    padding: 'bar',
+    gap: 'compact',
+    itemZones: [
       div()
         .text_size(TEXT_SIZE.body)
         .text_color(t.textMuted)
         .child(
           `${formatCountNoun(totalPeers, 'planet', 'planets')} · ${columnsPerRow} in first row · ↓ ${wrappedPeers.length} more below (scroll)`,
         ),
-    )
-    .child(
       h_flex()
         .flex_wrap()
         .items_center()
@@ -73,7 +69,8 @@ export function renderBelowFoldCue(opts: {
               .child(`+${wrappedPeers.length - BELOW_FOLD_JUMP_CAP}`),
           ),
         ),
-    );
+    ],
+  });
 }
 
 /** Expand or collapse trigger card appended when a system holds more than the visible peer cap. */

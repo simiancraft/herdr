@@ -13,131 +13,8 @@ import {
 import { isValidEpochMs } from '../time.ts';
 import type { CardItemType } from '../types.ts';
 
-// ---------------------------------------------------------------------------
-// Unknown-input type guards (no `any`, no `!`)
-// ---------------------------------------------------------------------------
-
-function asString(value: unknown): string | null {
-  return typeof value === 'string' ? value : null;
-}
-
-function asNonEmptyString(value: unknown): string | null {
-  return readTrimmedNonEmpty(value);
-}
-
-function asPositiveSafeInt(value: unknown): number | null {
-  return isPositiveSafeInt(value) ? value : null;
-}
-
-function asNonNegativeSafeInt(value: unknown): number | null {
-  return isNonNegativeSafeInt(value) ? value : null;
-}
-
-function asArray(value: unknown): readonly unknown[] {
-  return Array.isArray(value) ? value : [];
-}
-
-function parseTimestampMs(value: unknown): number | null {
-  if (typeof value === 'number') {
-    return isValidEpochMs(value) ? value : null;
-  }
-  if (typeof value === 'string') {
-    const trimmed = value.trim();
-    if (trimmed.length === 0) return null;
-    const parsed = Date.parse(trimmed);
-    return isValidEpochMs(parsed) ? parsed : null;
-  }
-  return null;
-}
-
-function extractProjectV2(page: unknown): Record<string, unknown> | null {
-  if (!isRecord(page)) return null;
-
-  if (isRecord(page.projectV2)) {
-    return page.projectV2;
-  }
-
-  const root = isRecord(page.data) ? page.data : page;
-  if (isRecord(root.projectV2)) {
-    return root.projectV2;
-  }
-
-  if (isRecord(root.organization) && isRecord(root.organization.projectV2)) {
-    return root.organization.projectV2;
-  }
-
-  if (isRecord(root.user) && isRecord(root.user.projectV2)) {
-    return root.user.projectV2;
-  }
-
-  return null;
-}
-
 export function normalizeStatusKey(raw: string): string {
   return raw.trim().replace(/\s+/g, ' ').toLowerCase();
-}
-
-// ---------------------------------------------------------------------------
-// GraphQL content parsing helpers
-// ---------------------------------------------------------------------------
-
-function parseTrackerState(raw: unknown, isPullRequest: boolean): 'open' | 'closed' | 'unknown' {
-  const str = asNonEmptyString(raw);
-  if (str === null) return 'unknown';
-  const upper = str.toUpperCase();
-  if (upper === 'OPEN') return 'open';
-  if (upper === 'CLOSED') return 'closed';
-  if (isPullRequest && upper === 'MERGED') return 'closed';
-  return 'unknown';
-}
-
-function extractLabelNames(labelsField: unknown): string[] {
-  if (!isRecord(labelsField)) return [];
-  const names: string[] = [];
-  for (const node of asArray(labelsField.nodes)) {
-    if (!isRecord(node)) continue;
-    const name = asNonEmptyString(node.name);
-    if (name !== null) {
-      names.push(name);
-    }
-  }
-  return names;
-}
-
-function extractBlockedBy(blockedByField: unknown): {
-  keys: string[];
-  total: number | null;
-} {
-  if (!isRecord(blockedByField)) return { keys: [], total: null };
-  const seen = new Set<string>();
-  const keys: string[] = [];
-  for (const node of asArray(blockedByField.nodes)) {
-    if (!isRecord(node)) continue;
-    const num = asPositiveSafeInt(node.number);
-    const repo = isRecord(node.repository) ? asNonEmptyString(node.repository.nameWithOwner) : null;
-    if (num === null || repo === null) continue;
-    const key = cardRefKey(repo, num);
-    if (key !== null && !seen.has(key)) {
-      seen.add(key);
-      keys.push(key);
-    }
-  }
-  const total = asNonNegativeSafeInt(blockedByField.totalCount);
-  return { keys, total };
-}
-
-function extractLinkedPr(prRefsField: unknown): { prNumber: number | null; prUrl: string | null } {
-  if (!isRecord(prRefsField)) {
-    return { prNumber: null, prUrl: null };
-  }
-  for (const node of asArray(prRefsField.nodes)) {
-    if (!isRecord(node)) continue;
-    const num = asPositiveSafeInt(node.number);
-    if (num !== null) {
-      return { prNumber: num, prUrl: asNonEmptyString(node.url) };
-    }
-  }
-  return { prNumber: null, prUrl: null };
 }
 
 export function extractRepoFromUrl(url: string): string | null {
@@ -388,4 +265,127 @@ export function parseBoardItem(
     prNumber,
     prUrl,
   };
+}
+
+// ---------------------------------------------------------------------------
+// Unknown-input type guards (no `any`, no `!`)
+// ---------------------------------------------------------------------------
+
+function asString(value: unknown): string | null {
+  return typeof value === 'string' ? value : null;
+}
+
+function asNonEmptyString(value: unknown): string | null {
+  return readTrimmedNonEmpty(value);
+}
+
+function asPositiveSafeInt(value: unknown): number | null {
+  return isPositiveSafeInt(value) ? value : null;
+}
+
+function asNonNegativeSafeInt(value: unknown): number | null {
+  return isNonNegativeSafeInt(value) ? value : null;
+}
+
+function asArray(value: unknown): readonly unknown[] {
+  return Array.isArray(value) ? value : [];
+}
+
+function parseTimestampMs(value: unknown): number | null {
+  if (typeof value === 'number') {
+    return isValidEpochMs(value) ? value : null;
+  }
+  if (typeof value === 'string') {
+    const trimmed = value.trim();
+    if (trimmed.length === 0) return null;
+    const parsed = Date.parse(trimmed);
+    return isValidEpochMs(parsed) ? parsed : null;
+  }
+  return null;
+}
+
+function extractProjectV2(page: unknown): Record<string, unknown> | null {
+  if (!isRecord(page)) return null;
+
+  if (isRecord(page.projectV2)) {
+    return page.projectV2;
+  }
+
+  const root = isRecord(page.data) ? page.data : page;
+  if (isRecord(root.projectV2)) {
+    return root.projectV2;
+  }
+
+  if (isRecord(root.organization) && isRecord(root.organization.projectV2)) {
+    return root.organization.projectV2;
+  }
+
+  if (isRecord(root.user) && isRecord(root.user.projectV2)) {
+    return root.user.projectV2;
+  }
+
+  return null;
+}
+
+// ---------------------------------------------------------------------------
+// GraphQL content parsing helpers
+// ---------------------------------------------------------------------------
+
+function parseTrackerState(raw: unknown, isPullRequest: boolean): 'open' | 'closed' | 'unknown' {
+  const str = asNonEmptyString(raw);
+  if (str === null) return 'unknown';
+  const upper = str.toUpperCase();
+  if (upper === 'OPEN') return 'open';
+  if (upper === 'CLOSED') return 'closed';
+  if (isPullRequest && upper === 'MERGED') return 'closed';
+  return 'unknown';
+}
+
+function extractLabelNames(labelsField: unknown): string[] {
+  if (!isRecord(labelsField)) return [];
+  const names: string[] = [];
+  for (const node of asArray(labelsField.nodes)) {
+    if (!isRecord(node)) continue;
+    const name = asNonEmptyString(node.name);
+    if (name !== null) {
+      names.push(name);
+    }
+  }
+  return names;
+}
+
+function extractBlockedBy(blockedByField: unknown): {
+  keys: string[];
+  total: number | null;
+} {
+  if (!isRecord(blockedByField)) return { keys: [], total: null };
+  const seen = new Set<string>();
+  const keys: string[] = [];
+  for (const node of asArray(blockedByField.nodes)) {
+    if (!isRecord(node)) continue;
+    const num = asPositiveSafeInt(node.number);
+    const repo = isRecord(node.repository) ? asNonEmptyString(node.repository.nameWithOwner) : null;
+    if (num === null || repo === null) continue;
+    const key = cardRefKey(repo, num);
+    if (key !== null && !seen.has(key)) {
+      seen.add(key);
+      keys.push(key);
+    }
+  }
+  const total = asNonNegativeSafeInt(blockedByField.totalCount);
+  return { keys, total };
+}
+
+function extractLinkedPr(prRefsField: unknown): { prNumber: number | null; prUrl: string | null } {
+  if (!isRecord(prRefsField)) {
+    return { prNumber: null, prUrl: null };
+  }
+  for (const node of asArray(prRefsField.nodes)) {
+    if (!isRecord(node)) continue;
+    const num = asPositiveSafeInt(node.number);
+    if (num !== null) {
+      return { prNumber: num, prUrl: asNonEmptyString(node.url) };
+    }
+  }
+  return { prNumber: null, prUrl: null };
 }

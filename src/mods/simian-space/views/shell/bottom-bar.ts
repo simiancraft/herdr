@@ -12,9 +12,9 @@ import { alert } from '../../ui/alert.ts';
 import { badge } from '../../ui/badge.ts';
 import { button } from '../../ui/button.ts';
 import { type DotTone, dot } from '../../ui/dot.ts';
-import { applyKeyboardFocusMark } from '../../ui/focus.ts';
+import { emptyState } from '../../ui/empty.ts';
 import { toggleChip } from '../../ui/toggle.ts';
-import { CONTROL, RULE, SPACE, TEXT_SIZE, type UiTokens } from '../../ui/tokens.ts';
+import { RULE, SPACE, TEXT_SIZE, type UiTokens } from '../../ui/tokens.ts';
 import { BOTTOM_BAR_H } from './layout.ts';
 import type { ShellProps } from './types.ts';
 
@@ -142,10 +142,12 @@ function renderTimelineStrip(props: ShellProps, focusedId: string | null): Nativ
       footerEvents.length > 0
         ? footerEvents.map((ev) => renderTimelinePip(props, ev, focusedId))
         : [
-            div()
-              .text_size(TEXT_SIZE.compact)
-              .text_color(t.textDim)
-              .child(modePresentation.footerEmptyText),
+            emptyState(t, {
+              variant: 'inline',
+              tone: 'dim',
+              size: 'sm',
+              title: modePresentation.footerEmptyText,
+            }),
           ],
     );
 }
@@ -158,31 +160,24 @@ function renderTimelinePip(
   const { t, replayEventId, modePresentation, handlers } = props;
   const selected = replayEventId === ev.id;
   const eventTitle = formatEventTitle(ev);
+  const id = `tl-pip-${ev.id}`;
 
-  return applyKeyboardFocusMark(
-    h_flex()
-      .id(`tl-pip-${ev.id}`)
-      .h(CONTROL.buttonSmH)
-      .px(SPACE.s8)
-      .gap(SPACE.s6)
-      .items_center()
-      .when(selected, (el) => el.bg(t.cyanFill).border(RULE.hairline).border_color(t.cyan))
-      .when(!selected, (el) => el.border(RULE.hairline).border_color(t.transparent))
-      .text_size(TEXT_SIZE.compact)
-      .text_color(selected ? t.cyan : t.textMuted)
-      .cursor_pointer()
-      .tooltip(
-        ev.atMs !== null
-          ? `${modePresentation.footerTimePrefix} ${formatClock(ev.atMs)} · ${eventTitle}`
-          : `${modePresentation.footerTimePrefix}: not reported · ${eventTitle}`,
-      )
-      .hover((s) => (selected ? s.bg(t.cyanFill) : s.bg(t.hoverBg).text_color(t.text)))
-      .on_click((_e, cx) => handlers.onSelectReplayEvent(ev.id, cx))
-      .child(dot(t, { tone: EVENT_PIP_DOT_TONE[ev.kind] }))
-      .child(div().max_w(EVENT_PIP_MAX_W).truncate().child(eventTitle)),
-    t,
-    focusedId === `tl-pip-${ev.id}`,
-  );
+  return button(t, {
+    id,
+    tone: 'ghost-clear',
+    size: 'pip',
+    layout: 'intrinsic',
+    align: 'start',
+    selected,
+    focused: focusedId === id,
+    tooltip:
+      ev.atMs !== null
+        ? `${modePresentation.footerTimePrefix} ${formatClock(ev.atMs)} · ${eventTitle}`
+        : `${modePresentation.footerTimePrefix}: not reported · ${eventTitle}`,
+    leadingZone: dot(t, { tone: EVENT_PIP_DOT_TONE[ev.kind] }),
+    trailingZone: div().max_w(EVENT_PIP_MAX_W).truncate().child(eventTitle),
+    onClick: (cx) => handlers.onSelectReplayEvent(ev.id, cx),
+  });
 }
 
 function renderFooterControls(props: ShellProps, focusedId: string | null): NativeElement {

@@ -26,7 +26,9 @@ const { FocusController } = await importMod<{
     onInputBlur: (kind: 'lane-search' | 'board-url') => void;
     onPointerDown: () => boolean;
     focusedMemberId: () => string | null;
+    buildPath: () => unknown;
     syncOwnership: (cx: unknown) => boolean;
+    syncForRender: (focusPath: unknown, defaultTab: string) => void;
     handleTabAction: (direction: 'next' | 'prev', cx: unknown) => void;
     handleEscapeAction: (cx: unknown) => void;
     handleKeyDown: (event: { key: string; is_held?: boolean }, cx: unknown) => void;
@@ -171,6 +173,31 @@ describe('FocusController', () => {
     expect(focusMock.focused).toBe(true);
 
     controller.onInputBlur('lane-search');
+    controller.close();
+  });
+
+  test('syncForRender reconciles root focus gain, pointer suppression, and focus loss', () => {
+    const { controller } = makeController();
+    const cx = makeFakeContext();
+    focusMock.focused = false;
+    controller.init(cx, { isOverlay: false, initialTab: 'universe' });
+
+    // Keyboard root focus gain shows focus mark during render sync
+    focusMock.focused = true;
+    controller.syncForRender(controller.buildPath(), 'universe');
+    expect(controller.focusedMemberId()).toBe('nav-universe');
+
+    // Focus loss hides focus mark during render sync
+    focusMock.focused = false;
+    controller.syncForRender(controller.buildPath(), 'universe');
+    expect(controller.focusedMemberId()).toBeNull();
+
+    // Pointer-initiated focus gain keeps focus mark hidden
+    controller.onPointerDown();
+    focusMock.focused = true;
+    controller.syncForRender(controller.buildPath(), 'universe');
+    expect(controller.focusedMemberId()).toBeNull();
+
     controller.close();
   });
 });

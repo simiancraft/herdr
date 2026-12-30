@@ -14,6 +14,7 @@ import type { FactoryIndex } from '../../../model/select/snapshot-index.ts';
 import type { Factory, Station } from '../../../model/types.ts';
 import { badge } from '../../../ui/badge.ts';
 import { button } from '../../../ui/button.ts';
+import { listItem } from '../../../ui/list-item.ts';
 import type { UiTokens } from '../../../ui/tokens.ts';
 import { SPACE, TEXT_SIZE } from '../../../ui/tokens.ts';
 import type { InspectorProps } from '../types.ts';
@@ -171,58 +172,55 @@ function renderExitRow(
     .tooltip(conditionTooltip)
     .child(conditionLabel);
 
-  const baseRow = h_flex()
-    .id(`exit-link-${station.id}-${absIdx}`)
-    .w_full()
-    .h(STATION_EXIT_ROW_H)
-    .flex_none()
-    .px(SPACE.s4)
-    .items_center()
-    .justify_between()
-    .gap(SPACE.s8)
-    .text_size(TEXT_SIZE.compact);
+  const rowId = `exit-link-${station.id}-${absIdx}`;
 
   if (target.kind === 'station') {
     const isRework = isReviewReworkExit(station.phaseId, target.station.phaseId);
     const targetStationId = target.station.id;
-    return baseRow
-      .cursor_pointer()
-      .hover((s) => s.bg(t.hoverBg))
-      .on_click((_e, cx) => {
-        cx.stop_propagation();
-        handlers.onFollowStationExit(factory.id, targetStationId, cx);
-      })
-      .child(
-        isRework
-          ? h_flex()
-              .flex_none()
-              .items_center()
-              .gap(SPACE.s5)
-              .child(div().text_color(t.link).child(`-> ${exit.label}`))
-              .child(renderReworkBadge(t))
-          : div().flex_none().text_color(t.link).child(`-> ${exit.label}`),
-      )
-      .child(conditionEl);
+    return listItem(t, {
+      id: rowId,
+      kind: 'inline',
+      surface: 'plain',
+      height: STATION_EXIT_ROW_H,
+      onClick: (cx) => handlers.onFollowStationExit(factory.id, targetStationId, cx),
+      titleZone: isRework
+        ? h_flex()
+            .flex_none()
+            .items_center()
+            .gap(SPACE.s5)
+            .child(div().text_color(t.link).child(`-> ${exit.label}`))
+            .child(renderReworkBadge(t))
+        : div().flex_none().text_color(t.link).child(`-> ${exit.label}`),
+      metaZone: conditionEl,
+    });
   }
 
   if (target.kind === 'unavailable') {
     const isRework = isReviewReworkExit(station.phaseId, target.station.phaseId);
-    return baseRow
-      .child(
-        h_flex()
-          .flex_none()
-          .items_center()
-          .gap(SPACE.s5)
-          .child(div().text_color(t.textDim).child(`-> ${exit.label}`))
-          .when(isRework, (el) => el.child(renderReworkBadge(t)))
-          .child(div().text_size(TEXT_SIZE.mini).text_color(t.textDim).child('(Unavailable)')),
-      )
-      .child(conditionEl);
+    return listItem(t, {
+      id: rowId,
+      kind: 'inline',
+      surface: 'plain',
+      height: STATION_EXIT_ROW_H,
+      titleZone: h_flex()
+        .flex_none()
+        .items_center()
+        .gap(SPACE.s5)
+        .child(div().text_color(t.textDim).child(`-> ${exit.label}`))
+        .when(isRework, (el) => el.child(renderReworkBadge(t)))
+        .child(div().text_size(TEXT_SIZE.mini).text_color(t.textDim).child('(Unavailable)')),
+      metaZone: conditionEl,
+    });
   }
 
-  return baseRow
-    .child(div().flex_none().text_color(t.textMuted).child(`-> ${exit.label}`))
-    .child(conditionEl);
+  return listItem(t, {
+    id: rowId,
+    kind: 'inline',
+    surface: 'plain',
+    height: STATION_EXIT_ROW_H,
+    titleZone: div().flex_none().text_color(t.textMuted).child(`-> ${exit.label}`),
+    metaZone: conditionEl,
+  });
 }
 
 function renderReworkBadge(t: UiTokens): NativeElement {

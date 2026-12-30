@@ -26,7 +26,7 @@ export type BadgeTone =
 
 export type BadgeVariant = 'subtle' | 'outline' | 'solid' | 'interactive' | 'chip' | 'soft';
 
-export type BadgeSize = 'micro' | 'xs' | 'sm' | 'md' | 'lg' | 'bar';
+export type BadgeSize = 'micro' | 'micro-pill' | 'tag' | 'xs' | 'sm' | 'md' | 'lg' | 'bar';
 
 export interface BadgeOptions {
   tone?: BadgeTone | undefined;
@@ -40,7 +40,7 @@ export interface BadgeOptions {
   trailingTone?: BadgeTone | undefined;
   trailingZone?: NativeElement | undefined;
   highlighted?: boolean | undefined;
-  borderTone?: 'hairline' | 'tone' | undefined;
+  borderTone?: 'hairline' | 'tone' | 'strong' | undefined;
   flexNone?: boolean | undefined;
   selected?: boolean | undefined;
   dimmed?: boolean | undefined;
@@ -108,9 +108,11 @@ export function badge(t: UiTokens, options: BadgeOptions): NativeElement {
 
   if (
     isFlatTag &&
-    (variant === 'outline' || variant === 'soft' || (variant === 'subtle' && size === 'micro'))
+    (variant === 'outline' ||
+      variant === 'soft' ||
+      (variant === 'subtle' && (size === 'micro' || size === 'micro-pill' || size === 'tag')))
   ) {
-    return renderFlatTag(variant, tonePalette, resolved, sizeSpec, options);
+    return renderFlatTag(t, variant, tonePalette, resolved, sizeSpec, options);
   }
 
   let el = h_flex();
@@ -229,6 +231,24 @@ const BADGE_SIZE_SPEC: Record<BadgeSize, SizeSpec> = {
     secondaryTextSize: TEXT_SIZE.micro,
     trailingTextSize: TEXT_SIZE.micro,
   },
+  'micro-pill': {
+    height: null,
+    px: SPACE.s4,
+    py: SPACE.s1,
+    gap: SPACE.s3,
+    textSize: TEXT_SIZE.micro,
+    secondaryTextSize: TEXT_SIZE.micro,
+    trailingTextSize: TEXT_SIZE.micro,
+  },
+  tag: {
+    height: null,
+    px: SPACE.s5,
+    py: SPACE.s1,
+    gap: SPACE.s3,
+    textSize: TEXT_SIZE.tag,
+    secondaryTextSize: TEXT_SIZE.micro,
+    trailingTextSize: TEXT_SIZE.micro,
+  },
   xs: {
     height: null,
     px: SPACE.s6,
@@ -277,6 +297,7 @@ const BADGE_SIZE_SPEC: Record<BadgeSize, SizeSpec> = {
 };
 
 function renderFlatTag(
+  t: UiTokens,
   variant: 'outline' | 'soft' | 'subtle',
   tonePalette: TonePalette,
   resolved: VariantPalette,
@@ -292,7 +313,11 @@ function renderFlatTag(
     tag = tag.text_size(sizeSpec.textSize).text_color(resolved.text);
   } else {
     const borderColor =
-      options.borderTone === 'tone' ? tonePalette.text : (resolved.border ?? tonePalette.border);
+      options.borderTone === 'strong'
+        ? t.borderStrong
+        : options.borderTone === 'tone'
+          ? tonePalette.text
+          : (resolved.border ?? tonePalette.border);
     tag = tag.px(sizeSpec.px);
     if (sizeSpec.py !== null) tag = tag.py(sizeSpec.py);
     if (resolved.bg !== null) tag = tag.bg(resolved.bg);
