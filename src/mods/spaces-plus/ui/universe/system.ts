@@ -2,15 +2,13 @@ import { h_flex, v_flex } from 'gpui-base';
 import type { NativeElement } from 'gpui-kit';
 import { div } from 'gpui-kit';
 import {
-  formatAgeLabel,
-  formatCountNoun,
-  formatPathEnd,
   formatPlanetCardTask,
-  formatShortAge,
-  pathCharBudget,
   planetCardPresentation,
   shouldReservePlanetModelSlot,
-} from '../../model/format.ts';
+} from '../../model/format/agent.ts';
+import { formatCountNoun } from '../../model/format/fleet.ts';
+import { formatPathEnd, pathCharBudget } from '../../model/format/path.ts';
+import { formatAgeLabel, formatShortAge } from '../../model/format/time.ts';
 import { computeSystemPeerLayout } from '../../model/geometry.ts';
 import {
   areAllHostsOffline,

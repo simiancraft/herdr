@@ -2,16 +2,15 @@ import { h_flex, v_flex } from 'gpui-base';
 import type { Context, NativeElement } from 'gpui-kit';
 import { div, image, svg } from 'gpui-kit';
 import { ART, planetThumbPath } from '../../model/assets.ts';
+import { bodyLabel } from '../../model/format/agent.ts';
 import {
-  bodyLabel,
   formatAttentionBadge,
   formatConnection,
   formatCountNoun,
   formatMachineSummary,
-  formatPathEnd,
   formatSystemWorkingPill,
-  pathCharBudget,
-} from '../../model/format.ts';
+} from '../../model/format/fleet.ts';
+import { formatPathEnd, pathCharBudget } from '../../model/format/path.ts';
 import {
   hasWaitingInSubtree,
   isHostOffline,

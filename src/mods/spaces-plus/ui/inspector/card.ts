@@ -10,15 +10,14 @@ import {
 } from '../../model/family.ts';
 import {
   CARD_AGENT_UNAVAILABLE_TOOLTIP,
-  formatAgeAgo,
   formatCardHeaderTitle,
   formatCardNumber,
   formatCardPullRequest,
   formatCardRepository,
-  formatPathEnd,
-  pathCharBudget,
   summarizeCardExecutionFields,
-} from '../../model/format.ts';
+} from '../../model/format/card.ts';
+import { formatPathEnd, pathCharBudget } from '../../model/format/path.ts';
+import { formatAgeAgo } from '../../model/format/time.ts';
 import { actionTooltip } from '../../model/mode.ts';
 import type { FactoryIndex } from '../../model/select.ts';
 import type { Card, Factory, Station } from '../../model/types.ts';

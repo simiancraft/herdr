@@ -1,5 +1,5 @@
 import { describe, expect, test } from 'bun:test';
-import { formatSystemWorkingPill } from '../../../src/mods/spaces-plus/model/format.ts';
+import { formatSystemWorkingPill } from '../../../src/mods/spaces-plus/model/format/fleet.ts';
 import {
   buildLiveSnapshot,
   classifyTerminalInInput,

@@ -5,8 +5,8 @@ import {
   EVENTS_COMPACT_BREAKPOINT_W,
   formatEventDisplay,
   formatEventRowHeader,
-  formatEventRowTime,
-} from '../model/format.ts';
+} from '../model/format/event.ts';
+import { formatEventRowTime } from '../model/format/time.ts';
 import type { EventBadgeTone, EventsModePresentation } from '../model/mode.ts';
 import {
   eventBadgePresentation,

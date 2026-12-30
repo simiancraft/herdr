@@ -842,7 +842,7 @@ function selectOrbitalMoons(moons, maxCount, isPriority, isSelected) {
   return result;
 }
 
-// src/mods/spaces-plus/model/format.ts
+// src/mods/spaces-plus/model/format/time.ts
 function formatAge(sinceMs, nowMs) {
   if (sinceMs === null) return null;
   const diffSec = Math.max(0, Math.floor((nowMs - sinceMs) / 1e3));
@@ -912,6 +912,169 @@ function formatEventInspectorTime(atMs, nowMs, subtitleKind) {
     subtitle: `${subtitleKind} · ${clock}`
   };
 }
+
+// src/mods/spaces-plus/model/format/fleet.ts
+var WORKING_TOTAL_TOOLTIP = "Agents reporting Working, excluding offline machines";
+var OFFLINE_LAST_KNOWN_LABEL = "Offline · Last known";
+function formatNeedsYouCount(count) {
+  return `${count} ${count === 1 ? "needs" : "need"} you`;
+}
+function formatAttentionBadge(count, offline = false, options) {
+  if (count <= 0) return null;
+  if (offline) {
+    return `! ${count} · Last known`;
+  }
+  return options?.compact === true ? `! ${count}` : `! ${formatNeedsYouCount(count)}`;
+}
+function formatMachineWorkingValue(workingCount, connection) {
+  return connection === "offline" ? `${workingCount} · Last known` : String(workingCount);
+}
+function formatSystemWorkingPill(counts) {
+  if (counts.live > 0) {
+    const value = String(counts.live);
+    return { value, label: "working", secondary: null, text: `${value} working` };
+  }
+  if (counts.lastKnown > 0) {
+    const value = String(counts.lastKnown);
+    return {
+      value,
+      label: "working",
+      secondary: "Last known",
+      text: `${value} working · Last known`
+    };
+  }
+  return { value: "0", label: "working", secondary: null, text: "0 working" };
+}
+function formatSystemActivityLine(opts) {
+  if (opts.attentionCount > 0) {
+    return opts.attentionLastKnown ? `${opts.attentionCount} needing input · Last known` : `${opts.attentionCount} needing input`;
+  }
+  if (opts.working.live > 0 || opts.working.lastKnown > 0) {
+    return formatSystemWorkingPill(opts.working).text;
+  }
+  if (opts.bodyCount > 0) {
+    return "quiet";
+  }
+  return "no agents";
+}
+function formatMachineNeedsYouRow(attentionCount, summary) {
+  if (summary.allOffline && attentionCount > 0) {
+    return { value: `${attentionCount} · Last known`, tooltip: null };
+  }
+  if (summary.mixed) {
+    return {
+      value: String(attentionCount),
+      tooltip: `${summary.offlineHostCount} of ${summary.counted} requests from offline hosts`
+    };
+  }
+  return { value: String(attentionCount), tooltip: null };
+}
+function formatCountNoun(count, singular, plural) {
+  return `${count} ${count === 1 ? singular : plural}`;
+}
+function formatMachineSummary(systemCount, mappedElsewhereCount) {
+  const systemsText = formatCountNoun(systemCount, "system", "systems");
+  if (mappedElsewhereCount <= 0) return systemsText;
+  return `${systemsText} · ${mappedElsewhereCount} mapped elsewhere`;
+}
+function formatUnavailableLine(labels) {
+  return labels.length > 0 ? `Not reported: ${labels.join(", ")}` : null;
+}
+function formatConnection(connection, lastSeenMs, nowMs) {
+  switch (connection) {
+    case "connected":
+      return "Connected";
+    case "offline": {
+      const ago = formatAgeAgo(lastSeenMs, nowMs);
+      return ago === null ? "Offline" : `Offline · ${ago}`;
+    }
+    case "loading":
+      return "Loading layout…";
+    case "unknown":
+      return "Unknown";
+  }
+}
+
+// src/mods/spaces-plus/model/format/request.ts
+var LETTER_OR_DIGIT = /^[\p{L}\p{N}]$/u;
+var BOLD_CLOSE_AFTER = /* @__PURE__ */ new Set([".", ",", ";", ":", "!", "?", ")", "]"]);
+function isWhitespaceChar(ch) {
+  return ch === " " || ch === "	" || ch === "\n" || ch === "\r";
+}
+function isLetterOrDigitAt(text, idx) {
+  const cp = text.codePointAt(idx);
+  return cp !== void 0 && LETTER_OR_DIGIT.test(String.fromCodePoint(cp));
+}
+function isValidBoldCloserFollow(ch) {
+  return ch === void 0 || isWhitespaceChar(ch) || BOLD_CLOSE_AFTER.has(ch);
+}
+function cleanPreviewBold(text) {
+  if (text.length < 5) return text;
+  const parts = [];
+  let plainStart = 0;
+  let i = 0;
+  while (i < text.length - 1) {
+    if (text[i] === "*" && text[i + 1] === "*") {
+      if (text[i + 2] === "*") {
+        while (i < text.length && text[i] === "*") {
+          i += 1;
+        }
+        continue;
+      }
+      const beforeOpen = i > 0 ? text[i - 1] : void 0;
+      if ((beforeOpen === void 0 || isWhitespaceChar(beforeOpen)) && isLetterOrDigitAt(text, i + 2)) {
+        const k = text.indexOf("*", i + 2);
+        if (k === -1) break;
+        if (text[k + 1] === "*" && text[k + 2] !== "*") {
+          const lastInner = text[k - 1];
+          const afterClose = text[k + 2];
+          if (lastInner !== void 0 && !isWhitespaceChar(lastInner) && lastInner !== "/" && lastInner !== "\\" && isValidBoldCloserFollow(afterClose)) {
+            if (i > plainStart) parts.push(text.slice(plainStart, i));
+            parts.push(text.slice(i + 2, k));
+            i = k + 2;
+            plainStart = i;
+            continue;
+          }
+          i = k;
+          continue;
+        }
+        let runEnd = k;
+        while (runEnd < text.length && text[runEnd] === "*") {
+          runEnd += 1;
+        }
+        i = runEnd;
+        continue;
+      }
+      i += 2;
+      continue;
+    }
+    i += 1;
+  }
+  if (plainStart === 0) return text;
+  if (plainStart < text.length) parts.push(text.slice(plainStart));
+  return parts.join("");
+}
+function messageLine(message, fallback) {
+  if (message === null) return fallback;
+  const trimmed = message.trim();
+  return trimmed.length > 0 ? trimmed : fallback;
+}
+var NO_MESSAGE_REPORTED = "No message reported";
+var NO_TASK_REPORTED = "No task reported";
+function isWaitingOnPerson(body) {
+  return body.status === "blocked";
+}
+function formatReportedRequest(request, fallback = NO_MESSAGE_REPORTED) {
+  if (request !== null) {
+    const trimmed = request.trim();
+    if (trimmed.length > 0) {
+      return { text: trimmed, known: true };
+    }
+  }
+  return { text: fallback, known: false };
+}
+
+// src/mods/spaces-plus/model/format/agent.ts
 function formatTokens(count) {
   const clamped = Math.max(0, count);
   if (clamped >= 1e6) return `${(clamped / 1e6).toFixed(1)}M`;
@@ -978,70 +1141,6 @@ function shouldReservePlanetModelSlot(peers, scan) {
   if (scan === "ownership") return true;
   return peers.some((p) => (p.modelName?.trim() ?? "").length > 0);
 }
-function formatCardNumber(num, itemType) {
-  if (num !== null) return `#${num}`;
-  if (itemType === "redacted") return "Not visible";
-  if (itemType === "draft") return "Draft";
-  return "Unnumbered";
-}
-function formatCardHeaderTitle(num, itemType) {
-  if (num !== null) {
-    return itemType === "pull-request" ? `PR #${num}` : `#${num}`;
-  }
-  if (itemType === "redacted") return "Not visible";
-  if (itemType === "draft") return "Draft";
-  return itemType === "pull-request" ? "PR" : "Unnumbered";
-}
-function shouldHideQueueCardPrefix(card) {
-  if (card.number !== null) return false;
-  const lower = card.title.trim().toLowerCase();
-  if (card.itemType === "redacted") {
-    return lower.startsWith("not visible");
-  }
-  if (card.itemType === "draft") {
-    return lower.startsWith("draft");
-  }
-  return false;
-}
-function formatCardRowTooltip(card, refLabel) {
-  const title = card.title.trim();
-  const ref = refLabel.trim();
-  if (title.length === 0) return ref;
-  if (ref.length === 0 || shouldHideQueueCardPrefix(card)) {
-    return title;
-  }
-  return `${ref} · ${title}`;
-}
-function formatCardFlagTag(flag) {
-  switch (flag) {
-    case "discrepancy":
-      return "discrepancy";
-    case "decision":
-      return "needs a decision";
-    case "dead-letter":
-      return "dead letter";
-    case null:
-      return null;
-  }
-}
-var CARD_AGENT_UNAVAILABLE_TOOLTIP = "Agent link unavailable in this version";
-var WORKING_TOTAL_TOOLTIP = "Agents reporting Working, excluding offline machines";
-var OFFLINE_LAST_KNOWN_LABEL = "Offline · Last known";
-function formatNeedsYouCount(count) {
-  return `${count} ${count === 1 ? "needs" : "need"} you`;
-}
-function formatUnclassifiedTrayHeading(count) {
-  return `Unclassified · ${formatCountNoun(count, "card", "cards")} with no matching station`;
-}
-function formatCardRepository(card) {
-  if (card.repository !== null && card.repository.trim().length > 0) {
-    return card.repository;
-  }
-  if (card.itemType === "draft") {
-    return "No repository";
-  }
-  return "Not reported";
-}
 function formatHelperSubtreeTooltip(total, direct, blocked, blockedLastKnown = false) {
   const parts = [`${formatCountNoun(total, "moon", "moons")} total`, `${direct} direct`];
   if (blocked > 0) {
@@ -1050,56 +1149,6 @@ function formatHelperSubtreeTooltip(total, direct, blocked, blockedLastKnown = f
     );
   }
   return parts.join(" · ");
-}
-function formatAttentionBadge(count, offline = false, options) {
-  if (count <= 0) return null;
-  if (offline) {
-    return `! ${count} · Last known`;
-  }
-  return options?.compact === true ? `! ${count}` : `! ${formatNeedsYouCount(count)}`;
-}
-function formatMachineWorkingValue(workingCount, connection) {
-  return connection === "offline" ? `${workingCount} · Last known` : String(workingCount);
-}
-function formatSystemWorkingPill(counts) {
-  if (counts.live > 0) {
-    const value = String(counts.live);
-    return { value, label: "working", secondary: null, text: `${value} working` };
-  }
-  if (counts.lastKnown > 0) {
-    const value = String(counts.lastKnown);
-    return {
-      value,
-      label: "working",
-      secondary: "Last known",
-      text: `${value} working · Last known`
-    };
-  }
-  return { value: "0", label: "working", secondary: null, text: "0 working" };
-}
-function formatSystemActivityLine(opts) {
-  if (opts.attentionCount > 0) {
-    return opts.attentionLastKnown ? `${opts.attentionCount} needing input · Last known` : `${opts.attentionCount} needing input`;
-  }
-  if (opts.working.live > 0 || opts.working.lastKnown > 0) {
-    return formatSystemWorkingPill(opts.working).text;
-  }
-  if (opts.bodyCount > 0) {
-    return "quiet";
-  }
-  return "no agents";
-}
-function formatMachineNeedsYouRow(attentionCount, summary) {
-  if (summary.allOffline && attentionCount > 0) {
-    return { value: `${attentionCount} · Last known`, tooltip: null };
-  }
-  if (summary.mixed) {
-    return {
-      value: String(attentionCount),
-      tooltip: `${summary.offlineHostCount} of ${summary.counted} requests from offline hosts`
-    };
-  }
-  return { value: String(attentionCount), tooltip: null };
 }
 function formatBodyStatusBadgeText(statusLabel, options) {
   const lastKnown = options?.lastKnown === true;
@@ -1122,14 +1171,6 @@ function formatBodyStatusBadgeText(statusLabel, options) {
     primary: parts.join(" · "),
     secondary: null
   };
-}
-function formatCountNoun(count, singular, plural) {
-  return `${count} ${count === 1 ? singular : plural}`;
-}
-function formatMachineSummary(systemCount, mappedElsewhereCount) {
-  const systemsText = formatCountNoun(systemCount, "system", "systems");
-  if (mappedElsewhereCount <= 0) return systemsText;
-  return `${systemsText} · ${mappedElsewhereCount} mapped elsewhere`;
 }
 function formatNarrowPlanetContext(body, placedSystem) {
   return `${placedSystem?.name ?? body.systemName} / ${bodyLabel(body)}`;
@@ -1165,9 +1206,6 @@ function formatBodyLocationRows(body, placedSystem) {
   }
   return [{ label: "Location", value: loc.inline }];
 }
-function formatUnavailableLine(labels) {
-  return labels.length > 0 ? `Not reported: ${labels.join(", ")}` : null;
-}
 function isReportedContext(used, capacity) {
   return used !== null && capacity !== null && Number.isFinite(used) && Number.isFinite(capacity) && capacity > 0 && used >= 0;
 }
@@ -1193,236 +1231,8 @@ function summarizeBodyMeasurements(body) {
     unavailableLine: formatUnavailableLine(absent)
   };
 }
-function summarizeStationMetrics(metrics) {
-  const hasFlow = metrics.arrivals !== null && metrics.departures !== null;
-  const hasRetries = metrics.retries !== null;
-  const hasWaitShare = metrics.waitingShare !== null && metrics.waitingShare.trim().length > 0;
-  const absent = [];
-  if (!hasFlow) absent.push("flow");
-  if (!hasRetries) absent.push("retries");
-  if (!hasWaitShare) absent.push("wait share");
-  return {
-    hasFlow,
-    hasRetries,
-    hasWaitShare,
-    hasAny: hasFlow || hasRetries || hasWaitShare,
-    unavailableLine: formatUnavailableLine(absent)
-  };
-}
-function formatStationMetricCells(metrics) {
-  const summary = summarizeStationMetrics(metrics);
-  const cells = [];
-  if (summary.hasFlow) {
-    cells.push({
-      id: "flow",
-      label: "Arrivals / exits",
-      value: `${metrics.arrivals} / ${metrics.departures}`
-    });
-  }
-  if (summary.hasRetries) {
-    cells.push({
-      id: "retries",
-      label: "Retries",
-      value: String(metrics.retries)
-    });
-  }
-  if (summary.hasWaitShare) {
-    cells.push({
-      id: "wait-share",
-      label: "Wait share",
-      value: metrics.waitingShare ?? ""
-    });
-  }
-  return cells;
-}
-function summarizeCardExecutionFields(card) {
-  const seat = card.seatLabel !== null && card.seatLabel.trim().length > 0 ? card.seatLabel : null;
-  const worktree = card.worktreePath !== null && card.worktreePath.trim().length > 0 ? card.worktreePath : null;
-  const absent = [];
-  if (seat === null) absent.push("seat");
-  if (worktree === null) absent.push("worktree");
-  return {
-    seat,
-    worktree,
-    unavailableLine: formatUnavailableLine(absent)
-  };
-}
-function formatCardPullRequest(card) {
-  if (card.prNumber !== null) {
-    return { text: `#${card.prNumber}`, muted: false };
-  }
-  if (card.itemType === "issue") {
-    return { text: "None linked", muted: true };
-  }
-  if (card.itemType === "redacted") {
-    return { text: "Unknown", muted: true };
-  }
-  return { text: "Not applicable", muted: true };
-}
 function formatLocation(body, placedSystem) {
   return describeBodyLocation(body, placedSystem ?? null).inline;
-}
-function formatConnection(connection, lastSeenMs, nowMs) {
-  switch (connection) {
-    case "connected":
-      return "Connected";
-    case "offline": {
-      const ago = formatAgeAgo(lastSeenMs, nowMs);
-      return ago === null ? "Offline" : `Offline · ${ago}`;
-    }
-    case "loading":
-      return "Loading layout…";
-    case "unknown":
-      return "Unknown";
-  }
-}
-function formatPauseBanner(reason) {
-  if (reason === null) return "⏸ LINE PAUSED";
-  const trimmed = reason.trim();
-  return trimmed.length > 0 ? `⏸ LINE PAUSED · ${trimmed}` : "⏸ LINE PAUSED";
-}
-function formatPresenceNote(presence) {
-  switch (presence) {
-    case "board-and-blueprint":
-      return null;
-    case "board-only":
-      return {
-        title: "UNMATCHED BY BLUEPRINT",
-        detail: "This board status has no blueprint match. Its role is unknown, so discrepancy checks are skipped."
-      };
-    case "blueprint-only":
-      return {
-        title: "UNAVAILABLE ON BOARD",
-        detail: "This station is defined in the blueprint but has no matching column on the board."
-      };
-  }
-}
-var LETTER_OR_DIGIT = /^[\p{L}\p{N}]$/u;
-var BOLD_CLOSE_AFTER = /* @__PURE__ */ new Set([".", ",", ";", ":", "!", "?", ")", "]"]);
-function isWhitespaceChar(ch) {
-  return ch === " " || ch === "	" || ch === "\n" || ch === "\r";
-}
-function isLetterOrDigitAt(text, idx) {
-  const cp = text.codePointAt(idx);
-  return cp !== void 0 && LETTER_OR_DIGIT.test(String.fromCodePoint(cp));
-}
-function isValidBoldCloserFollow(ch) {
-  return ch === void 0 || isWhitespaceChar(ch) || BOLD_CLOSE_AFTER.has(ch);
-}
-function cleanPreviewBold(text) {
-  if (text.length < 5) return text;
-  const parts = [];
-  let plainStart = 0;
-  let i = 0;
-  while (i < text.length - 1) {
-    if (text[i] === "*" && text[i + 1] === "*") {
-      if (text[i + 2] === "*") {
-        while (i < text.length && text[i] === "*") {
-          i += 1;
-        }
-        continue;
-      }
-      const beforeOpen = i > 0 ? text[i - 1] : void 0;
-      if ((beforeOpen === void 0 || isWhitespaceChar(beforeOpen)) && isLetterOrDigitAt(text, i + 2)) {
-        const k = text.indexOf("*", i + 2);
-        if (k === -1) break;
-        if (text[k + 1] === "*" && text[k + 2] !== "*") {
-          const lastInner = text[k - 1];
-          const afterClose = text[k + 2];
-          if (lastInner !== void 0 && !isWhitespaceChar(lastInner) && lastInner !== "/" && lastInner !== "\\" && isValidBoldCloserFollow(afterClose)) {
-            if (i > plainStart) parts.push(text.slice(plainStart, i));
-            parts.push(text.slice(i + 2, k));
-            i = k + 2;
-            plainStart = i;
-            continue;
-          }
-          i = k;
-          continue;
-        }
-        let runEnd = k;
-        while (runEnd < text.length && text[runEnd] === "*") {
-          runEnd += 1;
-        }
-        i = runEnd;
-        continue;
-      }
-      i += 2;
-      continue;
-    }
-    i += 1;
-  }
-  if (plainStart === 0) return text;
-  if (plainStart < text.length) parts.push(text.slice(plainStart));
-  return parts.join("");
-}
-function messageLine(message, fallback) {
-  if (message === null) return fallback;
-  const trimmed = message.trim();
-  return trimmed.length > 0 ? trimmed : fallback;
-}
-function formatPathBasename(path) {
-  if (path === null || path === void 0) return null;
-  const trimmed = path.trim();
-  if (trimmed.length === 0) return null;
-  const segments = trimmed.split(/[\\/]+/).filter((part) => part.length > 0);
-  if (segments.length === 0) {
-    return trimmed[0] === "\\" ? "\\" : "/";
-  }
-  return segments[segments.length - 1] ?? null;
-}
-function pathCharBudget(availablePx, fontSizePx = 12) {
-  if (!(Number.isFinite(availablePx) && Number.isFinite(fontSizePx)) || fontSizePx <= 0) {
-    return 12;
-  }
-  const safeCharPx = fontSizePx * 0.7;
-  return Math.max(8, Math.floor(Math.max(0, availablePx) / safeCharPx));
-}
-function formatPathEnd(path, maxChars = 32) {
-  if (path === null || path === void 0) return null;
-  const trimmed = path.trim();
-  if (trimmed.length === 0) return null;
-  const limit = Math.max(4, Math.floor(maxChars));
-  if (trimmed.length <= limit) return trimmed;
-  const sep = trimmed.includes("\\") && !trimmed.includes("/") ? "\\" : "/";
-  const segments = trimmed.split(/[\\/]+/).filter((part) => part.length > 0);
-  if (segments.length === 0) {
-    return trimmed.slice(-limit);
-  }
-  const last = segments[segments.length - 1] ?? "";
-  const prefix = `…${sep}`;
-  if (prefix.length + last.length > limit) {
-    return `…${last.slice(-(limit - 1))}`;
-  }
-  const kept = [last];
-  let currentLen = prefix.length + last.length;
-  for (let i = segments.length - 2; i >= 0; i -= 1) {
-    const seg = segments[i];
-    if (seg === void 0) continue;
-    const nextLen = currentLen + 1 + seg.length;
-    if (nextLen > limit) break;
-    kept.unshift(seg);
-    currentLen = nextLen;
-  }
-  return `${prefix}${kept.join(sep)}`;
-}
-function formatRequestDirectory(path, maxChars = pathCharBudget(296, 11.5)) {
-  const base = formatPathBasename(path);
-  if (base === null) return null;
-  return formatPathEnd(base, maxChars);
-}
-var NO_MESSAGE_REPORTED = "No message reported";
-var NO_TASK_REPORTED = "No task reported";
-function isWaitingOnPerson(body) {
-  return body.status === "blocked";
-}
-function formatReportedRequest(request, fallback = NO_MESSAGE_REPORTED) {
-  if (request !== null) {
-    const trimmed = request.trim();
-    if (trimmed.length > 0) {
-      return { text: trimmed, known: true };
-    }
-  }
-  return { text: fallback, known: false };
 }
 function formatPlanetCardTask(body) {
   const req = formatReportedRequest(body.blockedRequest);
@@ -1456,35 +1266,6 @@ function formatAgentNowCell(body) {
     return { text: `Title: ${body.title}`, muted: true };
   }
   return { text: "No status reported", muted: true };
-}
-function formatEventDisplay(ev) {
-  return { title: ev.title, detail: ev.detail };
-}
-var EVENTS_COMPACT_BREAKPOINT_W = 900;
-function formatShortTerminalId(address) {
-  if (address === null || address === void 0) return null;
-  const trimmed = address.trim();
-  if (trimmed.length === 0) return null;
-  const slash = trimmed.lastIndexOf("/");
-  const tail = slash >= 0 ? trimmed.slice(slash + 1).trim() : trimmed;
-  return tail.length > 0 ? tail : trimmed;
-}
-function formatEventRowHeader(ev, bodyAddress, compact) {
-  const display = formatEventDisplay(ev);
-  let shortTerminalId = null;
-  if (compact) {
-    const trimmedAddr = bodyAddress?.trim() ?? "";
-    const shortId = formatShortTerminalId(trimmedAddr);
-    const titleLower = display.title.trim().toLowerCase();
-    if (shortId !== null && shortId.toLowerCase() !== titleLower && trimmedAddr.toLowerCase() !== titleLower) {
-      shortTerminalId = shortId;
-    }
-  }
-  return {
-    shortTerminalId,
-    title: display.title,
-    titleTooltip: display.title
-  };
 }
 
 // src/mods/spaces-plus/model/live.ts
@@ -8709,6 +8490,91 @@ import { div as div3, svg } from "gpui-kit";
 import { h_flex, v_flex } from "gpui-base";
 import { div } from "gpui-kit";
 
+// src/mods/spaces-plus/model/format/card.ts
+function formatCardNumber(num, itemType) {
+  if (num !== null) return `#${num}`;
+  if (itemType === "redacted") return "Not visible";
+  if (itemType === "draft") return "Draft";
+  return "Unnumbered";
+}
+function formatCardHeaderTitle(num, itemType) {
+  if (num !== null) {
+    return itemType === "pull-request" ? `PR #${num}` : `#${num}`;
+  }
+  if (itemType === "redacted") return "Not visible";
+  if (itemType === "draft") return "Draft";
+  return itemType === "pull-request" ? "PR" : "Unnumbered";
+}
+function shouldHideQueueCardPrefix(card) {
+  if (card.number !== null) return false;
+  const lower = card.title.trim().toLowerCase();
+  if (card.itemType === "redacted") {
+    return lower.startsWith("not visible");
+  }
+  if (card.itemType === "draft") {
+    return lower.startsWith("draft");
+  }
+  return false;
+}
+function formatCardRowTooltip(card, refLabel) {
+  const title = card.title.trim();
+  const ref = refLabel.trim();
+  if (title.length === 0) return ref;
+  if (ref.length === 0 || shouldHideQueueCardPrefix(card)) {
+    return title;
+  }
+  return `${ref} · ${title}`;
+}
+function formatCardFlagTag(flag) {
+  switch (flag) {
+    case "discrepancy":
+      return "discrepancy";
+    case "decision":
+      return "needs a decision";
+    case "dead-letter":
+      return "dead letter";
+    case null:
+      return null;
+  }
+}
+var CARD_AGENT_UNAVAILABLE_TOOLTIP = "Agent link unavailable in this version";
+function formatUnclassifiedTrayHeading(count) {
+  return `Unclassified · ${formatCountNoun(count, "card", "cards")} with no matching station`;
+}
+function formatCardRepository(card) {
+  if (card.repository !== null && card.repository.trim().length > 0) {
+    return card.repository;
+  }
+  if (card.itemType === "draft") {
+    return "No repository";
+  }
+  return "Not reported";
+}
+function summarizeCardExecutionFields(card) {
+  const seat = card.seatLabel !== null && card.seatLabel.trim().length > 0 ? card.seatLabel : null;
+  const worktree = card.worktreePath !== null && card.worktreePath.trim().length > 0 ? card.worktreePath : null;
+  const absent = [];
+  if (seat === null) absent.push("seat");
+  if (worktree === null) absent.push("worktree");
+  return {
+    seat,
+    worktree,
+    unavailableLine: formatUnavailableLine(absent)
+  };
+}
+function formatCardPullRequest(card) {
+  if (card.prNumber !== null) {
+    return { text: `#${card.prNumber}`, muted: false };
+  }
+  if (card.itemType === "issue") {
+    return { text: "None linked", muted: true };
+  }
+  if (card.itemType === "redacted") {
+    return { text: "Unknown", muted: true };
+  }
+  return { text: "Not applicable", muted: true };
+}
+
 // src/mods/spaces-plus/ui/meta.ts
 function planetDiameter(band) {
   switch (band) {
@@ -9026,6 +8892,37 @@ function renderAgentsTab(t, index, selection, nowMs, handlers, canvasWidth, canv
 import { h_flex as h_flex5, Scrollbar as Scrollbar2, v_flex as v_flex3, v_virtual_list as v_virtual_list2 } from "gpui-base";
 import { div as div4 } from "gpui-kit";
 
+// src/mods/spaces-plus/model/format/event.ts
+function formatEventDisplay(ev) {
+  return { title: ev.title, detail: ev.detail };
+}
+var EVENTS_COMPACT_BREAKPOINT_W = 900;
+function formatShortTerminalId(address) {
+  if (address === null || address === void 0) return null;
+  const trimmed = address.trim();
+  if (trimmed.length === 0) return null;
+  const slash = trimmed.lastIndexOf("/");
+  const tail = slash >= 0 ? trimmed.slice(slash + 1).trim() : trimmed;
+  return tail.length > 0 ? tail : trimmed;
+}
+function formatEventRowHeader(ev, bodyAddress, compact) {
+  const display = formatEventDisplay(ev);
+  let shortTerminalId = null;
+  if (compact) {
+    const trimmedAddr = bodyAddress?.trim() ?? "";
+    const shortId = formatShortTerminalId(trimmedAddr);
+    const titleLower = display.title.trim().toLowerCase();
+    if (shortId !== null && shortId.toLowerCase() !== titleLower && trimmedAddr.toLowerCase() !== titleLower) {
+      shortTerminalId = shortId;
+    }
+  }
+  return {
+    shortTerminalId,
+    title: display.title,
+    titleTooltip: display.title
+  };
+}
+
 // src/mods/spaces-plus/ui/parts/button.ts
 import { h_flex as h_flex4 } from "gpui-base";
 import { svg as svg2 } from "gpui-kit";
@@ -9159,6 +9056,71 @@ function renderEventsTab(t, index, selection, filterKind, presentation, nowMs, h
 // src/mods/spaces-plus/ui/factory/index.ts
 import { h_flex as h_flex10, v_flex as v_flex8 } from "gpui-base";
 import { div as div9 } from "gpui-kit";
+
+// src/mods/spaces-plus/model/format/station.ts
+function summarizeStationMetrics(metrics) {
+  const hasFlow = metrics.arrivals !== null && metrics.departures !== null;
+  const hasRetries = metrics.retries !== null;
+  const hasWaitShare = metrics.waitingShare !== null && metrics.waitingShare.trim().length > 0;
+  const absent = [];
+  if (!hasFlow) absent.push("flow");
+  if (!hasRetries) absent.push("retries");
+  if (!hasWaitShare) absent.push("wait share");
+  return {
+    hasFlow,
+    hasRetries,
+    hasWaitShare,
+    hasAny: hasFlow || hasRetries || hasWaitShare,
+    unavailableLine: formatUnavailableLine(absent)
+  };
+}
+function formatStationMetricCells(metrics) {
+  const summary = summarizeStationMetrics(metrics);
+  const cells = [];
+  if (summary.hasFlow) {
+    cells.push({
+      id: "flow",
+      label: "Arrivals / exits",
+      value: `${metrics.arrivals} / ${metrics.departures}`
+    });
+  }
+  if (summary.hasRetries) {
+    cells.push({
+      id: "retries",
+      label: "Retries",
+      value: String(metrics.retries)
+    });
+  }
+  if (summary.hasWaitShare) {
+    cells.push({
+      id: "wait-share",
+      label: "Wait share",
+      value: metrics.waitingShare ?? ""
+    });
+  }
+  return cells;
+}
+function formatPauseBanner(reason) {
+  if (reason === null) return "⏸ LINE PAUSED";
+  const trimmed = reason.trim();
+  return trimmed.length > 0 ? `⏸ LINE PAUSED · ${trimmed}` : "⏸ LINE PAUSED";
+}
+function formatPresenceNote(presence) {
+  switch (presence) {
+    case "board-and-blueprint":
+      return null;
+    case "board-only":
+      return {
+        title: "UNMATCHED BY BLUEPRINT",
+        detail: "This board status has no blueprint match. Its role is unknown, so discrepancy checks are skipped."
+      };
+    case "blueprint-only":
+      return {
+        title: "UNAVAILABLE ON BOARD",
+        detail: "This station is defined in the blueprint but has no matching column on the board."
+      };
+  }
+}
 
 // src/mods/spaces-plus/ui/factory/card.ts
 import { h_flex as h_flex6, v_flex as v_flex4 } from "gpui-base";
@@ -10139,6 +10101,60 @@ function renderExchangeInspector(props2, ex) {
 // src/mods/spaces-plus/ui/demo/workstation.ts
 import { h_flex as h_flex14, v_flex as v_flex12 } from "gpui-base";
 import { div as div13 } from "gpui-kit";
+
+// src/mods/spaces-plus/model/format/path.ts
+function formatPathBasename(path) {
+  if (path === null || path === void 0) return null;
+  const trimmed = path.trim();
+  if (trimmed.length === 0) return null;
+  const segments = trimmed.split(/[\\/]+/).filter((part) => part.length > 0);
+  if (segments.length === 0) {
+    return trimmed[0] === "\\" ? "\\" : "/";
+  }
+  return segments[segments.length - 1] ?? null;
+}
+function pathCharBudget(availablePx, fontSizePx = 12) {
+  if (!(Number.isFinite(availablePx) && Number.isFinite(fontSizePx)) || fontSizePx <= 0) {
+    return 12;
+  }
+  const safeCharPx = fontSizePx * 0.7;
+  return Math.max(8, Math.floor(Math.max(0, availablePx) / safeCharPx));
+}
+function formatPathEnd(path, maxChars = 32) {
+  if (path === null || path === void 0) return null;
+  const trimmed = path.trim();
+  if (trimmed.length === 0) return null;
+  const limit = Math.max(4, Math.floor(maxChars));
+  if (trimmed.length <= limit) return trimmed;
+  const sep = trimmed.includes("\\") && !trimmed.includes("/") ? "\\" : "/";
+  const segments = trimmed.split(/[\\/]+/).filter((part) => part.length > 0);
+  if (segments.length === 0) {
+    return trimmed.slice(-limit);
+  }
+  const last = segments[segments.length - 1] ?? "";
+  const prefix = `…${sep}`;
+  if (prefix.length + last.length > limit) {
+    return `…${last.slice(-(limit - 1))}`;
+  }
+  const kept = [last];
+  let currentLen = prefix.length + last.length;
+  for (let i = segments.length - 2; i >= 0; i -= 1) {
+    const seg = segments[i];
+    if (seg === void 0) continue;
+    const nextLen = currentLen + 1 + seg.length;
+    if (nextLen > limit) break;
+    kept.unshift(seg);
+    currentLen = nextLen;
+  }
+  return `${prefix}${kept.join(sep)}`;
+}
+function formatRequestDirectory(path, maxChars = pathCharBudget(296, 11.5)) {
+  const base = formatPathBasename(path);
+  if (base === null) return null;
+  return formatPathEnd(base, maxChars);
+}
+
+// src/mods/spaces-plus/ui/demo/workstation.ts
 function renderWorkstationInspector(props2, ws) {
   const { t, index, handlers } = props2;
   const associated = [];

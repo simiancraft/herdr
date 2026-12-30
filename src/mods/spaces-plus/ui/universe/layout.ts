@@ -1,7 +1,7 @@
 import { h_flex, v_flex } from 'gpui-base';
 import type { Context, NativeElement } from 'gpui-kit';
 import { div, svg } from 'gpui-kit';
-import { formatAttentionBadge } from '../../model/format.ts';
+import { formatAttentionBadge } from '../../model/format/fleet.ts';
 import type { SnapshotIndex } from '../../model/select.ts';
 import type {
   ScanMode,

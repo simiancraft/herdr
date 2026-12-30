@@ -1,15 +1,15 @@
 import { h_flex, v_flex } from 'gpui-base';
 import type { NativeElement } from 'gpui-kit';
 import { div } from 'gpui-kit';
+import { bodyLabel } from '../../model/format/agent.ts';
 import {
-  bodyLabel,
   formatConnection,
   formatMachineNeedsYouRow,
   formatMachineSummary,
   formatMachineWorkingValue,
   formatSystemActivityLine,
   formatUnavailableLine,
-} from '../../model/format.ts';
+} from '../../model/format/fleet.ts';
 import {
   isHostOffline,
   isSystemAttentionLastKnown,

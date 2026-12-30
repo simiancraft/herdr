@@ -2,11 +2,8 @@ import { h_flex } from 'gpui-base';
 import type { Context, NativeElement } from 'gpui-kit';
 import { div, image, svg } from 'gpui-kit';
 import { ART, planetArtPath, planetThumbPath, stableHash } from '../../model/assets.ts';
-import {
-  formatAttentionBadge,
-  formatCountNoun,
-  formatHelperSubtreeTooltip,
-} from '../../model/format.ts';
+import { formatHelperSubtreeTooltip } from '../../model/format/agent.ts';
+import { formatAttentionBadge, formatCountNoun } from '../../model/format/fleet.ts';
 import {
   HELPER_PILL_HEIGHT_PX,
   layoutPlanetMoons,

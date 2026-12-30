@@ -1,7 +1,7 @@
 import { h_flex } from 'gpui-base';
 import type { NativeElement } from 'gpui-kit';
 import { div } from 'gpui-kit';
-import { messageLine } from '../../model/format.ts';
+import { messageLine } from '../../model/format/request.ts';
 import type { UiTokens } from '../theme.ts';
 
 /** 1px horizontal hairline divider. */

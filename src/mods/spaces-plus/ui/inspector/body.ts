@@ -4,19 +4,15 @@ import { div, svg } from 'gpui-kit';
 import { ICONS } from '../../model/assets.ts';
 import {
   bodyLabel,
-  formatAgeAgo,
-  formatAgeLabel,
   formatBodyLocationRows,
-  formatCardNumber,
-  formatClock,
   formatModel,
-  formatPathEnd,
-  formatReportedRequest,
-  formatRequestDirectory,
   formatRoleHeading,
-  pathCharBudget,
   summarizeBodyMeasurements,
-} from '../../model/format.ts';
+} from '../../model/format/agent.ts';
+import { formatCardNumber } from '../../model/format/card.ts';
+import { formatPathEnd, formatRequestDirectory, pathCharBudget } from '../../model/format/path.ts';
+import { formatReportedRequest } from '../../model/format/request.ts';
+import { formatAgeAgo, formatAgeLabel, formatClock } from '../../model/format/time.ts';
 import { actionTooltip } from '../../model/mode.ts';
 import { hasWaitingInSubtree, isHostOffline, sampleBodiesWithCap } from '../../model/select.ts';
 import type { Body } from '../../model/types.ts';

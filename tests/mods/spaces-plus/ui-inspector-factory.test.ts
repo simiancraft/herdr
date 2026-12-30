@@ -18,7 +18,7 @@ import {
   STATION_UNAVAILABLE_LINE_H,
 } from '../../../src/mods/spaces-plus/model/factory/layout.ts';
 import type { FactoryLoadState } from '../../../src/mods/spaces-plus/model/factory/load.ts';
-import { OFFLINE_LAST_KNOWN_LABEL } from '../../../src/mods/spaces-plus/model/format.ts';
+import { OFFLINE_LAST_KNOWN_LABEL } from '../../../src/mods/spaces-plus/model/format/fleet.ts';
 import { buildLiveSnapshot } from '../../../src/mods/spaces-plus/model/live.ts';
 import {
   attentionAssistAction,

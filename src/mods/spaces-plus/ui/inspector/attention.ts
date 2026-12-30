@@ -2,14 +2,11 @@ import { h_flex, v_flex } from 'gpui-base';
 import type { NativeElement } from 'gpui-kit';
 import { div } from 'gpui-kit';
 import { ICONS } from '../../model/assets.ts';
-import {
-  bodyLabel,
-  describeBodyLocation,
-  formatAgeLabel,
-  formatReportedRequest,
-  formatRequestDirectory,
-  OFFLINE_LAST_KNOWN_LABEL,
-} from '../../model/format.ts';
+import { bodyLabel, describeBodyLocation } from '../../model/format/agent.ts';
+import { OFFLINE_LAST_KNOWN_LABEL } from '../../model/format/fleet.ts';
+import { formatRequestDirectory } from '../../model/format/path.ts';
+import { formatReportedRequest } from '../../model/format/request.ts';
+import { formatAgeLabel } from '../../model/format/time.ts';
 import { actionTooltip } from '../../model/mode.ts';
 import { MAX_ATTENTION_ITEMS } from '../../model/nav/state.ts';
 import { isAttentionItemHostOffline } from '../../model/select.ts';

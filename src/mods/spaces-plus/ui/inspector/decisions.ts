@@ -1,7 +1,7 @@
 import { h_flex, v_flex } from 'gpui-base';
 import type { NativeElement } from 'gpui-kit';
 import { div } from 'gpui-kit';
-import { formatAgeAgo } from '../../model/format.ts';
+import { formatAgeAgo } from '../../model/format/time.ts';
 import type { Factory, Station } from '../../model/types.ts';
 import type { InspectorProps } from './layout.ts';
 import { inspectorFrame } from './layout.ts';

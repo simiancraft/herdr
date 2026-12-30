@@ -1,13 +1,9 @@
 import { h_flex, v_flex } from 'gpui-base';
 import type { Context, NativeElement } from 'gpui-kit';
 import { div } from 'gpui-kit';
-import {
-  formatAgeAgo,
-  formatAgeLabel,
-  formatCardNumber,
-  formatPathEnd,
-  pathCharBudget,
-} from '../../model/format.ts';
+import { formatCardNumber } from '../../model/format/card.ts';
+import { formatPathEnd, pathCharBudget } from '../../model/format/path.ts';
+import { formatAgeAgo, formatAgeLabel } from '../../model/format/time.ts';
 import type { Body, ExchangeItem, SelectionTarget, WorkstationItem } from '../../model/types.ts';
 import { sectionEyebrow } from '../parts/chrome.ts';
 import type { UiTokens } from '../theme.ts';

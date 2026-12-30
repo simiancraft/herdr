@@ -1,7 +1,8 @@
 import { h_flex, v_flex } from 'gpui-base';
 import type { NativeElement } from 'gpui-kit';
 import { div } from 'gpui-kit';
-import { bodyLabel, formatPathEnd, pathCharBudget } from '../../model/format.ts';
+import { bodyLabel } from '../../model/format/agent.ts';
+import { formatPathEnd, pathCharBudget } from '../../model/format/path.ts';
 import { isHostOffline } from '../../model/select.ts';
 import type { Body, WorkstationItem } from '../../model/types.ts';
 import type { InspectorProps } from '../inspector/layout.ts';

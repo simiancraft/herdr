@@ -1,12 +1,8 @@
 import { h_flex, v_flex } from 'gpui-base';
 import type { NativeElement } from 'gpui-kit';
 import { div } from 'gpui-kit';
-import {
-  bodyLabel,
-  formatAgeLabel,
-  formatLocation,
-  formatSoftwareLine,
-} from '../../model/format.ts';
+import { bodyLabel, formatLocation, formatSoftwareLine } from '../../model/format/agent.ts';
+import { formatAgeLabel } from '../../model/format/time.ts';
 import {
   areAllHostsOffline,
   hasWaitingInSubtree,
