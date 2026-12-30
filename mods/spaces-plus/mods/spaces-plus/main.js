@@ -6278,7 +6278,47 @@ function shellModePresentation(mode) {
   return mode === "demo" ? DEMO_SHELL_PRESENTATION : LIVE_SHELL_PRESENTATION;
 }
 
-// src/mods/spaces-plus/model/nav.ts
+// src/mods/spaces-plus/model/nav/click.ts
+var SAME_POSITION_CLICK_RADIUS_PX = 8;
+function resolveRepeatClick(prev, kind, clickedId, clickCount, nowMs, windowMs, position = null) {
+  const withinWindow = prev !== null && prev.kind === kind && nowMs - prev.atMs >= 0 && nowMs - prev.atMs <= windowMs;
+  if (clickCount >= 2) {
+    return {
+      targetId: withinWindow ? prev.id : clickedId,
+      shouldZoom: true,
+      nextState: null
+    };
+  }
+  if (withinWindow && prev.id === clickedId) {
+    return {
+      targetId: prev.id,
+      shouldZoom: true,
+      nextState: null
+    };
+  }
+  return {
+    targetId: clickedId,
+    shouldZoom: false,
+    nextState: { kind, id: clickedId, atMs: nowMs, position }
+  };
+}
+function matchSamePositionDoubleClick(prev, position, nowMs, windowMs, radiusPx = SAME_POSITION_CLICK_RADIUS_PX) {
+  if (prev === null || prev.position === null) {
+    return null;
+  }
+  const elapsed = nowMs - prev.atMs;
+  if (elapsed < 0 || elapsed > windowMs) {
+    return null;
+  }
+  const dx = position.x - prev.position.x;
+  const dy = position.y - prev.position.y;
+  if (dx * dx + dy * dy > radiusPx * radiusPx) {
+    return null;
+  }
+  return { kind: prev.kind, targetId: prev.id };
+}
+
+// src/mods/spaces-plus/model/nav/state.ts
 var MAX_HISTORY_ENTRIES = 40;
 var EMPTY_PHASE_SET = /* @__PURE__ */ new Set();
 function cloneCollapsedPhases(byFactory) {
@@ -6520,44 +6560,8 @@ function resolveEscape(state) {
     shouldCloseOverlay: true
   };
 }
-var SAME_POSITION_CLICK_RADIUS_PX = 8;
-function resolveRepeatClick(prev, kind, clickedId, clickCount, nowMs, windowMs, position = null) {
-  const withinWindow = prev !== null && prev.kind === kind && nowMs - prev.atMs >= 0 && nowMs - prev.atMs <= windowMs;
-  if (clickCount >= 2) {
-    return {
-      targetId: withinWindow ? prev.id : clickedId,
-      shouldZoom: true,
-      nextState: null
-    };
-  }
-  if (withinWindow && prev.id === clickedId) {
-    return {
-      targetId: prev.id,
-      shouldZoom: true,
-      nextState: null
-    };
-  }
-  return {
-    targetId: clickedId,
-    shouldZoom: false,
-    nextState: { kind, id: clickedId, atMs: nowMs, position }
-  };
-}
-function matchSamePositionDoubleClick(prev, position, nowMs, windowMs, radiusPx = SAME_POSITION_CLICK_RADIUS_PX) {
-  if (prev === null || prev.position === null) {
-    return null;
-  }
-  const elapsed = nowMs - prev.atMs;
-  if (elapsed < 0 || elapsed > windowMs) {
-    return null;
-  }
-  const dx = position.x - prev.position.x;
-  const dy = position.y - prev.position.y;
-  if (dx * dx + dy * dy > radiusPx * radiusPx) {
-    return null;
-  }
-  return { kind: prev.kind, targetId: prev.id };
-}
+
+// src/mods/spaces-plus/model/nav/reduce.ts
 function navigate(state, action, snapshot, index) {
   const next = reduceNav(state, action, snapshot, index);
   if (next === state || action.type === "back") return next;
