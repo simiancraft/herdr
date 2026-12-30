@@ -48,6 +48,7 @@ interface PhaseBlockProps {
   stations: readonly Station[];
   box: DiagramBox;
   collapsed: boolean;
+  focusedPhase: boolean;
   selection: SelectionTarget;
   family: FamilySummary | null;
   familyCardIds: ReadonlySet<string> | null;
@@ -64,6 +65,7 @@ export function renderPhaseBlock(props: PhaseBlockProps): NativeElement {
     stations,
     box,
     collapsed,
+    focusedPhase,
     selection,
     family,
     familyCardIds,
@@ -110,21 +112,22 @@ export function renderPhaseBlock(props: PhaseBlockProps): NativeElement {
   const decisionOrWait = isDecisionOrWaitPhase(phase.id);
   const hasFamilyInPhase = family !== null && (phaseFamilyTotal > 0 || phaseHasParent);
 
-  const phaseBorderColor: Color = selectedInPhase
-    ? t.cyan
-    : hasFamilyInPhase
-      ? t.familyHighlight
-      : allUnavailable
-        ? t.hairline
-        : deadLetter
-          ? t.discrepancy
-          : decisionOrWait
-            ? t.decision
-            : t.borderStrong;
+  const phaseBorderColor: Color =
+    selectedInPhase || focusedPhase
+      ? t.cyan
+      : hasFamilyInPhase
+        ? t.familyHighlight
+        : allUnavailable
+          ? t.hairline
+          : deadLetter
+            ? t.discrepancy
+            : decisionOrWait
+              ? t.decision
+              : t.borderStrong;
 
   const headerTitleColor: Color = allUnavailable
     ? t.textDim
-    : selectedInPhase
+    : selectedInPhase || focusedPhase
       ? t.cyan
       : deadLetter
         ? t.discrepancy
@@ -223,6 +226,33 @@ export function renderPhaseBlock(props: PhaseBlockProps): NativeElement {
                   .font_semibold()
                   .text_color(t.familyHighlight)
                   .child(familyBadgeText ?? ''),
+              ),
+            )
+            .when(!allUnavailable, (el) =>
+              el.child(
+                div()
+                  .id(`phase-focus-${phase.id}`)
+                  .px(5)
+                  .py(1)
+                  .bg(focusedPhase ? t.cyanFill : t.panelBg)
+                  .border(1)
+                  .border_color(focusedPhase ? t.cyan : t.hairline)
+                  .text_size(10)
+                  .font_medium()
+                  .text_color(focusedPhase ? t.cyan : t.textDim)
+                  .cursor_pointer()
+                  .tooltip(
+                    focusedPhase
+                      ? 'Clear phase route focus (Esc)'
+                      : `Show all outgoing routes from ${phase.label}`,
+                  )
+                  .hover((s) => s.border_color(t.cyan).text_color(t.cyan).bg(t.cyanFill))
+                  .on_mouse_down('left', (_e, cx) => cx.stop_propagation())
+                  .on_click((_e, cx) => {
+                    cx.stop_propagation();
+                    handlers.onFocusPhase(phase.id, cx);
+                  })
+                  .child('Exits'),
               ),
             )
             .child(

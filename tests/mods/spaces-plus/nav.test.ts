@@ -1007,4 +1007,55 @@ describe('resolveEscape, attention, replay, and toggle-demo', () => {
     const back = navigate(state, { type: 'back' }, snapshot, index);
     expect(back.narrowFactoryBranch).toBe('decisions');
   });
+
+  test('focus-phase toggles phase route focus, clears on Escape and station select, and restores on back', () => {
+    const { snapshot, index } = makeFixture();
+    let state = createInitialNavState({ demo: true, initialTab: 'factories', initialScale: null });
+    expect(state.focusedPhaseId).toBeNull();
+
+    // Focus a phase
+    state = navigate(
+      state,
+      { type: 'focus-phase', factoryId: 'fac-1', phaseId: 'phase-intake' },
+      snapshot,
+      index,
+    );
+    expect(state.focusedPhaseId).toBe('phase-intake');
+
+    // Escape clears phase focus without closing the overlay
+    const esc = resolveEscape(state);
+    expect(esc.shouldCloseOverlay).toBe(false);
+    expect(esc.nextState.focusedPhaseId).toBeNull();
+
+    // Focusing again, then selecting a station clears focusedPhaseId; Back restores it
+    state = navigate(
+      state,
+      { type: 'focus-phase', factoryId: 'fac-1', phaseId: 'phase-carving' },
+      snapshot,
+      index,
+    );
+    expect(state.focusedPhaseId).toBe('phase-carving');
+
+    // Back restores the previous focused phase ('phase-intake')
+    const backToPrev = navigate(state, { type: 'back' }, snapshot, index);
+    expect(backToPrev.focusedPhaseId).toBe('phase-intake');
+
+    // Selecting a station clears focusedPhaseId
+    const withStation = navigate(
+      state,
+      { type: 'select-station', factoryId: 'fac-1', stationId: 'st-inbox' },
+      snapshot,
+      index,
+    );
+    expect(withStation.focusedPhaseId).toBeNull();
+
+    // Toggling the same focused phase clears it
+    const toggledOff = navigate(
+      state,
+      { type: 'focus-phase', factoryId: 'fac-1', phaseId: 'phase-carving' },
+      snapshot,
+      index,
+    );
+    expect(toggledOff.focusedPhaseId).toBeNull();
+  });
 });

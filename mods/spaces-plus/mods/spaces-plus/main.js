@@ -3173,6 +3173,16 @@ function estimatePhaseBlockHeight(stations, cardsByStation, opts) {
   }
   return headerPlusBorder + PHASE_BODY_PAD_Y + fullStations.length * STATION_ROW_H + (emptyStations.length > 0 ? EMPTY_STRIP_H : 0);
 }
+function resolveStationExitTarget(exit, stationById) {
+  const target = stationById.get(exit.toStationId);
+  if (target === void 0) {
+    return { kind: "routing-step", targetId: exit.toStationId };
+  }
+  if (target.presence === "blueprint-only") {
+    return { kind: "unavailable", station: target };
+  }
+  return { kind: "station", station: target };
+}
 
 // src/mods/spaces-plus/model/mode.ts
 var LIVE_SCAN_IDS = /* @__PURE__ */ new Set(["activity", "attention"]);
@@ -3222,7 +3232,7 @@ function externalUrlAction(url, mode, isReplay) {
   if (isReplay) {
     return {
       available: true,
-      tooltip: `Opens current GitHub page (${url}); board may have moved on since this event`
+      tooltip: "Opens the current GitHub page. The card may have changed since this event."
     };
   }
   return { available: true, tooltip: url };
@@ -3278,6 +3288,7 @@ function makeHistoryEntry(state, laneScrollAnchorOverride) {
     laneFilter: state.laneFilter,
     laneScrollAnchorId: laneScrollAnchorOverride !== void 0 ? laneScrollAnchorOverride : state.laneScrollAnchorId,
     narrowFactoryBranch: state.narrowFactoryBranch,
+    focusedPhaseId: state.focusedPhaseId,
     eventFilter: state.eventFilter,
     collapsedPhasesByFactory: cloneCollapsedPhases(state.collapsedPhasesByFactory)
   };
@@ -3341,6 +3352,7 @@ function createInitialNavState(opts) {
     laneFilter: "",
     laneScrollAnchorId: null,
     narrowFactoryBranch: "delivery",
+    focusedPhaseId: null,
     eventFilter: "all",
     replayEventId: null,
     reducedMotion: false,
@@ -3475,6 +3487,12 @@ function resolveEscape(state) {
       shouldCloseOverlay: false
     };
   }
+  if (state.focusedPhaseId !== null) {
+    return {
+      nextState: { ...state, focusedPhaseId: null },
+      shouldCloseOverlay: false
+    };
+  }
   return {
     nextState: state,
     shouldCloseOverlay: true
@@ -3490,6 +3508,7 @@ function navigate(state, action, snapshot, index) {
         ...state,
         camera: defaultCameraForTab(action.tab),
         selection: { kind: "none" },
+        focusedPhaseId: null,
         expandedLists: [],
         history: pushHistory(state)
       };
@@ -3517,6 +3536,7 @@ function navigate(state, action, snapshot, index) {
         laneFilter: prev.laneFilter,
         laneScrollAnchorId: prev.laneScrollAnchorId,
         narrowFactoryBranch: prev.narrowFactoryBranch,
+        focusedPhaseId: prev.focusedPhaseId,
         eventFilter: prev.eventFilter,
         collapsedPhasesByFactory: cloneCollapsedPhases(prev.collapsedPhasesByFactory),
         expandedLists: [],
@@ -3666,6 +3686,7 @@ function navigate(state, action, snapshot, index) {
         ...state,
         camera: { tab: "factories", factoryId: action.factoryId },
         selection: { kind: "none" },
+        focusedPhaseId: sameFactory ? state.focusedPhaseId : null,
         laneScrollAnchorId: sameFactory ? state.laneScrollAnchorId : null
       };
     }
@@ -3677,6 +3698,7 @@ function navigate(state, action, snapshot, index) {
         ...state,
         camera,
         narrowFactoryBranch: targetStation?.column ?? state.narrowFactoryBranch,
+        focusedPhaseId: null,
         selection: { kind: "station", factoryId: action.factoryId, stationId: action.stationId },
         laneScrollAnchorId: sameStation ? state.laneScrollAnchorId : null
       };
@@ -3688,6 +3710,7 @@ function navigate(state, action, snapshot, index) {
         ...state,
         camera,
         narrowFactoryBranch: targetStation?.column ?? state.narrowFactoryBranch,
+        focusedPhaseId: null,
         selection: { kind: "station", factoryId: action.factoryId, stationId: action.stationId },
         laneScrollAnchorId: action.anchorCardId
       };
@@ -3698,6 +3721,7 @@ function navigate(state, action, snapshot, index) {
       return {
         ...state,
         camera,
+        focusedPhaseId: null,
         selection: { kind: "unclassified", factoryId: action.factoryId },
         laneScrollAnchorId: sameUnclassified ? state.laneScrollAnchorId : null
       };
@@ -3707,6 +3731,7 @@ function navigate(state, action, snapshot, index) {
       return {
         ...state,
         camera,
+        focusedPhaseId: null,
         selection: {
           kind: "card",
           factoryId: action.factoryId,
@@ -3752,6 +3777,17 @@ function navigate(state, action, snapshot, index) {
           ...state.collapsedPhasesByFactory,
           [action.factoryId]: nextPhases
         }
+      };
+    }
+    case "focus-phase": {
+      const nextPhaseId = state.focusedPhaseId === action.phaseId ? null : action.phaseId;
+      const camera = state.camera.tab === "factories" ? { tab: "factories", factoryId: action.factoryId } : state.camera;
+      return {
+        ...state,
+        camera,
+        focusedPhaseId: nextPhaseId,
+        selection: { kind: "none" },
+        history: pushHistory(state)
       };
     }
     case "select-factory-branch": {
@@ -3802,6 +3838,7 @@ function navigate(state, action, snapshot, index) {
         ...state,
         camera: { tab: "factories", factoryId: fac.id },
         narrowFactoryBranch: decisionStation?.column ?? "decisions",
+        focusedPhaseId: null,
         selection: decisionStationId !== null ? { kind: "station", factoryId: fac.id, stationId: decisionStationId } : { kind: "none" },
         laneScrollAnchorId: null,
         expandedLists: [],
@@ -3843,6 +3880,7 @@ function navigate(state, action, snapshot, index) {
         laneFilter: "",
         laneScrollAnchorId: null,
         narrowFactoryBranch: "delivery",
+        focusedPhaseId: null,
         eventFilter: "all",
         replayEventId: null,
         expandedLists: [],
@@ -4612,7 +4650,7 @@ function factoryWorkspaceLayout(zones) {
 }
 function factoryStateCardLayout(t, content) {
   return v_flex5().size_full().items_center().justify_center().p(24).child(
-    h_flex7().w(460).bg(t.panelDenseBg).border(1).border_color(t.hairline).p(20).child(div6().w_full().child(content))
+    h_flex7().w_full().max_w(460).bg(t.panelDenseBg).border(1).border_color(t.hairline).p(20).child(div6().w_full().min_w(0).child(content))
   );
 }
 
@@ -4647,6 +4685,7 @@ function renderPhaseBlock(props2) {
     stations,
     box,
     collapsed,
+    focusedPhase,
     selection,
     family,
     familyCardIds,
@@ -4685,8 +4724,8 @@ function renderPhaseBlock(props2) {
   const deadLetter = isDeadLetterPhase(phase.id);
   const decisionOrWait = isDecisionOrWaitPhase(phase.id);
   const hasFamilyInPhase = family !== null && (phaseFamilyTotal > 0 || phaseHasParent);
-  const phaseBorderColor = selectedInPhase ? t.cyan : hasFamilyInPhase ? t.familyHighlight : allUnavailable ? t.hairline : deadLetter ? t.discrepancy : decisionOrWait ? t.decision : t.borderStrong;
-  const headerTitleColor = allUnavailable ? t.textDim : selectedInPhase ? t.cyan : deadLetter ? t.discrepancy : decisionOrWait ? t.decision : t.textMuted;
+  const phaseBorderColor = selectedInPhase || focusedPhase ? t.cyan : hasFamilyInPhase ? t.familyHighlight : allUnavailable ? t.hairline : deadLetter ? t.discrepancy : decisionOrWait ? t.decision : t.borderStrong;
+  const headerTitleColor = allUnavailable ? t.textDim : selectedInPhase || focusedPhase ? t.cyan : deadLetter ? t.discrepancy : decisionOrWait ? t.decision : t.textMuted;
   const phaseTotalColor = phaseTotal === 0 ? t.textDim : deadLetter ? t.discrepancy : decisionOrWait ? t.decision : t.text;
   const familyBadgeText = hasFamilyInPhase ? phaseHasParent && phaseFamilyTotal > 0 ? `⑂ parent + ${phaseFamilyTotal}` : phaseHasParent ? "⑂ parent" : `⑂ ${phaseFamilyTotal}` : null;
   const showBody = !(collapsed || allUnavailable) && stations.length > 0;
@@ -4713,6 +4752,16 @@ function renderPhaseBlock(props2) {
         familyBadgeText !== null,
         (el) => el.child(
           div7().px(5).py(1).bg(t.familyFill).border(1).border_color(t.familyHighlight).text_size(10.5).font_semibold().text_color(t.familyHighlight).child(familyBadgeText ?? "")
+        )
+      ).when(
+        !allUnavailable,
+        (el) => el.child(
+          div7().id(`phase-focus-${phase.id}`).px(5).py(1).bg(focusedPhase ? t.cyanFill : t.panelBg).border(1).border_color(focusedPhase ? t.cyan : t.hairline).text_size(10).font_medium().text_color(focusedPhase ? t.cyan : t.textDim).cursor_pointer().tooltip(
+            focusedPhase ? "Clear phase route focus (Esc)" : `Show all outgoing routes from ${phase.label}`
+          ).hover((s) => s.border_color(t.cyan).text_color(t.cyan).bg(t.cyanFill)).on_mouse_down("left", (_e, cx) => cx.stop_propagation()).on_click((_e, cx) => {
+            cx.stop_propagation();
+            handlers.onFocusPhase(phase.id, cx);
+          }).child("Exits")
         )
       ).child(
         allUnavailable ? div7().text_size(11.5).text_color(t.textDim).child("Unavailable") : div7().text_size(13).font_semibold().text_color(phaseTotalColor).child(String(phaseTotal))
@@ -4808,7 +4857,7 @@ function renderFactoryCanvas(props2) {
         renderStateMessage(
           t,
           "No factory board configured",
-          "Configure a GitHub Projects v2 board URL and machine in Milestone 2 live board wiring to load live production flow."
+          "No factory board is set for this workspace."
         )
       );
     case "loading": {
@@ -4837,10 +4886,10 @@ function renderFactoryCanvas(props2) {
       );
     case "stale": {
       const snapshotAge = formatAgeAgo(loadState.current.fetchedAtMs, nowMs) ?? "Unknown";
-      const staleBanner = h_flex9().w_full().flex_wrap().px(12).py(6).gap(8).bg(t.errorFill).border(1).border_color(t.error).items_center().justify_between().child(
-        div8().text_size(12).font_medium().text_color(t.error).child(`Refresh failed: ${loadState.failure}`)
+      const staleBanner = v_flex7().w_full().min_w(0).px(12).py(8).gap(4).bg(t.errorFill).border(1).border_color(t.error).child(
+        div8().w_full().min_w(0).whitespace_normal().text_size(12).font_medium().text_color(t.error).tooltip(loadState.failure).child(`Refresh failed: ${loadState.failure}`)
       ).child(
-        div8().text_size(11.5).text_color(t.textMuted).child(`Showing last complete snapshot (${snapshotAge})`)
+        div8().w_full().min_w(0).whitespace_normal().text_size(11.5).text_color(t.textMuted).child(`Showing last complete snapshot (${snapshotAge})`)
       );
       return renderReadyFactory(
         props2,
@@ -4877,6 +4926,7 @@ function renderReadyFactory(props2, factory, fetchedAtMs, statusBannerZone) {
     index,
     selection,
     collapsedPhases,
+    focusedPhaseId,
     narrowBranch,
     familyEpicNumber,
     canvasWidth,
@@ -4907,9 +4957,10 @@ function renderReadyFactory(props2, factory, fetchedAtMs, statusBannerZone) {
   const unclassifiedCards = fIdx?.unclassifiedCards ?? [];
   const focusStationId = selection.kind === "station" ? selection.stationId : selection.kind === "card" ? selection.fromStationId : null;
   const focusStation = focusStationId !== null ? stationById.get(focusStationId) ?? null : null;
+  const activeFocusedPhase = focusStationId === null && focusedPhaseId !== null ? phaseById.get(focusedPhaseId) ?? null : null;
   const edges = selectDiagramEdges(
     factory,
-    focusStationId !== null ? { focusStationId } : void 0
+    focusStationId !== null ? { focusStationId } : activeFocusedPhase !== null ? { focusPhaseId: activeFocusedPhase.id } : void 0
   );
   const edgeByKey = new Map(edges.map((e) => [`${e.from}->${e.to}`, e]));
   const blocks = phases.map((phase) => {
@@ -4950,7 +5001,7 @@ function renderReadyFactory(props2, factory, fetchedAtMs, statusBannerZone) {
     ).when(
       totals.unclassifiedCount > 0,
       (el) => el.child(
-        div8().id("top-unclassified-jump").text_size(12).font_medium().text_color(t.decision).cursor_pointer().hover((s) => s.text_color(t.text)).on_click((_e, cx) => {
+        div8().id("top-unclassified-jump").text_size(12).font_medium().text_color(t.discrepancy).cursor_pointer().hover((s) => s.text_color(t.text)).on_click((_e, cx) => {
           cx.stop_propagation();
           handlers.onSelectUnclassified(factory.id, cx);
         }).child(`${totals.unclassifiedCount} unclassified`)
@@ -4959,8 +5010,8 @@ function renderReadyFactory(props2, factory, fetchedAtMs, statusBannerZone) {
       div8().text_size(11.5).text_color(t.textDim).child(`Board updated ${boardUpdatedAge}`)
     )
   ).child(
-    div8().text_size(11.5).text_color(focusStation !== null ? t.cyanMuted : t.textDim).child(
-      focusStation !== null ? `Exits from ${focusStation.code} · ${focusStation.label}` : "Selected routes · Inspect a station for all exits"
+    div8().text_size(11.5).text_color(focusStation !== null || activeFocusedPhase !== null ? t.cyanMuted : t.textDim).child(
+      focusStation !== null ? `Exits from ${focusStation.code} · ${focusStation.label}` : activeFocusedPhase !== null ? `Exits from ${activeFocusedPhase.label} phase` : "Selected routes · Inspect a station for all exits"
     )
   );
   const familyBannerZone = family !== null ? h_flex9().w_full().px(12).py(7).bg(t.familyFill).border(1).border_color(t.familyHighlight).items_center().justify_between().gap(10).child(
@@ -5019,7 +5070,7 @@ function renderReadyFactory(props2, factory, fetchedAtMs, statusBannerZone) {
     diagram.routes,
     edgeByKey,
     phaseById,
-    focusStationId !== null
+    focusStationId !== null || activeFocusedPhase !== null
   );
   const visiblePhaseBlocks = [];
   for (const phase of phases) {
@@ -5035,6 +5086,7 @@ function renderReadyFactory(props2, factory, fetchedAtMs, statusBannerZone) {
         stations,
         box,
         collapsed: collapsedPhases.has(phase.id),
+        focusedPhase: activeFocusedPhase?.id === phase.id,
         selection,
         family,
         familyCardIds,
@@ -5778,11 +5830,27 @@ function renderStationInspector(props2, factory, factoryIndex, station, allLaneC
       summaryParts.push(
         hairlineH(t),
         v_flex17().gap(4).child(sectionEyebrow(t, `Legal exits (${station.exits.length})`)).children(
-          station.exits.map(
-            (ex) => h_flex18().py(2).justify_between().gap(8).text_size(11.5).child(div18().flex_none().text_color(t.text).child(`-> ${ex.label}`)).child(
+          station.exits.map((ex, idx) => {
+            const target = resolveStationExitTarget(ex, factoryIndex.stationById);
+            if (target.kind === "station") {
+              return h_flex18().id(`exit-link-${station.id}-${idx}`).py(2).px(4).justify_between().gap(8).text_size(11.5).cursor_pointer().hover((s) => s.bg(t.hoverBg)).on_click((_e, cx) => {
+                cx.stop_propagation();
+                handlers.onSelectStation(factory.id, target.station.id, cx);
+              }).child(div18().flex_none().text_color(t.link).child(`-> ${ex.label}`)).child(
+                div18().min_w(0).text_color(t.textDim).truncate().tooltip(ex.condition).child(ex.condition)
+              );
+            }
+            if (target.kind === "unavailable") {
+              return h_flex18().py(2).px(4).justify_between().gap(8).text_size(11.5).child(
+                h_flex18().flex_none().items_center().gap(5).child(div18().text_color(t.textDim).child(`-> ${ex.label}`)).child(div18().text_size(10).text_color(t.textDim).child("(Unavailable)"))
+              ).child(
+                div18().min_w(0).text_color(t.textDim).truncate().tooltip(ex.condition).child(ex.condition)
+              );
+            }
+            return h_flex18().py(2).px(4).justify_between().gap(8).text_size(11.5).child(div18().flex_none().text_color(t.textMuted).child(`-> ${ex.label}`)).child(
               div18().min_w(0).text_color(t.textDim).truncate().tooltip(ex.condition).child(ex.condition)
-            )
-          )
+            );
+          })
         )
       );
     }
@@ -7022,6 +7090,12 @@ var SpacesPlus = class extends View {
       if (fac === null) return;
       this.dispatch({ type: "toggle-phase", factoryId: fac.id, phaseId }, cx);
     },
+    onFocusPhase: (phaseId, cx) => {
+      const { snapshot, index } = this.currentData();
+      const fac = activeFactory(snapshot, index, cameraFields(this.nav.camera).factoryId);
+      if (fac === null) return;
+      this.dispatch({ type: "focus-phase", factoryId: fac.id, phaseId }, cx);
+    },
     onSelectBranch: (branch, cx) => this.dispatch({ type: "select-factory-branch", branch }, cx),
     onClearFamily: (cx) => this.dispatch({ type: "clear-family" }, cx)
   };
@@ -7327,6 +7401,7 @@ var SpacesPlus = class extends View {
       index,
       selection: this.nav.selection,
       collapsedPhases,
+      focusedPhaseId: this.nav.focusedPhaseId,
       narrowBranch: this.nav.narrowFactoryBranch,
       familyEpicNumber: this.nav.familyEpicNumber,
       canvasWidth,

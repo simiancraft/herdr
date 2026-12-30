@@ -40,7 +40,7 @@ export function renderFactoryCanvas(props: FactoryViewProps): NativeElement {
         renderStateMessage(
           t,
           'No factory board configured',
-          'Configure a GitHub Projects v2 board URL and machine in Milestone 2 live board wiring to load live production flow.',
+          'No factory board is set for this workspace.',
         ),
       );
 
@@ -81,26 +81,31 @@ export function renderFactoryCanvas(props: FactoryViewProps): NativeElement {
 
     case 'stale': {
       const snapshotAge = formatAgeAgo(loadState.current.fetchedAtMs, nowMs) ?? 'Unknown';
-      const staleBanner = h_flex()
+      const staleBanner = v_flex()
         .w_full()
-        .flex_wrap()
+        .min_w(0)
         .px(12)
-        .py(6)
-        .gap(8)
+        .py(8)
+        .gap(4)
         .bg(t.errorFill)
         .border(1)
         .border_color(t.error)
-        .items_center()
-        .justify_between()
         .child(
           div()
+            .w_full()
+            .min_w(0)
+            .whitespace_normal()
             .text_size(12)
             .font_medium()
             .text_color(t.error)
+            .tooltip(loadState.failure)
             .child(`Refresh failed: ${loadState.failure}`),
         )
         .child(
           div()
+            .w_full()
+            .min_w(0)
+            .whitespace_normal()
             .text_size(11.5)
             .text_color(t.textMuted)
             .child(`Showing last complete snapshot (${snapshotAge})`),
@@ -161,6 +166,7 @@ function renderReadyFactory(
     index,
     selection,
     collapsedPhases,
+    focusedPhaseId,
     narrowBranch,
     familyEpicNumber,
     canvasWidth,
@@ -207,10 +213,18 @@ function renderReadyFactory(
         ? selection.fromStationId
         : null;
   const focusStation = focusStationId !== null ? (stationById.get(focusStationId) ?? null) : null;
+  const activeFocusedPhase =
+    focusStationId === null && focusedPhaseId !== null
+      ? (phaseById.get(focusedPhaseId) ?? null)
+      : null;
 
   const edges = selectDiagramEdges(
     factory,
-    focusStationId !== null ? { focusStationId } : undefined,
+    focusStationId !== null
+      ? { focusStationId }
+      : activeFocusedPhase !== null
+        ? { focusPhaseId: activeFocusedPhase.id }
+        : undefined,
   );
   const edgeByKey = new Map<string, DiagramEdge>(edges.map((e) => [`${e.from}->${e.to}`, e]));
 
@@ -301,7 +315,7 @@ function renderReadyFactory(
               .id('top-unclassified-jump')
               .text_size(12)
               .font_medium()
-              .text_color(t.decision)
+              .text_color(t.discrepancy)
               .cursor_pointer()
               .hover((s) => s.text_color(t.text))
               .on_click((_e, cx) => {
@@ -319,11 +333,13 @@ function renderReadyFactory(
     .child(
       div()
         .text_size(11.5)
-        .text_color(focusStation !== null ? t.cyanMuted : t.textDim)
+        .text_color(focusStation !== null || activeFocusedPhase !== null ? t.cyanMuted : t.textDim)
         .child(
           focusStation !== null
             ? `Exits from ${focusStation.code} · ${focusStation.label}`
-            : 'Selected routes · Inspect a station for all exits',
+            : activeFocusedPhase !== null
+              ? `Exits from ${activeFocusedPhase.label} phase`
+              : 'Selected routes · Inspect a station for all exits',
         ),
     );
 
@@ -425,7 +441,7 @@ function renderReadyFactory(
     diagram.routes,
     edgeByKey,
     phaseById,
-    focusStationId !== null,
+    focusStationId !== null || activeFocusedPhase !== null,
   );
 
   const visiblePhaseBlocks: NativeElement[] = [];
@@ -442,6 +458,7 @@ function renderReadyFactory(
         stations,
         box,
         collapsed: collapsedPhases.has(phase.id),
+        focusedPhase: activeFocusedPhase?.id === phase.id,
         selection,
         family,
         familyCardIds,
