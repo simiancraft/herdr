@@ -3,7 +3,7 @@ import type { Context, NativeElement } from 'gpui-kit';
 import { div, image, svg } from 'gpui-kit';
 import { ART, planetThumbPath } from '../../model/assets.ts';
 import { formatConnection } from '../../model/format.ts';
-import { sampleBodiesWithCap } from '../../model/select.ts';
+import { sampleBodiesWithCap, sampleWithPriority } from '../../model/select.ts';
 import type { Machine, System } from '../../model/types.ts';
 import { metricPill } from '../parts/badge.ts';
 import type { UiTokens } from '../theme.ts';
@@ -35,15 +35,14 @@ function renderMachineCard(
   const connected = machine.connection === 'connected';
   const zoom = (cx: Context) => handlers.onZoomMachine(machine.id, cx);
   const caption = formatConnection(machine.connection, machine.lastSeenMs, nowMs);
-  const highlighted = [...systems].sort(
-    (a, b) =>
-      b.attentionCount - a.attentionCount ||
-      Number(b.active) - Number(a.active) ||
-      b.workingCount - a.workingCount,
-  );
+  const previewSystems = sampleWithPriority(
+    systems,
+    3,
+    (sys) => sys.attentionCount > 0 || sys.active,
+  ).shown.slice(0, 3);
   const columns = Math.min(4, Math.max(1, props.snapshot.machines.length));
   const available = Math.floor(((props.canvasWidth ?? 1280) - 42) / columns) - 54;
-  const side = available >= 213 ? Math.min(350, available) : 240;
+  const side = available >= 176 ? Math.min(350, available) : 240;
   return v_flex()
     .id(`machine-card-${machine.id}`)
     .w(side + 38)
@@ -58,8 +57,7 @@ function renderMachineCard(
     .cursor_pointer()
     .hover((s) => s.border_color(t.borderStrong).bg(t.scrimHover))
     .on_click((event, cx) => {
-      if (connected && event.click_count >= 2) zoom(cx);
-      else handlers.onSelectMachine(machine.id, cx);
+      handlers.onClickMachine(machine.id, event.click_count, cx);
     })
     .child(div().max_w(side).truncate().text_size(21).text_color(t.text).child(machine.displayName))
     .child(
@@ -96,9 +94,10 @@ function renderMachineCard(
     .child(
       h_flex()
         .w_full()
+        .flex_wrap()
         .justify_center()
         .items_center()
-        .gap(12)
+        .gap(10)
         .child(
           metricPill(
             t,
@@ -127,7 +126,7 @@ function renderMachineCard(
         .h(90)
         .gap(1)
         .mt(8)
-        .children(highlighted.slice(0, 3).map((sys) => systemRow(t, sys, handlers, connected))),
+        .children(previewSystems.map((sys) => systemRow(t, sys, handlers, connected))),
     )
     .child(
       h_flex()
@@ -230,8 +229,7 @@ function renderSystemSummaryCard(props: UniverseCanvasProps, sys: System): Nativ
     .when(scan === 'attention' && !sys.attentionCount, (el) => el.opacity(0.48))
     .hover((s) => s.border_color(t.cyan).bg(t.scrimCardHover))
     .on_click((e, cx) => {
-      if (e.click_count >= 2) zoom(cx);
-      else handlers.onSelectSystem(sys.id, cx);
+      handlers.onClickSystem(sys.id, e.click_count, cx);
     })
     .child(div().text_size(17).text_color(t.text).truncate().child(sys.name))
     .child(

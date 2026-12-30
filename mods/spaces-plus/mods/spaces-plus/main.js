@@ -2513,25 +2513,26 @@ function sampleWithPriority(items, limit, isPriority, options) {
   if (cap === 0 || items.length === 0) {
     return { shown: [], remainder: items.length };
   }
-  const selected = [];
-  const priority = [];
-  const regular = [];
-  for (const item of items) {
-    if (options?.isSelected?.(item) === true) {
-      selected.push(item);
-    } else if (isPriority(item)) {
-      priority.push(item);
+  const keptIndices = /* @__PURE__ */ new Set();
+  const regularIndices = [];
+  for (let i = 0; i < items.length; i += 1) {
+    const item = items[i];
+    if (item === void 0) continue;
+    if (options?.isSelected?.(item) === true || isPriority(item)) {
+      keptIndices.add(i);
     } else {
-      regular.push(item);
+      regularIndices.push(i);
     }
   }
-  if (options?.comparePriority && priority.length > 1) {
-    priority.sort(options.comparePriority);
+  for (const idx of regularIndices) {
+    if (keptIndices.size >= cap) break;
+    keptIndices.add(idx);
   }
-  const shown = [...selected, ...priority];
-  for (const item of regular) {
-    if (shown.length >= cap) break;
-    shown.push(item);
+  const shown = [];
+  for (let i = 0; i < items.length; i += 1) {
+    if (!keptIndices.has(i)) continue;
+    const item = items[i];
+    if (item !== void 0) shown.push(item);
   }
   return {
     shown,
@@ -2544,8 +2545,7 @@ function sampleBodiesWithCap(bodies, limit, selectedBodyId) {
     limit,
     (body) => body.status === "blocked" || body.status === "error",
     {
-      isSelected: (body) => selectedBodyId !== null && body.id === selectedBodyId,
-      comparePriority: (a, b) => (a.sinceMs ?? Number.MAX_SAFE_INTEGER) - (b.sinceMs ?? Number.MAX_SAFE_INTEGER)
+      isSelected: (body) => selectedBodyId !== null && body.id === selectedBodyId
     }
   );
 }
@@ -5610,6 +5610,28 @@ function resolveEscape(state) {
   return {
     nextState: state,
     shouldCloseOverlay: true
+  };
+}
+function resolveRepeatClick(prev, kind, clickedId, clickCount, nowMs, windowMs) {
+  const withinWindow = prev !== null && prev.kind === kind && nowMs - prev.atMs >= 0 && nowMs - prev.atMs <= windowMs;
+  if (clickCount >= 2) {
+    return {
+      targetId: withinWindow ? prev.id : clickedId,
+      shouldZoom: true,
+      nextState: null
+    };
+  }
+  if (withinWindow && prev.id === clickedId) {
+    return {
+      targetId: prev.id,
+      shouldZoom: true,
+      nextState: null
+    };
+  }
+  return {
+    targetId: clickedId,
+    shouldZoom: false,
+    nextState: { kind, id: clickedId, atMs: nowMs }
   };
 }
 function navigate(state, action, snapshot, index) {
@@ -8782,15 +8804,16 @@ function renderMachineCard(props2, machine, systems, index) {
   const connected = machine.connection === "connected";
   const zoom = (cx) => handlers.onZoomMachine(machine.id, cx);
   const caption = formatConnection(machine.connection, machine.lastSeenMs, nowMs);
-  const highlighted = [...systems].sort(
-    (a, b) => b.attentionCount - a.attentionCount || Number(b.active) - Number(a.active) || b.workingCount - a.workingCount
-  );
+  const previewSystems = sampleWithPriority(
+    systems,
+    3,
+    (sys) => sys.attentionCount > 0 || sys.active
+  ).shown.slice(0, 3);
   const columns = Math.min(4, Math.max(1, props2.snapshot.machines.length));
   const available = Math.floor(((props2.canvasWidth ?? 1280) - 42) / columns) - 54;
-  const side = available >= 213 ? Math.min(350, available) : 240;
+  const side = available >= 176 ? Math.min(350, available) : 240;
   return v_flex22().id(`machine-card-${machine.id}`).w(side + 38).flex_none().items_center().p(10).gap(5).bg(active ? t.scrimSelected : t.transparent).border(1).border_color(active ? t.cyan : t.transparent).when(scan === "attention" && machine.attentionCount === 0, (el) => el.opacity(0.54)).cursor_pointer().hover((s) => s.border_color(t.borderStrong).bg(t.scrimHover)).on_click((event, cx) => {
-    if (connected && event.click_count >= 2) zoom(cx);
-    else handlers.onSelectMachine(machine.id, cx);
+    handlers.onClickMachine(machine.id, event.click_count, cx);
   }).child(div24().max_w(side).truncate().text_size(21).text_color(t.text).child(machine.displayName)).child(
     h_flex23().h(24).items_center().gap(10).text_size(12).text_color(t.textMuted).child(caption).when(
       connected && machine.attentionCount > 0,
@@ -8803,7 +8826,7 @@ function renderMachineCard(props2, machine, systems, index) {
       svg8(ART.orbit).absolute().inset_0().size(side).text_color(active ? t.cyan : t.textMuted).opacity(active ? 0.77 : 0.36)
     )
   ).child(
-    h_flex23().w_full().justify_center().items_center().gap(12).child(
+    h_flex23().w_full().flex_wrap().justify_center().items_center().gap(10).child(
       metricPill(
         t,
         "◎",
@@ -8824,7 +8847,7 @@ function renderMachineCard(props2, machine, systems, index) {
       (el) => el.child(metricPill(t, "◈", String(machine.workingCount), "working", t.working))
     )
   ).child(
-    v_flex22().w_full().h(90).gap(1).mt(8).children(highlighted.slice(0, 3).map((sys) => systemRow(t, sys, handlers, connected)))
+    v_flex22().w_full().h(90).gap(1).mt(8).children(previewSystems.map((sys) => systemRow(t, sys, handlers, connected)))
   ).child(
     h_flex23().w_full().h(32).justify_between().items_center().border_t(1).border_color(t.hairline).child(
       systems.length > 3 && connected ? div24().id(`machine-more-${machine.id}`).text_size(12).text_color(t.link).cursor_pointer().hover((s) => s.text_color(t.cyan)).on_click((_e, cx) => {
@@ -8872,8 +8895,7 @@ function renderSystemSummaryCard(props2, sys) {
   const selectedBodyId = selection.kind === "body" ? selection.bodyId : null;
   const { shown: orbitSample } = sampleBodiesWithCap(peers, 9, selectedBodyId);
   return v_flex22().id(`system-card-${sys.id}`).w(264).flex_none().p(10).gap(6).border(1).border_color(selected ? t.cyan : t.hairline).bg(selected ? t.cyanFill : t.scrimCard).cursor_pointer().when(scan === "attention" && !sys.attentionCount, (el) => el.opacity(0.48)).hover((s) => s.border_color(t.cyan).bg(t.scrimCardHover)).on_click((e, cx) => {
-    if (e.click_count >= 2) zoom(cx);
-    else handlers.onSelectSystem(sys.id, cx);
+    handlers.onClickSystem(sys.id, e.click_count, cx);
   }).child(div24().text_size(17).text_color(t.text).truncate().child(sys.name)).child(
     div24().text_size(12).text_color(t.textMuted).truncate().child(sys.branch ?? sys.folder ?? sys.machineName)
   ).child(
@@ -9264,11 +9286,7 @@ function renderPeerColumn(t, planet, opts) {
   const heading = planet.labelKind === "title" && planet.software ? planet.software : planet.label;
   const modelRow = planet.modelName !== null || planet.software !== null ? formatSoftwareLine(planet) : planet.title ?? "Agent";
   return v_flex25().id(`peer-col-${planet.id}`).w(opts.frameSize + 54).bg(opts.selected ? t.scrimPlanetSelected : t.scrimSoft).border(1).border_color(borderColor).p(12).gap(10).items_center().cursor_pointer().opacity(opacity).hover((s) => s.border_color(t.cyan).bg(t.panelDenseBg)).on_click((e, cx) => {
-    if (e.click_count >= 2) {
-      opts.handlers.onZoomPlanet(planet.id, cx);
-    } else {
-      opts.handlers.onSelectPlanet(planet.id, cx);
-    }
+    opts.handlers.onClickPlanet(planet.id, e.click_count, cx);
   }).child(
     v_flex25().w_full().items_center().gap(2).child(
       h_flex27().items_center().gap(5).child(div28().max_w(196).text_size(19).text_color(t.text).truncate().child(heading)).when(
@@ -9382,12 +9400,47 @@ var SpacesPlus = class extends View {
   cachedLiveIndex = null;
   cachedDemoSnapshot = null;
   cachedDemoIndex = null;
-  lastAgentClick = null;
+  lastEntityClick = null;
+  handleEntityClick(kind, clickedId, clickCount, cx) {
+    const outcome = resolveRepeatClick(
+      this.lastEntityClick,
+      kind,
+      clickedId,
+      clickCount,
+      Date.now(),
+      DOUBLE_CLICK_MS
+    );
+    this.lastEntityClick = outcome.nextState;
+    if (kind === "machine") {
+      if (outcome.shouldZoom) {
+        const { index } = this.currentData();
+        const machine = index.machineById.get(outcome.targetId);
+        if (machine?.connection === "connected") {
+          this.dispatch({ type: "zoom-machine", machineId: outcome.targetId }, cx);
+          return;
+        }
+      }
+      this.dispatch({ type: "select-machine", machineId: outcome.targetId }, cx);
+      return;
+    }
+    if (kind === "system") {
+      this.dispatch(
+        outcome.shouldZoom ? { type: "zoom-system", systemId: outcome.targetId } : { type: "select-system", systemId: outcome.targetId },
+        cx
+      );
+      return;
+    }
+    this.dispatch(
+      outcome.shouldZoom ? { type: "zoom-body", bodyId: outcome.targetId } : { type: "select-body", bodyId: outcome.targetId },
+      cx
+    );
+  }
   universeHandlers = {
-    onSelectMachine: (machineId, cx) => this.dispatch({ type: "select-machine", machineId }, cx),
+    onClickMachine: (machineId, clickCount, cx) => this.handleEntityClick("machine", machineId, clickCount, cx),
     onZoomMachine: (machineId, cx) => this.dispatch({ type: "zoom-machine", machineId }, cx),
-    onSelectSystem: (systemId, cx) => this.dispatch({ type: "select-system", systemId }, cx),
+    onClickSystem: (systemId, clickCount, cx) => this.handleEntityClick("system", systemId, clickCount, cx),
     onZoomSystem: (systemId, cx) => this.dispatch({ type: "zoom-system", systemId }, cx),
+    onClickPlanet: (bodyId, clickCount, cx) => this.handleEntityClick("body", bodyId, clickCount, cx),
     onSelectPlanet: (bodyId, cx) => this.dispatch({ type: "select-body", bodyId }, cx),
     onZoomPlanet: (bodyId, cx) => this.dispatch({ type: "zoom-body", bodyId }, cx),
     onSelectExchange: (exchangeId, cx) => this.dispatch({ type: "select-exchange", exchangeId }, cx),
@@ -9498,14 +9551,7 @@ var SpacesPlus = class extends View {
   };
   secondaryHandlers = {
     onClickAgentRow: (bodyId, cx) => {
-      const now = Date.now();
-      if (this.lastAgentClick !== null && this.lastAgentClick.id === bodyId && now - this.lastAgentClick.atMs <= DOUBLE_CLICK_MS) {
-        this.lastAgentClick = null;
-        this.dispatch({ type: "zoom-body", bodyId }, cx);
-      } else {
-        this.lastAgentClick = { id: bodyId, atMs: now };
-        this.dispatch({ type: "select-body", bodyId }, cx);
-      }
+      this.handleEntityClick("body", bodyId, 1, cx);
     },
     onSelectEvent: (eventId, cx) => this.dispatch({ type: "select-event", eventId }, cx),
     onFilterEventKind: (kind, cx) => this.dispatch({ type: "filter-event-kind", kind }, cx)
@@ -9793,6 +9839,9 @@ var SpacesPlus = class extends View {
     const prev = this.nav;
     const next = navigate(prev, action, snapshot, index);
     if (next === prev) return;
+    if (action.type === "switch-tab" || action.type === "back" || action.type === "close-inspector" || action.type === "zoom-machine" || action.type === "zoom-system" || action.type === "zoom-body" || action.type === "toggle-demo") {
+      this.lastEntityClick = null;
+    }
     this.nav = next;
     if (next.laneFilter !== prev.laneFilter) {
       this.syncFilterInput(next.laneFilter);

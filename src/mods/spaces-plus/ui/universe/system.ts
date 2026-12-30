@@ -302,11 +302,7 @@ function renderPeerColumn(
       .opacity(opacity)
       .hover((s) => s.border_color(t.cyan).bg(t.panelDenseBg))
       .on_click((e, cx) => {
-        if (e.click_count >= 2) {
-          opts.handlers.onZoomPlanet(planet.id, cx);
-        } else {
-          opts.handlers.onSelectPlanet(planet.id, cx);
-        }
+        opts.handlers.onClickPlanet(planet.id, e.click_count, cx);
       })
       // Centered role/title + terminal address
       .child(

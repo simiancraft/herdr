@@ -142,17 +142,15 @@ export function orderedBodies(bodies: readonly Body[]): Body[] {
 }
 
 interface SamplePriorityOptions<T> {
-  /** Selected item(s): placed first and NEVER dropped by the cap. */
+  /** Selected item(s): guaranteed membership under a cap without changing display order. */
   isSelected?: (item: T) => boolean;
-  /** Optional sort order applied within the non-selected priority bucket (e.g., oldest first). */
-  comparePriority?: (a: T, b: T) => number;
 }
 
 /**
- * Bounded sample that preserves protected items (selected first, then priority items
- * optionally ordered by `comparePriority`), then fills remaining slots up to `limit`
- * with regular items. If protected items alone exceed `limit`, the cap grows to fit
- * every protected item rather than hiding a selected or blocked row.
+ * Bounded sample where priority (selected, then `isPriority`) decides ONLY membership;
+ * display order always preserves the stable input order of `items` so selecting an item
+ * or changing its status never reorders clickable rows or cards.
+ * If protected items alone exceed `limit`, the cap grows to fit every protected item.
  */
 export function sampleWithPriority<T>(
   items: readonly T[],
@@ -164,25 +162,26 @@ export function sampleWithPriority<T>(
   if (cap === 0 || items.length === 0) {
     return { shown: [], remainder: items.length };
   }
-  const selected: T[] = [];
-  const priority: T[] = [];
-  const regular: T[] = [];
-  for (const item of items) {
-    if (options?.isSelected?.(item) === true) {
-      selected.push(item);
-    } else if (isPriority(item)) {
-      priority.push(item);
+  const keptIndices = new Set<number>();
+  const regularIndices: number[] = [];
+  for (let i = 0; i < items.length; i += 1) {
+    const item = items[i];
+    if (item === undefined) continue;
+    if (options?.isSelected?.(item) === true || isPriority(item)) {
+      keptIndices.add(i);
     } else {
-      regular.push(item);
+      regularIndices.push(i);
     }
   }
-  if (options?.comparePriority && priority.length > 1) {
-    priority.sort(options.comparePriority);
+  for (const idx of regularIndices) {
+    if (keptIndices.size >= cap) break;
+    keptIndices.add(idx);
   }
-  const shown: T[] = [...selected, ...priority];
-  for (const item of regular) {
-    if (shown.length >= cap) break;
-    shown.push(item);
+  const shown: T[] = [];
+  for (let i = 0; i < items.length; i += 1) {
+    if (!keptIndices.has(i)) continue;
+    const item = items[i];
+    if (item !== undefined) shown.push(item);
   }
   return {
     shown,
@@ -191,9 +190,9 @@ export function sampleWithPriority<T>(
 }
 
 /**
- * Priority-preserving body cap: selected body always first, then blocked and error
- * bodies oldest-first, then remaining bodies up to `limit` (growing past `limit`
- * if selected + blocked/error alone exceed `limit`).
+ * Priority-preserving body cap: membership always includes the selected body plus
+ * all blocked and error bodies (growing past `limit` if needed), while keeping the
+ * stable input display order so clicking or status updates never shuffle peers/moons.
  */
 export function sampleBodiesWithCap(
   bodies: readonly Body[],
@@ -206,8 +205,6 @@ export function sampleBodiesWithCap(
     (body) => body.status === 'blocked' || body.status === 'error',
     {
       isSelected: (body) => selectedBodyId !== null && body.id === selectedBodyId,
-      comparePriority: (a, b) =>
-        (a.sinceMs ?? Number.MAX_SAFE_INTEGER) - (b.sinceMs ?? Number.MAX_SAFE_INTEGER),
     },
   );
 }

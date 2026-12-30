@@ -42,13 +42,14 @@ import {
   externalUrlAction,
   shellModePresentation,
 } from './model/mode.ts';
-import type { NavAction, NavState } from './model/nav.ts';
+import type { NavAction, NavState, RepeatClickKind, RepeatClickState } from './model/nav.ts';
 import {
   cameraFields,
   collapsedPhasesFor,
   createInitialNavState,
   navigate,
   resolveEscape,
+  resolveRepeatClick,
   selectionSubjectKey,
 } from './model/nav.ts';
 import type { SnapshotIndex } from './model/select.ts';
@@ -118,17 +119,66 @@ export default class SpacesPlus extends View {
   private cachedLiveIndex: SnapshotIndex | null = null;
   private cachedDemoSnapshot: SpacesPlusSnapshot | null = null;
   private cachedDemoIndex: SnapshotIndex | null = null;
-  private lastAgentClick: { id: string; atMs: number } | null = null;
+  private lastEntityClick: RepeatClickState | null = null;
+
+  private handleEntityClick(
+    kind: RepeatClickKind,
+    clickedId: string,
+    clickCount: number,
+    cx: Context,
+  ): void {
+    const outcome = resolveRepeatClick(
+      this.lastEntityClick,
+      kind,
+      clickedId,
+      clickCount,
+      Date.now(),
+      DOUBLE_CLICK_MS,
+    );
+    this.lastEntityClick = outcome.nextState;
+
+    if (kind === 'machine') {
+      if (outcome.shouldZoom) {
+        const { index } = this.currentData();
+        const machine = index.machineById.get(outcome.targetId);
+        if (machine?.connection === 'connected') {
+          this.dispatch({ type: 'zoom-machine', machineId: outcome.targetId }, cx);
+          return;
+        }
+      }
+      this.dispatch({ type: 'select-machine', machineId: outcome.targetId }, cx);
+      return;
+    }
+
+    if (kind === 'system') {
+      this.dispatch(
+        outcome.shouldZoom
+          ? { type: 'zoom-system', systemId: outcome.targetId }
+          : { type: 'select-system', systemId: outcome.targetId },
+        cx,
+      );
+      return;
+    }
+
+    this.dispatch(
+      outcome.shouldZoom
+        ? { type: 'zoom-body', bodyId: outcome.targetId }
+        : { type: 'select-body', bodyId: outcome.targetId },
+      cx,
+    );
+  }
 
   private readonly universeHandlers = {
-    onSelectMachine: (machineId: string, cx: Context) =>
-      this.dispatch({ type: 'select-machine', machineId }, cx),
+    onClickMachine: (machineId: string, clickCount: number, cx: Context) =>
+      this.handleEntityClick('machine', machineId, clickCount, cx),
     onZoomMachine: (machineId: string, cx: Context) =>
       this.dispatch({ type: 'zoom-machine', machineId }, cx),
-    onSelectSystem: (systemId: string, cx: Context) =>
-      this.dispatch({ type: 'select-system', systemId }, cx),
+    onClickSystem: (systemId: string, clickCount: number, cx: Context) =>
+      this.handleEntityClick('system', systemId, clickCount, cx),
     onZoomSystem: (systemId: string, cx: Context) =>
       this.dispatch({ type: 'zoom-system', systemId }, cx),
+    onClickPlanet: (bodyId: string, clickCount: number, cx: Context) =>
+      this.handleEntityClick('body', bodyId, clickCount, cx),
     onSelectPlanet: (bodyId: string, cx: Context) =>
       this.dispatch({ type: 'select-body', bodyId }, cx),
     onZoomPlanet: (bodyId: string, cx: Context) => this.dispatch({ type: 'zoom-body', bodyId }, cx),
@@ -260,18 +310,7 @@ export default class SpacesPlus extends View {
 
   private readonly secondaryHandlers = {
     onClickAgentRow: (bodyId: string, cx: Context) => {
-      const now = Date.now();
-      if (
-        this.lastAgentClick !== null &&
-        this.lastAgentClick.id === bodyId &&
-        now - this.lastAgentClick.atMs <= DOUBLE_CLICK_MS
-      ) {
-        this.lastAgentClick = null;
-        this.dispatch({ type: 'zoom-body', bodyId }, cx);
-      } else {
-        this.lastAgentClick = { id: bodyId, atMs: now };
-        this.dispatch({ type: 'select-body', bodyId }, cx);
-      }
+      this.handleEntityClick('body', bodyId, 1, cx);
     },
     onSelectEvent: (eventId: string, cx: Context) =>
       this.dispatch({ type: 'select-event', eventId }, cx),
@@ -609,6 +648,17 @@ export default class SpacesPlus extends View {
     const prev = this.nav;
     const next = navigate(prev, action, snapshot, index);
     if (next === prev) return;
+    if (
+      action.type === 'switch-tab' ||
+      action.type === 'back' ||
+      action.type === 'close-inspector' ||
+      action.type === 'zoom-machine' ||
+      action.type === 'zoom-system' ||
+      action.type === 'zoom-body' ||
+      action.type === 'toggle-demo'
+    ) {
+      this.lastEntityClick = null;
+    }
     this.nav = next;
     if (next.laneFilter !== prev.laneFilter) {
       this.syncFilterInput(next.laneFilter);

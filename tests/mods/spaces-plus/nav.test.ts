@@ -5,6 +5,7 @@ import {
   createInitialNavState,
   navigate,
   resolveEscape,
+  resolveRepeatClick,
   selectionSubjectKey,
 } from '../../../src/mods/spaces-plus/model/nav.ts';
 import type { SnapshotIndex } from '../../../src/mods/spaces-plus/model/select.ts';
@@ -1111,5 +1112,56 @@ describe('resolveEscape, attention, replay, and toggle-demo', () => {
     expect(back.narrowFactoryBranch).toBe('decisions');
     expect(back.laneFilter).toBe('urgent');
     expect(back.history).toHaveLength(0);
+  });
+
+  test('resolveRepeatClick targets the first click id on double click even when layout shifted to a neighbor', () => {
+    // First click on planet-2 selects it and records click state
+    const first = resolveRepeatClick(null, 'body', 'planet-2', 1, 1_000, 350);
+    expect(first).toEqual({
+      targetId: 'planet-2',
+      shouldZoom: false,
+      nextState: { kind: 'body', id: 'planet-2', atMs: 1_000 },
+    });
+
+    // Inspector opened and resized the canvas so click 2 (click_count=2) landed on planet-1:
+    // repeat click MUST zoom planet-2 (first click's id), never planet-1.
+    const secondAfterShift = resolveRepeatClick(first.nextState, 'body', 'planet-1', 2, 1_180, 350);
+    expect(secondAfterShift).toEqual({
+      targetId: 'planet-2',
+      shouldZoom: true,
+      nextState: null,
+    });
+
+    // Two fast single clicks (click_count=1) on the same id zoom that id (virtual list repeat-click)
+    const repeatSame = resolveRepeatClick(first.nextState, 'body', 'planet-2', 1, 1_200, 350);
+    expect(repeatSame).toEqual({
+      targetId: 'planet-2',
+      shouldZoom: true,
+      nextState: null,
+    });
+
+    // A deliberate single click (click_count=1) on a different id selects the new id
+    const clickOther = resolveRepeatClick(first.nextState, 'body', 'planet-3', 1, 1_200, 350);
+    expect(clickOther).toEqual({
+      targetId: 'planet-3',
+      shouldZoom: false,
+      nextState: { kind: 'body', id: 'planet-3', atMs: 1_200 },
+    });
+
+    // After the double-click window expires, click_count=2 targets the newly clicked id
+    const expired = resolveRepeatClick(first.nextState, 'body', 'planet-1', 2, 1_500, 350);
+    expect(expired).toEqual({
+      targetId: 'planet-1',
+      shouldZoom: true,
+      nextState: null,
+    });
+
+    // Different entity kind never cross-triggers
+    const diffKind = resolveRepeatClick(first.nextState, 'machine', 'mach-1', 2, 1_100, 350);
+    expect(diffKind).toEqual({
+      targetId: 'mach-1',
+      shouldZoom: true,
+      nextState: null,
+    });
   });
 });

@@ -392,6 +392,60 @@ export function resolveEscape(state: NavState): {
   };
 }
 
+export type RepeatClickKind = 'machine' | 'system' | 'body';
+
+export interface RepeatClickState {
+  kind: RepeatClickKind;
+  id: string;
+  atMs: number;
+}
+
+export interface RepeatClickOutcome {
+  targetId: string;
+  shouldZoom: boolean;
+  nextState: RepeatClickState | null;
+}
+
+/**
+ * Resolves a click on a clickable machine, system, or body into selection or zoom.
+ * A double click (`clickCount >= 2`) or a fast second click within `windowMs` always
+ * targets the id captured by the first click, even if layout changed between clicks
+ * (for example when opening the inspector resizes the canvas under the pointer).
+ */
+export function resolveRepeatClick(
+  prev: RepeatClickState | null,
+  kind: RepeatClickKind,
+  clickedId: string,
+  clickCount: number,
+  nowMs: number,
+  windowMs: number,
+): RepeatClickOutcome {
+  const withinWindow =
+    prev !== null && prev.kind === kind && nowMs - prev.atMs >= 0 && nowMs - prev.atMs <= windowMs;
+
+  if (clickCount >= 2) {
+    return {
+      targetId: withinWindow ? prev.id : clickedId,
+      shouldZoom: true,
+      nextState: null,
+    };
+  }
+
+  if (withinWindow && prev.id === clickedId) {
+    return {
+      targetId: prev.id,
+      shouldZoom: true,
+      nextState: null,
+    };
+  }
+
+  return {
+    targetId: clickedId,
+    shouldZoom: false,
+    nextState: { kind, id: clickedId, atMs: nowMs },
+  };
+}
+
 /** Pure state transition function for all Spaces Plus navigation and view controls. */
 export function navigate(
   state: NavState,
