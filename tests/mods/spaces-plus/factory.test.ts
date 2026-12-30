@@ -1007,13 +1007,22 @@ describe('buildFactorySnapshot: Walkthrough B & Architecture Rules', () => {
       (c) => c.stationId === 'H3' && c.discrepancy === null,
     );
     expect(parkedOpenCards).toHaveLength(5);
-    expect(parkedOpenCards.every((c) => !c.urgent)).toBe(true);
+    expect(parkedOpenCards.every((c) => c.flag === null)).toBe(true);
 
     const parkedDiscrepancyCards = snapshot.cards.filter(
       (c) => c.stationId === 'H3' && c.discrepancy !== null,
     );
     expect(parkedDiscrepancyCards).toHaveLength(2);
-    expect(parkedDiscrepancyCards.every((c) => c.urgent)).toBe(true);
+    expect(parkedDiscrepancyCards.every((c) => c.flag === 'discrepancy')).toBe(true);
+
+    const decisionCards = snapshot.cards.filter(
+      (c) => c.stationId === 'H1' || c.stationId === 'H2',
+    );
+    expect(decisionCards.every((c) => c.flag === 'decision')).toBe(true);
+
+    const dlqCards = snapshot.cards.filter((c) => c.stationId === 'Q1' || c.stationId === 'Q2');
+    expect(dlqCards.length).toBeGreaterThan(0);
+    expect(dlqCards.every((c) => c.flag === 'dead-letter')).toBe(true);
   });
 
   test('Timestamps: refreshedAtMs (fetch time) and boardUpdatedAtMs (GitHub updatedAt) stay distinct and never substitute', () => {
@@ -1287,7 +1296,7 @@ describe('Factory pure UI-support helpers', () => {
       blockedByKeys: [],
       blockedByTotal: null,
       waitReason: null,
-      urgent: false,
+      flag: null,
       discrepancy: null,
       bodyId: null,
       seatLabel: null,
@@ -2101,7 +2110,7 @@ describe('Factory deterministic diagram routing (orderedDiagramPhases & selectDi
       stationId: a1.id,
       trackerState: 'open',
       discrepancy: null,
-      urgent: false,
+      flag: null,
       isParent: false,
       parentRepository: n === 4 ? BASE_REPO : null,
       parentNumber: n === 4 ? 900 : null,

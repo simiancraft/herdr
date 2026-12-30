@@ -5,6 +5,7 @@ import {
   formatAge,
   formatAgeAgo,
   formatAgeLabel,
+  formatCardFlagTag,
   formatCardHeaderTitle,
   formatCardNumber,
   formatCardPullRequest,
@@ -320,6 +321,15 @@ describe('formatCardNumber and formatLocation', () => {
     });
 
     expect(CARD_AGENT_UNAVAILABLE_TOOLTIP.toLowerCase()).not.toContain('assigned');
+
+    // S2: derived board-lane flags use honest labels, never "urgent"
+    expect(formatCardFlagTag('decision')).toBe('needs a decision');
+    expect(formatCardFlagTag('discrepancy')).toBe('discrepancy');
+    expect(formatCardFlagTag('dead-letter')).toBe('dead letter');
+    expect(formatCardFlagTag(null)).toBeNull();
+    for (const flag of ['decision', 'discrepancy', 'dead-letter'] as const) {
+      expect(formatCardFlagTag(flag)?.toLowerCase()).not.toContain('urgent');
+    }
   });
 
   test('Audit 7: collapses wholly absent measurements into one availability line and hides all-absent context column', () => {

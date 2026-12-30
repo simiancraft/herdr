@@ -29,7 +29,7 @@ import { factoryStateCardLayout, factoryWorkspaceLayout } from './layout.ts';
 import { renderPhaseBlock } from './station.ts';
 
 const LEGEND_TEXT =
-  '◆ feature · ● fix · ▲ test · ⬡ refactor · ▤ docs · ○ unknown · ⑂ parent · ! urgent · ◆ discrepancy';
+  '◆ feature · ● fix · ▲ test · ⬡ refactor · ▤ docs · ○ unknown · ⑂ parent · ! needs decision · ◆ discrepancy';
 
 export function renderFactoryCanvas(props: FactoryViewProps): NativeElement {
   const { t, loadState, boardConfigControls, canvasHeight, nowMs, handlers } = props;

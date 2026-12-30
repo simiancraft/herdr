@@ -10,6 +10,7 @@ import { cardIdentityKey, cardParentKey, cardRefKey } from './family.ts';
 import { classifyIssueKind } from './kind.ts';
 import type {
   Card,
+  CardFlag,
   CardItemType,
   Factory,
   FactoryColumn,
@@ -701,10 +702,14 @@ export function buildFactorySnapshot(
       unclassifiedCardIds.push(itemId);
     }
 
-    const urgent =
-      discrepancy !== null ||
-      (targetStation !== undefined &&
-        (targetStation.role === 'decision' || targetStation.role === 'dlq'));
+    const flag: CardFlag | null =
+      discrepancy !== null
+        ? 'discrepancy'
+        : targetStation?.role === 'decision'
+          ? 'decision'
+          : targetStation?.role === 'dlq'
+            ? 'dead-letter'
+            : null;
 
     cards.push({
       id: itemId,
@@ -717,7 +722,7 @@ export function buildFactorySnapshot(
       stationId,
       trackerState,
       discrepancy,
-      urgent,
+      flag,
       isParent: false,
       parentRepository,
       parentNumber,

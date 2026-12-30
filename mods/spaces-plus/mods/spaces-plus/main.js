@@ -11,6 +11,7 @@ var DATA_SUBDIR = "data/spaces-plus";
 var BOARD_CONFIG_FILE = "board-config.json";
 var FACTORY_CACHE_FILE = "factory-cache.json";
 var CARD_ITEM_TYPES = /* @__PURE__ */ new Set(["issue", "pull-request", "draft", "redacted"]);
+var CARD_FLAGS = /* @__PURE__ */ new Set(["discrepancy", "decision", "dead-letter"]);
 var ISSUE_KINDS = /* @__PURE__ */ new Set(["feature", "fix", "test", "refactor", "docs", "unknown"]);
 var KIND_SOURCES = /* @__PURE__ */ new Set(["issue-type", "label", "title-prefix"]);
 var TRACKER_STATES = /* @__PURE__ */ new Set(["open", "closed", "unknown"]);
@@ -139,6 +140,13 @@ function parseCard(raw) {
     kindSource = parsedSource;
   }
   const trackerState = parseEnum(raw.trackerState, TRACKER_STATES);
+  let flag;
+  if (raw.flag === null) {
+    flag = null;
+  } else {
+    const parsedFlag = parseEnum(raw.flag, CARD_FLAGS);
+    flag = parsedFlag !== null ? parsedFlag : void 0;
+  }
   const childKeys = parseStringArray(raw.childKeys);
   const blockedByKeys = parseStringArray(raw.blockedByKeys);
   let blockedByTotal;
@@ -147,7 +155,7 @@ function parseCard(raw) {
   } else if (typeof raw.blockedByTotal === "number" && Number.isInteger(raw.blockedByTotal) && raw.blockedByTotal >= 0) {
     blockedByTotal = raw.blockedByTotal;
   }
-  if (trackerState === null || childKeys === null || blockedByKeys === null || blockedByTotal === void 0 || !isNullableString(raw.repository) || !isNullableString(raw.stationId) || !isNullableString(raw.discrepancy) || typeof raw.urgent !== "boolean" || typeof raw.isParent !== "boolean" || !isNullableString(raw.parentRepository) || !isNullableFiniteNumber(raw.parentNumber) || !isNullableFiniteNumber(raw.childrenReported) || !isNullableString(raw.waitReason) || !isNullableFiniteNumber(raw.placedAtMs) || !isNullableString(raw.seatLabel) || !isNullableString(raw.bodyId) || !isNullableString(raw.worktreePath) || !isNullableFiniteNumber(raw.prNumber) || !isNullableString(raw.prUrl) || !isNullableString(raw.url) || !isNullableString(raw.latestEvidence)) {
+  if (trackerState === null || childKeys === null || blockedByKeys === null || blockedByTotal === void 0 || !isNullableString(raw.repository) || !isNullableString(raw.stationId) || !isNullableString(raw.discrepancy) || flag === void 0 || typeof raw.isParent !== "boolean" || !isNullableString(raw.parentRepository) || !isNullableFiniteNumber(raw.parentNumber) || !isNullableFiniteNumber(raw.childrenReported) || !isNullableString(raw.waitReason) || !isNullableFiniteNumber(raw.placedAtMs) || !isNullableString(raw.seatLabel) || !isNullableString(raw.bodyId) || !isNullableString(raw.worktreePath) || !isNullableFiniteNumber(raw.prNumber) || !isNullableString(raw.prUrl) || !isNullableString(raw.url) || !isNullableString(raw.latestEvidence)) {
     return null;
   }
   return {
@@ -161,7 +169,7 @@ function parseCard(raw) {
     stationId: raw.stationId,
     trackerState,
     discrepancy: raw.discrepancy,
-    urgent: raw.urgent,
+    flag,
     isParent: raw.isParent,
     parentRepository: raw.parentRepository,
     parentNumber: raw.parentNumber,
@@ -892,6 +900,18 @@ function shouldHideQueueCardPrefix(card) {
     return lower.startsWith("draft");
   }
   return false;
+}
+function formatCardFlagTag(flag) {
+  switch (flag) {
+    case "discrepancy":
+      return "discrepancy";
+    case "decision":
+      return "needs a decision";
+    case "dead-letter":
+      return "dead letter";
+    case null:
+      return null;
+  }
 }
 var CARD_AGENT_UNAVAILABLE_TOOLTIP = "Agent link unavailable in this version";
 function formatUnavailableLine(labels) {
@@ -3476,7 +3496,7 @@ function buildFactorySnapshot(pages, blueprint, fetchedAtMs, options) {
       stationId = null;
       unclassifiedCardIds.push(itemId);
     }
-    const urgent = discrepancy !== null || targetStation !== void 0 && (targetStation.role === "decision" || targetStation.role === "dlq");
+    const flag = discrepancy !== null ? "discrepancy" : targetStation?.role === "decision" ? "decision" : targetStation?.role === "dlq" ? "dead-letter" : null;
     cards.push({
       id: itemId,
       itemType,
@@ -3488,7 +3508,7 @@ function buildFactorySnapshot(pages, blueprint, fetchedAtMs, options) {
       stationId,
       trackerState,
       discrepancy,
-      urgent,
+      flag,
       isParent: false,
       parentRepository,
       parentNumber,
@@ -5168,7 +5188,7 @@ function buildSynthetic100Factory(nowMs) {
       stationId: spec.stationId,
       trackerState: spec.trackerState ?? "open",
       discrepancy: spec.discrepancy ?? null,
-      urgent: spec.urgent ?? false,
+      flag: spec.flag ?? (spec.discrepancy ? "discrepancy" : null),
       isParent: spec.isParent ?? false,
       parentRepository: parentNumber !== null ? demoRepo : null,
       parentNumber,
@@ -5358,7 +5378,7 @@ function buildSynthetic100Factory(nowMs) {
     title: "feat: ambiguous scope split on legacy sync",
     kind: "unknown",
     kindSource: null,
-    urgent: true,
+    flag: "dead-letter",
     waitReason: "Carve retries exhausted (3/3)",
     placedMins: 112
   });
@@ -5367,7 +5387,7 @@ function buildSynthetic100Factory(nowMs) {
     title: "fix: flaky race during concurrent checkout cleanup",
     kind: "fix",
     kindSource: "label",
-    urgent: true,
+    flag: "dead-letter",
     prNumber: 398,
     waitReason: "Catch-up retries exhausted after base conflict",
     placedMins: 84
@@ -5378,7 +5398,7 @@ function buildSynthetic100Factory(nowMs) {
       title: `Decision: retention policy for event bodies #${i + 1}`,
       kind: "docs",
       kindSource: "label",
-      urgent: true,
+      flag: "decision",
       waitReason: "Operator policy choice required",
       placedMins: 55 + i * 20
     });
@@ -5389,7 +5409,7 @@ function buildSynthetic100Factory(nowMs) {
       title: `Manual check: external webhook credentials #${i + 1}`,
       kind: "fix",
       kindSource: "label",
-      urgent: true,
+      flag: "decision",
       waitReason: "Requires manual credential rotation",
       placedMins: 70 + i * 18
     });
@@ -7093,20 +7113,20 @@ function issueGlyphChip(t, issue, options) {
   const meta = ISSUE_GLYPH_META[issue.kind];
   const color = options.selected ? t.cyan : options.highlighted ? t.familyHighlight : meta.color(t);
   const bg = options.selected ? t.cyanFill : options.highlighted ? t.familyFill : t.cardBg;
-  const border = options.selected ? t.cyan : options.highlighted ? t.familyHighlight : issue.urgent ? t.urgent : t.hairline;
+  const border = options.selected ? t.cyan : options.highlighted ? t.familyHighlight : issue.discrepancy !== null ? t.discrepancy : issue.flag !== null ? t.cardFlag : t.hairline;
   const refLabel = issue.number !== null ? formatCardRefLabel(
     issue.repository !== null ? `${issue.repository}#${issue.number}` : `#${issue.number}`,
     issue.repository,
     options.ambiguousNumbers
   ) : formatCardNumber(issue.number, issue.itemType);
-  return h_flex().id(`glyph-${issue.id}`).h(20).px(5).gap(3).items_center().bg(bg).border(1).border_color(border).text_size(11).text_color(color).cursor_pointer().when(options.dimmed, (el) => el.opacity(0.28)).hover((s) => s.border_color(t.cyan).bg(t.hoverBg)).tooltip(
-    `${refLabel} ${issue.title} (${meta.label}${issue.kindSource !== null ? ` · ${issue.kindSource}` : ""})`
-  ).on_click((_e, cx) => {
+  const flagTag = formatCardFlagTag(issue.flag);
+  const metaSuffix = `${meta.label}${issue.kindSource !== null ? ` · ${issue.kindSource}` : ""}${flagTag !== null ? ` · ${flagTag}` : ""}`;
+  return h_flex().id(`glyph-${issue.id}`).h(20).px(5).gap(3).items_center().bg(bg).border(1).border_color(border).text_size(11).text_color(color).cursor_pointer().when(options.dimmed, (el) => el.opacity(0.28)).hover((s) => s.border_color(t.cyan).bg(t.hoverBg)).tooltip(`${refLabel} ${issue.title} (${metaSuffix})`).on_click((_e, cx) => {
     cx.stop_propagation();
     options.onClick(cx);
   }).child(meta.glyph).when(issue.isParent, (el) => el.child(div().text_size(9.5).text_color(t.link).child("⑂"))).when(
-    issue.urgent,
-    (el) => el.child(div().text_size(10).font_bold().text_color(t.urgent).child("!"))
+    issue.flag !== null && issue.discrepancy === null,
+    (el) => el.child(div().text_size(10).font_bold().text_color(t.cardFlag).child("!"))
   );
 }
 
@@ -7375,13 +7395,14 @@ function renderInlineCardGlyphs(t, factoryId, stationId, shown, remainder, opts)
       const selected = opts.selectedCardId === card.id;
       const inFamily = opts.familyCardIds?.has(card.id) ?? false;
       const dimmed = opts.familyCardIds !== null && !inFamily;
-      const color = card.discrepancy !== null ? t.discrepancy : card.urgent ? t.urgent : inFamily ? t.familyHighlight : meta.color(t);
+      const color = card.discrepancy !== null ? t.discrepancy : card.flag !== null ? t.cardFlag : inFamily ? t.familyHighlight : meta.color(t);
       const refLabel = card.number !== null ? formatCardRefLabel(
         card.repository !== null ? `${card.repository}#${card.number}` : `#${card.number}`,
         card.repository,
         opts.ambiguousNumbers
       ) : formatCardNumber(card.number, card.itemType);
-      const tip = `${refLabel} · ${card.title}${card.urgent ? " [URGENT]" : ""}`;
+      const flagTag = formatCardFlagTag(card.flag);
+      const tip = `${refLabel} · ${card.title}${flagTag !== null ? ` (${flagTag})` : ""}`;
       return div5().id(`fg-${card.id}`).w(16).h(18).flex().items_center().justify_center().text_size(11.5).text_color(color).cursor_pointer().tooltip(tip).when(inFamily, (el) => el.bg(t.familyFill)).when(selected && !inFamily, (el) => el.bg(t.cyanFill)).when(selected, (el) => el.border(1).border_color(t.cyan)).when(dimmed, (el) => el.opacity(0.32)).hover((s) => s.bg(t.hoverBg)).on_click((_e, cx) => {
         cx.stop_propagation();
         opts.onSelectIssue(factoryId, card.id, stationId, cx);
@@ -7813,7 +7834,7 @@ function renderPhaseBlock(props2) {
 }
 
 // src/mods/spaces-plus/ui/factory/index.ts
-var LEGEND_TEXT = "◆ feature · ● fix · ▲ test · ⬡ refactor · ▤ docs · ○ unknown · ⑂ parent · ! urgent · ◆ discrepancy";
+var LEGEND_TEXT = "◆ feature · ● fix · ▲ test · ⬡ refactor · ▤ docs · ○ unknown · ⑂ parent · ! needs decision · ◆ discrepancy";
 function renderFactoryCanvas(props2) {
   const { t, loadState, boardConfigControls, canvasHeight, nowMs, handlers } = props2;
   if (boardConfigControls?.editing) {
@@ -9146,8 +9167,8 @@ function renderLaneRow(t, card, rowHeight, familyIdSet, ambiguousNumbers, nowMs)
   ) : formatCardNumber(card.number, card.itemType);
   return v_flex19().w_full().h(rowHeight).flex_none().pb(6).child(
     v_flex19().w_full().flex_1().justify_center().px(9).gap(3).bg(inFamily ? t.familyFill : t.cardBg).when(inFamily, (el) => el.border_l(2).border_color(t.familyHighlight)).when(!inFamily && hasDiscrepancy, (el) => el.border_l(2).border_color(t.discrepancy)).when(
-      !(inFamily || hasDiscrepancy) && card.urgent,
-      (el) => el.border_l(2).border_color(t.urgent)
+      !(inFamily || hasDiscrepancy) && card.flag !== null,
+      (el) => el.border_l(2).border_color(t.cardFlag)
     ).when(dimmed, (el) => el.opacity(0.42)).cursor_pointer().hover((s) => s.bg(t.hoverBg)).child(
       h_flex20().w_full().items_center().justify_between().gap(6).child(
         h_flex20().items_center().gap(6).min_w(0).child(div20().text_size(12).text_color(meta.color(t)).child(meta.glyph)).when(
@@ -9658,7 +9679,7 @@ function uiTokens() {
   const cyan = "#38d9f5";
   const link = "#88e6f7";
   const decision = "#ffc072";
-  const urgent = "#ff96a8";
+  const cardFlag = "#ff96a8";
   const discrepancy = "#e5abff";
   const paused = "#bac5d6";
   const eventInspection = "#a9befd";
@@ -9702,8 +9723,8 @@ function uiTokens() {
     errorFill: withAlpha(error, "28"),
     decision,
     decisionFill: withAlpha(decision, "24"),
-    urgent,
-    urgentFill: withAlpha(urgent, "24"),
+    cardFlag,
+    cardFlagFill: withAlpha(cardFlag, "24"),
     discrepancy,
     discrepancyFill: withAlpha(discrepancy, "24"),
     paused,

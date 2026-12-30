@@ -2,7 +2,7 @@ import { h_flex, v_flex } from 'gpui-base';
 import type { NativeElement } from 'gpui-kit';
 import { div } from 'gpui-kit';
 import { formatCardRefLabel } from '../../model/family.ts';
-import { formatCardNumber } from '../../model/format.ts';
+import { formatCardFlagTag, formatCardNumber } from '../../model/format.ts';
 import { sampleWithPriority } from '../../model/select.ts';
 import type { Card, Factory } from '../../model/types.ts';
 import { ISSUE_GLYPH_META } from '../meta.ts';
@@ -41,8 +41,8 @@ export function renderInlineCardGlyphs(
         const color =
           card.discrepancy !== null
             ? t.discrepancy
-            : card.urgent
-              ? t.urgent
+            : card.flag !== null
+              ? t.cardFlag
               : inFamily
                 ? t.familyHighlight
                 : meta.color(t);
@@ -54,7 +54,8 @@ export function renderInlineCardGlyphs(
                 opts.ambiguousNumbers,
               )
             : formatCardNumber(card.number, card.itemType);
-        const tip = `${refLabel} · ${card.title}${card.urgent ? ' [URGENT]' : ''}`;
+        const flagTag = formatCardFlagTag(card.flag);
+        const tip = `${refLabel} · ${card.title}${flagTag !== null ? ` (${flagTag})` : ''}`;
 
         return div()
           .id(`fg-${card.id}`)

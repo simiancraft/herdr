@@ -7,6 +7,7 @@
 import { appHome, checking, readTextFile, writeTextFile } from 'herdr';
 import type {
   Card,
+  CardFlag,
   CardItemType,
   Factory,
   FactoryColumn,
@@ -42,6 +43,7 @@ const BOARD_CONFIG_FILE = 'board-config.json';
 const FACTORY_CACHE_FILE = 'factory-cache.json';
 
 const CARD_ITEM_TYPES = new Set<CardItemType>(['issue', 'pull-request', 'draft', 'redacted']);
+const CARD_FLAGS = new Set<CardFlag>(['discrepancy', 'decision', 'dead-letter']);
 const ISSUE_KINDS = new Set<IssueKind>(['feature', 'fix', 'test', 'refactor', 'docs', 'unknown']);
 const KIND_SOURCES = new Set<Exclude<KindSource, null>>(['issue-type', 'label', 'title-prefix']);
 const TRACKER_STATES = new Set<Card['trackerState']>(['open', 'closed', 'unknown']);
@@ -209,6 +211,13 @@ function parseCard(raw: unknown): Card | null {
   }
 
   const trackerState = parseEnum(raw.trackerState, TRACKER_STATES);
+  let flag: CardFlag | null | undefined;
+  if (raw.flag === null) {
+    flag = null;
+  } else {
+    const parsedFlag = parseEnum(raw.flag, CARD_FLAGS);
+    flag = parsedFlag !== null ? parsedFlag : undefined;
+  }
   const childKeys = parseStringArray(raw.childKeys);
   const blockedByKeys = parseStringArray(raw.blockedByKeys);
   let blockedByTotal: number | null | undefined;
@@ -230,7 +239,7 @@ function parseCard(raw: unknown): Card | null {
     !isNullableString(raw.repository) ||
     !isNullableString(raw.stationId) ||
     !isNullableString(raw.discrepancy) ||
-    typeof raw.urgent !== 'boolean' ||
+    flag === undefined ||
     typeof raw.isParent !== 'boolean' ||
     !isNullableString(raw.parentRepository) ||
     !isNullableFiniteNumber(raw.parentNumber) ||
@@ -259,7 +268,7 @@ function parseCard(raw: unknown): Card | null {
     stationId: raw.stationId,
     trackerState,
     discrepancy: raw.discrepancy,
-    urgent: raw.urgent,
+    flag,
     isParent: raw.isParent,
     parentRepository: raw.parentRepository,
     parentNumber: raw.parentNumber,

@@ -186,6 +186,8 @@ export interface Machine {
 
 export type CardItemType = 'issue' | 'pull-request' | 'draft' | 'redacted';
 
+export type CardFlag = 'discrepancy' | 'decision' | 'dead-letter';
+
 export interface Card {
   id: string;
   itemType: CardItemType;
@@ -201,7 +203,8 @@ export interface Card {
   trackerState: 'open' | 'closed' | 'unknown';
   /** Non-null explanation when tracker state conflicts with recorded lane (null = no discrepancy). */
   discrepancy: string | null;
-  urgent: boolean;
+  /** Derived board-lane mark explaining why a card stands out (never an invented tracker priority). */
+  flag: CardFlag | null;
   isParent: boolean;
   parentRepository: string | null;
   parentNumber: number | null;
