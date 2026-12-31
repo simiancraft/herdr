@@ -107004,7 +107004,11 @@ var Branches = class {
       if (leaf?.kind === "body") {
         for (const node of path.slice(0, -1)) {
           const limit = (node.span - node.w) / 2;
-          node.x = Math.max(node.x - limit, Math.min(node.x + limit, leaf.x + 80));
+          const waiting = node.children.filter(
+            (child) => child.kind === "body" ? child.value.status === "blocked" || index.helperSummaryByBody.get(child.value.id)?.blocked.length : child.value.attentionCount > 0
+          );
+          const center2 = waiting.length > 1 ? (Math.min(...waiting.map((child) => child.x)) + Math.max(...waiting.map((child) => child.x))) / 2 : leaf.x + 80;
+          node.x = Math.max(node.x - limit, Math.min(node.x + limit, center2));
         }
       }
     }
@@ -107012,6 +107016,25 @@ var Branches = class {
     return forest;
   }
 };
+function waitingFrame(forest, index, width, height) {
+  let left = Infinity, right = -Infinity;
+  const parents = /* @__PURE__ */ new Set();
+  for (const body of index.orderedBodies) {
+    if (body.status !== "blocked" || isHostUnavailable(body, index) || parents.has(body.rootPlanetId))
+      continue;
+    const node = pathFor(forest, { kind: "body", bodyId: body.rootPlanetId }, index).at(-1);
+    if (node?.kind !== "body") continue;
+    parents.add(body.rootPlanetId);
+    left = Math.min(left, node.x - node.w / 2);
+    right = Math.max(right, node.x + node.w / 2);
+  }
+  if (parents.size < 2) return null;
+  const zoom = Math.max(
+    0.29,
+    Math.min(0.95, (width - 32) / (right - left), (height - 90) / forest.height)
+  );
+  return { zoom, x: (width - (left + right) * zoom) / 2, y: (height - forest.height * zoom) / 2 };
+}
 function pathFor(forest, target, index) {
   const body = target.kind === "body" ? index.bodyById.get(target.bodyId) : void 0;
   const systemId = target.kind === "system" ? target.systemId : body?.systemId;
@@ -107081,6 +107104,14 @@ function tile2(p, node, selected, activate) {
     if (!camera.dragged && e.click_count <= 1) activate(cx);
   });
   if (node.kind === "body") return root.child(planet(p, node.value, zoom, name));
+  if (zoom < 0.6) {
+    const waiting = node.value.attentionCount;
+    return root.child(
+      h_flex156().size_full().items_center().justify_center().text_color(waiting ? t.attentionBeacon : t.text).text_size(TEXT_SIZE.caption).child(
+        div215().truncate().child(waiting ? `! ${name}` : name)
+      )
+    );
+  }
   const machine = node.kind === "machine";
   const source = machine ? ART.galaxyVariants[(p.machineSlots?.get(node.value.id) ?? p.snapshot.machines.findIndex((m) => m.id === node.value.id)) % ART.galaxyVariants.length] ?? ART.galaxy : ART.system;
   const size2 = Math.round((machine ? 86 : 60) * zoom);
@@ -107129,12 +107160,32 @@ function planet(p, parent, z, name) {
   const lastKnown = isHostUnavailable(body, p.index);
   const summary = p.index.helperSummaryByBody.get(parent.id);
   const moons = summary?.total ?? 0;
-  const waiting = summary?.blocked.find((m) => m.id !== body.id && !isHostUnavailable(m, p.index));
+  const requests = summary?.blocked.filter((m) => m.id !== body.id && !isHostUnavailable(m, p.index)) ?? [];
+  const failure = moons ? p.index.attention.failed.find(
+    (m) => m.rootPlanetId === parent.id && m.id !== body.id && m.id !== parent.id && !isHostUnavailable(m, p.index)
+  ) : void 0;
+  const waiting = requests[0] ?? failure;
+  const alertText = requests.length > 1 ? `! ${requests.length} helpers ask` : requests.length ? `! ${waiting?.label} asks` : `× ${failure?.label} failed`;
   const task = formatPlanetCardTask(body);
   const content = v_flex158().size_full().items_center().justify_between().px(Math.round(SPACE.s10 * z)).py(Math.round(SPACE.s8 * z));
-  if (z >= 0.32) {
+  const ownRequest = body.status === "blocked" && !lastKnown;
+  const heading = body === parent ? name : `☾ ${details.heading}`;
+  if (z >= 0.29 || ownRequest || waiting)
     content.child(
-      div215().max_w_full().truncate().text_size(Math.max(TEXT_SIZE.mini, TEXT_SIZE.titleXs * z)).child(body === parent ? name : `☾ ${details.heading}`)
+      div215().max_w_full().truncate().text_color(ownRequest ? t.attentionBeacon : t.text).text_size(Math.max(TEXT_SIZE.mini, TEXT_SIZE.titleXs * z)).child(ownRequest && z < 0.55 ? `! ${heading}` : heading)
+    );
+  if (waiting && z < 0.74) {
+    const id = `tree-mini-${waiting.id}`;
+    content.child(
+      onPressClick(
+        div215().id(id).w_full().truncate().text_center().text_color(requests.length ? t.attentionBeacon : t.error).bg(t.dialogPlate).text_size(z < 0.45 ? TEXT_SIZE.mini : TEXT_SIZE.caption).tooltip(alertText).child(
+          z < 0.45 && requests.length <= 1 ? `${requests.length ? "!" : "×"} ${waiting.label}` : alertText
+        ),
+        id,
+        (_, cx) => {
+          if (!p.camera.dragged) p.select({ kind: "body", bodyId: waiting.id }, cx);
+        }
+      )
     );
   }
   if (z >= 0.8)
@@ -107158,10 +107209,10 @@ function planet(p, parent, z, name) {
     const footer = h_flex156().w_full().items_center().justify_between().text_size(TEXT_SIZE.caption).text_color(t.textMuted).child(
       waiting ? button(t, {
         id: `tree-request-${waiting.id}`,
-        label: `! ${waiting.label.slice(0, 10)}`,
-        tooltip: `${waiting.label} needs you`,
+        label: alertText,
+        tooltip: alertText,
         size: "xs",
-        tone: "attention",
+        tone: requests.length ? "attention" : "danger",
         onClick: (cx) => {
           if (!p.camera.dragged) p.select({ kind: "body", bodyId: waiting.id }, cx);
         }
@@ -107232,7 +107283,9 @@ var TreeView = class {
     if (reveal && selected) frame2(p, selected);
     else if (initial && camera.autoFraming) {
       const node = pathFor(forest, initial, index).at(-1);
-      if (node && (node.kind === "body" || camera.zoom < 0.8)) {
+      const group2 = waitingFrame(forest, index, p.canvasWidth, p.canvasHeight);
+      if (group2) camera.set(group2.x, group2.y, group2.zoom);
+      else if (node && (node.kind === "body" || camera.zoom < 0.8)) {
         const pose = frameFor(node, p.canvasWidth, p.canvasHeight);
         const zoom = p.canvasWidth > 800 ? Math.min(0.9, pose.zoom) : pose.zoom;
         const offset = p.canvasWidth > 800 ? Math.min(160, p.canvasWidth * 0.14) : 0;

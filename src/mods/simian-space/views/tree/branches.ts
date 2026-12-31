@@ -121,13 +121,51 @@ export class Branches {
       if (leaf?.kind === 'body') {
         for (const node of path.slice(0, -1)) {
           const limit = (node.span - node.w) / 2;
-          node.x = Math.max(node.x - limit, Math.min(node.x + limit, leaf.x + 80));
+          const waiting = node.children.filter((child) =>
+            child.kind === 'body'
+              ? child.value.status === 'blocked' ||
+                index.helperSummaryByBody.get(child.value.id)?.blocked.length
+              : child.value.attentionCount > 0,
+          );
+          const center =
+            waiting.length > 1
+              ? (Math.min(...waiting.map((child) => child.x)) +
+                  Math.max(...waiting.map((child) => child.x))) /
+                2
+              : leaf.x + 80;
+          node.x = Math.max(node.x - limit, Math.min(node.x + limit, center));
         }
       }
     }
     this.cache = { index, forest };
     return forest;
   }
+}
+
+// Include both ends of the waiting row even if the first active branch is off-center.
+export function waitingFrame(forest: Forest, index: SnapshotIndex, width: number, height: number) {
+  let left = Infinity,
+    right = -Infinity;
+  const parents = new Set<string>();
+  for (const body of index.orderedBodies) {
+    if (
+      body.status !== 'blocked' ||
+      isHostUnavailable(body, index) ||
+      parents.has(body.rootPlanetId)
+    )
+      continue;
+    const node = pathFor(forest, { kind: 'body', bodyId: body.rootPlanetId }, index).at(-1);
+    if (node?.kind !== 'body') continue;
+    parents.add(body.rootPlanetId);
+    left = Math.min(left, node.x - node.w / 2);
+    right = Math.max(right, node.x + node.w / 2);
+  }
+  if (parents.size < 2) return null;
+  const zoom = Math.max(
+    0.29,
+    Math.min(0.95, (width - 32) / (right - left), (height - 90) / forest.height),
+  );
+  return { zoom, x: (width - (left + right) * zoom) / 2, y: (height - forest.height * zoom) / 2 };
 }
 
 /** A moon is anchored to the planet where it is drawn, including cross-machine helpers. */
