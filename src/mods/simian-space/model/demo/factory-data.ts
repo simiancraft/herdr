@@ -1,3 +1,4 @@
+import { openDecisions } from '../factory/totals.ts';
 import { cardRefKey } from '../family.ts';
 import type { Card, CardFlag, Factory, IssueKind, KindSource, Phase, Station } from '../types.ts';
 
@@ -357,12 +358,7 @@ export function buildSynthetic100Factory(nowMs: number): SyntheticFactoryResult 
 
   const stations = buildStations(builder.cards);
   const phases = DEMO_PHASES.map((phase) => ({ ...phase, stationIds: [...phase.stationIds] }));
-  const decisionStationIds = new Set(
-    stations.filter((station) => station.role === 'decision').map((station) => station.id),
-  );
-  const decisionCount = builder.cards.filter(
-    (card) => card.stationId !== null && decisionStationIds.has(card.stationId),
-  ).length;
+  const decisionCount = openDecisions(stations, builder.cards);
   const discrepancyCount = builder.cards.filter((card) => card.discrepancy !== null).length;
 
   return {
@@ -430,6 +426,7 @@ export function buildSatelliteFactory(nowMs: number, kind: 'ember' | 'tidal'): F
       });
     }
   }
+  const stations = buildStations(builder.cards);
   return {
     id,
     name,
@@ -447,10 +444,10 @@ export function buildSatelliteFactory(nowMs: number, kind: 'ember' | 'tidal'): F
     workforceOccupied: null,
     workforceCapacity: null,
     phases: DEMO_PHASES.map((phase) => ({ ...phase, stationIds: [...phase.stationIds] })),
-    stations: buildStations(builder.cards),
+    stations,
     cards: builder.cards,
     unclassifiedCardIds: [],
-    decisionCount: builder.cards.filter((card) => card.flag === 'decision').length,
+    decisionCount: openDecisions(stations, builder.cards),
     discrepancyCount: 0,
   };
 }

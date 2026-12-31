@@ -1,3 +1,4 @@
+import { decisionLabel } from '../../../model/factory/totals.ts';
 /**
  * Station row and compact empty-station strip rendered inside a factory phase block.
  */
@@ -71,7 +72,7 @@ export function renderEmptyStationStrip(
   t: UiTokens,
   factoryId: string,
   emptyStations: readonly Station[],
-  onSelectStation: FactoryViewHandlers['onSelectStation'],
+  onSelectStation: FactoryViewHandlers['onSelectStation'] | null,
 ): NativeElement {
   return h_flex()
     .w_full()
@@ -91,7 +92,7 @@ export function renderEmptyStationStrip(
           tone: 'muted',
           size: 'tag',
           tooltip: `${st.code} · ${st.label} (Empty)`,
-          onClick: (cx) => onSelectStation(factoryId, st.id, cx),
+          onClick: onSelectStation ? (cx) => onSelectStation(factoryId, st.id, cx) : undefined,
         }),
       ),
     );
@@ -178,7 +179,11 @@ function renderStationMetrics(props: StationRowProps, isUnavailable: boolean): N
             .text_size(TEXT_SIZE.body)
             .font_semibold()
             .text_color(stationCountColor(t, station))
-            .child(String(cards.length)),
+            .child(
+              station.role === 'decision' && cards.some((c) => c.trackerState !== 'open')
+                ? decisionLabel(station, cards)
+                : String(cards.length),
+            ),
         ),
     );
 }

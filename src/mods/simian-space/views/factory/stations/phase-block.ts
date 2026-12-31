@@ -1,4 +1,5 @@
 import { HEADING_FONT } from '../../../../../lib/simian-herdr-ui/skins/tokens.ts';
+import { phaseDisplay } from '../../../model/factory/activity.ts';
 /**
  * Positioned factory phase block combining the collapsible phase header,
  * active station rows, and compact empty-station strip via `accordion`.
@@ -275,15 +276,23 @@ function buildPhaseTrailingZones(
     zones.push(renderPhaseFocusButton(t, phase, focusedPhase, handlers.onFocusPhase));
   }
 
+  const phaseCount = Object.entries(props.factory.summary?.phases ?? {}).find(
+    ([label]) => `phase-${phaseDisplay(label).key}` === phase.id,
+  )?.[1];
+  const differs = phaseCount !== undefined && phaseCount !== phaseTotal;
+  const count = div()
+    .font_family(HEADING_FONT)
+    .text_size(TEXT_SIZE.lead)
+    .font_semibold()
+    .text_color(colors.total);
+  if (differs)
+    count.tooltip(
+      `${phaseCount} open cards have this phase. ${phaseTotal} cards have a status in this box, including closed cards.`,
+    );
   zones.push(
     allUnavailable
       ? emptyState(t, { variant: 'inline', size: 'sm', tone: 'dim', title: 'Unavailable' })
-      : div()
-          .font_family(HEADING_FONT)
-          .text_size(TEXT_SIZE.lead)
-          .font_semibold()
-          .text_color(colors.total)
-          .child(String(phaseTotal)),
+      : count.child(differs ? `${phaseCount} phase · ${phaseTotal} status` : String(phaseTotal)),
   );
 
   return zones;

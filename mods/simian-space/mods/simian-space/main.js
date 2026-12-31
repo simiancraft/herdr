@@ -2189,29 +2189,40 @@ function parseCardRefKey(key) {
 }
 
 // src/mods/simian-space/model/factory/totals.ts
+function needsDecision(role, state) {
+  return role === "decision" && state === "open";
+}
+function openDecisions(stations, cards) {
+  const roles = new Map(stations.map((st) => [st.id, st.role]));
+  let count = 0;
+  for (const c of cards)
+    if (c.stationId !== null && needsDecision(roles.get(c.stationId), c.trackerState)) count++;
+  return count;
+}
+function decisionLabel(station, cards) {
+  const count = station.cardIds.length;
+  const open = openDecisions([station], cards);
+  return `${count} ${count === 1 ? "card" : "cards"}${count !== open ? ` · ${open} open` : ""}`;
+}
 function overviewCounts(factory) {
-  const decisions = new Set(factory.stations.filter((s) => s.role === "decision").map((s) => s.id));
   let open = 0;
-  let review = 0;
+  const review = openDecisions(factory.stations, factory.cards);
   let unknown = 0;
   for (const card3 of factory.cards) {
     if (card3.trackerState === "unknown") unknown++;
     if (card3.trackerState !== "open") continue;
     open++;
-    if (card3.stationId !== null && decisions.has(card3.stationId)) review++;
   }
   return { open, review, unknown };
 }
 function factoryTotals(factory) {
   let placedCards = 0;
   let boardOnlyCards = 0;
-  let decisionCount = 0;
+  const decisionCount = openDecisions(factory.stations, factory.cards);
   for (const station of factory.stations) {
     const count = station.cardIds.length;
     placedCards += count;
-    if (station.role === "decision") {
-      decisionCount += count;
-    } else if (station.role === "unknown") {
+    if (station.role === "unknown") {
       boardOnlyCards += count;
     }
   }
@@ -2253,11 +2264,12 @@ function summarizeNarrowBranches(factory, family2 = null) {
   let deliveryActive = 0;
   let deliveryDone = 0;
   let carvingCount = 0;
-  let decisions = 0;
+  const decisions = factory.summary?.review ?? openDecisions(factory.stations, factory.cards);
   let parked = 0;
   let deadLetters = 0;
   let panel3 = 0;
   let other = 0;
+  let atDecisionStations = 0;
   const deliveryFamily = { childCount: 0, hasParent: false };
   const carvingFamily = { childCount: 0, hasParent: false };
   const decisionsFamily = { childCount: 0, hasParent: false };
@@ -2278,7 +2290,7 @@ function summarizeNarrowBranches(factory, family2 = null) {
         accumulateBranchFamily(carvingFamily, station.cardIds, family2);
       } else {
         if (station.role === "decision") {
-          decisions += count;
+          atDecisionStations += count;
         } else if (station.role === "parked") {
           parked += count;
         } else if (station.role === "dlq") {
@@ -2295,6 +2307,7 @@ function summarizeNarrowBranches(factory, family2 = null) {
   const deliveryCount = deliveryActive + deliveryDone;
   const deliveryLabel = deliveryDone > 0 ? `Delivery (${deliveryActive} · ${deliveryDone} Done)` : `Delivery (${deliveryActive})`;
   const deliveryTooltip = `${deliveryActive} active · ${deliveryDone} Done`;
+  other += Math.max(0, atDecisionStations - decisions);
   const total = decisions + parked + deadLetters + panel3 + other;
   const decisionsLabel = panel3 > 0 && other > 0 ? `Decisions, panel, parked, recovery + other (${total})` : panel3 > 0 ? `Decisions, panel, parked + recovery (${total})` : other > 0 ? `Decisions, parked, recovery + other (${total})` : `Decisions, parked + recovery (${total})`;
   const tooltipParts = [
@@ -34657,7 +34670,7 @@ function boardCounts(pages, rawBlueprint) {
     const phase = isRecord(item.phase) && typeof item.phase.name === "string" ? item.phase.name : "Unassigned";
     phases.set(phase, (phases.get(phase) ?? 0) + 1);
     const id = statusName === null ? void 0 : boardStationByExactStatus.get(statusName);
-    if (id !== void 0 && stationById.get(id)?.role === "decision") counts.review++;
+    if (id !== void 0 && needsDecision(stationById.get(id)?.role, trackerState)) counts.review++;
   }
   return {
     ...counts,
@@ -34873,7 +34886,7 @@ function placeItemsIntoCards(rawItems, boardStationByExactStatus, stationById) {
       stationId = null;
       unclassifiedCardIds.push(parsed.itemId);
     }
-    const flag = discrepancy !== null ? "discrepancy" : targetStation?.role === "decision" ? "decision" : targetStation?.role === "dlq" ? "dead-letter" : null;
+    const flag = discrepancy !== null ? "discrepancy" : needsDecision(targetStation?.role, parsed.trackerState) ? "decision" : targetStation?.role === "dlq" ? "dead-letter" : null;
     cards.push({
       id: parsed.itemId,
       itemType: parsed.itemType,
@@ -34883,6 +34896,7 @@ function placeItemsIntoCards(rawItems, boardStationByExactStatus, stationById) {
       kind: kindResult.kind,
       kindSource: kindResult.kindSource,
       stationId,
+      ...stationId === null ? { boardStatus: parsed.statusName } : {},
       trackerState: parsed.trackerState,
       discrepancy,
       flag,
@@ -34977,12 +34991,7 @@ function buildFactoryPhases(blueprint, stations) {
   return phases;
 }
 function summarizeFactoryTotals(stations, cards, blueprintOnlyLabels, boardOnlyLabels) {
-  let decisionCount = 0;
-  for (const station of stations) {
-    if (station.role === "decision") {
-      decisionCount += station.cardIds.length;
-    }
-  }
+  const decisionCount = openDecisions(stations, cards);
   let discrepancyCount = 0;
   for (const card3 of cards) {
     if (card3.discrepancy !== null) {
@@ -35584,6 +35593,114 @@ function renderConfigFooter(t, controls, hasValidUrl, saveBlockedByLoad, saveDis
   );
 }
 
+// src/mods/simian-space/model/format/card.ts
+function formatCardNumber(num, itemType) {
+  if (num !== null) return `#${num}`;
+  if (itemType === "redacted") return "Not visible";
+  if (itemType === "draft") return "Draft";
+  return "Unnumbered";
+}
+function formatCardHeaderTitle(num, itemType) {
+  if (num !== null) {
+    return itemType === "pull-request" ? `PR #${num}` : `#${num}`;
+  }
+  if (itemType === "redacted") return "Not visible";
+  if (itemType === "draft") return "Draft";
+  return itemType === "pull-request" ? "PR" : "Unnumbered";
+}
+function shouldHideQueueCardPrefix(card3) {
+  if (card3.number !== null) return false;
+  const lower = card3.title.trim().toLowerCase();
+  if (card3.itemType === "redacted") {
+    return lower.startsWith("not visible");
+  }
+  if (card3.itemType === "draft") {
+    return lower.startsWith("draft");
+  }
+  return false;
+}
+function formatCardRowTooltip(card3, refLabel) {
+  const title2 = card3.title.trim();
+  const ref = refLabel.trim();
+  if (title2.length === 0) return ref;
+  if (ref.length === 0 || shouldHideQueueCardPrefix(card3)) {
+    return title2;
+  }
+  return `${ref} · ${title2}`;
+}
+function formatCardFlagTag(flag) {
+  switch (flag) {
+    case "discrepancy":
+      return "discrepancy";
+    case "decision":
+      return "needs a decision";
+    case "dead-letter":
+      return "dead letter";
+    case null:
+      return null;
+  }
+}
+var CARD_AGENT_UNAVAILABLE_TOOLTIP = "Agent link unavailable in this version";
+function formatUnclassifiedTrayHeading(count) {
+  return `Unclassified · ${formatCountNoun(count, "card", "cards")} with no matching station`;
+}
+function formatCardRepository(card3) {
+  if (card3.repository !== null && card3.repository.trim().length > 0) {
+    return card3.repository;
+  }
+  if (card3.itemType === "draft") {
+    return "No repository";
+  }
+  return "Not reported";
+}
+function summarizeCardExecutionFields(card3) {
+  const seat = card3.seatLabel !== null && card3.seatLabel.trim().length > 0 ? card3.seatLabel : null;
+  const worktree = card3.worktreePath !== null && card3.worktreePath.trim().length > 0 ? card3.worktreePath : null;
+  const absent = [];
+  if (seat === null) absent.push("seat");
+  if (worktree === null) absent.push("worktree");
+  return {
+    seat,
+    worktree,
+    unavailableLine: formatUnavailableLine(absent)
+  };
+}
+function formatCardPullRequest(card3) {
+  if (card3.prNumber !== null) {
+    return { text: `#${card3.prNumber}`, muted: false };
+  }
+  if (card3.itemType === "issue") {
+    return { text: "None linked", muted: true };
+  }
+  if (card3.itemType === "redacted") {
+    return { text: "Unknown", muted: true };
+  }
+  return { text: "Not applicable", muted: true };
+}
+function unmatchedReason(cards) {
+  const names = /* @__PURE__ */ new Set();
+  let absent = 0, unknown = 0;
+  for (const card3 of cards) {
+    if (card3.boardStatus === null) absent++;
+    else if (card3.boardStatus) {
+      unknown++;
+      names.add(card3.boardStatus);
+    }
+  }
+  const parts = [];
+  if (absent)
+    parts.push(
+      absent === 1 ? "1 card has no status on the board" : `${absent} cards have no status on the board`
+    );
+  if (unknown)
+    parts.push(
+      `${unknown === 1 ? "1 card is" : `${unknown} cards are`} in unmapped columns (${[...names].join(", ")})`
+    );
+  if (unknown + absent < cards.length)
+    parts.push(formatUnclassifiedTrayHeading(cards.length - unknown - absent));
+  return parts.join(" · ");
+}
+
 // src/mods/simian-space/views/factory/parts/ready-canvas.ts
 import { h_flex as h_flex30, v_flex as v_flex24 } from "gpui-base";
 import { div as div33 } from "gpui-kit";
@@ -35982,6 +36099,94 @@ function stopPropagation2(_event, cx) {
   cx.stop_propagation();
 }
 
+// src/mods/simian-space/model/factory/activity.ts
+var DAY = 864e5;
+var labels = new Map(
+  Object.entries({
+    "phase-carving": "Carving",
+    "phase-intake": "Intake",
+    "phase-build": "Work",
+    "phase-review": "Review",
+    "phase-landing": "Landing",
+    "phase-human": "Human",
+    "phase-waits": "Waits",
+    "phase-dlq": "Dead letters",
+    "phase-parked": "Parked",
+    "phase-done": "Done"
+  })
+);
+function phaseDisplay(raw) {
+  const label3 = raw.replace(/^(?:\p{Extended_Pictographic}|\uFE0F|\u200D|\p{Emoji_Modifier}|\s)+/u, "").trim();
+  const known = BURNDOWN_BLUEPRINT.phases.find(
+    (p) => p.label.toLowerCase() === label3.toLowerCase()
+  );
+  return known ? { label: label3, key: known.key, icon: `mods/simian-space/phase-${known.key}.svg` } : { label: raw, key: null, icon: null };
+}
+function factoryActivity(factory, now) {
+  const counts = factory.summary === void 0 ? fromCards(factory) : factory.summary;
+  const line = counts?.line;
+  const station = line?.stationAt ?? null;
+  const repo = factory.repositoryActivity;
+  const history = factory.demoHistory ?? (repo && new Date(repo.readAt).toDateString() === new Date(now).toDateString() ? repo : null);
+  const lineKnown = counts !== null && factory.staleError === null;
+  const recentRepo = history && repo ? repo.latest : null;
+  const source = recentRepo !== null && (!lineKnown || station === null || recentRepo > station) ? "Repository" : "Line";
+  const latest = source === "Repository" ? recentRepo : lineKnown ? station : null;
+  const age = formatAge(latest, now);
+  const moving = latest !== null && latest <= now && now - latest < DAY;
+  const pendingRepo = !history && !!counts?.repositories?.length;
+  const status = moving ? "Moving" : !lineKnown ? "Not read" : age === null ? "Unknown" : pendingRepo ? "Line quiet" : `Quiet for ${age.split(" ")[0]}`;
+  const reason = factory.staleError ? "Could not read, trying again" : age ? `${source} · ${age} ago` : !lineKnown ? counts ? "Cached board" : "Reading board…" : "No station time";
+  const phases = Object.entries(counts?.phases ?? {}).filter(
+    ([key, n]) => !(/\bdone$/i.test(key) && n === 0)
+  );
+  return { factory, counts, status, reason, history, moving, phases, line };
+}
+function factoryLayout(width, height, count) {
+  const room = Math.max(0, width - 24);
+  const columns = Math.max(1, Math.min(count, Math.floor((room + 8) / 198)));
+  const column = Math.min(340, Math.floor((room - (columns - 1) * 8) / columns));
+  const short = height < 650;
+  const plot = height >= 800 ? 104 : 100;
+  const cardHeight = short ? 84 : height >= 800 ? 258 : 211;
+  return {
+    columns,
+    column,
+    short,
+    plot,
+    cardHeight,
+    bandHeight: cardHeight + (columns < count ? 54 : 42)
+  };
+}
+function bandRange(offset, column, columns, total) {
+  const first = Math.min(
+    Math.max(0, total - columns),
+    Math.max(0, Math.round(offset / (column + 8)))
+  );
+  return { first, end: Math.min(total, first + columns) };
+}
+function fromCards(factory) {
+  const phases = new Map(factory.phases.map((p) => [p.id, labels.get(p.id) ?? p.label]));
+  const stations = new Map(
+    factory.stations.map((s) => [s.id, phases.get(s.phaseId) ?? "Unassigned"])
+  );
+  const byName = new Map(Array.from(phases.values(), (name) => [name, 0]));
+  let stationAt = null;
+  let done = 0;
+  for (const card3 of factory.cards) {
+    if (card3.placedAtMs !== null && (stationAt === null || card3.placedAtMs > stationAt))
+      stationAt = card3.placedAtMs;
+    const name = card3.stationId && stations.get(card3.stationId) || "Unassigned";
+    if (name === "Done") done++;
+    if (card3.trackerState === "open") byName.set(name, (byName.get(name) ?? 0) + 1);
+  }
+  return {
+    ...overviewCounts(factory),
+    phases: Object.fromEntries(byName),
+    line: { done, total: factory.cards.length, stationAt, boardAt: factory.boardUpdatedAtMs }
+  };
+}
+
 // src/mods/simian-space/views/factory/stations/phase-block.ts
 import { v_flex as v_flex20 } from "gpui-base";
 import { div as div28 } from "gpui-kit";
@@ -36347,93 +36552,6 @@ import { div as div26 } from "gpui-kit";
 
 // src/mods/simian-space/marks/issue-chip.ts
 import { div as div25 } from "gpui-kit";
-
-// src/mods/simian-space/model/format/card.ts
-function formatCardNumber(num, itemType) {
-  if (num !== null) return `#${num}`;
-  if (itemType === "redacted") return "Not visible";
-  if (itemType === "draft") return "Draft";
-  return "Unnumbered";
-}
-function formatCardHeaderTitle(num, itemType) {
-  if (num !== null) {
-    return itemType === "pull-request" ? `PR #${num}` : `#${num}`;
-  }
-  if (itemType === "redacted") return "Not visible";
-  if (itemType === "draft") return "Draft";
-  return itemType === "pull-request" ? "PR" : "Unnumbered";
-}
-function shouldHideQueueCardPrefix(card3) {
-  if (card3.number !== null) return false;
-  const lower = card3.title.trim().toLowerCase();
-  if (card3.itemType === "redacted") {
-    return lower.startsWith("not visible");
-  }
-  if (card3.itemType === "draft") {
-    return lower.startsWith("draft");
-  }
-  return false;
-}
-function formatCardRowTooltip(card3, refLabel) {
-  const title2 = card3.title.trim();
-  const ref = refLabel.trim();
-  if (title2.length === 0) return ref;
-  if (ref.length === 0 || shouldHideQueueCardPrefix(card3)) {
-    return title2;
-  }
-  return `${ref} · ${title2}`;
-}
-function formatCardFlagTag(flag) {
-  switch (flag) {
-    case "discrepancy":
-      return "discrepancy";
-    case "decision":
-      return "needs a decision";
-    case "dead-letter":
-      return "dead letter";
-    case null:
-      return null;
-  }
-}
-var CARD_AGENT_UNAVAILABLE_TOOLTIP = "Agent link unavailable in this version";
-function formatUnclassifiedTrayHeading(count) {
-  return `Unclassified · ${formatCountNoun(count, "card", "cards")} with no matching station`;
-}
-function formatCardRepository(card3) {
-  if (card3.repository !== null && card3.repository.trim().length > 0) {
-    return card3.repository;
-  }
-  if (card3.itemType === "draft") {
-    return "No repository";
-  }
-  return "Not reported";
-}
-function summarizeCardExecutionFields(card3) {
-  const seat = card3.seatLabel !== null && card3.seatLabel.trim().length > 0 ? card3.seatLabel : null;
-  const worktree = card3.worktreePath !== null && card3.worktreePath.trim().length > 0 ? card3.worktreePath : null;
-  const absent = [];
-  if (seat === null) absent.push("seat");
-  if (worktree === null) absent.push("worktree");
-  return {
-    seat,
-    worktree,
-    unavailableLine: formatUnavailableLine(absent)
-  };
-}
-function formatCardPullRequest(card3) {
-  if (card3.prNumber !== null) {
-    return { text: `#${card3.prNumber}`, muted: false };
-  }
-  if (card3.itemType === "issue") {
-    return { text: "None linked", muted: true };
-  }
-  if (card3.itemType === "redacted") {
-    return { text: "Unknown", muted: true };
-  }
-  return { text: "Not applicable", muted: true };
-}
-
-// src/mods/simian-space/marks/issue-chip.ts
 var CARD_TONE_TO_BADGE = {
   working: "success",
   blocked: "warning",
@@ -36566,7 +36684,7 @@ function renderEmptyStationStrip(t, factoryId, emptyStations, onSelectStation) {
         tone: "muted",
         size: "tag",
         tooltip: `${st.code} · ${st.label} (Empty)`,
-        onClick: (cx) => onSelectStation(factoryId, st.id, cx)
+        onClick: onSelectStation ? (cx) => onSelectStation(factoryId, st.id, cx) : void 0
       })
     )
   );
@@ -36622,7 +36740,9 @@ function renderStationMetrics(props2, isUnavailable) {
         div27().text_size(TEXT_SIZE.tag).font_semibold().text_color(t.discrepancy).child(`◆${discrepancies}`)
       )
     ).child(
-      div27().text_size(TEXT_SIZE.body).font_semibold().text_color(stationCountColor(t, station)).child(String(cards.length))
+      div27().text_size(TEXT_SIZE.body).font_semibold().text_color(stationCountColor(t, station)).child(
+        station.role === "decision" && cards.some((c) => c.trackerState !== "open") ? decisionLabel(station, cards) : String(cards.length)
+      )
     )
   );
 }
@@ -36785,8 +36905,17 @@ function buildPhaseTrailingZones(props2, colors, phaseTotal, familyBadgeText, al
   if (!allUnavailable) {
     zones.push(renderPhaseFocusButton(t, phase, focusedPhase, handlers.onFocusPhase));
   }
+  const phaseCount = Object.entries(props2.factory.summary?.phases ?? {}).find(
+    ([label3]) => `phase-${phaseDisplay(label3).key}` === phase.id
+  )?.[1];
+  const differs = phaseCount !== void 0 && phaseCount !== phaseTotal;
+  const count = div28().font_family(HEADING_FONT2).text_size(TEXT_SIZE.lead).font_semibold().text_color(colors.total);
+  if (differs)
+    count.tooltip(
+      `${phaseCount} open cards have this phase. ${phaseTotal} cards have a status in this box, including closed cards.`
+    );
   zones.push(
-    allUnavailable ? emptyState(t, { variant: "inline", size: "sm", tone: "dim", title: "Unavailable" }) : div28().font_family(HEADING_FONT2).text_size(TEXT_SIZE.lead).font_semibold().text_color(colors.total).child(String(phaseTotal))
+    allUnavailable ? emptyState(t, { variant: "inline", size: "sm", tone: "dim", title: "Unavailable" }) : count.child(differs ? `${phaseCount} phase · ${phaseTotal} status` : String(phaseTotal))
   );
   return zones;
 }
@@ -36880,14 +37009,14 @@ function renderUnclassifiedTray(t, factory, unclassifiedCards, opts) {
     padding: "compact",
     gap: "compact",
     selected: opts.selected,
-    headerZone: renderTrayHeader(t, factory.id, unclassifiedCards.length, opts),
+    headerZone: renderTrayHeader(t, factory.id, unclassifiedCards, opts),
     contentZone: renderTrayChips(t, factory.id, shown, remainder, opts),
     onClick: (cx) => opts.handlers.onSelectUnclassified(factory.id, cx)
   });
 }
-function renderTrayHeader(t, factoryId, count, opts) {
+function renderTrayHeader(t, factoryId, cards, opts) {
   return h_flex26().w_full().items_center().justify_between().gap(SPACE.s8).child(
-    div29().text_size(TEXT_SIZE.body).font_semibold().text_color(t.discrepancy).child(formatUnclassifiedTrayHeading(count))
+    div29().text_size(TEXT_SIZE.body).font_semibold().text_color(t.discrepancy).flex_1().min_w(SPACE.s0).whitespace_normal().child(unmatchedReason(cards))
   ).child(
     button(t, {
       variant: "compact",
@@ -40846,6 +40975,16 @@ function previewHeader(props2, factory) {
         })
       })
     );
+  if (!factory.stations.length)
+    for (const [phase, count] of Object.entries(factory.summary?.phases ?? {})) {
+      head.child(
+        card(t, {
+          surface: "dense",
+          padding: "sm",
+          contentZone: div32().text_color(t.text).child(`${phase} ${count}`)
+        })
+      );
+    }
   return head;
 }
 function previewPhase(t, phase, stations, box, collapsed) {
@@ -40855,18 +40994,18 @@ function previewPhase(t, phase, stations, box, collapsed) {
     surface: "dense",
     tone: "muted",
     overflowHidden: true
-  }).absolute().left(box.left).top(box.top).w(box.width).h(box.height).child(
-    h_flex29().px(SPACE.s10).h(PHASE_HEADER_H).items_center().justify_between().child(div32().text_color(t.text).text_size(TEXT_SIZE.body).child(phase.label)).child(div32().text_color(t.link).child(String(total)))
+  }).p(SPACE.s0).gap(SPACE.s0).absolute().left(box.left).top(box.top).w(box.width).h(box.height).child(
+    h_flex29().px(SPACE.s10).h(PHASE_HEADER_H).flex_none().items_center().justify_between().child(div32().text_color(t.text).text_size(TEXT_SIZE.body).child(phase.label)).child(div32().text_color(t.link).child(String(total)))
   );
   if (collapsed) return panel3;
   const empty = [];
   for (const station of stations) {
     if (!station.previewCount) {
-      empty.push(station.code);
+      empty.push(station);
       continue;
     }
     panel3.child(
-      h_flex29().h(STATION_ROW_H).px(SPACE.s8).items_center().gap(SPACE.s6).child(
+      h_flex29().h(STATION_ROW_H).flex_none().px(SPACE.s8).items_center().gap(SPACE.s6).child(
         div32().flex_1().min_w(SPACE.s0).text_color(t.textMuted).text_size(TEXT_SIZE.body).truncate().child(`${station.code} ${station.label}`)
       ).child(
         div32().w(SPACE.s28).h(SPACE.s16).overflow_hidden().child(
@@ -40884,10 +41023,7 @@ function previewPhase(t, phase, stations, box, collapsed) {
       ).child(div32().text_color(t.text).child(String(station.previewCount)))
     );
   }
-  if (empty.length)
-    panel3.child(
-      div32().px(SPACE.s8).text_size(TEXT_SIZE.body).text_color(t.textMuted).truncate().child(`Empty · ${empty.join(" · ")}`)
-    );
+  if (empty.length) panel3.child(renderEmptyStationStrip(t, "preview", empty, null));
   return panel3;
 }
 
@@ -40905,7 +41041,7 @@ function renderReadyFactory(props2, factory, fetchedAtMs, statusBannerZone, prev
   const activeFocusedPhase = focusStationId === null && focusedPhaseId !== null ? phaseById.get(focusedPhaseId) ?? null : null;
   const diagramWidth = computeDiagramWidth(canvasWidth);
   const isNarrow = isNarrowDiagram(diagramWidth);
-  const diagramZone = buildDiagramZone({
+  const { diagramZone, height: diagramHeight } = buildDiagramZone({
     preview,
     props: props2,
     factory,
@@ -40931,11 +41067,7 @@ function renderReadyFactory(props2, factory, fetchedAtMs, statusBannerZone, prev
       props2,
       factory,
       preview ? previewHeader(props2, factory) : renderReadyHeader(props2, factory, fetchedAtMs, focusStation, activeFocusedPhase),
-      preview ? Math.max(
-        0,
-        (factory.summary?.line?.total ?? 0) - factory.stations.reduce((n, s) => n + (s.previewCount ?? 0), 0)
-      ) : unclassifiedCards.length,
-      preview
+      !preview && (diagramHeight + (isNarrow ? 300 : 214) > props2.canvasHeight || props2.unavailableFor === factory.id) ? unclassifiedCards : []
     ),
     familyBannerZone: renderFamilyBanner(props2, factory, fIdx),
     branchTabsZone: isNarrow && (!preview || factory.stations.length > 0) ? renderBranchTabs(t, factory, family2, narrowBranch, handlers.onSelectBranch) : null,
@@ -41032,7 +41164,10 @@ function buildDiagramZone(input) {
       })
     );
   }
-  return div33().relative().w(diagram.width).h(diagram.height).flex_none().children([...connectorLayers, ...visiblePhaseBlocks]);
+  return {
+    height: diagram.height,
+    diagramZone: div33().relative().w(diagram.width).h(diagram.height).flex_none().children([...connectorLayers, ...visiblePhaseBlocks])
+  };
 }
 function renderPauseBanner(t, factory) {
   if (factory.lineState !== "paused") return null;
@@ -41139,30 +41274,19 @@ function renderCacheNotice(t, cacheNoticeText) {
     contentZone: div33().w_full().min_w(SPACE.s0).whitespace_normal().text_size(TEXT_SIZE.body).text_color(t.textMuted).child(cacheNoticeText)
   });
 }
-function flowHeader(props2, factory, header, missing, preview) {
+function flowHeader(props2, factory, header, missing) {
   const { t, handlers } = props2;
-  const phases = Object.entries(factory.summary?.phases ?? {});
   if (factory.summary)
     header.min_h(props2.canvasWidth >= 940 ? 32 : props2.canvasWidth >= 620 ? 62 : 96);
   const group2 = v_flex24().w_full().gap(SPACE.s5).child(header);
-  if (phases.length > 0)
-    group2.child(
-      div33().text_size(TEXT_SIZE.body).text_color(t.textMuted).whitespace_normal().child(`Open by phase · ${phases.map(([name, n]) => `${name} ${n}`).join(" · ")}`)
-    );
-  group2.child(
-    div33().text_size(TEXT_SIZE.body).text_color(t.textMuted).whitespace_normal().child("Overview uses phase. Stations use board status.")
-  );
-  if (missing)
+  if (missing.length)
     group2.child(
       alert(t, {
         variant: "strip",
         tone: "amber",
-        titleZone: div33().text_color(t.text).text_size(TEXT_SIZE.body).whitespace_normal().child(
-          missing === 1 ? "1 card has no matching station" : `${missing} cards have no matching station`
-        ),
+        titleZone: div33().text_color(t.text).text_size(TEXT_SIZE.body).whitespace_normal().flex_1().min_w(SPACE.s0).child(unmatchedReason(missing)),
         actionZone: button(t, {
           id: "top-unclassified-jump",
-          disabled: preview,
           label: "Inspect",
           variant: "compact",
           onClick: (cx) => handlers.onSelectUnclassified(factory.id, cx)
@@ -43221,94 +43345,6 @@ function buildTooltipRows(seriesMeta, rawSeries, activeIndex, unit, formatValue2
 function formatDefaultNumber(value) {
   if (Number.isInteger(value)) return String(value);
   return String(Math.round(value * 100) / 100);
-}
-
-// src/mods/simian-space/model/factory/activity.ts
-var DAY = 864e5;
-var labels = new Map(
-  Object.entries({
-    "phase-carving": "Carving",
-    "phase-intake": "Intake",
-    "phase-build": "Work",
-    "phase-review": "Review",
-    "phase-landing": "Landing",
-    "phase-human": "Human",
-    "phase-waits": "Waits",
-    "phase-dlq": "Dead letters",
-    "phase-parked": "Parked",
-    "phase-done": "Done"
-  })
-);
-function phaseDisplay(raw) {
-  const label3 = raw.replace(/^(?:\p{Extended_Pictographic}|\uFE0F|\u200D|\p{Emoji_Modifier}|\s)+/u, "").trim();
-  const known = BURNDOWN_BLUEPRINT.phases.find(
-    (p) => p.label.toLowerCase() === label3.toLowerCase()
-  );
-  return known ? { label: label3, key: known.key, icon: `mods/simian-space/phase-${known.key}.svg` } : { label: raw, key: null, icon: null };
-}
-function factoryActivity(factory, now) {
-  const counts = factory.summary === void 0 ? fromCards(factory) : factory.summary;
-  const line = counts?.line;
-  const station = line?.stationAt ?? null;
-  const repo = factory.repositoryActivity;
-  const history = factory.demoHistory ?? (repo && new Date(repo.readAt).toDateString() === new Date(now).toDateString() ? repo : null);
-  const lineKnown = counts !== null && factory.staleError === null;
-  const recentRepo = history && repo ? repo.latest : null;
-  const source = recentRepo !== null && (!lineKnown || station === null || recentRepo > station) ? "Repository" : "Line";
-  const latest = source === "Repository" ? recentRepo : lineKnown ? station : null;
-  const age = formatAge(latest, now);
-  const moving = latest !== null && latest <= now && now - latest < DAY;
-  const pendingRepo = !history && !!counts?.repositories?.length;
-  const status = moving ? "Moving" : !lineKnown ? "Not read" : age === null ? "Unknown" : pendingRepo ? "Line quiet" : `Quiet for ${age.split(" ")[0]}`;
-  const reason = factory.staleError ? "Could not read, trying again" : age ? `${source} · ${age} ago` : !lineKnown ? counts ? "Cached board" : "Reading board…" : "No station time";
-  const phases = Object.entries(counts?.phases ?? {}).filter(
-    ([key, n]) => !(/\bdone$/i.test(key) && n === 0)
-  );
-  return { factory, counts, status, reason, history, moving, phases, line };
-}
-function factoryLayout(width, height, count) {
-  const room = Math.max(0, width - 24);
-  const columns = Math.max(1, Math.min(count, Math.floor((room + 8) / 198)));
-  const column = Math.min(340, Math.floor((room - (columns - 1) * 8) / columns));
-  const short = height < 650;
-  const plot = height >= 800 ? 104 : 100;
-  const cardHeight = short ? 84 : height >= 800 ? 258 : 211;
-  return {
-    columns,
-    column,
-    short,
-    plot,
-    cardHeight,
-    bandHeight: cardHeight + (columns < count ? 54 : 42)
-  };
-}
-function bandRange(offset, column, columns, total) {
-  const first = Math.min(
-    Math.max(0, total - columns),
-    Math.max(0, Math.round(offset / (column + 8)))
-  );
-  return { first, end: Math.min(total, first + columns) };
-}
-function fromCards(factory) {
-  const phases = new Map(factory.phases.map((p) => [p.id, labels.get(p.id) ?? p.label]));
-  const stations = new Map(
-    factory.stations.map((s) => [s.id, phases.get(s.phaseId) ?? "Unassigned"])
-  );
-  const byName = new Map(Array.from(phases.values(), (name) => [name, 0]));
-  let stationAt = null;
-  let done = 0;
-  for (const card3 of factory.cards) {
-    if (card3.placedAtMs !== null && (stationAt === null || card3.placedAtMs > stationAt))
-      stationAt = card3.placedAtMs;
-    const name = card3.stationId && stations.get(card3.stationId) || "Unassigned";
-    if (name === "Done") done++;
-    if (card3.trackerState === "open") byName.set(name, (byName.get(name) ?? 0) + 1);
-  }
-  return {
-    ...overviewCounts(factory),
-    phases: Object.fromEntries(byName),
-    line: { done, total: factory.cards.length, stationAt, boardAt: factory.boardUpdatedAtMs }
-  };
 }
 
 // src/mods/simian-space/model/factory/activity-chart.ts
@@ -45631,7 +45667,7 @@ function renderDecisionsInspector(props2, factory, stations) {
   const { t } = props2;
   const body = [
     div56().text_size(TEXT_SIZE.bodyLg).text_color(t.textMuted).child(
-      "Each decision station and its recorded card count. Parked items and live agent alerts are tracked separately."
+      "Only open cards need a decision. Parked items and live agent alerts are tracked separately."
     ),
     ...stations.length > 0 ? stations.map((st) => renderDecisionStationCard(props2, factory, st)) : [
       emptyState(t, {
@@ -45654,7 +45690,7 @@ function renderDecisionStationCard(props2, factory, st) {
   const { t, nowMs, handlers } = props2;
   const isUnavailable = st.presence === "blueprint-only";
   const count = st.cardIds.length;
-  const countLabel = isUnavailable ? "Unavailable" : count === 0 ? "Empty" : `${count} ${count === 1 ? "card" : "cards"}`;
+  const countLabel = isUnavailable ? "Unavailable" : count === 0 ? "Empty" : decisionLabel(st, factory.cards);
   const oldestAgo = formatAgeAgo(st.oldestPlacedAtMs, nowMs);
   const detailText = isUnavailable ? "Defined in blueprint; absent on this board" : count === 0 ? "No cards currently recorded here" : oldestAgo !== null ? `Oldest placed ${oldestAgo}` : "Placement time unknown";
   const topRow = h_flex44().w_full().justify_between().items_center().gap(SPACE.s8).child(
@@ -50713,7 +50749,7 @@ var DATA_SUBDIR = "data/simian-space";
 var BOARD_CONFIG_FILE = "board-config.json";
 var FACTORY_CACHE_FILE = "factory-cache.json";
 var BOARD_CONFIG_VERSION = 1;
-var FACTORY_CACHE_VERSION = 4;
+var FACTORY_CACHE_VERSION = 5;
 var MAX_CACHE_BYTES = 1048576;
 function utf8ByteLength2(text2) {
   let bytes = 0;
@@ -51029,6 +51065,7 @@ function parseCard(raw) {
     kind,
     kindSource,
     stationId: raw.stationId,
+    ...isNullableString(raw.boardStatus) ? { boardStatus: raw.boardStatus } : {},
     trackerState,
     discrepancy: raw.discrepancy,
     flag,
@@ -51099,7 +51136,7 @@ function parseFactory(raw) {
     stations,
     cards,
     unclassifiedCardIds,
-    decisionCount: raw.decisionCount,
+    decisionCount: openDecisions(stations, cards),
     discrepancyCount: raw.discrepancyCount
   };
 }
@@ -52147,12 +52184,7 @@ function buildSynthetic100Factory(nowMs) {
   epicCard.childrenReported = builder.epicChildKeys.length;
   const stations = buildStations(builder.cards);
   const phases = DEMO_PHASES.map((phase) => ({ ...phase, stationIds: [...phase.stationIds] }));
-  const decisionStationIds = new Set(
-    stations.filter((station) => station.role === "decision").map((station) => station.id)
-  );
-  const decisionCount = builder.cards.filter(
-    (card3) => card3.stationId !== null && decisionStationIds.has(card3.stationId)
-  ).length;
+  const decisionCount = openDecisions(stations, builder.cards);
   const discrepancyCount = builder.cards.filter((card3) => card3.discrepancy !== null).length;
   return {
     factory: {
@@ -52213,6 +52245,7 @@ function buildSatelliteFactory(nowMs, kind) {
       });
     }
   }
+  const stations = buildStations(builder.cards);
   return {
     id,
     name,
@@ -52230,10 +52263,10 @@ function buildSatelliteFactory(nowMs, kind) {
     workforceOccupied: null,
     workforceCapacity: null,
     phases: DEMO_PHASES.map((phase) => ({ ...phase, stationIds: [...phase.stationIds] })),
-    stations: buildStations(builder.cards),
+    stations,
     cards: builder.cards,
     unclassifiedCardIds: [],
-    decisionCount: builder.cards.filter((card3) => card3.flag === "decision").length,
+    decisionCount: openDecisions(stations, builder.cards),
     discrepancyCount: 0
   };
 }

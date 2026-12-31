@@ -5,7 +5,7 @@
 
 import type { FamilySummary } from '../family.ts';
 import { formatFamilyBadgeText } from '../family.ts';
-import type { Factory, Station } from '../types.ts';
+import type { Card, Factory, Station } from '../types.ts';
 import { orderedDiagramPhases } from './routes.ts';
 
 interface FactoryTotals {
@@ -17,17 +17,33 @@ interface FactoryTotals {
   discrepancyCount: number;
 }
 
+export function needsDecision(role: Station['role'] | undefined, state: Card['trackerState']) {
+  return role === 'decision' && state === 'open';
+}
+
+export function openDecisions(stations: readonly Station[], cards: readonly Card[]) {
+  const roles = new Map(stations.map((st) => [st.id, st.role]));
+  let count = 0;
+  for (const c of cards)
+    if (c.stationId !== null && needsDecision(roles.get(c.stationId), c.trackerState)) count++;
+  return count;
+}
+
+export function decisionLabel(station: Station, cards: readonly Card[]) {
+  const count = station.cardIds.length;
+  const open = openDecisions([station], cards);
+  return `${count} ${count === 1 ? 'card' : 'cards'}${count !== open ? ` · ${open} open` : ''}`;
+}
+
 /** Count open work once, including open cards awaiting a person. */
 export function overviewCounts(factory: Factory) {
-  const decisions = new Set(factory.stations.filter((s) => s.role === 'decision').map((s) => s.id));
   let open = 0;
-  let review = 0;
+  const review = openDecisions(factory.stations, factory.cards);
   let unknown = 0;
   for (const card of factory.cards) {
     if (card.trackerState === 'unknown') unknown++;
     if (card.trackerState !== 'open') continue;
     open++;
-    if (card.stationId !== null && decisions.has(card.stationId)) review++;
   }
   return { open, review, unknown };
 }
@@ -35,14 +51,12 @@ export function overviewCounts(factory: Factory) {
 export function factoryTotals(factory: Factory): FactoryTotals {
   let placedCards = 0;
   let boardOnlyCards = 0;
-  let decisionCount = 0;
+  const decisionCount = openDecisions(factory.stations, factory.cards);
 
   for (const station of factory.stations) {
     const count = station.cardIds.length;
     placedCards += count;
-    if (station.role === 'decision') {
-      decisionCount += count;
-    } else if (station.role === 'unknown') {
+    if (station.role === 'unknown') {
       boardOnlyCards += count;
     }
   }
@@ -157,11 +171,12 @@ export function summarizeNarrowBranches(
   let deliveryActive = 0;
   let deliveryDone = 0;
   let carvingCount = 0;
-  let decisions = 0;
+  const decisions = factory.summary?.review ?? openDecisions(factory.stations, factory.cards);
   let parked = 0;
   let deadLetters = 0;
   let panel = 0;
   let other = 0;
+  let atDecisionStations = 0;
 
   const deliveryFamily: BranchFamilyCounter = { childCount: 0, hasParent: false };
   const carvingFamily: BranchFamilyCounter = { childCount: 0, hasParent: false };
@@ -184,7 +199,7 @@ export function summarizeNarrowBranches(
         accumulateBranchFamily(carvingFamily, station.cardIds, family);
       } else {
         if (station.role === 'decision') {
-          decisions += count;
+          atDecisionStations += count;
         } else if (station.role === 'parked') {
           parked += count;
         } else if (station.role === 'dlq') {
@@ -206,6 +221,7 @@ export function summarizeNarrowBranches(
       : `Delivery (${deliveryActive})`;
   const deliveryTooltip = `${deliveryActive} active · ${deliveryDone} Done`;
 
+  other += Math.max(0, atDecisionStations - decisions);
   const total = decisions + parked + deadLetters + panel + other;
   const decisionsLabel =
     panel > 0 && other > 0

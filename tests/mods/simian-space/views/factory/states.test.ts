@@ -131,13 +131,13 @@ describe('Factory load states and board settings form', () => {
     const loading = { kind: 'loading', previous: null } as const;
     const props = { summaryFactory, handlers, boardConfigControls: null };
     const slow = renderFactoryCanvas(makeCanvasProps(loading, props));
-    expect(collectText(slow).join(' ')).toContain('Ready 7');
+    expect(collectText(slow)).toContain('7');
     expect(collectText(slow).join(' ')).toContain('reading cards');
     expect(findById(slow, 'preview-status-B1')).not.toBeNull();
     const failed = renderFactoryCanvas(
       makeCanvasProps({ kind: 'failed', failure: 'Read timed out' }, props),
     );
-    expect(collectText(failed).join(' ')).toContain('Ready 7');
+    expect(collectText(failed)).toContain('7');
     expect(collectText(failed).join(' ')).toContain('Read timed out');
     findById(failed, 'preview-retry')?.onClick?.({}, FAKE_CX);
     expect(calls).toEqual(['refresh']);

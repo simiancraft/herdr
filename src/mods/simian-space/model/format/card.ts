@@ -134,3 +134,30 @@ export function formatCardPullRequest(card: Pick<Card, 'itemType' | 'prNumber'>)
   }
   return { text: 'Not applicable', muted: true };
 }
+
+export function unmatchedReason(cards: readonly Pick<Card, 'boardStatus'>[]) {
+  const names = new Set<string>();
+  let absent = 0,
+    unknown = 0;
+  for (const card of cards) {
+    if (card.boardStatus === null) absent++;
+    else if (card.boardStatus) {
+      unknown++;
+      names.add(card.boardStatus);
+    }
+  }
+  const parts: string[] = [];
+  if (absent)
+    parts.push(
+      absent === 1
+        ? '1 card has no status on the board'
+        : `${absent} cards have no status on the board`,
+    );
+  if (unknown)
+    parts.push(
+      `${unknown === 1 ? '1 card is' : `${unknown} cards are`} in unmapped columns (${[...names].join(', ')})`,
+    );
+  if (unknown + absent < cards.length)
+    parts.push(formatUnclassifiedTrayHeading(cards.length - unknown - absent));
+  return parts.join(' · ');
+}

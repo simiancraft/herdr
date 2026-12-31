@@ -11,6 +11,7 @@ import { alert } from '../../../ui/alert.ts';
 import { button } from '../../../ui/button.ts';
 import { card } from '../../../ui/card.ts';
 import { SPACE, TEXT_SIZE, type UiTokens } from '../../../ui/tokens.ts';
+import { renderEmptyStationStrip } from '../stations/station-card.ts';
 import type { FactoryViewProps } from '../types.ts';
 
 const tokens = simianSpaceTokens();
@@ -58,6 +59,16 @@ export function previewHeader(props: FactoryViewProps, factory: Factory) {
         }),
       }),
     );
+  if (!factory.stations.length)
+    for (const [phase, count] of Object.entries(factory.summary?.phases ?? {})) {
+      head.child(
+        card(t, {
+          surface: 'dense',
+          padding: 'sm',
+          contentZone: div().text_color(t.text).child(`${phase} ${count}`),
+        }),
+      );
+    }
   return head;
 }
 
@@ -75,6 +86,8 @@ export function previewPhase(
     tone: 'muted',
     overflowHidden: true,
   })
+    .p(SPACE.s0)
+    .gap(SPACE.s0)
     .absolute()
     .left(box.left)
     .top(box.top)
@@ -84,21 +97,23 @@ export function previewPhase(
       h_flex()
         .px(SPACE.s10)
         .h(PHASE_HEADER_H)
+        .flex_none()
         .items_center()
         .justify_between()
         .child(div().text_color(t.text).text_size(TEXT_SIZE.body).child(phase.label))
         .child(div().text_color(t.link).child(String(total))),
     );
   if (collapsed) return panel;
-  const empty: string[] = [];
+  const empty: Station[] = [];
   for (const station of stations) {
     if (!station.previewCount) {
-      empty.push(station.code);
+      empty.push(station);
       continue;
     }
     panel.child(
       h_flex()
         .h(STATION_ROW_H)
+        .flex_none()
         .px(SPACE.s8)
         .items_center()
         .gap(SPACE.s6)
@@ -132,14 +147,6 @@ export function previewPhase(
         .child(div().text_color(t.text).child(String(station.previewCount))),
     );
   }
-  if (empty.length)
-    panel.child(
-      div()
-        .px(SPACE.s8)
-        .text_size(TEXT_SIZE.body)
-        .text_color(t.textMuted)
-        .truncate()
-        .child(`Empty · ${empty.join(' · ')}`),
-    );
+  if (empty.length) panel.child(renderEmptyStationStrip(t, 'preview', empty, null));
   return panel;
 }
