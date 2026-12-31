@@ -7,19 +7,21 @@ import { formatTokens } from '../../model/format/agent.ts';
 import { isNonNegativeSafeInt, isPositiveSafeInt } from '../../model/guards.ts';
 import { isValidTalkAddress } from '../../model/history/types.ts';
 import { isValidEpochMs } from '../../model/time.ts';
-import type { LiveBodyUsageOverlay } from '../../model/types.ts';
+import type { LiveBodyUsageOverlay, TokenRates } from '../../model/types.ts';
 
 export const AGENT_USAGE_RATE_WINDOW_MS = 300_000;
 export const FUTURE_SKEW_TOLERANCE_MS = 60_000;
 
 const STRICT_USAGE_LINE_RE =
-  /^\d+ (?:-|\d+) (?:-|\d+) (?:-|\d+) (?:-|\d+:\d+(?::(?:-|\d+):(?:-|\d+))?(?:,\d+:\d+(?::(?:-|\d+):(?:-|\d+))?)*)(?: (?:-|\d+:(?:\?|(?:[A-Za-z0-9._-]{1,64}\/)?t[0-9a-z]{1,8})(?:,\d+:(?:\?|(?:[A-Za-z0-9._-]{1,64}\/)?t[0-9a-z]{1,8}))*)(?: (?:0|1))?)?$/;
+  /^\d+ (?:-|\d+) (?:-|\d+) (?:-|\d+) (?:-|\d+:\d+(?::(?:-|\d+):(?:-|\d+)(?::1)?)?(?:,\d+:\d+(?::(?:-|\d+):(?:-|\d+)(?::1)?)?)*)(?: (?:-|\d+:(?:\?|(?:[A-Za-z0-9._-]{1,64}\/)?t[0-9a-z]{1,8})(?:,\d+:(?:\?|(?:[A-Za-z0-9._-]{1,64}\/)?t[0-9a-z]{1,8}))*)(?: (?:0|1))?)?$/;
 
 interface RecentAnswerTokens {
   readonly atMs: number;
   readonly outputTokens: number;
   readonly newInputTokens: number | null;
   readonly cachedInputTokens: number | null;
+  /** Set for an answer of a helper, which counts toward its parent's rates. */
+  readonly helper?: true;
 }
 
 interface ParsedRawTalk {
@@ -73,8 +75,8 @@ export function parseAgentUsageStdout(stdout: string): Map<number, ParsedPidUsag
     if (answersRaw !== '-') {
       for (const pair of answersRaw.split(',')) {
         const fields = pair.split(':');
-        if (fields.length !== 2 && fields.length !== 4) continue;
-        const [tsStr, outStr, newInStr, cachedInStr] = fields;
+        if (fields.length !== 2 && fields.length !== 4 && fields.length !== 5) continue;
+        const [tsStr, outStr, newInStr, cachedInStr, helperStr] = fields;
         if (!(tsStr && outStr)) continue;
         const atMs = Number(tsStr);
         const outputTokens = Number(outStr);
@@ -99,6 +101,7 @@ export function parseAgentUsageStdout(stdout: string): Map<number, ParsedPidUsag
           outputTokens,
           newInputTokens,
           cachedInputTokens,
+          ...(helperStr === '1' ? { helper: true as const } : {}),
         });
       }
     }
@@ -181,6 +184,7 @@ export function projectBodyUsageOverlay(
     readCachedPerMin: rates.readCachedPerMin,
     writtenPerMin: rates.writtenPerMin,
     rateCovered: rates.rateCovered,
+    ...(rates.helpers !== undefined ? { helpers: rates.helpers } : {}),
   };
 }
 
@@ -241,7 +245,8 @@ export function sameParsedPidUsageRecord(
       x.atMs !== y.atMs ||
       x.outputTokens !== y.outputTokens ||
       x.newInputTokens !== y.newInputTokens ||
-      x.cachedInputTokens !== y.cachedInputTokens
+      x.cachedInputTokens !== y.cachedInputTokens ||
+      x.helper !== y.helper
     ) {
       return false;
     }
@@ -261,12 +266,7 @@ function computeOverlayTokenRates(
   nowMs: number,
   rateCovered: boolean,
   hasUsageRecord: boolean,
-): {
-  readonly readPerMin: number | null;
-  readonly readCachedPerMin: number | null;
-  readonly writtenPerMin: number | null;
-  readonly rateCovered: boolean;
-} {
+): TokenRates {
   if (!hasUsageRecord && rateCovered) {
     return {
       readPerMin: null,
@@ -286,6 +286,8 @@ function computeOverlayTokenRates(
   let hasNewIn = false;
   let hasCachedIn = false;
   let inWindowCount = 0;
+  let helperOut = 0;
+  let helperRead = 0;
 
   for (const ans of recentAnswers) {
     if (ans.atMs < windowStart || ans.atMs > windowEnd) continue;
@@ -298,6 +300,10 @@ function computeOverlayTokenRates(
     if (ans.cachedInputTokens !== null) {
       hasCachedIn = true;
       totalCachedIn += ans.cachedInputTokens;
+    }
+    if (ans.helper) {
+      helperOut += ans.outputTokens;
+      helperRead += (ans.newInputTokens ?? 0) + (ans.cachedInputTokens ?? 0);
     }
   }
 
@@ -329,5 +335,8 @@ function computeOverlayTokenRates(
     readCachedPerMin,
     writtenPerMin,
     rateCovered,
+    ...(helperOut + helperRead > 0
+      ? { helpers: { readPerMin: helperRead / minutes, writtenPerMin: helperOut / minutes } }
+      : {}),
   };
 }

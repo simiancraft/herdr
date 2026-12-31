@@ -36,12 +36,12 @@ const PRIVACY_FACTS: readonly { readonly heading: string; readonly detail: strin
   {
     heading: 'What is read',
     detail:
-      "Reads backwards in 256 KB blocks from the end of each running agent's own session record until the five-minute window is covered (at most 8 MB per record and 64 MB per machine, at most every 30 seconds while visible), and on return after more than 15 minutes away (at most every 15 minutes) scans up to 8 MB from the end of up to 40 own records from the last 24 hours (at most 200 MB total).",
+      "Reads backwards in 256 KB blocks from the end of each running agent's own session record until the five-minute window is covered (at most 8 MB per record and 64 MB per machine, at most every 30 seconds while visible), together with the records Claude Code keeps of that session's own sub-agents if they changed within those minutes, and on return after more than 15 minutes away (at most every 15 minutes) scans up to 8 MB from the end of up to 40 own records from the last 24 hours (at most 200 MB total).",
   },
   {
     heading: 'What is kept',
     detail:
-      'Keeps context used plus five-minute read (new and cached input) and written (output) token rates in memory (marked "at least" when a record wrote more than 8 MB in five minutes), and stores 24-hour finished-turn times, durations, question timestamps, read-coverage start times, and inter-agent message times and terminal addresses in the 14-day local history record.',
+      'Keeps context used plus five-minute read (new and cached input) and written (output) token rates in memory (marked "at least" when a limit cut a record off), with the share of the helpers, and stores 24-hour finished-turn times, durations, question timestamps, read-coverage start times, and inter-agent message times and terminal addresses in the 14-day local history record.',
   },
   {
     heading: 'Never read out',
@@ -51,7 +51,7 @@ const PRIVACY_FACTS: readonly { readonly heading: string; readonly detail: strin
   {
     heading: 'Codex sessions',
     detail:
-      "Reads only the first line (up to 64 KB) of each open rollout file to tell a terminal's own record from sub-agent records, which count only toward output rate. Codex started through its shared background service holds no rollout record in its own process and stays not reported.",
+      "Reads only the first line (up to 64 KB) of each open rollout file to tell a terminal's own record from sub-agent records, which count only toward token rates. Codex started through its shared background service holds no rollout record in its own process and stays not reported.",
   },
 ];
 

@@ -527,7 +527,7 @@ export interface RawTerminal {
   foregroundPid?: number | null;
 }
 
-interface TokenRates {
+export interface TokenRates {
   /** Input tokens per minute over the last five minutes, cache included. */
   readonly readPerMin: number | null;
   /** The part of readPerMin that came from the cache. */
@@ -536,6 +536,8 @@ interface TokenRates {
   readonly writtenPerMin: number | null;
   /** False when the read did not reach back five minutes: the rates are then a lower bound. */
   readonly rateCovered: boolean;
+  /** The part of the rates above that its helpers read and wrote; unset when they did neither. */
+  readonly helpers?: { readonly readPerMin: number; readonly writtenPerMin: number };
 }
 export interface LiveBodyUsageOverlay extends TokenRates {
   readonly createdMs: number | null;

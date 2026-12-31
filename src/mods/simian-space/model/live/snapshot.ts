@@ -222,8 +222,14 @@ function applyLiveBodyUsageOverlays(
       body.contextUsed = overlay.contextUsed;
       body.contextCapacity = overlay.contextCapacity;
     }
-    const { readPerMin, readCachedPerMin, writtenPerMin, rateCovered } = overlay;
-    body.rates = { readPerMin, readCachedPerMin, writtenPerMin, rateCovered };
+    const { readPerMin, readCachedPerMin, writtenPerMin, rateCovered, helpers } = overlay;
+    body.rates = {
+      readPerMin,
+      readCachedPerMin,
+      writtenPerMin,
+      rateCovered,
+      ...(helpers !== undefined ? { helpers } : {}),
+    };
   }
 }
 

@@ -5,7 +5,7 @@
 
 import { isHostUnavailable } from '../select/availability.ts';
 import type { SnapshotIndex } from '../select/snapshot-index.ts';
-import type { Body, SimianSpaceSnapshot } from '../types.ts';
+import type { Body, SimianSpaceSnapshot, TokenRates } from '../types.ts';
 import { formatTokens, hasReportedContext, hasTokenRate } from './agent.ts';
 import { formatCountNoun } from './grammar.ts';
 
@@ -238,6 +238,7 @@ export function usageText(body: Body) {
       ? Math.max(0, r.readPerMin - r.readCachedPerMin)
       : null;
   const split = `New ${rateText(fresh, r?.rateCovered)} · From cache ${rateText(r?.readCachedPerMin ?? null, r?.rateCovered)}`;
+  const helpers = r ? helperShareText(r) : null;
   const missing = 'Read · Written not reported';
   if (!hasTokenRate(body))
     return { context, summary: missing, compact: missing, tip: `${context}\n${missing}` };
@@ -258,7 +259,7 @@ export function usageText(body: Body) {
     context,
     summary,
     compact,
-    tip: `${context}\n${summary}\n${split}\nTokens per minute over the last five minutes`,
+    tip: `${context}\n${summary}\n${split}\n${helpers === null ? '' : `${helpers}\n`}Tokens per minute over the last five minutes`,
   };
 }
 
@@ -272,12 +273,16 @@ export function usageSummary(bodies: readonly Body[]) {
   let covered = true,
     reads = 0,
     writes = 0;
+  let helperRead = 0,
+    helperWritten = 0;
   for (const body of bodies) {
     if ((contextShare(body) ?? 0) >= 0.9) full++;
     const total = totalRate(body);
     const r = body.rates;
     if (total === null || !r) continue;
     reported++;
+    helperRead += r.helpers?.readPerMin ?? 0;
+    helperWritten += r.helpers?.writtenPerMin ?? 0;
     if (!r.rateCovered) covered = false;
     if (r.readPerMin !== null) {
       read = (read ?? 0) + r.readPerMin;
@@ -299,7 +304,40 @@ export function usageSummary(bodies: readonly Body[]) {
     reported,
     read: rateText(read, covered && reads === bodies.length),
     written: rateText(written, covered && writes === bodies.length),
+    helpers: helperShareText({
+      readPerMin: read,
+      writtenPerMin: written,
+      rateCovered: covered,
+      ...(helperRead + helperWritten > 0
+        ? { helpers: { readPerMin: helperRead, writtenPerMin: helperWritten } }
+        : {}),
+    }),
   };
+}
+
+/**
+ * How much of the rates its helpers account for, or null when they had no part in them. Read and
+ * Written each have a share of their own: repeated context makes reads far larger.
+ */
+function helperShareText(
+  rates: Pick<TokenRates, 'readPerMin' | 'writtenPerMin' | 'rateCovered' | 'helpers'>,
+): string | null {
+  const { helpers } = rates;
+  if (helpers === undefined) return null;
+  // Both the part and the whole are lower bounds then, so their quotient says nothing.
+  if (!rates.rateCovered) return 'Includes helpers · share not known';
+  const parts: string[] = [];
+  if (rates.readPerMin) parts.push(`${sharePercent(helpers.readPerMin, rates.readPerMin)} of read`);
+  if (rates.writtenPerMin)
+    parts.push(`${sharePercent(helpers.writtenPerMin, rates.writtenPerMin)} of written`);
+  return parts.length ? `Of which helpers ${parts.join(' · ')}` : null;
+}
+
+function sharePercent(part: number, whole: number): string {
+  const percent = (part / whole) * 100;
+  if (percent > 0 && percent < 1) return '<1%';
+  if (percent > 99 && percent < 100) return '>99%';
+  return `${Math.round(percent)}%`;
 }
 
 function rateText(rate: number | null, covered = true): string {
