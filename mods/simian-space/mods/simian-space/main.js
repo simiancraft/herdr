@@ -2448,6 +2448,19 @@ function createHerdrAgentUsageDeps(callbacks) {
     mergeAndSaveHistoryDay: (delta) => mergeAndSaveHistoryDay(delta)
   };
 }
+function createHerdrAgentTrailDeps(callbacks) {
+  return {
+    enabled: callbacks.enabled,
+    confirmEnabled: callbacks.confirmEnabled,
+    isChecking: () => isChecking(),
+    isVisible: () => isWindowVisible(),
+    isDemoMode: callbacks.isDemoMode,
+    localPlatform: () => herdrWindow()?.platform ?? null,
+    hc: (args) => hc(args),
+    exec: (cmd, args, options) => exec(cmd, args, options),
+    now: () => Date.now()
+  };
+}
 function createHerdrAgentAwayDeps(callbacks) {
   return {
     appHome: () => appHome2(),
@@ -2462,6 +2475,7 @@ function createHerdrAgentAwayDeps(callbacks) {
     loadRecentHistory: (nowMs, days) => loadRecentHistory(nowMs, days),
     mergeAndSaveHistoryDay: (delta) => mergeAndSaveHistoryDay(delta),
     ...callbacks.getKnownEnabled !== void 0 ? { getKnownEnabled: callbacks.getKnownEnabled } : {},
+    ...callbacks.confirmEnabled !== void 0 ? { confirmEnabled: callbacks.confirmEnabled } : {},
     ...callbacks.getKnownCreatedMs !== void 0 ? { getKnownCreatedMs: callbacks.getKnownCreatedMs } : {},
     ...callbacks.onSavedDays !== void 0 ? { onSavedDays: callbacks.onSavedDays } : {},
     ...callbacks.onRecoveredTalks !== void 0 ? { onRecoveredTalks: callbacks.onRecoveredTalks } : {}
@@ -6509,7 +6523,7 @@ function createFlatWeatherBake(definition, width = 256, height = 128, clock3 = D
   const fields = /* @__PURE__ */ new Map();
   const output = new Uint8Array(width * height * 4);
   let done = false;
-  let rows2 = 0;
+  let rows3 = 0;
   function* work() {
     for (const source of ["wind", "pressure", "vapor"]) {
       const job = createWeatherSourceBake(definition, source, sw, sh, mode, Date.now, {
@@ -6582,7 +6596,7 @@ function createFlatWeatherBake(definition, width = 256, height = 128, clock3 = D
             )
           );
       }
-      rows2++;
+      rows3++;
       yield;
     }
     done = true;
@@ -6593,7 +6607,7 @@ function createFlatWeatherBake(definition, width = 256, height = 128, clock3 = D
       range(budgetMs, 0.01, 1e3, "Budget");
       const start = clock3();
       while (!done && clock3() - start < budgetMs) iterator.next();
-      return { done, progress: done ? 1 : rows2 / (height + 1) };
+      return { done, progress: done ? 1 : rows3 / (height + 1) };
     },
     result() {
       if (!done) throw new Error("Weather not complete");
@@ -10089,8 +10103,8 @@ function rosterToolbar(width, order, enabled = true) {
 function agentGrid(width, height) {
   const available = width - (width < 306 ? 16 : 48);
   const columns = Math.max(1, Math.min(5, Math.floor((available + 8) / 266)));
-  const rows2 = Math.max(1, Math.min(3, Math.floor((height - 220) / (width < 306 ? 320 : 290))));
-  return { columns, count: columns * rows2 };
+  const rows3 = Math.max(1, Math.min(3, Math.floor((height - 220) / (width < 306 ? 320 : 290))));
+  return { columns, count: columns * rows3 };
 }
 
 // src/mods/simian-space/model/format/grammar.ts
@@ -10662,9 +10676,9 @@ function summarizeAgentUsageCoverage(snapshot, index, status) {
     }
   }
   const notReportingCount = totalCount - reportingCount;
-  const rows2 = [];
+  const rows3 = [];
   if (reportingCount > 0) {
-    rows2.push({
+    rows3.push({
       key: "reporting",
       tone: "reporting",
       count: reportingCount,
@@ -10699,7 +10713,7 @@ function summarizeAgentUsageCoverage(snapshot, index, status) {
     }
   ];
   unrepBuckets.filter((b) => b.count > 0).sort((a, b) => b.count - a.count).forEach((b) => {
-    rows2.push({
+    rows3.push({
       key: b.key,
       tone: "unreported",
       count: b.count,
@@ -10712,7 +10726,7 @@ function summarizeAgentUsageCoverage(snapshot, index, status) {
     totalCount,
     headline: `${reportingCount} reporting · ${notReportingCount} not reporting (${formatCountNoun(totalCount, "live agent", "live agents")})`,
     subline: null,
-    rows: rows2
+    rows: rows3
   };
 }
 function contextShare2(body) {
@@ -39221,23 +39235,23 @@ var AgentRosterView = class {
       return index;
     }
     const sign = this.descending ? -1 : 1;
-    const rows2 = index.orderedBodies.map((body) => ({
+    const rows3 = index.orderedBodies.map((body) => ({
       body,
       value: this.order === "turns" ? this.flow(body).finishedTurns : this.order === "waiting" ? this.flow(body).waitingSeconds : sortValue(body, this.order, identity2)
     }));
-    if (rows2.every((row2) => row2.value === null)) {
+    if (rows3.every((row2) => row2.value === null)) {
       this.pendingOrder = true;
       if (this.revealFirst) this.reveal(void 0);
       return index;
     }
-    rows2.sort(({ value: a }, { value: b }) => {
+    rows3.sort(({ value: a }, { value: b }) => {
       if (a === b) return 0;
       if (a === null) return 1;
       if (b === null) return -1;
       return (a < b ? -1 : 1) * sign;
     });
-    if (this.revealFirst) this.reveal(rows2[0]?.body.id);
-    return { ...index, orderedBodies: rows2.map((row2) => row2.body) };
+    if (this.revealFirst) this.reveal(rows3[0]?.body.id);
+    return { ...index, orderedBodies: rows3.map((row2) => row2.body) };
   }
 };
 function sortValue(body, key, identity2) {
@@ -46153,7 +46167,7 @@ function renderAxisLabels(options, plot, tokens4) {
   const { plot: box, yDomain, yLabels, domain } = plot;
   const bottom = box.y + box.height;
   const perUnit = box.height / (yDomain.max - yDomain.min);
-  const rows2 = yDomain.ticks.map(
+  const rows3 = yDomain.ticks.map(
     (value, index) => renderChartAxisLabel(
       {
         id: `${options.id}-row-label-${index}`,
@@ -46184,7 +46198,7 @@ function renderAxisLabels(options, plot, tokens4) {
       tokens4
     );
   });
-  return [...rows2, ...columns];
+  return [...rows3, ...columns];
 }
 function renderGapLabels(shared2, { plot: box, width, gapBands }, tokens4) {
   return gapBands.flatMap((band, index) => {
@@ -49395,22 +49409,22 @@ function factoryHome(snapshot, now) {
   };
 }
 function overviewRows(counts) {
-  const rows2 = [];
-  if (!counts) return rows2;
+  const rows3 = [];
+  if (!counts) return rows3;
   const addRoles = () => {
     if (counts.hasDecision || counts.review > 0)
-      rows2.push(["Decisions", counts.review, "decision"]);
-    if (counts.openParked !== void 0) rows2.push(["Parked", counts.openParked, "parked"]);
+      rows3.push(["Decisions", counts.review, "decision"]);
+    if (counts.openParked !== void 0) rows3.push(["Parked", counts.openParked, "parked"]);
   };
   let added = false;
   for (const [name, count] of Object.entries(counts.phases)) {
     if (phaseDisplay(name).key === "human") {
       if (!added) addRoles();
       added = true;
-    } else if (count || !/\bdone$/i.test(name)) rows2.push([name, count]);
+    } else if (count || !/\bdone$/i.test(name)) rows3.push([name, count]);
   }
   if (!added) addRoles();
-  return rows2;
+  return rows3;
 }
 function fromCards(factory) {
   const phases = new Map(factory.phases.map((p) => [p.id, labels.get(p.id) ?? p.label]));
@@ -50974,10 +50988,10 @@ function flowHeader(props2, factory, header, missing) {
 function unavailableStations(props2, factory, stations) {
   const { t } = props2;
   const expanded = props2.unavailableFor === factory.id;
-  const rows2 = h_flex35().w_full().p(SPACE.s8).gap(SPACE.s6).flex_wrap();
+  const rows3 = h_flex35().w_full().p(SPACE.s8).gap(SPACE.s6).flex_wrap();
   if (expanded)
     for (const station of stations)
-      rows2.child(
+      rows3.child(
         button(t, {
           id: `station-${station.id}`,
           variant: "compact",
@@ -50992,7 +51006,7 @@ function unavailableStations(props2, factory, stations) {
     tone: "muted",
     onToggle: (cx) => props2.toggleUnavailable?.(factory.id, cx),
     headerZone: div48().text_color(t.textMuted).child(`Unavailable stations (${stations.length})`),
-    contentZone: expanded ? rows2 : null
+    contentZone: expanded ? rows3 : null
   });
 }
 
@@ -51295,18 +51309,18 @@ function renderFactoryOverview(t, factories, now, width, height, focus2, open, r
     EMPTY_FACTORY_LOOKS,
     factories.map((f) => f.id)
   );
-  const rows2 = factories.map((f) => factoryActivity(f, now));
-  const hasHistory = rows2.some((row2) => row2.history);
+  const rows3 = factories.map((f) => factoryActivity(f, now));
+  const hasHistory = rows3.some((row2) => row2.history);
   const layout = factoryLayout(width, hasHistory ? height : 0, factories.length);
   const maximum2 = Math.max(
     1,
-    ...rows2.flatMap((row2) => row2.history ? [...row2.history.merged, ...row2.history.closed] : [])
+    ...rows3.flatMap((row2) => row2.history ? [...row2.history.merged, ...row2.history.closed] : [])
   );
-  const charts = rows2.map(
+  const charts = rows3.map(
     (row2) => activityChart(t, row2, layout, maximum2, now, open, resolvedLooks.get(row2.factory.id))
   );
   const gridWidth = layout.columns * layout.column + (layout.columns - 1) * SPACE.s8;
-  const paged = rows2.length > layout.columns;
+  const paged = rows3.length > layout.columns;
   const title2 = h_flex38().items_center().w(gridWidth).gap(SPACE.s6);
   if (!paged || gridWidth > 540) title2.child(text("Factory activity", TEXT_SIZE.titleSm, t.text));
   if (paged) {
@@ -51314,7 +51328,7 @@ function renderFactoryOverview(t, factories, now, width, height, focus2, open, r
       handle?.offset().x ?? 0,
       layout.column,
       layout.columns,
-      rows2.length
+      rows3.length
     );
     const go = (index, cx) => {
       handle?.scroll_to_item(index);
@@ -51324,12 +51338,12 @@ function renderFactoryOverview(t, factories, now, width, height, focus2, open, r
       id: dir < 0 ? "band-prev" : "band-next",
       label: dir < 0 ? "←" : "→",
       tooltip: label3,
-      disabled: index < 0 || index >= rows2.length,
+      disabled: index < 0 || index >= rows3.length,
       onClick: (cx) => go(index, cx)
     }).w(CONTROL.actionButtonIconH).h(CONTROL.actionButtonIconH);
-    title2.child(arrow(-1, "Previous factory", first - 1)).child(text(`${first + 1}–${end} of ${rows2.length}`, TEXT_SIZE.body, t.text)).child(arrow(1, "Next factory", end)).child(div52().flex_1());
+    title2.child(arrow(-1, "Previous factory", first - 1)).child(text(`${first + 1}–${end} of ${rows3.length}`, TEXT_SIZE.body, t.text)).child(arrow(1, "Next factory", end)).child(div52().flex_1());
     for (const key of ["quiet", "unread"]) {
-      const matches = rows2.filter(
+      const matches = rows3.filter(
         (r) => key === "quiet" ? r.status.toLowerCase().includes("quiet") : r.status === "Not read"
       );
       const firstMatch = matches[0];
@@ -51341,7 +51355,7 @@ function renderFactoryOverview(t, factories, now, width, height, focus2, open, r
           label: `${matches.length} ${key}`,
           disabled: !firstMatch,
           onClick: (cx) => {
-            if (firstMatch) go(rows2.indexOf(firstMatch), cx);
+            if (firstMatch) go(rows3.indexOf(firstMatch), cx);
           }
         })
       );
@@ -51361,19 +51375,19 @@ function renderFactoryOverview(t, factories, now, width, height, focus2, open, r
     })
   );
   const root = v_flex32().size_full().min_w(SPACE.s0).child(band);
-  const total = rows2.reduce((n, row2) => n + (row2.counts?.open ?? 0), 0);
-  const decisions = rows2.reduce((n, row2) => n + (row2.counts?.review ?? 0), 0);
-  const missing = rows2.filter((row2) => !row2.counts).length;
+  const total = rows3.reduce((n, row2) => n + (row2.counts?.open ?? 0), 0);
+  const decisions = rows3.reduce((n, row2) => n + (row2.counts?.review ?? 0), 0);
+  const missing = rows3.filter((row2) => !row2.counts).length;
   const heading = h_flex38().w(gridWidth).flex_wrap().items_center().bg(t.panelDenseBg).px(SPACE.s10).py(SPACE.s6).gap(SPACE.s12).child(text("Production lines", TEXT_SIZE.titleSm, t.text)).child(div52().flex_1()).child(
     text(
-      missing ? `${rows2.length - missing} of ${rows2.length} read` : `${rows2.length} registered`,
+      missing ? `${rows3.length - missing} of ${rows3.length} read` : `${rows3.length} registered`,
       TEXT_SIZE.body,
       t.textMuted
     )
   ).child(
-    text(missing === rows2.length ? "Counts unavailable" : `${total} open`, TEXT_SIZE.body, t.text)
+    text(missing === rows3.length ? "Counts unavailable" : `${total} open`, TEXT_SIZE.body, t.text)
   ).when(
-    missing < rows2.length,
+    missing < rows3.length,
     (el) => el.child(text(`${decisions} board decisions`, TEXT_SIZE.body, t.decision))
   );
   heading.child(
@@ -51389,8 +51403,8 @@ function renderFactoryOverview(t, factories, now, width, height, focus2, open, r
     })
   );
   const items = [heading];
-  for (let i = 0; i < rows2.length; i += layout.columns) {
-    const group2 = rows2.slice(i, i + layout.columns);
+  for (let i = 0; i < rows3.length; i += layout.columns) {
+    const group2 = rows3.slice(i, i + layout.columns);
     items.push(
       h_flex38().w_full().items_stretch().flex_none().gap(SPACE.s8).children(
         group2.map(
@@ -53534,9 +53548,9 @@ function issueBlocks(raw) {
     } else if (line.includes("|") && next.includes("|") && cells(next).every((v) => /^:?-{1,}:?$/.test(v)) && cells(next).length === cells(line).length) {
       flush();
       i++;
-      const rows2 = [];
-      while (lines[i]?.includes("|")) rows2.push(cells(lines[i++] ?? ""));
-      blocks.push({ kind: "table", headings: cells(line), rows: rows2 });
+      const rows3 = [];
+      while (lines[i]?.includes("|")) rows3.push(cells(lines[i++] ?? ""));
+      blocks.push({ kind: "table", headings: cells(line), rows: rows3 });
     } else paragraph.push(line);
   }
   flush();
@@ -55422,7 +55436,7 @@ function renderSettingsGuideSection(p) {
     )
   ).child(action("records", `Read session records · ${p.enabled ? "On" : "Off"}`, p.enabled)).child(action("sky", `Choose a sky · ${sky.charAt(0).toUpperCase() + sky.slice(1)}`, !!p.sky));
   const header = v_flex56().w_full().max_w(1080).gap(SPACE.s12).child(displayTitle("Guide", 16, t.text).id("settings-guide-title")).child(section("Start here")).child(setup).child(section("What do you want to know?"));
-  const rows2 = [header];
+  const rows3 = [header];
   const frame3 = () => v_flex56().min_w(0).p(SPACE.s12).gap(SPACE.s8).bg(t.panelBg).border(RULE.hairline).border_color(t.borderStrong).rounded(SPACE.s8);
   const art = () => v_flex56().w(108).flex_none().items_center().justify_center().gap(SPACE.s6);
   const icon = (path) => svg17(path).size(28).text_color(t.cyan);
@@ -55527,7 +55541,7 @@ function renderSettingsGuideSection(p) {
   for (let i = 0; i < cards.length; i += wide ? 2 : 1) {
     const row2 = h_flex60().w_full().items_stretch().gap(SPACE.s12);
     for (const item of cards.slice(i, i + (wide ? 2 : 1))) row2.child(item.flex_1());
-    rows2.push(row2);
+    rows3.push(row2);
   }
   const footer = v_flex56().gap(SPACE.s12).w_full().child(section("How to read a planet"));
   const legend = v_flex56().flex_1().min_w(0).gap(SPACE.s6).child(copy("Color · provider / model")).child(copy("Clouds · context used")).child(copy("☾ Moon · child agent or helper")).child(copy("Planets and moons orbit faster as token use rises.")).child(copy("Dashed orbit · rate unknown. Working agents move slowly. Idle agents stay still.")).child(
@@ -55547,7 +55561,7 @@ function renderSettingsGuideSection(p) {
       )
     )
   );
-  rows2.push(footer);
+  rows3.push(footer);
   const index = Object.keys(guideLinks).findIndex((key) => p.focus === `guide-${key}`);
   p.reveal?.(
     p.focus ?? null,
@@ -55561,7 +55575,7 @@ function renderSettingsGuideSection(p) {
       handle: p.scroll,
       gap: SPACE.s12,
       align: "center",
-      itemZones: rows2.map((row2) => row2.max_w(1080).flex_none())
+      itemZones: rows3.map((row2) => row2.max_w(1080).flex_none())
     })
   );
 }
@@ -55921,11 +55935,11 @@ var DATA_PAGE_MAX_W = 720;
 var PRIVACY_FACTS = [
   {
     heading: "What is read",
-    detail: "Reads backwards in 256 KB blocks from the end of each running agent's own session record until the five-minute window is covered (at most 8 MB per record and 64 MB per machine, at most every 30 seconds while visible), together with the records Claude Code keeps of that session's own sub-agents if they changed within those minutes, and on return after more than 15 minutes away (at most every 15 minutes) scans up to 8 MB from the end of up to 40 own records from the last 24 hours (at most 200 MB total)."
+    detail: "Reads backwards in 256 KB blocks from the end of each running agent's own session record until the five-minute window is covered (at most 8 MB per record and 64 MB per machine, at most every 30 seconds while visible), together with the records Claude Code keeps of that session's own sub-agents if they changed within those minutes, and on return after more than 15 minutes away (at most every 15 minutes) scans up to 8 MB from the end of up to 40 own records from the last 24 hours (at most 200 MB total). While a view shows agents' past context and tokens, it reads the whole of their present session records once, then only what was added (at most eight agents at a time, each at most every five minutes, at most 8 seconds per run)."
   },
   {
     heading: "What is kept",
-    detail: 'Keeps context used plus five-minute read (new and cached input) and written (output) token rates in memory (marked "at least" when a limit cut a record off), with the share of the helpers, and stores 24-hour finished-turn times, durations, question timestamps, read-coverage start times, and inter-agent message times and terminal addresses in the 14-day local history record.'
+    detail: 'Keeps context used plus five-minute read (new and cached input) and written (output) token rates in memory (marked "at least" when a limit cut a record off) with the share of the helpers, keeps the past of the agents on screen (context used, resets, and token and tool call counts over time) in memory only, and stores 24-hour finished-turn times, durations, question timestamps, read-coverage start times, and inter-agent message times and terminal addresses in the 14-day local history record.'
   },
   {
     heading: "Never read out",
@@ -55933,7 +55947,7 @@ var PRIVACY_FACTS = [
   },
   {
     heading: "Codex sessions",
-    detail: "Reads only the first line (up to 64 KB) of each open rollout file to tell a terminal's own record from sub-agent records, which count only toward token rates. Codex started through its shared background service holds no rollout record in its own process and stays not reported."
+    detail: "Uses the first line (up to 64 KB) of each open rollout file to tell a terminal's own record from sub-agent records, which count toward their parent's token rates and past token and tool call counts, never its context. Codex started through its shared background service holds no rollout record in its own process and stays not reported."
   }
 ];
 function renderSettingsDataSection(props2) {
@@ -61305,9 +61319,9 @@ function toList(zone) {
   if (zone === void 0 || zone === null) return [];
   return Array.isArray(zone) ? zone.filter((item) => Boolean(item)) : [zone];
 }
-function buildCardRows(t, cardId, rows2, bodyZone) {
+function buildCardRows(t, cardId, rows3, bodyZone) {
   return [
-    ...(rows2 ?? []).map(
+    ...(rows3 ?? []).map(
       (entry, i) => "label" in entry && "value" in entry && typeof entry.label === "string" ? h_flex79().id(`${cardId}-row-${entry.id ?? i}`).w_full().items_center().justify_between().gap(t.space.s8).children([
         div112().text_size(t.fontSize.sm).text_color(t.colors.soft).child(entry.label),
         div112().text_size(t.fontSize.sm).font_weight(t.fontWeight.medium).text_color(t.colors.foreground).child(entry.value)
@@ -63197,14 +63211,18 @@ MAX_TS_MS = NOW_MS + 60000
 TALK_ECHO_DEDUP_MS = 1800000
 PPID_CACHE = None
 
+# More than any answer can hold; a damaged record may also say NaN or Infinity.
+MAX_COUNT = 1000000000000
+
 def nonneg_int_or_none(v):
-    if isinstance(v, bool) or not isinstance(v, (int, float)):
+    if isinstance(v, bool) or not isinstance(v, (int, float)) or not 0 <= v <= MAX_COUNT:
         return None
-    n = int(v)
-    return n if n >= 0 else None
+    return int(v)
 
 def parse_ts_ms(v):
     if not isinstance(v, bool) and isinstance(v, (int, float)):
+        if not 946684800 <= v <= 41024448000000:
+            return None
         n = int(v)
         if 946684800000 <= n <= 41024448000000:
             return n
@@ -64160,7 +64178,10 @@ var AgentAwayPoller = class {
   }
   async executePass(input, passGen, host) {
     const knownEnabled = this.deps.getKnownEnabled?.() ?? null;
-    const enabled = knownEnabled !== null ? knownEnabled : await loadAgentUsageEnabled(this.deps);
+    let enabled = knownEnabled ?? await loadAgentUsageEnabled(this.deps);
+    if (enabled && this.deps.confirmEnabled !== void 0) {
+      enabled = await this.deps.confirmEnabled();
+    }
     if (this.closed || this.gen !== passGen) return;
     this.hasCheckedInitialConfig = true;
     if (enabled && !this.lastObservedEnabled) {
@@ -64378,6 +64399,1039 @@ async function runAgentAwayPass(machines2, deps, isCancelled) {
     }
   }
   return savedDays > 0 ? savedDays : coverageByAddress.size > 0 ? 1 : 0;
+}
+
+// src/mods/simian-space/io/session-records/record-python.ts
+var RECORD_PYTHON = String.raw`
+def nonneg_int(v):
+    return nonneg_int_or_none(v) or 0
+
+def pos_int_or_none(v):
+    return nonneg_int_or_none(v) or None
+
+def has_num(d, keys):
+    for k in keys:
+        v = d.get(k)
+        if not isinstance(v, bool) and isinstance(v, (int, float)):
+            return True
+    return False
+
+def extract_block_first_ts(complete_part):
+    pos = 0
+    limit = len(complete_part)
+    checked = 0
+    while pos < limit and checked < 16:
+        nl = complete_part.find(b"\n", pos)
+        ln = complete_part[pos:nl] if nl >= 0 else complete_part[pos:]
+        pos = nl + 1 if nl >= 0 else limit
+        s_raw = ln.strip()
+        if not s_raw.startswith(b"{"):
+            continue
+        checked += 1
+        ms = FAST_TS_STR_RE.search(s_raw)
+        if ms is not None:
+            ts = parse_ts_ms(ms.group(1).decode("ascii", "replace"))
+            if ts is not None:
+                return ts
+        mn = FAST_TS_NUM_RE.search(s_raw)
+        if mn is not None:
+            try:
+                ts = parse_ts_ms(int(mn.group(1)))
+                if ts is not None:
+                    return ts
+            except Exception:
+                pass
+    return None
+
+def claude_answer(obj):
+    """One Claude Code line's share of an answer: (requestId or None, numbers), or None."""
+    msg = obj.get("message")
+    usage = msg.get("usage") if isinstance(msg, dict) else obj.get("usage")
+    if not isinstance(usage, dict):
+        return None
+    if not has_num(usage, ("input_tokens", "cache_read_input_tokens", "cache_creation_input_tokens", "output_tokens")):
+        return None
+    ts_ms = parse_ts_ms(obj.get("timestamp"))
+    if ts_ms is None:
+        return None
+    in_v = nonneg_int_or_none(usage.get("input_tokens"))
+    cc_v = nonneg_int_or_none(usage.get("cache_creation_input_tokens"))
+    cr_v = nonneg_int_or_none(usage.get("cache_read_input_tokens"))
+    rid = obj.get("requestId")
+    return (rid.strip() if isinstance(rid, str) and rid.strip() else None), {
+        "ts_ms": ts_ms,
+        "when": ts_ms,
+        "ctx_tok": (in_v or 0) + (cc_v or 0) + (cr_v or 0),
+        "out_tok": nonneg_int(usage.get("output_tokens")),
+        "new_in": (in_v or 0) + (cc_v or 0) if (in_v is not None or cc_v is not None) else None,
+        "cached_in": cr_v,
+        "sidechain": bool(obj.get("isSidechain")),
+        "win": pos_int_or_none(obj.get("model_context_window")) or pos_int_or_none(usage.get("model_context_window")),
+    }
+
+def merge_claude_answer(prev, cur):
+    # One answer is written in several lines while it grows: its tokens are complete at the last.
+    prev["ts_ms"] = prev["when"] = max(prev["ts_ms"], cur["ts_ms"])
+    if cur["ctx_tok"] >= prev["ctx_tok"]:
+        prev["ctx_tok"] = cur["ctx_tok"]
+    if cur["out_tok"] > prev["out_tok"]:
+        prev["out_tok"] = cur["out_tok"]
+    for part in ("new_in", "cached_in"):
+        if cur[part] is not None and (prev[part] is None or cur[part] >= prev[part]):
+            prev[part] = cur[part]
+    prev["sidechain"] = prev["sidechain"] or cur["sidechain"]
+    if cur["win"] is not None:
+        prev["win"] = cur["win"]
+
+def codex_answer(obj, payload, sidechain):
+    """One Codex token count: (running total or None, numbers), or None."""
+    if obj.get("type") != "event_msg" or payload.get("type") != "token_count":
+        return None
+    info = payload.get("info")
+    if not isinstance(info, dict):
+        return None
+    last = info.get("last_token_usage")
+    if not isinstance(last, dict) or not has_num(last, ("input_tokens", "cached_input_tokens", "cache_read_input_tokens", "output_tokens", "total_tokens")):
+        return None
+    ts_ms = parse_ts_ms(obj.get("timestamp"))
+    if ts_ms is None:
+        return None
+    in_v = nonneg_int_or_none(last.get("input_tokens"))
+    cached_v = nonneg_int_or_none(last.get("cached_input_tokens"))
+    if cached_v is None:
+        cached_v = nonneg_int_or_none(last.get("cache_read_input_tokens"))
+    if in_v is not None:
+        new_in = max(0, in_v - cached_v) if cached_v is not None else in_v
+    else:
+        new_in = None
+    in_tok = in_v or 0
+    out_tok = nonneg_int(last.get("output_tokens"))
+    last_tot = nonneg_int(last.get("total_tokens"))
+    if last_tot > in_tok + out_tok:
+        ctx_tok = last_tot - out_tok
+    else:
+        ctx_tok = in_tok + nonneg_int(last.get("cache_read_input_tokens")) + nonneg_int(last.get("cache_creation_input_tokens"))
+    tot_obj = info.get("total_token_usage")
+    cum_tot = pos_int_or_none(tot_obj.get("total_tokens")) if isinstance(tot_obj, dict) else None
+    return cum_tot, {
+        "ts_ms": ts_ms,
+        "when": ts_ms,
+        "ctx_tok": ctx_tok,
+        "out_tok": out_tok,
+        "new_in": new_in,
+        "cached_in": cached_v,
+        "sidechain": sidechain,
+        "win": pos_int_or_none(info.get("model_context_window")),
+    }
+
+def merge_codex_answer(prev, cur):
+    # Codex sends an unchanged count again later: its tokens were used at the first.
+    prev["when"] = min(prev["when"], cur["when"])
+    if cur["ts_ms"] >= prev["ts_ms"]:
+        prev["ts_ms"] = cur["ts_ms"]
+        prev["ctx_tok"] = cur["ctx_tok"]
+        prev["out_tok"] = max(prev["out_tok"], cur["out_tok"])
+        for part in ("new_in", "cached_in"):
+            if cur[part] is not None:
+                prev[part] = max(prev[part], cur[part]) if prev[part] is not None else cur[part]
+    if cur["win"] is not None:
+        prev["win"] = cur["win"]
+
+def find_claude_record(pid, live_start):
+    home = os.path.expanduser("~")
+    for sess_path in sorted(glob.glob(os.path.join(home, ".claude*", "sessions", f"{pid}.json"))):
+        try:
+            with open(sess_path, "r", encoding="utf-8", errors="replace") as f:
+                sess = json.load(f)
+            if not isinstance(sess, dict):
+                continue
+            if int(sess.get("pid")) != pid:
+                continue
+            rec_start = str(sess.get("procStart") or "").strip()
+            if not rec_start or rec_start != live_start:
+                continue
+            sid = str(sess.get("sessionId") or "").strip()
+            if not sid or not SAFE_SID_RE.match(sid):
+                continue
+            claude_dir = os.path.dirname(os.path.dirname(sess_path))
+            candidates = glob.glob(os.path.join(claude_dir, "projects", "*", f"{sid}.jsonl"))
+            candidates = [c for c in candidates if os.path.isfile(c)]
+            if not candidates:
+                continue
+            candidates.sort(key=lambda p: os.path.getmtime(p), reverse=True)
+            return candidates[0]
+        except Exception:
+            continue
+    return None
+
+HELPER_FILE_RE = re.compile(r"^agent-.+\.jsonl$")
+
+def find_claude_helpers(record_path):
+    session_dir = record_path[:-len(".jsonl")]
+    folder = os.path.join(session_dir, "subagents")
+    if os.path.islink(session_dir) or os.path.islink(folder):
+        return []
+    found = []
+    try:
+        with os.scandir(folder) as entries:
+            for entry in entries:
+                try:
+                    if HELPER_FILE_RE.match(entry.name) and entry.is_file(follow_symlinks=False):
+                        found.append((entry.stat(follow_symlinks=False).st_mtime_ns // 1000000, entry.path))
+                except OSError:
+                    continue
+    except OSError:
+        return []
+    return found
+
+def is_own_codex_rollout(path):
+    try:
+        with open(path, "rb") as f:
+            buf = f.read(FIRST_LINE_BYTES)
+        if not buf:
+            return False
+        nl = buf.find(b"\n")
+        raw = buf[:nl] if nl >= 0 else buf
+        s = raw.decode("utf-8", "replace").strip()
+        if not s.startswith("{"):
+            return False
+        obj = json.loads(s)
+        if not isinstance(obj, dict) or obj.get("type") != "session_meta":
+            return False
+        payload = obj.get("payload")
+        if not isinstance(payload, dict):
+            return False
+        src = payload.get("source")
+        return isinstance(src, str) and bool(src.strip()) and payload.get("parent_thread_id") is None
+    except Exception:
+        return False
+
+def find_codex_records(pid):
+    pids = collect_descendants(pid)
+    found = set()
+    if HAS_PROC:
+        for p in pids:
+            fd_dir = os.path.join(PROC_ROOT, str(p), "fd")
+            try:
+                names = os.listdir(fd_dir)
+            except Exception:
+                continue
+            for n in names:
+                try:
+                    target = os.readlink(os.path.join(fd_dir, n))
+                except Exception:
+                    continue
+                if target.endswith(" (deleted)"):
+                    continue
+                if ROLLOUT_RE.match(os.path.basename(target)) and os.path.isfile(target):
+                    found.add(os.path.realpath(target))
+    elif IS_DARWIN:
+        try:
+            csv = ",".join(str(p) for p in pids)
+            out = subprocess.check_output(["lsof", "-Fn", "-p", csv], stderr=subprocess.DEVNULL, text=True)
+            for ln in out.splitlines():
+                if ln.startswith("n"):
+                    target = ln[1:]
+                    if ROLLOUT_RE.match(os.path.basename(target)) and os.path.isfile(target):
+                        found.add(os.path.realpath(target))
+        except Exception:
+            pass
+    if not found:
+        return None
+    own_paths = []
+    sub_paths = []
+    for candidate in sorted(found):
+        if is_own_codex_rollout(candidate):
+            own_paths.append(candidate)
+        else:
+            sub_paths.append(candidate)
+    if len(own_paths) != 1:
+        return None
+    return (own_paths[0], sub_paths)
+`.trim();
+
+// src/mods/simian-space/io/session-records/trail-script.ts
+var AGENT_TRAIL_BUDGET_MS = 8e3;
+var AGENT_TRAIL_MAX_AGENTS = 8;
+var AGENT_TRAIL_MAX_CONTEXT = 400;
+var AGENT_TRAIL_MAX_SPAN_MS = 90 * 864e5;
+var AGENT_TRAIL_RESET_ECHO_MS = 1e4;
+var AGENT_TRAIL_SH_SCRIPT = String.raw`
+${POSIX_PREAMBLE}
+[ "$#" -eq 0 ] && exit 0
+
+${PYTHON_HEREDOC_OPEN}
+${RECORD_PYTHON}
+
+import bisect, signal
+
+CHUNK_BYTES = 4194304
+MAX_LINE_BYTES = 16777216
+MAX_CONTEXT = ${AGENT_TRAIL_MAX_CONTEXT}
+MAX_RESETS = 200
+MAX_HELPERS = 8
+OPEN_ANSWERS = 8
+MAX_ANSWERS = 200000
+MIN_TS_MS = NOW_MS - ${AGENT_TRAIL_MAX_SPAN_MS}
+RESET_ECHO_MS = ${AGENT_TRAIL_RESET_ECHO_MS}
+FIVE_MS = 300000
+HOUR_MS = 3600000
+COARSE_BEFORE_MS = ((NOW_MS - 86400000) // HOUR_MS) * HOUR_MS
+COMPACTED_RE = re.compile(rb'^\{"timestamp":"([^"]{10,40})","type":"compacted"')
+CODEX_CALLS = ("function_call", "custom_tool_call", "local_shell_call", "web_search_call", "tool_search_call")
+
+try:
+    BUDGET_S = float(os.environ.get("SIMIAN_TRAIL_BUDGET_MS") or ${AGENT_TRAIL_BUDGET_MS}) / 1000.0
+except Exception:
+    BUDGET_S = ${AGENT_TRAIL_BUDGET_MS} / 1000.0
+DEADLINE = time.monotonic() + BUDGET_S
+signal.alarm(int(BUDGET_S) + 4)
+
+def line_time(raw):
+    try:
+        obj = json.loads(raw.decode("utf-8", "replace"))
+    except Exception:
+        return None
+    return parse_ts_ms(obj.get("timestamp")) if isinstance(obj, dict) else None
+
+def first_time(f, offset):
+    """The first time a line states from offset on, within 16 lines and MAX_LINE_BYTES."""
+    f.seek(offset)
+    left = MAX_LINE_BYTES
+    for _ in range(16):
+        raw = f.readline(left)
+        left -= len(raw)
+        if not raw.endswith(b"\n"):
+            return None
+        ts_ms = line_time(raw)
+        if ts_ms is not None:
+            return ts_ms
+    return None
+
+def mark_at(f, offset):
+    """The time of the line that starts at offset, or None."""
+    if offset > 0:
+        f.seek(offset - 1)
+        if f.read(1) != b"\n":
+            return None
+    f.seek(offset)
+    return line_time(f.readline(MAX_LINE_BYTES))
+
+def new_found():
+    return {"answers": {}, "tools": {}, "resets": []}
+
+def add_answer(found, key, entry, offset, merge):
+    prev = found["answers"].get(key)
+    if prev is None:
+        entry["off"] = entry["last"] = offset
+        entry["first_ms"] = entry["ts_ms"]
+        found["answers"][key] = entry
+        return
+    merge(prev, entry)
+    prev["off"] = min(prev["off"], offset)
+    prev["last"] = max(prev["last"], offset)
+    prev["first_ms"] = min(prev["first_ms"], entry["ts_ms"])
+
+def take_claude(found, line, offset):
+    if not (b'"usage"' in line or b'"tool_use"' in line or b"compact_boundary" in line):
+        return
+    try:
+        obj = json.loads(line.decode("utf-8", "replace"))
+    except Exception:
+        return
+    if not isinstance(obj, dict):
+        return
+    ts_ms = parse_ts_ms(obj.get("timestamp"))
+    if ts_ms is None or not MIN_TS_MS <= ts_ms <= MAX_TS_MS:
+        return
+    if obj.get("type") == "system" and obj.get("subtype") == "compact_boundary":
+        if not obj.get("isSidechain"):
+            found["resets"].append((ts_ms, offset))
+        return
+    msg = obj.get("message")
+    if obj.get("type") == "assistant" and isinstance(msg, dict) and isinstance(msg.get("content"), list):
+        for n, block in enumerate(msg["content"]):
+            if isinstance(block, dict) and block.get("type") == "tool_use":
+                bid = block.get("id")
+                key = bid if isinstance(bid, str) and bid else (offset, n)
+                found["tools"].setdefault(key, (ts_ms, offset))
+    answer = claude_answer(obj)
+    if answer is not None:
+        rid, entry = answer
+        add_answer(found, rid if rid is not None else offset, entry, offset, merge_claude_answer)
+
+def take_codex(found, line, offset, helper):
+    stamp = COMPACTED_RE.match(line)
+    if stamp is not None:
+        # The line holds the whole kept history: take its time without parsing it.
+        ts_ms = parse_ts_ms(stamp.group(1).decode("ascii", "replace"))
+        if ts_ms is not None and MIN_TS_MS <= ts_ms <= MAX_TS_MS and not helper:
+            found["resets"].append((ts_ms, offset))
+        return
+    # A call's type ends in "_call"; its (long) output does not.
+    if not (b"token_count" in line or b'_call"' in line or b"compacted" in line):
+        return
+    try:
+        obj = json.loads(line.decode("utf-8", "replace"))
+    except Exception:
+        return
+    if not isinstance(obj, dict) or not isinstance(obj.get("payload"), dict):
+        return
+    ts_ms = parse_ts_ms(obj.get("timestamp"))
+    if ts_ms is None or not MIN_TS_MS <= ts_ms <= MAX_TS_MS:
+        return
+    kind = obj.get("type")
+    payload = obj["payload"]
+    if kind == "compacted" or (kind == "event_msg" and payload.get("type") == "context_compacted"):
+        if not helper:
+            found["resets"].append((ts_ms, offset))
+    elif kind == "response_item" and payload.get("type") in CODEX_CALLS:
+        cid = payload.get("call_id") or payload.get("id")
+        found["tools"].setdefault(str(cid) if cid else offset, (ts_ms, offset))
+    else:
+        answer = codex_answer(obj, payload, helper)
+        if answer is not None:
+            total, entry = answer
+            add_answer(found, total if total is not None else offset, entry, offset, merge_codex_answer)
+
+def read_back(f, stop, size, deadline, found, take):
+    """Hands every line between stop and size to take, newest piece first."""
+    end = size
+    carry = b""
+    line_end = None
+    while end > stop:
+        if end < size and (time.monotonic() > deadline or len(found["answers"]) > MAX_ANSWERS):
+            return False, end + len(carry), line_end
+        start = max(stop, end - CHUNK_BYTES)
+        f.seek(start)
+        buf = f.read(end - start) + carry
+        end = start
+        if start > stop:
+            cut = buf.find(b"\n")
+            # The start of a line whose start is further back; one that grows too long is let go.
+            carry = buf if cut < 0 else buf[:cut + 1]
+            if len(carry) > MAX_LINE_BYTES:
+                carry = b""
+            if cut < 0:
+                continue
+            part = buf[cut + 1:]
+            base = start + cut + 1
+        else:
+            carry = b""
+            part = buf
+            base = start
+        if line_end is None and part:
+            line_end = base + part.rfind(b"\n") + 1
+        offset = base
+        for line in part.split(b"\n"):
+            if line:
+                try:
+                    take(line, offset)
+                except Exception:
+                    pass  # A damaged line costs its own numbers, not the whole record's.
+            offset += len(line) + 1
+    return True, stop, line_end
+
+def settle_offset(answers, stop, line_end):
+    """Where the next run starts: before every answer that can still grow."""
+    firsts = sorted(a["off"] for a in answers)
+    if len(firsts) < OPEN_ANSWERS:
+        return stop
+    offset = firsts[-OPEN_ANSWERS]
+    for a in sorted(answers, key=lambda a: a["last"], reverse=True):
+        if a["off"] < offset <= a["last"]:
+            offset = a["off"]
+    return max(stop, min(offset, line_end) if line_end is not None else offset)
+
+def thin(points, resets):
+    points.sort()
+    if len(points) <= MAX_CONTEXT:
+        return points
+    times = [p[0] for p in points]
+    keep = {0, len(points) - 1}
+    for ms in resets[-100:]:
+        at = bisect.bisect_left(times, ms)
+        keep.update(i for i in (at - 1, at) if 0 <= i < len(points))
+    bins = MAX_CONTEXT - len(keep)
+    span = max(1, times[-1] - times[0] + 1)
+    peaks = {}
+    for i, (ms, used) in enumerate(points):
+        slot = (ms - times[0]) * bins // span
+        if slot not in peaks or used >= points[peaks[slot]][1]:
+            peaks[slot] = i
+    keep.update(peaks.values())
+    return [points[i] for i in sorted(keep)]
+
+def join(items):
+    return ",".join(":".join(str(v) for v in item) for item in items) if items else "-"
+
+def piece(answers, tools, resets, helper):
+    buckets = {}
+    def bucket(ms):
+        size = HOUR_MS if ms < COARSE_BEFORE_MS else FIVE_MS
+        return buckets.setdefault(ms - ms % size, [0, 0, 0, 0])
+    points = []
+    for a in answers:
+        ms = a["when"]
+        sums = bucket(ms)
+        sums[0] += a["out_tok"]
+        sums[1] += a["new_in"] or 0
+        sums[2] += a["cached_in"] or 0
+        if not (helper or a["sidechain"]):
+            points.append((ms, a["ctx_tok"]))
+    for ms, _ in tools:
+        bucket(ms)[3] += 1
+    marks = []
+    for ms in sorted(ms for ms, _ in resets):
+        if not marks or ms - marks[-1] > RESET_ECHO_MS:
+            marks.append(ms)
+    marks = marks[-MAX_RESETS:]
+    return [
+        join(thin(points, marks)),
+        ",".join(str(ms) for ms in marks) if marks else "-",
+        join([[start] + buckets[start] for start in sorted(buckets)]),
+    ]
+
+def file_key(st):
+    return st.st_dev & 0xffffffffffffffff, st.st_ino
+
+def read_file(pid, path, codex, helper, seen, deadline, force_anew, own_seen):
+    with open(path, "rb") as f:
+        st = os.fstat(f.fileno())
+        size = st.st_size
+        prior = seen.get(file_key(st))
+        start_ms = first_time(f, 0)
+        stop = 0
+        if prior is not None and not force_anew:
+            old_start, old_mark, offset, old_size = prior
+            same_start = start_ms is not None and start_ms == old_start
+            if same_start and offset <= old_size <= size and (old_mark is None or mark_at(f, offset) == old_mark):
+                stop = offset
+        anew = stop == 0
+        found = new_found()
+        if codex:
+            take = lambda line, offset: take_codex(found, line, offset, helper)
+        else:
+            take = lambda line, offset: take_claude(found, line, offset)
+        covered, lowest, line_end = read_back(f, stop, size, deadline, found, take)
+        if not covered:
+            anew = True
+        answers = list(found["answers"].values())
+        settled = stop if covered else lowest
+        if codex:
+            # A forked helper's record repeats its parent's history: count that once.
+            same = lambda a: (a["out_tok"], a["new_in"], a["cached_in"], a["ctx_tok"])
+            if helper:
+                # The next run no longer knows what the parent counted here, so it starts behind it.
+                settled = max([settled] + [a["last"] + 1 for a in answers if same(a) in own_seen])
+                answers = [a for a in answers if same(a) not in own_seen]
+                found["tools"] = {k: v for k, v in found["tools"].items() if k not in own_seen}
+            else:
+                own_seen.update(same(a) for a in answers)
+                own_seen.update(found["tools"])
+        offset = settle_offset(answers, settled, line_end)
+        flags = 0
+        if answers:
+            flags = 1
+            flags |= 2 if any(a["new_in"] is not None for a in answers) else 0
+            flags |= 4 if any(a["cached_in"] is not None for a in answers) else 0
+        limits = [(a["when"], a["win"]) for a in answers if a["win"] is not None and not (helper or a["sidechain"])]
+        known = None
+        if anew:
+            # A clock that went back may date an answer before the record's own start.
+            begun = start_ms if covered else first_time(f, lowest)
+            dated = [a["first_ms"] for a in answers] + ([begun] if begun is not None else [])
+            known = min(dated) if dated else None
+        done = piece(
+            [a for a in answers if a["off"] < offset],
+            [t for t in found["tools"].values() if t[1] < offset],
+            [r for r in found["resets"] if r[1] < offset],
+            helper,
+        )
+        tail = piece(
+            [a for a in answers if a["off"] >= offset],
+            [t for t in found["tools"].values() if t[1] >= offset],
+            [r for r in found["resets"] if r[1] >= offset],
+            helper,
+        )
+        opt = lambda v: "-" if v is None else v
+        fields = [
+            "F", pid, *file_key(st), opt(mark_at(f, offset)), offset, size, 1 if helper else 0, 1 if anew else 0, flags,
+            opt(start_ms), opt(known), opt(max(limits)[1] if limits else None),
+        ] + done + tail
+    sys.stdout.write(" ".join(str(v) for v in fields) + "\n")
+    return anew
+
+def parse_arg(raw):
+    parts = raw.split(",")
+    if not parts[0].isdigit():
+        return None
+    seen = {}
+    for part in parts[1:]:
+        nums = part.split(":")
+        if len(nums) == 6 and all(n.isdigit() or n == "-" for n in nums):
+            dev, ino, start, mark, offset, size = (int(n) if n != "-" else None for n in nums)
+            if offset is not None and size is not None:
+                seen[(dev, ino)] = (start, mark, offset, size)
+    return int(parts[0]), seen
+
+def records_of(pid):
+    live_start = read_proc_start(pid)
+    if live_start is None:
+        return None
+    path = find_claude_record(pid, live_start)
+    if path is not None:
+        return False, path, []
+    pair = find_codex_records(pid)
+    if pair is not None:
+        return True, pair[0], pair[1][:MAX_HELPERS]
+    return None
+
+agents = [a for a in (parse_arg(raw) for raw in sys.argv[1:]) if a is not None]
+sys.stdout.write(f"C {NOW_MS}\n")
+for index, (pid, seen) in enumerate(agents):
+    left = DEADLINE - time.monotonic()
+    if index > 0 and left <= 0:
+        sys.stdout.write(f"W {pid}\n")
+        continue
+    deadline = time.monotonic() + max(0.0, left) / (len(agents) - index)
+    try:
+        records = records_of(pid)
+        if records is None:
+            sys.stdout.write(f"N {pid}\n")
+            continue
+        codex, own_path, helpers = records
+        own_seen = set()
+        # A new helper may repeat any part of its parent's history: read all of that again.
+        fresh = any(file_key(os.stat(path)) not in seen for path in helpers)
+        anew = read_file(pid, own_path, codex, False, seen, deadline, fresh, own_seen)
+        for helper_path in helpers:
+            if time.monotonic() > deadline:
+                break
+            read_file(pid, helper_path, codex, True, seen, deadline, anew, own_seen)
+    except Exception:
+        # No line for it: the reader shows a failure and waits its usual turn.
+        pass
+    sys.stdout.flush()
+${PYTHON_HEREDOC_CLOSE}
+`.trim();
+
+// src/mods/simian-space/io/session-records/trail-build.ts
+var FIVE_MS = 3e5;
+var HOUR_MS2 = 36e5;
+var DAY_MS3 = 864e5;
+var MAX_RESETS = 200;
+var EMPTY_PIECE = { context: [], resets: [], buckets: /* @__PURE__ */ new Map() };
+var NOTHING = { written: 0, readNew: 0, readCached: 0, toolCalls: 0 };
+function mergeTrailFiles(previous, incoming) {
+  const own = incoming.find((file2) => !file2.helper);
+  const replaced = own !== void 0 && [...previous.values()].some((file2) => !file2.helper && file2.id !== own.id);
+  const files = new Map(replaced || (own?.anew ?? false) ? [] : previous);
+  for (const file2 of incoming) {
+    const before = file2.anew ? void 0 : files.get(file2.id);
+    files.set(file2.id, {
+      ...file2,
+      flags: file2.flags | (before?.flags ?? 0),
+      sessionStartMs: file2.sessionStartMs ?? before?.sessionStartMs ?? null,
+      knownFromMs: file2.knownFromMs ?? before?.knownFromMs ?? null,
+      contextLimit: file2.contextLimit ?? before?.contextLimit ?? null,
+      done: before === void 0 ? file2.done : addPieces([before.done, file2.done])
+    });
+  }
+  return files;
+}
+function buildAgentTrail(files, nowMs) {
+  const own = [...files.values()].find((file2) => !file2.helper);
+  if (own === void 0) return null;
+  const readFromMs = own.knownFromMs ?? own.done.context[0]?.atMs ?? own.tail.context[0]?.atMs ?? null;
+  if (readFromMs === null) return null;
+  const all = [...files.values()];
+  const sum = addPieces(all.flatMap((file2) => [file2.done, file2.tail]));
+  const flags = all.reduce((bits, file2) => bits | file2.flags, 0);
+  const untilMs = Math.max(nowMs, (sum.context.at(-1)?.atMs ?? -1) + 1);
+  const fromMs = Math.max(Math.min(readFromMs, untilMs), untilMs - AGENT_TRAIL_MAX_SPAN_MS);
+  return {
+    knownFromMs: fromMs,
+    knownUntilMs: untilMs,
+    sessionStartMs: own.sessionStartMs,
+    contextLimit: own.contextLimit,
+    context: sum.context.filter((point) => point.atMs >= fromMs),
+    resets: sum.resets.filter((atMs) => atMs >= fromMs),
+    buckets: fillBuckets(sum.buckets, fromMs, untilMs, flags)
+  };
+}
+function fillBuckets(sums, fromMs, untilMs, flags) {
+  const coarseBefore = Math.floor((untilMs - DAY_MS3) / HOUR_MS2) * HOUR_MS2;
+  const byStart2 = /* @__PURE__ */ new Map();
+  for (const [start2, part] of sums) {
+    const size2 = start2 < coarseBefore ? HOUR_MS2 : FIVE_MS;
+    addSums(byStart2, Math.floor(start2 / size2) * size2, part);
+  }
+  const buckets = [];
+  let start = Math.floor(fromMs / (fromMs < coarseBefore ? HOUR_MS2 : FIVE_MS));
+  start *= fromMs < coarseBefore ? HOUR_MS2 : FIVE_MS;
+  while (start < untilMs) {
+    const next = start + (start < coarseBefore ? HOUR_MS2 : FIVE_MS);
+    const part = byStart2.get(start) ?? NOTHING;
+    buckets.push({
+      fromMs: Math.max(start, fromMs),
+      toMs: Math.min(next, untilMs),
+      written: flags & 1 ? part.written : null,
+      readNew: flags & 2 ? part.readNew : null,
+      readCached: flags & 4 ? part.readCached : null,
+      toolCalls: part.toolCalls
+    });
+    start = next;
+  }
+  return buckets;
+}
+function addSums(into, start, part) {
+  const before = into.get(start) ?? NOTHING;
+  into.set(start, {
+    written: before.written + part.written,
+    readNew: before.readNew + part.readNew,
+    readCached: before.readCached + part.readCached,
+    toolCalls: before.toolCalls + part.toolCalls
+  });
+}
+function addPieces(pieces) {
+  if (pieces.length === 0) return EMPTY_PIECE;
+  const buckets = /* @__PURE__ */ new Map();
+  for (const piece of pieces) {
+    for (const [start, part] of piece.buckets) addSums(buckets, start, part);
+  }
+  let lastMs = Number.NEGATIVE_INFINITY;
+  const resets = pieces.flatMap((piece) => piece.resets).sort((a, b) => a - b).filter((atMs) => {
+    if (atMs - lastMs <= AGENT_TRAIL_RESET_ECHO_MS) return false;
+    lastMs = atMs;
+    return true;
+  }).slice(-MAX_RESETS);
+  return {
+    context: thinContext(
+      pieces.flatMap((p) => p.context),
+      resets
+    ),
+    resets,
+    buckets
+  };
+}
+function thinContext(points, resets) {
+  points.sort((a, b) => a.atMs - b.atMs);
+  const first = points[0];
+  const last = points.at(-1);
+  if (points.length <= AGENT_TRAIL_MAX_CONTEXT || first === void 0 || last === void 0) {
+    return points;
+  }
+  const keep = /* @__PURE__ */ new Set([0, points.length - 1]);
+  let at = 0;
+  for (const resetMs of resets.slice(-100)) {
+    while (at < points.length && (points[at]?.atMs ?? 0) < resetMs) at += 1;
+    if (at > 0) keep.add(at - 1);
+    if (at < points.length) keep.add(at);
+  }
+  const bins = AGENT_TRAIL_MAX_CONTEXT - keep.size;
+  const span2 = Math.max(1, last.atMs - first.atMs + 1);
+  const peaks = /* @__PURE__ */ new Map();
+  points.forEach((point, index) => {
+    const slot = Math.floor((point.atMs - first.atMs) * bins / span2);
+    const best = peaks.get(slot);
+    if (best === void 0 || point.used >= (points[best]?.used ?? 0)) peaks.set(slot, index);
+  });
+  for (const index of peaks.values()) keep.add(index);
+  return points.filter((_point, index) => keep.has(index));
+}
+
+// src/mods/simian-space/io/session-records/trail-parse.ts
+var FILE_LINE_RE = /^F(?: (?:-|[0-9][0-9:,]*)){18}$/;
+function parseTrailStdout(stdout) {
+  let nowMs = null;
+  const files = /* @__PURE__ */ new Map();
+  const unmatched = /* @__PURE__ */ new Set();
+  const unread = /* @__PURE__ */ new Set();
+  for (const line of stdout.split(/\r?\n/)) {
+    const short = /^([CNW]) (\d+)$/.exec(line);
+    if (short !== null) {
+      const value = Number(short[2]);
+      if (short[1] === "C") nowMs = isValidEpochMs(value) ? value : null;
+      else if (short[1] === "N") unmatched.add(value);
+      else unread.add(value);
+      continue;
+    }
+    if (!FILE_LINE_RE.test(line)) continue;
+    const parts = line.split(" ");
+    const pid = Number(parts[1]);
+    const file2 = parseFile(parts);
+    if (!isPositiveSafeInt(pid) || file2 === null) continue;
+    const list = files.get(pid);
+    if (list === void 0) files.set(pid, [file2]);
+    else list.push(file2);
+  }
+  return { nowMs, files, unmatched, unread };
+}
+function parseFile(parts) {
+  const id = `${parts[2]}:${parts[3]}`;
+  const [offset, size2, helper, anew, flags] = parts.slice(5, 10).map(Number);
+  if (!(/^\d+:\d+$/.test(id) && isNonNegativeSafeInt(offset) && isNonNegativeSafeInt(size2) && isNonNegativeSafeInt(flags))) {
+    return null;
+  }
+  const limit = optional(parts[12]);
+  return {
+    id,
+    markMs: optional(parts[4]),
+    offset,
+    size: size2,
+    helper: helper === 1,
+    anew: anew === 1,
+    flags,
+    sessionStartMs: optional(parts[10]),
+    knownFromMs: optional(parts[11]),
+    contextLimit: isPositiveSafeInt(limit) ? limit : null,
+    done: parsePiece(parts[13], parts[14], parts[15]),
+    tail: parsePiece(parts[16], parts[17], parts[18])
+  };
+}
+function optional(raw) {
+  if (raw === void 0 || raw === "-") return null;
+  const value = Number(raw);
+  return isNonNegativeSafeInt(value) ? value : null;
+}
+function rows(raw, width) {
+  if (raw === void 0 || raw === "-") return [];
+  return raw.split(",").map((row2) => row2.split(":").map(Number)).filter((row2) => row2.length === width && row2.every(isNonNegativeSafeInt));
+}
+function parsePiece(context, resets, buckets) {
+  const sums = /* @__PURE__ */ new Map();
+  for (const [from = 0, written = 0, readNew = 0, readCached = 0, toolCalls = 0] of rows(
+    buckets,
+    5
+  )) {
+    sums.set(from, { written, readNew, readCached, toolCalls });
+  }
+  return {
+    context: rows(context, 2).map(([atMs = 0, used = 0]) => ({ atMs, used })),
+    resets: rows(resets, 1).map(([atMs = 0]) => atMs),
+    buckets: sums
+  };
+}
+
+// src/mods/simian-space/io/session-records/trail-poller.ts
+var AGENT_TRAIL_INTERVAL_MS = 3e5;
+var EXEC_TIMEOUT_MS = AGENT_TRAIL_BUDGET_MS + 12e3;
+var LOOK_AGAIN_MS = 2e3;
+var OFF = { kind: "off" };
+var WAITING = { kind: "waiting" };
+var NOT_REPORTED = { kind: "not-reported" };
+var AgentTrailPoller = class {
+  deps;
+  wanted = /* @__PURE__ */ new Set();
+  memory = /* @__PURE__ */ new Map();
+  triedAt = /* @__PURE__ */ new Map();
+  busy = /* @__PURE__ */ new Set();
+  createdMs = /* @__PURE__ */ new Map();
+  generation = 0;
+  lookAgainMs = 0;
+  closed = false;
+  constructor(deps) {
+    this.deps = deps;
+  }
+  /** Names the agents on screen; an empty list stops further reading. */
+  want(addresses) {
+    this.wanted = new Set(addresses);
+    this.lookAgainMs = 0;
+  }
+  /** The same object until a run changes it. */
+  trail(address) {
+    const enabled = this.deps.enabled();
+    if (enabled !== true) return enabled === false ? OFF : WAITING;
+    return this.memory.get(address)?.state ?? WAITING;
+  }
+  /** Forgets everything and drops runs under way; the switch was flipped. */
+  reset() {
+    this.generation += 1;
+    this.memory.clear();
+    this.triedAt.clear();
+    this.lookAgainMs = 0;
+  }
+  /** Starts the runs that are due. `input` is read only when one is. */
+  maybeRead(input, host) {
+    if (this.closed || this.deps.isChecking() || this.deps.isDemoMode()) return;
+    if (this.deps.enabled() !== true) {
+      if (this.memory.size > 0 || this.triedAt.size > 0) this.reset();
+      return;
+    }
+    if (!this.deps.isVisible()) return;
+    const nowMs = this.deps.now();
+    if (nowMs < this.lookAgainMs) return;
+    const due = [...this.wanted].filter((address) => this.isDue(address, nowMs));
+    if (due.length === 0) return;
+    const targets = new Map(collectLiveAgentTargets(input()).map((t) => [t.address, t]));
+    this.forgetGone(targets);
+    const byMachine = /* @__PURE__ */ new Map();
+    for (const address of due) {
+      const target = targets.get(address);
+      if (target === void 0) continue;
+      const key = machineIdOf(target.machineKey);
+      if (this.busy.has(key)) continue;
+      const list = byMachine.get(key);
+      if (list === void 0) byMachine.set(key, [target]);
+      else list.push(target);
+    }
+    if (byMachine.size === 0) this.lookAgainMs = nowMs + LOOK_AGAIN_MS;
+    for (const [key, list] of byMachine) {
+      list.sort((a, b) => this.lastTry(a.address) - this.lastTry(b.address));
+      const batch = list.slice(0, AGENT_TRAIL_MAX_AGENTS);
+      for (const target of batch) this.triedAt.set(target.address, nowMs);
+      this.busy.add(key);
+      const generation = this.generation;
+      host.spawn(async (asyncHost) => {
+        try {
+          if (await this.read(batch, generation)) asyncHost.notify();
+        } finally {
+          this.busy.delete(key);
+          this.lookAgainMs = 0;
+        }
+      });
+    }
+  }
+  close() {
+    this.closed = true;
+  }
+  /** Whether a run may start at this moment. */
+  mayStart() {
+    return this.deps.isVisible() && !this.deps.isDemoMode();
+  }
+  /** Drops what is kept of agents that ended and that no view names. */
+  forgetGone(targets) {
+    for (const kept2 of [this.memory, this.triedAt, this.createdMs]) {
+      for (const address of kept2.keys()) {
+        if (!(this.wanted.has(address) || targets.has(address))) kept2.delete(address);
+      }
+    }
+  }
+  lastTry(address) {
+    return this.triedAt.get(address) ?? Number.NEGATIVE_INFINITY;
+  }
+  isDue(address, nowMs) {
+    return nowMs - this.lastTry(address) >= AGENT_TRAIL_INTERVAL_MS;
+  }
+  stale(generation) {
+    return this.closed || this.generation !== generation || this.deps.enabled() !== true;
+  }
+  /** One run on one machine. True when a state changed. */
+  async read(batch, generation) {
+    const resolved = await resolveDueMachinePidBuckets(
+      batch,
+      this.createdMs,
+      this.deps.hc,
+      () => this.stale(generation)
+    );
+    if (resolved.cancelled || this.stale(generation)) return false;
+    const on = await this.deps.confirmEnabled();
+    if (this.stale(generation)) return false;
+    if (!on) {
+      this.memory.clear();
+      return true;
+    }
+    let changed = false;
+    for (const bucket2 of resolved.pidsByMachine.values()) {
+      const windows = bucket2.machineKey === null && this.deps.localPlatform() === "windows";
+      const pidByAddress = /* @__PURE__ */ new Map();
+      for (const [pid, addresses] of bucket2.addressesByPid) {
+        for (const address of addresses) pidByAddress.set(address, pid);
+      }
+      const reading = [];
+      for (const { address, machineKey: machineKey2 } of batch) {
+        if (machineKey2 !== bucket2.machineKey) continue;
+        const pid = pidByAddress.get(address);
+        if (windows || pid === void 0) {
+          changed = this.put(address, NOT_REPORTED) || changed;
+        } else if (this.wanted.has(address) && this.mayStart()) {
+          if (this.memory.get(address)?.pid !== pid) {
+            this.memory.set(address, { pid, files: /* @__PURE__ */ new Map(), state: WAITING });
+          }
+          reading.push([address, pid]);
+        } else {
+          this.triedAt.delete(address);
+        }
+      }
+      if (reading.length === 0) continue;
+      let run2 = null;
+      let noShell = false;
+      const startedMs = this.deps.now();
+      try {
+        const args = this.argumentsOf(reading);
+        const result = await this.deps.exec("sh", ["-c", AGENT_TRAIL_SH_SCRIPT, "sh", ...args], {
+          on: bucket2.machineKey,
+          timeout: EXEC_TIMEOUT_MS
+        });
+        if (result.code === 0) run2 = parseTrailStdout(result.stdout);
+      } catch {
+        noShell = this.deps.now() - startedMs < EXEC_TIMEOUT_MS;
+      }
+      if (this.stale(generation)) return false;
+      for (const [address, pid] of reading) {
+        if (!this.wanted.has(address)) this.triedAt.delete(address);
+        else changed = this.apply(address, pid, run2, noShell) || changed;
+      }
+    }
+    return changed;
+  }
+  /** One argument per process, with what is known of its files. */
+  argumentsOf(reading) {
+    const byPid = /* @__PURE__ */ new Map();
+    for (const [address, pid] of reading) {
+      const files = [...this.memory.get(address)?.files.values() ?? []];
+      const argument = trailArgument(pid, files);
+      const other = byPid.get(pid);
+      byPid.set(pid, other === void 0 || other === argument ? argument : String(pid));
+    }
+    return [...byPid.values()];
+  }
+  apply(address, pid, run2, noShell) {
+    const memory = this.memory.get(address);
+    if (memory === void 0) return false;
+    const last = lastTrail(memory.state);
+    const incoming = run2?.files.get(pid);
+    if (run2 === null || incoming === void 0) {
+      if (run2?.unread.has(pid)) {
+        this.triedAt.delete(address);
+        return false;
+      }
+      const noReader = noShell || run2?.unmatched.has(pid) === true || run2?.nowMs === null;
+      if (noReader && (last === null || run2?.unmatched.has(pid) === true)) {
+        return this.put(address, NOT_REPORTED);
+      }
+      return this.put(address, { kind: "failed", last });
+    }
+    const files = mergeTrailFiles(memory.files, incoming);
+    const trail2 = buildAgentTrail(files, run2.nowMs ?? this.deps.now());
+    this.memory.set(address, {
+      pid,
+      files,
+      state: trail2 === null ? WAITING : { kind: "ready", trail: trail2, readAtMs: this.deps.now() }
+    });
+    return true;
+  }
+  put(address, state) {
+    const memory = this.memory.get(address);
+    if (memory?.state.kind === state.kind) return false;
+    this.memory.set(address, {
+      pid: memory?.pid ?? null,
+      files: memory?.files ?? /* @__PURE__ */ new Map(),
+      state
+    });
+    return true;
+  }
+};
+function trailArgument(pid, files) {
+  const known = [...files].map(
+    (file2) => [file2.id, file2.sessionStartMs ?? "-", file2.markMs ?? "-", file2.offset, file2.size].join(":")
+  );
+  return [pid, ...known].join(",");
+}
+function lastTrail(state) {
+  if (state.kind === "ready") return state.trail;
+  return state.kind === "failed" ? state.last : null;
 }
 
 // src/mods/simian-space/io/session-records/usage-parse.ts
@@ -64844,6 +65898,8 @@ ${POSIX_PREAMBLE}
 [ "$#" -eq 0 ] && exit 0
 
 ${PYTHON_HEREDOC_OPEN}
+${RECORD_PYTHON}
+
 BLOCK_BYTES = 262144
 MAX_TOTAL_BYTES = 67108864
 
@@ -64852,52 +65908,6 @@ TALK_CUTOFF_MS = NOW_MS - 86400000
 total_bytes_read = 0
 # Claude request ids already counted for some agent.
 answered = set()
-
-def nonneg_int(v):
-    if isinstance(v, bool) or not isinstance(v, (int, float)):
-        return 0
-    n = int(v)
-    return n if n >= 0 else 0
-
-def pos_int_or_none(v):
-    if isinstance(v, bool) or not isinstance(v, (int, float)):
-        return None
-    n = int(v)
-    return n if n > 0 else None
-
-def has_num(d, keys):
-    for k in keys:
-        v = d.get(k)
-        if not isinstance(v, bool) and isinstance(v, (int, float)):
-            return True
-    return False
-
-def extract_block_first_ts(complete_part):
-    pos = 0
-    limit = len(complete_part)
-    checked = 0
-    while pos < limit and checked < 16:
-        nl = complete_part.find(b"\n", pos)
-        ln = complete_part[pos:nl] if nl >= 0 else complete_part[pos:]
-        pos = nl + 1 if nl >= 0 else limit
-        s_raw = ln.strip()
-        if not s_raw.startswith(b"{"):
-            continue
-        checked += 1
-        ms = FAST_TS_STR_RE.search(s_raw)
-        if ms is not None:
-            ts = parse_ts_ms(ms.group(1).decode("ascii", "replace"))
-            if ts is not None:
-                return ts
-        mn = FAST_TS_NUM_RE.search(s_raw)
-        if mn is not None:
-            try:
-                ts = parse_ts_ms(int(mn.group(1)))
-                if ts is not None:
-                    return ts
-            except Exception:
-                pass
-    return None
 
 def read_backward_window(path):
     global total_bytes_read
@@ -64957,118 +65967,6 @@ def read_backward_window(path):
     except Exception:
         return [], True
 
-def find_claude_record(pid, live_start):
-    home = os.path.expanduser("~")
-    for sess_path in sorted(glob.glob(os.path.join(home, ".claude*", "sessions", f"{pid}.json"))):
-        try:
-            with open(sess_path, "r", encoding="utf-8", errors="replace") as f:
-                sess = json.load(f)
-            if not isinstance(sess, dict):
-                continue
-            if int(sess.get("pid")) != pid:
-                continue
-            rec_start = str(sess.get("procStart") or "").strip()
-            if not rec_start or rec_start != live_start:
-                continue
-            sid = str(sess.get("sessionId") or "").strip()
-            if not sid or not SAFE_SID_RE.match(sid):
-                continue
-            claude_dir = os.path.dirname(os.path.dirname(sess_path))
-            candidates = glob.glob(os.path.join(claude_dir, "projects", "*", f"{sid}.jsonl"))
-            candidates = [c for c in candidates if os.path.isfile(c)]
-            if not candidates:
-                continue
-            candidates.sort(key=lambda p: os.path.getmtime(p), reverse=True)
-            return candidates[0]
-        except Exception:
-            continue
-    return None
-
-HELPER_FILE_RE = re.compile(r"^agent-.+\.jsonl$")
-
-def find_claude_helpers(record_path):
-    session_dir = record_path[:-len(".jsonl")]
-    folder = os.path.join(session_dir, "subagents")
-    if os.path.islink(session_dir) or os.path.islink(folder):
-        return []
-    found = []
-    try:
-        with os.scandir(folder) as entries:
-            for entry in entries:
-                try:
-                    if HELPER_FILE_RE.match(entry.name) and entry.is_file(follow_symlinks=False):
-                        found.append((entry.stat(follow_symlinks=False).st_mtime_ns // 1000000, entry.path))
-                except OSError:
-                    continue
-    except OSError:
-        return []
-    return found
-
-def is_own_codex_rollout(path):
-    try:
-        with open(path, "rb") as f:
-            buf = f.read(FIRST_LINE_BYTES)
-        if not buf:
-            return False
-        nl = buf.find(b"\n")
-        raw = buf[:nl] if nl >= 0 else buf
-        s = raw.decode("utf-8", "replace").strip()
-        if not s.startswith("{"):
-            return False
-        obj = json.loads(s)
-        if not isinstance(obj, dict) or obj.get("type") != "session_meta":
-            return False
-        payload = obj.get("payload")
-        if not isinstance(payload, dict):
-            return False
-        src = payload.get("source")
-        return isinstance(src, str) and bool(src.strip()) and payload.get("parent_thread_id") is None
-    except Exception:
-        return False
-
-def find_codex_records(pid):
-    pids = collect_descendants(pid)
-    found = set()
-    if HAS_PROC:
-        for p in pids:
-            fd_dir = os.path.join(PROC_ROOT, str(p), "fd")
-            try:
-                names = os.listdir(fd_dir)
-            except Exception:
-                continue
-            for n in names:
-                try:
-                    target = os.readlink(os.path.join(fd_dir, n))
-                except Exception:
-                    continue
-                if target.endswith(" (deleted)"):
-                    continue
-                if ROLLOUT_RE.match(os.path.basename(target)) and os.path.isfile(target):
-                    found.add(os.path.realpath(target))
-    elif IS_DARWIN:
-        try:
-            csv = ",".join(str(p) for p in pids)
-            out = subprocess.check_output(["lsof", "-Fn", "-p", csv], stderr=subprocess.DEVNULL, text=True)
-            for ln in out.splitlines():
-                if ln.startswith("n"):
-                    target = ln[1:]
-                    if ROLLOUT_RE.match(os.path.basename(target)) and os.path.isfile(target):
-                        found.add(os.path.realpath(target))
-        except Exception:
-            pass
-    if not found:
-        return None
-    own_paths = []
-    sub_paths = []
-    for candidate in sorted(found):
-        if is_own_codex_rollout(candidate):
-            own_paths.append(candidate)
-        else:
-            sub_paths.append(candidate)
-    if len(own_paths) != 1:
-        return None
-    return (own_paths[0], sub_paths)
-
 def add_deduped_talk(talk_buckets, ts_ms, sender, digest, merge_window_ms):
     if ts_ms is None or not (TALK_CUTOFF_MS <= ts_ms <= MAX_TS_MS):
         return
@@ -65117,52 +66015,19 @@ def parse_claude_tail(path, helper=False):
                         add_deduped_talk(talk_buckets, qts, sender, digest, TALK_ECHO_DEDUP_MS)
         if not has_usage:
             continue
-        msg = obj.get("message")
-        usage = msg.get("usage") if isinstance(msg, dict) else obj.get("usage")
-        if not isinstance(usage, dict):
+        found = claude_answer(obj)
+        if found is None:
             continue
-        if not has_num(usage, ("input_tokens", "cache_read_input_tokens", "cache_creation_input_tokens", "output_tokens")):
-            continue
-        ts_ms = parse_ts_ms(obj.get("timestamp"))
-        if ts_ms is None:
-            continue
-        in_v = nonneg_int_or_none(usage.get("input_tokens"))
-        cc_v = nonneg_int_or_none(usage.get("cache_creation_input_tokens"))
-        cr_v = nonneg_int_or_none(usage.get("cache_read_input_tokens"))
-        new_in = (in_v or 0) + (cc_v or 0) if (in_v is not None or cc_v is not None) else None
-        cached_in = cr_v
-        ctx_tok = (in_v or 0) + (cc_v or 0) + (cr_v or 0)
-        out_tok = nonneg_int(usage.get("output_tokens"))
-        win = pos_int_or_none(obj.get("model_context_window")) or pos_int_or_none(usage.get("model_context_window"))
-        rid = obj.get("requestId")
-        key = ("req", rid.strip()) if isinstance(rid, str) and rid.strip() else ("idx", idx)
+        rid, entry = found
+        key = ("req", rid) if rid is not None else ("idx", idx)
         if helper and key in answered:
             continue
+        entry["sidechain"] = entry["sidechain"] or helper
         prev = entries.get(key)
         if prev is None:
-            entries[key] = {
-                "ts_ms": ts_ms,
-                "ctx_tok": ctx_tok,
-                "out_tok": out_tok,
-                "new_in": new_in,
-                "cached_in": cached_in,
-                "sidechain": sidechain,
-                "win": win,
-            }
+            entries[key] = entry
         else:
-            if ts_ms > prev["ts_ms"]:
-                prev["ts_ms"] = ts_ms
-            if ctx_tok >= prev["ctx_tok"]:
-                prev["ctx_tok"] = ctx_tok
-            if out_tok > prev["out_tok"]:
-                prev["out_tok"] = out_tok
-            if new_in is not None and (prev["new_in"] is None or new_in >= prev["new_in"]):
-                prev["new_in"] = new_in
-            if cached_in is not None and (prev["cached_in"] is None or cached_in >= prev["cached_in"]):
-                prev["cached_in"] = cached_in
-            prev["sidechain"] = prev["sidechain"] or sidechain
-            if win is not None:
-                prev["win"] = win
+            merge_claude_answer(prev, entry)
     answered.update(key for key in entries if key[0] == "req")
     return list(entries.values()), finalize_talks(talk_buckets), covered
 
@@ -65194,59 +66059,18 @@ def parse_codex_tail(path, sidechain=False):
                     mts = parse_ts_ms(obj.get("timestamp"))
                     for sender, digest in extract_opening_hc_talks(cand):
                         add_deduped_talk(talk_buckets, mts, sender, digest, 0)
-        if not has_tok or obj.get("type") != "event_msg" or payload.get("type") != "token_count":
+        if not has_tok:
             continue
-        info = payload.get("info")
-        if not isinstance(info, dict):
+        found = codex_answer(obj, payload, sidechain)
+        if found is None:
             continue
-        last = info.get("last_token_usage")
-        if not isinstance(last, dict) or not has_num(last, ("input_tokens", "cached_input_tokens", "cache_read_input_tokens", "output_tokens", "total_tokens")):
-            continue
-        ts_ms = parse_ts_ms(obj.get("timestamp"))
-        if ts_ms is None:
-            continue
-        in_v = nonneg_int_or_none(last.get("input_tokens"))
-        cached_v = nonneg_int_or_none(last.get("cached_input_tokens"))
-        if cached_v is None:
-            cached_v = nonneg_int_or_none(last.get("cache_read_input_tokens"))
-        if in_v is not None:
-            new_in = max(0, in_v - cached_v) if cached_v is not None else in_v
-        else:
-            new_in = None
-        cached_in = cached_v
-        in_tok = in_v or 0
-        out_tok = nonneg_int(last.get("output_tokens"))
-        last_tot = nonneg_int(last.get("total_tokens"))
-        if last_tot > in_tok + out_tok:
-            ctx_tok = last_tot - out_tok
-        else:
-            ctx_tok = in_tok + nonneg_int(last.get("cache_read_input_tokens")) + nonneg_int(last.get("cache_creation_input_tokens"))
-        win = pos_int_or_none(info.get("model_context_window"))
-        tot_obj = info.get("total_token_usage")
-        cum_tot = pos_int_or_none(tot_obj.get("total_tokens")) if isinstance(tot_obj, dict) else None
+        cum_tot, entry = found
         key = ("cum", cum_tot) if cum_tot is not None else ("idx", idx)
         prev = entries.get(key)
         if prev is None:
-            entries[key] = {
-                "ts_ms": ts_ms,
-                "ctx_tok": ctx_tok,
-                "out_tok": out_tok,
-                "new_in": new_in,
-                "cached_in": cached_in,
-                "sidechain": sidechain,
-                "win": win,
-            }
+            entries[key] = entry
         else:
-            if ts_ms >= prev["ts_ms"]:
-                prev["ts_ms"] = ts_ms
-                prev["ctx_tok"] = ctx_tok
-                prev["out_tok"] = max(prev["out_tok"], out_tok)
-                if new_in is not None:
-                    prev["new_in"] = max(prev["new_in"], new_in) if prev["new_in"] is not None else new_in
-                if cached_in is not None:
-                    prev["cached_in"] = max(prev["cached_in"], cached_in) if prev["cached_in"] is not None else cached_in
-            if win is not None:
-                prev["win"] = win
+            merge_codex_answer(prev, entry)
     return list(entries.values()), finalize_talks(talk_buckets), covered
 
 def fmt_opt_int(v):
@@ -65268,9 +66092,9 @@ def emit(pid, items, talks, covered):
         ctx_s = "-"
         win_s = "-"
     recent = [
-        f"{it['ts_ms']}:{it['out_tok']}:{fmt_opt_int(it['new_in'])}:{fmt_opt_int(it['cached_in'])}{':1' if it['sidechain'] else ''}"
+        f"{it['when']}:{it['out_tok']}:{fmt_opt_int(it['new_in'])}:{fmt_opt_int(it['cached_in'])}{':1' if it['sidechain'] else ''}"
         for it in items
-        if it["ts_ms"] >= CUTOFF_MS
+        if it["when"] >= CUTOFF_MS
     ]
     rec_s = ",".join(recent) if recent else "-"
     talks_s = ",".join(f"{ts}:{snd}" for ts, snd in talks) if talks else "-"
@@ -65360,6 +66184,10 @@ var AgentUsagePoller = class {
   knownEnabled() {
     if (this.sessionOverride !== null) return this.sessionOverride;
     return this.lastConfigCheckMs > 0 ? this.enabled : null;
+  }
+  /** The switch as it stands on disk now, or this window's own choice while that is not saved. */
+  async confirmEnabled() {
+    return this.sessionOverride ?? await loadAgentUsageEnabled(this.deps);
   }
   /** Returns cached terminal `created_ms` if already fetched from `hc get`. */
   knownCreatedMs(address) {
@@ -67846,11 +68674,21 @@ function loaderHost(cx) {
 function createSimianAgentUsagePoller(callbacks) {
   return new AgentUsagePoller(createHerdrAgentUsageDeps(callbacks));
 }
+function createSimianAgentTrailPoller(callbacks) {
+  return new AgentTrailPoller(
+    createHerdrAgentTrailDeps({
+      isDemoMode: callbacks.isDemoMode,
+      enabled: () => callbacks.agentUsage.knownEnabled(),
+      confirmEnabled: () => callbacks.agentUsage.confirmEnabled()
+    })
+  );
+}
 function createSimianAgentAwayPoller(callbacks) {
   return new AgentAwayPoller(
     createHerdrAgentAwayDeps({
       isDemoMode: callbacks.isDemoMode,
       getKnownEnabled: () => callbacks.agentUsage.knownEnabled(),
+      confirmEnabled: () => callbacks.agentUsage.confirmEnabled(),
       getKnownCreatedMs: (address) => callbacks.agentUsage.knownCreatedMs(address),
       onRecoveredTalks: (talks, coverageByAddress) => callbacks.agentUsage.ingestRecoveredTalks(talks, coverageByAddress),
       ...callbacks.onSavedDays !== void 0 ? { onSavedDays: callbacks.onSavedDays } : {}
@@ -75671,7 +76509,7 @@ function renderCombobox(context, options) {
       })
     ]
   });
-  const rows2 = [];
+  const rows3 = [];
   if (s.open) {
     const filtered = instance.api.getFilteredOptions();
     const activeKey = instance.api.getActiveHighlightedKey();
@@ -75686,7 +76524,7 @@ function renderCombobox(context, options) {
         const gEl = paint(instance.part("groupLabel", { value: `${groupSeq}-${opt.group}` }), {
           children: [opt.group]
         });
-        if (gEl !== null) rows2.push(gEl);
+        if (gEl !== null) rows3.push(gEl);
       }
       const metaNode = opt.metaZone ?? (opt.meta !== void 0 ? String(opt.meta) : void 0);
       const slotProps = {
@@ -75721,7 +76559,7 @@ function renderCombobox(context, options) {
           })
         ]
       });
-      if (optEl !== null) rows2.push(optEl);
+      if (optEl !== null) rows3.push(optEl);
     }
     const q = s.inputValue.trim();
     const emptyEl = paint(instance.part("empty"), {
@@ -75730,12 +76568,12 @@ function renderCombobox(context, options) {
         emptyZone ?? s.emptyLabel ?? (q.length > 0 ? `No matching options for "${q}"` : "No matching options")
       ]
     });
-    if (emptyEl !== null) rows2.push(emptyEl);
+    if (emptyEl !== null) rows3.push(emptyEl);
   }
   const listEl = paint(instance.part("list"), {
     container: "column",
     notifyOnActivation: true,
-    children: rows2
+    children: rows3
   });
   if (listMaxHeight !== void 0 && listMaxHeight > 0)
     listEl?.max_h(listMaxHeight).overflow_y_scroll();
@@ -76431,7 +77269,7 @@ function renderCommand(context, options) {
   let posInSet = 0;
   const groups = groupItems(s.filteredItems).map((bucket2) => {
     const gProps = { id: bucket2.key, label: bucket2.label };
-    const rows2 = bucket2.items.map((item) => {
+    const rows3 = bucket2.items.map((item) => {
       posInSet += 1;
       const keys = item.shortcutKeys ?? [];
       const ip = {
@@ -76479,7 +77317,7 @@ function renderCommand(context, options) {
         paint(instance.part("groupLabel", gProps), {
           children: bucket2.label.length > 0 ? [bucket2.label] : []
         }),
-        ...rows2
+        ...rows3
       ]
     });
   });
@@ -79205,15 +80043,15 @@ var DRAWER_CATALOGUE_ENTRY = {
 function frameWorkspace(t, id, height, content) {
   return div143().id(id).w_full().h(height).bg(t.colors.well).border(t.stroke.hairline).border_color(t.colors.border).rounded(t.radius.sm).overflow_hidden().child(content);
 }
-function buildTelemetryCanvas(t, id, heading, rows2) {
+function buildTelemetryCanvas(t, id, heading, rows3) {
   return v_flex93().id(id).w_full().flex_1().p(t.space.s12).gap(t.space.s8).children([
     div143().id(`${id}-heading`).font_family(HEADING_FONT2).text_size(t.fontSize.title).font_weight(t.fontWeight.semibold).text_color(t.colors.foreground).child(heading),
-    buildMetricList(t, `${id}-rows`, rows2)
+    buildMetricList(t, `${id}-rows`, rows3)
   ]);
 }
-function buildMetricList(t, id, rows2) {
+function buildMetricList(t, id, rows3) {
   return v_flex93().id(id).w_full().gap(t.space.s6).children(
-    rows2.map(
+    rows3.map(
       ([label3, value], index) => h_flex99().id(`${id}-row-${index}`).w_full().items_center().justify_between().gap(t.space.s8).children([
         div143().id(`${id}-label-${index}`).text_size(t.fontSize.xs).text_color(t.colors.soft).child(label3),
         div143().id(`${id}-value-${index}`).text_size(t.fontSize.xs).font_weight(t.fontWeight.medium).text_color(t.colors.foreground).child(value)
@@ -88313,7 +89151,7 @@ function renderListbox(context, options) {
   const s = instance.getState();
   const shared2 = { instance, context, variant: s.mode, tone, density };
   const paint = (part, extra) => renderPart({ ...shared2, part, ...extra });
-  const rows2 = [];
+  const rows3 = [];
   let lastGroup;
   let groupSeq = 0;
   for (const { opt, slotProps, glyphNode, metaNode } of prepared) {
@@ -88323,7 +89161,7 @@ function renderListbox(context, options) {
       const g = paint(instance.part("groupLabel", { value: `${groupSeq}-${opt.group}` }), {
         children: [opt.group]
       });
-      if (g) rows2.push(g);
+      if (g) rows3.push(g);
     }
     const labelEl = paint(instance.part("label", slotProps), { children: [opt.label] });
     const descEl = paint(instance.part("description", slotProps), {
@@ -88351,17 +89189,17 @@ function renderListbox(context, options) {
         })
       ]
     });
-    if (optEl) rows2.push(optEl);
+    if (optEl) rows3.push(optEl);
   }
   const emptyEl = paint(instance.part("empty"), {
     container: "row",
     children: [emptyZone ?? emptyLabel ?? "No options available"]
   });
-  if (emptyEl) rows2.push(emptyEl);
+  if (emptyEl) rows3.push(emptyEl);
   return paint(instance.part("root"), {
     container: s.orientation === "horizontal" ? "row" : "column",
     notifyOnActivation: true,
-    children: rows2
+    children: rows3
   }) ?? div161().id(options.id);
 }
 function syncListboxFields(o) {
@@ -91457,10 +92295,10 @@ var PANEL_CATALOGUE_ENTRY = {
     }
   ]
 };
-function buildMetricGroup(ctx, idPrefix, rows2) {
+function buildMetricGroup(ctx, idPrefix, rows3) {
   const { tokens: tokens4 } = resolveRenderEnvironment(ctx);
   return v_flex114().id(idPrefix).w_full().gap(tokens4.space.s6).children(
-    rows2.map(
+    rows3.map(
       ([label3, value], index) => h_flex114().id(`${idPrefix}-row-${index}`).w_full().items_center().justify_between().gap(tokens4.space.s8).children([
         div168().id(`${idPrefix}-label-${index}`).text_size(tokens4.fontSize.sm).text_color(tokens4.colors.soft).child(label3),
         div168().id(`${idPrefix}-value-${index}`).text_size(tokens4.fontSize.sm).font_weight(tokens4.fontWeight.medium).text_color(tokens4.colors.foreground).child(value)
@@ -99177,11 +100015,11 @@ var COL_SCHEMA = {
   label: "string"
 };
 var LEAF_SCHEMA = { value: "string", missing: "boolean", disabled: "boolean" };
-function sortTableRows(rows2, columns, sortKey, sortDirection) {
-  if (sortKey === null || sortDirection === null) return [...rows2];
+function sortTableRows(rows3, columns, sortKey, sortDirection) {
+  if (sortKey === null || sortDirection === null) return [...rows3];
   const col = columns.find((entry) => entry.key === sortKey);
   const dir = sortDirection === "asc" ? 1 : -1;
-  return rows2.map((row2, index) => ({ row: row2, index, d: extractSortDatum(row2.cells[sortKey], col) })).sort((a, b) => {
+  return rows3.map((row2, index) => ({ row: row2, index, d: extractSortDatum(row2.cells[sortKey], col) })).sort((a, b) => {
     if (a.d.unknown && b.d.unknown) return a.index - b.index;
     if (a.d.unknown) return 1;
     if (b.d.unknown) return -1;
@@ -99942,8 +100780,8 @@ function applyColSizing(el, col, align, zero, one) {
   }
   return applyAlignJustify(el, align);
 }
-function hasRichRows(rows2, cols) {
-  return rows2.some(
+function hasRichRows(rows3, cols) {
+  return rows3.some(
     (r) => cols.some((c) => {
       const v = r.cells[c.key];
       return isRichCell(v) && (Boolean(v.secondaryText) || v.imageSrc !== void 0);
@@ -101012,13 +101850,13 @@ function renderTextarea(context, options) {
 function buildTextareaFields(options) {
   const validationMessage = options.validationMessage ?? "";
   const pos = (n, fb) => typeof n === "number" && Number.isFinite(n) && n >= 1 ? Math.trunc(n) : fb;
-  const rows2 = pos(options.rows, DEFAULT_ROWS);
+  const rows3 = pos(options.rows, DEFAULT_ROWS);
   const ag = options.autoGrow;
   const autoGrow = ag ? [pos(ag[0], DEFAULT_ROWS), Math.max(pos(ag[0], DEFAULT_ROWS), pos(ag[1], DEFAULT_ROWS))] : null;
-  const maxRows = autoGrow ? autoGrow[1] : options.maxRows === void 0 ? rows2 : Number.isFinite(options.maxRows) && options.maxRows > 0 ? Math.max(rows2, Math.trunc(options.maxRows)) : null;
+  const maxRows = autoGrow ? autoGrow[1] : options.maxRows === void 0 ? rows3 : Number.isFinite(options.maxRows) && options.maxRows > 0 ? Math.max(rows3, Math.trunc(options.maxRows)) : null;
   return {
     invalid: options.invalid ?? validationMessage.length > 0,
-    rows: autoGrow ? pos(options.rows, autoGrow[0]) : rows2,
+    rows: autoGrow ? pos(options.rows, autoGrow[0]) : rows3,
     maxRows,
     autoGrow,
     softWrap: options.softWrap !== false,
@@ -101949,7 +102787,7 @@ function renderTimeline(context, options) {
     part: inst.part(slot, props2),
     ...extra
   });
-  const rows2 = prepared.map(({ item, props: props2, tsText, detailText }) => {
+  const rows3 = prepared.map(({ item, props: props2, tsText, detailText }) => {
     const busy = item.pending ? renderSlotPendingMark(env, {
       component: "timeline",
       part: "entry",
@@ -101986,7 +102824,7 @@ function renderTimeline(context, options) {
     density: options.density,
     part: inst.part("root"),
     container: "column",
-    children: rows2
+    children: rows3
   }) ?? div193().id(options.id);
 }
 function extractFlags2(o) {
@@ -107113,7 +107951,7 @@ function formatFiveDigits(n) {
 }
 function getTelemetryLogItems() {
   if (cachedTelemetryItems !== null) return cachedTelemetryItems;
-  const rows2 = new Array(TELEMETRY_COUNT);
+  const rows3 = new Array(TELEMETRY_COUNT);
   for (let i = 0; i < TELEMETRY_COUNT; i += 1) {
     const profile = TELEMETRY_PROFILES[i % TELEMETRY_PROFILES.length];
     const seq = formatFiveDigits(i + 1);
@@ -107121,7 +107959,7 @@ function getTelemetryLogItems() {
     const min = Math.floor(i / 60) % 60;
     const hr = Math.floor(i / 3600) % 24;
     const stamp = `${formatTwoDigits(hr)}:${formatTwoDigits(min)}:${formatTwoDigits(sec)}`;
-    rows2[i] = {
+    rows3[i] = {
       key: `log-${seq}`,
       title: `SEQ-${seq} ${profile?.label ?? "Telemetry entry"}`,
       glyph: profile?.glyph ?? "●",
@@ -107129,8 +107967,8 @@ function getTelemetryLogItems() {
       meta: stamp
     };
   }
-  cachedTelemetryItems = rows2;
-  return rows2;
+  cachedTelemetryItems = rows3;
+  return rows3;
 }
 function buildVariableEventRows() {
   if (cachedVariableRows !== null) return cachedVariableRows;
@@ -109913,8 +110751,8 @@ var AtlasView = class {
       const h = machine ? 43 : 22;
       if (w < 40 || x < 0 || x > p.canvasWidth || y < 0 || y > p.canvasHeight) continue;
       const gap = Math.max(radius2, 8) + (machine ? 3 : 6);
-      const rows2 = urgent || failed || site.target.kind === "body" ? 5 : 0;
-      slots: for (let slot = 0; slot < 4 + 2 * rows2; slot++) {
+      const rows3 = urgent || failed || site.target.kind === "body" ? 5 : 0;
+      slots: for (let slot = 0; slot < 4 + 2 * rows3; slot++) {
         const side = slot === 2 || slot === 3;
         const cx = side ? x + (slot === 2 ? 1 : -1) * (gap + w / 2) : x;
         const offset = gap + (slot < 4 ? 0 : Math.floor((slot - 2) / 2) * (h + 4));
@@ -110071,13 +110909,13 @@ var PLANET_X = SYSTEM_X + SYSTEM.w + GAP4;
 var SECOND_X = PLANET_X + PLANET.w + GAP4;
 var DOUBLE_WIDTH = SECOND_X + PLANET.w;
 var treeLayouts = {
-  flat: (data) => rows(data, false, false),
-  staggered: (data) => rows(data, true, false),
-  compact: (data) => rows(data, true, true),
-  radial: (data) => polar(rows(data, false, false), Math.PI * 2, data.portrait),
-  fan: (data) => fan(rows(data, false, false))
+  flat: (data) => rows2(data, false, false),
+  staggered: (data) => rows2(data, true, false),
+  compact: (data) => rows2(data, true, true),
+  radial: (data) => polar(rows2(data, false, false), Math.PI * 2, data.portrait),
+  fan: (data) => fan(rows2(data, false, false))
 };
-function rows({ index, machines: machines2, opened }, stagger, dense) {
+function rows2({ index, machines: machines2, opened }, stagger, dense) {
   const failed = new Set(index.attention.failed.map((body) => body.rootPlanetId));
   const roots = [];
   let bottom = 0;
@@ -111225,7 +112063,7 @@ function drawMinimap({
       const distance = (dot2) => Math.hypot(pin.x - dot2.x, pin.y - dot2.y);
       options.sort((a, b) => distance(a) - distance(b));
     }
-    const rows2 = options.map(({ site }) => {
+    const rows3 = options.map(({ site }) => {
       const label3 = site.name + (site.parent ? ` · ${site.parent.name}` : "");
       const id = `choose-${site.key}`;
       return onPressClick(
@@ -111235,14 +112073,14 @@ function drawMinimap({
         { stopMouseDown: true }
       );
     });
-    const listHeight = Math.min(6, rows2.length) * 28;
+    const listHeight = Math.min(6, rows3.length) * 28;
     return div220().absolute().right(right).bottom(bottom).w(210).h(height + 48 + listHeight).on_mouse_down_out((_, cx) => toggle2(cx)).child(panel3).child(
       div220().absolute().bottom(height + 46).right(0).bg(alpha2(t.panelDenseBg, "ff")).border(RULE.hairline).border_color(t.borderStrong).child(
         scrollArea2({
           id: "mini-places-list",
           width: 208,
           height: listHeight,
-          itemZones: rows2
+          itemZones: rows3
         })
       )
     );
@@ -111865,25 +112703,25 @@ var LIVES = /* @__PURE__ */ new Map([
   ["solstice-array", { ageDays: 175, pace: [1.9, 0.2], rest: [96, 110] }]
 ]);
 var OTHER = { ageDays: 60, pace: [1, 1] };
-var DAY_MS3 = 864e5;
-var HOUR_MS2 = 36e5;
+var DAY_MS4 = 864e5;
+var HOUR_MS3 = 36e5;
 var kept = null;
 function demoRecordState(factoryId, repository, nowMs) {
-  const hour = Math.floor(nowMs / HOUR_MS2);
+  const hour = Math.floor(nowMs / HOUR_MS3);
   if (kept?.hour !== hour) kept = { hour, states: /* @__PURE__ */ new Map() };
   let state = kept.states.get(factoryId);
   if (state === void 0) {
     const life = LIVES.get(factoryId) ?? OTHER;
-    const record = demoRecord(factoryId, repository, life, hour * HOUR_MS2);
+    const record = demoRecord(factoryId, repository, life, hour * HOUR_MS3);
     const shared2 = { record, completeFromMs: null };
-    state = life.paused ? { kind: "paused", ...shared2, untilMs: (hour + 1) * HOUR_MS2, reason: "rate-limit" } : { kind: "ready", ...shared2, readAtMs: record.readAtMs };
+    state = life.paused ? { kind: "paused", ...shared2, untilMs: (hour + 1) * HOUR_MS3, reason: "rate-limit" } : { kind: "ready", ...shared2, readAtMs: record.readAtMs };
     kept.states.set(factoryId, state);
   }
   return state;
 }
 function demoRecord(factoryId, repository, life, readAtMs) {
   const random = sequence(factoryId);
-  const birthMs = readAtMs - life.ageDays * DAY_MS3;
+  const birthMs = readAtMs - life.ageDays * DAY_MS4;
   const pullRequests = [];
   const issues = [];
   let owed = 0;
@@ -111892,8 +112730,8 @@ function demoRecord(factoryId, repository, life, readAtMs) {
     const [first, last] = life.pace;
     owed += (first + (last - first) * day / life.ageDays) * (0.4 + 1.2 * random());
     for (; owed >= 1; owed -= 1) {
-      const openedMs = birthMs + day * DAY_MS3 + Math.floor(random() * DAY_MS3 * 0.6);
-      const waited = Math.floor(random() * random() * 12 * DAY_MS3);
+      const openedMs = birthMs + day * DAY_MS4 + Math.floor(random() * DAY_MS4 * 0.6);
+      const waited = Math.floor(random() * random() * 12 * DAY_MS4);
       const merged = openedMs + waited;
       pullRequests.push({
         number: pullRequests.length + 1,
@@ -111901,9 +112739,9 @@ function demoRecord(factoryId, repository, life, readAtMs) {
         mergedMs: merged < readAtMs ? merged : null,
         repository
       });
-      const closed = openedMs + Math.floor(random() * 9 * DAY_MS3);
+      const closed = openedMs + Math.floor(random() * 9 * DAY_MS4);
       issues.push({
-        openedMs: Math.max(birthMs, openedMs - Math.floor(random() * 3 * DAY_MS3)),
+        openedMs: Math.max(birthMs, openedMs - Math.floor(random() * 3 * DAY_MS4)),
         closedMs: closed < readAtMs && random() > 0.15 ? closed : null,
         points: random() < 0.2 ? null : 1 + Math.floor(random() * 5)
       });
@@ -111993,7 +112831,7 @@ function ageWords(subject, nowMs) {
 // src/mods/simian-space/runtime/factory-life.ts
 var SLICE_MS = 25;
 var STATE_AGE_MS = 1e3;
-var HOUR_MS3 = 36e5;
+var HOUR_MS4 = 36e5;
 var UNREAD = { kind: "waiting", on: "file" };
 var FactoryLife = class {
   tab = "merged";
@@ -112164,7 +113002,7 @@ var FactoryLife = class {
   }
 };
 function keyOf(tab, axis, { snapshot, openedId, nowMs }, subjects) {
-  const key = [snapshot.mode, tab, axis, openedId, Math.floor(nowMs / HOUR_MS3)];
+  const key = [snapshot.mode, tab, axis, openedId, Math.floor(nowMs / HOUR_MS4)];
   for (const { id, name, state, repositories } of subjects) {
     key.push(id, name, state.kind, repositories.join(" "), keptOf(state)?.record ?? null);
     if (state.kind === "paused") key.push(state.untilMs);
@@ -118908,8 +119746,8 @@ var RegisteredBoards = class {
     if (this.busy || !this.options.visible()) return false;
     const now = this.now();
     const active = this.selected === null ? null : this.boards.get(this.selected);
-    const rows2 = active ? [active] : Array.from(this.boards.values());
-    const row2 = rows2.find((b) => !b.cached) ?? this.requested ?? rows2.find((b) => b.initial) ?? (this.urgent ? active : Array.from(this.boards.values()).find((b) => b.failures && b.nextRead <= now) ?? (now < this.nextStart ? null : rows2.reduce(
+    const rows3 = active ? [active] : Array.from(this.boards.values());
+    const row2 = rows3.find((b) => !b.cached) ?? this.requested ?? rows3.find((b) => b.initial) ?? (this.urgent ? active : Array.from(this.boards.values()).find((b) => b.failures && b.nextRead <= now) ?? (now < this.nextStart ? null : rows3.reduce(
       (oldest, b) => b.nextRead <= now && (!oldest || b.nextRead < oldest.nextRead) ? b : oldest,
       null
     )));
@@ -119865,9 +120703,9 @@ var LiveFactories = class {
     });
   }
   publish() {
-    const { rows: rows2, detail: detail2 } = this.boards.snapshot();
+    const { rows: rows3, detail: detail2 } = this.boards.snapshot();
     this.records.update([
-      ...rows2.map((row2) => ({
+      ...rows3.map((row2) => ({
         id: row2.entry.id,
         machine: row2.entry.machine,
         repositories: row2.counts?.repositories ?? []
@@ -119880,7 +120718,7 @@ var LiveFactories = class {
         paused: true
       }))
     ]);
-    this.factories = rows2.map(
+    this.factories = rows3.map(
       (row2) => row2.entry.id === detail2?.id ? {
         ...detail2,
         name: row2.entry.name,
@@ -119889,7 +120727,7 @@ var LiveFactories = class {
         repositoryActivity: row2.history
       } : summaryFactory(row2)
     );
-    const selected = rows2.find((r) => r.entry.id === this.selected);
+    const selected = rows3.find((r) => r.entry.id === this.selected);
     this.cacheNotice = selected?.notice ?? null;
     if (!selected) return;
     const current = this.factories.find((f) => f.id === detail2?.id);
@@ -119937,6 +120775,7 @@ var LiveData = class {
   issueReader = new IssueReader();
   agentUsage;
   agentAway;
+  agentTrails;
   constructor(options) {
     this.factorySettings = new FactorySettings(this.liveFactories, options.onSyncBoardUrl);
     this.agentUsage = createSimianAgentUsagePoller({
@@ -119946,6 +120785,17 @@ var LiveData = class {
       isDemoMode: options.isDemoMode,
       agentUsage: this.agentUsage
     });
+    this.agentTrails = createSimianAgentTrailPoller({
+      isDemoMode: options.isDemoMode,
+      agentUsage: this.agentUsage
+    });
+  }
+  /** Names the agents whose past a view shows; an empty list when it shows none. */
+  wantTrails(addresses) {
+    this.agentTrails.want(addresses);
+  }
+  agentTrail(address) {
+    return this.agentTrails.trail(address);
   }
   get nowMs() {
     return this.snapshots.nowMs;
@@ -120003,6 +120853,7 @@ var LiveData = class {
     cx.notify();
   }
   watch(nav, cx) {
+    this.agentTrails.maybeRead(readHerdrInput, loaderHost(cx));
     this.factorySettings.flushPendingConfirm(cx);
     if (this.liveFactories.retryDue(Date.now())) {
       this.liveFactories.refresh(loaderHost(cx));
@@ -120048,6 +120899,7 @@ var LiveData = class {
     this.issueReader.clear();
     this.liveFactories.close();
     this.agentAway.close();
+    this.agentTrails.close();
     this.agentUsage.close();
   }
   flowSummary(body, range2, nowMs) {
@@ -120145,6 +120997,7 @@ var LiveData = class {
     const input = readHerdrInput();
     const host = cx !== void 0 ? loaderHost(cx) : void 0;
     this.agentUsage.setEnabled(next, input, host);
+    this.agentTrails.reset();
     if (next) this.agentAway.onUsageSwitchedOn(input, host);
     else this.agentAway.onUsageSwitchedOff();
     cx?.notify();

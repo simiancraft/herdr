@@ -1,0 +1,905 @@
+import { afterEach, describe, expect, test } from 'bun:test';
+import {
+  appendFileSync,
+  mkdirSync,
+  mkdtempSync,
+  renameSync,
+  rmSync,
+  statSync,
+  symlinkSync,
+  writeFileSync,
+} from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import type { FactoryLoaderHost } from '../../../../../src/mods/simian-space/io/async-host.ts';
+import type { UsageExecResult } from '../../../../../src/mods/simian-space/io/session-records/config.ts';
+import {
+  buildAgentTrail,
+  mergeTrailFiles,
+  type TrailFiles,
+} from '../../../../../src/mods/simian-space/io/session-records/trail-build.ts';
+import { parseTrailStdout } from '../../../../../src/mods/simian-space/io/session-records/trail-parse.ts';
+import {
+  AGENT_TRAIL_INTERVAL_MS,
+  AgentTrailPoller,
+  trailArgument,
+} from '../../../../../src/mods/simian-space/io/session-records/trail-poller.ts';
+import {
+  AGENT_TRAIL_MAX_CONTEXT,
+  AGENT_TRAIL_SH_SCRIPT,
+} from '../../../../../src/mods/simian-space/io/session-records/trail-script.ts';
+import { parseAgentUsageStdout } from '../../../../../src/mods/simian-space/io/session-records/usage-parse.ts';
+import { AGENT_USAGE_SH_SCRIPT } from '../../../../../src/mods/simian-space/io/session-records/usage-script.ts';
+import type { AgentTrail } from '../../../../../src/mods/simian-space/model/session/trail.ts';
+import type { LiveInput, RawTerminal } from '../../../../../src/mods/simian-space/model/types.ts';
+
+const MINUTE = 60_000;
+const HOUR = 60 * MINUTE;
+const NOW = Date.parse('2026-12-31T12:00:00.000Z');
+const SECRET = 'SECRET_WORDS';
+const iso = (ms: number) => new Date(ms).toISOString();
+
+const roots: string[] = [];
+afterEach(() => {
+  for (const root of roots.splice(0)) rmSync(root, { recursive: true, force: true });
+});
+
+/** A made-up home and `/proc`, with records for made-up agent processes. */
+function machine() {
+  const root = mkdtempSync(join(tmpdir(), 'simian-trail-'));
+  roots.push(root);
+  const home = join(root, 'home');
+  const proc = join(root, 'proc');
+  const sessions = join(home, '.claude', 'sessions');
+  const project = join(home, '.claude', 'projects', `${SECRET}-project`);
+  mkdirSync(sessions, { recursive: true });
+  mkdirSync(project, { recursive: true });
+  mkdirSync(proc, { recursive: true });
+  const process = (pid: number) => {
+    mkdirSync(join(proc, String(pid), 'fd'), { recursive: true });
+    const fields = ['S', '1', ...Array.from({ length: 17 }, () => '0'), `77${pid}`, '0'];
+    writeFileSync(join(proc, String(pid), 'stat'), `${pid} (agent) ${fields.join(' ')}\n`);
+  };
+  const env = (nowMs: number, budgetMs?: number): Record<string, string> => ({
+    PATH: Bun.env.PATH ?? '',
+    HOME: home,
+    SIMIAN_PROC_ROOT: proc,
+    SIMIAN_NOW_MS: String(nowMs),
+    ...(budgetMs === undefined ? {} : { SIMIAN_TRAIL_BUDGET_MS: String(budgetMs) }),
+  });
+  const sh = (script: string, args: string[], nowMs: number, budgetMs?: number) =>
+    Bun.spawnSync(['sh', '-c', script, ...args], { env: env(nowMs, budgetMs) }).stdout.toString();
+  return {
+    home,
+    claude(pid: number, lines: string[], id = `session-${pid}`): string {
+      process(pid);
+      writeFileSync(
+        join(sessions, `${pid}.json`),
+        JSON.stringify({ pid, procStart: `77${pid}`, sessionId: id, name: SECRET }),
+      );
+      const path = join(project, `${id}.jsonl`);
+      writeFileSync(path, lines.join(''));
+      return path;
+    },
+    codex(pid: number, name: string, lines: string[]): string {
+      process(pid);
+      const dir = join(home, '.codex', 'sessions', '2026', '12', '31');
+      mkdirSync(dir, { recursive: true });
+      const path = join(dir, `rollout-${name}.jsonl`);
+      writeFileSync(path, lines.join(''));
+      symlinkSync(path, join(proc, String(pid), 'fd', String(name.length + 3)));
+      return path;
+    },
+    /** Closes every record the process holds open. */
+    closeAll: (pid: number) => {
+      rmSync(join(proc, String(pid), 'fd'), { recursive: true });
+    },
+    trail: (args: string[], nowMs: number, budgetMs?: number) =>
+      sh(AGENT_TRAIL_SH_SCRIPT, ['sh', ...args], nowMs, budgetMs),
+    usage: (pid: number, nowMs: number) => sh(AGENT_USAGE_SH_SCRIPT, [String(pid)], nowMs),
+  };
+}
+
+const line = (value: unknown) => `${JSON.stringify(value)}\n`;
+
+interface Answer {
+  readonly id: string;
+  readonly out?: number;
+  readonly input?: number;
+  readonly cached?: number;
+  readonly tool?: string;
+  readonly sidechain?: boolean;
+}
+
+function claudeAnswer(atMs: number, a: Answer): string {
+  return line({
+    type: 'assistant',
+    timestamp: iso(atMs),
+    requestId: a.id,
+    ...(a.sidechain ? { isSidechain: true } : {}),
+    message: {
+      content: [
+        { type: 'text', text: SECRET },
+        ...(a.tool ? [{ type: 'tool_use', id: a.tool, name: SECRET, input: SECRET }] : []),
+      ],
+      usage: {
+        input_tokens: a.input ?? 10,
+        cache_creation_input_tokens: 0,
+        cache_read_input_tokens: a.cached ?? 100,
+        output_tokens: a.out ?? 5,
+      },
+    },
+  });
+}
+
+const claudeReset = (atMs: number) =>
+  line({ type: 'system', subtype: 'compact_boundary', content: SECRET, timestamp: iso(atMs) });
+
+const codexMeta = (atMs: number, source: unknown = 'cli', parent: string | null = null) =>
+  line({
+    timestamp: iso(atMs),
+    type: 'session_meta',
+    payload: { source, parent_thread_id: parent, cwd: SECRET, timestamp: iso(atMs) },
+  });
+
+function codexCount(atMs: number, total: number, input: number, cached: number, out: number) {
+  return line({
+    timestamp: iso(atMs),
+    type: 'event_msg',
+    payload: {
+      type: 'token_count',
+      info: {
+        model_context_window: 200_000,
+        total_token_usage: { total_tokens: total },
+        last_token_usage: {
+          input_tokens: input,
+          cached_input_tokens: cached,
+          output_tokens: out,
+          total_tokens: input + out,
+        },
+      },
+    },
+  });
+}
+
+const codexCall = (atMs: number, id: string) =>
+  line({
+    timestamp: iso(atMs),
+    type: 'response_item',
+    payload: { type: 'function_call', call_id: id, name: SECRET, arguments: SECRET },
+  });
+
+/** Runs the script for one pid and folds the result into what was remembered. */
+function read(
+  m: ReturnType<typeof machine>,
+  pid: number,
+  nowMs: number,
+  files: TrailFiles = new Map(),
+  budgetMs?: number,
+): { files: TrailFiles; trail: AgentTrail; stdout: string; anew: boolean[] } {
+  const stdout = m.trail([trailArgument(pid, files.values())], nowMs, budgetMs);
+  const incoming = parseTrailStdout(stdout).files.get(pid) ?? [];
+  const merged = mergeTrailFiles(files, incoming);
+  const trail = buildAgentTrail(merged, nowMs);
+  if (trail === null) throw new Error(`no trail from ${stdout}`);
+  return { files: merged, trail, stdout, anew: incoming.map((f) => f.anew) };
+}
+
+function sumOf(trail: AgentTrail, part: 'written' | 'readNew' | 'readCached' | 'toolCalls') {
+  return trail.buckets.reduce((sum, bucket) => sum + (bucket[part] ?? 0), 0);
+}
+
+/** Numbers and punctuation behind a one-letter tag; nothing of the record. */
+function expectOnlyNumbers(stdout: string, m: ReturnType<typeof machine>): void {
+  expect(stdout).not.toContain(SECRET);
+  expect(stdout).not.toContain(m.home);
+  expect(stdout).not.toContain('session-');
+  for (const row of stdout.trim().split('\n')) expect(row).toMatch(/^[CFNW] [0-9:,\- ]+$/);
+}
+
+describe('the past of a Claude Code agent', () => {
+  test('counts repeated lines once, keeps resets, and tells a quiet hour from an unknown one', () => {
+    const m = machine();
+    const start = NOW - 30 * HOUR;
+    m.claude(100, [
+      line({ type: 'user', timestamp: iso(start), message: { content: SECRET } }),
+      claudeAnswer(start + MINUTE, { id: 'a', out: 7, input: 20, cached: 1000, tool: 't1' }),
+      claudeAnswer(start + MINUTE + 1000, {
+        id: 'a',
+        out: 9,
+        input: 20,
+        cached: 1000,
+        tool: 't2',
+      }),
+      claudeReset(NOW - 3 * HOUR),
+      claudeAnswer(NOW - 3 * HOUR + MINUTE, { id: 'b', out: 4, cached: 50 }),
+      // The clock went back.
+      claudeAnswer(NOW - 4 * HOUR, { id: 'c', out: 2, sidechain: true, tool: 't3' }),
+      claudeAnswer(NOW - MINUTE, { id: 'd', out: 1 }),
+      `{"type":"assistant","requestId":"cut","timestamp":"${iso(NOW)}","message":{"usage":{"out`,
+    ]);
+    const { trail, stdout } = read(m, 100, NOW);
+    expectOnlyNumbers(stdout, m);
+    expect(sumOf(trail, 'written')).toBe(9 + 4 + 2 + 1);
+    expect(sumOf(trail, 'readNew')).toBe(20 + 10 + 10 + 10);
+    expect(sumOf(trail, 'readCached')).toBe(1000 + 50 + 100 + 100);
+    expect(sumOf(trail, 'toolCalls')).toBe(3);
+    expect(trail.resets).toEqual([NOW - 3 * HOUR]);
+    // The helper's answer adds tokens but no context point.
+    expect(trail.context.map((point) => point.used)).toEqual([1020, 60, 110]);
+    expect(trail.sessionStartMs).toBe(start);
+    expect(trail.knownFromMs).toBe(start);
+    expect(trail.knownUntilMs).toBe(NOW);
+    const quiet = trail.buckets.find((bucket) => bucket.fromMs === NOW - 27 * HOUR);
+    expect(quiet).toEqual({
+      fromMs: NOW - 27 * HOUR,
+      toMs: NOW - 26 * HOUR,
+      written: 0,
+      readNew: 0,
+      readCached: 0,
+      toolCalls: 0,
+    });
+    expect(trail.buckets[0]?.fromMs).toBe(start);
+    expect(trail.buckets.at(-1)).toMatchObject({ fromMs: NOW - 5 * MINUTE, toMs: NOW });
+    for (const [index, bucket] of trail.buckets.entries()) {
+      const width = bucket.fromMs < NOW - 24 * HOUR ? HOUR : 5 * MINUTE;
+      expect(bucket.toMs - bucket.fromMs).toBeLessThanOrEqual(width);
+      if (index > 0) expect(bucket.fromMs).toBe(trail.buckets[index - 1]?.toMs ?? 0);
+    }
+  });
+
+  test('reads only what was added, and a replaced file anew', () => {
+    const m = machine();
+    const lines = Array.from({ length: 30 }, (_, i) =>
+      claudeAnswer(NOW - HOUR + i * 1000, { id: `r${i}`, out: 1, tool: `t${i}` }),
+    );
+    const path = m.claude(100, lines);
+    const first = read(m, 100, NOW);
+    const own = [...first.files.values()][0];
+    expect(own?.offset).toBe(lines.slice(0, 22).join('').length);
+
+    // A further line of the newest answer, and a new one.
+    appendFileSync(path, claudeAnswer(NOW - HOUR + 29_500, { id: 'r29', out: 3, tool: 'more' }));
+    appendFileSync(path, claudeAnswer(NOW, { id: 'new', out: 5 }));
+    const second = read(m, 100, NOW + 1000, first.files);
+    expect(second.anew).toEqual([false]);
+    expect(sumOf(second.trail, 'written')).toBe(29 + 3 + 5);
+    expect(sumOf(second.trail, 'toolCalls')).toBe(31);
+    expect(second.trail.context).toHaveLength(31);
+    const third = read(m, 100, NOW + 2000, second.files);
+    expect(sumOf(third.trail, 'written')).toBe(37);
+
+    // Shorter than before: another file under the same name.
+    writeFileSync(path, claudeAnswer(NOW - MINUTE, { id: 'z', out: 11 }));
+    const replaced = read(m, 100, NOW + 3000, third.files);
+    expect(replaced.anew).toEqual([true]);
+    expect(sumOf(replaced.trail, 'written')).toBe(11);
+    // A new session after a restart is only the new one.
+    m.claude(100, [claudeAnswer(NOW, { id: 'y', out: 13 })], 'session-next');
+    const next = read(m, 100, NOW + 4000, replaced.files);
+    expect(sumOf(next.trail, 'written')).toBe(13);
+    expect(next.trail.sessionStartMs).toBe(NOW);
+  });
+
+  test('keeps peaks and resets when it thins the context, and again when runs are added', () => {
+    const m = machine();
+    const at = (i: number) => NOW - 10 * HOUR + i * 10_000;
+    const lines = Array.from({ length: 2000 }, (_, i) =>
+      claudeAnswer(at(i), { id: `r${i}`, input: 0, cached: i === 777 ? 900_000 : 1000 + i }),
+    );
+    lines.splice(1200, 0, claudeReset(at(1200) - 1));
+    const path = m.claude(100, lines);
+    const first = read(m, 100, NOW);
+    for (const trail of [first.trail]) {
+      expect(trail.context.length).toBeLessThanOrEqual(AGENT_TRAIL_MAX_CONTEXT);
+    }
+    appendFileSync(
+      path,
+      Array.from({ length: 600 }, (_, i) =>
+        claudeAnswer(at(2000 + i), { id: `s${i}`, input: 0, cached: 10 }),
+      ).join(''),
+    );
+    const { trail } = read(m, 100, NOW, first.files);
+    expect(trail.context.length).toBeLessThanOrEqual(AGENT_TRAIL_MAX_CONTEXT);
+    expect(trail.context.some((point) => point.used === 900_000)).toBe(true);
+    expect(trail.context.some((point) => point.atMs === at(1199))).toBe(true);
+    expect(trail.context.some((point) => point.atMs === at(1200))).toBe(true);
+    expect(trail.context.at(-1)?.atMs).toBe(at(2599));
+    expect(sumOf(trail, 'written')).toBe(2600 * 5);
+  });
+
+  test('says how far back it got when its time ran out', () => {
+    const m = machine();
+    const filler = line({ type: 'user', message: { content: 'x'.repeat(4096) } });
+    const block = filler.repeat(1200);
+    const path = m.claude(100, [
+      claudeAnswer(NOW - 3 * HOUR, { id: 'old', out: 100 }),
+      block,
+      claudeAnswer(NOW - 2 * HOUR, { id: 'mid', out: 10 }),
+      block,
+      claudeAnswer(NOW - MINUTE, { id: 'new', out: 1 }),
+    ]);
+    const cut = read(m, 100, NOW, new Map(), 0);
+    expect(sumOf(cut.trail, 'written')).toBe(1);
+    expect(cut.trail.knownFromMs).toBe(NOW - MINUTE);
+    expect(cut.trail.sessionStartMs).toBe(NOW - 3 * HOUR);
+    const whole = read(m, 100, NOW);
+    expect(sumOf(whole.trail, 'written')).toBe(111);
+    // Too much was added to read in time: the older reading has a hole after it, so it goes.
+    appendFileSync(path, block + block + claudeAnswer(NOW - 1000, { id: 'last', out: 2 }));
+    const late = read(m, 100, NOW, whole.files, 0);
+    expect(late.anew).toEqual([true]);
+    expect(late.trail.knownFromMs).toBe(NOW - 1000);
+    expect(sumOf(late.trail, 'written')).toBe(2);
+  });
+});
+
+describe('knowing a file again without anything of what it says', () => {
+  const answers = (from: number, count: number, name: string) =>
+    Array.from({ length: count }, (_, i) =>
+      claudeAnswer(from + i * 1000, { id: `${name}${i}`, out: 1 }),
+    );
+  const setup = () => {
+    const m = machine();
+    const path = m.claude(100, answers(NOW - HOUR, 20, 'a'));
+    const first = read(m, 100, NOW);
+    expect([...first.files.values()][0]?.offset).toBeGreaterThan(0);
+    return { m, path, first };
+  };
+
+  test('an appended file goes on; a longer one in the same inode does not', () => {
+    const { m, path, first } = setup();
+    appendFileSync(path, answers(NOW - MINUTE, 3, 'b').join(''));
+    const grown = read(m, 100, NOW, first.files);
+    expect(grown.anew).toEqual([false]);
+    expect(sumOf(grown.trail, 'written')).toBe(23);
+
+    // Written in place, which is also what a reused inode number looks like.
+    const inode = statSync(path).ino;
+    writeFileSync(path, answers(NOW - 2 * HOUR, 40, 'c').join(''));
+    expect(statSync(path).ino).toBe(inode);
+    const other = read(m, 100, NOW, grown.files);
+    expect(other.anew).toEqual([true]);
+    expect(sumOf(other.trail, 'written')).toBe(40);
+
+    // The same place and time further on, another start.
+    writeFileSync(
+      path,
+      answers(NOW - 3 * HOUR, 1, 'c').join('') +
+        answers(NOW - 2 * HOUR, 40, 'c')
+          .slice(1)
+          .join(''),
+    );
+    expect(read(m, 100, NOW, other.files).anew).toEqual([true]);
+
+    // The same first line, another history behind it.
+    writeFileSync(
+      path,
+      answers(NOW - 2 * HOUR, 1, 'c').join('') + answers(NOW - HOUR, 50, 'd').join(''),
+    );
+    const rewritten = read(m, 100, NOW, other.files);
+    expect(rewritten.anew).toEqual([true]);
+    expect(sumOf(rewritten.trail, 'written')).toBe(51);
+  });
+
+  test('a file put in its place and a cut one are read anew', () => {
+    const { m, path, first } = setup();
+    writeFileSync(`${path}.new`, answers(NOW - HOUR, 25, 'a').join(''));
+    renameSync(`${path}.new`, path);
+    const replaced = read(m, 100, NOW, first.files);
+    expect(replaced.anew).toEqual([true]);
+    expect(sumOf(replaced.trail, 'written')).toBe(25);
+    writeFileSync(path, answers(NOW - HOUR, 24, 'a').join(''));
+    const cut = read(m, 100, NOW, replaced.files);
+    expect(cut.anew).toEqual([true]);
+    expect(sumOf(cut.trail, 'written')).toBe(24);
+  });
+
+  test('prints the same for records that differ only in what was said and done', () => {
+    const m = machine();
+    const record = (word: string, year: number) => {
+      const said = { timestamp: `${year}-01-01T00:00:00.000Z`, type: 'compacted', word };
+      const claude = [
+        line({ type: 'snapshot', snapshot: said }),
+        line({ message: { content: [said, word] }, type: 'user', timestamp: iso(NOW - HOUR) }),
+        ...Array.from({ length: 12 }, (_, i) =>
+          line({
+            message: {
+              content: [{ type: 'tool_use', id: `t${i}`, name: word, input: said }],
+              usage: { input_tokens: 1, output_tokens: 2, note: word },
+            },
+            requestId: `r${i}`,
+            type: 'assistant',
+            timestamp: iso(NOW - HOUR + i * 1000),
+          }),
+        ),
+      ];
+      const codex = [
+        codexMeta(NOW - HOUR),
+        line({ timestamp: iso(NOW - HOUR), type: 'response_item', payload: said }),
+        codexCount(NOW - MINUTE, 110, 100, 40, 10),
+      ];
+      return { claude, codex };
+    };
+    const one = record('alpha', 2026);
+    const two = record('omega', 2025);
+    m.claude(100, one.claude);
+    m.codex(200, 'own', one.codex);
+    const before = m.trail(['100', '200'], NOW);
+    m.claude(100, two.claude);
+    m.closeAll(200);
+    m.codex(200, 'own', two.codex);
+    expect(m.trail(['100', '200'], NOW)).toBe(before);
+    expect(before.split('\n').filter((row) => row.startsWith('F '))).toHaveLength(2);
+  });
+
+  test('the head of a line is ids, places, and times the file system or the record states', () => {
+    const { m, path, first } = setup();
+    const { dev, ino, size } = statSync(path);
+    const own = [...first.files.values()][0];
+    const head = first.stdout.split('\n')[1]?.split(' ').slice(0, 13);
+    const offset = own?.offset ?? 0;
+    expect(head?.map(String)).toEqual(
+      ['F', 100, dev, ino, NOW - HOUR + 12_000, offset, size, 0, 1, 7, NOW - HOUR, NOW - HOUR]
+        .map(String)
+        .concat('-'),
+    );
+    expectOnlyNumbers(first.stdout, m);
+  });
+});
+
+test('damaged lines cost their own numbers only', () => {
+  const m = machine();
+  const good = claudeAnswer(NOW - MINUTE, { id: 'good', out: 3 });
+  const usage = (numbers: string, at = iso(NOW - MINUTE)) =>
+    `{"type":"assistant","timestamp":"${at}","requestId":"r${numbers.length}${at}","message":{"usage":{${numbers}}}}\n`;
+  const path = m.claude(100, [
+    line({ type: 'user', timestamp: iso(NOW - HOUR) }),
+    usage('"output_tokens":1e999'),
+    usage('"output_tokens":NaN,"input_tokens":-5'),
+    usage(`"output_tokens":${'9'.repeat(400)}`),
+    usage('"output_tokens":7', '1999-01-01T00:00:00Z'),
+    usage('"output_tokens":7', '2005-01-01T00:00:00Z'),
+    usage('"output_tokens":7', '2400-01-01T00:00:00Z'),
+    `{"type":"assistant","timestamp":1e999,"message":{"usage":{"output_tokens":7}}}\n`,
+    `${'['.repeat(200_000)}"usage"\n`,
+    '\u0000\u0000"usage"\u0000\n\n\r\n',
+    good,
+  ]);
+  const { trail, stdout } = read(m, 100, NOW);
+  expect(sumOf(trail, 'written')).toBe(3);
+  expect(trail.knownFromMs).toBe(NOW - HOUR);
+  expect(stdout.length).toBeLessThan(1000);
+  // The live reader survives the same record.
+  const live = parseAgentUsageStdout(m.usage(100, NOW)).get(100);
+  expect(live?.recentAnswers.filter((a) => a.atMs <= NOW).map((a) => a.outputTokens)).toContain(3);
+  // Empty, without a time, and gone.
+  writeFileSync(path, '');
+  expect(m.trail(['100'], NOW)).toMatch(/^C \d+\nF 100 /);
+  rmSync(path);
+  expect(m.trail(['100'], NOW)).toBe(`C ${NOW}\nN 100\n`);
+});
+
+describe('the past of a Codex agent', () => {
+  test('dates a count sent again at its first, as the live reader does', () => {
+    const m = machine();
+    m.codex(200, 'own', [
+      codexMeta(NOW - HOUR),
+      codexCount(NOW - 20 * MINUTE, 110, 100, 40, 10),
+      codexCount(NOW - MINUTE, 110, 100, 40, 10),
+    ]);
+    const live = parseAgentUsageStdout(m.usage(200, NOW)).get(200);
+    expect(live?.recentAnswers).toEqual([]);
+    expect(live?.contextUsed).toBe(100);
+    const { trail } = read(m, 200, NOW);
+    expect(trail.buckets.filter((bucket) => (bucket.written ?? 0) > 0)).toMatchObject([
+      { fromMs: NOW - 20 * MINUTE, written: 10 },
+    ]);
+  });
+
+  test('counts what a forked helper repeats once, whenever it is seen', () => {
+    const m = machine();
+    const history = Array.from({ length: 20 }, (_, i) =>
+      codexCount(NOW - HOUR + i * 1000, 100 * (i + 1), 90 + i, 10, 5),
+    );
+    const own = m.codex(200, 'own', [codexMeta(NOW - HOUR), ...history]);
+    const alone = read(m, 200, NOW);
+    expect(sumOf(alone.trail, 'written')).toBe(100);
+    // The helper forks after the first run, with its parent's counts dated anew.
+    const helper = m.codex(200, 'helper', [
+      codexMeta(NOW, { subagent: 'x' }, 'parent'),
+      ...Array.from({ length: 20 }, (_, i) => codexCount(NOW, 100 * (i + 1), 90 + i, 10, 5)),
+    ]);
+    const forked = read(m, 200, NOW + 1000, alone.files);
+    expect(sumOf(forked.trail, 'written')).toBe(100);
+    // Its parent moves on, so a later run no longer reads what was repeated.
+    appendFileSync(
+      own,
+      Array.from({ length: 10 }, (_, i) =>
+        codexCount(NOW + 1000 + i, 5000 + i, 500 + i, 0, 1),
+      ).join(''),
+    );
+    appendFileSync(helper, codexCount(NOW + 2000, 9000, 700, 0, 7));
+    const later = read(m, 200, NOW + 3000, forked.files);
+    expect(later.anew).toEqual([false, false]);
+    expect(sumOf(later.trail, 'written')).toBe(100 + 10 + 7);
+  });
+
+  test('takes a reset written as two lines in two runs for one', () => {
+    const reset = (atMs: number) => ({ context: [], resets: [atMs], buckets: new Map() });
+    const file = {
+      id: '1:2',
+      markMs: null,
+      offset: 5,
+      size: 9,
+      helper: false,
+      anew: true,
+      flags: 1,
+      sessionStartMs: NOW - HOUR,
+      knownFromMs: NOW - HOUR,
+      contextLimit: null,
+      done: reset(NOW - MINUTE),
+      tail: reset(NOW - MINUTE + 5),
+    };
+    const trail = buildAgentTrail(mergeTrailFiles(new Map(), [file]), NOW);
+    expect(trail?.resets).toEqual([NOW - MINUTE]);
+  });
+
+  test('counts re-sent counts once, and helpers for their parent but not its context', () => {
+    const m = machine();
+    const start = NOW - 26 * HOUR;
+    const shared = codexCount(start + MINUTE, 110, 100, 40, 10);
+    m.codex(200, 'own', [
+      codexMeta(start),
+      shared,
+      codexCall(start + MINUTE, 'c1'),
+      line({ timestamp: iso(NOW - 2 * HOUR), type: 'compacted', payload: { message: SECRET } }),
+      line({
+        timestamp: iso(NOW - 2 * HOUR + 5),
+        type: 'event_msg',
+        payload: { type: 'context_compacted' },
+      }),
+      codexCount(NOW - HOUR, 170, 50, 30, 10),
+      codexCount(NOW - MINUTE, 170, 50, 30, 10),
+      '{"timestamp":"2026-12-31T11:59:59Z","type":"event_msg","payload":{"type":"token_count"',
+    ]);
+    m.codex(200, 'helper', [
+      codexMeta(NOW - HOUR, { subagent: 'x' }, 'parent'),
+      shared,
+      codexCall(start + MINUTE, 'c1'),
+      codexCount(NOW - 30 * MINUTE, 999, 900, 0, 99),
+      codexCall(NOW - 30 * MINUTE, 'c2'),
+    ]);
+    const { trail, stdout } = read(m, 200, NOW);
+    expectOnlyNumbers(stdout, m);
+    expect(sumOf(trail, 'written')).toBe(10 + 10 + 99);
+    expect(sumOf(trail, 'readNew')).toBe(60 + 20 + 900);
+    expect(sumOf(trail, 'readCached')).toBe(40 + 30);
+    expect(sumOf(trail, 'toolCalls')).toBe(2);
+    expect(trail.context.map((point) => point.used)).toEqual([100, 50]);
+    expect(trail.resets).toEqual([NOW - 2 * HOUR]);
+    expect(trail.contextLimit).toBe(200_000);
+    const hour = trail.buckets.find((bucket) => bucket.written === 10 && bucket.toolCalls === 0);
+    expect(hour?.fromMs).toBe(NOW - HOUR);
+  });
+
+  test('adds what grew between two runs', () => {
+    const m = machine();
+    const path = m.codex(200, 'own', [
+      codexMeta(NOW - HOUR),
+      codexCount(NOW - HOUR + 1, 110, 100, 40, 10),
+    ]);
+    const first = read(m, 200, NOW);
+    appendFileSync(path, codexCount(NOW, 220, 100, 80, 10));
+    const second = read(m, 200, NOW + 1000, first.files);
+    expect(sumOf(second.trail, 'written')).toBe(20);
+    expect(sumOf(second.trail, 'readCached')).toBe(120);
+    expect(second.trail.context).toHaveLength(2);
+  });
+});
+
+test('the last five minutes agree with the live readings, for both programs', () => {
+  const m = machine();
+  // On a five-minute boundary, so whole buckets cover exactly the live reader's window.
+  const at = (seconds: number) => NOW - seconds * 1000;
+  m.claude(100, [
+    claudeAnswer(at(900), { id: 'old', out: 1000 }),
+    claudeAnswer(at(250), { id: 'a', out: 7, input: 20, cached: 300 }),
+    claudeAnswer(at(249), { id: 'a', out: 9, input: 20, cached: 300 }),
+    claudeAnswer(at(60), { id: 's', out: 4, input: 2, cached: 8, sidechain: true }),
+  ]);
+  m.codex(200, 'own', [
+    codexMeta(at(1000)),
+    codexCount(at(900), 100, 90, 10, 10),
+    codexCount(at(200), 200, 80, 50, 20),
+    codexCount(at(150), 200, 80, 50, 20),
+  ]);
+  m.codex(200, 'helper', [codexMeta(at(120), { sub: 1 }, 'p'), codexCount(at(100), 50, 40, 5, 6)]);
+  for (const pid of [100, 200]) {
+    const live = parseAgentUsageStdout(m.usage(pid, NOW)).get(pid)?.recentAnswers ?? [];
+    const { trail } = read(m, pid, NOW);
+    const recent = trail.buckets.filter((bucket) => bucket.fromMs >= NOW - 5 * MINUTE);
+    expect(live.length).toBeGreaterThan(1);
+    const sums = (part: 'written' | 'readNew' | 'readCached') =>
+      recent.reduce((sum, bucket) => sum + (bucket[part] ?? 0), 0);
+    expect(sums('written')).toBe(live.reduce((s, a) => s + a.outputTokens, 0));
+    expect(sums('readNew')).toBe(live.reduce((s, a) => s + (a.newInputTokens ?? 0), 0));
+    expect(sums('readCached')).toBe(live.reduce((s, a) => s + (a.cachedInputTokens ?? 0), 0));
+  }
+});
+
+const agentTerminal = (address: string, foregroundPid: number): RawTerminal => ({
+  address,
+  state: 'live',
+  name: 'Synthetic Agent',
+  template: null,
+  title: 'Synthetic task',
+  parent: null,
+  cwd: '/work/synthetic',
+  foregroundCwd: '/work/synthetic',
+  status: 'working',
+  app: 'claude-code',
+  statusMessage: 'Running checks',
+  blockedKind: null,
+  statusMs: NOW,
+  createdMs: NOW - HOUR,
+  foregroundPid,
+  programName: 'claude',
+  spaceLabel: 'sp-1',
+  argv: ['claude'],
+  foregroundArgv: ['claude'],
+});
+
+function rig(terminals: RawTerminal[]) {
+  const m = machine();
+  const calls: { args: string[]; on: string | null | undefined }[] = [];
+  const state = {
+    enabled: true as boolean | null,
+    /** What `agent-usage.json` says, which another window may have written. */
+    saved: true,
+    visible: true,
+    now: NOW,
+    exec: (args: string[]): Promise<UsageExecResult> =>
+      Promise.resolve({ code: 0, stderr: '', stdout: m.trail(args, state.now) }),
+  };
+  const poller = new AgentTrailPoller({
+    enabled: () => state.enabled,
+    confirmEnabled: () => Promise.resolve(state.saved),
+    isChecking: () => false,
+    isVisible: () => state.visible,
+    isDemoMode: () => false,
+    localPlatform: () => 'linux',
+    hc: () => Promise.resolve({ code: 1, stdout: '', stderr: '' }),
+    exec: (_command, args = [], options) => {
+      const rest = args.slice(3);
+      calls.push({ args: rest, on: options?.on });
+      return state.exec(rest);
+    },
+    now: () => state.now,
+  });
+  let looks = 0;
+  const input = () => {
+    looks += 1;
+    return { terminals, agents: [], machines: [], spaces: [], panes: [] } as unknown as LiveInput;
+  };
+  const pending: Promise<void>[] = [];
+  let notified = 0;
+  const host: FactoryLoaderHost = {
+    spawn: (run) => {
+      pending.push(run(host));
+      return { cancel: () => {} };
+    },
+    notify: () => {
+      notified += 1;
+    },
+  };
+  const tick = () => poller.maybeRead(input, host);
+  const settle = async () => {
+    await Promise.all(pending.splice(0));
+  };
+  return { m, poller, state, calls, tick, settle, notified: () => notified, looks: () => looks };
+}
+
+describe('reading only what a view asks for', () => {
+  test('starts nothing while off, unasked, or hidden, and reads each agent every five minutes', async () => {
+    const r = rig([agentTerminal('t1', 100)]);
+    r.m.claude(100, [claudeAnswer(NOW - MINUTE, { id: 'a' })]);
+    r.state.enabled = false;
+    r.poller.want(['t1']);
+    r.tick();
+    expect(r.poller.trail('t1')).toEqual({ kind: 'off' });
+    r.state.enabled = true;
+    r.poller.want([]);
+    r.tick();
+    r.state.visible = false;
+    r.poller.want(['t1']);
+    r.tick();
+    expect(r.calls).toHaveLength(0);
+    expect(r.poller.trail('t1')).toEqual({ kind: 'waiting' });
+
+    r.state.visible = true;
+    r.tick();
+    r.tick();
+    await r.settle();
+    expect(r.calls).toHaveLength(1);
+    expect(r.notified()).toBe(1);
+    const ready = r.poller.trail('t1');
+    expect(ready).toMatchObject({ kind: 'ready', readAtMs: NOW });
+    expect(r.poller.trail('t1')).toBe(ready);
+    expect(JSON.stringify(ready)).not.toContain(SECRET);
+
+    r.state.now += AGENT_TRAIL_INTERVAL_MS - 1;
+    r.tick();
+    expect(r.calls).toHaveLength(1);
+    r.state.now += 1;
+    r.tick();
+    await r.settle();
+    expect(r.calls).toHaveLength(2);
+    expect(r.calls[1]?.args[0]).toMatch(/^100(?:,\d+:\d+:\d+:(?:\d+|-):\d+:\d+)$/);
+    r.poller.want([]);
+    r.state.now += AGENT_TRAIL_INTERVAL_MS;
+    r.tick();
+    expect(r.calls).toHaveLength(2);
+  });
+
+  test('runs one process per machine for at most eight agents, the rest next', async () => {
+    const addresses = Array.from({ length: 11 }, (_, i) => `t${i + 1}`);
+    const r = rig([
+      ...addresses.map((address, i) => agentTerminal(address, 300 + i)),
+      agentTerminal('far/t1', 900),
+    ]);
+    r.poller.want([...addresses, 'far/t1']);
+    r.tick();
+    r.tick();
+    await r.settle();
+    expect(r.calls.map((c) => [c.on, c.args.length])).toEqual([
+      [null, 8],
+      ['far', 1],
+    ]);
+    r.tick();
+    await r.settle();
+    expect(r.calls[2]?.args).toHaveLength(3);
+    // No record of theirs exists: not reported, never zero.
+    expect(r.poller.trail('t1')).toEqual({ kind: 'not-reported' });
+  });
+
+  test('drops a run that comes back after the switch went off or its agent left the view', async () => {
+    const r = rig([agentTerminal('t1', 100)]);
+    r.m.claude(100, [claudeAnswer(NOW - MINUTE, { id: 'a' })]);
+    const real = r.state.exec;
+    let release = () => {};
+    r.state.exec = (args) =>
+      new Promise((resolve) => {
+        release = () => resolve(real(args));
+      });
+    r.poller.want(['t1']);
+    r.tick();
+    // The process starts after the terminal's details are resolved.
+    while (r.calls.length === 0) await Promise.resolve();
+    r.state.enabled = false;
+    r.poller.reset();
+    // Switched on again while that process still runs: no second one beside it.
+    r.state.enabled = true;
+    r.tick();
+    expect(r.calls).toHaveLength(1);
+    r.state.enabled = false;
+    release();
+    await r.settle();
+    r.state.enabled = true;
+    expect(r.poller.trail('t1')).toEqual({ kind: 'waiting' });
+
+    r.tick();
+    while (r.calls.length === 1) await Promise.resolve();
+    r.poller.want([]);
+    release();
+    await r.settle();
+    expect(r.poller.trail('t1')).toEqual({ kind: 'waiting' });
+    expect(r.notified()).toBe(0);
+  });
+
+  test('asks the saved switch before each start, since another window may have turned it off', async () => {
+    const r = rig([agentTerminal('t1', 100)]);
+    r.m.claude(100, [claudeAnswer(NOW - MINUTE, { id: 'a' })]);
+    r.state.saved = false;
+    r.poller.want(['t1']);
+    r.tick();
+    await r.settle();
+    r.tick();
+    await r.settle();
+    expect(r.calls).toHaveLength(0);
+    // Once known here, switching on again starts at once.
+    r.state.enabled = false;
+    r.tick();
+    r.state.enabled = r.state.saved = true;
+    r.tick();
+    await r.settle();
+    expect(r.calls).toHaveLength(1);
+  });
+
+  test('starts nothing when the window was hidden while the start was prepared', async () => {
+    const r = rig([agentTerminal('t1', 100)]);
+    r.m.claude(100, [claudeAnswer(NOW - MINUTE, { id: 'a' })]);
+    r.poller.want(['t1']);
+    r.tick();
+    r.state.visible = false;
+    await r.settle();
+    expect(r.calls).toHaveLength(0);
+    r.state.visible = true;
+    r.tick();
+    await r.settle();
+    expect(r.calls).toHaveLength(1);
+  });
+
+  test('waits its turn after a script error, and tells a run out of time from a missing shell', async () => {
+    const r = rig([agentTerminal('t1', 100), agentTerminal('far/t2', 200)]);
+    r.poller.want(['t1']);
+    r.state.exec = () => Promise.resolve({ code: 1, stdout: '', stderr: SECRET });
+    for (let i = 0; i < 20; i += 1) {
+      r.tick();
+      await r.settle();
+      r.state.now += 1000;
+    }
+    expect(r.calls).toHaveLength(1);
+    expect(r.poller.trail('t1')).toEqual({ kind: 'failed', last: null });
+
+    r.poller.want(['far/t2']);
+    r.state.exec = () => {
+      r.state.now += 20_000;
+      return Promise.reject(new Error('timed out'));
+    };
+    r.tick();
+    await r.settle();
+    expect(r.calls[1]?.on).toBe('far');
+    expect(r.poller.trail('far/t2')).toEqual({ kind: 'failed', last: null });
+    r.state.exec = () => Promise.reject(new Error('sh: not found'));
+    r.state.now += AGENT_TRAIL_INTERVAL_MS;
+    r.tick();
+    await r.settle();
+    expect(r.poller.trail('far/t2')).toEqual({ kind: 'not-reported' });
+  });
+
+  test('names a process once, and does not look at every tick for an agent that is gone', async () => {
+    const r = rig([agentTerminal('t1', 100), agentTerminal('t2', 100)]);
+    r.m.claude(
+      100,
+      Array.from({ length: 20 }, (_, i) => claudeAnswer(NOW - HOUR + i, { id: `r${i}`, out: 1 })),
+    );
+    r.poller.want(['t1']);
+    r.tick();
+    await r.settle();
+    r.poller.want(['t1', 't2']);
+    r.state.now += AGENT_TRAIL_INTERVAL_MS;
+    r.tick();
+    await r.settle();
+    expect(r.calls[1]?.args).toEqual(['100']);
+    for (const address of ['t1', 't2']) {
+      const state = r.poller.trail(address);
+      expect(state.kind === 'ready' ? sumOf(state.trail, 'written') : null).toBe(20);
+    }
+
+    r.poller.want(['gone']);
+    const looks = r.looks();
+    for (let i = 0; i < 10; i += 1) {
+      r.tick();
+      r.state.now += 100;
+    }
+    expect(r.looks()).toBe(looks + 1);
+  });
+
+  test('keeps the last trail when a later run fails', async () => {
+    const r = rig([agentTerminal('t1', 100)]);
+    r.m.claude(100, [claudeAnswer(NOW - MINUTE, { id: 'a' })]);
+    r.poller.want(['t1']);
+    r.tick();
+    await r.settle();
+    const ready = r.poller.trail('t1');
+    r.state.exec = () => Promise.reject(new Error('unreachable'));
+    r.state.now += AGENT_TRAIL_INTERVAL_MS;
+    r.tick();
+    await r.settle();
+    expect(r.poller.trail('t1')).toEqual({
+      kind: 'failed',
+      last: ready.kind === 'ready' ? ready.trail : null,
+    });
+  });
+});
