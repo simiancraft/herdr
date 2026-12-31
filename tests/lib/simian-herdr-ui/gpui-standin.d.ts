@@ -9,6 +9,15 @@
 declare module 'gpui-kit' {
   export type MouseButton = 'left' | 'right' | 'middle' | 'back' | 'forward';
   export type PathCoordinate = number | `${number}%`;
+  export type Anchor =
+    | 'top_left'
+    | 'top_right'
+    | 'bottom_left'
+    | 'bottom_right'
+    | 'top_center'
+    | 'bottom_center'
+    | 'left_center'
+    | 'right_center';
 
   export interface Point {
     readonly x: number;
@@ -203,6 +212,11 @@ declare module 'gpui-kit' {
     on_key_up(fn: (event: KeyEvent, cx: Context) => void): this;
     on_mouse_down(button: MouseButton, fn: (event: MouseButtonEvent, cx: Context) => void): this;
     on_mouse_up(button: MouseButton, fn: (event: MouseButtonEvent, cx: Context) => void): this;
+    on_mouse_down_out(fn: (event: MouseButtonEvent, cx: Context) => void): this;
+    on_item_secondary_click(fn: (key: string, event: MouseButtonEvent, cx: Context) => void): this;
+    anchor(value: Anchor): this;
+    content(element: NativeElement): this;
+    keep_mounted(value?: boolean): this;
     on_mouse_move(fn: (event: MouseMoveEvent, cx: Context) => void): this;
     on_hover(fn: (hovered: boolean, cx: Context) => void): this;
     on_scroll_wheel(fn: (event: ScrollWheelEvent, cx: Context) => void): this;
@@ -328,6 +342,10 @@ declare module 'gpui-base' {
 
   export const Textarea: {
     readonly new: (state: TextareaState) => NativeElement;
+  };
+
+  export const Popup: {
+    readonly new: (id: string | number, trigger: NativeElement) => NativeElement;
   };
 }
 

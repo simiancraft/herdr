@@ -32,6 +32,7 @@ import { buildNeutralMeterSkin } from './neutral-meter.ts';
 import { buildNeutralNumberInputSkin } from './neutral-number-input.ts';
 import { buildNeutralPaginationSkin } from './neutral-pagination.ts';
 import { buildNeutralPanelSkin } from './neutral-panel.ts';
+import { buildNeutralPasswordInputSkin } from './neutral-password-input.ts';
 import { buildNeutralProgressSkin } from './neutral-progress.ts';
 import { buildNeutralRadioSkin } from './neutral-radio.ts';
 import { buildNeutralRatingSkin } from './neutral-rating.ts';
@@ -50,6 +51,7 @@ import { buildNeutralTextareaSkin } from './neutral-textarea.ts';
 import { buildNeutralTimeInputSkin } from './neutral-time-input.ts';
 import { buildNeutralTimelineSkin } from './neutral-timeline.ts';
 import { buildNeutralToggleSkin } from './neutral-toggle.ts';
+import { buildNeutralTokenInputSkin } from './neutral-token-input.ts';
 import { buildNeutralToolbarSkin } from './neutral-toolbar.ts';
 import { buildNeutralTooltipSkin } from './neutral-tooltip.ts';
 import type { KitTokens } from './tokens.ts';
@@ -101,6 +103,8 @@ export const NEUTRAL_SKIN: KitSkin = defineSkin({
     'date-input': buildNeutralDateInputSkin,
     'time-input': buildNeutralTimeInputSkin,
     'file-input': buildNeutralFileInputSkin,
+    'token-input': buildNeutralTokenInputSkin,
+    'password-input': buildNeutralPasswordInputSkin,
   },
   fallback: buildNeutralFallbackSkin,
 });
