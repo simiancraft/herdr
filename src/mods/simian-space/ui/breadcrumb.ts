@@ -6,6 +6,7 @@
 import { h_flex } from 'gpui-base';
 import type { Color, Context, NativeElement } from 'gpui-kit';
 import { div } from 'gpui-kit';
+import { onPressClick } from '../../../lib/simian-herdr-ui/adapter/click-gesture.ts';
 import { applyKeyboardFocusMark } from './focus.ts';
 import type { UiTokens } from './tokens.ts';
 import { OPACITY, SPACE, TEXT_SIZE } from './tokens.ts';
@@ -157,12 +158,8 @@ function renderCrumbItem(t: UiTokens, item: BreadcrumbItem, index: number): Nati
 
   if (spec.interactive) {
     const onClick = item.onClick;
-    el.cursor_pointer()
-      .hover((s) => s.text_color(t.text))
-      .on_click((_e, cx) => {
-        cx.stop_propagation();
-        onClick?.(cx);
-      });
+    el.cursor_pointer().hover((s) => s.text_color(t.text));
+    onPressClick(el, item.id ?? `breadcrumb:${item.label}`, (_e, cx) => onClick?.(cx));
   }
 
   el.child(item.label);

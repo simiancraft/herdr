@@ -1,5 +1,6 @@
 import type { Context, NativeElement } from 'gpui-kit';
 import { div } from 'gpui-kit';
+import { onPressClick } from '../../../lib/simian-herdr-ui/adapter/click-gesture.ts';
 import { formatCardRefLabel } from '../model/family.ts';
 import { formatCardFlagTag, formatCardNumber, formatCardRowTooltip } from '../model/format/card.ts';
 import { factoryCardTone, ISSUE_KIND_PRESENTATION } from '../model/presentation.ts';
@@ -99,27 +100,26 @@ function renderInlineGlyph(
   const baseTip = formatCardRowTooltip(issue, presentation.refLabel);
   const tip = `${baseTip}${presentation.flagTag !== null ? ` (${presentation.flagTag})` : ''}`;
 
-  const glyph = div()
-    .id(`fg-${issue.id}`)
-    .w(issue.isParent ? CONTROL.buttonSmH : CONTROL.glyphSlotW)
-    .h(CONTROL.glyphSlotH)
-    .flex()
-    .items_center()
-    .justify_center()
-    .text_size(TEXT_SIZE.compact)
-    .text_color(toneColor(t, presentation.cardTone))
-    .cursor_pointer()
-    .tooltip(tip)
-    .when(options.highlighted, (el) => el.bg(t.familyFill))
-    .when(options.selected && !options.highlighted, (el) => el.bg(t.cyanFill))
-    .when(options.selected, (el) => el.border(RULE.hairline).border_color(t.cyan))
-    .when(options.dimmed, (el) => el.opacity(OPACITY.dimmed))
-    .hover((s) => s.bg(t.hoverBg))
-    .on_click((_e, cx) => {
-      cx.stop_propagation();
-      options.onClick(cx);
-    })
-    .child(presentation.glyph);
+  const glyph = onPressClick(
+    div()
+      .id(`fg-${issue.id}`)
+      .w(issue.isParent ? CONTROL.buttonSmH : CONTROL.glyphSlotW)
+      .h(CONTROL.glyphSlotH)
+      .flex()
+      .items_center()
+      .justify_center()
+      .text_size(TEXT_SIZE.compact)
+      .text_color(toneColor(t, presentation.cardTone))
+      .cursor_pointer()
+      .tooltip(tip)
+      .when(options.highlighted, (el) => el.bg(t.familyFill))
+      .when(options.selected && !options.highlighted, (el) => el.bg(t.cyanFill))
+      .when(options.selected, (el) => el.border(RULE.hairline).border_color(t.cyan))
+      .when(options.dimmed, (el) => el.opacity(OPACITY.dimmed))
+      .hover((s) => s.bg(t.hoverBg)),
+    `fg-${issue.id}`,
+    (_e, cx) => options.onClick(cx),
+  ).child(presentation.glyph);
 
   if (issue.isParent) {
     glyph.gap(SPACE.s1).child(div().text_size(TEXT_SIZE.micro).text_color(t.link).child('⑂'));

@@ -10,6 +10,7 @@
 import { h_flex, v_flex } from 'gpui-base';
 import type { Color, Context, NativeElement } from 'gpui-kit';
 import { div, svg } from 'gpui-kit';
+import { onPressClick } from '../../../lib/simian-herdr-ui/adapter/click-gesture.ts';
 import { applyKeyboardFocusMark } from './focus.ts';
 import type { UiTokens } from './tokens.ts';
 import { CONTROL, ICON_SIZE, OPACITY, RULE, SPACE, TEXT_SIZE } from './tokens.ts';
@@ -107,15 +108,15 @@ export function badge(t: UiTokens, options: BadgeOptions): NativeElement {
     if (dimmed) el = el.opacity(OPACITY.dimmedChip);
     if (options.onClick !== undefined) {
       const handleClick = options.onClick;
-      el = el
-        .cursor_pointer()
-        .hover((s) =>
-          selected ? s.border_color(t.cyan).bg(t.cyanFill) : s.border_color(t.cyan).bg(t.hoverBg),
-        )
-        .on_click((_e, cx) => {
-          cx.stop_propagation();
-          handleClick(cx);
-        });
+      el = onPressClick(
+        el
+          .cursor_pointer()
+          .hover((s) =>
+            selected ? s.border_color(t.cyan).bg(t.cyanFill) : s.border_color(t.cyan).bg(t.hoverBg),
+          ),
+        options.id ?? `badge:${options.label ?? options.tooltip ?? ''}`,
+        (_e, cx) => handleClick(cx),
+      );
     }
   }
 
@@ -300,10 +301,11 @@ function renderChipBadge(
     if (handleClick !== undefined) el = el.hover((s) => s.border_color(t.cyan).bg(t.hoverBg));
     if (tip !== null) el = el.tooltip(tip);
     if (handleClick !== undefined) {
-      el = el.on_click((_e, cx) => {
-        cx.stop_propagation();
-        handleClick(cx);
-      });
+      el = onPressClick(
+        el,
+        options.id ?? `badge-chip:${options.label ?? options.tooltip ?? ''}`,
+        (_e, cx) => handleClick(cx),
+      );
     }
   }
 

@@ -1,5 +1,6 @@
 import { h_flex, v_flex } from 'gpui-base';
 import { type Color, type Context, div, image, type NativeElement, svg } from 'gpui-kit';
+import { onPressClick } from '../../../../../lib/simian-herdr-ui/adapter/click-gesture.ts';
 import { carouselPrimitive } from '../../../../../lib/simian-herdr-ui/components/carousel/carousel.ts';
 import { simianSpaceTokens } from '../../../../../lib/simian-herdr-ui/skins/tokens.ts';
 import { moonBody } from '../../../bodies/moon.ts';
@@ -373,10 +374,12 @@ function renderTile(p: StripProps, planet: Body, active: boolean, visible = true
     .border(RULE.hairline)
     .border_color(active ? t.cyan : t.hairline)
     .when(visible, (el) =>
-      el
-        .cursor_pointer()
-        .hover((s) => s.bg(t.hoverBg))
-        .on_click((_ev, cx) => p.navigate(planet.id, true, cx)),
+      onPressClick(
+        el.cursor_pointer().hover((s) => s.bg(t.hoverBg)),
+        `agent-tile-${planet.id}`,
+        (_ev, cx) => p.navigate(planet.id, true, cx),
+        { stopPropagation: false },
+      ),
     )
     .child(
       v_flex()

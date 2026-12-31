@@ -43,6 +43,7 @@ import {
 import { NEUTRAL_SKIN } from '../skins/neutral.ts';
 import { type KitTokens, resolveKitTokens } from '../skins/tokens.ts';
 import { applySkinStyle, renderSkinGlyph, renderSkinPendingIndicator } from './apply-skin.ts';
+import { clearClickGesture, onPressClick } from './click-gesture.ts';
 import { formatPartAddress, type KitHost } from './host.ts';
 import { attachPartMeta, isPartMetaTrackingEnabled } from './meta.ts';
 import {
@@ -760,31 +761,55 @@ function wirePartEvents(
   const needsKeyHandler = part.onKeyDown !== undefined || canKeyboardActivate;
 
   if (part.hasPress) {
-    el.on_click((clickEv: ClickEvent, cx: Context) => {
-      if (consumeSuppressedKeyboardClick(partAddress)) {
-        cx.stop_propagation();
-        return;
-      }
-      cx.stop_propagation();
-      if (part.focusMode !== undefined) {
-        markHostFocusActivity(host);
-        host?.focusPart(partAddress, cx);
-        part.onFocus?.();
-      }
-      host?.recordInteraction(partAddress, 'pointer');
-      const revBefore = instance.store.version();
-      part.press({
-        source: 'pointer',
-        clickCount: clickEv.click_count,
-        modifiers: toKitModifiers(clickEv.modifiers),
-        stopPropagation: () => cx.stop_propagation(),
-      });
-      notifyIfChangedOrPending(instance, revBefore, cx, notifyOnActivation, host);
-    });
+    const ptrDownFn = part.onPointerDown;
+    const ptrUpFn = part.onPointerUp;
+    onPressClick(
+      el,
+      partAddress,
+      (clickEv: ClickEvent, cx: Context) => {
+        if (part.focusMode !== undefined) {
+          markHostFocusActivity(host);
+          host?.focusPart(partAddress, cx);
+          part.onFocus?.();
+        }
+        host?.recordInteraction(partAddress, 'pointer');
+        const revBefore = instance.store.version();
+        part.press({
+          source: 'pointer',
+          clickCount: clickEv.click_count,
+          modifiers: toKitModifiers(clickEv.modifiers),
+          stopPropagation: () => cx.stop_propagation(),
+        });
+        notifyIfChangedOrPending(instance, revBefore, cx, notifyOnActivation, host);
+      },
+      {
+        suppressNativeClick: () => consumeSuppressedKeyboardClick(partAddress),
+        onMouseDown:
+          ptrDownFn !== undefined || canKeyboardActivate
+            ? (ev: MouseButtonEvent, cx: Context) => {
+                if (canKeyboardActivate) clearSuppressedKeyboardClicks(partAddress);
+                if (ptrDownFn !== undefined) {
+                  const revBefore = instance.store.version();
+                  ptrDownFn(toKitPointerButtonEvent(ev, cx));
+                  notifyIfChangedOrPending(instance, revBefore, cx, false, host);
+                }
+              }
+            : undefined,
+        onMouseUp:
+          ptrUpFn !== undefined && !windowDrag
+            ? (ev: MouseButtonEvent, cx: Context) => {
+                const revBefore = instance.store.version();
+                ptrUpFn(toKitPointerButtonEvent(ev, cx));
+                notifyIfChangedOrPending(instance, revBefore, cx, false, host);
+              }
+            : undefined,
+      },
+    );
   }
 
   if (needsKeyHandler) {
     el.on_key_down((keyEv: KeyEvent, cx: Context) => {
+      clearClickGesture();
       if (canKeyboardActivate) {
         const alreadyHeld = armKeyboardActivationGuard(partAddress, keyEv);
         if (alreadyHeld === true) {
@@ -850,7 +875,7 @@ function wirePartEvents(
     });
   }
 
-  if (part.onPointerDown !== undefined || canKeyboardActivate) {
+  if (!part.hasPress && (part.onPointerDown !== undefined || canKeyboardActivate)) {
     const ptrDownFn = part.onPointerDown;
     el.on_mouse_down('left', (ev: MouseButtonEvent, cx: Context) => {
       clearSuppressedKeyboardClicks(partAddress);
@@ -862,9 +887,10 @@ function wirePartEvents(
     });
   }
 
-  if (part.onPointerUp !== undefined) {
+  if (part.onPointerUp !== undefined && (!part.hasPress || windowDrag)) {
     const ptrUpFn = part.onPointerUp;
     const up = (ev: MouseButtonEvent, cx: Context) => {
+      if (windowDrag) clearClickGesture();
       const revBefore = instance.store.version();
       ptrUpFn(toKitPointerButtonEvent(ev, cx));
       notifyIfChangedOrPending(instance, revBefore, cx, false, host);

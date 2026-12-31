@@ -14,6 +14,7 @@
 import { h_flex } from 'gpui-base';
 import type { Color, Context, NativeElement } from 'gpui-kit';
 import { div, svg } from 'gpui-kit';
+import { onPressClick } from '../../../lib/simian-herdr-ui/adapter/click-gesture.ts';
 import { applyKeyboardFocusMark } from './focus.ts';
 import type { UiTokens } from './tokens.ts';
 import { CONTROL, ICON_SIZE, OPACITY, RULE, SPACE, TEXT_SIZE } from './tokens.ts';
@@ -313,11 +314,7 @@ function attachInteraction(
     const onClick = o.onClick;
     if (pointer) el.cursor_pointer();
     el.hover(hover);
-    if (stopMouseDown) el.on_mouse_down('left', (_e, cx) => cx.stop_propagation());
-    el.on_click((_e, cx) => {
-      cx.stop_propagation();
-      onClick(cx);
-    });
+    onPressClick(el, o.id, (_e, cx) => onClick(cx), { stopMouseDown });
   } else if (o.disabled === true && disabledOpacity !== null) {
     el.opacity(disabledOpacity);
   }

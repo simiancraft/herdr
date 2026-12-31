@@ -1,5 +1,6 @@
 import type { AsyncContext, Context, MouseButtonEvent, NativeElement, Task } from 'gpui-kit';
 import { View } from 'gpui-kit';
+import { clearClickGesture } from '../../lib/simian-herdr-ui/adapter/click-gesture.ts';
 import { createSurfaceHandlers } from './handlers.ts';
 import { formatCommandErrorNotice, openExternalUrl } from './io/commands.ts';
 import { isChecking, isWindowVisible, readHerdrInput } from './io/herdr.ts';
@@ -636,6 +637,7 @@ export default class SimianSpace extends View {
       })
       .on_mouse_down('left', (e, cx) => this.onRootMouseDown(e, cx))
       .on_key_down((e, cx) => {
+        clearClickGesture();
         if (preview.isOpen()) {
           if (e.keystroke === ESCAPE_KEY) preview.handleEscape(cx);
           else cx.stop_propagation();

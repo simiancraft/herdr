@@ -1,4 +1,5 @@
 import { div, type NativeElement, PathBuilder } from 'gpui-kit';
+import { onPressClick } from '../../../../lib/simian-herdr-ui/adapter/click-gesture.ts';
 import type { SpatialProps } from '../../bodies/spatial.ts';
 import { recentRoutes } from '../../model/traffic.ts';
 import { SPACE, TEXT_SIZE } from '../../ui/tokens.ts';
@@ -47,21 +48,23 @@ export function traffic(p: SpatialProps, marks: ReadonlyMap<string, Mark>): Nati
       if (x < 0 || y < 0 || x > p.canvasWidth || y > p.canvasHeight) continue;
       p.visibleMessage?.(msg.id);
       layer.child(
-        div()
-          .absolute()
-          .id(`traffic-${msg.id}`)
-          .left(x - 12)
-          .top(y - 12)
-          .size(24)
-          .cursor_pointer()
-          .flex()
-          .items_center()
-          .justify_center()
-          .on_hover((over) => p.freeze(msg.id, over))
-          .on_click((_ev, cx) => {
-            cx.stop_propagation();
+        onPressClick(
+          div()
+            .absolute()
+            .id(`traffic-${msg.id}`)
+            .left(x - 12)
+            .top(y - 12)
+            .size(24)
+            .cursor_pointer()
+            .flex()
+            .items_center()
+            .justify_center()
+            .on_hover((over) => p.freeze(msg.id, over)),
+          `traffic-${msg.id}`,
+          (_ev, cx) => {
             if (!p.camera.dragged) p.select({ kind: 'exchange', exchangeId: msg.id }, cx);
-          })
+          },
+        )
           .tooltip(
             [`${msg.fromLabel} → ${msg.toLabel}`, msg.summary, msg.body].filter(Boolean).join('\n'),
           )

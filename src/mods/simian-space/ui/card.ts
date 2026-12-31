@@ -1,6 +1,7 @@
 import { h_flex, v_flex } from 'gpui-base';
 import type { ClickEvent, Color, Context, NativeElement, Role } from 'gpui-kit';
 import { div } from 'gpui-kit';
+import { onPressClick } from '../../../lib/simian-herdr-ui/adapter/click-gesture.ts';
 import { applyKeyboardFocusMark } from './focus.ts';
 import type { UiTokens } from './tokens.ts';
 import { OPACITY, RULE, SPACE } from './tokens.ts';
@@ -325,12 +326,11 @@ function applyOpacity(el: NativeElement, c: CardCtx): NativeElement {
 function bindHoverClick(el: NativeElement, c: CardCtx, applyHover: CardApplier): NativeElement {
   const onClick = c.onClick;
   if (onClick === null) return el;
-  return el
-    .hover((s) => applyHover(s, c))
-    .on_click((e, cx) => {
-      cx.stop_propagation();
-      onClick(cx, e);
-    });
+  return onPressClick(
+    el.hover((s) => applyHover(s, c)),
+    c.options.id ?? `card:${c.options.surface ?? 'default'}:${c.layout}`,
+    (e, cx) => onClick(cx, e),
+  );
 }
 
 function interactFirst(applyHover: CardApplier): CardApplier {

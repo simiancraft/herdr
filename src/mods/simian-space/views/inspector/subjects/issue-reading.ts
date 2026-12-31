@@ -1,5 +1,6 @@
 import { TextView, v_flex } from 'gpui-base';
 import { div } from 'gpui-kit';
+import { onPressClick } from '../../../../../lib/simian-herdr-ui/adapter/click-gesture.ts';
 import { type IssueReading, issueMarkdown } from '../../../model/factory/issue.ts';
 import { button } from '../../../ui/button.ts';
 import { sectionEyebrow } from '../../../ui/section.ts';
@@ -52,21 +53,18 @@ export function renderIssueReading(props: InspectorProps, reading: IssueReading)
       );
     let i = 0;
     for (const [url, label] of links) {
+      const linkId = `issue-link-${key}-${i++}`;
       const link = div()
-        .id(`issue-link-${key}-${i++}`)
+        .id(linkId)
         .w_full()
         .whitespace_normal()
         .text_color(t.link)
         .text_size(TEXT_SIZE.lead)
         .tooltip(url);
       if (props.externalUrlActionFor(url).available)
-        link
-          .cursor_pointer()
-          .on_click((_, cx) => {
-            cx.stop_propagation();
-            props.handlers.onOpenExternalUrl(url, cx);
-          })
-          .child(`↗ ${label}`);
+        onPressClick(link.cursor_pointer(), linkId, (_, cx) =>
+          props.handlers.onOpenExternalUrl(url, cx),
+        ).child(`↗ ${label}`);
       else link.child(url);
       block.child(link);
     }

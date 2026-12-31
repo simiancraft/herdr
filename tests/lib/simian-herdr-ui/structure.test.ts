@@ -231,4 +231,45 @@ describe('simian-herdr-ui architecture and catalogue invariants', () => {
     expect(emDashes).toEqual([]);
     expect(orderViolations).toEqual([]);
   });
+
+  test('no bare .on_click( calls outside adapter/click-gesture.ts and documented stop-propagation surfaces', () => {
+    const allowlist: Readonly<
+      Record<string, { readonly maxCount: number; readonly reason: string }>
+    > = {
+      'adapter/click-gesture.ts': {
+        maxCount: 1,
+        reason: 'Shared click-gesture helper owns the sole interactive .on_click binding.',
+      },
+      'components/dialog/dialog.ts': {
+        maxCount: 1,
+        reason: 'Dialog panel only stops click propagation to the dismissive backdrop.',
+      },
+    };
+    const offenders: string[] = [];
+    const seen = new Set<string>();
+
+    for (const file of kitFiles) {
+      const rel = relative(KIT_ROOT, file).replace(/\\/g, '/');
+      const lines = readFileSync(file, 'utf8').split('\n');
+      let count = 0;
+      for (let i = 0; i < lines.length; i += 1) {
+        const line = lines[i] ?? '';
+        if (/^\s*\/\//.test(line)) continue;
+        if (!/\.on_click\s*\(/.test(line)) continue;
+        count += 1;
+        seen.add(rel);
+        const allowed = allowlist[rel];
+        if (allowed === undefined || count > allowed.maxCount) {
+          offenders.push(`${rel}:${i + 1}`);
+        }
+      }
+    }
+
+    const stale = Object.entries(allowlist)
+      .filter(([rel, entry]) => entry.reason.trim().length === 0 || !seen.has(rel))
+      .map(([rel]) => rel);
+
+    expect(offenders).toEqual([]);
+    expect(stale).toEqual([]);
+  });
 });

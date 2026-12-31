@@ -1,5 +1,6 @@
 import type { Color, Context, NativeElement } from 'gpui-kit';
 import { div, image } from 'gpui-kit';
+import { onPressClick } from '../../../lib/simian-herdr-ui/adapter/click-gesture.ts';
 import { applyKeyboardFocusMark } from '../ui/focus.ts';
 import { CONTROL, OPACITY, RADIUS, RULE, SPACE, TEXT_SIZE, type UiTokens } from '../ui/tokens.ts';
 import { type OrbitalRingProps, orbitalRing } from './orbital.ts';
@@ -94,13 +95,10 @@ export function planetBody(t: UiTokens, props: PlanetBodyProps): NativeElement {
     frame.opacity(OPACITY.disabledIcon);
   }
   if (interactive) {
-    frame
-      .cursor_pointer()
-      .hover((s) => s.bg(t.scrimHover))
-      .on_click((_e, cx) => {
-        cx.stop_propagation();
-        onClick(cx);
-      });
+    frame.cursor_pointer().hover((s) => s.bg(t.scrimHover));
+    onPressClick(frame, props.id ?? `planet:${props.tooltip ?? props.diameter}`, (_e, cx) =>
+      onClick(cx),
+    );
   }
   if (props.tooltip !== undefined && props.tooltip.length > 0) {
     frame.tooltip(props.tooltip);

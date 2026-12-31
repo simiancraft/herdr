@@ -1,5 +1,6 @@
 import { h_flex, v_flex } from 'gpui-base';
 import { type Context, div, image, type NativeElement } from 'gpui-kit';
+import { onPressClick } from '../../../../lib/simian-herdr-ui/adapter/click-gesture.ts';
 import type { SpatialProps } from '../../bodies/spatial.ts';
 import { contextMeter } from '../../marks/context-meter.ts';
 import { ART, ICONS } from '../../model/assets.ts';
@@ -47,11 +48,10 @@ export function tile(
     .cursor_pointer()
     .hover((el) => el.bg(t.scrimCardHover).border_color(t.cyanMuted))
     .accessibility_label(`${action} ${name}`)
-    .tooltip(`${action} ${name}`)
-    .on_click((e, cx) => {
-      cx.stop_propagation();
-      if (!camera.dragged && e.click_count <= 1) activate(cx);
-    });
+    .tooltip(`${action} ${name}`);
+  onPressClick(root, node.key, (e, cx) => {
+    if (!camera.dragged && e.click_count <= 1) activate(cx);
+  });
   if (node.kind === 'body') return root.child(planet(p, node.value, zoom, name));
   const machine = node.kind === 'machine';
   const source = machine
@@ -253,25 +253,26 @@ function family(p: SpatialProps, parent: Body, selected: Body, z: number) {
     const info = STATUS_PRESENTATION[moon.status];
     const label = `${moon.label} · ${info.label}`;
     frame.child(
-      h_flex()
-        .absolute()
-        .right(SPACE.s0)
-        .top((slot - count * side) / 2 + i * side)
-        .size(side)
-        .justify_center()
-        .items_center()
-        .id(`tree-moon-${moon.id}`)
-        .accessibility_label(label)
-        .tooltip(label)
-        .border(RULE.hairline)
-        .border_color(selected === moon ? p.t.cyan : p.t.hairline)
-        .cursor_pointer()
-        .hover((el) => el.bg(p.t.hoverBg).border_color(p.t.cyanMuted))
-        .on_click((_, cx) => {
-          cx.stop_propagation();
+      onPressClick(
+        h_flex()
+          .absolute()
+          .right(SPACE.s0)
+          .top((slot - count * side) / 2 + i * side)
+          .size(side)
+          .justify_center()
+          .items_center()
+          .id(`tree-moon-${moon.id}`)
+          .accessibility_label(label)
+          .tooltip(label)
+          .border(RULE.hairline)
+          .border_color(selected === moon ? p.t.cyan : p.t.hairline)
+          .cursor_pointer()
+          .hover((el) => el.bg(p.t.hoverBg).border_color(p.t.cyanMuted)),
+        `tree-moon-${moon.id}`,
+        (_, cx) => {
           if (!p.camera.dragged) p.select({ kind: 'body', bodyId: moon.id }, cx);
-        })
-        .child(p.planet(moon, Math.round(17 * modelScale(moon) * z))),
+        },
+      ).child(p.planet(moon, Math.round(17 * modelScale(moon) * z))),
     );
   }
   return frame;

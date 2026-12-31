@@ -6,6 +6,7 @@
 import { h_flex, v_flex } from 'gpui-base';
 import type { Color, Context, NativeElement } from 'gpui-kit';
 import { div, svg } from 'gpui-kit';
+import { onPressClick } from '../../../lib/simian-herdr-ui/adapter/click-gesture.ts';
 import { applyKeyboardFocusMark } from './focus.ts';
 import type { UiTokens } from './tokens.ts';
 import { CONTROL, ICON_SIZE, OPACITY, RULE, SPACE, TEXT_SIZE } from './tokens.ts';
@@ -218,12 +219,8 @@ function renderStackedTab(t: UiTokens, item: TabItem): NativeElement {
   }
 
   if (!disabled) {
-    el.hover((s) => (item.selected ? s.bg(toneSpec.selectedBg(t)) : s.bg(t.hoverBg))).on_click(
-      (_e, cx) => {
-        cx.stop_propagation();
-        item.onSelect(cx);
-      },
-    );
+    el.hover((s) => (item.selected ? s.bg(toneSpec.selectedBg(t)) : s.bg(t.hoverBg)));
+    onPressClick(el, item.id, (_e, cx) => item.onSelect(cx));
   } else {
     el.opacity(OPACITY.disabled);
   }
@@ -279,16 +276,12 @@ function renderHorizontalTab(t: UiTokens, item: TabItem): NativeElement {
   }
 
   if (!disabled) {
-    el.cursor_pointer()
-      .hover((s) =>
-        item.selected
-          ? s.bg(toneSpec.selectedBg(t))
-          : s.bg(t.hoverBg).border_color(t.borderStrong).text_color(t.text),
-      )
-      .on_click((_e, cx) => {
-        cx.stop_propagation();
-        item.onSelect(cx);
-      });
+    el.cursor_pointer().hover((s) =>
+      item.selected
+        ? s.bg(toneSpec.selectedBg(t))
+        : s.bg(t.hoverBg).border_color(t.borderStrong).text_color(t.text),
+    );
+    onPressClick(el, item.id, (_e, cx) => item.onSelect(cx));
   } else {
     el.opacity(OPACITY.disabled);
   }

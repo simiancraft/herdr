@@ -1,6 +1,7 @@
 import { h_flex, v_flex } from 'gpui-base';
 import type { Color, Context, NativeElement } from 'gpui-kit';
 import { div, svg } from 'gpui-kit';
+import { onPressClick } from '../../../lib/simian-herdr-ui/adapter/click-gesture.ts';
 import { applyKeyboardFocusMark } from './focus.ts';
 import type { UiTokens } from './tokens.ts';
 import { ICON_SIZE, OPACITY, RULE, SPACE, TEXT_SIZE } from './tokens.ts';
@@ -62,13 +63,11 @@ export function alert(t: UiTokens, options: AlertOptions): NativeElement {
 
   if (interactive && options.onClick !== undefined) {
     const onClick = options.onClick;
-    el = el
-      .cursor_pointer()
-      .hover((s) => s.bg(t.hoverBg))
-      .on_click((_event, cx) => {
-        cx.stop_propagation();
-        onClick(cx);
-      });
+    el = onPressClick(
+      el.cursor_pointer().hover((s) => s.bg(t.hoverBg)),
+      options.id ?? `alert:${options.variant ?? 'banner'}`,
+      (_event, cx) => onClick(cx),
+    );
   }
 
   const leadingMark = renderLeadingMark(options.icon, options.glyph, accentColor);

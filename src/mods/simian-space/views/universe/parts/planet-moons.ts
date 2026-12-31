@@ -1,6 +1,7 @@
 import { h_flex, v_flex } from 'gpui-base';
 import type { Context, NativeElement } from 'gpui-kit';
 import { div } from 'gpui-kit';
+import { onPressClick } from '../../../../../lib/simian-herdr-ui/adapter/click-gesture.ts';
 import { statusBadge } from '../../../marks/status-badge.ts';
 import { bodyLabel, formatMoonWaitingDescendants } from '../../../model/format/agent.ts';
 import { formatAgeLabel } from '../../../model/format/time.ts';
@@ -84,35 +85,34 @@ function renderDirectMoonChip(
         ? (formatMoonWaitingDescendants(waitingBelow) ?? undefined)
         : undefined;
 
-  return div()
-    .id(`orbit-moon-${moon.id}`)
-    .p(SPACE.s2)
-    .border(RULE.strong)
-    .border_color(moonSelected ? t.cyan : t.transparent)
-    .cursor_pointer()
-    .hover((s) => s.border_color(t.cyan))
-    .on_click((_e, cx) => onZoomPlanet(moon.id, cx))
-    .child(
-      card(t, {
-        layout: 'inline',
-        surface: 'dense',
-        tone: statusTone,
-        fullWidth: false,
-        padding: 'pill',
-        gap: 'compact',
-        selected: moonSelected,
-        itemZones: [
-          div()
-            .text_size(TEXT_SIZE.bodyLg)
-            .font_semibold()
-            .text_color(t.text)
-            .child(bodyLabel(moon)),
-          statusBadge(t, moon.status, {
-            compact: true,
-            lastKnown: isHostUnavailable(moon, index),
-            ...(badgeSuffix !== undefined ? { suffix: badgeSuffix } : {}),
-          }),
-        ],
-      }),
-    );
+  return onPressClick(
+    div()
+      .id(`orbit-moon-${moon.id}`)
+      .p(SPACE.s2)
+      .border(RULE.strong)
+      .border_color(moonSelected ? t.cyan : t.transparent)
+      .cursor_pointer()
+      .hover((s) => s.border_color(t.cyan)),
+    `orbit-moon-${moon.id}`,
+    (_e, cx) => onZoomPlanet(moon.id, cx),
+    { stopPropagation: false },
+  ).child(
+    card(t, {
+      layout: 'inline',
+      surface: 'dense',
+      tone: statusTone,
+      fullWidth: false,
+      padding: 'pill',
+      gap: 'compact',
+      selected: moonSelected,
+      itemZones: [
+        div().text_size(TEXT_SIZE.bodyLg).font_semibold().text_color(t.text).child(bodyLabel(moon)),
+        statusBadge(t, moon.status, {
+          compact: true,
+          lastKnown: isHostUnavailable(moon, index),
+          ...(badgeSuffix !== undefined ? { suffix: badgeSuffix } : {}),
+        }),
+      ],
+    }),
+  );
 }
