@@ -129,9 +129,9 @@ export const { renderActionNoticeBar, renderBottomBar } = await importMod<{
   ) => RecordedNode;
   renderBottomBar: (props: Record<string, unknown>) => RecordedNode;
 }>('views/shell/bottom-bar.ts');
-export const { renderAboutModal } = await importMod<{
-  renderAboutModal: (props: Record<string, unknown>) => RecordedNode;
-}>('views/shell/parts/about-modal.ts');
+export const { renderSettingsScreen } = await importMod<{
+  renderSettingsScreen: (props: Record<string, unknown>) => RecordedNode;
+}>('views/settings/index.ts');
 export const { renderDebugTab } = await importMod<{
   renderDebugTab: (props: Record<string, unknown>) => RecordedNode;
 }>('views/debug/index.ts');

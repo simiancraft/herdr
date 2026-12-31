@@ -1,8 +1,8 @@
-import { HEADING_FONT } from '../../../../../lib/simian-herdr-ui/skins/tokens.ts';
 /**
- * About Simian Space modal content composed inside the domain-free `ui/dialog.ts` primitive.
- * Presents the Simiancraft signature link and the three external destination rows (GitHub, X,
- * and Ko-fi), keyboard focus destination readout, and inline launch-failure reporting.
+ * About section inside Settings (`views/settings/sections/about.ts`).
+ * Renders the Simian Space credits, Simiancraft signature link, external links
+ * (GitHub, X, and Ko-fi), keyboard focus destination readout, and inline launch
+ * error alert as a page rather than a modal dialog.
  */
 
 import { h_flex, v_flex } from 'gpui-base';
@@ -11,9 +11,6 @@ import { div, svg } from 'gpui-kit';
 import {
   ABOUT_BYLINE_BRAND,
   ABOUT_BYLINE_PREFIX,
-  ABOUT_CLOSE_ID,
-  ABOUT_CLOSE_LABEL,
-  ABOUT_DIALOG_ID,
   ABOUT_LINKS,
   ABOUT_TITLE,
   type AboutLinkSpec,
@@ -21,47 +18,40 @@ import {
   type AboutTargetId,
   findAboutLinkByMemberId,
 } from '../../../model/about.ts';
-import { ICONS } from '../../../model/assets.ts';
 import { alert } from '../../../ui/alert.ts';
-import { dialog } from '../../../ui/dialog.ts';
+import { displayTitle } from '../../../ui/display-title.ts';
 import { applyKeyboardFocusMark } from '../../../ui/focus.ts';
+import { panel } from '../../../ui/panel.ts';
+import { scrollArea } from '../../../ui/scroll-area.ts';
 import { separator } from '../../../ui/separator.ts';
 import type { UiTokens } from '../../../ui/tokens.ts';
-import { CONTROL, ICON_SIZE, RULE, SPACE, TEXT_SIZE } from '../../../ui/tokens.ts';
+import { CONTROL, HEADING_FONT, ICON_SIZE, SPACE, TEXT_SIZE } from '../../../ui/tokens.ts';
 
-const MIN_DIALOG_W = 240;
-const MIN_BODY_H = 120;
-const SHOW_DETAIL_MIN_W = 300;
+const ABOUT_PAGE_MAX_W = 560;
+const SHOW_DETAIL_MIN_W = 360;
 const EXTERNAL_ARROW = '↗';
 
-export interface AboutModalProps {
+export interface SettingsAboutSectionProps {
   readonly t: UiTokens;
-  readonly viewportWidth: number;
-  readonly viewportHeight: number;
+  readonly canvasWidth: number;
+  readonly narrowWindow: boolean;
   readonly focusedMemberId: string | null;
   readonly openError: AboutOpenError | null;
   readonly launchAvailable?: boolean;
-  readonly onClose: (cx: Context) => void;
   readonly onOpenLink: (targetId: AboutTargetId, cx: Context) => void;
 }
 
-/** Renders the About Simian Space modal centered above the active viewport. */
-export function renderAboutModal(props: AboutModalProps): NativeElement {
-  const { t, viewportWidth, viewportHeight, focusedMemberId, openError } = props;
+/** Renders the About Simian Space page inside Settings. */
+export function renderSettingsAboutSection(props: SettingsAboutSectionProps): NativeElement {
+  const { t, canvasWidth, narrowWindow, focusedMemberId, openError } = props;
   const launchAvailable = props.launchAvailable !== false;
-  const width = Math.min(CONTROL.dialogMaxW, Math.max(MIN_DIALOG_W, viewportWidth - SPACE.s16 * 2));
-  const maxBodyHeight = Math.max(
-    MIN_BODY_H,
-    viewportHeight - CONTROL.dialogTitleH - SPACE.s16 * 2 - RULE.hairline * 2,
-  );
-  const showRowDetail = width >= SHOW_DETAIL_MIN_W;
+  const showRowDetail = canvasWidth >= SHOW_DETAIL_MIN_W;
   const signatureLink = ABOUT_LINKS[0] as AboutLinkSpec;
   const secondaryLinks = ABOUT_LINKS.slice(1);
   const focusedLink = findAboutLinkByMemberId(focusedMemberId);
 
   const bodyZone = v_flex()
     .w_full()
-    .p(SPACE.s12)
     .gap(SPACE.s4)
     .child(renderSignatureRow(props, signatureLink, launchAvailable))
     .child(div().w_full().py(SPACE.s4).child(separator(t)))
@@ -120,22 +110,31 @@ export function renderAboutModal(props: AboutModalProps): NativeElement {
     );
   }
 
-  return dialog(t, {
-    id: ABOUT_DIALOG_ID,
-    title: ABOUT_TITLE,
-    closeId: ABOUT_CLOSE_ID,
-    closeIcon: ICONS.close,
-    closeLabel: ABOUT_CLOSE_LABEL,
-    closeFocused: focusedMemberId === ABOUT_CLOSE_ID,
-    width,
-    maxBodyHeight,
-    bodyZone,
-    onClose: props.onClose,
+  const pageCard = div()
+    .id('settings-about-section')
+    .w_full()
+    .max_w(ABOUT_PAGE_MAX_W)
+    .child(
+      panel(t, {
+        surface: 'dense',
+        padding: 'lg',
+        gap: 'md',
+        headerZone: displayTitle(ABOUT_TITLE, 14, t.text).id('settings-about-title'),
+        contentZone: bodyZone,
+      }),
+    );
+
+  return scrollArea({
+    id: 'settings-about-scroll',
+    fullHeight: true,
+    padding: narrowWindow ? SPACE.s12 : SPACE.s20,
+    gap: SPACE.s12,
+    itemZones: [v_flex().w_full().child(pageCard)],
   });
 }
 
 function renderSignatureRow(
-  props: AboutModalProps,
+  props: SettingsAboutSectionProps,
   link: AboutLinkSpec,
   launchAvailable: boolean,
 ): NativeElement {
@@ -193,7 +192,7 @@ function renderSignatureRow(
 }
 
 function renderLinkRow(
-  props: AboutModalProps,
+  props: SettingsAboutSectionProps,
   link: AboutLinkSpec,
   launchAvailable: boolean,
   showRowDetail: boolean,

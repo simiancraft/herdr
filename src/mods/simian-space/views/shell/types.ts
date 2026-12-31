@@ -3,7 +3,13 @@
 import type { Context } from 'gpui-kit';
 import type { ShellModePresentation } from '../../model/mode.ts';
 import type { SnapshotIndex } from '../../model/select/snapshot-index.ts';
-import type { ScanMode, SimianSpaceSnapshot, TopTab, UniverseScale } from '../../model/types.ts';
+import type {
+  ScanMode,
+  SettingsSection,
+  SimianSpaceSnapshot,
+  TopTab,
+  UniverseScale,
+} from '../../model/types.ts';
 import type { UiTokens } from '../../ui/tokens.ts';
 
 export interface ShellHandlers {
@@ -37,6 +43,7 @@ export interface ShellProps {
   systemId: string | null;
   planetId: string | null;
   factoryId: string | null;
+  settingsSection?: SettingsSection | null;
   canGoBack: boolean;
   isOverlay: boolean;
   narrowWindow: boolean;
@@ -44,7 +51,6 @@ export interface ShellProps {
   factoryBoardConfigured: boolean;
   replayEventId: string | null;
   reducedMotion: boolean;
-  aboutOpen?: boolean;
   modePresentation: ShellModePresentation;
   focusedMemberId?: string | null;
   nowMs: number;

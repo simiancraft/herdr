@@ -5,18 +5,13 @@
  * Imports ONLY from `model/` (zero `io/` or `ui/` imports).
  */
 
-import {
-  ABOUT_CLOSE_ID,
-  ABOUT_CLOSE_LABEL,
-  ABOUT_LINKS,
-  ABOUT_TITLE,
-  ABOUT_TRIGGER_ID,
-  type AboutTargetId,
-} from '../about.ts';
+import { ABOUT_LINKS, ABOUT_TITLE, ABOUT_TRIGGER_ID } from '../about.ts';
 import { formatEventTitle } from '../format/event.ts';
 import { formatClock } from '../format/time.ts';
 import { railNavLayout } from '../geometry.ts';
 import type { ShellModePresentation } from '../mode.ts';
+import { destinationGridCell, destinationHint, NAV_DESTINATIONS } from '../nav/destinations.ts';
+import { visibleSettingsSections } from '../nav/settings.ts';
 import type { NavAction } from '../nav/state.ts';
 import {
   activeFactory,
@@ -25,24 +20,16 @@ import {
 } from '../select/selection.ts';
 import type { SnapshotIndex } from '../select/snapshot-index.ts';
 import { recentEventsAsc } from '../select/snapshot-index.ts';
-import type { ScanMode, SimianSpaceSnapshot, TopTab, UniverseScale } from '../types.ts';
+import type {
+  ScanMode,
+  SettingsSection,
+  SimianSpaceSnapshot,
+  TopTab,
+  UniverseScale,
+} from '../types.ts';
 import { buildAgentsRosterStop } from './lists-path.ts';
 import { type AgentLayout, type AgentOrder, rosterToolbar } from './roster-controls.ts';
 import type { FocusMember, FocusPath, FocusStop, FocusTarget } from './types.ts';
-
-const NAV_TAB_SPECS: readonly {
-  readonly id: TopTab;
-  readonly hint: string;
-  readonly col: number;
-  readonly row: number;
-}[] = [
-  { id: 'universe', hint: 'Machines, systems, planets, and moons (1)', col: 0, row: 0 },
-  { id: 'factories', hint: 'Burndown production lines and cards (2)', col: 1, row: 0 },
-  { id: 'agents', hint: 'Priority table across all machines (3)', col: 0, row: 1 },
-  { id: 'events', hint: 'Latest reported agent states (4)', col: 1, row: 1 },
-  { id: 'debug', hint: 'Procedural body renderer lab (5)', col: 0, row: 2 },
-  { id: 'components', hint: 'UI component kit catalogue (6)', col: 1, row: 2 },
-];
 
 const SCAN_SPECS: readonly {
   readonly id: ScanMode;
@@ -67,6 +54,7 @@ interface BuildFocusPathInput {
   readonly systemId: string | null;
   readonly planetId: string | null;
   readonly factoryId: string | null;
+  readonly settingsSection?: SettingsSection | null;
   readonly canGoBack: boolean;
   readonly isOverlay: boolean;
   readonly narrowWindow: boolean;
@@ -79,7 +67,6 @@ interface BuildFocusPathInput {
   readonly canvasWidth: number;
   readonly canvasHeight: number;
   readonly agentsView?: { readonly layout: AgentLayout; readonly order: AgentOrder } | undefined;
-  readonly aboutOpen?: boolean;
   readonly aboutLaunchAvailable?: boolean;
 }
 
@@ -92,6 +79,10 @@ export function focusTargetToNavAction(target: FocusTarget): NavAction | null {
   switch (target.kind) {
     case 'tab':
       return { type: 'switch-tab', tab: target.tab };
+    case 'settings-section':
+      return { type: 'select-settings-section', section: target.section };
+    case 'open-about':
+      return { type: 'select-settings-section', section: 'about' };
     case 'needs-you':
       return { type: 'open-needs-you' };
     case 'decisions':
@@ -123,7 +114,6 @@ export function focusTargetToNavAction(target: FocusTarget): NavAction | null {
     case 'close-overlay':
     case 'agents-control':
     case 'notice-dismiss':
-    case 'open-about':
     case 'about-close':
     case 'about-open-link':
       return null;
@@ -145,14 +135,6 @@ export function focusTargetToNavAction(target: FocusTarget): NavAction | null {
  * 11. Footer: Return to live (when inspecting event), event pips group, Motion toggle
  */
 export function buildFocusPath(input: BuildFocusPathInput): FocusPath {
-  if (input.aboutOpen === true) {
-    return {
-      scope: 'about-modal',
-      wrapAtEnds: true,
-      stops: buildAboutModalStops(input.aboutLaunchAvailable !== false),
-    };
-  }
-
   const stops: FocusStop[] = [];
   appendTopBarStops(stops, input);
   appendBackAndScanStops(stops, input);
@@ -167,58 +149,17 @@ export function buildFocusPath(input: BuildFocusPathInput): FocusPath {
   };
 }
 
-const ABOUT_STOP_BY_TARGET: Readonly<
-  Record<AboutTargetId, 'about:home' | 'about:github' | 'about:x' | 'about:kofi'>
-> = {
-  'about-home': 'about:home',
-  'about-github': 'about:github',
-  'about-x': 'about:x',
-  'about-kofi': 'about:kofi',
-};
-
-function buildAboutModalStops(launchAvailable: boolean): FocusStop[] {
-  const stops: FocusStop[] = [
-    {
-      id: 'about:close',
-      orientation: 'single',
-      members: [
-        {
-          id: ABOUT_CLOSE_ID,
-          target: { kind: 'about-close' },
-          hint: ABOUT_CLOSE_LABEL,
-        },
-      ],
-    },
-  ];
-  for (const link of ABOUT_LINKS) {
-    stops.push({
-      id: ABOUT_STOP_BY_TARGET[link.id],
-      orientation: 'single',
-      members: [
-        {
-          id: link.id,
-          target: { kind: 'about-open-link', targetId: link.id },
-          ...(launchAvailable ? {} : { disabled: true }),
-          hint: link.url,
-        },
-      ],
-    });
-  }
-  return stops;
-}
-
 function appendTopBarStops(stops: FocusStop[], input: BuildFocusPathInput): void {
   const navGrid = railNavLayout(input.railWidth);
+  const columns: 1 | 2 = navGrid.columns === 2 ? 2 : 1;
   stops.push({
     id: 'shell:tabs',
-    orientation: navGrid.columns === 2 ? 'grid' : 'horizontal',
-    members: NAV_TAB_SPECS.map((spec, idx) => ({
-      id: `nav-${spec.id}`,
-      target: { kind: 'tab', tab: spec.id },
-      ...(navGrid.columns === 2
-        ? { grid: { col: spec.col, row: spec.row } }
-        : { grid: { col: idx, row: 0 } }),
-      hint: spec.hint,
+    orientation: columns === 2 ? 'grid' : 'horizontal',
+    members: NAV_DESTINATIONS.map((dest, idx) => ({
+      id: `nav-${dest.id}`,
+      target: { kind: 'tab', tab: dest.id },
+      grid: destinationGridCell(idx, columns),
+      hint: destinationHint(dest, idx),
     })),
   });
 
@@ -417,6 +358,34 @@ function appendRailStops(stops: FocusStop[], input: BuildFocusPathInput): void {
 }
 
 function appendCanvasStops(stops: FocusStop[], input: BuildFocusPathInput): void {
+  if (input.tab === 'settings') {
+    const sections = visibleSettingsSections();
+    if (sections.length > 0) {
+      stops.push({
+        id: 'settings:sections',
+        orientation: sections.length > 1 ? 'horizontal' : 'single',
+        members: sections.map((sec) => ({
+          id: `settings-sec-${sec.id}`,
+          target: { kind: 'settings-section', section: sec.id },
+          hint: sec.summary,
+        })),
+      });
+    }
+    if (input.settingsSection === 'about') {
+      const launchAvailable = input.aboutLaunchAvailable !== false;
+      stops.push({
+        id: 'settings:about-links',
+        orientation: 'vertical',
+        members: ABOUT_LINKS.map((link) => ({
+          id: link.id,
+          target: { kind: 'about-open-link', targetId: link.id },
+          ...(launchAvailable ? {} : { disabled: true }),
+          hint: link.url,
+        })),
+      });
+    }
+    return;
+  }
   if (
     showsFactoryOverview(input.snapshot, input.tab, input.factoryId) &&
     input.snapshot.factories.length > 0

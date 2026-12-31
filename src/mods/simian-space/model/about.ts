@@ -22,10 +22,7 @@ export interface AboutOpenError {
 }
 
 export const ABOUT_TRIGGER_ID = 'footer-about';
-export const ABOUT_DIALOG_ID = 'about-dialog';
-export const ABOUT_CLOSE_ID = 'about-close';
 export const ABOUT_TITLE = 'About Simian Space';
-export const ABOUT_CLOSE_LABEL = 'Close About';
 export const ABOUT_BYLINE_PREFIX = 'Crafted with care by ';
 export const ABOUT_BYLINE_BRAND = 'Simiancraft';
 
@@ -83,15 +80,4 @@ export function findAboutLinkByMemberId(memberId: string | null): AboutLinkSpec 
     if (link.id === memberId) return link;
   }
   return null;
-}
-
-/**
- * Guards opening About so it never stacks above a blocking decision surface
- * (such as an active board configuration edit or a future blocking modal).
- */
-export function canOpenAbout(state: {
-  readonly editingBoardConfig: boolean;
-  readonly hasBlockingModal?: boolean;
-}): boolean {
-  return !state.editingBoardConfig && state.hasBlockingModal !== true;
 }

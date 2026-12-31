@@ -1,9 +1,11 @@
 import type { NativeElement } from 'gpui-kit';
 import type { FactoryLoader } from '../io/factory-loader.ts';
+import type { AboutOpenError } from '../model/about.ts';
 import { attentionAssistAction, bodyActions, externalUrlAction } from '../model/actions.ts';
 import type { FactoryLoadState } from '../model/factory/load.ts';
 import { INSPECTOR_W } from '../model/geometry.ts';
 import { eventsModePresentation, shellModePresentation } from '../model/mode.ts';
+import { DEFAULT_SETTINGS_SECTION } from '../model/nav/settings.ts';
 import type { NavState } from '../model/nav/state.ts';
 import { cameraFields, canNavigateBack, collapsedPhasesFor } from '../model/nav/state.ts';
 import { isHostUnavailable } from '../model/select/availability.ts';
@@ -19,12 +21,12 @@ import { renderFactoryCanvas } from '../views/factory/index.ts';
 import { renderFactoryOverview } from '../views/factory/parts/overview.ts';
 import type { FactoryConfigControls } from '../views/factory/types.ts';
 import { renderInspector } from '../views/inspector/index.ts';
+import { renderSettingsScreen } from '../views/settings/index.ts';
 import type { renderWorkspaceShell } from '../views/shell/index.ts';
 import { computeCanvasBudget } from '../views/shell/layout.ts';
 import { renderUniverseCanvas } from '../views/universe/index.ts';
 import type { AgentWorlds } from './agent-worlds.ts';
 import type { ComponentsController } from './components-controller.ts';
-import type { DebugController } from './debug-controller.ts';
 import type { Explorer } from './explorer.ts';
 import type { SnapshotStore } from './snapshot-store.ts';
 import type { ViewHandles } from './view-handles.ts';
@@ -52,6 +54,10 @@ interface ActiveZoneHandlers {
     Parameters<typeof renderEventsTab>[0]['handlers'];
   inspector: Parameters<typeof renderInspector>[0]['handlers'];
   shell: ShellProps['handlers'];
+  settings: {
+    readonly onSelectSection: Parameters<typeof renderSettingsScreen>[0]['onSelectSection'];
+    readonly onOpenAboutLink: Parameters<typeof renderSettingsScreen>[0]['onOpenAboutLink'];
+  };
 }
 
 /** Derives the shared per-render frame context consumed by shell, canvas, and inspector zones. */
@@ -98,7 +104,6 @@ export function buildShellProps(
   frame: FrameContext,
   options: {
     isOverlay: boolean;
-    aboutOpen: boolean;
     focusedMemberId: string | null;
     handlers: ActiveZoneHandlers['shell'];
   },
@@ -116,6 +121,7 @@ export function buildShellProps(
     systemId: cam.systemId,
     planetId: cam.planetId,
     factoryId: frame.currentFactory?.id ?? null,
+    settingsSection: cam.settingsSection,
     canGoBack: canNavigateBack(frame.nav),
     isOverlay: options.isOverlay,
     narrowWindow: frame.budget.narrowWindow,
@@ -124,7 +130,6 @@ export function buildShellProps(
       frame.nav.demoMode || frame.loader.boardConfig !== null || frame.currentFactory !== null,
     replayEventId: frame.nav.replayEventId,
     reducedMotion: frame.nav.reducedMotion,
-    aboutOpen: options.aboutOpen,
     modePresentation: frame.modePresentation,
     focusedMemberId: options.focusedMemberId,
     nowMs: frame.nowMs,
@@ -141,12 +146,12 @@ export function renderActiveCanvasZone(
     focusedAgentId: string | null;
     rememberedAgentId: string | null;
     browseAgent: (id: string) => void;
+    aboutOpenError?: AboutOpenError | null;
     handles: ViewHandles;
     snapshots: SnapshotStore;
     explorer?: Explorer;
     agentWorlds?: AgentWorlds;
     agentsView?: AgentRosterView;
-    debug: DebugController;
     components: ComponentsController;
     handlers: ActiveZoneHandlers;
   },
@@ -240,11 +245,24 @@ export function renderActiveCanvasZone(
         canvasHeight: budget.canvasHeight,
       });
 
-    case 'debug':
-      return deps.debug.renderCanvas(t, nav.reducedMotion);
-
-    case 'components':
-      return deps.components.renderCanvas(nav.reducedMotion, budget.canvasWidth);
+    case 'settings': {
+      const section = cam.settingsSection ?? DEFAULT_SETTINGS_SECTION;
+      const componentsZone =
+        section === 'components'
+          ? deps.components.renderCanvas(nav.reducedMotion, budget.canvasWidth)
+          : null;
+      return renderSettingsScreen({
+        t,
+        activeSection: section,
+        canvasWidth: budget.canvasWidth,
+        narrowWindow: budget.narrowWindow,
+        focusedMemberId: deps.focusedMemberId ?? null,
+        componentsZone,
+        aboutOpenError: deps.aboutOpenError ?? null,
+        onSelectSection: deps.handlers.settings.onSelectSection,
+        onOpenAboutLink: deps.handlers.settings.onOpenAboutLink,
+      });
+    }
 
     case 'events':
       return renderEventsTab({

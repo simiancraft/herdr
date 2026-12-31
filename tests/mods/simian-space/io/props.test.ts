@@ -28,6 +28,7 @@ const EMPTY: ParsedModProps = {
   demo: false,
   overlay: null,
   initialTab: null,
+  initialSettingsSection: null,
   initialScale: null,
 };
 
@@ -53,6 +54,7 @@ describe('parseModProps', () => {
       demo: true,
       overlay: 'ov-123',
       initialTab: 'factories',
+      initialSettingsSection: null,
       initialScale: 'system',
     });
   });
@@ -68,16 +70,21 @@ describe('parseModProps', () => {
     });
   });
 
-  test('accepts every valid TopTab and UniverseScale', () => {
-    for (const tab of [
-      'universe',
-      'factories',
-      'agents',
-      'events',
-      'debug',
-      'components',
-    ] as const) {
+  test('accepts every valid TopTab, redirects legacy debug and components to Settings Components, and parses UniverseScale', () => {
+    for (const tab of ['universe', 'factories', 'agents', 'events', 'settings'] as const) {
       expect(parseModProps({ tab }).initialTab).toBe(tab);
+    }
+    expect(parseModProps({ tab: 'settings', section: 'about' })).toEqual({
+      ...EMPTY,
+      initialTab: 'settings',
+      initialSettingsSection: 'about',
+    });
+    for (const legacy of ['debug', 'components'] as const) {
+      expect(parseModProps({ tab: legacy })).toEqual({
+        ...EMPTY,
+        initialTab: 'settings',
+        initialSettingsSection: 'components',
+      });
     }
     for (const scale of ['all', 'galaxy', 'system', 'planet'] as const) {
       expect(parseModProps({ scale }).initialScale).toBe(scale);

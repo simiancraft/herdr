@@ -135,27 +135,27 @@ const GOLDEN_HASHES: ReadonlyMap<string, string> = new Map<string, string>([
   ],
   [
     'Live narrow Universe workspace (870x535)',
-    '8bcbd77170c649cef4ec3924b4d116f5de2c0596e8a281085d98f01f870fcb2b',
+    '5b36133eb28c7e91762e8cc5109e31022325f175ffbfc0c4346d932c5e7a403a',
   ],
   [
     'Live narrow Galaxy workspace (870x535)',
-    '53b554d5e1e9b33f90112fb93145429e993574824c2f0eae0f6bb9b0e5a40299',
+    'c85a6ea4e7f0df69825983190747ee258e9d436237da921dda727d0722fcab7c',
   ],
   [
     'Live narrow System workspace (870x535)',
-    '4043cde181000b7f2bd6e7b5d4fab94a9ecb8fb82707fb00895a4aa33db3e16d',
+    '9f28e465de2429492ef60a8c04277b70287615dc30e4096b1070809a4117201d',
   ],
   [
     'System workspace under Context scan (870x535)',
-    '4e7b1251aa0070c6d28e7d66256fb8a526879935c2abf04d996a9e1ac0a976a6',
+    'e41b3c54f2679b6750d697c5faa1cd7e292f2ed633add2cafd64a8bf05ebb548',
   ],
   [
     'Zoomed Planet workspace (870x535)',
-    '9d9ce8b69b27e6a60ba385a5f36531b0161c7734e69d36717e25a851a8fd2c60',
+    '686033b46e0d9b22c1d47743490acb8b4d1ba1885c76412b413af0b4aacf9351',
   ],
   [
     'Zoomed Moon workspace (870x535, jump to parent)',
-    'e0d732e1294a2581e919bfcffcaff5ecaa0daa5792b139a1e58cedfc02006b8a',
+    '5f7ec97d35b6cde031cbea594c513b8a819c7d720dc4d2a5f2b9686e5446de38',
   ],
   [
     'Demo dock open (System dock + Exchange & Workstation inspectors)',
@@ -183,16 +183,16 @@ const GOLDEN_HASHES: ReadonlyMap<string, string> = new Map<string, string>([
     'a476989989a78b98f1b531c14c43145d52f61f999fe3b0a4cc0d322eb45b0b8a',
   ],
   [
-    'About modal open (650x535)',
-    '4326708ed73fc00edd48cade6a26397a340edd07ddacfa9aad34974d10711de9',
+    'Settings About page (650x535)',
+    '298d8278063bbab30074268d31731f65935b24850a05ec532334a56b55a72bb9',
   ],
   [
-    'About modal open (1280x800)',
-    '40a820bac0c64d37d22c6116c53b76d61e674f8e06811859019ec20caa984826',
+    'Settings About page (1280x800)',
+    '8a03e224763afae94521dc3b438dfa4225e64da6b6c542c40cc6e13f9d3d2a6a',
   ],
   [
     'Left rail Factory card (wide)',
-    '8326d47aeab4c498d671efb48cec781b8d8ea0274bb1ab7c99d2f7a960f5172c',
+    'f94b8251ccdd611cdc06b9a59bb5836f3096dd026be8a74ed5cae9034a38112a',
   ],
   [
     'Station inspector lane (172 cards)',

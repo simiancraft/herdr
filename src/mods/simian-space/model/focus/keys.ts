@@ -7,6 +7,7 @@
  * Imports ONLY from `model/` (zero `io/` or `ui/` imports).
  */
 
+import { destinationShortcutKey, NAV_DESTINATIONS } from '../nav/destinations.ts';
 import type { NavState } from '../nav/state.ts';
 import { resolveEscape } from '../nav/state.ts';
 import type { TopTab } from '../types.ts';
@@ -81,12 +82,10 @@ const KEY_INTENT_TABLE: ReadonlyMap<string, KeyTableEntry> = new Map<string, Key
   ['end', { kind: 'end' }],
   ['pageup', { kind: 'page', direction: 'up' }],
   ['pagedown', { kind: 'page', direction: 'down' }],
-  ['1', { kind: 'shortcut', target: { kind: 'tab', tab: 'universe' } }],
-  ['2', { kind: 'shortcut', target: { kind: 'tab', tab: 'factories' } }],
-  ['3', { kind: 'shortcut', target: { kind: 'tab', tab: 'agents' } }],
-  ['4', { kind: 'shortcut', target: { kind: 'tab', tab: 'events' } }],
-  ['5', { kind: 'shortcut', target: { kind: 'tab', tab: 'debug' } }],
-  ['6', { kind: 'shortcut', target: { kind: 'tab', tab: 'components' } }],
+  ...NAV_DESTINATIONS.map((dest, idx): readonly [string, KeyTableEntry] => [
+    destinationShortcutKey(idx),
+    { kind: 'shortcut', target: { kind: 'tab', tab: dest.id } },
+  ]),
   ['m', { kind: 'shortcut', target: { kind: 'motion' } }],
   ['[', { kind: 'shortcut', target: { kind: 'peer-step', delta: -1 } }],
   [']', { kind: 'shortcut', target: { kind: 'peer-step', delta: 1 } }],

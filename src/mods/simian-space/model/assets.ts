@@ -39,6 +39,7 @@ export const ICONS = {
   replay: 'mods/simian-space/replay.svg',
   live: 'mods/simian-space/live.svg',
   info: 'mods/simian-space/info.svg',
+  settings: 'mods/simian-space/settings.svg',
   components: 'mods/simian-space/components.svg',
   brandSimiancraft: 'mods/simian-space/brand-simiancraft.svg',
   brandGithub: 'mods/simian-space/brand-github.svg',

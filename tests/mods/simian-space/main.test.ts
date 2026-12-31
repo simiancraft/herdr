@@ -1155,46 +1155,32 @@ describe('SimianSpace main.ts integration behavior', () => {
     expect(trackedHandle?.released).toBe(true);
   });
 
-  test('Debug tab is accessible in Live and Demo modes and switches across SVG planet, Live sphere, Motion, and Stress sections', () => {
+  test('Debug leaves the navigation rail and saved debug or components tabs open Settings at Components', () => {
     seedLiveLead('live');
     herdrMock.checking = () => true;
     const cx = makeFakeContext();
     const view = new SimianSpace();
     view.init({}, cx);
     try {
-      let root = view.render();
-      const debugNav = findById(root, 'nav-debug');
-      expect(debugNav?.onClick).not.toBeNull();
-      debugNav?.onClick?.({ click_count: 1 }, cx);
-      root = view.render();
-
-      expect(collectText(root)).toContain('Planet Renderer Debug');
-      expect(findById(root, 'debug-encoder-status')).toBeNull();
-      expect(findById(root, 'debug-sec-svg-planet')).not.toBeNull();
-      expect(findById(root, 'debug-sec-live-sphere')).not.toBeNull();
-      expect(findById(root, 'debug-sec-motion')).not.toBeNull();
-      expect(findById(root, 'debug-sec-stress')).not.toBeNull();
-      expect(findById(root, 'debug-svg-planet-256')).not.toBeNull();
-
-      // Switch to Motion & Orbits
-      findById(root, 'debug-sec-motion')?.onClick?.({ click_count: 1 }, cx);
-      root = view.render();
-      expect(collectText(root)).toContain('ORBITAL RING & GENERATED MOONS');
-
-      // Switch to Load test
-      findById(root, 'debug-sec-stress')?.onClick?.({ click_count: 1 }, cx);
-      root = view.render();
-      expect(collectText(root)).toContain('HOST GENERATION TIMINGS (COMPUTED PIXELS)');
-      expect(findById(root, 'debug-stress-svg-grid')).not.toBeNull();
-
-      // Toggle Demo mode and confirm Debug tab is also accessible in Demo
-      findById(root, 'top-demo-toggle')?.onClick?.({ click_count: 1 }, cx);
-      root = view.render();
-      findById(root, 'nav-debug')?.onClick?.({ click_count: 1 }, cx);
-      root = view.render();
-      expect(collectText(root)).toContain('Planet Renderer Debug');
+      const root = view.render();
+      expect(findById(root, 'nav-debug')).toBeNull();
+      expect(findById(root, 'nav-components')).toBeNull();
+      expect(findById(root, 'nav-settings')).not.toBeNull();
     } finally {
       view.close(cx);
+    }
+
+    for (const savedTab of ['debug', 'components'] as const) {
+      herdrMock.props = () => ({ demo: true, tab: savedTab });
+      const savedView = new SimianSpace();
+      savedView.init({}, cx);
+      try {
+        const root = savedView.render();
+        expect(findById(root, 'settings-screen-root')).not.toBeNull();
+        expect(findById(root, 'components-screen-root')).not.toBeNull();
+      } finally {
+        savedView.close(cx);
+      }
     }
   });
 

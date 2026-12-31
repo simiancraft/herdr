@@ -5,7 +5,7 @@ import type { AgentControl } from './roster-controls.ts';
  */
 
 import type { AboutTargetId } from '../about.ts';
-import type { ScanMode, TopTab } from '../types.ts';
+import type { ScanMode, SettingsSection, TopTab } from '../types.ts';
 
 type FocusScope = 'shell' | 'narrow-inspector' | 'board-settings' | 'about-modal';
 
@@ -23,6 +23,8 @@ export type FocusStopId =
   | 'factory:overview'
   | 'canvas:agents-roster'
   | 'canvas:agents-controls'
+  | 'settings:sections'
+  | 'settings:about-links'
   | 'shell:notice'
   | 'shell:return-to-live'
   | 'shell:footer-events'
@@ -40,6 +42,7 @@ export type FocusMemberId = string;
 export type FocusTarget =
   | { readonly kind: 'agents-control'; readonly control: AgentControl }
   | { readonly kind: 'tab'; readonly tab: TopTab }
+  | { readonly kind: 'settings-section'; readonly section: SettingsSection }
   | { readonly kind: 'needs-you' }
   | { readonly kind: 'decisions' }
   | { readonly kind: 'toggle-demo' }

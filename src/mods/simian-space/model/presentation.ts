@@ -4,6 +4,7 @@
  * glyphs, display labels, diameters, and semantic tone keys resolved by `ui/tokens.ts`.
  */
 
+import { destinationTitle } from './nav/destinations.ts';
 import type {
   AgentStatus,
   Card,
@@ -157,14 +158,6 @@ const SCALE_TITLE: Record<UniverseScale, string> = {
   planet: 'PLANET',
 };
 
-const TAB_TITLE: Record<Exclude<TopTab, 'universe'>, string> = {
-  factories: 'FACTORY',
-  agents: 'AGENTS',
-  events: 'EVENTS',
-  debug: 'DEBUG',
-  components: 'COMPONENTS',
-};
-
 export function viewTitleFor(tab: TopTab, scale: UniverseScale): string {
-  return tab === 'universe' ? SCALE_TITLE[scale] : TAB_TITLE[tab];
+  return tab === 'universe' ? SCALE_TITLE[scale] : destinationTitle(tab);
 }
