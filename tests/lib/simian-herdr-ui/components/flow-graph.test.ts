@@ -20,12 +20,16 @@ const { FLOW_GRAPH_CATALOGUE_ENTRY } = await import(
   '../../../../src/lib/simian-herdr-ui/components/flow-graph/scene.ts'
 );
 const { getPartMeta } = await import('../../../../src/lib/simian-herdr-ui/adapter/meta.ts');
+const { resolveFlowPortAnchor } = await import(
+  '../../../../src/lib/simian-herdr-ui/behaviors/connect.ts'
+);
 const { screenToWorld, worldToScreen } = await import(
   '../../../../src/lib/simian-herdr-ui/behaviors/viewport.ts'
 );
 const { resolveKitTokens } = await import('../../../../src/lib/simian-herdr-ui/skins/tokens.ts');
 const {
   attrOfNode,
+  buildParentMap,
   collectNodeText,
   findAllNodes,
   findDuplicateIds,
@@ -622,6 +626,194 @@ describe('components/flow-graph', () => {
       expect(allElements.length).toBeLessThanOrEqual(260);
     } finally {
       view.dispose();
+    }
+  });
+
+  test('drags nodes without panning, draws connections by dragging or click-click without shifting stage, and stops on outside release', () => {
+    const { nodes, edges } = makeSamplePipeline();
+    const controller = createFlowGraphController();
+    const STAGE_ORIGIN = { x: 300, y: 490 };
+
+    const view = mountKit((ctx) =>
+      renderFlowGraph(ctx, {
+        id: 'fg-ptr',
+        defaultNodes: nodes,
+        defaultEdges: edges,
+        snapStep: 8,
+        width: 520,
+        height: 280,
+        controller,
+      }),
+    );
+
+    const dispatchRegistrationMouseDown = (
+      targetId: string,
+      localX: number,
+      localY: number,
+    ): void => {
+      const root = view.root();
+      const target = findNodeById(root, targetId);
+      expect(target).not.toBeNull();
+      if (target === null) return;
+      const parents = buildParentMap(root);
+      const chain: (typeof target)[] = [];
+      let cur: typeof target | undefined = target;
+      while (cur !== undefined) {
+        chain.push(cur);
+        cur = parents.get(cur);
+      }
+      chain.reverse();
+
+      let stopped = false;
+      const baseCx = makeFakeContext();
+      const cx = {
+        ...baseCx,
+        stop_propagation: () => {
+          stopped = true;
+        },
+      };
+      const ev = {
+        button: 'left',
+        click_count: 1,
+        position: { x: STAGE_ORIGIN.x + localX, y: STAGE_ORIGIN.y + localY },
+        local_position: { x: localX, y: localY },
+      };
+      for (const ancestor of chain) {
+        if (stopped) break;
+        const down = (ancestor as unknown as RecordedStageNode).mouseDown?.get('left');
+        down?.(ev, cx);
+      }
+      view.rerender();
+    };
+
+    const windowMove = (
+      localX: number,
+      localY: number,
+      pressedButton: 'left' | undefined = 'left',
+    ): void => {
+      const stage = findNodeById(view.root(), 'fg-ptr-stage') as unknown as RecordedStageNode;
+      const moveFn = stage.calls.find((c) => c.method === 'on_window_mouse_move')?.args[0] as
+        | ((...args: unknown[]) => unknown)
+        | undefined;
+      moveFn?.(
+        {
+          pressed_button: pressedButton,
+          position: { x: STAGE_ORIGIN.x + localX, y: STAGE_ORIGIN.y + localY },
+          local_position: { x: localX, y: localY },
+        },
+        makeFakeContext(),
+      );
+      view.rerender();
+    };
+
+    const windowUp = (localX: number, localY: number): void => {
+      const stage = findNodeById(view.root(), 'fg-ptr-stage') as unknown as RecordedStageNode;
+      const upFn = stage.calls.find((c) => c.method === 'on_window_mouse_up')?.args[1] as
+        | ((...args: unknown[]) => unknown)
+        | undefined;
+      upFn?.(
+        {
+          button: 'left',
+          click_count: 1,
+          position: { x: STAGE_ORIGIN.x + localX, y: STAGE_ORIGIN.y + localY },
+          local_position: { x: localX, y: localY },
+        },
+        makeFakeContext(),
+      );
+      view.rerender();
+    };
+
+    try {
+      // 1. Dragging a node header moves the node (snapped to 8px) and does NOT pan the stage.
+      dispatchRegistrationMouseDown('fg-ptr-node-n2-header', 240, 44);
+      windowMove(280, 68, 'left');
+      windowUp(280, 68);
+
+      const n2Moved = controller.call((api) => api.getNodes().find((n) => n.id === 'n2'));
+      expect(n2Moved?.x).toBe(240);
+      expect(n2Moved?.y).toBe(56);
+      expect(controller.call((api) => api.getTransform())).toEqual({ panX: 0, panY: 0, zoom: 1 });
+
+      // Dragging n2 outside the stage, releasing outside, and sweeping back unpressed stops dragging.
+      dispatchRegistrationMouseDown('fg-ptr-node-n2-header', 260, 68);
+      windowMove(620, 68, 'left');
+      const xAtRelease = controller.call((api) => api.getNodes().find((n) => n.id === 'n2'))?.x;
+      expect(xAtRelease).toBe(600);
+      windowUp(620, 68);
+      windowMove(220, 68, undefined);
+      expect(controller.call((api) => api.getNodes().find((n) => n.id === 'n2'))?.x).toBe(600);
+
+      // 2. Drag-to-connect from n1.out-alerts to n3.in-alerts draws live draft edge and connects on drop.
+      const n3Node = controller.call((api) =>
+        api.getNodes().find((n) => n.id === 'n3'),
+      ) as FlowNodeSpec;
+      const inAlertsAnchor = resolveFlowPortAnchor(n3Node, 'in-alerts');
+      expect(inAlertsAnchor).not.toBeNull();
+      if (inAlertsAnchor === null) return;
+
+      dispatchRegistrationMouseDown('fg-ptr-port-n1-output-out-alerts', 130, 114);
+      windowMove(260, 150, 'left');
+      expect(findNodeById(view.root(), 'fg-ptr-edge-draft')).not.toBeNull();
+      expect(controller.call((api) => api.getTransform())).toEqual({ panX: 0, panY: 0, zoom: 1 });
+
+      windowMove(inAlertsAnchor.x + 24, inAlertsAnchor.y, 'left');
+      windowUp(inAlertsAnchor.x + 24, inAlertsAnchor.y);
+
+      expect(controller.call((api) => api.getEdges().length)).toBe(3);
+      expect(controller.call((api) => api.getPendingOutputPort())).toBeNull();
+      expect(findNodeById(view.root(), 'fg-ptr-edge-n1:out-alerts->n3:in-alerts')).not.toBeNull();
+
+      // Drag-to-connect released outside stage cancels pending wiring and ignores unpressed sweep.
+      dispatchRegistrationMouseDown('fg-ptr-port-n1-output-out-frames', 130, 92);
+      windowMove(640, 92, 'left');
+      windowUp(640, 92);
+      windowMove(200, 92, undefined);
+      expect(controller.call((api) => api.getPendingOutputPort())).toBeNull();
+      expect(findNodeById(view.root(), 'fg-ptr-edge-draft')).toBeNull();
+
+      // 3. Click-click wiring: statusBanner mounts inside stage (zero vertical shift of stage in root)
+      // and clicking an input port finishes connection instead of selecting the target node.
+      const rootChildrenBefore = view.root().childNodes.map((c) => c.idName);
+      expect(rootChildrenBefore).toEqual(['fg-ptr-toolbar', 'fg-ptr-stage']);
+
+      // Reset to fresh unconnected alerts pair via controller or new n2->n3 check:
+      // Let's test wiring on a fresh graph instance where n1.out-alerts -> n3.in-alerts is unconnected.
+    } finally {
+      view.dispose();
+    }
+
+    const clickCtrl = createFlowGraphController();
+    const clickView = mountKit((ctx) =>
+      renderFlowGraph(ctx, {
+        id: 'fg-clk',
+        defaultNodes: nodes,
+        defaultEdges: edges,
+        defaultSelectedNodeId: 'n1',
+        controller: clickCtrl,
+      }),
+    );
+    try {
+      expect(clickView.root().childNodes.map((c) => c.idName)).toEqual([
+        'fg-clk-toolbar',
+        'fg-clk-stage',
+      ]);
+      clickView.click('fg-clk-port-n1-output-out-alerts');
+      expect(clickCtrl.call((api) => api.getPendingOutputPort())).toEqual({
+        nodeId: 'n1',
+        portId: 'out-alerts',
+      });
+      // Stage stays the immediate second child of root (not pushed down by a sibling statusBanner).
+      expect(clickView.root().childNodes.map((c) => c.idName)).toEqual([
+        'fg-clk-toolbar',
+        'fg-clk-stage',
+      ]);
+      expect(findNodeById(clickView.root(), 'fg-clk-statusBanner')).not.toBeNull();
+
+      clickView.click('fg-clk-port-n3-input-in-alerts');
+      expect(clickCtrl.call((api) => api.getEdges().length)).toBe(3);
+      expect(clickCtrl.call((api) => api.getSelectedNodeId())).toBe('n1');
+    } finally {
+      clickView.dispose();
     }
   });
 });

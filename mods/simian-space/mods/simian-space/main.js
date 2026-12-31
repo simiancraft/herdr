@@ -58478,6 +58478,9 @@ var WHEEL_ZOOM_IN = 1.15;
 var MIN_NODE_SCREEN_WIDTH = 96;
 var MIN_NODE_SCREEN_HEIGHT = 48;
 var DRAFT_EDGE_STUB_DX = 44;
+var WIRE_DRAG_THRESHOLD_PX = 4;
+var NODE_SELECT_DRAG_THRESHOLD_PX = 2;
+var ZERO_POINT = { x: 0, y: 0 };
 var PENDING_PORT_PROMPT = "Select an input port to connect · Esc to cancel";
 var EMPTY_NODES = [];
 var EMPTY_EDGES = [];
@@ -58775,7 +58778,7 @@ var flowGraphPrimitive = definePrimitive({
     stage: slot({
       role: "group",
       state: (s) => ({
-        active: s.panDrag !== null,
+        active: s.activeDrag !== null,
         disabled: s.disabled,
         readOnly: s.readOnly
       }),
@@ -58784,15 +58787,17 @@ var flowGraphPrimitive = definePrimitive({
         "data-zoom": String(Math.round(s.transform.zoom * 100)),
         "data-pan-x": String(Math.round(s.transform.panX)),
         "data-pan-y": String(Math.round(s.transform.panY)),
-        ...s.panDrag !== null ? { "data-panning": "" } : {},
+        ...s.activeDrag?.kind === "pan" ? { "data-panning": "" } : {},
+        ...s.activeDrag?.kind === "node" ? { "data-dragging-node": s.activeDrag.nodeId } : {},
+        ...s.activeDrag?.kind === "wire" ? { "data-wiring": "" } : {},
         ...s.readOnly ? { "data-readonly": "" } : {},
         ...s.disabled ? { "data-disabled": "" } : {}
       }),
       keys: ["ArrowLeft", "ArrowRight", "ArrowUp", "ArrowDown", "Escape"],
       on: {
-        pointerDown: (ev, c) => handleStagePan("down", ev, c),
-        pointerMove: (ev, c) => handleStagePan("move", ev, c),
-        pointerUp: (ev, c) => handleStagePan("up", ev, c),
+        pointerDown: (ev, c) => handleStagePointer("down", ev, c),
+        pointerMove: (ev, c) => handleStagePointer("move", ev, c),
+        pointerUp: (ev, c) => handleStagePointer("up", ev, c),
         wheel: (ev, c) => handleStageWheel(ev, c.state, c.api),
         keyDown: (ev, c) => handleStageKeyDown(ev, c.state, c.api)
       }
@@ -58815,7 +58820,10 @@ var flowGraphPrimitive = definePrimitive({
         x: "number",
         y: "number"
       },
-      press: ({ props: props2, api }, ev) => {
+      press: ({ props: props2, state, api }, ev) => {
+        if (ev?.source === "pointer" && state.pendingOutputPort !== null) {
+          return;
+        }
         api.selectNode(props2.id, {
           reason: "node-select",
           source: ev?.source ?? "pointer"
@@ -58823,9 +58831,7 @@ var flowGraphPrimitive = definePrimitive({
       },
       keys: ["ArrowLeft", "ArrowRight", "ArrowUp", "ArrowDown", "Home", "End", "Escape"],
       on: {
-        pointerDown: (ev) => {
-          ev.stopPropagation();
-        },
+        pointerDown: (ev, c) => handleNodePointerDown(ev, c.props.id, c),
         keyDown: (ev, c) => handleNodeKeyDown(ev, c.props.id, c.state, c.api)
       },
       state: (s, { props: props2 }) => ({
@@ -58872,8 +58878,17 @@ var flowGraphPrimitive = definePrimitive({
       },
       keys: ["Escape"],
       on: {
-        pointerDown: (ev) => {
-          ev.stopPropagation();
+        pointerDown: (ev, c) => handlePortPointerDown(ev, c.props, c),
+        pointerUp: (_ev, c) => {
+          const snap = c.store.get();
+          if (snap.disabled || snap.readOnly) return;
+          if (c.props.side === "input" && snap.pendingOutputPort !== null) {
+            c.store.set({ activeDrag: null });
+            c.api.completeConnection(c.props.nodeId, c.props.portId, {
+              reason: "port-connect",
+              source: "pointer"
+            });
+          }
         },
         keyDown: (ev, c) => {
           if (ev.key === "Escape" && c.api.cancelConnection()) {
@@ -58993,6 +59008,14 @@ function renderFlowGraph(context, options) {
     ...shared,
     part: instance.part("statusBanner"),
     container: "row",
+    styleOverride: {
+      position: "absolute",
+      inset: {
+        top: tokens.space.s0,
+        left: tokens.space.s0,
+        right: tokens.space.s0
+      }
+    },
     children: statusText.length > 0 ? [statusText] : []
   });
   const nodeMap = /* @__PURE__ */ new Map();
@@ -59026,6 +59049,9 @@ function renderFlowGraph(context, options) {
       })
     );
   }
+  if (statusBannerEl !== null) {
+    stageChildren.push(statusBannerEl);
+  }
   const stageEl = renderPart({
     ...shared,
     part: instance.part("stage"),
@@ -59043,7 +59069,7 @@ function renderFlowGraph(context, options) {
     styleOverride: {
       width: state.width
     },
-    children: [toolbarEl, statusBannerEl, stageEl]
+    children: [toolbarEl, stageEl]
   }) ?? div116().id(options.id);
 }
 function resolveInitialState(opts) {
@@ -59066,13 +59092,15 @@ function resolveInitialState(opts) {
     pendingOutputPort: null,
     statusMessage: null,
     statusTone: null,
-    panDrag: null
+    stageOrigin: ZERO_POINT,
+    activeDrag: null
   };
 }
 function syncGraphState(opts, prev) {
   const disabled = opts.disabled === true;
   const readOnly = opts.readOnly === true;
   const locked = disabled || readOnly;
+  const nextDrag = disabled ? null : locked && prev.activeDrag !== null && prev.activeDrag.kind !== "pan" ? null : prev.activeDrag;
   return {
     nodes: opts.nodes !== void 0 ? opts.nodes : prev.nodes,
     edges: opts.edges !== void 0 ? opts.edges : prev.edges,
@@ -59088,7 +59116,8 @@ function syncGraphState(opts, prev) {
     pendingOutputPort: locked ? null : prev.pendingOutputPort,
     statusMessage: locked ? null : prev.statusMessage,
     statusTone: locked ? null : prev.statusTone,
-    panDrag: disabled ? null : prev.panDrag
+    stageOrigin: prev.stageOrigin,
+    activeDrag: nextDrag
   };
 }
 function resolvePositive2(value, fallback) {
@@ -59146,10 +59175,8 @@ function buildEdgeVectorShapes(graphId, state, nodeMap, tokens) {
       const draftAnchor = resolveFlowPortAnchor(draftNode, state.pendingOutputPort.portId);
       if (draftAnchor !== null) {
         const fromScreen = worldToScreen(draftAnchor, state.transform);
-        const toScreen = {
-          x: fromScreen.x + DRAFT_EDGE_STUB_DX,
-          y: fromScreen.y
-        };
+        const wireDrag = state.activeDrag?.kind === "wire" ? state.activeDrag : null;
+        const toScreen = wireDrag?.moved ? { x: wireDrag.pointerLocalX, y: wireDrag.pointerLocalY } : { x: fromScreen.x + DRAFT_EDGE_STUB_DX, y: fromScreen.y };
         const sampled = sampleFlowEdgePolyline(fromScreen, toScreen, EDGE_CURVE_SAMPLES);
         shapes.push({
           id: `${graphId}-edge-draft`,
@@ -59272,17 +59299,18 @@ function renderNodePortButtons(nodeId, ports, state, instance, context, density)
   }
   return buttons;
 }
-function handleStagePan(phase, ev, c) {
-  if (phase === "up") {
-    if (c.state.panDrag !== null) {
-      c.store.set({ panDrag: null });
-    }
-    return;
-  }
-  if (c.state.disabled) return;
+function handleStagePointer(phase, ev, c) {
+  const snap = c.store.get();
   if (phase === "down") {
+    if (snap.disabled) return;
+    const stageOrigin = {
+      x: ev.localX !== void 0 ? ev.x - ev.localX : 0,
+      y: ev.localY !== void 0 ? ev.y - ev.localY : 0
+    };
     c.store.set({
-      panDrag: {
+      stageOrigin,
+      activeDrag: {
+        kind: "pan",
         startX: ev.x,
         startY: ev.y,
         origin: c.api.getTransform()
@@ -59290,10 +59318,187 @@ function handleStagePan(phase, ev, c) {
     });
     return;
   }
-  const drag = c.state.panDrag;
+  const drag = snap.activeDrag;
   if (drag === null) return;
-  const next = panViewport(drag.origin, ev.x - drag.startX, ev.y - drag.startY);
-  c.api.setTransform(next, { reason: "pan", source: "pointer" });
+  if (phase === "up") {
+    c.store.set({ activeDrag: null });
+    if (drag.kind === "wire") {
+      const localX2 = ev.localX ?? ev.x - drag.stageOriginX;
+      const localY2 = ev.localY ?? ev.y - drag.stageOriginY;
+      const insideStage = localX2 >= 0 && localY2 >= 0 && localX2 <= snap.width && localY2 <= snap.height;
+      if (insideStage) {
+        const hit = hitTestFlowGraphInputPort(
+          c.api.getNodes(),
+          c.api.getTransform(),
+          localX2,
+          localY2
+        );
+        if (hit !== null && hit.nodeId !== drag.fromNodeId) {
+          c.api.completeConnection(hit.nodeId, hit.portId, {
+            reason: "port-connect",
+            source: "pointer"
+          });
+          return;
+        }
+      }
+      if (drag.moved) {
+        c.api.cancelConnection();
+      }
+    }
+    return;
+  }
+  if (snap.disabled || ev.button !== "left") {
+    if (drag.kind === "wire" && drag.moved) {
+      c.api.cancelConnection();
+    }
+    c.store.set({ activeDrag: null });
+    return;
+  }
+  if (drag.kind === "pan") {
+    const next = panViewport(drag.origin, ev.x - drag.startX, ev.y - drag.startY);
+    c.api.setTransform(next, { reason: "pan", source: "pointer" });
+    return;
+  }
+  if (drag.kind === "node") {
+    const dx = ev.x - drag.startX;
+    const dy = ev.y - drag.startY;
+    if (Math.hypot(dx, dy) >= NODE_SELECT_DRAG_THRESHOLD_PX) {
+      c.api.selectNode(drag.nodeId, { reason: "node-select", source: "pointer" });
+    }
+    const safeZoom = drag.zoom > 0 ? drag.zoom : 1;
+    c.api.moveNode(
+      drag.nodeId,
+      drag.originNodeX + dx / safeZoom,
+      drag.originNodeY + dy / safeZoom,
+      {
+        reason: "node-move",
+        source: "pointer"
+      }
+    );
+    return;
+  }
+  const localX = ev.localX ?? ev.x - drag.stageOriginX;
+  const localY = ev.localY ?? ev.y - drag.stageOriginY;
+  const moved = drag.moved || Math.hypot(ev.x - drag.startX, ev.y - drag.startY) >= WIRE_DRAG_THRESHOLD_PX;
+  c.store.set({
+    activeDrag: {
+      ...drag,
+      pointerLocalX: localX,
+      pointerLocalY: localY,
+      moved
+    }
+  });
+}
+function handleNodePointerDown(ev, nodeId, c) {
+  const snap = c.store.get();
+  if (snap.disabled) return;
+  if (snap.readOnly) {
+    c.store.set({ activeDrag: null });
+    return;
+  }
+  const curNode = c.api.getNodes().find((n) => n.id === nodeId);
+  if (curNode === void 0) return;
+  if (snap.pendingOutputPort !== null && snap.pendingOutputPort.nodeId !== nodeId) {
+    const pinHit = hitTestFlowGraphInputPort(
+      [curNode],
+      c.api.getTransform(),
+      ev.x - snap.stageOrigin.x,
+      ev.y - snap.stageOrigin.y
+    );
+    if (pinHit !== null) {
+      c.store.set({ activeDrag: null });
+      c.api.completeConnection(pinHit.nodeId, pinHit.portId, {
+        reason: "port-connect",
+        source: "pointer"
+      });
+      return;
+    }
+  }
+  c.store.set({
+    activeDrag: {
+      kind: "node",
+      nodeId,
+      startX: ev.x,
+      startY: ev.y,
+      originNodeX: curNode.x,
+      originNodeY: curNode.y,
+      zoom: c.api.getTransform().zoom
+    }
+  });
+}
+function handlePortPointerDown(ev, props2, c) {
+  ev.stopPropagation();
+  const snap = c.store.get();
+  if (snap.disabled || snap.readOnly) {
+    c.store.set({ activeDrag: null });
+    return;
+  }
+  if (props2.side === "output") {
+    const origin = snap.stageOrigin;
+    c.api.startConnection(props2.nodeId, props2.portId);
+    c.store.set({
+      activeDrag: {
+        kind: "wire",
+        fromNodeId: props2.nodeId,
+        fromPortId: props2.portId,
+        startX: ev.x,
+        startY: ev.y,
+        stageOriginX: origin.x,
+        stageOriginY: origin.y,
+        pointerLocalX: ev.x - origin.x,
+        pointerLocalY: ev.y - origin.y,
+        moved: false
+      }
+    });
+    return;
+  }
+  c.store.set({ activeDrag: null });
+  if (snap.pendingOutputPort !== null) {
+    c.api.completeConnection(props2.nodeId, props2.portId, {
+      reason: "port-connect",
+      source: "pointer"
+    });
+  }
+}
+function hitTestFlowGraphInputPort(nodes, transform, localX, localY) {
+  const zoom = transform.zoom > 0 ? transform.zoom : 1;
+  for (let i = nodes.length - 1; i >= 0; i -= 1) {
+    const node = nodes[i];
+    if (node === void 0) continue;
+    const inputs = node.inputs ?? [];
+    if (inputs.length === 0) continue;
+    const screenPos = worldToScreen({ x: node.x, y: node.y }, transform);
+    const screenW = Math.max(MIN_NODE_SCREEN_WIDTH, Math.round(node.width * zoom));
+    const screenH = Math.max(MIN_NODE_SCREEN_HEIGHT, Math.round(node.height * zoom));
+    const maxInputX = screenPos.x + Math.max(64 * Math.min(1, zoom), screenW * 0.65);
+    if (localX < screenPos.x - 10 || localX > maxInputX) continue;
+    const hasSubtitle = node.subtitle !== void 0 && node.subtitle.length > 0;
+    const minInputY = screenPos.y + Math.min(screenH * 0.45, (hasSubtitle ? 32 : 20) * zoom);
+    const maxInputY = screenPos.y + screenH + 8;
+    if (localY < minInputY || localY > maxInputY) continue;
+    if (inputs.length === 1) {
+      const only = inputs[0];
+      return only !== void 0 ? { nodeId: node.id, portId: only.id } : null;
+    }
+    const portsTop = screenPos.y + (hasSubtitle ? 40 : 24) * zoom;
+    const rowPitch = 22 * zoom;
+    let bestPort;
+    let bestDist = Number.POSITIVE_INFINITY;
+    for (let j = 0; j < inputs.length; j += 1) {
+      const candidate = inputs[j];
+      if (candidate === void 0) continue;
+      const rowCenterY = portsTop + j * rowPitch + 10 * zoom;
+      const dist = Math.abs(localY - rowCenterY);
+      if (dist < bestDist) {
+        bestDist = dist;
+        bestPort = candidate;
+      }
+    }
+    if (bestPort !== void 0) {
+      return { nodeId: node.id, portId: bestPort.id };
+    }
+  }
+  return null;
 }
 function handleStageWheel(ev, state, api) {
   if (state.disabled) return;
