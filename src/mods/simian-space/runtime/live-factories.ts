@@ -1,4 +1,5 @@
 import type { FactoryLoaderHost } from '../io/async-host.ts';
+import { createRecordIo } from '../io/factory-records.ts';
 import { type Registration, readRegister } from '../io/factory-register.ts';
 import { isWindowVisible } from '../io/herdr.ts';
 import { RegisteredBoards } from '../io/registered-boards.ts';
@@ -7,7 +8,9 @@ import {
   type FactoryLoadState,
   failFactoryLoad,
 } from '../model/factory/load.ts';
+import type { FactoryRecordState } from '../model/factory/record-progress.ts';
 import type { Factory } from '../model/types.ts';
+import { FactoryRecords } from './factory-records.ts';
 
 type Row = ReturnType<RegisteredBoards['snapshot']>['rows'][number];
 
@@ -28,6 +31,7 @@ export class LiveFactories {
   private loading = false;
   private reading: ReturnType<typeof readRegister> | null = null;
   private registeredCount = 0;
+  private pausedEntries: readonly Registration[] = [];
 
   get registerStatus() {
     return this.registerState === 'ready' ? this.registeredCount : this.registerState;
@@ -76,9 +80,19 @@ export class LiveFactories {
   private running = false;
   private queued = false;
   private readonly boards = new RegisteredBoards({ visible: () => this.open && isWindowVisible() });
+  /** Pull requests and issues of each factory, read only while Factories is open. */
+  private readonly records = new FactoryRecords({
+    io: createRecordIo(),
+    visible: () => this.open && isWindowVisible(),
+  });
 
   reader(id: string) {
     return this.boards.reader(id);
+  }
+
+  /** What is known of a factory's record of pull requests and issues. */
+  recordState(id: string): FactoryRecordState {
+    return this.records.state(id);
   }
 
   visit(open: boolean, id: string | null, host: FactoryLoaderHost) {
@@ -98,6 +112,7 @@ export class LiveFactories {
     this.open = false;
     this.serial++;
     this.boards.update([]);
+    this.records.close();
   }
 
   update(entries: readonly Registration[]) {
@@ -107,6 +122,7 @@ export class LiveFactories {
     if (this.notice) this.state = { kind: 'never-loaded' };
     this.notice = null;
     this.allPaused = entries.length > 0 && entries.every((entry) => entry.paused);
+    this.pausedEntries = entries.filter((e) => e.paused);
     this.boards.update(entries.filter((e) => !e.paused));
     this.publish();
   }
@@ -129,6 +145,7 @@ export class LiveFactories {
       return;
     }
     if (manual && this.registerState === 'ready') this.boards.retry(id);
+    this.readRecords(host);
     if (this.running) {
       this.queued = true;
       return;
@@ -168,8 +185,29 @@ export class LiveFactories {
     });
   }
 
+  private readRecords(host: FactoryLoaderHost) {
+    if (!this.records.due()) return;
+    host.spawn(async (task) => {
+      if (await this.records.turn(() => task.notify())) task.notify();
+    });
+  }
+
   private publish() {
     const { rows, detail } = this.boards.snapshot();
+    this.records.update([
+      ...rows.map((row) => ({
+        id: row.entry.id,
+        machine: row.entry.machine,
+        repositories: row.counts?.repositories ?? [],
+      })),
+      // A paused factory is not on the boards, but its record on disk is still shown.
+      ...this.pausedEntries.map(({ id, machine }) => ({
+        id,
+        machine,
+        repositories: [],
+        paused: true,
+      })),
+    ]);
     this.factories = rows.map((row) =>
       row.entry.id === detail?.id
         ? {

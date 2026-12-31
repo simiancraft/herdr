@@ -278,7 +278,16 @@ describe('Input and shell behavioral tests', () => {
       return Promise.resolve(null);
     };
     let activityReads = 0;
+    let recordReads = 0;
     herdrMock.exec = (_command, args) => {
+      // The factory's record is read beside the board; answer it apart from the board reads.
+      if (
+        Array.isArray(args) &&
+        args.some((arg) => typeof arg === 'string' && arg.includes('rateLimit{remaining resetAt}'))
+      ) {
+        recordReads++;
+        return Promise.resolve({ code: 1, stdout: '', stderr: 'no record in this test' });
+      }
       if (
         Array.isArray(args) &&
         args.some((arg) => typeof arg === 'string' && arg.startsWith('queryText='))
@@ -355,6 +364,7 @@ describe('Input and shell behavioral tests', () => {
       await new Promise((r) => setTimeout(r, 0));
       expect(execCount).toBe(4);
       expect(activityReads).toBe(2);
+      expect(recordReads).toBeGreaterThan(0);
       finishPending('Board v3');
       await new Promise((r) => setTimeout(r, 0));
     } finally {
