@@ -335,7 +335,11 @@ export function renderTabs(
 
   const triggers = options.items.map((item) => {
     const triggerProps = toTriggerSlotProps(item);
-    const indicatorEl = renderPart({ ...shared, part: instance.part('indicator', triggerProps) });
+    const indicatorEl = renderPart({
+      ...shared,
+      container: 'row',
+      part: instance.part('indicator', triggerProps),
+    });
     return renderPart({
       ...shared,
       part: instance.part('trigger', triggerProps),

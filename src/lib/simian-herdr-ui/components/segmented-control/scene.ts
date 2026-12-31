@@ -44,15 +44,13 @@ export const SEGMENTED_CONTROL_CATALOGUE_ENTRY: KitCatalogueEntry = {
   id: 'segmented-control',
   title: 'Segmented Control',
   category: 'basics',
-  summary:
-    'Single plate strip for switching one of a small set of adjacent choices with roving keyboard navigation, 1px inter-segment dividers, and a non-shifting inset focus ring.',
+  summary: 'Switch between related views in a single row.',
   parts: ['root', 'segment', 'glyph', 'label', 'divider'],
   scenes: [
     {
       id: 'segmented-control-interactive',
-      title: 'Interactive Adjacent Choices',
-      description:
-        'Click, Space, or ArrowLeft, ArrowRight, Home, and End keys switch the active choice.',
+      title: 'View selection',
+      description: 'Click a view or use the arrow keys to switch.',
       render: (ctx: KitRenderContext): NativeElement =>
         renderSegmentedControl(ctx, {
           id: 'sink-seg-interactive',
@@ -63,9 +61,8 @@ export const SEGMENTED_CONTROL_CATALOGUE_ENTRY: KitCatalogueEntry = {
     },
     {
       id: 'segmented-control-long-focus',
-      title: 'Long Middle Segment & Reserved Focus',
-      description:
-        'Moving keyboard focus onto or across a long middle segment uses a reserved inset frame without shifting width.',
+      title: 'Long labels',
+      description: 'Compare the two rows. The focus frame leaves each segment the same width.',
       render: (ctx: KitRenderContext): NativeElement => {
         const { tokens } = resolveRenderEnvironment(ctx);
         return v_flex()
@@ -94,9 +91,8 @@ export const SEGMENTED_CONTROL_CATALOGUE_ENTRY: KitCatalogueEntry = {
     },
     {
       id: 'segmented-control-disabled',
-      title: 'Disabled Segment & Disabled Strip',
-      description:
-        'A disabled segment is skipped by arrow navigation, and a disabled strip preserves its active selection.',
+      title: 'Disabled choices',
+      description: 'Arrow keys skip Maintenance. The disabled row keeps Locked selected.',
       render: (ctx: KitRenderContext): NativeElement => {
         const { tokens } = resolveRenderEnvironment(ctx);
         return v_flex()
@@ -135,8 +131,8 @@ export const SEGMENTED_CONTROL_CATALOGUE_ENTRY: KitCatalogueEntry = {
     },
     {
       id: 'segmented-control-glyphs',
-      title: 'Glyph & Label Segments',
-      description: 'Leading glyph marks paired with concise segment labels.',
+      title: 'Icons and labels',
+      description: 'Pair each layout name with its icon.',
       render: (ctx: KitRenderContext): NativeElement =>
         renderSegmentedControl(ctx, {
           id: 'sink-seg-glyphs',
@@ -147,8 +143,8 @@ export const SEGMENTED_CONTROL_CATALOGUE_ENTRY: KitCatalogueEntry = {
     },
     {
       id: 'segmented-control-density',
-      title: 'Compact vs Regular Density',
-      description: 'Compares 28px/8px compact strips against 32px/12px regular strips.',
+      title: 'Density',
+      description: 'Compare the compact and regular date controls.',
       render: (ctx: KitRenderContext): NativeElement => {
         const { tokens } = resolveRenderEnvironment(ctx);
         return h_flex()

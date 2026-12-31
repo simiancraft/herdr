@@ -38,15 +38,13 @@ export const RADIO_CATALOGUE_ENTRY: KitCatalogueEntry = {
   id: 'radio',
   title: 'Radio',
   category: 'basics',
-  summary:
-    'Mutually exclusive radio option group with single-tab-stop roving focus, ArrowUp, ArrowDown, ArrowLeft, ArrowRight, Home, and End navigation, Space selection, and preserved disabled indicators.',
+  summary: 'Choose one option from a group.',
   parts: ['root', 'item', 'circle', 'dot', 'label', 'description'],
   scenes: [
     {
       id: 'radio-interactive',
-      title: 'Interactive Vertical & Horizontal Groups',
-      description:
-        'Live vertical and horizontal labeled radio groups supporting click, Space, and arrow-key selection.',
+      title: 'Group direction',
+      description: 'Use the arrow keys to change the selection in either group.',
       render: (ctx: KitRenderContext): NativeElement => {
         const { tokens } = resolveRenderEnvironment(ctx);
         return v_flex()
@@ -71,9 +69,8 @@ export const RADIO_CATALOGUE_ENTRY: KitCatalogueEntry = {
     },
     {
       id: 'radio-focus-and-disabled',
-      title: 'Unselected Focus & Disabled Selection',
-      description:
-        'Focus frame on an unselected choice beside a selected choice, plus a disabled group preserving its selected dot.',
+      title: 'Focus and selection',
+      description: 'The frame shows focus. The dot shows the current choice, even when disabled.',
       render: (ctx: KitRenderContext): NativeElement => {
         const { tokens } = resolveRenderEnvironment(ctx);
         return h_flex()
@@ -128,9 +125,8 @@ export const RADIO_CATALOGUE_ENTRY: KitCatalogueEntry = {
     },
     {
       id: 'radio-density',
-      title: 'Compact vs Regular Density',
-      description:
-        'Side-by-side comparison of compact (28px hit, 14px circle, 6px dot) and regular (32px hit, 16px circle, 8px dot) densities.',
+      title: 'Density',
+      description: 'Compare the circle size and spacing in compact and regular groups.',
       render: (ctx: KitRenderContext): NativeElement => {
         const { tokens } = resolveRenderEnvironment(ctx);
         return h_flex()

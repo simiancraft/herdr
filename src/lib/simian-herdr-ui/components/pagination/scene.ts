@@ -15,8 +15,7 @@ export const PAGINATION_CATALOGUE_ENTRY: KitCatalogueEntry = {
   id: 'pagination',
   title: 'Pagination',
   category: 'basics',
-  summary:
-    'Discrete page navigation with compact fixed-width current-of-total caption, selectable ellipsis page lists, and persistent disabled boundary controls.',
+  summary: 'Move through a set of pages.',
   parts: [
     'root',
     'previous',
@@ -32,9 +31,8 @@ export const PAGINATION_CATALOGUE_ENTRY: KitCatalogueEntry = {
   scenes: [
     {
       id: 'pagination-width-and-boundaries',
-      title: '9 of 12 vs 10 of 12 & Boundary Controls',
-      description:
-        'Stacked 9 of 12 and 10 of 12 compact strips keep identical control alignment, and first/last pages retain both previous and next buttons.',
+      title: 'Page counts',
+      description: 'Compare pages 9 and 10. Both arrows stay in place at either end.',
       render: (ctx: KitRenderContext): NativeElement => {
         const { tokens } = resolveRenderEnvironment(ctx);
         return v_flex()
@@ -70,9 +68,8 @@ export const PAGINATION_CATALOGUE_ENTRY: KitCatalogueEntry = {
     },
     {
       id: 'pagination-selectable-pages',
-      title: 'Selectable Page List & Ellipsis',
-      description:
-        'Interactive page strip with ellipsis ranges, cyan lower rule on the current page, and warm focus frame.',
+      title: 'Page numbers',
+      description: 'Choose a page in the first row. The underline follows your selection.',
       render: (ctx: KitRenderContext): NativeElement => {
         const { tokens } = resolveRenderEnvironment(ctx);
         return v_flex()
@@ -100,9 +97,8 @@ export const PAGINATION_CATALOGUE_ENTRY: KitCatalogueEntry = {
     },
     {
       id: 'pagination-states',
-      title: 'Interactive Compact, Disabled, and Pending',
-      description:
-        'Live compact pagination beside disabled (value intact) and pending (trailing indicator reserved) states.',
+      title: 'Interaction states',
+      description: 'Try the first set of arrows. The others are disabled or waiting for an update.',
       render: (ctx: KitRenderContext): NativeElement => {
         const { tokens } = resolveRenderEnvironment(ctx);
         return h_flex()

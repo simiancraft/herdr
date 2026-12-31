@@ -15,14 +15,13 @@ export const SEPARATOR_CATALOGUE_ENTRY: KitCatalogueEntry = {
   id: 'separator',
   title: 'Separator',
   category: 'basics',
-  summary:
-    'Quiet horizontal or vertical structural hairline rule with optional density-aware inset and inline soft caption.',
+  summary: 'Divide related controls or sections.',
   parts: ['root', 'leadingRule', 'caption', 'trailingRule'],
   scenes: [
     {
       id: 'separator-vertical-toolbar',
-      title: 'Vertical Tool Groups',
-      description: 'Two compact tool groups joined by a vertical hairline separator.',
+      title: 'Tool groups',
+      description: 'Compare full and inset dividers between commands.',
       render: (ctx: KitRenderContext): NativeElement => {
         const { tokens } = resolveRenderEnvironment(ctx);
         return h_flex()
@@ -31,10 +30,7 @@ export const SEPARATOR_CATALOGUE_ENTRY: KitCatalogueEntry = {
           .gap(tokens.space.s8)
           .px(tokens.space.s10)
           .items_center()
-          .bg(tokens.colors.surface)
-          .border(tokens.stroke.hairline)
-          .border_color(tokens.colors.border)
-          .rounded(tokens.radius.sm)
+          .bg(tokens.colors.plate)
           .children([
             renderButton(ctx, {
               id: 'sink-sep-tool-build',
@@ -75,8 +71,8 @@ export const SEPARATOR_CATALOGUE_ENTRY: KitCatalogueEntry = {
     },
     {
       id: 'separator-horizontal-sections',
-      title: 'Horizontal Panel Sections',
-      description: 'Plain full-bleed and density-inset horizontal dividers between panel sections.',
+      title: 'Panel sections',
+      description: 'Compare full and inset rules.',
       render: (ctx: KitRenderContext): NativeElement => {
         const { tokens } = resolveRenderEnvironment(ctx);
         return v_flex()
@@ -84,10 +80,7 @@ export const SEPARATOR_CATALOGUE_ENTRY: KitCatalogueEntry = {
           .w_full()
           .gap(tokens.space.s10)
           .py(tokens.space.s10)
-          .bg(tokens.colors.surface)
-          .border(tokens.stroke.hairline)
-          .border_color(tokens.colors.border)
-          .rounded(tokens.radius.sm)
+          .bg(tokens.colors.plate)
           .children([
             div()
               .id('sink-sep-panel-section-top')
@@ -134,9 +127,8 @@ export const SEPARATOR_CATALOGUE_ENTRY: KitCatalogueEntry = {
     },
     {
       id: 'separator-captioned',
-      title: 'Captioned Section Breaks',
-      description:
-        'Soft inline caption breaks a single rule with an 8px gap on each side without doubled lines.',
+      title: 'Section labels',
+      description: 'A caption sits between the two lines.',
       render: (ctx: KitRenderContext): NativeElement => {
         const { tokens } = resolveRenderEnvironment(ctx);
         return v_flex()
@@ -144,10 +136,7 @@ export const SEPARATOR_CATALOGUE_ENTRY: KitCatalogueEntry = {
           .w_full()
           .gap(tokens.space.s12)
           .p(tokens.space.s12)
-          .bg(tokens.colors.surface)
-          .border(tokens.stroke.hairline)
-          .border_color(tokens.colors.border)
-          .rounded(tokens.radius.sm)
+          .bg(tokens.colors.plate)
           .children([
             renderSeparator(ctx, {
               id: 'sink-sep-captioned-plain',

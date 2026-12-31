@@ -306,7 +306,10 @@ export function renderPart(options: RenderPartOptions): NativeElement | null {
 
   wirePartEvents(el, instance, part, partAddress, env.host);
 
-  if (options.glyphOrientation !== undefined && options.children === undefined) {
+  if (
+    (options.glyphOrientation !== undefined || resolvedStyle.glyph?.text !== undefined) &&
+    options.children === undefined
+  ) {
     el.child(renderSkinGlyph(resolvedStyle, options.glyphOrientation));
   }
   if (options.pendingIndicator === true && options.children === undefined) {

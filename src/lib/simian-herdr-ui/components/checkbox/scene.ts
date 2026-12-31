@@ -29,15 +29,13 @@ export const CHECKBOX_CATALOGUE_ENTRY: KitCatalogueEntry = {
   id: 'checkbox',
   title: 'Checkbox',
   category: 'basics',
-  summary:
-    'Accessible tri-state checkbox supporting unchecked, mixed, and checked states, Space keyboard toggling, parent-child grouping, and compact or regular density.',
+  summary: 'Select one option or a whole group.',
   parts: ['root', 'box', 'indicator', 'label', 'description', 'spinner'],
   scenes: [
     {
       id: 'checkbox-parent-child',
-      title: 'Interactive Parent & Child Group',
-      description:
-        'Toggling the parent checks or unchecks every child; toggling a single child updates the parent to mixed.',
+      title: 'Telemetry channels',
+      description: 'Choose one channel, then select the whole group.',
       render: (ctx: KitRenderContext): NativeElement => {
         const { tokens, host } = resolveRenderEnvironment(ctx);
         const initialParent = deriveParentCheckboxState(
@@ -88,9 +86,8 @@ export const CHECKBOX_CATALOGUE_ENTRY: KitCatalogueEntry = {
     },
     {
       id: 'checkbox-states',
-      title: 'Unchecked, Mixed & Checked States',
-      description:
-        'Tri-state checkboxes across resting, focused, disabled, read-only, invalid, and pending states.',
+      title: 'Selection and availability',
+      description: 'A dash means part of the group is selected.',
       render: (ctx: KitRenderContext): NativeElement => {
         const { tokens } = resolveRenderEnvironment(ctx);
         return h_flex()
@@ -175,9 +172,8 @@ export const CHECKBOX_CATALOGUE_ENTRY: KitCatalogueEntry = {
     },
     {
       id: 'checkbox-density',
-      title: 'Compact & Regular Density',
-      description:
-        'Square 14 px compact boxes and 16 px regular boxes across unchecked, mixed, checked, and aria-label controls.',
+      title: 'Compact and regular',
+      description: 'Compare the three states at both sizes.',
       render: (ctx: KitRenderContext): NativeElement => {
         const { tokens } = resolveRenderEnvironment(ctx);
         return h_flex()

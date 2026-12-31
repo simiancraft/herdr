@@ -59,39 +59,41 @@ export function renderComponentsToolbar(props: ComponentsToolbarProps): NativeEl
     .gap(t.space.s8)
     .flex_wrap()
     .child(
-      h_flex()
-        .gap(t.space.s6)
-        .items_center()
-        .flex_wrap()
-        .child(
-          renderButton(ctx, {
-            id: 'components-cat-all',
-            label: `All kinds (${entries.length})`,
-            size: 'xs',
-            variant: 'subtle',
-            selected: activeCategory === 'all',
-            onPress:
-              props.onSelectCategory !== undefined
-                ? () => props.onSelectCategory?.('all')
-                : undefined,
-          }),
-        )
-        .children(
-          populatedCategories.map((cat) => {
-            const count = entries.filter((entry) => entry.category === cat).length;
-            return renderButton(ctx, {
-              id: `components-cat-${cat}`,
-              label: `${KIT_CATEGORY_LABELS[cat]} (${count})`,
-              size: 'xs',
-              variant: 'subtle',
-              selected: activeCategory === cat,
-              onPress:
-                props.onSelectCategory !== undefined
-                  ? () => props.onSelectCategory?.(cat)
-                  : undefined,
-            });
-          }),
-        ),
+      populatedCategories.length === 1 && activeCategory === 'all'
+        ? div().text_color(t.colors.soft).text_size(t.fontSize.sm).child('Jump to component')
+        : h_flex()
+            .gap(t.space.s6)
+            .items_center()
+            .flex_wrap()
+            .child(
+              renderButton(ctx, {
+                id: 'components-cat-all',
+                label: `All kinds (${entries.length})`,
+                size: 'xs',
+                variant: 'subtle',
+                selected: activeCategory === 'all',
+                onPress:
+                  props.onSelectCategory !== undefined
+                    ? () => props.onSelectCategory?.('all')
+                    : undefined,
+              }),
+            )
+            .children(
+              populatedCategories.map((cat) => {
+                const count = entries.filter((entry) => entry.category === cat).length;
+                return renderButton(ctx, {
+                  id: `components-cat-${cat}`,
+                  label: `${KIT_CATEGORY_LABELS[cat]} (${count})`,
+                  size: 'xs',
+                  variant: 'subtle',
+                  selected: activeCategory === cat,
+                  onPress:
+                    props.onSelectCategory !== undefined
+                      ? () => props.onSelectCategory?.(cat)
+                      : undefined,
+                });
+              }),
+            ),
     )
     .child(
       h_flex()

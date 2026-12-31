@@ -14,15 +14,14 @@ export const RATING_CATALOGUE_ENTRY: KitCatalogueEntry = {
   id: 'rating',
   title: 'Rating',
   category: 'basics',
-  summary:
-    'Discrete score control distinguishing unrated, explicit zero, committed marks, and independent hover preview with roving keyboard navigation.',
+  summary: 'Preview a score before choosing it.',
   parts: ['root', 'marks', 'mark', 'glyph', 'caption', 'clear', 'spinner'],
   scenes: [
     {
       id: 'rating-comparison',
-      title: 'Preview Below Committed, Unrated, Zero, and Read-Only',
+      title: 'Preview and saved score',
       description:
-        'Side-by-side comparison of preview below a committed score (2 over 4), unrated (null), explicit zero (0), and read-only.',
+        'The first row previews two stars while four remain saved. Compare an unrated item with a score of zero.',
       render: (ctx: KitRenderContext): NativeElement => {
         const { tokens } = resolveRenderEnvironment(ctx);
         return v_flex()
@@ -57,9 +56,8 @@ export const RATING_CATALOGUE_ENTRY: KitCatalogueEntry = {
     },
     {
       id: 'rating-interactive',
-      title: 'Interactive, Clearable, and Densities',
-      description:
-        'Live interactive ratings supporting click, hover preview, clearable reset, compact density, and keyboard focus.',
+      title: 'Choose a score',
+      description: 'Hover over a star to preview it. Click to save or choose Clear to reset.',
       render: (ctx: KitRenderContext): NativeElement => {
         const { tokens } = resolveRenderEnvironment(ctx);
         return h_flex()
@@ -92,9 +90,8 @@ export const RATING_CATALOGUE_ENTRY: KitCatalogueEntry = {
     },
     {
       id: 'rating-states',
-      title: 'Disabled and Pending States',
-      description:
-        'Disabled score preserves its measurement in muted ink; pending preserves the committed score beside a separate busy indicator.',
+      title: 'Disabled and pending',
+      description: 'The score stays visible while a change is pending.',
       render: (ctx: KitRenderContext): NativeElement => {
         const { tokens } = resolveRenderEnvironment(ctx);
         return h_flex()

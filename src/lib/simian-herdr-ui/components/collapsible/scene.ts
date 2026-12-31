@@ -14,14 +14,13 @@ export const COLLAPSIBLE_CATALOGUE_ENTRY: KitCatalogueEntry = {
   id: 'collapsible',
   title: 'Collapsible',
   category: 'basics',
-  summary:
-    'Single-block disclosure with a persistent trigger, aligned trailing count and end chevron, optional mounted panel preservation, and keyboard activation.',
+  summary: 'Show or hide a section from its heading.',
   parts: ['root', 'trigger', 'title', 'count', 'spinner', 'chevron', 'body'],
   scenes: [
     {
       id: 'collapsible-interactive',
-      title: 'Interactive Disclosure',
-      description: 'Click, Enter, or Space toggles the panel while keeping the heading visible.',
+      title: 'Disclosure',
+      description: 'Click the heading or press Enter or Space.',
       render: (ctx: KitRenderContext): NativeElement =>
         renderCollapsible(ctx, {
           id: 'sink-col-interactive',
@@ -34,9 +33,8 @@ export const COLLAPSIBLE_CATALOGUE_ENTRY: KitCatalogueEntry = {
     },
     {
       id: 'collapsible-long-card',
-      title: 'Collapsed vs Expanded Long Card',
-      description:
-        'Long titles clip cleanly at the end so the trailing count and end chevron stay aligned across collapsed and expanded states.',
+      title: 'Long titles',
+      description: 'The count stays visible when the title shortens.',
       render: (ctx: KitRenderContext): NativeElement => {
         const { tokens } = resolveRenderEnvironment(ctx);
         return v_flex()
@@ -66,9 +64,8 @@ export const COLLAPSIBLE_CATALOGUE_ENTRY: KitCatalogueEntry = {
     },
     {
       id: 'collapsible-states',
-      title: 'Focused, Pending & Disabled States',
-      description:
-        'Keyboard focus frame on the trigger, busy indicator without geometry reflow, and disabled headers retaining their open or closed direction.',
+      title: 'Focus and availability',
+      description: 'Check the heading as the panel refreshes.',
       render: (ctx: KitRenderContext): NativeElement => {
         const { tokens } = resolveRenderEnvironment(ctx);
         return v_flex()
@@ -113,9 +110,8 @@ export const COLLAPSIBLE_CATALOGUE_ENTRY: KitCatalogueEntry = {
     },
     {
       id: 'collapsible-density',
-      title: 'Compact vs Regular Density',
-      description:
-        'Independent compact (28 px trigger, 10 px inset) and regular (32 px trigger, 12 px inset) metrics.',
+      title: 'Compact and regular',
+      description: 'Compare heading height and panel spacing.',
       render: (ctx: KitRenderContext): NativeElement => {
         const { tokens } = resolveRenderEnvironment(ctx);
         return v_flex()

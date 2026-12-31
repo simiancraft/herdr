@@ -11,20 +11,33 @@ import {
   type KitSkin,
   type SkinFocusRingSpec,
 } from './contract.ts';
+import { buildNeutralAlertSkin } from './neutral-alert.ts';
 import { buildNeutralAvatarSkin } from './neutral-avatar.ts';
+import { buildNeutralBadgeSkin } from './neutral-badge.ts';
+import { buildNeutralBreadcrumbSkin } from './neutral-breadcrumb.ts';
 import { buildNeutralCheckboxSkin } from './neutral-checkbox.ts';
 import { buildNeutralCollapsibleSkin } from './neutral-collapsible.ts';
+import { buildNeutralEmptyStateSkin } from './neutral-empty-state.ts';
+import { buildNeutralKeyboardHintSkin } from './neutral-keyboard-hint.ts';
+import { buildNeutralLabelSkin } from './neutral-label.ts';
+import { buildNeutralLabelValueSkin } from './neutral-label-value.ts';
 import { buildNeutralMeterSkin } from './neutral-meter.ts';
 import { buildNeutralPaginationSkin } from './neutral-pagination.ts';
+import { buildNeutralPanelSkin } from './neutral-panel.ts';
 import { buildNeutralProgressSkin } from './neutral-progress.ts';
 import { buildNeutralRadioSkin } from './neutral-radio.ts';
 import { buildNeutralRatingSkin } from './neutral-rating.ts';
+import { buildNeutralScrollAreaSkin } from './neutral-scroll-area.ts';
 import { buildNeutralSegmentedControlSkin } from './neutral-segmented-control.ts';
 import { buildNeutralSeparatorSkin } from './neutral-separator.ts';
+import { buildNeutralSkeletonSkin } from './neutral-skeleton.ts';
 import { buildNeutralSliderSkin } from './neutral-slider.ts';
+import { buildNeutralSpinnerSkin } from './neutral-spinner.ts';
 import { buildNeutralTabsSkin } from './neutral-tabs.ts';
+import { buildNeutralTagSkin } from './neutral-tag.ts';
 import { buildNeutralToggleSkin } from './neutral-toggle.ts';
 import { buildNeutralToolbarSkin } from './neutral-toolbar.ts';
+import { buildNeutralTooltipSkin } from './neutral-tooltip.ts';
 import type { KitTokens } from './tokens.ts';
 
 export const NEUTRAL_SKIN: KitSkin = defineSkin({
@@ -47,6 +60,19 @@ export const NEUTRAL_SKIN: KitSkin = defineSkin({
     rating: buildNeutralRatingSkin,
     pagination: buildNeutralPaginationSkin,
     toolbar: buildNeutralToolbarSkin,
+    label: buildNeutralLabelSkin,
+    badge: buildNeutralBadgeSkin,
+    tag: buildNeutralTagSkin,
+    panel: buildNeutralPanelSkin,
+    'label-value': buildNeutralLabelValueSkin,
+    breadcrumb: buildNeutralBreadcrumbSkin,
+    alert: buildNeutralAlertSkin,
+    'empty-state': buildNeutralEmptyStateSkin,
+    skeleton: buildNeutralSkeletonSkin,
+    spinner: buildNeutralSpinnerSkin,
+    'keyboard-hint': buildNeutralKeyboardHintSkin,
+    'scroll-area': buildNeutralScrollAreaSkin,
+    tooltip: buildNeutralTooltipSkin,
   },
   fallback: buildNeutralFallbackSkin,
 });

@@ -16,15 +16,13 @@ export const TOGGLE_CATALOGUE_ENTRY: KitCatalogueEntry = {
   id: 'toggle',
   title: 'Toggle',
   category: 'basics',
-  summary:
-    'Two-state latched button with persistent pressed state, icon-only and labelled layouts, quiet, outline, and subtle variants, and Enter and Space activation.',
+  summary: 'Turn an option on or off with a press.',
   parts: ['root', 'glyph', 'label', 'mark', 'spinner'],
   scenes: [
     {
       id: 'toggle-interactive',
-      title: 'Interactive Latched Toggles',
-      description:
-        'Live glyph-only toggles with ariaLabel and glyph + label toggles across quiet, outline, and subtle variants.',
+      title: 'Icons and labels',
+      description: 'Try Grid or Live Sync.',
       render: (ctx: KitRenderContext): NativeElement => {
         const { tokens } = resolveRenderEnvironment(ctx);
         return h_flex()
@@ -73,9 +71,8 @@ export const TOGGLE_CATALOGUE_ENTRY: KitCatalogueEntry = {
     },
     {
       id: 'toggle-states',
-      title: 'States & Held Comparison',
-      description:
-        'Unlatched, held-only, latched, latched-and-held, latched-and-focused, disabled off/on, and pending states.',
+      title: 'Press and selection',
+      description: 'A selected toggle stays on after release.',
       render: (ctx: KitRenderContext): NativeElement => {
         const { tokens } = resolveRenderEnvironment(ctx);
         return h_flex()
@@ -152,8 +149,8 @@ export const TOGGLE_CATALOGUE_ENTRY: KitCatalogueEntry = {
     },
     {
       id: 'toggle-density',
-      title: 'Compact vs Regular Density',
-      description: 'Square 28px compact and 32px regular icon-only hits alongside labelled pairs.',
+      title: 'Compact and regular',
+      description: 'Compare icon buttons with labeled pairs.',
       render: (ctx: KitRenderContext): NativeElement => {
         const { tokens } = resolveRenderEnvironment(ctx);
         return h_flex()

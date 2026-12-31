@@ -366,6 +366,7 @@ export function renderPagination(
   const currentEl = renderPart({
     ...shared,
     part: instance.part('current'),
+    container: 'row',
     children: [String(s.page)],
   });
   const totalEl = renderPart({
