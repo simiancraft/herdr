@@ -39,6 +39,7 @@ import { TerminalPreview } from './runtime/terminal-preview.ts';
 import { ViewHandles } from './runtime/view-handles.ts';
 import { AgentRosterView } from './views/agents/roster-view.ts';
 import { renderWorkspaceShell } from './views/shell/index.ts';
+import { NARROW_BREAKPOINT_W } from './views/shell/layout.ts';
 
 const FOCUS_WATCH_INTERVAL_MS = 100;
 
@@ -265,7 +266,11 @@ export default class SimianSpace extends View {
   private dispatch(action: NavAction, cx: Context): void {
     const { snapshot, index } = this.currentData();
     const prev = this.nav;
-    const next = navigate(prev, action, snapshot, index);
+    const request =
+      action.type === 'zoom-body' && this.viewportWidth < NARROW_BREAKPOINT_W
+        ? { ...action, deferInspector: true }
+        : action;
+    const next = navigate(prev, request, snapshot, index);
     if (next === prev) return;
     this.actionNotice = null;
     this.pointer.clearOnNavAction(action.type);
@@ -277,13 +282,16 @@ export default class SimianSpace extends View {
       this.preview.close();
       this.explorer.resetData();
     }
+    const restoredMap = this.explorer.restoreMap(prev, next, action);
     if (
+      !restoredMap &&
       next.camera.tab === 'universe' &&
       prev.camera !== next.camera &&
       next.camera.scale !== 'all'
     )
       this.explorer.cards();
     else if (
+      !restoredMap &&
       prev.camera.tab !== next.camera.tab &&
       (next.camera.tab === 'tree' || next.camera.tab === 'universe')
     ) {

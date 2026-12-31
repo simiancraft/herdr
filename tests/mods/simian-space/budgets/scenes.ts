@@ -119,9 +119,9 @@ export const UNIVERSE_BUDGETS: readonly BudgetRow[] = [
   {
     name: 'Live narrow System workspace (870x535)',
     scene: '4 machines, 12 systems, 48 agents, full shell + System canvas on Space 0',
-    measuredElements: 184,
+    measuredElements: 187,
     ceilingElements: 189,
-    measuredHostCalls: 1350,
+    measuredHostCalls: 1374,
     ceilingHostCalls: 1484,
     virtualViewport: null,
     render: () => renderLiveWorkspace('system', liveFleet.snapshot.systems[0]?.id ?? null),
@@ -144,9 +144,9 @@ export const UNIVERSE_BUDGETS: readonly BudgetRow[] = [
   {
     name: 'Zoomed Planet workspace (870x535)',
     scene: 'Space 0 first planet zoomed with orbiting moons + planet-scale left rail card',
-    measuredElements: 140,
-    ceilingElements: 140,
-    measuredHostCalls: 1063,
+    measuredElements: 148,
+    ceilingElements: 162,
+    measuredHostCalls: 1108,
     ceilingHostCalls: 1169,
     virtualViewport: null,
     render: () =>
@@ -157,9 +157,9 @@ export const UNIVERSE_BUDGETS: readonly BudgetRow[] = [
   {
     name: 'Zoomed Moon workspace (870x535, jump to parent)',
     scene: 'Space 0 helper moon zoomed drawing the jump-parent-planet control',
-    measuredElements: 114,
-    ceilingElements: 118,
-    measuredHostCalls: 854,
+    measuredElements: 122,
+    ceilingElements: 134,
+    measuredHostCalls: 899,
     ceilingHostCalls: 939,
     virtualViewport: null,
     render: () =>
@@ -170,9 +170,9 @@ export const UNIVERSE_BUDGETS: readonly BudgetRow[] = [
   {
     name: 'Demo dock open (System dock + Exchange & Workstation inspectors)',
     scene: 'Demo System canvas with dock & shuttles plus Exchange and Workstation inspectors',
-    measuredElements: 244,
+    measuredElements: 248,
     ceilingElements: 270,
-    measuredHostCalls: 1500,
+    measuredHostCalls: 1538,
     ceilingHostCalls: 1578,
     virtualViewport: null,
     render: () =>

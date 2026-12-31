@@ -383,6 +383,9 @@ describe('Universe views', () => {
     expect(lastCallArg(peerCol as RecordedNode, 'border_color')).toBe(t.blocked);
     expect(lastCallArg(peerCol as RecordedNode, 'opacity')).toBe(1);
 
+    const cardText = collectText(peerCol as RecordedNode);
+    expect(cardText).toContain('Lead');
+    expect(cardText).toContain('! Scout asks');
     const relay = snap.bodies.find((b) => b.address === 't2');
     expect(relay).toBeDefined();
     const directMoonSatellite = findById(root, `satellite-planet:t1-${relay?.id ?? ''}`);

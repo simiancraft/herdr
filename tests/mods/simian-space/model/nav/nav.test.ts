@@ -687,6 +687,21 @@ describe('universe navigation, crumbs, and step-peer', () => {
     });
   });
 
+  test('a narrow zoom keeps the planet visible until the inspector is requested', () => {
+    const { snapshot, index } = makeFixture();
+    const start = createInitialNavState({ demo: true, initialTab: 'universe', initialScale: null });
+    const zoom = navigate(
+      start,
+      { type: 'zoom-body', bodyId: 'p1', deferInspector: true },
+      snapshot,
+      index,
+    );
+    expect(zoom.camera).toMatchObject({ scale: 'planet', bodyId: 'p1' });
+    expect(zoom.selection.kind).toBe('none');
+    expect(
+      navigate(zoom, { type: 'select-body', bodyId: 'p1' }, snapshot, index).selection,
+    ).toEqual({ kind: 'body', bodyId: 'p1' });
+  });
   test('step-peer wraps through planets in system and sibling moons under parent without pushing history', () => {
     const { snapshot, index } = makeFixture();
     let state = createInitialNavState({ demo: true, initialTab: 'universe', initialScale: null });

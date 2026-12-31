@@ -8,7 +8,6 @@ import { contextMeter } from '../../../marks/context-meter.ts';
 import { statusBadge } from '../../../marks/status-badge.ts';
 import {
   formatPlanetCardTask,
-  hasReportedContext,
   planetCardPresentation,
   TERMINAL_AGE_TOOLTIP,
 } from '../../../model/format/agent.ts';
@@ -48,6 +47,9 @@ export interface PeerColumnOptions
   reserveModelSlot: boolean;
   blockedMoons: readonly Body[];
   blockedMoonsLastKnown: boolean;
+  reserveAlert?: boolean;
+  alerts?: readonly Body[];
+  failed?: readonly Body[];
   hasWaiting: boolean;
   hostUnavailable: boolean;
   isMoonWaiting: (moon: Body) => boolean;
@@ -118,6 +120,18 @@ export function renderPeerColumn(
             selectedMoonId: opts.selectedMoonId,
             onSelectMoon: (moonId, cx) => opts.handlers.onSelectPlanet(moonId, cx),
           }),
+      ...(opts.reserveAlert
+        ? [
+            h_flex()
+              .w_full()
+              .h(32)
+              .justify_center()
+              .items_center()
+              .children(
+                helperLinks(t, planet, opts.alerts ?? [], opts.failed ?? [], opts.handlers),
+              ),
+          ]
+        : []),
       renderPeerTaskPreview(t, planet),
       ...(opts.peek
         ? [
@@ -141,46 +155,37 @@ export function renderPeerColumn(
   });
 }
 
-function renderPeerHeading(
+export function helperLinks(
   t: UiTokens,
-  planet: Body,
-  heading: string,
-  subtitle: string,
-  compactCard: boolean,
-): NativeElement {
-  return v_flex()
-    .w_full()
-    .items_center()
-    .gap(SPACE.s2)
-    .child(
-      h_flex()
-        .max_w_full()
-        .items_center()
-        .gap(SPACE.s5)
-        .child(
-          div()
-            .min_w(SPACE.s0)
-            .text_size(compactCard ? TEXT_SIZE.titleSm : TEXT_SIZE.titleLg)
-            .text_color(t.text)
-            .truncate()
-            .tooltip(heading)
-            .child(heading),
-        )
-        .when(planet.pinned === true, (el) =>
-          el.child(div().flex_none().text_size(TEXT_SIZE.caption).text_color(t.cyan).child('★')),
-        ),
-    )
-    .child(
-      div()
-        .max_w_full()
-        .text_size(TEXT_SIZE.compact)
-        .text_color(t.textDim)
-        .truncate()
-        .child(subtitle),
+  parent: Body,
+  requests: readonly Body[],
+  failures: readonly Body[],
+  handlers: UniverseViewHandlers,
+) {
+  const items: NativeElement[] = [];
+  for (const group of [requests, failures]) {
+    const first = group[0];
+    if (!first) continue;
+    const asks = group === requests;
+    const label = group.length === 1 ? first.label : `${group.length} helpers`;
+    items.push(
+      button(t, {
+        id: `helper-${parent.id}-${first.id}`,
+        label: asks ? `! ${label} ${group.length === 1 ? 'asks' : 'ask'}` : `× ${label} failed`,
+        tone: asks ? 'attention' : 'danger',
+        size: 'sm',
+        tooltip: group.map((m) => m.label).join(', '),
+        onClick: (cx) => {
+          cx.stop_propagation();
+          handlers.onSelectPlanet(first.id, cx);
+        },
+      }),
     );
+  }
+  return items;
 }
 
-function renderPeerMetricsPlate(
+export function renderPeerMetricsPlate(
   t: UiTokens,
   planet: Body,
   modelLine: string | null,
@@ -192,7 +197,7 @@ function renderPeerMetricsPlate(
   const ageRow = h_flex()
     .w_full()
     .justify_between()
-    .text_size(TEXT_SIZE.caption)
+    .text_size(opts.compactCard ? TEXT_SIZE.caption : TEXT_SIZE.bodyLg)
     .child(
       div()
         .text_color(opts.scan === 'consumption' ? t.cyan : t.textDim)
@@ -246,9 +251,58 @@ function renderPeerMetricsPlate(
     .px(SPACE.s10)
     .py(SPACE.s6)
     .bg(t.scrimPlate)
+    .tooltip(opts.usage === 'off' ? 'Token numbers off' : usageText(planet).tip)
     .child(headerBlock)
-    .when(hasReportedContext([planet]) || opts.scan === 'context', (el) =>
-      el.child(contextMeter(t, planet.contextUsed, planet.contextCapacity, true, opts.usage)),
+    .child(
+      planet.contextUsed === null
+        ? h_flex()
+            .w_full()
+            .justify_between()
+            .text_size(TEXT_SIZE.body)
+            .text_color(t.textMuted)
+            .child('CTX')
+            .h(26)
+            .child(opts.usage === 'off' ? 'Off' : 'Not reported')
+        : contextMeter(t, planet.contextUsed, planet.contextCapacity, true, opts.usage),
+    );
+}
+
+function renderPeerHeading(
+  t: UiTokens,
+  planet: Body,
+  heading: string,
+  subtitle: string,
+  compactCard: boolean,
+): NativeElement {
+  return v_flex()
+    .w_full()
+    .items_center()
+    .gap(SPACE.s2)
+    .child(
+      h_flex()
+        .max_w_full()
+        .items_center()
+        .gap(SPACE.s5)
+        .child(
+          div()
+            .min_w(SPACE.s0)
+            .text_size(compactCard ? TEXT_SIZE.titleSm : TEXT_SIZE.titleLg)
+            .text_color(t.text)
+            .truncate()
+            .tooltip(heading)
+            .child(heading),
+        )
+        .when(planet.pinned === true, (el) =>
+          el.child(div().flex_none().text_size(TEXT_SIZE.caption).text_color(t.cyan).child('★')),
+        ),
+    )
+    .child(
+      div()
+        .max_w_full()
+        .text_size(TEXT_SIZE.compact)
+        .text_color(t.textDim)
+        .truncate()
+        .child(subtitle),
     );
 }
 

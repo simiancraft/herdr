@@ -252,7 +252,7 @@ function reduceZoomBody(
       systemId,
       bodyId: action.bodyId,
     },
-    selection: { kind: 'body', bodyId: action.bodyId },
+    selection: action.deferInspector ? { kind: 'none' } : { kind: 'body', bodyId: action.bodyId },
     expandedLists: [],
     history: pushHistory(state, undefined, undefined, attentionAnchor),
   };

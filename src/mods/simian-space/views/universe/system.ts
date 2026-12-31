@@ -171,6 +171,11 @@ function buildPeerGridItems(
     ];
   }
 
+  const reserveAlert = visiblePeers.some(
+    (peer) =>
+      summarizeHelpersBelow(peer.id, index).blocked.length ||
+      index.attention.failed.some((m) => m.id !== peer.id && m.rootPlanetId === peer.id),
+  );
   const cards = visiblePeers.map((peer, idx) => {
     const moons = index.moonsByParent.get(peer.id) ?? [];
     const helperSubtree = summarizeHelpersBelow(peer.id, index);
@@ -186,6 +191,7 @@ function buildPeerGridItems(
       cardWidth: gridLayout.cardWidth,
       compactCard: gridLayout.compactCard,
       reserveModelSlot,
+      reserveAlert,
       selected,
       selectedMoonId,
       scan,
@@ -195,6 +201,10 @@ function buildPeerGridItems(
       totalMoons: helperSubtree.total,
       directMoons: helperSubtree.direct,
       blockedMoons: helperSubtree.blocked,
+      alerts: helperSubtree.blocked.filter((m) => !isHostUnavailable(m, index)),
+      failed: index.attention.failed.filter(
+        (m) => m.rootPlanetId === peer.id && m.id !== peer.id && !isHostUnavailable(m, index),
+      ),
       blockedMoonsLastKnown: areAllHostsUnavailable(helperSubtree.blocked, index),
       hasWaiting,
       hostUnavailable: isHostUnavailable(peer, index),

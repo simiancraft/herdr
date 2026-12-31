@@ -1,7 +1,7 @@
 import type { Context, Task } from 'gpui-kit';
 import { isWindowVisible } from '../io/herdr.ts';
 import { OrbitPhases } from '../model/body/orbit-rate.ts';
-import type { NavAction } from '../model/nav/state.ts';
+import type { NavAction, NavState } from '../model/nav/state.ts';
 import type { Body, SelectionTarget, SimianSpaceSnapshot } from '../model/types.ts';
 import type { UiTokens } from '../ui/tokens.ts';
 import { AtlasView } from '../views/atlas/index.ts';
@@ -138,6 +138,27 @@ export class Explorer {
         ? target
         : null;
     this.chosen = this.reveal ?? { kind: 'none' };
+  }
+  private readonly mapOrigins = new WeakMap<object, SelectionTarget>();
+  // Navigation records the scale. Remember whether that scale was drawn as a map.
+  restoreMap(prev: NavState, next: NavState, action: NavAction) {
+    const entry = next.history.at(-1);
+    if (
+      this.mode === 'atlas' &&
+      prev.camera.tab === 'universe' &&
+      entry &&
+      entry !== prev.history.at(-1) &&
+      action.type !== 'back'
+    )
+      this.mapOrigins.set(entry, this.chosen);
+    const last = prev.history.at(-1);
+    if (action.type !== 'back' || !last || next.history.length >= prev.history.length) return false;
+    const selection = this.mapOrigins.get(last);
+    if (!selection) return false;
+    this.mode = 'atlas';
+    this.reveal = null;
+    this.chosen = selection;
+    return true;
   }
   cards() {
     this.mode = 'cards';
