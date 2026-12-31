@@ -72,18 +72,18 @@ export function renderBoardSetupCard(
     padding: narrowWindow ? 'compact' : 'md',
     gap: 'tiny',
     focused: focusedId === 'rail-board-setup',
-    headerZone: sectionEyebrow(t, stats ? 'Factories' : 'Factory board'),
+    headerZone: sectionEyebrow(t, 'Factories'),
     contentZone: div()
       .text_size(TEXT_SIZE.bodyLg)
       .font_medium()
       .text_color(t.link)
-      .child(stats ? `${stats.count} registered  →` : 'Set up board  →'),
+      .child(stats ? `${stats.count} registered  →` : 'No factories yet,'),
     footerZone: div()
       .text_size(TEXT_SIZE.caption)
-      .text_color(t.textDim)
+      .text_color(stats ? t.textDim : t.link)
       .truncate()
-      .child(stats ? `${stats.moving} moving` : 'Connect GitHub Projects'),
-    onClick: (cx) => handlers.onSelectTab('factories', cx),
+      .child(stats ? `${stats.moving} moving` : 'add one  →'),
+    onClick: (cx) => (stats ? handlers.onSelectTab('factories', cx) : handlers.onAddFactory(cx)),
   });
 }
 

@@ -179,6 +179,11 @@ function buildFactoryHandlers(host: SurfaceHandlerHost) {
 
 function buildShellHandlers(host: SurfaceHandlerHost) {
   return {
+    onAddFactory: (cx: Context) =>
+      host.activateFocusTarget({ kind: 'settings-section', section: 'factories' }, 'pointer', cx, {
+        stopId: 'shell:rail-actions',
+        memberId: 'rail-board-setup',
+      }),
     onSelectTab: (tab: TopTab, cx: Context) =>
       host.activateFocusTarget({ kind: 'tab', tab }, 'pointer', cx, {
         stopId: 'shell:tabs',

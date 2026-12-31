@@ -54,17 +54,6 @@ export function renderComponentsEntryCard(props: ComponentsEntryCardProps): Nati
             .gap(t.space.s8)
             .items_center()
             .child(displayTitle(entry.title, 12, t.colors.foreground))
-            .when(Boolean(props.onShowAll), (el) =>
-              el.child(
-                renderButton(ctx, {
-                  id: `components-examples-${entry.id}`,
-                  label: `All examples (${entry.scenes.length})`,
-                  size: 'xs',
-                  variant: 'subtle',
-                  onPress: props.onShowAll,
-                }),
-              ),
-            )
             .child(
               div()
                 .id(`components-skin-badge-${entry.id}`)
@@ -106,8 +95,25 @@ export function renderComponentsEntryCard(props: ComponentsEntryCardProps): Nati
     renderEntryScene(ctx, t, scene, scrollTracker, scrollHandle),
   );
 
+  if (props.onShowAll) {
+    const n = entry.scenes.length - 1;
+    const footer = h_flex()
+      .id(`components-footer-${entry.id}`)
+      .px(t.space.s16)
+      .py(t.space.s12)
+      .child(
+        renderButton(ctx, {
+          id: `components-examples-${entry.id}`,
+          label: `Show ${n} more ${n === 1 ? 'example' : 'examples'}`,
+          variant: 'outline',
+          size: 'sm',
+          onPress: props.onShowAll,
+        }),
+      );
+    scrollTracker?.observeChromeBand(`entry-foot:${entry.id}`, footer, t.space.s0, scrollHandle);
+    sceneElements.push(footer);
+  }
   scrollTracker?.advance(t.stroke.hairline);
-
   return v_flex()
     .id(`components-entry-${entry.id}`)
     .w_full()

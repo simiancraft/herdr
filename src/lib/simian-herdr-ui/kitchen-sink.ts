@@ -223,7 +223,7 @@ export interface PrecomputedCatalogueIndex {
   ) => readonly string[];
 }
 
-export interface CatalogueJumpPillStyleSet {
+interface CatalogueJumpPillStyleSet {
   readonly rest: SkinPartStyle;
   readonly selected: SkinPartStyle;
   readonly focused: SkinPartStyle;
@@ -333,189 +333,6 @@ export function searchCatalogueIndex(
   const result: CatalogueSearchResult = { allMatches, categoryCounts, activeMatches };
   CATALOGUE_SEARCH_CACHE.set(index, { query: spacedQuery, category: activeCategory, result });
   return result;
-}
-
-/**
- * Resolves the `button` `subtle`/`sm` skin styles once per jump bar (`rest` and `selected`)
- * so dozens of jump pills share two cached `SkinPartStyle` records per render.
- */
-export function resolveCatalogueJumpPillStyles(ctx: KitRenderContext): CatalogueJumpPillStyleSet {
-  const env = resolveRenderEnvironment(ctx);
-  return {
-    rest: resolvePartStyle(
-      env.skin,
-      env.tokens,
-      {
-        component: 'button',
-        part: 'root',
-        variant: 'subtle',
-        size: 'sm',
-        density: env.density,
-      },
-      NEUTRAL_SKIN,
-    ),
-    selected: resolvePartStyle(
-      env.skin,
-      env.tokens,
-      {
-        component: 'button',
-        part: 'root',
-        variant: 'subtle',
-        size: 'sm',
-        density: env.density,
-        states: ['selected'],
-      },
-      NEUTRAL_SKIN,
-    ),
-    focused: resolvePartStyle(
-      env.skin,
-      env.tokens,
-      {
-        component: 'button',
-        part: 'root',
-        variant: 'subtle',
-        size: 'sm',
-        density: env.density,
-        states: ['focused'],
-      },
-      NEUTRAL_SKIN,
-    ),
-    selectedFocused: resolvePartStyle(
-      env.skin,
-      env.tokens,
-      {
-        component: 'button',
-        part: 'root',
-        variant: 'subtle',
-        size: 'sm',
-        density: env.density,
-        states: ['selected', 'focused'],
-      },
-      NEUTRAL_SKIN,
-    ),
-    reducedMotion: env.reducedMotion,
-  };
-}
-
-/**
- * Renders one lightweight, keyboard-focusable jump pill directly from a
- * pre-resolved `CatalogueJumpPillStyleSet` without allocating a `PrimitiveInstance`.
- */
-export function renderCatalogueJumpPill(options: {
-  readonly id: string;
-  readonly label: string;
-  readonly selected: boolean;
-  readonly isTabStop?: boolean | undefined;
-  readonly styles: CatalogueJumpPillStyleSet;
-  readonly host?: KitHost | undefined;
-  readonly onPress?: (() => void) | undefined;
-  readonly onMoveFocus?:
-    | ((step: 'prev' | 'next' | 'first' | 'last', cx: Context) => void)
-    | undefined;
-}): NativeElement {
-  const isFocused = options.host?.isPartFocused(options.id) === true;
-  const isTabStop = options.isTabStop ?? true;
-  const style = options.selected
-    ? isFocused
-      ? options.styles.selectedFocused
-      : options.styles.selected
-    : isFocused
-      ? options.styles.focused
-      : options.styles.rest;
-  const pill = h_flex()
-    .id(options.id)
-    .role('button')
-    .tab_index(isTabStop ? 0 : -1)
-    .tab_stop(isTabStop)
-    .pressed(options.selected);
-
-  if (options.host !== undefined) {
-    if (isTabStop) {
-      options.host.registerTabStop({ address: options.id });
-    }
-    const existingHandle = options.host.getFocusHandle(options.id);
-    if (existingHandle !== undefined) {
-      pill.track_focus(existingHandle);
-    }
-  }
-
-  applySkinStyle(pill, style, options.id, { reducedMotion: options.styles.reducedMotion });
-  pill.child(options.label);
-
-  const canTakeKeyboard = isTabStop || isFocused;
-  const onPress = options.onPress;
-  const onMoveFocus = options.onMoveFocus;
-  if (onPress !== undefined) {
-    onPressClick(
-      pill,
-      options.id,
-      (_ev, cx: Context) => {
-        options.host?.focusPart(options.id, cx);
-        options.host?.recordInteraction(options.id, 'pointer');
-        onPress();
-        if (typeof cx.notify === 'function') {
-          cx.notify();
-        }
-      },
-      {
-        suppressNativeClick: () => consumeSuppressedKeyboardClick(options.id),
-        onMouseDown: canTakeKeyboard
-          ? () => {
-              clearSuppressedKeyboardClicks(options.id);
-            }
-          : undefined,
-      },
-    );
-    if (canTakeKeyboard) {
-      pill.on_key_up((keyEv: KeyEvent) => {
-        releaseHeldKeyboardActivation(keyEv.key, options.id);
-      });
-    }
-  }
-  if (onPress !== undefined || onMoveFocus !== undefined) {
-    pill.on_key_down((keyEv: KeyEvent, cx: Context) => {
-      clearClickGesture();
-      const lower = keyEv.key.toLowerCase();
-      if (
-        onPress !== undefined &&
-        (lower === 'enter' || lower === 'return' || lower === 'space' || lower === ' ')
-      ) {
-        const alreadyHeld = armKeyboardActivationGuard(options.id, keyEv);
-        cx.stop_propagation();
-        if (alreadyHeld !== true) {
-          options.host?.focusPart(options.id, cx);
-          options.host?.recordInteraction(options.id, 'keyboard');
-          onPress();
-          if (typeof cx.notify === 'function') {
-            cx.notify();
-          }
-        }
-        return;
-      }
-      if (onMoveFocus !== undefined) {
-        if (lower === 'left' || lower === 'arrowleft' || lower === 'up' || lower === 'arrowup') {
-          cx.stop_propagation();
-          onMoveFocus('prev', cx);
-        } else if (
-          lower === 'right' ||
-          lower === 'arrowright' ||
-          lower === 'down' ||
-          lower === 'arrowdown'
-        ) {
-          cx.stop_propagation();
-          onMoveFocus('next', cx);
-        } else if (lower === 'home') {
-          cx.stop_propagation();
-          onMoveFocus('first', cx);
-        } else if (lower === 'end') {
-          cx.stop_propagation();
-          onMoveFocus('last', cx);
-        }
-      }
-    });
-  }
-
-  return pill;
 }
 
 /**
@@ -1011,6 +828,189 @@ function renderFilterBar(
         });
       }),
     );
+}
+
+/**
+ * Resolves the `button` `subtle`/`sm` skin styles once per jump bar (`rest` and `selected`)
+ * so dozens of jump pills share two cached `SkinPartStyle` records per render.
+ */
+function resolveCatalogueJumpPillStyles(ctx: KitRenderContext): CatalogueJumpPillStyleSet {
+  const env = resolveRenderEnvironment(ctx);
+  return {
+    rest: resolvePartStyle(
+      env.skin,
+      env.tokens,
+      {
+        component: 'button',
+        part: 'root',
+        variant: 'subtle',
+        size: 'sm',
+        density: env.density,
+      },
+      NEUTRAL_SKIN,
+    ),
+    selected: resolvePartStyle(
+      env.skin,
+      env.tokens,
+      {
+        component: 'button',
+        part: 'root',
+        variant: 'subtle',
+        size: 'sm',
+        density: env.density,
+        states: ['selected'],
+      },
+      NEUTRAL_SKIN,
+    ),
+    focused: resolvePartStyle(
+      env.skin,
+      env.tokens,
+      {
+        component: 'button',
+        part: 'root',
+        variant: 'subtle',
+        size: 'sm',
+        density: env.density,
+        states: ['focused'],
+      },
+      NEUTRAL_SKIN,
+    ),
+    selectedFocused: resolvePartStyle(
+      env.skin,
+      env.tokens,
+      {
+        component: 'button',
+        part: 'root',
+        variant: 'subtle',
+        size: 'sm',
+        density: env.density,
+        states: ['selected', 'focused'],
+      },
+      NEUTRAL_SKIN,
+    ),
+    reducedMotion: env.reducedMotion,
+  };
+}
+
+/**
+ * Renders one lightweight, keyboard-focusable jump pill directly from a
+ * pre-resolved `CatalogueJumpPillStyleSet` without allocating a `PrimitiveInstance`.
+ */
+function renderCatalogueJumpPill(options: {
+  readonly id: string;
+  readonly label: string;
+  readonly selected: boolean;
+  readonly isTabStop?: boolean | undefined;
+  readonly styles: CatalogueJumpPillStyleSet;
+  readonly host?: KitHost | undefined;
+  readonly onPress?: (() => void) | undefined;
+  readonly onMoveFocus?:
+    | ((step: 'prev' | 'next' | 'first' | 'last', cx: Context) => void)
+    | undefined;
+}): NativeElement {
+  const isFocused = options.host?.isPartFocused(options.id) === true;
+  const isTabStop = options.isTabStop ?? true;
+  const style = options.selected
+    ? isFocused
+      ? options.styles.selectedFocused
+      : options.styles.selected
+    : isFocused
+      ? options.styles.focused
+      : options.styles.rest;
+  const pill = h_flex()
+    .id(options.id)
+    .role('button')
+    .tab_index(isTabStop ? 0 : -1)
+    .tab_stop(isTabStop)
+    .pressed(options.selected);
+
+  if (options.host !== undefined) {
+    if (isTabStop) {
+      options.host.registerTabStop({ address: options.id });
+    }
+    const existingHandle = options.host.getFocusHandle(options.id);
+    if (existingHandle !== undefined) {
+      pill.track_focus(existingHandle);
+    }
+  }
+
+  applySkinStyle(pill, style, options.id, { reducedMotion: options.styles.reducedMotion });
+  pill.child(options.label);
+
+  const canTakeKeyboard = isTabStop || isFocused;
+  const onPress = options.onPress;
+  const onMoveFocus = options.onMoveFocus;
+  if (onPress !== undefined) {
+    onPressClick(
+      pill,
+      options.id,
+      (_ev, cx: Context) => {
+        options.host?.focusPart(options.id, cx);
+        options.host?.recordInteraction(options.id, 'pointer');
+        onPress();
+        if (typeof cx.notify === 'function') {
+          cx.notify();
+        }
+      },
+      {
+        suppressNativeClick: () => consumeSuppressedKeyboardClick(options.id),
+        onMouseDown: canTakeKeyboard
+          ? () => {
+              clearSuppressedKeyboardClicks(options.id);
+            }
+          : undefined,
+      },
+    );
+    if (canTakeKeyboard) {
+      pill.on_key_up((keyEv: KeyEvent) => {
+        releaseHeldKeyboardActivation(keyEv.key, options.id);
+      });
+    }
+  }
+  if (onPress !== undefined || onMoveFocus !== undefined) {
+    pill.on_key_down((keyEv: KeyEvent, cx: Context) => {
+      clearClickGesture();
+      const lower = keyEv.key.toLowerCase();
+      if (
+        onPress !== undefined &&
+        (lower === 'enter' || lower === 'return' || lower === 'space' || lower === ' ')
+      ) {
+        const alreadyHeld = armKeyboardActivationGuard(options.id, keyEv);
+        cx.stop_propagation();
+        if (alreadyHeld !== true) {
+          options.host?.focusPart(options.id, cx);
+          options.host?.recordInteraction(options.id, 'keyboard');
+          onPress();
+          if (typeof cx.notify === 'function') {
+            cx.notify();
+          }
+        }
+        return;
+      }
+      if (onMoveFocus !== undefined) {
+        if (lower === 'left' || lower === 'arrowleft' || lower === 'up' || lower === 'arrowup') {
+          cx.stop_propagation();
+          onMoveFocus('prev', cx);
+        } else if (
+          lower === 'right' ||
+          lower === 'arrowright' ||
+          lower === 'down' ||
+          lower === 'arrowdown'
+        ) {
+          cx.stop_propagation();
+          onMoveFocus('next', cx);
+        } else if (lower === 'home') {
+          cx.stop_propagation();
+          onMoveFocus('first', cx);
+        } else if (lower === 'end') {
+          cx.stop_propagation();
+          onMoveFocus('last', cx);
+        }
+      }
+    });
+  }
+
+  return pill;
 }
 
 function renderPaginationBar(

@@ -13,6 +13,7 @@ import type {
 import type { UiTokens } from '../../ui/tokens.ts';
 
 export interface ShellHandlers {
+  onAddFactory: (cx: Context) => void;
   onSelectTab: (tab: TopTab, cx: Context) => void;
   onSelectScan: (scan: ScanMode, cx: Context) => void;
   onBack: (cx: Context) => void;

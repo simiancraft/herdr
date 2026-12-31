@@ -63,18 +63,16 @@ export function renderComponentsHeader(props: ComponentsHeaderProps): NativeElem
             .child(
               `${componentCount} components · ${sceneCount} scenes · ${skin.name} · density: ${density}`,
             ),
-        ),
-    )
-    .child(
-      div()
-        .id('components-screen-host-status')
-        .w_full()
-        .whitespace_normal()
-        .tooltip(interactionStatus)
-        .text_size(t.fontSize.xs)
-        .text_color(tokenAudit.ok ? t.colors.muted : t.colors.danger)
+        )
         .child(
-          `host: ${platform} · ${t.appearance} · ${tokenStatus} · ${vectorStatus} · ${motionStatus} · ${interactions ? `interactions: ${interactions.count}` : interactionStatus}`,
+          div()
+            .id('components-screen-host-status')
+            .text_size(t.fontSize.xs)
+            .text_color(tokenAudit.ok ? t.colors.muted : t.colors.danger)
+            .tooltip(
+              `host: ${platform} · ${t.appearance} · ${tokenStatus} · ${vectorStatus} · ${motionStatus} · ${interactionStatus}`,
+            )
+            .child('Diagnostics'),
         ),
     );
 }

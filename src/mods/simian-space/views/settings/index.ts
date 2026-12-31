@@ -50,7 +50,7 @@ export function renderSettingsScreen(props: SettingsScreenProps): NativeElement 
             data: ICONS.activity,
             guide: ICONS.universe,
             about: ICONS.brandSimiancraft,
-            backgrounds: ICONS.settings,
+            backgrounds: ICONS.backgrounds,
             factories: ICONS.factory,
           }[sec.id],
     orientation: props.canvasWidth >= 520 ? 'stacked' : 'horizontal',

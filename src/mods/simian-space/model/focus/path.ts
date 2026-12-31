@@ -325,10 +325,10 @@ function appendRailStops(stops: FocusStop[], input: BuildFocusPathInput): void {
   if (tab === 'universe' && (snapshot.registered || !factoryBoardConfigured) && showLowerCards) {
     railMembers.push({
       id: 'rail-board-setup',
-      target: { kind: 'tab', tab: 'factories' },
-      hint: snapshot.registered
-        ? 'Open Factories'
-        : 'Set up Factory board · Connect GitHub Projects',
+      target: snapshot.factories.length
+        ? { kind: 'tab', tab: 'factories' }
+        : { kind: 'settings-section', section: 'factories' },
+      hint: snapshot.factories.length ? 'Open Factories' : 'No factories yet, add one',
     });
   }
   if (showLowerCards && tab === 'universe' && scale === 'planet') {

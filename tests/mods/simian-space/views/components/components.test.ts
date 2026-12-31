@@ -81,8 +81,8 @@ describe('views/components screen', () => {
       expect(findById(tree, 'components-screen-root')).not.toBeNull();
       const status = findById(tree, 'components-screen-host-status');
       expect(status).not.toBeNull();
-      expect(status ? collectText(status).join(' ') : '').toContain('host: windows');
-      expect(status ? collectText(status).join(' ') : '').toContain('hex ok');
+      expect(status?.tooltipText).toContain('host: windows');
+      expect(status?.tooltipText).toContain('hex ok');
 
       const btnBadge = findById(tree, 'components-skin-badge-button');
       expect(btnBadge ? collectText(btnBadge).join(' ') : '').toContain('headless · neutral skin');
@@ -95,7 +95,11 @@ describe('views/components screen', () => {
       const header = findById(compactTree, 'components-screen-header');
       expect(header ? collectText(header).join(' ') : '').toContain('density: compact');
 
-      clickNode(compactTree, 'components-jump-switch');
+      clickNode(compactTree, 'components-jump-toggleButton');
+      clickNode(
+        renderComponentsTab({ host }) as unknown as RecordedNode,
+        'components-jump-option-switch',
+      );
       const jumpedTree = renderComponentsTab({
         host,
         platformLabel: 'windows',
@@ -201,12 +205,12 @@ describe('views/components screen', () => {
     const totalPages = Math.ceil(KIT_CATALOGUE.length / DEFAULT_KITCHEN_SINK_PAGE_SIZE);
     const viewport = { height: 240, overscan: 2 };
 
-    // Whole-tab budgets per page across the full live catalogue (including jump bar, pager, and 4 entry cards).
-    // Peak elements (page 19: image-cropper, line-chart, area-chart, bar-chart) measured 565 -> ceil(565 * 1.1).
-    const WHOLE_TAB_ELEMENT_CEILING = 622;
-    // Peak host calls (page 20: pie-chart, radar-chart, radial-chart, preferences) measured 7,595 -> ceil(7595 * 1.1).
-    const WHOLE_TAB_HOST_CALL_CEILING = 8_355;
-    // Peak skin parts (page 15: trigger-menu, menubar, date-picker, tree) measured 272 -> ceil(272 * 1.1).
+    // Whole-tab budgets per page across the full live catalogue (including picker, pager, and 4 entry cards).
+    // Peak elements (page 19: image-cropper, line-chart, area-chart, bar-chart) measured 495 -> ceil(495 * 1.1).
+    const WHOLE_TAB_ELEMENT_CEILING = 545;
+    // Peak host calls (page 15: trigger-menu, menubar, date-picker, tree) measured 5,548 -> ceil(5548 * 1.1).
+    const WHOLE_TAB_HOST_CALL_CEILING = 6_103;
+    // Peak skin parts (page 15: trigger-menu, menubar, date-picker, tree) measured 276, retaining the existing limit.
     const WHOLE_TAB_SKIN_PART_CEILING = 300;
     const WHOLE_TAB_PAGE_WALL_CLOCK_CEILING_MS = 45;
     const WHOLE_TAB_MEAN_WALL_CLOCK_CEILING_MS = 16;
@@ -233,7 +237,7 @@ describe('views/components screen', () => {
         expect(cold.hostCalls).toBeLessThanOrEqual(WHOLE_TAB_HOST_CALL_CEILING);
       }
 
-      // Jump pills must never allocate retained button PrimitiveInstances per catalogue entry.
+      // Picker options must never allocate retained button PrimitiveInstances per catalogue entry.
       expect(host.getInstance('button', 'components-jump-paged')).toBeUndefined();
       expect(host.getInstance('button', 'components-jump-button')).toBeUndefined();
 
@@ -292,7 +296,7 @@ describe('views/components screen', () => {
         `Components mean warm render (${meanWarmMs.toFixed(2)} ms across ${totalPages} pages) exceeded ${WHOLE_TAB_MEAN_WALL_CLOCK_CEILING_MS} ms ceiling`,
       ).toBeLessThanOrEqual(WHOLE_TAB_MEAN_WALL_CLOCK_CEILING_MS);
 
-      // Keyboard activation on lightweight jump pills works alongside pointer click.
+      // Keyboard activation on the picker works alongside pointer click.
       browser.api.setPage(0);
       const page1Tree = renderComponentsTab({
         canvasWidth: 1280,
@@ -300,17 +304,16 @@ describe('views/components screen', () => {
         skin: SIMIAN_SPACE_SKIN,
         tokens,
       }) as unknown as RecordedNode;
-      // Jump bar keeps Paged view first, sorts component jump tags alphabetically, and preserves existing page order.
-      const jumpBar = findById(page1Tree, 'components-jump-bar');
-      expect(jumpBar).not.toBeNull();
-      const jumpTexts = (jumpBar?.childNodes ?? []).map((child) => collectText(child).join(' '));
-      expect(jumpTexts[0]).toBe(`Paged view (${KIT_CATALOGUE.length})`);
-      const componentJumpLabels = jumpTexts.slice(1);
-      const expectedSortedLabels = [...KIT_CATALOGUE]
-        .sort((a, b) => a.title.localeCompare(b.title, 'en', { sensitivity: 'base' }))
-        .map((entry) => `${entry.title} (${entry.scenes.length})`);
-      expect(componentJumpLabels).toEqual(expectedSortedLabels);
-
+      expect(findById(page1Tree, 'components-jump-option-switch')).toBeNull();
+      clickNode(page1Tree, 'components-jump-toggleButton');
+      const opened = renderComponentsTab({
+        host,
+        skin: SIMIAN_SPACE_SKIN,
+        tokens,
+      }) as unknown as RecordedNode;
+      expect(findById(opened, 'components-jump-option-paged')).not.toBeNull();
+      for (const entry of KIT_CATALOGUE)
+        expect(findById(opened, `components-jump-option-${entry.id}`)).not.toBeNull();
       const entriesList = findById(page1Tree, 'components-entries-list');
       const mountedPage1Ids = (entriesList?.childNodes ?? []).map((node) => node.idName);
       expect(mountedPage1Ids).toEqual([
@@ -320,9 +323,16 @@ describe('views/components screen', () => {
         'components-entry-meter',
       ]);
 
-      const jumpSwitch = findById(page1Tree, 'components-jump-switch');
+      const jumpSwitch = findById(opened, 'components-jump-option-switch');
       expect(jumpSwitch).not.toBeNull();
-      jumpSwitch?.onKeyDown?.({ key: 'Enter', is_held: false }, makeFakeContext());
+      const cx = makeFakeContext();
+      findById(opened, 'components-jump-input')?.mouseDown.get('left')?.({}, cx);
+      renderComponentsTab({ host, skin: SIMIAN_SPACE_SKIN, tokens });
+      const input = inputMock.created.at(-1);
+      input?.set_value('switch');
+      input?.emit('change', {}, cx);
+      renderComponentsTab({ host, skin: SIMIAN_SPACE_SKIN, tokens });
+      input?.emit('submit', {}, cx);
       expect(browser.api.getState().selectedId).toBe('switch');
     } finally {
       host.dispose();
@@ -399,7 +409,7 @@ test('multi-card pages preview the first example, expand in place until page cha
       }) as unknown as RecordedNode;
     const browser = host.use(kitchenSinkBrowserPrimitive, { id: 'components-screen-browser' });
 
-    // Page 1 (button, switch, accordion, meter): every multi-example card shows only scene 0 + All examples (n).
+    // Page 1 (button, switch, accordion, meter): every multi-example card shows only scene 0 + the expansion button.
     const page1 = render();
     const page1Entries = KIT_CATALOGUE.slice(0, DEFAULT_KITCHEN_SINK_PAGE_SIZE);
     for (const entry of page1Entries) {
@@ -410,12 +420,12 @@ test('multi-card pages preview the first example, expand in place until page cha
       const expandBtn = findById(page1, `components-examples-${entry.id}`);
       expect(expandBtn).not.toBeNull();
       expect(collectText(expandBtn as RecordedNode).join(' ')).toContain(
-        `All examples (${entry.scenes.length})`,
+        `Show ${entry.scenes.length - 1} more ${entry.scenes.length === 2 ? 'example' : 'examples'}`,
       );
       expect(expandBtn?.onKeyDown).toBeDefined();
     }
 
-    // Clicking All examples (n) expands that card in place while keeping siblings collapsed.
+    // Clicking the expansion button expands that card in place while keeping siblings collapsed.
     const firstEntry = page1Entries[0];
     const secondEntry = page1Entries[1];
     if (!(firstEntry && secondEntry)) throw new Error('Missing page 1 entries');
@@ -429,7 +439,7 @@ test('multi-card pages preview the first example, expand in place until page cha
     expect(findById(afterClick, `components-scene-${secondEntry.scenes[0]?.id}`)).not.toBeNull();
     expect(findById(afterClick, `components-scene-${secondEntry.scenes[1]?.id}`)).toBeNull();
 
-    // Keyboard Enter on All examples (n) expands the second card in place too, and both stay open on density change.
+    // Keyboard Enter on the expansion button expands the second card in place too, and both stay open on density change.
     const secondExpand = findById(afterClick, `components-examples-${secondEntry.id}`);
     secondExpand?.onKeyDown?.({ key: 'Enter', is_held: false }, cx);
     const afterKey = render();
@@ -454,8 +464,9 @@ test('multi-card pages preview the first example, expand in place until page cha
     expect(findById(backOnPage1, `components-scene-${firstEntry.scenes[1]?.id}`)).toBeNull();
     expect(findById(backOnPage1, `components-examples-${firstEntry.id}`)).not.toBeNull();
 
-    // A jump pill shows every example of the opened component without an All examples button.
-    clickNode(backOnPage1, `components-jump-${firstEntry.id}`);
+    // A direct selection shows every example of the opened component without an expansion button.
+    clickNode(backOnPage1, 'components-jump-toggleButton');
+    clickNode(render(), `components-jump-option-${firstEntry.id}`);
     const jumped = render();
     for (const scene of firstEntry.scenes) {
       expect(findById(jumped, `components-scene-${scene.id}`)).not.toBeNull();
@@ -530,7 +541,7 @@ describe('views/components search filter', () => {
     expect(kindMatch.activeMatches.length).toBeGreaterThanOrEqual(8);
   });
 
-  test('filters pills and pages, updates and dims kind counts, leaves single view on type, and handles narrow layout', () => {
+  test('filters the picker and pages, updates and dims kind counts, leaves single view on type, and handles narrow layout', () => {
     const host = createKitHost();
     const cx = makeFakeContext();
     let fakeScrollY = 0;
@@ -554,11 +565,12 @@ describe('views/components search filter', () => {
       }) as unknown as RecordedNode;
 
     try {
-      // Wide layout: search field sits in toolbar row at 240 px width.
+      // Wide layout: search and the picker share a row.
       const wide = render(1040);
-      expect(findById(wide, 'components-toolbar')?.kind).toBe('h_flex');
+      expect(findById(wide, 'components-toolbar')?.kind).toBe('v_flex');
       const wideSearchWrap = findById(wide, 'components-search-wrap');
-      expect(lastCallArg(wideSearchWrap as RecordedNode, 'w')).toBe(240);
+      expect(wideSearchWrap?.kind).toBe('h_flex');
+      expect(findById(render(420), 'components-search-wrap')?.kind).toBe('v_flex');
       expect(collectText(findById(wide, 'components-search') as RecordedNode).join(' ')).toContain(
         'Find a component',
       );
@@ -574,7 +586,8 @@ describe('views/components search filter', () => {
       let tree = render();
       clickNode(tree, 'components-page-page-2');
       tree = render();
-      clickNode(tree, 'components-jump-button');
+      clickNode(tree, 'components-jump-toggleButton');
+      clickNode(render(), 'components-jump-option-button');
       tree = render();
       expect(findById(tree, 'components-entry-button')).not.toBeNull();
       fakeScrollY = 320;
@@ -618,11 +631,13 @@ describe('views/components search filter', () => {
         'All kinds (1)',
       );
 
-      // Clicking "Show all kinds (1)" reveals Flow Graph in jump bar and entry list.
+      // Clicking "Show all kinds (1)" reveals Flow Graph in picker and entry list.
       clickNode(tree, 'components-search-show-all');
       tree = render();
       expect(findById(tree, 'components-entry-flow-graph')).not.toBeNull();
-      expect(findById(tree, 'components-jump-flow-graph')).not.toBeNull();
+      clickNode(tree, 'components-jump-toggleButton');
+      expect(findById(render(), 'components-jump-option-flow-graph')).not.toBeNull();
+      clickNode(render(), 'components-jump-toggleButton');
 
       // Re-focus the Search field, then press Escape -> clears the filter and restores
       // pre-search kind (Basics), page (2), selected component (button), and scroll position.
@@ -704,7 +719,6 @@ test('does not draw open anchored popups whose triggers are scrolled out of view
     findById(root, 'components-screen-header')?.onSizeChange?.({ width: 1090, height: 68 }, cx);
     findById(root, 'components-toolbar')?.onSizeChange?.({ width: 1090, height: 32 }, cx);
     findById(root, 'components-pagination')?.onSizeChange?.({ width: 1090, height: 32 }, cx);
-    findById(root, 'components-jump-bar')?.onSizeChange?.({ width: 1090, height: 64 }, cx);
 
     const cardSpecs: ReadonlyArray<{
       readonly id: string;
@@ -719,6 +733,10 @@ test('does not draw open anchored popups whose triggers are scrolled out of view
     for (const card of cardSpecs) {
       findById(root, `components-entry-header-${card.id}`)?.onSizeChange?.(
         { width: 1090, height: card.headH },
+        cx,
+      );
+      findById(root, `components-footer-${card.id}`)?.onSizeChange?.(
+        { width: 1090, height: 52 },
         cx,
       );
       const entry = KIT_CATALOGUE.find((item) => item.id === card.id);

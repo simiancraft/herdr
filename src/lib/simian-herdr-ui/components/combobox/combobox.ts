@@ -169,6 +169,8 @@ export interface ComboboxRenderOptions
   readonly tooltip?: string | undefined;
   readonly tone?: KitTone | undefined;
   readonly density?: KitDensity | undefined;
+  readonly listMaxHeight?: number;
+  readonly showCommitted?: boolean;
   readonly emptyZone?: NativeElement | null | undefined;
   readonly onFocusChange?: ((focused: boolean) => void) | undefined;
   readonly instance?: ReturnType<typeof comboboxPrimitive.create> | undefined;
@@ -737,6 +739,8 @@ export function renderCombobox(
     tooltip,
     tone,
     density,
+    listMaxHeight,
+    showCommitted = true,
     emptyZone,
     onFocusChange,
     instance: ext,
@@ -763,12 +767,14 @@ export function renderCombobox(
     extra?: Omit<RenderPartOptions, 'instance' | 'part'>,
   ) => renderPart({ instance, context, tone, density, part, ...extra });
 
-  const committedEl = paint(instance.part('committedReadout'), {
-    container: 'row',
-    children: [
-      `${s.committedPrefix} ${instance.api.getCommittedOption()?.label ?? s.unselectedLabel}`,
-    ],
-  });
+  const committedEl = !showCommitted
+    ? null
+    : paint(instance.part('committedReadout'), {
+        container: 'row',
+        children: [
+          `${s.committedPrefix} ${instance.api.getCommittedOption()?.label ?? s.unselectedLabel}`,
+        ],
+      });
   const hostedInput = renderHostedInputEditor({
     id: `${options.id}-input`,
     address: editorAddr,
@@ -903,6 +909,8 @@ export function renderCombobox(
     notifyOnActivation: true,
     children: rows,
   });
+  if (listMaxHeight !== undefined && listMaxHeight > 0)
+    listEl?.max_h(listMaxHeight).overflow_y_scroll();
   const surfaceEl = paint(instance.part('surface'), { container: 'column', children: [listEl] });
   const anchoredEl = renderAnchoredPopup({
     motion: { owner: instance, env },

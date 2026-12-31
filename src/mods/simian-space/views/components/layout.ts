@@ -11,7 +11,6 @@ import { SPACE } from '../../ui/tokens.ts';
 export interface ComponentsScreenLayoutZones {
   readonly headerZone: NativeElement;
   readonly controlsZone: NativeElement | null;
-  readonly jumpBarZone: NativeElement | null;
   readonly paginationZone: NativeElement | null;
   readonly entriesZone: NativeElement;
   readonly scrollHandle?: ScrollHandle | null | undefined;
@@ -27,7 +26,6 @@ export function componentsScreenLayout(zones: ComponentsScreenLayoutZones): Nati
     zones.headerZone,
     zones.controlsZone,
     zones.paginationZone,
-    zones.jumpBarZone,
     zones.entriesZone,
   ].filter((zone): zone is NativeElement => zone !== null);
 

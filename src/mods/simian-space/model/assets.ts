@@ -25,6 +25,7 @@ export const ART = {
 
 /** 24px monochrome stroke SVG mask icons rendered via `svg(ICONS.<name>)`. */
 export const ICONS = {
+  backgrounds: 'mods/simian-space/backgrounds.svg',
   tree: 'mods/simian-space/tree.svg',
   universe: 'mods/simian-space/universe.svg',
   agents: 'mods/simian-space/agents.svg',
