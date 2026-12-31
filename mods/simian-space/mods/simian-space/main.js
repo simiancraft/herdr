@@ -33117,7 +33117,7 @@ function trackId(owner, first, stride) {
 function renderTile(p, planet2, active, visible2 = true) {
   const { t } = p;
   const moons = p.index.moonsByParent.get(planet2.id) ?? [];
-  const waiting = visible2 ? moons.find((m) => m.status === "blocked" && !isHostUnavailable(m, p.index)) : void 0;
+  const waiting = visible2 ? p.index.helperSummaryByBody.get(planet2.id)?.blocked.find((m) => !isHostUnavailable(m, p.index)) : void 0;
   const waitAge = waiting ? formatShortAge(waiting.sinceMs, p.nowMs, waiting.sinceSource) : null;
   const name = bodyLabel(planet2);
   const software = formatSoftwareLine(planet2);
@@ -33208,7 +33208,7 @@ ${software}`))
   ).when(visible2 && !!p.flow && !narrow, (el) => p.flow ? el.child(p.flow(planet2, "card")) : el).when(narrow, (el) => el.child(h_flex15().w_full().justify_center().pb(SPACE.s4).child(info))).child(
     h_flex15().px(SPACE.s10).py(SPACE.s5).bg(t.scrimPlate).items_center().gap(SPACE.s8).text_size(TEXT_SIZE.caption).text_color(status).child(div16().flex_none().child(`${state.glyph} ${state.label}`)).child(
       waiting ? button(t, {
-        id: `agent-request-${waiting.id}`,
+        id: waiting.parentId === planet2.id ? `agent-request-${waiting.id}` : `agent-request-via-${planet2.id}-${waiting.id}`,
         label: `! ${bodyLabel(waiting).slice(0, 14)}${waitAge ? ` · ${waitAge}` : ""}`,
         tooltip: `${bodyLabel(waiting)} needs you`,
         size: "xs",
