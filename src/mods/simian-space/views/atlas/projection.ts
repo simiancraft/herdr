@@ -12,7 +12,7 @@ export function fitProfile(p: SpatialProps) {
   const weight = Math.min(1, Math.max(0, (60 - count) / 40));
   const fit = p.camera.fitZoom;
   const scale = weight * Math.min(1, p.camera.zoom / fit);
-  return { base, scale, weight, padding: weight * Math.max(0, 52 / fit - 24) };
+  return { base, scale, weight, padding: weight * Math.max(0, 40 / fit - 24) };
 }
 
 export function project(
@@ -91,7 +91,7 @@ export function placeAtFit(
     if (parent && site.target.kind === 'body') {
       const dx = m.x - parent.x,
         dy = m.y - parent.y;
-      const margin = m.radius + 10;
+      const margin = m.radius + Math.min(10, Math.ceil(m.radius / 2));
       let best = -Infinity;
       for (let i = 0; i < 24; i++) {
         const angle = (Math.ceil(i / 2) * (i % 2 ? 1 : -1) * Math.PI) / 12;
@@ -114,6 +114,8 @@ export function placeAtFit(
     }
     placed.set(site.key, m);
     const r = Math.max(m.radius, 10);
+    if (site.target.kind === 'body')
+      reserved.push({ x: m.x + r * 0.88, y: m.y - r * 0.88, w: r * 0.36, h: r * 0.36 });
     reserved.push({ x: m.x, y: m.y, w: r, h: r });
     if (site.target.kind === 'machine') reserved.push({ x: m.x, y: m.y + r + 24, w: 84, h: 24 });
   }
