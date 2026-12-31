@@ -32,6 +32,7 @@ import {
   HISTORY_RETENTION_DAYS,
   type HistoryDayRecord,
 } from '../model/history/types.ts';
+import { setAside } from './set-aside.ts';
 
 const HISTORY_SUBDIR = 'data/simian-space/history';
 const MAX_CAS_ATTEMPTS = 4;
@@ -159,27 +160,8 @@ export async function mergeAndSaveHistoryDay(
     if (priorRaw !== null && priorRecord === null) {
       const asidePath = resolveUnreadableHistoryFilePath(delta.date, deps);
       if (asidePath !== null) {
-        let existingAside: string | null;
-        try {
-          existingAside = await read(asidePath);
-        } catch {
-          return { saved: false, reason: 'io-error' };
-        }
-        if (existingAside === null) {
-          try {
-            await write(asidePath, priorRaw, null);
-          } catch {
-            let afterRace: string | null = null;
-            try {
-              afterRace = await read(asidePath);
-            } catch {
-              return { saved: false, reason: 'io-error' };
-            }
-            if (afterRace === null) {
-              return { saved: false, reason: 'io-error' };
-            }
-          }
-        }
+        const keptAside = await setAside(asidePath, priorRaw, read, write);
+        if (!keptAside) return { saved: false, reason: 'io-error' };
       }
     }
     const merged = priorRecord !== null ? mergeDayRecords(priorRecord, delta) : delta;
