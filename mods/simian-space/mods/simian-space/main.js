@@ -229,6 +229,20 @@ function guideTarget(link, enabled) {
       return { kind: "guide-agents", view: link };
   }
 }
+function guideHistory(bodies, flow) {
+  let turns;
+  let wait;
+  if (flow)
+    for (const body of bodies) {
+      const row2 = flow(body);
+      if (!row2) continue;
+      if (row2.finishedTurns !== null && (!turns || row2.finishedTurns > turns.value))
+        turns = { body, value: row2.finishedTurns };
+      if (row2.waitingSeconds !== null && (!wait || row2.waitingSeconds > wait.value))
+        wait = { body, value: row2.waitingSeconds };
+    }
+  return { turns, wait };
+}
 
 // src/mods/simian-space/io/commands.ts
 import { agents as agents2, closeOverlay, openOverlay, run, terminals as terminals2 } from "herdr";
@@ -48686,16 +48700,16 @@ function renderSettingsGuideSection(p) {
     portrait2.child(
       div73().absolute().top(SPACE.s12).right(SPACE.s6).child(drawWorld(p.worlds, moon, wide ? 32 : 24, t, "guide-moon", false))
     );
-  const flow = planet2 ? p.flow?.(planet2) : void 0;
+  const examples = guideHistory(bodies, p.flow);
   const history = (turns) => {
     const preview = art().child(icon(turns ? ICONS.activity : ICONS.replay));
-    if (planet2 && flow)
-      preview.child(caption(bodyLabel(planet2))).child(
-        caption(
-          (turns ? formatFlowTurns(flow.finishedTurns) : formatFlowWaiting(flow.waitingSeconds)).replace("History unavailable", "No history").replace(" waiting", " wait")
-        )
-      );
-    return preview;
+    const example = turns ? examples.turns : examples.wait;
+    if (!example) return preview.child(caption("No history"));
+    return preview.child(caption(bodyLabel(example.body))).child(
+      caption(
+        turns ? formatFlowTurns(example.value) : formatFlowWaiting(example.value).replace(" waiting", " wait")
+      )
+    );
   };
   const cards = [
     card3(

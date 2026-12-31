@@ -1,4 +1,6 @@
+import type { FlowSummary } from './flow/summary.ts';
 import type { FocusTarget } from './focus/types.ts';
+import type { Body } from './types.ts';
 
 export const guideLinks = {
   register: 'Register a factory',
@@ -38,4 +40,26 @@ export function guideTarget(link: GuideLink, enabled: boolean): FocusTarget {
     case 'away':
       return { kind: 'guide-agents', view: link };
   }
+}
+
+/** Compare observed values only. An observed zero is distinct from a missing record. */
+export function guideHistory(
+  bodies: readonly Body[],
+  flow?:
+    | ((body: Body) => Pick<FlowSummary, 'finishedTurns' | 'waitingSeconds'> | undefined)
+    | undefined,
+) {
+  type Example = { body: Body; value: number };
+  let turns: Example | undefined;
+  let wait: Example | undefined;
+  if (flow)
+    for (const body of bodies) {
+      const row = flow(body);
+      if (!row) continue;
+      if (row.finishedTurns !== null && (!turns || row.finishedTurns > turns.value))
+        turns = { body, value: row.finishedTurns };
+      if (row.waitingSeconds !== null && (!wait || row.waitingSeconds > wait.value))
+        wait = { body, value: row.waitingSeconds };
+    }
+  return { turns, wait };
 }
