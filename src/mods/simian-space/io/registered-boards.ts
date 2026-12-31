@@ -14,6 +14,8 @@ import type { Registration } from './factory-register.ts';
 import { type ExecFn, fetchBoardPages } from './github.ts';
 import { readRepositoryActivity } from './repository-activity.ts';
 
+const BOARD_READ_INTERVAL_MS = 5 * 60_000;
+
 interface Board {
   entry: Registration;
   counts: ReturnType<typeof boardCounts> | null;
@@ -99,7 +101,7 @@ export class RegisteredBoards {
     row.failures = 0;
     row.fromCache = false;
     row.readAt = this.now();
-    row.nextRead = row.readAt + 300000;
+    row.nextRead = row.readAt + BOARD_READ_INTERVAL_MS;
     await saveSummary(row.entry.url, row.entry.machine, row.readAt, counts, {
       ...this.options.cache,
       registrationId: id,
@@ -166,7 +168,7 @@ export class RegisteredBoards {
     row.fromCache = true;
     row.readAt = saved.time;
     row.counts = saved.counts;
-    const due = Math.min(now, saved.time) + 300000;
+    const due = Math.min(now, saved.time) + BOARD_READ_INTERVAL_MS;
     row.nextRead = due <= now ? 0 : due;
     if (!selected && row.nextRead > 0) row.initial = false;
   }
@@ -238,7 +240,7 @@ export class RegisteredBoards {
           row.counts = { ...counts, phases: { Unassigned: counts.open } };
           row.fromCache = true;
           row.readAt = prior.fetchedAtMs;
-          const due = Math.min(now, prior.fetchedAtMs) + 300000;
+          const due = Math.min(now, prior.fetchedAtMs) + BOARD_READ_INTERVAL_MS;
           row.nextRead = due <= now ? 0 : due;
           if (!selected && row.nextRead > 0) row.initial = false;
         }
@@ -285,7 +287,7 @@ export class RegisteredBoards {
       row.readAt = time;
       row.failure = null;
       row.failures = 0;
-      row.nextRead = time + 300000;
+      row.nextRead = time + BOARD_READ_INTERVAL_MS;
       this.urgent = false;
       return true;
     } catch (error) {
@@ -293,7 +295,7 @@ export class RegisteredBoards {
       row.cached = true;
       row.initial = false;
       row.failure = error instanceof Error ? error.message : 'Board unavailable.';
-      row.nextRead = this.now() + ([20000, 60000][row.failures++] ?? 300000);
+      row.nextRead = this.now() + ([20000, 60000][row.failures++] ?? BOARD_READ_INTERVAL_MS);
       this.urgent = false;
       return true;
     } finally {
