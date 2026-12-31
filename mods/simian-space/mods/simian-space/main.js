@@ -4598,7 +4598,7 @@ function buildTerrain(graph, resolved, motion = motionAt()) {
 }
 
 // src/mods/simian-space/model/planet/flat-terrain.ts
-function createFlatTerrainBake(definition, width = 256, height = 128, domainWidth = 896, domainHeight = 448, clock = Date.now) {
+function createFlatTerrainBake(definition, width = 256, height = 128, domainWidth = 896, domainHeight = 448, clock = Date.now, mode = "resvg") {
   range(width, 1, 2048, "Width");
   range(height, 1, 2048, "Height");
   if (!(Number.isInteger(width) && Number.isInteger(height)))
@@ -4636,10 +4636,10 @@ function createFlatTerrainBake(definition, width = 256, height = 128, domainWidt
                 frequencies[1] ?? frequencies[0] ?? 0,
                 Number(a.numOctaves),
                 a.type === "fractalNoise",
-                width,
-                height,
-                x,
-                y
+                mode === "periodic" ? domainWidth : width,
+                mode === "periodic" ? domainHeight : height,
+                mode === "periodic" ? 0 : x,
+                mode === "periodic" ? 0 : y
               );
             else if (node.kind === "feComposite" && a.operator === "arithmetic") {
               const av = (source?.[i + c] ?? 0) * (c === 3 ? 1 : source?.[i + 3] ?? 0);
@@ -4785,7 +4785,15 @@ function createPlanetBake(definition, width = 256, clock = Date.now) {
       }
       yield;
     }
-    const terrainJob = createFlatTerrainBake(definition, width, height);
+    const terrainJob = createFlatTerrainBake(
+      definition,
+      width,
+      height,
+      896,
+      448,
+      Date.now,
+      "periodic"
+    );
     while (!terrainJob.step(1).done) yield;
     surface.set(terrainJob.result());
     water.set(terrainJob.water());
