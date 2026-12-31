@@ -18,6 +18,7 @@ import {
   DEFAULT_SVG_WEATHER_RATES,
   type SvgPlanetSizePx,
   type SvgPlanetWorldId,
+  type SvgWeatherSpeed,
 } from './svg-planet-adapter.ts';
 
 type DebugSection = 'svg-planet' | 'live-sphere' | 'motion' | 'stress';
@@ -32,6 +33,7 @@ export interface DebugScreenState {
   readonly svgWorld: SvgPlanetWorldId;
   readonly svgGlowEnabled: boolean;
   readonly svgWeatherMoving: boolean;
+  readonly svgWeatherSpeed: SvgWeatherSpeed;
   readonly svgWeatherRates: Readonly<Record<SvgPlanetSizePx, number>>;
   readonly moonCount: number;
   readonly stressCount: DebugStressCount;
@@ -51,6 +53,7 @@ export type DebugAction =
   | { readonly type: 'set-svg-world'; readonly world: SvgPlanetWorldId }
   | { readonly type: 'toggle-svg-glow' }
   | { readonly type: 'set-svg-weather-moving'; readonly moving: boolean }
+  | { readonly type: 'set-svg-weather-speed'; readonly speed: SvgWeatherSpeed }
   | {
       readonly type: 'set-svg-weather-rate';
       readonly size: SvgPlanetSizePx;
@@ -82,6 +85,7 @@ export function createInitialDebugState(): DebugScreenState {
     svgWorld: DEFAULT_SVG_PLANET_WORLD,
     svgGlowEnabled: true,
     svgWeatherMoving: false,
+    svgWeatherSpeed: 1,
     svgWeatherRates: { ...DEFAULT_SVG_WEATHER_RATES },
     moonCount: 3,
     stressCount: 20,
@@ -162,6 +166,11 @@ export function reduceDebugState(state: DebugScreenState, action: DebugAction): 
         ...state,
         svgWeatherMoving: action.moving,
         showFps: action.moving ? true : state.showFps,
+      };
+    case 'set-svg-weather-speed':
+      return {
+        ...state,
+        svgWeatherSpeed: action.speed,
       };
     case 'set-svg-weather-rate':
       return {

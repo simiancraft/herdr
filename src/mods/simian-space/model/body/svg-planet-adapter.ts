@@ -12,10 +12,14 @@ import { nowPerfMs } from './spec.ts';
 
 export type SvgPlanetSizePx = 256 | 96 | 32;
 export type SvgPlanetWorldId = 'ocean' | 'arid' | 'ice' | 'vesper';
+export type SvgWeatherSpeed = 1 | 4 | 16 | 64;
 
 export const SVG_PLANET_SIZES: readonly SvgPlanetSizePx[] = [256, 96, 32];
 export const SVG_LOAD_TEST_SIZE_PX: SvgPlanetSizePx = 32;
+export const SVG_WEATHER_SPEED_OPTIONS: readonly SvgWeatherSpeed[] = [1, 4, 16, 64];
 const SVG_WEATHER_DURATION_SEC = 60;
+const SVG_VIEWBOX_SIZE = 896;
+const SVG_STUDY_UNITS_PER_SEC = 1.5;
 
 export const SVG_WEATHER_RATE_OPTIONS: Readonly<Record<SvgPlanetSizePx, readonly number[]>> = {
   256: [0.5, 1, 2],
@@ -65,6 +69,12 @@ export interface SvgPlanetAssetEntry {
 interface SvgPlanetSizeTelemetry {
   readonly requestedHz: number;
   readonly achievedHz: number;
+  readonly rasterWaitMs: number;
+}
+
+export interface SvgMotionKinematics {
+  readonly pxPerSec: number;
+  readonly pxPerStep: number;
 }
 
 export interface SvgWeatherTelemetry {
@@ -108,6 +118,23 @@ export function pingPongWeatherTime(elapsedSec: number): number {
   const cycle = SVG_WEATHER_DURATION_SEC * 2;
   const pos = elapsedSec % cycle;
   return pos <= SVG_WEATHER_DURATION_SEC ? pos : cycle - pos;
+}
+
+/**
+ * Computes honest screen-pixel motion speed and per-step jump size from the generator's
+ * 1.5 viewBox-units/s study rate in an 896-unit viewBox.
+ */
+export function computeSvgMotionKinematics(
+  pixelSize: SvgPlanetSizePx,
+  speed: SvgWeatherSpeed,
+  stepRateHz: number,
+): SvgMotionKinematics {
+  const pxPerSec = (SVG_STUDY_UNITS_PER_SEC * speed * pixelSize) / SVG_VIEWBOX_SIZE;
+  const safeHz = Math.max(0.05, stepRateHz);
+  return {
+    pxPerSec,
+    pxPerStep: pxPerSec / safeHz,
+  };
 }
 
 /** Generates a host-corrected SVG planet string at `pixelSize` and optional weather `timeSec`. */

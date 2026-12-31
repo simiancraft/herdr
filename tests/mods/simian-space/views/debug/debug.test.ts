@@ -347,13 +347,17 @@ describe('views/debug screen', () => {
     findById(stillRoot, 'svg-world-vesper')?.onClick?.({}, FAKE_CX);
     findById(stillRoot, 'svg-toggle-glow')?.onClick?.({}, FAKE_CX);
     findById(stillRoot, 'svg-weather-moving')?.onClick?.({}, FAKE_CX);
+    findById(stillRoot, 'svg-speed-16')?.onClick?.({}, FAKE_CX);
     findById(stillRoot, 'svg-rate-256-2')?.onClick?.({}, FAKE_CX);
     expect(actions).toEqual([
       { type: 'set-svg-world', world: 'vesper' },
       { type: 'toggle-svg-glow' },
       { type: 'set-svg-weather-moving', moving: true },
+      { type: 'set-svg-weather-speed', speed: 16 },
       { type: 'set-svg-weather-rate', size: 256, rateHz: 2 },
     ]);
+    expect(findById(stillRoot, 'svg-speed-kinematics')).not.toBeNull();
+    expect(findById(stillRoot, 'svg-stat-wait')).not.toBeNull();
 
     const loadedEvents: Array<{ size: number; path: string }> = [];
     const movingRoot = measureRender(() =>
