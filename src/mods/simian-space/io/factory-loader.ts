@@ -126,7 +126,10 @@ export class FactoryLoader {
           return;
         }
         if (cached !== null) {
-          this.loadState = completeFactoryLoad(cached.factory, cached.fetchedAtMs);
+          this.loadState = completeFactoryLoad(
+            { ...cached.factory, fromCache: true },
+            cached.fetchedAtMs,
+          );
           asyncHost.notify();
         }
         if (!this.deps.isDemoMode()) {
@@ -326,7 +329,10 @@ export class FactoryLoader {
             this.boardConfig?.url === nextConfig.url &&
             this.boardConfig?.machine === nextConfig.machine
           ) {
-            this.loadState = completeFactoryLoad(cached.factory, cached.fetchedAtMs);
+            this.loadState = completeFactoryLoad(
+              { ...cached.factory, fromCache: true },
+              cached.fetchedAtMs,
+            );
             asyncHost.notify();
           }
         }

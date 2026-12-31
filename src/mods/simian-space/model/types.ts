@@ -303,6 +303,7 @@ export interface Factory {
   refreshedAtMs: number;
   /** GitHub project's own updatedAt timestamp ("board last changed"), or null when absent. */
   boardUpdatedAtMs: number | null;
+  fromCache?: boolean;
   staleError: string | null;
   lineState: LineState;
   pauseReason: string | null;

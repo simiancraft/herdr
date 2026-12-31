@@ -304,11 +304,13 @@ function appendRailStops(stops: FocusStop[], input: BuildFocusPathInput): void {
       hint: `${coldStartSystem.heading} · ${coldStartSystem.system.name} (${coldStartSystem.machineName})`,
     });
   }
-  if (tab === 'universe' && !factoryBoardConfigured && showLowerCards) {
+  if (tab === 'universe' && (snapshot.registered || !factoryBoardConfigured) && showLowerCards) {
     railMembers.push({
       id: 'rail-board-setup',
       target: { kind: 'tab', tab: 'factories' },
-      hint: 'Set up Factory board · Connect GitHub Projects',
+      hint: snapshot.registered
+        ? 'Open Factories'
+        : 'Set up Factory board · Connect GitHub Projects',
     });
   }
   if (showLowerCards && tab === 'universe' && scale === 'planet') {

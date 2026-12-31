@@ -198,6 +198,7 @@ export function renderActiveCanvasZone(
           budget.canvasHeight,
           deps.focusedMemberId ?? null,
           deps.handlers.shell.onSelectFactory,
+          deps.handlers.factory.onRetryFactory,
           deps.factorySkies,
           cam.factoryId,
           (canvasHeight) =>

@@ -10,6 +10,7 @@
 import type { AsyncContext, Context } from 'gpui-kit';
 import { isChecking } from '../io/herdr.ts';
 import { type HistoryIoDeps, mergeAndSaveHistoryDay, pruneOldHistoryFiles } from '../io/history.ts';
+import { BURNDOWN_BLUEPRINT } from '../model/blueprint.data.ts';
 import { createEmptyDayRecord, mergeDayRecords } from '../model/history/record.ts';
 import {
   formatLocalDateKey,
@@ -230,7 +231,12 @@ export class HistoryRecorder {
     const bucket = this.ensureBucket(dateKey);
 
     for (const factory of factories) {
-      if (factory.phases.length === 0 || factory.staleError !== null) continue;
+      if (
+        factory.fromCache ||
+        factory.staleError !== null ||
+        !(factory.phases.length || factory.summary)
+      )
+        continue;
       const boardKey = historyBoardKey(factory.id);
       const phases = countCardsPerPhase(factory);
       const sig = formatPhaseCountsSignature(phases);
@@ -346,6 +352,25 @@ function hasTerminalAddress(
 }
 
 function countCardsPerPhase(factory: Factory): Map<string, number> {
+  // Registered detail carries the same counts as its overview. Opening it cannot
+  // turn closed cards in their old stations into new activity.
+  if (factory.summary) {
+    const summary = new Map<string, number>();
+    for (const phase of BURNDOWN_BLUEPRINT.phases) summary.set(`phase-${phase.key}`, 0);
+    summary.set('phase-board-only', 0);
+    // Keep user-defined board labels out of the history file.
+    for (const [label, n] of Object.entries(factory.summary.phases)) {
+      const name = label
+        .replace(/^[^a-z0-9]+/i, '')
+        .trim()
+        .toLowerCase();
+      const known = BURNDOWN_BLUEPRINT.phases.find((p) => p.label.toLowerCase() === name);
+      const id = known ? `phase-${known.key}` : 'phase-board-only';
+      summary.set(id, (summary.get(id) ?? 0) + n);
+    }
+    if (factory.summary.line) summary.set('phase-terminal', factory.summary.line.done);
+    return summary;
+  }
   const stationToPhase = new Map<string, string>();
   for (const station of factory.stations) {
     stationToPhase.set(station.id, station.phaseId);

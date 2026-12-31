@@ -6,6 +6,7 @@ import { simianSpaceTokens } from '../../../../../lib/simian-herdr-ui/skins/toke
 import { factoryActivity, factoryLayout } from '../../../model/factory/activity.ts';
 import { formatAgeAgo } from '../../../model/format/time.ts';
 import type { Factory } from '../../../model/types.ts';
+import { button } from '../../../ui/button.ts';
 import { segmentedProgress } from '../../../ui/progress.ts';
 import { scrollArea } from '../../../ui/scroll-area.ts';
 import { RULE, TEXT_SIZE as SIZE, SPACE, type UiTokens } from '../../../ui/tokens.ts';
@@ -24,6 +25,7 @@ export function renderFactoryOverview(
   height: number,
   focus: string | null,
   open: Open,
+  retry: Open | undefined,
   skies: ReadonlyMap<string, string> | undefined,
   selected: string | null,
   detail: (height: number) => NativeElement,
@@ -109,7 +111,7 @@ export function renderFactoryOverview(
         .gap(SPACE.s8)
         .children(
           group.map((row) =>
-            factoryCard(t, row, layout.column, skies?.get(row.factory.id), now, focus, open),
+            factoryCard(t, row, layout.column, skies?.get(row.factory.id), now, focus, open, retry),
           ),
         ),
     );
@@ -181,7 +183,7 @@ function activityChart(
         row.moving ? t.cyan : t.textMuted,
       ).truncate(),
     )
-    .child(text(row.reason, SIZE.body, t.textMuted).truncate());
+    .child(text(row.reason, f.staleError ? SIZE.caption : SIZE.body, t.textMuted).truncate());
   if (layout.short) return box;
   if (!history)
     return box.child(
@@ -233,6 +235,7 @@ function factoryCard(
   now: number,
   focus: string | null,
   open: Open,
+  retry: Open | undefined,
 ) {
   const { factory: f, counts, line, phases } = row;
   const id = `factory-open-${f.id}`;
@@ -269,7 +272,7 @@ function factoryCard(
             ? `Cached · ${age}`
             : `Read ${age}`
           : f.staleError
-            ? 'Unavailable'
+            ? row.status
             : 'Waiting',
         SIZE.caption,
         t.textMuted,
@@ -281,9 +284,22 @@ function factoryCard(
     .tooltip(f.staleError ?? `Open ${f.name}`)
     .child(art.child(banner));
   const body = v_flex().w_full().p(SPACE.s12).gap(SPACE.s8);
-  if (!counts)
-    body.child(text(f.staleError ? 'Board unavailable' : 'Reading board…', SIZE.body, t.textMuted));
-  else {
+  if (f.staleError)
+    body.child(text(row.reason, SIZE.body, t.textMuted)).child(
+      button(t, {
+        variant: 'compact',
+        id: `factory-retry-${f.id}`,
+        label: 'Try now',
+        tone: 'quiet',
+        size: 'sm',
+        onClick: (cx) => {
+          cx.stop_propagation();
+          retry?.(f.id, cx);
+        },
+      }),
+    );
+  if (!(counts || f.staleError)) body.child(text('Reading board…', SIZE.body, t.textMuted));
+  if (counts) {
     const max = Math.max(1, ...phases.map(([, n]) => n));
     const total = line?.total ?? 0;
     body.child(

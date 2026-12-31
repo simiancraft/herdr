@@ -33,6 +33,7 @@ export interface FactoryViewHandlers {
   onFocusPhase: (phaseId: string, cx: Context) => void;
   onSelectBranch: (branch: FactoryColumn, cx: Context) => void;
   onClearFamily: (cx: Context) => void;
+  onRetryFactory?: (id: string, cx: Context) => void;
   onRefreshBoard: (cx: Context) => void;
   onOpenBoardConfig: (cx: Context) => void;
   onSelectConfigMachine: (machine: string | null, cx: Context) => void;

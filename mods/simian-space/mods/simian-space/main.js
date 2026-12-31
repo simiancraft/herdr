@@ -2358,6 +2358,9 @@ function buildFactoryHandlers(host2) {
     },
     onSelectBranch: (branch2, cx) => host2.dispatch({ type: "select-factory-branch", branch: branch2 }, cx),
     onClearFamily: (cx) => host2.dispatch({ type: "clear-family" }, cx),
+    onRetryFactory: (id, cx) => {
+      host2.refreshRegistered?.(cx, id);
+    },
     onRefreshBoard: (cx) => {
       if (!host2.refreshRegistered?.(cx)) host2.getFactoryLoader().startRefresh(host2.loaderHost(cx));
     },
@@ -40867,7 +40870,7 @@ function factoryActivity(factory, now) {
   const moving = latest !== null && latest <= now && now - latest < DAY;
   const pendingRepo = !history && !!counts?.repositories?.length;
   const status = moving ? "Moving" : !lineKnown ? "Not read" : age === null ? "Unknown" : pendingRepo ? "Line quiet" : `Quiet for ${age.split(" ")[0]}`;
-  const reason = age ? `${source} · ${age} ago` : !lineKnown ? counts ? "Cached board" : "Board unavailable" : "No station time";
+  const reason = factory.staleError ? "Could not read, trying again" : age ? `${source} · ${age} ago` : !lineKnown ? counts ? "Cached board" : "Reading board…" : "No station time";
   const phases = Object.entries(counts?.phases ?? {}).filter(
     ([key, n]) => !(/\bdone$/i.test(key) && n === 0)
   );
@@ -40907,7 +40910,7 @@ function fromCards(factory) {
 // src/mods/simian-space/views/factory/parts/overview.ts
 var tokens = simianSpaceTokens();
 var context = { tokens, skin: SIMIAN_SPACE_SKIN, density: "compact" };
-function renderFactoryOverview(t, factories, now, width, height, focus2, open, skies, selected, detail2) {
+function renderFactoryOverview(t, factories, now, width, height, focus2, open, retry, skies, selected, detail2) {
   const rows = factories.map((f) => factoryActivity(f, now));
   const hasHistory = rows.some((row) => row.history);
   const layout = factoryLayout(width, hasHistory ? height : 0, factories.length);
@@ -40958,7 +40961,7 @@ function renderFactoryOverview(t, factories, now, width, height, focus2, open, s
     items.push(
       h_flex31().w_full().items_start().flex_none().gap(SPACE.s8).children(
         group2.map(
-          (row) => factoryCard(t, row, layout.column, skies?.get(row.factory.id), now, focus2, open)
+          (row) => factoryCard(t, row, layout.column, skies?.get(row.factory.id), now, focus2, open, retry)
         )
       )
     );
@@ -41000,7 +41003,7 @@ function activityChart(t, row, layout, maximum2, now, selected, open) {
       tight ? TEXT_SIZE.titleXs : TEXT_SIZE.titleMd,
       row.moving ? t.cyan : t.textMuted
     ).truncate()
-  ).child(text(row.reason, TEXT_SIZE.body, t.textMuted).truncate());
+  ).child(text(row.reason, f.staleError ? TEXT_SIZE.caption : TEXT_SIZE.body, t.textMuted).truncate());
   if (layout.short) return box;
   if (!history)
     return box.child(
@@ -41031,7 +41034,7 @@ function activityChart(t, row, layout, maximum2, now, selected, open) {
     })
   );
 }
-function factoryCard(t, row, w, sky, now, focus2, open) {
+function factoryCard(t, row, w, sky, now, focus2, open, retry) {
   const { factory: f, counts, line, phases } = row;
   const id = `factory-open-${f.id}`;
   const art = v_flex25().relative().w_full().h(116).flex_none().overflow_hidden().justify_end().bg(t.cardBg);
@@ -41046,7 +41049,7 @@ function factoryCard(t, row, w, sky, now, focus2, open) {
   const age = counts ? formatAgeAgo(f.refreshedAtMs, now) : null;
   const banner = v_flex25().p(SPACE.s12).gap(SPACE.s5).child(text(f.name, TEXT_SIZE.titleMd, t.text).truncate()).child(
     text(
-      age ? f.staleError ? `Cached · ${age}` : `Read ${age}` : f.staleError ? "Unavailable" : "Waiting",
+      age ? f.staleError ? `Cached · ${age}` : `Read ${age}` : f.staleError ? row.status : "Waiting",
       TEXT_SIZE.caption,
       t.textMuted
     )
@@ -41059,9 +41062,22 @@ function factoryCard(t, row, w, sky, now, focus2, open) {
     (cx) => open(f.id, cx)
   ).tooltip(f.staleError ?? `Open ${f.name}`).child(art.child(banner));
   const body = v_flex25().w_full().p(SPACE.s12).gap(SPACE.s8);
-  if (!counts)
-    body.child(text(f.staleError ? "Board unavailable" : "Reading board…", TEXT_SIZE.body, t.textMuted));
-  else {
+  if (f.staleError)
+    body.child(text(row.reason, TEXT_SIZE.body, t.textMuted)).child(
+      button(t, {
+        variant: "compact",
+        id: `factory-retry-${f.id}`,
+        label: "Try now",
+        tone: "quiet",
+        size: "sm",
+        onClick: (cx) => {
+          cx.stop_propagation();
+          retry?.(f.id, cx);
+        }
+      })
+    );
+  if (!(counts || f.staleError)) body.child(text("Reading board…", TEXT_SIZE.body, t.textMuted));
+  if (counts) {
     const max = Math.max(1, ...phases.map(([, n]) => n));
     const total = line?.total ?? 0;
     body.child(
@@ -45806,6 +45822,7 @@ function renderActiveCanvasZone(frame3, deps) {
           budget.canvasHeight,
           deps.focusedMemberId ?? null,
           deps.handlers.shell.onSelectFactory,
+          deps.handlers.factory.onRetryFactory,
           deps.factorySkies,
           cam.factoryId,
           (canvasHeight) => renderFactoryZone({ ...frame3, budget: { ...budget, canvasHeight } }, deps)
@@ -98576,11 +98593,11 @@ function appendRailStops(stops, input) {
       hint: `${coldStartSystem.heading} · ${coldStartSystem.system.name} (${coldStartSystem.machineName})`
     });
   }
-  if (tab === "universe" && !factoryBoardConfigured && showLowerCards) {
+  if (tab === "universe" && (snapshot.registered || !factoryBoardConfigured) && showLowerCards) {
     railMembers.push({
       id: "rail-board-setup",
       target: { kind: "tab", tab: "factories" },
-      hint: "Set up Factory board · Connect GitHub Projects"
+      hint: snapshot.registered ? "Open Factories" : "Set up Factory board · Connect GitHub Projects"
     });
   }
   if (showLowerCards && tab === "universe" && scale === "planet") {
@@ -99752,282 +99769,6 @@ function ensureScopedKeyBindings(cx) {
   }
 }
 
-// src/mods/simian-space/runtime/history-recorder.ts
-var HistoryRecorder = class {
-  ioDeps;
-  flushIntervalMs;
-  maxContinuousGapMs;
-  retentionDays;
-  checkGuard;
-  pendingByDate = /* @__PURE__ */ new Map();
-  lastAgents = /* @__PURE__ */ new Map();
-  lastBoardHourSig = /* @__PURE__ */ new Map();
-  activeSpanStartMs = null;
-  activeSpanEndMs = null;
-  lastFlushAtMs = null;
-  lastPrunedDate = null;
-  flushing = false;
-  closed = false;
-  constructor(options) {
-    this.ioDeps = options?.ioDeps;
-    this.flushIntervalMs = options?.flushIntervalMs ?? HISTORY_FLUSH_INTERVAL_MS;
-    this.maxContinuousGapMs = options?.maxContinuousGapMs ?? HISTORY_MAX_CONTINUOUS_GAP_MS;
-    this.retentionDays = options?.retentionDays ?? HISTORY_RETENTION_DAYS;
-    this.checkGuard = options?.isChecking ?? isChecking;
-  }
-  /**
-   * Records one live observation point in memory without touching disk.
-   * Opens a fresh coverage span after any gap longer than `maxContinuousGapMs`
-   * so nothing is ever inferred across an unobserved gap.
-   */
-  observe(input, factories, nowMs) {
-    if (this.closed || !Number.isFinite(nowMs) || nowMs <= 0) return;
-    const hadGap = this.activeSpanStartMs === null || this.activeSpanEndMs === null || nowMs < this.activeSpanEndMs || nowMs - this.activeSpanEndMs > this.maxContinuousGapMs;
-    if (hadGap) {
-      this.activeSpanStartMs = nowMs;
-      this.activeSpanEndMs = nowMs;
-      this.lastAgents.clear();
-    } else if (this.activeSpanEndMs !== null && nowMs > this.activeSpanEndMs) {
-      this.recordSpanSlices(this.activeSpanEndMs, nowMs);
-      this.activeSpanEndMs = nowMs;
-    }
-    if (hadGap) {
-      this.recordSpanSlices(nowMs, nowMs);
-    }
-    if (input !== null) {
-      this.observeAgents(input, nowMs);
-    }
-    this.observeFactories(factories, nowMs);
-  }
-  /**
-   * Called from the view's periodic timer tick: observes live state and schedules a
-   * disk flush at most once every `flushIntervalMs` (default 60 s).
-   */
-  tick(input, factories, nowMs, cx) {
-    if (this.closed || this.checkGuard()) return;
-    this.observe(input, factories, nowMs);
-    if (!this.shouldFlush(nowMs)) return;
-    this.lastFlushAtMs = nowMs;
-    this.spawnFlush(nowMs, cx);
-  }
-  /** Flushes all pending day deltas immediately (for tests or controlled shutdown). */
-  async flushNow(nowMs) {
-    if (this.checkGuard() || this.flushing) return;
-    const snapshots = this.takePendingSnapshots();
-    if (snapshots.length === 0) return;
-    this.flushing = true;
-    this.lastFlushAtMs = nowMs;
-    try {
-      for (const delta of snapshots) {
-        const res = await mergeAndSaveHistoryDay(delta, this.ioDeps);
-        if (!res.saved && res.reason !== "checking") {
-          this.requeueFailedDelta(delta);
-        }
-      }
-      const todayKey = formatLocalDateKey(nowMs);
-      if (this.lastPrunedDate !== todayKey) {
-        await pruneOldHistoryFiles(nowMs, this.retentionDays, this.ioDeps);
-        this.lastPrunedDate = todayKey;
-      }
-    } finally {
-      this.flushing = false;
-    }
-  }
-  /** Returns a read-only view of buffered un-flushed day records (useful for unit tests). */
-  pendingRecords() {
-    const out = [];
-    for (const [date, bucket2] of this.pendingByDate.entries()) {
-      out.push(bucketToDayRecord(date, bucket2));
-    }
-    return out.sort((a, b) => a.date < b.date ? -1 : a.date > b.date ? 1 : 0);
-  }
-  /** Marks the recorder closed and drops in-memory tracking cleanly. */
-  close(cx, nowMs = Date.now()) {
-    if (this.closed) return;
-    if (cx !== void 0 && !this.checkGuard() && this.pendingByDate.size > 0) {
-      this.spawnFlush(nowMs, cx);
-    }
-    this.closed = true;
-    this.lastAgents.clear();
-    this.lastBoardHourSig.clear();
-  }
-  shouldFlush(nowMs) {
-    if (this.flushing || this.pendingByDate.size === 0) return false;
-    if (this.lastFlushAtMs === null) return true;
-    return nowMs - this.lastFlushAtMs >= this.flushIntervalMs;
-  }
-  spawnFlush(nowMs, cx) {
-    cx.spawn(async () => {
-      await this.flushNow(nowMs);
-    });
-  }
-  observeAgents(input, nowMs) {
-    const current = extractLiveAgents(input);
-    const seenKeys = /* @__PURE__ */ new Set();
-    const dateKey = formatLocalDateKey(nowMs);
-    const bucket2 = this.ensureBucket(dateKey);
-    for (const [keyStr, obs] of current.entries()) {
-      seenKeys.add(keyStr);
-      const prev = this.lastAgents.get(keyStr);
-      if (prev === void 0) {
-        bucket2.changes.push({
-          atMs: nowMs,
-          agent: obs.agent,
-          from: null,
-          to: obs.state,
-          turn: obs.turn
-        });
-        this.lastAgents.set(keyStr, obs);
-      } else if (prev.state !== obs.state || obs.turn !== null && obs.turn !== prev.turn) {
-        bucket2.changes.push({
-          atMs: nowMs,
-          agent: obs.agent,
-          from: prev.state,
-          to: obs.state,
-          turn: obs.turn
-        });
-        this.lastAgents.set(keyStr, obs);
-      }
-    }
-    for (const keyStr of [...this.lastAgents.keys()]) {
-      if (!seenKeys.has(keyStr)) {
-        this.lastAgents.delete(keyStr);
-      }
-    }
-  }
-  observeFactories(factories, nowMs) {
-    if (factories.length === 0) return;
-    const hourMs = localHourStartMs(nowMs);
-    const dateKey = formatLocalDateKey(hourMs);
-    const bucket2 = this.ensureBucket(dateKey);
-    for (const factory of factories) {
-      if (factory.phases.length === 0 || factory.staleError !== null) continue;
-      const boardKey = historyBoardKey(factory.id);
-      const phases = countCardsPerPhase(factory);
-      const sig = formatPhaseCountsSignature(phases);
-      const mapKey = `${boardKey}|${hourMs}`;
-      if (this.lastBoardHourSig.get(mapKey) === sig) continue;
-      this.lastBoardHourSig.set(mapKey, sig);
-      bucket2.boardHours.set(mapKey, {
-        boardKey,
-        hourMs,
-        recordedAtMs: nowMs,
-        phases
-      });
-    }
-  }
-  recordSpanSlices(startMs, endMs) {
-    for (const slice of splitSpanByLocalDay(startMs, endMs)) {
-      const bucket2 = this.ensureBucket(slice.date);
-      bucket2.spans.push({ startMs: slice.startMs, endMs: slice.endMs });
-    }
-  }
-  ensureBucket(dateKey) {
-    let bucket2 = this.pendingByDate.get(dateKey);
-    if (bucket2 === void 0) {
-      bucket2 = { spans: [], changes: [], boardHours: /* @__PURE__ */ new Map() };
-      this.pendingByDate.set(dateKey, bucket2);
-    }
-    return bucket2;
-  }
-  takePendingSnapshots() {
-    const out = [];
-    for (const [date, bucket2] of this.pendingByDate.entries()) {
-      out.push(bucketToDayRecord(date, bucket2));
-    }
-    this.pendingByDate.clear();
-    return out.sort((a, b) => a.date < b.date ? -1 : a.date > b.date ? 1 : 0);
-  }
-  requeueFailedDelta(delta) {
-    const bucket2 = this.ensureBucket(delta.date);
-    const merged = mergeDayRecords(delta, bucketToDayRecord(delta.date, bucket2));
-    bucket2.spans.length = 0;
-    bucket2.spans.push(...merged.spans);
-    bucket2.changes.length = 0;
-    bucket2.changes.push(...merged.changes);
-    bucket2.boardHours.clear();
-    for (const bh of merged.boardHours) {
-      bucket2.boardHours.set(`${bh.boardKey}|${bh.hourMs}`, bh);
-    }
-  }
-};
-function bucketToDayRecord(date, bucket2) {
-  return mergeDayRecords(createEmptyDayRecord(date), {
-    version: 1,
-    date,
-    spans: bucket2.spans,
-    changes: bucket2.changes,
-    boardHours: [...bucket2.boardHours.values()]
-  });
-}
-function extractLiveAgents(input) {
-  const out = /* @__PURE__ */ new Map();
-  const agentStatusByAddress = /* @__PURE__ */ new Map();
-  for (const agent of input.agents) {
-    agentStatusByAddress.set(agent.address, agent.status);
-  }
-  for (const term of input.terminals) {
-    if (term.state !== "live") continue;
-    const status = term.status ?? agentStatusByAddress.get(term.address) ?? null;
-    if (status === null) continue;
-    const key = parseHistoryAgentAddress(term.address, term.createdMs ?? null);
-    if (key === null) continue;
-    const keyStr = formatHistoryAgentKey(key);
-    out.set(keyStr, {
-      agent: key,
-      state: status,
-      turn: term.turn ?? null
-    });
-  }
-  for (const agent of input.agents) {
-    const key = parseHistoryAgentAddress(agent.address, null);
-    if (key === null) continue;
-    const alreadySeen = hasTerminalAddress(out, key.machine, key.terminal);
-    if (alreadySeen) continue;
-    out.set(formatHistoryAgentKey(key), {
-      agent: key,
-      state: agent.status,
-      turn: null
-    });
-  }
-  return out;
-}
-function hasTerminalAddress(map, machine, terminal) {
-  for (const item of map.values()) {
-    if (item.agent.machine === machine && item.agent.terminal === terminal) {
-      return true;
-    }
-  }
-  return false;
-}
-function countCardsPerPhase(factory) {
-  const stationToPhase = /* @__PURE__ */ new Map();
-  for (const station of factory.stations) {
-    stationToPhase.set(station.id, station.phaseId);
-  }
-  const counts = /* @__PURE__ */ new Map();
-  for (const phase of factory.phases) {
-    counts.set(phase.id, 0);
-  }
-  for (const card3 of factory.cards) {
-    if (card3.stationId === null) continue;
-    const phaseId = stationToPhase.get(card3.stationId);
-    if (phaseId === void 0) continue;
-    counts.set(phaseId, (counts.get(phaseId) ?? 0) + 1);
-  }
-  return counts;
-}
-function formatPhaseCountsSignature(phases) {
-  const keys = [...phases.keys()].sort();
-  return keys.map((k) => `${k}:${phases.get(k) ?? 0}`).join(",");
-}
-
-// src/mods/simian-space/io/factory-register.ts
-import { checking as checking7, readTextFile as readTextFile6, writeTextFile as writeTextFile4 } from "herdr";
-
-// src/mods/simian-space/io/cache.ts
-import { appHome as appHome6, checking as checking6, readTextFile as readTextFile5, writeTextFile as writeTextFile3 } from "herdr";
-
 // src/mods/simian-space/model/blueprint.data.ts
 var BURNDOWN_BLUEPRINT = {
   source: {
@@ -100798,6 +100539,296 @@ var BURNDOWN_BLUEPRINT = {
     { from: "ticket", to: "ticket.reconcile", event: "HAND_MOVED", guard: null }
   ]
 };
+
+// src/mods/simian-space/runtime/history-recorder.ts
+var HistoryRecorder = class {
+  ioDeps;
+  flushIntervalMs;
+  maxContinuousGapMs;
+  retentionDays;
+  checkGuard;
+  pendingByDate = /* @__PURE__ */ new Map();
+  lastAgents = /* @__PURE__ */ new Map();
+  lastBoardHourSig = /* @__PURE__ */ new Map();
+  activeSpanStartMs = null;
+  activeSpanEndMs = null;
+  lastFlushAtMs = null;
+  lastPrunedDate = null;
+  flushing = false;
+  closed = false;
+  constructor(options) {
+    this.ioDeps = options?.ioDeps;
+    this.flushIntervalMs = options?.flushIntervalMs ?? HISTORY_FLUSH_INTERVAL_MS;
+    this.maxContinuousGapMs = options?.maxContinuousGapMs ?? HISTORY_MAX_CONTINUOUS_GAP_MS;
+    this.retentionDays = options?.retentionDays ?? HISTORY_RETENTION_DAYS;
+    this.checkGuard = options?.isChecking ?? isChecking;
+  }
+  /**
+   * Records one live observation point in memory without touching disk.
+   * Opens a fresh coverage span after any gap longer than `maxContinuousGapMs`
+   * so nothing is ever inferred across an unobserved gap.
+   */
+  observe(input, factories, nowMs) {
+    if (this.closed || !Number.isFinite(nowMs) || nowMs <= 0) return;
+    const hadGap = this.activeSpanStartMs === null || this.activeSpanEndMs === null || nowMs < this.activeSpanEndMs || nowMs - this.activeSpanEndMs > this.maxContinuousGapMs;
+    if (hadGap) {
+      this.activeSpanStartMs = nowMs;
+      this.activeSpanEndMs = nowMs;
+      this.lastAgents.clear();
+    } else if (this.activeSpanEndMs !== null && nowMs > this.activeSpanEndMs) {
+      this.recordSpanSlices(this.activeSpanEndMs, nowMs);
+      this.activeSpanEndMs = nowMs;
+    }
+    if (hadGap) {
+      this.recordSpanSlices(nowMs, nowMs);
+    }
+    if (input !== null) {
+      this.observeAgents(input, nowMs);
+    }
+    this.observeFactories(factories, nowMs);
+  }
+  /**
+   * Called from the view's periodic timer tick: observes live state and schedules a
+   * disk flush at most once every `flushIntervalMs` (default 60 s).
+   */
+  tick(input, factories, nowMs, cx) {
+    if (this.closed || this.checkGuard()) return;
+    this.observe(input, factories, nowMs);
+    if (!this.shouldFlush(nowMs)) return;
+    this.lastFlushAtMs = nowMs;
+    this.spawnFlush(nowMs, cx);
+  }
+  /** Flushes all pending day deltas immediately (for tests or controlled shutdown). */
+  async flushNow(nowMs) {
+    if (this.checkGuard() || this.flushing) return;
+    const snapshots = this.takePendingSnapshots();
+    if (snapshots.length === 0) return;
+    this.flushing = true;
+    this.lastFlushAtMs = nowMs;
+    try {
+      for (const delta of snapshots) {
+        const res = await mergeAndSaveHistoryDay(delta, this.ioDeps);
+        if (!res.saved && res.reason !== "checking") {
+          this.requeueFailedDelta(delta);
+        }
+      }
+      const todayKey = formatLocalDateKey(nowMs);
+      if (this.lastPrunedDate !== todayKey) {
+        await pruneOldHistoryFiles(nowMs, this.retentionDays, this.ioDeps);
+        this.lastPrunedDate = todayKey;
+      }
+    } finally {
+      this.flushing = false;
+    }
+  }
+  /** Returns a read-only view of buffered un-flushed day records (useful for unit tests). */
+  pendingRecords() {
+    const out = [];
+    for (const [date, bucket2] of this.pendingByDate.entries()) {
+      out.push(bucketToDayRecord(date, bucket2));
+    }
+    return out.sort((a, b) => a.date < b.date ? -1 : a.date > b.date ? 1 : 0);
+  }
+  /** Marks the recorder closed and drops in-memory tracking cleanly. */
+  close(cx, nowMs = Date.now()) {
+    if (this.closed) return;
+    if (cx !== void 0 && !this.checkGuard() && this.pendingByDate.size > 0) {
+      this.spawnFlush(nowMs, cx);
+    }
+    this.closed = true;
+    this.lastAgents.clear();
+    this.lastBoardHourSig.clear();
+  }
+  shouldFlush(nowMs) {
+    if (this.flushing || this.pendingByDate.size === 0) return false;
+    if (this.lastFlushAtMs === null) return true;
+    return nowMs - this.lastFlushAtMs >= this.flushIntervalMs;
+  }
+  spawnFlush(nowMs, cx) {
+    cx.spawn(async () => {
+      await this.flushNow(nowMs);
+    });
+  }
+  observeAgents(input, nowMs) {
+    const current = extractLiveAgents(input);
+    const seenKeys = /* @__PURE__ */ new Set();
+    const dateKey = formatLocalDateKey(nowMs);
+    const bucket2 = this.ensureBucket(dateKey);
+    for (const [keyStr, obs] of current.entries()) {
+      seenKeys.add(keyStr);
+      const prev = this.lastAgents.get(keyStr);
+      if (prev === void 0) {
+        bucket2.changes.push({
+          atMs: nowMs,
+          agent: obs.agent,
+          from: null,
+          to: obs.state,
+          turn: obs.turn
+        });
+        this.lastAgents.set(keyStr, obs);
+      } else if (prev.state !== obs.state || obs.turn !== null && obs.turn !== prev.turn) {
+        bucket2.changes.push({
+          atMs: nowMs,
+          agent: obs.agent,
+          from: prev.state,
+          to: obs.state,
+          turn: obs.turn
+        });
+        this.lastAgents.set(keyStr, obs);
+      }
+    }
+    for (const keyStr of [...this.lastAgents.keys()]) {
+      if (!seenKeys.has(keyStr)) {
+        this.lastAgents.delete(keyStr);
+      }
+    }
+  }
+  observeFactories(factories, nowMs) {
+    if (factories.length === 0) return;
+    const hourMs = localHourStartMs(nowMs);
+    const dateKey = formatLocalDateKey(hourMs);
+    const bucket2 = this.ensureBucket(dateKey);
+    for (const factory of factories) {
+      if (factory.fromCache || factory.staleError !== null || !(factory.phases.length || factory.summary))
+        continue;
+      const boardKey = historyBoardKey(factory.id);
+      const phases = countCardsPerPhase(factory);
+      const sig = formatPhaseCountsSignature(phases);
+      const mapKey = `${boardKey}|${hourMs}`;
+      if (this.lastBoardHourSig.get(mapKey) === sig) continue;
+      this.lastBoardHourSig.set(mapKey, sig);
+      bucket2.boardHours.set(mapKey, {
+        boardKey,
+        hourMs,
+        recordedAtMs: nowMs,
+        phases
+      });
+    }
+  }
+  recordSpanSlices(startMs, endMs) {
+    for (const slice of splitSpanByLocalDay(startMs, endMs)) {
+      const bucket2 = this.ensureBucket(slice.date);
+      bucket2.spans.push({ startMs: slice.startMs, endMs: slice.endMs });
+    }
+  }
+  ensureBucket(dateKey) {
+    let bucket2 = this.pendingByDate.get(dateKey);
+    if (bucket2 === void 0) {
+      bucket2 = { spans: [], changes: [], boardHours: /* @__PURE__ */ new Map() };
+      this.pendingByDate.set(dateKey, bucket2);
+    }
+    return bucket2;
+  }
+  takePendingSnapshots() {
+    const out = [];
+    for (const [date, bucket2] of this.pendingByDate.entries()) {
+      out.push(bucketToDayRecord(date, bucket2));
+    }
+    this.pendingByDate.clear();
+    return out.sort((a, b) => a.date < b.date ? -1 : a.date > b.date ? 1 : 0);
+  }
+  requeueFailedDelta(delta) {
+    const bucket2 = this.ensureBucket(delta.date);
+    const merged = mergeDayRecords(delta, bucketToDayRecord(delta.date, bucket2));
+    bucket2.spans.length = 0;
+    bucket2.spans.push(...merged.spans);
+    bucket2.changes.length = 0;
+    bucket2.changes.push(...merged.changes);
+    bucket2.boardHours.clear();
+    for (const bh of merged.boardHours) {
+      bucket2.boardHours.set(`${bh.boardKey}|${bh.hourMs}`, bh);
+    }
+  }
+};
+function bucketToDayRecord(date, bucket2) {
+  return mergeDayRecords(createEmptyDayRecord(date), {
+    version: 1,
+    date,
+    spans: bucket2.spans,
+    changes: bucket2.changes,
+    boardHours: [...bucket2.boardHours.values()]
+  });
+}
+function extractLiveAgents(input) {
+  const out = /* @__PURE__ */ new Map();
+  const agentStatusByAddress = /* @__PURE__ */ new Map();
+  for (const agent of input.agents) {
+    agentStatusByAddress.set(agent.address, agent.status);
+  }
+  for (const term of input.terminals) {
+    if (term.state !== "live") continue;
+    const status = term.status ?? agentStatusByAddress.get(term.address) ?? null;
+    if (status === null) continue;
+    const key = parseHistoryAgentAddress(term.address, term.createdMs ?? null);
+    if (key === null) continue;
+    const keyStr = formatHistoryAgentKey(key);
+    out.set(keyStr, {
+      agent: key,
+      state: status,
+      turn: term.turn ?? null
+    });
+  }
+  for (const agent of input.agents) {
+    const key = parseHistoryAgentAddress(agent.address, null);
+    if (key === null) continue;
+    const alreadySeen = hasTerminalAddress(out, key.machine, key.terminal);
+    if (alreadySeen) continue;
+    out.set(formatHistoryAgentKey(key), {
+      agent: key,
+      state: agent.status,
+      turn: null
+    });
+  }
+  return out;
+}
+function hasTerminalAddress(map, machine, terminal) {
+  for (const item of map.values()) {
+    if (item.agent.machine === machine && item.agent.terminal === terminal) {
+      return true;
+    }
+  }
+  return false;
+}
+function countCardsPerPhase(factory) {
+  if (factory.summary) {
+    const summary = /* @__PURE__ */ new Map();
+    for (const phase of BURNDOWN_BLUEPRINT.phases) summary.set(`phase-${phase.key}`, 0);
+    summary.set("phase-board-only", 0);
+    for (const [label3, n] of Object.entries(factory.summary.phases)) {
+      const name = label3.replace(/^[^a-z0-9]+/i, "").trim().toLowerCase();
+      const known = BURNDOWN_BLUEPRINT.phases.find((p) => p.label.toLowerCase() === name);
+      const id = known ? `phase-${known.key}` : "phase-board-only";
+      summary.set(id, (summary.get(id) ?? 0) + n);
+    }
+    if (factory.summary.line) summary.set("phase-terminal", factory.summary.line.done);
+    return summary;
+  }
+  const stationToPhase = /* @__PURE__ */ new Map();
+  for (const station of factory.stations) {
+    stationToPhase.set(station.id, station.phaseId);
+  }
+  const counts = /* @__PURE__ */ new Map();
+  for (const phase of factory.phases) {
+    counts.set(phase.id, 0);
+  }
+  for (const card3 of factory.cards) {
+    if (card3.stationId === null) continue;
+    const phaseId = stationToPhase.get(card3.stationId);
+    if (phaseId === void 0) continue;
+    counts.set(phaseId, (counts.get(phaseId) ?? 0) + 1);
+  }
+  return counts;
+}
+function formatPhaseCountsSignature(phases) {
+  const keys = [...phases.keys()].sort();
+  return keys.map((k) => `${k}:${phases.get(k) ?? 0}`).join(",");
+}
+
+// src/mods/simian-space/io/factory-register.ts
+import { checking as checking7, readTextFile as readTextFile6, writeTextFile as writeTextFile4 } from "herdr";
+
+// src/mods/simian-space/io/cache.ts
+import { appHome as appHome6, checking as checking6, readTextFile as readTextFile5, writeTextFile as writeTextFile3 } from "herdr";
 
 // src/mods/simian-space/model/kind.ts
 var ISSUE_TYPE_ENTRIES = [
@@ -102630,6 +102661,7 @@ var RegisteredBoards = class {
   busy = false;
   nextStart = 0;
   urgent = false;
+  requested;
   now;
   options;
   detail = null;
@@ -102656,24 +102688,36 @@ var RegisteredBoards = class {
           nextRead: 0,
           nextActivity: 0,
           history: null,
-          cached: false
+          cached: false,
+          fromCache: false
         });
     }
     if (this.selected !== null && next.get(this.selected) !== this.boards.get(this.selected))
       this.select(null);
+    if (this.requested && next.get(this.requested.entry.id) !== this.requested)
+      this.requested = void 0;
     this.boards = next;
   }
   select(id) {
     if (id !== null && !this.boards.has(id)) return;
     if (this.selected === id) return;
     this.generation++;
+    this.requested = void 0;
     this.selected = id;
     this.detail = null;
     this.urgent = id !== null;
     const row = id === null ? null : this.boards.get(id);
     if (row) row.cached = false;
   }
-  retry() {
+  retryDue(now) {
+    if (this.busy) return false;
+    for (const row of this.boards.values()) {
+      if (row.failures && row.nextRead <= now) return true;
+    }
+    return false;
+  }
+  retry(id) {
+    if (id && this.selected === null) this.requested = this.boards.get(id);
     if (this.selected !== null) this.urgent = true;
   }
   moreInitial() {
@@ -102690,7 +102734,8 @@ var RegisteredBoards = class {
         counts: b.counts,
         notice: b.notice,
         readAt: b.readAt,
-        failure: b.failure
+        failure: b.failure,
+        fromCache: b.fromCache
       })),
       detail: this.detail
     };
@@ -102699,13 +102744,14 @@ var RegisteredBoards = class {
   async tick() {
     if (this.busy || !this.options.visible()) return false;
     const now = this.now();
-    const selected = this.selected === null ? null : this.boards.get(this.selected);
-    const rows = selected ? [selected] : Array.from(this.boards.values());
-    const row = rows.find((b) => !b.cached) ?? rows.find((b) => b.initial) ?? (this.urgent ? selected : now < this.nextStart ? null : rows.reduce(
+    const active = this.selected === null ? null : this.boards.get(this.selected);
+    const rows = active ? [active] : Array.from(this.boards.values());
+    const row = rows.find((b) => !b.cached) ?? this.requested ?? rows.find((b) => b.initial) ?? (this.urgent ? active : Array.from(this.boards.values()).find((b) => b.failures && b.nextRead <= now) ?? (now < this.nextStart ? null : rows.reduce(
       (oldest, b) => b.nextRead <= now && (!oldest || b.nextRead < oldest.nextRead) ? b : oldest,
       null
-    ));
+    )));
     if (!row) return this.readActivity();
+    const selected = row === active;
     const generation = this.generation;
     const { id, url, machine } = row.entry;
     const current = () => generation === this.generation && this.boards.get(id) === row && this.options.visible();
@@ -102720,6 +102766,7 @@ var RegisteredBoards = class {
         row.cached = true;
         if (!(prior || saved2)) return false;
         if (saved2 && (!prior || saved2.time >= prior.fetchedAtMs)) {
+          row.fromCache = true;
           row.readAt = saved2.time;
           row.counts = saved2.counts;
           const due = Math.min(now, saved2.time) + 3e5;
@@ -102727,10 +102774,11 @@ var RegisteredBoards = class {
           if (!selected && row.nextRead > 0) row.initial = false;
         }
         if (!prior) return true;
-        if (selected) this.detail = { ...prior.factory, id };
+        if (selected) this.detail = { ...prior.factory, id, fromCache: true };
         if (row.readAt === null || prior.fetchedAtMs > row.readAt) {
           const counts2 = overviewCounts(prior.factory);
           row.counts = { ...counts2, phases: { Unassigned: counts2.open } };
+          row.fromCache = true;
           row.readAt = prior.fetchedAtMs;
           const due = Math.min(now, prior.fetchedAtMs) + 3e5;
           row.nextRead = due <= now ? 0 : due;
@@ -102738,6 +102786,7 @@ var RegisteredBoards = class {
         }
         return true;
       }
+      if (row === this.requested) this.requested = void 0;
       const target = parseBoardUrl(url);
       if (!target) throw new Error("Invalid board address.");
       this.nextStart = now + 15e3;
@@ -102771,6 +102820,7 @@ var RegisteredBoards = class {
         row.history = null;
       }
       row.counts = counts;
+      row.fromCache = false;
       row.readAt = time;
       row.failure = null;
       row.failures = 0;
@@ -102782,7 +102832,7 @@ var RegisteredBoards = class {
       row.cached = true;
       row.initial = false;
       row.failure = error instanceof Error ? error.message : "Board unavailable.";
-      row.nextRead = this.now() + Math.min(36e5, 3e5 * 2 ** Math.min(4, row.failures++));
+      row.nextRead = this.now() + ([2e4, 6e4][row.failures++] ?? 3e5);
       this.urgent = false;
       return true;
     } finally {
@@ -102911,9 +102961,12 @@ var LiveFactories = class {
     this.serial++;
     this.boards.update([]);
   }
-  refresh(host2, manual = false) {
+  retryDue(now) {
+    return this.open && !this.running && this.boards.retryDue(now);
+  }
+  refresh(host2, manual = false, id) {
     if (!(this.open && isWindowVisible())) return;
-    if (manual) this.boards.retry();
+    if (manual) this.boards.retry(id);
     if (this.running) {
       this.queued = true;
       return;
@@ -102982,11 +103035,12 @@ var LiveFactories = class {
     if (selected.failure) this.state = failFactoryLoad(this.state, selected.failure);
   }
 };
-function summaryFactory({ entry, counts, readAt, failure, history }) {
+function summaryFactory({ entry, counts, readAt, failure, history, fromCache }) {
   return {
     id: entry.id,
     name: entry.name,
     summary: counts,
+    fromCache,
     repositoryActivity: history,
     boardLabel: entry.url,
     repository: "",
@@ -104606,7 +104660,10 @@ var FactoryLoader = class {
           return;
         }
         if (cached !== null) {
-          this.loadState = completeFactoryLoad(cached.factory, cached.fetchedAtMs);
+          this.loadState = completeFactoryLoad(
+            { ...cached.factory, fromCache: true },
+            cached.fetchedAtMs
+          );
           asyncHost.notify();
         }
         if (!this.deps.isDemoMode()) {
@@ -104775,7 +104832,10 @@ var FactoryLoader = class {
           const cached = await this.deps.loadCache(nextConfig.url, nextConfig.machine);
           if (saveGen !== this.configSaveGeneration) return;
           if (cached !== null && this.boardConfig?.url === nextConfig.url && this.boardConfig?.machine === nextConfig.machine) {
-            this.loadState = completeFactoryLoad(cached.factory, cached.fetchedAtMs);
+            this.loadState = completeFactoryLoad(
+              { ...cached.factory, fromCache: true },
+              cached.fetchedAtMs
+            );
             asyncHost.notify();
           }
         }
@@ -107485,7 +107545,7 @@ function renderColdStartCard(t, coldStartSystem, narrowWindow, focusedId, handle
     onClick: (cx) => handlers.onCrumbSystem(coldStartSystem.system.id, cx)
   });
 }
-function renderBoardSetupCard(t, narrowWindow, focusedId, handlers) {
+function renderBoardSetupCard(t, narrowWindow, focusedId, handlers, stats) {
   return card(t, {
     id: "rail-board-setup",
     fullWidth: false,
@@ -107494,9 +107554,9 @@ function renderBoardSetupCard(t, narrowWindow, focusedId, handlers) {
     padding: narrowWindow ? "compact" : "md",
     gap: "tiny",
     focused: focusedId === "rail-board-setup",
-    headerZone: sectionEyebrow(t, "Factory board"),
-    contentZone: div217().text_size(TEXT_SIZE.bodyLg).font_medium().text_color(t.link).child("Set up board  →"),
-    footerZone: div217().text_size(TEXT_SIZE.caption).text_color(t.textDim).truncate().child("Connect GitHub Projects"),
+    headerZone: sectionEyebrow(t, stats ? "Factories" : "Factory board"),
+    contentZone: div217().text_size(TEXT_SIZE.bodyLg).font_medium().text_color(t.link).child(stats ? `${stats.count} registered  →` : "Set up board  →"),
+    footerZone: div217().text_size(TEXT_SIZE.caption).text_color(t.textDim).truncate().child(stats ? `${stats.moving} moving` : "Connect GitHub Projects"),
     onClick: (cx) => handlers.onSelectTab("factories", cx)
   });
 }
@@ -107585,8 +107645,19 @@ function renderLeftRail(props2) {
   if (coldStartSystem !== null) {
     items.push(renderColdStartCard(t, coldStartSystem, narrowWindow, focusedId, handlers));
   }
-  if (tab === "universe" && !props2.factoryBoardConfigured && showLowerCards) {
-    items.push(renderBoardSetupCard(t, narrowWindow, focusedId, handlers));
+  if (tab === "universe" && (snapshot.registered || !props2.factoryBoardConfigured) && showLowerCards) {
+    items.push(
+      renderBoardSetupCard(
+        t,
+        narrowWindow,
+        focusedId,
+        handlers,
+        snapshot.registered ? {
+          count: snapshot.factories.length,
+          moving: snapshot.factories.filter((f) => factoryActivity(f, nowMs).moving).length
+        } : void 0
+      )
+    );
   }
   if (showLowerCards && tab === "universe") {
     items.push(
@@ -107646,9 +107717,17 @@ function scanIconPath(scanId) {
 }
 function renderLeftCluster(props2, machine, sys, planet2, focusedId) {
   const { t, tab, scale } = props2;
+  const factory = tab === "factories" && props2.factoryId !== null ? props2.index.factoryById.get(props2.factoryId) : void 0;
   const viewTitle = tab === "factories" && (showsFactoryOverview(props2.snapshot, tab, props2.factoryId) || props2.snapshot.factories.length === 0) ? "FACTORIES" : viewTitleFor(tab, scale);
   const narrowUniverseContext = tab === "universe" && props2.narrowWindow ? scale === "galaxy" && machine !== null ? machine.displayName : scale === "system" && sys !== null ? `${sys.machineName} / ${sys.name}` : scale === "planet" && planet2 !== null ? formatNarrowPlanetContext(planet2, sys) : null : null;
-  return h_flex157().flex_1().items_center().gap(SPACE.s10).min_w(SPACE.s0).overflow_hidden().child(renderBackButton(props2, focusedId)).child(displayTitle(viewTitle, 11, t.text).id("view-title")).when(
+  const cluster = h_flex157().flex_1().items_center().gap(SPACE.s10).min_w(SPACE.s0).overflow_hidden().child(renderBackButton(props2, focusedId)).child(
+    (factory ? div218().min_w(SPACE.s0).truncate().font_medium().text_size(TEXT_SIZE.titleLg).text_color(t.cyan).child(factory.name).tooltip(factory.name) : displayTitle(viewTitle, 11, t.text)).id("view-title")
+  );
+  if (factory && !props2.narrowWindow)
+    cluster.child(
+      div218().flex_none().text_size(TEXT_SIZE.body).text_color(t.text).child(factoryActivity(factory, props2.nowMs).status)
+    );
+  return cluster.when(
     narrowUniverseContext !== null,
     (el) => el.child(
       div218().min_w(SPACE.s0).text_size(TEXT_SIZE.body).text_color(t.textMuted).truncate().child(narrowUniverseContext ?? "")
@@ -108038,9 +108117,9 @@ var SimianSpace = class extends View {
     },
     getFactoryLoader: () => this.factoryLoader,
     loaderHost: (cx) => loaderHost(cx),
-    refreshRegistered: (cx) => {
+    refreshRegistered: (cx, id) => {
       if (!(this.liveFactories.factories || this.liveFactories.notice)) return false;
-      this.liveFactories.refresh(loaderHost(cx), true);
+      this.liveFactories.refresh(loaderHost(cx), true, id);
       return true;
     },
     saveBoardConfiguration: (cx) => this.saveBoardConfiguration(cx),
@@ -108091,6 +108170,7 @@ var SimianSpace = class extends View {
       });
       this.focusWatchTask = cx.timer.every(FOCUS_WATCH_INTERVAL_MS, (tickCx) => {
         if (!isWindowVisible()) return;
+        if (this.liveFactories.retryDue(Date.now())) this.liveFactories.refresh(loaderHost(tickCx));
         if (!this.nav.demoMode)
           this.flow.tick(
             this.snapshots.cachedLiveInput,

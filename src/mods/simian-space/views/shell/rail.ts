@@ -1,6 +1,7 @@
 /** Left navigation rail coordinator: top-level tabs, fleet totals, and contextual cards. */
 
 import type { NativeElement } from 'gpui-kit';
+import { factoryActivity } from '../../model/factory/activity.ts';
 import { destinationHint, NAV_DESTINATIONS } from '../../model/nav/destinations.ts';
 import {
   activeFactory,
@@ -45,8 +46,25 @@ export function renderLeftRail(props: ShellProps): NativeElement {
   if (coldStartSystem !== null) {
     items.push(renderColdStartCard(t, coldStartSystem, narrowWindow, focusedId, handlers));
   }
-  if (tab === 'universe' && !props.factoryBoardConfigured && showLowerCards) {
-    items.push(renderBoardSetupCard(t, narrowWindow, focusedId, handlers));
+  if (
+    tab === 'universe' &&
+    (snapshot.registered || !props.factoryBoardConfigured) &&
+    showLowerCards
+  ) {
+    items.push(
+      renderBoardSetupCard(
+        t,
+        narrowWindow,
+        focusedId,
+        handlers,
+        snapshot.registered
+          ? {
+              count: snapshot.factories.length,
+              moving: snapshot.factories.filter((f) => factoryActivity(f, nowMs).moving).length,
+            }
+          : undefined,
+      ),
+    );
   }
   if (showLowerCards && tab === 'universe') {
     items.push(

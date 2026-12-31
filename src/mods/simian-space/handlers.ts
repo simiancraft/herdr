@@ -66,7 +66,7 @@ export interface SurfaceHandlerHost {
   readonly clearActionNotice: (cx: Context) => void;
   readonly getFactoryLoader: () => FactoryLoader;
   readonly loaderHost: (cx: Context) => FactoryLoaderHost;
-  readonly refreshRegistered?: (cx: Context) => boolean;
+  readonly refreshRegistered?: (cx: Context, id?: string) => boolean;
   readonly saveBoardConfiguration: (cx: Context) => void;
   readonly cancelBoardConfiguration: (cx: Context) => void;
 }
@@ -157,6 +157,9 @@ function buildFactoryHandlers(host: SurfaceHandlerHost) {
     onSelectBranch: (branch: FactoryColumn, cx: Context) =>
       host.dispatch({ type: 'select-factory-branch', branch }, cx),
     onClearFamily: (cx: Context) => host.dispatch({ type: 'clear-family' }, cx),
+    onRetryFactory: (id: string, cx: Context) => {
+      host.refreshRegistered?.(cx, id);
+    },
     onRefreshBoard: (cx: Context) => {
       if (!host.refreshRegistered?.(cx)) host.getFactoryLoader().startRefresh(host.loaderHost(cx));
     },

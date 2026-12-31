@@ -1,3 +1,4 @@
+import { factoryActivity } from '../../model/factory/activity.ts';
 import { showsFactoryOverview } from '../../model/select/selection.ts';
 import { displayTitle } from '../../ui/display-title.ts';
 /** Top header strip: Back, view title, breadcrumb, scan selector, Needs you, Decisions, mode, and close. */
@@ -60,6 +61,10 @@ function renderLeftCluster(
   focusedId: string | null,
 ): NativeElement {
   const { t, tab, scale } = props;
+  const factory =
+    tab === 'factories' && props.factoryId !== null
+      ? props.index.factoryById.get(props.factoryId)
+      : undefined;
   const viewTitle =
     tab === 'factories' &&
     (showsFactoryOverview(props.snapshot, tab, props.factoryId) ||
@@ -77,14 +82,35 @@ function renderLeftCluster(
             : null
       : null;
 
-  return h_flex()
+  const cluster = h_flex()
     .flex_1()
     .items_center()
     .gap(SPACE.s10)
     .min_w(SPACE.s0)
     .overflow_hidden()
     .child(renderBackButton(props, focusedId))
-    .child(displayTitle(viewTitle, 11, t.text).id('view-title'))
+    .child(
+      (factory
+        ? div()
+            .min_w(SPACE.s0)
+            .truncate()
+            .font_medium()
+            .text_size(TEXT_SIZE.titleLg)
+            .text_color(t.cyan)
+            .child(factory.name)
+            .tooltip(factory.name)
+        : displayTitle(viewTitle, 11, t.text)
+      ).id('view-title'),
+    );
+  if (factory && !props.narrowWindow)
+    cluster.child(
+      div()
+        .flex_none()
+        .text_size(TEXT_SIZE.body)
+        .text_color(t.text)
+        .child(factoryActivity(factory, props.nowMs).status),
+    );
+  return cluster
     .when(narrowUniverseContext !== null, (el) =>
       el.child(
         div()

@@ -26,6 +26,7 @@ interface Board {
   nextActivity: number;
   history: RepositoryActivity | null;
   cached: boolean;
+  fromCache: boolean;
 }
 
 interface Options {
@@ -43,6 +44,7 @@ export class RegisteredBoards {
   private busy = false;
   private nextStart = 0;
   private urgent = false;
+  private requested: Board | undefined;
   private readonly now: () => number;
   private readonly options: Options;
   private detail: Factory | null = null;
@@ -72,10 +74,13 @@ export class RegisteredBoards {
           nextActivity: 0,
           history: null,
           cached: false,
+          fromCache: false,
         });
     }
     if (this.selected !== null && next.get(this.selected) !== this.boards.get(this.selected))
       this.select(null);
+    if (this.requested && next.get(this.requested.entry.id) !== this.requested)
+      this.requested = undefined;
     this.boards = next;
   }
 
@@ -83,6 +88,7 @@ export class RegisteredBoards {
     if (id !== null && !this.boards.has(id)) return;
     if (this.selected === id) return;
     this.generation++;
+    this.requested = undefined;
     this.selected = id;
     this.detail = null;
     this.urgent = id !== null;
@@ -90,7 +96,16 @@ export class RegisteredBoards {
     if (row) row.cached = false;
   }
 
-  retry() {
+  retryDue(now: number) {
+    if (this.busy) return false;
+    for (const row of this.boards.values()) {
+      if (row.failures && row.nextRead <= now) return true;
+    }
+    return false;
+  }
+
+  retry(id?: string) {
+    if (id && this.selected === null) this.requested = this.boards.get(id);
     if (this.selected !== null) this.urgent = true;
   }
 
@@ -116,6 +131,7 @@ export class RegisteredBoards {
         notice: b.notice,
         readAt: b.readAt,
         failure: b.failure,
+        fromCache: b.fromCache,
       })),
       detail: this.detail,
     };
@@ -125,21 +141,24 @@ export class RegisteredBoards {
   async tick(): Promise<boolean> {
     if (this.busy || !this.options.visible()) return false;
     const now = this.now();
-    const selected = this.selected === null ? null : this.boards.get(this.selected);
-    const rows = selected ? [selected] : Array.from(this.boards.values());
+    const active = this.selected === null ? null : this.boards.get(this.selected);
+    const rows = active ? [active] : Array.from(this.boards.values());
     const row =
       rows.find((b) => !b.cached) ??
+      this.requested ??
       rows.find((b) => b.initial) ??
       (this.urgent
-        ? selected
-        : now < this.nextStart
-          ? null
-          : rows.reduce<Board | null>(
-              (oldest, b) =>
-                b.nextRead <= now && (!oldest || b.nextRead < oldest.nextRead) ? b : oldest,
-              null,
-            ));
+        ? active
+        : (Array.from(this.boards.values()).find((b) => b.failures && b.nextRead <= now) ??
+          (now < this.nextStart
+            ? null
+            : rows.reduce<Board | null>(
+                (oldest, b) =>
+                  b.nextRead <= now && (!oldest || b.nextRead < oldest.nextRead) ? b : oldest,
+                null,
+              ))));
     if (!row) return this.readActivity();
+    const selected = row === active;
     const generation = this.generation;
     const { id, url, machine } = row.entry;
     const current = () =>
@@ -155,6 +174,7 @@ export class RegisteredBoards {
         row.cached = true;
         if (!(prior || saved)) return false;
         if (saved && (!prior || saved.time >= prior.fetchedAtMs)) {
+          row.fromCache = true;
           row.readAt = saved.time;
           row.counts = saved.counts;
           const due = Math.min(now, saved.time) + 300000;
@@ -162,10 +182,11 @@ export class RegisteredBoards {
           if (!selected && row.nextRead > 0) row.initial = false;
         }
         if (!prior) return true;
-        if (selected) this.detail = { ...prior.factory, id };
+        if (selected) this.detail = { ...prior.factory, id, fromCache: true };
         if (row.readAt === null || prior.fetchedAtMs > row.readAt) {
           const counts = overviewCounts(prior.factory);
           row.counts = { ...counts, phases: { Unassigned: counts.open } };
+          row.fromCache = true;
           row.readAt = prior.fetchedAtMs;
           const due = Math.min(now, prior.fetchedAtMs) + 300000;
           row.nextRead = due <= now ? 0 : due;
@@ -173,6 +194,7 @@ export class RegisteredBoards {
         }
         return true;
       }
+      if (row === this.requested) this.requested = undefined;
       const target = parseBoardUrl(url);
       if (!target) throw new Error('Invalid board address.');
       this.nextStart = now + 15000;
@@ -209,6 +231,7 @@ export class RegisteredBoards {
         row.history = null;
       }
       row.counts = counts;
+      row.fromCache = false;
       row.readAt = time;
       row.failure = null;
       row.failures = 0;
@@ -220,7 +243,7 @@ export class RegisteredBoards {
       row.cached = true;
       row.initial = false;
       row.failure = error instanceof Error ? error.message : 'Board unavailable.';
-      row.nextRead = this.now() + Math.min(3600000, 300000 * 2 ** Math.min(4, row.failures++));
+      row.nextRead = this.now() + ([20000, 60000][row.failures++] ?? 300000);
       this.urgent = false;
       return true;
     } finally {

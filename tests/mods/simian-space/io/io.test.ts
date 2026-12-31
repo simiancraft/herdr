@@ -2460,9 +2460,9 @@ describe('registered board reads', () => {
     });
     now += 15000;
     await boards.tick();
-    now += 15000;
+    now += 4999;
     expect(await boards.tick()).toBe(false);
-    now += 270000;
+    now += 1;
     await boards.tick();
     expect(reads).toEqual(['n=1', 'n=2', 'n=3', 'n=1']);
     expect(await boards.tick()).toBe(false);
@@ -2473,6 +2473,31 @@ describe('registered board reads', () => {
       boards.snapshot().rows.map((r) => r.counts),
     );
     expect(boards.snapshot().rows[0]?.failure).toBeNull();
+  });
+  test('retry after 20 seconds, 60 seconds, and five minutes, or immediately on request', async () => {
+    let now = 1000000;
+    let calls = 0;
+    const boards = new RegisteredBoards({
+      now: () => now,
+      visible: () => true,
+      cache: makeMemoryCache().deps,
+      exec: async () => (++calls === 5 ? result : { code: 1, stdout: '', stderr: 'unavailable' }),
+    });
+    boards.update(entries.slice(0, 1));
+    await boards.tick();
+    await boards.tick();
+    for (const delay of [20000, 60000, 300000]) {
+      now += delay - 1;
+      expect(boards.retryDue(now)).toBe(false);
+      expect(await boards.tick()).toBe(false);
+      now++;
+      expect(boards.retryDue(now)).toBe(true);
+      expect(await boards.tick()).toBe(true);
+    }
+    boards.retry('f-1');
+    expect(await boards.tick()).toBe(true);
+    expect(boards.snapshot().rows[0]).toMatchObject({ failure: null, fromCache: false });
+    expect(boards.retryDue(now + 300000)).toBe(false);
   });
   test('prioritize selection, never overlap, discard a deleted board in flight, and restore cached detail when unavailable', async () => {
     const { deps } = makeMemoryCache();

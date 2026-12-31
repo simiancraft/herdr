@@ -43,9 +43,13 @@ export class LiveFactories {
     this.boards.update([]);
   }
 
-  refresh(host: FactoryLoaderHost, manual = false) {
+  retryDue(now: number) {
+    return this.open && !this.running && this.boards.retryDue(now);
+  }
+
+  refresh(host: FactoryLoaderHost, manual = false, id?: string) {
     if (!(this.open && isWindowVisible())) return;
-    if (manual) this.boards.retry();
+    if (manual) this.boards.retry(id);
     if (this.running) {
       this.queued = true;
       return;
@@ -120,11 +124,12 @@ export class LiveFactories {
   }
 }
 
-function summaryFactory({ entry, counts, readAt, failure, history }: Row): Factory {
+function summaryFactory({ entry, counts, readAt, failure, history, fromCache }: Row): Factory {
   return {
     id: entry.id,
     name: entry.name,
     summary: counts,
+    fromCache,
     repositoryActivity: history,
     boardLabel: entry.url,
     repository: '',

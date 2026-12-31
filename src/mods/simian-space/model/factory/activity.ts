@@ -45,13 +45,15 @@ export function factoryActivity(factory: Factory, now: number) {
         : pendingRepo
           ? 'Line quiet'
           : `Quiet for ${age.split(' ')[0]}`;
-  const reason = age
-    ? `${source} · ${age} ago`
-    : !lineKnown
-      ? counts
-        ? 'Cached board'
-        : 'Board unavailable'
-      : 'No station time';
+  const reason = factory.staleError
+    ? 'Could not read, trying again'
+    : age
+      ? `${source} · ${age} ago`
+      : !lineKnown
+        ? counts
+          ? 'Cached board'
+          : 'Reading board…'
+        : 'No station time';
   const phases = Object.entries(counts?.phases ?? {}).filter(
     ([key, n]) => !(/\bdone$/i.test(key) && n === 0),
   );
