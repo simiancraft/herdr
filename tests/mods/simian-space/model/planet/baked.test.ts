@@ -3,7 +3,10 @@ import {
   bakePlanet,
   createPlanetBake,
 } from '../../../../../src/mods/simian-space/model/planet/bake.ts';
-import { bakePlanetSphere } from '../../../../../src/mods/simian-space/model/planet/bake-sphere.ts';
+import {
+  bakePlanetSphere,
+  createPlanetSphereBake,
+} from '../../../../../src/mods/simian-space/model/planet/bake-sphere.ts';
 import { framePlanet } from '../../../../../src/mods/simian-space/model/planet/baked-frame.ts';
 import { planetPresets } from '../../../../../src/mods/simian-space/model/planet/presets.ts';
 import { renderPlanet } from '../../../../../src/mods/simian-space/model/planet/render.ts';
@@ -60,4 +63,17 @@ test('resumable bake matches one-shot and checks its synthetic deadline', () => 
     expect(time - before).toBeLessThanOrEqual(4);
   }
   expect(job.result()).toEqual(bakePlanet(definition, 32));
+});
+
+test('sphere slices match synchronous output and stop at synthetic deadlines', () => {
+  let now = 0;
+  const job = createPlanetSphereBake(definition, 32, () => now++);
+  expect(() => job.result()).toThrow();
+  while (true) {
+    const before = now;
+    const state = job.step(3);
+    expect(now - before).toBeLessThanOrEqual(4);
+    if (state.done) break;
+  }
+  expect(job.result()).toEqual(bakePlanetSphere(definition, 32));
 });

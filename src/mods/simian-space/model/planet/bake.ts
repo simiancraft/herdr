@@ -1,6 +1,8 @@
 import { fbm3 } from '../body/noise.ts';
 import { encodeRgbaPng } from '../body/png.ts';
+import { terrainElevation } from './baked-fields.ts';
 import { type PlanetDefinition, range } from './definition.ts';
+import { createFlatTerrainBake } from './flat-terrain.ts';
 import { resolvePlanet } from './resolve.ts';
 
 const clamp = (v: number) => Math.max(0, Math.min(1, v));
@@ -20,6 +22,26 @@ export function createPlanetBake(
   const clouds = new Uint8Array(surface.length);
   const { seeds, rockMix, cloud } = resolved;
   const frequency = 3.5 / definition.geology.continentSize;
+  const sin = new Float64Array(width),
+    cos = new Float64Array(width);
+  for (let x = 0; x < width; x++) {
+    const angle = ((x + 0.5) / width - 0.5) * 2 * Math.PI;
+    sin[x] = Math.sin(angle);
+    cos[x] = Math.cos(angle);
+  }
+  let completed = 0;
+  let output:
+    | {
+        width: number;
+        height: number;
+        surface: Uint8Array;
+        water: Uint8Array;
+        clouds: Uint8Array;
+        highClouds: Uint8Array;
+      }
+    | undefined;
+  const elevations = new Float32Array(width * height);
+  const highClouds = new Uint8Array(clouds.length);
   function* work() {
     for (let row = 0; row < height; row++) {
       const latitude = ((row + 0.5) / height - 0.5) * Math.PI;
@@ -28,11 +50,17 @@ export function createPlanetBake(
       for (let column = 0; column < width; column++) {
         const x = radius * (sin[column] ?? 0);
         const z = radius * (cos[column] ?? 0);
-        const continent = fbm3(x * frequency, y * frequency, z * frequency, seeds.continents, 8);
-        const rock = fbm3(x * 35, y * 35, z * 35, seeds.rock, 5);
-        const elevation = clamp(
-          2.45 * (continent * (1 - rockMix) + rock * rockMix) - 0.375 - definition.geology.seaLevel,
+        const elevation = terrainElevation(
+          x,
+          y,
+          z,
+          frequency,
+          seeds.continents,
+          seeds.rock,
+          rockMix,
+          definition.geology.seaLevel,
         );
+        elevations[row * width + column] = elevation;
         const position = elevation * 40;
         const low = Math.floor(position);
         const a = definition.geology.palette[low] ?? [0, 0, 0];
@@ -40,7 +68,7 @@ export function createPlanetBake(
         const wind = fbm3(x * 3, y * 4, z * 3, seeds.wind, 5) - 0.5;
         const pressure = fbm3(x * 4 + wind, y * 7, z * 4 - wind, seeds.pressure, 6);
         const vapor = fbm3(x * 25 + wind * 4, y * 55, z * 25 - wind * 4, seeds.vapor, 5);
-        const coverage = clamp((pressure * 0.56 + vapor * 0.44) * cloud.gain + cloud.bias);
+        const coverage = smoothCoverage((pressure * 0.56 + vapor * 0.44) * cloud.gain + cloud.bias);
         const i = (row * width + column) * 4;
         for (let channel = 0; channel < 3; channel++) {
           surface[i + channel] = Math.round(
@@ -52,29 +80,55 @@ export function createPlanetBake(
         surface[i + 3] = 255;
         water[i + 3] = Math.round(255 * clamp(21 - 48 * elevation));
         clouds[i + 3] = Math.round(255 * coverage);
+        highClouds[i] = 252;
+        highClouds[i + 1] = 255;
+        highClouds[i + 2] = 255;
+        highClouds[i + 3] = Math.round(
+          100 * smoothCoverage((vapor * 0.7 + pressure * 0.3) * cloud.gain + cloud.bias),
+        );
         completed++;
         if (column % 16 === 15) yield;
       }
     }
+    yield;
+    const direction = definition.lighting.direction;
+    const dx = direction[0] < 0 ? -1 : 1;
+    const dy = direction[1] < 0 ? -1 : 1;
+    for (let row = 0; row < height; row++) {
+      for (let col = 0; col < width; col++) {
+        const i = row * width + col;
+        const neighbor =
+          Math.max(0, Math.min(height - 1, row + dy)) * width + ((col + dx + width) % width);
+        const relief = Math.max(
+          0.65,
+          Math.min(1.35, 1 + ((elevations[i] ?? 0) - (elevations[neighbor] ?? 0)) * 2),
+        );
+        for (let c = 0; c < 3; c++)
+          surface[i * 4 + c] = Math.min(255, Math.round((surface[i * 4 + c] ?? 0) * relief));
+      }
+      yield;
+    }
+    const terrainJob = createFlatTerrainBake(definition, width, height);
+    while (!terrainJob.step(1).done) yield;
+    surface.set(terrainJob.result());
+    water.set(terrainJob.water());
     yield;
     const encodedSurface = encodeRgbaPng(width, height, surface);
     yield;
     const encodedWater = encodeRgbaPng(width, height, water);
     yield;
     const encodedClouds = encodeRgbaPng(width, height, clouds);
-    output = { width, height, surface: encodedSurface, water: encodedWater, clouds: encodedClouds };
+    yield;
+    const encodedHigh = encodeRgbaPng(width, height, highClouds);
+    output = {
+      width,
+      height,
+      surface: encodedSurface,
+      water: encodedWater,
+      clouds: encodedClouds,
+      highClouds: encodedHigh,
+    };
   }
-  const sin = new Float64Array(width),
-    cos = new Float64Array(width);
-  for (let x = 0; x < width; x++) {
-    const angle = ((x + 0.5) / width - 0.5) * 2 * Math.PI;
-    sin[x] = Math.sin(angle);
-    cos[x] = Math.cos(angle);
-  }
-  let completed = 0;
-  let output:
-    | { width: number; height: number; surface: Uint8Array; water: Uint8Array; clouds: Uint8Array }
-    | undefined;
   const iterator = work();
   return {
     /** Cooperative budget: up to 16 pixels or one PNG encoding can overrun it. */
@@ -101,4 +155,9 @@ export function bakePlanet(definition: PlanetDefinition, width = 256) {
     /* Finish all cooperative slices. */
   }
   return job.result();
+}
+
+function smoothCoverage(value: number): number {
+  const t = Math.max(0, Math.min(1, value));
+  return t * t * (3 - 2 * t);
 }
