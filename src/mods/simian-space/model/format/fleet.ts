@@ -55,8 +55,13 @@ export function formatAgentsSummary(opts: {
 export function formatAttentionBadge(
   count: number,
   unavailable = false,
-  options?: { compact?: boolean },
+  options?: { compact?: boolean; failed?: number },
 ): string | null {
+  const failed = options?.failed ?? 0;
+  if (failed > 0) {
+    const prefix = count > 0 ? `! ${count} · ` : '';
+    return `${prefix}${failed} failed${unavailable && count > 0 ? ' · Last known' : ''}`;
+  }
   if (count <= 0) return null;
   if (unavailable) {
     return `! ${count} · Last known`;

@@ -10,12 +10,12 @@ export function requestMark(
   t: UiTokens,
   count: number,
   unavailable = false,
-  options?: { id?: string; tooltip?: string | null },
+  options?: { id?: string; tooltip?: string | null; failed?: number },
 ): NativeElement {
-  const label = formatAttentionBadge(count, unavailable);
+  const label = formatAttentionBadge(count, unavailable, options);
   return badge(t, {
     variant: 'soft',
-    tone: 'warning',
+    tone: count ? 'warning' : 'danger',
     size: 'lg',
     label: label ?? '',
     ...(options?.id !== undefined ? { id: options.id } : {}),

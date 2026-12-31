@@ -23,6 +23,7 @@ export type Branch = Entity & {
   w: number;
   h: number;
   span: number;
+  alertX?: number;
   count: number;
   children: Branch[];
 };
@@ -48,7 +49,7 @@ export class Branches {
     let focus: Body | undefined;
     for (const body of index.orderedBodies) {
       if (
-        (body.status !== 'blocked' && body.status !== 'working') ||
+        (body.status !== 'blocked' && body.status !== 'working' && body.status !== 'error') ||
         isHostUnavailable(body, index)
       )
         continue;
@@ -114,6 +115,24 @@ export class Branches {
       }
     }
     position(roots, 0, 0);
+    // Compute once per layout, including alerts from nested helpers.
+    for (const root of roots) {
+      for (const system of root.children) {
+        for (const child of system.children) {
+          if (child.kind !== 'body') continue;
+          const body = child.value;
+          if (body.status === 'blocked' || index.helperSummaryByBody.get(body.id)?.blocked.length) {
+            system.alertX = child.x;
+            break;
+          }
+          if (
+            system.alertX === undefined &&
+            index.attention.failed.some((f) => f.rootPlanetId === body.id)
+          )
+            system.alertX = child.x;
+        }
+      }
+    }
     const forest = { roots, width: span(roots), height };
     // Keep the first active path within one column while allowing other siblings to fan out.
     if (this.anchor) {
@@ -141,6 +160,10 @@ export class Branches {
     this.cache = { index, forest };
     return forest;
   }
+}
+
+export function jumpCenter(node: Branch, visibleWidth: number): number {
+  return node.span > visibleWidth ? (node.alertX ?? node.x) : node.x;
 }
 
 // Include both ends of the waiting row even if the first active branch is off-center.

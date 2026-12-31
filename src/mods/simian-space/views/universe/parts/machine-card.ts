@@ -45,6 +45,8 @@ export function renderMachineCard(
   const remoteHelpers = props.index.remoteHelpersByMachine.get(machine.id) ?? [];
   const active = selection.kind === 'machine' && selection.machineId === machine.id;
   const unavailable = machine.connection === 'unavailable';
+  const { byMachine, bySystem } = props.index.attention;
+  const failed = byMachine.get(machine.id) ?? 0;
   const attentionSummary = summarizeMachineAttentionUnavailable(
     machine,
     props.snapshot.attentionQueue,
@@ -59,7 +61,7 @@ export function renderMachineCard(
   const previewSystems = sampleWithPriority(
     systems,
     PREVIEW_SYSTEM_LIMIT,
-    (sys) => sys.attentionCount > 0 || sys.active,
+    (sys) => sys.attentionCount > 0 || bySystem.has(sys.id) || sys.active,
   ).shown.slice(0, PREVIEW_SYSTEM_LIMIT);
   const columns = Math.min(MAX_MACHINE_COLUMNS, Math.max(1, props.snapshot.machines.length));
   const available =
@@ -81,7 +83,7 @@ export function renderMachineCard(
     gap: 'tight',
     selected: active,
     fade: {
-      active: scan === 'attention' && machine.attentionCount === 0,
+      active: scan === 'attention' && machine.attentionCount === 0 && !failed,
       opacity: OPACITY.quietTile,
     },
     onClick: (cx, event) => handlers.onClickMachine(machine.id, event.click_count, cx),
@@ -99,6 +101,7 @@ export function renderMachineCard(
         caption,
         attentionSummary.allUnavailable,
         attentionTooltip,
+        failed,
       ),
       galaxyBody(t, {
         diameter: side,
@@ -111,7 +114,15 @@ export function renderMachineCard(
         dimmed: unavailable,
       }),
       renderMachineMetricsRow(t, machine, systems.length, unavailable),
-      renderMachinePreviewList(t, machine, previewSystems, remoteHelpers.length, zoom, handlers),
+      renderMachinePreviewList(
+        t,
+        machine,
+        previewSystems,
+        bySystem,
+        remoteHelpers.length,
+        zoom,
+        handlers,
+      ),
       renderMachineFooter(t, machine, systems.length, zoom),
     ],
   });
@@ -123,6 +134,7 @@ function renderMachineCaptionRow(
   caption: string,
   allUnavailable: boolean,
   attentionTooltip: string | null,
+  failed: number,
 ): NativeElement {
   return h_flex()
     .w_full()
@@ -134,16 +146,14 @@ function renderMachineCaptionRow(
     .text_size(TEXT_SIZE.body)
     .text_color(t.textMuted)
     .child(caption)
-    .when(machine.attentionCount > 0, (el) =>
+    .when(machine.attentionCount > 0 || failed > 0, (el) =>
       el.child(
-        requestMark(
-          t,
-          machine.attentionCount,
-          allUnavailable,
-          attentionTooltip !== null
+        requestMark(t, machine.attentionCount, allUnavailable, {
+          failed,
+          ...(attentionTooltip !== null
             ? { id: `machine-req-${machine.id}`, tooltip: attentionTooltip }
-            : undefined,
-        ),
+            : {}),
+        }),
       ),
     );
 }
@@ -195,6 +205,7 @@ function renderMachinePreviewList(
   t: UiTokens,
   machine: Machine,
   previewSystems: readonly System[],
+  failures: ReadonlyMap<string, number>,
   remoteHelperCount: number,
   zoom: (cx: Context) => void,
   handlers: UniverseViewHandlers,
@@ -206,7 +217,9 @@ function renderMachinePreviewList(
     .mt(SPACE.s8)
     .children(
       previewSystems.length > 0
-        ? previewSystems.map((sys) => renderSystemPreviewRow(t, sys, handlers))
+        ? previewSystems.map((sys) =>
+            renderSystemPreviewRow(t, sys, handlers, failures.get(sys.id) ?? 0),
+          )
         : remoteHelperCount > 0
           ? [renderRemotePreviewRow(t, machine.id, remoteHelperCount, zoom)]
           : [],
@@ -237,18 +250,20 @@ function renderSystemPreviewRow(
   t: UiTokens,
   sys: System,
   handlers: UniverseViewHandlers,
+  failed: number,
 ): NativeElement {
   const attentionSummary = summarizeSystemAttentionUnavailable(sys);
   const attentionTooltip = formatMachineNeedsYouRow(sys.attentionCount, attentionSummary).tooltip;
   const attentionText = formatAttentionBadge(sys.attentionCount, attentionSummary.allUnavailable, {
     compact: true,
+    failed,
   });
   let attentionBadge: NativeElement | null = null;
   if (attentionText !== null) {
     attentionBadge = div()
       .flex_none()
       .text_size(TEXT_SIZE.body)
-      .text_color(t.blocked)
+      .text_color(sys.attentionCount ? t.blocked : t.error)
       .child(attentionText);
     if (attentionTooltip !== null) {
       attentionBadge.id(`m-sys-req-${sys.id}`).tooltip(attentionTooltip);

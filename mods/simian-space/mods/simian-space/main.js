@@ -9789,6 +9789,11 @@ function formatAgentsSummary(opts) {
   };
 }
 function formatAttentionBadge(count, unavailable = false, options) {
+  const failed = options?.failed ?? 0;
+  if (failed > 0) {
+    const prefix = count > 0 ? `! ${count} · ` : "";
+    return `${prefix}${failed} failed${unavailable && count > 0 ? " · Last known" : ""}`;
+  }
   if (count <= 0) return null;
   if (unavailable) {
     return `! ${count} · Last known`;
@@ -50526,10 +50531,10 @@ function galaxyBody(t, props2) {
 
 // src/mods/simian-space/views/universe/parts/action-controls.ts
 function requestMark(t, count, unavailable = false, options) {
-  const label3 = formatAttentionBadge(count, unavailable);
+  const label3 = formatAttentionBadge(count, unavailable, options);
   return badge2(t, {
     variant: "soft",
-    tone: "warning",
+    tone: count ? "warning" : "danger",
     size: "lg",
     label: label3 ?? "",
     ...options?.id !== void 0 ? { id: options.id } : {},
@@ -50562,6 +50567,8 @@ function renderMachineCard(props2, machine, systems, index) {
   const remoteHelpers = props2.index.remoteHelpersByMachine.get(machine.id) ?? [];
   const active = selection.kind === "machine" && selection.machineId === machine.id;
   const unavailable = machine.connection === "unavailable";
+  const { byMachine, bySystem } = props2.index.attention;
+  const failed = byMachine.get(machine.id) ?? 0;
   const attentionSummary2 = summarizeMachineAttentionUnavailable(
     machine,
     props2.snapshot.attentionQueue,
@@ -50576,7 +50583,7 @@ function renderMachineCard(props2, machine, systems, index) {
   const previewSystems = sampleWithPriority(
     systems,
     PREVIEW_SYSTEM_LIMIT,
-    (sys) => sys.attentionCount > 0 || sys.active
+    (sys) => sys.attentionCount > 0 || bySystem.has(sys.id) || sys.active
   ).shown.slice(0, PREVIEW_SYSTEM_LIMIT);
   const columns = Math.min(MAX_MACHINE_COLUMNS, Math.max(1, props2.snapshot.machines.length));
   const available = Math.floor((props2.canvasWidth - MACHINE_CANVAS_GUTTER_PX) / columns) - MACHINE_CARD_CHROME_PX;
@@ -50593,7 +50600,7 @@ function renderMachineCard(props2, machine, systems, index) {
     gap: "tight",
     selected: active,
     fade: {
-      active: scan === "attention" && machine.attentionCount === 0,
+      active: scan === "attention" && machine.attentionCount === 0 && !failed,
       opacity: OPACITY.quietTile
     },
     onClick: (cx, event) => handlers.onClickMachine(machine.id, event.click_count, cx),
@@ -50604,7 +50611,8 @@ function renderMachineCard(props2, machine, systems, index) {
         machine,
         caption,
         attentionSummary2.allUnavailable,
-        attentionTooltip
+        attentionTooltip,
+        failed
       ),
       galaxyBody(t, {
         diameter: side,
@@ -50614,21 +50622,27 @@ function renderMachineCard(props2, machine, systems, index) {
         dimmed: unavailable
       }),
       renderMachineMetricsRow(t, machine, systems.length, unavailable),
-      renderMachinePreviewList(t, machine, previewSystems, remoteHelpers.length, zoom, handlers),
+      renderMachinePreviewList(
+        t,
+        machine,
+        previewSystems,
+        bySystem,
+        remoteHelpers.length,
+        zoom,
+        handlers
+      ),
       renderMachineFooter(t, machine, systems.length, zoom)
     ]
   });
 }
-function renderMachineCaptionRow(t, machine, caption, allUnavailable, attentionTooltip) {
+function renderMachineCaptionRow(t, machine, caption, allUnavailable, attentionTooltip, failed) {
   return h_flex56().w_full().min_h(MACHINE_CAPTION_MIN_H_PX).flex_wrap().justify_center().items_center().gap(SPACE.s6).text_size(TEXT_SIZE.body).text_color(t.textMuted).child(caption).when(
-    machine.attentionCount > 0,
+    machine.attentionCount > 0 || failed > 0,
     (el) => el.child(
-      requestMark(
-        t,
-        machine.attentionCount,
-        allUnavailable,
-        attentionTooltip !== null ? { id: `machine-req-${machine.id}`, tooltip: attentionTooltip } : void 0
-      )
+      requestMark(t, machine.attentionCount, allUnavailable, {
+        failed,
+        ...attentionTooltip !== null ? { id: `machine-req-${machine.id}`, tooltip: attentionTooltip } : {}
+      })
     )
   );
 }
@@ -50662,9 +50676,11 @@ function renderMachineMetricsRow(t, machine, systemCount, unavailable) {
     )
   );
 }
-function renderMachinePreviewList(t, machine, previewSystems, remoteHelperCount, zoom, handlers) {
+function renderMachinePreviewList(t, machine, previewSystems, failures, remoteHelperCount, zoom, handlers) {
   return v_flex56().w_full().h(MACHINE_PREVIEW_LIST_H_PX).gap(SPACE.s1).mt(SPACE.s8).children(
-    previewSystems.length > 0 ? previewSystems.map((sys) => renderSystemPreviewRow(t, sys, handlers)) : remoteHelperCount > 0 ? [renderRemotePreviewRow(t, machine.id, remoteHelperCount, zoom)] : []
+    previewSystems.length > 0 ? previewSystems.map(
+      (sys) => renderSystemPreviewRow(t, sys, handlers, failures.get(sys.id) ?? 0)
+    ) : remoteHelperCount > 0 ? [renderRemotePreviewRow(t, machine.id, remoteHelperCount, zoom)] : []
   );
 }
 function renderRemotePreviewRow(t, machineId, count, zoom) {
@@ -50681,15 +50697,16 @@ function renderRemotePreviewRow(t, machineId, count, zoom) {
     cellZones: [div81().text_color(t.textMuted).child(String(count))]
   });
 }
-function renderSystemPreviewRow(t, sys, handlers) {
+function renderSystemPreviewRow(t, sys, handlers, failed) {
   const attentionSummary2 = summarizeSystemAttentionUnavailable(sys);
   const attentionTooltip = formatMachineNeedsYouRow(sys.attentionCount, attentionSummary2).tooltip;
   const attentionText = formatAttentionBadge(sys.attentionCount, attentionSummary2.allUnavailable, {
-    compact: true
+    compact: true,
+    failed
   });
   let attentionBadge = null;
   if (attentionText !== null) {
-    attentionBadge = div81().flex_none().text_size(TEXT_SIZE.body).text_color(t.blocked).child(attentionText);
+    attentionBadge = div81().flex_none().text_size(TEXT_SIZE.body).text_color(sys.attentionCount ? t.blocked : t.error).child(attentionText);
     if (attentionTooltip !== null) {
       attentionBadge.id(`m-sys-req-${sys.id}`).tooltip(attentionTooltip);
     }
@@ -101890,21 +101907,18 @@ var AtlasView = class {
       const h = machine ? 43 : 22;
       if (w < 40 || x < 0 || x > p.canvasWidth || y < 0 || y > p.canvasHeight) continue;
       const gap = Math.max(radius2, 8) + (machine ? 3 : 6);
-      const slots = [
-        [x, y + gap],
-        [x, y - gap - h],
-        [x + gap + w / 2, y - h / 2],
-        [x - gap - w / 2, y - h / 2]
-      ];
-      if (urgent || failed || site.target.kind === "body")
-        for (let i = 1; i <= 5; i++)
-          slots.push([x, y + gap + i * (h + 4)], [x, y - gap - h - i * (h + 4)]);
-      for (const [cx = 0, top = 0] of slots) {
+      const rows = urgent || failed || site.target.kind === "body" ? 5 : 0;
+      slots: for (let slot = 0; slot < 4 + 2 * rows; slot++) {
+        const side = slot === 2 || slot === 3;
+        const cx = side ? x + (slot === 2 ? 1 : -1) * (gap + w / 2) : x;
+        const offset = gap + (slot < 4 ? 0 : Math.floor((slot - 2) / 2) * (h + 4));
+        const top = side ? y - h / 2 : slot % 2 === 0 ? y + offset : y - offset - h;
+        if (top < 4 || top + h > p.canvasHeight - 4) continue;
         const center2 = Math.min(p.canvasWidth - 4 - w / 2, Math.max(w / 2 + 4, cx));
-        if (top < 4 || top + h > p.canvasHeight - 4 || occupied.some(
-          (r) => Math.abs(r.x - center2) < (w + r.w) / 2 + 3 && top + h > r.y - 2 && top < r.y + r.h + 2
-        ))
-          continue;
+        for (const r of occupied) {
+          if (top < r.y + r.h + 2 && top + h > r.y - 2 && Math.abs(r.x - center2) < (w + r.w) / 2 + 3)
+            continue slots;
+        }
         occupied.push({ x: center2, y: top, w, h });
         labels2.push(label2(p, mark, selected, w, top, center2 - w / 2, urgent, failed));
         break;
@@ -101976,13 +101990,14 @@ function label2(p, mark, selected, w, top, left, urgent, failed) {
     mark.endpoint ? t.cyan : urgent ? t.attentionBeacon : selected ? t.cyan : failed ? t.cardFlag : alpha(color2, "88")
   ).px(SPACE.s6).text_center().truncate().text_size(isMachine ? TEXT_SIZE.subhead : TEXT_SIZE.body).text_color(urgent ? t.attentionBeacon : failed ? t.cardFlag : selected ? t.cyan : t.text).child(urgent ? `! ${site.name}` : failed ? `× ${site.name}` : site.name);
   const m = site.source;
-  const failedHere = p.index.attention.byMachine.get(m.id) ?? 0;
-  if ("displayName" in m)
+  if ("displayName" in m) {
+    const failedHere = p.index.attention.byMachine.get(m.id) ?? 0;
     target.child(
       div205().truncate().text_size(TEXT_SIZE.caption).text_color(m.attentionCount ? t.text : t.textMuted).child(
-        m.connection === "connected" ? failedHere ? `! ${m.attentionCount} · ${failedHere} failed` : `${formatCountNoun(m.systemIds.length, "system", "systems")} · ${m.attentionCount ? `${m.attentionCount} waiting` : formatCountNoun(m.totalAgents, "agent", "agents")}` : m.connection
+        m.connection === "connected" ? failedHere ? formatAttentionBadge(m.attentionCount, false, { failed: failedHere }) ?? "" : `${formatCountNoun(m.systemIds.length, "system", "systems")} · ${m.attentionCount ? `${m.attentionCount} waiting` : formatCountNoun(m.totalAgents, "agent", "agents")}` : m.connection
       )
     );
+  }
   return target;
 }
 function tracks2(p, marks, lanes) {
@@ -102051,7 +102066,7 @@ var Branches = class {
     this.started = true;
     let focus2;
     for (const body of index.orderedBodies) {
-      if (body.status !== "blocked" && body.status !== "working" || isHostUnavailable(body, index))
+      if (body.status !== "blocked" && body.status !== "working" && body.status !== "error" || isHostUnavailable(body, index))
         continue;
       const parent = index.bodyById.get(body.rootPlanetId) ?? body;
       this.reveal({ kind: "body", bodyId: parent.id }, index);
@@ -102107,6 +102122,20 @@ var Branches = class {
       }
     }
     position(roots, 0, 0);
+    for (const root of roots) {
+      for (const system of root.children) {
+        for (const child of system.children) {
+          if (child.kind !== "body") continue;
+          const body = child.value;
+          if (body.status === "blocked" || index.helperSummaryByBody.get(body.id)?.blocked.length) {
+            system.alertX = child.x;
+            break;
+          }
+          if (system.alertX === void 0 && index.attention.failed.some((f) => f.rootPlanetId === body.id))
+            system.alertX = child.x;
+        }
+      }
+    }
     const forest = { roots, width: span2(roots), height };
     if (this.anchor) {
       const path = pathFor(forest, this.anchor, index);
@@ -102126,6 +102155,9 @@ var Branches = class {
     return forest;
   }
 };
+function jumpCenter(node, visibleWidth) {
+  return node.span > visibleWidth ? node.alertX ?? node.x : node.x;
+}
 function waitingFrame(forest, index, width, height) {
   let left = Infinity, right = -Infinity;
   const parents = /* @__PURE__ */ new Set();
@@ -102327,15 +102359,15 @@ ${usageText(node.value).tip}` : `${action} ${name}`
     if (!camera.dragged && e.click_count <= 1) activate(cx);
   });
   if (node.kind === "body") return root.child(planet(p, node.value, zoom, name));
+  const machine = node.kind === "machine";
+  const count = node.value.attentionCount;
+  const failed = (machine ? p.index.attention.byMachine : p.index.attention.bySystem).get(node.value.id) ?? 0;
   if (zoom < 0.6) {
-    const waiting = node.value.attentionCount;
+    const warning2 = formatAttentionBadge(count, false, { compact: true, failed });
     return root.child(
-      h_flex146().size_full().items_center().justify_center().text_color(waiting ? t.attentionBeacon : t.text).text_size(TEXT_SIZE.caption).child(
-        div207().truncate().child(waiting ? `! ${name}` : name)
-      )
+      v_flex152().size_full().items_center().justify_center().text_color(count ? t.attentionBeacon : failed ? t.error : t.text).text_size(TEXT_SIZE.caption).child(div207().truncate().child(name)).when(warning2 !== null, (el) => el.child(div207().child(warning2 ?? "")))
     );
   }
-  const machine = node.kind === "machine";
   const source = machine ? ART.galaxyVariants[(p.machineSlots?.get(node.value.id) ?? p.snapshot.machines.findIndex((m) => m.id === node.value.id)) % ART.galaxyVariants.length] ?? ART.galaxy : ART.system;
   const size2 = Math.round((machine ? 86 : 60) * zoom);
   const counts = machine ? formatCountNoun(node.count, "system", "systems") : formatCountNoun(node.count, "planet", "planets");
@@ -102346,8 +102378,6 @@ ${usageText(node.value).tip}` : `${action} ${name}`
       node.value.attentionCount > 0,
       (el) => el.child(div207().text_color(t.attentionBeacon).text_size(TEXT_SIZE.subhead).child("!"))
     );
-  const count = node.value.attentionCount;
-  const failed = (machine ? p.index.attention.byMachine : p.index.attention.bySystem).get(node.value.id) ?? 0;
   const activity = machine ? count > 0 && node.value.connection === "connected" ? `! ${formatCountNoun(count, "request", "requests")}` : detail2 : formatSystemActivityLine({
     attentionCount: count,
     attentionLastKnown: count > 0 && node.value.unavailableAttentionCount === count,
@@ -102364,7 +102394,7 @@ ${usageText(node.value).tip}` : `${action} ${name}`
     );
   if (zoom >= 0.44 || count > 0 || failed)
     info.child(
-      div207().truncate().text_size(Math.max(TEXT_SIZE.body, TEXT_SIZE.caption * zoom)).text_color(count > 0 ? t.blocked : failed ? t.error : t.textMuted).child(failed ? `${count ? `! ${count} · ` : ""}${failed} failed` : activity)
+      div207().truncate().text_size(Math.max(TEXT_SIZE.body, TEXT_SIZE.caption * zoom)).text_color(count > 0 ? t.blocked : failed ? t.error : t.textMuted).child(failed ? formatAttentionBadge(count, false, { failed }) ?? activity : activity)
     );
   label3.child(info);
   if (node.count)
@@ -102555,12 +102585,24 @@ var TreeView = class {
     };
     for (const root of forest.roots) draw(root);
     if (!selected) {
-      const systems = forest.roots.flatMap((root) => root.children);
+      let left;
+      let rightward;
+      const width = p.canvasWidth / camera.zoom;
+      for (const root of forest.roots) {
+        for (const system of root.children) {
+          const x = camera.x + jumpCenter(system, width) * camera.zoom;
+          const half = system.w * camera.zoom / 2;
+          if (x - half < 0) left = system;
+          if (x + half > p.canvasWidth) rightward ??= system;
+        }
+      }
       for (const right of [false, true]) {
-        const next = right ? systems.find((n) => camera.x + (n.x + n.w / 2) * camera.zoom > p.canvasWidth) : [...systems].reverse().find((n) => camera.x + (n.x - n.w / 2) * camera.zoom < 0);
+        const next = right ? rightward : left;
         if (!next) continue;
         const count = next.kind === "system" ? next.value.attentionCount : 0;
-        const text2 = title(next).slice(0, 14) + (count ? ` ! ${count}` : "");
+        const failed = index.attention.bySystem.get(next.value.id) ?? 0;
+        const warning2 = formatAttentionBadge(count, false, { compact: true, failed });
+        const text2 = title(next).slice(0, failed ? 9 : 14) + (warning2 ? ` ${warning2}` : "");
         const jump = div208().absolute().top(SPACE.s8);
         if (right) jump.right(SPACE.s8);
         else jump.left(SPACE.s8);
@@ -102572,7 +102614,7 @@ var TreeView = class {
               size: "sm",
               tooltip: title(next),
               onClick: (cx) => camera.set(
-                p.canvasWidth / 2 - next.x * camera.zoom,
+                p.canvasWidth / 2 - jumpCenter(next, width) * camera.zoom,
                 camera.y,
                 camera.zoom,
                 p.reducedMotion ? void 0 : cx

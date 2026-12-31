@@ -2,11 +2,12 @@ import { h_flex } from 'gpui-base';
 import { type Context, div, type NativeElement } from 'gpui-kit';
 import type { SpatialProps } from '../../bodies/spatial.ts';
 import { ICONS } from '../../model/assets.ts';
+import { formatAttentionBadge } from '../../model/format/fleet.ts';
 import { breadcrumb } from '../../ui/breadcrumb.ts';
 import { button } from '../../ui/button.ts';
 import { emptyState } from '../../ui/empty.ts';
 import { RULE, SPACE, TEXT_SIZE } from '../../ui/tokens.ts';
-import { type Branch, Branches, frameFor, pathFor, waitingFrame } from './branches.ts';
+import { type Branch, Branches, frameFor, jumpCenter, pathFor, waitingFrame } from './branches.ts';
 import { tile, title } from './tile.ts';
 
 export class TreeView {
@@ -77,15 +78,26 @@ export class TreeView {
     };
     for (const root of forest.roots) draw(root);
     if (!selected) {
-      const systems = forest.roots.flatMap((root) => root.children);
+      // Test the same point that a click will center. An offscreen title can
+      // otherwise keep offering a jump to the planet already in front of us.
+      let left: Branch | undefined;
+      let rightward: Branch | undefined;
+      const width = p.canvasWidth / camera.zoom;
+      for (const root of forest.roots) {
+        for (const system of root.children) {
+          const x = camera.x + jumpCenter(system, width) * camera.zoom;
+          const half = (system.w * camera.zoom) / 2;
+          if (x - half < 0) left = system;
+          if (x + half > p.canvasWidth) rightward ??= system;
+        }
+      }
       for (const right of [false, true]) {
-        const next = right
-          ? systems.find((n) => camera.x + (n.x + n.w / 2) * camera.zoom > p.canvasWidth)
-          : [...systems].reverse().find((n) => camera.x + (n.x - n.w / 2) * camera.zoom < 0);
-
+        const next = right ? rightward : left;
         if (!next) continue;
         const count = next.kind === 'system' ? next.value.attentionCount : 0;
-        const text = title(next).slice(0, 14) + (count ? ` ! ${count}` : '');
+        const failed = index.attention.bySystem.get(next.value.id) ?? 0;
+        const warning = formatAttentionBadge(count, false, { compact: true, failed });
+        const text = title(next).slice(0, failed ? 9 : 14) + (warning ? ` ${warning}` : '');
         const jump = div().absolute().top(SPACE.s8);
         if (right) jump.right(SPACE.s8);
         else jump.left(SPACE.s8);
@@ -98,7 +110,7 @@ export class TreeView {
               tooltip: title(next),
               onClick: (cx) =>
                 camera.set(
-                  p.canvasWidth / 2 - next.x * camera.zoom,
+                  p.canvasWidth / 2 - jumpCenter(next, width) * camera.zoom,
                   camera.y,
                   camera.zoom,
                   p.reducedMotion ? undefined : cx,

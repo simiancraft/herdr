@@ -2,6 +2,7 @@ import { type Color, type Context, div, type NativeElement, PathBuilder } from '
 import { onPressClick } from '../../../../lib/simian-herdr-ui/adapter/click-gesture.ts';
 import type { SpatialProps } from '../../bodies/spatial.ts';
 import { reportedTokenRate } from '../../model/body/orbit-rate.ts';
+import { formatAttentionBadge } from '../../model/format/fleet.ts';
 import { formatCountNoun } from '../../model/format/grammar.ts';
 import { STATUS_PRESENTATION } from '../../model/presentation.ts';
 import { isHostUnavailable } from '../../model/select/availability.ts';
@@ -246,28 +247,23 @@ export class AtlasView {
       const h = machine ? 43 : 22;
       if (w < 40 || x < 0 || x > p.canvasWidth || y < 0 || y > p.canvasHeight) continue;
       const gap = Math.max(radius, 8) + (machine ? 3 : 6);
-      const slots = [
-        [x, y + gap],
-        [x, y - gap - h],
-        [x + gap + w / 2, y - h / 2],
-        [x - gap - w / 2, y - h / 2],
-      ];
-      if (urgent || failed || site.target.kind === 'body')
-        for (let i = 1; i <= 5; i++)
-          slots.push([x, y + gap + i * (h + 4)], [x, y - gap - h - i * (h + 4)]);
-      for (const [cx = 0, top = 0] of slots) {
+      // Try the nearest positions first. Only search additional rows when crowded.
+      const rows = urgent || failed || site.target.kind === 'body' ? 5 : 0;
+      slots: for (let slot = 0; slot < 4 + 2 * rows; slot++) {
+        const side = slot === 2 || slot === 3;
+        const cx = side ? x + (slot === 2 ? 1 : -1) * (gap + w / 2) : x;
+        const offset = gap + (slot < 4 ? 0 : Math.floor((slot - 2) / 2) * (h + 4));
+        const top = side ? y - h / 2 : slot % 2 === 0 ? y + offset : y - offset - h;
+        if (top < 4 || top + h > p.canvasHeight - 4) continue;
         const center = Math.min(p.canvasWidth - 4 - w / 2, Math.max(w / 2 + 4, cx));
-        if (
-          top < 4 ||
-          top + h > p.canvasHeight - 4 ||
-          occupied.some(
-            (r) =>
-              Math.abs(r.x - center) < (w + r.w) / 2 + 3 &&
-              top + h > r.y - 2 &&
-              top < r.y + r.h + 2,
+        for (const r of occupied) {
+          if (
+            top < r.y + r.h + 2 &&
+            top + h > r.y - 2 &&
+            Math.abs(r.x - center) < (w + r.w) / 2 + 3
           )
-        )
-          continue;
+            continue slots;
+        }
         occupied.push({ x: center, y: top, w, h });
         labels.push(label(p, mark, selected, w, top, center - w / 2, urgent, failed));
         break;
@@ -398,8 +394,8 @@ function label(
     .text_color(urgent ? t.attentionBeacon : failed ? t.cardFlag : selected ? t.cyan : t.text)
     .child(urgent ? `! ${site.name}` : failed ? `× ${site.name}` : site.name);
   const m = site.source;
-  const failedHere = p.index.attention.byMachine.get(m.id) ?? 0;
-  if ('displayName' in m)
+  if ('displayName' in m) {
+    const failedHere = p.index.attention.byMachine.get(m.id) ?? 0;
     target.child(
       div()
         .truncate()
@@ -408,11 +404,12 @@ function label(
         .child(
           m.connection === 'connected'
             ? failedHere
-              ? `! ${m.attentionCount} · ${failedHere} failed`
+              ? (formatAttentionBadge(m.attentionCount, false, { failed: failedHere }) ?? '')
               : `${formatCountNoun(m.systemIds.length, 'system', 'systems')} · ${m.attentionCount ? `${m.attentionCount} waiting` : formatCountNoun(m.totalAgents, 'agent', 'agents')}`
             : m.connection,
         ),
     );
+  }
   return target;
 }
 
