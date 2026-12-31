@@ -967,20 +967,20 @@ var ICONS = {
   brandKofi: "mods/simian-space/brand-kofi.svg"
 };
 var PLANET_COUNT = 6;
-function stableHash(seed) {
+function stableHash(seed2) {
   let hash = 2166136261;
-  for (let i = 0; i < seed.length; i += 1) {
-    hash ^= seed.charCodeAt(i);
+  for (let i = 0; i < seed2.length; i += 1) {
+    hash ^= seed2.charCodeAt(i);
     hash = Math.imul(hash, 16777619);
   }
   return hash >>> 0;
 }
-function planetArtPath(seed) {
-  const index = stableHash(seed) % PLANET_COUNT;
+function planetArtPath(seed2) {
+  const index = stableHash(seed2) % PLANET_COUNT;
   return `mods/simian-space/planet-${index}.webp`;
 }
-function planetThumbPath(seed) {
-  return `mods/simian-space/thumb-${stableHash(seed) % PLANET_COUNT}.png`;
+function planetThumbPath(seed2) {
+  return `mods/simian-space/thumb-${stableHash(seed2) % PLANET_COUNT}.png`;
 }
 
 // src/mods/simian-space/model/about.ts
@@ -4890,9 +4890,9 @@ function virtualList(options) {
       }
       return String(idx);
     },
-    (range) => {
+    (range2) => {
       const rendered = [];
-      for (let idx = range.start; idx < range.end; idx += 1) {
+      for (let idx = range2.start; idx < range2.end; idx += 1) {
         const item = items[idx];
         if (item !== void 0) {
           rendered.push(renderItem(item, idx));
@@ -5288,8 +5288,8 @@ function normalizeHex(candidate, fallback) {
   }
   return fallback;
 }
-function applyAlphaHex(color, alphaHex) {
-  const base = color.length >= 7 ? color.slice(0, 7) : color;
+function applyAlphaHex(color2, alphaHex) {
+  const base = color2.length >= 7 ? color2.slice(0, 7) : color2;
   return `${base}${alphaHex}`;
 }
 function isLightHex(hex) {
@@ -5630,10 +5630,10 @@ function renderChipBadge(t, tonePalette, options) {
   const highlighted = options.highlighted === true;
   const bg = disabled ? t.panelBg : selected ? t.cyanFill : highlighted ? t.familyFill : t.cardBg;
   const border = disabled ? t.hairline : selected ? t.cyan : highlighted ? t.familyHighlight : options.borderTone === "tone" ? tonePalette.border : t.hairline;
-  const color = disabled ? t.textDim : tonePalette.text;
+  const color2 = disabled ? t.textDim : tonePalette.text;
   let el = h_flex4();
   if (options.id !== void 0) el = el.id(options.id);
-  el = el.h(CONTROL.chipH).px(SPACE.s5).gap(SPACE.s3).items_center().bg(bg).border(RULE.hairline).border_color(border).text_size(TEXT_SIZE.caption).text_color(color);
+  el = el.h(CONTROL.chipH).px(SPACE.s5).gap(SPACE.s3).items_center().bg(bg).border(RULE.hairline).border_color(border).text_size(TEXT_SIZE.caption).text_color(color2);
   const tip = options.tooltip !== void 0 && options.tooltip.length > 0 ? options.tooltip : null;
   if (disabled) {
     el = el.opacity(OPACITY.disabledIcon);
@@ -5650,7 +5650,7 @@ function renderChipBadge(t, tonePalette, options) {
       });
     }
   }
-  el = appendBadgeContent(el, t, options, color, options.tone ?? "neutral", false);
+  el = appendBadgeContent(el, t, options, color2, options.tone ?? "neutral", false);
   return applyKeyboardFocusMark(el, t, options.focused === true, "button");
 }
 function appendBadgeContent(el, t, options, textColor, fallbackTone, allowSecondary) {
@@ -6059,8 +6059,8 @@ function renderAgentStatusCell(t, body, hostUnavailable, nowMs) {
 }
 function renderAgentNowCell(t, body, isCard) {
   const nowCell = formatAgentNowCell(body);
-  const color = body.status === "blocked" ? nowCell.muted ? t.textMuted : t.blocked : nowCell.muted ? t.textDim : t.textMuted;
-  return div8().when(!isCard, (el) => el.flex_1()).min_w(SPACE.s0).text_size(TEXT_SIZE.lead).text_color(color).truncate().child(nowCell.text);
+  const color2 = body.status === "blocked" ? nowCell.muted ? t.textMuted : t.blocked : nowCell.muted ? t.textDim : t.textMuted;
+  return div8().when(!isCard, (el) => el.flex_1()).min_w(SPACE.s0).text_size(TEXT_SIZE.lead).text_color(color2).truncate().child(nowCell.text);
 }
 
 // src/mods/simian-space/views/agents/parts/roster-list.ts
@@ -6853,8 +6853,8 @@ function renderBareIcon(t, o) {
   const s = C.iconButtonSize;
   const el = h_flex12().id(o.id).w(s).h(s).items_center().justify_center();
   attachInteraction(el, o, false, OPACITY.disabled, true, (node) => node.bg(t.hoverBg));
-  const color = o.disabled ? t.textDim : t.textMuted;
-  el.child(svg5(o.icon).size(I.md).flex_none().text_color(color));
+  const color2 = o.disabled ? t.textDim : t.textMuted;
+  el.child(svg5(o.icon).size(I.md).flex_none().text_color(color2));
   return applyKeyboardFocusMark(el, t, o.focused === true, "button");
 }
 function renderAction(t, o) {
@@ -8836,13 +8836,13 @@ function renderDiagramConnectors(t, routes, edgeByKey, phaseById, focused) {
   const dashedByColor = /* @__PURE__ */ new Map();
   for (const route of routes) {
     const edge = edgeByKey.get(`${route.from}->${route.to}`);
-    const color = routeColor(t, route, edge, phaseById, focused);
+    const color2 = routeColor(t, route, edge, phaseById, focused);
     const targetMap = edge?.rework === true ? dashedByColor : solidByColor;
-    const bucket = targetMap.get(color);
+    const bucket = targetMap.get(color2);
     if (bucket !== void 0) {
       bucket.push(route);
     } else {
-      targetMap.set(color, [route]);
+      targetMap.set(color2, [route]);
     }
   }
   return [...paintSolidGroups(solidByColor), ...paintDashedGroups(dashedByColor)];
@@ -8868,7 +8868,7 @@ function routeColor(t, route, edge, phaseById, focused) {
 }
 function paintSolidGroups(solidByColor) {
   const layers = [];
-  for (const [color, group] of solidByColor.entries()) {
+  for (const [color2, group] of solidByColor.entries()) {
     const path = PathBuilder.stroke(CONNECTOR_STROKE_W);
     let hasSegment = false;
     for (const route of group) {
@@ -8877,14 +8877,14 @@ function paintSolidGroups(solidByColor) {
       }
     }
     if (hasSegment) {
-      layers.push(globalThis.window.paint_path(path.build(), color).absolute().inset_0());
+      layers.push(globalThis.window.paint_path(path.build(), color2).absolute().inset_0());
     }
   }
   return layers;
 }
 function paintDashedGroups(dashedByColor) {
   const layers = [];
-  for (const [color, group] of dashedByColor.entries()) {
+  for (const [color2, group] of dashedByColor.entries()) {
     const dashedPath = PathBuilder.stroke(CONNECTOR_STROKE_W).dash_array([...REWORK_DASH_PATTERN]);
     const arrowPath = PathBuilder.stroke(CONNECTOR_STROKE_W);
     let hasSegment = false;
@@ -8894,8 +8894,8 @@ function paintDashedGroups(dashedByColor) {
       }
     }
     if (hasSegment) {
-      layers.push(globalThis.window.paint_path(dashedPath.build(), color).absolute().inset_0());
-      layers.push(globalThis.window.paint_path(arrowPath.build(), color).absolute().inset_0());
+      layers.push(globalThis.window.paint_path(dashedPath.build(), color2).absolute().inset_0());
+      layers.push(globalThis.window.paint_path(arrowPath.build(), color2).absolute().inset_0());
     }
   }
   return layers;
@@ -8940,10 +8940,10 @@ function renderFactoryLegend(t) {
     h_flex23().items_center().gap(SPACE.s3).child(div24().text_size(TEXT_SIZE.caption).text_color(t.link).child("⑂")).child(div24().text_size(TEXT_SIZE.caption).text_color(t.textDim).child("parent"))
   ).child(renderLegendSwatch(t.cardFlag, "decision or dead letter")).child(renderLegendSwatch(t.discrepancy, "discrepancy"));
 }
-function renderLegendSwatch(color, label2) {
+function renderLegendSwatch(color2, label2) {
   return h_flex23().items_center().gap(SPACE.s4).child(
-    div24().w(CONTROL.swatchSize).h(CONTROL.swatchSize).rounded(RADIUS.swatch).flex_none().bg(color)
-  ).child(div24().text_size(TEXT_SIZE.caption).text_color(color).child(label2));
+    div24().w(CONTROL.swatchSize).h(CONTROL.swatchSize).rounded(RADIUS.swatch).flex_none().bg(color2)
+  ).child(div24().text_size(TEXT_SIZE.caption).text_color(color2).child(label2));
 }
 
 // src/mods/simian-space/views/factory/parts/ready-canvas.ts
@@ -9770,8 +9770,8 @@ var METRIC_TONE_COLORS = {
   amber: (t) => ({ glyph: t.decision, value: t.decision })
 };
 var BUILD_VALUE_TEXT = {
-  end: (_t, value, color) => div33().text_color(color).truncate().child(value),
-  start: (t, value, color) => tailLine(t, value, { color })
+  end: (_t, value, color2) => div33().text_color(color2).truncate().child(value),
+  start: (t, value, color2) => tailLine(t, value, { color: color2 })
 };
 function renderMetadataRow(t, options) {
   const density = options.density ?? "default";
@@ -12320,9 +12320,9 @@ function planetVisual(t, planet, options) {
   const ratio = planetDiameter(planet.sizeBand) / BASE_PLANET_DIAMETER_PX;
   const frame2 = options.frameSize ?? (zoom ? DEFAULT_ZOOM_FRAME_PX : DEFAULT_CARD_FRAME_PX);
   const size2 = Math.round(frame2 * (zoom ? ZOOM_BODY_SCALE : CARD_BODY_SCALE) * Math.sqrt(ratio));
-  const seed = stableHash(planet.id);
-  const cloud = (seed >>> 8) % 4;
-  const rings = (seed >>> 11) % 5;
+  const seed2 = stableHash(planet.id);
+  const cloud = (seed2 >>> 8) % 4;
+  const rings = (seed2 >>> 11) % 5;
   const cloudSrc = cloud !== 0 ? ART.clouds[cloud - 1] : void 0;
   const ringSrc = rings === 0 ? ART.rings[0] : rings === 4 ? ART.rings[1] : void 0;
   const isError = planet.status === "error";
@@ -13862,12 +13862,12 @@ function alert2(t) {
     density: { compact, regular }
   } = t;
   const size2 = t.control.iconMd;
-  const edge = (color) => ({
-    edgeRules: { left: { width: t.stroke.strong, color } }
+  const edge = (color2) => ({
+    edgeRules: { left: { width: t.stroke.strong, color: color2 } }
   });
   const mark = (textColor, text) => ({ textColor, glyph: { text, size: size2 } });
   const spinner2 = pending(t);
-  const tint = (color) => ({ textColor: color, pendingIndicator: { color } });
+  const tint = (color2) => ({ textColor: color2, pendingIndicator: { color: color2 } });
   return {
     root: {
       base: {
@@ -14136,10 +14136,10 @@ function breadcrumb(t) {
 // src/lib/simian-herdr-ui/skins/simian-space/button.ts
 function button2(t) {
   const { colors: c, space: s, density: d } = t;
-  const tone = (color) => ({ textColor: color });
+  const tone = (color2) => ({ textColor: color2 });
   const disc = (size2) => ({ minWidth: size2, height: size2 });
-  const primary = (color) => ({
-    edgeRules: { bottom: { width: t.stroke.strong, color } }
+  const primary = (color2) => ({
+    edgeRules: { bottom: { width: t.stroke.strong, color: color2 } }
   });
   const icon = { base: { flexShrink: 0, alignItems: "center", justifyContent: "center" } };
   const quiet = {
@@ -33770,9 +33770,9 @@ function renderPreviewLine(options, multilineWrap) {
   }
   return plain.child(shownValue);
 }
-function clampSelection(length, range) {
-  const a = Math.max(0, Math.min(length, Math.trunc(range[0])));
-  const b = Math.max(0, Math.min(length, Math.trunc(range[1])));
+function clampSelection(length, range2) {
+  const a = Math.max(0, Math.min(length, Math.trunc(range2[0])));
+  const b = Math.max(0, Math.min(length, Math.trunc(range2[1])));
   return a <= b ? [a, b] : [b, a];
 }
 
@@ -33819,10 +33819,10 @@ function syncTextEntryState(options, prev) {
     selectionEnd
   };
 }
-function clampTextSelection(textLength, range) {
+function clampTextSelection(textLength, range2) {
   const safeLen = Math.max(0, textLength);
-  const a = Math.max(0, Math.min(safeLen, Math.trunc(range[0])));
-  const b = Math.max(0, Math.min(safeLen, Math.trunc(range[1])));
+  const a = Math.max(0, Math.min(safeLen, Math.trunc(range2[0])));
+  const b = Math.max(0, Math.min(safeLen, Math.trunc(range2[1])));
   return a <= b ? [a, b] : [b, a];
 }
 function createTextEntry(context, config) {
@@ -44674,7 +44674,7 @@ var VAL = new Float32Array(256);
     VAL[i] = (p[i] ?? 0) / 255;
   }
 })();
-function noise3(x, y, z, seed) {
+function noise3(x, y, z, seed2) {
   const xi = Math.floor(x);
   const yi = Math.floor(y);
   const zi = Math.floor(z);
@@ -44684,10 +44684,10 @@ function noise3(x, y, z, seed) {
   const u = fx * fx * (3 - 2 * fx);
   const v = fy * fy * (3 - 2 * fy);
   const w = fz * fz * (3 - 2 * fz);
-  const s = seed & 255;
+  const s = seed2 & 255;
   const X = xi + s & 255;
-  const Y = yi + (seed >>> 8 & 255) & 255;
-  const Z = zi + (seed >>> 16 & 255) & 255;
+  const Y = yi + (seed2 >>> 8 & 255) & 255;
+  const Z = zi + (seed2 >>> 16 & 255) & 255;
   const a = (PERM[X] ?? 0) + Y;
   const aa = (PERM[a] ?? 0) + Z;
   const ab = (PERM[a + 1] ?? 0) + Z;
@@ -44710,26 +44710,26 @@ function noise3(x, y, z, seed) {
   const y1 = x01 + (x11 - x01) * v;
   return y0 + (y1 - y0) * w;
 }
-function fbm3(x, y, z, seed, octaves, lacunarity = 2.05, gain = 0.5) {
+function fbm3(x, y, z, seed2, octaves, lacunarity = 2.05, gain = 0.5) {
   let sum = 0;
   let amp = 1;
   let norm = 0;
   let freq = 1;
   for (let i = 0; i < octaves; i += 1) {
-    sum += amp * noise3(x * freq, y * freq, z * freq, seed + i * 53 >>> 0);
+    sum += amp * noise3(x * freq, y * freq, z * freq, seed2 + i * 53 >>> 0);
     norm += amp;
     amp *= gain;
     freq *= lacunarity;
   }
   return norm > 0 ? sum / norm : 0;
 }
-function ridged3(x, y, z, seed, octaves) {
+function ridged3(x, y, z, seed2, octaves) {
   let sum = 0;
   let amp = 1;
   let norm = 0;
   let freq = 1;
   for (let i = 0; i < octaves; i += 1) {
-    const n = noise3(x * freq, y * freq, z * freq, seed + i * 71 >>> 0);
+    const n = noise3(x * freq, y * freq, z * freq, seed2 + i * 71 >>> 0);
     const ridge = 1 - Math.abs(n * 2 - 1);
     sum += amp * ridge * ridge;
     norm += amp;
@@ -44820,27 +44820,27 @@ var BIOME_SAMPLERS = {
   arid: sampleAridBiome,
   ice: sampleIceBiome
 };
-function sampleBiome(biome, sx, sy, sz, seed, octaves) {
-  return BIOME_SAMPLERS[biome](GENERATED_BIOME_PALETTES[biome], sx, sy, sz, seed, octaves);
+function sampleBiome(biome, sx, sy, sz, seed2, octaves) {
+  return BIOME_SAMPLERS[biome](GENERATED_BIOME_PALETTES[biome], sx, sy, sz, seed2, octaves);
 }
-function sampleElevation(sx, sy, sz, seed, octaves) {
-  const wx = noise3(sx * 1.9 + 3.1, sy * 1.9 - 1.7, sz * 1.9 + 2.3, seed + 31);
-  const wy = noise3(sx * 1.9 - 2.4, sy * 1.9 + 4.2, sz * 1.9 - 1.1, seed + 59);
+function sampleElevation(sx, sy, sz, seed2, octaves) {
+  const wx = noise3(sx * 1.9 + 3.1, sy * 1.9 - 1.7, sz * 1.9 + 2.3, seed2 + 31);
+  const wy = noise3(sx * 1.9 - 2.4, sy * 1.9 + 4.2, sz * 1.9 - 1.1, seed2 + 59);
   return fbm3(
     sx * 2.45 + (wx - 0.5) * 0.9,
     sy * 2.45 + (wy - 0.5) * 0.9,
     sz * 2.45 + (wx - wy) * 0.45,
-    seed,
+    seed2,
     octaves
   );
 }
-function sampleGasBiome(palette, sx, sy, sz, seed, octaves) {
-  const warp = noise3(sx * 2.1, sy * 2.1, sz * 2.1, seed + 17);
+function sampleGasBiome(palette, sx, sy, sz, seed2, octaves) {
+  const warp = noise3(sx * 2.1, sy * 2.1, sz * 2.1, seed2 + 17);
   const swirl = fbm3(
     sx * 3.8 + warp * 1.2,
     sy * 6,
     sz * 3.8 - warp * 1.2,
-    seed + 71,
+    seed2 + 71,
     Math.min(3, octaves)
   );
   const bandCoord = sy * 6.8 + (warp - 0.5) * 2 + (swirl - 0.5) * 0.75;
@@ -44856,8 +44856,8 @@ function sampleGasBiome(palette, sx, sy, sz, seed, octaves) {
   } else {
     col = mixRgb(palette.high, palette.peak, (t - 0.82) / 0.18);
   }
-  const stormLat = (seed * 73 % 40 - 20) / 100;
-  const stormLon = (seed * 137 % 100 - 50) / 100;
+  const stormLat = (seed2 * 73 % 40 - 20) / 100;
+  const stormLon = (seed2 * 137 % 100 - 50) / 100;
   const dx = (sx - stormLon * 0.65) * 2.6;
   const dy = (sy - stormLat) * 5.2;
   const stormDist = Math.hypot(dx, dy);
@@ -44867,9 +44867,9 @@ function sampleGasBiome(palette, sx, sy, sz, seed, octaves) {
   }
   return { r: col[0], g: col[1], b: col[2], specularMask: 0.15 };
 }
-function sampleVerdantBiome(palette, sx, sy, sz, seed, octaves) {
+function sampleVerdantBiome(palette, sx, sy, sz, seed2, octaves) {
   const lat = Math.abs(sy);
-  const elev = sampleElevation(sx, sy, sz, seed, octaves);
+  const elev = sampleElevation(sx, sy, sz, seed2, octaves);
   const polar = smoothstep(0.76, 0.9, lat + (elev - 0.5) * 0.22);
   let col;
   let spec = 0;
@@ -44890,9 +44890,9 @@ function sampleVerdantBiome(palette, sx, sy, sz, seed, octaves) {
   }
   return { r: col[0], g: col[1], b: col[2], specularMask: spec };
 }
-function sampleOceanBiome(palette, sx, sy, sz, seed, octaves) {
+function sampleOceanBiome(palette, sx, sy, sz, seed2, octaves) {
   const lat = Math.abs(sy);
-  const elev = sampleElevation(sx, sy, sz, seed, octaves);
+  const elev = sampleElevation(sx, sy, sz, seed2, octaves);
   const polar = smoothstep(0.84, 0.95, lat + (elev - 0.5) * 0.15);
   let col;
   let spec = 1;
@@ -44911,9 +44911,9 @@ function sampleOceanBiome(palette, sx, sy, sz, seed, octaves) {
   }
   return { r: col[0], g: col[1], b: col[2], specularMask: spec };
 }
-function sampleAridBiome(palette, sx, sy, sz, seed, octaves) {
-  const elev = sampleElevation(sx, sy, sz, seed, octaves);
-  const fine = ridged3(sx * 4.2, sy * 4.2, sz * 4.2, seed + 131, 2);
+function sampleAridBiome(palette, sx, sy, sz, seed2, octaves) {
+  const elev = sampleElevation(sx, sy, sz, seed2, octaves);
+  const fine = ridged3(sx * 4.2, sy * 4.2, sz * 4.2, seed2 + 131, 2);
   const canyon = Math.max(0, Math.min(1, elev * 0.72 + fine * 0.28));
   let col;
   if (canyon < 0.38) {
@@ -44927,9 +44927,9 @@ function sampleAridBiome(palette, sx, sy, sz, seed, octaves) {
   }
   return { r: col[0], g: col[1], b: col[2], specularMask: 0.05 };
 }
-function sampleIceBiome(palette, sx, sy, sz, seed, octaves) {
-  const elev = sampleElevation(sx, sy, sz, seed, octaves);
-  const crack = ridged3(sx * 5, sy * 5, sz * 5, seed + 211, Math.min(3, octaves));
+function sampleIceBiome(palette, sx, sy, sz, seed2, octaves) {
+  const elev = sampleElevation(sx, sy, sz, seed2, octaves);
+  const crack = ridged3(sx * 5, sy * 5, sz * 5, seed2 + 211, Math.min(3, octaves));
   const frost = Math.max(0, Math.min(1, elev * 0.65 + (1 - crack) * 0.35));
   let col;
   if (crack > 0.82) {
@@ -45048,8 +45048,8 @@ function surfaceCacheKey(spec, size2, extra = "") {
   const r = spec.rings ? "r1" : "r0";
   return `${spec.biome}_s${s}_${size2}_${r}_${BODY_PNG_ENCODER_VERSION}${extra ? `_${extra}` : ""}`;
 }
-function cloudCacheKey(seed, size2) {
-  const s = Math.trunc(seed) >>> 0;
+function cloudCacheKey(seed2, size2) {
+  const s = Math.trunc(seed2) >>> 0;
   return `clouds_s${s}_${size2}_${BODY_PNG_ENCODER_VERSION}`;
 }
 function formatContextShare(contextShare) {
@@ -45168,13 +45168,13 @@ async function projectOnionLayerAsync(layer, options, yieldFn) {
   };
 }
 function createSurfaceLayer(spec, size2, rotation, opacity = 1) {
-  const seed = spec.seed >>> 0;
+  const seed2 = spec.seed >>> 0;
   const palette = GENERATED_BIOME_PALETTES[spec.biome];
   const octaves = octavesForSize(size2);
-  const seedAngle = seed * 0.6180339887 % 1 * Math.PI * 2;
+  const seedAngle = seed2 * 0.6180339887 % 1 * Math.PI * 2;
   const cosS = Math.cos(seedAngle);
   const sinS = Math.sin(seedAngle);
-  const seedTilt = (seed % 19 - 9) * 0.035;
+  const seedTilt = (seed2 % 19 - 9) * 0.035;
   const cosT = Math.cos(seedTilt);
   const sinT = Math.sin(seedTilt);
   return {
@@ -45191,15 +45191,15 @@ function createSurfaceLayer(spec, size2, rotation, opacity = 1) {
         const tz = local.y * sinT + local.z * cosT;
         const sx = local.x * cosS + tz * sinS;
         const sz = -local.x * sinS + tz * cosS;
-        const res = sampleBiome(spec.biome, sx, ty, sz, seed, octaves);
+        const res = sampleBiome(spec.biome, sx, ty, sz, seed2, octaves);
         return { r: res.r, g: res.g, b: res.b, a: 1, specularMask: res.specularMask };
       }
     }
   };
 }
-function createCloudLayer(seed, size2, deck, rotation, opacity = 1) {
+function createCloudLayer(seed2, size2, deck, rotation, opacity = 1) {
   const octaves = Math.min(3, octavesForSize(size2));
-  const cloudSeed = (seed >>> 0) + 4099 >>> 0;
+  const cloudSeed = (seed2 >>> 0) + 4099 >>> 0;
   const baseAngle = cloudSeed * 0.381966011 % 1 * Math.PI * 2;
   const cosA = Math.cos(baseAngle);
   const sinA = Math.sin(baseAngle);
@@ -45629,7 +45629,7 @@ function widthToRightShift(width) {
   return 9;
 }
 function fillSurfaceDiffuseRows(rgba, specMask, spec, width, height, octaves, yStart, yEnd) {
-  const seed = Math.trunc(spec.seed) >>> 0;
+  const seed2 = Math.trunc(spec.seed) >>> 0;
   for (let ty = yStart; ty < yEnd; ty += 1) {
     const lat = (ty + 0.5) / height * Math.PI - Math.PI * 0.5;
     const sinLat = Math.sin(lat);
@@ -45640,7 +45640,7 @@ function fillSurfaceDiffuseRows(rgba, specMask, spec, width, height, octaves, yS
       const sx = Math.sin(lon) * cosLat;
       const sy = sinLat;
       const sz = Math.cos(lon) * cosLat;
-      const sample = sampleBiome(spec.biome, sx, sy, sz, seed, octaves);
+      const sample = sampleBiome(spec.biome, sx, sy, sz, seed2, octaves);
       const pxIdx = rowOff + tx;
       const idx = pxIdx << 2;
       rgba[idx] = clampByte(sample.r);
@@ -46287,10 +46287,10 @@ function makeChunk(type, data) {
 
 // src/mods/simian-space/model/body/sphere-clouds.ts
 var UPRIGHT_AXIS = tiltedAxis(0, 0);
-async function renderSphereCloudsRgbaAsync(seed, size2, lonOffsetRad, yieldFn) {
+async function renderSphereCloudsRgbaAsync(seed2, size2, lonOffsetRad, yieldFn) {
   const rot = { axis: UPRIGHT_AXIS, angleRad: lonOffsetRad };
-  const cumLayer = createCloudLayer(seed, size2, "cumulus", rot);
-  const overLayer = createCloudLayer(seed, size2, "overcast", rot);
+  const cumLayer = createCloudLayer(seed2, size2, "cumulus", rot);
+  const overLayer = createCloudLayer(seed2, size2, "overcast", rot);
   const cumProj = await projectOnionLayerAsync(cumLayer, { size: size2 }, yieldFn);
   await yieldFn();
   const overProj = await projectOnionLayerAsync(overLayer, { size: size2 }, yieldFn);
@@ -46735,7 +46735,7 @@ var FilterGraph = class {
 };
 
 // src/mods/simian-space/model/planet/atmosphere.ts
-function buildAtmosphere(graph, softLight, lit) {
+function buildAtmosphere(graph, softLight, lit, resolved) {
   const limbFactor = graph.add(
     "feColorMatrix",
     { values: "0 0 -1 0 1 0 0 -1 0 1 0 0 -1 0 1 0 0 0 0 1" },
@@ -46744,9 +46744,24 @@ function buildAtmosphere(graph, softLight, lit) {
     { in: graph.source }
   );
   const haze = graph.add("feComponentTransfer", {}, "screen", "color", { in: limbFactor }, [
-    element("feFuncR", { type: "gamma", amplitude: ".63", exponent: "5.5", offset: ".018" }),
-    element("feFuncG", { type: "gamma", amplitude: ".98", exponent: "3.8", offset: ".05" }),
-    element("feFuncB", { type: "gamma", amplitude: "1.2", exponent: "2.2", offset: ".135" })
+    element("feFuncR", {
+      type: "gamma",
+      amplitude: resolved ? String(resolved.atmosphere.amplitude[0]) : ".63",
+      exponent: "5.5",
+      offset: resolved ? String(resolved.atmosphere.offset[0]) : ".018"
+    }),
+    element("feFuncG", {
+      type: "gamma",
+      amplitude: resolved ? String(resolved.atmosphere.amplitude[1]) : ".98",
+      exponent: "3.8",
+      offset: resolved ? String(resolved.atmosphere.offset[1]) : ".05"
+    }),
+    element("feFuncB", {
+      type: "gamma",
+      amplitude: resolved ? String(resolved.atmosphere.amplitude[2]) : "1.2",
+      exponent: "2.2",
+      offset: resolved ? String(resolved.atmosphere.offset[2]) : ".135"
+    })
   ]);
   const air = graph.add("feBlend", { mode: "multiply", result: "air" }, "screen", "color", {
     in2: softLight,
@@ -46760,11 +46775,11 @@ function buildAtmosphere(graph, softLight, lit) {
 }
 
 // src/mods/simian-space/model/planet/daylight.ts
-function buildDaylight(graph, reflective) {
+function buildDaylight(graph, reflective, resolved) {
   const sun = graph.add(
     "feColorMatrix",
     {
-      values: "1.52 .92 .46 0 -1.22 1.52 .92 .46 0 -1.22 1.52 .92 .46 0 -1.22 0 0 0 0 1",
+      values: resolved?.light.diffuse ?? "1.52 .92 .46 0 -1.22 1.52 .92 .46 0 -1.22 1.52 .92 .46 0 -1.22 0 0 0 0 1",
       result: "sun"
     },
     "screen",
@@ -46785,7 +46800,7 @@ function buildDaylight(graph, reflective) {
   );
   const softLight = graph.add(
     "feGaussianBlur",
-    { stdDeviation: "3.4", result: "softLight" },
+    { stdDeviation: resolved ? String(resolved.lengths.lightBlur) : "3.4", result: "softLight" },
     "screen",
     "color",
     { in: light }
@@ -46795,6 +46810,44 @@ function buildDaylight(graph, reflective) {
     in2: reflective
   });
   return { softLight, lit };
+}
+
+// src/mods/simian-space/model/planet/definition.ts
+function range(value, min, max, name) {
+  if (typeof value !== "number" || !Number.isFinite(value) || value < min || value > max)
+    throw new RangeError(`${name} must be in [${min}, ${max}]`);
+  return value;
+}
+function color(value) {
+  if (value.length !== 3) throw new RangeError("Expected three color channels");
+  return [
+    range(value[0], 0, 1, "Color"),
+    range(value[1], 0, 1, "Color"),
+    range(value[2], 0, 1, "Color")
+  ];
+}
+
+// src/mods/simian-space/model/planet/motion.ts
+function motionAt(time = 0, scale = 1) {
+  range(time, 0, 60, "Weather time");
+  return { distance: time * 1.5 * scale, padding: time === 0 ? 0 : 224 * scale };
+}
+function movingName(name, motion) {
+  return motion.distance === 0 ? name : `${name}Base`;
+}
+function translate(graph, field, name, rate, motion, vertical = 0.08) {
+  if (motion.distance === 0) return field;
+  return graph.add(
+    "feOffset",
+    {
+      dx: String(motion.distance * rate),
+      dy: String(motion.distance * rate * vertical),
+      result: name
+    },
+    "flat",
+    field.channels,
+    { in: field }
+  );
 }
 
 // src/mods/simian-space/model/planet/profile.ts
@@ -46844,13 +46897,13 @@ var depthOffsets = [
   ".9995",
   "1"
 ];
-function buildNormals() {
+function buildNormals(geometry = pelagosGeometry) {
   const circle = {
-    cx: String(pelagosGeometry.center),
-    cy: String(pelagosGeometry.center),
-    r: String(pelagosGeometry.radius)
+    cx: String(geometry.center),
+    cy: String(geometry.center),
+    r: String(geometry.radius)
   };
-  const square = { width: String(pelagosGeometry.size), height: String(pelagosGeometry.size) };
+  const square = { width: String(geometry.size), height: String(geometry.size) };
   return {
     definitions: [
       element("clipPath", { id: "disc" }, [element("circle", circle)]),
@@ -46859,8 +46912,8 @@ function buildNormals() {
         {
           id: "nx",
           gradientUnits: "userSpaceOnUse",
-          x1: String(pelagosGeometry.near),
-          x2: String(pelagosGeometry.far)
+          x1: String(geometry.near),
+          x2: String(geometry.far)
         },
         [
           element("stop", { "stop-color": "#f00" }),
@@ -46873,8 +46926,8 @@ function buildNormals() {
           id: "ny",
           gradientUnits: "userSpaceOnUse",
           x2: "0",
-          y1: String(pelagosGeometry.near),
-          y2: String(pelagosGeometry.far)
+          y1: String(geometry.near),
+          y2: String(geometry.far)
         },
         [
           element("stop", { "stop-color": "#0f0" }),
@@ -46905,11 +46958,11 @@ function buildNormals() {
 }
 
 // src/mods/simian-space/model/planet/projection.ts
-function buildProjection(graph, flat) {
+function buildProjection(graph, flat, resolved) {
   const warpBlue = graph.add("feComponentTransfer", {}, "screen", "color", { in: graph.source }, [
     element("feFuncB", {
       type: "table",
-      tableValues: warpTable()
+      tableValues: resolved?.warp ?? warpTable()
     })
   ]);
   const warp = graph.add(
@@ -46926,21 +46979,24 @@ function buildProjection(graph, flat) {
     "offset",
     { in: graph.source, in2: warp }
   );
-  const projected = project2(graph, flat, uv, "projected");
+  const projected = project2(graph, flat, uv, "projected", resolved?.geometry);
   const globe = graph.add(
     "feGaussianBlur",
-    { stdDeviation: ".62", result: "globe" },
+    {
+      stdDeviation: resolved ? String(resolved.lengths.globeBlur) : ".62",
+      result: "globe"
+    },
     "screen",
     "color",
     { in: projected }
   );
   return { uv, globe };
 }
-function project2(graph, source, offsets, result) {
+function project2(graph, source, offsets, result, geometry = pelagosGeometry) {
   return graph.add(
     "feDisplacementMap",
     {
-      scale: String(pelagosGeometry.projectionScale),
+      scale: String(geometry.projectionScale),
       xChannelSelector: "R",
       yChannelSelector: "G",
       result
@@ -46952,7 +47008,7 @@ function project2(graph, source, offsets, result) {
 }
 
 // src/mods/simian-space/model/planet/reflection.ts
-function buildReflection(graph, height, clouds, uv, globe) {
+function buildReflection(graph, height, clouds, uv, globe, resolved) {
   const ocean = graph.add(
     "feColorMatrix",
     { values: "0 0 0 0 1 0 0 0 0 1 0 0 0 0 1 -48 0 0 0 21", result: "ocean" },
@@ -46964,10 +47020,12 @@ function buildReflection(graph, height, clouds, uv, globe) {
     in: ocean,
     in2: clouds
   });
-  const water = project2(graph, exposedWater, uv, "water");
+  const water = project2(graph, exposedWater, uv, "water", resolved?.geometry);
   const halfwayCosine = graph.add(
     "feColorMatrix",
-    { values: "0 0 0 0 .95 0 0 0 0 .94 0 0 0 0 .88 .89 .538 .855 0 -.714" },
+    {
+      values: resolved ? `0 0 0 0 .95 0 0 0 0 .94 0 0 0 0 .88 ${resolved.light.specular}` : "0 0 0 0 .95 0 0 0 0 .94 0 0 0 0 .88 .89 .538 .855 0 -.714"
+    },
     "screen",
     "color",
     { in: graph.source }
@@ -46980,9 +47038,15 @@ function buildReflection(graph, height, clouds, uv, globe) {
     { in: halfwayCosine },
     [element("feFuncA", { type: "gamma", amplitude: ".52", exponent: "51", offset: "0" })]
   );
-  const softLobe = graph.add("feGaussianBlur", { stdDeviation: "3.25" }, "screen", "color", {
-    in: specularLobe
-  });
+  const softLobe = graph.add(
+    "feGaussianBlur",
+    { stdDeviation: resolved ? String(resolved.lengths.glintBlur) : "3.25" },
+    "screen",
+    "color",
+    {
+      in: specularLobe
+    }
+  );
   const maskedGlint = graph.add("feComposite", { operator: "in" }, "screen", "color", {
     in2: water,
     in: softLobe
@@ -47023,6 +47087,150 @@ function adaptRenderer(root, renderer, pixelSize) {
   return adapt(root, true);
 }
 
+// src/mods/simian-space/model/planet/lighting.ts
+function resolveLighting(vector, scale) {
+  const length = Math.hypot(...vector);
+  if (vector.length !== 3 || !vector.every(Number.isFinite) || !Number.isFinite(length) || length < 1e-9)
+    throw new RangeError("Expected a nonzero finite light vector");
+  const [x, y, z] = [vector[0] / length, vector[1] / length, vector[2] / length];
+  const row = (a, b, c) => [-2 * a, -2 * b, c, 0, a + b];
+  const diffuse = row(x, y, z);
+  const half = Math.hypot(x, y, z + 1);
+  return {
+    diffuse: [...diffuse, ...diffuse, ...diffuse, 0, 0, 0, 0, 1].join(" "),
+    specular: half < 1e-9 ? "0 0 0 0 0" : row(x / half, y / half, (z + 1) / half).join(" "),
+    relief: { dx: String(-x * 1.6 * scale), dy: String(-y * 1.6 * scale) },
+    shadow: { dx: String(-x * 2.2 * scale), dy: String(-y * 2.2 * scale) }
+  };
+}
+
+// src/mods/simian-space/model/planet/palettes.ts
+var oceanPalette = [
+  [8e-3, 0.067, 0.153],
+  [0.012, 0.075, 0.165],
+  [0.012, 0.082, 0.184],
+  [0.012, 0.094, 0.2],
+  [0.016, 0.098, 0.216],
+  [0.02, 0.106, 0.243],
+  [0.024, 0.118, 0.267],
+  [0.027, 0.129, 0.282],
+  [0.027, 0.137, 0.298],
+  [0.027, 0.145, 0.314],
+  [0.031, 0.157, 0.329],
+  [0.035, 0.165, 0.349],
+  [0.035, 0.173, 0.369],
+  [0.039, 0.18, 0.38],
+  [0.043, 0.196, 0.388],
+  [0.043, 0.212, 0.404],
+  [0.063, 0.278, 0.439],
+  [0.078, 0.408, 0.506],
+  [0.439, 0.467, 0.318],
+  [0.251, 0.306, 0.2],
+  [0.176, 0.259, 0.157],
+  [0.184, 0.267, 0.176],
+  [0.243, 0.314, 0.2],
+  [0.314, 0.349, 0.208],
+  [0.365, 0.376, 0.231],
+  [0.451, 0.404, 0.251],
+  [0.514, 0.459, 0.286],
+  [0.596, 0.506, 0.345],
+  [0.671, 0.573, 0.416],
+  [0.718, 0.612, 0.463],
+  [0.741, 0.663, 0.514],
+  [0.675, 0.592, 0.498],
+  [0.62, 0.545, 0.463],
+  [0.573, 0.51, 0.408],
+  [0.592, 0.537, 0.439],
+  [0.612, 0.561, 0.475],
+  [0.616, 0.576, 0.522],
+  [0.639, 0.612, 0.569],
+  [0.71, 0.706, 0.686],
+  [0.835, 0.855, 0.851],
+  [0.965, 0.984, 1]
+];
+function paletteTables(palette) {
+  return [
+    palette.map((v) => v[0]).join(" "),
+    palette.map((v) => v[1]).join(" "),
+    palette.map((v) => v[2]).join(" ")
+  ];
+}
+
+// src/mods/simian-space/model/planet/resolve.ts
+function resolvePlanet(definition) {
+  const { geology, weather, atmosphere } = definition;
+  const radius2 = range(definition.geometry.radius, 64, 432, "Radius");
+  const scale = radius2 / 416;
+  const master = seed(geology.seed);
+  const roles = ["continents", "rock", "wind", "vapor", "pressure"];
+  const seeds = Object.fromEntries(
+    roles.map((role) => [role, seed(geology.seeds?.[role] ?? roleSeed(master, role))])
+  );
+  const continentSize = range(geology.continentSize, 0.25, 4, "Continent size");
+  const ruggedness = range(geology.ruggedness, 0, 1, "Ruggedness");
+  const seaLevel = range(geology.seaLevel, 0, 1, "Sea level");
+  if (geology.palette.length !== 41) throw new RangeError("Palette needs 41 RGB samples");
+  const palette = geology.palette.map(color);
+  const cover = range(weather.cloudCover, 0, 1, "Cloud cover");
+  const softness = range(weather.softness, 0.02, 0.5, "Cloud softness");
+  const onset = 1 - cover * (1 + softness);
+  const gain = 1 / softness;
+  const bias = -onset * gain;
+  const heightBias = -0.875 + 0.5 - seaLevel;
+  const heightRow = `0 0 0 2.45 ${heightBias}`;
+  return {
+    name: definition.name,
+    scale,
+    seeds,
+    geometry: {
+      size: 896,
+      center: 448,
+      radius: radius2,
+      near: 448 - radius2,
+      far: 448 + radius2,
+      projectionScale: 2 * radius2 * 0.365
+    },
+    warp: warpTable(),
+    continentFrequency: String(55e-4 / continentSize / scale),
+    rockFrequency: String(0.056 / scale),
+    rockMix: ruggedness * 0.35,
+    heightMatrix: `${heightRow} ${heightRow} ${heightRow} 0 0 0 0 1`,
+    palette: paletteTables(palette),
+    frequencies: {
+      wind: `${5e-3 / scale} ${7e-3 / scale}`,
+      vapor: `${0.039 / scale} ${0.095 / scale}`,
+      pressure: `${6e-3 / scale} ${0.013 / scale}`
+    },
+    lengths: {
+      wisps: 178 * scale,
+      fronts: 190 * scale,
+      globeBlur: 0.62 * scale,
+      lightBlur: 3.4 * scale,
+      glintBlur: 3.25 * scale
+    },
+    cloud: { onset, saturation: onset + softness, gain, bias },
+    light: resolveLighting(definition.lighting.direction, scale),
+    atmosphere: {
+      color: color(atmosphere.color),
+      amplitude: atmosphere.color.map((v) => v * atmosphere.strength * 2),
+      offset: atmosphere.color.map((v) => v * atmosphere.strength * 0.12),
+      strength: range(atmosphere.strength, 0, 1, "Atmosphere strength")
+    }
+  };
+}
+function seed(value) {
+  range(value, 0, 2147483646, "Seed");
+  if (!Number.isInteger(value)) throw new RangeError("Seed must be an integer");
+  return value;
+}
+function roleSeed(master, role) {
+  let hash = 2166136261;
+  for (const character of `${master}:${role}`) {
+    hash = Math.imul(hash ^ character.charCodeAt(0), 16777619) >>> 0;
+  }
+  return hash % 2147483647;
+}
+
 // src/mods/simian-space/model/planet/serialize.ts
 function serialize(root, prefix = "") {
   if (prefix !== "" && /^[A-Za-z][A-Za-z0-9_-]*$/.test(prefix) === false)
@@ -47059,55 +47267,8 @@ function escapeXml(value) {
   return value.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;").replace(/'/g, "&apos;");
 }
 
-// src/mods/simian-space/model/planet/terrain.ts
-function buildTerrain(graph) {
-  const noise = graph.add(
-    "feTurbulence",
-    { type: "fractalNoise", baseFrequency: ".0055", numOctaves: "8", seed: "17", result: "noise" },
-    "flat",
-    "color"
-  );
-  const rock = graph.add(
-    "feTurbulence",
-    { type: "fractalNoise", baseFrequency: ".056", numOctaves: "5", seed: "149", result: "rock" },
-    "flat",
-    "color"
-  );
-  const elevationMix = graph.add(
-    "feComposite",
-    { operator: "arithmetic", k2: ".876", k3: ".124" },
-    "flat",
-    "color",
-    { in: noise, in2: rock }
-  );
-  const height = graph.add(
-    "feColorMatrix",
-    { values: "0 0 0 2.45 -.875 0 0 0 2.45 -.875 0 0 0 2.45 -.875 0 0 0 0 1", result: "height" },
-    "flat",
-    "scalar",
-    { in: elevationMix }
-  );
-  const terrain = graph.add(
-    "feComponentTransfer",
-    { result: "terrain" },
-    "flat",
-    "color",
-    { in: height },
-    [
-      element("feFuncR", {
-        type: "table",
-        tableValues: "0.008 0.012 0.012 0.012 0.016 0.02 0.024 0.027 0.027 0.027 0.031 0.035 0.035 0.039 0.043 0.043 0.063 0.078 0.439 0.251 0.176 0.184 0.243 0.314 0.365 0.451 0.514 0.596 0.671 0.718 0.741 0.675 0.62 0.573 0.592 0.612 0.616 0.639 0.71 0.835 0.965"
-      }),
-      element("feFuncG", {
-        type: "table",
-        tableValues: "0.067 0.075 0.082 0.094 0.098 0.106 0.118 0.129 0.137 0.145 0.157 0.165 0.173 0.18 0.196 0.212 0.278 0.408 0.467 0.306 0.259 0.267 0.314 0.349 0.376 0.404 0.459 0.506 0.573 0.612 0.663 0.592 0.545 0.51 0.537 0.561 0.576 0.612 0.706 0.855 0.984"
-      }),
-      element("feFuncB", {
-        type: "table",
-        tableValues: "0.153 0.165 0.184 0.2 0.216 0.243 0.267 0.282 0.298 0.314 0.329 0.349 0.369 0.38 0.388 0.404 0.439 0.506 0.318 0.2 0.157 0.176 0.2 0.208 0.231 0.251 0.286 0.345 0.416 0.463 0.514 0.498 0.463 0.408 0.439 0.475 0.522 0.569 0.686 0.851 1"
-      })
-    ]
-  );
+// src/mods/simian-space/model/planet/relief.ts
+function buildRelief(graph, height, terrain, resolved) {
   const hills = graph.add(
     "feComponentTransfer",
     { result: "hills" },
@@ -47122,7 +47283,7 @@ function buildTerrain(graph) {
   );
   const nearby = graph.add(
     "feOffset",
-    { dx: "1.2", dy: ".75", result: "nearby" },
+    { ...resolved?.light.relief ?? { dx: "1.2", dy: ".75" }, result: "nearby" },
     "flat",
     "scalar",
     { in: hills }
@@ -47148,61 +47309,154 @@ function buildTerrain(graph) {
     "color",
     { in: terrain, in2: relief }
   );
-  return { height, surface };
+  return surface;
 }
 
-// src/mods/simian-space/model/planet/weather.ts
-function buildWeather(graph, surface) {
-  const wind = graph.add(
+// src/mods/simian-space/model/planet/terrain.ts
+function buildTerrain(graph, resolved, motion = motionAt()) {
+  const palette = resolved?.palette ?? paletteTables(oceanPalette);
+  const noise = graph.add(
     "feTurbulence",
     {
       type: "fractalNoise",
-      baseFrequency: ".005 .007",
+      baseFrequency: resolved?.continentFrequency ?? ".0055",
+      numOctaves: "8",
+      seed: String(resolved?.seeds.continents ?? 17),
+      result: "noise"
+    },
+    "flat",
+    "color"
+  );
+  const rock = graph.add(
+    "feTurbulence",
+    {
+      type: "fractalNoise",
+      baseFrequency: resolved?.rockFrequency ?? ".056",
       numOctaves: "5",
-      seed: "73",
-      result: "wind"
+      seed: String(resolved?.seeds.rock ?? 149),
+      result: "rock"
+    },
+    "flat",
+    "color"
+  );
+  const elevationMix = graph.add(
+    "feComposite",
+    {
+      operator: "arithmetic",
+      k2: resolved ? String(1 - resolved.rockMix) : ".876",
+      k3: resolved ? String(resolved.rockMix) : ".124"
+    },
+    "flat",
+    "color",
+    { in: noise, in2: rock }
+  );
+  const heightBase = graph.add(
+    "feColorMatrix",
+    {
+      values: resolved?.heightMatrix ?? "0 0 0 2.45 -.875 0 0 0 2.45 -.875 0 0 0 2.45 -.875 0 0 0 0 1",
+      result: movingName("height", motion)
+    },
+    "flat",
+    "scalar",
+    { in: elevationMix }
+  );
+  const height = translate(graph, heightBase, "height", 1, motion);
+  const terrain = graph.add(
+    "feComponentTransfer",
+    { result: "terrain" },
+    "flat",
+    "color",
+    { in: height },
+    [
+      element("feFuncR", {
+        type: "table",
+        tableValues: palette[0]
+      }),
+      element("feFuncG", {
+        type: "table",
+        tableValues: palette[1]
+      }),
+      element("feFuncB", {
+        type: "table",
+        tableValues: palette[2]
+      })
+    ]
+  );
+  return { height, surface: buildRelief(graph, height, terrain, resolved) };
+}
+
+// src/mods/simian-space/model/planet/weather-fields.ts
+function weatherFields(graph, motion, resolved) {
+  const windBase = graph.add(
+    "feTurbulence",
+    {
+      type: "fractalNoise",
+      baseFrequency: resolved?.frequencies.wind ?? ".005 .007",
+      numOctaves: "5",
+      seed: String(resolved?.seeds.wind ?? 73),
+      result: movingName("wind", motion)
     },
     "flat",
     "offset"
   );
-  const vapor = graph.add(
+  const wind = translate(graph, windBase, "wind", 0.85, motion, -0.05);
+  const vaporBase = graph.add(
     "feTurbulence",
     {
       type: "fractalNoise",
-      baseFrequency: ".039 .095",
+      baseFrequency: resolved?.frequencies.vapor ?? ".039 .095",
       numOctaves: "5",
-      seed: "44",
-      result: "vapor"
+      seed: String(resolved?.seeds.vapor ?? 44),
+      result: movingName("vapor", motion)
     },
     "flat",
     "scalar"
   );
-  const wisps = graph.add(
+  const vapor = translate(graph, vaporBase, "vapor", 1.08, motion, 0.12);
+  const wispsBase = graph.add(
     "feDisplacementMap",
-    { xChannelSelector: "R", yChannelSelector: "G", scale: "178", result: "wisps" },
+    {
+      xChannelSelector: "R",
+      yChannelSelector: "G",
+      scale: String(resolved?.lengths.wisps ?? 178),
+      result: movingName("wisps", motion)
+    },
     "flat",
     "scalar",
     { in: vapor, in2: wind }
   );
-  const pressure = graph.add(
+  const wisps = translate(graph, wispsBase, "wisps", 0.07, motion, 0.12);
+  const pressureBase = graph.add(
     "feTurbulence",
     {
       type: "fractalNoise",
-      baseFrequency: ".006 .013",
+      baseFrequency: resolved?.frequencies.pressure ?? ".006 .013",
       numOctaves: "6",
-      seed: "5",
-      result: "pressure"
+      seed: String(resolved?.seeds.pressure ?? 5),
+      result: movingName("pressure", motion)
     },
     "flat",
     "scalar"
   );
+  const pressure = translate(graph, pressureBase, "pressure", 1.03, motion, 0.08);
   const fronts = graph.add(
     "feDisplacementMap",
-    { scale: "190", xChannelSelector: "B", yChannelSelector: "R", result: "fronts" },
+    {
+      scale: String(resolved?.lengths.fronts ?? 190),
+      xChannelSelector: "B",
+      yChannelSelector: "R",
+      result: "fronts"
+    },
     "flat",
     "scalar",
     { in: pressure, in2: wind }
   );
+  return { fronts, wisps };
+}
+
+// src/mods/simian-space/model/planet/weather.ts
+function buildWeather(graph, surface, resolved, motion = motionAt()) {
+  const { fronts, wisps } = weatherFields(graph, motion, resolved);
   const cloudDensity = graph.add(
     "feComposite",
     { operator: "arithmetic", k2: ".56", k3: ".44" },
@@ -47210,16 +47464,26 @@ function buildWeather(graph, surface) {
     "color",
     { in: fronts, in2: wisps }
   );
-  const clouds = graph.add(
+  const cloudsBase = graph.add(
     "feColorMatrix",
-    { values: "0 0 0 0 .99 0 0 0 0 1 0 0 0 0 1 0 0 0 7.4 -3.738", result: "clouds" },
+    {
+      values: resolved ? `0 0 0 0 .99 0 0 0 0 1 0 0 0 0 1 0 0 0 ${resolved.cloud.gain} ${resolved.cloud.bias}` : "0 0 0 0 .99 0 0 0 0 1 0 0 0 0 1 0 0 0 7.4 -3.738",
+      result: movingName("clouds", motion)
+    },
     "flat",
     "opacity",
     { in: cloudDensity }
   );
-  const offsetClouds = graph.add("feOffset", { dx: "1.6", dy: "1.1" }, "flat", "color", {
-    in: clouds
-  });
+  const clouds = translate(graph, cloudsBase, "clouds", 0, motion, 0.08);
+  const offsetClouds = graph.add(
+    "feOffset",
+    resolved?.light.shadow ?? { dx: "1.6", dy: "1.1" },
+    "flat",
+    "color",
+    {
+      in: clouds
+    }
+  );
   const shadows = graph.add(
     "feColorMatrix",
     { values: "0 0 0 0 .01 0 0 0 0 .05 0 0 0 0 .1 0 0 0 .55 0", result: "shadows" },
@@ -47239,14 +47503,18 @@ function buildWeather(graph, surface) {
 function renderPlanet(options = {}) {
   if (options.profile !== void 0 && options.profile !== "pelagos-v1")
     throw new Error("Unknown planet profile");
+  if (options.definition && options.profile) throw new Error("Choose a definition or a profile");
+  const resolved = options.definition ? resolvePlanet(options.definition) : void 0;
+  const geometry = resolved?.geometry ?? pelagosGeometry;
+  const motion = motionAt(options.time, resolved?.scale);
   const graph = new FilterGraph();
-  const { height, surface } = buildTerrain(graph);
-  const { clouds, flat } = buildWeather(graph, surface);
-  const { uv, globe } = buildProjection(graph, flat);
-  const reflective = buildReflection(graph, height, clouds, uv, globe);
-  const { softLight, lit } = buildDaylight(graph, reflective);
-  buildAtmosphere(graph, softLight, lit);
-  const normals = buildNormals();
+  const { height, surface } = buildTerrain(graph, resolved, motion);
+  const { clouds, flat } = buildWeather(graph, surface, resolved, motion);
+  const { uv, globe } = buildProjection(graph, flat, resolved);
+  const reflective = buildReflection(graph, height, clouds, uv, globe, resolved);
+  const { softLight, lit } = buildDaylight(graph, reflective, resolved);
+  buildAtmosphere(graph, softLight, lit, resolved);
+  const normals = buildNormals(geometry);
   const root = element(
     "svg",
     {
@@ -47258,7 +47526,12 @@ function renderPlanet(options = {}) {
       "aria-labelledby": "title desc"
     },
     [
-      element("title", { id: "title" }, [], options.title ?? "Pelagos, a procedural ocean planet"),
+      element(
+        "title",
+        { id: "title" },
+        [],
+        options.title ?? resolved?.name ?? "Pelagos, a procedural ocean planet"
+      ),
       element(
         "desc",
         { id: "desc" },
@@ -47272,10 +47545,10 @@ function renderPlanet(options = {}) {
           {
             id: "planet",
             filterUnits: "userSpaceOnUse",
-            x: "0",
-            y: "0",
-            width: String(pelagosGeometry.size),
-            height: String(pelagosGeometry.size),
+            x: String(-motion.padding),
+            y: String(-motion.padding),
+            width: String(geometry.size + 2 * motion.padding),
+            height: String(geometry.size + 2 * motion.padding),
             "color-interpolation-filters": "sRGB"
           },
           graph.primitives
@@ -48645,13 +48918,13 @@ var DOT_SIZE_SPEC = {
 };
 function dot(t, options) {
   const sizeSpec = DOT_SIZE_SPEC[options.size ?? "sm"];
-  const color = DOT_TONE_COLOR[options.tone](t);
+  const color2 = DOT_TONE_COLOR[options.tone](t);
   const hollow = options.hollow === true;
   let el = div140().w(sizeSpec.diameter).h(sizeSpec.diameter).rounded(sizeSpec.radius).flex_none();
   if (hollow) {
-    el = el.border(sizeSpec.borderWidth).border_color(color);
+    el = el.border(sizeSpec.borderWidth).border_color(color2);
   } else {
-    el = el.bg(color);
+    el = el.bg(color2);
   }
   if (options.id !== void 0) el = el.id(options.id);
   if (options.tooltip !== void 0 && options.tooltip.length > 0) {
@@ -49077,13 +49350,13 @@ var DebugController = class {
   triggerRegen(cx) {
     if (isChecking()) return;
     const seq = ++this.requestSeq;
-    const { seed, biome, rings } = this.state.spec;
+    const { seed: seed2, biome, rings } = this.state.spec;
     this.loading = true;
     this.error = null;
     cx.spawn(async (asyncCx) => {
       try {
         const yieldTurn = () => asyncCx.sleep(1);
-        const bundle = await this.bodyAssetStore.prepareForSpec({ seed, biome, rings }, yieldTurn);
+        const bundle = await this.bodyAssetStore.prepareForSpec({ seed: seed2, biome, rings }, yieldTurn);
         if (seq !== this.requestSeq) return;
         this.bundle = bundle;
         this.loading = false;
@@ -49206,8 +49479,8 @@ var DebugController = class {
     });
   }
   currentLiveMapKey() {
-    const { seed, biome } = this.state.spec;
-    return `${biome}_s${seed >>> 0}_${this.state.liveMapResolution}`;
+    const { seed: seed2, biome } = this.state.spec;
+    return `${biome}_s${seed2 >>> 0}_${this.state.liveMapResolution}`;
   }
   async ensureGlowOverlayForCurrent() {
     const size2 = this.state.liveSphereSize;
@@ -49230,7 +49503,7 @@ var DebugController = class {
       return;
     }
     const seq = ++this.liveMapRequestSeq;
-    const { seed, biome } = this.state.spec;
+    const { seed: seed2, biome } = this.state.spec;
     const res = this.state.liveMapResolution;
     this.liveMapBuilding = true;
     this.liveSamples.length = 0;
@@ -49238,7 +49511,7 @@ var DebugController = class {
     cx.spawn(async (asyncCx) => {
       try {
         const t0 = nowPerfMs();
-        const map = await buildSurfaceDiffuseMapAsync({ seed, biome }, res, () => asyncCx.sleep(1));
+        const map = await buildSurfaceDiffuseMapAsync({ seed: seed2, biome }, res, () => asyncCx.sleep(1));
         if (seq !== this.liveMapRequestSeq) return;
         const mapBuildMs = nowPerfMs() - t0;
         const preview = await this.bodyAssetStore.writeLiveDiffuseMapPreview(key, map);
@@ -49324,16 +49597,16 @@ var DebugController = class {
     }
   }
   async ensureLiveStressAssets() {
-    const seed = this.state.spec.seed;
-    if (this.liveStressMapsSeed !== seed) {
+    const seed2 = this.state.spec.seed;
+    if (this.liveStressMapsSeed !== seed2) {
       this.liveStressMaps.clear();
-      this.liveStressMapsSeed = seed;
+      this.liveStressMapsSeed = seed2;
     }
     for (let i = 0; i < GENERATED_BIOMES.length; i += 1) {
       const biome = GENERATED_BIOMES[i] ?? "verdant";
       if (!this.liveStressMaps.has(biome)) {
         const map = await buildSurfaceDiffuseMapAsync(
-          { seed: seed + i * STRESS_SURFACE_SEED_STEP, biome },
+          { seed: seed2 + i * STRESS_SURFACE_SEED_STEP, biome },
           "128x64",
           () => Promise.resolve()
         );

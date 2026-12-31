@@ -1,5 +1,6 @@
 import { element, type Field, type FilterGraph } from './graph.ts';
 import { project } from './projection.ts';
+import type { ResolvedPlanet } from './resolve.ts';
 
 export function buildReflection(
   graph: FilterGraph,
@@ -7,6 +8,7 @@ export function buildReflection(
   clouds: Field<'flat', 'opacity'>,
   uv: Field<'screen', 'offset'>,
   globe: Field<'screen', 'color'>,
+  resolved?: ResolvedPlanet,
 ) {
   const ocean = graph.add(
     'feColorMatrix',
@@ -19,10 +21,14 @@ export function buildReflection(
     in: ocean,
     in2: clouds,
   });
-  const water = project(graph, exposedWater, uv, 'water');
+  const water = project(graph, exposedWater, uv, 'water', resolved?.geometry);
   const halfwayCosine = graph.add(
     'feColorMatrix',
-    { values: '0 0 0 0 .95 0 0 0 0 .94 0 0 0 0 .88 .89 .538 .855 0 -.714' },
+    {
+      values: resolved
+        ? `0 0 0 0 .95 0 0 0 0 .94 0 0 0 0 .88 ${resolved.light.specular}`
+        : '0 0 0 0 .95 0 0 0 0 .94 0 0 0 0 .88 .89 .538 .855 0 -.714',
+    },
     'screen',
     'color',
     { in: graph.source },
@@ -35,9 +41,15 @@ export function buildReflection(
     { in: halfwayCosine },
     [element('feFuncA', { type: 'gamma', amplitude: '.52', exponent: '51', offset: '0' })],
   );
-  const softLobe = graph.add('feGaussianBlur', { stdDeviation: '3.25' }, 'screen', 'color', {
-    in: specularLobe,
-  });
+  const softLobe = graph.add(
+    'feGaussianBlur',
+    { stdDeviation: resolved ? String(resolved.lengths.glintBlur) : '3.25' },
+    'screen',
+    'color',
+    {
+      in: specularLobe,
+    },
+  );
   const maskedGlint = graph.add('feComposite', { operator: 'in' }, 'screen', 'color', {
     in2: water,
     in: softLobe,
