@@ -114103,22 +114103,113 @@ function validateBoardPage(payload, target, machine) {
   };
 }
 
-// src/mods/simian-space/io/provision-board.ts
-import { checking as checking11, exec as exec4, pickFolder } from "herdr";
-var STANDARD_SKILL_RELATIVE_PATHS = [
-  ".claude/skills/burn-down-github-issues",
-  ".agents/skills/burn-down-github-issues",
-  ".codex/skills/burn-down-github-issues",
-  ".gemini/skills/burn-down-github-issues"
-];
-var LOCAL_SKILL_SUFFIXES = [
-  "skills/burn-down-github-issues",
-  "simiancraft-skills/skills/burn-down-github-issues"
-];
-var CHECKOUT_SEARCH_TIMEOUT_MS = 8e3;
-var SKILL_ANCESTOR_LEVELS = 3;
-var CLEAN_GIT_SH = 'unset GIT_DIR GIT_INDEX_FILE GIT_WORK_TREE GIT_PREFIX GIT_COMMON_DIR; exec git "$@"';
+// src/mods/simian-space/io/board-setup/dry-run.ts
+import { checking as checking11, exec as exec4 } from "herdr";
+
+// src/mods/simian-space/io/board-setup/run-skill-script.ts
 var CLEAN_BUN_SH = 'PATH="$HOME/.bun/bin:$HOME/.local/bin:/opt/homebrew/bin:/usr/local/bin:$PATH"; export PATH; unset GIT_DIR GIT_INDEX_FILE GIT_WORK_TREE GIT_PREFIX GIT_COMMON_DIR; command -v bun >/dev/null 2>&1 || { echo "command not found: bun" >&2; exit 127; }; exec bun "$@"';
+function runBun(bunArgs, options, run2) {
+  return run2("sh", ["-c", CLEAN_BUN_SH, "bun", ...bunArgs], options);
+}
+
+// src/mods/simian-space/io/board-setup/dry-run.ts
+async function runBoardDryRun(params) {
+  const run2 = params.run ?? exec4;
+  if (checking11()) {
+    return { ok: false, stopKind: "unknown", detail: "Unavailable during check mode." };
+  }
+  const configState = await checkoutHasConfigFile(params.folder, params.machine, run2);
+  if (configState === "no-unix-shell") {
+    return { ok: false, stopKind: "no-unix-shell" };
+  }
+  if (configState === "unavailable") {
+    return { ok: false, stopKind: "machine-unavailable" };
+  }
+  if (configState === "missing") {
+    return {
+      ok: false,
+      stopKind: params.hasConfigOnDefaultBranch ? "checkout-behind" : "no-config"
+    };
+  }
+  const scriptPath = `${params.skillDir.replace(/\/+$/, "")}/board.ts`;
+  try {
+    const res = await runBun(
+      ["run", scriptPath, "--dry-run"],
+      {
+        cwd: params.folder,
+        on: params.machine,
+        timeout: PROVISION_BOARD_TIMEOUT_MS
+      },
+      run2
+    );
+    if (res.code !== 0) {
+      const stopKind = classifyProvisionFailure({
+        stderr: res.stderr,
+        stdout: res.stdout,
+        errorMessage: "",
+        timedOut: false,
+        hasConfigOnDefaultBranch: params.hasConfigOnDefaultBranch
+      });
+      return { ok: false, stopKind, detail: extractFailureDetail(res.stderr, res.stdout) };
+    }
+    const parsed = parseBoardScriptOutput(res.stdout, params.repository);
+    if (!parsed.ok) {
+      return { ok: false, stopKind: "skill-format-mismatch", detail: parsed.reason };
+    }
+    if (!(parsed.data.exists || parsed.data.canWriteProject)) {
+      return { ok: false, stopKind: "missing-scope" };
+    }
+    return { ok: true, dryRun: parsed.data };
+  } catch (error) {
+    const msg = error instanceof Error ? error.message : String(error);
+    const stopKind = classifyProvisionFailure({
+      stderr: "",
+      stdout: "",
+      errorMessage: msg,
+      timedOut: false,
+      hasConfigOnDefaultBranch: params.hasConfigOnDefaultBranch
+    });
+    return { ok: false, stopKind, detail: msg };
+  }
+}
+async function checkoutHasConfigFile(folder, machine, run2 = exec4) {
+  if (checking11()) return "missing";
+  try {
+    const res = await run2(
+      "sh",
+      ["-c", 'test -f "$1"', "check", `${folder}/${BURNDOWN_CONFIG_FILE}`],
+      {
+        on: machine,
+        timeout: 8e3
+      }
+    );
+    if (res.code === 0) return "present";
+    const stopKind = classifyProvisionFailure({
+      stderr: res.stderr,
+      stdout: res.stdout,
+      errorMessage: "",
+      timedOut: false,
+      hasConfigOnDefaultBranch: false
+    });
+    return stopKind === "no-unix-shell" ? "no-unix-shell" : "missing";
+  } catch (error) {
+    const msg = error instanceof Error ? error.message : String(error);
+    const stopKind = classifyProvisionFailure({
+      stderr: "",
+      stdout: "",
+      errorMessage: msg,
+      timedOut: false,
+      hasConfigOnDefaultBranch: false
+    });
+    if (stopKind === "no-unix-shell") return "no-unix-shell";
+    return stopKind === "machine-unavailable" ? "unavailable" : "missing";
+  }
+}
+
+// src/mods/simian-space/io/board-setup/find-checkout.ts
+import { checking as checking12, exec as exec5 } from "herdr";
+var CHECKOUT_SEARCH_TIMEOUT_MS = 8e3;
+var CLEAN_GIT_SH = 'unset GIT_DIR GIT_INDEX_FILE GIT_WORK_TREE GIT_PREFIX GIT_COMMON_DIR; exec git "$@"';
 var SCAN_MAIN_CHECKOUTS_SH = [
   "unset GIT_DIR GIT_INDEX_FILE GIT_WORK_TREE GIT_PREFIX GIT_COMMON_DIR",
   'for raw in "$@"; do',
@@ -114161,7 +114252,7 @@ var SCAN_WORKTREE_CHECKOUTS_SH = [
   "  done",
   "done"
 ].join("\n");
-async function findMatchingCheckouts(repository, machine, spaceFolders, run2 = exec4) {
+async function findMatchingCheckouts(repository, machine, spaceFolders, run2 = exec5) {
   const empty = {
     chosen: null,
     choices: [],
@@ -114169,7 +114260,7 @@ async function findMatchingCheckouts(repository, machine, spaceFolders, run2 = e
     noUnixShell: false,
     timedOut: false
   };
-  if (checking11()) return empty;
+  if (checking12()) return empty;
   const target = parseRepositoryAddress(repository);
   if (!target) return empty;
   const uniqueRoots = [...new Set(spaceFolders.map((f) => f.trim()).filter(Boolean))];
@@ -114219,8 +114310,166 @@ async function findMatchingCheckouts(repository, machine, spaceFolders, run2 = e
     timedOut: false
   };
 }
-async function findSkillDir(machine, rememberedPath, run2 = exec4, options) {
-  if (checking11()) return { path: null, choices: [], machineUnavailable: false, noUnixShell: false };
+async function verifyRemoteCheckoutPath(folder, repository, machine, run2 = exec5) {
+  const clean = folder.trim().replace(/\/+$/, "") || folder.trim();
+  if (!clean) {
+    return { ok: false, stopKind: "invalid-remote-path", detail: "Enter a checkout folder path." };
+  }
+  const target = parseRepositoryAddress(repository);
+  if (!target) {
+    return { ok: false, stopKind: "invalid-remote-path", detail: "Invalid repository address." };
+  }
+  if (checking12()) {
+    return { ok: false, stopKind: "unknown", detail: "Unavailable during check mode." };
+  }
+  try {
+    const dirCheck = await run2("sh", ["-c", 'test -d "$1"', "check-dir", clean], {
+      on: machine,
+      timeout: 8e3
+    });
+    if (dirCheck.code !== 0) {
+      const stopKind = classifyProvisionFailure({
+        stderr: dirCheck.stderr,
+        stdout: dirCheck.stdout,
+        errorMessage: "",
+        timedOut: false,
+        hasConfigOnDefaultBranch: false
+      });
+      if (stopKind === "no-unix-shell") {
+        return { ok: false, stopKind: "no-unix-shell", detail: dirCheck.stderr };
+      }
+      return {
+        ok: false,
+        stopKind: "invalid-remote-path",
+        detail: `Folder ${clean} was not found on that machine.`
+      };
+    }
+    const originRes = await runCleanGit(
+      ["-C", clean, "remote", "get-url", "origin"],
+      {
+        on: machine,
+        timeout: 8e3
+      },
+      run2
+    );
+    if (originRes.code !== 0) {
+      const stopKind = classifyProvisionFailure({
+        stderr: originRes.stderr,
+        stdout: originRes.stdout,
+        errorMessage: "",
+        timedOut: false,
+        hasConfigOnDefaultBranch: false
+      });
+      if (stopKind === "no-unix-shell") {
+        return { ok: false, stopKind: "no-unix-shell", detail: originRes.stderr };
+      }
+      return {
+        ok: false,
+        stopKind: "invalid-remote-path",
+        detail: `${clean} is not a Git checkout with an origin remote.`
+      };
+    }
+    const remote = parseRepositoryAddress(originRes.stdout.trim());
+    if (!remote || remote.repository.toLowerCase() !== target.repository.toLowerCase()) {
+      return {
+        ok: false,
+        stopKind: "invalid-remote-path",
+        detail: `${clean} points to ${remote?.repository ?? "another remote"}, not ${target.repository}.`
+      };
+    }
+    return { ok: true, folder: clean };
+  } catch (error) {
+    const msg = error instanceof Error ? error.message : String(error);
+    const stopKind = classifyProvisionFailure({
+      stderr: "",
+      stdout: "",
+      errorMessage: msg,
+      timedOut: false,
+      hasConfigOnDefaultBranch: false
+    });
+    return {
+      ok: false,
+      stopKind: stopKind === "no-unix-shell" || stopKind === "machine-unavailable" ? stopKind : "invalid-remote-path",
+      detail: msg
+    };
+  }
+}
+async function runCheckoutScanScript(params) {
+  if (params.timeoutMs <= 0) {
+    return { matches: [], machineUnavailable: false, noUnixShell: false, timedOut: true };
+  }
+  try {
+    const res = await params.run("sh", ["-c", params.script, params.tag, ...params.roots], {
+      on: params.machine,
+      timeout: params.timeoutMs
+    });
+    if (res.code !== 0) {
+      const stopKind = classifyProvisionFailure({
+        stderr: res.stderr,
+        stdout: res.stdout,
+        errorMessage: "",
+        timedOut: res.code === 124,
+        hasConfigOnDefaultBranch: false
+      });
+      return {
+        matches: [],
+        machineUnavailable: stopKind === "machine-unavailable",
+        noUnixShell: stopKind === "no-unix-shell",
+        timedOut: stopKind === "timeout"
+      };
+    }
+    const matches = [];
+    const seenFolders = /* @__PURE__ */ new Set();
+    for (const line of res.stdout.split(/\r?\n/)) {
+      const tab = line.indexOf("	");
+      if (tab <= 0) continue;
+      const rawFolder = line.slice(0, tab).trim();
+      const rawOrigin = line.slice(tab + 1).trim();
+      if (!(rawFolder && rawOrigin && /^(?:\/|[A-Za-z]:[\\/])/.test(rawFolder))) continue;
+      const remote = parseRepositoryAddress(rawOrigin);
+      if (!remote || remote.repository.toLowerCase() !== params.targetLower) continue;
+      const normalized = rawFolder.replace(/\/+$/, "") || "/";
+      if (seenFolders.has(normalized)) continue;
+      seenFolders.add(normalized);
+      matches.push({ folder: normalized, isMainWorktree: params.isMainWorktree });
+    }
+    return { matches, machineUnavailable: false, noUnixShell: false, timedOut: false };
+  } catch (error) {
+    const msg = error instanceof Error ? error.message : String(error);
+    const stopKind = classifyProvisionFailure({
+      stderr: "",
+      stdout: "",
+      errorMessage: msg,
+      timedOut: false,
+      hasConfigOnDefaultBranch: false
+    });
+    return {
+      matches: [],
+      machineUnavailable: stopKind === "machine-unavailable",
+      noUnixShell: stopKind === "no-unix-shell",
+      timedOut: stopKind === "timeout"
+    };
+  }
+}
+function runCleanGit(gitArgs, options, run2) {
+  return run2("sh", ["-c", CLEAN_GIT_SH, "git", ...gitArgs], options);
+}
+
+// src/mods/simian-space/io/board-setup/find-skill.ts
+import { checking as checking13, exec as exec6 } from "herdr";
+var STANDARD_SKILL_RELATIVE_PATHS = [
+  ".claude/skills/burn-down-github-issues",
+  ".agents/skills/burn-down-github-issues",
+  ".codex/skills/burn-down-github-issues",
+  ".gemini/skills/burn-down-github-issues"
+];
+var LOCAL_SKILL_SUFFIXES = [
+  "skills/burn-down-github-issues",
+  "simiancraft-skills/skills/burn-down-github-issues"
+];
+var SKILL_ANCESTOR_LEVELS = 3;
+async function findSkillDir(machine, rememberedPath, run2 = exec6, options) {
+  if (checking13()) return { path: null, choices: [], machineUnavailable: false, noUnixShell: false };
   const probeAllScript = [
     'for d in "$@"; do',
     '  case "$d" in',
@@ -114335,96 +114584,12 @@ async function findSkillDir(machine, rememberedPath, run2 = exec4, options) {
     };
   }
 }
-async function verifyRemoteCheckoutPath(folder, repository, machine, run2 = exec4) {
-  const clean = folder.trim().replace(/\/+$/, "") || folder.trim();
-  if (!clean) {
-    return { ok: false, stopKind: "invalid-remote-path", detail: "Enter a checkout folder path." };
-  }
-  const target = parseRepositoryAddress(repository);
-  if (!target) {
-    return { ok: false, stopKind: "invalid-remote-path", detail: "Invalid repository address." };
-  }
-  if (checking11()) {
-    return { ok: false, stopKind: "unknown", detail: "Unavailable during check mode." };
-  }
-  try {
-    const dirCheck = await run2("sh", ["-c", 'test -d "$1"', "check-dir", clean], {
-      on: machine,
-      timeout: 8e3
-    });
-    if (dirCheck.code !== 0) {
-      const stopKind = classifyProvisionFailure({
-        stderr: dirCheck.stderr,
-        stdout: dirCheck.stdout,
-        errorMessage: "",
-        timedOut: false,
-        hasConfigOnDefaultBranch: false
-      });
-      if (stopKind === "no-unix-shell") {
-        return { ok: false, stopKind: "no-unix-shell", detail: dirCheck.stderr };
-      }
-      return {
-        ok: false,
-        stopKind: "invalid-remote-path",
-        detail: `Folder ${clean} was not found on that machine.`
-      };
-    }
-    const originRes = await runCleanGit(
-      ["-C", clean, "remote", "get-url", "origin"],
-      {
-        on: machine,
-        timeout: 8e3
-      },
-      run2
-    );
-    if (originRes.code !== 0) {
-      const stopKind = classifyProvisionFailure({
-        stderr: originRes.stderr,
-        stdout: originRes.stdout,
-        errorMessage: "",
-        timedOut: false,
-        hasConfigOnDefaultBranch: false
-      });
-      if (stopKind === "no-unix-shell") {
-        return { ok: false, stopKind: "no-unix-shell", detail: originRes.stderr };
-      }
-      return {
-        ok: false,
-        stopKind: "invalid-remote-path",
-        detail: `${clean} is not a Git checkout with an origin remote.`
-      };
-    }
-    const remote = parseRepositoryAddress(originRes.stdout.trim());
-    if (!remote || remote.repository.toLowerCase() !== target.repository.toLowerCase()) {
-      return {
-        ok: false,
-        stopKind: "invalid-remote-path",
-        detail: `${clean} points to ${remote?.repository ?? "another remote"}, not ${target.repository}.`
-      };
-    }
-    return { ok: true, folder: clean };
-  } catch (error) {
-    const msg = error instanceof Error ? error.message : String(error);
-    const stopKind = classifyProvisionFailure({
-      stderr: "",
-      stdout: "",
-      errorMessage: msg,
-      timedOut: false,
-      hasConfigOnDefaultBranch: false
-    });
-    return {
-      ok: false,
-      stopKind: stopKind === "no-unix-shell" || stopKind === "machine-unavailable" ? stopKind : "invalid-remote-path",
-      detail: msg
-    };
-  }
-}
-async function verifySkillDirPath(folder, machine, run2 = exec4) {
+async function verifySkillDirPath(folder, machine, run2 = exec6) {
   const clean = folder.trim().replace(/\/+$/, "") || folder.trim();
   if (!clean) {
     return { ok: false, stopKind: "invalid-remote-path", detail: "Enter a skill folder path." };
   }
-  if (checking11()) {
+  if (checking13()) {
     return { ok: false, stopKind: "unknown", detail: "Unavailable during check mode." };
   }
   try {
@@ -114467,69 +114632,69 @@ async function verifySkillDirPath(folder, machine, run2 = exec4) {
     };
   }
 }
-async function runBoardDryRun(params) {
-  const run2 = params.run ?? exec4;
-  if (checking11()) {
-    return { ok: false, stopKind: "unknown", detail: "Unavailable during check mode." };
+function uniqueNonEmptyLines(stdout) {
+  const seen = /* @__PURE__ */ new Set();
+  const out = [];
+  for (const raw of stdout.split(/\r?\n/)) {
+    const trimmed = raw.trim().replace(/\/+$/, "") || raw.trim();
+    if (trimmed.length === 0 || seen.has(trimmed)) continue;
+    seen.add(trimmed);
+    out.push(trimmed);
   }
-  const configState = await checkoutHasConfigFile(params.folder, params.machine, run2);
-  if (configState === "no-unix-shell") {
-    return { ok: false, stopKind: "no-unix-shell" };
-  }
-  if (configState === "unavailable") {
-    return { ok: false, stopKind: "machine-unavailable" };
-  }
-  if (configState === "missing") {
-    return {
-      ok: false,
-      stopKind: params.hasConfigOnDefaultBranch ? "checkout-behind" : "no-config"
-    };
-  }
-  const scriptPath = `${params.skillDir.replace(/\/+$/, "")}/board.ts`;
-  try {
-    const res = await runBun(
-      ["run", scriptPath, "--dry-run"],
-      {
-        cwd: params.folder,
-        on: params.machine,
-        timeout: PROVISION_BOARD_TIMEOUT_MS
-      },
-      run2
-    );
-    if (res.code !== 0) {
-      const stopKind = classifyProvisionFailure({
-        stderr: res.stderr,
-        stdout: res.stdout,
-        errorMessage: "",
-        timedOut: false,
-        hasConfigOnDefaultBranch: params.hasConfigOnDefaultBranch
-      });
-      return { ok: false, stopKind, detail: extractFailureDetail(res.stderr, res.stdout) };
-    }
-    const parsed = parseBoardScriptOutput(res.stdout, params.repository);
-    if (!parsed.ok) {
-      return { ok: false, stopKind: "skill-format-mismatch", detail: parsed.reason };
-    }
-    if (!(parsed.data.exists || parsed.data.canWriteProject)) {
-      return { ok: false, stopKind: "missing-scope" };
-    }
-    return { ok: true, dryRun: parsed.data };
-  } catch (error) {
-    const msg = error instanceof Error ? error.message : String(error);
-    const stopKind = classifyProvisionFailure({
-      stderr: "",
-      stdout: "",
-      errorMessage: msg,
-      timedOut: false,
-      hasConfigOnDefaultBranch: params.hasConfigOnDefaultBranch
-    });
-    return { ok: false, stopKind, detail: msg };
-  }
+  return out;
 }
+function ancestorFolders(rawPath, maxLevelsUp) {
+  const trimmed = rawPath.trim().replace(/\/+$/, "");
+  if (!trimmed) return [];
+  const out = [trimmed];
+  let current = trimmed;
+  for (let i = 0; i < maxLevelsUp; i += 1) {
+    const idx = current.lastIndexOf("/");
+    if (idx < 0) break;
+    const parent = idx === 0 ? "/" : current.slice(0, idx);
+    if (parent === current) break;
+    out.push(parent);
+    current = parent;
+    if (current === "/") break;
+  }
+  return out;
+}
+
+// src/mods/simian-space/io/board-setup/pick-folder.ts
+import { checking as checking14, pickFolder } from "herdr";
+function pickLocalFolder(prompt) {
+  if (checking14()) return Promise.resolve(null);
+  return pickFolder({ prompt });
+}
+
+// src/mods/simian-space/runtime/board-setup/add-board.ts
+async function addBoard(params) {
+  const { repository, machine, found, operator, registerBoard } = params;
+  const saved = await registerBoard({
+    name: chooseProvisionedFactoryName({
+      repository,
+      boardTitle: found.name,
+      operator,
+      existingNames: []
+    }),
+    repository,
+    boardTitle: found.name,
+    operator,
+    url: found.url,
+    machine
+  });
+  if (saved) return null;
+  return describeProvisionStop("unknown", {
+    detail: "Could not save the factory to the register. Your repository entry was kept so you can try again."
+  });
+}
+
+// src/mods/simian-space/io/board-setup/read-board.ts
+import { checking as checking15, exec as exec7 } from "herdr";
 var BOARD_READ_TIMEOUT_MS = 2e4;
 var BOARD_SEARCH_MAX_PAGES = 20;
-async function readBoard(boardUrl, machine, current, run2 = exec4) {
-  if (checking11()) throw new Error("Unavailable during check mode.");
+async function readBoard(boardUrl, machine, current, run2 = exec7) {
+  if (checking15()) throw new Error("Unavailable during check mode.");
   const target = parseBoardUrl(boardUrl);
   if (!target) throw new Error("Invalid board address.");
   const ownerField = target.ownerType === "org" ? "organization" : "user";
@@ -114586,8 +114751,8 @@ async function readBoard(boardUrl, machine, current, run2 = exec4) {
     linkedRepositories: linked
   };
 }
-async function findOwnerBoardsByTitle(owner, title2, machine, current, run2 = exec4) {
-  if (checking11()) throw new Error("Unavailable during check mode.");
+async function findOwnerBoardsByTitle(owner, title2, machine, current, run2 = exec7) {
+  if (checking15()) throw new Error("Unavailable during check mode.");
   const wanted = title2.trim();
   const ownerLower = owner.trim().toLowerCase();
   if (!(wanted && ownerLower)) throw new Error("Cannot read the board list.");
@@ -114636,9 +114801,94 @@ async function findOwnerBoardsByTitle(owner, title2, machine, current, run2 = ex
   }
   throw new Error("Incomplete board list.");
 }
+function cleanBoardTitle(title2, number) {
+  return title2.replace(/[\p{Cc}]/gu, " ").trim().slice(0, 128) || `Project ${number}`;
+}
+function parseJson(text2) {
+  try {
+    return JSON.parse(text2);
+  } catch {
+    return null;
+  }
+}
+
+// src/mods/simian-space/runtime/board-setup/read-board.ts
+async function readOpenBoard(url, machine, current, run2) {
+  try {
+    const board = await readBoard(url, machine, current, run2);
+    return board.closed ? null : board;
+  } catch {
+    return null;
+  }
+}
+async function findExactExpectedBoard(machine, expectedTitle, expectedOwner, current, run2) {
+  if (expectedTitle && expectedOwner) {
+    const matches = await findOwnerBoardsByTitle(
+      expectedOwner,
+      expectedTitle,
+      machine,
+      current,
+      run2
+    );
+    return matches[0] ?? null;
+  }
+  const { boards, warnings } = await discoverBoards(machine, current, run2);
+  if (!current() || warnings.length > 0) throw new Error("Incomplete board list.");
+  if (!expectedTitle) return null;
+  const titleLower = expectedTitle.trim().toLowerCase();
+  return boards.find((b) => b.name.toLowerCase() === titleLower) ?? null;
+}
+
+// src/mods/simian-space/runtime/board-setup/check-boards.ts
+async function checkForCreatedBoard(params) {
+  const { entry, now } = params;
+  const found = await findExactExpectedBoard(
+    entry.machine,
+    entry.expectedBoardTitle ?? entry.boardTitle ?? null,
+    entry.expectedBoardOwner ?? null,
+    params.current,
+    params.run
+  );
+  if (found) {
+    return {
+      status: "found",
+      change: {
+        kind: "release-lock",
+        id: entry.id,
+        phase: "lanes-missing",
+        boardUrl: found.url,
+        boardTitle: found.name
+      },
+      stop: describeProvisionStop("lanes-missing")
+    };
+  }
+  const nowMs = now();
+  if (isProvisionLockActive(entry, nowMs)) {
+    const waitMs = Math.max(1e3, PROVISION_LOCK_TTL_MS - (nowMs - (entry.lockedAtMs ?? nowMs)));
+    return {
+      status: "waiting",
+      change: null,
+      stop: describeProvisionStop("lock-active", { waitText: formatLockWait(waitMs) })
+    };
+  }
+  return {
+    status: "absent",
+    change: {
+      kind: "release-lock",
+      id: entry.id,
+      phase: "added",
+      expectedBoardTitle: null,
+      expectedBoardOwner: null
+    },
+    stop: null
+  };
+}
+
+// src/mods/simian-space/io/board-setup/create-board.ts
+import { checking as checking16, exec as exec8 } from "herdr";
 async function runBoardCreate(params) {
-  const run2 = params.run ?? exec4;
-  if (checking11()) {
+  const run2 = params.run ?? exec8;
+  if (checking16()) {
     return { ok: false, stopKind: "unknown", detail: "Unavailable during check mode." };
   }
   const scriptPath = `${params.skillDir.replace(/\/+$/, "")}/board.ts`;
@@ -114679,9 +114929,109 @@ async function runBoardCreate(params) {
     return { ok: false, stopKind, detail: msg };
   }
 }
+
+// src/mods/simian-space/runtime/board-setup/create-board.ts
+async function createBoard(params) {
+  const { repository, machineLabel } = params;
+  const created = await runBoardCreate({
+    machine: params.machine,
+    folder: params.folder,
+    skillDir: params.skillDir,
+    repository,
+    hasConfigOnDefaultBranch: params.hasConfigOnDefaultBranch,
+    run: params.run
+  });
+  if (created.ok) return created;
+  const stop = created.stopKind === "timeout" ? describeProvisionStop("timeout", { repository, machineLabel, detail: created.detail }) : describeProvisionStop("create-uncertain", {
+    repository,
+    machineLabel,
+    detail: created.detail
+  });
+  return { ok: false, stop };
+}
+function describeUnfinishedCreate(entry, nowMs) {
+  if (isProvisionLockActive(entry, nowMs)) {
+    const waitMs = PROVISION_LOCK_TTL_MS - (nowMs - (entry.lockedAtMs ?? nowMs));
+    return describeProvisionStop("lock-active", { waitText: formatLockWait(waitMs) });
+  }
+  if (isProvisionLockBroken(entry, nowMs)) return describeProvisionStop("timeout");
+  return describeProvisionStop("create-uncertain");
+}
+
+// src/mods/simian-space/runtime/board-setup/find-checkout.ts
+async function locateCheckout(params) {
+  const { repository, machineLabel } = params;
+  const match = await findMatchingCheckouts(
+    repository,
+    params.machine,
+    params.spaceFolders,
+    params.run
+  );
+  if (match.noUnixShell) {
+    return { ok: false, stop: describeProvisionStop("no-unix-shell"), choices: null };
+  }
+  if (match.machineUnavailable) {
+    return {
+      ok: false,
+      stop: describeProvisionStop("machine-unavailable", { machineLabel }),
+      choices: null
+    };
+  }
+  if (match.timedOut) {
+    return { ok: false, stop: describeProvisionStop("checkout-search-timeout"), choices: null };
+  }
+  if (match.choices.length > 1) {
+    return {
+      ok: false,
+      stop: describeProvisionStop("multiple-checkouts", { repository, machineLabel }),
+      choices: match.choices
+    };
+  }
+  if (!match.chosen) {
+    return {
+      ok: false,
+      stop: describeProvisionStop("no-checkout", { repository, machineLabel }),
+      choices: null
+    };
+  }
+  return { ok: true, folder: match.chosen };
+}
+
+// src/mods/simian-space/runtime/board-setup/find-skill.ts
+async function locateSkill(params) {
+  const { machineLabel } = params;
+  const skillProbe = await findSkillDir(params.machine, params.rememberedPath, params.run, {
+    spaceFolders: params.spaceFolders,
+    checkoutFolder: params.checkoutFolder
+  });
+  if (skillProbe.noUnixShell) {
+    return { ok: false, stop: describeProvisionStop("no-unix-shell"), choices: null };
+  }
+  if (skillProbe.machineUnavailable) {
+    return {
+      ok: false,
+      stop: describeProvisionStop("machine-unavailable", { machineLabel }),
+      choices: null
+    };
+  }
+  if (skillProbe.choices.length > 1) {
+    return {
+      ok: false,
+      stop: describeProvisionStop("multiple-skills", { machineLabel }),
+      choices: skillProbe.choices
+    };
+  }
+  if (!skillProbe.path) {
+    return { ok: false, stop: describeProvisionStop("no-skill", { machineLabel }), choices: null };
+  }
+  return { ok: true, path: skillProbe.path };
+}
+
+// src/mods/simian-space/io/board-setup/set-up-lanes.ts
+import { checking as checking17, exec as exec9 } from "herdr";
 async function runLanesSetup(params) {
-  const run2 = params.run ?? exec4;
-  if (checking11()) {
+  const run2 = params.run ?? exec9;
+  if (checking17()) {
     return { ok: false, stopKind: "unknown", detail: "Unavailable during check mode." };
   }
   const scriptPath = `${params.skillDir.replace(/\/+$/, "")}/lanes.ts`;
@@ -114726,142 +115076,125 @@ async function runLanesSetup(params) {
     };
   }
 }
-function pickLocalFolder(prompt) {
-  if (checking11()) return Promise.resolve(null);
-  return pickFolder({ prompt });
-}
-async function runCheckoutScanScript(params) {
-  if (params.timeoutMs <= 0) {
-    return { matches: [], machineUnavailable: false, noUnixShell: false, timedOut: true };
+
+// src/mods/simian-space/runtime/board-setup/set-up-lanes.ts
+async function setUpLanes(params, tools) {
+  const empty = await findEmptyBoard(params, tools);
+  if (!empty.ok) return empty;
+  const { known } = empty;
+  const unlisted = await waitUntilListed(params, tools, known.boardUrl);
+  if (unlisted) return { ok: false, stop: unlisted, known };
+  const mismatch = await pointAtBoard(params, tools, known.boardUrl);
+  if (mismatch) return { ok: false, stop: mismatch, known };
+  const lanes = await runLanesSetup({
+    machine: params.machine,
+    folder: params.folder,
+    skillDir: params.skillDir,
+    run: tools.run
+  });
+  if (!lanes.ok) {
+    const stop = describeProvisionStop(lanes.stopKind, {
+      repository: params.repository,
+      machineLabel: params.machineLabel,
+      detail: lanes.detail
+    });
+    return { ok: false, stop, known };
   }
-  try {
-    const res = await params.run("sh", ["-c", params.script, params.tag, ...params.roots], {
-      on: params.machine,
-      timeout: params.timeoutMs
+  return { ok: true, known };
+}
+async function findEmptyBoard(params, tools) {
+  let knownUrl = params.boardUrl;
+  let knownTitle = params.boardTitle;
+  if (!knownUrl) {
+    const located = await tools.whileChecking(async () => {
+      try {
+        return await findExactExpectedBoard(
+          params.machine,
+          params.expectedBoardTitle ?? params.boardTitle,
+          params.expectedBoardOwner,
+          params.current,
+          tools.run
+        );
+      } catch {
+        return null;
+      }
     });
-    if (res.code !== 0) {
-      const stopKind = classifyProvisionFailure({
-        stderr: res.stderr,
-        stdout: res.stdout,
-        errorMessage: "",
-        timedOut: res.code === 124,
-        hasConfigOnDefaultBranch: false
-      });
-      return {
-        matches: [],
-        machineUnavailable: stopKind === "machine-unavailable",
-        noUnixShell: stopKind === "no-unix-shell",
-        timedOut: stopKind === "timeout"
-      };
+    if (located) {
+      knownUrl = located.url;
+      knownTitle = located.name;
     }
-    const matches = [];
-    const seenFolders = /* @__PURE__ */ new Set();
-    for (const line of res.stdout.split(/\r?\n/)) {
-      const tab = line.indexOf("	");
-      if (tab <= 0) continue;
-      const rawFolder = line.slice(0, tab).trim();
-      const rawOrigin = line.slice(tab + 1).trim();
-      if (!(rawFolder && rawOrigin && /^(?:\/|[A-Za-z]:[\\/])/.test(rawFolder))) continue;
-      const remote = parseRepositoryAddress(rawOrigin);
-      if (!remote || remote.repository.toLowerCase() !== params.targetLower) continue;
-      const normalized = rawFolder.replace(/\/+$/, "") || "/";
-      if (seenFolders.has(normalized)) continue;
-      seenFolders.add(normalized);
-      matches.push({ folder: normalized, isMainWorktree: params.isMainWorktree });
-    }
-    return { matches, machineUnavailable: false, noUnixShell: false, timedOut: false };
-  } catch (error) {
-    const msg = error instanceof Error ? error.message : String(error);
-    const stopKind = classifyProvisionFailure({
-      stderr: "",
-      stdout: "",
-      errorMessage: msg,
-      timedOut: false,
-      hasConfigOnDefaultBranch: false
-    });
+  }
+  if (!knownUrl) {
+    return { ok: false, stop: describeProvisionStop("lanes-missing"), known: null };
+  }
+  const url = knownUrl;
+  const counted = await tools.whileChecking(
+    () => readOpenBoard(url, params.machine, params.current, tools.run)
+  );
+  if (!counted) {
     return {
-      matches: [],
-      machineUnavailable: stopKind === "machine-unavailable",
-      noUnixShell: stopKind === "no-unix-shell",
-      timedOut: stopKind === "timeout"
+      ok: false,
+      stop: describeProvisionStop("lanes-missing"),
+      known: { boardUrl: knownUrl, boardTitle: knownTitle }
     };
   }
-}
-function runCleanGit(gitArgs, options, run2) {
-  return run2("sh", ["-c", CLEAN_GIT_SH, "git", ...gitArgs], options);
-}
-function runBun(bunArgs, options, run2) {
-  return run2("sh", ["-c", CLEAN_BUN_SH, "bun", ...bunArgs], options);
-}
-function uniqueNonEmptyLines(stdout) {
-  const seen = /* @__PURE__ */ new Set();
-  const out = [];
-  for (const raw of stdout.split(/\r?\n/)) {
-    const trimmed = raw.trim().replace(/\/+$/, "") || raw.trim();
-    if (trimmed.length === 0 || seen.has(trimmed)) continue;
-    seen.add(trimmed);
-    out.push(trimmed);
+  const known = { boardUrl: counted.url, boardTitle: counted.name };
+  if (counted.itemCount > 0) {
+    const stop = describeProvisionStop("board-has-cards", { cardCount: counted.itemCount });
+    return { ok: false, stop, known };
   }
-  return out;
+  return { ok: true, known };
 }
-function ancestorFolders(rawPath, maxLevelsUp) {
-  const trimmed = rawPath.trim().replace(/\/+$/, "");
-  if (!trimmed) return [];
-  const out = [trimmed];
-  let current = trimmed;
-  for (let i = 0; i < maxLevelsUp; i += 1) {
-    const idx = current.lastIndexOf("/");
-    if (idx < 0) break;
-    const parent = idx === 0 ? "/" : current.slice(0, idx);
-    if (parent === current) break;
-    out.push(parent);
-    current = parent;
-    if (current === "/") break;
-  }
-  return out;
-}
-async function checkoutHasConfigFile(folder, machine, run2 = exec4) {
-  if (checking11()) return "missing";
-  try {
-    const res = await run2(
-      "sh",
-      ["-c", 'test -f "$1"', "check", `${folder}/${BURNDOWN_CONFIG_FILE}`],
-      {
-        on: machine,
-        timeout: 8e3
+async function waitUntilListed(params, tools, urlForCount) {
+  const { sleep, retryDelaysMs } = tools;
+  for (let attempt = 0; attempt <= retryDelaysMs.length; attempt += 1) {
+    if (!params.current()) break;
+    const dryCheck = await runBoardDryRun({
+      machine: params.machine,
+      folder: params.folder,
+      skillDir: params.skillDir,
+      repository: params.repository,
+      hasConfigOnDefaultBranch: params.hasConfigOnDefaultBranch,
+      run: tools.run
+    });
+    if (!dryCheck.ok) {
+      return describeProvisionStop(dryCheck.stopKind, {
+        repository: params.repository,
+        machineLabel: params.machineLabel,
+        detail: dryCheck.detail
+      });
+    }
+    if (dryCheck.dryRun.exists !== null) {
+      if (dryCheck.dryRun.exists.url.toLowerCase() !== urlForCount.toLowerCase()) {
+        return describeProvisionStop("pointer-mismatch", {
+          detail: `board.ts --dry-run saw ${dryCheck.dryRun.exists.url} instead of the empty board ${urlForCount}, so lanes were not rewritten.`
+        });
       }
-    );
-    if (res.code === 0) return "present";
-    const stopKind = classifyProvisionFailure({
-      stderr: res.stderr,
-      stdout: res.stdout,
-      errorMessage: "",
-      timedOut: false,
-      hasConfigOnDefaultBranch: false
-    });
-    return stopKind === "no-unix-shell" ? "no-unix-shell" : "missing";
-  } catch (error) {
-    const msg = error instanceof Error ? error.message : String(error);
-    const stopKind = classifyProvisionFailure({
-      stderr: "",
-      stdout: "",
-      errorMessage: msg,
-      timedOut: false,
-      hasConfigOnDefaultBranch: false
-    });
-    if (stopKind === "no-unix-shell") return "no-unix-shell";
-    return stopKind === "machine-unavailable" ? "unavailable" : "missing";
+      return null;
+    }
+    const waitMs = retryDelaysMs[attempt];
+    if (waitMs !== void 0) {
+      await sleep(waitMs);
+    }
   }
+  return describeProvisionStop("board-not-listed-yet");
 }
-function cleanBoardTitle(title2, number) {
-  return title2.replace(/[\p{Cc}]/gu, " ").trim().slice(0, 128) || `Project ${number}`;
-}
-function parseJson(text2) {
-  try {
-    return JSON.parse(text2);
-  } catch {
-    return null;
+async function pointAtBoard(params, tools, urlForCount) {
+  const pointerSync = await runBoardCreate({
+    machine: params.machine,
+    folder: params.folder,
+    skillDir: params.skillDir,
+    repository: params.repository,
+    hasConfigOnDefaultBranch: params.hasConfigOnDefaultBranch,
+    run: tools.run
+  });
+  const pointerUrl = pointerSync.ok ? pointerSync.output.exists?.url ?? pointerSync.output.created?.url ?? null : null;
+  if (!(pointerSync.ok && pointerUrl) || pointerUrl.toLowerCase() !== urlForCount.toLowerCase()) {
+    return describeProvisionStop("pointer-mismatch", {
+      detail: pointerSync.ok ? `board.ts pointed to ${pointerUrl ?? "an unknown board"} instead of the empty board ${urlForCount}, so lanes were not rewritten.` : pointerSync.detail ?? "Could not verify runs/board.json with board.ts before writing lanes."
+    });
   }
+  return null;
 }
 
 // src/mods/simian-space/runtime/repo-provisioning.ts
@@ -115071,17 +115404,7 @@ var RepoProvisioning = class {
     this.stopByRepo.delete(entry.id);
     this.lastWarning = null;
     if (entry.phase === "creating") {
-      if (isProvisionLockActive(entry, nowMs)) {
-        const waitMs = PROVISION_LOCK_TTL_MS - (nowMs - (entry.lockedAtMs ?? nowMs));
-        this.stopByRepo.set(
-          entry.id,
-          describeProvisionStop("lock-active", { waitText: formatLockWait(waitMs) })
-        );
-      } else if (isProvisionLockBroken(entry, nowMs)) {
-        this.stopByRepo.set(entry.id, describeProvisionStop("timeout"));
-      } else {
-        this.stopByRepo.set(entry.id, describeProvisionStop("create-uncertain"));
-      }
+      this.stopByRepo.set(entry.id, describeUnfinishedCreate(entry, nowMs));
       return false;
     }
     if (isProvisionLockActive(entry, nowMs) || ACTIVE_PROVISIONS.has(entry.id)) {
@@ -115089,82 +115412,47 @@ var RepoProvisioning = class {
     }
     let folder = entry.folder;
     if (!folder) {
-      const match = await findMatchingCheckouts(
-        entry.repository,
-        entry.machine,
+      const checkout = await locateCheckout({
+        repository: entry.repository,
+        machine: entry.machine,
+        machineLabel,
         spaceFolders,
-        this.deps.exec
-      );
-      if (match.noUnixShell) {
-        this.stopByRepo.set(entry.id, describeProvisionStop("no-unix-shell"));
+        run: this.deps.exec
+      });
+      if (!checkout.ok) {
+        if (checkout.choices) this.checkoutChoicesByRepo.set(entry.id, checkout.choices);
+        this.stopByRepo.set(entry.id, checkout.stop);
         return false;
       }
-      if (match.machineUnavailable) {
-        this.stopByRepo.set(
-          entry.id,
-          describeProvisionStop("machine-unavailable", { machineLabel })
-        );
-        return false;
-      }
-      if (match.timedOut) {
-        this.stopByRepo.set(entry.id, describeProvisionStop("checkout-search-timeout"));
-        return false;
-      }
-      if (match.choices.length > 1) {
-        this.checkoutChoicesByRepo.set(entry.id, match.choices);
-        this.stopByRepo.set(
-          entry.id,
-          describeProvisionStop("multiple-checkouts", {
-            repository: entry.repository,
-            machineLabel
-          })
-        );
-        return false;
-      }
-      if (!match.chosen) {
-        this.stopByRepo.set(
-          entry.id,
-          describeProvisionStop("no-checkout", { repository: entry.repository, machineLabel })
-        );
-        return false;
-      }
-      folder = match.chosen;
+      folder = checkout.folder;
       await this.chooseFolder(entry.id, folder);
     }
     const rememberedSkill = getSkillDirForMachine(this.register, entry.machine);
-    const skillProbe = await findSkillDir(entry.machine, rememberedSkill, this.deps.exec, {
+    const skill = await locateSkill({
+      machine: entry.machine,
+      machineLabel,
+      rememberedPath: rememberedSkill,
       spaceFolders,
-      checkoutFolder: folder
+      checkoutFolder: folder,
+      run: this.deps.exec
     });
-    if (skillProbe.noUnixShell) {
-      this.stopByRepo.set(entry.id, describeProvisionStop("no-unix-shell"));
-      return false;
-    }
-    if (skillProbe.machineUnavailable) {
-      this.stopByRepo.set(entry.id, describeProvisionStop("machine-unavailable", { machineLabel }));
-      return false;
-    }
-    if (skillProbe.choices.length > 1) {
-      this.skillChoicesByRepo.set(entry.id, skillProbe.choices);
-      this.stopByRepo.set(entry.id, describeProvisionStop("multiple-skills", { machineLabel }));
-      return false;
-    }
-    if (!skillProbe.path) {
-      this.stopByRepo.set(entry.id, describeProvisionStop("no-skill", { machineLabel }));
+    if (!skill.ok) {
+      if (skill.choices) this.skillChoicesByRepo.set(entry.id, skill.choices);
+      this.stopByRepo.set(entry.id, skill.stop);
       return false;
     }
     this.skillChoicesByRepo.delete(entry.id);
-    if (skillProbe.path !== rememberedSkill && this.register) {
+    if (skill.path !== rememberedSkill && this.register) {
       this.register = await changeRepositoryRegister(
         this.register,
-        { kind: "set-skill-dir", machine: entry.machine, path: skillProbe.path },
+        { kind: "set-skill-dir", machine: entry.machine, path: skill.path },
         this.deps.cache
       );
     }
     const dry = await runBoardDryRun({
       machine: entry.machine,
       folder,
-      skillDir: skillProbe.path,
+      skillDir: skill.path,
       repository: entry.repository,
       hasConfigOnDefaultBranch: entry.hasConfigOnDefaultBranch === true,
       run: this.deps.exec
@@ -115186,7 +115474,7 @@ var RepoProvisioning = class {
       machine: entry.machine,
       machineLabel,
       folder,
-      skillDir: skillProbe.path,
+      skillDir: skill.path,
       dryRun: dry.dryRun
     };
     this.dialogHost.focusPart("registration-provision-dialog-cancel:root");
@@ -115219,12 +115507,11 @@ var RepoProvisioning = class {
       if (plan.dryRun.exists !== null) {
         this.stepByRepo.set(entry.id, "added");
         params.host.notify();
-        const found = await this.readOpenBoard(
+        const { url } = plan.dryRun.exists;
+        const found = await this.whileChecking(
           entry.id,
-          plan.dryRun.exists.url,
-          entry.machine,
-          params.current,
-          () => params.host.notify()
+          () => params.host.notify(),
+          () => readOpenBoard(url, entry.machine, params.current, this.deps.exec)
         );
         if (!found) {
           this.stopByRepo.set(
@@ -115235,26 +115522,15 @@ var RepoProvisioning = class {
           );
           return false;
         }
-        const saved = await params.registerBoard({
-          name: chooseProvisionedFactoryName({
-            repository: entry.repository,
-            boardTitle: found.name,
-            operator: plan.dryRun.operator || void 0,
-            existingNames: []
-          }),
+        const unsaved = await addBoard({
           repository: entry.repository,
-          boardTitle: found.name,
+          machine: entry.machine,
+          found,
           operator: plan.dryRun.operator || void 0,
-          url: found.url,
-          machine: entry.machine
+          registerBoard: params.registerBoard
         });
-        if (!saved) {
-          this.stopByRepo.set(
-            entry.id,
-            describeProvisionStop("unknown", {
-              detail: "Could not save the factory to the register. Your repository entry was kept so you can try again."
-            })
-          );
+        if (unsaved) {
+          this.stopByRepo.set(entry.id, unsaved);
           return false;
         }
         await this.removeRepository(entry.id);
@@ -115270,8 +115546,9 @@ var RepoProvisioning = class {
       });
       this.stepByRepo.set(entry.id, "board");
       params.host.notify();
-      const created = await runBoardCreate({
+      const created = await createBoard({
         machine: entry.machine,
+        machineLabel: plan.machineLabel,
         folder: plan.folder,
         skillDir: plan.skillDir,
         repository: entry.repository,
@@ -115279,16 +115556,7 @@ var RepoProvisioning = class {
         run: this.deps.exec
       });
       if (!created.ok) {
-        const stop = created.stopKind === "timeout" ? describeProvisionStop("timeout", {
-          repository: entry.repository,
-          machineLabel: plan.machineLabel,
-          detail: created.detail
-        }) : describeProvisionStop("create-uncertain", {
-          repository: entry.repository,
-          machineLabel: plan.machineLabel,
-          detail: created.detail
-        });
-        this.stopByRepo.set(entry.id, stop);
+        this.stopByRepo.set(entry.id, created.stop);
         return false;
       }
       const boardUrl = created.output.created?.url ?? created.output.exists?.url ?? null;
@@ -115346,30 +115614,17 @@ var RepoProvisioning = class {
         );
         return false;
       }
-      const skillProbe = await findSkillDir(
-        fresh.machine,
-        getSkillDirForMachine(latest, fresh.machine),
-        this.deps.exec,
-        { spaceFolders: params.spaceFolders, checkoutFolder: fresh.folder }
-      );
-      if (skillProbe.noUnixShell) {
-        this.stopByRepo.set(entry.id, describeProvisionStop("no-unix-shell"));
-        return false;
-      }
-      if (skillProbe.machineUnavailable) {
-        this.stopByRepo.set(
-          entry.id,
-          describeProvisionStop("machine-unavailable", { machineLabel })
-        );
-        return false;
-      }
-      if (skillProbe.choices.length > 1) {
-        this.skillChoicesByRepo.set(fresh.id, skillProbe.choices);
-        this.stopByRepo.set(entry.id, describeProvisionStop("multiple-skills", { machineLabel }));
-        return false;
-      }
-      if (!skillProbe.path) {
-        this.stopByRepo.set(entry.id, describeProvisionStop("no-skill", { machineLabel }));
+      const skill = await locateSkill({
+        machine: fresh.machine,
+        machineLabel,
+        rememberedPath: getSkillDirForMachine(latest, fresh.machine),
+        spaceFolders: params.spaceFolders,
+        checkoutFolder: fresh.folder,
+        run: this.deps.exec
+      });
+      if (!skill.ok) {
+        if (skill.choices) this.skillChoicesByRepo.set(fresh.id, skill.choices);
+        this.stopByRepo.set(entry.id, skill.stop);
         return false;
       }
       this.register = await changeRepositoryRegister(
@@ -115383,7 +115638,7 @@ var RepoProvisioning = class {
         machine: fresh.machine,
         machineLabel,
         folder: fresh.folder,
-        skillDir: skillProbe.path,
+        skillDir: skill.path,
         hasConfigOnDefaultBranch: fresh.hasConfigOnDefaultBranch === true,
         boardUrl: fresh.boardUrl ?? null,
         boardTitle: fresh.boardTitle ?? fresh.expectedBoardTitle ?? null,
@@ -115404,13 +115659,18 @@ var RepoProvisioning = class {
   async addExistingBoard(params) {
     const { entry } = params;
     const boardUrl = entry.boardUrl ?? null;
-    const found = boardUrl ? await this.readOpenBoard(entry.id, boardUrl, entry.machine, params.current, params.notify) : await this.whileChecking(entry.id, params.notify, async () => {
+    const found = boardUrl ? await this.whileChecking(
+      entry.id,
+      params.notify,
+      () => readOpenBoard(boardUrl, entry.machine, params.current, this.deps.exec)
+    ) : await this.whileChecking(entry.id, params.notify, async () => {
       try {
-        return await this.findExactExpectedBoard(
+        return await findExactExpectedBoard(
           entry.machine,
           entry.expectedBoardTitle ?? entry.boardTitle ?? null,
           entry.expectedBoardOwner ?? null,
-          params.current
+          params.current,
+          this.deps.exec
         );
       } catch {
         return null;
@@ -115425,24 +115685,14 @@ var RepoProvisioning = class {
       );
       return false;
     }
-    const saved = await params.registerBoard({
-      name: chooseProvisionedFactoryName({
-        repository: entry.repository,
-        boardTitle: found.name,
-        existingNames: []
-      }),
+    const unsaved = await addBoard({
       repository: entry.repository,
-      boardTitle: found.name,
-      url: found.url,
-      machine: entry.machine
+      machine: entry.machine,
+      found,
+      registerBoard: params.registerBoard
     });
-    if (!saved) {
-      this.stopByRepo.set(
-        entry.id,
-        describeProvisionStop("unknown", {
-          detail: "Could not save the factory to the register. Your repository entry was kept so you can try again."
-        })
-      );
+    if (unsaved) {
+      this.stopByRepo.set(entry.id, unsaved);
       return false;
     }
     if (entry.linkWarning) {
@@ -115470,51 +115720,18 @@ var RepoProvisioning = class {
   async checkBoardsNow(entry, current) {
     const latest = await this.loadLocal();
     const fresh = latest.entries.find((e) => e.id === entry.id) ?? entry;
-    const expectedTitle = fresh.expectedBoardTitle ?? fresh.boardTitle ?? null;
-    const expectedOwner = fresh.expectedBoardOwner ?? null;
-    const found = await this.findExactExpectedBoard(
-      fresh.machine,
-      expectedTitle,
-      expectedOwner,
-      current
-    );
-    if (found) {
-      this.register = await changeRepositoryRegister(
-        latest,
-        {
-          kind: "release-lock",
-          id: fresh.id,
-          phase: "lanes-missing",
-          boardUrl: found.url,
-          boardTitle: found.name
-        },
-        this.deps.cache
-      );
-      this.stopByRepo.set(fresh.id, describeProvisionStop("lanes-missing"));
-      return "found";
+    const { status, change, stop } = await checkForCreatedBoard({
+      entry: fresh,
+      current,
+      now: this.deps.now ?? Date.now,
+      run: this.deps.exec
+    });
+    if (change) {
+      this.register = await changeRepositoryRegister(latest, change, this.deps.cache);
     }
-    const nowMs = (this.deps.now ?? Date.now)();
-    if (isProvisionLockActive(fresh, nowMs)) {
-      const waitMs = Math.max(1e3, PROVISION_LOCK_TTL_MS - (nowMs - (fresh.lockedAtMs ?? nowMs)));
-      this.stopByRepo.set(
-        fresh.id,
-        describeProvisionStop("lock-active", { waitText: formatLockWait(waitMs) })
-      );
-      return "waiting";
-    }
-    this.register = await changeRepositoryRegister(
-      latest,
-      {
-        kind: "release-lock",
-        id: fresh.id,
-        phase: "added",
-        expectedBoardTitle: null,
-        expectedBoardOwner: null
-      },
-      this.deps.cache
-    );
-    this.stopByRepo.delete(fresh.id);
-    return "absent";
+    if (stop) this.stopByRepo.set(fresh.id, stop);
+    else this.stopByRepo.delete(fresh.id);
+    return status;
   }
   copyCommand(key, command2, cx) {
     cx.write_to_clipboard(command2);
@@ -115522,241 +115739,43 @@ var RepoProvisioning = class {
     cx.notify();
   }
   async runLanesAndRegister(params) {
-    this.stepByRepo.set(params.entryId, "lanes");
+    const { entryId } = params;
+    this.stepByRepo.set(entryId, "lanes");
     params.host.notify();
     const notify = () => params.host.notify();
-    let knownUrl = params.boardUrl;
-    let knownTitle = params.boardTitle;
-    if (!knownUrl) {
-      const located = await this.whileChecking(params.entryId, notify, async () => {
-        try {
-          return await this.findExactExpectedBoard(
-            params.machine,
-            params.expectedBoardTitle ?? params.boardTitle,
-            params.expectedBoardOwner,
-            params.current
-          );
-        } catch {
-          return null;
-        }
-      });
-      if (located) {
-        knownUrl = located.url;
-        knownTitle = located.name;
-      }
-    }
-    if (!knownUrl) {
-      await this.updateRegister({
-        kind: "release-lock",
-        id: params.entryId,
-        phase: "lanes-missing"
-      });
-      this.stopByRepo.set(params.entryId, describeProvisionStop("lanes-missing"));
-      return false;
-    }
-    const counted = await this.readOpenBoard(
-      params.entryId,
-      knownUrl,
-      params.machine,
-      params.current,
-      notify
-    );
-    if (!counted) {
-      await this.updateRegister({
-        kind: "release-lock",
-        id: params.entryId,
-        phase: "lanes-missing",
-        boardUrl: knownUrl,
-        boardTitle: knownTitle
-      });
-      this.stopByRepo.set(params.entryId, describeProvisionStop("lanes-missing"));
-      return false;
-    }
-    const urlForCount = counted.url;
-    const titleForCount = counted.name;
-    if (counted.itemCount > 0) {
-      await this.updateRegister({
-        kind: "release-lock",
-        id: params.entryId,
-        phase: "lanes-missing",
-        boardUrl: urlForCount,
-        boardTitle: titleForCount
-      });
-      this.stopByRepo.set(
-        params.entryId,
-        describeProvisionStop("board-has-cards", { cardCount: counted.itemCount })
-      );
-      return false;
-    }
-    const retryDelays = this.deps.pointerRetryDelaysMs ?? DEFAULT_POINTER_RETRY_DELAYS_MS;
-    const sleep = this.deps.sleep ?? params.host.sleep ?? (() => Promise.resolve());
-    let dryConfirmedExists = false;
-    for (let attempt = 0; attempt <= retryDelays.length; attempt += 1) {
-      if (!params.current()) break;
-      const dryCheck = await runBoardDryRun({
-        machine: params.machine,
-        folder: params.folder,
-        skillDir: params.skillDir,
-        repository: params.repository,
-        hasConfigOnDefaultBranch: params.hasConfigOnDefaultBranch,
-        run: this.deps.exec
-      });
-      if (!dryCheck.ok) {
-        await this.updateRegister({
-          kind: "release-lock",
-          id: params.entryId,
-          phase: "lanes-missing",
-          boardUrl: urlForCount,
-          boardTitle: titleForCount
-        });
-        this.stopByRepo.set(
-          params.entryId,
-          describeProvisionStop(dryCheck.stopKind, {
-            repository: params.repository,
-            machineLabel: params.machineLabel,
-            detail: dryCheck.detail
-          })
-        );
-        return false;
-      }
-      if (dryCheck.dryRun.exists !== null) {
-        if (dryCheck.dryRun.exists.url.toLowerCase() !== urlForCount.toLowerCase()) {
-          await this.updateRegister({
-            kind: "release-lock",
-            id: params.entryId,
-            phase: "lanes-missing",
-            boardUrl: urlForCount,
-            boardTitle: titleForCount
-          });
-          this.stopByRepo.set(
-            params.entryId,
-            describeProvisionStop("pointer-mismatch", {
-              detail: `board.ts --dry-run saw ${dryCheck.dryRun.exists.url} instead of the empty board ${urlForCount}, so lanes were not rewritten.`
-            })
-          );
-          return false;
-        }
-        dryConfirmedExists = true;
-        break;
-      }
-      const waitMs = retryDelays[attempt];
-      if (waitMs !== void 0) {
-        await sleep(waitMs);
-      }
-    }
-    if (!dryConfirmedExists) {
-      await this.updateRegister({
-        kind: "release-lock",
-        id: params.entryId,
-        phase: "lanes-missing",
-        boardUrl: urlForCount,
-        boardTitle: titleForCount
-      });
-      this.stopByRepo.set(params.entryId, describeProvisionStop("board-not-listed-yet"));
-      return false;
-    }
-    const pointerSync = await runBoardCreate({
-      machine: params.machine,
-      folder: params.folder,
-      skillDir: params.skillDir,
-      repository: params.repository,
-      hasConfigOnDefaultBranch: params.hasConfigOnDefaultBranch,
-      run: this.deps.exec
+    const lanes = await setUpLanes(params, {
+      run: this.deps.exec,
+      whileChecking: (work) => this.whileChecking(entryId, notify, work),
+      sleep: this.deps.sleep ?? params.host.sleep ?? (() => Promise.resolve()),
+      retryDelaysMs: this.deps.pointerRetryDelaysMs ?? DEFAULT_POINTER_RETRY_DELAYS_MS
     });
-    const pointerUrl = pointerSync.ok ? pointerSync.output.exists?.url ?? pointerSync.output.created?.url ?? null : null;
-    if (!(pointerSync.ok && pointerUrl) || pointerUrl.toLowerCase() !== urlForCount.toLowerCase()) {
-      await this.updateRegister({
-        kind: "release-lock",
-        id: params.entryId,
-        phase: "lanes-missing",
-        boardUrl: urlForCount,
-        boardTitle: titleForCount
-      });
-      this.stopByRepo.set(
-        params.entryId,
-        describeProvisionStop("pointer-mismatch", {
-          detail: pointerSync.ok ? `board.ts pointed to ${pointerUrl ?? "an unknown board"} instead of the empty board ${urlForCount}, so lanes were not rewritten.` : pointerSync.detail ?? "Could not verify runs/board.json with board.ts before writing lanes."
-        })
-      );
-      return false;
-    }
-    const lanes = await runLanesSetup({
-      machine: params.machine,
-      folder: params.folder,
-      skillDir: params.skillDir,
-      run: this.deps.exec
-    });
-    if (!lanes.ok) {
-      await this.updateRegister({
-        kind: "release-lock",
-        id: params.entryId,
-        phase: "lanes-missing",
-        boardUrl: urlForCount,
-        boardTitle: titleForCount
-      });
-      this.stopByRepo.set(
-        params.entryId,
-        describeProvisionStop(lanes.stopKind, {
-          repository: params.repository,
-          machineLabel: params.machineLabel,
-          detail: lanes.detail
-        })
-      );
-      return false;
-    }
-    this.stepByRepo.set(params.entryId, "added");
+    if (!lanes.ok) return await this.stopWithLanesMissing(entryId, lanes.stop, lanes.known);
+    this.stepByRepo.set(entryId, "added");
     params.host.notify();
-    const targetBoard = await this.readOpenBoard(
-      params.entryId,
-      urlForCount,
-      params.machine,
-      params.current,
-      notify
+    const targetBoard = await this.whileChecking(
+      entryId,
+      notify,
+      () => readOpenBoard(lanes.known.boardUrl, params.machine, params.current, this.deps.exec)
     );
     if (!targetBoard) {
-      await this.updateRegister({
-        kind: "release-lock",
-        id: params.entryId,
-        phase: "lanes-missing",
-        boardUrl: urlForCount,
-        boardTitle: titleForCount
+      const stop = describeProvisionStop("unknown", {
+        detail: "Lanes were written, but the board could not be read back from GitHub."
       });
-      this.stopByRepo.set(
-        params.entryId,
-        describeProvisionStop("unknown", {
-          detail: "Lanes were written, but the board could not be read back from GitHub."
-        })
-      );
-      return false;
+      return await this.stopWithLanesMissing(entryId, stop, lanes.known);
     }
-    const saved = await params.registerBoard({
-      name: chooseProvisionedFactoryName({
-        repository: params.repository,
-        boardTitle: targetBoard.name,
-        existingNames: []
-      }),
+    const unsaved = await addBoard({
       repository: params.repository,
-      boardTitle: targetBoard.name,
-      url: targetBoard.url,
-      machine: params.machine
+      machine: params.machine,
+      found: targetBoard,
+      registerBoard: params.registerBoard
     });
-    if (!saved) {
-      await this.updateRegister({
-        kind: "release-lock",
-        id: params.entryId,
-        phase: "lanes-missing",
+    if (unsaved) {
+      return await this.stopWithLanesMissing(entryId, unsaved, {
         boardUrl: targetBoard.url,
         boardTitle: targetBoard.name
       });
-      this.stopByRepo.set(
-        params.entryId,
-        describeProvisionStop("unknown", {
-          detail: "Could not save the factory to the register. Your repository entry was kept so you can try again."
-        })
-      );
-      return false;
     }
-    await this.removeRepository(params.entryId);
+    await this.removeRepository(entryId);
     if (params.linkWarning) {
       this.lastWarning = describeProvisionStop("unlinked-warning", {
         repository: params.repository,
@@ -115764,6 +115783,12 @@ var RepoProvisioning = class {
       });
     }
     return true;
+  }
+  /** Frees the lock, keeps what is known of the board, and only then shows `stop` on the card. */
+  async stopWithLanesMissing(id, stop, known) {
+    await this.updateRegister({ kind: "release-lock", id, phase: "lanes-missing", ...known });
+    this.stopByRepo.set(id, stop);
+    return false;
   }
   /** Marks the repository's card as waiting for GitHub while `work` runs. */
   async whileChecking(id, notify, work) {
@@ -115775,43 +115800,6 @@ var RepoProvisioning = class {
       this.checkingByRepo.delete(id);
       notify?.();
     }
-  }
-  /**
-   * Reads a board whose address is known in one query. Returns null when the read failed,
-   * was incomplete, `current()` turned false, or the board is closed.
-   */
-  readOpenBoard(id, url, machine, current, notify) {
-    return this.whileChecking(id, notify, async () => {
-      try {
-        const board = await readBoard(url, machine, current, this.deps.exec);
-        return board.closed ? null : board;
-      } catch {
-        return null;
-      }
-    });
-  }
-  /**
-   * Looks for the open board with the exact expected title (case-insensitive) at the expected
-   * owner, reading only that owner's boards matching the title. Older entries without a
-   * recorded title or owner fall back to the full discovery. Returns null only after GitHub
-   * was read completely; a failed or incomplete read throws.
-   */
-  async findExactExpectedBoard(machine, expectedTitle, expectedOwner, current) {
-    if (expectedTitle && expectedOwner) {
-      const matches = await findOwnerBoardsByTitle(
-        expectedOwner,
-        expectedTitle,
-        machine,
-        current,
-        this.deps.exec
-      );
-      return matches[0] ?? null;
-    }
-    const { boards, warnings } = await discoverBoards(machine, current, this.deps.exec);
-    if (!current() || warnings.length > 0) throw new Error("Incomplete board list.");
-    if (!expectedTitle) return null;
-    const titleLower = expectedTitle.trim().toLowerCase();
-    return boards.find((b) => b.name.toLowerCase() === titleLower) ?? null;
   }
 };
 
@@ -117052,7 +117040,7 @@ function formatPhaseCountsSignature(phases) {
 }
 
 // src/mods/simian-space/io/issue.ts
-import { checking as checking12, exec as exec5 } from "herdr";
+import { checking as checking18, exec as exec10 } from "herdr";
 var QUERY = `query($owner:String!,$repo:String!,$number:Int!){
  repository(owner:$owner,name:$repo){
   issue(number:$number){
@@ -117066,8 +117054,8 @@ var QUERY = `query($owner:String!,$repo:String!,$number:Int!){
   }
  }
 }`;
-async function readIssue(repository, number, machine, run2 = exec5) {
-  if (checking12() || !Number.isSafeInteger(number) || number <= 0 || repository.length > 160 || !/^[a-z0-9-]+\/[a-z0-9._-]+$/i.test(repository))
+async function readIssue(repository, number, machine, run2 = exec10) {
+  if (checking18() || !Number.isSafeInteger(number) || number <= 0 || repository.length > 160 || !/^[a-z0-9-]+\/[a-z0-9._-]+$/i.test(repository))
     throw new Error("Issue unavailable.");
   const [owner, repo] = repository.split("/");
   const result = await run2(
@@ -117124,7 +117112,7 @@ var IssueReader = class {
 
 // src/mods/simian-space/io/factory-records.ts
 import { mkdir as mkdir5 } from "fs/promises";
-import { appHome as appHome8, checking as checking13, exec as exec6, readTextFile as readTextFile10, writeTextFile as writeTextFile8 } from "herdr";
+import { appHome as appHome8, checking as checking19, exec as exec11, readTextFile as readTextFile10, writeTextFile as writeTextFile8 } from "herdr";
 
 // src/mods/simian-space/model/factory/record-file.ts
 var RECORD_FILE_VERSION = 1;
@@ -117510,7 +117498,7 @@ function recordPath(factoryId, deps) {
 }
 function createRecordIo(deps = {}) {
   return {
-    checking: () => (deps.checking ?? checking13)(),
+    checking: () => (deps.checking ?? checking19)(),
     load: (factoryId) => loadRecordFile(factoryId, deps),
     save: (record, expected) => saveRecordFile(record, expected, deps),
     page: (machine, request) => readRecordPage(machine, request, deps)
@@ -117528,7 +117516,7 @@ async function loadRecordFile(factoryId, deps = {}) {
   const record = parseStoredRecord(text2, factoryId);
   if (record !== null) return { kind: "ok", record, text: text2 };
   if (isNewerRecordFile(text2)) return { kind: "newer" };
-  if ((deps.checking ?? checking13)()) return { kind: "unreadable", text: text2, preserved: false };
+  if ((deps.checking ?? checking19)()) return { kind: "unreadable", text: text2, preserved: false };
   const preserved = await setAside(
     `${recordsDir(deps)}/${checkedId(factoryId)}.unreadable.json`,
     text2,
@@ -117538,7 +117526,7 @@ async function loadRecordFile(factoryId, deps = {}) {
   return { kind: "unreadable", text: text2, preserved };
 }
 async function saveRecordFile(record, expected, deps = {}) {
-  if ((deps.checking ?? checking13)()) return { saved: false, reason: "checking" };
+  if ((deps.checking ?? checking19)()) return { saved: false, reason: "checking" };
   const text2 = serializeStoredRecord(record);
   const bytes = utf8ByteLength3(text2);
   if (bytes > (deps.maxBytes ?? MAX_CACHE_BYTES)) return { saved: false, reason: "too-large" };
@@ -117570,9 +117558,9 @@ async function saveRecordFile(record, expected, deps = {}) {
 async function readRecordPage(machine, request, deps = {}) {
   const args = recordArgs(request);
   if (args === null) return { kind: "not-read", reason: "missing" };
-  if ((deps.checking ?? checking13)()) return { kind: "failed" };
+  if ((deps.checking ?? checking19)()) return { kind: "failed" };
   try {
-    const result = await (deps.exec ?? exec6)("gh", args, {
+    const result = await (deps.exec ?? exec11)("gh", args, {
       on: machine,
       timeout: PAGE_TIMEOUT_MS
     });
@@ -117591,7 +117579,7 @@ function checkedId(factoryId) {
 }
 
 // src/mods/simian-space/io/repository-activity.ts
-import { checking as checking14, exec as exec7 } from "herdr";
+import { checking as checking20, exec as exec12 } from "herdr";
 
 // src/mods/simian-space/model/factory/repository-moments.ts
 var MOMENTS_KEPT_MAX = 200;
@@ -117661,7 +117649,7 @@ var SEARCH = `query($queryText:String!,$after:String){
  }
 }`;
 async function readRepositoryActivity(repositories, source) {
-  if (checking14() || !source.current()) throw new Error("Activity read cancelled.");
+  if (checking20() || !source.current()) throw new Error("Activity read cancelled.");
   const days = Array.from({ length: 14 }, (_, i) => {
     const date = new Date(source.now);
     date.setHours(0, 0, 0, 0);
@@ -117703,7 +117691,7 @@ async function readRepositoryActivity(repositories, source) {
         if (!source.current() || timeout <= 0) throw new Error("Activity read interrupted.");
         const args = ["api", "graphql", "-f", `query=${SEARCH}`, "-f", `queryText=${query}`];
         if (cursor !== null) args.push("-f", `after=${cursor}`);
-        const response = await (source.run ?? exec7)("gh", args, { on: source.machine, timeout });
+        const response = await (source.run ?? exec12)("gh", args, { on: source.machine, timeout });
         if (response.code !== 0 || !source.current() || Date.now() >= deadline)
           throw new Error("Activity unavailable.");
         const raw = JSON.parse(response.stdout);
@@ -119143,7 +119131,7 @@ function hash(text2, initial = 2166136261) {
 
 // src/mods/simian-space/io/place-skies.ts
 import { mkdir as mkdir6, readdir as readdir4, unlink as unlink4 } from "fs/promises";
-import { appHome as appHome9, checking as checking15, readTextFile as readTextFile11, writeTextFile as writeTextFile9 } from "herdr";
+import { appHome as appHome9, checking as checking21, readTextFile as readTextFile11, writeTextFile as writeTextFile9 } from "herdr";
 import { join as join6 } from "path";
 var ROOT = "data/simian-space/skies";
 var LOOKS_ROOT = "data/simian-space/looks";
@@ -119164,7 +119152,7 @@ var PlaceSkyStore = class {
     return null;
   }
   async forPlace(place2, mode, current) {
-    if (checking15() || !current()) return null;
+    if (checking21() || !current()) return null;
     const dir = join6(appHome9(), ROOT);
     await mkdir6(dir, { recursive: true });
     const file2 = join6(dir, `slots-${mode}.json`);
@@ -119187,7 +119175,7 @@ var PlaceSkyStore = class {
     return null;
   }
   async forFactorySlot(slot, current) {
-    if (checking15() || !current()) return null;
+    if (checking21() || !current()) return null;
     const normalized = (Math.trunc(slot) % 16 + 16) % 16;
     const dir = join6(appHome9(), LOOKS_ROOT);
     await mkdir6(dir, { recursive: true });
@@ -119206,7 +119194,7 @@ var PlaceSkyStore = class {
     return relPath;
   }
   async forFactoryPreviewSlot(slot, current) {
-    if (checking15() || !current()) return null;
+    if (checking21() || !current()) return null;
     const normalized = (Math.trunc(slot) % 16 + 16) % 16;
     const dir = join6(appHome9(), LOOKS_ROOT);
     await mkdir6(dir, { recursive: true });
@@ -119226,7 +119214,7 @@ var PlaceSkyStore = class {
     return relPath;
   }
   async prepare(recipe, current) {
-    if (checking15() || !current()) return null;
+    if (checking21() || !current()) return null;
     const dir = join6(appHome9(), ROOT);
     const name = skyFileName(recipe);
     if (!this.ready) {
