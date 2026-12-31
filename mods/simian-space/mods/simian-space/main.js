@@ -945,6 +945,11 @@ var ART = {
   ],
   rings: ["mods/simian-space/rings-9.png", "mods/simian-space/rings-10.png"]
 };
+var SVG_PLANET_ASSETS = {
+  256: "mods/simian-space/assets/planets/pelagos-256.svg",
+  96: "mods/simian-space/assets/planets/pelagos-96.svg",
+  32: "mods/simian-space/assets/planets/pelagos-32.svg"
+};
 var ICONS = {
   universe: "mods/simian-space/universe.svg",
   agents: "mods/simian-space/agents.svg",
@@ -33906,13 +33911,6 @@ var GENERATED_BIOMES = [
   "ice",
   "gas"
 ];
-var GENERATED_MODEL_SIZES = [
-  "small",
-  "medium",
-  "large",
-  "frontier",
-  null
-];
 var GENERATED_TOKEN_RATES = [null, 0, 20, 80, 220];
 var GENERATED_CONTEXT_PRESETS = [null, 0, 0.25, 0.55, 0.85, 1];
 var GENERATED_SEED_PRESETS = [42, 7, 137, 901];
@@ -34011,19 +34009,6 @@ function surfaceCacheKey(spec, size, extra = "") {
 function cloudCacheKey(seed, size) {
   const s = Math.trunc(seed) >>> 0;
   return `clouds_s${s}_${size}_${BODY_PNG_ENCODER_VERSION}`;
-}
-function formatModelSize(modelSize) {
-  if (modelSize === null) return "Not reported";
-  switch (modelSize) {
-    case "small":
-      return "Small (8B)";
-    case "medium":
-      return "Medium (32B)";
-    case "large":
-      return "Large (200B)";
-    case "frontier":
-      return "Frontier";
-  }
 }
 function formatContextShare(contextShare) {
   if (contextShare === null) return "Not reported";
@@ -34950,14 +34935,6 @@ function recordCachedFallback() {
     };
   }
 }
-function formatPngEncoderSummary(diag) {
-  const parts = diag.probes.map((p) => {
-    const out = p.bytesOut === null ? "err" : `${p.bytesOut}B`;
-    return `${p.form} ${p.bytesIn}B->${out} (${p.detail})`;
-  });
-  const fallbackNote = diag.fallbackCount > 0 ? ` · runtime fallbacks: ${diag.fallbackCount}` : "";
-  return `PNG encoder: ${diag.mode} · self-test ${parts.join(", ")}${fallbackNote}`;
-}
 function compressVerified(raw, diag, deps, recordRuntimeFallback) {
   const expectedAdler = adler32(raw);
   if (diag.mode === "host deflate" && deps.deflate !== null) {
@@ -35633,12 +35610,11 @@ var DEBUG_STRESS_COUNTS = [1, 20, 200];
 function createInitialDebugState() {
   return {
     spec: { ...DEFAULT_GENERATED_BODY_SPEC },
-    section: "bodies",
+    section: "svg-planet",
     moonCount: 3,
     stressCount: 20,
     stressPulse: true,
     showFps: false,
-    liveUpdatesWithoutRegen: 0,
     liveSphereSize: 256,
     liveSphereFps: 30,
     liveMapResolution: "256x128",
@@ -35687,20 +35663,17 @@ function reduceDebugState(state, action) {
     case "set-context-share":
       return {
         ...state,
-        spec: { ...state.spec, contextShare: action.contextShare },
-        liveUpdatesWithoutRegen: state.liveUpdatesWithoutRegen + 1
+        spec: { ...state.spec, contextShare: action.contextShare }
       };
     case "set-model-size":
       return {
         ...state,
-        spec: { ...state.spec, modelSize: action.modelSize },
-        liveUpdatesWithoutRegen: state.liveUpdatesWithoutRegen + 1
+        spec: { ...state.spec, modelSize: action.modelSize }
       };
     case "set-token-rate":
       return {
         ...state,
-        spec: { ...state.spec, tokenRate: action.tokenRate },
-        liveUpdatesWithoutRegen: state.liveUpdatesWithoutRegen + 1
+        spec: { ...state.spec, tokenRate: action.tokenRate }
       };
     case "set-moon-count":
       return {
@@ -36075,7 +36048,7 @@ function renderHorizontalTab(t, item) {
 // src/mods/simian-space/views/debug/parts/controls.ts
 var CONTROL_LABEL_W = 78;
 function renderDebugControls(props2) {
-  const { t, state, encoderSummary, onDispatch } = props2;
+  const { t, state, onDispatch } = props2;
   const chip = (id, label, active, action, tip) => toggleChip(t, {
     id,
     label,
@@ -36084,23 +36057,25 @@ function renderDebugControls(props2) {
     ...tip !== void 0 ? { tooltip: tip } : {},
     onClick: (cx) => onDispatch(action, cx)
   });
+  const itemZones = [renderSectionRow(props2, chip)];
+  if (state.section === "live-sphere") {
+    itemZones.push(renderSeedBiomeRow(props2, chip, false));
+  } else if (state.section === "motion") {
+    itemZones.push(renderSeedBiomeRow(props2, chip, true));
+    itemZones.push(renderContextRow(t, state, chip));
+    itemZones.push(renderRateMoonsRow(t, state, chip));
+  }
   return panel(t, {
     surface: "dense",
     tone: "neutral",
     padding: "md",
     gap: "compact",
     ...state.showFps ? { paddingRight: FPS_HUD_CLEARANCE_PX } : {},
-    itemZones: [
-      renderSectionRow(props2, chip),
-      div116().id("debug-encoder-status").text_size(TEXT_SIZE.tag).text_color(t.textMuted).child(encoderSummary),
-      renderSeedBiomeRow(props2, chip),
-      renderContextModelRow(t, state, chip),
-      renderRateMoonsRow(t, state, chip)
-    ]
+    itemZones
   });
 }
 function renderSectionRow(props2, chip) {
-  const { t, state, loading, surfaceGenCount, onDispatch } = props2;
+  const { t, state, onDispatch } = props2;
   return h_flex85().items_center().gap(SPACE.s6).flex_wrap().child(
     tabs2(t, {
       id: "debug-section-tabs",
@@ -36108,39 +36083,39 @@ function renderSectionRow(props2, chip) {
       wrap: true,
       items: [
         {
-          id: "debug-sec-bodies",
-          label: "1. Bodies & Not Reported",
+          id: "debug-sec-svg-planet",
+          label: "1. SVG planet",
           size: "sm",
-          selected: state.section === "bodies",
-          tooltip: "Computed-pixel bodies at 16, 32, 96, and 256 px plus missing-data states",
-          onSelect: (cx) => onDispatch({ type: "set-section", section: "bodies" }, cx)
+          selected: state.section === "svg-planet",
+          tooltip: "Shipped SVG filter-graph planet at 256, 96, and 32 px beside computed bodies",
+          onSelect: (cx) => onDispatch({ type: "set-section", section: "svg-planet" }, cx)
+        },
+        {
+          id: "debug-sec-live-sphere",
+          label: "2. Live sphere",
+          size: "sm",
+          selected: state.section === "live-sphere",
+          tooltip: "Live LUT-projected textured sphere comparison technique with flat diffuse map",
+          onSelect: (cx) => onDispatch({ type: "set-section", section: "live-sphere" }, cx)
         },
         {
           id: "debug-sec-motion",
-          label: "2. Motion & Orbits",
+          label: "3. Moons & Orbits",
           size: "sm",
           selected: state.section === "motion",
-          tooltip: "Planet with generated moons on an occluded orbital ring and token-rate looks",
+          tooltip: "Host-stacked orbital ring layers, generated moons, and token-rate looks",
           onSelect: (cx) => onDispatch({ type: "set-section", section: "motion" }, cx)
         },
         {
           id: "debug-sec-stress",
-          label: "3. Stress (1 / 20 / 200)",
+          label: "4. Load test",
           size: "sm",
           selected: state.section === "stress",
-          tooltip: "Frame-rate benchmark and real-host generation timings",
+          tooltip: "1 / 20 / 200 body load test with frame monitor and SVG planet benchmark slot",
           onSelect: (cx) => onDispatch({ type: "set-section", section: "stress" }, cx)
         }
       ]
     })
-  ).child(
-    chip(
-      "debug-sec-live-sphere",
-      "5. Live sphere",
-      state.section === "live-sphere",
-      { type: "set-section", section: "live-sphere" },
-      "Live textured sphere drawn each frame from a mutable equirectangular diffuse map"
-    )
   ).child(
     chip(
       "debug-toggle-fps",
@@ -36149,16 +36124,12 @@ function renderSectionRow(props2, chip) {
       { type: "toggle-fps" },
       "Toggle native frame-rate monitor"
     )
-  ).child(
-    div116().text_size(TEXT_SIZE.caption).text_color(loading ? t.blocked : t.textDim).child(
-      loading ? "Generating PNGs..." : `Ready · surface builds: ${surfaceGenCount} · live cloud/rate edits (0 regen): ${state.liveUpdatesWithoutRegen}`
-    )
   );
 }
-function renderSeedBiomeRow(props2, chip) {
+function renderSeedBiomeRow(props2, chip, includeRings) {
   const { t, state, onDispatch } = props2;
   const { spec } = state;
-  return controlRow(t, "Seed", [
+  const items = [
     numericStepper(t, {
       id: "debug-seed-stepper",
       decId: "debug-seed-dec",
@@ -36182,31 +36153,30 @@ function renderSeedBiomeRow(props2, chip) {
         type: "set-biome",
         biome: b
       })
-    ),
-    div116().w(SPACE.s10),
-    chip("debug-toggle-rings", spec.rings ? "Rings: On" : "Rings: Off", spec.rings, {
-      type: "toggle-rings"
-    })
-  ]);
+    )
+  ];
+  if (includeRings) {
+    items.push(
+      div116().w(SPACE.s10),
+      chip("debug-toggle-rings", spec.rings ? "Rings: On" : "Rings: Off", spec.rings, {
+        type: "toggle-rings"
+      })
+    );
+  }
+  return controlRow(t, "Seed", items);
 }
-function renderContextModelRow(t, state, chip) {
+function renderContextRow(t, state, chip) {
   const { spec } = state;
-  return controlRow(t, "Context", [
-    ...GENERATED_CONTEXT_PRESETS.map(
+  return controlRow(
+    t,
+    "Context",
+    GENERATED_CONTEXT_PRESETS.map(
       (c, idx) => chip(`debug-ctx-${idx}`, formatContextShare(c), spec.contextShare === c, {
         type: "set-context-share",
         contextShare: c
       })
-    ),
-    div116().w(SPACE.s10),
-    div116().text_size(TEXT_SIZE.caption).font_medium().text_color(t.textMuted).child("Model:"),
-    ...GENERATED_MODEL_SIZES.map(
-      (m, idx) => chip(`debug-model-${idx}`, formatModelSize(m), spec.modelSize === m, {
-        type: "set-model-size",
-        modelSize: m
-      })
     )
-  ]);
+  );
 }
 function renderRateMoonsRow(t, state, chip) {
   const { spec } = state;
@@ -36762,136 +36732,12 @@ function formatOrbitStatusSummary(tokenRate, rateNotReported, isIdle, periodMs) 
   return `Token rate: ${formatTokenRate(tokenRate)} (native svg.spin period ${periodMs ?? 0} ms; light fixed)`;
 }
 
-// src/mods/simian-space/views/debug/parts/showcase.ts
-import { h_flex as h_flex88, v_flex as v_flex82 } from "gpui-base";
-import { div as div121 } from "gpui-kit";
-var SIZE_FRAME_PAD = 12;
-var SIZE_FRAME_MIN_W = 88;
-var SIZE_FRAME_MIN_H = 72;
-var NOT_REPORTED_SIZE = 96;
-var NOT_REPORTED_CARD_MIN_W = 162;
-var NOT_REPORTED_FRAME_W = 112;
-var NOT_REPORTED_FRAME_H = 104;
-function renderDebugShowcase(props2) {
-  const { t, spec, bundle, error } = props2;
-  const sizeCards = [...GENERATED_BODY_SIZES].reverse().map((size) => renderSizeCard(t, spec, bundle, error, size));
-  const notReportedCards = buildNotReportedCases(spec).map(
-    (item) => renderNotReportedCard(t, item, bundle, error)
-  );
-  return v_flex82().gap(SPACE.s12).child(
-    panel(t, {
-      surface: "dense",
-      tone: "neutral",
-      padding: "md",
-      gap: "compact",
-      headerZone: sectionEyebrow(
-        t,
-        "Computed-pixel body (16, 32, 96, 256 px)",
-        "Fixed upper-left light · separate cloud PNGs"
-      ),
-      contentZone: h_flex88().gap(SPACE.s10).items_end().flex_wrap().children(sizeCards)
-    })
-  ).child(
-    panel(t, {
-      surface: "dense",
-      tone: "neutral",
-      padding: "md",
-      gap: "compact",
-      headerZone: sectionEyebrow(
-        t,
-        "Designed 'Not reported' states (96 px)",
-        "Missing data stays distinct from healthy defaults"
-      ),
-      contentZone: h_flex88().gap(SPACE.s10).flex_wrap().children(notReportedCards)
-    })
-  );
-}
-function renderSizeCard(t, spec, bundle, error, size) {
-  const timing = bundle?.timings.find((entry) => entry.size === size) ?? null;
-  const costText = error !== null ? "failed" : timing !== null ? `surf ${formatMs(timing.surfaceMs)} · cld ${formatMs(timing.cloudMs)} · ${formatKb(timing.totalBytes)}` : "generating...";
-  return card(t, {
-    id: `debug-size-${size}`,
-    surface: "panel",
-    tone: "neutral",
-    fullWidth: false,
-    align: "center",
-    padding: "compact",
-    gap: "sm",
-    headerZone: h_flex88().w_full().justify_between().gap(SPACE.s8).child(div121().text_size(TEXT_SIZE.body).font_semibold().text_color(t.text).child(`${size} px`)).child(div121().text_size(TEXT_SIZE.tag).text_color(t.textDim).child(costText)),
-    contentZone: div121().flex().items_center().justify_center().w(Math.max(size + SIZE_FRAME_PAD, SIZE_FRAME_MIN_W)).h(Math.max(size + SIZE_FRAME_PAD, SIZE_FRAME_MIN_H)).bg(t.canvasBg).border(RULE.hairline).border_color(t.hairline).child(
-      generatedBody(
-        t,
-        { ...spec, size },
-        {
-          pixels: bundle?.pixels[size] ?? null,
-          failureReason: error,
-          animateClouds: true
-        }
-      )
-    )
-  });
-}
-function renderNotReportedCard(t, item, bundle, error) {
-  return card(t, {
-    id: item.id,
-    surface: "panel",
-    tone: "neutral",
-    fullWidth: false,
-    align: "center",
-    minWidth: NOT_REPORTED_CARD_MIN_W,
-    padding: "sm",
-    gap: "tight",
-    headerZone: div121().text_size(TEXT_SIZE.compact).font_semibold().text_color(t.text).child(item.title),
-    contentZone: div121().flex().items_center().justify_center().w(NOT_REPORTED_FRAME_W).h(NOT_REPORTED_FRAME_H).bg(t.canvasBg).border(RULE.hairline).border_color(t.hairline).child(
-      generatedBody(t, item.spec, {
-        pixels: bundle?.pixels[NOT_REPORTED_SIZE] ?? null,
-        failureReason: error
-      })
-    ),
-    footerZone: div121().text_size(TEXT_SIZE.tag).text_color(t.textDim).child(item.detail)
-  });
-}
-function buildNotReportedCases(spec) {
-  return [
-    {
-      id: "debug-nr-baseline",
-      title: "Reported baseline",
-      detail: "Context 40% · Large model",
-      spec: { ...spec, size: NOT_REPORTED_SIZE, contextShare: 0.4, modelSize: "large" }
-    },
-    {
-      id: "debug-nr-clear",
-      title: "Context 0% (clear)",
-      detail: "Clear sky, no telemetry band",
-      spec: { ...spec, size: NOT_REPORTED_SIZE, contextShare: 0, modelSize: "large" }
-    },
-    {
-      id: "debug-nr-context",
-      title: "Context: Not reported",
-      detail: "Dashed equatorial band",
-      spec: { ...spec, size: NOT_REPORTED_SIZE, contextShare: null, modelSize: "large" }
-    },
-    {
-      id: "debug-nr-model",
-      title: "Model size: Not reported",
-      detail: "Neutral size + dashed caliper",
-      spec: { ...spec, size: NOT_REPORTED_SIZE, contextShare: 0.4, modelSize: null }
-    },
-    {
-      id: "debug-nr-both",
-      title: "Context + Model: Not reported",
-      detail: "Both cues legible together",
-      spec: { ...spec, size: NOT_REPORTED_SIZE, contextShare: null, modelSize: null }
-    }
-  ];
-}
-
 // src/mods/simian-space/views/debug/parts/stress.ts
-import { h_flex as h_flex89, v_flex as v_flex83 } from "gpui-base";
-import { div as div123 } from "gpui-kit";
+import { h_flex as h_flex88, v_flex as v_flex82 } from "gpui-base";
+import { div as div122, image as image8 } from "gpui-kit";
 
 // src/mods/simian-space/ui/dot.ts
-import { div as div122 } from "gpui-kit";
+import { div as div121 } from "gpui-kit";
 var DOT_TONE_COLOR = {
   neutral: (t) => t.text,
   muted: (t) => t.textMuted,
@@ -36918,7 +36764,7 @@ function dot(t, options) {
   const sizeSpec = DOT_SIZE_SPEC[options.size ?? "sm"];
   const color = DOT_TONE_COLOR[options.tone](t);
   const hollow = options.hollow === true;
-  let el = div122().w(sizeSpec.diameter).h(sizeSpec.diameter).rounded(sizeSpec.radius).flex_none();
+  let el = div121().w(sizeSpec.diameter).h(sizeSpec.diameter).rounded(sizeSpec.radius).flex_none();
   if (hollow) {
     el = el.border(sizeSpec.borderWidth).border_color(color);
   } else {
@@ -36932,20 +36778,21 @@ function dot(t, options) {
 }
 
 // src/mods/simian-space/views/debug/parts/stress.ts
-var TIMING_SIZE_W = 48;
-var TIMING_SURFACE_W = 120;
-var TIMING_CLOUD_W = 120;
-var TIMING_IO_W = 110;
-var TIMING_BYTES_W = 90;
+var TIMING_SIZE_W = 54;
+var TIMING_SURFACE_W = 148;
+var TIMING_CLOUD_W = 140;
+var TIMING_IO_W = 152;
+var TIMING_BYTES_W = 128;
 var PULSE_PERIOD_MS = 1200;
 var PULSE_MIN_OPACITY = 0.25;
 var PULSE_MAX_OPACITY = 1;
+var SVG_PREVIEW_SIZE_PX = 32;
 function renderDebugStress(props2) {
   const { t, state, bundle, reducedMotion } = props2;
   const items = buildStressBodies(props2);
   const timingRows = renderTimingRows(t, bundle);
   const pulseActive = state.stressPulse && !reducedMotion;
-  return v_flex83().gap(SPACE.s12).child(
+  return v_flex82().gap(SPACE.s12).child(
     panel(t, {
       surface: "dense",
       tone: "neutral",
@@ -36961,9 +36808,27 @@ function renderDebugStress(props2) {
       padding: "md",
       gap: "md",
       headerZone: renderStressHeader(props2, pulseActive),
-      contentZone: h_flex89().id("debug-stress-grid").gap(SPACE.s6).flex_wrap().p(SPACE.s8).bg(t.canvasBg).border(RULE.hairline).border_color(t.hairline).children(items)
+      contentZone: h_flex88().id("debug-stress-grid").gap(SPACE.s6).flex_wrap().p(SPACE.s8).bg(t.canvasBg).border(RULE.hairline).border_color(t.hairline).children(items)
     })
-  );
+  ).child(renderSvgLoadTestSlot(t, state.stressCount));
+}
+function renderSvgLoadTestSlot(t, count) {
+  return panel(t, {
+    surface: "dense",
+    tone: "neutral",
+    padding: "md",
+    gap: "compact",
+    headerZone: sectionEyebrow(
+      t,
+      `SVG planets load test (${count} bodies)`,
+      "Reserved row for the procedural SVG planet generator"
+    ),
+    contentZone: h_flex88().id("debug-stress-svg-slot").items_center().gap(SPACE.s12).p(SPACE.s8).bg(t.canvasBg).border(RULE.hairline).border_color(t.hairline).child(image8(SVG_PLANET_ASSETS[32]).w(SVG_PREVIEW_SIZE_PX).h(SVG_PREVIEW_SIZE_PX)).child(
+      div122().text_size(TEXT_SIZE.compact).text_color(t.textMuted).child(
+        `Ready for 1 / 20 / 200 generated SVG filter-graph planets at 32 px (showing shipped 32 px reference tile).`
+      )
+    )
+  });
 }
 function buildStressBodies(props2) {
   const { t, state, bundle, error, stressSurfacePaths } = props2;
@@ -37000,14 +36865,14 @@ function renderTimingRows(t, bundle) {
     ];
   }
   return bundle.timings.map(
-    (row) => h_flex89().gap(SPACE.s14).py(SPACE.s4).border_b(RULE.hairline).border_color(t.hairline).text_size(TEXT_SIZE.compact).text_color(t.textMuted).child(div123().w(TIMING_SIZE_W).font_semibold().text_color(t.text).child(`${row.size} px`)).child(
-      div123().w(TIMING_SURFACE_W).child(`Surface: ${formatMs(row.surfaceMs)}`)
+    (row) => h_flex88().gap(SPACE.s14).py(SPACE.s4).border_b(RULE.hairline).border_color(t.hairline).text_size(TEXT_SIZE.compact).text_color(t.textMuted).child(div122().w(TIMING_SIZE_W).font_semibold().text_color(t.text).child(`${row.size} px`)).child(
+      div122().w(TIMING_SURFACE_W).child(`Surface: ${formatMs(row.surfaceMs)}`)
     ).child(
-      div123().w(TIMING_CLOUD_W).child(`Clouds: ${formatMs(row.cloudMs)}`)
+      div122().w(TIMING_CLOUD_W).child(`Clouds: ${formatMs(row.cloudMs)}`)
     ).child(
-      div123().w(TIMING_IO_W).child(`Disk I/O: ${formatMs(row.writeMs)}`)
+      div122().w(TIMING_IO_W).child(`Disk I/O: ${formatMs(row.writeMs)}`)
     ).child(
-      div123().w(TIMING_BYTES_W).child(`Size: ${formatKb(row.totalBytes)}`)
+      div122().w(TIMING_BYTES_W).child(`Size: ${formatKb(row.totalBytes)}`)
     )
   );
 }
@@ -37022,12 +36887,12 @@ function renderStressHeader(props2, pulseActive) {
       easing: "ease-in-out"
     })
   );
-  return h_flex89().justify_between().items_center().gap(SPACE.s8).flex_wrap().child(
-    h_flex89().items_center().gap(SPACE.s8).child(indicator).child(
-      div123().text_size(TEXT_SIZE.bodyLg).font_semibold().text_color(t.text).child(`On-screen body benchmark (${state.stressCount} bodies)`)
+  return h_flex88().justify_between().items_center().gap(SPACE.s8).flex_wrap().child(
+    h_flex88().items_center().gap(SPACE.s8).child(indicator).child(
+      div122().text_size(TEXT_SIZE.bodyLg).font_semibold().text_color(t.text).child(`On-screen body benchmark (${state.stressCount} bodies)`)
     )
   ).child(
-    h_flex89().gap(SPACE.s6).children(
+    h_flex88().gap(SPACE.s6).children(
       DEBUG_STRESS_COUNTS.map(
         (count) => toggleChip(t, {
           id: `debug-stress-${count}`,
@@ -37049,6 +36914,87 @@ function renderStressHeader(props2, pulseActive) {
   );
 }
 
+// src/mods/simian-space/views/debug/parts/svg-planet.ts
+import { h_flex as h_flex89, v_flex as v_flex83 } from "gpui-base";
+import { div as div123, image as image9 } from "gpui-kit";
+var SVG_PLANET_SIZES = [256, 96, 32];
+var FRAME_PAD_PX = 12;
+var FRAME_MIN_W = 88;
+var FRAME_MIN_H = 72;
+function renderDebugSvgPlanet(props2) {
+  const { t, spec, bundle, error } = props2;
+  return v_flex83().w_full().gap(SPACE.s12).child(
+    panel(t, {
+      surface: "dense",
+      tone: "neutral",
+      padding: "md",
+      gap: "compact",
+      headerZone: sectionEyebrow(
+        t,
+        "SVG filter-graph planet (256, 96, 32 px)",
+        "Shipped reference assets · sqrt displacement scale · 1:1 host raster (stated size = drawn / 2)"
+      ),
+      contentZone: h_flex89().gap(SPACE.s12).items_end().flex_wrap().children(SVG_PLANET_SIZES.map((size) => renderSvgCard(t, size)))
+    })
+  ).child(
+    panel(t, {
+      surface: "dense",
+      tone: "neutral",
+      padding: "md",
+      gap: "compact",
+      headerZone: sectionEyebrow(
+        t,
+        "Still computed body comparison (256, 96, 32 px)",
+        "Current script-rendered pixel body at the same sizes for direct visual comparison"
+      ),
+      contentZone: h_flex89().gap(SPACE.s12).items_end().flex_wrap().children(
+        SVG_PLANET_SIZES.map((size) => renderComputedCard(t, spec, bundle, error, size))
+      )
+    })
+  );
+}
+function renderSvgCard(t, size) {
+  const stated = size / 2;
+  const assetPath = SVG_PLANET_ASSETS[size];
+  return card(t, {
+    id: `debug-svg-planet-${size}`,
+    surface: "panel",
+    tone: "neutral",
+    fullWidth: false,
+    align: "center",
+    padding: "compact",
+    gap: "sm",
+    headerZone: h_flex89().w_full().justify_between().gap(SPACE.s8).child(div123().text_size(TEXT_SIZE.body).font_semibold().text_color(t.text).child(`${size} px`)).child(
+      div123().text_size(TEXT_SIZE.tag).text_color(t.textDim).child(`stated ${stated}x${stated}`)
+    ),
+    contentZone: div123().flex().items_center().justify_center().w(Math.max(size + FRAME_PAD_PX, FRAME_MIN_W)).h(Math.max(size + FRAME_PAD_PX, FRAME_MIN_H)).bg(t.canvasBg).border(RULE.hairline).border_color(t.hairline).child(image9(assetPath).w(size).h(size))
+  });
+}
+function renderComputedCard(t, spec, bundle, error, size) {
+  const timing = bundle?.timings.find((entry) => entry.size === size) ?? null;
+  const costText = error !== null ? "failed" : timing !== null ? `surf ${formatMs(timing.surfaceMs)} · cld ${formatMs(timing.cloudMs)} · ${formatKb(timing.totalBytes)}` : "generating...";
+  return card(t, {
+    id: `debug-computed-compare-${size}`,
+    surface: "panel",
+    tone: "neutral",
+    fullWidth: false,
+    align: "center",
+    padding: "compact",
+    gap: "sm",
+    headerZone: h_flex89().w_full().justify_between().gap(SPACE.s8).child(div123().text_size(TEXT_SIZE.body).font_semibold().text_color(t.text).child(`${size} px`)).child(div123().text_size(TEXT_SIZE.tag).text_color(t.textDim).child(costText)),
+    contentZone: div123().flex().items_center().justify_center().w(Math.max(size + FRAME_PAD_PX, FRAME_MIN_W)).h(Math.max(size + FRAME_PAD_PX, FRAME_MIN_H)).bg(t.canvasBg).border(RULE.hairline).border_color(t.hairline).child(
+      generatedBody(
+        t,
+        { ...spec, size, role: "planet" },
+        {
+          pixels: bundle?.pixels[size] ?? null,
+          failureReason: error
+        }
+      )
+    )
+  });
+}
+
 // src/mods/simian-space/views/debug/index.ts
 var DEFAULT_LIVE_TELEMETRY = {
   scriptMs: 0,
@@ -37064,7 +37010,7 @@ var DEFAULT_LIVE_TELEMETRY = {
   displayAngleDeg: 0
 };
 function renderDebugTab(props2) {
-  const { t, state, loading, error, encoderSummary, surfaceGenCount, fpsMonitorZone, onDispatch } = props2;
+  const { t, state, error, fpsMonitorZone, onDispatch } = props2;
   const headerZone = renderDebugHeader(t, state, fpsMonitorZone !== null);
   const errorZone = error !== null ? alert(t, {
     id: "debug-error-alert",
@@ -37075,9 +37021,6 @@ function renderDebugTab(props2) {
   const controlsZone = renderDebugControls({
     t,
     state,
-    loading,
-    encoderSummary,
-    surfaceGenCount,
     onDispatch
   });
   const contentZone = renderDebugSection(props2);
@@ -37091,29 +37034,15 @@ function renderDebugTab(props2) {
   });
 }
 function renderDebugHeader(t, state, reserveFpsClearance) {
-  const { spec } = state;
+  const sectionNote = state.section === "svg-planet" ? "SVG filter-graph reference (256, 96, 32 px)" : state.section === "live-sphere" ? `Live textured sphere · ${state.liveSphereSize} px · ${state.liveSphereFps} fps` : state.section === "motion" ? `Host-stacked orbital layers · ${state.moonCount} moons` : `Load test · ${state.stressCount} bodies`;
   return h_flex90().justify_between().items_center().gap(SPACE.s8).flex_wrap().when(reserveFpsClearance, (el) => el.pr(FPS_HUD_CLEARANCE_PX)).child(
-    div124().font_family(HEADING_FONT2).text_size(TEXT_SIZE.titleSm).font_semibold().text_color(t.text).child("Body Renderer Debug")
-  ).child(
-    div124().text_size(TEXT_SIZE.compact).text_color(t.textMuted).child(
-      `seed #${spec.seed} · ${GENERATED_BIOME_PALETTES[spec.biome].label} · ctx ${formatContextShare(spec.contextShare)} · model ${formatModelSize(spec.modelSize)} · rate ${formatTokenRate(spec.tokenRate)} · rings ${spec.rings ? "on" : "off"}`
-    )
-  );
+    div124().font_family(HEADING_FONT2).text_size(TEXT_SIZE.titleSm).font_semibold().text_color(t.text).child("Planet Renderer Debug")
+  ).child(div124().text_size(TEXT_SIZE.compact).text_color(t.textMuted).child(sectionNote));
 }
 function renderDebugSection(props2) {
   const { t, state, bundle, error, stressSurfacePaths, reducedMotion, onDispatch } = props2;
-  if (state.section === "bodies") {
-    return renderDebugShowcase({ t, spec: state.spec, bundle, error });
-  }
-  if (state.section === "motion") {
-    return renderDebugOrbitStage({
-      t,
-      spec: state.spec,
-      moonCount: state.moonCount,
-      bundle,
-      error,
-      reducedMotion
-    });
+  if (state.section === "svg-planet") {
+    return renderDebugSvgPlanet({ t, spec: state.spec, bundle, error });
   }
   if (state.section === "live-sphere") {
     return renderDebugLiveSphere({
@@ -37127,6 +37056,16 @@ function renderDebugSection(props2) {
       mapBuilding: props2.liveMapBuilding ?? false,
       reducedMotion,
       onDispatch
+    });
+  }
+  if (state.section === "motion") {
+    return renderDebugOrbitStage({
+      t,
+      spec: state.spec,
+      moonCount: state.moonCount,
+      bundle,
+      error,
+      reducedMotion
     });
   }
   return renderDebugStress({
@@ -37168,7 +37107,6 @@ var DebugController = class {
   stressPaths = [];
   loading = false;
   error = null;
-  surfaceGenCount = 0;
   requestSeq = 0;
   liveMap = null;
   liveMapKey = null;
@@ -37227,7 +37165,6 @@ var DebugController = class {
         const bundle = await this.bodyAssetStore.prepareForSpec({ seed, biome, rings }, yieldTurn);
         if (seq !== this.requestSeq) return;
         this.bundle = bundle;
-        this.surfaceGenCount += 1;
         this.loading = false;
         if (this.stressPaths.length === 0) {
           const paths = [];
@@ -37284,10 +37221,7 @@ var DebugController = class {
       liveFlatMapPath: this.liveFlatMapPath,
       liveTelemetry: this.liveTelemetry,
       liveMapBuilding: this.liveMapBuilding,
-      loading: this.loading,
       error: this.error,
-      encoderSummary: formatPngEncoderSummary(getPngEncoderDiagnostics()),
-      surfaceGenCount: this.surfaceGenCount,
       reducedMotion,
       fpsMonitorZone: this.state.showFps ? fps_monitor() : null,
       onDispatch: (action, actionCx) => this.handleAction(action, actionCx)
@@ -43988,7 +43922,7 @@ function syncTextInputValue(input, nextValue, setSyncing) {
 }
 
 // src/mods/simian-space/views/shell/index.ts
-import { image as image8 } from "gpui-kit";
+import { image as image10 } from "gpui-kit";
 
 // src/mods/simian-space/views/shell/bottom-bar.ts
 import { h_flex as h_flex91 } from "gpui-base";
@@ -44776,7 +44710,7 @@ function renderWorkspaceShell(props2) {
   const { t, narrowWindow } = shellProps;
   const focusedMemberId = shellProps.focusedMemberId ?? null;
   const sky = computeSkyCover(viewportWidth, viewportHeight);
-  const skyZone = image8(ART.sky).absolute().left(sky.left).top(sky.top).w(sky.width).h(sky.height);
+  const skyZone = image10(ART.sky).absolute().left(sky.left).top(sky.top).w(sky.width).h(sky.height);
   const actionNoticeZone = props2.actionNotice !== null ? renderActionNoticeBar(
     t,
     props2.actionNotice,

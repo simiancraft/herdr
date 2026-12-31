@@ -1069,7 +1069,7 @@ describe('SimianSpace main.ts integration behavior', () => {
     expect(trackedHandle?.released).toBe(true);
   });
 
-  test('Debug tab is accessible in Live and Demo modes and switches across Bodies, Motion, and Stress sections', () => {
+  test('Debug tab is accessible in Live and Demo modes and switches across SVG planet, Live sphere, Motion, and Stress sections', () => {
     seedLiveLead('live');
     herdrMock.checking = () => true;
     const cx = makeFakeContext();
@@ -1082,30 +1082,31 @@ describe('SimianSpace main.ts integration behavior', () => {
       debugNav?.onClick?.({ click_count: 1 }, cx);
       root = view.render();
 
-      expect(collectText(root)).toContain('Body Renderer Debug');
-      const encoderLine = findById(root, 'debug-encoder-status');
-      expect(encoderLine).not.toBeNull();
-      expect(collectText(encoderLine as RecordedNode).join(' ')).toContain('PNG encoder:');
-      expect(findById(root, 'debug-sec-bodies')).not.toBeNull();
+      expect(collectText(root)).toContain('Planet Renderer Debug');
+      expect(findById(root, 'debug-encoder-status')).toBeNull();
+      expect(findById(root, 'debug-sec-svg-planet')).not.toBeNull();
+      expect(findById(root, 'debug-sec-live-sphere')).not.toBeNull();
       expect(findById(root, 'debug-sec-motion')).not.toBeNull();
       expect(findById(root, 'debug-sec-stress')).not.toBeNull();
+      expect(findById(root, 'debug-svg-planet-256')).not.toBeNull();
 
       // Switch to Motion & Orbits
       findById(root, 'debug-sec-motion')?.onClick?.({ click_count: 1 }, cx);
       root = view.render();
       expect(collectText(root)).toContain('ORBITAL RING & GENERATED MOONS');
 
-      // Switch to Stress & FPS
+      // Switch to Load test
       findById(root, 'debug-sec-stress')?.onClick?.({ click_count: 1 }, cx);
       root = view.render();
       expect(collectText(root)).toContain('HOST GENERATION TIMINGS (COMPUTED PIXELS)');
+      expect(findById(root, 'debug-stress-svg-slot')).not.toBeNull();
 
       // Toggle Demo mode and confirm Debug tab is also accessible in Demo
       findById(root, 'top-demo-toggle')?.onClick?.({ click_count: 1 }, cx);
       root = view.render();
       findById(root, 'nav-debug')?.onClick?.({ click_count: 1 }, cx);
       root = view.render();
-      expect(collectText(root)).toContain('Body Renderer Debug');
+      expect(collectText(root)).toContain('Planet Renderer Debug');
     } finally {
       view.close(cx);
     }

@@ -44,7 +44,8 @@ describe('DebugController', () => {
     controller.ensureReady(cx);
     const initialTree = controller.renderCanvas(t, false);
     const initialText = collectText(initialTree).join(' ');
-    expect(initialText).toContain('Body Renderer Debug');
+    expect(initialText).toContain('Planet Renderer Debug');
+    expect(initialText).toContain('1. SVG planet');
 
     // Non-regen action updates live state and notifies
     controller.handleAction({ type: 'set-section', section: 'stress' }, cx);
