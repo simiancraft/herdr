@@ -22,24 +22,36 @@ export function factoryActivity(factory: Factory, now: number) {
   const counts = factory.summary === undefined ? fromCards(factory) : factory.summary;
   const line = counts?.line;
   const station = line?.stationAt ?? null;
-  const age = formatAge(station, now);
-  const unavailable = counts === null || factory.staleError !== null;
-  const moving = !unavailable && station !== null && now - station < DAY;
-  const status = unavailable
-    ? 'Not read'
-    : moving
-      ? 'Moving'
+  const repo = factory.repositoryActivity;
+  const history =
+    factory.demoHistory ??
+    (repo && new Date(repo.readAt).toDateString() === new Date(now).toDateString() ? repo : null);
+  const lineKnown = counts !== null && factory.staleError === null;
+  const recentRepo = history && repo ? repo.latest : null;
+  const source =
+    recentRepo !== null && (!lineKnown || station === null || recentRepo > station)
+      ? 'Repository'
+      : 'Line';
+  const latest = source === 'Repository' ? recentRepo : lineKnown ? station : null;
+  const age = formatAge(latest, now);
+  const moving = latest !== null && latest <= now && now - latest < DAY;
+  const pendingRepo = !history && !!counts?.repositories?.length;
+  const status = moving
+    ? 'Moving'
+    : !lineKnown
+      ? 'Not read'
       : age === null
         ? 'Unknown'
-        : `Quiet for ${age.split(' ')[0]}`;
-  const reason = unavailable
-    ? counts
-      ? 'Cached board'
-      : 'Board unavailable'
-    : age
-      ? `Line · ${age} ago`
+        : pendingRepo
+          ? 'Line quiet'
+          : `Quiet for ${age.split(' ')[0]}`;
+  const reason = age
+    ? `${source} · ${age} ago`
+    : !lineKnown
+      ? counts
+        ? 'Cached board'
+        : 'Board unavailable'
       : 'No station time';
-  const history = factory.demoHistory;
   const phases = Object.entries(counts?.phases ?? {}).filter(
     ([key, n]) => !(/\bdone$/i.test(key) && n === 0),
   );

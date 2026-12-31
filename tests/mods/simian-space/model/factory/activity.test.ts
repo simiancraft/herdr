@@ -56,3 +56,31 @@ test('five columns fit desktop, two stay compact, and narrow cards wrap', () => 
   expect(factoryLayout(320, 400, 5).columns).toBe(1);
   expect(factoryLayout(320, 400, 5).bandHeight).toBeLessThan(140);
 });
+
+test('a repository can be moving while the line is quiet, without carrying yesterday into today', () => {
+  const f = buildDemoSnapshot(now).factories[1];
+  if (!f) throw new Error('Missing demo fixture');
+  const { demoHistory: _, ...board } = f;
+  const recent = {
+    ...board,
+    summary: {
+      open: 0,
+      review: 0,
+      unknown: 0,
+      phases: {},
+      repositories: ['example/demo'],
+      line: { stationAt: now - 58 * 86400000, boardAt: now, done: 0, total: 0 },
+    },
+    repositoryActivity: {
+      readAt: now,
+      latest: now - 120000,
+      merged: Array(14).fill(1),
+      closed: Array(14).fill(0),
+    },
+  };
+  const activity = factoryActivity(recent, now);
+  expect(activity.status).toBe('Moving');
+  expect(activity.reason).toContain('Repository');
+  expect(factoryActivity(recent, now + 86400000).history).toBeNull();
+  expect(factoryActivity({ ...recent, repositoryActivity: null }, now).status).toBe('Line quiet');
+});

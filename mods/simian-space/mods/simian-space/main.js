@@ -40629,12 +40629,17 @@ function factoryActivity(factory, now) {
   const counts = factory.summary === void 0 ? fromCards(factory) : factory.summary;
   const line = counts?.line;
   const station = line?.stationAt ?? null;
-  const age = formatAge(station, now);
-  const unavailable = counts === null || factory.staleError !== null;
-  const moving = !unavailable && station !== null && now - station < DAY;
-  const status = unavailable ? "Not read" : moving ? "Moving" : age === null ? "Unknown" : `Quiet for ${age.split(" ")[0]}`;
-  const reason = unavailable ? counts ? "Cached board" : "Board unavailable" : age ? `Line · ${age} ago` : "No station time";
-  const history = factory.demoHistory;
+  const repo = factory.repositoryActivity;
+  const history = factory.demoHistory ?? (repo && new Date(repo.readAt).toDateString() === new Date(now).toDateString() ? repo : null);
+  const lineKnown = counts !== null && factory.staleError === null;
+  const recentRepo = history && repo ? repo.latest : null;
+  const source = recentRepo !== null && (!lineKnown || station === null || recentRepo > station) ? "Repository" : "Line";
+  const latest = source === "Repository" ? recentRepo : lineKnown ? station : null;
+  const age = formatAge(latest, now);
+  const moving = latest !== null && latest <= now && now - latest < DAY;
+  const pendingRepo = !history && !!counts?.repositories?.length;
+  const status = moving ? "Moving" : !lineKnown ? "Not read" : age === null ? "Unknown" : pendingRepo ? "Line quiet" : `Quiet for ${age.split(" ")[0]}`;
+  const reason = age ? `${source} · ${age} ago` : !lineKnown ? counts ? "Cached board" : "Board unavailable" : "No station time";
   const phases = Object.entries(counts?.phases ?? {}).filter(
     ([key, n]) => !(/\bdone$/i.test(key) && n === 0)
   );
@@ -99532,9 +99537,11 @@ function boardCounts(pages, rawBlueprint) {
   const phases = new Map(boardPhases.map((name) => [name, 0]));
   let stationAt = null;
   let done = 0;
+  const repositories = /* @__PURE__ */ new Set();
   const counts = { open: 0, review: 0, unknown: 0 };
   for (const [index, item] of rawItems.entries()) {
-    const { statusName, trackerState, placedAtMs } = parseBoardItem(item, index);
+    const { statusName, trackerState, placedAtMs, repository } = parseBoardItem(item, index);
+    if (repository) repositories.add(repository.toLowerCase());
     if (placedAtMs !== null && (stationAt === null || placedAtMs > stationAt))
       stationAt = placedAtMs;
     if (isRecord(item.phase) && typeof item.phase.name === "string" && /\bdone$/i.test(item.phase.name.trim()))
@@ -99549,6 +99556,7 @@ function boardCounts(pages, rawBlueprint) {
   }
   return {
     ...counts,
+    ...repositories.size ? { repositories: Array.from(repositories).sort() } : {},
     phases: Object.fromEntries(phases),
     line: { stationAt, boardAt: boardUpdatedAtMs, done, total: rawItems.length }
   };
@@ -100115,7 +100123,14 @@ async function loadSummary(url, machine, deps) {
   const values = Object.fromEntries(pairs.map(([key, value]) => [key, Number(value)]));
   if (Object.values(values).reduce((a, b) => a + b, 0) !== open) return null;
   const line = raw.counts.line;
-  const counts = { open, review, unknown, phases: values };
+  const repositories = raw.counts.repositories;
+  const counts = {
+    open,
+    review,
+    unknown,
+    phases: values,
+    ...Array.isArray(repositories) && repositories.every((r) => typeof r === "string") ? { repositories: repositories.map(String) } : {}
+  };
   if (line === void 0) return { time: raw.time, counts };
   if (!(isRecord(line) && isNullableValidEpochMs(line.stationAt) && isNullableValidEpochMs(line.boardAt) && isNonNegativeSafeInt(line.done) && isNonNegativeSafeInt(line.total)) || line.done > line.total || line.total < open + unknown)
     return null;
@@ -100629,8 +100644,8 @@ var SUMMARY_SELECTION = `projectV2(number: $n) {
       }
       content {
         __typename
-        ... on Issue { state }
-        ... on PullRequest { state }
+        ... on Issue { state repository { nameWithOwner } }
+        ... on PullRequest { state repository { nameWithOwner } }
       }
     }
   }
@@ -100839,6 +100854,88 @@ function validateBoardPage(payload, target, machine) {
   };
 }
 
+// src/mods/simian-space/io/repository-activity.ts
+import { checking as checking8, exec as exec2 } from "herdr";
+var SEARCH = `query($queryText:String!,$after:String){
+ search(query:$queryText,type:ISSUE,first:100,after:$after){
+ issueCount pageInfo{hasNextPage endCursor}
+ nodes{... on PullRequest{id mergedAt} ... on Issue{id closedAt}}
+ }
+}`;
+async function readRepositoryActivity(repositories, source) {
+  if (checking8() || !source.current()) throw new Error("Activity read cancelled.");
+  const days = Array.from({ length: 14 }, (_, i) => {
+    const date = new Date(source.now);
+    date.setHours(0, 0, 0, 0);
+    date.setDate(date.getDate() - 13 + i);
+    return date.getTime();
+  });
+  const first = days[0];
+  if (first === void 0) throw new Error("Missing start day.");
+  const since = new Date(first).toISOString().replace(".000Z", "Z");
+  const result = {
+    merged: days.map(() => 0),
+    closed: days.map(() => 0),
+    readAt: source.now,
+    latest: null
+  };
+  const deadline = Date.now() + 3e4;
+  const scopes = [];
+  for (const repo of new Set(repositories.map((r) => r.toLowerCase()))) {
+    if (!/^[a-z0-9-]+\/[a-z0-9._-]+$/.test(repo) || repo.length > 160)
+      throw new Error("Invalid repository.");
+    const term = `repo:${repo}`;
+    const prev = scopes.at(-1);
+    if (prev && prev.length + term.length < 185) scopes[scopes.length - 1] = `${prev} ${term}`;
+    else scopes.push(term);
+  }
+  if (!scopes.length || scopes.length > 8) throw new Error("Repository scope unavailable.");
+  for (const kind of ["merged", "closed"]) {
+    const seen = /* @__PURE__ */ new Set();
+    for (const scope of scopes) {
+      const filter = kind === "merged" ? "is:pr is:merged merged" : "is:issue is:closed closed";
+      const query = `${scope} ${filter}:>=${since}`;
+      let cursor = null;
+      const initial = seen.size;
+      let expected;
+      for (let page = 0; page < 10; page++) {
+        const timeout = deadline - Date.now();
+        if (!source.current() || timeout <= 0) throw new Error("Activity read interrupted.");
+        const args = ["api", "graphql", "-f", `query=${SEARCH}`, "-f", `queryText=${query}`];
+        if (cursor !== null) args.push("-f", `after=${cursor}`);
+        const response = await (source.run ?? exec2)("gh", args, { on: source.machine, timeout });
+        if (response.code !== 0 || !source.current() || Date.now() >= deadline)
+          throw new Error("Activity unavailable.");
+        const raw = JSON.parse(response.stdout);
+        if (!isRecord(raw) || raw.errors || !isRecord(raw.data) || !isRecord(raw.data.search))
+          throw new Error("Activity unavailable.");
+        const { nodes, pageInfo, issueCount } = raw.data.search;
+        if (!(isRecord(pageInfo) && Array.isArray(nodes) && isNonNegativeSafeInt(issueCount)) || issueCount > 1e3 || expected !== void 0 && expected !== issueCount)
+          throw new Error("Incomplete activity.");
+        expected = issueCount;
+        for (const item of nodes) {
+          if (!isRecord(item) || typeof item.id !== "string" || seen.has(item.id))
+            throw new Error("Incomplete activity.");
+          seen.add(item.id);
+          const stamp = item[kind === "merged" ? "mergedAt" : "closedAt"];
+          const at = typeof stamp === "string" ? Date.parse(stamp) : NaN;
+          if (!Number.isFinite(at) || at < first) throw new Error("Invalid activity time.");
+          if (at > source.now) continue;
+          let index = 13;
+          while (index > 0 && (days[index] ?? 0) > at) index--;
+          result[kind][index] = (result[kind][index] ?? 0) + 1;
+          result.latest = Math.max(result.latest ?? 0, at);
+        }
+        if (pageInfo.hasNextPage === false && seen.size - initial === expected) break;
+        if (pageInfo.hasNextPage !== true || typeof pageInfo.endCursor !== "string" || !pageInfo.endCursor || pageInfo.endCursor === cursor || page === 9)
+          throw new Error("Incomplete activity pages.");
+        cursor = pageInfo.endCursor;
+      }
+    }
+  }
+  return result;
+}
+
 // src/mods/simian-space/io/registered-boards.ts
 var RegisteredBoards = class {
   boards = /* @__PURE__ */ new Map();
@@ -100871,6 +100968,8 @@ var RegisteredBoards = class {
           failure: null,
           failures: 0,
           nextRead: 0,
+          nextActivity: 0,
+          history: null,
           cached: false
         });
     }
@@ -100892,7 +100991,7 @@ var RegisteredBoards = class {
     if (this.selected !== null) this.urgent = true;
   }
   moreInitial() {
-    return this.selected === null && Array.from(this.boards.values()).some((b) => b.initial);
+    return this.selected === null && Array.from(this.boards.values()).some((b) => b.initial) || this.dueActivity() !== void 0;
   }
   needsCache() {
     return this.selected === null ? Array.from(this.boards.values()).some((b) => !b.cached) : this.boards.get(this.selected)?.cached === false;
@@ -100901,6 +101000,7 @@ var RegisteredBoards = class {
     return {
       rows: Array.from(this.boards.values(), (b) => ({
         entry: b.entry,
+        history: b.history,
         counts: b.counts,
         notice: b.notice,
         readAt: b.readAt,
@@ -100919,7 +101019,7 @@ var RegisteredBoards = class {
       (oldest, b) => b.nextRead <= now && (!oldest || b.nextRead < oldest.nextRead) ? b : oldest,
       null
     ));
-    if (!row) return false;
+    if (!row) return this.readActivity();
     const generation = this.generation;
     const { id, url, machine } = row.entry;
     const current = () => generation === this.generation && this.boards.get(id) === row && this.options.visible();
@@ -100980,6 +101080,10 @@ var RegisteredBoards = class {
       if (nextDetail) this.detail = nextDetail;
       row.notice = saved.saved ? notice : "Could not save board counts.";
       row.initial = false;
+      if (row.counts?.repositories?.join(",") !== counts.repositories?.join(",")) {
+        row.nextActivity = 0;
+        row.history = null;
+      }
       row.counts = counts;
       row.readAt = time;
       row.failure = null;
@@ -100998,6 +101102,37 @@ var RegisteredBoards = class {
     } finally {
       this.busy = false;
     }
+  }
+  dueActivity() {
+    const now = this.now();
+    return Array.from(this.boards.values()).find(
+      (b) => b.counts?.repositories?.length && b.nextActivity <= now
+    );
+  }
+  async readActivity() {
+    const row = this.dueActivity();
+    const repositories = row?.counts?.repositories;
+    if (!(row && repositories)) return false;
+    const generation = this.generation;
+    const current = () => generation === this.generation && this.boards.get(row.entry.id) === row && this.options.visible();
+    this.busy = true;
+    try {
+      const history = await readRepositoryActivity(repositories, {
+        current,
+        now: this.now(),
+        machine: row.entry.machine,
+        run: this.options.exec
+      });
+      if (!current()) return false;
+      row.history = history;
+    } catch {
+      if (!current()) return false;
+      row.history = null;
+    } finally {
+      this.busy = false;
+    }
+    row.nextActivity = this.now() + 15 * 6e4;
+    return true;
   }
 };
 
@@ -101145,7 +101280,13 @@ var LiveFactories = class {
   publish() {
     const { rows, detail: detail2 } = this.boards.snapshot();
     this.factories = rows.map(
-      (row) => row.entry.id === detail2?.id ? { ...detail2, name: row.entry.name, staleError: row.failure, summary: row.counts } : summaryFactory(row)
+      (row) => row.entry.id === detail2?.id ? {
+        ...detail2,
+        name: row.entry.name,
+        staleError: row.failure,
+        summary: row.counts,
+        repositoryActivity: row.history
+      } : summaryFactory(row)
     );
     const selected = rows.find((r) => r.entry.id === this.selected);
     this.cacheNotice = selected?.notice ?? null;
@@ -101155,11 +101296,12 @@ var LiveFactories = class {
     if (selected.failure) this.state = failFactoryLoad(this.state, selected.failure);
   }
 };
-function summaryFactory({ entry, counts, readAt, failure }) {
+function summaryFactory({ entry, counts, readAt, failure, history }) {
   return {
     id: entry.id,
     name: entry.name,
     summary: counts,
+    repositoryActivity: history,
     boardLabel: entry.url,
     repository: "",
     sourceLabel: "GitHub Projects",
@@ -101184,7 +101326,7 @@ function summaryFactory({ entry, counts, readAt, failure }) {
 
 // src/mods/simian-space/io/place-skies.ts
 import { mkdir as mkdir3, readdir as readdir2, unlink as unlink3 } from "fs/promises";
-import { appHome as appHome5, checking as checking8, readTextFile as readTextFile5, writeTextFile as writeTextFile3 } from "herdr";
+import { appHome as appHome5, checking as checking9, readTextFile as readTextFile5, writeTextFile as writeTextFile3 } from "herdr";
 import { join as join4 } from "path";
 
 // src/lib/simian-herdr-ui/components/galactic-backdrop/place.ts
@@ -101288,7 +101430,7 @@ var PlaceSkyStore = class {
   files = /* @__PURE__ */ new Set();
   ready = false;
   async forPlace(place2, mode, current) {
-    if (checking8() || !current()) return null;
+    if (checking9() || !current()) return null;
     const dir = join4(appHome5(), ROOT);
     await mkdir3(dir, { recursive: true });
     const file2 = join4(dir, `slots-${mode}.json`);
@@ -101311,7 +101453,7 @@ var PlaceSkyStore = class {
     return null;
   }
   async prepare(recipe, current) {
-    if (checking8() || !current()) return null;
+    if (checking9() || !current()) return null;
     const dir = join4(appHome5(), ROOT);
     const name = skyFileName(recipe);
     if (!this.ready) {

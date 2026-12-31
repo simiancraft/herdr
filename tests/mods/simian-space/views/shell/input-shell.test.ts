@@ -277,7 +277,27 @@ describe('Input and shell behavioral tests', () => {
       }
       return Promise.resolve(null);
     };
-    herdrMock.exec = () => {
+    let activityReads = 0;
+    herdrMock.exec = (_command, args) => {
+      if (
+        Array.isArray(args) &&
+        args.some((arg) => typeof arg === 'string' && arg.startsWith('queryText='))
+      ) {
+        activityReads++;
+        return Promise.resolve({
+          code: 0,
+          stdout: JSON.stringify({
+            data: {
+              search: {
+                issueCount: 0,
+                nodes: [],
+                pageInfo: { hasNextPage: false, endCursor: null },
+              },
+            },
+          }),
+          stderr: '',
+        });
+      }
       execCount += 1;
       if (execCount <= 2) {
         return Promise.resolve({ code: 0, stdout: makeBoardPayload('Board v1'), stderr: '' });
@@ -299,6 +319,7 @@ describe('Input and shell behavioral tests', () => {
       findById(root, 'nav-factories')?.onClick?.({ click_count: 1 }, cx);
       await new Promise((r) => setTimeout(r, 0));
       expect(execCount).toBe(1);
+      expect(activityReads).toBe(2);
       findById(view.render(), 'factory-open-f-original')?.onClick?.({ click_count: 1 }, cx);
       await new Promise((r) => setTimeout(r, 0));
       root = view.render();
@@ -333,6 +354,7 @@ describe('Input and shell behavioral tests', () => {
       findById(view.render(), 'nav-factories')?.onClick?.({ click_count: 1 }, cx);
       await new Promise((r) => setTimeout(r, 0));
       expect(execCount).toBe(4);
+      expect(activityReads).toBe(2);
       finishPending('Board v3');
       await new Promise((r) => setTimeout(r, 0));
     } finally {

@@ -2,7 +2,7 @@ import { BURNDOWN_BLUEPRINT } from '../model/blueprint.data.ts';
 import { parseBoardUrl } from '../model/board-url.ts';
 import { boardCounts, buildFactorySnapshot } from '../model/factory/snapshot.ts';
 import { overviewCounts } from '../model/factory/totals.ts';
-import type { Factory } from '../model/types.ts';
+import type { Factory, RepositoryActivity } from '../model/types.ts';
 import {
   type CacheDeps,
   loadCachedFactory,
@@ -12,6 +12,7 @@ import {
 } from './cache.ts';
 import type { Registration } from './factory-register.ts';
 import { type ExecFn, fetchBoardPages } from './github.ts';
+import { readRepositoryActivity } from './repository-activity.ts';
 
 interface Board {
   entry: Registration;
@@ -22,6 +23,8 @@ interface Board {
   failure: string | null;
   failures: number;
   nextRead: number;
+  nextActivity: number;
+  history: RepositoryActivity | null;
   cached: boolean;
 }
 
@@ -66,6 +69,8 @@ export class RegisteredBoards {
           failure: null,
           failures: 0,
           nextRead: 0,
+          nextActivity: 0,
+          history: null,
           cached: false,
         });
     }
@@ -90,7 +95,10 @@ export class RegisteredBoards {
   }
 
   moreInitial() {
-    return this.selected === null && Array.from(this.boards.values()).some((b) => b.initial);
+    return (
+      (this.selected === null && Array.from(this.boards.values()).some((b) => b.initial)) ||
+      this.dueActivity() !== undefined
+    );
   }
 
   needsCache() {
@@ -103,6 +111,7 @@ export class RegisteredBoards {
     return {
       rows: Array.from(this.boards.values(), (b) => ({
         entry: b.entry,
+        history: b.history,
         counts: b.counts,
         notice: b.notice,
         readAt: b.readAt,
@@ -130,7 +139,7 @@ export class RegisteredBoards {
                 b.nextRead <= now && (!oldest || b.nextRead < oldest.nextRead) ? b : oldest,
               null,
             ));
-    if (!row) return false;
+    if (!row) return this.readActivity();
     const generation = this.generation;
     const { id, url, machine } = row.entry;
     const current = () =>
@@ -195,6 +204,10 @@ export class RegisteredBoards {
       if (nextDetail) this.detail = nextDetail;
       row.notice = saved.saved ? notice : 'Could not save board counts.';
       row.initial = false;
+      if (row.counts?.repositories?.join(',') !== counts.repositories?.join(',')) {
+        row.nextActivity = 0;
+        row.history = null;
+      }
       row.counts = counts;
       row.readAt = time;
       row.failure = null;
@@ -213,5 +226,42 @@ export class RegisteredBoards {
     } finally {
       this.busy = false;
     }
+  }
+
+  private dueActivity() {
+    const now = this.now();
+    return Array.from(this.boards.values()).find(
+      (b) => b.counts?.repositories?.length && b.nextActivity <= now,
+    );
+  }
+
+  private async readActivity() {
+    const row = this.dueActivity();
+    const repositories = row?.counts?.repositories;
+    if (!(row && repositories)) return false;
+    const generation = this.generation;
+    const current = () =>
+      generation === this.generation &&
+      this.boards.get(row.entry.id) === row &&
+      this.options.visible();
+    this.busy = true;
+    try {
+      const history = await readRepositoryActivity(repositories, {
+        current,
+        now: this.now(),
+        machine: row.entry.machine,
+        run: this.options.exec,
+      });
+      if (!current()) return false;
+      row.history = history;
+    } catch {
+      if (!current()) return false;
+      // An incomplete search is unknown. Never replace it with an all-zero series.
+      row.history = null;
+    } finally {
+      this.busy = false;
+    }
+    row.nextActivity = this.now() + 15 * 60_000;
+    return true;
   }
 }
