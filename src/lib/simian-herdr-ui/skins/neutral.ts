@@ -12,6 +12,8 @@ import {
   type SkinFocusRingSpec,
 } from './contract.ts';
 import { buildNeutralAlertSkin } from './neutral-alert.ts';
+import { buildNeutralAlertDialogSkin } from './neutral-alert-dialog.ts';
+import { buildNeutralAutocompleteSkin } from './neutral-autocomplete.ts';
 import { buildNeutralAvatarSkin } from './neutral-avatar.ts';
 import { buildNeutralBadgeSkin } from './neutral-badge.ts';
 import { buildNeutralBreadcrumbSkin } from './neutral-breadcrumb.ts';
@@ -20,7 +22,11 @@ import { buildNeutralCardSkin } from './neutral-card.ts';
 import { buildNeutralCarouselSkin } from './neutral-carousel.ts';
 import { buildNeutralCheckboxSkin } from './neutral-checkbox.ts';
 import { buildNeutralCollapsibleSkin } from './neutral-collapsible.ts';
+import { buildNeutralColorPickerSkin } from './neutral-color-picker.ts';
+import { buildNeutralComboboxSkin } from './neutral-combobox.ts';
+import { buildNeutralCommandSkin } from './neutral-command.ts';
 import { buildNeutralDateInputSkin } from './neutral-date-input.ts';
+import { buildNeutralDatePickerSkin } from './neutral-date-picker.ts';
 import { buildNeutralDialogSkin } from './neutral-dialog.ts';
 import { buildNeutralDrawerSkin } from './neutral-drawer.ts';
 import { buildNeutralEmptyStateSkin } from './neutral-empty-state.ts';
@@ -34,7 +40,9 @@ import { buildNeutralLabelValueSkin } from './neutral-label-value.ts';
 import { buildNeutralListItemSkin } from './neutral-list-item.ts';
 import { buildNeutralListboxSkin } from './neutral-listbox.ts';
 import { buildNeutralMenuSkin } from './neutral-menu.ts';
+import { buildNeutralMenubarSkin } from './neutral-menubar.ts';
 import { buildNeutralMeterSkin } from './neutral-meter.ts';
+import { buildNeutralNavigationMenuSkin } from './neutral-navigation-menu.ts';
 import { buildNeutralNumberInputSkin } from './neutral-number-input.ts';
 import { buildNeutralPaginationSkin } from './neutral-pagination.ts';
 import { buildNeutralPanelSkin } from './neutral-panel.ts';
@@ -47,6 +55,7 @@ import { buildNeutralResizableSkin } from './neutral-resizable.ts';
 import { buildNeutralScrollAreaSkin } from './neutral-scroll-area.ts';
 import { buildNeutralSearchSkin } from './neutral-search.ts';
 import { buildNeutralSegmentedControlSkin } from './neutral-segmented-control.ts';
+import { buildNeutralSelectSkin } from './neutral-select.ts';
 import { buildNeutralSeparatorSkin } from './neutral-separator.ts';
 import { buildNeutralSkeletonSkin } from './neutral-skeleton.ts';
 import { buildNeutralSliderSkin } from './neutral-slider.ts';
@@ -63,6 +72,8 @@ import { buildNeutralToggleSkin } from './neutral-toggle.ts';
 import { buildNeutralTokenInputSkin } from './neutral-token-input.ts';
 import { buildNeutralToolbarSkin } from './neutral-toolbar.ts';
 import { buildNeutralTooltipSkin } from './neutral-tooltip.ts';
+import { buildNeutralTreeSkin } from './neutral-tree.ts';
+import { buildNeutralTriggerMenuSkin } from './neutral-trigger-menu.ts';
 import { buildNeutralVirtualListSkin } from './neutral-virtual-list.ts';
 import type { KitTokens } from './tokens.ts';
 
@@ -125,6 +136,17 @@ export const NEUTRAL_SKIN: KitSkin = defineSkin({
     listbox: buildNeutralListboxSkin,
     calendar: buildNeutralCalendarSkin,
     'virtual-list': buildNeutralVirtualListSkin,
+    'trigger-menu': buildNeutralTriggerMenuSkin,
+    menubar: buildNeutralMenubarSkin,
+    'date-picker': buildNeutralDatePickerSkin,
+    tree: buildNeutralTreeSkin,
+    combobox: buildNeutralComboboxSkin,
+    autocomplete: buildNeutralAutocompleteSkin,
+    'color-picker': buildNeutralColorPickerSkin,
+    'alert-dialog': buildNeutralAlertDialogSkin,
+    command: buildNeutralCommandSkin,
+    'navigation-menu': buildNeutralNavigationMenuSkin,
+    select: buildNeutralSelectSkin,
   },
   fallback: buildNeutralFallbackSkin,
 });

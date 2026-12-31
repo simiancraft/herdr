@@ -9,6 +9,8 @@
 
 import { ACCORDION_CATALOGUE_ENTRY } from './components/accordion/scene.ts';
 import { ALERT_CATALOGUE_ENTRY } from './components/alert/scene.ts';
+import { ALERT_DIALOG_CATALOGUE_ENTRY } from './components/alert-dialog/scene.ts';
+import { AUTOCOMPLETE_CATALOGUE_ENTRY } from './components/autocomplete/scene.ts';
 import { AVATAR_CATALOGUE_ENTRY } from './components/avatar/scene.ts';
 import { BADGE_CATALOGUE_ENTRY } from './components/badge/scene.ts';
 import { BREADCRUMB_CATALOGUE_ENTRY } from './components/breadcrumb/scene.ts';
@@ -18,7 +20,11 @@ import { CARD_CATALOGUE_ENTRY } from './components/card/scene.ts';
 import { CAROUSEL_CATALOGUE_ENTRY } from './components/carousel/scene.ts';
 import { CHECKBOX_CATALOGUE_ENTRY } from './components/checkbox/scene.ts';
 import { COLLAPSIBLE_CATALOGUE_ENTRY } from './components/collapsible/scene.ts';
+import { COLOR_PICKER_CATALOGUE_ENTRY } from './components/color-picker/scene.ts';
+import { COMBOBOX_CATALOGUE_ENTRY } from './components/combobox/scene.ts';
+import { COMMAND_CATALOGUE_ENTRY } from './components/command/scene.ts';
 import { DATE_INPUT_CATALOGUE_ENTRY } from './components/date-input/scene.ts';
+import { DATE_PICKER_CATALOGUE_ENTRY } from './components/date-picker/scene.ts';
 import { DIALOG_CATALOGUE_ENTRY } from './components/dialog/scene.ts';
 import { DRAWER_CATALOGUE_ENTRY } from './components/drawer/scene.ts';
 import { EMPTY_STATE_CATALOGUE_ENTRY } from './components/empty-state/scene.ts';
@@ -33,7 +39,9 @@ import { LABEL_VALUE_CATALOGUE_ENTRY } from './components/label-value/scene.ts';
 import { LIST_ITEM_CATALOGUE_ENTRY } from './components/list-item/scene.ts';
 import { LISTBOX_CATALOGUE_ENTRY } from './components/listbox/scene.ts';
 import { MENU_CATALOGUE_ENTRY } from './components/menu/scene.ts';
+import { MENUBAR_CATALOGUE_ENTRY } from './components/menubar/scene.ts';
 import { METER_CATALOGUE_ENTRY } from './components/meter/scene.ts';
+import { NAVIGATION_MENU_CATALOGUE_ENTRY } from './components/navigation-menu/scene.ts';
 import { NUMBER_INPUT_CATALOGUE_ENTRY } from './components/number-input/scene.ts';
 import { PAGINATION_CATALOGUE_ENTRY } from './components/pagination/scene.ts';
 import { PANEL_CATALOGUE_ENTRY } from './components/panel/scene.ts';
@@ -47,6 +55,7 @@ import type { KitCatalogueEntry } from './components/scene-types.ts';
 import { SCROLL_AREA_CATALOGUE_ENTRY } from './components/scroll-area/scene.ts';
 import { SEARCH_CATALOGUE_ENTRY } from './components/search/scene.ts';
 import { SEGMENTED_CONTROL_CATALOGUE_ENTRY } from './components/segmented-control/scene.ts';
+import { SELECT_CATALOGUE_ENTRY } from './components/select/scene.ts';
 import { SEPARATOR_CATALOGUE_ENTRY } from './components/separator/scene.ts';
 import { SKELETON_CATALOGUE_ENTRY } from './components/skeleton/scene.ts';
 import { SLIDER_CATALOGUE_ENTRY } from './components/slider/scene.ts';
@@ -64,6 +73,8 @@ import { TOGGLE_CATALOGUE_ENTRY } from './components/toggle/scene.ts';
 import { TOKEN_INPUT_CATALOGUE_ENTRY } from './components/token-input/scene.ts';
 import { TOOLBAR_CATALOGUE_ENTRY } from './components/toolbar/scene.ts';
 import { TOOLTIP_CATALOGUE_ENTRY } from './components/tooltip/scene.ts';
+import { TREE_CATALOGUE_ENTRY } from './components/tree/scene.ts';
+import { TRIGGER_MENU_CATALOGUE_ENTRY } from './components/trigger-menu/scene.ts';
 import { VIRTUAL_LIST_CATALOGUE_ENTRY } from './components/virtual-list/scene.ts';
 
 export const KIT_CATALOGUE: readonly KitCatalogueEntry[] = [
@@ -123,6 +134,17 @@ export const KIT_CATALOGUE: readonly KitCatalogueEntry[] = [
   LISTBOX_CATALOGUE_ENTRY,
   CALENDAR_CATALOGUE_ENTRY,
   VIRTUAL_LIST_CATALOGUE_ENTRY,
+  TRIGGER_MENU_CATALOGUE_ENTRY,
+  MENUBAR_CATALOGUE_ENTRY,
+  DATE_PICKER_CATALOGUE_ENTRY,
+  TREE_CATALOGUE_ENTRY,
+  COMBOBOX_CATALOGUE_ENTRY,
+  AUTOCOMPLETE_CATALOGUE_ENTRY,
+  COLOR_PICKER_CATALOGUE_ENTRY,
+  ALERT_DIALOG_CATALOGUE_ENTRY,
+  COMMAND_CATALOGUE_ENTRY,
+  NAVIGATION_MENU_CATALOGUE_ENTRY,
+  SELECT_CATALOGUE_ENTRY,
   GALACTIC_BACKDROP_CATALOGUE_ENTRY,
 ];
 
