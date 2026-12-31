@@ -1,3 +1,4 @@
+import { HEADING_FONT } from '../../../../../lib/simian-herdr-ui/skins/tokens.ts';
 /** Contextual Universe left-rail cards: cold-start jump, board setup, planet peer stepper, and legend. */
 
 import { h_flex, v_flex } from 'gpui-base';
@@ -33,6 +34,7 @@ export function renderColdStartCard(
     focused: focusedId === 'current-system',
     headerZone: sectionEyebrow(t, coldStartSystem.heading),
     contentZone: div()
+      .font_family(HEADING_FONT)
       .text_size(TEXT_SIZE.leadLg)
       .font_medium()
       .text_color(t.text)
@@ -117,6 +119,7 @@ function renderPlanetPeerCard(
       .gap(SPACE.s3)
       .child(
         div()
+          .font_family(HEADING_FONT)
           .text_size(TEXT_SIZE.subhead)
           .font_semibold()
           .text_color(t.text)

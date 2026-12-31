@@ -1,6 +1,7 @@
 import { h_flex, v_flex } from 'gpui-base';
 import type { NativeElement } from 'gpui-kit';
 import { div } from 'gpui-kit';
+import { HEADING_FONT } from '../../../../../lib/simian-herdr-ui/skins/tokens.ts';
 import { formatAgeAgo, formatClock } from '../../../model/format/time.ts';
 import type { ExchangeItem } from '../../../model/types.ts';
 import { button } from '../../../ui/button.ts';
@@ -27,13 +28,20 @@ export function renderExchangeInspector(props: InspectorProps, ex: ExchangeItem)
     v_flex()
       .gap(SPACE.s6)
       .child(sectionEyebrow(t, 'Summary'))
-      .child(div().text_size(TEXT_SIZE.subhead).text_color(t.text).child(ex.summary)),
+      .child(
+        div()
+          .font_family(HEADING_FONT)
+          .text_size(TEXT_SIZE.subhead)
+          .text_color(t.text)
+          .child(ex.summary),
+      ),
     separator(t),
     v_flex()
       .gap(SPACE.s6)
       .child(sectionEyebrow(t, 'Payload'))
       .child(
         div()
+          .font_family(HEADING_FONT)
           .text_size(TEXT_SIZE.lead)
           .text_color(ex.body ? t.textMuted : t.textDim)
           .child(ex.body ?? 'Message body not retained under current recording policy.'),

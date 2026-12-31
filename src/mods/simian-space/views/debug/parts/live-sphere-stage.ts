@@ -1,7 +1,7 @@
 /**
  * Debug screen section "5. Live sphere": renders a live LUT-projected textured sphere side by side
  * with its mutable equirectangular diffuse map, plus target FPS, drawn size, map resolution,
- * playback controls, and live telemetry.
+ * steady static glow toggle, playback controls, and fixed-width jitter-free telemetry.
  */
 
 import { h_flex, v_flex } from 'gpui-base';
@@ -11,6 +11,8 @@ import type { DebugAction, DebugScreenState } from '../../../model/body/debug-st
 import { liveMapDimensions } from '../../../model/body/live-sphere.ts';
 import { GENERATED_BIOME_PALETTES } from '../../../model/body/palettes.ts';
 import {
+  formatDegrees,
+  formatFps,
   formatKb,
   formatMs,
   LIVE_MAP_RESOLUTIONS,
@@ -28,6 +30,11 @@ const FLAT_MAP_W = 384;
 const FLAT_MAP_H = 192;
 const FLAT_MAP_CARD_MIN_W = 416;
 const CONTROL_LABEL_W = 88;
+const STAT_SCRIPT_W = 228;
+const STAT_FPS_W = 190;
+const STAT_DISK_W = 368;
+const STAT_MEM_W = 324;
+const SPIN_LABEL_W = 132;
 
 export interface LiveSphereTelemetry {
   readonly scriptMs: number;
@@ -40,6 +47,7 @@ export interface LiveSphereTelemetry {
   readonly mapBytes: number;
   readonly mapVersion: number;
   readonly framesRendered: number;
+  readonly displayAngleDeg: number;
 }
 
 export interface LiveSphereStageProps {
@@ -47,6 +55,7 @@ export interface LiveSphereStageProps {
   readonly state: DebugScreenState;
   readonly currFramePath: string | null;
   readonly prevFramePath: string | null;
+  readonly glowOverlayPath: string | null;
   readonly flatMapPath: string | null;
   readonly telemetry: LiveSphereTelemetry;
   readonly mapBuilding: boolean;
@@ -54,7 +63,7 @@ export interface LiveSphereStageProps {
   readonly onDispatch: (action: DebugAction, cx: Context) => void;
 }
 
-/** Renders the Live sphere Debug section: controls, live telemetry, turning planet, and flat map. */
+/** Renders the Live sphere Debug section: controls, fixed-width telemetry, turning planet, and flat map. */
 export function renderDebugLiveSphere(props: LiveSphereStageProps): NativeElement {
   const { t, state, reducedMotion } = props;
 
@@ -118,6 +127,13 @@ function renderLiveSphereControls(props: LiveSphereStageProps): NativeElement {
           { type: 'toggle-live-play' },
           'Stop the timer completely when idle (zero script work and zero disk writes)',
         ),
+        chip(
+          'live-toggle-glow',
+          state.liveGlowEnabled ? 'Glow: On' : 'Glow: Off',
+          state.liveGlowEnabled,
+          { type: 'toggle-live-glow' },
+          'Toggle static atmospheric rim and outer glow overlay (drawn once per size, never rewritten per frame)',
+        ),
       ]),
       controlRow(t, 'Drawn size', [
         ...LIVE_SPHERE_SIZES.map((size) =>
@@ -152,7 +168,8 @@ function renderLiveSphereControls(props: LiveSphereStageProps): NativeElement {
 function renderTelemetryStrip(props: LiveSphereStageProps): NativeElement {
   const { t, state, telemetry } = props;
   const active = state.liveSpherePlaying && !props.reducedMotion;
-  const writeRateLabel = active ? `${formatKb(telemetry.bytesPerSec)}/s` : '0.0 KB/s (idle)';
+  const writeRateLabel = active ? `${formatKb(telemetry.bytesPerSec)}/s` : `${formatKb(0)}/s`;
+  const targetFpsLabel = formatFps(state.liveSphereFps);
 
   return h_flex()
     .w_full()
@@ -164,37 +181,44 @@ function renderTelemetryStrip(props: LiveSphereStageProps): NativeElement {
         id: 'live-stat-script',
         tone: telemetry.scriptMs <= 8 ? 'success' : telemetry.scriptMs <= 16 ? 'warning' : 'danger',
         label: `Script ${formatMs(telemetry.scriptMs)} · Write ${formatMs(telemetry.writeMs)}`,
-      }),
+      })
+        .w(STAT_SCRIPT_W)
+        .flex_shrink_0(),
     )
     .child(
       badge(t, {
         id: 'live-stat-fps',
         tone: active ? 'cyan' : 'idle',
         label: active
-          ? `Achieved ${telemetry.achievedFps.toFixed(1)} / ${state.liveSphereFps} fps`
-          : 'Idle · 0.0 fps (no timer)',
-      }),
+          ? `Achieved ${formatFps(telemetry.achievedFps)} / ${targetFpsLabel} fps`
+          : `Idle ${formatFps(0)} fps (no timer)`,
+      })
+        .w(STAT_FPS_W)
+        .flex_shrink_0(),
     )
     .child(
       badge(t, {
         id: 'live-stat-bytes',
         tone: 'neutral',
-        label: `Disk ${writeRateLabel} · ${formatKb(telemetry.frameBytes)}/frame (PAM P7, max 2 files)`,
-      }),
+        label: `Disk ${writeRateLabel} · ${formatKb(telemetry.frameBytes)}/frame (PAM P7)`,
+      })
+        .w(STAT_DISK_W)
+        .flex_shrink_0(),
     )
     .child(
       badge(t, {
         id: 'live-stat-memory',
         tone: 'info',
-        label: 'Host memory: live in FPS HUD (asset cache cap 128 imgs / 128 MiB)',
-      }),
+        label: 'Host memory: live in FPS HUD (cap 128 imgs / 128 MiB)',
+      })
+        .w(STAT_MEM_W)
+        .flex_shrink_0(),
     );
 }
 
 function renderPlanetStageCard(props: LiveSphereStageProps): NativeElement {
-  const { t, state, currFramePath, prevFramePath, telemetry, mapBuilding } = props;
+  const { t, state, currFramePath, prevFramePath, glowOverlayPath, telemetry, mapBuilding } = props;
   const size = state.liveSphereSize;
-  const angleDeg = Math.round(((state.liveSphereAngleRad * 180) / Math.PI) % 360);
   const biomeLabel = GENERATED_BIOME_PALETTES[state.spec.biome].label;
 
   return panel(t, {
@@ -216,9 +240,13 @@ function renderPlanetStageCard(props: LiveSphereStageProps): NativeElement {
         )
         .child(
           div()
+            .w(SPIN_LABEL_W)
+            .flex_shrink_0()
             .text_size(TEXT_SIZE.caption)
             .text_color(t.textMuted)
-            .child(`${size} px · spin ${angleDeg}°`),
+            .child(
+              `${String(size).padStart(3, ' ')} px · spin ${formatDegrees(telemetry.displayAngleDeg)}`,
+            ),
         ),
       div()
         .id('live-sphere-stage-plate')
@@ -252,15 +280,24 @@ function renderPlanetStageCard(props: LiveSphereStageProps): NativeElement {
                       .h(size),
                   ),
                 )
-                .child(
-                  image(currFramePath).absolute().top(SPACE.s0).left(SPACE.s0).w(size).h(size),
+                .child(image(currFramePath).absolute().top(SPACE.s0).left(SPACE.s0).w(size).h(size))
+                .when(state.liveGlowEnabled && glowOverlayPath !== null, (el) =>
+                  el.child(
+                    image(glowOverlayPath ?? '')
+                      .id('live-sphere-glow-overlay')
+                      .absolute()
+                      .top(SPACE.s0)
+                      .left(SPACE.s0)
+                      .w(size)
+                      .h(size),
+                  ),
                 ),
         ),
       div()
         .text_size(TEXT_SIZE.caption)
         .text_color(t.textMuted)
         .child(
-          `${biomeLabel} #${state.spec.seed} · ${telemetry.activePixels} active disc px · ${telemetry.framesRendered} live frames (0 baked)`,
+          `${biomeLabel} #${state.spec.seed} · ${telemetry.activePixels} disc px · ${String(telemetry.framesRendered).padStart(5, ' ')} live frames`,
         ),
     ],
   });
@@ -323,7 +360,7 @@ function renderFlatMapCard(props: LiveSphereStageProps): NativeElement {
         .text_size(TEXT_SIZE.tag)
         .text_color(t.textDim)
         .child(
-          'Geometry and shading tables are shared by all bodies of this size; each frame is a longitude offset lookup with zero trig.',
+          'Per-frame sphere pixels are 100% opaque inside the disc; outer glow is a static still layer drawn once per size.',
         ),
     ],
   });

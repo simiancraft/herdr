@@ -1,6 +1,7 @@
 import { h_flex, v_flex } from 'gpui-base';
 import type { NativeElement } from 'gpui-kit';
 import { div } from 'gpui-kit';
+import { HEADING_FONT } from '../../../../../lib/simian-herdr-ui/skins/tokens.ts';
 import { formatCardRefLabel } from '../../../model/family.ts';
 import {
   formatCardNumber,
@@ -128,7 +129,14 @@ function buildLaneRowTitleLead(
           .child(refLabel),
       ),
     )
-    .child(div().text_size(TEXT_SIZE.lead).text_color(t.text).truncate().child(card.title));
+    .child(
+      div()
+        .font_family(HEADING_FONT)
+        .text_size(TEXT_SIZE.lead)
+        .text_color(t.text)
+        .truncate()
+        .child(card.title),
+    );
 }
 
 function buildLaneRowDetail(

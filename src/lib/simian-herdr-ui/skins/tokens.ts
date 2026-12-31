@@ -7,7 +7,14 @@
  */
 
 import type { Color } from 'gpui-kit';
-import { theme } from 'herdr';
+import { window as herdrWindow, theme } from 'herdr';
+
+// Resolve once per mod instance. The host supplies the fonts on each platform.
+const platform = typeof herdrWindow === 'function' ? herdrWindow()?.platform : undefined;
+export const READOUT_FONT =
+  platform === 'windows' ? 'Consolas' : platform === 'macos' ? 'Menlo' : 'Ubuntu Sans Mono';
+export const HEADING_FONT =
+  platform === 'windows' ? 'Segoe UI' : platform === 'macos' ? 'Helvetica Neue' : 'Ubuntu Sans';
 
 type KitAppearance = 'dark' | 'light';
 

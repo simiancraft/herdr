@@ -1,6 +1,7 @@
 import { h_flex } from 'gpui-base';
 import type { NativeElement } from 'gpui-kit';
 import { div } from 'gpui-kit';
+import { HEADING_FONT } from '../../../../../lib/simian-herdr-ui/skins/tokens.ts';
 import { formatEventDisplay, formatEventRowHeader } from '../../../model/format/event.ts';
 import { formatEventRowTime } from '../../../model/format/time.ts';
 import type { EventBadgeTone, EventsModePresentation } from '../../../model/mode.ts';
@@ -80,6 +81,7 @@ export function renderEventRow(props: EventRowProps): NativeElement {
     .child(div().flex_none().text_size(TEXT_SIZE.body).text_color(t.textDim).child(timeText));
 
   const detailLine = div()
+    .font_family(HEADING_FONT)
     .text_size(TEXT_SIZE.lead)
     .text_color(t.textMuted)
     .truncate()

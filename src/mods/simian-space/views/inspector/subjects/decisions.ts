@@ -1,6 +1,7 @@
 import { h_flex } from 'gpui-base';
 import type { NativeElement } from 'gpui-kit';
 import { div } from 'gpui-kit';
+import { HEADING_FONT } from '../../../../../lib/simian-herdr-ui/skins/tokens.ts';
 import { formatAgeAgo } from '../../../model/format/time.ts';
 import type { Factory, Station } from '../../../model/types.ts';
 import { card } from '../../../ui/card.ts';
@@ -74,6 +75,7 @@ function renderDecisionStationCard(
     .child(
       div()
         .min_w(SPACE.s0)
+        .font_family(HEADING_FONT)
         .text_size(TEXT_SIZE.leadLg)
         .font_semibold()
         .text_color(isUnavailable ? t.textDim : t.text)

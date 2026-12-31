@@ -1,3 +1,4 @@
+import { HEADING_FONT } from '../../../../../lib/simian-herdr-ui/skins/tokens.ts';
 /** Shared Inspector header bar and full panel frame builder. */
 
 import { h_flex, v_flex } from 'gpui-base';
@@ -18,11 +19,22 @@ export function inspectorHeader(
   const { t, handlers } = props;
   const titleZone =
     typeof title === 'string'
-      ? div().text_size(TEXT_SIZE.title).font_semibold().text_color(t.text).truncate().child(title)
+      ? div()
+          .font_family(HEADING_FONT)
+          .text_size(TEXT_SIZE.title)
+          .font_semibold()
+          .text_color(t.text)
+          .truncate()
+          .child(title)
       : title;
   const subtitleZone =
     typeof subtitle === 'string'
-      ? div().text_size(TEXT_SIZE.body).text_color(t.textDim).truncate().child(subtitle)
+      ? div()
+          .font_family(HEADING_FONT)
+          .text_size(TEXT_SIZE.body)
+          .text_color(t.textDim)
+          .truncate()
+          .child(subtitle)
       : subtitle;
 
   return h_flex()

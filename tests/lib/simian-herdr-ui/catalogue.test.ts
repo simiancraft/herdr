@@ -52,13 +52,16 @@ describe('catalogue & kitchen-sink', () => {
       expect(statusText).toContain('hex ok');
       expect(statusText).toContain('vector-paint: ok');
 
-      for (const entry of KIT_CATALOGUE) {
+      for (const entry of KIT_CATALOGUE.slice(0, 4)) {
         expect(findNodeById(root, `simian-kit-entry-${entry.id}`)).not.toBeNull();
         const badge = findNodeById(root, `simian-kit-skin-badge-${entry.id}`);
         expect(badge).not.toBeNull();
         if (badge !== null) {
           expect(collectNodeText(badge).join(' ')).toContain('headless · neutral skin');
         }
+      }
+      for (const entry of KIT_CATALOGUE.slice(4)) {
+        expect(findNodeById(root, `simian-kit-entry-${entry.id}`)).toBeNull();
       }
 
       view.click('simian-kit-density-compact');

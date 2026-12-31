@@ -526,6 +526,7 @@ function renderCatalogueEntryCard(
               div()
                 .text_size(t.fontSize.xs)
                 .text_color(t.colors.dim)
+                .whitespace_normal()
                 .child(`${KIT_CATEGORY_LABELS[entry.category]} · parts: ${entry.parts.join(', ')}`),
             ),
         )

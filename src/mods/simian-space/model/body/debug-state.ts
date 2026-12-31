@@ -32,6 +32,7 @@ export interface DebugScreenState {
   readonly liveSphereFps: LiveSphereFps;
   readonly liveMapResolution: LiveMapResolution;
   readonly liveSpherePlaying: boolean;
+  readonly liveGlowEnabled: boolean;
   readonly liveSphereAngleRad: number;
 }
 
@@ -52,6 +53,7 @@ export type DebugAction =
   | { readonly type: 'set-live-fps'; readonly fps: LiveSphereFps }
   | { readonly type: 'set-live-map-res'; readonly resolution: LiveMapResolution }
   | { readonly type: 'toggle-live-play' }
+  | { readonly type: 'toggle-live-glow' }
   | { readonly type: 'live-tick'; readonly deltaRad: number };
 
 export function createInitialDebugState(): DebugScreenState {
@@ -67,6 +69,7 @@ export function createInitialDebugState(): DebugScreenState {
     liveSphereFps: 30,
     liveMapResolution: '256x128',
     liveSpherePlaying: true,
+    liveGlowEnabled: true,
     liveSphereAngleRad: 0.45,
   };
 }
@@ -188,6 +191,11 @@ export function reduceDebugState(state: DebugScreenState, action: DebugAction): 
       return {
         ...state,
         liveSpherePlaying: !state.liveSpherePlaying,
+      };
+    case 'toggle-live-glow':
+      return {
+        ...state,
+        liveGlowEnabled: !state.liveGlowEnabled,
       };
     case 'live-tick': {
       const twoPi = Math.PI * 2;

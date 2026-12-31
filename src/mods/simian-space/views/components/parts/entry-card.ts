@@ -1,3 +1,4 @@
+import { HEADING_FONT } from '../../../../../lib/simian-herdr-ui/skins/tokens.ts';
 /**
  * Single catalogue entry card for the Components screen, displaying its skin status
  * (`headless · neutral skin` vs `skinned · <skin>`), slot contract, and interactive scenes.
@@ -51,6 +52,7 @@ export function renderComponentsEntryCard(props: ComponentsEntryCardProps): Nati
                 .items_center()
                 .child(
                   div()
+                    .font_family(HEADING_FONT)
                     .text_size(t.fontSize.xl)
                     .font_weight(t.fontWeight.regular)
                     .text_color(t.colors.foreground)
@@ -77,7 +79,13 @@ export function renderComponentsEntryCard(props: ComponentsEntryCardProps): Nati
                 .child(`${KIT_CATEGORY_LABELS[entry.category]} · ${entry.parts.length} parts`),
             ),
         )
-        .child(div().text_size(t.fontSize.md).text_color(t.colors.soft).child(entry.summary)),
+        .child(
+          div()
+            .font_family(HEADING_FONT)
+            .text_size(t.fontSize.md)
+            .text_color(t.colors.soft)
+            .child(entry.summary),
+        ),
     )
     .children(entry.scenes.map((scene) => renderEntryScene(ctx, t, scene)));
 }
@@ -100,6 +108,7 @@ function renderEntryScene(
         .gap(t.space.s2)
         .child(
           div()
+            .font_family(HEADING_FONT)
             .text_size(t.fontSize.title)
             .font_weight(t.fontWeight.medium)
             .text_color(t.colors.foreground)

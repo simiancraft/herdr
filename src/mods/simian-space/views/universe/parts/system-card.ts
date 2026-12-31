@@ -1,6 +1,7 @@
 import { h_flex, v_flex } from 'gpui-base';
 import type { Context, NativeElement } from 'gpui-kit';
 import { div, image } from 'gpui-kit';
+import { HEADING_FONT } from '../../../../../lib/simian-herdr-ui/skins/tokens.ts';
 import { type OrbitalSlot, orbitalRing } from '../../../bodies/orbital.ts';
 import { statusBadge } from '../../../marks/status-badge.ts';
 import { ART, planetThumbPath } from '../../../model/assets.ts';
@@ -72,7 +73,12 @@ export function renderSystemSummaryCard(props: UniverseCanvasProps, sys: System)
     fade: { active: scan === 'attention' && !sys.attentionCount, opacity: OPACITY.quietCard },
     onClick: (cx, e) => handlers.onClickSystem(sys.id, e.click_count, cx),
     itemZones: [
-      div().text_size(TEXT_SIZE.title).text_color(t.text).truncate().child(sys.name),
+      div()
+        .font_family(HEADING_FONT)
+        .text_size(TEXT_SIZE.title)
+        .text_color(t.text)
+        .truncate()
+        .child(sys.name),
       renderSystemCardSubline(t, sys),
       h_flex()
         .items_center()
@@ -118,6 +124,7 @@ export function renderRemoteHelpersCard(
     gap: 'compact',
     itemZones: [
       div()
+        .font_family(HEADING_FONT)
         .text_size(TEXT_SIZE.titleXs)
         .font_semibold()
         .text_color(t.text)

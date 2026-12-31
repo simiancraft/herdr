@@ -1,6 +1,7 @@
 import { v_flex } from 'gpui-base';
 import type { NativeElement } from 'gpui-kit';
 import { div } from 'gpui-kit';
+import { HEADING_FONT } from '../../../../../lib/simian-herdr-ui/skins/tokens.ts';
 import { formatEventDisplay } from '../../../model/format/event.ts';
 import { formatEventInspectorTime } from '../../../model/format/time.ts';
 import { eventBadgePresentation } from '../../../model/mode.ts';
@@ -43,7 +44,11 @@ export function renderEventInspector(props: InspectorProps, ev: TimelineEvent): 
         }),
       ),
     separator(t),
-    div().text_size(TEXT_SIZE.subhead).text_color(t.text).child(eventText.detail),
+    div()
+      .font_family(HEADING_FONT)
+      .text_size(TEXT_SIZE.subhead)
+      .text_color(t.text)
+      .child(eventText.detail),
   ];
 
   const footer =

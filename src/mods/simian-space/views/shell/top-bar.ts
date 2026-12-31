@@ -1,3 +1,4 @@
+import { HEADING_FONT } from '../../../../lib/simian-herdr-ui/skins/tokens.ts';
 /** Top header strip: Back, view title, breadcrumb, scan selector, Needs you, Decisions, mode, and close. */
 
 import { h_flex } from 'gpui-base';
@@ -80,6 +81,7 @@ function renderLeftCluster(
     .child(
       div()
         .flex_none()
+        .font_family(HEADING_FONT)
         .text_size(TEXT_SIZE.lead)
         .font_semibold()
         .text_color(t.text)

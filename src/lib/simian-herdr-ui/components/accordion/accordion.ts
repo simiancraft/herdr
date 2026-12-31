@@ -374,8 +374,16 @@ export function renderAccordion(
     size: options.size,
   };
 
+  const reserveStatus = options.items.some((item) => item.statusMark !== undefined);
   const renderedItems = options.items.map((item) =>
-    renderSingleAccordionItem(item, instance, shared, identitySize, env.tokens.space),
+    renderSingleAccordionItem(
+      item,
+      instance,
+      shared,
+      identitySize,
+      env.tokens.space,
+      reserveStatus,
+    ),
   );
 
   const rootEl = renderPart({
@@ -400,6 +408,7 @@ function renderSingleAccordionItem(
   },
   identitySize: number,
   space: ReturnType<typeof resolveRenderEnvironment>['tokens']['space'],
+  reserveStatus: boolean,
 ): NativeElement | null {
   const subProps = buildSubSlotProps(item);
   const indicatorPart = instance.part('indicator', subProps);
@@ -433,11 +442,13 @@ function renderSingleAccordionItem(
   const countEl = renderPart({
     ...shared,
     part: instance.part('count', subProps),
+    container: 'row',
     children: item.count !== undefined ? [String(item.count)] : [],
   });
   const statusEl = renderPart({
     ...shared,
-    part: instance.part('status', subProps),
+    part: instance.part('status', { ...subProps, hasStatus: reserveStatus }),
+    container: 'row',
     tone: item.statusTone,
     children: item.statusMark !== undefined ? [item.statusMark] : [],
   });

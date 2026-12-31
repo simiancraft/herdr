@@ -129,6 +129,12 @@ declare module 'gpui-kit' {
   }
 
   export interface NativeElement {
+    w(px: number | `${number}%`): this;
+    h(px: number | `${number}%`): this;
+    left(px: number | `${number}%`): this;
+    right(px: number | `${number}%`): this;
+    top(px: number | `${number}%`): this;
+    bottom(px: number | `${number}%`): this;
     inset(px: number): this;
     w_auto(): this;
     h_auto(): this;

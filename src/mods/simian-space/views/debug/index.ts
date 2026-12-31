@@ -1,3 +1,4 @@
+import { HEADING_FONT } from '../../../../lib/simian-herdr-ui/skins/tokens.ts';
 /**
  * Chassis for the Debug screen: owns flat branching on `state.section` and wires
  * named zones into `debugScreenLayout`.
@@ -34,6 +35,7 @@ const DEFAULT_LIVE_TELEMETRY: LiveSphereTelemetry = {
   mapBytes: 0,
   mapVersion: 1,
   framesRendered: 0,
+  displayAngleDeg: 0,
 };
 
 export interface DebugTabProps {
@@ -43,6 +45,7 @@ export interface DebugTabProps {
   readonly stressSurfacePaths: readonly string[];
   readonly liveCurrFramePath?: string | null;
   readonly livePrevFramePath?: string | null;
+  readonly liveGlowOverlayPath?: string | null;
   readonly liveFlatMapPath?: string | null;
   readonly liveTelemetry?: LiveSphereTelemetry;
   readonly liveMapBuilding?: boolean;
@@ -112,6 +115,7 @@ function renderDebugHeader(
     .when(reserveFpsClearance, (el) => el.pr(FPS_HUD_CLEARANCE_PX))
     .child(
       div()
+        .font_family(HEADING_FONT)
         .text_size(TEXT_SIZE.titleSm)
         .font_semibold()
         .text_color(t.text)
@@ -149,6 +153,7 @@ function renderDebugSection(props: DebugTabProps): NativeElement {
       state,
       currFramePath: props.liveCurrFramePath ?? null,
       prevFramePath: props.livePrevFramePath ?? null,
+      glowOverlayPath: props.liveGlowOverlayPath ?? null,
       flatMapPath: props.liveFlatMapPath ?? null,
       telemetry: props.liveTelemetry ?? DEFAULT_LIVE_TELEMETRY,
       mapBuilding: props.liveMapBuilding ?? false,
