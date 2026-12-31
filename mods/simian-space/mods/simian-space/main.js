@@ -75286,8 +75286,8 @@ function describeSkyPreset(name) {
 function makePlaceGas(recipe) {
   const cfg = resolveScene("cygnus", recipe.seed);
   const rng = randomSource(cfg.catalog);
-  const x = recipe.quadrant % 2 === 0 ? 415 : 1041;
-  const y = recipe.quadrant < 2 ? 217 : 599;
+  const x = (recipe.quadrant % 2 === 0 ? 415 : 1041) + (recipe.offset ? recipe.seed % 301 - 150 : 0);
+  const y = (recipe.quadrant < 2 ? 217 : 599) + (recipe.offset ? (recipe.seed >>> 16) % 201 - 100 : 0);
   const angle = [-28, 29, -66, 68][recipe.orientation] ?? 0;
   const factory = recipe.kind === "factory";
   const system = recipe.kind === "system";
@@ -75313,30 +75313,12 @@ function makePlaceGas(recipe) {
   const points = [];
   for (let i = 0; i < recipe.density; i++)
     points.push(`M${Math.floor(rng() * SKY_WIDTH)} ${Math.floor(rng() * SKY_HEIGHT)}h.2`);
-  const marker = recipe.marker === null ? "" : placeMarker(recipe.marker);
   return `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 ${SKY_WIDTH} ${SKY_HEIGHT}" width="728" height="408">
  <defs>${defs}${gasFilter(cfg, recipe.palette)}</defs>
  <rect width="100%" height="100%" fill="${svgColor("030712")}"/>
  <g opacity=".51" filter="url(#gas)"><rect x="-128" y="-128" width="1712" height="1072" fill="${SVG_BLACK}"/>${field}</g>
  <path d="${points.join("")}" fill="none" stroke="${svgColor("b5ccff")}" stroke-width="1.3" stroke-linecap="round" opacity=".34"/>
- ${marker}</svg>`;
-}
-function placeMarker(number) {
-  const segments = [
-    "M0 0h12",
-    "M12 0v14",
-    "M12 14v14",
-    "M0 28h12",
-    "M0 14v14",
-    "M0 0v14",
-    "M0 14h12"
-  ];
-  const digits = [63, 6, 91, 79, 102, 109, 125, 7, 127, 111];
-  const paths = Array.from(String(number), (digit, i) => {
-    const mask = digits[Number(digit)] ?? 0;
-    return `<path transform="translate(${i * 20} 0)" d="${segments.filter((_, j) => mask & 1 << j).join("")}"/>`;
-  });
-  return `<g transform="translate(704 110)" stroke="${svgColor("93bbdf")}" stroke-width="2" opacity=".5">${paths.join("")}</g>`;
+ </svg>`;
 }
 function renderSky(cfg, catalog, options) {
   const name = cfg.id;
@@ -107403,12 +107385,12 @@ function placeRecipe(place2, choices = /* @__PURE__ */ new Map()) {
     quadrant,
     orientation,
     density: 280 + seed2 % 980,
-    marker: value < slots ? null : Math.floor(value / slots)
+    offset: value >= slots
   };
 }
 function skyFileName(recipe) {
   const key = JSON.stringify(recipe);
-  return `sky-2-${hash(key).toString(16)}-${hash(key, 2538058380).toString(16)}.svg`;
+  return `sky-3-${hash(key).toString(16)}-${hash(key, 2538058380).toString(16)}.svg`;
 }
 function opaqueKey(value) {
   return hash(value).toString(16).padStart(8, "0") + hash(value, 2538058380).toString(16).padStart(8, "0");
