@@ -5106,33 +5106,27 @@ function createPlanetBake(definition, width = 256, clock = Date.now, options = {
       if (i % 256 === 255) yield;
     }
     yield;
-    const terrainJob = createFlatTerrainBake(
-      definition,
-      width,
-      height,
-      896,
-      448,
-      Date.now,
-      "periodic",
-      true
-    );
-    while (!terrainJob.step(1).done) yield;
+    if (!options.weatherOnly) {
+      const terrainJob = createFlatTerrainBake(
+        definition,
+        width,
+        height,
+        896,
+        448,
+        Date.now,
+        "periodic",
+        true
+      );
+      while (!terrainJob.step(1).done) yield;
+      yield;
+      surface.set(terrainJob.result());
+      yield;
+      water.set(terrainJob.water());
+      yield;
+    }
+    const encodedSurface = options.weatherOnly ? new Uint8Array() : yield* encodePngRows(width * 2, height, periodicBorder(surface, width, height));
     yield;
-    surface.set(terrainJob.result());
-    yield;
-    water.set(terrainJob.water());
-    yield;
-    const encodedSurface = yield* encodePngRows(
-      width * 2,
-      height,
-      periodicBorder(surface, width, height)
-    );
-    yield;
-    const encodedWater = yield* encodePngRows(
-      width * 2,
-      height,
-      periodicBorder(water, width, height)
-    );
+    const encodedWater = options.weatherOnly ? new Uint8Array() : yield* encodePngRows(width * 2, height, periodicBorder(water, width, height));
     yield;
     const encodedClouds = yield* encodePngRows(
       width * 2,
@@ -6189,6 +6183,7 @@ function hashPlanetDefinition(def) {
   const d = def.planet ?? planetPresets[def.world];
   const canonical = JSON.stringify([
     BAKED_HASH_VERSION,
+    def.bakeWidth ?? 256,
     d.geometry.radius,
     d.geology.seed,
     d.geology.seeds?.continents ?? null,
@@ -6213,6 +6208,15 @@ function hashPlanetDefinition(def) {
 function startPlanetTextureBake(def, width = BAKED_TEXTURE_WIDTH) {
   const definition = def.planet ?? planetPresets[def.world];
   return createPlanetBake(definition, width, nowPerfMs);
+}
+function startPlanetWeatherBake(def, width) {
+  return createPlanetBake(def.planet ?? planetPresets[def.world], width, nowPerfMs, {
+    weatherOnly: true
+  });
+}
+function surfaceDefinition(def) {
+  const d = def.planet ?? planetPresets[def.world];
+  return { ...def, planet: { ...d, weather: { ...d.weather, cloudCover: 0 } } };
 }
 function startPlanetSphereBake(def, size2) {
   const definition = def.planet ?? planetPresets[def.world];
@@ -6608,6 +6612,7 @@ import { appHome as appHome2, checking as checking3, readTextFile as readTextFil
 import { join as join2 } from "path";
 var PLANETS_REL_DIR = "data/simian-space/planets";
 var BAKED_INDEX_FILE = "baked-index.json";
+var MAX_BAKED_FILES = 512;
 var SvgPlanetAssetStore = class {
   dirReady = false;
   diskIndex = null;
@@ -6747,13 +6752,14 @@ var SvgPlanetAssetStore = class {
    * Checks whether all baked texture PNGs for `def` already exist on disk
    * (keyed by definition hash) so repeated visits reuse them without rebaking.
    */
-  async probeBakedTextures(def) {
+  async probeBakedTextures(def, layers = "all") {
     if (checking3()) return null;
     const dir = await this.ensureDir();
     await this.loadDiskIndex(dir);
     const hash2 = hashPlanetDefinition(def);
     const names = bakedTextureFileNames(hash2);
-    if (this.knownBakedFiles.has(names.surface) && this.knownBakedFiles.has(names.water) && this.knownBakedFiles.has(names.clouds)) {
+    if ((layers === "weather" || this.knownBakedFiles.has(names.surface) && this.knownBakedFiles.has(names.water)) && (layers === "surface" || this.knownBakedFiles.has(names.clouds))) {
+      this.touchBakes(Object.values(names));
       const hasHigh = this.knownBakedFiles.has(names.highClouds);
       return {
         surface: join2(dir, names.surface),
@@ -6765,7 +6771,7 @@ var SvgPlanetAssetStore = class {
     return null;
   }
   /** Persists the baked texture PNGs (`surface`, `water`, `clouds`, optional `highClouds`) keyed by definition hash. */
-  async saveBakedTextures(def, textures) {
+  async saveBakedTextures(def, textures, layers = "all") {
     if (checking3()) return null;
     const dir = await this.ensureDir();
     const hash2 = hashPlanetDefinition(def);
@@ -6773,12 +6779,18 @@ var SvgPlanetAssetStore = class {
     const surfacePath = join2(dir, names.surface);
     const waterPath = join2(dir, names.water);
     const cloudsPath = join2(dir, names.clouds);
-    await writeFile(surfacePath, textures.surface);
-    await writeFile(waterPath, textures.water);
-    await writeFile(cloudsPath, textures.clouds);
-    const writtenNames = [names.surface, names.water, names.clouds];
+    const writtenNames = [];
+    if (layers !== "weather") {
+      await writeFile(surfacePath, textures.surface);
+      await writeFile(waterPath, textures.water);
+      writtenNames.push(names.surface, names.water);
+    }
+    if (layers !== "surface") {
+      await writeFile(cloudsPath, textures.clouds);
+      writtenNames.push(names.clouds);
+    }
     let highCloudsPath;
-    if (textures.highClouds !== void 0) {
+    if (layers !== "surface" && textures.highClouds !== void 0) {
       highCloudsPath = join2(dir, names.highClouds);
       await writeFile(highCloudsPath, textures.highClouds);
       writtenNames.push(names.highClouds);
@@ -6802,6 +6814,7 @@ var SvgPlanetAssetStore = class {
     const hash2 = hashPlanetDefinition(def);
     const names = bakedSphereFileNames(hash2, size2);
     if (this.knownBakedFiles.has(names.map) && this.knownBakedFiles.has(names.light) && this.knownBakedFiles.has(names.air) && this.knownBakedFiles.has(names.glint)) {
+      this.touchBakes(Object.values(names));
       return {
         map: join2(dir, names.map),
         light: join2(dir, names.light),
@@ -6951,11 +6964,29 @@ var SvgPlanetAssetStore = class {
       });
     }
   }
+  /** Keep at most 512 baked PNGs, protecting every currently referenced texture. */
+  async trimBakes(protectedPaths) {
+    if (checking3()) return;
+    const dir = await this.ensureDir();
+    await this.loadDiskIndex(dir);
+    const protectedNames = new Set(protectedPaths.map((path) => path.split("/").at(-1)));
+    for (const name of [...this.knownBakedFiles]) {
+      if (this.knownBakedFiles.size <= MAX_BAKED_FILES) break;
+      if (protectedNames.has(name)) continue;
+      await unlink(join2(dir, name));
+      this.knownBakedFiles.delete(name);
+    }
+    await writeFile(join2(dir, BAKED_INDEX_FILE), JSON.stringify([...this.knownBakedFiles]));
+  }
+  touchBakes(names) {
+    for (const name of names) if (this.knownBakedFiles.delete(name)) this.knownBakedFiles.add(name);
+  }
   loadDiskIndex(dir) {
     this.diskIndex ??= this.readDiskIndex(dir);
     return this.diskIndex;
   }
   async readDiskIndex(dir) {
+    let listed = false;
     try {
       const names = await readdir(dir);
       for (const name of names) {
@@ -6963,7 +6994,7 @@ var SvgPlanetAssetStore = class {
           this.knownBakedFiles.add(name);
         }
       }
-      return;
+      listed = true;
     } catch {
     }
     try {
@@ -6972,7 +7003,10 @@ var SvgPlanetAssetStore = class {
         const parsed = JSON.parse(raw);
         if (Array.isArray(parsed)) {
           for (const item of parsed) {
-            if (typeof item === "string") this.knownBakedFiles.add(item);
+            if (typeof item === "string" && (!listed || this.knownBakedFiles.has(item))) {
+              this.knownBakedFiles.delete(item);
+              this.knownBakedFiles.add(item);
+            }
           }
         }
       }
@@ -7086,22 +7120,28 @@ var PlanetPicturePipeline = class {
   }
   async prepare(def, size2, active, yieldSlice) {
     if (!active()) return null;
-    let textures = await this.store.probeBakedTextures(def);
-    if (!textures) {
-      const job = this.texture(def);
-      while (active() && !job.step(5).done) await yieldSlice();
+    const width = def.bakeWidth ?? 256;
+    const surfaceDef = surfaceDefinition(def);
+    let surface = await this.store.probeBakedTextures(surfaceDef, "surface");
+    let textures = await this.store.probeBakedTextures(def, "weather");
+    if (!(surface && textures)) {
+      const job = surface ? startPlanetWeatherBake(def, width) : this.texture(def, width);
+      while (active() && !job.step(3).done) await yieldSlice();
       if (!active()) return null;
-      textures = await this.store.saveBakedTextures(def, job.result());
+      const result = job.result();
+      if (!surface) surface = await this.store.saveBakedTextures(surfaceDef, result, "surface");
+      if (!active()) return null;
+      textures = await this.store.saveBakedTextures(def, result, "weather");
     }
-    if (!(textures && active())) return null;
-    let sphere = await this.store.probeBakedSphere(def, size2);
+    if (!(surface && textures && active())) return null;
+    let sphere = await this.store.probeBakedSphere(surfaceDef, size2);
     if (!sphere) {
-      const job = this.sphere(def, size2);
-      while (active() && !job.step(5).done) await yieldSlice();
+      const job = this.sphere(surfaceDef, size2);
+      while (active() && !job.step(3).done) await yieldSlice();
       if (!active()) return null;
-      sphere = await this.store.saveBakedSphere(def, size2, job.result());
+      sphere = await this.store.saveBakedSphere(surfaceDef, size2, job.result());
     }
-    return sphere ? { ...textures, ...sphere } : null;
+    return sphere ? { ...textures, surface: surface.surface, water: surface.water, ...sphere } : null;
   }
   async emit(def, size2, phase, paths, queue, accept, requestedMs) {
     if (!accept()) return null;
@@ -7144,6 +7184,7 @@ var PlanetPicturePipeline = class {
 };
 
 // src/mods/simian-space/runtime/agent-turning.ts
+var MAX_STREAMS = 32;
 var AgentTurning = class {
   pipeline;
   streams = /* @__PURE__ */ new Map();
@@ -7151,6 +7192,8 @@ var AgentTurning = class {
   interval = 0;
   bodies = /* @__PURE__ */ new Map();
   retired = /* @__PURE__ */ new Set();
+  bodyStreams = /* @__PURE__ */ new Map();
+  seenBodies = /* @__PURE__ */ new Set();
   enabled = false;
   screenOpen = false;
   closed = false;
@@ -7165,16 +7208,26 @@ var AgentTurning = class {
       for (const stream of this.streams.values()) stream.failed = false;
     this.screenOpen = screenOpen;
     this.enabled = enabled;
-    for (const stream of this.streams.values()) stream.wanted = false;
+    this.seenBodies.clear();
+    for (const stream of this.streams.values()) {
+      stream.wanted = false;
+      stream.seen = false;
+    }
   }
-  demand(def, drawn, working, bodyId = def.key) {
-    const size2 = drawn <= 32 ? 32 : 96;
+  demand(input, drawn, working, id = input.key) {
+    const size2 = drawn <= 32 ? 32 : drawn >= 256 ? 256 : 96;
+    const def = { ...input, bakeWidth: size2 === 256 ? 256 : 128 };
+    const bodyId = `${id}:${drawn}`;
+    this.seenBodies.add(bodyId);
+    const previous = this.bodyStreams.get(bodyId);
     const key = `${def.key}:${drawn}`;
     let stream = this.streams.get(key);
     if (!stream) {
       stream = {
         def,
         size: size2,
+        seen: true,
+        previous,
         drawn,
         wanted: false,
         running: false,
@@ -7188,12 +7241,22 @@ var AgentTurning = class {
       this.streams.set(key, stream);
     }
     stream.wanted ||= working;
-    if (working && stream.displayed) this.bodies.set(bodyId, stream.displayed);
+    stream.seen = true;
+    this.streams.delete(key);
+    this.streams.set(key, stream);
+    if (!stream.displayed && previous && previous !== stream && working) {
+      previous.wanted = true;
+      previous.seen = true;
+    }
+    const shown = stream.displayed ? stream : previous ?? stream;
+    if (working && stream.displayed) this.bodyStreams.set(bodyId, stream);
+    if (working && shown.displayed) this.bodies.set(bodyId, shown.displayed);
     return {
       path: this.bodies.get(bodyId),
-      pending: working ? stream.pending.map((p) => p.path) : [],
+      pending: working ? [...new Set([...stream.pending, ...shown.pending].map((p) => p.path))] : [],
       loaded: (path) => {
         if (stream) this.pipeline.loaded(stream.pending, path);
+        if (shown !== stream) this.pipeline.loaded(shown.pending, path);
       }
     };
   }
@@ -7210,6 +7273,18 @@ var AgentTurning = class {
     return !this.closed && this.enabled && s.wanted && isWindowVisible();
   }
   tick(cx) {
+    for (const id of this.bodies.keys())
+      if (!this.seenBodies.has(id)) {
+        this.bodies.delete(id);
+        this.bodyStreams.delete(id);
+      }
+    for (const [key, stream] of this.streams)
+      if (!stream.seen || this.streams.size > MAX_STREAMS) {
+        stream.wanted = false;
+        this.pipeline.discard(stream.pending);
+        if (stream.displayed) this.retired.add(stream.displayed);
+        this.streams.delete(key);
+      }
     this.start(cx);
     const now = this.pipeline.now();
     for (const s of this.streams.values()) {
@@ -7225,6 +7300,10 @@ var AgentTurning = class {
         continue;
       }
       if (!s.running) {
+        if (s.previous) {
+          s.phase = s.previous.running ? s.previous.clock.phase(now) : s.previous.phase;
+          s.previous = void 0;
+        }
         s.running = true;
         s.clock.reset(now, 60, s.phase);
         s.last = -1;
@@ -7281,9 +7360,13 @@ var AgentTurning = class {
           s.def,
           s.size,
           () => this.allowed(s),
-          () => task.sleep(4)
+          () => task.sleep(0)
         ) ?? void 0;
         if (!s.paths && this.allowed(s)) s.failed = true;
+        const protectedPaths = [...this.streams.values(), ...this.bodyStreams.values()].flatMap(
+          (stream) => stream.paths ? Object.values(stream.paths) : []
+        );
+        await this.pipeline.store.trimBakes?.(protectedPaths);
       } catch {
         if (this.allowed(s)) s.failed = true;
       } finally {
@@ -7301,6 +7384,7 @@ var AgentTurning = class {
     for (const path of this.retired) this.pipeline.store.unlinkTurningFrame(path);
     this.retired.clear();
     this.bodies.clear();
+    this.bodyStreams.clear();
     this.streams.clear();
   }
 };

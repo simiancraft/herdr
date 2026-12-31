@@ -87,6 +87,7 @@ test('one timer shares matching streams and stops requests when disabled', async
     expect(driver.demand(def, 96, true, 'working-twin').path).toBe('frame-2');
     expect(deleted).not.toContain('frame-1');
     driver.begin(false);
+    driver.demand(def, 96, false);
     const before = writes;
     now += 1000;
     tick?.();
@@ -140,5 +141,76 @@ test('failed preparation rests until the screen is opened again', async () => {
   tick?.();
   await Promise.all(tasks);
   expect(attempts).toBe(2);
+  driver.close();
+});
+
+test('streams are capped and unrequested streams release pending pictures', async () => {
+  let tick: (() => void) | undefined;
+  let now = 1000;
+  const prepared = new Set<string>();
+  const written: string[] = [];
+  const removed: string[] = [];
+  const tasks: Promise<unknown>[] = [];
+  const cx = {
+    timer: {
+      every: (_ms: number, fn: (cx: unknown) => void) => {
+        tick = () => fn(cx);
+        return { cancel: () => {} };
+      },
+    },
+    notify: () => {},
+    spawn: (fn: (cx: unknown) => Promise<unknown>) => {
+      tasks.push(fn(cx));
+    },
+    sleep: () => Promise.resolve(),
+  };
+  const driver = new AgentTurning(
+    {
+      probeBakedTextures: (def: { key: string }) => {
+        prepared.add(def.key);
+        return Promise.resolve({ surface: 's', water: 'w', clouds: 'c' });
+      },
+      probeBakedSphere: () => Promise.resolve({ map: 'm' }),
+      writeTurningFrame: (def: { key: string }) => {
+        written.push(def.key);
+        return Promise.resolve({
+          path: `frame-${written.length}`,
+          generateMs: 0,
+          writeMs: 0,
+          bytes: 1,
+        });
+      },
+      unlinkTurningFrame: (path: string) => {
+        removed.push(path);
+      },
+    },
+    () => now,
+  );
+  const defs = Array.from({ length: 40 }, (_, i) => ({
+    key: `stream-${i}`,
+    world: 'ocean',
+    label: 'Stream',
+  }));
+  driver.start(cx);
+  driver.begin(true);
+  for (const def of defs) driver.demand(def, 96, true);
+  for (let i = 0; i < 70; i++) {
+    now += 100;
+    tick?.();
+    await Promise.all(tasks);
+  }
+  expect(prepared.size).toBe(32);
+  expect(prepared.has('stream-0')).toBe(false);
+  driver.begin(true);
+  driver.demand({ key: 'stream-39', world: 'ocean', label: 'Stream' }, 96, true);
+  now += 100;
+  tick?.();
+  await Promise.all(tasks);
+  expect(removed.length).toBeGreaterThan(0);
+  const count = written.length;
+  now += 100;
+  tick?.();
+  await Promise.all(tasks);
+  expect(written.slice(count).every((key) => key === 'stream-39')).toBe(true);
   driver.close();
 });

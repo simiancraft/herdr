@@ -51,6 +51,7 @@ export const DEFAULT_SVG_WEATHER_RATES: Readonly<Record<SvgPlanetSizePx, number>
 };
 
 export interface SvgPlanetDefinition {
+  readonly bakeWidth?: number;
   readonly world: SvgPlanetWorldId;
   readonly key: string;
   readonly label: string;
@@ -286,6 +287,7 @@ export function hashPlanetDefinition(def: SvgPlanetDefinition): string {
   const d = def.planet ?? planetPresets[def.world];
   const canonical = JSON.stringify([
     BAKED_HASH_VERSION,
+    def.bakeWidth ?? 256,
     d.geometry.radius,
     d.geology.seed,
     d.geology.seeds?.continents ?? null,
@@ -315,6 +317,21 @@ export function startPlanetTextureBake(
 ): PlanetTextureBakeHandle {
   const definition = def.planet ?? planetPresets[def.world];
   return createPlanetBake(definition, width, nowPerfMs);
+}
+
+/** Context changes reuse terrain and only evaluate weather. */
+export function startPlanetWeatherBake(
+  def: SvgPlanetDefinition,
+  width: number,
+): PlanetTextureBakeHandle {
+  return createPlanetBake(def.planet ?? planetPresets[def.world], width, nowPerfMs, {
+    weatherOnly: true,
+  });
+}
+
+export function surfaceDefinition(def: SvgPlanetDefinition): SvgPlanetDefinition {
+  const d = def.planet ?? planetPresets[def.world];
+  return { ...def, planet: { ...d, weather: { ...d.weather, cloudCover: 0 } } };
 }
 
 /** Starts a cooperative sliced sphere-map bake (`createPlanetSphereBake`); never blocks the UI thread. */

@@ -14,7 +14,7 @@ export function createPlanetBake(
   definition: PlanetDefinition,
   width = 256,
   clock: () => number = Date.now,
-  options: { readonly weatherSourceWidth?: number } = {},
+  options: { readonly weatherSourceWidth?: number; readonly weatherOnly?: boolean } = {},
 ) {
   range(width, 32, 2048, 'Texture width');
   if (width % 2 !== 0) throw new RangeError('Texture width must be an even integer');
@@ -51,33 +51,31 @@ export function createPlanetBake(
       if (i % 256 === 255) yield;
     }
     yield;
-    const terrainJob = createFlatTerrainBake(
-      definition,
-      width,
-      height,
-      896,
-      448,
-      Date.now,
-      'periodic',
-      true,
-    );
-    while (!terrainJob.step(1).done) yield;
+    if (!options.weatherOnly) {
+      const terrainJob = createFlatTerrainBake(
+        definition,
+        width,
+        height,
+        896,
+        448,
+        Date.now,
+        'periodic',
+        true,
+      );
+      while (!terrainJob.step(1).done) yield;
+      yield;
+      surface.set(terrainJob.result());
+      yield;
+      water.set(terrainJob.water());
+      yield;
+    }
+    const encodedSurface = options.weatherOnly
+      ? new Uint8Array()
+      : yield* encodePngRows(width * 2, height, periodicBorder(surface, width, height));
     yield;
-    surface.set(terrainJob.result());
-    yield;
-    water.set(terrainJob.water());
-    yield;
-    const encodedSurface = yield* encodePngRows(
-      width * 2,
-      height,
-      periodicBorder(surface, width, height),
-    );
-    yield;
-    const encodedWater = yield* encodePngRows(
-      width * 2,
-      height,
-      periodicBorder(water, width, height),
-    );
+    const encodedWater = options.weatherOnly
+      ? new Uint8Array()
+      : yield* encodePngRows(width * 2, height, periodicBorder(water, width, height));
     yield;
     const encodedClouds = yield* encodePngRows(
       width * 2,

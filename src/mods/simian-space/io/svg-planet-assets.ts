@@ -36,6 +36,7 @@ import {
 const PLANETS_REL_DIR = 'data/simian-space/planets';
 
 const BAKED_INDEX_FILE = 'baked-index.json';
+const MAX_BAKED_FILES = 512;
 
 export interface WrittenWeatherFrame {
   readonly path: string;
@@ -241,17 +242,21 @@ export class SvgPlanetAssetStore {
    * Checks whether all baked texture PNGs for `def` already exist on disk
    * (keyed by definition hash) so repeated visits reuse them without rebaking.
    */
-  async probeBakedTextures(def: SvgPlanetDefinition): Promise<BakedTexturePaths | null> {
+  async probeBakedTextures(
+    def: SvgPlanetDefinition,
+    layers: 'all' | 'surface' | 'weather' = 'all',
+  ): Promise<BakedTexturePaths | null> {
     if (checking()) return null;
     const dir = await this.ensureDir();
     await this.loadDiskIndex(dir);
     const hash = hashPlanetDefinition(def);
     const names = bakedTextureFileNames(hash);
     if (
-      this.knownBakedFiles.has(names.surface) &&
-      this.knownBakedFiles.has(names.water) &&
-      this.knownBakedFiles.has(names.clouds)
+      (layers === 'weather' ||
+        (this.knownBakedFiles.has(names.surface) && this.knownBakedFiles.has(names.water))) &&
+      (layers === 'surface' || this.knownBakedFiles.has(names.clouds))
     ) {
+      this.touchBakes(Object.values(names));
       const hasHigh = this.knownBakedFiles.has(names.highClouds);
       return {
         surface: join(dir, names.surface),
@@ -267,6 +272,7 @@ export class SvgPlanetAssetStore {
   async saveBakedTextures(
     def: SvgPlanetDefinition,
     textures: PlanetTextureBakeResult,
+    layers: 'all' | 'surface' | 'weather' = 'all',
   ): Promise<BakedTexturePaths | null> {
     if (checking()) return null;
     const dir = await this.ensureDir();
@@ -275,12 +281,18 @@ export class SvgPlanetAssetStore {
     const surfacePath = join(dir, names.surface);
     const waterPath = join(dir, names.water);
     const cloudsPath = join(dir, names.clouds);
-    await writeFile(surfacePath, textures.surface);
-    await writeFile(waterPath, textures.water);
-    await writeFile(cloudsPath, textures.clouds);
-    const writtenNames = [names.surface, names.water, names.clouds];
+    const writtenNames: string[] = [];
+    if (layers !== 'weather') {
+      await writeFile(surfacePath, textures.surface);
+      await writeFile(waterPath, textures.water);
+      writtenNames.push(names.surface, names.water);
+    }
+    if (layers !== 'surface') {
+      await writeFile(cloudsPath, textures.clouds);
+      writtenNames.push(names.clouds);
+    }
     let highCloudsPath: string | undefined;
-    if (textures.highClouds !== undefined) {
+    if (layers !== 'surface' && textures.highClouds !== undefined) {
       highCloudsPath = join(dir, names.highClouds);
       await writeFile(highCloudsPath, textures.highClouds);
       writtenNames.push(names.highClouds);
@@ -313,6 +325,7 @@ export class SvgPlanetAssetStore {
       this.knownBakedFiles.has(names.air) &&
       this.knownBakedFiles.has(names.glint)
     ) {
+      this.touchBakes(Object.values(names));
       return {
         map: join(dir, names.map),
         light: join(dir, names.light),
@@ -491,6 +504,25 @@ export class SvgPlanetAssetStore {
     }
   }
 
+  /** Keep at most 512 baked PNGs, protecting every currently referenced texture. */
+  async trimBakes(protectedPaths: readonly string[]): Promise<void> {
+    if (checking()) return;
+    const dir = await this.ensureDir();
+    await this.loadDiskIndex(dir);
+    const protectedNames = new Set(protectedPaths.map((path) => path.split('/').at(-1)));
+    for (const name of [...this.knownBakedFiles]) {
+      if (this.knownBakedFiles.size <= MAX_BAKED_FILES) break;
+      if (protectedNames.has(name)) continue;
+      await unlink(join(dir, name));
+      this.knownBakedFiles.delete(name);
+    }
+    await writeFile(join(dir, BAKED_INDEX_FILE), JSON.stringify([...this.knownBakedFiles]));
+  }
+
+  private touchBakes(names: readonly string[]): void {
+    for (const name of names) if (this.knownBakedFiles.delete(name)) this.knownBakedFiles.add(name);
+  }
+
   private loadDiskIndex(dir: string): Promise<void> {
     // Still and motion can request the same world in the same event turn.
     this.diskIndex ??= this.readDiskIndex(dir);
@@ -498,6 +530,7 @@ export class SvgPlanetAssetStore {
   }
 
   private async readDiskIndex(dir: string): Promise<void> {
+    let listed = false;
     try {
       const names = await readdir(dir);
       for (const name of names) {
@@ -505,7 +538,7 @@ export class SvgPlanetAssetStore {
           this.knownBakedFiles.add(name);
         }
       }
-      return;
+      listed = true;
     } catch {
       // Fall back to the manifest file via Herdr's appHome text reader when readdir is outside read_roots.
     }
@@ -515,7 +548,10 @@ export class SvgPlanetAssetStore {
         const parsed = JSON.parse(raw) as unknown;
         if (Array.isArray(parsed)) {
           for (const item of parsed) {
-            if (typeof item === 'string') this.knownBakedFiles.add(item);
+            if (typeof item === 'string' && (!listed || this.knownBakedFiles.has(item))) {
+              this.knownBakedFiles.delete(item);
+              this.knownBakedFiles.add(item);
+            }
           }
         }
       }
