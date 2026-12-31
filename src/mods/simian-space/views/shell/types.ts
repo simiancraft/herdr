@@ -47,6 +47,7 @@ export interface ShellProps {
   canGoBack: boolean;
   isOverlay: boolean;
   narrowWindow: boolean;
+  compactMap?: boolean;
   inspectorOpen: boolean;
   factoryBoardConfigured: boolean;
   replayEventId: string | null;

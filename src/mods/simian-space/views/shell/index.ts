@@ -1,5 +1,6 @@
 /** Workspace shell chassis: mounts sky backdrop, persistent chrome zones, and caller content zones. */
 
+import { v_flex } from 'gpui-base';
 import type { Context, MouseButtonEvent, NativeElement } from 'gpui-kit';
 import { div, image } from 'gpui-kit';
 import type { KitRenderContext } from '../../../../lib/simian-herdr-ui/adapter/render-part.ts';
@@ -7,10 +8,13 @@ import {
   renderGalacticBackdrop,
   type SkyBlendLayer,
 } from '../../../../lib/simian-herdr-ui/components/galactic-backdrop/galactic-backdrop.ts';
+import { renderPopover } from '../../../../lib/simian-herdr-ui/components/popover/popover.ts';
 import { INSPECTOR_W } from '../../model/geometry.ts';
+import { SPACE } from '../../ui/tokens.ts';
 import { renderActionNoticeBar, renderBottomBar } from './bottom-bar.ts';
 import { workspaceLayout } from './layout.ts';
 import { renderFocusHintBar } from './parts/focus-hint-bar.ts';
+import { renderLegendSummary } from './parts/universe-rail-cards.ts';
 import { renderLeftRail } from './rail.ts';
 import { renderTopBar } from './top-bar.ts';
 import type { ShellProps } from './types.ts';
@@ -127,6 +131,27 @@ export function renderWorkspaceShell(props: WorkspaceShellProps): NativeElement 
     bottomBarZone = renderBottomBar(shellProps);
   }
 
+  let canvasZone = props.canvasZone;
+  if (shellProps.compactMap && !shellProps.inspectorOpen && props.backdropContext) {
+    const legend = renderPopover(props.backdropContext, {
+      id: 'universe-legend',
+      triggerLabel: 'Legend',
+      title: 'Legend & Signals',
+      anchor: 'bottom_right',
+      contentZone: renderLegendSummary(t, shellProps.index.hasUnknownStatus),
+    });
+    canvasZone = v_flex()
+      .size_full()
+      .relative()
+      .child(canvasZone)
+      .child(
+        div()
+          .absolute()
+          .right(SPACE.s12)
+          .bottom(SPACE.s24 * 2)
+          .child(legend),
+      );
+  }
   return workspaceLayout({
     t,
     narrowWindow,
@@ -134,7 +159,7 @@ export function renderWorkspaceShell(props: WorkspaceShellProps): NativeElement 
     skyZone,
     topBarZone,
     railZone,
-    canvasZone: props.canvasZone,
+    canvasZone,
     inspectorZone: props.inspectorZone,
     actionNoticeZone,
     focusHintZone,

@@ -46248,14 +46248,15 @@ function renderPrivacyFactRow(t, fact) {
 // src/mods/simian-space/views/shell/layout.ts
 import { h_flex as h_flex54, v_flex as v_flex53 } from "gpui-base";
 import { div as div71 } from "gpui-kit";
+var MAP_RAIL_W = 52;
 var RAIL_W = 232;
 var RAIL_NARROW_W = 196;
 var TOP_BAR_H = CONTROL.topBarH;
 var BOTTOM_BAR_H = CONTROL.bottomBarH;
 var NARROW_BREAKPOINT_W = 960;
-function computeCanvasBudget(viewportWidth, viewportHeight, inspectorOpen, panelInspectorWidth) {
+function computeCanvasBudget(viewportWidth, viewportHeight, inspectorOpen, panelInspectorWidth, universe = false) {
   const narrowWindow = viewportWidth < NARROW_BREAKPOINT_W;
-  const railWidth = narrowWindow ? RAIL_NARROW_W : RAIL_W;
+  const railWidth = universe && viewportWidth < 900 ? MAP_RAIL_W : narrowWindow ? RAIL_NARROW_W : RAIL_W;
   const inspectorWidth = inspectorOpen && !narrowWindow ? panelInspectorWidth : 0;
   const canvasWidth = Math.max(320, viewportWidth - railWidth - inspectorWidth);
   const canvasHeight = Math.max(240, viewportHeight - TOP_BAR_H - BOTTOM_BAR_H);
@@ -53797,7 +53798,8 @@ function buildFrameContext(params) {
     viewportWidth,
     viewportHeight,
     nav.selection.kind !== "none",
-    INSPECTOR_W
+    INSPECTOR_W,
+    cam.tab === "universe"
   );
   if (cam.tab === "agents") {
     budget.canvasWidth = Math.max(0, viewportWidth - budget.railWidth - budget.inspectorWidth);
@@ -53836,6 +53838,7 @@ function buildShellProps(frame3, options) {
     canGoBack: canNavigateBack(frame3.nav),
     isOverlay: options.isOverlay,
     narrowWindow: frame3.budget.narrowWindow,
+    compactMap: frame3.budget.railWidth === MAP_RAIL_W,
     inspectorOpen,
     factoryBoardConfigured: frame3.nav.demoMode || frame3.loader.boardConfig !== null || frame3.currentFactory !== null,
     replayEventId: frame3.nav.replayEventId,
@@ -105143,10 +105146,11 @@ function buildFocusPath(input) {
 }
 function appendTopBarStops(stops, input) {
   const navGrid = railNavLayout(input.railWidth);
-  const columns = navGrid.columns === 2 ? 2 : 1;
+  const vertical = input.compactMap === true;
+  const columns = !vertical && navGrid.columns === 2 ? 2 : 1;
   stops.push({
     id: "shell:tabs",
-    orientation: columns === 2 ? "grid" : "horizontal",
+    orientation: vertical ? "vertical" : columns === 2 ? "grid" : "horizontal",
     members: NAV_DESTINATIONS.map((dest, idx) => ({
       id: `nav-${dest.id}`,
       target: { kind: "tab", tab: dest.id },
@@ -106057,7 +106061,8 @@ var FocusController = class {
       this.deps.getViewport().width,
       this.deps.getViewport().height,
       inspectorOpen,
-      INSPECTOR_W
+      INSPECTOR_W,
+      cam.tab === "universe"
     );
     const modePresentation = precomputed?.modePresentation ?? shellModePresentation(snapshot.mode);
     return buildFocusPath({
@@ -106081,6 +106086,7 @@ var FocusController = class {
       actionNotice: this.deps.getActionNotice(),
       modePresentation,
       railWidth: budget.railWidth,
+      compactMap: budget.railWidth === MAP_RAIL_W,
       canvasWidth: budget.canvasWidth,
       canvasHeight: budget.canvasHeight,
       agentUsageSaveFailed: this.deps.hasAgentUsageSaveFailure?.() === true
@@ -109604,6 +109610,7 @@ function syncTextInputValue(input, nextValue, setSyncing) {
 }
 
 // src/mods/simian-space/views/shell/index.ts
+import { v_flex as v_flex163 } from "gpui-base";
 import { div as div224, image as image27 } from "gpui-kit";
 
 // src/mods/simian-space/views/shell/bottom-bar.ts
@@ -109744,12 +109751,120 @@ function renderFocusHintBar(t, hint) {
   );
 }
 
-// src/mods/simian-space/views/shell/parts/factory-rail-card.ts
-import { v_flex as v_flex160 } from "gpui-base";
+// src/mods/simian-space/views/shell/parts/universe-rail-cards.ts
+import { h_flex as h_flex161, v_flex as v_flex160 } from "gpui-base";
 import { div as div221 } from "gpui-kit";
+function renderColdStartCard(t, coldStartSystem, narrowWindow, focusedId, handlers) {
+  return card(t, {
+    id: "current-system",
+    fullWidth: false,
+    surface: "panel",
+    tone: "neutral",
+    padding: narrowWindow ? "compact" : "md",
+    gap: "tiny",
+    focused: focusedId === "current-system",
+    headerZone: sectionEyebrow(t, coldStartSystem.heading),
+    contentZone: div221().font_family(HEADING_FONT2).text_size(TEXT_SIZE.leadLg).font_medium().text_color(t.text).truncate().child(coldStartSystem.system.name),
+    itemZones: [
+      div221().text_size(TEXT_SIZE.compact).text_color(t.textDim).truncate().child(coldStartSystem.machineName)
+    ],
+    footerZone: div221().pt(SPACE.s1).text_size(TEXT_SIZE.body).text_color(t.link).child("Open system  →"),
+    onClick: (cx) => handlers.onCrumbSystem(coldStartSystem.system.id, cx)
+  });
+}
+function renderBoardSetupCard(t, narrowWindow, focusedId, handlers, stats) {
+  return card(t, {
+    id: "rail-board-setup",
+    fullWidth: false,
+    surface: "panel",
+    tone: "neutral",
+    padding: narrowWindow ? "compact" : "md",
+    gap: "tiny",
+    focused: focusedId === "rail-board-setup",
+    headerZone: sectionEyebrow(t, stats ? "Factories" : "Factory board"),
+    contentZone: div221().text_size(TEXT_SIZE.bodyLg).font_medium().text_color(t.link).child(stats ? `${stats.count} registered  →` : "Set up board  →"),
+    footerZone: div221().text_size(TEXT_SIZE.caption).text_color(t.textDim).truncate().child(stats ? `${stats.moving} moving` : "Connect GitHub Projects"),
+    onClick: (cx) => handlers.onSelectTab("factories", cx)
+  });
+}
+function renderUniverseRailCard(t, index, scale, planetId, hasUnknownStatus, focusedId, handlers) {
+  const activePlanet = planetId !== null ? index.bodyById.get(planetId) ?? null : null;
+  if (scale === "planet" && activePlanet) {
+    return renderPlanetPeerCard(t, activePlanet, focusedId, handlers);
+  }
+  return renderUniverseLegendCard(t, hasUnknownStatus);
+}
+function renderLegendSummary(t, unknown) {
+  return v_flex160().gap(SPACE.s4).children(legendRows(t, unknown));
+}
+function renderPlanetPeerCard(t, activePlanet, focusedId, handlers) {
+  return panel(t, {
+    surface: "panel",
+    padding: "md",
+    gap: "md",
+    headerZone: sectionEyebrow(t, formatRoleHeading(activePlanet.role)),
+    contentZone: v_flex160().gap(SPACE.s3).child(
+      div221().font_family(HEADING_FONT2).text_size(TEXT_SIZE.subhead).font_semibold().text_color(t.text).truncate().child(bodyLabel(activePlanet))
+    ).child(
+      div221().text_size(TEXT_SIZE.body).text_color(t.textMuted).truncate().child(formatSoftwareLine(activePlanet))
+    ),
+    itemZones: [separator(t)],
+    footerZone: h_flex161().w_full().gap(SPACE.s6).child(
+      button(t, {
+        id: "rail-peer-prev",
+        label: "Prev",
+        tone: "ghost",
+        size: "toolbar-plain",
+        layout: "fill",
+        focused: focusedId === "rail-peer-prev",
+        onClick: (cx) => handlers.onPeerPrev(cx)
+      })
+    ).child(
+      button(t, {
+        id: "rail-peer-next",
+        label: "Next",
+        tone: "ghost",
+        size: "toolbar-plain",
+        layout: "fill",
+        focused: focusedId === "rail-peer-next",
+        onClick: (cx) => handlers.onPeerNext(cx)
+      })
+    )
+  });
+}
+function renderUniverseLegendCard(t, hasUnknownStatus) {
+  return panel(t, {
+    surface: "panel",
+    padding: "md",
+    gap: "snug",
+    headerZone: sectionEyebrow(t, "Legend & Signals"),
+    itemZones: [...legendRows(t, hasUnknownStatus), separator(t)],
+    footerZone: div221().text_size(TEXT_SIZE.compact).text_color(t.textDim).child("Planet surfaces identify agents. Click to inspect or double-click to zoom.")
+  });
+}
+function legendRows(t, hasUnknownStatus) {
+  const legendItems = [
+    div221().text_size(TEXT_SIZE.body).text_color(t.working).child("◈ Working"),
+    div221().text_size(TEXT_SIZE.body).text_color(t.blocked).child("! Waiting for you"),
+    div221().text_size(TEXT_SIZE.body).text_color(t.done).child("● Finished · unseen result")
+  ];
+  if (hasUnknownStatus) {
+    legendItems.push(
+      div221().text_size(TEXT_SIZE.body).text_color(t.textDim).child("? Unknown status")
+    );
+  }
+  legendItems.push(
+    div221().text_size(TEXT_SIZE.body).text_color(t.textDim).child("☾ Moon · child agent")
+  );
+  return legendItems;
+}
+
+// src/mods/simian-space/views/shell/parts/factory-rail-card.ts
+import { v_flex as v_flex161 } from "gpui-base";
+import { div as div222 } from "gpui-kit";
 function renderFactoryRailCard(t, factories, active, nowMs, focusedId, handlers, hasOverview) {
   const history = hasOverview ? factoryActivity(active, nowMs).history : null;
-  const chart = history ? v_flex160().w_full().gap(SPACE.s5).child(sectionEyebrow(t, "Last 14 days", "own scale")).child(
+  const chart = history ? v_flex161().w_full().gap(SPACE.s5).child(sectionEyebrow(t, "Last 14 days", "own scale")).child(
     renderBarChart(
       { tokens: simianSpaceTokens(), skin: SIMIAN_SPACE_SKIN, density: "compact" },
       activityChartOptions(`local-bars-${active.id}`, nowMs, history, 160, 118)
@@ -109775,7 +109890,7 @@ function renderFactoryRailCard(t, factories, active, nowMs, focusedId, handlers,
   });
 }
 function renderCurrentBoard(t, f, focusedId, handlers, hasOverview) {
-  return v_flex160().gap(SPACE.s4).child(
+  return v_flex161().gap(SPACE.s4).child(
     listItem(t, {
       id: `rail-fac-${f.id}`,
       kind: "compact-stacked",
@@ -109786,7 +109901,7 @@ function renderCurrentBoard(t, f, focusedId, handlers, hasOverview) {
       focused: focusedId === `rail-fac-${f.id}`,
       ariaRole: "button",
       tooltip: hasOverview ? `All factories · ${f.name} · ${f.sourceLabel}` : `${f.name} · ${f.sourceLabel}`,
-      titleZone: div221().text_size(TEXT_SIZE.bodyLg).font_semibold().text_color(t.cyan).truncate().child(f.name),
+      titleZone: div222().text_size(TEXT_SIZE.bodyLg).font_semibold().text_color(t.cyan).truncate().child(f.name),
       subtitleZone: tailLine(t, f.repository, {
         id: `rail-fac-repo-${f.id}`,
         tooltip: f.repository,
@@ -109804,7 +109919,7 @@ function renderFactoryMetricsList(t, active, nowMs, focusedId, handlers) {
   if (!hasLineState) railAbsent.push("line state");
   if (!hasWorkforce) railAbsent.push("workforce");
   const railUnavailable = formatUnavailableLine(railAbsent);
-  return v_flex160().gap(SPACE.s5).text_size(TEXT_SIZE.body).when(
+  return v_flex161().gap(SPACE.s5).text_size(TEXT_SIZE.body).when(
     hasLineState,
     (el) => el.child(
       labelValue2(t, {
@@ -109852,16 +109967,16 @@ function renderFactoryMetricsList(t, active, nowMs, focusedId, handlers) {
   ).when(
     railUnavailable !== null,
     (el) => el.child(
-      div221().pt(SPACE.s2).text_size(TEXT_SIZE.caption).text_color(t.textDim).child(railUnavailable ?? "")
+      div222().pt(SPACE.s2).text_size(TEXT_SIZE.caption).text_color(t.textDim).child(railUnavailable ?? "")
     )
   );
 }
 function renderFactoryGlyphKey(t) {
-  return v_flex160().gap(SPACE.s3).text_size(TEXT_SIZE.compact).text_color(t.textDim).child("◆ feat · ● fix · ▲ test").child("⬡ refactor · ▤ docs · ○ unknown · ⑂ parent");
+  return v_flex161().gap(SPACE.s3).text_size(TEXT_SIZE.compact).text_color(t.textDim).child("◆ feat · ● fix · ▲ test").child("⬡ refactor · ▤ docs · ○ unknown · ⑂ parent");
 }
 
 // src/mods/simian-space/views/shell/parts/fleet-summary-card.ts
-import { v_flex as v_flex161 } from "gpui-base";
+import { v_flex as v_flex162 } from "gpui-base";
 function renderFleetSummaryCard(props2, navItems, railWidth, focusedId) {
   const { t, snapshot, narrowWindow } = props2;
   const connectedMachines = snapshot.machines.filter((m) => m.connection === "connected");
@@ -109872,7 +109987,7 @@ function renderFleetSummaryCard(props2, navItems, railWidth, focusedId) {
   const machineCountLabel = unknownMachines.length > 0 ? `online · ${unknownMachines.length} unknown` : loadingMachines.length > 0 ? `online · ${loadingMachines.length} loading` : connectedMachines.length === 1 ? "online machine" : "online machines";
   const navGrid = railNavLayout(railWidth);
   const tabItems = navItems.map((item) => toNavTabItem(props2, item, focusedId));
-  const metricsStack = v_flex161().gap(narrowWindow ? SPACE.s6 : SPACE.s8).child(
+  const metricsStack = v_flex162().gap(narrowWindow ? SPACE.s6 : SPACE.s8).child(
     labelValue2(t, {
       variant: "metric",
       alignMetric: true,
@@ -109933,109 +110048,6 @@ function toNavTabItem(props2, item, focusedId) {
   };
 }
 
-// src/mods/simian-space/views/shell/parts/universe-rail-cards.ts
-import { h_flex as h_flex161, v_flex as v_flex162 } from "gpui-base";
-import { div as div222 } from "gpui-kit";
-function renderColdStartCard(t, coldStartSystem, narrowWindow, focusedId, handlers) {
-  return card(t, {
-    id: "current-system",
-    fullWidth: false,
-    surface: "panel",
-    tone: "neutral",
-    padding: narrowWindow ? "compact" : "md",
-    gap: "tiny",
-    focused: focusedId === "current-system",
-    headerZone: sectionEyebrow(t, coldStartSystem.heading),
-    contentZone: div222().font_family(HEADING_FONT2).text_size(TEXT_SIZE.leadLg).font_medium().text_color(t.text).truncate().child(coldStartSystem.system.name),
-    itemZones: [
-      div222().text_size(TEXT_SIZE.compact).text_color(t.textDim).truncate().child(coldStartSystem.machineName)
-    ],
-    footerZone: div222().pt(SPACE.s1).text_size(TEXT_SIZE.body).text_color(t.link).child("Open system  →"),
-    onClick: (cx) => handlers.onCrumbSystem(coldStartSystem.system.id, cx)
-  });
-}
-function renderBoardSetupCard(t, narrowWindow, focusedId, handlers, stats) {
-  return card(t, {
-    id: "rail-board-setup",
-    fullWidth: false,
-    surface: "panel",
-    tone: "neutral",
-    padding: narrowWindow ? "compact" : "md",
-    gap: "tiny",
-    focused: focusedId === "rail-board-setup",
-    headerZone: sectionEyebrow(t, stats ? "Factories" : "Factory board"),
-    contentZone: div222().text_size(TEXT_SIZE.bodyLg).font_medium().text_color(t.link).child(stats ? `${stats.count} registered  →` : "Set up board  →"),
-    footerZone: div222().text_size(TEXT_SIZE.caption).text_color(t.textDim).truncate().child(stats ? `${stats.moving} moving` : "Connect GitHub Projects"),
-    onClick: (cx) => handlers.onSelectTab("factories", cx)
-  });
-}
-function renderUniverseRailCard(t, index, scale, planetId, hasUnknownStatus, focusedId, handlers) {
-  const activePlanet = planetId !== null ? index.bodyById.get(planetId) ?? null : null;
-  if (scale === "planet" && activePlanet) {
-    return renderPlanetPeerCard(t, activePlanet, focusedId, handlers);
-  }
-  return renderUniverseLegendCard(t, hasUnknownStatus);
-}
-function renderPlanetPeerCard(t, activePlanet, focusedId, handlers) {
-  return panel(t, {
-    surface: "panel",
-    padding: "md",
-    gap: "md",
-    headerZone: sectionEyebrow(t, formatRoleHeading(activePlanet.role)),
-    contentZone: v_flex162().gap(SPACE.s3).child(
-      div222().font_family(HEADING_FONT2).text_size(TEXT_SIZE.subhead).font_semibold().text_color(t.text).truncate().child(bodyLabel(activePlanet))
-    ).child(
-      div222().text_size(TEXT_SIZE.body).text_color(t.textMuted).truncate().child(formatSoftwareLine(activePlanet))
-    ),
-    itemZones: [separator(t)],
-    footerZone: h_flex161().w_full().gap(SPACE.s6).child(
-      button(t, {
-        id: "rail-peer-prev",
-        label: "Prev",
-        tone: "ghost",
-        size: "toolbar-plain",
-        layout: "fill",
-        focused: focusedId === "rail-peer-prev",
-        onClick: (cx) => handlers.onPeerPrev(cx)
-      })
-    ).child(
-      button(t, {
-        id: "rail-peer-next",
-        label: "Next",
-        tone: "ghost",
-        size: "toolbar-plain",
-        layout: "fill",
-        focused: focusedId === "rail-peer-next",
-        onClick: (cx) => handlers.onPeerNext(cx)
-      })
-    )
-  });
-}
-function renderUniverseLegendCard(t, hasUnknownStatus) {
-  const legendItems = [
-    div222().text_size(TEXT_SIZE.body).text_color(t.working).child("◈ Working"),
-    div222().text_size(TEXT_SIZE.body).text_color(t.blocked).child("! Waiting for you"),
-    div222().text_size(TEXT_SIZE.body).text_color(t.done).child("● Finished · unseen result")
-  ];
-  if (hasUnknownStatus) {
-    legendItems.push(
-      div222().text_size(TEXT_SIZE.body).text_color(t.textDim).child("? Unknown status")
-    );
-  }
-  legendItems.push(
-    div222().text_size(TEXT_SIZE.body).text_color(t.textDim).child("☾ Moon · child agent"),
-    separator(t)
-  );
-  return panel(t, {
-    surface: "panel",
-    padding: "md",
-    gap: "snug",
-    headerZone: sectionEyebrow(t, "Legend & Signals"),
-    itemZones: legendItems,
-    footerZone: div222().text_size(TEXT_SIZE.compact).text_color(t.textDim).child("Planet surfaces identify agents. Click to inspect or double-click to zoom.")
-  });
-}
-
 // src/mods/simian-space/views/shell/rail.ts
 var NAV_ITEMS = NAV_DESTINATIONS.map((dest, idx) => ({
   id: dest.id,
@@ -110049,6 +110061,68 @@ function renderLeftRail(props2) {
   const focusedId = props2.focusedMemberId ?? null;
   const coldStartSystem = tab === "universe" && scale === "all" ? resolveColdStartSystem(snapshot) : null;
   const showLowerCards = !(narrowWindow && props2.inspectorOpen);
+  if (props2.compactMap && tab === "universe") {
+    const items2 = NAV_ITEMS.map(
+      (item) => button(t, {
+        id: `nav-${item.id}`,
+        icon: item.icon,
+        tooltip: item.tip,
+        selected: tab === item.id,
+        focused: focusedId === `nav-${item.id}`,
+        size: "toolbar",
+        layout: "auto",
+        onClick: (cx) => handlers.onSelectTab(item.id, cx)
+      }).accessibility_label(item.label)
+    );
+    items2.push(separator(t));
+    if (coldStartSystem)
+      items2.push(
+        button(t, {
+          id: "current-system",
+          icon: ICONS.focus,
+          tooltip: `${coldStartSystem.heading} · ${coldStartSystem.system.name}`,
+          focused: focusedId === "current-system",
+          size: "toolbar",
+          layout: "auto",
+          onClick: (cx) => handlers.onCrumbSystem(coldStartSystem.system.id, cx)
+        })
+      );
+    if (showLowerCards && (snapshot.registered || !props2.factoryBoardConfigured))
+      items2.push(
+        button(t, {
+          id: "rail-board-setup",
+          label: snapshot.registered ? String(snapshot.factories.length) : "+",
+          tooltip: snapshot.registered ? "Open Factories" : "Set up Factory board",
+          focused: focusedId === "rail-board-setup",
+          size: "toolbar",
+          layout: "auto",
+          onClick: (cx) => handlers.onSelectTab("factories", cx)
+        })
+      );
+    if (showLowerCards && scale === "planet" && planetId !== null && index.bodyById.has(planetId)) {
+      for (const prev of [true, false]) {
+        const id = prev ? "rail-peer-prev" : "rail-peer-next";
+        items2.push(
+          button(t, {
+            id,
+            label: prev ? "‹" : "›",
+            tooltip: prev ? "Previous peer ([)" : "Next peer (])",
+            focused: focusedId === id,
+            size: "toolbar",
+            layout: "auto",
+            onClick: (cx) => prev ? handlers.onPeerPrev(cx) : handlers.onPeerNext(cx)
+          })
+        );
+      }
+    }
+    return scrollArea({
+      width: MAP_RAIL_W,
+      fullHeight: true,
+      padding: SPACE.s4,
+      gap: SPACE.s4,
+      itemZones: items2
+    });
+  }
   const railWidth = narrowWindow ? RAIL_NARROW_W : RAIL_W;
   const items = [renderFleetSummaryCard(props2, NAV_ITEMS, railWidth, focusedId)];
   if (coldStartSystem !== null) {
@@ -110351,6 +110425,19 @@ function renderWorkspaceShell(props2) {
     railZone = renderLeftRail(shellProps);
     bottomBarZone = renderBottomBar(shellProps);
   }
+  let canvasZone = props2.canvasZone;
+  if (shellProps.compactMap && !shellProps.inspectorOpen && props2.backdropContext) {
+    const legend = renderPopover(props2.backdropContext, {
+      id: "universe-legend",
+      triggerLabel: "Legend",
+      title: "Legend & Signals",
+      anchor: "bottom_right",
+      contentZone: renderLegendSummary(t, shellProps.index.hasUnknownStatus)
+    });
+    canvasZone = v_flex163().size_full().relative().child(canvasZone).child(
+      div224().absolute().right(SPACE.s12).bottom(SPACE.s24 * 2).child(legend)
+    );
+  }
   return workspaceLayout({
     t,
     narrowWindow,
@@ -110358,7 +110445,7 @@ function renderWorkspaceShell(props2) {
     skyZone,
     topBarZone,
     railZone,
-    canvasZone: props2.canvasZone,
+    canvasZone,
     inspectorZone: props2.inspectorZone,
     actionNoticeZone,
     focusHintZone,

@@ -26,7 +26,7 @@ import { renderInspector } from '../views/inspector/index.ts';
 import { renderSettingsScreen } from '../views/settings/index.ts';
 import { renderSettingsDataSection } from '../views/settings/sections/data.ts';
 import type { renderWorkspaceShell } from '../views/shell/index.ts';
-import { computeCanvasBudget } from '../views/shell/layout.ts';
+import { computeCanvasBudget, MAP_RAIL_W } from '../views/shell/layout.ts';
 import { renderUniverseCanvas } from '../views/universe/index.ts';
 import type { AgentWorlds } from './agent-worlds.ts';
 import type { ComponentsController } from './components-controller.ts';
@@ -82,6 +82,7 @@ export function buildFrameContext(params: {
     viewportHeight,
     nav.selection.kind !== 'none',
     INSPECTOR_W,
+    cam.tab === 'universe',
   );
   // The shell's 320 px planning minimum can exceed the physical space beside the rail.
   if (cam.tab === 'agents') {
@@ -130,6 +131,7 @@ export function buildShellProps(
     canGoBack: canNavigateBack(frame.nav),
     isOverlay: options.isOverlay,
     narrowWindow: frame.budget.narrowWindow,
+    compactMap: frame.budget.railWidth === MAP_RAIL_W,
     inspectorOpen,
     factoryBoardConfigured:
       frame.nav.demoMode || frame.loader.boardConfig !== null || frame.currentFactory !== null,

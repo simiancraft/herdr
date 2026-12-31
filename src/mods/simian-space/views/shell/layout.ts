@@ -5,6 +5,7 @@ import { READOUT_FONT } from '../../../../lib/simian-herdr-ui/skins/tokens.ts';
 import type { UiTokens } from '../../ui/tokens.ts';
 import { CONTROL, RULE, SPACE } from '../../ui/tokens.ts';
 
+export const MAP_RAIL_W = 52;
 export const RAIL_W = 232;
 export const RAIL_NARROW_W = 196;
 export const TOP_BAR_H = CONTROL.topBarH;
@@ -24,9 +25,11 @@ export function computeCanvasBudget(
   viewportHeight: number,
   inspectorOpen: boolean,
   panelInspectorWidth: number,
+  universe = false,
 ): CanvasBudget {
   const narrowWindow = viewportWidth < NARROW_BREAKPOINT_W;
-  const railWidth = narrowWindow ? RAIL_NARROW_W : RAIL_W;
+  const railWidth =
+    universe && viewportWidth < 900 ? MAP_RAIL_W : narrowWindow ? RAIL_NARROW_W : RAIL_W;
   const inspectorWidth = inspectorOpen && !narrowWindow ? panelInspectorWidth : 0;
   const canvasWidth = Math.max(320, viewportWidth - railWidth - inspectorWidth);
   const canvasHeight = Math.max(240, viewportHeight - TOP_BAR_H - BOTTOM_BAR_H);

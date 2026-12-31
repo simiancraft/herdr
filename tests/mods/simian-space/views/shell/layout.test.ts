@@ -19,6 +19,7 @@ interface LayoutModule {
     viewportHeight: number,
     inspectorOpen: boolean,
     panelInspectorWidth: number,
+    universe?: boolean,
   ) => {
     narrowWindow: boolean;
     railWidth: number;
@@ -161,6 +162,17 @@ describe('ui/layout narrow inspector overlay occlusion', () => {
 });
 
 describe('ui/layout budget and sky cover', () => {
+  test('only Universe below 900 uses a single icon column', () => {
+    for (const open of [true, false]) {
+      expect(computeCanvasBudget(700, 820, open, INSPECTOR_W, true)).toMatchObject({
+        railWidth: 52,
+        canvasWidth: 648,
+      });
+      expect(computeCanvasBudget(899, 820, open, INSPECTOR_W, true).railWidth).toBe(52);
+      expect(computeCanvasBudget(900, 820, open, INSPECTOR_W, true).railWidth).toBe(RAIL_NARROW_W);
+      expect(computeCanvasBudget(700, 820, open, INSPECTOR_W, false).railWidth).toBe(RAIL_NARROW_W);
+    }
+  });
   test('computeCanvasBudget reserves inspector width only in wide mode', () => {
     const wide = computeCanvasBudget(1600, 960, true, INSPECTOR_W);
     expect(wide.narrowWindow).toBe(false);
