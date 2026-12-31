@@ -40,12 +40,12 @@ const PRIVACY_FACTS: readonly { readonly heading: string; readonly detail: strin
   {
     heading: 'What is kept',
     detail:
-      'Keeps token counts and timestamps in memory for context used and five-minute output rate, and stores 24-hour finished-turn times, durations, and question timestamps in the 14-day local history record.',
+      'Keeps token counts and timestamps in memory for context used and five-minute output rate, and stores 24-hour finished-turn times, durations, question timestamps, and inter-agent message times and terminal addresses in the 14-day local history record.',
   },
   {
     heading: 'Never read out',
     detail:
-      'Conversation text, prompts, and file paths never leave the filter script or reach Simian Space, its files, or its logs.',
+      'Conversation text, message lengths, prompts, and file paths never leave the filter script or reach Simian Space, its files, or its logs.',
   },
   {
     heading: 'Codex sessions',

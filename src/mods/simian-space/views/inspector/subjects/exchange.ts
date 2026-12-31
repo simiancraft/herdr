@@ -44,9 +44,12 @@ export function renderExchangeInspector(props: InspectorProps, ex: ExchangeItem)
           .font_family(HEADING_FONT)
           .text_size(TEXT_SIZE.lead)
           .text_color(ex.body ? t.textMuted : t.textDim)
-          .child(ex.body ?? 'Message body not retained under current recording policy.'),
+          .child(ex.body ?? 'Text is not read'),
       ),
   ];
+
+  const fromAvailable = props.index.bodyById.has(ex.fromId);
+  const toAvailable = props.index.bodyById.has(ex.toId);
 
   const footer = h_flex()
     .w_full()
@@ -56,6 +59,7 @@ export function renderExchangeInspector(props: InspectorProps, ex: ExchangeItem)
         variant: 'action',
         id: 'ex-goto-from',
         label: 'Sender',
+        disabled: !fromAvailable,
         onClick: (cx) => handlers.onSelectPlanet(ex.fromId, cx),
       }),
     )
@@ -64,6 +68,7 @@ export function renderExchangeInspector(props: InspectorProps, ex: ExchangeItem)
         variant: 'action',
         id: 'ex-goto-to',
         label: 'Recipient',
+        disabled: !toAvailable,
         onClick: (cx) => handlers.onSelectPlanet(ex.toId, cx),
       }),
     );

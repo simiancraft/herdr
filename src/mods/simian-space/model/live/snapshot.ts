@@ -3,10 +3,13 @@
  * Assembles machines, systems, bodies, attentionQueue, and events from `LiveInput`.
  */
 
+import { type HistoryTalk, isValidTalkAddress } from '../history/types.ts';
+import { summarizeTalkWindow, TALK_LINE_WINDOW_MS } from '../traffic.ts';
 import type {
   AttentionItem,
   Body,
   ConnectionState,
+  ExchangeItem,
   LiveBodyUsageOverlay,
   LiveInput,
   Machine,
@@ -81,6 +84,7 @@ export function buildLiveSnapshot(
   nowMs: number,
   usageByAddress?: ReadonlyMap<string, LiveBodyUsageOverlay>,
   usage: 'off' | 'on' = 'on',
+  talks?: readonly HistoryTalk[],
 ): SimianSpaceSnapshot {
   const indexes = indexLiveInputs(input);
   const { bodyMap, statuslessLiveTerminals } = buildBodyDrafts(input, indexes);
@@ -116,6 +120,12 @@ export function buildLiveSnapshot(
     machineCounts,
   );
 
+  const activeTalks = usage === 'on' && talks !== undefined && talks.length > 0 ? talks : undefined;
+  const exchanges =
+    activeTalks !== undefined ? buildLiveExchanges(activeTalks, allBodies, nowMs) : [];
+  const talks24h =
+    activeTalks !== undefined ? summarizeTalkWindow(activeTalks, allBodies, nowMs) : undefined;
+
   return {
     mode: 'live',
     usage,
@@ -123,12 +133,75 @@ export function buildLiveSnapshot(
     machines,
     systems,
     bodies: allBodies,
-    exchanges: [],
+    exchanges,
+    ...(talks24h !== undefined ? { talks24h } : {}),
     workstations: [],
     attentionQueue: buildLiveAttentionQueue(allBodies, bodyById),
     factories: [],
     events: buildLiveEvents(allBodies),
   };
+}
+
+function buildLiveExchanges(
+  talks: readonly HistoryTalk[],
+  bodies: readonly Body[],
+  nowMs: number,
+): ExchangeItem[] {
+  const bodyByAddress = new Map<string, Body>();
+  for (const body of bodies) {
+    bodyByAddress.set(body.address, body);
+  }
+
+  const minAt = nowMs - TALK_LINE_WINDOW_MS;
+  const maxAt = nowMs + 60_000;
+  const filtered: HistoryTalk[] = [];
+  for (const talk of talks) {
+    if (
+      talk.atMs >= minAt &&
+      talk.atMs <= maxAt &&
+      talk.from !== null &&
+      isValidTalkAddress(talk.from) &&
+      isValidTalkAddress(talk.to) &&
+      talk.from !== talk.to
+    ) {
+      filtered.push(talk);
+    }
+  }
+
+  filtered.sort((a, b) => {
+    if (b.atMs !== a.atMs) return b.atMs - a.atMs;
+    const fa = a.from ?? '';
+    const fb = b.from ?? '';
+    if (fa !== fb) return fa < fb ? -1 : 1;
+    return a.to < b.to ? -1 : a.to > b.to ? 1 : 0;
+  });
+
+  const seenCounts = new Map<string, number>();
+  return filtered.map((talk) => {
+    const fromAddr = talk.from as string;
+    const toAddr = talk.to;
+    const sender = bodyByAddress.get(fromAddr);
+    const receiver = bodyByAddress.get(toAddr);
+    const baseKey = `${talk.atMs}:${fromAddr}->${toAddr}`;
+    const seq = (seenCounts.get(baseKey) ?? 0) + 1;
+    seenCounts.set(baseKey, seq);
+    const systemId =
+      receiver?.systemId ??
+      sender?.systemId ??
+      unassignedSystemIdOf(machineIdOf(machineKeyFromAddress(toAddr)));
+
+    return {
+      id: seq === 1 ? `talk:${baseKey}` : `talk:${baseKey}:${seq}`,
+      atMs: talk.atMs,
+      fromId: sender?.id ?? `planet:${fromAddr}`,
+      fromLabel: sender?.label ?? fromAddr,
+      toId: receiver?.id ?? `planet:${toAddr}`,
+      toLabel: receiver?.label ?? toAddr,
+      systemId,
+      summary: 'Message',
+      body: null,
+    };
+  });
 }
 
 function applyLiveBodyUsageOverlays(

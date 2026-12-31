@@ -82,7 +82,7 @@ export function traffic(p: SpatialProps, marks: ReadonlyMap<string, Mark>): Nati
         .text_color(p.t.cyan)
         .text_size(TEXT_SIZE.caption)
         .p(SPACE.s6)
-        .child('● Messages · 10 min · thicker = busier'),
+        .child('● Messages · 60 min · thicker = busier'),
     );
   return layer;
 }

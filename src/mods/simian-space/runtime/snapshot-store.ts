@@ -152,7 +152,8 @@ export class SnapshotStore {
 
     this.nowMs = Date.now();
     const overlays = agentUsage?.overlaysAt(this.nowMs);
-    const baseLive = buildLiveSnapshot(input, this.nowMs, overlays, usageMode);
+    const talks = agentUsage?.talksAt(this.nowMs);
+    const baseLive = buildLiveSnapshot(input, this.nowMs, overlays, usageMode, talks);
     const nextLive: SimianSpaceSnapshot = registered
       ? { ...baseLive, registered: true, factories: registered }
       : liveFactory !== null

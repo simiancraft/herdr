@@ -139,9 +139,23 @@ describe('views/inspector exchange and workstation subjects', () => {
     expect(stopped()).toBe(2);
 
     const withoutBody = renderExchangeInspector(props, { ...ex, body: null });
-    expect(collectText(withoutBody)).toContain(
-      'Message body not retained under current recording policy.',
-    );
+    expect(collectText(withoutBody)).toContain('Text is not read');
+
+    const exitedSender = renderExchangeInspector(props, {
+      ...ex,
+      fromId: 'planet:t99',
+      fromLabel: 't99',
+      body: null,
+    });
+    expect(collectText(exitedSender)).toContain('t99');
+    expect(collectText(exitedSender)).toContain('Text is not read');
+    const exitedFromBtn = findById(exitedSender, 'ex-goto-from');
+    const liveToBtn = findById(exitedSender, 'ex-goto-to');
+    expect(exitedFromBtn).not.toBeNull();
+    expect(exitedFromBtn?.onClick).toBeNull();
+    expect(exitedFromBtn?.calls.some((c) => c.method === 'cursor_pointer')).toBe(false);
+    expect(liveToBtn?.onClick).not.toBeNull();
+    expect(liveToBtn?.calls.some((c) => c.method === 'cursor_pointer')).toBe(true);
   });
 
   test('renderWorkstationInspector renders start-ellipsis paths, process empty state, and clickable associated agents', () => {
