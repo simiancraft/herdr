@@ -1,15 +1,22 @@
 import { expect, test } from 'bun:test';
+import { placesOf } from '../../../../../src/mods/simian-space/model/agent-places.ts';
 import { agentIdentity } from '../../../../../src/mods/simian-space/model/body/agent-worlds.ts';
 import { buildDemoSnapshot } from '../../../../../src/mods/simian-space/model/demo.ts';
 import { flowSummary, STEP_MS } from '../../../../../src/mods/simian-space/model/flow/summary.ts';
-import { directionLabel } from '../../../../../src/mods/simian-space/model/focus/roster-controls.ts';
+import {
+  directionLabel,
+  rosterToolbar,
+} from '../../../../../src/mods/simian-space/model/focus/roster-controls.ts';
 import {
   usageSummary,
   usageText,
 } from '../../../../../src/mods/simian-space/model/format/usage.ts';
+import { needsOf } from '../../../../../src/mods/simian-space/model/next-need.ts';
 import { indexSnapshot } from '../../../../../src/mods/simian-space/model/select/snapshot-index.ts';
+import type { Body } from '../../../../../src/mods/simian-space/model/types.ts';
 import { AgentRosterView } from '../../../../../src/mods/simian-space/views/agents/roster-view.ts';
 import {
+  collectText,
   findById,
   importMod,
   installKitStandin,
@@ -105,7 +112,13 @@ test('tiles and list switch independently of sorting, retain provider marks, and
         state.layout === 'list'
           ? null
           : state.layout === 'tiles'
-            ? renderAgentTiles({ ...props, parts, scroll, revision: state.revision })
+            ? renderAgentTiles({
+                ...props,
+                parts,
+                scroll,
+                revision: state.revision,
+                visit: state.visit,
+              })
             : renderAgentStrip(props),
     });
   const compact = () => renderAgentsTab({ ...props, canvasWidth: 420 });
@@ -295,11 +308,27 @@ test('explicit sorts reveal the leader without re-centering on live updates', ()
       body.id === selected ? { ...body, status: 'blocked' as const } : body,
     ),
   });
-  expect(state.project(changed).orderedBodies[0]?.id).toBe(selected);
+  expect(state.project(changed).orderedBodies[0]?.id).toBe('moon-schema');
   expect(state.stripAnchor(selected)).toBe('moon-schema');
   state.activate('reverse', null);
   const reversed = state.project(changed);
   expect(state.stripAnchor(selected)).toBe(reversed.orderedBodies[0]?.id ?? null);
+  // On the next visit another agent leads, so the carousel lets the old leader go.
+  const [first] = reversed.orderedBodies;
+  state.leave();
+  expect(state.project(changed).orderedBodies[0]).toBe(first);
+  expect(state.stripAnchor(selected)).toBe(first?.id ?? null);
+  state.leave();
+  const without = indexSnapshot({
+    ...demo,
+    bodies: bodies.map((body) =>
+      body.id === first?.id ? { ...body, status: 'working' as const } : body,
+    ),
+  });
+  expect(state.project(without).orderedBodies[0]?.id).not.toBe(first?.id);
+  expect(state.stripAnchor(selected)).toBeNull();
+  state.activate('reverse', null);
+  state.project(without);
   state.followSelection();
   expect(state.stripAnchor(selected)).toBeNull();
 });
@@ -352,4 +381,277 @@ test('pending flow sort preserves priority and observed zero enables ranking wit
   state.activate('24h', null);
   state.project(index);
   expect(state.showHistory).toBe(false);
+});
+
+const agent = (id: string, status: Body['status'], patch: Partial<Body> = {}): Body => ({
+  ...original,
+  id,
+  address: id,
+  label: id,
+  rootPlanetId: id,
+  parentId: null,
+  pinned: false,
+  sinceMs: 1000,
+  status,
+  ...patch,
+});
+const crew = (...all: Body[]) => indexSnapshot({ ...demo, bodies: all, attentionQueue: [] });
+const placesIn = (projected: ReturnType<typeof crew>) => placesOf(projected).map(({ id }) => id);
+const calm = crew(agent('a', 'working'), agent('b', 'idle'), agent('c', 'idle'));
+const busyC = crew(agent('a', 'idle'), agent('b', 'idle'), agent('c', 'blocked'));
+
+test('without a click no agent changes its place', () => {
+  const rates = { readPerMin: 9e6, readCachedPerMin: 0, writtenPerMin: 1, rateCovered: true };
+  const start = [agent('a', 'working'), agent('b', 'idle'), agent('c', 'idle')];
+  const [a, b, c] = start as [Body, Body, Body];
+  const cases: [string, Body[], string[]][] = [
+    ['a new state', [a, b, { ...c, status: 'blocked' }], ['a', 'b', 'c']],
+    ['new numbers', [a, b, { ...c, rates, contextUsed: 9 }], ['a', 'b', 'c']],
+    ['a new agent that comes first', [agent('new', 'blocked'), a, b, c], ['a', 'b', 'c', 'new']],
+    ['an ended agent', [a, c], ['a', 'b', 'c']],
+    ['another agent in the same terminal', [a, { ...b, label: 'x' }, c], ['a', 'b', 'c']],
+  ];
+  for (const order of ['priority', 'status', 'tokens', 'type'] as const)
+    for (const [what, bodiesNow, expected] of cases) {
+      const state = new AgentRosterView();
+      state.sort(order);
+      expect(placesIn(state.project(crew(...start)))).toEqual(['a', 'b', 'c']);
+      expect([order, what, placesIn(state.project(crew(...bodiesNow)))]).toEqual([
+        order,
+        what,
+        expected,
+      ]);
+    }
+});
+
+test('an agent that is gone and comes back finds its place, with what it is now', () => {
+  const state = new AgentRosterView();
+  state.project(calm);
+  const gone = state.project(crew(agent('a', 'working'), agent('c', 'idle')));
+  expect(placesOf(gone)[1]).toEqual({
+    id: 'b',
+    body: null,
+    ended: { name: 'b', rootPlanetId: 'b' },
+  });
+  const next = agent('b', 'done', { label: 'successor' });
+  const back = state.project(crew(agent('a', 'working'), next, agent('c', 'idle')));
+  expect(placesOf(back)[1]?.body).toMatchObject({ label: 'successor', status: 'done' });
+  // It ended again: its place says the last name, not the one of its predecessor.
+  const again = state.project(crew(agent('a', 'working'), agent('c', 'idle')));
+  expect(placesOf(again)[1]).toMatchObject({ body: null, ended: { name: 'successor' } });
+});
+
+test('an agent that ended is in no total', () => {
+  const rates = { readPerMin: 1000, readCachedPerMin: 0, writtenPerMin: 0, rateCovered: true };
+  const state = new AgentRosterView();
+  state.project(crew(agent('a', 'idle', { rates }), agent('b', 'blocked', { rates })));
+  const left = state.project(crew(agent('a', 'idle', { rates })));
+  expect(placesIn(left)).toHaveLength(2);
+  expect(left.orderedBodies.map(({ id }) => id)).toEqual(['a']);
+  expect(usageSummary(left.orderedBodies)).toEqual(
+    usageSummary(crew(agent('a', 'idle', { rates })).orderedBodies),
+  );
+  expect(needsOf(left)).toEqual([]);
+});
+
+test('every reason to order anew does so once, and the order holds again after it', () => {
+  const reasons: [string, (state: AgentRosterView) => void, string[]][] = [
+    ['a sort', (state) => state.activate('priority', null), ['c', 'a', 'b']],
+    ['another sort', (state) => state.activate('status', null), ['c', 'a', 'b']],
+    ['Re-sort', (state) => state.activate('resort', null), ['c', 'a', 'b']],
+    ['another layout', (state) => state.activate('tiles', null), ['c', 'a', 'b']],
+    ['nearly full', (state) => state.activate('full', null), ['c', 'a', 'b']],
+    ['a return to Agents or to the window', (state) => state.leave(), ['c', 'a', 'b']],
+    ['Demo', (state) => state.observe(true, 0), ['c', 'a', 'b']],
+    ['the same layout', (state) => state.activate('combined', null), ['a', 'b', 'c']],
+    ['a selection', (state) => state.followSelection(), ['a', 'b', 'c']],
+    ['a new interval', (state) => state.activate('24h', null), ['a', 'b', 'c']],
+    ['a later time', (state) => state.observe(false, STEP_MS * 3), ['a', 'b', 'c']],
+  ];
+  for (const [what, act, expected] of reasons) {
+    const state = new AgentRosterView();
+    state.observe(false, 0);
+    state.project(calm);
+    state.project(busyC);
+    act(state);
+    const now = state.project(busyC);
+    expect([what, placesIn(now)]).toEqual([what, expected]);
+    expect([what, state.outdated]).toEqual([what, expected[0] === 'a']);
+    expect([what, placesIn(state.project(calm))]).toEqual([what, expected]);
+  }
+});
+
+test('"reverse" orders anew by what is there now', () => {
+  const state = new AgentRosterView();
+  state.activate('status', null);
+  state.project(calm);
+  state.activate('reverse', null);
+  expect(placesIn(state.project(busyC))).toEqual(['a', 'b', 'c']);
+  expect(state.firstStatus).toBe('idle');
+  expect(placesIn(state.project(calm))).toEqual(['a', 'b', 'c']);
+  // The first agent works now, but the order was set as "Idle first".
+  const root = renderAgentsTab({
+    agentsView: state,
+    t: uiTokens(),
+    index: state.project(calm),
+    selection: { kind: 'none' },
+    nowMs: 120000,
+    canvasWidth: 700,
+    canvasHeight: 900,
+    handlers: { onClickAgentRow() {} },
+  });
+  expect(
+    collectText(root).filter(
+      (text) => text.startsWith('Idle first') || text.startsWith('Working first'),
+    ),
+  ).toEqual(['Idle first ↓']);
+});
+
+test('the order is out of date until the next one, also when it would fit again', () => {
+  const state = new AgentRosterView();
+  state.project(calm);
+  expect(state.outdated).toBe(false);
+  state.project(busyC);
+  expect(state.outdated).toBe(true);
+  state.project(calm);
+  expect(state.outdated).toBe(true);
+  const { revision } = state;
+  let top = -1;
+  state.activate('resort', { scroll_to_item: (row) => (top = row) });
+  expect(state.outdated && state.revision === revision + 1 && top === 0).toBe(true);
+  state.project(calm);
+  expect(state.outdated).toBe(false);
+});
+
+test('projecting twice changes nothing, and an ended agent leaves with the next order', () => {
+  const state = new AgentRosterView();
+  state.project(calm);
+  const fewer = crew(agent('c', 'blocked'), agent('a', 'working'));
+  expect(state.project(fewer)).toEqual(state.project(fewer));
+  expect(placesIn(state.project(fewer))).toEqual(['a', 'b', 'c']);
+  state.activate('resort', null);
+  expect(state.project(fewer)).toBe(fewer);
+  expect(placesIn(state.project(fewer))).toEqual(['c', 'a']);
+});
+
+test('a sort that waits for its first data is done once when it arrives', () => {
+  const end = 1800000000000;
+  let turns: Record<string, number> = {};
+  const state = new AgentRosterView((body, range) => {
+    const finishedTurns = turns[body.id];
+    return flowSummary(
+      range,
+      end,
+      finishedTurns === undefined
+        ? []
+        : [{ startMs: end - STEP_MS, finishedTurns, waitingSeconds: 0, coveredSeconds: 300 }],
+    );
+  });
+  state.observe(false, end);
+  state.activate('turns', null);
+  expect(placesIn(state.project(calm))).toEqual(['a', 'b', 'c']);
+  turns = { b: 1, c: 5 };
+  expect(placesIn(state.project(calm))).toEqual(['c', 'b', 'a']);
+  expect(state.outdated).toBe(false);
+  turns = { b: 9, c: 5 };
+  expect(placesIn(state.project(calm))).toEqual(['c', 'b', 'a']);
+  expect(state.outdated).toBe(true);
+  turns = {};
+  expect(placesIn(state.project(calm))).toEqual(['c', 'b', 'a']);
+  expect(state.pendingOrder).toBe(false);
+});
+
+test('the place of Re-sort has one size with and without it, in the order of the keyboard', () => {
+  for (const usage of ['on', 'off'] as const)
+    for (const canvasWidth of [330, 420, 700, 900, 1280, 1870]) {
+      const state = new AgentRosterView();
+      const shown = (source_: ReturnType<typeof crew>) =>
+        renderAgentsTab({
+          agentsView: state,
+          t: uiTokens(),
+          index: state.project({ ...source_, usage }),
+          selection: { kind: 'none' },
+          nowMs: 120000,
+          canvasWidth,
+          canvasHeight: 900,
+          handlers: { onClickAgentRow() {} },
+        });
+      const size = (root: RecordedNode) => {
+        const place = findById(root, 'agents-resort-place');
+        return place && [lastCallArg(place, 'w'), lastCallArg(place, 'h')];
+      };
+      const before = shown(calm);
+      const after = shown(busyC);
+      expect(findById(before, 'agents-resort')).toBeNull();
+      expect(findById(after, 'agents-resort')).not.toBeNull();
+      expect(size(before)).toEqual(size(after));
+      expect(size(after)?.[0]).toBe(lastCallArg(findById(after, 'agents-resort') ?? after, 'w'));
+      const drawn: string[] = [];
+      const walk = (node: RecordedNode) => {
+        if (node.idName) drawn.push(node.idName);
+        node.childNodes.forEach(walk);
+      };
+      walk(after);
+      const path = rosterToolbar(canvasWidth, 'priority', usage === 'on', true).map(({ id }) => id);
+      expect(drawn.filter((id) => path.includes(id))).toEqual(path);
+      expect(rosterToolbar(canvasWidth, 'priority', usage === 'on').map(({ id }) => id)).toEqual(
+        path.filter((id) => id !== 'agents-resort'),
+      );
+    }
+});
+
+test('the list keeps the row of an ended agent, without a click', () => {
+  const state = new AgentRosterView();
+  const opened: string[] = [];
+  state.project(calm);
+  const root = renderAgentsTab({
+    agentsView: state,
+    t: uiTokens(),
+    index: state.project(crew(agent('a', 'working'), agent('c', 'idle'))),
+    selection: { kind: 'none' },
+    nowMs: 120000,
+    canvasWidth: 1280,
+    canvasHeight: 900,
+    handlers: { onClickAgentRow: (id: string) => opened.push(id) },
+  });
+  const row = findById(root, 'agent-ended-b');
+  expect(row && collectText(row)).toEqual(['b', '○ Ended']);
+  const heights = findById(root, 'agents-list')?.childNodes.map((one) => lastCallArg(one, 'h'));
+  expect(heights).toEqual([66, 66, 66]);
+  const list = findById(root, 'agents-list');
+  list?.onItemClick?.('b', makeFakeContext());
+  expect(opened).toEqual([]);
+  list?.onItemClick?.('c', makeFakeContext());
+  expect(opened).toEqual(['c']);
+});
+
+test('a row that waits and one that failed show it at their edge, each in its own color', () => {
+  const t = uiTokens();
+  const draw = (selected: string | null) =>
+    renderAgentsTab({
+      agentsView: new AgentRosterView(),
+      t,
+      index: crew(agent('waits', 'blocked'), agent('failed', 'error'), agent('works', 'working')),
+      selection: selected ? { kind: 'body', bodyId: selected } : { kind: 'none' },
+      nowMs: 120000,
+      canvasWidth: 1280,
+      canvasHeight: 900,
+      handlers: { onClickAgentRow() {} },
+    });
+  const edges = (root: RecordedNode) => {
+    const found: Record<string, unknown> = {};
+    const walk = (node: RecordedNode) => {
+      const row = lastCallArg(node, 'border_l') === 2 && lastCallArg(node, 'h') === 66;
+      const id = ['waits', 'failed', 'works'].find((one) =>
+        findById(node, `agent-provider-${one}`),
+      );
+      if (row && id) found[id] = lastCallArg(node, 'border_color');
+      node.childNodes.forEach(walk);
+    };
+    walk(root);
+    return found;
+  };
+  expect(edges(draw(null))).toMatchObject({ waits: t.blocked, failed: t.error });
+  expect(edges(draw(null)).works).not.toBe(t.blocked);
+  expect(edges(draw('failed'))).toMatchObject({ waits: t.blocked, failed: t.cyan });
 });

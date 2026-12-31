@@ -28,7 +28,8 @@ const { listItem } = await importMod<{
   listItem: (t: Record<string, string>, options: Record<string, unknown>) => RecordedNode;
 }>('ui/list-item.ts');
 
-type ListItemTone = 'neutral' | 'muted' | 'link' | 'warning' | 'gold' | 'violet' | 'rose' | 'slate';
+type ListItemTone =
+  'neutral' | 'muted' | 'link' | 'warning' | 'error' | 'gold' | 'violet' | 'rose' | 'slate';
 
 function hasMethod(node: RecordedNode, method: string): boolean {
   return node.calls.some((call) => call.method === method);
@@ -155,6 +156,7 @@ describe('listItem primitive', () => {
       muted: { accent: t.hairline, fill: t.cardBg },
       link: { accent: t.link, fill: t.cardBg },
       warning: { accent: t.blocked, fill: t.blockedFill },
+      error: { accent: t.error, fill: t.errorFill },
       gold: { accent: t.familyHighlight, fill: t.familyFill },
       violet: { accent: t.discrepancy, fill: t.discrepancyFill },
       rose: { accent: t.cardFlag, fill: t.cardFlagFill },

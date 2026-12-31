@@ -2,6 +2,7 @@ import { h_flex, type VirtualListScrollHandle, v_flex } from 'gpui-base';
 import type { Context, NativeElement } from 'gpui-kit';
 import { image } from 'gpui-kit';
 import { onPressClick } from '../../../../lib/simian-herdr-ui/adapter/click-gesture.ts';
+import { placesOf } from '../../model/agent-places.ts';
 import { ICONS, planetArtPath } from '../../model/assets.ts';
 import { compactSortWidth } from '../../model/focus/roster-controls.ts';
 import { hasReportedContext } from '../../model/format/agent.ts';
@@ -80,7 +81,8 @@ export function renderAgentsTab(props: AgentsTabProps): NativeElement {
   const usageOffBanner =
     index.usage === 'off' ? renderAgentsUsageOffBanner(t, handlers.onOpenUsageSettings) : null;
 
-  if (sorted.length === 0) {
+  const places = placesOf(index);
+  if (places.length === 0) {
     return agentsTabLayout({
       headerZone:
         usageOffBanner !== null
@@ -105,7 +107,7 @@ export function renderAgentsTab(props: AgentsTabProps): NativeElement {
         props.scrollHandle ?? null,
         props.focusedMemberId ?? null,
         showContextCol,
-        sorted[0]?.status,
+        view.firstStatus ?? sorted[0]?.status,
         props.reducedMotion,
       ),
     );
@@ -146,6 +148,7 @@ export function renderAgentsTab(props: AgentsTabProps): NativeElement {
         t,
         index,
         sorted,
+        places,
         worlds: props.worlds,
         reducedMotion: props.reducedMotion ?? false,
         selection,

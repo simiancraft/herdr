@@ -649,9 +649,9 @@ describe('SimianSpace main.ts integration behavior', () => {
     const view = new SimianSpace();
     view.init({}, cx);
     try {
-      // Switch to Agents, then open Needs you
+      // Switch to Events, then open Needs you: on Agents that button steps through the agents
       let root = view.render();
-      findById(root, 'nav-agents')?.onClick?.({ click_count: 1 }, cx);
+      findById(root, 'nav-events')?.onClick?.({ click_count: 1 }, cx);
       root = view.render();
       findById(root, 'top-needs-you')?.onClick?.({ click_count: 1 }, cx);
       root = view.render();
@@ -748,21 +748,278 @@ describe('SimianSpace main.ts integration behavior', () => {
       expect(findById(root, 'needs-show-less')).not.toBeNull();
       expect(scrollMock.inspectorScrollToCalls).toEqual([21]);
 
-      // Second Back closes Needs you inspector, staying on Agents tab
+      // Second Back closes Needs you inspector, staying on Events tab
       findById(root, 'top-back')?.onClick?.({ click_count: 1 }, cx);
       root = view.render();
       expect(findById(root, 'needs-inspect-att:planet:t3')).toBeNull();
-      expect(findById(root, 'agents-list')).not.toBeNull();
+      expect(findById(root, 'events-list')).not.toBeNull();
 
-      // Third Back returns from Agents to Universe
+      // Third Back returns from Events to Universe
       findById(root, 'top-back')?.onClick?.({ click_count: 1 }, cx);
       root = view.render();
-      expect(findById(root, 'agents-list')).toBeNull();
+      expect(findById(root, 'events-list')).toBeNull();
       expect(findById(root, 'spatial-atlas')).not.toBeNull();
     } finally {
       view.close(cx);
     }
   });
+
+  test('on Agents each press on Needs you goes to the next agent that needs a person, in place', () => {
+    const states: Record<string, string> = {
+      t1: 'working',
+      t2: 'blocked',
+      t3: 'idle',
+      t4: 'blocked',
+    };
+    herdrMock.props = () => ({ overlay: 'ov-test', tab: 'agents' });
+    herdrMock.machines = () => [{ name: null, layout: 'ready' }];
+    herdrMock.spaces = () => [];
+    herdrMock.panes = () => [];
+    herdrMock.agents = () => [];
+    herdrMock.terminals = () =>
+      Object.entries(states).map(([address, status], i) => ({
+        address,
+        state: 'live',
+        status,
+        name: `Agent ${address}`,
+        title: `Agent ${address}`,
+        cwd: '/work/alpha',
+        report: { state: status, kind: 'question', msg: `Approve ${address}?` },
+        status_ms: NOW - (9 - i) * 10_000,
+      }));
+    const cx = makeFakeContext();
+    const view = new SimianSpace();
+    view.init({}, cx);
+    try {
+      let root = view.render();
+      const order = () => {
+        const drawn: string[] = [];
+        const walk = (node: RecordedNode) => {
+          const id = node.idName?.match(/^agent-tile-(planet:t\d)$/)?.[1];
+          if (id) drawn.push(id);
+          node.childNodes.forEach(walk);
+        };
+        walk(root);
+        return drawn;
+      };
+      findById(root, 'agents-view-tiles')?.onClick?.({ click_count: 1 }, cx);
+      root = view.render();
+      const places = order();
+      expect(places).toHaveLength(4);
+      const press = () => {
+        findById(root, 'top-needs-you')?.onClick?.({ click_count: 1 }, cx);
+        root = view.render();
+        // The detail column of that agent, not the list of all requests
+        expect(findById(root, 'needs-inspect-att:planet:t2')).toBeNull();
+        expect(findById(root, 'act-terminal')).not.toBeNull();
+        expect(order()).toEqual(places);
+        return collectText(root).find((text) => /^Approve t\d\?$/.test(text));
+      };
+      expect(findById(root, 'top-needs-you')?.tooltipText).toBe(
+        'Go to the next of 2 that need you',
+      );
+      expect([press(), press(), press()]).toEqual(['Approve t2?', 'Approve t4?', 'Approve t2?']);
+
+      // "t1" and "t3" begin to wait, before and after the shown "t2", and "t2" is answered: its
+      // time still says who is next
+      states.t1 = 'blocked';
+      states.t3 = 'blocked';
+      states.t2 = 'working';
+      root = view.render();
+      expect(order()).toEqual(places);
+      expect([press(), press(), press()]).toEqual(['Approve t3?', 'Approve t4?', 'Approve t1?']);
+
+      // With nobody waiting it does what it does on every other tab
+      for (const address of ['t1', 't3', 't4']) states[address] = 'idle';
+      root = view.render();
+      findById(root, 'top-needs-you')?.onClick?.({ click_count: 1 }, cx);
+      root = view.render();
+      expect(findById(root, 'act-terminal')).toBeNull();
+      expect(order()).toEqual(places);
+    } finally {
+      view.close(cx);
+    }
+  });
+
+  test('the order of the agents holds on screen, and is set anew on a return to the tab or the window', () => {
+    const states: Record<string, string> = { t1: 'blocked', t2: 'working', t3: 'working' };
+    herdrMock.props = () => ({ overlay: 'ov-test', tab: 'agents' });
+    herdrMock.machines = () => [{ name: null, layout: 'ready' }];
+    herdrMock.spaces = () => [];
+    herdrMock.panes = () => [];
+    herdrMock.agents = () => [];
+    herdrMock.terminals = () =>
+      Object.entries(states).map(([address, status]) => ({
+        address,
+        state: 'live',
+        status,
+        name: `Agent ${address}`,
+        title: `Agent ${address}`,
+        cwd: '/work/alpha',
+        status_ms: NOW - 10_000,
+      }));
+    const ticks: ((tick: unknown) => void)[] = [];
+    let drawn = 0;
+    const cx = {
+      ...makeFakeContext(),
+      notify: () => {
+        drawn += 1;
+      },
+      timer: {
+        every: (ms: number, tick: (tickCx: unknown) => void) => {
+          if (ms === 100) ticks.push(tick);
+          return { cancel: () => {} };
+        },
+      },
+    };
+    const view = new SimianSpace();
+    view.init({}, cx);
+    try {
+      let root = view.render();
+      const tick = () => {
+        for (const run of ticks) run(cx);
+      };
+      const rows = () => {
+        root = view.render();
+        const all: string[] = [];
+        const walk = (node: RecordedNode) => {
+          const id = node.idName?.match(/^agent-provider-planet:(t\d)$/)?.[1];
+          if (id) all.push(id);
+          node.childNodes.forEach(walk);
+        };
+        walk(findById(root, 'agents-list') as RecordedNode);
+        return [all.join(' '), findById(root, 'agents-resort') !== null];
+      };
+      expect(rows()).toEqual(['t1 t2 t3', false]);
+      states.t1 = 'idle';
+      states.t3 = 'blocked';
+      tick();
+      expect(rows()).toEqual(['t1 t2 t3', true]);
+
+      // Another tab and back
+      findById(root, 'nav-events')?.onClick?.({ click_count: 1 }, cx);
+      root = view.render();
+      findById(root, 'nav-agents')?.onClick?.({ click_count: 1 }, cx);
+      expect(rows()).toEqual(['t3 t2 t1', false]);
+
+      // The window hidden, with one more render, and shown again
+      states.t1 = 'blocked';
+      states.t3 = 'idle';
+      herdrMock.window = () => ({ visible: false });
+      tick();
+      view.render();
+      tick();
+      herdrMock.window = () => ({ visible: true });
+      drawn = 0;
+      tick();
+      expect(drawn).toBeGreaterThan(0);
+      expect(rows()).toEqual(['t1 t2 t3', false]);
+      drawn = 0;
+      tick();
+      expect(drawn).toBe(0);
+    } finally {
+      view.close(cx);
+    }
+  });
+
+  for (const layout of ['list', 'tiles'] as const) {
+    for (const selected of [null, 't15']) {
+      test(`a return or a new layout shows ${selected ?? 'the top'} in the ${layout} with the first drawing, if the order changed`, () => {
+        const states: Record<string, string> = {};
+        for (let i = 11; i <= 40; i += 1) states[`t${i}`] = 'working';
+        herdrMock.props = () => ({ overlay: 'ov-test', tab: 'agents' });
+        herdrMock.machines = () => [{ name: null, layout: 'ready' }];
+        herdrMock.spaces = () => [];
+        herdrMock.panes = () => [];
+        herdrMock.agents = () => [];
+        herdrMock.terminals = () =>
+          Object.entries(states).map(([address, status]) => ({
+            address,
+            state: 'live',
+            status,
+            name: `Agent ${address}`,
+            title: `Agent ${address}`,
+            cwd: '/work/alpha',
+            status_ms: NOW - 10_000,
+          }));
+        const ticks: ((tick: unknown) => void)[] = [];
+        const cx = {
+          ...makeFakeContext(),
+          timer: {
+            every: (ms: number, run: (tickCx: unknown) => void) => {
+              if (ms === 100) ticks.push(run);
+              return { cancel: () => {} };
+            },
+          },
+        };
+        const tick = () => {
+          for (const run of ticks) run(cx);
+        };
+        const view = new SimianSpace();
+        view.init({}, cx);
+        try {
+          let root = view.render();
+          const press = (id: string) => findById(root, id)?.onClick?.({ click_count: 1 }, cx);
+          /** The rows one drawing asks for. */
+          const asked = () => {
+            const calls =
+              layout === 'list' ? scrollMock.laneScrollToCalls : scrollMock.inspectorScrollToCalls;
+            const before = calls.length;
+            root = view.render();
+            return calls
+              .slice(before)
+              .map((call) => (typeof call === 'number' ? call : call.index));
+          };
+          const away = () => {
+            herdrMock.window = () => ({ visible: false });
+            tick();
+            herdrMock.window = () => ({ visible: true });
+            tick();
+          };
+          press('agents-view-list');
+          root = view.render();
+          if (selected !== null) {
+            findById(root, 'agents-list')?.onItemClick?.(`planet:${selected}`, cx);
+            root = view.render();
+          }
+          press(`agents-view-${layout}`);
+          view.render();
+          root = view.render();
+          const columns =
+            layout === 'list'
+              ? 1
+              : findById(root, 'agents-tile-rows')?.childNodes[0]?.childNodes.length;
+          expect(columns).toBeGreaterThan(0);
+          const rowOf = (place: number) => Math.floor(place / (columns ?? 1));
+          expect(asked()).toEqual([]);
+
+          away();
+          expect(asked()).toEqual([]);
+
+          // t40 waits now and comes first, so t15 goes from the fifth place to the sixth.
+          states.t40 = 'blocked';
+          away();
+          expect(asked()).toEqual([selected === null ? 0 : rowOf(5)]);
+          expect(asked()).toEqual([]);
+
+          // Another layout and back: the same order stays, another one starts anew.
+          const other = layout === 'list' ? 'tiles' : 'list';
+          press(`agents-view-${other}`);
+          root = view.render();
+          press(`agents-view-${layout}`);
+          expect(asked()).toEqual([]);
+          states.t39 = 'blocked';
+          press(`agents-view-${other}`);
+          root = view.render();
+          press(`agents-view-${layout}`);
+          expect(asked()).toEqual([selected === null ? 0 : rowOf(6)]);
+          expect(asked()).toEqual([]);
+        } finally {
+          view.close(cx);
+        }
+      });
+    }
+  }
 
   test('with an empty history on Agents tab, Back button and Backspace activate while a row inspector is open and close it', () => {
     seedLiveLead('live');

@@ -1,23 +1,38 @@
 import { h_flex, type VirtualListScrollHandle, v_flex } from 'gpui-base';
-import { div, type NativeElement } from 'gpui-kit';
+import { type Context, div, type NativeElement } from 'gpui-kit';
 import { renderTriggerMenu } from '../../../../../lib/simian-herdr-ui/components/trigger-menu/trigger-menu.ts';
 import { SIMIAN_SPACE_SKIN } from '../../../../../lib/simian-herdr-ui/skins/simian-space/skin.ts';
 import { simianSpaceTokens } from '../../../../../lib/simian-herdr-ui/skins/tokens.ts';
+import { ICONS } from '../../../model/assets.ts';
 import {
   compactSortWidth,
+  controlsInOneRow,
   directionLabel,
   orderKeys,
   orders,
   rosterToolbar,
 } from '../../../model/focus/roster-controls.ts';
 import type { AgentStatus } from '../../../model/types.ts';
+import { button } from '../../../ui/button.ts';
 import { toggleChip } from '../../../ui/toggle.ts';
-import { SPACE, TEXT_SIZE, textWidth, type UiTokens } from '../../../ui/tokens.ts';
+import {
+  CONTROL,
+  ICON_SIZE,
+  RULE,
+  SPACE,
+  TEXT_SIZE,
+  textWidth,
+  type UiTokens,
+} from '../../../ui/tokens.ts';
 import { agentsMargin } from '../layout.ts';
 import type { AgentRosterView } from '../roster-view.ts';
 
 /** FLOW and its three intervals in one row. */
 const RANGES_W = 206;
+/** "Re-sort" with its icon, and the icon alone where the sort row has no room for the word. */
+const RESORT_ICON_W = 2 * (SPACE.s8 + RULE.hairline) + ICON_SIZE.sm;
+const RESORT_W = RESORT_ICON_W + SPACE.s5 + textWidth('Re-sort', TEXT_SIZE.compact);
+const RESORT_LABEL_MIN_W = 380;
 const PENDING_TURN = 'Priority until a turn finishes';
 const PENDING_DATA = 'Priority until data arrives';
 
@@ -33,6 +48,14 @@ export function rosterControls(
 ): NativeElement {
   const mode = h_flex().gap(SPACE.s2).items_center();
   const sort = h_flex().items_center().gap(SPACE.s3);
+  const oneRow = controlsInOneRow(width, enabled);
+  const items = rosterToolbar(width, view.order, enabled, view.outdated);
+  const again = items.find((item) => item.control === 'resort');
+  const resort = resortPlace(t, width, again, again?.id === focused, (cx) => {
+    view.activate('resort', handle);
+    cx.notify();
+  });
+  if (oneRow) sort.child(resort);
   if (width >= (enabled ? 760 : compactSortWidth))
     sort.child(div().text_size(TEXT_SIZE.caption).text_color(t.textDim).child('SORT'));
   const ranges = h_flex()
@@ -42,7 +65,8 @@ export function rosterControls(
     .child(div().text_size(TEXT_SIZE.caption).text_color(t.textMuted).child('FLOW'));
   const pending = view.pendingOrder;
   const indicator = pending || view.order === 'priority' ? '' : view.descending ? ' ↓' : ' ↑';
-  for (const item of rosterToolbar(width, view.order, enabled)) {
+  for (const item of items) {
+    if (item.control === 'resort') continue;
     const interval = item.id.startsWith('flow-range-');
     if (item.control === 'next') {
       sort.child(
@@ -96,9 +120,8 @@ export function rosterControls(
       }),
     );
   }
-  const controls = (
-    width < (enabled ? 1030 : 870) ? v_flex() : h_flex().items_center().justify_between()
-  )
+  if (!oneRow) sort.child(resort);
+  const controls = (oneRow ? h_flex().items_center().justify_between() : v_flex())
     .w_full()
     .flex_none()
     .gap(SPACE.s6)
@@ -109,6 +132,32 @@ export function rosterControls(
     .gap(SPACE.s4)
     .child(controls)
     .child(flowRow(t, view, width - 2 * agentsMargin(width), ranges));
+}
+
+/** Has one size with and without its button, so nothing beside it ever moves. */
+function resortPlace(
+  t: UiTokens,
+  width: number,
+  item: { readonly id: string; readonly label: string; readonly hint: string } | undefined,
+  focused: boolean,
+  onClick: (cx: Context) => void,
+): NativeElement {
+  const short = width < RESORT_LABEL_MIN_W;
+  const own = short ? RESORT_ICON_W : RESORT_W;
+  const place = div().id('agents-resort-place').flex_none().w(own).h(CONTROL.buttonSmH);
+  if (item === undefined) return place;
+  return place.child(
+    button(t, {
+      id: item.id,
+      icon: ICONS.refresh,
+      ...(short ? {} : { label: item.label }),
+      size: 'sm',
+      layout: 'none',
+      focused,
+      tooltip: item.hint,
+      onClick,
+    }).w(own),
+  );
 }
 
 /** The flow intervals and their notes. Notes come and go, so the width alone sets the rows. */

@@ -3,6 +3,7 @@ import { div, type NativeElement } from 'gpui-kit';
 import type { AboutOpenError } from '../model/about.ts';
 import { attentionTerminalAction, bodyActions, externalUrlAction } from '../model/actions.ts';
 import type { ActivityRange } from '../model/activity/types.ts';
+import { placesOf } from '../model/agent-places.ts';
 import type { FactoryLoadState } from '../model/factory/load.ts';
 import type { ResolvedFactoryLook } from '../model/factory/looks.ts';
 import type { AgentUsageStatusInput } from '../model/format/usage.ts';
@@ -346,7 +347,7 @@ export function renderActiveCanvasZone(
         rememberedBodyId: deps.rememberedAgentId,
         navigate: (id: string, inspect: boolean, cx: import('gpui-kit').Context) => {
           view?.followSelection();
-          const row = index.orderedBodies.findIndex((body) => body.id === id);
+          const row = placesOf(index).findIndex((place) => place.id === id && place.body);
           if (row < 0) return;
           deps.handles.agentsScroll?.scroll_to_item(row);
           if (inspect || nav.selection.kind === 'body') {
@@ -357,6 +358,11 @@ export function renderActiveCanvasZone(
           }
         },
       };
+      if (view && view.layout !== 'tiles') {
+        const ids = placesOf(index).map((place) => place.id);
+        const selected = nav.selection.kind === 'body' ? nav.selection.bodyId : null;
+        deps.handles.startAgentsList({ visit: view.visit, ids }, selected);
+      }
       const { tileParts, tileScroll: tiles } = deps.handles;
       const stripZone =
         view?.layout === 'list'
@@ -373,6 +379,7 @@ export function renderActiveCanvasZone(
                 parts: tileParts,
                 scroll: tiles,
                 revision: view.revision,
+                visit: view.visit,
               })
             : renderAgentStrip(strip);
       return renderAgentsTab({

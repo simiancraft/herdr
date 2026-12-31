@@ -33,6 +33,7 @@ function area(count = 60, columns = 5, view = 840) {
     gap: 8,
     height: 840,
     revision: 0,
+    visit: 0,
     focused: null as string | null,
     selected: null as string | null,
     remembered: null as string | null,
@@ -104,6 +105,60 @@ test('a new order starts at the top, unless an agent was chosen with it', () => 
   expect(a.y()).toBe(0);
   a.frame({ revision: 2, focused: 'a42' });
   expect(a.asked.at(-1)).toBe(8);
+});
+
+test('on a new visit another order shows the selected agent at once, else the top; an equal one stays', () => {
+  const turned = [...names(60)].reverse();
+  const a = area();
+  a.frame({ selected: 'a30' });
+  a.wheel(2500);
+  a.frame({ visit: 1 });
+  expect(a.y()).toBe(2500);
+  // a30 now stands at 29, in row 5; the rows drawn first are already those around it.
+  const drawn = a.frame({ visit: 2, ids: turned });
+  expect(a.asked.at(-1)).toBe(5);
+  const [top, bottom] = rowsInView(a.y());
+  expect(top).toBeLessThanOrEqual(5);
+  expect(drawn.start).toBeLessThanOrEqual(5);
+  expect(drawn.end).toBeGreaterThanOrEqual(bottom);
+  const { length } = a.asked;
+  a.frame();
+  expect(a.asked.length).toBe(length);
+
+  a.frame({ selected: null });
+  a.wheel(2500);
+  expect(a.frame({ visit: 3, ids: names(60) })).toEqual({ start: 0, end: 4 });
+  expect(a.y()).toBe(0);
+});
+
+test('names the offset the host still moves to, and asks for the next drawing until it stands', () => {
+  const a = area();
+  let asked = 0;
+  const cx = { notify: () => (asked += 1) };
+  a.frame();
+  expect(a.scroll.coming).toBeNull();
+  a.wheel(2500);
+  a.frame();
+  expect(a.scroll.coming).toBeNull();
+  a.scroll.watch(cx);
+  expect(asked).toBe(0);
+
+  a.frame({ visit: 1, ids: [...names(60)].reverse() });
+  expect(a.scroll.coming).toBe(0);
+  a.scroll.watch(cx);
+  expect(asked).toBe(1);
+  a.frame();
+  expect(a.scroll.coming).toBeNull();
+  a.scroll.watch(cx);
+  expect(asked).toBe(1);
+
+  a.frame({ selected: 'a0' });
+  expect(a.scroll.coming).toBe(a.y());
+  expect(a.y()).toBeGreaterThan(0);
+  a.frame();
+  // Already in view: nothing moves, so nothing is drawn apart from its row.
+  a.frame({ selected: 'a1' });
+  expect(a.scroll.coming).toBeNull();
 });
 
 test('the clicked tile stays in view when the detail column takes a column away and gives it back', () => {

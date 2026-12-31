@@ -78,13 +78,13 @@ export function renderAgentRow(props: AgentRowProps): NativeElement {
     );
   const badge = renderAgentStatusCell(t, body, hostUnavailable, nowMs);
   const now = renderAgentNowCell(t, body, isCard);
-  const blockedBar = !selected && body.status === 'blocked';
+  const need = selected ? undefined : needTone(body.status);
 
   const rowOptions = {
     kind: 'cells' as const,
     surface: 'plain' as const,
-    tone: blockedBar ? ('warning' as const) : ('neutral' as const),
-    accentBar: blockedBar ? true : ('reserve' as const),
+    tone: need ?? ('neutral' as const),
+    accentBar: need ? true : ('reserve' as const),
     divider: true,
     height: AGENT_ROW_HEIGHT[layout],
     selected,
@@ -301,4 +301,10 @@ function renderAgentNowCell(t: UiTokens, body: Body, isCard: boolean): NativeEle
     .text_color(color)
     .truncate()
     .child(nowCell.text);
+}
+
+/** Both need a person. A held order no longer lists them first, so the row itself shows it. */
+function needTone(status: Body['status']): 'warning' | 'error' | undefined {
+  if (status === 'blocked') return 'warning';
+  return status === 'error' ? 'error' : undefined;
 }

@@ -8,6 +8,7 @@ import {
   rowToReveal,
   type TileRows,
 } from '../model/agent-tiles.ts';
+import { visitStart } from '../model/held-order.ts';
 
 const SPARE_STACKS = 8;
 
@@ -24,6 +25,8 @@ interface TileFrame extends Followed {
   readonly height: number;
   /** Counts explicit sorts; a new number starts at the top. */
   readonly revision: number;
+  /** Counts visits; another order on a new one shows the selected agent, else the top. */
+  readonly visit: number;
 }
 
 interface Drawn {
@@ -31,6 +34,7 @@ interface Drawn {
   readonly columns: number;
   readonly rows: TileRows;
   readonly revision: number;
+  readonly visit: number;
   readonly start: number;
   readonly end: number;
 }
@@ -48,6 +52,11 @@ export class TileScroll {
   private seen: Followed = { focused: null, selected: null, remembered: null };
   private pressed: string | null = null;
   private anchor: string | null = null;
+  /**
+   * The offset the host still has to move to, else null. It moves only after it painted once, so
+   * until the next frame the tiles must be drawn where they will stand, not in their rows.
+   */
+  coming: number | null = null;
 
   constructor(handle = ScrollHandle.new()) {
     this.handle = handle;
@@ -68,7 +77,7 @@ export class TileScroll {
 
   /** The rows to draw now. Asks the host to scroll at most once per change. */
   frame(input: TileFrame): { start: number; end: number } {
-    const { ids, columns, stride, gap, revision } = input;
+    const { ids, columns, stride, gap, revision, visit } = input;
     const prior = this.drawn;
     const rows: TileRows = {
       count: Math.ceil(ids.length / columns),
@@ -80,19 +89,23 @@ export class TileScroll {
       const at = id === null ? -1 : ids.indexOf(id);
       return at < 0 ? null : Math.floor(at / columns);
     };
-    const wanted = this.follow(input, rowOf);
+    const start = visitStart(prior, input, input.selected);
+    const followed = this.follow(input, rowOf);
+    const wanted = start !== null && rowOf(input.selected) !== null ? input.selected : followed;
     if (wanted !== null) this.anchor = wanted;
     const reflowed = !!prior && (prior.columns !== columns || prior.rows.stride !== stride);
     let offset = clampOffset(rows, this.handle.offset().y);
     let target = rowOf(wanted);
-    if (target === null && prior && prior.revision !== revision) target = 0;
+    if (target === null && prior && (start !== null || prior.revision !== revision)) target = 0;
     else if (reflowed) target = this.keepPlace(prior, rows, rowOf, offset, wanted) ?? target;
     if (target !== null) {
       this.handle.scroll_to_item(target);
       offset = clampOffset(rows, revealedOffset(rows, offset, target));
     }
+    const moves = target !== null && Math.abs(offset - this.handle.offset().y) >= 1;
+    this.coming = moves ? offset : null;
     const range = drawnRows(rows, offset);
-    this.drawn = { ids, columns, rows, revision, ...range };
+    this.drawn = { ids, columns, rows, revision, visit, ...range };
     return range;
   }
 
@@ -100,6 +113,10 @@ export class TileScroll {
   watch(cx: Pick<Context, 'notify'>): void {
     if (!this.drawn) return;
     this.tendStacks(this.drawn.ids);
+    if (this.coming !== null) {
+      cx.notify();
+      return;
+    }
     const view = this.handle.viewport_size().height;
     if (view <= 0) return;
     const rows = { ...this.drawn.rows, view };
@@ -109,6 +126,7 @@ export class TileScroll {
 
   release(): void {
     this.drawn = null;
+    this.coming = null;
     for (const handle of [...this.stacks.values(), ...this.spare]) handle.release();
     this.stacks.clear();
     this.spare.length = 0;

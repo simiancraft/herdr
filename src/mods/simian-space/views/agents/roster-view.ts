@@ -1,3 +1,4 @@
+import type { AgentPlace, EndedAgent } from '../../model/agent-places.ts';
 import { type AgentIdentity, agentIdentity } from '../../model/body/agent-worlds.ts';
 import { demoFlow } from '../../model/flow/demo.ts';
 import {
@@ -12,8 +13,11 @@ import {
   type AgentOrder as Order,
   orderKeys,
 } from '../../model/focus/roster-controls.ts';
+import { bodyLabel } from '../../model/format/agent.ts';
 import { formatClock } from '../../model/format/time.ts';
 import { contextShare, totalRate } from '../../model/format/usage.ts';
+import { type HeldOrder, keepPlaces, outOfDate } from '../../model/held-order.ts';
+import { type Need, needsOf, nextNeed } from '../../model/next-need.ts';
 import type { SnapshotIndex } from '../../model/select/snapshot-index.ts';
 import type { AgentStatus, Body } from '../../model/types.ts';
 
@@ -26,8 +30,13 @@ const statusRank: Record<AgentStatus, number> = {
   unknown: 5,
 };
 
-/** The carousel, the list, and the focus controller all see the same projection.
- * Equal keys retain the original priority order. Unknown values stay at the end. */
+/**
+ * The tiles, the carousel, the list, and the focus controller all see the same projection.
+ * Equal keys retain the original priority order. Unknown values stay at the end.
+ *
+ * The order holds while someone looks: only `orderAnew` and `leave` end it, so a new state or a
+ * new number never moves an agent.
+ */
 export class AgentRosterView {
   layout: Layout = 'combined';
   order: Order = 'priority';
@@ -38,6 +47,15 @@ export class AgentRosterView {
   pendingOrder = false;
   /** Counts explicit sorts and data changes, so the tiles know when to start at the top. */
   revision = 0;
+  /** Counts looks away and changes of the layout, so an area knows its offset may mean nothing. */
+  visit = 0;
+  /** The held order is no longer what sorting now would give. Stays so until the next order. */
+  outdated = false;
+  /** The state of the first agent when the order was set, which names its direction. */
+  firstStatus: AgentStatus | undefined;
+  private held: HeldOrder | null = null;
+  private readonly lastKnown = new Map<string, EndedAgent>();
+  private lastNeed: Need | null = null;
   private revealFirst = false;
   private anchor: string | null = null;
   private lastTarget: string | null = null;
@@ -55,6 +73,31 @@ export class AgentRosterView {
   followSelection() {
     this.anchor = null;
     this.revealFirst = false;
+  }
+  /** Nobody looks at Agents: the next look sets the order anew. */
+  leave() {
+    this.newVisit();
+    this.lastNeed = null;
+  }
+  get left(): boolean {
+    return this.held === null;
+  }
+  /** Goes through those that need a person, from the selected agent or the last one shown. */
+  nextNeed(index: SnapshotIndex, selected: string | null): string | null {
+    const needs = needsOf(index);
+    const here = needs.find((need) => need.id === selected);
+    const last = this.lastNeed?.id === selected ? this.lastNeed : (here ?? this.lastNeed);
+    this.lastNeed = nextNeed(needs, last);
+    return this.lastNeed?.id ?? null;
+  }
+  private newVisit() {
+    this.held = null;
+    this.visit++;
+  }
+  private orderAnew() {
+    this.held = null;
+    this.revealFirst = true;
+    this.revision++;
   }
   private reveal(id: string | undefined) {
     this.anchor = id ?? null;
@@ -86,6 +129,7 @@ export class AgentRosterView {
       this.shownRange = null;
       this.revision++;
       this.followSelection();
+      this.leave();
     }
     const timestamp = Math.floor(now / STEP_MS) * STEP_MS;
     if (timestamp !== this.timestamp || this.demo !== demo) this.cache.clear();
@@ -146,15 +190,20 @@ export class AgentRosterView {
     this.sortCursor = null;
     if (control === '30m' || control === '24h' || control === '14d') {
       if (this.range !== control && (this.order === 'turns' || this.order === 'waiting')) {
-        this.revealFirst = true;
-        this.revision++;
+        this.orderAnew();
         handle?.scroll_to_item(0, 'top');
       }
       this.range = control;
       return;
     }
     if (control === 'list' || control === 'combined' || control === 'tiles') {
+      if (this.layout !== control) this.newVisit();
       this.layout = control;
+      return;
+    }
+    if (control === 'resort') {
+      this.orderAnew();
+      handle?.scroll_to_item(0, 'top');
       return;
     }
     if (control === 'full') {
@@ -167,8 +216,7 @@ export class AgentRosterView {
     handle?.scroll_to_item(0, 'top');
   }
   sort(key: Order): void {
-    this.revealFirst = true;
-    this.revision++;
+    this.orderAnew();
     this.descending =
       this.order === key
         ? key !== 'priority' && !this.descending
@@ -191,13 +239,44 @@ export class AgentRosterView {
         const data = this.flow(body);
         return data.finishedTurns !== null || !!data.readFailure;
       });
-    this.pendingOrder = false;
-    if (!this.revealFirst && this.anchor && !index.bodyById.has(this.anchor))
-      this.followSelection();
-    if (this.order === 'priority') {
-      if (this.revealFirst) this.reveal(index.orderedBodies[0]?.id);
-      return index;
+    const { bodies, pending } = this.sorted(index, identity);
+    const held = this.hold(bodies, pending);
+    if (this.revealFirst) this.reveal(pending ? undefined : held.ids[0]);
+    else if (this.anchor && held.ids[0] !== this.anchor) this.followSelection();
+    if (!outOfDate(held, index.orderedBodies.map(idOf))) return index;
+    const places = held.ids.map((id): AgentPlace => {
+      const body = index.bodyById.get(id);
+      return body
+        ? { id, body }
+        : { id, body: null, ended: this.lastKnown.get(id) ?? { name: id, rootPlanetId: id } };
+    });
+    return { ...index, places, orderedBodies: places.flatMap(({ body }) => body ?? []) };
+  }
+  /** Sets the order when there is none yet, or when a sort waited for its first data. */
+  private hold(bodies: readonly Body[], pending: boolean): HeldOrder {
+    const ids = bodies.map(idOf);
+    let held = this.held;
+    if (!held?.ids.length || (this.pendingOrder && !pending)) {
+      held = { scope: 'agents', ids };
+      this.pendingOrder = pending;
+      this.outdated = false;
+      this.firstStatus = bodies[0]?.status;
+      this.lastKnown.clear();
+    } else {
+      held = keepPlaces(held, ids);
+      this.outdated ||= outOfDate(held, ids);
     }
+    this.held = held;
+    for (const body of bodies)
+      this.lastKnown.set(body.id, { name: bodyLabel(body), rootPlanetId: body.rootPlanetId });
+    return held;
+  }
+  /** What sorting now would give; pending while no agent has a value to sort by. */
+  private sorted(
+    index: SnapshotIndex,
+    identity: (body: Body) => AgentIdentity,
+  ): { bodies: readonly Body[]; pending: boolean } {
+    if (this.order === 'priority') return { bodies: index.orderedBodies, pending: false };
     const sign = this.descending ? -1 : 1;
     const rows = index.orderedBodies.map((body) => ({
       body,
@@ -208,20 +287,20 @@ export class AgentRosterView {
             ? this.flow(body).waitingSeconds
             : sortValue(body, this.order, identity),
     }));
-    if (rows.every((row) => row.value === null)) {
-      this.pendingOrder = true;
-      if (this.revealFirst) this.reveal(undefined);
-      return index;
-    }
+    if (rows.every((row) => row.value === null))
+      return { bodies: index.orderedBodies, pending: true };
     rows.sort(({ value: a }, { value: b }) => {
       if (a === b) return 0;
       if (a === null) return 1;
       if (b === null) return -1;
       return (a < b ? -1 : 1) * sign;
     });
-    if (this.revealFirst) this.reveal(rows[0]?.body.id);
-    return { ...index, orderedBodies: rows.map((row) => row.body) };
+    return { bodies: rows.map((row) => row.body), pending: false };
   }
+}
+
+function idOf(body: Body): string {
+  return body.id;
 }
 
 function sortValue(

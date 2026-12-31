@@ -2,6 +2,7 @@ import type { VirtualListScrollHandle } from 'gpui-base';
 import { h_flex } from 'gpui-base';
 import type { Context, NativeElement } from 'gpui-kit';
 import { div } from 'gpui-kit';
+import type { AgentPlace } from '../../../model/agent-places.ts';
 import { AGENTS_UNSEEN_TOOLTIP, formatAgentsSummary } from '../../../model/format/fleet.ts';
 import { usageSummary } from '../../../model/format/usage.ts';
 import { isHostUnavailable } from '../../../model/select/availability.ts';
@@ -14,6 +15,7 @@ import { virtualList } from '../../../ui/virtual-list.ts';
 import type { AgentRowLayout } from './agent-row.ts';
 import { AGENT_COL_WIDTH, AGENT_ROW_HEIGHT, renderAgentRow } from './agent-row.ts';
 
+import { endedRow } from './ended-place.ts';
 import type { PortraitSource } from './portrait.ts';
 
 export const AGENTS_COMPACT_BREAKPOINT_W = 900;
@@ -25,6 +27,8 @@ export interface AgentsRosterListProps {
   readonly reducedMotion: boolean;
   readonly worlds?: PortraitSource;
   readonly sorted: readonly Body[];
+  /** One row each: the agents of `sorted`, and those that ended since the order was set. */
+  readonly places: readonly AgentPlace[];
   readonly selection: SelectionTarget;
   readonly focusedBodyId: string | null;
   readonly scrollHandle: VirtualListScrollHandle | null;
@@ -55,14 +59,20 @@ export function renderAgentsRosterList(props: AgentsRosterListProps): NativeElem
   return virtualList({
     id: 'agents-list',
     viewportId: 'agents-list-viewport',
-    items: sorted,
+    items: props.places,
     itemExtent: rowHeight,
     fill: true,
     handle: scrollHandle,
-    getKey: (body) => body.id,
-    onItemClick: onClickAgentRow,
-    renderItem: (body) =>
-      renderAgentRow({
+    getKey: (place) => place.id,
+    onItemClick: (id, cx) => {
+      if (index.bodyById.has(id)) onClickAgentRow(id, cx);
+    },
+    renderItem: (place) => {
+      const { body } = place;
+      if (body === null) {
+        return endedRow(t, place.id, place.ended, layout, focusedBodyId === place.id);
+      }
+      return renderAgentRow({
         peak,
         usage: index.usage,
         flow: props.flow,
@@ -79,7 +89,8 @@ export function renderAgentsRosterList(props: AgentsRosterListProps): NativeElem
         layout,
         showContextCol,
         stacked: props.stacked === true,
-      }),
+      });
+    },
   });
 }
 

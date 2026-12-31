@@ -1,3 +1,4 @@
+import { placesOf } from '../agent-places.ts';
 import { agentStripSpace } from '../agent-strip-space.ts';
 import { tileGrid } from '../agent-tiles.ts';
 import type { AgentLayout } from './roster-controls.ts';
@@ -26,8 +27,8 @@ export function buildAgentsRosterStop(
   canvasHeight: number,
   layout: AgentLayout = 'combined',
 ): FocusStop | null {
-  const sorted = index.orderedBodies;
-  if (sorted.length === 0) return null;
+  const places = placesOf(index);
+  if (places.length === 0) return null;
 
   const grid = layout === 'tiles' ? tileGrid(canvasWidth, canvasHeight) : null;
   const compact = canvasWidth < AGENTS_COMPACT_BREAKPOINT_W;
@@ -42,7 +43,15 @@ export function buildAgentsRosterStop(
   );
   const pageSize = Math.max(1, Math.floor(listHeight / rowHeight));
 
-  const members: FocusMember[] = sorted.map((body, idx) => {
+  const members: FocusMember[] = places.map((place, idx) => {
+    const spot = grid
+      ? { grid: { col: idx % grid.columns, row: Math.floor(idx / grid.columns) } }
+      : { scrollIndex: idx };
+    const { id, body } = place;
+    const target = { kind: 'body', bodyId: id } as const;
+    // An ended agent stays a stop without an action, so the focus never jumps to another one.
+    if (body === null)
+      return { id, target, disabled: true, hint: `${place.ended.name} · Ended`, ...spot };
     const placedSystem = index.systemById.get(body.systemId) ?? null;
     const loc = describeBodyLocation(body, placedSystem);
     const nowCell = formatAgentNowCell(body);
@@ -50,14 +59,7 @@ export function buildAgentsRosterStop(
     if (!nowCell.muted && nowCell.text.length > 0) {
       hintParts.push(nowCell.text);
     }
-    return {
-      id: body.id,
-      target: { kind: 'body', bodyId: body.id },
-      hint: hintParts.join(' · '),
-      ...(grid
-        ? { grid: { col: idx % grid.columns, row: Math.floor(idx / grid.columns) } }
-        : { scrollIndex: idx }),
-    };
+    return { id, target, hint: hintParts.join(' · '), ...spot };
   });
 
   return {

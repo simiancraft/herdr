@@ -1,5 +1,11 @@
 import { describe, expect, test } from 'bun:test';
-import { firstOnes, holdOrder } from '../../../../src/mods/simian-space/model/held-order.ts';
+import {
+  firstOnes,
+  holdOrder,
+  keepPlaces,
+  outOfDate,
+  visitStart,
+} from '../../../../src/mods/simian-space/model/held-order.ts';
 
 const none = (): boolean => false;
 
@@ -30,5 +36,34 @@ describe('model/held-order', () => {
       '2',
       '1',
     ]);
+  });
+
+  test('keepPlaces moves nothing, holds the place of what is gone, and adds new ids at the end', () => {
+    const order = holdOrder(null, 'a', ['1', '2', '3'], none);
+    expect(keepPlaces(order, ['3', '2', '1'])).toBe(order);
+    expect(keepPlaces(order, ['3'])).toBe(order);
+    const next = keepPlaces(order, ['5', '3', '4', '1']);
+    expect(next.ids).toEqual(['1', '2', '3', '5', '4']);
+    expect(keepPlaces(next, ['2'])).toBe(next);
+  });
+
+  test('an order is out of date when ordering anew would move, add, or take out a place', () => {
+    const order = holdOrder(null, 'a', ['1', '2', '3'], none);
+    expect(outOfDate(order, ['1', '2', '3'])).toBe(false);
+    expect(outOfDate(order, ['2', '1', '3'])).toBe(true);
+    expect(outOfDate(order, ['1', '2'])).toBe(true);
+    expect(outOfDate(order, ['1', '2', '3', '4'])).toBe(true);
+  });
+
+  test('an area starts at the selected one or the top only when a new visit brought another order', () => {
+    const before = { visit: 1, ids: ['1', '2', '3'] };
+    const other = { visit: 2, ids: ['3', '1', '2'] };
+    expect(visitStart(before, other, '2')).toBe(2);
+    expect(visitStart(before, other, null)).toBe(0);
+    expect(visitStart(before, other, 'gone')).toBe(0);
+    expect(visitStart(before, { visit: 2, ids: ['1', '2', '3'] }, '2')).toBeNull();
+    expect(visitStart(before, { visit: 1, ids: ['1', '2', '3', '4'] }, '2')).toBeNull();
+    expect(visitStart(null, before, '2')).toBe(1);
+    expect(visitStart(null, before, null)).toBeNull();
   });
 });
