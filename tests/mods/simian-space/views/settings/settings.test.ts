@@ -673,6 +673,7 @@ test('renders Board of <login>, discovered repos, repository cards with stepper/
       copiedKey: string;
       lastWarning: { kind: string; sentence: string; nextStep: string } | null;
       stepByRepo: Map<string, string>;
+      checkingByRepo: Set<string>;
       stopByRepo: Map<
         string,
         { kind: string; sentence: string; nextStep: string; command?: string }
@@ -929,6 +930,29 @@ test('renders Board of <login>, discovered repos, repository cards with stepper/
   const stoppedText = collectText(stoppedRoot).join(' ');
   expect(stoppedText).toContain('Board state unknown');
   expect(stoppedText).not.toContain('Setting up board…');
+
+  // While Check boards reads GitHub, the repository's own card says so and offers no actions.
+  prov.checkingByRepo.add('r-stopped');
+  try {
+    const checkingRoot = renderRegistration(
+      uiTokens(),
+      state,
+      snapshot,
+      makeFakeInputState(),
+      undefined,
+      () => {},
+      1760000000000,
+      undefined,
+      1100,
+    );
+    const checkingText = collectText(checkingRoot).join(' ');
+    expect(checkingText).toContain('Checking GitHub…');
+    expect(checkingText).not.toContain('Board state unknown');
+    expect(findById(checkingRoot, 'registration-repo-stop-r-stopped')).toBeNull();
+    expect(findById(checkingRoot, 'registration-check-repo-r-stopped')).toBeNull();
+  } finally {
+    prov.checkingByRepo.clear();
+  }
 
   // While a confirmed setup is actively running in phase 'lanes-missing', hide stop notice and actions; show only stepper + step line.
   prov.register = {

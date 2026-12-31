@@ -604,6 +604,7 @@ function renderRepositoryCard(params: {
   const activeLock = isProvisionLockActive(entry, now);
   const brokenLock = isProvisionLockBroken(entry, now);
   const runningLocally = prov.isRunningLocally(entry.id);
+  const checkingGitHub = prov.isCheckingGitHub(entry.id);
   const activeStep = prov.stepByRepo.get(entry.id);
   const rawStop = prov.stopByRepo.get(entry.id);
   const effectiveStop =
@@ -613,7 +614,8 @@ function renderRepositoryCard(params: {
       rawStop?.kind === 'multiple-checkouts')
       ? undefined
       : rawStop;
-  const stop = runningLocally
+  const quiet = runningLocally || checkingGitHub;
+  const stop = quiet
     ? undefined
     : (effectiveStop ??
       (entry.phase === 'creating'
@@ -643,7 +645,7 @@ function renderRepositoryCard(params: {
   const skillChoices = prov.skillChoicesByRepo.get(entry.id) ?? [];
   const spaceFolders = collectSpaceFolders(snapshot, entry.machine);
 
-  const statusLine = runningLocally
+  const stepLine = runningLocally
     ? activeStep === 'lanes'
       ? 'Writing the lanes…'
       : activeStep === 'added'
@@ -656,6 +658,7 @@ function renderRepositoryCard(params: {
         : entry.phase === 'lanes-missing'
           ? 'Board created, lanes not finished'
           : 'Added, board not created yet';
+  const statusLine = checkingGitHub ? 'Checking GitHub…' : stepLine;
 
   const card = surface(t, {
     id: `registration-repo-${entry.id}`,
@@ -688,7 +691,7 @@ function renderRepositoryCard(params: {
     );
   }
 
-  if (runningLocally) {
+  if (quiet) {
     return card;
   }
 
