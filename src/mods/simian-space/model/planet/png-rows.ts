@@ -29,9 +29,11 @@ export function* encodePngRows(
     v.setUint16(3, 65535 - length, true);
     block.set(pixels.subarray(y * stride, (y + 1) * stride), 6);
     for (let i = 5; i < block.length; i++) {
-      a = (a + (block[i] ?? 0)) % 65521;
-      b = (b + a) % 65521;
+      a += block[i] ?? 0;
+      b += a;
     }
+    a %= 65521;
+    b %= 65521;
     chunks.push(chunk('IDAT', block));
     yield;
   }
