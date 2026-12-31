@@ -10,9 +10,11 @@
 import { ACCORDION_CATALOGUE_ENTRY } from './components/accordion/scene.ts';
 import { ALERT_CATALOGUE_ENTRY } from './components/alert/scene.ts';
 import { ALERT_DIALOG_CATALOGUE_ENTRY } from './components/alert-dialog/scene.ts';
+import { AREA_CHART_CATALOGUE_ENTRY } from './components/area-chart/scene.ts';
 import { AUTOCOMPLETE_CATALOGUE_ENTRY } from './components/autocomplete/scene.ts';
 import { AVATAR_CATALOGUE_ENTRY } from './components/avatar/scene.ts';
 import { BADGE_CATALOGUE_ENTRY } from './components/badge/scene.ts';
+import { BAR_CHART_CATALOGUE_ENTRY } from './components/bar-chart/scene.ts';
 import { BREADCRUMB_CATALOGUE_ENTRY } from './components/breadcrumb/scene.ts';
 import { BUTTON_CATALOGUE_ENTRY } from './components/button/scene.ts';
 import { CALENDAR_CATALOGUE_ENTRY } from './components/calendar/scene.ts';
@@ -50,8 +52,12 @@ import { NUMBER_INPUT_CATALOGUE_ENTRY } from './components/number-input/scene.ts
 import { PAGINATION_CATALOGUE_ENTRY } from './components/pagination/scene.ts';
 import { PANEL_CATALOGUE_ENTRY } from './components/panel/scene.ts';
 import { PASSWORD_INPUT_CATALOGUE_ENTRY } from './components/password-input/scene.ts';
+import { PIE_CHART_CATALOGUE_ENTRY } from './components/pie-chart/scene.ts';
 import { POPOVER_CATALOGUE_ENTRY } from './components/popover/scene.ts';
+import { PREFERENCES_CATALOGUE_ENTRY } from './components/preferences/scene.ts';
 import { PROGRESS_CATALOGUE_ENTRY } from './components/progress/scene.ts';
+import { RADAR_CHART_CATALOGUE_ENTRY } from './components/radar-chart/scene.ts';
+import { RADIAL_CHART_CATALOGUE_ENTRY } from './components/radial-chart/scene.ts';
 import { RADIO_CATALOGUE_ENTRY } from './components/radio/scene.ts';
 import { RATING_CATALOGUE_ENTRY } from './components/rating/scene.ts';
 import { RESIZABLE_CATALOGUE_ENTRY } from './components/resizable/scene.ts';
@@ -158,6 +164,12 @@ export const KIT_CATALOGUE: readonly KitCatalogueEntry[] = [
   FLOW_GRAPH_CATALOGUE_ENTRY,
   IMAGE_CROPPER_CATALOGUE_ENTRY,
   LINE_CHART_CATALOGUE_ENTRY,
+  AREA_CHART_CATALOGUE_ENTRY,
+  BAR_CHART_CATALOGUE_ENTRY,
+  PIE_CHART_CATALOGUE_ENTRY,
+  RADAR_CHART_CATALOGUE_ENTRY,
+  RADIAL_CHART_CATALOGUE_ENTRY,
+  PREFERENCES_CATALOGUE_ENTRY,
 ];
 
 export const KIT_CATALOGUE_BY_ID: ReadonlyMap<string, KitCatalogueEntry> = new Map(

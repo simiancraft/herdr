@@ -13,9 +13,11 @@ import {
 } from './contract.ts';
 import { buildNeutralAlertSkin } from './neutral-alert.ts';
 import { buildNeutralAlertDialogSkin } from './neutral-alert-dialog.ts';
+import { buildNeutralAreaChartSkin } from './neutral-area-chart.ts';
 import { buildNeutralAutocompleteSkin } from './neutral-autocomplete.ts';
 import { buildNeutralAvatarSkin } from './neutral-avatar.ts';
 import { buildNeutralBadgeSkin } from './neutral-badge.ts';
+import { buildNeutralBarChartSkin } from './neutral-bar-chart.ts';
 import { buildNeutralBreadcrumbSkin } from './neutral-breadcrumb.ts';
 import { buildNeutralCalendarSkin } from './neutral-calendar.ts';
 import { buildNeutralCardSkin } from './neutral-card.ts';
@@ -52,8 +54,12 @@ import { buildNeutralNumberInputSkin } from './neutral-number-input.ts';
 import { buildNeutralPaginationSkin } from './neutral-pagination.ts';
 import { buildNeutralPanelSkin } from './neutral-panel.ts';
 import { buildNeutralPasswordInputSkin } from './neutral-password-input.ts';
+import { buildNeutralPieChartSkin } from './neutral-pie-chart.ts';
 import { buildNeutralPopoverSkin } from './neutral-popover.ts';
+import { buildNeutralPreferencesSkin } from './neutral-preferences.ts';
 import { buildNeutralProgressSkin } from './neutral-progress.ts';
+import { buildNeutralRadarChartSkin } from './neutral-radar-chart.ts';
+import { buildNeutralRadialChartSkin } from './neutral-radial-chart.ts';
 import { buildNeutralRadioSkin } from './neutral-radio.ts';
 import { buildNeutralRatingSkin } from './neutral-rating.ts';
 import { buildNeutralResizableSkin } from './neutral-resizable.ts';
@@ -161,6 +167,12 @@ export const NEUTRAL_SKIN: KitSkin = defineSkin({
     'flow-graph': buildNeutralFlowGraphSkin,
     'image-cropper': buildNeutralImageCropperSkin,
     'line-chart': buildNeutralLineChartSkin,
+    'area-chart': buildNeutralAreaChartSkin,
+    'bar-chart': buildNeutralBarChartSkin,
+    'pie-chart': buildNeutralPieChartSkin,
+    'radar-chart': buildNeutralRadarChartSkin,
+    'radial-chart': buildNeutralRadialChartSkin,
+    preferences: buildNeutralPreferencesSkin,
   },
   fallback: buildNeutralFallbackSkin,
 });
