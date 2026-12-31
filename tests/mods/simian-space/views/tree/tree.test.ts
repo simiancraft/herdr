@@ -40,6 +40,45 @@ const navigation: SelectionTarget = { kind: 'system', systemId: 'sys-nav' };
 const architect: SelectionTarget = { kind: 'body', bodyId: 'planet-arch' };
 
 describe('Tree canvas', () => {
+  for (const [total, groups] of [
+    [1, [[1]]],
+    [14, [[2, 2, 3, 4, 3]]],
+    [45, [[9, 7, 4, 3, 1], [8, 6, 3, 2], [2]]],
+    [45, [[12, 11, 11, 11]]],
+  ] as const) {
+    test(`layouts keep ${total} cards disjoint and preserve folds across changes (${groups.length} machines)`, () => {
+      const data = fleet(groups);
+      const tree = new Branches();
+      tree.initialFocus(data, 4000, 20000);
+      const original = tree.layout(data, 4000);
+      for (const style of ['radial', 'fan', 'compact', 'flat', 'staggered'] as const) {
+        tree.style = style;
+        const graph = tree.layout(data, 4000);
+        const nodes = graph.roots.flatMap((r) => [
+          r,
+          ...r.children.flatMap((s) => [s, ...s.children]),
+        ]);
+        expect(new Set(nodes.filter((n) => n.kind === 'body').map((n) => n.key)).size).toBe(total);
+        for (const [i, a] of nodes.entries()) {
+          expect(a.x).toBeGreaterThanOrEqual(-0.001);
+          expect(a.y + a.h / 2).toBeLessThanOrEqual(graph.height + 0.001);
+          for (const b of nodes.slice(i + 1)) {
+            if (a.x < b.x + b.w && b.x < a.x + a.w && Math.abs(a.y - b.y) < (a.h + b.h) / 2)
+              throw new Error(`${style} overlap: ${a.key} and ${b.key}`);
+          }
+        }
+      }
+      expect(tree.layout(data, 4000)).toEqual(original);
+      const first = original.roots[0]?.children[0];
+      if (!first) throw new Error('missing system');
+      tree.toggle(first);
+      tree.style = 'fan';
+      expect(tree.layout(data, 700).roots[0]?.children[0]?.children).toHaveLength(0);
+      tree.style = 'radial';
+      expect(tree.layout(data, 700).roots[0]?.children[0]?.children).toHaveLength(0);
+    });
+  }
+
   test('Back clears an inspector when its system has disappeared', () => {
     const start = createInitialNavState({ demo: true, initialTab: 'tree', initialScale: null });
     const system = navigate(

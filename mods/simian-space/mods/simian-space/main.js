@@ -2623,6 +2623,12 @@ var ART = {
   rings: ["mods/simian-space/rings-9.png", "mods/simian-space/rings-10.png"]
 };
 var ICONS = {
+  terminal: "mods/simian-space/terminal.svg",
+  layoutFlat: "mods/simian-space/layout-flat.svg",
+  layoutStaggered: "mods/simian-space/layout-staggered.svg",
+  layoutCompact: "mods/simian-space/layout-compact.svg",
+  layoutRadial: "mods/simian-space/layout-radial.svg",
+  layoutFan: "mods/simian-space/layout-fan.svg",
   backgrounds: "mods/simian-space/backgrounds.svg",
   tree: "mods/simian-space/tree.svg",
   universe: "mods/simian-space/universe.svg",
@@ -6411,7 +6417,7 @@ function createFlatWeatherBake(definition, width = 256, height = 128, clock = Da
   const fields = /* @__PURE__ */ new Map();
   const output = new Uint8Array(width * height * 4);
   let done = false;
-  let rows = 0;
+  let rows2 = 0;
   function* work() {
     for (const source of ["wind", "pressure", "vapor"]) {
       const job = createWeatherSourceBake(definition, source, sw, sh, mode, Date.now, {
@@ -6484,7 +6490,7 @@ function createFlatWeatherBake(definition, width = 256, height = 128, clock = Da
             )
           );
       }
-      rows++;
+      rows2++;
       yield;
     }
     done = true;
@@ -6495,7 +6501,7 @@ function createFlatWeatherBake(definition, width = 256, height = 128, clock = Da
       range(budgetMs, 0.01, 1e3, "Budget");
       const start = clock();
       while (!done && clock() - start < budgetMs) iterator.next();
-      return { done, progress: done ? 1 : rows / (height + 1) };
+      return { done, progress: done ? 1 : rows2 / (height + 1) };
     },
     result() {
       if (!done) throw new Error("Weather not complete");
@@ -9985,8 +9991,8 @@ function rosterToolbar(width, order, enabled = true) {
 function agentGrid(width, height) {
   const available = width - (width < 306 ? 16 : 48);
   const columns = Math.max(1, Math.min(5, Math.floor((available + 8) / 266)));
-  const rows = Math.max(1, Math.min(3, Math.floor((height - 220) / (width < 306 ? 320 : 290))));
-  return { columns, count: columns * rows };
+  const rows2 = Math.max(1, Math.min(3, Math.floor((height - 220) / (width < 306 ? 320 : 290))));
+  return { columns, count: columns * rows2 };
 }
 
 // src/mods/simian-space/model/format/grammar.ts
@@ -10558,9 +10564,9 @@ function summarizeAgentUsageCoverage(snapshot, index, status) {
     }
   }
   const notReportingCount = totalCount - reportingCount;
-  const rows = [];
+  const rows2 = [];
   if (reportingCount > 0) {
-    rows.push({
+    rows2.push({
       key: "reporting",
       tone: "reporting",
       count: reportingCount,
@@ -10595,7 +10601,7 @@ function summarizeAgentUsageCoverage(snapshot, index, status) {
     }
   ];
   unrepBuckets.filter((b) => b.count > 0).sort((a, b) => b.count - a.count).forEach((b) => {
-    rows.push({
+    rows2.push({
       key: b.key,
       tone: "unreported",
       count: b.count,
@@ -10608,7 +10614,7 @@ function summarizeAgentUsageCoverage(snapshot, index, status) {
     totalCount,
     headline: `${reportingCount} reporting · ${notReportingCount} not reporting (${formatCountNoun(totalCount, "live agent", "live agents")})`,
     subline: null,
-    rows
+    rows: rows2
   };
 }
 function contextShare2(body) {
@@ -38731,23 +38737,23 @@ var AgentRosterView = class {
       return index;
     }
     const sign = this.descending ? -1 : 1;
-    const rows = index.orderedBodies.map((body) => ({
+    const rows2 = index.orderedBodies.map((body) => ({
       body,
       value: this.order === "turns" ? this.flow(body).finishedTurns : this.order === "waiting" ? this.flow(body).waitingSeconds : sortValue(body, this.order, identity2)
     }));
-    if (rows.every((row2) => row2.value === null)) {
+    if (rows2.every((row2) => row2.value === null)) {
       this.pendingOrder = true;
       if (this.revealFirst) this.reveal(void 0);
       return index;
     }
-    rows.sort(({ value: a }, { value: b }) => {
+    rows2.sort(({ value: a }, { value: b }) => {
       if (a === b) return 0;
       if (a === null) return 1;
       if (b === null) return -1;
       return (a < b ? -1 : 1) * sign;
     });
-    if (this.revealFirst) this.reveal(rows[0]?.body.id);
-    return { ...index, orderedBodies: rows.map((row2) => row2.body) };
+    if (this.revealFirst) this.reveal(rows2[0]?.body.id);
+    return { ...index, orderedBodies: rows2.map((row2) => row2.body) };
   }
 };
 function sortValue(body, key, identity2) {
@@ -42414,22 +42420,22 @@ function factoryHome(snapshot, now) {
   };
 }
 function overviewRows(counts) {
-  const rows = [];
-  if (!counts) return rows;
+  const rows2 = [];
+  if (!counts) return rows2;
   const addRoles = () => {
     if (counts.hasDecision || counts.review > 0)
-      rows.push(["Decisions", counts.review, "decision"]);
-    if (counts.openParked !== void 0) rows.push(["Parked", counts.openParked, "parked"]);
+      rows2.push(["Decisions", counts.review, "decision"]);
+    if (counts.openParked !== void 0) rows2.push(["Parked", counts.openParked, "parked"]);
   };
   let added = false;
   for (const [name, count] of Object.entries(counts.phases)) {
     if (phaseDisplay(name).key === "human") {
       if (!added) addRoles();
       added = true;
-    } else if (count || !/\bdone$/i.test(name)) rows.push([name, count]);
+    } else if (count || !/\bdone$/i.test(name)) rows2.push([name, count]);
   }
   if (!added) addRoles();
-  return rows;
+  return rows2;
 }
 function fromCards(factory) {
   const phases = new Map(factory.phases.map((p) => [p.id, labels.get(p.id) ?? p.label]));
@@ -43983,10 +43989,10 @@ function flowHeader(props2, factory, header, missing) {
 function unavailableStations(props2, factory, stations) {
   const { t } = props2;
   const expanded = props2.unavailableFor === factory.id;
-  const rows = h_flex26().w_full().p(SPACE.s8).gap(SPACE.s6).flex_wrap();
+  const rows2 = h_flex26().w_full().p(SPACE.s8).gap(SPACE.s6).flex_wrap();
   if (expanded)
     for (const station of stations)
-      rows.child(
+      rows2.child(
         button(t, {
           id: `station-${station.id}`,
           variant: "compact",
@@ -44001,7 +44007,7 @@ function unavailableStations(props2, factory, stations) {
     tone: "muted",
     onToggle: (cx) => props2.toggleUnavailable?.(factory.id, cx),
     headerZone: div35().text_color(t.textMuted).child(`Unavailable stations (${stations.length})`),
-    contentZone: expanded ? rows : null
+    contentZone: expanded ? rows2 : null
   });
 }
 
@@ -44762,7 +44768,7 @@ function computeRadarChartGeometry(axes, series, options) {
     }
     gridRings.push(ringPts);
   }
-  const spokes = axes.map((label3, index) => {
+  const spokes2 = axes.map((label3, index) => {
     const angle = radarAxisAngle(index, axisCount);
     return {
       index,
@@ -44803,7 +44809,7 @@ function computeRadarChartGeometry(axes, series, options) {
       vertices
     };
   });
-  return { maxValue, levels, gridRings, spokes, series: builtSeries };
+  return { maxValue, levels, gridRings, spokes: spokes2, series: builtSeries };
 }
 function computeBandPositions(count, rangeStart, rangeEnd, paddingRatio = 0.24) {
   const safeCount = Math.max(1, count);
@@ -46666,14 +46672,14 @@ function renderFactoryOverview(t, factories, now, width, height, focus2, open, r
     EMPTY_FACTORY_LOOKS,
     factories.map((f) => f.id)
   );
-  const rows = factories.map((f) => factoryActivity(f, now));
-  const hasHistory = rows.some((row2) => row2.history);
+  const rows2 = factories.map((f) => factoryActivity(f, now));
+  const hasHistory = rows2.some((row2) => row2.history);
   const layout = factoryLayout(width, hasHistory ? height : 0, factories.length);
   const maximum2 = Math.max(
     1,
-    ...rows.flatMap((row2) => row2.history ? [...row2.history.merged, ...row2.history.closed] : [])
+    ...rows2.flatMap((row2) => row2.history ? [...row2.history.merged, ...row2.history.closed] : [])
   );
-  const charts = rows.map(
+  const charts = rows2.map(
     (row2) => activityChart(
       t,
       row2,
@@ -46686,7 +46692,7 @@ function renderFactoryOverview(t, factories, now, width, height, focus2, open, r
     )
   );
   const gridWidth = layout.columns * layout.column + (layout.columns - 1) * SPACE.s8;
-  const paged = rows.length > layout.columns;
+  const paged = rows2.length > layout.columns;
   const title2 = h_flex30().items_center().w(gridWidth).gap(SPACE.s6);
   if (!paged || gridWidth > 540) title2.child(text("Factory activity", TEXT_SIZE.titleSm, t.text));
   if (paged) {
@@ -46694,7 +46700,7 @@ function renderFactoryOverview(t, factories, now, width, height, focus2, open, r
       handle?.offset().x ?? 0,
       layout.column,
       layout.columns,
-      rows.length
+      rows2.length
     );
     const go = (index, cx) => {
       handle?.scroll_to_item(index);
@@ -46704,12 +46710,12 @@ function renderFactoryOverview(t, factories, now, width, height, focus2, open, r
       id: dir < 0 ? "band-prev" : "band-next",
       label: dir < 0 ? "←" : "→",
       tooltip: label3,
-      disabled: index < 0 || index >= rows.length,
+      disabled: index < 0 || index >= rows2.length,
       onClick: (cx) => go(index, cx)
     }).w(CONTROL.actionButtonIconH).h(CONTROL.actionButtonIconH);
-    title2.child(arrow(-1, "Previous factory", first - 1)).child(text(`${first + 1}–${end} of ${rows.length}`, TEXT_SIZE.body, t.text)).child(arrow(1, "Next factory", end)).child(div42().flex_1());
+    title2.child(arrow(-1, "Previous factory", first - 1)).child(text(`${first + 1}–${end} of ${rows2.length}`, TEXT_SIZE.body, t.text)).child(arrow(1, "Next factory", end)).child(div42().flex_1());
     for (const key of ["quiet", "unread"]) {
-      const matches = rows.filter(
+      const matches = rows2.filter(
         (r) => key === "quiet" ? r.status.toLowerCase().includes("quiet") : r.status === "Not read"
       );
       const firstMatch = matches[0];
@@ -46721,7 +46727,7 @@ function renderFactoryOverview(t, factories, now, width, height, focus2, open, r
           label: `${matches.length} ${key}`,
           disabled: !firstMatch,
           onClick: (cx) => {
-            if (firstMatch) go(rows.indexOf(firstMatch), cx);
+            if (firstMatch) go(rows2.indexOf(firstMatch), cx);
           }
         })
       );
@@ -46745,19 +46751,19 @@ function renderFactoryOverview(t, factories, now, width, height, focus2, open, r
     return root.child(
       div42().flex_1().min_h(SPACE.s0).child(detail2(Math.max(1, height - layout.bandHeight)))
     );
-  const total = rows.reduce((n, row2) => n + (row2.counts?.open ?? 0), 0);
-  const decisions = rows.reduce((n, row2) => n + (row2.counts?.review ?? 0), 0);
-  const missing = rows.filter((row2) => !row2.counts).length;
+  const total = rows2.reduce((n, row2) => n + (row2.counts?.open ?? 0), 0);
+  const decisions = rows2.reduce((n, row2) => n + (row2.counts?.review ?? 0), 0);
+  const missing = rows2.filter((row2) => !row2.counts).length;
   const heading = h_flex30().w(gridWidth).flex_wrap().items_center().bg(t.panelDenseBg).px(SPACE.s10).py(SPACE.s6).gap(SPACE.s12).child(text("Production lines", TEXT_SIZE.titleSm, t.text)).child(div42().flex_1()).child(
     text(
-      missing ? `${rows.length - missing} of ${rows.length} read` : `${rows.length} registered`,
+      missing ? `${rows2.length - missing} of ${rows2.length} read` : `${rows2.length} registered`,
       TEXT_SIZE.body,
       t.textMuted
     )
   ).child(
-    text(missing === rows.length ? "Counts unavailable" : `${total} open`, TEXT_SIZE.body, t.text)
+    text(missing === rows2.length ? "Counts unavailable" : `${total} open`, TEXT_SIZE.body, t.text)
   ).when(
-    missing < rows.length,
+    missing < rows2.length,
     (el) => el.child(text(`${decisions} board decisions`, TEXT_SIZE.body, t.decision))
   );
   heading.child(
@@ -46771,8 +46777,8 @@ function renderFactoryOverview(t, factories, now, width, height, focus2, open, r
     })
   );
   const items = [heading];
-  for (let i = 0; i < rows.length; i += layout.columns) {
-    const group2 = rows.slice(i, i + layout.columns);
+  for (let i = 0; i < rows2.length; i += layout.columns) {
+    const group2 = rows2.slice(i, i + layout.columns);
     items.push(
       h_flex30().w_full().items_stretch().flex_none().gap(SPACE.s8).children(
         group2.map(
@@ -48806,9 +48812,9 @@ function issueBlocks(raw) {
     } else if (line.includes("|") && next.includes("|") && cells(next).every((v) => /^:?-{1,}:?$/.test(v)) && cells(next).length === cells(line).length) {
       flush();
       i++;
-      const rows = [];
-      while (lines[i]?.includes("|")) rows.push(cells(lines[i++] ?? ""));
-      blocks.push({ kind: "table", headings: cells(line), rows });
+      const rows2 = [];
+      while (lines[i]?.includes("|")) rows2.push(cells(lines[i++] ?? ""));
+      blocks.push({ kind: "table", headings: cells(line), rows: rows2 });
     } else paragraph.push(line);
   }
   flush();
@@ -50845,7 +50851,7 @@ function renderSettingsGuideSection(p) {
     )
   ).child(action("records", `Read session records · ${p.enabled ? "On" : "Off"}`, p.enabled)).child(action("sky", `Choose a sky · ${sky.charAt(0).toUpperCase() + sky.slice(1)}`, !!p.sky));
   const header = v_flex51().w_full().max_w(1080).gap(SPACE.s12).child(displayTitle("Guide", 16, t.text).id("settings-guide-title")).child(section("Start here")).child(setup).child(section("What do you want to know?"));
-  const rows = [header];
+  const rows2 = [header];
   const frame3 = () => v_flex51().min_w(0).p(SPACE.s12).gap(SPACE.s8).bg(t.panelBg).border(RULE.hairline).border_color(t.borderStrong).rounded(SPACE.s8);
   const art = () => v_flex51().w(108).flex_none().items_center().justify_center().gap(SPACE.s6);
   const icon = (path) => svg16(path).size(28).text_color(t.cyan);
@@ -50950,7 +50956,7 @@ function renderSettingsGuideSection(p) {
   for (let i = 0; i < cards.length; i += wide ? 2 : 1) {
     const row2 = h_flex51().w_full().items_stretch().gap(SPACE.s12);
     for (const item of cards.slice(i, i + (wide ? 2 : 1))) row2.child(item.flex_1());
-    rows.push(row2);
+    rows2.push(row2);
   }
   const footer = v_flex51().gap(SPACE.s12).w_full().child(section("How to read a planet"));
   const legend = v_flex51().flex_1().min_w(0).gap(SPACE.s6).child(copy("Color · provider / model")).child(copy("Clouds · context used")).child(copy("☾ Moon · child agent or helper")).child(copy("Faster orbits · more new input and output tokens per minute")).child(copy("Turn on Read session records for cloud cover and orbit speeds in Live.")).child(
@@ -50970,7 +50976,7 @@ function renderSettingsGuideSection(p) {
       )
     )
   );
-  rows.push(footer);
+  rows2.push(footer);
   const index = Object.keys(guideLinks).findIndex((key) => p.focus === `guide-${key}`);
   p.reveal?.(
     p.focus ?? null,
@@ -50984,7 +50990,7 @@ function renderSettingsGuideSection(p) {
       handle: p.scroll,
       gap: SPACE.s12,
       align: "center",
-      itemZones: rows.map((row2) => row2.max_w(1080).flex_none())
+      itemZones: rows2.map((row2) => row2.max_w(1080).flex_none())
     })
   );
 }
@@ -56692,9 +56698,9 @@ function toList(zone) {
   if (zone === void 0 || zone === null) return [];
   return Array.isArray(zone) ? zone.filter((item) => Boolean(item)) : [zone];
 }
-function buildCardRows(t, cardId, rows, bodyZone) {
+function buildCardRows(t, cardId, rows2, bodyZone) {
   return [
-    ...(rows ?? []).map(
+    ...(rows2 ?? []).map(
       (entry, i) => "label" in entry && "value" in entry && typeof entry.label === "string" ? h_flex70().id(`${cardId}-row-${entry.id ?? i}`).w_full().items_center().justify_between().gap(t.space.s8).children([
         div103().text_size(t.fontSize.sm).text_color(t.colors.soft).child(entry.label),
         div103().text_size(t.fontSize.sm).font_weight(t.fontWeight.medium).text_color(t.colors.foreground).child(entry.value)
@@ -63282,11 +63288,11 @@ function renderRegistration(t, state, snapshot, input, skies, toggle2, now, add,
     looks?.appendDemoCards(t, items, snapshot, skies, now, width);
   } else if (input) {
     const machines2 = row2().child(label3("Read on"));
-    const choices = /* @__PURE__ */ new Map([[null, "This machine"]]);
-    for (const m of snapshot.machines) if (m.machineKey) choices.set(m.machineKey, m.displayName);
-    if (state.machine && !choices.has(state.machine)) choices.set(state.machine, state.machine);
+    const choices2 = /* @__PURE__ */ new Map([[null, "This machine"]]);
+    for (const m of snapshot.machines) if (m.machineKey) choices2.set(m.machineKey, m.displayName);
+    if (state.machine && !choices2.has(state.machine)) choices2.set(state.machine, state.machine);
     let i = 0;
-    for (const [key, name] of choices)
+    for (const [key, name] of choices2)
       machines2.child(
         action(
           `machine-${i++}`,
@@ -63464,7 +63470,7 @@ function renderRegistration(t, state, snapshot, input, skies, toggle2, now, add,
             state,
             snapshot,
             entry: repoEntry,
-            machineLabel: choices.get(repoEntry.machine) ?? repoEntry.machine ?? "This machine",
+            machineLabel: choices2.get(repoEntry.machine) ?? repoEntry.machine ?? "This machine",
             now,
             kitCtx,
             label: label3,
@@ -63505,7 +63511,7 @@ function renderRegistration(t, state, snapshot, input, skies, toggle2, now, add,
       const rawName = label3(name, true);
       const nameNode = looks ? looks.styleName(rawName, id) : rawName;
       title2.child(
-        v_flex67().min_w(SPACE.s0).flex_1().items_start().gap(SPACE.s4).child(nameNode).child(label3(`${choices.get(machine) ?? machine} · ${status}`))
+        v_flex67().min_w(SPACE.s0).flex_1().items_start().gap(SPACE.s4).child(nameNode).child(label3(`${choices2.get(machine) ?? machine} · ${status}`))
       );
       card3.child(title2.tooltip(entry.url));
       looks?.decorateCard(t, card3, id);
@@ -63544,7 +63550,7 @@ function renderRegistration(t, state, snapshot, input, skies, toggle2, now, add,
           menu2.child(
             command2(
               "move",
-              `Use ${choices.get(state.machine) ?? "chosen machine"}`,
+              `Use ${choices2.get(state.machine) ?? "chosen machine"}`,
               (cx) => state.save({ kind: "machine", machine: state.machine, id }, cx)
             )
           );
@@ -63671,7 +63677,7 @@ function renderRepositoryCard(params) {
     sentence: "The board was created, but writing its lanes did not finish.",
     nextStep: "Press Finish setup to write the lanes safely (only while the board has no cards)."
   } : void 0);
-  const choices = prov.checkoutChoicesByRepo.get(entry.id) ?? [];
+  const choices2 = prov.checkoutChoicesByRepo.get(entry.id) ?? [];
   const skillChoices = prov.skillChoicesByRepo.get(entry.id) ?? [];
   const spaceFolders = collectSpaceFolders(snapshot, entry.machine);
   const stepLine = runningLocally ? activeStep === "lanes" ? "Writing the lanes…" : activeStep === "added" ? "Reading the board back from GitHub…" : "Creating the board…" : entry.phase === "creating" ? "Board state unknown" : activeLock ? "Setting up board…" : entry.phase === "lanes-missing" ? "Board created, lanes not finished" : "Added, board not created yet";
@@ -63700,9 +63706,9 @@ function renderRepositoryCard(params) {
   if (quiet) {
     return card3;
   }
-  if (choices.length > 1) {
+  if (choices2.length > 1) {
     const pickRow = row2();
-    for (const [idx, candidate] of choices.entries()) {
+    for (const [idx, candidate] of choices2.entries()) {
       pickRow.child(
         action(
           `checkout-${entry.id}-${idx}`,
@@ -71064,7 +71070,7 @@ function renderCombobox(context, options) {
       })
     ]
   });
-  const rows = [];
+  const rows2 = [];
   if (s.open) {
     const filtered = instance.api.getFilteredOptions();
     const activeKey = instance.api.getActiveHighlightedKey();
@@ -71079,7 +71085,7 @@ function renderCombobox(context, options) {
         const gEl = paint(instance.part("groupLabel", { value: `${groupSeq}-${opt.group}` }), {
           children: [opt.group]
         });
-        if (gEl !== null) rows.push(gEl);
+        if (gEl !== null) rows2.push(gEl);
       }
       const metaNode = opt.metaZone ?? (opt.meta !== void 0 ? String(opt.meta) : void 0);
       const slotProps = {
@@ -71114,7 +71120,7 @@ function renderCombobox(context, options) {
           })
         ]
       });
-      if (optEl !== null) rows.push(optEl);
+      if (optEl !== null) rows2.push(optEl);
     }
     const q = s.inputValue.trim();
     const emptyEl = paint(instance.part("empty"), {
@@ -71123,12 +71129,12 @@ function renderCombobox(context, options) {
         emptyZone ?? s.emptyLabel ?? (q.length > 0 ? `No matching options for "${q}"` : "No matching options")
       ]
     });
-    if (emptyEl !== null) rows.push(emptyEl);
+    if (emptyEl !== null) rows2.push(emptyEl);
   }
   const listEl = paint(instance.part("list"), {
     container: "column",
     notifyOnActivation: true,
-    children: rows
+    children: rows2
   });
   if (listMaxHeight !== void 0 && listMaxHeight > 0)
     listEl?.max_h(listMaxHeight).overflow_y_scroll();
@@ -71824,7 +71830,7 @@ function renderCommand(context, options) {
   let posInSet = 0;
   const groups = groupItems(s.filteredItems).map((bucket2) => {
     const gProps = { id: bucket2.key, label: bucket2.label };
-    const rows = bucket2.items.map((item) => {
+    const rows2 = bucket2.items.map((item) => {
       posInSet += 1;
       const keys = item.shortcutKeys ?? [];
       const ip = {
@@ -71872,7 +71878,7 @@ function renderCommand(context, options) {
         paint(instance.part("groupLabel", gProps), {
           children: bucket2.label.length > 0 ? [bucket2.label] : []
         }),
-        ...rows
+        ...rows2
       ]
     });
   });
@@ -74616,15 +74622,15 @@ var DRAWER_CATALOGUE_ENTRY = {
 function frameWorkspace(t, id, height, content) {
   return div134().id(id).w_full().h(height).bg(t.colors.well).border(t.stroke.hairline).border_color(t.colors.border).rounded(t.radius.sm).overflow_hidden().child(content);
 }
-function buildTelemetryCanvas(t, id, heading, rows) {
+function buildTelemetryCanvas(t, id, heading, rows2) {
   return v_flex88().id(id).w_full().flex_1().p(t.space.s12).gap(t.space.s8).children([
     div134().id(`${id}-heading`).font_family(HEADING_FONT2).text_size(t.fontSize.title).font_weight(t.fontWeight.semibold).text_color(t.colors.foreground).child(heading),
-    buildMetricList(t, `${id}-rows`, rows)
+    buildMetricList(t, `${id}-rows`, rows2)
   ]);
 }
-function buildMetricList(t, id, rows) {
+function buildMetricList(t, id, rows2) {
   return v_flex88().id(id).w_full().gap(t.space.s6).children(
-    rows.map(
+    rows2.map(
       ([label3, value], index) => h_flex91().id(`${id}-row-${index}`).w_full().items_center().justify_between().gap(t.space.s8).children([
         div134().id(`${id}-label-${index}`).text_size(t.fontSize.xs).text_color(t.colors.soft).child(label3),
         div134().id(`${id}-value-${index}`).text_size(t.fontSize.xs).font_weight(t.fontWeight.medium).text_color(t.colors.foreground).child(value)
@@ -83957,7 +83963,7 @@ function renderListbox(context, options) {
   const s = instance.getState();
   const shared = { instance, context, variant: s.mode, tone, density };
   const paint = (part, extra) => renderPart({ ...shared, part, ...extra });
-  const rows = [];
+  const rows2 = [];
   let lastGroup;
   let groupSeq = 0;
   for (const { opt, slotProps, glyphNode, metaNode } of prepared) {
@@ -83967,7 +83973,7 @@ function renderListbox(context, options) {
       const g = paint(instance.part("groupLabel", { value: `${groupSeq}-${opt.group}` }), {
         children: [opt.group]
       });
-      if (g) rows.push(g);
+      if (g) rows2.push(g);
     }
     const labelEl = paint(instance.part("label", slotProps), { children: [opt.label] });
     const descEl = paint(instance.part("description", slotProps), {
@@ -83995,17 +84001,17 @@ function renderListbox(context, options) {
         })
       ]
     });
-    if (optEl) rows.push(optEl);
+    if (optEl) rows2.push(optEl);
   }
   const emptyEl = paint(instance.part("empty"), {
     container: "row",
     children: [emptyZone ?? emptyLabel ?? "No options available"]
   });
-  if (emptyEl) rows.push(emptyEl);
+  if (emptyEl) rows2.push(emptyEl);
   return paint(instance.part("root"), {
     container: s.orientation === "horizontal" ? "row" : "column",
     notifyOnActivation: true,
-    children: rows
+    children: rows2
   }) ?? div152().id(options.id);
 }
 function syncListboxFields(o) {
@@ -87413,10 +87419,10 @@ var PANEL_CATALOGUE_ENTRY = {
     }
   ]
 };
-function buildMetricGroup(ctx, idPrefix, rows) {
+function buildMetricGroup(ctx, idPrefix, rows2) {
   const { tokens: tokens4 } = resolveRenderEnvironment(ctx);
   return v_flex110().id(idPrefix).w_full().gap(tokens4.space.s6).children(
-    rows.map(
+    rows2.map(
       ([label3, value], index) => h_flex108().id(`${idPrefix}-row-${index}`).w_full().items_center().justify_between().gap(tokens4.space.s8).children([
         div160().id(`${idPrefix}-label-${index}`).text_size(tokens4.fontSize.sm).text_color(tokens4.colors.soft).child(label3),
         div160().id(`${idPrefix}-value-${index}`).text_size(tokens4.fontSize.sm).font_weight(tokens4.fontWeight.medium).text_color(tokens4.colors.foreground).child(value)
@@ -95191,11 +95197,11 @@ var COL_SCHEMA = {
   label: "string"
 };
 var LEAF_SCHEMA = { value: "string", missing: "boolean", disabled: "boolean" };
-function sortTableRows(rows, columns, sortKey, sortDirection) {
-  if (sortKey === null || sortDirection === null) return [...rows];
+function sortTableRows(rows2, columns, sortKey, sortDirection) {
+  if (sortKey === null || sortDirection === null) return [...rows2];
   const col = columns.find((entry) => entry.key === sortKey);
   const dir = sortDirection === "asc" ? 1 : -1;
-  return rows.map((row2, index) => ({ row: row2, index, d: extractSortDatum(row2.cells[sortKey], col) })).sort((a, b) => {
+  return rows2.map((row2, index) => ({ row: row2, index, d: extractSortDatum(row2.cells[sortKey], col) })).sort((a, b) => {
     if (a.d.unknown && b.d.unknown) return a.index - b.index;
     if (a.d.unknown) return 1;
     if (b.d.unknown) return -1;
@@ -95956,8 +95962,8 @@ function applyColSizing(el, col, align, zero, one) {
   }
   return applyAlignJustify(el, align);
 }
-function hasRichRows(rows, cols) {
-  return rows.some(
+function hasRichRows(rows2, cols) {
+  return rows2.some(
     (r) => cols.some((c) => {
       const v = r.cells[c.key];
       return isRichCell(v) && (Boolean(v.secondaryText) || v.imageSrc !== void 0);
@@ -97026,13 +97032,13 @@ function renderTextarea(context, options) {
 function buildTextareaFields(options) {
   const validationMessage = options.validationMessage ?? "";
   const pos = (n, fb) => typeof n === "number" && Number.isFinite(n) && n >= 1 ? Math.trunc(n) : fb;
-  const rows = pos(options.rows, DEFAULT_ROWS);
+  const rows2 = pos(options.rows, DEFAULT_ROWS);
   const ag = options.autoGrow;
   const autoGrow = ag ? [pos(ag[0], DEFAULT_ROWS), Math.max(pos(ag[0], DEFAULT_ROWS), pos(ag[1], DEFAULT_ROWS))] : null;
-  const maxRows = autoGrow ? autoGrow[1] : options.maxRows === void 0 ? rows : Number.isFinite(options.maxRows) && options.maxRows > 0 ? Math.max(rows, Math.trunc(options.maxRows)) : null;
+  const maxRows = autoGrow ? autoGrow[1] : options.maxRows === void 0 ? rows2 : Number.isFinite(options.maxRows) && options.maxRows > 0 ? Math.max(rows2, Math.trunc(options.maxRows)) : null;
   return {
     invalid: options.invalid ?? validationMessage.length > 0,
-    rows: autoGrow ? pos(options.rows, autoGrow[0]) : rows,
+    rows: autoGrow ? pos(options.rows, autoGrow[0]) : rows2,
     maxRows,
     autoGrow,
     softWrap: options.softWrap !== false,
@@ -97853,7 +97859,7 @@ function renderTimeline(context, options) {
     part: inst.part(slot, props2),
     ...extra
   });
-  const rows = prepared.map(({ item, props: props2, tsText, detailText }) => {
+  const rows2 = prepared.map(({ item, props: props2, tsText, detailText }) => {
     const busy = item.pending ? renderSlotPendingMark(env, {
       component: "timeline",
       part: "entry",
@@ -97890,7 +97896,7 @@ function renderTimeline(context, options) {
     density: options.density,
     part: inst.part("root"),
     container: "column",
-    children: rows
+    children: rows2
   }) ?? div184().id(options.id);
 }
 function extractFlags2(o) {
@@ -102617,7 +102623,7 @@ function formatFiveDigits(n) {
 }
 function getTelemetryLogItems() {
   if (cachedTelemetryItems !== null) return cachedTelemetryItems;
-  const rows = new Array(TELEMETRY_COUNT);
+  const rows2 = new Array(TELEMETRY_COUNT);
   for (let i = 0; i < TELEMETRY_COUNT; i += 1) {
     const profile = TELEMETRY_PROFILES[i % TELEMETRY_PROFILES.length];
     const seq = formatFiveDigits(i + 1);
@@ -102625,7 +102631,7 @@ function getTelemetryLogItems() {
     const min = Math.floor(i / 60) % 60;
     const hr = Math.floor(i / 3600) % 24;
     const stamp = `${formatTwoDigits(hr)}:${formatTwoDigits(min)}:${formatTwoDigits(sec)}`;
-    rows[i] = {
+    rows2[i] = {
       key: `log-${seq}`,
       title: `SEQ-${seq} ${profile?.label ?? "Telemetry entry"}`,
       glyph: profile?.glyph ?? "●",
@@ -102633,8 +102639,8 @@ function getTelemetryLogItems() {
       meta: stamp
     };
   }
-  cachedTelemetryItems = rows;
-  return rows;
+  cachedTelemetryItems = rows2;
+  return rows2;
 }
 function buildVariableEventRows() {
   if (cachedVariableRows !== null) return cachedVariableRows;
@@ -105158,8 +105164,8 @@ var AtlasView = class {
       const h = machine ? 43 : 22;
       if (w < 40 || x < 0 || x > p.canvasWidth || y < 0 || y > p.canvasHeight) continue;
       const gap = Math.max(radius2, 8) + (machine ? 3 : 6);
-      const rows = urgent || failed || site.target.kind === "body" ? 5 : 0;
-      slots: for (let slot = 0; slot < 4 + 2 * rows; slot++) {
+      const rows2 = urgent || failed || site.target.kind === "body" ? 5 : 0;
+      slots: for (let slot = 0; slot < 4 + 2 * rows2; slot++) {
         const side = slot === 2 || slot === 3;
         const cx = side ? x + (slot === 2 ? 1 : -1) * (gap + w / 2) : x;
         const offset = gap + (slot < 4 ? 0 : Math.floor((slot - 2) / 2) * (h + 4));
@@ -105301,7 +105307,172 @@ function tracks2(p, marks, lanes) {
 
 // src/mods/simian-space/views/tree/index.ts
 import { h_flex as h_flex148 } from "gpui-base";
-import { div as div209 } from "gpui-kit";
+import { div as div209, PathBuilder as PathBuilder9 } from "gpui-kit";
+
+// src/mods/simian-space/model/tree-layout.ts
+var MACHINE = { w: 200, h: 64 };
+var SYSTEM = { w: 214, h: 64 };
+var PLANET = { w: 258, h: 88 };
+var GAP2 = 36;
+var MACHINE_GAP = 44;
+var SYSTEM_GAP = 26;
+var PITCH = PLANET.h + 10;
+var SYSTEM_X = MACHINE.w + GAP2;
+var PLANET_X = SYSTEM_X + SYSTEM.w + GAP2;
+var SECOND_X = PLANET_X + PLANET.w + GAP2;
+var DOUBLE_WIDTH = SECOND_X + PLANET.w;
+var treeLayouts = {
+  flat: (data) => rows(data, false, false),
+  staggered: (data) => rows(data, true, false),
+  compact: (data) => rows(data, true, true),
+  radial: (data) => polar(rows(data, false, false), Math.PI * 2),
+  fan: (data) => fan(rows(data, false, false))
+};
+function rows({ index, machines: machines2, opened }, stagger, dense) {
+  const failed = new Set(index.attention.failed.map((body) => body.rootPlanetId));
+  const roots = [];
+  let bottom = 0;
+  let right = MACHINE.w;
+  let expandedWidth = MACHINE.w;
+  for (const machine of index.machineById.values()) {
+    const systems = index.systemsByMachine.get(machine.id) ?? [];
+    const top = roots.length ? bottom + (dense ? 16 : MACHINE_GAP) : 0;
+    const root = branch({ kind: "machine", value: machine }, MACHINE, systems.length, 0, top);
+    roots.push(root);
+    bottom = top + MACHINE.h;
+    if (!machines2.has(machine.id)) continue;
+    for (const system of systems) {
+      const peers = index.peersBySystem.get(system.id) ?? [];
+      const start = root.children.length ? bottom + (dense ? 10 : SYSTEM_GAP) : top;
+      const family = branch(
+        { kind: "system", value: system },
+        SYSTEM,
+        peers.length,
+        SYSTEM_X,
+        start
+      );
+      root.children.push(family);
+      bottom = start + SYSTEM.h;
+      right = Math.max(right, SYSTEM_X + SYSTEM.w);
+      if (peers.length)
+        expandedWidth = Math.max(
+          expandedWidth,
+          stagger && peers.length > 1 ? DOUBLE_WIDTH : PLANET_X + PLANET.w
+        );
+      if (!opened.has(system.id)) continue;
+      let failure;
+      for (const [i, body] of peers.entries()) {
+        const x = dense ? PLANET_X + i % 3 * (PLANET.w + 10) : stagger && i % 2 ? SECOND_X : PLANET_X;
+        const y = start + (dense ? Math.floor(i / 3) * 96 : i * (stagger ? PITCH / 2 : PITCH));
+        const agent = branch({ kind: "body", value: body }, PLANET, 0, x, y);
+        family.children.push(agent);
+        bottom = y + PLANET.h;
+        right = Math.max(right, x + PLANET.w);
+        if (body.status === "blocked" || index.helperSummaryByBody.get(body.id)?.blocked.length)
+          family.alertY ??= agent.y;
+        if (failed.has(body.rootPlanetId)) failure ??= agent.y;
+      }
+      if (family.alertY === void 0 && failure !== void 0) family.alertY = failure;
+      centerBranch(family, start, bottom);
+    }
+    centerBranch(root, top, bottom);
+  }
+  const forest = {
+    roots,
+    width: right,
+    expandedWidth: Math.max(right, expandedWidth),
+    height: bottom
+  };
+  return forest;
+}
+function branch(entity, size2, count, x, top) {
+  const id = entity.value.id;
+  const target = entity.kind === "machine" ? { kind: "machine", machineId: id } : entity.kind === "system" ? { kind: "system", systemId: id } : { kind: "body", bodyId: id };
+  const y = top + size2.h / 2;
+  return {
+    ...entity,
+    ...size2,
+    key: `tree-${entity.kind}-${id}`,
+    target,
+    x,
+    y,
+    center: y,
+    span: size2.h,
+    count,
+    children: []
+  };
+}
+function centerBranch(node, top, bottom) {
+  node.span = bottom - top;
+  node.y = node.center = (top + bottom) / 2;
+}
+function polar(forest, sweep) {
+  let width = 0, height = 0;
+  for (const root of forest.roots) {
+    let put2 = function(n, a, r) {
+      n.x = Math.cos(a) * r * 276 - n.w / 2;
+      n.y = Math.sin(a) * r * 156;
+      n.span = n.h;
+      delete n.alertY;
+      nodes2.push(n);
+    };
+    var put = put2;
+    const nodes2 = [root];
+    const weights = root.children.map((n) => Math.max(1, n.children.length));
+    const slots = weights.reduce((a, b) => a + b, 0);
+    const step = sweep / Math.max(1, slots);
+    const angle = (i) => (i - slots / 2) * step;
+    const radius2 = (gap) => 0.72 / Math.sin(Math.min(Math.PI, gap) / 2);
+    let inner = 1.26;
+    if (weights.length > 1)
+      for (const [i, w] of weights.entries()) {
+        const next = weights[(i + 1) % weights.length] ?? 1;
+        inner = Math.max(inner, radius2(step * (w + next) / 2) * 0.84);
+      }
+    const bands = Math.max(1, Math.ceil(Math.sqrt(slots / 9)));
+    const outer = Math.max(inner + 1.3, radius2(sweep / Math.ceil(slots / bands)));
+    root.x = -root.w / 2;
+    root.y = 0;
+    root.span = root.h;
+    let cursor = 0;
+    for (const system of root.children) {
+      const weight = Math.max(1, system.children.length);
+      put2(system, angle(cursor + weight / 2), inner);
+      for (const [i, body] of system.children.entries()) {
+        const slot = cursor + i;
+        const band = slot % bands;
+        const count = Math.ceil((slots - band) / bands);
+        const a = angle((Math.floor(slot / bands) + 0.5) * slots / count) + band * step / 2;
+        put2(body, a, outer + band * 1.3);
+      }
+      cursor += weight;
+    }
+    const left = Math.min(...nodes2.map((n) => n.x));
+    const top = Math.min(...nodes2.map((n) => n.y - n.h / 2));
+    const start = height + (height ? MACHINE_GAP : 0);
+    for (const n of nodes2) {
+      n.x -= left;
+      n.y += start - top;
+      n.center = n.y;
+      width = Math.max(width, n.x + n.w);
+      height = Math.max(height, n.y + n.h / 2);
+    }
+  }
+  return { roots: forest.roots, width, height, expandedWidth: width, polar: true };
+}
+function fan(forest) {
+  let width = forest.width;
+  for (const root of forest.roots)
+    for (const system of root.children) {
+      const reach = Math.min(300, system.children.length * 42);
+      for (const child of system.children) {
+        const t = (child.y - system.y) / Math.max(1, system.span / 2);
+        child.x += Math.round(reach * (1 - t * t));
+        width = Math.max(width, child.x + child.w);
+      }
+    }
+  return { ...forest, polar: true, width, expandedWidth: width };
+}
 
 // src/mods/simian-space/ui/breadcrumb.ts
 import { h_flex as h_flex146 } from "gpui-base";
@@ -105403,18 +105574,8 @@ function renderCrumbItem(t, item, index) {
 
 // src/mods/simian-space/views/tree/branches.ts
 var TREE_MIN_ZOOM = 0.48;
-var MACHINE = { w: 200, h: 64 };
-var SYSTEM = { w: 214, h: 64 };
-var PLANET = { w: 258, h: 88 };
-var GAP2 = 36;
-var MACHINE_GAP = 44;
-var SYSTEM_GAP = 26;
-var PITCH = PLANET.h + 10;
-var SYSTEM_X = MACHINE.w + GAP2;
-var PLANET_X = SYSTEM_X + SYSTEM.w + GAP2;
-var SECOND_X = PLANET_X + PLANET.w + GAP2;
-var DOUBLE_WIDTH = SECOND_X + PLANET.w;
 var Branches = class {
+  style;
   cache = null;
   machines = /* @__PURE__ */ new Set();
   systems = /* @__PURE__ */ new Set();
@@ -105465,67 +105626,15 @@ var Branches = class {
     }
   }
   layout(index, width) {
-    const stagger = width >= DOUBLE_WIDTH;
-    if (this.cache?.index === index && this.cache.stagger === stagger) return this.cache.forest;
-    const failed = new Set(index.attention.failed.map((body) => body.rootPlanetId));
-    const roots = [];
-    let bottom = 0;
-    let right = MACHINE.w;
-    let expandedWidth = MACHINE.w;
-    for (const machine of index.machineById.values()) {
-      const systems = index.systemsByMachine.get(machine.id) ?? [];
-      const top = roots.length ? bottom + MACHINE_GAP : 0;
-      const root = branch({ kind: "machine", value: machine }, MACHINE, systems.length, 0, top);
-      roots.push(root);
-      bottom = top + MACHINE.h;
-      if (!this.machines.has(machine.id)) continue;
-      for (const system of systems) {
-        const peers = index.peersBySystem.get(system.id) ?? [];
-        const start = root.children.length ? bottom + SYSTEM_GAP : top;
-        const family = branch(
-          { kind: "system", value: system },
-          SYSTEM,
-          peers.length,
-          SYSTEM_X,
-          start
-        );
-        root.children.push(family);
-        bottom = start + SYSTEM.h;
-        right = Math.max(right, SYSTEM_X + SYSTEM.w);
-        if (peers.length)
-          expandedWidth = Math.max(
-            expandedWidth,
-            stagger && peers.length > 1 ? DOUBLE_WIDTH : PLANET_X + PLANET.w
-          );
-        if (!this.systems.has(system.id)) continue;
-        let failure;
-        for (const [i, body] of peers.entries()) {
-          const x = stagger && i % 2 ? SECOND_X : PLANET_X;
-          const y = start + i * (stagger ? PITCH / 2 : PITCH);
-          const agent = branch({ kind: "body", value: body }, PLANET, 0, x, y);
-          family.children.push(agent);
-          bottom = y + PLANET.h;
-          right = Math.max(right, x + PLANET.w);
-          if (body.status === "blocked" || index.helperSummaryByBody.get(body.id)?.blocked.length)
-            family.alertY ??= agent.y;
-          if (failed.has(body.rootPlanetId)) failure ??= agent.y;
-        }
-        if (family.alertY === void 0 && failure !== void 0) family.alertY = failure;
-        centerBranch(family, start, bottom);
-      }
-      centerBranch(root, top, bottom);
-    }
-    const forest = {
-      roots,
-      width: right,
-      expandedWidth: Math.max(right, expandedWidth),
-      height: bottom
-    };
-    this.cache = { index, stagger, forest };
+    const style = this.style ?? (width >= DOUBLE_WIDTH ? "staggered" : "flat");
+    if (this.cache?.index === index && this.cache.style === style) return this.cache.forest;
+    const forest = treeLayouts[style]({ index, machines: this.machines, opened: this.systems });
+    this.cache = { index, style, forest };
     return forest;
   }
 };
 function slideParents(forest, top, bottom, inset, pinned) {
+  if (forest.polar) return;
   function slide(node) {
     const first = node.children[0];
     const last = node.children.at(-1);
@@ -105566,27 +105675,6 @@ function frameFor(forest, node, width, height) {
     zoom
   };
 }
-function branch(entity, size2, count, x, top) {
-  const id = entity.value.id;
-  const target = entity.kind === "machine" ? { kind: "machine", machineId: id } : entity.kind === "system" ? { kind: "system", systemId: id } : { kind: "body", bodyId: id };
-  const y = top + size2.h / 2;
-  return {
-    ...entity,
-    ...size2,
-    key: `tree-${entity.kind}-${id}`,
-    target,
-    x,
-    y,
-    center: y,
-    span: size2.h,
-    count,
-    children: []
-  };
-}
-function centerBranch(node, top, bottom) {
-  node.span = bottom - top;
-  node.y = node.center = (top + bottom) / 2;
-}
 
 // src/mods/simian-space/views/tree/tile.ts
 import { h_flex as h_flex147, v_flex as v_flex153 } from "gpui-base";
@@ -105602,6 +105690,8 @@ function tile(p, node, selected, actions) {
   const name = title(node);
   const action = node.kind === "machine" ? node.children.length ? "Collapse" : "Expand" : node.kind === "body" ? "Inspect" : "Open system";
   const root = div208().id(node.key).absolute().left(Math.round(camera.x + z * node.x)).top(Math.round(camera.y + z * (node.center - node.h / 2))).w(Math.round(node.w * z)).h(Math.round(node.h * z)).overflow_hidden().bg(selected ? t.scrimSelected : t.scrimCard).border(selected ? RULE.medium : RULE.hairline).border_color(selected ? t.cyan : node.children.length ? t.borderStrong : t.hairline).font_family(HEADING_FONT).text_color(t.text).cursor_pointer().hover((el) => el.bg(t.scrimCardHover).border_color(t.cyanMuted)).accessibility_label(`${action} ${name}`);
+  if (actions.moving)
+    root.transition("left", { duration: 220, easing: "ease-out" }).transition("top", { duration: 220, easing: "ease-out" });
   onPressClick(root, node.key, (e, cx) => {
     if (camera.dragged) return;
     if (node.kind === "body") actions.agent(e.click_count, cx);
@@ -105611,6 +105701,23 @@ function tile(p, node, selected, actions) {
     }
   });
   if (node.kind !== "machine") root.on_hover(actions.hover);
+  if (z < 0.47) {
+    const alert3 = node.kind === "body" ? node.value.status === "blocked" || p.index.helperSummaryByBody.get(node.value.id)?.blocked.length : node.value.attentionCount;
+    const failed = node.kind === "body" ? node.value.status === "error" || p.index.attention.failed.some((b) => b.rootPlanetId === node.value.id) : (node.kind === "machine" ? p.index.attention.byMachine : p.index.attention.bySystem).get(
+      node.value.id
+    );
+    if (node.kind === "body" && z > 0.18) root.child(p.planet(node.value, Math.round(52 * z)));
+    const prefix = alert3 ? "! " : failed ? "× " : "";
+    const font = Math.min(12, Math.max(8, node.h * z * 0.68));
+    const chars = Math.max(
+      1,
+      Math.floor((node.w * z - (node.kind === "body" ? 52 * z : 0) - 5) / (font * 0.64))
+    );
+    const caption = prefix + name;
+    return root.tooltip(name).flex().items_center().justify_center().text_size(font).text_color(alert3 ? t.attentionBeacon : failed ? t.error : t.text).child(
+      div208().min_w(0).truncate().child(caption.length <= chars ? caption : `${caption.slice(0, chars - 1)}…`)
+    );
+  }
   if (node.kind === "body") planet(root, p, node, z, name, actions);
   else parentCard(root, p, node, z, name, actions);
   return root;
@@ -105771,7 +105878,8 @@ function planet(root, p, node, z, name, actions) {
     header.child(
       button(t, {
         id: `tree-peek-${body.id}`,
-        ...z >= 1 ? { label: "Peek" } : { icon: ICONS.peek },
+        icon: ICONS.terminal,
+        ...z >= 1.15 ? { label: "Terminal" } : {},
         size: "xs",
         tooltip: hint,
         disabled: !available,
@@ -105850,6 +105958,26 @@ function planet(root, p, node, z, name, actions) {
 
 // src/mods/simian-space/views/tree/index.ts
 var TreeView = class {
+  moveUntil = 0;
+  controls(p) {
+    const current = this.branches.style ?? (p.canvasWidth >= DOUBLE_WIDTH ? "staggered" : "flat");
+    return {
+      current,
+      choose: (style, cx) => {
+        this.branches.style = style;
+        this.pinned = null;
+        this.hovered = null;
+        const forest = this.branches.layout(p.index, p.canvasWidth);
+        const focus2 = pathFor(forest, p.selection, p.index).at(-1) ?? forest.roots[0];
+        if (style === "radial" && p.selection.kind === "none") {
+          p.camera.fit(0, 0, forest.width, forest.height);
+          p.camera.reset?.();
+        } else if (focus2) frame2(p, forest, focus2);
+        this.moveUntil = p.reducedMotion ? 0 : Date.now() + 240;
+        cx.notify();
+      }
+    };
+  }
   get geography() {
     return this.branches;
   }
@@ -105894,18 +106022,21 @@ var TreeView = class {
       const layout = this.branches.layout(index, layoutWidth);
       const moved = pathFor(layout, node.target, index).at(-1);
       if (moved) {
-        camera.set(camera.x, camera.y + (node.center - moved.y) * z, z);
+        camera.set(camera.x + (node.x - moved.x) * z, camera.y + (node.center - moved.y) * z, z);
         this.pinned = { key: node.key, y: camera.y, zoom: z };
       }
       cx.notify();
     };
+    const moving2 = !p.reducedMotion && Date.now() < this.moveUntil;
+    if (forest.polar) spokes(canvas, p, forest, path);
     const draw = (node) => {
       const x = camera.x + node.x * z;
       const y = camera.y + (node.center - node.h / 2) * z;
-      connectors(canvas, p, node, path);
+      if (!forest.polar) connectors(canvas, p, node, path);
       if (x + node.w * z > 0 && x < width && y + node.h * z > 0 && y < height) {
         canvas.child(
           tile(p, node, node === selected, {
+            moving: moving2,
             hovered: this.hovered === node.key,
             hover: (over, cx) => {
               if (over) this.hovered = node.key;
@@ -105930,7 +106061,7 @@ var TreeView = class {
     };
     for (const root of forest.roots) draw(root);
     if (selected) canvas.child(trail(p, forest, path, selected));
-    else jumps(canvas, p, forest);
+    else if (!forest.polar) jumps(canvas, p, forest);
     return canvas;
   }
 };
@@ -105956,7 +106087,7 @@ function jumps(canvas, p, forest) {
       failed
     });
     const text2 = title(next).slice(0, failed ? 9 : 14) + (warning2 ? ` ${warning2}` : "");
-    const jump = div209().absolute().right(SPACE.s8);
+    const jump = div209().bg(p.t.canvasBg).absolute().right(SPACE.s8);
     if (down) jump.bottom(SPACE.s8);
     else jump.top(SPACE.s8);
     canvas.child(
@@ -105978,8 +106109,56 @@ function jumps(canvas, p, forest) {
   }
 }
 function frame2(p, forest, node, cx) {
-  const { x, y, zoom } = frameFor(forest, node, p.canvasWidth, p.canvasHeight);
+  const room = p.canvasWidth - (p.overlayWidth ?? 0);
+  const reserve = p.camera.fitInset ?? 0;
+  const { x, y, zoom } = frameFor(forest, node, Math.max(1, room - reserve), p.canvasHeight);
   p.camera.set(x, y, zoom, p.reducedMotion ? void 0 : cx);
+}
+function spokes(canvas, p, forest, path) {
+  const { camera } = p;
+  const cards = forest.roots.flatMap((r) => [r, ...r.children.flatMap((s) => [s, ...s.children])]);
+  for (const active of [false, true]) {
+    const lines = PathBuilder9.stroke(active ? 1.6 : 1);
+    let count = 0;
+    const x = (n) => camera.x + (n.x + n.w / 2) * camera.zoom;
+    const y = (n) => camera.y + n.y * camera.zoom;
+    for (const root of forest.roots)
+      for (const parent of [root, ...root.children])
+        for (const child of parent.children) {
+          if (path.includes(child) !== active) continue;
+          const ax = x(parent), ay = y(parent), dx = x(child) - ax, dy = y(child) - ay;
+          const cuts = [];
+          for (const n of cards) {
+            const w = n.w * camera.zoom / 2 + 1, h = n.h * camera.zoom / 2 + 1;
+            const cx = x(n) - ax, cy = y(n) - ay;
+            if (Math.abs(cx - dx / 2) > w + Math.abs(dx / 2) || Math.abs(cy - dy / 2) > h + Math.abs(dy / 2))
+              continue;
+            const start = Math.max(
+              0,
+              dx ? cx / dx - w / Math.abs(dx) : 0,
+              dy ? cy / dy - h / Math.abs(dy) : 0
+            );
+            const end = Math.min(
+              1,
+              dx ? cx / dx + w / Math.abs(dx) : 1,
+              dy ? cy / dy + h / Math.abs(dy) : 1
+            );
+            if (start < end) cuts.push({ start, end });
+          }
+          let at = 0;
+          for (const cut of cuts.sort((a, b) => a.start - b.start)) {
+            if (cut.start > at) {
+              lines.move_to(ax + at * dx, ay + at * dy).line_to(ax + cut.start * dx, ay + cut.start * dy);
+              count++;
+            }
+            at = Math.max(at, cut.end);
+          }
+        }
+    if (count)
+      canvas.child(
+        globalThis.window.paint_path(lines.build(), active ? p.t.cyan : p.t.borderStrong).absolute().inset_0()
+      );
+  }
 }
 function connectors(canvas, p, node, path) {
   const first = node.children[0], last = node.children.at(-1);
@@ -106000,11 +106179,14 @@ function connectors(canvas, p, node, path) {
   const origin = screenY(node);
   line(rail, screenY(first), rail, screenY(last), false);
   line(start, origin, rail, origin, path.includes(node));
+  let previous;
   for (const child of node.children) {
     const active = path.includes(child);
     const y = screenY(child);
     if (active) line(rail, origin, rail, y, true);
-    line(rail, y, Math.round(camera.x + camera.zoom * child.x), y, active);
+    const from = previous?.center === child.center ? Math.round(camera.x + camera.zoom * (previous.x + previous.w)) : rail;
+    line(from, y, Math.round(camera.x + camera.zoom * child.x), y, active);
+    previous = child;
   }
 }
 function trail(p, forest, path, selected) {
@@ -106030,7 +106212,8 @@ function trail(p, forest, path, selected) {
   ).child(
     button(t, {
       id: "tree-in-universe",
-      label: p.canvasWidth > 520 ? "Show in Universe" : "Universe",
+      label: "Universe",
+      tooltip: "Show in Universe",
       icon: ICONS.universe,
       size: "sm",
       tone: "ghost",
@@ -106045,12 +106228,21 @@ function trail(p, forest, path, selected) {
 // src/mods/simian-space/views/universe/spatial-stage.ts
 import { h_flex as h_flex149, v_flex as v_flex154 } from "gpui-base";
 import { div as div210 } from "gpui-kit";
+var choices = [
+  ["flat", "Flat", ICONS.layoutFlat],
+  ["staggered", "Staggered", ICONS.layoutStaggered],
+  ["compact", "Compact", ICONS.layoutCompact],
+  ["radial", "Radial", ICONS.layoutRadial],
+  ["fan", "Fan", ICONS.layoutFan]
+];
 function makePlanet(worlds, t, zone, animated, selectedId) {
   return (body, size2, helpers) => drawWorld(worlds, body, size2, t, zone, animated, body.id === selectedId, helpers);
 }
-function spatialStage(p, controls, mode, change, scene) {
+function spatialStage(p, controls, mode, change, scene, layout) {
   const { t, camera } = p;
-  const toolbar2 = h_flex149().w_full().flex_none().items_center().gap(SPACE.s3).px(SPACE.s6).h(40).bg(t.scrimSoft);
+  const room = p.canvasWidth - (p.overlayWidth ?? 0);
+  const tiny = mode === "tree" && room < 340;
+  const toolbar2 = h_flex149().w_full().flex_none().items_center().gap(tiny ? 1 : SPACE.s3).px(tiny ? 1 : SPACE.s6).h(40).bg(t.scrimSoft);
   if (mode === "cards" && p.scale === "system") {
     for (const dest of ["tree", "atlas"]) {
       const tree2 = dest === "tree";
@@ -106074,14 +106266,37 @@ function spatialStage(p, controls, mode, change, scene) {
           onClick: (cx) => change(k, cx)
         })
       );
+  if (mode === "tree" && layout)
+    for (const [id, name, icon] of choices) {
+      const active = layout.current === id;
+      const wide = room >= 650;
+      toolbar2.child(
+        toggleChip(t, {
+          id: `tree-layout-${id}`,
+          label: wide ? name : "",
+          active,
+          icon,
+          tooltip: `${name} layout`,
+          size: "sm",
+          onClick: (cx) => layout.choose(id, cx)
+        }).px(tiny ? 3 : SPACE.s8).gap(tiny ? 0 : SPACE.s5).accessibility_label(`${name} layout`)
+      );
+    }
+  if (mode === "tree" && layout) {
+    toolbar2.w(room);
+    if (room >= 460 && room < 650)
+      toolbar2.child(
+        div210().text_size(TEXT_SIZE.caption).text_color(t.cyan).child(choices.find(([id]) => id === layout.current)?.[1] ?? "")
+      );
+  }
   toolbar2.child(div210().flex_1());
   const stage = div210().relative().flex_1().min_h(0).w_full().overflow_hidden().child(scene);
   if (mode !== "cards") {
-    if (p.canvasWidth > 640)
+    if ((mode === "tree" ? room : p.canvasWidth) > (mode === "tree" ? 930 : 640))
       toolbar2.child(
         div210().text_size(TEXT_SIZE.caption).text_color(t.textMuted).child("Drag to pan   ·   Scroll to zoom")
       );
-    if (p.canvasWidth > 370)
+    if ((mode === "tree" ? room : p.canvasWidth) > 370)
       toolbar2.child(
         div210().px(SPACE.s6).text_size(TEXT_SIZE.caption).text_color(t.text).child(`${Math.round(camera.zoom * 100)}%`)
       );
@@ -106112,7 +106327,7 @@ function spatialStage(p, controls, mode, change, scene) {
 }
 
 // src/mods/simian-space/runtime/minimap.ts
-import { PathBuilder as PathBuilder9 } from "gpui-kit";
+import { PathBuilder as PathBuilder10 } from "gpui-kit";
 
 // src/mods/simian-space/views/minimap/index.ts
 import { h_flex as h_flex150, v_flex as v_flex155 } from "gpui-base";
@@ -106203,7 +106418,7 @@ function drawMinimap({
       const distance = (dot2) => Math.hypot(pin.x - dot2.x, pin.y - dot2.y);
       options.sort((a, b) => distance(a) - distance(b));
     }
-    const rows = options.map(({ site }) => {
+    const rows2 = options.map(({ site }) => {
       const label3 = site.name + (site.parent ? ` · ${site.parent.name}` : "");
       const id = `choose-${site.key}`;
       return onPressClick(
@@ -106213,14 +106428,14 @@ function drawMinimap({
         { stopMouseDown: true }
       );
     });
-    const listHeight = Math.min(6, rows.length) * 28;
+    const listHeight = Math.min(6, rows2.length) * 28;
     return div211().absolute().right(right).bottom(bottom).w(210).h(height + 48 + listHeight).on_mouse_down_out((_, cx) => toggle2(cx)).child(panel3).child(
       div211().absolute().bottom(height + 46).right(0).bg(alpha2(t.panelDenseBg, "ff")).border(RULE.hairline).border_color(t.borderStrong).child(
         scrollArea2({
           id: "mini-places-list",
           width: 208,
           height: listHeight,
-          itemZones: rows
+          itemZones: rows2
         })
       )
     );
@@ -106335,7 +106550,7 @@ function chart(atlas, width, height) {
     const pos = site.target.kind === "body" && parent ? { x: parent.x + site.x * map.scale, y: parent.y + site.y * map.scale } : map.point(site);
     dots.set(site.key, { ...pos, site, host: host2 });
     if (site.target.kind !== "machine") continue;
-    const shape = PathBuilder9.fill();
+    const shape = PathBuilder10.fill();
     for (const [i, pt] of border(site).entries()) {
       const { x, y } = map.point(pt);
       if (i === 0) shape.move_to(x, y);
@@ -106423,8 +106638,16 @@ var MapCamera = class {
     if (!this.initialized || followBounds && this.automatic && changed && !this.start)
       this.reset();
   }
+  fitInset = 0;
   fitted() {
-    return fitBoundsToViewport(this.box, this.size, { ...this.limits, padding: 54, maxZoom: 1.25 });
+    return fitBoundsToViewport(
+      this.box,
+      {
+        ...this.size,
+        width: Math.max(1, this.size.width - (this.fitInset ? this.fitInset + this.covered : 0))
+      },
+      { ...this.limits, padding: 54, maxZoom: 1.25 }
+    );
   }
   get fitZoom() {
     return this.fitted().zoom;
@@ -106673,6 +106896,8 @@ var Explorer = class {
       props2.overlayWidth
     );
     camera.reduced = props2.reducedMotion;
+    if (mode === "tree")
+      camera.fitInset = available >= 160 ? miniSize(available, mode).width + 16 : 0;
     this.requested = props2.snapshot;
     const change = (next, cx, target) => {
       if (next === mode) return;
@@ -106742,7 +106967,14 @@ var Explorer = class {
     }) : mode === "tree" ? this.tree.render(p, props2.handlers) : this.atlas.render(p);
     if (mode !== "atlas" || this.prepared === props2.snapshot) this.reveal = null;
     if (!frozenVisible) this.frozen = null;
-    const stage = spatialStage(p, camera, mode, change, scene);
+    const stage = spatialStage(
+      p,
+      camera,
+      mode,
+      change,
+      scene,
+      mode === "tree" ? this.tree.controls(p) : void 0
+    );
     const mini = this.minimap.render(
       p,
       mode,
@@ -113020,8 +113252,8 @@ var RegisteredBoards = class {
     if (this.busy || !this.options.visible()) return false;
     const now = this.now();
     const active = this.selected === null ? null : this.boards.get(this.selected);
-    const rows = active ? [active] : Array.from(this.boards.values());
-    const row2 = rows.find((b) => !b.cached) ?? this.requested ?? rows.find((b) => b.initial) ?? (this.urgent ? active : Array.from(this.boards.values()).find((b) => b.failures && b.nextRead <= now) ?? (now < this.nextStart ? null : rows.reduce(
+    const rows2 = active ? [active] : Array.from(this.boards.values());
+    const row2 = rows2.find((b) => !b.cached) ?? this.requested ?? rows2.find((b) => b.initial) ?? (this.urgent ? active : Array.from(this.boards.values()).find((b) => b.failures && b.nextRead <= now) ?? (now < this.nextStart ? null : rows2.reduce(
       (oldest, b) => b.nextRead <= now && (!oldest || b.nextRead < oldest.nextRead) ? b : oldest,
       null
     )));
@@ -113310,8 +113542,8 @@ var LiveFactories = class {
     });
   }
   publish() {
-    const { rows, detail: detail2 } = this.boards.snapshot();
-    this.factories = rows.map(
+    const { rows: rows2, detail: detail2 } = this.boards.snapshot();
+    this.factories = rows2.map(
       (row2) => row2.entry.id === detail2?.id ? {
         ...detail2,
         name: row2.entry.name,
@@ -113320,7 +113552,7 @@ var LiveFactories = class {
         repositoryActivity: row2.history
       } : summaryFactory(row2)
     );
-    const selected = rows.find((r) => r.entry.id === this.selected);
+    const selected = rows2.find((r) => r.entry.id === this.selected);
     this.cacheNotice = selected?.notice ?? null;
     if (!selected) return;
     const current = this.factories.find((f) => f.id === detail2?.id);
@@ -113579,14 +113811,14 @@ var LiveData = class {
 };
 
 // src/lib/simian-herdr-ui/components/galactic-backdrop/place.ts
-function placeRecipe(place2, choices = /* @__PURE__ */ new Map()) {
+function placeRecipe(place2, choices2 = /* @__PURE__ */ new Map()) {
   const seed2 = hash(JSON.stringify([place2.kind, place2.parent?.id, place2.id]));
-  const parent = place2.parent ? placeRecipe(place2.parent, choices) : null;
+  const parent = place2.parent ? placeRecipe(place2.parent, choices2) : null;
   const slots = parent ? 3 : 16;
   const group2 = `${opaqueKey(JSON.stringify([place2.kind, place2.parent?.id]))}.`;
   const key = group2 + opaqueKey(place2.id);
-  const saved = choices.get(key);
-  const value = saved ?? allocate(place2, choices, group2, slots, key);
+  const saved = choices2.get(key);
+  const value = saved ?? allocate(place2, choices2, group2, slots, key);
   const slot = value % slots;
   const palette = parent?.palette ?? slot % 4;
   const quadrant = parent ? (parent.quadrant + 1 + slot) % 4 : Math.floor(slot / 4);
@@ -113608,14 +113840,14 @@ function skyFileName(recipe) {
 function opaqueKey(value) {
   return hash(value).toString(16).padStart(8, "0") + hash(value, 2538058380).toString(16).padStart(8, "0");
 }
-function allocate(place2, choices, group2, slots, key) {
+function allocate(place2, choices2, group2, slots, key) {
   const peers = Array.from(/* @__PURE__ */ new Set([...place2.siblings, place2.id])).sort();
   const present = new Set(peers.map((id) => group2 + opaqueKey(id)));
   const retired = /* @__PURE__ */ new Map();
   const used = /* @__PURE__ */ new Set();
   const departed = /* @__PURE__ */ new Map();
   const numbers = /* @__PURE__ */ new Set();
-  for (const [id, value] of choices) {
+  for (const [id, value] of choices2) {
     if (!id.startsWith(group2)) continue;
     if (value >= slots) {
       if (present.has(id)) numbers.add(Math.floor(value / slots));
@@ -113628,7 +113860,7 @@ function allocate(place2, choices, group2, slots, key) {
   let nextNumber = slots + 1;
   for (const peer of peers) {
     const id = group2 + opaqueKey(peer);
-    if (choices.has(id)) continue;
+    if (choices2.has(id)) continue;
     const preferred = hash(JSON.stringify([place2.kind, place2.parent?.id, peer])) % slots;
     const reclaim = used.size === slots && retired.size > 0;
     let best = -1;
@@ -113649,21 +113881,21 @@ function allocate(place2, choices, group2, slots, key) {
     }
     const old = retired.get(slot);
     if (old !== void 0) {
-      choices.delete(old);
+      choices2.delete(old);
       retired.delete(slot);
     }
     if (best < 0) {
       while (numbers.has(nextNumber)) nextNumber++;
       const former = departed.get(nextNumber);
-      if (former !== void 0) choices.delete(former);
-      choices.set(id, slots * nextNumber + slot);
+      if (former !== void 0) choices2.delete(former);
+      choices2.set(id, slots * nextNumber + slot);
       nextNumber++;
     } else {
-      choices.set(id, slot);
+      choices2.set(id, slot);
       used.add(slot);
     }
   }
-  return choices.get(key) ?? 0;
+  return choices2.get(key) ?? 0;
 }
 function hash(text2, initial = 2166136261) {
   let value = initial;
@@ -113701,9 +113933,9 @@ var PlaceSkyStore = class {
     for (let attempt = 0; attempt < 2 && current(); attempt++) {
       const raw = await readTextFile10(file2);
       if (!current()) return null;
-      const choices = readSlots(raw);
-      const recipe = placeRecipe(place2, choices);
-      const updated = JSON.stringify(Object.fromEntries(choices));
+      const choices2 = readSlots(raw);
+      const recipe = placeRecipe(place2, choices2);
+      const updated = JSON.stringify(Object.fromEntries(choices2));
       if (raw !== updated) {
         try {
           await writeTextFile8(file2, updated, raw);
@@ -114416,10 +114648,10 @@ function terminalTail(address, read = host.terminalRows) {
     if (total === void 0 || !Number.isSafeInteger(total) || total < 0) return null;
     const tail = read(address, Math.max(0, total - TAIL_ROWS), TAIL_ROWS);
     if (!tail) return null;
-    const rows = tail.rows.map(
+    const rows2 = tail.rows.map(
       (row2) => row2.cells.map((cell) => cell.text || " ").join("").trimEnd()
     );
-    return rows.join("\n").trimEnd();
+    return rows2.join("\n").trimEnd();
   } catch {
     return null;
   }
@@ -114514,10 +114746,10 @@ var TerminalPreview = class {
     if (!preview2) return null;
     const panelWidth = Math.max(1, Math.min(1120, width - 2 * SPACE.s16));
     const maxBodyHeight = Math.max(LINE, height - CONTROL.dialogTitleH - SPACE.s16 * 3);
-    const rows = Math.max(1, Math.min(42, Math.floor((maxBodyHeight - HEADER - SPACE.s24) / LINE)));
+    const rows2 = Math.max(1, Math.min(42, Math.floor((maxBodyHeight - HEADER - SPACE.s24) / LINE)));
     const unavailable = preview2.text === null;
     const text2 = unavailable ? "Terminal view unavailable. Open its tab and try again." : preview2.text || "No output yet";
-    const lines = text2.split("\n").slice(-rows);
+    const lines = text2.split("\n").slice(-rows2);
     const header = h_flex152().w_full().items_center().gap(SPACE.s8).h(HEADER).px(SPACE.s12).text_size(TEXT_SIZE.body).text_color(t.textMuted).child(
       div214().min_w(SPACE.s0).flex_1().truncate().child(
         preview2.label === preview2.address ? preview2.address : `${preview2.label} · ${preview2.address}`

@@ -1,8 +1,11 @@
 import { h_flex } from 'gpui-base';
-import { type Context, div, type NativeElement } from 'gpui-kit';
+import { type Context, div, type NativeElement, PathBuilder } from 'gpui-kit';
 import type { SpatialProps } from '../../bodies/spatial.ts';
 import { ICONS } from '../../model/assets.ts';
 import { formatAttentionBadge } from '../../model/format/fleet.ts';
+
+import type { TreeLayout } from '../../model/tree-layout.ts';
+import { DOUBLE_WIDTH } from '../../model/tree-layout.ts';
 import { breadcrumb } from '../../ui/breadcrumb.ts';
 import { button } from '../../ui/button.ts';
 import { emptyState } from '../../ui/empty.ts';
@@ -17,8 +20,28 @@ import {
   slideParents,
 } from './branches.ts';
 import { tile, title } from './tile.ts';
-
 export class TreeView {
+  private moveUntil = 0;
+  controls(p: SpatialProps) {
+    const current = this.branches.style ?? (p.canvasWidth >= DOUBLE_WIDTH ? 'staggered' : 'flat');
+    return {
+      current,
+      choose: (style: TreeLayout, cx: Context) => {
+        this.branches.style = style;
+        this.pinned = null;
+        this.hovered = null;
+        const forest = this.branches.layout(p.index, p.canvasWidth);
+        const focus = pathFor(forest, p.selection, p.index).at(-1) ?? forest.roots[0];
+        if (style === 'radial' && p.selection.kind === 'none') {
+          p.camera.fit(0, 0, forest.width, forest.height);
+          p.camera.reset?.();
+        } else if (focus) frame(p, forest, focus);
+        this.moveUntil = p.reducedMotion ? 0 : Date.now() + 240;
+        cx.notify();
+      },
+    };
+  }
+
   get geography(): Pick<Branches, 'layout' | 'reveal' | 'initialFocus'> {
     return this.branches;
   }
@@ -77,18 +100,21 @@ export class TreeView {
       const moved = pathFor(layout, node.target, index).at(-1);
       // Anchor the displayed parent, including one pinned to the viewport edge.
       if (moved) {
-        camera.set(camera.x, camera.y + (node.center - moved.y) * z, z);
+        camera.set(camera.x + (node.x - moved.x) * z, camera.y + (node.center - moved.y) * z, z);
         this.pinned = { key: node.key, y: camera.y, zoom: z };
       }
       cx.notify();
     };
+    const moving = !p.reducedMotion && Date.now() < this.moveUntil;
+    if (forest.polar) spokes(canvas, p, forest, path);
     const draw = (node: Branch) => {
       const x = camera.x + node.x * z;
       const y = camera.y + (node.center - node.h / 2) * z;
-      connectors(canvas, p, node, path);
+      if (!forest.polar) connectors(canvas, p, node, path);
       if (x + node.w * z > 0 && x < width && y + node.h * z > 0 && y < height) {
         canvas.child(
           tile(p, node, node === selected, {
+            moving,
             hovered: this.hovered === node.key,
             hover: (over, cx) => {
               if (over) this.hovered = node.key;
@@ -113,7 +139,7 @@ export class TreeView {
     };
     for (const root of forest.roots) draw(root);
     if (selected) canvas.child(trail(p, forest, path, selected));
-    else jumps(canvas, p, forest);
+    else if (!forest.polar) jumps(canvas, p, forest);
     return canvas;
   }
 }
@@ -140,7 +166,7 @@ function jumps(canvas: NativeElement, p: SpatialProps, forest: Forest) {
       failed,
     });
     const text = title(next).slice(0, failed ? 9 : 14) + (warning ? ` ${warning}` : '');
-    const jump = div().absolute().right(SPACE.s8);
+    const jump = div().bg(p.t.canvasBg).absolute().right(SPACE.s8);
     if (down) jump.bottom(SPACE.s8);
     else jump.top(SPACE.s8);
     canvas.child(
@@ -164,8 +190,72 @@ function jumps(canvas: NativeElement, p: SpatialProps, forest: Forest) {
 }
 
 function frame(p: SpatialProps, forest: Forest, node: Branch, cx?: Context) {
-  const { x, y, zoom } = frameFor(forest, node, p.canvasWidth, p.canvasHeight);
+  const room = p.canvasWidth - (p.overlayWidth ?? 0);
+  const reserve = p.camera.fitInset ?? 0;
+  const { x, y, zoom } = frameFor(forest, node, Math.max(1, room - reserve), p.canvasHeight);
   p.camera.set(x, y, zoom, p.reducedMotion ? undefined : cx);
+}
+
+function spokes(canvas: NativeElement, p: SpatialProps, forest: Forest, path: Branch[]) {
+  const { camera } = p;
+  const cards = forest.roots.flatMap((r) => [r, ...r.children.flatMap((s) => [s, ...s.children])]);
+  for (const active of [false, true]) {
+    const lines = PathBuilder.stroke(active ? 1.6 : 1);
+    let count = 0;
+    const x = (n: Branch) => camera.x + (n.x + n.w / 2) * camera.zoom;
+    const y = (n: Branch) => camera.y + n.y * camera.zoom;
+    for (const root of forest.roots)
+      for (const parent of [root, ...root.children])
+        for (const child of parent.children) {
+          if (path.includes(child) !== active) continue;
+          const ax = x(parent),
+            ay = y(parent),
+            dx = x(child) - ax,
+            dy = y(child) - ay;
+          // Remove every portion behind a translucent card, including
+          // intermediate rings that lie between a system and a leaf.
+          const cuts: { start: number; end: number }[] = [];
+          for (const n of cards) {
+            const w = (n.w * camera.zoom) / 2 + 1,
+              h = (n.h * camera.zoom) / 2 + 1;
+            const cx = x(n) - ax,
+              cy = y(n) - ay;
+            if (
+              Math.abs(cx - dx / 2) > w + Math.abs(dx / 2) ||
+              Math.abs(cy - dy / 2) > h + Math.abs(dy / 2)
+            )
+              continue;
+            const start = Math.max(
+              0,
+              dx ? cx / dx - w / Math.abs(dx) : 0,
+              dy ? cy / dy - h / Math.abs(dy) : 0,
+            );
+            const end = Math.min(
+              1,
+              dx ? cx / dx + w / Math.abs(dx) : 1,
+              dy ? cy / dy + h / Math.abs(dy) : 1,
+            );
+            if (start < end) cuts.push({ start, end });
+          }
+          let at = 0;
+          for (const cut of cuts.sort((a, b) => a.start - b.start)) {
+            if (cut.start > at) {
+              lines
+                .move_to(ax + at * dx, ay + at * dy)
+                .line_to(ax + cut.start * dx, ay + cut.start * dy);
+              count++;
+            }
+            at = Math.max(at, cut.end);
+          }
+        }
+    if (count)
+      canvas.child(
+        globalThis.window
+          .paint_path(lines.build(), active ? p.t.cyan : p.t.borderStrong)
+          .absolute()
+          .inset_0(),
+      );
+  }
 }
 
 /** One vertical rail per family. Clip both axes before creating host elements. */
@@ -197,11 +287,17 @@ function connectors(canvas: NativeElement, p: SpatialProps, node: Branch, path: 
   const origin = screenY(node);
   line(rail, screenY(first), rail, screenY(last), false);
   line(start, origin, rail, origin, path.includes(node));
+  let previous: Branch | undefined;
   for (const child of node.children) {
     const active = path.includes(child);
     const y = screenY(child);
     if (active) line(rail, origin, rail, y, true);
-    line(rail, y, Math.round(camera.x + camera.zoom * child.x), y, active);
+    const from =
+      previous?.center === child.center
+        ? Math.round(camera.x + camera.zoom * (previous.x + previous.w))
+        : rail;
+    line(from, y, Math.round(camera.x + camera.zoom * child.x), y, active);
+    previous = child;
   }
 }
 
@@ -243,7 +339,8 @@ function trail(p: SpatialProps, forest: Forest, path: Branch[], selected: Branch
     .child(
       button(t, {
         id: 'tree-in-universe',
-        label: p.canvasWidth > 520 ? 'Show in Universe' : 'Universe',
+        label: 'Universe',
+        tooltip: 'Show in Universe',
         icon: ICONS.universe,
         size: 'sm',
         tone: 'ghost',

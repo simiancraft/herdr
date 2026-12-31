@@ -216,6 +216,8 @@ export class Explorer {
       props.overlayWidth,
     );
     camera.reduced = props.reducedMotion;
+    if (mode === 'tree')
+      camera.fitInset = available >= 160 ? miniSize(available, mode).width + 16 : 0;
     this.requested = props.snapshot;
     const change = (next: Projection, cx: Context, target?: SelectionTarget) => {
       if (next === mode) return;
@@ -292,7 +294,14 @@ export class Explorer {
           : this.atlas.render(p);
     if (mode !== 'atlas' || this.prepared === props.snapshot) this.reveal = null;
     if (!frozenVisible) this.frozen = null;
-    const stage = spatialStage(p, camera, mode, change, scene);
+    const stage = spatialStage(
+      p,
+      camera,
+      mode,
+      change,
+      scene,
+      mode === 'tree' ? this.tree.controls(p) : undefined,
+    );
     const mini = this.minimap.render(
       p,
       mode,
