@@ -81,6 +81,29 @@ function makeTrackingHandlers() {
   return { calls, handlers };
 }
 
+test('questions and failed helpers share the header but keep distinct counts', () => {
+  const snap = buildDemoSnapshot(NOW);
+  const source = snap.bodies.find((b) => b.role === 'moon');
+  if (!source) throw new Error('missing moon');
+  const agent = { ...source, id: 'another-helper', address: 'another' };
+  snap.bodies.push(agent);
+
+  agent.status = 'error';
+  const summary = indexSnapshot(snap).attention;
+  expect(summary.failed).toEqual([agent]);
+  expect(summary.byMachine.get(agent.placedMachineId)).toBe(1);
+  expect(summary.bySystem.get(agent.systemId)).toBe(1);
+  const label = (narrowWindow = false) =>
+    collectText(renderTopBar(makeProps(snap, { narrowWindow }))).join(' ');
+  expect(label()).toContain(`Needs you ${summary.questions} · 1 failed`);
+  expect(label(true)).toContain(`${summary.questions} ×1`);
+  snap.attentionQueue = [];
+  expect(label()).toContain('1 failed');
+  expect(label()).not.toContain('Needs you 0');
+  agent.status = 'working';
+  expect(label()).not.toContain('1 failed');
+});
+
 function makeProps(
   snap: SimianSpaceSnapshot,
   overrides: Record<string, unknown> = {},

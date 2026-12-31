@@ -10908,6 +10908,20 @@ var TOGGLE_TONE_TABLE = {
       applyHover: (st, t) => st.bg(t.blockedFill)
     }
   },
+  error: {
+    idle: {
+      bg: (t) => t.panelBg,
+      border: (t) => t.hairline,
+      text: (t) => t.textMuted,
+      applyHover: (st, t) => st.bg(t.hoverBg).border_color(t.error)
+    },
+    pressed: {
+      bg: (t) => t.errorFill,
+      border: (t) => t.error,
+      text: (t) => t.error,
+      applyHover: (st, t) => st.bg(t.hoverBg).border_color(t.error)
+    }
+  },
   warning: {
     idle: {
       bg: (t) => t.panelBg,
@@ -11141,6 +11155,7 @@ function indexSnapshot(snapshot) {
     return b.atMs - a.atMs || a.id.localeCompare(b.id);
   });
   return {
+    attention: attentionSummary(snapshot),
     usage: snapshot.usage ?? "on",
     machineById,
     systemById,
@@ -11273,6 +11288,18 @@ function indexFactory(factory) {
     cardSearchText,
     ambiguousNumbers
   };
+}
+function attentionSummary(snapshot) {
+  const questions = snapshot.attentionQueue.length;
+  const failed = snapshot.bodies.filter((body) => body.status === "error");
+  const bySystem = /* @__PURE__ */ new Map();
+  const byMachine = /* @__PURE__ */ new Map();
+  for (const b of failed) {
+    bySystem.set(b.systemId, 1 + (bySystem.get(b.systemId) ?? 0));
+    byMachine.set(b.placedMachineId, 1 + (byMachine.get(b.placedMachineId) ?? 0));
+  }
+  const hint = `${questions} ${questions === 1 ? "question" : "questions"}, ${failed.length} failed`;
+  return { questions, failed, bySystem, byMachine, hint };
 }
 
 // src/mods/simian-space/ui/virtual-list.ts
@@ -12437,13 +12464,15 @@ function renderAgentsRosterList(props2) {
 function renderAgentsColumnHeader(t, showContextCol, flow = false) {
   return h_flex11().w_full().px(SPACE.s14).py(SPACE.s8).gap(SPACE.s12).text_size(TEXT_SIZE.caption).font_semibold().text_color(t.textDim).child(div11().w(AGENT_COL_WIDTH.portrait).child("ORBIT")).child(div11().w(AGENT_COL_WIDTH.name).child("AGENT / TYPE")).child(div11().w(AGENT_COL_WIDTH.provider).child("PROVIDER / MODEL")).when(!flow, (el) => el.child(div11().w(AGENT_COL_WIDTH.location).child("LOCATION"))).child(div11().w(AGENT_COL_WIDTH.status).child("STATUS")).when(showContextCol, (hdr) => hdr.child(div11().w(AGENT_COL_WIDTH.context).child("CONTEXT"))).when(flow, (el) => el.child(div11().w(186).child("FLOW"))).child(div11().flex_1().child("NOW"));
 }
-function renderAgentsSummary(t, sorted, showContextCol, compact) {
+function renderAgentsSummary(t, sorted, showContextCol, compact, failures = 0) {
   const summaryParts = formatAgentsSummary({
     ...countAgentsSummary(sorted),
     showContextCol,
     compact
   });
-  return h_flex11().id("agents-summary").items_center().gap(SPACE.s4).text_size(TEXT_SIZE.caption).text_color(t.textDim).child(div11().child(summaryParts.leading)).child(div11().child("·")).child(
+  return h_flex11().id("agents-summary").items_center().gap(SPACE.s4).text_size(TEXT_SIZE.caption).text_color(t.textDim).child(
+    div11().child(failures ? `${summaryParts.leading} · ${failures} failed` : summaryParts.leading)
+  ).child(div11().child("·")).child(
     div11().id("agents-summary-unseen").tooltip(AGENTS_UNSEEN_TOOLTIP).child(summaryParts.unseen)
   ).child(div11().child("·")).child(div11().child(summaryParts.trailing));
 }
@@ -12646,10 +12675,11 @@ function renderAgentsTab(props2) {
   const compact = layout === "card";
   const sorted = index.orderedBodies;
   const showContextCol = hasReportedContext(sorted);
+  const failures = index.attention.failed.length;
   const headerZone = sectionEyebrow(
     t,
     "Agents",
-    canvasWidth < 400 ? `${sorted.length} total` : renderAgentsSummary(t, sorted, showContextCol, compact)
+    canvasWidth < 400 ? failures ? `! ${index.attention.questions} · × ${failures}` : `${sorted.length} total` : renderAgentsSummary(t, sorted, showContextCol, compact, failures)
   );
   const usageOffBanner = index.usage === "off" ? renderAgentsUsageOffBanner(t, handlers.onOpenUsageSettings) : null;
   if (sorted.length === 0) {
@@ -45019,14 +45049,15 @@ function tailLine(t, text2, options) {
 // src/mods/simian-space/views/inspector/subjects/attention.ts
 function renderAttentionInspector(props2, items) {
   const { t, expandedLists } = props2;
+  const { failed, hint } = props2.index.attention;
   const showAllAttention = expandedLists.has("attention");
   const visibleItems = showAllAttention ? items : items.slice(0, MAX_ATTENTION_ITEMS);
   const hiddenCount = items.length - visibleItems.length;
   const body = [
     div46().text_size(TEXT_SIZE.bodyLg).text_color(t.textMuted).child(
-      "Distinct agents explicitly requesting input, ordered oldest first. Factory decisions are tracked separately."
+      !items.length && failed.length ? "No questions waiting. Inspect a failed agent to see its last report." : "Distinct agents explicitly requesting input, ordered oldest first. Factory decisions are tracked separately."
     ),
-    ...visibleItems.length > 0 ? visibleItems.map((item) => renderAttentionCard(props2, item)) : [
+    ...visibleItems.length > 0 ? visibleItems.map((item) => renderAttentionCard(props2, item)) : failed.length ? [] : [
       emptyState(t, {
         variant: "inline",
         tone: "success",
@@ -45036,7 +45067,45 @@ function renderAttentionInspector(props2, items) {
     ],
     ...renderAttentionPagination(props2, items.length, hiddenCount, showAllAttention)
   ];
-  return inspectorFrame(props2, `Needs you (${items.length})`, "Oldest agent requests first", body);
+  if (failed.length) {
+    body.push(
+      div46().text_color(t.error).text_size(TEXT_SIZE.bodyLg).child(`Failed (${failed.length})`)
+    );
+    for (const agent of failed) {
+      const age = formatAgeLabel(agent.sinceMs, props2.nowMs, agent.sinceSource);
+      const host2 = isHostUnavailable(agent, props2.index) ? `${agent.machineName} · Last known` : agent.machineName;
+      body.push(
+        card(t, {
+          id: `failed-item-${agent.id}`,
+          surface: "card",
+          padding: "inset",
+          gap: "snug",
+          fullWidth: false,
+          itemZones: [
+            div46().text_color(t.text).child(bodyLabel(agent)),
+            div46().text_color(t.textMuted).text_size(TEXT_SIZE.compact).child(
+              `${host2} · ${agent.address} · ${agent.sinceMs === null ? "Time unknown" : age}`
+            ),
+            ...agent.currentTask ? [
+              div46().text_color(t.textMuted).text_size(TEXT_SIZE.compact).truncate().child(agent.currentTask)
+            ] : [],
+            button(t, {
+              variant: "action",
+              id: `failed-inspect-${agent.id}`,
+              label: "Inspect",
+              onClick: (cx) => props2.handlers.onZoomPlanet(agent.id, cx)
+            })
+          ]
+        })
+      );
+    }
+  }
+  return inspectorFrame(
+    props2,
+    !items.length && failed.length ? "Failed agents" : `Needs you (${items.length})`,
+    failed.length ? hint : "Oldest agent requests first",
+    body
+  );
 }
 function renderAttentionCard(props2, item) {
   const { t, index } = props2;
@@ -46825,12 +46894,12 @@ function renderMachineMetadataSection(props2, machine) {
   const connLabel = formatConnection(machine.connection, machine.lastSeenMs, nowMs);
   const connMuted = machine.connection !== "connected";
   const workingValue = formatMachineWorkingValue(machine);
-  const attentionSummary = summarizeMachineAttentionUnavailable(
+  const attentionSummary2 = summarizeMachineAttentionUnavailable(
     machine,
     snapshot.attentionQueue,
     index
   );
-  const needsYouRow = formatMachineNeedsYouRow(machine.attentionCount, attentionSummary);
+  const needsYouRow = formatMachineNeedsYouRow(machine.attentionCount, attentionSummary2);
   const gpuAbsentLine = machine.gpuUtilization === null ? formatUnavailableLine(["GPU"]) : null;
   return v_flex42().gap(SPACE.s6).child(labelValue2(t, { label: "Connection", value: connLabel, muted: connMuted })).child(labelValue2(t, { label: "Working agents", value: workingValue })).child(
     labelValue2(t, {
@@ -47401,8 +47470,8 @@ function renderSystemMetadataSection(props2, sys) {
   if (sys.folder === null) absentMeta.push("folder");
   if (sys.branch === null) absentMeta.push("branch");
   const unavailableLine = formatUnavailableLine(absentMeta);
-  const attentionSummary = summarizeSystemAttentionUnavailable(sys);
-  const needsYouRow = formatMachineNeedsYouRow(sys.attentionCount, attentionSummary);
+  const attentionSummary2 = summarizeSystemAttentionUnavailable(sys);
+  const needsYouRow = formatMachineNeedsYouRow(sys.attentionCount, attentionSummary2);
   return v_flex47().gap(SPACE.s6).child(labelValue2(t, { label: "Machine", value: sys.machineName })).when(sys.folder !== null, (el) => {
     const trimmedFolder = sys.folder?.trim() ?? "";
     return trimmedFolder.length > 0 ? el.child(
@@ -48614,14 +48683,14 @@ function renderMachineCard(props2, machine, systems, index) {
   const remoteHelpers = props2.index.remoteHelpersByMachine.get(machine.id) ?? [];
   const active = selection.kind === "machine" && selection.machineId === machine.id;
   const unavailable = machine.connection === "unavailable";
-  const attentionSummary = summarizeMachineAttentionUnavailable(
+  const attentionSummary2 = summarizeMachineAttentionUnavailable(
     machine,
     props2.snapshot.attentionQueue,
     props2.index
   );
   const attentionTooltip = formatMachineNeedsYouRow(
     machine.attentionCount,
-    attentionSummary
+    attentionSummary2
   ).tooltip;
   const zoom = (cx) => handlers.onZoomMachine(machine.id, cx);
   const caption = formatConnection(machine.connection, machine.lastSeenMs, nowMs);
@@ -48655,7 +48724,7 @@ function renderMachineCard(props2, machine, systems, index) {
         t,
         machine,
         caption,
-        attentionSummary.allUnavailable,
+        attentionSummary2.allUnavailable,
         attentionTooltip
       ),
       galaxyBody(t, {
@@ -48734,9 +48803,9 @@ function renderRemotePreviewRow(t, machineId, count, zoom) {
   });
 }
 function renderSystemPreviewRow(t, sys, handlers) {
-  const attentionSummary = summarizeSystemAttentionUnavailable(sys);
-  const attentionTooltip = formatMachineNeedsYouRow(sys.attentionCount, attentionSummary).tooltip;
-  const attentionText = formatAttentionBadge(sys.attentionCount, attentionSummary.allUnavailable, {
+  const attentionSummary2 = summarizeSystemAttentionUnavailable(sys);
+  const attentionTooltip = formatMachineNeedsYouRow(sys.attentionCount, attentionSummary2).tooltip;
+  const attentionText = formatAttentionBadge(sys.attentionCount, attentionSummary2.allUnavailable, {
     compact: true
   });
   let attentionBadge = null;
@@ -106338,10 +106407,11 @@ function label2(p, mark, selected, w, top, left, urgent, failed) {
     div212().truncate().text_size(isMachine ? TEXT_SIZE.subhead : TEXT_SIZE.body).text_color(urgent ? t.attentionBeacon : selected ? t.cyan : failed ? t.cardFlag : t.text).child(urgent ? `! ${site.name}` : failed ? `× ${site.name}` : site.name)
   );
   const m = site.source;
+  const failedHere = p.index.attention.byMachine.get(m.id) ?? 0;
   if ("displayName" in m)
     target.child(
       div212().truncate().text_size(TEXT_SIZE.caption).text_color(m.attentionCount ? t.text : t.textMuted).child(
-        m.connection === "connected" ? `${formatCountNoun(m.systemIds.length, "system", "systems")} · ${m.attentionCount ? `${m.attentionCount} waiting` : formatCountNoun(m.totalAgents, "agent", "agents")}` : m.connection
+        m.connection === "connected" ? failedHere ? `! ${m.attentionCount} · ${failedHere} failed` : `${formatCountNoun(m.systemIds.length, "system", "systems")} · ${m.attentionCount ? `${m.attentionCount} waiting` : formatCountNoun(m.totalAgents, "agent", "agents")}` : m.connection
       )
     );
   return target;
@@ -106665,6 +106735,7 @@ function tile2(p, node, selected, activate) {
       (el) => el.child(div214().text_color(t.attentionBeacon).text_size(TEXT_SIZE.subhead).child("!"))
     );
   const count = node.value.attentionCount;
+  const failed = (machine ? p.index.attention.byMachine : p.index.attention.bySystem).get(node.value.id) ?? 0;
   const activity = machine ? count > 0 && node.value.connection === "connected" ? `! ${formatCountNoun(count, "request", "requests")}` : detail2 : formatSystemActivityLine({
     attentionCount: count,
     attentionLastKnown: count > 0 && node.value.unavailableAttentionCount === count,
@@ -106679,9 +106750,9 @@ function tile2(p, node, selected, activate) {
     info.child(
       div214().truncate().text_size(TEXT_SIZE.caption * Math.min(1.25, Math.max(zoom, 0.9))).text_color(t.textMuted).child(machine ? counts : `${counts} · ${detail2}`)
     );
-  if (zoom >= 0.44 || count > 0)
+  if (zoom >= 0.44 || count > 0 || failed)
     info.child(
-      div214().truncate().text_size(Math.max(TEXT_SIZE.body, TEXT_SIZE.caption * zoom)).text_color(count > 0 ? t.blocked : t.textMuted).child(activity)
+      div214().truncate().text_size(Math.max(TEXT_SIZE.body, TEXT_SIZE.caption * zoom)).text_color(count > 0 ? t.blocked : failed ? t.error : t.textMuted).child(failed ? `${count ? `! ${count} · ` : ""}${failed} failed` : activity)
     );
   label3.child(info);
   if (node.count)
@@ -107427,7 +107498,7 @@ function appendTopBarStops(stops, input) {
       {
         id: "top-needs-you",
         target: { kind: "needs-you" },
-        hint: "Distinct agents waiting on your input (oldest first)"
+        hint: input.index.attention.failed.length ? input.index.attention.hint : "Distinct agents waiting on your input (oldest first)"
       }
     ]
   });
@@ -111778,7 +111849,7 @@ function renderFleetSummaryCard(props2, navItems, railWidth, focusedId) {
   const unknownMachines = snapshot.machines.filter((m) => m.connection === "unknown");
   const loadingMachines = snapshot.machines.filter((m) => m.connection === "loading");
   const workingTotal = snapshot.machines.reduce((sum, m) => sum + m.liveWorkingCount, 0);
-  const attentionTotal = snapshot.attentionQueue.length;
+  const { questions: attentionTotal, failed, hint } = props2.index.attention;
   const machineCountLabel = unknownMachines.length > 0 ? `online · ${unknownMachines.length} unknown` : loadingMachines.length > 0 ? `online · ${loadingMachines.length} loading` : connectedMachines.length === 1 ? "online machine" : "online machines";
   const navGrid = railNavLayout(railWidth);
   const tabItems = navItems.map((item) => toNavTabItem(props2, item, focusedId));
@@ -111808,7 +111879,8 @@ function renderFleetSummaryCard(props2, navItems, railWidth, focusedId) {
       alignMetric: true,
       glyph: "!",
       value: String(attentionTotal),
-      label: attentionTotal === 1 ? "needs you" : "need you",
+      label: failed.length ? `waiting · ${failed.length} failed` : attentionTotal === 1 ? "needs you" : "need you",
+      ...failed.length ? { id: "rail-attention", tooltip: hint } : {},
       accent: attentionTotal > 0 ? t.blocked : t.textDim
     })
   );
@@ -112094,18 +112166,24 @@ function renderUtilityCluster(props2, focusedId) {
   return cluster.child(renderModeToggle(props2, focusedId)).when(props2.isOverlay, (el) => el.child(renderCloseOverlayButton(props2, focusedId)));
 }
 function renderNeedsYouButton(props2, focusedId) {
-  const { t, snapshot, narrowWindow, handlers } = props2;
-  const needsCount = snapshot.attentionQueue.length;
+  const { t, index, narrowWindow, handlers } = props2;
+  const { questions: needsCount, failed, hint } = index.attention;
+  const n = failed.length;
+  const failureOnly = n > 0 && !needsCount;
+  const plain = narrowWindow ? String(needsCount) : `Needs you ${needsCount}`;
+  const failures = narrowWindow ? `×${n}` : `${n} failed`;
+  const label3 = !n ? plain : failureOnly ? failures : `${plain}${narrowWindow ? " " : " · "}${failures}`;
+  const width = narrowWindow ? NEEDS_YOU_NARROW_W : NEEDS_YOU_WIDE_W;
   return toggleChip(t, {
     id: "top-needs-you",
-    label: narrowWindow ? String(needsCount) : `Needs you ${needsCount}`,
-    active: needsCount > 0,
+    label: label3,
+    active: needsCount + n > 0,
     size: "toolbar-wide",
-    tone: "warning",
-    width: narrowWindow ? NEEDS_YOU_NARROW_W : NEEDS_YOU_WIDE_W,
+    tone: failureOnly ? "error" : "warning",
+    width: n && needsCount ? Math.max(width, (narrowWindow ? 40 : 46) + label3.length * 8) : width,
     icon: ICONS.attention,
     focused: focusedId === "top-needs-you",
-    tooltip: "Distinct agents waiting on your input (oldest first)",
+    tooltip: n ? hint : "Distinct agents waiting on your input (oldest first)",
     onClick: (cx) => handlers.onOpenNeedsYou(cx)
   });
 }

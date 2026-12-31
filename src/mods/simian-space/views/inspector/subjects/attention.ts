@@ -27,6 +27,7 @@ export function renderAttentionInspector(
   items: readonly AttentionItem[],
 ): NativeElement {
   const { t, expandedLists } = props;
+  const { failed, hint } = props.index.attention;
   const showAllAttention = expandedLists.has('attention');
   const visibleItems = showAllAttention ? items : items.slice(0, MAX_ATTENTION_ITEMS);
   const hiddenCount = items.length - visibleItems.length;
@@ -36,22 +37,75 @@ export function renderAttentionInspector(
       .text_size(TEXT_SIZE.bodyLg)
       .text_color(t.textMuted)
       .child(
-        'Distinct agents explicitly requesting input, ordered oldest first. Factory decisions are tracked separately.',
+        !items.length && failed.length
+          ? 'No questions waiting. Inspect a failed agent to see its last report.'
+          : 'Distinct agents explicitly requesting input, ordered oldest first. Factory decisions are tracked separately.',
       ),
     ...(visibleItems.length > 0
       ? visibleItems.map((item) => renderAttentionCard(props, item))
-      : [
-          emptyState(t, {
-            variant: 'inline',
-            tone: 'success',
-            size: 'md',
-            description: 'All quiet. No agents are waiting on you right now.',
-          }).py(SPACE.s14),
-        ]),
+      : failed.length
+        ? []
+        : [
+            emptyState(t, {
+              variant: 'inline',
+              tone: 'success',
+              size: 'md',
+              description: 'All quiet. No agents are waiting on you right now.',
+            }).py(SPACE.s14),
+          ]),
     ...renderAttentionPagination(props, items.length, hiddenCount, showAllAttention),
   ];
 
-  return inspectorFrame(props, `Needs you (${items.length})`, 'Oldest agent requests first', body);
+  if (failed.length) {
+    body.push(
+      div().text_color(t.error).text_size(TEXT_SIZE.bodyLg).child(`Failed (${failed.length})`),
+    );
+    for (const agent of failed) {
+      const age = formatAgeLabel(agent.sinceMs, props.nowMs, agent.sinceSource);
+      const host = isHostUnavailable(agent, props.index)
+        ? `${agent.machineName} · Last known`
+        : agent.machineName;
+      body.push(
+        card(t, {
+          id: `failed-item-${agent.id}`,
+          surface: 'card',
+          padding: 'inset',
+          gap: 'snug',
+          fullWidth: false,
+          itemZones: [
+            div().text_color(t.text).child(bodyLabel(agent)),
+            div()
+              .text_color(t.textMuted)
+              .text_size(TEXT_SIZE.compact)
+              .child(
+                `${host} · ${agent.address} · ${agent.sinceMs === null ? 'Time unknown' : age}`,
+              ),
+            ...(agent.currentTask
+              ? [
+                  div()
+                    .text_color(t.textMuted)
+                    .text_size(TEXT_SIZE.compact)
+                    .truncate()
+                    .child(agent.currentTask),
+                ]
+              : []),
+            button(t, {
+              variant: 'action',
+              id: `failed-inspect-${agent.id}`,
+              label: 'Inspect',
+              onClick: (cx) => props.handlers.onZoomPlanet(agent.id, cx),
+            }),
+          ],
+        }),
+      );
+    }
+  }
+  return inspectorFrame(
+    props,
+    !items.length && failed.length ? 'Failed agents' : `Needs you (${items.length})`,
+    failed.length ? hint : 'Oldest agent requests first',
+    body,
+  );
 }
 
 function renderAttentionCard(props: InspectorProps, item: AttentionItem): NativeElement {

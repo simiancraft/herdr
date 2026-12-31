@@ -61,12 +61,15 @@ export function renderAgentsTab(props: AgentsTabProps): NativeElement {
   const compact = layout === 'card';
   const sorted = index.orderedBodies;
   const showContextCol = hasReportedContext(sorted);
+  const failures = index.attention.failed.length;
   const headerZone = sectionEyebrow(
     t,
     'Agents',
     canvasWidth < 400
-      ? `${sorted.length} total`
-      : renderAgentsSummary(t, sorted, showContextCol, compact),
+      ? failures
+        ? `! ${index.attention.questions} · × ${failures}`
+        : `${sorted.length} total`
+      : renderAgentsSummary(t, sorted, showContextCol, compact, failures),
   );
   const usageOffBanner =
     index.usage === 'off' ? renderAgentsUsageOffBanner(t, handlers.onOpenUsageSettings) : null;
