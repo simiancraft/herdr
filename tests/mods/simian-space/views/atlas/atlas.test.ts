@@ -108,6 +108,17 @@ describe('Universe atlas', () => {
     h.click('atlas-close');
     expect(h.props.selection).toEqual({ kind: 'none' });
   });
+  test('waiting helpers take label priority over quiet bodies even at overview scale', () => {
+    const h = harness();
+    h.props.camera.zoom = 0.1;
+    for (const id of ['world/moon-schema', 'star/sys-nav', 'galaxy/mach-orbital']) {
+      const label = findById(h.draw(), `atlas-label-${id}`);
+      if (!label) throw new Error(`Missing alert on ${id}`);
+      expect(collectText(label).join(' ')).toContain('!');
+    }
+    h.click('atlas-label-world/moon-schema');
+    expect(h.props.selection).toEqual({ kind: 'body', bodyId: 'moon-schema' });
+  });
   test('machine labels near the left edge remain on screen and clear of the inspector', () => {
     const h = harness();
     h.props.canvasWidth = 580;

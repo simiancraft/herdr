@@ -2,8 +2,10 @@ import { type Color, type Context, div, type NativeElement, PathBuilder } from '
 import type { SpatialProps } from '../../bodies/spatial.ts';
 import { reportedTokenRate } from '../../model/body/orbit-rate.ts';
 import { formatCountNoun } from '../../model/format/grammar.ts';
+import { STATUS_PRESENTATION } from '../../model/presentation.ts';
+import { isHostUnavailable } from '../../model/select/availability.ts';
 import type { SimianSpaceSnapshot } from '../../model/types.ts';
-import { HEADING_FONT, RULE, SPACE, TEXT_SIZE } from '../../ui/tokens.ts';
+import { HEADING_FONT, RULE, SPACE, TEXT_SIZE, toneColor } from '../../ui/tokens.ts';
 import { detail, inspect } from './inspection.ts';
 import { AtlasPositions, keyFor, type Point, type Site } from './positions.ts';
 import { alpha, Galaxies, machineColor } from './spiral.ts';
@@ -85,13 +87,21 @@ export class AtlasView {
     );
     if (marks.has(selectedKey))
       occupied.push({ x: 150, y: upperLeft ? 0 : p.canvasHeight - 300, w: 290, h: 300 });
+    const attention = new Set<string>();
+    const candidates: Mark[] = [];
     for (const m of marks.values()) {
-      if (m.site.target.kind === 'body') continue;
-      const r = m.radius * 0.8;
+      const source = m.site.source;
+      if ('role' in source && source.status === 'blocked' && !isHostUnavailable(source, p.index)) {
+        for (let node: Site | null = m.site; node; node = node.parent) {
+          if (node === m.site || node.target.kind !== 'body') attention.add(node.key);
+        }
+      }
+      if (!visible(p, m, m.radius)) continue;
+      const r = Math.max(8, m.radius);
       occupied.push({ x: m.x, y: m.y - r, w: r * 2, h: 2 * r });
     }
     for (const mark of marks.values()) {
-      const { site, radius, x, y, color } = mark;
+      const { site, radius, color } = mark;
       if (!visible(p, mark, radius)) continue;
       const { source } = site;
       const selected = site.key === selectedKey;
@@ -118,35 +128,93 @@ export class AtlasView {
         box.child(
           div().absolute().inset_0().rounded_full().border(RULE.medium).border_color(t.cyan),
         );
+      const urgent = attention.has(site.key);
+      if (urgent || ('role' in source && size >= 14)) {
+        const status =
+          'role' in source
+            ? STATUS_PRESENTATION[isHostUnavailable(source, p.index) ? 'unknown' : source.status]
+            : STATUS_PRESENTATION.blocked;
+        const side = urgent ? 19 : 15;
+        const offset = Math.round(hit * 0.15 - side / 2);
+        box.child(
+          div()
+            .absolute()
+            .right(offset)
+            .top(offset)
+            .size(side)
+            .rounded_full()
+            .flex()
+            .items_center()
+            .justify_center()
+            .bg(urgent ? t.attentionBeacon : t.scrimPlate)
+            .text_color(urgent ? t.onAccent : toneColor(t, status.tone))
+            .text_size(urgent ? TEXT_SIZE.subhead : TEXT_SIZE.body)
+            .font_semibold()
+            .accessibility_label(status.label)
+            .child(status.glyph),
+        );
+      }
       canvas.child(box);
+      candidates.push(mark);
+    }
+    const priority = (m: Mark) =>
+      attention.has(m.site.key)
+        ? m.site.target.kind === 'body'
+          ? 0
+          : 1
+        : m.site.key === selectedKey
+          ? 2
+          : m.site.target.kind === 'machine'
+            ? 3
+            : m.site.target.kind === 'system'
+              ? 4
+              : 5;
+    candidates.sort((a, b) => priority(a) - priority(b));
+    for (const mark of candidates) {
+      const { site, radius, x, y } = mark;
+      const urgent = attention.has(site.key);
       const machine = site.target.kind === 'machine';
-      const eligible =
-        machine ||
-        selected ||
-        camera.zoom >=
-          ('planetIds' in source ? 0.58 : 'role' in source && source.role === 'moon' ? 3 : 1.55);
-      if (!eligible) continue;
+      const selected = site.key === selectedKey;
+      if (
+        !(urgent || selected) &&
+        site.target.kind === 'body' &&
+        radius < 5 &&
+        candidates.length > 40
+      )
+        continue;
       const w = Math.min(
         p.canvasWidth - 8,
-        machine ? 164 : Math.min(180, Math.max(64, site.name.length * 8 + 18)),
+        machine ? 164 : Math.min(210, Math.max(64, site.name.length * 8 + (urgent ? 34 : 18))),
       );
       const h = machine ? 43 : 22;
       if (w < 40 || x < 0 || x > p.canvasWidth || y < 0 || y > p.canvasHeight) continue;
-      const center = Math.min(p.canvasWidth - 4 - w / 2, Math.max(w / 2 + 4, x));
-      const top = [y + radius + 5, y - radius - h - 5].find(
-        (candidate) =>
-          candidate >= 4 &&
-          candidate + h <= p.canvasHeight - 4 &&
-          !occupied.some(
+      const gap = Math.max(radius, 8) + (urgent ? 11 : 6);
+      const slots = [
+        [x, y + gap],
+        [x, y - gap - h],
+        [x + gap + w / 2, y - h / 2],
+        [x - gap - w / 2, y - h / 2],
+      ];
+      if (urgent)
+        for (let i = 1; i <= 5; i++)
+          slots.push([x, y + gap + i * (h + 4)], [x, y - gap - h - i * (h + 4)]);
+      for (const [cx = 0, top = 0] of slots) {
+        const center = Math.min(p.canvasWidth - 4 - w / 2, Math.max(w / 2 + 4, cx));
+        if (
+          top < 4 ||
+          top + h > p.canvasHeight - 4 ||
+          occupied.some(
             (r) =>
-              Math.abs(r.x - center) < (w + r.w) / 2 + 4 &&
-              candidate + h > r.y - 2 &&
-              candidate < r.y + r.h + 2,
-          ),
-      );
-      if (top === undefined) continue;
-      occupied.push({ x: center, y: top, w, h });
-      labels.push(label(p, mark, selected, w, top, center - w / 2));
+              Math.abs(r.x - center) < (w + r.w) / 2 + 3 &&
+              top + h > r.y - 2 &&
+              top < r.y + r.h + 2,
+          )
+        )
+          continue;
+        occupied.push({ x: center, y: top, w, h });
+        labels.push(label(p, mark, selected, w, top, center - w / 2, urgent));
+        break;
+      }
     }
     canvas.children(labels);
     const active = marks.get(selectedKey);
@@ -271,6 +339,7 @@ function label(
   w: number,
   top: number,
   left: number,
+  urgent: boolean,
 ) {
   const { site, color } = mark;
   const isMachine = site.target.kind === 'machine';
@@ -282,18 +351,18 @@ function label(
     .justify_center()
     .top(top)
     .h(isMachine ? 43 : 22)
-    .bg(selected ? t.scrimSelected : t.scrimPlate)
+    .bg(urgent ? t.dialogPlate : selected ? t.scrimSelected : t.scrimPlate)
     .hover((s) => s.bg(t.hoverBg))
-    .border_t(RULE.hairline)
-    .border_color(selected ? t.cyan : alpha(color, '88'))
+    .border_t(urgent ? RULE.medium : RULE.hairline)
+    .border_color(urgent ? t.attentionBeacon : selected ? t.cyan : alpha(color, '88'))
     .px(SPACE.s6)
     .text_center()
     .child(
       div()
         .truncate()
         .text_size(isMachine ? TEXT_SIZE.subhead : TEXT_SIZE.body)
-        .text_color(selected ? t.cyan : t.text)
-        .child(site.name),
+        .text_color(urgent ? t.attentionBeacon : selected ? t.cyan : t.text)
+        .child(urgent ? `! ${site.name}` : site.name),
     );
   const m = site.source;
   if ('displayName' in m)

@@ -64,6 +64,7 @@ export interface UiTokens {
   workingFill: Color;
   /** Attention accent: reserved ONLY for Needs you and blocked agents. */
   blocked: Color;
+  attentionBeacon: Color;
   blockedFill: Color;
   done: Color;
   doneFill: Color;
@@ -374,6 +375,7 @@ export function uiTokens(): UiTokens {
     working,
     workingFill: withAlpha(working, '24'),
     blocked,
+    attentionBeacon: '#ff9976',
     blockedFill: withAlpha(blocked, '28'),
     done,
     doneFill: withAlpha(done, '24'),
