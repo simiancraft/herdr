@@ -28,7 +28,11 @@ export function rosterControls(
       item.control === view.range || item.control === view.order || item.control === view.layout;
     const label =
       item.control === 'reverse'
-        ? indicator.trim() || '↕'
+        ? view.order === 'priority'
+          ? 'Pinned first'
+          : view.descending
+            ? 'High first ↓'
+            : 'Low first ↑'
         : item.label + (active && !interval && !item.mode ? indicator : '');
     const group = interval ? ranges : item.mode ? mode : sort;
     group.child(
