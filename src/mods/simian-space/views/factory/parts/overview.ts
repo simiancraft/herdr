@@ -1,15 +1,15 @@
 import { h_flex, v_flex } from 'gpui-base';
-import { type Color, type Context, div, image, type NativeElement } from 'gpui-kit';
+import { type Color, type Context, div, image, type NativeElement, svg } from 'gpui-kit';
 import { renderBarChart } from '../../../../../lib/simian-herdr-ui/components/bar-chart/bar-chart.ts';
 import { SIMIAN_SPACE_SKIN } from '../../../../../lib/simian-herdr-ui/skins/simian-space/skin.ts';
 import { simianSpaceTokens } from '../../../../../lib/simian-herdr-ui/skins/tokens.ts';
-import { factoryActivity, factoryLayout } from '../../../model/factory/activity.ts';
+import { factoryActivity, factoryLayout, phaseDisplay } from '../../../model/factory/activity.ts';
 import { formatAgeAgo } from '../../../model/format/time.ts';
 import type { Factory } from '../../../model/types.ts';
 import { button } from '../../../ui/button.ts';
 import { segmentedProgress } from '../../../ui/progress.ts';
 import { scrollArea } from '../../../ui/scroll-area.ts';
-import { RULE, TEXT_SIZE as SIZE, SPACE, type UiTokens } from '../../../ui/tokens.ts';
+import { ICON_SIZE, RULE, TEXT_SIZE as SIZE, SPACE, type UiTokens } from '../../../ui/tokens.ts';
 
 type Activity = ReturnType<typeof factoryActivity>;
 type Layout = ReturnType<typeof factoryLayout>;
@@ -324,24 +324,31 @@ function factoryCard(
       }),
     );
     for (const [name, n] of phases) {
-      const accent = /dead letter/i.test(name)
-        ? t.error
-        : /human/i.test(name)
-          ? t.decision
-          : t.textMuted;
+      const { label, key, icon } = phaseDisplay(name);
+      const accent =
+        n > 0 && key === 'dead-letters'
+          ? t.error
+          : n > 0 && key === 'human'
+            ? t.decision
+            : t.textMuted;
+      const mark = h_flex()
+        .w(SPACE.s20)
+        .flex_none()
+        .justify_center()
+        .child(icon ? svg(icon).size(ICON_SIZE.lg).text_color(accent) : div().size(5).bg(accent));
       body.child(
         h_flex()
           .w_full()
-          .gap(SPACE.s5)
-          .child(div().size(5).bg(accent))
-          .child(text(name, SIZE.body, accent).flex_1().min_w(SPACE.s0).truncate())
+          .gap(SPACE.s6)
+          .child(mark)
+          .child(text(label, SIZE.body, accent).flex_1().min_w(SPACE.s0).truncate().tooltip(name))
           .child(
             div()
               .h(4)
-              .w(Math.ceil((n * 30) / max))
+              .w(Math.ceil((n * (w < 230 ? 16 : 30)) / max))
               .bg(accent),
           )
-          .child(text(String(n), SIZE.body, t.text).w(26)),
+          .child(text(String(n), SIZE.body, t.text).w(23)),
       );
     }
     if (counts.unknown) body.child(text(`${counts.unknown} unknown`, SIZE.caption, t.textMuted));

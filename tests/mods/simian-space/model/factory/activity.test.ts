@@ -4,6 +4,7 @@ import { buildDemoSnapshot } from '../../../../../src/mods/simian-space/model/de
 import {
   factoryActivity,
   factoryLayout,
+  phaseDisplay,
 } from '../../../../../src/mods/simian-space/model/factory/activity.ts';
 import { boardCounts } from '../../../../../src/mods/simian-space/model/factory/snapshot.ts';
 
@@ -83,4 +84,16 @@ test('a repository can be moving while the line is quiet, without carrying yeste
   expect(activity.reason).toContain('Repository');
   expect(factoryActivity(recent, now + 86400000).history).toBeNull();
   expect(factoryActivity({ ...recent, repositoryActivity: null }, now).status).toBe('Line quiet');
+});
+
+test('only known phase names replace their leading emoji with the matching blueprint icon', () => {
+  for (const phase of BURNDOWN_BLUEPRINT.phases) {
+    expect(phaseDisplay(`${phase.emoji} ${phase.label}`)).toEqual({
+      key: phase.key,
+      label: phase.label,
+      icon: `mods/simian-space/phase-${phase.key}.svg`,
+    });
+  }
+  expect(phaseDisplay('🌱 New phase')).toEqual({ label: '🌱 New phase', key: null, icon: null });
+  expect(phaseDisplay('Pre Review').icon).toBeNull();
 });

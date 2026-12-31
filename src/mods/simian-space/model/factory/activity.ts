@@ -1,3 +1,4 @@
+import { BURNDOWN_BLUEPRINT } from '../blueprint.data.ts';
 import { formatAge } from '../format/time.ts';
 import type { Factory } from '../types.ts';
 import { overviewCounts } from './totals.ts';
@@ -17,6 +18,18 @@ const labels = new Map(
     'phase-done': 'Done',
   }),
 );
+
+export function phaseDisplay(raw: string) {
+  const label = raw
+    .replace(/^(?:\p{Extended_Pictographic}|\uFE0F|\u200D|\p{Emoji_Modifier}|\s)+/u, '')
+    .trim();
+  const known = BURNDOWN_BLUEPRINT.phases.find(
+    (p) => p.label.toLowerCase() === label.toLowerCase(),
+  );
+  return known
+    ? { label, key: known.key, icon: `mods/simian-space/phase-${known.key}.svg` }
+    : { label: raw, key: null, icon: null };
+}
 
 export function factoryActivity(factory: Factory, now: number) {
   const counts = factory.summary === undefined ? fromCards(factory) : factory.summary;
