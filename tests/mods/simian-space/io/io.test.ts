@@ -2397,3 +2397,156 @@ describe('local factory register', () => {
     }
   });
 });
+
+const { RegisteredBoards } = await import(
+  '../../../../src/mods/simian-space/io/registered-boards.ts'
+);
+describe('registered board reads', () => {
+  const entries = [1, 2, 3].map((n) => ({
+    id: `f-${n}`,
+    name: `Factory ${n}`,
+    url: `https://github.com/orgs/example-org/projects/${n}`,
+    machine: null,
+  }));
+  const result = {
+    code: 0,
+    stdout: JSON.stringify(
+      makePageResponse('org', { itemIds: ['one'], hasNextPage: false, endCursor: null }),
+    ),
+    stderr: '',
+  };
+  test('space overview starts, retain cached counts on failure, and recover without blocking another board', async () => {
+    let now = 1000000;
+    let visible = false;
+    const { deps } = makeMemoryCache();
+    const first = entries[0];
+    if (!first) throw new Error('Missing factory');
+    await saveCachedFactory(
+      { url: first.url, machine: null, factory: makeSampleFactory(), fetchedAtMs: 1 },
+      { ...deps, registrationId: first.id },
+    );
+    const reads: string[] = [];
+    const boards = new RegisteredBoards({
+      now: () => now,
+      visible: () => visible,
+      cache: deps,
+      exec: (_cmd, args = []) => {
+        reads.push(args.find((s) => s.startsWith('n=')) ?? '');
+        expect(args.join(' ')).not.toContain('blockedBy');
+        return Promise.resolve(
+          reads.length === 1 ? { code: 1, stdout: '', stderr: 'unavailable' } : result,
+        );
+      },
+    });
+    boards.update(entries);
+    expect(await boards.tick()).toBe(false);
+    visible = true;
+    for (const _ of entries) await boards.tick();
+    expect(reads).toEqual([]);
+    const prior = boards.snapshot().rows[0]?.counts;
+    expect(prior).toBeTruthy();
+    await boards.tick();
+    expect(boards.snapshot().rows[0]?.failure).toBeTruthy();
+    expect(boards.snapshot().rows[0]?.counts).toEqual(prior);
+    now += 14999;
+    expect(await boards.tick()).toBe(false);
+    now++;
+    await boards.tick();
+    expect(boards.snapshot().rows[1]?.counts).toEqual({ open: 0, review: 0, unknown: 1 });
+    now += 15000;
+    await boards.tick();
+    now += 15000;
+    expect(await boards.tick()).toBe(false);
+    now += 255000;
+    await boards.tick();
+    expect(reads).toEqual(['n=1', 'n=2', 'n=3', 'n=1']);
+    expect(boards.snapshot().rows[0]?.failure).toBeNull();
+  });
+  test('prioritize selection, never overlap, discard a deleted board in flight, and restore cached detail when unavailable', async () => {
+    const { deps } = makeMemoryCache();
+    const queries: string[] = [];
+    const boards = new RegisteredBoards({
+      visible: () => true,
+      cache: deps,
+      exec: (_cmd, args = []) => {
+        queries.push(args.join(' '));
+        return Promise.resolve(result);
+      },
+    });
+    boards.update(entries);
+    boards.select('f-2');
+    await boards.tick();
+    const pending = boards.tick();
+    expect(await boards.tick()).toBe(false);
+    boards.update(entries.filter((e) => e.id !== 'f-2'));
+    expect(await pending).toBe(false);
+    expect(boards.snapshot().detail).toBeNull();
+    boards.select('f-3');
+    await boards.tick();
+    await boards.tick();
+    expect(queries).toHaveLength(2);
+    expect(queries[1]).toContain('blockedBy');
+    expect(boards.snapshot().detail?.id).toBe('f-3');
+    const restored = new RegisteredBoards({
+      visible: () => true,
+      cache: deps,
+      exec: () => Promise.reject(new Error('unavailable')),
+    });
+    restored.update(entries);
+    restored.select('f-3');
+    await restored.tick();
+    await restored.tick();
+    expect(restored.snapshot().detail?.id).toBe('f-3');
+    expect(restored.snapshot().rows[2]?.failure).toBeTruthy();
+  });
+  test('give every board a turn before repeating the oldest one', async () => {
+    const list = Array.from({ length: 30 }, (_, i) => ({
+      id: `f-${i}`,
+      name: `Board ${i}`,
+      url: `https://github.com/orgs/example-org/projects/${i + 1}`,
+      machine: null,
+    }));
+    let now = 0;
+    const reads: string[] = [];
+    const boards = new RegisteredBoards({
+      now: () => now,
+      visible: () => true,
+      cache: makeMemoryCache().deps,
+      exec: (_cmd, args = []) => {
+        reads.push(args.find((s) => s.startsWith('n=')) ?? '');
+        return Promise.resolve(result);
+      },
+    });
+    boards.update(list);
+    for (const _ of list) await boards.tick();
+    for (const _ of list) {
+      await boards.tick();
+      now += 15000;
+    }
+    expect(reads).toEqual(list.map((_, i) => `n=${i + 1}`));
+  });
+  test('stop before the next page on cancellation or deadline', async () => {
+    const target = parseBoardUrl(entries[0]?.url ?? '');
+    if (!target) throw new Error('Missing target');
+    let calls = 0;
+    const execFn: ExecFn = () => {
+      calls++;
+      return Promise.resolve({
+        ...result,
+        stdout: JSON.stringify(
+          makePageResponse('org', {
+            itemIds: ['one'],
+            hasNextPage: true,
+            endCursor: 'next',
+            totalCount: 2,
+          }),
+        ),
+      });
+    };
+    await expect(fetchBoardPages(target, { execFn, current: () => calls === 0 })).rejects.toThrow(
+      'cancelled',
+    );
+    await expect(fetchBoardPages(target, { execFn, deadlineMs: 1 })).rejects.toThrow('timed out');
+    expect(calls).toBe(1);
+  });
+});

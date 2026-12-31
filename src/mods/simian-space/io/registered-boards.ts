@@ -1,0 +1,165 @@
+import { BURNDOWN_BLUEPRINT } from '../model/blueprint.data.ts';
+import { parseBoardUrl } from '../model/board-url.ts';
+import { boardCounts, buildFactorySnapshot } from '../model/factory/snapshot.ts';
+import { overviewCounts } from '../model/factory/totals.ts';
+import type { Factory } from '../model/types.ts';
+import { type CacheDeps, loadCachedFactory, saveCachedFactory } from './cache.ts';
+import type { Registration } from './factory-register.ts';
+import { type ExecFn, fetchBoardPages } from './github.ts';
+
+interface Board {
+  entry: Registration;
+  counts: ReturnType<typeof overviewCounts> | null;
+  readAt: number | null;
+  failure: string | null;
+  failures: number;
+  nextRead: number;
+  cached: boolean;
+}
+
+interface Options {
+  now?: () => number;
+  cache?: CacheDeps;
+  exec?: ExecFn;
+  visible: () => boolean;
+}
+
+/** Feed from the existing visible clock. No timers or network work during render. */
+export class RegisteredBoards {
+  private boards = new Map<string, Board>();
+  private selected: string | null = null;
+  private generation = 0;
+  private busy = false;
+  private nextStart = 0;
+  private urgent = false;
+  private readonly now: () => number;
+  private readonly options: Options;
+  private detail: Factory | null = null;
+
+  constructor(options: Options) {
+    this.options = options;
+    this.now = options.now ?? Date.now;
+  }
+
+  update(entries: readonly Registration[]) {
+    const next = new Map<string, Board>();
+    for (const entry of entries) {
+      const old = this.boards.get(entry.id);
+      if (old && old.entry.url === entry.url && old.entry.machine === entry.machine) {
+        old.entry = entry;
+        next.set(entry.id, old);
+      } else
+        next.set(entry.id, {
+          entry,
+          counts: null,
+          readAt: null,
+          failure: null,
+          failures: 0,
+          nextRead: 0,
+          cached: false,
+        });
+    }
+    if (this.selected !== null && next.get(this.selected) !== this.boards.get(this.selected))
+      this.select(null);
+    this.boards = next;
+  }
+
+  select(id: string | null) {
+    if (id !== null && !this.boards.has(id)) return;
+    if (this.selected === id) return;
+    this.generation++;
+    this.selected = id;
+    this.detail = null;
+    this.urgent = id !== null;
+    const row = id === null ? null : this.boards.get(id);
+    if (row) row.cached = false;
+  }
+
+  snapshot() {
+    return {
+      rows: Array.from(this.boards.values(), (b) => ({
+        entry: b.entry,
+        counts: b.counts,
+        readAt: b.readAt,
+        failure: b.failure,
+      })),
+      detail: this.detail,
+    };
+  }
+
+  /** At most one cache or network operation per call. Selection takes priority. */
+  async tick(): Promise<boolean> {
+    if (this.busy || !this.options.visible()) return false;
+    const now = this.now();
+    const selected = this.selected === null ? null : this.boards.get(this.selected);
+    const rows = selected ? [selected] : Array.from(this.boards.values());
+    const row =
+      rows.find((b) => !b.cached) ??
+      (this.urgent
+        ? selected
+        : now < this.nextStart
+          ? null
+          : rows.reduce<Board | null>(
+              (oldest, b) =>
+                b.nextRead <= now && (!oldest || b.nextRead < oldest.nextRead) ? b : oldest,
+              null,
+            ));
+    if (!row) return false;
+    const generation = this.generation;
+    const { id, url, machine } = row.entry;
+    const current = () =>
+      generation === this.generation && this.boards.get(id) === row && this.options.visible();
+    const cache = { ...this.options.cache, registrationId: id };
+    this.busy = true;
+    try {
+      if (!row.cached) {
+        const prior = await loadCachedFactory(url, machine, cache);
+        if (!current()) return false;
+        row.cached = true;
+        if (!prior) return false;
+        if (selected) this.detail = { ...prior.factory, id };
+        if (row.readAt === null || prior.fetchedAtMs >= row.readAt) {
+          row.counts = overviewCounts(prior.factory);
+          row.readAt = prior.fetchedAtMs;
+          const due = Math.min(now, prior.fetchedAtMs) + 300000;
+          row.nextRead = due <= now ? 0 : due;
+        }
+        return true;
+      }
+      const target = parseBoardUrl(url);
+      if (!target) throw new Error('Invalid board address.');
+      this.nextStart = now + 15000;
+      const pages = await fetchBoardPages(target, {
+        machine,
+        summary: !selected,
+        deadlineMs: Date.now() + 30000,
+        current,
+        ...(this.options.exec ? { execFn: this.options.exec } : {}),
+      });
+      if (!current()) return false;
+      const time = this.now();
+      if (selected) {
+        const factory = buildFactorySnapshot(pages, BURNDOWN_BLUEPRINT, time, { id });
+        await saveCachedFactory({ url, machine, fetchedAtMs: time, factory }, cache);
+        if (!current()) return false;
+        this.detail = factory;
+        row.counts = overviewCounts(factory);
+      } else row.counts = boardCounts(pages, BURNDOWN_BLUEPRINT);
+      row.readAt = time;
+      row.failure = null;
+      row.failures = 0;
+      row.nextRead = time + 300000;
+      this.urgent = false;
+      return true;
+    } catch (error) {
+      if (!current()) return false;
+      row.cached = true;
+      row.failure = error instanceof Error ? error.message : 'Board unavailable.';
+      row.nextRead = this.now() + Math.min(3600000, 300000 * 2 ** Math.min(4, row.failures++));
+      this.urgent = false;
+      return true;
+    } finally {
+      this.busy = false;
+    }
+  }
+}

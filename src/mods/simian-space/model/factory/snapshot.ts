@@ -54,6 +54,25 @@ export function formatBlueprintVersion(blueprint: Blueprint): string {
     : `burndown (${machine}/${lanes})`;
 }
 
+/** Use the same blueprint and tracker rules as the board, without building cards. */
+export function boardCounts(pages: readonly unknown[], rawBlueprint: Blueprint) {
+  const { boardStatusOptions, rawItems } = parseBoardPages(pages);
+  const { boardStationByExactStatus, stationById } = buildStationsFromBlueprint(
+    sanitizeBlueprint(rawBlueprint),
+    boardStatusOptions,
+  );
+  const counts = { open: 0, review: 0, unknown: 0 };
+  for (const [index, item] of rawItems.entries()) {
+    const { statusName, trackerState } = parseBoardItem(item, index);
+    if (trackerState === 'unknown') counts.unknown++;
+    if (trackerState !== 'open') continue;
+    counts.open++;
+    const id = statusName === null ? undefined : boardStationByExactStatus.get(statusName);
+    if (id !== undefined && stationById.get(id)?.role === 'decision') counts.review++;
+  }
+  return counts;
+}
+
 export function buildFactorySnapshot(
   pages: readonly unknown[],
   rawBlueprint: Blueprint,

@@ -12,7 +12,7 @@ import {
   utf8ByteLength,
 } from './cache.ts';
 
-interface Registration extends BoardConfig {
+export interface Registration extends BoardConfig {
   readonly id: string;
   readonly name: string;
 }
