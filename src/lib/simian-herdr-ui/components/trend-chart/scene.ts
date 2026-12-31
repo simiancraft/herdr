@@ -308,6 +308,42 @@ export const TREND_CHART_CATALOGUE_ENTRY: KitCatalogueEntry = {
       },
     },
     {
+      id: 'trend-chart-bounds',
+      title: 'Lower bounds, read elsewhere',
+      description:
+        'A value of a partly measured hour says so. No panel opens; the caller shows the reading.',
+      render: (ctx) =>
+        renderTrendChart(ctx, {
+          id: 'scene-trend-chart-bounds',
+          label: 'Minutes per hour, partly measured',
+          emptyLabel: 'No pump has run today.',
+          width: 560,
+          height: 180,
+          domain: { min: DAY_START, max: DAY_START + DAY_HOURS },
+          ticks: HOUR_TICKS,
+          gaps: [GAP],
+          reading: 'none',
+          defaultActiveX: 27,
+          formatX: clock,
+          formatValue: (value) => `${value}m`,
+          formatReading: (value, x, _lineId, place) =>
+            x === DAY_START + DAY_HOURS
+              ? `${place === 'name' ? '≥' : 'at least '}${value}m`
+              : `${value}m`,
+          lines: [
+            {
+              id: 'bounded',
+              label: PUMPS[0]?.label ?? '',
+              points: PUMP_POINTS[0] ?? [],
+              color: lineColors(ctx)[0],
+              mark: 'circle',
+              dash: 'solid',
+              emphasis: 'normal',
+            },
+          ],
+        }),
+    },
+    {
       id: 'trend-chart-empty',
       title: 'Nothing to show',
       description: 'One sentence takes the place of the lines.',

@@ -246,14 +246,14 @@ describe('SimianSpace main.ts integration behavior', () => {
         const second = view.render();
         expect(findById(second, 'insp-open-system')).not.toBeNull();
         second.mouseDown.get('left')?.(point, cx);
-        expect(findById(view.render(), 'system-tree')).toBeNull();
+        expect(findById(view.render(), 'system-planet-row')).toBeNull();
         const move = lastCallArg(second, 'on_window_mouse_move');
         const release = second.calls.find((c) => c.method === 'on_window_mouse_up')?.args[1];
         if (typeof move !== 'function' || typeof release !== 'function')
           throw new Error('Missing gesture');
         if (drag) move({ position: { x: 630, y: 400 } }, cx);
         release(point, cx);
-        expect(!!findById(view.render(), 'system-tree')).toBe(!drag);
+        expect(!!findById(view.render(), 'system-planet-row')).toBe(!drag);
       }
     } finally {
       view.close(cx);
@@ -328,8 +328,7 @@ describe('SimianSpace main.ts integration behavior', () => {
       hover(true, cx);
       expect(findById(view.render(), `${system}-view`)).not.toBeNull();
       click(system);
-      expect(findById(view.render(), 'system-tree')).not.toBeNull();
-      expect(findById(view.render(), 'system-universe')).not.toBeNull();
+      expect(findById(view.render(), 'system-planet-row')).not.toBeNull();
       expect(findById(view.render(), 'tree-trail')).toBeNull();
       click('top-back');
       expect(pose()).toEqual(before);
@@ -352,14 +351,161 @@ describe('SimianSpace main.ts integration behavior', () => {
       const inspected = pose();
       click('insp-open-system');
       expect(findById(view.render(), 'insp-zoom-planet')).not.toBeNull();
-      click('system-tree');
+      click('nav-tree');
       expect(pose()).toEqual(inspected);
       expect(findById(view.render(), 'insp-open-system')).not.toBeNull();
       click(agent, 2);
-      expect(findById(view.render(), 'system-tree')).not.toBeNull();
+      expect(findById(view.render(), 'system-planet-row')).not.toBeNull();
       expect(findById(view.render(), 'insp-zoom-planet')).not.toBeNull();
-      click('system-universe');
+      click('nav-universe');
       expect(findById(view.render(), 'spatial-atlas')).not.toBeNull();
+    } finally {
+      view.close(cx);
+    }
+  });
+
+  test('a name in the ranking selects its planet and brings its card into view', () => {
+    herdrMock.props = () => ({ demo: true });
+    const cx = makeFakeContext();
+    const view = new SimianSpace();
+    view.init({}, cx);
+    try {
+      const click = (id: string) => {
+        const action = findById(view.render(), id)?.onClick;
+        if (!action) throw new Error(`Expected a clickable ${id}`);
+        action({ click_count: 1 }, cx);
+      };
+      view.render().onSizeChange?.({ width: 1440, height: 1180 }, cx);
+      click('nav-tree');
+      click('tree-system-sys-nav');
+      const row = findById(view.render(), 'system-planet-row');
+      const places = row?.childNodes.map((card) => collectText(card).join(' ')) ?? [];
+      const before = scrollMock.inspectorScrollToCalls.length;
+      click('system-rank-planet-arch');
+      const at = places.findIndex((text) => text.includes('Architect'));
+      expect(at).toBeGreaterThanOrEqual(0);
+      expect(scrollMock.inspectorScrollToCalls.slice(before)).toContain(at);
+      expect(findById(view.render(), 'inspector-body-scroll')).not.toBeNull();
+    } finally {
+      view.close(cx);
+    }
+  });
+
+  test('Back from a planet brings its card into view', () => {
+    herdrMock.props = () => ({ demo: true });
+    const ticks: ((cx: unknown) => void)[] = [];
+    const cx = {
+      ...makeFakeContext(),
+      timer: {
+        every(ms: number, fn: (cx: unknown) => void) {
+          if (ms === 100) ticks.push(fn);
+          return { cancel: () => {} };
+        },
+      },
+    };
+    const view = new SimianSpace();
+    view.init({}, cx);
+    try {
+      const click = (id: string) => {
+        const action = findById(view.render(), id)?.onClick;
+        if (!action) throw new Error(`Expected a clickable ${id}`);
+        action({ click_count: 1 }, cx);
+      };
+      click('nav-tree');
+      click('tree-system-sys-nav');
+      const cards = findById(view.render(), 'system-planet-row')?.childNodes ?? [];
+      const at = cards.length - 1;
+      const zoom = (root: RecordedNode): string | null =>
+        root.idName?.startsWith('zoom-planet-') === true
+          ? root.idName
+          : (root.childNodes.map(zoom).find((id) => id !== null) ?? null);
+      click(zoom(cards[at] as RecordedNode) ?? 'a Zoom button on the last card');
+      expect(findById(view.render(), 'system-planet-row')).toBeNull();
+      for (const tick of ticks) tick(cx);
+      const before = scrollMock.inspectorScrollToCalls.length;
+      click('top-back');
+      view.render();
+      expect(scrollMock.inspectorScrollToCalls.slice(before)).toEqual([at]);
+    } finally {
+      view.close(cx);
+    }
+  });
+
+  test('the row is ordered anew once the window was hidden, and not before', () => {
+    seedLiveLead();
+    const lead = herdrMock.terminals()[0] as Record<string, unknown>;
+    const second = { ...lead, address: 't2', name: 'Second', title: 'Second', status: 'working' };
+    herdrMock.terminals = () => [lead, second];
+    const ticks: ((cx: unknown) => void)[] = [];
+    const cx = {
+      ...makeFakeContext(),
+      timer: {
+        every(ms: number, fn: (cx: unknown) => void) {
+          if (ms === 100) ticks.push(fn);
+          return { cancel: () => {} };
+        },
+      },
+    };
+    const tick = () => {
+      for (const fn of ticks) fn(cx);
+    };
+    const view = new SimianSpace();
+    view.init({}, cx);
+    try {
+      findById(view.render(), 'spatial-cards')?.onClick?.({ click_count: 1 }, cx);
+      findById(view.render(), 'm-sys-sys:sp-1')?.onClick?.({ click_count: 2 }, cx);
+      const order = () => {
+        const row = findById(view.render(), 'system-planet-row');
+        return row?.childNodes.map((card) => (findById(card, 'peer-col-planet:t1') ? 't1' : 't2'));
+      };
+      expect(order()).toEqual(['t1', 't2']);
+      herdrMock.terminals = () => [lead, { ...second, status: 'blocked' }];
+      tick();
+      expect(order()).toEqual(['t1', 't2']);
+      herdrMock.window = () => ({ visible: false });
+      tick();
+      herdrMock.window = () => ({ visible: true });
+      expect(order()).toEqual(['t2', 't1']);
+    } finally {
+      view.close(cx);
+    }
+  });
+
+  test('a low System screen folds the minimap into a button that still leads to every place', () => {
+    herdrMock.props = () => ({ demo: true });
+    const timers: ((cx: unknown) => void)[] = [];
+    const cx = {
+      ...makeFakeContext(),
+      timer: {
+        every(ms: number, fn: (cx: unknown) => void) {
+          if (ms === 100) timers.push(fn);
+          return { cancel: () => {} };
+        },
+      },
+    };
+    const view = new SimianSpace();
+    view.init({}, cx);
+    try {
+      const find = (id: string) => findById(view.render(), id);
+      const click = (id: string) => {
+        const action = find(id)?.onClick;
+        if (!action) throw new Error(`Expected a clickable ${id}`);
+        action({ click_count: 1 }, cx);
+      };
+      view.render().onSizeChange?.({ width: 1440, height: 1600 }, cx);
+      view.render();
+      for (const fn of timers) fn(cx);
+      click('nav-tree');
+      click('tree-system-sys-nav');
+      expect(find('mini-places')).not.toBeNull();
+      expect(find('system-places')).toBeNull();
+      view.render().onSizeChange?.({ width: 1440, height: 900 }, cx);
+      expect(find('mini-places')).toBeNull();
+      click('system-places');
+      expect(find('mini-tree')).not.toBeNull();
+      click('choose-galaxy/mach-orbital');
+      expect(find('system-planet-row')).toBeNull();
+      expect(find('system-places')).toBeNull();
     } finally {
       view.close(cx);
     }

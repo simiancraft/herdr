@@ -139,11 +139,11 @@ const GOLDEN_HASHES: ReadonlyMap<string, string> = new Map<string, string>([
   ],
   [
     'Live narrow System workspace (870x535)',
-    '6c29b98aba780bf28f36778dbfaf79cf76a3f01724ab2ede9e56c635da088ccc',
+    '9c52421550853fa8932ae480e5f6cd497435b98be566ba6260d5a57bcdfc95c1',
   ],
   [
     'System workspace under Context scan (870x535)',
-    '46c873d2a9580bd9cdef1bd9b5c47a2c8e5620eab85470aaf4287b1bd393a5d4',
+    'a865d47ad422529a3cb8daaef0639939232d6ca411810761dc1b63dca8ade7e6',
   ],
   [
     'Zoomed Planet workspace (870x535)',
@@ -155,7 +155,7 @@ const GOLDEN_HASHES: ReadonlyMap<string, string> = new Map<string, string>([
   ],
   [
     'Demo dock open (System dock + Exchange & Workstation inspectors)',
-    'a746182bc4c9a9792742d619e6403a3a82e229c39424ce29f1c0693c6a583b4e',
+    '4afadb739ecc28f78848bc47d1c18e9ef734662e6fe6b1769ce1fbdc4aa8db27',
   ],
   [
     'Routed Factory canvas (415 cards, wide 1368px)',

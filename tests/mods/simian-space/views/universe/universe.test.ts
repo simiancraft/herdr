@@ -3,6 +3,7 @@ import { buildDemoSnapshot } from '../../../../../src/mods/simian-space/model/de
 import {
   areMoonsClearOfEachOther,
   computeHelperPillRect,
+  computeSystemRowLayout,
   isMoonClearOfPill,
   MOON_DIAMETER_CARD,
   MOON_DIAMETER_ZOOM,
@@ -862,9 +863,16 @@ describe('Universe views', () => {
         systemId: 'sys:sp-1',
         canvasWidth: 650,
         canvasHeight: 535,
+        // A row scrolled past its end: every planet lies outside.
+        systemScene: {
+          styles: new Map(),
+          facts: () => ['', ''],
+          rowScroll: { offset: () => ({ x: 2000, y: 0 }), scroll_to_item: () => {} },
+          rowTarget: null,
+        },
       }),
     );
-    const jumpChip = findById(narrowSysRoot, 'system-below-jump-planet:t4');
+    const jumpChip = findById(narrowSysRoot, 'system-jump-planet:t4');
     expect(jumpChip).not.toBeNull();
     expect(lastCallArg(jumpChip as RecordedNode, 'border_color')).toBe(t.blocked);
   });
@@ -901,7 +909,12 @@ describe('Universe views', () => {
         canvasHeight: 449,
       }),
     );
-    const cardPill = computeHelperPillRect(140);
+    const { frameSize } = computeSystemRowLayout({
+      canvasWidth: 454,
+      canvasHeight: 449,
+      peerCount: 2,
+    });
+    const cardPill = computeHelperPillRect(frameSize);
     const cardCoords = ['t3', 't4', 't5'].map((addr) => {
       const m = sysSnap.bodies.find((b) => b.address === addr);
       const sat = findById(sysRoot, `satellite-planet:t1-${m?.id ?? ''}`);
@@ -1028,7 +1041,8 @@ describe('Universe views', () => {
         drawnCardSatIds.push(m.id);
       }
     }
-    expect(drawnCardSatIds).toHaveLength(7);
+    // The row never draws a planet smaller than 230 px for height, so eight fit on the rings.
+    expect(drawnCardSatIds).toHaveLength(8);
     expect(drawnCardSatIds).toContain(cardMoon10?.id ?? '');
   });
 
@@ -1561,7 +1575,7 @@ describe('Universe views', () => {
     expect(selectedFromThreeLevel).toEqual(['planet:t-a2']);
   });
 
-  test('shuttle strip always writes "from -> to" for both directions, inline shuttle reverses arrow when pointing at peer, and galaxy machine cards size from canvasWidth', () => {
+  test('the inline shuttle writes "from -> to" at narrow widths and reverses arrow when pointing at peer, and galaxy machine cards size from canvasWidth', () => {
     const demoSnap = buildDemoSnapshot(NOW);
     const sys0 = demoSnap.systems[0];
     expect(sys0).toBeDefined();
@@ -1599,23 +1613,7 @@ describe('Universe views', () => {
     const forwardSnap = makeDirectedSnap(peer0.id, peer0.label, peer1.id, peer1.label);
     const reverseSnap = makeDirectedSnap(peer1.id, peer1.label, peer0.id, peer0.label);
 
-    // 1. Strip variant (narrow canvas): labels are already sender first, so BOTH directions draw 'from -> to' (never '<-')
-    const narrowForward = renderSystemScale(
-      makeUniverseProps(forwardSnap, {
-        scale: 'system',
-        machineId: sys0.machineId,
-        systemId: sys0.id,
-        canvasWidth: 650,
-        canvasHeight: 535,
-      }),
-    );
-    const forwardStrip = findById(narrowForward, 'system-shuttle-strip');
-    expect(forwardStrip).not.toBeNull();
-    expect(collectText(forwardStrip as RecordedNode)).toContain(`${peer0.label} -> ${peer1.label}`);
-    expect(collectText(forwardStrip as RecordedNode)).not.toContain(
-      `${peer0.label} <- ${peer1.label}`,
-    );
-
+    // 1. A narrow row scrolls sideways, so the shuttle stays between its planets
     const narrowReverse = renderSystemScale(
       makeUniverseProps(reverseSnap, {
         scale: 'system',
@@ -1625,14 +1623,7 @@ describe('Universe views', () => {
         canvasHeight: 535,
       }),
     );
-    const reverseStrip = findById(narrowReverse, 'system-shuttle-strip');
-    expect(reverseStrip).not.toBeNull();
-    expect(collectText(reverseStrip as RecordedNode)).toContain(`${peer1.label} -> ${peer0.label}`);
-    expect(collectText(reverseStrip as RecordedNode)).not.toContain(
-      `${peer1.label} <- ${peer0.label}`,
-    );
-    const reverseStripChip = findById(narrowReverse, 'shuttle-ex-dir');
-    expect(reverseStripChip?.tooltipText).toBe(
+    expect(findById(narrowReverse, 'shuttle-ex-dir')?.tooltipText).toBe(
       `${peer1.label} -> ${peer0.label}: Direction pin handoff`,
     );
 
@@ -1646,7 +1637,6 @@ describe('Universe views', () => {
         canvasHeight: 860,
       }),
     );
-    expect(findById(wideForward, 'system-shuttle-strip')).toBeNull();
     const forwardInline = findById(wideForward, 'shuttle-ex-dir');
     expect(forwardInline).not.toBeNull();
     expect(collectText(forwardInline as RecordedNode)).toContain('· · ▷');

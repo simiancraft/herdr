@@ -1,0 +1,234 @@
+import { describe, expect, test } from 'bun:test';
+import { performance } from 'node:perf_hooks';
+import { UNIVERSE_HANDLERS } from '../../../budgets/harness.ts';
+import {
+  collectText,
+  findById,
+  importMod,
+  installKitStandin,
+  lastCallArg,
+  measureRender,
+  type RecordedNode,
+} from '../../../kit-standin.ts';
+import { crowdedSystem } from './crowded.ts';
+
+await installKitStandin();
+const { uiTokens } =
+  await importMod<typeof import('../../../../../../src/mods/simian-space/ui/tokens.ts')>(
+    'ui/tokens.ts',
+  );
+const { SystemDayView } =
+  await importMod<typeof import('../../../../../../src/mods/simian-space/runtime/system-day.ts')>(
+    'runtime/system-day.ts',
+  );
+const { renderSystemBand } = await importMod<
+  typeof import('../../../../../../src/mods/simian-space/views/universe/band/system-band.ts')
+>('views/universe/band/system-band.ts');
+const { renderUniverseCanvas } = await importMod<{
+  renderUniverseCanvas: (props: Record<string, unknown>) => unknown;
+}>('views/universe/index.ts');
+
+const t = uiTokens();
+const NOW = Date.UTC(2026, 0, 15, 12);
+const system = crowdedSystem(NOW);
+
+function scene(usage: 'on' | 'off' = 'on', canvasHeight = 1040) {
+  const view = new SystemDayView({
+    unsaved: () => [],
+    trails: { agentTrail: () => ({ kind: 'waiting' }), wantTrails: () => {} },
+  });
+  view.init();
+  return view.scene({
+    snapshot: { ...system.snapshot, usage },
+    index: system.index,
+    systemId: system.systemId,
+    selectedId: null,
+    demo: true,
+    nowMs: NOW,
+    canvasHeight,
+    provider: () => '',
+    reducedMotion: false,
+  });
+}
+
+function band(model: ReturnType<typeof scene>['band'], width: number) {
+  return renderSystemBand({
+    t,
+    band: model,
+    width,
+    canvasHeight: 1040,
+    onSelect: () => {},
+    onOpenData: () => {},
+  });
+}
+
+function ids(node: RecordedNode): string[] {
+  return [
+    ...(node.idName === undefined || node.idName === null ? [] : [node.idName]),
+    ...node.childNodes.flatMap((child) => ids(child)),
+  ];
+}
+
+describe('views/universe/band', () => {
+  test('has five tabs, a ranking for many planets, and folds to its header', () => {
+    const open = band(scene().band, 1280);
+    const found = ids(open.node as unknown as RecordedNode);
+    for (const tab of ['working', 'turns', 'waiting', 'context', 'tokens']) {
+      expect(found).toContain(`system-tab-${tab}`);
+    }
+    expect(found).toContain('system-band-ranking');
+    const folded = band(scene('on', 500).band, 1280);
+    expect(folded.height).toBeLessThan(open.height);
+    expect(ids(folded.node as unknown as RecordedNode)).not.toContain('system-band-ranking');
+  });
+
+  test('ranks under the chart at every width, at a height that reading does not change', () => {
+    const few = crowdedSystem(NOW, 3, 0);
+    const view = new SystemDayView({
+      unsaved: () => [],
+      trails: { agentTrail: () => ({ kind: 'waiting' }), wantTrails: () => {} },
+    });
+    view.init();
+    const model = (): ReturnType<typeof scene>['band'] =>
+      view.scene({
+        snapshot: few.snapshot,
+        index: few.index,
+        systemId: few.systemId,
+        selectedId: null,
+        demo: true,
+        nowMs: NOW,
+        canvasHeight: 1040,
+        provider: () => '',
+        reducedMotion: false,
+      }).band;
+    for (const width of [480, 900, 1500]) {
+      const rest = band(model(), width);
+      const row = model().lines[0]?.points.find((point) => point.y !== null);
+      model().onReading(row?.x ?? null);
+      const read = band(model(), width);
+      expect(ids(read.node as unknown as RecordedNode)).toContain('system-band-ranking');
+      expect(ids(read.node as unknown as RecordedNode)).toContain('system-rank-planet:sample-0');
+      expect(read.height).toBe(rest.height);
+      model().onReading(null);
+    }
+    view.close();
+  });
+
+  test('keeps one height for every tab, note, helper, and number of lines read so far', () => {
+    const { band: model } = scene();
+    const tabs = ['working', 'turns', 'waiting', 'context', 'tokens'] as const;
+    const notes = ['Reading session record (3): Sample 1, Sample 2, Sample 3', 'No value yet'];
+    const helpers = new Map(model.day.hours.map((hour) => [hour.x, 8000]));
+    for (const width of [1920, 1000, 700, 500]) {
+      const heights = new Set<number>();
+      const add = (change: Partial<typeof model>): void => {
+        heights.add(band({ ...model, ...change }, width).height);
+      };
+      for (const measure of tabs) {
+        for (const count of [0, 3, 12]) {
+          const lines = model.lines.slice(0, count);
+          add({ measure, lines });
+          add({ measure, lines, notes });
+          add({ measure, lines: lines.map((line) => ({ ...line, helpers })) });
+          add({
+            measure,
+            lines: lines.map((line) => ({ ...line, label: `${line.label} renamed` })),
+          });
+        }
+      }
+      add({ measure: 'context', contextInTokens: true });
+      add({ measure: 'tokens', usageOff: true, lines: [] });
+      expect({ width, heights: heights.size }).toEqual({ width, heights: 1 });
+    }
+  });
+
+  test('gives every planet, the time, and the missing ones a place in the kept rows', () => {
+    const { band: model } = scene();
+    for (const width of [1920, 1000, 731, 730, 729, 700, 500]) {
+      const lines = model.lines.slice(0, 11);
+      const made = band({ ...model, lines, measure: 'tokens' }, width);
+      const ranking = findById(made.node as unknown as RecordedNode, 'system-band-ranking');
+      const cells = ranking?.childNodes[0]?.childNodes ?? [];
+      const cell = Number(lastCallArg(cells[1] as RecordedNode, 'w'));
+      // Beside the band's margin, padding, and border.
+      const columns = Math.floor((width - 46) / cell);
+      expect(cells).toHaveLength(12);
+      expect(Math.ceil(13 / columns) * 20).toBe(Number(lastCallArg(ranking as RecordedNode, 'h')));
+    }
+  });
+
+  test('says how many planets were not observed at all', () => {
+    const { band: model } = scene();
+    const made = band({ ...model, lines: model.lines.slice(0, 9) }, 1280);
+    expect(collectText(made.node as unknown as RecordedNode)).toContain('3 not observed');
+  });
+
+  test('a held reading keeps its hour when the minute changes', () => {
+    const { band: model } = scene();
+    const hour = model.day.hours[10];
+    if (hour === undefined) throw new Error('Expected a day');
+    const texts = (readingX: number): string =>
+      collectText(band({ ...model, readingX }, 1280).node as unknown as RecordedNode).join(' ');
+    expect(texts(hour.x - 60_000)).toBe(texts(hour.x));
+    expect(texts(hour.x - 60_000)).not.toContain('Not observed');
+  });
+
+  test('token readings state the part of the helpers, and lower bounds in every part', () => {
+    const { band: model } = scene();
+    const x = model.day.hours[10]?.x ?? 0;
+    const [first] = model.lines;
+    if (first === undefined) throw new Error('Expected a line');
+    const text = (partial: readonly number[], width = 1280): string => {
+      const line = {
+        ...first,
+        points: [{ x, y: 5000 }],
+        read: new Map([[x, 90_000]]),
+        helpers: new Map([[x, 2000]]),
+        partial: new Set(partial),
+      };
+      const made = band({ ...model, measure: 'tokens', lines: [line], readingX: x }, width);
+      const root = made.node as unknown as RecordedNode;
+      const row = findById(root, `system-rank-${first.id}`);
+      return `${collectText(root).join(' ')} / ${row?.tooltipText}`;
+    };
+    expect(text([])).toContain('5k · 2k helpers');
+    expect(text([])).toContain('5k tokens written, 2k of them by helpers, 90k read');
+    expect(text([x])).toContain('≥5k · ≥2k helpers');
+    // A narrow band has room for one value; the tooltip has the parts.
+    expect(text([], 500)).not.toContain('· 2k helpers');
+    expect(text([], 500)).toContain('5k tokens written, 2k of them by helpers, 90k read');
+    expect(text([x])).toContain('≥5k tokens written, ≥2k of them by helpers, ≥90k read');
+  });
+
+  test('renders 12 planets and 30 moons, band and cards, in under 16 ms', () => {
+    const made = scene();
+    const render = (): void => {
+      band(made.band, 1280);
+      renderUniverseCanvas({
+        canvasWidth: 1100,
+        canvasHeight: 700,
+        expandedLists: new Set(),
+        t,
+        snapshot: system.snapshot,
+        index: system.index,
+        scale: 'system',
+        scan: 'activity',
+        machineId: system.index.systemById.get(system.systemId)?.machineId ?? null,
+        systemId: system.systemId,
+        planetId: null,
+        selection: { kind: 'none' },
+        reducedMotion: false,
+        preferDirectoriesWhenEmpty: false,
+        nowMs: NOW,
+        handlers: UNIVERSE_HANDLERS,
+        systemScene: made,
+      });
+    };
+    const samples = Array.from({ length: 7 }, () => {
+      const start = performance.now();
+      measureRender(render);
+      return performance.now() - start;
+    }).sort((a, b) => a - b);
+    expect(samples[3]).toBeLessThan(16);
+  });
+});

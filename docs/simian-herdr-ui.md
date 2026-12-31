@@ -107,7 +107,7 @@ The tables below are generated from [`src/lib/simian-herdr-ui/catalogue.ts`](../
 
 <!-- Generated from src/lib/simian-herdr-ui/catalogue.ts by scripts/kit-docs.ts. Do not edit by hand. -->
 
-**84 components** across **4 groups** (**264 scenes**), rendered live in Simian Space's **Components** tab.
+**84 components** across **4 groups** (**265 scenes**), rendered live in Simian Space's **Components** tab.
 
 ### Basics (37)
 
@@ -210,7 +210,7 @@ The tables below are generated from [`src/lib/simian-herdr-ui/catalogue.ts`](../
 | [Radial Chart](../src/lib/simian-herdr-ui/components/radial-chart/) | `root`, `plotFrame`, `legend`, `legendItem`, `tooltipSlot`, `empty` | 3 | Concentric radial progress rings and 270-degree open-bottom gauge dials rendered in a single GPUI vector surface with a centered summary readout, clickable ring legend rows, and shared tooltip inspection. |
 | [Sparkline](../src/lib/simian-herdr-ui/components/sparkline/) | `root`, `label`, `plotFrame`, `readoutGroup`, `trendGlyph`, `value`, `unit`, `empty` | 3 | Compact inline vector trendline with optional area fill, min/max/end extreme overlays, monospace value and unit readout, and non-color trend glyphs. |
 | [Tick Strip](../src/lib/simian-herdr-ui/components/tick-strip/) | `root`, `label`, `name`, `note`, `strip`, `count`, `reading`, `empty` | 4 | See when things happened over a stretch of time. |
-| [Trend Chart](../src/lib/simian-herdr-ui/components/trend-chart/) | `root`, `plotFrame`, `lineName`, `lineText`, `nameLabel`, `endValue`, `legend`, `gapLabel`, `guide`, `event`, `empty` | 6 | Compare lines over time and read all of them at one place. |
+| [Trend Chart](../src/lib/simian-herdr-ui/components/trend-chart/) | `root`, `plotFrame`, `lineName`, `lineText`, `nameLabel`, `endValue`, `legend`, `gapLabel`, `guide`, `event`, `empty` | 7 | Compare lines over time and read all of them at one place. |
 | [Viewport](../src/lib/simian-herdr-ui/components/viewport/) | `root`, `toolbar`, `hud`, `stage`, `item` | 3 | Interactive 2D pan and zoom spatial canvas supporting drag panning, wheel zoom-toward-pointer, keyboard navigation, fit-to-bounds, and projected item selection. |
 
 <!-- KIT-CATALOGUE:END -->

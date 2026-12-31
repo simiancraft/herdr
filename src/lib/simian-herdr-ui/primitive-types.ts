@@ -56,6 +56,8 @@ export interface KitPressEvent {
   readonly clickCount?: number | undefined;
   readonly modifiers?: KitModifiers | undefined;
   readonly stopPropagation?: (() => void) | undefined;
+  /** The host's context of this press, for a caller that has to answer it. */
+  readonly context?: unknown;
 }
 
 export interface KitKeyEvent {

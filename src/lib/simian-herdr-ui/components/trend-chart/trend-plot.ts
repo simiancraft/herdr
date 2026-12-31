@@ -98,10 +98,21 @@ export interface TrendChartOptions extends PrimitiveBaseOptions {
   readonly height?: number | undefined;
   /** Where a name goes that does not fit after its line: a column at the right, or above the line. */
   readonly names?: 'column' | 'inside' | undefined;
+  /** `false` draws no legend where names do not fit; the caller names the lines beside the chart. */
+  readonly legend?: boolean | undefined;
   /** Rules at the values, or at the values and the labelled ticks. */
   readonly grid?: 'rows' | 'both' | undefined;
   readonly formatX?: ((x: number) => string) | undefined;
   readonly formatValue?: ((value: number) => string) | undefined;
+  /**
+   * Writes one value of one line where its place matters, such as a lower bound: in the
+   * reading (`'reading'`) and at the line's end (`'name'`). Without it, `formatValue` writes.
+   */
+  readonly formatReading?:
+    | ((value: number, x: number, lineId: string, place: 'reading' | 'name') => string)
+    | undefined;
+  /** `'none'` shows no panel; the caller shows the reading it gets from `onReadingChange`. */
+  readonly reading?: 'panel' | 'none' | undefined;
   /** Writes the numbers beside the vertical axis. Defaults to `formatValue`. */
   readonly formatAxis?: ((value: number) => string) | undefined;
   /** A word beside the heading of the reading panel, such as the unit or the day. */
@@ -111,7 +122,7 @@ export interface TrendChartOptions extends PrimitiveBaseOptions {
   /** A sentence below the lines of the panel that holds wherever it stands. */
   readonly footnote?: string | undefined;
   readonly defaultActiveX?: number | null | undefined;
-  readonly onLinePress?: ((id: string) => void) | undefined;
+  readonly onLinePress?: ((id: string, context?: unknown) => void) | undefined;
   readonly onReadingChange?: ((x: number | null) => void) | undefined;
 }
 
@@ -229,10 +240,15 @@ export function createTrendPlotReader(): TrendPlotReader {
     const yLabels = ranges.yDomain.ticks.map(options.formatAxis ?? format);
     const values = lines.map((line, index) => {
       const last = ranges.lastValues[index];
-      return line.endValue === false || last === undefined || last === null ? '' : format(last);
+      if (line.endValue === false || last === undefined || last === null) return '';
+      const at = options.formatReading && lastPlaceOf(line, domain);
+      return at === undefined
+        ? format(last)
+        : (options.formatReading?.(last, at, line.id, 'name') ?? format(last));
     });
-    const legend = width < NARROW_BELOW || lines.length * NAME_ROW_HEIGHT > height;
-    const column = legend || options.names === 'inside' ? 0 : columnWidth(lines, values, width);
+    const crowded = width < NARROW_BELOW || lines.length * NAME_ROW_HEIGHT > height;
+    const legend = crowded && options.legend !== false;
+    const column = crowded || options.names === 'inside' ? 0 : columnWidth(lines, values, width);
     const box = chartPlotBox(width, height, {
       left: axisWidth(yLabels),
       right: column > 0 ? COLUMN_GAP + column + FRAME_ROOM : MARGIN_RIGHT,
@@ -249,6 +265,7 @@ export function createTrendPlotReader(): TrendPlotReader {
         width,
         height,
         legend,
+        crowded,
         options.names,
         ...yLabels,
         ...values,
@@ -271,7 +288,7 @@ export function createTrendPlotReader(): TrendPlotReader {
             path: paths.paths[index] ?? NO_PATH,
             valueText: values[index] ?? '',
           })),
-          names: legend
+          names: crowded
             ? []
             : placeNames(lines, values, paths, { width, height, column, names: options.names }, [
                 ...marks,
@@ -403,6 +420,17 @@ function withEventStops(options: TrendChartOptions, stops: number[]): readonly n
 function axisWidth(labels: readonly string[]): number {
   const longest = labels.reduce((most, label) => Math.max(most, label.length), 0);
   return Math.min(MAX_AXIS, Math.max(MIN_AXIS, Math.ceil(longest * SMALL_CHAR) + WORD_GAP));
+}
+
+/** The place of the last value of a line inside the domain. */
+function lastPlaceOf(line: TrendLineInput, domain: TrendRange): number | undefined {
+  for (let at = line.points.length - 1; at >= 0; at -= 1) {
+    const point = line.points[at];
+    if (point !== undefined && point.y !== null && point.x >= domain.min && point.x <= domain.max) {
+      return point.x;
+    }
+  }
+  return undefined;
 }
 
 function nameWidth(line: TrendLineInput): number {

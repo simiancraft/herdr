@@ -31,3 +31,15 @@ export function hasWaitingInSubtree(
   const summary = index.helperSummaryByBody.get(body.id);
   return summary !== undefined && summary.blocked.length > 0;
 }
+
+/** Returns true when a planet or any helper below it waits for a person or failed. */
+export function needsPerson(
+  planet: Pick<Body, 'id' | 'status'>,
+  index: Pick<SnapshotIndex, 'helperSummaryByBody' | 'attention'>,
+): boolean {
+  return (
+    planet.status === 'error' ||
+    hasWaitingInSubtree(planet, index) ||
+    index.attention.failed.some((helper) => helper.rootPlanetId === planet.id)
+  );
+}

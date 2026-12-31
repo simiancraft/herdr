@@ -459,6 +459,57 @@ describe('components/trend-chart: pressing a line', () => {
   });
 });
 
+describe('components/trend-chart: a caller that answers itself', () => {
+  test('a press hands over the context of the press, from a line, a row, and a name', () => {
+    const contexts: unknown[] = [];
+    const { view, api, pointer, pixel } = mountChart('tc-context', {
+      onLinePress: (_id, context) => contexts.push(context),
+    });
+    try {
+      const [x, y] = pixel('a', 8);
+      pointer.press(x, y);
+      pointer.press(xToColumn(api.getPlot(), 2), 30);
+      pressPart(view, 'tc-context-panel-row-b', need);
+      pressPart(view, 'tc-context-lineName-a', need);
+      expect(contexts).toHaveLength(3);
+      for (const context of contexts) {
+        expect(typeof (context as { notify?: unknown }).notify).toBe('function');
+      }
+    } finally {
+      view.dispose();
+    }
+  });
+
+  test('formatReading writes the panel and the line ends with the place', () => {
+    const { view, api, pointer } = mountChart('tc-bound', {
+      formatReading: (value, x, lineId, place) => `${place}:${lineId}:${x}:${value}`,
+    });
+    try {
+      expect(textOf(view, 'tc-bound-endValue-a')).toContain('name:a:10:100');
+      pointer.move(xToColumn(api.getPlot(), 2), 100);
+      expect(textOf(view, 'tc-bound-panel')).toContain('reading:b:2:50');
+    } finally {
+      view.dispose();
+    }
+  });
+
+  test('with reading none there is no panel, and the place is still reported', () => {
+    const seen: (number | null)[] = [];
+    const { view, api, pointer } = mountChart('tc-silent', {
+      reading: 'none',
+      onReadingChange: (x) => seen.push(x),
+    });
+    try {
+      pointer.move(xToColumn(api.getPlot(), 2), 100);
+      expect(seen).toEqual([2]);
+      expect(findNodeById(view.root(), 'tc-silent-panel')).toBeNull();
+      expect(findNodeById(view.root(), 'tc-silent-guide')).not.toBeNull();
+    } finally {
+      view.dispose();
+    }
+  });
+});
+
 describe('components/trend-chart: layout', () => {
   test('names move to a legend below 520 px and when there are more names than room', () => {
     const wide = mountChart('tc-520', { width: 520 });
@@ -473,6 +524,23 @@ describe('components/trend-chart: layout', () => {
       expect(narrow.api.getPlot().names).toEqual([]);
       expect(textOf(narrow.view, 'tc-519-legend')).toBe('Line a|100|Line b|50');
       expect(crowded.api.getPlot().legend).toBe(true);
+    } finally {
+      for (const { view } of [wide, narrow, crowded]) view.dispose();
+    }
+  });
+
+  test('a caller that names the lines itself gets no legend, at no width', () => {
+    const lines = Array.from({ length: 11 }, (_unused, i) => line(`n${i}`, [i, i + 1]));
+    const wide = mountChart('tc-own', { legend: false });
+    const narrow = mountChart('tc-own-519', { width: 519, legend: false });
+    const crowded = mountChart('tc-own-crowd', { height: 160, lines, legend: false });
+    try {
+      expect(wide.api.getPlot().names.length).toBe(2);
+      for (const { api, view } of [narrow, crowded]) {
+        expect(api.getPlot().names).toEqual([]);
+        expect(api.getPlot().plot.width).toBeGreaterThan(400);
+        expect(findNodesBySlot(view.root(), 'legend')).toEqual([]);
+      }
     } finally {
       for (const { view } of [wide, narrow, crowded]) view.dispose();
     }

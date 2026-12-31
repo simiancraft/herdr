@@ -1,0 +1,536 @@
+/**
+ * What one window keeps for the solar system screen: the shown measure, the fold, the styles of
+ * the planets, and the day's series, computed once per changed record or passed minute. Reading
+ * the record and naming the agents whose past is shown happen between renders, never inside one.
+ */
+
+import { ScrollHandle } from 'gpui-base';
+import type { Context } from 'gpui-kit';
+import { createKitHost, type KitHost } from '../../../lib/simian-herdr-ui/adapter/host.ts';
+import type { KitRenderContext } from '../../../lib/simian-herdr-ui/adapter/render-part.ts';
+import type { TrendPoint } from '../../../lib/simian-herdr-ui/behaviors/trend-geometry.ts';
+import { SIMIAN_SPACE_SKIN } from '../../../lib/simian-herdr-ui/skins/simian-space/skin.ts';
+import { simianSpaceTokens } from '../../../lib/simian-herdr-ui/skins/tokens.ts';
+import { loadRecentHistory } from '../io/history.ts';
+import { PROVIDERS } from '../model/body/agent-palettes.ts';
+import { demoHistoryDays, demoStartMs, demoTrail } from '../model/demo/system-day.ts';
+import { type HeldOrder, holdOrder } from '../model/held-order.ts';
+import { HISTORY_FLUSH_INTERVAL_MS, type HistoryDayRecord } from '../model/history/types.ts';
+import { isHostUnavailable } from '../model/select/availability.ts';
+import type { SnapshotIndex } from '../model/select/snapshot-index.ts';
+import { needsPerson } from '../model/select/subtree.ts';
+import type { AgentTrail, AgentTrailState } from '../model/session/trail.ts';
+import { buildSystemDay, type SystemDay } from '../model/system/day.ts';
+import { assignLineStyles, type LineStyle, lineEmphasis } from '../model/system/styles.ts';
+import {
+  contextLimitOf,
+  contextPoints,
+  type NoValue,
+  type TokenHours,
+  tokenHours,
+  whyNoContext,
+  whyNoTokens,
+} from '../model/system/trail-series.ts';
+import { formatDuration, type Measure, planetFacts } from '../model/system/words.ts';
+import type { Body, SimianSpaceSnapshot } from '../model/types.ts';
+import { readableInk, SERIES_EXTRA_COLORS, uiTokens } from '../ui/tokens.ts';
+import type { BandLine, BandModel, SystemScene } from '../views/universe/band/types.ts';
+
+/** Where a planet's past comes from. */
+interface TrailSource {
+  agentTrail(address: string): AgentTrailState;
+  wantTrails(addresses: readonly string[]): void;
+}
+
+export interface SystemDayOptions {
+  /** The recorder's days that are not stored yet. */
+  readonly unsaved: () => readonly HistoryDayRecord[];
+  readonly trails: TrailSource;
+  readonly load?: (nowMs: number) => Promise<readonly HistoryDayRecord[]>;
+}
+
+export interface SystemSceneInput {
+  readonly snapshot: SimianSpaceSnapshot;
+  readonly index: SnapshotIndex;
+  readonly systemId: string;
+  readonly selectedId: string | null;
+  readonly demo: boolean;
+  readonly nowMs: number;
+  readonly canvasHeight: number;
+  /** The provider of a planet's picture, whose color it takes where free. */
+  readonly provider: (body: Body) => string;
+  readonly reducedMotion: boolean;
+}
+
+/** Below this much canvas the band folds by itself: a window about 760 px high. */
+const LOW_CANVAS_H = 620;
+const TRAIL_SLOT_MS = 10 * 60_000;
+/** One object for all renders: the chart keeps its shapes and paths only while it stays the same. */
+const KIT_TOKENS = simianSpaceTokens();
+
+type Planets = readonly Body[];
+
+interface HeldDay {
+  readonly key: string;
+  /** The planets and the mode it was computed for; a day of others is never shown. */
+  readonly of: string;
+  readonly value: SystemDay;
+}
+
+export class SystemDayView {
+  private measure: Measure = 'working';
+  private fold: boolean | null = null;
+  private readingX: number | null = null;
+  private readingMoved = false;
+  /** The reading moved since the last full render; one more is owed once it rests. */
+  private owesRender = false;
+  private readonly host: KitHost = createKitHost();
+  private rowScroll: ScrollHandle | null = null;
+  private rowOffset = 0;
+  /** The card asked into view; the handle tells where the row stands only after layout. */
+  private rowTarget: number | null = null;
+  /** The planet whose own screen was shown just before. */
+  private cameFrom: string | null = null;
+  private stored: readonly HistoryDayRecord[] = [];
+  private loadedAtMs: number | null = null;
+  private loading = false;
+  private revision = 0;
+  private shown = false;
+  private demo = false;
+  private nowMs = 0;
+  private wanted: readonly string[] = [];
+  private asked = '';
+  private styles: ReadonlyMap<string, LineStyle> = new Map();
+  private day: HeldDay | null = null;
+  private planets: Planets = [];
+  /** The row's order for this visit; none while the screen is left. */
+  private order: HeldOrder | null = null;
+  private demoDays: { readonly key: string; readonly value: readonly HistoryDayRecord[] } | null =
+    null;
+  private readonly demoTrails = new Map<
+    string,
+    { readonly at: number; readonly trail: AgentTrail }
+  >();
+  private contexts = new WeakMap<
+    AgentTrail,
+    { toMs: number; byLimit: Map<number | null, readonly TrendPoint[]> }
+  >();
+  private tokens = new WeakMap<AgentTrail, { day: SystemDay; value: TokenHours }>();
+
+  private readonly options: SystemDayOptions;
+
+  constructor(options: SystemDayOptions) {
+    this.options = options;
+  }
+
+  /** Creates the row's scroll handle; a render may not. */
+  init(): void {
+    this.rowScroll ??= ScrollHandle.new();
+  }
+
+  /** Call before each frame; `scene` marks the screen as shown again. */
+  begin(): void {
+    this.shown = false;
+  }
+
+  /** True when only the reading moved: such a render may reuse the agents read just before. */
+  takeReadingMove(): boolean {
+    const moved = this.readingMoved;
+    this.readingMoved = false;
+    this.owesRender = moved;
+    return moved;
+  }
+
+  /** Everything the screen draws for one system, from what is already held. */
+  scene(input: SystemSceneInput): SystemScene {
+    const { index, systemId, nowMs, demo } = input;
+    this.shown = true;
+    this.demo = demo;
+    this.nowMs = nowMs;
+    const planets = index.peersBySystem.get(systemId) ?? [];
+    this.planets = planets;
+    const day = this.systemDay();
+    this.styles = assignLineStyles(
+      this.styles,
+      planets.map((body) => ({ id: body.id, own: ownColor(input.provider(body)) })),
+      palette(),
+    );
+    const styles = this.styles;
+    const before = this.order;
+    const order = holdOrder(
+      before,
+      `${demo ? 'demo' : 'live'}/${systemId}`,
+      planets.map((body) => body.id),
+      (id) => {
+        const body = index.bodyById.get(id);
+        return body !== undefined && needsPerson(body, index);
+      },
+    );
+    this.order = order;
+    if (before === null || before.scope !== order.scope || before.ids.length === 0) {
+      // A visit begins at the planet the person came from or selected, else at the start.
+      const chosen = index.bodyById.get(this.cameFrom ?? input.selectedId ?? '');
+      this.cameFrom = null;
+      this.show(Math.max(0, order.ids.indexOf(chosen?.rootPlanetId ?? '')));
+    }
+    const byId = new Map(planets.map((body) => [body.id, body]));
+    return {
+      planets: order.ids.flatMap((id) => byId.get(id) ?? []),
+      styles,
+      band: this.band(planets, day, input),
+      rowScroll: this.rowScroll,
+      rowTarget: this.rowTarget,
+      facts: (body) => {
+        const workstation = input.snapshot.workstations.find((ws) => ws.bodyIds.includes(body.id));
+        return planetFacts({
+          day: day.planets.get(body.id),
+          sinceMs: body.createdMs ?? (demo ? demoStartMs(body.address, nowMs) : null),
+          nowMs,
+          repository: workstation?.repository ?? null,
+          branch: body.branch ?? workstation?.branch ?? null,
+        });
+      },
+    };
+  }
+
+  /** Between renders: reads the record, names the shown agents, and follows the card row. */
+  flush(cx: Context): void {
+    this.askTrails(this.shown && !this.demo ? this.wanted : []);
+    if (!this.shown) {
+      this.leave();
+      return;
+    }
+    this.rowTarget = null;
+    const offset = this.rowScroll?.offset().x ?? 0;
+    if (offset !== this.rowOffset) {
+      this.rowOffset = offset;
+      cx.notify();
+    }
+    if (this.day?.key !== this.dayKey()) {
+      this.day = this.computeDay();
+      cx.notify();
+    }
+    if (this.owesRender) cx.notify();
+    const old =
+      this.loadedAtMs === null || this.nowMs - this.loadedAtMs >= HISTORY_FLUSH_INTERVAL_MS;
+    if (this.demo || this.loading || !old) return;
+    this.loading = true;
+    const at = this.nowMs;
+    const load = this.options.load ?? ((now: number) => loadRecentHistory(now, 2));
+    cx.spawn(async (later) => {
+      try {
+        this.stored = await load(at);
+      } catch {
+        // Keep what was read before; the next read is due after the usual interval.
+      }
+      this.loading = false;
+      this.loadedAtMs = at;
+      this.revision += 1;
+      if (this.shown) this.day = this.computeDay();
+      later.notify();
+    });
+  }
+
+  /** The person looks away: the next visit orders the row anew. */
+  leave(): void {
+    this.order = null;
+  }
+
+  /** Names the planet whose own screen was left last; its card is in view on the way back. */
+  comeFrom(bodyId: string | null): void {
+    this.cameFrom = bodyId;
+  }
+
+  /** Brings a planet's card into view. */
+  reveal(planetId: string): void {
+    const at = this.order?.ids.indexOf(planetId) ?? -1;
+    if (at >= 0) this.show(at);
+  }
+
+  private show(at: number): void {
+    this.rowTarget = at;
+    this.rowScroll?.scroll_to_item(at);
+  }
+
+  close(): void {
+    this.askTrails([]);
+    this.rowScroll?.release();
+    this.rowScroll = null;
+    this.host.dispose();
+  }
+
+  private askTrails(addresses: readonly string[]): void {
+    const key = addresses.join(' ');
+    if (key === this.asked) return;
+    this.asked = key;
+    this.options.trails.wantTrails(addresses);
+  }
+
+  // The same planets keep the day they have; `flush` computes the next one between renders.
+  private systemDay(): SystemDay {
+    if (this.day?.of !== this.shownPlanets()) this.day = this.computeDay();
+    return this.day.value;
+  }
+
+  private shownPlanets(): string {
+    return `${this.demo ? 'demo' : 'live'}/${this.planets.map((body) => body.id).join(',')}`;
+  }
+
+  // Another minute, another record, or another state of a planet makes another day.
+  private dayKey(): string {
+    const states = this.planets.map((body) => body.status).join(',');
+    return `${this.shownPlanets()}/${Math.floor(this.nowMs / 60_000)}/${this.revision}/${states}`;
+  }
+
+  private computeDay(): HeldDay {
+    const { planets, nowMs } = this;
+    let days: readonly HistoryDayRecord[];
+    if (this.demo) {
+      const demoKey = `${Math.floor(nowMs / TRAIL_SLOT_MS)}/${planets.map((b) => b.id).join(',')}`;
+      if (this.demoDays?.key !== demoKey) {
+        this.demoDays = { key: demoKey, value: demoHistoryDays(planets, nowMs) };
+      }
+      days = this.demoDays.value;
+    } else {
+      days = [...this.stored, ...this.options.unsaved()];
+    }
+    return {
+      key: this.dayKey(),
+      of: this.shownPlanets(),
+      value: buildSystemDay({ days, planets, nowMs }),
+    };
+  }
+
+  private band(planets: Planets, day: SystemDay, input: SystemSceneInput): BandModel {
+    const measure = this.measure;
+    const off = input.snapshot.usage === 'off' && (measure === 'context' || measure === 'tokens');
+    const without = new Map<string, string[]>();
+    const missing = (body: Body, why: Missing): void => {
+      const reason = missingText(body, why);
+      without.set(reason, [...(without.get(reason) ?? []), body.label]);
+    };
+    let waiting = false;
+    const emphasis = lineEmphasis(
+      planets.map((body) => ({ id: body.id, activity: day.planets.get(body.id)?.workedMs ?? 0 })),
+      input.selectedId,
+    );
+    let lines: BandLine[] = [];
+    const trails = new Map<string, AgentTrail>();
+    this.wanted = [];
+    for (const body of planets) {
+      const style = this.styles.get(body.id);
+      if (style === undefined) continue;
+      const base = {
+        id: body.id,
+        label: body.label,
+        color: readableInk(style.color, uiTokens().canvasBg, 4.5) as `#${string}`,
+        mark: style.mark,
+        dash: style.dash,
+        emphasis: emphasis.get(body.id) ?? 'normal',
+      };
+      if (measure === 'working' || measure === 'turns' || measure === 'waiting') {
+        const planet = day.planets.get(body.id);
+        if (planet?.known !== true) continue;
+        lines.push({ ...base, points: planet[measure], partial: planet.partial });
+        continue;
+      }
+      if (off) continue;
+      this.wanted = [...this.wanted, body.address];
+      const state = this.trailState(body, input);
+      const trail =
+        state.kind === 'ready' ? state.trail : state.kind === 'failed' ? state.last : null;
+      if (trail === null) {
+        // The switch was turned on a moment ago: `off` is a read that has not begun.
+        const why = state.kind === 'off' || state.kind === 'ready' ? 'waiting' : state.kind;
+        waiting ||= why === 'waiting';
+        missing(body, why);
+        continue;
+      }
+      if (measure === 'context') {
+        const limit = contextLimitOf(trail, body.contextCapacity);
+        const points = this.contextSeries(trail, null, day);
+        if (points.length === 0) missing(body, whyNoContext(trail, day.toMs));
+        else {
+          if (limit === null) missing(body, 'no-limit');
+          lines.push({ ...base, points, partial: new Set(), limit });
+          trails.set(body.id, trail);
+        }
+      } else {
+        const hours = this.tokenSeries(trail, day);
+        if (hours.points.every((point) => point.y === null)) {
+          missing(body, whyNoTokens(trail, day.fromMs));
+          continue;
+        }
+        lines.push({ ...base, ...hours });
+      }
+    }
+    // One scale for all: percent only where every agent says how many tokens fit.
+    const contextInTokens = measure === 'context' && lines.some((line) => line.limit === null);
+    if (measure === 'context' && !contextInTokens) {
+      lines = lines.map((line) => {
+        const trail = trails.get(line.id);
+        return trail === undefined
+          ? line
+          : { ...line, points: this.contextSeries(trail, line.limit ?? null, day) };
+      });
+    }
+    // The count holds where a long list of names is cut off.
+    const notes = [...without].map(([reason, names]) =>
+      names.length === 1
+        ? `${reason}: ${names[0]}`
+        : `${reason} (${names.length}): ${names.join(', ')}`,
+    );
+    return {
+      measure,
+      contextInTokens,
+      folded: this.fold ?? input.canvasHeight < LOW_CANVAS_H,
+      recording: !input.demo,
+      loaded: input.demo || this.loadedAtMs !== null,
+      usageOff: off,
+      reading: waiting,
+      day,
+      planetCount: planets.length,
+      lines,
+      notes,
+      totals: totals(planets, day, input.index),
+      readingX: this.readingX,
+      context: this.context(input.reducedMotion),
+      onMeasure: (next, cx) => {
+        this.measure = next;
+        this.readingX = null;
+        cx.notify();
+      },
+      onFold: (folded, cx) => {
+        this.fold = folded;
+        cx.notify();
+      },
+      onReading: (x) => {
+        this.readingX = x;
+        this.readingMoved = true;
+      },
+    };
+  }
+
+  private context(reducedMotion: boolean): KitRenderContext {
+    return {
+      host: this.host,
+      tokens: KIT_TOKENS,
+      skin: SIMIAN_SPACE_SKIN,
+      reducedMotion,
+    };
+  }
+
+  private trailState(body: Body, input: SystemSceneInput): AgentTrailState {
+    if (!input.demo) return this.options.trails.agentTrail(body.address);
+    const at = Math.floor(input.nowMs / TRAIL_SLOT_MS) * TRAIL_SLOT_MS;
+    let held = this.demoTrails.get(body.address);
+    if (held?.at !== at) {
+      const hasHelpers = (input.index.moonsByParent.get(body.id)?.length ?? 0) > 0;
+      held = { at, trail: demoTrail(body.address, body.contextCapacity, at, hasHelpers) };
+      this.demoTrails.set(body.address, held);
+    }
+    return { kind: 'ready', trail: held.trail, readAtMs: at };
+  }
+
+  private contextSeries(
+    trail: AgentTrail,
+    limit: number | null,
+    day: SystemDay,
+  ): readonly TrendPoint[] {
+    let held = this.contexts.get(trail);
+    if (held?.toMs !== day.toMs) {
+      held = { toMs: day.toMs, byLimit: new Map() };
+      this.contexts.set(trail, held);
+    }
+    let points = held.byLimit.get(limit);
+    if (points === undefined) {
+      points = contextPoints(trail, limit, day.fromMs, day.toMs);
+      held.byLimit.set(limit, points);
+    }
+    return points;
+  }
+
+  private tokenSeries(trail: AgentTrail, day: SystemDay): TokenHours {
+    let held = this.tokens.get(trail);
+    if (held?.day !== day) {
+      held = { day, value: tokenHours(trail, day.hours) };
+      this.tokens.set(trail, held);
+    }
+    return held.value;
+  }
+}
+
+type Missing = NoValue | 'waiting' | 'failed' | 'no-limit';
+
+// Not read yet, a failed read, and a program that does not report are different states.
+function missingText(body: Body, why: Missing): string {
+  switch (why) {
+    case 'waiting':
+      return 'Reading session record';
+    case 'failed':
+      return 'Session record could not be read';
+    case 'coming':
+      return 'No complete minute yet';
+    case 'older':
+      return 'No value in the last 24 hours';
+    case 'no-limit':
+      return 'In tokens, because the context size is not known';
+    case 'not-reported':
+      return `Not reported by ${body.software ?? 'its software'}`;
+  }
+}
+
+function ownColor(provider: string): `#${string}` | null {
+  const found = (PROVIDERS as Readonly<Record<string, { colors: readonly number[] }>>)[provider];
+  const color = found?.colors[2];
+  return color === undefined ? null : `#${color.toString(16).padStart(6, '0')}`;
+}
+
+function palette(): readonly `#${string}`[] {
+  const c = KIT_TOKENS.colors;
+  return [
+    ...([c.series1, c.series2, c.series3, c.series4, c.series5, c.series6] as `#${string}`[]),
+    ...SERIES_EXTRA_COLORS,
+  ];
+}
+
+// Working and idle count planets; a waiting moon needs a person as much as a planet does.
+function totals(planets: Planets, day: SystemDay, index: SnapshotIndex): BandModel['totals'] {
+  let working = 0;
+  let idle = 0;
+  let waiting = 0;
+  let turns = 0;
+  let workedMs = 0;
+  let known = false;
+  let atLeast = false;
+  const bodies = [...planets];
+  for (let at = 0; at < bodies.length; at += 1) {
+    const body = bodies[at];
+    if (body === undefined) continue;
+    bodies.push(...(index.moonsByParent.get(body.id) ?? []));
+    if (isHostUnavailable(body, index)) continue;
+    if (body.status === 'blocked') waiting += 1;
+    if (body.role === 'moon') continue;
+    if (body.status === 'working') working += 1;
+    if (body.status === 'idle' || body.status === 'done') idle += 1;
+  }
+  for (const body of planets) {
+    const planet = day.planets.get(body.id);
+    if (planet?.known !== true) {
+      atLeast = true;
+      continue;
+    }
+    known = true;
+    atLeast ||= planet.atLeast;
+    turns += planet.turnCount;
+    workedMs += planet.workedMs;
+  }
+  const bound = atLeast ? '≥' : '';
+  return {
+    working,
+    waiting,
+    idle,
+    turns: known ? `${bound}${turns} turns` : 'Turns unknown',
+    worked: known ? `${bound}${formatDuration(workedMs)} worked` : 'Hours unknown',
+  };
+}

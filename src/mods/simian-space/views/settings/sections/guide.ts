@@ -275,6 +275,21 @@ export function renderSettingsGuideSection(p: SettingsGuideSectionProps): Native
           ),
         ),
     );
+  footer
+    .child(section('A solar system'))
+    .child(
+      frame()
+        .child(
+          copy(
+            'Open a system to compare its planets over 24 hours: Working, Turns, Waiting, Context, and Tokens. Each line has the color and mark beside its planet’s name. Press a line to select the planet.',
+          ),
+        )
+        .child(
+          copy(
+            'A hatched stretch was not observed. ≥ marks a partly observed value. Point at the chart to rank every planet at that hour, below the lines. Context and Tokens need Read session records.',
+          ),
+        ),
+    );
   rows.push(footer);
   const index = Object.keys(guideLinks).findIndex((key) => p.focus === `guide-${key}`);
   p.reveal?.(

@@ -54,9 +54,9 @@ export function describeTrendReading(
   plot: TrendPlot,
   x: number,
 ): string {
-  const format = options.formatValue ?? formatChartNumber;
+  const format = readingFormat(options, x);
   const values = rankLines(options, plot, x).map(
-    ({ line, value }) => `${line.label} ${format(value)}`,
+    ({ line, value }) => `${line.label} ${format(value, line.id)}`,
   );
   const note = options.footnote === undefined ? [] : [options.footnote];
   return [
@@ -73,11 +73,11 @@ export function renderTrendReading(
   plot: TrendPlot,
   shapes: TrendShapes,
   x: number,
-  onRowPress: ((id: string) => void) | undefined,
+  onRowPress: ((id: string, context?: unknown) => void) | undefined,
 ): TrendReadingPanel {
-  const format = options.formatValue ?? formatChartNumber;
+  const format = readingFormat(options, x);
   const ranked = rankLines(options, plot, x);
-  const texts = ranked.map(({ value }) => format(value));
+  const texts = ranked.map(({ line, value }) => format(value, line.id));
   const title = readingTitle(options, x);
   const note = options.readingNote?.(x);
   const guideX = xToColumn(plot, x);
@@ -161,6 +161,18 @@ export function renderTrendReading(
     }),
   });
   return { node, placement };
+}
+
+/** How a value read at `x` is written: by `formatReading` when the caller gives one. */
+function readingFormat(
+  options: TrendChartOptions,
+  x: number,
+): (value: number, lineId: string) => string {
+  const { formatReading } = options;
+  const format = options.formatValue ?? formatChartNumber;
+  return formatReading === undefined
+    ? (value) => format(value)
+    : (value, lineId) => formatReading(value, x, lineId, 'reading');
 }
 
 function rankLines(options: TrendChartOptions, plot: TrendPlot, x: number): RankedLine[] {

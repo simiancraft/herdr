@@ -90,8 +90,8 @@ export interface TrendChartApi {
   readonly readLast: () => boolean;
   readonly clearReading: () => boolean;
   readonly pointAt: (px: number, py: number) => void;
-  readonly pressPlot: () => void;
-  readonly pressLine: (id: string) => void;
+  readonly pressPlot: (context?: unknown) => void;
+  readonly pressLine: (id: string, context?: unknown) => void;
 }
 
 interface TrendChartStoreState {
@@ -152,8 +152,11 @@ export const trendChartPrimitive = definePrimitive({
     width: 'number',
     height: 'number',
     names: 'string',
+    legend: 'boolean',
     grid: 'string',
     formatX: 'callback',
+    formatReading: 'callback',
+    reading: 'string',
     formatValue: 'callback',
     formatAxis: 'callback',
     readingNote: 'callback',
@@ -257,17 +260,17 @@ export const trendChartPrimitive = definePrimitive({
           pressable && flag === null ? findNearestLine(plot.lines, px, py, PRESS_DISTANCE) : null;
         read(stop, { nearLine });
       },
-      pressPlot: () => {
+      pressPlot: (press) => {
         const { held, nearLine } = context.store.get();
         const { onLinePress } = context.options();
         if (onLinePress === undefined) return;
         if (held) context.store.set({ held: false });
-        else if (nearLine !== null) onLinePress(nearLine);
+        else if (nearLine !== null) onLinePress(nearLine, press);
         else if (getActiveX() !== null) context.store.set({ held: true });
       },
-      pressLine: (id) => {
+      pressLine: (id, press) => {
         context.store.set({ held: false });
-        context.options().onLinePress?.(id);
+        context.options().onLinePress?.(id, press);
       },
     };
   },
@@ -312,7 +315,7 @@ export const trendChartPrimitive = definePrimitive({
         },
       },
       press: ({ api }, event) => {
-        if (event?.source !== 'keyboard') api.pressPlot();
+        if (event?.source !== 'keyboard') api.pressPlot(event?.context);
       },
     }),
     lineName: slot<LineNameSlotProps, Record<string, never>>({
@@ -332,9 +335,9 @@ export const trendChartPrimitive = definePrimitive({
         tabindex: String(api.roving.tabIndexFor(s, key)),
         'aria-label': props.name,
       }),
-      press: ({ key, api }) => {
+      press: ({ key, api }, event) => {
         api.roving.handleItemFocus(key);
-        api.pressLine(key);
+        api.pressLine(key, event?.context);
       },
     }),
     lineText: slot<LineIdProps, Record<string, never>>({ props: LINE_ID_SCHEMA }),
@@ -675,7 +678,10 @@ function renderReading(
     reusePaths: true,
   });
   const onRowPress = options.onLinePress === undefined ? undefined : instance.api.pressLine;
-  const panel = renderTrendReading(context, options, plot, shapes, x, onRowPress);
+  const panel =
+    options.reading === 'none'
+      ? null
+      : renderTrendReading(context, options, plot, shapes, x, onRowPress);
   const origin = tokens.space.s0;
   return [
     ...(guide === null
@@ -687,9 +693,13 @@ function renderReading(
             .top(origin),
         ]),
     marks.absolute().left(origin).top(origin),
-    panel.node
-      .absolute()
-      .left(Math.round(panel.placement.left))
-      .top(Math.round(panel.placement.top)),
+    ...(panel === null
+      ? []
+      : [
+          panel.node
+            .absolute()
+            .left(Math.round(panel.placement.left))
+            .top(Math.round(panel.placement.top)),
+        ]),
   ];
 }

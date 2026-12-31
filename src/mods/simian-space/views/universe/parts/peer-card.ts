@@ -17,11 +17,13 @@ import { formatAgeLabel, formatShortAge } from '../../../model/format/time.ts';
 import { AGENT_USAGE_OFF_TOOLTIP, usageText } from '../../../model/format/usage.ts';
 import type { ScanEmphasisLevel } from '../../../model/select/scan.ts';
 import { scanEmphasis } from '../../../model/select/scan.ts';
+import type { LineStyle } from '../../../model/system/styles.ts';
 import type { Body, ScanMode } from '../../../model/types.ts';
 import { button } from '../../../ui/button.ts';
 import { type CardTone, card } from '../../../ui/card.ts';
 import { OPACITY, SPACE, TEXT_SIZE, type UiTokens } from '../../../ui/tokens.ts';
 import type { UniverseViewHandlers } from '../types.ts';
+import { seriesMark } from './series-mark.ts';
 
 const PLATE_HEADER_COMPACT_H = 42;
 const PLATE_HEADER_WIDE_H = 44;
@@ -38,6 +40,10 @@ export interface PeerColumnOptions
     import('../types.ts').UniverseCanvasProps,
     'pictures' | 'openTerminal' | 'terminalAction' | 'focusAgent' | 'focusAction'
   > {
+  /** Tells this planet's line apart in the charts above. */
+  lineStyle?: LineStyle | undefined;
+  /** Its day, then where it works. */
+  facts?: readonly [string, string] | undefined;
   selected: boolean;
   selectedMoonId: string | null;
   scan: ScanMode;
@@ -98,7 +104,14 @@ export function renderPeerColumn(
     opacity,
     onClick: (cx, e) => opts.handlers.onClickPlanet(planet.id, e.click_count, cx),
     itemZones: [
-      renderPeerHeading(t, planet, cardText.heading, cardText.subtitle, opts.compactCard),
+      renderPeerHeading(
+        t,
+        planet,
+        cardText.heading,
+        cardText.subtitle,
+        opts.compactCard,
+        opts.lineStyle,
+      ),
       renderPeerMetricsPlate(t, planet, cardText.modelLine, opts),
       opts.pictures
         ? closeOrbit(
@@ -140,6 +153,7 @@ export function renderPeerColumn(
           ]
         : []),
       renderPeerTaskPreview(t, planet),
+      ...(opts.facts ? [renderPeerFacts(t, planet, opts.facts)] : []),
       ...(opts.openTerminal ? [renderTerminalActions(t, planet, opts)] : []),
       renderPeerFooter(t, planet, blockedSuffix, opts.hostUnavailable, opts.handlers),
     ],
@@ -306,6 +320,7 @@ function renderPeerHeading(
   heading: string,
   subtitle: string,
   compactCard: boolean,
+  lineStyle: LineStyle | undefined,
 ): NativeElement {
   return v_flex()
     .w_full()
@@ -316,6 +331,11 @@ function renderPeerHeading(
         .max_w_full()
         .items_center()
         .gap(SPACE.s5)
+        .when(lineStyle !== undefined, (el) =>
+          lineStyle === undefined
+            ? el
+            : el.child(seriesMark(t, `planet-mark-${planet.id}`, lineStyle.mark, lineStyle.color)),
+        )
         .child(
           div()
             .min_w(SPACE.s0)
@@ -350,6 +370,21 @@ function renderPeerTaskPreview(t: UiTokens, planet: Body): NativeElement {
     .text_size(TEXT_SIZE.lead)
     .text_color(taskPreview.quiet ? t.textDim : t.text)
     .child(taskPreview.text);
+}
+
+function renderPeerFacts(
+  t: UiTokens,
+  planet: Body,
+  facts: readonly [string, string],
+): NativeElement {
+  return v_flex()
+    .id(`planet-facts-${planet.id}`)
+    .w_full()
+    .text_size(TEXT_SIZE.caption)
+    .text_color(t.textMuted)
+    .tooltip(facts.join('. '))
+    .child(div().w_full().truncate().child(facts[0]))
+    .child(div().w_full().truncate().child(facts[1]));
 }
 
 function renderPeerFooter(

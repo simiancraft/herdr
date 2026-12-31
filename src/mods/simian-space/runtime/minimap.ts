@@ -14,6 +14,13 @@ type Tab = 'tree' | 'universe';
 
 export class Minimap {
   private open = false;
+  get opened(): boolean {
+    return this.open;
+  }
+  show(cx: Context): void {
+    this.open = true;
+    cx.notify();
+  }
   private action: ((key: string, cx: Context) => void) | null = null;
   activate(key: string, cx: Context) {
     this.action?.(key, cx);
@@ -26,6 +33,8 @@ export class Minimap {
     tree: TreeView['geography'],
     focus: string | null,
     fit: (tab: Tab, cx: Context) => void,
+    /** Drawn only while it is open or holds the keyboard's place. */
+    folded = false,
   ) {
     const { t, camera, canvasHeight: h, index } = p;
     const w = p.canvasWidth - (p.overlayWidth ?? 0);
@@ -102,6 +111,7 @@ export class Minimap {
         if (dot) jump(dot.site, cx);
       }
     };
+    if (folded && !this.open && !focus?.startsWith('mini-')) return null;
     return drawMinimap({
       t,
       width,

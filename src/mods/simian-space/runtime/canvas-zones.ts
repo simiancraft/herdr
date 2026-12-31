@@ -36,6 +36,7 @@ import { renderBackgrounds } from '../views/settings/sections/backgrounds.ts';
 import { renderSettingsDataSection } from '../views/settings/sections/data.ts';
 import type { renderWorkspaceShell } from '../views/shell/index.ts';
 import { computeCanvasBudget, MAP_RAIL_W } from '../views/shell/layout.ts';
+import { renderSystemBand } from '../views/universe/band/system-band.ts';
 import { renderUniverseCanvas } from '../views/universe/index.ts';
 import type { ActivityController } from './activity-controller.ts';
 import type { ActivityReading } from './activity-record.ts';
@@ -49,6 +50,7 @@ import { createFactoryLooksRegistrationAdapter } from './factory-looks-view.ts';
 import type { FactorySettings } from './factory-settings.ts';
 import { renderRegistration } from './registration-view.ts';
 import type { SnapshotStore } from './snapshot-store.ts';
+import type { SystemDayView } from './system-day.ts';
 import type { ViewHandles } from './view-handles.ts';
 
 type ShellProps = Parameters<typeof renderWorkspaceShell>[0]['shellProps'];
@@ -200,6 +202,7 @@ export function renderActiveCanvasZone(
     activity: ActivityController;
     readActivity: (range: ActivityRange) => ActivityReading;
     components: ComponentsController;
+    systemDay?: SystemDayView;
     handlers: ActiveZoneHandlers;
   },
 ): NativeElement {
@@ -210,7 +213,36 @@ export function renderActiveCanvasZone(
     case 'tree':
     case 'universe': {
       const show = deps.explorer ? deps.explorer.render.bind(deps.explorer) : renderUniverseCanvas;
+      const systemScene =
+        cam.tab === 'universe' && cam.scale === 'system' && cam.systemId !== null
+          ? deps.systemDay?.scene({
+              snapshot,
+              index,
+              systemId: cam.systemId,
+              selectedId: nav.selection.kind === 'body' ? nav.selection.bodyId : null,
+              demo: nav.demoMode,
+              nowMs,
+              canvasHeight: budget.canvasHeight,
+              provider: (body) => deps.agentWorlds?.identity(body).provider ?? '',
+              reducedMotion: nav.reducedMotion,
+            })
+          : undefined;
+      const band = systemScene
+        ? renderSystemBand({
+            t,
+            band: systemScene.band,
+            width: budget.canvasWidth,
+            canvasHeight: budget.canvasHeight,
+            onSelect: (bodyId, cx) => {
+              deps.systemDay?.reveal(bodyId);
+              deps.handlers.universe.onSelectPlanet(bodyId, cx);
+            },
+            onOpenData: deps.handlers.universe.onOpenDataSettings,
+          })
+        : undefined;
       return show({
+        systemScene,
+        band,
         terminalAction: (b: Body) =>
           bodyActions(b, snapshot.mode, nav.replayEventId !== null, isHostUnavailable(b, index))
             .terminal,
