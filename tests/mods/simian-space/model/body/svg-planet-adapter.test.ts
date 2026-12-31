@@ -75,6 +75,7 @@ describe('svg-planet-adapter (single contact point with model/planet/)', () => {
     const seeded2 = seededSvgPlanetDefinition(102);
 
     const oceanHash = hashPlanetDefinition(ocean);
+    expect(oceanHash).toBe('relief-2-0b72624fae46153d');
     expect(oceanHash).toBe(hashPlanetDefinition(getSvgPlanetDefinition('ocean')));
     expect(oceanHash).not.toMatch(/^b2-/);
     expect(oceanHash).toMatch(/^[a-z0-9._-]+-[0-9a-f]{16}$/i);
