@@ -23,8 +23,8 @@ import {
 } from '../src/lib/simian-herdr-ui/components/galactic-backdrop/skies.ts';
 
 const ART_DIR = resolve(import.meta.dir, '../src/mods/simian-space/assets/art');
-const GAS_W = Math.round(SKY_WIDTH / 2);
-const GAS_H = Math.round(SKY_HEIGHT / 2);
+const BASE_W = Math.round(SKY_WIDTH / 2);
+const BASE_H = Math.round(SKY_HEIGHT / 2);
 
 interface LayerExportSpec {
   readonly file: string;
@@ -34,80 +34,74 @@ interface LayerExportSpec {
 
 const LAYER_EXPORTS: readonly LayerExportSpec[] = [
   {
-    file: 'sky-cygnus-gas.svg',
+    file: 'sky-cygnus-base.svg',
     scene: 'cygnus',
     options: {
-      layer: 'interstellar-medium',
-      prefix: 'cygnus-gas',
-      renderWidth: GAS_W,
-      renderHeight: GAS_H,
+      layer: 'backdrop-base',
+      prefix: 'cygnus-base',
+      renderWidth: BASE_W,
+      renderHeight: BASE_H,
     },
   },
   {
-    file: 'sky-cygnus-distant.svg',
+    file: 'sky-cygnus-steady.svg',
     scene: 'cygnus',
-    options: { layer: 'distant-stars', prefix: 'cygnus-distant', standaloneLayer: true },
+    options: { layer: 'stars-steady', prefix: 'cygnus-steady' },
   },
   {
-    file: 'sky-cygnus-foreground.svg',
+    file: 'sky-cygnus-twinkle-a.svg',
     scene: 'cygnus',
-    options: { layer: 'foreground-stars', prefix: 'cygnus-foreground', standaloneLayer: true },
+    options: { layer: 'stars-twinkle-a', prefix: 'cygnus-twinkle-a' },
   },
   {
-    file: 'sky-cinder-gas.svg',
+    file: 'sky-cygnus-twinkle-b.svg',
+    scene: 'cygnus',
+    options: { layer: 'stars-twinkle-b', prefix: 'cygnus-twinkle-b' },
+  },
+  {
+    file: 'sky-cygnus-twinkle-c.svg',
+    scene: 'cygnus',
+    options: { layer: 'stars-twinkle-c', prefix: 'cygnus-twinkle-c' },
+  },
+  {
+    file: 'sky-cygnus-twinkle-d.svg',
+    scene: 'cygnus',
+    options: { layer: 'stars-twinkle-d', prefix: 'cygnus-twinkle-d' },
+  },
+  {
+    file: 'sky-cinder-base.svg',
     scene: 'cinder',
     options: {
-      layer: 'interstellar-medium',
-      prefix: 'cinder-gas',
-      renderWidth: GAS_W,
-      renderHeight: GAS_H,
+      layer: 'backdrop-base',
+      prefix: 'cinder-base',
+      renderWidth: BASE_W,
+      renderHeight: BASE_H,
     },
   },
   {
-    file: 'sky-cinder-shell.svg',
+    file: 'sky-cinder-steady.svg',
     scene: 'cinder',
-    options: {
-      layer: 'shock-fronts',
-      prefix: 'cinder-shell',
-      renderWidth: GAS_W,
-      renderHeight: GAS_H,
-      standaloneLayer: true,
-    },
+    options: { layer: 'stars-steady', prefix: 'cinder-steady' },
   },
   {
-    file: 'sky-cinder-distant.svg',
+    file: 'sky-cinder-twinkle-a.svg',
     scene: 'cinder',
-    options: { layer: 'distant-stars', prefix: 'cinder-distant', standaloneLayer: true },
+    options: { layer: 'stars-twinkle-a', prefix: 'cinder-twinkle-a' },
   },
   {
-    file: 'sky-cinder-foreground.svg',
+    file: 'sky-cinder-twinkle-b.svg',
     scene: 'cinder',
-    options: {
-      layer: 'foreground-stars',
-      prefix: 'cinder-foreground',
-      anchorFilter: 'free',
-      standaloneLayer: true,
-    },
+    options: { layer: 'stars-twinkle-b', prefix: 'cinder-twinkle-b' },
   },
   {
-    file: 'sky-cinder-gas-anchors.svg',
+    file: 'sky-cinder-twinkle-c.svg',
     scene: 'cinder',
-    options: {
-      layer: 'foreground-stars',
-      prefix: 'cinder-gas-anchors',
-      anchorFilter: 'gas',
-      standaloneLayer: true,
-    },
+    options: { layer: 'stars-twinkle-c', prefix: 'cinder-twinkle-c' },
   },
   {
-    file: 'sky-cinder-shell-anchors.svg',
+    file: 'sky-cinder-twinkle-d.svg',
     scene: 'cinder',
-    options: {
-      layer: 'foreground-stars',
-      prefix: 'cinder-shell-anchors',
-      anchorFilter: 'shell',
-      standaloneLayer: true,
-    },
+    options: { layer: 'stars-twinkle-d', prefix: 'cinder-twinkle-d' },
   },
 ];
 

@@ -1112,7 +1112,7 @@ describe('SimianSpace main.ts integration behavior', () => {
     }
   });
 
-  test('workspace shell mounts 6-plane Cinder Veil galactic backdrop with slow parallax respecting Motion toggle', () => {
+  test('workspace shell mounts 6-plane Cinder Veil galactic backdrop with twinkling stars respecting Motion toggle', () => {
     herdrMock.props = () => ({ demo: true });
     const cx = makeFakeContext();
     const view = new SimianSpace();
@@ -1124,12 +1124,16 @@ describe('SimianSpace main.ts integration behavior', () => {
       const backdrop = findById(root, 'simian-space-galactic-backdrop');
       expect(backdrop).not.toBeNull();
 
-      const countLoops = (node: RecordedNode): number => {
-        let total = node.calls.filter((c) => c.method === 'loop').length;
-        for (const child of node.childNodes) {
-          total += countLoops(child);
+      const collectLoops = (node: RecordedNode, out: string[] = []): string[] => {
+        for (const call of node.calls) {
+          if (call.method === 'loop' && typeof call.args[0] === 'string') {
+            out.push(call.args[0]);
+          }
         }
-        return total;
+        for (const child of node.childNodes) {
+          collectLoops(child, out);
+        }
+        return out;
       };
       const collectImages = (node: RecordedNode, out: string[] = []): string[] => {
         if (node.kind === 'image' && node.srcPath !== null) out.push(node.srcPath);
@@ -1139,22 +1143,27 @@ describe('SimianSpace main.ts integration behavior', () => {
 
       const images = collectImages(backdrop as RecordedNode);
       expect(images).toEqual([
-        'mods/simian-space/sky-cinder-gas.svg',
-        'mods/simian-space/sky-cinder-shell.svg',
-        'mods/simian-space/sky-cinder-distant.svg',
-        'mods/simian-space/sky-cinder-foreground.svg',
-        'mods/simian-space/sky-cinder-gas-anchors.svg',
-        'mods/simian-space/sky-cinder-shell-anchors.svg',
+        'mods/simian-space/sky-cinder-base.svg',
+        'mods/simian-space/sky-cinder-steady.svg',
+        'mods/simian-space/sky-cinder-twinkle-a.svg',
+        'mods/simian-space/sky-cinder-twinkle-b.svg',
+        'mods/simian-space/sky-cinder-twinkle-c.svg',
+        'mods/simian-space/sky-cinder-twinkle-d.svg',
       ]);
-      // 6 planes x 2 axes (48s X, 24s Y) = 12 native parallax loops when Motion is on
-      expect(countLoops(backdrop as RecordedNode)).toBe(12);
+      // 4 out-of-phase opacity twinkle loops and zero position loops (no pixel-snapping twitch)
+      expect(collectLoops(backdrop as RecordedNode)).toEqual([
+        'opacity',
+        'opacity',
+        'opacity',
+        'opacity',
+      ]);
 
-      // Toggling reduced motion removes all parallax loops immediately
+      // Toggling reduced motion removes all twinkle loops immediately
       findById(root, 'toggle-reduced-motion')?.onClick?.({ click_count: 1 }, cx);
       root = view.render();
       const staticBackdrop = findById(root, 'simian-space-galactic-backdrop');
       expect(staticBackdrop).not.toBeNull();
-      expect(countLoops(staticBackdrop as RecordedNode)).toBe(0);
+      expect(collectLoops(staticBackdrop as RecordedNode)).toEqual([]);
     } finally {
       view.close(cx);
     }

@@ -1,17 +1,17 @@
-<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1456 816" width="728" height="408" role="img" aria-labelledby="cygnus-gas-title cygnus-gas-desc">
-<title id="cygnus-gas-title">Cygnus Drift</title>
-<desc id="cygnus-gas-desc">An oblique river of cold starlight, split by dark clouds and a small amber core.</desc>
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1456 816" width="728" height="408" role="img" aria-labelledby="cygnus-base-title cygnus-base-desc">
+<title id="cygnus-base-title">Cygnus Drift</title>
+<desc id="cygnus-base-desc">An oblique river of cold starlight, split by dark clouds and a small amber core.</desc>
 <defs>
-<radialGradient id="cygnus-gas-haze"><stop stop-color="#f00" offset="0" stop-opacity="1"/><stop stop-color="#f00" offset="0.12" stop-opacity="0.93"/><stop stop-color="#f00" offset="0.25" stop-opacity="0.78"/><stop stop-color="#f00" offset="0.38" stop-opacity="0.58"/><stop stop-color="#f00" offset="0.52" stop-opacity="0.35"/><stop stop-color="#f00" offset="0.68" stop-opacity="0.15"/><stop stop-color="#f00" offset="0.86" stop-opacity="0.032"/><stop stop-color="#f00" offset="1" stop-opacity="0"/></radialGradient>
-<radialGradient id="cygnus-gas-shock"><stop stop-color="#0f0" offset="0" stop-opacity="1"/><stop stop-color="#0f0" offset="0.12" stop-opacity="0.93"/><stop stop-color="#0f0" offset="0.25" stop-opacity="0.78"/><stop stop-color="#0f0" offset="0.38" stop-opacity="0.58"/><stop stop-color="#0f0" offset="0.52" stop-opacity="0.35"/><stop stop-color="#0f0" offset="0.68" stop-opacity="0.15"/><stop stop-color="#0f0" offset="0.86" stop-opacity="0.032"/><stop stop-color="#0f0" offset="1" stop-opacity="0"/></radialGradient>
-<radialGradient id="cygnus-gas-embers"><stop stop-color="#00f" offset="0" stop-opacity="1"/><stop stop-color="#00f" offset="0.12" stop-opacity="0.93"/><stop stop-color="#00f" offset="0.25" stop-opacity="0.78"/><stop stop-color="#00f" offset="0.38" stop-opacity="0.58"/><stop stop-color="#00f" offset="0.52" stop-opacity="0.35"/><stop stop-color="#00f" offset="0.68" stop-opacity="0.15"/><stop stop-color="#00f" offset="0.86" stop-opacity="0.032"/><stop stop-color="#00f" offset="1" stop-opacity="0"/></radialGradient>
-<radialGradient id="cygnus-gas-dust"><stop stop-color="#000" offset="0" stop-opacity="1"/><stop stop-color="#000" offset="0.12" stop-opacity="0.93"/><stop stop-color="#000" offset="0.25" stop-opacity="0.78"/><stop stop-color="#000" offset="0.38" stop-opacity="0.58"/><stop stop-color="#000" offset="0.52" stop-opacity="0.35"/><stop stop-color="#000" offset="0.68" stop-opacity="0.15"/><stop stop-color="#000" offset="0.86" stop-opacity="0.032"/><stop stop-color="#000" offset="1" stop-opacity="0"/></radialGradient>
-<radialGradient id="cygnus-gas-flare0"><stop stop-color="#408dff" offset="0" stop-opacity="1"/><stop stop-color="#408dff" offset="0.04" stop-opacity="0.78"/><stop stop-color="#408dff" offset="0.1" stop-opacity="0.42"/><stop stop-color="#408dff" offset="0.23" stop-opacity="0.2"/><stop stop-color="#408dff" offset="0.48" stop-opacity="0.056"/><stop stop-color="#408dff" offset="0.75" stop-opacity="0.014"/><stop stop-color="#408dff" offset="1" stop-opacity="0"/></radialGradient>
-<radialGradient id="cygnus-gas-flare1"><stop stop-color="#75c6ff" offset="0" stop-opacity="1"/><stop stop-color="#75c6ff" offset="0.04" stop-opacity="0.78"/><stop stop-color="#75c6ff" offset="0.1" stop-opacity="0.42"/><stop stop-color="#75c6ff" offset="0.23" stop-opacity="0.2"/><stop stop-color="#75c6ff" offset="0.48" stop-opacity="0.056"/><stop stop-color="#75c6ff" offset="0.75" stop-opacity="0.014"/><stop stop-color="#75c6ff" offset="1" stop-opacity="0"/></radialGradient>
-<radialGradient id="cygnus-gas-flare2"><stop stop-color="#b9c8ff" offset="0" stop-opacity="1"/><stop stop-color="#b9c8ff" offset="0.04" stop-opacity="0.78"/><stop stop-color="#b9c8ff" offset="0.1" stop-opacity="0.42"/><stop stop-color="#b9c8ff" offset="0.23" stop-opacity="0.2"/><stop stop-color="#b9c8ff" offset="0.48" stop-opacity="0.056"/><stop stop-color="#b9c8ff" offset="0.75" stop-opacity="0.014"/><stop stop-color="#b9c8ff" offset="1" stop-opacity="0"/></radialGradient>
-<radialGradient id="cygnus-gas-flare3"><stop stop-color="#2864ff" offset="0" stop-opacity="1"/><stop stop-color="#2864ff" offset="0.04" stop-opacity="0.78"/><stop stop-color="#2864ff" offset="0.1" stop-opacity="0.42"/><stop stop-color="#2864ff" offset="0.23" stop-opacity="0.2"/><stop stop-color="#2864ff" offset="0.48" stop-opacity="0.056"/><stop stop-color="#2864ff" offset="0.75" stop-opacity="0.014"/><stop stop-color="#2864ff" offset="1" stop-opacity="0"/></radialGradient>
-<radialGradient id="cygnus-gas-flare4"><stop stop-color="#ff9360" offset="0" stop-opacity="1"/><stop stop-color="#ff9360" offset="0.04" stop-opacity="0.78"/><stop stop-color="#ff9360" offset="0.1" stop-opacity="0.42"/><stop stop-color="#ff9360" offset="0.23" stop-opacity="0.2"/><stop stop-color="#ff9360" offset="0.48" stop-opacity="0.056"/><stop stop-color="#ff9360" offset="0.75" stop-opacity="0.014"/><stop stop-color="#ff9360" offset="1" stop-opacity="0"/></radialGradient>
-<filter id="cygnus-gas-gas" filterUnits="userSpaceOnUse" color-interpolation-filters="sRGB"
+<radialGradient id="cygnus-base-haze"><stop stop-color="#f00" offset="0" stop-opacity="1"/><stop stop-color="#f00" offset="0.12" stop-opacity="0.93"/><stop stop-color="#f00" offset="0.25" stop-opacity="0.78"/><stop stop-color="#f00" offset="0.38" stop-opacity="0.58"/><stop stop-color="#f00" offset="0.52" stop-opacity="0.35"/><stop stop-color="#f00" offset="0.68" stop-opacity="0.15"/><stop stop-color="#f00" offset="0.86" stop-opacity="0.032"/><stop stop-color="#f00" offset="1" stop-opacity="0"/></radialGradient>
+<radialGradient id="cygnus-base-shock"><stop stop-color="#0f0" offset="0" stop-opacity="1"/><stop stop-color="#0f0" offset="0.12" stop-opacity="0.93"/><stop stop-color="#0f0" offset="0.25" stop-opacity="0.78"/><stop stop-color="#0f0" offset="0.38" stop-opacity="0.58"/><stop stop-color="#0f0" offset="0.52" stop-opacity="0.35"/><stop stop-color="#0f0" offset="0.68" stop-opacity="0.15"/><stop stop-color="#0f0" offset="0.86" stop-opacity="0.032"/><stop stop-color="#0f0" offset="1" stop-opacity="0"/></radialGradient>
+<radialGradient id="cygnus-base-embers"><stop stop-color="#00f" offset="0" stop-opacity="1"/><stop stop-color="#00f" offset="0.12" stop-opacity="0.93"/><stop stop-color="#00f" offset="0.25" stop-opacity="0.78"/><stop stop-color="#00f" offset="0.38" stop-opacity="0.58"/><stop stop-color="#00f" offset="0.52" stop-opacity="0.35"/><stop stop-color="#00f" offset="0.68" stop-opacity="0.15"/><stop stop-color="#00f" offset="0.86" stop-opacity="0.032"/><stop stop-color="#00f" offset="1" stop-opacity="0"/></radialGradient>
+<radialGradient id="cygnus-base-dust"><stop stop-color="#000" offset="0" stop-opacity="1"/><stop stop-color="#000" offset="0.12" stop-opacity="0.93"/><stop stop-color="#000" offset="0.25" stop-opacity="0.78"/><stop stop-color="#000" offset="0.38" stop-opacity="0.58"/><stop stop-color="#000" offset="0.52" stop-opacity="0.35"/><stop stop-color="#000" offset="0.68" stop-opacity="0.15"/><stop stop-color="#000" offset="0.86" stop-opacity="0.032"/><stop stop-color="#000" offset="1" stop-opacity="0"/></radialGradient>
+<radialGradient id="cygnus-base-flare0"><stop stop-color="#408dff" offset="0" stop-opacity="1"/><stop stop-color="#408dff" offset="0.04" stop-opacity="0.78"/><stop stop-color="#408dff" offset="0.1" stop-opacity="0.42"/><stop stop-color="#408dff" offset="0.23" stop-opacity="0.2"/><stop stop-color="#408dff" offset="0.48" stop-opacity="0.056"/><stop stop-color="#408dff" offset="0.75" stop-opacity="0.014"/><stop stop-color="#408dff" offset="1" stop-opacity="0"/></radialGradient>
+<radialGradient id="cygnus-base-flare1"><stop stop-color="#75c6ff" offset="0" stop-opacity="1"/><stop stop-color="#75c6ff" offset="0.04" stop-opacity="0.78"/><stop stop-color="#75c6ff" offset="0.1" stop-opacity="0.42"/><stop stop-color="#75c6ff" offset="0.23" stop-opacity="0.2"/><stop stop-color="#75c6ff" offset="0.48" stop-opacity="0.056"/><stop stop-color="#75c6ff" offset="0.75" stop-opacity="0.014"/><stop stop-color="#75c6ff" offset="1" stop-opacity="0"/></radialGradient>
+<radialGradient id="cygnus-base-flare2"><stop stop-color="#b9c8ff" offset="0" stop-opacity="1"/><stop stop-color="#b9c8ff" offset="0.04" stop-opacity="0.78"/><stop stop-color="#b9c8ff" offset="0.1" stop-opacity="0.42"/><stop stop-color="#b9c8ff" offset="0.23" stop-opacity="0.2"/><stop stop-color="#b9c8ff" offset="0.48" stop-opacity="0.056"/><stop stop-color="#b9c8ff" offset="0.75" stop-opacity="0.014"/><stop stop-color="#b9c8ff" offset="1" stop-opacity="0"/></radialGradient>
+<radialGradient id="cygnus-base-flare3"><stop stop-color="#2864ff" offset="0" stop-opacity="1"/><stop stop-color="#2864ff" offset="0.04" stop-opacity="0.78"/><stop stop-color="#2864ff" offset="0.1" stop-opacity="0.42"/><stop stop-color="#2864ff" offset="0.23" stop-opacity="0.2"/><stop stop-color="#2864ff" offset="0.48" stop-opacity="0.056"/><stop stop-color="#2864ff" offset="0.75" stop-opacity="0.014"/><stop stop-color="#2864ff" offset="1" stop-opacity="0"/></radialGradient>
+<radialGradient id="cygnus-base-flare4"><stop stop-color="#ff9360" offset="0" stop-opacity="1"/><stop stop-color="#ff9360" offset="0.04" stop-opacity="0.78"/><stop stop-color="#ff9360" offset="0.1" stop-opacity="0.42"/><stop stop-color="#ff9360" offset="0.23" stop-opacity="0.2"/><stop stop-color="#ff9360" offset="0.48" stop-opacity="0.056"/><stop stop-color="#ff9360" offset="0.75" stop-opacity="0.014"/><stop stop-color="#ff9360" offset="1" stop-opacity="0"/></radialGradient>
+<filter id="cygnus-base-gas" filterUnits="userSpaceOnUse" color-interpolation-filters="sRGB"
     x="-128" y="-128" width="1712" height="1072">
   <!-- Warp the painted envelopes at two spatial scales. -->
   <feTurbulence type="fractalNoise" baseFrequency=".0045 .0056" numOctaves="6" seed="116" result="flow"/>
@@ -47,9 +47,9 @@
 </filter>
 
 </defs>
-<g id="cygnus-gas-interstellar-medium" filter="url(#cygnus-gas-gas)" style="isolation:isolate">
+<g id="cygnus-base-interstellar-medium" filter="url(#cygnus-base-gas)" style="isolation:isolate">
 <rect x="-128" y="-128" width="1712" height="1072" fill="#000"/>
-<g id="cygnus-gas-silicate" fill="url(#cygnus-gas-haze)">
+<g id="cygnus-base-silicate" fill="url(#cygnus-base-haze)">
 <ellipse rx="1060" ry="520" transform="translate(977 63) rotate(-6)" opacity="0.25"/>
 <ellipse rx="491" ry="262" transform="translate(876 372) rotate(15)" opacity="0.06"/>
 <ellipse rx="317" ry="143" transform="translate(544 466) rotate(-21)" opacity="0.11"/>
@@ -95,7 +95,7 @@
 <ellipse rx="290" ry="84" transform="translate(799 421) rotate(57)" opacity="0.1"/>
 <ellipse rx="319" ry="89" transform="translate(1333 770) rotate(31)" opacity="0.065"/>
 </g>
-<g id="cygnus-gas-ionization" fill="url(#cygnus-gas-shock)" style="mix-blend-mode:screen">
+<g id="cygnus-base-ionization" fill="url(#cygnus-base-shock)" style="mix-blend-mode:screen">
 <ellipse rx="280" ry="36" transform="translate(1173 228) rotate(-19)" opacity="0.46"/>
 <ellipse rx="188" ry="24" transform="translate(1234 200) rotate(-18)" opacity="0.38"/>
 <ellipse rx="204" ry="24" transform="translate(1048 267) rotate(-9)" opacity="0.65"/>
@@ -122,7 +122,7 @@
 <ellipse rx="260" ry="9" transform="translate(680 353) rotate(-27)" opacity="0.16"/>
 <ellipse rx="197" ry="13" transform="translate(1052 654) rotate(-49)" opacity="0.13"/>
 </g>
-<g id="cygnus-gas-hot-dust" fill="url(#cygnus-gas-embers)" style="mix-blend-mode:screen">
+<g id="cygnus-base-hot-dust" fill="url(#cygnus-base-embers)" style="mix-blend-mode:screen">
 <ellipse rx="204" ry="37" transform="translate(487 544) rotate(-37)" opacity="0.38"/>
 <ellipse rx="38" ry="9" transform="translate(471 535) rotate(-19)" opacity="0.49"/>
 <ellipse rx="67" ry="22" transform="translate(499 535) rotate(-41)" opacity="0.88"/>
@@ -131,7 +131,7 @@
 <ellipse rx="240" ry="98" transform="translate(504 542) rotate(-38)" opacity="0.14"/>
 <ellipse rx="170" ry="41" transform="translate(375 649) rotate(-26)" opacity="0.11"/>
 </g>
-<g id="cygnus-gas-extinction" fill="url(#cygnus-gas-dust)">
+<g id="cygnus-base-extinction" fill="url(#cygnus-base-dust)">
 <ellipse rx="348" ry="25" transform="translate(255 651) rotate(-49)" opacity="0.72"/>
 <ellipse rx="193" ry="19" transform="translate(349 555) rotate(-52)" opacity="0.74"/>
 <ellipse rx="186" ry="27" transform="translate(290 639) rotate(-30)" opacity="0.67"/>
@@ -153,7 +153,7 @@
 <ellipse rx="119" ry="12" transform="translate(111 607) rotate(-13)" opacity="0.61"/>
 <ellipse rx="194" ry="22" transform="translate(45 658) rotate(-23)" opacity="0.43"/>
 </g>
-<g id="cygnus-gas-gas-veins" fill="none" stroke="#0f0" style="mix-blend-mode:screen">
+<g id="cygnus-base-gas-veins" fill="none" stroke="#0f0" style="mix-blend-mode:screen">
 <path stroke-width="0.77" opacity="0.1" d="M720 211C829 230 998 327 1202 207"/>
 <path stroke-width="0.97" opacity="0.05" d="M718 210C821 218 986 320 1193 201"/>
 <path stroke-width="1.6" opacity="0.11" d="M722 196C823 229 991 318 1205 202"/>
@@ -215,7 +215,7 @@
 <path stroke-width="1.45" opacity="0.03" d="M162 575C202 611 341 482 401 449"/>
 <path stroke-width="3.02" opacity="0.05" d="M155 562C207 604 335 482 404 446"/>
 </g>
-<g id="cygnus-gas-dust-lanes" fill="none" stroke="#000">
+<g id="cygnus-base-dust-lanes" fill="none" stroke="#000">
 <path stroke-width="2.97" opacity="0.11" d="M370 459C342 522 249 624 183 789"/>
 <path stroke-width="0.61" opacity="0.14" d="M403 444C377 554 240 624 204 757"/>
 <path stroke-width="0.73" opacity="0.24" d="M397 465C368 513 250 588 173 758"/>
