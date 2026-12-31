@@ -111,6 +111,7 @@ describe('board setup finds the checkout and the skill folder (fakes only)', () 
       const remoteEntry = await prov.addRepository({
         rawRepository: 'acme/deep-demo',
         machine: 'forge-east',
+        machineLabel: 'forge-east',
         spaceFolders: [],
       });
       expect(await prov.setRemoteCheckoutPath(remoteEntry, '/remote/missing', 'forge-east')).toBe(
@@ -160,6 +161,7 @@ describe('board setup finds the checkout and the skill folder (fakes only)', () 
     const added = await prov.addRepository({
       rawRepository: 'acme/win-repo',
       machine: 'win-box',
+      machineLabel: 'win-box',
       spaceFolders: ['C:/work'],
     });
     expect(added.repository).toBe('acme/win-repo');
@@ -170,6 +172,40 @@ describe('board setup finds the checkout and the skill folder (fakes only)', () 
     expect(prov.stopByRepo.get(added.id)?.nextStep).toBe('Choose another machine under Read on.');
   });
 
+  test('adding a repository names the machine that cannot be reached, or that has several checkouts', async () => {
+    const { deps } = makeMemoryCache();
+    let reachable = false;
+    const prov = new RepoProvisioning({
+      cache: deps,
+      exec: () =>
+        reachable
+          ? Promise.resolve({
+              code: 0,
+              stdout: ['a', 'b']
+                .map((name) => `/work/${name}\thttps://github.com/acme/twice.git\n`)
+                .join(''),
+              stderr: '',
+            })
+          : Promise.reject(new Error('machine not connected')),
+    });
+    const add = async (rawRepository: string) => {
+      const entry = await prov.addRepository({
+        rawRepository,
+        machine: 'forge-east',
+        machineLabel: 'Forge East',
+        spaceFolders: ['/work'],
+      });
+      return prov.stopByRepo.get(entry.id);
+    };
+    const away = await add('acme/away');
+    expect(away?.kind).toBe('machine-unavailable');
+    expect(away?.sentence).toBe('Forge East is unavailable or unreachable.');
+    reachable = true;
+    const twice = await add('acme/twice');
+    expect(twice?.kind).toBe('multiple-checkouts');
+    expect(twice?.sentence).toBe('More than one checkout of acme/twice was found on Forge East.');
+  });
+
   test('timed-out checkout search reports search timeout instead of no local checkout', async () => {
     const { deps } = makeMemoryCache();
     const timeoutExec = () => Promise.reject(new Error('Command timed out after 8000ms'));
@@ -178,6 +214,7 @@ describe('board setup finds the checkout and the skill folder (fakes only)', () 
     const entry = await prov.addRepository({
       rawRepository: 'acme/slow-tree',
       machine: null,
+      machineLabel: 'This machine',
       spaceFolders: ['/work/huge'],
       hasConfigOnDefaultBranch: true,
     });

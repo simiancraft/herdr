@@ -73,6 +73,7 @@ describe('board setup keeps an unfinished creation locked (fakes only)', () => {
     const behind = await prov.addRepository({
       rawRepository: 'acme/behind',
       machine: null,
+      machineLabel: 'This machine',
       spaceFolders: [],
       hasConfigOnDefaultBranch: true,
     });
@@ -228,6 +229,7 @@ describe('board setup keeps an unfinished creation locked (fakes only)', () => {
     const entry = await prov.addRepository({
       rawRepository: 'acme/aurora',
       machine: null,
+      machineLabel: 'This machine',
       spaceFolders: [],
       hasConfigOnDefaultBranch: true,
     });
@@ -335,6 +337,7 @@ describe('board setup keeps an unfinished creation locked (fakes only)', () => {
     const entry = await prov.addRepository({
       rawRepository: 'acme/aurora',
       machine: 'forge-east',
+      machineLabel: 'forge-east',
       spaceFolders: [],
       hasConfigOnDefaultBranch: true,
     });

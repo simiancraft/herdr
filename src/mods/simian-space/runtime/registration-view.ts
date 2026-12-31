@@ -126,6 +126,7 @@ export function renderRegistration(
     for (const m of snapshot.machines) if (m.machineKey) choices.set(m.machineKey, m.displayName);
     if (state.machine && !choices.has(state.machine)) choices.set(state.machine, state.machine);
     let i = 0;
+    const readerLabel = choices.get(state.machine) ?? state.machine ?? 'This machine';
     for (const [key, name] of choices)
       machines.child(
         action(`machine-${i++}`, state.machine === key ? `✓ ${name}` : name, (cx) =>
@@ -175,7 +176,7 @@ export function renderRegistration(
           action(
             'submit',
             state.editing ? 'Save name' : 'Add',
-            (cx) => state.submit(cx, spaceFolders),
+            (cx) => state.submit(cx, spaceFolders, readerLabel),
             state.editing ? !state.draft.trim() : !(parsedBoard || parsedRepo),
           ),
         );
@@ -303,7 +304,7 @@ export function renderRegistration(
             gap: 'sm',
             contentZone: label(repo.repository, true),
             footerZone: action(`add-repo-${idx}`, '+ Add', (cx) =>
-              state.addPendingRepository(repo, spaceFolders, cx),
+              state.addPendingRepository(repo, readerLabel, spaceFolders, cx),
             ),
           })
             .tooltip(repo.url ?? repo.repository)

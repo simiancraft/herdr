@@ -139,7 +139,8 @@ async function waitUntilListed(
 ): Promise<ProvisionStopNotice | null> {
   const { sleep, retryDelaysMs } = tools;
   for (let attempt = 0; attempt <= retryDelaysMs.length; attempt += 1) {
-    if (!params.current()) break;
+    // Nobody waits any more, so what GitHub lists stays unknown.
+    if (!params.current()) return describeProvisionStop('lanes-missing');
     const dryCheck = await runBoardDryRun({
       machine: params.machine,
       folder: params.folder,

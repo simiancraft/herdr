@@ -131,9 +131,11 @@ export class RepoProvisioning {
   async addRepository(params: {
     readonly rawRepository: string;
     readonly machine: string | null;
+    readonly machineLabel: string;
     readonly spaceFolders: readonly string[];
     readonly hasConfigOnDefaultBranch?: boolean | undefined;
   }): Promise<RepositoryEntry> {
+    const { machineLabel } = params;
     const target = parseRepositoryAddress(params.rawRepository);
     if (!target) throw new Error('Enter a valid GitHub repository (owner/repo or URL).');
     const prior = this.register ?? (await this.loadLocal());
@@ -161,13 +163,15 @@ export class RepoProvisioning {
     if (!added) throw new Error('Repository entry not saved.');
     if (match.noUnixShell) {
       this.stopByRepo.set(added.id, describeProvisionStop('no-unix-shell'));
+    } else if (match.machineUnavailable) {
+      this.stopByRepo.set(added.id, describeProvisionStop('machine-unavailable', { machineLabel }));
     } else if (match.timedOut) {
       this.stopByRepo.set(added.id, describeProvisionStop('checkout-search-timeout'));
     } else if (match.choices.length > 1) {
       this.checkoutChoicesByRepo.set(added.id, match.choices);
       this.stopByRepo.set(
         added.id,
-        describeProvisionStop('multiple-checkouts', { repository: added.repository }),
+        describeProvisionStop('multiple-checkouts', { repository: added.repository, machineLabel }),
       );
     }
     return added;
