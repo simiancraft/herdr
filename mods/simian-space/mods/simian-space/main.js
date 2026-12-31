@@ -3382,6 +3382,102 @@ function reduceReplayAndModeAction(state, action) {
   }
 }
 
+// src/mods/simian-space/model/render-meter.ts
+var RENDER_METER_WINDOW_MS = 5e3;
+var RENDER_METER_AMBER_MS = 16;
+var RENDER_METER_RED_MS = 35;
+var ZONE_ORDER = [
+  "canvas",
+  "inspector",
+  "rail",
+  "topBar",
+  "bottomBar"
+];
+var ZONE_LABELS = {
+  canvas: "canvas",
+  inspector: "inspector",
+  rail: "rail",
+  topBar: "top bar",
+  bottomBar: "bottom bar"
+};
+function renderMeterToneFor(ms) {
+  if (ms > RENDER_METER_RED_MS) return "red";
+  if (ms > RENDER_METER_AMBER_MS) return "amber";
+  return "ok";
+}
+function formatRenderMeterLabel(snap) {
+  const last = formatFixedMs(snap.lastMs);
+  const worst = formatFixedMs(snap.worst5sMs);
+  const zone = ZONE_LABELS[snap.worstZone].padEnd(10);
+  return `JS ${last} · 5s ${worst} · ${zone}`;
+}
+var RenderMeter = class {
+  samples = [];
+  lastSample = {
+    tsMs: 0,
+    totalMs: 0,
+    worstZone: "canvas",
+    worstZoneMs: 0
+  };
+  /** Records one timed render and returns the updated 5-second rolling snapshot. */
+  record(timings, nowMs = Date.now()) {
+    const safeTotal = sanitizeMs(timings.totalMs);
+    let worstZone = "canvas";
+    let worstZoneMs = -1;
+    for (const zone of ZONE_ORDER) {
+      const zMs = sanitizeMs(timings.zones[zone]);
+      if (zMs > worstZoneMs) {
+        worstZone = zone;
+        worstZoneMs = zMs;
+      }
+    }
+    const sample2 = {
+      tsMs: nowMs,
+      totalMs: safeTotal,
+      worstZone,
+      worstZoneMs: Math.max(0, worstZoneMs)
+    };
+    this.lastSample = sample2;
+    this.samples.push(sample2);
+    this.prune(nowMs);
+    return this.buildSnapshot();
+  }
+  /** Returns the current rolling 5-second snapshot without adding a new sample. */
+  snapshot(nowMs = Date.now()) {
+    this.prune(nowMs);
+    return this.buildSnapshot();
+  }
+  prune(nowMs) {
+    const cutoff = nowMs - RENDER_METER_WINDOW_MS;
+    while (this.samples.length > 1 && (this.samples[0]?.tsMs ?? nowMs) < cutoff) {
+      this.samples.shift();
+    }
+  }
+  buildSnapshot() {
+    let worst = this.lastSample;
+    for (const s of this.samples) {
+      if (s.totalMs >= worst.totalMs) {
+        worst = s;
+      }
+    }
+    const worst5sMs = Math.max(this.lastSample.totalMs, worst.totalMs);
+    return {
+      lastMs: this.lastSample.totalMs,
+      worst5sMs,
+      worstZone: worst.worstZone,
+      worstZoneMs: worst.worstZoneMs,
+      tone: renderMeterToneFor(worst5sMs)
+    };
+  }
+};
+function sanitizeMs(value) {
+  return Number.isFinite(value) && value > 0 ? value : 0;
+}
+function formatFixedMs(ms) {
+  const clamped = Math.min(999.9, sanitizeMs(ms));
+  return `${clamped.toFixed(1).padStart(5)} ms`;
+}
+
 // src/mods/simian-space/io/svg-planet-assets.ts
 import { mkdir, readdir, unlink, writeFile } from "fs/promises";
 import { appHome, checking as checking2, readTextFile } from "herdr";
@@ -3528,97 +3624,6 @@ function formatFps(fps) {
 function formatDegrees(degrees) {
   const normalized = (Math.round(degrees) % 360 + 360) % 360;
   return `${formatFixedReadout(normalized, 0, 3)}°`;
-}
-
-// src/mods/simian-space/model/body/noise.ts
-var PERM = new Uint8Array(512);
-var VAL = new Float32Array(256);
-(() => {
-  const p = new Uint8Array(256);
-  for (let i = 0; i < 256; i += 1) p[i] = i;
-  let state = 1369949169;
-  for (let i = 255; i > 0; i -= 1) {
-    state = Math.imul(state, 1664525) + 1013904223 >>> 0;
-    const j = state % (i + 1);
-    const tmp = p[i] ?? 0;
-    p[i] = p[j] ?? 0;
-    p[j] = tmp;
-  }
-  for (let i = 0; i < 512; i += 1) {
-    PERM[i] = p[i & 255] ?? 0;
-  }
-  for (let i = 0; i < 256; i += 1) {
-    VAL[i] = (p[i] ?? 0) / 255;
-  }
-})();
-function noise3(x, y, z, seed2) {
-  const xi = Math.floor(x);
-  const yi = Math.floor(y);
-  const zi = Math.floor(z);
-  const fx = x - xi;
-  const fy = y - yi;
-  const fz = z - zi;
-  const u = fx * fx * (3 - 2 * fx);
-  const v = fy * fy * (3 - 2 * fy);
-  const w = fz * fz * (3 - 2 * fz);
-  const s = seed2 & 255;
-  const X = xi + s & 255;
-  const Y = yi + (seed2 >>> 8 & 255) & 255;
-  const Z = zi + (seed2 >>> 16 & 255) & 255;
-  const a = (PERM[X] ?? 0) + Y;
-  const aa = (PERM[a] ?? 0) + Z;
-  const ab = (PERM[a + 1] ?? 0) + Z;
-  const b = (PERM[X + 1] ?? 0) + Y;
-  const ba = (PERM[b] ?? 0) + Z;
-  const bb = (PERM[b + 1] ?? 0) + Z;
-  const c000 = VAL[PERM[aa] ?? 0] ?? 0;
-  const c100 = VAL[PERM[ba] ?? 0] ?? 0;
-  const c010 = VAL[PERM[ab] ?? 0] ?? 0;
-  const c110 = VAL[PERM[bb] ?? 0] ?? 0;
-  const c001 = VAL[PERM[aa + 1] ?? 0] ?? 0;
-  const c101 = VAL[PERM[ba + 1] ?? 0] ?? 0;
-  const c011 = VAL[PERM[ab + 1] ?? 0] ?? 0;
-  const c111 = VAL[PERM[bb + 1] ?? 0] ?? 0;
-  const x00 = c000 + (c100 - c000) * u;
-  const x10 = c010 + (c110 - c010) * u;
-  const x01 = c001 + (c101 - c001) * u;
-  const x11 = c011 + (c111 - c011) * u;
-  const y0 = x00 + (x10 - x00) * v;
-  const y1 = x01 + (x11 - x01) * v;
-  return y0 + (y1 - y0) * w;
-}
-function fbm3(x, y, z, seed2, octaves, lacunarity = 2.05, gain = 0.5) {
-  let sum = 0;
-  let amp = 1;
-  let norm = 0;
-  let freq = 1;
-  for (let i = 0; i < octaves; i += 1) {
-    sum += amp * noise3(x * freq, y * freq, z * freq, seed2 + i * 53 >>> 0);
-    norm += amp;
-    amp *= gain;
-    freq *= lacunarity;
-  }
-  return norm > 0 ? sum / norm : 0;
-}
-function ridged3(x, y, z, seed2, octaves) {
-  let sum = 0;
-  let amp = 1;
-  let norm = 0;
-  let freq = 1;
-  for (let i = 0; i < octaves; i += 1) {
-    const n = noise3(x * freq, y * freq, z * freq, seed2 + i * 71 >>> 0);
-    const ridge = 1 - Math.abs(n * 2 - 1);
-    sum += amp * ridge * ridge;
-    norm += amp;
-    amp *= 0.52;
-    freq *= 2.1;
-  }
-  return norm > 0 ? sum / norm : 0;
-}
-function smoothstep(edge0, edge1, x) {
-  if (edge0 === edge1) return x < edge0 ? 0 : 1;
-  const t = Math.max(0, Math.min(1, (x - edge0) / (edge1 - edge0)));
-  return t * t * (3 - 2 * t);
 }
 
 // src/mods/simian-space/model/body/zlib-codec.ts
@@ -4083,16 +4088,6 @@ function makeChunk(type, data) {
   const crc = crc32(chunk.subarray(4, 8 + data.length));
   view.setUint32(8 + data.length, crc, false);
   return chunk;
-}
-
-// src/mods/simian-space/model/planet/baked-fields.ts
-function terrainElevation(x, y, z, frequency, continentSeed, rockSeed, rockMix, seaLevel) {
-  const continent = fbm3(x * frequency, y * frequency, z * frequency, continentSeed, 8);
-  const rock = fbm3(x * 35, y * 35, z * 35, rockSeed, 5);
-  return Math.max(
-    0,
-    Math.min(1, 2.45 * (continent * (1 - rockMix) + rock * rockMix) - 0.375 - seaLevel)
-  );
 }
 
 // src/mods/simian-space/model/planet/definition.ts
@@ -4698,93 +4693,330 @@ function createFlatTerrainBake(definition, width = 256, height = 128, domainWidt
   };
 }
 
+// src/mods/simian-space/model/planet/weather-fields.ts
+function weatherFields(graph, motion, resolved) {
+  const windBase = graph.add(
+    "feTurbulence",
+    {
+      type: "fractalNoise",
+      baseFrequency: resolved?.frequencies.wind ?? ".005 .007",
+      numOctaves: "5",
+      seed: String(resolved?.seeds.wind ?? 73),
+      result: movingName("wind", motion)
+    },
+    "flat",
+    "offset"
+  );
+  const wind = translate(graph, windBase, "wind", 0.85, motion, -0.05);
+  const vaporBase = graph.add(
+    "feTurbulence",
+    {
+      type: "fractalNoise",
+      baseFrequency: resolved?.frequencies.vapor ?? ".039 .095",
+      numOctaves: "5",
+      seed: String(resolved?.seeds.vapor ?? 44),
+      result: movingName("vapor", motion)
+    },
+    "flat",
+    "scalar"
+  );
+  const vapor = translate(graph, vaporBase, "vapor", 1.08, motion, 0.12);
+  const wispsBase = graph.add(
+    "feDisplacementMap",
+    {
+      xChannelSelector: "R",
+      yChannelSelector: "G",
+      scale: String(resolved?.lengths.wisps ?? 178),
+      result: movingName("wisps", motion)
+    },
+    "flat",
+    "scalar",
+    { in: vapor, in2: wind }
+  );
+  const wisps = translate(graph, wispsBase, "wisps", 0.07, motion, 0.12);
+  const pressureBase = graph.add(
+    "feTurbulence",
+    {
+      type: "fractalNoise",
+      baseFrequency: resolved?.frequencies.pressure ?? ".006 .013",
+      numOctaves: "6",
+      seed: String(resolved?.seeds.pressure ?? 5),
+      result: movingName("pressure", motion)
+    },
+    "flat",
+    "scalar"
+  );
+  const pressure = translate(graph, pressureBase, "pressure", 1.03, motion, 0.08);
+  const fronts = graph.add(
+    "feDisplacementMap",
+    {
+      scale: String(resolved?.lengths.fronts ?? 190),
+      xChannelSelector: "B",
+      yChannelSelector: "R",
+      result: "fronts"
+    },
+    "flat",
+    "scalar",
+    { in: pressure, in2: wind }
+  );
+  return { fronts, wisps };
+}
+
+// src/mods/simian-space/model/planet/weather.ts
+function buildWeather(graph, surface, resolved, motion = motionAt()) {
+  const { fronts, wisps } = weatherFields(graph, motion, resolved);
+  const cloudDensity = graph.add(
+    "feComposite",
+    { operator: "arithmetic", k2: ".56", k3: ".44" },
+    "flat",
+    "color",
+    { in: fronts, in2: wisps }
+  );
+  const cloudsBase = graph.add(
+    "feColorMatrix",
+    {
+      values: resolved ? `0 0 0 0 .99 0 0 0 0 1 0 0 0 0 1 0 0 0 ${resolved.cloud.gain} ${resolved.cloud.bias}` : "0 0 0 0 .99 0 0 0 0 1 0 0 0 0 1 0 0 0 7.4 -3.738",
+      result: movingName("clouds", motion)
+    },
+    "flat",
+    "opacity",
+    { in: cloudDensity }
+  );
+  const clouds2 = translate(graph, cloudsBase, "clouds", 0, motion, 0.08);
+  const shadows = buildCloudShadow(graph, clouds2, resolved);
+  const flat = graph.add("feMerge", { result: "flat" }, "flat", "color", {}, [
+    graph.mergeNode(surface),
+    graph.mergeNode(shadows),
+    graph.mergeNode(clouds2)
+  ]);
+  return { clouds: clouds2, flat };
+}
+function buildCloudShadow(graph, clouds2, resolved) {
+  const offsetClouds = graph.add(
+    "feOffset",
+    resolved?.light.shadow ?? { dx: "1.6", dy: "1.1" },
+    clouds2.space,
+    "color",
+    {
+      in: clouds2
+    }
+  );
+  const shadows = graph.add(
+    "feColorMatrix",
+    { values: "0 0 0 0 .01 0 0 0 0 .05 0 0 0 0 .1 0 0 0 .55 0", result: "shadows" },
+    clouds2.space,
+    "color",
+    { in: offsetClouds }
+  );
+  return shadows;
+}
+
+// src/mods/simian-space/model/planet/weather-source.ts
+function createWeatherSourceBake(definition, source, width = 256, height = 128, mode = "periodic", clock = Date.now, options = {}) {
+  range(width, 1, 2048, "Width");
+  range(height, 1, 2048, "Height");
+  if (!(Number.isInteger(width) && Number.isInteger(height)))
+    throw new RangeError("Integer dimensions");
+  const graph = new FilterGraph();
+  weatherFields(graph, motionAt(), resolvePlanet(definition));
+  const node = graph.primitives.find(
+    (n) => n.attributes.result === source && n.kind === "feTurbulence"
+  );
+  if (!node) throw new Error("Missing weather source");
+  const a = node.attributes;
+  const frequency = (a.baseFrequency ?? "").split(/\s+/).map(Number);
+  const channels = options.channels ?? [0, 1, 2, 3];
+  for (const channel of channels)
+    if (!Number.isInteger(channel) || channel < 0 || channel > 3) throw new RangeError("Channel");
+  const fx = frequency[0] ?? 0;
+  const fy = frequency[1] ?? fx;
+  const limit = Math.max(
+    1,
+    1 + Math.floor(Math.log2(Math.min(width / (1792 * fx), height / (896 * fy))))
+  );
+  const octaves = options.nyquist ? Math.min(Number(a.numOctaves), limit) : Number(a.numOctaves);
+  const sample2 = createSvgTurbulence(Number(a.seed));
+  const pixels = new Uint8Array(width * height * 4);
+  let cursor = 0;
+  return {
+    step(budgetMs) {
+      range(budgetMs, 0.01, 1e3, "Budget");
+      const start = clock();
+      while (cursor < width * height && clock() - start < budgetMs) {
+        const end = Math.min(width * height, cursor + 16);
+        for (; cursor < end; cursor++) {
+          const x = cursor % width, y = Math.floor(cursor / width);
+          for (const c of channels)
+            pixels[cursor * 4 + c] = Math.round(
+              255 * Math.max(
+                0,
+                Math.min(
+                  1,
+                  sample2(
+                    c,
+                    x * 896 / width,
+                    y * 448 / height,
+                    frequency[0] ?? 0,
+                    frequency[1] ?? frequency[0] ?? 0,
+                    octaves,
+                    a.type === "fractalNoise",
+                    mode === "periodic" ? 896 : width,
+                    mode === "periodic" ? 448 : height,
+                    mode === "periodic" ? 0 : x,
+                    mode === "periodic" ? 0 : y
+                  )
+                )
+              )
+            );
+        }
+      }
+      return { done: cursor === width * height, progress: cursor / (width * height) };
+    },
+    result() {
+      if (cursor !== width * height) throw new Error("Weather source not complete");
+      return pixels;
+    }
+  };
+}
+
+// src/mods/simian-space/model/planet/flat-weather.ts
+function createFlatWeatherBake(definition, width = 256, height = 128, clock = Date.now, options = {}) {
+  const sw = options.sourceWidth ?? Math.max(16, width / 2);
+  const sh = Math.max(1, Math.round(sw * height / width));
+  const mode = options.mode ?? "periodic";
+  const graph = new FilterGraph();
+  const surface = graph.add("feFlood", { result: "surface" }, "flat", "color");
+  buildWeather(graph, surface, resolvePlanet(definition));
+  const fields = /* @__PURE__ */ new Map();
+  const output = new Uint8Array(width * height * 4);
+  let done = false;
+  let rows = 0;
+  function* work() {
+    for (const source of ["wind", "pressure", "vapor"]) {
+      const job = createWeatherSourceBake(definition, source, sw, sh, mode, Date.now, {
+        channels: options.allChannels || source === "wind" ? [0, 1, 2, 3] : [3],
+        nyquist: options.nyquist ?? false
+      });
+      while (!job.step(1).done) yield;
+      const pixels = job.result();
+      if (source === "wind") {
+        for (let i = 0; i < pixels.length; i += 4)
+          for (let c = 0; c < 3; c++)
+            pixels[i + c] = Math.round((pixels[i + c] ?? 0) * (pixels[i + 3] ?? 0) / 255);
+      }
+      fields.set(source, pixels);
+      yield;
+    }
+    for (const node of graph.primitives) {
+      if (node.kind !== "feDisplacementMap") continue;
+      const a = node.attributes;
+      const input = fields.get(a.in ?? "");
+      const wind = fields.get(a.in2 ?? "");
+      if (!(input && wind)) throw new Error("Missing weather field");
+      const pixels = new Uint8Array(width * height);
+      const channel = (name) => "RGBA".indexOf(name ?? "A");
+      for (let y = 0; y < height; y++) {
+        for (let x = 0; x < width; x++) {
+          const wx = sample(
+            wind,
+            sw,
+            sh,
+            x * sw / width,
+            y * sh / height,
+            channel(a.xChannelSelector)
+          );
+          const wy = sample(
+            wind,
+            sw,
+            sh,
+            x * sw / width,
+            y * sh / height,
+            channel(a.yChannelSelector)
+          );
+          const dx = Math.round(x + (wx / 255 - 0.5) * Number(a.scale) * width / 896);
+          const dy = Math.round(y + (wy / 255 - 0.5) * Number(a.scale) * height / 448);
+          pixels[y * width + x] = mode === "resvg" && (dx < 0 || dx >= width || dy < 0 || dy >= height) ? 0 : sample(input, sw, sh, dx * sw / width, dy * sh / height, 3);
+        }
+        yield;
+      }
+      fields.set(a.result ?? "", pixels);
+    }
+    const mix2 = graph.primitives.find(
+      (n) => n.kind === "feComposite" && n.attributes.operator === "arithmetic"
+    );
+    const matrix2 = graph.primitives.find((n) => n.attributes.result === "clouds");
+    if (!(mix2 && matrix2)) throw new Error("Missing coverage graph");
+    const fronts = fields.get(mix2.attributes.in ?? "");
+    const wisps = fields.get(mix2.attributes.in2 ?? "");
+    const values = (matrix2.attributes.values ?? "").split(/\s+/).map(Number);
+    for (let y = 0; y < height; y++) {
+      for (let x = 0; x < width; x++) {
+        const i = y * width + x;
+        const density = Math.floor(
+          Number(mix2.attributes.k2) * (fronts?.[i] ?? 0) + Number(mix2.attributes.k3) * (wisps?.[i] ?? 0)
+        );
+        for (let c = 0; c < 4; c++)
+          output[4 * i + c] = Math.floor(
+            255 * Math.max(
+              0,
+              Math.min(1, (values[c * 5 + 4] ?? 0) + (values[c * 5 + 3] ?? 0) * density / 255)
+            )
+          );
+      }
+      rows++;
+      yield;
+    }
+    done = true;
+  }
+  const iterator = work();
+  return {
+    step(budgetMs) {
+      range(budgetMs, 0.01, 1e3, "Budget");
+      const start = clock();
+      while (!done && clock() - start < budgetMs) iterator.next();
+      return { done, progress: done ? 1 : rows / (height + 1) };
+    },
+    result() {
+      if (!done) throw new Error("Weather not complete");
+      return output;
+    }
+  };
+}
+function sample(pixels, width, height, x, y, channel) {
+  const ix = Math.floor(x), iy = Math.floor(y);
+  const at = (dx, dy) => pixels[(Math.max(0, Math.min(height - 1, dy)) * width + (dx % width + width) % width) * 4 + channel] ?? 0;
+  const top = at(ix, iy) * (1 - x + ix) + at(ix + 1, iy) * (x - ix);
+  const bottom = at(ix, iy + 1) * (1 - x + ix) + at(ix + 1, iy + 1) * (x - ix);
+  return Math.round(top * (1 - y + iy) + bottom * (y - iy));
+}
+
 // src/mods/simian-space/model/planet/bake.ts
-var clamp = (v) => Math.max(0, Math.min(1, v));
-function createPlanetBake(definition, width = 256, clock = Date.now) {
-  const resolved = resolvePlanet(definition);
+var PLANET_BAKE_VERSION = "weather-1";
+function createPlanetBake(definition, width = 256, clock = Date.now, options = {}) {
   range(width, 32, 2048, "Texture width");
   if (width % 2 !== 0) throw new RangeError("Texture width must be an even integer");
   const height = width / 2;
   const surface = new Uint8Array(width * height * 4);
   const water = new Uint8Array(surface.length);
   const clouds2 = new Uint8Array(surface.length);
-  const { seeds, rockMix, cloud } = resolved;
-  const frequency = 3.5 / definition.geology.continentSize;
-  const sin = new Float64Array(width), cos = new Float64Array(width);
-  for (let x = 0; x < width; x++) {
-    const angle = ((x + 0.5) / width - 0.5) * 2 * Math.PI;
-    sin[x] = Math.sin(angle);
-    cos[x] = Math.cos(angle);
-  }
   let completed = 0;
   let output;
-  const elevations = new Float32Array(width * height);
   const highClouds = new Uint8Array(clouds2.length);
   function* work() {
-    for (let row = 0; row < height; row++) {
-      const latitude = ((row + 0.5) / height - 0.5) * Math.PI;
-      const y = Math.sin(latitude);
-      const radius2 = Math.cos(latitude);
-      for (let column = 0; column < width; column++) {
-        const x = radius2 * (sin[column] ?? 0);
-        const z = radius2 * (cos[column] ?? 0);
-        const elevation = terrainElevation(
-          x,
-          y,
-          z,
-          frequency,
-          seeds.continents,
-          seeds.rock,
-          rockMix,
-          definition.geology.seaLevel
-        );
-        elevations[row * width + column] = elevation;
-        const position = elevation * 40;
-        const low = Math.floor(position);
-        const a = definition.geology.palette[low] ?? [0, 0, 0];
-        const b = definition.geology.palette[Math.min(40, low + 1)] ?? a;
-        const wind = fbm3(x * 3, y * 4, z * 3, seeds.wind, 5) - 0.5;
-        const pressure = fbm3(x * 4 + wind, y * 7, z * 4 - wind, seeds.pressure, 6);
-        const vapor = fbm3(x * 25 + wind * 4, y * 55, z * 25 - wind * 4, seeds.vapor, 5);
-        const coverage = smoothCoverage((pressure * 0.56 + vapor * 0.44) * cloud.gain + cloud.bias);
-        const i = (row * width + column) * 4;
-        for (let channel = 0; channel < 3; channel++) {
-          surface[i + channel] = Math.round(
-            255 * ((a[channel] ?? 0) + ((b[channel] ?? 0) - (a[channel] ?? 0)) * (position - low))
-          );
-          water[i + channel] = 255;
-          clouds2[i + channel] = channel === 0 ? 252 : 255;
-        }
-        surface[i + 3] = 255;
-        water[i + 3] = Math.round(255 * clamp(21 - 48 * elevation));
-        clouds2[i + 3] = Math.round(255 * coverage);
-        highClouds[i] = 252;
-        highClouds[i + 1] = 255;
-        highClouds[i + 2] = 255;
-        highClouds[i + 3] = Math.round(
-          100 * smoothCoverage((vapor * 0.7 + pressure * 0.3) * cloud.gain + cloud.bias)
-        );
-        completed++;
-        if (column % 16 === 15) yield;
-      }
+    const weatherJob = createFlatWeatherBake(definition, width, height, Date.now, {
+      sourceWidth: options.weatherSourceWidth
+    });
+    while (!weatherJob.step(1).done) yield;
+    clouds2.set(weatherJob.result());
+    highClouds.set(clouds2);
+    for (let i = 3; i < clouds2.length; i += 4) {
+      const alpha = Math.round(255 * (1 - Math.sqrt(1 - (clouds2[i] ?? 0) / 255)));
+      clouds2[i] = alpha;
+      highClouds[i] = alpha;
+      completed++;
+      if (i % 256 === 255) yield;
     }
     yield;
-    const direction = definition.lighting.direction;
-    const dx = direction[0] < 0 ? -1 : 1;
-    const dy = direction[1] < 0 ? -1 : 1;
-    for (let row = 0; row < height; row++) {
-      for (let col = 0; col < width; col++) {
-        const i = row * width + col;
-        const neighbor = Math.max(0, Math.min(height - 1, row + dy)) * width + (col + dx + width) % width;
-        const relief = Math.max(
-          0.65,
-          Math.min(1.35, 1 + ((elevations[i] ?? 0) - (elevations[neighbor] ?? 0)) * 2)
-        );
-        for (let c = 0; c < 3; c++)
-          surface[i * 4 + c] = Math.min(255, Math.round((surface[i * 4 + c] ?? 0) * relief));
-      }
-      yield;
-    }
     const terrainJob = createFlatTerrainBake(
       definition,
       width,
@@ -4832,25 +5064,14 @@ function createPlanetBake(definition, width = 256, clock = Date.now) {
     }
   };
 }
-function smoothCoverage(value) {
-  const t = Math.max(0, Math.min(1, value));
-  return t * t * (3 - 2 * t);
-}
 
 // src/mods/simian-space/model/planet/bake-sphere.ts
 function createPlanetSphereBake(definition, size2, clock = Date.now) {
-  const { geometry, atmosphere } = resolvePlanet(definition);
+  const { geometry } = resolvePlanet(definition);
   range(size2, 8, 2048, "Raster size");
   if (!Number.isInteger(size2)) throw new RangeError("Raster size must be an integer");
   const map = new Uint8Array(size2 * size2 * 4);
-  const light = new Uint8Array(map.length);
-  const air = new Uint8Array(map.length);
-  const glint = new Uint8Array(map.length);
-  const length = Math.hypot(...definition.lighting.direction);
-  const [lx, ly, lz] = definition.lighting.direction.map((v) => v / length);
-  const half = Math.hypot(lx, ly, lz + 1);
   const scale = geometry.radius * 2.08;
-  const clamp6 = (v) => Math.max(0, Math.min(1, v));
   let completed = 0;
   let output;
   function* work() {
@@ -4864,41 +5085,19 @@ function createPlanetSphereBake(definition, size2, clock = Date.now) {
         const inside = x * x + y * y < 1;
         const dx = inside ? 448 + Math.atan2(x, z) / Math.PI * 2 * geometry.radius - px : 0;
         const dy = inside ? 448 + Math.asin(y) / Math.PI * 2 * geometry.radius - py : 0;
-        const sun = clamp6(x * lx + y * ly + z * lz);
-        const spec = half < 1e-9 ? 0 : 0.52 * clamp6((x * lx + y * ly + z * (lz + 1)) / half) ** 51;
         const i = (row * size2 + column) * 4;
         map[i] = Math.round(255 * (0.5 + dx / scale));
         map[i + 1] = Math.round(255 * (0.5 + dy / scale));
         map[i + 2] = 128;
         map[i + 3] = 255;
-        for (const channel of [0, 1, 2]) {
-          const ambient = [0.01, 0.02, 0.04][channel] ?? 0;
-          const exponent = [0.56, 0.53, 0.5][channel] ?? 0.5;
-          const diffuse = (1 - ambient) * sun ** exponent + ambient;
-          light[i + channel] = Math.round(255 * diffuse);
-          air[i + channel] = Math.round(
-            255 * clamp6(
-              diffuse * ((atmosphere.amplitude[channel] ?? 0) * (1 - z) ** ([5.5, 3.8, 2.2][channel] ?? 2.2) + (atmosphere.offset[channel] ?? 0))
-            )
-          );
-          glint[i + channel] = Math.round(255 * ([0.95, 0.94, 0.88][channel] ?? 1));
-        }
-        light[i + 3] = 255;
-        air[i + 3] = 255;
-        glint[i + 3] = Math.round(255 * spec);
         completed++;
         if (column % 16 === 15) yield;
       }
     }
     yield;
     const mapPng = encodeRgbaPng(size2, size2, map);
-    yield;
-    const lightPng = encodeRgbaPng(size2, size2, light);
-    yield;
-    const airPng = encodeRgbaPng(size2, size2, air);
-    yield;
-    const glintPng = encodeRgbaPng(size2, size2, glint);
-    output = { size: size2, map: mapPng, light: lightPng, air: airPng, glint: glintPng };
+    const placeholder = encodeRgbaPng(1, 1, new Uint8Array(4));
+    output = { size: size2, map: mapPng, light: placeholder, air: placeholder, glint: placeholder };
   }
   const iterator = work();
   return {
@@ -5245,124 +5444,6 @@ function escapeXml(value) {
   return value.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;").replace(/'/g, "&apos;");
 }
 
-// src/mods/simian-space/model/planet/weather-fields.ts
-function weatherFields(graph, motion, resolved) {
-  const windBase = graph.add(
-    "feTurbulence",
-    {
-      type: "fractalNoise",
-      baseFrequency: resolved?.frequencies.wind ?? ".005 .007",
-      numOctaves: "5",
-      seed: String(resolved?.seeds.wind ?? 73),
-      result: movingName("wind", motion)
-    },
-    "flat",
-    "offset"
-  );
-  const wind = translate(graph, windBase, "wind", 0.85, motion, -0.05);
-  const vaporBase = graph.add(
-    "feTurbulence",
-    {
-      type: "fractalNoise",
-      baseFrequency: resolved?.frequencies.vapor ?? ".039 .095",
-      numOctaves: "5",
-      seed: String(resolved?.seeds.vapor ?? 44),
-      result: movingName("vapor", motion)
-    },
-    "flat",
-    "scalar"
-  );
-  const vapor = translate(graph, vaporBase, "vapor", 1.08, motion, 0.12);
-  const wispsBase = graph.add(
-    "feDisplacementMap",
-    {
-      xChannelSelector: "R",
-      yChannelSelector: "G",
-      scale: String(resolved?.lengths.wisps ?? 178),
-      result: movingName("wisps", motion)
-    },
-    "flat",
-    "scalar",
-    { in: vapor, in2: wind }
-  );
-  const wisps = translate(graph, wispsBase, "wisps", 0.07, motion, 0.12);
-  const pressureBase = graph.add(
-    "feTurbulence",
-    {
-      type: "fractalNoise",
-      baseFrequency: resolved?.frequencies.pressure ?? ".006 .013",
-      numOctaves: "6",
-      seed: String(resolved?.seeds.pressure ?? 5),
-      result: movingName("pressure", motion)
-    },
-    "flat",
-    "scalar"
-  );
-  const pressure = translate(graph, pressureBase, "pressure", 1.03, motion, 0.08);
-  const fronts = graph.add(
-    "feDisplacementMap",
-    {
-      scale: String(resolved?.lengths.fronts ?? 190),
-      xChannelSelector: "B",
-      yChannelSelector: "R",
-      result: "fronts"
-    },
-    "flat",
-    "scalar",
-    { in: pressure, in2: wind }
-  );
-  return { fronts, wisps };
-}
-
-// src/mods/simian-space/model/planet/weather.ts
-function buildWeather(graph, surface, resolved, motion = motionAt()) {
-  const { fronts, wisps } = weatherFields(graph, motion, resolved);
-  const cloudDensity = graph.add(
-    "feComposite",
-    { operator: "arithmetic", k2: ".56", k3: ".44" },
-    "flat",
-    "color",
-    { in: fronts, in2: wisps }
-  );
-  const cloudsBase = graph.add(
-    "feColorMatrix",
-    {
-      values: resolved ? `0 0 0 0 .99 0 0 0 0 1 0 0 0 0 1 0 0 0 ${resolved.cloud.gain} ${resolved.cloud.bias}` : "0 0 0 0 .99 0 0 0 0 1 0 0 0 0 1 0 0 0 7.4 -3.738",
-      result: movingName("clouds", motion)
-    },
-    "flat",
-    "opacity",
-    { in: cloudDensity }
-  );
-  const clouds2 = translate(graph, cloudsBase, "clouds", 0, motion, 0.08);
-  const shadows = buildCloudShadow(graph, clouds2, resolved);
-  const flat = graph.add("feMerge", { result: "flat" }, "flat", "color", {}, [
-    graph.mergeNode(surface),
-    graph.mergeNode(shadows),
-    graph.mergeNode(clouds2)
-  ]);
-  return { clouds: clouds2, flat };
-}
-function buildCloudShadow(graph, clouds2, resolved) {
-  const offsetClouds = graph.add(
-    "feOffset",
-    resolved?.light.shadow ?? { dx: "1.6", dy: "1.1" },
-    clouds2.space,
-    "color",
-    {
-      in: clouds2
-    }
-  );
-  const shadows = graph.add(
-    "feColorMatrix",
-    { values: "0 0 0 0 .01 0 0 0 0 .05 0 0 0 0 .1 0 0 0 .55 0", result: "shadows" },
-    clouds2.space,
-    "color",
-    { in: offsetClouds }
-  );
-  return shadows;
-}
-
 // src/mods/simian-space/model/planet/baked-frame.ts
 function framePlanet(definition, phase, size2, paths, renderer = "plain") {
   range(phase, 0, 1, "Phase");
@@ -5647,7 +5728,7 @@ var DEFAULT_TURNING_PERIOD_SEC = 20;
 var TURNING_PIPELINE_DEPTHS = [1, 2, 3];
 var DEFAULT_TURNING_PIPELINE_DEPTH = 3;
 var BAKED_TEXTURE_WIDTH = 256;
-var BAKED_HASH_VERSION = "b2";
+var BAKED_HASH_VERSION = PLANET_BAKE_VERSION.replace(/[^a-zA-Z0-9._-]+/g, "_");
 var SVG_WEATHER_DURATION_SEC = 60;
 var SVG_VIEWBOX_SIZE = 896;
 var SVG_STUDY_UNITS_PER_SEC = 1.5;
@@ -14613,6 +14694,9 @@ function workspaceLayout(zones) {
   }
   outerStack.child(zones.bottomBarZone);
   const root = div50().relative().size_full().overflow_hidden().bg(t.canvasBg).font_family(READOUT_FONT).border(RULE.hairline).border_color(t.borderStrong).child(zones.skyZone).child(div50().absolute().inset_0().bg(t.skyVignette)).child(outerStack);
+  if (zones.hudOverlayZone) {
+    root.child(zones.hudOverlayZone);
+  }
   if (zones.modalZone) {
     root.child(zones.modalZone);
   }
@@ -43828,7 +43912,7 @@ var carouselPrimitive = definePrimitive({
   sync: (o, cur) => syncState(o, cur.index),
   api: (ctx) => {
     const change = createChange(ctx);
-    const cur = () => clamp2(change.latest("index"), ctx.store.get().count);
+    const cur = () => clamp(change.latest("index"), ctx.store.get().count);
     const canPrev = () => {
       const s = ctx.store.get();
       return !s.disabled && s.count > 1 && (s.loop || cur() > 0);
@@ -43841,7 +43925,7 @@ var carouselPrimitive = definePrimitive({
       const s = ctx.store.get();
       if (s.disabled || s.count <= 0 || !Number.isFinite(nextIdx)) return false;
       const whole = Math.trunc(nextIdx);
-      const target = whole >= 0 && whole < s.count ? whole : s.loop ? (whole % s.count + s.count) % s.count : clamp2(whole, s.count);
+      const target = whole >= 0 && whole < s.count ? whole : s.loop ? (whole % s.count + s.count) % s.count : clamp(whole, s.count);
       return change("index", target, { reason: d?.reason ?? "imperative", source: d?.source });
     };
     const roving = createRovingFocus(ctx, {
@@ -44036,18 +44120,18 @@ function renderCarousel(context, options) {
 function syncState(o, fallbackIndex) {
   const count = o.count !== void 0 && Number.isFinite(o.count) ? Math.max(0, Math.trunc(o.count)) : 0;
   return {
-    index: clamp2(o.index ?? fallbackIndex, count),
+    index: clamp(o.index ?? fallbackIndex, count),
     count,
     loop: o.loop === true,
     disabled: o.disabled === true,
     label: o.label ?? "Carousel"
   };
 }
-function clamp2(raw, count) {
+function clamp(raw, count) {
   return count > 0 && Number.isFinite(raw) ? Math.max(0, Math.min(count - 1, Math.trunc(raw))) : 0;
 }
 function formatPosition(index, count) {
-  return count <= 0 ? "0 of 0" : `${clamp2(index, count) + 1} of ${count}`;
+  return count <= 0 ? "0 of 0" : `${clamp(index, count) + 1} of ${count}`;
 }
 function toSlideProps(item, index) {
   const unavailable = item.imageFailed === true || typeof item.src !== "string" || item.src.trim().length === 0;
@@ -45826,7 +45910,7 @@ function formatHexRgb(r, g, b) {
   return `#${toHexByte(r)}${toHexByte(g)}${toHexByte(b)}`;
 }
 function rgbToHsl(r, g, b) {
-  const [rn, gn, bn] = [clamp3(r, 0, 255) / 255, clamp3(g, 0, 255) / 255, clamp3(b, 0, 255) / 255];
+  const [rn, gn, bn] = [clamp2(r, 0, 255) / 255, clamp2(g, 0, 255) / 255, clamp2(b, 0, 255) / 255];
   const max = Math.max(rn, gn, bn);
   const min = Math.min(rn, gn, bn);
   const delta = max - min;
@@ -45842,8 +45926,8 @@ function rgbToHsl(r, g, b) {
 }
 function hslToRgb(h, s, l) {
   const hn = Number.isFinite(h) ? (h % 360 + 360) % 360 : 0;
-  const sn = clamp3(s, 0, 100) / 100;
-  const ln = clamp3(l, 0, 100) / 100;
+  const sn = clamp2(s, 0, 100) / 100;
+  const ln = clamp2(l, 0, 100) / 100;
   const c = (1 - Math.abs(2 * ln - 1)) * sn;
   const x = c * (1 - Math.abs(hn / 60 % 2 - 1));
   const m = ln - c / 2;
@@ -46131,9 +46215,9 @@ function applyChannelUpdate(rgb, ch, next) {
   if (ch === "b") return formatHexRgb(rgb.r, rgb.g, next);
   const hsl = rgbToHsl(rgb.r, rgb.g, rgb.b);
   const conv = hslToRgb(
-    ch === "h" ? clamp3(next, 0, 359) : hsl.h,
-    ch === "s" ? clamp3(next, 0, 100) : hsl.s,
-    ch === "l" ? clamp3(next, 0, 100) : hsl.l
+    ch === "h" ? clamp2(next, 0, 359) : hsl.h,
+    ch === "s" ? clamp2(next, 0, 100) : hsl.s,
+    ch === "l" ? clamp2(next, 0, 100) : hsl.l
   );
   return formatHexRgb(conv.r, conv.g, conv.b);
 }
@@ -46145,11 +46229,11 @@ function normalizeHexOrFallback(candidate, fallback) {
 function hexToSlotKey(hex) {
   return hex.startsWith("#") ? hex.slice(1) : hex;
 }
-function clamp3(v, min, max) {
+function clamp2(v, min, max) {
   return Number.isFinite(v) ? Math.min(max, Math.max(min, v)) : min;
 }
 function toHexByte(v) {
-  return Math.round(clamp3(v, 0, 255)).toString(16).toUpperCase().padStart(2, "0");
+  return Math.round(clamp2(v, 0, 255)).toString(16).toUpperCase().padStart(2, "0");
 }
 
 // src/lib/simian-herdr-ui/components/color-picker/scene.ts
@@ -51724,9 +51808,9 @@ function starCatalog(cfg, anchorFilter, standaloneLayer) {
     const t = rng();
     return t < 0.33 ? 0 : t < 0.591 ? 1 : t < 0.829 ? 2 : t < 0.926 ? 3 : t < 0.981 ? 4 : 5;
   };
-  const scatter = (count, sample) => {
+  const scatter = (count, sample2) => {
     for (let i = 0; i < count; i += 1) {
-      const [x, y] = sample();
+      const [x, y] = sample2();
       star(x, y, flux(), temperature());
     }
   };
@@ -56566,7 +56650,7 @@ function buildTrackFill(instance, shared, s, t, seriesColor, tone) {
   if (s.scale === "segmented") {
     const partialColor = seriesColor ?? resolveToneColor(t, tone);
     return Array.from({ length: s.segmentCount }, (_u, index) => {
-      const fillFraction = clamp4(s.ratio * s.segmentCount - index, 0, 1);
+      const fillFraction = clamp3(s.ratio * s.segmentCount - index, 0, 1);
       const partial = fillFraction > 0 && fillFraction < 1 ? div124().h_full().w(formatPercent(fillFraction)).bg(partialColor) : null;
       const segOverride = fillFraction >= 1 && seriesColor ? { bg: seriesColor } : void 0;
       return renderPart({
@@ -56590,10 +56674,10 @@ function buildMeterState(options) {
   const max = Math.max(min, toFinite(options.max, 100));
   const span2 = max > min ? max - min : 0;
   const value = toOptionalFinite(options.value);
-  const clamped = value === null ? null : clamp4(value, min, max);
-  const ratio = clamped === null || span2 === 0 ? 0 : clamp4((clamped - min) / span2, 0, 1);
+  const clamped = value === null ? null : clamp3(value, min, max);
+  const ratio = clamped === null || span2 === 0 ? 0 : clamp3((clamped - min) / span2, 0, 1);
   const threshold = toOptionalFinite(options.threshold);
-  const thresholdRatio = threshold === null || span2 === 0 ? null : clamp4((clamp4(threshold, min, max) - min) / span2, 0, 1);
+  const thresholdRatio = threshold === null || span2 === 0 ? null : clamp3((clamp3(threshold, min, max) - min) / span2, 0, 1);
   const unit = options.unit ?? "";
   const staleLabel = options.staleLabel ?? "";
   const displayValue = options.valueLabel ?? (clamped === null ? "Not reported" : formatValue(clamped, unit));
@@ -56633,9 +56717,9 @@ function formatValue(value, unit) {
   return unit === "%" ? `${num}%` : `${num} ${unit}`;
 }
 function formatPercent(ratio) {
-  return `${Math.round(clamp4(ratio, 0, 1) * 1e4) / 100}%`;
+  return `${Math.round(clamp3(ratio, 0, 1) * 1e4) / 100}%`;
 }
-function clamp4(v, min, max) {
+function clamp3(v, min, max) {
   return Math.min(max, Math.max(min, v));
 }
 function toFinite(v, fallback) {
@@ -60547,7 +60631,7 @@ var resizablePrimitive = definePrimitive({
     const setRatio = (next, d) => {
       const s = ctx.store.get();
       if (s.disabled || !Number.isFinite(next)) return false;
-      return change("ratio", clamp5(next, s.minRatio, s.minRatio, s.maxRatio), {
+      return change("ratio", clamp4(next, s.minRatio, s.minRatio, s.maxRatio), {
         reason: d?.reason ?? "imperative",
         source: d?.source
       });
@@ -60656,17 +60740,17 @@ function renderResizable(context, options) {
           renderPart({ ...shared, part: inst.part("grip"), extraStates: extra })
         ]
       }),
-      pane("secondPane", clamp5(1 - s.ratio, 0.5, 0, 1), secondPane)
+      pane("secondPane", clamp4(1 - s.ratio, 0.5, 0, 1), secondPane)
     ]
   }) ?? div136().id(options.id);
 }
 function resolveState(o, prev) {
-  const minRatio = clamp5(o.minRatio, 0.2, 0, 1);
-  const maxRatio = clamp5(o.maxRatio, 0.8, minRatio, 1);
-  const initialRatio = clamp5(o.defaultRatio, prev?.initialRatio ?? 0.5, minRatio, maxRatio);
+  const minRatio = clamp4(o.minRatio, 0.2, 0, 1);
+  const maxRatio = clamp4(o.maxRatio, 0.8, minRatio, 1);
+  const initialRatio = clamp4(o.defaultRatio, prev?.initialRatio ?? 0.5, minRatio, maxRatio);
   const disabled = o.disabled === true;
   return {
-    ratio: clamp5(o.ratio ?? prev?.ratio, initialRatio, minRatio, maxRatio),
+    ratio: clamp4(o.ratio ?? prev?.ratio, initialRatio, minRatio, maxRatio),
     initialRatio,
     minRatio,
     maxRatio,
@@ -60720,7 +60804,7 @@ function handleDrag(phase, ev, c) {
     });
   }
 }
-function clamp5(v, fallback, min, max) {
+function clamp4(v, fallback, min, max) {
   const n = typeof v === "number" && Number.isFinite(v) ? v : fallback;
   return Math.round(Math.min(max, Math.max(min, n)) * 1e4) / 1e4;
 }
@@ -71241,6 +71325,97 @@ import { mkdir as mkdir2, unlink as unlink2, writeFile as writeFile2 } from "fs/
 import { appHome as appHome2, checking as checking3 } from "herdr";
 import { join as join2 } from "path";
 
+// src/mods/simian-space/model/body/noise.ts
+var PERM = new Uint8Array(512);
+var VAL = new Float32Array(256);
+(() => {
+  const p = new Uint8Array(256);
+  for (let i = 0; i < 256; i += 1) p[i] = i;
+  let state = 1369949169;
+  for (let i = 255; i > 0; i -= 1) {
+    state = Math.imul(state, 1664525) + 1013904223 >>> 0;
+    const j = state % (i + 1);
+    const tmp = p[i] ?? 0;
+    p[i] = p[j] ?? 0;
+    p[j] = tmp;
+  }
+  for (let i = 0; i < 512; i += 1) {
+    PERM[i] = p[i & 255] ?? 0;
+  }
+  for (let i = 0; i < 256; i += 1) {
+    VAL[i] = (p[i] ?? 0) / 255;
+  }
+})();
+function noise3(x, y, z, seed2) {
+  const xi = Math.floor(x);
+  const yi = Math.floor(y);
+  const zi = Math.floor(z);
+  const fx = x - xi;
+  const fy = y - yi;
+  const fz = z - zi;
+  const u = fx * fx * (3 - 2 * fx);
+  const v = fy * fy * (3 - 2 * fy);
+  const w = fz * fz * (3 - 2 * fz);
+  const s = seed2 & 255;
+  const X = xi + s & 255;
+  const Y = yi + (seed2 >>> 8 & 255) & 255;
+  const Z = zi + (seed2 >>> 16 & 255) & 255;
+  const a = (PERM[X] ?? 0) + Y;
+  const aa = (PERM[a] ?? 0) + Z;
+  const ab = (PERM[a + 1] ?? 0) + Z;
+  const b = (PERM[X + 1] ?? 0) + Y;
+  const ba = (PERM[b] ?? 0) + Z;
+  const bb = (PERM[b + 1] ?? 0) + Z;
+  const c000 = VAL[PERM[aa] ?? 0] ?? 0;
+  const c100 = VAL[PERM[ba] ?? 0] ?? 0;
+  const c010 = VAL[PERM[ab] ?? 0] ?? 0;
+  const c110 = VAL[PERM[bb] ?? 0] ?? 0;
+  const c001 = VAL[PERM[aa + 1] ?? 0] ?? 0;
+  const c101 = VAL[PERM[ba + 1] ?? 0] ?? 0;
+  const c011 = VAL[PERM[ab + 1] ?? 0] ?? 0;
+  const c111 = VAL[PERM[bb + 1] ?? 0] ?? 0;
+  const x00 = c000 + (c100 - c000) * u;
+  const x10 = c010 + (c110 - c010) * u;
+  const x01 = c001 + (c101 - c001) * u;
+  const x11 = c011 + (c111 - c011) * u;
+  const y0 = x00 + (x10 - x00) * v;
+  const y1 = x01 + (x11 - x01) * v;
+  return y0 + (y1 - y0) * w;
+}
+function fbm3(x, y, z, seed2, octaves, lacunarity = 2.05, gain = 0.5) {
+  let sum = 0;
+  let amp = 1;
+  let norm = 0;
+  let freq = 1;
+  for (let i = 0; i < octaves; i += 1) {
+    sum += amp * noise3(x * freq, y * freq, z * freq, seed2 + i * 53 >>> 0);
+    norm += amp;
+    amp *= gain;
+    freq *= lacunarity;
+  }
+  return norm > 0 ? sum / norm : 0;
+}
+function ridged3(x, y, z, seed2, octaves) {
+  let sum = 0;
+  let amp = 1;
+  let norm = 0;
+  let freq = 1;
+  for (let i = 0; i < octaves; i += 1) {
+    const n = noise3(x * freq, y * freq, z * freq, seed2 + i * 71 >>> 0);
+    const ridge = 1 - Math.abs(n * 2 - 1);
+    sum += amp * ridge * ridge;
+    norm += amp;
+    amp *= 0.52;
+    freq *= 2.1;
+  }
+  return norm > 0 ? sum / norm : 0;
+}
+function smoothstep(edge0, edge1, x) {
+  if (edge0 === edge1) return x < edge0 ? 0 : 1;
+  const t = Math.max(0, Math.min(1, (x - edge0) / (edge1 - edge0)));
+  return t * t * (3 - 2 * t);
+}
+
 // src/mods/simian-space/model/body/palettes.ts
 var GENERATED_BIOME_PALETTES = {
   verdant: {
@@ -71681,12 +71856,12 @@ function renderMapLayerRows(rgba, layer, content, options, yStart, yEnd) {
       const lz = nz * cos + cz * sin + u.z * dot2 * oneMinusCos;
       const lat = Math.asin(clampUnit(ly, -1, 1));
       const lon = Math.atan2(lx, lz);
-      const sample = content.sample(lat, lon, { x: lx, y: ly, z: lz });
+      const sample2 = content.sample(lat, lon, { x: lx, y: ly, z: lz });
       if (content.shading === "surface" && palette !== void 0) {
         writeShadedSurfacePixel(
           rgba,
           idx,
-          sample,
+          sample2,
           palette,
           nx,
           ny,
@@ -71696,9 +71871,9 @@ function renderMapLayerRows(rgba, layer, content, options, yStart, yEnd) {
           layerOpacity
         );
       } else if (content.shading === "cloud") {
-        writeShadedCloudPixel(rgba, idx, sample, nx, ny, nz, discAlpha, layerOpacity);
+        writeShadedCloudPixel(rgba, idx, sample2, nx, ny, nz, discAlpha, layerOpacity);
       } else {
-        writeShadedDecalPixel(rgba, idx, sample, nx, ny, nz, discAlpha, layerOpacity);
+        writeShadedDecalPixel(rgba, idx, sample2, nx, ny, nz, discAlpha, layerOpacity);
       }
     }
   }
@@ -71714,19 +71889,19 @@ function writeOuterHaloPixel(rgba, idx, palette, nx, ny, d2, layerOpacity) {
   rgba[idx + 2] = clampByte(palette.rim[2]);
   rgba[idx + 3] = clampByte(haloAlpha * 255);
 }
-function writeShadedSurfacePixel(rgba, idx, sample, palette, nx, ny, nz, dist, discAlpha, layerOpacity) {
+function writeShadedSurfacePixel(rgba, idx, sample2, palette, nx, ny, nz, dist, discAlpha, layerOpacity) {
   const ndotl = nx * LIGHT_X + ny * LIGHT_Y + nz * LIGHT_Z;
   const diffuse = smoothstep(-0.14, 0.92, ndotl);
   const twilight = Math.exp(-((ndotl + 0.02) * (ndotl + 0.02)) / 0.028) * 0.22;
   const litFactor = 0.09 + 0.95 * diffuse ** 0.88;
   const limbDark = 0.72 + 0.28 * nz ** 0.45;
   const ndoth = Math.max(0, nx * HALF_X + ny * HALF_Y + nz * HALF_Z);
-  const specular = ndoth ** 28 * palette.specularStrength * (sample.specularMask ?? 0) * Math.max(0, ndotl);
+  const specular = ndoth ** 28 * palette.specularStrength * (sample2.specularMask ?? 0) * Math.max(0, ndotl);
   const fresnel = (1 - nz) ** 2.75;
   const rimStrength = fresnel * (0.15 + 0.78 * smoothstep(-0.25, 0.65, ndotl));
-  let r = sample.r * litFactor * limbDark + twilight * palette.rim[0] * 0.45 + specular * 245;
-  let g = sample.g * litFactor * limbDark + twilight * palette.rim[1] * 0.35 + specular * 248;
-  let b = sample.b * litFactor * limbDark + (1 - diffuse) * 8 + twilight * palette.rim[2] * 0.55 + specular * 255;
+  let r = sample2.r * litFactor * limbDark + twilight * palette.rim[0] * 0.45 + specular * 245;
+  let g = sample2.g * litFactor * limbDark + twilight * palette.rim[1] * 0.35 + specular * 248;
+  let b = sample2.b * litFactor * limbDark + (1 - diffuse) * 8 + twilight * palette.rim[2] * 0.55 + specular * 255;
   r = r * (1 - rimStrength * 0.72) + palette.rim[0] * rimStrength * 0.88;
   g = g * (1 - rimStrength * 0.72) + palette.rim[1] * rimStrength * 0.88;
   b = b * (1 - rimStrength * 0.72) + palette.rim[2] * rimStrength * 0.88;
@@ -71743,27 +71918,27 @@ function writeShadedSurfacePixel(rgba, idx, sample, palette, nx, ny, nz, dist, d
     rgba[idx + 3] = clampByte(finalAlpha * 255);
   }
 }
-function writeShadedCloudPixel(rgba, idx, sample, nx, ny, nz, discAlpha, layerOpacity) {
-  const alpha = sample.a * discAlpha * layerOpacity;
+function writeShadedCloudPixel(rgba, idx, sample2, nx, ny, nz, discAlpha, layerOpacity) {
+  const alpha = sample2.a * discAlpha * layerOpacity;
   if (alpha <= 4e-3) return;
   const ndotl = nx * LIGHT_X + ny * LIGHT_Y + nz * LIGHT_Z;
   const lit = smoothstep(-0.18, 0.88, ndotl);
   const shade = 0.14 + 0.88 * lit ** 0.82;
-  rgba[idx] = clampByte(sample.r * shade);
-  rgba[idx + 1] = clampByte(sample.g * shade);
-  rgba[idx + 2] = clampByte(sample.b * shade + (1 - lit) * 18);
+  rgba[idx] = clampByte(sample2.r * shade);
+  rgba[idx + 1] = clampByte(sample2.g * shade);
+  rgba[idx + 2] = clampByte(sample2.b * shade + (1 - lit) * 18);
   rgba[idx + 3] = clampByte(alpha * 255);
 }
-function writeShadedDecalPixel(rgba, idx, sample, nx, ny, nz, discAlpha, layerOpacity) {
+function writeShadedDecalPixel(rgba, idx, sample2, nx, ny, nz, discAlpha, layerOpacity) {
   const limbFade = smoothstep(0.06, 0.24, nz);
-  const alpha = sample.a * discAlpha * limbFade * layerOpacity;
+  const alpha = sample2.a * discAlpha * limbFade * layerOpacity;
   if (alpha <= 4e-3) return;
   const ndotl = nx * LIGHT_X + ny * LIGHT_Y + nz * LIGHT_Z;
   const lit = smoothstep(-0.2, 0.9, ndotl);
   const shade = 0.22 + 0.84 * lit ** 0.85;
-  rgba[idx] = clampByte(sample.r * shade);
-  rgba[idx + 1] = clampByte(sample.g * shade);
-  rgba[idx + 2] = clampByte(sample.b * shade);
+  rgba[idx] = clampByte(sample2.r * shade);
+  rgba[idx + 1] = clampByte(sample2.g * shade);
+  rgba[idx + 2] = clampByte(sample2.b * shade);
   rgba[idx + 3] = clampByte(alpha * 255);
 }
 
@@ -71994,14 +72169,14 @@ function fillSurfaceDiffuseRows(rgba, specMask, spec, width, height, octaves, yS
       const sx = Math.sin(lon) * cosLat;
       const sy = sinLat;
       const sz = Math.cos(lon) * cosLat;
-      const sample = sampleBiome(spec.biome, sx, sy, sz, seed2, octaves);
+      const sample2 = sampleBiome(spec.biome, sx, sy, sz, seed2, octaves);
       const pxIdx = rowOff + tx;
       const idx = pxIdx << 2;
-      rgba[idx] = clampByte(sample.r);
-      rgba[idx + 1] = clampByte(sample.g);
-      rgba[idx + 2] = clampByte(sample.b);
+      rgba[idx] = clampByte(sample2.r);
+      rgba[idx + 1] = clampByte(sample2.g);
+      rgba[idx + 2] = clampByte(sample2.b);
       rgba[idx + 3] = 255;
-      specMask[pxIdx] = clampByte(sample.specularMask * 255);
+      specMask[pxIdx] = clampByte(sample2.specularMask * 255);
     }
   }
 }
@@ -75844,6 +76019,14 @@ var DebugController = class {
   liveTelemetry = EMPTY_LIVE_TELEMETRY;
   activeOnScreen = false;
   reducedMotion = false;
+  /** True when the native FPS HUD (and shell render-time meter) is enabled across screens. */
+  isFpsHudEnabled() {
+    return this.state.showFps;
+  }
+  /** Builds the native host FPS monitor element (kept in runtime/ to satisfy view import rules). */
+  renderFpsMonitor() {
+    return fps_monitor();
+  }
   ensureReady(cx) {
     this.activeOnScreen = true;
     if (this.svgPlanets === null || this.svgLoadedWorld !== this.state.svgWorld) {
@@ -76164,8 +76347,8 @@ var DebugController = class {
         return { achievedHz: 0, rasterWaitMs: 0 };
       }
       let waitSum = 0;
-      for (const sample of list) {
-        waitSum += sample.rasterWaitMs;
+      for (const sample2 of list) {
+        waitSum += sample2.rasterWaitMs;
       }
       const rasterWaitMs = waitSum / list.length;
       const achievedHz = list.length * 1e3 / activeWindowMs;
@@ -76471,10 +76654,10 @@ var DebugController = class {
     let sumScript = 0;
     let sumWrite = 0;
     let sumBytes = 0;
-    for (const sample of this.liveSamples) {
-      sumScript += sample.scriptMs;
-      sumWrite += sample.writeMs;
-      sumBytes += sample.bytes;
+    for (const sample2 of this.liveSamples) {
+      sumScript += sample2.scriptMs;
+      sumWrite += sample2.writeMs;
+      sumBytes += sample2.bytes;
     }
     const oldestTs = this.liveSamples[0]?.tsMs ?? now;
     const spanMs = Math.max(1e3 / this.state.liveSphereFps, now - oldestTs);
@@ -83845,7 +84028,7 @@ function renderCloseOverlayButton(props2, focusedId) {
 
 // src/mods/simian-space/views/shell/index.ts
 function renderWorkspaceShell(props2) {
-  const { shellProps, viewportWidth, viewportHeight } = props2;
+  const { shellProps, viewportWidth, viewportHeight, buildHudOverlay } = props2;
   const { t, narrowWindow } = shellProps;
   const focusedMemberId = shellProps.focusedMemberId ?? null;
   const skyZone = div186().id("simian-space-sky").absolute().inset_0().overflow_hidden().child(
@@ -83872,18 +84055,41 @@ function renderWorkspaceShell(props2) {
     focusedMemberId === "action-notice-dismiss"
   ) : null;
   const focusHintZone = props2.focusHintText !== null ? renderFocusHintBar(t, props2.focusHintText) : null;
+  let topBarZone;
+  let railZone;
+  let bottomBarZone;
+  let hudOverlayZone = null;
+  if (buildHudOverlay !== void 0) {
+    const tTop0 = Date.now();
+    topBarZone = renderTopBar(shellProps);
+    const tTop1 = Date.now();
+    railZone = renderLeftRail(shellProps);
+    const tRail1 = Date.now();
+    bottomBarZone = renderBottomBar(shellProps);
+    const tBot1 = Date.now();
+    hudOverlayZone = buildHudOverlay({
+      topBarMs: tTop1 - tTop0,
+      railMs: tRail1 - tTop1,
+      bottomBarMs: tBot1 - tRail1
+    });
+  } else {
+    topBarZone = renderTopBar(shellProps);
+    railZone = renderLeftRail(shellProps);
+    bottomBarZone = renderBottomBar(shellProps);
+  }
   return workspaceLayout({
     t,
     narrowWindow,
     inspectorWidth: INSPECTOR_W,
     skyZone,
-    topBarZone: renderTopBar(shellProps),
-    railZone: renderLeftRail(shellProps),
+    topBarZone,
+    railZone,
     canvasZone: props2.canvasZone,
     inspectorZone: props2.inspectorZone,
     actionNoticeZone,
     focusHintZone,
-    bottomBarZone: renderBottomBar(shellProps),
+    bottomBarZone,
+    ...hudOverlayZone !== null ? { hudOverlayZone } : {},
     modalZone: props2.modalZone ?? null,
     onInspectorMouseDown: props2.onInspectorMouseDown
   });
@@ -84036,6 +84242,28 @@ function stopPointer3(_event, cx) {
   cx.stop_propagation();
 }
 
+// src/mods/simian-space/views/shell/parts/render-meter.ts
+import { v_flex as v_flex132 } from "gpui-base";
+import { div as div189 } from "gpui-kit";
+var METER_WIDTH_PX = 296;
+var FPS_HUD_TOP_PX = TOP_BAR_H + 8;
+var METER_TOP_BELOW_FPS_PX = TOP_BAR_H + 148;
+function renderHudMeterOverlay(props2) {
+  const { t, snapshot, fpsMonitor } = props2;
+  const pill = div189().absolute().top(METER_TOP_BELOW_FPS_PX).right(SPACE.s12).child(renderMeterPill(t, snapshot));
+  if (fpsMonitor === void 0) {
+    return div189().id("shell-render-hud").absolute().inset_0().child(pill);
+  }
+  return v_flex132().id("shell-render-hud").absolute().inset_0().child(div189().absolute().top(FPS_HUD_TOP_PX).right(SPACE.s12).child(fpsMonitor)).child(pill);
+}
+function renderMeterPill(t, snapshot) {
+  const borderColor = snapshot.tone === "red" ? t.error : snapshot.tone === "amber" ? t.blocked : t.hairline;
+  const textColor = snapshot.tone === "red" ? t.error : snapshot.tone === "amber" ? t.blocked : t.textMuted;
+  return div189().id("shell-render-meter").w(METER_WIDTH_PX).px(SPACE.s8).py(SPACE.s4).bg(t.panelDenseBg).border(RULE.hairline).border_color(borderColor).text_size(TEXT_SIZE.tag).text_color(textColor).whitespace_nowrap().tooltip(
+    "Script render time: last render, worst in last 5 s, and slowest zone (amber >16 ms, red >35 ms; host limit 50 ms)"
+  ).child(formatRenderMeterLabel(snapshot));
+}
+
 // src/mods/simian-space/main.ts
 var FOCUS_WATCH_INTERVAL_MS = 100;
 var SimianSpace = class extends View {
@@ -84057,6 +84285,7 @@ var SimianSpace = class extends View {
   worlds = new AgentWorlds();
   debug = new DebugController();
   components = new ComponentsController();
+  renderMeter = new RenderMeter();
   clockTask = null;
   focusWatchTask = null;
   actionNotice = null;
@@ -84228,6 +84457,8 @@ var SimianSpace = class extends View {
     }
   }
   render() {
+    const hudEnabled = this.debug.isFpsHudEnabled();
+    const renderT0 = hudEnabled ? Date.now() : 0;
     const { snapshot, index } = this.currentData();
     const frame2 = buildFrameContext({
       nav: this.nav,
@@ -84238,8 +84469,9 @@ var SimianSpace = class extends View {
       viewportHeight: this.viewportHeight,
       nowMs: this.snapshots.nowMs
     });
+    const activeTab = cameraFields(this.nav.camera).tab;
     const focusPath = this.focus.buildPath(frame2);
-    this.focus.syncForRender(focusPath, cameraFields(this.nav.camera).tab);
+    this.focus.syncForRender(focusPath, activeTab);
     const rootHandle = this.focus.getRootHandle();
     const aboutOpen = this.focus.isAboutOpen();
     const focusedMemberId = this.focus.focusedMemberId();
@@ -84252,6 +84484,45 @@ var SimianSpace = class extends View {
       onClose: (cx) => this.focus.closeAbout("pointer", cx),
       onOpenLink: (targetId, cx) => this.focus.openAboutLink(targetId, "pointer", cx)
     }) : null;
+    const canvasT0 = hudEnabled ? Date.now() : 0;
+    const canvasZone = renderActiveCanvasZone(frame2, {
+      focusedAgentId: this.focus.focusedAgentId(),
+      handles: this.handles,
+      snapshots: this.snapshots,
+      worldPaths: this.worlds.paths,
+      debug: this.debug,
+      components: this.components,
+      handlers: this.handlers
+    });
+    const canvasMs = hudEnabled ? Date.now() - canvasT0 : 0;
+    const inspT0 = hudEnabled ? Date.now() : 0;
+    const inspectorZone = renderActiveInspectorZone(frame2, {
+      handles: this.handles,
+      snapshots: this.snapshots,
+      inspectorHandlers: this.handlers.inspector
+    });
+    const inspectorMs = hudEnabled ? Date.now() - inspT0 : 0;
+    const buildHudOverlay = hudEnabled ? (chrome) => {
+      const now = Date.now();
+      const meterSnap = this.renderMeter.record(
+        {
+          totalMs: now - renderT0,
+          zones: {
+            canvas: canvasMs,
+            inspector: inspectorMs,
+            topBar: chrome.topBarMs,
+            rail: chrome.railMs,
+            bottomBar: chrome.bottomBarMs
+          }
+        },
+        now
+      );
+      return renderHudMeterOverlay({
+        t: frame2.t,
+        snapshot: meterSnap,
+        ...activeTab !== "debug" ? { fpsMonitor: this.debug.renderFpsMonitor() } : {}
+      });
+    } : void 0;
     return renderWorkspaceShell({
       shellProps: buildShellProps(frame2, {
         isOverlay: this.modProps.overlay !== null,
@@ -84262,20 +84533,8 @@ var SimianSpace = class extends View {
       viewportWidth: this.viewportWidth,
       viewportHeight: this.viewportHeight,
       backdropContext: this.components.renderContext(this.nav.reducedMotion, this.viewportWidth),
-      canvasZone: renderActiveCanvasZone(frame2, {
-        focusedAgentId: this.focus.focusedAgentId(),
-        handles: this.handles,
-        snapshots: this.snapshots,
-        worldPaths: this.worlds.paths,
-        debug: this.debug,
-        components: this.components,
-        handlers: this.handlers
-      }),
-      inspectorZone: renderActiveInspectorZone(frame2, {
-        handles: this.handles,
-        snapshots: this.snapshots,
-        inspectorHandlers: this.handlers.inspector
-      }),
+      canvasZone,
+      inspectorZone,
       actionNotice: this.actionNotice,
       onDismissActionNotice: (cx) => this.focus.activateTarget({ kind: "notice-dismiss" }, "pointer", cx, {
         stopId: "shell:notice",
@@ -84283,6 +84542,7 @@ var SimianSpace = class extends View {
       }),
       focusHintText: this.focus.resolveHint(focusPath),
       modalZone,
+      ...buildHudOverlay !== void 0 ? { buildHudOverlay } : {},
       onInspectorMouseDown: (e, cx) => this.onRootMouseDown(e, cx)
     }).id("simian-space-root").key_context(FOCUS_KEY_CONTEXT).tab_index(0).when(rootHandle !== null, (el) => rootHandle ? el.track_focus(rootHandle) : el).on_action(ACTION_FOCUS_NEXT, (_e, cx) => this.focus.handleTabAction("next", cx)).on_action(ACTION_FOCUS_PREV, (_e, cx) => this.focus.handleTabAction("prev", cx)).on_action(ACTION_ESCAPE, (_e, cx) => this.focus.handleEscapeAction(cx)).on_mouse_down("left", (e, cx) => this.onRootMouseDown(e, cx)).on_key_down((e, cx) => this.focus.handleKeyDown(e, cx)).on_key_up((e) => this.focus.handleKeyUp(e)).on_size_change((size2, cx) => this.handleResize(size2.width, size2.height, cx));
   }

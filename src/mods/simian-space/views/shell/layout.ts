@@ -45,6 +45,7 @@ interface WorkspaceZones {
   actionNoticeZone: NativeElement | null;
   focusHintZone?: NativeElement | null;
   bottomBarZone: NativeElement;
+  hudOverlayZone?: NativeElement | null;
   modalZone?: NativeElement | null;
   onInspectorMouseDown?: (event: MouseButtonEvent, cx: Context) => void;
 }
@@ -112,6 +113,9 @@ export function workspaceLayout(zones: WorkspaceZones): NativeElement {
     .child(zones.skyZone)
     .child(div().absolute().inset_0().bg(t.skyVignette))
     .child(outerStack);
+  if (zones.hudOverlayZone) {
+    root.child(zones.hudOverlayZone);
+  }
   if (zones.modalZone) {
     root.child(zones.modalZone);
   }

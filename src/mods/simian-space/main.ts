@@ -15,6 +15,7 @@ import { quantizeViewport } from './model/geometry.ts';
 import { navigate } from './model/nav/reduce.ts';
 import type { NavAction, NavState } from './model/nav/state.ts';
 import { cameraFields, createInitialNavState } from './model/nav/state.ts';
+import { RenderMeter } from './model/render-meter.ts';
 import { AgentWorlds } from './runtime/agent-worlds.ts';
 import {
   buildFrameContext,
@@ -30,6 +31,7 @@ import { createSimianFactoryLoader, loaderHost, SnapshotStore } from './runtime/
 import { ViewHandles } from './runtime/view-handles.ts';
 import { renderWorkspaceShell } from './views/shell/index.ts';
 import { renderAboutModal } from './views/shell/parts/about-modal.ts';
+import { renderHudMeterOverlay } from './views/shell/parts/render-meter.ts';
 
 const FOCUS_WATCH_INTERVAL_MS = 100;
 
@@ -59,6 +61,7 @@ export default class SimianSpace extends View {
   private readonly worlds = new AgentWorlds();
   private readonly debug = new DebugController();
   private readonly components = new ComponentsController();
+  private readonly renderMeter = new RenderMeter();
   private clockTask: Task | null = null;
   private focusWatchTask: Task | null = null;
   private actionNotice: string | null = null;
@@ -260,6 +263,9 @@ export default class SimianSpace extends View {
   }
 
   override render(): NativeElement {
+    const hudEnabled = this.debug.isFpsHudEnabled();
+    const renderT0 = hudEnabled ? Date.now() : 0;
+
     const { snapshot, index } = this.currentData();
     const frame = buildFrameContext({
       nav: this.nav,
@@ -270,8 +276,9 @@ export default class SimianSpace extends View {
       viewportHeight: this.viewportHeight,
       nowMs: this.snapshots.nowMs,
     });
+    const activeTab = cameraFields(this.nav.camera).tab;
     const focusPath = this.focus.buildPath(frame);
-    this.focus.syncForRender(focusPath, cameraFields(this.nav.camera).tab);
+    this.focus.syncForRender(focusPath, activeTab);
     const rootHandle = this.focus.getRootHandle();
 
     const aboutOpen = this.focus.isAboutOpen();
@@ -288,6 +295,54 @@ export default class SimianSpace extends View {
         })
       : null;
 
+    const canvasT0 = hudEnabled ? Date.now() : 0;
+    const canvasZone = renderActiveCanvasZone(frame, {
+      focusedAgentId: this.focus.focusedAgentId(),
+      handles: this.handles,
+      snapshots: this.snapshots,
+      worldPaths: this.worlds.paths,
+      debug: this.debug,
+      components: this.components,
+      handlers: this.handlers,
+    });
+    const canvasMs = hudEnabled ? Date.now() - canvasT0 : 0;
+
+    const inspT0 = hudEnabled ? Date.now() : 0;
+    const inspectorZone = renderActiveInspectorZone(frame, {
+      handles: this.handles,
+      snapshots: this.snapshots,
+      inspectorHandlers: this.handlers.inspector,
+    });
+    const inspectorMs = hudEnabled ? Date.now() - inspT0 : 0;
+
+    const buildHudOverlay = hudEnabled
+      ? (chrome: {
+          readonly topBarMs: number;
+          readonly railMs: number;
+          readonly bottomBarMs: number;
+        }) => {
+          const now = Date.now();
+          const meterSnap = this.renderMeter.record(
+            {
+              totalMs: now - renderT0,
+              zones: {
+                canvas: canvasMs,
+                inspector: inspectorMs,
+                topBar: chrome.topBarMs,
+                rail: chrome.railMs,
+                bottomBar: chrome.bottomBarMs,
+              },
+            },
+            now,
+          );
+          return renderHudMeterOverlay({
+            t: frame.t,
+            snapshot: meterSnap,
+            ...(activeTab !== 'debug' ? { fpsMonitor: this.debug.renderFpsMonitor() } : {}),
+          });
+        }
+      : undefined;
+
     return renderWorkspaceShell({
       shellProps: buildShellProps(frame, {
         isOverlay: this.modProps.overlay !== null,
@@ -298,20 +353,8 @@ export default class SimianSpace extends View {
       viewportWidth: this.viewportWidth,
       viewportHeight: this.viewportHeight,
       backdropContext: this.components.renderContext(this.nav.reducedMotion, this.viewportWidth),
-      canvasZone: renderActiveCanvasZone(frame, {
-        focusedAgentId: this.focus.focusedAgentId(),
-        handles: this.handles,
-        snapshots: this.snapshots,
-        worldPaths: this.worlds.paths,
-        debug: this.debug,
-        components: this.components,
-        handlers: this.handlers,
-      }),
-      inspectorZone: renderActiveInspectorZone(frame, {
-        handles: this.handles,
-        snapshots: this.snapshots,
-        inspectorHandlers: this.handlers.inspector,
-      }),
+      canvasZone,
+      inspectorZone,
       actionNotice: this.actionNotice,
       onDismissActionNotice: (cx) =>
         this.focus.activateTarget({ kind: 'notice-dismiss' }, 'pointer', cx, {
@@ -320,6 +363,7 @@ export default class SimianSpace extends View {
         }),
       focusHintText: this.focus.resolveHint(focusPath),
       modalZone,
+      ...(buildHudOverlay !== undefined ? { buildHudOverlay } : {}),
       onInspectorMouseDown: (e, cx) => this.onRootMouseDown(e, cx),
     })
       .id('simian-space-root')
