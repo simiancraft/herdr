@@ -14,12 +14,13 @@ export class ComponentsController {
   private readonly host: KitHost = createKitHost();
   private readonly tokens = simianSpaceTokens();
 
-  renderCanvas(reducedMotion: boolean): NativeElement {
+  renderCanvas(reducedMotion: boolean, canvasWidth?: number): NativeElement {
     return renderComponentsTab({
       host: this.host,
       tokens: this.tokens,
       skin: SIMIAN_SPACE_SKIN,
       reducedMotion,
+      canvasWidth,
     });
   }
 

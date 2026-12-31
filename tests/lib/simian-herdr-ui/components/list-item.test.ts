@@ -29,6 +29,29 @@ const {
 } = await import('../../../../src/lib/simian-herdr-ui/testing/tree.ts');
 
 describe('components/list-item', () => {
+  test('illustrated rows retain selection and disabled behavior', () => {
+    for (const disabled of [true, false]) {
+      const view = mountKit((ctx) =>
+        renderListItem(ctx, {
+          id: 'illustrated',
+          selectable: true,
+          disabled,
+          title: 'Orbit',
+          subtitle: 'Read the relay status.',
+          artwork: { src: 'mods/simian-space/galaxy.webp', alt: 'Orbit' },
+        }),
+      );
+      try {
+        view.click('illustrated-main');
+        const main = findNodeById(view.root(), 'illustrated-main');
+        if (!main) throw new Error('Missing row');
+        expect(collectNodeText(main)).toContain('Read the relay status.');
+        expect(attrOfNode(main, 'aria-current') === 'true').toBe(!disabled);
+      } finally {
+        view.dispose();
+      }
+    }
+  });
   test('renders single-line (32/40) and two-line (48/56) rows with 14/16 glyph, 8px gap, and flexible content', () => {
     const tokens = resolveKitTokens();
 

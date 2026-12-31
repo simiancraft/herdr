@@ -269,6 +269,7 @@ export function buildNeutralListItemSkin(t: KitTokens): ComponentSkinParts {
         fontWeight: t.fontWeight.medium,
       },
       variants: {
+        illustrated: { truncate: false, textSize: t.fontSize.sm },
         end: {
           truncate: 'end',
         },

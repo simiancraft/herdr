@@ -94,7 +94,10 @@ export function listItem(t: KitTokens): ComponentSkinParts {
         textSize: t.fontSize.xs,
         lineHeight: t.lineHeight.sm,
       },
-      variants: { start: { truncate: 'start', fontFamily: READOUT_FONT } },
+      variants: {
+        illustrated: { truncate: false, textSize: t.fontSize.sm },
+        start: { truncate: 'start', fontFamily: READOUT_FONT },
+      },
       states: { disabled },
     },
     metadata: {

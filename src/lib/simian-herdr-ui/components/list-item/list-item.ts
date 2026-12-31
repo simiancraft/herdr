@@ -3,7 +3,8 @@
  * (32/40) and two-line (48/56) interactive or passive rows.
  */
 
-import { div, type NativeElement, svg } from 'gpui-kit';
+import { h_flex, v_flex } from 'gpui-base';
+import { div, image, type NativeElement, svg } from 'gpui-kit';
 import {
   type KitRenderContext,
   mountPrimitive,
@@ -70,6 +71,10 @@ interface ListItemRenderOptions
   extends Omit<ListItemOptions, 'id' | 'hasGlyph' | 'hasMetadata' | 'hasTrailingAction'> {
   readonly id: string;
   readonly title: string;
+  /** Illustrated layout with an optional full-width strip below the artwork and text. */
+  readonly artwork?:
+    | { readonly src: string; readonly alt: string; readonly footer?: NativeElement }
+    | undefined;
   readonly metadata?: string | number | undefined;
   readonly metadataZone?: NativeElement | null | undefined;
   readonly metadataTone?: KitTone | undefined;
@@ -213,28 +218,79 @@ export function renderListItem(
     slot: keyof typeof listItemPrimitive.slotNames,
     extra?: Omit<RenderPartOptions, 'instance' | 'part'>,
   ) => renderPart({ ...shared, part: instance.part(slot), ...extra });
+  const art = o.artwork;
+  const { space, colors, fontSize, opacity, stroke } = env.tokens;
   const sub = row('subtitle', {
     container: 'div',
-    variant: s.subtitleTruncate,
-    styleOverride: s.subtitleTruncate === 'start' ? { truncate: 'start' } : undefined,
+    variant: art ? 'illustrated' : s.subtitleTruncate,
+    styleOverride: !art && s.subtitleTruncate === 'start' ? { truncate: 'start' } : undefined,
     children: [o.subtitle],
   });
+  if (art) sub?.whitespace_normal().w_full().px(space.s8).py(space.s6);
+  const title = row('title', { container: 'div', children: [o.title] });
+  if (art)
+    title
+      ?.text_center()
+      .text_size(fontSize.lg)
+      .py(space.s4)
+      .border_b(stroke.hairline)
+      .border_color(colors.rule);
   const content = row('content', {
     container: 'column',
-    children: [row('title', { container: 'div', children: [o.title] }), sub],
+    children: [title, sub],
   });
+  const illustration = art
+    ? v_flex()
+        .w(density === 'compact' ? space.s32 * 3 : space.s32 * 4)
+        .h(density === 'compact' ? space.s32 * 2 : space.s32 * 2 + space.s16)
+        .flex_none()
+        .justify_center()
+        .overflow_hidden()
+        .bg(colors.well)
+        .opacity(s.disabled ? opacity.disabled : opacity.full)
+        .child(image(art.src).w_full().flex_none().accessibility_label(art.alt))
+    : null;
   const mainEl = row('main', {
     variant: s.interactive ? rowVar : `passive-${rowVar}`,
     tone: o.tone,
     focused: o.focused,
     extraStates: o.pressed ? ['pressed'] : undefined,
     tooltip: o.tooltip,
-    children: [
-      row('glyph', { tone: o.glyphTone ?? o.tone, children: [glyph] }),
-      content,
-      row('metadata', { tone: o.metadataTone ?? o.tone, children: [meta] }),
-      row('spinner', { pendingIndicator: true }),
-    ],
+    styleOverride: art ? { padding: space.s0, gap: space.s0 } : undefined,
+    container: art ? 'column' : 'row',
+    children: art
+      ? [
+          h_flex()
+            .w_full()
+            .items_center()
+            .child(illustration ?? div())
+            .child(content ?? div())
+            .children(
+              [
+                row('glyph', { tone: o.glyphTone ?? o.tone, children: [glyph] }),
+                row('metadata', { tone: o.metadataTone ?? o.tone, children: [meta] }),
+                row('spinner', { pendingIndicator: true }),
+              ].filter((node): node is NativeElement => node !== null),
+            ),
+          art.footer
+            ? h_flex()
+                .w_full()
+                .bg(colors.glass)
+                .px(space.s8)
+                .py(space.s4)
+                .border_t(stroke.hairline)
+                .border_color(colors.rule)
+                .text_size(fontSize.sm)
+                .opacity(s.disabled ? opacity.muted : opacity.full)
+                .child(art.footer)
+            : null,
+        ]
+      : [
+          row('glyph', { tone: o.glyphTone ?? o.tone, children: [glyph] }),
+          content,
+          row('metadata', { tone: o.metadataTone ?? o.tone, children: [meta] }),
+          row('spinner', { pendingIndicator: true }),
+        ],
   });
   const trail = row('trailingAction', { children: [o.trailingActionZone] });
   return row('root', { variant: rowVar, children: [mainEl, trail] }) ?? div().id(o.id);

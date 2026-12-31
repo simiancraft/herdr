@@ -43,6 +43,27 @@ function requireNode(root: InspectableNode, id: string): InspectableNode {
 }
 
 describe('components/carousel', () => {
+  test('keeps the selected tile visible across a two-tile window', () => {
+    const view = mountKit((ctx) =>
+      renderCarousel(ctx, { id: 'window', items: SAMPLE_ITEMS, visibleSlides: 2 }),
+    );
+    try {
+      expect(findNodeById(view.root(), 'window-slide-planet-1')).toBeNull();
+      view.click('window-next');
+      view.click('window-next');
+      expect(findNodeById(view.root(), 'window-slide-galaxy')).toBeNull();
+      expect(attrOfNode(requireNode(view.root(), 'window-slide-planet-1'), 'aria-current')).toBe(
+        'true',
+      );
+      expect(collectNodeText(requireNode(view.root(), 'window-position'))).toEqual(['3 / 4']);
+      view.click('window-previous');
+      expect(attrOfNode(requireNode(view.root(), 'window-slide-planet-0'), 'aria-current')).toBe(
+        'true',
+      );
+    } finally {
+      view.dispose();
+    }
+  });
   test('renders semantic region, outside disc controls, slides, media, captions, and position readout', () => {
     const view = mountKit((ctx) =>
       renderCarousel(ctx, {
