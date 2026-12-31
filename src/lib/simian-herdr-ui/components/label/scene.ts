@@ -15,15 +15,13 @@ export const LABEL_CATALOGUE_ENTRY: KitCatalogueEntry = {
   id: 'label',
   title: 'Label',
   category: 'basics',
-  summary:
-    'Control caption in soft ink with optional required indicator, wrapping alignment above narrow fields, inherited disabled ink, and pending state.',
+  summary: 'Name a field and show whether it is required.',
   parts: ['root', 'caption', 'required', 'spinner'],
   scenes: [
     {
       id: 'label-narrow-wrap',
-      title: 'Two-Line Wrapping Above Narrow Editor',
-      description:
-        'Wraps a two-line label above a narrow editor box while keeping the required mark paired with the caption.',
+      title: 'Narrow fields',
+      description: 'Check how the caption wraps above each field.',
       render: (ctx: KitRenderContext): NativeElement => {
         const { tokens } = resolveRenderEnvironment(ctx);
         const narrowEditorW =
@@ -71,9 +69,8 @@ export const LABEL_CATALOGUE_ENTRY: KitCatalogueEntry = {
     },
     {
       id: 'label-states',
-      title: 'Optional, Required, Disabled, and Pending',
-      description:
-        'Compares optional, required, custom required mark, disabled ink inheritance, and pending indicator treatments.',
+      title: 'Field states',
+      description: 'Compare required marks, a locked field, and a pending check.',
       render: (ctx: KitRenderContext): NativeElement => {
         const { tokens } = resolveRenderEnvironment(ctx);
         return v_flex()
@@ -136,9 +133,8 @@ export const LABEL_CATALOGUE_ENTRY: KitCatalogueEntry = {
     },
     {
       id: 'label-density',
-      title: 'Compact vs Regular Density',
-      description:
-        'Compares compact and regular density metrics while preserving the 4px gap to the required indicator.',
+      title: 'Density',
+      description: 'The gap before the required mark stays the same at both sizes.',
       render: (ctx: KitRenderContext): NativeElement => {
         const { tokens } = resolveRenderEnvironment(ctx);
         return h_flex()

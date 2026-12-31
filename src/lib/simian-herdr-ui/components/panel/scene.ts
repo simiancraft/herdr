@@ -17,15 +17,14 @@ export const PANEL_CATALOGUE_ENTRY: KitCatalogueEntry = {
   id: 'panel',
   title: 'Panel',
   category: 'basics',
-  summary:
-    'Glass or opaque overlay section and inspector shell with a plate heading band, right-aligned utilities, 16px section gap, and visually attached footer.',
+  summary: 'Group related information and actions in one place.',
   parts: ['root', 'header', 'heading', 'utilities', 'body', 'footer'],
   scenes: [
     {
       id: 'panel-overlay-vs-docked',
-      title: 'Overlay Above Bright Backdrop vs Docked',
+      title: 'Overlay and docked panels',
       description:
-        'Overlay panels switch to opaque surface backing so titles and rows remain legible over bright backdrops, while docked panels use the glass shell.',
+        'Compare a solid overlay on a bright background with a translucent docked panel.',
       render: (ctx: KitRenderContext): NativeElement => {
         const { tokens } = resolveRenderEnvironment(ctx);
         return v_flex()
@@ -46,10 +45,10 @@ export const PANEL_CATALOGUE_ENTRY: KitCatalogueEntry = {
                   .text_size(tokens.fontSize.xs)
                   .font_weight(tokens.fontWeight.semibold)
                   .text_color(tokens.colors.accentForeground)
-                  .child('Simulated bright backdrop'),
+                  .child('Bright background'),
                 renderPanel(ctx, {
                   id: 'sink-panel-overlay',
-                  title: 'Sector Telemetry',
+                  title: 'Relay status',
                   variant: 'overlay',
                   utilitiesZone: [
                     renderButton(ctx, {
@@ -67,13 +66,13 @@ export const PANEL_CATALOGUE_ENTRY: KitCatalogueEntry = {
                   ],
                   bodyZone: [
                     buildMetricGroup(ctx, 'sink-panel-overlay-group-a', [
-                      ['Active Relays', '14 / 16'],
-                      ['Signal Drift', '0.02 ms'],
+                      ['Active relays', '14 / 16'],
+                      ['Signal drift', '0.02 ms'],
                     ]),
                     renderSeparator(ctx, { id: 'sink-panel-overlay-sep' }),
                     buildMetricGroup(ctx, 'sink-panel-overlay-group-b', [
-                      ['Uplink Queue', '3 pending'],
-                      ['Window Mode', 'Overlay'],
+                      ['Uplink queue', '3 pending'],
+                      ['Window mode', 'Overlay'],
                     ]),
                   ],
                   footerZone: [
@@ -84,7 +83,7 @@ export const PANEL_CATALOGUE_ENTRY: KitCatalogueEntry = {
                       .child('Updated just now'),
                     renderButton(ctx, {
                       id: 'sink-panel-overlay-apply',
-                      label: 'Sync Now',
+                      label: 'Sync now',
                       variant: 'outline',
                       density: 'compact',
                     }),
@@ -104,10 +103,10 @@ export const PANEL_CATALOGUE_ENTRY: KitCatalogueEntry = {
                   .text_size(tokens.fontSize.xs)
                   .font_weight(tokens.fontWeight.medium)
                   .text_color(tokens.colors.soft)
-                  .child('Docked workspace column'),
+                  .child('Docked view'),
                 renderPanel(ctx, {
                   id: 'sink-panel-docked',
-                  title: 'Workspace Inspector',
+                  title: 'Workspace',
                   variant: 'docked',
                   utilitiesZone: [
                     renderButton(ctx, {
@@ -119,20 +118,20 @@ export const PANEL_CATALOGUE_ENTRY: KitCatalogueEntry = {
                   ],
                   bodyZone: [
                     buildMetricGroup(ctx, 'sink-panel-docked-group-a', [
-                      ['Session Count', '6 active'],
-                      ['Memory Footprint', '184 MB'],
+                      ['Sessions', '6 active'],
+                      ['Memory', '184 MB'],
                     ]),
                     renderSeparator(ctx, { id: 'sink-panel-docked-sep' }),
                     buildMetricGroup(ctx, 'sink-panel-docked-group-b', [
-                      ['Active Profile', 'Default'],
-                      ['Layout Mode', 'Docked'],
+                      ['Profile', 'Default'],
+                      ['Layout', 'Docked'],
                     ]),
                   ],
                   footerZone: div()
                     .id('sink-panel-docked-footer-note')
                     .text_size(tokens.fontSize.xs)
                     .text_color(tokens.colors.soft)
-                    .child('Footer attached with 1px top rule'),
+                    .child('Last refreshed a minute ago'),
                 }),
               ]),
           ]);
@@ -140,13 +139,12 @@ export const PANEL_CATALOGUE_ENTRY: KitCatalogueEntry = {
     },
     {
       id: 'panel-dense-utilities-focus',
-      title: 'Dense Groups & Single Utility Focus',
-      description:
-        'Dense key-value groups separated by hairline rules with right-aligned button utilities where focus frames only the targeted button.',
+      title: 'Header actions',
+      description: 'Filter has keyboard focus. The heading and other controls stay clear.',
       render: (ctx: KitRenderContext): NativeElement =>
         renderPanel(ctx, {
           id: 'sink-panel-dense-focus',
-          title: 'Build Pipeline Inspector',
+          title: 'Build checks',
           headingLevel: 3,
           utilitiesZone: [
             renderButton(ctx, {
@@ -173,15 +171,15 @@ export const PANEL_CATALOGUE_ENTRY: KitCatalogueEntry = {
               caption: 'Checks',
             }),
             buildMetricGroup(ctx, 'sink-panel-dense-b', [
-              ['Biome Lint', 'Clean'],
-              ['Unit Suite', 'Passing'],
+              ['Lint', 'Clean'],
+              ['Unit tests', 'Passing'],
             ]),
           ],
           footerZone: [
-            div().id('sink-panel-dense-summary').child('All verification targets ready'),
+            div().id('sink-panel-dense-summary').child('All checks passed'),
             renderButton(ctx, {
               id: 'sink-panel-dense-run',
-              label: 'Run Gate',
+              label: 'Run checks',
               variant: 'solid',
               tone: 'accent',
               density: 'compact',
@@ -191,9 +189,8 @@ export const PANEL_CATALOGUE_ENTRY: KitCatalogueEntry = {
     },
     {
       id: 'panel-density-and-selection',
-      title: 'Compact vs Regular Density & Selection',
-      description:
-        'Independent 10px compact and 12px regular insets, optional selected accent edge, and clean omission of unused utilities or footer slots.',
+      title: 'Spacing and selection',
+      description: 'The compact panel has a cyan edge to show selection.',
       render: (ctx: KitRenderContext): NativeElement => {
         const { tokens } = resolveRenderEnvironment(ctx);
         return v_flex()
@@ -203,21 +200,21 @@ export const PANEL_CATALOGUE_ENTRY: KitCatalogueEntry = {
           .children([
             renderPanel(ctx, {
               id: 'sink-panel-compact-selected',
-              title: 'Selected Compact Inspector',
+              title: 'Compact panel',
               density: 'compact',
               selected: true,
               bodyZone: buildMetricGroup(ctx, 'sink-panel-compact-group', [
-                ['Inset', '10px compact'],
-                ['Section Gap', '16px'],
+                ['Inset', '10 px'],
+                ['Section gap', '16 px'],
               ]),
             }),
             renderPanel(ctx, {
               id: 'sink-panel-regular-plain',
-              title: 'Regular Minimal Panel',
+              title: 'Regular panel',
               density: 'regular',
               bodyZone: buildMetricGroup(ctx, 'sink-panel-regular-group', [
-                ['Inset', '12px regular'],
-                ['Optional Slots', 'Utilities and footer omitted'],
+                ['Inset', '12 px'],
+                ['Section gap', '16 px'],
               ]),
             }),
           ]);

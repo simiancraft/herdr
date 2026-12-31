@@ -9,11 +9,20 @@ import type { Context, NativeElement } from 'gpui-kit';
 import { div } from 'gpui-kit';
 import type { DebugAction, DebugScreenState } from '../../model/body/debug-state.ts';
 import type { GeneratedBodyBundle } from '../../model/body/spec.ts';
+import type {
+  SvgPlanetAssetEntry,
+  SvgPlanetLoadTestResult,
+  SvgPlanetSizePx,
+} from '../../model/body/svg-planet-adapter.ts';
 import { alert } from '../../ui/alert.ts';
 import { SPACE, TEXT_SIZE, type UiTokens } from '../../ui/tokens.ts';
 import { debugScreenLayout, FPS_HUD_CLEARANCE_PX } from './layout.ts';
 import { renderDebugControls } from './parts/controls.ts';
-import { type LiveSphereTelemetry, renderDebugLiveSphere } from './parts/live-sphere-stage.ts';
+import {
+  type LiveSphereGridSlot,
+  type LiveSphereTelemetry,
+  renderDebugLiveSphere,
+} from './parts/live-sphere-stage.ts';
 import { renderDebugOrbitStage } from './parts/orbit-stage.ts';
 import { renderDebugStress } from './parts/stress.ts';
 import { renderDebugSvgPlanet } from './parts/svg-planet.ts';
@@ -35,12 +44,15 @@ const DEFAULT_LIVE_TELEMETRY: LiveSphereTelemetry = {
 export interface DebugTabProps {
   readonly t: UiTokens;
   readonly state: DebugScreenState;
+  readonly svgPlanets?: Readonly<Record<SvgPlanetSizePx, SvgPlanetAssetEntry>> | null;
+  readonly svgLoadTest?: SvgPlanetLoadTestResult | null;
   readonly bundle: GeneratedBodyBundle | null;
   readonly stressSurfacePaths: readonly string[];
   readonly liveCurrFramePath?: string | null;
   readonly livePrevFramePath?: string | null;
   readonly liveGlowOverlayPath?: string | null;
   readonly liveFlatMapPath?: string | null;
+  readonly liveStressSlots?: readonly LiveSphereGridSlot[];
   readonly liveTelemetry?: LiveSphereTelemetry;
   readonly liveMapBuilding?: boolean;
   readonly error: string | null;
@@ -95,9 +107,11 @@ function renderDebugHeader(
 ): NativeElement {
   const sectionNote =
     state.section === 'svg-planet'
-      ? 'SVG filter-graph reference (256, 96, 32 px)'
+      ? 'Runtime-generated SVG planets (256, 96, 32 px)'
       : state.section === 'live-sphere'
-        ? `Live textured sphere · ${state.liveSphereSize} px · ${state.liveSphereFps} fps`
+        ? state.liveSphereCount > 1
+          ? `Live turning stress · ${state.liveSphereCount} bodies @ 32 px · ${state.liveSphereFps} fps`
+          : `Live textured sphere · ${state.liveSphereSize} px · ${state.liveSphereFps} fps`
         : state.section === 'motion'
           ? `Host-stacked orbital layers · ${state.moonCount} moons`
           : `Load test · ${state.stressCount} bodies`;
@@ -123,7 +137,13 @@ function renderDebugSection(props: DebugTabProps): NativeElement {
   const { t, state, bundle, error, stressSurfacePaths, reducedMotion, onDispatch } = props;
 
   if (state.section === 'svg-planet') {
-    return renderDebugSvgPlanet({ t, spec: state.spec, bundle, error });
+    return renderDebugSvgPlanet({
+      t,
+      spec: state.spec,
+      svgPlanets: props.svgPlanets ?? null,
+      bundle,
+      error,
+    });
   }
   if (state.section === 'live-sphere') {
     return renderDebugLiveSphere({
@@ -133,6 +153,7 @@ function renderDebugSection(props: DebugTabProps): NativeElement {
       prevFramePath: props.livePrevFramePath ?? null,
       glowOverlayPath: props.liveGlowOverlayPath ?? null,
       flatMapPath: props.liveFlatMapPath ?? null,
+      ...(props.liveStressSlots !== undefined ? { stressSlots: props.liveStressSlots } : {}),
       telemetry: props.liveTelemetry ?? DEFAULT_LIVE_TELEMETRY,
       mapBuilding: props.liveMapBuilding ?? false,
       reducedMotion,
@@ -153,6 +174,7 @@ function renderDebugSection(props: DebugTabProps): NativeElement {
     t,
     state,
     bundle,
+    svgLoadTest: props.svgLoadTest ?? null,
     error,
     stressSurfacePaths,
     reducedMotion,

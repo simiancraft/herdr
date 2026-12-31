@@ -13,6 +13,11 @@ import {
   type GeneratedBodyPixelPaths,
   type GeneratedBodySizePx,
 } from '../../../../src/mods/simian-space/model/body/spec.ts';
+import type {
+  SvgPlanetAssetEntry,
+  SvgPlanetLoadTestResult,
+  SvgPlanetSizePx,
+} from '../../../../src/mods/simian-space/model/body/svg-planet-adapter.ts';
 import { defaultCollapsedPhases } from '../../../../src/mods/simian-space/model/factory/routes.ts';
 import { shellModePresentation } from '../../../../src/mods/simian-space/model/mode.ts';
 import { makeFakeInputState } from '../kit-standin.ts';
@@ -735,17 +740,55 @@ const debugBundleFixture: GeneratedBodyBundle = {
   orbitSpinSvg: 'data/simian-space/bodies/orbit-spin.svg',
 };
 
+const debugSvgPlanetsFixture: Readonly<Record<SvgPlanetSizePx, SvgPlanetAssetEntry>> = {
+  256: {
+    key: 'pelagos-v1',
+    label: 'Pelagos',
+    size: 256,
+    path: 'data/simian-space/planets/pelagos-v1-256.svg',
+    generateMs: 1.2,
+    bytes: 10840,
+    written: true,
+  },
+  96: {
+    key: 'pelagos-v1',
+    label: 'Pelagos',
+    size: 96,
+    path: 'data/simian-space/planets/pelagos-v1-96.svg',
+    generateMs: 1.0,
+    bytes: 10838,
+    written: true,
+  },
+  32: {
+    key: 'pelagos-v1',
+    label: 'Pelagos',
+    size: 32,
+    path: 'data/simian-space/planets/pelagos-v1-32.svg',
+    generateMs: 0.9,
+    bytes: 10838,
+    written: true,
+  },
+};
+
+const debugSvgLoadTestFixture: SvgPlanetLoadTestResult = {
+  size: 32,
+  entries: Array.from({ length: 20 }, () => debugSvgPlanetsFixture[32]),
+  fileCount: 1,
+  totalBytes: debugSvgPlanetsFixture[32].bytes,
+  totalGenerateMs: debugSvgPlanetsFixture[32].generateMs,
+};
+
 const debugBaseState = createInitialDebugState();
 
 export const DEBUG_BUDGETS: readonly BudgetRow[] = [
   {
     name: 'Debug screen: SVG planet (256/96/32 px, 1280px)',
     scene:
-      'Debug screen SVG planet tab with shipped 256/96/32 px SVGs beside computed-pixel bodies',
-    measuredElements: 72,
-    ceilingElements: 80,
-    measuredHostCalls: 446,
-    ceilingHostCalls: 500,
+      'Debug screen SVG planet tab with runtime-generated 256/96/32 px SVGs beside computed-pixel bodies',
+    measuredElements: 81,
+    ceilingElements: 90,
+    measuredHostCalls: 479,
+    ceilingHostCalls: 530,
     virtualViewport: null,
     render: () =>
       renderDebugTab({
@@ -755,6 +798,7 @@ export const DEBUG_BUDGETS: readonly BudgetRow[] = [
           spec: { ...DEFAULT_GENERATED_BODY_SPEC, rings: true, contextShare: 0.45 },
           section: 'svg-planet',
         },
+        svgPlanets: debugSvgPlanetsFixture,
         bundle: debugBundleFixture,
         stressSurfacePaths: [],
         error: null,
@@ -792,11 +836,11 @@ export const DEBUG_BUDGETS: readonly BudgetRow[] = [
   {
     name: 'Debug screen: Stress 20 bodies (1280px)',
     scene:
-      'Debug screen load test with 20 computed-pixel bodies, timings table, and reserved SVG slot',
-    measuredElements: 130,
-    ceilingElements: 145,
-    measuredHostCalls: 762,
-    ceilingHostCalls: 860,
+      'Debug screen load test with 20 computed-pixel bodies, timings table, and 20 generated 32 px SVG planets',
+    measuredElements: 148,
+    ceilingElements: 160,
+    measuredHostCalls: 836,
+    ceilingHostCalls: 920,
     virtualViewport: null,
     render: () =>
       renderDebugTab({
@@ -807,6 +851,7 @@ export const DEBUG_BUDGETS: readonly BudgetRow[] = [
           stressCount: 20,
           showFps: false,
         },
+        svgLoadTest: debugSvgLoadTestFixture,
         bundle: debugBundleFixture,
         stressSurfacePaths: [debugPixelSet(32).surface],
         error: null,
@@ -819,9 +864,9 @@ export const DEBUG_BUDGETS: readonly BudgetRow[] = [
     name: 'Debug screen: Live sphere (256 px, 1280px)',
     scene:
       'Debug screen Live sphere section with turning LUT-projected 256 px planet, flat equirectangular diffuse map, telemetry, and controls',
-    measuredElements: 78,
+    measuredElements: 83,
     ceilingElements: 86,
-    measuredHostCalls: 744,
+    measuredHostCalls: 802,
     ceilingHostCalls: 820,
     virtualViewport: null,
     render: () =>

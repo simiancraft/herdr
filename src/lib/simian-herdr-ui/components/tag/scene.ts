@@ -15,15 +15,13 @@ export const TAG_CATALOGUE_ENTRY: KitCatalogueEntry = {
   id: 'tag',
   title: 'Tag',
   category: 'basics',
-  summary:
-    'Compact plate strip for passive labels, selectable filters with cyan edge markers, and removable chips with distinct square hit targets and label truncation before remove.',
+  summary: 'Label an item or let people select and remove a filter.',
   parts: ['root', 'action', 'glyph', 'label', 'remove', 'spinner'],
   scenes: [
     {
       id: 'tag-passive',
-      title: 'Passive Tags',
-      description:
-        'Static plate strips with optional glyphs and semantic glyph tones, completely free of hover, press, and tab stops.',
+      title: 'Status labels',
+      description: 'Pair a short label with a symbol to show status.',
       render: (ctx: KitRenderContext): NativeElement => {
         const { tokens } = resolveRenderEnvironment(ctx);
         return h_flex()
@@ -65,9 +63,8 @@ export const TAG_CATALOGUE_ENTRY: KitCatalogueEntry = {
     },
     {
       id: 'tag-selectable',
-      title: 'Selectable Tags',
-      description:
-        'Interactive filter tags with aria-pressed state, cyan left and bottom selection edges, and keyboard focus framing.',
+      title: 'Filter selection',
+      description: 'Select Logs or Errors. The cyan edge marks each active filter.',
       render: (ctx: KitRenderContext): NativeElement => {
         const { tokens } = resolveRenderEnvironment(ctx);
         return h_flex()
@@ -110,9 +107,8 @@ export const TAG_CATALOGUE_ENTRY: KitCatalogueEntry = {
     },
     {
       id: 'tag-removable',
-      title: 'Removable & Truncating Labels',
-      description:
-        'Distinct square 28/32 remove buttons alongside selectable + removable tags and constrained widths where long labels truncate before remove.',
+      title: 'Removing tags',
+      description: 'Long labels shorten to keep the remove button visible.',
       render: (ctx: KitRenderContext): NativeElement => {
         const { tokens } = resolveRenderEnvironment(ctx);
         const narrowWidth =
@@ -171,9 +167,8 @@ export const TAG_CATALOGUE_ENTRY: KitCatalogueEntry = {
     },
     {
       id: 'tag-states-density',
-      title: 'Disabled, Pending & Density',
-      description:
-        'Disabled passive, selectable, and removable controls, pending busy mark, and compact (28px, 6px inset) vs regular (32px, 8px inset) density.',
+      title: 'States and density',
+      description: 'Compare locked and pending filters, then check the two tag sizes.',
       render: (ctx: KitRenderContext): NativeElement => {
         const { tokens } = resolveRenderEnvironment(ctx);
         return v_flex()

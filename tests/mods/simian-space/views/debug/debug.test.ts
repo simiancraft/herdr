@@ -4,7 +4,6 @@
  */
 
 import { describe, expect, test } from 'bun:test';
-import { SVG_PLANET_ASSETS } from '../../../../../src/mods/simian-space/model/assets.ts';
 import {
   createInitialDebugState,
   type DebugAction,
@@ -18,6 +17,11 @@ import {
   type GeneratedBodyPixelPaths,
   type GeneratedBodySizePx,
 } from '../../../../../src/mods/simian-space/model/body/spec.ts';
+import type {
+  SvgPlanetAssetEntry,
+  SvgPlanetLoadTestResult,
+  SvgPlanetSizePx,
+} from '../../../../../src/mods/simian-space/model/body/svg-planet-adapter.ts';
 import {
   collectText,
   findById,
@@ -85,6 +89,49 @@ function makeBundle(): GeneratedBodyBundle {
       totalBytes: size * 320,
     })),
     orbitSpinSvg: 'data/simian-space/bodies/orbit-spin.svg',
+  };
+}
+
+function makeSvgPlanets(): Readonly<Record<SvgPlanetSizePx, SvgPlanetAssetEntry>> {
+  return {
+    256: {
+      key: 'pelagos-v1',
+      label: 'Pelagos',
+      size: 256,
+      path: 'data/simian-space/planets/pelagos-v1-256.svg',
+      generateMs: 1.2,
+      bytes: 10840,
+      written: true,
+    },
+    96: {
+      key: 'pelagos-v1',
+      label: 'Pelagos',
+      size: 96,
+      path: 'data/simian-space/planets/pelagos-v1-96.svg',
+      generateMs: 1.0,
+      bytes: 10838,
+      written: true,
+    },
+    32: {
+      key: 'pelagos-v1',
+      label: 'Pelagos',
+      size: 32,
+      path: 'data/simian-space/planets/pelagos-v1-32.svg',
+      generateMs: 0.9,
+      bytes: 10838,
+      written: true,
+    },
+  };
+}
+
+function makeSvgLoadTest(count: number): SvgPlanetLoadTestResult {
+  const entry = makeSvgPlanets()[32];
+  return {
+    size: 32,
+    entries: Array.from({ length: count }, () => entry),
+    fileCount: 1,
+    totalBytes: entry.bytes,
+    totalGenerateMs: entry.generateMs,
   };
 }
 
@@ -217,6 +264,7 @@ describe('views/debug screen', () => {
         t,
         state: { ...baseState, section: 'stress', stressCount: 20, stressPulse: true },
         bundle,
+        svgLoadTest: makeSvgLoadTest(20),
         stressSurfacePaths: [bundle.pixels[32].surface],
         error: null,
         reducedMotion: false,
@@ -227,7 +275,9 @@ describe('views/debug screen', () => {
     const grid = findById(stressRoot, 'debug-stress-grid') as RecordedNode;
     expect(grid).not.toBeNull();
     expect(grid.childNodes.length).toBe(20);
-    expect(findById(stressRoot, 'debug-stress-svg-slot')).not.toBeNull();
+    const svgGrid = findById(stressRoot, 'debug-stress-svg-grid') as RecordedNode;
+    expect(svgGrid).not.toBeNull();
+    expect(svgGrid.childNodes.length).toBe(20);
 
     findById(stressRoot, 'debug-stress-200')?.onClick?.({}, FAKE_CX);
     findById(stressRoot, 'debug-stress-pulse')?.onClick?.({}, FAKE_CX);
@@ -241,6 +291,7 @@ describe('views/debug screen', () => {
         t,
         state: { ...baseState, section: 'stress', stressCount: 1, stressPulse: false },
         bundle: null,
+        svgLoadTest: null,
         stressSurfacePaths: [],
         error: null,
         reducedMotion: false,
@@ -251,13 +302,15 @@ describe('views/debug screen', () => {
     expect(collectText(pendingStressRoot)).toContain('Measuring real-host timings...');
   });
 
-  test('renderDebugSvgPlanet renders 256, 96, and 32 px SVG reference cards beside computed bodies', () => {
+  test('renderDebugSvgPlanet renders 256, 96, and 32 px runtime-generated SVG cards beside computed bodies', () => {
     const t = uiTokens();
     const bundle = makeBundle();
+    const svgPlanets = makeSvgPlanets();
     const root = measureRender(() =>
       renderDebugSvgPlanet({
         t,
         spec: { ...DEFAULT_GENERATED_BODY_SPEC, rings: true },
+        svgPlanets,
         bundle,
         error: null,
       }),
@@ -266,9 +319,11 @@ describe('views/debug screen', () => {
     for (const size of [256, 96, 32] as const) {
       const svgCard = findById(root, `debug-svg-planet-${size}`) as RecordedNode;
       expect(svgCard).not.toBeNull();
-      expect(collectText(svgCard).join(' ')).toContain(`${size} px`);
+      const cardText = collectText(svgCard).join(' ');
+      expect(cardText).toContain(`${size} px`);
+      expect(cardText).toContain('raster to screen: not observable');
       const images = findNodes(svgCard, (n) => n.kind === 'image');
-      expect(images.map((n) => n.srcPath)).toContain(SVG_PLANET_ASSETS[size]);
+      expect(images.map((n) => n.srcPath)).toContain(svgPlanets[size].path);
 
       const compCard = findById(root, `debug-computed-compare-${size}`) as RecordedNode;
       expect(compCard).not.toBeNull();
@@ -402,15 +457,44 @@ describe('views/debug screen', () => {
     findById(turningRoot, 'live-fps-60')?.onClick?.({}, FAKE_CX);
     findById(turningRoot, 'live-size-96')?.onClick?.({}, FAKE_CX);
     findById(turningRoot, 'live-map-res-512x256')?.onClick?.({}, FAKE_CX);
+    findById(turningRoot, 'live-count-20')?.onClick?.({}, FAKE_CX);
     findById(turningRoot, 'live-toggle-play')?.onClick?.({}, FAKE_CX);
     findById(turningRoot, 'live-toggle-glow')?.onClick?.({}, FAKE_CX);
     expect(actions.map((a) => a.type)).toEqual([
       'set-live-fps',
       'set-live-size',
       'set-live-map-res',
+      'set-live-count',
       'toggle-live-play',
       'toggle-live-glow',
     ]);
+
+    const stressGridRoot = measureRender(() =>
+      renderDebugTab({
+        t,
+        state: {
+          ...baseState,
+          section: 'live-sphere',
+          liveSphereCount: 20,
+          liveSpherePlaying: true,
+        },
+        bundle,
+        stressSurfacePaths: [],
+        liveStressSlots: Array.from({ length: 20 }, (_, i) => ({
+          currPath: `data/simian-space/live/f-g-${i}-2.pam`,
+          prevPath: `data/simian-space/live/f-g-${i}-1.pam`,
+          glowPath: 'data/simian-space/bodies/glow-verdant-32.pam',
+        })),
+        liveMapBuilding: false,
+        error: null,
+        reducedMotion: false,
+        fpsMonitorZone: null,
+        onDispatch: () => {},
+      }),
+    ).result;
+    const liveGrid = findById(stressGridRoot, 'live-sphere-stress-grid') as RecordedNode;
+    expect(liveGrid).not.toBeNull();
+    expect(liveGrid.childNodes.length).toBe(20);
 
     const stoppedRoot = measureRender(() =>
       renderDebugTab({

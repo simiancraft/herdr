@@ -1,42 +1,43 @@
 /**
- * Debug screen tab "1. SVG planet": displays the shipped host-corrected SVG filter-graph
- * reference planet at 256, 96, and 32 px beside the still computed-pixel body at the same sizes.
- * Kept intentionally thin so the procedural SVG planet generator can replace the shipped files.
+ * Debug screen tab "1. SVG planet": displays runtime-generated SVG filter-graph planets
+ * at 256, 96, and 32 px beside the still computed-pixel body at the same sizes.
  */
 
 import { h_flex, v_flex } from 'gpui-base';
 import type { NativeElement } from 'gpui-kit';
 import { div, image } from 'gpui-kit';
 import { generatedBody } from '../../../bodies/generated-body.ts';
-import { SVG_PLANET_ASSETS } from '../../../model/assets.ts';
 import {
   formatKb,
   formatMs,
   type GeneratedBodyBundle,
   type GeneratedBodySpec,
 } from '../../../model/body/spec.ts';
+import {
+  SVG_PLANET_SIZES,
+  type SvgPlanetAssetEntry,
+  type SvgPlanetSizePx,
+} from '../../../model/body/svg-planet-adapter.ts';
 import { card } from '../../../ui/card.ts';
 import { panel } from '../../../ui/panel.ts';
 import { sectionEyebrow } from '../../../ui/section.ts';
 import { RULE, SPACE, TEXT_SIZE, type UiTokens } from '../../../ui/tokens.ts';
 
-type SvgPlanetSizePx = 256 | 96 | 32;
-
-const SVG_PLANET_SIZES: readonly SvgPlanetSizePx[] = [256, 96, 32];
 const FRAME_PAD_PX = 12;
-const FRAME_MIN_W = 88;
+const FRAME_MIN_W = 148;
 const FRAME_MIN_H = 72;
 
 export interface DebugSvgPlanetProps {
   readonly t: UiTokens;
   readonly spec: GeneratedBodySpec;
+  readonly svgPlanets: Readonly<Record<SvgPlanetSizePx, SvgPlanetAssetEntry>> | null;
   readonly bundle: GeneratedBodyBundle | null;
   readonly error: string | null;
 }
 
-/** Renders the SVG planet reference at 256, 96, and 32 px beside the still computed body. */
+/** Renders runtime-generated SVG planets at 256, 96, and 32 px beside still computed bodies. */
 export function renderDebugSvgPlanet(props: DebugSvgPlanetProps): NativeElement {
-  const { t, spec, bundle, error } = props;
+  const { t, spec, svgPlanets, bundle, error } = props;
 
   return v_flex()
     .w_full()
@@ -49,14 +50,18 @@ export function renderDebugSvgPlanet(props: DebugSvgPlanetProps): NativeElement 
         gap: 'compact',
         headerZone: sectionEyebrow(
           t,
-          'SVG filter-graph planet (256, 96, 32 px)',
-          'Shipped reference assets · sqrt displacement scale · 1:1 host raster (stated size = drawn / 2)',
+          'Generated SVG filter-graph planet (256, 96, 32 px)',
+          'Runtime generated via renderPlanet(host) · written once per (definition, size) under data/',
         ),
         contentZone: h_flex()
           .gap(SPACE.s12)
           .items_end()
           .flex_wrap()
-          .children(SVG_PLANET_SIZES.map((size) => renderSvgCard(t, size))),
+          .children(
+            SVG_PLANET_SIZES.map((size) =>
+              renderSvgCard(t, svgPlanets?.[size] ?? null, size, error),
+            ),
+          ),
       }),
     )
     .child(
@@ -68,7 +73,7 @@ export function renderDebugSvgPlanet(props: DebugSvgPlanetProps): NativeElement 
         headerZone: sectionEyebrow(
           t,
           'Still computed body comparison (256, 96, 32 px)',
-          'Current script-rendered pixel body at the same sizes for direct visual comparison',
+          'Script-rendered pixel body at the same sizes for direct visual comparison',
         ),
         contentZone: h_flex()
           .gap(SPACE.s12)
@@ -81,9 +86,19 @@ export function renderDebugSvgPlanet(props: DebugSvgPlanetProps): NativeElement 
     );
 }
 
-function renderSvgCard(t: UiTokens, size: SvgPlanetSizePx): NativeElement {
+function renderSvgCard(
+  t: UiTokens,
+  entry: SvgPlanetAssetEntry | null,
+  size: SvgPlanetSizePx,
+  error: string | null,
+): NativeElement {
   const stated = size / 2;
-  const assetPath = SVG_PLANET_ASSETS[size];
+  const statsLine =
+    entry !== null
+      ? `gen ${formatMs(entry.generateMs)} · ${formatKb(entry.bytes)}`
+      : error !== null
+        ? 'failed'
+        : 'generating...';
 
   return card(t, {
     id: `debug-svg-planet-${size}`,
@@ -110,7 +125,24 @@ function renderSvgCard(t: UiTokens, size: SvgPlanetSizePx): NativeElement {
       .bg(t.canvasBg)
       .border(RULE.hairline)
       .border_color(t.hairline)
-      .child(image(assetPath).w(size).h(size)),
+      .child(
+        entry !== null
+          ? image(entry.path).w(size).h(size)
+          : div()
+              .text_size(TEXT_SIZE.tag)
+              .text_color(t.textDim)
+              .child(error !== null ? 'generation failed' : 'generating...'),
+      ),
+    footerZone: v_flex()
+      .w_full()
+      .gap(SPACE.s2)
+      .child(div().text_size(TEXT_SIZE.tag).text_color(t.textMuted).child(statsLine))
+      .child(
+        div()
+          .text_size(TEXT_SIZE.mini)
+          .text_color(t.textDim)
+          .child('raster to screen: not observable'),
+      ),
   });
 }
 

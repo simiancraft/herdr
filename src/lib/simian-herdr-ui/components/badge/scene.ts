@@ -32,15 +32,13 @@ export const BADGE_CATALOGUE_ENTRY: KitCatalogueEntry = {
   id: 'badge',
   title: 'Badge',
   category: 'basics',
-  summary:
-    'Flat status and count plate with caption ink, 12px tone-tinted leading symbol, reserved live-update width, and optional pending mark.',
+  summary: 'Show a count beside a status symbol.',
   parts: ['root', 'symbol', 'count', 'spinner'],
   scenes: [
     {
       id: 'badge-counts-and-unknown',
-      title: 'Counts & Unknown Scale',
-      description:
-        'Compares 0, 1, 100, and unknown (null) readings with reserved width so live count updates do not shift neighbors.',
+      title: 'Live counts',
+      description: 'Compare zero, one, 100, and an unknown count in the same space.',
       render: (ctx: KitRenderContext): NativeElement => {
         const { tokens } = resolveRenderEnvironment(ctx);
         return v_flex()
@@ -116,9 +114,8 @@ export const BADGE_CATALOGUE_ENTRY: KitCatalogueEntry = {
     },
     {
       id: 'badge-semantic-tones',
-      title: 'Semantic Tones & Grayscale Symbols',
-      description:
-        'Tone color stays strictly on the 12px leading symbol while distinct glyph shapes preserve meaning in grayscale.',
+      title: 'Status symbols',
+      description: 'Each shape identifies a status even without color.',
       render: (ctx: KitRenderContext): NativeElement => {
         const { tokens } = resolveRenderEnvironment(ctx);
         return h_flex()
@@ -146,9 +143,8 @@ export const BADGE_CATALOGUE_ENTRY: KitCatalogueEntry = {
     },
     {
       id: 'badge-density-and-states',
-      title: 'Compact vs Regular Density & States',
-      description:
-        'Compares compact and regular plates alongside pending spinner and disabled visibility states.',
+      title: 'Density and availability',
+      description: 'Compare pending and disabled counts at both sizes.',
       render: (ctx: KitRenderContext): NativeElement => {
         const { tokens } = resolveRenderEnvironment(ctx);
         return v_flex()

@@ -221,6 +221,7 @@ export function renderTooltip(
     part: instance.part('surface'),
     container: 'column',
     variant: s.placement,
+    size: s.text.length <= 5 ? 'xs' : s.text.length <= 16 ? 'sm' : 'md',
     children: buildSurfaceLines(s.text),
   });
   if (surfaceEl !== null) {
